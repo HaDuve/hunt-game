@@ -91,7 +91,9 @@ function hackerOptions(p: Pos): { title: string; opts: Opt[] } {
   if (f && canCopy(s, hplan, f.id)) opts.push({ label: `Copy look (${f.role}, 2 AP)`, run: () => hplan.push({ type: 'copy', target: f.id }) });
   if (me && canJack(s, hplan)) opts.push({ label: 'Jack in (2 AP)', run: () => (hplan = [{ type: 'jack' }]), cls: 'hot' });
   if (me && hplan.length) opts.push({ label: 'Undo', run: () => hplan.pop() });
-  const title = me ? `You · ${h.role} · AP ${AP - apUsedHacker(hplan)}/${AP}` : f ? f.role : seen(p) ? 'Tile' : 'Out of sight';
+  const planned = hplan.find((x) => x.type === 'copy');
+  const look = planned && planned.type === 'copy' ? s.figures.find((x) => x.id === planned.target)!.role : h.role;
+  const title = me ? `You · ${look} · AP ${AP - apUsedHacker(hplan)}/${AP}` : f ? f.role : seen(p) ? 'Tile' : 'Out of sight';
   return { title, opts };
 }
 
@@ -233,8 +235,11 @@ function render() {
   for (const f of s.figures) {
     const el = ensure(figEls, f.id, 'fig');
     place(el, animPos.get(`f${f.id}`) ?? (asHacker && f.isHacker ? hackerPlanPos(s, hplan) : f.pos), 5);
-    el.className = `fig ${f.role}`;
-    el.textContent = ROLE_ICON[f.role];
+    // While planning, a Copy changes the hacker's look right away.
+    const copy = asHacker && f.isHacker ? hplan.find((x) => x.type === 'copy') : undefined;
+    const role = copy && copy.type === 'copy' ? s.figures.find((x) => x.id === copy.target)!.role : f.role;
+    el.className = `fig ${role}`;
+    el.textContent = ROLE_ICON[role];
     el.classList.toggle('hidden', !(asHacker && f.isHacker) && !seen(f.pos));
     if ((asHacker || phase === 'end') && f.isHacker) el.classList.add('me');
     if (!asHacker && s.knownClean.includes(f.id)) el.classList.add('clean');
