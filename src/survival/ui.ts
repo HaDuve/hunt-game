@@ -23,7 +23,9 @@ let started = false;
 let zoom = 1;
 let mapOpen = false;
 type MenuItem = { icon: string; label: string; run: () => void; keepOpen?: boolean };
-let menu: { at: Pos; title: string; sub?: string; items: MenuItem[] } | null = null;
+let menu: { at: () => Pos; title: string; sub?: string; items: MenuItem[] } | null = null;
+/** Start heading to what you tapped while you pick an option. */
+function approach(to: Pos) { queue(s, { kind: 'walk', to: grid(s).nearestWalkable(to) }); if (speed === 0) speed = 1; }
 
 const app = document.getElementById('app')!;
 app.innerHTML = `
@@ -156,7 +158,7 @@ function renderPie() {
   if (!menu) { pie.style.display = 'none'; pieFor = null; return; }
   pie.style.display = 'block';
   if (pieFor !== menu) { pieFor = menu; buildPie(pie); }
-  const c = tileToCell(menu.at);
+  const c = tileToCell(menu.at());
   const p = toScreen(view, c.x, c.y);
   pie.style.left = `${Math.min(Math.max(p.x, 110), view.w - 110)}px`;
   pie.style.top = `${Math.min(Math.max(p.y - 20, 150), view.h - 230)}px`;
@@ -237,8 +239,9 @@ function npcMenu(id: number) {
   const n = s.npcs[id];
   const m = mood(s, n);
   const verbs = npcVerbs(s, n);
+  approach(n.pos);
   menu = {
-    at: n.pos,
+    at: () => s.npcs[id].pos,
     title: `${MOOD_ICON[m]} ${LOOK[n.role][1]}`,
     sub: `${m[0].toUpperCase()}${m.slice(1)}${n.affinity ? ` · ${'♥'.repeat(Math.min(3, n.affinity))}` : ''}`,
     items: verbs.map((verb: NpcVerb) => verb === 'lift'
@@ -249,7 +252,7 @@ function npcMenu(id: number) {
 function liftMenu(id: number) {
   const n = s.npcs[id];
   menu = {
-    at: n.pos, title: '🚗 Where to?', sub: `${TRAVEL_MIN.lift} min ride`,
+    at: () => s.npcs[id].pos, title: '🚗 Where to?', sub: `${TRAVEL_MIN.lift} min ride`,
     items: CITY.filter((c) => c.id !== s.d).map((c) => ({ icon: c.icon, label: c.name, run: () => queue(s, { kind: 'npc', npc: id, verb: 'lift', dest: c.id }) })),
   };
 }
@@ -274,8 +277,10 @@ board.addEventListener('click', (e) => {
   if (!g.inBounds(p)) return;
   const sp = spotsNear(s, p);
   if (sp.length) {
+    const at = sp[0].at;
+    approach(at);
     menu = {
-      at: sp[0].at,
+      at: () => at,
       title: SPOT_TITLE[sp[0].spot],
       items: [
         ...sp.map((x) => ({ icon: x.label ? x.label.split(' ')[0] : VERB_ICON[x.verb], label: x.label ? x.label.split(' ').slice(1).join(' ') : VERB_LABEL[x.verb], run: () => queue(s, { kind: 'spot', ...x } as Action) })),
@@ -344,7 +349,7 @@ let last = performance.now();
 function loop(now: number) {
   const dtMs = Math.min(100, now - last);
   last = now;
-  if (started && !s.result && !menu) {
+  if (started && !s.result) {
     const mult = s.runner.sleep ? 14 : [0, 1, 2, 4][speed];
     // A trip always plays out over ~3 seconds on the city map.
     let minutes = s.travel ? ((s.travel.arrive - s.travel.depart) / 3) * (dtMs / 1000) : (dtMs / 1000) * MIN_PER_SEC * mult;
