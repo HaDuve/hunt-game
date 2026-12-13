@@ -33,3 +33,4 @@
 | 24 | Focus | Bigger map; survival over hacking |
 | 25 | Threats | All of: AI corp hunters, a rising wanted level that sends patrols, and the needs themselves (starving, collapsing) |
 | 26 | Win | Survive 4 days, then reach the exit |
+| 27 | Time | Real time with pause. Some actions skip time (e.g. sleep skips until a hunter finds you, someone wakes you, or you wake normally) |
