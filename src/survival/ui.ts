@@ -179,10 +179,22 @@ function renderToasts() {
 }
 void toastSeen;
 
+let pieFor: unknown = null;
 function renderPie() {
   const pie = $('pie');
-  if (!menu) { pie.style.display = 'none'; return; }
+  if (!menu) { pie.style.display = 'none'; pieFor = null; return; }
   pie.style.display = 'block';
+  // Build the buttons once per menu: rebuilding every frame swallowed taps.
+  if (pieFor !== menu) { pieFor = menu; buildPie(pie); }
+  const bw = board.clientWidth, bh = board.clientHeight;
+  const x = Math.min(Math.max((menu.at.x + 0.5) * px, 95), bw - 95);
+  const y = Math.min(Math.max((menu.at.y + 0.5) * px, 110), bh - 150);
+  pie.style.left = `${x}px`;
+  pie.style.top = `${y}px`;
+}
+
+function buildPie(pie: HTMLElement) {
+  if (!menu) return;
   pie.innerHTML = `<div class="pt">${menu.title}</div>`;
   const n = menu.items.length;
   const R = 70;
@@ -195,11 +207,6 @@ function renderPie() {
     b.onclick = (e) => { e.stopPropagation(); it.run(); menu = null; if (speed === 0) speed = 1; render(); };
     pie.appendChild(b);
   });
-  const bw = board.clientWidth, bh = board.clientHeight;
-  const x = Math.min(Math.max((menu.at.x + 0.5) * px, 95), bw - 95);
-  const y = Math.min(Math.max((menu.at.y + 0.5) * px, 110), bh - 150);
-  pie.style.left = `${x}px`;
-  pie.style.top = `${y}px`;
 }
 
 function render() {
