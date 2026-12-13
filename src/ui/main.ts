@@ -209,6 +209,7 @@ function renderPanel() {
     s.alerts.forEach((a) => panel.appendChild(text(`⚠ ${a}`, 'msg alert')));
     panel.appendChild(text(`STEP 1 of 3 · HACKER PLANS`, 'step'));
     panel.appendChild(text(used >= AP || hplan.some((a) => a.type === 'jack') ? '👉 Done planning. Tap <b>End turn</b>.' : mode === 'copy' ? '👉 Tap a yellow-outlined dot next to you to copy its look.' : '👉 Tap a glowing tile to move, or use a button below. Then tap <b>End turn</b>.', 'hint'));
+    panel.appendChild(row(btn('Undo', () => hplan.pop(), { disabled: !hplan.length }), btn('End turn ✓', () => { phase = 'pass-corp'; mode = 'move'; }, { cls: 'go' })));
     panel.appendChild(text(`You: yellow ring · disguised as <b>${h.role}</b> · AP left <b>${AP - used}</b>/${AP}`));
     panel.appendChild(text(describeGhost()));
     panel.appendChild(
@@ -218,7 +219,6 @@ function renderPanel() {
         btn('Jack in (2)', () => { hplan = [{ type: 'jack' }]; mode = 'move'; }, { disabled: !canJack(s, hplan) }),
       ),
     );
-    panel.appendChild(row(btn('Undo', () => hplan.pop(), { disabled: !hplan.length }), btn('End turn ✓', () => { phase = 'pass-corp'; mode = 'move'; }, { cls: 'go' })));
     panel.appendChild(text(hplan.map((a) => (a.type === 'move' ? 'move' : a.type === 'copy' ? 'copy' : 'JACK IN')).join(' → ') || 'No actions planned (wait).'));
     panel.appendChild(text('Tip: techs stand on terminals for 2 turns. Copy one to jack in without looking odd. NPCs never move 2 tiles in a turn.'));
   }
@@ -228,6 +228,7 @@ function renderPanel() {
     const corpDone = s.agents.every((a) => a.stunned || apUsedAgent(cplan[a.id]) >= AP);
     panel.appendChild(text(`STEP 2 of 3 · CORP PLANS`, 'step'));
     panel.appendChild(text(corpDone ? '👉 Done planning. Tap <b>End turn</b>.' : mode === 'move' ? `👉 Tap a glowing tile to move A${selAgent + 1}. Switch agent with the A1/A2 buttons. Then tap <b>End turn</b>.` : `👉 Tap a yellow-outlined dot to ${mode}.`, 'hint'));
+    panel.appendChild(row(btn('Undo', () => pl.pop(), { disabled: !pl.length }), btn('End turn ✓', lockCorp, { cls: 'go' })));
     panel.appendChild(text(`<b>CORP</b> · Agent A${selAgent + 1} · AP ${ag.stunned ? 0 : AP - apUsedAgent(pl)}/${AP}${ag.stunned ? ' · <span class="alert">stuck this turn</span>' : ''}${ag.scanCooldown ? ` · scan cooldown ${ag.scanCooldown}` : ''}`));
     panel.appendChild(row(...s.agents.map((a) => btn(`A${a.id + 1}${a.stunned ? ' (stuck)' : ''}`, () => { selAgent = a.id; mode = 'move'; }, { cls: a.id === selAgent ? 'on' : '' }))));
     panel.appendChild(
@@ -237,7 +238,6 @@ function renderPanel() {
         btn('Grab (2)', () => (mode = 'grab'), { cls: mode === 'grab' ? 'on' : '', disabled: pl.length > 0 || !!ag.stunned }),
       ),
     );
-    panel.appendChild(row(btn('Undo', () => pl.pop(), { disabled: !pl.length }), btn('End turn ✓', lockCorp, { cls: 'go' })));
     panel.appendChild(text(s.agents.map((a) => `A${a.id + 1}: ${cplan[a.id].map((x) => x.type).join(' → ') || 'wait'}`).join(' · ')));
     panel.appendChild(text('Scan and grab hit whoever stands there <i>after</i> everyone moves. A wrong grab sticks the agent for a turn and warns the hacker.'));
   }
