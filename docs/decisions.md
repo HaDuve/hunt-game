@@ -40,3 +40,4 @@
 | 31 | Exit | Found via clue items scattered on the map |
 | 32 | World | Several city districts connected by transport, shown on the map map |
 | 33 | Transport | Walk to a neighbouring district, ask an NPC for a lift, fare-dodge subway/bus, hide in a delivery van (random destination) |
+| 34 | Travel trace | No trace unless: a hunter/cam sees you board (mode + departure), the lift NPC "talks" (destination, delayed), or wanted level is high (transit logs, delayed). "Talks" mechanic TBD |
