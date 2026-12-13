@@ -42,3 +42,4 @@
 | 33 | Transport | Walk to a neighbouring district, ask an NPC for a lift, fare-dodge subway/bus, hide in a delivery van (random destination) |
 | 34 | Travel trace | No trace unless: a hunter/cam sees you board (mode + departure), the lift NPC "talks" (destination, delayed), or wanted level is high (transit logs, delayed). "Talks" mechanic TBD |
 | 35 | NPC talk | (a) NPCs remember interactions for a while; hunters can question them. (d) Visible mood decides willingness and talk risk. Mood list TBD |
+| 36 | Moods | Friendly 🙂, Neutral 😐, Busy ⏳, Tired 😴, Suspicious 🤨, Hostile 😠, Loyal 😍 (helps always, lies to hunters for you) |
