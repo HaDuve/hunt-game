@@ -38,3 +38,4 @@
 | 29 | Needs sources | Ask NPCs (A) and free spots (D: fountain, bins, bench/park). No buying, stealing or safehouses for now |
 | 30 | Money | None for now |
 | 31 | Exit | Found via clue items scattered on the map |
+| 32 | World | Several city districts connected by transport, shown on the map map |
