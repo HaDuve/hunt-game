@@ -3,7 +3,7 @@ import './survival.css';
 import { CH, CW, DISTRICT, H, SCALE, W, Pos, cellAt, dist, fov, fromKey, key, walkable } from './world';
 import {
   CLUES, MIN_PER_SEC, MOOD_ICON, VERB_LABEL, Action, Need, SimState, SURVIVE_DAYS, START, DAY,
-  clock, exitOpen, mood, newSim, npcVerbs, queue, cancel, runnerHidden, spotsNear, tick,
+  LETHAL, clock, exitOpen, mood, newSim, npcVerbs, queue, cancel, runnerHidden, spotsNear, tick,
 } from './sim';
 
 const LOOK_ICON = { worker: '💼', cleaner: '🧹', visitor: '📷', local: '🛍️', hacker: '🕶️' } as const;
@@ -146,6 +146,12 @@ function renderHud() {
   const bar = (n: Need, icon: string) => {
     const v = Math.max(0, s.runner.needs[n]);
     const col = v > 50 ? '#3ddc84' : v > 25 ? '#ffb02e' : '#ff3b3b';
+    const since = s.runner.emptySince[n];
+    if (since !== null) {
+      // Empty: blink, and show the time left before you collapse.
+      const left = Math.max(0, LETHAL[n] - (s.t - since));
+      return `<div class="need empty"><span>${icon}</span><div class="bar"><div style="width:100%;background:#ff3b3b"></div></div><b>${Math.floor(left / 60)}h${String(Math.floor(left % 60)).padStart(2, '0')}</b></div>`;
+    }
     return `<div class="need"><span>${icon}</span><div class="bar"><div style="width:${v}%;background:${col}"></div></div></div>`;
   };
   needs.innerHTML = bar('thirst', '💧') + bar('hunger', '🍔') + bar('energy', '😴');
