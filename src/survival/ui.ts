@@ -20,7 +20,7 @@ const SPOT_TITLE: Record<string, string> = { fountain: '⛲ Fountain', bin: '�
 let s: SimState = newSim();
 let speed = 0;
 let started = false;
-let zoom = 1;
+let zoom = 0;
 let mapOpen = false;
 type MenuItem = { icon: string; label: string; run: () => void; keepOpen?: boolean };
 let menu: { at: () => Pos; title: string; sub?: string; items: MenuItem[] } | null = null;
@@ -41,25 +41,27 @@ app.innerHTML = `
     <div class="glass chip" id="clues"></div>
   </div>
   <div id="toasts" class="toasts"></div>
-  <div id="pie" class="pie"></div>
-  <footer class="dock glass">
+  <footer class="dock glass" id="dock">
+    <div class="sheet" id="sheet"></div>
     <div class="doing" id="doing"></div>
     <div class="dockrow">
       <div class="me" id="me"></div>
       <div class="needs" id="needs"></div>
       <div class="tools">
         <button class="tool" id="mapbtn" title="City map">🗺️</button>
+        <button class="tool" id="logbtn" title="What happened">📜<i id="unread"></i></button>
         <button class="tool" id="zoombtn" title="Zoom">🔍</button>
       </div>
     </div>
   </footer>
   <div id="citymap" class="citymap"></div>
+  <div id="log" class="log"></div>
 </div>
 <div id="cover" class="cover"></div>`;
 const $ = (id: string) => document.getElementById(id)!;
 const board = $('board'), canvas = $('view') as HTMLCanvasElement, ctx = canvas.getContext('2d')!;
 
-const view: View = { w: 1, h: 1, tw: 64, cam: { x: 0, y: 0 } };
+const view: View = { w: 1, h: 1, tw: 64, cam: { x: 0, y: 0 }, cy: 0, top: 0, bottom: 1 };
 function fit() {
   const r = board.getBoundingClientRect();
   const dpr = Math.min(2, devicePixelRatio || 1);
@@ -70,7 +72,7 @@ function fit() {
   view.h = r.height;
 }
 addEventListener('resize', fit);
-const ZOOMS = [1, 1.45, 0.7];
+const ZOOMS = [1.4, 0.85, 1.8];
 const tw = () => Math.max(46, Math.min(96, view.w / 6.2)) * ZOOMS[zoom % ZOOMS.length];
 
 // ---------- HUD ----------
@@ -110,13 +112,13 @@ function renderHud() {
   // What you're doing right now (tap ✕ to stop).
   const a = r.queue[0];
   const doing = $('doing');
-  const sig = JSON.stringify([a, !!r.sleep, !!s.travel]);
+  const sig = JSON.stringify([a, !!r.sleep, !!s.travel, a ? '' : hint()]);
   if (doing.dataset.sig !== sig) {
     doing.dataset.sig = sig;
     doing.innerHTML = '';
     const label = s.travel ? `Travelling to ${CITY[s.travel.to].name}`
       : r.sleep ? (r.sleep.quality === 'couch' ? 'Sleeping on a couch' : 'Sleeping rough')
-      : !a ? 'Tap the street to walk · tap people and things to interact'
+      : !a ? hint()
       : a.kind === 'walk' ? 'Walking' : a.kind === 'npc' ? `${VERB_LABEL[a.verb]} (${s.npcs[a.npc]?.role ?? ''})` : (a as SpotOption).label ?? VERB_LABEL[a.verb];
     const icon = s.travel ? '🧭' : r.sleep ? '💤' : !a ? '👆' : a.kind === 'walk' ? '👣' : VERB_ICON[a.verb];
     doing.innerHTML = `<span class="di">${icon}</span><span class="dl">${label}</span>`;
@@ -129,6 +131,20 @@ function renderHud() {
       doing.appendChild(b);
     }
   }
+}
+
+/** One short tip for what matters most right now. */
+function hint(): string {
+  const r = s.runner;
+  if (r.look === 'hacker') return 'You stand out! Tap a person → 🪞 Copy look';
+  if (r.needs.thirst < 30) return 'Thirsty: find a ⛲ fountain or ask someone for water';
+  if (r.needs.hunger < 30) return 'Hungry: ask someone for food or search a 🗑️ bin';
+  const h = hour(s.t);
+  if ((h >= 21 || h < 6) && r.needs.energy < 60) return 'Late: sleep on a 🪑 bench or ask a 🙂 person for a couch';
+  if (r.clues < CLUES && cluesIn(s, s.d)) return 'A 🧩 clue is rumoured inside the yellow circle';
+  if (r.clues < CLUES) return 'No clues here. Open 🗺️ to see where they are rumoured';
+  if (s.exit.d !== s.d) return `Head to ${CITY[s.exit.d].name}: the exit is there`;
+  return exitOpen(s) ? 'The 🚪 exit is open. Go!' : `Hold out until day ${SURVIVE_DAYS + 1}, then take the 🚪 exit`;
 }
 
 // ---------- toasts and bubbles ----------
@@ -144,46 +160,58 @@ function renderToasts(now: number) {
     el.className = 'toast';
     el.textContent = t.text;
     box.prepend(el);
-    setTimeout(() => el.classList.add('out'), 4200);
-    setTimeout(() => el.remove(), 4700);
-    while (box.childElementCount > 3) box.lastElementChild!.remove();
+    setTimeout(() => el.classList.add('out'), 3600);
+    setTimeout(() => el.remove(), 4000);
+    while (box.childElementCount > 2) box.lastElementChild!.remove();
+    if (!logOpen) unread++;
   }
   bubbles = bubbles.filter((b) => b.until > now);
 }
 
-// ---------- radial menu ----------
-let pieFor: unknown = null;
-function renderPie() {
-  const pie = $('pie');
-  if (!menu) { pie.style.display = 'none'; pieFor = null; return; }
-  pie.style.display = 'block';
-  if (pieFor !== menu) { pieFor = menu; buildPie(pie); }
-  const c = tileToCell(menu.at());
-  const p = toScreen(view, c.x, c.y);
-  pie.style.left = `${Math.min(Math.max(p.x, 110), view.w - 110)}px`;
-  pie.style.top = `${Math.min(Math.max(p.y - 20, 150), view.h - 230)}px`;
-}
-function buildPie(pie: HTMLElement) {
-  if (!menu) return;
-  pie.innerHTML = `<div class="pt"><b>${menu.title}</b>${menu.sub ? `<small>${menu.sub}</small>` : ''}</div>`;
-  const n = menu.items.length;
-  const R = n > 5 ? 112 : n > 3 ? 96 : 84;
-  menu.items.forEach((it, i) => {
-    const a = -Math.PI / 2 + (i * 2 * Math.PI) / n;
+// ---------- choice sheet (docked above your needs, never over the map) ----------
+let sheetFor: unknown = null;
+function renderSheet() {
+  const sh = $('sheet');
+  $('dock').classList.toggle('choosing', !!menu);
+  if (!menu) { sheetFor = null; return; }
+  if (sheetFor === menu) return;
+  sheetFor = menu;
+  const m = menu;
+  sh.innerHTML = `<div class="sh"><div><b>${m.title}</b>${m.sub ? `<small>${m.sub}</small>` : ''}</div><button class="x" title="Close">✕</button></div><div class="opts"></div>`;
+  (sh.querySelector('.x') as HTMLElement).onclick = (e) => { e.stopPropagation(); menu = null; };
+  const opts = sh.querySelector('.opts')!;
+  m.items.forEach((it, i) => {
     const b = document.createElement('button');
-    b.innerHTML = `<span>${it.icon}</span>${it.label}`;
-    b.style.setProperty('--x', `${Math.cos(a) * R}px`);
-    b.style.setProperty('--y', `${Math.sin(a) * R}px`);
-    b.style.animationDelay = `${i * 25}ms`;
+    b.innerHTML = `<span>${it.icon}</span><em>${it.label}</em>`;
+    b.style.animationDelay = `${i * 30}ms`;
     b.onclick = (e) => {
       e.stopPropagation();
       it.run();
       if (!it.keepOpen) { menu = null; if (speed === 0) speed = 1; }
-      render(performance.now(), 0);
     };
-    pie.appendChild(b);
+    opts.appendChild(b);
   });
 }
+
+// ---------- event log ----------
+let logOpen = false;
+let unread = 0;
+function renderLog() {
+  const l = $('log');
+  l.classList.toggle('open', logOpen);
+  const u = $('unread');
+  u.textContent = unread ? String(Math.min(9, unread)) : '';
+  u.style.display = unread ? 'grid' : 'none';
+  if (!logOpen) { l.dataset.sig = ''; return; }
+  const sig = String(s.toasts.length) + (s.toasts[s.toasts.length - 1]?.t ?? '');
+  if (l.dataset.sig === sig) return;
+  l.dataset.sig = sig;
+  l.innerHTML = `<div class="logcard"><div class="maphead"><b>📜 What happened</b><button id="logclose">✕</button></div><ol>${s.toasts.slice().reverse()
+    .map((t) => `<li><time>${clock(t.t).split(' · ')[1]}</time>${t.text}</li>`).join('') || '<li>Nothing yet.</li>'}</ol></div>`;
+  (l.querySelector('#logclose') as HTMLElement).onclick = (e) => { e.stopPropagation(); logOpen = false; };
+}
+$('logbtn').onclick = (e) => { e.stopPropagation(); logOpen = !logOpen; unread = 0; mapOpen = false; };
+$('log').onclick = (e) => { e.stopPropagation(); logOpen = false; };
 
 // ---------- city map ----------
 function renderMap() {
@@ -230,7 +258,7 @@ function renderMap() {
   const close = m.querySelector('#mapclose') as HTMLElement | null;
   if (close) close.onclick = (e) => { e.stopPropagation(); mapOpen = false; renderMap(); };
 }
-$('mapbtn').onclick = (e) => { e.stopPropagation(); mapOpen = !mapOpen; renderMap(); };
+$('mapbtn').onclick = (e) => { e.stopPropagation(); mapOpen = !mapOpen; logOpen = false; renderMap(); };
 $('zoombtn').onclick = (e) => { e.stopPropagation(); zoom = (zoom + 1) % ZOOMS.length; };
 $('citymap').onclick = (e) => { e.stopPropagation(); if (!s.travel) { mapOpen = false; renderMap(); } };
 
@@ -257,9 +285,9 @@ function liftMenu(id: number) {
   };
 }
 board.addEventListener('click', (e) => {
-  if ((e.target as HTMLElement).closest('button, .pie, header, footer, .status, .citymap')) return;
+  if ((e.target as HTMLElement).closest('button, header, footer, .status, .citymap, .log')) return;
   if (s.result || s.travel || !started) return;
-  if (menu) { menu = null; return; }
+  menu = null;
   const r = board.getBoundingClientRect();
   const sx = e.clientX - r.left, sy = e.clientY - r.top;
   const g = grid(s);
@@ -332,15 +360,22 @@ function renderCover() {
 // ---------- loop ----------
 function render(now: number, dtMs: number) {
   view.tw = tw();
+  // Keep you centred in the band between the top HUD and the dock.
+  const br = board.getBoundingClientRect();
+  view.top = $('toasts').getBoundingClientRect().top - br.top;
+  view.bottom = $('dock').getBoundingClientRect().top - br.top;
+  const want = (view.top + view.bottom) / 2 + view.tw * 0.18;
+  view.cy = view.cy ? view.cy + (want - view.cy) * Math.min(1, dtMs / 200) : want;
   // Camera follows you smoothly.
   const target = tileToCell(s.travel ? s.travel.at : s.runner.pos);
   const k = Math.min(1, dtMs / 250);
   if (Math.hypot(target.x - view.cam.x, target.y - view.cam.y) > 6) view.cam = { ...target };
   view.cam = { x: view.cam.x + (target.x - view.cam.x) * k, y: view.cam.y + (target.y - view.cam.y) * k + 0 };
-  drawWorld(ctx, view, s, now, dtMs, bubbles);
+  drawWorld(ctx, view, s, now, dtMs, bubbles, menu ? menu.at() : null);
   renderHud();
   renderToasts(now);
-  renderPie();
+  renderSheet();
+  renderLog();
   renderMap();
   renderCover();
 }
