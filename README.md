@@ -1,37 +1,45 @@
 # Hunt Game (working title)
 
-> Draft one-page vision. Open questions are marked **[?]** and get resolved in the grilling session.
+> One-page vision. Living doc, updated after each grilling/playtest. Full decision log: [docs/decisions.md](docs/decisions.md).
 
 ## Core fantasy
-One player is the **Runner**, hiding somewhere in a city. Everyone else is a **Hunter**, closing in on a ghost they only glimpse through pings, tickets and tells.
+**Chaotic-good cyberpunk hackers** just pulled off a heist and hold stolen data. A **lawful-evil security corp** wants it back. Hackers hide in plain sight among NPCs, hunt for the location of a safe exit, and slip out of the city. The corp closes the net.
 
-## Two layers
+## Moments we design for
+1. A corp agent walks right past the disguised hacker without looking closer.
+2. A long chase where the corp burns every resource and the hacker barely escapes.
+3. The corp moves in from all directions and catches an unsuspecting hacker.
+4. The hacker misdirects, the corp predicts the wrong spot, and the hacker is simply gone.
+
+## Structure
 | Layer | Mode | What happens |
 |---|---|---|
-| **Grid Map** | Turn-based | Tactical moves on a node/grid board. Jokers are played here. |
-| **City Map** ("map map") | Real-time, between turns | Short timed window: choose transport (ticket), react to pings, reposition. |
+| **Map map** | Travel between locations | Taxi, subway, flight via tickets |
+| **Grid map** | Turn-based mini mission, simultaneous plan-then-reveal | Hackers: earn exit clues (success = skill, fail = ping). Corp: cams, lockdowns, crowd scans, informants (each with a cost) |
 
-## Building blocks (inspired by the genre, not a copy)
-| Block | Inspiration | Purpose |
-|---|---|---|
-| Transport tickets | hidden-movement board games | Every move leaks *how* you moved, not *where* |
-| Pings | real-life manhunt videos | Periodic location reveals on both maps, tension spikes |
-| Jokers | — | One-shot rule breaks on the grid (double move, fake ping, blackout…) |
+- Win (hackers): carry the data to the safe exit. Exit unknown at start; heat drops over time.
+- Teams: player-count agnostic, 1v1 up to 5v5. Match: 10–30 min.
 
-## Design pillars [?]
-1. **Paranoia over perfect info**: every reveal is partial.
-2. **Every turn is a bluff**: the Runner's ticket choice is the main interesting decision.
-3. **Short and tense**: a full hunt fits in ~10 minutes.
+## Design pillars (draft)
+1. **Hide in plain sight**: blending in is an active skill, not invisibility.
+2. **Every gain is exposure**: progress (hacks, beams) creates visible tells.
+3. **Commit or wait**: the corp's big decision is when to grab; wrong grabs cost.
 
-## Hook (one sentence) [?]
-*Hide-and-seek on a city map where every bus you take is a clue.*
+## PoC: grid mission (this repo)
+Ugly, 1v1 pass-and-play, portrait phone width. Logic in pure TS (`src/core`) for later native port.
 
-## Tech
-- PoC: web, portrait, phone max-width (~430px), pass-and-play or vs. bot.
-- Target: native mobile later; keep logic in a pure TS core so it ports.
+| Hacker (2 AP) | Corp (2 agents, 2 AP each) |
+|---|---|
+| Move 1/tile, **Copy** an adjacent NPC's look + routine (1), **Jack in** at a terminal (2): beam crawls to the uplink, 4 turns in a row, stepping off kills it. Uplink 2 terminals to win | Move 1/tile, **Scan** within 2 (1, cooldown 3), **Grab** adjacent (2). Wrong grab = agent stuck 1 turn + hacker alerted. Win by catching the hacker within 24 turns |
 
-## Process
-Vision → ugly prototype ("find the fun") → vertical slice → production with living GDD (MoSCoW).
+NPC roles with routines: worker (desk ↔ café), cleaner (loop), tech (visits terminals, waits 2), visitor (wanders).
+
+```bash
+npm install
+npm run dev     # play at localhost
+npm test        # core rules tests
+npm run build   # single-file dist/index.html
+```
 
 ## Won't do
-- Recreate any existing board game's map, names, art or rules verbatim.
+- Recreate any existing board game's map, names, art or rules.

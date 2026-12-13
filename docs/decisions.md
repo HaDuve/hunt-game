@@ -1,0 +1,23 @@
+# Grilling decisions log
+
+| # | Topic | Decision |
+|---|---|---|
+| 1 | Key moments | Walk-past in disguise; long chase barely escaped; corp net closes in; hackers misdirect and vanish |
+| 2 | Hidden info | Hackers disguised among figures; "looking closer" is a hunter action (cost TBD later) |
+| 3 | Players | Rules agnostic; PoC 1v1; later NvN up to 5v5 |
+| 4 | Maps | Map map = travel between locations (taxi, flight, subway, tickets). Grid map = turn-based mini missions per location |
+| 5 | Lore | Chaotic-good cyberpunk hackers vs lawful-evil security corp |
+| 6 | Premise | Match starts right after the heist; hackers hold stolen data, corp wants it back |
+| 7 | Hacker win | Carry the data to a safe exit; exit location unknown at start |
+| 8 | Heat | Hackers start "hunted"; heat drops over time |
+| 9 | Hacker missions | Reveal exit clues; success = skill, failure = ping |
+| 10 | Corp tools | B access cams (past position trail), C cyberpunk infrastructure lockdown, E scan crowd (unmask), F informants (auto-ping). No exit race |
+| 11 | Corp costs | All tools cost something: one-time, cooldown or money (TBD) |
+| 12 | Match length | 10–30 minutes |
+| 13 | PoC toy | Grid mission first (one location, hacker among NPCs, corp scanning) |
+| 14 | Grid hacker toy | 5 Take a role (follow NPC routine) + 8 Noise ripples + 3 Packet relay light paths (signature visual) |
+| 15 | Wrong grab | Corp loses turns + hacker is alerted |
+| 16 | Turn flow | Simultaneous plan-then-reveal (10–15s plan, short replay). Per-turn actions to be fine-tuned |
+| 17 | Action economy | Action-point budget per turn |
+| 18 | Copy (replaces Blend) | Hacker takes the appearance of an NPC; UI then shows what that NPC would do next (move or wait; roles wait at different tiles for different times) |
+| 19 | Hack skill | Jack in: stand on terminal and hold; each turn the light beam crawls one node toward the uplink; stepping off kills the beam |
