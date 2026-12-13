@@ -37,3 +37,4 @@
 | 28 | Detection | Suspicion meter fills when hunters see you; a disguise shrinks the range it fills from, unless you act out of character |
 | 29 | Needs sources | Ask NPCs (A) and free spots (D: fountain, bins, bench/park). No buying, stealing or safehouses for now |
 | 30 | Money | None for now |
+| 31 | Exit | Found via clue items scattered on the map |
