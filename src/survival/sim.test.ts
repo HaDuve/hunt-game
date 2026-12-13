@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, noticeRange, DISGUISED_RANGE } from './sim';
+import { DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow } from './sim';
 import { spots, VIEW, dist, lineOfSight } from './world';
 
 const run = (s: ReturnType<typeof newSim>, minutes: number) => { for (let i = 0; i < minutes * 4 && !s.result; i++) tick(s, 0.25); };
@@ -16,11 +16,28 @@ describe('survival sim', () => {
     }
   });
 
-  it('needs drain and you collapse when one empties', () => {
+  it('an empty need slows you and warns, and only kills after its grace time', () => {
     const s = newSim(2);
     calm(s);
-    run(s, 12 * 60);
-    expect(s.result?.kind).toBe('collapsed');
+    s.runner.needs.thirst = 1;
+    run(s, 30);
+    expect(s.result).toBeNull();
+    expect(s.runner.emptySince.thirst).not.toBeNull();
+    expect(runnerSlow(s)).toBeLessThan(1);
+    expect(s.toasts.some((t) => t.text.includes('Parched'))).toBe(true);
+    run(s, LETHAL.thirst);
+    expect(s.result?.text).toContain('thirst');
+  });
+
+  it('tapping a new action replaces the current one at once', () => {
+    const s = newSim(9);
+    calm(s);
+    queue(s, { kind: 'walk', to: s.runner.pos });
+    const f = spots('F')[0];
+    const a = spotsNear(s, f).find((x) => x.verb === 'drink')!;
+    queue(s, { kind: 'spot', ...a });
+    expect(s.runner.queue).toHaveLength(1);
+    expect(s.runner.queue[0].kind).toBe('spot');
   });
 
   it('drinking at the fountain refills thirst', () => {

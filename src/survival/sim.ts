@@ -9,9 +9,15 @@ export const DAY = 24 * 60;
 export const MIN_PER_SEC = 8;
 export const SPEED = { runner: 1.2, npc: 0.8, patrol: 0.9, investigate: 1.1, chase: 1.15 }; // tiles per game minute
 /** Game minutes for each need to drain from full to empty while awake. */
-export const DRAIN = { thirst: 10 * 60, hunger: 16 * 60, energy: 20 * 60 };
+export const DRAIN = { thirst: 8 * 60, hunger: 12 * 60, energy: 18 * 60 };
 /** Energy per game hour asleep. */
 export const SLEEP_GAIN = { rough: 12, couch: 18 };
+/** Game minutes you survive with a need at zero. */
+export const LETHAL: Record<'thirst' | 'hunger' | 'energy', number> = { thirst: 6 * 60, hunger: 24 * 60, energy: 48 * 60 };
+/** Walking speed multiplier while a need is at zero (they stack). */
+export const EMPTY_SLOW: Record<'thirst' | 'hunger' | 'energy', number> = { thirst: 0.75, hunger: 0.85, energy: 0.65 };
+/** Each empty need makes you look rough: hunters notice your disguise from this much further. */
+export const EMPTY_NOTICE = 0.25;
 export const REACH = 6; // tiles: close enough to interact
 export const DISGUISED_RANGE = 10; // hunters only notice a disguised runner this close
 export const MEMORY = 240; // game minutes an NPC remembers you
@@ -75,6 +81,8 @@ export type Runner = Mover & {
   current: { action: Action; left: number } | null;
   sleep: null | { quality: 'rough' | 'couch' };
   oocUntil: number; clues: number;
+  /** When each need hit zero, or null while it's above zero. */
+  emptySince: Record<Need, number | null>;
 };
 export type Toast = { t: number; text: string; at?: Pos };
 export type SimState = {
@@ -113,6 +121,9 @@ function step(m: Mover, speed: number, dt: number) {
 const goTo = (m: Mover, to: Pos) => { m.path = path(m.pos, nearestWalkable(to)); m.progress = 0; };
 
 export const exitOpen = (s: SimState) => s.t >= START + SURVIVE_DAYS * DAY;
+/** Speed multiplier from needs at zero. */
+export const runnerSlow = (s: SimState) => (Object.keys(EMPTY_SLOW) as Need[]).reduce((m, k) => (s.runner.needs[k] <= 0 ? m * EMPTY_SLOW[k] : m), 1);
+const emptyCount = (s: SimState) => (Object.keys(s.runner.needs) as Need[]).filter((k) => s.runner.needs[k] <= 0).length;
 export const runnerHidden = (s: SimState) => s.runner.sleep?.quality === 'couch';
 export const outOfCharacter = (s: SimState) => s.runner.look === 'hacker' || s.t < s.runner.oocUntil;
 
@@ -138,7 +149,7 @@ export function newSim(seed = Date.now() % 1e9): SimState {
   const safe = FLOOR.filter((p) => s.hunters.every((h) => dist(h.pos, p) > VIEW + 15 && !lineOfSight(h.pos, p)));
   s.runner = {
     pos: pick(s, safe), path: [], progress: 0, look: 'hacker', needs: { thirst: 70, hunger: 70, energy: 80 },
-    queue: [], current: null, sleep: null, oocUntil: 0, clues: 0,
+    queue: [], current: null, sleep: null, oocUntil: 0, clues: 0, emptySince: { thirst: null, hunger: null, energy: null },
   };
   const far = FLOOR.filter((p) => dist(p, s.runner.pos) > 50);
   s.clues = Array.from({ length: CLUES }, () => pick(s, far));
@@ -179,12 +190,13 @@ export function mood(s: SimState, n: Npc): Mood {
 }
 
 // ---------- runner actions ----------
-/** Sims-style: queue an action; walking replaces the queue. */
-export function queue(s: SimState, a: Action, replace = false) {
+/** Do an action now: it replaces whatever you were doing (no queue). */
+export function queue(s: SimState, a: Action) {
   const r = s.runner;
   if (r.sleep) wake(s, 'You got up.');
-  if (replace || a.kind === 'walk') { r.queue = []; r.current = null; r.path = []; }
-  r.queue.push(a);
+  r.queue = [a];
+  r.current = null;
+  r.path = [];
 }
 export function cancel(s: SimState, i: number) {
   const r = s.runner;
@@ -291,7 +303,7 @@ function runRunner(s: SimState, dt: number) {
     const goal = r.path[r.path.length - 1];
     if (!goal || dist(goal, tp) > (a.kind === 'npc' ? REACH : 2)) goTo(r, tp);
     if (!r.path.length) { r.queue.shift(); toast(s, 'Can’t get there.'); return; }
-    step(r, SPEED.runner, dt);
+    step(r, SPEED.runner * runnerSlow(s), dt);
     return;
   }
   r.path = [];
@@ -315,8 +327,16 @@ function runNeeds(s: SimState, dt: number) {
     r.needs.energy = Math.min(100, r.needs.energy + (r.sleep.quality === 'couch' ? SLEEP_GAIN.couch : SLEEP_GAIN.rough) * (dt / 60));
     if (r.needs.energy >= 99) wake(s, '☀️ You woke up rested.');
   } else r.needs.energy -= (100 / DRAIN.energy) * dt;
-  const empty = (Object.keys(r.needs) as Need[]).find((k) => r.needs[k] <= 0);
-  if (empty) s.result = { kind: 'collapsed', text: { thirst: 'You collapsed from thirst.', hunger: 'You collapsed from hunger.', energy: 'You collapsed from exhaustion.' }[empty] };
+  for (const k of Object.keys(r.needs) as Need[]) {
+    if (r.needs[k] > 0) { r.emptySince[k] = null; continue; }
+    r.needs[k] = 0;
+    if (r.emptySince[k] === null) {
+      r.emptySince[k] = s.t;
+      toast(s, { thirst: `⚠️ Parched! You're slower. ${LETHAL.thirst / 60}h until you collapse.`, hunger: `⚠️ Starving! You're slower. ${LETHAL.hunger / 60}h until you collapse.`, energy: `⚠️ Exhausted! You're slower. ${LETHAL.energy / 60}h until you collapse.` }[k]);
+    } else if (s.t - r.emptySince[k]! >= LETHAL[k]) {
+      s.result = { kind: 'collapsed', text: { thirst: 'You collapsed from thirst.', hunger: 'You collapsed from hunger.', energy: 'You collapsed from exhaustion.' }[k] };
+    }
+  }
 }
 
 // ---------- NPCs ----------
@@ -350,7 +370,7 @@ const PATROL = [...spots('.'), ...spots('P')];
 /** Hunters learn your tricks: the disguised notice range grows this much per day. */
 export const DAILY_SHARPEN = 0.15;
 export const noticeRange = (s: SimState) =>
-  (outOfCharacter(s) ? VIEW : DISGUISED_RANGE * (1 + DAILY_SHARPEN * (dayOf(s.t) - 1))) * (1 + WANTED_BOOST.sight * s.wanted);
+  (outOfCharacter(s) ? VIEW : DISGUISED_RANGE * (1 + DAILY_SHARPEN * (dayOf(s.t) - 1)) * (1 + EMPTY_NOTICE * emptyCount(s))) * (1 + WANTED_BOOST.sight * s.wanted);
 
 function runHunters(s: SimState, dt: number) {
   const r = s.runner;

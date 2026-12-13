@@ -70,7 +70,7 @@ function think(s: SimState, m: Mind, stats: RunStats) {
   const N = r.needs;
   const h = hour(s.t);
   const night = h >= 21 || h < 6;
-  const set = (goal: string, a: Action) => { m.goal = goal; queue(s, a, true); };
+  const set = (goal: string, a: Action) => { m.goal = goal; queue(s, a); };
   const busyWith = (goal: string) => m.goal === goal && (r.queue.length > 0 || r.sleep);
 
   for (const [k, c] of [...m.seenClues]) if (!s.clues.some((x) => x.x === c.x && x.y === c.y)) m.seenClues.delete(k);
