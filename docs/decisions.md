@@ -21,3 +21,13 @@
 | 17 | Action economy | Action-point budget per turn |
 | 18 | Copy (replaces Blend) | Hacker takes the appearance of an NPC; UI then shows what that NPC would do next (move or wait; roles wait at different tiles for different times) |
 | 19 | Hack skill | Jack in: stand on terminal and hold; each turn the light beam crawls one node toward the uplink; stepping off kills the beam |
+
+## Pivot 2026-12-13: Sims-inspired survival
+
+| # | Topic | Decision |
+|---|---|---|
+| 20 | Players | Single-player. PoC plays only the runner |
+| 21 | Needs | Thirst, hunger, sleep |
+| 22 | NPC interaction | Ask NPCs for food, money, transport |
+| 23 | UI/UX | Sims UI and UX as inspiration |
+| 24 | Focus | Bigger map; survival over hacking |
