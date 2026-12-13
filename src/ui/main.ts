@@ -88,10 +88,9 @@ function hackerOptions(p: Pos): { title: string; opts: Opt[] } {
   const me = eq(hackerPlanPos(s, hplan), p);
   if (canHackerMove(s, hplan, p)) opts.push({ label: 'Move here', run: () => hplan.push({ type: 'move', to: p }) });
   const f = visibleFigure(p);
-  if (f && canCopy(s, hplan, f.id)) opts.push({ label: `Copy look (${f.role})`, run: () => hplan.push({ type: 'copy', target: f.id }) });
+  if (f && canCopy(s, hplan, f.id)) opts.push({ label: `Copy look (${f.role}, 2 AP)`, run: () => hplan.push({ type: 'copy', target: f.id }) });
   if (me && canJack(s, hplan)) opts.push({ label: 'Jack in (2 AP)', run: () => (hplan = [{ type: 'jack' }]), cls: 'hot' });
-  if (hplan.length) opts.push({ label: 'Undo', run: () => hplan.pop() });
-  opts.push({ label: 'End turn ✓', run: () => (phase = 'pass-corp'), cls: 'go' });
+  if (me && hplan.length) opts.push({ label: 'Undo', run: () => hplan.pop() });
   const title = me ? `You · ${h.role} · AP ${AP - apUsedHacker(hplan)}/${AP}` : f ? f.role : seen(p) ? 'Tile' : 'Out of sight';
   return { title, opts };
 }
@@ -106,9 +105,8 @@ function corpOptions(p: Pos): { title: string; opts: Opt[] } {
     if (f && canScan(s, ag.id, pl, f.id)) opts.push({ label: `Scan with ${n}`, run: () => { pl.push({ type: 'scan', target: f.id }); corpUndo.push(ag.id); } });
     if (f && canGrab(s, ag.id, pl, f.id)) opts.push({ label: `Grab with ${n} (2 AP)`, run: () => { pl.push({ type: 'grab', target: f.id }); corpUndo.push(ag.id); }, cls: 'hot' });
   }
-  if (corpUndo.length) opts.push({ label: 'Undo', run: () => cplan[corpUndo.pop()!].pop() });
-  opts.push({ label: 'End turn ✓', run: lockCorp, cls: 'go' });
   const ag = s.agents.find((a) => eq(agentPlanPos(s, a.id, cplan[a.id]), p));
+  if (ag && cplan[ag.id].length) opts.push({ label: `Undo A${ag.id + 1}`, run: () => { cplan[ag.id].pop(); corpUndo = corpUndo.filter((_, i, a) => i !== a.lastIndexOf(ag.id)); } });
   const title = ag
     ? `A${ag.id + 1} · AP ${ag.stunned ? 0 : AP - apUsedAgent(cplan[ag.id])}/${AP}${ag.stunned ? ' · stuck' : ''}${ag.scanCooldown ? ` · scan in ${ag.scanCooldown}` : ''}`
     : f ? (s.knownClean.includes(f.id) ? `${f.role} · scanned clean` : f.role) : seen(p) ? 'Tile' : 'Out of sight';
@@ -128,6 +126,7 @@ function renderMenu() {
   if (!menuAt || (phase !== 'hacker' && phase !== 'corp')) { menu.style.display = 'none'; return; }
   const at = menuAt;
   const { title, opts } = phase === 'hacker' ? hackerOptions(at) : corpOptions(at);
+  if (!opts.length) { menuAt = null; menu.style.display = 'none'; tiles[at.y][at.x].classList.remove('open'); return; }
   menu.innerHTML = `<div class="mt">${title}</div>`;
   for (const o of opts) {
     const b = document.createElement('button');

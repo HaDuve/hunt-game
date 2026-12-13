@@ -121,3 +121,15 @@ describe('hacker spawn and walls', () => {
     }
   });
 });
+
+describe('copy cost', () => {
+  it('copy costs 2 AP, so it cannot follow a move', async () => {
+    const { canCopy, apUsedHacker } = await import('./game');
+    const s = newGame(5);
+    const h = hacker(s);
+    const n = s.figures.find((f) => !f.isHacker)!;
+    n.pos = { x: h.pos.x, y: h.pos.y }; // treat as adjacent-or-same for the check
+    expect(apUsedHacker([{ type: 'copy', target: n.id }])).toBe(2);
+    expect(canCopy(s, [{ type: 'move', to: h.pos }], n.id)).toBe(false);
+  });
+});

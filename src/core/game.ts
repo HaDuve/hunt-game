@@ -175,7 +175,8 @@ export function hackerPlanPos(s: GameState, plan: HackerAction[]): Pos {
   for (const a of plan) if (a.type === 'move') p = a.to;
   return p;
 }
-export const apUsedHacker = (plan: HackerAction[]) => plan.reduce((n, a) => n + (a.type === 'jack' ? 2 : 1), 0);
+export const COPY_AP = 2;
+export const apUsedHacker = (plan: HackerAction[]) => plan.reduce((n, a) => n + (a.type === 'jack' ? 2 : a.type === 'copy' ? COPY_AP : 1), 0);
 export const apUsedAgent = (plan: CorpAction[]) => plan.reduce((n, a) => n + (a.type === 'grab' ? 2 : 1), 0);
 
 export function canHackerMove(s: GameState, plan: HackerAction[], to: Pos) {
@@ -187,7 +188,7 @@ export function canHackerMove(s: GameState, plan: HackerAction[], to: Pos) {
 }
 export function canCopy(s: GameState, plan: HackerAction[], target: number) {
   const f = s.figures.find((x) => x.id === target);
-  if (!f || f.isHacker || apUsedHacker(plan) >= AP || plan.some((a) => a.type === 'jack' || a.type === 'copy')) return false;
+  if (!f || f.isHacker || apUsedHacker(plan) + COPY_AP > AP || plan.some((a) => a.type === 'jack' || a.type === 'copy')) return false;
   return dist(hackerPlanPos(s, plan), f.pos) <= 1;
 }
 export function canJack(s: GameState, plan: HackerAction[]) {
