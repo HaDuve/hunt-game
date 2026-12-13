@@ -32,3 +32,4 @@
 | 23 | UI/UX | Sims UI and UX as inspiration |
 | 24 | Focus | Bigger map; survival over hacking |
 | 25 | Threats | All of: AI corp hunters, a rising wanted level that sends patrols, and the needs themselves (starving, collapsing) |
+| 26 | Win | Survive 4 days, then reach the exit |
