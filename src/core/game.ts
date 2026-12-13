@@ -1,5 +1,5 @@
 // Pure grid-mission rules. No DOM, so it ports to native later.
-import { COFFEE, DESKS, FLOOR, Pos, dist, eq, fov, key, neighbors, placeTerminals, stepToward, tileAt, walkable } from './map';
+import { COFFEE, DESKS, FLOOR, Pos, VIEW_RADIUS, dist, eq, fov, key, neighbors, placeTerminals, stepToward, tileAt, walkable } from './map';
 import { rng } from './rng';
 
 export const AP = 2;
@@ -9,8 +9,10 @@ export const MAX_TURNS = 24;
 export const SCAN_RANGE = 2;
 export const SCAN_COOLDOWN = 3;
 export const STUN_TURNS = 1;
+export const SPAWN_PADDING = 2; // hacker spawns at least VIEW_RADIUS + this away from every agent
 
-export type Role = 'worker' | 'cleaner' | 'tech' | 'visitor';
+/** 'hacker' is the hacker's own, unmistakable look before their first Copy. */
+export type Role = 'worker' | 'cleaner' | 'tech' | 'visitor' | 'hacker';
 export const ROLES: Role[] = ['worker', 'cleaner', 'tech', 'visitor'];
 
 export type Waypoint = { pos: Pos; wait: number };
@@ -106,6 +108,7 @@ function makeRoutine(role: Role, n: number, rand: () => number, terminals: Pos[]
       break;
     }
     case 'visitor':
+    case 'hacker':
       wps = Array.from({ length: 6 }, () => ({ pos: pick(FLOOR), wait: Math.floor(rand() * 3) }));
       break;
   }
@@ -116,7 +119,7 @@ const CAST: Role[] = ['worker', 'worker', 'worker', 'worker', 'cleaner', 'cleane
 
 export function newGame(seed = Date.now() % 1e9): GameState {
   const rand = rng(seed);
-  const counts: Record<Role, number> = { worker: 0, cleaner: 0, tech: 0, visitor: 0 };
+  const counts: Record<Role, number> = { worker: 0, cleaner: 0, tech: 0, visitor: 0, hacker: 0 };
   const terminals = placeTerminals(rand);
   const spawn = FLOOR.filter((p) => p.y <= 11 && p.y >= 1 && !(p.y === 11 && p.x >= 3 && p.x <= 7));
   const figures: Figure[] = CAST.map((role, id) => {
@@ -124,11 +127,18 @@ export function newGame(seed = Date.now() % 1e9): GameState {
     const pos = spawn.splice(Math.floor(rand() * spawn.length), 1)[0]; // one character per tile
     return { id, pos, role, routine, isHacker: false };
   });
-  figures[Math.floor(rand() * figures.length)].isHacker = true;
   const agents: Agent[] = [
     { id: 0, pos: { x: 4, y: 11 }, scanCooldown: 0, stunned: 0 },
     { id: 1, pos: { x: 6, y: 11 }, scanCooldown: 0, stunned: 0 },
   ];
+  // The hacker starts in their own clearly visible look and must Copy someone fast.
+  // They spawn out of every agent's sight, with padding.
+  const taken = new Set(figures.map((f) => key(f.pos)));
+  const safe = FLOOR.filter(
+    (p) => !taken.has(key(p)) && agents.every((a) => dist(a.pos, p) > VIEW_RADIUS + SPAWN_PADDING && !fov(a.pos).has(key(p))),
+  );
+  const hpos = safe[Math.floor(rand() * safe.length)];
+  figures.push({ id: figures.length, pos: hpos, role: 'hacker', routine: { wps: [{ pos: hpos, wait: 0 }], idx: 0, waitLeft: 999 }, isHacker: true });
   return { turn: 1, terminals, figures, agents, beam: null, completed: [], knownClean: [], knownHacker: null, alerts: [], result: null, seed };
 }
 

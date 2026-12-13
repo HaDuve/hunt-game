@@ -1,7 +1,7 @@
 // Ugly pass-and-play UI for the grid mission. All rules live in ../core.
 // Everything happens on the map: tap a tile to get its options.
 import './style.css';
-import { H, MAP_ROWS, W, Pos, cablePath, eq, key } from '../core/map';
+import { H, MAP_ROWS, W, Pos, cablePath, dist, eq, key } from '../core/map';
 import {
   AP, BEAMS_TO_WIN, BEAM_TURNS, MAX_TURNS,
   CorpPlan, GameEvent, GameState, HackerAction,
@@ -19,9 +19,11 @@ let cplan: CorpPlan = { 0: [], 1: [] };
 let corpUndo: number[] = []; // agent ids in the order actions were added
 let lastEvents: GameEvent[] = [];
 let menuAt: Pos | null = null;
+/** During the reveal, a character's in-between tile so 2-tile moves animate step by step (never through walls). */
+let animPos = new Map<string, Pos>();
 
 const app = document.getElementById('app')!;
-const ROLE_ICON = { worker: '💼', cleaner: '🧹', tech: '🔧', visitor: '📷' } as const;
+const ROLE_ICON = { worker: '💼', cleaner: '🧹', tech: '🔧', visitor: '📷', hacker: '🕶️' } as const;
 
 app.innerHTML = `
   <div class="board" id="board">
@@ -182,7 +184,7 @@ function strips() {
     return b;
   };
   if (phase === 'hacker') {
-    hint.innerHTML = s.alerts[0] ? `⚠ ${s.alerts[0]}` : apUsedHacker(hplan) >= AP ? 'Out of AP' : 'Tap a tile. Ring = your role’s next step';
+    hint.innerHTML = hacker(s).role === 'hacker' ? '⚠ You look like a hacker! Copy someone fast' : s.alerts[0] ? `⚠ ${s.alerts[0]}` : apUsedHacker(hplan) >= AP ? 'Out of AP' : 'Tap a tile. Ring = your role’s next step';
     bottom.append(hint, btn('End turn ✓', () => (phase = 'pass-corp')));
   } else if (phase === 'corp') {
     hint.textContent = 'Tap a tile for agent options';
@@ -231,7 +233,7 @@ function render() {
 
   for (const f of s.figures) {
     const el = ensure(figEls, f.id, 'fig');
-    place(el, asHacker && f.isHacker ? hackerPlanPos(s, hplan) : f.pos, 5);
+    place(el, animPos.get(`f${f.id}`) ?? (asHacker && f.isHacker ? hackerPlanPos(s, hplan) : f.pos), 5);
     el.className = `fig ${f.role}`;
     el.textContent = ROLE_ICON[f.role];
     el.classList.toggle('hidden', !(asHacker && f.isHacker) && !seen(f.pos));
@@ -241,7 +243,7 @@ function render() {
   }
   for (const ag of s.agents) {
     const el = ensure(agentEls, ag.id, 'agent');
-    place(el, asCorp ? agentPlanPos(s, ag.id, cplan[ag.id]) : ag.pos, 4);
+    place(el, animPos.get(`a${ag.id}`) ?? (asCorp ? agentPlanPos(s, ag.id, cplan[ag.id]) : ag.pos), 4);
     el.innerHTML = `🛡️<small>A${ag.id + 1}</small>`;
     el.classList.toggle('stunned', ag.stunned > 0);
     el.classList.toggle('hidden', !asCorp && !seen(ag.pos));
@@ -277,7 +279,7 @@ function renderCover() {
     return show(
       `<h1>GRID MISSION</h1><p>Ugly PoC · 1v1 pass-and-play</p>
        <p>💼 worker · 🧹 cleaner · 🔧 tech · 📷 visitor · 🛡️ corp agent. You only see what your characters can see.</p>
-       <p><b>Hacker:</b> hide among the NPCs (one per tile). Stand on a terminal and <b>Jack in</b> ${BEAM_TURNS} turns in a row to beam data to the uplink. Uplink ${BEAMS_TO_WIN} terminals to win.</p>
+       <p><b>Hacker:</b> you start as 🕶️, plainly a hacker, out of the agents' sight. <b>Copy</b> someone next to you fast, then hide among the NPCs (one per tile). Stand on a terminal and <b>Jack in</b> ${BEAM_TURNS} turns in a row to beam data to the uplink. Uplink ${BEAMS_TO_WIN} terminals to win.</p>
        <p><b>Corp:</b> agents A1 and A2 <b>Scan</b> and <b>Grab</b>. Catch the hacker within ${MAX_TURNS} turns.</p>
        <p><b>Tap any tile</b> to see what you can do there. Each turn: hacker plans → corp plans → everyone moves at once.</p>`,
       'Start', () => (phase = 'pass-hacker'));
@@ -294,8 +296,22 @@ function lockCorp() {
   menuAt = null;
   s = before;
   render();
-  // Show old positions first, then let CSS transitions animate everyone at once.
-  requestAnimationFrame(() => setTimeout(() => { s = r.state; render(); }, 60));
+  // Old positions first, then step 1 (2-tile movers stop at their first tile), then step 2.
+  // Moving one tile at a time means nobody ever slides diagonally through a wall.
+  const mid = new Map<string, Pos>();
+  const firstMove = (plan: { type: string; to?: Pos }[]) => plan.find((a) => a.type === 'move')?.to;
+  const h0 = hacker(before), h1 = hacker(r.state), hm = firstMove(hplan);
+  if (hm && dist(h0.pos, h1.pos) === 2) mid.set(`f${h0.id}`, hm);
+  for (const ag of r.state.agents) {
+    const m = firstMove(cplan[ag.id]);
+    if (m && dist(before.agents[ag.id].pos, ag.pos) === 2) mid.set(`a${ag.id}`, m);
+  }
+  requestAnimationFrame(() => setTimeout(() => {
+    s = r.state;
+    animPos = mid;
+    render();
+    setTimeout(() => { animPos = new Map(); render(); }, mid.size ? 500 : 0);
+  }, 60));
 }
 
 render();

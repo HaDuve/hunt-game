@@ -92,3 +92,32 @@ describe('map and fog', () => {
     expect(fov({ x: 1, y: 1 }).has(key({ x: 3, y: 1 }))).toBe(true);
   });
 });
+
+describe('hacker spawn and walls', () => {
+  it('hacker starts in hacker look, out of sight of all agents', async () => {
+    const { VIEW_RADIUS, fov, key, dist } = await import('./map');
+    for (let seed = 1; seed < 30; seed++) {
+      const s = newGame(seed);
+      const h = hacker(s);
+      expect(h.role).toBe('hacker');
+      for (const a of s.agents) {
+        expect(dist(a.pos, h.pos)).toBeGreaterThan(VIEW_RADIUS);
+        expect(fov(a.pos).has(key(h.pos))).toBe(false);
+      }
+    }
+  });
+  it('nobody can plan into or stand in a wall', async () => {
+    const { canHackerMove } = await import('./game');
+    const { walkable, W, H } = await import('./map');
+    for (let seed = 1; seed < 20; seed++) {
+      let s = newGame(seed);
+      for (let t = 0; t < 24 && !s.result; t++) {
+        const opts = [];
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (canHackerMove(s, [], { x, y })) opts.push({ x, y });
+        opts.forEach((o) => expect(walkable(o)).toBe(true));
+        s = resolve(s, opts.length ? [{ type: 'move', to: opts[t % opts.length] }] : [], {}).state;
+        s.figures.forEach((f) => expect(walkable(f.pos)).toBe(true));
+      }
+    }
+  });
+});

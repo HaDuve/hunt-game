@@ -23,9 +23,9 @@ html, body { margin: 0; height: 100%; background: #05060a; color: #d8e0ff; font:
 @media (prefers-reduced-motion: reduce) { .tile.reach { animation: none; } .fig, .agent { transition: none; } }
 svg.cables { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
 .ghostring { position: absolute; border: 2px dashed #fffb; border-radius: 50%; pointer-events: none; z-index: 4; }
-.fig, .agent { position: absolute; display: grid; place-items: center; transition: left .55s ease, top .55s ease, background .3s; pointer-events: none; font-size: 18px; line-height: 1; font-weight: bold; color: #000; z-index: 2; transition: left .55s ease, top .55s ease, opacity .3s; }
+.fig, .agent { position: absolute; display: grid; place-items: center; transition: left .55s ease, top .55s ease, background .3s; pointer-events: none; font-size: 18px; line-height: 1; font-weight: bold; color: #000; z-index: 2; transition: left .45s linear, top .45s linear, opacity .3s; }
 .fig { border-radius: 50%; }
-.fig.worker { background: #6aa8ff; } .fig.cleaner { background: #5fe08a; } .fig.tech { background: #ffad42; } .fig.visitor { background: #c58cff; }
+.fig.worker { background: #6aa8ff; } .fig.cleaner { background: #5fe08a; } .fig.tech { background: #ffad42; } .fig.visitor { background: #c58cff; } .fig.hacker { background: #ff2bd6; }
 .fig.me { box-shadow: 0 0 0 3px #ff0, 0 0 12px #ff0; }
 .fig.clean::after { content: '✓'; position: absolute; top: -6px; right: -4px; color: #5f5; font-size: 12px; }
 .fig.busted { box-shadow: 0 0 0 3px #f22, 0 0 14px #f22; }
