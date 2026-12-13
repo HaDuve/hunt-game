@@ -1,5 +1,5 @@
 // Pure grid-mission rules. No DOM, so it ports to native later.
-import { COFFEE, DESKS, FLOOR, TERMINALS, Pos, dist, eq, neighbors, stepToward, tileAt, walkable } from './map';
+import { COFFEE, DESKS, FLOOR, Pos, dist, eq, fov, key, neighbors, placeTerminals, stepToward, tileAt, walkable } from './map';
 import { rng } from './rng';
 
 export const AP = 2;
@@ -14,7 +14,8 @@ export type Role = 'worker' | 'cleaner' | 'tech' | 'visitor';
 export const ROLES: Role[] = ['worker', 'cleaner', 'tech', 'visitor'];
 
 export type Waypoint = { pos: Pos; wait: number };
-export type Routine = { wps: Waypoint[]; idx: number; waitLeft: number };
+export type Routine = { wps: Waypoint[]; idx: number; waitLeft: number; stuck?: number };
+export const STUCK_SKIP = 3; // turns blocked before an NPC gives up on a waypoint
 export type Figure = { id: number; pos: Pos; role: Role; routine: Routine; isHacker: boolean };
 export type Agent = { id: number; pos: Pos; scanCooldown: number; stunned: number };
 export type Beam = { terminal: number; progress: number };
@@ -33,6 +34,8 @@ export type GameEvent =
 
 export type GameState = {
   turn: number;
+  /** Terminal positions, placed randomly per game. */
+  terminals: Pos[];
   figures: Figure[];
   agents: Agent[];
   beam: Beam | null;
@@ -47,10 +50,10 @@ export type GameState = {
   seed: number;
 };
 
-const cloneRoutine = (r: Routine): Routine => ({ wps: r.wps, idx: r.idx, waitLeft: r.waitLeft });
+const cloneRoutine = (r: Routine): Routine => ({ wps: r.wps, idx: r.idx, waitLeft: r.waitLeft, stuck: r.stuck ?? 0 });
 
-/** What a routine does next from `pos`. Pure. */
-export function routineStep(r0: Routine, pos: Pos): { pos: Pos; routine: Routine } {
+/** What a routine does next from `pos`, never entering a `blocked` cell. Pure. */
+export function routineStep(r0: Routine, pos: Pos, blocked: Set<string> = new Set()): { pos: Pos; routine: Routine } {
   const r = cloneRoutine(r0);
   if (r.waitLeft > 0) {
     r.waitLeft--;
@@ -58,7 +61,17 @@ export function routineStep(r0: Routine, pos: Pos): { pos: Pos; routine: Routine
   }
   if (eq(pos, r.wps[r.idx].pos)) r.idx = (r.idx + 1) % r.wps.length;
   const target = r.wps[r.idx];
-  const next = stepToward(pos, target.pos);
+  const next = stepToward(pos, target.pos, blocked);
+  if (eq(next, pos)) {
+    // Blocked: wait, and give up on this waypoint after a few turns.
+    r.stuck = (r.stuck ?? 0) + 1;
+    if (r.stuck >= STUCK_SKIP) {
+      r.stuck = 0;
+      r.idx = (r.idx + 1) % r.wps.length;
+    }
+    return { pos, routine: r };
+  }
+  r.stuck = 0;
   if (eq(next, target.pos)) {
     r.waitLeft = target.wait;
     r.idx = (r.idx + 1) % r.wps.length;
@@ -66,7 +79,7 @@ export function routineStep(r0: Routine, pos: Pos): { pos: Pos; routine: Routine
   return { pos: next, routine: r };
 }
 
-function makeRoutine(role: Role, n: number, rand: () => number): Routine {
+function makeRoutine(role: Role, n: number, rand: () => number, terminals: Pos[]): Routine {
   const pick = <T>(a: T[]) => a[Math.floor(rand() * a.length)];
   let wps: Waypoint[];
   switch (role) {
@@ -78,17 +91,17 @@ function makeRoutine(role: Role, n: number, rand: () => number): Routine {
       break;
     case 'cleaner': {
       const loop: Pos[] = [
-        { x: 2, y: 2 },
-        { x: 6, y: 2 },
-        { x: 6, y: 9 },
-        { x: 2, y: 9 },
+        { x: 1, y: 5 },
+        { x: 9, y: 5 },
+        { x: 9, y: 11 },
+        { x: 1, y: 11 },
       ];
       const off = n % loop.length;
       wps = loop.map((_, i) => ({ pos: loop[(i + off) % loop.length], wait: 1 }));
       break;
     }
     case 'tech': {
-      const order = [...TERMINALS].sort(() => rand() - 0.5);
+      const order = [...terminals].sort(() => rand() - 0.5);
       wps = order.map((pos) => ({ pos, wait: 2 }));
       break;
     }
@@ -104,25 +117,46 @@ const CAST: Role[] = ['worker', 'worker', 'worker', 'worker', 'cleaner', 'cleane
 export function newGame(seed = Date.now() % 1e9): GameState {
   const rand = rng(seed);
   const counts: Record<Role, number> = { worker: 0, cleaner: 0, tech: 0, visitor: 0 };
-  const spawn = FLOOR.filter((p) => p.y <= 9);
+  const terminals = placeTerminals(rand);
+  const spawn = FLOOR.filter((p) => p.y <= 11 && p.y >= 1 && !(p.y === 11 && p.x >= 3 && p.x <= 7));
   const figures: Figure[] = CAST.map((role, id) => {
-    const routine = makeRoutine(role, counts[role]++, rand);
-    const pos = spawn[Math.floor(rand() * spawn.length)];
+    const routine = makeRoutine(role, counts[role]++, rand, terminals);
+    const pos = spawn.splice(Math.floor(rand() * spawn.length), 1)[0]; // one character per tile
     return { id, pos, role, routine, isHacker: false };
   });
   figures[Math.floor(rand() * figures.length)].isHacker = true;
   const agents: Agent[] = [
-    { id: 0, pos: { x: 2, y: 11 }, scanCooldown: 0, stunned: 0 },
+    { id: 0, pos: { x: 4, y: 11 }, scanCooldown: 0, stunned: 0 },
     { id: 1, pos: { x: 6, y: 11 }, scanCooldown: 0, stunned: 0 },
   ];
-  return { turn: 1, figures, agents, beam: null, completed: [], knownClean: [], knownHacker: null, alerts: [], result: null, seed };
+  return { turn: 1, terminals, figures, agents, beam: null, completed: [], knownClean: [], knownHacker: null, alerts: [], result: null, seed };
 }
 
 export const hacker = (s: GameState) => s.figures.find((f) => f.isHacker)!;
-export const terminalIndex = (p: Pos) => TERMINALS.findIndex((t) => eq(t, p));
+export const terminalIndex = (s: GameState, p: Pos) => s.terminals.findIndex((t) => eq(t, p));
+
+// ---------- fog of war ----------
+/** Tiles the hacker can see. */
+export const hackerView = (s: GameState) => fov(hacker(s).pos);
+/** Tiles the corp can see: union of all agents' sight. */
+export function corpView(s: GameState): Set<string> {
+  const out = new Set<string>();
+  for (const a of s.agents) for (const k of fov(a.pos)) out.add(k);
+  return out;
+}
+
+/** Cells holding a figure or agent (one character per tile). */
+export function occupied(s: GameState, except?: { figure?: number; agent?: number }): Set<string> {
+  const occ = new Set<string>();
+  for (const f of s.figures) if (f.id !== except?.figure) occ.add(key(f.pos));
+  for (const a of s.agents) if (a.id !== except?.agent) occ.add(key(a.pos));
+  return occ;
+}
+export const figureAt = (s: GameState, p: Pos) => s.figures.find((f) => eq(f.pos, p));
+export const agentAt = (s: GameState, p: Pos) => s.agents.find((a) => eq(a.pos, p));
 
 /** Where the hacker's copied routine would take them next. */
-export const ghostStep = (s: GameState) => routineStep(hacker(s).routine, hacker(s).pos).pos;
+export const ghostStep = (s: GameState) => routineStep(hacker(s).routine, hacker(s).pos, occupied(s, { figure: hacker(s).id })).pos;
 
 // ---------- plan validation (used by UI) ----------
 
@@ -137,7 +171,9 @@ export const apUsedAgent = (plan: CorpAction[]) => plan.reduce((n, a) => n + (a.
 export function canHackerMove(s: GameState, plan: HackerAction[], to: Pos) {
   if (apUsedHacker(plan) >= AP || plan.some((a) => a.type === 'jack')) return false;
   const from = hackerPlanPos(s, plan);
-  return walkable(to) && dist(from, to) === 1;
+  // Only blockers you can see stop a plan; unseen ones bump you at reveal.
+  const blocked = occupied(s, { figure: hacker(s).id }).has(key(to)) && hackerView(s).has(key(to));
+  return walkable(to) && dist(from, to) === 1 && !blocked;
 }
 export function canCopy(s: GameState, plan: HackerAction[], target: number) {
   const f = s.figures.find((x) => x.id === target);
@@ -145,7 +181,7 @@ export function canCopy(s: GameState, plan: HackerAction[], target: number) {
   return dist(hackerPlanPos(s, plan), f.pos) <= 1;
 }
 export function canJack(s: GameState, plan: HackerAction[]) {
-  const t = terminalIndex(hacker(s).pos);
+  const t = terminalIndex(s, hacker(s).pos);
   return plan.length === 0 && t >= 0 && !s.completed.includes(t);
 }
 
@@ -159,17 +195,23 @@ export function canAgentAct(s: GameState, agentId: number, plan: CorpAction[], c
 }
 export function canAgentMove(s: GameState, agentId: number, plan: CorpAction[], to: Pos) {
   if (!canAgentAct(s, agentId, plan, 1) || plan.some((a) => a.type === 'grab')) return false;
-  return walkable(to) && dist(agentPlanPos(s, agentId, plan), to) === 1;
+  if (!walkable(to) || dist(agentPlanPos(s, agentId, plan), to) !== 1) return false;
+  return !(occupied(s, { agent: agentId }).has(key(to)) && corpView(s).has(key(to)));
+}
+/** Like canAgentMove, but also keeps clear of the other agents' planned tiles. */
+export function canAgentMoveIn(s: GameState, cplan: CorpPlan, agentId: number, to: Pos) {
+  if (!canAgentMove(s, agentId, cplan[agentId] ?? [], to)) return false;
+  return !s.agents.some((a) => a.id !== agentId && eq(agentPlanPos(s, a.id, cplan[a.id] ?? []), to));
 }
 export function canScan(s: GameState, agentId: number, plan: CorpAction[], target: number) {
   const f = s.figures.find((x) => x.id === target);
   if (!f || s.agents[agentId].scanCooldown > 0 || plan.some((a) => a.type === 'scan')) return false;
-  return canAgentAct(s, agentId, plan, 1) && dist(agentPlanPos(s, agentId, plan), f.pos) <= SCAN_RANGE;
+  return canAgentAct(s, agentId, plan, 1) && dist(agentPlanPos(s, agentId, plan), f.pos) <= SCAN_RANGE && corpView(s).has(key(f.pos));
 }
 export function canGrab(s: GameState, agentId: number, plan: CorpAction[], target: number) {
   const f = s.figures.find((x) => x.id === target);
   if (!f || plan.length > 0) return false;
-  return canAgentAct(s, agentId, plan, 2) && dist(s.agents[agentId].pos, f.pos) <= 1;
+  return canAgentAct(s, agentId, plan, 2) && dist(s.agents[agentId].pos, f.pos) <= 1 && corpView(s).has(key(f.pos));
 }
 
 // ---------- resolution ----------
@@ -180,20 +222,32 @@ export function resolve(s0: GameState, hplan: HackerAction[], cplan: CorpPlan): 
   s.alerts = [];
   const h = hacker(s);
 
-  // 1. NPCs follow routines.
+  const occ = occupied(s);
+  const moveTo = (from: Pos, to: Pos): Pos => {
+    if (!walkable(to) || dist(from, to) !== 1 || occ.has(key(to))) return from; // bumped: stay put
+    occ.delete(key(from));
+    occ.add(key(to));
+    return to;
+  };
+
+  // 2a. Hacker's ghost is computed before anyone moves, like the hint the player saw.
+  const ghost = routineStep(h.routine, h.pos, occupied(s, { figure: h.id }));
+
+  // 1. NPCs follow routines, one character per tile.
   for (const f of s.figures) {
     if (f.isHacker) continue;
-    const r = routineStep(f.routine, f.pos);
+    occ.delete(key(f.pos));
+    const r = routineStep(f.routine, f.pos, occ);
     f.pos = r.pos;
     f.routine = r.routine;
+    occ.add(key(f.pos));
   }
 
   // 2. Hacker acts.
-  const ghost = routineStep(h.routine, h.pos);
   let copied = false;
   let jacked = false;
   for (const a of hplan) {
-    if (a.type === 'move' && walkable(a.to)) h.pos = a.to;
+    if (a.type === 'move') h.pos = moveTo(h.pos, a.to);
     if (a.type === 'copy') {
       const t = s.figures.find((f) => f.id === a.target);
       if (t) {
@@ -204,7 +258,7 @@ export function resolve(s0: GameState, hplan: HackerAction[], cplan: CorpPlan): 
       }
     }
     if (a.type === 'jack') {
-      const t = terminalIndex(h.pos);
+      const t = terminalIndex(s, h.pos);
       if (t >= 0 && !s.completed.includes(t)) {
         jacked = true;
         if (s.beam && s.beam.terminal === t) s.beam.progress++;
@@ -231,7 +285,7 @@ export function resolve(s0: GameState, hplan: HackerAction[], cplan: CorpPlan): 
   // 3. Agents move, then scan/grab against post-move positions.
   for (const ag of s.agents) {
     if (ag.stunned > 0) continue;
-    for (const a of cplan[ag.id] ?? []) if (a.type === 'move' && walkable(a.to)) ag.pos = a.to;
+    for (const a of cplan[ag.id] ?? []) if (a.type === 'move') ag.pos = moveTo(ag.pos, a.to);
   }
   for (const ag of s.agents) {
     if (ag.stunned > 0) {

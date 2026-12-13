@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { BEAM_TURNS, hacker, newGame, resolve, routineStep } from './game';
-import { TERMINALS } from './map';
+import { neighbors } from './map';
 
 const onTerminal = (seed = 1) => {
   const s = newGame(seed);
-  hacker(s).pos = { ...TERMINALS[0] };
+  hacker(s).pos = { ...s.terminals[0] };
+  s.figures.forEach((f) => { if (!f.isHacker) f.pos = { x: 1, y: 1 + f.id }; });
   return s;
 };
 
@@ -20,7 +21,7 @@ describe('grid mission rules', () => {
     let s = onTerminal();
     s = resolve(s, [{ type: 'jack' }], {}).state;
     expect(s.beam?.progress).toBe(1);
-    const r = resolve(s, [{ type: 'move', to: { x: 2, y: 1 } }], {});
+    const r = resolve(s, [{ type: 'move', to: neighbors(s.terminals[0])[0] }], {});
     expect(r.state.beam).toBeNull();
     expect(r.events.some((e) => e.kind === 'beam-lost')).toBe(true);
   });
@@ -50,5 +51,44 @@ describe('grid mission rules', () => {
     expect(a.pos).toEqual({ x: 1, y: 2 });
     const b = routineStep(a.routine, a.pos);
     expect(b.pos).toEqual({ x: 1, y: 2 });
+  });
+});
+
+describe('one character per tile', () => {
+  it('never puts two characters on one tile over many turns', async () => {
+    const { occupied } = await import('./game');
+    let s = newGame(7);
+    for (let t = 0; t < 30 && !s.result; t++) {
+      s = resolve(s, [], {}).state;
+      const n = s.figures.length + s.agents.length;
+      expect(occupied(s).size).toBe(n);
+    }
+  });
+
+  it('hacker cannot plan a move onto an occupied tile', async () => {
+    const { canHackerMove } = await import('./game');
+    const s = newGame(7);
+    const h = hacker(s);
+    const other = s.figures.find((f) => !f.isHacker)!;
+    other.pos = { x: h.pos.x + 1, y: h.pos.y };
+    expect(canHackerMove(s, [], other.pos)).toBe(false);
+  });
+});
+
+describe('map and fog', () => {
+  it('terminals are random, off the edge and cabled to the uplink', async () => {
+    const { cablePath, UPLINK, W, H, eq } = await import('./map');
+    const a = newGame(1).terminals, b = newGame(2).terminals;
+    expect(a).not.toEqual(b);
+    for (const t of a) {
+      expect(t.x >= 2 && t.x <= W - 3 && t.y >= 2 && t.y <= H - 3).toBe(true);
+      expect(eq(cablePath(t).at(-1)!, UPLINK)).toBe(true);
+    }
+  });
+  it('walls block sight', async () => {
+    const { fov, key } = await import('./map');
+    // (1,1) is in the top-left room; (7,1) is in the top-right room behind the wall at x=5.
+    expect(fov({ x: 1, y: 1 }).has(key({ x: 7, y: 1 }))).toBe(false);
+    expect(fov({ x: 1, y: 1 }).has(key({ x: 3, y: 1 }))).toBe(true);
   });
 });

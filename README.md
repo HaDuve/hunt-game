@@ -32,7 +32,12 @@ Ugly, 1v1 pass-and-play, portrait phone width. Logic in pure TS (`src/core`) for
 |---|---|
 | Move 1/tile, **Copy** an adjacent NPC's look + routine (1), **Jack in** at a terminal (2): beam crawls to the uplink, 4 turns in a row, stepping off kills it. Uplink 2 terminals to win | Move 1/tile, **Scan** within 2 (1, cooldown 3), **Grab** adjacent (2). Wrong grab = agent stuck 1 turn + hacker alerted. Win by catching the hacker within 24 turns |
 
-NPC roles with routines: worker (desk ↔ café), cleaner (loop), tech (visits terminals, waits 2), visitor (wanders).
+NPC roles with routines: 💼 worker (desk ↔ café), 🧹 cleaner (loop), 🔧 tech (visits terminals, waits 2), 📷 visitor (wanders). Corp agents are 🛡️.
+
+- **One character per tile.** Blocked moves bump at reveal.
+- **Fog of war.** 11×17 map of rooms and wall blockers; each side sees only its characters' line of sight (radius 4). Light beams are visible to everyone.
+- **Random terminals** each game, never next to the outer wall, cabled to the uplink.
+- **All UI on the map.** Tap a tile for its options; status and End turn live in the top and bottom wall rows.
 
 ```bash
 npm install
