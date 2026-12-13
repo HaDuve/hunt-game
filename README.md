@@ -2,6 +2,24 @@
 
 > One-page vision. Living doc, updated after each grilling/playtest. Full decision log: [docs/decisions.md](docs/decisions.md).
 
+## Current direction (pivot, decisions 20–37): Sims-inspired survival
+Single-player. You're a hacker on the run in a city of districts. **Survive 4 days**, find **3 clue items** that reveal the exit, then escape.
+
+| Pillar | How |
+|---|---|
+| Needs | 💧 thirst, 🍔 hunger, 😴 energy drain in real time. Any at zero = you collapse |
+| People | NPCs follow daily schedules and show a mood (🙂 😐 ⏳ 😴 🤨 😠 😍). Ask them for food, water, a couch, or copy their look. They remember you, and hunters question them |
+| Hiding | 🛡️ AI hunters fill a suspicion meter when they see you. A disguise shrinks the range, acting out of character (bins, sleeping outside, hacker look) resets it to full. Wanted ★ rises when spotted |
+| Time | Real time with pause and 1×/2×/4×; sleep skips ahead until you wake or a hunter finds you |
+| World | Districts linked by transport on the map map (walk, lift, fare-dodge, delivery van). Trips leave no trace unless seen, a lift NPC talks, or wanted is high |
+
+### Survival PoC (`index.html`, `src/survival/`)
+One district in real time: needs, moody NPCs with schedules, free spots (⛲ fountain, 🗑️ bin, 🪑 bench, 🌳 park), copy-look disguise, suspicion + wanted, 2 AI hunters, clues and exit. Transport and other districts come later.
+
+---
+
+## Earlier direction: grid mission (`grid.html`, `src/core`, `src/ui`)
+
 ## Core fantasy
 **Chaotic-good cyberpunk hackers** just pulled off a heist and hold stolen data. A **lawful-evil security corp** wants it back. Hackers hide in plain sight among NPCs, hunt for the location of a safe exit, and slip out of the city. The corp closes the net.
 
@@ -46,7 +64,7 @@ NPC roles with routines: 💼 worker (desk ↔ café), 🧹 cleaner (loop), 🔧
 npm install
 npm run dev     # play at localhost
 npm test        # core rules tests
-npm run build   # single-file dist/index.html
+npm run build   # dist/index.html (survival) + dist-grid/grid.html (grid mission)
 ```
 
 ## Won't do
