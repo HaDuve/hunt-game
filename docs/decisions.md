@@ -44,3 +44,5 @@
 | 35 | NPC talk | (a) NPCs remember interactions for a while; hunters can question them. (d) Visible mood decides willingness and talk risk. Mood list TBD |
 | 36 | Moods | Friendly 🙂, Neutral 😐, Busy ⏳, Tired 😴, Suspicious 🤨, Hostile 😠, Loyal 😍 (helps always, lies to hunters for you) |
 | 37 | Next PoC toy | Needs + NPCs: one district in real time, needs drain, ask moody NPCs or use free spots, hunter patrols, suspicion builds |
+| 38 | Balance target | A typical run uses every loop and survives each day with roughly 50% odds. Measured by a bot player (`npm run balance`), 600 runs: day 1 ≈58%, day 2 ≈45%, day 3 ≈57%, day 4 ≈47% |
+| 39 | Balance changes | Disguised suspicion only builds up close (range 10, grows 15%/day as hunters learn). Chases end after 12 min (+50% per ★) and losing them resets suspicion with a 15 min cooldown. A grab needs 2 min of chase (warning window). Runner 1.2 vs chase 1.15 (+5% per ★). Wanted ★ drops after 4 calm hours. Second fountain in the south park. Rough sleep +12/h. Friendly couch odds 70%. Suspicious people who see you while wanted turn hostile and call the corp |

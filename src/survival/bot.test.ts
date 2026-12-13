@@ -1,0 +1,17 @@
+import { describe, expect, it } from 'vitest';
+import { playRun } from './bot';
+
+describe('balance bot', () => {
+  it('plays deterministic runs that end and use the core loops', () => {
+    const a = playRun(42), b = playRun(42);
+    expect(a.minutes).toBe(b.minutes);
+    expect(a.result).not.toBe('timeout');
+    expect(a.loops.copy).toBeGreaterThan(0);
+  });
+  it('keeps day 1 survival roughly even', () => {
+    const runs = Array.from({ length: 40 }, (_, i) => playRun(7 + i * 101, 1));
+    const through = runs.filter((r) => r.result === 'win' || r.day > 1).length / runs.length;
+    expect(through).toBeGreaterThan(0.3);
+    expect(through).toBeLessThan(0.8);
+  }, 60_000);
+});
