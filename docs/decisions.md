@@ -39,3 +39,4 @@
 | 30 | Money | None for now |
 | 31 | Exit | Found via clue items scattered on the map |
 | 32 | World | Several city districts connected by transport, shown on the map map |
+| 33 | Transport | Walk to a neighbouring district, ask an NPC for a lift, fare-dodge subway/bus, hide in a delivery van (random destination) |
