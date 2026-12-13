@@ -3,43 +3,25 @@ html, body { margin: 0; height: 100%; background: #05060a; color: #d8e0ff; font:
 #app { height: 100dvh; display: grid; place-items: center; }
 /* The map is the whole UI: as big as fits, portrait, phone max width. */
 .board { position: relative; width: min(430px, 100vw, calc(100dvh * 11 / 17)); aspect-ratio: 11 / 17; user-select: none; -webkit-tap-highlight-color: transparent; }
-.tile { position: absolute; border: 1px solid #141830; }
-.tile.wall { background: #1b1f3a; }
-.tile.floor { background: #0d1020; cursor: pointer; }
-.tile.T { background: #0d2a2e; }
-.tile.floor.fog { filter: brightness(.3) saturate(.3); }
-.tile.wall { background: #2a2f55; border-color: #353b6a; }
-.hidden { opacity: 0 !important; }
-.tile.T::after, .tile.U::after, .tile.D::after, .tile.K::after { position: absolute; inset: 0; display: grid; place-items: center; font-size: 10px; opacity: .55; }
-.tile.T::after { content: attr(data-label); color: #3ff; }
-.tile.U { background: #2a0d2e; } .tile.U::after { content: 'UP'; color: #f3f; }
-.tile.D::after { content: 'desk'; color: #789; }
-.tile.K::after { content: 'cafe'; color: #a86; }
-.tile.reach { background-image: radial-gradient(circle, #fffc 0 7%, transparent 9%); }
-.tile.target::before { content: ''; position: absolute; top: 3px; right: 3px; width: 6px; height: 6px; border-radius: 50%; background: #ff0; z-index: 3; }
-.tile.open { box-shadow: inset 0 0 0 2px #3ff8; }
-.tile.planned { background-image: radial-gradient(circle, #ff0 0 10%, transparent 12%); }
-@keyframes pulse { 50% { background-color: #2c3f6e; } }
-@media (prefers-reduced-motion: reduce) { .tile.reach { animation: none; } .fig, .agent { transition: none; } }
-svg.cables { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
-.ghostring { position: absolute; border: 2px dashed #fffb; border-radius: 50%; pointer-events: none; z-index: 4; }
-.fig, .agent { position: absolute; display: grid; place-items: center; transition: left .55s ease, top .55s ease, background .3s; pointer-events: none; font-size: 18px; line-height: 1; font-weight: bold; color: #000; z-index: 2; transition: left .45s linear, top .45s linear, opacity .3s; }
+canvas#map { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ghostring { position: absolute; width: 24px; height: 24px; transform: translate(-50%, -50%); border: 2px dashed #fffb; border-radius: 50%; pointer-events: none; z-index: 4; }
+.fig, .agent { position: absolute; width: 22px; height: 22px; transform: translate(-50%, -50%); display: grid; place-items: center; pointer-events: none; font-size: 14px; line-height: 1; font-weight: bold; color: #000; z-index: 2; transition: opacity .3s; }
 .fig { border-radius: 50%; }
 .fig.worker { background: #6aa8ff; } .fig.cleaner { background: #5fe08a; } .fig.tech { background: #ffad42; } .fig.visitor { background: #c58cff; } .fig.hacker { background: #ff2bd6; }
 .fig.me { box-shadow: 0 0 0 3px #ff0, 0 0 12px #ff0; }
 .fig.clean::after { content: '✓'; position: absolute; top: -6px; right: -4px; color: #5f5; font-size: 12px; }
 .fig.busted { box-shadow: 0 0 0 3px #f22, 0 0 14px #f22; }
-.agent { background: #e33; color: #fff; border-radius: 3px; z-index: 3; font-size: 14px; grid-template-rows: 1fr auto; padding-top: 2px; }
-.agent small { font-size: 9px; }
+.agent { background: #e33; color: #fff; border-radius: 3px; z-index: 3; font-size: 11px; grid-template-rows: 1fr auto; padding-top: 1px; }
+.agent small { font-size: 7px; }
 .agent.stunned { opacity: .4; }
 /* Status lives in the top and bottom wall rows of the map. */
 .strip { position: absolute; left: 0; right: 0; height: calc(100% / 17); display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 8px; font-size: 11px; z-index: 5; pointer-events: none; }
 .strip.top { top: 0; } .strip.bottom { bottom: 0; }
 .strip b { color: #3ff; }
 .strip button { pointer-events: auto; flex: none; padding: 6px 10px; }
-.float { position: absolute; display: grid; place-items: end center; font-size: 10px; font-weight: bold; color: #bff; text-shadow: 0 0 4px #000, 0 0 2px #000; white-space: nowrap; pointer-events: none; z-index: 6; animation: rise 2.4s ease-out forwards; }
+.float { position: absolute; transform: translate(-50%, -150%); font-size: 10px; font-weight: bold; color: #bff; text-shadow: 0 0 4px #000, 0 0 2px #000; white-space: nowrap; pointer-events: none; z-index: 6; animation: rise 2.4s ease-out forwards; }
 .float.bad { color: #f66; }
-@keyframes rise { from { transform: translateY(0); } to { transform: translateY(-40%); } }
+@keyframes rise { from { transform: translate(-50%, -150%); } to { transform: translate(-50%, -250%); } }
 .menu { position: absolute; z-index: 8; display: none; flex-direction: column; gap: 4px; min-width: 140px; padding: 6px; background: #111428f2; border: 1px solid #3ff; border-radius: 8px; box-shadow: 0 6px 20px #000a; }
 .menu .mt { font-size: 11px; color: #9ab; padding: 2px 4px 4px; }
 button { border: 0; border-radius: 6px; background: #252a4d; color: #fff; font: inherit; font-weight: bold; padding: 10px 8px; text-align: left; }
@@ -49,3 +31,5 @@ button.hot { background: #ffcc00; color: #000; }
 .cover > div { max-width: 380px; }
 .cover h1 { margin: 0; color: #3ff; text-shadow: 0 0 10px #3ff; }
 .cover button { width: 240px; text-align: center; padding: 14px; }
+.fig.target::before { content: ''; position: absolute; top: -2px; right: -2px; width: 6px; height: 6px; border-radius: 50%; background: #ff0; }
+.hidden { opacity: 0 !important; }
