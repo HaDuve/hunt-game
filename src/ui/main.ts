@@ -207,7 +207,9 @@ function renderPanel() {
     const used = apUsedHacker(hplan);
     const h = hacker(s);
     s.alerts.forEach((a) => panel.appendChild(text(`⚠ ${a}`, 'msg alert')));
-    panel.appendChild(text(`<b>HACKER</b> · disguised as <b>${h.role}</b> · AP ${AP - used}/${AP}`));
+    panel.appendChild(text(`STEP 1 of 3 · HACKER PLANS`, 'step'));
+    panel.appendChild(text(used >= AP || hplan.some((a) => a.type === 'jack') ? '👉 Done planning. Tap <b>End turn</b>.' : mode === 'copy' ? '👉 Tap a yellow-outlined dot next to you to copy its look.' : '👉 Tap a glowing tile to move, or use a button below. Then tap <b>End turn</b>.', 'hint'));
+    panel.appendChild(text(`You: yellow ring · disguised as <b>${h.role}</b> · AP left <b>${AP - used}</b>/${AP}`));
     panel.appendChild(text(describeGhost()));
     panel.appendChild(
       row(
@@ -216,13 +218,16 @@ function renderPanel() {
         btn('Jack in (2)', () => { hplan = [{ type: 'jack' }]; mode = 'move'; }, { disabled: !canJack(s, hplan) }),
       ),
     );
-    panel.appendChild(row(btn('Undo', () => hplan.pop(), { disabled: !hplan.length }), btn('Lock in', () => { phase = 'pass-corp'; mode = 'move'; }, { cls: 'go' })));
+    panel.appendChild(row(btn('Undo', () => hplan.pop(), { disabled: !hplan.length }), btn('End turn ✓', () => { phase = 'pass-corp'; mode = 'move'; }, { cls: 'go' })));
     panel.appendChild(text(hplan.map((a) => (a.type === 'move' ? 'move' : a.type === 'copy' ? 'copy' : 'JACK IN')).join(' → ') || 'No actions planned (wait).'));
     panel.appendChild(text('Tip: techs stand on terminals for 2 turns. Copy one to jack in without looking odd. NPCs never move 2 tiles in a turn.'));
   }
   if (phase === 'corp') {
     const ag = s.agents[selAgent];
     const pl = cplan[selAgent];
+    const corpDone = s.agents.every((a) => a.stunned || apUsedAgent(cplan[a.id]) >= AP);
+    panel.appendChild(text(`STEP 2 of 3 · CORP PLANS`, 'step'));
+    panel.appendChild(text(corpDone ? '👉 Done planning. Tap <b>End turn</b>.' : mode === 'move' ? `👉 Tap a glowing tile to move A${selAgent + 1}. Switch agent with the A1/A2 buttons. Then tap <b>End turn</b>.` : `👉 Tap a yellow-outlined dot to ${mode}.`, 'hint'));
     panel.appendChild(text(`<b>CORP</b> · Agent A${selAgent + 1} · AP ${ag.stunned ? 0 : AP - apUsedAgent(pl)}/${AP}${ag.stunned ? ' · <span class="alert">stuck this turn</span>' : ''}${ag.scanCooldown ? ` · scan cooldown ${ag.scanCooldown}` : ''}`));
     panel.appendChild(row(...s.agents.map((a) => btn(`A${a.id + 1}${a.stunned ? ' (stuck)' : ''}`, () => { selAgent = a.id; mode = 'move'; }, { cls: a.id === selAgent ? 'on' : '' }))));
     panel.appendChild(
@@ -232,13 +237,14 @@ function renderPanel() {
         btn('Grab (2)', () => (mode = 'grab'), { cls: mode === 'grab' ? 'on' : '', disabled: pl.length > 0 || !!ag.stunned }),
       ),
     );
-    panel.appendChild(row(btn('Undo', () => pl.pop(), { disabled: !pl.length }), btn('Lock in', lockCorp, { cls: 'go' })));
+    panel.appendChild(row(btn('Undo', () => pl.pop(), { disabled: !pl.length }), btn('End turn ✓', lockCorp, { cls: 'go' })));
     panel.appendChild(text(s.agents.map((a) => `A${a.id + 1}: ${cplan[a.id].map((x) => x.type).join(' → ') || 'wait'}`).join(' · ')));
     panel.appendChild(text('Scan and grab hit whoever stands there <i>after</i> everyone moves. A wrong grab sticks the agent for a turn and warns the hacker.'));
   }
   if (phase === 'replay') {
     const lines = lastEvents.map(eventText).filter(Boolean);
-    panel.appendChild(text('<b>REVEAL</b> · watch who moved where'));
+    panel.appendChild(text('STEP 3 of 3 · REVEAL', 'step'));
+    panel.appendChild(text('👀 Everyone just moved at once. Watch the dots, read the log, then start the next turn.', 'hint'));
     panel.appendChild(text(lines.join('<br>') || 'Nothing obvious happened…', 'log'));
     panel.appendChild(row(btn(s.result ? 'See result' : 'Next turn → pass to hacker', () => (phase = s.result ? 'end' : 'pass-hacker'), { cls: 'go' })));
   }
@@ -260,7 +266,7 @@ function renderCover() {
       `<h1>GRID MISSION</h1><p>Ugly PoC · 1v1 pass-and-play</p>
        <p><b>Hacker:</b> hide among the NPCs. Stand on a terminal and <b>Jack in</b> to push a light beam to the uplink (${BEAM_TURNS} turns in a row). Uplink ${BEAMS_TO_WIN} terminals to win.</p>
        <p><b>Corp:</b> two agents. <b>Scan</b> to unmask, <b>Grab</b> to arrest. Catch the hacker within ${MAX_TURNS} turns.</p>
-       <p>Both plan secretly, then moves reveal at once.</p>
+       <p><b>Each turn:</b> 1. hacker plans and taps End turn, passes the phone · 2. corp plans and taps End turn · 3. everyone moves at once and you both watch.</p>
        <p class="legend"><span style="background:#6aa8ff"></span>worker <span style="background:#5fe08a"></span>cleaner <span style="background:#ffad42"></span>tech <span style="background:#c58cff"></span>visitor</p>`,
       'Start',
       () => (phase = 'pass-hacker'),
