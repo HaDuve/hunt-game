@@ -2,21 +2,27 @@
 
 > One-page vision. Living doc, updated after each grilling/playtest. Full decision log: [docs/decisions.md](docs/decisions.md).
 
-## Current direction (pivot, decisions 20–37): Sims-inspired survival
+## Current direction (pivot, decisions 20–45): Sims-inspired survival
 Single-player. You're a hacker on the run in a city of districts. **Survive 4 days**, find **3 clue items** that reveal the exit, then escape.
 
 | Pillar | How |
 |---|---|
-| Needs | 💧 thirst, 🍔 hunger, 😴 energy drain in real time. Any at zero = you collapse |
+| Needs | 💧 thirst, 🍔 hunger, 😴 energy drain in real time. At zero a need blinks, slows you and weakens your disguise; you collapse after 6h / 24h / 48h |
 | People | NPCs follow daily schedules and show a mood (🙂 😐 ⏳ 😴 🤨 😠 😍). Ask them for food, water, a couch, or copy their look. They remember you, and hunters question them |
 | Hiding | 🛡️ AI hunters fill a suspicion meter when they see you. A disguise shrinks the range, acting out of character (bins, sleeping outside, hacker look) resets it to full. Wanted ★ rises when spotted |
 | Time | Real time with pause and 1×/2×/4×; sleep skips ahead until you wake or a hunter finds you |
-| World | Districts linked by transport on the map map (walk, lift, fare-dodge, delivery van). Trips leave no trace unless seen, a lift NPC talks, or wanted is high |
+| World | Four districts (Old Town, Downtown, Harbor, Riverside) linked on the city map by roads, metro, lifts and delivery vans. Trips leave no trace unless a hunter sees you go, a lift driver talks, or wanted ★★+ shows up in metro logs |
+| Look | Isometric pseudo-3D in our own flat-shaded style, animated people, speech bubbles, see-through buildings in front of you, glass HUD and radial menu |
 
 ### Survival PoC (`index.html`, `src/survival/`)
-One district in real time: needs, moody NPCs with schedules, free spots (⛲ fountain, 🗑️ bin, 🪑 bench, 🌳 park), copy-look disguise, suspicion + wanted, 2 AI hunters, clues and exit. Transport and other districts come later.
-
----
+| File | What |
+|---|---|
+| `world.ts` | Grid geometry per district: pathing, line of sight, field of view |
+| `city.ts` | The four districts, block templates, gates, metro, vans |
+| `sim.ts` | Rules: needs, NPC schedules and moods, hunters, travel and traces. Pure TS, no DOM |
+| `render.ts` | Isometric canvas renderer |
+| `ui.ts` | HUD, radial menu, city map, input, loop |
+| `bot.ts` + `scripts/balance.ts` | Bot player for balance runs (`npm run balance -- 300`) |
 
 ## Earlier direction: grid mission (`grid.html`, `src/core`, `src/ui`)
 

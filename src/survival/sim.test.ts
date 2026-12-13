@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow } from './sim';
-import { spots, VIEW, dist, lineOfSight } from './world';
+import { VIEW, centre, dist } from './world';
+import { CITY, GATE_CELL } from './city';
+const spots = (t: Parameters<typeof CITY[0]['grid']['spots']>[0]) => CITY[0].grid.spots(t);
+const lineOfSight = (a: { x: number; y: number }, b: { x: number; y: number }) => CITY[0].grid.lineOfSight(a, b);
 
 const run = (s: ReturnType<typeof newSim>, minutes: number) => { for (let i = 0; i < minutes * 4 && !s.result; i++) tick(s, 0.25); };
 /** Keep hunters far away and harmless for rules tests. */
@@ -12,7 +15,7 @@ describe('survival sim', () => {
       const s = newSim(seed);
       expect(s.t).toBe(START);
       expect(s.runner.look).toBe('hacker');
-      for (const h of s.hunters) expect(dist(h.pos, s.runner.pos) > VIEW && !lineOfSight(h.pos, s.runner.pos)).toBe(true);
+      for (const h of s.hunters.filter((x) => x.district === 0)) expect(dist(h.pos, s.runner.pos) > VIEW && !lineOfSight(h.pos, s.runner.pos)).toBe(true);
     }
   });
 
@@ -45,6 +48,7 @@ describe('survival sim', () => {
     calm(s);
     s.runner.needs.thirst = 20;
     const f = spots('F')[0];
+    s.runner.pos = CITY[0].grid.nearestWalkable({ x: f.x + 12, y: f.y });
     const a = spotsNear(s, f).find((x) => x.verb === 'drink')!;
     queue(s, { kind: 'spot', ...a });
     run(s, 120);
@@ -76,14 +80,48 @@ describe('survival sim', () => {
     const s = newSim(7);
     calm(s);
     s.runner.clues = 3;
-    s.runner.pos = { ...s.exit };
-    queue(s, { kind: 'spot', at: s.exit, spot: 'exit', verb: 'leave' });
+    s.d = s.exit.d;
+    s.npcs = s.people[s.d];
+    s.runner.pos = { ...s.exit.at };
+    queue(s, { kind: 'spot', at: s.exit.at, spot: 'exit', verb: 'leave' });
     run(s, 5);
     expect(s.result).toBeNull();
     s.t = START + SURVIVE_DAYS * DAY;
     s.runner.needs = { thirst: 100, hunger: 100, energy: 100 };
-    queue(s, { kind: 'spot', at: s.exit, spot: 'exit', verb: 'leave' });
+    queue(s, { kind: 'spot', at: s.exit.at, spot: 'exit', verb: 'leave' });
     run(s, 5);
     expect(s.result?.kind).toBe('win');
+  });
+
+  it('walking out of a gate takes you to the neighbouring district', () => {
+    const s = newSim(8);
+    calm(s);
+    const gate = centre(GATE_CELL.N);
+    s.runner.pos = CITY[0].grid.nearestWalkable(gate);
+    const a = spotsNear(s, gate).find((x) => x.spot === 'gate')!;
+    expect(a.dest).toBe(CITY[0].gates.N);
+    queue(s, { kind: 'spot', ...a });
+    run(s, 10);
+    expect(s.travel?.mode).toBe('walk');
+    run(s, 40);
+    expect(s.d).toBe(CITY[0].gates.N);
+    expect(s.npcs).toBe(s.people[s.d]);
+  });
+
+  it('a hunter who sees you leave follows you to the next district', () => {
+    const s = newSim(10);
+    const gate = centre(GATE_CELL.E);
+    s.runner.pos = CITY[0].grid.nearestWalkable(gate);
+    s.runner.look = 'worker';
+    // A hunter watching from down the street, out of grabbing range.
+    const h = s.hunters[0];
+    h.pos = CITY[0].grid.nearestWalkable({ x: s.runner.pos.x - 25, y: s.runner.pos.y });
+    h.path = [];
+    s.hunters = [h, ...s.hunters.filter((x) => x.district !== 0)];
+    const a = spotsNear(s, gate).find((x) => x.spot === 'gate')!;
+    queue(s, { kind: 'spot', ...a });
+    run(s, 80);
+    expect(s.d).toBe(a.dest);
+    expect(s.hunters.filter((x) => x.district === a.dest).length).toBeGreaterThan(1);
   });
 });

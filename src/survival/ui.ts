@@ -1,312 +1,365 @@
-// Sims-inspired UI for the survival PoC. Rules live in ./sim.
+// Survival PoC UI: isometric city view, Sims-inspired HUD, radial menu and city map.
+// Rules live in ./sim, drawing in ./render.
 import './survival.css';
-import { CH, CW, DISTRICT, H, SCALE, W, Pos, cellAt, dist, fov, fromKey, key, walkable } from './world';
+import { CITY, ROADS } from './city';
+import { Pos, SCALE, dist } from './world';
 import {
-  CLUES, MIN_PER_SEC, MOOD_ICON, VERB_LABEL, Action, Need, SimState, SURVIVE_DAYS, START, DAY,
-  LETHAL, clock, exitOpen, mood, newSim, npcVerbs, queue, cancel, runnerHidden, spotsNear, tick,
+  CLUES, LETHAL, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, TRAVEL_MIN, VERB_LABEL,
+  Action, Need, NpcVerb, SimState, SpotOption,
+  cancel, clock, cluesIn, exitOpen, grid, hour, mood, newSim, npcVerbs, queue, spotsNear, tick,
 } from './sim';
+import { Bubble, View, drawWorld, resetAnims, tileToCell, toCell, toScreen } from './render';
 
-const LOOK_ICON = { worker: '💼', cleaner: '🧹', visitor: '📷', local: '🛍️', hacker: '🕶️' } as const;
+const LOOK = { worker: ['💼', 'Office worker'], cleaner: ['🧹', 'Street cleaner'], visitor: ['📷', 'Tourist'], local: ['🛍️', 'Local'], hacker: ['🕶️', 'Hacker (stands out!)'] } as const;
+const VERB_ICON: Record<string, string> = {
+  chat: '💬', food: '🍔', water: '💧', couch: '🛋️', copy: '🪞', lift: '🚗',
+  drink: '⛲', search: '🗑️', sleep: '💤', pickup: '🧩', leave: '🚪', go: '🧭', walk: '👣',
+};
+const SPOT_TITLE: Record<string, string> = { fountain: '⛲ Fountain', bin: '🗑️ Bin', bench: '🪑 Bench', park: '🌳 Park', clue: '🧩 Clue', exit: '🚪 Exit', gate: '🛣️ Road out', subway: '🚇 Subway', van: '🚚 Delivery van' };
+
 let s: SimState = newSim();
-let speed = 0; // 0 = paused until Start
-let menu: { at: Pos; items: { label: string; run: () => void }[]; title: string } | null = null;
+let speed = 0;
+let started = false;
+let zoom = 1;
+let mapOpen = false;
+type MenuItem = { icon: string; label: string; run: () => void; keepOpen?: boolean };
+let menu: { at: Pos; title: string; sub?: string; items: MenuItem[] } | null = null;
 
 const app = document.getElementById('app')!;
 app.innerHTML = `
-<div class="board" id="board">
-  <canvas id="map"></canvas>
-  <div class="hud top"><span id="clock"></span><span id="wanted"></span><span id="clues"></span>
-    <span class="speeds" id="speeds"></span></div>
-  <div class="hud bottom"><div id="queue" class="queue"></div><div id="needs" class="needs"></div></div>
+<div class="game" id="board">
+  <canvas id="view"></canvas>
+  <header class="top">
+    <div class="glass clock"><span id="sun">☀️</span><div><b id="clock"></b><small id="day"></small></div></div>
+    <div class="glass place" id="place"></div>
+    <div class="glass speeds" id="speeds"></div>
+  </header>
+  <div class="status">
+    <div class="glass chip" id="wanted"></div>
+    <div class="glass chip" id="clues"></div>
+  </div>
   <div id="toasts" class="toasts"></div>
   <div id="pie" class="pie"></div>
+  <footer class="dock glass">
+    <div class="doing" id="doing"></div>
+    <div class="dockrow">
+      <div class="me" id="me"></div>
+      <div class="needs" id="needs"></div>
+      <div class="tools">
+        <button class="tool" id="mapbtn" title="City map">🗺️</button>
+        <button class="tool" id="zoombtn" title="Zoom">🔍</button>
+      </div>
+    </div>
+  </footer>
+  <div id="citymap" class="citymap"></div>
 </div>
 <div id="cover" class="cover"></div>`;
 const $ = (id: string) => document.getElementById(id)!;
-const board = $('board'), canvas = $('map') as HTMLCanvasElement, ctx = canvas.getContext('2d')!;
-let px = 1;
+const board = $('board'), canvas = $('view') as HTMLCanvasElement, ctx = canvas.getContext('2d')!;
+
+const view: View = { w: 1, h: 1, tw: 64, cam: { x: 0, y: 0 } };
 function fit() {
   const r = board.getBoundingClientRect();
-  px = r.width / W;
-  const dpr = devicePixelRatio || 1;
+  const dpr = Math.min(2, devicePixelRatio || 1);
   canvas.width = Math.round(r.width * dpr);
   canvas.height = Math.round(r.height * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  view.w = r.width;
+  view.h = r.height;
 }
 addEventListener('resize', fit);
+const ZOOMS = [1, 1.45, 0.7];
+const tw = () => Math.max(46, Math.min(96, view.w / 6.2)) * ZOOMS[zoom % ZOOMS.length];
 
-// ---------- characters ----------
-const els = new Map<string, HTMLElement>();
-function el(id: string, cls: string) {
-  let e = els.get(id);
-  if (!e) {
-    e = document.createElement('div');
-    e.className = cls;
-    board.insertBefore(e, $('toasts'));
-    els.set(id, e);
-  }
-  return e;
-}
-const place = (e: HTMLElement, p: Pos) => { e.style.left = `${(p.x + 0.5) * px}px`; e.style.top = `${(p.y + 0.5) * px}px`; };
-
-// ---------- drawing ----------
-// Buildings are dark roofs; walkable ground is light so the fog reads clearly.
-const CELL_COLOR: Record<string, string> = { '#': '#10121c', '.': '#4a5070', P: '#3f7d4a', F: '#3f7d4a', B: '#3f7d4a', b: '#4a5070', H: '#6a5378', C: '#7a5a3a', O: '#45607d' };
-const CELL_LABEL: Record<string, string> = { H: 'home', C: 'café', O: 'office' };
-const fogImg = Object.assign(document.createElement('canvas'), { width: W, height: H });
-const fogCtx = fogImg.getContext('2d')!;
-let fogKey = -1;
-
-function draw() {
-  const c = SCALE * px;
-  ctx.clearRect(0, 0, W * px, H * px);
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  for (let y = 0; y < CH; y++)
-    for (let x = 0; x < CW; x++) {
-      const t = DISTRICT[y][x];
-      ctx.fillStyle = CELL_COLOR[t];
-      ctx.fillRect(x * c, y * c, c + 0.5, c + 0.5);
-      const cx = (x + 0.5) * c, cy = (y + 0.5) * c;
-      if (t === 'F') { ctx.fillStyle = '#3aa7ff'; ctx.beginPath(); ctx.arc(cx, cy, c * 0.3, 0, 7); ctx.fill(); }
-      if (t === 'B') { ctx.fillStyle = '#8a5a2b'; ctx.fillRect(cx - c * 0.3, cy - c * 0.08, c * 0.6, c * 0.16); }
-      if (t === 'b') { ctx.fillStyle = '#6b7280'; ctx.fillRect(cx - c * 0.1, cy - c * 0.12, c * 0.2, c * 0.24); }
-      if (CELL_LABEL[t]) { ctx.fillStyle = '#ffffffaa'; ctx.font = `${Math.max(8, c * 0.22)}px ui-monospace, monospace`; ctx.fillText(CELL_LABEL[t], cx, cy); }
-    }
-  // Fog: everything the runner can't see is darkened (buildings stay readable).
-  const v = fov(s.runner.pos);
-  const k = key({ x: Math.round(s.runner.pos.x), y: Math.round(s.runner.pos.y) });
-  if (k !== fogKey) {
-    fogKey = k;
-    const img = fogCtx.createImageData(W, H);
-    for (let i = 0; i < W * H; i++) if (!v.has(i) && walkable(fromKey(i))) img.data[i * 4 + 3] = 200;
-    fogCtx.putImageData(img, 0, 0);
-  }
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(fogImg, 0, 0, W * px, H * px);
-  // Night tint
-  const hr = (s.t / 60) % 24;
-  const night = hr >= 21 || hr < 6 ? 0.35 : hr >= 19 ? 0.18 : hr < 7 ? 0.18 : 0;
-  if (night) { ctx.fillStyle = `rgba(10,10,40,${night})`; ctx.fillRect(0, 0, W * px, H * px); }
-  // Clues and exit
-  ctx.font = `${Math.max(12, c * 0.5)}px serif`;
-  for (const cl of s.clues) if (v.has(key(cl))) ctx.fillText('🧩', (cl.x + 0.5) * px, (cl.y + 0.5) * px);
-  if (s.runner.clues >= CLUES) ctx.fillText(exitOpen(s) ? '🚪' : '🔒', (s.exit.x + 0.5) * px, (s.exit.y + 0.5) * px);
-  // Planned walk
-  const r = s.runner;
-  if (r.path.length) {
-    ctx.setLineDash([2, 4]);
-    ctx.strokeStyle = '#ffe14d';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo((r.pos.x + 0.5) * px, (r.pos.y + 0.5) * px);
-    for (const p of r.path) ctx.lineTo((p.x + 0.5) * px, (p.y + 0.5) * px);
-    ctx.stroke();
-    ctx.setLineDash([]);
-  }
-}
-
-function renderChars() {
-  const v = fov(s.runner.pos);
-  const r = s.runner;
-  const runner = el('r', 'who runner');
-  place(runner, r.pos);
-  const susp = Math.max(0, ...s.hunters.map((h) => h.suspicion));
-  runner.innerHTML = `<i class="plumbob" style="--c:${susp >= 100 ? '#ff3b3b' : susp >= 50 ? '#ffb02e' : '#3ddc84'}"></i>${r.sleep ? '💤' : LOOK_ICON[r.look]}`;
-  runner.classList.toggle('hacker', r.look === 'hacker');
-  runner.classList.toggle('inside', runnerHidden(s));
-  for (const n of s.npcs) {
-    const e = el(`n${n.id}`, 'who npc');
-    place(e, n.pos);
-    e.innerHTML = `<b class="mood">${MOOD_ICON[mood(s, n)]}</b>${LOOK_ICON[n.role]}`;
-    e.classList.toggle('hidden', !v.has(key(n.pos)));
-  }
-  for (const h of s.hunters) {
-    const e = el(`h${h.id}`, 'who hunter');
-    place(e, h.pos);
-    e.innerHTML = `${h.mode === 'chase' ? '<b class="alert">‼️</b>' : h.mode === 'investigate' ? '<b class="alert">❓</b>' : ''}🛡️`;
-    e.classList.toggle('hidden', !v.has(key(h.pos)));
-  }
-}
-
+// ---------- HUD ----------
 function renderHud() {
-  $('clock').textContent = clock(s.t);
-  $('wanted').textContent = s.wanted ? '★'.repeat(s.wanted) : '☆';
-  $('clues').textContent = `🧩 ${s.runner.clues}/${CLUES}`;
+  const h = hour(s.t);
+  $('sun').textContent = h >= 21 || h < 6 ? '🌙' : h >= 18 ? '🌆' : h < 8 ? '🌅' : '☀️';
+  const [day, time] = clock(s.t).split(' · ');
+  $('clock').textContent = time;
+  $('day').textContent = `${day} of ${SURVIVE_DAYS}${exitOpen(s) ? ' · exit open' : ''}`;
+  const d = CITY[s.d];
+  $('place').innerHTML = s.travel
+    ? `<span>${{ walk: '🚶', lift: '🚗', subway: '🚇', van: '🚚' }[s.travel.mode]}</span><div><b>On the move</b><small>to ${CITY[s.travel.to].name}</small></div>`
+    : `<span>${d.icon}</span><div><b>${d.name}</b><small>${d.blurb}</small></div>`;
+  $('wanted').innerHTML = `<span class="stars">${[0, 1, 2].map((i) => `<i class="${i < s.wanted ? 'on' : ''}">★</i>`).join('')}</span>${s.wanted ? 'Wanted' : 'Unknown'}`;
+  $('clues').innerHTML = `🧩 <b>${s.runner.clues}</b>/${CLUES}${s.runner.clues >= CLUES ? ` · exit in ${CITY[s.exit.d].name}` : ''}`;
   const sp = $('speeds');
   if (!sp.childElementCount)
-    ['⏸', '▶', '▶▶', '▶▶▶'].forEach((label, i) => {
+    ['❚❚', '▶', '▶▶', '▶▶▶'].forEach((label, i) => {
       const b = document.createElement('button');
       b.textContent = label;
       b.onclick = (e) => { e.stopPropagation(); speed = i; };
       sp.appendChild(b);
     });
-  Array.from(sp.children).forEach((b, i) => b.classList.toggle('on', speed === i || (i === 0 && speed === 0)));
-  const needs = $('needs');
-  const bar = (n: Need, icon: string) => {
-    const v = Math.max(0, s.runner.needs[n]);
-    const col = v > 50 ? '#3ddc84' : v > 25 ? '#ffb02e' : '#ff3b3b';
-    const since = s.runner.emptySince[n];
-    if (since !== null) {
-      // Empty: blink, and show the time left before you collapse.
-      const left = Math.max(0, LETHAL[n] - (s.t - since));
-      return `<div class="need empty"><span>${icon}</span><div class="bar"><div style="width:100%;background:#ff3b3b"></div></div><b>${Math.floor(left / 60)}h${String(Math.floor(left % 60)).padStart(2, '0')}</b></div>`;
-    }
-    return `<div class="need"><span>${icon}</span><div class="bar"><div style="width:${v}%;background:${col}"></div></div></div>`;
-  };
-  needs.innerHTML = bar('thirst', '💧') + bar('hunger', '🍔') + bar('energy', '😴');
-  const q = $('queue');
+  Array.from(sp.children).forEach((b, i) => b.classList.toggle('on', speed === i));
+
   const r = s.runner;
-  const sig = JSON.stringify([r.queue, r.sleep, Math.round((r.current?.left ?? 0))]);
-  if (q.dataset.sig !== sig) {
-    q.dataset.sig = sig;
-    q.innerHTML = '';
-    r.queue.forEach((a, i) => {
+  const bar = (n: Need, icon: string, name: string) => {
+    const v = Math.max(0, r.needs[n]);
+    const since = r.emptySince[n];
+    const hue = Math.round((v / 100) * 120);
+    const left = since !== null ? Math.max(0, LETHAL[n] - (s.t - since)) : 0;
+    return `<div class="need${since !== null ? ' empty' : ''}"><span class="ni">${icon}</span><div class="nb"><div class="nl">${name}<em>${since !== null ? `${Math.floor(left / 60)}h${String(Math.floor(left % 60)).padStart(2, '0')} left` : ''}</em></div><div class="bar"><div style="width:${since !== null ? 100 : v}%;background:${since !== null ? '#ff3b3b' : `hsl(${hue} 70% 50%)`}"></div></div></div></div>`;
+  };
+  $('needs').innerHTML = bar('thirst', '💧', 'Thirst') + bar('hunger', '🍔', 'Hunger') + bar('energy', '😴', 'Energy');
+  $('me').innerHTML = `<div class="avatar ${r.look}">${LOOK[r.look][0]}</div><small>${LOOK[r.look][1]}</small>`;
+
+  // What you're doing right now (tap ✕ to stop).
+  const a = r.queue[0];
+  const doing = $('doing');
+  const sig = JSON.stringify([a, !!r.sleep, !!s.travel]);
+  if (doing.dataset.sig !== sig) {
+    doing.dataset.sig = sig;
+    doing.innerHTML = '';
+    const label = s.travel ? `Travelling to ${CITY[s.travel.to].name}`
+      : r.sleep ? (r.sleep.quality === 'couch' ? 'Sleeping on a couch' : 'Sleeping rough')
+      : !a ? 'Tap the street to walk · tap people and things to interact'
+      : a.kind === 'walk' ? 'Walking' : a.kind === 'npc' ? `${VERB_LABEL[a.verb]} (${s.npcs[a.npc]?.role ?? ''})` : (a as SpotOption).label ?? VERB_LABEL[a.verb];
+    const icon = s.travel ? '🧭' : r.sleep ? '💤' : !a ? '👆' : a.kind === 'walk' ? '👣' : VERB_ICON[a.verb];
+    doing.innerHTML = `<span class="di">${icon}</span><span class="dl">${label}</span>`;
+    doing.classList.toggle('idle', !a && !r.sleep && !s.travel);
+    if ((a || r.sleep) && !s.travel) {
       const b = document.createElement('button');
-      b.className = i === 0 ? 'chip now' : 'chip';
-      b.textContent = a.kind === 'walk' ? '🚶 Walk' : VERB_LABEL[a.verb] + (a.kind === 'npc' ? ` ${LOOK_ICON[s.npcs[a.npc].role]}` : '');
-      b.title = 'Tap to cancel';
-      b.onclick = (e) => { e.stopPropagation(); cancel(s, i); };
-      q.appendChild(b);
-    });
-    if (!r.queue.length) q.innerHTML = '<span class="idle">Tap the map to walk · tap people or things to act</span>';
+      b.textContent = '✕';
+      b.title = 'Stop';
+      b.onclick = (e) => { e.stopPropagation(); cancel(s, 0); };
+      doing.appendChild(b);
+    }
   }
 }
 
-let toastSeen = 0;
-function renderToasts() {
+// ---------- toasts and bubbles ----------
+const seenToast = new WeakSet<object>();
+let bubbles: Bubble[] = [];
+function renderToasts(now: number) {
   const box = $('toasts');
-  const fresh = s.toasts.filter((t) => s.t - t.t < 90).slice(-3);
-  const sig = fresh.map((t) => t.t + t.text).join('|');
-  if (box.dataset.sig === sig) return;
-  box.dataset.sig = sig;
-  box.innerHTML = fresh.map((t) => `<div>${t.text}</div>`).join('');
-  toastSeen = s.toasts.length;
+  for (const t of s.toasts) {
+    if (seenToast.has(t)) continue;
+    seenToast.add(t);
+    if (t.who && t.say) bubbles.push({ who: t.who, say: t.say, until: now + 3200 });
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.textContent = t.text;
+    box.prepend(el);
+    setTimeout(() => el.classList.add('out'), 4200);
+    setTimeout(() => el.remove(), 4700);
+    while (box.childElementCount > 3) box.lastElementChild!.remove();
+  }
+  bubbles = bubbles.filter((b) => b.until > now);
 }
-void toastSeen;
 
+// ---------- radial menu ----------
 let pieFor: unknown = null;
 function renderPie() {
   const pie = $('pie');
   if (!menu) { pie.style.display = 'none'; pieFor = null; return; }
   pie.style.display = 'block';
-  // Build the buttons once per menu: rebuilding every frame swallowed taps.
   if (pieFor !== menu) { pieFor = menu; buildPie(pie); }
-  const bw = board.clientWidth, bh = board.clientHeight;
-  const x = Math.min(Math.max((menu.at.x + 0.5) * px, 95), bw - 95);
-  const y = Math.min(Math.max((menu.at.y + 0.5) * px, 110), bh - 150);
-  pie.style.left = `${x}px`;
-  pie.style.top = `${y}px`;
+  const c = tileToCell(menu.at);
+  const p = toScreen(view, c.x, c.y);
+  pie.style.left = `${Math.min(Math.max(p.x, 110), view.w - 110)}px`;
+  pie.style.top = `${Math.min(Math.max(p.y - 20, 150), view.h - 230)}px`;
 }
-
 function buildPie(pie: HTMLElement) {
   if (!menu) return;
-  pie.innerHTML = `<div class="pt">${menu.title}</div>`;
+  pie.innerHTML = `<div class="pt"><b>${menu.title}</b>${menu.sub ? `<small>${menu.sub}</small>` : ''}</div>`;
   const n = menu.items.length;
-  const R = 70;
+  const R = n > 5 ? 112 : n > 3 ? 96 : 84;
   menu.items.forEach((it, i) => {
-    // Sims-style ring of options, starting at the top.
     const a = -Math.PI / 2 + (i * 2 * Math.PI) / n;
     const b = document.createElement('button');
-    b.textContent = it.label;
-    b.style.transform = `translate(-50%, -50%) translate(${Math.cos(a) * R}px, ${Math.sin(a) * R}px)`;
-    b.onclick = (e) => { e.stopPropagation(); it.run(); menu = null; if (speed === 0) speed = 1; render(); };
+    b.innerHTML = `<span>${it.icon}</span>${it.label}`;
+    b.style.setProperty('--x', `${Math.cos(a) * R}px`);
+    b.style.setProperty('--y', `${Math.sin(a) * R}px`);
+    b.style.animationDelay = `${i * 25}ms`;
+    b.onclick = (e) => {
+      e.stopPropagation();
+      it.run();
+      if (!it.keepOpen) { menu = null; if (speed === 0) speed = 1; }
+      render(performance.now(), 0);
+    };
     pie.appendChild(b);
   });
 }
 
-function render() {
-  draw();
-  renderChars();
-  renderHud();
-  renderToasts();
-  renderPie();
-  renderCover();
+// ---------- city map ----------
+function renderMap() {
+  const m = $('citymap');
+  m.classList.toggle('open', mapOpen || !!s.travel);
+  if (!(mapOpen || s.travel)) { m.dataset.sig = ''; return; }
+  const tr = s.travel;
+  const sig = JSON.stringify([s.d, tr?.to, s.runner.clues, s.clues.length, mapOpen, Math.floor(s.t)]);
+  if (m.dataset.sig === sig) return;
+  m.dataset.sig = sig;
+  const W = 340, H = 420;
+  const P = (id: number) => ({ x: CITY[id].map.x * W, y: CITY[id].map.y * H });
+  const roads = ROADS.map(([a, b]) => `<line x1="${P(a).x}" y1="${P(a).y}" x2="${P(b).x}" y2="${P(b).y}" class="road"/>`).join('');
+  const subwayIds = CITY.filter((c) => c.hasSubway).map((c) => c.id);
+  const metro = subwayIds.map((id, i) => (i ? `L${P(id).x + 8},${P(id).y + 8}` : `M${P(id).x + 8},${P(id).y + 8}`)).join(' ');
+  let dot = '';
+  if (tr) {
+    const f = Math.min(1, (s.t - tr.depart) / (tr.arrive - tr.depart));
+    const a = P(tr.from), b = P(tr.to);
+    dot = `<circle class="me" cx="${a.x + (b.x - a.x) * f}" cy="${a.y + (b.y - a.y) * f}" r="9"/>`;
+  }
+  const nodes = CITY.map((c) => {
+    const p = P(c.id);
+    const here = !tr && c.id === s.d;
+    const rum = cluesIn(s, c.id);
+    const isExit = s.runner.clues >= CLUES && s.exit.d === c.id;
+    return `<g class="node${here ? ' here' : ''}" transform="translate(${p.x},${p.y})">
+      <rect x="-58" y="-34" width="116" height="68" rx="18"/>
+      <text class="ic" y="-6">${c.icon}</text>
+      <text class="nm" y="20">${c.name}</text>
+      ${rum ? `<g transform="translate(50,-30)"><circle r="12" class="rum"/><text class="rt" y="1">🧩</text></g>` : ''}
+      ${isExit ? `<g transform="translate(-50,-30)"><circle r="12" class="ex"/><text class="rt" y="1">🚪</text></g>` : ''}
+      ${c.hasSubway ? `<g transform="translate(46,26)"><circle r="9" class="mt"/><text class="mtt" y="1">M</text></g>` : ''}
+      ${c.hasVans ? `<text class="vn" x="-46" y="30">🚚</text>` : ''}
+      ${here ? '<circle class="me" r="7" cx="0" cy="40"/>' : ''}
+    </g>`;
+  }).join('');
+  m.innerHTML = `<div class="mapcard">
+    <div class="maphead"><b>${tr ? `${{ walk: '🚶 Walking', lift: '🚗 Riding', subway: '🚇 Riding the metro', van: '🚚 Hiding in a van' }[tr.mode]} to ${CITY[tr.to].name}` : '🗺️ City map'}</b>
+      ${tr ? `<small>Arriving in ${Math.max(0, Math.ceil(tr.arrive - s.t))} min</small>` : '<button id="mapclose">✕</button>'}</div>
+    <svg viewBox="0 0 ${W} ${H}">${roads}<path d="${metro}" class="metro"/>${nodes}${dot}</svg>
+    <div class="legend"><span><i class="lr"></i>Road: walk ${TRAVEL_MIN.walk} min</span><span><i class="lm"></i>Metro: fare-dodge ${TRAVEL_MIN.subway} min</span><span>🚗 Ask locals for a lift · 🚚 vans go anywhere</span><span>🧩 rumoured clue · 🚪 exit</span></div>
+  </div>`;
+  const close = m.querySelector('#mapclose') as HTMLElement | null;
+  if (close) close.onclick = (e) => { e.stopPropagation(); mapOpen = false; renderMap(); };
 }
+$('mapbtn').onclick = (e) => { e.stopPropagation(); mapOpen = !mapOpen; renderMap(); };
+$('zoombtn').onclick = (e) => { e.stopPropagation(); zoom = (zoom + 1) % ZOOMS.length; };
+$('citymap').onclick = (e) => { e.stopPropagation(); if (!s.travel) { mapOpen = false; renderMap(); } };
 
 // ---------- input ----------
+function npcMenu(id: number) {
+  const n = s.npcs[id];
+  const m = mood(s, n);
+  const verbs = npcVerbs(s, n);
+  menu = {
+    at: n.pos,
+    title: `${MOOD_ICON[m]} ${LOOK[n.role][1]}`,
+    sub: `${m[0].toUpperCase()}${m.slice(1)}${n.affinity ? ` · ${'♥'.repeat(Math.min(3, n.affinity))}` : ''}`,
+    items: verbs.map((verb: NpcVerb) => verb === 'lift'
+      ? { icon: VERB_ICON.lift, label: VERB_LABEL.lift, keepOpen: true, run: () => liftMenu(id) }
+      : { icon: VERB_ICON[verb], label: VERB_LABEL[verb], run: () => queue(s, { kind: 'npc', npc: id, verb }) }),
+  };
+}
+function liftMenu(id: number) {
+  const n = s.npcs[id];
+  menu = {
+    at: n.pos, title: '🚗 Where to?', sub: `${TRAVEL_MIN.lift} min ride`,
+    items: CITY.filter((c) => c.id !== s.d).map((c) => ({ icon: c.icon, label: c.name, run: () => queue(s, { kind: 'npc', npc: id, verb: 'lift', dest: c.id }) })),
+  };
+}
 board.addEventListener('click', (e) => {
-  if ((e.target as HTMLElement).closest('button, .pie')) return;
-  if (s.result) return;
+  if ((e.target as HTMLElement).closest('button, .pie, header, footer, .status, .citymap')) return;
+  if (s.result || s.travel || !started) return;
+  if (menu) { menu = null; return; }
   const r = board.getBoundingClientRect();
-  const p = { x: Math.floor((e.clientX - r.left) / px), y: Math.floor((e.clientY - r.top) / px) };
-  if (menu) { menu = null; render(); return; }
-  const v = fov(s.runner.pos);
-  const npc = s.npcs.filter((n) => v.has(key(n.pos)) && dist(n.pos, p) < 5).sort((a, b) => dist(a.pos, p) - dist(b.pos, p))[0];
-  if (npc) {
-    const m = mood(s, npc);
+  const sx = e.clientX - r.left, sy = e.clientY - r.top;
+  const g = grid(s);
+  const vis = g.fov(s.runner.pos);
+  // People first: tap near their body on screen.
+  const scale = view.tw / 64;
+  const hit = s.npcs
+    .filter((n) => vis.has(g.key(n.pos)))
+    .map((n) => { const c = tileToCell(n.pos), p = toScreen(view, c.x, c.y); return { n, d: Math.hypot(p.x - sx, p.y - 14 * scale - sy) }; })
+    .filter((x) => x.d < 22 * scale)
+    .sort((a, b) => a.d - b.d)[0];
+  if (hit) { npcMenu(hit.n.id); return; }
+  const c = toCell(view, sx, sy);
+  const p = { x: Math.floor(c.x * SCALE), y: Math.floor(c.y * SCALE) };
+  if (!g.inBounds(p)) return;
+  const sp = spotsNear(s, p);
+  if (sp.length) {
     menu = {
-      at: npc.pos,
-      title: `${MOOD_ICON[m]} ${npc.role} · ${m}`,
-      items: npcVerbs(s, npc).map((verb) => ({ label: VERB_LABEL[verb], run: () => queue(s, { kind: 'npc', npc: npc.id, verb }) })),
+      at: sp[0].at,
+      title: SPOT_TITLE[sp[0].spot],
+      items: [
+        ...sp.map((x) => ({ icon: x.label ? x.label.split(' ')[0] : VERB_ICON[x.verb], label: x.label ? x.label.split(' ').slice(1).join(' ') : VERB_LABEL[x.verb], run: () => queue(s, { kind: 'spot', ...x } as Action) })),
+        ...(g.walkable(p) ? [{ icon: '👣', label: 'Walk here', run: () => queue(s, { kind: 'walk', to: p }) }] : []),
+      ],
     };
-  } else {
-    const sp = spotsNear(s, p);
-    if (sp.length) {
-      menu = {
-        at: p,
-        title: { fountain: '⛲ Fountain', bin: '🗑️ Bin', bench: '🪑 Bench', park: '🌳 Park', clue: '🧩 Clue', exit: '🚪 Exit' }[sp[0].spot],
-        items: [
-          ...sp.map((x) => ({ label: VERB_LABEL[x.verb], run: () => queue(s, { kind: 'spot', ...x } as Action) })),
-          ...(walkable(p) ? [{ label: 'Walk here', run: () => queue(s, { kind: 'walk', to: p }) }] : []),
-        ],
-      };
-    } else if (walkable(p)) {
-      queue(s, { kind: 'walk', to: p });
-      if (speed === 0) speed = 1;
-    } else if (cellAt(p) === '#') return;
+    return;
   }
-  render();
+  if (g.walkable(p)) {
+    queue(s, { kind: 'walk', to: p });
+    if (speed === 0) speed = 1;
+  }
 });
 
 // ---------- cover screens ----------
-let started = false;
 let coverKey = '';
 function renderCover() {
   const c = $('cover');
-  // Rebuild only when the screen changes: recreating the button every frame swallowed taps.
   const want = !started ? 'title' : s.result ? 'result' : 'none';
   if (want === coverKey) return;
   coverKey = want;
   const show = (html: string, label: string, go: () => void) => {
     c.style.display = 'flex';
-    c.innerHTML = `<div>${html}</div>`;
+    c.innerHTML = `<div class="card">${html}</div>`;
     const b = document.createElement('button');
+    b.className = 'cta';
     b.textContent = label;
-    b.onclick = () => { go(); c.style.display = 'none'; render(); };
-    c.appendChild(b);
+    b.onclick = () => { go(); c.style.display = 'none'; };
+    c.querySelector('.card')!.appendChild(b);
   };
   if (!started)
-    return show(`<h1>SURVIVE THE CITY</h1><p>Ugly PoC · single player · real time</p>
-      <p>You're a hacker on the run. <b>Survive ${SURVIVE_DAYS} days</b>, find ${CLUES} 🧩 clues to locate the exit, then escape.</p>
-      <p>Keep 💧 thirst, 🍔 hunger and 😴 energy up. Use fountains ⛲, bins 🗑️, benches 🪑 and parks 🌳, or ask people. Their mood shows above them.</p>
-      <p>🛡️ Hunters fill your suspicion diamond when they see you. You start as 🕶️: <b>copy someone's look</b> fast so they only notice you up close.</p>
-      <p>Tap the map to walk. Tap people or things for options. ⏸ ▶ ▶▶ ▶▶▶ control time; sleep skips ahead.</p>`,
+    return show(`<div class="logo">SURVIVE<br><span>THE CITY</span></div>
+      <p class="lead">You hacked the corp. Now their hunters are on every street.</p>
+      <ul class="rules">
+        <li><b>🗓️ Survive ${SURVIVE_DAYS} days</b>, collect ${CLUES} 🧩 clues across the city, then reach the 🚪 exit.</li>
+        <li><b>💧🍔😴 Keep your needs up</b> with fountains, bins, benches and kind strangers.</li>
+        <li><b>🪞 Blend in.</b> Copy someone's look so hunters only notice you up close. Odd behaviour gives you away.</li>
+        <li><b>🗺️ Move between districts</b> on foot, by metro, by lift or hidden in a van. Hunters follow if they see you go.</li>
+      </ul>
+      <p class="hint">Tap the street to walk. Tap people and things for options.</p>`,
       'Start', () => { started = true; speed = 1; });
   if (s.result)
-    return show(`<h1>${s.result.kind === 'win' ? 'ESCAPED' : 'GAME OVER'}</h1><p>${s.result.text}</p><p>${clock(s.t)}</p>`,
-      'New run', () => { s = newSim(); speed = 1; fogKey = -1; });
+    return show(`<div class="logo ${s.result.kind}">${s.result.kind === 'win' ? 'ESCAPED' : 'GAME OVER'}</div>
+      <p class="lead">${s.result.text}</p><p class="hint">${clock(s.t)} · ${s.runner.clues}/${CLUES} clues</p>`,
+      'New run', () => { s = newSim(); speed = 1; resetAnims(); bubbles = []; menu = null; mapOpen = false; });
   c.style.display = 'none';
 }
 
 // ---------- loop ----------
+function render(now: number, dtMs: number) {
+  view.tw = tw();
+  // Camera follows you smoothly.
+  const target = tileToCell(s.travel ? s.travel.at : s.runner.pos);
+  const k = Math.min(1, dtMs / 250);
+  if (Math.hypot(target.x - view.cam.x, target.y - view.cam.y) > 6) view.cam = { ...target };
+  view.cam = { x: view.cam.x + (target.x - view.cam.x) * k, y: view.cam.y + (target.y - view.cam.y) * k + 0 };
+  drawWorld(ctx, view, s, now, dtMs, bubbles);
+  renderHud();
+  renderToasts(now);
+  renderPie();
+  renderMap();
+  renderCover();
+}
+
 let last = performance.now();
 function loop(now: number) {
-  const dt = Math.min(0.1, (now - last) / 1000);
+  const dtMs = Math.min(100, now - last);
   last = now;
-  if (started && !s.result) {
+  if (started && !s.result && !menu) {
     const mult = s.runner.sleep ? 14 : [0, 1, 2, 4][speed];
-    let minutes = dt * MIN_PER_SEC * mult;
+    // A trip always plays out over ~3 seconds on the city map.
+    let minutes = s.travel ? ((s.travel.arrive - s.travel.depart) / 3) * (dtMs / 1000) : (dtMs / 1000) * MIN_PER_SEC * mult;
     while (minutes > 0 && !s.result) {
       const slice = Math.min(0.25, minutes);
       tick(s, slice);
       minutes -= slice;
     }
   }
-  render();
+  render(now, dtMs);
   requestAnimationFrame(loop);
 }
 fit();
-render();
+view.cam = tileToCell(s.runner.pos);
+// Test hook (headless checks and the balance bot's screenshots).
+(window as unknown as { __game: unknown }).__game = { get s() { return s; }, view, toScreen, tileToCell, grid: () => grid(s) };
 requestAnimationFrame(loop);
-void START; void DAY;
+void dist;

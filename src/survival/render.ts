@@ -1,0 +1,660 @@
+// Isometric pseudo-3D renderer for the survival PoC. Draws one district on a canvas:
+// ground tiles, extruded buildings, props, animated people, bubbles, fog and night light.
+// Original art: flat-shaded boxes and simple vector figures, no sprites.
+import { CITY, District, GATE_CELL } from './city';
+import { Cell, Pos, SCALE } from './world';
+import { CLUES, CLUE_HINT, MOOD_ICON, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, runnerHidden } from './sim';
+
+export type View = { w: number; h: number; tw: number; cam: Pos };
+export const th = (v: View) => v.tw / 2;
+
+/** Cell coordinates (floats) → screen pixels at ground level. */
+export function toScreen(v: View, cx: number, cy: number) {
+  return { x: v.w / 2 + (cx - cy - (v.cam.x - v.cam.y)) * (v.tw / 2), y: v.h / 2 + (cx + cy - (v.cam.x + v.cam.y)) * (th(v) / 2) };
+}
+/** Screen pixels → cell coordinates on the ground. */
+export function toCell(v: View, sx: number, sy: number) {
+  const a = (sx - v.w / 2) / (v.tw / 2) + (v.cam.x - v.cam.y);
+  const b = (sy - v.h / 2) / (th(v) / 2) + (v.cam.x + v.cam.y);
+  return { x: (a + b) / 2, y: (b - a) / 2 };
+}
+export const tileToCell = (p: Pos) => ({ x: (p.x + 0.5) / SCALE, y: (p.y + 0.5) / SCALE });
+
+// ---------- palette ----------
+type Theme = { ground: string; walk: string; roofs: string[]; walls: string[]; stories: [number, number]; glass: boolean; corrugated: boolean };
+const THEMES: Theme[] = [
+  { ground: '#c9b89a', walk: '#d8ccb4', roofs: ['#b5553c', '#a04a3a', '#c46a45', '#8f5a44'], walls: ['#e8d3b0', '#dcc39a', '#efe0c4', '#d9b991'], stories: [2, 3], glass: false, corrugated: false },
+  { ground: '#aab3bf', walk: '#c3cad3', roofs: ['#5d6b7d', '#4d5a6b', '#6c7a8c', '#3f4a59'], walls: ['#8fb4d6', '#a7c4de', '#7ea4c8', '#b9cfe2'], stories: [4, 9], glass: true, corrugated: false },
+  { ground: '#a59a8a', walk: '#b8ae9e', roofs: ['#6f7f86', '#7d6a58', '#5e6f6a', '#8a7b66'], walls: ['#b0624a', '#5f8a8b', '#c18a52', '#7a8c6a'], stories: [1, 2], glass: false, corrugated: true },
+  { ground: '#b9c49c', walk: '#d3d7bd', roofs: ['#7a5c8a', '#4f7a5a', '#a0644a', '#5a6f8f'], walls: ['#f1e9d6', '#e6dcc6', '#efe4cf', '#dfe6d2'], stories: [1, 2], glass: false, corrugated: false },
+];
+const ROLE_COLOR = { worker: '#2f5fa8', cleaner: '#e0a21a', visitor: '#e0607e', local: '#3f9d6a', hacker: '#d42bb8' } as const;
+const SKIN = ['#f1c7a5', '#d9a47c', '#b47a55', '#8a5a3c', '#f5d5bd', '#c98e66'];
+const HAIR = ['#2b1d14', '#5a3a22', '#b8873e', '#1b1b1b', '#8a8a8a', '#6b2f1d'];
+
+const hash = (a: number, b: number, c = 0) => {
+  let h = (a * 374761393 + b * 668265263 + c * 2147483647) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+};
+const shade = (hex: string, f: number) => {
+  const n = parseInt(hex.slice(1), 16);
+  const c = (v: number) => Math.max(0, Math.min(255, Math.round(v * f)));
+  return `rgb(${c(n >> 16)},${c((n >> 8) & 255)},${c(n & 255)})`;
+};
+
+/** Building height in stories for a '#' cell (0 = not a building). */
+const heightCache = new Map<string, number>();
+export function storiesAt(d: District, x: number, y: number): number {
+  const k = `${d.id}:${x}:${y}`;
+  const hit = heightCache.get(k);
+  if (hit !== undefined) return hit;
+  let h = 0;
+  if (d.grid.rows[y]?.[x] === '#') {
+    const t = THEMES[d.id];
+    const bx = Math.floor(x / 4), by = Math.floor(y / 4);
+    const base = t.stories[0] + Math.floor(hash(bx, by, d.id) * (t.stories[1] - t.stories[0] + 1));
+    h = Math.max(1, base + (hash(x, y, 7) < 0.25 ? 1 : 0) - (hash(x, y, 9) < 0.15 ? 1 : 0));
+  }
+  heightCache.set(k, h);
+  return h;
+}
+
+// ---------- primitives ----------
+function poly(ctx: CanvasRenderingContext2D, pts: { x: number; y: number }[], fill: string, stroke?: string) {
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x, pts[0].y);
+  for (const p of pts.slice(1)) ctx.lineTo(p.x, p.y);
+  ctx.closePath();
+  ctx.fillStyle = fill;
+  ctx.fill();
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1; ctx.stroke(); }
+}
+function diamond(v: View, x: number, y: number, inset = 0) {
+  return [toScreen(v, x + inset, y + inset), toScreen(v, x + 1 - inset, y + inset), toScreen(v, x + 1 - inset, y + 1 - inset), toScreen(v, x + inset, y + 1 - inset)];
+}
+const lift = (p: { x: number; y: number }, h: number) => ({ x: p.x, y: p.y - h });
+
+/** A box on part of a cell: [x0,x1]×[y0,y1] in cell units, `h` pixels tall. */
+function box(ctx: CanvasRenderingContext2D, v: View, x0: number, y0: number, x1: number, y1: number, h: number, top: string, left: string, right: string, opts: { hideLeft?: boolean; hideRight?: boolean; base?: number } = {}) {
+  const b = opts.base ?? 0;
+  const N = lift(toScreen(v, x0, y0), b), E = lift(toScreen(v, x1, y0), b), S = lift(toScreen(v, x1, y1), b), W = lift(toScreen(v, x0, y1), b);
+  if (!opts.hideLeft) poly(ctx, [W, S, lift(S, h), lift(W, h)], left);
+  if (!opts.hideRight) poly(ctx, [S, E, lift(E, h), lift(S, h)], right);
+  poly(ctx, [lift(N, h), lift(E, h), lift(S, h), lift(W, h)], top);
+  return { N, E, S, W };
+}
+
+/** Windows on a building face between ground corners a→b, `stories` high. */
+function windows(ctx: CanvasRenderingContext2D, a: { x: number; y: number }, b: { x: number; y: number }, h: number, stories: number, seed: number, night: boolean, glass: boolean, per = 2) {
+  const sh = h / stories;
+  for (let s = 0; s < stories; s++)
+    for (let i = 0; i < per; i++) {
+      const u0 = (i + 0.25) / per, u1 = (i + 0.75) / per;
+      const v0 = s * sh + sh * 0.3, v1 = s * sh + sh * (glass ? 0.85 : 0.75);
+      const p = (u: number, vv: number) => ({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u - vv });
+      const lit = night && hash(seed, s, i) < 0.45;
+      ctx.beginPath();
+      ctx.moveTo(p(u0, v0).x, p(u0, v0).y);
+      ctx.lineTo(p(u1, v0).x, p(u1, v0).y);
+      ctx.lineTo(p(u1, v1).x, p(u1, v1).y);
+      ctx.lineTo(p(u0, v1).x, p(u0, v1).y);
+      ctx.closePath();
+      ctx.fillStyle = lit ? '#ffd774' : glass ? 'rgba(220,240,255,0.55)' : 'rgba(40,55,75,0.55)';
+      ctx.fill();
+    }
+}
+
+// ---------- ground ----------
+function ground(ctx: CanvasRenderingContext2D, v: View, d: District, x: number, y: number, t: Cell) {
+  const th0 = THEMES[d.id];
+  const rows = d.grid.rows;
+  const at = (xx: number, yy: number) => rows[yy]?.[xx] ?? '#';
+  const street = (c: string) => c === '.' || c === 'G';
+  const D = diamond(v, x, y);
+  if (street(t)) {
+    poly(ctx, D, '#4b505c');
+    // Sidewalk curbs along edges that meet blocks.
+    const curb = (ax: number, ay: number, bx: number, by: number, nx: number, ny: number) => {
+      if (street(at(x + nx, y + ny))) return;
+      const k = 0.16;
+      const A = toScreen(v, ax, ay), B = toScreen(v, bx, by);
+      const A2 = toScreen(v, ax - nx * k, ay - ny * k), B2 = toScreen(v, bx - nx * k, by - ny * k);
+      poly(ctx, [A, B, B2, A2], th0.walk);
+    };
+    curb(x, y, x + 1, y, 0, -1);
+    curb(x + 1, y, x + 1, y + 1, 1, 0);
+    curb(x, y + 1, x + 1, y + 1, 0, 1);
+    curb(x, y, x, y + 1, -1, 0);
+    // Lane dashes and crosswalks.
+    const hor = street(at(x - 1, y)) && street(at(x + 1, y));
+    const ver = street(at(x, y - 1)) && street(at(x, y + 1));
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+    ctx.lineWidth = Math.max(1, v.tw / 60);
+    if (hor && ver) {
+      for (let i = 0; i < 4; i++) {
+        const a = toScreen(v, x + 0.2 + i * 0.18, y + 0.08), b = toScreen(v, x + 0.2 + i * 0.18, y + 0.2);
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      }
+    } else if (hor || ver) {
+      ctx.setLineDash([v.tw / 14, v.tw / 14]);
+      const a = hor ? toScreen(v, x, y + 0.5) : toScreen(v, x + 0.5, y), b = hor ? toScreen(v, x + 1, y + 0.5) : toScreen(v, x + 0.5, y + 1);
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    return;
+  }
+  if (t === 'P' || t === 'F' || t === 'B') {
+    poly(ctx, D, hash(x, y, 3) < 0.5 ? '#6fae5a' : '#66a653');
+    ctx.fillStyle = 'rgba(255,255,255,0.08)';
+    for (let i = 0; i < 4; i++) {
+      const p = toScreen(v, x + hash(x, y, i) * 0.9 + 0.05, y + hash(y, x, i) * 0.9 + 0.05);
+      ctx.fillRect(p.x, p.y, 2, 1);
+    }
+    return;
+  }
+  const paving: Partial<Record<Cell, string>> = { H: '#d9c3a0', C: '#d7b48e', O: '#c7d0da', W: '#a8a49c', S: '#c2c6cc', V: '#9c9a94', b: th0.walk, '#': shade(th0.ground, 0.8) };
+  poly(ctx, D, paving[t] ?? th0.ground);
+  if (t === 'C') {
+    // checker tiles
+    ctx.fillStyle = 'rgba(120,70,40,0.18)';
+    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) if ((i + j) % 2 === 0) poly(ctx, [toScreen(v, x + i / 2, y + j / 2), toScreen(v, x + (i + 1) / 2, y + j / 2), toScreen(v, x + (i + 1) / 2, y + (j + 1) / 2), toScreen(v, x + i / 2, y + (j + 1) / 2)], 'rgba(120,70,40,0.14)');
+  }
+  if (t === 'W' || t === 'V') {
+    ctx.strokeStyle = 'rgba(255,210,0,0.5)';
+    ctx.lineWidth = 1;
+    const a = toScreen(v, x + 0.1, y + 0.1), b = toScreen(v, x + 0.9, y + 0.1), c = toScreen(v, x + 0.9, y + 0.9), e = toScreen(v, x + 0.1, y + 0.9);
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.lineTo(e.x, e.y); ctx.closePath(); ctx.stroke();
+  }
+}
+
+// ---------- tall things: buildings and props ----------
+type Sprite = { depth: number; draw: () => void };
+/** Runner position in cell units: buildings just in front of it are cut away (drawn see-through). */
+let focus = { x: -99, y: -99 };
+
+function cellSprites(ctx: CanvasRenderingContext2D, v: View, d: District, x: number, y: number, t: Cell, night: boolean, now: number, out: Sprite[]) {
+  const th0 = THEMES[d.id];
+  const depth = x + y + 1;
+  const sh = v.tw * 0.2; // pixels per story
+  if (t === '#') {
+    const st = storiesAt(d, x, y);
+    out.push({
+      depth: depth + 0.4,
+      draw: () => {
+        const h = st * sh;
+        const ci = Math.floor(hash(Math.floor(x / 4), Math.floor(y / 4), d.id + 5) * 4);
+        const wall = th0.walls[ci];
+        const roof = th0.roofs[ci];
+        const hideLeft = storiesAt(d, x, y + 1) >= st, hideRight = storiesAt(d, x + 1, y) >= st;
+        const fx = x + 0.5 - focus.x, fy = y + 0.5 - focus.y;
+        const cut = fx + fy > 0 && fx > -1.6 && fy > -1.6 && fx + fy < 3.2 && Math.abs(fx - fy) < 2.6;
+        if (cut) ctx.globalAlpha = 0.28;
+        const c = box(ctx, v, x, y, x + 1, y + 1, h, roof, shade(wall, 0.95), shade(wall, 0.78), { hideLeft, hideRight });
+        if (!hideLeft) windows(ctx, c.W, c.S, h, st, x * 31 + y, night, th0.glass, th0.glass ? 3 : 2);
+        if (!hideRight) windows(ctx, c.S, c.E, h, st, x * 17 + y * 3, night, th0.glass, th0.glass ? 3 : 2);
+        if (th0.corrugated && !hideLeft) {
+          ctx.strokeStyle = 'rgba(0,0,0,0.12)';
+          for (let i = 1; i < 8; i++) {
+            const p = { x: c.W.x + (c.S.x - c.W.x) * (i / 8), y: c.W.y + (c.S.y - c.W.y) * (i / 8) };
+            ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x, p.y - h); ctx.stroke();
+          }
+        }
+        // Roof details.
+        if (hash(x, y, 11) < 0.3) box(ctx, v, x + 0.5, y + 0.25, x + 0.75, y + 0.45, sh * 0.3, '#cfd4da', '#a9afb6', '#8e949b', { base: h });
+        else if (!th0.glass && hash(x, y, 12) < 0.25) box(ctx, v, x + 0.2, y + 0.6, x + 0.32, y + 0.72, sh * 0.5, shade(roof, 0.8), shade(wall, 0.7), shade(wall, 0.6), { base: h });
+        // Parapet edge
+        const N = lift(c.N, h), E = lift(c.E, h), S = lift(c.S, h), W = lift(c.W, h);
+        ctx.strokeStyle = 'rgba(0,0,0,0.18)';
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(N.x, N.y); ctx.lineTo(E.x, E.y); ctx.lineTo(S.x, S.y); ctx.lineTo(W.x, W.y); ctx.closePath(); ctx.stroke();
+        ctx.globalAlpha = 1;
+      },
+    });
+    return;
+  }
+  const P = (u: number, w: number) => toScreen(v, x + u, y + w);
+  if (t === 'P' && hash(x, y, 1) < 0.85) {
+    const n = 1 + Math.floor(hash(x, y, 2) * 2);
+    for (let i = 0; i < n; i++) {
+      const u = 0.25 + hash(x, y, 20 + i) * 0.5, w = 0.25 + hash(x, y, 30 + i) * 0.5;
+      out.push({ depth: x + u + y + w, draw: () => tree(ctx, v, P(u, w), hash(x, y, 40 + i), now) });
+    }
+  }
+  if (t === 'F') out.push({ depth: depth, draw: () => fountain(ctx, v, x, y, now) });
+  if (t === 'B') out.push({ depth: depth - 0.2, draw: () => bench(ctx, v, x, y) });
+  if (t === 'b') out.push({ depth: x + 0.7 + y + 0.7, draw: () => box(ctx, v, x + 0.62, y + 0.62, x + 0.78, y + 0.78, sh * 0.45, '#3d4b3f', '#56705a', '#46604b') });
+  if (t === 'C') out.push({ depth: x + 0.5 + y + 0.5, draw: () => cafeTable(ctx, v, x, y, hash(x, y, 5)) });
+  if (t === 'H') out.push({ depth: x + 0.3 + y + 0.3, draw: () => planter(ctx, v, x + 0.2, y + 0.2) });
+  if (t === 'O') out.push({ depth: x + 0.5 + y + 0.5, draw: () => { planter(ctx, v, x + 0.15, y + 0.6); planter(ctx, v, x + 0.6, y + 0.15); } });
+  if (t === 'W') out.push({ depth: x + 0.6 + y + 0.6, draw: () => crates(ctx, v, x, y) });
+  if (t === 'S') out.push({ depth: depth, draw: () => subway(ctx, v, x, y) });
+  if (t === 'V') out.push({ depth: depth, draw: () => van(ctx, v, x + 0.15, y + 0.3, now) });
+  if (t === 'G') out.push({ depth: depth, draw: () => gateSign(ctx, v, d, x, y) });
+  // Street lamps on block corners.
+  if (t === '.' && x % 4 === 0 && y % 4 === 0 && (x + y) % 8 === 0) out.push({ depth: x + 0.15 + y + 0.15, draw: () => lamp(ctx, v, P(0.15, 0.15), night) });
+}
+
+function tree(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: number }, seed: number, now: number) {
+  const s = v.tw * (0.16 + seed * 0.06);
+  const sway = Math.sin(now / 1200 + seed * 10) * s * 0.04;
+  ctx.fillStyle = 'rgba(0,0,0,0.18)';
+  ctx.beginPath(); ctx.ellipse(p.x, p.y, s * 0.9, s * 0.45, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = '#7a5434';
+  ctx.fillRect(p.x - s * 0.08, p.y - s * 1.2, s * 0.16, s * 1.2);
+  const g = seed < 0.5 ? ['#3f8a46', '#4fa155', '#62b866'] : ['#3b7f5a', '#4a9a6b', '#5fb37e'];
+  ctx.fillStyle = g[0]; ctx.beginPath(); ctx.arc(p.x + sway, p.y - s * 1.6, s * 0.85, 0, 7); ctx.fill();
+  ctx.fillStyle = g[1]; ctx.beginPath(); ctx.arc(p.x - s * 0.25 + sway, p.y - s * 1.85, s * 0.6, 0, 7); ctx.fill();
+  ctx.fillStyle = g[2]; ctx.beginPath(); ctx.arc(p.x + s * 0.2 + sway, p.y - s * 2.05, s * 0.38, 0, 7); ctx.fill();
+}
+function fountain(ctx: CanvasRenderingContext2D, v: View, x: number, y: number, now: number) {
+  const sh = v.tw * 0.2;
+  box(ctx, v, x + 0.15, y + 0.15, x + 0.85, y + 0.85, sh * 0.35, '#9fd4f5', '#c9c4ba', '#aaa59b');
+  const c = toScreen(v, x + 0.5, y + 0.5);
+  // Rippling water and a jet.
+  ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+  ctx.lineWidth = 1;
+  const r = ((now / 900) % 1) * v.tw * 0.25;
+  ctx.beginPath(); ctx.ellipse(c.x, c.y - sh * 0.35, r, r / 2, 0, 0, 7); ctx.stroke();
+  box(ctx, v, x + 0.45, y + 0.45, x + 0.55, y + 0.55, sh * 0.9, '#e8e3d8', '#c9c4ba', '#aaa59b');
+  ctx.fillStyle = 'rgba(190,230,255,0.85)';
+  const jet = sh * (1.3 + Math.sin(now / 200) * 0.08);
+  ctx.beginPath(); ctx.ellipse(c.x, c.y - jet, v.tw * 0.05, sh * 0.35, 0, 0, 7); ctx.fill();
+}
+function bench(ctx: CanvasRenderingContext2D, v: View, x: number, y: number) {
+  const sh = v.tw * 0.2;
+  box(ctx, v, x + 0.25, y + 0.45, x + 0.75, y + 0.6, sh * 0.22, '#a0703f', '#8a5d33', '#734d2a');
+  box(ctx, v, x + 0.25, y + 0.42, x + 0.75, y + 0.47, sh * 0.5, '#a0703f', '#8a5d33', '#734d2a');
+}
+function cafeTable(ctx: CanvasRenderingContext2D, v: View, x: number, y: number, seed: number) {
+  const sh = v.tw * 0.2;
+  const p = toScreen(v, x + 0.5, y + 0.5);
+  box(ctx, v, x + 0.46, y + 0.46, x + 0.54, y + 0.54, sh * 0.55, '#eee', '#ccc', '#aaa');
+  const cols = ['#e2574c', '#2f8fce', '#f0b429', '#3aa76d'];
+  ctx.fillStyle = cols[Math.floor(seed * 4)];
+  ctx.beginPath(); ctx.ellipse(p.x, p.y - sh * 1.25, v.tw * 0.2, v.tw * 0.08, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.5)';
+  ctx.beginPath(); ctx.ellipse(p.x, p.y - sh * 1.3, v.tw * 0.1, v.tw * 0.035, 0, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#555'; ctx.beginPath(); ctx.moveTo(p.x, p.y - sh * 0.5); ctx.lineTo(p.x, p.y - sh * 1.2); ctx.stroke();
+}
+function planter(ctx: CanvasRenderingContext2D, v: View, x: number, y: number) {
+  const sh = v.tw * 0.2;
+  box(ctx, v, x, y, x + 0.22, y + 0.22, sh * 0.25, '#5b8f45', '#9b7a5a', '#7f6249');
+  const p = toScreen(v, x + 0.11, y + 0.11);
+  ctx.fillStyle = '#4c9a4a';
+  ctx.beginPath(); ctx.arc(p.x, p.y - sh * 0.45, v.tw * 0.06, 0, 7); ctx.fill();
+}
+function crates(ctx: CanvasRenderingContext2D, v: View, x: number, y: number) {
+  const sh = v.tw * 0.2;
+  if (hash(x, y, 13) < 0.5) box(ctx, v, x + 0.55, y + 0.5, x + 0.85, y + 0.8, sh * 0.5, '#c79a5b', '#a8804a', '#8e6b3d');
+  if (hash(x, y, 14) < 0.4) box(ctx, v, x + 0.2, y + 0.6, x + 0.45, y + 0.85, sh * 0.35, '#5f86a8', '#4b6e8c', '#3e5c75');
+}
+function subway(ctx: CanvasRenderingContext2D, v: View, x: number, y: number) {
+  const sh = v.tw * 0.2;
+  poly(ctx, diamond(v, x + 0.2, y + 0.2).map((p, i) => (i === 0 || i === 1 ? p : p)), '#2c3440');
+  box(ctx, v, x + 0.15, y + 0.15, x + 0.85, y + 0.25, sh * 0.6, '#e6e9ee', '#c5cad2', '#a8aeb8');
+  const p = toScreen(v, x + 0.85, y + 0.85);
+  ctx.strokeStyle = '#667'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x, p.y - sh * 2.2); ctx.stroke();
+  ctx.fillStyle = '#1f6fff';
+  ctx.beginPath(); ctx.arc(p.x, p.y - sh * 2.4, v.tw * 0.09, 0, 7); ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.font = `700 ${Math.round(v.tw * 0.11)}px system-ui`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('M', p.x, p.y - sh * 2.4);
+}
+function van(ctx: CanvasRenderingContext2D, v: View, x: number, y: number, now: number) {
+  const sh = v.tw * 0.2;
+  box(ctx, v, x, y, x + 0.7, y + 0.35, sh * 1.1, '#f2f2f2', '#e4e4e4', '#c9c9c9');
+  box(ctx, v, x + 0.55, y, x + 0.7, y + 0.35, sh * 0.8, '#bfe3ff', '#2d7be0', '#2566bd');
+  const a = toScreen(v, x + 0.1, y + 0.35), b = toScreen(v, x + 0.5, y + 0.35);
+  ctx.fillStyle = '#e2574c';
+  ctx.fillRect(Math.min(a.x, b.x), Math.min(a.y, b.y) - sh * 0.7, Math.abs(b.x - a.x), sh * 0.15);
+  ctx.fillStyle = '#222';
+  for (const u of [0.15, 0.55]) { const p = toScreen(v, x + u, y + 0.35); ctx.beginPath(); ctx.ellipse(p.x, p.y, v.tw * 0.04, v.tw * 0.03, 0, 0, 7); ctx.fill(); }
+  void now;
+}
+function lamp(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: number }, night: boolean) {
+  const h = v.tw * 0.55;
+  ctx.strokeStyle = '#3a3f48'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x, p.y - h); ctx.stroke();
+  ctx.fillStyle = night ? '#ffe9a8' : '#d9dde3';
+  ctx.beginPath(); ctx.arc(p.x, p.y - h, v.tw * 0.035, 0, 7); ctx.fill();
+}
+function gateSign(ctx: CanvasRenderingContext2D, v: View, d: District, x: number, y: number) {
+  const side = (Object.keys(d.gates) as ('N' | 'E' | 'S' | 'W')[]).find((k) => {
+    return GATE_CELL[k].x === x && GATE_CELL[k].y === y;
+  });
+  if (!side) return;
+  const to = CITY[d.gates[side]!];
+  const p = toScreen(v, x + 0.5, y + 0.5);
+  const h = v.tw * 0.5;
+  ctx.strokeStyle = '#2a2f38'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x, p.y - h); ctx.stroke();
+  const label = `${to.icon} ${to.name} →`;
+  ctx.font = `700 ${Math.round(v.tw * 0.14)}px system-ui`;
+  const w = ctx.measureText(label).width + 12;
+  ctx.fillStyle = '#1f7a4d';
+  roundRect(ctx, p.x - w / 2, p.y - h - v.tw * 0.22, w, v.tw * 0.22, 4);
+  ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(label, p.x, p.y - h - v.tw * 0.11);
+}
+export function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+// ---------- people ----------
+export type Anim = { x: number; y: number; phase: number; face: 1 | -1; moving: number };
+const anims = new Map<string, Anim>();
+function animate(id: string, p: { x: number; y: number }, dtMs: number): Anim {
+  let a = anims.get(id);
+  if (!a) { a = { x: p.x, y: p.y, phase: 0, face: 1, moving: 0 }; anims.set(id, a); }
+  const dx = p.x - a.x, dy = p.y - a.y;
+  const d = Math.hypot(dx, dy);
+  if (d > 40) { a.x = p.x; a.y = p.y; return a; } // teleported (district change)
+  // Smooth toward the sim position.
+  const k = Math.min(1, dtMs / 90);
+  a.x += dx * k; a.y += dy * k;
+  const sdx = (dx - dy); // screen x direction of motion
+  if (Math.abs(sdx) > 0.02) a.face = sdx > 0 ? 1 : -1;
+  a.moving = a.moving * 0.85 + (d > 0.05 ? 1 : 0) * 0.15;
+  a.phase += dtMs * 0.012 * (a.moving > 0.3 ? 1 : 0);
+  return a;
+}
+export const resetAnims = () => anims.clear();
+
+type Look = 'worker' | 'cleaner' | 'visitor' | 'local' | 'hacker' | 'hunter';
+function figure(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: number }, look: Look, a: Anim, seed: number, opts: { lying?: boolean; alpha?: number } = {}) {
+  const s = v.tw * 0.0135; // unit
+  ctx.save();
+  ctx.globalAlpha = opts.alpha ?? 1;
+  ctx.translate(p.x, p.y);
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.beginPath(); ctx.ellipse(0, 0, 5 * s, 2.2 * s, 0, 0, 7); ctx.fill();
+  if (opts.lying) { ctx.rotate(-Math.PI / 2.4); ctx.translate(4 * s, -2 * s); }
+  ctx.scale(a.face, 1);
+  const swing = Math.sin(a.phase) * (a.moving > 0.3 ? 1 : 0);
+  const bob = Math.abs(Math.cos(a.phase)) * (a.moving > 0.3 ? 0.8 * s : 0);
+  const body = look === 'hunter' ? '#23262d' : ROLE_COLOR[look];
+  const legs = look === 'hunter' ? '#15171c' : look === 'worker' ? '#2a3442' : look === 'cleaner' ? '#3f5e8a' : '#394050';
+  const skin = SKIN[Math.floor(seed * SKIN.length)];
+  const hair = HAIR[Math.floor(seed * 7.3 * HAIR.length) % HAIR.length];
+  ctx.lineCap = 'round';
+  // legs
+  ctx.strokeStyle = legs; ctx.lineWidth = 2.2 * s;
+  ctx.beginPath(); ctx.moveTo(-1.2 * s, -9 * s - bob); ctx.lineTo(-1.2 * s + swing * 2.2 * s, -1 * s); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(1.2 * s, -9 * s - bob); ctx.lineTo(1.2 * s - swing * 2.2 * s, -1 * s); ctx.stroke();
+  // arms (back)
+  ctx.strokeStyle = shade(body.startsWith('#') ? body : '#555555', 0.75); ctx.lineWidth = 1.8 * s;
+  ctx.beginPath(); ctx.moveTo(-2.6 * s, -16 * s - bob); ctx.lineTo(-3 * s - swing * 2 * s, -10 * s - bob); ctx.stroke();
+  // torso
+  ctx.fillStyle = body;
+  roundRect(ctx, -3.2 * s, -18 * s - bob, 6.4 * s, 9.5 * s, 2.4 * s); ctx.fill();
+  if (look === 'worker') { ctx.fillStyle = '#c8303a'; ctx.fillRect(-0.5 * s, -17 * s - bob, 1 * s, 5 * s); }
+  if (look === 'cleaner') { ctx.fillStyle = '#fff3'; ctx.fillRect(-3.2 * s, -13.5 * s - bob, 6.4 * s, 1.2 * s); }
+  if (look === 'hunter') { ctx.fillStyle = '#d62f2f'; ctx.fillRect(-3.2 * s, -16 * s - bob, 1.6 * s, 2 * s); }
+  if (look === 'visitor') { ctx.fillStyle = '#222'; roundRect(ctx, 0.5 * s, -14.5 * s - bob, 3 * s, 2.2 * s, 0.6 * s); ctx.fill(); }
+  if (look === 'local') { ctx.fillStyle = '#e9dfc9'; roundRect(ctx, 2.6 * s, -13 * s - bob, 2.6 * s, 3.4 * s, 0.6 * s); ctx.fill(); }
+  // arm (front)
+  ctx.strokeStyle = shade(body.startsWith('#') ? body : '#555555', 0.9); ctx.lineWidth = 1.8 * s;
+  ctx.beginPath(); ctx.moveTo(2.6 * s, -16 * s - bob); ctx.lineTo(3 * s + swing * 2 * s, -10 * s - bob); ctx.stroke();
+  // head
+  ctx.fillStyle = skin;
+  ctx.beginPath(); ctx.arc(0, -21.5 * s - bob, 3.3 * s, 0, 7); ctx.fill();
+  // hair / hats
+  if (look === 'hacker') {
+    ctx.fillStyle = shade('#d42bb8', 0.8);
+    ctx.beginPath(); ctx.arc(0, -21.8 * s - bob, 3.9 * s, Math.PI * 0.9, Math.PI * 2.1); ctx.fill();
+    ctx.fillStyle = '#111'; roundRect(ctx, -0.5 * s, -22.6 * s - bob, 3.6 * s, 1.4 * s, 0.6 * s); ctx.fill();
+  } else if (look === 'hunter') {
+    ctx.fillStyle = '#15171c'; ctx.beginPath(); ctx.arc(0, -22.5 * s - bob, 3.4 * s, Math.PI, Math.PI * 2); ctx.fill();
+    ctx.fillRect(0, -23 * s - bob, 4.5 * s, 1 * s);
+    ctx.fillStyle = '#111'; roundRect(ctx, 0, -22 * s - bob, 3.2 * s, 1.2 * s, 0.5 * s); ctx.fill();
+  } else if (look === 'cleaner') {
+    ctx.fillStyle = '#e0a21a'; ctx.beginPath(); ctx.arc(0, -22.6 * s - bob, 3.4 * s, Math.PI, Math.PI * 2); ctx.fill();
+    ctx.fillRect(0, -23 * s - bob, 4.6 * s, 1 * s);
+  } else if (look === 'visitor') {
+    ctx.fillStyle = '#f3e3b5'; ctx.beginPath(); ctx.ellipse(0, -23.6 * s - bob, 5 * s, 1.3 * s, 0, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(0, -24.2 * s - bob, 2.4 * s, Math.PI, Math.PI * 2); ctx.fill();
+  } else {
+    ctx.fillStyle = hair; ctx.beginPath(); ctx.arc(-0.4 * s, -22.6 * s - bob, 3.4 * s, Math.PI * 0.95, Math.PI * 2.05); ctx.fill();
+  }
+  ctx.restore();
+}
+
+// ---------- overlays above heads ----------
+function bubble(ctx: CanvasRenderingContext2D, x: number, y: number, text: string, scale: number, alpha = 1) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.font = `600 ${Math.round(12 * scale)}px system-ui, sans-serif`;
+  const w = Math.min(200 * scale, ctx.measureText(text).width + 16 * scale), h = 22 * scale;
+  ctx.shadowColor = 'rgba(0,0,0,0.25)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
+  ctx.fillStyle = '#fff';
+  roundRect(ctx, x - w / 2, y - h - 7 * scale, w, h, 10 * scale); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(x - 5 * scale, y - 7.5 * scale); ctx.lineTo(x, y); ctx.lineTo(x + 4 * scale, y - 7.5 * scale); ctx.fill();
+  ctx.shadowColor = 'transparent';
+  ctx.fillStyle = '#1d2330'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(text, x, y - h / 2 - 7 * scale, w - 10 * scale);
+  ctx.restore();
+}
+function badge(ctx: CanvasRenderingContext2D, x: number, y: number, text: string, r: number, bg: string) {
+  ctx.fillStyle = bg;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+  ctx.font = `${Math.round(r * 1.25)}px system-ui`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#000';
+  ctx.fillText(text, x, y + r * 0.08);
+}
+function plumbob(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, color: string, now: number) {
+  const bobY = y + Math.sin(now / 400) * size * 0.25;
+  const spin = Math.cos(now / 700);
+  ctx.save();
+  ctx.translate(x, bobY);
+  ctx.shadowColor = color; ctx.shadowBlur = 10;
+  const w = size * 0.55 * Math.max(0.25, Math.abs(spin));
+  ctx.fillStyle = color;
+  ctx.beginPath(); ctx.moveTo(0, -size); ctx.lineTo(w, -size * 0.15); ctx.lineTo(0, size * 0.5); ctx.lineTo(-w, -size * 0.15); ctx.closePath(); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = 'rgba(255,255,255,0.45)';
+  ctx.beginPath(); ctx.moveTo(0, -size); ctx.lineTo(w * (spin > 0 ? 1 : -1), -size * 0.15); ctx.lineTo(0, -size * 0.15); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+function ring(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, f: number, icon: string) {
+  ctx.fillStyle = 'rgba(255,255,255,0.95)';
+  ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#3ddc84'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(x, y, r - 1.5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * f); ctx.stroke();
+  ctx.font = `${Math.round(r * 1.05)}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(icon, x, y + 1);
+}
+
+const ACTION_ICON: Record<string, string> = { chat: '💬', food: '🍔', water: '💧', couch: '🛋️', copy: '🪞', lift: '🚗', drink: '💧', search: '🗑️', sleep: '💤', pickup: '🧩', leave: '🚪', go: '🧭' };
+
+export type Bubble = { who: { kind: 'npc' | 'hunter'; id: number }; say: string; until: number };
+
+// ---------- frame ----------
+export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, now: number, dtMs: number, bubbles: Bubble[]) {
+  const d = CITY[s.d], g = grid(s);
+  const hr = (s.t / 60) % 24;
+  const nightK = hr >= 21 || hr < 5 ? 1 : hr >= 19 ? (hr - 19) / 2 : hr < 7 ? (7 - hr) / 2 : 0;
+  const night = nightK > 0.5;
+  ctx.fillStyle = '#1b1f27';
+  ctx.fillRect(0, 0, v.w, v.h);
+  const vis = g.fov(s.runner.pos);
+  focus = s.travel ? { x: -99, y: -99 } : tileToCell(s.runner.pos);
+  const seen = (p: Pos) => vis.has(g.key({ x: Math.round(p.x), y: Math.round(p.y) }));
+  // Visible cell range (generous margin for tall buildings).
+  const inView = (x: number, y: number) => {
+    const p = toScreen(v, x + 0.5, y + 0.5);
+    return p.x > -v.tw && p.x < v.w + v.tw && p.y > -v.tw * 0.5 && p.y < v.h + v.tw * 3;
+  };
+  const sprites: Sprite[] = [];
+  for (let k = 0; k < g.CW + g.CH - 1; k++)
+    for (let x = Math.max(0, k - g.CH + 1); x <= Math.min(g.CW - 1, k); x++) {
+      const y = k - x;
+      if (!inView(x, y)) continue;
+      const t = g.rows[y][x] as Cell;
+      ground(ctx, v, d, x, y, t);
+      cellSprites(ctx, v, d, x, y, t, night, now, sprites);
+    }
+  // Rumoured clue areas, path preview, fog on the ground.
+  for (const c of s.clues) {
+    if (c.d !== s.d) continue;
+    const cc = tileToCell(c.hint), p = toScreen(v, cc.x, cc.y);
+    const R = CLUE_HINT / SCALE;
+    ctx.save();
+    ctx.setLineDash([6, 6]);
+    ctx.lineDashOffset = -now / 60;
+    ctx.strokeStyle = 'rgba(255,214,70,0.9)'; ctx.lineWidth = 2;
+    ctx.fillStyle = 'rgba(255,214,70,0.10)';
+    ctx.beginPath(); ctx.ellipse(p.x, p.y, (R * v.tw) / Math.SQRT2, (R * th(v)) / Math.SQRT2, 0, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+  const r = s.runner;
+  if (r.path.length) {
+    ctx.fillStyle = 'rgba(255,225,77,0.9)';
+    for (let i = 3; i < r.path.length; i += 4) {
+      const c = tileToCell(r.path[i]), p = toScreen(v, c.x, c.y);
+      ctx.beginPath(); ctx.ellipse(p.x, p.y, 2.5, 1.4, 0, 0, 7); ctx.fill();
+    }
+    const ec = tileToCell(r.path[r.path.length - 1]), end = toScreen(v, ec.x, ec.y);
+    ctx.strokeStyle = 'rgba(255,225,77,0.95)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(end.x, end.y, 8, 4, 0, 0, 7); ctx.stroke();
+  }
+  // Fog: darken ground cells you can't see into.
+  for (let y = 0; y < g.CH; y++)
+    for (let x = 0; x < g.CW; x++) {
+      if (!inView(x, y) || g.rows[y][x] === '#') continue;
+      let n = 0;
+      for (const [u, w] of [[0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]]) if (vis.has(g.key({ x: Math.floor((x + u) * SCALE), y: Math.floor((y + w) * SCALE) }))) n++;
+      if (n < 4) poly(ctx, diamond(v, x, y), `rgba(10,14,28,${0.62 * (1 - n / 4)})`);
+    }
+
+  // People.
+  const scale = v.tw / 64;
+  const exitShown = r.clues >= CLUES && s.exit.d === s.d;
+  for (const c of s.clues) if (c.d === s.d && seen(c.at)) {
+    const cc = tileToCell(c.at);
+    sprites.push({ depth: cc.x + cc.y, draw: () => { const p = toScreen(v, cc.x, cc.y); badge(ctx, p.x, p.y - 14 * scale - Math.sin(now / 300) * 3, '🧩', 11 * scale, '#ffd646'); } });
+  }
+  if (exitShown) {
+    const cc = tileToCell(s.exit.at);
+    sprites.push({ depth: cc.x + cc.y, draw: () => { const p = toScreen(v, cc.x, cc.y); badge(ctx, p.x, p.y - 16 * scale, exitOpen(s) ? '🚪' : '🔒', 13 * scale, exitOpen(s) ? '#3ddc84' : '#ffb02e'); } });
+  }
+  const overlays: (() => void)[] = [];
+  for (const n of s.npcs) {
+    if (!seen(n.pos)) continue;
+    const a = animate(`n${s.d}:${n.id}`, n.pos, dtMs);
+    const cc = tileToCell(a);
+    sprites.push({
+      depth: cc.x + cc.y,
+      draw: () => {
+        const p = toScreen(v, cc.x, cc.y);
+        figure(ctx, v, p, n.role, a, hash(n.id, s.d, 1));
+        overlays.push(() => figure(ctx, v, p, n.role, a, hash(n.id, s.d, 1), { alpha: 0.3 }));
+        if (Math.hypot(n.pos.x - r.pos.x, n.pos.y - r.pos.y) < 30) overlays.push(() => badge(ctx, p.x + 8 * scale, p.y - 31 * scale, MOOD_ICON[mood(s, n)], 6 * scale, 'rgba(255,255,255,0.92)'));
+      },
+    });
+  }
+  for (const h of huntersHere(s)) {
+    if (!seen(h.pos)) continue;
+    const a = animate(`h${h.id}`, h.pos, dtMs);
+    const cc = tileToCell(a);
+    sprites.push({
+      depth: cc.x + cc.y,
+      draw: () => {
+        const p = toScreen(v, cc.x, cc.y);
+        figure(ctx, v, p, 'hunter', a, hash(h.id, 9, 2));
+        overlays.push(() => figure(ctx, v, p, 'hunter', a, hash(h.id, 9, 2), { alpha: 0.4 }));
+        // Vision cone hint when alert.
+        if (h.mode !== 'patrol') overlays.push(() => badge(ctx, p.x, p.y - 34 * scale, h.mode === 'chase' ? '❗' : '❓', 6.5 * scale, h.mode === 'chase' ? '#ff5a4f' : '#ffd646'));
+        if (h.suspicion > 5 && h.mode === 'patrol') overlays.push(() => {
+          ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(p.x - 10 * scale, p.y - 32 * scale, 20 * scale, 3 * scale);
+          ctx.fillStyle = h.suspicion >= 50 ? '#ffb02e' : '#ffe14d'; ctx.fillRect(p.x - 10 * scale, p.y - 32 * scale, 20 * scale * (h.suspicion / 100), 3 * scale);
+        });
+      },
+    });
+  }
+  if (!s.travel) {
+    const a = animate('runner', r.pos, dtMs);
+    const cc = tileToCell(a);
+    const hidden = runnerHidden(s);
+    sprites.push({
+      depth: cc.x + cc.y,
+      draw: () => {
+        const p = toScreen(v, cc.x, cc.y);
+        if (!hidden) figure(ctx, v, p, r.look, a, 0.31, { lying: !!r.sleep });
+        const susp = Math.max(0, ...huntersHere(s).map((h) => h.suspicion));
+        overlays.push(() => {
+          // X-ray outline so you never lose yourself behind buildings.
+          if (!hidden) figure(ctx, v, p, r.look, a, 0.31, { lying: !!r.sleep, alpha: 0.35 });
+          plumbob(ctx, p.x, p.y - (r.sleep ? 20 : 33) * scale, 7 * scale, susp >= 100 ? '#ff3b3b' : susp >= 50 ? '#ffb02e' : '#3ddc84', now);
+          if (r.sleep) {
+            ctx.font = `700 ${Math.round(11 * scale)}px system-ui`; ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
+            for (let i = 0; i < 3; i++) { const t = ((now / 900 + i / 3) % 1); ctx.globalAlpha = 1 - t; ctx.fillText('z', p.x + 8 * scale + t * 10 * scale, p.y - 20 * scale - t * 22 * scale); }
+            ctx.globalAlpha = 1;
+          }
+          const cur = r.current;
+          if (cur) {
+            const total = ({ chat: 10, food: 8, water: 5, couch: 5, copy: 6, lift: 5, drink: 5, search: 12, pickup: 3, leave: 1, go: 2 } as Record<string, number>)[cur.action.kind === 'walk' ? 'go' : cur.action.verb] ?? 5;
+            ring(ctx, p.x + 16 * scale, p.y - 44 * scale, 10 * scale, 1 - cur.left / total, ACTION_ICON[cur.action.kind === 'walk' ? 'go' : cur.action.verb] ?? '…');
+          }
+        });
+      },
+    });
+  }
+  sprites.sort((a, b) => a.depth - b.depth);
+  for (const sp of sprites) sp.draw();
+
+  // Night: tint, then lamp and window glow.
+  if (nightK > 0) {
+    ctx.fillStyle = `rgba(14,22,60,${0.45 * Math.min(1, nightK)})`;
+    ctx.fillRect(0, 0, v.w, v.h);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let y = 0; y < g.CH; y += 4)
+      for (let x = 0; x < g.CW; x += 4) {
+        if ((x + y) % 8 !== 0 || !inView(x, y)) continue;
+        const p = toScreen(v, x + 0.15, y + 0.15);
+        const R = v.tw * 0.9;
+        const grd = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, R);
+        grd.addColorStop(0, `rgba(255,200,110,${0.28 * nightK})`);
+        grd.addColorStop(1, 'rgba(255,200,110,0)');
+        ctx.fillStyle = grd;
+        ctx.beginPath(); ctx.ellipse(p.x, p.y, R, R / 2, 0, 0, 7); ctx.fill();
+      }
+    ctx.restore();
+  }
+  // Vision: the world beyond what you can see fades into dusk.
+  if (!s.travel) {
+    const c = tileToCell(s.runner.pos), p = toScreen(v, c.x, c.y);
+    const R = (40 / SCALE) * v.tw / Math.SQRT2;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.scale(1, 0.5);
+    const grd = ctx.createRadialGradient(0, 0, R * 0.75, 0, 0, R * 1.25);
+    grd.addColorStop(0, 'rgba(8,12,26,0)');
+    grd.addColorStop(1, 'rgba(8,12,26,0.5)');
+    ctx.fillStyle = grd;
+    ctx.fillRect(-v.w * 3, -v.h * 6, v.w * 6, v.h * 12);
+    ctx.restore();
+  }
+  for (const o of overlays) o();
+  // Speech bubbles.
+  for (const b of bubbles) {
+    if (now > b.until) continue;
+    const who = b.who.kind === 'npc' ? s.npcs[b.who.id] : s.hunters.find((h) => h.id === b.who.id && h.district === s.d);
+    if (!who || !seen(who.pos)) continue;
+    const a = anims.get(b.who.kind === 'npc' ? `n${s.d}:${b.who.id}` : `h${b.who.id}`) ?? who.pos;
+    const cc = tileToCell(a), p = toScreen(v, cc.x, cc.y);
+    bubble(ctx, p.x, p.y - 36 * scale, b.say, Math.max(0.85, scale), Math.min(1, (b.until - now) / 400));
+  }
+  void hour; void (null as unknown as Npc);
+}
