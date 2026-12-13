@@ -5,17 +5,18 @@ import { CITY, District, GATE_CELL } from './city';
 import { Cell, Pos, SCALE } from './world';
 import { CLUES, CLUE_HINT, MOOD_ICON, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, runnerHidden } from './sim';
 
-export type View = { w: number; h: number; tw: number; cam: Pos };
+/** Camera: `cam` (cell units) is drawn at screen (w/2, cy). `top`/`bottom` are the HUD-free band of the screen. */
+export type View = { w: number; h: number; tw: number; cam: Pos; cy: number; top: number; bottom: number };
 export const th = (v: View) => v.tw / 2;
 
 /** Cell coordinates (floats) → screen pixels at ground level. */
 export function toScreen(v: View, cx: number, cy: number) {
-  return { x: v.w / 2 + (cx - cy - (v.cam.x - v.cam.y)) * (v.tw / 2), y: v.h / 2 + (cx + cy - (v.cam.x + v.cam.y)) * (th(v) / 2) };
+  return { x: v.w / 2 + (cx - cy - (v.cam.x - v.cam.y)) * (v.tw / 2), y: v.cy + (cx + cy - (v.cam.x + v.cam.y)) * (th(v) / 2) };
 }
 /** Screen pixels → cell coordinates on the ground. */
 export function toCell(v: View, sx: number, sy: number) {
   const a = (sx - v.w / 2) / (v.tw / 2) + (v.cam.x - v.cam.y);
-  const b = (sy - v.h / 2) / (th(v) / 2) + (v.cam.x + v.cam.y);
+  const b = (sy - v.cy) / (th(v) / 2) + (v.cam.x + v.cam.y);
   return { x: (a + b) / 2, y: (b - a) / 2 };
 }
 export const tileToCell = (p: Pos) => ({ x: (p.x + 0.5) / SCALE, y: (p.y + 0.5) / SCALE });
@@ -24,7 +25,7 @@ export const tileToCell = (p: Pos) => ({ x: (p.x + 0.5) / SCALE, y: (p.y + 0.5) 
 type Theme = { ground: string; walk: string; roofs: string[]; walls: string[]; stories: [number, number]; glass: boolean; corrugated: boolean };
 const THEMES: Theme[] = [
   { ground: '#c9b89a', walk: '#d8ccb4', roofs: ['#b5553c', '#a04a3a', '#c46a45', '#8f5a44'], walls: ['#e8d3b0', '#dcc39a', '#efe0c4', '#d9b991'], stories: [2, 3], glass: false, corrugated: false },
-  { ground: '#aab3bf', walk: '#c3cad3', roofs: ['#5d6b7d', '#4d5a6b', '#6c7a8c', '#3f4a59'], walls: ['#8fb4d6', '#a7c4de', '#7ea4c8', '#b9cfe2'], stories: [4, 9], glass: true, corrugated: false },
+  { ground: '#aab3bf', walk: '#c3cad3', roofs: ['#5d6b7d', '#4d5a6b', '#6c7a8c', '#3f4a59'], walls: ['#8fb4d6', '#a7c4de', '#7ea4c8', '#b9cfe2'], stories: [3, 7], glass: true, corrugated: false },
   { ground: '#a59a8a', walk: '#b8ae9e', roofs: ['#6f7f86', '#7d6a58', '#5e6f6a', '#8a7b66'], walls: ['#b0624a', '#5f8a8b', '#c18a52', '#7a8c6a'], stories: [1, 2], glass: false, corrugated: true },
   { ground: '#b9c49c', walk: '#d3d7bd', roofs: ['#7a5c8a', '#4f7a5a', '#a0644a', '#5a6f8f'], walls: ['#f1e9d6', '#e6dcc6', '#efe4cf', '#dfe6d2'], stories: [1, 2], glass: false, corrugated: false },
 ];
@@ -170,8 +171,11 @@ function ground(ctx: CanvasRenderingContext2D, v: View, d: District, x: number, 
 
 // ---------- tall things: buildings and props ----------
 type Sprite = { depth: number; draw: () => void };
-/** Runner position in cell units: buildings just in front of it are cut away (drawn see-through). */
-let focus = { x: -99, y: -99 };
+/** Points (cell units) that buildings must never hide: you, what you tapped, hunters after you. */
+let foci: Pos[] = [];
+/** Per building cell: current height factor (1 = full, small = walls down), animated. */
+const wallF = new Map<string, number>();
+let frameDt = 16;
 
 function cellSprites(ctx: CanvasRenderingContext2D, v: View, d: District, x: number, y: number, t: Cell, night: boolean, now: number, out: Sprite[]) {
   const th0 = THEMES[d.id];
@@ -182,17 +186,31 @@ function cellSprites(ctx: CanvasRenderingContext2D, v: View, d: District, x: num
     out.push({
       depth: depth + 0.4,
       draw: () => {
-        const h = st * sh;
+        // Walls down: a building that hides you (or what you tapped, or a hunter after you) sinks to a stub.
+        const full = st * sh;
+        const blocks = foci.some((f, i) => {
+          if (x + y + 1 <= f.x + f.y) return false; // it's behind the point
+          const P = toScreen(v, f.x, f.y);
+          // Around you, clear a little more: the whole patch of street in front of you stays readable.
+          if (i === 0) { const C = toScreen(v, x + 0.5, y + 0.5); if (Math.hypot(C.x - P.x, (C.y - P.y) * 1.6) < v.tw * 1.25) return true; }
+          if (P.x < toScreen(v, x, y + 1).x - 6 || P.x > toScreen(v, x + 1, y).x + 6) return false;
+          return P.y > toScreen(v, x, y).y - full && P.y - v.tw * 0.55 < toScreen(v, x + 1, y + 1).y;
+        });
+        const k = `${d.id}:${x}:${y}`;
+        const f0 = wallF.get(k) ?? 1;
+        const f1 = f0 + ((blocks ? 0 : 1) - f0) * Math.min(1, frameDt / 160);
+        if (Math.abs(f1 - 1) < 0.01) wallF.delete(k); else wallF.set(k, f1);
+        const eff = (xx: number, yy: number) => storiesAt(d, xx, yy) * sh * (wallF.get(`${d.id}:${xx}:${yy}`) ?? 1);
+        const h = Math.max(sh * 0.35, full * f1);
+        const stories = Math.max(1, Math.round(st * f1));
+        const cutDown = f1 < 0.98;
         const ci = Math.floor(hash(Math.floor(x / 4), Math.floor(y / 4), d.id + 5) * 4);
         const wall = th0.walls[ci];
-        const roof = th0.roofs[ci];
-        const hideLeft = storiesAt(d, x, y + 1) >= st, hideRight = storiesAt(d, x + 1, y) >= st;
-        const fx = x + 0.5 - focus.x, fy = y + 0.5 - focus.y;
-        const cut = fx + fy > 0 && fx > -1.6 && fy > -1.6 && fx + fy < 3.2 && Math.abs(fx - fy) < 2.6;
-        if (cut) ctx.globalAlpha = 0.28;
+        const roof = cutDown ? shade(wall, 0.55) : th0.roofs[ci];
+        const hideLeft = eff(x, y + 1) >= h, hideRight = eff(x + 1, y) >= h;
         const c = box(ctx, v, x, y, x + 1, y + 1, h, roof, shade(wall, 0.95), shade(wall, 0.78), { hideLeft, hideRight });
-        if (!hideLeft) windows(ctx, c.W, c.S, h, st, x * 31 + y, night, th0.glass, th0.glass ? 3 : 2);
-        if (!hideRight) windows(ctx, c.S, c.E, h, st, x * 17 + y * 3, night, th0.glass, th0.glass ? 3 : 2);
+        if (!hideLeft) windows(ctx, c.W, c.S, h, stories, x * 31 + y, night, th0.glass, th0.glass ? 3 : 2);
+        if (!hideRight) windows(ctx, c.S, c.E, h, stories, x * 17 + y * 3, night, th0.glass, th0.glass ? 3 : 2);
         if (th0.corrugated && !hideLeft) {
           ctx.strokeStyle = 'rgba(0,0,0,0.12)';
           for (let i = 1; i < 8; i++) {
@@ -201,14 +219,14 @@ function cellSprites(ctx: CanvasRenderingContext2D, v: View, d: District, x: num
           }
         }
         // Roof details.
-        if (hash(x, y, 11) < 0.3) box(ctx, v, x + 0.5, y + 0.25, x + 0.75, y + 0.45, sh * 0.3, '#cfd4da', '#a9afb6', '#8e949b', { base: h });
+        if (cutDown) { /* cut-away top: no roof clutter */ }
+        else if (hash(x, y, 11) < 0.3) box(ctx, v, x + 0.5, y + 0.25, x + 0.75, y + 0.45, sh * 0.3, '#cfd4da', '#a9afb6', '#8e949b', { base: h });
         else if (!th0.glass && hash(x, y, 12) < 0.25) box(ctx, v, x + 0.2, y + 0.6, x + 0.32, y + 0.72, sh * 0.5, shade(roof, 0.8), shade(wall, 0.7), shade(wall, 0.6), { base: h });
         // Parapet edge
         const N = lift(c.N, h), E = lift(c.E, h), S = lift(c.S, h), W = lift(c.W, h);
         ctx.strokeStyle = 'rgba(0,0,0,0.18)';
         ctx.lineWidth = 1;
         ctx.beginPath(); ctx.moveTo(N.x, N.y); ctx.lineTo(E.x, E.y); ctx.lineTo(S.x, S.y); ctx.lineTo(W.x, W.y); ctx.closePath(); ctx.stroke();
-        ctx.globalAlpha = 1;
       },
     });
     return;
@@ -371,8 +389,8 @@ function animate(id: string, p: { x: number; y: number }, dtMs: number): Anim {
 export const resetAnims = () => anims.clear();
 
 type Look = 'worker' | 'cleaner' | 'visitor' | 'local' | 'hacker' | 'hunter';
-function figure(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: number }, look: Look, a: Anim, seed: number, opts: { lying?: boolean; alpha?: number } = {}) {
-  const s = v.tw * 0.0135; // unit
+function figure(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: number }, look: Look, a: Anim, seed: number, opts: { lying?: boolean; alpha?: number; big?: boolean } = {}) {
+  const s = v.tw * 0.0135 * (opts.big ? 1.15 : 1); // unit
   ctx.save();
   ctx.globalAlpha = opts.alpha ?? 1;
   ctx.translate(p.x, p.y);
@@ -480,7 +498,7 @@ const ACTION_ICON: Record<string, string> = { chat: '💬', food: '🍔', water:
 export type Bubble = { who: { kind: 'npc' | 'hunter'; id: number }; say: string; until: number };
 
 // ---------- frame ----------
-export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, now: number, dtMs: number, bubbles: Bubble[]) {
+export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, now: number, dtMs: number, bubbles: Bubble[], target: Pos | null = null) {
   const d = CITY[s.d], g = grid(s);
   const hr = (s.t / 60) % 24;
   const nightK = hr >= 21 || hr < 5 ? 1 : hr >= 19 ? (hr - 19) / 2 : hr < 7 ? (7 - hr) / 2 : 0;
@@ -488,8 +506,10 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   ctx.fillStyle = '#1b1f27';
   ctx.fillRect(0, 0, v.w, v.h);
   const vis = g.fov(s.runner.pos);
-  focus = s.travel ? { x: -99, y: -99 } : tileToCell(s.runner.pos);
   const seen = (p: Pos) => vis.has(g.key({ x: Math.round(p.x), y: Math.round(p.y) }));
+  frameDt = dtMs;
+  foci = s.travel ? [] : [tileToCell(s.runner.pos), ...(target ? [tileToCell(target)] : []),
+    ...huntersHere(s).filter((h) => h.mode !== 'patrol' && seen(h.pos)).map((h) => tileToCell(h.pos))];
   // Visible cell range (generous margin for tall buildings).
   const inView = (x: number, y: number) => {
     const p = toScreen(v, x + 0.5, y + 0.5);
@@ -504,6 +524,23 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       ground(ctx, v, d, x, y, t);
       cellSprites(ctx, v, d, x, y, t, night, now, sprites);
     }
+  // Street lamps light pools on the ground (buildings drawn later cover them properly).
+  if (nightK > 0) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let y = 0; y < g.CH; y += 4)
+      for (let x = 0; x < g.CW; x += 4) {
+        if ((x + y) % 8 !== 0 || !inView(x, y)) continue;
+        const p = toScreen(v, x + 0.15, y + 0.15);
+        const R = v.tw * 0.9;
+        const grd = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, R);
+        grd.addColorStop(0, `rgba(255,200,110,${0.5 * nightK})`);
+        grd.addColorStop(1, 'rgba(255,200,110,0)');
+        ctx.fillStyle = grd;
+        ctx.beginPath(); ctx.ellipse(p.x, p.y, R, R / 2, 0, 0, 7); ctx.fill();
+      }
+    ctx.restore();
+  }
   // Rumoured clue areas, path preview, fog on the ground.
   for (const c of s.clues) {
     if (c.d !== s.d) continue;
@@ -590,11 +627,19 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       depth: cc.x + cc.y,
       draw: () => {
         const p = toScreen(v, cc.x, cc.y);
-        if (!hidden) figure(ctx, v, p, r.look, a, 0.31, { lying: !!r.sleep });
+        const susp0 = Math.max(0, ...huntersHere(s).map((h) => h.suspicion));
+        if (!hidden) {
+          // Selection disc under you, coloured like the plumbob.
+          const col = susp0 >= 100 ? '255,59,59' : susp0 >= 50 ? '255,176,46' : '61,220,132';
+          const pulse = 1 + Math.sin(now / 350) * 0.06;
+          ctx.fillStyle = `rgba(${col},0.22)`; ctx.strokeStyle = `rgba(${col},0.95)`; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.ellipse(p.x, p.y, 11 * scale * pulse, 5.5 * scale * pulse, 0, 0, 7); ctx.fill(); ctx.stroke();
+          figure(ctx, v, p, r.look, a, 0.31, { lying: !!r.sleep, big: true });
+        }
         const susp = Math.max(0, ...huntersHere(s).map((h) => h.suspicion));
         overlays.push(() => {
           // X-ray outline so you never lose yourself behind buildings.
-          if (!hidden) figure(ctx, v, p, r.look, a, 0.31, { lying: !!r.sleep, alpha: 0.35 });
+          if (!hidden) figure(ctx, v, p, r.look, a, 0.31, { lying: !!r.sleep, alpha: 0.45, big: true });
           plumbob(ctx, p.x, p.y - (r.sleep ? 20 : 33) * scale, 7 * scale, susp >= 100 ? '#ff3b3b' : susp >= 50 ? '#ffb02e' : '#3ddc84', now);
           if (r.sleep) {
             ctx.font = `700 ${Math.round(11 * scale)}px system-ui`; ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
@@ -617,20 +662,6 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   if (nightK > 0) {
     ctx.fillStyle = `rgba(14,22,60,${0.45 * Math.min(1, nightK)})`;
     ctx.fillRect(0, 0, v.w, v.h);
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    for (let y = 0; y < g.CH; y += 4)
-      for (let x = 0; x < g.CW; x += 4) {
-        if ((x + y) % 8 !== 0 || !inView(x, y)) continue;
-        const p = toScreen(v, x + 0.15, y + 0.15);
-        const R = v.tw * 0.9;
-        const grd = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, R);
-        grd.addColorStop(0, `rgba(255,200,110,${0.28 * nightK})`);
-        grd.addColorStop(1, 'rgba(255,200,110,0)');
-        ctx.fillStyle = grd;
-        ctx.beginPath(); ctx.ellipse(p.x, p.y, R, R / 2, 0, 0, 7); ctx.fill();
-      }
-    ctx.restore();
   }
   // Vision: the world beyond what you can see fades into dusk.
   if (!s.travel) {
@@ -646,6 +677,36 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     ctx.fillRect(-v.w * 3, -v.h * 6, v.w * 6, v.h * 12);
     ctx.restore();
   }
+  // At night you carry a little pool of light, so you never lose yourself.
+  if (nightK > 0 && !s.travel) {
+    const c = tileToCell(r.pos), p = toScreen(v, c.x, c.y);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const R = v.tw * 0.7;
+    const grd = ctx.createRadialGradient(p.x, p.y - 10 * scale, 0, p.x, p.y - 10 * scale, R);
+    grd.addColorStop(0, `rgba(120,255,180,${0.22 * nightK})`); grd.addColorStop(1, 'rgba(120,255,180,0)');
+    ctx.fillStyle = grd; ctx.beginPath(); ctx.arc(p.x, p.y - 10 * scale, R, 0, 7); ctx.fill();
+    ctx.restore();
+  }
+  // What you tapped: pulsing ring so you can see it while choosing.
+  if (target) {
+    const c = tileToCell(target), p = toScreen(v, c.x, c.y);
+    const k = (now / 900) % 1;
+    ctx.strokeStyle = `rgba(80,150,255,${1 - k})`; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(p.x, p.y, (10 + k * 14) * scale, (5 + k * 7) * scale, 0, 0, 7); ctx.stroke();
+    ctx.strokeStyle = '#4a8bff'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(p.x, p.y, 10 * scale, 5 * scale, 0, 0, 7); ctx.stroke();
+  }
+  // Danger: the screen edges glow while you're being chased or watched.
+  const chase = huntersHere(s).some((h) => h.mode === 'chase');
+  const watch = Math.max(0, ...huntersHere(s).map((h) => h.suspicion));
+  if (!s.travel && (chase || watch >= 50)) {
+    const a = chase ? 0.35 + Math.sin(now / 160) * 0.12 : 0.18;
+    const col = chase ? '255,40,40' : '255,170,40';
+    const grd = ctx.createRadialGradient(v.w / 2, v.h / 2, Math.min(v.w, v.h) * 0.45, v.w / 2, v.h / 2, Math.max(v.w, v.h) * 0.75);
+    grd.addColorStop(0, `rgba(${col},0)`); grd.addColorStop(1, `rgba(${col},${a})`);
+    ctx.fillStyle = grd; ctx.fillRect(0, 0, v.w, v.h);
+  }
   for (const o of overlays) o();
   // Speech bubbles.
   for (const b of bubbles) {
@@ -655,6 +716,31 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     const a = anims.get(b.who.kind === 'npc' ? `n${s.d}:${b.who.id}` : `h${b.who.id}`) ?? who.pos;
     const cc = tileToCell(a), p = toScreen(v, cc.x, cc.y);
     bubble(ctx, p.x, p.y - 36 * scale, b.say, Math.max(0.85, scale), Math.min(1, (b.until - now) / 400));
+  }
+  // Edge arrows: things that matter but are off screen (hunters after you, rumoured clues, the exit).
+  if (!s.travel) {
+    const marks: { p: Pos; icon: string; col: string }[] = [];
+    for (const h of huntersHere(s)) if (h.mode !== 'patrol' && seen(h.pos)) marks.push({ p: h.pos, icon: h.mode === 'chase' ? '❗' : '❓', col: h.mode === 'chase' ? '#ff5a4f' : '#ffd646' });
+    for (const c of s.clues) if (c.d === s.d) marks.push({ p: c.hint, icon: '🧩', col: '#ffd646' });
+    if (r.clues >= CLUES && s.exit.d === s.d) marks.push({ p: s.exit.at, icon: '🚪', col: '#3ddc84' });
+    const cx = v.w / 2, cy = (v.top + v.bottom) / 2, hw = v.w / 2 - 22, hh = (v.bottom - v.top) / 2 - 22;
+    for (const m of marks) {
+      const c = tileToCell(m.p), q = toScreen(v, c.x, c.y);
+      const dx = q.x - cx, dy = q.y - cy;
+      if (Math.abs(dx) < hw + 10 && Math.abs(dy) < hh + 10) continue;
+      const k = Math.min(hw / Math.abs(dx || 1e-6), hh / Math.abs(dy || 1e-6));
+      const x = cx + dx * k, y = cy + dy * k, ang = Math.atan2(dy, dx);
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.fillStyle = 'rgba(15,20,32,0.8)'; ctx.beginPath(); ctx.arc(0, 0, 15, 0, 7); ctx.fill();
+      ctx.strokeStyle = m.col; ctx.lineWidth = 2; ctx.stroke();
+      ctx.rotate(ang);
+      ctx.fillStyle = m.col; ctx.beginPath(); ctx.moveTo(22, 0); ctx.lineTo(15, -6); ctx.lineTo(15, 6); ctx.closePath(); ctx.fill();
+      ctx.rotate(-ang);
+      ctx.font = '14px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff';
+      ctx.fillText(m.icon, 0, 1);
+      ctx.restore();
+    }
   }
   void hour; void (null as unknown as Npc);
 }
