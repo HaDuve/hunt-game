@@ -7,13 +7,30 @@ export const SURVIVE_DAYS = 4;
 export const DAY = 24 * 60;
 /** Game minutes per real second at 1× speed. */
 export const MIN_PER_SEC = 8;
-export const SPEED = { runner: 1.1, npc: 0.8, patrol: 0.9, investigate: 1.1, chase: 1.5 }; // tiles per game minute
+export const SPEED = { runner: 1.2, npc: 0.8, patrol: 0.9, investigate: 1.1, chase: 1.15 }; // tiles per game minute
 /** Game minutes for each need to drain from full to empty while awake. */
 export const DRAIN = { thirst: 10 * 60, hunger: 16 * 60, energy: 20 * 60 };
+/** Energy per game hour asleep. */
+export const SLEEP_GAIN = { rough: 12, couch: 18 };
 export const REACH = 6; // tiles: close enough to interact
-export const DISGUISED_RANGE = 14; // hunters only notice a disguised runner this close
+export const DISGUISED_RANGE = 10; // hunters only notice a disguised runner this close
 export const MEMORY = 240; // game minutes an NPC remembers you
 export const CLUES = 3;
+/** Suspicion per game minute a hunter gains when it sees you: base + close·(1 − d/range). Disguised players fill far slower. */
+export const SUSPICION = { ooc: { base: 10, close: 40 }, disguised: { base: 0, close: 20 }, decay: 8 };
+/** Each wanted star makes hunters see further and move faster by these fractions. */
+/** Suspicion a hunter keeps after losing you. */
+export const LOST_SUSPICION = 0;
+/** Game minutes after losing you during which a hunter can't pick you out again. */
+export const LOST_COOLDOWN = 15;
+/** Base length of a chase in game minutes (longer per wanted star). */
+export const CHASE_MINUTES = 12;
+export const WANTED_BOOST = { sight: 0.2, speed: 0.05 };
+/** Game minutes a chase must run before a hunter can grab you: the warning window. */
+export const GRAB_AFTER = 2;
+/** Calm game minutes before a wanted star drops. */
+export const WANTED_DECAY = 240;
+export const GRAB_RANGE = 2;
 
 export type Role = 'worker' | 'cleaner' | 'visitor' | 'local';
 export type Look = Role | 'hacker';
@@ -39,7 +56,7 @@ const ODDS: Record<'chat' | 'food' | 'water' | 'couch', Record<Mood, number>> = 
   chat: { friendly: 1, neutral: 0.8, tired: 0.6, busy: 0, suspicious: 0.2, hostile: 0, loyal: 1 },
   food: { friendly: 0.7, neutral: 0.35, tired: 0.3, busy: 0, suspicious: 0, hostile: 0, loyal: 1 },
   water: { friendly: 0.8, neutral: 0.45, tired: 0.4, busy: 0, suspicious: 0, hostile: 0, loyal: 1 },
-  couch: { friendly: 0.5, neutral: 0, tired: 0.6, busy: 0, suspicious: 0, hostile: 0, loyal: 1 },
+  couch: { friendly: 0.7, neutral: 0, tired: 0.6, busy: 0, suspicious: 0, hostile: 0, loyal: 1 },
 };
 
 type Mover = { pos: Pos; path: Pos[]; progress: number };
@@ -51,7 +68,7 @@ export type Npc = Mover & {
 };
 export type Hunter = Mover & {
   id: number; mode: 'patrol' | 'investigate' | 'chase'; target: Pos | null; suspicion: number;
-  repathAt: number; giveUpAt: number;
+  repathAt: number; giveUpAt: number; chaseStart: number; chaseUntil: number; blindUntil: number;
 };
 export type Runner = Mover & {
   look: Look; needs: Record<Need, number>; queue: Action[];
@@ -106,8 +123,8 @@ export function newSim(seed = Date.now() % 1e9): SimState {
   const s = { t: START, rng: seed >>> 0 } as SimState;
   const homes = spots('H'), offices = spots('O'), cafes = spots('C'), parks = [...spots('P'), ...spots('B')];
   s.hunters = [
-    { id: 0, pos: centre({ x: 1, y: 17 }), path: [], progress: 0, mode: 'patrol', target: null, suspicion: 0, repathAt: 0, giveUpAt: 0 },
-    { id: 1, pos: centre({ x: 11, y: 5 }), path: [], progress: 0, mode: 'patrol', target: null, suspicion: 0, repathAt: 0, giveUpAt: 0 },
+    { id: 0, pos: centre({ x: 1, y: 17 }), path: [], progress: 0, mode: 'patrol', target: null, suspicion: 0, repathAt: 0, giveUpAt: 0, chaseStart: 0, chaseUntil: 0, blindUntil: 0 },
+    { id: 1, pos: centre({ x: 11, y: 5 }), path: [], progress: 0, mode: 'patrol', target: null, suspicion: 0, repathAt: 0, giveUpAt: 0, chaseStart: 0, chaseUntil: 0, blindUntil: 0 },
   ];
   s.npcs = ROLES.map((role, id) => {
     const n: Npc = {
@@ -295,7 +312,7 @@ function runNeeds(s: SimState, dt: number) {
   r.needs.thirst -= (100 / DRAIN.thirst) * dt * slow;
   r.needs.hunger -= (100 / DRAIN.hunger) * dt * slow;
   if (r.sleep) {
-    r.needs.energy = Math.min(100, r.needs.energy + (r.sleep.quality === 'couch' ? 18 : 10) * (dt / 60));
+    r.needs.energy = Math.min(100, r.needs.energy + (r.sleep.quality === 'couch' ? SLEEP_GAIN.couch : SLEEP_GAIN.rough) * (dt / 60));
     if (r.needs.energy >= 99) wake(s, '☀️ You woke up rested.');
   } else r.needs.energy -= (100 / DRAIN.energy) * dt;
   const empty = (Object.keys(r.needs) as Need[]).find((k) => r.needs[k] <= 0);
@@ -313,9 +330,12 @@ function runNpcs(s: SimState, dt: number) {
     }
     step(n, SPEED.npc, dt);
     if (n.memory && s.t - n.memory.t > MEMORY) n.memory = null;
-    // Hostile people call the corp when they see you.
     const r = s.runner;
-    if (mood(s, n) === 'hostile' && !runnerHidden(s) && s.t - n.calledAt > 60 && dist(n.pos, r.pos) < 25 && lineOfSight(n.pos, r.pos)) {
+    // Suspicious people who spot you while you're wanted recognise you from the alerts.
+    if (s.wanted >= 1 && n.suspiciousUntil > s.t && !n.loyal && n.hostileUntil <= s.t && !runnerHidden(s) && dist(n.pos, r.pos) < 20 && lineOfSight(n.pos, r.pos))
+      n.hostileUntil = s.t + 60;
+    // Hostile people call the corp when they see you.
+    if (mood(s, n) === 'hostile' && !runnerHidden(s) && s.t - n.calledAt > 180 && dist(n.pos, r.pos) < 25 && lineOfSight(n.pos, r.pos)) {
       n.calledAt = s.t;
       const h = nearestHunter(s, r.pos);
       if (h.mode !== 'chase') { h.mode = 'investigate'; h.target = { ...r.pos }; h.repathAt = 0; h.giveUpAt = s.t + 60; }
@@ -327,27 +347,34 @@ const nearestHunter = (s: SimState, p: Pos) => s.hunters.reduce((a, b) => (dist(
 
 // ---------- hunters ----------
 const PATROL = [...spots('.'), ...spots('P')];
-export const noticeRange = (s: SimState) => (outOfCharacter(s) ? VIEW : DISGUISED_RANGE) * (1 + 0.2 * s.wanted);
+/** Hunters learn your tricks: the disguised notice range grows this much per day. */
+export const DAILY_SHARPEN = 0.15;
+export const noticeRange = (s: SimState) =>
+  (outOfCharacter(s) ? VIEW : DISGUISED_RANGE * (1 + DAILY_SHARPEN * (dayOf(s.t) - 1))) * (1 + WANTED_BOOST.sight * s.wanted);
 
 function runHunters(s: SimState, dt: number) {
   const r = s.runner;
   for (const h of s.hunters) {
     const d = dist(h.pos, r.pos);
-    const sees = !runnerHidden(s) && d <= VIEW * (1 + 0.2 * s.wanted) && lineOfSight(h.pos, r.pos);
+    const sees = !runnerHidden(s) && d <= VIEW * (1 + WANTED_BOOST.sight * s.wanted) && lineOfSight(h.pos, r.pos);
     const range = noticeRange(s);
-    if (sees && d <= range) {
-      h.suspicion = Math.min(100, h.suspicion + (10 + 40 * (1 - d / range)) * dt);
+    if (sees && d <= range && s.t >= h.blindUntil) {
+      const k = outOfCharacter(s) ? SUSPICION.ooc : SUSPICION.disguised;
+      h.suspicion = Math.min(100, h.suspicion + (k.base + k.close * (1 - d / range)) * dt);
       if (r.sleep && d < 25) wake(s, '⚠️ A hunter woke you up!');
-    } else h.suspicion = Math.max(0, h.suspicion - 4 * dt);
+    } else h.suspicion = Math.max(0, h.suspicion - SUSPICION.decay * dt);
 
     if (h.suspicion >= 100 && sees) {
       if (h.mode !== 'chase') {
         s.wanted = Math.min(3, s.wanted + 1);
         toast(s, `🚨 You've been spotted! Wanted ${'★'.repeat(s.wanted)}`);
+        // A chase can't last forever: they lose you in the crowd, sooner at low wanted levels.
+        h.chaseStart = s.t;
+        h.chaseUntil = s.t + CHASE_MINUTES * (1 + 0.5 * s.wanted);
       }
       h.mode = 'chase';
       h.target = { ...r.pos };
-      h.giveUpAt = s.t + 30;
+      h.giveUpAt = Math.min(s.t + 30, h.chaseUntil);
       s.calmSince = s.t;
     } else if (h.mode === 'patrol' && h.suspicion >= 50 && sees) {
       h.mode = 'investigate';
@@ -377,19 +404,24 @@ function runHunters(s: SimState, dt: number) {
       goTo(h, h.target);
       h.repathAt = s.t + (h.mode === 'chase' ? 1 : 5);
     }
-    const spd = (h.mode === 'chase' ? SPEED.chase : h.mode === 'investigate' ? SPEED.investigate : SPEED.patrol) * (1 + 0.15 * s.wanted);
+    const spd = (h.mode === 'chase' ? SPEED.chase : h.mode === 'investigate' ? SPEED.investigate : SPEED.patrol) * (1 + WANTED_BOOST.speed * s.wanted);
     step(h, spd, dt);
-    if (h.mode !== 'patrol' && !sees && (s.t >= h.giveUpAt || (h.target && dist(h.pos, h.target) < 2 && !h.path.length))) {
+    if (h.mode !== 'patrol' && (!sees || (h.mode === 'chase' && s.t >= h.chaseUntil)) && (s.t >= h.giveUpAt || (h.target && dist(h.pos, h.target) < 2 && !h.path.length))) {
+      // Lost you: they calm down a bit, so breaking line of sight is a real escape.
+      if (h.mode === 'chase') toast(s, '😮‍💨 You lost them.');
       h.mode = 'patrol';
       h.target = null;
       h.path = [];
+      h.suspicion = Math.min(h.suspicion, LOST_SUSPICION);
+      h.blindUntil = s.t + LOST_COOLDOWN;
+      goTo(h, pick(s, PATROL));
     }
 
-    if (d <= 3 && !runnerHidden(s) && (h.mode === 'chase' || h.suspicion >= 50 || r.look === 'hacker')) {
+    if (d <= GRAB_RANGE && !runnerHidden(s) && ((h.mode === 'chase' && s.t >= h.chaseStart + GRAB_AFTER) || r.look === 'hacker')) {
       s.result = { kind: 'caught', text: 'A corp hunter grabbed you.' };
     }
   }
-  if (s.wanted > 0 && s.t - s.calmSince > 360) {
+  if (s.wanted > 0 && s.t - s.calmSince > WANTED_DECAY) {
     s.wanted--;
     s.calmSince = s.t;
     toast(s, s.wanted ? `Wanted level dropped to ${'★'.repeat(s.wanted)}` : 'The heat is off. Wanted level gone.');
