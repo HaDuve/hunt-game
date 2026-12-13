@@ -248,8 +248,13 @@ board.addEventListener('click', (e) => {
 
 // ---------- cover screens ----------
 let started = false;
+let coverKey = '';
 function renderCover() {
   const c = $('cover');
+  // Rebuild only when the screen changes: recreating the button every frame swallowed taps.
+  const want = !started ? 'title' : s.result ? 'result' : 'none';
+  if (want === coverKey) return;
+  coverKey = want;
   const show = (html: string, label: string, go: () => void) => {
     c.style.display = 'flex';
     c.innerHTML = `<div>${html}</div>`;
