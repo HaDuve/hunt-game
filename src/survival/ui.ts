@@ -6,7 +6,7 @@ import { Cell, Pos, SCALE, centre, dist } from './world';
 import {
   CLUES, LETHAL, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, TRAVEL_MIN, VERB_LABEL,
   Action, Need, NpcVerb, SimState, SpotOption,
-  cancel, clock, cluesIn, district, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, queue, spotsNear, tick,
+  TIERS, cancel, clock, cluesIn, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, queue, spotsNear, tick,
 } from './sim';
 import { Bubble, View, drawWorld, isShop, resetAnims, tileToCell, toCell, toScreen } from './render';
 
@@ -26,8 +26,11 @@ let speed = 0;
 let started = false;
 let zoom = 0;
 let mapOpen = false;
-type MenuItem = { icon: string; label: string; run: () => void; keepOpen?: boolean };
-let menu: { at: () => Pos; title: string; sub?: string; items: MenuItem[] } | null = null;
+type MenuItem = { icon: string; label: string; run: () => void; keepOpen?: boolean; locked?: boolean };
+type Menu = { at: () => Pos; title: string; sub?: string; items: MenuItem[] };
+/** A menu, or a live one that's rebuilt as things change (a conversation unlocking options). */
+let menu: Menu | (() => Menu | null) | null = null;
+const curMenu = (): Menu | null => (typeof menu === 'function' ? menu() : menu);
 /** Start heading to what you tapped while you pick an option. */
 function approach(to: Pos) { queue(s, { kind: 'walk', to: grid(s).nearestWalkable(to) }); if (speed === 0) speed = 1; }
 
@@ -101,7 +104,8 @@ function renderHud() {
       b.onclick = (e) => { e.stopPropagation(); speed = i; };
       sp.appendChild(b);
     });
-  Array.from(sp.children).forEach((b, i) => b.classList.toggle('on', speed === i));
+  // Tips pause the game: show it.
+  Array.from(sp.children).forEach((b, i) => b.classList.toggle('on', (tip ? 0 : speed) === i));
 
   const r = s.runner;
   const bar = (n: Need, icon: string, name: string) => {
@@ -178,20 +182,25 @@ function renderToasts(now: number) {
 let sheetFor: unknown = null;
 function renderSheet() {
   const sh = $('sheet');
-  $('dock').classList.toggle('choosing', !!menu && !tip);
-  if (!menu) { sheetFor = null; return; }
-  if (sheetFor === menu) return;
-  sheetFor = menu;
-  const m = menu;
+  const m = curMenu();
+  if (typeof menu === 'function' && !m) menu = null;
+  $('dock').classList.toggle('choosing', !!m && !tip);
+  if (!m) { sheetFor = null; return; }
+  const sig = JSON.stringify([m.title, m.sub, m.items.map((i) => i.label + i.locked)]);
+  if (sheetFor === sig) return;
+  const grow = typeof sheetFor === 'string' && sheetFor.startsWith(JSON.stringify([m.title]).slice(0, -1));
+  sheetFor = sig;
   sh.innerHTML = `<div class="sh"><div><b>${m.title}</b>${m.sub ? `<small>${m.sub}</small>` : ''}</div><button class="x" title="Close">✕</button></div><div class="opts"></div>`;
   (sh.querySelector('.x') as HTMLElement).onclick = (e) => { e.stopPropagation(); menu = null; };
   const opts = sh.querySelector('.opts')!;
   m.items.forEach((it, i) => {
     const b = document.createElement('button');
     b.innerHTML = `<span>${it.icon}</span><em>${it.label}</em>`;
-    b.style.animationDelay = `${i * 30}ms`;
+    if (it.locked) { b.className = 'locked'; b.disabled = true; }
+    b.style.animationDelay = grow ? '0ms' : `${i * 30}ms`;
     b.onclick = (e) => {
       e.stopPropagation();
+      if (it.locked) return;
       it.run();
       if (!it.keepOpen) { menu = null; if (speed === 0) speed = 1; }
     };
@@ -270,17 +279,28 @@ $('citymap').onclick = (e) => { e.stopPropagation(); if (!s.travel) { mapOpen = 
 
 // ---------- input ----------
 function npcMenu(id: number) {
-  const n = s.npcs[id];
-  const m = mood(s, n);
-  const verbs = npcVerbs(s, n);
-  approach(n.pos);
-  menu = {
-    at: () => s.npcs[id].pos,
-    title: `${MOOD_ICON[m]} ${LOOK[n.role][1]}`,
-    sub: `${m[0].toUpperCase()}${m.slice(1)}${n.affinity ? ` · ${'♥'.repeat(Math.min(3, n.affinity))}` : ''}`,
-    items: verbs.map((verb: NpcVerb) => verb === 'lift'
+  approach(s.npcs[id].pos);
+  // Chat first; each tier of the conversation unlocks more (decision 52).
+  menu = () => {
+    const n = s.npcs[id];
+    if (!n) return null;
+    const m = mood(s, n);
+    const t = tier(s, n);
+    const verbs = npcVerbs(s, n);
+    const items: MenuItem[] = verbs.map((verb: NpcVerb) => verb === 'lift'
       ? { icon: VERB_ICON.lift, label: VERB_LABEL.lift, keepOpen: true, run: () => liftMenu(id) }
-      : { icon: VERB_ICON[verb], label: VERB_LABEL[verb], run: () => queue(s, { kind: 'npc', npc: id, verb }) }),
+      : { icon: VERB_ICON[verb], label: verb === 'chat' && t > 0 ? 'Keep chatting' : VERB_LABEL[verb], keepOpen: verb !== 'couch', run: () => queue(s, { kind: 'npc', npc: id, verb }) });
+    // Show what the next tier would unlock.
+    const next = TIERS[t + 1];
+    if (next && next.verbs.length) items.push({ icon: '🔒', label: t === 0 ? 'Chat to unlock more' : `${next.name}: ${next.verbs.map((v) => VERB_LABEL[v].replace('Ask for a ', '').replace('Ask for ', '')).join(', ')}`, locked: true, run: () => {} });
+    if (t > 0) items.push({ icon: '👋', label: 'Say bye', run: () => endTalk(s) });
+    const pat = s.talk?.npc === id ? s.talk.patience : 0;
+    return {
+      at: () => s.npcs[id].pos,
+      title: `${MOOD_ICON[m]} ${LOOK[n.role][1]}`,
+      sub: `${TIERS[t].name}${n.affinity ? ` · ${'♥'.repeat(Math.min(3, n.affinity))}` : ''}${t > 0 && pat < 50 ? ` · patience ${'●'.repeat(pat)}` : ''} · ${m}`,
+      items,
+    };
   };
 }
 function liftMenu(id: number) {
@@ -493,7 +513,8 @@ function render(now: number, dtMs: number) {
   const k = Math.min(1, dtMs / 250);
   if (Math.hypot(target.x - view.cam.x, target.y - view.cam.y) > 6) view.cam = { ...target };
   view.cam = { x: view.cam.x + (target.x - view.cam.x) * k, y: view.cam.y + (target.y - view.cam.y) * k + 0 };
-  drawWorld(ctx, view, s, now, dtMs, bubbles, menu ? menu.at() : null, tip ? tip.at() : null);
+  const cm = curMenu();
+  drawWorld(ctx, view, s, now, dtMs, bubbles, cm ? cm.at() : null, tip ? tip.at() : null);
   spotlight(now);
   checkTips(now);
   renderTip();
