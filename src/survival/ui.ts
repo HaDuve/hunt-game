@@ -411,6 +411,15 @@ const TIPS: Record<string, Tip> = {
   exit: { icon: '🚪', title: 'The exit', text: `It opens on day ${SURVIVE_DAYS + 1}. Get here then and you are out.` },
 };
 const CELL_TIP: Partial<Record<Cell, string>> = { P: 'park', B: 'bench', b: 'bin', F: 'fountain', C: 'cafe', i: 'shop', f: 'fence', T: 'phone', N: 'board', K: 'clothes', G: 'gate', S: 'subway', V: 'van' };
+/** Tip priority: 1 what can end your run, 2 what keeps you alive, 3 tricks and shortcuts. */
+const TIP_TIER: Record<string, 1 | 2 | 3> = {
+  you: 1, hunter: 1, npc: 1, rumour: 1, clue: 1, exit: 1,
+  fountain: 2, bin: 2, bench: 2, park: 2, shop: 2, cafe: 2,
+  door: 3, fence: 3, gate: 3, subway: 3, van: 3, phone: 3, board: 3, clothes: 3,
+};
+/** Seconds since the last tip before a tip of each tier may stop the game again. */
+const TIP_COOLDOWN = { 1: 15, 2: 40, 3: 90 } as const;
+let lastTipAt = -1e9;
 const TIP_KEY = 'stc-tips-v1';
 const tipsSeen = new Set<string>((() => { try { return JSON.parse(localStorage.getItem(TIP_KEY) ?? '[]') as string[]; } catch { return []; } })());
 let tipsOff = false;
@@ -422,7 +431,8 @@ const saveTips = () => { try { localStorage.setItem(TIP_KEY, JSON.stringify([...
 /** Find something worth a first-time tip that's on screen and in sight. */
 function findTip(): { key: string; at: () => Pos } | null {
   const r = s.runner, g = grid(s);
-  const want = (k: string) => !tipsSeen.has(k);
+  const now = performance.now();
+  const want = (k: string) => !tipsSeen.has(k) && (k === 'you' || now - lastTipAt >= TIP_COOLDOWN[TIP_TIER[k]] * 1000);
   if (want('you')) return { key: 'you', at: () => s.runner.pos };
   const vis = g.fov(r.pos);
   const onScreen = (p: Pos) => {
@@ -437,7 +447,7 @@ function findTip(): { key: string; at: () => Pos } | null {
   if (want('npc')) { const n = s.npcs.find((x) => visible(x.pos) && dist(x.pos, r.pos) < 30); if (n) return { key: 'npc', at: () => n.pos }; }
   // Cells: nearest first, seen if any of five sample points is in sight.
   const rc = { x: Math.floor(r.pos.x / SCALE), y: Math.floor(r.pos.y / SCALE) };
-  let best: { key: string; at: Pos; d: number } | null = null;
+  let best: { key: string; at: Pos; d: number; tier: number } | null = null;
   for (let y = rc.y - 4; y <= rc.y + 4; y++)
     for (let x = rc.x - 4; x <= rc.x + 4; x++) {
       const t = g.rows[y]?.[x] as Cell | undefined;
@@ -448,8 +458,8 @@ function findTip(): { key: string; at: () => Pos } | null {
       const c = centre({ x, y });
       const pts = [c, { x: x * SCALE + 1, y: c.y }, { x: x * SCALE + SCALE - 2, y: c.y }, { x: c.x, y: y * SCALE + 1 }, { x: c.x, y: y * SCALE + SCALE - 2 }];
       if (!pts.some(visible)) continue;
-      const d = dist(c, r.pos);
-      if (!best || d < best.d) best = { key, at: c, d };
+      const d = dist(c, r.pos), tier = TIP_TIER[key];
+      if (!best || tier < best.tier || (tier === best.tier && d < best.d)) best = { key, at: c, d, tier };
     }
   if (best) { const at = best.at; return { key: best.key, at: () => at }; }
   return null;
@@ -465,7 +475,8 @@ function dismissTip(all = false) {
   if (all) { tipsOff = true; for (const k of Object.keys(TIPS)) tipsSeen.add(k); }
   saveTips();
   tip = null;
-  nextTipCheck = performance.now() + 1200;
+  lastTipAt = performance.now();
+  nextTipCheck = lastTipAt + 1200;
   if (speed === 0) speed = 1;
 }
 function renderTip() {

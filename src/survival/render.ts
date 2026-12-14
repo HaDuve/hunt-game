@@ -223,9 +223,19 @@ function cellSprites(ctx: CanvasRenderingContext2D, v: View, d: District, x: num
           if (P.x < toScreen(v, x, y + 1).x - 6 || P.x > toScreen(v, x + 1, y).x + 6) return false;
           return P.y > toScreen(v, x, y).y - full && P.y - v.tw * 0.55 < toScreen(v, x + 1, y + 1).y;
         });
+        // Houses below you on screen sink too, fading out with distance, so the street ahead of you stays open.
+        let soft = 1;
+        if (!shop && foci.length && x + y + 1 > foci[0].x + foci[0].y) {
+          const P = toScreen(v, foci[0].x, foci[0].y), C = toScreen(v, x + 0.5, y + 0.5);
+          const dy = C.y - P.y;
+          if (dy > 0) {
+            const e = Math.hypot((C.x - P.x) / (v.tw * 2.4), dy / (v.tw * 2.3));
+            soft = e < 0.7 ? 0 : e < 1.2 ? (e - 0.7) / 0.5 : 1;
+          }
+        }
         const k = `${d.id}:${x}:${y}`;
         const f0 = wallF.get(k) ?? 1;
-        const f1 = f0 + ((blocks ? 0 : 1) - f0) * Math.min(1, frameDt / 160);
+        const f1 = f0 + ((blocks ? 0 : soft) - f0) * Math.min(1, frameDt / 160);
         if (Math.abs(f1 - 1) < 0.01) wallF.delete(k); else wallF.set(k, f1);
         const eff = (xx: number, yy: number) => storiesAt(d, xx, yy) * sh * (wallF.get(`${d.id}:${xx}:${yy}`) ?? 1);
         if (shop && f1 < 0.5) {
