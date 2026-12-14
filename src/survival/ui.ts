@@ -2,7 +2,7 @@
 // Rules live in ./sim, drawing in ./render.
 import './survival.css';
 import { CITY, ROADS } from './city';
-import { Cell, Pos, SCALE, centre, dist } from './world';
+import { Cell, Pos, SCALE, centre, dist, roomAt } from './world';
 import {
   CLUES, LETHAL, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, TRAVEL_MIN, VERB_LABEL,
   Action, Need, NpcVerb, SimState, SpotOption,
@@ -15,10 +15,12 @@ const VERB_ICON: Record<string, string> = {
   chat: '💬', food: '🍔', water: '💧', couch: '🛋️', copy: '🪞', lift: '🚗',
   drink: '⛲', search: '🗑️', sleep: '💤', pickup: '🧩', leave: '🚪', go: '🧭', walk: '👣',
   hop: '🤸', hide: '🫣', tip: '☎️', read: '📌', swap: '👕', leftovers: '🥐', tap: '🚰',
+  browse: '🛒', restroom: '🚻', dryer: '🧺', nap: '💤', news: '📰', soup: '🍲', bed: '🛏️',
 };
 const SPOT_TITLE: Record<string, string> = {
   fountain: '⛲ Fountain', bin: '🗑️ Dumpster', bench: '🪑 Bench', park: '🌳 Park', clue: '🧩 Clue', exit: '🚪 Exit', gate: '🛣️ Road out', subway: '🚇 Subway', van: '🚚 Delivery van',
   fence: '🚧 Fence', phone: '☎️ Phone booth', board: '📌 Notice board', clothes: '👕 Clothes bin', cafe: '☕ Café', shop: '🏪 Corner shop',
+  cafeIn: '☕ Café (inside)', laundry: '🧺 Laundromat', library: '📚 Library', shelter: '🛏️ Night shelter',
 };
 
 let s: SimState = newSim();
@@ -67,7 +69,8 @@ app.innerHTML = `
   <div id="citymap" class="citymap"></div>
   <div id="log" class="log"></div>
 </div>
-<div id="cover" class="cover"></div>`;
+<div id="cover" class="cover"></div>
+<div id="alertbar" class="alertbar">🚨 SPOTTED! RUN!</div>`;
 const $ = (id: string) => document.getElementById(id)!;
 const board = $('board'), canvas = $('view') as HTMLCanvasElement, ctx = canvas.getContext('2d')!;
 
@@ -159,7 +162,7 @@ function hint(): string {
   if (r.needs.thirst < 30) return 'Thirsty: find a ⛲ fountain or ask someone for water';
   if (r.needs.hunger < 30) return 'Hungry: ask someone for food or search a 🗑️ bin';
   const h = hour(s.t);
-  if ((h >= 21 || h < 6) && r.needs.energy < 60) return 'Late: sleep on a 🪑 bench or ask a 🙂 person for a couch';
+  if ((h >= 21 || h < 6) && r.needs.energy < 60) return 'Late: a 🛏️ shelter bed, a 🪑 bench, or ask a 🙂 person for a couch';
   if (r.clues < CLUES && cluesIn(s, s.d)) return 'A 🧩 clue is rumoured inside the yellow circle';
   if (r.clues < CLUES) return 'No clues here. Open 🗺️ to see where they are rumoured';
   if (s.exit.d !== s.d) return `Head to ${CITY[s.exit.d].name}: the exit is there`;
@@ -450,7 +453,11 @@ const TIPS: Record<string, Tip> = {
   bin: { icon: '🗑️', title: 'Dumpster', text: 'Search it for scraps when you are hungry, or climb in to hide. Both look odd to anyone watching. A hunter on your heels will check inside.' },
   fountain: { icon: '⛲', title: 'Fountain', text: 'Free water. Thirst runs out fastest, so remember where these are.' },
   cafe: { icon: '☕', title: 'Café', text: 'Locals eat here. After 19:00 you can ask for leftovers.' },
-  shop: { icon: '🏪', title: 'Corner shop', text: 'Indoors: walls keep eyes out, and the roof lifts while you are inside. The shopkeeper lets you use the tap in the back during the day.' },
+  cafeIn: { icon: '☕', title: 'Café', text: 'Indoors with locals at the tables. Use the restroom tap (7–23) or ask for leftovers after 19:00.' },
+  laundry: { icon: '🧺', title: 'Laundromat', text: 'Take forgotten clothes from a dryer for a new look (nobody minds), or nap on the bench out of sight.' },
+  library: { icon: '📚', title: 'Library', text: 'Read the papers to narrow down a clue rumour, or nap in a quiet corner (9–20).' },
+  shelter: { icon: '🛏️', title: 'Night shelter', text: 'Soup 11–14 and 18–20, and a safe bed from 20:00: hunters can\'t see you there.' },
+  shop: { icon: '🏪', title: 'Corner shop', text: 'Indoors: walls keep eyes out, and the roof lifts while you are inside. Use the tap in the back (7–21) or browse like a customer to stop looking odd.' },
   door: { icon: '🚪', title: 'Doors and gates', text: 'You walk through them automatically. They block sight: nobody sees through unless they stand in the doorway.' },
   fence: { icon: '🚧', title: 'Fence', text: 'Blocks sight and the way. Tap it to hop over: a quick shortcut or escape, but anyone who sees you will remember it.' },
   phone: { icon: '☎️', title: 'Phone booth', text: 'Call in a fake tip and the nearest hunter heads off across town. Works once every few hours.' },
@@ -465,11 +472,11 @@ const TIPS: Record<string, Tip> = {
   clue: { icon: '🧩', title: 'Clue', text: `Tap it to pick it up. Collect ${CLUES} to learn where the exit is.` },
   exit: { icon: '🚪', title: 'The exit', text: `It opens on day ${SURVIVE_DAYS + 1}. Get here then and you are out.` },
 };
-const CELL_TIP: Partial<Record<Cell, string>> = { P: 'park', B: 'bench', b: 'bin', F: 'fountain', C: 'cafe', i: 'shop', f: 'fence', T: 'phone', N: 'board', K: 'clothes', G: 'gate', S: 'subway', V: 'van' };
+const CELL_TIP: Partial<Record<Cell, string>> = { P: 'park', B: 'bench', b: 'bin', F: 'fountain', C: 'cafe', i: 'shop', c: 'cafeIn', l: 'laundry', y: 'library', z: 'shelter', f: 'fence', T: 'phone', N: 'board', K: 'clothes', G: 'gate', S: 'subway', V: 'van' };
 /** Tip priority: 1 what can end your run, 2 what keeps you alive, 3 tricks and shortcuts. */
 const TIP_TIER: Record<string, 1 | 2 | 3> = {
   you: 1, hunter: 1, npc: 1, ping: 1, joker: 2, rumour: 1, clue: 1, exit: 1,
-  fountain: 2, bin: 2, bench: 2, park: 2, shop: 2, cafe: 2,
+  fountain: 2, bin: 2, bench: 2, park: 2, shop: 2, cafe: 2, cafeIn: 2, laundry: 2, library: 2, shelter: 2,
   door: 3, fence: 3, gate: 3, subway: 3, van: 3, phone: 3, board: 3, clothes: 3,
 };
 /** Seconds since the last tip before a tip of each tier may stop the game again. */
@@ -481,6 +488,9 @@ let tipsOff = false;
 let tip: { key: string; at: () => Pos } | null = null;
 let tipFor: unknown = null;
 let timeScale = 1;
+/** Spotted alert: time runs at half speed for a second and the hunter gets a red spotlight. */
+let alert: { hunter: number; until: number; seen: unknown } | null = null;
+let alertFor: unknown = null;
 let nextTipCheck = 0;
 const saveTips = () => { try { localStorage.setItem(TIP_KEY, JSON.stringify([...tipsSeen])); } catch { /* private mode */ } };
 /** Find something worth a first-time tip that's on screen and in sight. */
@@ -510,7 +520,7 @@ function findTip(): { key: string; at: () => Pos } | null {
       const t = g.rows[y]?.[x] as Cell | undefined;
       if (!t) continue;
       let key = CELL_TIP[t];
-      if (t === 'd') key = isShop(district(s), x, y) ? 'shop' : 'door';
+      if (t === 'd') { const rm = roomAt(g.rows, x, y); key = rm ? CELL_TIP[rm] : 'door'; }
       if (!key || !want(key)) continue;
       const c = centre({ x, y });
       const pts = [c, { x: x * SCALE + 1, y: c.y }, { x: x * SCALE + SCALE - 2, y: c.y }, { x: c.x, y: y * SCALE + 1 }, { x: c.x, y: y * SCALE + SCALE - 2 }];
@@ -549,6 +559,22 @@ function renderTip() {
 }
 /** Dim everything but the spotlit thing. */
 function spotlight(now: number) {
+  if (alert && now < alert.until) {
+    const h = s.hunters.find((x) => x.id === alert!.hunter && x.district === s.d);
+    if (h) {
+      const c = tileToCell(h.pos), p = toScreen(view, c.x, c.y);
+      const k = (alert.until - now) / 1000;
+      const R = Math.max(54, view.tw * 0.9) * (1.3 - k * 0.3);
+      ctx.save();
+      const grd = ctx.createRadialGradient(p.x, p.y - 12, R * 0.6, p.x, p.y - 12, R * 1.8);
+      grd.addColorStop(0, 'rgba(60,0,0,0)');
+      grd.addColorStop(1, `rgba(60,0,0,${0.55 * k})`);
+      ctx.fillStyle = grd; ctx.fillRect(0, 0, view.w, view.h);
+      ctx.strokeStyle = `rgba(255,60,60,${k})`; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.ellipse(p.x, p.y - 6, R * 0.55, R * 0.32, 0, 0, 7); ctx.stroke();
+      ctx.restore();
+    }
+  }
   if (!tip) return;
   const c = tileToCell(tip.at()), p = toScreen(view, c.x, c.y);
   const k = 1 - timeScale;
@@ -599,7 +625,16 @@ function loop(now: number) {
   const dtMs = Math.min(100, now - last);
   last = now;
   // Time eases to a stop while a tip is up, and back when you dismiss it.
-  timeScale += ((tip ? 0 : 1) - timeScale) * Math.min(1, dtMs / 220);
+  // A hunter just spotted you: half speed for a second, red spotlight, banner.
+  if (s.spotted && s.spotted !== alertFor) {
+    alertFor = s.spotted;
+    alert = { hunter: s.spotted.hunter, until: now + 1000, seen: s.spotted };
+    if (curMenu() && typeof menu === 'function') menu = null;
+    const b = $('alertbar');
+    b.classList.remove('on'); void b.offsetWidth; b.classList.add('on');
+  }
+  const slow = alert && now < alert.until ? 0.5 : 1;
+  timeScale += ((tip ? 0 : slow) - timeScale) * Math.min(1, dtMs / 120);
   if (timeScale < 0.01) timeScale = 0;
   if (started && !s.result) {
     const mult = s.runner.sleep ? 14 : [0, 1, 2, 4][speed];

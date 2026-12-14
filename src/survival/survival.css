@@ -157,3 +157,6 @@ footer.dock { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 5
 .joker.new { background: linear-gradient(180deg, #ffe27a, #ffc531); animation: blink 1s ease-in-out infinite; }
 .opts button em small { display: block; font-weight: 500; font-size: 10px; opacity: .85; margin-top: 2px; }
 .status { right: 8px; flex-wrap: wrap; }
+.alertbar { position: absolute; left: 50%; top: 34%; transform: translate(-50%, -50%) scale(.6); z-index: 8; pointer-events: none; opacity: 0; padding: 12px 22px; border-radius: 16px; background: linear-gradient(180deg, #ff4d4d, #c81e1e); color: #fff; font: 900 24px system-ui; letter-spacing: .04em; box-shadow: 0 10px 40px #ff2b2b88; white-space: nowrap; }
+.alertbar.on { animation: spotted 1.6s ease-out forwards; }
+@keyframes spotted { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.6); } 12% { opacity: 1; transform: translate(-50%, -50%) scale(1.12); } 22% { transform: translate(-50%, -50%) scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -60%) scale(1); } }

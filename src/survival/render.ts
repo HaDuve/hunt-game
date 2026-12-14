@@ -2,7 +2,7 @@
 // ground tiles, extruded buildings, props, animated people, bubbles, fog and night light.
 // Original art: flat-shaded boxes and simple vector figures, no sprites.
 import { CITY, District, GATE_CELL } from './city';
-import { Cell, Pos, SCALE } from './world';
+import { Cell, Pos, SCALE, roomAt } from './world';
 import { CLUES, DURATION, MOOD_ICON, PING, blackout, revealing, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, runnerHidden } from './sim';
 
 /** Camera: `cam` (cell units) is drawn at screen (w/2, cy). `top`/`bottom` are the HUD-free band of the screen. */
@@ -44,13 +44,16 @@ const shade = (hex: string, f: number) => {
   return `rgb(${c(n >> 16)},${c((n >> 8) & 255)},${c(n & 255)})`;
 };
 
-/** A shop: an indoor cell, or the door into one. */
-export function isShop(d: District, x: number, y: number) {
-  const c = d.grid.rows[y]?.[x];
-  if (c === 'i') return true;
-  if (c !== 'd') return false;
-  return [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => d.grid.rows[y + dy]?.[x + dx] === 'i');
-}
+/** An indoor room (shop, café, laundromat, library, shelter), or the door into one. */
+export function isShop(d: District, x: number, y: number) { return roomAt(d.grid.rows, x, y) !== ''; }
+/** Per room kind: floor colour, sign on the door, awning stripes. */
+const ROOM: Record<string, { floor: string; sign: string; stripe: string }> = {
+  i: { floor: '#c79a66', sign: '🏪', stripe: '#e2574c' },
+  c: { floor: '#b9805a', sign: '☕', stripe: '#3aa76d' },
+  l: { floor: '#cfd8e3', sign: '🧺', stripe: '#2f8fce' },
+  y: { floor: '#9c6b4a', sign: '📚', stripe: '#7a5c8a' },
+  z: { floor: '#c9b38f', sign: '🛏️', stripe: '#f0b429' },
+};
 /** Fences in a garden are hedges; elsewhere they're wooden boards. */
 const isHedge = (d: District, x: number, y: number) =>
   [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => ['f', 'B', 'd'].includes(d.grid.rows[y + dy]?.[x + dx] ?? ''));
@@ -167,9 +170,10 @@ function ground(ctx: CanvasRenderingContext2D, v: View, d: District, x: number, 
     poly(ctx, D, hash(x, y, 3) < 0.5 ? '#6fae5a' : '#66a653');
     return;
   }
-  if (t === 'i' || t === 'd') {
-    poly(ctx, D, t === 'i' ? '#c79a66' : '#8d6b4b');
-    if (t === 'i') {
+  const room = roomAt(d.grid.rows, x, y);
+  if (room) {
+    poly(ctx, D, t === 'd' ? '#8d6b4b' : ROOM[room].floor);
+    if (t !== 'd') {
       ctx.strokeStyle = 'rgba(90,55,25,0.25)'; ctx.lineWidth = 1;
       for (let i = 1; i < 5; i++) { const a = toScreen(v, x + i / 5, y), b = toScreen(v, x + i / 5, y + 1); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
     }
@@ -240,13 +244,7 @@ function cellSprites(ctx: CanvasRenderingContext2D, v: View, d: District, x: num
         const eff = (xx: number, yy: number) => storiesAt(d, xx, yy) * sh * (wallF.get(`${d.id}:${xx}:${yy}`) ?? 1);
         if (shop && f1 < 0.5) {
           // Roof off: you see the shop floor, its shelves and the counter.
-          if (t === 'i') {
-            box(ctx, v, x + 0.08, y + 0.08, x + 0.92, y + 0.22, sh * 0.9, '#e7d6b8', '#b98b5e', '#a0764f');
-            for (let i = 0; i < 4; i++) box(ctx, v, x + 0.1 + i * 0.2, y + 0.09, x + 0.24 + i * 0.2, y + 0.2, sh * 0.2, ['#e2574c', '#2f8fce', '#f0b429', '#3aa76d'][i], '#ccc', '#bbb', { base: sh * 0.9 });
-            box(ctx, v, x + 0.55, y + 0.5, x + 0.85, y + 0.65, sh * 0.55, '#f2f2f2', '#9a7a5a', '#86684b');
-            const tap = toScreen(v, x + 0.15, y + 0.75);
-            ctx.fillStyle = '#7fc6ff'; ctx.beginPath(); ctx.ellipse(tap.x, tap.y, v.tw * 0.06, v.tw * 0.03, 0, 0, 7); ctx.fill();
-          }
+          if (t !== 'd') interior(ctx, v, x, y, t, sh);
           return;
         }
         const h = shop ? Math.max(sh * 0.2, full * f1) : Math.max(sh * 0.35, full * f1);
@@ -265,11 +263,16 @@ function cellSprites(ctx: CanvasRenderingContext2D, v: View, d: District, x: num
             const p = (u: number, vv: number) => ({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u - vv });
             poly(ctx, [p(0.3, 0), p(0.7, 0), p(0.7, sh * 0.85), p(0.3, sh * 0.85)], '#5a3d26');
             poly(ctx, [p(0.36, sh * 0.1), p(0.64, sh * 0.1), p(0.64, sh * 0.75), p(0.36, sh * 0.75)], night ? '#ffd774' : 'rgba(200,230,255,0.8)');
-            for (let i = 0; i < 6; i++) poly(ctx, [p(0.05 + i * 0.15, sh * 1.0), p(0.2 + i * 0.15, sh * 1.0), p(0.2 + i * 0.15, sh * 1.2), p(0.05 + i * 0.15, sh * 1.2)], i % 2 ? '#fff' : '#e2574c');
+            const rm = ROOM[roomAt(d.grid.rows, x, y)] ?? ROOM.i;
+            for (let i = 0; i < 6; i++) poly(ctx, [p(0.05 + i * 0.15, sh * 1.0), p(0.2 + i * 0.15, sh * 1.0), p(0.2 + i * 0.15, sh * 1.2), p(0.05 + i * 0.15, sh * 1.2)], i % 2 ? '#fff' : rm.stripe);
+            const q = p(0.5, sh * 1.55);
+            ctx.font = `${Math.round(v.tw * 0.16)}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.fillText(rm.sign, q.x, q.y);
           };
           const rows = d.grid.rows;
-          if (!hideLeft && rows[y + 1]?.[x] !== '#' && rows[y + 1]?.[x] !== 'i') door(c.W, c.S);
-          if (!hideRight && rows[y]?.[x + 1] !== '#' && rows[y]?.[x + 1] !== 'i') door(c.S, c.E);
+          const open = (ch: string | undefined) => ch !== undefined && ch !== '#' && !'iclyz'.includes(ch);
+          if (!hideLeft && open(rows[y + 1]?.[x])) door(c.W, c.S);
+          if (!hideRight && open(rows[y]?.[x + 1])) door(c.S, c.E);
         }
         if (th0.corrugated && !hideLeft) {
           ctx.strokeStyle = 'rgba(0,0,0,0.12)';
@@ -318,6 +321,47 @@ function cellSprites(ctx: CanvasRenderingContext2D, v: View, d: District, x: num
   if (t === '.' && x % 4 === 0 && y % 4 === 0 && (x + y) % 8 === 0) out.push({ depth: x + 0.15 + y + 0.15, draw: () => lamp(ctx, v, P(0.15, 0.15), night) });
 }
 
+/** What you see inside a room once its roof lifts. */
+function interior(ctx: CanvasRenderingContext2D, v: View, x: number, y: number, t: Cell, sh: number) {
+  const P = (u: number, w: number) => toScreen(v, x + u, y + w);
+  if (t === 'i') {
+    box(ctx, v, x + 0.08, y + 0.08, x + 0.92, y + 0.22, sh * 0.9, '#e7d6b8', '#b98b5e', '#a0764f');
+    for (let i = 0; i < 4; i++) box(ctx, v, x + 0.1 + i * 0.2, y + 0.09, x + 0.24 + i * 0.2, y + 0.2, sh * 0.2, ['#e2574c', '#2f8fce', '#f0b429', '#3aa76d'][i], '#ccc', '#bbb', { base: sh * 0.9 });
+    box(ctx, v, x + 0.55, y + 0.5, x + 0.85, y + 0.65, sh * 0.55, '#f2f2f2', '#9a7a5a', '#86684b');
+    const tap = P(0.15, 0.75);
+    ctx.fillStyle = '#7fc6ff'; ctx.beginPath(); ctx.ellipse(tap.x, tap.y, v.tw * 0.06, v.tw * 0.03, 0, 0, 7); ctx.fill();
+  }
+  if (t === 'c') {
+    box(ctx, v, x + 0.08, y + 0.1, x + 0.2, y + 0.9, sh * 0.6, '#5a3d26', '#6d4a2e', '#5a3d26');
+    for (const [u, w] of [[0.45, 0.3], [0.75, 0.3], [0.45, 0.7], [0.75, 0.7]]) {
+      box(ctx, v, x + u - 0.08, y + w - 0.08, x + u + 0.08, y + w + 0.08, sh * 0.45, '#f2e6d0', '#c9b79a', '#b3a184');
+      const c = P(u, w); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(c.x, c.y - sh * 0.5, v.tw * 0.02, 0, 7); ctx.fill();
+    }
+  }
+  if (t === 'l') {
+    for (let i = 0; i < 4; i++) {
+      box(ctx, v, x + 0.1 + i * 0.2, y + 0.08, x + 0.27 + i * 0.2, y + 0.25, sh * 0.8, '#f4f6f8', '#dde3ea', '#c6ced8');
+      const c = P(0.185 + i * 0.2, 0.25); ctx.fillStyle = '#5b8fd0'; ctx.beginPath(); ctx.ellipse(c.x, c.y - sh * 0.4, v.tw * 0.04, v.tw * 0.04, 0, 0, 7); ctx.fill();
+    }
+    box(ctx, v, x + 0.3, y + 0.6, x + 0.85, y + 0.7, sh * 0.3, '#8a6a4a', '#6d5238', '#5a4430');
+  }
+  if (t === 'y') {
+    for (let i = 0; i < 3; i++) {
+      box(ctx, v, x + 0.1, y + 0.12 + i * 0.28, x + 0.22, y + 0.3 + i * 0.28, sh * 1.0, '#6d4a2e', '#7b5434', '#5a3d26');
+      for (let k = 0; k < 3; k++) box(ctx, v, x + 0.11, y + 0.14 + i * 0.28 + k * 0.05, x + 0.21, y + 0.17 + i * 0.28 + k * 0.05, sh * 0.15, ['#c0392b', '#2f8fce', '#f0b429'][k], '#888', '#777', { base: sh * (0.2 + k * 0.3) });
+    }
+    box(ctx, v, x + 0.45, y + 0.4, x + 0.85, y + 0.62, sh * 0.45, '#a07040', '#8a6038', '#74502e');
+    const l = P(0.65, 0.5); ctx.fillStyle = '#7fc46b'; ctx.beginPath(); ctx.arc(l.x, l.y - sh * 0.7, v.tw * 0.03, 0, 7); ctx.fill();
+  }
+  if (t === 'z') {
+    for (const w of [0.12, 0.42, 0.72]) {
+      box(ctx, v, x + 0.1, y + w, x + 0.45, y + w + 0.18, sh * 0.3, '#e8eef5', '#9aa8b8', '#8494a6');
+      box(ctx, v, x + 0.1, y + w, x + 0.18, y + w + 0.18, sh * 0.12, '#ffffff', '#ddd', '#ccc', { base: sh * 0.3 });
+    }
+    box(ctx, v, x + 0.6, y + 0.3, x + 0.9, y + 0.5, sh * 0.5, '#d9c08a', '#b89a62', '#9e8352');
+    const pot = P(0.75, 0.4); ctx.fillStyle = '#c0392b'; ctx.beginPath(); ctx.ellipse(pot.x, pot.y - sh * 0.6, v.tw * 0.05, v.tw * 0.025, 0, 0, 7); ctx.fill();
+  }
+}
 function fence(ctx: CanvasRenderingContext2D, v: View, d: District, x: number, y: number) {
   const sh = v.tw * 0.2;
   if (isHedge(d, x, y)) {
