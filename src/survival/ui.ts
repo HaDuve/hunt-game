@@ -1,15 +1,16 @@
 // Survival PoC UI: isometric city view, Sims-inspired HUD, radial menu and city map.
 // Rules live in ./sim, drawing in ./render.
 import './survival.css';
-import { CITY, ROADS } from './city';
+import { CITY, ROADS, kindOf, KINDS } from './city';
+import { Appearance, HAIR_LEN, HAIR_NAME, Meta, PERKS, PerkKey, RANKS, Reward, RunSetup, Settled, TRAITS, Trait, claim, parseMeta, planRun, rewardInfo, settle } from './meta';
 import { Cell, Pos, SCALE, centre, dist, roomAt } from './world';
 import {
   CLUES, LETHAL, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, TRAVEL_MIN, VERB_LABEL,
   Action, Need, NpcVerb, SimState, SpotOption,
-  HAND, JOKER_INFO, Joker, PING, TIERS, pickJoker, useJoker, cancel, clock, cluesIn, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, queue, spotsNear, tick,
+  handSize, JOKER_INFO, Joker, PING, TIERS, pickJoker, useJoker, cancel, clock, cluesIn, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, queue, spotsNear, tick,
 } from './sim';
-import { debrief, playIntro } from './story';
-import { Bubble, View, drawnNpcs, drawWorld, isShop, resetAnims, tileToCell, toCell, toScreen } from './render';
+import { debrief, esc, mainCause, playIntro } from './story';
+import { Bubble, View, drawnNpcs, drawWorld, isShop, portrait, resetAnims, tileToCell, toCell, toScreen } from './render';
 
 const LOOK = { worker: ['💼', 'Office worker'], cleaner: ['🧹', 'Street cleaner'], visitor: ['📷', 'Tourist'], local: ['🛍️', 'Local'], hacker: ['🕶️', 'Hacker (stands out!)'] } as const;
 const VERB_ICON: Record<string, string> = {
@@ -24,7 +25,16 @@ const SPOT_TITLE: Record<string, string> = {
   cafeIn: '☕ Café (inside)', laundry: '🧺 Laundromat', library: '📚 Library', shelter: '🛏️ Night shelter',
 };
 
-let s: SimState = newSim();
+// ---------- meta-progression (decisions 79–84) ----------
+const META_KEY = 'survive.meta';
+let meta: Meta = parseMeta((() => { try { return localStorage.getItem(META_KEY); } catch { return null; } })());
+const saveMeta = () => { try { localStorage.setItem(META_KEY, JSON.stringify(meta)); } catch { /* private mode */ } };
+let runSeed = Date.now() % 1e9;
+let setup: RunSetup = planRun(meta, runSeed);
+let s: SimState = newSim(runSeed, setup);
+/** Screens outside a run: title, briefing, debrief, spoils. */
+let screen: 'title' | 'brief' | 'result' | 'spoils' | 'none' = 'title';
+let spoils: { settled: Settled; cards: Reward[]; got: Reward[]; result: string } | null = null;
 let speed = 0;
 let started = false;
 let zoom = 0;
@@ -224,13 +234,13 @@ function renderJokers() {
     const on = jSel?.kind === kind && jSel.i === i, info = JOKER_INFO[j];
     return `<button class="jcard${on ? ' on' : ''}" data-k="${kind}" data-i="${i}"><span class="ji">${info.icon}</span><b>${info.name}</b><small>${JOKER_SHORT[j]}</small></button>`;
   };
-  const empty = Array.from({ length: Math.max(0, HAND - n) }, () => '<div class="jcard empty"><span class="ji">＋</span><small>Find a 🧩 clue to draft one</small></div>').join('');
+  const empty = Array.from({ length: Math.max(0, handSize(s) - n) }, () => '<div class="jcard empty"><span class="ji">＋</span><small>Find a 🧩 clue to draft one</small></div>').join('');
   const sel = jSel && (jSel.kind === 'draft' ? s.draft?.[jSel.i] : s.jokers[jSel.i]);
   const info = sel ? JOKER_INFO[sel] : null;
   el.innerHTML = `<div class="jpanel">
     <div class="jhead"><div><b>🃏 Jokers</b><small>⏸ Game paused</small></div><button class="jx" id="jx">✕</button></div>
     ${s.draft ? `<h4>New joker: pick one</h4><div class="jrow">${s.draft.map((j, i) => card(j, 'draft', i)).join('')}</div>` : ''}
-    <h4>Your hand · ${n}/${HAND}</h4><div class="jrow">${s.jokers.map((j, i) => card(j, 'hand', i)).join('')}${empty}</div>
+    <h4>Your hand · ${n}/${handSize(s)}</h4><div class="jrow">${s.jokers.map((j, i) => card(j, 'hand', i)).join('')}${empty}</div>
     ${info && sel ? `<div class="jdetail"><span class="ji big">${info.icon}</span><div><b>${info.name}</b><p>${info.text} One use.</p></div></div>
       <button class="cta" id="jgo">${jSel!.kind === 'draft' ? `Take ${info.name}` : `Play ${info.name}`}</button>` : '<p class="jhint">Tap a card to read what it does.</p>'}
   </div>`;
@@ -499,45 +509,209 @@ function uselessNow(verb: string): string | null {
 // ---------- cover screens ----------
 let coverKey = '';
 let introSeen = localStorage.getItem('survive.intro') === '1';
-const begin = () => { started = true; speed = 1; cineIn(); };
-/** The intro slideshow, then straight into the run (decision 66). */
+/** Fresh state for a new or rebuilt run: same seed, same city. */
+function loadRun(seed: number, plan: RunSetup) {
+  s = newSim(seed, plan); speed = 0; resetAnims(); bubbles = []; menu = null; mapOpen = false; endAt = 0;
+  view.cam = tileToCell(s.runner.pos);
+}
+/** Briefing → run: rebuild with the chosen perks and glide in. */
+const begin = () => {
+  setup = { ...setup, perks: meta.loadout.filter((p) => meta.perks.includes(p)).slice(0, meta.slots) };
+  loadRun(runSeed, setup);
+  screen = 'none'; started = true; speed = 1; cineIn();
+};
+const toBrief = () => { screen = meta.offer ? 'spoils' : 'brief'; coverKey = ''; };
+/** The intro slideshow, then the briefing (decision 66). */
 function intro() {
   introSeen = true;
   localStorage.setItem('survive.intro', '1');
-  playIntro($('cover'), () => { begin(); coverKey = 'none'; });
+  playIntro($('cover'), () => { toBrief(); renderCover(); });
 }
+/** Close a run once: nemesis, contacts and the unlock cards (decision 83). */
+function settleRun() {
+  if (spoils || !s.result) return;
+  const res = s.result;
+  const h = res.by !== undefined ? s.hunters.find((x) => x.id === res.by) : undefined;
+  const settled = settle(meta, {
+    kind: res.kind, cause: res.kind === 'caught' ? mainCause(s) : null, start: CITY[setup.start].key,
+    catcher: h ? { name: h.name, app: h.app, nemesis: !!h.nemesis } : null,
+    nemesisInPlay: !!setup.nemesis,
+    loyal: s.people.flat().filter((n) => n.loyal && !n.contact).map((n) => ({ name: n.name, role: n.role, app: n.app, key: CITY[n.district].key, since: meta.runs + 1 })),
+  }, runSeed);
+  saveMeta();
+  spoils = { settled, cards: [...(meta.offer?.cards ?? [])], got: [], result: res.kind };
+}
+const nextRun = () => {
+  spoils = null; started = false;
+  runSeed = (Date.now() + Math.floor(Math.random() * 1e6)) % 1e9;
+  setup = planRun(meta, runSeed);
+  loadRun(runSeed, setup);
+  screen = 'brief'; coverKey = '';
+};
+
+// ---------- portraits and cards ----------
+const ptAttr = (look: string, app?: Appearance, nem = false) => `data-pt="${look}" data-app="${app ? encodeURIComponent(JSON.stringify(app)) : ''}"${nem ? ' data-nem="1"' : ''}`;
+function paintPortraits(root: HTMLElement) {
+  root.querySelectorAll<HTMLCanvasElement>('canvas[data-pt]').forEach((c) => {
+    const a = c.dataset.app ? (JSON.parse(decodeURIComponent(c.dataset.app)) as Appearance) : undefined;
+    portrait(c, c.dataset.pt as never, a, { nemesis: !!c.dataset.nem });
+  });
+}
+const lookLine = (a: Appearance) => `${HAIR_LEN[a.len] === 'shaved' ? 'Shaved head' : `${HAIR_LEN[a.len][0].toUpperCase()}${HAIR_LEN[a.len].slice(1)} ${HAIR_NAME[a.hair % HAIR_NAME.length]} hair`}${a.beard ? ', beard' : ''}`;
+const QUOTE: Record<Trait, string> = {
+  eagle: 'I never forget a face.', nightowl: 'Sleep tight. I won\'t.', bloodhound: 'Every ping is a breadcrumb.', sprinter: 'Run. It\'s more fun for me.',
+};
+const traitChips = (ts: Trait[], fresh?: Trait) => ts.map((t) => `<span class="chip${t === fresh ? ' new' : ''}" title="${esc(TRAITS[t].text)}">${TRAITS[t].icon} ${TRAITS[t].name}</span>`).join('');
+function nemesisCard(n: { name: string; app: Appearance; rank: number; traits: Trait[]; caught: number }, headline: string, sub: string, fresh?: Trait, big = false) {
+  const last = n.traits[n.traits.length - 1];
+  return `<div class="nem${big ? ' big' : ''}">
+    <canvas ${ptAttr('hunter', n.app, true)}></canvas>
+    <div class="nbody">
+      <small class="kick">☠ Nemesis · ${RANKS[n.rank]}</small>
+      <b class="nname">${esc(n.name)}</b>
+      <p class="nsub">${esc(headline)}</p>
+      <div class="chips">${traitChips(n.traits, fresh)}</div>
+      <p class="quote">“${esc(QUOTE[last])}”</p>
+      <small class="nfoot">${esc(sub)}</small>
+    </div>
+  </div>`;
+}
+const contactTile = (c: { name: string; role: string; app: Appearance; key: string }, away = false) =>
+  `<div class="ct${away ? ' away' : ''}"><canvas ${ptAttr(c.role, c.app)}></canvas><b>${esc(c.name)}</b><small>${kindOf(c.key as never).icon} ${away ? 'Away this run' : esc(kindOf(c.key as never).name)}</small></div>`;
+
+/** The city for this run, drawn small: roads, metro, where you start, where your nemesis waits. */
+function briefMap(): string {
+  const W = 320, H = 214, P = (id: number) => ({ x: 30 + CITY[id].map.x * (W - 60), y: 14 + CITY[id].map.y * (H - 40) });
+  const roads = ROADS.map(([a, b]) => `<line x1="${P(a).x}" y1="${P(a).y}" x2="${P(b).x}" y2="${P(b).y}" class="road"/>`).join('');
+  const sub = CITY.filter((c) => c.hasSubway).map((c) => c.id);
+  const metro = sub.slice(1).map((id, i) => `<line x1="${P(sub[i]).x}" y1="${P(sub[i]).y}" x2="${P(id).x}" y2="${P(id).y}" class="metro"/>`).join('');
+  const nodes = CITY.map((c) => {
+    const p = P(c.id), start = c.id === setup.start, nem = setup.nemesis && c.id === setup.nemesisAt, fresh = meta.fresh === c.key;
+    const friends = setup.contacts.filter((x) => x.key === c.key).length;
+    return `<g transform="translate(${p.x} ${p.y})" class="node${start ? ' start' : ''}">
+      ${start ? '<circle r="27" class="pulse"/>' : ''}<circle r="21" class="disc"/>
+      <text y="7" text-anchor="middle" font-size="19">${c.icon}</text>
+      <text y="36" text-anchor="middle" class="lbl">${esc(c.name)}</text>
+      ${start ? '<g transform="translate(0 -27)"><rect x="-22" y="-9" width="44" height="15" rx="7.5" class="tag go"/><text y="2" text-anchor="middle" class="tagt">START</text></g>' : ''}
+      ${fresh ? `<g transform="translate(${start ? '30 -14' : '0 -27'})"><rect x="-14" y="-8" width="28" height="14" rx="7" class="tag new"/><text y="2.5" text-anchor="middle" class="tagt">NEW</text></g>` : ''}
+      ${nem ? '<g transform="translate(-19 -16)"><circle r="9" class="tag nem"/><text y="4" text-anchor="middle" font-size="10">☠</text></g>' : ''}
+      ${friends ? `<g transform="translate(19 14)"><circle r="8" class="tag ct"/><text y="3.5" text-anchor="middle" font-size="9">⭐</text></g>` : ''}
+    </g>`;
+  }).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" class="bmap">${roads}${metro}${nodes}</svg>`;
+}
+function briefHtml(): string {
+  const st = CITY[setup.start];
+  const n = setup.nemesis;
+  const away = meta.contacts.filter((c) => !setup.contacts.includes(c));
+  const pool = KINDS.map((k) => `<span class="pk${meta.unlocked.includes(k.key) ? '' : ' locked'}${CITY.some((c) => c.key === k.key) ? ' on' : ''}" title="${esc(k.name)}">${meta.unlocked.includes(k.key) ? k.icon : '🔒'}</span>`).join('');
+  const owned = (Object.keys(PERKS) as PerkKey[]).filter((k) => meta.perks.includes(k));
+  const lockedN = Object.keys(PERKS).length - owned.length;
+  const perks = owned.map((k) => { const on = meta.loadout.includes(k); return `<button class="perk${on ? ' on' : ''}" data-perk="${k}"><span class="pi">${PERKS[k].icon}</span><b>${PERKS[k].name}</b><small>${esc(PERKS[k].text)}</small>${on ? '<i>✓</i>' : ''}</button>`; }).join('');
+  return `<div class="brief">
+    <div class="bhead"><small>Run ${setup.run}${meta.runs ? ` · ${meta.wins} escape${meta.wins === 1 ? '' : 's'}` : ''}</small><h2>Briefing</h2></div>
+    <section class="bcity">${briefMap()}
+      <p class="bstart">📍 You start in <b>${st.icon} ${esc(st.name)}</b><small>${esc(st.edge)}</small></p>
+      <div class="pool" title="District pool">${pool}<small>${meta.unlocked.length}/${KINDS.length} districts</small></div>
+    </section>
+    ${n ? nemesisCard(n, `${lookLine(n.app)} · caught you ${n.caught}×`, `Patrols ${CITY[setup.nemesisAt].icon} ${CITY[setup.nemesisAt].name} this run. Escape the city to take them off the case.`) : ''}
+    ${meta.contacts.length ? `<section><h3>Contacts <small>loyal from the start</small></h3><div class="cts">${setup.contacts.map((c) => contactTile(c)).join('')}${away.map((c) => contactTile(c, true)).join('')}</div></section>` : ''}
+    <section><h3>Perks <small>${meta.loadout.filter((p) => meta.perks.includes(p)).length}/${meta.slots} equipped${lockedN ? ` · ${lockedN} to unlock` : ''}</small></h3><div class="perks">${perks}</div></section>
+  </div>`;
+}
+function spoilsHtml(): string {
+  const sp = spoils, nem = sp?.settled.nemesis;
+  const cards = sp ? sp.cards : meta.offer?.cards ?? [];
+  const picks = meta.offer?.picks ?? 0;
+  let nemHtml = '';
+  if (nem) {
+    const r = nem.rec;
+    const head = nem.kind === 'new' ? `${r.name} caught you. Now it's personal.`
+      : nem.kind === 'replaced' ? `${r.name} caught you, and takes over from ${nem.old!.name}.`
+        : nem.kind === 'promoted' ? `${r.name} caught you again. Promoted to ${RANKS[r.rank]}.`
+          : `You slipped past ${r.name}. They're off the case.`;
+    const sub = nem.kind === 'beaten' ? 'Revenge: pick two unlocks.' : nem.learned ? `Learned ${TRAITS[nem.learned].icon} ${TRAITS[nem.learned].name}: ${TRAITS[nem.learned].text}` : '';
+    nemHtml = `<div class="${nem.kind === 'beaten' ? 'beaten' : ''}">${nemesisCard(r, head, sub, nem.learned, true)}</div>`;
+  }
+  const fresh = sp?.settled.contacts ?? [];
+  const cardHtml = cards.map((c, i) => {
+    const info = rewardInfo(c), got = sp?.got.includes(c), gone = !got && (!meta.offer || !meta.offer.cards.includes(c));
+    return `<button class="reward${got ? ' got' : ''}${gone ? ' gone' : ''}" data-card="${i}" ${got || gone ? 'disabled' : ''}>
+      <small class="rtag">${esc(c.why ?? info.tag)}</small><span class="ri">${info.icon}</span><b>${esc(info.name)}</b><small>${esc(info.text)}</small><em>${info.tag}${got ? ' · ✓ Unlocked' : ''}</em></button>`;
+  }).join('');
+  return `<div class="spoils">
+    <div class="bhead"><small>Run ${meta.runs} · ${{ win: 'Escaped', caught: 'Caught', collapsed: 'Collapsed' }[sp?.result ?? 'caught'] ?? ''}</small><h2>${cards.length ? (picks > 1 ? 'Pick two unlocks' : picks ? 'Pick your unlock' : 'Unlocked') : 'Debrief'}</h2></div>
+    ${nemHtml}
+    ${fresh.length ? `<section><h3>New contacts <small>they'll remember you next run</small></h3><div class="cts">${fresh.map((c) => contactTile(c)).join('')}</div></section>` : ''}
+    ${cards.length ? `<div class="rewards">${cardHtml}</div>` : '<p class="hint">Everything is unlocked. Go get them.</p>'}
+  </div>`;
+}
+
 function renderCover() {
   const c = $('cover');
-  // The end screen waits for the closing push-in.
-  const want = !started ? 'title' : s.result && endAt && performance.now() >= endAt ? 'result' : 'none';
+  if (screen === 'none' && s.result && endAt && performance.now() >= endAt) { settleRun(); screen = 'result'; }
+  const want = `${screen}|${screen === 'brief' ? meta.loadout.join() : ''}|${screen === 'spoils' ? `${meta.offer?.picks ?? 0}` : ''}`;
   if (want === coverKey) return;
   coverKey = want;
-  const show = (html: string, label: string, go: () => void) => {
+  const show = (html: string, label: string, go: () => void, disabled = false) => {
     c.style.display = 'flex';
+    const keep = c.scrollTop;
     c.innerHTML = `<div class="card">${html}</div>`;
     const b = document.createElement('button');
-    b.className = 'cta';
+    b.className = 'cta sticky';
     b.textContent = label;
-    b.onclick = (e) => { e.stopPropagation(); c.style.display = 'none'; go(); };
+    b.disabled = disabled;
+    b.onclick = (e) => { e.stopPropagation(); go(); renderCover(); };
     c.querySelector('.card')!.appendChild(b);
+    paintPortraits(c);
+    c.scrollTop = keep;
     const ir = c.querySelector('#intro') as HTMLElement | null;
     if (ir) ir.onclick = (e) => { e.stopPropagation(); intro(); };
     const rp = c.querySelector('#replay') as HTMLElement | null;
     if (rp) rp.onclick = (e) => { e.stopPropagation(); tipsSeen.clear(); tipsOff = false; saveTips(); rp.textContent = 'Tips on ✓'; };
   };
-  if (!started)
+  if (screen === 'title')
     return show(`<div class="logo">SURVIVE<br><span>THE CITY</span></div>
       <p class="lead">You hacked the corp. Now their hunters are on every street.</p>
       <ul class="rules">
         <li><b>🗓️ Survive ${SURVIVE_DAYS} days</b>, collect ${CLUES} 🧩 clues across the city, then reach the 🚪 exit.</li>
         <li><b>💧🍔😴 Keep your needs up</b> with fountains, bins, benches and kind strangers.</li>
         <li><b>🪞 Blend in.</b> Copy someone's look so hunters only notice you up close. Odd behaviour gives you away.</li>
-        <li><b>🗺️ Move between districts</b> on foot, by metro, by lift or hidden in a van. Hunters follow if they see you go.</li>
+        <li><b>🔓 Every run unlocks</b> a new district or perk. The hunter who catches you becomes your nemesis.</li>
       </ul>
       <p class="hint">Tap the street to walk. Tap people and things for options.${tipsSeen.size ? ' <button class="replay" id="replay">Replay tips</button>' : ''}${introSeen ? ' <button class="replay" id="intro">▶ Intro</button>' : ''}</p>`,
-      'Start', () => (introSeen ? begin() : intro()));
-  if (s.result)
-    return show(debrief(s), 'New run', () => { s = newSim(); speed = 1; resetAnims(); bubbles = []; menu = null; mapOpen = false; endAt = 0; view.cam = tileToCell(s.runner.pos); cineIn(); });
+      meta.runs ? `Continue · run ${meta.runs + 1}` : 'Start', () => (introSeen ? toBrief() : intro()));
+  if (screen === 'brief') {
+    show(briefHtml(), 'Start run ▶', begin);
+    c.querySelectorAll<HTMLElement>('[data-perk]').forEach((el) => {
+      el.onclick = (e) => {
+        e.stopPropagation();
+        const k = el.dataset.perk as PerkKey;
+        meta.loadout = meta.loadout.filter((p) => meta.perks.includes(p));
+        if (meta.loadout.includes(k)) meta.loadout = meta.loadout.filter((p) => p !== k);
+        else { meta.loadout.push(k); if (meta.loadout.length > meta.slots) meta.loadout.shift(); }
+        saveMeta(); renderCover();
+      };
+    });
+    return;
+  }
+  if (screen === 'result') return show(debrief(s), 'Continue ▶', () => { screen = 'spoils'; });
+  if (screen === 'spoils') {
+    show(spoilsHtml(), meta.offer ? `Choose ${meta.offer.picks > 1 ? 'two' : 'one'} to continue` : 'Next run ▶', nextRun, !!meta.offer);
+    c.querySelectorAll<HTMLElement>('[data-card]').forEach((el) => {
+      el.onclick = (e) => {
+        e.stopPropagation();
+        const cards = spoils ? spoils.cards : meta.offer?.cards ?? [];
+        const card = cards[Number(el.dataset.card)];
+        if (!meta.offer || !meta.offer.cards.includes(card)) return;
+        claim(meta, card); saveMeta();
+        if (!spoils) spoils = { settled: { nemesis: null, contacts: [] }, cards, got: [], result: 'caught' };
+        spoils.got.push(card);
+        renderCover();
+      };
+    });
+    return;
+  }
   c.style.display = 'none';
 }
 

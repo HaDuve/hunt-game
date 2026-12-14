@@ -2,7 +2,7 @@
 import { CITY } from './city';
 import { CLUES, CatchScene, LogEntry, SURVIVE_DAYS, SimState, clock, dayOf, hour } from './sim';
 
-const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+export const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const HACKER = '#d42bb8';
 
 // ---------- intro: five illustrated panels with typed captions ----------
@@ -159,6 +159,12 @@ function factors(s: SimState, end: LogEntry | undefined): Factor[] {
   if (sc.chaseMin >= 15 && !out.some((f) => f.key === 'surrounded')) out.push({ key: 'outrun', icon: '🏃', title: 'Run down', text: `They stayed on your heels for ${sc.chaseMin} min.`, tip: 'Long chases are lost on open streets. Break line of sight around corners, through doors, or over a fence.', avoidable: false });
   if (!out.length) out.push({ key: 'luck', icon: '🎲', title: 'Wrong corner', text: `A patrol turned the corner right onto you while you were ${doing || 'walking'}.`, tip: 'Watch the edge arrows: they show hunters before they show up on screen.', avoidable: false });
   return out;
+}
+
+/** The main reason for a catch (factor key), for the nemesis trait and the perk it teaches. */
+export function mainCause(s: SimState): string {
+  const end = [...s.log].reverse().find((e) => e.kind === 'end');
+  return factors(s, end)[0].key;
 }
 
 /** The end screen: one scene, whether it was fair, and what to try next run. */

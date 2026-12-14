@@ -1,5 +1,7 @@
 // Real-time survival sim for a city of districts. Pure TS, no DOM: the UI calls tick(state, gameMinutes).
 // Only the district you're in is simulated in detail; the rest of the city waits for you.
+import { Appearance, PerkKey, RunSetup, Trait, hunterName, personName, randomLook, rngOf } from './meta';
+import { STARTER, buildCity } from './city';
 import { CITY, District, gateArrival, sideOfGate } from './city';
 import { Grid, INDOOR, Pos, SOLID, VIEW, cellOf, centre, dist, eq } from './world';
 
@@ -121,6 +123,8 @@ export const JOKER_INFO: Record<Joker, { icon: string; name: string; text: strin
   scan: { icon: '🔍', name: 'Clue scanner', text: 'Pinpoint a rumoured clue exactly, and see hunters for 20 min.' },
 };
 export const HAND = 3;
+/** Jokers you can hold (Deep pockets: 4). */
+export const handSize = (s: SimState) => (s.perks?.includes('pockets') ? 4 : HAND);
 export const JOKER_TIME = { reveal: 60, blackout: 45, smokeBlind: 2, decoyCalm: 30, scanReveal: 20 };
 /** Option tiers in a conversation: what you can ask once you're talking, once you're friends, once they're loyal. */
 export const TIERS: { name: string; verbs: NpcVerb[] }[] = [
@@ -177,12 +181,18 @@ export type Npc = Mover & {
   stock: { food: number; water: number; couch: number };
   stockMax: { food: number; water: number; couch: number };
   memory: { at: Pos; t: number } | null;
+  name: string; app: Appearance;
+  /** Someone loyal from an earlier run (decision 82). */
+  contact?: boolean;
 };
 export type Hunter = Mover & {
   id: number; district: number; mode: 'patrol' | 'investigate' | 'chase'; target: Pos | null; suspicion: number;
   repathAt: number; giveUpAt: number; chaseStart: number; chaseUntil: number; blindUntil: number;
   /** Why this hunter is heading where it is (for the debrief): a ping, a call, a trace… null on patrol. */
   lead?: string | null;
+  name: string; app: Appearance;
+  /** Your nemesis (decision 80): named, ranked, and better at what caught you before. */
+  nemesis?: { rank: number; traits: Trait[] };
 };
 export type Runner = Mover & {
   look: Look; needs: Record<Need, number>; queue: Action[];
@@ -214,6 +224,8 @@ export type Lead = { d: number; at: Pos; knownAt: number; why: string };
 export type Toast = { t: number; text: string; at?: Pos; who?: { kind: 'npc' | 'hunter'; id: number }; say?: string };
 export type SimState = {
   t: number; rng: number;
+  /** The run's seed (looks and names come from it without touching the game's dice). */
+  rng0: number;
   /** District you're in. */
   d: number;
   runner: Runner;
@@ -252,7 +264,10 @@ export type SimState = {
   travel: Travel | null;
   leads: Lead[];
   toasts: Toast[];
-  result: null | { kind: 'win' | 'caught' | 'collapsed'; text: string };
+  result: null | { kind: 'win' | 'caught' | 'collapsed'; text: string; by?: number };
+  /** The run plan (districts, start, nemesis, contacts) and the perks you brought. */
+  setup: RunSetup;
+  perks: PerkKey[];
 };
 
 // ---------- helpers ----------
@@ -291,6 +306,8 @@ export const exitOpen = (s: SimState) => s.t >= START + SURVIVE_DAYS * DAY;
 export const runnerHidden = (s: SimState) => s.runner.sleep?.quality === 'couch' || s.runner.hiding || !!s.travel;
 export const outOfCharacter = (s: SimState) => s.runner.look === 'hacker' || s.t < s.runner.oocUntil;
 /** Speed multiplier from needs at zero. */
+/** Light feet perk. */
+const feet = (s: SimState) => (s.perks.includes('lightfeet') ? 1.06 : 1);
 export const runnerSlow = (s: SimState) => (Object.keys(EMPTY_SLOW) as Need[]).reduce((m, k) => (s.runner.needs[k] <= 0 ? m * EMPTY_SLOW[k] : m), 1);
 const emptyCount = (s: SimState) => (Object.keys(s.runner.needs) as Need[]).filter((k) => s.runner.needs[k] <= 0).length;
 
@@ -309,6 +326,7 @@ function makeNpcs(s: SimState, d: number): Npc[] {
       pos: { x: 0, y: 0 }, path: [], progress: 0, idleUntil: 0, affinity: 0, loyal: false,
       suspiciousUntil: 0, hostileUntil: 0, calledAt: -999, snubUntil: 0, memory: null,
       stock: { food: 0, water: 0, couch: 0 }, stockMax: { food: 0, water: 0, couch: 0 },
+      ...((r) => ({ name: personName(r), app: randomLook(r) }))(rngOf(s.rng0 * 31 + d * 977 + id * 7919)),
     };
     const roll = ([a, b]: readonly [number, number]) => a + Math.floor(rand(s) * (b - a + 1));
     n.stockMax = { food: roll(STOCK.food), water: roll(STOCK.water), couch: roll(STOCK.couch) };
@@ -318,20 +336,39 @@ function makeNpcs(s: SimState, d: number): Npc[] {
   });
 }
 
-const newHunter = (id: number, d: number, pos: Pos): Hunter => ({
+const newHunter = (s: SimState, id: number, d: number, pos: Pos): Hunter => ({
   id, district: d, pos, path: [], progress: 0, mode: 'patrol', target: null, suspicion: 0,
   repathAt: 0, giveUpAt: 0, chaseStart: 0, chaseUntil: 0, blindUntil: 0,
+  ...((r) => ({ name: hunterName(r), app: randomLook(r) }))(rngOf(s.rng0 * 17 + id * 4567 + 99)),
 });
+/** Default run (tests, bot): the four starter districts in their classic places, start in slot 0. */
+export const defaultSetup = (): RunSetup => ({ run: 1, keys: [...STARTER], mirror: false, start: 0, perks: [], nemesis: null, nemesisAt: 1, contacts: [] });
 
-export function newSim(seed = Date.now() % 1e9): SimState {
-  const s = { t: START, rng: seed >>> 0, d: 0 } as SimState;
+export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()): SimState {
+  buildCity(setup.keys, setup.mirror);
+  const st = setup.start;
+  const s = { t: START, rng: seed >>> 0, rng0: seed >>> 0, d: st, setup, perks: [] as PerkKey[] } as SimState;
   s.people = CITY.map((_, d) => makeNpcs(s, d));
-  s.npcs = s.people[0];
-  const g = CITY[0].grid;
-  // Two hunters in Old Town (where you start) and one in every other district.
+  s.npcs = s.people[st];
+  const g = CITY[st].grid;
+  // Three hunters where you start and one in every other district.
   const corner = (gg: Grid, c: Pos) => gg.nearestWalkable(c);
-  s.hunters = [newHunter(0, 0, corner(g, { x: 4, y: g.H - 4 })), newHunter(1, 0, corner(g, { x: g.W - 4, y: 4 })), newHunter(2, 0, corner(g, { x: g.W / 2, y: g.H / 2 }))];
-  for (const c of CITY.slice(1)) for (let i = 0; i < HUNTERS_PER_DISTRICT; i++) s.hunters.push(newHunter(s.hunters.length, c.id, pick(s, c.streets)));
+  s.hunters = [newHunter(s, 0, st, corner(g, { x: 4, y: g.H - 4 })), newHunter(s, 1, st, corner(g, { x: g.W - 4, y: 4 })), newHunter(s, 2, st, corner(g, { x: g.W / 2, y: g.H / 2 }))];
+  for (const c of CITY) if (c.id !== st) for (let i = 0; i < HUNTERS_PER_DISTRICT; i++) s.hunters.push(newHunter(s, s.hunters.length, c.id, pick(s, c.streets)));
+  // Your nemesis takes the place of one district's hunter.
+  if (setup.nemesis) {
+    const h = s.hunters.find((x) => x.district === setup.nemesisAt) ?? s.hunters[s.hunters.length - 1];
+    h.name = setup.nemesis.name; h.app = setup.nemesis.app;
+    h.nemesis = { rank: setup.nemesis.rank, traits: [...setup.nemesis.traits] };
+  }
+  // Contacts from earlier runs are back where you met them, and still on your side.
+  for (const c of setup.contacts) {
+    const d = CITY.find((x) => x.key === c.key);
+    if (!d) continue;
+    const n = s.people[d.id].find((x) => x.role === c.role && !x.contact) ?? s.people[d.id].find((x) => !x.contact);
+    if (!n) continue;
+    n.name = c.name; n.app = c.app; n.contact = true; n.loyal = true; n.affinity = 3;
+  }
   const safe = g.FLOOR.filter((p) => huntersHere(s).every((h) => dist(h.pos, p) > VIEW + 15 && !g.lineOfSight(h.pos, p)));
   s.runner = {
     pos: pick(s, safe), path: [], progress: 0, look: 'hacker', needs: { thirst: 70, hunger: 70, energy: 80 },
@@ -341,7 +378,7 @@ export function newSim(seed = Date.now() % 1e9): SimState {
   const ds = CITY.map((c) => c.id).sort(() => rand(s) - 0.5).slice(0, CLUES);
   s.clues = ds.map((d) => {
     const gg = CITY[d].grid;
-    const far = gg.FLOOR.filter((p) => d !== 0 || dist(p, s.runner.pos) > 50);
+    const far = gg.FLOOR.filter((p) => d !== st || dist(p, s.runner.pos) > 50);
     const at = pick(s, far);
     const a = rand(s) * Math.PI * 2, r = rand(s) * CLUE_HINT * 0.7;
     return { d, at, hint: { x: Math.round(at.x + Math.cos(a) * r), y: Math.round(at.y + Math.sin(a) * r) }, r: CLUE_HINT };
@@ -369,7 +406,17 @@ export function newSim(seed = Date.now() % 1e9): SimState {
   s.leads = [];
   s.toasts = [];
   s.result = null;
+  applyPerks(s, setup.perks);
   return s;
+}
+/** Perks you brought into the run (decision 81). */
+function applyPerks(s: SimState, perks: PerkKey[]) {
+  s.perks = [...perks];
+  const r = s.runner;
+  if (perks.includes('bottle')) r.needs = { thirst: 100, hunger: 100, energy: 100 };
+  if (perks.includes('burner')) s.jokers.push(pick(s, JOKERS.filter((j) => !s.jokers.includes(j))));
+  if (perks.includes('gobag')) r.look = pick(s, s.npcs).role;
+  if (perks.includes('jammer')) s.ping.next += JAMMER;
 }
 
 // ---------- NPC schedules and moods ----------
@@ -585,6 +632,7 @@ function catchScene(s: SimState): CatchScene {
 }
 function witnessOOC(s: SimState, minutes = 30, what = 'doing something odd') {
   const r = s.runner, g = grid(s);
+  if (s.perks.includes('streetsmarts')) minutes = Math.round(minutes * 0.67);
   r.oocUntil = Math.max(r.oocUntil, s.t + minutes);
   r.oocWhat = what;
   for (const n of s.npcs) if (dist(n.pos, r.pos) < 20 && g.lineOfSight(n.pos, r.pos)) n.suspiciousUntil = s.t + 180;
@@ -603,7 +651,7 @@ function depart(s: SimState, mode: TravelMode, to: number, driver?: Npc) {
   const seen = huntersHere(s).some((h) => s.t >= h.blindUntil && dist(h.pos, r.pos) <= VIEW * (1 + WANTED_BOOST.sight * s.wanted) && g.lineOfSight(h.pos, r.pos));
   const traces: { delay: number; why: string }[] = [];
   if (seen) traces.push({ delay: TRACE_DELAY.seen, why: 'a hunter saw you leave' });
-  if (mode === 'subway' && s.wanted >= 2) traces.push({ delay: TRACE_DELAY.transitLog, why: 'transit logs flagged you' });
+  if (mode === 'subway' && s.wanted >= 2 && !s.perks.includes('transit')) traces.push({ delay: TRACE_DELAY.transitLog, why: 'transit logs flagged you' });
   if (mode === 'lift' && driver && !['friendly', 'loyal'].includes(mood(s, driver))) traces.push({ delay: TRACE_DELAY.driverTalks, why: 'your driver talked' });
   const first = traces.sort((a, b) => a.delay - b.delay)[0];
   if (first) s.leads.push({ d: to, at, knownAt: arrive + first.delay, why: first.why });
@@ -677,7 +725,7 @@ function finish(s: SimState, a: Action) {
         r.clues++;
         note(s, 'clue', `Clue ${r.clues}/${CLUES} found`);
         toast(s, r.clues >= CLUES ? `🧩 All clues! The exit is in ${CITY[s.exit.d].name}.` : `🧩 Clue ${r.clues}/${CLUES}`);
-        if (s.jokers.length < HAND) {
+        if (s.jokers.length < handSize(s)) {
           const pool = JOKERS.slice().sort(() => rand(s) - 0.5);
           s.draft = pool.slice(0, 3);
           toast(s, '🃏 Pick a joker!');
@@ -771,9 +819,9 @@ function finish(s: SimState, a: Action) {
       else { r.needs.thirst = 100; toast(s, '🚰 The shopkeeper lets you use the tap in the back.'); }
     }
     if (a.verb === 'go') {
-      if (a.spot === 'subway') { witnessOOC(s, 30, 'jumping the subway barrier'); depart(s, 'subway', a.dest!); }
+      if (a.spot === 'subway') { if (!s.perks.includes('transit')) witnessOOC(s, 30, 'jumping the subway barrier'); depart(s, 'subway', a.dest!); }
       if (a.spot === 'gate') depart(s, 'walk', a.dest!);
-      if (a.spot === 'van') { witnessOOC(s, 30, 'sneaking into a van'); depart(s, 'van', pick(s, CITY.filter((c) => c.id !== s.d)).id); }
+      if (a.spot === 'van') { if (!s.perks.includes('transit')) witnessOOC(s, 30, 'sneaking into a van'); depart(s, 'van', pick(s, CITY.filter((c) => c.id !== s.d)).id); }
     }
     return;
   }
@@ -882,7 +930,7 @@ function runRunner(s: SimState, dt: number) {
     }
     if (!r.path.length) goTo(g, r, e.at);
     // Keep pace with your host.
-    step(r, Math.min(SPEED.runner, SPEED.npc * 1.1) * runnerSlow(s), dt);
+    step(r, Math.min(SPEED.runner, SPEED.npc * 1.1) * runnerSlow(s) * feet(s), dt);
     return;
   }
   if (r.current) {
@@ -904,7 +952,7 @@ function runRunner(s: SimState, dt: number) {
     const goal = r.path[r.path.length - 1];
     if (!goal || dist(goal, tp) > (a.kind === 'npc' ? REACH : 2)) goTo(g, r, tp);
     if (!r.path.length) { r.queue.shift(); toast(s, 'Can’t get there.'); return; }
-    step(r, SPEED.runner * runnerSlow(s), dt);
+    step(r, SPEED.runner * runnerSlow(s) * feet(s), dt);
     return;
   }
   r.path = [];
@@ -1014,8 +1062,10 @@ function runHunters(s: SimState, dt: number) {
   const r = s.runner, g = grid(s), patrol = district(s).patrol;
   for (const h of huntersHere(s)) {
     const d = dist(h.pos, r.pos);
-    const sees = !runnerHidden(s) && d <= VIEW * dark(s) * (1 + WANTED_BOOST.sight * s.wanted) && g.lineOfSight(h.pos, r.pos);
-    const range = noticeRange(s);
+    const tr = h.nemesis?.traits ?? [];
+    const eye = tr.includes('nightowl') && (hour(s.t) >= 22 || hour(s.t) < 6) ? 1.4 : 1;
+    const sees = !runnerHidden(s) && d <= VIEW * eye * dark(s) * (1 + WANTED_BOOST.sight * s.wanted) && g.lineOfSight(h.pos, r.pos);
+    const range = noticeRange(s) * eye * (tr.includes('eagle') && !outOfCharacter(s) ? 1.33 : 1);
     if (sees && d <= range && s.t >= h.blindUntil) {
       const k = outOfCharacter(s) ? SUSPICION.ooc : SUSPICION.disguised;
       h.suspicion = Math.min(100, h.suspicion + (k.base + k.close * (1 - d / range)) * dt);
@@ -1071,12 +1121,12 @@ function runHunters(s: SimState, dt: number) {
       goTo(g, h, h.target);
       h.repathAt = s.t + (h.mode === 'chase' ? 1 : 5);
     }
-    const spd = (h.mode === 'chase' ? SPEED.chase : h.mode === 'investigate' ? SPEED.investigate : SPEED.patrol) * (1 + WANTED_BOOST.speed * s.wanted);
+    const spd = (h.mode === 'chase' ? SPEED.chase * (tr.includes('sprinter') ? 1.12 : 1) : h.mode === 'investigate' ? SPEED.investigate * (tr.includes('bloodhound') ? 1.25 : 1) : SPEED.patrol) * (1 + WANTED_BOOST.speed * s.wanted);
     step(h, spd, dt);
     if (h.mode === 'chase' && s.chase) s.chase.near = Math.min(s.chase.near, dist(h.pos, r.pos));
     // Hiding in a dumpster only works out of sight: a hunter chasing you checks where you vanished.
     if (r.hiding && h.mode === 'chase' && dist(h.pos, r.pos) <= GRAB_RANGE + 1) {
-      s.result = { kind: 'caught', text: 'A hunter saw where you vanished and pulled you out of the dumpster.' };
+      s.result = { kind: 'caught', text: 'A hunter saw where you vanished and pulled you out of the dumpster.', by: h.id };
       note(s, 'end', 'Pulled out of the dumpster', { why: ['hid while a hunter watched'], scene: catchScene(s) });
     }
     // Out of sight mid-chase: they sweep the streets around where they lost you.
@@ -1106,7 +1156,7 @@ function runHunters(s: SimState, dt: number) {
     }
 
     if (d <= GRAB_RANGE && !runnerHidden(s) && ((h.mode === 'chase' && s.t >= h.chaseStart + GRAB_AFTER) || r.look === 'hacker')) {
-      s.result = { kind: 'caught', text: 'A corp hunter grabbed you.' };
+      s.result = { kind: 'caught', text: 'A corp hunter grabbed you.', by: h.id };
       note(s, 'end', 'Grabbed', { why: r.look === 'hacker' && h.mode !== 'chase' ? ['walked right up to them in your hacker look'] : s.chase?.why, lead: s.chase?.lead, scene: catchScene(s) });
     }
   }
@@ -1138,7 +1188,8 @@ export function tick(s: SimState, dt: number) {
 }
 
 // ---------- pings and jokers ----------
-export const pingEvery = (s: SimState) => PING.every - PING.perStar * s.wanted;
+export const pingEvery = (s: SimState) => PING.every - PING.perStar * s.wanted + (s.perks?.includes('jammer') ? JAMMER : 0);
+export const JAMMER = 45;
 function runPing(s: SimState) {
   const p = s.ping;
   // A new wanted star brings the next ping closer.
@@ -1159,6 +1210,9 @@ function runPing(s: SimState) {
   p.next = s.t + pingEvery(s);
   p.warned = false;
   const hs = s.hunters.filter((h) => h.district === d && h.mode !== 'chase').sort((x, y) => dist(x.pos, at) - dist(y.pos, at)).slice(0, PING.hunters);
+  // A bloodhound nemesis always answers.
+  const hound = s.hunters.find((h) => h.district === d && h.mode !== 'chase' && h.nemesis?.traits.includes('bloodhound'));
+  if (hound && !hs.includes(hound)) hs.push(hound);
   for (const h of hs) {
     h.mode = 'investigate';
     h.target = CITY[d].grid.nearestWalkable({ x: at.x + (rand(s) - 0.5) * R, y: at.y + (rand(s) - 0.5) * R });
@@ -1173,7 +1227,7 @@ function runPing(s: SimState) {
 export function pickJoker(s: SimState, j: Joker) {
   if (!s.draft?.includes(j)) return;
   s.draft = null;
-  if (s.jokers.length < HAND) s.jokers.push(j);
+  if (s.jokers.length < handSize(s)) s.jokers.push(j);
   toast(s, `🃏 ${JOKER_INFO[j].icon} ${JOKER_INFO[j].name} added to your hand.`);
 }
 export function useJoker(s: SimState, i: number) {

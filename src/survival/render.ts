@@ -3,6 +3,7 @@
 // Original art: flat-shaded boxes and simple vector figures, no sprites.
 import { CITY, District, GATE_CELL } from './city';
 import { Cell, INDOOR, Pos, SCALE, roomAt } from './world';
+import { Appearance } from './meta';
 import { CLUES, DURATION, MOOD_ICON, PING, blackout, revealing, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, runnerHidden } from './sim';
 
 /** Camera: `cam` (cell units) is drawn at screen (w/2, cy). `top`/`bottom` are the HUD-free band of the screen. */
@@ -28,10 +29,17 @@ const THEMES: Theme[] = [
   { ground: '#aab3bf', walk: '#c3cad3', roofs: ['#5d6b7d', '#4d5a6b', '#6c7a8c', '#3f4a59'], walls: ['#8fb4d6', '#a7c4de', '#7ea4c8', '#b9cfe2'], stories: [3, 7], glass: true, corrugated: false },
   { ground: '#a59a8a', walk: '#b8ae9e', roofs: ['#6f7f86', '#7d6a58', '#5e6f6a', '#8a7b66'], walls: ['#b0624a', '#5f8a8b', '#c18a52', '#7a8c6a'], stories: [1, 2], glass: false, corrugated: true },
   { ground: '#b9c49c', walk: '#d3d7bd', roofs: ['#7a5c8a', '#4f7a5a', '#a0644a', '#5a6f8f'], walls: ['#f1e9d6', '#e6dcc6', '#efe4cf', '#dfe6d2'], stories: [1, 2], glass: false, corrugated: false },
+  // Market: lantern reds and saffron awnings over warm tiles.
+  { ground: '#c7a98a', walk: '#dcc3a3', roofs: ['#b8322e', '#d0702a', '#9b2b3a', '#c9a227'], walls: ['#f0d9b5', '#e9c49a', '#f4e2c4', '#e3b98f'], stories: [1, 3], glass: false, corrugated: false },
+  // Campus: red brick, slate roofs, lawns.
+  { ground: '#a9bf8e', walk: '#cfd6bf', roofs: ['#4a5563', '#5b4b44', '#3e4a58', '#6a5a50'], walls: ['#b4573f', '#a24a36', '#c06a4f', '#9a5a46'], stories: [2, 4], glass: false, corrugated: false },
+  // Central Station: concrete, steel and glass.
+  { ground: '#9ea3a8', walk: '#b9bdc1', roofs: ['#3f4650', '#56606b', '#2f353d', '#6b7480'], walls: ['#c9ced3', '#9fb7c7', '#d7dadd', '#8ea7b8'], stories: [2, 5], glass: true, corrugated: true },
 ];
 const ROLE_COLOR = { worker: '#2f5fa8', cleaner: '#e0a21a', visitor: '#e0607e', local: '#3f9d6a', hacker: '#d42bb8' } as const;
-const SKIN = ['#f1c7a5', '#d9a47c', '#b47a55', '#8a5a3c', '#f5d5bd', '#c98e66'];
-const HAIR = ['#2b1d14', '#5a3a22', '#b8873e', '#1b1b1b', '#8a8a8a', '#6b2f1d'];
+const SKIN = ['#f1c7a5', '#d9a47c', '#b47a55', '#8a5a3c', '#f5d5bd', '#5e3b26'];
+/** Matches HAIR_NAME in meta.ts. */
+const HAIR = ['#2b1d14', '#5a3a22', '#d1a24e', '#111111', '#9a9a9a', '#8a3b1e', '#ece4cf', '#c2452b'];
 
 const hash = (a: number, b: number, c = 0) => {
   let h = (a * 374761393 + b * 668265263 + c * 2147483647) >>> 0;
@@ -60,13 +68,13 @@ const isHedge = (d: District, x: number, y: number) =>
 /** Building height in stories for a '#' cell or a shop (0 = not a building). */
 const heightCache = new Map<string, number>();
 export function storiesAt(d: District, x: number, y: number): number {
-  const k = `${d.id}:${x}:${y}`;
+  const k = `${d.kind}:${x}:${y}`;
   const hit = heightCache.get(k);
   if (hit !== undefined) return hit;
   let h = 0;
-  const t = THEMES[d.id];
+  const t = THEMES[d.kind];
   const bx = Math.floor(x / 4), by = Math.floor(y / 4);
-  const base = t.stories[0] + Math.floor(hash(bx, by, d.id) * (t.stories[1] - t.stories[0] + 1));
+  const base = t.stories[0] + Math.floor(hash(bx, by, d.kind) * (t.stories[1] - t.stories[0] + 1));
   if (d.grid.rows[y]?.[x] === '#') h = Math.max(1, base + (hash(x, y, 7) < 0.25 ? 1 : 0) - (hash(x, y, 9) < 0.15 ? 1 : 0));
   else if (isShop(d, x, y)) h = Math.max(1, Math.min(2, base));
   heightCache.set(k, h);
@@ -120,7 +128,7 @@ function windows(ctx: CanvasRenderingContext2D, a: { x: number; y: number }, b: 
 
 // ---------- ground ----------
 function ground(ctx: CanvasRenderingContext2D, v: View, d: District, x: number, y: number, t: Cell) {
-  const th0 = THEMES[d.id];
+  const th0 = THEMES[d.kind];
   const rows = d.grid.rows;
   const at = (xx: number, yy: number) => rows[yy]?.[xx] ?? '#';
   const street = (c: string) => c === '.' || c === 'G';
@@ -205,7 +213,7 @@ const wallF = new Map<string, number>();
 let frameDt = 16;
 
 function cellSprites(ctx: CanvasRenderingContext2D, v: View, d: District, x: number, y: number, t: Cell, night: boolean, now: number, out: Sprite[]) {
-  const th0 = THEMES[d.id];
+  const th0 = THEMES[d.kind];
   const depth = x + y + 1;
   const sh = v.tw * 0.2; // pixels per story
   const shop = t !== '#' && isShop(d, x, y);
@@ -239,11 +247,11 @@ function cellSprites(ctx: CanvasRenderingContext2D, v: View, d: District, x: num
             soft = e < 0.7 ? 0 : e < 1.2 ? (e - 0.7) / 0.5 : 1;
           }
         }
-        const k = `${d.id}:${x}:${y}`;
+        const k = `${d.kind}:${x}:${y}`;
         const f0 = wallF.get(k) ?? 1;
         const f1 = f0 + ((blocks ? 0 : soft) - f0) * Math.min(1, frameDt / 160);
         if (Math.abs(f1 - 1) < 0.01) wallF.delete(k); else wallF.set(k, f1);
-        const eff = (xx: number, yy: number) => storiesAt(d, xx, yy) * sh * (wallF.get(`${d.id}:${xx}:${yy}`) ?? 1);
+        const eff = (xx: number, yy: number) => storiesAt(d, xx, yy) * sh * (wallF.get(`${d.kind}:${xx}:${yy}`) ?? 1);
         if (shop && f1 < 0.5) {
           // Roof off: you see the shop floor, its shelves and the counter.
           if (t !== 'd') interior(ctx, v, x, y, t, sh);
@@ -252,7 +260,7 @@ function cellSprites(ctx: CanvasRenderingContext2D, v: View, d: District, x: num
         const h = shop ? Math.max(sh * 0.2, full * f1) : Math.max(sh * 0.35, full * f1);
         const stories = Math.max(1, Math.round(st * f1));
         const cutDown = f1 < 0.98;
-        const ci = Math.floor(hash(Math.floor(x / 4), Math.floor(y / 4), d.id + 5) * 4);
+        const ci = Math.floor(hash(Math.floor(x / 4), Math.floor(y / 4), d.kind + 5) * 4);
         const wall = th0.walls[ci];
         const roof = cutDown ? shade(wall, 0.55) : th0.roofs[ci];
         const hideLeft = eff(x, y + 1) >= h, hideRight = eff(x + 1, y) >= h;
@@ -402,7 +410,7 @@ function livingRoom(ctx: CanvasRenderingContext2D, v: View, s: SimState, x: numb
   const lerp = (a: { x: number; y: number }, b: { x: number; y: number }, t: number) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
   const still: Anim = { x: 0, y: 0, phase: 0, face: 1, moving: 0 };
   const walking: Anim = { ...still, phase: now / 120, moving: 1 };
-  figure(ctx, v, k < 1 ? lerp(door, stand, k) : stand, host.role, k < 1 ? walking : still, hash(host.id, s.d, 1));
+  figure(ctx, v, k < 1 ? lerp(door, stand, k) : stand, host.role, k < 1 ? walking : still, hash(host.id, s.d, 1), { app: host.app });
   const me = k < 1 ? lerp(door, seat, k) : { x: seat.x, y: seat.y - sh * 0.45 };
   figure(ctx, v, me, s.runner.look, k < 1 ? walking : still, 0.31, { lying: k >= 1, big: true });
   if (k >= 1) {
@@ -632,7 +640,7 @@ function animate(id: string, p: { x: number; y: number }, dtMs: number): Anim {
 export const resetAnims = () => anims.clear();
 
 type Look = 'worker' | 'cleaner' | 'visitor' | 'local' | 'hacker' | 'hunter';
-function figure(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: number }, look: Look, a: Anim, seed: number, opts: { lying?: boolean; alpha?: number; big?: boolean } = {}) {
+function figure(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: number }, look: Look, a: Anim, seed: number, opts: { lying?: boolean; alpha?: number; big?: boolean; app?: Appearance; nemesis?: boolean } = {}) {
   const s = v.tw * 0.0135 * (opts.big ? 1.15 : 1); // unit
   ctx.save();
   ctx.globalAlpha = opts.alpha ?? 1;
@@ -645,8 +653,10 @@ function figure(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: numbe
   const bob = Math.abs(Math.cos(a.phase)) * (a.moving > 0.3 ? 0.8 * s : 0);
   const body = look === 'hunter' ? '#23262d' : ROLE_COLOR[look];
   const legs = look === 'hunter' ? '#15171c' : look === 'worker' ? '#2a3442' : look === 'cleaner' ? '#3f5e8a' : '#394050';
-  const skin = SKIN[Math.floor(seed * SKIN.length)];
-  const hair = HAIR[Math.floor(seed * 7.3 * HAIR.length) % HAIR.length];
+  const app = opts.app;
+  const skin = SKIN[app ? app.skin % SKIN.length : Math.floor(seed * SKIN.length)];
+  const hair = HAIR[app ? app.hair % HAIR.length : Math.floor(seed * 7.3 * 6) % 6];
+  const len = app?.len ?? 1;
   ctx.lineCap = 'round';
   // legs
   ctx.strokeStyle = legs; ctx.lineWidth = 2.2 * s;
@@ -666,18 +676,28 @@ function figure(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: numbe
   // arm (front)
   ctx.strokeStyle = shade(body.startsWith('#') ? body : '#555555', 0.9); ctx.lineWidth = 1.8 * s;
   ctx.beginPath(); ctx.moveTo(2.6 * s, -16 * s - bob); ctx.lineTo(3 * s + swing * 2 * s, -10 * s - bob); ctx.stroke();
+  // long hair falls behind the head and over the shoulders
+  if (look !== 'hacker' && len >= 2) {
+    ctx.fillStyle = hair;
+    roundRect(ctx, -3.9 * s, -23 * s - bob, 4.6 * s, (len === 3 ? 10.5 : 6.5) * s, 1.8 * s); ctx.fill();
+  }
+  if (opts.nemesis) { ctx.fillStyle = '#d62f2f'; ctx.fillRect(-0.6 * s, -17.6 * s - bob, 1.2 * s, 6 * s); }
   // head
   ctx.fillStyle = skin;
   ctx.beginPath(); ctx.arc(0, -21.5 * s - bob, 3.3 * s, 0, 7); ctx.fill();
+  if (app?.beard && look !== 'hacker') { ctx.fillStyle = shade(hair, 0.9); ctx.beginPath(); ctx.arc(0.6 * s, -20.6 * s - bob, 2.6 * s, Math.PI * 0.05, Math.PI * 0.95); ctx.fill(); }
   // hair / hats
   if (look === 'hacker') {
     ctx.fillStyle = shade('#d42bb8', 0.8);
     ctx.beginPath(); ctx.arc(0, -21.8 * s - bob, 3.9 * s, Math.PI * 0.9, Math.PI * 2.1); ctx.fill();
     ctx.fillStyle = '#111'; roundRect(ctx, -0.5 * s, -22.6 * s - bob, 3.6 * s, 1.4 * s, 0.6 * s); ctx.fill();
   } else if (look === 'hunter') {
-    ctx.fillStyle = '#15171c'; ctx.beginPath(); ctx.arc(0, -22.5 * s - bob, 3.4 * s, Math.PI, Math.PI * 2); ctx.fill();
-    ctx.fillRect(0, -23 * s - bob, 4.5 * s, 1 * s);
-    ctx.fillStyle = '#111'; roundRect(ctx, 0, -22 * s - bob, 3.2 * s, 1.2 * s, 0.5 * s); ctx.fill();
+    // Bare-headed so you can tell them apart: hair, shades and an earpiece (decision 80).
+    ctx.fillStyle = hair;
+    if (len === 0) { ctx.globalAlpha *= 0.55; ctx.beginPath(); ctx.arc(-0.3 * s, -22.2 * s - bob, 3.35 * s, Math.PI * 0.95, Math.PI * 2.05); ctx.fill(); ctx.globalAlpha /= 0.55; }
+    else { ctx.beginPath(); ctx.arc(-0.4 * s, -22.6 * s - bob, 3.5 * s, Math.PI * 0.92, Math.PI * 2.08); ctx.fill(); }
+    ctx.fillStyle = '#0b0c0f'; roundRect(ctx, -0.2 * s, -22.3 * s - bob, 3.6 * s, 1.3 * s, 0.5 * s); ctx.fill();
+    ctx.strokeStyle = '#e8eef5'; ctx.lineWidth = 0.6 * s; ctx.beginPath(); ctx.moveTo(-1.6 * s, -21 * s - bob); ctx.quadraticCurveTo(-2.4 * s, -18.6 * s - bob, -1.2 * s, -17.8 * s - bob); ctx.stroke();
   } else if (look === 'cleaner') {
     ctx.fillStyle = '#e0a21a'; ctx.beginPath(); ctx.arc(0, -22.6 * s - bob, 3.4 * s, Math.PI, Math.PI * 2); ctx.fill();
     ctx.fillRect(0, -23 * s - bob, 4.6 * s, 1 * s);
@@ -685,12 +705,41 @@ function figure(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: numbe
     ctx.fillStyle = '#f3e3b5'; ctx.beginPath(); ctx.ellipse(0, -23.6 * s - bob, 5 * s, 1.3 * s, 0, 0, 7); ctx.fill();
     ctx.beginPath(); ctx.arc(0, -24.2 * s - bob, 2.4 * s, Math.PI, Math.PI * 2); ctx.fill();
   } else {
-    ctx.fillStyle = hair; ctx.beginPath(); ctx.arc(-0.4 * s, -22.6 * s - bob, 3.4 * s, Math.PI * 0.95, Math.PI * 2.05); ctx.fill();
+    ctx.fillStyle = hair;
+    if (len === 0) ctx.globalAlpha *= 0.55;
+    ctx.beginPath(); ctx.arc(-0.4 * s, -22.6 * s - bob, 3.4 * s, Math.PI * 0.95, Math.PI * 2.05); ctx.fill();
+    if (len === 0) ctx.globalAlpha /= 0.55;
   }
   ctx.restore();
 }
 
 // ---------- overlays above heads ----------
+/** A name plate over someone who matters: your nemesis (red) or a contact (green). */
+function plate(ctx: CanvasRenderingContext2D, x: number, y: number, text: string, scale: number, bg: string) {
+  ctx.save();
+  ctx.font = `800 ${Math.round(5.2 * scale)}px system-ui`;
+  const w = ctx.measureText(text).width + 7 * scale, h = 8 * scale;
+  ctx.fillStyle = bg; roundRect(ctx, x - w / 2, y - h, w, h, h / 2); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, x, y - h / 2 + 0.5);
+  ctx.restore();
+}
+/**
+ * A portrait for the briefing and end screens (decisions 80, 82): the real in-game model, big, on a spotlight.
+ * Drawn once into a small canvas.
+ */
+export function portrait(c: HTMLCanvasElement, look: Look, app?: Appearance, opts: { nemesis?: boolean; tint?: string } = {}) {
+  const dpr = Math.min(2, window.devicePixelRatio || 1), W = c.clientWidth || c.width, H = c.clientHeight || c.height;
+  c.width = Math.round(W * dpr); c.height = Math.round(H * dpr);
+  const ctx = c.getContext('2d')!;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const g = ctx.createRadialGradient(W / 2, H * 0.45, 2, W / 2, H * 0.5, W * 0.7);
+  g.addColorStop(0, opts.tint ?? (opts.nemesis ? '#5a1a22' : '#24345a')); g.addColorStop(1, '#0c1020');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // Head and shoulders fill the frame: 17 model units tall, head centre a third of the way down.
+  const tw = H / (17 * 0.0135);
+  const still: Anim = { x: 0, y: 0, phase: 0, face: 1, moving: 0 };
+  figure(ctx, { tw } as View, { x: W / 2, y: H * 1.595 }, look, still, 0.31, { app, nemesis: opts.nemesis });
+}
 function bubble(ctx: CanvasRenderingContext2D, x: number, y: number, text: string, scale: number, alpha = 1) {
   ctx.save();
   ctx.globalAlpha = alpha;
@@ -750,7 +799,7 @@ const GM = 220;
 let gcache: { c: HTMLCanvasElement; key: string; cam: Pos; cy: number } | null = null;
 function drawGround(ctx: CanvasRenderingContext2D, v: View, d: District) {
   const dpr = ctx.getTransform().a || 1;
-  const key = `${d.id}|${v.tw.toFixed(2)}|${v.w}|${v.h}|${dpr}`;
+  const key = `${d.id}|${d.key}|${Object.keys(d.gates).join("")}|${v.tw.toFixed(2)}|${v.w}|${v.h}|${dpr}`;
   const S = gcache ? toScreen(v, gcache.cam.x, gcache.cam.y) : null;
   const dx = S ? S.x - v.w / 2 : 0, dy = S && gcache ? S.y - gcache.cy : 0;
   if (!gcache || gcache.key !== key || Math.abs(dx) > GM - 8 || Math.abs(dy) > GM - 8) {
@@ -892,9 +941,10 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       depth: cc.x + cc.y,
       draw: () => {
         const p = toScreen(v, cc.x, cc.y);
-        figure(ctx, v, p, n.role, a, hash(n.id, s.d, 1));
+        figure(ctx, v, p, n.role, a, hash(n.id, s.d, 1), { app: n.app });
         drawnNpcs.push({ id: n.id, x: p.x, y: p.y });
-        overlays.push(() => figure(ctx, v, p, n.role, a, hash(n.id, s.d, 1), { alpha: 0.3 }));
+        overlays.push(() => figure(ctx, v, p, n.role, a, hash(n.id, s.d, 1), { alpha: 0.3, app: n.app }));
+        if (n.contact) overlays.push(() => plate(ctx, p.x, p.y - 36 * scale, `⭐ ${n.name}`, scale, '#1f7a4d'));
         if (Math.hypot(n.pos.x - r.pos.x, n.pos.y - r.pos.y) < 30) overlays.push(() => badge(ctx, p.x + 8 * scale, p.y - 31 * scale, MOOD_ICON[mood(s, n)], 6 * scale, 'rgba(255,255,255,0.92)'));
       },
     });
@@ -904,7 +954,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     if (!seen(h.pos) && rev) {
       // 📡 joker: hunters out of sight show as red ghosts.
       const cc = tileToCell(h.pos);
-      overlays.push(() => { const p = toScreen(v, cc.x, cc.y); figure(ctx, v, p, 'hunter', animate(`h${h.id}`, h.pos, 0), hash(h.id, 9, 2), { alpha: 0.55 }); badge(ctx, p.x, p.y - 34 * scale, '📡', 6 * scale, '#ff5a4f'); });
+      overlays.push(() => { const p = toScreen(v, cc.x, cc.y); figure(ctx, v, p, 'hunter', animate(`h${h.id}`, h.pos, 0), hash(h.id, 9, 2), { alpha: 0.55, app: h.app, nemesis: !!h.nemesis }); badge(ctx, p.x, p.y - 34 * scale, '📡', 6 * scale, '#ff5a4f'); });
       continue;
     }
     if (!seen(h.pos)) continue;
@@ -914,8 +964,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       depth: cc.x + cc.y,
       draw: () => {
         const p = toScreen(v, cc.x, cc.y);
-        figure(ctx, v, p, 'hunter', a, hash(h.id, 9, 2));
-        overlays.push(() => figure(ctx, v, p, 'hunter', a, hash(h.id, 9, 2), { alpha: 0.4 }));
+        figure(ctx, v, p, 'hunter', a, hash(h.id, 9, 2), { app: h.app, nemesis: !!h.nemesis });
+        overlays.push(() => figure(ctx, v, p, 'hunter', a, hash(h.id, 9, 2), { alpha: 0.4, app: h.app, nemesis: !!h.nemesis }));
+        if (h.nemesis) overlays.push(() => plate(ctx, p.x, p.y - 40 * scale, `☠ ${h.name}`, scale, '#a3141c'));
         // Vision cone hint when alert.
         if (h.mode !== 'patrol') overlays.push(() => badge(ctx, p.x, p.y - 34 * scale, h.mode === 'chase' ? '❗' : '❓', 6.5 * scale, h.mode === 'chase' ? '#ff5a4f' : '#ffd646'));
         if (h.suspicion > 5 && h.mode === 'patrol') overlays.push(() => {

@@ -2,11 +2,20 @@
 // Per-day survival, chase hours per day, and how often you survive the 4 hours after each action.
 import { playRun, RunStats } from '../src/survival/bot';
 import { DAY, START, SURVIVE_DAYS } from '../src/survival/sim';
+import { KINDS } from '../src/survival/city';
+import { PerkKey, newMeta, planRun } from '../src/survival/meta';
 
 const runs = Number(process.argv[2] ?? 200);
 const all: RunStats[] = [];
 const base = Number(process.argv[3] ?? 1000);
-for (let i = 0; i < runs; i++) all.push(playRun(base + i * 7919));
+// MIX=1: random four of all seven districts, random start and wiring (decision 79). PERKS=a,b to bring perks.
+const full = { ...newMeta(), unlocked: KINDS.map((k) => k.key), perks: (process.env.PERKS ?? '').split(',').filter(Boolean) as PerkKey[] };
+full.loadout = full.perks;
+full.slots = 3;
+for (let i = 0; i < runs; i++) {
+  const seed = base + i * 7919;
+  all.push(playRun(seed, undefined, undefined, undefined, process.env.MIX ? planRun(full, seed) : undefined));
+}
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const reached = (d: number) => all.filter((r) => r.result === 'win' || r.day > d).length;
