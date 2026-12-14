@@ -6,7 +6,7 @@ import { Cell, Pos, SCALE, centre, dist, roomAt } from './world';
 import {
   CLUES, LETHAL, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, TRAVEL_MIN, VERB_LABEL,
   Action, Need, NpcVerb, SimState, SpotOption,
-  JOKER_INFO, Joker, PING, TIERS, pickJoker, useJoker, cancel, clock, cluesIn, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, queue, spotsNear, tick,
+  HAND, JOKER_INFO, Joker, PING, TIERS, pickJoker, useJoker, cancel, clock, cluesIn, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, queue, spotsNear, tick,
 } from './sim';
 import { debrief, playIntro } from './story';
 import { Bubble, View, drawWorld, isShop, resetAnims, tileToCell, toCell, toScreen } from './render';
@@ -44,19 +44,21 @@ app.innerHTML = `
   <header class="top">
     <div class="glass clock"><span id="sun">☀️</span><div><b id="clock"></b><small id="day"></small></div></div>
     <div class="glass place" id="place"></div>
-    <div class="glass speeds" id="speeds"></div>
   </header>
   <div class="status">
     <div class="glass chip" id="wanted"></div>
     <div class="glass chip" id="clues"></div>
     <div class="glass chip" id="ping"></div>
-    <div class="jokers" id="jokers"></div>
   </div>
   <div id="toasts" class="toasts"></div>
   <footer class="dock glass" id="dock">
     <div class="tipcard" id="tipcard"></div>
     <div class="sheet" id="sheet"></div>
     <div class="doing" id="doing"></div>
+    <div class="handrow">
+      <div class="speeds" id="speeds"></div>
+      <div class="jokers" id="jokers"></div>
+    </div>
     <div class="dockrow">
       <div class="me" id="me"></div>
       <div class="needs" id="needs"></div>
@@ -114,6 +116,7 @@ function renderHud() {
     ['❚❚', '▶', '▶▶', '▶▶▶'].forEach((label, i) => {
       const b = document.createElement('button');
       b.textContent = label;
+      b.title = ['Pause', 'Normal speed', 'Fast', 'Fastest'][i];
       b.onclick = (e) => { e.stopPropagation(); speed = i; };
       sp.appendChild(b);
     });
@@ -188,6 +191,13 @@ function renderJokers() {
       b.onclick = (e) => { e.stopPropagation(); jokerMenu(i); };
       el.appendChild(b);
     });
+    // Empty slots show how big your hand can get.
+    for (let i = s.jokers.length + (s.draft ? 1 : 0); i < HAND; i++) {
+      const b = document.createElement('span');
+      b.className = 'joker empty';
+      b.title = 'Empty joker slot: find a clue to draft one';
+      el.appendChild(b);
+    }
     if (s.draft) {
       const b = document.createElement('button');
       b.className = 'glass joker new';
