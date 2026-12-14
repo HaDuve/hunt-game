@@ -314,25 +314,42 @@ function renderSheet() {
   const m = curMenu();
   if (typeof menu === 'function' && !m) menu = null;
   $('dock').classList.toggle('choosing', !!m && !tip);
-  if (!m) { sheetFor = null; return; }
+  if (!m) { sheetFor = null; sh.dataset.shape = ''; sh.dataset.title = ''; return; }
   const sig = JSON.stringify([m.title, m.sub, m.items.map((i) => i.label + i.locked)]);
   if (sheetFor === sig) return;
-  const grow = typeof sheetFor === 'string' && sheetFor.startsWith(JSON.stringify([m.title]).slice(0, -1));
-  sheetFor = sig;
-  sh.innerHTML = `<div class="sh"><div><b>${m.title}</b>${m.sub ? `<small>${m.sub}</small>` : ''}</div><button class="x" title="Close">✕</button></div><div class="opts"></div>`;
-  (sh.querySelector('.x') as HTMLElement).onclick = (e) => { e.stopPropagation(); menu = null; };
-  const opts = sh.querySelector('.opts')!;
-  m.items.forEach((it, i) => {
-    const b = document.createElement('button');
-    b.innerHTML = `<span>${it.icon}</span><em>${it.label}</em>`;
-    if (it.locked) { b.className = 'locked'; b.disabled = true; }
-    b.style.animationDelay = grow ? '0ms' : `${i * 30}ms`;
+  // Same menu, only labels or locks changed (a cooldown ticking, a new look): update the buttons in place,
+  // so nothing flashes or re-animates.
+  const shape = JSON.stringify([m.title, m.sub, m.items.map((i) => i.icon)]);
+  const wire = (b: HTMLButtonElement, it: MenuItem) => {
+    b.classList.toggle('locked', !!it.locked); b.disabled = !!it.locked;
     b.onclick = (e) => {
       e.stopPropagation();
       if (it.locked) return;
       it.run();
       if (!it.keepOpen) { menu = null; if (speed === 0) speed = 1; }
     };
+  };
+  sheetFor = sig;
+  if (sh.dataset.shape === shape) {
+    sh.querySelectorAll<HTMLButtonElement>('.opts button').forEach((b, i) => {
+      const it = m.items[i], em = b.querySelector('em')!;
+      if (em.textContent !== it.label) em.textContent = it.label;
+      wire(b, it);
+    });
+    return;
+  }
+  const grow = sh.dataset.title === m.title;
+  sh.dataset.shape = shape; sh.dataset.title = m.title;
+  sh.innerHTML = `<div class="sh"><div><b>${m.title}</b>${m.sub ? `<small>${m.sub}</small>` : ''}</div><button class="x" title="Close">✕</button></div><div class="opts"></div>`;
+  (sh.querySelector('.x') as HTMLElement).onclick = (e) => { e.stopPropagation(); menu = null; };
+  const opts = sh.querySelector('.opts')!;
+  m.items.forEach((it, i) => {
+    const b = document.createElement('button');
+    b.innerHTML = `<span>${it.icon}</span><em></em>`;
+    b.querySelector('em')!.textContent = it.label;
+    b.style.animation = grow ? 'none' : '';
+    b.style.animationDelay = `${i * 30}ms`;
+    wire(b, it);
     opts.appendChild(b);
   });
 }

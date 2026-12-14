@@ -113,8 +113,8 @@ footer.dock { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 5
 .citymap .mt { fill: #2563eb; }
 .citymap .mtt { fill: #fff; font: 800 10px system-ui; text-anchor: middle; dominant-baseline: middle; }
 .citymap .vn { font-size: 13px; text-anchor: middle; }
-.citymap circle.me { fill: #ff3ad6; stroke: #fff; stroke-width: 3; animation: pulse 1s ease-in-out infinite; }
-@keyframes pulse { 50% { stroke-width: 6; } }
+.citymap circle.me { fill: #ff3ad6; stroke: #fff; stroke-width: 3; animation: mapdot 1s ease-in-out infinite; }
+@keyframes mapdot { 50% { stroke-width: 6; } }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 4px 14px 14px; font-size: 11px; color: #5a5244; }
 .legend i { display: inline-block; width: 16px; height: 5px; border-radius: 3px; margin-right: 5px; vertical-align: middle; }
 .legend .lr { background: #c9b996; }
