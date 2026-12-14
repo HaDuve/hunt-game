@@ -197,7 +197,15 @@ export type Runner = Mover & {
 export type Travel = { mode: TravelMode; from: number; to: number; depart: number; arrive: number; at: Pos };
 /** The run's case file: what happened, for the outro debrief. */
 export type LogKind = 'spotted' | 'escaped' | 'ping' | 'called' | 'questioned' | 'tracked' | 'clue' | 'joker' | 'move' | 'couch' | 'empty' | 'end';
-export type LogEntry = { t: number; d: number; kind: LogKind; text: string; why?: string[]; lead?: string; near?: number; mins?: number };
+export type LogEntry = { t: number; d: number; kind: LogKind; text: string; why?: string[]; lead?: string; near?: number; mins?: number; doing?: string; scene?: CatchScene };
+/** How the run ended, for the debrief's verdict (decision 76). */
+export type CatchScene = {
+  /** Hunters closing in within 40 tiles, and from how many directions (of 4). */
+  hunters: number; sides: number;
+  /** What you were doing when the final chase began, and whether you were seen first. */
+  doing?: string; chaseMin: number; asleep: boolean; hiding: boolean; indoors: boolean;
+  empty: string[]; wanted: number; look: string; lead?: string; why: string[];
+};
 /** A trail hunters can follow: at `knownAt` a hunter heads to `at` in district `d`. */
 export type Lead = { d: number; at: Pos; knownAt: number; why: string };
 /** A notification; `who` + `say` put a speech bubble over someone in the current district. */
@@ -236,7 +244,7 @@ export type SimState = {
   restockDay: number;
   /** Case file for the debrief; `chase` tracks the current chase (closest a hunter got, in tiles). */
   log: LogEntry[];
-  chase: { since: number; near: number; why: string[]; lead?: string } | null;
+  chase: { since: number; near: number; why: string[]; lead?: string; doing?: string } | null;
   blackoutUntil: number;
   exit: { d: number; at: Pos };
   travel: Travel | null;
@@ -551,6 +559,25 @@ function spottedWhy(s: SimState): string[] {
   if (s.escort) w.push('walking to a couch');
   if (!w.length) w.push('just unlucky: they got close');
   return w;
+}
+/** What you're up to right now, in words (for the debrief). */
+function doingNow(s: SimState): string {
+  const r = s.runner, a = r.current?.action ?? r.queue[0];
+  if (s.escort) return 'walking to a couch';
+  if (r.sleep) return r.sleep.quality === 'couch' ? 'asleep indoors' : 'asleep out in the open';
+  if (r.hiding) return 'hiding in a dumpster';
+  if (r.current && a && a.kind !== 'walk') return VERB_LABEL[a.verb].toLowerCase();
+  if (s.t < r.oocUntil && r.oocWhat) return r.oocWhat === 'sleeping rough' ? 'just after waking up outside' : `right after ${r.oocWhat}`;
+  return a?.kind === 'walk' || r.path.length ? 'walking' : 'standing around';
+}
+function catchScene(s: SimState): CatchScene {
+  const r = s.runner, close = huntersHere(s).filter((h) => h.mode !== 'patrol' && dist(h.pos, r.pos) < 40);
+  const quads = new Set(close.map((h) => Math.floor(((Math.atan2(h.pos.y - r.pos.y, h.pos.x - r.pos.x) + Math.PI) / (Math.PI / 2)) % 4)));
+  return {
+    hunters: close.length, sides: quads.size, doing: s.chase?.doing, chaseMin: s.chase ? Math.round(s.t - s.chase.since) : 0,
+    asleep: !!r.sleep, hiding: r.hiding, indoors: INDOOR.has(grid(s).cellAt(r.pos)),
+    empty: (Object.keys(r.needs) as Need[]).filter((k) => r.needs[k] <= 0), wanted: s.wanted, look: r.look, lead: s.chase?.lead, why: s.chase?.why ?? [],
+  };
 }
 function witnessOOC(s: SimState, minutes = 30, what = 'doing something odd') {
   const r = s.runner, g = grid(s);
@@ -921,7 +948,7 @@ function runNeeds(s: SimState, dt: number) {
       toast(s, { thirst: `⚠️ Parched! You're slower. ${LETHAL.thirst / 60}h until you collapse.`, hunger: `⚠️ Starving! You're slower. ${LETHAL.hunger / 60}h until you collapse.`, energy: `⚠️ Exhausted! You're slower. ${LETHAL.energy / 60}h until you collapse.` }[k]);
     } else if (s.t - r.emptySince[k]! >= LETHAL[k]) {
       s.result = { kind: 'collapsed', text: { thirst: 'You collapsed from thirst.', hunger: 'You collapsed from hunger.', energy: 'You collapsed from exhaustion.' }[k] };
-      note(s, 'end', 'Collapsed', { why: [`${({ thirst: 'thirst', hunger: 'hunger', energy: 'sleep' })[k]} empty for ${LETHAL[k] / 60}h`] });
+      note(s, 'end', 'Collapsed', { scene: catchScene(s), why: [`${({ thirst: 'thirst', hunger: 'hunger', energy: 'sleep' })[k]} empty for ${LETHAL[k] / 60}h`] });
     }
   }
 }
@@ -991,9 +1018,9 @@ function runHunters(s: SimState, dt: number) {
         if (s.talk) endTalk(s);
         if (s.escort) { s.escort = null; r.path = []; toast(s, '🚨 Spotted on the way! The couch is off. Run!'); }
         s.spotted = { hunter: h.id, t: s.t };
-        const why = spottedWhy(s), lead = h.lead ?? undefined;
-        s.chase = { since: s.t, near: d, why, lead };
-        note(s, 'spotted', `Spotted by a hunter${lead ? ` sent by ${lead}` : ' on patrol'}`, { why, lead, near: Math.round(d) });
+        const why = spottedWhy(s), lead = h.lead ?? undefined, doing = doingNow(s);
+        s.chase = { since: s.t, near: d, why, lead, doing };
+        note(s, 'spotted', `Spotted by a hunter${lead ? ` sent by ${lead}` : ' on patrol'}`, { why, lead, near: Math.round(d), doing });
         // A chase can't last forever: they lose you in the crowd, sooner at low wanted levels.
         h.chaseStart = s.t;
         h.chaseUntil = s.t + CHASE_MINUTES * (1 + 0.5 * s.wanted);
@@ -1038,7 +1065,7 @@ function runHunters(s: SimState, dt: number) {
     // Hiding in a dumpster only works out of sight: a hunter chasing you checks where you vanished.
     if (r.hiding && h.mode === 'chase' && dist(h.pos, r.pos) <= GRAB_RANGE + 1) {
       s.result = { kind: 'caught', text: 'A hunter saw where you vanished and pulled you out of the dumpster.' };
-      note(s, 'end', 'Pulled out of the dumpster', { why: ['hid while a hunter watched'] });
+      note(s, 'end', 'Pulled out of the dumpster', { why: ['hid while a hunter watched'], scene: catchScene(s) });
     }
     // Out of sight mid-chase: they sweep the streets around where they lost you.
     if (h.mode === 'chase' && !sees && s.t < h.giveUpAt && s.t < h.chaseUntil && h.target && dist(h.pos, h.target) < 2) {
@@ -1068,7 +1095,7 @@ function runHunters(s: SimState, dt: number) {
 
     if (d <= GRAB_RANGE && !runnerHidden(s) && ((h.mode === 'chase' && s.t >= h.chaseStart + GRAB_AFTER) || r.look === 'hacker')) {
       s.result = { kind: 'caught', text: 'A corp hunter grabbed you.' };
-      note(s, 'end', 'Grabbed', { why: r.look === 'hacker' && h.mode !== 'chase' ? ['walked right up to them in your hacker look'] : s.chase?.why, lead: s.chase?.lead });
+      note(s, 'end', 'Grabbed', { why: r.look === 'hacker' && h.mode !== 'chase' ? ['walked right up to them in your hacker look'] : s.chase?.why, lead: s.chase?.lead, scene: catchScene(s) });
     }
   }
   if (s.wanted > 0 && s.t - s.calmSince > WANTED_DECAY) {

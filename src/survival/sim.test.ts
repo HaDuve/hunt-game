@@ -395,8 +395,9 @@ describe('survival sim', () => {
     expect(e.lead).toBe('a ping');
     s.result = { kind: 'caught', text: 'A corp hunter grabbed you.' };
     const html = debrief(s);
-    expect(html).toContain('Your mistakes');
-    expect(html).toContain('through a ping');
+    expect(html).toContain('Recognised on sight');
+    expect(html).toContain('The ping found you');
+    expect(html).toContain('Fair catch');
   });
 
   it('actions have limits: fountains off at night, shop tap cooldown, naps get cut short', () => {
