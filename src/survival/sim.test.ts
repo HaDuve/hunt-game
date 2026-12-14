@@ -351,12 +351,19 @@ describe('survival sim', () => {
     run(s, 8);
     expect(s.escort?.npc).toBe(n.id);
     expect(n.stock.couch).toBe(0);
-    run(s, 40);
+    // Their place is 3–5 blocks away.
+    const from = { ...s.runner.pos };
+    const homeBlocks = (Math.abs(Math.floor(n.home.x / 8) - Math.floor(from.x / 8)) + Math.abs(Math.floor(n.home.y / 8) - Math.floor(from.y / 8))) / 3;
+    expect(homeBlocks).toBeGreaterThanOrEqual(2.9);
+    for (let i = 0; i < 160 && s.escort; i++) run(s, 1);
     expect(s.escort).toBeNull();
     expect(s.runner.sleep?.quality).toBe('couch');
+    expect(s.stay?.npc).toBe(n.id);
     for (let i = 0; i < 14 * 60 && s.runner.sleep; i++) run(s, 1);
     expect(s.runner.sleep).toBeNull();
     expect(s.toasts.some((t) => t.text.includes('brand new'))).toBe(true);
+    expect(s.stay).toBeNull();
+    expect(s.toasts.some((t) => t.who?.id === n.id && !!t.say)).toBe(true);
     expect(Math.min(...Object.values(s.runner.needs))).toBeGreaterThan(95);
   });
 

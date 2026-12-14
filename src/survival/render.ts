@@ -374,6 +374,43 @@ function dumpster(ctx: CanvasRenderingContext2D, v: View, x: number, y: number) 
   ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = Math.max(1, v.tw / 60);
   ctx.beginPath(); ctx.moveTo(c.W.x + (c.S.x - c.W.x) * 0.15, c.W.y + (c.S.y - c.W.y) * 0.15 - sh * 0.5); ctx.lineTo(c.W.x + (c.S.x - c.W.x) * 0.85, c.W.y + (c.S.y - c.W.y) * 0.85 - sh * 0.5); ctx.stroke();
 }
+/** Inside a host's home for the night: floor, rug, lamp, couch with you on it, your host nearby. */
+function livingRoom(ctx: CanvasRenderingContext2D, v: View, s: SimState, x: number, y: number, host: Npc, now: number) {
+  const sh = v.tw * 0.2, st = s.stay!, scale = v.tw / 64;
+  poly(ctx, diamond(v, x, y), '#b98a5a');
+  ctx.strokeStyle = 'rgba(80,45,20,0.25)'; ctx.lineWidth = 1;
+  for (let i = 1; i < 6; i++) { const a = toScreen(v, x + i / 6, y), b = toScreen(v, x + i / 6, y + 1); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
+  // Low walls on the back two sides so it reads as a room.
+  box(ctx, v, x, y, x + 1, y + 0.06, sh * 0.9, '#efe3cf', '#d9c7a8', '#cdb895');
+  box(ctx, v, x, y, x + 0.06, y + 1, sh * 0.9, '#efe3cf', '#d9c7a8', '#cdb895');
+  poly(ctx, [toScreen(v, x + 0.2, y + 0.35), toScreen(v, x + 0.8, y + 0.35), toScreen(v, x + 0.8, y + 0.85), toScreen(v, x + 0.2, y + 0.85)], '#a8424a');
+  // Lamp with a warm glow.
+  const lp = toScreen(v, x + 0.15, y + 0.15);
+  const grd = ctx.createRadialGradient(lp.x, lp.y - sh, 0, lp.x, lp.y - sh, v.tw * 0.6);
+  grd.addColorStop(0, 'rgba(255,210,130,0.55)'); grd.addColorStop(1, 'rgba(255,210,130,0)');
+  ctx.fillStyle = grd; ctx.beginPath(); ctx.arc(lp.x, lp.y - sh, v.tw * 0.6, 0, 7); ctx.fill();
+  box(ctx, v, x + 0.12, y + 0.12, x + 0.18, y + 0.18, sh * 1.2, '#444', '#333', '#2a2a2a');
+  box(ctx, v, x + 0.07, y + 0.07, x + 0.23, y + 0.23, sh * 0.35, '#ffe6a8', '#f3cf7f', '#e2b960', { base: sh * 1.2 });
+  // Couch: seat, back and arms.
+  box(ctx, v, x + 0.3, y + 0.45, x + 0.85, y + 0.7, sh * 0.35, '#5b7fc7', '#4a6bb0', '#3f5d9c');
+  box(ctx, v, x + 0.3, y + 0.38, x + 0.85, y + 0.46, sh * 0.8, '#5b7fc7', '#4a6bb0', '#3f5d9c');
+  box(ctx, v, x + 0.26, y + 0.38, x + 0.32, y + 0.7, sh * 0.55, '#5b7fc7', '#4a6bb0', '#3f5d9c');
+  box(ctx, v, x + 0.83, y + 0.38, x + 0.89, y + 0.7, sh * 0.55, '#5b7fc7', '#4a6bb0', '#3f5d9c');
+  // Walking in from the door for the first few minutes, then you lie down.
+  const k = Math.min(1, (s.t - st.since) / 4);
+  const door = toScreen(v, st.door.x / SCALE, st.door.y / SCALE), seat = toScreen(v, x + 0.58, y + 0.57), stand = toScreen(v, x + 0.75, y + 0.9);
+  const lerp = (a: { x: number; y: number }, b: { x: number; y: number }, t: number) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+  const still: Anim = { x: 0, y: 0, phase: 0, face: 1, moving: 0 };
+  const walking: Anim = { ...still, phase: now / 120, moving: 1 };
+  figure(ctx, v, k < 1 ? lerp(door, stand, k) : stand, host.role, k < 1 ? walking : still, hash(host.id, s.d, 1));
+  const me = k < 1 ? lerp(door, seat, k) : { x: seat.x, y: seat.y - sh * 0.45 };
+  figure(ctx, v, me, s.runner.look, k < 1 ? walking : still, 0.31, { lying: k >= 1, big: true });
+  if (k >= 1) {
+    ctx.font = `700 ${Math.round(11 * scale)}px system-ui`; ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
+    for (let i = 0; i < 3; i++) { const t = ((now / 900 + i / 3) % 1); ctx.globalAlpha = 1 - t; ctx.fillText('z', me.x + 8 * scale + t * 10 * scale, me.y - 14 * scale - t * 22 * scale); }
+    ctx.globalAlpha = 1;
+  }
+}
 function fenceLinks(d: District, x: number, y: number) {
   const rows = d.grid.rows, joins = (c?: string) => c === 'f' || c === 'd' || c === '#';
   let ew = [joins(rows[y]?.[x - 1]), joins(rows[y]?.[x + 1])], ns = [joins(rows[y - 1]?.[x]), joins(rows[y + 1]?.[x])];
@@ -747,6 +784,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   frameDt = dtMs;
   foci = s.travel ? [] : [tileToCell(s.runner.pos), ...(target ? [tileToCell(target)] : []), ...(spot ? [tileToCell(spot)] : []),
     ...huntersHere(s).filter((h) => h.mode !== 'patrol' && seen(h.pos)).map((h) => tileToCell(h.pos)),
+    // A night at a host's: their house opens up (decision 75).
+    ...(s.stay ? [{ x: s.stay.house.x + 0.5, y: s.stay.house.y + 0.5 }] : []),
     // People around you stay visible too (decision 71).
     ...s.npcs.filter((n) => Math.hypot(n.pos.x - s.runner.pos.x, n.pos.y - s.runner.pos.y) < 24 && seen(n.pos)).map((n) => tileToCell(n.pos))];
   // Visible cell range (generous margin for tall buildings).
@@ -838,7 +877,12 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   }
   const overlays: (() => void)[] = [];
   drawnNpcs.length = 0;
+  if (s.stay) {
+    const st = s.stay, host = s.npcs[st.npc], hx = st.house.x, hy = st.house.y;
+    sprites.push({ depth: hx + hy + 1.6, draw: () => livingRoom(ctx, v, s, hx, hy, host, now) });
+  }
   for (const n of s.npcs) {
+    if (s.stay?.npc === n.id) continue;
     if (!seen(n.pos)) continue;
     // Indoors, people only show (and can be tapped) once the roof is off: near you, or in your room (decision 73).
     if (INDOOR.has(g.cellAt(n.pos)) && Math.hypot(n.pos.x - r.pos.x, n.pos.y - r.pos.y) >= 24) continue;
@@ -902,8 +946,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         overlays.push(() => {
           // X-ray outline so you never lose yourself behind buildings.
           if (!hidden) figure(ctx, v, p, r.look, a, 0.31, { lying: !!r.sleep, alpha: 0.45, big: true });
-          plumbob(ctx, p.x, p.y - (r.sleep ? 20 : 33) * scale, 7 * scale, susp >= 100 ? '#ff3b3b' : susp >= 50 ? '#ffb02e' : '#3ddc84', now);
-          if (r.sleep) {
+          if (!s.stay) plumbob(ctx, p.x, p.y - (r.sleep ? 20 : 33) * scale, 7 * scale, susp >= 100 ? '#ff3b3b' : susp >= 50 ? '#ffb02e' : '#3ddc84', now);
+          if (r.sleep && !s.stay) {
             ctx.font = `700 ${Math.round(11 * scale)}px system-ui`; ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
             for (let i = 0; i < 3; i++) { const t = ((now / 900 + i / 3) % 1); ctx.globalAlpha = 1 - t; ctx.fillText('z', p.x + 8 * scale + t * 10 * scale, p.y - 20 * scale - t * 22 * scale); }
             ctx.globalAlpha = 1;
