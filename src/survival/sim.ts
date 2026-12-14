@@ -15,7 +15,7 @@ export const DRAIN = { thirst: 12 * 60, hunger: 18 * 60, energy: 24 * 60 };
 /** Energy per game hour asleep. */
 export const SLEEP_GAIN = { rough: 12, couch: 18 };
 /** What each person can spare per day (rolled once, restocked every morning at 06:00). */
-export const STOCK = { food: [0, 2], water: [0, 2], couch: [0, 1] } as const;
+export const STOCK = { food: [0, 2], water: [0, 1], couch: [0, 1] } as const;
 export const RESTOCK_HOUR = 6;
 /** On the walk to someone's couch you look like their guest: hunters notice you at this fraction of the usual range. */
 export const ESCORT_NOTICE = 0.5;
@@ -103,6 +103,8 @@ const within = (h: number, [a, b]: readonly [number, number]) => (a < b ? h >= a
 /** Conversations: how many "no"s someone puts up with (by mood), how long they wait for you, and how far you may stray. */
 export const PATIENCE: Record<Mood, number> = { friendly: 3, neutral: 2, tired: 1, busy: 0, suspicious: 1, hostile: 0, loyal: 99 };
 export const TALK_IDLE = 90;
+/** Chance that chatting on (inside a conversation) annoys them: costs patience instead of winning ♥. */
+export const CHAT_ANNOY: Record<Mood, number> = { friendly: 0.12, neutral: 0.22, tired: 0.3, busy: 0.5, suspicious: 0.35, hostile: 1, loyal: 0 };
 export const TALK_RANGE = 14;
 /** Game minutes someone stays cold after you used up their patience. */
 export const SNUB_MINUTES = 120;
@@ -157,7 +159,7 @@ export const DURATION: Record<NpcVerb | SpotVerb, number> = {
 };
 /** Chance an NPC in a given mood says yes. */
 const ODDS: Record<'chat' | 'food' | 'water' | 'couch' | 'lift', Record<Mood, number>> = {
-  chat: { friendly: 0.9, neutral: 0.7, tired: 0.5, busy: 0, suspicious: 0.15, hostile: 0, loyal: 1 },
+  chat: { friendly: 0.85, neutral: 0.6, tired: 0.4, busy: 0, suspicious: 0.1, hostile: 0, loyal: 1 },
   food: { friendly: 0.7, neutral: 0.35, tired: 0.3, busy: 0, suspicious: 0, hostile: 0, loyal: 1 },
   water: { friendly: 0.8, neutral: 0.45, tired: 0.4, busy: 0, suspicious: 0, hostile: 0, loyal: 1 },
   couch: { friendly: 0.7, neutral: 0, tired: 0.6, busy: 0, suspicious: 0, hostile: 0, loyal: 1 },
@@ -447,7 +449,9 @@ const useKey = (s: SimState, verb: SpotVerb, at: Pos) => { const c = cellOf(at);
 /** Minutes until this place lets you do that again (0 = now), or a reason it's shut. */
 export function spotWait(s: SimState, verb: SpotVerb, at: Pos): { wait: number; why?: string } {
   if (verb === 'drink' && within(hour(s.t), LIMIT.fountainOff)) return { wait: (LIMIT.fountainOff[1] - hour(s.t) + 24) % 24 * 60 - (s.t % 60), why: 'Off at night' };
-  const until = s.used[useKey(s, verb, at)] ?? 0;
+  // Global cooldowns count too, so the button shows them.
+  const global = verb === 'tip' ? s.cooldown.tip : verb === 'leftovers' ? s.cooldown.leftovers : verb === 'soup' ? s.cooldown.soup : 0;
+  const until = Math.max(s.used[useKey(s, verb, at)] ?? 0, global);
   return { wait: Math.max(0, until - s.t) };
 }
 const markUsed = (s: SimState, verb: SpotVerb, at: Pos) => {
@@ -817,6 +821,14 @@ function finish(s: SimState, a: Action) {
     return;
   }
   if (a.verb === 'chat') {
+    // Small talk can grate: going on chatting may annoy them, even when they're in the mood (decision 77).
+    if (s.talk?.npc === n.id && rand(s) < CHAT_ANNOY[m]) {
+      if (--s.talk.patience <= 0) {
+        n.affinity = Math.max(0, n.affinity - 1); n.snubUntil = s.t + SNUB_MINUTES;
+        endTalk(s, `${icon} "You really don't stop, do you? Bye."`, 'Enough talk.');
+      } else toast(s, `${icon} They look annoyed.`, n.pos, { kind: 'npc', id: n.id }, pick(s, ['Mm-hm…', 'You talk a lot, huh.', 'Right. Anyway…']));
+      return;
+    }
     if (s.talk?.npc !== n.id) s.talk = { npc: n.id, patience: Math.max(1, PATIENCE[m]), last: s.t };
     n.affinity++;
     if (n.affinity >= 3 && !n.loyal) { n.loyal = true; toast(s, '😍 They really like you now. They won’t talk to hunters.', n.pos, { kind: 'npc', id: n.id }, 'You’re alright, you know?'); }
