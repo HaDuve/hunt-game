@@ -1,3 +1,4 @@
+import { debrief } from './story';
 import { describe, expect, it } from 'vitest';
 import { PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow } from './sim';
 import { VIEW, centre, dist } from './world';
@@ -371,5 +372,23 @@ describe('survival sim', () => {
     run(s, 1);
     expect(s.escort).toBeNull();
     expect(s.toasts.some((t) => t.text.includes('couch is off'))).toBe(true);
+  });
+
+  it('keeps a case file: why you were spotted feeds the debrief', () => {
+    const s = newSim(22);
+    const g = CITY[0].grid;
+    s.runner.look = 'hacker';
+    const h = s.hunters.find((x) => x.district === 0)!;
+    s.hunters = [h];
+    h.pos = g.FLOOR.find((t) => { const d = dist(t, s.runner.pos); return d > 8 && d < 14 && g.lineOfSight(t, s.runner.pos); })!;
+    h.path = []; h.suspicion = 99; h.lead = 'a ping';
+    run(s, 1);
+    const e = s.log.find((x) => x.kind === 'spotted')!;
+    expect(e.why).toContain('still in your hacker look');
+    expect(e.lead).toBe('a ping');
+    s.result = { kind: 'caught', text: 'A corp hunter grabbed you.' };
+    const html = debrief(s);
+    expect(html).toContain('Your mistakes');
+    expect(html).toContain('through a ping');
   });
 });

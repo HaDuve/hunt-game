@@ -8,6 +8,7 @@ import {
   Action, Need, NpcVerb, SimState, SpotOption,
   JOKER_INFO, Joker, PING, TIERS, pickJoker, useJoker, cancel, clock, cluesIn, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, queue, spotsNear, tick,
 } from './sim';
+import { debrief, playIntro } from './story';
 import { Bubble, View, drawWorld, isShop, resetAnims, tileToCell, toCell, toScreen } from './render';
 
 const LOOK = { worker: ['💼', 'Office worker'], cleaner: ['🧹', 'Street cleaner'], visitor: ['📷', 'Tourist'], local: ['🛍️', 'Local'], hacker: ['🕶️', 'Hacker (stands out!)'] } as const;
@@ -411,6 +412,14 @@ board.addEventListener('click', (e) => {
 
 // ---------- cover screens ----------
 let coverKey = '';
+let introSeen = localStorage.getItem('survive.intro') === '1';
+const begin = () => { started = true; speed = 1; };
+/** The intro slideshow, then straight into the run (decision 66). */
+function intro() {
+  introSeen = true;
+  localStorage.setItem('survive.intro', '1');
+  playIntro($('cover'), () => { begin(); coverKey = 'none'; });
+}
 function renderCover() {
   const c = $('cover');
   const want = !started ? 'title' : s.result ? 'result' : 'none';
@@ -422,8 +431,10 @@ function renderCover() {
     const b = document.createElement('button');
     b.className = 'cta';
     b.textContent = label;
-    b.onclick = () => { go(); c.style.display = 'none'; };
+    b.onclick = (e) => { e.stopPropagation(); c.style.display = 'none'; go(); };
     c.querySelector('.card')!.appendChild(b);
+    const ir = c.querySelector('#intro') as HTMLElement | null;
+    if (ir) ir.onclick = (e) => { e.stopPropagation(); intro(); };
     const rp = c.querySelector('#replay') as HTMLElement | null;
     if (rp) rp.onclick = (e) => { e.stopPropagation(); tipsSeen.clear(); tipsOff = false; saveTips(); rp.textContent = 'Tips on ✓'; };
   };
@@ -436,12 +447,10 @@ function renderCover() {
         <li><b>🪞 Blend in.</b> Copy someone's look so hunters only notice you up close. Odd behaviour gives you away.</li>
         <li><b>🗺️ Move between districts</b> on foot, by metro, by lift or hidden in a van. Hunters follow if they see you go.</li>
       </ul>
-      <p class="hint">Tap the street to walk. Tap people and things for options.${tipsSeen.size ? ' <button class="replay" id="replay">Replay tips</button>' : ''}</p>`,
-      'Start', () => { started = true; speed = 1; });
+      <p class="hint">Tap the street to walk. Tap people and things for options.${tipsSeen.size ? ' <button class="replay" id="replay">Replay tips</button>' : ''}${introSeen ? ' <button class="replay" id="intro">▶ Intro</button>' : ''}</p>`,
+      'Start', () => (introSeen ? begin() : intro()));
   if (s.result)
-    return show(`<div class="logo ${s.result.kind}">${s.result.kind === 'win' ? 'ESCAPED' : 'GAME OVER'}</div>
-      <p class="lead">${s.result.text}</p><p class="hint">${clock(s.t)} · ${s.runner.clues}/${CLUES} clues</p>`,
-      'New run', () => { s = newSim(); speed = 1; resetAnims(); bubbles = []; menu = null; mapOpen = false; });
+    return show(debrief(s), 'New run', () => { s = newSim(); speed = 1; resetAnims(); bubbles = []; menu = null; mapOpen = false; });
   c.style.display = 'none';
 }
 

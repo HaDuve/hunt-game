@@ -160,3 +160,62 @@ footer.dock { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 5
 .alertbar { position: absolute; left: 50%; top: 34%; transform: translate(-50%, -50%) scale(.6); z-index: 8; pointer-events: none; opacity: 0; padding: 12px 22px; border-radius: 16px; background: linear-gradient(180deg, #ff4d4d, #c81e1e); color: #fff; font: 900 24px system-ui; letter-spacing: .04em; box-shadow: 0 10px 40px #ff2b2b88; white-space: nowrap; }
 .alertbar.on { animation: spotted 1.6s ease-out forwards; }
 @keyframes spotted { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.6); } 12% { opacity: 1; transform: translate(-50%, -50%) scale(1.12); } 22% { transform: translate(-50%, -50%) scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -60%) scale(1); } }
+
+/* ---------- intro slideshow (decision 66) ---------- */
+.intro { position: fixed; inset: 0; z-index: 30; background: #000; display: flex; flex-direction: column; justify-content: flex-end; cursor: pointer; user-select: none; }
+.intro .ipanel { position: absolute; inset: 0 0 170px; overflow: hidden; display: flex; align-items: center; background: radial-gradient(90% 60% at 50% 45%, #18223a 0%, #000 75%); }
+.intro .ipanel svg { border-radius: 0; box-shadow: 0 20px 60px #000; }
+.intro .ipanel svg { width: 100%; max-height: 100%; display: block; }
+.intro .ipanel.kb svg { animation: kb 7s ease-out both; }
+@keyframes kb { from { transform: scale(1.12) translateY(2%); opacity: 0; } 12% { opacity: 1; } to { transform: scale(1); opacity: 1; } }
+.intro .icap { position: relative; margin: 0 14px 54px; padding: 16px 18px; background: linear-gradient(180deg, rgba(10, 14, 24, .55), rgba(10, 14, 24, .88)); border: 1px solid rgba(255, 255, 255, .1); border-radius: 16px; backdrop-filter: blur(6px); max-width: 520px; align-self: center; width: calc(100% - 28px); box-sizing: border-box; }
+.intro .icap small { display: block; color: #ff7aa8; font: 700 11px ui-monospace, monospace; letter-spacing: 1.5px; text-transform: uppercase; margin-bottom: 6px; }
+.intro .icap p { margin: 0; font-size: 17px; line-height: 1.4; color: #fff; min-height: 48px; }
+.intro .idots { position: absolute; bottom: 26px; left: 0; right: 0; display: flex; justify-content: center; gap: 6px; }
+.intro .idots i { width: 22px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .25); }
+.intro .idots i.on { background: #fff; }
+.intro .iskip { position: absolute; top: 14px; right: 14px; border: 0; border-radius: 20px; padding: 8px 14px; background: rgba(255, 255, 255, .14); color: #fff; font: 700 13px system-ui; cursor: pointer; backdrop-filter: blur(6px); }
+.intro .code rect { animation: type 1.2s steps(6) infinite alternate; transform-box: fill-box; transform-origin: left; }
+@keyframes type { from { transform: scaleX(.3); } to { transform: scaleX(1); } }
+.intro .bar { animation: fill 2.4s ease-in-out both; transform-box: fill-box; transform-origin: left; }
+@keyframes fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.intro .done { animation: appear .3s 2.4s both; }
+.intro .lock { animation: lockon .5s 1s both; }
+@keyframes lockon { 0% { opacity: 0; transform: scale(1.6); } 60% { opacity: 1; } 100% { transform: scale(1); } }
+.intro .lock { transform-box: fill-box; transform-origin: center; }
+.intro .rec { animation: blink 1s steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.intro .hunt { animation: appear .4s both; }
+.intro .hunt circle:first-child { animation: pulse 1.4s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes pulse { from { transform: scale(.6); opacity: .6; } to { transform: scale(2.2); opacity: 0; } }
+.intro .pop { animation: appear .4s both; }
+@keyframes appear { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---------- debrief (case file) ---------- */
+.cover { overflow-y: auto; align-items: flex-start; }
+.cover .card { margin: auto 0; }
+.dossier { display: flex; flex-direction: column; gap: 10px; }
+.dossier .stamp { align-self: flex-start; font: 900 34px/1 system-ui; letter-spacing: 2px; padding: 6px 14px; border: 4px solid currentColor; border-radius: 8px; transform: rotate(-4deg); animation: stamp .35s cubic-bezier(.3, 1.6, .5, 1) both; }
+.dossier.caught .stamp, .dossier.collapsed .stamp { color: var(--red); }
+.dossier.win .stamp { color: var(--green); }
+@keyframes stamp { from { transform: rotate(-4deg) scale(2.4); opacity: 0; } to { transform: rotate(-4deg) scale(1); opacity: 1; } }
+.dossier .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.dossier .stats div { background: rgba(255, 255, 255, .06); border-radius: 10px; padding: 8px 4px; text-align: center; }
+.dossier .stats b { display: block; font-size: 17px; }
+.dossier .stats small { color: var(--muted); font-size: 10px; }
+.dossier h3 { margin: 6px 0 0; font-size: 11px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); }
+.dossier .facts, .dossier .story { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.dossier .facts li { display: flex; gap: 9px; align-items: flex-start; background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .08); border-radius: 12px; padding: 8px 10px; }
+.dossier .facts li > b { font-size: 16px; }
+.dossier li span { display: block; font-size: 13px; color: var(--ink); }
+.dossier li small { display: block; color: var(--muted); font-size: 11.5px; margin-top: 2px; }
+.dossier li em { color: var(--amber); font-style: normal; font-weight: 700; }
+.dossier .story li { display: grid; grid-template-columns: 38px 20px 1fr; align-items: baseline; font-size: 12.5px; }
+.dossier .story time { color: var(--muted); font: 11px ui-monospace, monospace; }
+.dossier .story li span small { display: inline; margin-left: 4px; }
+.dossier details { background: rgba(255, 255, 255, .04); border-radius: 10px; padding: 6px 10px; }
+.dossier details + details { margin-top: 6px; }
+.dossier summary { cursor: pointer; font-weight: 700; font-size: 12.5px; display: flex; justify-content: space-between; }
+.dossier summary span { color: var(--muted); font-weight: 500; }
+.dossier details .story { margin-top: 6px; }
+.dossier .timeline { max-height: 220px; overflow-y: auto; }
