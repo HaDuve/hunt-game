@@ -284,7 +284,8 @@ describe('survival sim', () => {
     h.district = 0; h.mode = 'chase'; h.pos = CITY[0].grid.nearestWalkable({ x: s.runner.pos.x + 20, y: s.runner.pos.y });
     s.hunters = [h];
     useJoker(s, 0); // smoke
-    expect(h.mode).toBe('patrol');
+    expect(h.mode).toBe('investigate');
+    expect(h.suspicion).toBe(0);
     useJoker(s, 0); // scan
     expect(s.clues.some((c) => c.r === 4 && dist(c.hint, c.at) === 0)).toBe(true);
     expect(s.jokers).toEqual([]);
