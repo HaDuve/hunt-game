@@ -27,7 +27,7 @@ export const CLUES = 3;
 /** Radius of the rumoured area drawn around each clue. */
 export const CLUE_HINT = 24;
 /** Hunters patrolling each district at the start (Old Town, where you start, gets one more). */
-export const HUNTERS_PER_DISTRICT = 3;
+export const HUNTERS_PER_DISTRICT = 2;
 /** Suspicion per game minute a hunter gains when it sees you: base + close·(1 − d/range). Disguised players fill far slower. */
 export const SUSPICION = { ooc: { base: 10, close: 40 }, disguised: { base: 0, close: 20 }, decay: 8 };
 /** Suspicion a hunter keeps after losing you. */
@@ -42,9 +42,9 @@ export const WANTED_BOOST = { sight: 0.2, speed: 0.05 };
 export const GRAB_AFTER = 2;
 export const GRAB_RANGE = 2;
 /** Calm game minutes before a wanted star drops. */
-export const WANTED_DECAY = 240;
+export const WANTED_DECAY = 180;
 /** Hunters learn your tricks: the disguised notice range grows this much per day. */
-export const DAILY_SHARPEN = 0.05;
+export const DAILY_SHARPEN = 0.02;
 /** Game minutes on the road between districts. */
 export const TRAVEL_MIN: Record<TravelMode, number> = { walk: 30, lift: 15, subway: 10, van: 40 };
 /** Delays (game minutes after you arrive) before a trace brings a hunter to your arrival point. */
@@ -63,6 +63,20 @@ export const TALK_IDLE = 90;
 export const TALK_RANGE = 14;
 /** Game minutes someone stays cold after you used up their patience. */
 export const SNUB_MINUTES = 120;
+/** Pings: every 4h (30 min sooner per wanted ★) hunters learn roughly where you are. You're warned 15 min before. */
+export const PING = { every: 240, perStar: 15, warn: 30, radius: 40, search: 30, shrinkPerStar: 0.2, minRadius: 10, hunters: 2, coveredMul: 2, shown: 60 };
+/** One-time skills. You start with one and draft one of three after each clue; hold at most three. */
+export type Joker = 'reveal' | 'decoy' | 'blackout' | 'smoke' | 'scan';
+export const JOKERS: Joker[] = ['reveal', 'decoy', 'blackout', 'smoke', 'scan'];
+export const JOKER_INFO: Record<Joker, { icon: string; name: string; text: string }> = {
+  reveal: { icon: '📡', name: 'Ping the hunters', text: 'See every hunter in this district for 30 min.' },
+  decoy: { icon: '🎭', name: 'Fake ping', text: 'Leave a decoy here: the next ping points to this spot, not to you.' },
+  blackout: { icon: '🌑', name: 'Blackout', text: 'Lamps and cams go dark: hunters see half as far for 20 min.' },
+  smoke: { icon: '💨', name: 'Smoke bomb', text: 'Every chase on you ends at once.' },
+  scan: { icon: '🔍', name: 'Clue scanner', text: 'Pinpoint a rumoured clue exactly.' },
+};
+export const HAND = 3;
+export const JOKER_TIME = { reveal: 30, blackout: 20 };
 /** Option tiers in a conversation: what you can ask once you're talking, once you're friends, once they're loyal. */
 export const TIERS: { name: string; verbs: NpcVerb[] }[] = [
   { name: 'Stranger', verbs: ['chat'] },
@@ -149,6 +163,13 @@ export type SimState = {
   cooldown: { tip: number; leftovers: number };
   /** The conversation you're in: that person stands still until you walk off, go quiet, or wear out their patience. */
   talk: null | { npc: number; patience: number; last: number };
+  /** Next ping time, whether you've been warned, the last ping's circle and a decoy for the next one. */
+  ping: { next: number; warned: boolean; last: { d: number; at: Pos; r: number; t: number } | null; decoy: { d: number; at: Pos } | null };
+  jokers: Joker[];
+  /** Three jokers to pick one from (after a clue), or null. */
+  draft: Joker[] | null;
+  revealUntil: number;
+  blackoutUntil: number;
   exit: { d: number; at: Pos };
   travel: Travel | null;
   leads: Lead[];
@@ -227,7 +248,7 @@ export function newSim(seed = Date.now() % 1e9): SimState {
   const g = CITY[0].grid;
   // Two hunters in Old Town (where you start) and one in every other district.
   const corner = (gg: Grid, c: Pos) => gg.nearestWalkable(c);
-  s.hunters = [newHunter(0, 0, corner(g, { x: 4, y: g.H - 4 })), newHunter(1, 0, corner(g, { x: g.W - 4, y: 4 })), newHunter(2, 0, corner(g, { x: g.W / 2, y: g.H / 2 })), newHunter(3, 0, corner(g, { x: 4, y: 4 }))];
+  s.hunters = [newHunter(0, 0, corner(g, { x: 4, y: g.H - 4 })), newHunter(1, 0, corner(g, { x: g.W - 4, y: 4 })), newHunter(2, 0, corner(g, { x: g.W / 2, y: g.H / 2 }))];
   for (const c of CITY.slice(1)) for (let i = 0; i < HUNTERS_PER_DISTRICT; i++) s.hunters.push(newHunter(s.hunters.length, c.id, pick(s, c.streets)));
   const safe = g.FLOOR.filter((p) => huntersHere(s).every((h) => dist(h.pos, p) > VIEW + 15 && !g.lineOfSight(h.pos, p)));
   s.runner = {
@@ -245,6 +266,11 @@ export function newSim(seed = Date.now() % 1e9): SimState {
   });
   s.cooldown = { tip: 0, leftovers: 0 };
   s.talk = null;
+  s.ping = { next: START + PING.every, warned: false, last: null, decoy: null };
+  s.jokers = [pick(s, JOKERS)];
+  s.draft = null;
+  s.revealUntil = 0;
+  s.blackoutUntil = 0;
   const ed = pick(s, CITY.map((c) => c.id));
   const eg = CITY[ed].grid;
   s.exit = { d: ed, at: pick(s, [eg.nearestWalkable({ x: 4, y: 4 }), eg.nearestWalkable({ x: eg.W - 4, y: 4 }), eg.nearestWalkable({ x: 4, y: eg.H - 4 }), eg.nearestWalkable({ x: eg.W - 4, y: eg.H - 4 })]) };
@@ -444,6 +470,11 @@ function finish(s: SimState, a: Action) {
         s.clues.splice(i, 1);
         r.clues++;
         toast(s, r.clues >= CLUES ? `🧩 All clues! The exit is in ${CITY[s.exit.d].name}.` : `🧩 Clue ${r.clues}/${CLUES}`);
+        if (s.jokers.length < HAND) {
+          const pool = JOKERS.slice().sort(() => rand(s) - 0.5);
+          s.draft = pool.slice(0, 3);
+          toast(s, '🃏 Pick a joker!');
+        } else toast(s, '🃏 Your joker hand is full.');
       }
     }
     if (a.verb === 'leave') {
@@ -661,14 +692,15 @@ function runNpcs(s: SimState, dt: number) {
 const nearestHunter = (s: SimState, p: Pos) => huntersHere(s).sort((a, b) => dist(a.pos, p) - dist(b.pos, p))[0];
 
 // ---------- hunters ----------
-export const noticeRange = (s: SimState) =>
+const dark = (s: SimState) => (s.t < s.blackoutUntil ? 0.5 : 1);
+export const noticeRange = (s: SimState) => dark(s) *
   (outOfCharacter(s) ? VIEW : DISGUISED_RANGE * (1 + DAILY_SHARPEN * (dayOf(s.t) - 1)) * (1 + EMPTY_NOTICE * emptyCount(s))) * (1 + WANTED_BOOST.sight * s.wanted);
 
 function runHunters(s: SimState, dt: number) {
   const r = s.runner, g = grid(s), patrol = district(s).patrol;
   for (const h of huntersHere(s)) {
     const d = dist(h.pos, r.pos);
-    const sees = !runnerHidden(s) && d <= VIEW * (1 + WANTED_BOOST.sight * s.wanted) && g.lineOfSight(h.pos, r.pos);
+    const sees = !runnerHidden(s) && d <= VIEW * dark(s) * (1 + WANTED_BOOST.sight * s.wanted) && g.lineOfSight(h.pos, r.pos);
     const range = noticeRange(s);
     if (sees && d <= range && s.t >= h.blindUntil) {
       const k = outOfCharacter(s) ? SUSPICION.ooc : SUSPICION.disguised;
@@ -750,6 +782,7 @@ export function tick(s: SimState, dt: number) {
   s.t += dt;
   runNeeds(s, dt);
   runLeads(s);
+  runPing(s);
   if (s.travel) {
     if (s.t >= s.travel.arrive) arrive(s);
     return;
@@ -759,6 +792,64 @@ export function tick(s: SimState, dt: number) {
   runNpcs(s, dt);
   runHunters(s, dt);
 }
+
+// ---------- pings and jokers ----------
+export const pingEvery = (s: SimState) => PING.every - PING.perStar * s.wanted;
+function runPing(s: SimState) {
+  const p = s.ping;
+  // A new wanted star brings the next ping closer.
+  p.next = Math.min(p.next, (p.last?.t ?? START) + pingEvery(s));
+  if (!p.warned && s.t >= p.next - PING.warn) { p.warned = true; toast(s, `📡 Ping in ${PING.warn} min: hunters will learn roughly where you are.`); }
+  if (s.t < p.next) return;
+  const r = s.runner;
+  // On a trip the ping hits where you left from; under a roof or in a dumpster it's vaguer.
+  const d = s.travel ? s.travel.from : s.d;
+  const covered = r.sleep?.quality === 'couch' || r.hiding || (!s.travel && grid(s).cellAt(r.pos) === 'i');
+  const R = Math.max(PING.minRadius, PING.radius * (1 - PING.shrinkPerStar * s.wanted)) * (covered ? PING.coveredMul : 1);
+  const truth = p.decoy && p.decoy.d === d ? p.decoy.at : r.pos;
+  const decoyed = !!(p.decoy && p.decoy.d === d);
+  p.decoy = null;
+  const a = rand(s) * Math.PI * 2, k = rand(s) * R * 0.6;
+  const at = CITY[d].grid.nearestWalkable({ x: truth.x + Math.cos(a) * k, y: truth.y + Math.sin(a) * k });
+  p.last = { d, at, r: R, t: s.t };
+  p.next = s.t + pingEvery(s);
+  p.warned = false;
+  const hs = s.hunters.filter((h) => h.district === d && h.mode !== 'chase').sort((x, y) => dist(x.pos, at) - dist(y.pos, at)).slice(0, PING.hunters);
+  for (const h of hs) {
+    h.mode = 'investigate';
+    h.target = CITY[d].grid.nearestWalkable({ x: at.x + (rand(s) - 0.5) * R, y: at.y + (rand(s) - 0.5) * R });
+    h.repathAt = 0;
+    h.giveUpAt = s.t + PING.search;
+  }
+  toast(s, decoyed ? '📡 PING! It points at your decoy. 🎭' : `📡 PING! ${hs.length} hunter${hs.length === 1 ? '' : 's'} heading for the red circle.`);
+}
+export function pickJoker(s: SimState, j: Joker) {
+  if (!s.draft?.includes(j)) return;
+  s.draft = null;
+  if (s.jokers.length < HAND) s.jokers.push(j);
+  toast(s, `🃏 ${JOKER_INFO[j].icon} ${JOKER_INFO[j].name} added to your hand.`);
+}
+export function useJoker(s: SimState, i: number) {
+  const j = s.jokers[i];
+  if (!j || s.travel || s.result) return;
+  const r = s.runner;
+  if (j === 'reveal') { s.revealUntil = s.t + JOKER_TIME.reveal; toast(s, `📡 Hunter positions on screen for ${JOKER_TIME.reveal} min.`); }
+  if (j === 'decoy') { s.ping.decoy = { d: s.d, at: { ...r.pos } }; toast(s, '🎭 Decoy planted here. The next ping will point to it.'); }
+  if (j === 'blackout') { s.blackoutUntil = s.t + JOKER_TIME.blackout; toast(s, `🌑 Blackout! Hunters see half as far for ${JOKER_TIME.blackout} min.`); }
+  if (j === 'smoke') {
+    const chasing = huntersHere(s).filter((h) => h.mode === 'chase');
+    for (const h of chasing) { h.mode = 'patrol'; h.target = null; h.path = []; h.suspicion = 0; h.blindUntil = s.t + LOST_COOLDOWN; }
+    toast(s, chasing.length ? '💨 Smoke! You vanish in the cloud.' : '💨 Smoke drifts away. Nobody was chasing you.');
+  }
+  if (j === 'scan') {
+    const c = s.clues.slice().sort((a, b) => (a.d === s.d ? 0 : 1) - (b.d === s.d ? 0 : 1) || dist(a.at, r.pos) - dist(b.at, r.pos))[0];
+    if (!c) { toast(s, '🔍 No clues left to scan.'); }
+    else { c.hint = { ...c.at }; c.r = 4; toast(s, c.d === s.d ? '🔍 Clue pinpointed nearby.' : `🔍 Clue pinpointed in ${CITY[c.d].name}.`); }
+  }
+  s.jokers.splice(i, 1);
+}
+export const revealing = (s: SimState) => s.t < s.revealUntil;
+export const blackout = (s: SimState) => s.t < s.blackoutUntil;
 
 /** Clues still out there, per district (the city map shows rumours). */
 export const cluesIn = (s: SimState, d: number) => s.clues.filter((c) => c.d === d).length;

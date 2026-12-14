@@ -1,7 +1,7 @@
 // A bot that plays the survival sim like a decent but imperfect human, for balance runs.
 // It only uses what a player can see: tiles in view, its own needs, the clock, and the HUD.
 import {
-  Action, CLUES, Npc, SimState, cluesIn, spotsNear, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, outOfCharacter, queue, tick, START, DAY, SURVIVE_DAYS,
+  Action, CLUES, Npc, SimState, cluesIn, spotsNear, pickJoker, useJoker, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, outOfCharacter, queue, tick, START, DAY, SURVIVE_DAYS,
 } from './sim';
 import { CITY, GATE_CELL, Side } from './city';
 import { Pos, centre, dist } from './world';
@@ -10,10 +10,11 @@ export type Loop =
   | 'copy' | 'drink' | 'bin' | 'askFood' | 'askWater' | 'chat' | 'loyal' | 'couch' | 'roughSleep'
   | 'clue' | 'escape' | 'spotted' | 'questioned' | 'calledIn' | 'flee' | 'refused' | 'wokenByHunter'
   | 'walkTravel' | 'lift' | 'subway' | 'van' | 'tracked'
-  | 'hop' | 'hide' | 'fakeTip' | 'notices' | 'clothes' | 'leftovers' | 'shopTap';
+  | 'hop' | 'hide' | 'fakeTip' | 'notices' | 'clothes' | 'leftovers' | 'shopTap'
+  | 'ping' | 'pingFired' | 'joker';
 const LOOPS: Loop[] = ['copy', 'drink', 'bin', 'askFood', 'askWater', 'chat', 'loyal', 'couch', 'roughSleep', 'clue', 'escape', 'spotted', 'questioned',
   'calledIn', 'flee', 'refused', 'wokenByHunter', 'walkTravel', 'lift', 'subway', 'van', 'tracked',
-  'hop', 'hide', 'fakeTip', 'notices', 'clothes', 'leftovers', 'shopTap'];
+  'hop', 'hide', 'fakeTip', 'notices', 'clothes', 'leftovers', 'shopTap', 'ping', 'pingFired', 'joker'];
 export type RunStats = {
   seed: number; result: 'win' | 'caught' | 'collapsed' | 'timeout'; cause: string; day: number; minutes: number;
   loops: Record<Loop, number>;
@@ -34,7 +35,7 @@ type Mind = {
   rng: number; nextThink: number; seenClues: Map<number, Pos>; goal: string; explore: Pos | null;
   friends: Map<number, number>; // npc id -> successful chats we think we had
   lastSeen: Map<number, { pos: Pos; t: number; alert: boolean }>;
-  district: number; arrivedAt: number; readBoard: boolean;
+  district: number; arrivedAt: number; readBoard: boolean; pingSeen: number;
 };
 
 function r01(m: Mind) {
@@ -98,6 +99,13 @@ function think(s: SimState, m: Mind, stats: RunStats) {
   const v = g.fov(r.pos);
   for (const c of s.clues) if (c.d === d && v.has(g.key(c.at))) m.seenClues.set(g.key(c.at), c.at);
 
+  // Jokers: draft the first offer, and use them when they obviously help.
+  if (s.draft) pickJoker(s, s.draft[0]);
+  const use = (j: string) => { const i = s.jokers.indexOf(j as never); if (i >= 0) { useJoker(s, i); stats.loops.joker++; return true; } return false; };
+  const chasers = huntersHere(s).filter((h) => h.mode === 'chase');
+  if (chasers.some((h) => dist(h.pos, r.pos) < 12)) { if (!use('smoke')) use('blackout'); }
+  const here = s.clues.find((c) => c.d === d && c.r > 4);
+  if (here && !night) use('scan');
   // 1. Danger: run and hide (players react to hunters on screen).
   const { close } = threat(s, m);
   if (close.length && !(r.sleep?.quality === 'couch') && !r.hiding) {
@@ -119,6 +127,24 @@ function think(s: SimState, m: Mind, stats: RunStats) {
   }
   // Climb out of the dumpster once the coast is clear.
   if (r.hiding) { if (!close.length && r01(m) < 0.3) set('out', { kind: 'walk', to: r.pos }); return; }
+  // Pings: plant a decoy and move off when warned; steer clear of the red circle after.
+  if (s.ping.warned && m.pingSeen !== s.ping.next) {
+    m.pingSeen = s.ping.next;
+    use('decoy');
+    use('reveal');
+    // Move off, away from hunters we know about.
+    const hs = [...m.lastSeen.values()].map((h) => h.pos);
+    let best: Pos | null = null, score = -1e9;
+    for (let i = 0; i < 40; i++) {
+      const p = g.FLOOR[Math.floor(r01(m) * g.FLOOR.length)];
+      const dd = dist(p, r.pos);
+      if (dd < 40 || dd > 75) continue;
+      const sc = hs.length ? Math.min(...hs.map((h) => dist(h, p))) : r01(m);
+      if (sc > score) { score = sc; best = p; }
+    }
+    if (best) { stats.loops.ping++; set('dodge', { kind: 'walk', to: best }); return; }
+  }
+  if (busyWith('dodge') && N.thirst > 25 && N.hunger > 20 && N.energy > 15) return;
   if (r.sleep) return; // let sleep run its course
 
   const people = visibleNpcs(s);
@@ -253,12 +279,13 @@ function readToasts(s: SimState, from: number, stats: RunStats) {
     else if (x.includes('new outfit')) L.clothes++;
     else if (x.includes('bag of pastries')) L.leftovers++;
     else if (x.includes('tap in the back')) L.shopTap++;
+    else if (x.startsWith('📡 PING')) L.pingFired++;
   }
 }
 
 export function playRun(seed: number, maxDays = SURVIVE_DAYS + 1, onTick?: (s: SimState, goal: string) => void): RunStats {
   const s = newSim(seed);
-  const m: Mind = { rng: seed ^ 0x9e3779b9, nextThink: 0, seenClues: new Map(), goal: '', explore: null, friends: new Map(), lastSeen: new Map(), district: -1, arrivedAt: 0, readBoard: false };
+  const m: Mind = { rng: seed ^ 0x9e3779b9, nextThink: 0, seenClues: new Map(), goal: '', explore: null, friends: new Map(), lastSeen: new Map(), district: -1, arrivedAt: 0, readBoard: false, pingSeen: 0 };
   const loops = Object.fromEntries(LOOPS.map((k) => [k, 0])) as Record<Loop, number>;
   const stats: RunStats = { seed, result: 'timeout', cause: '', day: 1, minutes: 0, loops, log: [] };
   const end = START + maxDays * DAY + 12 * 60;
