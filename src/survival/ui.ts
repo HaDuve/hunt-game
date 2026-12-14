@@ -6,7 +6,7 @@ import { Cell, Pos, SCALE, centre, dist } from './world';
 import {
   CLUES, LETHAL, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, TRAVEL_MIN, VERB_LABEL,
   Action, Need, NpcVerb, SimState, SpotOption,
-  TIERS, cancel, clock, cluesIn, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, queue, spotsNear, tick,
+  JOKER_INFO, Joker, PING, TIERS, pickJoker, useJoker, cancel, clock, cluesIn, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, queue, spotsNear, tick,
 } from './sim';
 import { Bubble, View, drawWorld, isShop, resetAnims, tileToCell, toCell, toScreen } from './render';
 
@@ -46,6 +46,8 @@ app.innerHTML = `
   <div class="status">
     <div class="glass chip" id="wanted"></div>
     <div class="glass chip" id="clues"></div>
+    <div class="glass chip" id="ping"></div>
+    <div class="jokers" id="jokers"></div>
   </div>
   <div id="toasts" class="toasts"></div>
   <footer class="dock glass" id="dock">
@@ -96,6 +98,13 @@ function renderHud() {
     : `<span>${d.icon}</span><div><b>${d.name}</b><small>${d.blurb}</small></div>`;
   $('wanted').innerHTML = `<span class="stars">${[0, 1, 2].map((i) => `<i class="${i < s.wanted ? 'on' : ''}">★</i>`).join('')}</span>${s.wanted ? 'Wanted' : 'Unknown'}`;
   $('clues').innerHTML = `🧩 <b>${s.runner.clues}</b>/${CLUES}${s.runner.clues >= CLUES ? ` · exit in ${CITY[s.exit.d].name}` : ''}`;
+  // Ping countdown: amber when it's close, red when it just fired.
+  const left = s.ping.next - s.t;
+  const fresh = s.ping.last && s.t - s.ping.last.t < 20;
+  const pc = $('ping');
+  pc.className = `glass chip ping${fresh ? ' fired' : s.ping.warned ? ' soon' : ''}`;
+  pc.innerHTML = fresh ? '📡 <b>PING!</b>' : `📡 <b>${Math.floor(left / 60)}h${String(Math.floor(left % 60)).padStart(2, '0')}</b>`;
+  renderJokers();
   const sp = $('speeds');
   if (!sp.childElementCount)
     ['❚❚', '▶', '▶▶', '▶▶▶'].forEach((label, i) => {
@@ -155,6 +164,50 @@ function hint(): string {
   if (r.clues < CLUES) return 'No clues here. Open 🗺️ to see where they are rumoured';
   if (s.exit.d !== s.d) return `Head to ${CITY[s.exit.d].name}: the exit is there`;
   return exitOpen(s) ? 'The 🚪 exit is open. Go!' : `Hold out until day ${SURVIVE_DAYS + 1}, then take the 🚪 exit`;
+}
+
+// ---------- jokers ----------
+const JOKER_SHORT: Record<Joker, string> = { reveal: 'See all hunters 30 min', decoy: 'Next ping hits a decoy', blackout: 'Hunters half sight 20 min', smoke: 'Ends every chase', scan: 'Pinpoint a clue' };
+let draftShown: unknown = null;
+function renderJokers() {
+  const el = $('jokers');
+  const sig = JSON.stringify([s.jokers, s.draft]);
+  if (el.dataset.sig !== sig) {
+    el.dataset.sig = sig;
+    el.innerHTML = '';
+    s.jokers.forEach((j, i) => {
+      const b = document.createElement('button');
+      b.className = 'glass joker';
+      b.textContent = JOKER_INFO[j].icon;
+      b.title = JOKER_INFO[j].name;
+      b.onclick = (e) => { e.stopPropagation(); jokerMenu(i); };
+      el.appendChild(b);
+    });
+    if (s.draft) {
+      const b = document.createElement('button');
+      b.className = 'glass joker new';
+      b.textContent = '🃏';
+      b.title = 'Pick a joker';
+      b.onclick = (e) => { e.stopPropagation(); draftMenu(); };
+      el.appendChild(b);
+    }
+  }
+  // Offer the draft once, as soon as it appears.
+  if (s.draft && draftShown !== s.draft && !tip && !curMenu()) { draftShown = s.draft; draftMenu(); }
+}
+function jokerMenu(i: number) {
+  const j = s.jokers[i];
+  const info = JOKER_INFO[j];
+  menu = {
+    at: () => s.runner.pos, title: `${info.icon} ${info.name}`, sub: `${info.text} One use.`,
+    items: [{ icon: '✨', label: 'Use now', run: () => useJoker(s, i) }],
+  };
+}
+function draftMenu() {
+  menu = () => s.draft && {
+    at: () => s.runner.pos, title: '🃏 Pick a joker', sub: 'One-time skills. You hold up to 3.',
+    items: s.draft.map((j) => ({ icon: JOKER_INFO[j].icon, label: `${JOKER_INFO[j].name}<small>${JOKER_SHORT[j]}</small>`, run: () => pickJoker(s, j) })),
+  };
 }
 
 // ---------- toasts and bubbles ----------
@@ -407,13 +460,15 @@ const TIPS: Record<string, Tip> = {
   subway: { icon: '🚇', title: 'Subway', text: 'Dodge the fare for a fast ride. When you are wanted, transit logs can give you away.' },
   van: { icon: '🚚', title: 'Delivery van', text: 'Hide between the parcels and end up in a random district.' },
   rumour: { icon: '🧩', title: 'Rumoured clue', text: 'A clue is somewhere inside the yellow circle. Walk around in it until you spot the 🧩.' },
+  ping: { icon: '📡', title: 'Ping incoming', text: `Every ${PING.every / 60}h (sooner when you're wanted) hunters learn roughly where you are and the nearest two come looking. Move away, get under a roof, or plant a 🎭 decoy.` },
+  joker: { icon: '🃏', title: 'Jokers', text: 'One-time skills, top left. Tap one to see what it does and use it. You get to pick a new one after every clue.' },
   clue: { icon: '🧩', title: 'Clue', text: `Tap it to pick it up. Collect ${CLUES} to learn where the exit is.` },
   exit: { icon: '🚪', title: 'The exit', text: `It opens on day ${SURVIVE_DAYS + 1}. Get here then and you are out.` },
 };
 const CELL_TIP: Partial<Record<Cell, string>> = { P: 'park', B: 'bench', b: 'bin', F: 'fountain', C: 'cafe', i: 'shop', f: 'fence', T: 'phone', N: 'board', K: 'clothes', G: 'gate', S: 'subway', V: 'van' };
 /** Tip priority: 1 what can end your run, 2 what keeps you alive, 3 tricks and shortcuts. */
 const TIP_TIER: Record<string, 1 | 2 | 3> = {
-  you: 1, hunter: 1, npc: 1, rumour: 1, clue: 1, exit: 1,
+  you: 1, hunter: 1, npc: 1, ping: 1, joker: 2, rumour: 1, clue: 1, exit: 1,
   fountain: 2, bin: 2, bench: 2, park: 2, shop: 2, cafe: 2,
   door: 3, fence: 3, gate: 3, subway: 3, van: 3, phone: 3, board: 3, clothes: 3,
 };
@@ -440,6 +495,8 @@ function findTip(): { key: string; at: () => Pos } | null {
     return q.x > 30 && q.x < view.w - 30 && q.y > view.top + 30 && q.y < view.bottom - 20;
   };
   const visible = (p: Pos) => vis.has(g.key({ x: Math.round(p.x), y: Math.round(p.y) })) && onScreen(p);
+  if (want('ping') && s.ping.warned) return { key: 'ping', at: () => s.runner.pos };
+  if (want('joker') && s.jokers.length && s.t > s.ping.next - 200) return { key: 'joker', at: () => s.runner.pos };
   if (want('hunter')) { const h = huntersHere(s).find((x) => visible(x.pos)); if (h) return { key: 'hunter', at: () => h.pos }; }
   if (want('clue')) { const c = s.clues.find((x) => x.d === s.d && visible(x.at)); if (c) return { key: 'clue', at: () => c.at }; }
   if (want('exit') && r.clues >= CLUES && s.exit.d === s.d && visible(s.exit.at)) return { key: 'exit', at: () => s.exit.at };

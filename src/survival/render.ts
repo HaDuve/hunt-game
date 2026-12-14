@@ -3,7 +3,7 @@
 // Original art: flat-shaded boxes and simple vector figures, no sprites.
 import { CITY, District, GATE_CELL } from './city';
 import { Cell, Pos, SCALE } from './world';
-import { CLUES, DURATION, MOOD_ICON, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, runnerHidden } from './sim';
+import { CLUES, DURATION, MOOD_ICON, PING, blackout, revealing, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, runnerHidden } from './sim';
 
 /** Camera: `cam` (cell units) is drawn at screen (w/2, cy). `top`/`bottom` are the HUD-free band of the screen. */
 export type View = { w: number; h: number; tw: number; cam: Pos; cy: number; top: number; bottom: number };
@@ -677,6 +677,19 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     ctx.beginPath(); ctx.ellipse(p.x, p.y, (R * v.tw) / Math.SQRT2, (R * th(v)) / Math.SQRT2, 0, 0, 7); ctx.fill(); ctx.stroke();
     ctx.restore();
   }
+  // The last ping: a red circle where hunters think you are.
+  const pg = s.ping.last;
+  if (pg && pg.d === s.d && s.t - pg.t < PING.shown) {
+    const cc = tileToCell(pg.at), p = toScreen(v, cc.x, cc.y);
+    const R = pg.r / SCALE, fade = 1 - (s.t - pg.t) / PING.shown;
+    ctx.save();
+    ctx.setLineDash([8, 6]);
+    ctx.lineDashOffset = now / 50;
+    ctx.strokeStyle = `rgba(255,70,70,${0.95 * fade})`; ctx.lineWidth = 2.5;
+    ctx.fillStyle = `rgba(255,60,60,${0.12 * fade})`;
+    ctx.beginPath(); ctx.ellipse(p.x, p.y, (R * v.tw) / Math.SQRT2, (R * th(v)) / Math.SQRT2, 0, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
   const r = s.runner;
   if (r.path.length) {
     ctx.fillStyle = 'rgba(255,225,77,0.9)';
@@ -723,7 +736,14 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       },
     });
   }
+  const rev = revealing(s);
   for (const h of huntersHere(s)) {
+    if (!seen(h.pos) && rev) {
+      // 📡 joker: hunters out of sight show as red ghosts.
+      const cc = tileToCell(h.pos);
+      overlays.push(() => { const p = toScreen(v, cc.x, cc.y); figure(ctx, v, p, 'hunter', animate(`h${h.id}`, h.pos, 0), hash(h.id, 9, 2), { alpha: 0.55 }); badge(ctx, p.x, p.y - 34 * scale, '📡', 6 * scale, '#ff5a4f'); });
+      continue;
+    }
     if (!seen(h.pos)) continue;
     const a = animate(`h${h.id}`, h.pos, dtMs);
     const cc = tileToCell(a);
@@ -786,6 +806,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     ctx.fillStyle = `rgba(14,22,60,${0.45 * Math.min(1, nightK)})`;
     ctx.fillRect(0, 0, v.w, v.h);
   }
+  if (blackout(s)) { ctx.fillStyle = 'rgba(4,6,18,0.45)'; ctx.fillRect(0, 0, v.w, v.h); }
   // Vision: the world beyond what you can see fades into dusk.
   if (!s.travel) {
     const c = tileToCell(s.runner.pos), p = toScreen(v, c.x, c.y);
@@ -843,6 +864,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   // Edge arrows: things that matter but are off screen (hunters after you, rumoured clues, the exit).
   if (!s.travel) {
     const marks: { p: Pos; icon: string; col: string }[] = [];
+    if (pg && pg.d === s.d && s.t - pg.t < PING.shown) marks.push({ p: pg.at, icon: '📡', col: '#ff5a4f' });
+    if (rev) for (const h of huntersHere(s)) if (!seen(h.pos)) marks.push({ p: h.pos, icon: '🛡️', col: '#ff5a4f' });
     for (const h of huntersHere(s)) if (h.mode !== 'patrol' && seen(h.pos)) marks.push({ p: h.pos, icon: h.mode === 'chase' ? '❗' : '❓', col: h.mode === 'chase' ? '#ff5a4f' : '#ffd646' });
     for (const c of s.clues) if (c.d === s.d) marks.push({ p: c.hint, icon: '🧩', col: '#ffd646' });
     if (r.clues >= CLUES && s.exit.d === s.d) marks.push({ p: s.exit.at, icon: '🚪', col: '#3ddc84' });

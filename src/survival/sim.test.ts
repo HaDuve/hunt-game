@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow } from './sim';
+import { PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow } from './sim';
 import { VIEW, centre, dist } from './world';
 import { CITY, GATE_CELL } from './city';
 const spots = (t: Parameters<typeof CITY[0]['grid']['spots']>[0]) => CITY[0].grid.spots(t);
@@ -234,7 +234,7 @@ describe('survival sim', () => {
     run(s, 10);
     expect(n.pos).toEqual(at);
     // Walking off ends it.
-    s.runner.pos = CITY[0].grid.nearestWalkable({ x: n.pos.x + 40, y: n.pos.y });
+    s.runner.pos = CITY[0].grid.FLOOR.find((p) => dist(p, n.pos) > 30)!;
     run(s, 1);
     expect(s.talk).toBeNull();
   });
@@ -251,5 +251,51 @@ describe('survival sim', () => {
     run(s, 12);
     expect(s.talk).toBeNull();
     expect(n.snubUntil).toBeGreaterThan(s.t);
+  });
+
+  it('a ping warns you, then sends the two nearest hunters to a circle around you; sooner when wanted', () => {
+    const s = newSim(17);
+    s.runner.look = 'local';
+    for (const h of s.hunters.filter((x) => x.district === 0)) { h.pos = CITY[0].grid.nearestWalkable({ x: 4, y: 4 }); h.path = []; }
+    run(s, PING.every - PING.warn + 1);
+    expect(s.ping.warned).toBe(true);
+    expect(s.toasts.some((t) => t.text.includes('Ping in'))).toBe(true);
+    s.runner.pos = { ...s.runner.pos };
+    const at = { ...s.runner.pos };
+    run(s, PING.warn);
+    expect(s.ping.last?.d).toBe(0);
+    expect(dist(s.ping.last!.at, at)).toBeLessThanOrEqual(PING.radius * 0.6 + 2);
+    expect(s.hunters.filter((h) => h.district === 0 && h.mode === 'investigate').length).toBe(PING.hunters);
+    s.wanted = 2;
+    expect(pingEvery(s)).toBe(PING.every - 2 * PING.perStar);
+  });
+
+  it('jokers: a decoy draws the ping, smoke ends chases, the scanner pinpoints a clue, clues offer a draft', () => {
+    const s = newSim(18);
+    calm(s);
+    s.jokers = ['decoy', 'smoke', 'scan'];
+    const spot = { ...s.runner.pos };
+    useJoker(s, 0);
+    s.runner.pos = CITY[0].grid.nearestWalkable({ x: spot.x + 100, y: spot.y });
+    s.ping.next = s.t + 0.5;
+    run(s, 1);
+    expect(dist(s.ping.last!.at, spot)).toBeLessThanOrEqual(PING.radius * 0.6 + 2);
+    const h = newSim(18).hunters[0];
+    h.district = 0; h.mode = 'chase'; h.pos = CITY[0].grid.nearestWalkable({ x: s.runner.pos.x + 20, y: s.runner.pos.y });
+    s.hunters = [h];
+    useJoker(s, 0); // smoke
+    expect(h.mode).toBe('patrol');
+    useJoker(s, 0); // scan
+    expect(s.clues.some((c) => c.r === 4 && dist(c.hint, c.at) === 0)).toBe(true);
+    expect(s.jokers).toEqual([]);
+    // Picking up a clue offers three jokers.
+    const c = s.clues[0];
+    s.d = c.d; s.npcs = s.people[c.d]; s.hunters = [];
+    s.runner.pos = CITY[c.d].grid.nearestWalkable(c.at);
+    queue(s, { kind: 'spot', at: c.at, spot: 'clue', verb: 'pickup' });
+    run(s, 5);
+    expect(s.draft?.length).toBe(3);
+    pickJoker(s, s.draft![1]);
+    expect(s.jokers.length).toBe(1);
   });
 });
