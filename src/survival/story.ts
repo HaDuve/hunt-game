@@ -1,5 +1,6 @@
 // Intro slideshow and the end-of-run debrief (decision 66).
 import { CITY } from './city';
+import * as sfx from './audio';
 import { CLUES, CatchScene, LogEntry, SURVIVE_DAYS, SimState, clock, dayOf, hour } from './sim';
 
 export const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
@@ -89,7 +90,7 @@ export function playIntro(root: HTMLElement, done: () => void) {
   let i = -1, timer = 0, typing = 0, finished = false;
   root.className = 'intro';
   root.style.display = 'flex';
-  root.innerHTML = `<div class="ipanel"><svg viewBox="0 0 360 220" preserveAspectRatio="xMidYMid meet"></svg></div>
+  root.innerHTML = `<i class="ibar t"></i><i class="ibar b"></i><div class="ipanel"><svg viewBox="0 0 360 220" preserveAspectRatio="xMidYMid meet"></svg></div>
     <div class="icap"><small></small><p></p></div>
     <div class="idots">${SLIDES.map(() => '<i></i>').join('')}</div>
     <button class="iskip">Skip ⏭</button>`;
@@ -107,7 +108,14 @@ export function playIntro(root: HTMLElement, done: () => void) {
     if (i >= SLIDES.length) return end();
     const sl = SLIDES[i];
     svg.innerHTML = sl.art;
-    svg.parentElement!.classList.remove('kb'); void (svg.parentElement as HTMLElement).offsetWidth; svg.parentElement!.classList.add('kb');
+    // Hard cut with a glitch, and a sound cue per beat (decision 87).
+    const panel = svg.parentElement as HTMLElement;
+    panel.classList.remove('kb', 'glitch'); root.classList.remove('alarm'); void panel.offsetWidth; panel.classList.add('kb', 'glitch');
+    sfx.glitch();
+    if (i === 1) [0, 1, 2, 3, 4, 5, 6, 7].forEach((k) => setTimeout(() => !finished && sfx.tick(1.4), 300 + k * 260));
+    if (i === 2) { setTimeout(() => { if (finished) return; root.classList.add('alarm'); sfx.alarm(); sfx.buzz([60, 60, 60]); }, 1000); }
+    if (i === 3) { sfx.boom(1); sfx.buzz(60); }
+    if (i === 4) setTimeout(() => !finished && sfx.boom(0.5), 1300);
     tag.textContent = sl.tag;
     dots.forEach((d, j) => d.classList.toggle('on', j <= i));
     let n = 0;
@@ -116,6 +124,7 @@ export function playIntro(root: HTMLElement, done: () => void) {
     typing = window.setInterval(() => {
       n += 1;
       p.textContent = sl.text.slice(0, n);
+      if (n % 3 === 0 && sl.text[n - 1] !== ' ') sfx.tick();
       if (n >= sl.text.length) { clearInterval(typing); typing = 0; timer = window.setTimeout(() => show(i + 1), 2600); }
     }, 28);
     const last = i === SLIDES.length - 1;
