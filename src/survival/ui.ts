@@ -408,7 +408,12 @@ board.addEventListener('click', (e) => {
       at: () => at,
       title: SPOT_TITLE[sp[0].spot],
       items: [
-        ...sp.map((x) => ({ icon: x.label ? x.label.split(' ')[0] : VERB_ICON[x.verb], label: x.label ? x.label.split(' ').slice(1).join(' ') : VERB_LABEL[x.verb], run: () => queue(s, { kind: 'spot', ...x } as Action) })),
+        ...sp.map((x) => ({
+          icon: x.label ? x.label.split(' ')[0] : VERB_ICON[x.verb],
+          label: (x.label ? x.label.split(' ').slice(1).join(' ') : VERB_LABEL[x.verb]) + (x.wait ? ` · ${x.why ?? `⏳ ${x.wait >= 60 ? `${Math.ceil(x.wait / 60)}h` : `${Math.ceil(x.wait)}m`}`}` : ''),
+          locked: !!x.wait,
+          run: () => queue(s, { kind: 'spot', ...x } as Action),
+        })),
         ...(g.walkable(p) ? [{ icon: '👣', label: 'Walk here', run: () => queue(s, { kind: 'walk', to: p }) }] : []),
       ],
     };
