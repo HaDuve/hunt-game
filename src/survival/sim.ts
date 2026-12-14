@@ -23,7 +23,9 @@ export const ESCORT_NOTICE = 0.5;
 export const COUCH_WAKE = 7;
 export const COUCH_NIGHT = 4;
 /** Longest walk home with a host (game minutes); after that they hail a cab for the rest. */
-export const ESCORT_MAX = 30;
+export const ESCORT_MAX = 150;
+/** A host's place is 3–5 city blocks (3×3 cells) from where they offer the couch (decision 75). */
+export const HOME_BLOCKS = [3, 5] as const;
 /** Game minutes you survive with a need at zero. */
 export const LETHAL: Record<Need, number> = { thirst: 6 * 60, hunger: 24 * 60, energy: 48 * 60 };
 /** Walking speed multiplier while a need is at zero (they stack). */
@@ -227,6 +229,8 @@ export type SimState = {
   revealUntil: number;
   /** The last time a hunter spotted you (starts a chase): the UI flashes an alert. */
   spotted: { hunter: number; t: number } | null;
+  /** A night at a host's place: their door (tile) and the house cell you sleep in. */
+  stay: { npc: number; door: Pos; house: Pos; since: number } | null;
   /** Walking home with someone who offered their couch. */
   escort: { npc: number; at: Pos; since: number } | null;
   restockDay: number;
@@ -341,6 +345,7 @@ export function newSim(seed = Date.now() % 1e9): SimState {
   s.revealUntil = 0;
   s.spotted = null;
   s.escort = null;
+  s.stay = null;
   s.restockDay = 0;
   s.log = [];
   s.chase = null;
@@ -412,6 +417,17 @@ function wake(s: SimState, why: string) {
     note(s, 'couch', 'A night on a couch: fully rested');
   }
   s.runner.sleep = null;
+  // Morning at a host's: you both step out of the front door and say goodbye.
+  if (s.stay) {
+    const st = s.stay, host = s.npcs[st.npc], g = grid(s);
+    s.stay = null;
+    s.runner.pos = { ...st.door };
+    host.pos = g.nearestWalkable({ x: st.door.x + 2, y: st.door.y + 1 }); host.path = []; host.idleUntil = s.t + 10;
+    toast(s, why);
+    const bye = pick(s, ['Take care out there!', 'Door\'s always open. Mostly.', 'Good luck, stranger.', 'Stay safe, okay?']);
+    toast(s, `🙂 "${bye}"`, host.pos, { kind: 'npc', id: host.id }, bye);
+    return;
+  }
   if (s.runner.queue[0]?.kind === 'spot' && (s.runner.queue[0] as { verb: string }).verb === 'sleep') s.runner.queue.shift();
   toast(s, why);
 }
@@ -786,6 +802,12 @@ function finish(s: SimState, a: Action) {
   if (a.verb === 'couch') {
     // Walk home together: you look like their guest, so hunters pay you less attention.
     const g = grid(s);
+    // Their place is 3–5 blocks away: pick a home front in that ring (nearest to 4 blocks).
+    const here = cellOf(r.pos), blocks = (p: Pos) => { const c = cellOf(p); return (Math.abs(c.x - here.x) + Math.abs(c.y - here.y)) / 3; };
+    const homes = g.spots('H');
+    const ring = homes.filter((h) => blocks(h) >= HOME_BLOCKS[0] && blocks(h) <= HOME_BLOCKS[1]);
+    const pool = ring.length ? ring : homes.slice().sort((a2, b2) => Math.abs(blocks(a2) - 4) - Math.abs(blocks(b2) - 4)).slice(0, 3);
+    if (pool.length) n.home = pick(s, pool);
     s.escort = { npc: n.id, at: g.nearestWalkable(n.home), since: s.t };
     goTo(g, n, s.escort.at);
     goTo(g, r, s.escort.at);
@@ -805,9 +827,16 @@ function runRunner(s: SimState, dt: number) {
     const cab = s.t - e.since >= ESCORT_MAX;
     if (cab) { const host = s.npcs[e.npc]; host.pos = { ...e.at }; host.path = []; r.pos = { ...e.at }; toast(s, '🚕 "Too far to walk. Let\'s grab a cab."'); }
     if (dist(r.pos, e.at) <= 3) {
+      // Both go in through their front door; the house is the building next to it.
+      const hc = cellOf(e.at), rows = g.rows;
+      const house = [[0, -1], [-1, 0], [1, 0], [0, 1]].map(([dx, dy]) => ({ x: hc.x + dx, y: hc.y + dy })).find((c) => rows[c.y]?.[c.x] === '#') ?? hc;
+      const host = s.npcs[e.npc];
+      host.path = []; host.pos = { ...e.at };
+      s.stay = { npc: e.npc, door: { ...e.at }, house, since: s.t };
       s.escort = null;
       r.path = [];
       r.queue = [];
+      r.pos = { ...e.at };
       r.sleep = { quality: 'couch', since: s.t };
       toast(s, "🛋️ You crash on their couch. Hunters can't see you inside. Stay till morning for a full reset.");
       return;
@@ -910,6 +939,7 @@ function runNpcs(s: SimState, dt: number) {
   for (const n of s.npcs) {
     const cur = s.runner.current?.action;
     if (s.talk?.npc === n.id || (cur?.kind === 'npc' && cur.npc === n.id)) { n.path = []; n.idleUntil = s.t + 5; continue; }
+    if (s.stay?.npc === n.id) continue; // inside with you for the night
     if (s.escort?.npc === n.id) { if (!n.path.length && dist(n.pos, s.escort.at) > 2) goTo(g, n, s.escort.at); step(n, SPEED.npc, dt); continue; }
     const goal = scheduleTarget(n, s.t);
     const there = dist(n.pos, goal) < 6;
