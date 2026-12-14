@@ -138,8 +138,16 @@ function renderHud() {
   const left = s.ping.next - s.t;
   const fresh = s.ping.last && s.t - s.ping.last.t < 20;
   const pc = $('ping');
-  put(pc, 'className', `pill ping${fresh ? ' fired' : s.ping.warned ? ' soon' : ''}`);
-  put(pc, 'innerHTML', fresh ? '📡<b>PING</b>' : `📡<b>${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}</b>`);
+  // A hunter following you here (decision 85) takes over the chip with a red countdown.
+  const tail = !s.travel && s.leads.filter((l) => l.d === s.d).sort((x, y) => x.knownAt - y.knownAt)[0];
+  if (tail) {
+    const m = Math.max(0, tail.knownAt - s.t);
+    put(pc, 'className', 'pill ping fired');
+    put(pc, 'innerHTML', `👣<b>${Math.floor(m)}:${String(Math.floor((m % 1) * 60)).padStart(2, '0')}</b>`);
+  } else {
+    put(pc, 'className', `pill ping${fresh ? ' fired' : s.ping.warned ? ' soon' : ''}`);
+    put(pc, 'innerHTML', fresh ? '📡<b>PING</b>' : `📡<b>${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}</b>`);
+  }
   renderJokers();
   // A fresh draft opens the joker overlay once.
   if (s.draft && draftShown !== s.draft && !tip && !jOpen) { draftShown = s.draft; openJokers(); }
