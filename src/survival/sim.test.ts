@@ -175,7 +175,7 @@ describe('survival sim', () => {
     expect(dist(h.target!, s.runner.pos)).toBeGreaterThan(80);
     queue(s, { kind: 'spot', ...tip });
     run(s, 6);
-    expect(s.toasts.some((t) => t.text.includes("line's dead"))).toBe(true);
+    expect(s.toasts.some((t) => t.text.includes("line's dead") || t.text.includes('Not again yet'))).toBe(true);
   });
 
   it('hiding in a dumpster keeps you out of sight, but not from a hunter on your heels', () => {

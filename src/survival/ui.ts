@@ -91,7 +91,22 @@ function fit() {
 addEventListener('resize', fit);
 /** Zoom steps: each one 1.3× closer, then back out (decision 72). */
 const ZOOMS = [1.4, 1.4 * 1.3, 1.4 * 1.3 * 1.3];
-const tw = () => Math.max(46, Math.min(96, view.w / 6.2)) * ZOOMS[zoom % ZOOMS.length];
+/**
+ * Cinematic zoom (decision 78): a run opens from far out and glides in; when it ends the camera
+ * pushes in close on you before the end screen. Both take ~2.6 s with a smooth ease.
+ */
+const CINE = { start: 0.2, end: 2.4, ms: 2600 };
+let cine: { from: number; to: number; t0: number } | null = null, cineVal = 1, endAt = 0;
+const ease = (t: number) => t * t * (3 - 2 * t);
+function cineZoom(now: number) {
+  if (!cine) return cineVal;
+  const k = Math.min(1, (now - cine.t0) / CINE.ms);
+  cineVal = cine.from + (cine.to - cine.from) * ease(k);
+  if (k >= 1) cine = null;
+  return cineVal;
+}
+const cineIn = () => { cineVal = CINE.start; cine = { from: CINE.start, to: 1, t0: performance.now() }; };
+const tw = () => Math.max(46, Math.min(96, view.w / 6.2)) * ZOOMS[zoom % ZOOMS.length] * cineZoom(performance.now());
 
 // ---------- HUD ----------
 /** Write to the DOM only when the value changed: no style or layout work on quiet frames (decision 74). */
@@ -397,6 +412,8 @@ function npcMenu(id: number) {
     const verbs = npcVerbs(s, n);
     const items: MenuItem[] = verbs.map((verb: NpcVerb) => verb === 'lift'
       ? { icon: VERB_ICON.lift, label: VERB_LABEL.lift, keepOpen: true, run: () => liftMenu(id) }
+      : verb === 'copy' && s.runner.look === n.role
+        ? { icon: VERB_ICON.copy, label: 'Same look already', locked: true, run: () => {} }
       : (verb === 'food' || verb === 'water' || verb === 'couch') && n.stock[verb] <= 0
         ? { icon: VERB_ICON[verb], label: { food: 'No food left', water: 'No drink left', couch: 'No room tonight' }[verb], locked: true, run: () => {} }
         : { icon: VERB_ICON[verb], label: verb === 'chat' && t > 0 ? 'Keep chatting' : `${VERB_LABEL[verb]}${verb === 'food' || verb === 'water' ? ` (${n.stock[verb]})` : ''}`, keepOpen: verb !== 'couch', run: () => queue(s, { kind: 'npc', npc: id, verb }) });
@@ -441,19 +458,25 @@ board.addEventListener('click', (e) => {
   if (!g.inBounds(p)) return;
   const sp = spotsNear(s, p);
   if (sp.length) {
-    const at = sp[0].at;
+    const at = sp[0].at, title = SPOT_TITLE[sp[0].spot], d0 = s.d;
     approach(at);
-    menu = {
-      at: () => at,
-      title: SPOT_TITLE[sp[0].spot],
-      items: [
-        ...sp.map((x) => ({
+    // A live menu (decision 77): it stays open after an action while anything here is still worth doing,
+    // and closes by itself once every option is used up, on cooldown or pointless.
+    menu = () => {
+      if (s.d !== d0 || s.travel) return null;
+      const items: MenuItem[] = spotsNear(s, p).map((x) => {
+        const useless = uselessNow(x.verb);
+        return {
           icon: x.label ? x.label.split(' ')[0] : VERB_ICON[x.verb],
-          label: (x.label ? x.label.split(' ').slice(1).join(' ') : VERB_LABEL[x.verb]) + (x.wait ? ` · ${x.why ?? `⏳ ${x.wait >= 60 ? `${Math.ceil(x.wait / 60)}h` : `${Math.ceil(x.wait)}m`}`}` : ''),
-          locked: !!x.wait,
+          label: (x.label ? x.label.split(' ').slice(1).join(' ') : VERB_LABEL[x.verb]) + (x.wait ? ` · ${x.why ?? `⏳ ${x.wait >= 60 ? `${Math.ceil(x.wait / 60)}h` : `${Math.ceil(x.wait)}m`}`}` : useless ? ` · ${useless}` : ''),
+          locked: !!x.wait || !!useless,
+          keepOpen: !['go', 'leave', 'pickup'].includes(x.verb),
           run: () => queue(s, { kind: 'spot', ...x } as Action),
-        })),
-      ],
+        };
+      });
+      const busyHere = s.runner.queue.some((q) => q.kind === 'spot' && dist(q.at, at) < 6);
+      if (!items.some((i) => !i.locked) && !busyHere) return null;
+      return { at: () => at, title, items };
     };
     return;
   }
@@ -463,10 +486,20 @@ board.addEventListener('click', (e) => {
   }
 });
 
+/** Why an option makes no sense right now (full already, asleep, hiding), or null. */
+function uselessNow(verb: string): string | null {
+  const r = s.runner;
+  if (['drink', 'tap', 'restroom'].includes(verb) && r.needs.thirst >= 99) return 'Not thirsty';
+  if (['search', 'leftovers', 'soup'].includes(verb) && r.needs.hunger >= 99) return 'Not hungry';
+  if (['sleep', 'nap', 'bed'].includes(verb) && r.sleep) return 'Asleep';
+  if (verb === 'hide' && r.hiding) return 'Hiding';
+  return null;
+}
+
 // ---------- cover screens ----------
 let coverKey = '';
 let introSeen = localStorage.getItem('survive.intro') === '1';
-const begin = () => { started = true; speed = 1; };
+const begin = () => { started = true; speed = 1; cineIn(); };
 /** The intro slideshow, then straight into the run (decision 66). */
 function intro() {
   introSeen = true;
@@ -475,7 +508,8 @@ function intro() {
 }
 function renderCover() {
   const c = $('cover');
-  const want = !started ? 'title' : s.result ? 'result' : 'none';
+  // The end screen waits for the closing push-in.
+  const want = !started ? 'title' : s.result && endAt && performance.now() >= endAt ? 'result' : 'none';
   if (want === coverKey) return;
   coverKey = want;
   const show = (html: string, label: string, go: () => void) => {
@@ -503,7 +537,7 @@ function renderCover() {
       <p class="hint">Tap the street to walk. Tap people and things for options.${tipsSeen.size ? ' <button class="replay" id="replay">Replay tips</button>' : ''}${introSeen ? ' <button class="replay" id="intro">▶ Intro</button>' : ''}</p>`,
       'Start', () => (introSeen ? begin() : intro()));
   if (s.result)
-    return show(debrief(s), 'New run', () => { s = newSim(); speed = 1; resetAnims(); bubbles = []; menu = null; mapOpen = false; });
+    return show(debrief(s), 'New run', () => { s = newSim(); speed = 1; resetAnims(); bubbles = []; menu = null; mapOpen = false; endAt = 0; view.cam = tileToCell(s.runner.pos); cineIn(); });
   c.style.display = 'none';
 }
 
@@ -691,6 +725,7 @@ let last = performance.now();
  * 30 fps for normal play, 10 fps when nothing moves (paused, an overlay open, the title or end screen).
  */
 function targetFps(now: number) {
+  if (cine || (s.result && now < endAt)) return 60;
   if (!started || s.result) return 10;
   if ((alert && now < alert.until + 500) || huntersHere(s).some((h) => h.mode === 'chase')) return 60;
   const still = !s.travel && !tip && (speed === 0 || mapOpen || logOpen || jOpen);
@@ -713,7 +748,9 @@ function loop(now: number) {
   const slow = alert && now < alert.until ? 0.5 : 1;
   timeScale += ((tip ? 0 : slow) - timeScale) * Math.min(1, dtMs / 120);
   if (timeScale < 0.01) timeScale = 0;
-  if (started && !s.result) {
+  // The run just ended: close the menus and push the camera in on you before the end screen.
+  if (s.result && !endAt) { endAt = now + CINE.ms + 300; menu = null; mapOpen = logOpen = false; jOpen = false; cine = { from: cineVal, to: CINE.end, t0: now }; }
+  if (started && !s.result && !cine) {
     // Overlays from the dock (map, log, jokers) pause the game while open; a trip on the map keeps playing.
     const overlay = !s.travel && (mapOpen || logOpen || jOpen);
     const mult = overlay ? 0 : s.runner.sleep ? 14 : [0, 1, 2, 4][speed];
