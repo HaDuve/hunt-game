@@ -330,4 +330,46 @@ describe('survival sim', () => {
     run(s, 2);
     expect(s.runner.sleep?.quality).toBe('couch');
   });
+
+  it('people only share what they have; a couch means walking home together, then a full reset by morning', () => {
+    const s = newSim(21);
+    calm(s);
+    const g = CITY[0].grid;
+    s.t = START + 13 * 60; // 21:00
+    const n = s.npcs[2];
+    n.loyal = true; // always says yes
+    n.pos = g.nearestWalkable({ x: s.runner.pos.x + 3, y: s.runner.pos.y }); n.path = [];
+    s.talk = { npc: n.id, patience: 99, last: s.t };
+    n.stock = { food: 0, water: 1, couch: 1 };
+    s.runner.needs = { thirst: 30, hunger: 30, energy: 30 };
+    queue(s, { kind: 'npc', npc: n.id, verb: 'food' });
+    run(s, 10);
+    expect(s.runner.needs.hunger).toBeLessThan(30);
+    expect(s.toasts.some((t) => t.text.includes('no food left'))).toBe(true);
+    queue(s, { kind: 'npc', npc: n.id, verb: 'couch' });
+    run(s, 8);
+    expect(s.escort?.npc).toBe(n.id);
+    expect(n.stock.couch).toBe(0);
+    run(s, 40);
+    expect(s.escort).toBeNull();
+    expect(s.runner.sleep?.quality).toBe('couch');
+    for (let i = 0; i < 14 * 60 && s.runner.sleep; i++) run(s, 1);
+    expect(s.runner.sleep).toBeNull();
+    expect(s.toasts.some((t) => t.text.includes('brand new'))).toBe(true);
+    expect(Math.min(...Object.values(s.runner.needs))).toBeGreaterThan(95);
+  });
+
+  it('a hunter spotting you on the way cancels the couch', () => {
+    const s = newSim(22);
+    const g = CITY[0].grid;
+    s.runner.look = 'hacker';
+    s.escort = { npc: 0, at: g.nearestWalkable(s.npcs[0].home), since: s.t };
+    const h = s.hunters.find((x) => x.district === 0)!;
+    s.hunters = [h];
+    h.pos = g.FLOOR.find((t) => { const d = dist(t, s.runner.pos); return d > 8 && d < 14 && g.lineOfSight(t, s.runner.pos); })!;
+    h.path = []; h.suspicion = 99;
+    run(s, 1);
+    expect(s.escort).toBeNull();
+    expect(s.toasts.some((t) => t.text.includes('couch is off'))).toBe(true);
+  });
 });

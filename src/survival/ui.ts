@@ -133,16 +133,17 @@ function renderHud() {
   // What you're doing right now (tap ✕ to stop).
   const a = r.queue[0];
   const doing = $('doing');
-  const sig = JSON.stringify([a, !!r.sleep, r.hiding, !!s.travel, a ? '' : hint()]);
+  const sig = JSON.stringify([a, !!r.sleep, r.hiding, !!s.travel, !!s.escort, a ? '' : hint()]);
   if (doing.dataset.sig !== sig) {
     doing.dataset.sig = sig;
     doing.innerHTML = '';
     const label = s.travel ? `Travelling to ${CITY[s.travel.to].name}`
+      : s.escort && !a ? 'Walking to their place (keep up!)'
       : r.hiding && !a ? 'Hiding in a dumpster'
       : r.sleep ? (r.sleep.quality === 'couch' ? 'Sleeping on a couch' : 'Sleeping rough')
       : !a ? hint()
       : a.kind === 'walk' ? 'Walking' : a.kind === 'npc' ? `${VERB_LABEL[a.verb]} (${s.npcs[a.npc]?.role ?? ''})` : (a as SpotOption).label ?? VERB_LABEL[a.verb];
-    const icon = s.travel ? '🧭' : r.hiding && !a ? '🫣' : r.sleep ? '💤' : !a ? '👆' : a.kind === 'walk' ? '👣' : VERB_ICON[a.verb];
+    const icon = s.travel ? '🧭' : s.escort && !a ? '🛋️' : r.hiding && !a ? '🫣' : r.sleep ? '💤' : !a ? '👆' : a.kind === 'walk' ? '👣' : VERB_ICON[a.verb];
     doing.innerHTML = `<span class="di">${icon}</span><span class="dl">${label}</span>`;
     doing.classList.toggle('idle', !a && !r.sleep && !r.hiding && !s.travel);
     if ((a || r.sleep || r.hiding) && !s.travel) {
@@ -345,7 +346,9 @@ function npcMenu(id: number) {
     const verbs = npcVerbs(s, n);
     const items: MenuItem[] = verbs.map((verb: NpcVerb) => verb === 'lift'
       ? { icon: VERB_ICON.lift, label: VERB_LABEL.lift, keepOpen: true, run: () => liftMenu(id) }
-      : { icon: VERB_ICON[verb], label: verb === 'chat' && t > 0 ? 'Keep chatting' : VERB_LABEL[verb], keepOpen: verb !== 'couch', run: () => queue(s, { kind: 'npc', npc: id, verb }) });
+      : (verb === 'food' || verb === 'water' || verb === 'couch') && n.stock[verb] <= 0
+        ? { icon: VERB_ICON[verb], label: { food: 'No food left', water: 'No drink left', couch: 'No room tonight' }[verb], locked: true, run: () => {} }
+        : { icon: VERB_ICON[verb], label: verb === 'chat' && t > 0 ? 'Keep chatting' : `${VERB_LABEL[verb]}${verb === 'food' || verb === 'water' ? ` (${n.stock[verb]})` : ''}`, keepOpen: verb !== 'couch', run: () => queue(s, { kind: 'npc', npc: id, verb }) });
     // Show what the next tier would unlock.
     const next = TIERS[t + 1];
     if (next && next.verbs.length) items.push({ icon: '🔒', label: t === 0 ? 'Chat to unlock more' : `${next.name}: ${next.verbs.map((v) => VERB_LABEL[v].replace('Ask for a ', '').replace('Ask for ', '')).join(', ')}`, locked: true, run: () => {} });
