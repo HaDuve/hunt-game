@@ -3,7 +3,8 @@
 import {
   Action, CLUES, Joker, Npc, revealing, SimState, cluesIn, spotsNear, spotWait, SpotVerb, pickJoker, useJoker, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, outOfCharacter, queue, tick, START, DAY, SURVIVE_DAYS,
 } from './sim';
-import { CITY, GATE_CELL, Side } from './city';
+import { CITY, District, GATE_CELL, Side } from './city';
+import { RunSetup } from './meta';
 import { Pos, centre, dist } from './world';
 
 export type Loop =
@@ -26,18 +27,23 @@ export type RunStats = {
   log: string[];
 };
 
-const FOUNTAINS = CITY.map((c) => c.grid.spots('F'));
-const BINS = CITY.map((c) => c.grid.spots('b'));
-const BENCHES = CITY.map((c) => c.grid.spots('B'));
-const BEDS = CITY.map((c) => [...c.grid.spots('B'), ...c.grid.spots('P')]);
-const PHONES = CITY.map((c) => c.grid.spots('T'));
-const BOARDS = CITY.map((c) => c.grid.spots('N'));
-const SHOPS = CITY.map((c) => c.grid.spots('i'));
-const CAFES_IN = CITY.map((c) => c.grid.spots('c'));
-const SHELTERS = CITY.map((c) => c.grid.spots('z'));
-const LAUNDRIES = CITY.map((c) => c.grid.spots('l'));
-const CAFES = CITY.map((c) => c.grid.spots('C'));
-const FENCES = CITY.map((c) => c.grid.cells('f'));
+/** Per-district spot lists, cached per layout (the city is rebuilt every run). */
+const per = (f: (c: District) => Pos[]): Pos[][] => {
+  const m = new Map<object, Pos[]>();
+  return new Proxy([] as Pos[][], { get: (_, k) => { const c = CITY[Number(k)]; let v = m.get(c.grid); if (!v) { v = f(c); m.set(c.grid, v); } return v; } });
+};
+const FOUNTAINS = per((c) => c.grid.spots('F'));
+const BINS = per((c) => c.grid.spots('b'));
+const BENCHES = per((c) => c.grid.spots('B'));
+const BEDS = per((c) => [...c.grid.spots('B'), ...c.grid.spots('P')]);
+const PHONES = per((c) => c.grid.spots('T'));
+const BOARDS = per((c) => c.grid.spots('N'));
+const SHOPS = per((c) => c.grid.spots('i'));
+const CAFES_IN = per((c) => c.grid.spots('c'));
+const SHELTERS = per((c) => c.grid.spots('z'));
+const LAUNDRIES = per((c) => c.grid.spots('l'));
+const CAFES = per((c) => c.grid.spots('C'));
+const FENCES = per((c) => c.grid.cells('f'));
 
 type Mind = {
   rng: number; nextThink: number; seenClues: Map<number, Pos>; goal: string; explore: Pos | null;
@@ -348,8 +354,8 @@ function countToast(text: string, L: Record<Loop, number>) {
   }
 }
 
-export function playRun(seed: number, maxDays = SURVIVE_DAYS + 1, onTick?: (s: SimState, goal: string) => void, force?: Joker | 'none'): RunStats {
-  const s = newSim(seed);
+export function playRun(seed: number, maxDays = SURVIVE_DAYS + 1, onTick?: (s: SimState, goal: string) => void, force?: Joker | 'none', setup?: RunSetup): RunStats {
+  const s = newSim(seed, setup);
   if (force) s.jokers = force === 'none' ? [] : [force];
   const m: Mind = { rng: seed ^ 0x9e3779b9, nextThink: 0, seenClues: new Map(), goal: '', explore: null, friends: new Map(), lastSeen: new Map(), district: -1, arrivedAt: 0, readBoard: false, pingSeen: 0, force, granted: -1e9 };
   const loops = Object.fromEntries(LOOPS.map((k) => [k, 0])) as Record<Loop, number>;

@@ -1,0 +1,93 @@
+import { describe, expect, it } from 'vitest';
+import { CITY, KINDS, ROADS } from './city';
+import { claim, newMeta, planRun, rewards, settle, RunSummary } from './meta';
+import { newSim, pingEvery, PING, handSize } from './sim';
+
+const sum = (o: Partial<RunSummary> = {}): RunSummary => ({ kind: 'caught', cause: 'ping', start: 'oldtown', catcher: { name: 'Vex', app: { skin: 1, hair: 2, len: 1, beard: false }, nemesis: false }, nemesisInPlay: false, loyal: [], ...o });
+
+describe('meta-progression', () => {
+  it('never starts in one of the last three start districts', () => {
+    const m = { ...newMeta(), unlocked: KINDS.map((k) => k.key) };
+    for (let i = 0; i < 40; i++) {
+      const p = planRun(m, 1000 + i * 31);
+      const start = p.keys[p.start];
+      expect(m.starts.slice(0, 3)).not.toContain(start);
+      expect(new Set(p.keys).size).toBe(4);
+      m.starts = [start, ...m.starts].slice(0, 3);
+    }
+  });
+  it('wires every run as one connected city, all seven kinds playable', () => {
+    const m = { ...newMeta(), unlocked: KINDS.map((k) => k.key) };
+    const seen = new Set<string>();
+    for (let i = 0; i < 30; i++) {
+      const p = planRun(m, 77 + i * 13);
+      const s = newSim(5 + i, p);
+      p.keys.forEach((k) => seen.add(k));
+      expect(s.d).toBe(p.start);
+      expect(ROADS.length).toBe(5);
+      for (const d of CITY) {
+        expect(d.key).toBe(p.keys[d.id]);
+        expect(d.grid.spots('F').length + d.grid.spots('i').length).toBeGreaterThan(0);
+        for (const to of Object.values(d.gates)) expect(Object.values(CITY[to!].gates)).toContain(d.id);
+      }
+    }
+    expect(seen.size).toBe(KINDS.length);
+  });
+  it('puts a new district into the next run', () => {
+    const m = newMeta();
+    claim(m, { kind: 'district', key: 'campus' });
+    for (let i = 0; i < 10; i++) expect(planRun(m, i).keys).toContain('campus');
+  });
+  it('turns your catcher into a nemesis, promotes them, and retires them when you escape', () => {
+    const m = newMeta();
+    const a = settle(m, sum(), 1);
+    expect(a.nemesis?.kind).toBe('new');
+    expect(m.nemesis?.traits).toEqual(['bloodhound']);
+    const b = settle(m, sum({ cause: 'outrun', catcher: { ...sum().catcher!, nemesis: true } }), 2);
+    expect(b.nemesis?.kind).toBe('promoted');
+    expect(m.nemesis?.rank).toBe(1);
+    expect(m.nemesis?.traits).toEqual(['bloodhound', 'sprinter']);
+    const c = settle(m, sum({ kind: 'win', cause: null, catcher: null, nemesisInPlay: true }), 3);
+    expect(c.nemesis?.kind).toBe('beaten');
+    expect(m.nemesis).toBeNull();
+    expect(m.offer?.picks).toBe(2);
+  });
+  it('offers the perk that answers your catch, plus a district', () => {
+    const m = newMeta();
+    const cards = rewards(m, sum({ cause: 'hacker' }), () => 0.3);
+    expect(cards[0]).toMatchObject({ kind: 'perk', key: 'gobag' });
+    expect(cards.some((c) => c.kind === 'district')).toBe(true);
+    settle(m, sum({ cause: 'hacker' }), 4);
+    claim(m, m.offer!.cards[0]);
+    expect(m.perks).toContain('gobag');
+    expect(m.offer).toBeNull();
+  });
+  it('keeps loyal people as contacts who are loyal from the start next run', () => {
+    const m = newMeta();
+    settle(m, sum({ loyal: [{ name: 'Mara', role: 'local', app: { skin: 0, hair: 0, len: 2, beard: false }, key: 'oldtown', since: 1 }] }), 5);
+    const p = { ...planRun(m, 9), keys: ['oldtown', 'downtown', 'harbor', 'riverside'] as const };
+    const s = newSim(9, { ...p, keys: [...p.keys], contacts: m.contacts });
+    const mara = s.people[0].find((n) => n.contact)!;
+    expect(mara.name).toBe('Mara');
+    expect(mara.loyal).toBe(true);
+  });
+  it('applies perks at the start of a run', () => {
+    const base = newSim(3);
+    const s = newSim(3, { ...base.setup, perks: ['bottle', 'burner', 'gobag', 'jammer', 'pockets'] });
+    expect(s.runner.needs).toEqual({ thirst: 100, hunger: 100, energy: 100 });
+    expect(s.jokers.length).toBe(base.jokers.length + 1);
+    expect(s.runner.look).not.toBe('hacker');
+    expect(pingEvery(s)).toBe(PING.every + 45);
+    expect(handSize(s)).toBe(4);
+  });
+  it('places your nemesis in the planned district with their face', () => {
+    const m = newMeta();
+    settle(m, sum(), 1);
+    const p = planRun(m, 11);
+    const s = newSim(11, p);
+    const h = s.hunters.find((x) => x.nemesis)!;
+    expect(h.district).toBe(p.nemesisAt);
+    expect(h.name).toBe('Vex');
+    expect(p.nemesisAt).not.toBe(p.start);
+  });
+});

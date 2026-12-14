@@ -1,0 +1,202 @@
+// Meta-progression (decisions 79–84): what carries over between runs.
+// Pure data and rules, no DOM: the UI loads and saves the Meta object.
+import { DistrictKey, KINDS, Role, STARTER } from './city';
+
+// ---------- looks ----------
+/** How a person looks: indices into the renderer's palettes, plus hair length. */
+export type Appearance = { skin: number; hair: number; len: 0 | 1 | 2 | 3; beard: boolean };
+export const SKIN_N = 6, HAIR_N = 8;
+export const HAIR_LEN = ['shaved', 'short', 'shoulder-length', 'long'] as const;
+export const HAIR_NAME = ['black', 'brown', 'blond', 'jet-black', 'grey', 'auburn', 'platinum', 'red'] as const;
+export const randomLook = (r: () => number): Appearance => ({
+  skin: Math.floor(r() * SKIN_N), hair: Math.floor(r() * HAIR_N), len: Math.floor(r() * 4) as Appearance['len'], beard: r() < 0.25,
+});
+const FIRST = ['Mara', 'Jonas', 'Ines', 'Kofi', 'Lena', 'Tariq', 'Yuki', 'Bram', 'Noor', 'Emil', 'Zara', 'Otto', 'Priya', 'Lucas', 'Aiko', 'Mateo', 'Sana', 'Felix', 'Rosa', 'Idris', 'Hana', 'Theo', 'Amaru', 'Greta'];
+const HUNTER = ['Vex', 'Kane', 'Moss', 'Rook', 'Slate', 'Dray', 'Holt', 'Crane', 'Voss', 'Pike', 'Mercer', 'Lark', 'Shaw', 'Brandt', 'Quill', 'Ash'];
+export const personName = (r: () => number) => FIRST[Math.floor(r() * FIRST.length)];
+export const hunterName = (r: () => number) => HUNTER[Math.floor(r() * HUNTER.length)];
+
+// ---------- perks ----------
+export type PerkKey = 'bottle' | 'burner' | 'gobag' | 'pockets' | 'streetsmarts' | 'lightfeet' | 'jammer' | 'transit';
+export const PERKS: Record<PerkKey, { icon: string; name: string; text: string }> = {
+  bottle: { icon: '🧴', name: 'Packed lunch', text: 'Start the run with every need full.' },
+  burner: { icon: '📱', name: 'Burner phone', text: 'Start with one extra joker.' },
+  gobag: { icon: '🎒', name: 'Go-bag', text: 'Start already changed into a local\'s clothes.' },
+  pockets: { icon: '👖', name: 'Deep pockets', text: 'Hold 4 jokers instead of 3.' },
+  streetsmarts: { icon: '🧠', name: 'Street smarts', text: 'Odd things you do stay odd for a third less time.' },
+  lightfeet: { icon: '👟', name: 'Light feet', text: 'Walk and run 6% faster.' },
+  jammer: { icon: '📶', name: 'Signal jammer', text: 'Pings come 45 minutes later.' },
+  transit: { icon: '🎫', name: 'Transit pass', text: 'Metro and vans never look odd, and leave no trace.' },
+};
+export const STARTER_PERKS: PerkKey[] = ['bottle', 'burner'];
+/** What a catch teaches you: the perk that answers it (decision 81). */
+export const SCAR: Record<string, PerkKey> = {
+  hacker: 'gobag', redhanded: 'streetsmarts', dumpster: 'streetsmarts', ping: 'jammer', wanted: 'jammer',
+  outrun: 'lightfeet', slow: 'lightfeet', surrounded: 'lightfeet', asleep: 'bottle', ratted: 'transit', traced: 'transit',
+  luck: 'pockets', collapsed: 'bottle',
+};
+
+// ---------- nemesis ----------
+export type Trait = 'eagle' | 'nightowl' | 'bloodhound' | 'sprinter';
+export const TRAITS: Record<Trait, { icon: string; name: string; text: string }> = {
+  eagle: { icon: '🦅', name: 'Eagle eye', text: 'Sees through disguises from a third further away.' },
+  nightowl: { icon: '🦉', name: 'Night owl', text: 'Sees 40% further between 22:00 and 06:00.' },
+  bloodhound: { icon: '🐕', name: 'Bloodhound', text: 'Always answers pings, and searches 25% faster.' },
+  sprinter: { icon: '⚡', name: 'Sprinter', text: 'Runs 12% faster in a chase.' },
+};
+/** The trait a hunter learns from how they caught you: they get better at exactly that (decision 80). */
+export const LEARNS: Record<string, Trait> = {
+  hacker: 'eagle', redhanded: 'eagle', dumpster: 'eagle', luck: 'eagle', asleep: 'nightowl',
+  ping: 'bloodhound', ratted: 'bloodhound', traced: 'bloodhound', wanted: 'bloodhound',
+  outrun: 'sprinter', slow: 'sprinter', surrounded: 'sprinter',
+};
+export const RANKS = ['Rookie', 'Agent', 'Veteran', 'Legend'] as const;
+export type NemesisRec = { name: string; app: Appearance; rank: number; traits: Trait[]; caught: number; since: number };
+
+// ---------- contacts ----------
+/** Someone who became loyal: they remember you in later runs (decision 82). */
+export type ContactRec = { name: string; role: Role; app: Appearance; key: DistrictKey; since: number };
+export const MAX_CONTACTS = 4;
+
+// ---------- the save ----------
+export type Reward =
+  | { kind: 'district'; key: DistrictKey; why?: string }
+  | { kind: 'perk'; key: PerkKey; why?: string }
+  | { kind: 'slot'; why?: string };
+export type Meta = {
+  v: 1; runs: number; wins: number;
+  unlocked: DistrictKey[]; perks: PerkKey[]; slots: number; loadout: PerkKey[];
+  /** Start districts of the last runs, newest first. */
+  starts: DistrictKey[];
+  /** A district unlocked last time is guaranteed in the next run. */
+  fresh: DistrictKey | null;
+  nemesis: NemesisRec | null; contacts: ContactRec[];
+  /** Rewards on offer and how many to pick (survives a reload between runs). */
+  offer: { cards: Reward[]; picks: number } | null;
+};
+export const newMeta = (): Meta => ({
+  v: 1, runs: 0, wins: 0, unlocked: [...STARTER], perks: [...STARTER_PERKS], slots: 2, loadout: [...STARTER_PERKS],
+  starts: [], fresh: null, nemesis: null, contacts: [], offer: null,
+});
+export function parseMeta(raw: string | null): Meta {
+  try {
+    const m = raw ? (JSON.parse(raw) as Meta) : null;
+    if (m && m.v === 1 && Array.isArray(m.unlocked)) return { ...newMeta(), ...m };
+  } catch { /* corrupt save: start over */ }
+  return newMeta();
+}
+
+// ---------- planning a run ----------
+export const RUN_DISTRICTS = 4;
+export type RunSetup = {
+  run: number; keys: DistrictKey[]; mirror: boolean;
+  /** Slot (index into keys) you start in. */
+  start: number;
+  perks: PerkKey[]; nemesis: NemesisRec | null;
+  /** Slot the nemesis patrols. */
+  nemesisAt: number;
+  contacts: ContactRec[];
+};
+export const rngOf = (seed: number) => {
+  let s = seed >>> 0;
+  return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+};
+const shuffle = <T>(xs: T[], r: () => number) => { const a = [...xs]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+/** Pick this run's four districts, their places on the map, where you start, and where your nemesis waits. */
+export function planRun(m: Meta, seed: number): RunSetup {
+  const r = rngOf(seed);
+  // Start: never one of the last three starts (decision 79), and preferably the new district.
+  const recent = m.starts.slice(0, 3);
+  const open = m.unlocked.filter((k) => !recent.includes(k));
+  const startKey = shuffle(open.length ? open : m.unlocked, r)[0];
+  const rest = shuffle(m.unlocked.filter((k) => k !== startKey), r);
+  if (m.fresh && m.fresh !== startKey) { rest.splice(rest.indexOf(m.fresh), 1); rest.unshift(m.fresh); }
+  const keys = shuffle([startKey, ...rest.slice(0, RUN_DISTRICTS - 1)], r);
+  const start = keys.indexOf(startKey);
+  const others = keys.map((_, i) => i).filter((i) => i !== start);
+  return {
+    run: m.runs + 1, keys, mirror: r() < 0.5, start,
+    perks: m.loadout.filter((p) => m.perks.includes(p)).slice(0, m.slots),
+    nemesis: m.nemesis, nemesisAt: others[Math.floor(r() * others.length)],
+    contacts: m.contacts.filter((c) => keys.includes(c.key)),
+  };
+}
+
+// ---------- after a run ----------
+export type RunSummary = {
+  kind: 'win' | 'caught' | 'collapsed';
+  /** Main reason for the catch (story.ts factor key). */
+  cause: string | null;
+  start: DistrictKey;
+  /** The hunter who caught you, if any. */
+  catcher: { name: string; app: Appearance; nemesis: boolean } | null;
+  /** Your nemesis was in the city this run. */
+  nemesisInPlay: boolean;
+  /** People who became loyal this run. */
+  loyal: ContactRec[];
+};
+export type Settled = {
+  /** What happened to your nemesis. */
+  nemesis: { kind: 'new' | 'promoted' | 'replaced' | 'beaten'; rec: NemesisRec; old?: NemesisRec; learned?: Trait } | null;
+  contacts: ContactRec[];
+};
+
+/** Close a run: update nemesis and contacts, and put the unlock cards on the table. */
+export function settle(m: Meta, sum: RunSummary, seed: number): Settled {
+  const r = rngOf(seed ^ 0x5bd1e995);
+  m.runs += 1;
+  if (sum.kind === 'win') m.wins += 1;
+  m.starts = [sum.start, ...m.starts].slice(0, 3);
+  m.fresh = null;
+  let nem: Settled['nemesis'] = null;
+  const learned = sum.cause ? LEARNS[sum.cause] : undefined;
+  if (sum.kind === 'caught' && sum.catcher) {
+    if (sum.catcher.nemesis && m.nemesis) {
+      const n = m.nemesis;
+      n.caught += 1;
+      n.rank = Math.min(RANKS.length - 1, n.rank + 1);
+      const t = learned && !n.traits.includes(learned) ? learned : (Object.keys(TRAITS) as Trait[]).find((k) => !n.traits.includes(k));
+      if (t) n.traits.push(t);
+      nem = { kind: 'promoted', rec: n, learned: t };
+    } else {
+      const rec: NemesisRec = { name: sum.catcher.name, app: sum.catcher.app, rank: 0, traits: [learned ?? 'eagle'], caught: 1, since: m.runs };
+      nem = { kind: m.nemesis ? 'replaced' : 'new', rec, old: m.nemesis ?? undefined, learned: rec.traits[0] };
+      m.nemesis = rec;
+    }
+  } else if (sum.kind === 'win' && sum.nemesisInPlay && m.nemesis) {
+    nem = { kind: 'beaten', rec: m.nemesis };
+    m.nemesis = null;
+  }
+  // Contacts: newest first, one per name and district.
+  const fresh = sum.loyal.filter((c) => !m.contacts.some((o) => o.name === c.name && o.key === c.key));
+  m.contacts = [...fresh, ...m.contacts].slice(0, MAX_CONTACTS);
+  m.offer = { cards: rewards(m, sum, r), picks: nem?.kind === 'beaten' ? 2 : 1 };
+  return { nemesis: nem, contacts: fresh };
+}
+
+/** Up to three cards: the perk this run taught you, a new district, another perk (or a third slot). */
+export function rewards(m: Meta, sum: RunSummary, r: () => number = Math.random): Reward[] {
+  const cards: Reward[] = [];
+  const scar = SCAR[sum.kind === 'collapsed' ? 'collapsed' : sum.cause ?? ''];
+  if (sum.kind !== 'win' && scar && !m.perks.includes(scar)) cards.push({ kind: 'perk', key: scar, why: 'Learned the hard way' });
+  const lockedD = KINDS.map((k) => k.key).filter((k) => !m.unlocked.includes(k));
+  if (lockedD.length) cards.push({ kind: 'district', key: lockedD[Math.floor(r() * lockedD.length)], why: 'New district' });
+  const lockedP = shuffle((Object.keys(PERKS) as PerkKey[]).filter((k) => !m.perks.includes(k) && !cards.some((c) => c.kind === 'perk' && c.key === k)), r);
+  if (m.slots < 3 && m.runs >= 3 && cards.length < 3) cards.push({ kind: 'slot', why: 'Carry more' });
+  while (cards.length < 3 && lockedP.length) cards.push({ kind: 'perk', key: lockedP.shift()!, why: 'New perk' });
+  return cards;
+}
+export function claim(m: Meta, c: Reward) {
+  if (c.kind === 'district' && !m.unlocked.includes(c.key)) { m.unlocked.push(c.key); m.fresh = c.key; }
+  if (c.kind === 'perk' && !m.perks.includes(c.key)) { m.perks.push(c.key); if (m.loadout.length < m.slots) m.loadout.push(c.key); }
+  if (c.kind === 'slot') m.slots = 3;
+  if (!m.offer) return;
+  m.offer.cards = m.offer.cards.filter((x) => x !== c);
+  m.offer.picks -= 1;
+  if (m.offer.picks <= 0 || !m.offer.cards.length) m.offer = null;
+}
+export const rewardInfo = (c: Reward): { icon: string; name: string; text: string; tag: string } =>
+  c.kind === 'district' ? { icon: KINDS.find((k) => k.key === c.key)!.icon, name: KINDS.find((k) => k.key === c.key)!.name, text: KINDS.find((k) => k.key === c.key)!.edge, tag: 'District' }
+    : c.kind === 'perk' ? { ...PERKS[c.key], tag: 'Perk' }
+      : { icon: '➕', name: 'Third perk slot', text: 'Bring three perks into every run.', tag: 'Upgrade' };

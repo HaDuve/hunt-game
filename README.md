@@ -2,7 +2,7 @@
 
 > One-page vision. Living doc, updated after each grilling/playtest. Full decision log: [docs/decisions.md](docs/decisions.md).
 
-## Current direction (pivot, decisions 20–78): Sims-inspired survival
+## Current direction (pivot, decisions 20–84): Sims-inspired survival
 Single-player. You're a hacker on the run in a city of districts. **Survive 4 days**, find **3 clue items** that reveal the exit, then escape.
 
 | Pillar | How |
@@ -11,7 +11,7 @@ Single-player. You're a hacker on the run in a city of districts. **Survive 4 da
 | People | NPCs follow daily schedules and show a mood (🙂 😐 ⏳ 😴 🤨 😠 😍). Ask them for food, water, a couch, or copy their look. They remember you, and hunters question them |
 | Hiding | 🛡️ AI hunters fill a suspicion meter when they see you. A disguise shrinks the range, acting out of character (bins, sleeping outside, hacker look) resets it to full. Wanted ★ rises when spotted |
 | Time | Real time with pause and 1×/2×/4×; sleep skips ahead until you wake or a hunter finds you |
-| World | Four districts (Old Town, Downtown, Harbor, Riverside) linked on the city map by roads, metro, lifts and delivery vans. Trips leave no trace unless a hunter sees you go, a lift driver talks, or wanted ★★+ shows up in metro logs |
+| World | Four of seven districts per run (Old Town, Downtown, Harbor, Riverside, plus unlockable Market, Campus, Central Station), arranged at random and linked on the city map by roads, metro, lifts and delivery vans. Trips leave no trace unless a hunter sees you go, a lift driver talks, or wanted ★★+ shows up in metro logs |
 | Look | Isometric pseudo-3D in our own flat-shaded style, animated people, speech bubbles, see-through buildings in front of you, glass HUD and radial menu |
 | Places | Indoor shop, café, laundromat, library and night shelter with people inside (roof lifts when you enter), fenced gardens, hop-able fences, doors/gates that block sight |
 | Interactables | Fountain, bin (search or hide), bench, park, café leftovers, shop tap, phone booth fake tip, notice board, clothes bin, roads, metro, vans |
@@ -21,7 +21,8 @@ Single-player. You're a hacker on the run in a city of districts. **Survive 4 da
 | File | What |
 |---|---|
 | `world.ts` | Grid geometry per district: pathing, line of sight, field of view |
-| `city.ts` | The four districts, block templates, gates, metro, vans |
+| `city.ts` | The seven district kinds, block templates, per-run wiring (gates, roads, metro, vans) |
+| `meta.ts` | Meta-progression: run planning, perks, nemesis, contacts, unlocks (decisions 79–84) |
 | `sim.ts` | Rules: needs, NPC schedules and moods, hunters, travel and traces. Pure TS, no DOM |
 | `render.ts` | Isometric canvas renderer |
 | `ui.ts` | HUD, choice sheet, city map, first-time tips, input, loop |

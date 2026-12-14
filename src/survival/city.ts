@@ -1,5 +1,5 @@
-// The city: four districts built from block templates, linked by gates, subway and vans.
-// Layouts are fixed (seeded), so players can learn the city.
+// The city: four of seven districts per run, built from block templates, linked by gates, subway and vans.
+// Each district's layout is fixed (seeded by kind), so players can learn it; which four and where changes per run.
 import { Cell, Grid, Pos, SCALE, centre } from './world';
 
 /** Cells per district side: streets every 4th row/column, 3×3 cell blocks between them. */
@@ -31,41 +31,65 @@ const T: Record<string, string[][]> = {
 };
 
 export type Side = 'N' | 'E' | 'S' | 'W';
+export type Role = 'worker' | 'cleaner' | 'visitor' | 'local';
+export type DistrictKey = 'oldtown' | 'downtown' | 'harbor' | 'riverside' | 'market' | 'campus' | 'station';
+/** A kind of district (decision 79): seven exist, four are played each run, wired up at random. */
 export type DistrictDef = {
-  id: number; name: string; icon: string; blurb: string;
+  key: DistrictKey; kind: number; name: string; icon: string; blurb: string;
+  /** What this district is good for, one line for the briefing and the unlock card. */
+  edge: string;
   /** Block template counts (padded with solid blocks). */
   mix: Record<string, number>;
-  gates: Partial<Record<Side, number>>;
-  /** Position on the city map, 0..1. */
-  map: Pos;
-  roles: ('worker' | 'cleaner' | 'visitor' | 'local')[];
+  roles: Role[];
 };
 
-export const DISTRICT_DEFS: DistrictDef[] = [
+export const KINDS: DistrictDef[] = [
   {
-    id: 0, name: 'Old Town', icon: '🏘️', blurb: 'Homes, cafés, friendly locals', map: { x: 0.32, y: 0.5 },
+    key: 'oldtown', kind: 0, name: 'Old Town', icon: '🏘️', blurb: 'Homes, cafés, friendly locals', edge: 'Friendly faces: couches and food',
     mix: { homes: 9, cafe: 3, park: 2, fountainPark: 1, plaza: 1, alley: 2, station: 1, office: 1, shop: 2, garden: 2, alleyFence: 2, plaza2: 1, cafeIn: 2, laundromat: 1, library: 1, shelter: 1 },
-    gates: { N: 1, E: 2, S: 3 },
     roles: ['local', 'local', 'local', 'local', 'local', 'local', 'visitor', 'visitor', 'visitor', 'worker', 'worker', 'worker', 'cleaner', 'cleaner', 'local', 'visitor', 'worker', 'local'],
   },
   {
-    id: 1, name: 'Downtown', icon: '🏙️', blurb: 'Offices, busy workers, plazas', map: { x: 0.58, y: 0.18 },
+    key: 'downtown', kind: 1, name: 'Downtown', icon: '🏙️', blurb: 'Offices, busy workers, plazas', edge: 'Crowds to vanish in, vans out',
     mix: { office: 10, cafe: 3, plaza: 1, alley: 2, station: 1, vanBay: 1, park: 1, homes: 1, shop: 2, garden: 1, alleyFence: 2, plaza2: 1, cafeIn: 2, laundromat: 1, library: 2, shelter: 1 },
-    gates: { S: 0, E: 2 },
     roles: ['worker', 'worker', 'worker', 'worker', 'worker', 'worker', 'worker', 'worker', 'cleaner', 'cleaner', 'cleaner', 'visitor', 'visitor', 'visitor', 'local', 'local', 'worker', 'worker'],
   },
   {
-    id: 2, name: 'Harbor', icon: '⚓', blurb: 'Warehouses, delivery vans, few eyes', map: { x: 0.78, y: 0.55 },
+    key: 'harbor', kind: 2, name: 'Harbor', icon: '⚓', blurb: 'Warehouses, delivery vans, few eyes', edge: 'Few eyes, many vans',
     mix: { ware: 8, vanBay: 2, alley: 3, homes: 3, cafe: 2, station: 1, plaza: 1, park: 1, shop: 2, garden: 1, alleyFence: 2, plaza2: 1, cafeIn: 1, laundromat: 2, library: 1, shelter: 2 },
-    gates: { W: 0, N: 1, S: 3 },
     roles: ['worker', 'worker', 'worker', 'worker', 'worker', 'worker', 'cleaner', 'cleaner', 'local', 'local', 'local', 'visitor', 'worker', 'worker'],
   },
   {
-    id: 3, name: 'Riverside', icon: '🌳', blurb: 'Big parks, benches, fountains', map: { x: 0.42, y: 0.84 },
+    key: 'riverside', kind: 3, name: 'Riverside', icon: '🌳', blurb: 'Big parks, benches, fountains', edge: 'Water everywhere, hidden benches',
     mix: { park: 10, fountainPark: 2, homes: 5, cafe: 2, alley: 2, plaza: 1, shop: 2, garden: 2, alleyFence: 1, plaza2: 1, cafeIn: 2, laundromat: 1, library: 2, shelter: 1 },
-    gates: { N: 0, E: 2 },
     roles: ['local', 'local', 'local', 'local', 'visitor', 'visitor', 'visitor', 'visitor', 'visitor', 'cleaner', 'cleaner', 'worker', 'worker', 'local', 'visitor', 'local'],
   },
+  {
+    key: 'market', kind: 4, name: 'Market', icon: '🏮', blurb: 'Stalls, food courts, haggling crowds', edge: 'Food on every corner, loud crowds',
+    mix: { cafe: 6, cafeIn: 3, shop: 4, plaza: 2, plaza2: 2, alley: 3, homes: 4, laundromat: 1, garden: 1, alleyFence: 2, fountainPark: 1, station: 1, shelter: 1, vanBay: 1 },
+    roles: ['visitor', 'visitor', 'visitor', 'visitor', 'visitor', 'visitor', 'local', 'local', 'local', 'local', 'worker', 'worker', 'worker', 'cleaner', 'cleaner', 'visitor', 'local', 'visitor'],
+  },
+  {
+    key: 'campus', kind: 5, name: 'Campus', icon: '🎓', blurb: 'Libraries, lawns, students', edge: 'Quiet libraries, lawns to nap on',
+    mix: { library: 4, park: 5, fountainPark: 1, office: 3, cafe: 3, cafeIn: 2, homes: 3, garden: 2, plaza: 1, plaza2: 1, alley: 1, alleyFence: 1, laundromat: 1, shop: 1 },
+    roles: ['visitor', 'visitor', 'visitor', 'visitor', 'visitor', 'visitor', 'visitor', 'local', 'local', 'local', 'worker', 'worker', 'worker', 'cleaner', 'cleaner', 'visitor', 'visitor'],
+  },
+  {
+    key: 'station', kind: 6, name: 'Central Station', icon: '🚉', blurb: 'Platforms, shelters, night trains', edge: 'Metro hub, shelters and vans',
+    mix: { station: 2, vanBay: 2, ware: 3, office: 3, plaza: 2, plaza2: 2, shelter: 2, alley: 3, alleyFence: 2, cafe: 2, shop: 2, laundromat: 1, homes: 2, cafeIn: 1 },
+    roles: ['worker', 'worker', 'worker', 'worker', 'visitor', 'visitor', 'visitor', 'visitor', 'visitor', 'cleaner', 'cleaner', 'cleaner', 'local', 'local', 'worker', 'visitor'],
+  },
+];
+export const kindOf = (k: DistrictKey) => KINDS.find((d) => d.key === k)!;
+/** The four you start with; the other three are unlocked between runs. */
+export const STARTER: DistrictKey[] = ['oldtown', 'downtown', 'harbor', 'riverside'];
+
+/** Four map slots and the roads between them. Which district sits where changes every run. */
+const SLOTS: { map: Pos; gates: Partial<Record<Side, number>> }[] = [
+  { map: { x: 0.32, y: 0.5 }, gates: { N: 1, E: 2, S: 3 } },
+  { map: { x: 0.58, y: 0.18 }, gates: { S: 0, E: 2 } },
+  { map: { x: 0.78, y: 0.55 }, gates: { W: 0, N: 1, S: 3 } },
+  { map: { x: 0.42, y: 0.84 }, gates: { N: 0, E: 2 } },
 ];
 
 /** Gate cell on each side (the middle of the border street). */
@@ -86,8 +110,9 @@ function rng(seed: number) {
   };
 }
 
-function layout(def: DistrictDef): string[] {
-  const r = rng(1234 + def.id * 977);
+function layout(def: DistrictDef, gates: Partial<Record<Side, number>>): string[] {
+  // Seeded by kind, so a district looks the same every run and players can learn it.
+  const r = rng(1234 + def.kind * 977);
   const blocks: string[] = [];
   for (const [k, n] of Object.entries(def.mix)) for (let i = 0; i < n; i++) blocks.push(k);
   while (blocks.length < BLOCKS_X * BLOCKS_Y) blocks.push('solid');
@@ -102,28 +127,55 @@ function layout(def: DistrictDef): string[] {
     const t = opts[Math.floor(r() * opts.length)];
     for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) g[by * 4 + 1 + y][bx * 4 + 1 + x] = t[y][x] as Cell;
   });
-  for (const side of Object.keys(def.gates) as Side[]) {
+  for (const side of Object.keys(gates) as Side[]) {
     const c = GATE_CELL[side];
     g[c.y][c.x] = 'G';
   }
   return g.map((row) => row.join(''));
 }
 
-export type District = DistrictDef & { grid: Grid; streets: Pos[]; patrol: Pos[]; hasSubway: boolean; hasVans: boolean };
+export type District = DistrictDef & {
+  /** Index in CITY this run (0..3). */
+  id: number;
+  gates: Partial<Record<Side, number>>;
+  /** Position on the city map, 0..1. */
+  map: Pos;
+  grid: Grid; streets: Pos[]; patrol: Pos[]; hasSubway: boolean; hasVans: boolean;
+};
 
 // Busier streets: each district's cast plays twice over (different homes, jobs and parks).
-for (const d of DISTRICT_DEFS) d.roles = [...d.roles, ...d.roles.slice(0, Math.ceil(d.roles.length / 2))];
+for (const d of KINDS) d.roles = [...d.roles, ...d.roles.slice(0, Math.ceil(d.roles.length / 2))];
 
-export const CITY: District[] = DISTRICT_DEFS.map((def) => {
-  const grid = new Grid(layout(def));
-  const streets = grid.spots('.');
-  return {
-    ...def, grid, streets,
-    patrol: [...streets, ...grid.spots('P')],
-    hasSubway: grid.cells('S').length > 0,
-    hasVans: grid.cells('V').length > 0,
-  };
-});
+/** This run's four districts, by slot. Rebuilt in place by buildCity so every import sees the same array. */
+export const CITY: District[] = [];
+/** Walking links, each once. */
+export const ROADS: [number, number][] = [];
+export const SUBWAY: number[] = [];
+const grids = new Map<string, Grid>();
+/** Lay out this run's city: four district kinds in slot order, optionally mirrored left to right. */
+export function buildCity(keys: DistrictKey[], mirror = false) {
+  const flip: Record<Side, Side> = mirror ? { N: 'N', S: 'S', E: 'W', W: 'E' } : { N: 'N', S: 'S', E: 'E', W: 'W' };
+  CITY.length = 0; ROADS.length = 0; SUBWAY.length = 0;
+  keys.forEach((key, id) => {
+    const def = kindOf(key), slot = SLOTS[id];
+    const gates: Partial<Record<Side, number>> = {};
+    for (const [side, to] of Object.entries(slot.gates) as [Side, number][]) gates[flip[side]] = to;
+    const sig = `${key}|${Object.keys(gates).sort().join('')}`;
+    let grid = grids.get(sig);
+    if (!grid) { grid = new Grid(layout(def, gates)); grids.set(sig, grid); }
+    const streets = grid.spots('.');
+    CITY.push({
+      ...def, id, gates, grid, streets,
+      map: { x: mirror ? 1 - slot.map.x : slot.map.x, y: slot.map.y },
+      patrol: [...streets, ...grid.spots('P')],
+      hasSubway: grid.cells('S').length > 0,
+      hasVans: grid.cells('V').length > 0,
+    });
+  });
+  for (const d of CITY) for (const to of Object.values(d.gates)) if (to! > d.id) ROADS.push([d.id, to!]);
+  for (const d of CITY) if (d.hasSubway) SUBWAY.push(d.id);
+}
+buildCity(STARTER);
 
 /** Where you arrive in district `to` when you come from `from` on foot. */
 export function gateArrival(to: number, from: number): Pos {
@@ -135,7 +187,3 @@ export const sideOfGate = (d: number, p: Pos): Side | null => {
   const c = { x: Math.floor(p.x / SCALE), y: Math.floor(p.y / SCALE) };
   return (Object.keys(GATE_CELL) as Side[]).find((k) => GATE_CELL[k].x === c.x && GATE_CELL[k].y === c.y && CITY[d].gates[k] !== undefined) ?? null;
 };
-/** Walking links, each once. */
-export const ROADS: [number, number][] = [];
-for (const d of CITY) for (const to of Object.values(d.gates)) if (to! > d.id) ROADS.push([d.id, to!]);
-export const SUBWAY = CITY.filter((d) => d.hasSubway).map((d) => d.id);
