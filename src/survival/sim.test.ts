@@ -256,7 +256,7 @@ describe('survival sim', () => {
   it('a ping warns you, then sends the two nearest hunters to a circle around you; sooner when wanted', () => {
     const s = newSim(17);
     s.runner.look = 'local';
-    for (const h of s.hunters.filter((x) => x.district === 0)) { h.pos = CITY[0].grid.nearestWalkable({ x: 4, y: 4 }); h.path = []; }
+    for (const h of s.hunters.filter((x) => x.district === 0)) { h.pos = CITY[0].grid.nearestWalkable({ x: 4, y: 4 }); h.path = []; h.blindUntil = 1e9; }
     run(s, PING.every - PING.warn + 1);
     expect(s.ping.warned).toBe(true);
     expect(s.toasts.some((t) => t.text.includes('Ping in'))).toBe(true);
@@ -298,5 +298,36 @@ describe('survival sim', () => {
     expect(s.draft?.length).toBe(3);
     pickJoker(s, s.draft![1]);
     expect(s.jokers.length).toBe(1);
+  });
+
+  it('being spotted ends a conversation and flags the alert', () => {
+    const s = newSim(19);
+    const g = CITY[0].grid;
+    s.talk = { npc: 0, patience: 3, last: s.t };
+    s.runner.look = 'hacker';
+    const h = s.hunters.find((x) => x.district === 0)!;
+    s.hunters = [h];
+    h.pos = g.FLOOR.find((t) => { const d = dist(t, s.runner.pos); return d > 8 && d < 14 && g.lineOfSight(t, s.runner.pos); })!;
+    h.path = []; h.suspicion = 99;
+    run(s, 1);
+    expect(s.spotted?.hunter).toBe(h.id);
+    expect(s.talk).toBeNull();
+  });
+
+  it('the night shelter gives a hidden bed after 20:00 and soup at mealtimes', () => {
+    const s = newSim(20);
+    calm(s);
+    const g = CITY[0].grid;
+    const z = g.spots('z')[0];
+    s.runner.pos = g.nearestWalkable(z);
+    s.t = START + 4 * 60; // 12:00
+    s.runner.needs.hunger = 20;
+    queue(s, { kind: 'spot', at: z, spot: 'shelter', verb: 'soup' });
+    run(s, 12);
+    expect(s.runner.needs.hunger).toBeGreaterThan(60);
+    s.t = START + 13 * 60; // 21:00
+    queue(s, { kind: 'spot', at: z, spot: 'shelter', verb: 'bed' });
+    run(s, 2);
+    expect(s.runner.sleep?.quality).toBe('couch');
   });
 });

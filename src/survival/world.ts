@@ -10,9 +10,21 @@
 //   G district gate (walk to the neighbour)    f fence (blocks sight and walking; hop over)
 //   d door / garden gate (blocks sight; you walk through)   i indoor floor (walls keep eyes out)
 //   T phone booth   N notice board   K clothes donation bin
+//   indoor rooms (walls keep eyes out): i corner shop, c café, l laundromat, y library, z night shelter
 export const SCALE = 8;
 export type Pos = { x: number; y: number };
-export type Cell = '#' | '.' | 'P' | 'F' | 'B' | 'b' | 'H' | 'C' | 'O' | 'W' | 'S' | 'V' | 'G' | 'f' | 'd' | 'i' | 'T' | 'N' | 'K';
+export type Cell = '#' | '.' | 'P' | 'F' | 'B' | 'b' | 'H' | 'C' | 'O' | 'W' | 'S' | 'V' | 'G' | 'f' | 'd' | 'i' | 'T' | 'N' | 'K' | 'c' | 'l' | 'y' | 'z';
+/** Indoor room floors, one letter per kind of place. */
+export const INDOOR = new Set<Cell>(['i', 'c', 'l', 'y', 'z']);
+/** The indoor room a door opens into, or the room itself ('' if neither). */
+export function roomAt(rows: string[], x: number, y: number): Cell | '' {
+  const c = rows[y]?.[x] as Cell | undefined;
+  if (!c) return '';
+  if (INDOOR.has(c)) return c;
+  if (c !== 'd') return '';
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const n = rows[y + dy]?.[x + dx] as Cell | undefined; if (n && INDOOR.has(n)) return n; }
+  return '';
+}
 /** Cells you can't walk through. */
 export const SOLID = new Set<Cell>(['#', 'f']);
 /** Cells that block sight (doors only when you're not standing in them). */

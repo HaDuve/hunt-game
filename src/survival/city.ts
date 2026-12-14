@@ -20,6 +20,10 @@ const T: Record<string, string[][]> = {
   station: [['#S#', '...', '#.#']],
   // Indoors: a little shop with walls all round and one door to the street.
   shop: [['###', '#i#', '#d#'], ['#d#', '#i#', '###'], ['###', 'di#', '###'], ['###', '#id', '###']],
+  cafeIn: [['###', '#c#', '#d#'], ['###', 'dc#', '###']],
+  laundromat: [['###', '#l#', '#d#'], ['###', '#ld', '###']],
+  library: [['#d#', '#y#', '###'], ['###', 'dy#', '###']],
+  shelter: [['###', '#z#', '#d#'], ['###', '#zd', '###']],
   // Fenced gardens: a quiet bench out of sight, a gate to walk in, fences to hop.
   garden: [['fdf', 'fBf', 'fff'], ['fff', 'fBd', 'fff'], ['fff', 'dBf', 'fff']],
   alleyFence: [['#.#', 'f.K', '#.#'], ['#f#', '..T', '#.#']],
@@ -40,25 +44,25 @@ export type DistrictDef = {
 export const DISTRICT_DEFS: DistrictDef[] = [
   {
     id: 0, name: 'Old Town', icon: '🏘️', blurb: 'Homes, cafés, friendly locals', map: { x: 0.32, y: 0.5 },
-    mix: { homes: 11, cafe: 4, park: 2, fountainPark: 1, plaza: 1, alley: 3, station: 1, office: 1, shop: 3, garden: 2, alleyFence: 2, plaza2: 1 },
+    mix: { homes: 9, cafe: 3, park: 2, fountainPark: 1, plaza: 1, alley: 2, station: 1, office: 1, shop: 2, garden: 2, alleyFence: 2, plaza2: 1, cafeIn: 2, laundromat: 1, library: 1, shelter: 1 },
     gates: { N: 1, E: 2, S: 3 },
     roles: ['local', 'local', 'local', 'local', 'local', 'local', 'visitor', 'visitor', 'visitor', 'worker', 'worker', 'worker', 'cleaner', 'cleaner', 'local', 'visitor', 'worker', 'local'],
   },
   {
     id: 1, name: 'Downtown', icon: '🏙️', blurb: 'Offices, busy workers, plazas', map: { x: 0.58, y: 0.18 },
-    mix: { office: 11, cafe: 4, plaza: 1, alley: 2, station: 1, vanBay: 1, park: 1, homes: 1, shop: 3, garden: 1, alleyFence: 2, plaza2: 1 },
+    mix: { office: 10, cafe: 3, plaza: 1, alley: 2, station: 1, vanBay: 1, park: 1, homes: 1, shop: 2, garden: 1, alleyFence: 2, plaza2: 1, cafeIn: 2, laundromat: 1, library: 2, shelter: 1 },
     gates: { S: 0, E: 2 },
     roles: ['worker', 'worker', 'worker', 'worker', 'worker', 'worker', 'worker', 'worker', 'cleaner', 'cleaner', 'cleaner', 'visitor', 'visitor', 'visitor', 'local', 'local', 'worker', 'worker'],
   },
   {
     id: 2, name: 'Harbor', icon: '⚓', blurb: 'Warehouses, delivery vans, few eyes', map: { x: 0.78, y: 0.55 },
-    mix: { ware: 9, vanBay: 2, alley: 4, homes: 3, cafe: 2, station: 1, plaza: 1, park: 1, shop: 2, garden: 1, alleyFence: 2, plaza2: 1 },
+    mix: { ware: 8, vanBay: 2, alley: 3, homes: 3, cafe: 2, station: 1, plaza: 1, park: 1, shop: 2, garden: 1, alleyFence: 2, plaza2: 1, cafeIn: 1, laundromat: 2, library: 1, shelter: 2 },
     gates: { W: 0, N: 1, S: 3 },
     roles: ['worker', 'worker', 'worker', 'worker', 'worker', 'worker', 'cleaner', 'cleaner', 'local', 'local', 'local', 'visitor', 'worker', 'worker'],
   },
   {
     id: 3, name: 'Riverside', icon: '🌳', blurb: 'Big parks, benches, fountains', map: { x: 0.42, y: 0.84 },
-    mix: { park: 11, fountainPark: 2, homes: 6, cafe: 3, alley: 3, plaza: 1, shop: 2, garden: 2, alleyFence: 1, plaza2: 1 },
+    mix: { park: 10, fountainPark: 2, homes: 5, cafe: 2, alley: 2, plaza: 1, shop: 2, garden: 2, alleyFence: 1, plaza2: 1, cafeIn: 2, laundromat: 1, library: 2, shelter: 1 },
     gates: { N: 0, E: 2 },
     roles: ['local', 'local', 'local', 'local', 'visitor', 'visitor', 'visitor', 'visitor', 'visitor', 'cleaner', 'cleaner', 'worker', 'worker', 'local', 'visitor', 'local'],
   },

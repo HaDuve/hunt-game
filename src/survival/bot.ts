@@ -11,10 +11,11 @@ export type Loop =
   | 'clue' | 'escape' | 'spotted' | 'questioned' | 'calledIn' | 'flee' | 'refused' | 'wokenByHunter'
   | 'walkTravel' | 'lift' | 'subway' | 'van' | 'tracked'
   | 'hop' | 'hide' | 'fakeTip' | 'notices' | 'clothes' | 'leftovers' | 'shopTap'
+  | 'restroom' | 'soup' | 'shelterBed' | 'dryer' | 'browse' | 'nap'
   | 'ping' | 'pingFired' | 'joker' | 'jReveal' | 'jDecoy' | 'jBlackout' | 'jSmoke' | 'jScan';
 const LOOPS: Loop[] = ['copy', 'drink', 'bin', 'askFood', 'askWater', 'chat', 'loyal', 'couch', 'roughSleep', 'clue', 'escape', 'spotted', 'questioned',
   'calledIn', 'flee', 'refused', 'wokenByHunter', 'walkTravel', 'lift', 'subway', 'van', 'tracked',
-  'hop', 'hide', 'fakeTip', 'notices', 'clothes', 'leftovers', 'shopTap', 'ping', 'pingFired', 'joker', 'jReveal', 'jDecoy', 'jBlackout', 'jSmoke', 'jScan'];
+  'hop', 'hide', 'fakeTip', 'notices', 'clothes', 'leftovers', 'shopTap', 'restroom', 'soup', 'shelterBed', 'dryer', 'browse', 'nap', 'ping', 'pingFired', 'joker', 'jReveal', 'jDecoy', 'jBlackout', 'jSmoke', 'jScan'];
 export type RunStats = {
   seed: number; result: 'win' | 'caught' | 'collapsed' | 'timeout'; cause: string; day: number; minutes: number;
   loops: Record<Loop, number>;
@@ -32,6 +33,9 @@ const BEDS = CITY.map((c) => [...c.grid.spots('B'), ...c.grid.spots('P')]);
 const PHONES = CITY.map((c) => c.grid.spots('T'));
 const BOARDS = CITY.map((c) => c.grid.spots('N'));
 const SHOPS = CITY.map((c) => c.grid.spots('i'));
+const CAFES_IN = CITY.map((c) => c.grid.spots('c'));
+const SHELTERS = CITY.map((c) => c.grid.spots('z'));
+const LAUNDRIES = CITY.map((c) => c.grid.spots('l'));
 const CAFES = CITY.map((c) => c.grid.spots('C'));
 const FENCES = CITY.map((c) => c.grid.cells('f'));
 
@@ -181,11 +185,18 @@ function think(s: SimState, m: Mind, stats: RunStats) {
   if (r.look === 'hacker') {
     const n = nearest(r.pos, people);
     if (n) { if (!busyWith('copy')) set('copy', { kind: 'npc', npc: n.id, verb: 'copy' }); return; }
+    const dryer = nearestPos(r.pos, LAUNDRIES[d]);
+    if (dryer && dist(dryer, r.pos) < 30) { if (!busyWith('copy')) set('copy', { kind: 'spot', at: dryer, spot: 'laundry', verb: 'dryer' }); return; }
     const bin = nearestPos(r.pos, CITY[d].grid.spots('K'));
     if (bin && dist(bin, r.pos) < 30) { if (!busyWith('copy')) set('copy', { kind: 'spot', at: bin, spot: 'clothes', verb: 'swap' }); return; }
     // Go where people are (players can guess: cafés, parks, offices).
     if (!busyWith('findPeople')) set('findPeople', { kind: 'walk', to: nearest(r.pos, s.npcs)!.pos });
     return;
+  }
+  // Looking odd after a stunt: browse a shop to blend back in.
+  if (s.t < r.oocUntil - 5) {
+    const shop = nearestPos(r.pos, SHOPS[d]);
+    if (shop && dist(shop, r.pos) < 25) { if (!busyWith('browse')) set('browse', { kind: 'spot', at: shop, spot: 'shop', verb: 'browse' }); return; }
   }
   // 3. Thirst.
   if (N.thirst < 45) {
@@ -195,6 +206,8 @@ function think(s: SimState, m: Mind, stats: RunStats) {
     const f = nearestPos(r.pos, FOUNTAINS[d]);
     const shop = nearestPos(r.pos, SHOPS[d]);
     if (shop && h >= 7 && h < 21 && (!f || dist(shop, r.pos) < dist(f, r.pos)) && r01(m) < 0.7) return set('thirst', { kind: 'spot', at: shop, spot: 'shop', verb: 'tap' });
+    const cin = nearestPos(r.pos, CAFES_IN[d]);
+    if (cin && h >= 7 && h < 23 && (!f || dist(cin, r.pos) < dist(f, r.pos)) && r01(m) < 0.7) return set('thirst', { kind: 'spot', at: cin, spot: 'cafeIn', verb: 'restroom' });
     return set('thirst', { kind: 'spot', at: f, spot: 'fountain', verb: 'drink' });
   }
   // 4. Hunger.
@@ -202,6 +215,8 @@ function think(s: SimState, m: Mind, stats: RunStats) {
     if (busyWith('hunger')) return;
     const n = nearest(r.pos, people.filter((p) => willing(s, p) && dist(p.pos, r.pos) < 30));
     if (n && (N.hunger > 15 || r01(m) < 0.6)) return set('hunger', { kind: 'npc', npc: n.id, verb: 'food' });
+    const sh = nearestPos(r.pos, SHELTERS[d]);
+    if (sh && ((h >= 11 && h < 14) || (h >= 18 && h < 20)) && s.t >= s.cooldown.soup && dist(sh, r.pos) < 70) return set('hunger', { kind: 'spot', at: sh, spot: 'shelter', verb: 'soup' });
     const cafe = nearestPos(r.pos, CAFES[d]);
     if (cafe && h >= 19 && h < 23 && s.t >= s.cooldown.leftovers && dist(cafe, r.pos) < 60 && r01(m) < 0.6) return set('hunger', { kind: 'spot', at: cafe, spot: 'cafe', verb: 'leftovers' });
     if (N.hunger < 25 || r01(m) < 0.3) return set('hunger', { kind: 'spot', at: nearestPos(r.pos, BINS[d]), spot: 'bin', verb: 'search' });
@@ -211,6 +226,8 @@ function think(s: SimState, m: Mind, stats: RunStats) {
     if (busyWith('sleep')) return;
     const host = nearest(r.pos, people.filter((p) => npcVerbs(s, p).includes('couch') && (mood(s, p) === 'loyal' || mood(s, p) === 'friendly' || mood(s, p) === 'tired')));
     if (host && dist(host.pos, r.pos) < 30) return set('sleep', { kind: 'npc', npc: host.id, verb: 'couch' });
+    const bed = nearestPos(r.pos, SHELTERS[d]);
+    if (bed && (h >= 20 || h < 8) && dist(bed, r.pos) < 90) return set('sleep', { kind: 'spot', at: bed, spot: 'shelter', verb: 'bed' });
     const loyal = s.npcs.find((p) => p.loyal);
     if (loyal && night && r01(m) < 0.5) return set('sleep', { kind: 'npc', npc: loyal.id, verb: 'couch' });
     const b = nearestPos(r.pos, BEDS[d]);
@@ -315,6 +332,12 @@ function countToast(text: string, L: Record<Loop, number>) {
     else if (x.includes('new outfit')) L.clothes++;
     else if (x.includes('bag of pastries')) L.leftovers++;
     else if (x.includes('tap in the back')) L.shopTap++;
+    else if (x.includes('restroom tap')) L.restroom++;
+    else if (x.includes('bowl of soup')) L.soup++;
+    else if (x.includes('A bed in the shelter')) L.shelterBed++;
+    else if (x.includes('forgotten laundry')) L.dryer++;
+    else if (x.includes('browse the shelves')) L.browse++;
+    else if (x.includes('doze off indoors')) L.nap++;
     else if (x.startsWith('📡 PING')) L.pingFired++;
   }
 }
