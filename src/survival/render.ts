@@ -2,7 +2,7 @@
 // ground tiles, extruded buildings, props, animated people, bubbles, fog and night light.
 // Original art: flat-shaded boxes and simple vector figures, no sprites.
 import { CITY, District, GATE_CELL } from './city';
-import { Cell, Pos, SCALE, roomAt } from './world';
+import { Cell, INDOOR, Pos, SCALE, roomAt } from './world';
 import { CLUES, DURATION, MOOD_ICON, PING, blackout, revealing, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, runnerHidden } from './sim';
 
 /** Camera: `cam` (cell units) is drawn at screen (w/2, cy). `top`/`bottom` are the HUD-free band of the screen. */
@@ -198,6 +198,8 @@ function ground(ctx: CanvasRenderingContext2D, v: View, d: District, x: number, 
 type Sprite = { depth: number; draw: () => void };
 /** Points (cell units) that buildings must never hide: you, what you tapped, hunters after you. */
 let foci: Pos[] = [];
+/** People drawn this frame and where (screen px): only these can be tapped. */
+export const drawnNpcs: { id: number; x: number; y: number }[] = [];
 /** Per building cell: current height factor (1 = full, small = walls down), animated. */
 const wallF = new Map<string, number>();
 let frameDt = 16;
@@ -805,8 +807,11 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     sprites.push({ depth: cc.x + cc.y, draw: () => { const p = toScreen(v, cc.x, cc.y); badge(ctx, p.x, p.y - 16 * scale, exitOpen(s) ? '🚪' : '🔒', 13 * scale, exitOpen(s) ? '#3ddc84' : '#ffb02e'); } });
   }
   const overlays: (() => void)[] = [];
+  drawnNpcs.length = 0;
   for (const n of s.npcs) {
     if (!seen(n.pos)) continue;
+    // Indoors, people only show (and can be tapped) once the roof is off: near you, or in your room (decision 73).
+    if (INDOOR.has(g.cellAt(n.pos)) && Math.hypot(n.pos.x - r.pos.x, n.pos.y - r.pos.y) >= 24) continue;
     const a = animate(`n${s.d}:${n.id}`, n.pos, dtMs);
     const cc = tileToCell(a);
     sprites.push({
@@ -814,6 +819,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       draw: () => {
         const p = toScreen(v, cc.x, cc.y);
         figure(ctx, v, p, n.role, a, hash(n.id, s.d, 1));
+        drawnNpcs.push({ id: n.id, x: p.x, y: p.y });
         overlays.push(() => figure(ctx, v, p, n.role, a, hash(n.id, s.d, 1), { alpha: 0.3 }));
         if (Math.hypot(n.pos.x - r.pos.x, n.pos.y - r.pos.y) < 30) overlays.push(() => badge(ctx, p.x + 8 * scale, p.y - 31 * scale, MOOD_ICON[mood(s, n)], 6 * scale, 'rgba(255,255,255,0.92)'));
       },

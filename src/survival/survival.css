@@ -279,7 +279,7 @@ footer.dock { padding: 8px; gap: 7px; border-radius: 20px; }
 /* Joker overlay */
 .jlay { position: absolute; inset: 0; z-index: 12; display: none; align-items: flex-end; background: radial-gradient(120% 70% at 50% 100%, rgba(60, 30, 120, .55), rgba(4, 6, 14, .75)); backdrop-filter: blur(4px); padding: 10px; }
 .jlay.open { display: flex; animation: fade .2s; }
-.jpanel { width: 100%; background: linear-gradient(180deg, #1c1630, #120f20); border: 1px solid #ffffff14; border-radius: 22px; padding: 14px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 -10px 50px #000a; animation: rise .25s ease-out; }
+.jpanel { width: 100%; background: linear-gradient(180deg, #1c1630, #120f20); border: 1px solid #ffffff14; border-radius: 22px; padding: 14px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 -10px 50px #000a; }
 .jhead { display: flex; justify-content: space-between; align-items: center; }
 .jhead b { font: 900 18px system-ui; display: block; }
 .jhead small { color: var(--gold); font: 700 11px system-ui; letter-spacing: .5px; }
@@ -309,7 +309,7 @@ footer.dock { padding: 8px; gap: 7px; border-radius: 20px; }
 
 /* ---------- Overlays share the joker panel look (decision 72) ---------- */
 .log, .citymap { align-items: flex-end; background: radial-gradient(120% 70% at 50% 100%, rgba(40, 30, 100, .5), rgba(4, 6, 14, .75)); backdrop-filter: blur(4px); padding: 10px; }
-.logcard, .mapcard { max-width: none; width: 100%; background: linear-gradient(180deg, #1c1630, #120f20); color: var(--ink); border: 1px solid #ffffff14; border-radius: 22px; box-shadow: 0 -10px 50px #000a; animation: rise .25s ease-out; }
+.logcard, .mapcard { max-width: none; width: 100%; background: linear-gradient(180deg, #1c1630, #120f20); color: var(--ink); border: 1px solid #ffffff14; border-radius: 22px; box-shadow: 0 -10px 50px #000a; }
 .maphead { padding: 14px 14px 6px; }
 .maphead b { font: 900 18px system-ui; display: block; color: #fff; }
 .maphead small { color: var(--gold); font: 700 11px system-ui; letter-spacing: .5px; }
