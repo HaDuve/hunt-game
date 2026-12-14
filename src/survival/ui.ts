@@ -10,6 +10,7 @@ import {
   handSize, JOKER_INFO, Joker, PING, TIERS, pickJoker, useJoker, cancel, clock, cluesIn, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, queue, spotsNear, tick,
 } from './sim';
 import { debrief, esc, mainCause, playIntro } from './story';
+import * as sfx from './audio';
 import { Bubble, View, drawnNpcs, drawWorld, isShop, portrait, resetAnims, tileToCell, toCell, toScreen } from './render';
 
 const LOOK = { worker: ['💼', 'Office worker'], cleaner: ['🧹', 'Street cleaner'], visitor: ['📷', 'Tourist'], local: ['🛍️', 'Local'], hacker: ['🕶️', 'Hacker (stands out!)'] } as const;
@@ -82,8 +83,11 @@ app.innerHTML = `
   <div id="jlay" class="jlay"></div>
   <div id="citymap" class="citymap"></div>
   <div id="log" class="log"></div>
+  <div class="lb t"></div><div class="lb b"></div>
+  <div id="loccard" class="loccard"></div>
 </div>
 <div id="cover" class="cover"></div>
+<div id="flash" class="flash"></div>
 <div id="alertbar" class="alertbar">🚨 SPOTTED! RUN!</div>`;
 const $ = (id: string) => document.getElementById(id)!;
 const board = $('board'), canvas = $('view') as HTMLCanvasElement, ctx = canvas.getContext('2d', { alpha: false })!;
@@ -540,17 +544,73 @@ function loadRun(seed: number, plan: RunSetup) {
   view.cam = tileToCell(s.runner.pos);
 }
 /** Briefing → run: rebuild with the chosen perks and glide in. */
-const begin = () => {
+/**
+ * Deploy (decision 87): the briefing's hold button leads into a threat lineup (the hunters waiting where
+ * you start, and your nemesis), a white flash, then a letterboxed drop from orbit onto you with a target
+ * lock and a location card. Bars and HUD slide away when you land. Tap the lineup to skip it.
+ */
+let deployAt = 0;
+const DEPLOY = { lineup: 2100, step: 380 };
+function deploy() {
   setup = { ...setup, perks: meta.loadout.filter((p) => meta.perks.includes(p)).slice(0, meta.slots) };
   loadRun(runSeed, setup);
-  screen = 'none'; started = true; speed = 1; cineIn();
-};
+  sfx.stopDrone();
+  const c = $('cover');
+  const here = s.hunters.filter((h) => h.district === s.d);
+  const nem = s.hunters.find((h) => h.nemesis);
+  const cast = [...here.filter((h) => !h.nemesis), ...(nem ? [nem] : [])].slice(0, 4);
+  screen = 'none'; coverKey = 'deploy';
+  c.className = 'cover deploy'; c.style.display = 'flex';
+  c.innerHTML = `<div class="lineup">
+    <small class="lkick">Corp manhunt · Target: you</small>
+    <h2 class="lhead">${s.hunters.length} hunters in the city</h2>
+    <div class="lrow">${cast.map((h, i) => `<div class="lh${h.nemesis ? ' nem' : ''}" style="animation-delay:${200 + i * DEPLOY.step}ms">
+      <canvas ${ptAttr('hunter', h.app, !!h.nemesis)}></canvas>
+      <b>${h.nemesis ? '☠ ' : ''}${esc(h.name)}</b>
+      <small>${h.nemesis ? `Nemesis · ${esc(CITY[h.district].name)}` : `Waiting in ${esc(CITY[s.d].name)}`}</small></div>`).join('')}</div>
+    <p class="ltap">Tap to skip</p></div>`;
+  paintPortraits(c);
+  cast.forEach((h, i) => setTimeout(() => { if (coverKey === 'deploy') { sfx.boom(h.nemesis ? 1 : 0.55); if (h.nemesis) sfx.glitch(); sfx.buzz(h.nemesis ? [30, 40, 60] : 25); } }, 200 + i * DEPLOY.step));
+  const go = () => {
+    if (coverKey !== 'deploy') return;
+    coverKey = '';
+    c.className = 'cover'; c.style.display = 'none'; c.innerHTML = ''; c.onclick = null;
+    const fl = $('flash'); fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on');
+    sfx.whoosh(2.4); sfx.boom(0.8);
+    land();
+  };
+  c.onclick = (e) => { e.stopPropagation(); go(); };
+  setTimeout(go, 200 + cast.length * DEPLOY.step + 900);
+}
+/** The drop onto the city: letterbox, target lock, location card; control when it lands. */
+function land() {
+  started = true; speed = 1;
+  cineVal = 0.12; cine = { from: 0.12, to: 1, t0: performance.now() };
+  deployAt = performance.now();
+  board.classList.add('deploying');
+  const d = district(s);
+  const lc = $('loccard');
+  lc.innerHTML = `<small>${clock(s.t)}</small><b>${d.icon} ${esc(d.name.toUpperCase())}</b><span>${huntersHere(s).length} hunters here · ${esc(d.edge)}</span>`;
+  lc.classList.remove('on'); void lc.offsetWidth; lc.classList.add('on');
+  setTimeout(() => { sfx.heartbeat(); sfx.buzz([20, 120, 20]); }, CINE.ms - 500);
+  setTimeout(() => { board.classList.remove('deploying'); lc.classList.remove('on'); }, CINE.ms + 200);
+}
+const begin = deploy;
 const toBrief = () => { screen = meta.offer ? 'spoils' : 'brief'; coverKey = ''; };
 /** The intro slideshow, then the briefing (decision 66). */
 function intro() {
   introSeen = true;
   localStorage.setItem('survive.intro', '1');
-  playIntro($('cover'), () => { toBrief(); renderCover(); });
+  sfx.stopDrone();
+  playIntro($('cover'), () => { toBrief(); sfx.startDrone(); sfx.boom(0.7); renderCover(); });
+}
+/** The first tap anywhere on the title: sound on, then the intro (first time) or the briefing. */
+function enter() {
+  sfx.unlock();
+  sfx.boom(1); sfx.glitch(); sfx.buzz(40);
+  if (!introSeen) return intro();
+  sfx.startDrone();
+  toBrief(); renderCover();
 }
 /** Close a run once: nemesis, contacts and the unlock cards (decision 83). */
 function settleRun() {
@@ -572,6 +632,7 @@ const nextRun = () => {
   setup = planRun(meta, runSeed);
   loadRun(runSeed, setup);
   screen = 'brief'; coverKey = '';
+  sfx.startDrone();
 };
 
 // ---------- portraits and cards ----------
@@ -616,9 +677,8 @@ function briefMap(): string {
     return `<g transform="translate(${p.x} ${p.y})" class="node${start ? ' start' : ''}">
       ${start ? '<circle r="27" class="pulse"/>' : ''}<circle r="21" class="disc"/>
       <text y="7" text-anchor="middle" font-size="19">${c.icon}</text>
-      <text y="36" text-anchor="middle" class="lbl">${esc(c.name)}</text>
-      ${start ? '<g transform="translate(0 -27)"><rect x="-22" y="-9" width="44" height="15" rx="7.5" class="tag go"/><text y="2" text-anchor="middle" class="tagt">START</text></g>' : ''}
-      ${fresh ? `<g transform="translate(${start ? '30 -14' : '0 -27'})"><rect x="-14" y="-8" width="28" height="14" rx="7" class="tag new"/><text y="2.5" text-anchor="middle" class="tagt">NEW</text></g>` : ''}
+      <text y="36" text-anchor="middle" class="lbl${start ? ' go' : ''}">${start ? '▶ ' : ''}${esc(c.name)}</text>
+      ${fresh ? `<g transform="translate(0 -27)"><rect x="-14" y="-8" width="28" height="14" rx="7" class="tag new"/><text y="2.5" text-anchor="middle" class="tagt">NEW</text></g>` : ''}
       ${nem ? '<g transform="translate(-19 -16)"><circle r="9" class="tag nem"/><text y="4" text-anchor="middle" font-size="10">☠</text></g>' : ''}
       ${friends ? `<g transform="translate(19 14)"><circle r="8" class="tag ct"/><text y="3.5" text-anchor="middle" font-size="9">⭐</text></g>` : ''}
     </g>`;
@@ -641,7 +701,7 @@ function briefHtml(): string {
     </section>
     ${n ? nemesisCard(n, `${lookLine(n.app)} · caught you ${n.caught}×`, `Patrols ${CITY[setup.nemesisAt].icon} ${CITY[setup.nemesisAt].name} this run. Escape the city to take them off the case.`) : ''}
     ${meta.contacts.length ? `<section><h3>Contacts <small>loyal from the start</small></h3><div class="cts">${setup.contacts.map((c) => contactTile(c)).join('')}${away.map((c) => contactTile(c, true)).join('')}</div></section>` : ''}
-    <section><h3>Perks <small>${meta.loadout.filter((p) => meta.perks.includes(p)).length}/${meta.slots} equipped${lockedN ? ` · ${lockedN} to unlock` : ''}</small></h3><div class="perks">${perks}</div></section>
+    <section><h3>Perks <small><span class="perkn">${meta.loadout.filter((p) => meta.perks.includes(p)).length}/${meta.slots} equipped</span>${lockedN ? ` · ${lockedN} to unlock` : ''}</small></h3><div class="perks">${perks}</div></section>
   </div>`;
 }
 function spoilsHtml(): string {
@@ -672,12 +732,35 @@ function spoilsHtml(): string {
   </div>`;
 }
 
+/** Press and hold to confirm (decision 87): a ring fills over HOLD_MS with a rising tone; let go early to cancel. */
+const HOLD_MS = 750;
+function holdButton(b: HTMLButtonElement, done: () => void) {
+  b.classList.add('hold');
+  b.innerHTML = '<i class="fill"></i><span>Hold to deploy</span>';
+  let t0 = 0, raf = 0, stop: () => void = () => {};
+  const frame = () => {
+    const k = Math.min(1, (performance.now() - t0) / HOLD_MS);
+    b.style.setProperty('--p', String(k));
+    if (k >= 1) { cancelAnimationFrame(raf); stop(); b.classList.add('done'); sfx.buzz(50); done(); return; }
+    raf = requestAnimationFrame(frame);
+  };
+  const down = (e: Event) => { e.preventDefault(); e.stopPropagation(); if (t0) return; sfx.unlock(); t0 = performance.now(); stop = sfx.riser(HOLD_MS / 1000); b.classList.add('down'); raf = requestAnimationFrame(frame); };
+  const up = (e: Event) => { e.stopPropagation(); if (!t0 || b.classList.contains('done')) return; cancelAnimationFrame(raf); stop(); t0 = 0; b.classList.remove('down'); b.style.setProperty('--p', '0'); };
+  b.addEventListener('pointerdown', down);
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => b.addEventListener(ev, up));
+  b.onclick = (e) => e.stopPropagation();
+  // Keyboard: Enter/Space deploys at once.
+  b.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); done(); } };
+}
+
 function renderCover() {
   const c = $('cover');
   if (screen === 'none' && s.result && endAt && performance.now() >= endAt) { settleRun(); screen = 'result'; }
-  const want = `${screen}|${screen === 'brief' ? meta.loadout.join() : ''}|${screen === 'spoils' ? `${meta.offer?.picks ?? 0}` : ''}`;
+  if (coverKey === 'deploy') return;
+  const want = `${screen}|${screen === 'spoils' ? `${meta.offer?.picks ?? 0}` : ''}`;
   if (want === coverKey) return;
   coverKey = want;
+  c.className = `cover is-${screen}`;
   const show = (html: string, label: string, go: () => void, disabled = false) => {
     c.style.display = 'flex';
     const keep = c.scrollTop;
@@ -695,19 +778,45 @@ function renderCover() {
     const rp = c.querySelector('#replay') as HTMLElement | null;
     if (rp) rp.onclick = (e) => { e.stopPropagation(); tipsSeen.clear(); tipsOff = false; saveTips(); rp.textContent = 'Tips on ✓'; };
   };
-  if (screen === 'title')
-    return show(`<div class="logo">SURVIVE<br><span>THE CITY</span></div>
-      <p class="lead">You hacked the corp. Now their hunters are on every street.</p>
-      <ul class="rules">
-        <li><b>🗓️ Survive ${SURVIVE_DAYS} days</b>, collect ${CLUES} 🧩 clues across the city, then reach the 🚪 exit.</li>
-        <li><b>💧🍔😴 Keep your needs up</b> with fountains, bins, benches and kind strangers.</li>
-        <li><b>🪞 Blend in.</b> Copy someone's look so hunters only notice you up close. Odd behaviour gives you away.</li>
-        <li><b>🔓 Every run unlocks</b> a new district or perk. The hunter who catches you becomes your nemesis.</li>
-      </ul>
-      <p class="hint">Tap the street to walk. Tap people and things for options.${tipsSeen.size ? ' <button class="replay" id="replay">Replay tips</button>' : ''}${introSeen ? ' <button class="replay" id="intro">▶ Intro</button>' : ''}</p>`,
-      meta.runs ? `Continue · run ${meta.runs + 1}` : 'Start', () => (introSeen ? toBrief() : intro()));
+  if (screen === 'title') {
+    // Cold open over the live city (decision 87): glitch logo, one tap to enter.
+    c.style.display = 'flex';
+    const n = meta.nemesis;
+    c.innerHTML = `<div class="title">
+      <div class="tlogo" data-t="SURVIVE"><span>SURVIVE</span></div>
+      <div class="tlogo sub" data-t="THE CITY"><span>THE CITY</span></div>
+      <p class="ttag">You stole the corp's secrets. Now the whole city hunts you.</p>
+      ${meta.runs ? `<div class="tstats"><span>Run <b>${meta.runs + 1}</b></span><span><b>${meta.wins}</b> escaped</span><span><b>${meta.unlocked.length}/${KINDS.length}</b> districts</span>${n ? `<span class="tn">☠ <b>${esc(n.name)}</b> is hunting you</span>` : ''}</div>` : ''}
+      <button class="tenter"><span>Tap to start</span></button>
+      <div class="ttools">
+        ${introSeen ? '<button id="intro">▶ Intro</button>' : ''}
+        ${tipsSeen.size ? '<button id="replay">💡 Replay tips</button>' : ''}
+        <button id="snd">${sfx.soundOn ? '🔊 Sound on' : '🔇 Sound off'}</button>
+      </div></div>`;
+    c.onclick = (e) => { e.stopPropagation(); c.onclick = null; enter(); };
+    const ir = c.querySelector('#intro') as HTMLElement | null;
+    if (ir) ir.onclick = (e) => { e.stopPropagation(); c.onclick = null; sfx.unlock(); intro(); };
+    const rp = c.querySelector('#replay') as HTMLElement | null;
+    if (rp) rp.onclick = (e) => { e.stopPropagation(); tipsSeen.clear(); tipsOff = false; saveTips(); rp.textContent = '💡 Tips on ✓'; };
+    const sn = c.querySelector('#snd') as HTMLElement;
+    sn.onclick = (e) => { e.stopPropagation(); sfx.unlock(); sn.textContent = sfx.toggleSound() ? '🔊 Sound on' : '🔇 Sound off'; };
+    return;
+  }
   if (screen === 'brief') {
-    show(briefHtml(), 'Start run ▶', begin);
+    show(briefHtml(), 'Hold to deploy', () => {});
+    if (setup.nemesis) setTimeout(() => { if (screen === 'brief') { sfx.glitch(); sfx.boom(0.5); } }, 900);
+    holdButton(c.querySelector('.cta.sticky') as HTMLButtonElement, deploy);
+    // Perk toggles update in place: no re-render, so the entrance animations don't replay.
+    const paint = () => {
+      c.querySelectorAll<HTMLElement>('[data-perk]').forEach((el) => {
+        const on = meta.loadout.includes(el.dataset.perk as PerkKey);
+        el.classList.toggle('on', on);
+        const i = el.querySelector('i');
+        if (on && !i) el.insertAdjacentHTML('beforeend', '<i>✓</i>'); else if (!on && i) i.remove();
+      });
+      const h = c.querySelector('.perkn');
+      if (h) h.textContent = `${meta.loadout.filter((p) => meta.perks.includes(p)).length}/${meta.slots} equipped`;
+    };
     c.querySelectorAll<HTMLElement>('[data-perk]').forEach((el) => {
       el.onclick = (e) => {
         e.stopPropagation();
@@ -715,7 +824,7 @@ function renderCover() {
         meta.loadout = meta.loadout.filter((p) => meta.perks.includes(p));
         if (meta.loadout.includes(k)) meta.loadout = meta.loadout.filter((p) => p !== k);
         else { meta.loadout.push(k); if (meta.loadout.length > meta.slots) meta.loadout.shift(); }
-        saveMeta(); renderCover();
+        saveMeta(); sfx.tick(0.8); paint();
       };
     });
     return;
@@ -856,6 +965,30 @@ function renderTip() {
   (el.querySelector('.tipskip') as HTMLElement).onclick = (e) => { e.stopPropagation(); dismissTip(true); };
 }
 /** Dim everything but the spotlit thing. */
+/** Target lock during the drop (decision 87): brackets close in on you, with a readout. */
+function reticle(now: number) {
+  const k = (now - deployAt) / CINE.ms;
+  if (!deployAt || k > 1.15) return;
+  const c = tileToCell(s.runner.pos), p = toScreen(view, c.x, c.y);
+  const e = 1 - Math.pow(1 - Math.min(1, k), 3);
+  const R = 30 + (1 - e) * Math.max(view.w, view.h) * 0.6, y = p.y - 14;
+  const a = k > 1 ? Math.max(0, 1 - (k - 1) / 0.15) : Math.min(1, k * 4);
+  ctx.save();
+  ctx.globalAlpha = a;
+  ctx.strokeStyle = k > 0.92 ? '#ff3b4f' : '#3ddc84'; ctx.lineWidth = 2;
+  const L = R * 0.35;
+  for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    ctx.beginPath(); ctx.moveTo(p.x + sx * R, y + sy * (R - L)); ctx.lineTo(p.x + sx * R, y + sy * R); ctx.lineTo(p.x + sx * (R - L), y + sy * R); ctx.stroke();
+  }
+  ctx.globalAlpha = a * 0.35;
+  ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(p.x - R - 6, y); ctx.moveTo(p.x + R + 6, y); ctx.lineTo(view.w, y);
+  ctx.moveTo(p.x, view.top); ctx.lineTo(p.x, y - R - 6); ctx.moveTo(p.x, y + R + 6); ctx.lineTo(p.x, view.h); ctx.stroke();
+  ctx.globalAlpha = a;
+  ctx.fillStyle = ctx.strokeStyle; ctx.font = '700 10px ui-monospace, monospace';
+  ctx.fillText(k > 0.92 ? 'TARGET LOCKED' : `ACQUIRING ${Math.round(e * 100)}%`, p.x + R + 8, y - R + 10);
+  ctx.fillText(`${(c.x * 7.31).toFixed(2)}N ${(c.y * 3.17).toFixed(2)}E`, p.x + R + 8, y - R + 23);
+  ctx.restore();
+}
 function spotlight(now: number) {
   if (alert && now < alert.until) {
     const h = s.hunters.find((x) => x.id === alert!.hunter && x.district === s.d);
@@ -902,12 +1035,19 @@ function render(now: number, dtMs: number) {
   view.cy = view.cy ? view.cy + (want - view.cy) * Math.min(1, dtMs / 200) : want;
   // Camera follows you smoothly.
   const target = tileToCell(s.travel ? s.travel.at : s.runner.pos);
+  // Title and briefing: a slow drone drift over the run's start district, pulled back (decision 87).
+  board.classList.toggle('menu', !started);
+  if (!started) {
+    target.x += Math.sin(now / 9000) * 4.5; target.y += Math.cos(now / 11000) * 3.5;
+    if (!cine) cineVal += (0.5 - cineVal) * Math.min(1, dtMs / 900);
+  }
   const k = Math.min(1, dtMs / 250);
   if (Math.hypot(target.x - view.cam.x, target.y - view.cam.y) > 6) view.cam = { ...target };
   view.cam = { x: view.cam.x + (target.x - view.cam.x) * k, y: view.cam.y + (target.y - view.cam.y) * k + 0 };
   const cm = curMenu();
   drawWorld(ctx, view, s, now, dtMs, bubbles, cm ? cm.at() : null, tip ? tip.at() : null);
   spotlight(now);
+  reticle(now);
   checkTips(now);
   renderTip();
   renderHud();
@@ -925,7 +1065,8 @@ let last = performance.now();
  */
 function targetFps(now: number) {
   if (cine || (s.result && now < endAt)) return 60;
-  if (!started || s.result) return 10;
+  if (!started) return screen === 'title' || screen === 'brief' ? 30 : 10;
+  if (s.result) return 10;
   if ((alert && now < alert.until + 500) || huntersHere(s).some((h) => h.mode === 'chase')) return 60;
   const still = !s.travel && !tip && (speed === 0 || mapOpen || logOpen || jOpen);
   return still ? 10 : 30;
