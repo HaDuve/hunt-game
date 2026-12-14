@@ -391,4 +391,30 @@ describe('survival sim', () => {
     expect(html).toContain('Your mistakes');
     expect(html).toContain('through a ping');
   });
+
+  it('actions have limits: fountains off at night, shop tap cooldown, naps get cut short', () => {
+    const s = newSim(31);
+    calm(s);
+    const f = spots('F')[0];
+    s.t = DAY + 2 * 60; // day 2, 02:00
+    expect(spotsNear(s, f).find((o) => o.verb === 'drink')?.wait).toBeGreaterThan(0);
+    s.t = DAY + 10 * 60;
+    expect(spotsNear(s, f).find((o) => o.verb === 'drink')?.wait).toBeUndefined();
+    const shop = spots('i')[0];
+    s.runner.pos = CITY[0].grid.nearestWalkable(shop);
+    s.runner.needs.thirst = 20;
+    queue(s, { kind: 'spot', at: shop, spot: 'shop', verb: 'tap' });
+    run(s, 30);
+    expect(s.runner.needs.thirst).toBeGreaterThan(40);
+    expect(spotsNear(s, shop).find((o) => o.verb === 'tap')?.wait).toBeGreaterThan(100);
+    const lib = spots('y')[0];
+    s.runner.pos = CITY[0].grid.nearestWalkable(lib);
+    s.runner.needs.energy = 5;
+    queue(s, { kind: 'spot', at: lib, spot: 'library', verb: 'nap' });
+    run(s, 10);
+    expect(s.runner.sleep).not.toBeNull();
+    run(s, 125);
+    expect(s.runner.sleep).toBeNull();
+    expect(s.toasts.some((t) => t.text.includes('Staff wake you'))).toBe(true);
+  });
 });

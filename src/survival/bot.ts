@@ -1,7 +1,7 @@
 // A bot that plays the survival sim like a decent but imperfect human, for balance runs.
 // It only uses what a player can see: tiles in view, its own needs, the clock, and the HUD.
 import {
-  Action, CLUES, Joker, Npc, revealing, SimState, cluesIn, spotsNear, pickJoker, useJoker, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, outOfCharacter, queue, tick, START, DAY, SURVIVE_DAYS,
+  Action, CLUES, Joker, Npc, revealing, SimState, cluesIn, spotsNear, spotWait, SpotVerb, pickJoker, useJoker, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, outOfCharacter, queue, tick, START, DAY, SURVIVE_DAYS,
 } from './sim';
 import { CITY, GATE_CELL, Side } from './city';
 import { Pos, centre, dist } from './world';
@@ -183,13 +183,15 @@ function think(s: SimState, m: Mind, stats: RunStats) {
   if (r.sleep) return; // let sleep run its course
 
   const people = visibleNpcs(s);
+  /** Nearest place of a kind that lets you do it now (cooldowns, night shut-offs, full shelters). */
+  const nearOk = (ps: Pos[], verb: SpotVerb) => nearestPos(r.pos, ps.filter((p) => spotWait(s, verb, p).wait === 0));
   // 2. Disguise first.
   if (r.look === 'hacker') {
     const n = nearest(r.pos, people);
     if (n) { if (!busyWith('copy')) set('copy', { kind: 'npc', npc: n.id, verb: 'copy' }); return; }
-    const dryer = nearestPos(r.pos, LAUNDRIES[d]);
+    const dryer = nearOk(LAUNDRIES[d], 'dryer');
     if (dryer && dist(dryer, r.pos) < 30) { if (!busyWith('copy')) set('copy', { kind: 'spot', at: dryer, spot: 'laundry', verb: 'dryer' }); return; }
-    const bin = nearestPos(r.pos, CITY[d].grid.spots('K'));
+    const bin = nearOk(CITY[d].grid.spots('K'), 'swap');
     if (bin && dist(bin, r.pos) < 30) { if (!busyWith('copy')) set('copy', { kind: 'spot', at: bin, spot: 'clothes', verb: 'swap' }); return; }
     // Go where people are (players can guess: cafés, parks, offices).
     if (!busyWith('findPeople')) set('findPeople', { kind: 'walk', to: nearest(r.pos, s.npcs)!.pos });
@@ -197,7 +199,7 @@ function think(s: SimState, m: Mind, stats: RunStats) {
   }
   // Looking odd after a stunt: browse a shop to blend back in.
   if (s.t < r.oocUntil - 5) {
-    const shop = nearestPos(r.pos, SHOPS[d]);
+    const shop = nearOk(SHOPS[d], 'browse');
     if (shop && dist(shop, r.pos) < 25) { if (!busyWith('browse')) set('browse', { kind: 'spot', at: shop, spot: 'shop', verb: 'browse' }); return; }
   }
   // 3. Thirst.
@@ -205,11 +207,12 @@ function think(s: SimState, m: Mind, stats: RunStats) {
     if (busyWith('thirst')) return;
     const n = nearest(r.pos, people.filter((p) => willing(s, p) && p.stock.water > 0 && dist(p.pos, r.pos) < 25));
     if (n && r01(m) < 0.5) return set('thirst', { kind: 'npc', npc: n.id, verb: 'water' });
-    const f = nearestPos(r.pos, FOUNTAINS[d]);
-    const shop = nearestPos(r.pos, SHOPS[d]);
+    const f = nearOk(FOUNTAINS[d], 'drink');
+    const shop = nearOk(SHOPS[d], 'tap');
     if (shop && h >= 7 && h < 21 && (!f || dist(shop, r.pos) < dist(f, r.pos)) && r01(m) < 0.7) return set('thirst', { kind: 'spot', at: shop, spot: 'shop', verb: 'tap' });
-    const cin = nearestPos(r.pos, CAFES_IN[d]);
-    if (cin && h >= 7 && h < 23 && (!f || dist(cin, r.pos) < dist(f, r.pos)) && r01(m) < 0.7) return set('thirst', { kind: 'spot', at: cin, spot: 'cafeIn', verb: 'restroom' });
+    const cin = nearOk(CAFES_IN[d], 'restroom');
+    if (cin && h >= 7 && h < 23 && (!f || dist(cin, r.pos) < dist(f, r.pos)) && (!f || r01(m) < 0.7)) return set('thirst', { kind: 'spot', at: cin, spot: 'cafeIn', verb: 'restroom' });
+    if (!f) { const p2 = nearest(r.pos, people.filter((p) => p.stock.water > 0)); if (p2) return set('thirst', { kind: 'npc', npc: p2.id, verb: 'water' }); return; }
     return set('thirst', { kind: 'spot', at: f, spot: 'fountain', verb: 'drink' });
   }
   // 4. Hunger.
@@ -228,7 +231,7 @@ function think(s: SimState, m: Mind, stats: RunStats) {
     if (busyWith('sleep')) return;
     const host = nearest(r.pos, people.filter((p) => p.stock.couch > 0 && (npcVerbs(s, p).includes('couch') || npcVerbs(s, p).includes('chat')) && (hour(s.t) >= 20 || hour(s.t) < 6) && (mood(s, p) === 'loyal' || mood(s, p) === 'friendly' || mood(s, p) === 'tired')));
     if (host && dist(host.pos, r.pos) < 30) return set('sleep', { kind: 'npc', npc: host.id, verb: 'couch' });
-    const bed = nearestPos(r.pos, SHELTERS[d]);
+    const bed = nearOk(SHELTERS[d], 'bed');
     if (bed && (h >= 20 || h < 8) && dist(bed, r.pos) < 90) return set('sleep', { kind: 'spot', at: bed, spot: 'shelter', verb: 'bed' });
     const loyal = s.npcs.find((p) => p.loyal && p.stock.couch > 0);
     if (loyal && night && r01(m) < 0.5) return set('sleep', { kind: 'npc', npc: loyal.id, verb: 'couch' });
@@ -257,8 +260,9 @@ function think(s: SimState, m: Mind, stats: RunStats) {
     return set('travel', { kind: 'spot', at: centre(GATE_CELL[s2]), spot: 'gate', verb: 'go', dest: here.gates[s2] });
   }
   // Top up while things are calm (a careful player does this).
-  if (N.thirst < 60 && dist(nearestPos(r.pos, FOUNTAINS[d]), r.pos) < 25 && !busyWith('thirst'))
-    return set('thirst', { kind: 'spot', at: nearestPos(r.pos, FOUNTAINS[d]), spot: 'fountain', verb: 'drink' });
+  const topUp = nearOk(FOUNTAINS[d], 'drink');
+  if (N.thirst < 60 && topUp && dist(topUp, r.pos) < 25 && !busyWith('thirst'))
+    return set('thirst', { kind: 'spot', at: topUp, spot: 'fountain', verb: 'drink' });
   // A notice board nearby: read it once per visit when looking for clues.
   const board = nearestPos(r.pos, BOARDS[d]);
   if (!m.readBoard && r.clues < CLUES && board && dist(board, r.pos) < 40 && !night) {
