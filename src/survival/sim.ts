@@ -674,7 +674,24 @@ function arrive(s: SimState) {
   // The district carried on without you: people are wherever their day takes them.
   for (const n of s.npcs) { n.pos = inCell(s, g, scheduleTarget(n, s.t)); n.path = []; }
   for (const h of huntersHere(s)) { h.suspicion = 0; if (h.mode !== 'patrol') { h.mode = 'patrol'; h.target = null; h.path = []; } }
-  toast(s, `📍 ${CITY[tr.to].icon} ${CITY[tr.to].name}`);
+  // Nobody stands where you step out (decision 85): hunters too close or in view move off out of sight.
+  for (const h of huntersHere(s)) if (!clearOf(s, h.pos)) { h.pos = safeSpot(s, h.pos); h.path = []; }
+  const tail = s.leads.filter((l) => l.d === tr.to).sort((a, b) => a.knownAt - b.knownAt)[0];
+  if (tail) {
+    const mins = Math.max(1, Math.round(tail.knownAt - s.t));
+    toast(s, `👣 Followed! ${tail.why[0].toUpperCase()}${tail.why.slice(1)}. A hunter gets here in ${mins} min: move away now.`);
+    note(s, 'tracked', `Followed to ${CITY[tr.to].name}: ${tail.why}`);
+  } else toast(s, `📍 ${CITY[tr.to].icon} ${CITY[tr.to].name}`);
+}
+
+/** Far enough from you and out of your sight to appear without landing on you. */
+export const ARRIVE_CLEAR = VIEW;
+const clearOf = (s: SimState, p: Pos) => dist(p, s.runner.pos) >= ARRIVE_CLEAR && !grid(s).lineOfSight(p, s.runner.pos);
+function safeSpot(s: SimState, near: Pos): Pos {
+  const d = district(s);
+  const ok = d.patrol.filter((p) => clearOf(s, p));
+  const pool = ok.length ? ok : d.patrol.filter((p) => dist(p, s.runner.pos) >= ARRIVE_CLEAR);
+  return (pool.length ? pool : d.patrol).reduce((a, b) => (dist(b, near) < dist(a, near) ? b : a));
 }
 
 /** A trail goes live: the nearest free hunter heads to where you arrived. */
@@ -684,7 +701,8 @@ function runLeads(s: SimState) {
     const free = s.hunters.filter((h) => h.district !== l.d).sort((a, b) => (a.district === s.d ? 1 : 0) - (b.district === s.d ? 1 : 0))[0];
     if (!free) continue;
     free.district = l.d;
-    free.pos = { ...l.at };
+    // They come in where you did, but never on top of you: if you're still close, they show up out of view.
+    free.pos = s.d === l.d && !clearOf(s, l.at) ? safeSpot(s, l.at) : { ...l.at };
     free.path = [];
     free.mode = 'investigate';
     free.target = { ...l.at };
@@ -692,7 +710,6 @@ function runLeads(s: SimState) {
     free.repathAt = 0;
     free.suspicion = 0;
     free.lead = `a trace (${l.why})`;
-    if (s.d === l.d) note(s, 'tracked', `Tracked to ${CITY[l.d].name}: ${l.why}`);
     if (s.d === l.d) toast(s, `🛡️ A hunter tracked you here: ${l.why}.`);
   }
 }

@@ -426,3 +426,34 @@ describe('survival sim', () => {
     expect(s.toasts.some((t) => t.text.includes('Staff wake you'))).toBe(true);
   });
 });
+
+describe('arrivals (decision 85)', () => {
+  it('never puts a hunter on top of you when you arrive or when a tail catches up', async () => {
+    const { ARRIVE_CLEAR } = await import('./sim');
+    let arrived = 0, tailed = 0;
+    for (let seed = 1; seed < 25; seed++) {
+      const s = newSim(seed);
+      const dest = CITY[0].gates.N!;
+      // A hunter waits right at the gate you'll come out of, and one saw you leave.
+      const at = CITY[dest].grid.nearestWalkable(centre(GATE_CELL[(Object.keys(CITY[dest].gates) as ('N' | 'E' | 'S' | 'W')[]).find((k) => CITY[dest].gates[k] === 0)!]));
+      const camper = s.hunters.find((h) => h.district === dest)!;
+      camper.pos = { ...at };
+      const watcher = s.hunters.find((h) => h.district === 0)!;
+      s.runner.pos = CITY[0].grid.nearestWalkable(centre(GATE_CELL.N));
+      watcher.pos = CITY[0].grid.nearestWalkable({ x: s.runner.pos.x, y: s.runner.pos.y + 6 }); watcher.blindUntil = 0;
+      queue(s, { kind: 'spot', ...spotsNear(s, centre(GATE_CELL.N)).find((x) => x.spot === 'gate')! });
+      for (let i = 0; i < 400 && (s.travel || s.d !== dest) && !s.result; i++) tick(s, 0.25);
+      if (s.result) continue;
+      expect(s.d).toBe(dest);
+      arrived++;
+      for (const h of s.hunters.filter((x) => x.district === dest)) expect(dist(h.pos, s.runner.pos)).toBeGreaterThanOrEqual(ARRIVE_CLEAR - 1);
+      // Stand still at the gate until the tail arrives: they show up out of reach.
+      const before = s.hunters.filter((x) => x.district === dest).length;
+      for (let i = 0; i < 40 && s.hunters.filter((x) => x.district === dest).length === before && !s.result; i++) tick(s, 0.25);
+      if (s.result) continue;
+      for (const h of s.hunters.filter((x) => x.district === dest && x.lead?.startsWith('a trace'))) { tailed++; expect(dist(h.pos, s.runner.pos)).toBeGreaterThan(10); }
+    }
+    expect(arrived).toBeGreaterThan(10);
+    expect(tailed).toBeGreaterThan(5);
+  });
+});
