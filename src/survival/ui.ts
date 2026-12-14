@@ -60,13 +60,13 @@ app.innerHTML = `
     <div class="sheet" id="sheet"></div>
     <div class="doing" id="doing"></div>
     <div class="dockrow">
+      <div class="tools">
+        <button class="tool" id="zoombtn" title="Zoom">🔍</button>
+        <button class="tool" id="logbtn" title="What happened">📜<i id="unread"></i></button>
+        <button class="tool" id="mapbtn" title="City map">🗺️</button>
+      </div>
       <div class="speeds" id="speeds"></div>
       <button class="jbtn" id="jokerbtn" title="Jokers">🃏<i id="jcount"></i></button>
-      <div class="tools">
-        <button class="tool" id="mapbtn" title="City map">🗺️</button>
-        <button class="tool" id="logbtn" title="What happened">📜<i id="unread"></i></button>
-        <button class="tool" id="zoombtn" title="Zoom">🔍</button>
-      </div>
     </div>
   </footer>
   <div id="jlay" class="jlay"></div>
@@ -89,7 +89,8 @@ function fit() {
   view.h = r.height;
 }
 addEventListener('resize', fit);
-const ZOOMS = [1.4, 0.85, 1.8];
+/** Zoom steps: each one 1.3× closer, then back out (decision 72). */
+const ZOOMS = [1.4, 1.4 * 1.3, 1.4 * 1.3 * 1.3];
 const tw = () => Math.max(46, Math.min(96, view.w / 6.2)) * ZOOMS[zoom % ZOOMS.length];
 
 // ---------- HUD ----------
@@ -125,7 +126,7 @@ function renderHud() {
       sp.appendChild(b);
     });
   // Tips pause the game: show it.
-  Array.from(sp.children).forEach((b, i) => b.classList.toggle('on', (tip ? 0 : speed) === i));
+  Array.from(sp.children).forEach((b, i) => b.classList.toggle('on', (tip || (!s.travel && (mapOpen || logOpen || jOpen)) ? 0 : speed) === i));
 
   const r = s.runner;
   const bar = (n: Need, icon: string, name: string) => {
@@ -183,13 +184,13 @@ function hint(): string {
 const JOKER_SHORT: Record<Joker, string> = { reveal: 'Call off a search, see hunters', decoy: 'Next ping hits a decoy', blackout: 'Hunters ⅓ sight 45 min', smoke: 'Ends every chase', scan: 'Pinpoint a clue' };
 let draftShown: unknown = null;
 /** Joker overlay (decision 71): one button pauses the game and lays out your hand; tap a card to read it, confirm to play. */
-let jOpen = false, jSel: { kind: 'hand' | 'draft'; i: number } | null = null, jSpeed = 1, jSig = '';
+let jOpen = false, jSel: { kind: 'hand' | 'draft'; i: number } | null = null, jSig = '';
 function openJokers() {
   if (jOpen || s.travel || s.result) return;
-  jOpen = true; jSpeed = speed || 1; speed = 0; menu = null;
+  jOpen = true; menu = null;
   jSel = s.draft ? { kind: 'draft', i: 0 } : s.jokers.length ? { kind: 'hand', i: 0 } : null;
 }
-function closeJokers() { if (!jOpen) return; jOpen = false; jSel = null; speed = jSpeed; }
+function closeJokers() { if (!jOpen) return; jOpen = false; jSel = null; if (speed === 0) speed = 1; }
 function renderJokers() {
   const n = s.jokers.length;
   const b = $('jokerbtn');
@@ -314,7 +315,7 @@ function renderLog() {
   const sig = String(s.toasts.length) + (s.toasts[s.toasts.length - 1]?.t ?? '');
   if (l.dataset.sig === sig) return;
   l.dataset.sig = sig;
-  l.innerHTML = `<div class="logcard"><div class="maphead"><b>📜 What happened</b><button id="logclose">✕</button></div><ol>${s.toasts.slice().reverse()
+  l.innerHTML = `<div class="logcard"><div class="maphead"><div><b>📜 What happened</b><small>⏸ Game paused</small></div><button id="logclose">✕</button></div><ol>${s.toasts.slice().reverse()
     .map((t) => `<li><time>${clock(t.t).split(' · ')[1]}</time>${t.text}</li>`).join('') || '<li>Nothing yet.</li>'}</ol></div>`;
   (l.querySelector('#logclose') as HTMLElement).onclick = (e) => { e.stopPropagation(); logOpen = false; };
 }
@@ -358,7 +359,7 @@ function renderMap() {
     </g>`;
   }).join('');
   m.innerHTML = `<div class="mapcard">
-    <div class="maphead"><b>${tr ? `${{ walk: '🚶 Walking', lift: '🚗 Riding', subway: '🚇 Riding the metro', van: '🚚 Hiding in a van' }[tr.mode]} to ${CITY[tr.to].name}` : '🗺️ City map'}</b>
+    <div class="maphead"><div><b>${tr ? `${{ walk: '🚶 Walking', lift: '🚗 Riding', subway: '🚇 Riding the metro', van: '🚚 Hiding in a van' }[tr.mode]} to ${CITY[tr.to].name}` : '🗺️ City map'}</b>${tr ? '' : '<small>⏸ Game paused</small>'}</div>
       ${tr ? `<small>Arriving in ${Math.max(0, Math.ceil(tr.arrive - s.t))} min</small>` : '<button id="mapclose">✕</button>'}</div>
     <svg viewBox="0 0 ${W} ${H}">${roads}<path d="${metro}" class="metro"/>${nodes}${dot}</svg>
     <div class="legend"><span><i class="lr"></i>Road: walk ${TRAVEL_MIN.walk} min</span><span><i class="lm"></i>Metro: fare-dodge ${TRAVEL_MIN.subway} min</span><span>🚗 Ask locals for a lift · 🚚 vans go anywhere</span><span>🧩 rumoured clue · 🚪 exit</span></div>
@@ -689,7 +690,9 @@ function loop(now: number) {
   timeScale += ((tip ? 0 : slow) - timeScale) * Math.min(1, dtMs / 120);
   if (timeScale < 0.01) timeScale = 0;
   if (started && !s.result) {
-    const mult = s.runner.sleep ? 14 : [0, 1, 2, 4][speed];
+    // Overlays from the dock (map, log, jokers) pause the game while open; a trip on the map keeps playing.
+    const overlay = !s.travel && (mapOpen || logOpen || jOpen);
+    const mult = overlay ? 0 : s.runner.sleep ? 14 : [0, 1, 2, 4][speed];
     // A trip always plays out over ~3 seconds on the city map.
     let minutes = (s.travel ? ((s.travel.arrive - s.travel.depart) / 3) * (dtMs / 1000) : (dtMs / 1000) * MIN_PER_SEC * mult) * timeScale;
     while (minutes > 0 && !s.result) {
