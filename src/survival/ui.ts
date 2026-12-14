@@ -41,27 +41,27 @@ const app = document.getElementById('app')!;
 app.innerHTML = `
 <div class="game" id="board">
   <canvas id="view"></canvas>
-  <header class="top">
-    <div class="glass clock"><span id="sun">☀️</span><div><b id="clock"></b><small id="day"></small></div></div>
-    <div class="glass place" id="place"></div>
+  <header class="hud" id="hud">
+    <div class="glass bar1">
+      <div class="time"><span id="sun">☀️</span><b id="clock"></b><small id="day"></small></div>
+      <div class="place" id="place"></div>
+      <div class="pill" id="wanted"></div>
+      <div class="pill" id="clues"></div>
+      <div class="pill ping" id="ping"></div>
+    </div>
+    <div class="glass bar2">
+      <div class="me" id="me"></div>
+      <div class="needs" id="needs"></div>
+    </div>
   </header>
-  <div class="status">
-    <div class="glass chip" id="wanted"></div>
-    <div class="glass chip" id="clues"></div>
-    <div class="glass chip" id="ping"></div>
-  </div>
   <div id="toasts" class="toasts"></div>
   <footer class="dock glass" id="dock">
     <div class="tipcard" id="tipcard"></div>
     <div class="sheet" id="sheet"></div>
     <div class="doing" id="doing"></div>
-    <div class="handrow">
-      <div class="speeds" id="speeds"></div>
-      <div class="jokers" id="jokers"></div>
-    </div>
     <div class="dockrow">
-      <div class="me" id="me"></div>
-      <div class="needs" id="needs"></div>
+      <div class="speeds" id="speeds"></div>
+      <button class="jbtn" id="jokerbtn" title="Jokers">🃏<i id="jcount"></i></button>
       <div class="tools">
         <button class="tool" id="mapbtn" title="City map">🗺️</button>
         <button class="tool" id="logbtn" title="What happened">📜<i id="unread"></i></button>
@@ -69,6 +69,7 @@ app.innerHTML = `
       </div>
     </div>
   </footer>
+  <div id="jlay" class="jlay"></div>
   <div id="citymap" class="citymap"></div>
   <div id="log" class="log"></div>
 </div>
@@ -97,20 +98,23 @@ function renderHud() {
   $('sun').textContent = h >= 21 || h < 6 ? '🌙' : h >= 18 ? '🌆' : h < 8 ? '🌅' : '☀️';
   const [day, time] = clock(s.t).split(' · ');
   $('clock').textContent = time;
-  $('day').textContent = `${day} of ${SURVIVE_DAYS}${exitOpen(s) ? ' · exit open' : ''}`;
+  $('day').textContent = `${day.replace('Day ', 'D')}/${SURVIVE_DAYS}${exitOpen(s) ? ' 🚪' : ''}`;
   const d = CITY[s.d];
   $('place').innerHTML = s.travel
-    ? `<span>${{ walk: '🚶', lift: '🚗', subway: '🚇', van: '🚚' }[s.travel.mode]}</span><div><b>On the move</b><small>to ${CITY[s.travel.to].name}</small></div>`
-    : `<span>${d.icon}</span><div><b>${d.name}</b><small>${d.blurb}</small></div>`;
-  $('wanted').innerHTML = `<span class="stars">${[0, 1, 2].map((i) => `<i class="${i < s.wanted ? 'on' : ''}">★</i>`).join('')}</span>${s.wanted ? 'Wanted' : 'Unknown'}`;
-  $('clues').innerHTML = `🧩 <b>${s.runner.clues}</b>/${CLUES}${s.runner.clues >= CLUES ? ` · exit in ${CITY[s.exit.d].name}` : ''}`;
+    ? `<span>${{ walk: '🚶', lift: '🚗', subway: '🚇', van: '🚚' }[s.travel.mode]}</span><b>${CITY[s.travel.to].name}</b>`
+    : `<span>${d.icon}</span><b>${d.name}</b>`;
+  $('wanted').innerHTML = `<span class="stars">${[0, 1, 2].map((i) => `<i class="${i < s.wanted ? 'on' : ''}">★</i>`).join('')}</span>`;
+  $('wanted').classList.toggle('hot', s.wanted > 0);
+  $('clues').innerHTML = `🧩<b>${s.runner.clues}/${CLUES}</b>`;
   // Ping countdown: amber when it's close, red when it just fired.
   const left = s.ping.next - s.t;
   const fresh = s.ping.last && s.t - s.ping.last.t < 20;
   const pc = $('ping');
-  pc.className = `glass chip ping${fresh ? ' fired' : s.ping.warned ? ' soon' : ''}`;
-  pc.innerHTML = fresh ? '📡 <b>PING!</b>' : `📡 <b>${Math.floor(left / 60)}h${String(Math.floor(left % 60)).padStart(2, '0')}</b>`;
+  pc.className = `pill ping${fresh ? ' fired' : s.ping.warned ? ' soon' : ''}`;
+  pc.innerHTML = fresh ? '📡<b>PING</b>' : `📡<b>${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}</b>`;
   renderJokers();
+  // A fresh draft opens the joker overlay once.
+  if (s.draft && draftShown !== s.draft && !tip && !jOpen) { draftShown = s.draft; openJokers(); }
   const sp = $('speeds');
   if (!sp.childElementCount)
     ['❚❚', '▶', '▶▶', '▶▶▶'].forEach((label, i) => {
@@ -129,10 +133,11 @@ function renderHud() {
     const since = r.emptySince[n];
     const hue = Math.round((v / 100) * 120);
     const left = since !== null ? Math.max(0, LETHAL[n] - (s.t - since)) : 0;
-    return `<div class="need${since !== null ? ' empty' : ''}"><span class="ni">${icon}</span><div class="nb"><div class="nl">${name}<em>${since !== null ? `${Math.floor(left / 60)}h${String(Math.floor(left % 60)).padStart(2, '0')} left` : ''}</em></div><div class="bar"><div style="width:${since !== null ? 100 : v}%;background:${since !== null ? '#ff3b3b' : `hsl(${hue} 70% 50%)`}"></div></div></div></div>`;
+    return `<div class="need${since !== null ? ' empty' : ''}" title="${name}"><span class="ni">${icon}</span><div class="bar"><div style="width:${since !== null ? 100 : v}%;background:${since !== null ? '#ff3b3b' : `hsl(${hue} 72% 52%)`}"></div>${since !== null ? `<em>${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}</em>` : ''}</div></div>`;
   };
   $('needs').innerHTML = bar('thirst', '💧', 'Thirst') + bar('hunger', '🍔', 'Hunger') + bar('energy', '😴', 'Energy');
-  $('me').innerHTML = `<div class="avatar ${r.look}">${LOOK[r.look][0]}</div><small>${LOOK[r.look][1]}</small>`;
+  $('me').innerHTML = `<div class="avatar ${r.look}">${LOOK[r.look][0]}</div><small>${LOOK[r.look][1].replace(' (stands out!)', '')}</small>`;
+  $('me').classList.toggle('hot', r.look === 'hacker');
 
   // What you're doing right now (tap ✕ to stop).
   const a = r.queue[0];
@@ -177,53 +182,55 @@ function hint(): string {
 // ---------- jokers ----------
 const JOKER_SHORT: Record<Joker, string> = { reveal: 'Call off a search, see hunters', decoy: 'Next ping hits a decoy', blackout: 'Hunters ⅓ sight 45 min', smoke: 'Ends every chase', scan: 'Pinpoint a clue' };
 let draftShown: unknown = null;
+/** Joker overlay (decision 71): one button pauses the game and lays out your hand; tap a card to read it, confirm to play. */
+let jOpen = false, jSel: { kind: 'hand' | 'draft'; i: number } | null = null, jSpeed = 1, jSig = '';
+function openJokers() {
+  if (jOpen || s.travel || s.result) return;
+  jOpen = true; jSpeed = speed || 1; speed = 0; menu = null;
+  jSel = s.draft ? { kind: 'draft', i: 0 } : s.jokers.length ? { kind: 'hand', i: 0 } : null;
+}
+function closeJokers() { if (!jOpen) return; jOpen = false; jSel = null; speed = jSpeed; }
 function renderJokers() {
-  const el = $('jokers');
-  const sig = JSON.stringify([s.jokers, s.draft]);
-  if (el.dataset.sig !== sig) {
-    el.dataset.sig = sig;
-    el.innerHTML = '';
-    s.jokers.forEach((j, i) => {
-      const b = document.createElement('button');
-      b.className = 'glass joker';
-      b.textContent = JOKER_INFO[j].icon;
-      b.title = JOKER_INFO[j].name;
-      b.onclick = (e) => { e.stopPropagation(); jokerMenu(i); };
-      el.appendChild(b);
-    });
-    // Empty slots show how big your hand can get.
-    for (let i = s.jokers.length + (s.draft ? 1 : 0); i < HAND; i++) {
-      const b = document.createElement('span');
-      b.className = 'joker empty';
-      b.title = 'Empty joker slot: find a clue to draft one';
-      el.appendChild(b);
-    }
-    if (s.draft) {
-      const b = document.createElement('button');
-      b.className = 'glass joker new';
-      b.textContent = '🃏';
-      b.title = 'Pick a joker';
-      b.onclick = (e) => { e.stopPropagation(); draftMenu(); };
-      el.appendChild(b);
-    }
-  }
-  // Offer the draft once, as soon as it appears.
-  if (s.draft && draftShown !== s.draft && !tip && !curMenu()) { draftShown = s.draft; draftMenu(); }
-}
-function jokerMenu(i: number) {
-  const j = s.jokers[i];
-  const info = JOKER_INFO[j];
-  menu = {
-    at: () => s.runner.pos, title: `${info.icon} ${info.name}`, sub: `${info.text} One use.`,
-    items: [{ icon: '✨', label: 'Use now', run: () => useJoker(s, i) }],
+  const n = s.jokers.length;
+  const b = $('jokerbtn');
+  $('jcount').textContent = s.draft ? '!' : String(n);
+  b.classList.toggle('new', !!s.draft);
+  b.classList.toggle('none', !n && !s.draft);
+  const el = $('jlay');
+  el.classList.toggle('open', jOpen);
+  if (!jOpen) { jSig = ''; return; }
+  const sig = JSON.stringify([s.jokers, s.draft, jSel]);
+  if (sig === jSig) return;
+  jSig = sig;
+  const card = (j: Joker, kind: 'hand' | 'draft', i: number) => {
+    const on = jSel?.kind === kind && jSel.i === i, info = JOKER_INFO[j];
+    return `<button class="jcard${on ? ' on' : ''}" data-k="${kind}" data-i="${i}"><span class="ji">${info.icon}</span><b>${info.name}</b><small>${JOKER_SHORT[j]}</small></button>`;
+  };
+  const empty = Array.from({ length: Math.max(0, HAND - n) }, () => '<div class="jcard empty"><span class="ji">＋</span><small>Find a 🧩 clue to draft one</small></div>').join('');
+  const sel = jSel && (jSel.kind === 'draft' ? s.draft?.[jSel.i] : s.jokers[jSel.i]);
+  const info = sel ? JOKER_INFO[sel] : null;
+  el.innerHTML = `<div class="jpanel">
+    <div class="jhead"><div><b>🃏 Jokers</b><small>⏸ Game paused</small></div><button class="jx" id="jx">✕</button></div>
+    ${s.draft ? `<h4>New joker: pick one</h4><div class="jrow">${s.draft.map((j, i) => card(j, 'draft', i)).join('')}</div>` : ''}
+    <h4>Your hand · ${n}/${HAND}</h4><div class="jrow">${s.jokers.map((j, i) => card(j, 'hand', i)).join('')}${empty}</div>
+    ${info && sel ? `<div class="jdetail"><span class="ji big">${info.icon}</span><div><b>${info.name}</b><p>${info.text} One use.</p></div></div>
+      <button class="cta" id="jgo">${jSel!.kind === 'draft' ? `Take ${info.name}` : `Play ${info.name}`}</button>` : '<p class="jhint">Tap a card to read what it does.</p>'}
+  </div>`;
+  el.querySelectorAll<HTMLElement>('.jcard[data-k]').forEach((c) => {
+    c.onclick = (e) => { e.stopPropagation(); jSel = { kind: c.dataset.k as 'hand' | 'draft', i: Number(c.dataset.i) }; };
+  });
+  ($('jx')).onclick = (e) => { e.stopPropagation(); closeJokers(); };
+  const go = el.querySelector('#jgo') as HTMLElement | null;
+  if (go) go.onclick = (e) => {
+    e.stopPropagation();
+    if (!jSel) return;
+    if (jSel.kind === 'draft' && s.draft) { pickJoker(s, s.draft[jSel.i]); jSel = { kind: 'hand', i: s.jokers.length - 1 }; return; }
+    useJoker(s, jSel.i);
+    closeJokers();
   };
 }
-function draftMenu() {
-  menu = () => s.draft && {
-    at: () => s.runner.pos, title: '🃏 Pick a joker', sub: 'One-time skills. You hold up to 3.',
-    items: s.draft.map((j) => ({ icon: JOKER_INFO[j].icon, label: `${JOKER_INFO[j].name}<small>${JOKER_SHORT[j]}</small>`, run: () => pickJoker(s, j) })),
-  };
-}
+$('jokerbtn').onclick = (e) => { e.stopPropagation(); if (jOpen) closeJokers(); else openJokers(); };
+$('jlay').onclick = (e) => { e.stopPropagation(); if (e.target === $('jlay')) closeJokers(); };
 
 // ---------- toasts and bubbles ----------
 const seenToast = new WeakSet<object>();
@@ -244,6 +251,24 @@ function renderToasts(now: number) {
     if (!logOpen) unread++;
   }
   bubbles = bubbles.filter((b) => b.until > now);
+  placeToasts();
+}
+/** Toasts sit in the top or bottom slot of the map band, whichever covers none of you, people, hunters or your tap target. */
+let toastSlot: 'top' | 'bottom' = 'top';
+function placeToasts() {
+  const box = $('toasts');
+  if (!box.childElementCount) return;
+  const br = board.getBoundingClientRect();
+  const hudB = $('hud').getBoundingClientRect().bottom - br.top, dockT = $('dock').getBoundingClientRect().top - br.top;
+  const h = box.getBoundingClientRect().height + 8;
+  const cm = curMenu();
+  const pts = [s.runner.pos, ...s.npcs.map((n) => n.pos), ...huntersHere(s).map((x) => x.pos), ...(cm ? [cm.at()] : []), ...(s.runner.path.length ? [s.runner.path[s.runner.path.length - 1]] : [])]
+    .map((p) => { const c = tileToCell(p); return toScreen(view, c.x, c.y); });
+  const hits = (y0: number, y1: number) => pts.filter((p) => p.y - 46 < y1 && p.y + 6 > y0 && p.x > 0 && p.x < view.w).length;
+  const top = hits(hudB + 6, hudB + 6 + h) * 3 + (toastSlot === 'top' ? 0 : 1), bottom = hits(dockT - 6 - h, dockT - 6) * 3 + (toastSlot === 'bottom' ? 0 : 1);
+  toastSlot = bottom < top ? 'bottom' : 'top';
+  box.classList.toggle('low', toastSlot === 'bottom');
+  box.style.top = toastSlot === 'top' ? `${hudB + 6}px` : `${dockT - 6 - h + 8}px`;
 }
 
 // ---------- choice sheet (docked above your needs, never over the map) ----------
@@ -381,7 +406,7 @@ function liftMenu(id: number) {
   };
 }
 board.addEventListener('click', (e) => {
-  if ((e.target as HTMLElement).closest('button, header, footer, .status, .citymap, .log')) return;
+  if ((e.target as HTMLElement).closest('button, header, footer, .jlay, .citymap, .log')) return;
   if (s.result || s.travel || !started) return;
   if (tip) { dismissTip(); return; }
   menu = null;
@@ -625,7 +650,7 @@ function render(now: number, dtMs: number) {
   view.tw = tw();
   // Keep you centred in the band between the top HUD and the dock.
   const br = board.getBoundingClientRect();
-  view.top = $('toasts').getBoundingClientRect().top - br.top;
+  view.top = $('hud').getBoundingClientRect().bottom - br.top;
   view.bottom = $('dock').getBoundingClientRect().top - br.top;
   const want = (view.top + view.bottom) / 2 + view.tw * 0.18;
   view.cy = view.cy ? view.cy + (want - view.cy) * Math.min(1, dtMs / 200) : want;
