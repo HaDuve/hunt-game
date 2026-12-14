@@ -84,7 +84,12 @@ function think(s: SimState, m: Mind, stats: RunStats) {
   const N = r.needs;
   const h = hour(s.t);
   const night = h >= 21 || h < 6;
-  const set = (goal: string, a: Action) => { m.goal = goal; queue(s, a); };
+  const set = (goal: string, a: Action) => {
+    m.goal = goal;
+    // Like a player: chat first until the option you want unlocks.
+    if (a.kind === 'npc' && a.verb !== 'chat' && !npcVerbs(s, s.npcs[a.npc]).includes(a.verb)) a = { kind: 'npc', npc: a.npc, verb: 'chat' };
+    queue(s, a);
+  };
   const busyWith = (goal: string) => m.goal === goal && (r.queue.length > 0 || r.sleep);
 
   const g = grid(s), d = s.d;

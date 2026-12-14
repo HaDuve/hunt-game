@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow } from './sim';
+import { npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow } from './sim';
 import { VIEW, centre, dist } from './world';
 import { CITY, GATE_CELL } from './city';
 const spots = (t: Parameters<typeof CITY[0]['grid']['spots']>[0]) => CITY[0].grid.spots(t);
@@ -211,5 +211,45 @@ describe('survival sim', () => {
     run(s, 8);
     expect(s.clues[0].r).toBe(12);
     expect(dist(s.clues[0].hint, s.clues[0].at)).toBeLessThanOrEqual(12);
+  });
+
+  it('NPCs offer only a chat at first; a good chat starts a conversation that unlocks more and holds them still', () => {
+    const s = newSim(15);
+    calm(s);
+    s.t = START + 2 * 60;
+    const n = s.npcs.find((x) => { x.affinity = 1; const ok = mood(s, x) === 'friendly'; x.affinity = 0; return ok; })!;
+    n.pos = CITY[0].grid.nearestWalkable({ x: s.runner.pos.x + 3, y: s.runner.pos.y });
+    s.t = START + 2 * 60; // 10:00, nobody tired
+    expect(npcVerbs(s, n)).toEqual(['chat']);
+    queue(s, { kind: 'npc', npc: n.id, verb: 'water' });
+    run(s, 8);
+    expect(s.toasts.some((t) => t.text.includes('chat first'))).toBe(true);
+    n.affinity = 1; // friendly: always says yes to a chat
+    n.snubUntil = 0;
+    queue(s, { kind: 'npc', npc: n.id, verb: 'chat' });
+    run(s, 12);
+    expect(s.talk?.npc).toBe(n.id);
+    expect(npcVerbs(s, n)).toEqual(expect.arrayContaining(['water', 'food', 'copy']));
+    const at = { ...n.pos };
+    run(s, 10);
+    expect(n.pos).toEqual(at);
+    // Walking off ends it.
+    s.runner.pos = CITY[0].grid.nearestWalkable({ x: n.pos.x + 40, y: n.pos.y });
+    run(s, 1);
+    expect(s.talk).toBeNull();
+  });
+
+  it('too many "no"s wear out their patience: they end the talk and stay cold', () => {
+    const s = newSim(16);
+    calm(s);
+    const n = s.npcs[1];
+    n.pos = CITY[0].grid.nearestWalkable({ x: s.runner.pos.x + 3, y: s.runner.pos.y });
+    s.t = START + 2 * 60;
+    s.talk = { npc: n.id, patience: 1, last: s.t };
+    n.suspiciousUntil = s.t + 500; // suspicious: never shares food
+    queue(s, { kind: 'npc', npc: n.id, verb: 'food' });
+    run(s, 12);
+    expect(s.talk).toBeNull();
+    expect(n.snubUntil).toBeGreaterThan(s.t);
   });
 });

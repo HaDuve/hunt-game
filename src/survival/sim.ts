@@ -57,6 +57,19 @@ export const LEFTOVERS = { from: 19, to: 23, odds: 0.6, food: 35 };
 export const SHOP_HOURS = { from: 7, to: 21, water: 40 };
 /** Smallest rumour circle the notice board can narrow a clue down to. */
 export const MIN_HINT = 8;
+/** Conversations: how many "no"s someone puts up with (by mood), how long they wait for you, and how far you may stray. */
+export const PATIENCE: Record<Mood, number> = { friendly: 3, neutral: 2, tired: 1, busy: 0, suspicious: 1, hostile: 0, loyal: 99 };
+export const TALK_IDLE = 90;
+export const TALK_RANGE = 14;
+/** Game minutes someone stays cold after you used up their patience. */
+export const SNUB_MINUTES = 120;
+/** Option tiers in a conversation: what you can ask once you're talking, once you're friends, once they're loyal. */
+export const TIERS: { name: string; verbs: NpcVerb[] }[] = [
+  { name: 'Stranger', verbs: ['chat'] },
+  { name: 'Talking', verbs: ['chat', 'water', 'food', 'copy'] },
+  { name: 'Friends', verbs: ['lift', 'couch'] },
+  { name: 'Loyal', verbs: [] },
+];
 
 export type Role = 'worker' | 'cleaner' | 'visitor' | 'local';
 export type Look = Role | 'hacker';
@@ -96,6 +109,8 @@ export type Npc = Mover & {
   id: number; district: number; role: Role; home: Pos; work: Pos; cafe: Pos; park: Pos;
   idleUntil: number; affinity: number; loyal: boolean;
   suspiciousUntil: number; hostileUntil: number; calledAt: number;
+  /** Cold after you pestered them: won't talk to you. */
+  snubUntil: number;
   memory: { at: Pos; t: number } | null;
 };
 export type Hunter = Mover & {
@@ -132,6 +147,8 @@ export type SimState = {
   clues: { d: number; at: Pos; hint: Pos; r: number }[];
   /** When each trick can be used again (game minutes). */
   cooldown: { tip: number; leftovers: number };
+  /** The conversation you're in: that person stands still until you walk off, go quiet, or wear out their patience. */
+  talk: null | { npc: number; patience: number; last: number };
   exit: { d: number; at: Pos };
   travel: Travel | null;
   leads: Lead[];
@@ -191,7 +208,7 @@ function makeNpcs(s: SimState, d: number): Npc[] {
       cafe: or(cafes, c.streets)[id % or(cafes, c.streets).length],
       park: pick(s, or(parks, c.streets)),
       pos: { x: 0, y: 0 }, path: [], progress: 0, idleUntil: 0, affinity: 0, loyal: false,
-      suspiciousUntil: 0, hostileUntil: 0, calledAt: -999, memory: null,
+      suspiciousUntil: 0, hostileUntil: 0, calledAt: -999, snubUntil: 0, memory: null,
     };
     n.pos = inCell(s, g, scheduleTarget(n, s.t));
     return n;
@@ -227,6 +244,7 @@ export function newSim(seed = Date.now() % 1e9): SimState {
     return { d, at, hint: { x: Math.round(at.x + Math.cos(a) * r), y: Math.round(at.y + Math.sin(a) * r) }, r: CLUE_HINT };
   });
   s.cooldown = { tip: 0, leftovers: 0 };
+  s.talk = null;
   const ed = pick(s, CITY.map((c) => c.id));
   const eg = CITY[ed].grid;
   s.exit = { d: ed, at: pick(s, [eg.nearestWalkable({ x: 4, y: 4 }), eg.nearestWalkable({ x: eg.W - 4, y: 4 }), eg.nearestWalkable({ x: 4, y: eg.H - 4 }), eg.nearestWalkable({ x: eg.W - 4, y: eg.H - 4 })]) };
@@ -261,8 +279,10 @@ export function mood(s: SimState, n: Npc): Mood {
   if (n.hostileUntil > s.t) return 'hostile';
   if (n.suspiciousUntil > s.t) return 'suspicious';
   const h = hour(s.t);
-  if (h >= 22 || h < 6) return 'tired';
-  if (busy(n, s.t)) return 'busy';
+  if (n.snubUntil > s.t) return 'busy';
+  const talking = s.talk?.npc === n.id;
+  if (!talking && (h >= 22 || h < 6)) return 'tired';
+  if (!talking && busy(n, s.t)) return 'busy';
   if (n.affinity >= 1) return 'friendly';
   return 'neutral';
 }
@@ -334,13 +354,23 @@ export function spotsNear(s: SimState, p: Pos): SpotOption[] {
   if (s.runner.clues >= CLUES && s.exit.d === s.d && dist(s.exit.at, p) < 6) out.push({ at: s.exit.at, spot: 'exit', verb: 'leave' });
   return out;
 }
-export function npcVerbs(s: SimState, n: Npc): NpcVerb[] {
-  const v: NpcVerb[] = ['chat', 'food', 'water', 'copy'];
-  const h = hour(s.t);
-  if (h >= 20 || h < 6 || mood(s, n) === 'loyal') v.splice(3, 0, 'couch');
-  if (n.role !== 'cleaner' && h >= 6 && h < 23) v.push('lift');
-  return v;
+/** Conversation tier with someone: 0 stranger, 1 talking, 2 friends, 3 loyal. */
+export function tier(s: SimState, n: Npc): number {
+  if (s.talk?.npc !== n.id) return 0;
+  if (n.loyal) return 3;
+  return n.affinity >= 2 ? 2 : 1;
 }
+export function npcVerbs(s: SimState, n: Npc): NpcVerb[] {
+  const t = tier(s, n);
+  const v = [...new Set(TIERS.slice(0, t + 1).flatMap((x) => x.verbs))];
+  const h = hour(s.t);
+  return v.filter((x) => (x !== 'couch' || h >= 20 || h < 6 || n.loyal) && (x !== 'lift' || (n.role !== 'cleaner' && h >= 6 && h < 23)));
+}
+export const endTalk = (s: SimState, why?: string, say?: string) => {
+  const n = s.talk && s.npcs[s.talk.npc];
+  s.talk = null;
+  if (n && why) toast(s, why, n.pos, say ? { kind: 'npc', id: n.id } : undefined, say);
+};
 
 function witnessOOC(s: SimState) {
   const r = s.runner, g = grid(s);
@@ -366,6 +396,7 @@ function depart(s: SimState, mode: TravelMode, to: number, driver?: Npc) {
   const first = traces.sort((a, b) => a.delay - b.delay)[0];
   if (first) s.leads.push({ d: to, at, knownAt: arrive + first.delay, why: first.why });
   r.sleep = null; r.queue = []; r.current = null; r.path = [];
+  s.talk = null;
   s.travel = { mode, from: s.d, to, depart: s.t, arrive, at };
   const how = { walk: '🚶 You head out on foot', lift: '🚗 You ride along', subway: '🚇 You slip through the barrier', van: '📦 You hide between parcels' }[mode];
   toast(s, `${how} to ${dest.name}…`);
@@ -492,9 +523,20 @@ function finish(s: SimState, a: Action) {
   const n = s.npcs[a.npc];
   const m = mood(s, n);
   n.memory = { at: { ...r.pos }, t: s.t };
+  // Anything but small talk needs a conversation first.
+  if (a.verb !== 'chat' && s.talk?.npc !== n.id) { toast(s, '💬 Start with a chat first.'); return; }
+  if (s.talk) s.talk.last = s.t;
   if (a.verb === 'copy') { r.look = n.role; toast(s, `🪞 You now look like a ${n.role}.`); return; }
   const yes = rand(s) < ODDS[a.verb][m];
   const icon = MOOD_ICON[m];
+  if (!yes && s.talk?.npc === n.id && --s.talk.patience <= 0) {
+    // Pushed too far: they walk off and stay cold for a while.
+    n.snubUntil = s.t + SNUB_MINUTES;
+    n.affinity = Math.max(0, n.affinity - 1);
+    endTalk(s);
+    toast(s, '😤 "That\'s enough. Leave me alone."', n.pos, { kind: 'npc', id: n.id }, "That's enough!");
+    return;
+  }
   if (!yes) {
     if (m === 'neutral') n.affinity = Math.max(0, n.affinity - 1);
     if (m === 'suspicious' && s.wanted >= 1) n.hostileUntil = s.t + 120;
@@ -504,12 +546,14 @@ function finish(s: SimState, a: Action) {
     return;
   }
   if (a.verb === 'chat') {
+    if (s.talk?.npc !== n.id) s.talk = { npc: n.id, patience: Math.max(1, PATIENCE[m]), last: s.t };
     n.affinity++;
     if (n.affinity >= 3 && !n.loyal) { n.loyal = true; toast(s, '😍 They really like you now. They won’t talk to hunters.', n.pos, { kind: 'npc', id: n.id }, 'You’re alright, you know?'); }
-    else toast(s, `${icon} Nice chat.`, n.pos, { kind: 'npc', id: n.id }, pick(s, ['Ha, good one!', 'Nice talking to you.', 'Lovely day, huh?', 'See you around!']));
+    else toast(s, `${icon} Nice chat.`, n.pos, { kind: 'npc', id: n.id }, pick(s, ['Ha, good one!', 'Nice talking to you.', 'Lovely day, huh?', 'So, what brings you here?']));
   }
   if (a.verb === 'food') { r.needs.hunger = Math.min(100, r.needs.hunger + 45); toast(s, `${icon} They shared some food.`, n.pos, { kind: 'npc', id: n.id }, 'Here, have half.'); }
   if (a.verb === 'water') { r.needs.thirst = Math.min(100, r.needs.thirst + 45); toast(s, `${icon} They gave you water.`, n.pos, { kind: 'npc', id: n.id }, 'Take my bottle.'); }
+  if (a.verb === 'couch' || a.verb === 'lift') s.talk = null;
   if (a.verb === 'couch') {
     r.pos = grid(s).nearestWalkable(n.home);
     r.path = [];
@@ -583,7 +627,16 @@ function runNeeds(s: SimState, dt: number) {
 // ---------- NPCs ----------
 function runNpcs(s: SimState, dt: number) {
   const g = grid(s);
+  // The conversation ends if you walk off, or go quiet for too long.
+  if (s.talk) {
+    const n = s.npcs[s.talk.npc], r = s.runner;
+    const busyWithThem = r.queue[0]?.kind === 'npc' && r.queue[0].npc === n.id;
+    if (dist(n.pos, r.pos) > TALK_RANGE && !busyWithThem) endTalk(s, '👋 You walked off. The conversation is over.');
+    else if (s.t - s.talk.last > TALK_IDLE && !busyWithThem) endTalk(s, '👋 They had to get going.', "Well, I'd better go.");
+  }
   for (const n of s.npcs) {
+    const cur = s.runner.current?.action;
+    if (s.talk?.npc === n.id || (cur?.kind === 'npc' && cur.npc === n.id)) { n.path = []; n.idleUntil = s.t + 5; continue; }
     const goal = scheduleTarget(n, s.t);
     const there = dist(n.pos, goal) < 6;
     if (!n.path.length && (!there || s.t >= n.idleUntil)) {
