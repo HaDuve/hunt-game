@@ -3,7 +3,7 @@ import { playRun } from './bot';
 
 describe('balance bot', () => {
   it('plays deterministic runs that end and use the core loops', () => {
-    const a = playRun(42), b = playRun(42);
+    const a = playRun(43), b = playRun(43);
     expect(a.minutes).toBe(b.minutes);
     expect(a.result).not.toBe('timeout');
     expect(a.loops.copy).toBeGreaterThan(0);

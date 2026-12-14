@@ -177,6 +177,8 @@ function think(s: SimState, m: Mind, stats: RunStats) {
     }
     if (best) { stats.loops.ping++; set('dodge', { kind: 'walk', to: best }); return; }
   }
+  // Walking home with a host: keep up.
+  if (s.escort) return;
   if (busyWith('dodge') && N.thirst > 25 && N.hunger > 20 && N.energy > 15) return;
   if (r.sleep) return; // let sleep run its course
 
@@ -201,7 +203,7 @@ function think(s: SimState, m: Mind, stats: RunStats) {
   // 3. Thirst.
   if (N.thirst < 45) {
     if (busyWith('thirst')) return;
-    const n = nearest(r.pos, people.filter((p) => willing(s, p) && dist(p.pos, r.pos) < 25));
+    const n = nearest(r.pos, people.filter((p) => willing(s, p) && p.stock.water > 0 && dist(p.pos, r.pos) < 25));
     if (n && r01(m) < 0.5) return set('thirst', { kind: 'npc', npc: n.id, verb: 'water' });
     const f = nearestPos(r.pos, FOUNTAINS[d]);
     const shop = nearestPos(r.pos, SHOPS[d]);
@@ -213,7 +215,7 @@ function think(s: SimState, m: Mind, stats: RunStats) {
   // 4. Hunger.
   if (N.hunger < 40) {
     if (busyWith('hunger')) return;
-    const n = nearest(r.pos, people.filter((p) => willing(s, p) && dist(p.pos, r.pos) < 30));
+    const n = nearest(r.pos, people.filter((p) => willing(s, p) && p.stock.food > 0 && dist(p.pos, r.pos) < 30));
     if (n && (N.hunger > 15 || r01(m) < 0.6)) return set('hunger', { kind: 'npc', npc: n.id, verb: 'food' });
     const sh = nearestPos(r.pos, SHELTERS[d]);
     if (sh && ((h >= 11 && h < 14) || (h >= 18 && h < 20)) && s.t >= s.cooldown.soup && dist(sh, r.pos) < 70) return set('hunger', { kind: 'spot', at: sh, spot: 'shelter', verb: 'soup' });
@@ -224,11 +226,11 @@ function think(s: SimState, m: Mind, stats: RunStats) {
   // 5. Sleep: a friend's couch if we can get one, else a bench or park.
   if (N.energy < 25 || (night && N.energy < 65)) {
     if (busyWith('sleep')) return;
-    const host = nearest(r.pos, people.filter((p) => npcVerbs(s, p).includes('couch') && (mood(s, p) === 'loyal' || mood(s, p) === 'friendly' || mood(s, p) === 'tired')));
+    const host = nearest(r.pos, people.filter((p) => p.stock.couch > 0 && (npcVerbs(s, p).includes('couch') || npcVerbs(s, p).includes('chat')) && (hour(s.t) >= 20 || hour(s.t) < 6) && (mood(s, p) === 'loyal' || mood(s, p) === 'friendly' || mood(s, p) === 'tired')));
     if (host && dist(host.pos, r.pos) < 30) return set('sleep', { kind: 'npc', npc: host.id, verb: 'couch' });
     const bed = nearestPos(r.pos, SHELTERS[d]);
     if (bed && (h >= 20 || h < 8) && dist(bed, r.pos) < 90) return set('sleep', { kind: 'spot', at: bed, spot: 'shelter', verb: 'bed' });
-    const loyal = s.npcs.find((p) => p.loyal);
+    const loyal = s.npcs.find((p) => p.loyal && p.stock.couch > 0);
     if (loyal && night && r01(m) < 0.5) return set('sleep', { kind: 'npc', npc: loyal.id, verb: 'couch' });
     const b = nearestPos(r.pos, BEDS[d]);
     if (!b) return;
