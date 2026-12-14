@@ -362,24 +362,52 @@ function interior(ctx: CanvasRenderingContext2D, v: View, x: number, y: number, 
     const pot = P(0.75, 0.4); ctx.fillStyle = '#c0392b'; ctx.beginPath(); ctx.ellipse(pot.x, pot.y - sh * 0.6, v.tw * 0.05, v.tw * 0.025, 0, 0, 7); ctx.fill();
   }
 }
+/** Fences are thin runs through the cell centre, joining neighbouring fences, gates and walls (decision 67). */
+function fenceLinks(d: District, x: number, y: number) {
+  const rows = d.grid.rows, joins = (c?: string) => c === 'f' || c === 'd' || c === '#';
+  let ew = [joins(rows[y]?.[x - 1]), joins(rows[y]?.[x + 1])], ns = [joins(rows[y - 1]?.[x]), joins(rows[y + 1]?.[x])];
+  if (!ew[0] && !ew[1] && !ns[0] && !ns[1]) ew = [true, true];
+  // A lone stub reaches across the whole cell so the run still reads as a fence line.
+  if ((ew[0] || ew[1]) && !ns[0] && !ns[1]) ew = [true, true];
+  if ((ns[0] || ns[1]) && !ew[0] && !ew[1]) ns = [true, true];
+  const segs: [number, number, number, number][] = [];
+  if (ew[0] || ew[1]) segs.push([ew[0] ? 0 : 0.5, 0.5, ew[1] ? 1 : 0.5, 0.5]);
+  if (ns[0] || ns[1]) segs.push([0.5, ns[0] ? 0 : 0.5, 0.5, ns[1] ? 1 : 0.5]);
+  return segs;
+}
 function fence(ctx: CanvasRenderingContext2D, v: View, d: District, x: number, y: number) {
-  const sh = v.tw * 0.2;
+  const sh = v.tw * 0.2, segs = fenceLinks(d, x, y);
+  const slab = (x0: number, y0: number, x1: number, y1: number, half: number) =>
+    x0 === x1 ? [x + x0 - half, y + y0, x + x1 + half, y + y1] as const : [x + x0, y + y0 - half, x + x1, y + y1 + half] as const;
   if (isHedge(d, x, y)) {
-    const H = sh * 1.1;
-    box(ctx, v, x + 0.06, y + 0.06, x + 0.94, y + 0.94, H, '#4a8c41', '#3b7a35', '#2f672b');
-    // Leafy bumps on top so it reads as a hedge, not a box.
-    for (let i = 0; i < 9; i++) {
-      const u = 0.15 + (i % 3) * 0.35, w = 0.15 + Math.floor(i / 3) * 0.35, p = toScreen(v, x + u, y + w);
-      ctx.fillStyle = hash(x + i, y, 4) < 0.5 ? '#5aa04e' : '#529648';
-      ctx.beginPath(); ctx.ellipse(p.x, p.y - H, v.tw * 0.11, v.tw * 0.06, 0, 0, 7); ctx.fill();
+    const H = sh * 1.05;
+    for (const sg of segs) {
+      const [a, b, c2, e] = slab(...sg, 0.13);
+      box(ctx, v, a, b, c2, e, H, '#4a8c41', '#3b7a35', '#2f672b');
+      // Leafy bumps along the top so it reads as a hedge.
+      const [x0, y0, x1, y1] = sg;
+      for (let i = 0; i <= 4; i++) {
+        const t = i / 4, p = toScreen(v, x + x0 + (x1 - x0) * t, y + y0 + (y1 - y0) * t);
+        ctx.fillStyle = hash(x + i, y, 4) < 0.5 ? '#5aa04e' : '#529648';
+        ctx.beginPath(); ctx.ellipse(p.x, p.y - H, v.tw * 0.07, v.tw * 0.04, 0, 0, 7); ctx.fill();
+      }
     }
     return;
   }
-  // Wooden board fence across the alley.
-  const c = box(ctx, v, x + 0.1, y + 0.1, x + 0.9, y + 0.9, sh * 1.3, '#a77b4f', '#8c6440', '#76543a');
-  ctx.strokeStyle = 'rgba(40,25,10,0.35)'; ctx.lineWidth = 1;
-  for (const [a, b] of [[c.W, c.S], [c.S, c.E]] as const)
-    for (let i = 1; i < 8; i++) { const p = { x: a.x + (b.x - a.x) * (i / 8), y: a.y + (b.y - a.y) * (i / 8) }; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x, p.y - sh * 1.3); ctx.stroke(); }
+  // Wooden picket fence: thin posts and two rails, pickets between them.
+  const H = sh * 1.25;
+  for (const sg of segs) {
+    const [x0, y0, x1, y1] = sg;
+    const [a, b, c2, e] = slab(x0, y0, x1, y1, 0.025);
+    box(ctx, v, a, b, c2, e, H * 0.18, '#a77b4f', '#8c6440', '#76543a', { base: H * 0.3 });
+    box(ctx, v, a, b, c2, e, H * 0.18, '#a77b4f', '#8c6440', '#76543a', { base: H * 0.7 });
+    const n = Math.max(2, Math.round(Math.hypot(x1 - x0, y1 - y0) * 6));
+    for (let i = 0; i <= n; i++) {
+      const t = i / n, px = x + x0 + (x1 - x0) * t, py = y + y0 + (y1 - y0) * t, post = i === 0 || i === n;
+      const w = post ? 0.045 : 0.025;
+      box(ctx, v, px - w, py - w, px + w, py + w, post ? H * 1.05 : H * 0.92, '#c29a6a', '#9c7347', '#86613c');
+    }
+  }
 }
 function gardenGate(ctx: CanvasRenderingContext2D, v: View, d: District, x: number, y: number) {
   const sh = v.tw * 0.2;
