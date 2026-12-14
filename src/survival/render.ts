@@ -704,6 +704,37 @@ const ACTION_ICON: Record<string, string> = { chat: '💬', food: '🍔', water:
 export type Bubble = { who: { kind: 'npc' | 'hunter'; id: number }; say: string; until: number };
 
 // ---------- frame ----------
+/**
+ * Ground cache (decision 74): streets, parks and floors never change, so they're drawn once into an
+ * offscreen layer a margin larger than the screen and blitted each frame; it is redrawn only when the
+ * camera drifts past the margin, the zoom changes or you change district.
+ */
+const GM = 220;
+let gcache: { c: HTMLCanvasElement; key: string; cam: Pos; cy: number } | null = null;
+function drawGround(ctx: CanvasRenderingContext2D, v: View, d: District) {
+  const dpr = ctx.getTransform().a || 1;
+  const key = `${d.id}|${v.tw.toFixed(2)}|${v.w}|${v.h}|${dpr}`;
+  const S = gcache ? toScreen(v, gcache.cam.x, gcache.cam.y) : null;
+  const dx = S ? S.x - v.w / 2 : 0, dy = S && gcache ? S.y - gcache.cy : 0;
+  if (!gcache || gcache.key !== key || Math.abs(dx) > GM - 8 || Math.abs(dy) > GM - 8) {
+    const c = gcache?.key === key ? gcache.c : document.createElement('canvas');
+    c.width = Math.ceil((v.w + 2 * GM) * dpr); c.height = Math.ceil((v.h + 2 * GM) * dpr);
+    const gx = c.getContext('2d')!;
+    gx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    gx.fillStyle = '#1b1f27'; gx.fillRect(0, 0, v.w + 2 * GM, v.h + 2 * GM);
+    const vc: View = { ...v, w: v.w + 2 * GM, h: v.h + 2 * GM, cy: v.cy + GM, cam: { ...v.cam } };
+    const g = d.grid;
+    for (let k = 0; k < g.CW + g.CH - 1; k++)
+      for (let x = Math.max(0, k - g.CH + 1); x <= Math.min(g.CW - 1, k); x++) {
+        const y = k - x, p = toScreen(vc, x + 0.5, y + 0.5);
+        if (p.x < -vc.tw || p.x > vc.w + vc.tw || p.y < -vc.tw || p.y > vc.h + vc.tw) continue;
+        ground(gx, vc, d, x, y, g.rows[y][x] as Cell);
+      }
+    gcache = { c, key, cam: { ...v.cam }, cy: v.cy };
+  }
+  const S2 = toScreen(v, gcache.cam.x, gcache.cam.y);
+  ctx.drawImage(gcache.c, S2.x - v.w / 2 - GM, S2.y - gcache.cy - GM, v.w + 2 * GM, v.h + 2 * GM);
+}
 export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, now: number, dtMs: number, bubbles: Bubble[], target: Pos | null = null, spot: Pos | null = null) {
   const d = CITY[s.d], g = grid(s);
   const hr = (s.t / 60) % 24;
@@ -724,13 +755,12 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     return p.x > -v.tw && p.x < v.w + v.tw && p.y > -v.tw * 0.5 && p.y < v.h + v.tw * 3;
   };
   const sprites: Sprite[] = [];
+  drawGround(ctx, v, d);
   for (let k = 0; k < g.CW + g.CH - 1; k++)
     for (let x = Math.max(0, k - g.CH + 1); x <= Math.min(g.CW - 1, k); x++) {
       const y = k - x;
       if (!inView(x, y)) continue;
-      const t = g.rows[y][x] as Cell;
-      ground(ctx, v, d, x, y, t);
-      cellSprites(ctx, v, d, x, y, t, night, now, sprites);
+      cellSprites(ctx, v, d, x, y, g.rows[y][x] as Cell, night, now, sprites);
     }
   // Street lamps light pools on the ground (buildings drawn later cover them properly).
   if (nightK > 0) {

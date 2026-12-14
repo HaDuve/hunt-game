@@ -333,3 +333,14 @@ footer.dock { padding: 8px; gap: 7px; border-radius: 20px; }
 .sh b { font-weight: 800; }
 .tipcard { background: linear-gradient(180deg, #2a2148, #1c1630); border-radius: 16px; padding: 10px 12px; border: 1px solid #ffd24a33; }
 .jbtn { min-width: 56px; flex: none; width: 60px; }
+
+/* ---------- Battery (decision 74): no live blur over a moving canvas; solid glass instead ---------- */
+.glass, .toast, .jlay, .log, .citymap, .intro .icap, .intro .iskip { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+:root { --glass: rgba(14, 18, 30, 0.9); }
+.toast { background: rgba(14, 18, 30, .92); }
+.jlay, .log, .citymap { background: rgba(6, 6, 16, .72); }
+.dockrow { gap: 6px; }
+.dockrow .speeds button { min-width: 32px; padding: 0 4px; }
+.dockrow .tools { gap: 5px; }
+.dockrow .tool { width: 42px; }
+.jbtn { width: 56px; min-width: 56px; }
