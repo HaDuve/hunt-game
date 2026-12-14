@@ -124,4 +124,92 @@ describe('survival sim', () => {
     expect(s.d).toBe(a.dest);
     expect(s.hunters.filter((x) => x.district === a.dest).length).toBeGreaterThan(1);
   });
+
+  it('you hop a fence to the far side, and anyone watching remembers it', () => {
+    const s = newSim(11);
+    calm(s);
+    const g = CITY[0].grid;
+    const fc = g.cells('f').find((c) => spotsNear(s, centre(c)).some((o) => o.verb === 'hop'))!;
+    const opt = spotsNear(s, centre(fc)).find((o) => o.verb === 'hop')!;
+    s.runner.pos = opt.at;
+    s.runner.look = 'local';
+    // Recompute from the near side, then hop.
+    const hop = spotsNear(s, centre(fc)).find((o) => o.verb === 'hop')!;
+    queue(s, { kind: 'spot', ...hop });
+    run(s, 5);
+    expect(dist(s.runner.pos, hop.land!)).toBeLessThan(2);
+    // Landed on the other side of the fence cell.
+    const side = (p: { x: number; y: number }) => Math.sign(p.x - centre(fc).x) + Math.sign(p.y - centre(fc).y) * 10;
+    expect(side(s.runner.pos)).toBe(-side(hop.at));
+    expect(s.runner.oocUntil).toBeGreaterThan(s.t);
+  });
+
+  it('fences and closed doors block sight; standing in the doorway you see through', () => {
+    const g = CITY[0].grid;
+    const fc = g.cells('f')[0];
+    const a = { x: fc.x * 8 - 2, y: fc.y * 8 + 4 }, b = { x: fc.x * 8 + 10, y: fc.y * 8 + 4 };
+    expect(g.lineOfSight(a, b)).toBe(false);
+    const dc = g.cells('d').find((c) => g.rows[c.y][c.x - 1] === '.' || g.rows[c.y - 1]?.[c.x] === '.')!;
+    const out = g.rows[dc.y][dc.x - 1] === '.' ? { x: dc.x * 8 - 3, y: dc.y * 8 + 4 } : { x: dc.x * 8 + 4, y: dc.y * 8 - 3 };
+    const inn = g.rows[dc.y][dc.x - 1] === '.' ? { x: dc.x * 8 + 12, y: dc.y * 8 + 4 } : { x: dc.x * 8 + 4, y: dc.y * 8 + 12 };
+    expect(g.walkable(inn)).toBe(true);
+    expect(g.lineOfSight(out, inn)).toBe(false);
+    expect(g.lineOfSight({ x: dc.x * 8 + 4, y: dc.y * 8 + 4 }, inn)).toBe(true);
+    expect(g.path(out, inn).length).toBeGreaterThan(0);
+  });
+
+  it('a fake tip from a phone booth sends a hunter far away, once every few hours', () => {
+    const s = newSim(12);
+    const g = CITY[0].grid;
+    const phone = g.spots('T')[0];
+    s.runner.pos = g.nearestWalkable(phone);
+    s.runner.look = 'local';
+    const h = s.hunters.find((x) => x.district === 0)!;
+    s.hunters = [h];
+    h.pos = g.nearestWalkable({ x: s.runner.pos.x + 30, y: s.runner.pos.y });
+    const tip = spotsNear(s, phone).find((o) => o.verb === 'tip')!;
+    queue(s, { kind: 'spot', ...tip });
+    run(s, 6);
+    expect(h.mode).toBe('investigate');
+    expect(dist(h.target!, s.runner.pos)).toBeGreaterThan(80);
+    queue(s, { kind: 'spot', ...tip });
+    run(s, 6);
+    expect(s.toasts.some((t) => t.text.includes("line's dead"))).toBe(true);
+  });
+
+  it('hiding in a dumpster keeps you out of sight, but not from a hunter on your heels', () => {
+    const s = newSim(13);
+    const g = CITY[0].grid;
+    const bin = g.spots('b')[0];
+    s.runner.pos = g.nearestWalkable(bin);
+    s.runner.look = 'local';
+    s.hunters = [];
+    const hide = spotsNear(s, bin).find((o) => o.verb === 'hide')!;
+    queue(s, { kind: 'spot', ...hide });
+    run(s, 3);
+    expect(s.runner.hiding).toBe(true);
+    // Any new action climbs out.
+    queue(s, { kind: 'walk', to: s.runner.pos });
+    expect(s.runner.hiding).toBe(false);
+    queue(s, { kind: 'spot', ...hide });
+    run(s, 3);
+    const h = newSim(13).hunters[0];
+    h.district = 0; h.mode = 'chase'; h.chaseStart = s.t - 5; h.chaseUntil = s.t + 30; h.giveUpAt = s.t + 30;
+    h.target = { ...s.runner.pos }; h.pos = g.nearestWalkable({ x: s.runner.pos.x + 6, y: s.runner.pos.y }); h.path = [];
+    s.hunters = [h];
+    run(s, 10);
+    expect(s.result?.text).toContain('dumpster');
+  });
+
+  it('the notice board narrows a rumour down', () => {
+    const s = newSim(14);
+    calm(s);
+    const board = CITY[0].grid.spots('N')[0];
+    s.clues[0] = { d: 0, at: { ...board }, hint: { x: board.x + 12, y: board.y }, r: 24 };
+    s.runner.pos = CITY[0].grid.nearestWalkable(board);
+    queue(s, { kind: 'spot', ...spotsNear(s, board).find((o) => o.verb === 'read')! });
+    run(s, 8);
+    expect(s.clues[0].r).toBe(12);
+    expect(dist(s.clues[0].hint, s.clues[0].at)).toBeLessThanOrEqual(12);
+  });
 });

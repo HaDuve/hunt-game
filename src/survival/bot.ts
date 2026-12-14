@@ -1,7 +1,7 @@
 // A bot that plays the survival sim like a decent but imperfect human, for balance runs.
 // It only uses what a player can see: tiles in view, its own needs, the clock, and the HUD.
 import {
-  Action, CLUES, CLUE_HINT, Npc, SimState, cluesIn, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, outOfCharacter, queue, tick, START, DAY, SURVIVE_DAYS,
+  Action, CLUES, Npc, SimState, cluesIn, spotsNear, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, outOfCharacter, queue, tick, START, DAY, SURVIVE_DAYS,
 } from './sim';
 import { CITY, GATE_CELL, Side } from './city';
 import { Pos, centre, dist } from './world';
@@ -9,9 +9,11 @@ import { Pos, centre, dist } from './world';
 export type Loop =
   | 'copy' | 'drink' | 'bin' | 'askFood' | 'askWater' | 'chat' | 'loyal' | 'couch' | 'roughSleep'
   | 'clue' | 'escape' | 'spotted' | 'questioned' | 'calledIn' | 'flee' | 'refused' | 'wokenByHunter'
-  | 'walkTravel' | 'lift' | 'subway' | 'van' | 'tracked';
+  | 'walkTravel' | 'lift' | 'subway' | 'van' | 'tracked'
+  | 'hop' | 'hide' | 'fakeTip' | 'notices' | 'clothes' | 'leftovers' | 'shopTap';
 const LOOPS: Loop[] = ['copy', 'drink', 'bin', 'askFood', 'askWater', 'chat', 'loyal', 'couch', 'roughSleep', 'clue', 'escape', 'spotted', 'questioned',
-  'calledIn', 'flee', 'refused', 'wokenByHunter', 'walkTravel', 'lift', 'subway', 'van', 'tracked'];
+  'calledIn', 'flee', 'refused', 'wokenByHunter', 'walkTravel', 'lift', 'subway', 'van', 'tracked',
+  'hop', 'hide', 'fakeTip', 'notices', 'clothes', 'leftovers', 'shopTap'];
 export type RunStats = {
   seed: number; result: 'win' | 'caught' | 'collapsed' | 'timeout'; cause: string; day: number; minutes: number;
   loops: Record<Loop, number>;
@@ -22,12 +24,17 @@ const FOUNTAINS = CITY.map((c) => c.grid.spots('F'));
 const BINS = CITY.map((c) => c.grid.spots('b'));
 const BENCHES = CITY.map((c) => c.grid.spots('B'));
 const BEDS = CITY.map((c) => [...c.grid.spots('B'), ...c.grid.spots('P')]);
+const PHONES = CITY.map((c) => c.grid.spots('T'));
+const BOARDS = CITY.map((c) => c.grid.spots('N'));
+const SHOPS = CITY.map((c) => c.grid.spots('i'));
+const CAFES = CITY.map((c) => c.grid.spots('C'));
+const FENCES = CITY.map((c) => c.grid.cells('f'));
 
 type Mind = {
   rng: number; nextThink: number; seenClues: Map<number, Pos>; goal: string; explore: Pos | null;
   friends: Map<number, number>; // npc id -> successful chats we think we had
   lastSeen: Map<number, { pos: Pos; t: number; alert: boolean }>;
-  district: number; arrivedAt: number;
+  district: number; arrivedAt: number; readBoard: boolean;
 };
 
 function r01(m: Mind) {
@@ -81,17 +88,32 @@ function think(s: SimState, m: Mind, stats: RunStats) {
   const busyWith = (goal: string) => m.goal === goal && (r.queue.length > 0 || r.sleep);
 
   const g = grid(s), d = s.d;
-  if (m.district !== d) { m.district = d; m.seenClues.clear(); m.lastSeen.clear(); m.arrivedAt = s.t; }
+  if (m.district !== d) { m.district = d; m.seenClues.clear(); m.lastSeen.clear(); m.arrivedAt = s.t; m.readBoard = false; }
   for (const [k, c] of [...m.seenClues]) if (!s.clues.some((x) => x.d === d && x.at.x === c.x && x.at.y === c.y)) m.seenClues.delete(k);
   const v = g.fov(r.pos);
   for (const c of s.clues) if (c.d === d && v.has(g.key(c.at))) m.seenClues.set(g.key(c.at), c.at);
 
   // 1. Danger: run and hide (players react to hunters on screen).
   const { close } = threat(s, m);
-  if (close.length && !(r.sleep?.quality === 'couch')) {
-    if (!busyWith('flee')) { stats.loops.flee++; set('flee', { kind: 'walk', to: hideSpot(s, m) }); }
+  if (close.length && !(r.sleep?.quality === 'couch') && !r.hiding) {
+    if (busyWith('flee') || busyWith('trick')) return;
+    stats.loops.flee++;
+    // Sometimes a trick nearby: hop a fence, duck into a dumpster out of sight, or phone in a fake tip.
+    const chased = huntersHere(s).some((h) => h.mode === 'chase');
+    const fence = FENCES[d].map((c) => ({ c, d: dist(centre(c), r.pos) })).filter((x) => x.d < 14).sort((a, b) => a.d - b.d)[0];
+    if (fence && r01(m) < 0.5) {
+      const opt = spotsNear(s, centre(fence.c)).find((o) => o.verb === 'hop');
+      if (opt) return set('trick', { kind: 'spot', ...opt });
+    }
+    const phone = nearestPos(r.pos, PHONES[d]);
+    if (!chased && phone && dist(phone, r.pos) < 20 && r01(m) < 0.4) return set('trick', { kind: 'spot', at: phone, spot: 'phone', verb: 'tip' });
+    const bin = nearestPos(r.pos, BINS[d]);
+    if (!chased && bin && dist(bin, r.pos) < 10 && r01(m) < 0.25) return set('trick', { kind: 'spot', at: bin, spot: 'bin', verb: 'hide' });
+    set('flee', { kind: 'walk', to: hideSpot(s, m) });
     return;
   }
+  // Climb out of the dumpster once the coast is clear.
+  if (r.hiding) { if (!close.length && r01(m) < 0.3) set('out', { kind: 'walk', to: r.pos }); return; }
   if (r.sleep) return; // let sleep run its course
 
   const people = visibleNpcs(s);
@@ -99,6 +121,8 @@ function think(s: SimState, m: Mind, stats: RunStats) {
   if (r.look === 'hacker') {
     const n = nearest(r.pos, people);
     if (n) { if (!busyWith('copy')) set('copy', { kind: 'npc', npc: n.id, verb: 'copy' }); return; }
+    const bin = nearestPos(r.pos, CITY[d].grid.spots('K'));
+    if (bin && dist(bin, r.pos) < 30) { if (!busyWith('copy')) set('copy', { kind: 'spot', at: bin, spot: 'clothes', verb: 'swap' }); return; }
     // Go where people are (players can guess: cafés, parks, offices).
     if (!busyWith('findPeople')) set('findPeople', { kind: 'walk', to: nearest(r.pos, s.npcs)!.pos });
     return;
@@ -109,6 +133,8 @@ function think(s: SimState, m: Mind, stats: RunStats) {
     const n = nearest(r.pos, people.filter((p) => willing(s, p) && dist(p.pos, r.pos) < 25));
     if (n && r01(m) < 0.5) return set('thirst', { kind: 'npc', npc: n.id, verb: 'water' });
     const f = nearestPos(r.pos, FOUNTAINS[d]);
+    const shop = nearestPos(r.pos, SHOPS[d]);
+    if (shop && h >= 7 && h < 21 && (!f || dist(shop, r.pos) < dist(f, r.pos)) && r01(m) < 0.7) return set('thirst', { kind: 'spot', at: shop, spot: 'shop', verb: 'tap' });
     return set('thirst', { kind: 'spot', at: f, spot: 'fountain', verb: 'drink' });
   }
   // 4. Hunger.
@@ -116,6 +142,8 @@ function think(s: SimState, m: Mind, stats: RunStats) {
     if (busyWith('hunger')) return;
     const n = nearest(r.pos, people.filter((p) => willing(s, p) && dist(p.pos, r.pos) < 30));
     if (n && (N.hunger > 15 || r01(m) < 0.6)) return set('hunger', { kind: 'npc', npc: n.id, verb: 'food' });
+    const cafe = nearestPos(r.pos, CAFES[d]);
+    if (cafe && h >= 19 && h < 23 && s.t >= s.cooldown.leftovers && dist(cafe, r.pos) < 60 && r01(m) < 0.6) return set('hunger', { kind: 'spot', at: cafe, spot: 'cafe', verb: 'leftovers' });
     if (N.hunger < 25 || r01(m) < 0.3) return set('hunger', { kind: 'spot', at: nearestPos(r.pos, BINS[d]), spot: 'bin', verb: 'search' });
   }
   // 5. Sleep: a friend's couch if we can get one, else a bench or park.
@@ -152,6 +180,13 @@ function think(s: SimState, m: Mind, stats: RunStats) {
   // Top up while things are calm (a careful player does this).
   if (N.thirst < 60 && dist(nearestPos(r.pos, FOUNTAINS[d]), r.pos) < 25 && !busyWith('thirst'))
     return set('thirst', { kind: 'spot', at: nearestPos(r.pos, FOUNTAINS[d]), spot: 'fountain', verb: 'drink' });
+  // A notice board nearby: read it once per visit when looking for clues.
+  const board = nearestPos(r.pos, BOARDS[d]);
+  if (!m.readBoard && r.clues < CLUES && board && dist(board, r.pos) < 40 && !night) {
+    if (busyWith('board')) return;
+    m.readBoard = true;
+    return set('board', { kind: 'spot', at: board, spot: 'board', verb: 'read' });
+  }
   // 7. Clues we've seen.
   if (r.clues < CLUES && m.seenClues.size && !night) {
     if (busyWith('clue')) return;
@@ -173,7 +208,7 @@ function think(s: SimState, m: Mind, stats: RunStats) {
     // Search the rumoured area of a clue in this district, else wander.
     const rumour = s.clues.find((c) => c.d === d);
     const p = rumour
-      ? g.nearestWalkable({ x: rumour.hint.x + (r01(m) - 0.5) * CLUE_HINT * 2, y: rumour.hint.y + (r01(m) - 0.5) * CLUE_HINT * 2 })
+      ? g.nearestWalkable({ x: rumour.hint.x + (r01(m) - 0.5) * rumour.r * 2, y: rumour.hint.y + (r01(m) - 0.5) * rumour.r * 2 })
       : g.FLOOR[Math.floor(r01(m) * g.FLOOR.length)];
     set('explore', { kind: 'walk', to: p });
   }
@@ -206,12 +241,19 @@ function readToasts(s: SimState, from: number, stats: RunStats) {
     else if (x.includes('through the barrier')) L.subway++;
     else if (x.includes('between parcels')) L.van++;
     else if (x.includes('tracked you here')) L.tracked++;
+    else if (x.includes('Over the fence')) L.hop++;
+    else if (x.includes('climb into the dumpster')) L.hide++;
+    else if (x.includes('heads off the other way')) L.fakeTip++;
+    else if (x.startsWith('📌')) L.notices++;
+    else if (x.includes('new outfit')) L.clothes++;
+    else if (x.includes('bag of pastries')) L.leftovers++;
+    else if (x.includes('tap in the back')) L.shopTap++;
   }
 }
 
 export function playRun(seed: number, maxDays = SURVIVE_DAYS + 1, onTick?: (s: SimState, goal: string) => void): RunStats {
   const s = newSim(seed);
-  const m: Mind = { rng: seed ^ 0x9e3779b9, nextThink: 0, seenClues: new Map(), goal: '', explore: null, friends: new Map(), lastSeen: new Map(), district: -1, arrivedAt: 0 };
+  const m: Mind = { rng: seed ^ 0x9e3779b9, nextThink: 0, seenClues: new Map(), goal: '', explore: null, friends: new Map(), lastSeen: new Map(), district: -1, arrivedAt: 0, readBoard: false };
   const loops = Object.fromEntries(LOOPS.map((k) => [k, 0])) as Record<Loop, number>;
   const stats: RunStats = { seed, result: 'timeout', cause: '', day: 1, minutes: 0, loops, log: [] };
   const end = START + maxDays * DAY + 12 * 60;

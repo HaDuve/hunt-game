@@ -2,7 +2,7 @@
 
 > One-page vision. Living doc, updated after each grilling/playtest. Full decision log: [docs/decisions.md](docs/decisions.md).
 
-## Current direction (pivot, decisions 20–45): Sims-inspired survival
+## Current direction (pivot, decisions 20–51): Sims-inspired survival
 Single-player. You're a hacker on the run in a city of districts. **Survive 4 days**, find **3 clue items** that reveal the exit, then escape.
 
 | Pillar | How |
@@ -13,6 +13,9 @@ Single-player. You're a hacker on the run in a city of districts. **Survive 4 da
 | Time | Real time with pause and 1×/2×/4×; sleep skips ahead until you wake or a hunter finds you |
 | World | Four districts (Old Town, Downtown, Harbor, Riverside) linked on the city map by roads, metro, lifts and delivery vans. Trips leave no trace unless a hunter sees you go, a lift driver talks, or wanted ★★+ shows up in metro logs |
 | Look | Isometric pseudo-3D in our own flat-shaded style, animated people, speech bubbles, see-through buildings in front of you, glass HUD and radial menu |
+| Places | Indoor shops (roof lifts when you enter), fenced gardens, hop-able fences, doors/gates that block sight |
+| Interactables | Fountain, bin (search or hide), bench, park, café leftovers, shop tap, phone booth fake tip, notice board, clothes bin, roads, metro, vans |
+| Onboarding | First-time tips: time eases to a stop, spotlight and a short card the first time you see each thing |
 
 ### Survival PoC (`index.html`, `src/survival/`)
 | File | What |
@@ -21,7 +24,7 @@ Single-player. You're a hacker on the run in a city of districts. **Survive 4 da
 | `city.ts` | The four districts, block templates, gates, metro, vans |
 | `sim.ts` | Rules: needs, NPC schedules and moods, hunters, travel and traces. Pure TS, no DOM |
 | `render.ts` | Isometric canvas renderer |
-| `ui.ts` | HUD, radial menu, city map, input, loop |
+| `ui.ts` | HUD, choice sheet, city map, first-time tips, input, loop |
 | `bot.ts` + `scripts/balance.ts` | Bot player for balance runs (`npm run balance -- 300`) |
 
 ## Earlier direction: grid mission (`grid.html`, `src/core`, `src/ui`)

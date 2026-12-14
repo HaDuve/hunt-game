@@ -7,10 +7,16 @@
 //   H home (NPCs sleep here)                 C café (NPCs eat here)
 //   O office (NPCs work here)                W warehouse floor (dock workers)
 //   S subway entrance (fare-dodge)           V delivery van bay (stow away)
-//   G district gate (walk to the neighbour)
+//   G district gate (walk to the neighbour)    f fence (blocks sight and walking; hop over)
+//   d door / garden gate (blocks sight; you walk through)   i indoor floor (walls keep eyes out)
+//   T phone booth   N notice board   K clothes donation bin
 export const SCALE = 8;
 export type Pos = { x: number; y: number };
-export type Cell = '#' | '.' | 'P' | 'F' | 'B' | 'b' | 'H' | 'C' | 'O' | 'W' | 'S' | 'V' | 'G';
+export type Cell = '#' | '.' | 'P' | 'F' | 'B' | 'b' | 'H' | 'C' | 'O' | 'W' | 'S' | 'V' | 'G' | 'f' | 'd' | 'i' | 'T' | 'N' | 'K';
+/** Cells you can't walk through. */
+export const SOLID = new Set<Cell>(['#', 'f']);
+/** Cells that block sight (doors only when you're not standing in them). */
+export const OPAQUE = new Set<Cell>(['#', 'f', 'd']);
 
 export const centre = (c: Pos): Pos => ({ x: c.x * SCALE + SCALE / 2, y: c.y * SCALE + SCALE / 2 });
 export const cellOf = (p: Pos): Pos => ({ x: Math.floor(p.x / SCALE), y: Math.floor(p.y / SCALE) });
@@ -46,7 +52,7 @@ export class Grid {
   fromKey = (k: number): Pos => ({ x: k % this.W, y: Math.floor(k / this.W) });
   inBounds = (p: Pos) => p.x >= 0 && p.y >= 0 && p.x < this.W && p.y < this.H;
   cellAt = (p: Pos): Cell => (this.inBounds(p) ? (this.rows[Math.floor(p.y / SCALE)][Math.floor(p.x / SCALE)] as Cell) : '#');
-  walkable = (p: Pos) => this.cellAt(p) !== '#';
+  walkable = (p: Pos) => !SOLID.has(this.cellAt(p));
 
   cells(t: Cell): Pos[] {
     const out: Pos[] = [];
@@ -88,10 +94,12 @@ export class Grid {
     return best;
   }
 
-  /** No building strictly between a and b (Bresenham). */
+  /** No building, fence or closed door strictly between a and b (Bresenham). */
   lineOfSight(a: Pos, b: Pos): boolean {
     let x = Math.round(a.x), y = Math.round(a.y);
     const bx = Math.round(b.x), by = Math.round(b.y);
+    // Standing in a doorway you can see both ways.
+    const ca = Math.floor(x / SCALE) + Math.floor(y / SCALE) * 1000, cb = Math.floor(bx / SCALE) + Math.floor(by / SCALE) * 1000;
     const dx = Math.abs(bx - x), dy = -Math.abs(by - y);
     const sx = x < bx ? 1 : -1, sy = y < by ? 1 : -1;
     let err = dx + dy;
@@ -100,7 +108,12 @@ export class Grid {
       if (e2 >= dy) { err += dy; x += sx; }
       if (e2 <= dx) { err += dx; y += sy; }
       if (x === bx && y === by) break;
-      if (this.cellAt({ x, y }) === '#') return false;
+      const c = this.cellAt({ x, y });
+      if (OPAQUE.has(c)) {
+        if (c !== 'd') return false;
+        const cc = Math.floor(x / SCALE) + Math.floor(y / SCALE) * 1000;
+        if (cc !== ca && cc !== cb) return false;
+      }
     }
     return true;
   }

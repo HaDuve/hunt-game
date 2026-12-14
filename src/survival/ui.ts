@@ -2,20 +2,24 @@
 // Rules live in ./sim, drawing in ./render.
 import './survival.css';
 import { CITY, ROADS } from './city';
-import { Pos, SCALE, dist } from './world';
+import { Cell, Pos, SCALE, centre, dist } from './world';
 import {
   CLUES, LETHAL, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, TRAVEL_MIN, VERB_LABEL,
   Action, Need, NpcVerb, SimState, SpotOption,
-  cancel, clock, cluesIn, exitOpen, grid, hour, mood, newSim, npcVerbs, queue, spotsNear, tick,
+  cancel, clock, cluesIn, district, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, queue, spotsNear, tick,
 } from './sim';
-import { Bubble, View, drawWorld, resetAnims, tileToCell, toCell, toScreen } from './render';
+import { Bubble, View, drawWorld, isShop, resetAnims, tileToCell, toCell, toScreen } from './render';
 
 const LOOK = { worker: ['💼', 'Office worker'], cleaner: ['🧹', 'Street cleaner'], visitor: ['📷', 'Tourist'], local: ['🛍️', 'Local'], hacker: ['🕶️', 'Hacker (stands out!)'] } as const;
 const VERB_ICON: Record<string, string> = {
   chat: '💬', food: '🍔', water: '💧', couch: '🛋️', copy: '🪞', lift: '🚗',
   drink: '⛲', search: '🗑️', sleep: '💤', pickup: '🧩', leave: '🚪', go: '🧭', walk: '👣',
+  hop: '🤸', hide: '🫣', tip: '☎️', read: '📌', swap: '👕', leftovers: '🥐', tap: '🚰',
 };
-const SPOT_TITLE: Record<string, string> = { fountain: '⛲ Fountain', bin: '🗑️ Bin', bench: '🪑 Bench', park: '🌳 Park', clue: '🧩 Clue', exit: '🚪 Exit', gate: '🛣️ Road out', subway: '🚇 Subway', van: '🚚 Delivery van' };
+const SPOT_TITLE: Record<string, string> = {
+  fountain: '⛲ Fountain', bin: '🗑️ Dumpster', bench: '🪑 Bench', park: '🌳 Park', clue: '🧩 Clue', exit: '🚪 Exit', gate: '🛣️ Road out', subway: '🚇 Subway', van: '🚚 Delivery van',
+  fence: '🚧 Fence', phone: '☎️ Phone booth', board: '📌 Notice board', clothes: '👕 Clothes bin', cafe: '☕ Café', shop: '🏪 Corner shop',
+};
 
 let s: SimState = newSim();
 let speed = 0;
@@ -42,6 +46,7 @@ app.innerHTML = `
   </div>
   <div id="toasts" class="toasts"></div>
   <footer class="dock glass" id="dock">
+    <div class="tipcard" id="tipcard"></div>
     <div class="sheet" id="sheet"></div>
     <div class="doing" id="doing"></div>
     <div class="dockrow">
@@ -112,18 +117,19 @@ function renderHud() {
   // What you're doing right now (tap ✕ to stop).
   const a = r.queue[0];
   const doing = $('doing');
-  const sig = JSON.stringify([a, !!r.sleep, !!s.travel, a ? '' : hint()]);
+  const sig = JSON.stringify([a, !!r.sleep, r.hiding, !!s.travel, a ? '' : hint()]);
   if (doing.dataset.sig !== sig) {
     doing.dataset.sig = sig;
     doing.innerHTML = '';
     const label = s.travel ? `Travelling to ${CITY[s.travel.to].name}`
+      : r.hiding && !a ? 'Hiding in a dumpster'
       : r.sleep ? (r.sleep.quality === 'couch' ? 'Sleeping on a couch' : 'Sleeping rough')
       : !a ? hint()
       : a.kind === 'walk' ? 'Walking' : a.kind === 'npc' ? `${VERB_LABEL[a.verb]} (${s.npcs[a.npc]?.role ?? ''})` : (a as SpotOption).label ?? VERB_LABEL[a.verb];
-    const icon = s.travel ? '🧭' : r.sleep ? '💤' : !a ? '👆' : a.kind === 'walk' ? '👣' : VERB_ICON[a.verb];
+    const icon = s.travel ? '🧭' : r.hiding && !a ? '🫣' : r.sleep ? '💤' : !a ? '👆' : a.kind === 'walk' ? '👣' : VERB_ICON[a.verb];
     doing.innerHTML = `<span class="di">${icon}</span><span class="dl">${label}</span>`;
-    doing.classList.toggle('idle', !a && !r.sleep && !s.travel);
-    if ((a || r.sleep) && !s.travel) {
+    doing.classList.toggle('idle', !a && !r.sleep && !r.hiding && !s.travel);
+    if ((a || r.sleep || r.hiding) && !s.travel) {
       const b = document.createElement('button');
       b.textContent = '✕';
       b.title = 'Stop';
@@ -172,7 +178,7 @@ function renderToasts(now: number) {
 let sheetFor: unknown = null;
 function renderSheet() {
   const sh = $('sheet');
-  $('dock').classList.toggle('choosing', !!menu);
+  $('dock').classList.toggle('choosing', !!menu && !tip);
   if (!menu) { sheetFor = null; return; }
   if (sheetFor === menu) return;
   sheetFor = menu;
@@ -287,6 +293,7 @@ function liftMenu(id: number) {
 board.addEventListener('click', (e) => {
   if ((e.target as HTMLElement).closest('button, header, footer, .status, .citymap, .log')) return;
   if (s.result || s.travel || !started) return;
+  if (tip) { dismissTip(); return; }
   menu = null;
   const r = board.getBoundingClientRect();
   const sx = e.clientX - r.left, sy = e.clientY - r.top;
@@ -338,6 +345,8 @@ function renderCover() {
     b.textContent = label;
     b.onclick = () => { go(); c.style.display = 'none'; };
     c.querySelector('.card')!.appendChild(b);
+    const rp = c.querySelector('#replay') as HTMLElement | null;
+    if (rp) rp.onclick = (e) => { e.stopPropagation(); tipsSeen.clear(); tipsOff = false; saveTips(); rp.textContent = 'Tips on ✓'; };
   };
   if (!started)
     return show(`<div class="logo">SURVIVE<br><span>THE CITY</span></div>
@@ -348,13 +357,126 @@ function renderCover() {
         <li><b>🪞 Blend in.</b> Copy someone's look so hunters only notice you up close. Odd behaviour gives you away.</li>
         <li><b>🗺️ Move between districts</b> on foot, by metro, by lift or hidden in a van. Hunters follow if they see you go.</li>
       </ul>
-      <p class="hint">Tap the street to walk. Tap people and things for options.</p>`,
+      <p class="hint">Tap the street to walk. Tap people and things for options.${tipsSeen.size ? ' <button class="replay" id="replay">Replay tips</button>' : ''}</p>`,
       'Start', () => { started = true; speed = 1; });
   if (s.result)
     return show(`<div class="logo ${s.result.kind}">${s.result.kind === 'win' ? 'ESCAPED' : 'GAME OVER'}</div>
       <p class="lead">${s.result.text}</p><p class="hint">${clock(s.t)} · ${s.runner.clues}/${CLUES} clues</p>`,
       'New run', () => { s = newSim(); speed = 1; resetAnims(); bubbles = []; menu = null; mapOpen = false; });
   c.style.display = 'none';
+}
+
+// ---------- first-time tips: time eases to a stop, the thing gets a spotlight and a short card ----------
+type Tip = { icon: string; title: string; text: string };
+const TIPS: Record<string, Tip> = {
+  you: { icon: '🕶️', title: 'This is you', text: 'A hacker on the run. Tap the street to walk there. Tap people and things to see what you can do with them.' },
+  hunter: { icon: '🛡️', title: 'Corp hunter', text: 'They are looking for you. The bar over their head fills while they watch you. Break their line of sight, or blend in so they only notice you up close.' },
+  npc: { icon: '🙂', title: 'Locals', text: 'Tap someone to chat, ask for food, water, a couch or a lift, or copy their look. The face shows their mood: friendly people say yes more often.' },
+  park: { icon: '🌳', title: 'Park', text: 'You can sleep on the grass. It looks odd and you wake easily, but it beats collapsing.' },
+  bench: { icon: '🪑', title: 'Bench', text: 'A place to sleep rough at night. Fenced gardens hide a bench from the street.' },
+  bin: { icon: '🗑️', title: 'Dumpster', text: 'Search it for scraps when you are hungry, or climb in to hide. Both look odd to anyone watching. A hunter on your heels will check inside.' },
+  fountain: { icon: '⛲', title: 'Fountain', text: 'Free water. Thirst runs out fastest, so remember where these are.' },
+  cafe: { icon: '☕', title: 'Café', text: 'Locals eat here. After 19:00 you can ask for leftovers.' },
+  shop: { icon: '🏪', title: 'Corner shop', text: 'Indoors: walls keep eyes out, and the roof lifts while you are inside. The shopkeeper lets you use the tap in the back during the day.' },
+  door: { icon: '🚪', title: 'Doors and gates', text: 'You walk through them automatically. They block sight: nobody sees through unless they stand in the doorway.' },
+  fence: { icon: '🚧', title: 'Fence', text: 'Blocks sight and the way. Tap it to hop over: a quick shortcut or escape, but anyone who sees you will remember it.' },
+  phone: { icon: '☎️', title: 'Phone booth', text: 'Call in a fake tip and the nearest hunter heads off across town. Works once every few hours.' },
+  board: { icon: '📌', title: 'Notice board', text: 'Read the notices: they narrow down a rumoured clue here, or tell you which districts to search.' },
+  clothes: { icon: '👕', title: 'Clothes bin', text: 'Grab a different outfit for a new look without asking anyone. Rummaging looks odd for a while.' },
+  gate: { icon: '🛣️', title: 'Road out', text: 'Walk to the next district. Nobody follows unless a hunter sees you leave.' },
+  subway: { icon: '🚇', title: 'Subway', text: 'Dodge the fare for a fast ride. When you are wanted, transit logs can give you away.' },
+  van: { icon: '🚚', title: 'Delivery van', text: 'Hide between the parcels and end up in a random district.' },
+  rumour: { icon: '🧩', title: 'Rumoured clue', text: 'A clue is somewhere inside the yellow circle. Walk around in it until you spot the 🧩.' },
+  clue: { icon: '🧩', title: 'Clue', text: `Tap it to pick it up. Collect ${CLUES} to learn where the exit is.` },
+  exit: { icon: '🚪', title: 'The exit', text: `It opens on day ${SURVIVE_DAYS + 1}. Get here then and you are out.` },
+};
+const CELL_TIP: Partial<Record<Cell, string>> = { P: 'park', B: 'bench', b: 'bin', F: 'fountain', C: 'cafe', i: 'shop', f: 'fence', T: 'phone', N: 'board', K: 'clothes', G: 'gate', S: 'subway', V: 'van' };
+const TIP_KEY = 'stc-tips-v1';
+const tipsSeen = new Set<string>((() => { try { return JSON.parse(localStorage.getItem(TIP_KEY) ?? '[]') as string[]; } catch { return []; } })());
+let tipsOff = false;
+let tip: { key: string; at: () => Pos } | null = null;
+let tipFor: unknown = null;
+let timeScale = 1;
+let nextTipCheck = 0;
+const saveTips = () => { try { localStorage.setItem(TIP_KEY, JSON.stringify([...tipsSeen])); } catch { /* private mode */ } };
+/** Find something worth a first-time tip that's on screen and in sight. */
+function findTip(): { key: string; at: () => Pos } | null {
+  const r = s.runner, g = grid(s);
+  const want = (k: string) => !tipsSeen.has(k);
+  if (want('you')) return { key: 'you', at: () => s.runner.pos };
+  const vis = g.fov(r.pos);
+  const onScreen = (p: Pos) => {
+    const c = tileToCell(p), q = toScreen(view, c.x, c.y);
+    return q.x > 30 && q.x < view.w - 30 && q.y > view.top + 30 && q.y < view.bottom - 20;
+  };
+  const visible = (p: Pos) => vis.has(g.key({ x: Math.round(p.x), y: Math.round(p.y) })) && onScreen(p);
+  if (want('hunter')) { const h = huntersHere(s).find((x) => visible(x.pos)); if (h) return { key: 'hunter', at: () => h.pos }; }
+  if (want('clue')) { const c = s.clues.find((x) => x.d === s.d && visible(x.at)); if (c) return { key: 'clue', at: () => c.at }; }
+  if (want('exit') && r.clues >= CLUES && s.exit.d === s.d && visible(s.exit.at)) return { key: 'exit', at: () => s.exit.at };
+  if (want('rumour')) { const c = s.clues.find((x) => x.d === s.d && onScreen(x.hint)); if (c) return { key: 'rumour', at: () => c.hint }; }
+  if (want('npc')) { const n = s.npcs.find((x) => visible(x.pos) && dist(x.pos, r.pos) < 30); if (n) return { key: 'npc', at: () => n.pos }; }
+  // Cells: nearest first, seen if any of five sample points is in sight.
+  const rc = { x: Math.floor(r.pos.x / SCALE), y: Math.floor(r.pos.y / SCALE) };
+  let best: { key: string; at: Pos; d: number } | null = null;
+  for (let y = rc.y - 4; y <= rc.y + 4; y++)
+    for (let x = rc.x - 4; x <= rc.x + 4; x++) {
+      const t = g.rows[y]?.[x] as Cell | undefined;
+      if (!t) continue;
+      let key = CELL_TIP[t];
+      if (t === 'd') key = isShop(district(s), x, y) ? 'shop' : 'door';
+      if (!key || !want(key)) continue;
+      const c = centre({ x, y });
+      const pts = [c, { x: x * SCALE + 1, y: c.y }, { x: x * SCALE + SCALE - 2, y: c.y }, { x: c.x, y: y * SCALE + 1 }, { x: c.x, y: y * SCALE + SCALE - 2 }];
+      if (!pts.some(visible)) continue;
+      const d = dist(c, r.pos);
+      if (!best || d < best.d) best = { key, at: c, d };
+    }
+  if (best) { const at = best.at; return { key: best.key, at: () => at }; }
+  return null;
+}
+function checkTips(now: number) {
+  if (!started || s.result || s.travel || tipsOff || tip || now < nextTipCheck) return;
+  nextTipCheck = now + 300;
+  tip = findTip();
+}
+function dismissTip(all = false) {
+  if (!tip) return;
+  tipsSeen.add(tip.key);
+  if (all) { tipsOff = true; for (const k of Object.keys(TIPS)) tipsSeen.add(k); }
+  saveTips();
+  tip = null;
+  nextTipCheck = performance.now() + 1200;
+  if (speed === 0) speed = 1;
+}
+function renderTip() {
+  const el = $('tipcard');
+  $('dock').classList.toggle('tipping', !!tip);
+  if (!tip) { tipFor = null; return; }
+  if (tipFor === tip) return;
+  tipFor = tip;
+  const t = TIPS[tip.key];
+  el.innerHTML = `<div class="tiphead"><span class="tipicon">${t.icon}</span><div><small>New</small><b>${t.title}</b></div></div><p>${t.text}</p><div class="tipbtns"><button class="tipskip">Skip all tips</button><button class="tipok">Got it</button></div>`;
+  (el.querySelector('.tipok') as HTMLElement).onclick = (e) => { e.stopPropagation(); dismissTip(); };
+  (el.querySelector('.tipskip') as HTMLElement).onclick = (e) => { e.stopPropagation(); dismissTip(true); };
+}
+/** Dim everything but the spotlit thing. */
+function spotlight(now: number) {
+  if (!tip) return;
+  const c = tileToCell(tip.at()), p = toScreen(view, c.x, c.y);
+  const k = 1 - timeScale;
+  const R = Math.max(54, view.tw * 0.9) * (1 + Math.sin(now / 400) * 0.04);
+  ctx.save();
+  const grd = ctx.createRadialGradient(p.x, p.y - 12, R * 0.7, p.x, p.y - 12, R * 1.6);
+  grd.addColorStop(0, 'rgba(6,10,22,0)');
+  grd.addColorStop(1, `rgba(6,10,22,${0.62 * k})`);
+  ctx.fillStyle = grd;
+  ctx.fillRect(0, 0, view.w, view.h);
+  ctx.strokeStyle = `rgba(255,214,70,${0.9 * k})`;
+  ctx.lineWidth = 2.5;
+  ctx.setLineDash([7, 6]);
+  ctx.lineDashOffset = -now / 50;
+  ctx.beginPath(); ctx.ellipse(p.x, p.y - 6, R * 0.62, R * 0.36, 0, 0, 7); ctx.stroke();
+  ctx.restore();
 }
 
 // ---------- loop ----------
@@ -371,7 +493,10 @@ function render(now: number, dtMs: number) {
   const k = Math.min(1, dtMs / 250);
   if (Math.hypot(target.x - view.cam.x, target.y - view.cam.y) > 6) view.cam = { ...target };
   view.cam = { x: view.cam.x + (target.x - view.cam.x) * k, y: view.cam.y + (target.y - view.cam.y) * k + 0 };
-  drawWorld(ctx, view, s, now, dtMs, bubbles, menu ? menu.at() : null);
+  drawWorld(ctx, view, s, now, dtMs, bubbles, menu ? menu.at() : null, tip ? tip.at() : null);
+  spotlight(now);
+  checkTips(now);
+  renderTip();
   renderHud();
   renderToasts(now);
   renderSheet();
@@ -384,10 +509,13 @@ let last = performance.now();
 function loop(now: number) {
   const dtMs = Math.min(100, now - last);
   last = now;
+  // Time eases to a stop while a tip is up, and back when you dismiss it.
+  timeScale += ((tip ? 0 : 1) - timeScale) * Math.min(1, dtMs / 220);
+  if (timeScale < 0.01) timeScale = 0;
   if (started && !s.result) {
     const mult = s.runner.sleep ? 14 : [0, 1, 2, 4][speed];
     // A trip always plays out over ~3 seconds on the city map.
-    let minutes = s.travel ? ((s.travel.arrive - s.travel.depart) / 3) * (dtMs / 1000) : (dtMs / 1000) * MIN_PER_SEC * mult;
+    let minutes = (s.travel ? ((s.travel.arrive - s.travel.depart) / 3) * (dtMs / 1000) : (dtMs / 1000) * MIN_PER_SEC * mult) * timeScale;
     while (minutes > 0 && !s.result) {
       const slice = Math.min(0.25, minutes);
       tick(s, slice);
@@ -400,6 +528,9 @@ function loop(now: number) {
 fit();
 view.cam = tileToCell(s.runner.pos);
 // Test hook (headless checks and the balance bot's screenshots).
-(window as unknown as { __game: unknown }).__game = { get s() { return s; }, view, toScreen, tileToCell, grid: () => grid(s) };
+(window as unknown as { __game: unknown }).__game = {
+  get s() { return s; }, view, toScreen, tileToCell, grid: () => grid(s),
+  get tip() { return tip?.key ?? null; }, skipTips: () => { tipsOff = true; tip = null; },
+};
 requestAnimationFrame(loop);
 void dist;

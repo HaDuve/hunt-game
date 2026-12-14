@@ -3,7 +3,7 @@
 // Original art: flat-shaded boxes and simple vector figures, no sprites.
 import { CITY, District, GATE_CELL } from './city';
 import { Cell, Pos, SCALE } from './world';
-import { CLUES, CLUE_HINT, MOOD_ICON, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, runnerHidden } from './sim';
+import { CLUES, DURATION, MOOD_ICON, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, runnerHidden } from './sim';
 
 /** Camera: `cam` (cell units) is drawn at screen (w/2, cy). `top`/`bottom` are the HUD-free band of the screen. */
 export type View = { w: number; h: number; tw: number; cam: Pos; cy: number; top: number; bottom: number };
@@ -44,19 +44,28 @@ const shade = (hex: string, f: number) => {
   return `rgb(${c(n >> 16)},${c((n >> 8) & 255)},${c(n & 255)})`;
 };
 
-/** Building height in stories for a '#' cell (0 = not a building). */
+/** A shop: an indoor cell, or the door into one. */
+export function isShop(d: District, x: number, y: number) {
+  const c = d.grid.rows[y]?.[x];
+  if (c === 'i') return true;
+  if (c !== 'd') return false;
+  return [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => d.grid.rows[y + dy]?.[x + dx] === 'i');
+}
+/** Fences in a garden are hedges; elsewhere they're wooden boards. */
+const isHedge = (d: District, x: number, y: number) =>
+  [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => ['f', 'B', 'd'].includes(d.grid.rows[y + dy]?.[x + dx] ?? ''));
+/** Building height in stories for a '#' cell or a shop (0 = not a building). */
 const heightCache = new Map<string, number>();
 export function storiesAt(d: District, x: number, y: number): number {
   const k = `${d.id}:${x}:${y}`;
   const hit = heightCache.get(k);
   if (hit !== undefined) return hit;
   let h = 0;
-  if (d.grid.rows[y]?.[x] === '#') {
-    const t = THEMES[d.id];
-    const bx = Math.floor(x / 4), by = Math.floor(y / 4);
-    const base = t.stories[0] + Math.floor(hash(bx, by, d.id) * (t.stories[1] - t.stories[0] + 1));
-    h = Math.max(1, base + (hash(x, y, 7) < 0.25 ? 1 : 0) - (hash(x, y, 9) < 0.15 ? 1 : 0));
-  }
+  const t = THEMES[d.id];
+  const bx = Math.floor(x / 4), by = Math.floor(y / 4);
+  const base = t.stories[0] + Math.floor(hash(bx, by, d.id) * (t.stories[1] - t.stories[0] + 1));
+  if (d.grid.rows[y]?.[x] === '#') h = Math.max(1, base + (hash(x, y, 7) < 0.25 ? 1 : 0) - (hash(x, y, 9) < 0.15 ? 1 : 0));
+  else if (isShop(d, x, y)) h = Math.max(1, Math.min(2, base));
   heightCache.set(k, h);
   return h;
 }
@@ -154,7 +163,19 @@ function ground(ctx: CanvasRenderingContext2D, v: View, d: District, x: number, 
     }
     return;
   }
-  const paving: Partial<Record<Cell, string>> = { H: '#d9c3a0', C: '#d7b48e', O: '#c7d0da', W: '#a8a49c', S: '#c2c6cc', V: '#9c9a94', b: th0.walk, '#': shade(th0.ground, 0.8) };
+  if ((t === 'f' && isHedge(d, x, y)) || (t === 'd' && !isShop(d, x, y))) {
+    poly(ctx, D, hash(x, y, 3) < 0.5 ? '#6fae5a' : '#66a653');
+    return;
+  }
+  if (t === 'i' || t === 'd') {
+    poly(ctx, D, t === 'i' ? '#c79a66' : '#8d6b4b');
+    if (t === 'i') {
+      ctx.strokeStyle = 'rgba(90,55,25,0.25)'; ctx.lineWidth = 1;
+      for (let i = 1; i < 5; i++) { const a = toScreen(v, x + i / 5, y), b = toScreen(v, x + i / 5, y + 1); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
+    }
+    return;
+  }
+  const paving: Partial<Record<Cell, string>> = { H: '#d9c3a0', C: '#d7b48e', O: '#c7d0da', W: '#a8a49c', S: '#c2c6cc', V: '#9c9a94', b: th0.walk, T: th0.walk, N: th0.walk, K: th0.walk, f: th0.walk, '#': shade(th0.ground, 0.8) };
   poly(ctx, D, paving[t] ?? th0.ground);
   if (t === 'C') {
     // checker tiles
@@ -181,14 +202,20 @@ function cellSprites(ctx: CanvasRenderingContext2D, v: View, d: District, x: num
   const th0 = THEMES[d.id];
   const depth = x + y + 1;
   const sh = v.tw * 0.2; // pixels per story
-  if (t === '#') {
+  const shop = t !== '#' && isShop(d, x, y);
+  if (t === '#' || shop) {
     const st = storiesAt(d, x, y);
     out.push({
       depth: depth + 0.4,
       draw: () => {
         // Walls down: a building that hides you (or what you tapped, or a hunter after you) sinks to a stub.
+        // A shop's roof lifts off while you (or what you tapped) are inside.
         const full = st * sh;
-        const blocks = foci.some((f, i) => {
+        const bx = Math.floor(x / 4) * 4, by = Math.floor(y / 4) * 4;
+        const blocks = (shop && foci.some((f) => {
+          const fx = Math.floor(f.x), fy = Math.floor(f.y);
+          return fx > bx && fx < bx + 4 && fy > by && fy < by + 4 && isShop(d, fx, fy);
+        })) || foci.some((f, i) => {
           if (x + y + 1 <= f.x + f.y) return false; // it's behind the point
           const P = toScreen(v, f.x, f.y);
           // Around you, clear a little more: the whole patch of street in front of you stays readable.
@@ -201,7 +228,18 @@ function cellSprites(ctx: CanvasRenderingContext2D, v: View, d: District, x: num
         const f1 = f0 + ((blocks ? 0 : 1) - f0) * Math.min(1, frameDt / 160);
         if (Math.abs(f1 - 1) < 0.01) wallF.delete(k); else wallF.set(k, f1);
         const eff = (xx: number, yy: number) => storiesAt(d, xx, yy) * sh * (wallF.get(`${d.id}:${xx}:${yy}`) ?? 1);
-        const h = Math.max(sh * 0.35, full * f1);
+        if (shop && f1 < 0.5) {
+          // Roof off: you see the shop floor, its shelves and the counter.
+          if (t === 'i') {
+            box(ctx, v, x + 0.08, y + 0.08, x + 0.92, y + 0.22, sh * 0.9, '#e7d6b8', '#b98b5e', '#a0764f');
+            for (let i = 0; i < 4; i++) box(ctx, v, x + 0.1 + i * 0.2, y + 0.09, x + 0.24 + i * 0.2, y + 0.2, sh * 0.2, ['#e2574c', '#2f8fce', '#f0b429', '#3aa76d'][i], '#ccc', '#bbb', { base: sh * 0.9 });
+            box(ctx, v, x + 0.55, y + 0.5, x + 0.85, y + 0.65, sh * 0.55, '#f2f2f2', '#9a7a5a', '#86684b');
+            const tap = toScreen(v, x + 0.15, y + 0.75);
+            ctx.fillStyle = '#7fc6ff'; ctx.beginPath(); ctx.ellipse(tap.x, tap.y, v.tw * 0.06, v.tw * 0.03, 0, 0, 7); ctx.fill();
+          }
+          return;
+        }
+        const h = shop ? Math.max(sh * 0.2, full * f1) : Math.max(sh * 0.35, full * f1);
         const stories = Math.max(1, Math.round(st * f1));
         const cutDown = f1 < 0.98;
         const ci = Math.floor(hash(Math.floor(x / 4), Math.floor(y / 4), d.id + 5) * 4);
@@ -211,6 +249,18 @@ function cellSprites(ctx: CanvasRenderingContext2D, v: View, d: District, x: num
         const c = box(ctx, v, x, y, x + 1, y + 1, h, roof, shade(wall, 0.95), shade(wall, 0.78), { hideLeft, hideRight });
         if (!hideLeft) windows(ctx, c.W, c.S, h, stories, x * 31 + y, night, th0.glass, th0.glass ? 3 : 2);
         if (!hideRight) windows(ctx, c.S, c.E, h, stories, x * 17 + y * 3, night, th0.glass, th0.glass ? 3 : 2);
+        if (shop && t === 'd' && f1 > 0.5) {
+          // Shop front: a glass door and a striped awning on the street side.
+          const door = (a: { x: number; y: number }, b: { x: number; y: number }) => {
+            const p = (u: number, vv: number) => ({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u - vv });
+            poly(ctx, [p(0.3, 0), p(0.7, 0), p(0.7, sh * 0.85), p(0.3, sh * 0.85)], '#5a3d26');
+            poly(ctx, [p(0.36, sh * 0.1), p(0.64, sh * 0.1), p(0.64, sh * 0.75), p(0.36, sh * 0.75)], night ? '#ffd774' : 'rgba(200,230,255,0.8)');
+            for (let i = 0; i < 6; i++) poly(ctx, [p(0.05 + i * 0.15, sh * 1.0), p(0.2 + i * 0.15, sh * 1.0), p(0.2 + i * 0.15, sh * 1.2), p(0.05 + i * 0.15, sh * 1.2)], i % 2 ? '#fff' : '#e2574c');
+          };
+          const rows = d.grid.rows;
+          if (!hideLeft && rows[y + 1]?.[x] !== '#' && rows[y + 1]?.[x] !== 'i') door(c.W, c.S);
+          if (!hideRight && rows[y]?.[x + 1] !== '#' && rows[y]?.[x + 1] !== 'i') door(c.S, c.E);
+        }
         if (th0.corrugated && !hideLeft) {
           ctx.strokeStyle = 'rgba(0,0,0,0.12)';
           for (let i = 1; i < 8; i++) {
@@ -249,10 +299,73 @@ function cellSprites(ctx: CanvasRenderingContext2D, v: View, d: District, x: num
   if (t === 'S') out.push({ depth: depth, draw: () => subway(ctx, v, x, y) });
   if (t === 'V') out.push({ depth: depth, draw: () => van(ctx, v, x + 0.15, y + 0.3, now) });
   if (t === 'G') out.push({ depth: depth, draw: () => gateSign(ctx, v, d, x, y) });
+  if (t === 'f') out.push({ depth: depth, draw: () => fence(ctx, v, d, x, y) });
+  if (t === 'd') out.push({ depth: depth, draw: () => gardenGate(ctx, v, d, x, y) });
+  if (t === 'T') out.push({ depth: x + 0.5 + y + 0.5, draw: () => phoneBooth(ctx, v, x, y, night) });
+  if (t === 'N') out.push({ depth: x + 0.5 + y + 0.5, draw: () => noticeBoard(ctx, v, x, y) });
+  if (t === 'K') out.push({ depth: x + 0.6 + y + 0.6, draw: () => clothesBin(ctx, v, x, y) });
   // Street lamps on block corners.
   if (t === '.' && x % 4 === 0 && y % 4 === 0 && (x + y) % 8 === 0) out.push({ depth: x + 0.15 + y + 0.15, draw: () => lamp(ctx, v, P(0.15, 0.15), night) });
 }
 
+function fence(ctx: CanvasRenderingContext2D, v: View, d: District, x: number, y: number) {
+  const sh = v.tw * 0.2;
+  if (isHedge(d, x, y)) {
+    const H = sh * 1.1;
+    box(ctx, v, x + 0.06, y + 0.06, x + 0.94, y + 0.94, H, '#4a8c41', '#3b7a35', '#2f672b');
+    // Leafy bumps on top so it reads as a hedge, not a box.
+    for (let i = 0; i < 9; i++) {
+      const u = 0.15 + (i % 3) * 0.35, w = 0.15 + Math.floor(i / 3) * 0.35, p = toScreen(v, x + u, y + w);
+      ctx.fillStyle = hash(x + i, y, 4) < 0.5 ? '#5aa04e' : '#529648';
+      ctx.beginPath(); ctx.ellipse(p.x, p.y - H, v.tw * 0.11, v.tw * 0.06, 0, 0, 7); ctx.fill();
+    }
+    return;
+  }
+  // Wooden board fence across the alley.
+  const c = box(ctx, v, x + 0.1, y + 0.1, x + 0.9, y + 0.9, sh * 1.3, '#a77b4f', '#8c6440', '#76543a');
+  ctx.strokeStyle = 'rgba(40,25,10,0.35)'; ctx.lineWidth = 1;
+  for (const [a, b] of [[c.W, c.S], [c.S, c.E]] as const)
+    for (let i = 1; i < 8; i++) { const p = { x: a.x + (b.x - a.x) * (i / 8), y: a.y + (b.y - a.y) * (i / 8) }; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x, p.y - sh * 1.3); ctx.stroke(); }
+}
+function gardenGate(ctx: CanvasRenderingContext2D, v: View, d: District, x: number, y: number) {
+  const sh = v.tw * 0.2;
+  // Hedge posts either side of the path, an arch with roses over it.
+  const ns = d.grid.rows[y]?.[x - 1] === 'f' || d.grid.rows[y]?.[x + 1] === 'f';
+  const posts = ns ? [[0.04, 0.3, 0.26, 0.7], [0.74, 0.3, 0.96, 0.7]] : [[0.3, 0.04, 0.7, 0.26], [0.3, 0.74, 0.7, 0.96]];
+  for (const [x0, y0, x1, y1] of posts) box(ctx, v, x + x0, y + y0, x + x1, y + y1, sh * 1.1, '#4a8c41', '#3b7a35', '#2f672b');
+  const a = ns ? toScreen(v, x + 0.15, y + 0.5) : toScreen(v, x + 0.5, y + 0.15), b = ns ? toScreen(v, x + 0.85, y + 0.5) : toScreen(v, x + 0.5, y + 0.85);
+  ctx.strokeStyle = '#7a5530'; ctx.lineWidth = Math.max(2, v.tw / 30);
+  ctx.beginPath(); ctx.moveTo(a.x, a.y - sh * 1.5); ctx.quadraticCurveTo((a.x + b.x) / 2, (a.y + b.y) / 2 - sh * 2.4, b.x, b.y - sh * 1.5); ctx.stroke();
+  ctx.fillStyle = '#e46b8f';
+  for (let i = 0; i < 5; i++) { const t = i / 4; ctx.beginPath(); ctx.arc(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t - sh * (1.5 + Math.sin(t * Math.PI) * 0.45), v.tw * 0.025, 0, 7); ctx.fill(); }
+}
+function phoneBooth(ctx: CanvasRenderingContext2D, v: View, x: number, y: number, night: boolean) {
+  const sh = v.tw * 0.2;
+  box(ctx, v, x + 0.38, y + 0.38, x + 0.62, y + 0.62, sh * 2.3, '#2b5fb0', '#2f6fd0', '#2459a8');
+  const c = toScreen(v, x + 0.62, y + 0.62), w = toScreen(v, x + 0.38, y + 0.62);
+  ctx.fillStyle = night ? 'rgba(255,230,150,0.9)' : 'rgba(210,235,255,0.85)';
+  ctx.fillRect(Math.min(w.x, c.x) + 2, Math.min(w.y, c.y) - sh * 1.9, Math.abs(c.x - w.x) - 4, sh * 1.3);
+  const t = toScreen(v, x + 0.5, y + 0.5);
+  ctx.font = `${Math.round(v.tw * 0.14)}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('☎️', t.x, t.y - sh * 2.6);
+}
+function noticeBoard(ctx: CanvasRenderingContext2D, v: View, x: number, y: number) {
+  const sh = v.tw * 0.2;
+  for (const u of [0.3, 0.7]) box(ctx, v, x + u - 0.03, y + 0.5, x + u + 0.03, y + 0.55, sh * 1.6, '#6b4a2c', '#5a3d24', '#4b331e');
+  box(ctx, v, x + 0.25, y + 0.5, x + 0.75, y + 0.55, sh * 0.8, '#c39b6a', '#b48a58', '#9e7748', { base: sh * 1.0 });
+  const cols = ['#fff6c2', '#ffd0d0', '#d6f0ff', '#ffffff'];
+  for (let i = 0; i < 4; i++) {
+    const p = toScreen(v, x + 0.32 + i * 0.1, y + 0.55);
+    ctx.fillStyle = cols[i]; ctx.fillRect(p.x - 3, p.y - sh * (1.65 - (i % 2) * 0.2), 6, 6);
+  }
+}
+function clothesBin(ctx: CanvasRenderingContext2D, v: View, x: number, y: number) {
+  const sh = v.tw * 0.2;
+  box(ctx, v, x + 0.4, y + 0.4, x + 0.75, y + 0.7, sh * 1.3, '#4f9d6b', '#3f8a5a', '#347a4d');
+  const p = toScreen(v, x + 0.57, y + 0.55);
+  ctx.font = `${Math.round(v.tw * 0.13)}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('👕', p.x, p.y - sh * 1.8);
+}
 function tree(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: number }, seed: number, now: number) {
   const s = v.tw * (0.16 + seed * 0.06);
   const sway = Math.sin(now / 1200 + seed * 10) * s * 0.04;
@@ -493,12 +606,12 @@ function ring(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, f:
   ctx.fillText(icon, x, y + 1);
 }
 
-const ACTION_ICON: Record<string, string> = { chat: '💬', food: '🍔', water: '💧', couch: '🛋️', copy: '🪞', lift: '🚗', drink: '💧', search: '🗑️', sleep: '💤', pickup: '🧩', leave: '🚪', go: '🧭' };
+const ACTION_ICON: Record<string, string> = { chat: '💬', food: '🍔', water: '💧', couch: '🛋️', copy: '🪞', lift: '🚗', drink: '💧', search: '🗑️', sleep: '💤', pickup: '🧩', leave: '🚪', go: '🧭', hop: '🤸', hide: '🫣', tip: '☎️', read: '📌', swap: '👕', leftovers: '🥐', tap: '🚰' };
 
 export type Bubble = { who: { kind: 'npc' | 'hunter'; id: number }; say: string; until: number };
 
 // ---------- frame ----------
-export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, now: number, dtMs: number, bubbles: Bubble[], target: Pos | null = null) {
+export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, now: number, dtMs: number, bubbles: Bubble[], target: Pos | null = null, spot: Pos | null = null) {
   const d = CITY[s.d], g = grid(s);
   const hr = (s.t / 60) % 24;
   const nightK = hr >= 21 || hr < 5 ? 1 : hr >= 19 ? (hr - 19) / 2 : hr < 7 ? (7 - hr) / 2 : 0;
@@ -508,7 +621,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   const vis = g.fov(s.runner.pos);
   const seen = (p: Pos) => vis.has(g.key({ x: Math.round(p.x), y: Math.round(p.y) }));
   frameDt = dtMs;
-  foci = s.travel ? [] : [tileToCell(s.runner.pos), ...(target ? [tileToCell(target)] : []),
+  foci = s.travel ? [] : [tileToCell(s.runner.pos), ...(target ? [tileToCell(target)] : []), ...(spot ? [tileToCell(spot)] : []),
     ...huntersHere(s).filter((h) => h.mode !== 'patrol' && seen(h.pos)).map((h) => tileToCell(h.pos))];
   // Visible cell range (generous margin for tall buildings).
   const inView = (x: number, y: number) => {
@@ -545,7 +658,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   for (const c of s.clues) {
     if (c.d !== s.d) continue;
     const cc = tileToCell(c.hint), p = toScreen(v, cc.x, cc.y);
-    const R = CLUE_HINT / SCALE;
+    const R = c.r / SCALE;
     ctx.save();
     ctx.setLineDash([6, 6]);
     ctx.lineDashOffset = -now / 60;
@@ -568,7 +681,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   // Fog: darken ground cells you can't see into.
   for (let y = 0; y < g.CH; y++)
     for (let x = 0; x < g.CW; x++) {
-      if (!inView(x, y) || g.rows[y][x] === '#') continue;
+      if (!inView(x, y) || g.rows[y][x] === '#' || g.rows[y][x] === 'f') continue;
       let n = 0;
       for (const [u, w] of [[0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]]) if (vis.has(g.key({ x: Math.floor((x + u) * SCALE), y: Math.floor((y + w) * SCALE) }))) n++;
       if (n < 4) poly(ctx, diamond(v, x, y), `rgba(10,14,28,${0.62 * (1 - n / 4)})`);
@@ -648,7 +761,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
           }
           const cur = r.current;
           if (cur) {
-            const total = ({ chat: 10, food: 8, water: 5, couch: 5, copy: 6, lift: 5, drink: 5, search: 12, pickup: 3, leave: 1, go: 2 } as Record<string, number>)[cur.action.kind === 'walk' ? 'go' : cur.action.verb] ?? 5;
+            const total = (DURATION as Record<string, number>)[cur.action.kind === 'walk' ? 'go' : cur.action.verb] || 5;
             ring(ctx, p.x + 16 * scale, p.y - 44 * scale, 10 * scale, 1 - cur.left / total, ACTION_ICON[cur.action.kind === 'walk' ? 'go' : cur.action.verb] ?? '…');
           }
         });
