@@ -7,7 +7,7 @@ import { Cell, Pos, SCALE, centre, dist, roomAt } from './world';
 import {
   CLUES, LETHAL, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, TRAVEL_MIN, VERB_LABEL,
   Action, Need, NpcVerb, SimState, SpotOption,
-  handSize, JOKER_INFO, Joker, PING, TIERS, pickJoker, useJoker, cancel, clock, cluesIn, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, queue, spotsNear, tick,
+  dayOf, handSize, JOKER_INFO, Joker, PING, TIERS, pickJoker, useJoker, cancel, clock, cluesIn, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, queue, spotsNear, tick,
 } from './sim';
 import { debrief, esc, mainCause, playIntro } from './story';
 import * as sfx from './audio';
@@ -85,6 +85,8 @@ app.innerHTML = `
   <div id="log" class="log"></div>
   <div class="lb t"></div><div class="lb b"></div>
   <div id="loccard" class="loccard"></div>
+  <div id="beat" class="beat"></div>
+  <div id="fx" class="fx"></div>
 </div>
 <div id="cover" class="cover"></div>
 <div id="flash" class="flash"></div>
@@ -541,6 +543,9 @@ let introSeen = localStorage.getItem('survive.intro') === '1';
 /** Fresh state for a new or rebuilt run: same seed, same city. */
 function loadRun(seed: number, plan: RunSetup) {
   s = newSim(seed, plan); speed = 0; resetAnims(); bubbles = []; menu = null; mapOpen = false; endAt = 0;
+  prev = null; sfx.chase(false);
+  board.classList.remove('ending', 'end-caught', 'end-win', 'end-collapsed', 'cinebars', 'chased', 'starving');
+  beatEl().className = 'beat'; $('fx').className = 'fx';
   view.cam = tileToCell(s.runner.pos);
 }
 /** Briefing → run: rebuild with the chosen perks and glide in. */
@@ -732,6 +737,23 @@ function spoilsHtml(): string {
   </div>`;
 }
 
+/** Debrief stats tick up from zero. */
+function countUp(root: HTMLElement) {
+  root.querySelectorAll<HTMLElement>('.stats b').forEach((el, i) => {
+    const txt = el.textContent ?? '', m = txt.match(/^([\d.]+)(.*)$/);
+    if (!m) return;
+    const to = parseFloat(m[1]), dec = m[1].includes('.') ? 1 : 0, rest = m[2];
+    const t0 = performance.now() + 500 + i * 160, dur = 700;
+    el.textContent = `${(0).toFixed(dec)}${rest}`;
+    const step = () => {
+      const k = Math.min(1, Math.max(0, (performance.now() - t0) / dur));
+      el.textContent = `${(to * (1 - Math.pow(1 - k, 3))).toFixed(dec)}${rest}`;
+      if (k > 0 && k < 1 && Math.random() < 0.3) sfx.tick(1.2);
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
+}
 /** Press and hold to confirm (decision 87): a ring fills over HOLD_MS with a rising tone; let go early to cancel. */
 const HOLD_MS = 750;
 function holdButton(b: HTMLButtonElement, done: () => void) {
@@ -829,9 +851,23 @@ function renderCover() {
     });
     return;
   }
-  if (screen === 'result') return show(debrief(s), 'Continue ▶', () => { screen = 'spoils'; });
+  if (screen === 'result') {
+    show(debrief(s), 'Continue ▶', () => { screen = 'spoils'; });
+    // The stamp lands with a thud, then the numbers count up (decision 88).
+    const kind = s.result?.kind;
+    setTimeout(() => { sfx.slam(); sfx.buzz(60); }, 150);
+    if (kind === 'win') setTimeout(() => sfx.chime(), 400);
+    countUp(c);
+    return;
+  }
   if (screen === 'spoils') {
+    const first = !c.querySelector('.spoils');
     show(spoilsHtml(), meta.offer ? `Choose ${meta.offer.picks > 1 ? 'two' : 'one'} to continue` : 'Next run ▶', nextRun, !!meta.offer);
+    if (first) {
+      const nk = spoils?.settled.nemesis?.kind;
+      if (nk === 'beaten') sfx.triumph(); else if (nk) setTimeout(() => { sfx.glitch(); sfx.boom(0.8); sfx.buzz([40, 40, 80]); }, 250);
+      c.querySelectorAll('.reward').forEach((_, i) => setTimeout(() => sfx.tick(0.7), 350 + i * 80));
+    }
     c.querySelectorAll<HTMLElement>('[data-card]').forEach((el) => {
       el.onclick = (e) => {
         e.stopPropagation();
@@ -839,6 +875,7 @@ function renderCover() {
         const card = cards[Number(el.dataset.card)];
         if (!meta.offer || !meta.offer.cards.includes(card)) return;
         claim(meta, card); saveMeta();
+        sfx.chime(); sfx.boom(0.4); sfx.buzz(60);
         if (!spoils) spoils = { settled: { nemesis: null, contacts: [] }, cards, got: [], result: 'caught' };
         spoils.got.push(card);
         renderCover();
@@ -1058,6 +1095,88 @@ function render(now: number, dtMs: number) {
   renderCover();
 }
 
+// ---------- the director (decision 88): every big moment in a run gets a sound, a beat card or a screen effect ----------
+type Prev = { d: number; day: number; clues: number; wanted: number; ping: number; log: number; chase: boolean; tick: number; heart: number };
+let prev: Prev | null = null;
+const beatEl = () => $('beat');
+/** A beat card: short kicker, a big word, a line under it. Non-blocking, ~2.4 s. */
+function beat(kind: string, kicker: string, title: string, sub = '') {
+  const b = beatEl();
+  b.className = `beat ${kind}`;
+  b.innerHTML = `<small>${esc(kicker)}</small><b>${esc(title)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}`;
+  void b.offsetWidth; b.classList.add('on');
+}
+/** A full-screen flash or vignette pulse. */
+function pulseFx(kind: string) {
+  const f = $('fx');
+  f.className = 'fx'; void f.offsetWidth; f.className = `fx ${kind}`;
+}
+function director(now: number) {
+  const day = dayOf(s.t), chasing = huntersHere(s).some((h) => h.mode === 'chase') && !s.result;
+  const p: Prev = { d: s.travel ? -1 : s.d, day, clues: s.runner.clues, wanted: s.wanted, ping: s.ping.last?.t ?? 0, log: s.log.length, chase: chasing, tick: prev?.tick ?? 0, heart: prev?.heart ?? 0 };
+  if (!prev) { prev = p; return; }
+  const o = prev;
+  // Chase music: a driving bass while anyone chases you, faster per wanted star.
+  if (chasing !== o.chase) sfx.chase(chasing, 132 + s.wanted * 14);
+  board.classList.toggle('chased', chasing);
+  // New district: big name card bottom left.
+  if (p.d >= 0 && o.d >= 0 && p.d !== o.d || (p.d >= 0 && o.d === -1)) {
+    const d = district(s), lc = $('loccard');
+    lc.innerHTML = `<small>${clock(s.t)}</small><b>${d.icon} ${esc(d.name.toUpperCase())}</b><span>${huntersHere(s).length} hunter${huntersHere(s).length === 1 ? '' : 's'} here${s.hunters.some((h) => h.nemesis && h.district === s.d) ? ' · ☠ your nemesis is here' : ''}</span>`;
+    lc.classList.remove('on'); void lc.offsetWidth; lc.classList.add('on');
+    sfx.whoosh(1); sfx.boom(0.35);
+  }
+  // A new day: letterbox, heartbeat, the day count.
+  if (day > o.day) {
+    const left = SURVIVE_DAYS + 1 - day;
+    beat('day', `Survived day ${day - 1}`, `DAY ${day}`, left > 0 ? `${left} more ${left === 1 ? 'day' : 'days'} until the exit opens` : 'The exit is open. Get out.');
+    sfx.heartbeat(); sfx.boom(0.5);
+  }
+  if (p.clues > o.clues) {
+    beat('clue', `Clue ${p.clues} of ${CLUES}`, p.clues >= CLUES ? 'EXIT LOCATED' : 'CLUE FOUND', p.clues >= CLUES ? `It's in ${CITY[s.exit.d].icon} ${CITY[s.exit.d].name}` : `${CLUES - p.clues} more to find the exit`);
+    pulseFx('gold'); sfx.chime(p.clues >= CLUES ? [523, 659, 784, 1047, 1319] : undefined); sfx.buzz(50);
+  }
+  if (p.wanted > o.wanted) { beat('wanted', 'Heat rising', `WANTED ${'★'.repeat(p.wanted)}`, 'They see further and run faster'); sfx.slam(); pulseFx('spot'); sfx.buzz([60, 40, 60]); }
+  if (p.ping !== o.ping && p.ping) { pulseFx('ping'); sfx.radar(); sfx.buzz(30); }
+  for (const e of s.log.slice(o.log)) {
+    if (e.kind === 'escaped') { beat('lost', 'Out of sight', 'LOST THEM', e.mins ? `${e.mins} min on the run` : ''); sfx.chase(false); sfx.relief(); }
+    if (e.kind === 'joker') { sfx.glitch(); sfx.whoosh(0.7); pulseFx('joker'); }
+  }
+  // Ping about to hit: a ticking clock, once a second.
+  if (s.ping.warned && !s.travel && speed > 0 && now - p.tick > 1000) { sfx.clock(); p.tick = now; }
+  // Running on empty: the world drains of colour and your heart thumps.
+  const empty = (Object.keys(s.runner.needs) as Need[]).some((k) => s.runner.needs[k] <= 0);
+  board.classList.toggle('starving', empty && !s.result);
+  if (empty && speed > 0 && now - p.heart > 1700) { sfx.heartbeat(); p.heart = now; }
+  prev = p;
+}
+/** How a run ends (decision 88): caught freezes on your catcher, escape pulls out to orbit, collapse fades out. */
+function ending(now: number) {
+  sfx.chase(false);
+  board.classList.remove('chased', 'starving');
+  const res = s.result!;
+  board.classList.add('ending', `end-${res.kind}`);
+  if (res.kind === 'caught') {
+    cine = { from: cineVal, to: CINE.end, t0: now };
+    const h = res.by !== undefined ? s.hunters.find((x) => x.id === res.by) : undefined;
+    const b = beatEl();
+    b.className = 'beat caughtby';
+    b.innerHTML = `${h ? `<canvas ${ptAttr('hunter', h.app, !!h.nemesis)}></canvas>` : ''}<div><small>${h?.nemesis ? '☠ Your nemesis' : 'Corp hunter'}</small><b>CAUGHT</b><span>${h ? `by ${esc(h.name)}` : ''}</span></div>`;
+    paintPortraits(b);
+    void b.offsetWidth; b.classList.add('on');
+    sfx.sting(); setTimeout(() => { sfx.slam(); sfx.buzz([80, 50, 200]); }, 450);
+  } else if (res.kind === 'win') {
+    cine = { from: cineVal, to: 0.3, t0: now };
+    board.classList.add('cinebars');
+    pulseFx('white');
+    beat('win', `${SURVIVE_DAYS} days · ${CLUES} clues`, 'ESCAPED', 'You slipped out of the city');
+    sfx.triumph(); sfx.whoosh(2.4); sfx.buzz([30, 60, 30, 60, 120]);
+  } else {
+    beat('collapse', 'Your body gave out', 'COLLAPSED', '');
+    sfx.flatline(); sfx.buzz([100, 800, 100, 1200, 100]);
+  }
+}
+
 let last = performance.now();
 /**
  * Frame pacing (decision 74): 60 fps only while it matters (a hunter is chasing you, the spotted alert),
@@ -1084,12 +1203,19 @@ function loop(now: number) {
     if (curMenu() && typeof menu === 'function') menu = null;
     const b = $('alertbar');
     b.classList.remove('on'); void b.offsetWidth; b.classList.add('on');
+    sfx.sting(); sfx.buzz([40, 30, 80]);
+    pulseFx('spot');
   }
+  if (started) director(now);
   const slow = alert && now < alert.until ? 0.5 : 1;
   timeScale += ((tip ? 0 : slow) - timeScale) * Math.min(1, dtMs / 120);
   if (timeScale < 0.01) timeScale = 0;
   // The run just ended: close the menus and push the camera in on you before the end screen.
-  if (s.result && !endAt) { endAt = now + CINE.ms + 300; menu = null; mapOpen = logOpen = false; jOpen = false; cine = { from: cineVal, to: CINE.end, t0: now }; }
+  if (s.result && !endAt) {
+    menu = null; mapOpen = logOpen = false; jOpen = false;
+    endAt = now + (s.result.kind === 'collapsed' ? 4800 : CINE.ms + 900);
+    ending(now);
+  }
   if (started && !s.result && !cine) {
     // Overlays from the dock (map, log, jokers) pause the game while open; a trip on the map keeps playing.
     const overlay = !s.travel && (mapOpen || logOpen || jOpen);

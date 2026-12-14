@@ -534,3 +534,55 @@ footer.dock { padding: 8px; gap: 7px; border-radius: 20px; }
 .game.menu .hud { transform: translateY(-160%); opacity: 0; }
 .game.menu .dock { transform: translateY(160%); opacity: 0; }
 .game.menu .toasts { opacity: 0; }
+
+/* ---------- The director (decision 88): beat cards, screen effects, endings ---------- */
+.beat { position: absolute; left: 0; right: 0; top: 24%; z-index: 8; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; opacity: 0; }
+.beat small { font: 800 11px ui-monospace, monospace; letter-spacing: .25em; text-transform: uppercase; color: #cfd6f2; text-shadow: 0 2px 8px #000; }
+.beat b { font: 900 46px/1 system-ui; letter-spacing: -.01em; color: #fff; text-shadow: 0 6px 30px #000, 0 0 40px currentColor; }
+.beat span { font: 600 13px system-ui; color: #e3e8ff; text-shadow: 0 2px 10px #000; padding: 0 20px; }
+.beat.on { animation: beat 2.5s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes beat { 0% { opacity: 0; transform: scale(1.35); filter: blur(6px); } 10% { opacity: 1; transform: scale(1); filter: none; } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(-10px); } }
+.beat.day b { color: #fff; letter-spacing: .12em; }
+.beat.clue b { color: #ffd646; text-shadow: 0 6px 30px #000, 0 0 30px #ffbf2e; }
+.beat.wanted b { color: #ff4d5e; text-shadow: 0 6px 30px #000, 0 0 30px #ff2b3d; }
+.beat.lost b { color: #5cf0a0; text-shadow: 0 6px 30px #000, 0 0 30px #3ddc84aa; }
+.beat.win b { color: #5cf0a0; font-size: 58px; letter-spacing: .06em; }
+.beat.win.on, .beat.collapse.on, .beat.caughtby.on { animation: beatstay 3.4s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes beatstay { 0% { opacity: 0; transform: scale(1.5); filter: blur(8px); } 12% { opacity: 1; transform: scale(1); filter: none; } 100% { opacity: 1; } }
+.beat.collapse b { color: #b8bcc9; font-size: 50px; letter-spacing: .08em; }
+.beat.caughtby { flex-direction: row; justify-content: center; gap: 14px; top: 20%; }
+.beat.caughtby canvas { width: 96px; height: 118px; border-radius: 14px; box-shadow: 0 0 0 2px #ff4d5e, 0 0 40px #ff2b3d99; }
+.beat.caughtby div { display: flex; flex-direction: column; align-items: flex-start; text-align: left; }
+.beat.caughtby b { color: #ff4d5e; font-size: 52px; text-shadow: 0 6px 30px #000, 0 0 30px #ff2b3d; }
+.beat.caughtby span { padding: 0; font: 800 18px system-ui; color: #fff; }
+.fx { position: absolute; inset: 0; z-index: 6; pointer-events: none; opacity: 0; }
+.fx.spot { background: radial-gradient(120% 90% at 50% 50%, transparent 45%, rgba(255, 30, 40, .55)); animation: fxp .9s ease-out; }
+.fx.gold { background: radial-gradient(80% 60% at 50% 45%, rgba(255, 214, 70, .45), transparent 70%); animation: fxp 1.1s ease-out; }
+.fx.ping { background: radial-gradient(circle at 50% 50%, transparent 0, transparent 30%, rgba(255, 60, 60, .5) 31%, transparent 34%); animation: fxring 1s ease-out; }
+.fx.joker { background: radial-gradient(100% 80% at 50% 50%, transparent 40%, rgba(167, 123, 255, .5)); animation: fxp .8s ease-out; }
+.fx.white { background: #fff; animation: fxp 1s ease-out; }
+@keyframes fxp { 0% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes fxring { 0% { opacity: 1; transform: scale(.3); } 100% { opacity: 0; transform: scale(2.2); } }
+/* Chased: a red pulse at the edges. */
+.game.chased::after { content: ''; position: absolute; inset: 0; z-index: 6; pointer-events: none; box-shadow: inset 0 0 90px 10px rgba(255, 30, 40, .4); animation: chasepulse .43s ease-in-out infinite alternate; }
+@keyframes chasepulse { from { opacity: .45; } to { opacity: 1; } }
+/* Running on empty: colour drains and the edges darken. */
+.game.starving canvas#view { filter: saturate(.35) contrast(1.05); transition: filter 1.5s; }
+.game.starving::before { content: ''; position: absolute; inset: 0; z-index: 6; pointer-events: none; background: radial-gradient(110% 80% at 50% 50%, transparent 50%, rgba(10, 0, 0, .6)); animation: chasepulse 1.7s ease-in-out infinite alternate; }
+/* Day breaks and the escape get letterbox bars too. */
+.game.cinebars .lb { height: 8%; }
+/* Endings. */
+.game.ending .hud, .game.ending .dock { transform: translateY(-160%); opacity: 0; }
+.game.ending .dock { transform: translateY(160%); }
+.game.ending .toasts { opacity: 0; }
+.game.end-caught canvas#view { filter: saturate(.25) contrast(1.15) brightness(.85); transition: filter .6s; }
+.game.end-caught .lb { height: 9%; }
+.game.end-collapsed canvas#view { filter: grayscale(1) brightness(.25) blur(1.5px); transition: filter 4.2s ease-in; }
+/* Debrief: sections arrive one by one. */
+.dossier > * { animation: bin .5s cubic-bezier(.2, .8, .2, 1) both; }
+.dossier > *:nth-child(2) { animation-delay: .25s; } .dossier > *:nth-child(3) { animation-delay: .4s; } .dossier > *:nth-child(4) { animation-delay: .55s; }
+.dossier > *:nth-child(5) { animation-delay: .7s; } .dossier > *:nth-child(6) { animation-delay: .85s; } .dossier > *:nth-child(n+7) { animation-delay: 1s; }
+.dossier .stamp { animation: stampin .45s cubic-bezier(.3, 1.6, .5, 1) .1s both; }
+@keyframes stampin { 0% { opacity: 0; transform: rotate(-4deg) scale(2.6); } 100% { opacity: 1; transform: rotate(-4deg) scale(1); } }
+.reward.got { animation: claim .6s cubic-bezier(.2, 1.4, .3, 1); }
+@keyframes claim { 0% { transform: scale(.96); box-shadow: 0 0 0 0 #ffcf33; } 40% { transform: scale(1.04); box-shadow: 0 0 0 14px #ffcf3300, 0 0 60px #ffcf33; } 100% { transform: none; } }

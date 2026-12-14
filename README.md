@@ -2,7 +2,7 @@
 
 > One-page vision. Living doc, updated after each grilling/playtest. Full decision log: [docs/decisions.md](docs/decisions.md).
 
-## Current direction (pivot, decisions 20–87): Sims-inspired survival
+## Current direction (pivot, decisions 20–88): Sims-inspired survival
 Single-player. You're a hacker on the run in a city of districts. **Survive 4 days**, find **3 clue items** that reveal the exit, then escape.
 
 | Pillar | How |
