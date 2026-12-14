@@ -76,12 +76,12 @@ app.innerHTML = `
 <div id="cover" class="cover"></div>
 <div id="alertbar" class="alertbar">🚨 SPOTTED! RUN!</div>`;
 const $ = (id: string) => document.getElementById(id)!;
-const board = $('board'), canvas = $('view') as HTMLCanvasElement, ctx = canvas.getContext('2d')!;
+const board = $('board'), canvas = $('view') as HTMLCanvasElement, ctx = canvas.getContext('2d', { alpha: false })!;
 
 const view: View = { w: 1, h: 1, tw: 64, cam: { x: 0, y: 0 }, cy: 0, top: 0, bottom: 1 };
 function fit() {
   const r = board.getBoundingClientRect();
-  const dpr = Math.min(2, devicePixelRatio || 1);
+  const dpr = Math.min(1.5, devicePixelRatio || 1); // 1.5× is crisp on phones at ~45% fewer pixels than 2× (decision 74)
   canvas.width = Math.round(r.width * dpr);
   canvas.height = Math.round(r.height * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -94,25 +94,27 @@ const ZOOMS = [1.4, 1.4 * 1.3, 1.4 * 1.3 * 1.3];
 const tw = () => Math.max(46, Math.min(96, view.w / 6.2)) * ZOOMS[zoom % ZOOMS.length];
 
 // ---------- HUD ----------
+/** Write to the DOM only when the value changed: no style or layout work on quiet frames (decision 74). */
+function put(el: HTMLElement, k: 'innerHTML' | 'textContent' | 'className', v: string) { if (el.dataset[k] !== v) { el[k] = v; el.dataset[k] = v; } }
 function renderHud() {
   const h = hour(s.t);
-  $('sun').textContent = h >= 21 || h < 6 ? '🌙' : h >= 18 ? '🌆' : h < 8 ? '🌅' : '☀️';
+  put($('sun'), 'textContent', h >= 21 || h < 6 ? '🌙' : h >= 18 ? '🌆' : h < 8 ? '🌅' : '☀️');
   const [day, time] = clock(s.t).split(' · ');
-  $('clock').textContent = time;
-  $('day').textContent = `${day.replace('Day ', 'D')}/${SURVIVE_DAYS}${exitOpen(s) ? ' 🚪' : ''}`;
+  put($('clock'), 'textContent', time);
+  put($('day'), 'textContent', `${day.replace('Day ', 'D')}/${SURVIVE_DAYS}${exitOpen(s) ? ' 🚪' : ''}`);
   const d = CITY[s.d];
-  $('place').innerHTML = s.travel
+  put($('place'), 'innerHTML', s.travel
     ? `<span>${{ walk: '🚶', lift: '🚗', subway: '🚇', van: '🚚' }[s.travel.mode]}</span><b>${CITY[s.travel.to].name}</b>`
-    : `<span>${d.icon}</span><b>${d.name}</b>`;
-  $('wanted').innerHTML = `<span class="stars">${[0, 1, 2].map((i) => `<i class="${i < s.wanted ? 'on' : ''}">★</i>`).join('')}</span>`;
+    : `<span>${d.icon}</span><b>${d.name}</b>`);
+  put($('wanted'), 'innerHTML', `<span class="stars">${[0, 1, 2].map((i) => `<i class="${i < s.wanted ? 'on' : ''}">★</i>`).join('')}</span>`);
   $('wanted').classList.toggle('hot', s.wanted > 0);
-  $('clues').innerHTML = `🧩<b>${s.runner.clues}/${CLUES}</b>`;
+  put($('clues'), 'innerHTML', `🧩<b>${s.runner.clues}/${CLUES}</b>`);
   // Ping countdown: amber when it's close, red when it just fired.
   const left = s.ping.next - s.t;
   const fresh = s.ping.last && s.t - s.ping.last.t < 20;
   const pc = $('ping');
-  pc.className = `pill ping${fresh ? ' fired' : s.ping.warned ? ' soon' : ''}`;
-  pc.innerHTML = fresh ? '📡<b>PING</b>' : `📡<b>${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}</b>`;
+  put(pc, 'className', `pill ping${fresh ? ' fired' : s.ping.warned ? ' soon' : ''}`);
+  put(pc, 'innerHTML', fresh ? '📡<b>PING</b>' : `📡<b>${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}</b>`);
   renderJokers();
   // A fresh draft opens the joker overlay once.
   if (s.draft && draftShown !== s.draft && !tip && !jOpen) { draftShown = s.draft; openJokers(); }
@@ -130,14 +132,14 @@ function renderHud() {
 
   const r = s.runner;
   const bar = (n: Need, icon: string, name: string) => {
-    const v = Math.max(0, r.needs[n]);
+    const v = Math.round(Math.max(0, r.needs[n]));
     const since = r.emptySince[n];
     const hue = Math.round((v / 100) * 120);
     const left = since !== null ? Math.max(0, LETHAL[n] - (s.t - since)) : 0;
     return `<div class="need${since !== null ? ' empty' : ''}" title="${name}"><span class="ni">${icon}</span><div class="bar"><div style="width:${since !== null ? 100 : v}%;background:${since !== null ? '#ff3b3b' : `hsl(${hue} 72% 52%)`}"></div>${since !== null ? `<em>${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}</em>` : ''}</div></div>`;
   };
-  $('needs').innerHTML = bar('thirst', '💧', 'Thirst') + bar('hunger', '🍔', 'Hunger') + bar('energy', '😴', 'Energy');
-  $('me').innerHTML = `<div class="avatar ${r.look}">${LOOK[r.look][0]}</div><small>${LOOK[r.look][1].replace(' (stands out!)', '')}</small>`;
+  put($('needs'), 'innerHTML', bar('thirst', '💧', 'Thirst') + bar('hunger', '🍔', 'Hunger') + bar('energy', '😴', 'Energy'));
+  put($('me'), 'innerHTML', `<div class="avatar ${r.look}">${LOOK[r.look][0]}</div><small>${LOOK[r.look][1].replace(' (stands out!)', '')}</small>`);
   $('me').classList.toggle('hot', r.look === 'hacker');
 
   // What you're doing right now (tap ✕ to stop).
@@ -194,7 +196,7 @@ function closeJokers() { if (!jOpen) return; jOpen = false; jSel = null; if (spe
 function renderJokers() {
   const n = s.jokers.length;
   const b = $('jokerbtn');
-  $('jcount').textContent = s.draft ? '!' : String(n);
+  put($('jcount'), 'textContent', s.draft ? '!' : String(n));
   b.classList.toggle('new', !!s.draft);
   b.classList.toggle('none', !n && !s.draft);
   const el = $('jlay');
@@ -684,7 +686,19 @@ function render(now: number, dtMs: number) {
 }
 
 let last = performance.now();
+/**
+ * Frame pacing (decision 74): 60 fps only while it matters (a hunter is chasing you, the spotted alert),
+ * 30 fps for normal play, 10 fps when nothing moves (paused, an overlay open, the title or end screen).
+ */
+function targetFps(now: number) {
+  if (!started || s.result) return 10;
+  if ((alert && now < alert.until + 500) || huntersHere(s).some((h) => h.mode === 'chase')) return 60;
+  const still = !s.travel && !tip && (speed === 0 || mapOpen || logOpen || jOpen);
+  return still ? 10 : 30;
+}
 function loop(now: number) {
+  requestAnimationFrame(loop);
+  if (now - last < 1000 / targetFps(now) - 3) return;
   const dtMs = Math.min(100, now - last);
   last = now;
   // Time eases to a stop while a tip is up, and back when you dismiss it.
@@ -712,7 +726,6 @@ function loop(now: number) {
     }
   }
   render(now, dtMs);
-  requestAnimationFrame(loop);
 }
 fit();
 view.cam = tileToCell(s.runner.pos);
