@@ -306,3 +306,30 @@ footer.dock { padding: 8px; gap: 7px; border-radius: 20px; }
 .pill .stars i { font-size: 11px; }
 .bar2 .bar { height: 10px; }
 .bar2 .bar em { top: -1px; right: 4px; font-size: 8.5px; color: #fff; text-shadow: 0 1px 2px #000; }
+
+/* ---------- Overlays share the joker panel look (decision 72) ---------- */
+.log, .citymap { align-items: flex-end; background: radial-gradient(120% 70% at 50% 100%, rgba(40, 30, 100, .5), rgba(4, 6, 14, .75)); backdrop-filter: blur(4px); padding: 10px; }
+.logcard, .mapcard { max-width: none; width: 100%; background: linear-gradient(180deg, #1c1630, #120f20); color: var(--ink); border: 1px solid #ffffff14; border-radius: 22px; box-shadow: 0 -10px 50px #000a; animation: rise .25s ease-out; }
+.maphead { padding: 14px 14px 6px; }
+.maphead b { font: 900 18px system-ui; display: block; color: #fff; }
+.maphead small { color: var(--gold); font: 700 11px system-ui; letter-spacing: .5px; }
+.maphead button { width: 36px; height: 36px; background: #ffffff1a; color: #fff; font-size: 15px; }
+.logcard { max-height: 72%; }
+.logcard ol { padding: 4px 14px 14px; }
+.logcard li { border-bottom: 1px solid #ffffff0d; color: #e4def8; font-size: 12.5px; }
+.logcard time { color: #9d8fd0; font: 700 11px ui-monospace, monospace; }
+.mapcard svg { margin: 0 6px; width: calc(100% - 12px); border-radius: 16px; background: radial-gradient(90% 80% at 50% 40%, #241d40, #160f2a); }
+.citymap .road { stroke: #3a3263; }
+.citymap .metro { stroke: #6f8cff; }
+.citymap .node rect { fill: #2c2350; stroke: #a77bff55; filter: drop-shadow(0 4px 8px #0008); }
+.citymap .node.here rect { stroke: var(--green); }
+.citymap .nm { fill: #f1ecff; }
+.citymap .rum { stroke: #1c1630; }
+.citymap .ex { stroke: #1c1630; }
+.legend { color: #b8acdf; padding: 10px 14px 14px; }
+.legend .lr { background: #3a3263; }
+.legend .lm { background: repeating-linear-gradient(90deg, #6f8cff 0 3px, transparent 3px 7px); }
+/* Choice sheet and tip card: same family */
+.sh b { font-weight: 800; }
+.tipcard { background: linear-gradient(180deg, #2a2148, #1c1630); border-radius: 16px; padding: 10px 12px; border: 1px solid #ffd24a33; }
+.jbtn { min-width: 56px; flex: none; width: 60px; }
