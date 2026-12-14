@@ -311,7 +311,7 @@ function countToast(text: string, L: Record<Loop, number>) {
   {
     const x = text;
     if (x.includes('You now look like')) L.copy++;
-    else if (x.includes('drank from the fountain')) L.drink++;
+    else if (x.includes('your fill from the fountain')) L.drink++;
     else if (x.includes('Found scraps')) L.bin++;
     else if (x.includes('shared some food')) L.askFood++;
     else if (x.includes('gave you water')) L.askWater++;

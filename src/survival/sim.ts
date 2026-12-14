@@ -68,7 +68,7 @@ export const LIMIT = {
   /** Fountains are switched off at night [from, to). */
   fountainOff: [1, 5] as [number, number],
   /** A bin: chance it's empty, chance the scraps are off (thirst hit). */
-  bin: { empty: 0.2, spoiled: 0.08, spoiledThirst: 15 },
+  bin: { empty: 0.2, spoiled: 0.08, spoiledThirst: 15, searches: 3, rest: 240 },
   /** Chance a fence hop snags and makes a racket the nearest hunter comes to check. */
   hopSnag: 0.1, hopNoise: 60,
   /** Chance a fake tip gets traced: a hunter checks the booth 10 min later. */
@@ -155,7 +155,7 @@ export const DURATION: Record<NpcVerb | SpotVerb, number> = {
 };
 /** Chance an NPC in a given mood says yes. */
 const ODDS: Record<'chat' | 'food' | 'water' | 'couch' | 'lift', Record<Mood, number>> = {
-  chat: { friendly: 1, neutral: 0.8, tired: 0.6, busy: 0, suspicious: 0.2, hostile: 0, loyal: 1 },
+  chat: { friendly: 0.9, neutral: 0.7, tired: 0.5, busy: 0, suspicious: 0.15, hostile: 0, loyal: 1 },
   food: { friendly: 0.7, neutral: 0.35, tired: 0.3, busy: 0, suspicious: 0, hostile: 0, loyal: 1 },
   water: { friendly: 0.8, neutral: 0.45, tired: 0.4, busy: 0, suspicious: 0, hostile: 0, loyal: 1 },
   couch: { friendly: 0.7, neutral: 0, tired: 0.6, busy: 0, suspicious: 0, hostile: 0, loyal: 1 },
@@ -426,7 +426,16 @@ export function spotWait(s: SimState, verb: SpotVerb, at: Pos): { wait: number; 
   const until = s.used[useKey(s, verb, at)] ?? 0;
   return { wait: Math.max(0, until - s.t) };
 }
-const markUsed = (s: SimState, verb: SpotVerb, at: Pos) => { const c = LIMIT.cool[verb]; if (c) s.used[useKey(s, verb, at)] = s.t + c; };
+const markUsed = (s: SimState, verb: SpotVerb, at: Pos) => {
+  const k = useKey(s, verb, at), c = LIMIT.cool[verb];
+  if (c) s.used[k] = s.t + c;
+  // A bin takes 3 searches, then it's picked clean until the next refill.
+  if (verb === 'search') {
+    const n = (s.used[`n:${k}`] ?? 0) + 1;
+    s.used[`n:${k}`] = n % LIMIT.bin.searches;
+    if (n >= LIMIT.bin.searches) s.used[k] = s.t + LIMIT.bin.rest;
+  }
+};
 /** Nearest free hunter here heads to `to` to check it out. */
 function sendNearest(s: SimState, to: Pos, lead: string, giveUp = 45) {
   const h = huntersHere(s).filter((x) => x.mode !== 'chase').sort((a, b) => dist(a.pos, to) - dist(b.pos, to))[0];
@@ -602,7 +611,7 @@ function finish(s: SimState, a: Action) {
       return;
     }
     markUsed(s, a.verb, a.at);
-    if (a.verb === 'drink') { r.needs.thirst = Math.min(100, r.needs.thirst + 60); toast(s, '💧 You drank from the fountain.'); }
+    if (a.verb === 'drink') { r.needs.thirst = 100; toast(s, '💧 You drink your fill from the fountain.'); }
     if (a.verb === 'search') {
       witnessOOC(s, 30, 'digging through a bin');
       const roll = rand(s);
@@ -612,6 +621,7 @@ function finish(s: SimState, a: Action) {
         r.needs.thirst = Math.max(0, r.needs.thirst - LIMIT.bin.spoiledThirst);
         toast(s, '🤢 The scraps were off. You feel sick and parched.');
       } else { r.needs.hunger = Math.min(100, r.needs.hunger + 25); toast(s, '🗑️ Found scraps. Anyone watching found that odd.'); }
+      if (spotWait(s, 'search', a.at).wait > 0) toast(s, '🗑️ This bin is picked clean. Give it a few hours.');
     }
     if (a.verb === 'pickup') {
       const i = s.clues.findIndex((c) => c.d === s.d && eq(c.at, a.at));
@@ -694,7 +704,7 @@ function finish(s: SimState, a: Action) {
     }
     if (a.verb === 'restroom') {
       if (!within(hour(s.t), ROOMS.cafeIn.restroom)) toast(s, '☕ The café is closed.');
-      else { r.needs.thirst = Math.min(100, r.needs.thirst + ROOMS.cafeIn.water); toast(s, '🚻 You drink from the restroom tap.'); }
+      else { r.needs.thirst = 100; toast(s, '🚻 You drink from the restroom tap.'); }
     }
     if (a.verb === 'dryer' && rand(s) < LIMIT.dryerMiss) toast(s, '🧺 Nothing in the dryers fits you. Try again later.');
     else if (a.verb === 'dryer') {
@@ -711,7 +721,7 @@ function finish(s: SimState, a: Action) {
     if (a.verb === 'tap') {
       const h = hour(s.t);
       if (h < SHOP_HOURS.from || h >= SHOP_HOURS.to) toast(s, '🏪 The shop is closed. The tap is off.');
-      else { r.needs.thirst = Math.min(100, r.needs.thirst + SHOP_HOURS.water); toast(s, '🚰 The shopkeeper lets you use the tap in the back.'); }
+      else { r.needs.thirst = 100; toast(s, '🚰 The shopkeeper lets you use the tap in the back.'); }
     }
     if (a.verb === 'go') {
       if (a.spot === 'subway') { witnessOOC(s, 30, 'jumping the subway barrier'); depart(s, 'subway', a.dest!); }
@@ -771,7 +781,7 @@ function finish(s: SimState, a: Action) {
   }
   if (kind) n.stock[kind]--;
   if (a.verb === 'food') { r.needs.hunger = Math.min(100, r.needs.hunger + 45); toast(s, `${icon} They shared some food.`, n.pos, { kind: 'npc', id: n.id }, 'Here, have half.'); }
-  if (a.verb === 'water') { r.needs.thirst = Math.min(100, r.needs.thirst + 45); toast(s, `${icon} They gave you water.`, n.pos, { kind: 'npc', id: n.id }, 'Take my bottle.'); }
+  if (a.verb === 'water') { r.needs.thirst = 100; toast(s, `${icon} They gave you water.`, n.pos, { kind: 'npc', id: n.id }, 'Take my bottle.'); }
   if (a.verb === 'couch' || a.verb === 'lift') s.talk = null;
   if (a.verb === 'couch') {
     // Walk home together: you look like their guest, so hunters pay you less attention.
