@@ -9,7 +9,7 @@ export const SURVIVE_DAYS = 4;
 export const DAY = 24 * 60;
 /** Game minutes per real second at 1× speed. */
 export const MIN_PER_SEC = 8;
-export const SPEED = { runner: 1.2, npc: 0.8, patrol: 0.9, investigate: 1.1, chase: 1.15 }; // tiles per game minute
+export const SPEED = { runner: 1.2, npc: 0.8, patrol: 0.9, investigate: 1.1, chase: 1.05 }; // tiles per game minute
 /** Game minutes for each need to drain from full to empty while awake. */
 export const DRAIN = { thirst: 8 * 60, hunger: 12 * 60, energy: 18 * 60 };
 /** Energy per game hour asleep. */
@@ -17,7 +17,7 @@ export const SLEEP_GAIN = { rough: 12, couch: 18 };
 /** Game minutes you survive with a need at zero. */
 export const LETHAL: Record<Need, number> = { thirst: 6 * 60, hunger: 24 * 60, energy: 48 * 60 };
 /** Walking speed multiplier while a need is at zero (they stack). */
-export const EMPTY_SLOW: Record<Need, number> = { thirst: 0.75, hunger: 0.85, energy: 0.65 };
+export const EMPTY_SLOW: Record<Need, number> = { thirst: 0.85, hunger: 0.9, energy: 0.8 };
 /** Each empty need makes you look rough: hunters notice your disguise from this much further. */
 export const EMPTY_NOTICE = 0.25;
 export const REACH = 6; // tiles: close enough to interact
@@ -29,20 +29,22 @@ export const CLUE_HINT = 24;
 /** Hunters patrolling each district at the start (Old Town, where you start, gets one more). */
 export const HUNTERS_PER_DISTRICT = 2;
 /** Suspicion per game minute a hunter gains when it sees you: base + close·(1 − d/range). Disguised players fill far slower. */
-export const SUSPICION = { ooc: { base: 10, close: 40 }, disguised: { base: 0, close: 20 }, decay: 8 };
+export const SUSPICION = { ooc: { base: 10, close: 40 }, disguised: { base: 0, close: 16 }, decay: 8 };
 /** Suspicion a hunter keeps after losing you. */
 export const LOST_SUSPICION = 0;
 /** Game minutes after losing you during which a hunter can't pick you out again. */
 export const LOST_COOLDOWN = 15;
 /** Base length of a chase in game minutes (longer per wanted star). */
-export const CHASE_MINUTES = 12;
+export const CHASE_MINUTES = 60;
+/** Game minutes a chasing hunter keeps searching around where they last saw you. */
+export const CHASE_SEARCH = 60;
 /** Each wanted star makes hunters see further and move faster by these fractions. */
-export const WANTED_BOOST = { sight: 0.2, speed: 0.05 };
+export const WANTED_BOOST = { sight: 0.1, speed: 0.03 };
 /** Game minutes a chase must run before a hunter can grab you: the warning window. */
-export const GRAB_AFTER = 2;
+export const GRAB_AFTER = 3;
 export const GRAB_RANGE = 2;
 /** Calm game minutes before a wanted star drops. */
-export const WANTED_DECAY = 180;
+export const WANTED_DECAY = 120;
 /** Hunters learn your tricks: the disguised notice range grows this much per day. */
 export const DAILY_SHARPEN = 0.02;
 /** Game minutes on the road between districts. */
@@ -69,19 +71,19 @@ export const PING = { every: 240, perStar: 15, warn: 30, radius: 40, search: 30,
 export type Joker = 'reveal' | 'decoy' | 'blackout' | 'smoke' | 'scan';
 export const JOKERS: Joker[] = ['reveal', 'decoy', 'blackout', 'smoke', 'scan'];
 export const JOKER_INFO: Record<Joker, { icon: string; name: string; text: string }> = {
-  reveal: { icon: '📡', name: 'Ping the hunters', text: 'See every hunter in this district for 30 min.' },
+  reveal: { icon: '📡', name: 'Ping the hunters', text: 'Fake orders: the nearest hunter searching for you calls it off, and you see every hunter here for 60 min.' },
   decoy: { icon: '🎭', name: 'Fake ping', text: 'Leave a decoy here: the next ping points to this spot, not to you.' },
-  blackout: { icon: '🌑', name: 'Blackout', text: 'Lamps and cams go dark: hunters see half as far for 20 min.' },
-  smoke: { icon: '💨', name: 'Smoke bomb', text: 'Every chase on you ends at once.' },
-  scan: { icon: '🔍', name: 'Clue scanner', text: 'Pinpoint a rumoured clue exactly.' },
+  blackout: { icon: '🌑', name: 'Blackout', text: 'Lamps and cams go dark: hunters see a third as far for 45 min.' },
+  smoke: { icon: '💨', name: 'Smoke bomb', text: 'Every chase on you ends at once (they still search around).' },
+  scan: { icon: '🔍', name: 'Clue scanner', text: 'Pinpoint a rumoured clue exactly, and see hunters for 20 min.' },
 };
 export const HAND = 3;
-export const JOKER_TIME = { reveal: 30, blackout: 20 };
+export const JOKER_TIME = { reveal: 60, blackout: 45, smokeBlind: 2, decoyCalm: 30, scanReveal: 20 };
 /** Option tiers in a conversation: what you can ask once you're talking, once you're friends, once they're loyal. */
 export const TIERS: { name: string; verbs: NpcVerb[] }[] = [
   { name: 'Stranger', verbs: ['chat'] },
-  { name: 'Talking', verbs: ['chat', 'water', 'food', 'copy'] },
-  { name: 'Friends', verbs: ['lift', 'couch'] },
+  { name: 'Talking', verbs: ['chat', 'water', 'food', 'copy', 'couch'] },
+  { name: 'Friends', verbs: ['lift'] },
   { name: 'Loyal', verbs: [] },
 ];
 
@@ -107,7 +109,7 @@ export const VERB_LABEL: Record<NpcVerb | SpotVerb, string> = {
 };
 export const DURATION: Record<NpcVerb | SpotVerb, number> = {
   chat: 10, food: 8, water: 5, couch: 5, copy: 6, lift: 5, drink: 5, search: 12, sleep: 0, pickup: 3, leave: 1, go: 2,
-  hop: 3, hide: 2, tip: 4, read: 6, swap: 6, leftovers: 6, tap: 5,
+  hop: 1, hide: 2, tip: 4, read: 6, swap: 6, leftovers: 6, tap: 5,
 };
 /** Chance an NPC in a given mood says yes. */
 const ODDS: Record<'chat' | 'food' | 'water' | 'couch' | 'lift', Record<Mood, number>> = {
@@ -398,9 +400,9 @@ export const endTalk = (s: SimState, why?: string, say?: string) => {
   if (n && why) toast(s, why, n.pos, say ? { kind: 'npc', id: n.id } : undefined, say);
 };
 
-function witnessOOC(s: SimState) {
+function witnessOOC(s: SimState, minutes = 30) {
   const r = s.runner, g = grid(s);
-  r.oocUntil = Math.max(r.oocUntil, s.t + 30);
+  r.oocUntil = Math.max(r.oocUntil, s.t + minutes);
   for (const n of s.npcs) if (dist(n.pos, r.pos) < 20 && g.lineOfSight(n.pos, r.pos)) n.suspiciousUntil = s.t + 180;
 }
 
@@ -484,7 +486,7 @@ function finish(s: SimState, a: Action) {
     if (a.verb === 'hop' && a.land) {
       r.pos = grid(s).nearestWalkable(a.land);
       r.path = [];
-      witnessOOC(s);
+      witnessOOC(s, 10);
       toast(s, '🤸 Over the fence. Anyone who saw that will remember it.');
     }
     if (a.verb === 'hide') {
@@ -692,7 +694,8 @@ function runNpcs(s: SimState, dt: number) {
 const nearestHunter = (s: SimState, p: Pos) => huntersHere(s).sort((a, b) => dist(a.pos, p) - dist(b.pos, p))[0];
 
 // ---------- hunters ----------
-const dark = (s: SimState) => (s.t < s.blackoutUntil ? 0.5 : 1);
+const dark = (s: SimState) => (s.t < s.blackoutUntil ? BLACKOUT_SIGHT : 1);
+export const BLACKOUT_SIGHT = 0.35;
 export const noticeRange = (s: SimState) => dark(s) *
   (outOfCharacter(s) ? VIEW : DISGUISED_RANGE * (1 + DAILY_SHARPEN * (dayOf(s.t) - 1)) * (1 + EMPTY_NOTICE * emptyCount(s))) * (1 + WANTED_BOOST.sight * s.wanted);
 
@@ -718,7 +721,7 @@ function runHunters(s: SimState, dt: number) {
       }
       h.mode = 'chase';
       h.target = { ...r.pos };
-      h.giveUpAt = Math.min(s.t + 30, h.chaseUntil);
+      h.giveUpAt = s.t + CHASE_SEARCH;
       s.calmSince = s.t;
     } else if (h.mode === 'patrol' && h.suspicion >= 50 && sees) {
       h.mode = 'investigate';
@@ -754,7 +757,15 @@ function runHunters(s: SimState, dt: number) {
     if (r.hiding && h.mode === 'chase' && dist(h.pos, r.pos) <= GRAB_RANGE + 1) {
       s.result = { kind: 'caught', text: 'A hunter saw where you vanished and pulled you out of the dumpster.' };
     }
-    if (h.mode !== 'patrol' && (!sees || (h.mode === 'chase' && s.t >= h.chaseUntil)) && (s.t >= h.giveUpAt || (h.target && dist(h.pos, h.target) < 2 && !h.path.length))) {
+    // Out of sight mid-chase: they sweep the streets around where they lost you.
+    if (h.mode === 'chase' && !sees && s.t < h.giveUpAt && s.t < h.chaseUntil && h.target && dist(h.pos, h.target) < 2) {
+      h.target = g.nearestWalkable({ x: h.target.x + (rand(s) - 0.5) * 30, y: h.target.y + (rand(s) - 0.5) * 30 });
+      h.repathAt = 0;
+    }
+    const lost = h.mode === 'chase'
+      ? !sees && (s.t >= h.giveUpAt || s.t >= h.chaseUntil)
+      : !sees && (s.t >= h.giveUpAt || (h.target && dist(h.pos, h.target) < 2 && !h.path.length));
+    if (h.mode !== 'patrol' && lost) {
       // Lost you: they calm down, so breaking line of sight is a real escape.
       if (h.mode === 'chase') toast(s, '😮‍💨 You lost them.');
       h.mode = 'patrol';
@@ -821,7 +832,8 @@ function runPing(s: SimState) {
     h.repathAt = 0;
     h.giveUpAt = s.t + PING.search;
   }
-  toast(s, decoyed ? '📡 PING! It points at your decoy. 🎭' : `📡 PING! ${hs.length} hunter${hs.length === 1 ? '' : 's'} heading for the red circle.`);
+  if (decoyed) for (const h of s.hunters.filter((x) => x.district === d)) { h.suspicion = 0; h.blindUntil = Math.max(h.blindUntil, s.t + JOKER_TIME.decoyCalm); }
+  toast(s, decoyed ? '📡 PING! It points at your decoy. 🎭 Hunters here relax for a while.' : `📡 PING! ${hs.length} hunter${hs.length === 1 ? '' : 's'} heading for the red circle.`);
 }
 export function pickJoker(s: SimState, j: Joker) {
   if (!s.draft?.includes(j)) return;
@@ -833,18 +845,28 @@ export function useJoker(s: SimState, i: number) {
   const j = s.jokers[i];
   if (!j || s.travel || s.result) return;
   const r = s.runner;
-  if (j === 'reveal') { s.revealUntil = s.t + JOKER_TIME.reveal; toast(s, `📡 Hunter positions on screen for ${JOKER_TIME.reveal} min.`); }
+  if (j === 'reveal') {
+    // You ping them back: HQ sends fresh orders, so the nearest one searching for you drops it, and you see them all for a while.
+    s.revealUntil = s.t + JOKER_TIME.reveal;
+    for (const h of huntersHere(s)) h.suspicion = Math.min(h.suspicion, 30);
+    const near = huntersHere(s).filter((h) => h.mode === 'investigate').sort((a, b) => dist(a.pos, r.pos) - dist(b.pos, r.pos))[0];
+    if (near) { near.mode = 'patrol'; near.target = null; near.path = []; }
+    toast(s, `📡 Fake orders sent: the nearest search is called off. Positions on screen for ${JOKER_TIME.reveal} min.`);
+  }
   if (j === 'decoy') { s.ping.decoy = { d: s.d, at: { ...r.pos } }; toast(s, '🎭 Decoy planted here. The next ping will point to it.'); }
-  if (j === 'blackout') { s.blackoutUntil = s.t + JOKER_TIME.blackout; toast(s, `🌑 Blackout! Hunters see half as far for ${JOKER_TIME.blackout} min.`); }
+  if (j === 'blackout') { s.blackoutUntil = s.t + JOKER_TIME.blackout; toast(s, `🌑 Blackout! Hunters see a third as far for ${JOKER_TIME.blackout} min.`); }
   if (j === 'smoke') {
     const chasing = huntersHere(s).filter((h) => h.mode === 'chase');
-    for (const h of chasing) { h.mode = 'patrol'; h.target = null; h.path = []; h.suspicion = 0; h.blindUntil = s.t + LOST_COOLDOWN; }
+    // They lose you in the cloud, but keep looking around where you were.
+    for (const h of chasing) { h.mode = 'investigate'; h.target = { ...r.pos }; h.repathAt = 0; h.giveUpAt = s.t + 30; h.suspicion = 0; h.blindUntil = s.t + JOKER_TIME.smokeBlind; }
     toast(s, chasing.length ? '💨 Smoke! You vanish in the cloud.' : '💨 Smoke drifts away. Nobody was chasing you.');
   }
   if (j === 'scan') {
     const c = s.clues.slice().sort((a, b) => (a.d === s.d ? 0 : 1) - (b.d === s.d ? 0 : 1) || dist(a.at, r.pos) - dist(b.at, r.pos))[0];
     if (!c) { toast(s, '🔍 No clues left to scan.'); }
     else { c.hint = { ...c.at }; c.r = 4; toast(s, c.d === s.d ? '🔍 Clue pinpointed nearby.' : `🔍 Clue pinpointed in ${CITY[c.d].name}.`); }
+    // The sweep also picks up hunters' radios for a while.
+    s.revealUntil = Math.max(s.revealUntil, s.t + JOKER_TIME.scanReveal);
   }
   s.jokers.splice(i, 1);
 }

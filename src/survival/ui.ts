@@ -167,7 +167,7 @@ function hint(): string {
 }
 
 // ---------- jokers ----------
-const JOKER_SHORT: Record<Joker, string> = { reveal: 'See all hunters 30 min', decoy: 'Next ping hits a decoy', blackout: 'Hunters half sight 20 min', smoke: 'Ends every chase', scan: 'Pinpoint a clue' };
+const JOKER_SHORT: Record<Joker, string> = { reveal: 'Call off a search, see hunters', decoy: 'Next ping hits a decoy', blackout: 'Hunters ⅓ sight 45 min', smoke: 'Ends every chase', scan: 'Pinpoint a clue' };
 let draftShown: unknown = null;
 function renderJokers() {
   const el = $('jokers');

@@ -1,7 +1,7 @@
 // A bot that plays the survival sim like a decent but imperfect human, for balance runs.
 // It only uses what a player can see: tiles in view, its own needs, the clock, and the HUD.
 import {
-  Action, CLUES, Npc, SimState, cluesIn, spotsNear, pickJoker, useJoker, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, outOfCharacter, queue, tick, START, DAY, SURVIVE_DAYS,
+  Action, CLUES, Joker, Npc, revealing, SimState, cluesIn, spotsNear, pickJoker, useJoker, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, outOfCharacter, queue, tick, START, DAY, SURVIVE_DAYS,
 } from './sim';
 import { CITY, GATE_CELL, Side } from './city';
 import { Pos, centre, dist } from './world';
@@ -11,13 +11,17 @@ export type Loop =
   | 'clue' | 'escape' | 'spotted' | 'questioned' | 'calledIn' | 'flee' | 'refused' | 'wokenByHunter'
   | 'walkTravel' | 'lift' | 'subway' | 'van' | 'tracked'
   | 'hop' | 'hide' | 'fakeTip' | 'notices' | 'clothes' | 'leftovers' | 'shopTap'
-  | 'ping' | 'pingFired' | 'joker';
+  | 'ping' | 'pingFired' | 'joker' | 'jReveal' | 'jDecoy' | 'jBlackout' | 'jSmoke' | 'jScan';
 const LOOPS: Loop[] = ['copy', 'drink', 'bin', 'askFood', 'askWater', 'chat', 'loyal', 'couch', 'roughSleep', 'clue', 'escape', 'spotted', 'questioned',
   'calledIn', 'flee', 'refused', 'wokenByHunter', 'walkTravel', 'lift', 'subway', 'van', 'tracked',
-  'hop', 'hide', 'fakeTip', 'notices', 'clothes', 'leftovers', 'shopTap', 'ping', 'pingFired', 'joker'];
+  'hop', 'hide', 'fakeTip', 'notices', 'clothes', 'leftovers', 'shopTap', 'ping', 'pingFired', 'joker', 'jReveal', 'jDecoy', 'jBlackout', 'jSmoke', 'jScan'];
 export type RunStats = {
   seed: number; result: 'win' | 'caught' | 'collapsed' | 'timeout'; cause: string; day: number; minutes: number;
   loops: Record<Loop, number>;
+  /** Every loop event with its game time, to measure how often you survive the hours after it. */
+  events: { loop: Loop; t: number }[];
+  /** Game minutes with a hunter chasing you, per day. */
+  chaseMin: number[];
   log: string[];
 };
 
@@ -34,8 +38,9 @@ const FENCES = CITY.map((c) => c.grid.cells('f'));
 type Mind = {
   rng: number; nextThink: number; seenClues: Map<number, Pos>; goal: string; explore: Pos | null;
   friends: Map<number, number>; // npc id -> successful chats we think we had
-  lastSeen: Map<number, { pos: Pos; t: number; alert: boolean }>;
+  lastSeen: Map<number, { pos: Pos; t: number; alert: boolean; seen: boolean }>;
   district: number; arrivedAt: number; readBoard: boolean; pingSeen: number;
+  force?: Joker | 'none'; granted: number;
 };
 
 function r01(m: Mind) {
@@ -53,9 +58,16 @@ const nearestPos = (from: Pos, xs: Pos[]) => xs.slice().sort((a, b) => dist(a, f
 /** Hunters the player can see on screen, and whether one is closing in. */
 function threat(s: SimState, m: Mind) {
   const g = grid(s), v = g.fov(s.runner.pos);
-  for (const h of huntersHere(s)) if (v.has(g.key(h.pos))) m.lastSeen.set(h.id, { pos: { ...h.pos }, t: s.t, alert: h.mode !== 'patrol' });
+  // Revealed hunters (📡 joker) help pick where to hide, but only ones in sight make you run.
+  for (const h of huntersHere(s)) {
+    const seen = v.has(g.key(h.pos));
+    const prev = m.lastSeen.get(h.id);
+    if (seen) m.lastSeen.set(h.id, { pos: { ...h.pos }, t: s.t, alert: h.mode !== 'patrol', seen });
+    // Keep the memory of a hunter you actually saw; only add revealed ones you haven't.
+    else if (revealing(s) && !(prev?.seen && s.t - prev.t < 8)) m.lastSeen.set(h.id, { pos: { ...h.pos }, t: s.t, alert: h.mode !== 'patrol', seen: false });
+  }
   // Players remember where they last saw a hunter for a few minutes.
-  const close = [...m.lastSeen.values()].filter((h) => s.t - h.t < 8 && (h.alert || dist(h.pos, s.runner.pos) < (outOfCharacter(s) ? 45 : 18)));
+  const close = [...m.lastSeen.values()].filter((h) => h.seen && s.t - h.t < 8 && (h.alert || dist(h.pos, s.runner.pos) < (outOfCharacter(s) ? 45 : 12)));
   return { close };
 }
 
@@ -100,10 +112,27 @@ function think(s: SimState, m: Mind, stats: RunStats) {
   for (const c of s.clues) if (c.d === d && v.has(g.key(c.at))) m.seenClues.set(g.key(c.at), c.at);
 
   // Jokers: draft the first offer, and use them when they obviously help.
-  if (s.draft) pickJoker(s, s.draft[0]);
-  const use = (j: string) => { const i = s.jokers.indexOf(j as never); if (i >= 0) { useJoker(s, i); stats.loops.joker++; return true; } return false; };
+  // Joker test: keep one of the forced joker in hand, refilled 4h after each use.
+  if (m.force && m.force !== 'none' && !s.jokers.length && s.t - m.granted > 240) { s.jokers.push(m.force); m.granted = s.t; }
+  if (s.draft) {
+    if (m.force === 'none') s.draft = null;
+    else if (m.force) s.draft = null;
+    else pickJoker(s, s.draft[0]);
+  }
+  const use = (j: string) => {
+    const i = s.jokers.indexOf(j as never);
+    if (i < 0) return false;
+    useJoker(s, i);
+    stats.loops.joker++;
+    const k = ('j' + j[0].toUpperCase() + j.slice(1)) as Loop;
+    stats.loops[k]++;
+    stats.events.push({ loop: k, t: s.t });
+    return true;
+  };
   const chasers = huntersHere(s).filter((h) => h.mode === 'chase');
   if (chasers.some((h) => dist(h.pos, r.pos) < 12)) { if (!use('smoke')) use('blackout'); }
+  // Hunters searching for you nearby: ping them back so they drop it.
+  if (huntersHere(s).some((h) => h.mode === 'investigate' && dist(h.pos, r.pos) < 40)) use('reveal');
   const here = s.clues.find((c) => c.d === d && c.r > 4);
   if (here && !night) use('scan');
   // 1. Danger: run and hide (players react to hunters on screen).
@@ -111,6 +140,7 @@ function think(s: SimState, m: Mind, stats: RunStats) {
   if (close.length && !(r.sleep?.quality === 'couch') && !r.hiding) {
     if (busyWith('flee') || busyWith('trick')) return;
     stats.loops.flee++;
+    stats.events.push({ loop: 'flee', t: s.t });
     // Sometimes a trick nearby: hop a fence, duck into a dumpster out of sight, or phone in a fake tip.
     const chased = huntersHere(s).some((h) => h.mode === 'chase');
     const fence = FENCES[d].map((c) => ({ c, d: dist(centre(c), r.pos) })).filter((x) => x.d < 14).sort((a, b) => a.d - b.d)[0];
@@ -131,7 +161,6 @@ function think(s: SimState, m: Mind, stats: RunStats) {
   if (s.ping.warned && m.pingSeen !== s.ping.next) {
     m.pingSeen = s.ping.next;
     use('decoy');
-    use('reveal');
     // Move off, away from hunters we know about.
     const hs = [...m.lastSeen.values()].map((h) => h.pos);
     let best: Pos | null = null, score = -1e9;
@@ -250,7 +279,14 @@ function readToasts(s: SimState, from: number, stats: RunStats) {
   const L = stats.loops;
   for (const t of s.toasts) {
     if (t.t < from) continue;
-    const x = t.text;
+    const before = { ...L };
+    countToast(t.text, L);
+    for (const k of Object.keys(L) as Loop[]) if (L[k] > before[k]) stats.events.push({ loop: k, t: t.t });
+  }
+}
+function countToast(text: string, L: Record<Loop, number>) {
+  {
+    const x = text;
     if (x.includes('You now look like')) L.copy++;
     else if (x.includes('drank from the fountain')) L.drink++;
     else if (x.includes('Found scraps')) L.bin++;
@@ -283,11 +319,12 @@ function readToasts(s: SimState, from: number, stats: RunStats) {
   }
 }
 
-export function playRun(seed: number, maxDays = SURVIVE_DAYS + 1, onTick?: (s: SimState, goal: string) => void): RunStats {
+export function playRun(seed: number, maxDays = SURVIVE_DAYS + 1, onTick?: (s: SimState, goal: string) => void, force?: Joker | 'none'): RunStats {
   const s = newSim(seed);
-  const m: Mind = { rng: seed ^ 0x9e3779b9, nextThink: 0, seenClues: new Map(), goal: '', explore: null, friends: new Map(), lastSeen: new Map(), district: -1, arrivedAt: 0, readBoard: false, pingSeen: 0 };
+  if (force) s.jokers = force === 'none' ? [] : [force];
+  const m: Mind = { rng: seed ^ 0x9e3779b9, nextThink: 0, seenClues: new Map(), goal: '', explore: null, friends: new Map(), lastSeen: new Map(), district: -1, arrivedAt: 0, readBoard: false, pingSeen: 0, force, granted: -1e9 };
   const loops = Object.fromEntries(LOOPS.map((k) => [k, 0])) as Record<Loop, number>;
-  const stats: RunStats = { seed, result: 'timeout', cause: '', day: 1, minutes: 0, loops, log: [] };
+  const stats: RunStats = { seed, result: 'timeout', cause: '', day: 1, minutes: 0, loops, events: [], chaseMin: [], log: [] };
   const end = START + maxDays * DAY + 12 * 60;
   let lastToast = s.t;
   while (!s.result && s.t < end) {
@@ -296,7 +333,13 @@ export function playRun(seed: number, maxDays = SURVIVE_DAYS + 1, onTick?: (s: S
       think(s, m, stats);
       m.nextThink = s.t + 3 + r01(m) * 4;
     }
-    for (let i = 0; i < 4; i++) tick(s, 0.25);
+    for (let i = 0; i < 4; i++) {
+      tick(s, 0.25);
+      if (!s.travel && huntersHere(s).some((h) => h.mode === 'chase')) {
+        const di = Math.floor((s.t - START) / DAY);
+        stats.chaseMin[di] = (stats.chaseMin[di] ?? 0) + 0.25;
+      }
+    }
     onTick?.(s, m.goal);
     readToasts(s, lastToast, stats);
     lastToast = s.t + 1e-9;
