@@ -9,7 +9,7 @@ import {
   HAND, JOKER_INFO, Joker, PING, TIERS, pickJoker, useJoker, cancel, clock, cluesIn, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, queue, spotsNear, tick,
 } from './sim';
 import { debrief, playIntro } from './story';
-import { Bubble, View, drawWorld, isShop, resetAnims, tileToCell, toCell, toScreen } from './render';
+import { Bubble, View, drawnNpcs, drawWorld, isShop, resetAnims, tileToCell, toCell, toScreen } from './render';
 
 const LOOK = { worker: ['💼', 'Office worker'], cleaner: ['🧹', 'Street cleaner'], visitor: ['📷', 'Tourist'], local: ['🛍️', 'Local'], hacker: ['🕶️', 'Hacker (stands out!)'] } as const;
 const VERB_ICON: Record<string, string> = {
@@ -328,11 +328,23 @@ function renderMap() {
   m.classList.toggle('open', mapOpen || !!s.travel);
   if (!(mapOpen || s.travel)) { m.dataset.sig = ''; return; }
   const tr = s.travel;
-  const sig = JSON.stringify([s.d, tr?.to, s.runner.clues, s.clues.length, mapOpen, Math.floor(s.t)]);
-  if (m.dataset.sig === sig) return;
-  m.dataset.sig = sig;
   const W = 340, H = 420;
   const P = (id: number) => ({ x: CITY[id].map.x * W, y: CITY[id].map.y * H });
+  // Built once per trip or change; the moving marker and the countdown update in place every frame,
+  // so nothing re-animates (decision 73: the old map rebuilt every game minute and the marker jumped).
+  const sig = JSON.stringify([s.d, tr?.to, tr?.depart, s.runner.clues, s.clues.length, mapOpen]);
+  if (m.dataset.sig === sig) {
+    if (tr) {
+      const f = Math.min(1, Math.max(0, (s.t - tr.depart) / (tr.arrive - tr.depart)));
+      const a = P(tr.from), b = P(tr.to), dot = m.querySelector('#trdot');
+      dot?.setAttribute('cx', String(a.x + (b.x - a.x) * f));
+      dot?.setAttribute('cy', String(a.y + (b.y - a.y) * f));
+      const eta = m.querySelector('#eta');
+      if (eta) eta.textContent = `Arriving in ${Math.max(0, Math.ceil(tr.arrive - s.t))} min`;
+    }
+    return;
+  }
+  m.dataset.sig = sig;
   const roads = ROADS.map(([a, b]) => `<line x1="${P(a).x}" y1="${P(a).y}" x2="${P(b).x}" y2="${P(b).y}" class="road"/>`).join('');
   const subwayIds = CITY.filter((c) => c.hasSubway).map((c) => c.id);
   const metro = subwayIds.map((id, i) => (i ? `L${P(id).x + 8},${P(id).y + 8}` : `M${P(id).x + 8},${P(id).y + 8}`)).join(' ');
@@ -340,7 +352,7 @@ function renderMap() {
   if (tr) {
     const f = Math.min(1, (s.t - tr.depart) / (tr.arrive - tr.depart));
     const a = P(tr.from), b = P(tr.to);
-    dot = `<circle class="me" cx="${a.x + (b.x - a.x) * f}" cy="${a.y + (b.y - a.y) * f}" r="9"/>`;
+    dot = `<circle class="me" id="trdot" cx="${a.x + (b.x - a.x) * f}" cy="${a.y + (b.y - a.y) * f}" r="9"/>`;
   }
   const nodes = CITY.map((c) => {
     const p = P(c.id);
@@ -360,7 +372,7 @@ function renderMap() {
   }).join('');
   m.innerHTML = `<div class="mapcard">
     <div class="maphead"><div><b>${tr ? `${{ walk: '🚶 Walking', lift: '🚗 Riding', subway: '🚇 Riding the metro', van: '🚚 Hiding in a van' }[tr.mode]} to ${CITY[tr.to].name}` : '🗺️ City map'}</b>${tr ? '' : '<small>⏸ Game paused</small>'}</div>
-      ${tr ? `<small>Arriving in ${Math.max(0, Math.ceil(tr.arrive - s.t))} min</small>` : '<button id="mapclose">✕</button>'}</div>
+      ${tr ? `<small id="eta">Arriving in ${Math.max(0, Math.ceil(tr.arrive - s.t))} min</small>` : '<button id="mapclose">✕</button>'}</div>
     <svg viewBox="0 0 ${W} ${H}">${roads}<path d="${metro}" class="metro"/>${nodes}${dot}</svg>
     <div class="legend"><span><i class="lr"></i>Road: walk ${TRAVEL_MIN.walk} min</span><span><i class="lm"></i>Metro: fare-dodge ${TRAVEL_MIN.subway} min</span><span>🚗 Ask locals for a lift · 🚚 vans go anywhere</span><span>🧩 rumoured clue · 🚪 exit</span></div>
   </div>`;
@@ -414,12 +426,11 @@ board.addEventListener('click', (e) => {
   const r = board.getBoundingClientRect();
   const sx = e.clientX - r.left, sy = e.clientY - r.top;
   const g = grid(s);
-  const vis = g.fov(s.runner.pos);
   // People first: tap near their body on screen.
   const scale = view.tw / 64;
-  const hit = s.npcs
-    .filter((n) => vis.has(g.key(n.pos)))
-    .map((n) => { const c = tileToCell(n.pos), p = toScreen(view, c.x, c.y); return { n, d: Math.hypot(p.x - sx, p.y - 14 * scale - sy) }; })
+  const hit = drawnNpcs
+    .map((x) => ({ n: s.npcs[x.id], d: Math.hypot(x.x - sx, x.y - 14 * scale - sy) }))
+    .filter((x) => x.n)
     .filter((x) => x.d < 22 * scale)
     .sort((a, b) => a.d - b.d)[0];
   if (hit) { npcMenu(hit.n.id); return; }
@@ -440,7 +451,6 @@ board.addEventListener('click', (e) => {
           locked: !!x.wait,
           run: () => queue(s, { kind: 'spot', ...x } as Action),
         })),
-        ...(g.walkable(p) ? [{ icon: '👣', label: 'Walk here', run: () => queue(s, { kind: 'walk', to: p }) }] : []),
       ],
     };
     return;
