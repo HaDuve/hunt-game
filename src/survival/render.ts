@@ -304,7 +304,7 @@ function cellSprites(ctx: CanvasRenderingContext2D, v: View, d: District, x: num
   }
   if (t === 'F') out.push({ depth: depth, draw: () => fountain(ctx, v, x, y, now) });
   if (t === 'B') out.push({ depth: depth - 0.2, draw: () => bench(ctx, v, x, y) });
-  if (t === 'b') out.push({ depth: x + 0.7 + y + 0.7, draw: () => box(ctx, v, x + 0.62, y + 0.62, x + 0.78, y + 0.78, sh * 0.45, '#3d4b3f', '#56705a', '#46604b') });
+  if (t === 'b') out.push({ depth: x + 0.6 + y + 0.6, draw: () => dumpster(ctx, v, x, y) });
   if (t === 'C') out.push({ depth: x + 0.5 + y + 0.5, draw: () => cafeTable(ctx, v, x, y, hash(x, y, 5)) });
   if (t === 'H') out.push({ depth: x + 0.3 + y + 0.3, draw: () => planter(ctx, v, x + 0.2, y + 0.2) });
   if (t === 'O') out.push({ depth: x + 0.5 + y + 0.5, draw: () => { planter(ctx, v, x + 0.15, y + 0.6); planter(ctx, v, x + 0.6, y + 0.15); } });
@@ -363,6 +363,15 @@ function interior(ctx: CanvasRenderingContext2D, v: View, x: number, y: number, 
   }
 }
 /** Fences are thin runs through the cell centre, joining neighbouring fences, gates and walls (decision 67). */
+/** A proper street dumpster: green body, dark lid, wheels and a side bar. */
+function dumpster(ctx: CanvasRenderingContext2D, v: View, x: number, y: number) {
+  const sh = v.tw * 0.2;
+  for (const [u, w] of [[0.32, 0.86], [0.82, 0.86]]) { const p = toScreen(v, x + u, y + w); ctx.fillStyle = '#1d1f22'; ctx.beginPath(); ctx.ellipse(p.x, p.y, v.tw * 0.025, v.tw * 0.015, 0, 0, 7); ctx.fill(); }
+  const c = box(ctx, v, x + 0.25, y + 0.38, x + 0.88, y + 0.82, sh * 0.95, '#2f6b45', '#3f8a5a', '#2f7049', { base: sh * 0.1 });
+  box(ctx, v, x + 0.23, y + 0.36, x + 0.9, y + 0.84, sh * 0.12, '#24292e', '#33393f', '#2a3035', { base: sh * 1.05 });
+  ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = Math.max(1, v.tw / 60);
+  ctx.beginPath(); ctx.moveTo(c.W.x + (c.S.x - c.W.x) * 0.15, c.W.y + (c.S.y - c.W.y) * 0.15 - sh * 0.5); ctx.lineTo(c.W.x + (c.S.x - c.W.x) * 0.85, c.W.y + (c.S.y - c.W.y) * 0.85 - sh * 0.5); ctx.stroke();
+}
 function fenceLinks(d: District, x: number, y: number) {
   const rows = d.grid.rows, joins = (c?: string) => c === 'f' || c === 'd' || c === '#';
   let ew = [joins(rows[y]?.[x - 1]), joins(rows[y]?.[x + 1])], ns = [joins(rows[y - 1]?.[x]), joins(rows[y + 1]?.[x])];
