@@ -3,9 +3,41 @@
 // compressor, a shared reverb send, music ducks under big hits. Browsers allow sound only after a tap,
 // so nothing plays until unlock() runs inside one.
 let ctx: AudioContext | null = null;
+
+/**
+ * What the sound engine needs from the platform. The browser build uses these defaults; the React Native
+ * port swaps in react-native-audio-api (the same Web Audio API on iOS/Android), AsyncStorage-backed
+ * settings and the haptics engine (see mobile/src/platform).
+ */
+export type AudioPlatform = {
+  /** A Web Audio context, or null when there is none. */
+  makeContext: () => AudioContext | null;
+  /** Saved settings ('0' = off). */
+  load: (k: string) => string | null;
+  save: (k: string, v: string) => void;
+  /** Vibration pattern in ms, like navigator.vibrate. */
+  vibrate: (ms: number | number[]) => void;
+  /** Calls back with true when the app goes to the background, false when it comes back. */
+  onHidden: (cb: (hidden: boolean) => void) => void;
+  /** Builds the master bus (a compressor where the platform has one). Returns its input. */
+  makeMaster?: (c: AudioContext) => AudioNode;
+};
+const webPlatform: AudioPlatform = {
+  makeContext: () => {
+    const AC = typeof window === 'undefined' ? undefined : window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    return AC ? new AC() : null;
+  },
+  load: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
+  save: (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
+  vibrate: (ms) => { try { navigator.vibrate?.(ms); } catch { /* no haptics */ } },
+  onHidden: (cb) => document.addEventListener('visibilitychange', () => cb(document.hidden)),
+};
+let plat: AudioPlatform = webPlatform;
+/** Use another platform (React Native). Call before unlock(); re-reads the saved toggles. */
+export function setAudioPlatform(p: AudioPlatform) { plat = p; soundOn = read(KEY); musicOn = read(MKEY); }
 let master: GainNode, musicBus: GainNode, musicTone: BiquadFilterNode, duck: GainNode, sfxBus: GainNode, verb: ConvolverNode, verbIn: GainNode;
 const KEY = 'survive.sound', MKEY = 'survive.music';
-const read = (k: string) => { try { return localStorage.getItem(k) !== '0'; } catch { return true; } };
+const read = (k: string) => plat.load(k) !== '0';
 export let soundOn = read(KEY);
 export let musicOn = read(MKEY);
 const MUSIC_VOL = 0.3, SFX_VOL = 0.85;
@@ -13,18 +45,21 @@ const MUSIC_VOL = 0.3, SFX_VOL = 0.85;
 /** A dark hall: exponentially decaying stereo noise, rendered once. */
 function impulse(c: AudioContext, secs = 2.6) {
   const n = Math.floor(c.sampleRate * secs), b = c.createBuffer(2, n, c.sampleRate);
-  for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3.2); }
+  // Filled with copyToChannel: works the same on browsers and on react-native-audio-api's native buffers.
+  for (let ch = 0; ch < 2; ch++) { const d = new Float32Array(n); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3.2); b.copyToChannel(d, ch); }
   return b;
 }
 export function unlock() {
   if (ctx) { void ctx.resume(); return; }
-  const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  if (!AC) return;
-  ctx = new AC();
+  ctx = plat.makeContext();
+  if (!ctx) return;
   const c = ctx;
   master = c.createGain(); master.gain.value = 0.8;
-  const comp = c.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.2;
-  master.connect(comp).connect(c.destination);
+  if (plat.makeMaster) master.connect(plat.makeMaster(c));
+  else {
+    const comp = c.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.2;
+    master.connect(comp).connect(c.destination);
+  }
   verb = c.createConvolver(); verb.buffer = impulse(c); verbIn = c.createGain(); verbIn.gain.value = 1;
   const verbOut = c.createGain(); verbOut.gain.value = 0.32; verbIn.connect(verb).connect(verbOut).connect(master);
   duck = c.createGain(); musicTone = c.createBiquadFilter(); musicTone.type = 'lowpass'; musicTone.frequency.value = 18000;
@@ -32,17 +67,17 @@ export function unlock() {
   musicBus.connect(musicTone).connect(duck).connect(master);
   sfxBus = c.createGain(); sfxBus.gain.value = soundOn ? SFX_VOL : 0; sfxBus.connect(master);
   // Save battery: no sound and no scheduling while the tab is hidden.
-  document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) void ctx.suspend(); else void ctx.resume(); });
+  plat.onHidden((hidden) => { if (!ctx) return; if (hidden) void ctx.suspend(); else void ctx.resume(); });
 }
 export function toggleSound() {
   soundOn = !soundOn;
-  try { localStorage.setItem(KEY, soundOn ? '1' : '0'); } catch { /* private mode */ }
+  plat.save(KEY, soundOn ? '1' : '0');
   if (ctx) sfxBus.gain.setTargetAtTime(soundOn ? SFX_VOL : 0, ctx.currentTime, 0.05);
   return soundOn;
 }
 export function toggleMusic() {
   musicOn = !musicOn;
-  try { localStorage.setItem(MKEY, musicOn ? '1' : '0'); } catch { /* private mode */ }
+  plat.save(MKEY, musicOn ? '1' : '0');
   if (ctx) musicBus.gain.setTargetAtTime(musicOn ? MUSIC_VOL : 0, ctx.currentTime, 0.3);
   return musicOn;
 }
@@ -56,7 +91,7 @@ const ready = (wet = 0.25): Out | null => {
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 let noiseBuf: AudioBuffer | null = null;
 function noise(c: AudioContext) {
-  if (!noiseBuf) { noiseBuf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  if (!noiseBuf) { noiseBuf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate); const d = new Float32Array(noiseBuf.length); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; noiseBuf.copyToChannel(d, 0); }
   const n = c.createBufferSource(); n.buffer = noiseBuf; n.loopStart = Math.random(); n.loop = true; return n;
 }
 const env = (g: GainNode, t: number, a: number, peak: number, rel: number) => {
@@ -120,7 +155,7 @@ export function flatline() {
   [0, 0.9, 2.1, 3.8].forEach((d, i) => setTimeout(() => heartbeat(1 - i * 0.22), d * 1000));
   setTimeout(() => { const o = ready(0.4); if (o) tone(o, o.t, 880, 'sine', 0.05, 0.05, 1.6); }, 4600);
 }
-export const buzz = (ms: number | number[]) => { try { if (soundOn) navigator.vibrate?.(ms); } catch { /* no haptics */ } };
+export const buzz = (ms: number | number[]) => { if (soundOn) plat.vibrate(ms); };
 
 // ---------- effects for everything you do (decision 89) ----------
 type Fx = (o: Out) => void;
@@ -243,7 +278,7 @@ export function music(next: MusicState, wanted = 0) {
   // Hidden (a dumpster, indoors) and asleep: the score is muffled.
   musicTone.frequency.setTargetAtTime(next === 'hidden' || next === 'sleep' ? 700 : 18000, c.currentTime, 0.4);
   state = next;
-  if (next !== 'off' && !timer) { nextT = c.currentTime + 0.1; timer = window.setInterval(schedule, 25); }
+  if (next !== 'off' && !timer) { nextT = c.currentTime + 0.1; timer = setInterval(schedule, 25) as unknown as number; }
   if (next === 'off' && timer) setTimeout(() => { if (state === 'off' && timer) { clearInterval(timer); timer = 0; } }, 3000);
 }
 export const startDrone = () => music('menu');

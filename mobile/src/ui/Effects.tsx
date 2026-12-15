@@ -1,0 +1,81 @@
+// The director's layer (decisions 87, 88): letterbox bars, the location card, beat cards, screen flashes,
+// the chase and hunger vignettes, the spotted banner and the white flash.
+import { Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
+import { useGame } from './useGame';
+import { font, grad, mono } from './theme';
+import { beat as beatAnim, beatStay, flash, fxPulse, fxRing, loc, pulseAlt, spotted } from './anim';
+import Portrait from './Portrait';
+import type { Appearance } from '../../../src/survival/meta';
+import type { Beat } from '../game/game';
+
+const fill = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 } as const;
+
+export function Effects({ h }: { h: number }) {
+  const e = useGame((g) => ({ ...g.flags, fx: g.fx, loc: g.loccard, beat: g.beat, alertbar: g.alertbar, flash: g.flash }));
+  const bars = e.deploying ? 0.11 : e.endKind === 'caught' ? 0.09 : e.cinebars ? 0.08 : 0;
+  return (
+    <View pointerEvents="none" style={fill}>
+      {e.starving && !e.ending ? <Animated.View style={[fill, grad('radial-gradient(110% 80% at 50% 50%, transparent 50%, rgba(10,0,0,.6))'), pulseAlt(1700)]} /> : null}
+      {e.chased ? <Animated.View style={[fill, { boxShadow: 'inset 0 0 90px 10px rgba(255,30,40,.4)' }, pulseAlt(430)]} /> : null}
+      {e.fx ? <Fx key={e.fx.id} kind={e.fx.kind} /> : null}
+      <View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: h * bars, backgroundColor: '#000', transitionProperty: 'height', transitionDuration: e.deploying ? 250 : 600 } as never} />
+      <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: h * bars, backgroundColor: '#000', transitionProperty: 'height', transitionDuration: e.deploying ? 250 : 600 } as never} />
+      {e.loc ? (
+        <Animated.View key={e.loc.id} style={[{ position: 'absolute', left: 18, bottom: h * 0.11 + 16, gap: 2 }, loc]}>
+          <Text style={font(11, '700', { color: '#3ddc84', fontFamily: mono, letterSpacing: 2.2, textTransform: 'uppercase' })}>{e.loc.small}</Text>
+          <Text style={font(30, '900', { letterSpacing: 0.6, textShadowColor: '#000', textShadowRadius: 20, textShadowOffset: { width: 0, height: 4 } })}>{e.loc.title}</Text>
+          <Text style={font(12, '600', { color: '#c9d0ea', textShadowColor: '#000', textShadowRadius: 8, textShadowOffset: { width: 0, height: 2 } })}>{e.loc.sub}</Text>
+        </Animated.View>
+      ) : null}
+      {e.beat ? <BeatCard key={e.beat.id} b={e.beat} h={h} /> : null}
+      {e.alertbar ? (
+        <Animated.View key={e.alertbar} style={[{ position: 'absolute', top: h * 0.34 - 28, alignSelf: 'center', paddingVertical: 12, paddingHorizontal: 22, borderRadius: 16, boxShadow: '0 10px 40px #ff2b2b88', opacity: 0 }, grad('linear-gradient(180deg, #ff4d4d, #c81e1e)'), spotted]}>
+          <Text style={font(24, '900', { letterSpacing: 1 })}>🚨 SPOTTED! RUN!</Text>
+        </Animated.View>
+      ) : null}
+      {e.flash ? <Animated.View key={e.flash} style={[fill, { backgroundColor: '#fff', opacity: 0 }, flash]} /> : null}
+    </View>
+  );
+}
+
+function Fx({ kind }: { kind: string }) {
+  if (kind === 'ping') return <Animated.View style={[fill, { alignItems: 'center', justifyContent: 'center', opacity: 0 }, fxRing]}><View style={{ width: '62%', aspectRatio: 1, borderRadius: 9999, borderWidth: 10, borderColor: 'rgba(255,60,60,.5)' }} /></Animated.View>;
+  const bg = {
+    spot: 'radial-gradient(120% 90% at 50% 50%, transparent 45%, rgba(255,30,40,.55))',
+    gold: 'radial-gradient(80% 60% at 50% 45%, rgba(255,214,70,.45), transparent 70%)',
+    joker: 'radial-gradient(100% 80% at 50% 50%, transparent 40%, rgba(167,123,255,.5))',
+  }[kind];
+  const ms = { spot: 900, gold: 1100, joker: 800, white: 1000 }[kind] ?? 900;
+  return <Animated.View style={[fill, { opacity: 0 }, kind === 'white' ? { backgroundColor: '#fff' } : grad(bg ?? 'none'), fxPulse(ms)]} />;
+}
+
+const BEAT_COLOR: Record<string, { color: string; glow: string; size: number; spacing: number }> = {
+  day: { color: '#fff', glow: '#ffffff88', size: 46, spacing: 5.5 },
+  clue: { color: '#ffd646', glow: '#ffbf2e', size: 46, spacing: 0 },
+  wanted: { color: '#ff4d5e', glow: '#ff2b3d', size: 46, spacing: 0 },
+  lost: { color: '#5cf0a0', glow: '#3ddc84aa', size: 46, spacing: 0 },
+  win: { color: '#5cf0a0', glow: '#3ddc84', size: 58, spacing: 3.5 },
+  collapse: { color: '#b8bcc9', glow: '#00000000', size: 50, spacing: 4 },
+  caughtby: { color: '#ff4d5e', glow: '#ff2b3d', size: 52, spacing: 0 },
+};
+function BeatCard({ b, h }: { b: Beat; h: number }) {
+  const st = BEAT_COLOR[b.kind] ?? BEAT_COLOR.day;
+  const stay = b.kind === 'win' || b.kind === 'collapse' || b.kind === 'caughtby';
+  const title = <Text style={font(st.size, '900', { color: st.color, letterSpacing: st.spacing, lineHeight: st.size * 1.05, textShadowColor: st.glow, textShadowRadius: 30 })}>{b.title}</Text>;
+  const kicker = <Text style={font(11, '800', { color: '#cfd6f2', fontFamily: mono, letterSpacing: 2.75, textTransform: 'uppercase', textShadowColor: '#000', textShadowRadius: 8 })}>{b.kicker}</Text>;
+  if (b.kind === 'caughtby') {
+    return (
+      <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: h * 0.2, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 14, opacity: 0 }, beatStay]}>
+        {b.hunter ? <Portrait look="hunter" app={b.hunter.app as Appearance} nemesis={b.hunter.nemesis} w={96} h={118} radius={14} ring="0 0 0 2px #ff4d5e, 0 0 40px #ff2b3d99" /> : null}
+        <View>{kicker}{title}<Text style={font(18, '800')}>{b.sub}</Text></View>
+      </Animated.View>
+    );
+  }
+  return (
+    <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: h * 0.24, alignItems: 'center', gap: 2, opacity: 0 }, stay ? beatStay : beatAnim]}>
+      {kicker}{title}
+      {b.sub ? <Text style={font(13, '600', { color: '#e3e8ff', paddingHorizontal: 20, textAlign: 'center', textShadowColor: '#000', textShadowRadius: 10 })}>{b.sub}</Text> : null}
+    </Animated.View>
+  );
+}

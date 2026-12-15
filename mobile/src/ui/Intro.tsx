@@ -1,0 +1,190 @@
+// The intro slideshow (decisions 66, 87): five illustrated panels with typed captions, glitch cuts,
+// sound cues and the alarm beat. Captions come from src/survival/story.ts; the art is the same SVG,
+// drawn with react-native-svg and animated from one clock so it moves the same on every platform.
+import { useEffect, useRef, useState } from 'react';
+import { Pressable, Text, View, useWindowDimensions } from 'react-native';
+import Animated from 'react-native-reanimated';
+import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, Rect, Stop, Text as SvgText } from 'react-native-svg';
+import { CITY } from '../../../src/survival/city';
+import { SLIDES } from '../../../src/survival/story';
+import { SURVIVE_DAYS } from '../../../src/survival/sim';
+import * as sfx from '../../../src/survival/audio';
+import { font, grad, mono, sans } from './theme';
+import { alarmShake, glitchCut, kb } from './anim';
+
+const HACKER = '#d42bb8';
+const clamp = (v: number) => Math.max(0, Math.min(1, v));
+const easeIO = (k: number) => (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2);
+
+function Person({ x, y, s = 1, col = HACKER, back = false }: { x: number; y: number; s?: number; col?: string; back?: boolean }) {
+  return (
+    <G transform={`translate(${x} ${y}) scale(${s})`}>
+      <Ellipse cx={0} cy={40} rx={16} ry={4} fill="#000" opacity={0.35} />
+      <Path d="M-13 38 L-11 8 Q0 -2 11 8 L13 38 Z" fill={col} />
+      <Circle cx={0} cy={-4} r={9} fill={back ? '#9a1f86' : '#e9b48f'} />
+      <Path d="M-11 -2 Q-12 -17 0 -17 Q12 -17 11 -2 Q8 -11 0 -11 Q-8 -11 -11 -2 Z" fill={col} opacity={0.9} />
+    </G>
+  );
+}
+
+/** The art of slide i at t ms after it appeared (same shapes and timings as the browser build's CSS). */
+function Art({ i, t }: { i: number; t: number }) {
+  if (i === 0) return (
+    <>
+      <Defs><LinearGradient id="skyglow" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor="#2b4a8a" stopOpacity={0.6} /><Stop offset="1" stopColor="#0a0f1c" stopOpacity={0} /></LinearGradient></Defs>
+      <Rect width={360} height={220} fill="#0a0f1c" />
+      <G opacity={0.5}>{[0, 1, 2, 3, 4, 5].map((k) => <G key={k}><Rect x={12 + k * 58} y={14} width={44} height={64} fill="#13203a" /><Rect x={12 + k * 58} y={14} width={44} height={64} fill="url(#skyglow)" /></G>)}</G>
+      <Rect x={0} y={150} width={360} height={70} fill="#0d1424" />
+      <Rect x={70} y={128} width={220} height={10} rx={2} fill="#24314f" />
+      <Rect x={110} y={70} width={70} height={52} rx={3} fill="#06170f" stroke="#1f6" strokeWidth={1.5} />
+      <Rect x={186} y={70} width={70} height={52} rx={3} fill="#06170f" stroke="#1f6" strokeWidth={1.5} />
+      {/* code lines "type": scaleX 0.3 → 1 in 6 steps, back and forth every 1.2 s */}
+      {Array.from({ length: 14 }, (_, k) => {
+        const ph = (t / 1200) % 2, lin = ph < 1 ? ph : 2 - ph, st = Math.floor(lin * 6) / 6;
+        const w = (18 + ((k * 37) % 40)) * (0.3 + 0.7 * st);
+        return <Rect key={k} x={116 + (k % 2) * 76} y={76 + Math.floor(k / 2) * 6} width={w} height={2.5} rx={1} fill="#3ddc84" />;
+      })}
+      <Ellipse cx={183} cy={100} rx={120} ry={60} fill="#3ddc84" opacity={0.08} />
+      <Person x={183} y={112} s={1.25} back />
+    </>
+  );
+  if (i === 1) {
+    const fillK = easeIO(clamp(t / 2400));
+    return (
+      <>
+        <Rect width={360} height={220} fill="#06170f" />
+        <G opacity={0.18}>{Array.from({ length: 22 }, (_, k) => <SvgText key={k} x={(k * 53) % 360} y={12 + ((k * 29) % 210)} fill="#3ddc84" fontFamily={mono} fontSize={10}>{['0x7f', 'SELECT *', 'ssh root', '█▓▒░', 'decrypt', '/vault/'][k % 6]}</SvgText>)}</G>
+        <Rect x={60} y={62} width={240} height={96} rx={10} fill="#0b2418" stroke="#3ddc84" strokeWidth={1.5} />
+        <SvgText x={80} y={92} fill="#bfffd9" fontFamily={mono} fontSize={13}>▸ vault/evidence.tar</SvgText>
+        <Rect x={80} y={108} width={200} height={12} rx={6} fill="#123824" />
+        <Rect x={80} y={108} width={Math.max(0.01, 200 * fillK)} height={12} rx={6} fill="#3ddc84" />
+        <SvgText x={80} y={144} fill="#3ddc84" fontFamily={mono} fontSize={12} opacity={clamp((t - 2400) / 300)}>100% · 4.2 GB · COPIED</SvgText>
+        <G transform="translate(276 150) rotate(-18)"><Rect width={34} height={14} rx={3} fill={HACKER} /><Rect x={34} y={3} width={10} height={8} fill="#ccc" /></G>
+      </>
+    );
+  }
+  if (i === 2) {
+    const lk = clamp((t - 1000) / 500), sc = 1.6 - 0.6 * Math.min(1, lk / 1), op = clamp(lk / 0.6);
+    return (
+      <>
+        <Rect width={360} height={220} fill="#1c2420" />
+        <G opacity={0.9}>
+          <Path d="M0 220 L120 120 L240 120 L360 220 Z" fill="#2a332e" />
+          <Rect x={120} y={40} width={120} height={80} fill="#222b27" />
+          <Rect x={160} y={62} width={40} height={58} fill="#33403a" />
+          <Person x={178} y={128} s={1.1} col="#6c7a72" />
+        </G>
+        <G opacity={op} transform={`translate(178 138) scale(${sc}) translate(-178 -138)`}>
+          <Rect x={150} y={96} width={56} height={84} fill="none" stroke="#ff4d4d" strokeWidth={2} />
+          <SvgText x={150} y={92} fill="#ff4d4d" fontFamily={mono} fontSize={10}>MATCH 97%</SvgText>
+        </G>
+        <G fill="#cceeee"><SvgText x={14} y={22} fill="#cfe" fontFamily={mono} fontSize={11}>CAM 07</SvgText><SvgText x={250} y={210} fill="#cfe" fontFamily={mono} fontSize={11}>03-12 23:58:14</SvgText></G>
+        <Circle cx={330} cy={18} r={6} fill="#ff3b3b" opacity={(t % 1000) < 500 ? 1 : 0} /><SvgText x={292} y={22} fill="#ff8080" fontFamily={mono} fontSize={11}>REC</SvgText>
+        <G opacity={0.12}>{Array.from({ length: 55 }, (_, k) => <Rect key={k} y={k * 4} width={360} height={1.5} fill="#000" />)}</G>
+      </>
+    );
+  }
+  if (i === 3) return (
+    <>
+      <Rect width={360} height={220} fill="#0f1626" />
+      <Path d="M115 110 L209 40 L281 121 L151 185 Z M115 110 L281 121" stroke="#2d3d63" strokeWidth={5} strokeLinecap="round" fill="none" />
+      {CITY.map((c) => (
+        <G key={c.id} transform={`translate(${c.map.x * 360} ${c.map.y * 220})`}>
+          <Circle r={26} fill="#1c2742" stroke="#3a4f80" strokeWidth={2} />
+          <SvgText fontFamily={sans} y={7} textAnchor="middle" fontSize={20}>{c.icon}</SvgText>
+          <SvgText fontFamily={sans} y={42} textAnchor="middle" fill="#a9b3cc" fontSize={10}>{c.name}</SvgText>
+        </G>
+      ))}
+      {[[100, 90], [135, 125], [200, 30], [225, 52], [270, 105], [300, 132], [140, 175], [168, 196]].map(([x, y], k) => {
+        const d = t - k * 180, ap = clamp(d / 400), ph = d > 0 ? (d % 1400) / 1400 : 0;
+        return (
+          <G key={k} opacity={ap} transform={`translate(${x} ${y})`}>
+            <Circle r={9 * (0.6 + 1.6 * ph)} fill="#ff4d4d" opacity={0.25 * (1 - ph) * 2.4} />
+            <Circle r={4} fill="#ff4d4d" />
+          </G>
+        );
+      })}
+    </>
+  );
+  const pop = (delay: number) => clamp((t - delay) / 400);
+  return (
+    <>
+      <Rect width={360} height={220} fill="#101a2c" />
+      {[0, 1, 2].map((k) => (
+        <G key={k} opacity={pop(200 + k * 350)} transform={`translate(${70 + k * 60} 90)`}>
+          <Rect x={-24} y={-24} width={48} height={48} rx={12} fill="#1f2c4a" stroke="#ffd24a" strokeWidth={2} />
+          <SvgText fontFamily={sans} y={9} textAnchor="middle" fontSize={24}>🧩</SvgText>
+        </G>
+      ))}
+      <G opacity={pop(1300)} transform="translate(268 90)">
+        <Rect x={-30} y={-24} width={60} height={48} rx={12} fill="#1f2c4a" stroke="#3ddc84" strokeWidth={2} />
+        <SvgText fontFamily={sans} y={9} textAnchor="middle" fontSize={24}>🚪</SvgText>
+      </G>
+      <SvgText fontFamily={sans} x={230} y={96} fill="#a9b3cc" fontSize={22} textAnchor="middle">→</SvgText>
+      <G opacity={pop(1700)}>
+        <Rect x={90} y={150} width={180} height={34} rx={17} fill="#2a1630" stroke={HACKER} />
+        <SvgText fontFamily={sans} x={180} y={172} textAnchor="middle" fill="#fff" fontSize={13} fontWeight="700">{`🗓️ Survive ${SURVIVE_DAYS} days`}</SvgText>
+      </G>
+    </>
+  );
+}
+
+/** Plays the intro; tap to finish typing or advance, Skip to leave. Calls `done` once. */
+export function Intro({ done, insets }: { done: () => void; insets: { top: number; bottom: number } }) {
+  const [i, setI] = useState(0);
+  const [n, setN] = useState(0);
+  const [t, setT] = useState(0);
+  const [alarm, setAlarm] = useState(false);
+  const fin = useRef(false), shownAt = useRef(Date.now()), timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const { height } = useWindowDimensions();
+  const sl = SLIDES[i];
+  const typingDone = !!sl && n >= sl.text.length;
+  const end = () => { if (fin.current) return; fin.current = true; timers.current.forEach(clearTimeout); done(); };
+  const later = (f: () => void, ms: number) => { timers.current.push(setTimeout(() => { if (!fin.current) f(); }, ms)); };
+  const show = (k: number) => {
+    timers.current.forEach(clearTimeout); timers.current = [];
+    if (k >= SLIDES.length) return end();
+    setI(k); setN(0); setAlarm(false); shownAt.current = Date.now(); setT(0);
+    sfx.glitch();
+    if (k === 1) [0, 1, 2, 3, 4, 5, 6, 7].forEach((j) => later(() => sfx.tick(1.4), 300 + j * 260));
+    if (k === 2) later(() => { setAlarm(true); sfx.alarm(); sfx.buzz([60, 60, 60]); }, 1000);
+    if (k === 3) { sfx.boom(1); sfx.buzz(60); }
+    if (k === 4) later(() => sfx.boom(0.5), 1300);
+  };
+  useEffect(() => { show(0); return () => { fin.current = true; timers.current.forEach(clearTimeout); }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Typing: one character every 28 ms with a tick every third; then 2.6 s and on to the next panel.
+  useEffect(() => {
+    if (!sl) return;
+    if (n >= sl.text.length) { const id = setTimeout(() => { if (!fin.current) show(i + 1); }, 2600); return () => clearTimeout(id); }
+    const id = setTimeout(() => { const m = n + 1; if (m % 3 === 0 && sl.text[m - 1] !== ' ') sfx.tick(); setN(m); }, 28);
+    return () => clearTimeout(id);
+  }, [n, i]); // eslint-disable-line react-hooks/exhaustive-deps
+  // One clock drives the art.
+  useEffect(() => { let raf = 0; const f = () => { setT(Date.now() - shownAt.current); raf = requestAnimationFrame(f); }; raf = requestAnimationFrame(f); return () => cancelAnimationFrame(raf); }, [i]);
+  if (!sl) return null;
+  const last = i === SLIDES.length - 1;
+  const tap = () => { if (!typingDone) setN(sl.text.length); else show(i + 1); };
+  return (
+    <Pressable accessibilityLabel="Next" onPress={tap} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: '#000', justifyContent: 'flex-end' }}>
+      <Animated.View key={`p${i}${alarm}`} style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 170 + insets.bottom, overflow: 'hidden', justifyContent: 'center' }, grad('radial-gradient(90% 60% at 50% 45%, #18223a 0%, #000 75%)'), alarm ? [alarmShake, { boxShadow: 'inset 0 0 120px 30px rgba(255,30,40,.55)' }] : null]}>
+        <Animated.View key={i} style={[kb, { width: '100%', maxHeight: '100%', aspectRatio: 360 / 220, alignSelf: 'center' }]}>
+          <Animated.View style={[{ flex: 1 }, glitchCut]}>
+            <Svg viewBox="0 0 360 220" width="100%" height="100%" preserveAspectRatio="xMidYMid meet"><Art i={i} t={t} /></Svg>
+          </Animated.View>
+        </Animated.View>
+      </Animated.View>
+      <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height: height * 0.07, backgroundColor: '#000' }} />
+      <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: height * 0.07, backgroundColor: '#000' }} />
+      <View style={[{ marginHorizontal: 14, marginBottom: 54 + insets.bottom, paddingVertical: 16, paddingHorizontal: 18, borderWidth: 1, borderColor: 'rgba(255,255,255,.1)', borderRadius: 16, maxWidth: 520, alignSelf: 'center', width: '93%' }, grad('linear-gradient(180deg, rgba(10,14,24,.55), rgba(10,14,24,.88))')]}>
+        <Text style={font(11, '700', { color: '#ff7aa8', fontFamily: mono, letterSpacing: 1.5, textTransform: 'uppercase', marginBottom: 6 })}>{sl.tag}</Text>
+        <Text style={font(17, '400', { color: '#fff', lineHeight: 24, minHeight: 48 })}>{sl.text.slice(0, n)}</Text>
+      </View>
+      <View pointerEvents="none" style={{ position: 'absolute', bottom: 26 + insets.bottom, left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: 6, zIndex: 2 }}>
+        {SLIDES.map((_, k) => <View key={k} style={{ width: 22, height: 4, borderRadius: 2, backgroundColor: k <= i ? '#fff' : 'rgba(255,255,255,.25)' }} />)}
+      </View>
+      <Pressable accessibilityRole="button" onPress={end} style={{ position: 'absolute', top: 14 + insets.top, right: 14, borderRadius: 20, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: 'rgba(255,255,255,.14)', zIndex: 3, minHeight: 36, justifyContent: 'center' }}>
+        <Text style={font(13, '700')}>{last ? 'Run ▶' : 'Skip ⏭'}</Text>
+      </Pressable>
+    </Pressable>
+  );
+}

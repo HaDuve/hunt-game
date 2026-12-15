@@ -1,0 +1,780 @@
+// The game's screen logic, ported from src/survival/ui.ts without the DOM: the loop, camera, menus,
+// first-time tips, jokers, toasts, the director's beats and effects, the entrance and the endings.
+// React components read this state and call its methods; nothing here imports React Native, so it is
+// unit-tested in Node (test/game.test.ts). Rules live in ../../src/survival/sim, drawing in ./render.
+import { CITY, KINDS } from '../../../src/survival/city';
+import { Meta, Reward, RunSetup, Settled, claim, parseMeta, planRun, settle } from '../../../src/survival/meta';
+import { Cell, Pos, SCALE, centre, dist, roomAt } from '../../../src/survival/world';
+import {
+  CLUES, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, TRAVEL_MIN, VERB_LABEL,
+  Action, Joker, Need, NpcVerb, SimState, SpotOption,
+  dayOf, handSize, PING, TIERS, pickJoker, useJoker, cancel, clock, cluesIn, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, queue, spotsNear, tick,
+} from '../../../src/survival/sim';
+import { Debrief, debriefData, mainCause } from '../../../src/survival/story';
+import * as sfx from '../../../src/survival/audio';
+import { Bubble, View, drawnNpcs, drawWorld, resetAnims, tileToCell, toCell, toScreen } from '../../../src/survival/render';
+
+export const LOOK = { worker: ['💼', 'Office worker'], cleaner: ['🧹', 'Street cleaner'], visitor: ['📷', 'Tourist'], local: ['🛍️', 'Local'], hacker: ['🕶️', 'Hacker (stands out!)'] } as const;
+export const VERB_ICON: Record<string, string> = {
+  chat: '💬', food: '🍔', water: '💧', couch: '🛋️', copy: '🪞', lift: '🚗',
+  drink: '⛲', search: '🗑️', sleep: '💤', pickup: '🧩', leave: '🚪', go: '🧭', walk: '👣',
+  hop: '🤸', hide: '🫣', tip: '☎️', read: '📌', swap: '👕', leftovers: '🥐', tap: '🚰',
+  browse: '🛒', restroom: '🚻', dryer: '🧺', nap: '💤', news: '📰', soup: '🍲', bed: '🛏️',
+};
+export const SPOT_TITLE: Record<string, string> = {
+  fountain: '⛲ Fountain', bin: '🗑️ Dumpster', bench: '🪑 Bench', park: '🌳 Park', clue: '🧩 Clue', exit: '🚪 Exit', gate: '🛣️ Road out', subway: '🚇 Subway', van: '🚚 Delivery van',
+  fence: '🚧 Fence', phone: '☎️ Phone booth', board: '📌 Notice board', clothes: '👕 Clothes bin', cafe: '☕ Café', shop: '🏪 Corner shop',
+  cafeIn: '☕ Café (inside)', laundry: '🧺 Laundromat', library: '📚 Library', shelter: '🛏️ Night shelter',
+};
+export const JOKER_SHORT: Record<Joker, string> = { reveal: 'Call off a search, see hunters', decoy: 'Next ping hits a decoy', blackout: 'Hunters ⅓ sight 45 min', smoke: 'Ends every chase', scan: 'Pinpoint a clue' };
+
+export type MenuItem = { icon: string; label: string; run: () => void; keepOpen?: boolean; locked?: boolean };
+export type Menu = { at: () => Pos; title: string; sub?: string; items: MenuItem[] };
+export type Screen = 'title' | 'intro' | 'brief' | 'deploy' | 'result' | 'spoils' | 'none';
+export type Tip = { icon: string; title: string; text: string };
+export type UiToast = { id: number; text: string; out: boolean };
+export type Beat = { id: number; kind: string; kicker: string; title: string; sub: string; hunter?: { app: unknown; nemesis: boolean; name: string } };
+export type Store = { get: (k: string) => string | null; set: (k: string, v: string) => void };
+export type Clock = { now: () => number; setTimeout: (f: () => void, ms: number) => unknown };
+
+export const TIPS: Record<string, Tip> = {
+  you: { icon: '🕶️', title: 'This is you', text: 'A hacker on the run. Tap the street to walk there. Tap people and things to see what you can do with them.' },
+  hunter: { icon: '🛡️', title: 'Corp hunter', text: 'They are looking for you. The bar over their head fills while they watch you. Break their line of sight, or blend in so they only notice you up close.' },
+  npc: { icon: '🙂', title: 'Locals', text: 'Tap someone to chat, ask for food, water, a couch or a lift, or copy their look. The face shows their mood: friendly people say yes more often.' },
+  park: { icon: '🌳', title: 'Park', text: 'You can sleep on the grass. It looks odd and you wake easily, but it beats collapsing.' },
+  bench: { icon: '🪑', title: 'Bench', text: 'A place to sleep rough at night. Fenced gardens hide a bench from the street.' },
+  bin: { icon: '🗑️', title: 'Dumpster', text: 'Search it for scraps when you are hungry, or climb in to hide. Both look odd to anyone watching. A hunter on your heels will check inside.' },
+  fountain: { icon: '⛲', title: 'Fountain', text: 'Free water. Thirst runs out fastest, so remember where these are.' },
+  cafe: { icon: '☕', title: 'Café', text: 'Locals eat here. After 19:00 you can ask for leftovers.' },
+  cafeIn: { icon: '☕', title: 'Café', text: 'Indoors with locals at the tables. Use the restroom tap (7–23) or ask for leftovers after 19:00.' },
+  laundry: { icon: '🧺', title: 'Laundromat', text: 'Take forgotten clothes from a dryer for a new look (nobody minds), or nap on the bench out of sight.' },
+  library: { icon: '📚', title: 'Library', text: 'Read the papers to narrow down a clue rumour, or nap in a quiet corner (9–20).' },
+  shelter: { icon: '🛏️', title: 'Night shelter', text: 'Soup 11–14 and 18–20, and a safe bed from 20:00: hunters can\'t see you there.' },
+  shop: { icon: '🏪', title: 'Corner shop', text: 'Indoors: walls keep eyes out, and the roof lifts while you are inside. Use the tap in the back (7–21) or browse like a customer to stop looking odd.' },
+  door: { icon: '🚪', title: 'Doors and gates', text: 'You walk through them automatically. They block sight: nobody sees through unless they stand in the doorway.' },
+  fence: { icon: '🚧', title: 'Fence', text: 'Blocks sight and the way. Tap it to hop over: a quick shortcut or escape, but anyone who sees you will remember it.' },
+  phone: { icon: '☎️', title: 'Phone booth', text: 'Call in a fake tip and the nearest hunter heads off across town. Works once every few hours.' },
+  board: { icon: '📌', title: 'Notice board', text: 'Read the notices: they narrow down a rumoured clue here, or tell you which districts to search.' },
+  clothes: { icon: '👕', title: 'Clothes bin', text: 'Grab a different outfit for a new look without asking anyone. Rummaging looks odd for a while.' },
+  gate: { icon: '🛣️', title: 'Road out', text: 'Walk to the next district. Nobody follows unless a hunter sees you leave.' },
+  subway: { icon: '🚇', title: 'Subway', text: 'Dodge the fare for a fast ride. When you are wanted, transit logs can give you away.' },
+  van: { icon: '🚚', title: 'Delivery van', text: 'Hide between the parcels and end up in a random district.' },
+  rumour: { icon: '🧩', title: 'Rumoured clue', text: 'A clue is somewhere inside the yellow circle. Walk around in it until you spot the 🧩.' },
+  ping: { icon: '📡', title: 'Ping incoming', text: `Every ${PING.every / 60}h (sooner when you're wanted) hunters learn roughly where you are and the nearest two come looking. Move away, get under a roof, or plant a 🎭 decoy.` },
+  joker: { icon: '🃏', title: 'Jokers', text: 'One-time skills: tap the 🃏 button to see your hand and play one. You get to pick a new one after every clue.' },
+  clue: { icon: '🧩', title: 'Clue', text: `Tap it to pick it up. Collect ${CLUES} to learn where the exit is.` },
+  exit: { icon: '🚪', title: 'The exit', text: `It opens on day ${SURVIVE_DAYS + 1}. Get here then and you are out.` },
+};
+const CELL_TIP: Partial<Record<Cell, string>> = { P: 'park', B: 'bench', b: 'bin', F: 'fountain', C: 'cafe', i: 'shop', c: 'cafeIn', l: 'laundry', y: 'library', z: 'shelter', f: 'fence', T: 'phone', N: 'board', K: 'clothes', G: 'gate', S: 'subway', V: 'van' };
+/** Tip priority: 1 what can end your run, 2 what keeps you alive, 3 tricks and shortcuts. */
+const TIP_TIER: Record<string, 1 | 2 | 3> = {
+  you: 1, hunter: 1, npc: 1, ping: 1, joker: 2, rumour: 1, clue: 1, exit: 1,
+  fountain: 2, bin: 2, bench: 2, park: 2, shop: 2, cafe: 2, cafeIn: 2, laundry: 2, library: 2, shelter: 2,
+  door: 3, fence: 3, gate: 3, subway: 3, van: 3, phone: 3, board: 3, clothes: 3,
+};
+const TIP_COOLDOWN = { 1: 15, 2: 40, 3: 90 } as const;
+const TOAST_FX: Record<string, string> = {
+  '💧': 'drink', '🚰': 'tap_water', '🚻': 'tap_water', '🗑️': 'rummage', '🍲': 'slurp', '🥐': 'eat', '☕': 'eat', '🍔': 'eat', '🛏️': 'sleep', '💤': 'sleep',
+  '🃏': 'joker', '🎭': 'joker', '🌑': 'joker', '💨': 'joker', '☎️': 'phone', '🧺': 'dryer', '🫣': 'hide', '🪞': 'mirror', '🤸': 'hop', '🤢': 'bad',
+  '🛒': 'shop', '🏪': 'shop', '🛋️': 'love', '😍': 'love', '🚪': 'door', '🚕': 'lift', '🙂': 'gift', '🎁': 'gift', '😤': 'no', '🙅': 'no', '🔍': 'paper', '📚': 'paper',
+  '📰': 'paper', '📌': 'paper', '👕': 'cloth', '👋': 'wake', '⏳': 'locked', '🧩': 'pickup',
+};
+/** Zoom steps: each one 1.3× closer, then back out (decision 72). */
+export const ZOOMS = [1.4, 1.4 * 1.3, 1.4 * 1.3 * 1.3];
+/** Cinematic zoom (decision 78). */
+export const CINE = { start: 0.2, end: 2.4, ms: 2600 };
+export const DEPLOY = { lineup: 2100, step: 380 };
+const ease = (t: number) => t * t * (3 - 2 * t);
+const META_KEY = 'survive.meta', TIP_KEY = 'stc-tips-v1', INTRO_KEY = 'survive.intro';
+
+type Prev = { d: number; day: number; clues: number; wanted: number; ping: number; log: number; chase: boolean; tick: number; heart: number };
+
+export class Game {
+  meta: Meta;
+  runSeed: number;
+  setup: RunSetup;
+  s: SimState;
+  screen: Screen = 'title';
+  spoils: { settled: Settled; cards: Reward[]; got: Reward[]; result: string } | null = null;
+  speed = 0;
+  started = false;
+  zoom = 0;
+  mapOpen = false;
+  logOpen = false;
+  jOpen = false;
+  jSel: { kind: 'hand' | 'draft'; i: number } | null = null;
+  menu: Menu | (() => Menu | null) | null = null;
+  tip: { key: string; at: () => Pos } | null = null;
+  tipsSeen: Set<string>;
+  tipsOff = false;
+  introSeen: boolean;
+  view: View = { w: 1, h: 1, tw: 64, cam: { x: 0, y: 0 }, cy: 0, top: 0, bottom: 1 };
+  /** Where the HUD ends and the dock starts, from the UI layout. */
+  layout = { top: 90, bottom: 600 };
+  bubbles: Bubble[] = [];
+  toasts: UiToast[] = [];
+  toastSlot: 'top' | 'bottom' = 'top';
+  unread = 0;
+  beat: Beat | null = null;
+  fx: { id: number; kind: string } | null = null;
+  loccard: { id: number; small: string; title: string; sub: string } | null = null;
+  alertbar = 0;
+  flash = 0;
+  /** Board classes of the browser build: chased, starving, deploying, ending, end-*, cinebars, menu. */
+  flags = { chased: false, starving: false, deploying: false, ending: false, endKind: '' as '' | 'caught' | 'win' | 'collapsed', cinebars: false };
+  timeScale = 1;
+  alert: { hunter: number; until: number; seen: unknown } | null = null;
+  cine: { from: number; to: number; t0: number } | null = null;
+  cineVal = 1;
+  endAt = 0;
+  deployAt = 0;
+  /** The lineup before the drop (decision 87). */
+  lineup: { id: number; cast: { name: string; app: unknown; nemesis: boolean; where: string }[]; total: number } | null = null;
+  /** Bumped whenever something the UI shows may have changed. */
+  version = 0;
+  private listeners = new Set<() => void>();
+  private uid = 1;
+  private seenToast = new WeakSet<object>();
+  private draftShown: unknown = null;
+  private alertFor: unknown = null;
+  private prev: Prev | null = null;
+  private lastTipAt = -1e9;
+  private nextTipCheck = 0;
+  private last = 0;
+  private stepAcc = 0; private lastStepAt = 0; private lastPos: Pos | null = null; private lastCell = ''; private lastTravel: unknown = null;
+  private deployTimer = 0;
+
+  constructor(private store: Store, private clk: Clock = { now: () => performance.now(), setTimeout: (f, ms) => setTimeout(f, ms) }) {
+    this.meta = parseMeta(store.get(META_KEY));
+    this.runSeed = Date.now() % 1e9;
+    this.setup = planRun(this.meta, this.runSeed);
+    this.s = newSim(this.runSeed, this.setup);
+    this.introSeen = store.get(INTRO_KEY) === '1';
+    this.tipsSeen = new Set<string>((() => { try { return JSON.parse(store.get(TIP_KEY) ?? '[]') as string[]; } catch { return []; } })());
+    this.view.cam = tileToCell(this.s.runner.pos);
+    this.last = this.clk.now();
+  }
+
+  // ---------- plumbing ----------
+  subscribe = (f: () => void) => { this.listeners.add(f); return () => { this.listeners.delete(f); }; };
+  getVersion = () => this.version;
+  emit() { this.version++; for (const f of this.listeners) f(); }
+  saveMeta() { this.store.set(META_KEY, JSON.stringify(this.meta)); }
+  private saveTips() { this.store.set(TIP_KEY, JSON.stringify([...this.tipsSeen])); }
+  private later(f: () => void, ms: number) { this.clk.setTimeout(f, ms); }
+  curMenu(): Menu | null { return typeof this.menu === 'function' ? this.menu() : this.menu; }
+  /** Overlays from the dock pause the game; the speed buttons show ❚❚ while they're open. */
+  shownSpeed() { return this.tip || (!this.s.travel && (this.mapOpen || this.logOpen || this.jOpen)) ? 0 : this.speed; }
+  setLayout(w: number, h: number, top: number, bottom: number) {
+    this.view.w = w; this.view.h = h; this.layout = { top, bottom };
+  }
+
+  // ---------- camera ----------
+  private cineZoom(now: number) {
+    if (!this.cine) return this.cineVal;
+    const k = Math.min(1, (now - this.cine.t0) / CINE.ms);
+    this.cineVal = this.cine.from + (this.cine.to - this.cine.from) * ease(k);
+    if (k >= 1) this.cine = null;
+    return this.cineVal;
+  }
+  private tw(now: number) { return Math.max(46, Math.min(96, this.view.w / 6.2)) * ZOOMS[this.zoom % ZOOMS.length] * this.cineZoom(now); }
+  cycleZoom() { this.zoom = (this.zoom + 1) % ZOOMS.length; sfx.sfx('tap'); this.emit(); }
+  /** Pinch: steps through the same zoom levels (a gesture the browser build doesn't have). */
+  pinch(dir: 1 | -1) { const z = Math.max(0, Math.min(ZOOMS.length - 1, this.zoom + dir)); if (z !== this.zoom) { this.zoom = z; sfx.sfx('tap'); this.emit(); } }
+
+  // ---------- actions from the HUD ----------
+  setSpeed(i: number) { this.speed = i; sfx.sfx('speed'); this.emit(); }
+  stop() { cancel(this.s, 0); this.emit(); }
+  approach(to: Pos) { queue(this.s, { kind: 'walk', to: grid(this.s).nearestWalkable(to) }); if (this.speed === 0) this.speed = 1; }
+  openJokers() {
+    sfx.sfx('cards');
+    if (this.jOpen || this.s.travel || this.s.result) return;
+    this.jOpen = true; this.menu = null;
+    this.jSel = this.s.draft ? { kind: 'draft', i: 0 } : this.s.jokers.length ? { kind: 'hand', i: 0 } : null;
+    this.emit();
+  }
+  closeJokers() { if (!this.jOpen) return; this.jOpen = false; this.jSel = null; if (this.speed === 0) this.speed = 1; this.emit(); }
+  toggleJokers() { if (this.jOpen) this.closeJokers(); else this.openJokers(); }
+  selectJoker(kind: 'hand' | 'draft', i: number) { this.jSel = { kind, i }; sfx.tick(0.8); this.emit(); }
+  confirmJoker() {
+    const sel = this.jSel, s = this.s;
+    if (!sel) return;
+    if (sel.kind === 'draft' && s.draft) { pickJoker(s, s.draft[sel.i]); this.jSel = { kind: 'hand', i: s.jokers.length - 1 }; this.emit(); return; }
+    useJoker(s, sel.i);
+    this.closeJokers();
+  }
+  toggleLog() { sfx.sfx('paper'); this.logOpen = !this.logOpen; this.unread = 0; this.mapOpen = false; this.emit(); }
+  closeLog() { this.logOpen = false; this.emit(); }
+  toggleMap() { sfx.sfx('paper'); this.mapOpen = !this.mapOpen; this.logOpen = false; this.emit(); }
+  closeMap() { if (!this.s.travel) { this.mapOpen = false; this.emit(); } }
+  closeMenu() { this.menu = null; sfx.sfx('close'); this.emit(); }
+  pickItem(it: MenuItem) {
+    if (it.locked) { sfx.sfx('locked'); return; }
+    sfx.sfx('tap');
+    it.run();
+    if (!it.keepOpen) { this.menu = null; if (this.speed === 0) this.speed = 1; }
+    this.emit();
+  }
+  toggleMusic() { sfx.unlock(); const v = sfx.toggleMusic(); this.emit(); return v; }
+  toggleSound() { sfx.unlock(); const v = sfx.toggleSound(); this.emit(); return v; }
+
+  // ---------- hints ----------
+  hint(): string {
+    const s = this.s, r = s.runner;
+    if (r.look === 'hacker') return 'You stand out! Tap a person → 🪞 Copy look';
+    if (r.needs.thirst < 30) return 'Thirsty: find a ⛲ fountain or ask someone for water';
+    if (r.needs.hunger < 30) return 'Hungry: ask someone for food or search a 🗑️ bin';
+    const h = hour(s.t);
+    if ((h >= 21 || h < 6) && r.needs.energy < 60) return 'Late: a 🛏️ shelter bed, a 🪑 bench, or ask a 🙂 person for a couch';
+    if (r.clues < CLUES && cluesIn(s, s.d)) return 'A 🧩 clue is rumoured inside the yellow circle';
+    if (r.clues < CLUES) return 'No clues here. Open 🗺️ to see where they are rumoured';
+    if (s.exit.d !== s.d) return `Head to ${CITY[s.exit.d].name}: the exit is there`;
+    return exitOpen(s) ? 'The 🚪 exit is open. Go!' : `Hold out until day ${SURVIVE_DAYS + 1}, then take the 🚪 exit`;
+  }
+  /** What you're doing right now, for the dock line. */
+  doing(): { icon: string; label: string; idle: boolean; stoppable: boolean } {
+    const s = this.s, r = s.runner, a = r.queue[0];
+    const label = s.travel ? `Travelling to ${CITY[s.travel.to].name}`
+      : s.escort && !a ? 'Walking to their place (keep up!)'
+        : r.hiding && !a ? 'Hiding in a dumpster'
+          : r.sleep ? (r.sleep.quality === 'couch' ? 'Sleeping on a couch' : 'Sleeping rough')
+            : !a ? this.hint()
+              : a.kind === 'walk' ? 'Walking' : a.kind === 'npc' ? `${VERB_LABEL[a.verb]} (${s.npcs[a.npc]?.role ?? ''})` : (a as SpotOption).label ?? VERB_LABEL[a.verb];
+    const icon = s.travel ? '🧭' : s.escort && !a ? '🛋️' : r.hiding && !a ? '🫣' : r.sleep ? '💤' : !a ? '👆' : a.kind === 'walk' ? '👣' : VERB_ICON[a.verb];
+    return { icon, label, idle: !a && !r.sleep && !r.hiding && !s.travel, stoppable: !!(a || r.sleep || r.hiding) && !s.travel };
+  }
+
+  // ---------- input ----------
+  npcMenu(id: number) {
+    const s = this.s;
+    this.approach(s.npcs[id].pos);
+    this.menu = () => {
+      const n = s.npcs[id];
+      if (!n) return null;
+      const m = mood(s, n), t = tier(s, n), verbs = npcVerbs(s, n);
+      const items: MenuItem[] = verbs.map((verb: NpcVerb) => verb === 'lift'
+        ? { icon: VERB_ICON.lift, label: VERB_LABEL.lift, keepOpen: true, run: () => this.liftMenu(id) }
+        : verb === 'copy' && s.runner.look === n.role
+          ? { icon: VERB_ICON.copy, label: 'Same look already', locked: true, run: () => {} }
+          : (verb === 'food' || verb === 'water' || verb === 'couch') && n.stock[verb] <= 0
+            ? { icon: VERB_ICON[verb], label: { food: 'No food left', water: 'No drink left', couch: 'No room tonight' }[verb], locked: true, run: () => {} }
+            : { icon: VERB_ICON[verb], label: verb === 'chat' && t > 0 ? 'Keep chatting' : `${VERB_LABEL[verb]}${verb === 'food' || verb === 'water' ? ` (${n.stock[verb]})` : ''}`, keepOpen: verb !== 'couch', run: () => queue(s, { kind: 'npc', npc: id, verb }) });
+      const next = TIERS[t + 1];
+      if (next && next.verbs.length) items.push({ icon: '🔒', label: t === 0 ? 'Chat to unlock more' : `${next.name}: ${next.verbs.map((v) => VERB_LABEL[v].replace('Ask for a ', '').replace('Ask for ', '')).join(', ')}`, locked: true, run: () => {} });
+      if (t > 0) items.push({ icon: '👋', label: 'Say bye', run: () => endTalk(s) });
+      const pat = s.talk?.npc === id ? s.talk.patience : 0;
+      return {
+        at: () => s.npcs[id].pos,
+        title: `${MOOD_ICON[m]} ${LOOK[n.role][1]}`,
+        sub: `${TIERS[t].name}${n.affinity ? ` · ${'♥'.repeat(Math.min(3, n.affinity))}` : ''}${t > 0 && pat < 50 ? ` · patience ${'●'.repeat(pat)}` : ''} · ${m}`,
+        items,
+      };
+    };
+  }
+  liftMenu(id: number) {
+    const s = this.s;
+    this.menu = {
+      at: () => s.npcs[id].pos, title: '🚗 Where to?', sub: `${TRAVEL_MIN.lift} min ride`,
+      items: CITY.filter((c) => c.id !== s.d).map((c) => ({ icon: c.icon, label: c.name, run: () => queue(s, { kind: 'npc', npc: id, verb: 'lift', dest: c.id }) })),
+    };
+  }
+  uselessNow(verb: string): string | null {
+    const r = this.s.runner;
+    if (['drink', 'tap', 'restroom'].includes(verb) && r.needs.thirst >= 99) return 'Not thirsty';
+    if (['search', 'leftovers', 'soup'].includes(verb) && r.needs.hunger >= 99) return 'Not hungry';
+    if (['sleep', 'nap', 'bed'].includes(verb) && r.sleep) return 'Asleep';
+    if (verb === 'hide' && r.hiding) return 'Hiding';
+    return null;
+  }
+  /** A tap on the map (screen coordinates inside the game view). */
+  tap(sx: number, sy: number) {
+    const s = this.s;
+    if (s.result || s.travel || !this.started) return;
+    if (this.tip) { this.dismissTip(); return; }
+    this.menu = null;
+    const g = grid(s), view = this.view;
+    const scale = view.tw / 64;
+    // People first: tap near their body where they are drawn this frame (decision 73).
+    const hit = drawnNpcs
+      .map((x) => ({ n: s.npcs[x.id], d: Math.hypot(x.x - sx, x.y - 14 * scale - sy) }))
+      .filter((x) => x.n && x.d < 22 * scale)
+      .sort((a, b) => a.d - b.d)[0];
+    if (hit) { this.npcMenu(hit.n.id); this.emit(); return; }
+    const c = toCell(view, sx, sy);
+    const p = { x: Math.floor(c.x * SCALE), y: Math.floor(c.y * SCALE) };
+    if (!g.inBounds(p)) return;
+    const sp = spotsNear(s, p);
+    if (sp.length) {
+      const at = sp[0].at, title = SPOT_TITLE[sp[0].spot], d0 = s.d;
+      this.approach(at);
+      // A live menu (decision 77): stays open while anything here is still worth doing.
+      this.menu = () => {
+        if (s.d !== d0 || s.travel) return null;
+        const items: MenuItem[] = spotsNear(s, p).map((x) => {
+          const useless = this.uselessNow(x.verb);
+          return {
+            icon: x.label ? x.label.split(' ')[0] : VERB_ICON[x.verb],
+            label: (x.label ? x.label.split(' ').slice(1).join(' ') : VERB_LABEL[x.verb]) + (x.wait ? ` · ${x.why ?? `⏳ ${x.wait >= 60 ? `${Math.ceil(x.wait / 60)}h` : `${Math.ceil(x.wait)}m`}`}` : useless ? ` · ${useless}` : ''),
+            locked: !!x.wait || !!useless,
+            keepOpen: !['go', 'leave', 'pickup'].includes(x.verb),
+            run: () => queue(s, { kind: 'spot', ...x } as Action),
+          };
+        });
+        const busyHere = s.runner.queue.some((q) => q.kind === 'spot' && dist(q.at, at) < 6);
+        if (!items.some((i) => !i.locked) && !busyHere) return null;
+        return { at: () => at, title, items };
+      };
+      this.emit();
+      return;
+    }
+    if (g.walkable(p)) {
+      queue(s, { kind: 'walk', to: p });
+      if (this.speed === 0) this.speed = 1;
+    }
+    this.emit();
+  }
+
+  // ---------- runs ----------
+  loadRun(seed: number, plan: RunSetup) {
+    this.s = newSim(seed, plan); this.speed = 0; resetAnims(); this.bubbles = []; this.menu = null; this.mapOpen = false; this.endAt = 0;
+    this.prev = null;
+    this.flags = { chased: false, starving: false, deploying: false, ending: false, endKind: '', cinebars: false };
+    this.beat = null; this.fx = null;
+    this.view.cam = tileToCell(this.s.runner.pos);
+  }
+  /** The first tap on the title: sound on, then the intro (first time) or the briefing. */
+  enter() {
+    sfx.unlock();
+    sfx.boom(1); sfx.glitch(); sfx.buzz(40);
+    if (!this.introSeen) return this.intro();
+    sfx.startDrone();
+    this.toBrief(); this.emit();
+  }
+  intro() {
+    sfx.unlock();
+    this.introSeen = true;
+    this.store.set(INTRO_KEY, '1');
+    sfx.stopDrone();
+    this.screen = 'intro';
+    this.emit();
+  }
+  introDone() { this.toBrief(); sfx.startDrone(); sfx.boom(0.7); this.emit(); }
+  toBrief() {
+    this.screen = this.meta.offer ? 'spoils' : 'brief';
+    if (this.screen === 'brief' && this.setup.nemesis) this.later(() => { if (this.screen === 'brief') { sfx.glitch(); sfx.boom(0.5); } }, 900);
+  }
+  replayTips() { this.tipsSeen.clear(); this.tipsOff = false; this.saveTips(); this.emit(); }
+  togglePerk(k: Meta['perks'][number]) {
+    const m = this.meta;
+    m.loadout = m.loadout.filter((p) => m.perks.includes(p));
+    if (m.loadout.includes(k)) m.loadout = m.loadout.filter((p) => p !== k);
+    else { m.loadout.push(k); if (m.loadout.length > m.slots) m.loadout.shift(); }
+    this.saveMeta(); sfx.tick(0.8); this.emit();
+  }
+  /** Deploy (decision 87): lineup, white flash, then the drop. */
+  deploy() {
+    const m = this.meta;
+    this.setup = { ...this.setup, perks: m.loadout.filter((p) => m.perks.includes(p)).slice(0, m.slots) };
+    this.loadRun(this.runSeed, this.setup);
+    sfx.stopDrone();
+    const s = this.s;
+    const here = s.hunters.filter((h) => h.district === s.d);
+    const nem = s.hunters.find((h) => h.nemesis);
+    const cast = [...here.filter((h) => !h.nemesis), ...(nem ? [nem] : [])].slice(0, 4);
+    this.screen = 'deploy';
+    const id = this.uid++;
+    this.lineup = { id, total: s.hunters.length, cast: cast.map((h) => ({ name: h.name, app: h.app, nemesis: !!h.nemesis, where: h.nemesis ? `Nemesis · ${CITY[h.district].name}` : `Waiting in ${CITY[s.d].name}` })) };
+    cast.forEach((h, i) => this.later(() => { if (this.lineup?.id === id) { sfx.boom(h.nemesis ? 1 : 0.55); if (h.nemesis) sfx.glitch(); sfx.buzz(h.nemesis ? [30, 40, 60] : 25); } }, 200 + i * DEPLOY.step));
+    this.deployTimer = id;
+    this.later(() => { if (this.deployTimer === id) this.skipLineup(); }, 200 + cast.length * DEPLOY.step + 900);
+    this.emit();
+  }
+  skipLineup() {
+    if (this.screen !== 'deploy') return;
+    this.deployTimer = 0;
+    this.lineup = null;
+    this.screen = 'none';
+    this.flash = this.uid++;
+    sfx.whoosh(2.4); sfx.boom(0.8);
+    this.land();
+  }
+  /** The drop onto the city: letterbox, target lock, location card; control when it lands. */
+  land() {
+    const now = this.clk.now();
+    this.started = true; this.speed = 1;
+    this.cineVal = 0.12; this.cine = { from: 0.12, to: 1, t0: now };
+    this.deployAt = now;
+    this.flags.deploying = true;
+    const d = district(this.s);
+    this.loccard = { id: this.uid++, small: clock(this.s.t), title: `${d.icon} ${d.name.toUpperCase()}`, sub: `${huntersHere(this.s).length} hunters here · ${d.edge}` };
+    this.later(() => { sfx.heartbeat(); sfx.buzz([20, 120, 20]); }, CINE.ms - 500);
+    this.later(() => { this.flags.deploying = false; this.emit(); }, CINE.ms + 200);
+    this.emit();
+  }
+  /** Close a run once: nemesis, contacts and the unlock cards (decision 83). */
+  settleRun() {
+    const s = this.s;
+    if (this.spoils || !s.result) return;
+    const res = s.result;
+    const h = res.by !== undefined ? s.hunters.find((x) => x.id === res.by) : undefined;
+    const settled = settle(this.meta, {
+      kind: res.kind, cause: res.kind === 'caught' ? mainCause(s) : null, start: CITY[this.setup.start].key,
+      catcher: h ? { name: h.name, app: h.app, nemesis: !!h.nemesis } : null,
+      nemesisInPlay: !!this.setup.nemesis,
+      loyal: s.people.flat().filter((n) => n.loyal && !n.contact).map((n) => ({ name: n.name, role: n.role, app: n.app, key: CITY[n.district].key, since: this.meta.runs + 1 })),
+    }, this.runSeed);
+    this.saveMeta();
+    this.spoils = { settled, cards: [...(this.meta.offer?.cards ?? [])], got: [], result: res.kind };
+  }
+  debrief(): Debrief | null { return this.s.result ? debriefData(this.s) : null; }
+  toSpoils() {
+    this.screen = 'spoils';
+    const nk = this.spoils?.settled.nemesis?.kind;
+    if (nk === 'beaten') sfx.triumph(); else if (nk) this.later(() => { sfx.glitch(); sfx.boom(0.8); sfx.buzz([40, 40, 80]); }, 250);
+    (this.spoils?.cards ?? []).forEach((_, i) => this.later(() => sfx.tick(0.7), 350 + i * 80));
+    this.emit();
+  }
+  claimCard(i: number) {
+    const cards = this.spoils ? this.spoils.cards : this.meta.offer?.cards ?? [];
+    const card = cards[i];
+    if (!this.meta.offer || !this.meta.offer.cards.includes(card)) return;
+    claim(this.meta, card); this.saveMeta();
+    sfx.chime(); sfx.boom(0.4); sfx.buzz(60);
+    if (!this.spoils) this.spoils = { settled: { nemesis: null, contacts: [] }, cards, got: [], result: 'caught' };
+    this.spoils.got.push(card);
+    this.emit();
+  }
+  nextRun() {
+    this.spoils = null; this.started = false;
+    this.runSeed = (Date.now() + Math.floor(Math.random() * 1e6)) % 1e9;
+    this.setup = planRun(this.meta, this.runSeed);
+    this.loadRun(this.runSeed, this.setup);
+    this.screen = 'brief';
+    if (this.setup.nemesis) this.later(() => { if (this.screen === 'brief') { sfx.glitch(); sfx.boom(0.5); } }, 900);
+    sfx.startDrone();
+    this.emit();
+  }
+
+  // ---------- first-time tips ----------
+  private findTip(now: number): { key: string; at: () => Pos } | null {
+    const s = this.s, r = s.runner, g = grid(s), view = this.view;
+    const want = (k: string) => !this.tipsSeen.has(k) && (k === 'you' || now - this.lastTipAt >= TIP_COOLDOWN[TIP_TIER[k]] * 1000);
+    if (want('you')) return { key: 'you', at: () => s.runner.pos };
+    const vis = g.fov(r.pos);
+    const onScreen = (p: Pos) => { const c = tileToCell(p), q = toScreen(view, c.x, c.y); return q.x > 30 && q.x < view.w - 30 && q.y > view.top + 30 && q.y < view.bottom - 20; };
+    const visible = (p: Pos) => vis.has(g.key({ x: Math.round(p.x), y: Math.round(p.y) })) && onScreen(p);
+    if (want('ping') && s.ping.warned) return { key: 'ping', at: () => s.runner.pos };
+    if (want('joker') && s.jokers.length && s.t > s.ping.next - 200) return { key: 'joker', at: () => s.runner.pos };
+    if (want('hunter')) { const h = huntersHere(s).find((x) => visible(x.pos)); if (h) return { key: 'hunter', at: () => h.pos }; }
+    if (want('clue')) { const c = s.clues.find((x) => x.d === s.d && visible(x.at)); if (c) return { key: 'clue', at: () => c.at }; }
+    if (want('exit') && r.clues >= CLUES && s.exit.d === s.d && visible(s.exit.at)) return { key: 'exit', at: () => s.exit.at };
+    if (want('rumour')) { const c = s.clues.find((x) => x.d === s.d && onScreen(x.hint)); if (c) return { key: 'rumour', at: () => c.hint }; }
+    if (want('npc')) { const n = s.npcs.find((x) => visible(x.pos) && dist(x.pos, r.pos) < 30); if (n) return { key: 'npc', at: () => n.pos }; }
+    const rc = { x: Math.floor(r.pos.x / SCALE), y: Math.floor(r.pos.y / SCALE) };
+    let best: { key: string; at: Pos; d: number; tier: number } | null = null;
+    for (let y = rc.y - 4; y <= rc.y + 4; y++)
+      for (let x = rc.x - 4; x <= rc.x + 4; x++) {
+        const t = g.rows[y]?.[x] as Cell | undefined;
+        if (!t) continue;
+        let key = CELL_TIP[t];
+        if (t === 'd') { const rm = roomAt(g.rows, x, y); key = rm ? CELL_TIP[rm] : 'door'; }
+        if (!key || !want(key)) continue;
+        const c = centre({ x, y });
+        const pts = [c, { x: x * SCALE + 1, y: c.y }, { x: x * SCALE + SCALE - 2, y: c.y }, { x: c.x, y: y * SCALE + 1 }, { x: c.x, y: y * SCALE + SCALE - 2 }];
+        if (!pts.some(visible)) continue;
+        const d = dist(c, r.pos), tierN = TIP_TIER[key];
+        if (!best || tierN < best.tier || (tierN === best.tier && d < best.d)) best = { key, at: c, d, tier: tierN };
+      }
+    if (best) { const at = best.at; return { key: best.key, at: () => at }; }
+    return null;
+  }
+  private checkTips(now: number) {
+    if (!this.started || this.s.result || this.s.travel || this.tipsOff || this.tip || now < this.nextTipCheck) return;
+    this.nextTipCheck = now + 300;
+    this.tip = this.findTip(now);
+    if (this.tip) sfx.sfx('open');
+  }
+  dismissTip(all = false) {
+    if (!this.tip) return;
+    this.tipsSeen.add(this.tip.key);
+    if (all) { this.tipsOff = true; for (const k of Object.keys(TIPS)) this.tipsSeen.add(k); }
+    this.saveTips();
+    this.tip = null;
+    this.lastTipAt = this.clk.now();
+    this.nextTipCheck = this.lastTipAt + 1200;
+    if (this.speed === 0) this.speed = 1;
+    this.emit();
+  }
+  skipTips() { this.tipsOff = true; this.tip = null; }
+
+  // ---------- sound for what happens (decision 89) ----------
+  private toastSound(t: { text: string; who?: { kind: 'npc' | 'hunter'; id: number }; say?: string }) {
+    const key = Object.keys(TOAST_FX).find((k) => t.text.startsWith(k));
+    if (key) sfx.sfx(TOAST_FX[key]); else if (!t.who) sfx.sfx('toast');
+    if (t.who && t.say) {
+      const words = t.say.split(/\s+/).length, syl = Math.max(2, Math.min(7, Math.round(words * 0.9)));
+      const grumpy = /😤|🙅|😠|no\b|leave me|go away|not/i.test(t.text + t.say), happy = /!|😍|🙂|♥|sure|of course|take/i.test(t.say);
+      if (t.who.kind === 'hunter') sfx.voice(92, syl, 'grumpy');
+      else { const n = this.s.npcs[t.who.id]; const pitch = 150 + ((n?.id ?? 0) * 37 % 9) * 14 + (n?.role === 'worker' ? -20 : 0); this.later(() => sfx.voice(pitch, syl, grumpy ? 'grumpy' : happy ? 'happy' : 'flat'), 60); }
+    }
+  }
+  private movementSound(now: number) {
+    const s = this.s, r = s.runner;
+    if (s.travel !== this.lastTravel) {
+      if (s.travel) sfx.sfx(({ walk: 'gate', subway: 'subway', lift: 'lift', van: 'van' } as const)[s.travel.mode]);
+      this.lastTravel = s.travel;
+    }
+    if (s.travel || s.result || !this.started) { this.lastPos = null; return; }
+    if (this.lastPos) this.stepAcc += dist(this.lastPos, r.pos);
+    this.lastPos = { ...r.pos };
+    const cell = grid(s).cellAt(r.pos) as string;
+    if (cell === 'd' && this.lastCell !== 'd') sfx.sfx('door', 0.15);
+    this.lastCell = cell;
+    if (this.stepAcc >= 3 && now - this.lastStepAt > 240 && !r.sleep && !r.hiding) {
+      this.stepAcc = 0; this.lastStepAt = now;
+      sfx.step(['P', 'B', 'f'].includes(cell) ? 'grass' : ['i', 'c', 'l', 'y', 'z', 'd'].includes(cell) ? 'floor' : 'street');
+    }
+    if (this.stepAcc > 6) this.stepAcc = 3;
+  }
+  musicFor(): sfx.MusicState {
+    const s = this.s, r = s.runner, here = huntersHere(s);
+    if (s.result) return 'off';
+    if (here.some((h) => h.mode === 'chase')) return 'chase';
+    if (r.sleep) return 'sleep';
+    if (here.some((h) => h.mode === 'investigate' || h.suspicion >= 40) || s.ping.warned) return 'tension';
+    if (r.hiding || ['i', 'c', 'l', 'y', 'z'].includes(grid(s).cellAt(r.pos) as string)) return 'hidden';
+    const h = hour(s.t);
+    return h >= 21 || h < 6 ? 'night' : 'day';
+  }
+
+  // ---------- toasts ----------
+  private updateToasts(now: number) {
+    for (const t of this.s.toasts) {
+      if (this.seenToast.has(t)) continue;
+      this.seenToast.add(t);
+      if (t.who && t.say) this.bubbles.push({ who: t.who, say: t.say, until: now + 3200 });
+      this.toastSound(t);
+      const ui: UiToast = { id: this.uid++, text: t.text, out: false };
+      this.toasts = [ui, ...this.toasts].slice(0, 2);
+      this.later(() => { ui.out = true; this.emit(); }, 3600);
+      this.later(() => { this.toasts = this.toasts.filter((x) => x !== ui); this.emit(); }, 4000);
+      if (!this.logOpen) this.unread++;
+    }
+    this.bubbles = this.bubbles.filter((b) => b.until > now);
+    this.placeToasts();
+  }
+  /** Toasts sit in the top or bottom slot of the map band, whichever covers none of you, people, hunters or your tap target. */
+  private placeToasts() {
+    if (!this.toasts.length) return;
+    const s = this.s, view = this.view, cm = this.curMenu();
+    const h = 34 * this.toasts.length + 8;
+    const hudB = this.layout.top, dockT = this.layout.bottom;
+    const pts = [s.runner.pos, ...s.npcs.map((n) => n.pos), ...huntersHere(s).map((x) => x.pos), ...(cm ? [cm.at()] : []), ...(s.runner.path.length ? [s.runner.path[s.runner.path.length - 1]] : [])]
+      .map((p) => { const c = tileToCell(p); return toScreen(view, c.x, c.y); });
+    const hits = (y0: number, y1: number) => pts.filter((p) => p.y - 46 < y1 && p.y + 6 > y0 && p.x > 0 && p.x < view.w).length;
+    const top = hits(hudB + 6, hudB + 6 + h) * 3 + (this.toastSlot === 'top' ? 0 : 1), bottom = hits(dockT - 6 - h, dockT - 6) * 3 + (this.toastSlot === 'bottom' ? 0 : 1);
+    this.toastSlot = bottom < top ? 'bottom' : 'top';
+  }
+
+  // ---------- the director (decision 88) ----------
+  private beatCard(kind: string, kicker: string, title: string, sub = '', hunter?: Beat['hunter']) { this.beat = { id: this.uid++, kind, kicker, title, sub, hunter }; }
+  private pulseFx(kind: string) { this.fx = { id: this.uid++, kind }; }
+  private director(now: number) {
+    const s = this.s;
+    const day = dayOf(s.t), chasing = huntersHere(s).some((h) => h.mode === 'chase') && !s.result;
+    const p: Prev = { d: s.travel ? -1 : s.d, day, clues: s.runner.clues, wanted: s.wanted, ping: s.ping.last?.t ?? 0, log: s.log.length, chase: chasing, tick: this.prev?.tick ?? 0, heart: this.prev?.heart ?? 0 };
+    this.movementSound(now);
+    if (!this.cine && !s.result) sfx.music(this.musicFor(), s.wanted);
+    if (!this.prev) { this.prev = p; return; }
+    const o = this.prev;
+    if (chasing !== o.chase) sfx.chase(chasing, 132 + s.wanted * 14);
+    this.flags.chased = chasing;
+    if ((p.d >= 0 && o.d >= 0 && p.d !== o.d) || (p.d >= 0 && o.d === -1)) {
+      const d = district(s), n = huntersHere(s).length;
+      this.loccard = { id: this.uid++, small: clock(s.t), title: `${d.icon} ${d.name.toUpperCase()}`, sub: `${n} hunter${n === 1 ? '' : 's'} here${s.hunters.some((h) => h.nemesis && h.district === s.d) ? ' · ☠ your nemesis is here' : ''}` };
+      sfx.whoosh(1); sfx.boom(0.35);
+    }
+    if (day > o.day) {
+      const left = SURVIVE_DAYS + 1 - day;
+      this.beatCard('day', `Survived day ${day - 1}`, `DAY ${day}`, left > 0 ? `${left} more ${left === 1 ? 'day' : 'days'} until the exit opens` : 'The exit is open. Get out.');
+      sfx.heartbeat(); sfx.boom(0.5);
+    }
+    if (p.clues > o.clues) {
+      this.beatCard('clue', `Clue ${p.clues} of ${CLUES}`, p.clues >= CLUES ? 'EXIT LOCATED' : 'CLUE FOUND', p.clues >= CLUES ? `It's in ${CITY[s.exit.d].icon} ${CITY[s.exit.d].name}` : `${CLUES - p.clues} more to find the exit`);
+      this.pulseFx('gold'); sfx.chime(p.clues >= CLUES ? [523, 659, 784, 1047, 1319] : undefined); sfx.buzz(50);
+    }
+    if (p.wanted > o.wanted) { this.beatCard('wanted', 'Heat rising', `WANTED ${'★'.repeat(p.wanted)}`, 'They see further and run faster'); sfx.slam(); this.pulseFx('spot'); sfx.buzz([60, 40, 60]); }
+    if (p.ping !== o.ping && p.ping) { this.pulseFx('ping'); sfx.radar(); sfx.buzz(30); }
+    for (const e of s.log.slice(o.log)) {
+      if (e.kind === 'escaped') { this.beatCard('lost', 'Out of sight', 'LOST THEM', e.mins ? `${e.mins} min on the run` : ''); sfx.chase(false); sfx.relief(); }
+      if (e.kind === 'joker') { sfx.glitch(); sfx.whoosh(0.7); this.pulseFx('joker'); }
+    }
+    if (s.ping.warned && !s.travel && this.speed > 0 && now - p.tick > 1000) { sfx.clock(); p.tick = now; }
+    const empty = (Object.keys(s.runner.needs) as Need[]).some((k) => s.runner.needs[k] <= 0);
+    this.flags.starving = empty && !s.result;
+    if (empty && this.speed > 0 && now - p.heart > 1700) { sfx.heartbeat(); p.heart = now; }
+    this.prev = p;
+  }
+  /** How a run ends (decision 88). */
+  private ending(now: number) {
+    const s = this.s, res = s.result!;
+    sfx.music('off');
+    this.flags.chased = false; this.flags.starving = false;
+    this.flags.ending = true; this.flags.endKind = res.kind;
+    if (res.kind === 'caught') {
+      this.cine = { from: this.cineVal, to: CINE.end, t0: now };
+      const h = res.by !== undefined ? s.hunters.find((x) => x.id === res.by) : undefined;
+      this.beatCard('caughtby', h?.nemesis ? '☠ Your nemesis' : 'Corp hunter', 'CAUGHT', h ? `by ${h.name}` : '', h ? { app: h.app, nemesis: !!h.nemesis, name: h.name } : undefined);
+      sfx.sting(); this.later(() => { sfx.slam(); sfx.buzz([80, 50, 200]); }, 450);
+    } else if (res.kind === 'win') {
+      this.cine = { from: this.cineVal, to: 0.3, t0: now };
+      this.flags.cinebars = true;
+      this.pulseFx('white');
+      this.beatCard('win', `${SURVIVE_DAYS} days · ${CLUES} clues`, 'ESCAPED', 'You slipped out of the city');
+      sfx.triumph(); sfx.whoosh(2.4); sfx.buzz([30, 60, 30, 60, 120]);
+    } else {
+      this.beatCard('collapse', 'Your body gave out', 'COLLAPSED', '');
+      sfx.flatline(); sfx.buzz([100, 800, 100, 1200, 100]);
+    }
+  }
+
+  // ---------- loop ----------
+  /** Frame pacing (decision 74): 60 fps only while it matters, 30 for play, 10 when nothing moves. */
+  targetFps(now: number) {
+    const s = this.s;
+    if (this.cine || (s.result && now < this.endAt)) return 60;
+    if (!this.started) return this.screen === 'title' || this.screen === 'brief' ? 30 : 10;
+    if (s.result) return 10;
+    if ((this.alert && now < this.alert.until + 500) || huntersHere(s).some((h) => h.mode === 'chase')) return 60;
+    const still = !s.travel && !this.tip && (this.speed === 0 || this.mapOpen || this.logOpen || this.jOpen);
+    return still ? 10 : 30;
+  }
+  /** Advances the game. Returns false when this display frame should be skipped (frame pacing). */
+  frame(now: number): boolean {
+    if (now - this.last < 1000 / this.targetFps(now) - 3) return false;
+    const dtMs = Math.min(100, now - this.last);
+    this.last = now;
+    const s = this.s;
+    if (s.spotted && s.spotted !== this.alertFor) {
+      this.alertFor = s.spotted;
+      this.alert = { hunter: s.spotted.hunter, until: now + 1000, seen: s.spotted };
+      if (this.curMenu() && typeof this.menu === 'function') this.menu = null;
+      this.alertbar = this.uid++;
+      sfx.sting(); sfx.buzz([40, 30, 80]);
+      this.pulseFx('spot');
+    }
+    if (this.started) this.director(now);
+    const slow = this.alert && now < this.alert.until ? 0.5 : 1;
+    this.timeScale += ((this.tip ? 0 : slow) - this.timeScale) * Math.min(1, dtMs / 120);
+    if (this.timeScale < 0.01) this.timeScale = 0;
+    if (s.result && !this.endAt) {
+      this.menu = null; this.mapOpen = this.logOpen = false; this.jOpen = false;
+      this.endAt = now + (s.result.kind === 'collapsed' ? 4800 : CINE.ms + 900);
+      this.ending(now);
+    }
+    if (this.started && !s.result && !this.cine) {
+      const overlay = !s.travel && (this.mapOpen || this.logOpen || this.jOpen);
+      const mult = overlay ? 0 : s.runner.sleep ? 14 : [0, 1, 2, 4][this.speed];
+      let minutes = (s.travel ? ((s.travel.arrive - s.travel.depart) / 3) * (dtMs / 1000) : (dtMs / 1000) * MIN_PER_SEC * mult) * this.timeScale;
+      while (minutes > 0 && !s.result) {
+        const slice = Math.min(0.25, minutes);
+        tick(s, slice);
+        minutes -= slice;
+      }
+    }
+    this.camera(now, dtMs);
+    this.checkTips(now);
+    if (s.draft && this.draftShown !== s.draft && !this.tip && !this.jOpen) { this.draftShown = s.draft; this.openJokers(); }
+    if (this.screen === 'none' && s.result && this.endAt && now >= this.endAt) { this.settleRun(); this.screen = 'result'; this.later(() => { sfx.slam(); sfx.buzz(60); }, 150); if (s.result.kind === 'win') this.later(() => sfx.chime(), 400); }
+    this.updateToasts(now);
+    this.dt = dtMs;
+    this.emit();
+    return true;
+  }
+  private dt = 16;
+  private camera(now: number, dtMs: number) {
+    const view = this.view, s = this.s;
+    view.tw = this.tw(now);
+    view.top = this.layout.top; view.bottom = this.layout.bottom;
+    const want = (view.top + view.bottom) / 2 + view.tw * 0.18;
+    view.cy = view.cy ? view.cy + (want - view.cy) * Math.min(1, dtMs / 200) : want;
+    const target = tileToCell(s.travel ? s.travel.at : s.runner.pos);
+    if (!this.started) {
+      target.x += Math.sin(now / 9000) * 4.5; target.y += Math.cos(now / 11000) * 3.5;
+      if (!this.cine) this.cineVal += (0.5 - this.cineVal) * Math.min(1, dtMs / 900);
+    }
+    const k = Math.min(1, dtMs / 250);
+    if (Math.hypot(target.x - view.cam.x, target.y - view.cam.y) > 6) view.cam = { ...target };
+    view.cam = { x: view.cam.x + (target.x - view.cam.x) * k, y: view.cam.y + (target.y - view.cam.y) * k };
+  }
+  /** Draws the world plus the spotlight and target lock, onto any 2D context. */
+  draw(ctx: CanvasRenderingContext2D, now: number) {
+    const cm = this.curMenu();
+    drawWorld(ctx, this.view, this.s, now, this.dt, this.bubbles, cm ? cm.at() : null, this.tip ? this.tip.at() : null);
+    this.spotlight(ctx, now);
+    this.reticle(ctx, now);
+  }
+  private reticle(ctx: CanvasRenderingContext2D, now: number) {
+    const k = (now - this.deployAt) / CINE.ms, view = this.view;
+    if (!this.deployAt || k > 1.15) return;
+    const c = tileToCell(this.s.runner.pos), p = toScreen(view, c.x, c.y);
+    const e = 1 - Math.pow(1 - Math.min(1, k), 3);
+    const R = 30 + (1 - e) * Math.max(view.w, view.h) * 0.6, y = p.y - 14;
+    const a = k > 1 ? Math.max(0, 1 - (k - 1) / 0.15) : Math.min(1, k * 4);
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.strokeStyle = k > 0.92 ? '#ff3b4f' : '#3ddc84'; ctx.lineWidth = 2;
+    const L = R * 0.35;
+    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      ctx.beginPath(); ctx.moveTo(p.x + sx * R, y + sy * (R - L)); ctx.lineTo(p.x + sx * R, y + sy * R); ctx.lineTo(p.x + sx * (R - L), y + sy * R); ctx.stroke();
+    }
+    ctx.globalAlpha = a * 0.35;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(p.x - R - 6, y); ctx.moveTo(p.x + R + 6, y); ctx.lineTo(view.w, y);
+    ctx.moveTo(p.x, view.top); ctx.lineTo(p.x, y - R - 6); ctx.moveTo(p.x, y + R + 6); ctx.lineTo(p.x, view.h); ctx.stroke();
+    ctx.globalAlpha = a;
+    ctx.fillStyle = k > 0.92 ? '#ff3b4f' : '#3ddc84'; ctx.font = '700 10px ui-monospace, monospace';
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    ctx.fillText(k > 0.92 ? 'TARGET LOCKED' : `ACQUIRING ${Math.round(e * 100)}%`, p.x + R + 8, y - R + 10);
+    ctx.fillText(`${(c.x * 7.31).toFixed(2)}N ${(c.y * 3.17).toFixed(2)}E`, p.x + R + 8, y - R + 23);
+    ctx.restore();
+  }
+  private spotlight(ctx: CanvasRenderingContext2D, now: number) {
+    const view = this.view, s = this.s, alert = this.alert;
+    if (alert && now < alert.until) {
+      const h = s.hunters.find((x) => x.id === alert.hunter && x.district === s.d);
+      if (h) {
+        const c = tileToCell(h.pos), p = toScreen(view, c.x, c.y);
+        const k = (alert.until - now) / 1000;
+        const R = Math.max(54, view.tw * 0.9) * (1.3 - k * 0.3);
+        ctx.save();
+        const grd = ctx.createRadialGradient(p.x, p.y - 12, R * 0.6, p.x, p.y - 12, R * 1.8);
+        grd.addColorStop(0, 'rgba(60,0,0,0)');
+        grd.addColorStop(1, `rgba(60,0,0,${0.55 * k})`);
+        ctx.fillStyle = grd; ctx.fillRect(0, 0, view.w, view.h);
+        ctx.strokeStyle = `rgba(255,60,60,${k})`; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.ellipse(p.x, p.y - 6, R * 0.55, R * 0.32, 0, 0, 7); ctx.stroke();
+        ctx.restore();
+      }
+    }
+    if (!this.tip) return;
+    const c = tileToCell(this.tip.at()), p = toScreen(view, c.x, c.y);
+    const k = 1 - this.timeScale;
+    const R = Math.max(54, view.tw * 0.9) * (1 + Math.sin(now / 400) * 0.04);
+    ctx.save();
+    const grd = ctx.createRadialGradient(p.x, p.y - 12, R * 0.7, p.x, p.y - 12, R * 1.6);
+    grd.addColorStop(0, 'rgba(6,10,22,0)');
+    grd.addColorStop(1, `rgba(6,10,22,${0.62 * k})`);
+    ctx.fillStyle = grd;
+    ctx.fillRect(0, 0, view.w, view.h);
+    ctx.strokeStyle = `rgba(255,214,70,${0.9 * k})`;
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([7, 6]);
+    ctx.lineDashOffset = -now / 50;
+    ctx.beginPath(); ctx.ellipse(p.x, p.y - 6, R * 0.62, R * 0.36, 0, 0, 7); ctx.stroke();
+    ctx.restore();
+  }
+
+  // ---------- read-outs for the UI ----------
+  districtCount() { return { unlocked: this.meta.unlocked.length, total: KINDS.length }; }
+  handInfo() { return { n: this.s.jokers.length, size: handSize(this.s), draft: this.s.draft }; }
+}

@@ -1,0 +1,50 @@
+// The browser build's CSS keyframes, as Reanimated 4 CSS animations (same timings and curves).
+import type { ViewStyle } from 'react-native';
+import { cubicBezier, steps } from 'react-native-reanimated';
+
+type A = Record<string, unknown>;
+const run = (name: A, ms: number, opts: { delay?: number; ease?: unknown; count?: number | 'infinite'; dir?: string; fill?: string } = {}) => ({
+  animationName: name, animationDuration: `${ms}ms`, animationDelay: `${opts.delay ?? 0}ms`, animationTimingFunction: opts.ease ?? 'ease',
+  animationIterationCount: opts.count ?? 1, animationDirection: opts.dir ?? 'normal', animationFillMode: opts.fill ?? 'both',
+}) as unknown as ViewStyle;
+
+export const EASE_OUT_BACK = cubicBezier(0.2, 1.4, 0.4, 1);
+export const EASE_SNAP = cubicBezier(0.2, 0.8, 0.2, 1);
+/** blink: dims to `to` halfway, forever. */
+export const blink = (ms: number, to = 0.35) => run({ '0%': { opacity: 1 }, '50%': { opacity: to }, '100%': { opacity: 1 } }, ms, { ease: 'ease-in-out', count: 'infinite', fill: 'none' });
+export const blinkSteps = (ms: number, to = 0) => run({ '0%': { opacity: 1 }, '50%': { opacity: to }, '100%': { opacity: to } }, ms, { ease: steps(1), count: 'infinite', fill: 'none' });
+export const fadeIn = (ms = 200, delay = 0) => run({ from: { opacity: 0 }, to: { opacity: 1 } }, ms, { delay });
+export const slideIn = run({ from: { opacity: 0, transform: [{ translateY: -8 }, { scale: 0.97 }] }, to: { opacity: 1, transform: [{ translateY: 0 }, { scale: 1 }] } }, 250, { ease: 'ease-out' });
+export const rise = (ms = 200) => run({ from: { opacity: 0, transform: [{ translateY: 8 }] }, to: { opacity: 1, transform: [{ translateY: 0 }] } }, ms, { ease: 'ease-out' });
+export const pop = (delay = 0) => run({ from: { opacity: 0, transform: [{ scale: 0.6 }] }, to: { opacity: 1, transform: [{ scale: 1 }] } }, 220, { delay, ease: EASE_OUT_BACK });
+export const popChip = run({ '0%': { transform: [{ scale: 0.6 }] }, '70%': { transform: [{ scale: 1.12 }] }, '100%': { transform: [{ scale: 1 }] } }, 500);
+export const bin = (delay = 0) => run({ from: { opacity: 0, transform: [{ translateY: 16 }] }, to: { opacity: 1, transform: [{ translateY: 0 }] } }, 550, { delay, ease: EASE_SNAP });
+export const binShort = (delay = 0) => run({ from: { opacity: 0, transform: [{ translateY: 16 }] }, to: { opacity: 1, transform: [{ translateY: 0 }] } }, 500, { delay, ease: EASE_SNAP });
+export const tin = (delay = 0, ms = 800) => run({ from: { opacity: 0, transform: [{ translateY: 18 }, { scale: 1.08 }] }, to: { opacity: 1, transform: [{ translateY: 0 }, { scale: 1 }] } }, ms, { delay, ease: cubicBezier(0.2, 0.9, 0.2, 1.2) });
+export const breathe = run({ '0%': { opacity: 1 }, '50%': { opacity: 0.45 }, '100%': { opacity: 1 } }, 2000, { ease: 'ease-in-out', count: 'infinite', fill: 'none' });
+export const nemin = (delay = 900) => run({
+  '0%': { opacity: 0, transform: [{ translateX: 0 }, { scale: 1.06 }] }, '20%': { opacity: 1, transform: [{ translateX: -6 }, { scale: 1.02 }] },
+  '30%': { transform: [{ translateX: 5 }, { scale: 1 }] }, '40%': { transform: [{ translateX: -3 }, { scale: 1 }] }, '100%': { opacity: 1, transform: [{ translateX: 0 }, { scale: 1 }] },
+}, 700, { delay });
+export const slam = (delay = 0) => run({ '0%': { opacity: 0, transform: [{ scale: 1.6 }, { translateY: -10 }] }, '60%': { opacity: 1, transform: [{ scale: 0.96 }, { translateY: 0 }] }, '100%': { opacity: 1, transform: [{ scale: 1 }, { translateY: 0 }] } }, 380, { delay, ease: cubicBezier(0.2, 1.4, 0.3, 1) });
+export const stamp = run({ '0%': { opacity: 0, transform: [{ rotate: '-4deg' }, { scale: 2.6 }] }, '100%': { opacity: 1, transform: [{ rotate: '-4deg' }, { scale: 1 }] } }, 450, { delay: 100, ease: cubicBezier(0.3, 1.6, 0.5, 1) });
+export const dealIn = (delay = 0) => run({ from: { opacity: 0, transform: [{ translateY: 14 }, { scale: 0.96 }] }, to: { opacity: 1, transform: [{ translateY: 0 }, { scale: 1 }] } }, 350, { delay });
+export const claim = run({ '0%': { transform: [{ scale: 0.96 }] }, '40%': { transform: [{ scale: 1.04 }] }, '100%': { transform: [{ scale: 1 }] } }, 600, { ease: cubicBezier(0.2, 1.4, 0.3, 1) });
+export const shake = run({ '0%': { transform: [{ translateX: 0 }] }, '25%': { transform: [{ translateX: -1 }] }, '75%': { transform: [{ translateX: 1 }] }, '100%': { transform: [{ translateX: 0 }] } }, 120, { ease: 'linear', count: 'infinite', fill: 'none' });
+export const loc = run({ '0%': { opacity: 0, transform: [{ translateX: -14 }] }, '15%': { opacity: 1, transform: [{ translateX: 0 }] }, '80%': { opacity: 1, transform: [{ translateX: 0 }] }, '100%': { opacity: 0, transform: [{ translateX: 0 }] } }, 2800);
+export const beat = run({ '0%': { opacity: 0, transform: [{ scale: 1.35 }] }, '10%': { opacity: 1, transform: [{ scale: 1 }] }, '80%': { opacity: 1, transform: [{ scale: 1 }, { translateY: 0 }] }, '100%': { opacity: 0, transform: [{ scale: 1 }, { translateY: -10 }] } }, 2500, { ease: EASE_SNAP });
+export const beatStay = run({ '0%': { opacity: 0, transform: [{ scale: 1.5 }] }, '12%': { opacity: 1, transform: [{ scale: 1 }] }, '100%': { opacity: 1, transform: [{ scale: 1 }] } }, 3400, { ease: EASE_SNAP });
+export const fxPulse = (ms: number) => run({ '0%': { opacity: 1 }, '100%': { opacity: 0 } }, ms, { ease: 'ease-out' });
+export const fxRing = run({ '0%': { opacity: 1, transform: [{ scale: 0.3 }] }, '100%': { opacity: 0, transform: [{ scale: 2.2 }] } }, 1000, { ease: 'ease-out' });
+export const pulseAlt = (ms: number, from = 0.45) => run({ from: { opacity: from }, to: { opacity: 1 } }, ms, { ease: 'ease-in-out', count: 'infinite', dir: 'alternate', fill: 'none' });
+export const spotted = run({
+  '0%': { opacity: 0, transform: [{ scale: 0.6 }, { translateY: 0 }] }, '12%': { opacity: 1, transform: [{ scale: 1.12 }, { translateY: 0 }] },
+  '22%': { transform: [{ scale: 1 }, { translateY: 0 }] }, '75%': { opacity: 1 }, '100%': { opacity: 0, transform: [{ scale: 1 }, { translateY: -8 }] },
+}, 1600, { ease: 'ease-out' });
+export const flash = run({ '0%': { opacity: 0.95 }, '100%': { opacity: 0 } }, 700, { ease: 'ease-out' });
+export const jglow = run({ '0%': { boxShadow: '0 0 0 0 #ffcf33aa' }, '100%': { boxShadow: '0 0 0 14px #ffcf3300' } }, 1200, { ease: 'ease-out', count: 'infinite', fill: 'none' });
+export const kb = run({ '0%': { opacity: 0, transform: [{ scale: 1.12 }, { translateY: 4 }] }, '12%': { opacity: 1 }, '100%': { opacity: 1, transform: [{ scale: 1 }, { translateY: 0 }] } }, 7000, { ease: 'ease-out' });
+export const glitchCut = run({ '0%': { transform: [{ translateX: -8 }], opacity: 0.6 }, '25%': { transform: [{ translateX: 6 }] }, '50%': { transform: [{ translateX: 0 }], opacity: 1 }, '100%': { transform: [{ translateX: 0 }] } }, 350, { ease: steps(1) });
+export const alarmShake = run({ '0%': { transform: [{ translateX: 0 }, { translateY: 0 }] }, '25%': { transform: [{ translateX: -3 }, { translateY: 2 }] }, '75%': { transform: [{ translateX: 3 }, { translateY: -2 }] }, '100%': { transform: [{ translateX: 0 }, { translateY: 0 }] } }, 80, { ease: 'linear', count: 10, fill: 'none' });
+export const sweep = run({ '0%': { transform: [{ translateX: '-100%' }] }, '60%': { transform: [{ translateX: '100%' }] }, '100%': { transform: [{ translateX: '100%' }] } }, 2600, { delay: 1500, ease: 'ease-in-out', count: 'infinite', fill: 'none' });
+export const flicker = run({ '0%': { opacity: 1 }, '47%': { opacity: 1 }, '48%': { opacity: 0.4 }, '49%': { opacity: 1 }, '72%': { opacity: 0.7 }, '73%': { opacity: 1 }, '100%': { opacity: 1 } }, 6000, { ease: 'linear', count: 'infinite', fill: 'none' });

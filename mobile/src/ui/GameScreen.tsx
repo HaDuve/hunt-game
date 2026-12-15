@@ -1,0 +1,59 @@
+// One screen: the city canvas, the HUD and dock in the thumb zone, overlays, the director's effects
+// and the cover screens. Phones use the whole screen in portrait; tablets and desktops keep the map
+// full-bleed and centre the HUD, dock and sheets in a comfortable column.
+import { useEffect, useState } from 'react';
+import { View, useWindowDimensions } from 'react-native';
+import Animated from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useKeepAwake } from 'expo-keep-awake';
+import GameCanvas from './GameCanvas';
+import { Hud, Needs } from './Hud';
+import { Dock } from './Dock';
+import { CityMap, Jokers, Log, Toasts } from './Overlays';
+import { Effects } from './Effects';
+import { Brief, Lineup, Result, Spoils, Title } from './Covers';
+import { Intro } from './Intro';
+import { useGame, useGameObj } from './useGame';
+import { C } from './theme';
+
+function KeepAwake() { useKeepAwake(); return null; }
+
+export function GameScreen() {
+  const g = useGameObj();
+  const { width, height } = useWindowDimensions();
+  const ins = useSafeAreaInsets();
+  const col = Math.min(width - 16, width >= 600 ? 520 : 9999);
+  const sheetW = Math.min(width - 20, 560);
+  const [hudB, setHudB] = useState(90);
+  const [dockT, setDockT] = useState(height - 150);
+  useEffect(() => { g.setLayout(width, height, hudB, dockT); }, [g, width, height, hudB, dockT]);
+  const ui = useGame((x) => ({ screen: x.screen, started: x.started, hide: x.flags.deploying || x.flags.ending }));
+  const hudOut = !ui.started || ui.hide;
+  const slide = (up: boolean) => ({ transform: [{ translateY: hudOut ? (up ? -200 : 300) : 0 }], opacity: hudOut ? 0 : 1, transitionProperty: ['transform', 'opacity'], transitionDuration: [600, 400], transitionTimingFunction: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }) as never;
+  const ins2 = { top: ins.top, bottom: ins.bottom };
+  return (
+    <View style={{ flex: 1, backgroundColor: C.board, overflow: 'hidden' }}>
+      <GameCanvas width={width} height={height} />
+      <Effects h={height} />
+      <Toasts top={hudB} bottom={height - dockT} />
+      <Animated.View pointerEvents={hudOut ? 'none' : 'box-none'} style={[{ position: 'absolute', top: ins.top + 8, alignSelf: 'center', width: col, gap: 5 }, slide(true)]}
+        onLayout={(e) => setHudB(e.nativeEvent.layout.y + e.nativeEvent.layout.height)}>
+        <Hud /><Needs />
+      </Animated.View>
+      <Animated.View pointerEvents={hudOut ? 'none' : 'box-none'} style={[{ position: 'absolute', bottom: ins.bottom + 8, alignSelf: 'center', width: col }, slide(false)]}
+        onLayout={(e) => setDockT(e.nativeEvent.layout.y)}>
+        <Dock />
+      </Animated.View>
+      <Jokers maxWidth={sheetW} />
+      <CityMap maxWidth={Math.min(sheetW, 460)} />
+      <Log maxWidth={sheetW} maxHeight={height} />
+      {ui.started && !ui.hide ? <KeepAwake /> : null}
+      {ui.screen === 'title' ? <Title insets={ins2} /> : null}
+      {ui.screen === 'intro' ? <Intro insets={ins2} done={() => g.introDone()} /> : null}
+      {ui.screen === 'brief' ? <Brief insets={ins2} /> : null}
+      {ui.screen === 'deploy' ? <Lineup /> : null}
+      {ui.screen === 'result' ? <Result insets={ins2} /> : null}
+      {ui.screen === 'spoils' ? <Spoils insets={ins2} /> : null}
+    </View>
+  );
+}

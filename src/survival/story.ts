@@ -7,7 +7,7 @@ export const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '
 const HACKER = '#d42bb8';
 
 // ---------- intro: five illustrated panels with typed captions ----------
-type Slide = { tag: string; text: string; art: string };
+export type Slide = { tag: string; text: string; art: string };
 const person = (x: number, y: number, s = 1, col = HACKER, back = false) => `
   <g transform="translate(${x} ${y}) scale(${s})">
     <ellipse cx="0" cy="40" rx="16" ry="4" fill="#000" opacity=".35"/>
@@ -15,7 +15,7 @@ const person = (x: number, y: number, s = 1, col = HACKER, back = false) => `
     <circle cx="0" cy="-4" r="9" fill="${back ? '#9a1f86' : '#e9b48f'}"/>
     <path d="M-11 -2 Q-12 -17 0 -17 Q12 -17 11 -2 Q8 -11 0 -11 Q-8 -11 -11 -2 Z" fill="${col}" opacity=".9"/>
   </g>`;
-const SLIDES: Slide[] = [
+export const SLIDES: Slide[] = [
   {
     tag: '23:47 · Corp tower, floor 31',
     text: 'Everyone has gone home. You haven\'t.',
@@ -147,9 +147,9 @@ const time = (t: number) => `${String(hour(t)).padStart(2, '0')}:${String(Math.f
 const where = (e: LogEntry) => CITY[e.d]?.name ?? '';
 const steps = (n: number) => `${n} step${n === 1 ? '' : 's'}`;
 
-type Factor = { key: string; icon: string; title: string; text: string; tip: string; avoidable: boolean };
+export type Factor = { key: string; icon: string; title: string; text: string; tip: string; avoidable: boolean };
 /** Every way this catch can be read, most telling first (decision 76). */
-function factors(s: SimState, end: LogEntry | undefined): Factor[] {
+export function factors(s: SimState, end: LogEntry | undefined): Factor[] {
   const last = [...s.log].reverse().find((e) => e.kind === 'spotted');
   const sc: CatchScene = end?.scene ?? { hunters: 0, sides: 0, doing: last?.doing, chaseMin: 0, asleep: false, hiding: false, indoors: false, empty: [], wanted: s.wanted, look: s.runner.look, lead: last?.lead, why: last?.why ?? [] };
   const out: Factor[] = [];
@@ -176,62 +176,88 @@ export function mainCause(s: SimState): string {
   return factors(s, end)[0].key;
 }
 
-/** The end screen: one scene, whether it was fair, and what to try next run. */
-export function debrief(s: SimState): string {
+/** One line in a list: icon, title, optional small text. */
+export type Row = { icon: string; title: string; sub?: string };
+/** A debrief section (decision 76), as data so the browser and the React Native port render the same thing. */
+export type DebriefSection =
+  | { kind: 'scene'; icon: string; title: string; text: string; verdict?: { tone: 'fair' | 'luck'; text: string } }
+  | { kind: 'facts'; heading: string; rows: Row[] }
+  | { kind: 'tips'; heading: string; tips: string[] };
+export type DebriefDay = { day: number; spotted: number; clues: number; entries: { time: string; icon: string; text: string; where: string }[] };
+export type Debrief = {
+  kind: 'win' | 'caught' | 'collapsed'; heading: string; hint: string; sections: DebriefSection[];
+  stats: { value: string; label: string }[]; days: DebriefDay[];
+};
+
+/** The end screen as data: one scene, whether it was fair, and what to try next run. */
+export function debriefData(s: SimState): Debrief {
   const res = s.result!, log = s.log, end = [...log].reverse().find((e) => e.kind === 'end');
   const spots = log.filter((e) => e.kind === 'spotted');
   const escapes = log.filter((e) => e.kind === 'escaped');
   const chaseMin = escapes.reduce((a, e) => a + (e.mins ?? 0), 0) + (end?.scene?.chaseMin ?? 0);
   const heading = { win: 'ESCAPED', caught: 'CAUGHT', collapsed: 'COLLAPSED' }[res.kind];
-  const sections: string[] = [];
-  const scene = (icon: string, title: string, text: string, badge?: string) =>
-    `<div class="scene"><div class="sicon">${icon}</div><div><b>${esc(title)}</b><p>${esc(text)}</p>${badge ?? ''}</div></div>`;
-  const tip = (t: string) => `<li><b>💡</b><span>${esc(t)}</span></li>`;
+  const sections: DebriefSection[] = [];
 
   if (res.kind === 'caught') {
     const fs = factors(s, end), main = fs[0], also = fs.slice(1, 3);
     const mistakes = fs.filter((f) => f.avoidable);
-    const fair = mistakes.length
-      ? `<span class="verdict fair">⚖️ Fair catch · ${mistakes.length} avoidable mistake${mistakes.length > 1 ? 's' : ''}</span>`
-      : '<span class="verdict luck">🎲 Tough luck · you played it clean</span>';
-    sections.push(scene(main.icon, main.title, main.text, fair));
-    if (also.length) sections.push(`<h3>Also against you</h3><ul class="facts">${also.map((f) => row(f.icon, f.title, f.text)).join('')}</ul>`);
+    const verdict = mistakes.length
+      ? { tone: 'fair' as const, text: `⚖️ Fair catch · ${mistakes.length} avoidable mistake${mistakes.length > 1 ? 's' : ''}` }
+      : { tone: 'luck' as const, text: '🎲 Tough luck · you played it clean' };
+    sections.push({ kind: 'scene', icon: main.icon, title: main.title, text: main.text, verdict });
+    if (also.length) sections.push({ kind: 'facts', heading: 'Also against you', rows: also.map((f) => ({ icon: f.icon, title: f.title, sub: f.text })) });
     const first = [...spots].reverse()[0];
-    if (first) sections.push(`<h3>The turning point</h3><ul class="facts">${row('⏱️', `${clock(first.t)} · ${where(first)}`, `A hunter${first.lead ? ` sent by ${first.lead}` : ' on patrol'} spotted you ${first.doing ?? ''}${extra(first)}.`)}</ul>`);
-    sections.push(`<h3>Next run, try this</h3><ul class="tips">${[main, ...also].map((f) => tip(f.tip)).join('')}</ul>`);
+    if (first) sections.push({ kind: 'facts', heading: 'The turning point', rows: [{ icon: '⏱️', title: `${clock(first.t)} · ${where(first)}`, sub: `A hunter${first.lead ? ` sent by ${first.lead}` : ' on patrol'} spotted you ${first.doing ?? ''}${extra(first)}.` }] });
+    sections.push({ kind: 'tips', heading: 'Next run, try this', tips: [main, ...also].map((f) => f.tip) });
   } else if (res.kind === 'collapsed') {
     const need = end?.why?.[0] ?? 'a need ran empty';
-    sections.push(scene('🥀', 'Ran dry', `${need[0].toUpperCase()}${need.slice(1)}. The hunters didn't even need to catch you.`, '<span class="verdict fair">⚖️ Avoidable</span>'));
-    sections.push(`<h3>Next run, try this</h3><ul class="tips">${tip('Keep a fountain, tap or friendly face in reach, and drink before you set off.')}${tip('Ask a friendly local for a couch at night: one night refills every need.')}</ul>`);
+    sections.push({ kind: 'scene', icon: '🥀', title: 'Ran dry', text: `${need[0].toUpperCase()}${need.slice(1)}. The hunters didn't even need to catch you.`, verdict: { tone: 'fair', text: '⚖️ Avoidable' } });
+    sections.push({ kind: 'tips', heading: 'Next run, try this', tips: ['Keep a fountain, tap or friendly face in reach, and drink before you set off.', 'Ask a friendly local for a couch at night: one night refills every need.'] });
   } else {
     const close = [...spots, ...escapes].filter((e) => e.near !== undefined).sort((a, b) => a.near! - b.near!)[0];
     sections.push(spots.length <= 1
-      ? scene('😎', 'Clean getaway', spots.length ? 'They saw you once and never got close again.' : 'Not a single hunter ever got onto you.')
-      : scene('😰', 'Close shave', close ? `${clock(close.t)} in ${where(close)}: a hunter got within ${steps(close.near!)} of you.` : `Spotted ${spots.length} times and still out.`));
+      ? { kind: 'scene', icon: '😎', title: 'Clean getaway', text: spots.length ? 'They saw you once and never got close again.' : 'Not a single hunter ever got onto you.' }
+      : { kind: 'scene', icon: '😰', title: 'Close shave', text: close ? `${clock(close.t)} in ${where(close)}: a hunter got within ${steps(close.near!)} of you.` : `Spotted ${spots.length} times and still out.` });
     const best = [...spots].sort((a, b) => (a.near ?? 99) - (b.near ?? 99))[0];
-    if (best?.lead) sections.push(`<h3>Their best move</h3><ul class="facts">${row('🎯', `They found you through ${best.lead}`, leadAdvice(best.lead))}</ul>`);
+    if (best?.lead) sections.push({ kind: 'facts', heading: 'Their best move', rows: [{ icon: '🎯', title: `They found you through ${best.lead}`, sub: leadAdvice(best.lead) }] });
   }
   // A habit worth knowing about: the same thing behind most spottings.
   const habits = tally(spots.map((e) => e.doing ?? '').filter((d) => d && !['walking', 'standing around'].includes(d)));
-  if (habits[0] && habits[0][1] >= 3) sections.push(`<h3>Your habit</h3><ul class="facts">${row('🔁', `${habits[0][1]} of your ${spots.length} spottings came while ${habits[0][0]}`)}</ul>`);
+  if (habits[0] && habits[0][1] >= 3) sections.push({ kind: 'facts', heading: 'Your habit', rows: [{ icon: '🔁', title: `${habits[0][1]} of your ${spots.length} spottings came while ${habits[0][0]}` }] });
 
-  const days = [...new Set(log.map((e) => dayOf(e.t)))];
-  const tl = days.map((d) => {
+  const days = [...new Set(log.map((e) => dayOf(e.t)))].map((d) => {
     const es = log.filter((e) => dayOf(e.t) === d && e.kind !== 'ping');
-    return `<details><summary>Day ${d} <span>${es.filter((e) => e.kind === 'spotted').length}🚨 · ${es.filter((e) => e.kind === 'clue').length}🧩</span></summary><ol class="story">${es.map((e) => `<li><time>${time(e.t)}</time><b>${ICON[e.kind]}</b><span>${esc(e.text)} <small>${esc(where(e))}</small></span></li>`).join('')}</ol></details>`;
-  }).join('');
+    return { day: d, spotted: es.filter((e) => e.kind === 'spotted').length, clues: es.filter((e) => e.kind === 'clue').length, entries: es.map((e) => ({ time: time(e.t), icon: ICON[e.kind], text: e.text, where: where(e) })) };
+  });
+  const stats = [
+    { value: String(res.kind === 'win' || dayOf(s.t) - 1 >= SURVIVE_DAYS ? Math.max(SURVIVE_DAYS, dayOf(s.t) - 1) : `${dayOf(s.t) - 1}/${SURVIVE_DAYS}`), label: 'days' },
+    { value: `${s.runner.clues}/${CLUES}`, label: 'clues' },
+    { value: String(spots.length), label: 'spotted' },
+    { value: `${(chaseMin / 60).toFixed(1)}h`, label: 'on the run' },
+  ];
+  return { kind: res.kind, heading, hint: `${clock(s.t)} · ${end ? where(end) : ''}`, sections, stats, days };
+}
 
-  return `<div class="dossier ${res.kind}">
-    <div class="stamp">${heading}</div>
-    <p class="hint">${clock(s.t)} · ${end ? where(end) : ''}</p>
+/** The end screen as HTML (browser build). */
+export function debrief(s: SimState): string {
+  const d = debriefData(s);
+  const scene = (icon: string, title: string, text: string, badge?: string) =>
+    `<div class="scene"><div class="sicon">${icon}</div><div><b>${esc(title)}</b><p>${esc(text)}</p>${badge ?? ''}</div></div>`;
+  const tip = (t: string) => `<li><b>💡</b><span>${esc(t)}</span></li>`;
+  const sections = d.sections.map((x) => x.kind === 'scene'
+    ? scene(x.icon, x.title, x.text, x.verdict ? `<span class="verdict ${x.verdict.tone}">${x.verdict.text}</span>` : undefined)
+    : x.kind === 'facts'
+      ? `<h3>${x.heading}</h3><ul class="facts">${x.rows.map((r) => row(r.icon, r.title, r.sub)).join('')}</ul>`
+      : `<h3>${x.heading}</h3><ul class="tips">${x.tips.map(tip).join('')}</ul>`);
+  const tl = d.days.map((day) => `<details><summary>Day ${day.day} <span>${day.spotted}🚨 · ${day.clues}🧩</span></summary><ol class="story">${day.entries.map((e) => `<li><time>${e.time}</time><b>${e.icon}</b><span>${esc(e.text)} <small>${esc(e.where)}</small></span></li>`).join('')}</ol></details>`).join('');
+  return `<div class="dossier ${d.kind}">
+    <div class="stamp">${d.heading}</div>
+    <p class="hint">${d.hint}</p>
     ${sections.join('')}
     <div class="stats">
-      <div><b>${res.kind === 'win' || dayOf(s.t) - 1 >= SURVIVE_DAYS ? Math.max(SURVIVE_DAYS, dayOf(s.t) - 1) : `${dayOf(s.t) - 1}/${SURVIVE_DAYS}`}</b><small>days</small></div>
-      <div><b>${s.runner.clues}/${CLUES}</b><small>clues</small></div>
-      <div><b>${spots.length}</b><small>spotted</small></div>
-      <div><b>${(chaseMin / 60).toFixed(1)}h</b><small>on the run</small></div>
+      ${d.stats.map((x) => `<div><b>${x.value}</b><small>${x.label}</small></div>`).join('\n      ')}
     </div>
-    ${log.length ? `<details class="casefile"><summary>📁 Full case file</summary><div class="timeline">${tl}</div></details>` : ''}
+    ${s.log.length ? `<details class="casefile"><summary>📁 Full case file</summary><div class="timeline">${tl}</div></details>` : ''}
   </div>`;
 }
 /** The reasons behind a spotting that the "doing" text doesn't already say. */

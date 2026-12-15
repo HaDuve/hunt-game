@@ -639,7 +639,7 @@ function animate(id: string, p: { x: number; y: number }, dtMs: number): Anim {
 }
 export const resetAnims = () => anims.clear();
 
-type Look = 'worker' | 'cleaner' | 'visitor' | 'local' | 'hacker' | 'hunter';
+export type Look = 'worker' | 'cleaner' | 'visitor' | 'local' | 'hacker' | 'hunter';
 function figure(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: number }, look: Look, a: Anim, seed: number, opts: { lying?: boolean; alpha?: number; big?: boolean; app?: Appearance; nemesis?: boolean } = {}) {
   const s = v.tw * 0.0135 * (opts.big ? 1.15 : 1); // unit
   ctx.save();
@@ -732,6 +732,10 @@ export function portrait(c: HTMLCanvasElement, look: Look, app?: Appearance, opt
   c.width = Math.round(W * dpr); c.height = Math.round(H * dpr);
   const ctx = c.getContext('2d')!;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  drawPortrait(ctx, W, H, look, app, opts);
+}
+/** The portrait itself, on any 2D context sized W×H (shared with the React Native port). */
+export function drawPortrait(ctx: CanvasRenderingContext2D, W: number, H: number, look: Look, app?: Appearance, opts: { nemesis?: boolean; tint?: string } = {}) {
   const g = ctx.createRadialGradient(W / 2, H * 0.45, 2, W / 2, H * 0.5, W * 0.7);
   g.addColorStop(0, opts.tint ?? (opts.nemesis ? '#5a1a22' : '#24345a')); g.addColorStop(1, '#0c1020');
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
@@ -796,14 +800,19 @@ export type Bubble = { who: { kind: 'npc' | 'hunter'; id: number }; say: string;
  * camera drifts past the margin, the zoom changes or you change district.
  */
 const GM = 220;
-let gcache: { c: HTMLCanvasElement; key: string; cam: Pos; cy: number } | null = null;
+/** An offscreen 2D layer: a canvas in the browser, a recorded Skia picture in the React Native port. */
+export type Layer = { width: number; height: number; getContext(kind: '2d'): CanvasRenderingContext2D | null };
+let makeLayer: () => Layer = () => document.createElement('canvas');
+/** Swap how offscreen layers are made (the React Native port draws them with Skia). */
+export function setLayerFactory(f: () => Layer) { makeLayer = f; gcache = null; }
+let gcache: { c: Layer; key: string; cam: Pos; cy: number } | null = null;
 function drawGround(ctx: CanvasRenderingContext2D, v: View, d: District) {
   const dpr = ctx.getTransform().a || 1;
   const key = `${d.id}|${d.key}|${Object.keys(d.gates).join("")}|${v.tw.toFixed(2)}|${v.w}|${v.h}|${dpr}`;
   const S = gcache ? toScreen(v, gcache.cam.x, gcache.cam.y) : null;
   const dx = S ? S.x - v.w / 2 : 0, dy = S && gcache ? S.y - gcache.cy : 0;
   if (!gcache || gcache.key !== key || Math.abs(dx) > GM - 8 || Math.abs(dy) > GM - 8) {
-    const c = gcache?.key === key ? gcache.c : document.createElement('canvas');
+    const c = gcache?.key === key ? gcache.c : makeLayer();
     c.width = Math.ceil((v.w + 2 * GM) * dpr); c.height = Math.ceil((v.h + 2 * GM) * dpr);
     const gx = c.getContext('2d')!;
     gx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -819,7 +828,7 @@ function drawGround(ctx: CanvasRenderingContext2D, v: View, d: District) {
     gcache = { c, key, cam: { ...v.cam }, cy: v.cy };
   }
   const S2 = toScreen(v, gcache.cam.x, gcache.cam.y);
-  ctx.drawImage(gcache.c, S2.x - v.w / 2 - GM, S2.y - gcache.cy - GM, v.w + 2 * GM, v.h + 2 * GM);
+  ctx.drawImage(gcache.c as unknown as CanvasImageSource, S2.x - v.w / 2 - GM, S2.y - gcache.cy - GM, v.w + 2 * GM, v.h + 2 * GM);
 }
 export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, now: number, dtMs: number, bubbles: Bubble[], target: Pos | null = null, spot: Pos | null = null) {
   const d = CITY[s.d], g = grid(s);

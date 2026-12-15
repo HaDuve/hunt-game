@@ -1,0 +1,53 @@
+{
+  "expo": {
+    "name": "Survive the City",
+    "slug": "survive-the-city",
+    "version": "1.0.0",
+    "orientation": "default",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.haduve.survivethecity",
+      "requireFullScreen": false,
+      "infoPlist": {
+        "UIBackgroundModes": []
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#0b0e15",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "com.haduve.survivethecity"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "name": "Survive the City",
+      "backgroundColor": "#0b0e15",
+      "themeColor": "#0b0e15"
+    },
+    "plugins": [
+      [
+        "react-native-audio-api",
+        {
+          "iosBackgroundMode": false,
+          "androidForegroundService": false,
+          "androidPermissions": [
+            "android.permission.VIBRATE"
+          ]
+        }
+      ],
+      "expo-screen-orientation"
+    ],
+    "backgroundColor": "#0b0e15",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0b0e15"
+    }
+  }
+}
