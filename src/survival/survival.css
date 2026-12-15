@@ -586,3 +586,6 @@ footer.dock { padding: 8px; gap: 7px; border-radius: 20px; }
 @keyframes stampin { 0% { opacity: 0; transform: rotate(-4deg) scale(2.6); } 100% { opacity: 1; transform: rotate(-4deg) scale(1); } }
 .reward.got { animation: claim .6s cubic-bezier(.2, 1.4, .3, 1); }
 @keyframes claim { 0% { transform: scale(.96); box-shadow: 0 0 0 0 #ffcf33; } 40% { transform: scale(1.04); box-shadow: 0 0 0 14px #ffcf3300, 0 0 60px #ffcf33; } 100% { transform: none; } }
+.sndrow { display: flex; gap: 6px; align-items: center; }
+.sndrow button { border: 0; width: 34px; height: 34px; border-radius: 10px; background: rgba(255, 255, 255, .08); color: #fff; font-size: 16px; cursor: pointer; }
+.sndrow button.off { opacity: .45; }

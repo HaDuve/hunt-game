@@ -163,7 +163,7 @@ function renderHud() {
       const b = document.createElement('button');
       b.textContent = label;
       b.title = ['Pause', 'Normal speed', 'Fast', 'Fastest'][i];
-      b.onclick = (e) => { e.stopPropagation(); speed = i; };
+      b.onclick = (e) => { e.stopPropagation(); speed = i; sfx.sfx('speed'); };
       sp.appendChild(b);
     });
   // Tips pause the game: show it.
@@ -227,6 +227,7 @@ let draftShown: unknown = null;
 /** Joker overlay (decision 71): one button pauses the game and lays out your hand; tap a card to read it, confirm to play. */
 let jOpen = false, jSel: { kind: 'hand' | 'draft'; i: number } | null = null, jSig = '';
 function openJokers() {
+  sfx.sfx('cards');
   if (jOpen || s.travel || s.result) return;
   jOpen = true; menu = null;
   jSel = s.draft ? { kind: 'draft', i: 0 } : s.jokers.length ? { kind: 'hand', i: 0 } : null;
@@ -274,6 +275,56 @@ function renderJokers() {
 $('jokerbtn').onclick = (e) => { e.stopPropagation(); if (jOpen) closeJokers(); else openJokers(); };
 $('jlay').onclick = (e) => { e.stopPropagation(); if (e.target === $('jlay')) closeJokers(); };
 
+// ---------- sound for what happens (decision 89) ----------
+/** Outcome sounds keyed by the toast's leading emoji; speech gets a Simlish voice. */
+const TOAST_FX: Record<string, string> = {
+  '💧': 'drink', '🚰': 'tap_water', '🚻': 'tap_water', '🗑️': 'rummage', '🍲': 'slurp', '🥐': 'eat', '☕': 'eat', '🍔': 'eat', '🛏️': 'sleep', '💤': 'sleep',
+  '🃏': 'joker', '🎭': 'joker', '🌑': 'joker', '💨': 'joker', '☎️': 'phone', '🧺': 'dryer', '🫣': 'hide', '🪞': 'mirror', '🤸': 'hop', '🤢': 'bad',
+  '🛒': 'shop', '🏪': 'shop', '🛋️': 'love', '😍': 'love', '🚪': 'door', '🚕': 'lift', '🙂': 'gift', '🎁': 'gift', '😤': 'no', '🙅': 'no', '🔍': 'paper', '📚': 'paper',
+  '📰': 'paper', '📌': 'paper', '👕': 'cloth', '👋': 'wake', '⏳': 'locked', '🧩': 'pickup',
+};
+function toastSound(t: { text: string; who?: { kind: 'npc' | 'hunter'; id: number }; say?: string }) {
+  const key = Object.keys(TOAST_FX).find((k) => t.text.startsWith(k));
+  if (key) sfx.sfx(TOAST_FX[key]); else if (!t.who) sfx.sfx('toast');
+  if (t.who && t.say) {
+    const words = t.say.split(/\s+/).length, syl = Math.max(2, Math.min(7, Math.round(words * 0.9)));
+    const grumpy = /😤|🙅|😠|no\b|leave me|go away|not/i.test(t.text + t.say), happy = /!|😍|🙂|♥|sure|of course|take/i.test(t.say);
+    if (t.who.kind === 'hunter') sfx.voice(92, syl, 'grumpy');
+    else { const n = s.npcs[t.who.id]; const pitch = 150 + ((n?.id ?? 0) * 37 % 9) * 14 + (n?.role === 'worker' ? -20 : 0); setTimeout(() => sfx.voice(pitch, syl, grumpy ? 'grumpy' : happy ? 'happy' : 'flat'), 60); }
+  }
+}
+/** Footsteps, doors and trips, from how you move. */
+let stepAcc = 0, lastStepAt = 0, lastPos: Pos | null = null, lastCell = '', lastTravel: unknown = null;
+function movementSound(now: number) {
+  const r = s.runner;
+  if (s.travel !== lastTravel) {
+    if (s.travel) sfx.sfx(({ walk: 'gate', subway: 'subway', lift: 'lift', van: 'van' } as const)[s.travel.mode]);
+    lastTravel = s.travel;
+  }
+  if (s.travel || s.result || !started) { lastPos = null; return; }
+  if (lastPos) stepAcc += dist(lastPos, r.pos);
+  lastPos = { ...r.pos };
+  const cell = grid(s).cellAt(r.pos) as string;
+  if (cell === 'd' && lastCell !== 'd') sfx.sfx('door', 0.15);
+  lastCell = cell;
+  if (stepAcc >= 3 && now - lastStepAt > 240 && !r.sleep && !r.hiding) {
+    stepAcc = 0; lastStepAt = now;
+    sfx.step(['P', 'B', 'f'].includes(cell) ? 'grass' : ['i', 'c', 'l', 'y', 'z', 'd'].includes(cell) ? 'floor' : 'street');
+  }
+  if (stepAcc > 6) stepAcc = 3;
+}
+/** The score follows the situation (decision 89). */
+function musicFor(): sfx.MusicState {
+  const r = s.runner, here = huntersHere(s);
+  if (s.result) return 'off';
+  if (here.some((h) => h.mode === 'chase')) return 'chase';
+  if (r.sleep) return 'sleep';
+  if (here.some((h) => h.mode === 'investigate' || h.suspicion >= 40) || s.ping.warned) return 'tension';
+  if (r.hiding || ['i', 'c', 'l', 'y', 'z'].includes(grid(s).cellAt(r.pos) as string)) return 'hidden';
+  const h = hour(s.t);
+  return h >= 21 || h < 6 ? 'night' : 'day';
+}
+
 // ---------- toasts and bubbles ----------
 const seenToast = new WeakSet<object>();
 let bubbles: Bubble[] = [];
@@ -283,6 +334,7 @@ function renderToasts(now: number) {
     if (seenToast.has(t)) continue;
     seenToast.add(t);
     if (t.who && t.say) bubbles.push({ who: t.who, say: t.say, until: now + 3200 });
+    toastSound(t);
     const el = document.createElement('div');
     el.className = 'toast';
     el.textContent = t.text;
@@ -330,7 +382,8 @@ function renderSheet() {
     b.classList.toggle('locked', !!it.locked); b.disabled = !!it.locked;
     b.onclick = (e) => {
       e.stopPropagation();
-      if (it.locked) return;
+      if (it.locked) { sfx.sfx('locked'); return; }
+      sfx.sfx('tap');
       it.run();
       if (!it.keepOpen) { menu = null; if (speed === 0) speed = 1; }
     };
@@ -346,8 +399,9 @@ function renderSheet() {
   }
   const grow = sh.dataset.title === m.title;
   sh.dataset.shape = shape; sh.dataset.title = m.title;
+  if (!grow) sfx.sfx('open');
   sh.innerHTML = `<div class="sh"><div><b>${m.title}</b>${m.sub ? `<small>${m.sub}</small>` : ''}</div><button class="x" title="Close">✕</button></div><div class="opts"></div>`;
-  (sh.querySelector('.x') as HTMLElement).onclick = (e) => { e.stopPropagation(); menu = null; };
+  (sh.querySelector('.x') as HTMLElement).onclick = (e) => { e.stopPropagation(); menu = null; sfx.sfx('close'); };
   const opts = sh.querySelector('.opts')!;
   m.items.forEach((it, i) => {
     const b = document.createElement('button');
@@ -373,11 +427,16 @@ function renderLog() {
   const sig = String(s.toasts.length) + (s.toasts[s.toasts.length - 1]?.t ?? '');
   if (l.dataset.sig === sig) return;
   l.dataset.sig = sig;
-  l.innerHTML = `<div class="logcard"><div class="maphead"><div><b>📜 What happened</b><small>⏸ Game paused</small></div><button id="logclose">✕</button></div><ol>${s.toasts.slice().reverse()
+  l.innerHTML = `<div class="logcard"><div class="maphead"><div><b>📜 What happened</b><small>⏸ Game paused</small></div><div class="sndrow"><button id="logmus">${sfx.musicOn ? '🎵' : '🎵̸'}</button><button id="logsnd">${sfx.soundOn ? '🔊' : '🔇'}</button><button id="logclose">✕</button></div></div><ol>${s.toasts.slice().reverse()
     .map((t) => `<li><time>${clock(t.t).split(' · ')[1]}</time>${t.text}</li>`).join('') || '<li>Nothing yet.</li>'}</ol></div>`;
   (l.querySelector('#logclose') as HTMLElement).onclick = (e) => { e.stopPropagation(); logOpen = false; };
+  // Music and sound toggles live here during a run (decision 89).
+  const lm = l.querySelector('#logmus') as HTMLElement, ls = l.querySelector('#logsnd') as HTMLElement;
+  lm.onclick = (e) => { e.stopPropagation(); lm.textContent = sfx.toggleMusic() ? '🎵' : '🎵̸'; lm.classList.toggle('off', !sfx.musicOn); };
+  ls.onclick = (e) => { e.stopPropagation(); ls.textContent = sfx.toggleSound() ? '🔊' : '🔇'; };
+  lm.classList.toggle('off', !sfx.musicOn);
 }
-$('logbtn').onclick = (e) => { e.stopPropagation(); logOpen = !logOpen; unread = 0; mapOpen = false; };
+$('logbtn').onclick = (e) => { e.stopPropagation(); sfx.sfx('paper'); logOpen = !logOpen; unread = 0; mapOpen = false; };
 $('log').onclick = (e) => { e.stopPropagation(); logOpen = false; };
 
 // ---------- city map ----------
@@ -437,7 +496,7 @@ function renderMap() {
   const close = m.querySelector('#mapclose') as HTMLElement | null;
   if (close) close.onclick = (e) => { e.stopPropagation(); mapOpen = false; renderMap(); };
 }
-$('mapbtn').onclick = (e) => { e.stopPropagation(); mapOpen = !mapOpen; logOpen = false; renderMap(); };
+$('mapbtn').onclick = (e) => { e.stopPropagation(); sfx.sfx('paper'); mapOpen = !mapOpen; logOpen = false; renderMap(); };
 $('zoombtn').onclick = (e) => { e.stopPropagation(); zoom = (zoom + 1) % ZOOMS.length; };
 $('citymap').onclick = (e) => { e.stopPropagation(); if (!s.travel) { mapOpen = false; renderMap(); } };
 
@@ -813,6 +872,7 @@ function renderCover() {
       <div class="ttools">
         ${introSeen ? '<button id="intro">▶ Intro</button>' : ''}
         ${tipsSeen.size ? '<button id="replay">💡 Replay tips</button>' : ''}
+        <button id="mus">${sfx.musicOn ? '🎵 Music on' : '🎵 Music off'}</button>
         <button id="snd">${sfx.soundOn ? '🔊 Sound on' : '🔇 Sound off'}</button>
       </div></div>`;
     c.onclick = (e) => { e.stopPropagation(); c.onclick = null; enter(); };
@@ -822,6 +882,8 @@ function renderCover() {
     if (rp) rp.onclick = (e) => { e.stopPropagation(); tipsSeen.clear(); tipsOff = false; saveTips(); rp.textContent = '💡 Tips on ✓'; };
     const sn = c.querySelector('#snd') as HTMLElement;
     sn.onclick = (e) => { e.stopPropagation(); sfx.unlock(); sn.textContent = sfx.toggleSound() ? '🔊 Sound on' : '🔇 Sound off'; };
+    const mu = c.querySelector('#mus') as HTMLElement;
+    mu.onclick = (e) => { e.stopPropagation(); sfx.unlock(); mu.textContent = sfx.toggleMusic() ? '🎵 Music on' : '🎵 Music off'; };
     return;
   }
   if (screen === 'brief') {
@@ -1114,6 +1176,8 @@ function pulseFx(kind: string) {
 function director(now: number) {
   const day = dayOf(s.t), chasing = huntersHere(s).some((h) => h.mode === 'chase') && !s.result;
   const p: Prev = { d: s.travel ? -1 : s.d, day, clues: s.runner.clues, wanted: s.wanted, ping: s.ping.last?.t ?? 0, log: s.log.length, chase: chasing, tick: prev?.tick ?? 0, heart: prev?.heart ?? 0 };
+  movementSound(now);
+  if (!cine && !s.result) sfx.music(musicFor(), s.wanted);
   if (!prev) { prev = p; return; }
   const o = prev;
   // Chase music: a driving bass while anyone chases you, faster per wanted star.
@@ -1152,7 +1216,7 @@ function director(now: number) {
 }
 /** How a run ends (decision 88): caught freezes on your catcher, escape pulls out to orbit, collapse fades out. */
 function ending(now: number) {
-  sfx.chase(false);
+  sfx.music('off');
   board.classList.remove('chased', 'starving');
   const res = s.result!;
   board.classList.add('ending', `end-${res.kind}`);
@@ -1235,7 +1299,7 @@ view.cam = tileToCell(s.runner.pos);
 // Test hook (headless checks and the balance bot's screenshots).
 (window as unknown as { __game: unknown }).__game = {
   get s() { return s; }, view, toScreen, tileToCell, grid: () => grid(s),
-  get tip() { return tip?.key ?? null; }, skipTips: () => { tipsOff = true; tip = null; },
+  get music() { return sfx.musicState(); }, get tip() { return tip?.key ?? null; }, skipTips: () => { tipsOff = true; tip = null; },
 };
 requestAnimationFrame(loop);
 void dist;

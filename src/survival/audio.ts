@@ -1,203 +1,287 @@
-// Synthesised sound for the entrance (decision 87): no audio files, a few WebAudio voices.
-// Browsers only allow sound after a tap, so nothing plays until unlock() runs inside one.
+// Sound (decisions 87–89): an adaptive soundtrack and every effect, synthesised with WebAudio.
+// No audio files: the whole game stays one small HTML file. Mixing: music and effects buses into a
+// compressor, a shared reverb send, music ducks under big hits. Browsers allow sound only after a tap,
+// so nothing plays until unlock() runs inside one.
 let ctx: AudioContext | null = null;
-let master: GainNode | null = null;
-let drone: { stop: () => void } | null = null;
-const KEY = 'survive.sound';
-export let soundOn = (() => { try { return localStorage.getItem(KEY) !== '0'; } catch { return true; } })();
+let master: GainNode, musicBus: GainNode, musicTone: BiquadFilterNode, duck: GainNode, sfxBus: GainNode, verb: ConvolverNode, verbIn: GainNode;
+const KEY = 'survive.sound', MKEY = 'survive.music';
+const read = (k: string) => { try { return localStorage.getItem(k) !== '0'; } catch { return true; } };
+export let soundOn = read(KEY);
+export let musicOn = read(MKEY);
+const MUSIC_VOL = 0.3, SFX_VOL = 0.85;
 
+/** A dark hall: exponentially decaying stereo noise, rendered once. */
+function impulse(c: AudioContext, secs = 2.6) {
+  const n = Math.floor(c.sampleRate * secs), b = c.createBuffer(2, n, c.sampleRate);
+  for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3.2); }
+  return b;
+}
 export function unlock() {
   if (ctx) { void ctx.resume(); return; }
   const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!AC) return;
   ctx = new AC();
-  master = ctx.createGain();
-  master.gain.value = soundOn ? 0.55 : 0;
-  const comp = ctx.createDynamicsCompressor();
-  master.connect(comp).connect(ctx.destination);
+  const c = ctx;
+  master = c.createGain(); master.gain.value = 0.8;
+  const comp = c.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.2;
+  master.connect(comp).connect(c.destination);
+  verb = c.createConvolver(); verb.buffer = impulse(c); verbIn = c.createGain(); verbIn.gain.value = 1;
+  const verbOut = c.createGain(); verbOut.gain.value = 0.32; verbIn.connect(verb).connect(verbOut).connect(master);
+  duck = c.createGain(); musicTone = c.createBiquadFilter(); musicTone.type = 'lowpass'; musicTone.frequency.value = 18000;
+  musicBus = c.createGain(); musicBus.gain.value = musicOn ? MUSIC_VOL : 0;
+  musicBus.connect(musicTone).connect(duck).connect(master);
+  sfxBus = c.createGain(); sfxBus.gain.value = soundOn ? SFX_VOL : 0; sfxBus.connect(master);
+  // Save battery: no sound and no scheduling while the tab is hidden.
+  document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) void ctx.suspend(); else void ctx.resume(); });
 }
 export function toggleSound() {
   soundOn = !soundOn;
   try { localStorage.setItem(KEY, soundOn ? '1' : '0'); } catch { /* private mode */ }
-  if (master && ctx) master.gain.setTargetAtTime(soundOn ? 0.55 : 0, ctx.currentTime, 0.05);
+  if (ctx) sfxBus.gain.setTargetAtTime(soundOn ? SFX_VOL : 0, ctx.currentTime, 0.05);
   return soundOn;
 }
-const ready = () => (ctx && master ? { c: ctx, out: master, t: ctx.currentTime } : null);
-function noise(c: AudioContext, secs: number) {
-  const b = c.createBuffer(1, Math.ceil(c.sampleRate * secs), c.sampleRate);
-  const d = b.getChannelData(0);
-  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-  const n = c.createBufferSource(); n.buffer = b; return n;
+export function toggleMusic() {
+  musicOn = !musicOn;
+  try { localStorage.setItem(MKEY, musicOn ? '1' : '0'); } catch { /* private mode */ }
+  if (ctx) musicBus.gain.setTargetAtTime(musicOn ? MUSIC_VOL : 0, ctx.currentTime, 0.3);
+  return musicOn;
+}
+type Out = { c: AudioContext; out: AudioNode; t: number };
+const ready = (wet = 0.25): Out | null => {
+  if (!ctx || !soundOn || ctx.state !== 'running') return null;
+  const g = ctx.createGain(); g.connect(sfxBus);
+  if (wet > 0) { const s = ctx.createGain(); s.gain.value = wet; g.connect(s).connect(verbIn); }
+  return { c: ctx, out: g, t: ctx.currentTime };
+};
+const rnd = (a: number, b: number) => a + Math.random() * (b - a);
+let noiseBuf: AudioBuffer | null = null;
+function noise(c: AudioContext) {
+  if (!noiseBuf) { noiseBuf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  const n = c.createBufferSource(); n.buffer = noiseBuf; n.loopStart = Math.random(); n.loop = true; return n;
 }
 const env = (g: GainNode, t: number, a: number, peak: number, rel: number) => {
-  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + rel);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + rel);
 };
+function tone(o: Out, at: number, f: number, type: OscillatorType, peak: number, a: number, rel: number, glide?: number) {
+  const { c, out } = o, osc = c.createOscillator(), g = c.createGain();
+  osc.type = type; osc.frequency.setValueAtTime(f, at); if (glide) osc.frequency.exponentialRampToValueAtTime(glide, at + a + rel);
+  env(g, at, a, peak, rel); osc.connect(g).connect(out); osc.start(at); osc.stop(at + a + rel + 0.05);
+}
+/** Filtered noise burst. */
+function hiss(o: Out, at: number, type: BiquadFilterType, f: number, q: number, peak: number, a: number, rel: number, f2?: number) {
+  const { c, out } = o, n = noise(c), fl = c.createBiquadFilter(), g = c.createGain();
+  fl.type = type; fl.frequency.setValueAtTime(f, at); fl.Q.value = q; if (f2) fl.frequency.exponentialRampToValueAtTime(f2, at + a + rel);
+  env(g, at, a, peak, rel); n.connect(fl).connect(g).connect(out); n.start(at); n.stop(at + a + rel + 0.05);
+}
+const duckMusic = (depth = 0.35, secs = 0.9) => { if (!ctx) return; const t = ctx.currentTime; duck.gain.cancelScheduledValues(t); duck.gain.setTargetAtTime(depth, t, 0.02); duck.gain.setTargetAtTime(1, t + 0.15, secs / 3); };
 
-/** Cinematic hit: a sub drop and a burst of filtered noise. */
+// ---------- cinematic cues ----------
 export function boom(size = 1) {
-  const a = ready(); if (!a) return;
-  const { c, out, t } = a;
-  const o = c.createOscillator(), g = c.createGain();
-  o.type = 'sine'; o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(32, t + 0.9);
-  env(g, t, 0.01, 0.9 * size, 1.1); o.connect(g).connect(out); o.start(t); o.stop(t + 1.3);
-  const n = noise(c, 0.6), f = c.createBiquadFilter(), ng = c.createGain();
-  f.type = 'lowpass'; f.frequency.setValueAtTime(2400, t); f.frequency.exponentialRampToValueAtTime(120, t + 0.5);
-  env(ng, t, 0.005, 0.45 * size, 0.5); n.connect(f).connect(ng).connect(out); n.start(t);
+  const o = ready(0.35); if (!o) return;
+  duckMusic(0.4);
+  tone(o, o.t, 110, 'sine', 0.9 * size, 0.008, 1.1, 30);
+  hiss(o, o.t, 'lowpass', 2400, 0.7, 0.45 * size, 0.004, 0.5, 120);
 }
-/** Short digital blip (typing, UI). */
-export function tick(pitch = 1) {
-  const a = ready(); if (!a) return;
-  const { c, out, t } = a;
-  const o = c.createOscillator(), g = c.createGain();
-  o.type = 'square'; o.frequency.value = 1400 * pitch + Math.random() * 300;
-  env(g, t, 0.002, 0.05, 0.03); o.connect(g).connect(out); o.start(t); o.stop(t + 0.06);
-}
-/** Glitch burst: crackle of bandpassed noise. */
+export function tick(pitch = 1) { const o = ready(0.05); if (o) tone(o, o.t, 1400 * pitch + rnd(0, 300), 'square', 0.045, 0.002, 0.03); }
 export function glitch() {
-  const a = ready(); if (!a) return;
-  const { c, out, t } = a;
-  const n = noise(c, 0.25), f = c.createBiquadFilter(), g = c.createGain();
-  f.type = 'bandpass'; f.frequency.value = 900 + Math.random() * 2500; f.Q.value = 3;
-  g.gain.setValueAtTime(0.0001, t);
-  for (let i = 0; i < 6; i++) g.gain.setValueAtTime(i % 2 ? 0.0001 : 0.35, t + i * 0.03);
-  g.gain.setValueAtTime(0.0001, t + 0.2);
-  n.connect(f).connect(g).connect(out); n.start(t);
+  const o = ready(0.15); if (!o) return;
+  for (let i = 0; i < 5; i++) hiss(o, o.t + i * 0.035, 'bandpass', rnd(700, 3500), 4, 0.3, 0.002, 0.025);
+  tone(o, o.t, rnd(80, 160), 'square', 0.08, 0.002, 0.12);
 }
-/** Alarm: two-tone siren swell. */
 export function alarm() {
-  const a = ready(); if (!a) return;
-  const { c, out, t } = a;
-  const o = c.createOscillator(), g = c.createGain();
-  o.type = 'sawtooth';
-  for (let i = 0; i < 4; i++) { o.frequency.setValueAtTime(660, t + i * 0.36); o.frequency.setValueAtTime(880, t + i * 0.36 + 0.18); }
-  const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1800;
-  env(g, t, 0.05, 0.12, 1.4); o.connect(f).connect(g).connect(out); o.start(t); o.stop(t + 1.5);
+  const o = ready(0.3); if (!o) return;
+  for (let i = 0; i < 4; i++) { tone(o, o.t + i * 0.36, 660, 'sawtooth', 0.07, 0.02, 0.16); tone(o, o.t + i * 0.36 + 0.18, 880, 'sawtooth', 0.07, 0.02, 0.16); }
 }
-/** A low heartbeat thump (two beats). */
-export function heartbeat() {
-  const a = ready(); if (!a) return;
-  const { c, out, t } = a;
-  for (const [dt, v] of [[0, 0.8], [0.22, 0.55]] as const) {
-    const o = c.createOscillator(), g = c.createGain();
-    o.type = 'sine'; o.frequency.setValueAtTime(70, t + dt); o.frequency.exponentialRampToValueAtTime(40, t + dt + 0.15);
-    env(g, t + dt, 0.01, v, 0.18); o.connect(g).connect(out); o.start(t + dt); o.stop(t + dt + 0.3);
-  }
+export function heartbeat(v = 1) {
+  const o = ready(0.05); if (!o) return;
+  tone(o, o.t, 70, 'sine', 0.8 * v, 0.01, 0.18, 40); tone(o, o.t + 0.22, 66, 'sine', 0.55 * v, 0.01, 0.18, 38);
 }
-/** Rising tone while you hold a button; returns a stop function. */
 export function riser(secs: number) {
-  const a = ready(); if (!a) return () => {};
-  const { c, out, t } = a;
-  const o = c.createOscillator(), o2 = c.createOscillator(), g = c.createGain(), f = c.createBiquadFilter();
-  o.type = 'sawtooth'; o2.type = 'sawtooth'; o2.detune.value = 14;
-  o.frequency.setValueAtTime(90, t); o.frequency.exponentialRampToValueAtTime(420, t + secs);
-  o2.frequency.setValueAtTime(90, t); o2.frequency.exponentialRampToValueAtTime(420, t + secs);
+  const o = ready(0.3); if (!o) return () => {};
+  const { c, out, t } = o, f = c.createBiquadFilter(), g = c.createGain();
+  const os = [0, 14].map((d) => { const x = c.createOscillator(); x.type = 'sawtooth'; x.detune.value = d; x.frequency.setValueAtTime(90, t); x.frequency.exponentialRampToValueAtTime(420, t + secs); x.connect(f); x.start(t); return x; });
   f.type = 'lowpass'; f.frequency.setValueAtTime(300, t); f.frequency.exponentialRampToValueAtTime(4000, t + secs);
-  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.16, t + secs);
-  o.connect(f); o2.connect(f); f.connect(g).connect(out); o.start(t); o2.start(t);
-  return () => { const n = c.currentTime; g.gain.cancelScheduledValues(n); g.gain.setTargetAtTime(0.0001, n, 0.04); o.stop(n + 0.3); o2.stop(n + 0.3); };
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.16, t + secs); f.connect(g).connect(out);
+  return () => { const n = c.currentTime; g.gain.cancelScheduledValues(n); g.gain.setTargetAtTime(0.0001, n, 0.04); os.forEach((x) => x.stop(n + 0.3)); };
 }
-/** Whoosh for big camera moves. */
-export function whoosh(secs = 1.6) {
-  const a = ready(); if (!a) return;
-  const { c, out, t } = a;
-  const n = noise(c, secs), f = c.createBiquadFilter(), g = c.createGain();
-  f.type = 'bandpass'; f.Q.value = 1.2; f.frequency.setValueAtTime(200, t); f.frequency.exponentialRampToValueAtTime(2600, t + secs * 0.7);
-  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.3, t + secs * 0.6); g.gain.exponentialRampToValueAtTime(0.0001, t + secs);
-  n.connect(f).connect(g).connect(out); n.start(t);
-}
-/** The menu drone: a dark detuned pad with a slow filter sweep. */
-export function startDrone() {
-  const a = ready(); if (!a || drone) return;
-  const { c, out, t } = a;
-  const g = c.createGain(), f = c.createBiquadFilter(), lfo = c.createOscillator(), lg = c.createGain();
-  f.type = 'lowpass'; f.frequency.value = 420; f.Q.value = 6;
-  lfo.frequency.value = 0.07; lg.gain.value = 260; lfo.connect(lg).connect(f.frequency);
-  const os = [55, 55.4, 82.4, 110.2].map((fr, i) => { const o = c.createOscillator(); o.type = i < 2 ? 'sawtooth' : 'triangle'; o.frequency.value = fr; o.connect(f); o.start(t); return o; });
-  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.14, t + 3);
-  f.connect(g).connect(out); lfo.start(t);
-  drone = { stop: () => { const n = c.currentTime; g.gain.cancelScheduledValues(n); g.gain.setTargetAtTime(0.0001, n, 0.4); [...os, lfo].forEach((o) => o.stop(n + 2)); drone = null; } };
-}
-export const stopDrone = () => drone?.stop();
-export const buzz = (ms: number | number[]) => { try { if (soundOn) navigator.vibrate?.(ms); } catch { /* no haptics */ } };
-
-// ---------- in-run and ending cues (decision 88) ----------
-const tone = (c: AudioContext, out: AudioNode, t: number, f: number, type: OscillatorType, peak: number, a: number, rel: number) => {
-  const o = c.createOscillator(), g = c.createGain();
-  o.type = type; o.frequency.value = f; env(g, t, a, peak, rel); o.connect(g).connect(out); o.start(t); o.stop(t + a + rel + 0.05);
-};
-/** Spotted: a stab and a hit. */
+export function whoosh(secs = 1.6) { const o = ready(0.3); if (o) hiss(o, o.t, 'bandpass', 200, 1.2, 0.3, secs * 0.6, secs * 0.4, 2600); }
 export function sting() {
-  const a = ready(); if (!a) return;
-  const { c, out, t } = a;
-  for (const f of [233, 311, 466]) tone(c, out, t, f, 'sawtooth', 0.08, 0.005, 0.5);
+  const o = ready(0.35); if (!o) return;
+  for (const f of [233, 311, 466]) tone(o, o.t, f, 'sawtooth', 0.07, 0.005, 0.6);
   boom(0.7);
 }
-/** A bright chime: up arpeggio (clue, unlock). */
-export function chime(steps = [784, 988, 1175, 1568]) {
-  const a = ready(); if (!a) return;
-  const { c, out, t } = a;
-  steps.forEach((f, i) => tone(c, out, t + i * 0.07, f, 'triangle', 0.16, 0.005, 0.6));
-}
-/** Relief: a falling, softening pad (you lost them). */
-export function relief() {
-  const a = ready(); if (!a) return;
-  const { c, out, t } = a;
-  const o = c.createOscillator(), g = c.createGain(), f = c.createBiquadFilter();
-  o.type = 'sawtooth'; o.frequency.setValueAtTime(330, t); o.frequency.exponentialRampToValueAtTime(220, t + 0.8);
-  f.type = 'lowpass'; f.frequency.setValueAtTime(2200, t); f.frequency.exponentialRampToValueAtTime(300, t + 1);
-  env(g, t, 0.02, 0.12, 1); o.connect(f).connect(g).connect(out); o.start(t); o.stop(t + 1.1);
-}
-/** Ping: a radar sweep. */
-export function radar() {
-  const a = ready(); if (!a) return;
-  const { c, out, t } = a;
-  for (let i = 0; i < 3; i++) tone(c, out, t + i * 0.32, 1250 - i * 120, 'sine', 0.16 - i * 0.04, 0.003, 0.28);
-}
-/** Clock tick for countdowns. */
-export function clock() {
-  const a = ready(); if (!a) return;
-  const { c, out, t } = a;
-  tone(c, out, t, 2100, 'square', 0.025, 0.001, 0.02);
-}
-/** Wanted star: a metallic slam. */
-export function slam() {
-  const a = ready(); if (!a) return;
-  const { c, out, t } = a;
-  for (const f of [180, 271, 397]) tone(c, out, t, f, 'square', 0.05, 0.002, 0.35);
-  boom(0.5);
-}
-/** Win: a rising major chord. */
-export function triumph() {
-  const a = ready(); if (!a) return;
-  const { c, out, t } = a;
-  [262, 330, 392, 523, 659].forEach((f, i) => tone(c, out, t + i * 0.09, f, i % 2 ? 'triangle' : 'sawtooth', 0.07, 0.05, 2.2));
-}
-/** Collapse: a heartbeat that slows and stops. */
+export function chime(steps = [784, 988, 1175, 1568]) { const o = ready(0.45); if (o) steps.forEach((f, i) => { tone(o, o.t + i * 0.07, f, 'triangle', 0.14, 0.004, 0.7); tone(o, o.t + i * 0.07, f * 2, 'sine', 0.03, 0.004, 0.4); }); }
+export function relief() { const o = ready(0.4); if (o) { tone(o, o.t, 440, 'triangle', 0.1, 0.03, 1.1, 294); tone(o, o.t + 0.1, 330, 'triangle', 0.08, 0.03, 1.1, 220); } }
+export function radar() { const o = ready(0.5); if (o) for (let i = 0; i < 3; i++) tone(o, o.t + i * 0.32, 1250 - i * 120, 'sine', 0.15 - i * 0.04, 0.003, 0.3); }
+export function clock() { const o = ready(0); if (o) tone(o, o.t, 2100, 'square', 0.022, 0.001, 0.02); }
+export function slam() { const o = ready(0.3); if (!o) return; for (const f of [180, 271, 397]) tone(o, o.t, f, 'square', 0.045, 0.002, 0.35); boom(0.5); }
+export function triumph() { const o = ready(0.5); if (o) [262, 330, 392, 523, 659].forEach((f, i) => tone(o, o.t + i * 0.09, f, i % 2 ? 'triangle' : 'sawtooth', 0.06, 0.05, 2.2)); }
 export function flatline() {
-  const a = ready(); if (!a) return;
-  [0, 0.9, 2.1, 3.8].forEach((d, i) => setTimeout(() => { if (ctx) heartbeatSoft(1 - i * 0.22); }, d * 1000));
-  setTimeout(() => { const b = ready(); if (b) tone(b.c, b.out, b.t, 880, 'sine', 0.05, 0.05, 1.6); }, 4600);
+  [0, 0.9, 2.1, 3.8].forEach((d, i) => setTimeout(() => heartbeat(1 - i * 0.22), d * 1000));
+  setTimeout(() => { const o = ready(0.4); if (o) tone(o, o.t, 880, 'sine', 0.05, 0.05, 1.6); }, 4600);
 }
-function heartbeatSoft(v: number) {
-  const a = ready(); if (!a) return;
-  const { c, out, t } = a;
-  const o = c.createOscillator(), g = c.createGain();
-  o.type = 'sine'; o.frequency.setValueAtTime(62, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.15);
-  env(g, t, 0.01, 0.7 * v, 0.2); o.connect(g).connect(out); o.start(t); o.stop(t + 0.3);
+export const buzz = (ms: number | number[]) => { try { if (soundOn) navigator.vibrate?.(ms); } catch { /* no haptics */ } };
+
+// ---------- effects for everything you do (decision 89) ----------
+type Fx = (o: Out) => void;
+const FX: Record<string, Fx> = {
+  // UI
+  tap: (o) => { tone(o, o.t, 1800, 'sine', 0.05, 0.001, 0.04, 1400); hiss(o, o.t, 'highpass', 5000, 0.7, 0.03, 0.001, 0.02); },
+  open: (o) => { tone(o, o.t, 520, 'triangle', 0.06, 0.004, 0.09, 780); tone(o, o.t + 0.05, 1040, 'sine', 0.03, 0.002, 0.08); },
+  close: (o) => tone(o, o.t, 700, 'triangle', 0.05, 0.004, 0.08, 420),
+  locked: (o) => { tone(o, o.t, 180, 'square', 0.04, 0.002, 0.07); tone(o, o.t + 0.08, 150, 'square', 0.04, 0.002, 0.09); },
+  paper: (o) => { hiss(o, o.t, 'bandpass', 3000, 0.8, 0.12, 0.01, 0.12, 1800); hiss(o, o.t + 0.1, 'bandpass', 2400, 0.8, 0.08, 0.01, 0.1); },
+  cards: (o) => { for (let i = 0; i < 3; i++) hiss(o, o.t + i * 0.05, 'highpass', 3500, 0.7, 0.12, 0.002, 0.05); },
+  toast: (o) => tone(o, o.t, 1320, 'sine', 0.025, 0.003, 0.12),
+  speed: (o) => tone(o, o.t, 900, 'triangle', 0.04, 0.002, 0.06),
+  // Body and places
+  drink: (o) => { hiss(o, o.t, 'bandpass', 900, 3, 0.12, 0.05, 0.5, 500); for (let i = 0; i < 3; i++) tone(o, o.t + 0.15 + i * 0.22, rnd(180, 230), 'sine', 0.12, 0.005, 0.08, 120); },
+  tap_water: (o) => { tone(o, o.t, 2400, 'square', 0.02, 0.001, 0.05, 1600); hiss(o, o.t + 0.05, 'bandpass', 1400, 1.5, 0.14, 0.08, 0.7, 900); },
+  eat: (o) => { for (let i = 0; i < 4; i++) hiss(o, o.t + i * 0.13 + rnd(0, 0.03), 'bandpass', rnd(1500, 2600), 2, 0.2, 0.002, 0.06); },
+  slurp: (o) => { hiss(o, o.t, 'bandpass', 700, 4, 0.12, 0.08, 0.35, 1500); tone(o, o.t + 0.4, 200, 'sine', 0.08, 0.01, 0.1, 140); },
+  rummage: (o) => { tone(o, o.t, 95, 'square', 0.1, 0.002, 0.18, 70); for (let i = 0; i < 6; i++) hiss(o, o.t + 0.1 + i * 0.09 + rnd(0, 0.04), 'bandpass', rnd(600, 2200), 2, 0.16, 0.003, 0.07); },
+  lid: (o) => { tone(o, o.t, 120, 'square', 0.14, 0.002, 0.2, 80); hiss(o, o.t, 'lowpass', 900, 1, 0.25, 0.002, 0.18); },
+  cloth: (o) => { for (let i = 0; i < 3; i++) hiss(o, o.t + i * 0.12, 'bandpass', rnd(2000, 4000), 1, 0.13, 0.04, 0.12); },
+  mirror: (o) => { FX.cloth(o); tone(o, o.t + 0.35, 1568, 'sine', 0.05, 0.003, 0.5); tone(o, o.t + 0.42, 2093, 'sine', 0.04, 0.003, 0.6); },
+  sleep: (o) => { tone(o, o.t, 392, 'sine', 0.06, 0.3, 1.2, 330); tone(o, o.t + 0.25, 294, 'sine', 0.05, 0.3, 1.4, 262); },
+  wake: (o) => { tone(o, o.t, 330, 'triangle', 0.06, 0.05, 0.3, 440); tone(o, o.t + 0.15, 494, 'triangle', 0.05, 0.05, 0.4); },
+  door: (o) => { tone(o, o.t, rnd(240, 300), 'sawtooth', 0.025, 0.08, 0.25, 180); tone(o, o.t + 0.28, 90, 'square', 0.08, 0.002, 0.12, 60); },
+  hop: (o) => { hiss(o, o.t, 'bandpass', 600, 1, 0.2, 0.08, 0.25, 2200); tone(o, o.t + 0.32, 140, 'square', 0.1, 0.002, 0.1, 90); hiss(o, o.t + 0.32, 'lowpass', 600, 1, 0.2, 0.002, 0.08); },
+  hide: (o) => { FX.rummage(o); tone(o, o.t + 0.6, 110, 'square', 0.16, 0.002, 0.25, 70); },
+  phone: (o) => { [[697, 1209], [770, 1336], [852, 1477], [941, 1336]].forEach(([a, b], i) => { tone(o, o.t + i * 0.13, a, 'sine', 0.05, 0.003, 0.09); tone(o, o.t + i * 0.13, b, 'sine', 0.05, 0.003, 0.09); }); tone(o, o.t + 0.7, 425, 'sine', 0.05, 0.01, 0.5); },
+  board: (o) => FX.paper(o),
+  shop: (o) => { tone(o, o.t, 2637, 'sine', 0.06, 0.002, 0.5); tone(o, o.t + 0.12, 3136, 'sine', 0.05, 0.002, 0.6); },
+  dryer: (o) => { tone(o, o.t, 55, 'sawtooth', 0.06, 0.2, 0.9); hiss(o, o.t, 'lowpass', 400, 1, 0.12, 0.2, 0.8); tone(o, o.t + 1.1, 150, 'square', 0.1, 0.002, 0.15, 90); },
+  news: (o) => FX.paper(o),
+  coin: (o) => { tone(o, o.t, 988, 'square', 0.05, 0.002, 0.08); tone(o, o.t + 0.08, 1319, 'square', 0.05, 0.002, 0.3); },
+  gift: (o) => { tone(o, o.t, 659, 'triangle', 0.08, 0.004, 0.25); tone(o, o.t + 0.1, 880, 'triangle', 0.08, 0.004, 0.4); tone(o, o.t + 0.2, 1319, 'sine', 0.04, 0.004, 0.5); },
+  no: (o) => { tone(o, o.t, 330, 'triangle', 0.07, 0.004, 0.15, 260); tone(o, o.t + 0.14, 247, 'triangle', 0.07, 0.004, 0.25, 196); },
+  bad: (o) => { tone(o, o.t, 160, 'sawtooth', 0.06, 0.01, 0.35, 90); hiss(o, o.t, 'lowpass', 500, 1, 0.08, 0.01, 0.3); },
+  love: (o) => { [523, 659, 784].forEach((f, i) => tone(o, o.t + i * 0.08, f, 'triangle', 0.07, 0.004, 0.5)); },
+  pickup: (o) => chimeAt(o),
+  joker: (o) => { FX.cards(o); tone(o, o.t + 0.1, 523, 'triangle', 0.08, 0.004, 0.4, 1047); },
+  // Travel
+  gate: (o) => { hiss(o, o.t, 'bandpass', 300, 1, 0.2, 0.4, 0.6, 1400); },
+  subway: (o) => { tone(o, o.t, 659, 'sine', 0.07, 0.01, 0.25); tone(o, o.t + 0.25, 523, 'sine', 0.07, 0.01, 0.35); tone(o, o.t + 0.5, 48, 'sawtooth', 0.12, 0.4, 1.6); hiss(o, o.t + 0.5, 'lowpass', 300, 1, 0.25, 0.4, 1.6, 900); for (let i = 0; i < 4; i++) tone(o, o.t + 0.9 + i * 0.32, 70, 'square', 0.06, 0.002, 0.06); },
+  lift: (o) => { tone(o, o.t, 140, 'square', 0.08, 0.002, 0.1); tone(o, o.t + 0.3, 50, 'sawtooth', 0.1, 0.3, 1.2, 85); hiss(o, o.t + 0.3, 'lowpass', 500, 1, 0.12, 0.3, 1.2); },
+  van: (o) => { tone(o, o.t, 95, 'square', 0.16, 0.002, 0.2, 60); hiss(o, o.t, 'lowpass', 800, 1, 0.3, 0.002, 0.2); tone(o, o.t + 0.4, 45, 'sawtooth', 0.12, 0.4, 1.4, 70); },
+};
+function chimeAt(o: Out) { [784, 988, 1175, 1568].forEach((f, i) => tone(o, o.t + i * 0.07, f, 'triangle', 0.13, 0.004, 0.7)); }
+/** Play a named effect, with a little random variation so repeats never sound identical. */
+export function sfx(name: string, wet = 0.2) { const f = FX[name] as Fx | undefined; if (!f) return; const o = ready(wet); if (o) f(o); }
+
+/** Footsteps: a soft click whose colour follows the ground (street, grass, indoors). */
+export function step(ground: 'street' | 'grass' | 'floor') {
+  const o = ready(0.05); if (!o) return;
+  if (ground === 'grass') hiss(o, o.t, 'lowpass', rnd(900, 1300), 0.7, 0.07, 0.004, 0.07);
+  else if (ground === 'floor') { hiss(o, o.t, 'bandpass', rnd(2200, 2800), 2, 0.06, 0.002, 0.04); tone(o, o.t, rnd(160, 200), 'sine', 0.04, 0.002, 0.04); }
+  else { hiss(o, o.t, 'bandpass', rnd(1100, 1600), 1.2, 0.07, 0.002, 0.05); tone(o, o.t, rnd(90, 120), 'sine', 0.05, 0.002, 0.05); }
 }
-/** Chase pulse: a driving bass on every beat while you're chased; faster with wanted stars. */
-let chaseTimer = 0;
-export function chase(on: boolean, bpm = 140) {
-  if (!on) { clearInterval(chaseTimer); chaseTimer = 0; return; }
-  if (chaseTimer) return;
-  let n = 0;
-  chaseTimer = window.setInterval(() => {
-    const a = ready(); if (!a) return;
-    const { c, out, t } = a;
-    const o = c.createOscillator(), g = c.createGain(), f = c.createBiquadFilter();
-    o.type = 'sawtooth'; o.frequency.value = [55, 55, 65.4, 49][n++ % 4];
-    f.type = 'lowpass'; f.frequency.value = 500;
-    env(g, t, 0.005, 0.18, 0.16); o.connect(f).connect(g).connect(out); o.start(t); o.stop(t + 0.22);
-    if (n % 2 === 0) tone(c, out, t, 2600, 'square', 0.012, 0.001, 0.03);
-  }, 60000 / bpm / 2);
+
+/** Simlish: a voice babbling a few vowel syllables (source + two formant filters). */
+const VOWELS = [[730, 1090], [530, 1840], [270, 2290], [570, 840], [300, 870]];
+export function voice(pitch: number, syllables: number, mood: 'happy' | 'flat' | 'grumpy' = 'flat') {
+  const o = ready(0.12); if (!o) return;
+  const { c, out } = o;
+  let t = o.t;
+  for (let i = 0; i < syllables; i++) {
+    const len = rnd(0.07, 0.13), [f1, f2] = VOWELS[Math.floor(Math.random() * VOWELS.length)];
+    const src = c.createOscillator(); src.type = 'sawtooth';
+    const p = pitch * (mood === 'happy' ? 1 + i * 0.03 : mood === 'grumpy' ? 1 - i * 0.03 : 1) * rnd(0.94, 1.08);
+    src.frequency.setValueAtTime(p, t); src.frequency.linearRampToValueAtTime(p * (i === syllables - 1 && mood === 'happy' ? 1.25 : 0.92), t + len);
+    const g = c.createGain(); env(g, t, 0.012, 0.11, len);
+    for (const [f, q, v] of [[f1, 6, 1], [f2, 9, 0.6]] as const) { const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = q; const vg = c.createGain(); vg.gain.value = v; src.connect(bp).connect(vg).connect(g); }
+    g.connect(out); src.start(t); src.stop(t + len + 0.05);
+    t += len + rnd(0.015, 0.05);
+  }
+}
+
+// ---------- adaptive soundtrack (decision 89) ----------
+/**
+ * One piece in D minor at 96 bpm, built from layers that fade in and out with the situation:
+ * pad, bass, plucked arpeggio, bell motif, hats, drums and a driving chase layer.
+ * Calm play walks i–VI–III–VII; tension and chases flip to a darker i–♭II.
+ */
+export type MusicState = 'off' | 'menu' | 'day' | 'night' | 'tension' | 'chase' | 'hidden' | 'sleep';
+const MIX: Record<MusicState, Record<'pad' | 'bass' | 'arp' | 'bell' | 'hat' | 'drums' | 'drive', number>> = {
+  off: { pad: 0, bass: 0, arp: 0, bell: 0, hat: 0, drums: 0, drive: 0 },
+  menu: { pad: 1, bass: 0.5, arp: 0.35, bell: 0.4, hat: 0, drums: 0, drive: 0 },
+  day: { pad: 0.7, bass: 0.6, arp: 0.6, bell: 0.45, hat: 0.35, drums: 0, drive: 0 },
+  night: { pad: 0.9, bass: 0.45, arp: 0.35, bell: 0.25, hat: 0.12, drums: 0, drive: 0 },
+  tension: { pad: 0.7, bass: 0.8, arp: 0.5, bell: 0, hat: 0.7, drums: 0.35, drive: 0 },
+  chase: { pad: 0.45, bass: 0.6, arp: 0.5, bell: 0, hat: 1, drums: 1, drive: 1 },
+  hidden: { pad: 0.9, bass: 0.5, arp: 0.3, bell: 0.2, hat: 0, drums: 0, drive: 0 },
+  sleep: { pad: 0.8, bass: 0.2, arp: 0, bell: 0.3, hat: 0, drums: 0, drive: 0 },
+};
+const BPM = 96, STEP = 60 / BPM / 4;
+const midi = (n: number) => 440 * Math.pow(2, (n - 69) / 12);
+// Chords as MIDI notes (root first). Calm: Dm Bb F C. Dark: Dm Eb Dm Eb.
+const CALM = [[50, 53, 57, 62], [46, 50, 53, 58], [53, 57, 60, 65], [48, 52, 55, 60]];
+const DARK = [[50, 53, 57, 62], [51, 55, 58, 63], [50, 53, 57, 62], [51, 55, 58, 63]];
+const MOTIF = [74, -1, 72, 69, -1, 70, 69, 65, -1, -1, 67, -1, 69, -1, -1, -1];
+let state: MusicState = 'off', layers: Record<string, GainNode> | null = null, timer = 0, nextT = 0, stepN = 0;
+let intensity = 0;
+export const musicState = () => state;
+function ensureLayers(c: AudioContext) {
+  if (layers) return layers;
+  const L: Record<string, GainNode> = {};
+  for (const k of Object.keys(MIX.off)) {
+    const g = c.createGain(); g.gain.value = 0; g.connect(musicBus);
+    const s = c.createGain(); s.gain.value = k === 'pad' || k === 'bell' ? 0.6 : 0.2; g.connect(s).connect(verbIn);
+    L[k] = g;
+  }
+  layers = L;
+  return L;
+}
+export function music(next: MusicState, wanted = 0) {
+  intensity = wanted;
+  if (!ctx) { state = next; return; }
+  const c = ctx, L = ensureLayers(c);
+  if (next === state && timer) return;
+  const fade = next === 'chase' ? 0.15 : state === 'chase' ? 2.5 : 1.4;
+  for (const [k, v] of Object.entries(MIX[next])) L[k].gain.setTargetAtTime(v, c.currentTime, fade / 3);
+  // Hidden (a dumpster, indoors) and asleep: the score is muffled.
+  musicTone.frequency.setTargetAtTime(next === 'hidden' || next === 'sleep' ? 700 : 18000, c.currentTime, 0.4);
+  state = next;
+  if (next !== 'off' && !timer) { nextT = c.currentTime + 0.1; timer = window.setInterval(schedule, 25); }
+  if (next === 'off' && timer) setTimeout(() => { if (state === 'off' && timer) { clearInterval(timer); timer = 0; } }, 3000);
+}
+export const startDrone = () => music('menu');
+export const stopDrone = () => music('off');
+/** Kept for older calls: chases are part of the score now. */
+export const chase = (_on: boolean, _bpm?: number) => {};
+function schedule() {
+  if (!ctx || !layers || ctx.state !== 'running') return;
+  // Music off: keep time, schedule nothing (battery).
+  if (!musicOn) { nextT = Math.max(nextT, ctx.currentTime + 0.1); return; }
+  while (nextT < ctx.currentTime + 0.12) { play(stepN, nextT); stepN = (stepN + 1) % 256; nextT += STEP; }
+}
+function play(n: number, t: number) {
+  const c = ctx!, L = layers!, s16 = n % 16, bar = Math.floor(n / 16) % 4;
+  const dark = state === 'tension' || state === 'chase';
+  const ch = (dark ? DARK : CALM)[bar];
+  const on = (k: string) => L[k].gain.value > 0.01 || MIX[state][k as keyof typeof MIX.off] > 0;
+  const voiceTo = (layer: string, f: number, type: OscillatorType, peak: number, a: number, rel: number, cutoff = 4000, det = 0) => {
+    const o = c.createOscillator(), g = c.createGain(), fl = c.createBiquadFilter();
+    o.type = type; o.frequency.value = f; o.detune.value = det; fl.type = 'lowpass'; fl.frequency.setValueAtTime(cutoff, t); fl.frequency.exponentialRampToValueAtTime(Math.max(200, cutoff * 0.25), t + a + rel);
+    env(g, t, a, peak, rel); o.connect(fl).connect(g).connect(L[layer]); o.start(t); o.stop(t + a + rel + 0.1);
+  };
+  // Pad: a wide detuned chord every bar.
+  if (s16 === 0 && on('pad')) for (const m of ch.slice(1)) for (const d of [-9, 9]) voiceTo('pad', midi(m), 'sawtooth', 0.035, 0.9, 2.2, 1100, d);
+  // Bass: roots on the beat; a little push before the next bar.
+  if (on('bass') && (s16 % 4 === 0 || s16 === 14)) voiceTo('bass', midi(ch[0] - 12), 'triangle', 0.22, 0.01, s16 === 14 ? 0.12 : 0.32, 600);
+  // Arpeggio: chord tones in eighths, one octave up.
+  if (on('arp') && s16 % 2 === 0) voiceTo('arp', midi(ch[(s16 / 2) % 4] + 12), 'square', 0.03, 0.004, 0.18, 2400);
+  // Bell motif over the calm progression, once every 2 bars.
+  if (on('bell') && !dark && Math.floor(n / 16) % 2 === 0) { const m = MOTIF[s16]; if (m > 0) { voiceTo('bell', midi(m), 'sine', 0.06, 0.004, 0.9, 6000); voiceTo('bell', midi(m + 19), 'sine', 0.012, 0.004, 0.5, 8000); } }
+  // Hats: offbeats when calm, sixteenths when it's tense.
+  if (on('hat') && (dark || s16 % 4 === 2)) { const nn = noise(c), hp = c.createBiquadFilter(), g = c.createGain(); hp.type = 'highpass'; hp.frequency.value = 7000; env(g, t, 0.001, s16 % 4 === 2 ? 0.06 : 0.025, 0.035); nn.connect(hp).connect(g).connect(L.hat); nn.start(t); nn.stop(t + 0.06); }
+  // Drums: kick on 1 and the "and" of 2, snare on 2 and 4.
+  if (on('drums') && [0, 6, 8].includes(s16)) { const o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.12); env(g, t, 0.002, 0.5, 0.2); o.connect(g).connect(L.drums); o.start(t); o.stop(t + 0.3); }
+  if (on('drums') && (s16 === 4 || s16 === 12)) { const nn = noise(c), bp = c.createBiquadFilter(), g = c.createGain(); bp.type = 'bandpass'; bp.frequency.value = 1800; bp.Q.value = 0.8; env(g, t, 0.002, 0.18, 0.14); nn.connect(bp).connect(g).connect(L.drums); nn.start(t); nn.stop(t + 0.2); }
+  // Drive: a gritty sixteenth bass ostinato and stabs, tighter with each wanted star.
+  if (state === 'chase') {
+    voiceTo('drive', midi(ch[0] - 12 + (s16 % 8 === 7 ? 1 : 0)), 'sawtooth', 0.09, 0.003, 0.08 - Math.min(0.03, intensity * 0.01), 900 + intensity * 300);
+    if (s16 === 0 || s16 === 10) for (const m of ch.slice(1, 3)) voiceTo('drive', midi(m + 12), 'sawtooth', 0.03, 0.003, 0.15, 3000);
+  }
 }
