@@ -1,0 +1,299 @@
+// The app's screen logic (src/game/game.ts) without React: the same flow the browser build's ui.ts runs.
+import { beforeEach, describe, expect, it } from 'vitest';
+import { CINE, DEPLOY, Game, Store, TIPS, ZOOMS } from '../src/game/game';
+import { setAudioPlatform } from '../../src/survival/audio';
+import { MIN_PER_SEC, START, newSim } from '../../src/survival/sim';
+import { NONE, colorMatrix, cssFilter, filterTarget, isNone, stepFilter } from '../src/ui/canvasFilter';
+
+const buzzes: (number | number[])[] = [];
+setAudioPlatform({ makeContext: () => null, load: () => null, save: () => {}, vibrate: (p) => { buzzes.push(p); }, onHidden: () => {} });
+
+/** A clock you advance by hand; timers fire in order. */
+class FakeClock {
+  t = 1000;
+  private q: { at: number; f: () => void }[] = [];
+  now = () => this.t;
+  setTimeout = (f: () => void, ms: number) => { this.q.push({ at: this.t + ms, f }); this.q.sort((a, b) => a.at - b.at); };
+  advance(ms: number, g?: Game, fps = 60) {
+    const end = this.t + ms;
+    while (this.t < end) {
+      this.t = Math.min(end, this.t + 1000 / fps);
+      while (this.q.length && this.q[0].at <= this.t) this.q.shift()!.f();
+      g?.frame(this.t);
+    }
+  }
+}
+const memStore = (init: Record<string, string> = {}) => { const m = new Map(Object.entries(init)); const st: Store & { m: Map<string, string> } = { m, get: (k) => m.get(k) ?? null, set: (k, v) => { m.set(k, v); } }; return st; };
+
+let clk: FakeClock;
+let store: ReturnType<typeof memStore>;
+let g: Game;
+beforeEach(() => { clk = new FakeClock(); store = memStore(); g = new Game(store, clk); g.setLayout(390, 844, 90, 700); });
+
+/** Title → intro → briefing → lineup → drop, the way a first-time player goes through it. */
+const deployed = () => {
+  g.enter(); g.introDone(); g.deploy();
+  clk.advance(200 + 4 * DEPLOY.step + 1000, g);
+  return g;
+};
+
+describe('entrance', () => {
+  it('first tap shows the comic once, then goes straight to the briefing', () => {
+    g.enter();
+    expect(g.screen).toBe('intro');
+    expect(store.m.get('survive.intro')).toBe('1');
+    g.introDone();
+    expect(g.screen).toBe('brief');
+    const again = new Game(store, clk);
+    again.enter();
+    expect(again.screen).toBe('brief');
+  });
+
+  it('deploy shows the lineup with the nemesis last, then drops you in with control', () => {
+    g.enter(); g.introDone(); g.deploy();
+    expect(g.screen).toBe('deploy');
+    const cast = g.lineup!.cast;
+    expect(cast.length).toBeGreaterThan(0);
+    expect(cast.length).toBeLessThanOrEqual(4);
+    if (cast.some((c) => c.nemesis)) expect(cast[cast.length - 1].nemesis).toBe(true);
+    clk.advance(200 + cast.length * DEPLOY.step + 1000, g);
+    expect(g.screen).toBe('none');
+    expect(g.started).toBe(true);
+    expect(g.speed).toBe(1);
+    expect(g.loccard?.title).toMatch(/[A-Z]/);
+    expect(g.flags.deploying).toBe(true);
+    clk.advance(CINE.ms + 300, g);
+    expect(g.flags.deploying).toBe(false);
+  });
+
+  it('skipping the lineup lands at once and the timer does not land twice', () => {
+    g.enter(); g.introDone(); g.deploy();
+    g.skipLineup();
+    const flash = g.flash;
+    expect(g.screen).toBe('none');
+    clk.advance(3000, g);
+    expect(g.flash).toBe(flash);
+  });
+
+  it('perks: loadout keeps at most the slot count, oldest out first, and is saved', () => {
+    g.meta.perks = ['bottle', 'burner', 'gobag'] as never;
+    g.meta.slots = 2; g.meta.loadout = [];
+    for (const k of g.meta.perks) g.togglePerk(k);
+    expect(g.meta.loadout).toEqual(g.meta.perks.slice(1));
+    expect(JSON.parse(store.m.get('survive.meta')!).loadout).toEqual(g.meta.loadout);
+    g.togglePerk(g.meta.perks[1]);
+    expect(g.meta.loadout).toEqual([g.meta.perks[2]]);
+  });
+});
+
+describe('loop', () => {
+  it('advances game time at the browser build\'s rate per speed step', () => {
+    deployed();
+    g.skipTips(); g.tip = null;
+    clk.advance(CINE.ms + 300, g);
+    g.s.hunters = []; g.alert = null; g.timeScale = 1;
+    for (const [speed, mult] of [[1, 1], [2, 2], [3, 4]] as const) {
+      g.setSpeed(speed);
+      g.s.runner.sleep = null;
+      const t0 = g.s.t;
+      clk.advance(2000, g);
+      if (g.s.result) return;
+      expect(g.s.t - t0).toBeCloseTo(2 * MIN_PER_SEC * mult, 0);
+    }
+  });
+
+  it('paces frames: 60 during the drop, 30 in play, 10 when paused', () => {
+    deployed();
+    expect(g.targetFps(clk.t)).toBe(60);
+    clk.advance(CINE.ms + 300, g);
+    g.tip = null; g.skipTips();
+    g.s.hunters.forEach((h) => { h.mode = 'patrol'; h.suspicion = 0; });
+    g.alert = null;
+    expect(g.targetFps(clk.t)).toBe(30);
+    g.setSpeed(0);
+    expect(g.targetFps(clk.t)).toBe(10);
+    expect(g.frame(clk.t + 20)).toBe(false);
+    expect(g.frame(clk.t + 100)).toBe(true);
+  });
+
+  it('overlays pause the clock and the speed buttons show pause', () => {
+    deployed();
+    clk.advance(CINE.ms + 300, g);
+    g.tip = null; g.skipTips();
+    g.toggleMap();
+    expect(g.shownSpeed()).toBe(0);
+    const t0 = g.s.t;
+    clk.advance(1000, g);
+    expect(g.s.t).toBe(t0);
+    g.closeMap();
+    g.toggleLog();
+    expect(g.mapOpen).toBe(false);
+    expect(g.unread).toBe(0);
+  });
+
+  it('zoom cycles through the three steps; pinch clamps at the ends', () => {
+    expect(ZOOMS).toHaveLength(3);
+    g.cycleZoom(); g.cycleZoom(); expect(g.zoom).toBe(2);
+    g.cycleZoom(); expect(g.zoom).toBe(0);
+    g.pinch(-1); expect(g.zoom).toBe(0);
+    g.pinch(1); g.pinch(1); g.pinch(1); expect(g.zoom).toBe(2);
+  });
+});
+
+describe('tips', () => {
+  it('the first tip is you, it freezes time, and dismissing it is remembered', () => {
+    deployed();
+    clk.advance(400, g);
+    expect(g.tip?.key).toBe('you');
+    clk.advance(600, g);
+    expect(g.timeScale).toBe(0);
+    const t0 = g.s.t;
+    clk.advance(500, g);
+    expect(g.s.t).toBe(t0);
+    g.tap(10, 400);
+    expect(g.tip).toBeNull();
+    expect(JSON.parse(store.m.get('stc-tips-v1')!)).toContain('you');
+  });
+
+  it('"skip all" marks every tip seen', () => {
+    deployed();
+    clk.advance(400, g);
+    g.dismissTip(true);
+    expect(g.tipsOff).toBe(true);
+    expect(JSON.parse(store.m.get('stc-tips-v1')!).sort()).toEqual(Object.keys(TIPS).sort());
+    g.replayTips();
+    expect(g.tipsOff).toBe(false);
+    expect(JSON.parse(store.m.get('stc-tips-v1')!)).toEqual([]);
+  });
+});
+
+describe('hud', () => {
+  it('toasts: at most two, fade at 3.6 s, gone at 4 s, counted as unread', () => {
+    deployed();
+    g.skipTips(); g.tip = null;
+    const push = (text: string) => g.s.toasts.push({ text, t: g.s.t } as never);
+    push('💧 one'); push('🍔 two'); push('🧩 three');
+    clk.advance(50, g);
+    expect(g.toasts.map((t) => t.text)).toEqual(['🧩 three', '🍔 two']);
+    expect(g.unread).toBeGreaterThanOrEqual(3);
+    clk.advance(3600, g);
+    expect(g.toasts.every((t) => t.out)).toBe(true);
+    clk.advance(500, g);
+    expect(g.toasts).toHaveLength(0);
+  });
+
+  it('a clue draft opens the joker hand; picking adds it to your hand', () => {
+    deployed();
+    clk.advance(CINE.ms + 300, g);
+    g.skipTips(); g.tip = null;
+    g.s.draft = ['smoke', 'scan', 'decoy'];
+    const before = g.s.jokers.length;
+    clk.advance(100, g);
+    expect(g.jOpen).toBe(true);
+    expect(g.jSel).toEqual({ kind: 'draft', i: 0 });
+    g.selectJoker('draft', 1);
+    g.confirmJoker();
+    expect(g.s.jokers.length).toBe(before + 1);
+    expect(g.s.jokers[g.s.jokers.length - 1]).toBe('scan');
+    expect(g.jSel).toEqual({ kind: 'hand', i: g.s.jokers.length - 1 });
+    g.closeJokers();
+    expect(g.jOpen).toBe(false);
+  });
+
+  it('the dock line shows the hint when idle and the action while busy', () => {
+    deployed();
+    expect(g.doing()).toMatchObject({ idle: true, icon: '👆' });
+    expect(g.doing().label).toMatch(/stand out/);
+    g.s.runner.queue.push({ kind: 'walk', to: g.s.runner.pos } as never);
+    expect(g.doing()).toMatchObject({ idle: false, icon: '👣', label: 'Walking', stoppable: true });
+  });
+
+  it('a tap on a person opens their live menu', () => {
+    deployed();
+    clk.advance(CINE.ms + 300, g);
+    g.skipTips(); g.tip = null;
+    const n = g.s.npcs[0];
+    g.npcMenu(n.id);
+    const m = g.curMenu()!;
+    expect(m.title).toContain(n.role === 'worker' ? 'Office worker' : '');
+    expect(m.items.length).toBeGreaterThan(0);
+    expect(m.items.some((i) => i.label.startsWith('Chat') || i.label === 'Keep chatting')).toBe(true);
+    g.pickItem(m.items[0]);
+    expect(g.s.runner.queue.length).toBeGreaterThan(0);
+  });
+});
+
+describe('android back button', () => {
+  it('closes the top overlay first, then pauses, then lets the system have it', () => {
+    deployed();
+    clk.advance(400, g);
+    expect(g.tip).not.toBeNull();
+    expect(g.back()).toBe(true); expect(g.tip).toBeNull();
+    g.skipTips();
+    g.toggleMap(); g.npcMenu(g.s.npcs[0].id);
+    expect(g.back()).toBe(true); expect(g.curMenu()).toBeNull();
+    expect(g.back()).toBe(true); expect(g.mapOpen).toBe(false);
+    expect(g.back()).toBe(true); expect(g.speed).toBe(0);
+    expect(g.back()).toBe(false);
+  });
+});
+
+describe('endings', () => {
+  for (const kind of ['caught', 'collapsed', 'win'] as const) {
+    it(`${kind}: the ending plays, then the case file, then the spoils and a new run`, async () => {
+      deployed();
+      clk.advance(CINE.ms + 300, g);
+      g.skipTips(); g.tip = null;
+      g.s.result = kind === 'caught' ? { kind, by: g.s.hunters[0].id } as never : { kind } as never;
+      buzzes.length = 0;
+      clk.advance(150, g);
+      expect(g.flags.ending).toBe(true);
+      expect(g.flags.endKind).toBe(kind);
+      expect(g.beat?.kind).toBe({ caught: 'caughtby', collapsed: 'collapse', win: 'win' }[kind]);
+      if (kind === 'caught') expect(g.beat?.hunter?.name).toBe(g.s.hunters[0].name);
+      clk.advance(500, g);
+      expect(buzzes.length).toBeGreaterThan(0);
+      clk.advance(kind === 'collapsed' ? 4400 : CINE.ms + 500, g);
+      expect(g.screen).toBe('result');
+      expect(g.debrief()?.heading).toBe({ caught: 'CAUGHT', collapsed: 'COLLAPSED', win: 'ESCAPED' }[kind]);
+      const meta = JSON.parse(store.m.get('survive.meta')!);
+      expect(meta.runs).toBe(1);
+      expect(meta.wins).toBe(kind === 'win' ? 1 : 0);
+      g.toSpoils();
+      expect(g.screen).toBe('spoils');
+      if (g.spoils!.cards.length) { g.claimCard(0); expect(g.spoils!.got).toHaveLength(1); }
+      const seed = g.runSeed;
+      g.nextRun();
+      expect(g.screen).toBe('brief');
+      expect(g.started).toBe(false);
+      expect(g.runSeed).not.toBe(seed);
+      expect(g.s.t).toBe(START);
+    });
+  }
+});
+
+describe('save compatibility', () => {
+  it('reads the browser build\'s saved progress and tips', () => {
+    const a = new Game(memStore({ 'survive.meta': JSON.stringify({ ...newGameMeta(), runs: 7, wins: 2 }), 'stc-tips-v1': '["you","hunter"]', 'survive.intro': '1' }), clk);
+    expect(a.meta.runs).toBe(7);
+    expect(a.tipsSeen.has('hunter')).toBe(true);
+    expect(a.introSeen).toBe(true);
+  });
+});
+
+describe('canvas effects', () => {
+  it('filters ease toward their target, settle exactly, and match the CSS look', () => {
+    const { to, secs } = filterTarget({ starving: false, endKind: 'caught' });
+    let f = { ...NONE };
+    for (let i = 0; i < 400; i++) f = stepFilter(f, to, secs, 16);
+    expect(f).toEqual(to);
+    expect(cssFilter(f)).toMatch(/saturate\(/);
+    expect(colorMatrix(NONE)).toEqual([1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0]);
+    let back = f;
+    for (let i = 0; i < 400; i++) back = stepFilter(back, NONE, secs, 16);
+    expect(isNone(back)).toBe(true);
+  });
+});
+
+function newGameMeta() { return JSON.parse(JSON.stringify(new Game(memStore(), clk).meta)); }
+void newSim;

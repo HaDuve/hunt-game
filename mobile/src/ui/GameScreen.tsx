@@ -2,10 +2,10 @@
 // and the cover screens. Phones use the whole screen in portrait; tablets and desktops keep the map
 // full-bleed and centre the HUD, dock and sheets in a comfortable column.
 import { useEffect, useState } from 'react';
-import { View, useWindowDimensions } from 'react-native';
+import { BackHandler, View, useWindowDimensions } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useKeepAwake } from 'expo-keep-awake';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import GameCanvas from './GameCanvas';
 import { Hud, Needs } from './Hud';
 import { Dock } from './Dock';
@@ -16,7 +16,17 @@ import { Intro } from './Intro';
 import { useGame, useGameObj } from './useGame';
 import { C } from './theme';
 
-function KeepAwake() { useKeepAwake(); return null; }
+/** Screen stays on during a run. Browsers may refuse a wake lock (no user gesture, hidden tab): that's fine. */
+function KeepAwake() {
+  useEffect(() => {
+    const tag = 'run';
+    let on = false, dead = false;
+    const off = () => { void deactivateKeepAwake(tag).catch(() => {}); };
+    activateKeepAwakeAsync(tag).then(() => { on = true; if (dead) off(); }, () => {});
+    return () => { dead = true; if (on) off(); };
+  }, []);
+  return null;
+}
 
 export function GameScreen() {
   const g = useGameObj();
@@ -27,6 +37,7 @@ export function GameScreen() {
   const [hudB, setHudB] = useState(90);
   const [dockT, setDockT] = useState(height - 150);
   useEffect(() => { g.setLayout(width, height, hudB, dockT); }, [g, width, height, hudB, dockT]);
+  useEffect(() => { const sub = BackHandler.addEventListener('hardwareBackPress', () => g.back()); return () => sub.remove(); }, [g]);
   const ui = useGame((x) => ({ screen: x.screen, started: x.started, hide: x.flags.deploying || x.flags.ending }));
   const hudOut = !ui.started || ui.hide;
   const slide = (up: boolean) => ({ transform: [{ translateY: hudOut ? (up ? -200 : 300) : 0 }], opacity: hudOut ? 0 : 1, transitionProperty: ['transform', 'opacity'], transitionDuration: [600, 400], transitionTimingFunction: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }) as never;

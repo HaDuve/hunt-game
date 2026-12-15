@@ -142,15 +142,26 @@ const Head = ({ kicker, title }: { kicker: string; title: string }) => (
   </View>
 );
 /** A scrolling cover with a sticky call-to-action at the thumb. */
+/** A cover card centred on screen with its button right under it, like the browser build's `.cover .card`;
+ *  when the card is taller than the screen the button sticks to the bottom (its `.cta.sticky`). */
 function CoverScroll({ children, footer, insets, kind }: { children: React.ReactNode; footer: React.ReactNode; insets: { top: number; bottom: number }; kind: string }) {
+  const [box, setBox] = useState(0);
+  const [body, setBody] = useState(0);
+  // The card alone plus the button row and paddings; measured without the button so it can't flip-flop.
+  const sticky = box > 0 && body + 12 + 64 + 36 + insets.top + insets.bottom > box;
+  const foot = <View style={{ width: '100%', maxWidth: 400 }}>{footer}</View>;
   return (
-    <View style={[fill, grad('radial-gradient(120% 80% at 50% 0%, #26345a 0%, #0b0e15 60%)')]}>
-      <ScrollView key={kind} contentContainerStyle={{ paddingTop: 18 + insets.top, paddingHorizontal: 18, paddingBottom: 100 + insets.bottom, alignItems: 'center' }}>
-        <View style={{ width: '100%', maxWidth: 400, gap: 12 }}>{children}</View>
+    <View style={[fill, grad('radial-gradient(120% 80% at 50% 0%, #26345a 0%, #0b0e15 60%)')]} onLayout={(e) => setBox(e.nativeEvent.layout.height)}>
+      <ScrollView key={kind} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingTop: 18 + insets.top, paddingHorizontal: 18, paddingBottom: (sticky ? 90 : 18) + insets.bottom, alignItems: 'center' }}
+>
+        <View style={{ width: '100%', maxWidth: 400, gap: 12 }}>
+          <View style={{ gap: 12 }} onLayout={(e) => setBody(e.nativeEvent.layout.height)}>{children}</View>
+          {sticky ? null : foot}
+        </View>
       </ScrollView>
-      <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 18, paddingBottom: 12 + insets.bottom, paddingTop: 10, alignItems: 'center' }}>
-        <View style={{ width: '100%', maxWidth: 400 }}>{footer}</View>
-      </View>
+      {sticky ? (
+        <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 18, paddingBottom: 12 + insets.bottom, paddingTop: 10, alignItems: 'center' }}>{foot}</View>
+      ) : null}
     </View>
   );
 }

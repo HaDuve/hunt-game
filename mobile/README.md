@@ -1,0 +1,75 @@
+# Survive the City: React Native
+
+The game from `../src/survival` as one Expo app for **Android, iOS and web**, on phones and tablets.
+
+```bash
+cd mobile && npm ci
+npm run web            # browser
+npm run android        # dev build on a device or emulator (needs Android Studio)
+npm run ios            # dev build on a simulator or iPhone/iPad (needs Xcode)
+npm run typecheck      # TypeScript, strict
+npm test               # every test in the repo: shared rules + this app's controller
+npm run bundle         # Android + iOS Hermes bytecode and the web bundle, offline
+```
+
+The native modules (Skia, audio, haptics) need a development build: `expo run:*` locally, or `npx eas-cli build --profile development`. Expo Go is not enough.
+
+## How it is built
+
+| Layer | Browser build (PR 2) | This app |
+|---|---|---|
+| Rules, world, bot, story, meta | `src/survival/*.ts` | **The same files**, imported through Metro's `watchFolders`. No copy, no fork |
+| Renderer | `render.ts` on `<canvas>` | **The same `render.ts`**. Web: a real `<canvas>`. Android and iOS: `src/canvas/skia2d.ts`, a `CanvasRenderingContext2D` shim over Skia that records each frame into a picture |
+| Music and effects | `audio.ts` on Web Audio | **The same `audio.ts`**. Native: `react-native-audio-api` (Web Audio on iOS and Android), a tanh limiter in place of the missing compressor, iOS ambient session that mixes with other apps |
+| Haptics | `navigator.vibrate` (Android browsers only) | Android `Vibration` patterns, iOS Taptic impacts sized by pulse length |
+| Screen logic | `ui.ts` (DOM) | `src/game/game.ts`: the same loop, menus, tips, jokers, toasts, director, endings, frame pacing, without the DOM; unit-tested in Node |
+| UI | HTML + CSS | React Native components (`src/ui`), CSS keyframes ported to Reanimated CSS animations, gradients and shadows as RN 0.88 `backgroundImage` / `boxShadow` |
+| Saves | `localStorage` | Same keys; web keeps `localStorage` (old progress carries over), native uses AsyncStorage |
+
+Shared-code changes this port needed, all neutral for the browser build: `render.ts` exports `drawPortrait` and takes an offscreen-layer factory; `audio.ts` takes a platform (context, storage, vibration, visibility); `story.ts` exposes the debrief as data (`debriefData`) and renders the same HTML from it (checked byte-identical on 120 endings); `sim.ts` shuffles with Fisher-Yates instead of a random sort comparator (decision 90).
+
+## Parity checklist
+
+Measured on this branch. "Original" is PR 2's single-file build at `f360c1b`.
+
+| Aspect | Original | Port | How it was checked |
+|---|---|---|---|
+| Game rules | `sim.ts` | same file | 47/47 shared tests pass |
+| Same run on every engine | V8 ≠ Hermes ≠ JavaScriptCore (random sort comparator) | **V8 = Hermes**, 40/40 bot runs identical | `test/determinism/run.sh` |
+| Balance | 500 bot runs | 500 bot runs, same rules (seeds reshuffled) | `npm run balance -- 500 5000` before and after |
+| Screen logic | untested DOM code | **20 controller tests**: entrance, lineup, drop, loop speed, frame pacing, overlays pause, zoom, tips, toasts, joker draft, dock line, menus, 3 endings → case file → spoils → next run, browser save compatibility, Android back | `test/game.test.ts` |
+| Renderer on native | n/a | same `render.ts`; Skia vs browser canvas: 0.2–0.5 % of pixels differ, all in text and emoji glyphs (test font has no emoji); portraits 0.00 % | `test/parity` (CanvasKit in Chromium) |
+| Screens | 14 | all 14, side by side below | `test/e2e/smoke.cjs` vs `smoke-original.cjs` |
+| Phone layout | full screen | full screen, portrait locked on phones, safe areas (notch, home bar) | screenshots |
+| Tablet layout | phone-width column, rest of the screen empty | **full-bleed city**, HUD and dock in a 520 pt column, sheets ≤ 560 pt, landscape and portrait | screenshots |
+| One-handed UI | dock, speed, jokers in the thumb zone | same; briefing and spoils buttons stick to the bottom only when the card is taller than the screen, like the original | screenshots |
+| Input | tap, zoom button | tap, zoom button, **pinch to zoom**, **Android back** closes overlays then pauses | tests |
+| Accessibility | none (plain divs and buttons) | buttons carry roles, labels and selected/checked state for TalkBack and VoiceOver | code |
+| Audio | Web Audio, 7-layer adaptive score, all effects | same code on native Web Audio; mixes with other apps on iOS; pauses in background | code |
+| Haptics | Android browsers only | **Android and iOS** | code |
+| Screen stays on during a run | no | **yes** (keep-awake, released on covers) | code |
+| Frame pacing | 60 / 30 / 10 fps | same `targetFps` | tests |
+| Web main thread (Chromium, 390×844, 10 s of play) | 475–580 ms/s total, 64–102 ms/s script, 4.5 ms/s style+layout | 470–620 ms/s total, 78–105 ms/s script, 11–15 ms/s style+layout | `test/e2e/perf.cjs`; most of the total is software canvas raster in headless Chromium |
+| Native bundles | n/a | Android and iOS Hermes bytecode compile (4 MB each) | `npm run bundle` |
+
+Not verified here: running on a physical device or simulator (the build machine has no Android SDK, Xcode or KVM), native frame times, and native audio latency. To check on your machine: `npm run android` / `npm run ios`.
+
+### Screens, original (left) vs port (right)
+
+Phone (390×844): [part 1](docs/parity/phone-1.jpg) · [part 2](docs/parity/phone-2.jpg)
+Tablet: [portrait 820×1180](docs/parity/tablet-portrait.jpg) · [landscape 1180×820](docs/parity/tablet-landscape.jpg)
+Renderer: [browser canvas vs Skia](docs/parity/skia-vs-canvas.jpg)
+
+## Files
+
+| Path | What |
+|---|---|
+| `App.tsx` | Loads saves, sets up sound, creates the `Game`, portrait lock on phones |
+| `src/game/game.ts` | Screen logic (port of `ui.ts`) |
+| `src/canvas/skia2d.ts` | Canvas 2D over Skia |
+| `src/platform/` | Storage and sound per platform (`*.web.ts` for the browser) |
+| `src/ui/` | Components: `GameScreen`, `Hud`, `Dock`, `Overlays` (toasts, jokers, log, city map), `Effects` (director), `Covers` (title, briefing, lineup, case file, spoils), `Intro` (comic), `HoldButton`, `GameCanvas` (`.web.tsx` for the browser) |
+| `test/game.test.ts` | Controller tests (run with the shared tests from the repo root) |
+| `test/parity/` | Skia vs browser canvas pixel diff |
+| `test/determinism/` | V8 vs Hermes replay check |
+| `test/e2e/` | Playwright smoke runs and perf for both builds |

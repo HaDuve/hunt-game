@@ -1,5 +1,5 @@
 {
-  "name": "mobile",
+  "name": "survive-the-city",
   "version": "1.0.0",
   "main": "index.ts",
   "dependencies": {
@@ -28,9 +28,13 @@
   },
   "scripts": {
     "start": "expo start",
-    "android": "expo start --android",
-    "ios": "expo start --ios",
-    "web": "expo start --web"
+    "android": "expo run:android",
+    "ios": "expo run:ios",
+    "web": "expo start --web",
+    "export:web": "expo export -p web",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "cd .. && vitest run",
+    "bundle": "expo export -p android -p ios -p web --output-dir dist"
   },
   "private": true
 }

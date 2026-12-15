@@ -215,6 +215,19 @@ export class Game {
     if (!it.keepOpen) { this.menu = null; if (this.speed === 0) this.speed = 1; }
     this.emit();
   }
+  /** Android's back button (the browser build has none): closes the top overlay, then pauses the run.
+   *  Returns false when there's nothing to close, so the system can leave the app. */
+  back(): boolean {
+    if (this.screen === 'intro') { this.introDone(); return true; }
+    if (this.screen !== 'none' || !this.started || this.s.result) return false;
+    if (this.tip) { this.dismissTip(); return true; }
+    if (this.jOpen) { this.closeJokers(); return true; }
+    if (this.curMenu()) { this.closeMenu(); return true; }
+    if (this.logOpen) { this.closeLog(); return true; }
+    if (this.mapOpen && !this.s.travel) { this.closeMap(); return true; }
+    if (this.speed !== 0) { this.setSpeed(0); return true; }
+    return false;
+  }
   toggleMusic() { sfx.unlock(); const v = sfx.toggleMusic(); this.emit(); return v; }
   toggleSound() { sfx.unlock(); const v = sfx.toggleSound(); this.emit(); return v; }
 
@@ -688,10 +701,14 @@ export class Game {
     if (this.screen === 'none' && s.result && this.endAt && now >= this.endAt) { this.settleRun(); this.screen = 'result'; this.later(() => { sfx.slam(); sfx.buzz(60); }, 150); if (s.result.kind === 'win') this.later(() => sfx.chime(), 400); }
     this.updateToasts(now);
     this.dt = dtMs;
-    this.emit();
+    // The HUD follows the clock and needs at 15 Hz; anything event-like (a toast, tip, card, overlay) shows the same frame.
+    const sig = `${this.screen}|${this.tip?.key}|${this.toasts.map((t) => t.id + (t.out ? 'o' : '')).join()}|${this.beat?.id}|${this.fx?.id}|${this.loccard?.id}|${this.alertbar}|${this.flash}|${this.jOpen}|${this.mapOpen}|${this.logOpen}|${this.menu ? 1 : 0}|${Object.values(this.flags).join()}|${s.runner.queue.length}`;
+    if (sig !== this.uiSig || now - this.lastEmit >= 66) { this.uiSig = sig; this.lastEmit = now; this.emit(); }
     return true;
   }
   private dt = 16;
+  private uiSig = '';
+  private lastEmit = -1e9;
   private camera(now: number, dtMs: number) {
     const view = this.view, s = this.s;
     view.tw = this.tw(now);

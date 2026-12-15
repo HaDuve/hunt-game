@@ -5,7 +5,6 @@ const path = require('path');
 const root = path.resolve(__dirname, '..');
 const config = getDefaultConfig(__dirname);
 config.watchFolders = [path.join(root, 'src')];
-// Shared files import only each other; any package resolves from the app's own node_modules.
+// Shared files import only each other; anything else resolves from the app's own node_modules.
 config.resolver.nodeModulesPaths = [path.join(__dirname, 'node_modules')];
-config.resolver.disableHierarchicalLookup = true;
 module.exports = config;

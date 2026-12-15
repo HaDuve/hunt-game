@@ -28,6 +28,8 @@ Single-player. You're a hacker on the run in a city of districts. **Survive 4 da
 | `ui.ts` | HUD, choice sheet, city map, first-time tips, input, loop |
 | `bot.ts` + `scripts/balance.ts` | Bot player for balance runs (`npm run balance -- 300`) |
 
+**React Native app** (Android, iOS, web; phone and tablet): [`mobile/`](mobile/README.md) shares these files unchanged (decision 90).
+
 ## Earlier direction: grid mission (`grid.html`, `src/core`, `src/ui`)
 
 ## Core fantasy

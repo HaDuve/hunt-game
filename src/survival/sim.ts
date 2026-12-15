@@ -279,6 +279,8 @@ function rand(s: SimState): number {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
 const pick = <T>(s: SimState, a: T[]) => a[Math.floor(rand(s) * a.length)];
+/** Fisher-Yates. A random sort comparator would depend on the engine's sort algorithm (V8, JavaScriptCore and Hermes differ), so runs would not replay the same everywhere. */
+const shuffled = <T>(s: SimState, xs: readonly T[]) => { const a = [...xs]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand(s) * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 export const hour = (t: number) => Math.floor(t / 60) % 24;
 export const dayOf = (t: number) => Math.floor(t / DAY) + 1;
 export const clock = (t: number) => `Day ${dayOf(t)} · ${String(hour(t)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
@@ -375,7 +377,7 @@ export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()
     queue: [], current: null, sleep: null, hiding: false, oocUntil: 0, clues: 0, emptySince: { thirst: null, hunger: null, energy: null },
   };
   // One clue in each of three different districts: you have to travel.
-  const ds = CITY.map((c) => c.id).sort(() => rand(s) - 0.5).slice(0, CLUES);
+  const ds = shuffled(s, CITY.map((c) => c.id)).slice(0, CLUES);
   s.clues = ds.map((d) => {
     const gg = CITY[d].grid;
     const far = gg.FLOOR.filter((p) => d !== st || dist(p, s.runner.pos) > 50);
@@ -743,7 +745,7 @@ function finish(s: SimState, a: Action) {
         note(s, 'clue', `Clue ${r.clues}/${CLUES} found`);
         toast(s, r.clues >= CLUES ? `🧩 All clues! The exit is in ${CITY[s.exit.d].name}.` : `🧩 Clue ${r.clues}/${CLUES}`);
         if (s.jokers.length < handSize(s)) {
-          const pool = JOKERS.slice().sort(() => rand(s) - 0.5);
+          const pool = shuffled(s, JOKERS);
           s.draft = pool.slice(0, 3);
           toast(s, '🃏 Pick a joker!');
         } else toast(s, '🃏 Your joker hand is full.');

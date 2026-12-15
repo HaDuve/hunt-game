@@ -3,7 +3,8 @@ import { playRun } from './bot';
 
 describe('balance bot', () => {
   it('plays deterministic runs that end and use the core loops', () => {
-    const a = playRun(43), b = playRun(43);
+    // Seed 41: a run long enough to copy a look (seeds moved when clue and joker shuffles became engine-independent).
+    const a = playRun(41), b = playRun(41);
     expect(a.minutes).toBe(b.minutes);
     expect(a.result).not.toBe('timeout');
     expect(a.loops.copy).toBeGreaterThan(0);
