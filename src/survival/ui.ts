@@ -510,16 +510,13 @@ function npcMenu(id: number) {
     const m = mood(s, n);
     const t = tier(s, n);
     const verbs = npcVerbs(s, n);
-    const items: MenuItem[] = verbs.map((verb: NpcVerb) => verb === 'lift'
+    const can = (verb: NpcVerb) => !(verb === 'copy' && s.runner.look === n.role) && !((verb === 'food' || verb === 'water' || verb === 'couch') && n.stock[verb] <= 0);
+    const items: MenuItem[] = verbs.filter(can).map((verb: NpcVerb) => verb === 'lift'
       ? { icon: VERB_ICON.lift, label: VERB_LABEL.lift, keepOpen: true, run: () => liftMenu(id) }
-      : verb === 'copy' && s.runner.look === n.role
-        ? { icon: VERB_ICON.copy, label: 'Same look already', locked: true, run: () => {} }
-      : (verb === 'food' || verb === 'water' || verb === 'couch') && n.stock[verb] <= 0
-        ? { icon: VERB_ICON[verb], label: { food: 'No food left', water: 'No drink left', couch: 'No room tonight' }[verb], locked: true, run: () => {} }
-        : { icon: VERB_ICON[verb], label: verb === 'chat' && t > 0 ? 'Keep chatting' : `${VERB_LABEL[verb]}${verb === 'food' || verb === 'water' ? ` (${n.stock[verb]})` : ''}`, keepOpen: verb !== 'couch', run: () => queue(s, { kind: 'npc', npc: id, verb }) });
-    // Show what the next tier would unlock.
+      : { icon: VERB_ICON[verb], label: verb === 'chat' && t > 0 ? 'Keep chatting' : `${VERB_LABEL[verb]}${verb === 'food' || verb === 'water' ? ` (${n.stock[verb]})` : ''}`, keepOpen: verb !== 'couch', run: () => queue(s, { kind: 'npc', npc: id, verb }) });
+    // Strangers: hint that chatting opens up more.
     const next = TIERS[t + 1];
-    if (next && next.verbs.length) items.push({ icon: '🔒', label: t === 0 ? 'Chat to unlock more' : `${next.name}: ${next.verbs.map((v) => VERB_LABEL[v].replace('Ask for a ', '').replace('Ask for ', '')).join(', ')}`, locked: true, run: () => {} });
+    if (t === 0 && next && next.verbs.length) items.push({ icon: '🔒', label: 'Chat to unlock more', locked: true, run: () => {} });
     if (t > 0) items.push({ icon: '👋', label: 'Say bye', run: () => endTalk(s) });
     const pat = s.talk?.npc === id ? s.talk.patience : 0;
     return {
@@ -1233,7 +1230,7 @@ function ending(now: number) {
     board.classList.add('cinebars');
     pulseFx('white');
     beat('win', `${SURVIVE_DAYS} days · ${CLUES} clues`, 'ESCAPED', 'You slipped out of the city');
-    sfx.triumph(); sfx.whoosh(2.4); sfx.buzz([30, 60, 30, 60, 120]);
+    sfx.fanfare(); sfx.whoosh(2.4); sfx.buzz([30, 60, 30, 60, 120, 60, 200]); setTimeout(() => { if (s.result?.kind === 'win') sfx.music('victory'); }, 4200);
   } else {
     beat('collapse', 'Your body gave out', 'COLLAPSED', '');
     sfx.flatline(); sfx.buzz([100, 800, 100, 1200, 100]);

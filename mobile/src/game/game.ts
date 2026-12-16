@@ -8,11 +8,11 @@ import { Cell, Pos, SCALE, centre, dist, roomAt } from '../../../src/survival/wo
 import {
   CLUES, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, EXIT_AT, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Need, NpcVerb, SimState, SpotKind, SpotOption,
-  dayOf, handSize, PING, TIERS, revealing, pickJoker, useJoker, cancel, clock, cluesIn, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, queue, spotsNear, tick,
+  dayOf, handSize, PING, TIERS, revealing, pickJoker, useJoker, cancel, clock, cluesIn, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcInBed, npcVerbs, queue, spotsNear, tick,
 } from '../../../src/survival/sim';
 import { Debrief, debriefData, mainCause } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
-import { Bubble, Look, View, drawnNpcs, drawWorld, resetAnims, tileToCell, toCell, toScreen } from '../../../src/survival/render';
+import { Bubble, Look, View, drawnNpcs, moodKnown, drawWorld, resetAnims, tileToCell, toCell, toScreen } from '../../../src/survival/render';
 
 export const LOOK = { worker: ['💼', 'Office worker'], cleaner: ['🧹', 'Street cleaner'], visitor: ['📷', 'Tourist'], local: ['🛍️', 'Local'], hacker: ['🕶️', 'Hacker (stands out!)'] } as const;
 export const VERB_ICON: Record<string, string> = {
@@ -142,6 +142,8 @@ export class Game {
   flash = 0;
   /** Board classes of the browser build: chased, starving, deploying, ending, end-*, cinebars, menu. */
   flags = { chased: false, starving: false, deploying: false, ending: false, endKind: '' as '' | 'caught' | 'win' | 'collapsed', cinebars: false };
+  /** Clock of the last frame drawn (render uses it for how long people have been in view). */
+  drawNow = 0;
   timeScale = 1;
   alert: { hunter: number; until: number; seen: unknown } | null = null;
   cine: { from: number; to: number; t0: number } | null = null;
@@ -321,21 +323,21 @@ export class Game {
       const n = s.npcs[id];
       if (!n) return null;
       const m = mood(s, n), t = tier(s, n), verbs = npcVerbs(s, n);
-      const items: MenuItem[] = verbs.map((verb: NpcVerb) => verb === 'lift'
+      // Only what they can do for you right now (playtest feedback): no greyed-out "No food left" rows.
+      const can = (verb: NpcVerb) => !(verb === 'copy' && s.runner.look === n.role) && !((verb === 'food' || verb === 'water' || verb === 'couch') && n.stock[verb] <= 0);
+      const items: MenuItem[] = verbs.filter(can).map((verb: NpcVerb) => verb === 'lift'
         ? { icon: VERB_ICON.lift, label: VERB_LABEL.lift, keepOpen: true, run: () => this.liftMenu(id) }
-        : verb === 'copy' && s.runner.look === n.role
-          ? { icon: VERB_ICON.copy, label: 'Same look already', locked: true, run: () => {} }
-          : (verb === 'food' || verb === 'water' || verb === 'couch') && n.stock[verb] <= 0
-            ? { icon: VERB_ICON[verb], label: { food: 'No food left', water: 'No drink left', couch: 'No room tonight' }[verb], locked: true, run: () => {} }
-            : { icon: VERB_ICON[verb], label: verb === 'chat' && t > 0 ? 'Keep chatting' : `${VERB_LABEL[verb]}${verb === 'food' || verb === 'water' ? ` (${n.stock[verb]})` : ''}`, keepOpen: verb !== 'couch', progress: this.progressOf((a) => a.kind === 'npc' && a.npc === id && a.verb === verb), run: () => queue(s, { kind: 'npc', npc: id, verb }) });
+        : { icon: VERB_ICON[verb], label: verb === 'chat' && t > 0 ? 'Keep chatting' : `${VERB_LABEL[verb]}${verb === 'food' || verb === 'water' ? ` (${n.stock[verb]})` : ''}`, keepOpen: verb !== 'couch', progress: this.progressOf((a) => a.kind === 'npc' && a.npc === id && a.verb === verb), run: () => queue(s, { kind: 'npc', npc: id, verb }) });
       const next = TIERS[t + 1];
-      if (next && next.verbs.length) items.push({ icon: '🔒', label: t === 0 ? 'Chat to unlock more' : `${next.name}: ${next.verbs.map((v) => VERB_LABEL[v].replace('Ask for a ', '').replace('Ask for ', '')).join(', ')}`, locked: true, run: () => {} });
+      if (t === 0 && next && next.verbs.length) items.push({ icon: '🔒', label: 'Chat to unlock more', locked: true, run: () => {} });
       if (t > 0) items.push({ icon: '👋', label: 'Say bye', run: () => endTalk(s) });
       const pat = s.talk?.npc === id ? s.talk.patience : 0;
+      // Their mood reads only after you've watched them for a moment (or you're already talking).
+      const known = t > 0 || moodKnown(s.d, id, this.drawNow);
       return {
         at: () => s.npcs[id].pos,
-        title: `${MOOD_ICON[m]} ${LOOK[n.role][1]}`,
-        sub: `${TIERS[t].name}${n.affinity ? ` · ${'♥'.repeat(Math.min(3, n.affinity))}` : ''}${t > 0 && pat < 50 ? ` · patience ${'●'.repeat(pat)}` : ''} · ${m}`,
+        title: `${known ? `${MOOD_ICON[m]} ` : ''}${LOOK[n.role][1]}`,
+        sub: `${TIERS[t].name}${n.affinity ? ` · ${'♥'.repeat(Math.min(3, n.affinity))}` : ''}${t > 0 && pat < 50 ? ` · patience ${'●'.repeat(pat)}` : ''}${known ? ` · ${m}` : ''}`,
         items,
       };
     };
@@ -550,7 +552,7 @@ export class Game {
     if (want('clue')) { const c = s.clues.find((x) => x.d === s.d && visible(x.at)); if (c) return { key: 'clue', at: () => c.at }; }
     if (want('exit') && r.clues >= CLUES && s.exit.d === s.d && visible(s.exit.at)) return { key: 'exit', at: () => s.exit.at };
     if (want('rumour')) { const c = s.clues.find((x) => x.d === s.d && onScreen(x.hint)); if (c) return { key: 'rumour', at: () => c.hint }; }
-    if (want('npc')) { const n = s.npcs.find((x) => visible(x.pos) && dist(x.pos, r.pos) < 30); if (n) return { key: 'npc', at: () => n.pos }; }
+    if (want('npc')) { const n = s.npcs.find((x) => !npcInBed(s, x) && visible(x.pos) && dist(x.pos, r.pos) < 30); if (n) return { key: 'npc', at: () => n.pos }; }
     const rc = { x: Math.floor(r.pos.x / SCALE), y: Math.floor(r.pos.y / SCALE) };
     let best: { key: string; at: Pos; d: number; tier: number } | null = null;
     for (let y = rc.y - 4; y <= rc.y + 4; y++)
@@ -771,7 +773,9 @@ export class Game {
       this.flags.cinebars = true;
       this.pulseFx('white');
       this.beatCard('win', `${SURVIVE_DAYS} days · ${CLUES} clues`, 'ESCAPED', 'You slipped out of the city');
-      sfx.triumph(); sfx.whoosh(2.4); sfx.buzz([30, 60, 30, 60, 120]);
+      sfx.fanfare(); sfx.whoosh(2.4); sfx.buzz([30, 60, 30, 60, 120, 60, 200]);
+      // Then the score itself turns major and carries you through the debrief.
+      this.later(() => { if (this.s.result?.kind === 'win') sfx.music('victory'); }, 4200);
     } else {
       this.beatCard('collapse', 'Your body gave out', 'COLLAPSED', '');
       sfx.flatline(); sfx.buzz([100, 800, 100, 1200, 100]);
@@ -948,6 +952,7 @@ export class Game {
   }
   /** Draws the world plus the spotlight and target lock, onto any 2D context. */
   draw(ctx: CanvasRenderingContext2D, now: number) {
+    this.drawNow = now;
     const cm = this.curMenu();
     drawWorld(ctx, this.view, this.s, now, this.dt, this.bubbles, cm ? cm.at() : null, this.tip ? this.tip.at() : null, this.liveWaypoints(this.clk.now()));
     this.spotlight(ctx, now);
