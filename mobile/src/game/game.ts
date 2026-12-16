@@ -144,6 +144,8 @@ export class Game {
   flags = { chased: false, starving: false, deploying: false, ending: false, endKind: '' as '' | 'caught' | 'win' | 'collapsed', cinebars: false };
   /** Clock of the last frame drawn (render uses it for how long people have been in view). */
   drawNow = 0;
+  /** The frame clock (camera animations are timed on it, so a zoom-out always starts at 0, never mid-way). */
+  private frameNow = 0;
   timeScale = 1;
   alert: { hunter: number; until: number; seen: unknown } | null = null;
   cine: { from: number; to: number; t0: number } | null = null;
@@ -240,12 +242,12 @@ export class Game {
     const j = s.jokers[sel.i];
     useJoker(s, sel.i);
     this.closeJokers();
-    if (j === 'reveal' && revealing(s)) { this.overview = { phase: 'out', t0: this.clk.now(), kind: 'radio' }; this.menu = null; sfx.whoosh(1.2); this.emit(); }
+    if (j === 'reveal' && revealing(s)) { this.overview = { phase: 'out', t0: this.frameNow, kind: 'radio' }; this.menu = null; sfx.whoosh(1.2); this.emit(); }
   }
   /** Continue from the 📡 overview: fly back in, then the clock runs again. */
   endOverview() {
     if (!this.overview || this.overview.phase === 'in') return;
-    this.overview = { phase: 'in', t0: this.clk.now(), kind: this.overview.kind };
+    this.overview = { phase: 'in', t0: this.frameNow, kind: this.overview.kind };
     sfx.sfx('tap'); sfx.whoosh(0.8);
     this.emit();
   }
@@ -796,6 +798,7 @@ export class Game {
   }
   /** Advances the game. Returns false when this display frame should be skipped (frame pacing). */
   frame(now: number): boolean {
+    this.frameNow = now;
     if (now - this.last < 1000 / this.targetFps(now) - 3) return false;
     const dtMs = Math.min(100, now - this.last);
     this.last = now;
@@ -832,7 +835,8 @@ export class Game {
         // Screen direction to cell direction on the isometric grid.
         const cx = ux + 2 * uy, cy = 2 * uy - ux, cl = Math.hypot(cx, cy) || 1;
         const icon = ({ walk: '🚶', lift: '🚗', subway: '🚇', van: '🚚' } as const)[s.travel.mode];
-        this.departFx = { t0: now, cam: { ...this.base.cam }, cy: this.base.cy, tw: this.base.tw, dir: { x: cx / cl, y: cy / cl }, screenDir: { x: ux, y: uy }, label: `${icon} ${CITY[s.travel.to].icon} ${CITY[s.travel.to].name}` };
+        // Start from exactly what's on screen now, so the pull-back never jumps (playtest feedback).
+        this.departFx = { t0: now, cam: { ...this.view.cam }, cy: this.view.cy, tw: this.view.tw, dir: { x: cx / cl, y: cy / cl }, screenDir: { x: ux, y: uy }, label: `${icon} ${CITY[s.travel.to].icon} ${CITY[s.travel.to].name}` };
         this.menu = null; this.mapOpen = false; this.logOpen = false;
         sfx.whoosh(1.8);
         this.emit();
@@ -871,7 +875,9 @@ export class Game {
     view.top = this.layout.top; view.bottom = this.layout.bottom;
     const want = (view.top + view.bottom) / 2 + b.tw * 0.18;
     b.cy = b.cy ? b.cy + (want - b.cy) * Math.min(1, dtMs / 200) : want;
-    const target = tileToCell(s.travel ? s.travel.at : s.runner.pos);
+    // While leaving, the camera stays where you set off: the departure shot pulls back from there, not from where you'll arrive.
+    const leaving = s.travel && (this.departFx || this.departSeen !== s.travel);
+    const target = tileToCell(s.travel && !leaving ? s.travel.at : s.runner.pos);
     if (!this.started) {
       target.x += Math.sin(now / 9000) * 4.5; target.y += Math.cos(now / 11000) * 3.5;
       if (!this.cine) this.cineVal += (0.5 - this.cineVal) * Math.min(1, dtMs / 900);

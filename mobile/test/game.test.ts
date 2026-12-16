@@ -482,3 +482,41 @@ describe('canvas effects', () => {
 const CITYW = (x: Game) => grid(x.s).CW;
 function newGameMeta() { return JSON.parse(JSON.stringify(new Game(memStore(), clk).meta)); }
 void newSim;
+
+describe('camera pull-backs (playtest feedback: no jumping)', () => {
+  /** Largest frame-to-frame move of the camera centre (in cells) and zoom (ratio) over `ms`. */
+  const smoothness = (ms: number) => {
+    let prev = { x: g.view.cam.x, y: g.view.cam.y, tw: g.view.tw }, jump = 0, zoom = 1;
+    const end = clk.t + ms;
+    while (clk.t < end) {
+      clk.advance(1000 / 60, g);
+      const c = { x: g.view.cam.x, y: g.view.cam.y, tw: g.view.tw };
+      jump = Math.max(jump, Math.hypot(c.x - prev.x, c.y - prev.y));
+      zoom = Math.max(zoom, c.tw / prev.tw, prev.tw / c.tw);
+      prev = c;
+    }
+    return { jump, zoom };
+  };
+  const settle = () => { deployed(); g.s.hunters = []; clk.advance(3000, g); if (g.tip) g.dismissTip(); clk.advance(500, g); };
+
+  it('setting off for another district pulls back from where the camera is, not from the arrival spot', () => {
+    settle();
+    const s = g.s, other = s.d === 0 ? 1 : 0;
+    // Take the subway from right here (set off inside the sim's own tick, as in play).
+    queue(s, { kind: 'spot', at: { ...s.runner.pos }, spot: 'subway', verb: 'go', dest: other });
+    const r = smoothness(1500);
+    expect(g.departFx).not.toBeNull();
+    expect(r.jump).toBeLessThan(1.5);
+    expect(r.zoom).toBeLessThan(1.15);
+  });
+
+  it('the couch / safehouse pull-back starts from the current view', () => {
+    settle();
+    const s = g.s;
+    s.escort = { npc: null, at: grid(s).nearestWalkable({ x: s.runner.pos.x + 20, y: s.runner.pos.y + 10 }), since: s.t };
+    const r = smoothness(1200);
+    expect(g.overview).not.toBeNull();
+    expect(r.jump).toBeLessThan(1.5);
+    expect(r.zoom).toBeLessThan(1.15);
+  });
+});
