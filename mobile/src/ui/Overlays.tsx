@@ -1,5 +1,5 @@
 // Toasts, the joker hand, the event log and the city map (decisions 71–73, 86).
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 import { CITY, ROADS } from '../../../src/survival/city';
@@ -143,6 +143,8 @@ const SndBtn = ({ children, onPress, on, label }: { children: string; onPress: (
 );
 
 /** The city map: roads, metro, rumoured clues, the exit; during a trip a dot glides along the road. */
+/** The city under the district map: real streets (OpenStreetMap, ODbL), rendered dark in the game's palette. */
+const CITY_MAP = require('../../assets/city-map.jpg');
 export function CityMap({ maxWidth }: { maxWidth: number }) {
   const g = useGameObj();
   const m = useGame((x) => {
@@ -159,22 +161,29 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
   const metroIds = CITY.filter((c) => c.hasSubway).map((c) => c.id);
   const metro = metroIds.map((id, i) => `${i ? 'L' : 'M'}${P(id).x + 8},${P(id).y + 8}`).join(' ');
   const tr = m.tr;
+  // The real map under the districts is mirrored with the run's layout, so the roads still line up.
+  const mirrored = (CITY[0]?.map.x ?? 0) > 0.5;
   const dot = tr ? { x: P(tr.from).x + (P(tr.to).x - P(tr.from).x) * tr.f, y: P(tr.from).y + (P(tr.to).y - P(tr.from).y) * tr.f } : null;
   const title = tr ? `${{ walk: '🚶 Walking', lift: '🚗 Riding', subway: '🚇 Riding the metro', van: '🚚 Hiding in a van' }[tr.mode]} to ${CITY[tr.to].name}` : '🗺️ City map';
   return (
     <SheetBackdrop onClose={() => g.closeMap()} maxWidth={maxWidth}>
       <View style={[panel, { overflow: 'hidden' }]}>
         <Head title={title} sub={tr ? undefined : '⏸ Game paused'} right={tr ? <Text style={font(11, '700', { color: C.gold })}>Arriving in {tr.eta} min</Text> : <RoundX onPress={() => g.closeMap()} />} />
-        <View style={[{ marginHorizontal: 6, borderRadius: 16, overflow: 'hidden' }, grad('radial-gradient(90% 80% at 50% 40%, #241d40, #160f2a)')]}>
+        <View style={{ marginHorizontal: 6, borderRadius: 16, overflow: 'hidden', backgroundColor: '#130d26', boxShadow: 'inset 0 0 0 1px #a77bff33' }}>
+          <Image source={CITY_MAP} resizeMode="cover" style={{ position: 'absolute', left: 0, top: 0, width: '100%', height: '100%', transform: [{ scaleX: mirrored ? -1 : 1 }] }} accessibilityIgnoresInvertColors />
+          <View style={{ zIndex: 1 }}>
           <Svg viewBox={`0 0 ${W} ${H}`} width="100%" style={{ aspectRatio: W / H }}>
-            {ROADS.map(([a, b], i) => <Line key={i} x1={P(a).x} y1={P(a).y} x2={P(b).x} y2={P(b).y} stroke="#3a3263" strokeWidth={14} strokeLinecap="round" />)}
-            <Path d={metro} fill="none" stroke="#6f8cff" strokeWidth={4} strokeDasharray="2 6" strokeLinecap="round" />
+            <Rect width={W} height={H} fill="#0b0716" opacity={0.28} />
+            {ROADS.map(([a, b], i) => <Line key={`c${i}`} x1={P(a).x} y1={P(a).y} x2={P(b).x} y2={P(b).y} stroke="#0b0716" strokeOpacity={0.75} strokeWidth={9} strokeLinecap="round" />)}
+            {ROADS.map(([a, b], i) => <Line key={i} x1={P(a).x} y1={P(a).y} x2={P(b).x} y2={P(b).y} stroke="#ffd0f4" strokeWidth={3} strokeDasharray="7 5" strokeLinecap="round" />)}
+            <Path d={metro} fill="none" stroke="#0b0716" strokeOpacity={0.75} strokeWidth={8} strokeLinecap="round" />
+            <Path d={metro} fill="none" stroke="#7d9bff" strokeWidth={4} strokeDasharray="2 6" strokeLinecap="round" />
             {m.nodes.map((c) => {
               const p = P(c.id), here = !tr && c.id === m.d;
               return (
                 <G key={c.id} transform={`translate(${p.x},${p.y})`}>
                   <Rect x={-58} y={-30} width={116} height={68} rx={18} fill="#000" opacity={0.25} />
-                  <Rect x={-58} y={-34} width={116} height={68} rx={18} fill="#2c2350" stroke={here ? C.green : '#a77bff55'} strokeWidth={here ? 3 : 2} />
+                  <Rect x={-58} y={-34} width={116} height={68} rx={18} fill="#140d2a" fillOpacity={0.9} stroke={here ? C.green : '#c9a6ff88'} strokeWidth={here ? 3 : 1.5} />
                   <SvgText fontFamily={sans} y={2} fontSize={22} textAnchor="middle">{c.icon}</SvgText>
                   <SvgText fontFamily={sans} y={24} fontSize={13} fontWeight="700" fill="#f1ecff" textAnchor="middle">{c.name}</SvgText>
                   {c.rum ? <G transform="translate(50,-30)"><Circle r={12} fill="#ffd646" stroke="#1c1630" strokeWidth={2} /><SvgText fontFamily={sans} y={4.5} fontSize={12} textAnchor="middle">🧩</SvgText></G> : null}
@@ -187,12 +196,14 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
             })}
             {dot ? <MapDot cx={dot.x} cy={dot.y} r={9} /> : null}
           </Svg>
+          </View>
         </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 4, paddingTop: 10, paddingHorizontal: 14, paddingBottom: 14 }}>
-          <Legend swatch="#3a3263">Road: walk {TRAVEL_MIN.walk} min</Legend>
+          <Legend swatch="#ffd0f4" dashed>Road: walk {TRAVEL_MIN.walk} min</Legend>
           <Legend swatch="#6f8cff" dashed>Metro: fare-dodge {TRAVEL_MIN.subway} min</Legend>
           <Text style={font(11, '400', { color: '#b8acdf' })}>🚗 Ask locals for a lift · 🚚 vans go anywhere</Text>
           <Text style={font(11, '400', { color: '#b8acdf' })}>🧩 rumoured clue · 🚪 exit</Text>
+          <Text style={font(9, '400', { color: '#7d7399', width: '100%' })}>Map data © OpenStreetMap contributors (ODbL)</Text>
         </View>
       </View>
     </SheetBackdrop>
