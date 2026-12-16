@@ -154,7 +154,7 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
   const g = useGameObj();
   const m = useGame((x) => {
     const s = x.s, tr = s.travel;
-    if (!(x.mapOpen || tr)) return null;
+    if (!(x.mapOpen || tr) || x.departFx) return null;
     const f = tr ? Math.min(1, Math.max(0, (s.t - tr.depart) / (tr.arrive - tr.depart))) : 0;
     return {
       d: s.d, you: { x: Math.round(s.runner.pos.x / CITY[s.d].grid.W * 200) / 200, y: Math.round(s.runner.pos.y / CITY[s.d].grid.H * 200) / 200 }, tr: tr ? { mode: tr.mode, from: tr.from, to: tr.to, f: Math.round(f * 400) / 400, eta: Math.max(0, Math.ceil(tr.arrive - s.t)) } : null,
