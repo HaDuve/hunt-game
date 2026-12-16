@@ -22,7 +22,10 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.haduve.survivethecity"
+      "package": "com.haduve.survivethecity",
+      "permissions": [
+        "android.permission.VIBRATE"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png",
@@ -48,6 +51,12 @@
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
       "backgroundColor": "#0b0e15"
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "13008988-f73d-4875-9984-bdad8e72eaa7"
+      }
+    },
+    "owner": "haduve"
   }
 }
