@@ -1319,10 +1319,10 @@ function nightCues() {
   const r = s.runner;
   if (s.callWarn && s.callWarn !== warned) { warned = s.callWarn; sfx.warnSting(); sfx.buzz([30, 40, 30]); }
   if (!s.callWarn) warned = null;
-  const g = grid(s), vis = s.travel ? null : g.fov(r.pos), on = new Set<number>();
+  const g = grid(s), on = new Set<number>();
   for (const h of huntersHere(s)) if (torchOn(s, h)) {
     on.add(h.id);
-    if (!torchesOn.has(h.id) && vis?.has(g.key({ x: Math.round(h.pos.x), y: Math.round(h.pos.y) }))) sfx.torchClick(1 - dist(h.pos, r.pos) / 60);
+    if (!torchesOn.has(h.id) && !s.travel && g.lineOfSight(r.pos, h.pos) && dist(h.pos, r.pos) < 40) sfx.torchClick(1 - dist(h.pos, r.pos) / 60);
   }
   torchesOn = on;
 }

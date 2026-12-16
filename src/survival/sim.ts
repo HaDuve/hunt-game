@@ -1288,12 +1288,13 @@ export const NIGHT = {
 };
 /** Where light comes from in a district: street lamps on block corners, lit doorways of indoor places, phone booths. */
 export type LightSource = { x: number; y: number; r: number; k: number; kind: 'lamp' | 'door' | 'phone' };
-const lightCache = new Map<number, { sources: LightSource[]; map: Float32Array }>();
+// Keyed by the district's grid: the city is rebuilt every run, so an index alone would go stale.
+const lightCache = new WeakMap<object, { sources: LightSource[]; map: Float32Array }>();
 /** Lamp cells: the same corners the renderer puts a lamp post on. */
 export const isLampCell = (rows: string[], x: number, y: number) => rows[y]?.[x] === '.' && x % 4 === 0 && y % 4 === 0 && (x + y) % 8 === 0;
 /** The district's light, worked out once (lamps don't move): per tile, 0 (dark) to 1 (under a lamp). */
 export function districtLight(d: number) {
-  const hit = lightCache.get(d);
+  const hit = lightCache.get(CITY[d].grid);
   if (hit) return hit;
   const g = CITY[d].grid, rows = g.rows, src: LightSource[] = [];
   for (let y = 0; y < g.CH; y++)
@@ -1321,7 +1322,7 @@ export function districtLight(d: number) {
       }
   }
   const out = { sources: src, map };
-  lightCache.set(d, out);
+  lightCache.set(g, out);
   return out;
 }
 /** Which night it is (the one that starts at 19:00 on day n has index n-1). */

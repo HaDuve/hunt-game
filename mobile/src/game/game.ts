@@ -888,11 +888,11 @@ export class Game {
     const s = this.s, r = s.runner;
     if (s.callWarn && s.callWarn !== this.warned) { this.warned = s.callWarn; sfx.warnSting(); sfx.buzz([30, 40, 30]); }
     if (!s.callWarn) this.warned = null;
-    const g = grid(s), vis = s.travel ? null : g.fov(r.pos);
+    const g = grid(s);
     const on = new Set<number>();
     for (const h of huntersHere(s)) if (torchOn(s, h)) {
       on.add(h.id);
-      if (!this.torchesOn.has(h.id) && vis?.has(g.key({ x: Math.round(h.pos.x), y: Math.round(h.pos.y) }))) sfx.torchClick(1 - dist(h.pos, r.pos) / 60);
+      if (!this.torchesOn.has(h.id) && !s.travel && g.lineOfSight(r.pos, h.pos) && dist(h.pos, r.pos) < 40) sfx.torchClick(1 - dist(h.pos, r.pos) / 60);
     }
     this.torchesOn = on;
   }
