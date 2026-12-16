@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import Animated from 'react-native-reanimated';
 import Svg, { Circle, G, Line, Rect, Text as SvgText } from 'react-native-svg';
-import { CITY, ROADS, KINDS, kindOf, DistrictKey } from '../../../src/survival/city';
+import { CITY, KINDS, kindOf, DistrictKey } from '../../../src/survival/city';
 import { Appearance, HAIR_LEN, HAIR_NAME, PERKS, PerkKey, RANKS, TRAITS, Trait, offerTitle, rewardInfo } from '../../../src/survival/meta';
 import type { Debrief } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
@@ -12,6 +12,7 @@ import { useGame, useGameObj } from './useGame';
 import { C, TOUCH, cta, ctaText, font, grad, mono, sans } from './theme';
 import { artIn, drift, lockOn, bin, binShort, blink, breathe, claim, dealIn, fadeIn, flicker, nemin, popChip, shake, slam, stamp, sweep, tin } from './anim';
 import Portrait from './Portrait';
+import { CELL, CityArt, mapCentre, planAt, planSize } from './CityPlan';
 import { HoldButton } from './HoldButton';
 
 const fill = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 } as const;
@@ -173,40 +174,33 @@ function CoverScroll({ children, footer, insets, kind, backdrop }: { children: R
 // ---------- briefing (decision 84) ----------
 function BriefMap({ anim }: { anim: boolean }) {
   const b = useGame((x) => ({ start: x.setup.start, nem: x.setup.nemesis ? x.setup.nemesisAt : -1, fresh: x.meta.fresh ?? null, contacts: x.setup.contacts.map((c) => c.key), keys: CITY.map((c) => c.key) }));
-  const W = 320, H = 214, P = (id: number) => ({ x: 30 + CITY[id].map.x * (W - 60), y: 14 + CITY[id].map.y * (H - 40) });
-  const sub = CITY.filter((c) => c.hasSubway).map((c) => c.id);
+  // The same city plan as the in-game map (decision 94), so the briefing shows the streets you'll walk.
+  const W = 340, H = 500, P = (id: number) => mapCentre(id, W, H);
+  const station = (id: number) => { const s = CITY[id].grid.cells('S')[0], o = planAt(id, W, H); return s ? { x: o.x + (s.x + 0.5) * CELL, y: o.y + (s.y + 0.5) * CELL } : P(id); };
+  const metro = CITY.filter((c) => c.hasSubway).map((c, i) => `${i ? 'L' : 'M'}${station(c.id).x},${station(c.id).y}`).join(' ');
   return (
-    <Svg viewBox={`0 0 ${W} ${H}`} width="100%" style={{ aspectRatio: W / H }}>
-      {ROADS.map(([a, c], i) => <DrawLine key={i} x1={P(a).x} y1={P(a).y} x2={P(c).x} y2={P(c).y} anim={anim} />)}
-      {sub.slice(1).map((id, i) => <Line key={id} x1={P(sub[i]).x} y1={P(sub[i]).y} x2={P(id).x} y2={P(id).y} stroke="#a77bff" strokeWidth={2} strokeDasharray="4 4" opacity={0.8} />)}
-      {CITY.map((c) => {
-        const p = P(c.id), start = c.id === b.start, nem = c.id === b.nem, fresh = b.fresh === c.key, friends = b.contacts.includes(c.key);
-        return (
-          <G key={c.id} transform={`translate(${p.x} ${p.y})`}>
-            {start ? <Circle r={27} fill="none" stroke="#3ddc84" strokeWidth={2} opacity={0.6} /> : null}
-            <Circle r={21} fill={start ? '#17402c' : '#1c2742'} stroke={start ? '#3ddc84' : '#4a5f96'} strokeWidth={start ? 2.5 : 2} />
-            <SvgText fontFamily={sans} y={7} textAnchor="middle" fontSize={19}>{c.icon}</SvgText>
-            <SvgText fontFamily={sans} y={36} textAnchor="middle" fontSize={10} fontWeight={start ? '900' : '700'} fill={start ? '#3ddc84' : '#c9d2ea'}>{`${start ? '▶ ' : ''}${c.name}`}</SvgText>
-            {fresh ? <G transform="translate(0 -27)"><Rect x={-14} y={-8} width={28} height={14} rx={7} fill="#ffcf33" /><SvgText fontFamily={sans} y={2.5} textAnchor="middle" fontSize={8.5} fontWeight="900" fill="#08130d">NEW</SvgText></G> : null}
-            {nem ? <G transform="translate(-19 -16)"><Circle r={9} fill="#c81e2a" stroke="#ff6b6b" strokeWidth={1} /><SvgText fontFamily={sans} y={4} textAnchor="middle" fontSize={10}>☠</SvgText></G> : null}
-            {friends ? <G transform="translate(19 14)"><Circle r={8} fill="#1f7a4d" /><SvgText fontFamily={sans} y={3.5} textAnchor="middle" fontSize={9}>⭐</SvgText></G> : null}
-          </G>
-        );
-      })}
-    </Svg>
+    <View style={[{ borderRadius: 16, overflow: 'hidden' }, anim ? fadeIn(500) : null]}>
+      <Svg viewBox={`0 0 ${W} ${H}`} width="100%" style={{ aspectRatio: W / H }}>
+        <CityArt W={W} H={H} here={b.start} metro={metro} />
+        {CITY.map((c) => {
+          const p = P(c.id), sz = planSize(c.id), start = c.id === b.start, nem = c.id === b.nem, fresh = b.fresh === c.key, friends = b.contacts.includes(c.key);
+          return (
+            <G key={c.id} transform={`translate(${p.x},${p.y})`}>
+              <G transform={`translate(0,${sz.h / 2 + 11})`}>
+                <Rect x={-52} y={-10} width={104} height={22} rx={11} fill="#000" opacity={0.3} />
+                <Rect x={-52} y={-12} width={104} height={22} rx={11} fill={start ? '#17402c' : '#2c2350'} stroke={start ? '#3ddc84' : '#a77bff88'} strokeWidth={start ? 2 : 1} />
+                <SvgText fontFamily={sans} x={-40} y={4} fontSize={12} textAnchor="middle">{c.icon}</SvgText>
+                <SvgText fontFamily={sans} x={6} y={3.5} fontSize={11.5} fontWeight="800" fill={start ? '#3ddc84' : '#f1ecff'} textAnchor="middle">{`${start ? '▶ ' : ''}${c.name}`}</SvgText>
+              </G>
+              {fresh ? <G transform={`translate(0,${-sz.h / 2 - 4})`}><Rect x={-18} y={-9} width={36} height={16} rx={8} fill="#ffcf33" /><SvgText fontFamily={sans} y={3} textAnchor="middle" fontSize={9.5} fontWeight="900" fill="#08130d">NEW</SvgText></G> : null}
+              {nem ? <G transform={`translate(${-sz.w / 2 + 2},${-sz.h / 2 + 2})`}><Circle r={12} fill="#c81e2a" stroke="#ff6b6b" strokeWidth={1.5} /><SvgText fontFamily={sans} y={4.5} textAnchor="middle" fontSize={13}>☠</SvgText></G> : null}
+              {friends ? <G transform={`translate(${sz.w / 2 - 2},${-sz.h / 2 + 2})`}><Circle r={11} fill="#1f7a4d" stroke="#3ddc84" strokeWidth={1} /><SvgText fontFamily={sans} y={4} textAnchor="middle" fontSize={11}>⭐</SvgText></G> : null}
+            </G>
+          );
+        })}
+      </Svg>
+    </View>
   );
-}
-/** Roads draw themselves in when the briefing opens. */
-function DrawLine({ x1, y1, x2, y2, anim }: { x1: number; y1: number; x2: number; y2: number; anim: boolean }) {
-  const [k, setK] = useState(anim ? 0 : 1);
-  useEffect(() => {
-    if (!anim) return;
-    const t0 = Date.now() + 350; let raf = 0;
-    const f = () => { const v = Math.min(1, Math.max(0, (Date.now() - t0) / 1000)); setK(1 - Math.pow(1 - v, 3)); if (v < 1) raf = requestAnimationFrame(f); };
-    raf = requestAnimationFrame(f);
-    return () => cancelAnimationFrame(raf);
-  }, [anim]);
-  return <Line x1={x1} y1={y1} x2={x1 + (x2 - x1) * k} y2={y1 + (y2 - y1) * k} stroke="#3d4b72" strokeWidth={6} strokeLinecap="round" />;
 }
 export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
   const g = useGameObj();

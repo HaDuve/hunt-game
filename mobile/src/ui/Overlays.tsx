@@ -156,7 +156,7 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
     };
   });
   if (!m) return null;
-  const W = 340, H = 440, P = (id: number) => mapCentre(id, W, H);
+  const W = 340, H = 500, P = (id: number) => mapCentre(id, W, H);
   const metroIds = CITY.filter((c) => c.hasSubway).map((c) => c.id);
   const station = (id: number) => { const s = CITY[id].grid.cells('S')[0], o = planAt(id, W, H); return s ? { x: o.x + (s.x + 0.5) * 4, y: o.y + (s.y + 0.5) * 4 } : P(id); };
   const metro = metroIds.map((id, i) => `${i ? 'L' : 'M'}${station(id).x},${station(id).y}`).join(' ');

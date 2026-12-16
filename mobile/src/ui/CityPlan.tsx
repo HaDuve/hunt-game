@@ -20,7 +20,11 @@ export const planSize = (id: number) => ({ w: CITY[id].grid.rows[0].length * CEL
 /** Where a district's plan sits (top-left), centred on its map spot. */
 export const planAt = (id: number, W: number, H: number) => { const s = planSize(id), c = mapCentre(id, W, H); return { x: c.x - s.w / 2, y: c.y - s.h / 2 }; };
 /** A district's centre on the map: its slot, kept clear of the edges so plan and label always fit. */
-export const mapCentre = (id: number, W: number, H: number) => ({ x: CITY[id].map.x * W, y: 20 + CITY[id].map.y * H * 0.9 });
+export const mapCentre = (id: number, W: number, H: number) => {
+  // Spread the slots out so every plan and its label has air around it.
+  const m = CITY[id].map;
+  return { x: W / 2 + (m.x - 0.5) * W * 1.18, y: 64 + ((m.y - 0.18) / 0.66) * (H - 154) };
+};
 /** A gate's position on the map. */
 export const gateAt = (id: number, side: Side, W: number, H: number) => {
   const o = planAt(id, W, H), c = GATE_CELL[side];
