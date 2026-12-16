@@ -210,6 +210,11 @@ let foci: Pos[] = [];
 let heroFoci = 1;
 /** People drawn this frame and where (screen px): only these can be tapped. */
 export const drawnNpcs: { id: number; x: number; y: number }[] = [];
+/** When each person came into view (wall clock ms). Their mood only shows once you've watched them a moment. */
+const inViewSince = new Map<string, number>();
+export const MOOD_AFTER_MS = 2000;
+/** True once this person has been on screen for MOOD_AFTER_MS. */
+export const moodKnown = (d: number, id: number, now: number) => { const t0 = inViewSince.get(`${d}:${id}`); return t0 !== undefined && now - t0 >= MOOD_AFTER_MS; };
 /** Per building cell: current height factor (1 = full, small = walls down), animated. */
 const wallF = new Map<string, number>();
 let frameDt = 16;
@@ -946,6 +951,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   }
   const overlays: (() => void)[] = [];
   drawnNpcs.length = 0;
+  const stillInView = new Set<string>();
   if (s.stay) {
     const st = s.stay, host = st.npc === null ? null : s.npcs[st.npc], hx = st.house.x, hy = st.house.y;
     sprites.push({ depth: hx + hy + 1.6, draw: () => livingRoom(ctx, v, s, hx, hy, host, now) });
@@ -956,6 +962,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     if (!seen(n.pos)) continue;
     // Indoors, people only show (and can be tapped) once the roof is off: near you, or in your room (decision 73).
     if (INDOOR.has(g.cellAt(n.pos)) && Math.hypot(n.pos.x - r.pos.x, n.pos.y - r.pos.y) >= 24) continue;
+    const vk = `${s.d}:${n.id}`;
+    stillInView.add(vk);
+    if (!inViewSince.has(vk)) inViewSince.set(vk, now);
     const a = animate(`n${s.d}:${n.id}`, n.pos, dtMs);
     const cc = tileToCell(a);
     sprites.push({
@@ -966,10 +975,11 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         drawnNpcs.push({ id: n.id, x: p.x, y: p.y });
         overlays.push(() => figure(ctx, v, p, n.role, a, hash(n.id, s.d, 1), { alpha: 0.3, app: n.app }));
         if (n.contact) overlays.push(() => plate(ctx, p.x, p.y - 36 * scale, `⭐ ${n.name}`, scale, '#1f7a4d'));
-        if (Math.hypot(n.pos.x - r.pos.x, n.pos.y - r.pos.y) < 30) overlays.push(() => badge(ctx, p.x + 8 * scale, p.y - 31 * scale, MOOD_ICON[mood(s, n)], 6 * scale, 'rgba(255,255,255,0.92)'));
+        if (Math.hypot(n.pos.x - r.pos.x, n.pos.y - r.pos.y) < 30 && moodKnown(s.d, n.id, now)) overlays.push(() => badge(ctx, p.x + 8 * scale, p.y - 31 * scale, MOOD_ICON[mood(s, n)], 6 * scale, 'rgba(255,255,255,0.92)'));
       },
     });
   }
+  for (const k of [...inViewSince.keys()]) if (!stillInView.has(k)) inViewSince.delete(k);
   const rev = revealing(s);
   for (const h of huntersHere(s)) {
     if (!seen(h.pos) && rev) {
