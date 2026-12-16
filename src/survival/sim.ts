@@ -713,9 +713,10 @@ function depart(s: SimState, mode: TravelMode, to: number, driver?: Npc) {
   const r = s.runner, g = grid(s);
   const arrive = s.t + TRAVEL_MIN[mode];
   const dest = CITY[to];
+  // A station or van bay to arrive at; any street near the middle if the district has none.
+  const stop = mode === 'subway' ? dest.grid.spots('S')[0] : mode === 'van' && dest.hasVans ? dest.grid.spots('V')[0] : undefined;
   const at = mode === 'walk' ? gateArrival(to, s.d)
-    : mode === 'subway' ? dest.grid.nearestWalkable(dest.grid.spots('S')[0])
-    : mode === 'van' && dest.hasVans ? dest.grid.nearestWalkable(dest.grid.spots('V')[0])
+    : stop ? dest.grid.nearestWalkable(stop)
     : pick(s, dest.streets.filter((p) => dist(p, { x: dest.grid.W / 2, y: dest.grid.H / 2 }) < 60));
   // Traces (decision 34): seen boarding, transit logs when wanted, a lift driver who talks.
   const seen = huntersHere(s).some((h) => s.t >= h.blindUntil && dist(h.pos, r.pos) <= VIEW * (1 + WANTED_BOOST.sight * s.wanted) && g.lineOfSight(h.pos, r.pos));
