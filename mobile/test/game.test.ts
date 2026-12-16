@@ -462,7 +462,7 @@ describe('endings', () => {
       expect(g.screen).toBe('brief');
       expect(g.started).toBe(false);
       expect(g.runSeed).not.toBe(seed);
-      expect(g.s.t).toBe(START);
+      expect(g.s.t).toBe(g.setup.startAt); // a fresh run, at a random time of day after the first (decision 109)
     });
   }
 });
