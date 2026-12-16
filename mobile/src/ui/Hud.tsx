@@ -40,7 +40,7 @@ export function Hud() {
       <Pill hot={h.wanted > 0}>
         {[0, 1, 2].map((i) => <Text key={i} style={{ fontSize: 11, color: i < h.wanted ? '#ffcf33' : '#ffffff30', textShadowColor: i < h.wanted ? '#ffcf33aa' : 'transparent', textShadowRadius: 8 }}>★</Text>)}
       </Pill>
-      <Pill><Text style={{ fontSize: 12 }}>🧩</Text><Text style={font(12, '800', tabular)}>{h.clues}/{CLUES}</Text></Pill>
+      <Pill><Text style={{ fontSize: 12 }}>💾</Text><Text style={font(12, '800', tabular)}>{h.clues}/{CLUES}</Text></Pill>
       <Pill kind={h.ping.cls}><Text style={{ fontSize: 12 }}>{h.ping.icon}</Text><Text style={font(12, '800', { ...tabular, color: h.ping.cls === 'soon' ? '#2a1a00' : '#fff' })}>{h.ping.text}</Text></Pill>
     </View>
   );

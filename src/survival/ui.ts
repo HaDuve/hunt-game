@@ -17,12 +17,12 @@ import { Bubble, View, drawnNpcs, drawWorld, isShop, portrait, resetAnims, tileT
 const LOOK = { worker: ['💼', 'Office worker'], cleaner: ['🧹', 'Street cleaner'], visitor: ['📷', 'Tourist'], local: ['🛍️', 'Local'], hacker: ['🕶️', 'Hacker (stands out!)'] } as const;
 const VERB_ICON: Record<string, string> = {
   chat: '💬', food: '🍔', water: '💧', couch: '🛋️', copy: '🪞', lift: '🚗',
-  drink: '⛲', search: '🗑️', sleep: '💤', pickup: '🧩', leave: '🚪', go: '🧭', walk: '👣',
+  drink: '⛲', search: '🗑️', sleep: '💤', pickup: '💾', leave: '🚪', go: '🧭', walk: '👣',
   hop: '🤸', hide: '🫣', tip: '☎️', read: '📌', swap: '👕', leftovers: '🥐', tap: '🚰',
   browse: '🛒', restroom: '🚻', dryer: '🧺', nap: '💤', news: '📰', soup: '🍲', bed: '🛏️',
 };
 const SPOT_TITLE: Record<string, string> = {
-  fountain: '⛲ Fountain', bin: '🗑️ Dumpster', bench: '🪑 Bench', park: '🌳 Park', clue: '🧩 Clue', exit: '🚪 Exit', gate: '🛣️ Road out', subway: '🚇 Subway', van: '🚚 Delivery van',
+  fountain: '⛲ Fountain', bin: '🗑️ Dumpster', bench: '🪑 Bench', park: '🌳 Park', clue: '💾 Dead drop', exit: '🚪 Backdoor', gate: '🛣️ Road out', subway: '🚇 Subway', van: '🚚 Delivery van',
   fence: '🚧 Fence', phone: '☎️ Phone booth', board: '📌 Notice board', clothes: '👕 Clothes bin', cafe: '☕ Café', shop: '🏪 Corner shop',
   cafeIn: '☕ Café (inside)', laundry: '🧺 Laundromat', library: '📚 Library', shelter: '🛏️ Night shelter',
 };
@@ -147,7 +147,7 @@ function renderHud() {
     : `<span>${d.icon}</span><b>${d.name}</b>`);
   put($('wanted'), 'innerHTML', `<span class="stars">${[0, 1, 2].map((i) => `<i class="${i < s.wanted ? 'on' : ''}">★</i>`).join('')}</span>`);
   $('wanted').classList.toggle('hot', s.wanted > 0);
-  put($('clues'), 'innerHTML', `🧩<b>${s.runner.clues}/${CLUES}</b>`);
+  put($('clues'), 'innerHTML', `💾<b>${s.runner.clues}/${CLUES}</b>`);
   // Ping countdown: amber when it's close, red when it just fired.
   const left = s.ping.next - s.t;
   const fresh = s.ping.last && s.t - s.ping.last.t < 20;
@@ -224,14 +224,14 @@ function hint(): string {
   if (r.needs.hunger < 30) return 'Hungry: ask someone for food or search a 🗑️ bin';
   const h = hour(s.t);
   if ((h >= 21 || h < 6) && r.needs.energy < 60) return 'Late: a 🛏️ shelter bed, a 🪑 bench, or ask a 🙂 person for a couch';
-  if (r.clues < CLUES && cluesIn(s, s.d)) return 'Word is a 🧩 clue is close by. Search around';
-  if (r.clues < CLUES) return 'Nothing to find here. The 🗺️ map knows the rumours';
-  if (s.exit.d !== s.d) return `Head to ${CITY[s.exit.d].name}: the exit opens there at ${EXIT_AT}`;
-  return exitOpen(s) ? 'The 🚪 exit is open. Go!' : `Hold out: the 🚪 exit opens at ${EXIT_AT}`;
+  if (r.clues < CLUES && cluesIn(s, s.d)) return 'A 📶 shard signal is close by. Sweep the area';
+  if (r.clues < CLUES) return 'No signal here. The 🗺️ map shows where shards broadcast';
+  if (s.exit.d !== s.d) return `Head to ${CITY[s.exit.d].name}: the backdoor opens there at ${EXIT_AT}`;
+  return exitOpen(s) ? 'The 🚪 backdoor is open. Go!' : `Hold out: the 🚪 backdoor opens at ${EXIT_AT}`;
 }
 
 // ---------- jokers ----------
-const JOKER_SHORT: Record<Joker, string> = { reveal: 'See every hunter 60 min', decoy: 'Next ping hits a decoy', blackout: 'Hunters ⅓ sight 45 min', smoke: 'Ends every chase', safehouse: 'A bed for the night', scan: 'Pinpoint a clue' };
+const JOKER_SHORT: Record<Joker, string> = { reveal: 'See every hunter 60 min', decoy: 'Next ping hits a decoy', blackout: 'Hunters ⅓ sight 45 min', smoke: 'Ends every chase', safehouse: 'A bed for the night', scan: 'Pinpoint a shard' };
 let draftShown: unknown = null;
 /** Joker overlay (decision 71): one button pauses the game and lays out your hand; tap a card to read it, confirm to play. */
 let jOpen = false, jSel: { kind: 'hand' | 'draft'; i: number } | null = null, jSig = '';
@@ -258,7 +258,7 @@ function renderJokers() {
     const on = jSel?.kind === kind && jSel.i === i, info = JOKER_INFO[j];
     return `<button class="jcard${on ? ' on' : ''}" data-k="${kind}" data-i="${i}"><span class="ji">${info.icon}</span><b>${info.name}</b><small>${JOKER_SHORT[j]}</small></button>`;
   };
-  const empty = Array.from({ length: Math.max(0, handSize(s) - n) }, () => '<div class="jcard empty"><span class="ji">＋</span><small>Find a 🧩 clue to draft one</small></div>').join('');
+  const empty = Array.from({ length: Math.max(0, handSize(s) - n) }, () => '<div class="jcard empty"><span class="ji">＋</span><small>Recover a 💾 shard to draft one</small></div>').join('');
   const sel = jSel && (jSel.kind === 'draft' ? s.draft?.[jSel.i] : s.jokers[jSel.i]);
   const info = sel ? JOKER_INFO[sel] : null;
   el.innerHTML = `<div class="jpanel">
@@ -290,7 +290,7 @@ const TOAST_FX: Record<string, string> = {
   '💧': 'drink', '🚰': 'tap_water', '🚻': 'tap_water', '🗑️': 'rummage', '🍲': 'slurp', '🥐': 'eat', '☕': 'eat', '🍔': 'eat', '🛏️': 'sleep', '💤': 'sleep',
   '🃏': 'joker', '🎭': 'joker', '🌑': 'joker', '💨': 'joker', '☎️': 'phone', '🧺': 'dryer', '🫣': 'hide', '🪞': 'mirror', '🤸': 'hop', '🤢': 'bad',
   '🛒': 'shop', '🏪': 'shop', '🛋️': 'love', '😍': 'love', '🚪': 'door', '🚕': 'lift', '🙂': 'gift', '🎁': 'gift', '😤': 'no', '🙅': 'no', '🔍': 'paper', '📚': 'paper',
-  '📰': 'paper', '📌': 'paper', '👕': 'cloth', '👋': 'wake', '⏳': 'locked', '🧩': 'pickup',
+  '📰': 'paper', '📌': 'paper', '👕': 'cloth', '👋': 'wake', '⏳': 'locked', '🧩': 'pickup', '💾': 'pickup',
 };
 function toastSound(t: { text: string; who?: { kind: 'npc' | 'hunter'; id: number }; say?: string }) {
   const key = Object.keys(TOAST_FX).find((k) => t.text.startsWith(k));
@@ -489,7 +489,7 @@ function renderMap() {
       <rect x="-58" y="-34" width="116" height="68" rx="18"/>
       <text class="ic" y="-6">${c.icon}</text>
       <text class="nm" y="20">${c.name}</text>
-      ${rum ? `<g transform="translate(50,-30)"><circle r="12" class="rum"/><text class="rt" y="1">🧩</text></g>` : ''}
+      ${rum ? `<g transform="translate(50,-30)"><circle r="12" class="rum"/><text class="rt" y="1">💾</text></g>` : ''}
       ${isExit ? `<g transform="translate(-50,-30)"><circle r="12" class="ex"/><text class="rt" y="1">🚪</text></g>` : ''}
       ${c.hasSubway ? `<g transform="translate(46,26)"><circle r="9" class="mt"/><text class="mtt" y="1">M</text></g>` : ''}
       ${c.hasVans ? `<text class="vn" x="-46" y="30">🚚</text>` : ''}
@@ -500,7 +500,7 @@ function renderMap() {
     <div class="maphead"><div><b>${tr ? `${{ walk: '🚶 Walking', lift: '🚗 Riding', subway: '🚇 Riding the metro', van: '🚚 Hiding in a van' }[tr.mode]} to ${CITY[tr.to].name}` : '🗺️ City map'}</b>${tr ? '' : '<small>⏸ Game paused</small>'}</div>
       ${tr ? `<small id="eta">Arriving in ${Math.max(0, Math.ceil(tr.arrive - s.t))} min</small>` : '<button id="mapclose">✕</button>'}</div>
     <svg viewBox="0 0 ${W} ${H}">${roads}<path d="${metro}" class="metro"/>${nodes}${dot}</svg>
-    <div class="legend"><span><i class="lr"></i>Road: walk ${TRAVEL_MIN.walk} min</span><span><i class="lm"></i>Metro: fare-dodge ${TRAVEL_MIN.subway} min</span><span>🚗 Ask locals for a lift · 🚚 vans go anywhere</span><span>🧩 rumoured clue · 🚪 exit</span></div>
+    <div class="legend"><span><i class="lr"></i>Road: walk ${TRAVEL_MIN.walk} min</span><span><i class="lm"></i>Metro: fare-dodge ${TRAVEL_MIN.subway} min</span><span>🚗 Ask locals for a lift · 🚚 vans go anywhere</span><span>💾 shard signal · 🚪 backdoor</span></div>
   </div>`;
   const close = m.querySelector('#mapclose') as HTMLElement | null;
   if (close) close.onclick = (e) => { e.stopPropagation(); mapOpen = false; renderMap(); };
@@ -967,22 +967,22 @@ const TIPS: Record<string, Tip> = {
   cafe: { icon: '☕', title: 'Café', text: 'Locals eat here. After 19:00 the staff give away what is left.' },
   cafeIn: { icon: '☕', title: 'Café', text: 'Locals at the tables, a restroom tap (7–23), and leftovers after 19:00.' },
   laundry: { icon: '🧺', title: 'Laundromat', text: 'Forgotten clothes in the dryers make a free new look, and the back bench is out of sight for a nap.' },
-  library: { icon: '📚', title: 'Library', text: 'The papers can narrow down a rumoured clue, and a quiet corner makes a bed (9–20).' },
+  library: { icon: '📚', title: 'Library', text: 'The papers can narrow down a shard signal, and a quiet corner makes a bed (9–20).' },
   shelter: { icon: '🛏️', title: 'Night shelter', text: "Soup 11–14 and 18–20, and from 20:00 a bed hunters can't reach." },
   shop: { icon: '🏪', title: 'Corner shop', text: 'Walls keep eyes out. Use the tap in the back (7–21), or browse like a customer to shake off a suspicious look.' },
   door: { icon: '🚪', title: 'Doors and gates', text: 'Nobody sees through a closed door. Only someone standing in the doorway can see in.' },
   fence: { icon: '🚧', title: 'Fence', text: 'Hop it for a shortcut or an escape. Anyone who sees you climb will remember your face.' },
   phone: { icon: '☎️', title: 'Phone booth', text: 'Call in a fake sighting and the nearest hunter heads off across town. The line goes cold for a few hours after.' },
-  board: { icon: '📌', title: 'Notice board', text: 'Gossip pinned up for anyone to read: it narrows down a rumoured clue here, or which districts to search.' },
+  board: { icon: '📌', title: 'Notice board', text: 'Gossip pinned up for anyone to read. Your crew hides tags in it: it narrows down a shard signal here, or which districts to search.' },
   clothes: { icon: '👕', title: 'Clothes bin', text: 'A new outfit without asking anyone. Rummaging looks odd for a while.' },
   gate: { icon: '🛣️', title: 'Road out', text: 'The next district is a walk away. Nobody follows unless a hunter sees you leave.' },
   subway: { icon: '🚇', title: 'Subway', text: 'Jump the barrier for a fast ride. Once you are wanted, the transit logs can give you away.' },
   van: { icon: '🚚', title: 'Delivery van', text: 'Hide between the parcels and get off wherever it stops.' },
-  rumour: { icon: '🧩', title: 'Rumoured clue', text: 'Word is there is a clue around here. Search the area until you find it.' },
+  rumour: { icon: '📶', title: 'Shard signal', text: 'One of your key shards is broadcasting from somewhere in here. Sweep the area on foot until you find the dead drop.' },
   ping: { icon: '📡', title: 'Ping incoming', text: `Every ${PING.every / 60}h, sooner when you're wanted, the corp traces your signal and the nearest two hunters come to search. Get clear, get under a roof where the trace is vaguer, or plant a 🎭 decoy.` },
-  joker: { icon: '🃏', title: 'Jokers', text: 'One-shot tricks from your old crew. Play one when it counts: a new one comes with every clue you find.' },
-  clue: { icon: '🧩', title: 'Clue', text: `A piece of the way out. Find ${CLUES} and you'll know where the exit is.` },
-  exit: { icon: '🚪', title: 'The exit', text: `Your way out opens at ${EXIT_AT}. Be here then.` },};
+  joker: { icon: '🃏', title: 'Jokers', text: 'One-shot tricks from your old crew. Play one when it counts: a new one comes with every shard you recover.' },
+  clue: { icon: '💾', title: 'Dead drop', text: `A key shard your crew stashed. Recover all ${CLUES} and the key decrypts: you'll know where the backdoor is.` },
+  exit: { icon: '🚪', title: 'The backdoor', text: `Your way out of the city. It opens at ${EXIT_AT}. Be here then.` },};
 const CELL_TIP: Partial<Record<Cell, string>> = { P: 'park', B: 'bench', b: 'bin', F: 'fountain', C: 'cafe', i: 'shop', c: 'cafeIn', l: 'laundry', y: 'library', z: 'shelter', f: 'fence', T: 'phone', N: 'board', K: 'clothes', G: 'gate', S: 'subway', V: 'van' };
 /** Tip priority: 1 what can end your run, 2 what keeps you alive, 3 tricks and shortcuts. */
 const TIP_TIER: Record<string, 1 | 2 | 3> = {
@@ -1198,12 +1198,12 @@ function director(now: number) {
   // A new day: letterbox, heartbeat, the day count.
   if (day > o.day) {
     const left = SURVIVE_DAYS + 1 - day;
-    beat('day', `Survived day ${day - 1}`, `DAY ${day}`, left > 0 ? left === 1 ? `The exit opens tomorrow at 08:00` : `The exit opens at ${EXIT_AT}` : 'The exit is open. Get out.');
+    beat('day', `Survived day ${day - 1}`, `DAY ${day}`, left > 0 ? left === 1 ? `The backdoor opens tomorrow at 08:00` : `The backdoor opens at ${EXIT_AT}` : 'The backdoor is open. Get out.');
     sfx.heartbeat(); sfx.boom(0.5);
   }
   if (p.clues > o.clues) {
-    beat('clue', `Clue ${p.clues} of ${CLUES}`, p.clues >= CLUES ? 'EXIT LOCATED' : 'CLUE FOUND', p.clues >= CLUES ? `It's in ${CITY[s.exit.d].icon} ${CITY[s.exit.d].name}` : `${CLUES - p.clues} more to find the exit`);
-    pulseFx('gold'); sfx.chime(p.clues >= CLUES ? [523, 659, 784, 1047, 1319] : undefined); sfx.buzz(50);
+    beat('clue', `Key shard ${p.clues} of ${CLUES}`, p.clues >= CLUES ? 'KEY DECRYPTED' : 'SHARD RECOVERED', p.clues >= CLUES ? `Backdoor: ${CITY[s.exit.d].icon} ${CITY[s.exit.d].name}` : `${CLUES - p.clues} more to unlock the backdoor`);
+    pulseFx('data'); sfx.chime(p.clues >= CLUES ? [523, 659, 784, 1047, 1319] : undefined); sfx.buzz(50);
   }
   if (p.wanted > o.wanted) { beat('wanted', 'Heat rising', `WANTED ${'★'.repeat(p.wanted)}`, 'They see further and run faster'); sfx.slam(); pulseFx('spot'); sfx.buzz([60, 40, 60]); }
   if (p.ping !== o.ping && p.ping) { pulseFx('ping'); sfx.radar(); sfx.buzz(30); }
@@ -1238,7 +1238,7 @@ function ending(now: number) {
     cine = { from: cineVal, to: 0.3, t0: now };
     board.classList.add('cinebars');
     pulseFx('white');
-    beat('win', `${SURVIVE_DAYS} days · ${CLUES} clues`, 'ESCAPED', 'You slipped out of the city');
+    beat('win', `${SURVIVE_DAYS} days · ${CLUES} shards`, 'ESCAPED', 'You slipped out of the city');
     sfx.fanfare(); sfx.whoosh(2.4); sfx.buzz([30, 60, 30, 60, 120, 60, 200]); setTimeout(() => { if (s.result?.kind === 'win') sfx.music('victory'); }, 4200);
   } else {
     beat('collapse', 'Your body gave out', 'COLLAPSED', '');

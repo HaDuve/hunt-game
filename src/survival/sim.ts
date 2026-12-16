@@ -39,7 +39,7 @@ export const EMPTY_NOTICE = 0.25;
 export const REACH = 6; // tiles: close enough to interact
 export const DISGUISED_RANGE = 13; // hunters only notice a disguised runner this close
 /** Once hunters know your outfit (a hunter saw you, or a local described you), they pick it out this much farther away, until you change clothes. */
-export const KNOWN_RANGE = 1.5;
+export const OUTFIT = { known: 1.15 };
 export const MEMORY = 240; // game minutes an NPC remembers you
 export const CLUES = 3;
 /** Radius of the rumoured area drawn around each clue. */
@@ -130,7 +130,7 @@ export const JOKER_INFO: Record<Joker, { icon: string; name: string; text: strin
   decoy: { icon: '🎭', name: 'Fake ping', text: 'Leave a decoy here: the next ping points to this spot, not to you.' },
   blackout: { icon: '🌑', name: 'Blackout', text: 'Lamps and cams go dark: hunters see a third as far for 45 min.' },
   smoke: { icon: '💨', name: 'Smoke bomb', text: 'Every chase on you ends at once (they still search around).' },
-  scan: { icon: '🔍', name: 'Clue scanner', text: 'Pinpoint a rumoured clue exactly, and see hunters for 20 min.' },
+  scan: { icon: '📶', name: 'Signal tracer', text: 'Lock onto the nearest shard signal and pinpoint its dead drop, and see hunters for 20 min.' },
   safehouse: { icon: '🏠', name: 'Safehouse', text: 'Walk to a safehouse nearby and stay the night, like a couch: hidden, fed, fully rested by morning. Spotted on the way, it is burned.' },
 };
 /** A safehouse is this many city blocks (3×3 cells) away. */
@@ -167,7 +167,7 @@ export type Action =
 
 export const VERB_LABEL: Record<NpcVerb | SpotVerb, string> = {
   chat: 'Chat', food: 'Ask for food', water: 'Ask for water', couch: 'Ask for a couch', copy: 'Copy look', lift: 'Ask for a lift',
-  drink: 'Drink', search: 'Search for scraps', sleep: 'Sleep', pickup: 'Pick up clue', leave: 'Escape', go: 'Go',
+  drink: 'Drink', search: 'Search for scraps', sleep: 'Sleep', pickup: 'Recover shard', leave: 'Through the backdoor', go: 'Go',
   hop: 'Hop over', hide: 'Hide inside', tip: 'Call in a fake tip', read: 'Read the notices', swap: 'Grab other clothes', leftovers: 'Ask for leftovers', tap: 'Use the tap in the back',
   browse: 'Browse like a customer', restroom: 'Use the restroom', dryer: 'Take clothes from a dryer', nap: 'Nap in a corner', news: 'Read the papers', soup: 'Get soup', bed: 'Take a bed for the night',
 };
@@ -644,7 +644,7 @@ function readNotices(s: SimState, papers: boolean) {
         c.r = Math.max(MIN_HINT, c.r / 2);
       }
       const elsewhere = [...new Set(s.clues.filter((c) => c.d !== s.d).map((c) => CITY[c.d].name))];
-      toast(s, here.length ? papers ? '📰 A local story narrows the 🧩 rumour down.' : '📌 A lost-and-found note narrows the 🧩 rumour down.'
+      toast(s, here.length ? papers ? '📰 A story about odd interference on the radio narrows the 📶 signal down.' : '📌 A crew tag scrawled on a flyer narrows the 📶 signal down.'
         : cluesIn(s, s.d) ? '📌 Nothing new: you already know where to look here.'
         : elsewhere.length ? `📌 Gossip on the board mentions ${elsewhere.join(' and ')}.` : '📌 Just flyers for lost cats.');
     }
@@ -868,8 +868,8 @@ function finish(s: SimState, a: Action) {
       if (i >= 0) {
         s.clues.splice(i, 1);
         r.clues++;
-        note(s, 'clue', `Clue ${r.clues}/${CLUES} found`);
-        toast(s, r.clues >= CLUES ? `🧩 All clues! The exit is in ${CITY[s.exit.d].name}. It opens at ${EXIT_AT}.` : `🧩 Clue ${r.clues}/${CLUES}`);
+        note(s, 'clue', `Key shard ${r.clues}/${CLUES} recovered`);
+        toast(s, r.clues >= CLUES ? `💾 Key decrypted! The backdoor is in ${CITY[s.exit.d].name}. It opens at ${EXIT_AT}.` : `💾 Key shard ${r.clues}/${CLUES} recovered. Decrypting… ${Math.round((r.clues / CLUES) * 100)}%`);
         if (s.jokers.length < handSize(s)) {
           const pool = shuffled(s, JOKERS);
           s.draft = pool.slice(0, 3);
@@ -878,7 +878,7 @@ function finish(s: SimState, a: Action) {
       }
     }
     if (a.verb === 'leave') {
-      if (exitOpen(s)) { s.result = { kind: 'win', text: `You slipped out of the city after ${SURVIVE_DAYS} days.` }; note(s, 'end', 'Out through the exit'); }
+      if (exitOpen(s)) { s.result = { kind: 'win', text: `You slipped out of the city after ${SURVIVE_DAYS} days.` }; note(s, 'end', 'Out through the backdoor'); }
       else toast(s, `🚪 Sealed until ${EXIT_AT}. Hold out until then.`);
     }
     if (a.verb === 'hop' && a.land) {
@@ -1252,7 +1252,7 @@ function newLook(s: SimState, look: Look) {
   if (was && s.knownLook !== look) { s.knownLook = null; toast(s, "🧥 New clothes. They're looking for someone else now."); }
 }
 export const noticeRange = (s: SimState) => dark(s) * (s.escort && s.escort.npc !== null ? ESCORT_NOTICE : 1) *
-  (outOfCharacter(s) ? VIEW : DISGUISED_RANGE * (outfitKnown(s) ? KNOWN_RANGE : 1) * (1 + DAILY_SHARPEN * (dayOf(s.t) - 1)) * (1 + EMPTY_NOTICE * emptyCount(s))) * (1 + WANTED_BOOST.sight * s.wanted);
+  (outOfCharacter(s) ? VIEW : DISGUISED_RANGE * (outfitKnown(s) ? OUTFIT.known : 1) * (1 + DAILY_SHARPEN * (dayOf(s.t) - 1)) * (1 + EMPTY_NOTICE * emptyCount(s))) * (1 + WANTED_BOOST.sight * s.wanted);
 
 function runHunters(s: SimState, dt: number) {
   const r = s.runner, g = grid(s), patrol = district(s).patrol;
@@ -1469,8 +1469,8 @@ export function useJoker(s: SimState, i: number) {
   }
   if (j === 'scan') {
     const c = s.clues.slice().sort((a, b) => (a.d === s.d ? 0 : 1) - (b.d === s.d ? 0 : 1) || dist(a.at, r.pos) - dist(b.at, r.pos))[0];
-    if (!c) { toast(s, '🔍 No clues left to scan.'); }
-    else { c.hint = { ...c.at }; c.r = 4; toast(s, c.d === s.d ? '🔍 Clue pinpointed nearby.' : `🔍 Clue pinpointed in ${CITY[c.d].name}.`); }
+    if (!c) { toast(s, '📶 No shard signals left to trace.'); }
+    else { c.hint = { ...c.at }; c.r = 4; toast(s, c.d === s.d ? '📶 Signal locked: the dead drop is close.' : `📶 Signal locked: a dead drop in ${CITY[c.d].name}.`); }
     // The sweep also picks up hunters' radios for a while.
     s.revealUntil = Math.max(s.revealUntil, s.t + JOKER_TIME.scanReveal);
   }

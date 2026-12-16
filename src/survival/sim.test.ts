@@ -1,6 +1,6 @@
 import { debrief } from './story';
 import { describe, expect, it } from 'vitest';
-import { PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, inChase, CHASE_RUN, outfitKnown, KNOWN_RANGE } from './sim';
+import { PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, inChase, CHASE_RUN, outfitKnown, OUTFIT } from './sim';
 import { VIEW, centre, dist } from './world';
 import { CITY, GATE_CELL } from './city';
 const spots = (t: Parameters<typeof CITY[0]['grid']['spots']>[0]) => CITY[0].grid.spots(t);
@@ -430,7 +430,7 @@ describe('survival sim', () => {
     const base = noticeRange(s);
     s.knownLook = 'worker';
     expect(outfitKnown(s)).toBe(true);
-    expect(noticeRange(s) / base).toBeCloseTo(KNOWN_RANGE, 5);
+    expect(noticeRange(s) / base).toBeCloseTo(OUTFIT.known, 5);
     // A dryer gives a new outfit: the description is useless.
     const g = CITY[0].grid, l = g.spots('l')[0];
     s.t = START + 4 * 60;

@@ -130,8 +130,8 @@ function Art({ i, t }: { i: number; t: number }) {
       <Rect width={360} height={220} fill="#101a2c" />
       {[0, 1, 2].map((k) => (
         <G key={k} opacity={pop(200 + k * 350)} transform={`translate(${70 + k * 60} 90)`}>
-          <Rect x={-24} y={-24} width={48} height={48} rx={12} fill="#1f2c4a" stroke="#ffd24a" strokeWidth={2} />
-          <SvgText fontFamily={sans} y={9} textAnchor="middle" fontSize={24}>🧩</SvgText>
+          <Rect x={-24} y={-24} width={48} height={48} rx={12} fill="#0f2430" stroke="#2ee6ff" strokeWidth={2} />
+          <SvgText fontFamily={sans} y={9} textAnchor="middle" fontSize={24}>💾</SvgText>
         </G>
       ))}
       <G opacity={pop(1300)} transform="translate(268 90)">

@@ -193,7 +193,7 @@ function think(s: SimState, m: Mind, stats: RunStats) {
   /** Nearest place of a kind that lets you do it now (cooldowns, night shut-offs, full shelters). */
   const nearOk = (ps: Pos[], verb: SpotVerb) => nearestPos(r.pos, ps.filter((p) => spotWait(s, verb, p).wait === 0));
   // 2. Disguise first, and a fresh one once the hunters know this outfit.
-  if (outfitKnown(s)) {
+  if (r.look === 'hacker' || (outfitKnown(s) && !huntersHere(s).some((h) => h.mode !== 'patrol'))) {
     const n = nearest(r.pos, people.filter((p) => p.role !== r.look));
     if (n) { if (!busyWith('copy')) set('copy', { kind: 'npc', npc: n.id, verb: 'copy' }); return; }
     const dryer = nearOk(LAUNDRIES[d], 'dryer');
@@ -326,7 +326,7 @@ function countToast(text: string, L: Record<Loop, number>) {
     else if (x.includes('really like you')) { L.chat++; L.loyal++; }
     else if (x.includes('crash on their couch')) L.couch++;
     else if (x.includes('You lie down')) L.roughSleep++;
-    else if (x.includes('Clue') || x.includes('All clues')) L.clue++;
+    else if (x.includes('Key shard') || x.includes('Key decrypted')) L.clue++;
     else if (x.includes('been spotted')) L.spotted++;
     else if (x.includes('questioned someone')) L.questioned++;
     else if (x.includes('called the corp')) L.calledIn++;
@@ -355,13 +355,7 @@ function countToast(text: string, L: Record<Loop, number>) {
   }
 }
 
-export function playRun(seed: number, maxDays = SURVIVE_DAYS + 1, onTick?: (s: SimState, goal: string) => void, force?: Joker | 'none', setup?: RunSetup): RunStats {
-  const s = newSim(seed, setup);
-  if (force) s.jokers = force === 'none' ? [] : [force];
-  const m: Mind = { rng: seed ^ 0x9e3779b9, nextThink: 0, seenClues: new Map(), goal: '', explore: null, friends: new Map(), lastSeen: new Map(), district: -1, arrivedAt: 0, readBoard: false, pingSeen: 0, force, granted: -1e9 };
-  const loops = Object.fromEntries(LOOPS.map((k) => [k, 0])) as Record<Loop, number>;
-  const stats: RunStats = { seed, result: 'timeout', cause: '', day: 1, minutes: 0, loops, events: [], chaseMin: [], log: [] };
-  const end = START + maxDays * DAY + 12 * 60;
+function loop(s: SimState, m: Mind, stats: RunStats, end: number, onTick?: (s: SimState, goal: string) => void) {
   let lastToast = s.t;
   while (!s.result && s.t < end) {
     // A human glances at the screen every few game minutes (about every half second at 1×).
@@ -380,6 +374,39 @@ export function playRun(seed: number, maxDays = SURVIVE_DAYS + 1, onTick?: (s: S
     readToasts(s, lastToast, stats);
     lastToast = s.t + 1e-9;
   }
+}
+
+/** Joker-by-day lift (decision 99): play to the start of each day with no jokers, and keep a copy of the run there. */
+export type Snap = { s: SimState; m: Mind };
+export function snapshots(seed: number, days: number[]): Map<number, Snap> {
+  const out = new Map<number, Snap>();
+  const last = Math.max(...days);
+  playRun(seed, last, (s) => {
+    for (const d of days) if (!out.has(d) && s.t >= START + (d - 1) * DAY && !s.travel && !s.runner.queue.length) out.set(d, structuredClone({ s, m: MIND.get(s)! }));
+  }, 'none');
+  return out;
+}
+/** From a copy, play one day holding `joker` (or nothing); true if you make it to the next morning. */
+export function playDay(snap: Snap, joker: Joker | 'none'): { alive: boolean; used: boolean } {
+  const { s, m } = structuredClone(snap);
+  s.jokers = joker === 'none' ? [] : [joker];
+  s.draft = null;
+  m.force = 'none';
+  const stats: RunStats = { seed: 0, result: 'timeout', cause: '', day: 1, minutes: 0, loops: Object.fromEntries(LOOPS.map((k) => [k, 0])) as Record<Loop, number>, events: [], chaseMin: [], log: [] };
+  const dayEnd = START + Math.ceil((s.t - START + 1) / DAY) * DAY;
+  loop(s, m, stats, dayEnd);
+  return { alive: !s.result, used: stats.loops.joker > 0 };
+}
+const MIND = new WeakMap<SimState, Mind>();
+
+export function playRun(seed: number, maxDays = SURVIVE_DAYS + 1, onTick?: (s: SimState, goal: string) => void, force?: Joker | 'none', setup?: RunSetup): RunStats {
+  const s = newSim(seed, setup);
+  if (force) s.jokers = force === 'none' ? [] : [force];
+  const m: Mind = { rng: seed ^ 0x9e3779b9, nextThink: 0, seenClues: new Map(), goal: '', explore: null, friends: new Map(), lastSeen: new Map(), district: -1, arrivedAt: 0, readBoard: false, pingSeen: 0, force, granted: -1e9 };
+  const loops = Object.fromEntries(LOOPS.map((k) => [k, 0])) as Record<Loop, number>;
+  const stats: RunStats = { seed, result: 'timeout', cause: '', day: 1, minutes: 0, loops, events: [], chaseMin: [], log: [] };
+  MIND.set(s, m);
+  loop(s, m, stats, START + maxDays * DAY + 12 * 60, onTick);
   stats.log = s.toasts.slice(-8).map((t) => `${Math.round(t.t - START)} ${t.text}`);
   stats.log.push(`end look=${s.runner.look} ooc=${s.t < s.runner.oocUntil} wanted=${s.wanted} hunters=${s.hunters.map((h) => h.mode + ':' + Math.round(h.suspicion)).join(',')} goal=${m.goal}`);
   stats.result = s.result ? s.result.kind : 'timeout';

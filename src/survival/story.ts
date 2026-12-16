@@ -86,10 +86,10 @@ export const SLIDES: Slide[] = [
   },
   {
     tag: 'The plan',
-    text: `To find you, they'd need the key. You split it into ${CLUES} pieces and hid them across the city. Collect them, survive ${SURVIVE_DAYS} days, and the way out opens at ${EXIT_AT}.`,
+    text: `Your crew built you a backdoor out of the city, locked behind one key. It's split into ${CLUES} shards, stashed at dead drops across town. Recover them, survive ${SURVIVE_DAYS} days, and the backdoor opens at ${EXIT_AT}.`,
     art: `
       <rect width="360" height="220" fill="#101a2c"/>
-      ${[0, 1, 2].map((i) => `<g class="pop" style="animation-delay:${0.2 + i * 0.35}s" transform="translate(${70 + i * 60} 90)"><rect x="-24" y="-24" width="48" height="48" rx="12" fill="#1f2c4a" stroke="#ffd24a" stroke-width="2"/><text y="9" text-anchor="middle" font-size="24">🧩</text></g>`).join('')}
+      ${[0, 1, 2].map((i) => `<g class="pop" style="animation-delay:${0.2 + i * 0.35}s" transform="translate(${70 + i * 60} 90)"><rect x="-24" y="-24" width="48" height="48" rx="12" fill="#0f2430" stroke="#2ee6ff" stroke-width="2"/><text y="9" text-anchor="middle" font-size="24">💾</text></g>`).join('')}
       <g class="pop" style="animation-delay:1.3s" transform="translate(268 90)"><rect x="-30" y="-24" width="60" height="48" rx="12" fill="#1f2c4a" stroke="#3ddc84" stroke-width="2"/><text y="9" text-anchor="middle" font-size="24">🚪</text></g>
       <text x="230" y="96" fill="#a9b3cc" font-size="22" text-anchor="middle">→</text>
       <g class="pop" style="animation-delay:1.7s"><rect x="90" y="150" width="180" height="34" rx="17" fill="#2a1630" stroke="${HACKER}"/><text x="180" y="172" text-anchor="middle" fill="#fff" font-size="13" font-family="system-ui" font-weight="700">🗓️ Survive ${SURVIVE_DAYS} days</text></g>`,
@@ -152,7 +152,7 @@ export function playIntro(root: HTMLElement, done: () => void) {
 
 // ---------- outro: the case file ----------
 const ICON: Record<LogEntry['kind'], string> = {
-  spotted: '🚨', escaped: '😮‍💨', ping: '📡', called: '📞', questioned: '💬', tracked: '🛡️', clue: '🧩', joker: '🃏', move: '📍', couch: '🛋️', empty: '⚠️', end: '🏁',
+  spotted: '🚨', escaped: '😮‍💨', ping: '📡', called: '📞', questioned: '💬', tracked: '🛡️', clue: '💾', joker: '🃏', move: '📍', couch: '🛋️', empty: '⚠️', end: '🏁',
 };
 const time = (t: number) => `${String(hour(t)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 const where = (e: LogEntry) => CITY[e.d]?.name ?? '';
@@ -242,7 +242,7 @@ export function debriefData(s: SimState): Debrief {
   });
   const stats = [
     { value: String(res.kind === 'win' || dayOf(s.t) - 1 >= SURVIVE_DAYS ? Math.max(SURVIVE_DAYS, dayOf(s.t) - 1) : `${dayOf(s.t) - 1}/${SURVIVE_DAYS}`), label: 'days' },
-    { value: `${s.runner.clues}/${CLUES}`, label: 'clues' },
+    { value: `${s.runner.clues}/${CLUES}`, label: 'shards' },
     { value: String(spots.length), label: 'spotted' },
     { value: `${(chaseMin / 60).toFixed(1)}h`, label: 'on the run' },
   ];
@@ -260,7 +260,7 @@ export function debrief(s: SimState): string {
     : x.kind === 'facts'
       ? `<h3>${x.heading}</h3><ul class="facts">${x.rows.map((r) => row(r.icon, r.title, r.sub)).join('')}</ul>`
       : `<h3>${x.heading}</h3><ul class="tips">${x.tips.map(tip).join('')}</ul>`);
-  const tl = d.days.map((day) => `<details><summary>Day ${day.day} <span>${day.spotted}🚨 · ${day.clues}🧩</span></summary><ol class="story">${day.entries.map((e) => `<li><time>${e.time}</time><b>${e.icon}</b><span>${esc(e.text)} <small>${esc(e.where)}</small></span></li>`).join('')}</ol></details>`).join('');
+  const tl = d.days.map((day) => `<details><summary>Day ${day.day} <span>${day.spotted}🚨 · ${day.clues}💾</span></summary><ol class="story">${day.entries.map((e) => `<li><time>${e.time}</time><b>${e.icon}</b><span>${esc(e.text)} <small>${esc(e.where)}</small></span></li>`).join('')}</ol></details>`).join('');
   return `<div class="dossier ${d.kind}">
     <div class="stamp">${d.heading}</div>
     <p class="hint">${d.hint}</p>

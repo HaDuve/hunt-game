@@ -76,7 +76,7 @@ export function Jokers({ maxWidth }: { maxWidth: number }) {
   const empty = Array.from({ length: Math.max(0, j.size - j.hand.length) }, (_, i) => (
     <View key={`e${i}`} style={{ flex: 1, alignItems: 'center', gap: 4, paddingTop: 12, paddingBottom: 10, paddingHorizontal: 6, borderRadius: 16, minHeight: 112, boxShadow: 'inset 0 0 0 1.5px #ffffff1a' }}>
       <View style={{ width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: '#ffffff0a' }}><Text style={{ fontSize: 22, color: '#ffffff40' }}>＋</Text></View>
-      <Text style={font(10, '400', { color: C.muted, textAlign: 'center' })}>Find a 🧩 clue to draft one</Text>
+      <Text style={font(10, '400', { color: C.muted, textAlign: 'center' })}>Recover a 💾 shard to draft one</Text>
     </View>
   ));
   const rows = (items: React.ReactNode[]) => {
@@ -186,7 +186,7 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
                     <SvgText fontFamily={sans} x={-38} y={4} fontSize={12} textAnchor="middle">{c.icon}</SvgText>
                     <SvgText fontFamily={sans} x={6} y={3.5} fontSize={11.5} fontWeight="800" fill="#f1ecff" textAnchor="middle">{c.name}</SvgText>
                   </G>
-                  {c.rum ? <G transform={`translate(${planSize(c.id).w / 2 - 2},${-planSize(c.id).h / 2 + 2})`}><Circle r={12} fill="#ffd646" stroke="#1c1630" strokeWidth={2} /><SvgText fontFamily={sans} y={4.5} fontSize={12} textAnchor="middle">🧩</SvgText></G> : null}
+                  {c.rum ? <G transform={`translate(${planSize(c.id).w / 2 - 2},${-planSize(c.id).h / 2 + 2})`}><Circle r={12} fill="#2ee6ff" stroke="#1c1630" strokeWidth={2} /><SvgText fontFamily={sans} y={4.5} fontSize={12} textAnchor="middle">💾</SvgText></G> : null}
                   {c.exit ? <G transform={`translate(${-planSize(c.id).w / 2 + 2},${-planSize(c.id).h / 2 + 2})`}><Circle r={12} fill={C.green} stroke="#1c1630" strokeWidth={2} /><SvgText fontFamily={sans} y={4.5} fontSize={12} textAnchor="middle">🚪</SvgText></G> : null}
                   {here ? <MapDot cx={(m.you.x - 0.5) * planSize(c.id).w} cy={(m.you.y - 0.5) * planSize(c.id).h} r={6} /> : null}
                 </G>
@@ -199,7 +199,7 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
           <Legend swatch="#3a3263">Road: walk {TRAVEL_MIN.walk} min</Legend>
           <Legend swatch="#6f8cff" dashed>Metro: fare-dodge {TRAVEL_MIN.subway} min</Legend>
           <Text style={font(11, '400', { color: '#b8acdf' })}>🚗 Ask locals for a lift · 🚚 vans go anywhere</Text>
-          <Text style={font(11, '400', { color: '#b8acdf' })}>🧩 rumoured clue · 🚪 exit</Text>
+          <Text style={font(11, '400', { color: '#b8acdf' })}>💾 shard signal · 🚪 backdoor</Text>
         </View>
       </View>
     </SheetBackdrop>
