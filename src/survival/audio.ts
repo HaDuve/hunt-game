@@ -173,6 +173,22 @@ export function charge(secs: number): (done: boolean) => void {
     if (done) { for (const fr of [523, 784, 1047]) tone(e, n, fr, 'triangle', 0.09, 0.003, 0.35); tone(e, n, 2600, 'square', 0.04, 0.001, 0.02); }
   };
 }
+/** A flashlight switching on nearby (decision 97): a sharp plastic click and a faint electric hum swell. */
+export function torchClick(near = 1) {
+  const o = ready(0.12); if (!o) return;
+  const v = Math.max(0.25, Math.min(1, near));
+  hiss(o, o.t, 'highpass', 3500, 0.8, 0.22 * v, 0.001, 0.02);
+  tone(o, o.t, 2600 + rnd(0, 300), 'square', 0.05 * v, 0.001, 0.015);
+  tone(o, o.t + 0.01, 120, 'sawtooth', 0.012 * v, 0.08, 0.25);
+}
+/** A local about to call you in (decision 100): two quick rising stabs, an uneasy "hey?". */
+export function warnSting() {
+  const o = ready(0.25); if (!o) return;
+  duckMusic(0.55, 0.6);
+  tone(o, o.t, 392, 'triangle', 0.12, 0.004, 0.18, 466);
+  tone(o, o.t + 0.16, 466, 'triangle', 0.14, 0.004, 0.32, 554);
+  hiss(o, o.t + 0.16, 'bandpass', 1800, 3, 0.05, 0.003, 0.12);
+}
 export function whoosh(secs = 1.6) { const o = ready(0.3); if (o) hiss(o, o.t, 'bandpass', 200, 1.2, 0.3, secs * 0.6, secs * 0.4, 2600); }
 export function sting() {
   const o = ready(0.35); if (!o) return;

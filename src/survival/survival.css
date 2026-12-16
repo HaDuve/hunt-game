@@ -589,3 +589,12 @@ footer.dock { padding: 8px; gap: 7px; border-radius: 20px; }
 .sndrow { display: flex; gap: 6px; align-items: center; }
 .sndrow button { border: 0; width: 34px; height: 34px; border-radius: 10px; background: rgba(255, 255, 255, .08); color: #fff; font-size: 16px; cursor: pointer; }
 .sndrow button.off { opacity: .45; }
+
+/* Night: how lit you are (decision 96). */
+.lightchip { display: none; }
+.lightchip.on { display: flex; align-items: center; gap: 3px; height: 22px; padding: 0 7px; border-radius: 11px; flex: none; align-self: center; font-size: 10px; }
+.lightchip b { font: 800 10px system-ui; white-space: nowrap; }
+.lightchip.dark { background: rgba(40, 60, 140, .35); color: #aebcff; }
+.lightchip.shadow { background: rgba(255, 255, 255, .07); color: #e8ecf5; }
+.lightchip.lit { background: rgba(255, 190, 80, .22); color: #ffd88a; }
+.lightchip.spotlit { background: rgba(255, 240, 200, .9); color: #1d1600; animation: blink .5s ease-in-out infinite; }

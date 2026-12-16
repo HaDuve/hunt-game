@@ -3,7 +3,7 @@
 import { Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { CITY } from '../../../src/survival/city';
-import { CLUES, LETHAL, Need, SURVIVE_DAYS, clock, exitOpen, hour } from '../../../src/survival/sim';
+import { CLUES, LETHAL, LIGHT_LABEL, LightLevel, Need, SURVIVE_DAYS, clock, exitOpen, hour, lightLevel, nightK } from '../../../src/survival/sim';
 import { LOOK } from '../game/game';
 import { useGame } from './useGame';
 import { C, font, glass, grad, tabular } from './theme';
@@ -63,7 +63,9 @@ export function Needs() {
       const left = since !== null ? Math.max(0, LETHAL[k] - (s.t - since)) : 0;
       return { v, empty: since !== null, timer: since !== null ? `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}` : '' };
     };
-    return { look: r.look, needs: [['💧', one('thirst')], ['🍔', one('hunger')], ['😴', one('energy')]] as const };
+    // How lit you are, at night only (decision 96): what a hunter's eyes have to work with.
+    const light: LightLevel | null = nightK(s.t) > 0.25 && !s.travel && !r.hiding && !s.stay ? lightLevel(s) : null;
+    return { look: r.look, light, needs: [['💧', one('thirst')], ['🍔', one('hunger')], ['😴', one('energy')]] as const };
   });
   const hot = n.look === 'hacker';
   return (
@@ -85,6 +87,24 @@ export function Needs() {
           </Animated.View>
         ))}
       </View>
+      {n.light ? <LightChip level={n.light} /> : null}
     </View>
+  );
+}
+
+const LIGHT_LOOK: Record<LightLevel, { icon: string; bg: string; ink: string }> = {
+  dark: { icon: '🌑', bg: 'rgba(40,60,140,.35)', ink: '#aebcff' },
+  shadow: { icon: '🌘', bg: 'rgba(255,255,255,.07)', ink: C.ink },
+  lit: { icon: '💡', bg: 'rgba(255,190,80,.22)', ink: '#ffd88a' },
+  spotlit: { icon: '🔦', bg: 'rgba(255,240,200,.9)', ink: '#1d1600' },
+};
+/** Night only: how lit you are, so you can read the dark at a glance. */
+function LightChip({ level }: { level: LightLevel }) {
+  const k = LIGHT_LOOK[level];
+  return (
+    <Animated.View accessibilityLabel={LIGHT_LABEL[level]} style={[{ flexDirection: 'row', alignItems: 'center', gap: 3, height: 22, paddingHorizontal: 6, marginLeft: -2, borderRadius: 11, backgroundColor: k.bg }, level === 'spotlit' ? blink(500, 0.6) : null]}>
+      <Text style={{ fontSize: 10 }}>{k.icon}</Text>
+      <Text numberOfLines={1} style={font(10, '800', { color: k.ink })}>{LIGHT_LABEL[level]}</Text>
+    </Animated.View>
   );
 }

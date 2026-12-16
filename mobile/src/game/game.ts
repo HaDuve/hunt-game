@@ -8,7 +8,7 @@ import { Cell, Pos, SCALE, centre, dist, roomAt } from '../../../src/survival/wo
 import {
   CLUES, COUCH_NIGHT, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, EXIT_AT, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Need, NpcVerb, SimState, SpotKind, SpotOption,
-  dayOf, handSize, PING, TIERS, revealing, pickJoker, useJoker, cancel, clock, cluesIn, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcInBed, npcVerbs, queue, spotsNear, tick,
+  dayOf, handSize, PING, TIERS, nightK, torchOn, revealing, pickJoker, useJoker, cancel, clock, cluesIn, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcInBed, npcVerbs, queue, spotsNear, tick,
 } from '../../../src/survival/sim';
 import { Debrief, debriefData, mainCause } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
@@ -66,11 +66,14 @@ export const TIPS: Record<string, Tip> = {
   joker: { icon: '🃏', title: 'Jokers', text: 'One-shot tricks from your old crew. Play one when it counts: a new one comes with every clue you find.' },
   clue: { icon: '🧩', title: 'Clue', text: `A piece of the way out. Find ${CLUES} and you'll know where the exit is.` },
   exit: { icon: '🚪', title: 'The exit', text: `Your way out opens at ${EXIT_AT}. Be here then.` },
+  dark: { icon: '🌑', title: 'The dark', text: 'Out of the streetlights a hunter has to come much closer to make you out. Keep to the dark; cross the light quickly.' },
+  torch: { icon: '🔦', title: 'Flashlight', text: 'Some hunters carry one tonight. In the beam the dark hides nothing. They shine it where they lost you, into dumpsters and across a pinged block.' },
+  lid: { icon: '🗑️', title: 'Under the lid', text: "You see a slit of street, nothing more. Footsteps nearby show as red ripples at its edge. Tap anywhere to climb out." },
 };
 const CELL_TIP: Partial<Record<Cell, string>> = { P: 'park', B: 'bench', b: 'bin', F: 'fountain', C: 'cafe', i: 'shop', c: 'cafeIn', l: 'laundry', y: 'library', z: 'shelter', f: 'fence', T: 'phone', N: 'board', K: 'clothes', G: 'gate', S: 'subway', V: 'van' };
 /** Tip priority: 1 what can end your run, 2 what keeps you alive, 3 tricks and shortcuts. */
 const TIP_TIER: Record<string, 1 | 2 | 3> = {
-  you: 1, hunter: 1, npc: 1, ping: 1, pingSleep: 1, joker: 2, rumour: 1, clue: 1, exit: 1,
+  you: 1, hunter: 1, npc: 1, ping: 1, pingSleep: 1, joker: 2, rumour: 1, clue: 1, exit: 1, dark: 1, torch: 1, lid: 1,
   fountain: 2, bin: 2, bench: 2, park: 2, shop: 2, cafe: 2, cafeIn: 2, laundry: 2, library: 2, shelter: 2,
   door: 3, fence: 3, gate: 3, subway: 3, van: 3, phone: 3, board: 3, clothes: 3,
 };
@@ -557,6 +560,10 @@ export class Game {
     const vis = g.fov(r.pos);
     const onScreen = (p: Pos) => { const c = tileToCell(p), q = toScreen(view, c.x, c.y); return q.x > 30 && q.x < view.w - 30 && q.y > view.top + 30 && q.y < view.bottom - 20; };
     const visible = (p: Pos) => vis.has(g.key({ x: Math.round(p.x), y: Math.round(p.y) })) && onScreen(p);
+    // Night (decisions 96, 97, 101).
+    if (want('lid') && r.hiding && !s.travel) return { key: 'lid', at: () => s.runner.pos };
+    if (want('torch')) { const h = huntersHere(s).find((x) => torchOn(s, x) && visible(x.pos)); if (h) return { key: 'torch', at: () => h.pos }; }
+    if (want('dark') && nightK(s.t) > 0.6 && !r.hiding && !r.sleep && !s.travel && !s.stay) return { key: 'dark', at: () => s.runner.pos };
     if (want('joker') && s.jokers.length && s.t > s.ping.next - 200) return { key: 'joker', at: () => s.runner.pos };
     if (want('clue')) { const c = s.clues.find((x) => x.d === s.d && visible(x.at)); if (c) return { key: 'clue', at: () => c.at }; }
     if (want('exit') && r.clues >= CLUES && s.exit.d === s.d && visible(s.exit.at)) return { key: 'exit', at: () => s.exit.at };
@@ -862,6 +869,7 @@ export class Game {
       }
     }
     this.camera(now, dtMs);
+    this.nightCues();
     this.checkTips(now);
     if (s.draft && this.draftShown !== s.draft && !this.tip && !this.jOpen) { this.draftShown = s.draft; this.openJokers(); }
     if (this.screen === 'none' && s.result && this.endAt && now >= this.endAt) { this.settleRun(); this.screen = 'result'; this.later(() => { sfx.slam(); sfx.buzz(60); }, 150); if (s.result.kind === 'win') this.later(() => sfx.chime(), 400); }
@@ -873,6 +881,21 @@ export class Game {
     return true;
   }
   private dt = 16;
+  private torchesOn = new Set<number>();
+  private warned: unknown = null;
+  /** Night sounds: a click when a hunter you can see switches a flashlight on, a sting and buzz when a local is about to call. */
+  private nightCues() {
+    const s = this.s, r = s.runner;
+    if (s.callWarn && s.callWarn !== this.warned) { this.warned = s.callWarn; sfx.warnSting(); sfx.buzz([30, 40, 30]); }
+    if (!s.callWarn) this.warned = null;
+    const g = grid(s), vis = s.travel ? null : g.fov(r.pos);
+    const on = new Set<number>();
+    for (const h of huntersHere(s)) if (torchOn(s, h)) {
+      on.add(h.id);
+      if (!this.torchesOn.has(h.id) && vis?.has(g.key({ x: Math.round(h.pos.x), y: Math.round(h.pos.y) }))) sfx.torchClick(1 - dist(h.pos, r.pos) / 60);
+    }
+    this.torchesOn = on;
+  }
   private uiSig = '';
   private lastEmit = -1e9;
   /** The follow camera before the 📡 overview blends in. */

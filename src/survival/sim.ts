@@ -1231,7 +1231,7 @@ function runNpcs(s: SimState, dt: number) {
       s.callWarn = { npc: n.id, d: s.d, until: s.t + CALL.warn };
       n.memory = { at: { ...r.pos }, t: s.t }; // they saw you: a hunter can ask them later (decision 35)
       n.path = []; n.idleUntil = s.t + CALL.warn;
-      toast(s, '🤨 "Hey! What are you doing?" Get out of their sight, fast.', n.pos, { kind: 'npc', id: n.id }, '🤨 Hey! What are you doing?');
+      toast(s, '📞 They\'re about to call the corp. Break line of sight or get away!', n.pos, { kind: 'npc', id: n.id }, '🤨 Hey! What are you doing?');
     }
   }
   runCallWarn(s);
