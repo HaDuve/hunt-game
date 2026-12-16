@@ -221,6 +221,30 @@ export const moodKnown = (d: number, id: number, now: number) => { const t0 = in
 const wallF = new Map<string, number>();
 let frameDt = 16;
 
+/** Building sprites (frame rate on phones): keyed per cell and look, dropped whenever the zoom or resolution changes. */
+const bcache = new Map<string, { L: Layer; ox: number; oy: number; w: number; h: number }>();
+let bcacheKey = '', lastTw = 0, twStable = false;
+/** Stamps a cell's static drawing from its cached sprite. `up` is how far (px) the drawing reaches above the cell. */
+function cachedSprite(ctx: CanvasRenderingContext2D, v: View, key: string, x: number, y: number, up: number, paint: (c: CanvasRenderingContext2D, v: View) => void) {
+  const dpr = ctx.getTransform().a || 1;
+  const gk = `${v.tw.toFixed(3)}|${dpr}`;
+  if (gk !== bcacheKey) { bcache.clear(); bcacheKey = gk; }
+  let e = bcache.get(key);
+  if (!e) {
+    if (bcache.size > 1200) bcache.clear();
+    const m = v.tw * 0.12 + 3;
+    const left = -v.tw / 2 - m, top = -up - m, w = v.tw + 2 * m, h = up + th(v) + 2 * m;
+    const L = makeLayer();
+    L.width = Math.ceil(w * dpr); L.height = Math.ceil(h * dpr);
+    const c = L.getContext('2d')!;
+    c.setTransform(dpr, 0, 0, dpr, -left * dpr, -top * dpr);
+    paint(c, { ...v, w: 0, cy: 0, cam: { x, y } });
+    e = { L, ox: left, oy: top, w, h };
+    bcache.set(key, e);
+  }
+  const O = toScreen(v, x, y);
+  ctx.drawImage(e.L as unknown as CanvasImageSource, O.x + e.ox, O.y + e.oy, e.w, e.h);
+}
 function cellSprites(ctx: CanvasRenderingContext2D, v: View, d: District, x: number, y: number, t: Cell, night: boolean, now: number, out: Sprite[]) {
   const th0 = THEMES[d.kind];
   const depth = x + y + 1;
@@ -271,50 +295,59 @@ function cellSprites(ctx: CanvasRenderingContext2D, v: View, d: District, x: num
         const h = shop ? Math.max(sh * 0.2, full * f1) : Math.max(sh * 0.35, full * f1);
         const stories = Math.max(1, Math.round(st * f1));
         const cutDown = f1 < 0.98;
-        const ci = Math.floor(hash(Math.floor(x / 4), Math.floor(y / 4), d.kind + 5) * 4);
-        const wall = th0.walls[ci];
-        const roof = cutDown ? shade(wall, 0.55) : th0.roofs[ci];
         const hideLeft = eff(x, y + 1) >= h, hideRight = eff(x + 1, y) >= h;
-        const c = box(ctx, v, x, y, x + 1, y + 1, h, roof, shade(wall, 0.95), shade(wall, 0.78), { hideLeft, hideRight });
-        if (!hideLeft) windows(ctx, c.W, c.S, h, stories, x * 31 + y, night, th0.glass, th0.glass ? 3 : 2);
-        if (!hideRight) windows(ctx, c.S, c.E, h, stories, x * 17 + y * 3, night, th0.glass, th0.glass ? 3 : 2);
-        if (shop && t === 'd' && f1 > 0.5) {
-          // Shop front: a glass door and a striped awning on the street side.
-          const door = (a: { x: number; y: number }, b: { x: number; y: number }) => {
-            const p = (u: number, vv: number) => ({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u - vv });
-            poly(ctx, [p(0.3, 0), p(0.7, 0), p(0.7, sh * 0.85), p(0.3, sh * 0.85)], '#5a3d26');
-            poly(ctx, [p(0.36, sh * 0.1), p(0.64, sh * 0.1), p(0.64, sh * 0.75), p(0.36, sh * 0.75)], night ? '#ffd774' : 'rgba(200,230,255,0.8)');
-            const rm = ROOM[roomAt(d.grid.rows, x, y)] ?? ROOM.i;
-            for (let i = 0; i < 6; i++) poly(ctx, [p(0.05 + i * 0.15, sh * 1.0), p(0.2 + i * 0.15, sh * 1.0), p(0.2 + i * 0.15, sh * 1.2), p(0.05 + i * 0.15, sh * 1.2)], i % 2 ? '#fff' : rm.stripe);
-            const q = p(0.5, sh * 1.55);
-            ctx.font = `${Math.round(v.tw * 0.16)}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-            ctx.fillText(rm.sign, q.x, q.y);
-          };
-          const rows = d.grid.rows;
-          const open = (ch: string | undefined) => ch !== undefined && ch !== '#' && !'iclyz'.includes(ch);
-          if (!hideLeft && open(rows[y + 1]?.[x])) door(c.W, c.S);
-          if (!hideRight && open(rows[y]?.[x + 1])) door(c.S, c.E);
-        }
-        if (th0.corrugated && !hideLeft) {
-          ctx.strokeStyle = 'rgba(0,0,0,0.12)';
-          for (let i = 1; i < 8; i++) {
-            const p = { x: c.W.x + (c.S.x - c.W.x) * (i / 8), y: c.W.y + (c.S.y - c.W.y) * (i / 8) };
-            ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x, p.y - h); ctx.stroke();
+        // Battery and frame rate: a full-height building cell looks the same wherever it is on screen, so it is
+        // drawn once into a sprite and stamped each frame (about 30 canvas calls become one).
+        const paint = (ctx: CanvasRenderingContext2D, v: View) => {
+          const ci = Math.floor(hash(Math.floor(x / 4), Math.floor(y / 4), d.kind + 5) * 4);
+          const wall = th0.walls[ci];
+          const roof = cutDown ? shade(wall, 0.55) : th0.roofs[ci];
+          const c = box(ctx, v, x, y, x + 1, y + 1, h, roof, shade(wall, 0.95), shade(wall, 0.78), { hideLeft, hideRight });
+          if (!hideLeft) windows(ctx, c.W, c.S, h, stories, x * 31 + y, night, th0.glass, th0.glass ? 3 : 2);
+          if (!hideRight) windows(ctx, c.S, c.E, h, stories, x * 17 + y * 3, night, th0.glass, th0.glass ? 3 : 2);
+          if (shop && t === 'd' && f1 > 0.5) {
+            // Shop front: a glass door and a striped awning on the street side.
+            const door = (a: { x: number; y: number }, b: { x: number; y: number }) => {
+              const p = (u: number, vv: number) => ({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u - vv });
+              poly(ctx, [p(0.3, 0), p(0.7, 0), p(0.7, sh * 0.85), p(0.3, sh * 0.85)], '#5a3d26');
+              poly(ctx, [p(0.36, sh * 0.1), p(0.64, sh * 0.1), p(0.64, sh * 0.75), p(0.36, sh * 0.75)], night ? '#ffd774' : 'rgba(200,230,255,0.8)');
+              const rm = ROOM[roomAt(d.grid.rows, x, y)] ?? ROOM.i;
+              for (let i = 0; i < 6; i++) poly(ctx, [p(0.05 + i * 0.15, sh * 1.0), p(0.2 + i * 0.15, sh * 1.0), p(0.2 + i * 0.15, sh * 1.2), p(0.05 + i * 0.15, sh * 1.2)], i % 2 ? '#fff' : rm.stripe);
+              const q = p(0.5, sh * 1.55);
+              ctx.font = `${Math.round(v.tw * 0.16)}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+              ctx.fillText(rm.sign, q.x, q.y);
+            };
+            const rows = d.grid.rows;
+            const open = (ch: string | undefined) => ch !== undefined && ch !== '#' && !'iclyz'.includes(ch);
+            if (!hideLeft && open(rows[y + 1]?.[x])) door(c.W, c.S);
+            if (!hideRight && open(rows[y]?.[x + 1])) door(c.S, c.E);
           }
-        }
-        // Roof details.
-        if (cutDown) { /* cut-away top: no roof clutter */ }
-        else if (hash(x, y, 11) < 0.3) box(ctx, v, x + 0.5, y + 0.25, x + 0.75, y + 0.45, sh * 0.3, '#cfd4da', '#a9afb6', '#8e949b', { base: h });
-        else if (!th0.glass && hash(x, y, 12) < 0.25) box(ctx, v, x + 0.2, y + 0.6, x + 0.32, y + 0.72, sh * 0.5, shade(roof, 0.8), shade(wall, 0.7), shade(wall, 0.6), { base: h });
-        // Parapet edge
-        const N = lift(c.N, h), E = lift(c.E, h), S = lift(c.S, h), W = lift(c.W, h);
-        ctx.strokeStyle = 'rgba(0,0,0,0.18)';
-        ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.moveTo(N.x, N.y); ctx.lineTo(E.x, E.y); ctx.lineTo(S.x, S.y); ctx.lineTo(W.x, W.y); ctx.closePath(); ctx.stroke();
+          if (th0.corrugated && !hideLeft) {
+            ctx.strokeStyle = 'rgba(0,0,0,0.12)';
+            for (let i = 1; i < 8; i++) {
+              const p = { x: c.W.x + (c.S.x - c.W.x) * (i / 8), y: c.W.y + (c.S.y - c.W.y) * (i / 8) };
+              ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x, p.y - h); ctx.stroke();
+            }
+          }
+          // Roof details.
+          if (cutDown) { /* cut-away top: no roof clutter */ }
+          else if (hash(x, y, 11) < 0.3) box(ctx, v, x + 0.5, y + 0.25, x + 0.75, y + 0.45, sh * 0.3, '#cfd4da', '#a9afb6', '#8e949b', { base: h });
+          else if (!th0.glass && hash(x, y, 12) < 0.25) box(ctx, v, x + 0.2, y + 0.6, x + 0.32, y + 0.72, sh * 0.5, shade(roof, 0.8), shade(wall, 0.7), shade(wall, 0.6), { base: h });
+          // Parapet edge
+          const N = lift(c.N, h), E = lift(c.E, h), S = lift(c.S, h), W = lift(c.W, h);
+          ctx.strokeStyle = 'rgba(0,0,0,0.18)';
+          ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(N.x, N.y); ctx.lineTo(E.x, E.y); ctx.lineTo(S.x, S.y); ctx.lineTo(W.x, W.y); ctx.closePath(); ctx.stroke();
+        };
+        if (!cutDown && twStable) cachedSprite(ctx, v, `${d.id}|${d.kind}:${x}:${y}|${+hideLeft}${+hideRight}|${+night}${+blackoutNow}`, x, y, h + sh * 0.9, paint);
+        else paint(ctx, v);
       },
     });
     return;
   }
+  // Street furniture never changes: drawn once into a sprite (frame rate on phones), directly while zooming.
+  const still = (k: string, paint: (c: CanvasRenderingContext2D, w: View) => void) =>
+    twStable ? cachedSprite(ctx, v, `${d.id}|${d.kind}:${x}:${y}|${k}`, x, y, sh * 3.4, paint) : paint(ctx, v);
   const P = (u: number, w: number) => toScreen(v, x + u, y + w);
   if (t === 'P' && hash(x, y, 1) < 0.85) {
     const n = 1 + Math.floor(hash(x, y, 2) * 2);
@@ -324,20 +357,20 @@ function cellSprites(ctx: CanvasRenderingContext2D, v: View, d: District, x: num
     }
   }
   if (t === 'F') out.push({ depth: depth, draw: () => fountain(ctx, v, x, y, now) });
-  if (t === 'B') out.push({ depth: depth - 0.2, draw: () => bench(ctx, v, x, y) });
-  if (t === 'b') out.push({ depth: x + 0.6 + y + 0.6, draw: () => dumpster(ctx, v, x, y) });
-  if (t === 'C') out.push({ depth: x + 0.5 + y + 0.5, draw: () => cafeTable(ctx, v, x, y, hash(x, y, 5)) });
-  if (t === 'H') out.push({ depth: x + 0.3 + y + 0.3, draw: () => planter(ctx, v, x + 0.2, y + 0.2) });
-  if (t === 'O') out.push({ depth: x + 0.5 + y + 0.5, draw: () => { planter(ctx, v, x + 0.15, y + 0.6); planter(ctx, v, x + 0.6, y + 0.15); } });
-  if (t === 'W') out.push({ depth: x + 0.6 + y + 0.6, draw: () => crates(ctx, v, x, y) });
-  if (t === 'S') out.push({ depth: depth, draw: () => subway(ctx, v, x, y) });
+  if (t === 'B') out.push({ depth: depth - 0.2, draw: () => still('B', (c, w) => bench(c, w, x, y)) });
+  if (t === 'b') out.push({ depth: x + 0.6 + y + 0.6, draw: () => still('b', (c, w) => dumpster(c, w, x, y)) });
+  if (t === 'C') out.push({ depth: x + 0.5 + y + 0.5, draw: () => still('C', (c, w) => cafeTable(c, w, x, y, hash(x, y, 5))) });
+  if (t === 'H') out.push({ depth: x + 0.3 + y + 0.3, draw: () => still('H', (c, w) => planter(c, w, x + 0.2, y + 0.2)) });
+  if (t === 'O') out.push({ depth: x + 0.5 + y + 0.5, draw: () => still('O', (c, w) => { planter(c, w, x + 0.15, y + 0.6); planter(c, w, x + 0.6, y + 0.15); }) });
+  if (t === 'W') out.push({ depth: x + 0.6 + y + 0.6, draw: () => still('W', (c, w) => crates(c, w, x, y)) });
+  if (t === 'S') out.push({ depth: depth, draw: () => still('S', (c, w) => subway(c, w, x, y)) });
   if (t === 'V') out.push({ depth: depth, draw: () => van(ctx, v, x + 0.15, y + 0.3, now) });
   if (t === 'G') out.push({ depth: depth, draw: () => gateSign(ctx, v, d, x, y) });
-  if (t === 'f') out.push({ depth: depth, draw: () => fence(ctx, v, d, x, y) });
-  if (t === 'd') out.push({ depth: depth, draw: () => gardenGate(ctx, v, d, x, y) });
-  if (t === 'T') out.push({ depth: x + 0.5 + y + 0.5, draw: () => phoneBooth(ctx, v, x, y, night) });
-  if (t === 'N') out.push({ depth: x + 0.5 + y + 0.5, draw: () => noticeBoard(ctx, v, x, y) });
-  if (t === 'K') out.push({ depth: x + 0.6 + y + 0.6, draw: () => clothesBin(ctx, v, x, y) });
+  if (t === 'f') out.push({ depth: depth, draw: () => still('f', (c, w) => fence(c, w, d, x, y)) });
+  if (t === 'd') out.push({ depth: depth, draw: () => still('d', (c, w) => gardenGate(c, w, d, x, y)) });
+  if (t === 'T') out.push({ depth: x + 0.5 + y + 0.5, draw: () => still('T' + +night, (c, w) => phoneBooth(c, w, x, y, night)) });
+  if (t === 'N') out.push({ depth: x + 0.5 + y + 0.5, draw: () => still('N', (c, w) => noticeBoard(c, w, x, y)) });
+  if (t === 'K') out.push({ depth: x + 0.6 + y + 0.6, draw: () => still('K', (c, w) => clothesBin(c, w, x, y)) });
   // Street lamps on block corners.
   if (t === '.' && x % 4 === 0 && y % 4 === 0 && (x + y) % 8 === 0) out.push({ depth: x + 0.15 + y + 0.15, draw: () => lamp(ctx, v, P(0.15, 0.15), night) });
 }
@@ -965,7 +998,7 @@ const GM = 220;
 export type Layer = { width: number; height: number; getContext(kind: '2d'): CanvasRenderingContext2D | null };
 let makeLayer: () => Layer = () => document.createElement('canvas');
 /** Swap how offscreen layers are made (the React Native port draws them with Skia). */
-export function setLayerFactory(f: () => Layer) { makeLayer = f; gcache = null; }
+export function setLayerFactory(f: () => Layer) { makeLayer = f; gcache = null; bcache.clear(); }
 let gcache: { c: Layer; key: string; cam: Pos; cy: number } | null = null;
 function drawGround(ctx: CanvasRenderingContext2D, v: View, d: District) {
   const dpr = ctx.getTransform().a || 1;
@@ -1153,6 +1186,8 @@ function lidView(s: SimState, now: number) {
 }
 /** `waypoints`: where you just sent the hero (tile units); buildings open up around them as they do around you. */
 export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, now: number, dtMs: number, bubbles: Bubble[], target: Pos | null = null, spot: Pos | null = null, waypoints: Pos[] = []) {
+  // Sprites only pay off at a steady zoom: while the camera zooms, buildings draw directly.
+  twStable = Math.abs(v.tw - lastTw) < 1e-6; lastTw = v.tw;
   const d = CITY[s.d], g = grid(s);
   const nightK = nightOf(s.t);
   const night = nightK > 0.5;
@@ -1254,14 +1289,22 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     ctx.strokeStyle = 'rgba(255,225,77,0.95)'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.ellipse(end.x, end.y, 8, 4, 0, 0, 7); ctx.stroke();
   }
-  // Fog: darken ground cells you can't see into.
+  // Fog: darken ground cells you can't see into. One path per shade (frame rate on phones: 4 fills, not hundreds).
+  const fog: { x: number; y: number }[][][] = [[], [], [], []];
   for (let y = 0; y < g.CH; y++)
     for (let x = 0; x < g.CW; x++) {
       if (!inView(x, y) || g.rows[y][x] === '#' || g.rows[y][x] === 'f') continue;
       let n = 0;
       for (const [u, w] of [[0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]]) if (vis.has(g.key({ x: Math.floor((x + u) * SCALE), y: Math.floor((y + w) * SCALE) }))) n++;
-      if (n < 4) poly(ctx, diamond(v, x, y), `rgba(10,14,28,${0.62 * (1 - n / 4)})`);
+      if (n < 4) fog[n].push(diamond(v, x, y));
     }
+  fog.forEach((ds, n) => {
+    if (!ds.length) return;
+    ctx.beginPath();
+    for (const d of ds) { ctx.moveTo(d[0].x, d[0].y); ctx.lineTo(d[1].x, d[1].y); ctx.lineTo(d[2].x, d[2].y); ctx.lineTo(d[3].x, d[3].y); ctx.closePath(); }
+    ctx.fillStyle = `rgba(10,14,28,${0.62 * (1 - n / 4)})`;
+    ctx.fill();
+  });
 
   // People.
   const scale = v.tw / 64;

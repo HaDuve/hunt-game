@@ -128,6 +128,7 @@ function chaseZoom(now: number) {
   const dt = Math.min(100, Math.max(0, now - chaseAt)); chaseAt = now;
   const want = inChase(s) && !s.result && !s.travel ? 1.25 : 1;
   chaseZ += (want - chaseZ) * Math.min(1, dt / (want > chaseZ ? 200 : 500));
+  if (Math.abs(want - chaseZ) < 0.002) chaseZ = want; // settle exactly, so cached sprites are used again
   return chaseZ;
 }
 const tw = () => { const now = performance.now(); return Math.max(46, Math.min(96, view.w / 6.2)) * ZOOMS[zoom % ZOOMS.length] * cineZoom(now) * chaseZoom(now); };
@@ -1261,20 +1262,18 @@ function ending(now: number) {
 
 let last = performance.now();
 /**
- * Frame pacing (decision 74): 60 fps only while it matters (a hunter is chasing you, the spotted alert),
- * 30 fps for normal play, 10 fps when nothing moves (paused, an overlay open, the title or end screen).
+ * Frame pacing (playtest feedback, replaces decision 74's 30 fps play): never below 60 fps, up to 120 on
+ * high-refresh screens whenever anything moves; a still screen (paused, overlay, title, end card) runs at 60.
  */
 function targetFps(now: number) {
-  if (cine || (s.result && now < endAt)) return 60;
-  if (!started) return screen === 'title' || screen === 'brief' ? 30 : 10;
-  if (s.result) return 10;
-  if ((alert && now < alert.until + 500) || huntersHere(s).some((h) => h.mode === 'chase')) return 60;
+  if (cine || (s.result && now < endAt)) return 120;
+  if (!started || s.result) return 60;
   const still = !s.travel && !tip && (speed === 0 || mapOpen || logOpen || jOpen);
-  return still ? 10 : 30;
+  return still ? 60 : 120;
 }
 function loop(now: number) {
   requestAnimationFrame(loop);
-  if (now - last < 1000 / targetFps(now) - 3) return;
+  if (now - last < 1000 / targetFps(now) - 2) return;
   const dtMs = Math.min(100, now - last);
   last = now;
   // Time eases to a stop while a tip is up, and back when you dismiss it.

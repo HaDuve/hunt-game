@@ -118,18 +118,20 @@ describe('loop', () => {
     }
   });
 
-  it('paces frames: 60 during the drop, 30 in play, 10 when paused', () => {
+  it('paces frames: up to 120 while anything moves, never below 60 (playtest feedback)', () => {
     deployed();
-    expect(g.targetFps(clk.t)).toBe(60);
+    expect(g.targetFps(clk.t)).toBe(120);
     clk.advance(CINE.ms + 300, g);
     g.tip = null; g.skipTips();
     g.s.hunters.forEach((h) => { h.mode = 'patrol'; h.suspicion = 0; });
     g.alert = null;
-    expect(g.targetFps(clk.t)).toBe(30);
+    expect(g.targetFps(clk.t)).toBe(120);
     g.setSpeed(0);
-    expect(g.targetFps(clk.t)).toBe(10);
-    expect(g.frame(clk.t + 20)).toBe(false);
-    expect(g.frame(clk.t + 100)).toBe(true);
+    expect(g.targetFps(clk.t)).toBe(60);
+    const t = clk.t + 100;
+    expect(g.frame(t)).toBe(true);
+    expect(g.frame(t + 8)).toBe(false);
+    expect(g.frame(t + 17)).toBe(true);
   });
 
   it('overlays pause the clock and the speed buttons show pause', () => {

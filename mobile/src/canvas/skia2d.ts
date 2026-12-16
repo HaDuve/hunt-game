@@ -97,7 +97,7 @@ export class Skia2D {
     this.text = cache ?? new TextCache(S, env.families ?? { sans: ['System', 'sans-serif'], mono: ['Menlo', 'monospace'] }, env.provider);
   }
   /** Starts drawing onto a canvas with a clean state (identity transform). */
-  begin(canvas: SkCanvas) { this.canvas = canvas; this.st = fresh(); this.stack = []; this.path = this.env.Skia.PathBuilder.Make(); return this; }
+  begin(canvas: SkCanvas) { this.canvas = canvas; this.st = fresh(); this.stack = []; this.path = this.env.Skia.PathBuilder.Make(); this.cmds = []; this.built = false; this.lastFill = ''; return this; }
   sharesTextWith() { return this.text; }
 
   // ----- state -----
@@ -136,14 +136,32 @@ export class Skia2D {
   getTransform() { const [a, b, c, d, e, f] = this.st.m; return { a, b, c, d, e, f } as DOMMatrix; }
 
   // ----- paths -----
-  beginPath() { this.path = this.env.Skia.PathBuilder.Make(); }
-  closePath() { this.path.close(); }
-  moveTo(x: number, y: number) { this.path.moveTo(x, y); }
-  lineTo(x: number, y: number) { if (this.path.isEmpty()) this.path.moveTo(x, y); else this.path.lineTo(x, y); }
-  quadraticCurveTo(cx: number, cy: number, x: number, y: number) { if (this.path.isEmpty()) this.path.moveTo(cx, cy); this.path.quadTo(cx, cy, x, y); }
-  bezierCurveTo(a: number, b: number, c: number, d: number, x: number, y: number) { if (this.path.isEmpty()) this.path.moveTo(a, b); this.path.cubicTo(a, b, c, d, x, y); }
-  arcTo(x1: number, y1: number, x2: number, y2: number, r: number) { if (this.path.isEmpty()) this.path.moveTo(x1, y1); this.path.arcToTangent(x1, y1, x2, y2, r); }
-  rect(x: number, y: number, w: number, h: number) { this.path.addRect(this.env.Skia.XYWHRect(x, y, w, h)); }
+  // Frame rate on phones: every call into Skia crosses the JS/native bridge, so straight lines and moves are
+  // collected in a plain array and handed over in one call (MakeFromCmds) when the path is filled or stroked.
+  // Curves still go straight to the builder; the array is flushed into it first, so the order is kept.
+  private cmds: number[][] = [];
+  private built = false; // anything in the native builder yet
+  private flush() {
+    if (!this.cmds.length) return;
+    const p = this.env.Skia.Path.MakeFromCmds(this.cmds as never);
+    if (p) { this.path.addPath(p); this.built = true; }
+    this.cmds = [];
+  }
+  private empty() { return !this.cmds.length && (!this.built || this.path.isEmpty()); }
+  /** The path so far, as one native object. */
+  private current() {
+    if (!this.built) return this.env.Skia.Path.MakeFromCmds(this.cmds as never) ?? this.env.Skia.PathBuilder.Make().build();
+    this.flush();
+    return this.path.build();
+  }
+  beginPath() { this.cmds = []; if (this.built) { this.path = this.env.Skia.PathBuilder.Make(); this.built = false; } }
+  closePath() { if (this.cmds.length) this.cmds.push([5]); else if (this.built) this.path.close(); }
+  moveTo(x: number, y: number) { this.cmds.push([0, x, y]); }
+  lineTo(x: number, y: number) { this.cmds.push([this.empty() ? 0 : 1, x, y]); }
+  quadraticCurveTo(cx: number, cy: number, x: number, y: number) { const e = this.empty(); this.flush(); this.built = true; if (e) this.path.moveTo(cx, cy); this.path.quadTo(cx, cy, x, y); }
+  bezierCurveTo(a: number, b: number, c: number, d: number, x: number, y: number) { const e = this.empty(); this.flush(); this.built = true; if (e) this.path.moveTo(a, b); this.path.cubicTo(a, b, c, d, x, y); }
+  arcTo(x1: number, y1: number, x2: number, y2: number, r: number) { const e = this.empty(); this.flush(); this.built = true; if (e) this.path.moveTo(x1, y1); this.path.arcToTangent(x1, y1, x2, y2, r); }
+  rect(x: number, y: number, w: number, h: number) { this.flush(); this.built = true; this.path.addRect(this.env.Skia.XYWHRect(x, y, w, h)); }
   arc(x: number, y: number, r: number, a0: number, a1: number, ccw = false) { this.ellipse(x, y, r, r, 0, a0, a1, ccw); }
   /** Canvas arc semantics: a line from the current point to the arc's start, then the arc (a full turn when the sweep is ≥ 2π). */
   ellipse(x: number, y: number, rx: number, ry: number, rot: number, a0: number, a1: number, ccw = false) {
@@ -157,7 +175,8 @@ export class Skia2D {
     const oval = this.env.Skia.XYWHRect(-rx, -ry, rx * 2, ry * 2);
     const deg = (v: number) => (v * 180) / Math.PI;
     const p = this.env.Skia.PathBuilder.Make();
-    const first = !this.path.isEmpty();
+    const first = !this.empty();
+    this.flush(); this.built = true;
     // Two half sweeps for a full turn (Skia drops a single 360° arcTo).
     if (Math.abs(sweep) >= TAU - 1e-9) { p.arcToOval(oval, deg(a0), deg(sweep / 2), true); p.arcToOval(oval, deg(a0 + sweep / 2), deg(sweep / 2), false); }
     else p.arcToOval(oval, deg(a0), deg(sweep), true);
@@ -168,8 +187,14 @@ export class Skia2D {
   }
 
   // ----- paint -----
+  /** What the fill paint was last set to: a run of shapes in one colour sets it once. */
+  private lastFill = '';
   private colorOf(style: string | SkGradient, paint: SkPaint) {
     const S = this.env.Skia;
+    const plain = typeof style === 'string' && !(this.st.shadowBlur > 0 || this.st.shadowOffsetX || this.st.shadowOffsetY);
+    const sig = plain && paint === this.fillPaint ? `${style}|${this.st.globalAlpha}|${this.st.composite}` : '';
+    if (sig && sig === this.lastFill) return;
+    if (paint === this.fillPaint) this.lastFill = sig;
     if (typeof style === 'string') {
       paint.setShader(null as never);
       paint.setColor(S.Color(style));
@@ -194,7 +219,7 @@ export class Skia2D {
     if (a === undefined) { const col = this.env.Skia.Color(c) as unknown as ArrayLike<number> | number; a = typeof col === 'number' ? ((col >>> 24) & 255) / 255 : col[3]; this.alphaCache.set(c, a); }
     return a;
   }
-  fill() { this.colorOf(this.st.fillStyle, this.fillPaint); this.canvas.drawPath(this.path.build(), this.fillPaint); }
+  fill() { this.colorOf(this.st.fillStyle, this.fillPaint); this.canvas.drawPath(this.current(), this.fillPaint); }
   stroke() {
     const p = this.strokePaint, S = this.env.Skia;
     this.colorOf(this.st.strokeStyle, p);
@@ -202,7 +227,7 @@ export class Skia2D {
     p.setStrokeCap(CAP[this.st.lineCap] as never);
     p.setStrokeJoin(JOIN[this.st.lineJoin] as never);
     p.setPathEffect(this.st.dash.length && this.st.dash.some((x) => x > 0) ? S.PathEffect.MakeDash(this.st.dash, this.st.dashOffset) : (null as never));
-    this.canvas.drawPath(this.path.build(), p);
+    this.canvas.drawPath(this.current(), p);
   }
   fillRect(x: number, y: number, w: number, h: number) { this.colorOf(this.st.fillStyle, this.fillPaint); this.canvas.drawRect(this.env.Skia.XYWHRect(x, y, w, h), this.fillPaint); }
   strokeRect(x: number, y: number, w: number, h: number) { this.beginPath(); this.rect(x, y, w, h); this.stroke(); }

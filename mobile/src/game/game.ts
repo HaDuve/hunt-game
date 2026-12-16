@@ -223,6 +223,7 @@ export class Game {
     const dt = Math.min(100, Math.max(0, now - this.chaseAt)); this.chaseAt = now;
     const want = inChase(this.s) && !this.s.result && !this.s.travel ? CHASE_ZOOM : 1;
     this.chaseZ += (want - this.chaseZ) * Math.min(1, dt / (want > this.chaseZ ? 200 : 500));
+    if (Math.abs(want - this.chaseZ) < 0.002) this.chaseZ = want; // settle exactly, so cached sprites are used again
     return this.chaseZ;
   }
   private tw(now: number) { return Math.max(46, Math.min(96, this.view.w / 6.2)) * ZOOMS[this.zoom % ZOOMS.length] * this.cineZoom(now) * this.chaseZoom(now); }
@@ -821,21 +822,23 @@ export class Game {
   }
 
   // ---------- loop ----------
-  /** Frame pacing (decision 74): 60 fps only while it matters, 30 for play, 10 when nothing moves. */
+  /**
+   * Frame pacing (playtest feedback, replaces decision 74's 30 fps play): never below 60 fps, and up to 120
+   * on ProMotion screens whenever anything moves. Only a still screen (paused, an overlay over a paused game,
+   * the end card) drops to 60.
+   */
   targetFps(now: number) {
     const s = this.s;
-    if (this.cine || (s.result && now < this.endAt)) return 60;
-    if (this.overview) return this.overview.phase === 'hold' && now - this.overview.t0 > OVERVIEW_MS ? 30 : 60;
-    if (!this.started) return this.screen === 'title' || this.screen === 'brief' ? 30 : 10;
-    if (s.result) return 10;
-    if ((this.alert && now < this.alert.until + 500) || huntersHere(s).some((h) => h.mode === 'chase')) return 60;
+    if (this.cine || this.overview || this.departFx || (s.result && now < this.endAt)) return 120;
+    if (!this.started || s.result) return 60;
     const still = !s.travel && !this.tip && (this.speed === 0 || this.mapOpen || this.logOpen || this.jOpen);
-    return still ? 10 : 30;
+    return still ? 60 : 120;
   }
   /** Advances the game. Returns false when this display frame should be skipped (frame pacing). */
   frame(now: number): boolean {
     this.frameNow = now;
-    if (now - this.last < 1000 / this.targetFps(now) - 3) return false;
+    // Skip only frames that come early for the target (a 120 Hz display at 60 fps shows every other one).
+    if (now - this.last < 1000 / this.targetFps(now) - 2) return false;
     const dtMs = Math.min(100, now - this.last);
     this.last = now;
     const s = this.s;
