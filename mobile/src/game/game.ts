@@ -6,7 +6,7 @@ import { CITY, KINDS } from '../../../src/survival/city';
 import { Appearance, Meta, Reward, RunSetup, Settled, claim, parseMeta, planRun, settle } from '../../../src/survival/meta';
 import { Cell, Pos, SCALE, centre, dist, roomAt } from '../../../src/survival/world';
 import {
-  CLUES, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, TRAVEL_MIN, VERB_LABEL,
+  CLUES, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, EXIT_AT, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Need, NpcVerb, SimState, SpotKind, SpotOption,
   dayOf, handSize, PING, TIERS, revealing, pickJoker, useJoker, cancel, clock, cluesIn, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, queue, spotsNear, tick,
 } from '../../../src/survival/sim';
@@ -65,7 +65,7 @@ export const TIPS: Record<string, Tip> = {
   pingSleep: { icon: '😴', title: 'Pinged in your sleep', text: 'The trace found you lying still, and hunters are already on their way. Sleeping right after a ping is a gamble: wake up and move, or sleep behind a roof and a door.' },
   joker: { icon: '🃏', title: 'Jokers', text: 'One-shot tricks from your old crew. Play one when it counts: a new one comes with every clue you find.' },
   clue: { icon: '🧩', title: 'Clue', text: `A piece of the way out. Find ${CLUES} and you'll know where the exit is.` },
-  exit: { icon: '🚪', title: 'The exit', text: `Your way out opens on day ${SURVIVE_DAYS + 1}. Be here then.` },
+  exit: { icon: '🚪', title: 'The exit', text: `Your way out opens at ${EXIT_AT}. Be here then.` },
 };
 const CELL_TIP: Partial<Record<Cell, string>> = { P: 'park', B: 'bench', b: 'bin', F: 'fountain', C: 'cafe', i: 'shop', c: 'cafeIn', l: 'laundry', y: 'library', z: 'shelter', f: 'fence', T: 'phone', N: 'board', K: 'clothes', G: 'gate', S: 'subway', V: 'van' };
 /** Tip priority: 1 what can end your run, 2 what keeps you alive, 3 tricks and shortcuts. */
@@ -288,8 +288,8 @@ export class Game {
     if ((h >= 21 || h < 6) && r.needs.energy < 60) return 'Late: a 🛏️ shelter bed, a 🪑 bench, or ask a 🙂 person for a couch';
     if (r.clues < CLUES && cluesIn(s, s.d)) return 'Word is a 🧩 clue is close by. Search around';
     if (r.clues < CLUES) return 'Nothing to find here. The 🗺️ map knows the rumours';
-    if (s.exit.d !== s.d) return `Head to ${CITY[s.exit.d].name}: the exit is there`;
-    return exitOpen(s) ? 'The 🚪 exit is open. Go!' : `Hold out until day ${SURVIVE_DAYS + 1}, then take the 🚪 exit`;
+    if (s.exit.d !== s.d) return `Head to ${CITY[s.exit.d].name}: the exit opens there at ${EXIT_AT}`;
+    return exitOpen(s) ? 'The 🚪 exit is open. Go!' : `Hold out: the 🚪 exit opens at ${EXIT_AT}`;
   }
   /** What you're doing right now, for the dock line. */
   doing(): { icon: string; label: string; idle: boolean; stoppable: boolean } {
@@ -736,7 +736,7 @@ export class Game {
     }
     if (day > o.day) {
       const left = SURVIVE_DAYS + 1 - day;
-      this.beatCard('day', `Survived day ${day - 1}`, `DAY ${day}`, left > 0 ? `${left} more ${left === 1 ? 'day' : 'days'} until the exit opens` : 'The exit is open. Get out.');
+      this.beatCard('day', `Survived day ${day - 1}`, `DAY ${day}`, left > 0 ? left === 1 ? `The exit opens tomorrow at 08:00` : `The exit opens at ${EXIT_AT}` : 'The exit is open. Get out.');
       sfx.heartbeat(); sfx.boom(0.5);
     }
     if (p.clues > o.clues) {

@@ -1,7 +1,7 @@
 // Intro slideshow and the end-of-run debrief (decision 66).
 import { CITY } from './city';
 import * as sfx from './audio';
-import { CLUES, CatchScene, LogEntry, SURVIVE_DAYS, SimState, clock, dayOf, hour } from './sim';
+import { CLUES, CatchScene, EXIT_AT, LogEntry, SURVIVE_DAYS, SimState, clock, dayOf, hour } from './sim';
 
 export const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const HACKER = '#d42bb8';
@@ -75,7 +75,7 @@ export const SLIDES: Slide[] = [
   },
   {
     tag: 'The plan',
-    text: `To find you, they'd need the key. You split it into ${CLUES} pieces and hid them across the city. Collect them, survive ${SURVIVE_DAYS} days, and get out.`,
+    text: `To find you, they'd need the key. You split it into ${CLUES} pieces and hid them across the city. Collect them, survive ${SURVIVE_DAYS} days, and the way out opens at ${EXIT_AT}.`,
     art: `
       <rect width="360" height="220" fill="#101a2c"/>
       ${[0, 1, 2].map((i) => `<g class="pop" style="animation-delay:${0.2 + i * 0.35}s" transform="translate(${70 + i * 60} 90)"><rect x="-24" y="-24" width="48" height="48" rx="12" fill="#1f2c4a" stroke="#ffd24a" stroke-width="2"/><text y="9" text-anchor="middle" font-size="24">🧩</text></g>`).join('')}
