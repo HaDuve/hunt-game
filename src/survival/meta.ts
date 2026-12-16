@@ -17,10 +17,11 @@ export const personName = (r: () => number) => FIRST[Math.floor(r() * FIRST.leng
 export const hunterName = (r: () => number) => HUNTER[Math.floor(r() * HUNTER.length)];
 
 // ---------- perks ----------
-export type PerkKey = 'bottle' | 'burner' | 'gobag' | 'pockets' | 'streetsmarts' | 'lightfeet' | 'jammer' | 'transit';
+export type PerkKey = 'bottle' | 'burner' | 'safehouse' | 'gobag' | 'pockets' | 'streetsmarts' | 'lightfeet' | 'jammer' | 'transit';
 export const PERKS: Record<PerkKey, { icon: string; name: string; text: string }> = {
-  bottle: { icon: '🧴', name: 'Packed lunch', text: 'Start the run with every need full.' },
-  burner: { icon: '📱', name: 'Burner phone', text: 'Start with one extra joker.' },
+  bottle: { icon: '🧴', name: 'Packed lunch', text: 'Start the run with every need full, and nothing runs low for the first 2 hours.' },
+  burner: { icon: '📱', name: 'Burner phone', text: 'Start with one extra joker, and jokers never run out: each one recharges 6h after you play it.' },
+  safehouse: { icon: '🏠', name: 'Safehouse key', text: 'Start with a 🏠 Safehouse joker: one night off the streets, hidden, fed and rested.' },
   gobag: { icon: '🎒', name: 'Go-bag', text: 'Start already changed into a local\'s clothes.' },
   pockets: { icon: '👖', name: 'Deep pockets', text: 'Hold 4 jokers instead of 3.' },
   streetsmarts: { icon: '🧠', name: 'Street smarts', text: 'Odd things you do stay odd for a third less time.' },
@@ -28,7 +29,8 @@ export const PERKS: Record<PerkKey, { icon: string; name: string; text: string }
   jammer: { icon: '📶', name: 'Signal jammer', text: 'Pings come 45 minutes later.' },
   transit: { icon: '🎫', name: 'Transit pass', text: 'Metro and vans never look odd, and leave no trace.' },
 };
-export const STARTER_PERKS: PerkKey[] = ['bottle', 'burner'];
+/** You own these from the first run: three to choose from, two slots (decision 94). */
+export const STARTER_PERKS: PerkKey[] = ['bottle', 'burner', 'safehouse'];
 /** What a catch teaches you: the perk that answers it (decision 81). */
 export const SCAR: Record<string, PerkKey> = {
   hacker: 'gobag', redhanded: 'streetsmarts', dumpster: 'streetsmarts', ping: 'jammer', wanted: 'jammer',
@@ -75,13 +77,20 @@ export type Meta = {
   offer: { cards: Reward[]; picks: number } | null;
 };
 export const newMeta = (): Meta => ({
-  v: 1, runs: 0, wins: 0, unlocked: [...STARTER], perks: [...STARTER_PERKS], slots: 2, loadout: [...STARTER_PERKS],
+  v: 1, runs: 0, wins: 0, unlocked: [...STARTER], perks: [...STARTER_PERKS], slots: 2, loadout: ['bottle', 'burner'],
   starts: [], fresh: null, nemesis: null, contacts: [], offer: null,
 });
 export function parseMeta(raw: string | null): Meta {
   try {
     const m = raw ? (JSON.parse(raw) as Meta) : null;
-    if (m && m.v === 1 && Array.isArray(m.unlocked)) return { ...newMeta(), ...m };
+    if (m && m.v === 1 && Array.isArray(m.unlocked)) {
+      const out = { ...newMeta(), ...m };
+      // Saves from before the safehouse was a perk: you own every starter perk.
+      for (const k of STARTER_PERKS) if (!out.perks.includes(k)) out.perks.push(k);
+      // Older saves could owe two picks: it's one now.
+      if (out.offer) out.offer.picks = 1;
+      return out;
+    }
   } catch { /* corrupt save: start over */ }
   return newMeta();
 }
@@ -173,7 +182,8 @@ export function settle(m: Meta, sum: RunSummary, seed: number): Settled {
   // Contacts: newest first, one per name and district.
   const fresh = sum.loyal.filter((c) => !m.contacts.some((o) => o.name === c.name && o.key === c.key));
   m.contacts = [...fresh, ...m.contacts].slice(0, MAX_CONTACTS);
-  m.offer = { cards: rewards(m, sum, r), picks: nem?.kind === 'beaten' ? 2 : 1 };
+  // Always one pick out of (up to) three of a kind (playtest feedback).
+  m.offer = { cards: rewards(m, sum, r), picks: 1 };
   if (!m.offer.cards.length) m.offer = null;
   // From run 3 the third perk slot is yours, free (it used to take a pick).
   const slot = m.slots < 3 && m.runs >= 3;
@@ -181,15 +191,18 @@ export function settle(m: Meta, sum: RunSummary, seed: number): Settled {
   return { nemesis: nem, contacts: fresh, slot };
 }
 
-/** One kind of thing to choose from each time (decision 92): three districts, or three perks.
- *  Districts come up every other run while two or more are left; otherwise perks, led by the one this run taught you. */
+/** One kind of thing to choose from each time (decision 92): three districts, or three perks, and you take one.
+ *  Districts come up every other run while three are left; otherwise perks, led by the one this run taught you. */
 export function rewards(m: Meta, sum: RunSummary, r: () => number = Math.random): Reward[] {
   const scar = SCAR[sum.kind === 'collapsed' ? 'collapsed' : sum.cause ?? ''];
   const lockedD = shuffle(KINDS.map((k) => k.key).filter((k) => !m.unlocked.includes(k)), r);
   const lockedP = shuffle((Object.keys(PERKS) as PerkKey[]).filter((k) => !m.perks.includes(k) && k !== scar), r);
   const learned = sum.kind !== 'win' && scar && !m.perks.includes(scar);
   const perkCount = lockedP.length + (learned ? 1 : 0);
-  const districts = lockedD.length > 0 && (perkCount === 0 || (m.runs % 2 === 0 && lockedD.length >= 2));
+  // A real choice: three of one kind. Districts every other run, as long as three are left; otherwise
+  // whichever kind still has three; at the very end, whichever has more.
+  const D = lockedD.length, P = perkCount;
+  const districts = D > 0 && ((m.runs % 2 === 0 && D >= 3) || (P < 3 && D >= 3) || (P < 3 && D > P));
   if (districts) return lockedD.slice(0, 3).map((key) => ({ kind: 'district', key, why: 'New turf' }));
   const cards: Reward[] = learned ? [{ kind: 'perk', key: scar, why: 'Learned the hard way' }] : [];
   while (cards.length < 3 && lockedP.length) cards.push({ kind: 'perk', key: lockedP.shift()!, why: 'New perk' });

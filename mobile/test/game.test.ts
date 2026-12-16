@@ -381,7 +381,10 @@ describe('jokers', () => {
     expect(g.s.t < g.s.revealUntil).toBe(true); // hunters still shown
   });
 
-  it('🏠 every run starts with a safehouse; it walks you there and you sleep like on a couch', () => {
+  it('🏠 the Safehouse key perk starts you with a safehouse; it walks you there and you sleep like on a couch', () => {
+    expect(g.meta.perks).toContain('safehouse');
+    expect(g.meta.loadout).not.toContain('safehouse'); // not on by default
+    g.meta.loadout = ['safehouse', 'burner'];
     deployed();
     expect(g.s.jokers[0]).toBe('safehouse');
     clk.advance(CINE.ms + 300, g);

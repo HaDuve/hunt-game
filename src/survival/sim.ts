@@ -112,9 +112,9 @@ export const TALK_RANGE = 14;
 export const SNUB_MINUTES = 120;
 /** Pings: every 4h (30 min sooner per wanted ★) hunters learn roughly where you are. You're warned 15 min before. */
 export const PING = { every: 240, perStar: 15, warn: 30, radius: 40, search: 30, shrinkPerStar: 0.2, minRadius: 10, hunters: 2, coveredMul: 2, shown: 60 };
-/** One-time skills. You start with a safehouse and one random joker, and draft one of three after each clue; hold at most three. */
+/** One-time skills. You start with one random joker (plus a safehouse with the Safehouse key perk), and draft one of three after each clue; hold at most three. */
 export type Joker = 'reveal' | 'decoy' | 'blackout' | 'smoke' | 'scan' | 'safehouse';
-/** The random pool for the starting joker and drafts. The safehouse is the one every run starts with. */
+/** The random pool for the starting joker and drafts. The safehouse only comes with its perk. */
 export const JOKERS: Joker[] = ['reveal', 'decoy', 'blackout', 'smoke', 'scan'];
 export const JOKER_INFO: Record<Joker, { icon: string; name: string; text: string }> = {
   reveal: { icon: '📡', name: 'Ping the hunters', text: 'See where every hunter in this district is, and keep seeing them for 60 min.' },
@@ -129,6 +129,8 @@ export const SAFEHOUSE_BLOCKS = [1, 3] as const;
 export const HAND = 3;
 /** Jokers you can hold (Deep pockets: 4). */
 export const handSize = (s: SimState) => (s.perks?.includes('pockets') ? 4 : HAND);
+/** Perk numbers (decision 94): Packed lunch keeps needs still this long; Burner jokers recharge this long after use. */
+export const PERK_TUNING = { fedMinutes: 120, jokerRecharge: 360 };
 export const JOKER_TIME = { reveal: 60, blackout: 45, smokeBlind: 2, decoyCalm: 30, scanReveal: 20 };
 /** Option tiers in a conversation: what you can ask once you're talking, once you're friends, once they're loyal. */
 export const TIERS: { name: string; verbs: NpcVerb[] }[] = [
@@ -250,6 +252,10 @@ export type SimState = {
   /** Next ping time, whether you've been warned, the last ping's circle and a decoy for the next one. */
   ping: { next: number; warned: boolean; last: { d: number; at: Pos; r: number; t: number } | null; decoy: { d: number; at: Pos } | null };
   jokers: Joker[];
+  /** Burner phone: when each kind of joker is ready again (jokers aren't used up). */
+  jokerReady: Partial<Record<Joker, number>>;
+  /** Packed lunch: needs hold still until then. */
+  fedUntil: number;
   /** Three jokers to pick one from (after a clue), or null. */
   draft: Joker[] | null;
   revealUntil: number;
@@ -396,7 +402,9 @@ export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()
   s.used = {};
   s.talk = null;
   s.ping = { next: START + PING.every, warned: false, last: null, decoy: null };
-  s.jokers = ['safehouse', pick(s, JOKERS)];
+  s.jokers = [pick(s, JOKERS)];
+  s.jokerReady = {};
+  s.fedUntil = 0;
   s.draft = null;
   s.revealUntil = 0;
   s.spotted = null;
@@ -422,7 +430,8 @@ export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()
 function applyPerks(s: SimState, perks: PerkKey[]) {
   s.perks = [...perks];
   const r = s.runner;
-  if (perks.includes('bottle')) r.needs = { thirst: 100, hunger: 100, energy: 100 };
+  if (perks.includes('bottle')) { r.needs = { thirst: 100, hunger: 100, energy: 100 }; s.fedUntil = s.t + PERK_TUNING.fedMinutes; }
+  if (perks.includes('safehouse')) s.jokers.unshift('safehouse');
   if (perks.includes('burner')) s.jokers.push(pick(s, JOKERS.filter((j) => !s.jokers.includes(j))));
   if (perks.includes('gobag')) r.look = pick(s, s.npcs).role;
   if (perks.includes('jammer')) s.ping.next += JAMMER;
@@ -1015,7 +1024,8 @@ function runRunner(s: SimState, dt: number) {
 function runNeeds(s: SimState, dt: number) {
   const r = s.runner;
   // Asleep you burn less; on a host's couch they keep you fed and watered.
-  const slow = r.sleep?.quality === 'couch' && r.sleep.since !== undefined ? 0 : r.sleep ? 0.5 : 1;
+  const fed = s.t < s.fedUntil;
+  const slow = fed || (r.sleep?.quality === 'couch' && r.sleep.since !== undefined) ? 0 : r.sleep ? 0.5 : 1;
   r.needs.thirst -= (100 / DRAIN.thirst) * dt * slow;
   r.needs.hunger -= (100 / DRAIN.hunger) * dt * slow;
   if (r.sleep) {
@@ -1025,7 +1035,7 @@ function runNeeds(s: SimState, dt: number) {
     if (r.sleep.until !== undefined && s.t >= r.sleep.until) wake(s, '👋 Staff wake you: "No sleeping here, sorry."');
     else if (r.sleep.quality === 'couch' && r.sleep.since !== undefined && (sinceH >= 19 || sinceH < COUCH_WAKE)) { if (hour(s.t) === COUCH_WAKE && s.t - r.sleep.since > 60) wake(s, '☀️ Morning.'); }
     else if (r.needs.energy >= 99) wake(s, '☀️ You woke up rested.');
-  } else r.needs.energy -= (100 / DRAIN.energy) * dt;
+  } else if (!fed) r.needs.energy -= (100 / DRAIN.energy) * dt;
   for (const k of Object.keys(r.needs) as Need[]) {
     if (r.needs[k] > 0) { r.emptySince[k] = null; continue; }
     r.needs[k] = 0;
@@ -1257,9 +1267,11 @@ export function pickJoker(s: SimState, j: Joker) {
   if (s.jokers.length < handSize(s)) s.jokers.push(j);
   toast(s, `🃏 ${JOKER_INFO[j].icon} ${JOKER_INFO[j].name} added to your hand.`);
 }
+/** Burner phone: minutes until this joker can be played again (0 = ready). */
+export const jokerWait = (s: SimState, j: Joker) => Math.max(0, Math.ceil((s.jokerReady?.[j] ?? 0) - s.t));
 export function useJoker(s: SimState, i: number) {
   const j = s.jokers[i];
-  if (!j || s.travel || s.result) return;
+  if (!j || s.travel || s.result || jokerWait(s, j) > 0) return;
   const r = s.runner;
   note(s, 'joker', `Played ${JOKER_INFO[j].icon} ${JOKER_INFO[j].name}`);
   if (j === 'reveal') {
@@ -1298,7 +1310,9 @@ export function useJoker(s: SimState, i: number) {
     // The sweep also picks up hunters' radios for a while.
     s.revealUntil = Math.max(s.revealUntil, s.t + JOKER_TIME.scanReveal);
   }
-  s.jokers.splice(i, 1);
+  // Burner phone: you keep it, and it recharges.
+  if (s.perks.includes('burner')) s.jokerReady[j] = s.t + PERK_TUNING.jokerRecharge;
+  else s.jokers.splice(i, 1);
 }
 export const revealing = (s: SimState) => s.t < s.revealUntil;
 export const blackout = (s: SimState) => s.t < s.blackoutUntil;

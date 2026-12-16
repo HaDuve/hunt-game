@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CITY, KINDS, ROADS } from './city';
-import { claim, newMeta, planRun, rewards, settle, RunSummary } from './meta';
-import { newSim, pingEvery, PING, handSize } from './sim';
+import { claim, newMeta, parseMeta, planRun, rewards, settle, RunSummary } from './meta';
+import { newSim, pingEvery, PING, handSize, tick, useJoker, jokerWait, PERK_TUNING } from './sim';
 
 const sum = (o: Partial<RunSummary> = {}): RunSummary => ({ kind: 'caught', cause: 'ping', start: 'oldtown', catcher: { name: 'Vex', app: { skin: 1, hair: 2, len: 1, beard: false }, nemesis: false }, nemesisInPlay: false, loyal: [], ...o });
 
@@ -50,7 +50,7 @@ describe('meta-progression', () => {
     const c = settle(m, sum({ kind: 'win', cause: null, catcher: null, nemesisInPlay: true }), 3);
     expect(c.nemesis?.kind).toBe('beaten');
     expect(m.nemesis).toBeNull();
-    expect(m.offer?.picks).toBe(2);
+    expect(m.offer?.picks).toBe(1);
   });
   it('offers one kind at a time: perks led by the one that answers your catch, then districts the next run', () => {
     const m = newMeta();
@@ -94,6 +94,22 @@ describe('meta-progression', () => {
     expect(pingEvery(s)).toBe(PING.every + 45);
     expect(handSize(s)).toBe(4);
   });
+  it('Packed lunch holds needs for 2h; Burner jokers recharge instead of running out; Safehouse key adds a safehouse', () => {
+    const base = newSim(3);
+    const s = newSim(3, { ...base.setup, perks: ['bottle', 'burner', 'safehouse'] });
+    expect(s.jokers[0]).toBe('safehouse');
+    expect(base.jokers).not.toContain('safehouse');
+    for (let i = 0; i < 4 * 110; i++) tick(s, 0.25); // 110 min
+    expect(s.runner.needs.thirst).toBe(100);
+    for (let i = 0; i < 4 * 60; i++) tick(s, 0.25); // past 2h
+    expect(s.runner.needs.thirst).toBeLessThan(100);
+    const n = s.jokers.length, j = s.jokers[1];
+    useJoker(s, 1);
+    expect(s.jokers.length).toBe(n); // kept
+    expect(jokerWait(s, j)).toBe(PERK_TUNING.jokerRecharge);
+    useJoker(s, 1); // still recharging: nothing happens
+    expect(jokerWait(s, j)).toBe(PERK_TUNING.jokerRecharge);
+  });
   it('places your nemesis in the planned district with their face', () => {
     const m = newMeta();
     settle(m, sum(), 1);
@@ -103,5 +119,16 @@ describe('meta-progression', () => {
     expect(h.district).toBe(p.nemesisAt);
     expect(h.name).toBe('Vex');
     expect(p.nemesisAt).not.toBe(p.start);
+  });
+});
+
+describe('starter perks (decision 94)', () => {
+  it('own three, two equipped, safehouse not on by default; old saves get the new one and one pick', () => {
+    const m = newMeta();
+    expect(m.perks).toEqual(['bottle', 'burner', 'safehouse']);
+    expect(m.loadout).toEqual(['bottle', 'burner']);
+    const old = parseMeta(JSON.stringify({ ...newMeta(), perks: ['bottle', 'burner'], offer: { cards: [], picks: 2 } }));
+    expect(old.perks).toContain('safehouse');
+    expect(old.offer?.picks).toBe(1);
   });
 });
