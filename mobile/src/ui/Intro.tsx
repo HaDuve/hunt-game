@@ -16,13 +16,31 @@ const HACKER = '#d42bb8';
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
 const easeIO = (k: number) => (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2);
 
+/** Darken a #rrggbb colour (the in-game `shade`). */
+const shade = (hex: string, k: number) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
+/**
+ * A person drawn like the in-game figure (render.ts `figure`), so the hacker in the intro is the same
+ * hacker you then play: magenta hoodie, the hood up with a black visor, dark legs (playtest feedback).
+ * Geometry is the game's, in its own units (U per unit), feet at y=40. `back`: seen from behind, hood only.
+ */
 function Person({ x, y, s = 1, col = HACKER, back = false }: { x: number; y: number; s?: number; col?: string; back?: boolean }) {
+  const U = 2.35, hacker = col === HACKER;
+  const legs = '#394050', hood = shade(HACKER, 0.8);
   return (
-    <G transform={`translate(${x} ${y}) scale(${s})`}>
-      <Ellipse cx={0} cy={40} rx={16} ry={4} fill="#000" opacity={0.35} />
-      <Path d="M-13 38 L-11 8 Q0 -2 11 8 L13 38 Z" fill={col} />
-      <Circle cx={0} cy={-4} r={9} fill={back ? '#9a1f86' : '#e9b48f'} />
-      <Path d="M-11 -2 Q-12 -17 0 -17 Q12 -17 11 -2 Q8 -11 0 -11 Q-8 -11 -11 -2 Z" fill={col} opacity={0.9} />
+    <G transform={`translate(${x} ${y + 40}) scale(${s * U})`}>
+      <Ellipse cx={0} cy={0} rx={5.6} ry={1.6} fill="#000" opacity={0.35} />
+      <Path d="M-1.2 -9 L-1.2 -1 M1.2 -9 L1.2 -1" stroke={legs} strokeWidth={2.2} strokeLinecap="round" />
+      <Path d="M-2.6 -16 L-3 -10 M2.6 -16 L3 -10" stroke={shade(col, 0.75)} strokeWidth={1.8} strokeLinecap="round" />
+      <Rect x={-3.2} y={-18} width={6.4} height={9.5} rx={2.4} fill={col} />
+      {back ? null : <Path d="M2.6 -16 L3 -10" stroke={shade(col, 0.9)} strokeWidth={1.8} strokeLinecap="round" />}
+      {back && hacker ? <Circle cx={0} cy={-21.8} r={3.9} fill={hood} />
+        : <>
+          <Circle cx={0} cy={-21.5} r={3.3} fill="#e9b48f" />
+          {hacker
+            ? <><Path d="M-3.71 -20.6 A3.9 3.9 0 1 1 3.71 -20.6 Z" fill={hood} />
+              <Rect x={-0.5} y={-22.6} width={3.6} height={1.4} rx={0.6} fill="#111" /></>
+            : <Path d="M-3.78 -22.07 A3.4 3.4 0 1 1 2.98 -22.07 Z" fill="#3a2a20" />}
+        </>}
     </G>
   );
 }
