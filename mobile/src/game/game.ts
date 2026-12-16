@@ -38,40 +38,43 @@ export type Store = { get: (k: string) => string | null; set: (k: string, v: str
 export type Clock = { now: () => number; setTimeout: (f: () => void, ms: number) => unknown };
 
 export const TIPS: Record<string, Tip> = {
-  you: { icon: '🕶️', title: 'This is you', text: 'A hacker on the run. Tap the street to walk there. Tap people and things to see what you can do with them.' },
-  hunter: { icon: '🛡️', title: 'Corp hunter', text: 'They are looking for you. The bar over their head fills while they watch you. Break their line of sight, or blend in so they only notice you up close.' },
-  npc: { icon: '🙂', title: 'Locals', text: 'Tap someone to chat, ask for food, water, a couch or a lift, or copy their look. The face shows their mood: friendly people say yes more often.' },
-  park: { icon: '🌳', title: 'Park', text: 'You can sleep on the grass. It looks odd and you wake easily, but it beats collapsing.' },
-  bench: { icon: '🪑', title: 'Bench', text: 'A place to sleep rough at night. Fenced gardens hide a bench from the street.' },
-  bin: { icon: '🗑️', title: 'Dumpster', text: 'Search it for scraps when you are hungry, or climb in to hide. Both look odd to anyone watching. A hunter on your heels will check inside.' },
-  fountain: { icon: '⛲', title: 'Fountain', text: 'Free water. Thirst runs out fastest, so remember where these are.' },
-  cafe: { icon: '☕', title: 'Café', text: 'Locals eat here. After 19:00 you can ask for leftovers.' },
-  cafeIn: { icon: '☕', title: 'Café', text: 'Indoors with locals at the tables. Use the restroom tap (7–23) or ask for leftovers after 19:00.' },
-  laundry: { icon: '🧺', title: 'Laundromat', text: 'Take forgotten clothes from a dryer for a new look (nobody minds), or nap on the bench out of sight.' },
-  library: { icon: '📚', title: 'Library', text: 'Read the papers to narrow down a clue rumour, or nap in a quiet corner (9–20).' },
-  shelter: { icon: '🛏️', title: 'Night shelter', text: 'Soup 11–14 and 18–20, and a safe bed from 20:00: hunters can\'t see you there.' },
-  shop: { icon: '🏪', title: 'Corner shop', text: 'Indoors: walls keep eyes out, and the roof lifts while you are inside. Use the tap in the back (7–21) or browse like a customer to stop looking odd.' },
-  door: { icon: '🚪', title: 'Doors and gates', text: 'You walk through them automatically. They block sight: nobody sees through unless they stand in the doorway.' },
-  fence: { icon: '🚧', title: 'Fence', text: 'Blocks sight and the way. Tap it to hop over: a quick shortcut or escape, but anyone who sees you will remember it.' },
-  phone: { icon: '☎️', title: 'Phone booth', text: 'Call in a fake tip and the nearest hunter heads off across town. Works once every few hours.' },
-  board: { icon: '📌', title: 'Notice board', text: 'Read the notices: they narrow down a rumoured clue here, or tell you which districts to search.' },
-  clothes: { icon: '👕', title: 'Clothes bin', text: 'Grab a different outfit for a new look without asking anyone. Rummaging looks odd for a while.' },
-  gate: { icon: '🛣️', title: 'Road out', text: 'Walk to the next district. Nobody follows unless a hunter sees you leave.' },
-  subway: { icon: '🚇', title: 'Subway', text: 'Dodge the fare for a fast ride. When you are wanted, transit logs can give you away.' },
-  van: { icon: '🚚', title: 'Delivery van', text: 'Hide between the parcels and end up in a random district.' },
-  rumour: { icon: '🧩', title: 'Rumoured clue', text: 'A clue is somewhere inside the yellow circle. Walk around in it until you spot the 🧩.' },
-  ping: { icon: '📡', title: 'Ping incoming', text: `Every ${PING.every / 60}h (sooner when you're wanted) hunters learn roughly where you are and the nearest two come looking. Move away, get under a roof, or plant a 🎭 decoy.` },
-  joker: { icon: '🃏', title: 'Jokers', text: 'One-time skills: tap the 🃏 button to see your hand and play one. You get to pick a new one after every clue.' },
-  clue: { icon: '🧩', title: 'Clue', text: `Tap it to pick it up. Collect ${CLUES} to learn where the exit is.` },
-  exit: { icon: '🚪', title: 'The exit', text: `It opens on day ${SURVIVE_DAYS + 1}. Get here then and you are out.` },
+  you: { icon: '🕶️', title: 'This is you', text: 'You cracked the wrong corp, and now the whole city is their search grid. Tap where to go, tap people and places to deal with them.' },
+  hunter: { icon: '🛡️', title: 'Corp hunter', text: 'Hired to bring you in. The longer one watches you, the surer they get. Break their line of sight, or dress like a local so they only clock you up close.' },
+  npc: { icon: '🙂', title: 'Locals', text: 'Your only allies here. Chat first: someone who likes you will share food, water, a couch or a ride, and you can copy their look.' },
+  park: { icon: '🌳', title: 'Park', text: 'Grass to sleep on when nothing else is left. Nobody sleeps rough by choice: it draws looks, and you wake at every sound.' },
+  bench: { icon: '🪑', title: 'Bench', text: 'A hard bed for the night. Behind a garden fence, nobody on the street sees who is lying there.' },
+  bin: { icon: '🗑️', title: 'Dumpster', text: 'Scraps when you are starving, or a place to vanish. Both look odd to anyone watching, and a hunter hot on your trail will check inside.' },
+  fountain: { icon: '⛲', title: 'Fountain', text: 'Free water. Thirst gets you first, so remember where these are.' },
+  cafe: { icon: '☕', title: 'Café', text: 'Locals eat here. After 19:00 the staff give away what is left.' },
+  cafeIn: { icon: '☕', title: 'Café', text: 'Locals at the tables, a restroom tap (7–23), and leftovers after 19:00.' },
+  laundry: { icon: '🧺', title: 'Laundromat', text: 'Forgotten clothes in the dryers make a free new look, and the back bench is out of sight for a nap.' },
+  library: { icon: '📚', title: 'Library', text: 'The papers can narrow down a rumoured clue, and a quiet corner makes a bed (9–20).' },
+  shelter: { icon: '🛏️', title: 'Night shelter', text: "Soup 11–14 and 18–20, and from 20:00 a bed hunters can't reach." },
+  shop: { icon: '🏪', title: 'Corner shop', text: 'Walls keep eyes out. Use the tap in the back (7–21), or browse like a customer to shake off a suspicious look.' },
+  door: { icon: '🚪', title: 'Doors and gates', text: 'Nobody sees through a closed door. Only someone standing in the doorway can see in.' },
+  fence: { icon: '🚧', title: 'Fence', text: 'Hop it for a shortcut or an escape. Anyone who sees you climb will remember your face.' },
+  phone: { icon: '☎️', title: 'Phone booth', text: 'Call in a fake sighting and the nearest hunter heads off across town. The line goes cold for a few hours after.' },
+  board: { icon: '📌', title: 'Notice board', text: 'Gossip pinned up for anyone to read: it narrows down a rumoured clue here, or which districts to search.' },
+  clothes: { icon: '👕', title: 'Clothes bin', text: 'A new outfit without asking anyone. Rummaging looks odd for a while.' },
+  gate: { icon: '🛣️', title: 'Road out', text: 'The next district is a walk away. Nobody follows unless a hunter sees you leave.' },
+  subway: { icon: '🚇', title: 'Subway', text: 'Jump the barrier for a fast ride. Once you are wanted, the transit logs can give you away.' },
+  van: { icon: '🚚', title: 'Delivery van', text: 'Hide between the parcels and get off wherever it stops.' },
+  rumour: { icon: '🧩', title: 'Rumoured clue', text: 'Word is there is a clue around here. Search the area until you find it.' },
+  ping: { icon: '📡', title: "You've been pinged", text: `Every ${PING.every / 60}h, sooner when you're wanted, the corp traces your signal and the nearest two hunters come to search. Get clear, or get under a roof where the trace is vaguer.` },
+  pingSleep: { icon: '😴', title: 'Pinged in your sleep', text: 'The trace found you lying still, and hunters are already on their way. Sleeping right after a ping is a gamble: wake up and move, or sleep behind a roof and a door.' },
+  joker: { icon: '🃏', title: 'Jokers', text: 'One-shot tricks from your old crew. Play one when it counts: a new one comes with every clue you find.' },
+  clue: { icon: '🧩', title: 'Clue', text: `A piece of the way out. Find ${CLUES} and you'll know where the exit is.` },
+  exit: { icon: '🚪', title: 'The exit', text: `Your way out opens on day ${SURVIVE_DAYS + 1}. Be here then.` },
 };
 const CELL_TIP: Partial<Record<Cell, string>> = { P: 'park', B: 'bench', b: 'bin', F: 'fountain', C: 'cafe', i: 'shop', c: 'cafeIn', l: 'laundry', y: 'library', z: 'shelter', f: 'fence', T: 'phone', N: 'board', K: 'clothes', G: 'gate', S: 'subway', V: 'van' };
 /** Tip priority: 1 what can end your run, 2 what keeps you alive, 3 tricks and shortcuts. */
 const TIP_TIER: Record<string, 1 | 2 | 3> = {
-  you: 1, hunter: 1, npc: 1, ping: 1, joker: 2, rumour: 1, clue: 1, exit: 1,
+  you: 1, hunter: 1, npc: 1, ping: 1, pingSleep: 1, joker: 2, rumour: 1, clue: 1, exit: 1,
   fountain: 2, bin: 2, bench: 2, park: 2, shop: 2, cafe: 2, cafeIn: 2, laundry: 2, library: 2, shelter: 2,
   door: 3, fence: 3, gate: 3, subway: 3, van: 3, phone: 3, board: 3, clothes: 3,
 };
+/** Tips that jump the queue, ignoring cooldowns and the calm wait. */
+const URGENT = new Set(['hunter', 'ping', 'pingSleep']);
 const TIP_COOLDOWN = { 1: 15, 2: 40, 3: 90 } as const;
 /** No tips until a chase has been over this long. */
 export const TIP_CALM_MS = 4000;
@@ -518,13 +521,12 @@ export class Game {
     const s = this.s, r = s.runner, g = grid(s), view = this.view;
     // Your first hunter outranks everything and ignores the cooldowns (playtest feedback); 'you' ignores them too.
     const want = (k: string) => !this.tipsSeen.has(k) && !this.usedThisRun.has(k) && (k === 'you' || k === 'hunter' || now - this.lastTipAt >= TIP_COOLDOWN[TIP_TIER[k]] * 1000);
-    const firstHunter = this.firstHunter(now);
-    if (firstHunter) return firstHunter;
+    const urgent = this.urgentTip(now);
+    if (urgent) return urgent;
     if (want('you')) return { key: 'you', at: () => s.runner.pos };
     const vis = g.fov(r.pos);
     const onScreen = (p: Pos) => { const c = tileToCell(p), q = toScreen(view, c.x, c.y); return q.x > 30 && q.x < view.w - 30 && q.y > view.top + 30 && q.y < view.bottom - 20; };
     const visible = (p: Pos) => vis.has(g.key({ x: Math.round(p.x), y: Math.round(p.y) })) && onScreen(p);
-    if (want('ping') && s.ping.warned) return { key: 'ping', at: () => s.runner.pos };
     if (want('joker') && s.jokers.length && s.t > s.ping.next - 200) return { key: 'joker', at: () => s.runner.pos };
     if (want('clue')) { const c = s.clues.find((x) => x.d === s.d && visible(x.at)); if (c) return { key: 'clue', at: () => c.at }; }
     if (want('exit') && r.clues >= CLUES && s.exit.d === s.d && visible(s.exit.at)) return { key: 'exit', at: () => s.exit.at };
@@ -564,7 +566,6 @@ export class Game {
     if (r.sleep) u.add(r.sleep.quality === 'couch' ? 'shelter' : 'bench');
     if (r.hiding) u.add('bin');
     if (huntersHere(s).some((h) => h.mode === 'chase')) u.add('hunter');
-    if (s.ping.last) u.add('ping');
     if (s.log.some((e) => e.kind === 'joker')) u.add('joker');
     if (r.clues > 0) { u.add('clue'); u.add('rumour'); }
     if (grid(s).cellAt(r.pos) === 'd') u.add('door');
@@ -579,9 +580,12 @@ export class Game {
     if (a.kind === 'npc') this.knowTip('npc');
     else if (a.kind === 'spot') this.knowTip(SPOT_TIP[a.spot]);
   }
-  /** The first hunter you can see, unless you've already been chased this run (then you know). */
-  private firstHunter(_now: number): { key: string; at: () => Pos } | null {
+  /** Tips that can't wait (playtest feedback): your first ping, your first ping while asleep, your first hunter. */
+  private urgentTip(_now: number): { key: string; at: () => Pos } | null {
     const s = this.s, g = grid(s), view = this.view;
+    const pinged = s.ping.last && s.ping.last.d === s.d && s.t - s.ping.last.t < 20;
+    if (pinged && s.runner.sleep && !this.tipsSeen.has('pingSleep')) return { key: 'pingSleep', at: () => s.runner.pos };
+    if (pinged && !this.tipsSeen.has('ping')) return { key: 'ping', at: () => s.runner.pos };
     if (this.tipsSeen.has('hunter') || this.usedThisRun.has('hunter')) return null;
     const vis = g.fov(s.runner.pos);
     const h = huntersHere(s).find((x) => {
@@ -598,8 +602,8 @@ export class Game {
     if (s.jokers.length && this.jOpen) this.knowTip('joker');
     const chased = huntersHere(s).some((h) => h.mode === 'chase');
     // Your first hunter: shown at once, even over the calm wait and the cooldowns, but never mid-chase.
-    if (!chased && this.started && !s.result && !s.travel && !this.tipsOff && !this.overview && (!this.tip || this.tip.key !== 'hunter')) {
-      const fh = this.firstHunter(now);
+    if (!chased && this.started && !s.result && !s.travel && !this.tipsOff && !this.overview && (!this.tip || !URGENT.has(this.tip.key))) {
+      const fh = this.urgentTip(now);
       if (fh) { this.tip = fh; this.nextTipCheck = now + 300; sfx.sfx('open'); return; }
     }
     // Never in a chase, and not until things have been calm for a few seconds after one.
@@ -613,6 +617,7 @@ export class Game {
   dismissTip(all = false) {
     if (!this.tip) return;
     this.tipsSeen.add(this.tip.key);
+    if (this.tip.key === 'pingSleep') this.tipsSeen.add('ping'); // it explained the ping too
     if (all) { this.tipsOff = true; for (const k of Object.keys(TIPS)) this.tipsSeen.add(k); }
     this.saveTips();
     this.tip = null;

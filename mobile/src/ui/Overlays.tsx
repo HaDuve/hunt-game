@@ -225,7 +225,7 @@ export function Overview({ maxWidth, bottom }: { maxWidth: number; bottom: numbe
     return { n: hs.length, chasing: hs.filter((h) => h.mode === 'chase').length, searching: hs.filter((h) => h.mode === 'investigate').length, place: `${CITY[x.s.d].icon} ${CITY[x.s.d].name}` };
   });
   if (!o) return null;
-  const sub = [o.chasing ? `${o.chasing} chasing you` : '', o.searching ? `${o.searching} searching` : '', 'still on screen for 60 min'].filter(Boolean).join(' · ');
+  const sub = [o.chasing ? `${o.chasing} chasing you` : '', o.searching ? `${o.searching} searching` : '', 'tracked for 60 min'].filter(Boolean).join(' · ');
   return (
     <Animated.View style={[{ position: 'absolute', left: 0, right: 0, bottom: bottom + 10, alignItems: 'center', paddingHorizontal: 10 }, slideIn]}
       onLayout={(e) => { g.overviewCard = e.nativeEvent.layout.height + bottom + 20; }}>

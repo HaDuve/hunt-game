@@ -230,6 +230,28 @@ describe('first hunter tip', () => {
   });
 });
 
+describe('ping tips', () => {
+  const ping = () => { g.s.ping.last = { d: g.s.d, at: { ...g.s.runner.pos }, r: 40, t: g.s.t }; };
+  it('your first ping is explained at once', () => {
+    deployed();
+    g.tipsSeen.add('you'); g.tipsSeen.add('hunter');
+    ping();
+    clk.advance(400, g);
+    expect(g.tip?.key).toBe('ping');
+  });
+  it('your first ping in your sleep gets its own warning, even after the plain one', () => {
+    deployed();
+    g.tipsSeen.add('you'); g.tipsSeen.add('hunter'); g.tipsSeen.add('ping');
+    g.s.runner.sleep = { quality: 'rough', since: g.s.t } as never;
+    ping();
+    clk.advance(400, g);
+    expect(g.tip?.key).toBe('pingSleep');
+    g.dismissTip();
+    clk.advance(800, g);
+    expect(g.tip?.key).not.toBe('pingSleep');
+  });
+});
+
 describe('waypoints', () => {
   it('a tap marks a waypoint that stays at least 3 s, and a second tap keeps the first', () => {
     deployed();
