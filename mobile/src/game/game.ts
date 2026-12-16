@@ -225,8 +225,6 @@ export class Game {
     return this.chaseZ;
   }
   private tw(now: number) { return Math.max(46, Math.min(96, this.view.w / 6.2)) * ZOOMS[this.zoom % ZOOMS.length] * this.cineZoom(now) * this.chaseZoom(now); }
-  /** Pinch: steps through the same zoom levels (a gesture the browser build doesn't have). */
-  pinch(dir: 1 | -1) { const z = Math.max(0, Math.min(ZOOMS.length - 1, this.zoom + dir)); if (z !== this.zoom) { this.zoom = z; sfx.sfx('tap'); this.emit(); } }
 
   // ---------- actions from the HUD ----------
   setSpeed(i: number) { this.speed = i; sfx.sfx('speed'); this.emit(); }
