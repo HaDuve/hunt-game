@@ -3,7 +3,7 @@
 import { Appearance, PerkKey, RunSetup, Trait, hunterName, personName, randomLook, rngOf } from './meta';
 import { STARTER, buildCity } from './city';
 import { CITY, District, GATE_CELL, Side, gateArrival, sideOfGate } from './city';
-import { Grid, INDOOR, Pos, SOLID, VIEW, cellOf, centre, dist, eq, stepLength } from './world';
+import { Cell, Grid, INDOOR, Pos, SCALE, SOLID, VIEW, cellOf, centre, dist, eq, stepLength } from './world';
 
 // ---------- tuning ----------
 export const START = 8 * 60; // day 1, 08:00
@@ -124,7 +124,7 @@ export const JOKERS: Joker[] = ['reveal', 'decoy', 'blackout', 'smoke', 'scan'];
 export const JOKER_INFO: Record<Joker, { icon: string; name: string; text: string }> = {
   reveal: { icon: '📡', name: 'Ping the hunters', text: 'See where every hunter in this district is, and keep seeing them for 60 min.' },
   decoy: { icon: '🎭', name: 'Fake ping', text: 'Leave a decoy here: the next ping points to this spot, not to you.' },
-  blackout: { icon: '🌑', name: 'Blackout', text: 'Lamps and cams go dark: hunters see a third as far for 45 min.' },
+  blackout: { icon: '🌑', name: 'Blackout', text: 'Lamps and cams go dark: hunters see a third as far for 45 min. At night only their flashlights still light you up.' },
   smoke: { icon: '💨', name: 'Smoke bomb', text: 'Every chase on you ends at once (they still search around).' },
   scan: { icon: '🔍', name: 'Clue scanner', text: 'Pinpoint a rumoured clue exactly, and see hunters for 20 min.' },
   safehouse: { icon: '🏠', name: 'Safehouse', text: 'Walk to a safehouse nearby and stay the night, like a couch: hidden, fed, fully rested by morning. Spotted on the way, it is burned.' },
@@ -204,6 +204,9 @@ export type Hunter = Mover & {
   name: string; app: Appearance;
   /** Your nemesis (decision 80): named, ranked, and better at what caught you before. */
   nemesis?: { rank: number; traits: Trait[] };
+  /** Night (decisions 96–98): the way they're walking (radians, tile space), whether they carry a flashlight tonight,
+   *  until when it's switched on, and the last hiding spot they shone it at. */
+  heading?: number; torch?: boolean; torchUntil?: number; checked?: number;
 };
 export type Runner = Mover & {
   look: Look; needs: Record<Need, number>; queue: Action[];
@@ -278,6 +281,12 @@ export type SimState = {
   log: LogEntry[];
   chase: { since: number; near: number; why: string[]; lead?: string; doing?: string } | null;
   blackoutUntil: number;
+  /** Which night the flashlights were handed out for (decision 97). */
+  torchNight: number;
+  /** A local about to call the corp (decision 100): who, and when they dial unless you get away. */
+  callWarn: { npc: number; d: number; until: number } | null;
+  /** Last call to the corp per district (one per real minute at 1×). */
+  lastCall: Record<number, number>;
   exit: { d: number; at: Pos };
   travel: Travel | null;
   leads: Lead[];
@@ -426,6 +435,7 @@ export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()
   s.log = [];
   s.chase = null;
   s.blackoutUntil = 0;
+  s.torchNight = -1; s.callWarn = null; s.lastCall = {};
   const ed = pick(s, CITY.map((c) => c.id));
   const eg = CITY[ed].grid;
   s.exit = { d: ed, at: pick(s, [eg.nearestWalkable({ x: 4, y: 4 }), eg.nearestWalkable({ x: eg.W - 4, y: 4 }), eg.nearestWalkable({ x: 4, y: eg.H - 4 }), eg.nearestWalkable({ x: eg.W - 4, y: eg.H - 4 })]) };
@@ -1195,6 +1205,7 @@ function runNpcs(s: SimState, dt: number) {
     const cur = s.runner.current?.action;
     if (s.talk?.npc === n.id || (cur?.kind === 'npc' && cur.npc === n.id)) { n.path = []; n.idleUntil = s.t + 5; continue; }
     if (s.stay?.npc === n.id) continue; // inside with you for the night
+    if (s.callWarn?.npc === n.id) { n.path = []; continue; } // stops and stares, phone in hand
     if (s.escort?.npc === n.id) { if (!n.path.length && dist(n.pos, s.escort.at) > 2) goTo(g, n, s.escort.at); step(n, SPEED.npc, dt); continue; }
     // Night: straight to the front door, then inside till morning (no crowd dozing on the street).
     if (npcInBed(s, n)) { n.path = []; continue; }
@@ -1211,17 +1222,181 @@ function runNpcs(s: SimState, dt: number) {
     // Suspicious people who spot you while you're wanted recognise you from the alerts.
     if (s.wanted >= 1 && n.suspiciousUntil > s.t && !n.loyal && n.hostileUntil <= s.t && !runnerHidden(s) && dist(n.pos, r.pos) < 20 && g.lineOfSight(n.pos, r.pos))
       n.hostileUntil = s.t + 60;
-    // Hostile people call the corp when they see you.
-    if (mood(s, n) === 'hostile' && !runnerHidden(s) && s.t - n.calledAt > 180 && dist(n.pos, r.pos) < 25 && g.lineOfSight(n.pos, r.pos)) {
-      n.calledAt = s.t;
-      const h = nearestHunter(s, r.pos);
-      if (h && h.mode !== 'chase') { h.mode = 'investigate'; h.target = { ...r.pos }; h.repathAt = 0; h.giveUpAt = s.t + 60; h.lead = 'a local who called you in'; }
-      note(s, 'called', 'A local called the corp on you');
-      toast(s, '📞 😠 Someone called the corp on you!', n.pos, { kind: 'npc', id: n.id }, 'Hello, security?!');
+    // Hostile people call the corp when they see you (decision 39), and so does anyone wary who catches you
+    // doing something odd (decision 100). They warn you first: get out of sight in time and they don't dial.
+    const m = mood(s, n);
+    const odd = s.t < r.oocUntil && !!r.oocWhat;
+    if ((m === 'hostile' || (odd && m === 'suspicious')) && !s.callWarn && !runnerHidden(s) && s.t - n.calledAt > 180
+      && s.t - (s.lastCall[s.d] ?? -1e9) >= CALL.cooldown && dist(n.pos, r.pos) < 25 && g.lineOfSight(n.pos, r.pos)) {
+      s.callWarn = { npc: n.id, d: s.d, until: s.t + CALL.warn };
+      n.memory = { at: { ...r.pos }, t: s.t }; // they saw you: a hunter can ask them later (decision 35)
+      n.path = []; n.idleUntil = s.t + CALL.warn;
+      toast(s, '🤨 "Hey! What are you doing?" Get out of their sight, fast.', n.pos, { kind: 'npc', id: n.id }, '🤨 Hey! What are you doing?');
     }
   }
+  runCallWarn(s);
+}
+/** Locals calling the corp (decision 100): a warning first, then the call unless you broke line of sight or got away. */
+export const CALL = {
+  /** Game minutes between the warning and the call: 2.5 s at 1× (MIN_PER_SEC game minutes a second), shorter at higher speeds in real time. */
+  warn: 2.5 * MIN_PER_SEC,
+  /** Get this far away (tiles) or out of their line of sight to stop the call. */
+  escape: 13,
+  /** One call per district per real minute at 1×. */
+  cooldown: 60 * MIN_PER_SEC,
+};
+function runCallWarn(s: SimState) {
+  const w = s.callWarn;
+  if (!w) return;
+  const n = s.npcs[w.npc], r = s.runner;
+  if (w.d !== s.d || !n || s.travel) { s.callWarn = null; return; }
+  const g = grid(s);
+  if (runnerHidden(s) || dist(n.pos, r.pos) > CALL.escape || !g.lineOfSight(n.pos, r.pos)) {
+    s.callWarn = null;
+    toast(s, '😮‍💨 Out of their sight. They shrug and put the phone away.', n.pos, { kind: 'npc', id: n.id }, 'Hm. Weirdo.');
+    return;
+  }
+  if (s.t < w.until) return;
+  s.callWarn = null;
+  n.calledAt = s.t;
+  s.lastCall[s.d] = s.t;
+  const h = nearestHunter(s, r.pos);
+  if (h && h.mode !== 'chase') { h.mode = 'investigate'; h.target = { ...r.pos }; h.repathAt = 0; h.giveUpAt = s.t + 60; h.lead = 'a local who called you in'; }
+  note(s, 'called', 'A local called the corp on you');
+  toast(s, '📞 😠 They called the corp on you!', n.pos, { kind: 'npc', id: n.id }, 'Hello, security?!');
 }
 const nearestHunter = (s: SimState, p: Pos) => huntersHere(s).sort((a, b) => dist(a.pos, p) - dist(b.pos, p))[0];
+
+// ---------- night: light, flashlights, sweeps (decisions 96–99) ----------
+/** How night it is, 0 (day) to 1 (21:00–05:00), fading 19–21 and 05–07. The renderer uses the same curve. */
+export const nightK = (t: number) => { const hr = (t / 60) % 24; return hr >= 21 || hr < 5 ? 1 : hr >= 19 ? (hr - 19) / 2 : hr < 7 ? (7 - hr) / 2 : 0; };
+export const NIGHT = {
+  /** Notice range in full darkness at full night, as a share of the normal range. */
+  darkRange: 0.55,
+  /** Light sources: radius in tiles and strength at the centre. */
+  lamp: { r: 9, k: 1 }, door: { r: 6, k: 0.7 }, phone: { r: 4, k: 0.55 },
+  /** Flashlight beam: half-angle (radians), reach in tiles (normal sight is 40). */
+  beam: { half: 0.28, reach: 56 },
+  /** Share of hunters carrying a flashlight on a given night. */
+  torchShare: 0.5,
+  /** Minutes a flashlight stays on after each trigger: lost you, checking a hiding spot, sweeping a search area. */
+  torchOn: { lost: 15, check: 4, search: 6 },
+  /** Chance to shine it at a hiding spot they pass within `checkNear` tiles. */
+  checkChance: 0.4, checkNear: 7,
+  /** Look-around: amplitude (radians) searching/standing vs patrolling, and the period in game minutes (≈4 s at 1×). */
+  sweep: { wide: 0.87, narrow: 0.17, period: 32 },
+};
+/** Where light comes from in a district: street lamps on block corners, lit doorways of indoor places, phone booths. */
+export type LightSource = { x: number; y: number; r: number; k: number; kind: 'lamp' | 'door' | 'phone' };
+const lightCache = new Map<number, { sources: LightSource[]; map: Float32Array }>();
+/** Lamp cells: the same corners the renderer puts a lamp post on. */
+export const isLampCell = (rows: string[], x: number, y: number) => rows[y]?.[x] === '.' && x % 4 === 0 && y % 4 === 0 && (x + y) % 8 === 0;
+/** The district's light, worked out once (lamps don't move): per tile, 0 (dark) to 1 (under a lamp). */
+export function districtLight(d: number) {
+  const hit = lightCache.get(d);
+  if (hit) return hit;
+  const g = CITY[d].grid, rows = g.rows, src: LightSource[] = [];
+  for (let y = 0; y < g.CH; y++)
+    for (let x = 0; x < g.CW; x++) {
+      const c = rows[y][x] as Cell;
+      if (isLampCell(rows, x, y)) src.push({ x: (x + 0.15) * SCALE, y: (y + 0.15) * SCALE, ...NIGHT.lamp, kind: 'lamp' });
+      if (c === 'T') src.push({ x: (x + 0.5) * SCALE, y: (y + 0.5) * SCALE, ...NIGHT.phone, kind: 'phone' });
+      // A doorway: an indoor cell with street outside it.
+      if (INDOOR.has(c)) for (const [dx, dy] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) {
+        const o = rows[y + dy]?.[x + dx];
+        if (o === '.' || o === 'C') { src.push({ x: (x + 0.5 + dx * 0.5) * SCALE, y: (y + 0.5 + dy * 0.5) * SCALE, ...NIGHT.door, kind: 'door' }); break; }
+      }
+    }
+  const map = new Float32Array(g.W * g.H);
+  for (const l of src) {
+    const x0 = Math.max(0, Math.floor(l.x - l.r)), x1 = Math.min(g.W - 1, Math.ceil(l.x + l.r));
+    const y0 = Math.max(0, Math.floor(l.y - l.r)), y1 = Math.min(g.H - 1, Math.ceil(l.y + l.r));
+    for (let y = y0; y <= y1; y++)
+      for (let x = x0; x <= x1; x++) {
+        const q = ((x + 0.5 - l.x) ** 2 + (y + 0.5 - l.y) ** 2) / (l.r * l.r);
+        if (q >= 1) continue;
+        const v = l.k * (1 - q) * (1 - q * 0.35);
+        const i = y * g.W + x;
+        map[i] = Math.min(1, 1 - (1 - map[i]) * (1 - v));
+      }
+  }
+  const out = { sources: src, map };
+  lightCache.set(d, out);
+  return out;
+}
+/** Which night it is (the one that starts at 19:00 on day n has index n-1). */
+const nightIndex = (t: number) => Math.floor((t - 19 * 60) / DAY);
+/** Where a hunter is looking right now: their heading plus a look-around sweep, wide while searching or standing still. */
+export function faceOf(s: SimState, h: Hunter) {
+  const wide = h.mode !== 'patrol' || !h.path.length;
+  const amp = wide ? NIGHT.sweep.wide : NIGHT.sweep.narrow;
+  return (h.heading ?? 0) + amp * Math.sin((2 * Math.PI * s.t) / NIGHT.sweep.period + h.id * 1.7);
+}
+export const torchOn = (s: SimState, h: Hunter) => !!h.torch && nightK(s.t) > 0.15 && s.t < (h.torchUntil ?? 0);
+/** Is p inside this hunter's beam (cone, reach, and nothing in the way)? */
+export function inBeam(s: SimState, h: Hunter, p: Pos) {
+  if (!torchOn(s, h)) return false;
+  const dx = p.x - h.pos.x, dy = p.y - h.pos.y, d = Math.hypot(dx, dy);
+  if (d > NIGHT.beam.reach || d < 0.5) return d < 0.5;
+  let a = Math.atan2(dy, dx) - faceOf(s, h);
+  a = Math.atan2(Math.sin(a), Math.cos(a));
+  return Math.abs(a) <= NIGHT.beam.half && grid(s).lineOfSight(h.pos, p);
+}
+/** Light from lamps, doorways and booths at a tile (0..1), ignoring flashlights. 1 by day; 0 at night in a blackout. */
+export function ambientLight(s: SimState, p: Pos) {
+  const k = nightK(s.t);
+  if (k <= 0) return 1;
+  const g = grid(s), x = Math.max(0, Math.min(g.W - 1, Math.floor(p.x))), y = Math.max(0, Math.min(g.H - 1, Math.floor(p.y)));
+  const base = blackout(s) ? 0 : districtLight(s.d).map[y * g.W + x];
+  // Fading in at dusk: the dark only matters as much as it is night.
+  return 1 - k * (1 - base);
+}
+/** How lit a spot is for hunters: ambient light, or full in any flashlight beam. */
+export function lightAt(s: SimState, p: Pos) {
+  const a = ambientLight(s, p);
+  if (a >= 1) return 1;
+  return huntersHere(s).some((h) => inBeam(s, h, p)) ? 1 : a;
+}
+export type LightLevel = 'dark' | 'shadow' | 'lit' | 'spotlit';
+export const lightLevel = (s: SimState, p: Pos = s.runner.pos): LightLevel => {
+  if (huntersHere(s).some((h) => inBeam(s, h, p))) return 'spotlit';
+  const a = ambientLight(s, p);
+  return a < 0.3 ? 'dark' : a < 0.6 ? 'shadow' : a < 0.9 ? 'lit' : 'spotlit';
+};
+export const LIGHT_LABEL: Record<LightLevel, string> = { dark: 'In the dark', shadow: 'In shadow', lit: 'Lit', spotlit: 'Spotlit' };
+/** Darkness shrinks a hunter's notice range: full range lit, NIGHT.darkRange in full darkness at full night. */
+export const lightRange = (light: number) => NIGHT.darkRange + (1 - NIGHT.darkRange) * light;
+/** Hand out tonight's flashlights, then keep each hunter's beam and facing up to date. */
+function runNight(s: SimState, h: Hunter, sees: boolean, oldPos: Pos) {
+  const k = nightK(s.t);
+  if (k > 0) {
+    const ni = nightIndex(s.t);
+    if (s.torchNight !== ni) { s.torchNight = ni; for (const x of s.hunters) { x.torch = rand(s) < NIGHT.torchShare; x.torchUntil = 0; x.checked = undefined; } }
+  }
+  // Heading follows movement; standing still keeps the last one.
+  const dx = h.pos.x - oldPos.x, dy = h.pos.y - oldPos.y;
+  if (dx * dx + dy * dy > 1e-4) h.heading = Math.atan2(dy, dx);
+  else if (h.mode !== 'patrol' && h.target) { const tx = h.target.x - h.pos.x, ty = h.target.y - h.pos.y; if (tx * tx + ty * ty > 4) h.heading = Math.atan2(ty, tx); }
+  if (!h.torch || k <= 0.15) return;
+  const on = (min: number) => { h.torchUntil = Math.max(h.torchUntil ?? 0, s.t + min); };
+  // (a) Lost you in a chase, or searching where you were last seen.
+  if (h.mode === 'chase' && !sees) on(NIGHT.torchOn.lost);
+  // (c) Sweeping a ping circle or any search area once they get there.
+  if (h.mode === 'investigate' && h.target && dist(h.pos, h.target) < 16) on(h.lead === 'a ping' ? NIGHT.torchOn.search * 2 : NIGHT.torchOn.search);
+  // (b) Now and then, a quick look into a dumpster, a bench or the park as they pass.
+  const g = grid(s), c = cellOf(h.pos);
+  for (let y = c.y - 1; y <= c.y + 1; y++)
+    for (let x = c.x - 1; x <= c.x + 1; x++) {
+      const t = g.rows[y]?.[x];
+      if (t !== 'b' && t !== 'B' && t !== 'P') continue;
+      const key = y * g.CW + x;
+      if (h.checked === key) continue;
+      const spot = centre({ x, y });
+      if (dist(spot, h.pos) > NIGHT.checkNear) continue;
+      h.checked = key;
+      if (rand(s) < NIGHT.checkChance) { on(NIGHT.torchOn.check); h.heading = Math.atan2(spot.y - h.pos.y, spot.x - h.pos.x); }
+    }
+}
 
 // ---------- hunters ----------
 const dark = (s: SimState) => (s.t < s.blackoutUntil ? BLACKOUT_SIGHT : 1);
@@ -1236,7 +1411,9 @@ function runHunters(s: SimState, dt: number) {
     const tr = h.nemesis?.traits ?? [];
     const eye = tr.includes('nightowl') && (hour(s.t) >= 22 || hour(s.t) < 6) ? 1.4 : 1;
     const sees = !runnerHidden(s) && d <= VIEW * eye * dark(s) * (1 + WANTED_BOOST.sight * s.wanted) && g.lineOfSight(h.pos, r.pos);
-    const range = noticeRange(s) * eye * (tr.includes('eagle') && !outOfCharacter(s) ? 1.33 : 1);
+    // At night the dark hides you: notice range follows how lit you are (a beam on you counts as full light).
+    const lit = nightK(s.t) > 0 ? (inBeam(s, h, r.pos) ? 1 : lightAt(s, r.pos)) : 1;
+    const range = noticeRange(s) * eye * (tr.includes('eagle') && !outOfCharacter(s) ? 1.33 : 1) * lightRange(lit);
     if (sees && d <= range && s.t >= h.blindUntil) {
       const k = outOfCharacter(s) ? SUSPICION.ooc : SUSPICION.disguised;
       h.suspicion = Math.min(100, h.suspicion + (k.base + k.close * (1 - d / range)) * dt);
@@ -1293,8 +1470,10 @@ function runHunters(s: SimState, dt: number) {
       goTo(g, h, h.target);
       h.repathAt = s.t + (h.mode === 'chase' ? 1 : 5);
     }
+    const was = { ...h.pos };
     const spd = (h.mode === 'chase' ? SPEED.chase * (tr.includes('sprinter') ? 1.12 : 1) : h.mode === 'investigate' ? SPEED.investigate * (tr.includes('bloodhound') ? 1.25 : 1) : SPEED.patrol) * (1 + WANTED_BOOST.speed * s.wanted);
     step(h, spd, dt);
+    runNight(s, h, sees, was);
     if (h.mode === 'chase' && s.chase) s.chase.near = Math.min(s.chase.near, dist(h.pos, r.pos));
     // Hiding in a dumpster only works out of sight: a hunter chasing you checks where you vanished.
     if (r.hiding && h.mode === 'chase' && dist(h.pos, r.pos) <= GRAB_RANGE + 1) {
@@ -1434,7 +1613,7 @@ export function useJoker(s: SimState, i: number) {
     toast(s, '🏠 A contact texts an address nearby. Get there unseen and the place is yours for the night.');
   }
   if (j === 'decoy') { s.ping.decoy = { d: s.d, at: { ...r.pos } }; toast(s, '🎭 Decoy planted here. The next ping will point to it.'); }
-  if (j === 'blackout') { s.blackoutUntil = s.t + JOKER_TIME.blackout; toast(s, `🌑 Blackout! Hunters see a third as far for ${JOKER_TIME.blackout} min.`); }
+  if (j === 'blackout') { s.blackoutUntil = s.t + JOKER_TIME.blackout; toast(s, nightK(s.t) > 0 ? `🌑 Blackout! Streetlights die. For ${JOKER_TIME.blackout} min only flashlights can light you up.` : `🌑 Blackout! Hunters see a third as far for ${JOKER_TIME.blackout} min.`); }
   if (j === 'smoke') {
     const chasing = huntersHere(s).filter((h) => h.mode === 'chase');
     // They lose you in the cloud, but keep looking around where you were.
