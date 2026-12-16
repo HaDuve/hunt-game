@@ -8,13 +8,24 @@ const HACKER = '#d42bb8';
 
 // ---------- intro: five illustrated panels with typed captions ----------
 export type Slide = { tag: string; text: string; art: string };
-const person = (x: number, y: number, s = 1, col = HACKER, back = false) => `
-  <g transform="translate(${x} ${y}) scale(${s})">
-    <ellipse cx="0" cy="40" rx="16" ry="4" fill="#000" opacity=".35"/>
-    <path d="M-13 38 L-11 8 Q0 -2 11 8 L13 38 Z" fill="${col}"/>
-    <circle cx="0" cy="-4" r="9" fill="${back ? '#9a1f86' : '#e9b48f'}"/>
-    <path d="M-11 -2 Q-12 -17 0 -17 Q12 -17 11 -2 Q8 -11 0 -11 Q-8 -11 -11 -2 Z" fill="${col}" opacity=".9"/>
+const shade = (hex: string, k: number) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
+/** A person drawn like the in-game figure (render.ts), so the intro's hacker is the one you play: hood up, visor, dark legs. */
+const person = (x: number, y: number, s = 1, col = HACKER, back = false) => {
+  const hacker = col === HACKER, hood = shade(HACKER, 0.8);
+  const head = back && hacker ? `<circle cx="0" cy="-21.8" r="3.9" fill="${hood}"/>`
+    : `<circle cx="0" cy="-21.5" r="3.3" fill="#e9b48f"/>` + (hacker
+      ? `<path d="M-3.71 -20.6 A3.9 3.9 0 1 1 3.71 -20.6 Z" fill="${hood}"/><rect x="-0.5" y="-22.6" width="3.6" height="1.4" rx=".6" fill="#111"/>`
+      : `<path d="M-3.78 -22.07 A3.4 3.4 0 1 1 2.98 -22.07 Z" fill="#3a2a20"/>`);
+  return `
+  <g transform="translate(${x} ${y + 40}) scale(${s * 2.35})">
+    <ellipse cx="0" cy="0" rx="5.6" ry="1.6" fill="#000" opacity=".35"/>
+    <path d="M-1.2 -9 L-1.2 -1 M1.2 -9 L1.2 -1" stroke="#394050" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M-2.6 -16 L-3 -10 M2.6 -16 L3 -10" stroke="${shade(col, 0.75)}" stroke-width="1.8" stroke-linecap="round"/>
+    <rect x="-3.2" y="-18" width="6.4" height="9.5" rx="2.4" fill="${col}"/>
+    ${back ? '' : `<path d="M2.6 -16 L3 -10" stroke="${shade(col, 0.9)}" stroke-width="1.8" stroke-linecap="round"/>`}
+    ${head}
   </g>`;
+};
 export const SLIDES: Slide[] = [
   {
     tag: '23:47 · Corp tower, floor 31',
