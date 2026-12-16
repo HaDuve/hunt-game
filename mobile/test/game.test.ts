@@ -39,15 +39,28 @@ const deployed = () => {
 };
 
 describe('entrance', () => {
-  it('first tap shows the comic once, then goes straight to the briefing', () => {
+  it('first tap shows the comic once, then the threat screen (first run: starter perks already on)', () => {
     g.enter();
     expect(g.screen).toBe('intro');
     expect(store.m.get('survive.intro')).toBe('1');
     g.introDone();
-    expect(g.screen).toBe('brief');
+    expect(g.screen).toBe('deploy');
     const again = new Game(store, clk);
     again.enter();
-    expect(again.screen).toBe('brief');
+    expect(again.screen).toBe('deploy');
+  });
+
+  it('with perks, the loadout comes first; Next and back move between the two briefing screens', () => {
+    g.meta.runs = 1; g.meta.perks = ['bottle']; g.meta.loadout = [];
+    g.enter(); g.introDone();
+    expect(g.screen).toBe('brief');
+    g.togglePerk('bottle');
+    g.deploy();
+    expect(g.screen).toBe('deploy');
+    expect(g.s.perks).toContain('bottle');
+    g.backToLoadout();
+    expect(g.screen).toBe('brief');
+    expect(g.lineup).toBe(null);
   });
 
   it('deploy shows the lineup with the nemesis last, waits for a tap, then drops you in with control', () => {
@@ -57,7 +70,7 @@ describe('entrance', () => {
     expect(cast.length).toBeGreaterThan(0);
     expect(cast.length).toBeLessThanOrEqual(4);
     if (cast.some((c) => c.nemesis)) expect(cast[cast.length - 1].nemesis).toBe(true);
-    clk.advance(200 + cast.length * DEPLOY.step + 10000, g);
+    clk.advance(DEPLOY.first + cast.length * DEPLOY.step + 10000, g);
     expect(g.screen).toBe('deploy');
     g.skipLineup();
     expect(g.screen).toBe('none');

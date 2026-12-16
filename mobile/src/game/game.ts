@@ -100,7 +100,7 @@ export const ZOOMS = [1.4, 1.4 * 1.3, 1.4 * 1.3 * 1.3];
 export const CHASE_ZOOM = 1.25;
 /** Cinematic zoom (decision 78). */
 export const CINE = { start: 0.2, end: 2.4, ms: 2600 };
-export const DEPLOY = { lineup: 2100, step: 380 };
+export const DEPLOY = { lineup: 2100, step: 380, first: 700 };
 /** The 📡 overview's flight out and back in. */
 export const OVERVIEW_MS = 800;
 /** Leaving a district (playtest feedback): pause, pull back, drift toward where you're going, fade to the map. */
@@ -453,10 +453,13 @@ export class Game {
     this.screen = 'intro';
     this.emit();
   }
-  introDone() { this.toBrief(); sfx.startDrone(); sfx.boom(0.7); this.emit(); }
+  introDone() { sfx.startDrone(); sfx.boom(0.7); this.toBrief(); this.emit(); }
+  /** The briefing is two short screens (playtest feedback): your loadout (not on the first run: the starter perks are already on), then the threat with hold-to-deploy. */
+  hasLoadout() { return (this.meta.runs > 0 && this.meta.perks.length > 0) || this.meta.contacts.length > 0; }
   toBrief() {
-    this.screen = this.meta.offer ? 'spoils' : 'brief';
-    if (this.screen === 'brief' && this.setup.nemesis) this.later(() => { if (this.screen === 'brief') { sfx.glitch(); sfx.boom(0.5); } }, 900);
+    if (this.meta.offer) { this.screen = 'spoils'; return; }
+    if (!this.hasLoadout()) { this.deploy(); return; }
+    this.screen = 'brief';
   }
   replayTips() { this.tipsSeen.clear(); this.tipsOff = false; this.saveTips(); this.emit(); }
   togglePerk(k: Meta['perks'][number]) {
@@ -466,7 +469,7 @@ export class Game {
     else { m.loadout.push(k); if (m.loadout.length > m.slots) m.loadout.shift(); }
     this.saveMeta(); sfx.tick(0.8); this.emit();
   }
-  /** Deploy (decision 87): lineup, white flash, then the drop. */
+  /** The threat screen (decision 87, 108): the run as you'll play it, the start on the map and who is hunting you; hold to deploy drops you in. */
   deploy() {
     const m = this.meta;
     this.setup = { ...this.setup, perks: m.loadout.filter((p) => m.perks.includes(p)).slice(0, m.slots) };
@@ -479,10 +482,14 @@ export class Game {
     this.screen = 'deploy';
     const id = this.uid++;
     this.lineup = { id, total: s.hunters.length, cast: cast.map((h) => ({ name: h.name, app: h.app, nemesis: !!h.nemesis, where: h.nemesis ? `Nemesis · ${CITY[h.district].name}` : `Waiting in ${CITY[s.d].name}` })) };
-    cast.forEach((h, i) => this.later(() => { if (this.lineup?.id === id) { sfx.boom(h.nemesis ? 1 : 0.55); if (h.nemesis) sfx.glitch(); sfx.buzz(h.nemesis ? [30, 40, 60] : 25); } }, 200 + i * DEPLOY.step));
-    // The lineup stays until you tap: it is the threat you are about to face, read it at your pace.
+    cast.forEach((h, i) => this.later(() => { if (this.lineup?.id === id) { sfx.boom(h.nemesis ? 1 : 0.55); if (h.nemesis) sfx.glitch(); sfx.buzz(h.nemesis ? [30, 40, 60] : 25); } }, DEPLOY.first + i * DEPLOY.step));
+    // It stays until you hold to deploy: the threat you are about to face, read at your pace.
     this.deployTimer = id;
     this.emit();
+  }
+  backToLoadout() {
+    if (this.screen !== 'deploy') return;
+    this.deployTimer = 0; this.lineup = null; this.screen = 'brief'; sfx.startDrone(); this.emit();
   }
   skipLineup() {
     if (this.screen !== 'deploy') return;
@@ -552,9 +559,8 @@ export class Game {
     this.runSeed = (Date.now() + Math.floor(Math.random() * 1e6)) % 1e9;
     this.setup = planRun(this.meta, this.runSeed);
     this.loadRun(this.runSeed, this.setup);
-    this.screen = 'brief';
-    if (this.setup.nemesis) this.later(() => { if (this.screen === 'brief') { sfx.glitch(); sfx.boom(0.5); } }, 900);
     sfx.startDrone();
+    this.toBrief();
     this.emit();
   }
 

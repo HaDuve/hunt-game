@@ -59,7 +59,7 @@ export const SLIDES: Slide[] = [
   },
   {
     tag: 'CAM 07 · Lobby',
-    text: 'But camera 7 saw you leave. By morning, your face is on every screen they own.',
+    text: 'Camera 7 saw you leave. By morning, your face is on every screen.',
     art: `
       <rect width="360" height="220" fill="#1c2420"/>
       <g filter="url(#grain)" opacity=".9">
@@ -77,7 +77,7 @@ export const SLIDES: Slide[] = [
   },
   {
     tag: 'Day 1 · 08:00',
-    text: 'Their hunters are out on every street. Four districts. Nowhere you can go home to.',
+    text: 'Hunters on every street. Nowhere to go home to.',
     art: `
       <rect width="360" height="220" fill="#0f1626"/>
       <g stroke="#2d3d63" stroke-width="5" stroke-linecap="round"><path d="M115 110 L209 40 L281 121 L151 185 Z M115 110 L281 121"/></g>
@@ -86,7 +86,7 @@ export const SLIDES: Slide[] = [
   },
   {
     tag: 'The plan',
-    text: `Your crew built you a backdoor out of the city, locked behind one key. It's split into ${CLUES} shards, stashed at dead drops across town. Recover them, survive ${SURVIVE_DAYS} days, and the backdoor opens at ${EXIT_AT}.`,
+    text: `Recover ${CLUES} key shards. Survive ${SURVIVE_DAYS} days. The backdoor opens at ${EXIT_AT}.`,
     art: `
       <rect width="360" height="220" fill="#101a2c"/>
       ${[0, 1, 2].map((i) => `<g class="pop" style="animation-delay:${0.2 + i * 0.35}s" transform="translate(${70 + i * 60} 90)"><rect x="-24" y="-24" width="48" height="48" rx="12" fill="#0f2430" stroke="#2ee6ff" stroke-width="2"/><text y="9" text-anchor="middle" font-size="24">💾</text></g>`).join('')}

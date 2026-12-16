@@ -64,7 +64,7 @@ export function GameScreen() {
       {ui.screen === 'title' ? <Title insets={ins2} /> : null}
       {ui.screen === 'intro' ? <Intro insets={ins2} done={() => g.introDone()} /> : null}
       {ui.screen === 'brief' ? <Brief insets={ins2} /> : null}
-      {ui.screen === 'deploy' ? <Lineup /> : null}
+      {ui.screen === 'deploy' ? <Lineup insets={ins2} /> : null}
       {ui.screen === 'result' ? <Result insets={ins2} /> : null}
       {ui.screen === 'spoils' ? <Spoils insets={ins2} /> : null}
     </View>
