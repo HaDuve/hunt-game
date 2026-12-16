@@ -205,7 +205,15 @@ describe('first hunter tip', () => {
   /** Puts a hunter of this district right next to you, in plain view. */
   const hunterInView = () => {
     const h = g.s.hunters.find((x) => x.district === g.s.d)!;
-    h.pos = grid(g.s).nearestWalkable({ x: g.s.runner.pos.x + 6, y: g.s.runner.pos.y });
+    // A tile the runner can see, a few steps away (the run's layout is random, so look for one).
+    const gr = grid(g.s), r = g.s.runner.pos, vis = gr.fov(r);
+    const near = [];
+    for (let dy = -5; dy <= 5; dy++) for (let dx = -5; dx <= 5; dx++) {
+      const p = { x: Math.round(r.x) + dx, y: Math.round(r.y) + dy }, d = Math.abs(dx) + Math.abs(dy);
+      if (d >= 3 && vis.has(gr.key(p)) && gr.walkable(p)) near.push({ p, d });
+    }
+    near.sort((a, b) => a.d - b.d);
+    h.pos = near.length ? near[0].p : gr.nearestWalkable({ x: r.x + 3, y: r.y });
     h.mode = 'patrol';
     return h;
   };
