@@ -39,7 +39,7 @@ export function GameScreen() {
   const [dockT, setDockT] = useState(height - 150);
   useEffect(() => { g.setLayout(width, height, hudB, dockT); g.insetTop = ins.top; }, [g, width, height, hudB, dockT, ins.top]);
   useEffect(() => { const sub = BackHandler.addEventListener('hardwareBackPress', () => g.back()); return () => sub.remove(); }, [g]);
-  const ui = useGame((x) => ({ screen: x.screen, started: x.started, hide: x.flags.deploying || x.flags.ending || !!x.overview }));
+  const ui = useGame((x) => ({ screen: x.screen, started: x.started, hide: x.flags.deploying || x.flags.ending || !!x.overview || !!x.departFx }));
   const hudOut = !ui.started || ui.hide;
   const slide = (up: boolean) => ({ transform: [{ translateY: hudOut ? (up ? -200 : 300) : 0 }], opacity: hudOut ? 0 : 1, transitionProperty: ['transform', 'opacity'], transitionDuration: [600, 400], transitionTimingFunction: EASE_SNAP }) as never;
   const ins2 = { top: ins.top, bottom: ins.bottom };

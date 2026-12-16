@@ -97,6 +97,8 @@ export const CINE = { start: 0.2, end: 2.4, ms: 2600 };
 export const DEPLOY = { lineup: 2100, step: 380 };
 /** The 📡 overview's flight out and back in. */
 export const OVERVIEW_MS = 800;
+/** Leaving a district (playtest feedback): pause, pull back, drift toward where you're going, fade to the map. */
+export const DEPART_MS = 2200;
 export const WAYPOINT_MS = 3000;
 const ease = (t: number) => t * t * (3 - 2 * t);
 const META_KEY = 'survive.meta', TIP_KEY = 'stc-tips-v1', INTRO_KEY = 'survive.intro';
@@ -148,6 +150,9 @@ export class Game {
   /** The zoom-out: 'radio' after 📡 (every hunter), 'bed' when a couch or safehouse is offered (where you'll sleep). */
   overview: { phase: 'out' | 'hold' | 'in'; t0: number; kind?: 'radio' | 'bed' } | null = null;
   private escortShown: unknown = null;
+  /** The departure shot: from where, which way (cells per unit), the zoom it started at, and the label. */
+  departFx: { t0: number; cam: Pos; cy: number; tw: number; dir: Pos; screenDir: Pos; label: string } | null = null;
+  private departSeen: unknown = null;
   endAt = 0;
   deployAt = 0;
   /** The lineup before the drop (decision 87). */
@@ -814,7 +819,23 @@ export class Game {
       this.escortShown = s.escort;
       if (!this.overview && this.started && !s.result && !s.travel) { this.overview = { phase: 'out', t0: now, kind: 'bed' }; this.menu = null; sfx.whoosh(1.2); this.emit(); }
     }
-    if (this.started && !s.result && !this.cine && !this.overview) {
+    // Setting off for another district: hold the clock while the camera pulls back and drifts that way.
+    if (s.travel && s.travel !== this.departSeen) {
+      this.departSeen = s.travel;
+      if (this.started && !s.result) {
+        const a = CITY[s.travel.from].map, b2 = CITY[s.travel.to].map, L = Math.hypot(b2.x - a.x, b2.y - a.y) || 1;
+        const ux = (b2.x - a.x) / L, uy = (b2.y - a.y) / L;
+        // Screen direction to cell direction on the isometric grid.
+        const cx = ux + 2 * uy, cy = 2 * uy - ux, cl = Math.hypot(cx, cy) || 1;
+        const icon = ({ walk: '🚶', lift: '🚗', subway: '🚇', van: '🚚' } as const)[s.travel.mode];
+        this.departFx = { t0: now, cam: { ...this.base.cam }, cy: this.base.cy, tw: this.base.tw, dir: { x: cx / cl, y: cy / cl }, screenDir: { x: ux, y: uy }, label: `${icon} ${CITY[s.travel.to].icon} ${CITY[s.travel.to].name}` };
+        this.menu = null; this.mapOpen = false; this.logOpen = false;
+        sfx.whoosh(1.8);
+        this.emit();
+      }
+    }
+    if (this.departFx && now - this.departFx.t0 >= DEPART_MS) { this.departFx = null; this.emit(); }
+    if (this.started && !s.result && !this.cine && !this.overview && !this.departFx) {
       const overlay = !s.travel && (this.mapOpen || this.logOpen || this.jOpen);
       const mult = overlay ? 0 : s.runner.sleep ? 14 : [0, 1, 2, 4][this.speed];
       let minutes = (s.travel ? ((s.travel.arrive - s.travel.depart) / 3) * (dtMs / 1000) : (dtMs / 1000) * MIN_PER_SEC * mult) * this.timeScale;
@@ -855,6 +876,21 @@ export class Game {
     if (!b.cam.x && !b.cam.y) b.cam = { ...view.cam };
     if (Math.hypot(target.x - b.cam.x, target.y - b.cam.y) > 6) b.cam = { ...target };
     b.cam = { x: b.cam.x + (target.x - b.cam.x) * k, y: b.cam.y + (target.y - b.cam.y) * k };
+    const d = this.departFx;
+    if (d) {
+      const k = Math.min(1, (now - d.t0) / DEPART_MS), g = grid(s);
+      const z = ease(Math.min(1, k / 0.45)), p = ease(Math.min(1, Math.max(0, (k - 0.3) / 0.7)));
+      const span = (g.CW + g.CH) / 2;
+      const fitTw = Math.min(d.tw, (view.w * 0.9) / span, ((view.bottom - view.top) * 0.9) / (span / 2 + 0.6)) * 0.85;
+      const mid = { x: g.CW / 2, y: g.CH / 2 };
+      const lerp = (a: number, c: number, f: number) => a + (c - a) * f;
+      view.tw = Math.exp(lerp(Math.log(d.tw), Math.log(fitTw), z));
+      // Centre on the district, then keep going out the side you're leaving by.
+      const c0 = { x: lerp(d.cam.x, mid.x, z), y: lerp(d.cam.y, mid.y, z) };
+      view.cam = { x: c0.x + d.dir.x * span * 0.55 * p, y: c0.y + d.dir.y * span * 0.55 * p };
+      view.cy = lerp(d.cy, (view.top + view.bottom) / 2, z);
+      return;
+    }
     // 📡 overview: the whole district fits between the top of the screen and the card at the bottom.
     const o = this.overview, e = o ? ease(Math.min(1, (now - o.t0) / OVERVIEW_MS)) : 0, f = o ? (o.phase === 'in' ? 1 - e : e) : 0;
     if (f > 0) {
@@ -917,6 +953,36 @@ export class Game {
     this.spotlight(ctx, now);
     this.reticle(ctx, now);
     this.overviewRings(ctx, now);
+    this.departCompass(ctx, now);
+  }
+  /** The departure shot's compass: which way you're heading and where, then a fade into the map. */
+  private departCompass(ctx: CanvasRenderingContext2D, now: number) {
+    const d = this.departFx;
+    if (!d) return;
+    const k = Math.min(1, (now - d.t0) / DEPART_MS), view = this.view;
+    const show = Math.min(1, Math.max(0, (k - 0.25) / 0.2)) * (1 - Math.max(0, (k - 0.85) / 0.15));
+    const cx = view.w / 2, cy = (view.top + view.bottom) / 2, R = 34;
+    ctx.save();
+    if (show > 0) {
+      ctx.globalAlpha = show;
+      ctx.fillStyle = 'rgba(10,8,24,0.72)'; ctx.beginPath(); ctx.arc(cx, cy, R + 10, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,214,70,0.9)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, cy, R + 10, 0, Math.PI * 2); ctx.stroke();
+      // Ticks for N/E/S/W, then the needle swinging round to your heading.
+      ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.font = '700 9px system-ui, -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('N', cx, cy - R + 2); ctx.fillText('S', cx, cy + R - 2); ctx.fillText('W', cx - R + 3, cy); ctx.fillText('E', cx + R - 3, cy);
+      const want = Math.atan2(d.screenDir.y, d.screenDir.x), swing = ease(Math.min(1, Math.max(0, (k - 0.25) / 0.35)));
+      const ang = -Math.PI / 2 + (want + Math.PI / 2) * swing + Math.sin(now / 90) * 0.06 * (1 - swing);
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(ang);
+      ctx.fillStyle = '#ffd646'; ctx.beginPath(); ctx.moveTo(R - 6, 0); ctx.lineTo(-8, -7); ctx.lineTo(-3, 0); ctx.lineTo(-8, 7); ctx.closePath(); ctx.fill();
+      ctx.restore();
+      ctx.font = '800 15px system-ui, -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(8,10,18,0.9)'; ctx.strokeText(d.label, cx, cy + R + 32);
+      ctx.fillStyle = '#fff'; ctx.fillText(d.label, cx, cy + R + 32);
+    }
+    // Fade to the map.
+    const fade = Math.max(0, (k - 0.7) / 0.3);
+    if (fade > 0) { ctx.globalAlpha = fade * 0.92; ctx.fillStyle = '#0b0816'; ctx.fillRect(0, 0, view.w, view.h); }
+    ctx.restore();
   }
   private reticle(ctx: CanvasRenderingContext2D, now: number) {
     const k = (now - this.deployAt) / CINE.ms, view = this.view;
