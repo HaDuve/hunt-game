@@ -4,7 +4,7 @@
 import { CITY, District, GATE_CELL } from './city';
 import { Cell, INDOOR, Pos, SCALE, roomAt } from './world';
 import { Appearance } from './meta';
-import { CLUES, DURATION, MOOD_ICON, PING, blackout, revealing, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, npcInBed, runnerHidden } from './sim';
+import { CLUES, DURATION, MOOD_ICON, PING, blackout, revealing, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, npcInBed, runnerHidden, inChase } from './sim';
 
 /** Camera: `cam` (cell units) is drawn at screen (w/2, cy). `top`/`bottom` are the HUD-free band of the screen. */
 export type View = { w: number; h: number; tw: number; cam: Pos; cy: number; top: number; bottom: number };
@@ -645,9 +645,10 @@ export function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w
 }
 
 // ---------- people ----------
-export type Anim = { x: number; y: number; phase: number; face: 1 | -1; moving: number };
+/** `run` blends the walk into the run cycle (0..1), eased so starting and stopping a sprint never pops. */
+export type Anim = { x: number; y: number; phase: number; face: 1 | -1; moving: number; run?: number };
 const anims = new Map<string, Anim>();
-function animate(id: string, p: { x: number; y: number }, dtMs: number): Anim {
+function animate(id: string, p: { x: number; y: number }, dtMs: number, running = false): Anim {
   let a = anims.get(id);
   if (!a) { a = { x: p.x, y: p.y, phase: 0, face: 1, moving: 0 }; anims.set(id, a); }
   const dx = p.x - a.x, dy = p.y - a.y;
@@ -659,7 +660,9 @@ function animate(id: string, p: { x: number; y: number }, dtMs: number): Anim {
   const sdx = (dx - dy); // screen x direction of motion
   if (Math.abs(sdx) > 0.02) a.face = sdx > 0 ? 1 : -1;
   a.moving = a.moving * 0.85 + (d > 0.05 ? 1 : 0) * 0.15;
-  a.phase += dtMs * 0.012 * (a.moving > 0.3 ? 1 : 0);
+  a.run = (a.run ?? 0) + ((running && a.moving > 0.3 ? 1 : 0) - (a.run ?? 0)) * Math.min(1, dtMs / 220);
+  // Runners take quicker, longer strides: cadence rises ~65%.
+  a.phase += dtMs * 0.012 * (1 + 0.65 * a.run) * (a.moving > 0.3 ? 1 : 0);
   return a;
 }
 export const resetAnims = () => anims.clear();
@@ -674,8 +677,10 @@ function figure(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: numbe
   ctx.beginPath(); ctx.ellipse(0, 0, 5 * s, 2.2 * s, 0, 0, 7); ctx.fill();
   if (opts.lying) { ctx.rotate(-Math.PI / 2.4); ctx.translate(4 * s, -2 * s); }
   ctx.scale(a.face, 1);
-  const swing = Math.sin(a.phase) * (a.moving > 0.3 ? 1 : 0);
-  const bob = Math.abs(Math.cos(a.phase)) * (a.moving > 0.3 ? 0.8 * s : 0);
+  const mv = a.moving > 0.3 ? 1 : 0, run = (a.run ?? 0) * mv;
+  const swing = Math.sin(a.phase) * mv * (1 - run);
+  // Walk: a gentle double bob. Run: a bigger bounce with a flight phase between footfalls.
+  const bob = mv * (Math.abs(Math.cos(a.phase)) * 0.8 * s * (1 - run) + (0.3 + Math.abs(Math.cos(a.phase)) * 1.7) * s * run);
   const body = look === 'hunter' ? '#23262d' : ROLE_COLOR[look];
   const legs = look === 'hunter' ? '#15171c' : look === 'worker' ? '#2a3442' : look === 'cleaner' ? '#3f5e8a' : '#394050';
   const app = opts.app;
@@ -684,12 +689,17 @@ function figure(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: numbe
   const len = app?.len ?? 1;
   ctx.lineCap = 'round';
   // legs
-  ctx.strokeStyle = legs; ctx.lineWidth = 2.2 * s;
-  ctx.beginPath(); ctx.moveTo(-1.2 * s, -9 * s - bob); ctx.lineTo(-1.2 * s + swing * 2.2 * s, -1 * s); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(1.2 * s, -9 * s - bob); ctx.lineTo(1.2 * s - swing * 2.2 * s, -1 * s); ctx.stroke();
+  if (run > 0.02) runLegs(ctx, s, a.phase, run, bob, legs, swing);
+  else {
+    ctx.strokeStyle = legs; ctx.lineWidth = 2.2 * s;
+    ctx.beginPath(); ctx.moveTo(-1.2 * s, -9 * s - bob); ctx.lineTo(-1.2 * s + swing * 2.2 * s, -1 * s); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(1.2 * s, -9 * s - bob); ctx.lineTo(1.2 * s - swing * 2.2 * s, -1 * s); ctx.stroke();
+  }
+  // Running: the upper body leans into the run (pivoting at the hips).
+  if (run > 0.02) { ctx.translate(0, -9 * s - bob); ctx.rotate(0.2 * run); ctx.translate(0, 9 * s + bob); }
   // arms (back)
   ctx.strokeStyle = shade(body.startsWith('#') ? body : '#555555', 0.75); ctx.lineWidth = 1.8 * s;
-  ctx.beginPath(); ctx.moveTo(-2.6 * s, -16 * s - bob); ctx.lineTo(-3 * s - swing * 2 * s, -10 * s - bob); ctx.stroke();
+  if (run > 0.02) runArm(ctx, s, -2.2, a.phase, run, bob, swing, -1); else { ctx.beginPath(); ctx.moveTo(-2.6 * s, -16 * s - bob); ctx.lineTo(-3 * s - swing * 2 * s, -10 * s - bob); ctx.stroke(); }
   // torso
   ctx.fillStyle = body;
   roundRect(ctx, -3.2 * s, -18 * s - bob, 6.4 * s, 9.5 * s, 2.4 * s); ctx.fill();
@@ -700,7 +710,7 @@ function figure(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: numbe
   if (look === 'local') { ctx.fillStyle = '#e9dfc9'; roundRect(ctx, 2.6 * s, -13 * s - bob, 2.6 * s, 3.4 * s, 0.6 * s); ctx.fill(); }
   // arm (front)
   ctx.strokeStyle = shade(body.startsWith('#') ? body : '#555555', 0.9); ctx.lineWidth = 1.8 * s;
-  ctx.beginPath(); ctx.moveTo(2.6 * s, -16 * s - bob); ctx.lineTo(3 * s + swing * 2 * s, -10 * s - bob); ctx.stroke();
+  if (run > 0.02) runArm(ctx, s, 2.2, a.phase, run, bob, swing, 1); else { ctx.beginPath(); ctx.moveTo(2.6 * s, -16 * s - bob); ctx.lineTo(3 * s + swing * 2 * s, -10 * s - bob); ctx.stroke(); }
   // long hair falls behind the head and over the shoulders
   if (look !== 'hacker' && len >= 2) {
     ctx.fillStyle = hair;
@@ -736,6 +746,54 @@ function figure(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: numbe
     if (len === 0) ctx.globalAlpha /= 0.55;
   }
   ctx.restore();
+}
+
+// ---------- run cycle ----------
+/**
+ * The run (playtest feedback): two-bone legs and arms posed from one phase, blended with the walk by `run`.
+ * Legs: the thigh swings ±40°, the knee folds up to ~95° on the recovery swing (heel kick) and almost
+ * straightens at the footfall. Arms pump opposite the legs, elbows bent ~85°. Dust kicks up behind each
+ * footfall. Angles are radians from straight down, positive = forward (the figure is already mirrored to face).
+ */
+function limb(ctx: CanvasRenderingContext2D, x: number, y: number, a1: number, l1: number, a2: number, l2: number) {
+  const kx = x + Math.sin(a1) * l1, ky = y + Math.cos(a1) * l1;
+  const fx = kx + Math.sin(a2) * l2, fy = ky + Math.cos(a2) * l2;
+  ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(kx, ky); ctx.lineTo(fx, fy); ctx.stroke();
+  return { x: fx, y: fy, a: a2 };
+}
+function runLegs(ctx: CanvasRenderingContext2D, s: number, phase: number, run: number, bob: number, color: string, walkSwing: number) {
+  const hipY = -9 * s - bob, L = 4.15 * s;
+  // Dust: a soft puff left behind each footfall, drifting back and fading over a third of a stride.
+  for (const off of [0, Math.PI]) {
+    const u = (((phase + off - Math.PI / 2) / (Math.PI * 2)) % 1 + 1) % 1;
+    if (u < 0.34 && run > 0.4) {
+      const k = u / 0.34;
+      ctx.fillStyle = `rgba(214,204,186,${(0.38 * (1 - k) * run).toFixed(3)})`;
+      ctx.beginPath(); ctx.ellipse((-1.5 - k * 6) * s, -0.6 * s - k * 1.2 * s, (1 + k * 2.6) * s, (0.6 + k * 1.3) * s, 0, 0, 7); ctx.fill();
+    }
+  }
+  ctx.strokeStyle = color; ctx.lineWidth = 2.2 * s; ctx.lineJoin = 'round';
+  // The far leg first (darker), then the near one.
+  for (const [i, off] of [[0, Math.PI], [1, 0]] as const) {
+    const ph = phase + off;
+    const walkThigh = (i ? -1 : 1) * walkSwing * 0.27;
+    const thigh = walkThigh * (1 - run) + Math.sin(ph) * 0.7 * run;
+    // Knee folds while the leg swings forward (cos > 0), straightens for the footfall.
+    const knee = run * (0.12 + Math.max(0, Math.cos(ph)) * 1.55 + Math.max(0, -Math.sin(ph)) * 0.35);
+    ctx.strokeStyle = i ? color : shade(color, 0.72);
+    const f = limb(ctx, (i ? 1 : -1) * 0.8 * s, hipY, thigh, L, thigh - knee, L);
+    // Shoe: a short stub pointing forward from the ankle.
+    ctx.lineWidth = 1.9 * s; ctx.strokeStyle = '#1a1c22';
+    ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.lineTo(f.x + Math.cos(f.a) * 1.5 * s, f.y - Math.sin(f.a) * 1.5 * s + 0.2 * s); ctx.stroke();
+    ctx.lineWidth = 2.2 * s;
+  }
+}
+function runArm(ctx: CanvasRenderingContext2D, s: number, x: number, phase: number, run: number, bob: number, walkSwing: number, side: 1 | -1) {
+  // Each arm swings with the opposite leg: near arm (side 1) against the near leg.
+  const ph = phase + (side === 1 ? Math.PI : 0);
+  const upper = side * walkSwing * 0.6 + Math.sin(ph) * 0.95 * run;
+  const elbow = 0.15 + run * 1.35;
+  limb(ctx, x * s, -16 * s - bob, upper, 3.4 * s, upper + elbow, 3 * s);
 }
 
 // ---------- overlays above heads ----------
@@ -1014,7 +1072,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       continue;
     }
     if (!seen(h.pos)) continue;
-    const a = animate(`h${h.id}`, h.pos, dtMs);
+    const a = animate(`h${h.id}`, h.pos, dtMs, h.mode === 'chase');
     const cc = tileToCell(a);
     sprites.push({
       depth: cc.x + cc.y,
@@ -1033,7 +1091,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     });
   }
   if (!s.travel) {
-    const a = animate('runner', r.pos, dtMs);
+    const a = animate('runner', r.pos, dtMs, inChase(s));
     const cc = tileToCell(a);
     const hidden = runnerHidden(s);
     sprites.push({
@@ -1159,4 +1217,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     }
   }
   void hour; void (null as unknown as Npc);
+}
+
+/** One frame of someone mid-stride (previews and tests of the walk and run cycles). */
+export function figureFrame(ctx: CanvasRenderingContext2D, x: number, y: number, tw: number, look: Look, phase: number, run: number, app?: Appearance) {
+  figure(ctx, { tw } as View, { x, y }, look, { x: 0, y: 0, phase, face: 1, moving: 1, run }, 0.31, { app });
 }

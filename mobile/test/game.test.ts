@@ -134,10 +134,9 @@ describe('loop', () => {
     expect(g.unread).toBe(0);
   });
 
-  it('zoom cycles through the three steps; pinch clamps at the ends', () => {
+  it('pinch steps through the three zooms and clamps at the ends (no zoom button)', () => {
     expect(ZOOMS).toHaveLength(3);
-    g.cycleZoom(); g.cycleZoom(); expect(g.zoom).toBe(2);
-    g.cycleZoom(); expect(g.zoom).toBe(0);
+    expect('cycleZoom' in g).toBe(false);
     g.pinch(-1); expect(g.zoom).toBe(0);
     g.pinch(1); g.pinch(1); g.pinch(1); expect(g.zoom).toBe(2);
   });

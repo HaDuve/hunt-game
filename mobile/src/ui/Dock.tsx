@@ -1,5 +1,5 @@
 // The bottom dock (decisions 68, 71, 72): everything you tap sits in the thumb zone. From the top: the
-// first-time tip card or the choice sheet or the "doing" line, then 🔍 📜 🗺️, the speed control and
+// first-time tip card or the choice sheet or the "doing" line, then 📜 🗺️, the speed control and
 // the 🃏 joker button on the far right (quickest for the thumb).
 import { Pressable, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
@@ -18,7 +18,6 @@ export function Dock() {
       {mode === 'tip' ? <TipCard /> : mode === 'sheet' ? <Sheet /> : <Doing />}
       <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'space-between' }}>
         <View style={{ flexDirection: 'row', gap: 5 }}>
-          <Tool label="Zoom" icon="🔍" onPress={() => g.cycleZoom()} />
           <LogTool />
           <Tool label="City map" icon="🗺️" onPress={() => g.toggleMap()} />
         </View>

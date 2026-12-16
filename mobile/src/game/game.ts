@@ -8,8 +8,7 @@ import { Cell, Pos, SCALE, centre, dist, roomAt } from '../../../src/survival/wo
 import {
   CLUES, COUCH_NIGHT, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, EXIT_AT, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Need, NpcVerb, SimState, SpotKind, SpotOption,
-  dayOf, handSize, PING, TIERS, revealing, pickJoker, useJoker, cancel, clock, cluesIn, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcInBed, npcVerbs, queue, spotsNear, tick,
-} from '../../../src/survival/sim';
+  dayOf, handSize, PING, TIERS, revealing, pickJoker, useJoker, cancel, clock, cluesIn, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcInBed, npcVerbs, queue, spotsNear, tick, inChase } from '../../../src/survival/sim';
 import { Debrief, debriefData, mainCause } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
 import { Bubble, Look, View, drawnNpcs, moodKnown, drawWorld, resetAnims, tileToCell, toCell, toScreen } from '../../../src/survival/render';
@@ -92,6 +91,8 @@ const TOAST_FX: Record<string, string> = {
 };
 /** Zoom steps: each one 1.3× closer, then back out (decision 72). */
 export const ZOOMS = [1.4, 1.4 * 1.3, 1.4 * 1.3 * 1.3];
+/** How much closer the camera sits during a chase. */
+export const CHASE_ZOOM = 1.25;
 /** Cinematic zoom (decision 78). */
 export const CINE = { start: 0.2, end: 2.4, ms: 2600 };
 export const DEPLOY = { lineup: 2100, step: 380 };
@@ -210,8 +211,16 @@ export class Game {
     if (k >= 1) this.cine = null;
     return this.cineVal;
   }
-  private tw(now: number) { return Math.max(46, Math.min(96, this.view.w / 6.2)) * ZOOMS[this.zoom % ZOOMS.length] * this.cineZoom(now); }
-  cycleZoom() { this.zoom = (this.zoom + 1) % ZOOMS.length; sfx.sfx('tap'); this.emit(); }
+  /** Chase zoom: 25% closer while you're chased, eased in over ~0.6 s and out over ~1.5 s (playtest feedback). */
+  chaseZ = 1;
+  private chaseAt = 0;
+  private chaseZoom(now: number) {
+    const dt = Math.min(100, Math.max(0, now - this.chaseAt)); this.chaseAt = now;
+    const want = inChase(this.s) && !this.s.result && !this.s.travel ? CHASE_ZOOM : 1;
+    this.chaseZ += (want - this.chaseZ) * Math.min(1, dt / (want > this.chaseZ ? 200 : 500));
+    return this.chaseZ;
+  }
+  private tw(now: number) { return Math.max(46, Math.min(96, this.view.w / 6.2)) * ZOOMS[this.zoom % ZOOMS.length] * this.cineZoom(now) * this.chaseZoom(now); }
   /** Pinch: steps through the same zoom levels (a gesture the browser build doesn't have). */
   pinch(dir: 1 | -1) { const z = Math.max(0, Math.min(ZOOMS.length - 1, this.zoom + dir)); if (z !== this.zoom) { this.zoom = z; sfx.sfx('tap'); this.emit(); } }
 

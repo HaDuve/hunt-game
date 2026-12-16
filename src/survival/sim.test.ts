@@ -1,6 +1,6 @@
 import { debrief } from './story';
 import { describe, expect, it } from 'vitest';
-import { PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup } from './sim';
+import { PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, inChase, CHASE_RUN } from './sim';
 import { VIEW, centre, dist } from './world';
 import { CITY, GATE_CELL } from './city';
 const spots = (t: Parameters<typeof CITY[0]['grid']['spots']>[0]) => CITY[0].grid.spots(t);
@@ -400,6 +400,25 @@ describe('survival sim', () => {
     expect(s.ping.last?.t).toBeGreaterThan(START + 9 * 60);
     expect(s.runner.sleep).toBeNull();
     expect(Math.min(...Object.values(s.runner.needs))).toBeGreaterThan(95);
+  });
+
+  it('in a chase everyone runs: you cover 25% more ground', () => {
+    const walked = (chased: boolean) => {
+      const s = newSim(23);
+      const h = s.hunters.find((x) => x.district === s.d)!;
+      calm(s);
+      if (chased) { h.mode = 'chase'; h.pos = { x: 2, y: 2 }; h.path = []; h.chaseUntil = s.t + 999; h.blindUntil = s.t + 999; s.hunters = [h]; }
+      expect(inChase(s)).toBe(chased);
+      const from = { ...s.runner.pos };
+      const to = spots('.').map((c) => ({ x: c.x + 0.5, y: c.y + 0.5 })).sort((a, b) => dist(b, from) - dist(a, from))[0];
+      queue(s, { kind: 'walk', to });
+      let moved = 0;
+      for (let i = 0; i < 48; i++) { if (chased) h.mode = 'chase'; const p = { ...s.runner.pos }; tick(s, 0.25); moved += dist(p, s.runner.pos); }
+      return moved;
+    };
+    expect(CHASE_RUN).toBe(1.25);
+    const a = walked(true), b = walked(false);
+    expect(a / b).toBeGreaterThan(1.15); expect(a / b).toBeLessThan(1.35);
   });
 
   it('a hunter spotting you on the way cancels the couch', () => {
