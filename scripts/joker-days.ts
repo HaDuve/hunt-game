@@ -2,9 +2,10 @@
 // For each run, copy the game at the start of days 2, 3 and 4 (played with no jokers), then play that one day
 // again from the same copy holding each joker, and with none. Lift = survival with the joker minus without.
 import { playDay, snapshots } from '../src/survival/bot';
-import { JOKERS, JOKER_TIME, Joker } from '../src/survival/sim';
+import { JOKERS, JOKER_SCALE, JOKER_TIME, Joker } from '../src/survival/sim';
 
 Object.assign(JOKER_TIME, JSON.parse(process.env.JT ?? '{}'));
+Object.assign(JOKER_SCALE, JSON.parse(process.env.JS ?? '{}'));
 const runs = Number(process.argv[2] ?? 120), base = Number(process.argv[3] ?? 3000);
 const DAYS = [2, 3, 4];
 const all: (Joker | 'none')[] = ['none', ...JOKERS, 'safehouse'].filter((x, i, a) => a.indexOf(x) === i) as (Joker | 'none')[];

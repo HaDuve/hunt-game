@@ -376,14 +376,14 @@ function loop(s: SimState, m: Mind, stats: RunStats, end: number, onTick?: (s: S
   }
 }
 
-/** Joker-by-day lift (decision 99): play to the start of each day with no jokers, and keep a copy of the run there. */
+/** Joker-by-day lift (decision 99): play normally to the start of each day and keep a copy of the run there. */
 export type Snap = { s: SimState; m: Mind };
 export function snapshots(seed: number, days: number[]): Map<number, Snap> {
   const out = new Map<number, Snap>();
   const last = Math.max(...days);
   playRun(seed, last, (s) => {
     for (const d of days) if (!out.has(d) && s.t >= START + (d - 1) * DAY && !s.travel && !s.runner.queue.length) out.set(d, structuredClone({ s, m: MIND.get(s)! }));
-  }, 'none');
+  });
   return out;
 }
 /** From a copy, play one day holding `joker` (or nothing); true if you make it to the next morning. */

@@ -141,6 +141,12 @@ export const handSize = (s: SimState) => (s.perks?.includes('pockets') ? 4 : HAN
 /** Perk numbers (decision 94): Packed lunch keeps needs still this long; Burner jokers recharge this long after use. */
 export const PERK_TUNING = { fedMinutes: 120, jokerRecharge: 360 };
 export const JOKER_TIME = { reveal: 60, blackout: 45, smokeBlind: 2, decoyCalm: 30, scanReveal: 20 };
+/**
+ * Jokers keep their worth as the days get harder (decision 99): from day 3 on, the timed ones
+ * (radio tap, decoy calm, smoke blindness, the tracer's radio sweep) last `perDay` longer per day.
+ */
+export const JOKER_SCALE = { perDay: 0 };
+export const jokerDayK = (s: SimState) => 1 + JOKER_SCALE.perDay * Math.max(0, dayOf(s.t) - 2);
 /** Option tiers in a conversation: what you can ask once you're talking, once you're friends, once they're loyal. */
 export const TIERS: { name: string; verbs: NpcVerb[] }[] = [
   { name: 'Stranger', verbs: ['chat'] },
@@ -1420,7 +1426,7 @@ function runPing(s: SimState) {
     h.lead = decoyed ? null : 'a ping';
   }
   note(s, 'ping', decoyed ? 'Ping hit your decoy' : `Ping${covered ? ' (under cover, vague)' : ''}: ${hs.length} hunter${hs.length === 1 ? '' : 's'} sent`, { d });
-  if (decoyed) for (const h of s.hunters.filter((x) => x.district === d)) { h.suspicion = 0; h.blindUntil = Math.max(h.blindUntil, s.t + JOKER_TIME.decoyCalm); }
+  if (decoyed) for (const h of s.hunters.filter((x) => x.district === d)) { h.suspicion = 0; h.blindUntil = Math.max(h.blindUntil, s.t + JOKER_TIME.decoyCalm * jokerDayK(s)); }
   toast(s, decoyed ? '📡 PING! It points at your decoy. 🎭 Hunters here relax for a while.'
     : r.sleep?.quality === 'couch' ? `📡 PING! Behind these walls it only gives a rough area. ${hs.length} hunter${hs.length === 1 ? '' : 's'} search outside; you're safe in here. Sleep on.`
     : `📡 PING! ${hs.length} hunter${hs.length === 1 ? '' : 's'} closing in on where you were.`);
@@ -1440,9 +1446,10 @@ export function useJoker(s: SimState, i: number) {
   note(s, 'joker', `Played ${JOKER_INFO[j].icon} ${JOKER_INFO[j].name}`);
   if (j === 'reveal') {
     // You tap their radios: every hunter here shows on screen for a while. Nobody's orders change.
-    s.revealUntil = Math.max(s.revealUntil, s.t + JOKER_TIME.reveal);
+    const mins = Math.round(JOKER_TIME.reveal * jokerDayK(s));
+    s.revealUntil = Math.max(s.revealUntil, s.t + mins);
     const n = huntersHere(s).length;
-    toast(s, `📡 Radios tapped: ${n} hunter${n === 1 ? '' : 's'} in ${CITY[s.d].name}. You can hear them for ${JOKER_TIME.reveal} min.`);
+    toast(s, `📡 Radios tapped: ${n} hunter${n === 1 ? '' : 's'} in ${CITY[s.d].name}. You can hear them for ${mins} min.`);
   }
   if (j === 'safehouse') {
     const g = grid(s), here = cellOf(r.pos);
@@ -1464,7 +1471,7 @@ export function useJoker(s: SimState, i: number) {
   if (j === 'smoke') {
     const chasing = huntersHere(s).filter((h) => h.mode === 'chase');
     // They lose you in the cloud, but keep looking around where you were.
-    for (const h of chasing) { h.mode = 'investigate'; h.target = { ...r.pos }; h.repathAt = 0; h.giveUpAt = s.t + 30; h.suspicion = 0; h.blindUntil = s.t + JOKER_TIME.smokeBlind; }
+    for (const h of chasing) { h.mode = 'investigate'; h.target = { ...r.pos }; h.repathAt = 0; h.giveUpAt = s.t + 30; h.suspicion = 0; h.blindUntil = s.t + JOKER_TIME.smokeBlind * jokerDayK(s); }
     toast(s, chasing.length ? '💨 Smoke! You vanish in the cloud.' : '💨 Smoke drifts away. Nobody was chasing you.');
   }
   if (j === 'scan') {
@@ -1472,7 +1479,7 @@ export function useJoker(s: SimState, i: number) {
     if (!c) { toast(s, '📶 No shard signals left to trace.'); }
     else { c.hint = { ...c.at }; c.r = 4; toast(s, c.d === s.d ? '📶 Signal locked: the dead drop is close.' : `📶 Signal locked: a dead drop in ${CITY[c.d].name}.`); }
     // The sweep also picks up hunters' radios for a while.
-    s.revealUntil = Math.max(s.revealUntil, s.t + JOKER_TIME.scanReveal);
+    s.revealUntil = Math.max(s.revealUntil, s.t + JOKER_TIME.scanReveal * jokerDayK(s));
   }
   // Burner phone: you keep it, and it recharges.
   if (s.perks.includes('burner')) s.jokerReady[j] = s.t + PERK_TUNING.jokerRecharge;
