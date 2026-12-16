@@ -6,7 +6,8 @@ import Animated from 'react-native-reanimated';
 import { useGame, useGameObj } from './useGame';
 import { TIPS } from '../game/game';
 import { C, TOUCH, font, glass, grad } from './theme';
-import { jglow, pop, rise } from './anim';
+import { jglow, pop, rise, spin } from './anim';
+import Svg, { Circle } from 'react-native-svg';
 
 export function Dock() {
   const g = useGameObj();
@@ -96,7 +97,7 @@ function Doing() {
 /** The choice sheet: options for what you tapped, docked above the thumb row, never over the map. */
 function Sheet() {
   const g = useGameObj();
-  const m = useGame((x) => { const c = x.curMenu(); return c ? { title: c.title, sub: c.sub, items: c.items.map((i) => ({ icon: i.icon, label: i.label, locked: !!i.locked })) } : null; });
+  const m = useGame((x) => { const c = x.curMenu(); return c ? { title: c.title, sub: c.sub, items: c.items.map((i) => ({ icon: i.icon, label: i.label, locked: !!i.locked, progress: i.progress ?? null })) } : null; });
   // Same menu with only labels or locks changing (a cooldown ticking) keeps its buttons: no re-animation (decision 86).
   const shape = m ? `${m.title}|${m.items.map((i) => i.icon).join('')}` : '';
   if (!m) return null;
@@ -118,17 +119,34 @@ function Sheet() {
             <Pressable accessibilityRole="button" accessibilityLabel={it.label} accessibilityState={{ disabled: it.locked }}
               onPress={() => { const c = g.curMenu(); const item = c?.items[i]; if (item) g.pickItem(item); }}
               style={({ pressed }) => [{ alignItems: 'center', gap: 4, borderRadius: 14, paddingTop: 9, paddingBottom: 8, paddingHorizontal: 4, minHeight: 64 },
+                it.progress != null ? [grad('linear-gradient(180deg, #2f5fc0, #1d4bb0)'), { boxShadow: 'inset 0 0 0 1.5px #ffd646aa' }] :
                 it.locked ? { backgroundColor: 'rgba(255,255,255,.07)', boxShadow: 'inset 0 0 0 1px rgba(255,255,255,.12)' }
                   : [grad('linear-gradient(180deg, #4a8bff, #2563eb)'), { boxShadow: '0 4px 12px rgba(20,60,160,.35), inset 0 1px 0 rgba(255,255,255,.3)' }],
                 pressed && !it.locked && { transform: [{ scale: 0.97 }], opacity: 0.9 }]}>
               <View style={{ width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: it.locked ? 'rgba(255,255,255,.15)' : 'rgba(255,255,255,.95)' }}>
                 <Text style={{ fontSize: 16 }}>{it.icon}</Text>
+                {it.progress != null ? <ActionRing p={it.progress} /> : null}
               </View>
               <Text style={font(11.5, '600', { textAlign: 'center', lineHeight: 13.5, color: it.locked ? C.muted : '#fff' })}>{it.label}</Text>
             </Pressable>
           </Animated.View>
         ))}
       </View>
+    </Animated.View>
+  );
+}
+
+/** Around the icon of the action under way: a sweep that fills as it runs, or a spinning arc while you walk there. */
+function ActionRing({ p }: { p: number }) {
+  const R = 18, L = 2 * Math.PI * R;
+  const walking = p === 0;
+  return (
+    <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: -5, top: -5, width: 40, height: 40 }, walking ? spin : null]}>
+      <Svg width={40} height={40} viewBox="0 0 40 40">
+        <Circle cx={20} cy={20} r={R} stroke="#ffffff33" strokeWidth={3} fill="none" />
+        <Circle cx={20} cy={20} r={R} stroke="#ffd646" strokeWidth={3} fill="none" strokeLinecap="round"
+          strokeDasharray={`${L} ${L}`} strokeDashoffset={L * (1 - (walking ? 0.25 : p))} transform="rotate(-90 20 20)" />
+      </Svg>
     </Animated.View>
   );
 }

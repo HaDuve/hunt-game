@@ -252,6 +252,27 @@ describe('ping tips', () => {
   });
 });
 
+describe('action in progress', () => {
+  it('shows progress on the running action and ignores repeat taps', () => {
+    deployed();
+    g.skipTips(); g.tip = null;
+    const n = g.s.npcs.find((x) => x.district === g.s.d)!;
+    n.pos = grid(g.s).nearestWalkable({ x: g.s.runner.pos.x + 2, y: g.s.runner.pos.y });
+    g.npcMenu(n.id);
+    const chat = () => g.curMenu()!.items.find((i) => /chat/i.test(i.label))!;
+    expect(chat().progress).toBeNull();
+    g.pickItem(chat());
+    expect(chat().progress).toBe(0);
+    clk.advance(300, g);
+    const p1 = chat().progress!;
+    const cur = g.s.runner.current;
+    g.pickItem(chat());
+    expect(g.s.runner.current).toBe(cur);
+    clk.advance(300, g);
+    if (g.s.runner.current) expect(chat().progress!).toBeGreaterThanOrEqual(p1);
+  });
+});
+
 describe('waypoints', () => {
   it('a tap marks a waypoint that stays at least 3 s, and a second tap keeps the first', () => {
     deployed();

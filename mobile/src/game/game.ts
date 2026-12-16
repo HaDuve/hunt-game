@@ -6,7 +6,7 @@ import { CITY, KINDS } from '../../../src/survival/city';
 import { Appearance, Meta, Reward, RunSetup, Settled, claim, parseMeta, planRun, settle } from '../../../src/survival/meta';
 import { Cell, Pos, SCALE, centre, dist, roomAt } from '../../../src/survival/world';
 import {
-  CLUES, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, TRAVEL_MIN, VERB_LABEL,
+  CLUES, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Need, NpcVerb, SimState, SpotKind, SpotOption,
   dayOf, handSize, PING, TIERS, revealing, pickJoker, useJoker, cancel, clock, cluesIn, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, queue, spotsNear, tick,
 } from '../../../src/survival/sim';
@@ -28,7 +28,8 @@ export const SPOT_TITLE: Record<string, string> = {
 };
 export const JOKER_SHORT: Record<Joker, string> = { safehouse: 'A bed for the night', reveal: 'See every hunter 60 min', decoy: 'Next ping hits a decoy', blackout: 'Hunters ⅓ sight 45 min', smoke: 'Ends every chase', scan: 'Pinpoint a clue' };
 
-export type MenuItem = { icon: string; label: string; run: () => void; keepOpen?: boolean; locked?: boolean };
+/** `progress`: this action is under way, 0 on the way there, then 0..1 done; it can't be re-picked until it finishes. */
+export type MenuItem = { icon: string; label: string; run: () => void; keepOpen?: boolean; locked?: boolean; progress?: number | null };
 export type Menu = { at: () => Pos; title: string; sub?: string; items: MenuItem[] };
 export type Screen = 'title' | 'intro' | 'brief' | 'deploy' | 'result' | 'spoils' | 'none';
 export type Tip = { icon: string; title: string; text: string };
@@ -246,6 +247,8 @@ export class Game {
   closeMenu() { this.menu = null; sfx.sfx('close'); this.emit(); }
   pickItem(it: MenuItem) {
     if (it.locked) { sfx.sfx('locked'); return; }
+    // Already doing it: a second tap must not restart it.
+    if (it.progress != null) { sfx.buzz(8); return; }
     sfx.sfx('tap');
     it.run();
     if (!it.keepOpen) { this.menu = null; if (this.speed === 0) this.speed = 1; }
@@ -294,6 +297,14 @@ export class Game {
     return { icon, label, idle: !a && !r.sleep && !r.hiding && !s.travel, stoppable: !!(a || r.sleep || r.hiding) && !s.travel };
   }
 
+  /** Where a menu action stands: running (0..1 done, in 2% steps), on the way (0), or not picked (null). */
+  progressOf(match: (a: Action) => boolean): number | null {
+    const r = this.s.runner;
+    if (r.current && match(r.current.action)) { const ca = r.current.action, tot = ca.kind === 'walk' ? 1 : DURATION[ca.verb] || 1; return Math.round(Math.min(1, Math.max(0, 1 - r.current.left / tot)) * 50) / 50; }
+    if (r.queue[0] && match(r.queue[0])) return 0;
+    return null;
+  }
+
   // ---------- input ----------
   npcMenu(id: number) {
     const s = this.s;
@@ -309,7 +320,7 @@ export class Game {
           ? { icon: VERB_ICON.copy, label: 'Same look already', locked: true, run: () => {} }
           : (verb === 'food' || verb === 'water' || verb === 'couch') && n.stock[verb] <= 0
             ? { icon: VERB_ICON[verb], label: { food: 'No food left', water: 'No drink left', couch: 'No room tonight' }[verb], locked: true, run: () => {} }
-            : { icon: VERB_ICON[verb], label: verb === 'chat' && t > 0 ? 'Keep chatting' : `${VERB_LABEL[verb]}${verb === 'food' || verb === 'water' ? ` (${n.stock[verb]})` : ''}`, keepOpen: verb !== 'couch', run: () => queue(s, { kind: 'npc', npc: id, verb }) });
+            : { icon: VERB_ICON[verb], label: verb === 'chat' && t > 0 ? 'Keep chatting' : `${VERB_LABEL[verb]}${verb === 'food' || verb === 'water' ? ` (${n.stock[verb]})` : ''}`, keepOpen: verb !== 'couch', progress: this.progressOf((a) => a.kind === 'npc' && a.npc === id && a.verb === verb), run: () => queue(s, { kind: 'npc', npc: id, verb }) });
       const next = TIERS[t + 1];
       if (next && next.verbs.length) items.push({ icon: '🔒', label: t === 0 ? 'Chat to unlock more' : `${next.name}: ${next.verbs.map((v) => VERB_LABEL[v].replace('Ask for a ', '').replace('Ask for ', '')).join(', ')}`, locked: true, run: () => {} });
       if (t > 0) items.push({ icon: '👋', label: 'Say bye', run: () => endTalk(s) });
@@ -370,6 +381,7 @@ export class Game {
             label: (x.label ? x.label.split(' ').slice(1).join(' ') : VERB_LABEL[x.verb]) + (x.wait ? ` · ${x.why ?? `⏳ ${x.wait >= 60 ? `${Math.ceil(x.wait / 60)}h` : `${Math.ceil(x.wait)}m`}`}` : useless ? ` · ${useless}` : ''),
             locked: !!x.wait || !!useless,
             keepOpen: !['go', 'leave', 'pickup'].includes(x.verb),
+            progress: this.progressOf((a) => a.kind === 'spot' && a.verb === x.verb && dist(a.at, x.at) < 1),
             run: () => queue(s, { kind: 'spot', ...x } as Action),
           };
         });
