@@ -903,6 +903,56 @@ function deadDrop(ctx: CanvasRenderingContext2D, p: { x: number; y: number }, sc
   ctx.restore();
 }
 
+// ---------- the ping's suspect picture (playtest feedback) ----------
+/** What the hunters think you look like, drawn once per zoom: your known outfit tinted red, or a dark "?" silhouette while they have no description. */
+let ghostCache: { key: string; L: Layer; w: number; h: number } | null = null;
+function ghostLayer(v: View, dpr: number, look: Look | null) {
+  const K = 1.7; // larger than life, so it reads as a projection, not a person
+  const w = v.tw * 0.5 * K, h = v.tw * 0.62 * K;
+  const key = `${v.tw.toFixed(2)}|${dpr}|${look ?? '?'}`;
+  if (ghostCache?.key === key) return ghostCache;
+  const L = ghostCache?.L ?? makeLayer();
+  (L as { isolate?: boolean }).isolate = true;
+  L.width = Math.ceil(w * dpr); L.height = Math.ceil(h * dpr);
+  const c = L.getContext('2d')!;
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.clearRect(0, 0, w, h);
+  const still: Anim = { x: 0, y: 0, phase: 0, face: 1, moving: 0 };
+  figure(c, { ...v, tw: v.tw * K }, { x: w / 2, y: h * 0.97 }, look ?? 'local', still, 0.31, { big: true });
+  c.globalCompositeOperation = 'source-atop';
+  c.fillStyle = look ? 'rgba(255,50,60,0.45)' : 'rgba(18,10,16,0.92)';
+  c.fillRect(0, 0, w, h);
+  c.globalCompositeOperation = 'source-over';
+  if (!look) {
+    c.font = `800 ${Math.round(v.tw * 0.16 * K)}px system-ui`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillStyle = 'rgba(255,90,90,0.95)'; c.fillText('?', w / 2, h * 0.32);
+  }
+  ghostCache = { key, L, w, h };
+  return ghostCache;
+}
+/** A glitching hologram of the suspect over the ping's centre: sliced, jittered and flickering, like a bad signal. */
+function pingGhost(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: number }, look: Look | null, fade: number, now: number) {
+  const dpr = ctx.getTransform().a || 1;
+  const g = ghostLayer(v, dpr, look);
+  const x0 = p.x - g.w / 2, y0 = p.y - g.h + v.tw * 0.04;
+  const tick = Math.floor(now / 90), burst = hash(tick, 3, 7) < 0.18;
+  const bands = 5;
+  ctx.save();
+  ctx.globalAlpha = fade * (0.7 + 0.25 * hash(tick, 1, 2));
+  for (let i = 0; i < bands; i++) {
+    const by = y0 + (g.h * i) / bands, bh = g.h / bands + 0.5;
+    const jx = (hash(tick, i, 11) - 0.5) * g.w * (burst ? 0.35 : 0.08);
+    ctx.save();
+    ctx.beginPath(); ctx.rect(x0 - g.w, by, g.w * 3, bh); ctx.clip();
+    ctx.drawImage(g.L as unknown as CanvasImageSource, x0 + jx, y0, g.w, g.h);
+    ctx.restore();
+  }
+  // Scanlines over it.
+  ctx.globalAlpha = fade * 0.35;
+  ctx.fillStyle = 'rgba(255,80,80,0.6)';
+  for (let yy = y0 + ((now / 40) % 4); yy < y0 + g.h; yy += 4) ctx.fillRect(x0 + g.w * 0.15, yy, g.w * 0.7, 1);
+  ctx.restore();
+}
 // ---------- overlays above heads ----------
 /** A name plate over someone who matters: your nemesis (red) or a contact (green). */
 function plate(ctx: CanvasRenderingContext2D, x: number, y: number, text: string, scale: number, bg: string) {
@@ -1318,6 +1368,12 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     sprites.push({ depth: cc.x + cc.y, draw: () => { const p = toScreen(v, cc.x, cc.y); badge(ctx, p.x, p.y - 16 * scale, exitOpen(s) ? '🚪' : '🔒', 13 * scale, exitOpen(s) ? '#3ddc84' : '#ffb02e'); } });
   }
   const overlays: (() => void)[] = [];
+  // Over the last ping: who the hunters are looking for (your outfit once they know it, a "?" before).
+  if (pg && pg.d === s.d && s.t - pg.t < PING.shown && !lid && !s.travel) {
+    const cc = tileToCell(pg.at), gp = toScreen(v, cc.x, cc.y), gf = 1 - (s.t - pg.t) / PING.shown;
+    const known = s.runner.look === 'hacker' ? 'hacker' : s.knownLook ?? null;
+    overlays.push(() => pingGhost(ctx, v, gp, known, gf, now));
+  }
   drawnNpcs.length = 0;
   const stillInView = new Set<string>();
   // A friend's car, parked where you're both walking to (lift).

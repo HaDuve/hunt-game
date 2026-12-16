@@ -325,7 +325,7 @@ describe('hud', () => {
     expect(g.toasts).toHaveLength(0);
   });
 
-  it('a clue draft opens the joker hand; picking adds it to your hand', () => {
+  it('a clue draft opens the joker hand; taking one adds it and closes the menu with a glow (playtest feedback)', () => {
     deployed();
     clk.advance(CINE.ms + 300, g);
     g.skipTips(); g.tip = null;
@@ -339,9 +339,9 @@ describe('hud', () => {
     g.confirmJoker();
     expect(g.s.jokers.length).toBe(before + 1);
     expect(g.s.jokers[g.s.jokers.length - 1]).toBe('scan');
-    expect(g.jSel).toEqual({ kind: 'hand', i: g.s.jokers.length - 1 });
-    g.closeJokers();
     expect(g.jOpen).toBe(false);
+    expect(g.jSel).toBeNull();
+    expect(Date.now() - g.jokerTook).toBeLessThan(1000);
   });
 
   it('the dock line shows the hint when idle and the action while busy', () => {

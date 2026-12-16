@@ -219,6 +219,8 @@ export class Skia2D {
     if (a === undefined) { const col = this.env.Skia.Color(c) as unknown as ArrayLike<number> | number; a = typeof col === 'number' ? ((col >>> 24) & 255) / 255 : col[3]; this.alphaCache.set(c, a); }
     return a;
   }
+  /** Clips to the current path (restored with the state, like canvas). */
+  clip() { this.canvas.clipPath(this.current(), 1 as never, true); }
   fill() { this.colorOf(this.st.fillStyle, this.fillPaint); this.canvas.drawPath(this.current(), this.fillPaint); }
   stroke() {
     const p = this.strokePaint, S = this.env.Skia;

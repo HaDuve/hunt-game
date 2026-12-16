@@ -124,6 +124,8 @@ export class Game {
   mapOpen = false;
   logOpen = false;
   jOpen = false;
+  /** When you last took a joker from a draft (wall clock ms): the joker button glows for a second. */
+  jokerTook = 0;
   jSel: { kind: 'hand' | 'draft'; i: number } | null = null;
   menu: Menu | (() => Menu | null) | null = null;
   tip: { key: string; at: () => Pos } | null = null;
@@ -252,7 +254,13 @@ export class Game {
   confirmJoker() {
     const sel = this.jSel, s = this.s;
     if (!sel) return;
-    if (sel.kind === 'draft' && s.draft) { pickJoker(s, s.draft[sel.i]); this.jSel = { kind: 'hand', i: s.jokers.length - 1 }; this.emit(); return; }
+    // Taking a new joker closes the menu; the joker button glows a moment to show where it went (playtest feedback).
+    if (sel.kind === 'draft' && s.draft) {
+      pickJoker(s, s.draft[sel.i]);
+      this.jokerTook = Date.now();
+      this.closeJokers();
+      return;
+    }
     const j = s.jokers[sel.i];
     useJoker(s, sel.i);
     this.closeJokers();

@@ -274,6 +274,8 @@ footer.dock { padding: 8px; gap: 7px; border-radius: 20px; }
 .jbtn.new { background: linear-gradient(180deg, #ffd85a, #f0a500); box-shadow: 0 0 0 0 #ffcf33aa; animation: jglow 1.2s ease-out infinite; }
 .jbtn.new i { background: var(--red); color: #fff; }
 .jbtn.none { background: rgba(255, 255, 255, .08); box-shadow: none; opacity: .7; }
+.jbtn.took { animation: jtook 1s ease-out; }
+@keyframes jtook { 0% { box-shadow: 0 0 0 0 #ffcf33ee; transform: scale(1.12); } 40% { transform: scale(1); } 100% { box-shadow: 0 0 0 18px #ffcf3300; } }
 @keyframes jglow { 0% { box-shadow: 0 0 0 0 #ffcf33aa; } 100% { box-shadow: 0 0 0 14px #ffcf3300; } }
 
 /* Joker overlay */

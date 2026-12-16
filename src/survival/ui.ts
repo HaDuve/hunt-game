@@ -278,7 +278,13 @@ function renderJokers() {
   if (go) go.onclick = (e) => {
     e.stopPropagation();
     if (!jSel) return;
-    if (jSel.kind === 'draft' && s.draft) { pickJoker(s, s.draft[jSel.i]); jSel = { kind: 'hand', i: s.jokers.length - 1 }; return; }
+    // Taking a new joker closes the menu; the joker button glows a moment to show where it went (playtest feedback).
+    if (jSel.kind === 'draft' && s.draft) {
+      pickJoker(s, s.draft[jSel.i]); closeJokers();
+      const b = $('jokerbtn'); b.classList.remove('took'); void b.offsetWidth; b.classList.add('took');
+      setTimeout(() => b.classList.remove('took'), 1000);
+      return;
+    }
     useJoker(s, jSel.i);
     closeJokers();
   };

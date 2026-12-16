@@ -7,7 +7,7 @@ import { useGame, useGameObj } from './useGame';
 import { TIPS } from '../game/game';
 import { jokerWait } from '../../../src/survival/sim';
 import { C, TOUCH, font, glass, grad } from './theme';
-import { jglow, pop, rise, spin } from './anim';
+import { jglow, jtook, pop, rise, spin } from './anim';
 import Svg, { Circle } from 'react-native-svg';
 
 export function Dock() {
@@ -62,12 +62,13 @@ function Speeds() {
 function JokerButton() {
   const g = useGameObj();
   // Ready to play (Burner phone jokers can be recharging).
-  const j = useGame((x) => ({ n: x.s.jokers.filter((k) => !jokerWait(x.s, k)).length, draft: !!x.s.draft }));
+  const j = useGame((x) => ({ n: x.s.jokers.filter((k) => !jokerWait(x.s, k)).length, draft: !!x.s.draft, took: x.jokerTook }));
+  const glow = j.took > 0 && Date.now() - j.took < 1000;
   const bg = j.draft ? grad('linear-gradient(180deg, #ffd85a, #f0a500)') : !j.n ? { backgroundColor: 'rgba(255,255,255,.08)', opacity: 0.7 } : grad('linear-gradient(180deg, #7b54d9, #4b2c9c)');
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`Jokers, ${j.n} in hand${j.draft ? ', a new one to pick' : ''}`} onPress={() => g.toggleJokers()}
       style={({ pressed }) => [pressed && { transform: [{ scale: 0.95 }] }]}>
-      <Animated.View style={[{ width: 56, height: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center', boxShadow: j.n && !j.draft ? '0 6px 18px #5b34c266, inset 0 1px 0 #ffffff40' : undefined }, bg, j.draft ? jglow : null]}>
+      <Animated.View key={glow ? `t${j.took}` : 'j'} style={[{ width: 56, height: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center', boxShadow: j.n && !j.draft ? '0 6px 18px #5b34c266, inset 0 1px 0 #ffffff40' : undefined }, bg, j.draft ? jglow : glow ? jtook : null]}>
         <Text style={{ fontSize: 24 }}>🃏</Text>
         <View style={{ position: 'absolute', top: -5, right: -5, minWidth: 20, height: 20, borderRadius: 10, backgroundColor: j.draft ? C.red : '#fff', paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center' }}>
           <Text style={font(11, '800', { color: j.draft ? '#fff' : '#3a1f80' })}>{j.draft ? '!' : j.n}</Text>
