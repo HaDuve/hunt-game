@@ -647,6 +647,28 @@ export function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w
 }
 
 // ---------- people ----------
+/**
+ * People fade (playtest feedback): someone coming into view fades in over 0.3 s; someone who drops out
+ * of view stays for 1 s, then fades out over 0.3 s. Keyed per person; entries not touched for a while are dropped.
+ */
+export const FADE = { in: 300, hold: 1000, out: 300 };
+const fades = new Map<string, { a: number; lastSeen: number; touched: number }>();
+function fadeOf(key: string, visible: boolean, now: number, dtMs: number): number {
+  let f = fades.get(key);
+  if (visible) {
+    if (!f) { f = { a: 0, lastSeen: now, touched: now }; fades.set(key, f); }
+    f.lastSeen = now; f.touched = now;
+    f.a = Math.min(1, f.a + dtMs / FADE.in);
+    return f.a;
+  }
+  if (!f) return 0;
+  f.touched = now;
+  if (now - f.lastSeen < FADE.hold) return f.a;
+  f.a -= dtMs / FADE.out;
+  if (f.a <= 0) { fades.delete(key); return 0; }
+  return f.a;
+}
+const sweepFades = (now: number) => { for (const [k, f] of fades) if (now - f.touched > 2000) fades.delete(k); };
 /** `run` blends the walk into the run cycle (0..1), eased so starting and stopping a sprint never pops. */
 export type Anim = { x: number; y: number; phase: number; face: 1 | -1; moving: number; run?: number };
 const anims = new Map<string, Anim>();
@@ -1271,9 +1293,11 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   for (const n of s.npcs) {
     if (s.stay?.npc === n.id) continue;
     if (npcInBed(s, n)) continue; // gone in for the night
-    if (!seen(n.pos) || !inLid(n.pos)) continue;
+    if (!inLid(n.pos)) continue;
     // Indoors, people only show (and can be tapped) once the roof is off: near you, or in your room (decision 73).
-    if (INDOOR.has(g.cellAt(n.pos)) && Math.hypot(n.pos.x - r.pos.x, n.pos.y - r.pos.y) >= 24) continue;
+    const roofed = INDOOR.has(g.cellAt(n.pos)) && Math.hypot(n.pos.x - r.pos.x, n.pos.y - r.pos.y) >= 24;
+    const fa = fadeOf(`n${s.d}:${n.id}`, seen(n.pos) && !roofed, now, dtMs);
+    if (fa <= 0) continue;
     const vk = `${s.d}:${n.id}`;
     stillInView.add(vk);
     if (!inViewSince.has(vk)) inViewSince.set(vk, now);
@@ -1283,15 +1307,17 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       depth: cc.x + cc.y,
       draw: () => {
         const p = toScreen(v, cc.x, cc.y);
-        figure(ctx, v, p, n.role, a, hash(n.id, s.d, 1), { app: n.app });
-        drawnNpcs.push({ id: n.id, x: p.x, y: p.y });
-        overlays.push(() => figure(ctx, v, p, n.role, a, hash(n.id, s.d, 1), { alpha: 0.3, app: n.app }));
-        if (n.contact) overlays.push(() => plate(ctx, p.x, p.y - 36 * scale, `⭐ ${n.name}`, scale, '#1f7a4d'));
-        if (Math.hypot(n.pos.x - r.pos.x, n.pos.y - r.pos.y) < 30 && moodKnown(s.d, n.id, now)) overlays.push(() => badge(ctx, p.x + 8 * scale, p.y - 31 * scale, MOOD_ICON[mood(s, n)], 6 * scale, 'rgba(255,255,255,0.92)'));
+        figure(ctx, v, p, n.role, a, hash(n.id, s.d, 1), { app: n.app, alpha: fa });
+        if (fa > 0.5) drawnNpcs.push({ id: n.id, x: p.x, y: p.y });
+        overlays.push(() => figure(ctx, v, p, n.role, a, hash(n.id, s.d, 1), { alpha: 0.3 * fa, app: n.app }));
+        const faded = (f: () => void) => overlays.push(() => { ctx.save(); ctx.globalAlpha = fa; f(); ctx.restore(); });
+        if (n.contact) faded(() => plate(ctx, p.x, p.y - 36 * scale, `⭐ ${n.name}`, scale, '#1f7a4d'));
+        if (Math.hypot(n.pos.x - r.pos.x, n.pos.y - r.pos.y) < 30 && moodKnown(s.d, n.id, now)) faded(() => badge(ctx, p.x + 8 * scale, p.y - 31 * scale, MOOD_ICON[mood(s, n)], 6 * scale, 'rgba(255,255,255,0.92)'));
       },
     });
   }
   for (const k of [...inViewSince.keys()]) if (!stillInView.has(k)) inViewSince.delete(k);
+  sweepFades(now);
   // A local about to call you in (decision 103): a phone over their head and a ring running out.
   const cw = s.callWarn;
   if (cw && cw.d === s.d && s.npcs[cw.npc] && seen(s.npcs[cw.npc].pos) && inLid(s.npcs[cw.npc].pos)) {
@@ -1312,25 +1338,27 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   const rev = revealing(s);
   for (const h of huntersHere(s)) {
     if (!inLid(h.pos)) continue;
+    const hfa = fadeOf(`h${h.id}`, seen(h.pos), now, dtMs);
     if (!seen(h.pos) && rev) {
       // 📡 joker: hunters out of sight show as red ghosts.
       const cc = tileToCell(h.pos);
       overlays.push(() => { const p = toScreen(v, cc.x, cc.y); figure(ctx, v, p, 'hunter', animate(`h${h.id}`, h.pos, 0), hash(h.id, 9, 2), { alpha: 0.55, app: h.app, nemesis: !!h.nemesis }); badge(ctx, p.x, p.y - 34 * scale, '📡', 6 * scale, '#ff5a4f'); });
       continue;
     }
-    if (!seen(h.pos)) continue;
+    if (hfa <= 0) continue;
     const a = animate(`h${h.id}`, h.pos, dtMs, h.mode === 'chase');
     const cc = tileToCell(a);
     sprites.push({
       depth: cc.x + cc.y,
       draw: () => {
         const p = toScreen(v, cc.x, cc.y);
-        figure(ctx, v, p, 'hunter', a, hash(h.id, 9, 2), { app: h.app, nemesis: !!h.nemesis });
-        overlays.push(() => figure(ctx, v, p, 'hunter', a, hash(h.id, 9, 2), { alpha: 0.4, app: h.app, nemesis: !!h.nemesis }));
-        if (h.nemesis) overlays.push(() => plate(ctx, p.x, p.y - 40 * scale, `☠ ${h.name}`, scale, '#a3141c'));
+        figure(ctx, v, p, 'hunter', a, hash(h.id, 9, 2), { app: h.app, nemesis: !!h.nemesis, alpha: hfa });
+        overlays.push(() => figure(ctx, v, p, 'hunter', a, hash(h.id, 9, 2), { alpha: 0.4 * hfa, app: h.app, nemesis: !!h.nemesis }));
+        const faded = (f: () => void) => overlays.push(() => { ctx.save(); ctx.globalAlpha = hfa; f(); ctx.restore(); });
+        if (h.nemesis) faded(() => plate(ctx, p.x, p.y - 40 * scale, `☠ ${h.name}`, scale, '#a3141c'));
         // Vision cone hint when alert.
-        if (h.mode !== 'patrol') overlays.push(() => badge(ctx, p.x, p.y - 34 * scale, h.mode === 'chase' ? '❗' : '❓', 6.5 * scale, h.mode === 'chase' ? '#ff5a4f' : '#ffd646'));
-        if (h.suspicion > 5 && h.mode === 'patrol') overlays.push(() => {
+        if (h.mode !== 'patrol') faded(() => badge(ctx, p.x, p.y - 34 * scale, h.mode === 'chase' ? '❗' : '❓', 6.5 * scale, h.mode === 'chase' ? '#ff5a4f' : '#ffd646'));
+        if (h.suspicion > 5 && h.mode === 'patrol') faded(() => {
           ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(p.x - 10 * scale, p.y - 32 * scale, 20 * scale, 3 * scale);
           ctx.fillStyle = h.suspicion >= 50 ? '#ffb02e' : '#ffe14d'; ctx.fillRect(p.x - 10 * scale, p.y - 32 * scale, 20 * scale * (h.suspicion / 100), 3 * scale);
         });
