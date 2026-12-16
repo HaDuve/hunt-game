@@ -221,19 +221,30 @@ export function Overview({ maxWidth, bottom }: { maxWidth: number; bottom: numbe
   const g = useGameObj();
   const o = useGame((x) => {
     if (!x.overview || x.overview.phase === 'in') return null;
-    const hs = huntersHere(x.s);
-    return { n: hs.length, chasing: hs.filter((h) => h.mode === 'chase').length, searching: hs.filter((h) => h.mode === 'investigate').length, place: `${CITY[x.s.d].icon} ${CITY[x.s.d].name}` };
+    const s = x.s, e = s.escort;
+    if (x.overview.kind === 'bed' && e) {
+      const blocks = Math.max(1, Math.round((Math.abs(e.at.x - s.runner.pos.x) + Math.abs(e.at.y - s.runner.pos.y)) / 24));
+      const host = e.npc === null ? null : s.npcs[e.npc];
+      return e.npc === null
+        ? { kicker: '🏠 SAFEHOUSE · GAME PAUSED', title: `${blocks} block${blocks === 1 ? '' : 's'} from here`, sub: "Get there unseen and it's yours till morning. Spotted on the way, it's burned." }
+        : { kicker: '🛋️ A COUCH FOR THE NIGHT · GAME PAUSED', title: `${host?.name ?? 'Their'}'s place, ${blocks} block${blocks === 1 ? '' : 's'} away`, sub: 'Walk with them. If a hunter spots you on the way, the offer is off.' };
+    }
+    const hs = huntersHere(s);
+    const chasing = hs.filter((h) => h.mode === 'chase').length, searching = hs.filter((h) => h.mode === 'investigate').length;
+    return {
+      kicker: '📡 RADIOS TAPPED · GAME PAUSED', title: `${hs.length} hunter${hs.length === 1 ? '' : 's'} in ${CITY[s.d].icon} ${CITY[s.d].name}`,
+      sub: [chasing ? `${chasing} chasing you` : '', searching ? `${searching} searching` : '', 'tracked for 60 min'].filter(Boolean).join(' · '),
+    };
   });
   if (!o) return null;
-  const sub = [o.chasing ? `${o.chasing} chasing you` : '', o.searching ? `${o.searching} searching` : '', 'tracked for 60 min'].filter(Boolean).join(' · ');
   return (
     <Animated.View style={[{ position: 'absolute', left: 0, right: 0, bottom: bottom + 10, alignItems: 'center', paddingHorizontal: 10 }, slideIn]}
       onLayout={(e) => { g.overviewCard = e.nativeEvent.layout.height + bottom + 20; }}>
       <View style={[panel, { width: '100%', maxWidth, padding: 14, gap: 10 }]}>
         <View>
-          <Text style={font(11, '800', { color: C.gold, letterSpacing: 0.5 })}>📡 RADIOS TAPPED · GAME PAUSED</Text>
-          <Text style={font(20, '900')}>{`${o.n} hunter${o.n === 1 ? '' : 's'} in ${o.place}`}</Text>
-          <Text style={font(12, '500', { color: C.muted })}>{sub}</Text>
+          <Text style={font(11, '800', { color: C.gold, letterSpacing: 0.5 })}>{o.kicker}</Text>
+          <Text style={font(20, '900')}>{o.title}</Text>
+          <Text style={font(12, '500', { color: C.muted })}>{o.sub}</Text>
         </View>
         <Pressable accessibilityRole="button" accessibilityLabel="Continue" onPress={() => g.endOverview()} style={[cta, { minHeight: 52 }]}>
           <Text style={ctaText}>Continue ▶</Text>

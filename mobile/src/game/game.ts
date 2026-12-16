@@ -145,7 +145,9 @@ export class Game {
   cine: { from: number; to: number; t0: number } | null = null;
   cineVal = 1;
   /** 📡 joker (decision 91): the game pauses, the camera pulls back over the whole district with every hunter circled, then flies back in on Continue. */
-  overview: { phase: 'out' | 'hold' | 'in'; t0: number } | null = null;
+  /** The zoom-out: 'radio' after 📡 (every hunter), 'bed' when a couch or safehouse is offered (where you'll sleep). */
+  overview: { phase: 'out' | 'hold' | 'in'; t0: number; kind?: 'radio' | 'bed' } | null = null;
+  private escortShown: unknown = null;
   endAt = 0;
   deployAt = 0;
   /** The lineup before the drop (decision 87). */
@@ -231,12 +233,12 @@ export class Game {
     const j = s.jokers[sel.i];
     useJoker(s, sel.i);
     this.closeJokers();
-    if (j === 'reveal' && revealing(s)) { this.overview = { phase: 'out', t0: this.clk.now() }; this.menu = null; sfx.whoosh(1.2); this.emit(); }
+    if (j === 'reveal' && revealing(s)) { this.overview = { phase: 'out', t0: this.clk.now(), kind: 'radio' }; this.menu = null; sfx.whoosh(1.2); this.emit(); }
   }
   /** Continue from the 📡 overview: fly back in, then the clock runs again. */
   endOverview() {
     if (!this.overview || this.overview.phase === 'in') return;
-    this.overview = { phase: 'in', t0: this.clk.now() };
+    this.overview = { phase: 'in', t0: this.clk.now(), kind: this.overview.kind };
     sfx.sfx('tap'); sfx.whoosh(0.8);
     this.emit();
   }
@@ -405,7 +407,7 @@ export class Game {
     this.prev = null; this.usedThisRun = new Set(); this.waypoints = [];
     this.flags = { chased: false, starving: false, deploying: false, ending: false, endKind: '', cinebars: false };
     this.beat = null; this.fx = null;
-    this.view.cam = tileToCell(this.s.runner.pos); this.base.cam = { ...this.view.cam }; this.overview = null;
+    this.view.cam = tileToCell(this.s.runner.pos); this.base.cam = { ...this.view.cam }; this.overview = null; this.escortShown = this.s.escort;
   }
   /** The first tap on the title: sound on, then the intro (first time) or the briefing. */
   enter() {
@@ -807,6 +809,11 @@ export class Game {
       this.ending(now);
     }
     if (this.overview && this.overview.phase === 'in' && now - this.overview.t0 >= OVERVIEW_MS) { this.overview = null; this.emit(); }
+    // A couch or safehouse just offered: pause, pull back and show where it is (playtest feedback).
+    if (s.escort && s.escort !== this.escortShown) {
+      this.escortShown = s.escort;
+      if (!this.overview && this.started && !s.result && !s.travel) { this.overview = { phase: 'out', t0: now, kind: 'bed' }; this.menu = null; sfx.whoosh(1.2); this.emit(); }
+    }
     if (this.started && !s.result && !this.cine && !this.overview) {
       const overlay = !s.travel && (this.mapOpen || this.logOpen || this.jOpen);
       const mult = overlay ? 0 : s.runner.sleep ? 14 : [0, 1, 2, 4][this.speed];
@@ -884,7 +891,11 @@ export class Game {
       ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(8,10,18,0.85)'; ctx.strokeText(label, p.x, y - R - 6);
       ctx.fillStyle = color; ctx.fillText(label, p.x, y - R - 6);
     };
-    huntersHere(s).forEach((h, i) => {
+    if (o.kind === 'bed' && s.escort) {
+      const e = s.escort, ec = tileToCell(e.at);
+      ring(toScreen(view, ec.x, ec.y), '#ffd646', e.npc === null ? '🏠 SAFEHOUSE' : `🛋️ ${s.npcs[e.npc]?.name ?? 'Their'}'s place`.toUpperCase(), 7);
+    }
+    if (o.kind !== 'bed' || revealing(s)) huntersHere(s).forEach((h, i) => {
       const c = tileToCell(h.pos);
       ring(toScreen(view, c.x, c.y), h.nemesis ? '#ff3bd4' : '#ff3b4f', h.mode === 'chase' ? `${h.name} · CHASING` : h.mode === 'investigate' ? `${h.name} · searching` : h.name, i);
     });

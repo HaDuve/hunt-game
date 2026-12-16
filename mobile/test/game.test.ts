@@ -383,6 +383,13 @@ describe('jokers', () => {
     g.openJokers(); g.selectJoker('hand', 0); g.confirmJoker();
     expect(g.s.escort?.npc).toBeNull();
     expect(g.doing().icon).toBe('🏠');
+    // First it pauses and pulls back to show where the safehouse is; Continue resumes.
+    clk.advance(50, g);
+    expect(g.overview?.kind).toBe('bed');
+    const t0 = g.s.t;
+    clk.advance(1500, g);
+    expect(g.s.t).toBe(t0);
+    g.endOverview();
     let slept: unknown = null;
     for (let i = 0; i < 2000 && !slept; i++) { clk.advance(100, g); if (g.s.runner.sleep) slept = { q: g.s.runner.sleep.quality, stay: g.s.stay }; }
     expect(slept).toMatchObject({ q: 'couch', stay: { npc: null } });
