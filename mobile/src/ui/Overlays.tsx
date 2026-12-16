@@ -3,7 +3,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 import { CITY, ROADS } from '../../../src/survival/city';
-import { CLUES, JOKER_INFO, TRAVEL_MIN, clock, cluesIn, huntersHere } from '../../../src/survival/sim';
+import { CLUES, JOKER_INFO, TRAVEL_MIN, clock, cluesIn, huntersHere, jokerWait } from '../../../src/survival/sim';
 import * as sfx from '../../../src/survival/audio';
 import { JOKER_SHORT } from '../game/game';
 import { useGame, useGameObj } from './useGame';
@@ -55,12 +55,12 @@ const RoundX = ({ onPress, label = 'Close' }: { onPress: () => void; label?: str
 /** Joker overlay (decision 71): pauses the game and lays out your hand; tap a card to read it, confirm to play. */
 export function Jokers({ maxWidth }: { maxWidth: number }) {
   const g = useGameObj();
-  const j = useGame((x) => x.jOpen ? { hand: x.s.jokers, draft: x.s.draft, size: x.handInfo().size, sel: x.jSel } : null);
+  const j = useGame((x) => x.jOpen ? { hand: x.s.jokers, draft: x.s.draft, size: x.handInfo().size, sel: x.jSel, burner: x.s.perks.includes('burner'), wait: x.s.jokers.map((k) => jokerWait(x.s, k)) } : null);
   if (!j) return null;
   const sel = j.sel && (j.sel.kind === 'draft' ? j.draft?.[j.sel.i] : j.hand[j.sel.i]);
   const info = sel ? JOKER_INFO[sel] : null;
   const card = (k: (typeof j.hand)[number], kind: 'hand' | 'draft', i: number) => {
-    const on = j.sel?.kind === kind && j.sel.i === i, inf = JOKER_INFO[k];
+    const on = j.sel?.kind === kind && j.sel.i === i, inf = JOKER_INFO[k], wait = kind === 'hand' ? j.wait[i] : 0;
     return (
       <Pressable key={`${kind}${i}`} accessibilityRole="button" accessibilityLabel={inf.name} accessibilityState={{ selected: on }} onPress={() => g.selectJoker(kind, i)}
         style={[{ flex: 1, alignItems: 'center', gap: 4, paddingTop: 12, paddingBottom: 10, paddingHorizontal: 6, borderRadius: 16, minHeight: 112, transitionProperty: 'transform', transitionDuration: 150 } as never,
@@ -69,6 +69,7 @@ export function Jokers({ maxWidth }: { maxWidth: number }) {
         <View style={[{ width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' }, grad('radial-gradient(circle at 35% 30%, #ffffff40, #ffffff10)')]}><Text style={{ fontSize: 22 }}>{inf.icon}</Text></View>
         <Text style={font(11.5, '800', { textAlign: 'center', lineHeight: 13 })}>{inf.name}</Text>
         <Text style={font(10, '400', { textAlign: 'center', color: '#cbbdf5', lineHeight: 12 })}>{JOKER_SHORT[k]}</Text>
+        {wait ? <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: 16, backgroundColor: '#0b0716cc', alignItems: 'center', justifyContent: 'center' }}><Text style={font(12, '800', { color: C.gold })}>🔋 {fmtWait(wait)}</Text></View> : null}
       </Pressable>
     );
   };
@@ -98,17 +99,22 @@ export function Jokers({ maxWidth }: { maxWidth: number }) {
           <>
             <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center', backgroundColor: '#ffffff0d', borderRadius: 14, paddingVertical: 10, paddingHorizontal: 12 }}>
               <Text style={{ fontSize: 30 }}>{info.icon}</Text>
-              <View style={{ flex: 1 }}><Text style={font(14, '700')}>{info.name}</Text><Text style={font(12.5, '400', { color: '#dcd3f7', marginTop: 3, lineHeight: 17 })}>{info.text} One use.</Text></View>
+              <View style={{ flex: 1 }}><Text style={font(14, '700')}>{info.name}</Text><Text style={font(12.5, '400', { color: '#dcd3f7', marginTop: 3, lineHeight: 17 })}>{info.text} {j.burner ? 'Recharges 6h after you play it.' : 'One use.'}</Text></View>
             </View>
+            {j.sel!.kind === 'hand' && j.wait[j.sel!.i] ? (
+              <View style={[cta, { backgroundImage: 'none', backgroundColor: '#2a3148', boxShadow: 'none' } as never]}><Text style={[ctaText, { color: '#8792b0' }]}>Recharging · ready in {fmtWait(j.wait[j.sel!.i])}</Text></View>
+            ) : (
             <Pressable accessibilityRole="button" onPress={() => g.confirmJoker()} style={({ pressed }) => [cta, grad('linear-gradient(180deg, #ffd85a, #f0a500)'), { boxShadow: '0 8px 24px #ffbf2e55' }, pressed && { transform: [{ translateY: 1 }] }]}>
               <Text style={[ctaText, { color: '#3a2400' }]}>{j.sel!.kind === 'draft' ? `Take ${info.name}` : `Play ${info.name}`}</Text>
             </Pressable>
+            )}
           </>
         ) : <Text style={font(12, '400', { color: C.muted, textAlign: 'center' })}>Tap a card to read what it does.</Text>}
       </View>
     </Animated.View>
   );
 }
+const fmtWait = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` : `${m}m`);
 const H4 = ({ children }: { children: React.ReactNode }) => <Text style={font(10.5, '800', { letterSpacing: 1.2, textTransform: 'uppercase', color: C.muted, marginTop: 4 })}>{children}</Text>;
 
 /** The event log; music and sound toggles live here during a run (decision 89). */

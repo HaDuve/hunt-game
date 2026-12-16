@@ -5,6 +5,7 @@ import { Pressable, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useGame, useGameObj } from './useGame';
 import { TIPS } from '../game/game';
+import { jokerWait } from '../../../src/survival/sim';
 import { C, TOUCH, font, glass, grad } from './theme';
 import { jglow, pop, rise, spin } from './anim';
 import Svg, { Circle } from 'react-native-svg';
@@ -61,7 +62,8 @@ function Speeds() {
 
 function JokerButton() {
   const g = useGameObj();
-  const j = useGame((x) => ({ n: x.s.jokers.length, draft: !!x.s.draft }));
+  // Ready to play (Burner phone jokers can be recharging).
+  const j = useGame((x) => ({ n: x.s.jokers.filter((k) => !jokerWait(x.s, k)).length, draft: !!x.s.draft }));
   const bg = j.draft ? grad('linear-gradient(180deg, #ffd85a, #f0a500)') : !j.n ? { backgroundColor: 'rgba(255,255,255,.08)', opacity: 0.7 } : grad('linear-gradient(180deg, #7b54d9, #4b2c9c)');
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`Jokers, ${j.n} in hand${j.draft ? ', a new one to pick' : ''}`} onPress={() => g.toggleJokers()}
