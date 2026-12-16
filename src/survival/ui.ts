@@ -190,7 +190,7 @@ function renderHud() {
   put($('me'), 'innerHTML', `<div class="avatar ${r.look}">${LOOK[r.look][0]}</div><small>${LOOK[r.look][1].replace(' (stands out!)', '')}</small>`);
   $('me').classList.toggle('hot', outfitKnown(s));
   $('me').title = outfitKnown(s) ? 'Hunters know this outfit' : 'Hunters don\'t know this outfit';
-  // Night only: how lit you are (decision 96).
+  // Night only: how lit you are (decision 99).
   const lv = nightK(s.t) > 0.25 && !s.travel && !r.hiding && !s.stay ? lightLevel(s) : null;
   put($('lightchip'), 'innerHTML', lv ? `<span>${({ dark: '🌑', shadow: '🌘', lit: '💡', spotlit: '🔦' } as const)[lv]}</span><b>${LIGHT_LABEL[lv]}</b>` : '');
   $('lightchip').className = `lightchip${lv ? ` on ${lv}` : ''}`;
@@ -988,7 +988,7 @@ const TIPS: Record<string, Tip> = {
   joker: { icon: '🃏', title: 'Jokers', text: 'One-shot tricks from your old crew. Play one when it counts: a new one comes with every clue you find.' },
   clue: { icon: '🧩', title: 'Clue', text: `A piece of the way out. Find ${CLUES} and you'll know where the exit is.` },
   exit: { icon: '🚪', title: 'The exit', text: `Your way out opens at ${EXIT_AT}. Be here then.` },
-  dark: { icon: '🌑', title: 'The dark', text: 'Out of the streetlights a hunter has to come much closer to make you out. Keep to the dark; cross the light quickly.' },
+  dark: { icon: '🌑', title: 'The dark', text: 'Out of the streetlights a hunter has to come closer to make you out. Keep to the dark; cross the light quickly.' },
   torch: { icon: '🔦', title: 'Flashlight', text: 'Some hunters carry one tonight. In the beam the dark hides nothing. They shine it where they lost you, into dumpsters and across a pinged block.' },
   lid: { icon: '🗑️', title: 'Under the lid', text: 'You see a slit of street, nothing more. Footsteps nearby show as red ripples at its edge. Tap anywhere to climb out.' },};
 const CELL_TIP: Partial<Record<Cell, string>> = { P: 'park', B: 'bench', b: 'bin', F: 'fountain', C: 'cafe', i: 'shop', c: 'cafeIn', l: 'laundry', y: 'library', z: 'shelter', f: 'fence', T: 'phone', N: 'board', K: 'clothes', G: 'gate', S: 'subway', V: 'van' };
@@ -1322,7 +1322,7 @@ view.cam = tileToCell(s.runner.pos);
 requestAnimationFrame(loop);
 void dist;
 
-// Night sounds (decisions 97, 100): a click when a hunter you can see switches a flashlight on, a sting when a local is about to call.
+// Night sounds (decisions 100, 103): a click when a hunter you can see switches a flashlight on, a sting when a local is about to call.
 let torchesOn = new Set<number>(), warned: unknown = null;
 function nightCues() {
   const r = s.runner;

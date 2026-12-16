@@ -208,7 +208,7 @@ export type Hunter = Mover & {
   name: string; app: Appearance;
   /** Your nemesis (decision 80): named, ranked, and better at what caught you before. */
   nemesis?: { rank: number; traits: Trait[] };
-  /** Night (decisions 96–98): the way they're walking (radians, tile space), whether they carry a flashlight tonight,
+  /** Night (decisions 99–101): the way they're walking (radians, tile space), whether they carry a flashlight tonight,
    *  until when it's switched on, and the last hiding spot they shone it at. */
   heading?: number; torch?: boolean; torchUntil?: number; checked?: number;
 };
@@ -287,9 +287,9 @@ export type SimState = {
   log: LogEntry[];
   chase: { since: number; near: number; why: string[]; lead?: string; doing?: string } | null;
   blackoutUntil: number;
-  /** Which night the flashlights were handed out for (decision 97). */
+  /** Which night the flashlights were handed out for (decision 100). */
   torchNight: number;
-  /** A local about to call the corp (decision 100): who, and when they dial unless you get away. */
+  /** A local about to call the corp (decision 103): who, and when they dial unless you get away. */
   callWarn: { npc: number; d: number; until: number } | null;
   /** Last call to the corp per district (one per real minute at 1×). */
   lastCall: Record<number, number>;
@@ -1232,7 +1232,7 @@ function runNpcs(s: SimState, dt: number) {
     if (s.wanted >= 1 && n.suspiciousUntil > s.t && !n.loyal && n.hostileUntil <= s.t && !runnerHidden(s) && dist(n.pos, r.pos) < 20 && g.lineOfSight(n.pos, r.pos))
       n.hostileUntil = s.t + 60;
     // Hostile people call the corp when they see you (decision 39), and so does anyone wary who catches you
-    // doing something odd (decision 100). They warn you first: get out of sight in time and they don't dial.
+    // doing something odd (decision 103). They warn you first: get out of sight in time and they don't dial.
     const m = mood(s, n);
     const odd = s.t < r.oocUntil && !!r.oocWhat;
     if ((m === 'hostile' || (odd && m === 'suspicious')) && !s.callWarn && !runnerHidden(s) && s.t - n.calledAt > 180
@@ -1245,7 +1245,7 @@ function runNpcs(s: SimState, dt: number) {
   }
   runCallWarn(s);
 }
-/** Locals calling the corp (decision 100): a warning first, then the call unless you broke line of sight or got away. */
+/** Locals calling the corp (decision 103): a warning first, then the call unless you broke line of sight or got away. */
 export const CALL = {
   /** Game minutes between the warning and the call: 2.5 s at 1× (MIN_PER_SEC game minutes a second), shorter at higher speeds in real time. */
   warn: 2.5 * MIN_PER_SEC,
@@ -1277,18 +1277,18 @@ function runCallWarn(s: SimState) {
 }
 const nearestHunter = (s: SimState, p: Pos) => huntersHere(s).sort((a, b) => dist(a.pos, p) - dist(b.pos, p))[0];
 
-// ---------- night: light, flashlights, sweeps (decisions 96–99) ----------
+// ---------- night: light, flashlights, sweeps (decisions 99–102) ----------
 /** How night it is, 0 (day) to 1 (21:00–05:00), fading 19–21 and 05–07. The renderer uses the same curve. */
 export const nightK = (t: number) => { const hr = (t / 60) % 24; return hr >= 21 || hr < 5 ? 1 : hr >= 19 ? (hr - 19) / 2 : hr < 7 ? (7 - hr) / 2 : 0; };
 export const NIGHT = {
   /** Notice range in full darkness at full night, as a share of the normal range. */
-  darkRange: 0.55,
+  darkRange: 0.85,
   /** Light sources: radius in tiles and strength at the centre. */
   lamp: { r: 9, k: 1 }, door: { r: 6, k: 0.7 }, phone: { r: 4, k: 0.55 },
   /** Flashlight beam: half-angle (radians), reach in tiles (normal sight is 40). */
   beam: { half: 0.28, reach: 56 },
   /** Share of hunters carrying a flashlight on a given night. */
-  torchShare: 0.5,
+  torchShare: 0.6,
   /** Minutes a flashlight stays on after each trigger: lost you, checking a hiding spot, sweeping a search area. */
   torchOn: { lost: 15, check: 4, search: 6 },
   /** Chance to shine it at a hiding spot they pass within `checkNear` tiles. */

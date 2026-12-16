@@ -552,7 +552,7 @@ describe('safehouse night (playtest bug: pinged in a daytime safehouse, no reset
   });
 });
 
-describe('night: light and dark (decision 96)', () => {
+describe('night: light and dark (decision 99)', () => {
   it('lamps light their corner, the middle of a block stays dark, and daytime is all light', () => {
     const s = newSim(3);
     calm(s);
@@ -594,7 +594,7 @@ describe('night: light and dark (decision 96)', () => {
   });
 });
 
-describe('night: flashlights and sweeps (decisions 97, 98)', () => {
+describe('night: flashlights and sweeps (decisions 100, 101)', () => {
   const night = (seed: number) => {
     const s = newSim(seed);
     s.t = START + 14 * 60 - 1; // 21:59
@@ -648,7 +648,7 @@ describe('night: flashlights and sweeps (decisions 97, 98)', () => {
   });
 });
 
-describe('locals calling the corp: warning first (decision 100)', () => {
+describe('locals calling the corp: warning first (decision 103)', () => {
   const setup = () => {
     const s = newSim(21);
     calm(s);

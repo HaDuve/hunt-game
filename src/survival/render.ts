@@ -107,7 +107,7 @@ function box(ctx: CanvasRenderingContext2D, v: View, x0: number, y0: number, x1:
 }
 
 /** Windows on a building face between ground corners a→b, `stories` high. */
-/** Set each frame: most windows go dark in a blackout (decision 99). */
+/** Set each frame: most windows go dark in a blackout (decision 102). */
 let blackoutNow = false;
 function windows(ctx: CanvasRenderingContext2D, a: { x: number; y: number }, b: { x: number; y: number }, h: number, stories: number, seed: number, night: boolean, glass: boolean, per = 2) {
   const sh = h / stories;
@@ -919,14 +919,19 @@ function drawGround(ctx: CanvasRenderingContext2D, v: View, d: District) {
   const S2 = toScreen(v, gcache.cam.x, gcache.cam.y);
   ctx.drawImage(gcache.c as unknown as CanvasImageSource, S2.x - v.w / 2 - GM, S2.y - gcache.cy - GM, v.w + 2 * GM, v.h + 2 * GM);
 }
-// ---------- night (decisions 96–101) ----------
+// ---------- night (decisions 99–104) ----------
 let shadeLayer: Layer | null = null;
 /** Dark over everything, with holes under every light and along every beam. Drawn at half resolution into its own layer. */
 function nightShade(ctx: CanvasRenderingContext2D, v: View, s: SimState, k: number, lights: { x: number; y: number; r: number; k: number }[], fans: { x: number; y: number }[][]) {
-  const q = 0.5, w = Math.ceil(v.w * q), h = Math.ceil(v.h * q);
+  const q = 0.34, w = Math.ceil(v.w * q), h = Math.ceil(v.h * q); // soft darkness needs few pixels (decision 74)
   const L = shadeLayer ?? (shadeLayer = makeLayer());
   (L as { isolate?: boolean }).isolate = true;
-  if (L.width !== w || L.height !== h) { L.width = w; L.height = h; }
+  if (L.width !== w || L.height !== h) { L.width = w; L.height = h; shadeSig = ''; }
+  // Battery (decision 74): with no beam in view and the camera still, last frame's darkness is still right.
+  const rc = tileToCell(s.runner.pos), rp = toScreen(v, rc.x, rc.y);
+  const sig = fans.length ? '' : [Math.round(toScreen(v, 0, 0).x), Math.round(toScreen(v, 0, 0).y), v.tw.toFixed(2), k.toFixed(2), blackout(s) ? 1 : 0, lights.length, Math.round(rp.x), Math.round(rp.y), v.w, v.h].join(',');
+  if (sig && sig === shadeSig) { ctx.drawImage(L as unknown as CanvasImageSource, 0, 0, v.w, v.h); return; }
+  shadeSig = sig;
   const c = L.getContext('2d')!;
   c.setTransform(q, 0, 0, q, 0, 0);
   c.globalCompositeOperation = 'source-over';
@@ -949,7 +954,7 @@ function nightShade(ctx: CanvasRenderingContext2D, v: View, s: SimState, k: numb
     c.beginPath(); c.moveTo(f[0].x, f[0].y); for (let i = 1; i < f.length; i++) c.lineTo(f[i].x, f[i].y); c.closePath(); c.fill();
   }
   // You always keep a faint outline of the street around you.
-  const rc = tileToCell(s.runner.pos), rp = toScreen(v, rc.x, rc.y), RR = v.tw * 0.9;
+  const RR = v.tw * 0.9;
   const g2 = c.createRadialGradient(rp.x, rp.y, 0, rp.x, rp.y, RR);
   g2.addColorStop(0, 'rgba(0,0,0,0.35)'); g2.addColorStop(1, 'rgba(0,0,0,0)');
   c.fillStyle = g2; c.beginPath(); c.ellipse(rp.x, rp.y, RR, RR * 0.6, 0, 0, 7); c.fill();
@@ -973,6 +978,7 @@ function beamFan(s: SimState, h: Hunter): { x: number; y: number }[] {
 }
 let beamView: View | null = null;
 let lidLayer: Layer | null = null;
+let shadeSig = '';
 const fanToScreen = (v: View, f: Pos[]) => f.map((p) => { const c = tileToCell(p); return toScreen(v, c.x, c.y); });
 /** The beam itself: a cool white cone over the dark, brightest at the lamp, and a glare when it's on you. */
 function drawBeam(ctx: CanvasRenderingContext2D, v: View, s: SimState, h: Hunter, fan: Pos[], onYou: boolean, now: number) {
@@ -1079,7 +1085,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   const nightK = nightOf(s.t);
   const night = nightK > 0.5;
   blackoutNow = blackout(s);
-  // Hiding in a dumpster (decision 101): only a slit of view from under the lid; the rest is a grey, still map.
+  // Hiding in a dumpster (decision 104): only a slit of view from under the lid; the rest is a grey, still map.
   const lid = s.runner.hiding && !s.travel ? lidView(s, now) : null;
   const inLid = (p: Pos) => !lid || lid.has(p);
   ctx.fillStyle = '#1b1f27';
@@ -1110,7 +1116,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       if (lid && LID_HIDES.has(t) && !lid.has({ x: (x + 0.5) * SCALE, y: (y + 0.5) * SCALE })) continue;
       cellSprites(ctx, v, d, x, y, t, night, now, sprites);
     }
-  // Lamps, lit doorways and phone booths throw pools of light on the ground (the same sources the rules use, decision 96).
+  // Lamps, lit doorways and phone booths throw pools of light on the ground (the same sources the rules use, decision 99).
   const lights = nightK > 0 && !blackoutNow ? districtLight(s.d).sources : [];
   if (lights.length) {
     ctx.save();
@@ -1225,7 +1231,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     });
   }
   for (const k of [...inViewSince.keys()]) if (!stillInView.has(k)) inViewSince.delete(k);
-  // A local about to call you in (decision 100): a phone over their head and a ring running out.
+  // A local about to call you in (decision 103): a phone over their head and a ring running out.
   const cw = s.callWarn;
   if (cw && cw.d === s.d && s.npcs[cw.npc] && seen(s.npcs[cw.npc].pos) && inLid(s.npcs[cw.npc].pos)) {
     const n = s.npcs[cw.npc], left = Math.max(0, Math.min(1, (cw.until - s.t) / CALL.warn));
@@ -1309,7 +1315,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   sprites.sort((a, b) => a.depth - b.depth);
   for (const sp of sprites) sp.draw();
 
-  // Night: darkness everywhere except under the lights and in flashlight beams (decisions 96, 97).
+  // Night: darkness everywhere except under the lights and in flashlight beams (decisions 99, 100).
   const beams = nightK > 0 ? huntersHere(s).filter((h) => torchOn(s, h) && (seen(h.pos) || Math.hypot(h.pos.x - r.pos.x, h.pos.y - r.pos.y) < 70)).map((h) => ({ h, fan: beamFan(s, h) })) : [];
   if (nightK > 0) nightShade(ctx, v, s, nightK, lights, [...beams.map((b) => fanToScreen(v, b.fan)), ...(lid ? [lid.fan(v)] : [])]);
   else if (blackoutNow) { ctx.fillStyle = 'rgba(4,6,18,0.45)'; ctx.fillRect(0, 0, v.w, v.h); }

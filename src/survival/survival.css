@@ -590,7 +590,7 @@ footer.dock { padding: 8px; gap: 7px; border-radius: 20px; }
 .sndrow button { border: 0; width: 34px; height: 34px; border-radius: 10px; background: rgba(255, 255, 255, .08); color: #fff; font-size: 16px; cursor: pointer; }
 .sndrow button.off { opacity: .45; }
 
-/* Night: how lit you are (decision 96). */
+/* Night: how lit you are (decision 99). */
 .lightchip { display: none; }
 .lightchip.on { display: flex; align-items: center; gap: 3px; height: 22px; padding: 0 7px; border-radius: 11px; flex: none; align-self: center; font-size: 10px; }
 .lightchip b { font: 800 10px system-ui; white-space: nowrap; }

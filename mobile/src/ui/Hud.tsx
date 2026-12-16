@@ -63,7 +63,7 @@ export function Needs() {
       const left = since !== null ? Math.max(0, LETHAL[k] - (s.t - since)) : 0;
       return { v, empty: since !== null, timer: since !== null ? `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}` : '' };
     };
-    // How lit you are, at night only (decision 96): what a hunter's eyes have to work with.
+    // How lit you are, at night only (decision 99): what a hunter's eyes have to work with.
     const light: LightLevel | null = nightK(s.t) > 0.25 && !s.travel && !r.hiding && !s.stay ? lightLevel(s) : null;
     return { look: r.look, known: outfitKnown(s), light, needs: [['💧', one('thirst')], ['🍔', one('hunger')], ['😴', one('energy')]] as const };
   });

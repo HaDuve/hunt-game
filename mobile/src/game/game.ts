@@ -67,7 +67,7 @@ export const TIPS: Record<string, Tip> = {
   joker: { icon: '🃏', title: 'Jokers', text: 'One-shot tricks from your old crew. Play one when it counts: a new one comes with every clue you find.' },
   clue: { icon: '🧩', title: 'Clue', text: `A piece of the way out. Find ${CLUES} and you'll know where the exit is.` },
   exit: { icon: '🚪', title: 'The exit', text: `Your way out opens at ${EXIT_AT}. Be here then.` },
-  dark: { icon: '🌑', title: 'The dark', text: 'Out of the streetlights a hunter has to come much closer to make you out. Keep to the dark; cross the light quickly.' },
+  dark: { icon: '🌑', title: 'The dark', text: 'Out of the streetlights a hunter has to come closer to make you out. Keep to the dark; cross the light quickly.' },
   torch: { icon: '🔦', title: 'Flashlight', text: 'Some hunters carry one tonight. In the beam the dark hides nothing. They shine it where they lost you, into dumpsters and across a pinged block.' },
   lid: { icon: '🗑️', title: 'Under the lid', text: "You see a slit of street, nothing more. Footsteps nearby show as red ripples at its edge. Tap anywhere to climb out." },
 };
@@ -570,7 +570,7 @@ export class Game {
     const vis = g.fov(r.pos);
     const onScreen = (p: Pos) => { const c = tileToCell(p), q = toScreen(view, c.x, c.y); return q.x > 30 && q.x < view.w - 30 && q.y > view.top + 30 && q.y < view.bottom - 20; };
     const visible = (p: Pos) => vis.has(g.key({ x: Math.round(p.x), y: Math.round(p.y) })) && onScreen(p);
-    // Night (decisions 96, 97, 101).
+    // Night (decisions 99, 100, 104).
     if (want('lid') && r.hiding && !s.travel) return { key: 'lid', at: () => s.runner.pos };
     if (want('torch')) { const h = huntersHere(s).find((x) => torchOn(s, x) && visible(x.pos)); if (h) return { key: 'torch', at: () => h.pos }; }
     if (want('dark') && nightK(s.t) > 0.6 && !r.hiding && !r.sleep && !s.travel && !s.stay) return { key: 'dark', at: () => s.runner.pos };

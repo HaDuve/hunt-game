@@ -95,7 +95,7 @@ function hideSpot(s: SimState, m: Mind): Pos {
     // Run away from them, not past them.
     const r = s.runner.pos;
     const away = hs.every((h) => (p.x - r.x) * (h.x - r.x) + (p.y - r.y) * (h.y - r.y) < 0);
-    // At night, players head for the dark (decision 96).
+    // At night, players head for the dark (decision 99).
     const dark = nk > 0 ? 25 * nk * (1 - light[Math.floor(p.y) * W + Math.floor(p.x)]) : 0;
     const sc = dh - (hs.some((h) => grid(s).lineOfSight(h, p)) ? 30 : 0) + (away ? 40 : 0) - dist(p, s.runner.pos) * 0.2 + dark;
     if (sc > score) { score = sc; best = p; }

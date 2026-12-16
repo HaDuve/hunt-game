@@ -5,7 +5,7 @@ import { CALL, DAY, MOB, NIGHT, RADIO, START, SURVIVE_DAYS } from '../src/surviv
 // Tuning: MOB='{"chance":0.2}' RADIO='{"ring":18}' override decision 95's knobs for this run.
 Object.assign(MOB, JSON.parse(process.env.MOB ?? '{}'));
 Object.assign(RADIO, JSON.parse(process.env.RADIO ?? '{}'));
-// NIGHT='{"darkRange":0.7}' CALL='{"warn":10}' override decisions 96–100.
+// NIGHT='{"darkRange":0.7}' CALL='{"warn":10}' override decisions 99–103.
 Object.assign(NIGHT, JSON.parse(process.env.NIGHT ?? '{}'));
 Object.assign(CALL, JSON.parse(process.env.CALL ?? '{}'));
 import { KINDS } from '../src/survival/city';
@@ -34,7 +34,7 @@ for (let d = 1; d <= SURVIVE_DAYS; d++) {
   const chase = alive.reduce((a, r) => a + (r.chaseMin[d - 1] ?? 0), 0) / Math.max(1, alive.length) / 60;
   console.log(`day ${d}: started ${start}, got through ${survived} (${pct(survived / Math.max(1, start))}) · chase ${chase.toFixed(1)}h`);
 }
-// Nights (decision 96): alive at 19:00 → still alive at 07:00.
+// Nights (decision 99): alive at 19:00 → still alive at 07:00.
 const aliveAt = (r: RunStats, t: number) => r.result === 'win' || START + r.minutes > t;
 const nights: string[] = [];
 for (let k = 0; k < SURVIVE_DAYS; k++) {
