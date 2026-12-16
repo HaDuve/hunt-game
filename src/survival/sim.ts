@@ -265,7 +265,8 @@ export type SimState = {
   stay: { npc: number | null; door: Pos; house: Pos; since: number } | null;
   /** Walking home with someone who offered their couch. */
   /** Walking to a couch: a host's (npc) or a safehouse (npc null). */
-  escort: { npc: number | null; at: Pos; since: number } | null;
+  /** Walking somewhere with someone (or alone to the safehouse): their couch, or their parked car when `lift` names where they'll drive you. */
+  escort: { npc: number | null; at: Pos; since: number; lift?: number } | null;
   restockDay: number;
   /** Case file for the debrief; `chase` tracks the current chase (closest a hunter got, in tiles). */
   log: LogEntry[];
@@ -488,7 +489,7 @@ export function queue(s: SimState, a: Action) {
   if (s.travel || s.result) return;
   if (r.sleep) wake(s, 'You got up.');
   if (r.hiding) { r.hiding = false; toast(s, 'You climb out of the dumpster.'); }
-  if (s.escort) { toast(s, s.escort.npc === null ? 'You head off elsewhere. The safehouse is gone.' : 'You head off on your own. The couch offer is off.'); s.escort = null; }
+  if (s.escort) { toast(s, s.escort.lift !== undefined ? 'You head off on your own. The lift is off.' : s.escort.npc === null ? 'You head off elsewhere. The safehouse is gone.' : 'You head off on your own. The couch offer is off.'); s.escort = null; }
   r.queue = [a];
   r.current = null;
   r.path = [];
@@ -641,14 +642,14 @@ function spottedWhy(s: SimState): string[] {
   if (s.wanted >= 1) w.push(`already wanted ${'★'.repeat(s.wanted)}`);
   const empty = (Object.keys(r.needs) as Need[]).filter((k) => r.needs[k] <= 0);
   if (empty.length) w.push(`running on empty (${empty.map((k) => ({ thirst: 'thirst', hunger: 'hunger', energy: 'sleep' }[k])).join(', ')})`);
-  if (s.escort) w.push('walking to a couch');
+  if (s.escort) w.push(s.escort.lift !== undefined ? 'walking to a car' : 'walking to a couch');
   if (!w.length) w.push('just unlucky: they got close');
   return w;
 }
 /** What you're up to right now, in words (for the debrief). */
 function doingNow(s: SimState): string {
   const r = s.runner, a = r.current?.action ?? r.queue[0];
-  if (s.escort) return 'walking to a couch';
+  if (s.escort) return s.escort.lift !== undefined ? 'walking to a car' : 'walking to a couch';
   if (r.sleep) return r.sleep.quality === 'couch' ? 'asleep indoors' : 'asleep out in the open';
   if (r.hiding) return 'hiding in a dumpster';
   if (r.current && a && a.kind !== 'walk') return VERB_LABEL[a.verb].toLowerCase();
@@ -952,9 +953,25 @@ function finish(s: SimState, a: Action) {
     toast(s, `${icon} "Come on, it's this way." Walk with them: hunters notice you less, but if one spots you the couch is off.`, n.pos, { kind: 'npc', id: n.id }, "Come on, it's this way.");
   }
   if (a.verb === 'lift' && a.dest !== undefined) {
-    toast(s, `${icon} "Hop in."`, n.pos, { kind: 'npc', id: n.id }, 'Hop in!');
-    depart(s, 'lift', a.dest, n);
+    // Their car is parked a block or two away: walk there together, then drive off from it (playtest feedback).
+    const car = parkedCar(s, r.pos);
+    s.escort = { npc: n.id, at: car, since: s.t, lift: a.dest };
+    const g = grid(s);
+    goTo(g, n, car);
+    goTo(g, r, car);
+    toast(s, `${icon} "Sure. My car's just round the corner."`, n.pos, { kind: 'npc', id: n.id }, "My car's round the corner.");
   }
+}
+
+/** A street spot one or two blocks away where a friend left their car. */
+export function parkedCar(s: SimState, from: Pos): Pos {
+  const g = grid(s), here = cellOf(from);
+  const blocks = (p: Pos) => { const c = cellOf(p); return (Math.abs(c.x - here.x) + Math.abs(c.y - here.y)) / 3; };
+  const fronts = g.spots('H').map((h) => g.nearestWalkable(h)).filter((p) => g.walkable({ x: Math.round(p.x), y: Math.round(p.y) }));
+  const ring = fronts.filter((p) => blocks(p) >= 1 && blocks(p) <= 2 && g.path(from, p).length > 0);
+  if (ring.length) return pick(s, ring);
+  const near = fronts.filter((p) => dist(p, from) >= 4).sort((a, b) => dist(a, from) - dist(b, from));
+  return near[0] ?? g.nearestWalkable(from);
 }
 
 function runRunner(s: SimState, dt: number) {
@@ -963,8 +980,18 @@ function runRunner(s: SimState, dt: number) {
   if (s.escort && !r.current) {
     const e = s.escort;
     const cab = s.t - e.since >= ESCORT_MAX;
-    if (cab && e.npc !== null) { const host = s.npcs[e.npc]; host.pos = { ...e.at }; host.path = []; r.pos = { ...e.at }; toast(s, '🚕 "Too far to walk. Let\'s grab a cab."'); }
-    if (dist(r.pos, e.at) <= 3) {
+    if (cab && e.lift !== undefined && e.npc !== null) { s.npcs[e.npc].pos = { ...e.at }; s.npcs[e.npc].path = []; r.pos = { ...e.at }; }
+    else if (cab && e.npc !== null) { const host = s.npcs[e.npc]; host.pos = { ...e.at }; host.path = []; r.pos = { ...e.at }; toast(s, '🚕 "Too far to walk. Let\'s grab a cab."'); }
+    if (e.lift !== undefined && dist(r.pos, e.at) <= 1.5) {
+      // At the car: get in and go.
+      const driver = e.npc !== null ? s.npcs[e.npc] : undefined;
+      if (driver) { driver.pos = { ...e.at }; driver.path = []; }
+      s.escort = null; r.path = []; r.queue = [];
+      if (driver) toast(s, '🚗 "Hop in."', driver.pos, { kind: 'npc', id: driver.id }, 'Hop in!');
+      depart(s, 'lift', e.lift, driver);
+      return;
+    }
+    if (e.lift === undefined && dist(r.pos, e.at) <= 3) {
       // Both go in through their front door; the house is the building next to it.
       const hc = cellOf(e.at), rows = g.rows;
       const house = [[0, -1], [-1, 0], [1, 0], [0, 1]].map(([dx, dy]) => ({ x: hc.x + dx, y: hc.y + dy })).find((c) => rows[c.y]?.[c.x] === '#') ?? hc;
@@ -1132,7 +1159,7 @@ function runHunters(s: SimState, dt: number) {
         toast(s, `🚨 You've been spotted! Wanted ${'★'.repeat(s.wanted)}`, h.pos, { kind: 'hunter', id: h.id }, 'There you are!');
         // Whatever you were doing is over: chats end, you're on the run.
         if (s.talk) endTalk(s);
-        if (s.escort) { toast(s, s.escort.npc === null ? '🚨 Spotted on the way! The safehouse is burned. Run!' : '🚨 Spotted on the way! The couch is off. Run!'); s.escort = null; r.path = []; }
+        if (s.escort) { toast(s, s.escort.lift !== undefined ? '🚨 Spotted on the way! No time for the car. Run!' : s.escort.npc === null ? '🚨 Spotted on the way! The safehouse is burned. Run!' : '🚨 Spotted on the way! The couch is off. Run!'); s.escort = null; r.path = []; }
         s.spotted = { hunter: h.id, t: s.t };
         const why = spottedWhy(s), lead = h.lead ?? undefined, doing = doingNow(s);
         s.chase = { since: s.t, near: d, why, lead, doing };

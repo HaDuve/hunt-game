@@ -592,6 +592,22 @@ function van(ctx: CanvasRenderingContext2D, v: View, x: number, y: number, now: 
   for (const u of [0.15, 0.55]) { const p = toScreen(v, x + u, y + 0.35); ctx.beginPath(); ctx.ellipse(p.x, p.y, v.tw * 0.04, v.tw * 0.03, 0, 0, 7); ctx.fill(); }
   void now;
 }
+const CAR_PAINT: [string, string, string][] = [['#d9534f', '#b8403c', '#9c3431'], ['#3f7fd9', '#3369b5', '#285693'], ['#e9e9ec', '#cfcfd4', '#b4b4bb'], ['#2f3540', '#262b34', '#1d2128'], ['#e8b23a', '#c9962c', '#a87b22']];
+/** A small hatchback, 0.72 × 0.4 cells, headlights blinking while it waits for you. */
+function parkedCar(ctx: CanvasRenderingContext2D, v: View, x: number, y: number, paint: [string, string, string], now: number) {
+  const sh = v.tw * 0.2;
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  const s0 = toScreen(v, x - 0.04, y + 0.44), s1 = toScreen(v, x + 0.76, y + 0.44);
+  ctx.beginPath(); ctx.ellipse((s0.x + s1.x) / 2, (s0.y + s1.y) / 2 - v.tw * 0.02, Math.abs(s1.x - s0.x) / 2 + v.tw * 0.04, v.tw * 0.06, 0, 0, 7); ctx.fill();
+  box(ctx, v, x, y, x + 0.72, y + 0.4, sh * 0.42, paint[0], paint[1], paint[2], { base: sh * 0.1 });
+  box(ctx, v, x + 0.16, y + 0.03, x + 0.52, y + 0.37, sh * 0.32, paint[0], '#9fc7e8', '#7fb0d8', { base: sh * 0.52 });
+  ctx.fillStyle = '#16181d';
+  for (const u of [0.14, 0.58]) { const p = toScreen(v, x + u, y + 0.4); ctx.beginPath(); ctx.ellipse(p.x, p.y - sh * 0.1, v.tw * 0.045, v.tw * 0.035, 0, 0, 7); ctx.fill(); }
+  const on = Math.floor(now / 500) % 2 === 0;
+  ctx.fillStyle = on ? '#fff3b0' : '#8a8466';
+  const hl = toScreen(v, x + 0.72, y + 0.3);
+  ctx.beginPath(); ctx.arc(hl.x, hl.y - sh * 0.3, v.tw * 0.022, 0, 7); ctx.fill();
+}
 function lamp(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: number }, night: boolean) {
   const h = v.tw * 0.55;
   ctx.strokeStyle = '#3a3f48'; ctx.lineWidth = 2;
@@ -952,6 +968,15 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   const overlays: (() => void)[] = [];
   drawnNpcs.length = 0;
   const stillInView = new Set<string>();
+  // A friend's car, parked where you're both walking to (lift).
+  if (s.escort?.lift !== undefined) {
+    const cc = tileToCell(s.escort.at), host = s.escort.npc !== null ? s.npcs[s.escort.npc] : null;
+    sprites.push({ depth: cc.x + cc.y + 0.2, draw: () => {
+      parkedCar(ctx, v, cc.x - 0.36, cc.y - 0.2, CAR_PAINT[hash(host?.id ?? 0, s.d, 7) % CAR_PAINT.length], now);
+      const p = toScreen(v, cc.x, cc.y);
+      overlays.push(() => badge(ctx, p.x, p.y - v.tw * 0.42, '🚗', 7 * scale, 'rgba(255,255,255,0.92)'));
+    } });
+  }
   if (s.stay) {
     const st = s.stay, host = st.npc === null ? null : s.npcs[st.npc], hx = st.house.x, hy = st.house.y;
     sprites.push({ depth: hx + hy + 1.6, draw: () => livingRoom(ctx, v, s, hx, hy, host, now) });

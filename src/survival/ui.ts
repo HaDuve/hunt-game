@@ -189,12 +189,12 @@ function renderHud() {
     doing.dataset.sig = sig;
     doing.innerHTML = '';
     const label = s.travel ? `Travelling to ${CITY[s.travel.to].name}`
-      : s.escort && !a ? (s.escort.npc === null ? 'Heading to the safehouse (stay unseen)' : 'Walking to their place (keep up!)')
+      : s.escort && !a ? (s.escort.lift !== undefined ? 'Walking to their car (keep up!)' : s.escort.npc === null ? 'Heading to the safehouse (stay unseen)' : 'Walking to their place (keep up!)')
       : r.hiding && !a ? 'Hiding in a dumpster'
       : r.sleep ? (r.sleep.quality === 'couch' ? 'Sleeping on a couch' : 'Sleeping rough')
       : !a ? hint()
       : a.kind === 'walk' ? 'Walking' : a.kind === 'npc' ? `${VERB_LABEL[a.verb]} (${s.npcs[a.npc]?.role ?? ''})` : (a as SpotOption).label ?? VERB_LABEL[a.verb];
-    const icon = s.travel ? '🧭' : s.escort && !a ? (s.escort.npc === null ? '🏠' : '🛋️') : r.hiding && !a ? '🫣' : r.sleep ? '💤' : !a ? '👆' : a.kind === 'walk' ? '👣' : VERB_ICON[a.verb];
+    const icon = s.travel ? '🧭' : s.escort && !a ? (s.escort.lift !== undefined ? '🚗' : s.escort.npc === null ? '🏠' : '🛋️') : r.hiding && !a ? '🫣' : r.sleep ? '💤' : !a ? '👆' : a.kind === 'walk' ? '👣' : VERB_ICON[a.verb];
     doing.innerHTML = `<span class="di">${icon}</span><span class="dl">${label}</span>`;
     doing.classList.toggle('idle', !a && !r.sleep && !r.hiding && !s.travel);
     if ((a || r.sleep || r.hiding) && !s.travel) {

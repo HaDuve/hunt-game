@@ -297,12 +297,12 @@ export class Game {
   doing(): { icon: string; label: string; idle: boolean; stoppable: boolean } {
     const s = this.s, r = s.runner, a = r.queue[0];
     const label = s.travel ? `Travelling to ${CITY[s.travel.to].name}`
-      : s.escort && !a ? (s.escort.npc === null ? 'Heading to the safehouse (stay unseen)' : 'Walking to their place (keep up!)')
+      : s.escort && !a ? (s.escort.lift !== undefined ? 'Walking to their car (keep up!)' : s.escort.npc === null ? 'Heading to the safehouse (stay unseen)' : 'Walking to their place (keep up!)')
         : r.hiding && !a ? 'Hiding in a dumpster'
           : r.sleep ? (r.sleep.quality === 'couch' ? 'Sleeping on a couch' : 'Sleeping rough')
             : !a ? this.hint()
               : a.kind === 'walk' ? 'Walking' : a.kind === 'npc' ? `${VERB_LABEL[a.verb]} (${s.npcs[a.npc]?.role ?? ''})` : (a as SpotOption).label ?? VERB_LABEL[a.verb];
-    const icon = s.travel ? '🧭' : s.escort && !a ? (s.escort.npc === null ? '🏠' : '🛋️') : r.hiding && !a ? '🫣' : r.sleep ? '💤' : !a ? '👆' : a.kind === 'walk' ? '👣' : VERB_ICON[a.verb];
+    const icon = s.travel ? '🧭' : s.escort && !a ? (s.escort.lift !== undefined ? '🚗' : s.escort.npc === null ? '🏠' : '🛋️') : r.hiding && !a ? '🫣' : r.sleep ? '💤' : !a ? '👆' : a.kind === 'walk' ? '👣' : VERB_ICON[a.verb];
     return { icon, label, idle: !a && !r.sleep && !r.hiding && !s.travel, stoppable: !!(a || r.sleep || r.hiding) && !s.travel };
   }
 
@@ -940,7 +940,7 @@ export class Game {
     };
     if (o.kind === 'bed' && s.escort) {
       const e = s.escort, ec = tileToCell(e.at);
-      ring(toScreen(view, ec.x, ec.y), '#ffd646', e.npc === null ? '🏠 SAFEHOUSE' : `🛋️ ${s.npcs[e.npc]?.name ?? 'Their'}'s place`.toUpperCase(), 7);
+      ring(toScreen(view, ec.x, ec.y), '#ffd646', e.lift !== undefined ? `🚗 ${s.npcs[e.npc ?? 0]?.name ?? 'Their'}'s car → ${CITY[e.lift].name}`.toUpperCase() : e.npc === null ? '🏠 SAFEHOUSE' : `🛋️ ${s.npcs[e.npc]?.name ?? 'Their'}'s place`.toUpperCase(), 7);
     }
     if (o.kind !== 'bed' || revealing(s)) huntersHere(s).forEach((h, i) => {
       const c = tileToCell(h.pos);

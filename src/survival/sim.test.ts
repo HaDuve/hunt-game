@@ -332,6 +332,26 @@ describe('survival sim', () => {
     expect(s.runner.sleep?.quality).toBe('couch');
   });
 
+  it('a lift means walking to their parked car together, then driving off from there', () => {
+    const s = newSim(21);
+    calm(s);
+    const g = CITY[0].grid;
+    s.t = START + 4 * 60; // 12:00
+    const n = s.npcs[2];
+    n.loyal = true;
+    n.pos = g.nearestWalkable({ x: s.runner.pos.x + 3, y: s.runner.pos.y }); n.path = [];
+    s.talk = { npc: n.id, patience: 99, last: s.t };
+    const to = CITY.find((c) => c.id !== s.d)!.id;
+    queue(s, { kind: 'npc', npc: n.id, verb: 'lift', dest: to });
+    run(s, 8);
+    expect(s.escort?.lift).toBe(to);
+    expect(s.travel).toBeFalsy();
+    const car = { ...s.escort!.at };
+    expect(dist(car, s.runner.pos)).toBeGreaterThan(2);
+    for (let i = 0; i < 160 && s.escort; i++) run(s, 1);
+    expect(s.travel?.mode).toBe('lift');
+    expect(dist(s.runner.pos, car)).toBeLessThan(2);
+  });
   it('people only share what they have; a couch means walking home together, then a full reset by morning', () => {
     const s = newSim(21);
     calm(s);
