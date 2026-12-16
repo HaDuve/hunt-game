@@ -49,4 +49,8 @@ export const alarmShake = run({ '0%': { transform: [{ translateX: 0 }, { transla
 export const sweep = run({ '0%': { transform: [{ translateX: '-100%' }] }, '60%': { transform: [{ translateX: '100%' }] }, '100%': { transform: [{ translateX: '100%' }] } }, 2600, { delay: 1500, ease: 'ease-in-out', count: 'infinite', fill: 'none' });
 export const flicker = run({ '0%': { opacity: 1 }, '47%': { opacity: 1 }, '48%': { opacity: 0.4 }, '49%': { opacity: 1 }, '72%': { opacity: 0.7 }, '73%': { opacity: 1 }, '100%': { opacity: 1 } }, 6000, { ease: 'linear', count: 'infinite', fill: 'none' });
 /** The end screen's art drifts in from the right and settles (decision 92). */
+/** A slow float for the end screen's figure, forever. */
+export const drift = run({ '0%': { transform: [{ translateY: 0 }] }, '100%': { transform: [{ translateY: -10 }] } }, 5200, { ease: 'ease-in-out', count: 'infinite', dir: 'alternate', fill: 'none' });
+/** The target box around the figure's head: locks in from a wider frame. */
+export const lockOn = run({ '0%': { opacity: 0, transform: [{ scale: 1.6 }] }, '60%': { opacity: 1, transform: [{ scale: 0.96 }] }, '100%': { opacity: 1, transform: [{ scale: 1 }] } }, 700, { delay: 1300, ease: EASE_SNAP });
 export const artIn = run({ from: { opacity: 0, transform: [{ translateX: 40 }, { scale: 1.06 }] }, to: { opacity: 1, transform: [{ translateX: 0 }, { scale: 1 }] } }, 1600, { delay: 350, ease: EASE_SNAP });
