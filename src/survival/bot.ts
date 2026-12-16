@@ -95,7 +95,7 @@ function hideSpot(s: SimState, m: Mind): Pos {
     // Run away from them, not past them.
     const r = s.runner.pos;
     const away = hs.every((h) => (p.x - r.x) * (h.x - r.x) + (p.y - r.y) * (h.y - r.y) < 0);
-    // At night, players head for the dark (decision 99).
+    // At night, players head for the dark (decision 105).
     const dark = nk > 0 ? 25 * nk * (1 - light[Math.floor(p.y) * W + Math.floor(p.x)]) : 0;
     const sc = dh - (hs.some((h) => grid(s).lineOfSight(h, p)) ? 30 : 0) + (away ? 40 : 0) - dist(p, s.runner.pos) * 0.2 + dark;
     if (sc > score) { score = sc; best = p; }
@@ -384,7 +384,7 @@ function loop(s: SimState, m: Mind, stats: RunStats, end: number, onTick?: (s: S
   }
 }
 
-/** Joker-by-day lift (decision 99): play normally to the start of each day and keep a copy of the run there. */
+/** Joker-by-day lift (decision 105): play normally to the start of each day and keep a copy of the run there. */
 export type Snap = { s: SimState; m: Mind };
 export function snapshots(seed: number, days: number[]): Map<number, Snap> {
   const out = new Map<number, Snap>();

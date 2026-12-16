@@ -142,7 +142,7 @@ export const handSize = (s: SimState) => (s.perks?.includes('pockets') ? 4 : HAN
 export const PERK_TUNING = { fedMinutes: 120, jokerRecharge: 360 };
 export const JOKER_TIME = { reveal: 60, blackout: 45, smokeBlind: 2, decoyCalm: 30, scanReveal: 20 };
 /**
- * Jokers keep their worth as the days get harder (decision 99): from day 3 on, the timed ones
+ * Jokers keep their worth as the days get harder (decision 105): from day 3 on, the timed ones
  * (radio tap, decoy calm, smoke blindness, the tracer's radio sweep) last `perDay` longer per day.
  */
 export const JOKER_SCALE = { perDay: 0 };

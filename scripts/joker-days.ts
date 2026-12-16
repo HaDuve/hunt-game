@@ -1,4 +1,4 @@
-// Joker lift by day (decision 99): npx vite-node scripts/joker-days.ts [runs] [seedBase]
+// Joker lift by day (decision 105): npx vite-node scripts/joker-days.ts [runs] [seedBase]
 // For each run, copy the game at the start of days 2, 3 and 4 (played with no jokers), then play that one day
 // again from the same copy holding each joker, and with none. Lift = survival with the joker minus without.
 import { playDay, snapshots } from '../src/survival/bot';
