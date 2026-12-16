@@ -5,7 +5,7 @@ import { CITY, ROADS, kindOf, KINDS } from './city';
 import { Appearance, HAIR_LEN, HAIR_NAME, Meta, PERKS, PerkKey, RANKS, Reward, RunSetup, Settled, TRAITS, Trait, claim, parseMeta, planRun, offerTitle, rewardInfo, settle } from './meta';
 import { Cell, Pos, SCALE, centre, dist, roomAt } from './world';
 import {
-  CLUES, LETHAL, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, TRAVEL_MIN, VERB_LABEL,
+  CLUES, LETHAL, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, EXIT_AT, TRAVEL_MIN, VERB_LABEL,
   Action, Need, NpcVerb, SimState, SpotOption,
   dayOf, handSize, JOKER_INFO, Joker, PING, TIERS, pickJoker, useJoker, cancel, clock, cluesIn, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, queue, spotsNear, tick,
 } from './sim';
@@ -217,8 +217,8 @@ function hint(): string {
   if ((h >= 21 || h < 6) && r.needs.energy < 60) return 'Late: a 🛏️ shelter bed, a 🪑 bench, or ask a 🙂 person for a couch';
   if (r.clues < CLUES && cluesIn(s, s.d)) return 'Word is a 🧩 clue is close by. Search around';
   if (r.clues < CLUES) return 'Nothing to find here. The 🗺️ map knows the rumours';
-  if (s.exit.d !== s.d) return `Head to ${CITY[s.exit.d].name}: the exit is there`;
-  return exitOpen(s) ? 'The 🚪 exit is open. Go!' : `Hold out until day ${SURVIVE_DAYS + 1}, then take the 🚪 exit`;
+  if (s.exit.d !== s.d) return `Head to ${CITY[s.exit.d].name}: the exit opens there at ${EXIT_AT}`;
+  return exitOpen(s) ? 'The 🚪 exit is open. Go!' : `Hold out: the 🚪 exit opens at ${EXIT_AT}`;
 }
 
 // ---------- jokers ----------
@@ -976,7 +976,7 @@ const TIPS: Record<string, Tip> = {
   ping: { icon: '📡', title: 'Ping incoming', text: `Every ${PING.every / 60}h, sooner when you're wanted, the corp traces your signal and the nearest two hunters come to search. Get clear, get under a roof where the trace is vaguer, or plant a 🎭 decoy.` },
   joker: { icon: '🃏', title: 'Jokers', text: 'One-shot tricks from your old crew. Play one when it counts: a new one comes with every clue you find.' },
   clue: { icon: '🧩', title: 'Clue', text: `A piece of the way out. Find ${CLUES} and you'll know where the exit is.` },
-  exit: { icon: '🚪', title: 'The exit', text: `Your way out opens on day ${SURVIVE_DAYS + 1}. Be here then.` },};
+  exit: { icon: '🚪', title: 'The exit', text: `Your way out opens at ${EXIT_AT}. Be here then.` },};
 const CELL_TIP: Partial<Record<Cell, string>> = { P: 'park', B: 'bench', b: 'bin', F: 'fountain', C: 'cafe', i: 'shop', c: 'cafeIn', l: 'laundry', y: 'library', z: 'shelter', f: 'fence', T: 'phone', N: 'board', K: 'clothes', G: 'gate', S: 'subway', V: 'van' };
 /** Tip priority: 1 what can end your run, 2 what keeps you alive, 3 tricks and shortcuts. */
 const TIP_TIER: Record<string, 1 | 2 | 3> = {
@@ -1192,7 +1192,7 @@ function director(now: number) {
   // A new day: letterbox, heartbeat, the day count.
   if (day > o.day) {
     const left = SURVIVE_DAYS + 1 - day;
-    beat('day', `Survived day ${day - 1}`, `DAY ${day}`, left > 0 ? `${left} more ${left === 1 ? 'day' : 'days'} until the exit opens` : 'The exit is open. Get out.');
+    beat('day', `Survived day ${day - 1}`, `DAY ${day}`, left > 0 ? left === 1 ? `The exit opens tomorrow at 08:00` : `The exit opens at ${EXIT_AT}` : 'The exit is open. Get out.');
     sfx.heartbeat(); sfx.boom(0.5);
   }
   if (p.clues > o.clues) {

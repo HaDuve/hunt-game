@@ -318,6 +318,8 @@ function step(m: Mover, speed: number, dt: number) {
 const goTo = (g: Grid, m: Mover, to: Pos) => { m.path = g.path(m.pos, g.nearestWalkable(to)); if (!m.path.length) m.progress = 0; };
 
 export const exitOpen = (s: SimState) => s.t >= START + SURVIVE_DAYS * DAY;
+/** When the exit opens, as players read it. */
+export const EXIT_AT = `08:00 on day ${SURVIVE_DAYS + 1}`;
 export const runnerHidden = (s: SimState) => s.runner.sleep?.quality === 'couch' || s.runner.hiding || !!s.travel;
 export const outOfCharacter = (s: SimState) => s.runner.look === 'hacker' || s.t < s.runner.oocUntil;
 /** Speed multiplier from needs at zero. */
@@ -761,7 +763,7 @@ function finish(s: SimState, a: Action) {
         s.clues.splice(i, 1);
         r.clues++;
         note(s, 'clue', `Clue ${r.clues}/${CLUES} found`);
-        toast(s, r.clues >= CLUES ? `🧩 All clues! The exit is in ${CITY[s.exit.d].name}.` : `🧩 Clue ${r.clues}/${CLUES}`);
+        toast(s, r.clues >= CLUES ? `🧩 All clues! The exit is in ${CITY[s.exit.d].name}. It opens at ${EXIT_AT}.` : `🧩 Clue ${r.clues}/${CLUES}`);
         if (s.jokers.length < handSize(s)) {
           const pool = shuffled(s, JOKERS);
           s.draft = pool.slice(0, 3);
@@ -771,7 +773,7 @@ function finish(s: SimState, a: Action) {
     }
     if (a.verb === 'leave') {
       if (exitOpen(s)) { s.result = { kind: 'win', text: `You slipped out of the city after ${SURVIVE_DAYS} days.` }; note(s, 'end', 'Out through the exit'); }
-      else toast(s, `🚪 The exit opens on day ${SURVIVE_DAYS + 1}. Hold out until then.`);
+      else toast(s, `🚪 Sealed until ${EXIT_AT}. Hold out until then.`);
     }
     if (a.verb === 'hop' && a.land) {
       r.pos = grid(s).nearestWalkable(a.land);
