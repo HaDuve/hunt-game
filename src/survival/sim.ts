@@ -1159,7 +1159,11 @@ function runNeeds(s: SimState, dt: number) {
     // A couch night lasts till morning; elsewhere you get up once rested.
     const sinceH = r.sleep.since !== undefined ? hour(r.sleep.since) : 12;
     if (r.sleep.until !== undefined && s.t >= r.sleep.until) wake(s, '👋 Staff wake you: "No sleeping here, sorry."');
-    else if (r.sleep.quality === 'couch' && r.sleep.since !== undefined && (sinceH >= 19 || sinceH < COUCH_WAKE)) { if (hour(s.t) === COUCH_WAKE && s.t - r.sleep.since > 60) wake(s, '☀️ Morning.'); }
+    else if (r.sleep.quality === 'couch' && r.sleep.since !== undefined) {
+      // A night indoors always lasts long enough for the full reset: till morning, or COUCH_NIGHT hours if you came in by day.
+      const night = sinceH >= 19 || sinceH < COUCH_WAKE, h = hour(s.t);
+      if (s.t - r.sleep.since >= COUCH_NIGHT * 60 && (!night || (h >= COUCH_WAKE && h < 19))) wake(s, '☀️ Morning.');
+    }
     else if (r.needs.energy >= 99) wake(s, '☀️ You woke up rested.');
   } else if (!fed) r.needs.energy -= (100 / DRAIN.energy) * dt;
   for (const k of Object.keys(r.needs) as Need[]) {

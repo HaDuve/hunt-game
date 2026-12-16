@@ -1,6 +1,6 @@
 import { debrief } from './story';
 import { describe, expect, it } from 'vitest';
-import { PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow } from './sim';
+import { PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup } from './sim';
 import { VIEW, centre, dist } from './world';
 import { CITY, GATE_CELL } from './city';
 const spots = (t: Parameters<typeof CITY[0]['grid']['spots']>[0]) => CITY[0].grid.spots(t);
@@ -384,6 +384,21 @@ describe('survival sim', () => {
     expect(s.toasts.some((t) => t.text.includes('brand new'))).toBe(true);
     expect(s.stay).toBeNull();
     expect(s.toasts.some((t) => t.who?.id === n.id && !!t.say)).toBe(true);
+    expect(Math.min(...Object.values(s.runner.needs))).toBeGreaterThan(95);
+  });
+
+  it('a safehouse stay by day, pinged in your sleep, still ends in a full reset', () => {
+    const s = newSim(22, { ...defaultSetup(), perks: ['safehouse'] });
+    calm(s);
+    s.t = START + 9 * 60; // 17:00
+    s.runner.needs = { thirst: 20, hunger: 20, energy: 40 };
+    useJoker(s, s.jokers.indexOf('safehouse'));
+    for (let i = 0; i < 160 && s.escort; i++) run(s, 1);
+    expect(s.stay?.npc).toBeNull();
+    s.ping.next = s.t + 30;
+    for (let i = 0; i < 14 * 60 && s.runner.sleep; i++) run(s, 1);
+    expect(s.ping.last?.t).toBeGreaterThan(START + 9 * 60);
+    expect(s.runner.sleep).toBeNull();
     expect(Math.min(...Object.values(s.runner.needs))).toBeGreaterThan(95);
   });
 

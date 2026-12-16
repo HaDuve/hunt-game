@@ -12,7 +12,8 @@
       "requireFullScreen": false,
       "infoPlist": {
         "UIBackgroundModes": [],
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSMicrophoneUsageDescription": "Survive the City doesn't record audio. This is only needed by the sound engine it uses to play game sound."
       }
     },
     "android": {

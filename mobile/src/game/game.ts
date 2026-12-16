@@ -607,7 +607,7 @@ export class Game {
   private urgentTip(_now: number): { key: string; at: () => Pos } | null {
     const s = this.s, g = grid(s), view = this.view;
     const pinged = s.ping.last && s.ping.last.d === s.d && s.t - s.ping.last.t < 20;
-    if (pinged && s.runner.sleep && !this.tipsSeen.has('pingSleep')) return { key: 'pingSleep', at: () => s.runner.pos };
+    if (pinged && s.runner.sleep && !s.stay && !this.tipsSeen.has('pingSleep')) return { key: 'pingSleep', at: () => s.runner.pos };
     if (pinged && !this.tipsSeen.has('ping')) return { key: 'ping', at: () => s.runner.pos };
     if (this.tipsSeen.has('hunter') || this.usedThisRun.has('hunter')) return null;
     const vis = g.fov(s.runner.pos);
