@@ -52,15 +52,29 @@ describe('meta-progression', () => {
     expect(m.nemesis).toBeNull();
     expect(m.offer?.picks).toBe(2);
   });
-  it('offers the perk that answers your catch, plus a district', () => {
+  it('offers one kind at a time: perks led by the one that answers your catch, then districts the next run', () => {
     const m = newMeta();
+    m.runs = 1;
     const cards = rewards(m, sum({ cause: 'hacker' }), () => 0.3);
     expect(cards[0]).toMatchObject({ kind: 'perk', key: 'gobag' });
-    expect(cards.some((c) => c.kind === 'district')).toBe(true);
+    expect(cards.length).toBe(3);
+    expect(cards.every((c) => c.kind === 'perk')).toBe(true);
+    m.runs = 2;
+    const next = rewards(m, sum({ cause: 'hacker' }), () => 0.3);
+    expect(next.length).toBe(3);
+    expect(next.every((c) => c.kind === 'district')).toBe(true);
+    m.runs = 0;
     settle(m, sum({ cause: 'hacker' }), 4);
     claim(m, m.offer!.cards[0]);
     expect(m.perks).toContain('gobag');
     expect(m.offer).toBeNull();
+  });
+  it('the third perk slot opens by itself from run 3', () => {
+    const m = newMeta();
+    expect(settle(m, sum(), 1).slot).toBe(false);
+    settle(m, sum(), 2);
+    expect(settle(m, sum(), 3).slot).toBe(true);
+    expect(m.slots).toBe(3);
   });
   it('keeps loyal people as contacts who are loyal from the start next run', () => {
     const m = newMeta();

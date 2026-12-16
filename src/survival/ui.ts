@@ -2,7 +2,7 @@
 // Rules live in ./sim, drawing in ./render.
 import './survival.css';
 import { CITY, ROADS, kindOf, KINDS } from './city';
-import { Appearance, HAIR_LEN, HAIR_NAME, Meta, PERKS, PerkKey, RANKS, Reward, RunSetup, Settled, TRAITS, Trait, claim, parseMeta, planRun, rewardInfo, settle } from './meta';
+import { Appearance, HAIR_LEN, HAIR_NAME, Meta, PERKS, PerkKey, RANKS, Reward, RunSetup, Settled, TRAITS, Trait, claim, parseMeta, planRun, offerTitle, rewardInfo, settle } from './meta';
 import { Cell, Pos, SCALE, centre, dist, roomAt } from './world';
 import {
   CLUES, LETHAL, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, TRAVEL_MIN, VERB_LABEL,
@@ -789,7 +789,7 @@ function spoilsHtml(): string {
       <small class="rtag">${esc(c.why ?? info.tag)}</small><span class="ri">${info.icon}</span><b>${esc(info.name)}</b><small>${esc(info.text)}</small><em>${info.tag}${got ? ' · ✓ Unlocked' : ''}</em></button>`;
   }).join('');
   return `<div class="spoils">
-    <div class="bhead"><small>Run ${meta.runs} · ${{ win: 'Escaped', caught: 'Caught', collapsed: 'Collapsed' }[sp?.result ?? 'caught'] ?? ''}</small><h2>${cards.length ? (picks > 1 ? 'Pick two unlocks' : picks ? 'Pick your unlock' : 'Unlocked') : 'Debrief'}</h2></div>
+    <div class="bhead"><small>Run ${meta.runs} · ${{ win: 'Escaped', caught: 'Caught', collapsed: 'Collapsed' }[sp?.result ?? 'caught'] ?? ''}</small><h2>${offerTitle(cards, picks).title}</h2></div>
     ${nemHtml}
     ${fresh.length ? `<section><h3>New contacts <small>they'll remember you next run</small></h3><div class="cts">${fresh.map((c) => contactTile(c)).join('')}</div></section>` : ''}
     ${cards.length ? `<div class="rewards">${cardHtml}</div>` : '<p class="hint">Everything is unlocked. Go get them.</p>'}

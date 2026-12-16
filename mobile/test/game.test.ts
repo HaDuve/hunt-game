@@ -192,6 +192,29 @@ describe('tips: when not to interrupt', () => {
     clk.advance(400, g);
     expect(JSON.parse(store.m.get('stc-tips-v1')!)).toContain('fountain');
   });
+
+  it('no tip for something you already did this run', () => {
+    deployed();
+    g.usedThisRun.add('you');
+    clk.advance(1500, g);
+    expect(g.tip?.key).not.toBe('you');
+  });
+});
+
+describe('waypoints', () => {
+  it('a tap marks a waypoint that stays at least 3 s, and a second tap keeps the first', () => {
+    deployed();
+    g.skipTips(); g.tip = null;
+    const gr = grid(g.s);
+    const r = g.s.runner.pos;
+    const near = (dx: number) => gr.nearestWalkable({ x: r.x + dx, y: r.y });
+    g.approach(near(20));
+    g.approach(near(-20));
+    expect(g.liveWaypoints(clk.t).length).toBe(2);
+    g.stop();
+    expect(g.liveWaypoints(clk.t + 2900).length).toBe(2);
+    expect(g.liveWaypoints(clk.t + 3100).length).toBe(0);
+  });
 });
 
 describe('hud', () => {
