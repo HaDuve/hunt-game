@@ -1,5 +1,4 @@
-// Taps on the map go to the game; a two-finger pinch steps the zoom (new in the port: the browser build
-// only has the 🔍 button, which stays).
+// Taps on the map go to the game; a two-finger pinch steps the zoom (the 🔍 button is gone: playtest feedback).
 import { useMemo } from 'react';
 import type { GestureResponderEvent } from 'react-native';
 import type { Game } from '../game/game';

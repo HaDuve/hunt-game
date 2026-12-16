@@ -8,6 +8,7 @@ import {
   CLUES, LETHAL, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, EXIT_AT, TRAVEL_MIN, VERB_LABEL,
   Action, Need, NpcVerb, SimState, SpotOption,
   dayOf, handSize, JOKER_INFO, Joker, PING, TIERS, LIGHT_LABEL, lightLevel, nightK, torchOn, pickJoker, useJoker, cancel, clock, cluesIn, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, queue, spotsNear, tick,
+  inChase,
 } from './sim';
 import { debrief, esc, mainCause, playIntro } from './story';
 import * as sfx from './audio';
@@ -73,7 +74,6 @@ app.innerHTML = `
     <div class="doing" id="doing"></div>
     <div class="dockrow">
       <div class="tools">
-        <button class="tool" id="zoombtn" title="Zoom">🔍</button>
         <button class="tool" id="logbtn" title="What happened">📜<i id="unread"></i></button>
         <button class="tool" id="mapbtn" title="City map">🗺️</button>
       </div>
@@ -123,7 +123,15 @@ function cineZoom(now: number) {
   return cineVal;
 }
 const cineIn = () => { cineVal = CINE.start; cine = { from: CINE.start, to: 1, t0: performance.now() }; };
-const tw = () => Math.max(46, Math.min(96, view.w / 6.2)) * ZOOMS[zoom % ZOOMS.length] * cineZoom(performance.now());
+/** Chase zoom: 25% closer while you're chased (playtest feedback). */
+let chaseZ = 1, chaseAt = 0;
+function chaseZoom(now: number) {
+  const dt = Math.min(100, Math.max(0, now - chaseAt)); chaseAt = now;
+  const want = inChase(s) && !s.result && !s.travel ? 1.25 : 1;
+  chaseZ += (want - chaseZ) * Math.min(1, dt / (want > chaseZ ? 200 : 500));
+  return chaseZ;
+}
+const tw = () => { const now = performance.now(); return Math.max(46, Math.min(96, view.w / 6.2)) * ZOOMS[zoom % ZOOMS.length] * cineZoom(now) * chaseZoom(now); };
 
 // ---------- HUD ----------
 /** Write to the DOM only when the value changed: no style or layout work on quiet frames (decision 74). */
@@ -502,7 +510,7 @@ function renderMap() {
   if (close) close.onclick = (e) => { e.stopPropagation(); mapOpen = false; renderMap(); };
 }
 $('mapbtn').onclick = (e) => { e.stopPropagation(); sfx.sfx('paper'); mapOpen = !mapOpen; logOpen = false; renderMap(); };
-$('zoombtn').onclick = (e) => { e.stopPropagation(); zoom = (zoom + 1) % ZOOMS.length; };
+
 $('citymap').onclick = (e) => { e.stopPropagation(); if (!s.travel) { mapOpen = false; renderMap(); } };
 
 // ---------- input ----------

@@ -12,6 +12,8 @@ export const DAY = 24 * 60;
 /** Game minutes per real second at 1× speed. */
 export const MIN_PER_SEC = 8;
 export const SPEED = { runner: 1.2, npc: 0.8, patrol: 0.9, investigate: 1.1, chase: 1.05 }; // tiles per game minute
+/** In a chase everyone in it runs: you and every chasing hunter move this much faster (playtest feedback). */
+export const CHASE_RUN = 1.25;
 /** Game minutes for each need to drain from full to empty while awake. */
 export const DRAIN = { thirst: 12 * 60, hunger: 18 * 60, energy: 24 * 60 };
 /** Energy per game hour asleep. */
@@ -343,7 +345,8 @@ export const runnerHidden = (s: SimState) => s.runner.sleep?.quality === 'couch'
 export const outOfCharacter = (s: SimState) => s.runner.look === 'hacker' || s.t < s.runner.oocUntil;
 /** Speed multiplier from needs at zero. */
 /** Light feet perk. */
-const feet = (s: SimState) => (s.perks.includes('lightfeet') ? 1.06 : 1);
+export const inChase = (s: SimState) => s.hunters.some((h) => h.district === s.d && h.mode === 'chase');
+const feet = (s: SimState) => (s.perks.includes('lightfeet') ? 1.06 : 1) * (inChase(s) ? CHASE_RUN : 1);
 export const runnerSlow = (s: SimState) => (Object.keys(EMPTY_SLOW) as Need[]).reduce((m, k) => (s.runner.needs[k] <= 0 ? m * EMPTY_SLOW[k] : m), 1);
 const emptyCount = (s: SimState) => (Object.keys(s.runner.needs) as Need[]).filter((k) => s.runner.needs[k] <= 0).length;
 
@@ -1472,7 +1475,7 @@ function runHunters(s: SimState, dt: number) {
       h.repathAt = s.t + (h.mode === 'chase' ? 1 : 5);
     }
     const was = { ...h.pos };
-    const spd = (h.mode === 'chase' ? SPEED.chase * (tr.includes('sprinter') ? 1.12 : 1) : h.mode === 'investigate' ? SPEED.investigate * (tr.includes('bloodhound') ? 1.25 : 1) : SPEED.patrol) * (1 + WANTED_BOOST.speed * s.wanted);
+    const spd = (h.mode === 'chase' ? SPEED.chase * CHASE_RUN * (tr.includes('sprinter') ? 1.12 : 1) : h.mode === 'investigate' ? SPEED.investigate * (tr.includes('bloodhound') ? 1.25 : 1) : SPEED.patrol) * (1 + WANTED_BOOST.speed * s.wanted);
     step(h, spd, dt);
     runNight(s, h, sees, was);
     if (h.mode === 'chase' && s.chase) s.chase.near = Math.min(s.chase.near, dist(h.pos, r.pos));
