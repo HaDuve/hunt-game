@@ -10,7 +10,7 @@ import type { Debrief } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
 import { useGame, useGameObj } from './useGame';
 import { C, TOUCH, cta, ctaText, font, grad, mono, sans } from './theme';
-import { artIn, bin, binShort, blink, breathe, claim, dealIn, fadeIn, flicker, nemin, popChip, shake, slam, stamp, sweep, tin } from './anim';
+import { artIn, drift, lockOn, bin, binShort, blink, breathe, claim, dealIn, fadeIn, flicker, nemin, popChip, shake, slam, stamp, sweep, tin } from './anim';
 import Portrait from './Portrait';
 import { HoldButton } from './HoldButton';
 
@@ -364,23 +364,47 @@ export function Result({ insets }: { insets: { top: number; bottom: number } }) 
     </CoverScroll>
   );
 }
-/** Behind the case file (decision 92): who caught you, or you, large and faded on the right, lit in the outcome's colour. */
+/** Behind the case file (decision 92): who caught you, or you, large and faded beside the text, lit in the outcome's colour. */
 const ART_TONE = { caught: '#ff3b4f', win: '#3ddc84', collapsed: '#8a93b8' } as const;
+const ART_TAG = { caught: 'ID MATCH · 98%', win: 'TARGET LOST', collapsed: 'VITALS FLAT' } as const;
 function EndArt() {
   const a = useGame((x) => (x.screen === 'result' ? x.endArt() : null));
   const { width: W, height: H } = useWindowDimensions();
   if (!a) return null;
-  // The whole figure, standing at the right edge; about 30% of the screen's attention, never in the way of the text.
-  const h = Math.round(Math.min(H * 0.64, 600)), w = Math.round(h * 0.6), tone = ART_TONE[a.tone];
+  // About 30% of the screen, to the right. Phones: partly off the edge. Wide screens: beside the case file, not lost at the far edge.
+  const wide = W >= 640, col = Math.min(W - 36, 400);
+  const h = Math.round(wide ? Math.min(H * 0.8, 700) : Math.min(H * 0.58, 520)), w = Math.round(h * 0.6);
+  const left = wide ? Math.min((W + col) / 2 - w * 0.32, W - w * 0.9) : W - w * 0.8;
+  const top = wide ? (H - h) / 2 - H * 0.03 : H * 0.04;
+  const tone = ART_TONE[a.tone], web = Platform.OS === 'web';
+  // The head sits in the top third of the full-length portrait: the target box frames it.
+  const box = { x: w * 0.2, y: h * 0.035, w: w * 0.56, h: h * 0.33 }, k = Math.round(w * 0.07);
   return (
-    <View pointerEvents="none" style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, overflow: 'hidden' }}>
-      <Animated.View style={[{ position: 'absolute', right: -w * 0.2, top: H * 0.07, width: w, height: h }, artIn]}>
-        {/* the outcome's colour lights it from behind */}
-        <View style={[{ position: 'absolute', left: -w * 0.5, top: -h * 0.3, width: w * 2, height: h * 1.4 }, grad(`radial-gradient(closest-side at 50% 40%, ${tone}38 0%, ${tone}12 55%, ${tone}00 100%)`)]} />
-        <View style={{ opacity: a.tone === 'collapsed' ? 0.22 : 0.3, filter: a.tone === 'collapsed' ? 'grayscale(1)' : undefined } as never}>
-          <Portrait bare full fade look={a.look} app={a.app} nemesis={a.nemesis} w={w} h={h} radius={0} />
-        </View>
+    <View pointerEvents="none" style={[fill, { overflow: 'hidden' }]}>
+      {/* the outcome's light pools behind the figure */}
+      <View style={[{ position: 'absolute', left: left - w * 0.6, top: top - h * 0.25, width: w * 2.2, height: h * 1.4 }, grad(`radial-gradient(closest-side at 50% 42%, ${tone}40 0%, ${tone}14 50%, ${tone}00 100%)`)]} />
+      <Animated.View style={[{ position: 'absolute', left, top, width: w, height: h }, artIn]}>
+        <Animated.View style={drift}>
+          <View style={[{ opacity: a.tone === 'collapsed' ? 0.3 : wide ? 0.42 : 0.34 }, web ? ({ filter: `${a.tone === 'collapsed' ? 'grayscale(1) ' : 'saturate(0.7) '}brightness(0.85) drop-shadow(0 0 1px ${tone}) drop-shadow(0 0 16px ${tone}88)` } as never) : null]}>
+            <Portrait bare full fade look={a.look} app={a.app} nemesis={a.nemesis} w={w} h={h} radius={0} />
+          </View>
+          <Animated.View style={[{ position: 'absolute', left: box.x, top: box.y, width: box.w, height: box.h, opacity: 0 }, lockOn]}>
+            <Svg width={box.w} height={box.h} style={{ opacity: 0.6 }}>
+              {[[0, 0, 1, 1], [box.w, 0, -1, 1], [0, box.h, 1, -1], [box.w, box.h, -1, -1]].map(([x, y, sx, sy], i) => (
+                <Line key={i} x1={x} y1={y + sy * k} x2={x} y2={y} stroke={tone} strokeWidth={2.5} />
+              ))}
+              {[[0, 0, 1], [box.w, 0, -1], [0, box.h, 1], [box.w, box.h, -1]].map(([x, y, sx], i) => (
+                <Line key={`h${i}`} x1={x} y1={y} x2={x + sx * k} y2={y} stroke={tone} strokeWidth={2.5} />
+              ))}
+              <Line x1={box.w / 2} y1={box.h / 2 - k * 0.5} x2={box.w / 2} y2={box.h / 2 + k * 0.5} stroke={tone} strokeWidth={1} strokeOpacity={0.6} />
+              <Line x1={box.w / 2 - k * 0.5} y1={box.h / 2} x2={box.w / 2 + k * 0.5} y2={box.h / 2} stroke={tone} strokeWidth={1} strokeOpacity={0.6} />
+            </Svg>
+            <Animated.Text style={[font(10, '700', { color: tone, fontFamily: mono, letterSpacing: 2, position: 'absolute', left: 0, top: -18, opacity: 0.75 }), blink(1600, 0.4)]}>{ART_TAG[a.tone]}</Animated.Text>
+          </Animated.View>
+        </Animated.View>
       </Animated.View>
+      {/* fine scanlines over the whole screen: a surveillance feed, barely there */}
+      {web ? <View style={[fill, { opacity: 0.05 }, grad('repeating-linear-gradient(0deg, #ffffff 0px, #ffffff 1px, transparent 1px, transparent 4px)')]} /> : null}
     </View>
   );
 }
