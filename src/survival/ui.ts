@@ -8,7 +8,7 @@ import {
   CLUES, LETHAL, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, EXIT_AT, TRAVEL_MIN, VERB_LABEL,
   Action, Need, NpcVerb, SimState, SpotOption,
   dayOf, handSize, JOKER_INFO, Joker, PING, TIERS, pickJoker, useJoker, cancel, clock, cluesIn, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, queue, spotsNear, tick,
-  inChase,
+  inChase, outfitKnown,
 } from './sim';
 import { debrief, esc, mainCause, playIntro } from './story';
 import * as sfx from './audio';
@@ -187,7 +187,8 @@ function renderHud() {
   };
   put($('needs'), 'innerHTML', bar('thirst', '💧', 'Thirst') + bar('hunger', '🍔', 'Hunger') + bar('energy', '😴', 'Energy'));
   put($('me'), 'innerHTML', `<div class="avatar ${r.look}">${LOOK[r.look][0]}</div><small>${LOOK[r.look][1].replace(' (stands out!)', '')}</small>`);
-  $('me').classList.toggle('hot', r.look === 'hacker');
+  $('me').classList.toggle('hot', outfitKnown(s));
+  $('me').title = outfitKnown(s) ? 'Hunters know this outfit' : 'Hunters don\'t know this outfit';
 
   // What you're doing right now (tap ✕ to stop).
   const a = r.queue[0];

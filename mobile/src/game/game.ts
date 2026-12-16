@@ -8,7 +8,7 @@ import { Cell, Pos, SCALE, centre, dist, roomAt } from '../../../src/survival/wo
 import {
   CLUES, COUCH_NIGHT, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, EXIT_AT, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Need, NpcVerb, SimState, SpotKind, SpotOption,
-  dayOf, handSize, PING, TIERS, revealing, pickJoker, useJoker, cancel, clock, cluesIn, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcInBed, npcVerbs, queue, spotsNear, tick, inChase } from '../../../src/survival/sim';
+  dayOf, handSize, PING, TIERS, revealing, pickJoker, useJoker, cancel, clock, cluesIn, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcInBed, npcVerbs, queue, spotsNear, tick, inChase, outfitKnown } from '../../../src/survival/sim';
 import { Debrief, debriefData, mainCause } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
 import { Bubble, Look, View, drawnNpcs, moodKnown, drawWorld, resetAnims, tileToCell, toCell, toScreen } from '../../../src/survival/render';
@@ -62,6 +62,7 @@ export const TIPS: Record<string, Tip> = {
   rumour: { icon: '🧩', title: 'Rumoured clue', text: 'Word is there is a clue around here. Search the area until you find it.' },
   ping: { icon: '📡', title: "You've been pinged", text: `Every ${PING.every / 60}h, sooner when you're wanted, the corp traces your signal and the nearest two hunters come to search. Get clear, or get under a roof where the trace is vaguer.` },
   pingSleep: { icon: '😴', title: 'Pinged in your sleep', text: 'The trace found you lying still, and hunters are already on their way. Sleeping right after a ping is a gamble: wake up and move, or sleep behind a roof and a door.' },
+  known: { icon: '👁', title: 'They know your outfit', text: 'A hunter got a good look at you, or someone described you. Every hunter now picks those clothes out from much farther away. Change clothes and the description is worthless.' },
   joker: { icon: '🃏', title: 'Jokers', text: 'One-shot tricks from your old crew. Play one when it counts: a new one comes with every clue you find.' },
   clue: { icon: '🧩', title: 'Clue', text: `A piece of the way out. Find ${CLUES} and you'll know where the exit is.` },
   exit: { icon: '🚪', title: 'The exit', text: `Your way out opens at ${EXIT_AT}. Be here then.` },
@@ -69,7 +70,7 @@ export const TIPS: Record<string, Tip> = {
 const CELL_TIP: Partial<Record<Cell, string>> = { P: 'park', B: 'bench', b: 'bin', F: 'fountain', C: 'cafe', i: 'shop', c: 'cafeIn', l: 'laundry', y: 'library', z: 'shelter', f: 'fence', T: 'phone', N: 'board', K: 'clothes', G: 'gate', S: 'subway', V: 'van' };
 /** Tip priority: 1 what can end your run, 2 what keeps you alive, 3 tricks and shortcuts. */
 const TIP_TIER: Record<string, 1 | 2 | 3> = {
-  you: 1, hunter: 1, npc: 1, ping: 1, pingSleep: 1, joker: 2, rumour: 1, clue: 1, exit: 1,
+  you: 1, hunter: 1, known: 1, npc: 1, ping: 1, pingSleep: 1, joker: 2, rumour: 1, clue: 1, exit: 1,
   fountain: 2, bin: 2, bench: 2, park: 2, shop: 2, cafe: 2, cafeIn: 2, laundry: 2, library: 2, shelter: 2,
   door: 3, fence: 3, gate: 3, subway: 3, van: 3, phone: 3, board: 3, clothes: 3,
 };
@@ -561,6 +562,7 @@ export class Game {
     const urgent = this.urgentTip(now);
     if (urgent) return urgent;
     if (want('you')) return { key: 'you', at: () => s.runner.pos };
+    if (want('known') && s.runner.look !== 'hacker' && outfitKnown(s)) return { key: 'known', at: () => s.runner.pos };
     const vis = g.fov(r.pos);
     const onScreen = (p: Pos) => { const c = tileToCell(p), q = toScreen(view, c.x, c.y); return q.x > 30 && q.x < view.w - 30 && q.y > view.top + 30 && q.y < view.bottom - 20; };
     const visible = (p: Pos) => vis.has(g.key({ x: Math.round(p.x), y: Math.round(p.y) })) && onScreen(p);

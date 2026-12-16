@@ -1,8 +1,7 @@
 // A bot that plays the survival sim like a decent but imperfect human, for balance runs.
 // It only uses what a player can see: tiles in view, its own needs, the clock, and the HUD.
 import {
-  Action, CLUES, Joker, Npc, revealing, SimState, cluesIn, spotsNear, spotWait, SpotVerb, pickJoker, useJoker, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, outOfCharacter, queue, tick, START, DAY, SURVIVE_DAYS,
-} from './sim';
+  Action, CLUES, Joker, Npc, revealing, SimState, cluesIn, spotsNear, spotWait, SpotVerb, pickJoker, useJoker, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, outOfCharacter, queue, tick, START, DAY, SURVIVE_DAYS, outfitKnown } from './sim';
 import { CITY, District, GATE_CELL, Side } from './city';
 import { RunSetup } from './meta';
 import { Pos, centre, dist } from './world';
@@ -193,9 +192,9 @@ function think(s: SimState, m: Mind, stats: RunStats) {
   const people = visibleNpcs(s);
   /** Nearest place of a kind that lets you do it now (cooldowns, night shut-offs, full shelters). */
   const nearOk = (ps: Pos[], verb: SpotVerb) => nearestPos(r.pos, ps.filter((p) => spotWait(s, verb, p).wait === 0));
-  // 2. Disguise first.
-  if (r.look === 'hacker') {
-    const n = nearest(r.pos, people);
+  // 2. Disguise first, and a fresh one once the hunters know this outfit.
+  if (outfitKnown(s)) {
+    const n = nearest(r.pos, people.filter((p) => p.role !== r.look));
     if (n) { if (!busyWith('copy')) set('copy', { kind: 'npc', npc: n.id, verb: 'copy' }); return; }
     const dryer = nearOk(LAUNDRIES[d], 'dryer');
     if (dryer && dist(dryer, r.pos) < 30) { if (!busyWith('copy')) set('copy', { kind: 'spot', at: dryer, spot: 'laundry', verb: 'dryer' }); return; }

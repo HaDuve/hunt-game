@@ -3,7 +3,7 @@
 import { Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { CITY } from '../../../src/survival/city';
-import { CLUES, LETHAL, Need, SURVIVE_DAYS, clock, exitOpen, hour } from '../../../src/survival/sim';
+import { CLUES, LETHAL, Need, SURVIVE_DAYS, clock, exitOpen, hour, outfitKnown } from '../../../src/survival/sim';
 import { LOOK } from '../game/game';
 import { useGame } from './useGame';
 import { C, font, glass, grad, tabular } from './theme';
@@ -63,16 +63,17 @@ export function Needs() {
       const left = since !== null ? Math.max(0, LETHAL[k] - (s.t - since)) : 0;
       return { v, empty: since !== null, timer: since !== null ? `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}` : '' };
     };
-    return { look: r.look, needs: [['💧', one('thirst')], ['🍔', one('hunger')], ['😴', one('energy')]] as const };
+    return { look: r.look, known: outfitKnown(s), needs: [['💧', one('thirst')], ['🍔', one('hunger')], ['😴', one('energy')]] as const };
   });
-  const hot = n.look === 'hacker';
+  // Green ring: nobody has your outfit. Red: every hunter does (they saw it, a local described it, or it's your hacker gear).
+  const hot = n.known;
   return (
     <View style={[glass, { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 4, paddingRight: 10, height: 32 }]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingRight: 6, borderRightWidth: 1, borderRightColor: 'rgba(255,255,255,.08)' }}>
-        <View style={{ width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', ...grad('linear-gradient(145deg, #2b3550, #1a2133)'), boxShadow: hot ? 'inset 0 0 0 1.5px #ff3ad6, 0 0 10px #ff3ad6aa' : 'inset 0 0 0 1.5px #3ddc84' }}>
+        <Animated.View accessibilityLabel={hot ? 'Hunters know this outfit' : "Hunters don't know this outfit"} style={[{ width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', ...grad('linear-gradient(145deg, #2b3550, #1a2133)'), boxShadow: hot ? 'inset 0 0 0 1.5px #ff3b4f, 0 0 10px #ff3b4faa' : 'inset 0 0 0 1.5px #3ddc84' }]}>
           <Text style={{ fontSize: 13 }}>{LOOK[n.look][0]}</Text>
-        </View>
-        <Text style={font(10.5, '700', { color: hot ? '#ff7ae2' : C.ink })} numberOfLines={1}>{LOOK[n.look][1].replace(' (stands out!)', '')}</Text>
+        </Animated.View>
+        <Text style={font(10.5, '700', { color: hot ? '#ff7a85' : C.ink })} numberOfLines={1}>{LOOK[n.look][1].replace(' (stands out!)', '')}</Text>
       </View>
       <View style={{ flex: 1, flexDirection: 'row', gap: 10, minWidth: 0 }}>
         {n.needs.map(([icon, x]) => (

@@ -1,6 +1,6 @@
 import { debrief } from './story';
 import { describe, expect, it } from 'vitest';
-import { PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, inChase, CHASE_RUN } from './sim';
+import { PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, inChase, CHASE_RUN, outfitKnown, KNOWN_RANGE } from './sim';
 import { VIEW, centre, dist } from './world';
 import { CITY, GATE_CELL } from './city';
 const spots = (t: Parameters<typeof CITY[0]['grid']['spots']>[0]) => CITY[0].grid.spots(t);
@@ -419,6 +419,26 @@ describe('survival sim', () => {
     expect(CHASE_RUN).toBe(1.25);
     const a = walked(true), b = walked(false);
     expect(a / b).toBeGreaterThan(1.15); expect(a / b).toBeLessThan(1.35);
+  });
+
+  it('hunters remember your outfit: seen or described, they spot it from farther; new clothes wipe it', () => {
+    const s = newSim(24);
+    calm(s);
+    expect(outfitKnown(s)).toBe(true); // hacker gear is on every screen
+    s.runner.look = 'worker'; s.runner.oocUntil = 0;
+    expect(outfitKnown(s)).toBe(false);
+    const base = noticeRange(s);
+    s.knownLook = 'worker';
+    expect(outfitKnown(s)).toBe(true);
+    expect(noticeRange(s) / base).toBeCloseTo(KNOWN_RANGE, 5);
+    // A dryer gives a new outfit: the description is useless.
+    const g = CITY[0].grid, l = g.spots('l')[0];
+    s.t = START + 4 * 60;
+    s.runner.pos = g.nearestWalkable(l);
+    for (let i = 0; i < 6 && s.runner.look === 'worker'; i++) { queue(s, { kind: 'spot', at: l, spot: 'laundry', verb: 'dryer' }); run(s, 15); s.used = {}; }
+    expect(s.runner.look).not.toBe('worker');
+    expect(outfitKnown(s)).toBe(false);
+    expect(s.knownLook).toBeNull();
   });
 
   it('a hunter spotting you on the way cancels the couch', () => {

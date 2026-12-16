@@ -38,6 +38,8 @@ export const EMPTY_SLOW: Record<Need, number> = { thirst: 0.85, hunger: 0.9, ene
 export const EMPTY_NOTICE = 0.25;
 export const REACH = 6; // tiles: close enough to interact
 export const DISGUISED_RANGE = 13; // hunters only notice a disguised runner this close
+/** Once hunters know your outfit (a hunter saw you, or a local described you), they pick it out this much farther away, until you change clothes. */
+export const KNOWN_RANGE = 1.5;
 export const MEMORY = 240; // game minutes an NPC remembers you
 export const CLUES = 3;
 /** Radius of the rumoured area drawn around each clue. */
@@ -271,6 +273,8 @@ export type SimState = {
   spotted: { hunter: number; t: number } | null;
   /** A night at a host's place: their door (tile) and the house cell you sleep in. */
   stay: { npc: number | null; door: Pos; house: Pos; since: number } | null;
+  /** The outfit every hunter has a description of (a hunter saw it, or a local called it in); null if none. Hacker clothes always count as known. */
+  knownLook?: Look | null;
   /** Walking home with someone who offered their couch. */
   /** Walking to a couch: a host's (npc) or a safehouse (npc null). */
   /** Walking somewhere with someone (or alone to the safehouse): their couch, or their parked car when `lift` names where they'll drive you. */
@@ -425,6 +429,7 @@ export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()
   s.spotted = null;
   s.escort = null;
   s.stay = null;
+  s.knownLook = null;
   s.restockDay = 0;
   s.log = [];
   s.chase = null;
@@ -915,7 +920,7 @@ function finish(s: SimState, a: Action) {
     if (a.verb === 'read' || a.verb === 'news') readNotices(s, a.verb === 'news');
     if (a.verb === 'swap') {
       const looks = (['worker', 'cleaner', 'visitor', 'local'] as Role[]).filter((l) => l !== r.look);
-      r.look = pick(s, looks);
+      newLook(s, pick(s, looks));
       witnessOOC(s, 30, 'rummaging in a clothes bin');
       toast(s, `👕 You rummage out a new outfit: you look like a ${r.look} now.`);
     }
@@ -934,6 +939,7 @@ function finish(s: SimState, a: Action) {
       if (s.wanted && rand(s) < LIMIT.browseRecognise * s.wanted) {
         sendNearest(s, r.pos, 'a shopkeeper who saw the alerts', 60);
         note(s, 'called', 'A shopkeeper recognised you');
+        burnOutfit(s, 'described by a shopkeeper');
         toast(s, '📞 🛒 The shopkeeper squints at you, then at their phone. They called it in!');
       } else toast(s, '🛒 You browse the shelves like any customer. Nothing odd about you now.');
     }
@@ -944,7 +950,7 @@ function finish(s: SimState, a: Action) {
     if (a.verb === 'dryer' && rand(s) < LIMIT.dryerMiss) toast(s, '🧺 Nothing in the dryers fits you. Try again later.');
     else if (a.verb === 'dryer') {
       const looks = (['worker', 'cleaner', 'visitor', 'local'] as Role[]).filter((l) => l !== r.look);
-      r.look = pick(s, looks);
+      newLook(s, pick(s, looks));
       toast(s, `🧺 Someone's forgotten laundry fits: you look like a ${r.look} now.`);
     }
     if (a.verb === 'soup') {
@@ -979,7 +985,7 @@ function finish(s: SimState, a: Action) {
     return;
   }
   if (a.verb === 'copy') {
-    r.look = n.role;
+    newLook(s, n.role);
     if (rand(s) < LIMIT.copyCreepy[m]) {
       endTalk(s, `${MOOD_ICON[m]} "Why are you dressing like me? That's creepy." They'll remember you.`, 'Creep!');
       n.memory = { at: { ...r.pos }, t: s.t };
@@ -1220,6 +1226,7 @@ function runNpcs(s: SimState, dt: number) {
       const h = nearestHunter(s, r.pos);
       if (h && h.mode !== 'chase') { h.mode = 'investigate'; h.target = { ...r.pos }; h.repathAt = 0; h.giveUpAt = s.t + 60; h.lead = 'a local who called you in'; }
       note(s, 'called', 'A local called the corp on you');
+      burnOutfit(s, 'described by a local');
       toast(s, '📞 😠 Someone called the corp on you!', n.pos, { kind: 'npc', id: n.id }, 'Hello, security?!');
     }
   }
@@ -1229,8 +1236,23 @@ const nearestHunter = (s: SimState, p: Pos) => huntersHere(s).sort((a, b) => dis
 // ---------- hunters ----------
 const dark = (s: SimState) => (s.t < s.blackoutUntil ? BLACKOUT_SIGHT : 1);
 export const BLACKOUT_SIGHT = 0.35;
+/** The hunters know what you're wearing: they've seen it, or heard it described. Hacker clothes are on every hunter's screen. */
+export const outfitKnown = (s: SimState) => s.runner.look === 'hacker' || s.knownLook === s.runner.look;
+/** A hunter got a look at you, or a local described you: your outfit goes out to every hunter. */
+function burnOutfit(s: SimState, how: string) {
+  if (outfitKnown(s)) return;
+  s.knownLook = s.runner.look;
+  note(s, 'called', `Your outfit was ${how}`);
+  toast(s, `👁 They know what you're wearing now. Change clothes to lose them.`);
+}
+/** New clothes: whatever the hunters had on you is useless now. */
+function newLook(s: SimState, look: Look) {
+  const was = s.knownLook && s.knownLook === s.runner.look;
+  s.runner.look = look;
+  if (was && s.knownLook !== look) { s.knownLook = null; toast(s, "🧥 New clothes. They're looking for someone else now."); }
+}
 export const noticeRange = (s: SimState) => dark(s) * (s.escort && s.escort.npc !== null ? ESCORT_NOTICE : 1) *
-  (outOfCharacter(s) ? VIEW : DISGUISED_RANGE * (1 + DAILY_SHARPEN * (dayOf(s.t) - 1)) * (1 + EMPTY_NOTICE * emptyCount(s))) * (1 + WANTED_BOOST.sight * s.wanted);
+  (outOfCharacter(s) ? VIEW : DISGUISED_RANGE * (outfitKnown(s) ? KNOWN_RANGE : 1) * (1 + DAILY_SHARPEN * (dayOf(s.t) - 1)) * (1 + EMPTY_NOTICE * emptyCount(s))) * (1 + WANTED_BOOST.sight * s.wanted);
 
 function runHunters(s: SimState, dt: number) {
   const r = s.runner, g = grid(s), patrol = district(s).patrol;
@@ -1261,6 +1283,7 @@ function runHunters(s: SimState, dt: number) {
         h.chaseStart = s.t;
         h.chaseUntil = s.t + CHASE_MINUTES * (1 + 0.5 * s.wanted);
         if (!huntersHere(s).some((o) => o !== h && o.mode === 'chase')) radioCall(s, h);
+        burnOutfit(s, 'seen by a hunter');
       }
       h.mode = 'chase';
       h.target = { ...r.pos };
