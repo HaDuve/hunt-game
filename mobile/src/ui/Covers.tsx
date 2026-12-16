@@ -342,7 +342,7 @@ export function Result({ insets }: { insets: { top: number; bottom: number } }) 
             <View key={day.day} style={{ backgroundColor: 'rgba(255,255,255,.04)', borderRadius: 10, paddingVertical: 6, paddingHorizontal: 10, marginTop: 6 }}>
               <Pressable onPress={() => setOpen((o) => ({ ...o, [day.day]: !o[day.day] }))} style={{ flexDirection: 'row', justifyContent: 'space-between', minHeight: 32, alignItems: 'center' }}>
                 <Text style={font(12.5, '700')}>{open[day.day] ? '▾' : '▸'} Day {day.day}</Text>
-                <Text style={font(12.5, '500', { color: C.muted })}>{day.spotted}🚨 · {day.clues}🧩</Text>
+                <Text style={font(12.5, '500', { color: C.muted })}>{day.spotted}🚨 · {day.clues}💾</Text>
               </Pressable>
               {open[day.day] ? day.entries.map((e, k) => (
                 <View key={k} style={{ flexDirection: 'row', gap: 4, alignItems: 'baseline', marginTop: 6 }}>

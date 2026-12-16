@@ -798,6 +798,56 @@ function runArm(ctx: CanvasRenderingContext2D, s: number, x: number, phase: numb
   limb(ctx, x * s, -16 * s - bob, upper, 3.4 * s, upper + elbow, 3 * s);
 }
 
+// ---------- dead drops (key shards) ----------
+const SHARD = '#2ee6ff';
+/**
+ * A dead drop: a scuffed black case wedged at the kerb with a blinking status LED, a cyan glow on the
+ * ground, signal arcs rising from it and a holo tag of the shard floating above (playtest feedback:
+ * the clues are hacker gear, not jigsaw pieces).
+ */
+function deadDrop(ctx: CanvasRenderingContext2D, p: { x: number; y: number }, scale: number, now: number, seed: number) {
+  const s = scale, t = now + seed * 4000;
+  const pulse = 0.5 + 0.5 * Math.sin(t / 420);
+  ctx.save();
+  // Ground glow.
+  const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, 16 * s);
+  g.addColorStop(0, `rgba(46,230,255,${(0.28 + 0.14 * pulse).toFixed(3)})`); g.addColorStop(1, 'rgba(46,230,255,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(p.x, p.y, 16 * s, 8 * s, 0, 0, 7); ctx.fill();
+  // The case: an isometric box (top, left and right faces).
+  const w = 6.5 * s, h = 3.2 * s, z = 4 * s, y0 = p.y - 1 * s;
+  ctx.fillStyle = '#0c1118'; ctx.beginPath(); ctx.moveTo(p.x - w, y0); ctx.lineTo(p.x, y0 + h); ctx.lineTo(p.x, y0 + h - z); ctx.lineTo(p.x - w, y0 - z); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#151c27'; ctx.beginPath(); ctx.moveTo(p.x + w, y0); ctx.lineTo(p.x, y0 + h); ctx.lineTo(p.x, y0 + h - z); ctx.lineTo(p.x + w, y0 - z); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#273244'; ctx.beginPath(); ctx.moveTo(p.x, y0 - h - z); ctx.lineTo(p.x + w, y0 - z); ctx.lineTo(p.x, y0 + h - z); ctx.lineTo(p.x - w, y0 - z); ctx.closePath(); ctx.fill();
+  // Edge highlight and a vent stripe.
+  ctx.strokeStyle = 'rgba(46,230,255,.55)'; ctx.lineWidth = 0.6 * s;
+  ctx.beginPath(); ctx.moveTo(p.x - w, y0 - z); ctx.lineTo(p.x, y0 - h - z); ctx.lineTo(p.x + w, y0 - z); ctx.stroke();
+  // Status LED: a double blink every 1.6 s.
+  const ph = (t % 1600) / 1600, on = ph < 0.08 || (ph > 0.16 && ph < 0.24);
+  ctx.fillStyle = on ? '#7ff6ff' : '#0f5560';
+  ctx.beginPath(); ctx.arc(p.x + w * 0.45, y0 - z * 0.45, 0.8 * s, 0, 7); ctx.fill();
+  if (on) { ctx.fillStyle = 'rgba(127,246,255,.35)'; ctx.beginPath(); ctx.arc(p.x + w * 0.45, y0 - z * 0.45, 2.2 * s, 0, 7); ctx.fill(); }
+  // Signal arcs rising and fading.
+  ctx.lineWidth = 1.2 * s; ctx.lineCap = 'round';
+  for (let k = 0; k < 3; k++) {
+    const u = ((t / 1300) + k / 3) % 1;
+    ctx.strokeStyle = `rgba(46,230,255,${(0.7 * (1 - u)).toFixed(3)})`;
+    ctx.beginPath(); ctx.arc(p.x, y0 - z - 2 * s, (3 + u * 9) * s, Math.PI * 1.25, Math.PI * 1.75); ctx.stroke();
+  }
+  // Holo tag: a chip outline with the shard icon, bobbing.
+  const ty = p.y - 24 * s - Math.sin(t / 300) * 2.5 * s, r = 9 * s;
+  ctx.fillStyle = 'rgba(8,22,30,.85)'; ctx.strokeStyle = SHARD; ctx.lineWidth = 1.4 * s;
+  roundRect(ctx, p.x - r, ty - r, r * 2, r * 2, 3 * s); ctx.fill(); ctx.stroke();
+  // Chip pins.
+  ctx.strokeStyle = 'rgba(46,230,255,.7)'; ctx.lineWidth = 1 * s;
+  for (const k of [-0.45, 0, 0.45]) {
+    ctx.beginPath(); ctx.moveTo(p.x + k * r, ty - r); ctx.lineTo(p.x + k * r, ty - r - 2.2 * s); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(p.x + k * r, ty + r); ctx.lineTo(p.x + k * r, ty + r + 2.2 * s); ctx.stroke();
+  }
+  ctx.font = `${Math.round(r * 1.15)}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#fff'; ctx.fillText('💾', p.x, ty + r * 0.08);
+  ctx.restore();
+}
+
 // ---------- overlays above heads ----------
 /** A name plate over someone who matters: your nemesis (red) or a contact (green). */
 function plate(ctx: CanvasRenderingContext2D, x: number, y: number, text: string, scale: number, bg: string) {
@@ -878,7 +928,7 @@ function ring(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, f:
   ctx.fillText(icon, x, y + 1);
 }
 
-const ACTION_ICON: Record<string, string> = { chat: '💬', food: '🍔', water: '💧', couch: '🛋️', copy: '🪞', lift: '🚗', drink: '💧', search: '🗑️', sleep: '💤', pickup: '🧩', leave: '🚪', go: '🧭', hop: '🤸', hide: '🫣', tip: '☎️', read: '📌', swap: '👕', leftovers: '🥐', tap: '🚰' };
+const ACTION_ICON: Record<string, string> = { chat: '💬', food: '🍔', water: '💧', couch: '🛋️', copy: '🪞', lift: '🚗', drink: '💧', search: '🗑️', sleep: '💤', pickup: '💾', leave: '🚪', go: '🧭', hop: '🤸', hide: '🫣', tip: '☎️', read: '📌', swap: '👕', leftovers: '🥐', tap: '🚰' };
 
 export type Bubble = { who: { kind: 'npc' | 'hunter'; id: number }; say: string; until: number };
 
@@ -1139,12 +1189,23 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     if (c.d !== s.d || lid) continue;
     const cc = tileToCell(c.hint), p = toScreen(v, cc.x, cc.y);
     const R = c.r / SCALE;
+    // A shard's signal: a cyan search area with a radar sweep turning inside it.
+    const rx = (R * v.tw) / Math.SQRT2, ry = (R * th(v)) / Math.SQRT2;
     ctx.save();
+    ctx.fillStyle = 'rgba(46,230,255,0.08)';
+    ctx.beginPath(); ctx.ellipse(p.x, p.y, rx, ry, 0, 0, 7); ctx.fill();
+    ctx.save();
+    ctx.translate(p.x, p.y); ctx.scale(1, ry / rx);
+    const a0 = (now / 1400) % (Math.PI * 2);
+    for (let k = 0; k < 6; k++) {
+      ctx.fillStyle = `rgba(46,230,255,${(0.16 * (1 - k / 6)).toFixed(3)})`;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, rx, a0 - (k + 1) * 0.12, a0 - k * 0.12); ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
     ctx.setLineDash([6, 6]);
     ctx.lineDashOffset = -now / 60;
-    ctx.strokeStyle = 'rgba(255,214,70,0.9)'; ctx.lineWidth = 2;
-    ctx.fillStyle = 'rgba(255,214,70,0.10)';
-    ctx.beginPath(); ctx.ellipse(p.x, p.y, (R * v.tw) / Math.SQRT2, (R * th(v)) / Math.SQRT2, 0, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = 'rgba(46,230,255,0.85)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(p.x, p.y, rx, ry, 0, 0, 7); ctx.stroke();
     ctx.restore();
   }
   // The last ping: a red circle where hunters think you are.
@@ -1185,7 +1246,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   const exitShown = r.clues >= CLUES && s.exit.d === s.d;
   for (const c of s.clues) if (c.d === s.d && seen(c.at) && inLid(c.at)) {
     const cc = tileToCell(c.at);
-    sprites.push({ depth: cc.x + cc.y, draw: () => { const p = toScreen(v, cc.x, cc.y); badge(ctx, p.x, p.y - 14 * scale - Math.sin(now / 300) * 3, '🧩', 11 * scale, '#ffd646'); } });
+    sprites.push({ depth: cc.x + cc.y, draw: () => deadDrop(ctx, toScreen(v, cc.x, cc.y), scale, now, hash(c.at.x, c.at.y, 5)) });
   }
   if (exitShown && inLid(s.exit.at)) {
     const cc = tileToCell(s.exit.at);
@@ -1381,7 +1442,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     if (pg && pg.d === s.d && s.t - pg.t < PING.shown) marks.push({ p: pg.at, icon: '📡', col: '#ff5a4f' });
     if (rev) for (const h of huntersHere(s)) if (!seen(h.pos)) marks.push({ p: h.pos, icon: '🛡️', col: '#ff5a4f' });
     for (const h of huntersHere(s)) if (h.mode !== 'patrol' && seen(h.pos)) marks.push({ p: h.pos, icon: h.mode === 'chase' ? '❗' : '❓', col: h.mode === 'chase' ? '#ff5a4f' : '#ffd646' });
-    for (const c of s.clues) if (c.d === s.d) marks.push({ p: c.hint, icon: '🧩', col: '#ffd646' });
+    for (const c of s.clues) if (c.d === s.d) marks.push({ p: c.hint, icon: '💾', col: SHARD });
     if (r.clues >= CLUES && s.exit.d === s.d) marks.push({ p: s.exit.at, icon: '🚪', col: '#3ddc84' });
     const cx = v.w / 2, cy = (v.top + v.bottom) / 2, hw = v.w / 2 - 22, hh = (v.bottom - v.top) / 2 - 22;
     for (const m of marks) {
@@ -1409,3 +1470,5 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
 export function figureFrame(ctx: CanvasRenderingContext2D, x: number, y: number, tw: number, look: Look, phase: number, run: number, app?: Appearance) {
   figure(ctx, { tw } as View, { x, y }, look, { x: 0, y: 0, phase, face: 1, moving: 1, run }, 0.31, { app });
 }
+/** A dead drop on its own (previews). */
+export const deadDropFrame = (ctx: CanvasRenderingContext2D, x: number, y: number, scale: number, now: number) => deadDrop(ctx, { x, y }, scale, now, 0);

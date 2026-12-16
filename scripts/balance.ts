@@ -1,13 +1,14 @@
 // Balance report: npx vite-node scripts/balance.ts [runs] [seedBase]
 // Per-day survival, chase hours per day, and how often you survive the 4 hours after each action.
 import { playRun, RunStats } from '../src/survival/bot';
-import { CALL, DAY, MOB, NIGHT, RADIO, START, SURVIVE_DAYS } from '../src/survival/sim';
+import { CALL, DAY, MOB, NIGHT, OUTFIT, RADIO, START, SURVIVE_DAYS } from '../src/survival/sim';
 // Tuning: MOB='{"chance":0.2}' RADIO='{"ring":18}' override decision 95's knobs for this run.
 Object.assign(MOB, JSON.parse(process.env.MOB ?? '{}'));
 Object.assign(RADIO, JSON.parse(process.env.RADIO ?? '{}'));
 // NIGHT='{"darkRange":0.7}' CALL='{"warn":10}' override decisions 99–103.
 Object.assign(NIGHT, JSON.parse(process.env.NIGHT ?? '{}'));
 Object.assign(CALL, JSON.parse(process.env.CALL ?? '{}'));
+Object.assign(OUTFIT, JSON.parse(process.env.OUTFIT ?? '{}'));
 import { KINDS } from '../src/survival/city';
 import { PerkKey, newMeta, planRun } from '../src/survival/meta';
 

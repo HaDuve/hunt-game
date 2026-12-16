@@ -44,15 +44,16 @@ function Fx({ kind }: { kind: string }) {
   const bg = {
     spot: 'radial-gradient(120% 90% at 50% 50%, transparent 45%, rgba(255,30,40,.55))',
     gold: 'radial-gradient(80% 60% at 50% 45%, rgba(255,214,70,.45), transparent 70%)',
+    data: 'radial-gradient(80% 60% at 50% 45%, rgba(46,230,255,.42), transparent 70%)',
     joker: 'radial-gradient(100% 80% at 50% 50%, transparent 40%, rgba(167,123,255,.5))',
   }[kind];
-  const ms = { spot: 900, gold: 1100, joker: 800, white: 1000 }[kind] ?? 900;
+  const ms = { spot: 900, gold: 1100, data: 1100, joker: 800, white: 1000 }[kind] ?? 900;
   return <Animated.View style={[fill, { opacity: 0 }, kind === 'white' ? { backgroundColor: '#fff' } : grad(bg ?? 'none'), fxPulse(ms)]} />;
 }
 
 const BEAT_COLOR: Record<string, { color: string; glow: string; size: number; spacing: number }> = {
   day: { color: '#fff', glow: '#ffffff88', size: 46, spacing: 5.5 },
-  clue: { color: '#ffd646', glow: '#ffbf2e', size: 46, spacing: 0 },
+  clue: { color: '#2ee6ff', glow: '#00b8ff', size: 46, spacing: 0 },
   wanted: { color: '#ff4d5e', glow: '#ff2b3d', size: 46, spacing: 0 },
   lost: { color: '#5cf0a0', glow: '#3ddc84aa', size: 46, spacing: 0 },
   win: { color: '#5cf0a0', glow: '#3ddc84', size: 58, spacing: 3.5 },
