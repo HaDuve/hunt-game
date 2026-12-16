@@ -516,14 +516,16 @@ export class Game {
   // ---------- first-time tips ----------
   private findTip(now: number): { key: string; at: () => Pos } | null {
     const s = this.s, r = s.runner, g = grid(s), view = this.view;
-    const want = (k: string) => !this.tipsSeen.has(k) && !this.usedThisRun.has(k) && (k === 'you' || now - this.lastTipAt >= TIP_COOLDOWN[TIP_TIER[k]] * 1000);
+    // Your first hunter outranks everything and ignores the cooldowns (playtest feedback); 'you' ignores them too.
+    const want = (k: string) => !this.tipsSeen.has(k) && !this.usedThisRun.has(k) && (k === 'you' || k === 'hunter' || now - this.lastTipAt >= TIP_COOLDOWN[TIP_TIER[k]] * 1000);
+    const firstHunter = this.firstHunter(now);
+    if (firstHunter) return firstHunter;
     if (want('you')) return { key: 'you', at: () => s.runner.pos };
     const vis = g.fov(r.pos);
     const onScreen = (p: Pos) => { const c = tileToCell(p), q = toScreen(view, c.x, c.y); return q.x > 30 && q.x < view.w - 30 && q.y > view.top + 30 && q.y < view.bottom - 20; };
     const visible = (p: Pos) => vis.has(g.key({ x: Math.round(p.x), y: Math.round(p.y) })) && onScreen(p);
     if (want('ping') && s.ping.warned) return { key: 'ping', at: () => s.runner.pos };
     if (want('joker') && s.jokers.length && s.t > s.ping.next - 200) return { key: 'joker', at: () => s.runner.pos };
-    if (want('hunter')) { const h = huntersHere(s).find((x) => visible(x.pos)); if (h) return { key: 'hunter', at: () => h.pos }; }
     if (want('clue')) { const c = s.clues.find((x) => x.d === s.d && visible(x.at)); if (c) return { key: 'clue', at: () => c.at }; }
     if (want('exit') && r.clues >= CLUES && s.exit.d === s.d && visible(s.exit.at)) return { key: 'exit', at: () => s.exit.at };
     if (want('rumour')) { const c = s.clues.find((x) => x.d === s.d && onScreen(x.hint)); if (c) return { key: 'rumour', at: () => c.hint }; }
@@ -577,14 +579,31 @@ export class Game {
     if (a.kind === 'npc') this.knowTip('npc');
     else if (a.kind === 'spot') this.knowTip(SPOT_TIP[a.spot]);
   }
+  /** The first hunter you can see, unless you've already been chased this run (then you know). */
+  private firstHunter(_now: number): { key: string; at: () => Pos } | null {
+    const s = this.s, g = grid(s), view = this.view;
+    if (this.tipsSeen.has('hunter') || this.usedThisRun.has('hunter')) return null;
+    const vis = g.fov(s.runner.pos);
+    const h = huntersHere(s).find((x) => {
+      const c = tileToCell(x.pos), q = toScreen(view, c.x, c.y);
+      return vis.has(g.key({ x: Math.round(x.pos.x), y: Math.round(x.pos.y) })) && q.x > 30 && q.x < view.w - 30 && q.y > view.top + 30 && q.y < view.bottom - 20;
+    });
+    return h ? { key: 'hunter', at: () => h.pos } : null;
+  }
   private checkTips(now: number) {
     const s = this.s, r = s.runner;
     if (this.started && !s.result) this.noteUsed();
     // Whatever you are doing or about to do counts as known.
     this.knowAction(r.current?.action); r.queue.forEach((a) => this.knowAction(a));
     if (s.jokers.length && this.jOpen) this.knowTip('joker');
+    const chased = huntersHere(s).some((h) => h.mode === 'chase');
+    // Your first hunter: shown at once, even over the calm wait and the cooldowns, but never mid-chase.
+    if (!chased && this.started && !s.result && !s.travel && !this.tipsOff && !this.overview && (!this.tip || this.tip.key !== 'hunter')) {
+      const fh = this.firstHunter(now);
+      if (fh) { this.tip = fh; this.nextTipCheck = now + 300; sfx.sfx('open'); return; }
+    }
     // Never in a chase, and not until things have been calm for a few seconds after one.
-    if (huntersHere(s).some((h) => h.mode === 'chase') || (this.alert && now < this.alert.until)) { this.calmSince = now; return; }
+    if (chased || (this.alert && now < this.alert.until)) { this.calmSince = now; return; }
     if (now - this.calmSince < TIP_CALM_MS) return;
     if (!this.started || s.result || s.travel || this.tipsOff || this.tip || this.overview || now < this.nextTipCheck) return;
     this.nextTipCheck = now + 300;

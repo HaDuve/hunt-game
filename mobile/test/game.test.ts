@@ -201,6 +201,35 @@ describe('tips: when not to interrupt', () => {
   });
 });
 
+describe('first hunter tip', () => {
+  /** Puts a hunter of this district right next to you, in plain view. */
+  const hunterInView = () => {
+    const h = g.s.hunters.find((x) => x.district === g.s.d)!;
+    h.pos = grid(g.s).nearestWalkable({ x: g.s.runner.pos.x + 6, y: g.s.runner.pos.y });
+    h.mode = 'patrol';
+    return h;
+  };
+  it('jumps the queue: shown at once, over cooldowns and other tips', () => {
+    deployed();
+    clk.advance(400, g);
+    expect(g.tip?.key).toBe('you');
+    hunterInView();
+    clk.advance(400, g);
+    expect(g.tip?.key).toBe('hunter');
+  });
+  it('not while chased, and never once you have been chased this run', () => {
+    deployed();
+    g.tipsSeen.add('you');
+    const h = hunterInView();
+    h.mode = 'chase';
+    clk.advance(800, g);
+    expect(g.tip).toBeNull();
+    h.mode = 'patrol';
+    clk.advance(TIP_CALM_MS + 2000, g);
+    expect(g.tip?.key).not.toBe('hunter');
+  });
+});
+
 describe('waypoints', () => {
   it('a tap marks a waypoint that stays at least 3 s, and a second tap keeps the first', () => {
     deployed();
