@@ -10,7 +10,7 @@ import type { Debrief } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
 import { useGame, useGameObj } from './useGame';
 import { C, TOUCH, cta, ctaText, font, grad, mono, sans } from './theme';
-import { bin, binShort, breathe, claim, dealIn, fadeIn, flicker, nemin, popChip, shake, slam, stamp, sweep, tin } from './anim';
+import { bin, binShort, blink, breathe, claim, dealIn, fadeIn, flicker, nemin, popChip, shake, slam, stamp, sweep, tin } from './anim';
 import Portrait from './Portrait';
 import { HoldButton } from './HoldButton';
 
@@ -268,7 +268,7 @@ export function Lineup() {
   const l = useGame((x) => x.lineup);
   if (!l) return null;
   return (
-    <Pressable accessibilityLabel="Skip" onPress={() => g.skipLineup()} style={[fill, { alignItems: 'center', justifyContent: 'center', padding: 18 }, grad('radial-gradient(100% 70% at 50% 40%, #2a0a12, #050508 75%)')]}>
+    <Pressable accessibilityRole="button" accessibilityLabel="Continue" onPress={() => g.skipLineup()} style={[fill, { alignItems: 'center', justifyContent: 'center', padding: 18 }, grad('radial-gradient(100% 70% at 50% 40%, #2a0a12, #050508 75%)')]}>
       <View style={{ width: '100%', maxWidth: 400, alignItems: 'center', gap: 6 }}>
         <Animated.Text style={[font(11, '800', { color: '#ff5a6a', fontFamily: mono, letterSpacing: 2.75, textTransform: 'uppercase' }), { animationName: { '0%': { opacity: 1 }, '50%': { opacity: 0.4 }, '100%': { opacity: 0.4 } }, animationDuration: '1000ms', animationIterationCount: 'infinite', animationTimingFunction: 'linear' } as never]}>Corp manhunt · Target: you</Animated.Text>
         <Text style={font(26, '900', { marginBottom: 14 })}>{l.total} hunters in the city</Text>
@@ -281,7 +281,9 @@ export function Lineup() {
             </Animated.View>
           ))}
         </View>
-        <Text style={font(11, '600', { color: '#6f6a80', marginTop: 18 })}>Tap to skip</Text>
+        <Animated.View style={[{ marginTop: 22, opacity: 0 }, fadeIn(300, 200 + l.cast.length * 380 + 300)]}>
+          <Animated.Text style={[font(13, '800', { color: '#ffd0d5', letterSpacing: 3, textTransform: 'uppercase' }), blink(1400, 0.45)]}>Tap to continue ▶</Animated.Text>
+        </Animated.View>
       </View>
     </Pressable>
   );

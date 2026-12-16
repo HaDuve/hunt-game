@@ -1,8 +1,8 @@
 // The app's screen logic (src/game/game.ts) without React: the same flow the browser build's ui.ts runs.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { CINE, DEPLOY, Game, Store, TIPS, ZOOMS } from '../src/game/game';
+import { CINE, DEPLOY, Game, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
 import { setAudioPlatform } from '../../src/survival/audio';
-import { MIN_PER_SEC, START, grid, newSim } from '../../src/survival/sim';
+import { MIN_PER_SEC, START, grid, newSim, queue } from '../../src/survival/sim';
 import { NONE, colorMatrix, cssFilter, filterTarget, isNone, stepFilter } from '../src/ui/canvasFilter';
 
 const buzzes: (number | number[])[] = [];
@@ -34,6 +34,7 @@ beforeEach(() => { clk = new FakeClock(); store = memStore(); g = new Game(store
 const deployed = () => {
   g.enter(); g.introDone(); g.deploy();
   clk.advance(200 + 4 * DEPLOY.step + 1000, g);
+  g.skipLineup();
   return g;
 };
 
@@ -49,14 +50,16 @@ describe('entrance', () => {
     expect(again.screen).toBe('brief');
   });
 
-  it('deploy shows the lineup with the nemesis last, then drops you in with control', () => {
+  it('deploy shows the lineup with the nemesis last, waits for a tap, then drops you in with control', () => {
     g.enter(); g.introDone(); g.deploy();
     expect(g.screen).toBe('deploy');
     const cast = g.lineup!.cast;
     expect(cast.length).toBeGreaterThan(0);
     expect(cast.length).toBeLessThanOrEqual(4);
     if (cast.some((c) => c.nemesis)) expect(cast[cast.length - 1].nemesis).toBe(true);
-    clk.advance(200 + cast.length * DEPLOY.step + 1000, g);
+    clk.advance(200 + cast.length * DEPLOY.step + 10000, g);
+    expect(g.screen).toBe('deploy');
+    g.skipLineup();
     expect(g.screen).toBe('none');
     expect(g.started).toBe(true);
     expect(g.speed).toBe(1);
@@ -164,6 +167,30 @@ describe('tips', () => {
     g.replayTips();
     expect(g.tipsOff).toBe(false);
     expect(JSON.parse(store.m.get('stc-tips-v1')!)).toEqual([]);
+  });
+});
+
+describe('tips: when not to interrupt', () => {
+  it('no tip during a chase, nor until it has been calm for a while', () => {
+    deployed();
+    const h = g.s.hunters.find((x) => x.district === g.s.d)!;
+    h.mode = 'chase';
+    clk.advance(1500, g);
+    expect(g.tip).toBeNull();
+    h.mode = 'patrol';
+    clk.advance(TIP_CALM_MS - 1000, g);
+    expect(g.tip).toBeNull();
+    clk.advance(2000, g);
+    expect(g.tip?.key).toBe('you');
+  });
+
+  it('no tip for locals or a spot you have already used this run', () => {
+    deployed();
+    g.npcMenu(0);
+    expect(JSON.parse(store.m.get('stc-tips-v1')!)).toContain('npc');
+    queue(g.s, { kind: 'spot', at: g.s.runner.pos, spot: 'fountain', verb: 'drink' });
+    clk.advance(400, g);
+    expect(JSON.parse(store.m.get('stc-tips-v1')!)).toContain('fountain');
   });
 });
 

@@ -1,39 +1,81 @@
-// Press and hold to confirm (decision 87): a bar fills over 750 ms with a rising tone; let go early to cancel.
+// Press and hold to confirm (decision 87): a bar fills over 750 ms under a charge-up sound that starts on
+// the press itself; let go early to cancel. The press is held with the raw responder so a scroll view or
+// a browser text selection can never take it away mid-hold.
 import { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, Text, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import * as sfx from '../../../src/survival/audio';
 import { font, grad } from './theme';
 import { shake } from './anim';
 
 const HOLD_MS = 750;
+/** No selection, no iOS callout, no browser gesture handling on the button (web only). */
+const NO_SELECT = Platform.OS === 'web' ? ({ userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none', touchAction: 'none', cursor: 'pointer' } as object) : {};
+
 export function HoldButton({ onDone, label }: { onDone: () => void; label: string }) {
   const [p, setP] = useState(0);
   const [state, setState] = useState<'idle' | 'down' | 'done'>('idle');
-  const t0 = useRef(0), raf = useRef(0), stop = useRef<() => void>(() => {});
-  const finish = () => { cancelAnimationFrame(raf.current); stop.current(); setState('done'); setP(1); sfx.buzz(50); onDone(); };
+  const t0 = useRef(0), raf = useRef(0), stop = useRef<(done: boolean) => void>(() => {}), doneRef = useRef(false);
+  const finish = () => {
+    cancelAnimationFrame(raf.current); stop.current(true); stop.current = () => {};
+    doneRef.current = true; setState('done'); setP(1); sfx.buzz(50); onDone();
+  };
   const down = () => {
-    if (t0.current || state === 'done') return;
-    sfx.unlock(); t0.current = Date.now(); stop.current = sfx.riser(HOLD_MS / 1000); setState('down');
+    if (t0.current || doneRef.current) return;
+    sfx.unlock(); sfx.buzz(12);
+    t0.current = Date.now(); stop.current = sfx.charge(HOLD_MS / 1000); setState('down');
     const frame = () => { const k = Math.min(1, (Date.now() - t0.current) / HOLD_MS); setP(k); if (k >= 1) { finish(); return; } raf.current = requestAnimationFrame(frame); };
     raf.current = requestAnimationFrame(frame);
   };
-  const up = () => { if (!t0.current || state === 'done') return; cancelAnimationFrame(raf.current); stop.current(); t0.current = 0; setState('idle'); setP(0); };
-  useEffect(() => () => { cancelAnimationFrame(raf.current); stop.current(); }, []);
-  // Keyboard in the browser: Enter or Space deploys at once.
+  const up = () => {
+    if (!t0.current || doneRef.current) return;
+    cancelAnimationFrame(raf.current); stop.current(false); stop.current = () => {};
+    t0.current = 0; setState('idle'); setP(0);
+  };
+  useEffect(() => () => { cancelAnimationFrame(raf.current); stop.current(false); }, []);
+  // Browser: native pointer events with pointer capture. The responder system ends a touch as soon as the
+  // browser's long-press starts a selection; this way nothing but lifting the finger ends the hold.
+  const host = useRef<unknown>(null);
+  const downRef = useRef(down), upRef = useRef(up);
+  downRef.current = down; upRef.current = up;
   useEffect(() => {
     if (Platform.OS !== 'web') return;
-    const k = (e: KeyboardEvent) => { if ((e.key === 'Enter' || e.key === ' ') && state !== 'done') { e.preventDefault(); setState('done'); onDone(); } };
+    const el = host.current as unknown as HTMLElement | null;
+    if (!el) return;
+    const pd = (e: PointerEvent) => { if (e.button > 0) return; e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch { /* old browser */ } downRef.current(); };
+    const pu = () => upRef.current();
+    const block = (e: Event) => e.preventDefault();
+    el.addEventListener('pointerdown', pd);
+    el.addEventListener('pointerup', pu); el.addEventListener('pointercancel', pu); el.addEventListener('lostpointercapture', pu);
+    el.addEventListener('touchstart', block, { passive: false }); el.addEventListener('contextmenu', block); el.addEventListener('selectstart', block);
+    return () => {
+      el.removeEventListener('pointerdown', pd);
+      el.removeEventListener('pointerup', pu); el.removeEventListener('pointercancel', pu); el.removeEventListener('lostpointercapture', pu);
+      el.removeEventListener('touchstart', block); el.removeEventListener('contextmenu', block); el.removeEventListener('selectstart', block);
+    };
+  }, []);
+  // Browser: Enter or Space deploys at once; a long press never opens the context menu.
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const k = (e: KeyboardEvent) => { if ((e.key === 'Enter' || e.key === ' ') && !doneRef.current) { e.preventDefault(); doneRef.current = true; setState('done'); onDone(); } };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
-  }, [state, onDone]);
+  }, [onDone]);
   const lit = state !== 'idle';
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint="Press and hold" onPressIn={down} onPressOut={up} onAccessibilityAction={() => onDone()} accessibilityActions={[{ name: 'activate' }]}>
+    <View
+      accessible accessibilityRole="button" accessibilityLabel={label} accessibilityHint="Press and hold"
+      accessibilityActions={[{ name: 'activate' }]} onAccessibilityAction={() => { if (!doneRef.current) { doneRef.current = true; setState('done'); onDone(); } }}
+      ref={host as never}
+      {...(Platform.OS === 'web' ? {} : {
+        onStartShouldSetResponder: () => true, onMoveShouldSetResponder: () => true, onResponderTerminationRequest: () => false,
+        onResponderGrant: down, onResponderRelease: up, onResponderTerminate: up,
+      })}
+      style={NO_SELECT}>
       <Animated.View style={[{ borderRadius: 14, padding: 15, overflow: 'hidden', alignItems: 'center', backgroundColor: '#0f2a1c', boxShadow: state === 'done' ? '0 0 0 4px #3ddc8466, 0 0 40px #3ddc84' : 'inset 0 0 0 2px #3ddc84, 0 10px 30px #000000aa' }, state === 'down' ? shake : null]}>
-        <View style={[{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${p * 100}%` }, grad('linear-gradient(90deg, #23c26e, #5cf0a0)')]} />
-        <Text style={font(15, '800', { color: lit ? '#04301a' : '#c9ffe0', letterSpacing: 3, textTransform: 'uppercase' })}>{label}</Text>
+        <View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${p * 100}%` }, grad('linear-gradient(90deg, #23c26e, #5cf0a0)')]} />
+        <Text selectable={false} style={[font(15, '800', { color: lit ? '#04301a' : '#c9ffe0', letterSpacing: 3, textTransform: 'uppercase' }), NO_SELECT]}>{label}</Text>
       </Animated.View>
-    </Pressable>
+    </View>
   );
 }

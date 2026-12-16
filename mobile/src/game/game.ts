@@ -7,7 +7,7 @@ import { Meta, Reward, RunSetup, Settled, claim, parseMeta, planRun, settle } fr
 import { Cell, Pos, SCALE, centre, dist, roomAt } from '../../../src/survival/world';
 import {
   CLUES, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, TRAVEL_MIN, VERB_LABEL,
-  Action, Joker, Need, NpcVerb, SimState, SpotOption,
+  Action, Joker, Need, NpcVerb, SimState, SpotKind, SpotOption,
   dayOf, handSize, PING, TIERS, revealing, pickJoker, useJoker, cancel, clock, cluesIn, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, queue, spotsNear, tick,
 } from '../../../src/survival/sim';
 import { Debrief, debriefData, mainCause } from '../../../src/survival/story';
@@ -73,6 +73,13 @@ const TIP_TIER: Record<string, 1 | 2 | 3> = {
   door: 3, fence: 3, gate: 3, subway: 3, van: 3, phone: 3, board: 3, clothes: 3,
 };
 const TIP_COOLDOWN = { 1: 15, 2: 40, 3: 90 } as const;
+/** No tips until a chase has been over this long. */
+export const TIP_CALM_MS = 4000;
+/** The tip each kind of spot explains. */
+const SPOT_TIP: Partial<Record<SpotKind, string>> = {
+  fountain: 'fountain', bin: 'bin', bench: 'bench', park: 'park', clue: 'clue', exit: 'exit', gate: 'gate', subway: 'subway', van: 'van', fence: 'fence',
+  phone: 'phone', board: 'board', clothes: 'clothes', cafe: 'cafe', shop: 'shop', cafeIn: 'cafeIn', laundry: 'laundry', library: 'library', shelter: 'shelter',
+};
 const TOAST_FX: Record<string, string> = {
   '💧': 'drink', '🚰': 'tap_water', '🚻': 'tap_water', '🗑️': 'rummage', '🍲': 'slurp', '🥐': 'eat', '☕': 'eat', '🍔': 'eat', '🛏️': 'sleep', '💤': 'sleep',
   '🃏': 'joker', '🎭': 'joker', '🌑': 'joker', '💨': 'joker', '☎️': 'phone', '🧺': 'dryer', '🫣': 'hide', '🪞': 'mirror', '🤸': 'hop', '🤢': 'bad',
@@ -144,6 +151,7 @@ export class Game {
   private prev: Prev | null = null;
   private lastTipAt = -1e9;
   private nextTipCheck = 0;
+  private calmSince = -1e9;
   private last = 0;
   private stepAcc = 0; private lastStepAt = 0; private lastPos: Pos | null = null; private lastCell = ''; private lastTravel: unknown = null;
   private deployTimer = 0;
@@ -274,6 +282,7 @@ export class Game {
   // ---------- input ----------
   npcMenu(id: number) {
     const s = this.s;
+    this.knowTip('npc');
     this.approach(s.npcs[id].pos);
     this.menu = () => {
       const n = s.npcs[id];
@@ -334,6 +343,7 @@ export class Game {
     const sp = spotsNear(s, p);
     if (sp.length) {
       const at = sp[0].at, title = SPOT_TITLE[sp[0].spot], d0 = s.d;
+      sp.forEach((x) => this.knowTip(SPOT_TIP[x.spot]));
       this.approach(at);
       // A live menu (decision 77): stays open while anything here is still worth doing.
       this.menu = () => {
@@ -413,8 +423,8 @@ export class Game {
     const id = this.uid++;
     this.lineup = { id, total: s.hunters.length, cast: cast.map((h) => ({ name: h.name, app: h.app, nemesis: !!h.nemesis, where: h.nemesis ? `Nemesis · ${CITY[h.district].name}` : `Waiting in ${CITY[s.d].name}` })) };
     cast.forEach((h, i) => this.later(() => { if (this.lineup?.id === id) { sfx.boom(h.nemesis ? 1 : 0.55); if (h.nemesis) sfx.glitch(); sfx.buzz(h.nemesis ? [30, 40, 60] : 25); } }, 200 + i * DEPLOY.step));
+    // The lineup stays until you tap: it is the threat you are about to face, read it at your pace.
     this.deployTimer = id;
-    this.later(() => { if (this.deployTimer === id) this.skipLineup(); }, 200 + cast.length * DEPLOY.step + 900);
     this.emit();
   }
   skipLineup() {
@@ -516,8 +526,25 @@ export class Game {
     if (best) { const at = best.at; return { key: best.key, at: () => at }; }
     return null;
   }
+  /** You already know this one: you used it (opened its menu or did it), so its tip would only interrupt. */
+  private knowTip(key: string | undefined) {
+    if (!key || this.tipsSeen.has(key) || !TIPS[key]) return;
+    this.tipsSeen.add(key); this.saveTips();
+  }
+  private knowAction(a: Action | null | undefined) {
+    if (!a) return;
+    if (a.kind === 'npc') this.knowTip('npc');
+    else if (a.kind === 'spot') this.knowTip(SPOT_TIP[a.spot]);
+  }
   private checkTips(now: number) {
-    if (!this.started || this.s.result || this.s.travel || this.tipsOff || this.tip || this.overview || now < this.nextTipCheck) return;
+    const s = this.s, r = s.runner;
+    // Whatever you are doing or about to do counts as known.
+    this.knowAction(r.current?.action); r.queue.forEach((a) => this.knowAction(a));
+    if (s.jokers.length && this.jOpen) this.knowTip('joker');
+    // Never in a chase, and not until things have been calm for a few seconds after one.
+    if (huntersHere(s).some((h) => h.mode === 'chase') || (this.alert && now < this.alert.until)) { this.calmSince = now; return; }
+    if (now - this.calmSince < TIP_CALM_MS) return;
+    if (!this.started || s.result || s.travel || this.tipsOff || this.tip || this.overview || now < this.nextTipCheck) return;
     this.nextTipCheck = now + 300;
     this.tip = this.findTip(now);
     if (this.tip) sfx.sfx('open');
