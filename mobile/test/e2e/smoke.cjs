@@ -21,7 +21,9 @@ const [dir, out, W = 390, H = 844, DPR = 2] = process.argv.slice(2);
   await p.waitForTimeout(1600); await shot('03-brief');
   await p.keyboard.press('Enter');
   await p.waitForTimeout(700); await shot('04-lineup');
-  await p.waitForTimeout(2600); await shot('05-drop');
+  await p.waitForTimeout(2600); await shot('04b-lineup-cta');
+  await p.getByText('Drop in ▶').click();
+  await p.waitForTimeout(400); await shot('05-drop');
   await p.waitForTimeout(3000); await shot('06-run-tip');
   // Dismiss tips and play a little.
   await p.evaluate(() => window.__game.skipTips());

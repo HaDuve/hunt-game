@@ -3,7 +3,7 @@
 // React components read this state and call its methods; nothing here imports React Native, so it is
 // unit-tested in Node (test/game.test.ts). Rules live in ../../src/survival/sim, drawing in ./render.
 import { CITY, KINDS } from '../../../src/survival/city';
-import { Meta, Reward, RunSetup, Settled, claim, parseMeta, planRun, settle } from '../../../src/survival/meta';
+import { Appearance, Meta, Reward, RunSetup, Settled, claim, parseMeta, planRun, settle } from '../../../src/survival/meta';
 import { Cell, Pos, SCALE, centre, dist, roomAt } from '../../../src/survival/world';
 import {
   CLUES, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, TRAVEL_MIN, VERB_LABEL,
@@ -12,7 +12,7 @@ import {
 } from '../../../src/survival/sim';
 import { Debrief, debriefData, mainCause } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
-import { Bubble, View, drawnNpcs, drawWorld, resetAnims, tileToCell, toCell, toScreen } from '../../../src/survival/render';
+import { Bubble, Look, View, drawnNpcs, drawWorld, resetAnims, tileToCell, toCell, toScreen } from '../../../src/survival/render';
 
 export const LOOK = { worker: ['💼', 'Office worker'], cleaner: ['🧹', 'Street cleaner'], visitor: ['📷', 'Tourist'], local: ['🛍️', 'Local'], hacker: ['🕶️', 'Hacker (stands out!)'] } as const;
 export const VERB_ICON: Record<string, string> = {
@@ -86,6 +86,7 @@ export const CINE = { start: 0.2, end: 2.4, ms: 2600 };
 export const DEPLOY = { lineup: 2100, step: 380 };
 /** The 📡 overview's flight out and back in. */
 export const OVERVIEW_MS = 800;
+export const WAYPOINT_MS = 3000;
 const ease = (t: number) => t * t * (3 - 2 * t);
 const META_KEY = 'survive.meta', TIP_KEY = 'stc-tips-v1', INTRO_KEY = 'survive.intro';
 
@@ -109,6 +110,10 @@ export class Game {
   tip: { key: string; at: () => Pos } | null = null;
   tipsSeen: Set<string>;
   tipsOff = false;
+  /** Tip keys for things you've already used this run: no tip explains what you've just done (playtest feedback). */
+  usedThisRun = new Set<string>();
+  /** Where you just sent the hero: buildings stay cut away around each for at least 3 s, or while you're still heading there. */
+  waypoints: { pos: Pos; until: number }[] = [];
   introSeen: boolean;
   view: View = { w: 1, h: 1, tw: 64, cam: { x: 0, y: 0 }, cy: 0, top: 0, bottom: 1 };
   /** Where the HUD ends and the dock starts, from the UI layout. */
@@ -189,7 +194,14 @@ export class Game {
   // ---------- actions from the HUD ----------
   setSpeed(i: number) { this.speed = i; sfx.sfx('speed'); this.emit(); }
   stop() { cancel(this.s, 0); this.emit(); }
-  approach(to: Pos) { queue(this.s, { kind: 'walk', to: grid(this.s).nearestWalkable(to) }); if (this.speed === 0) this.speed = 1; }
+  approach(to: Pos) { const p = grid(this.s).nearestWalkable(to); queue(this.s, { kind: 'walk', to: p }); this.mark(p); if (this.speed === 0) this.speed = 1; }
+  private mark(p: Pos) { this.waypoints = [...this.waypoints.filter((w) => w.pos.x !== p.x || w.pos.y !== p.y), { pos: p, until: this.clk.now() + WAYPOINT_MS }].slice(-4); }
+  /** Live waypoints: under 3 s old, or still where the hero is walking to. */
+  liveWaypoints(now: number): Pos[] {
+    const ends = [this.s.runner.current?.action, ...this.s.runner.queue].map((a) => (a && 'to' in a ? (a as { to: Pos }).to : null));
+    this.waypoints = this.waypoints.filter((w) => now < w.until || ends.some((e) => e && e.x === w.pos.x && e.y === w.pos.y));
+    return this.waypoints.map((w) => w.pos);
+  }
   openJokers() {
     sfx.sfx('cards');
     if (this.jOpen || this.s.travel || this.s.result) return;
@@ -356,7 +368,7 @@ export class Game {
       return;
     }
     if (g.walkable(p)) {
-      queue(s, { kind: 'walk', to: p });
+      queue(s, { kind: 'walk', to: p }); this.mark(p);
       if (this.speed === 0) this.speed = 1;
     }
     this.emit();
@@ -365,7 +377,7 @@ export class Game {
   // ---------- runs ----------
   loadRun(seed: number, plan: RunSetup) {
     this.s = newSim(seed, plan); this.speed = 0; resetAnims(); this.bubbles = []; this.menu = null; this.mapOpen = false; this.endAt = 0;
-    this.prev = null;
+    this.prev = null; this.usedThisRun = new Set(); this.waypoints = [];
     this.flags = { chased: false, starving: false, deploying: false, ending: false, endKind: '', cinebars: false };
     this.beat = null; this.fx = null;
     this.view.cam = tileToCell(this.s.runner.pos); this.base.cam = { ...this.view.cam }; this.overview = null;
@@ -414,7 +426,6 @@ export class Game {
     this.lineup = { id, total: s.hunters.length, cast: cast.map((h) => ({ name: h.name, app: h.app, nemesis: !!h.nemesis, where: h.nemesis ? `Nemesis · ${CITY[h.district].name}` : `Waiting in ${CITY[s.d].name}` })) };
     cast.forEach((h, i) => this.later(() => { if (this.lineup?.id === id) { sfx.boom(h.nemesis ? 1 : 0.55); if (h.nemesis) sfx.glitch(); sfx.buzz(h.nemesis ? [30, 40, 60] : 25); } }, 200 + i * DEPLOY.step));
     this.deployTimer = id;
-    this.later(() => { if (this.deployTimer === id) this.skipLineup(); }, 200 + cast.length * DEPLOY.step + 900);
     this.emit();
   }
   skipLineup() {
@@ -455,6 +466,14 @@ export class Game {
     this.spoils = { settled, cards: [...(this.meta.offer?.cards ?? [])], got: [], result: res.kind };
   }
   debrief(): Debrief | null { return this.s.result ? debriefData(this.s) : null; }
+  /** Who stands behind the end screen: the hunter who caught you, or you (escaped, or collapsed). */
+  endArt(): { look: Look; app?: Appearance; nemesis: boolean; tone: 'caught' | 'win' | 'collapsed' } | null {
+    const r = this.s.result;
+    if (!r) return null;
+    const h = r.by !== undefined ? this.s.hunters.find((x) => x.id === r.by) : undefined;
+    if (r.kind === 'caught' && h) return { look: 'hunter', app: h.app, nemesis: !!h.nemesis, tone: 'caught' };
+    return { look: this.s.runner.look as Look, nemesis: false, tone: r.kind === 'win' ? 'win' : r.kind === 'collapsed' ? 'collapsed' : 'caught' };
+  }
   toSpoils() {
     this.screen = 'spoils';
     const nk = this.spoils?.settled.nemesis?.kind;
@@ -486,7 +505,7 @@ export class Game {
   // ---------- first-time tips ----------
   private findTip(now: number): { key: string; at: () => Pos } | null {
     const s = this.s, r = s.runner, g = grid(s), view = this.view;
-    const want = (k: string) => !this.tipsSeen.has(k) && (k === 'you' || now - this.lastTipAt >= TIP_COOLDOWN[TIP_TIER[k]] * 1000);
+    const want = (k: string) => !this.tipsSeen.has(k) && !this.usedThisRun.has(k) && (k === 'you' || now - this.lastTipAt >= TIP_COOLDOWN[TIP_TIER[k]] * 1000);
     if (want('you')) return { key: 'you', at: () => s.runner.pos };
     const vis = g.fov(r.pos);
     const onScreen = (p: Pos) => { const c = tileToCell(p), q = toScreen(view, c.x, c.y); return q.x > 30 && q.x < view.w - 30 && q.y > view.top + 30 && q.y < view.bottom - 20; };
@@ -516,7 +535,31 @@ export class Game {
     if (best) { const at = best.at; return { key: best.key, at: () => at }; }
     return null;
   }
+  /** Notes what you're doing, so its tip never shows this run. */
+  private noteUsed() {
+    const s = this.s, r = s.runner, u = this.usedThisRun;
+    for (const a of [r.current?.action, ...r.queue]) {
+      if (!a) continue;
+      if (a.kind === 'npc') u.add('npc');
+      if (a.kind === 'spot') {
+        const sp = (a as SpotOption).spot as string;
+        u.add(TIPS[sp] ? sp : sp === 'cafe' ? 'cafe' : sp);
+        if (sp === 'fence') u.add('fence');
+      }
+    }
+    if (s.talk) u.add('npc');
+    if (r.sleep) u.add(r.sleep.quality === 'couch' ? 'shelter' : 'bench');
+    if (r.hiding) u.add('bin');
+    if (huntersHere(s).some((h) => h.mode === 'chase')) u.add('hunter');
+    if (s.ping.last) u.add('ping');
+    if (s.log.some((e) => e.kind === 'joker')) u.add('joker');
+    if (r.clues > 0) { u.add('clue'); u.add('rumour'); }
+    if (grid(s).cellAt(r.pos) === 'd') u.add('door');
+  }
   private checkTips(now: number) {
+    if (this.started && !this.s.result) this.noteUsed();
+    // Never in a chase: a card that freezes time while someone is on your heels gets in the way.
+    if (huntersHere(this.s).some((h) => h.mode === 'chase')) return;
     if (!this.started || this.s.result || this.s.travel || this.tipsOff || this.tip || this.overview || now < this.nextTipCheck) return;
     this.nextTipCheck = now + 300;
     this.tip = this.findTip(now);
@@ -790,7 +833,7 @@ export class Game {
   /** Draws the world plus the spotlight and target lock, onto any 2D context. */
   draw(ctx: CanvasRenderingContext2D, now: number) {
     const cm = this.curMenu();
-    drawWorld(ctx, this.view, this.s, now, this.dt, this.bubbles, cm ? cm.at() : null, this.tip ? this.tip.at() : null);
+    drawWorld(ctx, this.view, this.s, now, this.dt, this.bubbles, cm ? cm.at() : null, this.tip ? this.tip.at() : null, this.liveWaypoints(this.clk.now()));
     this.spotlight(ctx, now);
     this.reticle(ctx, now);
     this.overviewRings(ctx, now);

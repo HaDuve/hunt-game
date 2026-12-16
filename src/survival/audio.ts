@@ -139,6 +139,35 @@ export function riser(secs: number) {
   g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.16, t + secs); f.connect(g).connect(out);
   return () => { const n = c.currentTime; g.gain.cancelScheduledValues(n); g.gain.setTargetAtTime(0.0001, n, 0.04); os.forEach((x) => x.stop(n + 0.3)); };
 }
+/** Press-and-hold charge (deploy): a click the instant you press, then a charging hum and ticks that speed up until `secs`.
+ *  Starts as soon as the audio is running, even on the very first press that unlocks it. Returns a stop function. */
+export function holdCharge(secs: number) {
+  let stopped = false, stopFn = () => {};
+  const start = () => {
+    if (stopped) return;
+    const o = ready(0.2); if (!o) return;
+    const { c, out, t } = o, f = c.createBiquadFilter(), g = c.createGain();
+    // Instant feedback: a short mechanical click and thump.
+    hiss(o, t, 'bandpass', 2600, 3, 0.25, 0.001, 0.03);
+    tone(o, t, 160, 'sine', 0.35, 0.003, 0.09, 90);
+    // The charge: two detuned saws, audible from the first moment, rising in pitch, brightness and level.
+    const os = [0, 12].map((d) => { const x = c.createOscillator(); x.type = 'sawtooth'; x.detune.value = d; x.frequency.setValueAtTime(110, t); x.frequency.exponentialRampToValueAtTime(440, t + secs); x.connect(f); x.start(t); return x; });
+    f.type = 'lowpass'; f.Q.value = 6; f.frequency.setValueAtTime(500, t); f.frequency.exponentialRampToValueAtTime(5000, t + secs);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.07, t + 0.03); g.gain.linearRampToValueAtTime(0.17, t + secs); f.connect(g).connect(out);
+    // Ticks that close in, like a lock being cracked.
+    let at = 0.09, gap = 0.16;
+    while (at < secs - 0.02) { tone(o, t + at, 1700 + (at / secs) * 1500, 'square', 0.035, 0.001, 0.025); at += gap; gap = Math.max(0.045, gap * 0.8); }
+    stopFn = () => {
+      const n = c.currentTime;
+      g.gain.cancelScheduledValues(n); g.gain.setTargetAtTime(0.0001, n, 0.03);
+      os.forEach((x) => x.stop(n + 0.25));
+      // Ticks already scheduled past now are cut by muting this voice's output.
+      (out as GainNode).gain.setTargetAtTime(0.0001, n, 0.02);
+    };
+  };
+  if (ctx && ctx.state !== 'running') void ctx.resume().then(start, () => {}); else start();
+  return () => { stopped = true; stopFn(); };
+}
 export function whoosh(secs = 1.6) { const o = ready(0.3); if (o) hiss(o, o.t, 'bandpass', 200, 1.2, 0.3, secs * 0.6, secs * 0.4, 2600); }
 export function sting() {
   const o = ready(0.35); if (!o) return;

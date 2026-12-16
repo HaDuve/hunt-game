@@ -1,17 +1,26 @@
 // A portrait drawn by the game's own figure code (decisions 80, 82), through the Skia 2D bridge.
 import { useMemo } from 'react';
 import { View } from 'react-native';
-import { Canvas, Picture } from '@shopify/react-native-skia';
+import { Canvas, Group, LinearGradient, Mask, Picture, Rect, vec } from '@shopify/react-native-skia';
 import { drawPortrait, Look } from '../../../src/survival/render';
 import type { Appearance } from '../../../src/survival/meta';
 import { Skia2D, recordFrame } from '../canvas/skia2d';
 import { skiaEnv } from './GameCanvas';
 
-export default function Portrait({ look, app, nemesis, w, h, radius = 12, ring }: { look: Look; app?: Appearance; nemesis?: boolean; w: number; h: number; radius?: number; ring?: string }) {
-  const pic = useMemo(() => recordFrame(skiaEnv, new Skia2D(skiaEnv), w, h, (c) => drawPortrait(c, w, h, look, app, { nemesis })), [look, app, nemesis, w, h]);
+export default function Portrait({ look, app, nemesis, w, h, radius = 12, ring, bare, full, fade }: { look: Look; app?: Appearance; nemesis?: boolean; w: number; h: number; radius?: number; ring?: string; bare?: boolean; full?: boolean; fade?: boolean }) {
+  const pic = useMemo(() => recordFrame(skiaEnv, new Skia2D(skiaEnv), w, h, (c) => drawPortrait(c, w, h, look, app, { nemesis, bare, full })), [look, app, nemesis, w, h, bare, full]);
   return (
     <View style={{ width: w, height: h, borderRadius: radius, overflow: 'hidden', boxShadow: ring }}>
-      <Canvas style={{ width: w, height: h }}><Picture picture={pic} /></Canvas>
+      <Canvas style={{ width: w, height: h }}>
+        {fade ? (
+          // Fades out to the left and bottom (the end screen's art, decision 92).
+          <Mask mask={<Rect x={0} y={0} width={w} height={h}><LinearGradient start={vec(0, 0)} end={vec(w, 0)} colors={['#0000', '#000f']} positions={[0.05, 0.55]} /></Rect>}>
+            <Mask mask={<Rect x={0} y={0} width={w} height={h}><LinearGradient start={vec(0, h)} end={vec(0, 0)} colors={['#0000', '#000f']} positions={[0, 0.4]} /></Rect>}>
+              <Group><Picture picture={pic} /></Group>
+            </Mask>
+          </Mask>
+        ) : <Picture picture={pic} />}
+      </Canvas>
     </View>
   );
 }

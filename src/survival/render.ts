@@ -24,7 +24,7 @@ export const tileToCell = (p: Pos) => ({ x: (p.x + 0.5) / SCALE, y: (p.y + 0.5) 
 
 // ---------- palette ----------
 type Theme = { ground: string; walk: string; roofs: string[]; walls: string[]; stories: [number, number]; glass: boolean; corrugated: boolean };
-const THEMES: Theme[] = [
+export const THEMES: Theme[] = [
   { ground: '#c9b89a', walk: '#d8ccb4', roofs: ['#b5553c', '#a04a3a', '#c46a45', '#8f5a44'], walls: ['#e8d3b0', '#dcc39a', '#efe0c4', '#d9b991'], stories: [2, 3], glass: false, corrugated: false },
   { ground: '#aab3bf', walk: '#c3cad3', roofs: ['#5d6b7d', '#4d5a6b', '#6c7a8c', '#3f4a59'], walls: ['#8fb4d6', '#a7c4de', '#7ea4c8', '#b9cfe2'], stories: [3, 7], glass: true, corrugated: false },
   { ground: '#a59a8a', walk: '#b8ae9e', roofs: ['#6f7f86', '#7d6a58', '#5e6f6a', '#8a7b66'], walls: ['#b0624a', '#5f8a8b', '#c18a52', '#7a8c6a'], stories: [1, 2], glass: false, corrugated: true },
@@ -206,6 +206,8 @@ function ground(ctx: CanvasRenderingContext2D, v: View, d: District, x: number, 
 type Sprite = { depth: number; draw: () => void };
 /** Points (cell units) that buildings must never hide: you, what you tapped, hunters after you. */
 let foci: Pos[] = [];
+/** How many of the first foci get your own clearance (you, then your waypoints): a wider cut and the soft sink ahead. */
+let heroFoci = 1;
 /** People drawn this frame and where (screen px): only these can be tapped. */
 export const drawnNpcs: { id: number; x: number; y: number }[] = [];
 /** Per building cell: current height factor (1 = full, small = walls down), animated. */
@@ -233,18 +235,20 @@ function cellSprites(ctx: CanvasRenderingContext2D, v: View, d: District, x: num
           if (x + y + 1 <= f.x + f.y) return false; // it's behind the point
           const P = toScreen(v, f.x, f.y);
           // Around you, clear a little more: the whole patch of street in front of you stays readable.
-          if (i === 0) { const C = toScreen(v, x + 0.5, y + 0.5); if (Math.hypot(C.x - P.x, (C.y - P.y) * 1.6) < v.tw * 1.25) return true; }
+          if (i < heroFoci) { const C = toScreen(v, x + 0.5, y + 0.5); if (Math.hypot(C.x - P.x, (C.y - P.y) * 1.6) < v.tw * 1.25) return true; }
           if (P.x < toScreen(v, x, y + 1).x - 6 || P.x > toScreen(v, x + 1, y).x + 6) return false;
           return P.y > toScreen(v, x, y).y - full && P.y - v.tw * 0.55 < toScreen(v, x + 1, y + 1).y;
         });
         // Houses below you on screen sink too, fading out with distance, so the street ahead of you stays open.
         let soft = 1;
-        if (!shop && foci.length && x + y + 1 > foci[0].x + foci[0].y) {
-          const P = toScreen(v, foci[0].x, foci[0].y), C = toScreen(v, x + 0.5, y + 0.5);
+        for (let i = 0; i < Math.min(heroFoci, foci.length) && !shop; i++) {
+          const f = foci[i];
+          if (x + y + 1 <= f.x + f.y) continue;
+          const P = toScreen(v, f.x, f.y), C = toScreen(v, x + 0.5, y + 0.5);
           const dy = C.y - P.y;
           if (dy > 0) {
             const e = Math.hypot((C.x - P.x) / (v.tw * 2.4), dy / (v.tw * 2.3));
-            soft = e < 0.7 ? 0 : e < 1.2 ? (e - 0.7) / 0.5 : 1;
+            soft = Math.min(soft, e < 0.7 ? 0 : e < 1.2 ? (e - 0.7) / 0.5 : 1);
           }
         }
         const k = `${d.kind}:${x}:${y}`;
@@ -735,14 +739,18 @@ export function portrait(c: HTMLCanvasElement, look: Look, app?: Appearance, opt
   drawPortrait(ctx, W, H, look, app, opts);
 }
 /** The portrait itself, on any 2D context sized W×H (shared with the React Native port). */
-export function drawPortrait(ctx: CanvasRenderingContext2D, W: number, H: number, look: Look, app?: Appearance, opts: { nemesis?: boolean; tint?: string } = {}) {
-  const g = ctx.createRadialGradient(W / 2, H * 0.45, 2, W / 2, H * 0.5, W * 0.7);
-  g.addColorStop(0, opts.tint ?? (opts.nemesis ? '#5a1a22' : '#24345a')); g.addColorStop(1, '#0c1020');
-  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+/** `bare`: no backdrop, just the figure on transparent (the end screen's art, decision 92). */
+export function drawPortrait(ctx: CanvasRenderingContext2D, W: number, H: number, look: Look, app?: Appearance, opts: { nemesis?: boolean; tint?: string; bare?: boolean; full?: boolean } = {}) {
+  if (!opts.bare) {
+    const g = ctx.createRadialGradient(W / 2, H * 0.45, 2, W / 2, H * 0.5, W * 0.7);
+    g.addColorStop(0, opts.tint ?? (opts.nemesis ? '#5a1a22' : '#24345a')); g.addColorStop(1, '#0c1020');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  }
   // Head and shoulders fill the frame: 17 model units tall, head centre a third of the way down.
-  const tw = H / (17 * 0.0135);
+  // `full`: the whole figure, feet at the bottom edge.
+  const tw = opts.full ? H / (27.5 * 0.0135) : H / (17 * 0.0135);
   const still: Anim = { x: 0, y: 0, phase: 0, face: 1, moving: 0 };
-  figure(ctx, { tw } as View, { x: W / 2, y: H * 1.595 }, look, still, 0.31, { app, nemesis: opts.nemesis });
+  figure(ctx, { tw } as View, { x: W / 2, y: opts.full ? H * 0.985 : H * 1.595 }, look, still, 0.31, { app, nemesis: opts.nemesis });
 }
 function bubble(ctx: CanvasRenderingContext2D, x: number, y: number, text: string, scale: number, alpha = 1) {
   ctx.save();
@@ -830,7 +838,8 @@ function drawGround(ctx: CanvasRenderingContext2D, v: View, d: District) {
   const S2 = toScreen(v, gcache.cam.x, gcache.cam.y);
   ctx.drawImage(gcache.c as unknown as CanvasImageSource, S2.x - v.w / 2 - GM, S2.y - gcache.cy - GM, v.w + 2 * GM, v.h + 2 * GM);
 }
-export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, now: number, dtMs: number, bubbles: Bubble[], target: Pos | null = null, spot: Pos | null = null) {
+/** `waypoints`: where you just sent the hero (tile units); buildings open up around them as they do around you. */
+export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, now: number, dtMs: number, bubbles: Bubble[], target: Pos | null = null, spot: Pos | null = null, waypoints: Pos[] = []) {
   const d = CITY[s.d], g = grid(s);
   const hr = (s.t / 60) % 24;
   const nightK = hr >= 21 || hr < 5 ? 1 : hr >= 19 ? (hr - 19) / 2 : hr < 7 ? (7 - hr) / 2 : 0;
@@ -840,7 +849,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   const vis = g.fov(s.runner.pos);
   const seen = (p: Pos) => vis.has(g.key({ x: Math.round(p.x), y: Math.round(p.y) }));
   frameDt = dtMs;
-  foci = s.travel ? [] : [tileToCell(s.runner.pos), ...(target ? [tileToCell(target)] : []), ...(spot ? [tileToCell(spot)] : []),
+  const wps = s.travel ? [] : waypoints.map(tileToCell);
+  heroFoci = 1 + wps.length;
+  foci = s.travel ? [] : [tileToCell(s.runner.pos), ...wps, ...(target ? [tileToCell(target)] : []), ...(spot ? [tileToCell(spot)] : []),
     ...huntersHere(s).filter((h) => h.mode !== 'patrol' && seen(h.pos)).map((h) => tileToCell(h.pos)),
     // A night at a host's: their house opens up (decision 75).
     ...(s.stay ? [{ x: s.stay.house.x + 0.5, y: s.stay.house.y + 0.5 }] : []),

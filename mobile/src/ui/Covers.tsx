@@ -1,16 +1,16 @@
 // Screens outside a run (decisions 66, 76, 79–84, 87): the cold-open title over the live city, the
 // briefing with hold-to-deploy, the hunter lineup, the debrief and the unlock cards.
 import { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import Animated from 'react-native-reanimated';
 import Svg, { Circle, G, Line, Rect, Text as SvgText } from 'react-native-svg';
 import { CITY, ROADS, KINDS, kindOf, DistrictKey } from '../../../src/survival/city';
-import { Appearance, HAIR_LEN, HAIR_NAME, PERKS, PerkKey, RANKS, TRAITS, Trait, rewardInfo } from '../../../src/survival/meta';
+import { Appearance, HAIR_LEN, HAIR_NAME, PERKS, PerkKey, RANKS, TRAITS, Trait, offerTitle, rewardInfo } from '../../../src/survival/meta';
 import type { Debrief } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
 import { useGame, useGameObj } from './useGame';
 import { C, TOUCH, cta, ctaText, font, grad, mono, sans } from './theme';
-import { bin, binShort, breathe, claim, dealIn, fadeIn, flicker, nemin, popChip, shake, slam, stamp, sweep, tin } from './anim';
+import { artIn, bin, binShort, breathe, claim, dealIn, fadeIn, flicker, nemin, popChip, shake, slam, stamp, sweep, tin } from './anim';
 import Portrait from './Portrait';
 import { HoldButton } from './HoldButton';
 
@@ -147,7 +147,7 @@ const Head = ({ kicker, title }: { kicker: string; title: string }) => (
 /** A scrolling cover with a sticky call-to-action at the thumb. */
 /** A cover card centred on screen with its button right under it, like the browser build's `.cover .card`;
  *  when the card is taller than the screen the button sticks to the bottom (its `.cta.sticky`). */
-function CoverScroll({ children, footer, insets, kind }: { children: React.ReactNode; footer: React.ReactNode; insets: { top: number; bottom: number }; kind: string }) {
+function CoverScroll({ children, footer, insets, kind, backdrop }: { children: React.ReactNode; footer: React.ReactNode; insets: { top: number; bottom: number }; kind: string; backdrop?: React.ReactNode }) {
   const [box, setBox] = useState(0);
   const [body, setBody] = useState(0);
   // The card alone plus the button row and paddings; measured without the button so it can't flip-flop.
@@ -155,6 +155,7 @@ function CoverScroll({ children, footer, insets, kind }: { children: React.React
   const foot = <View style={{ width: '100%', maxWidth: 400 }}>{footer}</View>;
   return (
     <View style={[fill, grad('radial-gradient(120% 80% at 50% 0%, #26345a 0%, #0b0e15 60%)')]} onLayout={(e) => setBox(e.nativeEvent.layout.height)}>
+      {backdrop}
       <ScrollView key={kind} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingTop: 18 + insets.top, paddingHorizontal: 18, paddingBottom: (sticky ? 90 : 18) + insets.bottom, alignItems: 'center' }}
 >
         <View style={{ width: '100%', maxWidth: 400, gap: 12 }}>
@@ -268,7 +269,7 @@ export function Lineup() {
   const l = useGame((x) => x.lineup);
   if (!l) return null;
   return (
-    <Pressable accessibilityLabel="Skip" onPress={() => g.skipLineup()} style={[fill, { alignItems: 'center', justifyContent: 'center', padding: 18 }, grad('radial-gradient(100% 70% at 50% 40%, #2a0a12, #050508 75%)')]}>
+    <View style={[fill, { alignItems: 'center', justifyContent: 'center', padding: 18 }, grad('radial-gradient(100% 70% at 50% 40%, #2a0a12, #050508 75%)')]}>
       <View style={{ width: '100%', maxWidth: 400, alignItems: 'center', gap: 6 }}>
         <Animated.Text style={[font(11, '800', { color: '#ff5a6a', fontFamily: mono, letterSpacing: 2.75, textTransform: 'uppercase' }), { animationName: { '0%': { opacity: 1 }, '50%': { opacity: 0.4 }, '100%': { opacity: 0.4 } }, animationDuration: '1000ms', animationIterationCount: 'infinite', animationTimingFunction: 'linear' } as never]}>Corp manhunt · Target: you</Animated.Text>
         <Text style={font(26, '900', { marginBottom: 14 })}>{l.total} hunters in the city</Text>
@@ -281,9 +282,14 @@ export function Lineup() {
             </Animated.View>
           ))}
         </View>
-        <Text style={font(11, '600', { color: '#6f6a80', marginTop: 18 })}>Tap to skip</Text>
+        {/* No timer: you look at who is after you for as long as you like, then drop in (playtest feedback). */}
+        <Animated.View style={[{ width: '100%', marginTop: 22, opacity: 0 }, dealIn(200 + l.cast.length * 380 + 250)]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Drop in" onPress={() => g.skipLineup()} style={[cta, { minHeight: 54 }]}>
+            <Text style={ctaText}>Drop in ▶</Text>
+          </Pressable>
+        </Animated.View>
       </View>
-    </Pressable>
+    </View>
   );
 }
 
@@ -297,7 +303,7 @@ export function Result({ insets }: { insets: { top: number; bottom: number } }) 
   let n = 0;
   const delay = () => [0, 0, 250, 400, 550, 700, 850][Math.min(6, n++)] ?? 1000;
   return (
-    <CoverScroll kind="result" insets={insets} footer={<Cta onPress={() => g.toSpoils()}>Continue ▶</Cta>}>
+    <CoverScroll kind="result" insets={insets} backdrop={<EndArt />} footer={<Cta onPress={() => g.toSpoils()}>Continue ▶</Cta>}>
       <Animated.View style={[{ alignSelf: 'flex-start', paddingVertical: 6, paddingHorizontal: 14, borderWidth: 4, borderColor: red ? C.red : C.green, borderRadius: 8, opacity: 0 }, stamp]}>
         <Text style={font(34, '900', { color: red ? C.red : C.green, letterSpacing: 2, lineHeight: 36 })}>{d.heading}</Text>
       </Animated.View>
@@ -358,6 +364,26 @@ export function Result({ insets }: { insets: { top: number; bottom: number } }) 
     </CoverScroll>
   );
 }
+/** Behind the case file (decision 92): who caught you, or you, large and faded on the right, lit in the outcome's colour. */
+const ART_TONE = { caught: '#ff3b4f', win: '#3ddc84', collapsed: '#8a93b8' } as const;
+function EndArt() {
+  const a = useGame((x) => (x.screen === 'result' ? x.endArt() : null));
+  const { width: W, height: H } = useWindowDimensions();
+  if (!a) return null;
+  // The whole figure, standing at the right edge; about 30% of the screen's attention, never in the way of the text.
+  const h = Math.round(Math.min(H * 0.64, 600)), w = Math.round(h * 0.6), tone = ART_TONE[a.tone];
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, overflow: 'hidden' }}>
+      <Animated.View style={[{ position: 'absolute', right: -w * 0.2, top: H * 0.07, width: w, height: h }, artIn]}>
+        {/* the outcome's colour lights it from behind */}
+        <View style={[{ position: 'absolute', left: -w * 0.5, top: -h * 0.3, width: w * 2, height: h * 1.4 }, grad(`radial-gradient(closest-side at 50% 40%, ${tone}38 0%, ${tone}12 55%, ${tone}00 100%)`)]} />
+        <View style={{ opacity: a.tone === 'collapsed' ? 0.22 : 0.3, filter: a.tone === 'collapsed' ? 'grayscale(1)' : undefined } as never}>
+          <Portrait bare full fade look={a.look} app={a.app} nemesis={a.nemesis} w={w} h={h} radius={0} />
+        </View>
+      </Animated.View>
+    </View>
+  );
+}
 /** Stats tick up from zero with clicks (decision 88). */
 function CountStat({ value, label, i }: { value: string; label: string; i: number }) {
   const m = /^([\d.]+)(.*)$/.exec(value);
@@ -396,7 +422,7 @@ export function Spoils({ insets }: { insets: { top: number; bottom: number } }) 
   const sp = useGame((x) => {
     const s = x.spoils, m = x.meta, cards = s ? s.cards : m.offer?.cards ?? [];
     return {
-      runs: m.runs, result: s?.result ?? 'caught', picks: m.offer?.picks ?? 0, hasOffer: !!m.offer,
+      runs: m.runs, result: s?.result ?? 'caught', slot: !!s?.settled.slot, picks: m.offer?.picks ?? 0, hasOffer: !!m.offer,
       nem: s?.settled.nemesis ?? null, contacts: s?.settled.contacts ?? [],
       cards: cards.map((c) => ({ c, info: rewardInfo(c), got: !!s?.got.includes(c), gone: !s?.got.includes(c) && (!m.offer || !m.offer.cards.includes(c)) })),
     };
@@ -410,11 +436,13 @@ export function Spoils({ insets }: { insets: { top: number; bottom: number } }) 
   }
   return (
     <CoverScroll kind="spoils" insets={insets} footer={<Cta onPress={() => g.nextRun()} disabled={sp.hasOffer}>{sp.hasOffer ? `Choose ${sp.picks > 1 ? 'two' : 'one'} to continue` : 'Next run ▶'}</Cta>}>
-      <Animated.View style={fadeIn(250)}><Head kicker={`Run ${sp.runs} · ${{ win: 'Escaped', caught: 'Caught', collapsed: 'Collapsed' }[sp.result] ?? ''}`} title={sp.cards.length ? (sp.picks > 1 ? 'Pick two unlocks' : sp.picks ? 'Pick your unlock' : 'Unlocked') : 'Debrief'} /></Animated.View>
+      <Animated.View style={fadeIn(250)}><Head kicker={`Run ${sp.runs} · ${{ win: 'Escaped', caught: 'Caught', collapsed: 'Collapsed' }[sp.result] ?? ''}`} title={offerTitle(sp.cards.map((x) => x.c), sp.picks).title} /></Animated.View>
+      {sp.slot ? <Animated.View style={[dealIn(0), { flexDirection: 'row', gap: 10, alignItems: 'center', padding: 12, borderRadius: 14, borderWidth: 1, borderColor: '#3ddc8455', backgroundColor: '#3ddc8414' }]}><Text style={{ fontSize: 22 }}>➕</Text><Text style={font(13, '700', { color: '#c9ffe0', flex: 1 })}>Third perk slot unlocked: bring three perks into every run.</Text></Animated.View> : null}
       {nem ? <NemesisCard n={nem.rec} headline={head} sub={sub} fresh={nem.learned} big beaten={nem.kind === 'beaten'} anim={fadeIn(250)} /> : null}
       {sp.contacts.length ? <View><H3 small="they'll remember you next run">New contacts</H3><ScrollView horizontal contentContainerStyle={{ gap: 8 }}>{sp.contacts.map((c, i) => <ContactTile key={i} c={c} />)}</ScrollView></View> : null}
       {sp.cards.length ? (
         <View style={{ gap: 8 }}>
+          {sp.picks ? <Text style={font(12.5, '600', { color: C.muted })}>{offerTitle(sp.cards.map((x) => x.c), sp.picks).sub}</Text> : null}
           {sp.cards.map(({ c, info, got, gone }, i) => (
             <Animated.View key={i} style={[dealIn(i * 80), got ? claim : null]}>
               <Pressable accessibilityRole="button" accessibilityState={{ disabled: got || gone, selected: got }} disabled={got || gone} onPress={() => g.claimCard(i)}
@@ -426,7 +454,7 @@ export function Spoils({ insets }: { insets: { top: number; bottom: number } }) 
                   <Text style={font(15, '800')}>{info.name}</Text>
                   <Text style={font(12, '400', { color: '#c7cbe0' })}>{info.text}</Text>
                 </View>
-                <Text style={font(10, '800', { position: 'absolute', right: 10, top: 10, color: got ? C.gold : C.muted, textTransform: 'uppercase', letterSpacing: 0.8 })}>{info.tag}{got ? ' · ✓ Unlocked' : ''}</Text>
+                <Text style={font(10, '800', { position: 'absolute', right: 10, top: 10, color: got ? C.gold : C.muted, textTransform: 'uppercase', letterSpacing: 0.8 })}>{got ? '✓ Unlocked' : ''}</Text>
               </Pressable>
             </Animated.View>
           ))}

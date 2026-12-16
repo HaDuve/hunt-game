@@ -34,6 +34,7 @@ beforeEach(() => { clk = new FakeClock(); store = memStore(); g = new Game(store
 const deployed = () => {
   g.enter(); g.introDone(); g.deploy();
   clk.advance(200 + 4 * DEPLOY.step + 1000, g);
+  g.skipLineup();
   return g;
 };
 
@@ -49,14 +50,16 @@ describe('entrance', () => {
     expect(again.screen).toBe('brief');
   });
 
-  it('deploy shows the lineup with the nemesis last, then drops you in with control', () => {
+  it('deploy shows the lineup with the nemesis last, waits for you, then drops you in with control', () => {
     g.enter(); g.introDone(); g.deploy();
     expect(g.screen).toBe('deploy');
     const cast = g.lineup!.cast;
     expect(cast.length).toBeGreaterThan(0);
     expect(cast.length).toBeLessThanOrEqual(4);
     if (cast.some((c) => c.nemesis)) expect(cast[cast.length - 1].nemesis).toBe(true);
-    clk.advance(200 + cast.length * DEPLOY.step + 1000, g);
+    clk.advance(200 + cast.length * DEPLOY.step + 10000, g);
+    expect(g.screen).toBe('deploy');
+    g.skipLineup();
     expect(g.screen).toBe('none');
     expect(g.started).toBe(true);
     expect(g.speed).toBe(1);
@@ -164,6 +167,39 @@ describe('tips', () => {
     g.replayTips();
     expect(g.tipsOff).toBe(false);
     expect(JSON.parse(store.m.get('stc-tips-v1')!)).toEqual([]);
+  });
+});
+
+describe('tips that would get in the way', () => {
+  it('no tip shows during a chase', () => {
+    deployed();
+    const h = g.s.hunters[0];
+    h.district = g.s.d; h.mode = 'chase'; h.target = g.s.runner.pos;
+    clk.advance(1500, g);
+    expect(g.tip).toBeNull();
+  });
+
+  it('no tip for something you already did this run', () => {
+    deployed();
+    g.usedThisRun.add('you');
+    clk.advance(1500, g);
+    expect(g.tip?.key).not.toBe('you');
+  });
+});
+
+describe('waypoints', () => {
+  it('a tap marks a waypoint that stays at least 3 s, and a second tap keeps the first', () => {
+    deployed();
+    g.skipTips(); g.tip = null;
+    const gr = grid(g.s);
+    const r = g.s.runner.pos;
+    const near = (dx: number) => gr.nearestWalkable({ x: r.x + dx, y: r.y });
+    g.approach(near(20));
+    g.approach(near(-20));
+    expect(g.liveWaypoints(clk.t).length).toBe(2);
+    g.stop();
+    expect(g.liveWaypoints(clk.t + 2900).length).toBe(2);
+    expect(g.liveWaypoints(clk.t + 3100).length).toBe(0);
   });
 });
 

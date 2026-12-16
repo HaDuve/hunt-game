@@ -140,6 +140,8 @@ export type Settled = {
   /** What happened to your nemesis. */
   nemesis: { kind: 'new' | 'promoted' | 'replaced' | 'beaten'; rec: NemesisRec; old?: NemesisRec; learned?: Trait } | null;
   contacts: ContactRec[];
+  /** The third perk slot opened this run. */
+  slot?: boolean;
 };
 
 /** Close a run: update nemesis and contacts, and put the unlock cards on the table. */
@@ -172,18 +174,24 @@ export function settle(m: Meta, sum: RunSummary, seed: number): Settled {
   const fresh = sum.loyal.filter((c) => !m.contacts.some((o) => o.name === c.name && o.key === c.key));
   m.contacts = [...fresh, ...m.contacts].slice(0, MAX_CONTACTS);
   m.offer = { cards: rewards(m, sum, r), picks: nem?.kind === 'beaten' ? 2 : 1 };
-  return { nemesis: nem, contacts: fresh };
+  if (!m.offer.cards.length) m.offer = null;
+  // From run 3 the third perk slot is yours, free (it used to take a pick).
+  const slot = m.slots < 3 && m.runs >= 3;
+  if (slot) m.slots = 3;
+  return { nemesis: nem, contacts: fresh, slot };
 }
 
-/** Up to three cards: the perk this run taught you, a new district, another perk (or a third slot). */
+/** One kind of thing to choose from each time (decision 92): three districts, or three perks.
+ *  Districts come up every other run while two or more are left; otherwise perks, led by the one this run taught you. */
 export function rewards(m: Meta, sum: RunSummary, r: () => number = Math.random): Reward[] {
-  const cards: Reward[] = [];
   const scar = SCAR[sum.kind === 'collapsed' ? 'collapsed' : sum.cause ?? ''];
-  if (sum.kind !== 'win' && scar && !m.perks.includes(scar)) cards.push({ kind: 'perk', key: scar, why: 'Learned the hard way' });
-  const lockedD = KINDS.map((k) => k.key).filter((k) => !m.unlocked.includes(k));
-  if (lockedD.length) cards.push({ kind: 'district', key: lockedD[Math.floor(r() * lockedD.length)], why: 'New district' });
-  const lockedP = shuffle((Object.keys(PERKS) as PerkKey[]).filter((k) => !m.perks.includes(k) && !cards.some((c) => c.kind === 'perk' && c.key === k)), r);
-  if (m.slots < 3 && m.runs >= 3 && cards.length < 3) cards.push({ kind: 'slot', why: 'Carry more' });
+  const lockedD = shuffle(KINDS.map((k) => k.key).filter((k) => !m.unlocked.includes(k)), r);
+  const lockedP = shuffle((Object.keys(PERKS) as PerkKey[]).filter((k) => !m.perks.includes(k) && k !== scar), r);
+  const learned = sum.kind !== 'win' && scar && !m.perks.includes(scar);
+  const perkCount = lockedP.length + (learned ? 1 : 0);
+  const districts = lockedD.length > 0 && (perkCount === 0 || (m.runs % 2 === 0 && lockedD.length >= 2));
+  if (districts) return lockedD.slice(0, 3).map((key) => ({ kind: 'district', key, why: 'New turf' }));
+  const cards: Reward[] = learned ? [{ kind: 'perk', key: scar, why: 'Learned the hard way' }] : [];
   while (cards.length < 3 && lockedP.length) cards.push({ kind: 'perk', key: lockedP.shift()!, why: 'New perk' });
   return cards;
 }
@@ -200,3 +208,11 @@ export const rewardInfo = (c: Reward): { icon: string; name: string; text: strin
   c.kind === 'district' ? { icon: KINDS.find((k) => k.key === c.key)!.icon, name: KINDS.find((k) => k.key === c.key)!.name, text: KINDS.find((k) => k.key === c.key)!.edge, tag: 'District' }
     : c.kind === 'perk' ? { ...PERKS[c.key], tag: 'Perk' }
       : { icon: '➕', name: 'Third perk slot', text: 'Bring three perks into every run.', tag: 'Upgrade' };
+/** The pick screen's hook, by what's on the table (decision 92). */
+export function offerTitle(cards: Reward[], picks: number): { title: string; sub: string } {
+  if (!cards.length) return { title: 'Debrief', sub: '' };
+  if (!picks) return { title: 'Unlocked', sub: '' };
+  return cards[0].kind === 'district'
+    ? { title: picks > 1 ? 'Claim two turfs' : 'Claim new turf', sub: 'A whole new district joins the city. Pick where you run next.' }
+    : { title: picks > 1 ? 'Choose two edges' : 'Choose your edge', sub: 'One trick you keep for every run from now on.' };
+}
