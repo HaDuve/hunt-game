@@ -10,7 +10,7 @@ import type { Debrief } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
 import { useGame, useGameObj } from './useGame';
 import { C, TOUCH, cta, ctaText, font, grad, mono, sans } from './theme';
-import { artIn, bin, binShort, breathe, claim, dealIn, fadeIn, flicker, nemin, popChip, shake, slam, stamp, sweep, tin } from './anim';
+import { artIn, bin, binShort, blink, breathe, claim, dealIn, fadeIn, flicker, nemin, popChip, shake, slam, stamp, sweep, tin } from './anim';
 import Portrait from './Portrait';
 import { HoldButton } from './HoldButton';
 

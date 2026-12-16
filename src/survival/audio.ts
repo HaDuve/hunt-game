@@ -139,34 +139,39 @@ export function riser(secs: number) {
   g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.16, t + secs); f.connect(g).connect(out);
   return () => { const n = c.currentTime; g.gain.cancelScheduledValues(n); g.gain.setTargetAtTime(0.0001, n, 0.04); os.forEach((x) => x.stop(n + 0.3)); };
 }
-/** Press-and-hold charge (deploy): a click the instant you press, then a charging hum and ticks that speed up until `secs`.
- *  Starts as soon as the audio is running, even on the very first press that unlocks it. Returns a stop function. */
-export function holdCharge(secs: number) {
-  let stopped = false, stopFn = () => {};
-  const start = () => {
-    if (stopped) return;
-    const o = ready(0.2); if (!o) return;
-    const { c, out, t } = o, f = c.createBiquadFilter(), g = c.createGain();
-    // Instant feedback: a short mechanical click and thump.
-    hiss(o, t, 'bandpass', 2600, 3, 0.25, 0.001, 0.03);
-    tone(o, t, 160, 'sine', 0.35, 0.003, 0.09, 90);
-    // The charge: two detuned saws, audible from the first moment, rising in pitch, brightness and level.
-    const os = [0, 12].map((d) => { const x = c.createOscillator(); x.type = 'sawtooth'; x.detune.value = d; x.frequency.setValueAtTime(110, t); x.frequency.exponentialRampToValueAtTime(440, t + secs); x.connect(f); x.start(t); return x; });
-    f.type = 'lowpass'; f.Q.value = 6; f.frequency.setValueAtTime(500, t); f.frequency.exponentialRampToValueAtTime(5000, t + secs);
-    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.07, t + 0.03); g.gain.linearRampToValueAtTime(0.17, t + secs); f.connect(g).connect(out);
-    // Ticks that close in, like a lock being cracked.
-    let at = 0.09, gap = 0.16;
-    while (at < secs - 0.02) { tone(o, t + at, 1700 + (at / secs) * 1500, 'square', 0.035, 0.001, 0.025); at += gap; gap = Math.max(0.045, gap * 0.8); }
-    stopFn = () => {
-      const n = c.currentTime;
-      g.gain.cancelScheduledValues(n); g.gain.setTargetAtTime(0.0001, n, 0.03);
-      os.forEach((x) => x.stop(n + 0.25));
-      // Ticks already scheduled past now are cut by muting this voice's output.
-      (out as GainNode).gain.setTargetAtTime(0.0001, n, 0.02);
-    };
+/**
+ * Hold-to-confirm charge: an instant click and thump on press, then a tone that is audible from the
+ * first frame and climbs for `secs` under a train of ticks that speed up. Returns a stop function:
+ * stop(true) locks in with a bright stab, stop(false) powers down. Plays even if the context is still
+ * waking up from the gesture (it starts the moment it resumes).
+ */
+export function charge(secs: number): (done: boolean) => void {
+  if (!ctx || !soundOn) return () => {};
+  if (ctx.state !== 'running') void ctx.resume();
+  const c = ctx, t = c.currentTime + 0.005, bus = c.createGain(); bus.connect(sfxBus);
+  const wet = c.createGain(); wet.gain.value = 0.25; bus.connect(wet).connect(verbIn);
+  const o: Out = { c, out: bus, t };
+  // Press: a click you feel at once.
+  tone(o, t, 2200, 'square', 0.05, 0.001, 0.012);
+  tone(o, t, 140, 'sine', 0.35, 0.002, 0.09, 70);
+  // The charge: two detuned saws through an opening filter, already at a third of full level.
+  const f = c.createBiquadFilter(), g = c.createGain();
+  f.type = 'lowpass'; f.Q.value = 6; f.frequency.setValueAtTime(700, t); f.frequency.exponentialRampToValueAtTime(5200, t + secs);
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.06, t + 0.02); g.gain.linearRampToValueAtTime(0.15, t + secs);
+  const os = [0, 12].map((d) => { const x = c.createOscillator(); x.type = 'sawtooth'; x.detune.value = d; x.frequency.setValueAtTime(130, t); x.frequency.exponentialRampToValueAtTime(520, t + secs); x.connect(f); x.start(t); return x; });
+  f.connect(g).connect(bus);
+  // Ticks that speed up and rise, like a capacitor charging.
+  const ticks = c.createGain(); ticks.connect(bus);
+  const to: Out = { c, out: ticks, t };
+  for (let at = 0.09; at < secs - 0.02;) { tone(to, t + at, 1100 + 1400 * (at / secs), 'square', 0.03, 0.001, 0.02); at += Math.max(0.035, 0.13 * (1 - at / secs)); }
+  return (done: boolean) => {
+    const n = c.currentTime;
+    g.gain.cancelScheduledValues(n); g.gain.setTargetAtTime(0.0001, n, done ? 0.02 : 0.05);
+    ticks.gain.setValueAtTime(0, n);
+    os.forEach((x) => { if (!done) x.frequency.cancelScheduledValues(n); if (!done) x.frequency.setTargetAtTime(70, n, 0.06); x.stop(n + 0.4); });
+    const e: Out = { c, out: bus, t: n };
+    if (done) { for (const fr of [523, 784, 1047]) tone(e, n, fr, 'triangle', 0.09, 0.003, 0.35); tone(e, n, 2600, 'square', 0.04, 0.001, 0.02); }
   };
-  if (ctx && ctx.state !== 'running') void ctx.resume().then(start, () => {}); else start();
-  return () => { stopped = true; stopFn(); };
 }
 export function whoosh(secs = 1.6) { const o = ready(0.3); if (o) hiss(o, o.t, 'bandpass', 200, 1.2, 0.3, secs * 0.6, secs * 0.4, 2600); }
 export function sting() {

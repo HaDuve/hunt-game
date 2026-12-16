@@ -11,7 +11,8 @@
       "bundleIdentifier": "com.haduve.survivethecity",
       "requireFullScreen": false,
       "infoPlist": {
-        "UIBackgroundModes": []
+        "UIBackgroundModes": [],
+        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
@@ -44,14 +45,17 @@
           ]
         }
       ],
-      "expo-screen-orientation"
+      "expo-screen-orientation",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#0b0e15",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200
+        }
+      ]
     ],
     "backgroundColor": "#0b0e15",
-    "splash": {
-      "image": "./assets/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#0b0e15"
-    },
     "extra": {
       "eas": {
         "projectId": "13008988-f73d-4875-9984-bdad8e72eaa7"
