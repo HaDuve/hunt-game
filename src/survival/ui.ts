@@ -236,7 +236,7 @@ function hint(): string {
 }
 
 // ---------- jokers ----------
-const JOKER_SHORT: Record<Joker, string> = { reveal: 'See every hunter 60 min', decoy: 'Next ping hits a decoy', blackout: 'Hunters ⅓ sight 45 min', smoke: 'Ends every chase', safehouse: 'A bed for the night', scan: 'Pinpoint a shard' };
+const JOKER_SHORT: Record<Joker, string> = { reveal: 'See every hunter 90 min+', decoy: 'Next ping hits a decoy', blackout: 'Hunters ⅓ sight 45 min', smoke: 'Ends every chase', safehouse: 'A bed for the night', scan: 'Pinpoint a shard' };
 let draftShown: unknown = null;
 /** Joker overlay (decision 71): one button pauses the game and lays out your hand; tap a card to read it, confirm to play. */
 let jOpen = false, jSel: { kind: 'hand' | 'draft'; i: number } | null = null, jSig = '';
