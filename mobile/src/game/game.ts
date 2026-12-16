@@ -858,9 +858,16 @@ export class Game {
     // 📡 overview: the whole district fits between the top of the screen and the card at the bottom.
     const o = this.overview, e = o ? ease(Math.min(1, (now - o.t0) / OVERVIEW_MS)) : 0, f = o ? (o.phase === 'in' ? 1 - e : e) : 0;
     if (f > 0) {
-      const g = grid(s), cw = g.CW, ch = g.CH, top = 12 + this.insetTop, bottom = view.h - this.overviewCard;
-      const fitTw = Math.min((view.w * 0.86) / ((cw + ch) / 2), ((bottom - top) * 0.94) / ((cw + ch) / 4 + 0.6));
-      const fit = { cam: { x: cw / 2, y: ch / 2 }, cy: (top + bottom) / 2, tw: fitTw };
+      const g = grid(s), top = 12 + this.insetTop, bottom = view.h - this.overviewCard;
+      // A couch or safehouse frames just you and where you'll sleep, with some street around; 📡 frames the district.
+      let x0 = 0, y0 = 0, x1 = g.CW, y1 = g.CH;
+      if (o!.kind === 'bed' && s.escort) {
+        const a = tileToCell(s.runner.pos), c = tileToCell(s.escort.at), pad = 4;
+        x0 = Math.min(a.x, c.x) - pad; x1 = Math.max(a.x, c.x) + pad; y0 = Math.min(a.y, c.y) - pad; y1 = Math.max(a.y, c.y) + pad;
+      }
+      const cw = x1 - x0, ch = y1 - y0;
+      const fitTw = Math.min(b.tw, (view.w * 0.86) / ((cw + ch) / 2), ((bottom - top) * 0.94) / ((cw + ch) / 4 + 0.6));
+      const fit = { cam: { x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, cy: (top + bottom) / 2, tw: fitTw };
       const lerp = (a: number, c: number) => a + (c - a) * f;
       // Zoom on a log scale so the pull-back feels even all the way.
       view.tw = Math.exp(lerp(Math.log(b.tw), Math.log(fit.tw)));
