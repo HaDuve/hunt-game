@@ -210,13 +210,13 @@ function renderHud() {
 /** One short tip for what matters most right now. */
 function hint(): string {
   const r = s.runner;
-  if (r.look === 'hacker') return 'You stand out! Tap a person → 🪞 Copy look';
+  if (r.look === 'hacker') return "Every hunter has your photo. Borrow a local's look 🪞";
   if (r.needs.thirst < 30) return 'Thirsty: find a ⛲ fountain or ask someone for water';
   if (r.needs.hunger < 30) return 'Hungry: ask someone for food or search a 🗑️ bin';
   const h = hour(s.t);
   if ((h >= 21 || h < 6) && r.needs.energy < 60) return 'Late: a 🛏️ shelter bed, a 🪑 bench, or ask a 🙂 person for a couch';
-  if (r.clues < CLUES && cluesIn(s, s.d)) return 'A 🧩 clue is rumoured inside the yellow circle';
-  if (r.clues < CLUES) return 'No clues here. Open 🗺️ to see where they are rumoured';
+  if (r.clues < CLUES && cluesIn(s, s.d)) return 'Word is a 🧩 clue is close by. Search around';
+  if (r.clues < CLUES) return 'Nothing to find here. The 🗺️ map knows the rumours';
   if (s.exit.d !== s.d) return `Head to ${CITY[s.exit.d].name}: the exit is there`;
   return exitOpen(s) ? 'The 🚪 exit is open. Go!' : `Hold out until day ${SURVIVE_DAYS + 1}, then take the 🚪 exit`;
 }
