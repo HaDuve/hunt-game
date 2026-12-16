@@ -1159,7 +1159,12 @@ function runNeeds(s: SimState, dt: number) {
     // A couch night lasts till morning; elsewhere you get up once rested.
     const sinceH = r.sleep.since !== undefined ? hour(r.sleep.since) : 12;
     if (r.sleep.until !== undefined && s.t >= r.sleep.until) wake(s, '👋 Staff wake you: "No sleeping here, sorry."');
-    else if (r.sleep.quality === 'couch' && r.sleep.since !== undefined && (sinceH >= 19 || sinceH < COUCH_WAKE)) { if (hour(s.t) === COUCH_WAKE && s.t - r.sleep.since > 60) wake(s, '☀️ Morning.'); }
+    else if (r.sleep.quality === 'couch' && r.sleep.since !== undefined) {
+      // Indoors you always stay long enough for the full reset (playtest bug: a daytime safehouse woke you
+      // as soon as energy was full, before the reset counted). Turned in at night: up at 07:00 once it has been long enough.
+      const long = s.t - r.sleep.since >= COUCH_NIGHT * 60, h = hour(s.t), night = sinceH >= 19 || sinceH < COUCH_WAKE;
+      if (long && (!night || (h >= COUCH_WAKE && h < 19))) wake(s, '☀️ Morning.');
+    }
     else if (r.needs.energy >= 99) wake(s, '☀️ You woke up rested.');
   } else if (!fed) r.needs.energy -= (100 / DRAIN.energy) * dt;
   for (const k of Object.keys(r.needs) as Need[]) {
@@ -1390,7 +1395,9 @@ function runPing(s: SimState) {
   }
   note(s, 'ping', decoyed ? 'Ping hit your decoy' : `Ping${covered ? ' (under cover, vague)' : ''}: ${hs.length} hunter${hs.length === 1 ? '' : 's'} sent`, { d });
   if (decoyed) for (const h of s.hunters.filter((x) => x.district === d)) { h.suspicion = 0; h.blindUntil = Math.max(h.blindUntil, s.t + JOKER_TIME.decoyCalm); }
-  toast(s, decoyed ? '📡 PING! It points at your decoy. 🎭 Hunters here relax for a while.' : `📡 PING! ${hs.length} hunter${hs.length === 1 ? '' : 's'} closing in on where you were.`);
+  toast(s, decoyed ? '📡 PING! It points at your decoy. 🎭 Hunters here relax for a while.'
+    : r.sleep?.quality === 'couch' ? `📡 PING! Behind these walls it only gives a rough area. ${hs.length} hunter${hs.length === 1 ? '' : 's'} search outside; you're safe in here. Sleep on.`
+    : `📡 PING! ${hs.length} hunter${hs.length === 1 ? '' : 's'} closing in on where you were.`);
 }
 export function pickJoker(s: SimState, j: Joker) {
   if (!s.draft?.includes(j)) return;

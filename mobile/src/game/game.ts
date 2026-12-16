@@ -6,7 +6,7 @@ import { CITY, KINDS } from '../../../src/survival/city';
 import { Appearance, Meta, Reward, RunSetup, Settled, claim, parseMeta, planRun, settle } from '../../../src/survival/meta';
 import { Cell, Pos, SCALE, centre, dist, roomAt } from '../../../src/survival/world';
 import {
-  CLUES, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, EXIT_AT, TRAVEL_MIN, VERB_LABEL,
+  CLUES, COUCH_NIGHT, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, EXIT_AT, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Need, NpcVerb, SimState, SpotKind, SpotOption,
   dayOf, handSize, PING, TIERS, revealing, pickJoker, useJoker, cancel, clock, cluesIn, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcInBed, npcVerbs, queue, spotsNear, tick,
 } from '../../../src/survival/sim';
@@ -146,6 +146,7 @@ export class Game {
   drawNow = 0;
   /** The frame clock (camera animations are timed on it, so a zoom-out always starts at 0, never mid-way). */
   private frameNow = 0;
+  private getUpAsked = -1e9;
   timeScale = 1;
   alert: { hunter: number; until: number; seen: unknown } | null = null;
   cine: { from: number; to: number; t0: number } | null = null;
@@ -365,6 +366,12 @@ export class Game {
     if (s.result || s.travel || !this.started) return;
     if (this.overview) { this.endOverview(); return; }
     if (this.tip) { this.dismissTip(); return; }
+    // Asleep indoors: a stray tap shouldn't cost you the night's full reset. Tap twice to get up early.
+    const sl = s.runner.sleep;
+    if (sl?.quality === 'couch' && sl.since !== undefined && s.t - sl.since < COUCH_NIGHT * 60) {
+      const now = this.frameNow;
+      if (now - this.getUpAsked > 2500) { this.getUpAsked = now; s.toasts.push({ t: s.t, text: '💤 Tap again to get up early. Stay till morning for the full reset.' }); return; }
+    }
     this.menu = null;
     const g = grid(s), view = this.view;
     const scale = view.tw / 64;
@@ -607,7 +614,8 @@ export class Game {
   private urgentTip(_now: number): { key: string; at: () => Pos } | null {
     const s = this.s, g = grid(s), view = this.view;
     const pinged = s.ping.last && s.ping.last.d === s.d && s.t - s.ping.last.t < 20;
-    if (pinged && s.runner.sleep && !this.tipsSeen.has('pingSleep')) return { key: 'pingSleep', at: () => s.runner.pos };
+    // Only sleeping rough is risky: behind a door (couch, safehouse) the ping can't touch you, so no 'wake up and move'.
+    if (pinged && s.runner.sleep && s.runner.sleep.quality !== 'couch' && !this.tipsSeen.has('pingSleep')) return { key: 'pingSleep', at: () => s.runner.pos };
     if (pinged && !this.tipsSeen.has('ping')) return { key: 'ping', at: () => s.runner.pos };
     if (this.tipsSeen.has('hunter') || this.usedThisRun.has('hunter')) return null;
     const vis = g.fov(s.runner.pos);

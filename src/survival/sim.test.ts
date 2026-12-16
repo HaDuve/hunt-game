@@ -477,3 +477,23 @@ describe('arrivals (decision 85)', () => {
     expect(tailed).toBeGreaterThan(5);
   });
 });
+
+describe('safehouse night (playtest bug: pinged in a daytime safehouse, no reset)', () => {
+  it('a daytime safehouse stays asleep through a ping until the full reset counts', () => {
+    const s = newSim(5);
+    calm(s);
+    s.t = START + 6 * 60; // 14:00
+    s.runner.needs = { thirst: 40, hunger: 40, energy: 60 };
+    s.jokers = ['safehouse'];
+    useJoker(s, 0);
+    for (let i = 0; i < 200 && !s.stay; i++) run(s, 1);
+    expect(s.stay).not.toBeNull();
+    const since = s.t;
+    s.ping.next = s.t + 30; // pinged half an hour in
+    for (let i = 0; i < 24 * 60 && s.runner.sleep; i++) run(s, 1);
+    expect(s.toasts.some((t) => t.text.includes("you're safe in here"))).toBe(true);
+    expect(s.t - since).toBeGreaterThanOrEqual(4 * 60);
+    for (const v of Object.values(s.runner.needs)) expect(v).toBeGreaterThan(99);
+    expect(s.log.some((l) => l.kind === 'couch')).toBe(true); // the full reset happened
+  });
+});
