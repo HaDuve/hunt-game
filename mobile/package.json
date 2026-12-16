@@ -36,7 +36,8 @@
     "export:web": "expo export -p web",
     "typecheck": "tsc --noEmit -p .",
     "test": "cd .. && vitest run",
-    "bundle": "expo export -p android -p ios -p web --output-dir dist"
+    "bundle": "expo export -p android -p ios -p web --output-dir dist",
+    "release": "bash scripts/release.sh"
   },
   "private": true
 }

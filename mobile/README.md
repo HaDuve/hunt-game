@@ -14,6 +14,18 @@ npm run bundle         # Android + iOS Hermes bytecode and the web bundle, offli
 
 The native modules (Skia, audio, haptics) need a development build: `expo run:*` locally, or `npx eas-cli build --profile development`. Expo Go is not enough.
 
+## Releasing
+
+Every update ships to all published platforms with one command, from `mobile/`:
+
+```
+npm run release -- "what changed"
+```
+
+It typechecks and runs the tests. Then it deploys the web build to https://survive-the-city.expo.app and publishes an over-the-air update (EAS Update, channel `production`) to the iOS and Android store builds. Installed apps pick the update up on their next launch.
+
+A native change still needs new store builds: `npx eas-cli@latest build -p all --profile production`. Native changes are new native packages, permissions, icons, or a version bump in app.json. Each store build serves its own `runtimeVersion` (the app version).
+
 ## How it is built
 
 | Layer | Browser build (PR 2) | This app |
