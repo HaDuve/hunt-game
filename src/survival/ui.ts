@@ -1233,7 +1233,7 @@ function ending(now: number) {
     board.classList.add('cinebars');
     pulseFx('white');
     beat('win', `${SURVIVE_DAYS} days · ${CLUES} clues`, 'ESCAPED', 'You slipped out of the city');
-    sfx.triumph(); sfx.whoosh(2.4); sfx.buzz([30, 60, 30, 60, 120]);
+    sfx.fanfare(); sfx.whoosh(2.4); sfx.buzz([30, 60, 30, 60, 120, 60, 200]); setTimeout(() => { if (s.result?.kind === 'win') sfx.music('victory'); }, 4200);
   } else {
     beat('collapse', 'Your body gave out', 'COLLAPSED', '');
     sfx.flatline(); sfx.buzz([100, 800, 100, 1200, 100]);

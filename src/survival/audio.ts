@@ -179,6 +179,41 @@ export function sting() {
   for (const f of [233, 311, 466]) tone(o, o.t, f, 'sawtooth', 0.07, 0.005, 0.6);
   boom(0.7);
 }
+/**
+ * Escaped (playtest feedback: "more celebratory"): a full fanfare in D major, about six seconds.
+ * Brass-like stacked saws through an opening filter play I–IV–V–I in a pickup rhythm over timpani hits,
+ * a cymbal swell crashes into the last chord, and a sparkle arpeggio runs up through it.
+ */
+export function fanfare() {
+  const o = ready(0.45); if (!o) return;
+  duckMusic(0.2, 3);
+  const { c, out, t } = o;
+  const brass = (at: number, notes: number[], len: number, peak = 0.05) => {
+    const f = c.createBiquadFilter(), g = c.createGain();
+    f.type = 'lowpass'; f.Q.value = 2; f.frequency.setValueAtTime(500, at); f.frequency.exponentialRampToValueAtTime(5200, at + 0.08); f.frequency.exponentialRampToValueAtTime(1800, at + len);
+    g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(peak, at + 0.03); g.gain.setTargetAtTime(peak * 0.6, at + 0.08, 0.15); g.gain.setTargetAtTime(0.0001, at + len, 0.12);
+    f.connect(g).connect(out);
+    for (const n of notes) for (const d of [-7, 7]) { const x = c.createOscillator(); x.type = 'sawtooth'; x.frequency.value = midi(n); x.detune.value = d; x.connect(f); x.start(at); x.stop(at + len + 0.8); }
+  };
+  const timp = (at: number, n: number, v = 0.6) => tone(o, at, midi(n), 'sine', v, 0.004, 0.7, midi(n) * 0.8);
+  // Pickup: da-da-da DAAA on D, then IV and V, then the home chord, held.
+  const D = [62, 66, 69, 74], G = [62, 67, 71, 74], A = [61, 64, 69, 73], D2 = [62, 66, 69, 74, 78];
+  const b = 0.16;
+  brass(t, [62, 69], b * 0.8); brass(t + b, [62, 69], b * 0.8); brass(t + b * 2, [62, 69], b * 0.8);
+  brass(t + b * 3, D, 0.9, 0.06); timp(t + b * 3, 38, 0.8);
+  brass(t + b * 3 + 0.95, G, 0.45); timp(t + b * 3 + 0.95, 43);
+  brass(t + b * 3 + 1.45, A, 0.45); timp(t + b * 3 + 1.45, 45);
+  const end = t + b * 3 + 2.0;
+  // Timpani roll into the last chord.
+  for (let i = 0; i < 8; i++) timp(end - 0.4 + i * 0.05, 38, 0.15 + i * 0.04);
+  brass(end, D2, 3.2, 0.07); timp(end, 38, 1); boom(0.5);
+  // Cymbal: a swell that crashes on the downbeat, then rings.
+  hiss(o, end - 0.6, 'highpass', 5000, 0.5, 0.18, 0.6, 0.01);
+  hiss(o, end, 'highpass', 4200, 0.4, 0.28, 0.004, 2.6);
+  // Sparkle: a fast arpeggio up through the chord, twice.
+  [74, 78, 81, 86, 90, 93, 98].forEach((n, i) => { tone(o, end + 0.05 + i * 0.06, midi(n), 'triangle', 0.07, 0.003, 0.5); tone(o, end + 0.9 + i * 0.05, midi(n), 'sine', 0.04, 0.003, 0.6); });
+  setTimeout(() => chime([1175, 1480, 1760, 2349]), (end - t + 0.4) * 1000);
+}
 export function chime(steps = [784, 988, 1175, 1568]) { const o = ready(0.45); if (o) steps.forEach((f, i) => { tone(o, o.t + i * 0.07, f, 'triangle', 0.14, 0.004, 0.7); tone(o, o.t + i * 0.07, f * 2, 'sine', 0.03, 0.004, 0.4); }); }
 export function relief() { const o = ready(0.4); if (o) { tone(o, o.t, 440, 'triangle', 0.1, 0.03, 1.1, 294); tone(o, o.t + 0.1, 330, 'triangle', 0.08, 0.03, 1.1, 220); } }
 export function radar() { const o = ready(0.5); if (o) for (let i = 0; i < 3; i++) tone(o, o.t + i * 0.32, 1250 - i * 120, 'sine', 0.15 - i * 0.04, 0.003, 0.3); }
@@ -271,7 +306,7 @@ export function voice(pitch: number, syllables: number, mood: 'happy' | 'flat' |
  * pad, bass, plucked arpeggio, bell motif, hats, drums and a driving chase layer.
  * Calm play walks i–VI–III–VII; tension and chases flip to a darker i–♭II.
  */
-export type MusicState = 'off' | 'menu' | 'day' | 'night' | 'tension' | 'chase' | 'hidden' | 'sleep';
+export type MusicState = 'off' | 'menu' | 'day' | 'night' | 'tension' | 'chase' | 'hidden' | 'sleep' | 'victory';
 const MIX: Record<MusicState, Record<'pad' | 'bass' | 'arp' | 'bell' | 'hat' | 'drums' | 'drive', number>> = {
   off: { pad: 0, bass: 0, arp: 0, bell: 0, hat: 0, drums: 0, drive: 0 },
   menu: { pad: 1, bass: 0.5, arp: 0.35, bell: 0.4, hat: 0, drums: 0, drive: 0 },
@@ -279,6 +314,7 @@ const MIX: Record<MusicState, Record<'pad' | 'bass' | 'arp' | 'bell' | 'hat' | '
   night: { pad: 0.9, bass: 0.45, arp: 0.35, bell: 0.25, hat: 0.12, drums: 0, drive: 0 },
   tension: { pad: 0.7, bass: 0.8, arp: 0.5, bell: 0, hat: 0.7, drums: 0.35, drive: 0 },
   chase: { pad: 0.45, bass: 0.6, arp: 0.5, bell: 0, hat: 1, drums: 1, drive: 1 },
+  victory: { pad: 1, bass: 0.9, arp: 0.8, bell: 0.8, hat: 0.6, drums: 0.7, drive: 0 },
   hidden: { pad: 0.9, bass: 0.5, arp: 0.3, bell: 0.2, hat: 0, drums: 0, drive: 0 },
   sleep: { pad: 0.8, bass: 0.2, arp: 0, bell: 0.3, hat: 0, drums: 0, drive: 0 },
 };
@@ -288,6 +324,9 @@ const midi = (n: number) => 440 * Math.pow(2, (n - 69) / 12);
 const CALM = [[50, 53, 57, 62], [46, 50, 53, 58], [53, 57, 60, 65], [48, 52, 55, 60]];
 const DARK = [[50, 53, 57, 62], [51, 55, 58, 63], [50, 53, 57, 62], [51, 55, 58, 63]];
 const MOTIF = [74, -1, 72, 69, -1, 70, 69, 65, -1, -1, 67, -1, 69, -1, -1, -1];
+// Escaped: the same piece turns to D major and lifts: I–IV–vi–V with a rising, answering motif.
+const BRIGHT = [[50, 54, 57, 62], [55, 59, 62, 67], [47, 50, 54, 59], [45, 49, 52, 57]];
+const MOTIF_UP = [69, -1, 74, -1, 78, -1, 76, 74, -1, 76, 78, -1, 81, -1, -1, -1];
 let state: MusicState = 'off', layers: Record<string, GainNode> | null = null, timer = 0, nextT = 0, stepN = 0;
 let intensity = 0;
 export const musicState = () => state;
@@ -328,7 +367,8 @@ function schedule() {
 function play(n: number, t: number) {
   const c = ctx!, L = layers!, s16 = n % 16, bar = Math.floor(n / 16) % 4;
   const dark = state === 'tension' || state === 'chase';
-  const ch = (dark ? DARK : CALM)[bar];
+  const win = state === 'victory';
+  const ch = (win ? BRIGHT : dark ? DARK : CALM)[bar];
   const on = (k: string) => L[k].gain.value > 0.01 || MIX[state][k as keyof typeof MIX.off] > 0;
   const voiceTo = (layer: string, f: number, type: OscillatorType, peak: number, a: number, rel: number, cutoff = 4000, det = 0) => {
     const o = c.createOscillator(), g = c.createGain(), fl = c.createBiquadFilter();
@@ -342,7 +382,7 @@ function play(n: number, t: number) {
   // Arpeggio: chord tones in eighths, one octave up.
   if (on('arp') && s16 % 2 === 0) voiceTo('arp', midi(ch[(s16 / 2) % 4] + 12), 'square', 0.03, 0.004, 0.18, 2400);
   // Bell motif over the calm progression, once every 2 bars.
-  if (on('bell') && !dark && Math.floor(n / 16) % 2 === 0) { const m = MOTIF[s16]; if (m > 0) { voiceTo('bell', midi(m), 'sine', 0.06, 0.004, 0.9, 6000); voiceTo('bell', midi(m + 19), 'sine', 0.012, 0.004, 0.5, 8000); } }
+  if (on('bell') && !dark && (win || Math.floor(n / 16) % 2 === 0)) { const m = (win ? MOTIF_UP : MOTIF)[s16]; if (m > 0) { voiceTo('bell', midi(m), 'sine', 0.06, 0.004, 0.9, 6000); voiceTo('bell', midi(m + 19), 'sine', 0.012, 0.004, 0.5, 8000); } }
   // Hats: offbeats when calm, sixteenths when it's tense.
   if (on('hat') && (dark || s16 % 4 === 2)) { const nn = noise(c), hp = c.createBiquadFilter(), g = c.createGain(); hp.type = 'highpass'; hp.frequency.value = 7000; env(g, t, 0.001, s16 % 4 === 2 ? 0.06 : 0.025, 0.035); nn.connect(hp).connect(g).connect(L.hat); nn.start(t); nn.stop(t + 0.06); }
   // Drums: kick on 1 and the "and" of 2, snare on 2 and 4.

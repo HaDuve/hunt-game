@@ -771,7 +771,9 @@ export class Game {
       this.flags.cinebars = true;
       this.pulseFx('white');
       this.beatCard('win', `${SURVIVE_DAYS} days · ${CLUES} clues`, 'ESCAPED', 'You slipped out of the city');
-      sfx.triumph(); sfx.whoosh(2.4); sfx.buzz([30, 60, 30, 60, 120]);
+      sfx.fanfare(); sfx.whoosh(2.4); sfx.buzz([30, 60, 30, 60, 120, 60, 200]);
+      // Then the score itself turns major and carries you through the debrief.
+      this.later(() => { if (this.s.result?.kind === 'win') sfx.music('victory'); }, 4200);
     } else {
       this.beatCard('collapse', 'Your body gave out', 'COLLAPSED', '');
       sfx.flatline(); sfx.buzz([100, 800, 100, 1200, 100]);
