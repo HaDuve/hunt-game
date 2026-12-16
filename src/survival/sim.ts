@@ -2,7 +2,7 @@
 // Only the district you're in is simulated in detail; the rest of the city waits for you.
 import { Appearance, PerkKey, RunSetup, Trait, hunterName, personName, randomLook, rngOf } from './meta';
 import { STARTER, buildCity } from './city';
-import { CITY, District, gateArrival, sideOfGate } from './city';
+import { CITY, District, GATE_CELL, Side, gateArrival, sideOfGate } from './city';
 import { Grid, INDOOR, Pos, SOLID, VIEW, cellOf, centre, dist, eq, stepLength } from './world';
 
 // ---------- tuning ----------
@@ -50,6 +50,11 @@ export const LOST_SUSPICION = 0;
 export const LOST_COOLDOWN = 15;
 /** Base length of a chase in game minutes (longer per wanted star). */
 export const CHASE_MINUTES = 60;
+/** Hunters talk (decision 95). A sighting goes out on the radio: hunters nearby fan out to box you in;
+ *  sometimes hunters from other districts drive over (a mob), and once it's over they split up again. */
+// Tuned on 300 bot runs to keep each day's survival where it was before hunters talked (~47%).
+export const RADIO = { ring: 22, giveUp: 25 };
+export const MOB = { chance: 0.1, perStar: 0.1, joiners: 2, delay: 12, lasts: 120, rebalanceEvery: 120 };
 /** Game minutes a chasing hunter keeps searching around where they last saw you. */
 export const CHASE_SEARCH = 60;
 /** Each wanted star makes hunters see further and move faster by these fractions. */
@@ -225,7 +230,8 @@ export type CatchScene = {
   empty: string[]; wanted: number; look: string; lead?: string; why: string[];
 };
 /** A trail hunters can follow: at `knownAt` a hunter heads to `at` in district `d`. */
-export type Lead = { d: number; at: Pos; knownAt: number; why: string };
+/** `mob`: a hunter from another district answering a radio call, heading for `target` (decision 95). */
+export type Lead = { d: number; at: Pos; knownAt: number; why: string; mob?: boolean; target?: Pos };
 /** A notification; `who` + `say` put a speech bubble over someone in the current district. */
 export type Toast = { t: number; text: string; at?: Pos; who?: { kind: 'npc' | 'hunter'; id: number }; say?: string };
 export type SimState = {
@@ -274,6 +280,9 @@ export type SimState = {
   exit: { d: number; at: Pos };
   travel: Travel | null;
   leads: Lead[];
+  /** A mob hunt in district `d` (decision 95): who came over, and when they split up again. */
+  mob: { until: number; d: number; members: number[] } | null;
+  nextSpread: number;
   toasts: Toast[];
   result: null | { kind: 'win' | 'caught' | 'collapsed'; text: string; by?: number };
   /** The run plan (districts, start, nemesis, contacts) and the perks you brought. */
@@ -423,6 +432,7 @@ export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()
   s.calmSince = START;
   s.travel = null;
   s.leads = [];
+  s.mob = null; s.nextSpread = s.t + MOB.rebalanceEvery;
   s.toasts = [];
   s.result = null;
   applyPerks(s, setup.perks);
@@ -716,10 +726,85 @@ function safeSpot(s: SimState, near: Pos): Pos {
   return (pool.length ? pool : d.patrol).reduce((a, b) => (dist(b, near) < dist(a, near) ? b : a));
 }
 
+/** Hunters per district right now. */
+const headcount = (s: SimState) => CITY.map((c) => s.hunters.filter((h) => h.district === c.id).length);
+/** A sighting goes out on the radio: the other hunters here fan out around where you were seen, to cut you off. */
+export function radioCall(s: SimState, spotter: Hunter) {
+  const g = grid(s), at = { ...s.runner.pos };
+  const free = huntersHere(s).filter((h) => h !== spotter && h.mode !== 'chase');
+  free.forEach((h, i) => {
+    // Each takes a different side: together they close the ring.
+    const a = Math.atan2(h.pos.y - at.y, h.pos.x - at.x) + (i - (free.length - 1) / 2) * 0.9;
+    h.mode = 'investigate'; h.target = g.nearestWalkable({ x: at.x + Math.cos(a) * RADIO.ring, y: at.y + Math.sin(a) * RADIO.ring });
+    h.repathAt = 0; h.giveUpAt = s.t + RADIO.giveUp; h.lead = 'a radio call';
+  });
+  if (free.length) toast(s, `📻 "Target sighted!" ${free.length} more hunter${free.length === 1 ? '' : 's'} moving to cut you off.`);
+  // Sometimes the whole crew comes: hunters from next door drive over.
+  if (s.mob && s.t < s.mob.until) return;
+  if (rand(s) >= MOB.chance + MOB.perStar * s.wanted) return;
+  const d = s.d, gates = Object.entries(CITY[d].gates) as [Side, number][];
+  const joiners = s.hunters.filter((h) => h.district !== d && h.mode === 'patrol')
+    .sort((a, b) => (gates.some(([, to]) => to === a.district) ? 0 : 1) - (gates.some(([, to]) => to === b.district) ? 0 : 1) || headcount(s)[b.district] - headcount(s)[a.district])
+    .slice(0, MOB.joiners);
+  if (!joiners.length) return;
+  s.mob = { until: s.t + MOB.lasts, d, members: joiners.map((h) => h.id) };
+  for (const h of joiners) {
+    const side = gates.find(([, to]) => to === h.district)?.[0] ?? gates[0][0];
+    s.leads.push({ d, at: g.nearestWalkable(gateCell(side)), knownAt: s.t + MOB.delay, why: `a mob from ${CITY[h.district].name}`, mob: true, target: at });
+  }
+  note(s, 'called', `Radio call: hunters from ${[...new Set(joiners.map((h) => CITY[h.district].name))].join(' and ')} are coming`);
+  toast(s, `📻 "All units!" Hunters from ${[...new Set(joiners.map((h) => CITY[h.district].name))].join(' and ')} are on their way. Get out of sight before they arrive.`);
+}
+const gateCell = (side: Side): Pos => centre(GATE_CELL[side]);
+/** A mob hunter arrives through the gate facing their old district and sweeps toward the sighting. */
+function mobArrives(s: SimState, l: Lead) {
+  const h = s.mob?.members.map((id) => s.hunters[id]).find((x) => x && x.district !== l.d);
+  if (!h) return;
+  h.district = l.d;
+  h.pos = s.d === l.d && !clearOf(s, l.at) ? safeSpot(s, l.at) : { ...l.at };
+  h.path = []; h.mode = 'investigate'; h.target = CITY[l.d].grid.nearestWalkable(l.target ?? l.at);
+  h.giveUpAt = s.t + 60; h.repathAt = 0; h.suspicion = 0; h.lead = 'a radio call';
+  if (s.d === l.d) toast(s, `🛡️ ${h.name} arrives from next door, answering the radio call.`, h.pos, { kind: 'hunter', id: h.id }, 'On my way!');
+}
+/** After a mob, and every couple of hours anyway, hunters spread back out so no district is left unwatched. */
+function runSpread(s: SimState) {
+  if (s.mob && s.t >= s.mob.until && !s.chase) {
+    const left = s.mob.d;
+    s.mob = null;
+    const here = left === s.d && !s.travel;
+    let moved = 0;
+    for (;;) {
+      const n = headcount(s), most = n.indexOf(Math.max(...n)), fewest = n.indexOf(Math.min(...n));
+      if (n[most] - n[fewest] < 2) break;
+      if (!splitOne(s, most, fewest)) break;
+      moved++;
+    }
+    if (moved && here) toast(s, '📻 The crew splits up again: some hunters head back to their own districts.');
+  }
+  if (s.nextSpread === undefined) s.nextSpread = s.t + MOB.rebalanceEvery; // runs saved before decision 95
+  if (s.t >= s.nextSpread) {
+    s.nextSpread = s.t + MOB.rebalanceEvery;
+    const n = headcount(s), most = n.indexOf(Math.max(...n)), fewest = n.indexOf(Math.min(...n));
+    if (n[fewest] === 0 && n[most] >= 2) splitOne(s, most, fewest);
+  }
+}
+/** One calm hunter leaves `from` (out of your sight if you're there) and starts patrolling `to`. */
+function splitOne(s: SimState, from: number, to: number) {
+  const r = s.runner, g = CITY[from].grid;
+  const h = s.hunters.filter((x) => x.district === from && x.mode === 'patrol' && !(from === s.d && !s.travel && g.lineOfSight(x.pos, r.pos)))[0];
+  if (!h) return false;
+  h.district = to;
+  const out = CITY[to].streets.filter((p) => to !== s.d || !!s.travel || clearOf(s, p));
+  h.pos = { ...pick(s, out.length ? out : CITY[to].streets) };
+  h.path = []; h.target = null; h.suspicion = 0; h.lead = null;
+  return true;
+}
+
 /** A trail goes live: the nearest free hunter heads to where you arrived. */
 function runLeads(s: SimState) {
   for (const l of s.leads.filter((x) => s.t >= x.knownAt)) {
     s.leads.splice(s.leads.indexOf(l), 1);
+    if (l.mob) { mobArrives(s, l); continue; }
     const free = s.hunters.filter((h) => h.district !== l.d).sort((a, b) => (a.district === s.d ? 1 : 0) - (b.district === s.d ? 1 : 0))[0];
     if (!free) continue;
     free.district = l.d;
@@ -1125,6 +1210,7 @@ function runHunters(s: SimState, dt: number) {
         // A chase can't last forever: they lose you in the crowd, sooner at low wanted levels.
         h.chaseStart = s.t;
         h.chaseUntil = s.t + CHASE_MINUTES * (1 + 0.5 * s.wanted);
+        if (!huntersHere(s).some((o) => o !== h && o.mode === 'chase')) radioCall(s, h);
       }
       h.mode = 'chase';
       h.target = { ...r.pos };
@@ -1212,6 +1298,7 @@ export function tick(s: SimState, dt: number) {
   s.t += dt;
   runNeeds(s, dt);
   runLeads(s);
+  runSpread(s);
   // Every morning people have something to share again.
   const day = Math.floor((s.t - RESTOCK_HOUR * 60) / DAY);
   if (day > s.restockDay) { s.restockDay = day; for (const ps of s.people) for (const n of ps) n.stock = { ...n.stockMax }; }
