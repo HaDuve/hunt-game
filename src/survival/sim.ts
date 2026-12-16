@@ -3,7 +3,7 @@
 import { Appearance, PerkKey, RunSetup, Trait, hunterName, personName, randomLook, rngOf } from './meta';
 import { STARTER, buildCity } from './city';
 import { CITY, District, gateArrival, sideOfGate } from './city';
-import { Grid, INDOOR, Pos, SOLID, VIEW, cellOf, centre, dist, eq } from './world';
+import { Grid, INDOOR, Pos, SOLID, VIEW, cellOf, centre, dist, eq, stepLength } from './world';
 
 // ---------- tuning ----------
 export const START = 8 * 60; // day 1, 08:00
@@ -112,16 +112,20 @@ export const TALK_RANGE = 14;
 export const SNUB_MINUTES = 120;
 /** Pings: every 4h (30 min sooner per wanted ★) hunters learn roughly where you are. You're warned 15 min before. */
 export const PING = { every: 240, perStar: 15, warn: 30, radius: 40, search: 30, shrinkPerStar: 0.2, minRadius: 10, hunters: 2, coveredMul: 2, shown: 60 };
-/** One-time skills. You start with one and draft one of three after each clue; hold at most three. */
-export type Joker = 'reveal' | 'decoy' | 'blackout' | 'smoke' | 'scan';
+/** One-time skills. You start with a safehouse and one random joker, and draft one of three after each clue; hold at most three. */
+export type Joker = 'reveal' | 'decoy' | 'blackout' | 'smoke' | 'scan' | 'safehouse';
+/** The random pool for the starting joker and drafts. The safehouse is the one every run starts with. */
 export const JOKERS: Joker[] = ['reveal', 'decoy', 'blackout', 'smoke', 'scan'];
 export const JOKER_INFO: Record<Joker, { icon: string; name: string; text: string }> = {
-  reveal: { icon: '📡', name: 'Ping the hunters', text: 'Fake orders: the nearest hunter searching for you calls it off, and you see every hunter here for 60 min.' },
+  reveal: { icon: '📡', name: 'Ping the hunters', text: 'See where every hunter in this district is, and keep seeing them for 60 min.' },
   decoy: { icon: '🎭', name: 'Fake ping', text: 'Leave a decoy here: the next ping points to this spot, not to you.' },
   blackout: { icon: '🌑', name: 'Blackout', text: 'Lamps and cams go dark: hunters see a third as far for 45 min.' },
   smoke: { icon: '💨', name: 'Smoke bomb', text: 'Every chase on you ends at once (they still search around).' },
   scan: { icon: '🔍', name: 'Clue scanner', text: 'Pinpoint a rumoured clue exactly, and see hunters for 20 min.' },
+  safehouse: { icon: '🏠', name: 'Safehouse', text: 'Walk to a safehouse nearby and stay the night, like a couch: hidden, fed, fully rested by morning. Spotted on the way, it is burned.' },
 };
+/** A safehouse is this many city blocks (3×3 cells) away. */
+export const SAFEHOUSE_BLOCKS = [1, 3] as const;
 export const HAND = 3;
 /** Jokers you can hold (Deep pockets: 4). */
 export const handSize = (s: SimState) => (s.perks?.includes('pockets') ? 4 : HAND);
@@ -252,9 +256,10 @@ export type SimState = {
   /** The last time a hunter spotted you (starts a chase): the UI flashes an alert. */
   spotted: { hunter: number; t: number } | null;
   /** A night at a host's place: their door (tile) and the house cell you sleep in. */
-  stay: { npc: number; door: Pos; house: Pos; since: number } | null;
+  stay: { npc: number | null; door: Pos; house: Pos; since: number } | null;
   /** Walking home with someone who offered their couch. */
-  escort: { npc: number; at: Pos; since: number } | null;
+  /** Walking to a couch: a host's (npc) or a safehouse (npc null). */
+  escort: { npc: number | null; at: Pos; since: number } | null;
   restockDay: number;
   /** Case file for the debrief; `chase` tracks the current chase (closest a hunter got, in tiles). */
   log: LogEntry[];
@@ -297,12 +302,14 @@ const inCell = (s: SimState, g: Grid, c: Pos): Pos => g.nearestWalkable({ x: c.x
 function step(m: Mover, speed: number, dt: number) {
   if (!m.path.length) { m.progress = 0; return; }
   m.progress += speed * dt;
-  while (m.progress >= 1 && m.path.length) {
+  // A diagonal step is √2 long, so walking speed is the same in every direction.
+  while (m.path.length && m.progress >= stepLength(m.pos, m.path[0])) {
+    m.progress -= stepLength(m.pos, m.path[0]);
     m.pos = m.path.shift()!;
-    m.progress -= 1;
   }
 }
-const goTo = (g: Grid, m: Mover, to: Pos) => { m.path = g.path(m.pos, g.nearestWalkable(to)); m.progress = 0; };
+// Progress carries over a re-plan (hunters re-plan every game minute mid-chase), so no partial step is lost.
+const goTo = (g: Grid, m: Mover, to: Pos) => { m.path = g.path(m.pos, g.nearestWalkable(to)); if (!m.path.length) m.progress = 0; };
 
 export const exitOpen = (s: SimState) => s.t >= START + SURVIVE_DAYS * DAY;
 export const runnerHidden = (s: SimState) => s.runner.sleep?.quality === 'couch' || s.runner.hiding || !!s.travel;
@@ -389,7 +396,7 @@ export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()
   s.used = {};
   s.talk = null;
   s.ping = { next: START + PING.every, warned: false, last: null, decoy: null };
-  s.jokers = [pick(s, JOKERS)];
+  s.jokers = ['safehouse', pick(s, JOKERS)];
   s.draft = null;
   s.revealUntil = 0;
   s.spotted = null;
@@ -458,7 +465,7 @@ export function queue(s: SimState, a: Action) {
   if (s.travel || s.result) return;
   if (r.sleep) wake(s, 'You got up.');
   if (r.hiding) { r.hiding = false; toast(s, 'You climb out of the dumpster.'); }
-  if (s.escort) { s.escort = null; toast(s, 'You head off on your own. The couch offer is off.'); }
+  if (s.escort) { toast(s, s.escort.npc === null ? 'You head off elsewhere. The safehouse is gone.' : 'You head off on your own. The couch offer is off.'); s.escort = null; }
   r.queue = [a];
   r.current = null;
   r.path = [];
@@ -478,9 +485,11 @@ function wake(s: SimState, why: string) {
   s.runner.sleep = null;
   // Morning at a host's: you both step out of the front door and say goodbye.
   if (s.stay) {
-    const st = s.stay, host = s.npcs[st.npc], g = grid(s);
+    const st = s.stay, g = grid(s);
     s.stay = null;
     s.runner.pos = { ...st.door };
+    if (st.npc === null) { toast(s, why); toast(s, '🏠 You lock the safehouse behind you. Back on the streets.'); return; }
+    const host = s.npcs[st.npc];
     host.pos = g.nearestWalkable({ x: st.door.x + 2, y: st.door.y + 1 }); host.path = []; host.idleUntil = s.t + 10;
     toast(s, why);
     const bye = pick(s, ['Take care out there!', 'Door\'s always open. Mostly.', 'Good luck, stranger.', 'Stay safe, okay?']);
@@ -931,25 +940,24 @@ function runRunner(s: SimState, dt: number) {
   if (s.escort && !r.current) {
     const e = s.escort;
     const cab = s.t - e.since >= ESCORT_MAX;
-    if (cab) { const host = s.npcs[e.npc]; host.pos = { ...e.at }; host.path = []; r.pos = { ...e.at }; toast(s, '🚕 "Too far to walk. Let\'s grab a cab."'); }
+    if (cab && e.npc !== null) { const host = s.npcs[e.npc]; host.pos = { ...e.at }; host.path = []; r.pos = { ...e.at }; toast(s, '🚕 "Too far to walk. Let\'s grab a cab."'); }
     if (dist(r.pos, e.at) <= 3) {
       // Both go in through their front door; the house is the building next to it.
       const hc = cellOf(e.at), rows = g.rows;
       const house = [[0, -1], [-1, 0], [1, 0], [0, 1]].map(([dx, dy]) => ({ x: hc.x + dx, y: hc.y + dy })).find((c) => rows[c.y]?.[c.x] === '#') ?? hc;
-      const host = s.npcs[e.npc];
-      host.path = []; host.pos = { ...e.at };
+      if (e.npc !== null) { const host = s.npcs[e.npc]; host.path = []; host.pos = { ...e.at }; }
       s.stay = { npc: e.npc, door: { ...e.at }, house, since: s.t };
       s.escort = null;
       r.path = [];
       r.queue = [];
       r.pos = { ...e.at };
       r.sleep = { quality: 'couch', since: s.t };
-      toast(s, "🛋️ You crash on their couch. Hunters can't see you inside. Stay till morning for a full reset.");
+      toast(s, e.npc === null ? "🏠 You slip into the safehouse. Hunters can't see you inside. Stay till morning for a full reset." : "🛋️ You crash on their couch. Hunters can't see you inside. Stay till morning for a full reset.");
       return;
     }
     if (!r.path.length) goTo(g, r, e.at);
-    // Keep pace with your host.
-    step(r, Math.min(SPEED.runner, SPEED.npc * 1.1) * runnerSlow(s) * feet(s), dt);
+    // Keep pace with your host; alone you walk at your own speed.
+    step(r, (e.npc === null ? SPEED.runner : Math.min(SPEED.runner, SPEED.npc * 1.1)) * runnerSlow(s) * feet(s), dt);
     return;
   }
   if (r.current) {
@@ -1074,7 +1082,7 @@ const nearestHunter = (s: SimState, p: Pos) => huntersHere(s).sort((a, b) => dis
 // ---------- hunters ----------
 const dark = (s: SimState) => (s.t < s.blackoutUntil ? BLACKOUT_SIGHT : 1);
 export const BLACKOUT_SIGHT = 0.35;
-export const noticeRange = (s: SimState) => dark(s) * (s.escort ? ESCORT_NOTICE : 1) *
+export const noticeRange = (s: SimState) => dark(s) * (s.escort && s.escort.npc !== null ? ESCORT_NOTICE : 1) *
   (outOfCharacter(s) ? VIEW : DISGUISED_RANGE * (1 + DAILY_SHARPEN * (dayOf(s.t) - 1)) * (1 + EMPTY_NOTICE * emptyCount(s))) * (1 + WANTED_BOOST.sight * s.wanted);
 
 function runHunters(s: SimState, dt: number) {
@@ -1097,7 +1105,7 @@ function runHunters(s: SimState, dt: number) {
         toast(s, `🚨 You've been spotted! Wanted ${'★'.repeat(s.wanted)}`, h.pos, { kind: 'hunter', id: h.id }, 'There you are!');
         // Whatever you were doing is over: chats end, you're on the run.
         if (s.talk) endTalk(s);
-        if (s.escort) { s.escort = null; r.path = []; toast(s, '🚨 Spotted on the way! The couch is off. Run!'); }
+        if (s.escort) { toast(s, s.escort.npc === null ? '🚨 Spotted on the way! The safehouse is burned. Run!' : '🚨 Spotted on the way! The couch is off. Run!'); s.escort = null; r.path = []; }
         s.spotted = { hunter: h.id, t: s.t };
         const why = spottedWhy(s), lead = h.lead ?? undefined, doing = doingNow(s);
         s.chase = { since: s.t, near: d, why, lead, doing };
@@ -1255,12 +1263,25 @@ export function useJoker(s: SimState, i: number) {
   const r = s.runner;
   note(s, 'joker', `Played ${JOKER_INFO[j].icon} ${JOKER_INFO[j].name}`);
   if (j === 'reveal') {
-    // You ping them back: HQ sends fresh orders, so the nearest one searching for you drops it, and you see them all for a while.
-    s.revealUntil = s.t + JOKER_TIME.reveal;
-    for (const h of huntersHere(s)) h.suspicion = Math.min(h.suspicion, 30);
-    const near = huntersHere(s).filter((h) => h.mode === 'investigate').sort((a, b) => dist(a.pos, r.pos) - dist(b.pos, r.pos))[0];
-    if (near) { near.mode = 'patrol'; near.target = null; near.path = []; }
-    toast(s, `📡 Fake orders sent: the nearest search is called off. Positions on screen for ${JOKER_TIME.reveal} min.`);
+    // You tap their radios: every hunter here shows on screen for a while. Nobody's orders change.
+    s.revealUntil = Math.max(s.revealUntil, s.t + JOKER_TIME.reveal);
+    const n = huntersHere(s).length;
+    toast(s, `📡 Radios tapped: ${n} hunter${n === 1 ? '' : 's'} in ${CITY[s.d].name}. Positions on screen for ${JOKER_TIME.reveal} min.`);
+  }
+  if (j === 'safehouse') {
+    const g = grid(s), here = cellOf(r.pos);
+    const blocks = (p: Pos) => { const c = cellOf(p); return (Math.abs(c.x - here.x) + Math.abs(c.y - here.y)) / 3; };
+    const homes = g.spots('H');
+    const ring = homes.filter((h) => blocks(h) >= SAFEHOUSE_BLOCKS[0] && blocks(h) <= SAFEHOUSE_BLOCKS[1]);
+    const pool = ring.length ? ring : homes.slice().sort((a, b) => Math.abs(blocks(a) - 2) - Math.abs(blocks(b) - 2)).slice(0, 3);
+    if (!pool.length) { toast(s, '🏠 No safehouse in this district. Try another one.'); return; }
+    // It replaces whatever you were doing, like any order you give.
+    if (r.sleep) wake(s, 'You got up.');
+    if (r.hiding) { r.hiding = false; toast(s, 'You climb out of the dumpster.'); }
+    r.queue = []; r.current = null; s.talk = null;
+    s.escort = { npc: null, at: g.nearestWalkable(pick(s, pool)), since: s.t };
+    goTo(g, r, s.escort.at);
+    toast(s, '🏠 A contact texts an address nearby. Get there unseen and the place is yours for the night.');
   }
   if (j === 'decoy') { s.ping.decoy = { d: s.d, at: { ...r.pos } }; toast(s, '🎭 Decoy planted here. The next ping will point to it.'); }
   if (j === 'blackout') { s.blackoutUntil = s.t + JOKER_TIME.blackout; toast(s, `🌑 Blackout! Hunters see a third as far for ${JOKER_TIME.blackout} min.`); }

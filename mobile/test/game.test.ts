@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { CINE, DEPLOY, Game, Store, TIPS, ZOOMS } from '../src/game/game';
 import { setAudioPlatform } from '../../src/survival/audio';
-import { MIN_PER_SEC, START, newSim } from '../../src/survival/sim';
+import { MIN_PER_SEC, START, grid, newSim } from '../../src/survival/sim';
 import { NONE, colorMatrix, cssFilter, filterTarget, isNone, stepFilter } from '../src/ui/canvasFilter';
 
 const buzzes: (number | number[])[] = [];
@@ -186,6 +186,7 @@ describe('hud', () => {
     deployed();
     clk.advance(CINE.ms + 300, g);
     g.skipTips(); g.tip = null;
+    g.s.jokers = ['smoke'];
     g.s.draft = ['smoke', 'scan', 'decoy'];
     const before = g.s.jokers.length;
     clk.advance(100, g);
@@ -220,6 +221,49 @@ describe('hud', () => {
     expect(m.items.some((i) => i.label.startsWith('Chat') || i.label === 'Keep chatting')).toBe(true);
     g.pickItem(m.items[0]);
     expect(g.s.runner.queue.length).toBeGreaterThan(0);
+  });
+});
+
+describe('jokers', () => {
+  it('📡 pauses, pulls back over the whole district, and flies back in on Continue', () => {
+    deployed();
+    clk.advance(CINE.ms + 300, g);
+    g.skipTips(); g.tip = null;
+    const search = g.s.hunters.find((h) => h.district === g.s.d)!;
+    search.mode = 'investigate'; search.target = { ...g.s.runner.pos };
+    g.s.jokers = ['reveal'];
+    g.openJokers(); g.selectJoker('hand', 0);
+    const twBefore = g.view.tw;
+    g.confirmJoker();
+    expect(g.overview?.phase).toBe('out');
+    expect(search.mode).toBe('investigate'); // no search is called off
+    const t0 = g.s.t;
+    clk.advance(1500, g);
+    expect(g.s.t).toBe(t0); // paused
+    expect(g.view.tw).toBeLessThan(twBefore / 2); // zoomed out
+    expect(g.view.cam.x).toBeCloseTo(g.s.hunters.length ? CITYW(g) / 2 : 0, 0);
+    g.tap(10, 10); // a tap anywhere continues
+    expect(g.overview?.phase).toBe('in');
+    clk.advance(1200, g);
+    expect(g.overview).toBeNull();
+    expect(g.view.tw).toBeCloseTo(twBefore, 0);
+    expect(g.s.t).toBeGreaterThan(t0); // running again
+    expect(g.s.t < g.s.revealUntil).toBe(true); // hunters still shown
+  });
+
+  it('🏠 every run starts with a safehouse; it walks you there and you sleep like on a couch', () => {
+    deployed();
+    expect(g.s.jokers[0]).toBe('safehouse');
+    clk.advance(CINE.ms + 300, g);
+    g.skipTips(); g.tip = null;
+    g.s.hunters = [];
+    g.s.runner.needs.energy = 30;
+    g.openJokers(); g.selectJoker('hand', 0); g.confirmJoker();
+    expect(g.s.escort?.npc).toBeNull();
+    expect(g.doing().icon).toBe('🏠');
+    let slept: unknown = null;
+    for (let i = 0; i < 2000 && !slept; i++) { clk.advance(100, g); if (g.s.runner.sleep) slept = { q: g.s.runner.sleep.quality, stay: g.s.stay }; }
+    expect(slept).toMatchObject({ q: 'couch', stay: { npc: null } });
   });
 });
 
@@ -295,5 +339,6 @@ describe('canvas effects', () => {
   });
 });
 
+const CITYW = (x: Game) => grid(x.s).CW;
 function newGameMeta() { return JSON.parse(JSON.stringify(new Game(memStore(), clk).meta)); }
 void newSim;

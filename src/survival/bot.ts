@@ -13,10 +13,10 @@ export type Loop =
   | 'walkTravel' | 'lift' | 'subway' | 'van' | 'tracked'
   | 'hop' | 'hide' | 'fakeTip' | 'notices' | 'clothes' | 'leftovers' | 'shopTap'
   | 'restroom' | 'soup' | 'shelterBed' | 'dryer' | 'browse' | 'nap'
-  | 'ping' | 'pingFired' | 'joker' | 'jReveal' | 'jDecoy' | 'jBlackout' | 'jSmoke' | 'jScan';
+  | 'ping' | 'pingFired' | 'joker' | 'jReveal' | 'jDecoy' | 'jBlackout' | 'jSmoke' | 'jScan' | 'jSafehouse';
 const LOOPS: Loop[] = ['copy', 'drink', 'bin', 'askFood', 'askWater', 'chat', 'loyal', 'couch', 'roughSleep', 'clue', 'escape', 'spotted', 'questioned',
   'calledIn', 'flee', 'refused', 'wokenByHunter', 'walkTravel', 'lift', 'subway', 'van', 'tracked',
-  'hop', 'hide', 'fakeTip', 'notices', 'clothes', 'leftovers', 'shopTap', 'restroom', 'soup', 'shelterBed', 'dryer', 'browse', 'nap', 'ping', 'pingFired', 'joker', 'jReveal', 'jDecoy', 'jBlackout', 'jSmoke', 'jScan'];
+  'hop', 'hide', 'fakeTip', 'notices', 'clothes', 'leftovers', 'shopTap', 'restroom', 'soup', 'shelterBed', 'dryer', 'browse', 'nap', 'ping', 'pingFired', 'joker', 'jReveal', 'jDecoy', 'jBlackout', 'jSmoke', 'jScan', 'jSafehouse'];
 export type RunStats = {
   seed: number; result: 'win' | 'caught' | 'collapsed' | 'timeout'; cause: string; day: number; minutes: number;
   loops: Record<Loop, number>;
@@ -141,7 +141,7 @@ function think(s: SimState, m: Mind, stats: RunStats) {
   };
   const chasers = huntersHere(s).filter((h) => h.mode === 'chase');
   if (chasers.some((h) => dist(h.pos, r.pos) < 12)) { if (!use('smoke')) use('blackout'); }
-  // Hunters searching for you nearby: ping them back so they drop it.
+  // Hunters searching for you nearby: tap their radios to see where they all are.
   if (huntersHere(s).some((h) => h.mode === 'investigate' && dist(h.pos, r.pos) < 40)) use('reveal');
   const here = s.clues.find((c) => c.d === d && c.r > 4);
   if (here && !night) use('scan');
@@ -183,8 +183,10 @@ function think(s: SimState, m: Mind, stats: RunStats) {
     }
     if (best) { stats.loops.ping++; set('dodge', { kind: 'walk', to: best }); return; }
   }
-  // Walking home with a host: keep up.
+  // Walking home with a host, or to the safehouse: keep going.
   if (s.escort) return;
+  // Night and tired, nobody on you: spend the safehouse for a full reset.
+  if (!r.sleep && night && N.energy < 60 && !huntersHere(s).some((h) => h.mode !== 'patrol') && use('safehouse')) return;
   if (busyWith('dodge') && N.thirst > 25 && N.hunger > 20 && N.energy > 15) return;
   if (r.sleep) return; // let sleep run its course
 

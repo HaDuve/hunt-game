@@ -382,8 +382,8 @@ function dumpster(ctx: CanvasRenderingContext2D, v: View, x: number, y: number) 
   ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = Math.max(1, v.tw / 60);
   ctx.beginPath(); ctx.moveTo(c.W.x + (c.S.x - c.W.x) * 0.15, c.W.y + (c.S.y - c.W.y) * 0.15 - sh * 0.5); ctx.lineTo(c.W.x + (c.S.x - c.W.x) * 0.85, c.W.y + (c.S.y - c.W.y) * 0.85 - sh * 0.5); ctx.stroke();
 }
-/** Inside a host's home for the night: floor, rug, lamp, couch with you on it, your host nearby. */
-function livingRoom(ctx: CanvasRenderingContext2D, v: View, s: SimState, x: number, y: number, host: Npc, now: number) {
+/** Inside a host's home (or your safehouse) for the night: floor, rug, lamp, couch with you on it, your host nearby. */
+function livingRoom(ctx: CanvasRenderingContext2D, v: View, s: SimState, x: number, y: number, host: Npc | null, now: number) {
   const sh = v.tw * 0.2, st = s.stay!, scale = v.tw / 64;
   poly(ctx, diamond(v, x, y), '#b98a5a');
   ctx.strokeStyle = 'rgba(80,45,20,0.25)'; ctx.lineWidth = 1;
@@ -410,7 +410,7 @@ function livingRoom(ctx: CanvasRenderingContext2D, v: View, s: SimState, x: numb
   const lerp = (a: { x: number; y: number }, b: { x: number; y: number }, t: number) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
   const still: Anim = { x: 0, y: 0, phase: 0, face: 1, moving: 0 };
   const walking: Anim = { ...still, phase: now / 120, moving: 1 };
-  figure(ctx, v, k < 1 ? lerp(door, stand, k) : stand, host.role, k < 1 ? walking : still, hash(host.id, s.d, 1), { app: host.app });
+  if (host) figure(ctx, v, k < 1 ? lerp(door, stand, k) : stand, host.role, k < 1 ? walking : still, hash(host.id, s.d, 1), { app: host.app });
   const me = k < 1 ? lerp(door, seat, k) : { x: seat.x, y: seat.y - sh * 0.45 };
   figure(ctx, v, me, s.runner.look, k < 1 ? walking : still, 0.31, { lying: k >= 1, big: true });
   if (k >= 1) {
@@ -936,7 +936,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   const overlays: (() => void)[] = [];
   drawnNpcs.length = 0;
   if (s.stay) {
-    const st = s.stay, host = s.npcs[st.npc], hx = st.house.x, hy = st.house.y;
+    const st = s.stay, host = st.npc === null ? null : s.npcs[st.npc], hx = st.house.x, hy = st.house.y;
     sprites.push({ depth: hx + hy + 1.6, draw: () => livingRoom(ctx, v, s, hx, hy, host, now) });
   }
   for (const n of s.npcs) {

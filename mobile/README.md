@@ -36,8 +36,9 @@ Measured on this branch. "Original" is PR 2's single-file build at `f360c1b`.
 |---|---|---|---|
 | Game rules | `sim.ts` | same file | 47/47 shared tests pass |
 | Same run on every engine | V8 ≠ Hermes ≠ JavaScriptCore (random sort comparator) | **V8 = Hermes**, 40/40 bot runs identical | `test/determinism/run.sh` |
-| Balance (500 bot runs) | day 1 survived 49 %, day 2 48 %, day 3 47 % | day 1 48 %, day 2 50 %, day 3 38 % (same rules; which seed gets which clue districts changed; within run-to-run noise, n = 118 vs 121 on day 3) | `npm run balance -- 500 5000` on both commits |
-| Screen logic | untested DOM code | **20 controller tests**: entrance, lineup, drop, loop speed, frame pacing, overlays pause, zoom, tips, toasts, joker draft, dock line, menus, 3 endings → case file → spoils → next run, browser save compatibility, Android back | `test/game.test.ts` |
+| Balance (500 bot runs) | day 1 survived 49 %, day 2 48 %, day 3 47 % | day 1 48 %, day 2 50 %, day 3 38 % (same rules; which seed gets which clue districts changed; within run-to-run noise, n = 118 vs 121 on day 3) | `npm run balance -- 500 5000` on both commits | 
+| Balance after decision 91 (300 bot runs: diagonal walking, safehouse) | — | day 1 44 %, day 2 44 %, day 3 55 % | `npm run balance -- 300 5000` |
+| Screen logic | untested DOM code | **22 controller tests**: 📡 overview, 🏠 safehouse, entrance, lineup, drop, loop speed, frame pacing, overlays pause, zoom, tips, toasts, joker draft, dock line, menus, 3 endings → case file → spoils → next run, browser save compatibility, Android back | `test/game.test.ts` |
 | Renderer on native | n/a | same `render.ts`; Skia vs browser canvas: 0.2–0.5 % of pixels differ, all in text and emoji glyphs (test font has no emoji); portraits 0.00 % | `test/parity` (CanvasKit in Chromium) |
 | Screens | 14 | all 14, side by side below | `test/e2e/smoke.cjs` vs `smoke-original.cjs` |
 | Phone layout | full screen | full screen, portrait locked on phones, safe areas (notch, home bar) | screenshots |

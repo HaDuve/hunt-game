@@ -8,7 +8,7 @@ import { Cell, Pos, SCALE, centre, dist, roomAt } from '../../../src/survival/wo
 import {
   CLUES, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Need, NpcVerb, SimState, SpotOption,
-  dayOf, handSize, PING, TIERS, pickJoker, useJoker, cancel, clock, cluesIn, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, queue, spotsNear, tick,
+  dayOf, handSize, PING, TIERS, revealing, pickJoker, useJoker, cancel, clock, cluesIn, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, queue, spotsNear, tick,
 } from '../../../src/survival/sim';
 import { Debrief, debriefData, mainCause } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
@@ -26,7 +26,7 @@ export const SPOT_TITLE: Record<string, string> = {
   fence: '🚧 Fence', phone: '☎️ Phone booth', board: '📌 Notice board', clothes: '👕 Clothes bin', cafe: '☕ Café', shop: '🏪 Corner shop',
   cafeIn: '☕ Café (inside)', laundry: '🧺 Laundromat', library: '📚 Library', shelter: '🛏️ Night shelter',
 };
-export const JOKER_SHORT: Record<Joker, string> = { reveal: 'Call off a search, see hunters', decoy: 'Next ping hits a decoy', blackout: 'Hunters ⅓ sight 45 min', smoke: 'Ends every chase', scan: 'Pinpoint a clue' };
+export const JOKER_SHORT: Record<Joker, string> = { safehouse: 'A bed for the night', reveal: 'See every hunter 60 min', decoy: 'Next ping hits a decoy', blackout: 'Hunters ⅓ sight 45 min', smoke: 'Ends every chase', scan: 'Pinpoint a clue' };
 
 export type MenuItem = { icon: string; label: string; run: () => void; keepOpen?: boolean; locked?: boolean };
 export type Menu = { at: () => Pos; title: string; sub?: string; items: MenuItem[] };
@@ -84,6 +84,8 @@ export const ZOOMS = [1.4, 1.4 * 1.3, 1.4 * 1.3 * 1.3];
 /** Cinematic zoom (decision 78). */
 export const CINE = { start: 0.2, end: 2.4, ms: 2600 };
 export const DEPLOY = { lineup: 2100, step: 380 };
+/** The 📡 overview's flight out and back in. */
+export const OVERVIEW_MS = 800;
 const ease = (t: number) => t * t * (3 - 2 * t);
 const META_KEY = 'survive.meta', TIP_KEY = 'stc-tips-v1', INTRO_KEY = 'survive.intro';
 
@@ -126,6 +128,8 @@ export class Game {
   alert: { hunter: number; until: number; seen: unknown } | null = null;
   cine: { from: number; to: number; t0: number } | null = null;
   cineVal = 1;
+  /** 📡 joker (decision 91): the game pauses, the camera pulls back over the whole district with every hunter circled, then flies back in on Continue. */
+  overview: { phase: 'out' | 'hold' | 'in'; t0: number } | null = null;
   endAt = 0;
   deployAt = 0;
   /** The lineup before the drop (decision 87). */
@@ -200,8 +204,17 @@ export class Game {
     const sel = this.jSel, s = this.s;
     if (!sel) return;
     if (sel.kind === 'draft' && s.draft) { pickJoker(s, s.draft[sel.i]); this.jSel = { kind: 'hand', i: s.jokers.length - 1 }; this.emit(); return; }
+    const j = s.jokers[sel.i];
     useJoker(s, sel.i);
     this.closeJokers();
+    if (j === 'reveal' && revealing(s)) { this.overview = { phase: 'out', t0: this.clk.now() }; this.menu = null; sfx.whoosh(1.2); this.emit(); }
+  }
+  /** Continue from the 📡 overview: fly back in, then the clock runs again. */
+  endOverview() {
+    if (!this.overview || this.overview.phase === 'in') return;
+    this.overview = { phase: 'in', t0: this.clk.now() };
+    sfx.sfx('tap'); sfx.whoosh(0.8);
+    this.emit();
   }
   toggleLog() { sfx.sfx('paper'); this.logOpen = !this.logOpen; this.unread = 0; this.mapOpen = false; this.emit(); }
   closeLog() { this.logOpen = false; this.emit(); }
@@ -220,6 +233,7 @@ export class Game {
   back(): boolean {
     if (this.screen === 'intro') { this.introDone(); return true; }
     if (this.screen !== 'none' || !this.started || this.s.result) return false;
+    if (this.overview) { this.endOverview(); return true; }
     if (this.tip) { this.dismissTip(); return true; }
     if (this.jOpen) { this.closeJokers(); return true; }
     if (this.curMenu()) { this.closeMenu(); return true; }
@@ -248,12 +262,12 @@ export class Game {
   doing(): { icon: string; label: string; idle: boolean; stoppable: boolean } {
     const s = this.s, r = s.runner, a = r.queue[0];
     const label = s.travel ? `Travelling to ${CITY[s.travel.to].name}`
-      : s.escort && !a ? 'Walking to their place (keep up!)'
+      : s.escort && !a ? (s.escort.npc === null ? 'Heading to the safehouse (stay unseen)' : 'Walking to their place (keep up!)')
         : r.hiding && !a ? 'Hiding in a dumpster'
           : r.sleep ? (r.sleep.quality === 'couch' ? 'Sleeping on a couch' : 'Sleeping rough')
             : !a ? this.hint()
               : a.kind === 'walk' ? 'Walking' : a.kind === 'npc' ? `${VERB_LABEL[a.verb]} (${s.npcs[a.npc]?.role ?? ''})` : (a as SpotOption).label ?? VERB_LABEL[a.verb];
-    const icon = s.travel ? '🧭' : s.escort && !a ? '🛋️' : r.hiding && !a ? '🫣' : r.sleep ? '💤' : !a ? '👆' : a.kind === 'walk' ? '👣' : VERB_ICON[a.verb];
+    const icon = s.travel ? '🧭' : s.escort && !a ? (s.escort.npc === null ? '🏠' : '🛋️') : r.hiding && !a ? '🫣' : r.sleep ? '💤' : !a ? '👆' : a.kind === 'walk' ? '👣' : VERB_ICON[a.verb];
     return { icon, label, idle: !a && !r.sleep && !r.hiding && !s.travel, stoppable: !!(a || r.sleep || r.hiding) && !s.travel };
   }
 
@@ -303,6 +317,7 @@ export class Game {
   tap(sx: number, sy: number) {
     const s = this.s;
     if (s.result || s.travel || !this.started) return;
+    if (this.overview) { this.endOverview(); return; }
     if (this.tip) { this.dismissTip(); return; }
     this.menu = null;
     const g = grid(s), view = this.view;
@@ -353,7 +368,7 @@ export class Game {
     this.prev = null;
     this.flags = { chased: false, starving: false, deploying: false, ending: false, endKind: '', cinebars: false };
     this.beat = null; this.fx = null;
-    this.view.cam = tileToCell(this.s.runner.pos);
+    this.view.cam = tileToCell(this.s.runner.pos); this.base.cam = { ...this.view.cam }; this.overview = null;
   }
   /** The first tap on the title: sound on, then the intro (first time) or the briefing. */
   enter() {
@@ -502,7 +517,7 @@ export class Game {
     return null;
   }
   private checkTips(now: number) {
-    if (!this.started || this.s.result || this.s.travel || this.tipsOff || this.tip || now < this.nextTipCheck) return;
+    if (!this.started || this.s.result || this.s.travel || this.tipsOff || this.tip || this.overview || now < this.nextTipCheck) return;
     this.nextTipCheck = now + 300;
     this.tip = this.findTip(now);
     if (this.tip) sfx.sfx('open');
@@ -656,6 +671,7 @@ export class Game {
   targetFps(now: number) {
     const s = this.s;
     if (this.cine || (s.result && now < this.endAt)) return 60;
+    if (this.overview) return this.overview.phase === 'hold' && now - this.overview.t0 > OVERVIEW_MS ? 30 : 60;
     if (!this.started) return this.screen === 'title' || this.screen === 'brief' ? 30 : 10;
     if (s.result) return 10;
     if ((this.alert && now < this.alert.until + 500) || huntersHere(s).some((h) => h.mode === 'chase')) return 60;
@@ -685,7 +701,8 @@ export class Game {
       this.endAt = now + (s.result.kind === 'collapsed' ? 4800 : CINE.ms + 900);
       this.ending(now);
     }
-    if (this.started && !s.result && !this.cine) {
+    if (this.overview && this.overview.phase === 'in' && now - this.overview.t0 >= OVERVIEW_MS) { this.overview = null; this.emit(); }
+    if (this.started && !s.result && !this.cine && !this.overview) {
       const overlay = !s.travel && (this.mapOpen || this.logOpen || this.jOpen);
       const mult = overlay ? 0 : s.runner.sleep ? 14 : [0, 1, 2, 4][this.speed];
       let minutes = (s.travel ? ((s.travel.arrive - s.travel.depart) / 3) * (dtMs / 1000) : (dtMs / 1000) * MIN_PER_SEC * mult) * this.timeScale;
@@ -709,20 +726,66 @@ export class Game {
   private dt = 16;
   private uiSig = '';
   private lastEmit = -1e9;
+  /** The follow camera before the 📡 overview blends in. */
+  private base = { cam: { x: 0, y: 0 }, cy: 0, tw: 64 };
   private camera(now: number, dtMs: number) {
-    const view = this.view, s = this.s;
-    view.tw = this.tw(now);
+    const view = this.view, s = this.s, b = this.base;
+    b.tw = this.tw(now);
     view.top = this.layout.top; view.bottom = this.layout.bottom;
-    const want = (view.top + view.bottom) / 2 + view.tw * 0.18;
-    view.cy = view.cy ? view.cy + (want - view.cy) * Math.min(1, dtMs / 200) : want;
+    const want = (view.top + view.bottom) / 2 + b.tw * 0.18;
+    b.cy = b.cy ? b.cy + (want - b.cy) * Math.min(1, dtMs / 200) : want;
     const target = tileToCell(s.travel ? s.travel.at : s.runner.pos);
     if (!this.started) {
       target.x += Math.sin(now / 9000) * 4.5; target.y += Math.cos(now / 11000) * 3.5;
       if (!this.cine) this.cineVal += (0.5 - this.cineVal) * Math.min(1, dtMs / 900);
     }
     const k = Math.min(1, dtMs / 250);
-    if (Math.hypot(target.x - view.cam.x, target.y - view.cam.y) > 6) view.cam = { ...target };
-    view.cam = { x: view.cam.x + (target.x - view.cam.x) * k, y: view.cam.y + (target.y - view.cam.y) * k };
+    if (!b.cam.x && !b.cam.y) b.cam = { ...view.cam };
+    if (Math.hypot(target.x - b.cam.x, target.y - b.cam.y) > 6) b.cam = { ...target };
+    b.cam = { x: b.cam.x + (target.x - b.cam.x) * k, y: b.cam.y + (target.y - b.cam.y) * k };
+    // 📡 overview: the whole district fits between the top of the screen and the card at the bottom.
+    const o = this.overview, e = o ? ease(Math.min(1, (now - o.t0) / OVERVIEW_MS)) : 0, f = o ? (o.phase === 'in' ? 1 - e : e) : 0;
+    if (f > 0) {
+      const g = grid(s), cw = g.CW, ch = g.CH, top = 12 + this.insetTop, bottom = view.h - this.overviewCard;
+      const fitTw = Math.min((view.w * 0.86) / ((cw + ch) / 2), ((bottom - top) * 0.94) / ((cw + ch) / 4 + 0.6));
+      const fit = { cam: { x: cw / 2, y: ch / 2 }, cy: (top + bottom) / 2, tw: fitTw };
+      const lerp = (a: number, c: number) => a + (c - a) * f;
+      // Zoom on a log scale so the pull-back feels even all the way.
+      view.tw = Math.exp(lerp(Math.log(b.tw), Math.log(fit.tw)));
+      view.cam = { x: lerp(b.cam.x, fit.cam.x), y: lerp(b.cam.y, fit.cam.y) };
+      view.cy = lerp(b.cy, fit.cy);
+    } else { view.tw = b.tw; view.cam = { ...b.cam }; view.cy = b.cy; }
+  }
+  /** Room the overview leaves: the safe-area top and the card at the bottom (set by the UI). */
+  insetTop = 0;
+  overviewCard = 170;
+  /** Rings around every hunter in the district while the 📡 overview is up. */
+  private overviewRings(ctx: CanvasRenderingContext2D, now: number) {
+    const o = this.overview;
+    if (!o) return;
+    const a = o.phase === 'in' ? 1 - Math.min(1, (now - o.t0) / (OVERVIEW_MS * 0.6)) : Math.min(1, Math.max(0, (now - o.t0 - OVERVIEW_MS * 0.5) / 300));
+    if (a <= 0) return;
+    const view = this.view, s = this.s;
+    ctx.save();
+    ctx.globalAlpha = a;
+    const ring = (p: { x: number; y: number }, color: string, label: string, i: number) => {
+      const pulse = (Math.sin(now / 260 + i) + 1) / 2, R = 15 + pulse * 5, y = p.y - 6;
+      ctx.lineWidth = 3; ctx.strokeStyle = color;
+      ctx.beginPath(); ctx.arc(p.x, y, R, 0, Math.PI * 2); ctx.stroke();
+      ctx.globalAlpha = a * 0.35; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(p.x, y, R + 7 + pulse * 4, 0, Math.PI * 2); ctx.stroke();
+      ctx.globalAlpha = a;
+      ctx.font = '800 11px system-ui, -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(8,10,18,0.85)'; ctx.strokeText(label, p.x, y - R - 6);
+      ctx.fillStyle = color; ctx.fillText(label, p.x, y - R - 6);
+    };
+    huntersHere(s).forEach((h, i) => {
+      const c = tileToCell(h.pos);
+      ring(toScreen(view, c.x, c.y), h.nemesis ? '#ff3bd4' : '#ff3b4f', h.mode === 'chase' ? `${h.name} · CHASING` : h.mode === 'investigate' ? `${h.name} · searching` : h.name, i);
+    });
+    const rc = tileToCell(s.runner.pos);
+    ring(toScreen(view, rc.x, rc.y), '#3ddc84', 'YOU', 99);
+    ctx.restore();
   }
   /** Draws the world plus the spotlight and target lock, onto any 2D context. */
   draw(ctx: CanvasRenderingContext2D, now: number) {
@@ -730,6 +793,7 @@ export class Game {
     drawWorld(ctx, this.view, this.s, now, this.dt, this.bubbles, cm ? cm.at() : null, this.tip ? this.tip.at() : null);
     this.spotlight(ctx, now);
     this.reticle(ctx, now);
+    this.overviewRings(ctx, now);
   }
   private reticle(ctx: CanvasRenderingContext2D, now: number) {
     const k = (now - this.deployAt) / CINE.ms, view = this.view;

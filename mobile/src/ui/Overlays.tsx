@@ -3,7 +3,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 import { CITY, ROADS } from '../../../src/survival/city';
-import { CLUES, JOKER_INFO, TRAVEL_MIN, clock, cluesIn } from '../../../src/survival/sim';
+import { CLUES, JOKER_INFO, TRAVEL_MIN, clock, cluesIn, huntersHere } from '../../../src/survival/sim';
 import * as sfx from '../../../src/survival/audio';
 import { JOKER_SHORT } from '../game/game';
 import { useGame, useGameObj } from './useGame';
@@ -11,7 +11,7 @@ import { C, cta, ctaText, font, grad, mono, panel, sans } from './theme';
 import { fadeIn, slideIn } from './anim';
 
 export function Toasts({ top, bottom }: { top: number; bottom: number }) {
-  const t = useGame((g) => ({ list: g.toasts.map((x) => ({ id: x.id, text: x.text, out: x.out })), slot: g.toastSlot, hidden: g.flags.deploying || g.flags.ending || !g.started }));
+  const t = useGame((g) => ({ list: g.toasts.map((x) => ({ id: x.id, text: x.text, out: x.out })), slot: g.toastSlot, hidden: g.flags.deploying || g.flags.ending || !g.started || !!g.overview }));
   if (!t.list.length || t.hidden) return null;
   const list = t.slot === 'bottom' ? [...t.list].reverse() : t.list;
   return (
@@ -214,3 +214,30 @@ const Legend = ({ swatch, dashed, children }: { swatch: string; dashed?: boolean
     <Text style={font(11, '400', { color: '#b8acdf' })}>{children}</Text>
   </View>
 );
+
+/** The 📡 overview card: who's out there, then Continue to fly back in and resume (decision 91). */
+export function Overview({ maxWidth, bottom }: { maxWidth: number; bottom: number }) {
+  const g = useGameObj();
+  const o = useGame((x) => {
+    if (!x.overview || x.overview.phase === 'in') return null;
+    const hs = huntersHere(x.s);
+    return { n: hs.length, chasing: hs.filter((h) => h.mode === 'chase').length, searching: hs.filter((h) => h.mode === 'investigate').length, place: `${CITY[x.s.d].icon} ${CITY[x.s.d].name}` };
+  });
+  if (!o) return null;
+  const sub = [o.chasing ? `${o.chasing} chasing you` : '', o.searching ? `${o.searching} searching` : '', 'still on screen for 60 min'].filter(Boolean).join(' · ');
+  return (
+    <Animated.View style={[{ position: 'absolute', left: 0, right: 0, bottom: bottom + 10, alignItems: 'center', paddingHorizontal: 10 }, slideIn]}
+      onLayout={(e) => { g.overviewCard = e.nativeEvent.layout.height + bottom + 20; }}>
+      <View style={[panel, { width: '100%', maxWidth, padding: 14, gap: 10 }]}>
+        <View>
+          <Text style={font(11, '800', { color: C.gold, letterSpacing: 0.5 })}>📡 RADIOS TAPPED · GAME PAUSED</Text>
+          <Text style={font(20, '900')}>{`${o.n} hunter${o.n === 1 ? '' : 's'} in ${o.place}`}</Text>
+          <Text style={font(12, '500', { color: C.muted })}>{sub}</Text>
+        </View>
+        <Pressable accessibilityRole="button" accessibilityLabel="Continue" onPress={() => g.endOverview()} style={[cta, { minHeight: 52 }]}>
+          <Text style={ctaText}>Continue ▶</Text>
+        </Pressable>
+      </View>
+    </Animated.View>
+  );
+}

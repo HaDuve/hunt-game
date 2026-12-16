@@ -36,12 +36,42 @@ export const eq = (a: Pos, b: Pos) => a.x === b.x && a.y === b.y;
 export const dist = (a: Pos, b: Pos) => Math.hypot(a.x - b.x, a.y - b.y);
 export const VIEW = 40;
 
-const DIRS = [
-  { x: 0, y: -1 },
-  { x: 1, y: 0 },
-  { x: 0, y: 1 },
-  { x: -1, y: 0 },
+/** Eight directions with their step cost (×10): straight 10, diagonal 14 (≈ 10√2). */
+const DIRS8 = [
+  { x: 0, y: -1, c: 10 }, { x: 1, y: 0, c: 10 }, { x: 0, y: 1, c: 10 }, { x: -1, y: 0, c: 10 },
+  { x: 1, y: -1, c: 14 }, { x: 1, y: 1, c: 14 }, { x: -1, y: 1, c: 14 }, { x: -1, y: -1, c: 14 },
 ];
+/** How far one step between neighbouring tiles goes: 1 straight, √2 diagonal. */
+export const stepLength = (a: Pos, b: Pos) => (a.x !== b.x && a.y !== b.y ? Math.SQRT2 : 1);
+
+/** Binary min-heap of (key, priority); equal priorities pop lowest key first, the same on every engine. */
+class Heap {
+  private k: number[] = [];
+  private p: number[] = [];
+  get size() { return this.k.length; }
+  private less(i: number, j: number) { return this.p[i] < this.p[j] || (this.p[i] === this.p[j] && this.k[i] < this.k[j]); }
+  private swap(i: number, j: number) { [this.k[i], this.k[j]] = [this.k[j], this.k[i]]; [this.p[i], this.p[j]] = [this.p[j], this.p[i]]; }
+  push(key: number, pri: number) {
+    this.k.push(key); this.p.push(pri);
+    for (let i = this.k.length - 1; i > 0;) { const up = (i - 1) >> 1; if (!this.less(i, up)) break; this.swap(i, up); i = up; }
+  }
+  pop(): [number, number] {
+    const top: [number, number] = [this.k[0], this.p[0]];
+    const lk = this.k.pop()!, lp = this.p.pop()!;
+    if (this.k.length) {
+      this.k[0] = lk; this.p[0] = lp;
+      for (let i = 0; ;) {
+        const l = 2 * i + 1, r = l + 1;
+        let m = i;
+        if (l < this.k.length && this.less(l, m)) m = l;
+        if (r < this.k.length && this.less(r, m)) m = r;
+        if (m === i) break;
+        this.swap(i, m); i = m;
+      }
+    }
+    return top;
+  }
+}
 
 /** One district's walkable grid, with pathing, sight and field of view. */
 export class Grid {
@@ -74,27 +104,63 @@ export class Grid {
   /** Centres of every cell of a kind: the interaction spots. */
   spots = (t: Cell) => this.cells(t).map(centre);
 
-  /** Shortest path (excluding `from`). [] if unreachable. */
+  /** Shortest path (excluding `from`), walking in eight directions; [] if unreachable.
+   *  A diagonal step costs √2 and may not cut a corner. When several paths are equally short,
+   *  it takes the one that stays closest to the straight line from `from` to `to`, so a walker
+   *  heads the way you pointed instead of zig-zagging along the grid. */
   path(from: Pos, to: Pos): Pos[] {
     if (eq(from, to) || !this.walkable(to)) return [];
-    const prev = new Map<number, number>([[this.key(from), -1]]);
-    const q: Pos[] = [from];
-    const goal = this.key(to);
-    for (let i = 0; i < q.length; i++) {
-      if (this.key(q[i]) === goal) break;
-      for (const d of DIRS) {
-        const n = { x: q[i].x + d.x, y: q[i].y + d.y };
-        if (!this.walkable(n)) continue;
-        const k = this.key(n);
-        if (prev.has(k)) continue;
-        prev.set(k, this.key(q[i]));
-        q.push(n);
+    // A* from the goal back to the start, so g is each tile's exact distance to the goal.
+    // Integer costs (10 straight, 14 diagonal) keep equal paths exactly equal on every JS engine.
+    const W = this.W, start = this.key(from), goal = this.key(to);
+    const h = (k: number) => { const dx = Math.abs(k % W - from.x), dy = Math.abs(((k / W) | 0) - from.y); return 10 * Math.max(dx, dy) + 4 * Math.min(dx, dy); };
+    const g = new Map<number, number>([[goal, 0]]);
+    const heap = new Heap();
+    heap.push(goal, h(goal));
+    let best = Infinity;
+    while (heap.size) {
+      const [k, f] = heap.pop();
+      if (f > best) break; // every tile on any shortest path has f <= best: all of them now have exact g
+      const gk = g.get(k)!;
+      if (f > gk + h(k)) continue; // stale entry
+      if (k === start) { best = gk; continue; }
+      const x = k % W, y = (k / W) | 0;
+      for (const d of DIRS8) {
+        const n = { x: x + d.x, y: y + d.y };
+        if (!this.canStep({ x, y }, n)) continue;
+        const nk = this.key(n), ng = gk + d.c;
+        const old = g.get(nk);
+        if (old !== undefined && old <= ng) continue;
+        g.set(nk, ng);
+        heap.push(nk, ng + h(nk));
       }
     }
-    if (!prev.has(goal)) return [];
+    if (best === Infinity) return [];
+    // Walk forward along shortest steps, choosing the one nearest the straight line.
+    const lx = to.x - from.x, ly = to.y - from.y, len = Math.hypot(lx, ly);
+    const off = (p: Pos) => Math.abs((p.x - from.x) * ly - (p.y - from.y) * lx) / len;
     const out: Pos[] = [];
-    for (let k = goal; k !== this.key(from); k = prev.get(k)!) out.push(this.fromKey(k));
-    return out.reverse();
+    let cur = from, gc = best;
+    while (!eq(cur, to)) {
+      let pick: Pos | null = null, pickOff = Infinity, pickC = 0;
+      for (const d of DIRS8) {
+        const n = { x: cur.x + d.x, y: cur.y + d.y };
+        const gn = g.get(this.key(n));
+        if (gn === undefined || gn + d.c !== gc || !this.canStep(cur, n)) continue;
+        const o = off(n);
+        if (o < pickOff - 1e-9) { pick = n; pickOff = o; pickC = d.c; }
+      }
+      if (!pick) return []; // cannot happen with exact g; guards against a loop
+      out.push(pick);
+      cur = pick; gc -= pickC;
+    }
+    return out;
+  }
+  /** One step to a neighbouring tile: diagonals need both side tiles free (no corner cutting). */
+  canStep(a: Pos, b: Pos): boolean {
+    if (!this.walkable(b)) return false;
+    if (a.x !== b.x && a.y !== b.y) return this.walkable({ x: b.x, y: a.y }) && this.walkable({ x: a.x, y: b.y });
+    return true;
   }
 
   /** Nearest walkable tile to p. */
