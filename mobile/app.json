@@ -61,6 +61,12 @@
         "projectId": "13008988-f73d-4875-9984-bdad8e72eaa7"
       }
     },
-    "owner": "haduve"
+    "owner": "haduve",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/13008988-f73d-4875-9984-bdad8e72eaa7"
+    }
   }
 }
