@@ -2,6 +2,34 @@
 
 > One-page vision. Living doc, updated after each grilling/playtest. Full decision log: [docs/decisions.md](docs/decisions.md).
 
+## Current direction (pivot, decisions 20–89): Sims-inspired survival
+Single-player. You're a hacker on the run in a city of districts. **Survive 4 days**, find **3 clue items** that reveal the exit, then escape.
+
+| Pillar | How |
+|---|---|
+| Needs | 💧 thirst, 🍔 hunger, 😴 energy drain in real time. At zero a need blinks, slows you and weakens your disguise; you collapse after 6h / 24h / 48h |
+| People | NPCs follow daily schedules and show a mood (🙂 😐 ⏳ 😴 🤨 😠 😍). Ask them for food, water, a couch, or copy their look. They remember you, and hunters question them |
+| Hiding | 🛡️ AI hunters fill a suspicion meter when they see you. A disguise shrinks the range, acting out of character (bins, sleeping outside, hacker look) resets it to full. Wanted ★ rises when spotted |
+| Time | Real time with pause and 1×/2×/4×; sleep skips ahead until you wake or a hunter finds you |
+| World | Four of seven districts per run (Old Town, Downtown, Harbor, Riverside, plus unlockable Market, Campus, Central Station), arranged at random and linked on the city map by roads, metro, lifts and delivery vans. Trips leave no trace unless a hunter sees you go, a lift driver talks, or wanted ★★+ shows up in metro logs |
+| Look | Isometric pseudo-3D in our own flat-shaded style, animated people, speech bubbles, see-through buildings in front of you, glass HUD and radial menu |
+| Places | Indoor shop, café, laundromat, library and night shelter with people inside (roof lifts when you enter), fenced gardens, hop-able fences, doors/gates that block sight |
+| Interactables | Fountain, bin (search or hide), bench, park, café leftovers, shop tap, phone booth fake tip, notice board, clothes bin, roads, metro, vans |
+| Onboarding | First-time tips: time eases to a stop, spotlight and a short card the first time you see each thing |
+
+### Survival PoC (`index.html`, `src/survival/`)
+| File | What |
+|---|---|
+| `world.ts` | Grid geometry per district: pathing, line of sight, field of view |
+| `city.ts` | The seven district kinds, block templates, per-run wiring (gates, roads, metro, vans) |
+| `meta.ts` | Meta-progression: run planning, perks, nemesis, contacts, unlocks (decisions 79–84) |
+| `sim.ts` | Rules: needs, NPC schedules and moods, hunters, travel and traces. Pure TS, no DOM |
+| `render.ts` | Isometric canvas renderer |
+| `ui.ts` | HUD, choice sheet, city map, first-time tips, input, loop |
+| `bot.ts` + `scripts/balance.ts` | Bot player for balance runs (`npm run balance -- 300`) |
+
+## Earlier direction: grid mission (`grid.html`, `src/core`, `src/ui`)
+
 ## Core fantasy
 **Chaotic-good cyberpunk hackers** just pulled off a heist and hold stolen data. A **lawful-evil security corp** wants it back. Hackers hide in plain sight among NPCs, hunt for the location of a safe exit, and slip out of the city. The corp closes the net.
 
@@ -46,7 +74,8 @@ NPC roles with routines: 💼 worker (desk ↔ café), 🧹 cleaner (loop), 🔧
 npm install
 npm run dev     # play at localhost
 npm test        # core rules tests
-npm run build   # single-file dist/index.html
+npm run build   # dist/index.html (survival) + dist-grid/grid.html (grid mission)
+npm run balance -- 300   # bot plays 300 runs: per-day survival, death causes, loop usage
 ```
 
 ## Won't do

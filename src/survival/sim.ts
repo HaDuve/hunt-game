@@ -1,0 +1,1285 @@
+// Real-time survival sim for a city of districts. Pure TS, no DOM: the UI calls tick(state, gameMinutes).
+// Only the district you're in is simulated in detail; the rest of the city waits for you.
+import { Appearance, PerkKey, RunSetup, Trait, hunterName, personName, randomLook, rngOf } from './meta';
+import { STARTER, buildCity } from './city';
+import { CITY, District, gateArrival, sideOfGate } from './city';
+import { Grid, INDOOR, Pos, SOLID, VIEW, cellOf, centre, dist, eq } from './world';
+
+// ---------- tuning ----------
+export const START = 8 * 60; // day 1, 08:00
+export const SURVIVE_DAYS = 4;
+export const DAY = 24 * 60;
+/** Game minutes per real second at 1× speed. */
+export const MIN_PER_SEC = 8;
+export const SPEED = { runner: 1.2, npc: 0.8, patrol: 0.9, investigate: 1.1, chase: 1.05 }; // tiles per game minute
+/** Game minutes for each need to drain from full to empty while awake. */
+export const DRAIN = { thirst: 12 * 60, hunger: 18 * 60, energy: 24 * 60 };
+/** Energy per game hour asleep. */
+export const SLEEP_GAIN = { rough: 12, couch: 18 };
+/** What each person can spare per day (rolled once, restocked every morning at 06:00). */
+export const STOCK = { food: [0, 2], water: [0, 1], couch: [0, 1] } as const;
+export const RESTOCK_HOUR = 6;
+/** On the walk to someone's couch you look like their guest: hunters notice you at this fraction of the usual range. */
+export const ESCORT_NOTICE = 0.5;
+/** A couch night ends at this hour; a stay of COUCH_NIGHT+ hours refills every need. */
+export const COUCH_WAKE = 7;
+export const COUCH_NIGHT = 4;
+/** Longest walk home with a host (game minutes); after that they hail a cab for the rest. */
+export const ESCORT_MAX = 150;
+/** A host's place is 3–5 city blocks (3×3 cells) from where they offer the couch (decision 75). */
+export const HOME_BLOCKS = [3, 5] as const;
+/** Game minutes you survive with a need at zero. */
+export const LETHAL: Record<Need, number> = { thirst: 6 * 60, hunger: 24 * 60, energy: 48 * 60 };
+/** Walking speed multiplier while a need is at zero (they stack). */
+export const EMPTY_SLOW: Record<Need, number> = { thirst: 0.85, hunger: 0.9, energy: 0.8 };
+/** Each empty need makes you look rough: hunters notice your disguise from this much further. */
+export const EMPTY_NOTICE = 0.25;
+export const REACH = 6; // tiles: close enough to interact
+export const DISGUISED_RANGE = 13; // hunters only notice a disguised runner this close
+export const MEMORY = 240; // game minutes an NPC remembers you
+export const CLUES = 3;
+/** Radius of the rumoured area drawn around each clue. */
+export const CLUE_HINT = 24;
+/** Hunters patrolling each district at the start (Old Town, where you start, gets one more). */
+export const HUNTERS_PER_DISTRICT = 2;
+/** Suspicion per game minute a hunter gains when it sees you: base + close·(1 − d/range). Disguised players fill far slower. */
+export const SUSPICION = { ooc: { base: 10, close: 40 }, disguised: { base: 0, close: 18 }, decay: 8 };
+/** Suspicion a hunter keeps after losing you. */
+export const LOST_SUSPICION = 0;
+/** Game minutes after losing you during which a hunter can't pick you out again. */
+export const LOST_COOLDOWN = 15;
+/** Base length of a chase in game minutes (longer per wanted star). */
+export const CHASE_MINUTES = 60;
+/** Game minutes a chasing hunter keeps searching around where they last saw you. */
+export const CHASE_SEARCH = 60;
+/** Each wanted star makes hunters see further and move faster by these fractions. */
+export const WANTED_BOOST = { sight: 0.1, speed: 0.03 };
+/** Game minutes a chase must run before a hunter can grab you: the warning window. */
+export const GRAB_AFTER = 3;
+export const GRAB_RANGE = 2;
+/** Calm game minutes before a wanted star drops. */
+export const WANTED_DECAY = 120;
+/** Hunters learn your tricks: the disguised notice range grows this much per day. */
+export const DAILY_SHARPEN = 0.02;
+/** Game minutes on the road between districts. */
+export const TRAVEL_MIN: Record<TravelMode, number> = { walk: 30, lift: 15, subway: 10, van: 40 };
+/** Delays (game minutes after you arrive) before a trace brings a hunter to your arrival point. */
+export const TRACE_DELAY = { seen: 5, transitLog: 30, driverTalks: 60 };
+/** Game minutes before the same trick works again: a fake tip from a phone booth, café leftovers. */
+export const COOLDOWN = { tip: 180, leftovers: 120 };
+/** Limits and risks per action (decision 69). Cooldowns are per place, in game minutes. */
+export const LIMIT = {
+  /** Fountains are switched off at night [from, to). */
+  fountainOff: [1, 5] as [number, number],
+  /** A bin: chance it's empty, chance the scraps are off (thirst hit). */
+  bin: { empty: 0.2, spoiled: 0.08, spoiledThirst: 15, searches: 3, rest: 240 },
+  /** Chance a fence hop snags and makes a racket the nearest hunter comes to check. */
+  hopSnag: 0.1, hopNoise: 60,
+  /** Chance a fake tip gets traced: a hunter checks the booth 10 min later. */
+  tipTraced: 0.2,
+  /** Chance someone you copy finds it creepy (by mood): they end the talk and remember you. */
+  copyCreepy: { friendly: 0.1, neutral: 0.3, tired: 0.3, suspicious: 0.5, busy: 0.3, hostile: 1, loyal: 0 } as Record<Mood, number>,
+  cool: { tap: 180, browse: 120, restroom: 120, dryer: 60, swap: 24 * 60 } as Partial<Record<SpotVerb, number>>,
+  /** Chance per ★ a shopkeeper recognises you while you browse, and calls it in. */
+  browseRecognise: 0.2,
+  /** Chance the dryers hold nothing your size. */
+  dryerMiss: 0.5,
+  /** Naps last at most this long before staff wake you. */
+  napMax: 120,
+  /** Chance the shelter is full: before 22:00 and after. */
+  bedFull: { early: 0.15, late: 0.4 },
+};
+/** Café leftovers: open hours [from, to) and the chance they hand you something. */
+export const LEFTOVERS = { from: 19, to: 23, odds: 0.6, food: 35 };
+/** Shops let you use the tap in the back during opening hours. */
+export const SHOP_HOURS = { from: 7, to: 21, water: 40 };
+/** Smallest rumour circle the notice board can narrow a clue down to. */
+export const MIN_HINT = 8;
+/** Indoor places: opening hours [from, to) (wrapping past midnight) and what they give. */
+export const ROOMS = {
+  cafeIn: { restroom: [7, 23], water: 40 },
+  library: { open: [9, 20] },
+  shelter: { beds: [20, 8], soup: [[11, 14], [18, 20]], food: 50, soupEvery: 360 },
+} as const;
+const within = (h: number, [a, b]: readonly [number, number]) => (a < b ? h >= a && h < b : h >= a || h < b);
+/** Conversations: how many "no"s someone puts up with (by mood), how long they wait for you, and how far you may stray. */
+export const PATIENCE: Record<Mood, number> = { friendly: 3, neutral: 2, tired: 1, busy: 0, suspicious: 1, hostile: 0, loyal: 99 };
+export const TALK_IDLE = 90;
+/** Chance that chatting on (inside a conversation) annoys them: costs patience instead of winning ♥. */
+export const CHAT_ANNOY: Record<Mood, number> = { friendly: 0.12, neutral: 0.22, tired: 0.3, busy: 0.5, suspicious: 0.35, hostile: 1, loyal: 0 };
+export const TALK_RANGE = 14;
+/** Game minutes someone stays cold after you used up their patience. */
+export const SNUB_MINUTES = 120;
+/** Pings: every 4h (30 min sooner per wanted ★) hunters learn roughly where you are. You're warned 15 min before. */
+export const PING = { every: 240, perStar: 15, warn: 30, radius: 40, search: 30, shrinkPerStar: 0.2, minRadius: 10, hunters: 2, coveredMul: 2, shown: 60 };
+/** One-time skills. You start with one and draft one of three after each clue; hold at most three. */
+export type Joker = 'reveal' | 'decoy' | 'blackout' | 'smoke' | 'scan';
+export const JOKERS: Joker[] = ['reveal', 'decoy', 'blackout', 'smoke', 'scan'];
+export const JOKER_INFO: Record<Joker, { icon: string; name: string; text: string }> = {
+  reveal: { icon: '📡', name: 'Ping the hunters', text: 'Fake orders: the nearest hunter searching for you calls it off, and you see every hunter here for 60 min.' },
+  decoy: { icon: '🎭', name: 'Fake ping', text: 'Leave a decoy here: the next ping points to this spot, not to you.' },
+  blackout: { icon: '🌑', name: 'Blackout', text: 'Lamps and cams go dark: hunters see a third as far for 45 min.' },
+  smoke: { icon: '💨', name: 'Smoke bomb', text: 'Every chase on you ends at once (they still search around).' },
+  scan: { icon: '🔍', name: 'Clue scanner', text: 'Pinpoint a rumoured clue exactly, and see hunters for 20 min.' },
+};
+export const HAND = 3;
+/** Jokers you can hold (Deep pockets: 4). */
+export const handSize = (s: SimState) => (s.perks?.includes('pockets') ? 4 : HAND);
+export const JOKER_TIME = { reveal: 60, blackout: 45, smokeBlind: 2, decoyCalm: 30, scanReveal: 20 };
+/** Option tiers in a conversation: what you can ask once you're talking, once you're friends, once they're loyal. */
+export const TIERS: { name: string; verbs: NpcVerb[] }[] = [
+  { name: 'Stranger', verbs: ['chat'] },
+  { name: 'Talking', verbs: ['chat', 'water', 'food', 'copy', 'couch'] },
+  { name: 'Friends', verbs: ['lift'] },
+  { name: 'Loyal', verbs: [] },
+];
+
+export type Role = 'worker' | 'cleaner' | 'visitor' | 'local';
+export type Look = Role | 'hacker';
+export type Mood = 'friendly' | 'neutral' | 'busy' | 'tired' | 'suspicious' | 'hostile' | 'loyal';
+export const MOOD_ICON: Record<Mood, string> = { friendly: '🙂', neutral: '😐', busy: '⏳', tired: '😴', suspicious: '🤨', hostile: '😠', loyal: '😍' };
+export type Need = 'thirst' | 'hunger' | 'energy';
+export type TravelMode = 'walk' | 'lift' | 'subway' | 'van';
+
+export type NpcVerb = 'chat' | 'food' | 'water' | 'couch' | 'copy' | 'lift';
+export type SpotKind = 'fountain' | 'bin' | 'bench' | 'park' | 'clue' | 'exit' | 'gate' | 'subway' | 'van' | 'fence' | 'phone' | 'board' | 'clothes' | 'cafe' | 'shop' | 'cafeIn' | 'laundry' | 'library' | 'shelter';
+export type SpotVerb = 'drink' | 'search' | 'sleep' | 'pickup' | 'leave' | 'go' | 'hop' | 'hide' | 'tip' | 'read' | 'swap' | 'leftovers' | 'tap'
+  | 'browse' | 'restroom' | 'dryer' | 'nap' | 'news' | 'soup' | 'bed';
+export type Action =
+  | { kind: 'walk'; to: Pos }
+  | { kind: 'npc'; npc: number; verb: NpcVerb; dest?: number }
+  | { kind: 'spot'; at: Pos; spot: SpotKind; verb: SpotVerb; dest?: number; land?: Pos };
+
+export const VERB_LABEL: Record<NpcVerb | SpotVerb, string> = {
+  chat: 'Chat', food: 'Ask for food', water: 'Ask for water', couch: 'Ask for a couch', copy: 'Copy look', lift: 'Ask for a lift',
+  drink: 'Drink', search: 'Search for scraps', sleep: 'Sleep', pickup: 'Pick up clue', leave: 'Escape', go: 'Go',
+  hop: 'Hop over', hide: 'Hide inside', tip: 'Call in a fake tip', read: 'Read the notices', swap: 'Grab other clothes', leftovers: 'Ask for leftovers', tap: 'Use the tap in the back',
+  browse: 'Browse like a customer', restroom: 'Use the restroom', dryer: 'Take clothes from a dryer', nap: 'Nap in a corner', news: 'Read the papers', soup: 'Get soup', bed: 'Take a bed for the night',
+};
+export const DURATION: Record<NpcVerb | SpotVerb, number> = {
+  chat: 10, food: 8, water: 5, couch: 5, copy: 6, lift: 5, drink: 5, search: 12, sleep: 0, pickup: 3, leave: 1, go: 2,
+  hop: 1, hide: 2, tip: 4, read: 6, swap: 6, leftovers: 6, tap: 5,
+  browse: 10, restroom: 5, dryer: 8, nap: 0, news: 10, soup: 10, bed: 0,
+};
+/** Chance an NPC in a given mood says yes. */
+const ODDS: Record<'chat' | 'food' | 'water' | 'couch' | 'lift', Record<Mood, number>> = {
+  chat: { friendly: 0.85, neutral: 0.6, tired: 0.4, busy: 0, suspicious: 0.1, hostile: 0, loyal: 1 },
+  food: { friendly: 0.7, neutral: 0.35, tired: 0.3, busy: 0, suspicious: 0, hostile: 0, loyal: 1 },
+  water: { friendly: 0.8, neutral: 0.45, tired: 0.4, busy: 0, suspicious: 0, hostile: 0, loyal: 1 },
+  couch: { friendly: 0.7, neutral: 0, tired: 0.6, busy: 0, suspicious: 0, hostile: 0, loyal: 1 },
+  lift: { friendly: 0.6, neutral: 0.25, tired: 0.2, busy: 0, suspicious: 0, hostile: 0, loyal: 1 },
+};
+
+type Mover = { pos: Pos; path: Pos[]; progress: number };
+export type Npc = Mover & {
+  id: number; district: number; role: Role; home: Pos; work: Pos; cafe: Pos; park: Pos;
+  idleUntil: number; affinity: number; loyal: boolean;
+  suspiciousUntil: number; hostileUntil: number; calledAt: number;
+  /** Cold after you pestered them: won't talk to you. */
+  snubUntil: number;
+  /** What they can still share today, and their daily maximum. */
+  stock: { food: number; water: number; couch: number };
+  stockMax: { food: number; water: number; couch: number };
+  memory: { at: Pos; t: number } | null;
+  name: string; app: Appearance;
+  /** Someone loyal from an earlier run (decision 82). */
+  contact?: boolean;
+};
+export type Hunter = Mover & {
+  id: number; district: number; mode: 'patrol' | 'investigate' | 'chase'; target: Pos | null; suspicion: number;
+  repathAt: number; giveUpAt: number; chaseStart: number; chaseUntil: number; blindUntil: number;
+  /** Why this hunter is heading where it is (for the debrief): a ping, a call, a trace… null on patrol. */
+  lead?: string | null;
+  name: string; app: Appearance;
+  /** Your nemesis (decision 80): named, ranked, and better at what caught you before. */
+  nemesis?: { rank: number; traits: Trait[] };
+};
+export type Runner = Mover & {
+  look: Look; needs: Record<Need, number>; queue: Action[];
+  current: { action: Action; left: number } | null;
+  sleep: null | { quality: 'rough' | 'couch'; since?: number; until?: number };
+  /** Curled up in a dumpster: out of sight until you do something else. */
+  hiding: boolean;
+  oocUntil: number; clues: number;
+  /** What the odd thing you did was (for the debrief). */
+  oocWhat?: string;
+  /** When each need hit zero, or null while it's above zero. */
+  emptySince: Record<Need, number | null>;
+};
+export type Travel = { mode: TravelMode; from: number; to: number; depart: number; arrive: number; at: Pos };
+/** The run's case file: what happened, for the outro debrief. */
+export type LogKind = 'spotted' | 'escaped' | 'ping' | 'called' | 'questioned' | 'tracked' | 'clue' | 'joker' | 'move' | 'couch' | 'empty' | 'end';
+export type LogEntry = { t: number; d: number; kind: LogKind; text: string; why?: string[]; lead?: string; near?: number; mins?: number; doing?: string; scene?: CatchScene };
+/** How the run ended, for the debrief's verdict (decision 76). */
+export type CatchScene = {
+  /** Hunters closing in within 40 tiles, and from how many directions (of 4). */
+  hunters: number; sides: number;
+  /** What you were doing when the final chase began, and whether you were seen first. */
+  doing?: string; chaseMin: number; asleep: boolean; hiding: boolean; indoors: boolean;
+  empty: string[]; wanted: number; look: string; lead?: string; why: string[];
+};
+/** A trail hunters can follow: at `knownAt` a hunter heads to `at` in district `d`. */
+export type Lead = { d: number; at: Pos; knownAt: number; why: string };
+/** A notification; `who` + `say` put a speech bubble over someone in the current district. */
+export type Toast = { t: number; text: string; at?: Pos; who?: { kind: 'npc' | 'hunter'; id: number }; say?: string };
+export type SimState = {
+  t: number; rng: number;
+  /** The run's seed (looks and names come from it without touching the game's dice). */
+  rng0: number;
+  /** District you're in. */
+  d: number;
+  runner: Runner;
+  /** NPCs of the current district (same array as people[d]). */
+  npcs: Npc[];
+  people: Npc[][];
+  /** Every hunter in the city; only those in district d act. */
+  hunters: Hunter[];
+  wanted: number; calmSince: number;
+  /** Clue spots, with a rumoured area (hint, radius CLUE_HINT) shown on the map. */
+  clues: { d: number; at: Pos; hint: Pos; r: number }[];
+  /** When each trick can be used again (game minutes). */
+  cooldown: { tip: number; leftovers: number; soup: number };
+  /** Per-place cooldowns (LIMIT.cool): key = verb@district:x,y → usable again at. */
+  used: Record<string, number>;
+  /** The conversation you're in: that person stands still until you walk off, go quiet, or wear out their patience. */
+  talk: null | { npc: number; patience: number; last: number };
+  /** Next ping time, whether you've been warned, the last ping's circle and a decoy for the next one. */
+  ping: { next: number; warned: boolean; last: { d: number; at: Pos; r: number; t: number } | null; decoy: { d: number; at: Pos } | null };
+  jokers: Joker[];
+  /** Three jokers to pick one from (after a clue), or null. */
+  draft: Joker[] | null;
+  revealUntil: number;
+  /** The last time a hunter spotted you (starts a chase): the UI flashes an alert. */
+  spotted: { hunter: number; t: number } | null;
+  /** A night at a host's place: their door (tile) and the house cell you sleep in. */
+  stay: { npc: number; door: Pos; house: Pos; since: number } | null;
+  /** Walking home with someone who offered their couch. */
+  escort: { npc: number; at: Pos; since: number } | null;
+  restockDay: number;
+  /** Case file for the debrief; `chase` tracks the current chase (closest a hunter got, in tiles). */
+  log: LogEntry[];
+  chase: { since: number; near: number; why: string[]; lead?: string; doing?: string } | null;
+  blackoutUntil: number;
+  exit: { d: number; at: Pos };
+  travel: Travel | null;
+  leads: Lead[];
+  toasts: Toast[];
+  result: null | { kind: 'win' | 'caught' | 'collapsed'; text: string; by?: number };
+  /** The run plan (districts, start, nemesis, contacts) and the perks you brought. */
+  setup: RunSetup;
+  perks: PerkKey[];
+};
+
+// ---------- helpers ----------
+function rand(s: SimState): number {
+  s.rng = (s.rng + 0x6d2b79f5) >>> 0;
+  let t = s.rng;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+const pick = <T>(s: SimState, a: T[]) => a[Math.floor(rand(s) * a.length)];
+export const hour = (t: number) => Math.floor(t / 60) % 24;
+export const dayOf = (t: number) => Math.floor(t / DAY) + 1;
+export const clock = (t: number) => `Day ${dayOf(t)} · ${String(hour(t)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+const toast = (s: SimState, text: string, at?: Pos, who?: Toast['who'], say?: string) => {
+  s.toasts.push({ t: s.t, text, at: at && { ...at }, who, say });
+  if (s.toasts.length > 30) s.toasts.shift();
+};
+export const district = (s: SimState): District => CITY[s.d];
+export const grid = (s: SimState): Grid => CITY[s.d].grid;
+export const huntersHere = (s: SimState) => s.hunters.filter((h) => h.district === s.d);
+/** Random walkable tile inside a cell, near its middle. */
+const inCell = (s: SimState, g: Grid, c: Pos): Pos => g.nearestWalkable({ x: c.x + (rand(s) - 0.5) * 5, y: c.y + (rand(s) - 0.5) * 5 });
+
+function step(m: Mover, speed: number, dt: number) {
+  if (!m.path.length) { m.progress = 0; return; }
+  m.progress += speed * dt;
+  while (m.progress >= 1 && m.path.length) {
+    m.pos = m.path.shift()!;
+    m.progress -= 1;
+  }
+}
+const goTo = (g: Grid, m: Mover, to: Pos) => { m.path = g.path(m.pos, g.nearestWalkable(to)); m.progress = 0; };
+
+export const exitOpen = (s: SimState) => s.t >= START + SURVIVE_DAYS * DAY;
+export const runnerHidden = (s: SimState) => s.runner.sleep?.quality === 'couch' || s.runner.hiding || !!s.travel;
+export const outOfCharacter = (s: SimState) => s.runner.look === 'hacker' || s.t < s.runner.oocUntil;
+/** Speed multiplier from needs at zero. */
+/** Light feet perk. */
+const feet = (s: SimState) => (s.perks.includes('lightfeet') ? 1.06 : 1);
+export const runnerSlow = (s: SimState) => (Object.keys(EMPTY_SLOW) as Need[]).reduce((m, k) => (s.runner.needs[k] <= 0 ? m * EMPTY_SLOW[k] : m), 1);
+const emptyCount = (s: SimState) => (Object.keys(s.runner.needs) as Need[]).filter((k) => s.runner.needs[k] <= 0).length;
+
+// ---------- setup ----------
+function makeNpcs(s: SimState, d: number): Npc[] {
+  const c = CITY[d], g = c.grid;
+  const homes = g.spots('H'), works = [...g.spots('O'), ...g.spots('W'), ...g.spots('i'), ...g.spots('l'), ...g.spots('y'), ...g.spots('z')], cafes = [...g.spots('C'), ...g.spots('c')], parks = [...g.spots('P'), ...g.spots('B')];
+  const or = (a: Pos[], b: Pos[]) => (a.length ? a : b);
+  return c.roles.map((role, id) => {
+    const n: Npc = {
+      id, district: d, role,
+      home: or(homes, c.streets)[id % or(homes, c.streets).length],
+      work: or(works, cafes)[id % or(works, cafes).length],
+      cafe: or(cafes, c.streets)[id % or(cafes, c.streets).length],
+      park: pick(s, or(parks, c.streets)),
+      pos: { x: 0, y: 0 }, path: [], progress: 0, idleUntil: 0, affinity: 0, loyal: false,
+      suspiciousUntil: 0, hostileUntil: 0, calledAt: -999, snubUntil: 0, memory: null,
+      stock: { food: 0, water: 0, couch: 0 }, stockMax: { food: 0, water: 0, couch: 0 },
+      ...((r) => ({ name: personName(r), app: randomLook(r) }))(rngOf(s.rng0 * 31 + d * 977 + id * 7919)),
+    };
+    const roll = ([a, b]: readonly [number, number]) => a + Math.floor(rand(s) * (b - a + 1));
+    n.stockMax = { food: roll(STOCK.food), water: roll(STOCK.water), couch: roll(STOCK.couch) };
+    n.stock = { ...n.stockMax };
+    n.pos = inCell(s, g, scheduleTarget(n, s.t));
+    return n;
+  });
+}
+
+const newHunter = (s: SimState, id: number, d: number, pos: Pos): Hunter => ({
+  id, district: d, pos, path: [], progress: 0, mode: 'patrol', target: null, suspicion: 0,
+  repathAt: 0, giveUpAt: 0, chaseStart: 0, chaseUntil: 0, blindUntil: 0,
+  ...((r) => ({ name: hunterName(r), app: randomLook(r) }))(rngOf(s.rng0 * 17 + id * 4567 + 99)),
+});
+/** Default run (tests, bot): the four starter districts in their classic places, start in slot 0. */
+export const defaultSetup = (): RunSetup => ({ run: 1, keys: [...STARTER], mirror: false, start: 0, perks: [], nemesis: null, nemesisAt: 1, contacts: [] });
+
+export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()): SimState {
+  buildCity(setup.keys, setup.mirror);
+  const st = setup.start;
+  const s = { t: START, rng: seed >>> 0, rng0: seed >>> 0, d: st, setup, perks: [] as PerkKey[] } as SimState;
+  s.people = CITY.map((_, d) => makeNpcs(s, d));
+  s.npcs = s.people[st];
+  const g = CITY[st].grid;
+  // Three hunters where you start and one in every other district.
+  const corner = (gg: Grid, c: Pos) => gg.nearestWalkable(c);
+  s.hunters = [newHunter(s, 0, st, corner(g, { x: 4, y: g.H - 4 })), newHunter(s, 1, st, corner(g, { x: g.W - 4, y: 4 })), newHunter(s, 2, st, corner(g, { x: g.W / 2, y: g.H / 2 }))];
+  for (const c of CITY) if (c.id !== st) for (let i = 0; i < HUNTERS_PER_DISTRICT; i++) s.hunters.push(newHunter(s, s.hunters.length, c.id, pick(s, c.streets)));
+  // Your nemesis takes the place of one district's hunter.
+  if (setup.nemesis) {
+    const h = s.hunters.find((x) => x.district === setup.nemesisAt) ?? s.hunters[s.hunters.length - 1];
+    h.name = setup.nemesis.name; h.app = setup.nemesis.app;
+    h.nemesis = { rank: setup.nemesis.rank, traits: [...setup.nemesis.traits] };
+  }
+  // Contacts from earlier runs are back where you met them, and still on your side.
+  for (const c of setup.contacts) {
+    const d = CITY.find((x) => x.key === c.key);
+    if (!d) continue;
+    const n = s.people[d.id].find((x) => x.role === c.role && !x.contact) ?? s.people[d.id].find((x) => !x.contact);
+    if (!n) continue;
+    n.name = c.name; n.app = c.app; n.contact = true; n.loyal = true; n.affinity = 3;
+  }
+  const safe = g.FLOOR.filter((p) => huntersHere(s).every((h) => dist(h.pos, p) > VIEW + 15 && !g.lineOfSight(h.pos, p)));
+  s.runner = {
+    pos: pick(s, safe), path: [], progress: 0, look: 'hacker', needs: { thirst: 70, hunger: 70, energy: 80 },
+    queue: [], current: null, sleep: null, hiding: false, oocUntil: 0, clues: 0, emptySince: { thirst: null, hunger: null, energy: null },
+  };
+  // One clue in each of three different districts: you have to travel.
+  const ds = CITY.map((c) => c.id).sort(() => rand(s) - 0.5).slice(0, CLUES);
+  s.clues = ds.map((d) => {
+    const gg = CITY[d].grid;
+    const far = gg.FLOOR.filter((p) => d !== st || dist(p, s.runner.pos) > 50);
+    const at = pick(s, far);
+    const a = rand(s) * Math.PI * 2, r = rand(s) * CLUE_HINT * 0.7;
+    return { d, at, hint: { x: Math.round(at.x + Math.cos(a) * r), y: Math.round(at.y + Math.sin(a) * r) }, r: CLUE_HINT };
+  });
+  s.cooldown = { tip: 0, leftovers: 0, soup: 0 };
+  s.used = {};
+  s.talk = null;
+  s.ping = { next: START + PING.every, warned: false, last: null, decoy: null };
+  s.jokers = [pick(s, JOKERS)];
+  s.draft = null;
+  s.revealUntil = 0;
+  s.spotted = null;
+  s.escort = null;
+  s.stay = null;
+  s.restockDay = 0;
+  s.log = [];
+  s.chase = null;
+  s.blackoutUntil = 0;
+  const ed = pick(s, CITY.map((c) => c.id));
+  const eg = CITY[ed].grid;
+  s.exit = { d: ed, at: pick(s, [eg.nearestWalkable({ x: 4, y: 4 }), eg.nearestWalkable({ x: eg.W - 4, y: 4 }), eg.nearestWalkable({ x: 4, y: eg.H - 4 }), eg.nearestWalkable({ x: eg.W - 4, y: eg.H - 4 })]) };
+  s.wanted = 0;
+  s.calmSince = START;
+  s.travel = null;
+  s.leads = [];
+  s.toasts = [];
+  s.result = null;
+  applyPerks(s, setup.perks);
+  return s;
+}
+/** Perks you brought into the run (decision 81). */
+function applyPerks(s: SimState, perks: PerkKey[]) {
+  s.perks = [...perks];
+  const r = s.runner;
+  if (perks.includes('bottle')) r.needs = { thirst: 100, hunger: 100, energy: 100 };
+  if (perks.includes('burner')) s.jokers.push(pick(s, JOKERS.filter((j) => !s.jokers.includes(j))));
+  if (perks.includes('gobag')) r.look = pick(s, s.npcs).role;
+  if (perks.includes('jammer')) s.ping.next += JAMMER;
+}
+
+// ---------- NPC schedules and moods ----------
+/** Where an NPC wants to be at time t (Sims-like daily schedule). */
+export function scheduleTarget(n: Npc, t: number): Pos {
+  const h = hour(t);
+  if (h < 7 || h >= 22) return n.home;
+  const streets = CITY[n.district].streets;
+  switch (n.role) {
+    case 'worker': return h < 12 || (h >= 13 && h < 17) ? n.work : h < 13 || h < 19 ? n.cafe : n.home;
+    case 'cleaner': return h < 20 ? streets[(Math.floor(t / 45) + n.id * 3) % streets.length] : n.home;
+    case 'visitor': return h < 11 ? n.cafe : h < 20 ? n.park : n.cafe;
+    case 'local': return h < 10 ? n.cafe : h < 16 ? n.park : h < 19 ? n.cafe : n.home;
+  }
+}
+const busy = (n: Npc, t: number) => {
+  const h = hour(t);
+  return (n.role === 'worker' && ((h >= 8 && h < 12) || (h >= 13 && h < 17)) && dist(n.pos, n.work) < 6) || (n.role === 'cleaner' && h >= 7 && h < 20);
+};
+export function mood(s: SimState, n: Npc): Mood {
+  if (n.loyal) return 'loyal';
+  if (n.hostileUntil > s.t) return 'hostile';
+  if (n.suspiciousUntil > s.t) return 'suspicious';
+  const h = hour(s.t);
+  if (n.snubUntil > s.t) return 'busy';
+  const talking = s.talk?.npc === n.id;
+  if (!talking && (h >= 22 || h < 6)) return 'tired';
+  if (!talking && busy(n, s.t)) return 'busy';
+  if (n.affinity >= 1) return 'friendly';
+  return 'neutral';
+}
+
+// ---------- runner actions ----------
+/** Do an action now: it replaces whatever you were doing (no queue). */
+export function queue(s: SimState, a: Action) {
+  const r = s.runner;
+  if (s.travel || s.result) return;
+  if (r.sleep) wake(s, 'You got up.');
+  if (r.hiding) { r.hiding = false; toast(s, 'You climb out of the dumpster.'); }
+  if (s.escort) { s.escort = null; toast(s, 'You head off on your own. The couch offer is off.'); }
+  r.queue = [a];
+  r.current = null;
+  r.path = [];
+}
+export function cancel(s: SimState, i: number) {
+  const r = s.runner;
+  if (i === 0) { r.current = null; r.path = []; if (r.sleep) wake(s, 'You got up.'); if (r.hiding) { r.hiding = false; toast(s, 'You climb out of the dumpster.'); } }
+  r.queue.splice(i, 1);
+}
+function wake(s: SimState, why: string) {
+  const sl = s.runner.sleep;
+  if (sl?.quality === 'couch' && sl.since !== undefined && s.t - sl.since >= COUCH_NIGHT * 60) {
+    for (const k of Object.keys(s.runner.needs) as Need[]) s.runner.needs[k] = 100;
+    why = '☀️ A night on a couch, breakfast and a shower: you feel brand new.';
+    note(s, 'couch', 'A night on a couch: fully rested');
+  }
+  s.runner.sleep = null;
+  // Morning at a host's: you both step out of the front door and say goodbye.
+  if (s.stay) {
+    const st = s.stay, host = s.npcs[st.npc], g = grid(s);
+    s.stay = null;
+    s.runner.pos = { ...st.door };
+    host.pos = g.nearestWalkable({ x: st.door.x + 2, y: st.door.y + 1 }); host.path = []; host.idleUntil = s.t + 10;
+    toast(s, why);
+    const bye = pick(s, ['Take care out there!', 'Door\'s always open. Mostly.', 'Good luck, stranger.', 'Stay safe, okay?']);
+    toast(s, `🙂 "${bye}"`, host.pos, { kind: 'npc', id: host.id }, bye);
+    return;
+  }
+  if (s.runner.queue[0]?.kind === 'spot' && (s.runner.queue[0] as { verb: string }).verb === 'sleep') s.runner.queue.shift();
+  toast(s, why);
+}
+const targetPos = (s: SimState, a: Action): Pos =>
+  a.kind === 'walk' ? a.to : a.kind === 'spot' ? a.at : s.npcs[a.npc].pos;
+
+export type SpotOption = { at: Pos; spot: SpotKind; verb: SpotVerb; dest?: number; land?: Pos; label?: string; wait?: number; why?: string };
+const useKey = (s: SimState, verb: SpotVerb, at: Pos) => { const c = cellOf(at); return `${verb}@${s.d}:${c.x},${c.y}`; };
+/** Minutes until this place lets you do that again (0 = now), or a reason it's shut. */
+export function spotWait(s: SimState, verb: SpotVerb, at: Pos): { wait: number; why?: string } {
+  if (verb === 'drink' && within(hour(s.t), LIMIT.fountainOff)) return { wait: (LIMIT.fountainOff[1] - hour(s.t) + 24) % 24 * 60 - (s.t % 60), why: 'Off at night' };
+  // Global cooldowns count too, so the button shows them.
+  const global = verb === 'tip' ? s.cooldown.tip : verb === 'leftovers' ? s.cooldown.leftovers : verb === 'soup' ? s.cooldown.soup : 0;
+  const until = Math.max(s.used[useKey(s, verb, at)] ?? 0, global);
+  return { wait: Math.max(0, until - s.t) };
+}
+const markUsed = (s: SimState, verb: SpotVerb, at: Pos) => {
+  const k = useKey(s, verb, at), c = LIMIT.cool[verb];
+  if (c) s.used[k] = s.t + c;
+  // A bin takes 3 searches, then it's picked clean until the next refill.
+  if (verb === 'search') {
+    const n = (s.used[`n:${k}`] ?? 0) + 1;
+    s.used[`n:${k}`] = n % LIMIT.bin.searches;
+    if (n >= LIMIT.bin.searches) s.used[k] = s.t + LIMIT.bin.rest;
+  }
+};
+/** Nearest free hunter here heads to `to` to check it out. */
+function sendNearest(s: SimState, to: Pos, lead: string, giveUp = 45) {
+  const h = huntersHere(s).filter((x) => x.mode !== 'chase').sort((a, b) => dist(a.pos, to) - dist(b.pos, to))[0];
+  if (!h) return null;
+  h.mode = 'investigate'; h.target = grid(s).nearestWalkable(to); h.repathAt = 0; h.giveUpAt = s.t + giveUp; h.lead = lead;
+  return h;
+}
+const DIRS4 = [{ x: 0, y: -1 }, { x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 0 }];
+/** How to hop fence cell `fc` from where you are: stand on the near side, land on the far side. */
+export function hopFrom(g: Grid, fc: Pos, from: Pos): { at: Pos; land: Pos } | null {
+  const ok = (c: Pos) => c.x >= 0 && c.y >= 0 && c.x < g.CW && c.y < g.CH && !SOLID.has(g.rows[c.y][c.x] as never);
+  let best: { at: Pos; land: Pos; d: number } | null = null;
+  for (const dir of DIRS4) {
+    const near = { x: fc.x - dir.x, y: fc.y - dir.y }, far = { x: fc.x + dir.x, y: fc.y + dir.y };
+    if (!ok(near) || !ok(far)) continue;
+    const n = centre(near), f = centre(far);
+    const at = g.nearestWalkable({ x: n.x + dir.x * 3, y: n.y + dir.y * 3 });
+    const d = dist(from, at);
+    if (!best || d < best.d) best = { at, land: g.nearestWalkable({ x: f.x - dir.x * 3, y: f.y - dir.y * 3 }), d };
+  }
+  return best && { at: best.at, land: best.land };
+}
+/** Spots the runner can use near a tapped tile. */
+export function spotsNear(s: SimState, p: Pos): SpotOption[] {
+  const g = grid(s);
+  const out: SpotOption[] = [];
+  const c = g.cellAt(p);
+  const at = centre(cellOf(p));
+  if (c === 'F') out.push({ at, spot: 'fountain', verb: 'drink' });
+  if (c === 'b') { out.push({ at, spot: 'bin', verb: 'search' }); out.push({ at, spot: 'bin', verb: 'hide' }); }
+  if (c === 'f') { const h = hopFrom(g, cellOf(p), s.runner.pos); if (h) out.push({ at: h.at, land: h.land, spot: 'fence', verb: 'hop' }); }
+  if (c === 'T') out.push({ at, spot: 'phone', verb: 'tip' });
+  if (c === 'N') out.push({ at, spot: 'board', verb: 'read' });
+  if (c === 'K') out.push({ at, spot: 'clothes', verb: 'swap' });
+  if (c === 'C') out.push({ at: p, spot: 'cafe', verb: 'leftovers' });
+  if (c === 'i') { out.push({ at: p, spot: 'shop', verb: 'tap' }); out.push({ at: p, spot: 'shop', verb: 'browse' }); }
+  if (c === 'c') { out.push({ at: p, spot: 'cafeIn', verb: 'restroom' }); out.push({ at: p, spot: 'cafeIn', verb: 'leftovers' }); }
+  if (c === 'l') { out.push({ at: p, spot: 'laundry', verb: 'dryer' }); out.push({ at: p, spot: 'laundry', verb: 'nap' }); }
+  if (c === 'y') { out.push({ at: p, spot: 'library', verb: 'news' }); out.push({ at: p, spot: 'library', verb: 'nap' }); }
+  if (c === 'z') { out.push({ at: p, spot: 'shelter', verb: 'soup' }); out.push({ at: p, spot: 'shelter', verb: 'bed' }); }
+  if (c === 'B') out.push({ at, spot: 'bench', verb: 'sleep' });
+  if (c === 'P') out.push({ at: p, spot: 'park', verb: 'sleep' });
+  if (c === 'G') {
+    const side = sideOfGate(s.d, p);
+    const to = side ? district(s).gates[side] : undefined;
+    if (to !== undefined) out.push({ at, spot: 'gate', verb: 'go', dest: to, label: `🚶 Walk to ${CITY[to].name}` });
+  }
+  if (c === 'S') for (const d of CITY) if (d.hasSubway && d.id !== s.d) out.push({ at, spot: 'subway', verb: 'go', dest: d.id, label: `🚇 Dodge fare to ${d.name}` });
+  if (c === 'V') out.push({ at, spot: 'van', verb: 'go', label: '📦 Hide in a van (anywhere)' });
+  for (const cl of s.clues) if (cl.d === s.d && dist(cl.at, p) < 6) out.push({ at: cl.at, spot: 'clue', verb: 'pickup' });
+  if (s.runner.clues >= CLUES && s.exit.d === s.d && dist(s.exit.at, p) < 6) out.push({ at: s.exit.at, spot: 'exit', verb: 'leave' });
+  for (const o of out) { const w = spotWait(s, o.verb, o.at); if (w.wait > 0) { o.wait = w.wait; o.why = w.why; } }
+  return out;
+}
+/** Conversation tier with someone: 0 stranger, 1 talking, 2 friends, 3 loyal. */
+export function tier(s: SimState, n: Npc): number {
+  if (s.talk?.npc !== n.id) return 0;
+  if (n.loyal) return 3;
+  return n.affinity >= 2 ? 2 : 1;
+}
+export function npcVerbs(s: SimState, n: Npc): NpcVerb[] {
+  const t = tier(s, n);
+  const v = [...new Set(TIERS.slice(0, t + 1).flatMap((x) => x.verbs))];
+  const h = hour(s.t);
+  return v.filter((x) => (x !== 'couch' || h >= 20 || h < 6 || n.loyal) && (x !== 'lift' || (n.role !== 'cleaner' && h >= 6 && h < 23)));
+}
+export const endTalk = (s: SimState, why?: string, say?: string) => {
+  const n = s.talk && s.npcs[s.talk.npc];
+  s.talk = null;
+  if (n && why) toast(s, why, n.pos, say ? { kind: 'npc', id: n.id } : undefined, say);
+};
+
+/** Notice board or library papers: narrow down a rumour here, or hear which districts have clues. */
+function readNotices(s: SimState, papers: boolean) {
+      const here = s.clues.filter((c) => c.d === s.d && c.r > MIN_HINT);
+      for (const c of here) {
+        c.hint = { x: Math.round(c.at.x + (c.hint.x - c.at.x) / 2), y: Math.round(c.at.y + (c.hint.y - c.at.y) / 2) };
+        c.r = Math.max(MIN_HINT, c.r / 2);
+      }
+      const elsewhere = [...new Set(s.clues.filter((c) => c.d !== s.d).map((c) => CITY[c.d].name))];
+      toast(s, here.length ? papers ? '📰 A local story narrows the 🧩 rumour down.' : '📌 A lost-and-found note narrows the 🧩 rumour down.'
+        : cluesIn(s, s.d) ? '📌 Nothing new: you already know where to look here.'
+        : elsewhere.length ? `📌 Gossip on the board mentions ${elsewhere.join(' and ')}.` : '📌 Just flyers for lost cats.');
+    }
+export function note(s: SimState, kind: LogKind, text: string, extra: Partial<LogEntry> = {}) {
+  s.log.push({ t: s.t, d: s.d, kind, text, ...extra });
+}
+/** Why a hunter could spot you right now, in plain words (for the debrief). */
+function spottedWhy(s: SimState): string[] {
+  const r = s.runner, w: string[] = [];
+  if (r.look === 'hacker') w.push('still in your hacker look');
+  else if (s.t < r.oocUntil) w.push(r.oocWhat ?? 'doing something odd');
+  if (r.sleep) w.push('asleep out in the open');
+  if (s.wanted >= 1) w.push(`already wanted ${'★'.repeat(s.wanted)}`);
+  const empty = (Object.keys(r.needs) as Need[]).filter((k) => r.needs[k] <= 0);
+  if (empty.length) w.push(`running on empty (${empty.map((k) => ({ thirst: 'thirst', hunger: 'hunger', energy: 'sleep' }[k])).join(', ')})`);
+  if (s.escort) w.push('walking to a couch');
+  if (!w.length) w.push('just unlucky: they got close');
+  return w;
+}
+/** What you're up to right now, in words (for the debrief). */
+function doingNow(s: SimState): string {
+  const r = s.runner, a = r.current?.action ?? r.queue[0];
+  if (s.escort) return 'walking to a couch';
+  if (r.sleep) return r.sleep.quality === 'couch' ? 'asleep indoors' : 'asleep out in the open';
+  if (r.hiding) return 'hiding in a dumpster';
+  if (r.current && a && a.kind !== 'walk') return VERB_LABEL[a.verb].toLowerCase();
+  if (s.t < r.oocUntil && r.oocWhat) return r.oocWhat === 'sleeping rough' ? 'just after waking up outside' : `right after ${r.oocWhat}`;
+  return a?.kind === 'walk' || r.path.length ? 'walking' : 'standing around';
+}
+function catchScene(s: SimState): CatchScene {
+  const r = s.runner, close = huntersHere(s).filter((h) => h.mode !== 'patrol' && dist(h.pos, r.pos) < 40);
+  const quads = new Set(close.map((h) => Math.floor(((Math.atan2(h.pos.y - r.pos.y, h.pos.x - r.pos.x) + Math.PI) / (Math.PI / 2)) % 4)));
+  return {
+    hunters: close.length, sides: quads.size, doing: s.chase?.doing, chaseMin: s.chase ? Math.round(s.t - s.chase.since) : 0,
+    asleep: !!r.sleep, hiding: r.hiding, indoors: INDOOR.has(grid(s).cellAt(r.pos)),
+    empty: (Object.keys(r.needs) as Need[]).filter((k) => r.needs[k] <= 0), wanted: s.wanted, look: r.look, lead: s.chase?.lead, why: s.chase?.why ?? [],
+  };
+}
+function witnessOOC(s: SimState, minutes = 30, what = 'doing something odd') {
+  const r = s.runner, g = grid(s);
+  if (s.perks.includes('streetsmarts')) minutes = Math.round(minutes * 0.67);
+  r.oocUntil = Math.max(r.oocUntil, s.t + minutes);
+  r.oocWhat = what;
+  for (const n of s.npcs) if (dist(n.pos, r.pos) < 20 && g.lineOfSight(n.pos, r.pos)) n.suspiciousUntil = s.t + 180;
+}
+
+/** Leave the district. Hunters only follow if something gives you away. */
+function depart(s: SimState, mode: TravelMode, to: number, driver?: Npc) {
+  const r = s.runner, g = grid(s);
+  const arrive = s.t + TRAVEL_MIN[mode];
+  const dest = CITY[to];
+  const at = mode === 'walk' ? gateArrival(to, s.d)
+    : mode === 'subway' ? dest.grid.nearestWalkable(dest.grid.spots('S')[0])
+    : mode === 'van' && dest.hasVans ? dest.grid.nearestWalkable(dest.grid.spots('V')[0])
+    : pick(s, dest.streets.filter((p) => dist(p, { x: dest.grid.W / 2, y: dest.grid.H / 2 }) < 60));
+  // Traces (decision 34): seen boarding, transit logs when wanted, a lift driver who talks.
+  const seen = huntersHere(s).some((h) => s.t >= h.blindUntil && dist(h.pos, r.pos) <= VIEW * (1 + WANTED_BOOST.sight * s.wanted) && g.lineOfSight(h.pos, r.pos));
+  const traces: { delay: number; why: string }[] = [];
+  if (seen) traces.push({ delay: TRACE_DELAY.seen, why: 'a hunter saw you leave' });
+  if (mode === 'subway' && s.wanted >= 2 && !s.perks.includes('transit')) traces.push({ delay: TRACE_DELAY.transitLog, why: 'transit logs flagged you' });
+  if (mode === 'lift' && driver && !['friendly', 'loyal'].includes(mood(s, driver))) traces.push({ delay: TRACE_DELAY.driverTalks, why: 'your driver talked' });
+  const first = traces.sort((a, b) => a.delay - b.delay)[0];
+  if (first) s.leads.push({ d: to, at, knownAt: arrive + first.delay, why: first.why });
+  if (s.chase) { note(s, 'escaped', `Left ${CITY[s.d].name} mid-chase`, { near: Math.round(s.chase.near), mins: Math.round(s.t - s.chase.since) }); s.chase = null; }
+  note(s, 'move', `${({ walk: 'Walked', lift: 'Got a lift', subway: 'Took the subway', van: 'Hid in a van' } as const)[mode]} to ${dest.name}`, { why: first ? [first.why] : undefined });
+  r.sleep = null; r.queue = []; r.current = null; r.path = [];
+  s.talk = null;
+  s.travel = { mode, from: s.d, to, depart: s.t, arrive, at };
+  const how = { walk: '🚶 You head out on foot', lift: '🚗 You ride along', subway: '🚇 You slip through the barrier', van: '📦 You hide between parcels' }[mode];
+  toast(s, `${how} to ${dest.name}…`);
+}
+
+function arrive(s: SimState) {
+  const tr = s.travel!;
+  s.travel = null;
+  s.d = tr.to;
+  s.npcs = s.people[tr.to];
+  const g = grid(s);
+  s.runner.pos = { ...tr.at };
+  // The district carried on without you: people are wherever their day takes them.
+  for (const n of s.npcs) { n.pos = inCell(s, g, scheduleTarget(n, s.t)); n.path = []; }
+  for (const h of huntersHere(s)) { h.suspicion = 0; if (h.mode !== 'patrol') { h.mode = 'patrol'; h.target = null; h.path = []; } }
+  // Nobody stands where you step out (decision 85): hunters too close or in view move off out of sight.
+  for (const h of huntersHere(s)) if (!clearOf(s, h.pos)) { h.pos = safeSpot(s, h.pos); h.path = []; }
+  const tail = s.leads.filter((l) => l.d === tr.to).sort((a, b) => a.knownAt - b.knownAt)[0];
+  if (tail) {
+    const mins = Math.max(1, Math.round(tail.knownAt - s.t));
+    toast(s, `👣 Followed! ${tail.why[0].toUpperCase()}${tail.why.slice(1)}. A hunter gets here in ${mins} min: move away now.`);
+    note(s, 'tracked', `Followed to ${CITY[tr.to].name}: ${tail.why}`);
+  } else toast(s, `📍 ${CITY[tr.to].icon} ${CITY[tr.to].name}`);
+}
+
+/** Far enough from you and out of your sight to appear without landing on you. */
+export const ARRIVE_CLEAR = VIEW;
+const clearOf = (s: SimState, p: Pos) => dist(p, s.runner.pos) >= ARRIVE_CLEAR && !grid(s).lineOfSight(p, s.runner.pos);
+function safeSpot(s: SimState, near: Pos): Pos {
+  const d = district(s);
+  const ok = d.patrol.filter((p) => clearOf(s, p));
+  const pool = ok.length ? ok : d.patrol.filter((p) => dist(p, s.runner.pos) >= ARRIVE_CLEAR);
+  return (pool.length ? pool : d.patrol).reduce((a, b) => (dist(b, near) < dist(a, near) ? b : a));
+}
+
+/** A trail goes live: the nearest free hunter heads to where you arrived. */
+function runLeads(s: SimState) {
+  for (const l of s.leads.filter((x) => s.t >= x.knownAt)) {
+    s.leads.splice(s.leads.indexOf(l), 1);
+    const free = s.hunters.filter((h) => h.district !== l.d).sort((a, b) => (a.district === s.d ? 1 : 0) - (b.district === s.d ? 1 : 0))[0];
+    if (!free) continue;
+    free.district = l.d;
+    // They come in where you did, but never on top of you: if you're still close, they show up out of view.
+    free.pos = s.d === l.d && !clearOf(s, l.at) ? safeSpot(s, l.at) : { ...l.at };
+    free.path = [];
+    free.mode = 'investigate';
+    free.target = { ...l.at };
+    free.giveUpAt = s.t + 60;
+    free.repathAt = 0;
+    free.suspicion = 0;
+    free.lead = `a trace (${l.why})`;
+    if (s.d === l.d) toast(s, `🛡️ A hunter tracked you here: ${l.why}.`);
+  }
+}
+
+function finish(s: SimState, a: Action) {
+  const r = s.runner;
+  if (a.kind === 'spot') {
+    const w = spotWait(s, a.verb, a.at);
+    if (w.wait > 0) {
+      toast(s, w.why ? '⛲ The fountain is switched off at night (01–05).' : `⏳ Not again yet: try in ${w.wait >= 60 ? `${Math.ceil(w.wait / 60)}h` : `${Math.ceil(w.wait)} min`}.`);
+      return;
+    }
+    markUsed(s, a.verb, a.at);
+    if (a.verb === 'drink') { r.needs.thirst = 100; toast(s, '💧 You drink your fill from the fountain.'); }
+    if (a.verb === 'search') {
+      witnessOOC(s, 30, 'digging through a bin');
+      const roll = rand(s);
+      if (roll < LIMIT.bin.empty) toast(s, '🗑️ Nothing but wet cardboard. Anyone watching found that odd.');
+      else if (roll < LIMIT.bin.empty + LIMIT.bin.spoiled) {
+        r.needs.hunger = Math.min(100, r.needs.hunger + 10);
+        r.needs.thirst = Math.max(0, r.needs.thirst - LIMIT.bin.spoiledThirst);
+        toast(s, '🤢 The scraps were off. You feel sick and parched.');
+      } else { r.needs.hunger = Math.min(100, r.needs.hunger + 25); toast(s, '🗑️ Found scraps. Anyone watching found that odd.'); }
+      if (spotWait(s, 'search', a.at).wait > 0) toast(s, '🗑️ This bin is picked clean. Give it a few hours.');
+    }
+    if (a.verb === 'pickup') {
+      const i = s.clues.findIndex((c) => c.d === s.d && eq(c.at, a.at));
+      if (i >= 0) {
+        s.clues.splice(i, 1);
+        r.clues++;
+        note(s, 'clue', `Clue ${r.clues}/${CLUES} found`);
+        toast(s, r.clues >= CLUES ? `🧩 All clues! The exit is in ${CITY[s.exit.d].name}.` : `🧩 Clue ${r.clues}/${CLUES}`);
+        if (s.jokers.length < handSize(s)) {
+          const pool = JOKERS.slice().sort(() => rand(s) - 0.5);
+          s.draft = pool.slice(0, 3);
+          toast(s, '🃏 Pick a joker!');
+        } else toast(s, '🃏 Your joker hand is full.');
+      }
+    }
+    if (a.verb === 'leave') {
+      if (exitOpen(s)) { s.result = { kind: 'win', text: `You slipped out of the city after ${SURVIVE_DAYS} days.` }; note(s, 'end', 'Out through the exit'); }
+      else toast(s, `🚪 The exit opens on day ${SURVIVE_DAYS + 1}. Hold out until then.`);
+    }
+    if (a.verb === 'hop' && a.land) {
+      r.pos = grid(s).nearestWalkable(a.land);
+      r.path = [];
+      witnessOOC(s, 10, 'hopping a fence');
+      if (rand(s) < LIMIT.hopSnag) {
+        witnessOOC(s, 30, 'crashing over a fence');
+        const h = sendNearest(s, r.pos, 'the racket at a fence');
+        toast(s, h ? '💥 Your jacket snags and the fence rattles. A hunter heads over to look!' : '💥 Your jacket snags and the fence rattles. Loud!');
+      } else toast(s, '🤸 Over the fence. Anyone who saw that will remember it.');
+    }
+    if (a.verb === 'hide') {
+      r.hiding = true;
+      witnessOOC(s, 30, 'climbing into a dumpster');
+      toast(s, '🫣 You climb into the dumpster. Out of sight, but a hunter on your heels will look inside.');
+    }
+    if (a.verb === 'tip') {
+      if (s.t < s.cooldown.tip) toast(s, `☎️ The line's dead. Try again in ${Math.ceil((s.cooldown.tip - s.t) / 60)}h.`);
+      else {
+        const g = grid(s);
+        const h = huntersHere(s).filter((x) => x.mode !== 'chase').sort((a2, b2) => dist(a2.pos, r.pos) - dist(b2.pos, r.pos))[0];
+        s.cooldown.tip = s.t + COOLDOWN.tip;
+        if (!h) toast(s, '☎️ You call in a tip, but no hunter here is free to take it.');
+        else {
+          const far = district(s).streets.filter((p) => dist(p, r.pos) > 80);
+          h.mode = 'investigate';
+          h.target = g.nearestWalkable(pick(s, far.length ? far : district(s).streets));
+          h.suspicion = 0;
+          h.repathAt = 0;
+          h.giveUpAt = s.t + 60;
+          h.blindUntil = s.t + 20;
+          h.lead = null;
+          toast(s, '☎️ "Saw the hacker across town!" A hunter heads off the other way.', h.pos, { kind: 'hunter', id: h.id }, 'On my way!');
+          if (rand(s) < LIMIT.tipTraced) s.leads.push({ d: s.d, at: { ...r.pos }, knownAt: s.t + 10, why: 'they traced the call' });
+        }
+      }
+    }
+    if (a.verb === 'read' || a.verb === 'news') readNotices(s, a.verb === 'news');
+    if (a.verb === 'swap') {
+      const looks = (['worker', 'cleaner', 'visitor', 'local'] as Role[]).filter((l) => l !== r.look);
+      r.look = pick(s, looks);
+      witnessOOC(s, 30, 'rummaging in a clothes bin');
+      toast(s, `👕 You rummage out a new outfit: you look like a ${r.look} now.`);
+    }
+    if (a.verb === 'leftovers') {
+      const h = hour(s.t);
+      if (h < LEFTOVERS.from || h >= LEFTOVERS.to) toast(s, `☕ "We hand out leftovers after closing, ${LEFTOVERS.from}:00."`);
+      else if (s.t < s.cooldown.leftovers) toast(s, '☕ "You already had some tonight."');
+      else {
+        s.cooldown.leftovers = s.t + COOLDOWN.leftovers;
+        if (rand(s) < LEFTOVERS.odds) { r.needs.hunger = Math.min(100, r.needs.hunger + LEFTOVERS.food); toast(s, '🥐 They hand you a bag of pastries.'); }
+        else toast(s, '☕ "Sorry, nothing left today."');
+      }
+    }
+    if (a.verb === 'browse') {
+      r.oocUntil = Math.min(r.oocUntil, s.t);
+      if (s.wanted && rand(s) < LIMIT.browseRecognise * s.wanted) {
+        sendNearest(s, r.pos, 'a shopkeeper who saw the alerts', 60);
+        note(s, 'called', 'A shopkeeper recognised you');
+        toast(s, '📞 🛒 The shopkeeper squints at you, then at their phone. They called it in!');
+      } else toast(s, '🛒 You browse the shelves like any customer. Nothing odd about you now.');
+    }
+    if (a.verb === 'restroom') {
+      if (!within(hour(s.t), ROOMS.cafeIn.restroom)) toast(s, '☕ The café is closed.');
+      else { r.needs.thirst = 100; toast(s, '🚻 You drink from the restroom tap.'); }
+    }
+    if (a.verb === 'dryer' && rand(s) < LIMIT.dryerMiss) toast(s, '🧺 Nothing in the dryers fits you. Try again later.');
+    else if (a.verb === 'dryer') {
+      const looks = (['worker', 'cleaner', 'visitor', 'local'] as Role[]).filter((l) => l !== r.look);
+      r.look = pick(s, looks);
+      toast(s, `🧺 Someone's forgotten laundry fits: you look like a ${r.look} now.`);
+    }
+    if (a.verb === 'soup') {
+      const h = hour(s.t);
+      if (!ROOMS.shelter.soup.some((w) => within(h, w))) toast(s, '🍲 Soup is served 11–14 and 18–20.');
+      else if (s.t < s.cooldown.soup) toast(s, '🍲 "One bowl each, love. Come back later."');
+      else { s.cooldown.soup = s.t + ROOMS.shelter.soupEvery; r.needs.hunger = Math.min(100, r.needs.hunger + ROOMS.shelter.food); toast(s, '🍲 A hot bowl of soup.'); }
+    }
+    if (a.verb === 'tap') {
+      const h = hour(s.t);
+      if (h < SHOP_HOURS.from || h >= SHOP_HOURS.to) toast(s, '🏪 The shop is closed. The tap is off.');
+      else { r.needs.thirst = 100; toast(s, '🚰 The shopkeeper lets you use the tap in the back.'); }
+    }
+    if (a.verb === 'go') {
+      if (a.spot === 'subway') { if (!s.perks.includes('transit')) witnessOOC(s, 30, 'jumping the subway barrier'); depart(s, 'subway', a.dest!); }
+      if (a.spot === 'gate') depart(s, 'walk', a.dest!);
+      if (a.spot === 'van') { if (!s.perks.includes('transit')) witnessOOC(s, 30, 'sneaking into a van'); depart(s, 'van', pick(s, CITY.filter((c) => c.id !== s.d)).id); }
+    }
+    return;
+  }
+  if (a.kind !== 'npc') return;
+  const n = s.npcs[a.npc];
+  const m = mood(s, n);
+  n.memory = { at: { ...r.pos }, t: s.t };
+  // Anything but small talk needs a conversation first.
+  if (a.verb !== 'chat' && s.talk?.npc !== n.id) { toast(s, '💬 Start with a chat first.'); return; }
+  if (s.talk) s.talk.last = s.t;
+  const kind = a.verb === 'food' ? 'food' : a.verb === 'water' ? 'water' : a.verb === 'couch' ? 'couch' : null;
+  if (kind && n.stock[kind] <= 0) {
+    const say = { food: "I've got no food left, sorry.", water: "My bottle's empty.", couch: 'No room at mine tonight.' }[kind];
+    toast(s, `${MOOD_ICON[m]} "${say}"`, n.pos, { kind: 'npc', id: n.id }, say);
+    return;
+  }
+  if (a.verb === 'copy') {
+    r.look = n.role;
+    if (rand(s) < LIMIT.copyCreepy[m]) {
+      endTalk(s, `${MOOD_ICON[m]} "Why are you dressing like me? That's creepy." They'll remember you.`, 'Creep!');
+      n.memory = { at: { ...r.pos }, t: s.t };
+      n.suspiciousUntil = s.t + 180;
+      n.snubUntil = s.t + SNUB_MINUTES;
+      return;
+    }
+    toast(s, `🪞 You now look like a ${n.role}.`);
+    return;
+  }
+  const yes = rand(s) < ODDS[a.verb][m];
+  const icon = MOOD_ICON[m];
+  if (!yes && s.talk?.npc === n.id && --s.talk.patience <= 0) {
+    // Pushed too far: they walk off and stay cold for a while.
+    n.snubUntil = s.t + SNUB_MINUTES;
+    n.affinity = Math.max(0, n.affinity - 1);
+    endTalk(s);
+    toast(s, '😤 "That\'s enough. Leave me alone."', n.pos, { kind: 'npc', id: n.id }, "That's enough!");
+    return;
+  }
+  if (!yes) {
+    if (m === 'neutral') n.affinity = Math.max(0, n.affinity - 1);
+    if (m === 'suspicious' && s.wanted >= 1) n.hostileUntil = s.t + 120;
+    if (m === 'busy') toast(s, `${icon} "Not now, I'm busy."`, n.pos, { kind: 'npc', id: n.id }, "Not now, I'm busy.");
+    else if (m === 'hostile') toast(s, `${icon} "Get lost!"`, n.pos, { kind: 'npc', id: n.id }, 'Get lost!');
+    else toast(s, `${icon} They said no.`, n.pos, { kind: 'npc', id: n.id }, a.verb === 'chat' ? 'Not in the mood.' : 'Sorry, no.');
+    return;
+  }
+  if (a.verb === 'chat') {
+    // Small talk can grate: going on chatting may annoy them, even when they're in the mood (decision 77).
+    if (s.talk?.npc === n.id && rand(s) < CHAT_ANNOY[m]) {
+      if (--s.talk.patience <= 0) {
+        n.affinity = Math.max(0, n.affinity - 1); n.snubUntil = s.t + SNUB_MINUTES;
+        endTalk(s, `${icon} "You really don't stop, do you? Bye."`, 'Enough talk.');
+      } else toast(s, `${icon} They look annoyed.`, n.pos, { kind: 'npc', id: n.id }, pick(s, ['Mm-hm…', 'You talk a lot, huh.', 'Right. Anyway…']));
+      return;
+    }
+    if (s.talk?.npc !== n.id) s.talk = { npc: n.id, patience: Math.max(1, PATIENCE[m]), last: s.t };
+    n.affinity++;
+    if (n.affinity >= 3 && !n.loyal) { n.loyal = true; toast(s, '😍 They really like you now. They won’t talk to hunters.', n.pos, { kind: 'npc', id: n.id }, 'You’re alright, you know?'); }
+    else toast(s, `${icon} Nice chat.`, n.pos, { kind: 'npc', id: n.id }, pick(s, ['Ha, good one!', 'Nice talking to you.', 'Lovely day, huh?', 'So, what brings you here?']));
+  }
+  if (kind) n.stock[kind]--;
+  if (a.verb === 'food') { r.needs.hunger = Math.min(100, r.needs.hunger + 45); toast(s, `${icon} They shared some food.`, n.pos, { kind: 'npc', id: n.id }, 'Here, have half.'); }
+  if (a.verb === 'water') { r.needs.thirst = 100; toast(s, `${icon} They gave you water.`, n.pos, { kind: 'npc', id: n.id }, 'Take my bottle.'); }
+  if (a.verb === 'couch' || a.verb === 'lift') s.talk = null;
+  if (a.verb === 'couch') {
+    // Walk home together: you look like their guest, so hunters pay you less attention.
+    const g = grid(s);
+    // Their place is 3–5 blocks away: pick a home front in that ring (nearest to 4 blocks).
+    const here = cellOf(r.pos), blocks = (p: Pos) => { const c = cellOf(p); return (Math.abs(c.x - here.x) + Math.abs(c.y - here.y)) / 3; };
+    const homes = g.spots('H');
+    const ring = homes.filter((h) => blocks(h) >= HOME_BLOCKS[0] && blocks(h) <= HOME_BLOCKS[1]);
+    const pool = ring.length ? ring : homes.slice().sort((a2, b2) => Math.abs(blocks(a2) - 4) - Math.abs(blocks(b2) - 4)).slice(0, 3);
+    if (pool.length) n.home = pick(s, pool);
+    s.escort = { npc: n.id, at: g.nearestWalkable(n.home), since: s.t };
+    goTo(g, n, s.escort.at);
+    goTo(g, r, s.escort.at);
+    toast(s, `${icon} "Come on, it's this way." Walk with them: hunters notice you less, but if one spots you the couch is off.`, n.pos, { kind: 'npc', id: n.id }, "Come on, it's this way.");
+  }
+  if (a.verb === 'lift' && a.dest !== undefined) {
+    toast(s, `${icon} "Hop in."`, n.pos, { kind: 'npc', id: n.id }, 'Hop in!');
+    depart(s, 'lift', a.dest, n);
+  }
+}
+
+function runRunner(s: SimState, dt: number) {
+  const r = s.runner, g = grid(s);
+  if (r.sleep) return;
+  if (s.escort && !r.current) {
+    const e = s.escort;
+    const cab = s.t - e.since >= ESCORT_MAX;
+    if (cab) { const host = s.npcs[e.npc]; host.pos = { ...e.at }; host.path = []; r.pos = { ...e.at }; toast(s, '🚕 "Too far to walk. Let\'s grab a cab."'); }
+    if (dist(r.pos, e.at) <= 3) {
+      // Both go in through their front door; the house is the building next to it.
+      const hc = cellOf(e.at), rows = g.rows;
+      const house = [[0, -1], [-1, 0], [1, 0], [0, 1]].map(([dx, dy]) => ({ x: hc.x + dx, y: hc.y + dy })).find((c) => rows[c.y]?.[c.x] === '#') ?? hc;
+      const host = s.npcs[e.npc];
+      host.path = []; host.pos = { ...e.at };
+      s.stay = { npc: e.npc, door: { ...e.at }, house, since: s.t };
+      s.escort = null;
+      r.path = [];
+      r.queue = [];
+      r.pos = { ...e.at };
+      r.sleep = { quality: 'couch', since: s.t };
+      toast(s, "🛋️ You crash on their couch. Hunters can't see you inside. Stay till morning for a full reset.");
+      return;
+    }
+    if (!r.path.length) goTo(g, r, e.at);
+    // Keep pace with your host.
+    step(r, Math.min(SPEED.runner, SPEED.npc * 1.1) * runnerSlow(s) * feet(s), dt);
+    return;
+  }
+  if (r.current) {
+    r.current.left -= dt;
+    if (r.current.left <= 0) {
+      const a = r.current.action;
+      r.current = null;
+      r.queue.shift();
+      finish(s, a);
+    }
+    return;
+  }
+  const a = r.queue[0];
+  if (!a) return;
+  const tp = targetPos(s, a);
+  const near = a.kind === 'spot' && ['park', 'fence', 'cafe', 'shop', 'cafeIn', 'laundry', 'library', 'shelter'].includes(a.spot) ? 1.5 : REACH;
+  const close = a.kind === 'walk' ? eq(r.pos, g.nearestWalkable(tp)) : dist(r.pos, tp) <= near;
+  if (!close) {
+    const goal = r.path[r.path.length - 1];
+    if (!goal || dist(goal, tp) > (a.kind === 'npc' ? REACH : 2)) goTo(g, r, tp);
+    if (!r.path.length) { r.queue.shift(); toast(s, 'Can’t get there.'); return; }
+    step(r, SPEED.runner * runnerSlow(s) * feet(s), dt);
+    return;
+  }
+  r.path = [];
+  if (a.kind === 'walk') { r.queue.shift(); return; }
+  if (a.kind === 'spot' && (a.verb === 'nap' || a.verb === 'bed')) {
+    r.queue.shift();
+    const h = hour(s.t);
+    if (a.verb === 'bed' && !within(h, ROOMS.shelter.beds)) { toast(s, '🛏️ Beds open at 20:00.'); return; }
+    if (a.verb === 'nap' && a.spot === 'library' && !within(h, ROOMS.library.open)) { toast(s, '📚 The library is closed.'); return; }
+    if (a.verb === 'bed') {
+      const k = useKey(s, 'bed', a.at);
+      if ((s.used[k] ?? -1) >= s.t) { toast(s, '🛏️ "Still full, love. Try somewhere else tonight."'); return; }
+      if (rand(s) < (h >= 22 || h < 8 ? LIMIT.bedFull.late : LIMIT.bedFull.early)) {
+        s.used[k] = s.t + ((8 - h + 24) % 24) * 60; // full till morning
+        toast(s, '🛏️ "Sorry, every bed is taken tonight. Come earlier tomorrow."');
+        return;
+      }
+    }
+    r.sleep = { quality: a.verb === 'bed' ? 'couch' : 'rough', until: a.verb === 'nap' ? s.t + LIMIT.napMax : undefined };
+    toast(s, a.verb === 'bed' ? '🛏️ A bed in the shelter. Out of sight till morning.' : '💤 You doze off indoors. Nobody outside can see you.');
+    return;
+  }
+  if (a.kind === 'spot' && a.verb === 'sleep') {
+    r.sleep = { quality: 'rough' };
+    witnessOOC(s, 30, 'sleeping rough');
+    toast(s, '💤 You lie down. Sleeping outside looks odd and you wake easily.');
+    return;
+  }
+  r.current = { action: a, left: DURATION[a.verb] };
+}
+
+// ---------- needs ----------
+function runNeeds(s: SimState, dt: number) {
+  const r = s.runner;
+  // Asleep you burn less; on a host's couch they keep you fed and watered.
+  const slow = r.sleep?.quality === 'couch' && r.sleep.since !== undefined ? 0 : r.sleep ? 0.5 : 1;
+  r.needs.thirst -= (100 / DRAIN.thirst) * dt * slow;
+  r.needs.hunger -= (100 / DRAIN.hunger) * dt * slow;
+  if (r.sleep) {
+    r.needs.energy = Math.min(100, r.needs.energy + (r.sleep.quality === 'couch' ? SLEEP_GAIN.couch : SLEEP_GAIN.rough) * (dt / 60));
+    // A couch night lasts till morning; elsewhere you get up once rested.
+    const sinceH = r.sleep.since !== undefined ? hour(r.sleep.since) : 12;
+    if (r.sleep.until !== undefined && s.t >= r.sleep.until) wake(s, '👋 Staff wake you: "No sleeping here, sorry."');
+    else if (r.sleep.quality === 'couch' && r.sleep.since !== undefined && (sinceH >= 19 || sinceH < COUCH_WAKE)) { if (hour(s.t) === COUCH_WAKE && s.t - r.sleep.since > 60) wake(s, '☀️ Morning.'); }
+    else if (r.needs.energy >= 99) wake(s, '☀️ You woke up rested.');
+  } else r.needs.energy -= (100 / DRAIN.energy) * dt;
+  for (const k of Object.keys(r.needs) as Need[]) {
+    if (r.needs[k] > 0) { r.emptySince[k] = null; continue; }
+    r.needs[k] = 0;
+    if (r.emptySince[k] === null) {
+      r.emptySince[k] = s.t;
+      note(s, 'empty', `Out of ${({ thirst: 'water', hunger: 'food', energy: 'sleep' })[k]}`);
+      toast(s, { thirst: `⚠️ Parched! You're slower. ${LETHAL.thirst / 60}h until you collapse.`, hunger: `⚠️ Starving! You're slower. ${LETHAL.hunger / 60}h until you collapse.`, energy: `⚠️ Exhausted! You're slower. ${LETHAL.energy / 60}h until you collapse.` }[k]);
+    } else if (s.t - r.emptySince[k]! >= LETHAL[k]) {
+      s.result = { kind: 'collapsed', text: { thirst: 'You collapsed from thirst.', hunger: 'You collapsed from hunger.', energy: 'You collapsed from exhaustion.' }[k] };
+      note(s, 'end', 'Collapsed', { scene: catchScene(s), why: [`${({ thirst: 'thirst', hunger: 'hunger', energy: 'sleep' })[k]} empty for ${LETHAL[k] / 60}h`] });
+    }
+  }
+}
+
+// ---------- NPCs ----------
+function runNpcs(s: SimState, dt: number) {
+  const g = grid(s);
+  // The conversation ends if you walk off, or go quiet for too long.
+  if (s.talk) {
+    const n = s.npcs[s.talk.npc], r = s.runner;
+    const busyWithThem = r.queue[0]?.kind === 'npc' && r.queue[0].npc === n.id;
+    if (dist(n.pos, r.pos) > TALK_RANGE && !busyWithThem) endTalk(s, '👋 You walked off. The conversation is over.');
+    else if (s.t - s.talk.last > TALK_IDLE && !busyWithThem) endTalk(s, '👋 They had to get going.', "Well, I'd better go.");
+  }
+  for (const n of s.npcs) {
+    const cur = s.runner.current?.action;
+    if (s.talk?.npc === n.id || (cur?.kind === 'npc' && cur.npc === n.id)) { n.path = []; n.idleUntil = s.t + 5; continue; }
+    if (s.stay?.npc === n.id) continue; // inside with you for the night
+    if (s.escort?.npc === n.id) { if (!n.path.length && dist(n.pos, s.escort.at) > 2) goTo(g, n, s.escort.at); step(n, SPEED.npc, dt); continue; }
+    const goal = scheduleTarget(n, s.t);
+    const there = dist(n.pos, goal) < 6;
+    if (!n.path.length && (!there || s.t >= n.idleUntil)) {
+      goTo(g, n, there ? inCell(s, g, goal) : goal);
+      n.idleUntil = s.t + 15 + rand(s) * 30;
+    }
+    step(n, SPEED.npc, dt);
+    if (n.memory && s.t - n.memory.t > MEMORY) n.memory = null;
+    const r = s.runner;
+    // Suspicious people who spot you while you're wanted recognise you from the alerts.
+    if (s.wanted >= 1 && n.suspiciousUntil > s.t && !n.loyal && n.hostileUntil <= s.t && !runnerHidden(s) && dist(n.pos, r.pos) < 20 && g.lineOfSight(n.pos, r.pos))
+      n.hostileUntil = s.t + 60;
+    // Hostile people call the corp when they see you.
+    if (mood(s, n) === 'hostile' && !runnerHidden(s) && s.t - n.calledAt > 180 && dist(n.pos, r.pos) < 25 && g.lineOfSight(n.pos, r.pos)) {
+      n.calledAt = s.t;
+      const h = nearestHunter(s, r.pos);
+      if (h && h.mode !== 'chase') { h.mode = 'investigate'; h.target = { ...r.pos }; h.repathAt = 0; h.giveUpAt = s.t + 60; h.lead = 'a local who called you in'; }
+      note(s, 'called', 'A local called the corp on you');
+      toast(s, '📞 😠 Someone called the corp on you!', n.pos, { kind: 'npc', id: n.id }, 'Hello, security?!');
+    }
+  }
+}
+const nearestHunter = (s: SimState, p: Pos) => huntersHere(s).sort((a, b) => dist(a.pos, p) - dist(b.pos, p))[0];
+
+// ---------- hunters ----------
+const dark = (s: SimState) => (s.t < s.blackoutUntil ? BLACKOUT_SIGHT : 1);
+export const BLACKOUT_SIGHT = 0.35;
+export const noticeRange = (s: SimState) => dark(s) * (s.escort ? ESCORT_NOTICE : 1) *
+  (outOfCharacter(s) ? VIEW : DISGUISED_RANGE * (1 + DAILY_SHARPEN * (dayOf(s.t) - 1)) * (1 + EMPTY_NOTICE * emptyCount(s))) * (1 + WANTED_BOOST.sight * s.wanted);
+
+function runHunters(s: SimState, dt: number) {
+  const r = s.runner, g = grid(s), patrol = district(s).patrol;
+  for (const h of huntersHere(s)) {
+    const d = dist(h.pos, r.pos);
+    const tr = h.nemesis?.traits ?? [];
+    const eye = tr.includes('nightowl') && (hour(s.t) >= 22 || hour(s.t) < 6) ? 1.4 : 1;
+    const sees = !runnerHidden(s) && d <= VIEW * eye * dark(s) * (1 + WANTED_BOOST.sight * s.wanted) && g.lineOfSight(h.pos, r.pos);
+    const range = noticeRange(s) * eye * (tr.includes('eagle') && !outOfCharacter(s) ? 1.33 : 1);
+    if (sees && d <= range && s.t >= h.blindUntil) {
+      const k = outOfCharacter(s) ? SUSPICION.ooc : SUSPICION.disguised;
+      h.suspicion = Math.min(100, h.suspicion + (k.base + k.close * (1 - d / range)) * dt);
+      if (r.sleep && d < 25) wake(s, '⚠️ A hunter woke you up!');
+    } else h.suspicion = Math.max(0, h.suspicion - SUSPICION.decay * dt);
+
+    if (h.suspicion >= 100 && sees) {
+      if (h.mode !== 'chase') {
+        s.wanted = Math.min(3, s.wanted + 1);
+        toast(s, `🚨 You've been spotted! Wanted ${'★'.repeat(s.wanted)}`, h.pos, { kind: 'hunter', id: h.id }, 'There you are!');
+        // Whatever you were doing is over: chats end, you're on the run.
+        if (s.talk) endTalk(s);
+        if (s.escort) { s.escort = null; r.path = []; toast(s, '🚨 Spotted on the way! The couch is off. Run!'); }
+        s.spotted = { hunter: h.id, t: s.t };
+        const why = spottedWhy(s), lead = h.lead ?? undefined, doing = doingNow(s);
+        s.chase = { since: s.t, near: d, why, lead, doing };
+        note(s, 'spotted', `Spotted by a hunter${lead ? ` sent by ${lead}` : ' on patrol'}`, { why, lead, near: Math.round(d), doing });
+        // A chase can't last forever: they lose you in the crowd, sooner at low wanted levels.
+        h.chaseStart = s.t;
+        h.chaseUntil = s.t + CHASE_MINUTES * (1 + 0.5 * s.wanted);
+      }
+      h.mode = 'chase';
+      h.target = { ...r.pos };
+      h.giveUpAt = s.t + CHASE_SEARCH;
+      s.calmSince = s.t;
+    } else if (h.mode === 'patrol' && h.suspicion >= 50 && sees) {
+      h.mode = 'investigate';
+      h.target = { ...r.pos };
+      h.repathAt = 0;
+      h.giveUpAt = s.t + 45;
+    }
+
+    // Questioning: people who met you tell hunters where (unless they like you).
+    if (h.mode !== 'chase')
+      for (const n of s.npcs) {
+        if (!n.memory || dist(n.pos, h.pos) > 8) continue;
+        const m = mood(s, n);
+        if (m === 'loyal' || m === 'friendly') continue;
+        h.mode = 'investigate';
+        h.target = n.memory.at;
+        h.repathAt = 0;
+        h.giveUpAt = s.t + 60;
+        h.lead = 'someone you talked to';
+        note(s, 'questioned', 'A hunter questioned someone you met');
+        n.memory = null;
+        if (g.fov(r.pos).has(g.key(n.pos))) toast(s, '💬 A hunter questioned someone you met.', n.pos, { kind: 'hunter', id: h.id }, 'Seen this face?');
+      }
+
+    // Movement
+    if (h.mode === 'patrol') {
+      if (!h.path.length) goTo(g, h, pick(s, patrol));
+    } else if (h.target && (s.t >= h.repathAt || !h.path.length)) {
+      goTo(g, h, h.target);
+      h.repathAt = s.t + (h.mode === 'chase' ? 1 : 5);
+    }
+    const spd = (h.mode === 'chase' ? SPEED.chase * (tr.includes('sprinter') ? 1.12 : 1) : h.mode === 'investigate' ? SPEED.investigate * (tr.includes('bloodhound') ? 1.25 : 1) : SPEED.patrol) * (1 + WANTED_BOOST.speed * s.wanted);
+    step(h, spd, dt);
+    if (h.mode === 'chase' && s.chase) s.chase.near = Math.min(s.chase.near, dist(h.pos, r.pos));
+    // Hiding in a dumpster only works out of sight: a hunter chasing you checks where you vanished.
+    if (r.hiding && h.mode === 'chase' && dist(h.pos, r.pos) <= GRAB_RANGE + 1) {
+      s.result = { kind: 'caught', text: 'A hunter saw where you vanished and pulled you out of the dumpster.', by: h.id };
+      note(s, 'end', 'Pulled out of the dumpster', { why: ['hid while a hunter watched'], scene: catchScene(s) });
+    }
+    // Out of sight mid-chase: they sweep the streets around where they lost you.
+    if (h.mode === 'chase' && !sees && s.t < h.giveUpAt && s.t < h.chaseUntil && h.target && dist(h.pos, h.target) < 2) {
+      h.target = g.nearestWalkable({ x: h.target.x + (rand(s) - 0.5) * 30, y: h.target.y + (rand(s) - 0.5) * 30 });
+      h.repathAt = 0;
+    }
+    const lost = h.mode === 'chase'
+      ? !sees && (s.t >= h.giveUpAt || s.t >= h.chaseUntil)
+      : !sees && (s.t >= h.giveUpAt || (h.target && dist(h.pos, h.target) < 2 && !h.path.length));
+    if (h.mode !== 'patrol' && lost) {
+      // Lost you: they calm down, so breaking line of sight is a real escape.
+      if (h.mode === 'chase') {
+        toast(s, '😮‍💨 You lost them.');
+        if (s.chase && !huntersHere(s).some((o) => o !== h && o.mode === 'chase')) {
+          note(s, 'escaped', 'You lost them', { near: Math.round(s.chase.near), mins: Math.round(s.t - s.chase.since) });
+          s.chase = null;
+        }
+      }
+      h.lead = null;
+      h.mode = 'patrol';
+      h.target = null;
+      h.path = [];
+      h.suspicion = Math.min(h.suspicion, LOST_SUSPICION);
+      h.blindUntil = s.t + LOST_COOLDOWN;
+      goTo(g, h, pick(s, patrol));
+    }
+
+    if (d <= GRAB_RANGE && !runnerHidden(s) && ((h.mode === 'chase' && s.t >= h.chaseStart + GRAB_AFTER) || r.look === 'hacker')) {
+      s.result = { kind: 'caught', text: 'A corp hunter grabbed you.', by: h.id };
+      note(s, 'end', 'Grabbed', { why: r.look === 'hacker' && h.mode !== 'chase' ? ['walked right up to them in your hacker look'] : s.chase?.why, lead: s.chase?.lead, scene: catchScene(s) });
+    }
+  }
+  if (s.wanted > 0 && s.t - s.calmSince > WANTED_DECAY) {
+    s.wanted--;
+    s.calmSince = s.t;
+    toast(s, s.wanted ? `Wanted level dropped to ${'★'.repeat(s.wanted)}` : 'The heat is off. Wanted level gone.');
+  }
+}
+
+/** Advance the world by `dt` game minutes (call in small slices). */
+export function tick(s: SimState, dt: number) {
+  if (s.result) return;
+  s.t += dt;
+  runNeeds(s, dt);
+  runLeads(s);
+  // Every morning people have something to share again.
+  const day = Math.floor((s.t - RESTOCK_HOUR * 60) / DAY);
+  if (day > s.restockDay) { s.restockDay = day; for (const ps of s.people) for (const n of ps) n.stock = { ...n.stockMax }; }
+  runPing(s);
+  if (s.travel) {
+    if (s.t >= s.travel.arrive) arrive(s);
+    return;
+  }
+  runRunner(s, dt);
+  if (s.travel) return;
+  runNpcs(s, dt);
+  runHunters(s, dt);
+}
+
+// ---------- pings and jokers ----------
+export const pingEvery = (s: SimState) => PING.every - PING.perStar * s.wanted + (s.perks?.includes('jammer') ? JAMMER : 0);
+export const JAMMER = 45;
+function runPing(s: SimState) {
+  const p = s.ping;
+  // A new wanted star brings the next ping closer.
+  p.next = Math.min(p.next, (p.last?.t ?? START) + pingEvery(s));
+  if (!p.warned && s.t >= p.next - PING.warn) { p.warned = true; toast(s, `📡 Ping in ${PING.warn} min: hunters will learn roughly where you are.`); }
+  if (s.t < p.next) return;
+  const r = s.runner;
+  // On a trip the ping hits where you left from; under a roof or in a dumpster it's vaguer.
+  const d = s.travel ? s.travel.from : s.d;
+  const covered = r.sleep?.quality === 'couch' || r.hiding || (!s.travel && INDOOR.has(grid(s).cellAt(r.pos)));
+  const R = Math.max(PING.minRadius, PING.radius * (1 - PING.shrinkPerStar * s.wanted)) * (covered ? PING.coveredMul : 1);
+  const truth = p.decoy && p.decoy.d === d ? p.decoy.at : r.pos;
+  const decoyed = !!(p.decoy && p.decoy.d === d);
+  p.decoy = null;
+  const a = rand(s) * Math.PI * 2, k = rand(s) * R * 0.6;
+  const at = CITY[d].grid.nearestWalkable({ x: truth.x + Math.cos(a) * k, y: truth.y + Math.sin(a) * k });
+  p.last = { d, at, r: R, t: s.t };
+  p.next = s.t + pingEvery(s);
+  p.warned = false;
+  const hs = s.hunters.filter((h) => h.district === d && h.mode !== 'chase').sort((x, y) => dist(x.pos, at) - dist(y.pos, at)).slice(0, PING.hunters);
+  // A bloodhound nemesis always answers.
+  const hound = s.hunters.find((h) => h.district === d && h.mode !== 'chase' && h.nemesis?.traits.includes('bloodhound'));
+  if (hound && !hs.includes(hound)) hs.push(hound);
+  for (const h of hs) {
+    h.mode = 'investigate';
+    h.target = CITY[d].grid.nearestWalkable({ x: at.x + (rand(s) - 0.5) * R, y: at.y + (rand(s) - 0.5) * R });
+    h.repathAt = 0;
+    h.giveUpAt = s.t + PING.search;
+    h.lead = decoyed ? null : 'a ping';
+  }
+  note(s, 'ping', decoyed ? 'Ping hit your decoy' : `Ping${covered ? ' (under cover, vague)' : ''}: ${hs.length} hunter${hs.length === 1 ? '' : 's'} sent`, { d });
+  if (decoyed) for (const h of s.hunters.filter((x) => x.district === d)) { h.suspicion = 0; h.blindUntil = Math.max(h.blindUntil, s.t + JOKER_TIME.decoyCalm); }
+  toast(s, decoyed ? '📡 PING! It points at your decoy. 🎭 Hunters here relax for a while.' : `📡 PING! ${hs.length} hunter${hs.length === 1 ? '' : 's'} heading for the red circle.`);
+}
+export function pickJoker(s: SimState, j: Joker) {
+  if (!s.draft?.includes(j)) return;
+  s.draft = null;
+  if (s.jokers.length < handSize(s)) s.jokers.push(j);
+  toast(s, `🃏 ${JOKER_INFO[j].icon} ${JOKER_INFO[j].name} added to your hand.`);
+}
+export function useJoker(s: SimState, i: number) {
+  const j = s.jokers[i];
+  if (!j || s.travel || s.result) return;
+  const r = s.runner;
+  note(s, 'joker', `Played ${JOKER_INFO[j].icon} ${JOKER_INFO[j].name}`);
+  if (j === 'reveal') {
+    // You ping them back: HQ sends fresh orders, so the nearest one searching for you drops it, and you see them all for a while.
+    s.revealUntil = s.t + JOKER_TIME.reveal;
+    for (const h of huntersHere(s)) h.suspicion = Math.min(h.suspicion, 30);
+    const near = huntersHere(s).filter((h) => h.mode === 'investigate').sort((a, b) => dist(a.pos, r.pos) - dist(b.pos, r.pos))[0];
+    if (near) { near.mode = 'patrol'; near.target = null; near.path = []; }
+    toast(s, `📡 Fake orders sent: the nearest search is called off. Positions on screen for ${JOKER_TIME.reveal} min.`);
+  }
+  if (j === 'decoy') { s.ping.decoy = { d: s.d, at: { ...r.pos } }; toast(s, '🎭 Decoy planted here. The next ping will point to it.'); }
+  if (j === 'blackout') { s.blackoutUntil = s.t + JOKER_TIME.blackout; toast(s, `🌑 Blackout! Hunters see a third as far for ${JOKER_TIME.blackout} min.`); }
+  if (j === 'smoke') {
+    const chasing = huntersHere(s).filter((h) => h.mode === 'chase');
+    // They lose you in the cloud, but keep looking around where you were.
+    for (const h of chasing) { h.mode = 'investigate'; h.target = { ...r.pos }; h.repathAt = 0; h.giveUpAt = s.t + 30; h.suspicion = 0; h.blindUntil = s.t + JOKER_TIME.smokeBlind; }
+    toast(s, chasing.length ? '💨 Smoke! You vanish in the cloud.' : '💨 Smoke drifts away. Nobody was chasing you.');
+  }
+  if (j === 'scan') {
+    const c = s.clues.slice().sort((a, b) => (a.d === s.d ? 0 : 1) - (b.d === s.d ? 0 : 1) || dist(a.at, r.pos) - dist(b.at, r.pos))[0];
+    if (!c) { toast(s, '🔍 No clues left to scan.'); }
+    else { c.hint = { ...c.at }; c.r = 4; toast(s, c.d === s.d ? '🔍 Clue pinpointed nearby.' : `🔍 Clue pinpointed in ${CITY[c.d].name}.`); }
+    // The sweep also picks up hunters' radios for a while.
+    s.revealUntil = Math.max(s.revealUntil, s.t + JOKER_TIME.scanReveal);
+  }
+  s.jokers.splice(i, 1);
+}
+export const revealing = (s: SimState) => s.t < s.revealUntil;
+export const blackout = (s: SimState) => s.t < s.blackoutUntil;
+
+/** Clues still out there, per district (the city map shows rumours). */
+export const cluesIn = (s: SimState, d: number) => s.clues.filter((c) => c.d === d).length;
+export const sees = (s: SimState) => grid(s).fov(s.runner.pos);

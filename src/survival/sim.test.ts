@@ -1,0 +1,459 @@
+import { debrief } from './story';
+import { describe, expect, it } from 'vitest';
+import { PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow } from './sim';
+import { VIEW, centre, dist } from './world';
+import { CITY, GATE_CELL } from './city';
+const spots = (t: Parameters<typeof CITY[0]['grid']['spots']>[0]) => CITY[0].grid.spots(t);
+const lineOfSight = (a: { x: number; y: number }, b: { x: number; y: number }) => CITY[0].grid.lineOfSight(a, b);
+
+const run = (s: ReturnType<typeof newSim>, minutes: number) => { for (let i = 0; i < minutes * 4 && !s.result; i++) tick(s, 0.25); };
+/** Keep hunters far away and harmless for rules tests. */
+const calm = (s: ReturnType<typeof newSim>) => { s.hunters.forEach((h) => { h.pos = { x: 4, y: 4 + h.id * 30 }; h.path = []; }); s.hunters = []; };
+
+describe('survival sim', () => {
+  it('starts day 1 at 08:00 in hacker look, out of hunter sight', () => {
+    for (let seed = 1; seed < 10; seed++) {
+      const s = newSim(seed);
+      expect(s.t).toBe(START);
+      expect(s.runner.look).toBe('hacker');
+      for (const h of s.hunters.filter((x) => x.district === 0)) expect(dist(h.pos, s.runner.pos) > VIEW && !lineOfSight(h.pos, s.runner.pos)).toBe(true);
+    }
+  });
+
+  it('an empty need slows you and warns, and only kills after its grace time', () => {
+    const s = newSim(2);
+    calm(s);
+    s.runner.needs.thirst = 1;
+    run(s, 30);
+    expect(s.result).toBeNull();
+    expect(s.runner.emptySince.thirst).not.toBeNull();
+    expect(runnerSlow(s)).toBeLessThan(1);
+    expect(s.toasts.some((t) => t.text.includes('Parched'))).toBe(true);
+    run(s, LETHAL.thirst);
+    expect(s.result?.text).toContain('thirst');
+  });
+
+  it('tapping a new action replaces the current one at once', () => {
+    const s = newSim(9);
+    calm(s);
+    queue(s, { kind: 'walk', to: s.runner.pos });
+    const f = spots('F')[0];
+    const a = spotsNear(s, f).find((x) => x.verb === 'drink')!;
+    queue(s, { kind: 'spot', ...a });
+    expect(s.runner.queue).toHaveLength(1);
+    expect(s.runner.queue[0].kind).toBe('spot');
+  });
+
+  it('drinking at the fountain refills thirst', () => {
+    const s = newSim(3);
+    calm(s);
+    s.runner.needs.thirst = 20;
+    const f = spots('F')[0];
+    s.runner.pos = CITY[0].grid.nearestWalkable({ x: f.x + 12, y: f.y });
+    const a = spotsNear(s, f).find((x) => x.verb === 'drink')!;
+    queue(s, { kind: 'spot', ...a });
+    run(s, 120);
+    expect(s.runner.queue.length).toBe(0);
+    expect(s.runner.needs.thirst).toBeGreaterThan(50);
+  });
+
+  it('a disguise shrinks how far hunters notice you', () => {
+    const s = newSim(4);
+    expect(noticeRange(s)).toBe(VIEW);
+    s.runner.look = 'worker';
+    expect(noticeRange(s)).toBe(DISGUISED_RANGE);
+  });
+
+  it('NPCs are tired at night', () => {
+    const s = newSim(5);
+    s.t = START + 15 * 60; // 23:00
+    expect(mood(s, s.npcs[0])).toBe('tired');
+  });
+
+  it('a hunter standing next to an undisguised runner catches them', () => {
+    const s = newSim(6);
+    s.hunters[0].pos = { x: s.runner.pos.x + 2, y: s.runner.pos.y };
+    run(s, 1);
+    expect(s.result?.kind).toBe('caught');
+  });
+
+  it('the exit only works after surviving the days', () => {
+    const s = newSim(7);
+    calm(s);
+    s.runner.clues = 3;
+    s.d = s.exit.d;
+    s.npcs = s.people[s.d];
+    s.runner.pos = { ...s.exit.at };
+    queue(s, { kind: 'spot', at: s.exit.at, spot: 'exit', verb: 'leave' });
+    run(s, 5);
+    expect(s.result).toBeNull();
+    s.t = START + SURVIVE_DAYS * DAY;
+    s.runner.needs = { thirst: 100, hunger: 100, energy: 100 };
+    queue(s, { kind: 'spot', at: s.exit.at, spot: 'exit', verb: 'leave' });
+    run(s, 5);
+    expect(s.result?.kind).toBe('win');
+  });
+
+  it('walking out of a gate takes you to the neighbouring district', () => {
+    const s = newSim(8);
+    calm(s);
+    const gate = centre(GATE_CELL.N);
+    s.runner.pos = CITY[0].grid.nearestWalkable(gate);
+    const a = spotsNear(s, gate).find((x) => x.spot === 'gate')!;
+    expect(a.dest).toBe(CITY[0].gates.N);
+    queue(s, { kind: 'spot', ...a });
+    run(s, 10);
+    expect(s.travel?.mode).toBe('walk');
+    run(s, 40);
+    expect(s.d).toBe(CITY[0].gates.N);
+    expect(s.npcs).toBe(s.people[s.d]);
+  });
+
+  it('a hunter who sees you leave follows you to the next district', () => {
+    const s = newSim(10);
+    const gate = centre(GATE_CELL.E);
+    s.runner.pos = CITY[0].grid.nearestWalkable(gate);
+    s.runner.look = 'worker';
+    // A hunter watching from down the street, out of grabbing range.
+    const h = s.hunters[0];
+    h.pos = CITY[0].grid.nearestWalkable({ x: s.runner.pos.x - 25, y: s.runner.pos.y });
+    h.path = [];
+    s.hunters = [h, ...s.hunters.filter((x) => x.district !== 0)];
+    const a = spotsNear(s, gate).find((x) => x.spot === 'gate')!;
+    queue(s, { kind: 'spot', ...a });
+    run(s, 80);
+    expect(s.d).toBe(a.dest);
+    expect(s.hunters.filter((x) => x.district === a.dest).length).toBeGreaterThan(1);
+  });
+
+  it('you hop a fence to the far side, and anyone watching remembers it', () => {
+    const s = newSim(11);
+    calm(s);
+    const g = CITY[0].grid;
+    const fc = g.cells('f').find((c) => spotsNear(s, centre(c)).some((o) => o.verb === 'hop'))!;
+    const opt = spotsNear(s, centre(fc)).find((o) => o.verb === 'hop')!;
+    s.runner.pos = opt.at;
+    s.runner.look = 'local';
+    // Recompute from the near side, then hop.
+    const hop = spotsNear(s, centre(fc)).find((o) => o.verb === 'hop')!;
+    queue(s, { kind: 'spot', ...hop });
+    run(s, 5);
+    expect(dist(s.runner.pos, hop.land!)).toBeLessThan(2);
+    // Landed on the other side of the fence cell.
+    const side = (p: { x: number; y: number }) => Math.sign(p.x - centre(fc).x) + Math.sign(p.y - centre(fc).y) * 10;
+    expect(side(s.runner.pos)).toBe(-side(hop.at));
+    expect(s.runner.oocUntil).toBeGreaterThan(s.t);
+  });
+
+  it('fences and closed doors block sight; standing in the doorway you see through', () => {
+    const g = CITY[0].grid;
+    const fc = g.cells('f')[0];
+    const a = { x: fc.x * 8 - 2, y: fc.y * 8 + 4 }, b = { x: fc.x * 8 + 10, y: fc.y * 8 + 4 };
+    expect(g.lineOfSight(a, b)).toBe(false);
+    const dc = g.cells('d').find((c) => g.rows[c.y][c.x - 1] === '.' || g.rows[c.y - 1]?.[c.x] === '.')!;
+    const out = g.rows[dc.y][dc.x - 1] === '.' ? { x: dc.x * 8 - 3, y: dc.y * 8 + 4 } : { x: dc.x * 8 + 4, y: dc.y * 8 - 3 };
+    const inn = g.rows[dc.y][dc.x - 1] === '.' ? { x: dc.x * 8 + 12, y: dc.y * 8 + 4 } : { x: dc.x * 8 + 4, y: dc.y * 8 + 12 };
+    expect(g.walkable(inn)).toBe(true);
+    expect(g.lineOfSight(out, inn)).toBe(false);
+    expect(g.lineOfSight({ x: dc.x * 8 + 4, y: dc.y * 8 + 4 }, inn)).toBe(true);
+    expect(g.path(out, inn).length).toBeGreaterThan(0);
+  });
+
+  it('a fake tip from a phone booth sends a hunter far away, once every few hours', () => {
+    const s = newSim(12);
+    const g = CITY[0].grid;
+    const phone = g.spots('T')[0];
+    s.runner.pos = g.nearestWalkable(phone);
+    s.runner.look = 'local';
+    const h = s.hunters.find((x) => x.district === 0)!;
+    s.hunters = [h];
+    h.pos = g.nearestWalkable({ x: s.runner.pos.x + 30, y: s.runner.pos.y });
+    const tip = spotsNear(s, phone).find((o) => o.verb === 'tip')!;
+    queue(s, { kind: 'spot', ...tip });
+    run(s, 6);
+    expect(h.mode).toBe('investigate');
+    expect(dist(h.target!, s.runner.pos)).toBeGreaterThan(80);
+    queue(s, { kind: 'spot', ...tip });
+    run(s, 6);
+    expect(s.toasts.some((t) => t.text.includes("line's dead") || t.text.includes('Not again yet'))).toBe(true);
+  });
+
+  it('hiding in a dumpster keeps you out of sight, but not from a hunter on your heels', () => {
+    const s = newSim(13);
+    const g = CITY[0].grid;
+    const bin = g.spots('b')[0];
+    s.runner.pos = g.nearestWalkable(bin);
+    s.runner.look = 'local';
+    s.hunters = [];
+    const hide = spotsNear(s, bin).find((o) => o.verb === 'hide')!;
+    queue(s, { kind: 'spot', ...hide });
+    run(s, 3);
+    expect(s.runner.hiding).toBe(true);
+    // Any new action climbs out.
+    queue(s, { kind: 'walk', to: s.runner.pos });
+    expect(s.runner.hiding).toBe(false);
+    queue(s, { kind: 'spot', ...hide });
+    run(s, 3);
+    const h = newSim(13).hunters[0];
+    h.district = 0; h.mode = 'chase'; h.chaseStart = s.t - 5; h.chaseUntil = s.t + 30; h.giveUpAt = s.t + 30;
+    h.target = { ...s.runner.pos }; h.pos = g.nearestWalkable({ x: s.runner.pos.x + 6, y: s.runner.pos.y }); h.path = [];
+    s.hunters = [h];
+    run(s, 10);
+    expect(s.result?.text).toContain('dumpster');
+  });
+
+  it('the notice board narrows a rumour down', () => {
+    const s = newSim(14);
+    calm(s);
+    const board = CITY[0].grid.spots('N')[0];
+    s.clues[0] = { d: 0, at: { ...board }, hint: { x: board.x + 12, y: board.y }, r: 24 };
+    s.runner.pos = CITY[0].grid.nearestWalkable(board);
+    queue(s, { kind: 'spot', ...spotsNear(s, board).find((o) => o.verb === 'read')! });
+    run(s, 8);
+    expect(s.clues[0].r).toBe(12);
+    expect(dist(s.clues[0].hint, s.clues[0].at)).toBeLessThanOrEqual(12);
+  });
+
+  it('NPCs offer only a chat at first; a good chat starts a conversation that unlocks more and holds them still', () => {
+    const s = newSim(15);
+    calm(s);
+    s.t = START + 2 * 60;
+    const n = s.npcs.find((x) => { x.affinity = 1; const ok = mood(s, x) === 'friendly'; x.affinity = 0; return ok; })!;
+    n.pos = CITY[0].grid.nearestWalkable({ x: s.runner.pos.x + 3, y: s.runner.pos.y });
+    s.t = START + 2 * 60; // 10:00, nobody tired
+    expect(npcVerbs(s, n)).toEqual(['chat']);
+    queue(s, { kind: 'npc', npc: n.id, verb: 'water' });
+    run(s, 8);
+    expect(s.toasts.some((t) => t.text.includes('chat first'))).toBe(true);
+    n.affinity = 1; // friendly: always says yes to a chat
+    n.snubUntil = 0;
+    queue(s, { kind: 'npc', npc: n.id, verb: 'chat' });
+    run(s, 12);
+    expect(s.talk?.npc).toBe(n.id);
+    expect(npcVerbs(s, n)).toEqual(expect.arrayContaining(['water', 'food', 'copy']));
+    const at = { ...n.pos };
+    run(s, 10);
+    expect(n.pos).toEqual(at);
+    // Walking off ends it.
+    s.runner.pos = CITY[0].grid.FLOOR.find((p) => dist(p, n.pos) > 30)!;
+    run(s, 1);
+    expect(s.talk).toBeNull();
+  });
+
+  it('too many "no"s wear out their patience: they end the talk and stay cold', () => {
+    const s = newSim(16);
+    calm(s);
+    const n = s.npcs[1];
+    n.pos = CITY[0].grid.nearestWalkable({ x: s.runner.pos.x + 3, y: s.runner.pos.y });
+    s.t = START + 2 * 60;
+    s.talk = { npc: n.id, patience: 1, last: s.t };
+    n.suspiciousUntil = s.t + 500; // suspicious: never shares food
+    queue(s, { kind: 'npc', npc: n.id, verb: 'food' });
+    run(s, 12);
+    expect(s.talk).toBeNull();
+    expect(n.snubUntil).toBeGreaterThan(s.t);
+  });
+
+  it('a ping warns you, then sends the two nearest hunters to a circle around you; sooner when wanted', () => {
+    const s = newSim(17);
+    s.runner.look = 'local';
+    for (const h of s.hunters.filter((x) => x.district === 0)) { h.pos = CITY[0].grid.nearestWalkable({ x: 4, y: 4 }); h.path = []; h.blindUntil = 1e9; }
+    run(s, PING.every - PING.warn + 1);
+    expect(s.ping.warned).toBe(true);
+    expect(s.toasts.some((t) => t.text.includes('Ping in'))).toBe(true);
+    s.runner.pos = { ...s.runner.pos };
+    const at = { ...s.runner.pos };
+    run(s, PING.warn);
+    expect(s.ping.last?.d).toBe(0);
+    expect(dist(s.ping.last!.at, at)).toBeLessThanOrEqual(PING.radius * 0.6 + 2);
+    expect(s.hunters.filter((h) => h.district === 0 && h.mode === 'investigate').length).toBe(PING.hunters);
+    s.wanted = 2;
+    expect(pingEvery(s)).toBe(PING.every - 2 * PING.perStar);
+  });
+
+  it('jokers: a decoy draws the ping, smoke ends chases, the scanner pinpoints a clue, clues offer a draft', () => {
+    const s = newSim(18);
+    calm(s);
+    s.jokers = ['decoy', 'smoke', 'scan'];
+    const spot = { ...s.runner.pos };
+    useJoker(s, 0);
+    s.runner.pos = CITY[0].grid.nearestWalkable({ x: spot.x + 100, y: spot.y });
+    s.ping.next = s.t + 0.5;
+    run(s, 1);
+    expect(dist(s.ping.last!.at, spot)).toBeLessThanOrEqual(PING.radius * 0.6 + 2);
+    const h = newSim(18).hunters[0];
+    h.district = 0; h.mode = 'chase'; h.pos = CITY[0].grid.nearestWalkable({ x: s.runner.pos.x + 20, y: s.runner.pos.y });
+    s.hunters = [h];
+    useJoker(s, 0); // smoke
+    expect(h.mode).toBe('investigate');
+    expect(h.suspicion).toBe(0);
+    useJoker(s, 0); // scan
+    expect(s.clues.some((c) => c.r === 4 && dist(c.hint, c.at) === 0)).toBe(true);
+    expect(s.jokers).toEqual([]);
+    // Picking up a clue offers three jokers.
+    const c = s.clues[0];
+    s.d = c.d; s.npcs = s.people[c.d]; s.hunters = [];
+    s.runner.pos = CITY[c.d].grid.nearestWalkable(c.at);
+    queue(s, { kind: 'spot', at: c.at, spot: 'clue', verb: 'pickup' });
+    run(s, 5);
+    expect(s.draft?.length).toBe(3);
+    pickJoker(s, s.draft![1]);
+    expect(s.jokers.length).toBe(1);
+  });
+
+  it('being spotted ends a conversation and flags the alert', () => {
+    const s = newSim(19);
+    const g = CITY[0].grid;
+    s.talk = { npc: 0, patience: 3, last: s.t };
+    s.runner.look = 'hacker';
+    const h = s.hunters.find((x) => x.district === 0)!;
+    s.hunters = [h];
+    h.pos = g.FLOOR.find((t) => { const d = dist(t, s.runner.pos); return d > 8 && d < 14 && g.lineOfSight(t, s.runner.pos); })!;
+    h.path = []; h.suspicion = 99;
+    run(s, 1);
+    expect(s.spotted?.hunter).toBe(h.id);
+    expect(s.talk).toBeNull();
+  });
+
+  it('the night shelter gives a hidden bed after 20:00 and soup at mealtimes', () => {
+    const s = newSim(20);
+    calm(s);
+    const g = CITY[0].grid;
+    const z = g.spots('z')[0];
+    s.runner.pos = g.nearestWalkable(z);
+    s.t = START + 4 * 60; // 12:00
+    s.runner.needs.hunger = 20;
+    queue(s, { kind: 'spot', at: z, spot: 'shelter', verb: 'soup' });
+    run(s, 12);
+    expect(s.runner.needs.hunger).toBeGreaterThan(60);
+    s.t = START + 13 * 60; // 21:00
+    queue(s, { kind: 'spot', at: z, spot: 'shelter', verb: 'bed' });
+    run(s, 2);
+    expect(s.runner.sleep?.quality).toBe('couch');
+  });
+
+  it('people only share what they have; a couch means walking home together, then a full reset by morning', () => {
+    const s = newSim(21);
+    calm(s);
+    const g = CITY[0].grid;
+    s.t = START + 13 * 60; // 21:00
+    const n = s.npcs[2];
+    n.loyal = true; // always says yes
+    n.pos = g.nearestWalkable({ x: s.runner.pos.x + 3, y: s.runner.pos.y }); n.path = [];
+    s.talk = { npc: n.id, patience: 99, last: s.t };
+    n.stock = { food: 0, water: 1, couch: 1 };
+    s.runner.needs = { thirst: 30, hunger: 30, energy: 30 };
+    queue(s, { kind: 'npc', npc: n.id, verb: 'food' });
+    run(s, 10);
+    expect(s.runner.needs.hunger).toBeLessThan(30);
+    expect(s.toasts.some((t) => t.text.includes('no food left'))).toBe(true);
+    queue(s, { kind: 'npc', npc: n.id, verb: 'couch' });
+    run(s, 8);
+    expect(s.escort?.npc).toBe(n.id);
+    expect(n.stock.couch).toBe(0);
+    // Their place is 3–5 blocks away.
+    const from = { ...s.runner.pos };
+    const homeBlocks = (Math.abs(Math.floor(n.home.x / 8) - Math.floor(from.x / 8)) + Math.abs(Math.floor(n.home.y / 8) - Math.floor(from.y / 8))) / 3;
+    expect(homeBlocks).toBeGreaterThanOrEqual(2.9);
+    for (let i = 0; i < 160 && s.escort; i++) run(s, 1);
+    expect(s.escort).toBeNull();
+    expect(s.runner.sleep?.quality).toBe('couch');
+    expect(s.stay?.npc).toBe(n.id);
+    for (let i = 0; i < 14 * 60 && s.runner.sleep; i++) run(s, 1);
+    expect(s.runner.sleep).toBeNull();
+    expect(s.toasts.some((t) => t.text.includes('brand new'))).toBe(true);
+    expect(s.stay).toBeNull();
+    expect(s.toasts.some((t) => t.who?.id === n.id && !!t.say)).toBe(true);
+    expect(Math.min(...Object.values(s.runner.needs))).toBeGreaterThan(95);
+  });
+
+  it('a hunter spotting you on the way cancels the couch', () => {
+    const s = newSim(22);
+    const g = CITY[0].grid;
+    s.runner.look = 'hacker';
+    s.escort = { npc: 0, at: g.nearestWalkable(s.npcs[0].home), since: s.t };
+    const h = s.hunters.find((x) => x.district === 0)!;
+    s.hunters = [h];
+    h.pos = g.FLOOR.find((t) => { const d = dist(t, s.runner.pos); return d > 8 && d < 14 && g.lineOfSight(t, s.runner.pos); })!;
+    h.path = []; h.suspicion = 99;
+    run(s, 1);
+    expect(s.escort).toBeNull();
+    expect(s.toasts.some((t) => t.text.includes('couch is off'))).toBe(true);
+  });
+
+  it('keeps a case file: why you were spotted feeds the debrief', () => {
+    const s = newSim(22);
+    const g = CITY[0].grid;
+    s.runner.look = 'hacker';
+    const h = s.hunters.find((x) => x.district === 0)!;
+    s.hunters = [h];
+    h.pos = g.FLOOR.find((t) => { const d = dist(t, s.runner.pos); return d > 8 && d < 14 && g.lineOfSight(t, s.runner.pos); })!;
+    h.path = []; h.suspicion = 99; h.lead = 'a ping';
+    run(s, 1);
+    const e = s.log.find((x) => x.kind === 'spotted')!;
+    expect(e.why).toContain('still in your hacker look');
+    expect(e.lead).toBe('a ping');
+    s.result = { kind: 'caught', text: 'A corp hunter grabbed you.' };
+    const html = debrief(s);
+    expect(html).toContain('Recognised on sight');
+    expect(html).toContain('The ping found you');
+    expect(html).toContain('Fair catch');
+  });
+
+  it('actions have limits: fountains off at night, shop tap cooldown, naps get cut short', () => {
+    const s = newSim(31);
+    calm(s);
+    const f = spots('F')[0];
+    s.t = DAY + 2 * 60; // day 2, 02:00
+    expect(spotsNear(s, f).find((o) => o.verb === 'drink')?.wait).toBeGreaterThan(0);
+    s.t = DAY + 10 * 60;
+    expect(spotsNear(s, f).find((o) => o.verb === 'drink')?.wait).toBeUndefined();
+    const shop = spots('i')[0];
+    s.runner.pos = CITY[0].grid.nearestWalkable(shop);
+    s.runner.needs.thirst = 20;
+    queue(s, { kind: 'spot', at: shop, spot: 'shop', verb: 'tap' });
+    run(s, 30);
+    expect(s.runner.needs.thirst).toBeGreaterThan(40);
+    expect(spotsNear(s, shop).find((o) => o.verb === 'tap')?.wait).toBeGreaterThan(100);
+    const lib = spots('y')[0];
+    s.runner.pos = CITY[0].grid.nearestWalkable(lib);
+    s.runner.needs.energy = 5;
+    queue(s, { kind: 'spot', at: lib, spot: 'library', verb: 'nap' });
+    run(s, 10);
+    expect(s.runner.sleep).not.toBeNull();
+    run(s, 125);
+    expect(s.runner.sleep).toBeNull();
+    expect(s.toasts.some((t) => t.text.includes('Staff wake you'))).toBe(true);
+  });
+});
+
+describe('arrivals (decision 85)', () => {
+  it('never puts a hunter on top of you when you arrive or when a tail catches up', async () => {
+    const { ARRIVE_CLEAR } = await import('./sim');
+    let arrived = 0, tailed = 0;
+    for (let seed = 1; seed < 25; seed++) {
+      const s = newSim(seed);
+      const dest = CITY[0].gates.N!;
+      // A hunter waits right at the gate you'll come out of, and one saw you leave.
+      const at = CITY[dest].grid.nearestWalkable(centre(GATE_CELL[(Object.keys(CITY[dest].gates) as ('N' | 'E' | 'S' | 'W')[]).find((k) => CITY[dest].gates[k] === 0)!]));
+      const camper = s.hunters.find((h) => h.district === dest)!;
+      camper.pos = { ...at };
+      const watcher = s.hunters.find((h) => h.district === 0)!;
+      s.runner.pos = CITY[0].grid.nearestWalkable(centre(GATE_CELL.N));
+      watcher.pos = CITY[0].grid.nearestWalkable({ x: s.runner.pos.x, y: s.runner.pos.y + 6 }); watcher.blindUntil = 0;
+      queue(s, { kind: 'spot', ...spotsNear(s, centre(GATE_CELL.N)).find((x) => x.spot === 'gate')! });
+      for (let i = 0; i < 400 && (s.travel || s.d !== dest) && !s.result; i++) tick(s, 0.25);
+      if (s.result) continue;
+      expect(s.d).toBe(dest);
+      arrived++;
+      for (const h of s.hunters.filter((x) => x.district === dest)) expect(dist(h.pos, s.runner.pos)).toBeGreaterThanOrEqual(ARRIVE_CLEAR - 1);
+      // Stand still at the gate until the tail arrives: they show up out of reach.
+      const before = s.hunters.filter((x) => x.district === dest).length;
+      for (let i = 0; i < 40 && s.hunters.filter((x) => x.district === dest).length === before && !s.result; i++) tick(s, 0.25);
+      if (s.result) continue;
+      for (const h of s.hunters.filter((x) => x.district === dest && x.lead?.startsWith('a trace'))) { tailed++; expect(dist(h.pos, s.runner.pos)).toBeGreaterThan(10); }
+    }
+    expect(arrived).toBeGreaterThan(10);
+    expect(tailed).toBeGreaterThan(5);
+  });
+});
