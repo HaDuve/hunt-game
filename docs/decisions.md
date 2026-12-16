@@ -1,0 +1,46 @@
+# Grilling decisions log
+
+| # | Topic | Decision |
+|---|---|---|
+| 1 | Key moments | Walk-past in disguise; long chase barely escaped; corp net closes in; hackers misdirect and vanish |
+| 2 | Hidden info | Hackers disguised among figures; "looking closer" is a hunter action (cost TBD later) |
+| 3 | Players | Rules agnostic; PoC 1v1; later NvN up to 5v5 |
+| 4 | Maps | Map map = travel between locations (taxi, flight, subway, tickets). Grid map = turn-based mini missions per location |
+| 5 | Lore | Chaotic-good cyberpunk hackers vs lawful-evil security corp |
+| 6 | Premise | Match starts right after the heist; hackers hold stolen data, corp wants it back |
+| 7 | Hacker win | Carry the data to a safe exit; exit location unknown at start |
+| 8 | Heat | Hackers start "hunted"; heat drops over time |
+| 9 | Hacker missions | Reveal exit clues; success = skill, failure = ping |
+| 10 | Corp tools | B access cams (past position trail), C cyberpunk infrastructure lockdown, E scan crowd (unmask), F informants (auto-ping). No exit race |
+| 11 | Corp costs | All tools cost something: one-time, cooldown or money (TBD) |
+| 12 | Match length | 10–30 minutes |
+| 13 | PoC toy | Grid mission first (one location, hacker among NPCs, corp scanning) |
+| 14 | Grid hacker toy | 5 Take a role (follow NPC routine) + 8 Noise ripples + 3 Packet relay light paths (signature visual) |
+| 15 | Wrong grab | Corp loses turns + hacker is alerted |
+| 16 | Turn flow | Simultaneous plan-then-reveal (10–15s plan, short replay). Per-turn actions to be fine-tuned |
+| 17 | Action economy | Action-point budget per turn |
+| 18 | Copy (replaces Blend) | Hacker takes the appearance of an NPC; UI then shows what that NPC would do next (move or wait; roles wait at different tiles for different times) |
+| 19 | Hack skill | Jack in: stand on terminal and hold; each turn the light beam crawls one node toward the uplink; stepping off kills the beam |
+
+## Pivot 2026-12-13: Sims-inspired survival
+
+| # | Topic | Decision |
+|---|---|---|
+| 20 | Players | Single-player. PoC plays only the runner |
+| 21 | Needs | Thirst, hunger, sleep |
+| 22 | NPC interaction | Ask NPCs for food, money, transport |
+| 23 | UI/UX | Sims UI and UX as inspiration |
+| 24 | Focus | Bigger map; survival over hacking |
+| 25 | Threats | All of: AI corp hunters, a rising wanted level that sends patrols, and the needs themselves (starving, collapsing) |
+| 26 | Win | Survive 4 days, then reach the exit |
+| 27 | Time | Real time with pause. Some actions skip time (e.g. sleep skips until a hunter finds you, someone wakes you, or you wake normally) |
+| 28 | Detection | Suspicion meter fills when hunters see you; a disguise shrinks the range it fills from, unless you act out of character |
+| 29 | Needs sources | Ask NPCs (A) and free spots (D: fountain, bins, bench/park). No buying, stealing or safehouses for now |
+| 30 | Money | None for now |
+| 31 | Exit | Found via clue items scattered on the map |
+| 32 | World | Several city districts connected by transport, shown on the map map |
+| 33 | Transport | Walk to a neighbouring district, ask an NPC for a lift, fare-dodge subway/bus, hide in a delivery van (random destination) |
+| 34 | Travel trace | No trace unless: a hunter/cam sees you board (mode + departure), the lift NPC "talks" (destination, delayed), or wanted level is high (transit logs, delayed). "Talks" mechanic TBD |
+| 35 | NPC talk | (a) NPCs remember interactions for a while; hunters can question them. (d) Visible mood decides willingness and talk risk. Mood list TBD |
+| 36 | Moods | Friendly 🙂, Neutral 😐, Busy ⏳, Tired 😴, Suspicious 🤨, Hostile 😠, Loyal 😍 (helps always, lies to hunters for you) |
+| 37 | Next PoC toy | Needs + NPCs: one district in real time, needs drain, ask moody NPCs or use free spots, hunter patrols, suspicion builds |
