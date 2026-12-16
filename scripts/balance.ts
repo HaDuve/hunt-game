@@ -1,10 +1,13 @@
 // Balance report: npx vite-node scripts/balance.ts [runs] [seedBase]
 // Per-day survival, chase hours per day, and how often you survive the 4 hours after each action.
 import { playRun, RunStats } from '../src/survival/bot';
-import { DAY, MOB, OUTFIT, RADIO, START, SURVIVE_DAYS } from '../src/survival/sim';
+import { CALL, DAY, MOB, NIGHT, OUTFIT, RADIO, START, SURVIVE_DAYS } from '../src/survival/sim';
 // Tuning: MOB='{"chance":0.2}' RADIO='{"ring":18}' override decision 95's knobs for this run.
 Object.assign(MOB, JSON.parse(process.env.MOB ?? '{}'));
 Object.assign(RADIO, JSON.parse(process.env.RADIO ?? '{}'));
+// NIGHT='{"darkRange":0.7}' CALL='{"warn":10}' override decisions 99–103.
+Object.assign(NIGHT, JSON.parse(process.env.NIGHT ?? '{}'));
+Object.assign(CALL, JSON.parse(process.env.CALL ?? '{}'));
 Object.assign(OUTFIT, JSON.parse(process.env.OUTFIT ?? '{}'));
 import { KINDS } from '../src/survival/city';
 import { PerkKey, newMeta, planRun } from '../src/survival/meta';
@@ -32,6 +35,15 @@ for (let d = 1; d <= SURVIVE_DAYS; d++) {
   const chase = alive.reduce((a, r) => a + (r.chaseMin[d - 1] ?? 0), 0) / Math.max(1, alive.length) / 60;
   console.log(`day ${d}: started ${start}, got through ${survived} (${pct(survived / Math.max(1, start))}) · chase ${chase.toFixed(1)}h`);
 }
+// Nights (decision 99): alive at 19:00 → still alive at 07:00.
+const aliveAt = (r: RunStats, t: number) => r.result === 'win' || START + r.minutes > t;
+const nights: string[] = [];
+for (let k = 0; k < SURVIVE_DAYS; k++) {
+  const t0 = k * DAY + 19 * 60, t1 = t0 + 12 * 60;
+  const a = all.filter((r) => aliveAt(r, t0)), b = a.filter((r) => aliveAt(r, t1));
+  nights.push(`n${k + 1} ${pct(b.length / Math.max(1, a.length))} (${a.length})`);
+}
+console.log(`nights 19→07: ${nights.join(' · ')}`);
 const wins = all.filter((r) => r.result === 'win').length;
 console.log(`win ${wins} (${pct(wins / runs)}) · timeout ${all.filter((r) => r.result === 'timeout').length}`);
 const causes: Record<string, number> = {};

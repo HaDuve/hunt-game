@@ -1,7 +1,8 @@
 // A bot that plays the survival sim like a decent but imperfect human, for balance runs.
 // It only uses what a player can see: tiles in view, its own needs, the clock, and the HUD.
 import {
-  Action, CLUES, Joker, Npc, revealing, SimState, cluesIn, spotsNear, spotWait, SpotVerb, pickJoker, useJoker, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, outOfCharacter, queue, tick, START, DAY, SURVIVE_DAYS, outfitKnown } from './sim';
+  Action, CLUES, Joker, Npc, revealing, districtLight, nightK, torchOn, SimState, cluesIn, spotsNear, spotWait, SpotVerb, pickJoker, useJoker, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, outOfCharacter, queue, tick, START, DAY, SURVIVE_DAYS, outfitKnown,
+} from './sim';
 import { CITY, District, GATE_CELL, Side } from './city';
 import { RunSetup } from './meta';
 import { Pos, centre, dist } from './world';
@@ -83,6 +84,7 @@ function threat(s: SimState, m: Mind) {
 /** Pick a tile far from every hunter and out of their sight. */
 function hideSpot(s: SimState, m: Mind): Pos {
   let best = s.runner.pos, score = -1;
+  const nk = nightK(s.t), light = districtLight(s.d).map, W = grid(s).W;
   for (let i = 0; i < 60; i++) {
     const F = grid(s).FLOOR;
     const p = F[Math.floor(r01(m) * F.length)];
@@ -93,7 +95,9 @@ function hideSpot(s: SimState, m: Mind): Pos {
     // Run away from them, not past them.
     const r = s.runner.pos;
     const away = hs.every((h) => (p.x - r.x) * (h.x - r.x) + (p.y - r.y) * (h.y - r.y) < 0);
-    const sc = dh - (hs.some((h) => grid(s).lineOfSight(h, p)) ? 30 : 0) + (away ? 40 : 0) - dist(p, s.runner.pos) * 0.2;
+    // At night, players head for the dark (decision 99).
+    const dark = nk > 0 ? 25 * nk * (1 - light[Math.floor(p.y) * W + Math.floor(p.x)]) : 0;
+    const sc = dh - (hs.some((h) => grid(s).lineOfSight(h, p)) ? 30 : 0) + (away ? 40 : 0) - dist(p, s.runner.pos) * 0.2 + dark;
     if (sc > score) { score = sc; best = p; }
   }
   return best;
@@ -160,12 +164,13 @@ function think(s: SimState, m: Mind, stats: RunStats) {
     const phone = nearestPos(r.pos, PHONES[d]);
     if (!chased && phone && dist(phone, r.pos) < 20 && r01(m) < 0.4) return set('trick', { kind: 'spot', at: phone, spot: 'phone', verb: 'tip' });
     const bin = nearestPos(r.pos, BINS[d]);
-    if (!chased && bin && dist(bin, r.pos) < 10 && r01(m) < 0.25) return set('trick', { kind: 'spot', at: bin, spot: 'bin', verb: 'hide' });
+    const torches = huntersHere(s).some((h) => torchOn(s, h) && dist(h.pos, r.pos) < 30);
+    if (!chased && !torches && bin && dist(bin, r.pos) < 10 && r01(m) < 0.25) return set('trick', { kind: 'spot', at: bin, spot: 'bin', verb: 'hide' });
     set('flee', { kind: 'walk', to: hideSpot(s, m) });
     return;
   }
   // Climb out of the dumpster once the coast is clear.
-  if (r.hiding) { if (!close.length && r01(m) < 0.3) set('out', { kind: 'walk', to: r.pos }); return; }
+  if (r.hiding) { if ((!close.length && r01(m) < 0.3) || (!close.length && huntersHere(s).some((h) => torchOn(s, h) && dist(h.pos, r.pos) < 14)))  set('out', { kind: 'walk', to: r.pos }); return; }
   // Pings: plant a decoy and move off when warned; steer clear of the red circle after.
   if (s.ping.warned && m.pingSeen !== s.ping.next) {
     m.pingSeen = s.ping.next;
@@ -242,7 +247,10 @@ function think(s: SimState, m: Mind, stats: RunStats) {
     if (bed && (h >= 20 || h < 8) && dist(bed, r.pos) < 90) return set('sleep', { kind: 'spot', at: bed, spot: 'shelter', verb: 'bed' });
     const loyal = s.npcs.find((p) => p.loyal && p.stock.couch > 0);
     if (loyal && night && r01(m) < 0.5) return set('sleep', { kind: 'npc', npc: loyal.id, verb: 'couch' });
-    const b = nearestPos(r.pos, BEDS[d]);
+    const L = districtLight(d).map, W = g.W;
+    const b = night
+      ? BEDS[d].filter((x) => dist(x, r.pos) < 60).sort((x, y) => (L[Math.floor(x.y) * W + Math.floor(x.x)] - L[Math.floor(y.y) * W + Math.floor(y.x)]) * 40 + dist(x, r.pos) * 0.1 - dist(y, r.pos) * 0.1)[0] ?? nearestPos(r.pos, BEDS[d])
+      : nearestPos(r.pos, BEDS[d]);
     if (!b) return;
     return set('sleep', { kind: 'spot', at: b, spot: BENCHES[d].includes(b) ? 'bench' : 'park', verb: 'sleep' });
   }

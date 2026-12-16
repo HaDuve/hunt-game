@@ -2,9 +2,9 @@
 // ground tiles, extruded buildings, props, animated people, bubbles, fog and night light.
 // Original art: flat-shaded boxes and simple vector figures, no sprites.
 import { CITY, District, GATE_CELL } from './city';
-import { Cell, INDOOR, Pos, SCALE, roomAt } from './world';
+import { Cell, INDOOR, OPAQUE, Pos, SCALE, roomAt } from './world';
 import { Appearance } from './meta';
-import { CLUES, DURATION, MOOD_ICON, PING, blackout, revealing, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, npcInBed, runnerHidden, inChase } from './sim';
+import { CLUES, DURATION, MOOD_ICON, PING, blackout, revealing, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, npcInBed, runnerHidden, CALL, nightK as nightOf, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase } from './sim';
 
 /** Camera: `cam` (cell units) is drawn at screen (w/2, cy). `top`/`bottom` are the HUD-free band of the screen. */
 export type View = { w: number; h: number; tw: number; cam: Pos; cy: number; top: number; bottom: number };
@@ -107,6 +107,8 @@ function box(ctx: CanvasRenderingContext2D, v: View, x0: number, y0: number, x1:
 }
 
 /** Windows on a building face between ground corners a→b, `stories` high. */
+/** Set each frame: most windows go dark in a blackout (decision 102). */
+let blackoutNow = false;
 function windows(ctx: CanvasRenderingContext2D, a: { x: number; y: number }, b: { x: number; y: number }, h: number, stories: number, seed: number, night: boolean, glass: boolean, per = 2) {
   const sh = h / stories;
   for (let s = 0; s < stories; s++)
@@ -114,7 +116,7 @@ function windows(ctx: CanvasRenderingContext2D, a: { x: number; y: number }, b: 
       const u0 = (i + 0.25) / per, u1 = (i + 0.75) / per;
       const v0 = s * sh + sh * 0.3, v1 = s * sh + sh * (glass ? 0.85 : 0.75);
       const p = (u: number, vv: number) => ({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u - vv });
-      const lit = night && hash(seed, s, i) < 0.45;
+      const lit = night && hash(seed, s, i) < (blackoutNow ? 0.06 : 0.45);
       ctx.beginPath();
       ctx.moveTo(p(u0, v0).x, p(u0, v0).y);
       ctx.lineTo(p(u1, v0).x, p(u1, v0).y);
@@ -967,12 +969,175 @@ function drawGround(ctx: CanvasRenderingContext2D, v: View, d: District) {
   const S2 = toScreen(v, gcache.cam.x, gcache.cam.y);
   ctx.drawImage(gcache.c as unknown as CanvasImageSource, S2.x - v.w / 2 - GM, S2.y - gcache.cy - GM, v.w + 2 * GM, v.h + 2 * GM);
 }
+// ---------- night (decisions 99–104) ----------
+let shadeLayer: Layer | null = null;
+/** Dark over everything, with holes under every light and along every beam. Drawn at half resolution into its own layer. */
+function nightShade(ctx: CanvasRenderingContext2D, v: View, s: SimState, k: number, lights: { x: number; y: number; r: number; k: number }[], fans: { x: number; y: number }[][]) {
+  const q = 0.34, w = Math.ceil(v.w * q), h = Math.ceil(v.h * q); // soft darkness needs few pixels (decision 74)
+  const L = shadeLayer ?? (shadeLayer = makeLayer());
+  (L as { isolate?: boolean }).isolate = true;
+  if (L.width !== w || L.height !== h) { L.width = w; L.height = h; shadeSig = ''; }
+  // Battery (decision 74): with no beam in view and the camera still, last frame's darkness is still right.
+  const rc = tileToCell(s.runner.pos), rp = toScreen(v, rc.x, rc.y);
+  const sig = fans.length ? '' : [Math.round(toScreen(v, 0, 0).x), Math.round(toScreen(v, 0, 0).y), v.tw.toFixed(2), k.toFixed(2), blackout(s) ? 1 : 0, lights.length, Math.round(rp.x), Math.round(rp.y), v.w, v.h].join(',');
+  if (sig && sig === shadeSig) { ctx.drawImage(L as unknown as CanvasImageSource, 0, 0, v.w, v.h); return; }
+  shadeSig = sig;
+  const c = L.getContext('2d')!;
+  c.setTransform(q, 0, 0, q, 0, 0);
+  c.globalCompositeOperation = 'source-over';
+  c.clearRect(0, 0, v.w, v.h);
+  // Deep blue night; a blackout is nearly black.
+  c.fillStyle = blackout(s) ? `rgba(3,4,12,${0.84 * k})` : `rgba(6,10,30,${0.74 * k})`;
+  c.fillRect(0, 0, v.w, v.h);
+  c.globalCompositeOperation = 'destination-out';
+  for (const l of lights) {
+    const cc = tileToCell(l), p = toScreen(v, cc.x, cc.y), R = (l.r / SCALE) * v.tw * 0.8;
+    if (p.x < -R || p.x > v.w + R || p.y < -R * 2 || p.y > v.h + R) continue;
+    const grd = c.createRadialGradient(p.x, p.y, 0, p.x, p.y, R);
+    grd.addColorStop(0, `rgba(0,0,0,${0.95 * l.k})`); grd.addColorStop(0.55, `rgba(0,0,0,${0.6 * l.k})`); grd.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = grd;
+    // Taller than the ground pool: the light also falls on walls and people standing in it.
+    c.beginPath(); c.ellipse(p.x, p.y - R * 0.2, R, R * 0.7, 0, 0, 7); c.fill();
+  }
+  for (const f of fans) {
+    c.fillStyle = 'rgba(0,0,0,0.8)';
+    c.beginPath(); c.moveTo(f[0].x, f[0].y); for (let i = 1; i < f.length; i++) c.lineTo(f[i].x, f[i].y); c.closePath(); c.fill();
+  }
+  // You always keep a faint outline of the street around you.
+  const RR = v.tw * 0.9;
+  const g2 = c.createRadialGradient(rp.x, rp.y, 0, rp.x, rp.y, RR);
+  g2.addColorStop(0, 'rgba(0,0,0,0.35)'); g2.addColorStop(1, 'rgba(0,0,0,0)');
+  c.fillStyle = g2; c.beginPath(); c.ellipse(rp.x, rp.y, RR, RR * 0.6, 0, 0, 7); c.fill();
+  c.globalCompositeOperation = 'source-over';
+  ctx.drawImage(L as unknown as CanvasImageSource, 0, 0, v.w, v.h);
+}
+/** A flashlight beam as a fan of screen points, cut short where a wall or fence blocks it. */
+function beamFan(s: SimState, h: Hunter): { x: number; y: number }[] {
+  const g = grid(s), f = faceOf(s, h), N = 8, pts: Pos[] = [{ ...h.pos }];
+  for (let i = 0; i <= N; i++) {
+    const a = f - NIGHT.beam.half + (2 * NIGHT.beam.half * i) / N;
+    const cx = Math.cos(a), cy = Math.sin(a);
+    let d = 1;
+    for (; d < NIGHT.beam.reach; d += 1.5) {
+      const t = { x: Math.floor(h.pos.x + cx * d), y: Math.floor(h.pos.y + cy * d) };
+      if (!g.inBounds(t) || OPAQUE.has(g.cellAt(t))) break;
+    }
+    pts.push({ x: h.pos.x + cx * d, y: h.pos.y + cy * d });
+  }
+  return pts.map((p) => p); // tile space; converted per view in drawBeam / nightShade
+}
+let beamView: View | null = null;
+let lidLayer: Layer | null = null;
+let shadeSig = '';
+const fanToScreen = (v: View, f: Pos[]) => f.map((p) => { const c = tileToCell(p); return toScreen(v, c.x, c.y); });
+/** The beam itself: a cool white cone over the dark, brightest at the lamp, and a glare when it's on you. */
+function drawBeam(ctx: CanvasRenderingContext2D, v: View, s: SimState, h: Hunter, fan: Pos[], onYou: boolean, now: number) {
+  const pts = fanToScreen(v, fan), o = pts[0];
+  // Raise the lamp to hand height.
+  const lift0 = v.tw * 0.28;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const mid = pts[Math.floor(pts.length / 2)], len = Math.max(...pts.slice(1).map((p) => Math.hypot(p.x - o.x, p.y - o.y)), 1);
+  const grd = ctx.createRadialGradient(o.x, o.y - lift0, 0, o.x, o.y - lift0, len * 1.05);
+  grd.addColorStop(0, 'rgba(240,248,255,0.85)'); grd.addColorStop(0.3, 'rgba(220,235,255,0.42)'); grd.addColorStop(0.8, 'rgba(205,225,255,0.16)'); grd.addColorStop(1, 'rgba(200,220,255,0)');
+  ctx.fillStyle = grd;
+  ctx.beginPath(); ctx.moveTo(o.x, o.y - lift0); for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y); ctx.closePath(); ctx.fill();
+  // Crisp edges, so the cone reads as a beam and you can judge where it ends.
+  ctx.strokeStyle = 'rgba(230,240,255,0.28)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(o.x, o.y - lift0); ctx.lineTo(pts[1].x, pts[1].y); ctx.moveTo(o.x, o.y - lift0); ctx.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y); ctx.stroke();
+  // Where it lands: a bright oval on the ground.
+  const hx = o.x + (mid.x - o.x) * 0.72, hy = o.y + (mid.y - o.y) * 0.72, HR = Math.max(10, len * 0.22);
+  const hs = ctx.createRadialGradient(hx, hy, 0, hx, hy, HR);
+  hs.addColorStop(0, 'rgba(255,255,245,0.45)'); hs.addColorStop(1, 'rgba(255,255,245,0)');
+  ctx.fillStyle = hs; ctx.beginPath(); ctx.ellipse(hx, hy, HR, HR * 0.55, 0, 0, 7); ctx.fill();
+  // The lamp.
+  ctx.fillStyle = 'rgba(255,255,240,0.95)'; ctx.beginPath(); ctx.arc(o.x, o.y - lift0, v.tw * 0.03, 0, 7); ctx.fill();
+  if (onYou) {
+    // Glare: it's pointed straight at you.
+    const R = v.tw * (0.45 + 0.08 * Math.sin(now / 90));
+    const gl = ctx.createRadialGradient(o.x, o.y - lift0, 0, o.x, o.y - lift0, R);
+    gl.addColorStop(0, 'rgba(255,255,255,0.9)'); gl.addColorStop(0.25, 'rgba(255,250,220,0.35)'); gl.addColorStop(1, 'rgba(255,250,220,0)');
+    ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(o.x, o.y - lift0, R, 0, 7); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(o.x - R * 1.6, o.y - lift0); ctx.lineTo(o.x + R * 1.6, o.y - lift0); ctx.stroke();
+  }
+  ctx.restore();
+  void s; void beamView;
+}
+/** Cells whose things you can't see from inside a dumpster unless they're in the slit: props, interactables. */
+const LID_HIDES = new Set<Cell>(['b', 'B', 'F', 'C', 'W', 'S', 'V', 'T', 'N', 'K']);
+/** The view from under a dumpster lid: a narrow cone toward the street that slowly drifts ±35°. */
+function lidView(s: SimState, now: number) {
+  const g = grid(s), r = s.runner, c = { x: Math.floor(r.pos.x / SCALE), y: Math.floor(r.pos.y / SCALE) };
+  // It faces the open street next to it.
+  let base = Math.PI / 4;
+  for (const [dx, dy] of [[0, 1], [1, 0], [-1, 0], [0, -1]]) if (g.rows[c.y + dy]?.[c.x + dx] === '.') { base = Math.atan2(dy, dx); break; }
+  const face = base + 0.61 * Math.sin(now / 2600), half = 0.42, reach = 22;
+  const has = (p: Pos) => {
+    const dx = p.x - r.pos.x, dy = p.y - r.pos.y, d = Math.hypot(dx, dy);
+    if (d < 2) return true;
+    if (d > reach) return false;
+    let a = Math.atan2(dy, dx) - face; a = Math.atan2(Math.sin(a), Math.cos(a));
+    return Math.abs(a) <= half && g.lineOfSight(r.pos, p);
+  };
+  let fanTiles: Pos[] | null = null;
+  const fanOf = () => {
+    if (fanTiles) return fanTiles;
+    const fan: Pos[] = [{ ...r.pos }];
+    for (let i = 0; i <= 10; i++) {
+      const a = face - half + (2 * half * i) / 10, cx = Math.cos(a), cy = Math.sin(a);
+      let d = 1;
+      for (; d < reach; d += 1) { const t = { x: Math.floor(r.pos.x + cx * d), y: Math.floor(r.pos.y + cy * d) }; if (!g.inBounds(t) || OPAQUE.has(g.cellAt(t))) break; }
+      fan.push({ x: r.pos.x + cx * d, y: r.pos.y + cy * d });
+    }
+    return (fanTiles = fan);
+  };
+  const draw = (ctx: CanvasRenderingContext2D, v: View) => {
+    const pts = fanToScreen(v, fanOf());
+    // Grey wash over everything outside the slit: the map stays readable, nothing alive shows.
+    const q = 0.5, w = Math.ceil(v.w * q), hh = Math.ceil(v.h * q);
+    const L = lidLayer ?? (lidLayer = makeLayer());
+    (L as { isolate?: boolean }).isolate = true;
+    if (L.width !== w || L.height !== hh) { L.width = w; L.height = hh; }
+    const c = L.getContext('2d')!;
+    c.setTransform(q, 0, 0, q, 0, 0);
+    c.globalCompositeOperation = 'source-over';
+    c.clearRect(0, 0, v.w, v.h);
+    // Grey and still: buildings and streets stay readable, washed of colour; nothing alive shows.
+    c.fillStyle = 'rgba(58,60,68,0.62)'; c.fillRect(0, 0, v.w, v.h);
+    c.globalCompositeOperation = 'destination-out';
+    c.fillStyle = '#000';
+    c.beginPath(); c.moveTo(pts[0].x, pts[0].y); for (let i = 1; i < pts.length; i++) c.lineTo(pts[i].x, pts[i].y); c.closePath(); c.fill();
+    c.globalCompositeOperation = 'source-over';
+    ctx.save();
+    ctx.drawImage(L as unknown as CanvasImageSource, 0, 0, v.w, v.h);
+    // The slit's edges: the dumpster lid's rim.
+    ctx.strokeStyle = 'rgba(255,240,200,0.35)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y); ctx.lineTo(pts[1].x, pts[1].y); ctx.moveTo(pts[0].x, pts[0].y); ctx.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y); ctx.stroke();
+    // Footsteps you can only hear: a faint red pulse at the edge of the slit, toward each hunter within 12 tiles.
+    const o = pts[0];
+    for (const h of huntersHere(s)) {
+      const d = Math.hypot(h.pos.x - r.pos.x, h.pos.y - r.pos.y);
+      if (d > 12 || has(h.pos)) continue;
+      const hc = tileToCell(h.pos), hp = toScreen(v, hc.x, hc.y);
+      const ang = Math.atan2(hp.y - o.y, hp.x - o.x), R = v.tw * 0.9, k = (performance.now() / 700 + h.id * 0.3) % 1;
+      const px = o.x + Math.cos(ang) * R, py = o.y + Math.sin(ang) * R * 0.6;
+      ctx.strokeStyle = `rgba(255,70,70,${(1 - k) * (1 - d / 14) * 0.9})`; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(px, py, 6 + k * 16, ang - 0.9, ang + 0.9); ctx.stroke();
+    }
+    ctx.restore();
+  };
+  return { has, draw, fan: (v: View) => fanToScreen(v, fanOf()) };
+}
 /** `waypoints`: where you just sent the hero (tile units); buildings open up around them as they do around you. */
 export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, now: number, dtMs: number, bubbles: Bubble[], target: Pos | null = null, spot: Pos | null = null, waypoints: Pos[] = []) {
   const d = CITY[s.d], g = grid(s);
-  const hr = (s.t / 60) % 24;
-  const nightK = hr >= 21 || hr < 5 ? 1 : hr >= 19 ? (hr - 19) / 2 : hr < 7 ? (7 - hr) / 2 : 0;
+  const nightK = nightOf(s.t);
   const night = nightK > 0.5;
+  blackoutNow = blackout(s);
+  // Hiding in a dumpster (decision 104): only a slit of view from under the lid; the rest is a grey, still map.
+  const lid = s.runner.hiding && !s.travel ? lidView(s, now) : null;
+  const inLid = (p: Pos) => !lid || lid.has(p);
   ctx.fillStyle = '#1b1f27';
   ctx.fillRect(0, 0, v.w, v.h);
   const vis = g.fov(s.runner.pos);
@@ -997,28 +1162,31 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     for (let x = Math.max(0, k - g.CH + 1); x <= Math.min(g.CW - 1, k); x++) {
       const y = k - x;
       if (!inView(x, y)) continue;
-      cellSprites(ctx, v, d, x, y, g.rows[y][x] as Cell, night, now, sprites);
+      const t = g.rows[y][x] as Cell;
+      if (lid && LID_HIDES.has(t) && !lid.has({ x: (x + 0.5) * SCALE, y: (y + 0.5) * SCALE })) continue;
+      cellSprites(ctx, v, d, x, y, t, night, now, sprites);
     }
-  // Street lamps light pools on the ground (buildings drawn later cover them properly).
-  if (nightK > 0) {
+  // Lamps, lit doorways and phone booths throw pools of light on the ground (the same sources the rules use, decision 99).
+  const lights = nightK > 0 && !blackoutNow ? districtLight(s.d).sources : [];
+  if (lights.length) {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    for (let y = 0; y < g.CH; y += 4)
-      for (let x = 0; x < g.CW; x += 4) {
-        if ((x + y) % 8 !== 0 || !inView(x, y)) continue;
-        const p = toScreen(v, x + 0.15, y + 0.15);
-        const R = v.tw * 0.9;
-        const grd = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, R);
-        grd.addColorStop(0, `rgba(255,200,110,${0.5 * nightK})`);
-        grd.addColorStop(1, 'rgba(255,200,110,0)');
-        ctx.fillStyle = grd;
-        ctx.beginPath(); ctx.ellipse(p.x, p.y, R, R / 2, 0, 0, 7); ctx.fill();
-      }
+    for (const l of lights) {
+      const c = tileToCell(l), p = toScreen(v, c.x, c.y), R = (l.r / SCALE) * v.tw * 0.75;
+      if (p.x < -R || p.x > v.w + R || p.y < -R || p.y > v.h + R) continue;
+      const col = l.kind === 'lamp' ? '255,196,110' : l.kind === 'door' ? '255,170,80' : '170,220,255';
+      const grd = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, R);
+      grd.addColorStop(0, `rgba(${col},${0.5 * l.k * nightK})`);
+      grd.addColorStop(0.55, `rgba(${col},${0.2 * l.k * nightK})`);
+      grd.addColorStop(1, `rgba(${col},0)`);
+      ctx.fillStyle = grd;
+      ctx.beginPath(); ctx.ellipse(p.x, p.y, R, R / 2, 0, 0, 7); ctx.fill();
+    }
     ctx.restore();
   }
   // Rumoured clue areas, path preview, fog on the ground.
   for (const c of s.clues) {
-    if (c.d !== s.d) continue;
+    if (c.d !== s.d || lid) continue;
     const cc = tileToCell(c.hint), p = toScreen(v, cc.x, cc.y);
     const R = c.r / SCALE;
     // A shard's signal: a cyan search area with a radar sweep turning inside it.
@@ -1042,7 +1210,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   }
   // The last ping: a red circle where hunters think you are.
   const pg = s.ping.last;
-  if (pg && pg.d === s.d && s.t - pg.t < PING.shown) {
+  if (pg && pg.d === s.d && s.t - pg.t < PING.shown && !lid) {
     const cc = tileToCell(pg.at), p = toScreen(v, cc.x, cc.y);
     const R = pg.r / SCALE, fade = 1 - (s.t - pg.t) / PING.shown;
     ctx.save();
@@ -1076,11 +1244,11 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   // People.
   const scale = v.tw / 64;
   const exitShown = r.clues >= CLUES && s.exit.d === s.d;
-  for (const c of s.clues) if (c.d === s.d && seen(c.at)) {
+  for (const c of s.clues) if (c.d === s.d && seen(c.at) && inLid(c.at)) {
     const cc = tileToCell(c.at);
     sprites.push({ depth: cc.x + cc.y, draw: () => deadDrop(ctx, toScreen(v, cc.x, cc.y), scale, now, hash(c.at.x, c.at.y, 5)) });
   }
-  if (exitShown) {
+  if (exitShown && inLid(s.exit.at)) {
     const cc = tileToCell(s.exit.at);
     sprites.push({ depth: cc.x + cc.y, draw: () => { const p = toScreen(v, cc.x, cc.y); badge(ctx, p.x, p.y - 16 * scale, exitOpen(s) ? '🚪' : '🔒', 13 * scale, exitOpen(s) ? '#3ddc84' : '#ffb02e'); } });
   }
@@ -1088,7 +1256,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   drawnNpcs.length = 0;
   const stillInView = new Set<string>();
   // A friend's car, parked where you're both walking to (lift).
-  if (s.escort?.lift !== undefined) {
+  if (s.escort?.lift !== undefined && !lid) {
     const cc = tileToCell(s.escort.at), host = s.escort.npc !== null ? s.npcs[s.escort.npc] : null;
     sprites.push({ depth: cc.x + cc.y + 0.2, draw: () => {
       parkedCar(ctx, v, cc.x - 0.36, cc.y - 0.2, CAR_PAINT[hash(host?.id ?? 0, s.d, 7) % CAR_PAINT.length], now);
@@ -1103,7 +1271,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   for (const n of s.npcs) {
     if (s.stay?.npc === n.id) continue;
     if (npcInBed(s, n)) continue; // gone in for the night
-    if (!seen(n.pos)) continue;
+    if (!seen(n.pos) || !inLid(n.pos)) continue;
     // Indoors, people only show (and can be tapped) once the roof is off: near you, or in your room (decision 73).
     if (INDOOR.has(g.cellAt(n.pos)) && Math.hypot(n.pos.x - r.pos.x, n.pos.y - r.pos.y) >= 24) continue;
     const vk = `${s.d}:${n.id}`;
@@ -1124,8 +1292,26 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     });
   }
   for (const k of [...inViewSince.keys()]) if (!stillInView.has(k)) inViewSince.delete(k);
+  // A local about to call you in (decision 103): a phone over their head and a ring running out.
+  const cw = s.callWarn;
+  if (cw && cw.d === s.d && s.npcs[cw.npc] && seen(s.npcs[cw.npc].pos) && inLid(s.npcs[cw.npc].pos)) {
+    const n = s.npcs[cw.npc], left = Math.max(0, Math.min(1, (cw.until - s.t) / CALL.warn));
+    overlays.push(() => {
+      const a = anims.get(`n${s.d}:${n.id}`) ?? n.pos, cc = tileToCell(a), p = toScreen(v, cc.x, cc.y);
+      const R = 11 * scale, y = p.y - 58 * scale, pulse = 1 + 0.08 * Math.sin(now / 80);
+      ctx.save();
+      ctx.fillStyle = 'rgba(20,10,14,0.85)'; ctx.beginPath(); ctx.arc(p.x, y, R * pulse, 0, 7); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 3 * scale; ctx.beginPath(); ctx.arc(p.x, y, R, 0, 7); ctx.stroke();
+      ctx.strokeStyle = left < 0.35 ? '#ff3b3b' : '#ffb02e'; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.arc(p.x, y, R, -Math.PI / 2, -Math.PI / 2 + left * Math.PI * 2); ctx.stroke();
+      ctx.font = `${Math.round(11 * scale)}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff';
+      ctx.fillText('📞', p.x, y + 1);
+      ctx.restore();
+    });
+  }
   const rev = revealing(s);
   for (const h of huntersHere(s)) {
+    if (!inLid(h.pos)) continue;
     if (!seen(h.pos) && rev) {
       // 📡 joker: hunters out of sight show as red ghosts.
       const cc = tileToCell(h.pos);
@@ -1190,12 +1376,12 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   sprites.sort((a, b) => a.depth - b.depth);
   for (const sp of sprites) sp.draw();
 
-  // Night: tint, then lamp and window glow.
-  if (nightK > 0) {
-    ctx.fillStyle = `rgba(14,22,60,${0.45 * Math.min(1, nightK)})`;
-    ctx.fillRect(0, 0, v.w, v.h);
-  }
-  if (blackout(s)) { ctx.fillStyle = 'rgba(4,6,18,0.45)'; ctx.fillRect(0, 0, v.w, v.h); }
+  // Night: darkness everywhere except under the lights and in flashlight beams (decisions 99, 100).
+  const beams = nightK > 0 ? huntersHere(s).filter((h) => torchOn(s, h) && (seen(h.pos) || Math.hypot(h.pos.x - r.pos.x, h.pos.y - r.pos.y) < 70)).map((h) => ({ h, fan: beamFan(s, h) })) : [];
+  if (nightK > 0) nightShade(ctx, v, s, nightK, lights, [...beams.map((b) => fanToScreen(v, b.fan)), ...(lid ? [lid.fan(v)] : [])]);
+  else if (blackoutNow) { ctx.fillStyle = 'rgba(4,6,18,0.45)'; ctx.fillRect(0, 0, v.w, v.h); }
+  for (const b of beams) drawBeam(ctx, v, s, b.h, b.fan, inBeam(s, b.h, r.pos) && !runnerHidden(s), now);
+  if (lid) lid.draw(ctx, v);
   // Vision: the world beyond what you can see fades into dusk.
   if (!s.travel) {
     const c = tileToCell(s.runner.pos), p = toScreen(v, c.x, c.y);
@@ -1245,13 +1431,13 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   for (const b of bubbles) {
     if (now > b.until) continue;
     const who = b.who.kind === 'npc' ? s.npcs[b.who.id] : s.hunters.find((h) => h.id === b.who.id && h.district === s.d);
-    if (!who || !seen(who.pos)) continue;
+    if (!who || !seen(who.pos) || !inLid(who.pos)) continue;
     const a = anims.get(b.who.kind === 'npc' ? `n${s.d}:${b.who.id}` : `h${b.who.id}`) ?? who.pos;
     const cc = tileToCell(a), p = toScreen(v, cc.x, cc.y);
     bubble(ctx, p.x, p.y - 36 * scale, b.say, Math.max(0.85, scale), Math.min(1, (b.until - now) / 400));
   }
   // Edge arrows: things that matter but are off screen (hunters after you, rumoured clues, the exit).
-  if (!s.travel) {
+  if (!s.travel && !lid) {
     const marks: { p: Pos; icon: string; col: string }[] = [];
     if (pg && pg.d === s.d && s.t - pg.t < PING.shown) marks.push({ p: pg.at, icon: '📡', col: '#ff5a4f' });
     if (rev) for (const h of huntersHere(s)) if (!seen(h.pos)) marks.push({ p: h.pos, icon: '🛡️', col: '#ff5a4f' });

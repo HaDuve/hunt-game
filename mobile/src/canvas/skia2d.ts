@@ -11,6 +11,8 @@ const FILL = 0, STROKE = 1;
 const CAP = { butt: 0, round: 1, square: 2 } as const;
 const JOIN = { miter: 0, round: 1, bevel: 2 } as const;
 const BLEND_SRC_OVER = 3, BLEND_PLUS = 12;
+/** Canvas composite operations the renderer uses, as Skia blend modes. */
+const BLEND: Record<string, number> = { 'source-over': 3, 'destination-out': 8, 'destination-in': 6, 'source-atop': 9, lighter: 12, screen: 14, multiply: 24 };
 const TILE_CLAMP = 0;
 const FONT_WEIGHT: Record<string, number> = { normal: 400, bold: 700 };
 
@@ -179,7 +181,7 @@ export class Skia2D {
       paint.setAlphaf(this.st.globalAlpha);
       paint.setShader(S.Shader.MakeTwoPointConicalGradient(S.Point(x0, y0), r0, S.Point(x1, y1), r1, stops.map((x) => S.Color(x[1])), stops.map((x) => x[0]), TILE_CLAMP as never));
     }
-    paint.setBlendMode((this.st.composite === 'lighter' ? BLEND_PLUS : BLEND_SRC_OVER) as never);
+    paint.setBlendMode((BLEND[this.st.composite] ?? BLEND_SRC_OVER) as never);
     const sh = this.st.shadowBlur > 0 || this.st.shadowOffsetX || this.st.shadowOffsetY;
     paint.setImageFilter(sh && this.alphaOf(this.st.shadowColor) > 0
       ? S.ImageFilter.MakeDropShadow(this.st.shadowOffsetX, this.st.shadowOffsetY, this.st.shadowBlur / 2, this.st.shadowBlur / 2, S.Color(this.st.shadowColor), null)
@@ -251,7 +253,9 @@ export class Skia2D {
     c.save();
     c.translate(dx, dy);
     if (dw !== undefined && dh !== undefined) c.scale(dw / l.cssW, dh / l.cssH);
-    if (this.st.globalAlpha < 1) { const lp = this.env.Skia.Paint(); lp.setAlphaf(this.st.globalAlpha); c.saveLayer(lp); c.drawPicture(pic); c.restore(); }
+    // A layer drawn with erasing blends (the night's light mask) must be flattened on its own first, or its
+    // 'destination-out' would punch through the main canvas instead of the layer.
+    if (this.st.globalAlpha < 1 || (l as { isolate?: boolean }).isolate) { const lp = this.env.Skia.Paint(); lp.setAlphaf(this.st.globalAlpha); c.saveLayer(lp); c.drawPicture(pic); c.restore(); }
     else c.drawPicture(pic);
     c.restore();
   }

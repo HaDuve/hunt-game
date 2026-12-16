@@ -7,7 +7,7 @@ import { Cell, Pos, SCALE, centre, dist, roomAt } from './world';
 import {
   CLUES, LETHAL, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, EXIT_AT, TRAVEL_MIN, VERB_LABEL,
   Action, Need, NpcVerb, SimState, SpotOption,
-  dayOf, handSize, JOKER_INFO, Joker, PING, TIERS, pickJoker, useJoker, cancel, clock, cluesIn, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, queue, spotsNear, tick,
+  dayOf, handSize, JOKER_INFO, Joker, PING, TIERS, LIGHT_LABEL, lightLevel, nightK, torchOn, pickJoker, useJoker, cancel, clock, cluesIn, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, queue, spotsNear, tick,
   inChase, outfitKnown,
 } from './sim';
 import { debrief, esc, mainCause, playIntro } from './story';
@@ -64,6 +64,7 @@ app.innerHTML = `
     <div class="glass bar2">
       <div class="me" id="me"></div>
       <div class="needs" id="needs"></div>
+      <div class="lightchip" id="lightchip"></div>
     </div>
   </header>
   <div id="toasts" class="toasts"></div>
@@ -189,6 +190,10 @@ function renderHud() {
   put($('me'), 'innerHTML', `<div class="avatar ${r.look}">${LOOK[r.look][0]}</div><small>${LOOK[r.look][1].replace(' (stands out!)', '')}</small>`);
   $('me').classList.toggle('hot', outfitKnown(s));
   $('me').title = outfitKnown(s) ? 'Hunters know this outfit' : 'Hunters don\'t know this outfit';
+  // Night only: how lit you are (decision 99).
+  const lv = nightK(s.t) > 0.25 && !s.travel && !r.hiding && !s.stay ? lightLevel(s) : null;
+  put($('lightchip'), 'innerHTML', lv ? `<span>${({ dark: '🌑', shadow: '🌘', lit: '💡', spotlit: '🔦' } as const)[lv]}</span><b>${LIGHT_LABEL[lv]}</b>` : '');
+  $('lightchip').className = `lightchip${lv ? ` on ${lv}` : ''}`;
 
   // What you're doing right now (tap ✕ to stop).
   const a = r.queue[0];
@@ -982,11 +987,14 @@ const TIPS: Record<string, Tip> = {
   ping: { icon: '📡', title: 'Ping incoming', text: `Every ${PING.every / 60}h, sooner when you're wanted, the corp traces your signal and the nearest two hunters come to search. Get clear, get under a roof where the trace is vaguer, or plant a 🎭 decoy.` },
   joker: { icon: '🃏', title: 'Jokers', text: 'One-shot tricks from your old crew. Play one when it counts: a new one comes with every shard you recover.' },
   clue: { icon: '💾', title: 'Dead drop', text: `A key shard your crew stashed. Recover all ${CLUES} and the key decrypts: you'll know where the backdoor is.` },
-  exit: { icon: '🚪', title: 'The backdoor', text: `Your way out of the city. It opens at ${EXIT_AT}. Be here then.` },};
+  exit: { icon: '🚪', title: 'The backdoor', text: `Your way out of the city. It opens at ${EXIT_AT}. Be here then.` },
+  dark: { icon: '🌑', title: 'The dark', text: 'Out of the streetlights a hunter has to come closer to make you out. Keep to the dark; cross the light quickly.' },
+  torch: { icon: '🔦', title: 'Flashlight', text: 'Some hunters carry one tonight. In the beam the dark hides nothing. They shine it where they lost you, into dumpsters and across a pinged block.' },
+  lid: { icon: '🗑️', title: 'Under the lid', text: 'You see a slit of street, nothing more. Footsteps nearby show as red ripples at its edge. Tap anywhere to climb out.' },};
 const CELL_TIP: Partial<Record<Cell, string>> = { P: 'park', B: 'bench', b: 'bin', F: 'fountain', C: 'cafe', i: 'shop', c: 'cafeIn', l: 'laundry', y: 'library', z: 'shelter', f: 'fence', T: 'phone', N: 'board', K: 'clothes', G: 'gate', S: 'subway', V: 'van' };
 /** Tip priority: 1 what can end your run, 2 what keeps you alive, 3 tricks and shortcuts. */
 const TIP_TIER: Record<string, 1 | 2 | 3> = {
-  you: 1, hunter: 1, npc: 1, ping: 1, joker: 2, rumour: 1, clue: 1, exit: 1,
+  you: 1, hunter: 1, npc: 1, ping: 1, joker: 2, rumour: 1, clue: 1, exit: 1, dark: 1, torch: 1, lid: 1,
   fountain: 2, bin: 2, bench: 2, park: 2, shop: 2, cafe: 2, cafeIn: 2, laundry: 2, library: 2, shelter: 2,
   door: 3, fence: 3, gate: 3, subway: 3, van: 3, phone: 3, board: 3, clothes: 3,
 };
@@ -1017,6 +1025,9 @@ function findTip(): { key: string; at: () => Pos } | null {
   };
   const visible = (p: Pos) => vis.has(g.key({ x: Math.round(p.x), y: Math.round(p.y) })) && onScreen(p);
   if (want('ping') && s.ping.warned) return { key: 'ping', at: () => s.runner.pos };
+  if (want('lid') && r.hiding && !s.travel) return { key: 'lid', at: () => s.runner.pos };
+  if (want('torch')) { const h = huntersHere(s).find((x) => torchOn(s, x) && visible(x.pos)); if (h) return { key: 'torch', at: () => h.pos }; }
+  if (want('dark') && nightK(s.t) > 0.6 && !r.hiding && !r.sleep && !s.travel && !s.stay) return { key: 'dark', at: () => s.runner.pos };
   if (want('joker') && s.jokers.length && s.t > s.ping.next - 200) return { key: 'joker', at: () => s.runner.pos };
   if (want('hunter')) { const h = huntersHere(s).find((x) => visible(x.pos)); if (h) return { key: 'hunter', at: () => h.pos }; }
   if (want('clue')) { const c = s.clues.find((x) => x.d === s.d && visible(x.at)); if (c) return { key: 'clue', at: () => c.at }; }
@@ -1183,6 +1194,7 @@ function director(now: number) {
   const p: Prev = { d: s.travel ? -1 : s.d, day, clues: s.runner.clues, wanted: s.wanted, ping: s.ping.last?.t ?? 0, log: s.log.length, chase: chasing, tick: prev?.tick ?? 0, heart: prev?.heart ?? 0 };
   movementSound(now);
   if (!cine && !s.result) sfx.music(musicFor(), s.wanted);
+  nightCues();
   if (!prev) { prev = p; return; }
   const o = prev;
   // Chase music: a driving bass while anyone chases you, faster per wanted star.
@@ -1305,6 +1317,21 @@ view.cam = tileToCell(s.runner.pos);
 (window as unknown as { __game: unknown }).__game = {
   get s() { return s; }, view, toScreen, tileToCell, grid: () => grid(s),
   get music() { return sfx.musicState(); }, get tip() { return tip?.key ?? null; }, skipTips: () => { tipsOff = true; tip = null; },
+  deploy, set speed(v: number) { speed = v; },
 };
 requestAnimationFrame(loop);
 void dist;
+
+// Night sounds (decisions 100, 103): a click when a hunter you can see switches a flashlight on, a sting when a local is about to call.
+let torchesOn = new Set<number>(), warned: unknown = null;
+function nightCues() {
+  const r = s.runner;
+  if (s.callWarn && s.callWarn !== warned) { warned = s.callWarn; sfx.warnSting(); sfx.buzz([30, 40, 30]); }
+  if (!s.callWarn) warned = null;
+  const g = grid(s), on = new Set<number>();
+  for (const h of huntersHere(s)) if (torchOn(s, h)) {
+    on.add(h.id);
+    if (!torchesOn.has(h.id) && !s.travel && g.lineOfSight(r.pos, h.pos) && dist(h.pos, r.pos) < 40) sfx.torchClick(1 - dist(h.pos, r.pos) / 60);
+  }
+  torchesOn = on;
+}

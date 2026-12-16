@@ -1,6 +1,6 @@
 import { debrief } from './story';
 import { describe, expect, it } from 'vitest';
-import { PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, inChase, CHASE_RUN, outfitKnown, OUTFIT } from './sim';
+import { PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT } from './sim';
 import { VIEW, centre, dist } from './world';
 import { CITY, GATE_CELL } from './city';
 const spots = (t: Parameters<typeof CITY[0]['grid']['spots']>[0]) => CITY[0].grid.spots(t);
@@ -549,5 +549,149 @@ describe('safehouse night (playtest bug: pinged in a daytime safehouse, no reset
     expect(s.t - since).toBeGreaterThanOrEqual(4 * 60);
     for (const v of Object.values(s.runner.needs)) expect(v).toBeGreaterThan(99);
     expect(s.log.some((l) => l.kind === 'couch')).toBe(true); // the full reset happened
+  });
+});
+
+describe('night: light and dark (decision 99)', () => {
+  it('lamps light their corner, the middle of a block stays dark, and daytime is all light', () => {
+    const s = newSim(3);
+    calm(s);
+    const L = districtLight(s.d), g = CITY[s.d].grid;
+    const lamp = L.sources.find((l) => l.kind === 'lamp')!;
+    expect(lamp).toBeTruthy();
+    expect(L.map[Math.floor(lamp.y) * g.W + Math.floor(lamp.x)]).toBeGreaterThan(0.85);
+    // Somewhere walkable at least 3 lamp radii from every source is pitch dark.
+    const darkTile = g.FLOOR.find((p) => L.sources.every((l) => Math.hypot(p.x - l.x, p.y - l.y) > l.r + 1))!;
+    expect(darkTile).toBeTruthy();
+    expect(L.map[darkTile.y * g.W + darkTile.x]).toBe(0);
+    s.t = START + 4 * 60; // noon
+    expect(ambientLight(s, darkTile)).toBe(1);
+    s.t = START + 15 * 60; // 23:00
+    expect(nightK(s.t)).toBe(1);
+    expect(ambientLight(s, darkTile)).toBe(0);
+    expect(lightLevel(s, darkTile)).toBe('dark');
+    expect(lightLevel(s, { x: lamp.x, y: lamp.y })).toBe('spotlit');
+    s.t = START + 12 * 60; // 20:00: half night
+    expect(ambientLight(s, darkTile)).toBeCloseTo(0.5, 1);
+  });
+
+  it('darkness shrinks how close a hunter must be to notice you, to 55% at full night', () => {
+    expect(lightRange(1)).toBe(1);
+    expect(lightRange(0)).toBeCloseTo(NIGHT.darkRange);
+  });
+
+  it('a blackout at night puts every lamp out; by day it changes nothing', () => {
+    const s = newSim(3);
+    calm(s);
+    const lamp = districtLight(s.d).sources.find((l) => l.kind === 'lamp')!;
+    s.t = START + 15 * 60;
+    expect(ambientLight(s, lamp)).toBeGreaterThan(0.85);
+    s.jokers = ['blackout'];
+    playJoker(s, 0);
+    expect(ambientLight(s, lamp)).toBe(0);
+    s.t = START + 4 * 60; s.blackoutUntil = s.t + 30;
+    expect(ambientLight(s, lamp)).toBe(1);
+  });
+});
+
+describe('night: flashlights and sweeps (decisions 100, 101)', () => {
+  const night = (seed: number) => {
+    const s = newSim(seed);
+    s.t = START + 14 * 60 - 1; // 21:59
+    run(s, 2);
+    return s;
+  };
+  it('each night about half the hunters get a flashlight, rolled again the next night', () => {
+    let carry = 0, total = 0;
+    for (let seed = 1; seed <= 40; seed++) { const s = night(seed); carry += s.hunters.filter((h) => h.torch).length; total += s.hunters.length; }
+    expect(carry / total).toBeGreaterThan(0.35);
+    expect(carry / total).toBeLessThan(0.65);
+    const s = night(5), first = s.torchNight;
+    s.t += 24 * 60; run(s, 1);
+    expect(s.torchNight).toBe(first + 1);
+  });
+  it('a flashlight goes on when the hunter loses you in a chase, and the beam lights you fully in the dark', () => {
+    const s = night(9);
+    calm(s);
+    const g = grid(s);
+    const h = { ...newSim(9).hunters[0], district: s.d, torch: true, torchUntil: 0 };
+    s.hunters = [h];
+    h.pos = g.nearestWalkable({ x: s.runner.pos.x + 12, y: s.runner.pos.y });
+    h.mode = 'chase'; h.target = { ...s.runner.pos }; h.chaseUntil = s.t + 30; h.giveUpAt = s.t + 30;
+    s.runner.hiding = true; // out of view
+    run(s, 0.5);
+    expect(torchOn(s, h)).toBe(true);
+    // Point it straight at a dark tile in the open: that tile now counts as fully lit.
+    s.runner.hiding = false;
+    h.heading = Math.atan2(s.runner.pos.y - h.pos.y, s.runner.pos.x - h.pos.x) - (faceOf(s, h) - (h.heading ?? 0));
+    if (g.lineOfSight(h.pos, s.runner.pos)) {
+      expect(inBeam(s, h, s.runner.pos)).toBe(true);
+      expect(lightAt(s, s.runner.pos)).toBe(1);
+    }
+  });
+  it('searching hunters sweep wide (about ±50°), patrols only a little', () => {
+    const s = night(2), h = s.hunters[0];
+    h.heading = 0; h.path = [];
+    h.mode = 'investigate';
+    let lo = 0, hi = 0;
+    for (let i = 0; i < 40; i++) { s.t += 1; const f = faceOf(s, h); lo = Math.min(lo, f); hi = Math.max(hi, f); }
+    expect(hi).toBeGreaterThan(0.8); expect(lo).toBeLessThan(-0.8);
+    h.mode = 'patrol'; h.path = [{ ...h.pos }];
+    lo = 0; hi = 0;
+    for (let i = 0; i < 40; i++) { s.t += 1; const f = faceOf(s, h); lo = Math.min(lo, f); hi = Math.max(hi, f); }
+    expect(hi).toBeLessThan(0.2);
+  });
+  it('no flashlights by day', () => {
+    const s = newSim(4), h = s.hunters[0];
+    h.torch = true; h.torchUntil = s.t + 100;
+    expect(torchOn(s, h)).toBe(false);
+  });
+});
+
+describe('locals calling the corp: warning first (decision 103)', () => {
+  const setup = () => {
+    const s = newSim(21);
+    calm(s);
+    const g = CITY[0].grid;
+    s.t = START + 4 * 60;
+    const n = s.npcs[2];
+    n.pos = g.nearestWalkable({ x: s.runner.pos.x + 5, y: s.runner.pos.y }); n.path = [];
+    n.hostileUntil = s.t + 600;
+    s.npcs.forEach((o) => { if (o !== n) o.pos = { x: 1, y: 1 }; });
+    return { s, n, g };
+  };
+  it('a hostile local warns you, and calls once the warning runs out', () => {
+    const { s, n } = setup();
+    if (!grid(s).lineOfSight(n.pos, s.runner.pos)) return;
+    run(s, 1);
+    expect(s.callWarn?.npc).toBe(n.id);
+    expect(n.memory).not.toBeNull();
+    expect(s.toasts.some((t) => t.say?.includes('What are you doing'))).toBe(true);
+    run(s, CALL.warn);
+    expect(s.callWarn).toBeNull();
+    expect(s.log.some((l) => l.kind === 'called')).toBe(true);
+    expect(CALL.warn).toBe(2.5 * MIN_PER_SEC);
+  });
+  it('getting away in time stops the call', () => {
+    const { s, n, g } = setup();
+    if (!g.lineOfSight(n.pos, s.runner.pos)) return;
+    run(s, 1);
+    expect(s.callWarn).not.toBeNull();
+    s.runner.pos = g.nearestWalkable({ x: n.pos.x + 30, y: n.pos.y + 30 }); s.runner.path = [];
+    run(s, 1);
+    expect(s.callWarn).toBeNull();
+    run(s, CALL.warn);
+    expect(s.log.some((l) => l.kind === 'called')).toBe(false);
+  });
+  it('one call per district per real minute at 1×', () => {
+    const { s, n } = setup();
+    if (!grid(s).lineOfSight(n.pos, s.runner.pos)) return;
+    run(s, CALL.warn + 2);
+    expect(s.log.filter((l) => l.kind === 'called').length).toBe(1);
+    n.calledAt = -1e9; // even the same local, or another, can't call again inside the cooldown
+    run(s, 60);
+    expect(s.callWarn).toBeNull();
+    expect(s.log.filter((l) => l.kind === 'called').length).toBe(1);
+    expect(CALL.cooldown).toBe(60 * MIN_PER_SEC);
   });
 });
