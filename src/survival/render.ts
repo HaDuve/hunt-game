@@ -4,7 +4,7 @@
 import { CITY, District, GATE_CELL } from './city';
 import { Cell, INDOOR, Pos, SCALE, roomAt } from './world';
 import { Appearance } from './meta';
-import { CLUES, DURATION, MOOD_ICON, PING, blackout, revealing, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, runnerHidden } from './sim';
+import { CLUES, DURATION, MOOD_ICON, PING, blackout, revealing, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, npcInBed, runnerHidden } from './sim';
 
 /** Camera: `cam` (cell units) is drawn at screen (w/2, cy). `top`/`bottom` are the HUD-free band of the screen. */
 export type View = { w: number; h: number; tw: number; cam: Pos; cy: number; top: number; bottom: number };
@@ -856,7 +856,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     // A night at a host's: their house opens up (decision 75).
     ...(s.stay ? [{ x: s.stay.house.x + 0.5, y: s.stay.house.y + 0.5 }] : []),
     // People around you stay visible too (decision 71).
-    ...s.npcs.filter((n) => Math.hypot(n.pos.x - s.runner.pos.x, n.pos.y - s.runner.pos.y) < 24 && seen(n.pos)).map((n) => tileToCell(n.pos))];
+    ...s.npcs.filter((n) => !npcInBed(s, n) && Math.hypot(n.pos.x - s.runner.pos.x, n.pos.y - s.runner.pos.y) < 24 && seen(n.pos)).map((n) => tileToCell(n.pos))];
   // Visible cell range (generous margin for tall buildings).
   const inView = (x: number, y: number) => {
     const p = toScreen(v, x + 0.5, y + 0.5);
@@ -952,6 +952,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   }
   for (const n of s.npcs) {
     if (s.stay?.npc === n.id) continue;
+    if (npcInBed(s, n)) continue; // gone in for the night
     if (!seen(n.pos)) continue;
     // Indoors, people only show (and can be tapped) once the roof is off: near you, or in your room (decision 73).
     if (INDOOR.has(g.cellAt(n.pos)) && Math.hypot(n.pos.x - r.pos.x, n.pos.y - r.pos.y) >= 24) continue;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CITY, KINDS, ROADS } from './city';
 import { claim, newMeta, parseMeta, planRun, rewards, settle, RunSummary } from './meta';
-import { newSim, pingEvery, PING, handSize, tick, useJoker, jokerWait, PERK_TUNING } from './sim';
+import { newSim, pingEvery, PING, handSize, tick, useJoker, jokerWait, PERK_TUNING, npcInBed, hour } from './sim';
 
 const sum = (o: Partial<RunSummary> = {}): RunSummary => ({ kind: 'caught', cause: 'ping', start: 'oldtown', catcher: { name: 'Vex', app: { skin: 1, hair: 2, len: 1, beard: false }, nemesis: false }, nemesisInPlay: false, loyal: [], ...o });
 
@@ -130,5 +130,17 @@ describe('starter perks (decision 94)', () => {
     const old = parseMeta(JSON.stringify({ ...newMeta(), perks: ['bottle', 'burner'], offer: { cards: [], picks: 2 } }));
     expect(old.perks).toContain('safehouse');
     expect(old.offer?.picks).toBe(1);
+  });
+});
+
+describe('bedtime (playtest feedback)', () => {
+  it('people walk to their own door and go inside; by 02:00 nobody is left out on the street', () => {
+    const s = newSim(7);
+    s.hunters = [];
+    for (let i = 0; i < 4 * 60 * 20 && hour(s.t) !== 2; i++) { s.runner.needs = { thirst: 100, hunger: 100, energy: 100 }; tick(s, 0.25); }
+    const here = s.npcs.filter((n) => n.district === s.d);
+    expect(here.every((n) => npcInBed(s, n))).toBe(true);
+    for (let i = 0; i < 4 * 60 * 6 && hour(s.t) !== 9; i++) { s.runner.needs = { thirst: 100, hunger: 100, energy: 100 }; tick(s, 0.25); }
+    expect(here.some((n) => npcInBed(s, n))).toBe(false); // up and out by 09:00
   });
 });

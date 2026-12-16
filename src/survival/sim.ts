@@ -452,6 +452,18 @@ export function scheduleTarget(n: Npc, t: number): Pos {
     case 'local': return h < 10 ? n.cafe : h < 16 ? n.park : h < 19 ? n.cafe : n.home;
   }
 }
+/** Bedtime (22:00–07:00): people walk to their own door and go in. Inside they can't be seen, met, or questioned. */
+export const bedtime = (t: number) => { const h = hour(t); return h >= 22 || h < 7; };
+/** The street tile at a person's front door (home is the house cell itself). */
+const doors = new WeakMap<Npc, { home: Pos; door: Pos }>();
+export const doorOf = (n: Npc) => {
+  const c = doors.get(n);
+  if (c && c.home === n.home) return c.door;
+  const door = CITY[n.district].grid.nearestWalkable(n.home);
+  doors.set(n, { home: n.home, door });
+  return door;
+};
+export const npcInBed = (s: SimState, n: Npc) => bedtime(s.t) && dist(n.pos, doorOf(n)) < 1.5 && s.escort?.npc !== n.id && s.stay?.npc !== n.id && s.talk?.npc !== n.id;
 const busy = (n: Npc, t: number) => {
   const h = hour(t);
   return (n.role === 'worker' && ((h >= 8 && h < 12) || (h >= 13 && h < 17)) && dist(n.pos, n.work) < 6) || (n.role === 'cleaner' && h >= 7 && h < 20);
@@ -657,7 +669,7 @@ function witnessOOC(s: SimState, minutes = 30, what = 'doing something odd') {
   if (s.perks.includes('streetsmarts')) minutes = Math.round(minutes * 0.67);
   r.oocUntil = Math.max(r.oocUntil, s.t + minutes);
   r.oocWhat = what;
-  for (const n of s.npcs) if (dist(n.pos, r.pos) < 20 && g.lineOfSight(n.pos, r.pos)) n.suspiciousUntil = s.t + 180;
+  for (const n of s.npcs) if (!npcInBed(s, n) && dist(n.pos, r.pos) < 20 && g.lineOfSight(n.pos, r.pos)) n.suspiciousUntil = s.t + 180;
 }
 
 /** Leave the district. Hunters only follow if something gives you away. */
@@ -1067,6 +1079,9 @@ function runNpcs(s: SimState, dt: number) {
     if (s.talk?.npc === n.id || (cur?.kind === 'npc' && cur.npc === n.id)) { n.path = []; n.idleUntil = s.t + 5; continue; }
     if (s.stay?.npc === n.id) continue; // inside with you for the night
     if (s.escort?.npc === n.id) { if (!n.path.length && dist(n.pos, s.escort.at) > 2) goTo(g, n, s.escort.at); step(n, SPEED.npc, dt); continue; }
+    // Night: straight to the front door, then inside till morning (no crowd dozing on the street).
+    if (npcInBed(s, n)) { n.path = []; continue; }
+    if (bedtime(s.t)) { if (!n.path.length) goTo(g, n, doorOf(n)); step(n, SPEED.npc, dt); continue; }
     const goal = scheduleTarget(n, s.t);
     const there = dist(n.pos, goal) < 6;
     if (!n.path.length && (!there || s.t >= n.idleUntil)) {
@@ -1140,7 +1155,7 @@ function runHunters(s: SimState, dt: number) {
     // Questioning: people who met you tell hunters where (unless they like you).
     if (h.mode !== 'chase')
       for (const n of s.npcs) {
-        if (!n.memory || dist(n.pos, h.pos) > 8) continue;
+        if (!n.memory || dist(n.pos, h.pos) > 8 || npcInBed(s, n)) continue;
         const m = mood(s, n);
         if (m === 'loyal' || m === 'friendly') continue;
         h.mode = 'investigate';
