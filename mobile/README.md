@@ -52,7 +52,19 @@ Measured on this branch. "Original" is PR 2's single-file build at `f360c1b`.
 | Web main thread (Chromium, 390×844, 10 s of play) | 475–580 ms/s total, 64–102 ms/s script, 4.5 ms/s style+layout | 470–620 ms/s total, 78–105 ms/s script, 11–15 ms/s style+layout | `test/e2e/perf.cjs`; most of the total is software canvas raster in headless Chromium |
 | Native bundles | n/a | Android and iOS Hermes bytecode compile (4 MB each) | `npm run bundle` |
 
-Not verified here: running on a physical device or simulator (the build machine has no Android SDK, Xcode or KVM), native frame times, and native audio latency. To check on your machine: `npm run android` / `npm run ios`.
+### On simulators (Apple-silicon Mac, Xcode 26.6, Android emulator API 34, debug builds)
+
+| Device | Built | Launched | Played | Screens |
+|---|---|---|---|---|
+| Android emulator (Pixel-class, 1440×2560) | yes | yes | title → intro → briefing → hold to deploy → lineup → run → caught → case file → spoils → run 2 → menu, map, log, jokers, speeds | [docs/device](docs/device) `android-*` |
+| iPhone 17 simulator (iOS 26.5) | yes | yes | title (taps not driven) | `ios-phone-01-title` |
+| iPad Pro 13 simulator (iOS 26.5) | yes | yes | title, full-bleed city (taps not driven) | `ipad-01-title` |
+
+Fixed on device: a crash on launch on both platforms (Reanimated's native CSS transitions only take `cubicBezier()` objects, not `"cubic-bezier(…)"` strings; the web accepts both) and the title's top edge being clipped on iOS (iOS clips glyphs above a line box shorter than the font). Emulator frame times in a debug build: ~32 ms median on the Android emulator (software GPU on a busy host); not representative of a release build on a phone.
+
+If `pod install` fails with `Unicode Normalization not appropriate for ASCII-8BIT`, run it with `LANG=en_US.UTF-8`.
+
+Not verified yet: a physical device, release-build frame times, native audio latency.
 
 ### Screens, original (left) vs port (right)
 

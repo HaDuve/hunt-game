@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import { BackHandler, View, useWindowDimensions } from 'react-native';
 import Animated from 'react-native-reanimated';
+import { EASE_SNAP } from './anim';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import GameCanvas from './GameCanvas';
@@ -40,7 +41,7 @@ export function GameScreen() {
   useEffect(() => { const sub = BackHandler.addEventListener('hardwareBackPress', () => g.back()); return () => sub.remove(); }, [g]);
   const ui = useGame((x) => ({ screen: x.screen, started: x.started, hide: x.flags.deploying || x.flags.ending }));
   const hudOut = !ui.started || ui.hide;
-  const slide = (up: boolean) => ({ transform: [{ translateY: hudOut ? (up ? -200 : 300) : 0 }], opacity: hudOut ? 0 : 1, transitionProperty: ['transform', 'opacity'], transitionDuration: [600, 400], transitionTimingFunction: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }) as never;
+  const slide = (up: boolean) => ({ transform: [{ translateY: hudOut ? (up ? -200 : 300) : 0 }], opacity: hudOut ? 0 : 1, transitionProperty: ['transform', 'opacity'], transitionDuration: [600, 400], transitionTimingFunction: EASE_SNAP }) as never;
   const ins2 = { top: ins.top, bottom: ins.bottom };
   return (
     <View style={{ flex: 1, backgroundColor: C.board, overflow: 'hidden' }}>

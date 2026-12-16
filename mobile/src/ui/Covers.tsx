@@ -1,7 +1,7 @@
 // Screens outside a run (decisions 66, 76, 79–84, 87): the cold-open title over the live city, the
 // briefing with hold-to-deploy, the hunter lineup, the debrief and the unlock cards.
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import Svg, { Circle, G, Line, Rect, Text as SvgText } from 'react-native-svg';
 import { CITY, ROADS, KINDS, kindOf, DistrictKey } from '../../../src/survival/city';
@@ -78,14 +78,17 @@ function GlitchLogo({ text, size, color, glow, spacing, delay }: { text: string;
     loop();
     return () => { alive = false; timers.forEach(clearTimeout); };
   }, []);
-  const st = font(size, '900', { color, letterSpacing: spacing, lineHeight: size * 0.92, textShadowColor: glow, textShadowRadius: 40, textShadowOffset: { width: 0, height: 6 } });
+  // iOS clips glyphs that rise above a line box shorter than the font (CSS and Android don't): give the
+  // text room there and pull the box back in with negative margins, so the layout stays 0.92 × size.
+  const pad = Platform.OS === 'ios' ? size * 0.1 : 0;
+  const st = font(size, '900', { color, letterSpacing: spacing, lineHeight: size * 0.92 + pad * 2, marginVertical: -pad, textShadowColor: glow, textShadowRadius: 40, textShadowOffset: { width: 0, height: 6 } });
   return (
     <Animated.View style={tin(delay, 900)}>
       <Text style={st}>{text}</Text>
       {gl ? (
         <>
           <View pointerEvents="none" style={{ position: 'absolute', left: gl.x, top: 0, right: 0, height: gl.top ? size * 0.45 : size, overflow: 'hidden', opacity: 0.8 }}><Text style={[st, { color: '#ff2bd6', textShadowRadius: 0 }]}>{text}</Text></View>
-          <View pointerEvents="none" style={{ position: 'absolute', left: -gl.x, top: size * 0.5, right: 0, height: size * 0.5, overflow: 'hidden', opacity: 0.8 }}><Text style={[st, { color: '#22d3ff', textShadowRadius: 0, marginTop: -size * 0.5 }]}>{text}</Text></View>
+          <View pointerEvents="none" style={{ position: 'absolute', left: -gl.x, top: size * 0.5, right: 0, height: size * 0.5, overflow: 'hidden', opacity: 0.8 }}><Text style={[st, { color: '#22d3ff', textShadowRadius: 0, marginTop: -size * 0.5 - pad }]}>{text}</Text></View>
         </>
       ) : null}
     </Animated.View>
