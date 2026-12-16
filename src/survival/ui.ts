@@ -7,7 +7,7 @@ import { Cell, Pos, SCALE, centre, dist, roomAt } from './world';
 import {
   CLUES, LETHAL, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, EXIT_AT, TRAVEL_MIN, VERB_LABEL,
   Action, Need, NpcVerb, SimState, SpotOption,
-  dayOf, handSize, JOKER_INFO, Joker, PING, TIERS, LIGHT_LABEL, lightLevel, nightK, torchOn, pickJoker, useJoker, cancel, clock, cluesIn, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, queue, spotsNear, tick,
+  dayOf, handSize, JOKER_INFO, Joker, PING, TIERS,  nightK, torchOn, pickJoker, useJoker, cancel, clock, cluesIn, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, queue, spotsNear, tick,
   inChase, outfitKnown,
 } from './sim';
 import { debrief, esc, mainCause, playIntro } from './story';
@@ -64,7 +64,6 @@ app.innerHTML = `
     <div class="glass bar2">
       <div class="me" id="me"></div>
       <div class="needs" id="needs"></div>
-      <div class="lightchip" id="lightchip"></div>
     </div>
   </header>
   <div id="toasts" class="toasts"></div>
@@ -191,9 +190,6 @@ function renderHud() {
   $('me').classList.toggle('hot', outfitKnown(s));
   $('me').title = outfitKnown(s) ? 'Hunters know this outfit' : 'Hunters don\'t know this outfit';
   // Night only: how lit you are (decision 99).
-  const lv = nightK(s.t) > 0.25 && !s.travel && !r.hiding && !s.stay ? lightLevel(s) : null;
-  put($('lightchip'), 'innerHTML', lv ? `<span>${({ dark: '🌑', shadow: '🌘', lit: '💡', spotlit: '🔦' } as const)[lv]}</span><b>${LIGHT_LABEL[lv]}</b>` : '');
-  $('lightchip').className = `lightchip${lv ? ` on ${lv}` : ''}`;
 
   // What you're doing right now (tap ✕ to stop).
   const a = r.queue[0];
@@ -349,6 +345,7 @@ function renderToasts(now: number) {
     seenToast.add(t);
     if (t.who && t.say) bubbles.push({ who: t.who, say: t.say, until: now + 3200 });
     toastSound(t);
+    if (!t.text) continue; // a reaction: bubble only
     const el = document.createElement('div');
     el.className = 'toast';
     el.textContent = t.text;
@@ -442,7 +439,7 @@ function renderLog() {
   if (l.dataset.sig === sig) return;
   l.dataset.sig = sig;
   l.innerHTML = `<div class="logcard"><div class="maphead"><div><b>📜 What happened</b><small>⏸ Game paused</small></div><div class="sndrow"><button id="logmus">${sfx.musicOn ? '🎵' : '🎵̸'}</button><button id="logsnd">${sfx.soundOn ? '🔊' : '🔇'}</button><button id="logclose">✕</button></div></div><ol>${s.toasts.slice().reverse()
-    .map((t) => `<li><time>${clock(t.t).split(' · ')[1]}</time>${t.text}</li>`).join('') || '<li>Nothing yet.</li>'}</ol></div>`;
+    .map((t) => `<li><time>${clock(t.t).split(' · ')[1]}</time>${t.text || `💬 “${t.say}”`}</li>`).join('') || '<li>Nothing yet.</li>'}</ol></div>`;
   (l.querySelector('#logclose') as HTMLElement).onclick = (e) => { e.stopPropagation(); logOpen = false; };
   // Music and sound toggles live here during a run (decision 89).
   const lm = l.querySelector('#logmus') as HTMLElement, ls = l.querySelector('#logsnd') as HTMLElement;
@@ -1053,7 +1050,11 @@ function findTip(): { key: string; at: () => Pos } | null {
   if (best) { const at = best.at; return { key: best.key, at: () => at }; }
   return null;
 }
+let talkEndAt = -1e9;
 function checkTips(now: number) {
+  // No tips while you chat, nor for 3 s after.
+  if (s.talk) { talkEndAt = now; return; }
+  if (now - talkEndAt < 3000) return;
   if (!started || s.result || s.travel || tipsOff || tip || now < nextTipCheck) return;
   nextTipCheck = now + 300;
   tip = findTip();

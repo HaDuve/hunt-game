@@ -1281,7 +1281,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   if (s.escort?.lift !== undefined && !lid) {
     const cc = tileToCell(s.escort.at), host = s.escort.npc !== null ? s.npcs[s.escort.npc] : null;
     sprites.push({ depth: cc.x + cc.y + 0.2, draw: () => {
-      parkedCar(ctx, v, cc.x - 0.36, cc.y - 0.2, CAR_PAINT[hash(host?.id ?? 0, s.d, 7) % CAR_PAINT.length], now);
+      parkedCar(ctx, v, cc.x - 0.36, cc.y - 0.2, CAR_PAINT[Math.floor(hash(host?.id ?? 0, s.d, 7) * CAR_PAINT.length)], now);
       const p = toScreen(v, cc.x, cc.y);
       overlays.push(() => badge(ctx, p.x, p.y - v.tw * 0.42, '🚗', 7 * scale, 'rgba(255,255,255,0.92)'));
     } });

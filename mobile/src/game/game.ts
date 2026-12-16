@@ -642,6 +642,7 @@ export class Game {
     });
     return h ? { key: 'hunter', at: () => h.pos } : null;
   }
+  private talkEndAt = -1e9;
   private checkTips(now: number) {
     const s = this.s, r = s.runner;
     if (this.started && !s.result) this.noteUsed();
@@ -657,6 +658,9 @@ export class Game {
     // Never in a chase, and not until things have been calm for a few seconds after one.
     if (chased || (this.alert && now < this.alert.until)) { this.calmSince = now; return; }
     if (now - this.calmSince < TIP_CALM_MS) return;
+    // No tips while you chat, nor for 3 s after.
+    if (s.talk) { this.talkEndAt = now; return; }
+    if (now - this.talkEndAt < 3000) return;
     if (!this.started || s.result || s.travel || this.tipsOff || this.tip || this.overview || now < this.nextTipCheck) return;
     this.nextTipCheck = now + 300;
     this.tip = this.findTip(now);
@@ -723,6 +727,7 @@ export class Game {
       this.seenToast.add(t);
       if (t.who && t.say) this.bubbles.push({ who: t.who, say: t.say, until: now + 3200 });
       this.toastSound(t);
+      if (!t.text) continue; // a reaction: bubble only
       const ui: UiToast = { id: this.uid++, text: t.text, out: false };
       this.toasts = [ui, ...this.toasts].slice(0, 2);
       this.later(() => { ui.out = true; this.emit(); }, 3600);
@@ -951,6 +956,11 @@ export class Game {
       if (o!.kind === 'bed' && s.escort) {
         const a = tileToCell(s.runner.pos), c = tileToCell(s.escort.at), pad = 4;
         x0 = Math.min(a.x, c.x) - pad; x1 = Math.max(a.x, c.x) + pad; y0 = Math.min(a.y, c.y) - pad; y1 = Math.max(a.y, c.y) + pad;
+        // Shard signals here stay in the shot too (playtest feedback).
+        for (const cl of s.clues) if (cl.d === s.d) {
+          const h = tileToCell(cl.hint), R = cl.r / SCALE + 1;
+          x0 = Math.min(x0, h.x - R); x1 = Math.max(x1, h.x + R); y0 = Math.min(y0, h.y - R); y1 = Math.max(y1, h.y + R);
+        }
       }
       const cw = x1 - x0, ch = y1 - y0;
       const fitTw = Math.min(b.tw, (view.w * 0.86) / ((cw + ch) / 2), ((bottom - top) * 0.94) / ((cw + ch) / 4 + 0.6));
@@ -974,17 +984,8 @@ export class Game {
     const view = this.view, s = this.s;
     ctx.save();
     ctx.globalAlpha = a;
-    const ring = (p: { x: number; y: number }, color: string, label: string, i: number) => {
-      const pulse = (Math.sin(now / 260 + i) + 1) / 2, R = 15 + pulse * 5, y = p.y - 6;
-      ctx.lineWidth = 3; ctx.strokeStyle = color;
-      ctx.beginPath(); ctx.arc(p.x, y, R, 0, Math.PI * 2); ctx.stroke();
-      ctx.globalAlpha = a * 0.35; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.arc(p.x, y, R + 7 + pulse * 4, 0, Math.PI * 2); ctx.stroke();
-      ctx.globalAlpha = a;
-      ctx.font = '800 11px system-ui, -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(8,10,18,0.85)'; ctx.strokeText(label, p.x, y - R - 6);
-      ctx.fillStyle = color; ctx.fillText(label, p.x, y - R - 6);
-    };
+    const ring = (p: { x: number; y: number }, color: string, label: string, i: number) => this.ring(ctx, p, color, label, i, now, a);
+    this.signalRings(ctx, now, a);
     if (o.kind === 'bed' && s.escort) {
       const e = s.escort, ec = tileToCell(e.at);
       ring(toScreen(view, ec.x, ec.y), '#ffd646', e.lift !== undefined ? `🚗 ${s.npcs[e.npc ?? 0]?.name ?? 'Their'}'s car → ${CITY[e.lift].name}`.toUpperCase() : e.npc === null ? '🏠 SAFEHOUSE' : `🛋️ ${s.npcs[e.npc]?.name ?? 'Their'}'s place`.toUpperCase(), 7);
@@ -996,6 +997,31 @@ export class Game {
     const rc = tileToCell(s.runner.pos);
     ring(toScreen(view, rc.x, rc.y), '#3ddc84', 'YOU', 99);
     ctx.restore();
+  }
+  /** A pulsing highlight ring with a label (zoom-outs). */
+  private ring(ctx: CanvasRenderingContext2D, p: { x: number; y: number }, color: string, label: string, i: number, now: number, a: number) {
+    const pulse = (Math.sin(now / 260 + i) + 1) / 2, R = 15 + pulse * 5, y = p.y - 6;
+    ctx.globalAlpha = a; ctx.lineWidth = 3; ctx.strokeStyle = color;
+    ctx.beginPath(); ctx.arc(p.x, y, R, 0, Math.PI * 2); ctx.stroke();
+    ctx.globalAlpha = a * 0.35; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(p.x, y, R + 7 + pulse * 4, 0, Math.PI * 2); ctx.stroke();
+    ctx.globalAlpha = a;
+    ctx.font = '800 11px system-ui, -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(8,10,18,0.85)'; ctx.strokeText(label, p.x, y - R - 6);
+    ctx.fillStyle = color; ctx.fillText(label, p.x, y - R - 6);
+  }
+  /** Every shard signal in this district, outlined at its true size, so a zoom-out never loses it. */
+  private signalRings(ctx: CanvasRenderingContext2D, now: number, a: number) {
+    const s = this.s, view = this.view;
+    for (const c of s.clues) if (c.d === s.d) {
+      const h = tileToCell(c.hint), p = toScreen(view, h.x, h.y), R = c.r / SCALE;
+      const rx = (R * view.tw) / Math.SQRT2, ry = rx / 2;
+      ctx.globalAlpha = a; ctx.lineWidth = 2.5; ctx.strokeStyle = '#2ee6ff';
+      ctx.beginPath(); ctx.ellipse(p.x, p.y, Math.max(rx, 14), Math.max(ry, 7), 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.font = '800 11px system-ui, -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(8,10,18,0.85)'; ctx.strokeText('📶 SHARD SIGNAL', p.x, p.y - Math.max(ry, 7) - 6);
+      ctx.fillStyle = '#2ee6ff'; ctx.fillText('📶 SHARD SIGNAL', p.x, p.y - Math.max(ry, 7) - 6);
+    }
   }
   /** Draws the world plus the spotlight and target lock, onto any 2D context. */
   draw(ctx: CanvasRenderingContext2D, now: number) {
@@ -1015,6 +1041,14 @@ export class Game {
     const show = Math.min(1, Math.max(0, (k - 0.25) / 0.2)) * (1 - Math.max(0, (k - 0.85) / 0.15));
     const cx = view.w / 2, cy = (view.top + view.bottom) / 2, R = 34;
     ctx.save();
+    // Where you set off from, and the shard signals here, stay marked until the fade (playtest feedback).
+    const marks = Math.min(1, k / 0.15) * (1 - Math.min(1, Math.max(0, (k - 0.6) / 0.15)));
+    if (marks > 0) {
+      this.signalRings(ctx, now, marks);
+      const at = this.s.travel ? tileToCell(this.s.travel.at) : tileToCell(this.s.runner.pos);
+      this.ring(ctx, toScreen(view, at.x, at.y), '#3ddc84', 'YOU', 99, now, marks);
+      ctx.globalAlpha = 1;
+    }
     if (show > 0) {
       ctx.globalAlpha = show;
       ctx.fillStyle = 'rgba(10,8,24,0.72)'; ctx.beginPath(); ctx.arc(cx, cy, R + 10, 0, Math.PI * 2); ctx.fill();

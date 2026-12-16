@@ -300,6 +300,8 @@ export type SimState = {
   callWarn: { npc: number; d: number; until: number } | null;
   /** Last call to the corp per district (one per real minute at 1×). */
   lastCall: Record<number, number>;
+  /** When a local last reacted out loud to you (bubbles only). */
+  reactAt?: number;
   exit: { d: number; at: Pos };
   travel: Travel | null;
   leads: Lead[];
@@ -706,6 +708,30 @@ function witnessOOC(s: SimState, minutes = 30, what = 'doing something odd') {
   r.oocUntil = Math.max(r.oocUntil, s.t + minutes);
   r.oocWhat = what;
   for (const n of s.npcs) if (!npcInBed(s, n) && dist(n.pos, r.pos) < 20 && g.lineOfSight(n.pos, r.pos)) n.suspiciousUntil = s.t + 180;
+  react(s, REACT[what] ?? REACT.odd);
+}
+/** What a local blurts out when they catch you at something odd (playtest feedback: a bubble, no toast). */
+const REACT: Record<string, string[]> = {
+  'hopping a fence': ['😳 Whoa, use the gate!', '🤨 Was that a shortcut?'],
+  'crashing over a fence': ['😳 Whoa! You okay?', '😠 Hey, that\'s private!'],
+  'climbing into a dumpster': ['😳 Did they just… get in?', '🤢 Ew. Why?'],
+  'digging through a bin': ['🤢 Ew, gross.', '🤨 Lose something in there?'],
+  'jumping the subway barrier': ['😠 Hey! Pay your fare!', '🤨 Fare-dodger…'],
+  'rummaging in a clothes bin': ['🤨 Those aren\'t yours.', '😒 That\'s for donations!'],
+  'sleeping rough': ['😟 You okay down there?', '🤨 Rough night?'],
+  'sneaking into a van': ['😳 Hey, that\'s not your van!', '🤨 Delivery? Really?'],
+  odd: ['🤨 Weird…'],
+  wanted: ['😨 It\'s you… from the screens!', '😠 I know that face!'],
+};
+/** The nearest local who saw it says so, at most once every few minutes so the street doesn't turn into a chorus. */
+function react(s: SimState, lines: string[], only?: Npc) {
+  if (s.t - (s.reactAt ?? -1e9) < 6) return;
+  const r = s.runner, g = grid(s);
+  const w = only ?? s.npcs.filter((n) => !npcInBed(s, n) && !n.loyal && s.talk?.npc !== n.id && dist(n.pos, r.pos) < 20 && g.lineOfSight(n.pos, r.pos))
+    .sort((a, b) => dist(a.pos, r.pos) - dist(b.pos, r.pos))[0];
+  if (!w) return;
+  s.reactAt = s.t;
+  toast(s, '', w.pos, { kind: 'npc', id: w.id }, lines[(w.id + Math.floor(s.t)) % lines.length]);
 }
 
 /** Leave the district. Hunters only follow if something gives you away. */
@@ -1237,8 +1263,10 @@ function runNpcs(s: SimState, dt: number) {
     if (n.memory && s.t - n.memory.t > MEMORY) n.memory = null;
     const r = s.runner;
     // Suspicious people who spot you while you're wanted recognise you from the alerts.
-    if (s.wanted >= 1 && n.suspiciousUntil > s.t && !n.loyal && n.hostileUntil <= s.t && !runnerHidden(s) && dist(n.pos, r.pos) < 20 && g.lineOfSight(n.pos, r.pos))
+    if (s.wanted >= 1 && n.suspiciousUntil > s.t && !n.loyal && n.hostileUntil <= s.t && !runnerHidden(s) && dist(n.pos, r.pos) < 20 && g.lineOfSight(n.pos, r.pos)) {
       n.hostileUntil = s.t + 60;
+      react(s, REACT.wanted, n);
+    }
     // Hostile people call the corp when they see you (decision 39), and so does anyone wary who catches you
     // doing something odd (decision 103). They warn you first: get out of sight in time and they don't dial.
     const m = mood(s, n);

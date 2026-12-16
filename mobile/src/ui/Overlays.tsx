@@ -120,7 +120,7 @@ const H4 = ({ children }: { children: React.ReactNode }) => <Text style={font(10
 /** The event log; music and sound toggles live here during a run (decision 89). */
 export function Log({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: number }) {
   const g = useGameObj();
-  const l = useGame((x) => x.logOpen ? { rows: x.s.toasts.slice().reverse().map((t) => ({ time: clock(t.t).split(' · ')[1], text: t.text })), mus: sfx.musicOn, snd: sfx.soundOn } : null);
+  const l = useGame((x) => x.logOpen ? { rows: x.s.toasts.slice().reverse().map((t) => ({ time: clock(t.t).split(' · ')[1], text: t.text || `💬 “${t.say}”` })), mus: sfx.musicOn, snd: sfx.soundOn } : null);
   if (!l) return null;
   return (
     <SheetBackdrop onClose={() => g.closeLog()} maxWidth={maxWidth}>
@@ -231,6 +231,7 @@ export function Overview({ maxWidth, bottom }: { maxWidth: number; bottom: numbe
     if (x.overview.kind === 'bed' && e) {
       const blocks = Math.max(1, Math.round((Math.abs(e.at.x - s.runner.pos.x) + Math.abs(e.at.y - s.runner.pos.y)) / 24));
       const host = e.npc === null ? null : s.npcs[e.npc];
+      if (e.lift !== undefined) return { kicker: '🚗 A LIFT · GAME PAUSED', title: `${host?.name ?? 'Their'}'s car, ${blocks} block${blocks === 1 ? '' : 's'} away`, sub: `Walk to the car together, then they drive you to ${CITY[e.lift].icon} ${CITY[e.lift].name}. Spotted on the way, the lift is off.` };
       return e.npc === null
         ? { kicker: '🏠 SAFEHOUSE · GAME PAUSED', title: `${blocks} block${blocks === 1 ? '' : 's'} from here`, sub: "Get there unseen and it's yours till morning. Spotted on the way, it's burned." }
         : { kicker: '🛋️ A COUCH FOR THE NIGHT · GAME PAUSED', title: `${host?.name ?? 'Their'}'s place, ${blocks} block${blocks === 1 ? '' : 's'} away`, sub: 'Walk with them. If a hunter spots you on the way, the offer is off.' };
@@ -239,7 +240,7 @@ export function Overview({ maxWidth, bottom }: { maxWidth: number; bottom: numbe
     const chasing = hs.filter((h) => h.mode === 'chase').length, searching = hs.filter((h) => h.mode === 'investigate').length;
     return {
       kicker: '📡 RADIOS TAPPED · GAME PAUSED', title: `${hs.length} hunter${hs.length === 1 ? '' : 's'} in ${CITY[s.d].icon} ${CITY[s.d].name}`,
-      sub: [chasing ? `${chasing} chasing you` : '', searching ? `${searching} searching` : '', 'tracked for 60 min'].filter(Boolean).join(' · '),
+      sub: [chasing ? `${chasing} chasing you` : '', searching ? `${searching} searching` : '', `tracked for ${Math.max(0, Math.round(s.revealUntil - s.t))} min`].filter(Boolean).join(' · '),
     };
   });
   if (!o) return null;
