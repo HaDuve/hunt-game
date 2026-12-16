@@ -6,6 +6,21 @@ import { newSim, pingEvery, PING, handSize, tick, useJoker, jokerWait, PERK_TUNI
 const sum = (o: Partial<RunSummary> = {}): RunSummary => ({ kind: 'caught', cause: 'ping', start: 'oldtown', catcher: { name: 'Vex', app: { skin: 1, hair: 2, len: 1, beard: false }, nemesis: false }, nemesisInPlay: false, loyal: [], ...o });
 
 describe('meta-progression', () => {
+  it('starts the first run at 08:00 and later runs at any time of day', () => {
+    const m = newMeta();
+    expect(planRun(m, 1).startAt).toBe(8 * 60);
+    expect(newSim(1, planRun(m, 1)).t).toBe(8 * 60);
+    m.runs = 1;
+    const hours = new Set<number>();
+    for (let i = 0; i < 60; i++) {
+      const p = planRun(m, 500 + i * 7), s = newSim(i, p);
+      expect(s.t).toBe(p.startAt);
+      expect(s.t).toBeGreaterThanOrEqual(0); expect(s.t).toBeLessThan(24 * 60);
+      expect(s.ping.next).toBe(s.t + PING.every);
+      hours.add(hour(s.t));
+    }
+    expect(hours.size).toBeGreaterThan(12);
+  });
   it('never starts in one of the last three start districts', () => {
     const m = { ...newMeta(), unlocked: KINDS.map((k) => k.key) };
     for (let i = 0; i < 40; i++) {

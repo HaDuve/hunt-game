@@ -105,6 +105,8 @@ export type RunSetup = {
   /** Slot the nemesis patrols. */
   nemesisAt: number;
   contacts: ContactRec[];
+  /** Minute of day 1 the run starts at: 08:00 on your first run, any time of day after that. */
+  startAt?: number;
 };
 export const rngOf = (seed: number) => {
   let s = seed >>> 0;
@@ -129,6 +131,8 @@ export function planRun(m: Meta, seed: number): RunSetup {
     perks: m.loadout.filter((p) => m.perks.includes(p)).slice(0, m.slots),
     nemesis: m.nemesis, nemesisAt: others[Math.floor(r() * others.length)],
     contacts: m.contacts.filter((c) => keys.includes(c.key)),
+    // Playtest feedback: after the first run, you drop in at a random time of day (in quarter hours).
+    startAt: m.runs >= 1 ? Math.floor(r() * 96) * 15 : 8 * 60,
   };
 }
 

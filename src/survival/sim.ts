@@ -399,7 +399,7 @@ export const defaultSetup = (): RunSetup => ({ run: 1, keys: [...STARTER], mirro
 export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()): SimState {
   buildCity(setup.keys, setup.mirror);
   const st = setup.start;
-  const s = { t: START, rng: seed >>> 0, rng0: seed >>> 0, d: st, setup, perks: [] as PerkKey[] } as SimState;
+  const s = { t: setup.startAt ?? START, rng: seed >>> 0, rng0: seed >>> 0, d: st, setup, perks: [] as PerkKey[] } as SimState;
   s.people = CITY.map((_, d) => makeNpcs(s, d));
   s.npcs = s.people[st];
   const g = CITY[st].grid;
@@ -438,7 +438,7 @@ export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()
   s.cooldown = { tip: 0, leftovers: 0, soup: 0 };
   s.used = {};
   s.talk = null;
-  s.ping = { next: START + PING.every, warned: false, last: null, decoy: null };
+  s.ping = { next: s.t + PING.every, warned: false, last: null, decoy: null };
   s.jokers = [pick(s, JOKERS)];
   s.jokerReady = {};
   s.fedUntil = 0;
@@ -457,7 +457,7 @@ export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()
   const eg = CITY[ed].grid;
   s.exit = { d: ed, at: pick(s, [eg.nearestWalkable({ x: 4, y: 4 }), eg.nearestWalkable({ x: eg.W - 4, y: 4 }), eg.nearestWalkable({ x: 4, y: eg.H - 4 }), eg.nearestWalkable({ x: eg.W - 4, y: eg.H - 4 })]) };
   s.wanted = 0;
-  s.calmSince = START;
+  s.calmSince = s.t;
   s.travel = null;
   s.leads = [];
   s.mob = null; s.nextSpread = s.t + MOB.rebalanceEvery;
@@ -1608,7 +1608,7 @@ export const JAMMER = 45;
 function runPing(s: SimState) {
   const p = s.ping;
   // A new wanted star brings the next ping closer.
-  p.next = Math.min(p.next, (p.last?.t ?? START) + pingEvery(s));
+  p.next = Math.min(p.next, (p.last?.t ?? s.setup.startAt ?? START) + pingEvery(s));
   if (!p.warned && s.t >= p.next - PING.warn) { p.warned = true; toast(s, `📡 Ping in ${PING.warn} min: hunters will learn roughly where you are.`); }
   if (s.t < p.next) return;
   const r = s.runner;

@@ -14,6 +14,7 @@ import { artIn, drift, lockOn, bin, binShort, blink, breathe, claim, dealIn, fad
 import Portrait from './Portrait';
 import { CELL, CityArt, mapCentre, planAt, planSize } from './CityPlan';
 import { HoldButton } from './HoldButton';
+import { clock } from '../../../src/survival/sim';
 
 const fill = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 } as const;
 
@@ -265,7 +266,8 @@ export function Lineup({ insets }: { insets: { top: number; bottom: number } }) 
   const l = useGame((x) => x.lineup);
   const b = useGame((x) => {
     const st = CITY[x.setup.start], n = x.setup.nemesis;
-    return { run: x.setup.run, runs: x.meta.runs, wins: x.meta.wins, start: `${st.icon} ${st.name}`, back: x.hasLoadout(), quote: n ? QUOTE[n.traits[n.traits.length - 1]] : null, traits: n ? n.traits : [] };
+    const hr = Math.floor(x.s.t / 60) % 24, time = `${hr >= 20 || hr < 6 ? '🌙' : '☀️'} ${clock(x.s.t).split(' · ')[1]}`;
+    return { run: x.setup.run, runs: x.meta.runs, wins: x.meta.wins, start: `${st.icon} ${st.name}`, time, back: x.hasLoadout(), quote: n ? QUOTE[n.traits[n.traits.length - 1]] : null, traits: n ? n.traits : [] };
   });
   const { width } = useWindowDimensions();
   if (!l) return null;
@@ -274,9 +276,15 @@ export function Lineup({ insets }: { insets: { top: number; bottom: number } }) 
   return (
     <View style={[fill, grad('radial-gradient(110% 60% at 50% 30%, #1d2440 0%, #0b0e15 55%), linear-gradient(180deg, transparent 55%, #2a0a12)')]}>
       <View style={{ flex: 1, width: '100%', maxWidth: 400, alignSelf: 'center', paddingTop: 14 + insets.top, paddingBottom: 14 + insets.bottom, paddingHorizontal: 18, gap: 10 }}>
-        <Animated.View style={[{ flexDirection: 'row', alignItems: 'flex-end' }, bin(0)]}>
-          <View style={{ flex: 1 }}><Head kicker={`Run ${b.run}${b.runs ? ` · ${b.wins} escape${b.wins === 1 ? '' : 's'}` : ''}${b.back ? ' · 2/2' : ''}`} title={`▶ ${b.start}`} /></View>
-          {b.back ? <TBtn onPress={() => g.backToLoadout()}>◀ Loadout</TBtn> : null}
+        <Animated.View style={bin(0)}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 24 }}>
+            <Text style={font(11, '800', { flex: 1, color: C.violet, letterSpacing: 1.5, textTransform: 'uppercase' })} numberOfLines={1}>{`Run ${b.run}${b.runs ? ` · ${b.wins} escape${b.wins === 1 ? '' : 's'}` : ''}${b.back ? ' · 2/2' : ''}`}</Text>
+            {b.back ? <Pressable accessibilityRole="button" onPress={() => g.backToLoadout()} hitSlop={10}><Text style={font(12, '600', { color: '#9aa4c4' })}>◀ Loadout</Text></Pressable> : null}
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 2 }}>
+            <Text style={font(26, '900', { flexShrink: 1, lineHeight: 30 })} numberOfLines={1} adjustsFontSizeToFit>{`▶ ${b.start}`}</Text>
+            <Animated.View style={[{ paddingVertical: 4, paddingHorizontal: 9, borderRadius: 99, backgroundColor: '#ffffff12' }, popChip]}><Text style={font(13, '800')}>{b.time}</Text></Animated.View>
+          </View>
         </Animated.View>
         <BriefMap anim fit />
         <Animated.Text style={[font(11, '800', { color: '#ff5a6a', fontFamily: mono, letterSpacing: 2.2, textTransform: 'uppercase', textAlign: 'center' }), tin(500)]}>{l.total} hunters · target: you</Animated.Text>
