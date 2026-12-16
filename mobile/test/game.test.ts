@@ -326,7 +326,7 @@ describe('hud', () => {
   it('the dock line shows the hint when idle and the action while busy', () => {
     deployed();
     expect(g.doing()).toMatchObject({ idle: true, icon: '👆' });
-    expect(g.doing().label).toMatch(/stand out/);
+    expect(g.doing().label).toMatch(/your photo/);
     g.s.runner.queue.push({ kind: 'walk', to: g.s.runner.pos } as never);
     expect(g.doing()).toMatchObject({ idle: false, icon: '👣', label: 'Walking', stoppable: true });
   });
