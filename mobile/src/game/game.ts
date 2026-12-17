@@ -116,12 +116,16 @@ export const TRANSIT_MS = 1980;
 export const ARRIVE_MS = 1450;
 export const WAYPOINT_MS = 3000;
 const ease = (t: number) => t * t * (3 - 2 * t);
-/** Which way a trip heads: on the city map (`screenDir`) and as a cell direction on this district's isometric grid. */
+/** Which way a trip heads. The district plans on the city map are drawn top-down in grid order (a map neighbour to
+ *  the east is through the grid's east gate), so the map direction is the cell direction as is: on the street the
+ *  grid is diagonal, and the camera drifts along it, out of (or in through) the side you really leave by (owner
+ *  feedback). `screenDir` is that same cell direction as seen on screen, for the compass needle. */
 const tripDir = (from: number, to: number) => {
   const a = CITY[from].map, b = CITY[to].map, L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-  const ux = (b.x - a.x) / L, uy = (b.y - a.y) / L;
-  const cx = ux + 2 * uy, cy = 2 * uy - ux, cl = Math.hypot(cx, cy) || 1;
-  return { dir: { x: cx / cl, y: cy / cl }, screenDir: { x: ux, y: uy } };
+  const dir = { x: (b.x - a.x) / L, y: (b.y - a.y) / L };
+  // Isometric projection: a cell step (x, y) shows as (x − y, (x + y) / 2) on screen.
+  const sx = dir.x - dir.y, sy = (dir.x + dir.y) / 2, sl = Math.hypot(sx, sy) || 1;
+  return { dir, screenDir: { x: sx / sl, y: sy / sl } };
 };
 const META_KEY = 'survive.meta', TIP_KEY = 'stc-tips-v1', INTRO_KEY = 'survive.intro', SETTINGS_KEY = 'survive.settings';
 
