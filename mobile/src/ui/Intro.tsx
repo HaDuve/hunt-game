@@ -146,29 +146,29 @@ function Art({ i, t }: { i: number; t: number }) {
       <SvgText fontFamily={sans} x={230} y={96} fill="#a9b3cc" fontSize={22} textAnchor="middle">→</SvgText>
       <G opacity={pop(1700)}>
         <Rect x={90} y={150} width={180} height={34} rx={17} fill="#2a1630" stroke={HACKER} />
-        <IconG e="calendar" x={118} y={167} size={15} color="#fff" />
-        <SvgText fontFamily={sans} x={188} y={172} textAnchor="middle" fill="#fff" fontSize={13} fontWeight="700">{`Survive ${SURVIVE_DAYS} days`}</SvgText>
+        <IconG e="calendar" x={112} y={167} size={15} color="#fff" />
+        {/* the days to survive as dawns, one sun per day (decision 140) */}
+        {Array.from({ length: SURVIVE_DAYS }, (_, k) => <IconG key={k} e="sun" x={140 + k * (116 / Math.max(1, SURVIVE_DAYS - 1))} y={167} size={14} color={k * 250 + 1900 < t ? '#ffc847' : '#5a5f75'} />)}
       </G>
     </>
   );
 }
 
-/** Plays the intro; tap to finish typing or advance, Skip to leave. Calls `done` once. */
+/** Plays the intro: the pictures tell it, no captions (decision 140). Tap or ▸ for the next panel, ⏭ to leave. Calls `done` once. */
+const HOLD = [3200, 3400, 3000, 3000, 3600];
 export function Intro({ done, insets }: { done: () => void; insets: { top: number; bottom: number } }) {
   const [i, setI] = useState(0);
-  const [n, setN] = useState(0);
   const [t, setT] = useState(0);
   const [alarm, setAlarm] = useState(false);
   const fin = useRef(false), shownAt = useRef(Date.now()), timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const { height } = useWindowDimensions();
   const sl = SLIDES[i];
-  const typingDone = !!sl && n >= sl.text.length;
   const end = () => { if (fin.current) return; fin.current = true; timers.current.forEach(clearTimeout); done(); };
   const later = (f: () => void, ms: number) => { timers.current.push(setTimeout(() => { if (!fin.current) f(); }, ms)); };
   const show = (k: number) => {
     timers.current.forEach(clearTimeout); timers.current = [];
     if (k >= SLIDES.length) return end();
-    setI(k); setN(0); setAlarm(false); shownAt.current = Date.now(); setT(0);
+    setI(k); setAlarm(false); shownAt.current = Date.now(); setT(0);
     sfx.glitch();
     if (k === 1) [0, 1, 2, 3, 4, 5, 6, 7].forEach((j) => later(() => sfx.tick(1.4), 300 + j * 260));
     if (k === 2) later(() => { setAlarm(true); sfx.alarm(); sfx.buzz([60, 60, 60]); }, 1000);
@@ -176,21 +176,20 @@ export function Intro({ done, insets }: { done: () => void; insets: { top: numbe
     if (k === 4) later(() => sfx.boom(0.5), 1300);
   };
   useEffect(() => { show(0); return () => { fin.current = true; timers.current.forEach(clearTimeout); }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  // Typing: one character every 28 ms with a tick every third; then 2.6 s and on to the next panel.
+  // Each panel holds long enough for its art to play out, then on to the next.
   useEffect(() => {
     if (!sl) return;
-    if (n >= sl.text.length) { const id = setTimeout(() => { if (!fin.current) show(i + 1); }, 2600); return () => clearTimeout(id); }
-    const id = setTimeout(() => { const m = n + 1; if (m % 3 === 0 && sl.text[m - 1] !== ' ') sfx.tick(); setN(m); }, 28);
+    const id = setTimeout(() => { if (!fin.current) show(i + 1); }, HOLD[i] ?? 3200);
     return () => clearTimeout(id);
-  }, [n, i]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [i]); // eslint-disable-line react-hooks/exhaustive-deps
   // One clock drives the art.
   useEffect(() => { let raf = 0; const f = () => { setT(Date.now() - shownAt.current); raf = requestAnimationFrame(f); }; raf = requestAnimationFrame(f); return () => cancelAnimationFrame(raf); }, [i]);
   if (!sl) return null;
   const last = i === SLIDES.length - 1;
-  const tap = () => { if (!typingDone) setN(sl.text.length); else show(i + 1); };
+  const tap = () => show(i + 1);
   return (
     <Press noFocus accessibilityLabel="Next" onPress={tap} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: '#000', justifyContent: 'flex-end' }}>
-      <Animated.View key={`p${i}${alarm}`} style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 170 + insets.bottom, overflow: 'hidden', justifyContent: 'center' }, grad('radial-gradient(90% 60% at 50% 45%, #18223a 0%, #000 75%)'), alarm ? [alarmShake, { boxShadow: 'inset 0 0 120px 30px rgba(255,30,40,.55)' }] : null]}>
+      <Animated.View key={`p${i}${alarm}`} style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 70 + insets.bottom, overflow: 'hidden', justifyContent: 'center' }, grad('radial-gradient(90% 60% at 50% 45%, #18223a 0%, #000 75%)'), alarm ? [alarmShake, { boxShadow: 'inset 0 0 120px 30px rgba(255,30,40,.55)' }] : null]}>
         <Animated.View key={i} style={[kb, { width: '100%', maxHeight: '100%', aspectRatio: 360 / 220, alignSelf: 'center' }]}>
           <Animated.View style={[{ flex: 1 }, glitchCut]}>
             <Svg viewBox="0 0 360 220" width="100%" height="100%" preserveAspectRatio="xMidYMid meet"><Art i={i} t={t} /></Svg>
@@ -199,18 +198,14 @@ export function Intro({ done, insets }: { done: () => void; insets: { top: numbe
       </Animated.View>
       <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height: height * 0.07, backgroundColor: '#000' }} />
       <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: height * 0.07, backgroundColor: '#000' }} />
-      <View style={[{ marginHorizontal: 14, marginBottom: 54 + insets.bottom, paddingVertical: 16, paddingHorizontal: 18, borderWidth: 1, borderColor: T.line, borderLeftWidth: 2, borderLeftColor: T.amber, borderRadius: r.sm, maxWidth: 520, alignSelf: 'center', width: '93%' }, grad('linear-gradient(180deg, rgba(10,13,18,.6), rgba(10,13,18,.9))')]}>
-        <Text style={[type.tele(11, T.amber), { marginBottom: 7 }]}>{sl.tag}</Text>
-        <Text style={font(17, '400', { color: '#fff', lineHeight: 24, minHeight: 48 })}>{sl.text.slice(0, n)}</Text>
-      </View>
       <View pointerEvents="none" style={{ position: 'absolute', bottom: 26 + insets.bottom, left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: 6, zIndex: 2 }}>
         {SLIDES.map((_, k) => <View key={k} style={{ width: 22, height: 3, borderRadius: 1, backgroundColor: k < i ? T.ink : k === i ? T.amber : 'rgba(255,255,255,.22)' }} />)}
       </View>
-      <Press accessibilityRole="button" accessibilityLabel="Next" onPress={tap} autoFocus style={{ position: 'absolute', bottom: 16 + insets.bottom, right: 16, borderRadius: r.sm, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: 'rgba(255,255,255,.08)', borderWidth: 1, borderColor: T.lineHi, zIndex: 3, minHeight: 36, justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-        <Text style={font(13, '700')}>Next</Text><Icon e="chevR" size={13} color={T.ink} />
+      <Press accessibilityRole="button" accessibilityLabel="Next" onPress={tap} autoFocus style={{ position: 'absolute', bottom: 16 + insets.bottom, right: 16, borderRadius: r.sm, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: 'rgba(255,255,255,.08)', borderWidth: 1, borderColor: T.lineHi, zIndex: 3, minHeight: 44, minWidth: 44, justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <Icon e="chevR" size={16} color={T.ink} />
       </Press>
-      <Press accessibilityRole="button" accessibilityLabel={last ? 'Run' : 'Skip'} onPress={end} style={{ position: 'absolute', top: 14 + insets.top, right: 14, borderRadius: r.sm, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: 'rgba(255,255,255,.08)', borderWidth: 1, borderColor: T.lineHi, zIndex: 3, minHeight: 36, justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-        <Text style={font(13, '700')}>{last ? 'Run' : 'Skip'}</Text><Icon e={last ? 'play' : 'skip'} size={12} color={T.ink} />
+      <Press accessibilityRole="button" accessibilityLabel={last ? 'Run' : 'Skip'} onPress={end} style={{ position: 'absolute', top: 14 + insets.top, right: 14, borderRadius: r.sm, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: 'rgba(255,255,255,.08)', borderWidth: 1, borderColor: T.lineHi, zIndex: 3, minHeight: 44, minWidth: 44, justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <Icon e={last ? 'play' : 'skip'} size={16} color={T.ink} />
       </Press>
     </Press>
   );

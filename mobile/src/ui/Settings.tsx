@@ -6,21 +6,24 @@ import { useGame, useGameObj } from './useGame';
 import { FocusLevel, Press } from './focus';
 import { T, TOUCH, font, mono, panel, r, type } from './theme';
 import { Icon } from './Icon';
-import { Btn, CloseBtn, MicroGrid, Section, SheetHead } from './kit';
-import { fadeIn, rise } from './anim';
+import { Btn, CloseBtn, MicroGrid } from './kit';
+import { blink, fadeIn, rise } from './anim';
 import * as sfx from '../../../src/survival/audio';
 import type { Controls } from '../game/game';
 
-const CONTROLS: { k: Controls; icon: string; name: string; text: string }[] = [
-  { k: 'tap', icon: 'tap', name: 'Tap to move', text: '1 finger · tap to go, tap to use' },
-  { k: 'thumbs', icon: 'stick', name: 'Thumb sticks', text: '2 thumbs · left steers, right acts' },
+// No words beside what you can already see (decision 140): each control scheme is its picture (one finger, or two sticks),
+// each button or key sits beside the icon of what it does, and the switches are their icons. Names stay for screen readers.
+const CONTROLS: { k: Controls; icons: string[]; name: string }[] = [
+  { k: 'tap', icons: ['tap'], name: 'Tap to move' },
+  { k: 'thumbs', icons: ['stick', 'stick'], name: 'Thumb sticks' },
 ];
-const PAD_MAP: [string, string][] = [
-  ['L stick', 'Move · menus'], ['Ⓐ', 'Act · confirm'], ['Ⓑ', 'Back · stop'], ['Ⓧ', 'Jokers'],
-  ['Ⓨ', 'City map'], ['LB · RB', 'Slower · faster'], ['Start', 'Pause'], ['View', 'Settings'],
+type Bind = [string, string[], string];
+const PAD_MAP: Bind[] = [
+  ['L stick', ['walk'], 'Move'], ['Ⓐ', ['hand'], 'Act'], ['Ⓑ', ['chevL'], 'Back'], ['Ⓧ', ['joker'], 'Jokers'],
+  ['Ⓨ', ['map'], 'City map'], ['LB · RB', ['fast'], 'Slower, faster'], ['Start', ['pause'], 'Pause'], ['View', ['gear'], 'Settings'],
 ];
-const KEY_MAP: [string, string][] = [
-  ['WASD · ←↑↓→', 'Move'], ['E', 'Act'], ['Esc', 'Back'], ['J', 'Jokers'], ['M', 'City map'], ['P', 'Pause'], ['Tab', 'Settings'],
+const KEY_MAP: Bind[] = [
+  ['WASD · ←↑↓→', ['walk'], 'Move'], ['E', ['hand'], 'Act'], ['Esc', ['chevL'], 'Back'], ['J', ['joker'], 'Jokers'], ['M', ['map'], 'City map'], ['P', ['pause'], 'Pause'], ['Tab', ['gear'], 'Settings'],
 ];
 
 export function SettingsSheet({ insets }: { insets: { top: number; bottom: number } }) {
@@ -36,22 +39,23 @@ export function SettingsSheet({ insets }: { insets: { top: number; bottom: numbe
       <Animated.View style={[panel, rise(220), { width: Math.min(width - 20, 460), maxHeight: height - insets.top - insets.bottom - 20, overflow: 'hidden' }]}>
         <MicroGrid opacity={0.3} />
         <View style={{ paddingTop: 16, paddingHorizontal: 16, paddingBottom: 6 }}>
-          <SheetHead title="Settings" icon="gear" kicker="System" paused={st.run} right={<CloseBtn onPress={() => g.closeSettings()} />} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }} accessible accessibilityLabel={st.run ? 'Settings, game paused' : 'Settings'}>
+            <Icon e="gear" size={22} color={T.cyan} />
+            {st.run ? <Icon e="pause" size={16} color={T.amber} /> : null}
+            <View style={{ flex: 1 }} />
+            <CloseBtn onPress={() => g.closeSettings()} />
+          </View>
         </View>
         <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 8, gap: 10 }}>
-          <H>Controls</H>
+          <View style={{ flexDirection: 'row', gap: 8 }} accessibilityRole="radiogroup">
           {CONTROLS.map((c) => {
             const on = st.controls === c.k;
             return (
               <Press key={c.k} autoFocus={on} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={c.name} onPress={() => g.setControls(c.k)}
-                style={(ps) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: r.sm, borderWidth: 1, borderColor: on ? `${T.cyan}99` : (ps as { hovered?: boolean }).hovered ? T.lineHi : T.line, backgroundColor: on ? `${T.cyan}12` : T.well },
+                style={(ps) => [{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 14, borderRadius: r.sm, borderWidth: 1, borderColor: on ? `${T.cyan}99` : (ps as { hovered?: boolean }).hovered ? T.lineHi : T.line, backgroundColor: on ? `${T.cyan}12` : T.well },
                   { transform: [{ translateY: ps.pressed ? 1 : 0 }] }]}>
-                <View style={{ width: 42, height: 42, borderRadius: r.md, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? `${T.cyan}1f` : T.wellHi }}>
-                  <Icon e={c.icon} size={22} color={on ? T.cyan : T.ink2} />
-                </View>
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={type.label(15)}>{c.name}</Text>
-                  <Text style={type.body(12)}>{c.text}</Text>
+                <View style={{ flexDirection: 'row', gap: 14, height: 48, alignItems: 'center', justifyContent: 'center' }}>
+                  {c.icons.map((e, i) => <Icon key={i} e={e} size={30} color={on ? T.cyan : T.ink2} />)}
                 </View>
                 <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: on ? T.cyan : T.lineHi, alignItems: 'center', justifyContent: 'center' }}>
                   {on ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: T.cyan }} /> : null}
@@ -59,28 +63,31 @@ export function SettingsSheet({ insets }: { insets: { top: number; bottom: numbe
               </Press>
             );
           })}
-
-          <H>Controller</H>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 11, padding: 12, borderRadius: r.sm, backgroundColor: st.pad ? `${T.mint}14` : T.well, borderWidth: 1, borderColor: st.pad ? `${T.mint}55` : T.line }}>
-            <Icon e="pad" size={24} color={st.pad ? T.mint : T.ink2} />
-            <Text style={font(12.5, st.pad ? '700' : '400', { flex: 1, color: st.pad ? T.mint : T.ink2, lineHeight: 17 })}>
-              {st.pad ? `${st.pad} connected` : web ? 'Connect a controller and press any button.' : 'Coming to the app in the next store update. Works on the web now.'}
-            </Text>
           </View>
-          <Keys map={PAD_MAP} />
+
+          {/* Controllers work on the web only for now: the app shows no controller section until they do. */}
+          {web || st.pad ? (<>
+            <Rule />
+            <View accessible accessibilityLabel={st.pad ? `${st.pad} connected` : 'No controller: connect one and press any button'} style={{ flexDirection: 'row', alignItems: 'center', gap: 11, padding: 12, borderRadius: r.sm, backgroundColor: st.pad ? `${T.mint}14` : T.well, borderWidth: 1, borderColor: st.pad ? `${T.mint}55` : T.line }}>
+              {st.pad ? <Icon e="pad" size={24} color={T.mint} /> : <Animated.View style={blink(1400, 0.35)}><Icon e="pad" size={24} color={T.ink2} /></Animated.View>}
+              {st.pad ? <Text style={font(12.5, '700', { flex: 1, color: T.mint })} numberOfLines={1}>{st.pad}</Text> : <View style={{ flex: 1 }} />}
+              {st.pad ? <Icon e="check" size={16} color={T.mint} weight={3} /> : null}
+            </View>
+            <Keys map={PAD_MAP} />
+          </>) : null}
           {web ? (<>
-            <H>Keyboard</H>
+            <Rule />
             <Keys map={KEY_MAP} />
           </>) : null}
 
-          <H>Sound</H>
+          <Rule />
           <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Toggle icon="music" on={st.mus} onPress={() => g.toggleMusic()}>{st.mus ? 'Music on' : 'Music off'}</Toggle>
-            <Toggle icon={st.snd ? 'sound' : 'mute'} on={st.snd} onPress={() => g.toggleSound()}>{st.snd ? 'Sound on' : 'Sound off'}</Toggle>
+            <Toggle icon="music" label="Music" on={st.mus} onPress={() => g.toggleMusic()} />
+            <Toggle icon={st.snd ? 'sound' : 'mute'} label="Sound" on={st.snd} onPress={() => g.toggleSound()} />
           </View>
           {st.tips ? (<>
-            <H>Tips</H>
-            <Btn tier="secondary" icon="bulb" onPress={() => g.replayTips()}>Show first-time tips again</Btn>
+            <Rule />
+            <Btn tier="secondary" icon="bulb" accessibilityLabel="Show first-time tips again" onPress={() => g.replayTips()} />
           </>) : null}
         </ScrollView>
       </Animated.View>
@@ -89,24 +96,25 @@ export function SettingsSheet({ insets }: { insets: { top: number; bottom: numbe
   );
 }
 
-const H = ({ children }: { children: string }) => <Section>{children}</Section>;
-/** Buttons or keys as keycaps beside what they do, two to a row. */
-const Keys = ({ map }: { map: [string, string][] }) => (
+/** A hairline between groups: the groups are their contents, no headings. */
+const Rule = () => <View style={{ height: 1, backgroundColor: T.line, marginVertical: 4 }} />;
+/** Buttons or keys as keycaps beside the icon of what they do, two to a row. */
+const Keys = ({ map }: { map: Bind[] }) => (
   <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 6 }}>
-    {map.map(([b, what]) => (
-      <View key={b} style={{ width: '50%', flexDirection: 'row', gap: 8, alignItems: 'center', paddingRight: 6 }}>
+    {map.map(([b, icons, what]) => (
+      <View key={b} accessible accessibilityLabel={`${b}: ${what}`} style={{ width: '50%', flexDirection: 'row', gap: 8, alignItems: 'center', paddingRight: 6 }}>
         <View style={{ minWidth: 52, alignItems: 'flex-start' }}><Text style={font(10.5, '800', { color: T.ink, fontFamily: mono, paddingHorizontal: 5, paddingVertical: 2, borderRadius: r.xs, borderWidth: 1, borderColor: T.lineHi, backgroundColor: T.wellHi, overflow: 'hidden' })}>{b}</Text></View>
-        <Text style={type.body(11.5)}>{what}</Text>
+        <View style={{ flexDirection: 'row', gap: 4 }}>{icons.map((e, i) => <Icon key={i} e={e} size={16} color={T.ink2} />)}</View>
       </View>
     ))}
   </View>
 );
 /** An on/off switch row: cyan when on, quiet when off. */
-const Toggle = ({ children, on, onPress, icon }: { children: string; on: boolean; onPress: () => void; icon: string }) => (
-  <Press accessibilityRole="switch" accessibilityState={{ checked: on }} onPress={onPress} style={(ps) => [{ flex: 1, minHeight: TOUCH, borderRadius: r.sm, flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 12, borderWidth: 1,
+const Toggle = ({ label, on, onPress, icon }: { label: string; on: boolean; onPress: () => void; icon: string }) => (
+  <Press accessibilityRole="switch" accessibilityLabel={label} accessibilityState={{ checked: on }} onPress={onPress} style={(ps) => [{ flex: 1, minHeight: TOUCH, borderRadius: r.sm, flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 12, borderWidth: 1,
     backgroundColor: on ? `${T.cyan}12` : T.well, borderColor: on ? `${T.cyan}77` : (ps as { hovered?: boolean }).hovered ? T.lineHi : T.line }, { transform: [{ translateY: ps.pressed ? 1 : 0 }] }]}>
     <Icon e={icon} size={17} color={on ? T.cyan : T.muted} />
-    <Text style={font(13, '700', { flex: 1, color: on ? T.ink : T.muted })}>{children}</Text>
+    <View style={{ flex: 1 }} />
     <View style={{ width: 30, height: 18, borderRadius: 9, padding: 2, backgroundColor: on ? T.cyan : 'rgba(255,255,255,0.14)', alignItems: on ? 'flex-end' : 'flex-start' }}>
       <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: on ? T.bg : T.ink2 }} />
     </View>
