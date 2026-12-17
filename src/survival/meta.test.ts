@@ -190,6 +190,10 @@ describe('starter perks (decision 94)', () => {
     expect(old.perks).toContain('safehouse');
     expect(old.offer?.picks).toBe(1);
   });
+  it('saves from before decision 131 get an empty handle and the classic hoodie', () => {
+    const { you: _, ...pre } = newMeta();
+    expect(parseMeta(JSON.stringify(pre)).you).toEqual({ alias: '', hood: 0 });
+  });
 });
 
 describe('bedtime (playtest feedback)', () => {

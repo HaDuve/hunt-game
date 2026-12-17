@@ -59,6 +59,9 @@ export const THEMES: Theme[] = [
   // Underpass: stained concrete, tarps and patched roofs under the overpasses.
   { ground: '#8a8c86', walk: '#9fa19a', roofs: ['#4a5a6a', '#6a5a3a', '#3e4a40', '#7a4a3a'], walls: ['#8e928c', '#a49a82', '#7c8478', '#9a8070'], stories: [1, 3], glass: false, corrugated: true },
 ];
+/** Your hoodie colour this run (decision 131): set by the app when a run loads; the sim never needs it. */
+let runnerHood: string | undefined;
+export const setRunnerHood = (c: string | undefined) => { runnerHood = c; };
 const ROLE_COLOR = { worker: '#2f5fa8', cleaner: '#e0a21a', visitor: '#e0607e', local: '#3f9d6a', hacker: '#d42bb8' } as const;
 const SKIN = ['#f1c7a5', '#d9a47c', '#b47a55', '#8a5a3c', '#f5d5bd', '#5e3b26'];
 /** Matches HAIR_NAME in meta.ts. */
@@ -781,7 +784,7 @@ function animate(id: string, p: { x: number; y: number }, dtMs: number, running 
 export const resetAnims = () => anims.clear();
 
 export type Look = 'worker' | 'cleaner' | 'visitor' | 'local' | 'hacker' | 'hunter';
-function figure(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: number }, look: Look, a: Anim, seed: number, opts: { lying?: boolean; alpha?: number; big?: boolean; app?: Appearance; nemesis?: boolean } = {}) {
+function figure(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: number }, look: Look, a: Anim, seed: number, opts: { lying?: boolean; alpha?: number; big?: boolean; app?: Appearance; nemesis?: boolean; hood?: string } = {}) {
   const s = v.tw * 0.0135 * (opts.big ? 1.15 : 1); // unit
   ctx.save();
   ctx.globalAlpha = opts.alpha ?? 1;
@@ -794,7 +797,7 @@ function figure(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: numbe
   const swing = Math.sin(a.phase) * mv * (1 - run);
   // Walk: a gentle double bob. Run: a bigger bounce with a flight phase between footfalls.
   const bob = mv * (Math.abs(Math.cos(a.phase)) * 0.8 * s * (1 - run) + (0.3 + Math.abs(Math.cos(a.phase)) * 1.7) * s * run);
-  const body = look === 'hunter' ? '#23262d' : ROLE_COLOR[look];
+  const body = look === 'hunter' ? '#23262d' : look === 'hacker' && opts.hood ? opts.hood : ROLE_COLOR[look];
   const legs = look === 'hunter' ? '#15171c' : look === 'worker' ? '#2a3442' : look === 'cleaner' ? '#3f5e8a' : '#394050';
   const app = opts.app;
   const skin = SKIN[app ? app.skin % SKIN.length : Math.floor(seed * SKIN.length)];
@@ -836,7 +839,7 @@ function figure(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: numbe
   if (app?.beard && look !== 'hacker') { ctx.fillStyle = shade(hair, 0.9); ctx.beginPath(); ctx.arc(0.6 * s, -20.6 * s - bob, 2.6 * s, Math.PI * 0.05, Math.PI * 0.95); ctx.fill(); }
   // hair / hats
   if (look === 'hacker') {
-    ctx.fillStyle = shade('#d42bb8', 0.8);
+    ctx.fillStyle = shade(look === 'hacker' && opts.hood ? opts.hood : '#d42bb8', 0.8);
     ctx.beginPath(); ctx.arc(0, -21.8 * s - bob, 3.9 * s, Math.PI * 0.9, Math.PI * 2.1); ctx.fill();
     ctx.fillStyle = '#111'; roundRect(ctx, -0.5 * s, -22.6 * s - bob, 3.6 * s, 1.4 * s, 0.6 * s); ctx.fill();
   } else if (look === 'hunter') {
@@ -1032,7 +1035,7 @@ export function portrait(c: HTMLCanvasElement, look: Look, app?: Appearance, opt
 }
 /** The portrait itself, on any 2D context sized W×H (shared with the React Native port). */
 /** `bare`: no backdrop, just the figure on transparent (the end screen's art, decision 92). */
-export function drawPortrait(ctx: CanvasRenderingContext2D, W: number, H: number, look: Look, app?: Appearance, opts: { nemesis?: boolean; tint?: string; bare?: boolean; full?: boolean } = {}) {
+export function drawPortrait(ctx: CanvasRenderingContext2D, W: number, H: number, look: Look, app?: Appearance, opts: { nemesis?: boolean; tint?: string; bare?: boolean; full?: boolean; hood?: string } = {}) {
   if (!opts.bare) {
     const g = ctx.createRadialGradient(W / 2, H * 0.45, 2, W / 2, H * 0.5, W * 0.7);
     g.addColorStop(0, opts.tint ?? (opts.nemesis ? '#5a1a22' : '#24345a')); g.addColorStop(1, '#0c1020');
@@ -1042,7 +1045,7 @@ export function drawPortrait(ctx: CanvasRenderingContext2D, W: number, H: number
   // `full`: the whole figure, feet at the bottom edge.
   const tw = opts.full ? H / (27.5 * 0.0135) : H / (17 * 0.0135);
   const still: Anim = { x: 0, y: 0, phase: 0, face: 1, moving: 0 };
-  figure(ctx, { tw } as View, { x: W / 2, y: opts.full ? H * 0.985 : H * 1.595 }, look, still, 0.31, { app, nemesis: opts.nemesis });
+  figure(ctx, { tw } as View, { x: W / 2, y: opts.full ? H * 0.985 : H * 1.595 }, look, still, 0.31, { app, nemesis: opts.nemesis, hood: opts.hood });
 }
 function bubble(ctx: CanvasRenderingContext2D, x: number, y: number, text: string, scale: number, alpha = 1, tone?: Bubble['tone']) {
   ctx.save();
@@ -1587,13 +1590,13 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
           const pulse = 1 + Math.sin(now / 350) * 0.06;
           ctx.fillStyle = `rgba(${col},0.22)`; ctx.strokeStyle = `rgba(${col},0.95)`; ctx.lineWidth = 2;
           ctx.beginPath(); ctx.ellipse(p.x, p.y, 11 * scale * pulse, 5.5 * scale * pulse, 0, 0, 7); ctx.fill(); ctx.stroke();
-          if (use3 && !s.stay) people.push({ x: cc.x, y: cc.y, look: r.look, a, seed: 0.31, o: { lying: !!r.sleep, big: true } });
-          else if (!use3) figure(ctx, v, p, r.look, a, 0.31, { lying: !!r.sleep, big: true });
+          if (use3 && !s.stay) people.push({ x: cc.x, y: cc.y, look: r.look, a, seed: 0.31, o: { lying: !!r.sleep, big: true, hood: runnerHood } });
+          else if (!use3) figure(ctx, v, p, r.look, a, 0.31, { lying: !!r.sleep, big: true, hood: runnerHood });
         }
         const susp = Math.max(0, ...huntersHere(s).map((h) => h.suspicion));
         overlays.push(() => {
           // X-ray outline so you never lose yourself behind buildings.
-          if (!hidden && !use3) figure(ctx, v, p, r.look, a, 0.31, { lying: !!r.sleep, alpha: 0.45, big: true });
+          if (!hidden && !use3) figure(ctx, v, p, r.look, a, 0.31, { lying: !!r.sleep, alpha: 0.45, big: true, hood: runnerHood });
           if (!s.stay) plumbob(ctx, p.x, p.y - (r.sleep ? 20 : 33) * scale, 7 * scale, susp >= 100 ? '#ff3b3b' : susp >= 50 ? '#ffb02e' : '#3ddc84', now);
           if (r.sleep && !s.stay) {
             ctx.font = `700 ${Math.round(11 * scale)}px system-ui`; ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
@@ -1732,7 +1735,7 @@ function atlas3(v: View, all: Fig[]) {
   const cols = 6, rows = Math.max(2, Math.ceil(figs.length / cols / 2) * 2);
   const at = figs.map((f) => ({ x: f.x, y: f.y }));
   // Same people in the same cells and the last sheet is recent: keep it (the host uploads nothing).
-  const who = `${tw.toFixed(1)}|${figs.map((f) => `${f.seed}${f.look}`).join(',')}`, now = performance.now();
+  const who = `${tw.toFixed(1)}|${figs.map((f) => `${f.seed}${f.look}${f.o.hood ?? ""}`).join(',')}`, now = performance.now();
   if (atlas && who === atlasWho && now - atlasAt < R3!.figEveryMs) return { canvas: atlas, cols, rows, at, fresh: false };
   atlasWho = who; atlasAt = now;
   atlas ??= makeLayer();
