@@ -33,6 +33,8 @@ function KeepAwake() {
   return null;
 }
 
+/** The thumb-stick dock's slim stage: one "doing" line. */
+const DOING_H = 50;
 export function GameScreen() {
   const g = useGameObj();
   const { width, height } = useWindowDimensions();
@@ -48,7 +50,7 @@ export function GameScreen() {
   // Thumb sticks (QA notes): a dock of fixed height, so the sticks never move. The stage fits two rows of choices (less on
   // short screens, where they scroll). Wide screens put the sticks in the margins beside the dock; others give them a row.
   const side = (width - col) / 2 >= THUMB_SIDE;
-  const frame: DockFrame | null = ui.thumbs ? { stage: Math.round(Math.max(112, Math.min(212, height * 0.26))), row: side ? 0 : THUMB_ROW } : null;
+  const frame: DockFrame | null = ui.thumbs ? { stage: DOING_H, row: side ? 0 : THUMB_ROW } : null;
   const [toolsH, setToolsH] = useState(64);
   const thumbsBottom = side ? ins.bottom + 8 : ins.bottom + 8 + toolsH + 6;
   const hudOut = !ui.started || ui.hide;
