@@ -120,7 +120,7 @@ export const TALK_RANGE = 14;
 /** Game minutes someone stays cold after you used up their patience. */
 export const SNUB_MINUTES = 120;
 /** Pings: every 4h (30 min sooner per wanted ★) hunters learn roughly where you are. You're warned 15 min before. */
-export const PING = { every: 240, perStar: 15, warn: 30, radius: 28, search: 30, shrinkPerStar: 0.2, minRadius: 10, hunters: 2, coveredMul: 2, shown: 60 };
+export const PING = { every: 240, perStar: 15, warn: 30, radius: 14, search: 30, shrinkPerStar: 0.2, minRadius: 8, hunters: 2, coveredMul: 2, shown: 60 };
 /** One-time skills. You start with one random joker (plus a safehouse with the Safehouse key perk), and draft one of three after each clue; hold at most three. */
 export type Joker = 'reveal' | 'decoy' | 'blackout' | 'smoke' | 'scan' | 'safehouse';
 /** The random pool for the starting joker and drafts. The safehouse only comes with its perk. */
