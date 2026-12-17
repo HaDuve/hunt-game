@@ -40,7 +40,7 @@ export const PERKS: Record<PerkKey, { icon: string; name: string; text: string }
   pockets: { icon: '👖', name: 'Deep pockets', text: 'Hold 4 jokers instead of 3.' },
   streetsmarts: { icon: '🧠', name: 'Street smarts', text: 'Odd things you do stay odd for a third less time.' },
   lightfeet: { icon: '👟', name: 'Light feet', text: 'Walk and run 6% faster.' },
-  jammer: { icon: '📶', name: 'Signal jammer', text: 'Pings come 45 minutes later.' },
+  jammer: { icon: '📶', name: 'Signal jammer', text: 'Pings come 90 minutes later.' },
   transit: { icon: '🎫', name: 'Transit pass', text: 'Metro and vans never look odd, and leave no trace.' },
 };
 /** You own these from the first run: three to choose from, two slots (decision 94). */

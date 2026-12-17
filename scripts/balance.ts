@@ -1,7 +1,7 @@
 // Balance report: npx vite-node scripts/balance.ts [runs] [seedBase]
 // Per-day survival, chase hours per day, and how often you survive the 4 hours after each action.
 import { playRun, RunStats } from '../src/survival/bot';
-import { CALL, DAY, DRAIN, MOB, NIGHT, OUTFIT, RADIO, SPEED, START, SURVIVE_DAYS } from '../src/survival/sim';
+import { CALL, DAY, DRAIN, MOB, NIGHT, OUTFIT, PING, RADIO, SPEED, START, SURVIVE_DAYS } from '../src/survival/sim';
 // Tuning: MOB='{"chance":0.2}' RADIO='{"ring":18}' override decision 95's knobs for this run.
 Object.assign(MOB, JSON.parse(process.env.MOB ?? '{}'));
 Object.assign(RADIO, JSON.parse(process.env.RADIO ?? '{}'));
@@ -12,6 +12,8 @@ Object.assign(OUTFIT, JSON.parse(process.env.OUTFIT ?? '{}'));
 // SPEED='{"chase":0.95}' DRAIN='{"thirst":900}' override the movement speeds and need drain (decision 148).
 Object.assign(SPEED, JSON.parse(process.env.SPEED ?? '{}'));
 Object.assign(DRAIN, JSON.parse(process.env.DRAIN ?? '{}'));
+// PING='{"every":480}' overrides the ping rhythm (decision 149).
+Object.assign(PING, JSON.parse(process.env.PING ?? '{}'));
 import { KINDS } from '../src/survival/city';
 import { PerkKey, newMeta, planRun } from '../src/survival/meta';
 
@@ -49,6 +51,11 @@ for (let k = 0; k < SURVIVE_DAYS; k++) {
 console.log(`nights 19→07: ${nights.join(' · ')}`);
 const wins = all.filter((r) => r.result === 'win').length;
 console.log(`win ${wins} (${pct(wins / runs)}) · timeout ${all.filter((r) => r.result === 'timeout').length}`);
+// Real time at 1× (decision 12 wants runs of 10–30 min), and how far apart pings land in real seconds.
+const med = (xs: number[]) => { const a = [...xs].sort((x, y) => x - y); return a.length ? a[Math.floor(a.length / 2)] : 0; };
+const realMin = all.map((r) => r.realSec / 60);
+const pingGap = all.filter((r) => r.loops.pingFired > 0).map((r) => r.realSec / (r.loops.pingFired + 1));
+console.log(`real min/run at 1×: median ${med(realMin).toFixed(1)} · mean ${(realMin.reduce((a, b) => a + b, 0) / runs).toFixed(1)} · wins ${med(all.filter((r) => r.result === 'win').map((r) => r.realSec / 60)).toFixed(1)} · real s between pings ~${med(pingGap).toFixed(0)}`);
 const causes: Record<string, number> = {};
 for (const r of all) if (r.result !== 'win') causes[r.cause || r.result] = (causes[r.cause || r.result] ?? 0) + 1;
 console.log('causes', causes);

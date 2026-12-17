@@ -1,7 +1,7 @@
 import { debrief } from './story';
 import { ALIASES, HOODS } from './meta';
 import { describe, expect, it } from 'vitest';
-import { scheduleTarget, serving, FREE_FOOD, crowdCover, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, fenceHop, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT, GATE_GO_DEPTH, GUESS, chaseGuess, huntersHere, radioCall, REACT_GAP, CLUES, rumoured, catchLine, JOKER_TIME, CHILL, IDLE, WANTED_DECAY, layingLow, RIVALS, rivalsLeft, colourRivals, gpsGoal, GOAL_LEASH, cancel, inputLocked } from './sim';
+import { DRAIN, scheduleTarget, serving, FREE_FOOD, crowdCover, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, fenceHop, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT, GATE_GO_DEPTH, GUESS, chaseGuess, huntersHere, radioCall, REACT_GAP, CLUES, rumoured, catchLine, JOKER_TIME, CHILL, IDLE, WANTED_DECAY, layingLow, RIVALS, rivalsLeft, colourRivals, gpsGoal, GOAL_LEASH, cancel, inputLocked } from './sim';
 import { SCALE, VIEW, centre, dist } from './world';
 import { CITY, GATE_CELL, GATES, OUTWARD, Side, gateDepth, gateStreet } from './city';
 const spots = (t: Parameters<typeof CITY[0]['grid']['spots']>[0]) => CITY[0].grid.spots(t);
@@ -314,6 +314,30 @@ describe('survival sim', () => {
     expect(s.hunters.filter((h) => h.district === 0 && h.mode === 'investigate').length).toBe(PING.hunters);
     s.wanted = 2;
     expect(pingEvery(s)).toBe(PING.every - 2 * PING.perStar + RIVALS.split * rivalsLeft(s).length);
+  });
+
+  // Decision 149: the owner found pings and needs too fast in real time. These pin the pace a player feels at 1×.
+  it('pace: pings start a minute+ apart and close in each day, never faster than before by day 4', () => {
+    const s = newSim(17);
+    const rivals = RIVALS.split * rivalsLeft(s).length;
+    expect(pingEvery(s)).toBe(PING.every + rivals);
+    expect(PING.every / MIN_PER_SEC).toBeGreaterThanOrEqual(60); // real seconds between day-1 pings, before rivals
+    expect(PING.warn / MIN_PER_SEC).toBeGreaterThanOrEqual(7); // real seconds of warning
+    s.t = START + 2 * DAY; // day 3
+    expect(pingEvery(s)).toBe(PING.every - 2 * PING.perDay + rivals);
+    expect(PING.every - (SURVIVE_DAYS - 1) * PING.perDay).toBeGreaterThanOrEqual(240);
+  });
+
+  it('pace: thirst and hunger take minutes of real play to turn red at 1×', () => {
+    const s = newSim(5);
+    s.runner.look = 'local';
+    for (const h of s.hunters) h.blindUntil = 1e9;
+    const redAfter = (k: 'thirst' | 'hunger') => (0.75 * DRAIN[k]) / MIN_PER_SEC; // real seconds from full to 25%
+    expect(redAfter('thirst')).toBeGreaterThanOrEqual(150);
+    expect(redAfter('hunger')).toBeGreaterThanOrEqual(240);
+    s.runner.needs.thirst = 100;
+    run(s, 60 * 12); // half a game day awake: 40 points of thirst, not 80
+    expect(s.runner.needs.thirst).toBeGreaterThan(55);
   });
 
   it('jokers: a decoy draws the ping, smoke ends chases, the scanner pinpoints a clue, clues offer a draft', () => {
@@ -1053,7 +1077,7 @@ describe('quiet moments (QA feedback: calm between the peaks)', () => {
     queue(s, { kind: 'spot', at: o.at, spot: o.spot, verb: o.verb });
     return o;
   };
-  it('regeneration: the next ping finds nothing for 6 h and sends nobody, then pings resume', () => {
+  it('regeneration: the next ping finds nothing for 10 h and sends nobody, then pings resume', () => {
     const s = newSim(51);
     s.runner.look = 'local';
     for (const h of s.hunters) { h.pos = CITY[h.district].grid.nearestWalkable({ x: 4, y: 4 }); h.path = []; h.blindUntil = 1e9; }
