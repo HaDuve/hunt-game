@@ -1,7 +1,7 @@
 // A bot that plays the survival sim like a decent but imperfect human, for balance runs.
 // It only uses what a player can see: tiles in view, its own needs, the clock, and the HUD.
 import {
-  Action, CLUES, Joker, Npc, revealing, districtLight, nightK, torchOn, SimState, rumoured, spotsNear, spotWait, SpotVerb, pickJoker, useJoker, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, outOfCharacter, queue, tick, START, DAY, SURVIVE_DAYS, outfitKnown,
+  Action, CLUES, Joker, Npc, revealing, districtLight, nightK, torchOn, SimState, rumoured, spotsNear, spotWait, fenceHop, SpotVerb, pickJoker, useJoker, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, outOfCharacter, queue, tick, START, DAY, SURVIVE_DAYS, outfitKnown,
   serving,
 } from './sim';
 import { CITY, District, GATE_CELL, Side } from './city';
@@ -162,7 +162,7 @@ function think(s: SimState, m: Mind, stats: RunStats) {
     const chased = huntersHere(s).some((h) => h.mode === 'chase');
     const fence = FENCES[d].map((c) => ({ c, d: dist(centre(c), r.pos) })).filter((x) => x.d < 14).sort((a, b) => a.d - b.d)[0];
     if (fence && r01(m) < 0.5) {
-      const opt = spotsNear(s, centre(fence.c)).find((o) => o.verb === 'hop');
+      const opt = fenceHop(s, fence.c);
       if (opt) return set('trick', { kind: 'spot', ...opt });
     }
     const phone = nearestPos(r.pos, PHONES[d]);
