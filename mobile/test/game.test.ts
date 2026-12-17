@@ -6,7 +6,7 @@ import { MIN_PER_SEC, START, fenceHop, grid, newSim, queue } from '../../src/sur
 import { CITY, GATES } from '../../src/survival/city';
 import { SCALE, centre, dist } from '../../src/survival/world';
 import { toScreen } from '../../src/survival/render';
-import { gateAt, pointAlong, routeProgress, sideTo, spotAt, stationAt, transferRoute } from '../src/ui/mapGeom';
+import { gateAt, pointAlong, roadHops, routeProgress, sideTo, spotAt, stationAt, transferRoute } from '../src/ui/mapGeom';
 import { NONE, colorMatrix, cssFilter, filterTarget, isNone, stepFilter } from '../src/ui/canvasFilter';
 
 const buzzes: (number | number[])[] = [];
@@ -716,27 +716,34 @@ describe('district transfer (owner feedback: precise map, 66% of the time, arriv
     expect(s.t).toBeGreaterThan(t);
   });
 
-  it('the map route runs from exactly where you set off to exactly where you step out, by road, metro or van', () => {
+  it('the map route runs from exactly where you set off to exactly where you step out, on foot, by metro or by van', () => {
     deployed();
     const s = g.s, start = { ...s.runner.pos };
     const nb = Object.values(CITY[s.d].gates)[0] as number;
     const at = { x: 40, y: 50 };
-    for (const mode of ['walk', 'subway', 'van'] as const) {
-      const to = mode === 'walk' ? nb : CITY.find((c) => c.id !== s.d && (mode !== 'subway' || c.hasSubway))!.id;
+    const onGate = (r: { x: number; y: number }[], d: number, other: number) => { const q = gateAt(d, sideTo(d, other)!, W, H); return r.some((p) => Math.hypot(p.x - q.x, p.y - q.y) < 0.01); };
+    // A van to a neighbour and to the farthest district by road; on foot to a neighbour; the metro.
+    const far = CITY.map((c) => c.id).sort((a, b) => roadHops(s.d, b).length - roadHops(s.d, a).length)[0];
+    const trips = [['walk', nb], ['van', nb], ['van', far], ['subway', CITY.find((c) => c.id !== s.d && c.hasSubway)!.id]] as const;
+    for (const [mode, to] of trips) {
       const r = transferRoute({ mode, from: s.d, to, at }, start, W, H);
       near(r[0], spotAt(s.d, start, W, H));
       near(r[r.length - 1], spotAt(to, at, W, H));
       near(pointAlong(r, 0), r[0]);
       near(pointAlong(r, 1), r[r.length - 1]);
-      if (mode === 'walk') {
-        expect(r.some((p) => Math.hypot(p.x - gateAt(s.d, sideTo(s.d, to)!, W, H).x, p.y - gateAt(s.d, sideTo(s.d, to)!, W, H).y) < 0.01)).toBe(true);
-        expect(r.some((p) => Math.hypot(p.x - gateAt(to, sideTo(to, s.d)!, W, H).x, p.y - gateAt(to, sideTo(to, s.d)!, W, H).y) < 0.01)).toBe(true);
+      // On foot: the direct way, straight across (owner feedback).
+      if (mode === 'walk') expect(r.length).toBe(2);
+      // A van keeps to the roads: out and in through the gates of every leg.
+      if (mode === 'van') {
+        const hops = roadHops(s.d, to);
+        expect(hops[0]).toBe(s.d); expect(hops[hops.length - 1]).toBe(to);
+        for (let i = 1; i < hops.length; i++) { expect(onGate(r, hops[i - 1], hops[i])).toBe(true); expect(onGate(r, hops[i], hops[i - 1])).toBe(true); }
       }
       if (mode === 'subway' && CITY[s.d].hasSubway) {
         for (const id of [s.d, to]) expect(r.some((p) => Math.hypot(p.x - stationAt(id, W, H).x, p.y - stationAt(id, W, H).y) < 0.01)).toBe(true);
       }
-      if (mode === 'van') expect(r.length).toBe(2);
     }
+    expect(roadHops(s.d, far).length).toBeGreaterThan(2);
   });
 
   it('the marker rests on both ends of the route before and after it moves', () => {
