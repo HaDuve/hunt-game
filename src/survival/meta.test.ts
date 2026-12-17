@@ -235,7 +235,7 @@ describe('bedtime (playtest feedback)', () => {
   });
 });
 
-describe('the end of the campaign (decision 150)', () => {
+describe('the end of the campaign (decision 151)', () => {
   const win = (o: Partial<RunSummary> = {}) => sum({ kind: 'win', cause: null, catcher: null, days: 4, shards: 3, ...o });
   it('each escape gets one copy of the evidence out under your handle; the third breaks the story', () => {
     const m = newMeta();

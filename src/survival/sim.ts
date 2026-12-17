@@ -1,7 +1,7 @@
 // Real-time survival sim for a city of districts. Pure TS, no DOM: the UI calls tick(state, gameMinutes).
 // Only the district you're in is simulated in detail; the rest of the city waits for you.
 import { Appearance, HOODS, PerkKey, RunSetup, Trait, hunterName, personName, randomLook, rngOf } from './meta';
-import { lampAt } from './props';
+import { NIGHT, inBeam, lightAt, lightRange, nightK, sweepWant, torchOn } from './night';
 import { STARTER, buildCity } from './city';
 import { CITY, District, EDGE, Side, gateArrival, gateAt, gateDepth, gateStreet } from './city';
 import { Cell, DIRS8, Grid, INDOOR, Pos, SCALE, SOLID, VIEW, cellOf, centre, dist, doorFacing, eq, roomDoorCell, stepLength } from './world';
@@ -175,7 +175,7 @@ export type Rival = {
   id: number; name: string; d: number; at: Pos; next: number; moveAt: number;
   /** Their hoodie colour (index into HOODS): one each, never yours. Marks their pings on the maps. */
   hood: number;
-  /** New Game+ (decision 150): one of your old crew, in the hoodie they escaped in. */
+  /** New Game+ (decision 151): one of your old crew, in the hoodie they escaped in. */
   crew?: boolean;
   /** Their last ping (shown on the maps), when they will be caught (rolled at a ping), and when they were. */
   last: { d: number; at: Pos; r: number; t: number } | null; doomAt: number | null; caught: number | null;
@@ -280,7 +280,7 @@ export type Npc = Mover & {
   staff?: { job: 'barista' | 'server'; post: Pos };
   /** Already passed you a shard rumour this run. */
   tipped?: boolean;
-  /** New Game+ (decision 150): sided with the corp. Wary of you for good, unless you win them over. */
+  /** New Game+ (decision 151): sided with the corp. Wary of you for good, unless you win them over. */
   informant?: boolean;
 };
 export type Hunter = Mover & {
@@ -607,7 +607,7 @@ export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()
   makeRivals(s);
   return s;
 }
-/** New Game+ (decision 150): after the story broke, the city picked sides. Fans start friendly; informants stay wary
+/** New Game+ (decision 151): after the story broke, the city picked sides. Fans start friendly; informants stay wary
  *  (🤨) for good, so they call on anything odd and turn hostile once you're wanted. Own dice: the run itself is unchanged. */
 export const SIDES = { fans: 0.25, informants: 0.2 };
 function pickSides(s: SimState) {
@@ -1864,110 +1864,12 @@ function runCallWarn(s: SimState) {
 const nearestHunter = (s: SimState, p: Pos) => huntersHere(s).sort((a, b) => dist(a.pos, p) - dist(b.pos, p))[0];
 
 // ---------- night: light, flashlights, sweeps (decisions 99–102) ----------
-/** How night it is, 0 (day) to 1 (21:00–05:00), fading 19–21 and 05–07. The renderer uses the same curve. */
-export const nightK = (t: number) => { const hr = (t / 60) % 24; return hr >= 21 || hr < 5 ? 1 : hr >= 19 ? (hr - 19) / 2 : hr < 7 ? (7 - hr) / 2 : 0; };
-export const NIGHT = {
-  /** Notice range in full darkness at full night, as a share of the normal range. */
-  darkRange: 0.85,
-  /** Light sources: radius in tiles and strength at the centre. */
-  lamp: { r: 9, k: 1 }, door: { r: 6, k: 0.7 }, phone: { r: 4, k: 0.55 },
-  /** Flashlight beam: half-angle (radians), reach in tiles (normal sight is 40). */
-  beam: { half: 0.28, reach: 56 },
-  /** Share of hunters carrying a flashlight on a given night. */
-  torchShare: 0.6,
-  /** Minutes a flashlight stays on after each trigger: lost you, checking a hiding spot, sweeping a search area. */
-  torchOn: { lost: 15, check: 4, search: 6 },
-  /** Chance to shine it at a hiding spot they pass within `checkNear` tiles. */
-  checkChance: 0.4, checkNear: 7,
-  /** Look-around: amplitude (radians) searching/standing vs patrolling, and the period in game minutes (≈4 s at 1×). */
-  sweep: { wide: 0.87, narrow: 0.17, period: 32 },
-  /** Turning: look `ahead` path tiles ahead, ease time (game minutes), top speed (radians per game minute),
-   *  how fast the sweep widens or narrows, and how long a look at a hiding spot lasts. */
-  turn: { ahead: 3, ease: 1.2, max: 0.6, sweepEase: 3, peek: 2.5 },
-};
-/** Where light comes from in a district: street lamps on block corners, lit doorways of indoor places, phone booths. */
-export type LightSource = { x: number; y: number; r: number; k: number; kind: 'lamp' | 'door' | 'phone' };
-// Keyed by the district's grid: the city is rebuilt every run, so an index alone would go stale.
-const lightCache = new WeakMap<object, { sources: LightSource[]; map: Float32Array }>();
-/** Lamp cells: the same corners the renderer puts a lamp post on. */
-export const isLampCell = (rows: string[], x: number, y: number, lamps = 1) => rows[y]?.[x] === '.' && lampAt(x, y, lamps);
-/** Street lamps stand on every other street crossing (counted from inside the ring of edge buildings); a bright
- *  district (`lamps` 2) lights every crossing, a dark one (0.5) every fourth (decision 130). */
-/** Street lamps on block corners: placed in props.ts, which the walkable grid reads too (lamp posts are solid). */
-export { lampAt };
-/** The district's light, worked out once (lamps don't move): per tile, 0 (dark) to 1 (under a lamp). */
-export function districtLight(d: number) {
-  const hit = lightCache.get(CITY[d].grid);
-  if (hit) return hit;
-  const g = CITY[d].grid, rows = g.rows, src: LightSource[] = [];
-  for (let y = 0; y < g.CH; y++)
-    for (let x = 0; x < g.CW; x++) {
-      const c = rows[y][x] as Cell;
-      if (isLampCell(rows, x, y, CITY[d].lamps)) src.push({ x: (x + 0.15) * SCALE, y: (y + 0.15) * SCALE, ...NIGHT.lamp, kind: 'lamp' });
-      if (c === 'T') src.push({ x: (x + 0.5) * SCALE, y: (y + 0.5) * SCALE, ...NIGHT.phone, kind: 'phone' });
-      // A doorway: light spills out of a room's door, on the side it faces (decision 137).
-      const f = c === 'd' ? doorFacing(rows, x, y) : null;
-      if (f) src.push({ x: (x + 0.5 + f[0] * 0.5) * SCALE, y: (y + 0.5 + f[1] * 0.5) * SCALE, ...NIGHT.door, kind: 'door' });
-    }
-  const map = new Float32Array(g.W * g.H);
-  for (const l of src) {
-    const x0 = Math.max(0, Math.floor(l.x - l.r)), x1 = Math.min(g.W - 1, Math.ceil(l.x + l.r));
-    const y0 = Math.max(0, Math.floor(l.y - l.r)), y1 = Math.min(g.H - 1, Math.ceil(l.y + l.r));
-    for (let y = y0; y <= y1; y++)
-      for (let x = x0; x <= x1; x++) {
-        const q = ((x + 0.5 - l.x) ** 2 + (y + 0.5 - l.y) ** 2) / (l.r * l.r);
-        if (q >= 1) continue;
-        const v = l.k * (1 - q) * (1 - q * 0.35);
-        const i = y * g.W + x;
-        map[i] = Math.min(1, 1 - (1 - map[i]) * (1 - v));
-      }
-  }
-  const out = { sources: src, map };
-  lightCache.set(g, out);
-  return out;
-}
+// The light itself lives in night.ts; the sim only ticks the flashlights.
+export { nightK, NIGHT, isLampCell, lampAt, districtLight, faceOf, torchOn, inBeam, ambientLight, lightAt, lightLevel, LIGHT_LABEL, lightRange } from './night';
+export type { LightSource, LightLevel } from './night';
 /** Which night it is (the one that starts at 19:00 on day n has index n-1). */
 const nightIndex = (t: number) => Math.floor((t - 19 * 60) / DAY);
-/** Where a hunter is looking right now: their heading plus a look-around sweep, wide while searching or standing still. */
-const sweepWant = (h: Hunter) => (h.mode !== 'patrol' || !h.path.length ? NIGHT.sweep.wide : NIGHT.sweep.narrow);
-export function faceOf(s: SimState, h: Hunter) {
-  const amp = h.sweepAmp ?? sweepWant(h);
-  return (h.heading ?? 0) + amp * Math.sin((2 * Math.PI * s.t) / NIGHT.sweep.period + h.id * 1.7);
-}
-export const torchOn = (s: SimState, h: Hunter) => !!h.torch && nightK(s.t) > 0.15 && s.t < (h.torchUntil ?? 0);
-/** Is p inside this hunter's beam (cone, reach, and nothing in the way)? */
-export function inBeam(s: SimState, h: Hunter, p: Pos) {
-  if (!torchOn(s, h)) return false;
-  const dx = p.x - h.pos.x, dy = p.y - h.pos.y, d = Math.hypot(dx, dy);
-  if (d > NIGHT.beam.reach || d < 0.5) return d < 0.5;
-  let a = Math.atan2(dy, dx) - faceOf(s, h);
-  a = Math.atan2(Math.sin(a), Math.cos(a));
-  return Math.abs(a) <= NIGHT.beam.half && grid(s).lineOfSight(h.pos, p);
-}
-/** Light from lamps, doorways and booths at a tile (0..1), ignoring flashlights. 1 by day; 0 at night in a blackout. */
-export function ambientLight(s: SimState, p: Pos) {
-  const k = nightK(s.t);
-  if (k <= 0) return 1;
-  const g = grid(s), x = Math.max(0, Math.min(g.W - 1, Math.floor(p.x))), y = Math.max(0, Math.min(g.H - 1, Math.floor(p.y)));
-  const base = blackout(s) ? 0 : districtLight(s.d).map[y * g.W + x];
-  // Fading in at dusk: the dark only matters as much as it is night.
-  return 1 - k * (1 - base);
-}
-/** How lit a spot is for hunters: ambient light, or full in any flashlight beam. */
-export function lightAt(s: SimState, p: Pos) {
-  const a = ambientLight(s, p);
-  if (a >= 1) return 1;
-  return huntersHere(s).some((h) => inBeam(s, h, p)) ? 1 : a;
-}
-export type LightLevel = 'dark' | 'shadow' | 'lit' | 'spotlit';
-export const lightLevel = (s: SimState, p: Pos = s.runner.pos): LightLevel => {
-  if (huntersHere(s).some((h) => inBeam(s, h, p))) return 'spotlit';
-  const a = ambientLight(s, p);
-  return a < 0.3 ? 'dark' : a < 0.6 ? 'shadow' : a < 0.9 ? 'lit' : 'spotlit';
-};
-export const LIGHT_LABEL: Record<LightLevel, string> = { dark: 'In the dark', shadow: 'In shadow', lit: 'Lit', spotlit: 'Spotlit' };
-/** Darkness shrinks a hunter's notice range: full range lit, NIGHT.darkRange in full darkness at full night. */
-export const lightRange = (light: number) => NIGHT.darkRange + (1 - NIGHT.darkRange) * light;
+
 /** Hand out tonight's flashlights, then keep each hunter's beam and facing up to date. */
 function runNight(s: SimState, h: Hunter, sees: boolean, oldPos: Pos, dt: number) {
   const k = nightK(s.t);

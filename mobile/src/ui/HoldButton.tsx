@@ -15,7 +15,7 @@ const HOLD_MS = 750;
 /** No selection, no iOS callout, no browser gesture handling on the button (web only). */
 const NO_SELECT = Platform.OS === 'web' ? ({ userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none', touchAction: 'none', cursor: 'pointer' } as object) : {};
 
-/** `danger`: coral, for a step that can't be undone (erasing a save, decision 150): a longer hold, the trash can, and
+/** `danger`: coral, for a step that can't be undone (erasing a save, decision 151): a longer hold, the trash can, and
  *  Enter or Space never shortcut it. `ms`: hold length. `autoFocus`: whether a controller lands on it first. */
 export function HoldButton({ onDone, label, danger, ms = danger ? 2000 : HOLD_MS, autoFocus = !danger }: { onDone: () => void; label: string; danger?: boolean; ms?: number; autoFocus?: boolean }) {
   const tone = danger ? T.coral : T.amber, deep = danger ? T.coralDeep : T.amberDeep, ink = danger ? '#fff' : T.amberInk;

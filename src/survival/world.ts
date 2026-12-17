@@ -133,6 +133,8 @@ export class Grid {
   /** Per fine tile (the rows never change): 1 where you can't walk; 0 clear, 1 opaque, 2 a door for sight. */
   private solid: Uint8Array;
   private opaque: Uint8Array;
+  /** Summed-area table of tiles that can stop sight (opaque or door), (W+1)×(H+1): a box with none in it needs no ray. */
+  private opaqueSum: Int32Array;
   /** Path search scratch, reused: g (distance to the goal) is valid where stamp equals the search's number. */
   private gs: Int32Array;
   private stamp: Uint32Array;
@@ -193,6 +195,11 @@ export class Grid {
           mark(ox + mx, oy + my);
           for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) mark(ox + tx, oy + ty);
         });
+    const SW = this.W + 1;
+    this.opaqueSum = new Int32Array(SW * (this.H + 1));
+    for (let y = 0; y < this.H; y++)
+      for (let x = 0; x < this.W; x++)
+        this.opaqueSum[(y + 1) * SW + x + 1] = (this.opaque[y * this.W + x] ? 1 : 0) + this.opaqueSum[y * SW + x + 1] + this.opaqueSum[(y + 1) * SW + x] - this.opaqueSum[y * SW + x];
     this.steps = new Uint8Array(n);
     const W = this.W, H = this.H, solid = this.solid;
     for (let y = 0; y < H; y++)
@@ -411,11 +418,27 @@ export class Grid {
     const hit = this.fovCache.get(pk);
     if (hit) return hit;
     const out = new Fov(this.W, px, py);
+    // A Bresenham ray never leaves the box spanned by its two ends, so when that box holds no tile that can stop sight
+    // the ray is clear without walking it (same answers as `fovPlain`, a fraction of the work in open streets).
+    const S = this.opaqueSum, SW = this.W + 1;
+    const clearBox = (x0: number, y0: number, x1: number, y1: number) =>
+      S[(y1 + 1) * SW + x1 + 1] - S[y0 * SW + x1 + 1] - S[(y1 + 1) * SW + x0] + S[y0 * SW + x0] === 0;
+    for (let y = py - VIEW; y <= py + VIEW; y++)
+      for (let x = px - VIEW; x <= px + VIEW; x++) {
+        if (x < 0 || y < 0 || x >= this.W || y >= this.H || (x - px) ** 2 + (y - py) ** 2 > VIEW * VIEW) continue;
+        const inside = px >= 0 && py >= 0 && px < this.W && py < this.H;
+        if ((inside && clearBox(Math.min(px, x), Math.min(py, y), Math.max(px, x), Math.max(py, y))) || this.los(px, py, x, y)) out.add(x, y);
+      }
+    if (this.fovCache.size > 400) this.fovCache.clear();
+    this.fovCache.set(pk, out);
+    return out;
+  }
+  /** The reference: one ray per tile, uncached. `fov` must answer `has` exactly as this does. */
+  fovPlain(p0: Pos): Fov {
+    const px = Math.round(p0.x), py = Math.round(p0.y), out = new Fov(this.W, px, py);
     for (let y = py - VIEW; y <= py + VIEW; y++)
       for (let x = px - VIEW; x <= px + VIEW; x++)
         if (x >= 0 && y >= 0 && x < this.W && y < this.H && (x - px) ** 2 + (y - py) ** 2 <= VIEW * VIEW && this.los(px, py, x, y)) out.add(x, y);
-    if (this.fovCache.size > 400) this.fovCache.clear();
-    this.fovCache.set(pk, out);
     return out;
   }
 }

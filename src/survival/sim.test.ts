@@ -1251,7 +1251,7 @@ describe('sleep and transport lock (owner, Dec 2026): once in, nothing you press
   });
 });
 
-describe('New Game+: the city has picked sides (decision 150)', () => {
+describe('New Game+: the city has picked sides (decision 151)', () => {
   const ngSetup = (ng: number, crew?: { alias: string; hood: number }[]) => ({ ...defaultSetup(), ng, crew });
   it('a first playthrough has no fans and no informants', () => {
     const s = newSim(70);

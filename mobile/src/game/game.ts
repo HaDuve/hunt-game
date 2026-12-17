@@ -4,15 +4,18 @@
 // unit-tested in Node (test/game.test.ts). Rules live in ../../src/survival/sim, drawing in ./render.
 import { CITY, KINDS } from '../../../src/survival/city';
 import { Appearance, Escapee, HOODS, Meta, NemesisRec, Reward, RunSetup, Settled, claim, finalePending, newAlias, newGamePlus, newMeta, parseMeta, planRun, rivalCrew, settle } from '../../../src/survival/meta';
-import { Cell, INDOOR, Pos, SCALE, cellOf, centre, dist, roomAt } from '../../../src/survival/world';
+import { Cell, INDOOR, Pos, SCALE, cellOf, dist } from '../../../src/survival/world';
 import {
   CLUES, SLEEP_FF, IDLE_FF, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, EXIT_AT, TRAVEL_MIN, VERB_LABEL,
-  Action, Joker, Need, NpcVerb, SimState, SpotKind, SpotOption,
-  colourRivals, dayOf, handSize, PING, TIERS, nightK, torchOn, revealing, pickJoker, useJoker, cancel, clock, rumoured, catchLine, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcInBed, npcVerbs, queue, spotsNear, roomInReach, fenceHop, tick, inChase, outfitKnown,
+  Action, Joker, Need, NpcVerb, SimState, SpotOption,
+  colourRivals, dayOf, handSize, TIERS, torchOn, revealing, pickJoker, useJoker, cancel, clock, rumoured, catchLine, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcInBed, npcVerbs, queue, spotsNear, roomInReach, fenceHop, tick, inChase,
   gpsGoal, goalIcon, inputLocked, drive,
 } from '../../../src/survival/sim';
 import { Debrief, debriefData, mainCause, runTally } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
+import { SPOT_TIP, TIPS, TipMemory, TIP_CALM_MS, URGENT, findTip, noteUsed, urgentTip } from './tips';
+export { TIPS, TIP_CALM_MS } from './tips';
+export type { Tip } from './tips';
 import { GPS, SPEED_MULT, baseTw, Bubble, BUBBLE_FADE, Look, View, drawnNpcs, moodKnown, drawWorld, resetAnims, setRunnerHood, tileToCell, toCell, toScreen } from '../../../src/survival/render';
 const eqPos = (a: Pos, b: Pos) => a.x === b.x && a.y === b.y;
 
@@ -34,7 +37,6 @@ export const JOKER_SHORT: Record<Joker, string> = { safehouse: 'A bed for the ni
 export type MenuItem = { icon: string; label: string; run: () => void; keepOpen?: boolean; locked?: boolean; progress?: number | null };
 export type Menu = { at: () => Pos; title: string; sub?: string; items: MenuItem[] };
 export type Screen = 'title' | 'slots' | 'intro' | 'brief' | 'deploy' | 'result' | 'finale' | 'spoils' | 'none';
-export type Tip = { icon: string; title: string; text: string };
 export type UiToast = { id: number; text: string; out: boolean };
 /** `pips`: progress drawn as marks under the title (n of `of` done, the newest one lit) instead of spelt out. */
 export type Beat = { id: number; kind: string; kicker: string; title: string; sub: string; hunter?: { app: unknown; nemesis: boolean; name: string }; pips?: { n: number; of: number } };
@@ -42,56 +44,6 @@ export type Store = { get: (k: string) => string | null; set: (k: string, v: str
 /** `seed`: where a new run's seed comes from (the wall clock by default; tests pin it so every run plays the same city). */
 export type Clock = { now: () => number; setTimeout: (f: () => void, ms: number) => unknown; seed?: () => number };
 
-export const TIPS: Record<string, Tip> = {
-  you: { icon: '🕶️', title: 'This is you', text: "The city is the corp's search grid now. Tap to move; tap people and places to use them." },
-  hunter: { icon: '🛡️', title: 'Corp hunter', text: 'The longer one watches, the surer they get. Break line of sight, or dress like a local.' },
-  npc: { icon: '🙂', title: 'Locals', text: 'Your only allies. Chat first; friends share food, water, a couch, a ride.' },
-  park: { icon: '🌳', title: 'Park', text: 'A last-resort bed. Sleeping rough draws looks, and every sound wakes you.' },
-  bench: { icon: '🪑', title: 'Bench', text: "A hard bed. Behind a garden fence, the street can't see you." },
-  bin: { icon: '🗑️', title: 'Dumpster', text: 'Scraps, or a place to vanish. Both look odd.' },
-  fountain: { icon: '⛲', title: 'Fountain', text: 'Free water. Thirst gets you first.' },
-  cafe: { icon: '☕', title: 'Café', text: 'Leftovers go out the back, mostly after dark.' },
-  cafeIn: { icon: '☕', title: 'Café', text: 'Take a table: just another customer.' },
-  laundry: { icon: '🧺', title: 'Laundromat', text: 'Forgotten clothes in the dryers. A back bench out of sight.' },
-  library: { icon: '📚', title: 'Library', text: 'Papers and whispers point to shard signals.' },
-  shelter: { icon: '🛏️', title: 'Night shelter', text: "Soup at mealtimes. At night, a bed hunters can't reach." },
-  shop: { icon: '🏪', title: 'Corner shop', text: 'Walls keep eyes out. Browse a while and nothing about you looks odd.' },
-  door: { icon: '🚪', title: 'Doors and gates', text: 'Nobody sees through a closed door.' },
-  fence: { icon: '🚧', title: 'Fence', text: 'Run into it to hop over. Anyone who sees you climb remembers your face.' },
-  phone: { icon: '☎️', title: 'Phone booth', text: 'Call in a fake sighting and the nearest hunter heads across town.' },
-  board: { icon: '📌', title: 'Notice board', text: 'Your crew hides tags in the gossip. Each board points to a shard signal.' },
-  clothes: { icon: '👕', title: 'Clothes bin', text: 'A new outfit, no questions. Rummaging looks odd.' },
-  gate: { icon: '🛣️', title: 'Road out', text: 'Walk past the sign to go on. Nobody follows unless a hunter sees you go.' },
-  subway: { icon: '🚇', title: 'Subway', text: "A fast ride. Once you're wanted, the transit logs talk." },
-  van: { icon: '🚚', title: 'Delivery van', text: 'Hide between the parcels. Get off wherever it stops.' },
-  rumour: { icon: '📶', title: 'Shard signal', text: 'A shard is broadcasting from in here. Sweep the area on foot.' },
-  ping: { icon: '📡', title: "You've been pinged", text: `Every ${PING.every / 60}h the corp traces you. Get clear or get under a roof, and never be alone on the street.` },
-  pingSleep: { icon: '😴', title: 'Pinged in your sleep', text: "They're on their way. Wake up and move, or only sleep behind a door." },
-  known: { icon: '👁', title: 'They know your outfit', text: 'Every hunter now spots those clothes from further off. Change them.' },
-  joker: { icon: '🃏', title: 'Jokers', text: 'One-shot tricks from your old crew. Every shard deals a new one.' },
-  clue: { icon: '💾', title: 'Dead drop', text: `Recover all ${CLUES} and the key shows you the backdoor.` },
-  exit: { icon: '🚪', title: 'The backdoor', text: `Your way out. It opens at ${EXIT_AT}. Be here.` },
-  dark: { icon: '🌑', title: 'The dark', text: 'Out of the light, a hunter has to get close to make you out.' },
-  torch: { icon: '🔦', title: 'Flashlight', text: 'In the beam, the dark hides nothing. They sweep it where they lost you.' },
-  lid: { icon: '🗑️', title: 'Under the lid', text: "A slit of street, nothing more. Tap to climb out." },
-};
-const CELL_TIP: Partial<Record<Cell, string>> = { P: 'park', B: 'bench', b: 'bin', F: 'fountain', C: 'cafe', i: 'shop', c: 'cafeIn', l: 'laundry', y: 'library', z: 'shelter', f: 'fence', T: 'phone', N: 'board', K: 'clothes', G: 'gate', S: 'subway', V: 'van' };
-/** Tip priority: 1 what can end your run, 2 what keeps you alive, 3 tricks and shortcuts. */
-const TIP_TIER: Record<string, 1 | 2 | 3> = {
-  you: 1, hunter: 1, known: 1, npc: 1, ping: 1, pingSleep: 1, joker: 2, rumour: 1, clue: 1, exit: 1, dark: 1, torch: 1, lid: 1,
-  fountain: 2, bin: 2, bench: 2, park: 2, shop: 2, cafe: 2, cafeIn: 2, laundry: 2, library: 2, shelter: 2,
-  door: 3, fence: 3, gate: 3, subway: 3, van: 3, phone: 3, board: 3, clothes: 3,
-};
-/** Tips that jump the queue, ignoring cooldowns and the calm wait. */
-const URGENT = new Set(['hunter', 'ping', 'pingSleep']);
-const TIP_COOLDOWN = { 1: 15, 2: 40, 3: 90 } as const;
-/** No tips until a chase has been over this long. */
-export const TIP_CALM_MS = 4000;
-/** The tip each kind of spot explains. */
-const SPOT_TIP: Partial<Record<SpotKind, string>> = {
-  fountain: 'fountain', bin: 'bin', bench: 'bench', park: 'park', clue: 'clue', exit: 'exit', gate: 'gate', subway: 'subway', van: 'van', fence: 'fence',
-  phone: 'phone', board: 'board', clothes: 'clothes', cafe: 'cafe', shop: 'shop', cafeIn: 'cafeIn', laundry: 'laundry', library: 'library', shelter: 'shelter',
-};
 const TOAST_FX: Record<string, string> = {
   '💧': 'drink', '🚰': 'tap_water', '🚻': 'tap_water', '🗑️': 'rummage', '🍲': 'slurp', '🥐': 'eat', '☕': 'eat', '🍔': 'eat', '🛏️': 'sleep', '💤': 'sleep',
   '🃏': 'joker', '🎭': 'joker', '🌑': 'joker', '💨': 'joker', '☎️': 'phone', '🧺': 'dryer', '🫣': 'hide', '🪞': 'mirror', '🤸': 'hop', '🤢': 'bad',
@@ -128,7 +80,7 @@ const tripDir = (from: number, to: number) => {
   return { dir, screenDir: { x: sx / sl, y: sy / sl } };
 };
 const META_KEY = 'survive.meta', TIP_KEY = 'stc-tips-v1', INTRO_KEY = 'survive.intro', SETTINGS_KEY = 'survive.settings';
-/** Save slots (decision 150): three; the first is the original save key, so old progress is slot 1. */
+/** Save slots (decision 151): three; the first is the original save key, so old progress is slot 1. */
 export const SAVE_SLOTS = 3;
 const SLOT_KEY = 'survive.slot';
 const slotKey = (i: number) => (i === 0 ? META_KEY : `${META_KEY}.${i + 1}`);
@@ -136,7 +88,7 @@ const slotKey = (i: number) => (i === 0 ? META_KEY : `${META_KEY}.${i + 1}`);
 export type SlotInfo = { i: number; active: boolean; empty: true } | {
   i: number; active: boolean; empty: false; alias: string; hood: number; runs: number; wins: number; leaks: number; ng: number; unlocked: number; nemesis: string | null;
 };
-/** The ending (decision 150): who got the evidence out, who got arrested, and the whole playthrough in numbers. */
+/** The ending (decision 151): who got the evidence out, who got arrested, and the whole playthrough in numbers. */
 export type Ending = { crew: Escapee[]; nemesis: NemesisRec | null; runs: number; wins: number; districts: number; contacts: number; ng: number };
 
 /** Player settings (decision 116). Tap to move is the default; thumb sticks put a joystick under the left thumb and Act under the right. */
@@ -203,7 +155,7 @@ type Prev = { d: number; day: number; clues: number; wanted: number; ping: numbe
 
 export class Game {
   meta: Meta;
-  /** The save slot in use (decision 150). */
+  /** The save slot in use (decision 151). */
   slot: number;
   /** The ending on screen, kept after New Game+ starts so it can finish drawing. */
   finale: Ending | null = null;
@@ -1009,7 +961,7 @@ export class Game {
     return this.meta.offer?.cards.length && this.meta.offer.picks ? 'pick' : 'next';
   }
   afterResult() { if (finalePending(this.meta)) this.toFinale(); else this.toSpoils(); }
-  /** The ending (decision 150): the story breaks. Shown until you start New Game+, even across a restart. */
+  /** The ending (decision 151): the story breaks. Shown until you start New Game+, even across a restart. */
   toFinale() {
     const m = this.meta;
     const beaten = this.spoils?.settled.nemesis?.kind === 'beaten' ? this.spoils.settled.nemesis.rec : null;
@@ -1025,7 +977,7 @@ export class Game {
     if (this.spoils) this.toSpoils(); else this.nextRun();
   }
 
-  // ---------- save slots (decision 150) ----------
+  // ---------- save slots (decision 151) ----------
   slotList(): SlotInfo[] {
     return Array.from({ length: SAVE_SLOTS }, (_, i): SlotInfo => {
       const raw = i === this.slot ? JSON.stringify(this.meta) : this.store.get(slotKey(i));
@@ -1080,64 +1032,6 @@ export class Game {
   }
 
   // ---------- first-time tips ----------
-  private findTip(now: number): { key: string; at: () => Pos } | null {
-    const s = this.s, r = s.runner, g = grid(s), view = this.view;
-    // Your first hunter outranks everything and ignores the cooldowns (playtest feedback); 'you' ignores them too.
-    const want = (k: string) => !this.tipsSeen.has(k) && !this.usedThisRun.has(k) && (k === 'you' || k === 'hunter' || now - this.lastTipAt >= TIP_COOLDOWN[TIP_TIER[k]] * 1000);
-    const urgent = this.urgentTip(now);
-    if (urgent) return urgent;
-    if (want('you')) return { key: 'you', at: () => s.runner.pos };
-    if (want('known') && s.runner.look !== 'hacker' && outfitKnown(s)) return { key: 'known', at: () => s.runner.pos };
-    const vis = g.fov(r.pos);
-    const onScreen = (p: Pos) => { const c = tileToCell(p), q = toScreen(view, c.x, c.y); return q.x > 30 && q.x < view.w - 30 && q.y > view.top + 30 && q.y < view.bottom - 20; };
-    const visible = (p: Pos) => vis.has(g.key({ x: Math.round(p.x), y: Math.round(p.y) })) && onScreen(p);
-    // Night (decisions 99, 100, 104).
-    if (want('lid') && r.hiding && !s.travel) return { key: 'lid', at: () => s.runner.pos };
-    if (want('torch')) { const h = huntersHere(s).find((x) => torchOn(s, x) && visible(x.pos)); if (h) return { key: 'torch', at: () => h.pos }; }
-    if (want('dark') && nightK(s.t) > 0.6 && !r.hiding && !r.sleep && !s.travel && !s.stay) return { key: 'dark', at: () => s.runner.pos };
-    if (want('joker') && s.jokers.length && s.t > s.ping.next - 200) return { key: 'joker', at: () => s.runner.pos };
-    if (want('clue')) { const c = s.clues.find((x) => x.d === s.d && visible(x.at)); if (c) return { key: 'clue', at: () => c.at }; }
-    if (want('exit') && r.clues >= CLUES && s.exit.d === s.d && visible(s.exit.at)) return { key: 'exit', at: () => s.exit.at };
-    if (want('rumour')) { const c = s.clues.find((x) => x.d === s.d && x.known && onScreen(x.hint)); if (c) return { key: 'rumour', at: () => c.hint }; }
-    if (want('npc')) { const n = s.npcs.find((x) => !npcInBed(s, x) && visible(x.pos) && dist(x.pos, r.pos) < 30); if (n) return { key: 'npc', at: () => n.pos }; }
-    const rc = { x: Math.floor(r.pos.x / SCALE), y: Math.floor(r.pos.y / SCALE) };
-    let best: { key: string; at: Pos; d: number; tier: number } | null = null;
-    for (let y = rc.y - 4; y <= rc.y + 4; y++)
-      for (let x = rc.x - 4; x <= rc.x + 4; x++) {
-        const t = g.rows[y]?.[x] as Cell | undefined;
-        if (!t) continue;
-        let key = CELL_TIP[t];
-        if (t === 'd') { const rm = roomAt(g.rows, x, y); key = rm ? CELL_TIP[rm] : 'door'; }
-        if (!key || !want(key)) continue;
-        const c = centre({ x, y });
-        const pts = [c, { x: x * SCALE + 1, y: c.y }, { x: x * SCALE + SCALE - 2, y: c.y }, { x: c.x, y: y * SCALE + 1 }, { x: c.x, y: y * SCALE + SCALE - 2 }];
-        if (!pts.some(visible)) continue;
-        const d = dist(c, r.pos), tierN = TIP_TIER[key];
-        if (!best || tierN < best.tier || (tierN === best.tier && d < best.d)) best = { key, at: c, d, tier: tierN };
-      }
-    if (best) { const at = best.at; return { key: best.key, at: () => at }; }
-    return null;
-  }
-  /** Notes what you're doing, so its tip never shows this run. */
-  private noteUsed() {
-    const s = this.s, r = s.runner, u = this.usedThisRun;
-    for (const a of [r.current?.action, ...r.queue]) {
-      if (!a) continue;
-      if (a.kind === 'npc') u.add('npc');
-      if (a.kind === 'spot') {
-        const sp = (a as SpotOption).spot as string;
-        u.add(TIPS[sp] ? sp : sp === 'cafe' ? 'cafe' : sp);
-        if (sp === 'fence') u.add('fence');
-      }
-    }
-    if (s.talk) u.add('npc');
-    if (r.sleep) u.add(r.sleep.quality === 'couch' ? 'shelter' : 'bench');
-    if (r.hiding) u.add('bin');
-    if (huntersHere(s).some((h) => h.mode === 'chase')) u.add('hunter');
-    if (s.log.some((e) => e.kind === 'joker')) u.add('joker');
-    if (r.clues > 0) { u.add('clue'); u.add('rumour'); }
-    if (grid(s).cellAt(r.pos) === 'd') u.add('door');
-  }
   /** You already know this one: you used it (opened its menu or did it), so its tip would only interrupt. */
   private knowTip(key: string | undefined) {
     if (!key || this.tipsSeen.has(key) || !TIPS[key]) return;
@@ -1148,21 +1042,11 @@ export class Game {
     if (a.kind === 'npc') this.knowTip('npc');
     else if (a.kind === 'spot') this.knowTip(SPOT_TIP[a.spot]);
   }
-  /** Tips that can't wait (playtest feedback): your first ping, your first ping while asleep, your first hunter. */
-  private urgentTip(_now: number): { key: string; at: () => Pos } | null {
-    const s = this.s, g = grid(s), view = this.view;
-    const pinged = s.ping.last && s.ping.last.d === s.d && s.t - s.ping.last.t < 20;
-    // Only sleeping rough is risky: behind a door (couch, safehouse) the ping can't touch you, so no 'wake up and move'.
-    if (pinged && s.runner.sleep && s.runner.sleep.quality !== 'couch' && !this.tipsSeen.has('pingSleep')) return { key: 'pingSleep', at: () => s.runner.pos };
-    if (pinged && !this.tipsSeen.has('ping')) return { key: 'ping', at: () => s.runner.pos };
-    if (this.tipsSeen.has('hunter') || this.usedThisRun.has('hunter')) return null;
-    const vis = g.fov(s.runner.pos);
-    const h = huntersHere(s).find((x) => {
-      const c = tileToCell(x.pos), q = toScreen(view, c.x, c.y);
-      return vis.has(g.key({ x: Math.round(x.pos.x), y: Math.round(x.pos.y) })) && q.x > 30 && q.x < view.w - 30 && q.y > view.top + 30 && q.y < view.bottom - 20;
-    });
-    return h ? { key: 'hunter', at: () => h.pos } : null;
-  }
+  /** The tip memory the picker reads: seen, used this run, and when the last tip closed. */
+  private tipMemory(): TipMemory { return { seen: this.tipsSeen, used: this.usedThisRun, lastAt: this.lastTipAt }; }
+  private findTip(now: number) { return findTip(this.s, this.view, this.tipMemory(), now); }
+  private urgentTip(_now: number) { return urgentTip(this.s, this.view, this.tipMemory()); }
+  private noteUsed() { noteUsed(this.s, this.usedThisRun); }
   private talkEndAt = -1e9;
   private checkTips(now: number) {
     const s = this.s, r = s.runner;

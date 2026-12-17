@@ -118,7 +118,7 @@ export const GLYPHS: Record<string, Glyph> = {
   restroom: { d: 'M7 9.5V21M5 10h4v6H5zM17 9.5l-3 7h6zM16 16.5V21M18 16.5V21', f: `${circ(7, 6, 1.8)}${circ(17, 6, 1.8)}` },
   washer: { d: `M4 3h16v18H4zM4 7h16${circ(12, 13.5, 4.5)}`, f: 'M6.5 4.4h2v1.4h-2z' },
   news: { d: 'M3 5h15v15H5a2 2 0 0 1-2-2zM18 9h3v9a2 2 0 0 1-2 2M6 9h9M6 13h9M6 16h6' },
-  // saves and the ending (decision 150)
+  // saves and the ending (decision 151)
   slots: { d: 'M4 3.5h16v4.5H4zM4 10h16v4.5H4zM4 16.5h16V21H4z', f: 'M6.5 5h2v1.5h-2zM6.5 11.5h2V13h-2zM6.5 18h2v1.5h-2z' },
   trash: { d: 'M3.5 6h17M9 6V3.5h6V6M6 6l1 15h10l1-15M10 10v7M14 10v7' },
   crown: { d: 'M3 17.5L2 7l5.5 4L12 4l4.5 7L22 7l-1 10.5zM3 21h18' },

@@ -1107,7 +1107,7 @@ const winRun = () => {
   expect(g.screen).toBe('result');
 };
 
-describe('the end of the campaign (decision 150)', () => {
+describe('the end of the campaign (decision 151)', () => {
   it('the escape that gets the third copy out plays the ending, then New Game+ starts with the old crew', () => {
     const m = newGameMeta();
     m.runs = 6; m.wins = 2; m.you = { alias: 'Moth', hood: 2 };
@@ -1145,7 +1145,7 @@ describe('the end of the campaign (decision 150)', () => {
   });
 });
 
-describe('save slots and starting over (decision 150)', () => {
+describe('save slots and starting over (decision 151)', () => {
   it('three slots; the first is the old save; each keeps its own progress and the choice survives a restart', () => {
     store = memStore({ 'survive.meta': JSON.stringify({ ...newGameMeta(), runs: 7, wins: 2, you: { alias: 'Moth', hood: 1 } }), 'survive.intro': '1' });
     g = new Game(store, clk);

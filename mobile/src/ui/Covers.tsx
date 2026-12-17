@@ -35,7 +35,7 @@ export function Title({ insets }: { insets: { top: number; bottom: number } }) {
         <GlitchLogo text="THE CITY" size={40} color={T.amber} glow="rgba(255,200,71,.28)" spacing={2} delay={150} />
         {t.runs || t.ng ? (
           <Animated.View style={[{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 }, tin(500)]}>
-            {/* New Game+ cycle, then the leak (decision 150): copies of the evidence out, of the three that break the story */}
+            {/* New Game+ cycle, then the leak (decision 151): copies of the evidence out, of the three that break the story */}
             {t.ng ? <View accessible accessibilityLabel={`New Game+ ${t.ng}`}><Badge tone="amber" icon="crown"><Text style={type.num(11.5, '800')}>{`+${t.ng}`}</Text></Badge></View> : null}
             <Stat icon="news" label={`${t.leaks} of ${LEAKS} copies out, ${t.wins} escaped`}><Pips n={t.leaks} of={LEAKS} size={7} gap={3} color={T.mint} /></Stat>
             <Stat icon="map" label={`${t.unl} of ${KINDS.length} districts`}><Pips n={t.unl} of={KINDS.length} size={6} gap={3} square color={T.ink2} /></Stat>
@@ -495,7 +495,7 @@ export function CountStat({ value, label, icon, i, up }: { value: string; label:
 /** The end screens' button is its icon (decision 141): ▸ on to the pick, ▶ the next run. */
 const CTA_ICON = { pick: 'chevR', next: 'chevR', run: 'play', finale: 'news' } as const;
 const CTA_LABEL = { pick: 'To the unlocks', next: 'Continue', run: 'Start the next run', finale: 'The story breaks' } as const;
-/** An escape (decision 150): the copies of the evidence out so far, one hoodie-coloured slot each, the new one popping in,
+/** An escape (decision 151): the copies of the evidence out so far, one hoodie-coloured slot each, the new one popping in,
  *  and the one sentence no picture carries: why three. */
 function LeakRow({ leak, crew }: { leak: number; crew: string[] }) {
   return (

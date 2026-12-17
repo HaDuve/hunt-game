@@ -1,4 +1,4 @@
-// The campaign around the runs (decision 150): the save slots with a hard-to-trigger erase, and the ending when the
+// The campaign around the runs (decision 151): the save slots with a hard-to-trigger erase, and the ending when the
 // third copy of the evidence gets out of the city, which leads into New Game+.
 import { useState } from 'react';
 import { Text, View, useWindowDimensions } from 'react-native';
@@ -91,7 +91,7 @@ function SlotCard({ s, erasing, onPick, onErase }: { s: SlotInfo; erasing: boole
 }
 
 // ---------- the ending ----------
-/** The story breaks (decision 150): a live broadcast of the leak, the crew who carried it out, the nemesis arrested,
+/** The story breaks (decision 151): a live broadcast of the leak, the crew who carried it out, the nemesis arrested,
  *  the playthrough in numbers, and what New Game+ changes. Only the headline and that change are words. */
 export function Finale({ insets }: Insets) {
   const g = useGameObj();

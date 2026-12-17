@@ -1,4 +1,4 @@
-// Screens of the campaign (decision 150): title with the leak, save slots and the hold-to-erase, an escape's case file,
+// Screens of the campaign (decision 151): title with the leak, save slots and the hold-to-erase, an escape's case file,
 // the ending and the New Game+ title. node campaign.cjs <webDir> <outDir> [w] [h] [before]
 const { chromium } = require('playwright');
 const serve = require('./serve.cjs');
