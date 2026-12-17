@@ -5,7 +5,7 @@ import { Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from
 import Animated from 'react-native-reanimated';
 import Svg, { Circle, G, Line, Rect, Text as SvgText } from 'react-native-svg';
 import { CITY, KINDS, kindOf, DistrictKey } from '../../../src/survival/city';
-import { Appearance, HOODS, PERKS, PerkKey, RANKS, TRAITS, Trait, nextStep, offerTitle, rewardInfo } from '../../../src/survival/meta';
+import { Appearance, HOODS, LEAKS, PERKS, PerkKey, RANKS, TRAITS, Trait, offerTitle, rewardInfo } from '../../../src/survival/meta';
 import type { Debrief } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
 import { useGame, useGameObj } from './useGame';
@@ -20,12 +20,12 @@ import { CityArt, DistrictLabel, mapCentre, metroPath, planBox } from './CityPla
 import { HoldButton } from './HoldButton';
 import { clock } from '../../../src/survival/sim';
 
-const fill = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 } as const;
+export const fill = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 } as const;
 
 /** Title: see-through over the live city, night grade, scanlines, glitching logo, one tap to enter. */
 export function Title({ insets }: { insets: { top: number; bottom: number } }) {
   const g = useGameObj();
-  const t = useGame((x) => ({ runs: x.meta.runs, wins: x.meta.wins, unl: x.meta.unlocked.length, nem: x.meta.nemesis?.name ?? null, intro: x.introSeen, tips: x.tipsSeen.size, mus: sfx.musicOn, snd: sfx.soundOn }));
+  const t = useGame((x) => ({ runs: x.meta.runs, wins: x.meta.wins, leaks: x.meta.crew.length, ng: x.meta.ng, slot: x.slot, unl: x.meta.unlocked.length, nem: x.meta.nemesis?.name ?? null, intro: x.introSeen, tips: x.tipsSeen.size, mus: sfx.musicOn, snd: sfx.soundOn }));
   return (
     <Press noFocus accessible={false} style={[fill, grad('radial-gradient(120% 75% at 50% 42%, rgba(5,7,10,.05), rgba(5,7,10,.94) 78%), linear-gradient(180deg, rgba(5,7,10,.6), rgba(5,7,10,.1) 40%, rgba(5,7,10,.85))')]} onPress={() => { if (g.screen === 'title') g.enter(); }}>
       <Scanlines />
@@ -33,9 +33,11 @@ export function Title({ insets }: { insets: { top: number; bottom: number } }) {
       <View style={{ flex: 1, width: '100%', maxWidth: 400, alignSelf: 'center', justifyContent: 'flex-end', gap: 10, paddingHorizontal: 22, paddingBottom: 30 + insets.bottom }}>
         <GlitchLogo text="SURVIVE" size={64} color={T.ink} glow="rgba(0,0,0,.6)" spacing={-2.5} delay={0} />
         <GlitchLogo text="THE CITY" size={40} color={T.amber} glow="rgba(255,200,71,.28)" spacing={2} delay={150} />
-        {t.runs ? (
+        {t.runs || t.ng ? (
           <Animated.View style={[{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 }, tin(500)]}>
-            <Stat icon="door" label={`${t.wins} escaped`}><B>{t.wins}</B></Stat>
+            {/* New Game+ cycle, then the leak (decision 151): copies of the evidence out, of the three that break the story */}
+            {t.ng ? <View accessible accessibilityLabel={`New Game+ ${t.ng}`}><Badge tone="amber" icon="crown"><Text style={type.num(11.5, '800')}>{`+${t.ng}`}</Text></Badge></View> : null}
+            <Stat icon="news" label={`${t.leaks} of ${LEAKS} copies out, ${t.wins} escaped`}><Pips n={t.leaks} of={LEAKS} size={7} gap={3} color={T.mint} /></Stat>
             <Stat icon="map" label={`${t.unl} of ${KINDS.length} districts`}><Pips n={t.unl} of={KINDS.length} size={6} gap={3} square color={T.ink2} /></Stat>
             {t.nem ? <Stat nem icon="skull" label={`${t.nem} is hunting you`}><B>{t.nem}</B></Stat> : null}
           </Animated.View>
@@ -46,6 +48,7 @@ export function Title({ insets }: { insets: { top: number; bottom: number } }) {
           <View pointerEvents="none" style={[fill, { overflow: 'hidden' }]}><Animated.View style={[fill, grad('linear-gradient(100deg, transparent 30%, rgba(255,255,255,.28) 50%, transparent 70%)'), sweep]} /></View>
         </Animated.View>
         <Animated.View style={[{ flexDirection: 'row', gap: 4, justifyContent: 'center', flexWrap: 'wrap', marginTop: 2 }, tin(850)]}>
+          <TBtn icon="slots" label={`Save slots, slot ${t.slot + 1} in use`} onPress={() => g.openSlots()} />
           {t.intro ? <TBtn icon="log" label="Intro" onPress={() => g.intro()} /> : null}
           <TBtn icon="gear" label="Settings" onPress={() => g.openSettings()} />
           <TBtn icon={t.snd ? 'sound' : 'mute'} label={t.snd ? 'Sound on' : 'Sound off'} onPress={() => g.toggleSound()} />
@@ -108,7 +111,7 @@ function GlitchLogo({ text, size, color, glow, spacing, delay }: { text: string;
 type NemRec = { name: string; app: Appearance; rank: number; traits: Trait[]; caught: number };
 /** The nemesis without sentences (decision 141): skull and rank pips (a promotion pops the new pip), the name, trait icons
  *  (the new one solid, with its effect, the one thing no picture says), a struck-through predecessor, or a mint check when beaten. */
-function NemesisCard({ n, old, headline, promoted, fresh, big, beaten, anim }: { n: NemRec; old?: string; headline?: string; promoted?: boolean; fresh?: Trait; big?: boolean; beaten?: boolean; anim?: object }) {
+export function NemesisCard({ n, old, headline, promoted, fresh, big, beaten, anim }: { n: NemRec; old?: string; headline?: string; promoted?: boolean; fresh?: Trait; big?: boolean; beaten?: boolean; anim?: object }) {
   return (
     <Animated.View accessible accessibilityLabel={`Nemesis ${n.name}, ${RANKS[n.rank]}${beaten ? ', off the case' : ''}`} style={[{ flexDirection: 'row', gap: 12, padding: 12, borderRadius: r.md, borderWidth: 1, borderColor: beaten ? `${T.mint}66` : `${T.coral}55`, borderLeftWidth: 3, borderLeftColor: beaten ? T.mint : T.coral, overflow: 'hidden', boxShadow: '0 10px 30px rgba(0,0,0,.45)' }, grad('linear-gradient(135deg, rgba(255,84,104,.14), rgba(14,18,24,.96) 55%)'), beaten ? { filter: 'grayscale(0.85)' } : null, anim]}>
       <View pointerEvents="none" style={{ position: 'absolute', right: -14, bottom: -18, opacity: 0.07 }}><Icon e="skull" size={110} color={T.coral} weight={1.2} /></View>
@@ -148,7 +151,7 @@ function ContactTile({ c, away }: { c: { name: string; role: string; app: Appear
 /** A scrolling cover with a sticky call-to-action at the thumb. */
 /** A cover card centred on screen with its button right under it, like the browser build's `.cover .card`;
  *  when the card is taller than the screen the button sticks to the bottom (its `.cta.sticky`). */
-function CoverScroll({ children, footer, insets, kind, backdrop, head }: { children: React.ReactNode; footer: React.ReactNode; insets: { top: number; bottom: number }; kind: string; backdrop?: React.ReactNode; head?: React.ReactNode }) {
+export function CoverScroll({ children, footer, insets, kind, backdrop, head }: { children: React.ReactNode; footer: React.ReactNode; insets: { top: number; bottom: number }; kind: string; backdrop?: React.ReactNode; head?: React.ReactNode }) {
   const [box, setBox] = useState(0);
   const [body, setBody] = useState(0);
   // The card alone plus the button row and paddings; measured without the button so it can't flip-flop.
@@ -175,13 +178,13 @@ function CoverScroll({ children, footer, insets, kind, backdrop, head }: { child
 }
 
 // ---------- briefing (decisions 84, 87, 108) ----------
-const HEAD_H = 44;
+export const HEAD_H = 44;
 /** The briefing's top bar, the same on both screens: back at the left, the step pips dead centre, the clock at the right. */
-function StepBar({ step, left, right }: { step: number; left?: React.ReactNode; right?: React.ReactNode }) {
+export function StepBar({ step, of = 2, left, right }: { step: number; of?: number; left?: React.ReactNode; right?: React.ReactNode }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: HEAD_H }}>
       <View style={{ flex: 1, flexDirection: 'row' }}>{left}</View>
-      <Pips n={step} of={2} size={8} gap={7} />
+      {of ? <Pips n={step} of={of} size={8} gap={7} /> : null}
       <View style={{ flex: 1, flexDirection: 'row', justifyContent: 'flex-end' }}>{right}</View>
     </View>
   );
@@ -232,7 +235,7 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
     <Btn tier="primary" size="lg" autoFocus icon="chevR" accessibilityLabel={`Run as ${b.alias}`} onPress={() => g.deploy()} />
   );
   return (
-    <CoverScroll kind="brief" insets={insets} footer={next} head={<Animated.View style={bin(0)}><StepBar step={1} /></Animated.View>} backdrop={<FigureArt look="hacker" hood={b.hood} tone={b.hood} />}>
+    <CoverScroll kind="brief" insets={insets} footer={next} head={<Animated.View style={bin(0)}><StepBar step={1} left={<IconBtn icon="chevL" label="Title" onPress={() => g.toTitle()} size={40} />} /></Animated.View>} backdrop={<FigureArt look="hacker" hood={b.hood} tone={b.hood} />}>
       <Animated.View style={[{ flexDirection: 'row', alignItems: 'center', gap: 12 }, bin(0)]}>
         <Animated.Text key={b.alias} style={[type.display(36), { flexShrink: 1, textShadowColor: `${b.hood}aa`, textShadowRadius: 18, textShadowOffset: { width: 0, height: 0 } }, fadeIn(220)]} numberOfLines={1} adjustsFontSizeToFit>{b.alias}</Animated.Text>
         <IconBtn icon="mask" label="New alias" onPress={() => g.rerollAlias()} size={40} />
@@ -311,7 +314,7 @@ export function Lineup({ insets }: { insets: { top: number; bottom: number } }) 
             const clockChip = <Animated.View style={popChip} accessible accessibilityLabel={`${b.start}, ${b.time}`}><Badge icon={b.night ? 'moon' : 'sun'}><Text style={type.num(13)}>{b.time}</Text></Badge></Animated.View>;
             return b.back
               ? <StepBar step={2} left={<IconBtn icon="chevL" label="Back to loadout" onPress={() => g.backToLoadout()} size={40} />} right={clockChip} />
-              : <View style={{ flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', minHeight: HEAD_H }}>{clockChip}</View>;
+              : <StepBar step={1} of={0} left={<IconBtn icon="chevL" label="Title" onPress={() => g.toTitle()} size={40} />} right={clockChip} />;
           })()}
         </Animated.View>
         <BriefMap anim fit />
@@ -343,14 +346,14 @@ export function Lineup({ insets }: { insets: { top: number; bottom: number } }) 
 export function Result({ insets }: { insets: { top: number; bottom: number } }) {
   const g = useGameObj();
   const d = useGame((x) => (x.screen === 'result' ? x.debrief() : null)) as Debrief | null;
-  const next = useGame((x) => ({ step: nextStep(x.meta.offer?.cards ?? [], x.meta.offer?.picks ?? 0), best: x.spoils?.settled.best ?? {} }));
+  const next = useGame((x) => ({ step: x.resultStep(), best: x.spoils?.settled.best ?? {}, leak: x.spoils?.settled.leak ?? 0, crew: x.meta.crew.map((c) => HOODS[c.hood]?.c ?? T.mint) }));
   const [open, setOpen] = useState<Record<string, boolean>>({});
   if (!d) return null;
   const red = d.kind !== 'win';
   let n = 0;
   const delay = () => [0, 0, 250, 400, 550, 700, 850][Math.min(6, n++)] ?? 1000;
   return (
-    <CoverScroll kind="result" insets={insets} backdrop={<EndArt />} footer={<Cta step={next.step === 'pick' ? 'pick' : 'next'} onPress={() => g.toSpoils()} />}>
+    <CoverScroll kind="result" insets={insets} backdrop={<EndArt />} footer={<Cta step={next.step} onPress={() => g.afterResult()} />}>
       <Animated.View style={[{ alignSelf: 'flex-start', paddingVertical: 6, paddingHorizontal: 14, borderWidth: 3, borderColor: red ? T.coral : T.mint, borderRadius: r.xs, opacity: 0 }, stamp]}>
         <Text style={font(34, '900', { color: red ? C.red : C.green, letterSpacing: 2, lineHeight: 36 })}>{d.heading}</Text>
       </Animated.View>
@@ -382,6 +385,7 @@ export function Result({ insets }: { insets: { top: number; bottom: number } }) 
           )}
         </Animated.View>
       ))}
+      {next.leak ? <Animated.View style={binShort(delay())}><LeakRow leak={next.leak} crew={next.crew} /></Animated.View> : null}
       <Animated.View style={[{ flexDirection: 'row', gap: 6, marginTop: 4 }, binShort(delay())]}>
         {d.stats.map((x, i) => <CountStat key={x.label} value={x.value} label={x.label} icon={x.icon} i={i} up={(next.best as Record<string, number | undefined>)[x.label]} />)}
       </Animated.View>
@@ -420,7 +424,7 @@ function EndArt() {
 }
 /** A figure large and faded beside the card (decision 92): the end screen's catcher or you, and you on the first briefing screen (decision 131).
  *  `tag`: lock a target box on the head, a blinking dot at its corner (no caption). */
-function FigureArt({ look, app, nemesis, hood, tone, grey, tag }: { look: Look; app?: Appearance; nemesis?: boolean; hood?: string; tone: string; grey?: boolean; tag?: boolean }) {
+export function FigureArt({ look, app, nemesis, hood, tone, grey, tag }: { look: Look; app?: Appearance; nemesis?: boolean; hood?: string; tone: string; grey?: boolean; tag?: boolean }) {
   const { width: W, height: H } = useWindowDimensions();
   const a = { look, app, nemesis, tone: grey ? 'collapsed' : 'lit' };
   // About 30% of the screen, to the right. Phones: partly off the edge. Wide screens: beside the case file, not lost at the far edge.
@@ -462,7 +466,7 @@ function FigureArt({ look, app, nemesis, hood, tone, grey, tag }: { look: Look; 
   );
 }
 /** Stats tick up from zero with clicks (decision 88). */
-function CountStat({ value, label, icon, i, up }: { value: string; label: string; icon: string; i: number; up?: number }) {
+export function CountStat({ value, label, icon, i, up }: { value: string; label: string; icon: string; i: number; up?: number }) {
   const m = /^([\d.]+)(.*)$/.exec(value);
   const [shown, setShown] = useState(m ? `${(0).toFixed(m[1].includes('.') ? 1 : 0)}${m[2]}` : value);
   const ref = useRef(0);
@@ -489,9 +493,28 @@ function CountStat({ value, label, icon, i, up }: { value: string; label: string
   );
 }
 /** The end screens' button is its icon (decision 141): ▸ on to the pick, ▶ the next run. */
-const CTA_ICON = { pick: 'chevR', next: 'chevR', run: 'play' } as const;
-const CTA_LABEL = { pick: 'To the unlocks', next: 'Continue', run: 'Start the next run' } as const;
-const Cta = ({ step, onPress, disabled }: { step: keyof typeof CTA_ICON; onPress: () => void; disabled?: boolean }) => (
+const CTA_ICON = { pick: 'chevR', next: 'chevR', run: 'play', finale: 'news' } as const;
+const CTA_LABEL = { pick: 'To the unlocks', next: 'Continue', run: 'Start the next run', finale: 'The story breaks' } as const;
+/** An escape (decision 151): the copies of the evidence out so far, one hoodie-coloured slot each, the new one popping in,
+ *  and the one sentence no picture carries: why three. */
+function LeakRow({ leak, crew }: { leak: number; crew: string[] }) {
+  return (
+    <View accessible accessibilityLabel={`${leak} of ${LEAKS} copies of the evidence out. One leak can be buried. Three can't.`}
+      style={[{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: r.md, borderWidth: 1, borderColor: `${T.mint}44`, borderLeftWidth: 2, borderLeftColor: T.mint }, grad('linear-gradient(135deg, rgba(61,220,132,.10), rgba(14,18,24,.96) 60%)')]}>
+      <Icon e="news" size={22} color={T.mint} />
+      <View style={{ flexDirection: 'row', gap: 6 }}>
+        {Array.from({ length: LEAKS }, (_, i) => (
+          <Animated.View key={i} style={[{ width: 26, height: 26, borderRadius: 6, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5 },
+            i < leak ? { backgroundColor: crew[i] ?? T.mint, borderColor: crew[i] ?? T.mint, boxShadow: `0 0 14px ${crew[i] ?? T.mint}66` } : { borderColor: T.lineHi, borderStyle: 'dashed' }, i === leak - 1 ? popChip : null]}>
+            {i < leak ? <Icon e="check" size={14} color="#05070a" weight={3} /> : null}
+          </Animated.View>
+        ))}
+      </View>
+      <Text style={[type.body(12.5), { flex: 1 }]}>{leak >= LEAKS ? 'Three copies out. They can\'t bury this.' : 'One leak can be buried. Three can\'t.'}</Text>
+    </View>
+  );
+}
+export const Cta = ({ step, onPress, disabled }: { step: keyof typeof CTA_ICON; onPress: () => void; disabled?: boolean }) => (
   <Btn tier="primary" size="lg" disabled={disabled} onPress={onPress} autoFocus icon={CTA_ICON[step]} accessibilityLabel={CTA_LABEL[step]} />
 );
 /** Was the catch fair: scales or dice, and the verdict in words (decision 147): pips alone did not say they count your avoidable mistakes. */

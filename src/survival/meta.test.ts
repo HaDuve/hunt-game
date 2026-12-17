@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BARRIERS, CITY, KINDS, OPPOSITE, ROADS, Side, planCity } from './city';
-import { claim, districtCount, newMeta, nextStep, parseMeta, planRun, rewards, settle, rngOf, RunSummary } from './meta';
+import { claim, districtCount, finalePending, LEAKS, newGamePlus, newMeta, nextStep, parseMeta, planRun, rewards, rivalCrew, settle, rngOf, RunSummary } from './meta';
 import { debriefData } from './story';
 import { districtLight, newSim, pingEvery, PING, JAMMER, handSize, tick, useJoker, jokerWait, PERK_TUNING, npcInBed, hour, RIVALS, rivalsLeft } from './sim';
 
@@ -232,5 +232,53 @@ describe('bedtime (playtest feedback)', () => {
     expect(here.every((n) => npcInBed(s, n))).toBe(true);
     for (let i = 0; i < 4 * 60 * 6 && hour(s.t) !== 9; i++) { s.runner.needs = { thirst: 100, hunger: 100, energy: 100 }; tick(s, 0.25); }
     expect(here.some((n) => npcInBed(s, n))).toBe(false); // up and out by 09:00
+  });
+});
+
+describe('the end of the campaign (decision 151)', () => {
+  const win = (o: Partial<RunSummary> = {}) => sum({ kind: 'win', cause: null, catcher: null, days: 4, shards: 3, ...o });
+  it('each escape gets one copy of the evidence out under your handle; the third breaks the story', () => {
+    const m = newMeta();
+    m.you = { alias: 'Moth', hood: 2 };
+    expect(settle(m, sum(), 1).leak).toBeUndefined();
+    expect(m.crew).toEqual([]);
+    expect(settle(m, win(), 2).leak).toBe(1);
+    expect(m.crew).toEqual([{ alias: 'Moth', hood: 2, run: 2 }]);
+    expect(finalePending(m)).toBe(false);
+    m.you = { alias: 'Wren', hood: 4 };
+    settle(m, win(), 3);
+    const third = settle(m, win(), 4);
+    expect(third.leak).toBe(LEAKS);
+    expect(third.finale).toBe(true);
+    expect(finalePending(m)).toBe(true);
+    // A reload keeps the ending waiting.
+    expect(finalePending(parseMeta(JSON.stringify(m)))).toBe(true);
+  });
+  it('New Game+ keeps what you earned, arrests the nemesis and lets the old crew run beside you', () => {
+    const m = newMeta();
+    m.unlocked.push('market'); m.perks.push('jammer'); m.slots = 3;
+    m.contacts = [{ name: 'Rosa', role: 'local', app: { skin: 1, hair: 1, len: 1, beard: false }, key: 'harbor', since: 2 }];
+    m.nemesis = { name: 'Vex', app: { skin: 1, hair: 1, len: 1, beard: false }, rank: 2, traits: ['eagle'], caught: 3, since: 1 };
+    m.crew = [{ alias: 'Moth', hood: 2, run: 3 }, { alias: 'Moth', hood: 2, run: 5 }, { alias: 'Wren', hood: 4, run: 9 }];
+    m.runs = 9; m.wins = 3;
+    const arrested = newGamePlus(m);
+    expect(arrested?.name).toBe('Vex');
+    expect(m).toMatchObject({ ng: 1, crew: [], nemesis: null, runs: 9, wins: 3, slots: 3 });
+    expect(m.unlocked).toContain('market');
+    expect(m.perks).toContain('jammer');
+    expect(m.contacts.map((c) => c.name)).toEqual(['Rosa']);
+    expect(m.lastCrew.map((c) => c.alias)).toEqual(['Moth', 'Moth', 'Wren']);
+    expect(finalePending(m)).toBe(false);
+    // The other hackers are your old crew (one each, never the handle you run as now).
+    m.you = { alias: 'Wren', hood: 0 };
+    expect(rivalCrew(m)).toEqual([{ alias: 'Moth', hood: 2 }]);
+    const plan = planRun(m, 7);
+    expect(plan.ng).toBe(1);
+    expect(plan.crew).toEqual([{ alias: 'Moth', hood: 2 }]);
+    expect(planRun(newMeta(), 7).ng).toBe(0);
+  });
+  it('old saves load with no leak yet and no New Game+', () => {
+    const old = JSON.stringify({ ...newMeta(), crew: undefined, lastCrew: undefined, ng: undefined });
+    expect(parseMeta(old)).toMatchObject({ crew: [], lastCrew: [], ng: 0 });
   });
 });

@@ -175,6 +175,8 @@ export type Rival = {
   id: number; name: string; d: number; at: Pos; next: number; moveAt: number;
   /** Their hoodie colour (index into HOODS): one each, never yours. Marks their pings on the maps. */
   hood: number;
+  /** New Game+ (decision 151): one of your old crew, in the hoodie they escaped in. */
+  crew?: boolean;
   /** Their last ping (shown on the maps), when they will be caught (rolled at a ping), and when they were. */
   last: { d: number; at: Pos; r: number; t: number } | null; doomAt: number | null; caught: number | null;
 };
@@ -278,6 +280,8 @@ export type Npc = Mover & {
   staff?: { job: 'barista' | 'server'; post: Pos };
   /** Already passed you a shard rumour this run. */
   tipped?: boolean;
+  /** New Game+ (decision 151): sided with the corp. Wary of you for good, unless you win them over. */
+  informant?: boolean;
 };
 export type Hunter = Mover & {
   id: number; district: number; mode: 'patrol' | 'investigate' | 'chase'; target: Pos | null; suspicion: number;
@@ -554,6 +558,7 @@ export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()
     if (!n) continue;
     n.name = c.name; n.app = c.app; n.contact = true; n.loyal = true; n.affinity = 3;
   }
+  if (setup.ng) pickSides(s);
   const safe = g.FLOOR.filter((p) => g.cellAt(p) !== 'G' && huntersHere(s).every((h) => dist(h.pos, p) > VIEW + 15 && !g.lineOfSight(h.pos, p)));
   s.runner = {
     pos: pick(s, safe), path: [], progress: 0, look: 'hacker', needs: { thirst: 70, hunger: 70, energy: 80 },
@@ -602,6 +607,18 @@ export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()
   makeRivals(s);
   return s;
 }
+/** New Game+ (decision 151): after the story broke, the city picked sides. Fans start friendly; informants stay wary
+ *  (🤨) for good, so they call on anything odd and turn hostile once you're wanted. Own dice: the run itself is unchanged. */
+export const SIDES = { fans: 0.25, informants: 0.2 };
+function pickSides(s: SimState) {
+  const r = rngOf((Math.imul(s.rng0, 0x9e3779b1) ^ 0x5eed) >>> 0);
+  for (const n of s.people.flat()) {
+    if (n.loyal) continue;
+    const x = r();
+    if (x < SIDES.informants) n.informant = true;
+    else if (x < SIDES.informants + SIDES.fans) n.affinity = Math.max(n.affinity, 1);
+  }
+}
 /** The rivals' own dice: same generator as `rand`, separate state. */
 function rrand(s: SimState): number {
   s.rivalRng = ((s.rivalRng ?? 0) + 0x6d2b79f5) >>> 0;
@@ -615,10 +632,12 @@ function makeRivals(s: SimState) {
   s.rivalRng = (Math.imul(s.rng0, 31) + 7) >>> 0;
   const names = [...RIVAL_HANDLES];
   s.rivals = Array.from({ length: RIVALS.count }, (_, id) => {
-    const name = names.splice(Math.floor(rrand(s) * names.length), 1)[0];
+    const handle = names.splice(Math.floor(rrand(s) * names.length), 1)[0];
+    // New Game+: your old crew takes the first places (the dice still roll, so nothing else moves).
+    const mate = s.setup.crew?.[id];
     const d = rpick(s, CITY.map((c) => c.id));
     // Staggered: their pings spread across the day, between yours.
-    return { id, name, hood: 0, d, at: { ...rpick(s, CITY[d].streets) }, next: s.t + Math.round(RIVALS.every * (id + 1) / (RIVALS.count + 1)), moveAt: s.t + RIVALS.move * rrand(s), last: null, doomAt: null, caught: null };
+    return { id, name: mate?.alias ?? handle, hood: mate?.hood ?? 0, ...(mate ? { crew: true } : {}), d, at: { ...rpick(s, CITY[d].streets) }, next: s.t + Math.round(RIVALS.every * (id + 1) / (RIVALS.count + 1)), moveAt: s.t + RIVALS.move * rrand(s), last: null, doomAt: null, caught: null };
   });
   colourRivals(s, 0);
   // The corp's scanners start out split across all of you.
@@ -628,8 +647,13 @@ function makeRivals(s: SimState) {
 const RIVAL_HOODS = [1, 2, 3, 4, 0, 5];
 /** One hoodie colour per other hacker, none of them yours (`youHood`, an index into HOODS). */
 export function colourRivals(s: SimState, youHood: number) {
-  const pool = RIVAL_HOODS.filter((i) => i !== youHood && HOODS[i]);
-  (s.rivals ?? []).forEach((x, i) => { x.hood = pool[i % pool.length]; });
+  const xs = s.rivals ?? [];
+  // Your old crew keeps the hoodie they escaped in, unless it's yours now or already taken.
+  const keep = new Set<number>(), own = new Set<Rival>();
+  for (const x of xs) if (x.crew && x.hood !== youHood && HOODS[x.hood] && !keep.has(x.hood)) { keep.add(x.hood); own.add(x); }
+  const pool = RIVAL_HOODS.filter((i) => i !== youHood && HOODS[i] && !keep.has(i));
+  let k = 0;
+  for (const x of xs) if (!own.has(x)) x.hood = pool[k++ % pool.length];
 }
 /** Dark or white text, whichever reads better on a #rrggbb background. */
 export const inkOn = (hex: string) => { const n = parseInt(hex.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) > 140 ? '#05070a' : '#ffffff'; };
@@ -712,7 +736,7 @@ const busy = (n: Npc, t: number) => {
 export function mood(s: SimState, n: Npc): Mood {
   if (n.loyal) return 'loyal';
   if (n.hostileUntil > s.t) return 'hostile';
-  if (n.suspiciousUntil > s.t) return 'suspicious';
+  if (n.suspiciousUntil > s.t || n.informant) return 'suspicious';
   const h = hour(s.t);
   if (n.snubUntil > s.t) return 'busy';
   const talking = s.talk?.npc === n.id;
@@ -1789,7 +1813,7 @@ function runNpcs(s: SimState, dt: number) {
     if (n.memory && s.t - n.memory.t > MEMORY) n.memory = null;
     const r = s.runner;
     // Suspicious people who spot you while you're wanted recognise you from the alerts.
-    if (s.wanted >= 1 && n.suspiciousUntil > s.t && !n.loyal && n.hostileUntil <= s.t && !runnerHidden(s) && dist(n.pos, r.pos) < 20 && g.lineOfSight(n.pos, r.pos)) {
+    if (s.wanted >= 1 && (n.suspiciousUntil > s.t || n.informant) && !n.loyal && n.hostileUntil <= s.t && !runnerHidden(s) && dist(n.pos, r.pos) < 20 && g.lineOfSight(n.pos, r.pos)) {
       n.hostileUntil = s.t + 60;
       react(s, REACT.wanted, n);
     }
