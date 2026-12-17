@@ -1,11 +1,11 @@
 // Isometric pseudo-3D renderer for the survival PoC. Draws one district on a canvas:
 // ground tiles, extruded buildings, props, animated people, bubbles, fog and night light.
 // Original art: flat-shaded boxes and simple vector figures, no sprites.
-import { CITY, District, GATE_CELL } from './city';
+import { CITY, District, GATES, OUTWARD, Side } from './city';
 import { Cell, INDOOR, OPAQUE, Pos, SCALE, roomAt } from './world';
 import { Appearance } from './meta';
 import type { Ball, Bld, RecBox, Renderer3D, Scene3D, Sign } from './render3d';
-import { CLUES, DURATION, MOOD_ICON, PING, blackout, revealing, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, npcInBed, runnerHidden, CALL, nightK as nightOf, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase } from './sim';
+import { CLUES, DURATION, MOOD_ICON, PING, blackout, revealing, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, npcInBed, runnerHidden, CALL, nightK as nightOf, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt } from './sim';
 
 /** Camera: `cam` (cell units) is drawn at screen (w/2, cy). `top`/`bottom` are the HUD-free band of the screen. */
 export type View = { w: number; h: number; tw: number; cam: Pos; cy: number; top: number; bottom: number };
@@ -406,7 +406,7 @@ function cellSprites(ctx: CanvasRenderingContext2D, v: View, d: District, x: num
   if (t === 'N') out.push({ depth: x + 0.5 + y + 0.5, draw: () => still('N', (c, w) => noticeBoard(c, w, x, y)) });
   if (t === 'K') out.push({ depth: x + 0.6 + y + 0.6, draw: () => still('K', (c, w) => clothesBin(c, w, x, y)) });
   // Street lamps on block corners.
-  if (t === '.' && x % 4 === 0 && y % 4 === 0 && (x + y) % 8 === 0) out.push({ depth: x + 0.15 + y + 0.15, draw: () => lamp(ctx, v, P(0.15, 0.15), night) });
+  if (t === '.' && lampAt(x, y)) out.push({ depth: x + 0.15 + y + 0.15, draw: () => lamp(ctx, v, P(0.15, 0.15), night) });
 }
 
 /** What you see inside a room once its roof lifts. */
@@ -684,24 +684,36 @@ function lamp(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: number 
   ctx.fillStyle = night ? '#ffe9a8' : '#d9dde3';
   ctx.beginPath(); ctx.arc(p.x, p.y - h, v.tw * 0.035, 0, 7); ctx.fill();
 }
+/** A road out (QA notes): a New York style street sign on a pole, green with a white rim, and an arrow that points the
+ *  way the road leads on screen. */
 function gateSign(ctx: CanvasRenderingContext2D, v: View, d: District, x: number, y: number) {
-  const side = (Object.keys(d.gates) as ('N' | 'E' | 'S' | 'W')[]).find((k) => {
-    return GATE_CELL[k].x === x && GATE_CELL[k].y === y;
-  });
+  const side = (Object.keys(d.gates) as Side[]).find((k) => GATES[k].some((c) => c.x === x && c.y === y));
   if (!side) return;
   const to = CITY[d.gates[side]!];
-  const p = toScreen(v, x + 0.5, y + 0.5);
-  const h = v.tw * 0.5;
-  ctx.strokeStyle = '#2a2f38'; ctx.lineWidth = 2;
+  const o = OUTWARD[side];
+  const p = toScreen(v, x + 0.5 - o.x * 0.35, y + 0.5 - o.y * 0.35), q = toScreen(v, x + 0.5 + o.x * 0.65, y + 0.5 + o.y * 0.65);
+  const ang = Math.atan2(q.y - p.y, q.x - p.x);
+  const h = v.tw * 0.55, ph = v.tw * 0.2, fs = Math.round(v.tw * 0.12);
+  ctx.save();
+  ctx.strokeStyle = '#4a515c'; ctx.lineWidth = Math.max(2, v.tw * 0.025);
   ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x, p.y - h); ctx.stroke();
-  const label = `${to.icon} ${to.name} →`;
-  ctx.font = `700 ${Math.round(v.tw * 0.14)}px system-ui`;
-  const w = ctx.measureText(label).width + 12;
-  ctx.fillStyle = '#1f7a4d';
-  roundRect(ctx, p.x - w / 2, p.y - h - v.tw * 0.22, w, v.tw * 0.22, 4);
-  ctx.fill();
-  ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(label, p.x, p.y - h - v.tw * 0.11);
+  ctx.font = `800 ${fs}px system-ui, sans-serif`;
+  const label = `${to.icon} ${to.name.toUpperCase()}`;
+  const tw = ctx.measureText(label).width, aw = ph; // the arrow gets a square at the end of the plate
+  const w = tw + aw + ph * 0.8, x0 = p.x - w / 2, y0 = p.y - h - ph;
+  ctx.fillStyle = '#0f6b3c';
+  roundRect(ctx, x0, y0, w, ph, ph * 0.14); ctx.fill();
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(1, ph * 0.07);
+  roundRect(ctx, x0 + ph * 0.09, y0 + ph * 0.09, w - ph * 0.18, ph - ph * 0.18, ph * 0.08); ctx.stroke();
+  ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.fillText(label, x0 + ph * 0.4, y0 + ph / 2 + 1);
+  // The arrow: a shaft and a head, turned the way the road goes.
+  const ax = x0 + w - ph * 0.3 - aw / 2, ay = y0 + ph / 2, L = aw * 0.36;
+  ctx.translate(ax, ay); ctx.rotate(ang);
+  ctx.beginPath();
+  ctx.moveTo(L, 0); ctx.lineTo(L * 0.1, -L * 0.75); ctx.lineTo(L * 0.1, -L * 0.3); ctx.lineTo(-L, -L * 0.3);
+  ctx.lineTo(-L, L * 0.3); ctx.lineTo(L * 0.1, L * 0.3); ctx.lineTo(L * 0.1, L * 0.75); ctx.closePath(); ctx.fill();
+  ctx.restore();
 }
 export function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   ctx.beginPath();
@@ -1069,6 +1081,8 @@ function ring(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, f:
 
 const ACTION_ICON: Record<string, string> = { chat: '💬', food: '🍔', water: '💧', couch: '🛋️', copy: '🪞', lift: '🚗', drink: '💧', search: '🗑️', sleep: '💤', pickup: '💾', leave: '🚪', go: '🧭', hop: '🤸', hide: '🫣', tip: '☎️', read: '📌', swap: '👕', leftovers: '🥐', tap: '🚰' };
 
+/** How long a speech bubble takes to fade out at the end of its time (ms). */
+export const BUBBLE_FADE = 400;
 export type Bubble = { who: { kind: 'npc' | 'hunter'; id: number }; say: string; until: number };
 
 // ---------- frame ----------
@@ -1648,7 +1662,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     if (!who || !seen(who.pos) || !inLid(who.pos)) continue;
     const a = anims.get(b.who.kind === 'npc' ? `n${s.d}:${b.who.id}` : `h${b.who.id}`) ?? who.pos;
     const cc = tileToCell(a), p = toScreen(v, cc.x, cc.y);
-    bubble(ctx, p.x, p.y - 36 * scale, b.say, Math.max(0.85, scale), Math.min(1, (b.until - now) / 400));
+    bubble(ctx, p.x, p.y - 36 * scale, b.say, Math.max(0.85, scale), Math.min(1, (b.until - now) / BUBBLE_FADE));
   }
   // Edge arrows: things that matter but are off screen (hunters after you, rumoured clues, the exit).
   if (!s.travel && !lid) {
@@ -1815,7 +1829,7 @@ function scene3D(d: District): Scene3D {
         ['#fff6c2', '#ffd0d0', '#d6f0ff', '#ffffff'].forEach((col, i) => boxes.push({ x0: x + 0.3 + i * 0.1, y0: y + 0.55, x1: x + 0.37 + i * 0.1, y1: y + 0.556, b: 1.25 + (i % 2) * 0.18, h: 0.3, top: col, left: col }));
       }
       if (t === 'K') { clothesBin(fake, rv, x, y); signs.push({ x: x + 0.57, y: y + 0.55, z: 1.85 * SHW, text: '👕', size: 0.13 }); }
-      if (t === '.' && x % 4 === 0 && y % 4 === 0 && (x + y) % 8 === 0) lamps.push({ x: x + 0.15, y: y + 0.15 });
+      if (t === '.' && lampAt(x, y)) lamps.push({ x: x + 0.15, y: y + 0.15 });
       for (let i = first; i < boxes.length; i++) boxes[i].o = i - first;
     }
   REC = null;

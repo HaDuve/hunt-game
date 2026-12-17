@@ -3,7 +3,7 @@
 // Decision 92: built from the game's layout rather than a stock map, so what you read here is where you'll be.
 import React, { memo } from 'react';
 import { Circle, Defs, G, LinearGradient, Path, Pattern, Rect, Stop } from 'react-native-svg';
-import { CITY, GATE_CELL, ROADS, Side } from '../../../src/survival/city';
+import { CITY, EDGE, GATE_CELL, ROADS, Side } from '../../../src/survival/city';
 import { THEMES } from '../../../src/survival/render';
 
 /** Pixels per grid cell on the map. */
@@ -72,8 +72,8 @@ const Plan = memo(function Plan({ id, here }: { id: number; here: boolean }) {
       <Rect x={-3} y={-3} width={W + 6} height={H + 6} rx={6} fill="#000" opacity={0.35} />
       <Rect x={-2} y={-2} width={W + 4} height={H + 4} rx={5} fill={shade(th.ground, 0.42)} />
       {/* lane markings down the middle of each street */}
-      {rows.map((_, y) => (y % 4 === 0 ? <Rect key={'r' + y} x={0} y={y * CELL + CELL / 2 - 0.15} width={W} height={0.3} fill="#fff" opacity={0.16} /> : null))}
-      {rows[0].split('').map((_, x) => (x % 4 === 0 ? <Rect key={'c' + x} x={x * CELL + CELL / 2 - 0.15} y={0} width={0.3} height={H} fill="#fff" opacity={0.16} /> : null))}
+      {rows.map((_, y) => ((y - EDGE) % 4 === 0 && y > 0 && y < rows.length - 1 ? <Rect key={'r' + y} x={0} y={y * CELL + CELL / 2 - 0.15} width={W} height={0.3} fill="#fff" opacity={0.16} /> : null))}
+      {rows[0].split('').map((_, x) => ((x - EDGE) % 4 === 0 && x > 0 && x < rows[0].length - 1 ? <Rect key={'c' + x} x={x * CELL + CELL / 2 - 0.15} y={0} width={0.3} height={H} fill="#fff" opacity={0.16} /> : null))}
       {shadows}
       {tiles}
       {marks}
