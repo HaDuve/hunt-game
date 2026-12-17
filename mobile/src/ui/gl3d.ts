@@ -64,6 +64,12 @@ const FIG_EVERY_MS = 14;
  * drawing buffer's own scale, since expo-gl's buffer can't be resized. Throws when the device can't do it.
  */
 export function startNative3D(gl: GL, width: number, env: SkiaEnv): Running3D {
+  // expo-gl only knows UNPACK_FLIP_Y_WEBGL and UNPACK_ALIGNMENT and console.logs a warning for every other parameter.
+  // Three.js sets two more on every texture upload, so drop them here: expo-gl ignores them anyway.
+  const pixelStorei = gl.pixelStorei.bind(gl);
+  gl.pixelStorei = (pname: number, param: number | boolean) => {
+    if (pname === 0x9240 /* UNPACK_FLIP_Y_WEBGL */ || pname === 0x0cf5 /* UNPACK_ALIGNMENT */) pixelStorei(pname, param as number);
+  };
   // Three.js is only loaded when 3D is switched on.
   const THREE = require('three') as typeof import('three');
   const { Renderer3D, setHost3D } = require('../../../src/survival/render3d') as typeof import('../../../src/survival/render3d');
