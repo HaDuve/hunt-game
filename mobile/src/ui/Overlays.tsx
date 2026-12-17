@@ -2,8 +2,8 @@
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
-import { BARRIERS, CITY, ROADS, districtTags } from '../../../src/survival/city';
-import { CLUES, JOKER_INFO, TRAVEL_MIN, clock, huntersHere, jokerWait, rumoured } from '../../../src/survival/sim';
+import { CITY } from '../../../src/survival/city';
+import { CLUES, JOKER_INFO, clock, huntersHere, jokerWait, rumoured } from '../../../src/survival/sim';
 import * as sfx from '../../../src/survival/audio';
 import { JOKER_SHORT } from '../game/game';
 import { useGame, useGameObj } from './useGame';
@@ -146,7 +146,6 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
     const f = tr ? Math.min(1, Math.max(0, (s.t - tr.depart) / (tr.arrive - tr.depart))) : 0;
     return {
       d: s.d, you: { x: Math.round(s.runner.pos.x / CITY[s.d].grid.W * 200) / 200, y: Math.round(s.runner.pos.y / CITY[s.d].grid.H * 200) / 200 }, tr: tr ? { mode: tr.mode, from: tr.from, to: tr.to, f: Math.round(f * 400) / 400, eta: Math.max(0, Math.ceil(tr.arrive - s.t)) } : null,
-      unheard: s.clues.filter((c) => !c.known).length,
       // Each known signal's search area, in the district's plan (0..1 of its width and height).
       signals: s.clues.filter((c) => c.known).map((c) => ({ d: c.d, x: Math.round(c.hint.x / CITY[c.d].grid.W * 400) / 400, y: Math.round(c.hint.y / CITY[c.d].grid.H * 400) / 400, r: Math.round(c.r / CITY[c.d].grid.W * 400) / 400 })),
       nodes: CITY.map((c) => ({ id: c.id, icon: c.icon, name: c.name, rum: !!rumoured(s, c.id), exit: s.runner.clues >= CLUES && s.exit.d === c.id, sub: c.hasSubway, van: c.hasVans })),
@@ -184,22 +183,7 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
             {dot ? <MapDot cx={dot.x} cy={dot.y} r={9} /> : null}
           </Svg>
         </View>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 4, paddingTop: 10, paddingHorizontal: 14, paddingBottom: 14 }}>
-          <Legend swatch="#3a4250">Road: walk {TRAVEL_MIN.walk} min</Legend>
-          <Legend swatch={T.cyan} dashed>Metro: fare-dodge {TRAVEL_MIN.subway} min</Legend>
-          <LegendIcon icon="car">Ask locals for a lift</LegendIcon>
-          <LegendIcon icon="van">Vans go anywhere</LegendIcon>
-          {BARRIERS.length ? <Legend swatch={T.coral}>No crossing: canal, rails or expressway</Legend> : null}
-          {[...new Map(CITY.flatMap((c) => districtTags(c)).map((t) => [t.icon, t])).values()].map((t) => <LegendIcon key={t.icon} icon={t.icon} color={t.icon === 'shield' ? T.coral : undefined}>{t.label}</LegendIcon>)}
-          <LegendIcon icon="signal" color={T.cyan}>Shard signal you heard of</LegendIcon>
-          <LegendIcon icon="door" color={T.mint}>Backdoor</LegendIcon>
-        </View>
-        {m.unheard ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: -6, paddingHorizontal: 14, paddingBottom: 14 }}>
-            <Icon e="signal" size={13} color={T.muted} />
-            <Text style={[type.meta(11), { flex: 1 }]}>{`${m.unheard === 1 ? 'One shard signal' : `${m.unheard} shard signals`} not on the map yet. Read notice boards, chat, or sit in a café and listen.`}</Text>
-          </View>
-        ) : null}
+        <View style={{ height: 8 }} />
       </View>
     </SheetBackdrop>
   );
@@ -213,17 +197,6 @@ function MapDot({ cx, cy, r }: { cx: number; cy: number; r: number }) {
     </G>
   );
 }
-const Legend = ({ swatch, dashed, children }: { swatch: string; dashed?: boolean; children: React.ReactNode }) => (
-  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-    {dashed ? <View style={{ flexDirection: 'row', gap: 4 }}>{[0, 1].map((i) => <View key={i} style={{ width: 3, height: 5, borderRadius: 2, backgroundColor: swatch }} />)}</View>
-      : <View style={{ width: 16, height: 5, borderRadius: 3, backgroundColor: swatch }} />}
-    <Text style={type.meta(11)}>{children}</Text>
-  </View>
-);
-const LegendIcon = ({ icon, color = T.ink2, children }: { icon: string; color?: string; children: string }) => (
-  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}><Icon e={icon} size={13} color={color} /><Text style={type.meta(11)}>{children}</Text></View>
-);
-
 /** The 📡 overview card: who's out there, then Continue to fly back in and resume (decision 91). */
 export function Overview({ maxWidth, bottom }: { maxWidth: number; bottom: number }) {
   const g = useGameObj();

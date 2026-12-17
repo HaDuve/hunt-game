@@ -12,6 +12,8 @@ import { T, sans } from './theme';
 
 /** Pixels per grid cell on the map. */
 export const CELL = 4;
+/** The metro line's colour, the same blue as the station signs in the streets. */
+const METRO = '#3b82f6';
 const ROOF = new Set('#HCOiclyz');
 const hash = (x: number, y: number, k: number) => { const h = Math.sin(x * 127.1 + y * 311.7 + k * 74.7) * 43758.5453; return h - Math.floor(h); };
 const shade = (hex: string, f: number) => {
@@ -51,9 +53,19 @@ export const stationAt = (id: number, W: number, H: number) => {
   const s = CITY[id].grid.cells('S')[0], o = planAt(id, W, H), k = mapScale(W, H);
   return s ? { x: o.x + (s.x + 0.5) * CELL * k, y: o.y + (s.y + 0.5) * CELL * k } : mapCentre(id, W, H);
 };
-/** The metro line through every station, in district order. */
-export const metroPath = (W: number, H: number) =>
-  CITY.filter((c) => c.hasSubway).map((c, i) => { const p = stationAt(c.id, W, H); return `${i ? 'L' : 'M'}${p.x},${p.y}`; }).join(' ');
+/** The metro line through every station, in district order, drawn like a transit map: straight runs and 45° bends only. */
+export const metroPath = (W: number, H: number) => {
+  const st = metroStations(W, H);
+  return st.map((q, i) => {
+    if (!i) return `M${q.x},${q.y}`;
+    const p = st[i - 1], dx = q.x - p.x, dy = q.y - p.y, d = Math.min(Math.abs(dx), Math.abs(dy));
+    // Bend once: the straight run first, then the diagonal into the station.
+    const bx = q.x - Math.sign(dx) * d, by = q.y - Math.sign(dy) * d;
+    return `L${bx},${by} L${q.x},${q.y}`;
+  }).join(' ');
+};
+/** Every metro station on the map, in line order. */
+export const metroStations = (W: number, H: number) => CITY.filter((c) => c.hasSubway).map((c) => stationAt(c.id, W, H));
 const sideTo = (from: number, to: number) => (Object.entries(CITY[from].gates).find(([, v]) => v === to)?.[0] as Side | undefined);
 
 /** One district, drawn from its rows: blocks paved, roofs with a little drop shadow, parks, water, metro and van bays. */
@@ -198,11 +210,13 @@ export const CityArt = memo(function CityArt({ W, H, here, metro }: { W: number;
       {ROADS.map(([a, b], i) => <Path key={'k' + i} d={roadPath(a, b, W, H)} stroke="#000" strokeOpacity={0.45} strokeWidth={13 * Math.min(1, mapScale(W, H))} fill="none" strokeLinecap="round" />)}
       {ROADS.map(([a, b], i) => <Path key={'a' + i} d={roadPath(a, b, W, H)} stroke="#2d3542" strokeWidth={10 * Math.min(1, mapScale(W, H))} fill="none" strokeLinecap="round" />)}
       {ROADS.map(([a, b], i) => <Path key={'c' + i} d={roadPath(a, b, W, H)} stroke="#ffc847" strokeOpacity={0.55} strokeWidth={0.9} strokeDasharray="4 4" fill="none" />)}
-      {/* the metro line, underground: drawn faint under the plans and bright between them */}
-      <Path d={metro} fill="none" stroke="#0b1a3d" strokeWidth={6} strokeLinecap="round" strokeLinejoin="round" />
-      <Path d={metro} fill="none" stroke="#6f8cff" strokeWidth={3} strokeDasharray="1 5" strokeLinecap="round" strokeLinejoin="round" />
+      {/* the metro line: one solid transit-map stroke with a dark casing, under the plans */}
+      <Path d={metro} fill="none" stroke="#05070a" strokeOpacity={0.75} strokeWidth={7} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d={metro} fill="none" stroke={METRO} strokeWidth={3.6} strokeLinecap="round" strokeLinejoin="round" />
       {BARRIERS.map((x) => <BarrierArt key={`${x.a}-${x.b}`} a={x.a} b={x.b} kind={x.kind} W={W} H={H} />)}
       {CITY.map((c) => { const o = planAt(c.id, W, H), k = mapScale(W, H); return <G key={c.id} transform={`translate(${o.x},${o.y}) scale(${k})`}><Plan id={c.id} here={c.id === here} /></G>; })}
+      {/* stations on top of the plans: white-ringed roundels, so the line reads end to end */}
+      {metroStations(W, H).map((p, i) => <Circle key={'st' + i} cx={p.x} cy={p.y} r={4.2} fill={METRO} stroke="#fff" strokeWidth={1.6} />)}
       <Rect width={W} height={H} fill="url(#vignette)" />
     </G>
   );
