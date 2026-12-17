@@ -3,7 +3,8 @@
 import { Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useGame } from './useGame';
-import { font, grad, mono } from './theme';
+import { T, font, grad, mono, r, type } from './theme';
+import { Icon } from './Icon';
 import { beat as beatAnim, beatStay, flash, fxPulse, fxRing, loc, pulseAlt, spotted } from './anim';
 import Portrait from './Portrait';
 import type { Appearance } from '../../../src/survival/meta';
@@ -24,15 +25,16 @@ export function Effects({ h }: { h: number }) {
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: h * bars, backgroundColor: '#000', transitionProperty: 'height', transitionDuration: e.deploying ? 250 : 600 } as never} />
       {e.loc ? (
         <Animated.View key={e.loc.id} style={[{ position: 'absolute', left: 18, bottom: h * 0.11 + 16, gap: 2 }, loc]}>
-          <Text style={font(11, '700', { color: '#3ddc84', fontFamily: mono, letterSpacing: 2.2, textTransform: 'uppercase' })}>{e.loc.small}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}><View style={{ width: 14, height: 2, backgroundColor: T.cyan }} /><Text style={type.tele(11, T.cyan)}>{e.loc.small}</Text></View>
           <Text style={font(30, '900', { letterSpacing: 0.6, textShadowColor: '#000', textShadowRadius: 20, textShadowOffset: { width: 0, height: 4 } })}>{e.loc.title}</Text>
           <Text style={font(12, '600', { color: '#c9d0ea', textShadowColor: '#000', textShadowRadius: 8, textShadowOffset: { width: 0, height: 2 } })}>{e.loc.sub}</Text>
         </Animated.View>
       ) : null}
       {e.beat ? <BeatCard key={e.beat.id} b={e.beat} h={h} /> : null}
       {e.alertbar ? (
-        <Animated.View key={e.alertbar} style={[{ position: 'absolute', top: h * 0.34 - 28, alignSelf: 'center', paddingVertical: 12, paddingHorizontal: 22, borderRadius: 16, boxShadow: '0 10px 40px #ff2b2b88', opacity: 0 }, grad('linear-gradient(180deg, #ff4d4d, #c81e1e)'), spotted]}>
-          <Text style={font(24, '900', { letterSpacing: 1 })}>🚨 SPOTTED! RUN!</Text>
+        <Animated.View key={e.alertbar} style={[{ position: 'absolute', top: h * 0.34 - 28, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 22, borderRadius: r.xs, borderWidth: 1, borderColor: '#ff8a98', boxShadow: `0 10px 40px ${T.coral}88`, opacity: 0 }, grad(`linear-gradient(180deg, ${T.coral}, ${T.coralDeep})`), spotted]}>
+          <Icon e="alert" size={24} color="#fff" weight={2.2} />
+          <Text style={font(24, '900', { letterSpacing: 2, textTransform: 'uppercase' })}>Spotted! Run!</Text>
         </Animated.View>
       ) : null}
       {e.flash ? <Animated.View key={e.flash} style={[fill, { backgroundColor: '#fff', opacity: 0 }, flash]} /> : null}
@@ -54,22 +56,22 @@ function Fx({ kind }: { kind: string }) {
 
 const BEAT_COLOR: Record<string, { color: string; glow: string; size: number; spacing: number }> = {
   day: { color: '#fff', glow: '#ffffff88', size: 46, spacing: 5.5 },
-  clue: { color: '#2ee6ff', glow: '#00b8ff', size: 46, spacing: 0 },
-  wanted: { color: '#ff4d5e', glow: '#ff2b3d', size: 46, spacing: 0 },
-  lost: { color: '#5cf0a0', glow: '#3ddc84aa', size: 46, spacing: 0 },
-  win: { color: '#5cf0a0', glow: '#3ddc84', size: 58, spacing: 3.5 },
+  clue: { color: T.cyan, glow: '#1aa9cc', size: 46, spacing: 0 },
+  wanted: { color: T.coral, glow: T.coralDeep, size: 46, spacing: 0 },
+  lost: { color: T.mint, glow: '#2fb07baa', size: 46, spacing: 0 },
+  win: { color: T.mint, glow: '#2fb07b', size: 58, spacing: 3.5 },
   collapse: { color: '#b8bcc9', glow: '#00000000', size: 50, spacing: 4 },
-  caughtby: { color: '#ff4d5e', glow: '#ff2b3d', size: 52, spacing: 0 },
+  caughtby: { color: T.coral, glow: T.coralDeep, size: 52, spacing: 0 },
 };
 function BeatCard({ b, h }: { b: Beat; h: number }) {
   const st = BEAT_COLOR[b.kind] ?? BEAT_COLOR.day;
   const stay = b.kind === 'win' || b.kind === 'collapse' || b.kind === 'caughtby';
   const title = <Text style={font(st.size, '900', { color: st.color, letterSpacing: st.spacing, lineHeight: st.size * 1.05, textShadowColor: st.glow, textShadowRadius: 30 })}>{b.title}</Text>;
-  const kicker = <Text style={font(11, '800', { color: '#cfd6f2', fontFamily: mono, letterSpacing: 2.75, textTransform: 'uppercase', textShadowColor: '#000', textShadowRadius: 8 })}>{b.kicker}</Text>;
+  const kicker = <Text style={font(11, '800', { color: T.ink2, fontFamily: mono, letterSpacing: 2.75, textTransform: 'uppercase', textShadowColor: '#000', textShadowRadius: 8 })}>{b.kicker}</Text>;
   if (b.kind === 'caughtby') {
     return (
       <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: h * 0.2, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 14, opacity: 0 }, beatStay]}>
-        {b.hunter ? <Portrait look="hunter" app={b.hunter.app as Appearance} nemesis={b.hunter.nemesis} w={96} h={118} radius={14} ring="0 0 0 2px #ff4d5e, 0 0 40px #ff2b3d99" /> : null}
+        {b.hunter ? <Portrait look="hunter" app={b.hunter.app as Appearance} nemesis={b.hunter.nemesis} w={96} h={118} radius={14} ring={`0 0 0 2px ${T.coral}, 0 0 40px ${T.coral}88`} /> : null}
         <View>{kicker}{title}<Text style={font(18, '800')}>{b.sub}</Text></View>
       </Animated.View>
     );
