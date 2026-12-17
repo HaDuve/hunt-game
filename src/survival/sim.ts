@@ -96,8 +96,11 @@ export const LIMIT = {
   /** Chance the shelter is full: before 22:00 and after. */
   bedFull: { early: 0.15, late: 0.4 },
 };
-/** Café leftovers: open hours [from, to) and the chance they hand you something. */
-export const LEFTOVERS = { from: 19, to: 22, odds: 0.6, food: 35 };
+/** Free food (playtest feedback): always worth asking. Inside the serving hours (25% longer than before) it works `odds.in`
+ *  of the time; outside them `odds.out`. A meal means the full cooldown; a "no" means `retry` minutes before asking again. */
+export const FREE_FOOD = { odds: { in: 0.85, out: 0.25 }, retry: 45 };
+/** Café leftovers: serving hours [from, to) (fractional hours: 19:00–22:45) and how much they fill you. */
+export const LEFTOVERS = { from: 19, to: 22.75, food: 35 };
 /** Shops let you use the tap in the back during opening hours. */
 export const SHOP_HOURS = { from: 7, to: 21, water: 40 };
 /** Idle actions: energy per game hour, how much slower thirst and hunger drain, how long before nobody finds you odd any
@@ -113,9 +116,15 @@ export const MIN_HINT = 8;
 export const ROOMS = {
   cafeIn: { restroom: [7, 23], water: 40 },
   library: { open: [9, 20] },
-  shelter: { beds: [20, 8], soup: [[11, 14], [18, 20]], food: 50, soupEvery: 360 },
+  shelter: { beds: [20, 8], soup: [[11, 14.75], [18, 20.5]] as [number, number][], food: 50, soupEvery: 360 },
 } as const;
 const within = (h: number, [a, b]: readonly [number, number]) => (a < b ? h >= a && h < b : h >= a || h < b);
+/** The clock as a fractional hour (13.5 = 13:30). */
+const hourF = (t: number) => (((t / 60) % 24) + 24) % 24;
+const fmtH = (h: number) => `${Math.floor(h)}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
+/** Serving now? Soup at the shelter and café leftovers. */
+export const serving = (s: SimState, verb: 'soup' | 'leftovers') =>
+  verb === 'soup' ? ROOMS.shelter.soup.some((w) => within(hourF(s.t), w)) : within(hourF(s.t), [LEFTOVERS.from, LEFTOVERS.to]);
 /** Conversations: how many "no"s someone puts up with (by mood), how long they wait for you, and how far you may stray. */
 export const PATIENCE: Record<Mood, number> = { friendly: 3, neutral: 2, tired: 1, busy: 0, suspicious: 1, hostile: 0, loyal: 99 };
 export const TALK_IDLE = 90;
@@ -1021,15 +1030,19 @@ function finish(s: SimState, a: Action) {
       toast(s, `👕 You rummage out a new outfit: you look like a ${r.look} now.`);
     }
     if (a.verb === 'leftovers') {
-      const h = hour(s.t);
-      if (h < LEFTOVERS.from || h >= LEFTOVERS.to) toast(s, `☕ "We hand out leftovers after closing, ${LEFTOVERS.from}:00."`);
-      else if (s.t < s.cooldown.leftovers) toast(s, '☕ "You already had some tonight."');
+      if (s.t < s.cooldown.leftovers) toast(s, '☕ "You already asked. Give it a while."');
       else {
-        s.cooldown.leftovers = s.t + COOLDOWN.leftovers;
+        const on = serving(s, 'leftovers');
         const st = staffNear(s, a.spot === 'cafeIn' ? 'barista' : 'server', a.at) ?? staffNear(s, 'barista', a.at);
         const who = st ? { kind: 'npc' as const, id: st.id } : undefined;
-        if (rand(s) < LEFTOVERS.odds) { r.needs.hunger = Math.min(100, r.needs.hunger + LEFTOVERS.food); toast(s, '🥐 They hand you a bag of pastries.', st?.pos, who, 'Take these, they\'d only go in the bin.'); }
-        else toast(s, '☕ "Sorry, nothing left today."', st?.pos, who, 'Sorry, nothing left today.');
+        if (rand(s) < (on ? FREE_FOOD.odds.in : FREE_FOOD.odds.out)) {
+          s.cooldown.leftovers = s.t + COOLDOWN.leftovers;
+          r.needs.hunger = Math.min(100, r.needs.hunger + LEFTOVERS.food);
+          toast(s, on ? '🥐 They hand you a bag of pastries.' : '🥐 They slip you a day-old pastry.', st?.pos, who, on ? 'Take these, they\'d only go in the bin.' : 'Quick, before the boss sees.');
+        } else {
+          s.cooldown.leftovers = s.t + FREE_FOOD.retry;
+          toast(s, on ? '☕ "Sorry, nothing left right now."' : `☕ "Not now. We hand out leftovers from ${fmtH(LEFTOVERS.from)}."`, st?.pos, who, on ? 'Sorry, nothing left.' : 'Not now, sorry.');
+        }
       }
     }
     if (a.verb === 'browse') {
@@ -1052,10 +1065,18 @@ function finish(s: SimState, a: Action) {
       toast(s, `🧺 Someone's forgotten laundry fits: you look like a ${r.look} now.`);
     }
     if (a.verb === 'soup') {
-      const h = hour(s.t);
-      if (!ROOMS.shelter.soup.some((w) => within(h, w))) toast(s, '🍲 Soup is served 11–14 and 18–20.');
-      else if (s.t < s.cooldown.soup) toast(s, '🍲 "One bowl each, love. Come back later."');
-      else { s.cooldown.soup = s.t + ROOMS.shelter.soupEvery; r.needs.hunger = Math.min(100, r.needs.hunger + ROOMS.shelter.food); toast(s, '🍲 A hot bowl of soup.'); }
+      if (s.t < s.cooldown.soup) toast(s, '🍲 "One bowl each, love. Come back later."');
+      else {
+        const on = serving(s, 'soup');
+        if (rand(s) < (on ? FREE_FOOD.odds.in : FREE_FOOD.odds.out)) {
+          s.cooldown.soup = s.t + ROOMS.shelter.soupEvery;
+          r.needs.hunger = Math.min(100, r.needs.hunger + ROOMS.shelter.food);
+          toast(s, on ? '🍲 A hot bowl of soup.' : '🍲 The cook ladles you a bowl from the back. A hot bowl of soup.');
+        } else {
+          s.cooldown.soup = s.t + FREE_FOOD.retry;
+          toast(s, on ? '🍲 "The pot\'s empty. Next batch soon."' : `🍲 "Kitchen's closed. Soup is ${ROOMS.shelter.soup.map(([a, b]) => `${fmtH(a)}–${fmtH(b)}`).join(' and ')}."`);
+        }
+      }
     }
     if (a.verb === 'tap') {
       // Open all night (playtest feedback: water was too punishing): a night clerk minds the corner shop.

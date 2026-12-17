@@ -1,6 +1,6 @@
 import { debrief } from './story';
 import { describe, expect, it } from 'vitest';
-import { scheduleTarget, crowdCover, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT } from './sim';
+import { scheduleTarget, serving, FREE_FOOD, crowdCover, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT } from './sim';
 import { VIEW, centre, dist } from './world';
 import { CITY, GATE_CELL } from './city';
 const spots = (t: Parameters<typeof CITY[0]['grid']['spots']>[0]) => CITY[0].grid.spots(t);
@@ -323,8 +323,8 @@ describe('survival sim', () => {
     s.runner.pos = g.nearestWalkable(z);
     s.t = START + 4 * 60; // 12:00
     s.runner.needs.hunger = 20;
-    queue(s, { kind: 'spot', at: z, spot: 'shelter', verb: 'soup' });
-    run(s, 12);
+    // 85% at mealtimes: ask again after a no.
+    for (let i = 0; i < 4 && s.runner.needs.hunger < 60; i++) { s.cooldown.soup = 0; queue(s, { kind: 'spot', at: z, spot: 'shelter', verb: 'soup' }); run(s, 12); }
     expect(s.runner.needs.hunger).toBeGreaterThan(60);
     s.t = START + 13 * 60; // 21:00
     queue(s, { kind: 'spot', at: z, spot: 'shelter', verb: 'bed' });
@@ -817,5 +817,36 @@ describe('crowd cover (playtest feedback)', () => {
     place(4); expect(crowdCover(s)).toBe(0.5);
     place(4, 'cleaner'); expect(crowdCover(s)).toBe(1);
     place(4); s.t = START + 15 * 60; expect(crowdCover(s)).toBe(1);
+  });
+});
+
+describe('free food any time (playtest feedback)', () => {
+  it('soup and leftovers are served in longer windows, and asked for at any hour with 85% / 25% odds; a no means a short wait', () => {
+    const s = newSim(8);
+    const at = (h: number) => { s.t = START - 8 * 60 + h * 60; return s; };
+    expect(serving(at(14.5), 'soup')).toBe(true);
+    expect(serving(at(20.25), 'soup')).toBe(true);
+    expect(serving(at(16), 'soup')).toBe(false);
+    expect(serving(at(22.5), 'leftovers')).toBe(true);
+    expect(serving(at(12), 'leftovers')).toBe(false);
+    const rate = (h: number) => {
+      let got = 0;
+      for (let seed = 1; seed <= 120; seed++) {
+        const x = newSim(seed); calm(x);
+        const g = CITY[x.d].grid, z = g.spots('z')[0];
+        if (!z) continue;
+        x.runner.pos = g.nearestWalkable(z); x.runner.needs.hunger = 20;
+        x.t = START - 8 * 60 + h * 60;
+        queue(x, { kind: 'spot', at: z, spot: 'shelter', verb: 'soup' });
+        run(x, 12);
+        if (x.runner.needs.hunger > 50) got++;
+        else expect(x.cooldown.soup - x.t).toBeLessThanOrEqual(FREE_FOOD.retry);
+      }
+      return got / 120;
+    };
+    expect(rate(12)).toBeGreaterThan(0.7);
+    const off = rate(16);
+    expect(off).toBeGreaterThan(0.1);
+    expect(off).toBeLessThan(0.4);
   });
 });

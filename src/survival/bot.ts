@@ -2,6 +2,7 @@
 // It only uses what a player can see: tiles in view, its own needs, the clock, and the HUD.
 import {
   Action, CLUES, Joker, Npc, revealing, districtLight, nightK, torchOn, SimState, cluesIn, spotsNear, spotWait, SpotVerb, pickJoker, useJoker, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, outOfCharacter, queue, tick, START, DAY, SURVIVE_DAYS, outfitKnown,
+  serving,
 } from './sim';
 import { CITY, District, GATE_CELL, Side } from './city';
 import { RunSetup } from './meta';
@@ -233,9 +234,9 @@ function think(s: SimState, m: Mind, stats: RunStats) {
     const n = nearest(r.pos, people.filter((p) => willing(s, p) && p.stock.food > 0 && dist(p.pos, r.pos) < 30));
     if (n && (N.hunger > 15 || r01(m) < 0.6)) return set('hunger', { kind: 'npc', npc: n.id, verb: 'food' });
     const sh = nearestPos(r.pos, SHELTERS[d]);
-    if (sh && ((h >= 11 && h < 14) || (h >= 18 && h < 20)) && s.t >= s.cooldown.soup && dist(sh, r.pos) < 70) return set('hunger', { kind: 'spot', at: sh, spot: 'shelter', verb: 'soup' });
+    if (sh && serving(s, 'soup') && s.t >= s.cooldown.soup && dist(sh, r.pos) < 70) return set('hunger', { kind: 'spot', at: sh, spot: 'shelter', verb: 'soup' });
     const cafe = nearestPos(r.pos, CAFES[d]);
-    if (cafe && h >= 19 && h < 23 && s.t >= s.cooldown.leftovers && dist(cafe, r.pos) < 60 && r01(m) < 0.6) return set('hunger', { kind: 'spot', at: cafe, spot: 'cafe', verb: 'leftovers' });
+    if (cafe && serving(s, 'leftovers') && s.t >= s.cooldown.leftovers && dist(cafe, r.pos) < 60 && r01(m) < 0.6) return set('hunger', { kind: 'spot', at: cafe, spot: 'cafe', verb: 'leftovers' });
     if (N.hunger < 25 || r01(m) < 0.3) return set('hunger', { kind: 'spot', at: nearestPos(r.pos, BINS[d]), spot: 'bin', verb: 'search' });
   }
   // 5. Sleep: a friend's couch if we can get one, else a bench or park.
