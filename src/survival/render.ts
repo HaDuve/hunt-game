@@ -913,13 +913,13 @@ function runnerPose(s: SimState, a: Anim, now: number): Float32Array | null {
   if (cur && cur.action.kind !== 'walk') {
     want = clipFor(cur.action.verb, cur.action.kind === 'spot' ? cur.action.spot : undefined);
     u = Math.max(0, Math.min(1, 1 - cur.left / (DURATION[cur.action.verb] || 1)));
-    faceTo(a, r.pos, cur.action.kind === 'npc' ? s.npcs[cur.action.npc].pos : cur.action.at);
+    faceTo(a, r.pos, cur.action.kind === 'npc' ? s.npcs[cur.action.npc]?.pos ?? r.pos : cur.action.at);
   } else if (r.sleep) want = 'sleep';
   else if (r.hiding) want = 'hidden';
   else if (r.idle) { want = clipFor(r.idle.verb, r.idle.spot); }
   // Spotted: a start before you bolt.
   const chase = inChase(s);
-  if (chase && !chaseWas) trigger(RPS, 'flinch', now);
+  if (chase && !chaseWas && !r.sleep && !r.hiding) trigger(RPS, 'flinch', now);
   chaseWas = chase;
   const P = drive(RPS, want, u, now, a.moving > 0.3);
   // The vault: the sim lands you over the fence at once; the drawing carries you there along the jump.
@@ -932,7 +932,7 @@ function runnerPose(s: SimState, a: Anim, now: number): Float32Array | null {
   return P;
 }
 function partnerPose(s: SimState, now: number) {
-  const cur = s.runner.current, n = cur?.action.kind === 'npc' && cur.action.verb !== 'copy' ? s.npcs[cur.action.npc] : null;
+  const cur = s.runner.current, n = cur?.action.kind === 'npc' && cur.action.verb !== 'copy' ? s.npcs[cur.action.npc] ?? null : null;
   if (n) partnerN = n;
   partnerP = drive(NPS, n ? 'listen' : null, -1, now, false);
   if (!partnerP) partnerN = null;
@@ -967,7 +967,7 @@ function figure(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: numbe
   const hair = HAIR[app ? app.hair % HAIR.length : Math.floor(seed * 7.3 * 6) % 6];
   const len = app?.len ?? 1;
   ctx.lineCap = 'round';
-  if (P) { posed(ctx, s, P, a, run, swing, bob, body, legs, skin, look, seed, opts, hair, len, app); ctx.restore(); return; }
+  if (P) { posed(ctx, s, P, a, run, swing, bob, body, legs, skin, look, opts, hair, len, app); ctx.restore(); return; }
   // legs
   if (run > 0.02) runLegs(ctx, s, a.phase, run, bob, legs, swing);
   else {
@@ -1007,7 +1007,7 @@ function bone(ctx: CanvasRenderingContext2D, x0: number, y0: number) {
  * The figure in an action pose: the same body as the walk, with legs and arms solved by IK towards the pose's targets,
  * blended with where the walk or run cycle would put them (so entering and leaving a pose never pops).
  */
-function posed(ctx: CanvasRenderingContext2D, s: number, P: Float32Array, a: Anim, run: number, swing: number, bob0: number, body: string, legs: string, skin: string, look: Look, _seed: number, opts: FigOpts, hair: string, len: number, app: Appearance | undefined) {
+function posed(ctx: CanvasRenderingContext2D, s: number, P: Float32Array, a: Anim, run: number, swing: number, bob0: number, body: string, legs: string, skin: string, look: Look, opts: FigOpts, hair: string, len: number, app: Appearance | undefined) {
   const wu = P[WU], wl = P[WL], L = 4.15 * s;
   const bob = bob0 * (1 - wl);
   const hx = P[HIPX] * s, hipY = -9 * s - bob + P[DROP] * s * wl;
@@ -1023,7 +1023,7 @@ function posed(ctx: CanvasRenderingContext2D, s: number, P: Float32Array, a: Ani
       bx = (Math.sin(th) + Math.sin(th - kn)) * L; by = (Math.cos(th) + Math.cos(th - kn)) * L;
     } else { bx = -side * swing * 2.2 * s; by = 8 * s + bob0; }
     // …and where the pose wants it: planted on the ground, `ff` forward.
-    const hipX = side * 1 * s + hx * wl, px = (side * 0.9 + P[FF] * (i ? 1 : 0.85)) * s - hipX, py = -1 * s - hipY;
+    const hipX = x0 + hx * wl, px = (side * 0.9 + P[FF] * (i ? 1 : 0.85)) * s - hipX, py = -1 * s - hipY;
     ik(hipX, hipY, hipX + bx + (px - bx) * wl, hipY + by + (py - by) * wl, L, L, 1);
     ctx.strokeStyle = i ? legs : shade(legs, 0.72);
     bone(ctx, hipX, hipY);
