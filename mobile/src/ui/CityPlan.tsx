@@ -1,7 +1,7 @@
 // The city map's artwork: each district drawn as a real top-down plan of its own grid (the streets,
 // roofs, parks and fountains you actually walk), joined by the roads and metro you can take.
 // Decision 92: built from the game's layout rather than a stock map, so what you read here is where you'll be.
-// Decision 129: three to nine districts on a street map of up to 3×3 squares; the plans scale to fit, and neighbours
+// Decision 130: three to nine districts on a street map of up to 3×3 squares; the plans scale to fit, and neighbours
 // with no road between them show what's in the way (a canal, a rail cut, an expressway).
 import React, { memo } from 'react';
 import { Circle, Defs, G, LinearGradient, Path, Pattern, Rect, Stop, Text as SvgText } from 'react-native-svg';
@@ -117,7 +117,7 @@ export function roadPath(a: number, b: number, W: number, H: number) {
 }
 
 /** What keeps two neighbours apart, drawn across the gap between their plans: a canal, a rail cut or an expressway,
- *  with a no-crossing mark in the middle (decision 129). */
+ *  with a no-crossing mark in the middle (decision 130). */
 function BarrierArt({ a, b, kind, W, H }: { a: number; b: number; kind: Barrier; W: number; H: number }) {
   const pa = mapCentre(a, W, H), pb = mapCentre(b, W, H), box = planBox(a, W, H), k = mapScale(W, H);
   const across = Math.abs(pa.x - pb.x) > Math.abs(pa.y - pb.y); // side by side: the barrier runs north–south
@@ -145,7 +145,7 @@ function BarrierArt({ a, b, kind, W, H }: { a: number; b: number; kind: Barrier;
   );
 }
 
-/** A district's name plate under its plan, with how it plays as a row of small glyphs (decision 129). `tone` colours
+/** A district's name plate under its plan, with how it plays as a row of small glyphs (decision 130). `tone` colours
  *  the plate for "you are here" or "you start here". */
 export function DistrictLabel({ id, W, H, tone, ink }: { id: number; W: number; H: number; tone?: string; ink?: string }) {
   const c = CITY[id], box = planBox(id, W, H), k = labelScale(W, H), tags = districtTags(c);

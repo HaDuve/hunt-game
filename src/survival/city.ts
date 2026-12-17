@@ -1,6 +1,6 @@
 // The city: three to nine of twelve districts per run, built from block templates, linked by roads, the metro and vans.
 // Each district's layout is fixed (seeded by kind), so players can learn it; which ones, how many and where changes per run.
-// Decision 129: districts sit on a 3×3 street map and a road only ever joins two that touch, so a road out on a
+// Decision 130: districts sit on a 3×3 street map and a road only ever joins two that touch, so a road out on a
 // district's north side always leads to the district drawn north of it. Not every pair that touches has a road (a canal,
 // a rail cut or an expressway is in the way); only the metro and the vans skip the map.
 import { Cell, Grid, Pos, SCALE, centre } from './world';
@@ -41,7 +41,7 @@ export type Side = 'N' | 'E' | 'S' | 'W';
 export type Role = 'worker' | 'cleaner' | 'visitor' | 'local';
 export type DistrictKey = 'oldtown' | 'downtown' | 'harbor' | 'riverside' | 'market' | 'campus' | 'station'
   | 'yards' | 'suburbs' | 'strip' | 'civic' | 'underpass';
-/** A kind of district (decisions 79, 129): twelve exist, three to nine are played each run. */
+/** A kind of district (decisions 79, 130): twelve exist, three to nine are played each run. */
 export type DistrictDef = {
   key: DistrictKey; kind: number; name: string; icon: string; blurb: string;
   /** What this district is good for, one line for the briefing and the unlock card. */
@@ -49,9 +49,9 @@ export type DistrictDef = {
   /** Block template counts (padded with solid blocks). */
   mix: Record<string, number>;
   roles: Role[];
-  /** Street lamps (decision 129): 2 on every crossing (bright all night), 1 every other one, 0.5 every fourth (dark). */
+  /** Street lamps (decision 130): 2 on every crossing (bright all night), 1 every other one, 0.5 every fourth (dark). */
   lamps?: number;
-  /** Hunters posted here on top of the usual ones (decision 129). */
+  /** Hunters posted here on top of the usual ones (decision 130). */
   watch?: number;
 };
 
@@ -91,7 +91,7 @@ export const KINDS: DistrictDef[] = [
     mix: { station: 2, vanBay: 2, ware: 3, office: 3, plaza: 2, plaza2: 2, shelter: 2, alley: 3, alleyFence: 2, cafe: 2, shop: 2, laundromat: 1, homes: 2, cafeIn: 1 },
     roles: ['worker', 'worker', 'worker', 'worker', 'visitor', 'visitor', 'visitor', 'visitor', 'visitor', 'cleaner', 'cleaner', 'cleaner', 'local', 'local', 'worker', 'visitor'],
   },
-  // Decision 129: five more, each built to play differently from the rest.
+  // Decision 130: five more, each built to play differently from the rest.
   {
     // Dark, empty and full of vans: easy to vanish at night, nobody to blend in with or ask for food.
     key: 'yards', kind: 7, name: 'Rail Yards', icon: '🚂', blurb: 'Freight sheds, sidings, dark lots', edge: 'Pitch dark at night, vans everywhere, nobody around',
@@ -128,7 +128,7 @@ export const KINDS: DistrictDef[] = [
   },
 ];
 export const kindOf = (k: DistrictKey) => KINDS.find((d) => d.key === k)!;
-/** How a district plays, as short tags for the maps and the unlock card (decision 129). Glyph names from the UI's icon set. */
+/** How a district plays, as short tags for the maps and the unlock card (decision 130). Glyph names from the UI's icon set. */
 export function districtTags(d: DistrictDef): { icon: string; label: string }[] {
   const out: { icon: string; label: string }[] = [];
   if ((d.lamps ?? 1) < 1) out.push({ icon: 'blackout', label: 'Dark at night' });
@@ -149,7 +149,7 @@ const SLOTS: { map: Pos; gates: Partial<Record<Side, number>> }[] = [
   { map: { x: 0.42, y: 0.84 }, gates: { N: 0, E: 2 } },
 ];
 
-/** A run's street map (decision 129): each district's square on a grid of at most 3×3, and the roads between squares
+/** A run's street map (decision 130): each district's square on a grid of at most 3×3, and the roads between squares
  *  that touch. A road's side follows from where the squares sit, so signs and the map always agree. */
 export type CityLayout = { cells: Pos[]; links: [number, number][] };
 /** Most districts in one run, and the fewest. */
@@ -196,7 +196,7 @@ export function planCity(n: number, r: () => number): CityLayout {
   return { cells, links };
 }
 
-/** Why two districts that touch have no road between them, drawn on the map (decision 129). */
+/** Why two districts that touch have no road between them, drawn on the map (decision 130). */
 export type Barrier = 'canal' | 'rail' | 'highway';
 const barrierFor = (a: DistrictKey, b: DistrictKey): Barrier =>
   [a, b].some((k) => k === 'yards' || k === 'station') ? 'rail' : [a, b].some((k) => k === 'harbor' || k === 'riverside') ? 'canal' : 'highway';

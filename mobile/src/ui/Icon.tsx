@@ -40,7 +40,7 @@ export const GLYPHS: Record<string, Glyph> = {
   campus: { d: 'M2 9l10-5l10 5l-10 5zM6 11v5c0 2 12 2 12 0v-5M22 9v6' },
   station: { d: 'M4 3h16v12H4zM4 9h16M7 15l-2 6M17 15l2 6M6 18.5h12', f: 'M6.5 11h2v1.6h-2zM15.5 11h2v1.6h-2z' },
   road: { d: 'M8 3L4 21M16 3l4 18M12 4v3M12 10v4M12 17v3' },
-  // Decision 129's districts.
+  // Decision 130's districts.
   yards: { d: `M3 15V8h9v7M12 15V5h7l2 4v6M2 15h20M5 8V5M15 5v4h6M2 21h20M4 18.5h16${circ(6.5, 17, 1.6)}${circ(17.5, 17, 1.6)}` },
   suburbs: { d: `M2 12l6-5l6 5M4 10.5V20h8v-9.5M7 20v-4h2v4M14 20h8M15 20v-5M18 20v-5M21 20v-5M14 16.5h8${circ(18, 8, 2.5)}M18 10.5V14` },
   strip: { d: 'M4 21V7l3-4h10l3 4v14M4 7h16M8 11h8v5H8zM2 21h20M8 3.5V2M16 3.5V2', f: sq(10.8, 12.6, 2.4) },

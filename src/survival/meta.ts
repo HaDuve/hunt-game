@@ -96,7 +96,7 @@ export function parseMeta(raw: string | null): Meta {
 }
 
 // ---------- planning a run ----------
-/** How many districts a run plays (decision 129): 3 to 9, more as you play on. Early runs centre on 3–4, run 6 on
+/** How many districts a run plays (decision 130): 3 to 9, more as you play on. Early runs centre on 3–4, run 6 on
  *  about 6, run 11 on, 8; a spread of about ±1 either way; never more than you have unlocked. */
 export function districtCount(runs: number, unlocked: number, r: () => number): number {
   const mean = Math.min(8, 3.4 + runs * 0.45), spread = (r() + r() + r() - 1.5) * 2;
@@ -104,7 +104,7 @@ export function districtCount(runs: number, unlocked: number, r: () => number): 
 }
 export type RunSetup = {
   run: number; keys: DistrictKey[]; mirror: boolean;
-  /** The street map: where each district sits and which roads join them (decision 129). None: the classic four. */
+  /** The street map: where each district sits and which roads join them (decision 130). None: the classic four. */
   layout?: CityLayout;
   /** Slot (index into keys) you start in. */
   start: number;

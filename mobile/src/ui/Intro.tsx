@@ -109,7 +109,7 @@ function Art({ i, t }: { i: number; t: number }) {
   if (i === 3) return (
     <>
       <Rect width={360} height={220} fill="#0f1626" />
-      {/* This run's districts and the roads between them (decision 129: three to nine, on a street map). */}
+      {/* This run's districts and the roads between them (decision 130: three to nine, on a street map). */}
       {ROADS.map(([a, b]) => { const p = at(CITY[a].map), q = at(CITY[b].map); return <Path key={`${a}-${b}`} d={`M${p.x} ${p.y}L${q.x} ${q.y}`} stroke="#2d3d63" strokeWidth={5} strokeLinecap="round" fill="none" />; })}
       {CITY.map((c) => { const p = at(c.map), rr = CITY.length > 4 ? 19 : 26; return (
         <G key={c.id} transform={`translate(${p.x} ${p.y})`}>
