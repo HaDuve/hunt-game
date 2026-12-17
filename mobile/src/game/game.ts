@@ -123,8 +123,21 @@ export type PadFrame = { x: number; y: number; down: Set<PadBtn>; name: string |
 export const BUBBLE = { show: 2000, fade: BUBBLE_FADE, gap: 3000 };
 /** Joystick and controller feel: dead zone, how far ahead the hero aims, re-aim rate, menu repeat, hold-to-deploy. */
 export const STEER = { dead: 0.22, cells: 1.25, everyMs: 140, repeatMs: 380, repeatEveryMs: 150, holdMs: 700 };
-/** What Act reaches: people within this many tiles, spots in the cells around you. */
-export const ACT_REACH = 11;
+/** What Act reaches: people within this many tiles, spots in the cells (8 tiles each) up to two away (was 11 tiles and the
+ *  ring of cells right around you; widened so standing between two things lets you pick either). */
+export const ACT_REACH = 16;
+/** At most this many things in the "Nearby" chooser: two rows of the thumb menu's 3×3 grid, so it never pages. */
+export const ACT_MAX = 6;
+/** At most this many people in it, so a crowd doesn't push every place out of the chooser. */
+export const ACT_PEOPLE = 3;
+const ARROWS = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'];
+/** Survival importance of a thing to act on: lower comes first in the "Nearby" chooser, nearer breaks ties. A fixed order
+ *  (not by distance) so the same thing keeps its slot as you shuffle about: winning, then escaping, then needs, then the rest. */
+export const ACT_RANK: Record<string, number> = {
+  exit: 0, clue: 1, bin: 2, fence: 3, subway: 4, van: 5, gate: 6, fountain: 7, npc: 8, shelter: 9, cafe: 10, cafeIn: 10, shop: 11,
+  laundry: 12, clothes: 13, bench: 14, park: 15, library: 16, phone: 17, board: 18,
+};
+export type ActTarget = { kind: 'npc'; id: number; icon: string; label: string; d: number; rank: number } | { kind: 'spot'; p: Pos; icon: string; label: string; d: number; rank: number };
 
 type Prev = { d: number; day: number; clues: number; wanted: number; ping: number; log: number; chase: boolean; tick: number; heart: number };
 
@@ -432,6 +445,9 @@ export class Game {
     this.menu = null;
     const g = grid(s), view = this.view;
     const scale = view.tw / 64;
+    // Your own hero: everything within reach (the same as Act), when there's more than one thing to pick from.
+    const me = tileToCell(s.runner.pos), ms = toScreen(view, me.x, me.y);
+    if (Math.hypot(ms.x - sx, ms.y - 14 * scale - sy) < 18 * scale && this.actTargets().length > 1 && this.actNearby()) { sfx.sfx('tap'); this.emit(); return; }
     // People first: tap near their body where they are drawn this frame (decision 73).
     const hit = drawnNpcs
       .map((x) => ({ n: s.npcs[x.id], d: Math.hypot(x.x - sx, x.y - 14 * scale - sy) }))
@@ -543,30 +559,72 @@ export class Game {
     if (this.speed === 0) this.speed = 1;
     this.emit();
   }
-  /** The nearest person or spot within reach, for the Act button. */
-  actTarget(): { kind: 'npc'; id: number; icon: string; label: string; d: number } | { kind: 'spot'; p: Pos; icon: string; label: string; d: number } | null {
+  /** Everything within reach to act on, most important first (ACT_RANK, then nearest), at most ACT_MAX: people in sight, and
+   *  each kind of spot once (a café's many cells, or two bits of the same fence, are one thing; two roads out are two). */
+  actTargets(): ActTarget[] {
     const s = this.s, r = s.runner;
-    if (!this.started || s.result || s.travel) return null;
-    let best: ReturnType<Game['actTarget']> = null;
+    if (!this.started || s.result || s.travel) return [];
+    const out: ActTarget[] = [];
     const g = grid(s);
     for (const n of s.npcs) {
       if (!n || npcInBed(s, n)) continue;
       const d = dist(n.pos, r.pos);
       if (d > ACT_REACH || !g.lineOfSight(r.pos, n.pos)) continue;
-      if (d <= ACT_REACH && (!best || d < best.d)) best = { kind: 'npc', id: n.id, icon: n.staff ? '☕' : LOOK[n.role][0], label: n.staff ? (n.staff.job === 'barista' ? 'Barista' : 'Server') : LOOK[n.role][1].replace(/ \(.*\)/, ''), d };
+      out.push({ kind: 'npc', id: n.id, icon: n.staff ? '☕' : LOOK[n.role][0], label: n.staff ? (n.staff.job === 'barista' ? 'Barista' : 'Server') : LOOK[n.role][1].replace(/ \(.*\)/, ''), d, rank: ACT_RANK.npc });
     }
+    // Nearest people only, each with the way to them on screen and a ♥ for friends, so two "Local"s can be told apart.
+    out.sort((a, b) => a.d - b.d).splice(ACT_PEOPLE);
+    const me = toScreen(this.view, tileToCell(r.pos).x, tileToCell(r.pos).y);
+    for (const t of out) {
+      const n = s.npcs[(t as { id: number }).id], c = tileToCell(n.pos), sc = toScreen(this.view, c.x, c.y);
+      const k = Math.round(Math.atan2(sc.y - me.y, sc.x - me.x) / (Math.PI / 4));
+      t.label = `${t.label} ${ARROWS[(k + 8) % 8]}${n.affinity ? ` ${'♥'.repeat(Math.min(3, n.affinity))}` : ''}`;
+    }
+    const spots = new Map<string, ActTarget>();
     const here = { x: Math.floor(r.pos.x / SCALE), y: Math.floor(r.pos.y / SCALE) };
-    for (let cy = here.y - 1; cy <= here.y + 1; cy++) for (let cx = here.x - 1; cx <= here.x + 1; cx++) {
+    for (let cy = here.y - 2; cy <= here.y + 2; cy++) for (let cx = here.x - 2; cx <= here.x + 2; cx++) {
       const p = { x: cx * SCALE + SCALE / 2, y: cy * SCALE + SCALE / 2 };
       if (!g.inBounds(p)) continue;
-      const sp = spotsNear(s, p);
+      // A spot whose every choice is on cooldown opens nothing, so it isn't offered.
+      const sp = spotsNear(s, p).filter((x) => !x.wait);
       if (!sp.length) continue;
       const d = Math.min(...sp.map((x) => dist(x.at, r.pos)));
-      if (d <= ACT_REACH && (!best || d < best.d - 1)) { const t = SPOT_TITLE[sp[0].spot] ?? '✋ Here'; best = { kind: 'spot', p, icon: t.split(' ')[0], label: t.split(' ').slice(1).join(' '), d }; }
+      if (d > ACT_REACH) continue;
+      const kind = sp[0].spot, gate = kind === 'gate' ? sp[0].dest : undefined;
+      const key = gate !== undefined ? `gate:${gate}` : kind;
+      const t = SPOT_TITLE[kind] ?? '✋ Here';
+      const label = gate !== undefined ? (sp[0].label ?? '').replace(/^\S+ Walk to /, '') : t.split(' ').slice(1).join(' ');
+      const was = spots.get(key);
+      if (!was || d < was.d) spots.set(key, { kind: 'spot', p, icon: t.split(' ')[0], label, d, rank: ACT_RANK[kind] ?? 99 });
     }
-    return best;
+    out.push(...spots.values());
+    return out.sort((a, b) => a.rank - b.rank || a.d - b.d).slice(0, ACT_MAX);
   }
-  /** Act (right thumb, Ⓐ, E): confirm the highlighted choice, or open the menu for whatever is nearest; with nothing near, stop what you're doing. */
+  /** What the Act button names: the one thing in reach, or a "Nearby" summary when there's a choice. */
+  actTarget(): (ActTarget & { more: number }) | null {
+    const ts = this.actTargets();
+    if (!ts.length) return null;
+    return ts.length === 1 ? { ...ts[0], more: 0 } : { ...ts[0], label: `${ts.length} nearby`, more: ts.length - 1 };
+  }
+  /** Open the menu of one thing within reach. */
+  private openTarget(t: ActTarget) {
+    if (t.kind === 'npc') { this.npcMenu(t.id); return true; }
+    return this.spotMenu(t.p);
+  }
+  /** Act on what's in reach: one thing opens its menu straight away; two or more open a "Nearby" chooser first. */
+  actNearby(): boolean {
+    const ts = this.actTargets();
+    this.menuSel = 0;
+    if (!ts.length) return false;
+    if (ts.length === 1) return this.openTarget(ts[0]);
+    const s = this.s, d0 = s.d;
+    this.menu = {
+      at: () => s.runner.pos, title: '✋ Nearby', sub: 'Most urgent first',
+      items: ts.map((t) => ({ icon: t.icon, label: t.label, keepOpen: true, run: () => { if (s.d === d0 && !this.openTarget(t)) this.menu = null; } })),
+    };
+    return true;
+  }
+  /** Act (right thumb, Ⓐ, E): confirm the highlighted choice, or open the menu for whatever is in reach; with nothing near, stop what you're doing. */
   act() {
     const s = this.s;
     if (!this.started || s.result || s.travel || this.screen !== 'none') return;
@@ -575,10 +633,7 @@ export class Game {
     if (this.jOpen) { this.confirmJoker(); return; }
     const m = this.curMenu();
     if (m) { const it = m.items[Math.min(this.menuSel, m.items.length - 1)]; if (it) this.pickItem(it); return; }
-    const t = this.actTarget();
-    this.menuSel = 0;
-    if (t?.kind === 'npc') { this.npcMenu(t.id); sfx.sfx('tap'); this.emit(); return; }
-    if (t?.kind === 'spot' && this.spotMenu(t.p)) { sfx.sfx('tap'); this.emit(); return; }
+    if (this.actNearby()) { sfx.sfx('tap'); this.emit(); return; }
     const r = s.runner;
     if (r.sleep || r.hiding || r.idle) { this.stop(); return; }
     sfx.sfx('locked');

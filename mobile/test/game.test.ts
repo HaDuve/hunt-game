@@ -1,6 +1,6 @@
 // The app's screen logic (src/game/game.ts) without React: the same flow the browser build's ui.ts runs.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { CINE, DEPLOY, Game, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
+import { ACT_MAX, ACT_PEOPLE, ACT_RANK, CINE, DEPLOY, Game, SPOT_TITLE, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
 import { setAudioPlatform } from '../../src/survival/audio';
 import { MIN_PER_SEC, START, grid, newSim, queue } from '../../src/survival/sim';
 import { NONE, colorMatrix, cssFilter, filterTarget, isNone, stepFilter } from '../src/ui/canvasFilter';
@@ -599,5 +599,49 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
     press('b'); expect(g.jOpen).toBe(false);
     press('select'); expect(g.settingsOpen).toBe(true);
     press('b'); expect(g.settingsOpen).toBe(false);
+  });
+
+  it('standing between things: Act opens a "Nearby" chooser, most urgent first, at most six, and a pick opens that thing', () => {
+    deployed(); clk.advance(3000, g);
+    g.skipTips(); g.tip = null;
+    const gr = grid(g.s);
+    // Find a spot with two or more things in reach.
+    let found = false;
+    for (let y = 4; y < gr.H && !found; y += 4) for (let x = 4; x < gr.W && !found; x += 4) {
+      const p = { x, y };
+      if (!gr.walkable(p)) continue;
+      g.s.runner.pos = p;
+      const ts = g.actTargets();
+      if (ts.length >= 2 && ts.some((t) => t.kind === 'spot')) found = true;
+    }
+    expect(found).toBe(true);
+    const ts = g.actTargets();
+    expect(ts.length).toBeLessThanOrEqual(ACT_MAX);
+    for (let i = 1; i < ts.length; i++) expect(ts[i - 1].rank < ts[i].rank || (ts[i - 1].rank === ts[i].rank && ts[i - 1].d <= ts[i].d)).toBe(true);
+    expect(g.actTarget()!.more).toBe(ts.length - 1);
+    g.act();
+    const m = g.curMenu()!;
+    expect(m.title).toBe('✋ Nearby');
+    expect(m.items.map((i) => i.label)).toEqual(ts.map((t) => t.label));
+    const pick = ts[1];
+    g.menuSel = 1; g.act();
+    const opened = g.curMenu();
+    expect(opened?.title).not.toBe('✋ Nearby');
+    expect(opened?.title).toContain(pick.kind === 'spot' && /[↗↘↙↖]$/.test(pick.label) ? SPOT_TITLE.gate : pick.label.replace(/ [←↑→↓↖↗↘↙].*$/, ''));
+  });
+
+  it('a crowd in reach offers at most three people (told apart by direction), ranked after water and escape routes', () => {
+    deployed(); clk.advance(3000, g);
+    g.skipTips(); g.tip = null;
+    const n0 = g.s.npcs.find(Boolean)!;
+    for (const n of g.s.npcs) if (n) n.pos = { ...n0.pos };
+    g.s.runner.pos = { ...grid(g.s).nearestWalkable({ x: n0.pos.x + 1, y: n0.pos.y }) };
+    const ts = g.actTargets();
+    expect(ts.length).toBeLessThanOrEqual(ACT_MAX);
+    const people = ts.filter((t) => t.kind === 'npc');
+    expect(people.length).toBeLessThanOrEqual(ACT_PEOPLE);
+    expect(people.every((t) => /[←↑→↓↖↗↘↙]/.test(t.label))).toBe(true);
+    const firstNpc = ts.findIndex((t) => t.kind === 'npc');
+    expect(ts.slice(firstNpc).every((t) => t.rank >= ACT_RANK.npc)).toBe(true);
   });
 });
