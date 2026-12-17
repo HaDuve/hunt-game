@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 import { drawPortrait, Look } from '../../../src/survival/render';
 import type { Appearance } from '../../../src/survival/meta';
 
-export default function Portrait({ look, app, nemesis, w, h, radius = 12, ring, bare, full, fade }: { look: Look; app?: Appearance; nemesis?: boolean; w: number; h: number; radius?: number; ring?: string; bare?: boolean; full?: boolean; fade?: boolean }) {
+export default function Portrait({ look, app, nemesis, w, h, radius = 12, ring, bare, full, fade, hood }: { look: Look; app?: Appearance; nemesis?: boolean; w: number; h: number; radius?: number; ring?: string; bare?: boolean; full?: boolean; fade?: boolean; hood?: string }) {
   const ref = useRef<HTMLCanvasElement | null>(null);
   useEffect(() => {
     const c = ref.current; if (!c) return;
@@ -12,8 +12,8 @@ export default function Portrait({ look, app, nemesis, w, h, radius = 12, ring, 
     const ctx = c.getContext('2d')!;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
-    drawPortrait(ctx, w, h, look, app, { nemesis, bare, full });
-  }, [look, app, nemesis, w, h, bare, full]);
+    drawPortrait(ctx, w, h, look, app, { nemesis, bare, full, hood });
+  }, [look, app, nemesis, w, h, bare, full, hood]);
   return <canvas ref={ref} style={{ width: w, height: h, borderRadius: radius, display: 'block', boxShadow: ring, flex: 'none', ...(fade ? FADE : null) }} />;
 }
 /** Fades out to the left and bottom (the end screen's art, decision 92). */

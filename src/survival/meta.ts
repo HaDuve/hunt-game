@@ -16,6 +16,20 @@ const HUNTER = ['Vex', 'Kane', 'Moss', 'Rook', 'Slate', 'Dray', 'Holt', 'Crane',
 export const personName = (r: () => number) => FIRST[Math.floor(r() * FIRST.length)];
 export const hunterName = (r: () => number) => HUNTER[Math.floor(r() * HUNTER.length)];
 
+// ---------- you (decision 131) ----------
+/** Your street handle for the next run, and the colour of your hoodie: chosen on the first briefing screen. */
+export const ALIASES = ['Vanta', 'Static', 'Moth', 'Cipher', 'Nyx', 'Wren', 'Halo', 'Kestrel', 'Zero', 'Echo', 'Juno', 'Fennec', 'Onyx', 'Sable', 'Pixel', 'Drift', 'Jinx', 'Neon', 'Ghostline', 'Corvid', 'Hex', 'Sparrow', 'Null', 'Velvet'] as const;
+/** Hoodie colours: the first is the classic hacker magenta. None is coral (the hunters' and the nemesis' colour). */
+export const HOODS = [
+  { name: 'Magenta', c: '#d42bb8' }, { name: 'Ice', c: '#2bb3d4' }, { name: 'Acid', c: '#7fcf2b' }, { name: 'Gold', c: '#d4a12b' }, { name: 'Violet', c: '#7a4be0' }, { name: 'Ash', c: '#8a93a6' },
+] as const;
+export type You = { alias: string; hood: number };
+/** A new handle, never the one you have now. */
+export const newAlias = (r: () => number, not = '') => {
+  const pool = ALIASES.filter((a) => a !== not);
+  return pool[Math.floor(r() * pool.length)];
+};
+
 // ---------- perks ----------
 export type PerkKey = 'bottle' | 'burner' | 'safehouse' | 'gobag' | 'pockets' | 'streetsmarts' | 'lightfeet' | 'jammer' | 'transit';
 export const PERKS: Record<PerkKey, { icon: string; name: string; text: string }> = {
@@ -75,16 +89,19 @@ export type Meta = {
   nemesis: NemesisRec | null; contacts: ContactRec[];
   /** Rewards on offer and how many to pick (survives a reload between runs). */
   offer: { cards: Reward[]; picks: number } | null;
+  /** Who you are next run (decision 131): handle and hoodie colour. Empty alias: not picked yet. */
+  you: You;
 };
 export const newMeta = (): Meta => ({
   v: 1, runs: 0, wins: 0, unlocked: [...STARTER], perks: [...STARTER_PERKS], slots: 2, loadout: ['bottle', 'burner'],
-  starts: [], fresh: null, nemesis: null, contacts: [], offer: null,
+  starts: [], fresh: null, nemesis: null, contacts: [], offer: null, you: { alias: '', hood: 0 },
 });
 export function parseMeta(raw: string | null): Meta {
   try {
     const m = raw ? (JSON.parse(raw) as Meta) : null;
     if (m && m.v === 1 && Array.isArray(m.unlocked)) {
       const out = { ...newMeta(), ...m };
+      if (!out.you || typeof out.you.alias !== 'string') out.you = { alias: '', hood: 0 };
       // Saves from before the safehouse was a perk: you own every starter perk.
       for (const k of STARTER_PERKS) if (!out.perks.includes(k)) out.perks.push(k);
       // Older saves could owe two picks: it's one now.

@@ -63,6 +63,20 @@ describe('entrance', () => {
     expect(g.lineup).toBe(null);
   });
 
+  it('the first briefing screen is about you (decision 131): a handle dealt once, rerolled on demand, and a hoodie colour, all saved', () => {
+    g.meta.runs = 1; g.meta.perks = ['bottle'];
+    g.enter(); g.introDone();
+    const first = g.meta.you.alias;
+    expect(first).not.toBe('');
+    g.rerollAlias();
+    expect(g.meta.you.alias).not.toBe(first);
+    g.setHood(2);
+    const saved = JSON.parse(store.m.get('survive.meta')!);
+    expect(saved.you).toEqual({ alias: g.meta.you.alias, hood: 2 });
+    g.setHood(99);
+    expect(g.meta.you.hood).toBe(2);
+  });
+
   it('deploy shows the lineup with the nemesis last, waits for a tap, then drops you in with control', () => {
     g.enter(); g.introDone(); g.deploy();
     expect(g.screen).toBe('deploy');
