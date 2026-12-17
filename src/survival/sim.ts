@@ -3,7 +3,7 @@
 import { Appearance, HOODS, PerkKey, RunSetup, Trait, hunterName, personName, randomLook, rngOf } from './meta';
 import { STARTER, buildCity } from './city';
 import { CITY, District, EDGE, Side, gateArrival, gateAt, gateDepth, gateStreet } from './city';
-import { Cell, Grid, INDOOR, Pos, SCALE, SOLID, VIEW, cellOf, centre, dist, eq, stepLength } from './world';
+import { Cell, Grid, INDOOR, Pos, SCALE, SOLID, VIEW, cellOf, centre, dist, doorFacing, eq, roomDoorCell, stepLength } from './world';
 
 // ---------- tuning ----------
 export const START = 8 * 60; // day 1, 08:00
@@ -419,7 +419,8 @@ export const district = (s: SimState): District => CITY[s.d];
 export const grid = (s: SimState): Grid => CITY[s.d].grid;
 export const huntersHere = (s: SimState) => s.hunters.filter((h) => h.district === s.d);
 /** Random walkable tile inside a cell, near its middle. */
-const inCell = (s: SimState, g: Grid, c: Pos): Pos => g.nearestWalkable({ x: c.x + (rand(s) - 0.5) * 5, y: c.y + (rand(s) - 0.5) * 5 });
+// ±2 tiles, so a spot in a walled room (decision 137) never rounds onto its wall and snaps outside.
+const inCell = (s: SimState, g: Grid, c: Pos): Pos => g.nearestWalkable({ x: c.x + (rand(s) - 0.5) * 4, y: c.y + (rand(s) - 0.5) * 4 });
 
 function step(m: Mover, speed: number, dt: number) {
   if (!m.path.length) { m.progress = 0; return; }
@@ -484,9 +485,11 @@ function cafeStaff(s: SimState, d: number, first: number): Npc[] {
     }
     for (const p of posts) {
       const id = first + out.length, post = g.nearestWalkable(centre(p.cell));
+      // Staff live a short walk from work (one of the five nearest homes), so they're in bed soon after closing.
+      const near = [...homes].sort((a, b) => dist(a, post) - dist(b, post)).slice(0, 5);
       const n: Npc = {
         id, district: d, role: 'worker', staff: { job: p.job, post },
-        home: homes.length ? homes[(id * 7) % homes.length] : post, work: post, cafe: post, park: post,
+        home: near.length ? near[(id * 7) % near.length] : post, work: post, cafe: post, park: post,
         pos: { ...post }, path: [], progress: 0, idleUntil: 0, affinity: 0, loyal: false,
         suspiciousUntil: 0, hostileUntil: 0, calledAt: -999, snubUntil: 0, memory: null,
         stock: { food: 1, water: 2, couch: 0 }, stockMax: { food: 1, water: 2, couch: 0 },
@@ -798,11 +801,22 @@ export function fenceHop(s: SimState, fc: Pos): SpotOption | null {
 /** How far into a road-out pocket you walk before you set off: its first tile, where the sign stands (owner, Dec 2026:
  *  running into or past the sign takes you on to the next district, no menu). */
 export const GATE_GO_DEPTH = 1 / SCALE;
+/** Whether a room's things are in reach from `p` (decision 137): inside the room or its doorway, or on the step just
+ *  outside the door. Through a wall they aren't, however close. */
+export function roomInReach(g: Grid, room: Pos, p: Pos): boolean {
+  const c = cellOf(p);
+  if (c.x === room.x && c.y === room.y) return true;
+  const d = roomDoorCell(g.rows, room.x, room.y), f = doorFacing(g.rows, room.x, room.y);
+  if (!d || !f) return false;
+  return (c.x === d.x && c.y === d.y) || (c.x === d.x + f[0] && c.y === d.y + f[1]);
+}
 /** Spots the runner can use near a tapped tile. */
 export function spotsNear(s: SimState, p: Pos): SpotOption[] {
   const g = grid(s);
   const out: SpotOption[] = [];
   const c = g.cellAt(p);
+  // Room spots (i, c, l, y, z) are the middle of the room too, not the tile tapped: rooms have walls (decision 137),
+  // so a tap near a wall must not end the walk outside it.
   const at = centre(cellOf(p));
   if (c === 'F') { out.push({ at, spot: 'fountain', verb: 'drink' }); out.push({ at, spot: 'fountain', verb: 'sit', label: '🪑 Sit on the rim' }); out.push({ at, spot: 'fountain', verb: 'pigeons', label: '🕊️ Feed the pigeons' }); }
   if (c === 'b') { out.push({ at, spot: 'bin', verb: 'search' }); out.push({ at, spot: 'bin', verb: 'hide' }); }
@@ -810,11 +824,11 @@ export function spotsNear(s: SimState, p: Pos): SpotOption[] {
   if (c === 'N') out.push({ at, spot: 'board', verb: 'read' });
   if (c === 'K') out.push({ at, spot: 'clothes', verb: 'swap' });
   if (c === 'C') { out.push({ at: p, spot: 'cafe', verb: 'sit', label: '☕ Take a table' }); out.push({ at: p, spot: 'cafe', verb: 'order' }); out.push({ at: p, spot: 'cafe', verb: 'leftovers' }); }
-  if (c === 'i') { out.push({ at: p, spot: 'shop', verb: 'tap' }); out.push({ at: p, spot: 'shop', verb: 'browse' }); }
-  if (c === 'c') { out.push({ at: p, spot: 'cafeIn', verb: 'sit', label: '☕ Sit at the counter' }); out.push({ at: p, spot: 'cafeIn', verb: 'restroom' }); out.push({ at: p, spot: 'cafeIn', verb: 'leftovers' }); }
-  if (c === 'l') { out.push({ at: p, spot: 'laundry', verb: 'sit', label: '🪑 Wait by the machines' }); out.push({ at: p, spot: 'laundry', verb: 'sink', label: '🚰 Drink at the utility sink' }); out.push({ at: p, spot: 'laundry', verb: 'wash', label: '🫧 Do a wash' }); out.push({ at: p, spot: 'laundry', verb: 'dryer' }); out.push({ at: p, spot: 'laundry', verb: 'nap' }); }
-  if (c === 'y') { out.push({ at: p, spot: 'library', verb: 'sit', label: '📖 Sit and read' }); out.push({ at: p, spot: 'library', verb: 'news' }); out.push({ at: p, spot: 'library', verb: 'nap' }); }
-  if (c === 'z') { out.push({ at: p, spot: 'shelter', verb: 'sink', label: '🚰 Get a cup of water' }); out.push({ at: p, spot: 'shelter', verb: 'soup' }); out.push({ at: p, spot: 'shelter', verb: 'bed' }); }
+  if (c === 'i') { out.push({ at, spot: 'shop', verb: 'tap' }); out.push({ at, spot: 'shop', verb: 'browse' }); }
+  if (c === 'c') { out.push({ at, spot: 'cafeIn', verb: 'sit', label: '☕ Sit at the counter' }); out.push({ at, spot: 'cafeIn', verb: 'restroom' }); out.push({ at, spot: 'cafeIn', verb: 'leftovers' }); }
+  if (c === 'l') { out.push({ at, spot: 'laundry', verb: 'sit', label: '🪑 Wait by the machines' }); out.push({ at, spot: 'laundry', verb: 'sink', label: '🚰 Drink at the utility sink' }); out.push({ at, spot: 'laundry', verb: 'wash', label: '🫧 Do a wash' }); out.push({ at, spot: 'laundry', verb: 'dryer' }); out.push({ at, spot: 'laundry', verb: 'nap' }); }
+  if (c === 'y') { out.push({ at, spot: 'library', verb: 'sit', label: '📖 Sit and read' }); out.push({ at, spot: 'library', verb: 'news' }); out.push({ at, spot: 'library', verb: 'nap' }); }
+  if (c === 'z') { out.push({ at, spot: 'shelter', verb: 'sink', label: '🚰 Get a cup of water' }); out.push({ at, spot: 'shelter', verb: 'soup' }); out.push({ at, spot: 'shelter', verb: 'bed' }); }
   if (c === 'B') { out.push({ at, spot: 'bench', verb: 'sit', label: '🪑 Sit on the bench' }); out.push({ at, spot: 'bench', verb: 'sleep' }); }
   if (c === 'P') { out.push({ at: p, spot: 'park', verb: 'relax', label: '🌳 Lie on the grass' }); out.push({ at: p, spot: 'park', verb: 'pigeons', label: '🕊️ Feed the pigeons' }); out.push({ at: p, spot: 'park', verb: 'sleep' }); }
   if (c === 'S') for (const d of CITY) if (d.hasSubway && d.id !== s.d) out.push({ at, spot: 'subway', verb: 'go', dest: d.id, label: `🚇 Dodge fare to ${d.name}` });
@@ -1719,11 +1733,9 @@ export function districtLight(d: number) {
       const c = rows[y][x] as Cell;
       if (isLampCell(rows, x, y, CITY[d].lamps)) src.push({ x: (x + 0.15) * SCALE, y: (y + 0.15) * SCALE, ...NIGHT.lamp, kind: 'lamp' });
       if (c === 'T') src.push({ x: (x + 0.5) * SCALE, y: (y + 0.5) * SCALE, ...NIGHT.phone, kind: 'phone' });
-      // A doorway: an indoor cell with street outside it.
-      if (INDOOR.has(c)) for (const [dx, dy] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) {
-        const o = rows[y + dy]?.[x + dx];
-        if (o === '.' || o === 'C') { src.push({ x: (x + 0.5 + dx * 0.5) * SCALE, y: (y + 0.5 + dy * 0.5) * SCALE, ...NIGHT.door, kind: 'door' }); break; }
-      }
+      // A doorway: light spills out of a room's door, on the side it faces (decision 137).
+      const f = c === 'd' ? doorFacing(rows, x, y) : null;
+      if (f) src.push({ x: (x + 0.5 + f[0] * 0.5) * SCALE, y: (y + 0.5 + f[1] * 0.5) * SCALE, ...NIGHT.door, kind: 'door' });
     }
   const map = new Float32Array(g.W * g.H);
   for (const l of src) {
