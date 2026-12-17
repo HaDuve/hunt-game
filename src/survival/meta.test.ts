@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BARRIERS, CITY, KINDS, OPPOSITE, ROADS, Side, planCity } from './city';
 import { claim, districtCount, newMeta, nextStep, parseMeta, planRun, rewards, settle, rngOf, RunSummary } from './meta';
 import { debriefData } from './story';
-import { districtLight, newSim, pingEvery, PING, handSize, tick, useJoker, jokerWait, PERK_TUNING, npcInBed, hour, RIVALS, rivalsLeft } from './sim';
+import { districtLight, newSim, pingEvery, PING, JAMMER, handSize, tick, useJoker, jokerWait, PERK_TUNING, npcInBed, hour, RIVALS, rivalsLeft } from './sim';
 
 const sum = (o: Partial<RunSummary> = {}): RunSummary => ({ kind: 'caught', cause: 'ping', start: 'oldtown', catcher: { name: 'Vex', app: { skin: 1, hair: 2, len: 1, beard: false }, nemesis: false }, nemesisInPlay: false, loyal: [], days: 1, shards: 0, ...o });
 
@@ -176,7 +176,7 @@ describe('meta-progression', () => {
     expect(s.runner.needs).toEqual({ thirst: 100, hunger: 100, energy: 100 });
     expect(s.jokers.length).toBe(base.jokers.length + 1);
     expect(s.runner.look).not.toBe('hacker');
-    expect(pingEvery(s)).toBe(PING.every + 45 + RIVALS.split * rivalsLeft(s).length);
+    expect(pingEvery(s)).toBe(PING.every + JAMMER + RIVALS.split * rivalsLeft(s).length);
     expect(handSize(s)).toBe(4);
   });
   it('Packed lunch holds needs for 2h; Burner jokers recharge instead of running out; Safehouse key adds a safehouse', () => {

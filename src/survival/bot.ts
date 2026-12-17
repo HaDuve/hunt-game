@@ -2,7 +2,7 @@
 // It only uses what a player can see: tiles in view, its own needs, the clock, and the HUD.
 import {
   Action, CLUES, Joker, Npc, revealing, districtLight, nightK, torchOn, SimState, rumoured, spotsNear, spotWait, fenceHop, SpotVerb, pickJoker, useJoker, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, outOfCharacter, queue, tick, START, DAY, SURVIVE_DAYS, outfitKnown,
-  serving,
+  serving, MIN_PER_SEC, SLEEP_FF, IDLE_FF,
 } from './sim';
 import { CITY, District, GATE_CELL, Side } from './city';
 import { RunSetup } from './meta';
@@ -25,6 +25,8 @@ export type RunStats = {
   events: { loop: Loop; t: number }[];
   /** Game minutes with a hunter chasing you, per day. */
   chaseMin: number[];
+  /** Real seconds the run takes at 1× with the app's fast-forward (asleep SLEEP_FF×, resting IDLE_FF×, trips TRANSIT_MS). */
+  realSec: number;
   log: string[];
 };
 
@@ -372,6 +374,14 @@ function countToast(text: string, L: Record<Loop, number>) {
   }
 }
 
+/** Real seconds `minutes` of play take at 1×, the way the app paces them (mobile/src/game/game.ts): asleep SLEEP_FF×,
+ *  resting with nothing queued IDLE_FF×, a trip a fixed TRANSIT_SEC however long it is. */
+export const TRANSIT_SEC = 1.98;
+export function realSeconds(s: SimState, minutes: number) {
+  if (s.travel) return (TRANSIT_SEC * minutes) / Math.max(1, s.travel.arrive - s.travel.depart);
+  const mult = s.runner.sleep ? SLEEP_FF : s.runner.idle && !s.runner.queue.length ? IDLE_FF : 1;
+  return minutes / (MIN_PER_SEC * mult);
+}
 function loop(s: SimState, m: Mind, stats: RunStats, end: number, onTick?: (s: SimState, goal: string) => void) {
   let lastToast = s.t;
   while (!s.result && s.t < end) {
@@ -386,6 +396,7 @@ function loop(s: SimState, m: Mind, stats: RunStats, end: number, onTick?: (s: S
         const di = Math.floor((s.t - START) / DAY);
         stats.chaseMin[di] = (stats.chaseMin[di] ?? 0) + 0.25;
       }
+      stats.realSec += realSeconds(s, 0.25);
     }
     onTick?.(s, m.goal);
     readToasts(s, lastToast, stats);
@@ -409,7 +420,7 @@ export function playDay(snap: Snap, joker: Joker | 'none'): { alive: boolean; us
   s.jokers = joker === 'none' ? [] : [joker];
   s.draft = null;
   m.force = 'none';
-  const stats: RunStats = { seed: 0, result: 'timeout', cause: '', day: 1, minutes: 0, loops: Object.fromEntries(LOOPS.map((k) => [k, 0])) as Record<Loop, number>, events: [], chaseMin: [], log: [] };
+  const stats: RunStats = { seed: 0, result: 'timeout', cause: '', day: 1, minutes: 0, loops: Object.fromEntries(LOOPS.map((k) => [k, 0])) as Record<Loop, number>, events: [], chaseMin: [], realSec: 0, log: [] };
   const dayEnd = START + Math.ceil((s.t - START + 1) / DAY) * DAY;
   loop(s, m, stats, dayEnd);
   return { alive: !s.result, used: stats.loops.joker > 0 };
@@ -421,7 +432,7 @@ export function playRun(seed: number, maxDays = SURVIVE_DAYS + 1, onTick?: (s: S
   if (force) s.jokers = force === 'none' ? [] : [force];
   const m: Mind = { rng: seed ^ 0x9e3779b9, nextThink: 0, seenClues: new Map(), goal: '', explore: null, friends: new Map(), lastSeen: new Map(), district: -1, arrivedAt: 0, readBoard: false, pingSeen: 0, force, granted: -1e9 };
   const loops = Object.fromEntries(LOOPS.map((k) => [k, 0])) as Record<Loop, number>;
-  const stats: RunStats = { seed, result: 'timeout', cause: '', day: 1, minutes: 0, loops, events: [], chaseMin: [], log: [] };
+  const stats: RunStats = { seed, result: 'timeout', cause: '', day: 1, minutes: 0, loops, events: [], chaseMin: [], realSec: 0, log: [] };
   MIND.set(s, m);
   loop(s, m, stats, START + maxDays * DAY + 12 * 60, onTick);
   stats.log = s.toasts.slice(-8).map((t) => `${Math.round(t.t - START)} ${t.text}`);

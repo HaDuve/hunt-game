@@ -12,11 +12,13 @@ export const SURVIVE_DAYS = 4;
 export const DAY = 24 * 60;
 /** Game minutes per real second at 1× speed. */
 export const MIN_PER_SEC = 8;
-export const SPEED = { runner: 1.2, npc: 0.8, patrol: 0.9, investigate: 1.1, chase: 0.9 }; // tiles per game minute
+export const SPEED = { runner: 1.2, npc: 0.8, patrol: 0.9, investigate: 1.1, chase: 1.0 }; // tiles per game minute (chase 0.9 → 1.0: decision 149)
 /** In a chase everyone in it runs: you and every chasing hunter move this much faster (playtest feedback). */
 export const CHASE_RUN = 1.25;
 /** Game minutes for each need to drain from full to empty while awake. */
-export const DRAIN = { thirst: 15 * 60, hunger: 22.5 * 60, energy: 30 * 60 }; // 25% slower than decision 61 (decision 148)
+/** Thirst and hunger last twice as long as in decision 148 (decision 149: they went red too fast in real time); energy
+ *  stays tied to the day/night cycle, so you still need a bed every night. */
+export const DRAIN = { thirst: 30 * 60, hunger: 45 * 60, energy: 30 * 60 };
 /** Energy per game hour asleep. */
 export const SLEEP_GAIN = { rough: 12, couch: 18 };
 /** What each person can spare per day (rolled once, restocked every morning at 06:00). */
@@ -150,7 +152,6 @@ export const CHAT_ANNOY: Record<Mood, number> = { friendly: 0.12, neutral: 0.22,
 export const TALK_RANGE = 14;
 /** Game minutes someone stays cold after you used up their patience. */
 export const SNUB_MINUTES = 120;
-/** Pings: every 4h (30 min sooner per wanted ★) hunters learn roughly where you are. You're warned 15 min before. */
 /** After a ping, a lone figure inside the pinged area is the obvious suspect (playtest feedback): for `window` minutes a hunter
  *  who sees you there with nobody else around walks over to check you out, is at least half sure at once, and grows sure
  *  `gain`× as fast. A crowd (any local in the area in its sight) hides you. */
@@ -158,7 +159,9 @@ export const LONE = { window: 30, gain: 2.5, floor: 50, check: 30, nightWindow: 
 /** Empty streets at night (playtest feedback): hunters grow sure of anyone they see up to this much faster at full dark;
  *  near a fresh ping it takes two locals in sight, not one, to hide you, and the ping stays fresh for `LONE.nightWindow` min. */
 export const NIGHT_SUSPICION = 0.4;
-export const PING = { every: 240, perStar: 15, warn: 30, radius: 14, search: 30, shrinkPerStar: 0.2, minRadius: 8, hunters: 2, coveredMul: 2, shown: 60 };
+/** Pings (decision 149): every `every` min on day 1, `perDay` min sooner each day after (8h, 7h, 6h, 5h), `perStar` sooner per
+ *  wanted ★, warned `warn` min ahead. At 1× that is about 70 real seconds between day-1 pings, about 45 by day 4 (was 30–40 all run). */
+export const PING = { every: 480, perDay: 60, perStar: 30, warn: 60, radius: 14, search: 30, shrinkPerStar: 0.2, minRadius: 8, hunters: 2, coveredMul: 2, shown: 60 };
 /** Other hackers (QA feedback): the corp doesn't know which hacker took the stick, so it hunts all of them. Each is pinged
  *  on their own `every`-minute rhythm (staggered). In your district a rival ping pulls `hunters` patrolling hunter(s) to search
  *  it for `search` min. A ping ends in a catch `found` min later with chance (`catchBase` + `catchPerDay` per day after the
@@ -191,7 +194,7 @@ export const JOKER_INFO: Record<Joker, { icon: string; name: string; text: strin
   blackout: { icon: '🌑', name: 'Blackout', text: 'Lamps and cams die for 45 min. Hunters see a third as far.' },
   smoke: { icon: '💨', name: 'Smoke bomb', text: 'Every chase on you ends at once.' },
   scan: { icon: '📶', name: 'Signal tracer', text: 'Pinpoint the nearest dead drop, and see hunters for 40 min.' },
-  regen: { icon: '🔋', name: 'Regeneration', text: 'Off the grid for 6 h: no ping finds you, and rest works twice as fast.' },
+  regen: { icon: '🔋', name: 'Regeneration', text: 'Off the grid for 10 h: no ping finds you, and rest works twice as fast.' },
   safehouse: { icon: '🏠', name: 'Safehouse', text: 'A safe bed nearby: hidden, fed and rested by morning.' },
 };
 /** A safehouse is this many city blocks (3×3 cells) away. */
@@ -201,7 +204,7 @@ export const HAND = 3;
 export const handSize = (s: SimState) => (s.perks?.includes('pockets') ? 4 : HAND);
 /** Perk numbers (decision 94): Packed lunch keeps needs still this long; Burner jokers recharge this long after use. */
 export const PERK_TUNING = { fedMinutes: 120, jokerRecharge: 360 };
-export const JOKER_TIME = { reveal: 90, blackout: 45, smokeBlind: 4, decoyCalm: 45, scanReveal: 40, regen: 360 };
+export const JOKER_TIME = { reveal: 90, blackout: 45, smokeBlind: 4, decoyCalm: 45, scanReveal: 40, regen: 600 }; // regen covers one whole day-1 ping gap (decision 149)
 /**
  * Jokers keep their worth as the days get harder (decision 105): from day 3 on, the timed ones
  * (radio tap, decoy calm, smoke blindness, the tracer's radio sweep) last this much longer per day.
@@ -2219,8 +2222,8 @@ export function tick(s: SimState, dt: number) {
 
 // ---------- pings and jokers ----------
 /** The corp's scanners are split across every hacker still free: each one left delays your next ping by `RIVALS.split` min. */
-export const pingEvery = (s: SimState) => PING.every - PING.perStar * s.wanted + (s.perks?.includes('jammer') ? JAMMER : 0) + RIVALS.split * rivalsLeft(s).length;
-export const JAMMER = 45;
+export const pingEvery = (s: SimState) => PING.every - PING.perDay * (dayOf(s.t) - 1) - PING.perStar * s.wanted + (s.perks?.includes('jammer') ? JAMMER : 0) + RIVALS.split * rivalsLeft(s).length;
+export const JAMMER = 90;
 /** Regeneration joker: is a ping at time `t` blocked? */
 export const offGridAt = (s: SimState, t: number) => t < (s.offGridUntil ?? 0);
 function runPing(s: SimState) {
