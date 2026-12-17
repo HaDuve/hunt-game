@@ -5,7 +5,7 @@ import { Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from
 import Animated from 'react-native-reanimated';
 import Svg, { Circle, G, Line, Rect, Text as SvgText } from 'react-native-svg';
 import { CITY, KINDS, kindOf, DistrictKey } from '../../../src/survival/city';
-import { Appearance, HOODS, PERKS, PerkKey, RANKS, TRAITS, Trait, nextStep, rewardInfo } from '../../../src/survival/meta';
+import { Appearance, HOODS, PERKS, PerkKey, RANKS, TRAITS, Trait, nextStep, offerTitle, rewardInfo } from '../../../src/survival/meta';
 import type { Debrief } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
 import { useGame, useGameObj } from './useGame';
@@ -108,7 +108,7 @@ function GlitchLogo({ text, size, color, glow, spacing, delay }: { text: string;
 type NemRec = { name: string; app: Appearance; rank: number; traits: Trait[]; caught: number };
 /** The nemesis without sentences (decision 141): skull and rank pips (a promotion pops the new pip), the name, trait icons
  *  (the new one solid, with its effect, the one thing no picture says), a struck-through predecessor, or a mint check when beaten. */
-function NemesisCard({ n, old, promoted, fresh, big, beaten, anim }: { n: NemRec; old?: string; promoted?: boolean; fresh?: Trait; big?: boolean; beaten?: boolean; anim?: object }) {
+function NemesisCard({ n, old, headline, promoted, fresh, big, beaten, anim }: { n: NemRec; old?: string; headline?: string; promoted?: boolean; fresh?: Trait; big?: boolean; beaten?: boolean; anim?: object }) {
   return (
     <Animated.View accessible accessibilityLabel={`Nemesis ${n.name}, ${RANKS[n.rank]}${beaten ? ', off the case' : ''}`} style={[{ flexDirection: 'row', gap: 12, padding: 12, borderRadius: r.md, borderWidth: 1, borderColor: beaten ? `${T.mint}66` : `${T.coral}55`, borderLeftWidth: 3, borderLeftColor: beaten ? T.mint : T.coral, overflow: 'hidden', boxShadow: '0 10px 30px rgba(0,0,0,.45)' }, grad('linear-gradient(135deg, rgba(255,84,104,.14), rgba(14,18,24,.96) 55%)'), beaten ? { filter: 'grayscale(0.85)' } : null, anim]}>
       <View pointerEvents="none" style={{ position: 'absolute', right: -14, bottom: -18, opacity: 0.07 }}><Icon e="skull" size={110} color={T.coral} weight={1.2} /></View>
@@ -120,6 +120,8 @@ function NemesisCard({ n, old, promoted, fresh, big, beaten, anim }: { n: NemRec
         </View>
         <Text style={type.display(big ? 28 : 22)}>{n.name}</Text>
         {old ? <Text style={font(13, '700', { color: T.muted, textDecorationLine: 'line-through' })}>{old}</Text> : null}
+        {/* what just happened with them: no picture says why they hunt you, or that they are gone (decision 147) */}
+        {headline ? <Text style={type.body(12.5)}>{headline}</Text> : null}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
           {n.traits.map((t) => (
             <Animated.View key={t} style={t === fresh ? popChip : null} accessible accessibilityLabel={TRAITS[t].name}>
@@ -361,7 +363,7 @@ export function Result({ insets }: { insets: { top: number; bottom: number } }) 
               <View style={{ flex: 1 }}>
                 <Text style={type.title(19)}>{s.title}</Text>
                 <Text style={[type.body(13), { marginTop: 4, marginBottom: 8 }]}>{s.text}</Text>
-                {s.verdict ? <Verdict tone={s.verdict.tone} mistakes={s.verdict.mistakes} label={s.verdict.text} /> : null}
+                {s.verdict ? <Verdict tone={s.verdict.tone} label={s.verdict.text} /> : null}
               </View>
             </View>
           ) : (
@@ -492,11 +494,11 @@ const CTA_LABEL = { pick: 'To the unlocks', next: 'Continue', run: 'Start the ne
 const Cta = ({ step, onPress, disabled }: { step: keyof typeof CTA_ICON; onPress: () => void; disabled?: boolean }) => (
   <Btn tier="primary" size="lg" disabled={disabled} onPress={onPress} autoFocus icon={CTA_ICON[step]} accessibilityLabel={CTA_LABEL[step]} />
 );
-/** Was the catch fair: scales and one coral pip per avoidable mistake, or dice when it was luck. */
-const Verdict = ({ tone, mistakes, label }: { tone: 'fair' | 'luck'; mistakes: number; label: string }) => (
+/** Was the catch fair: scales or dice, and the verdict in words (decision 147): pips alone did not say they count your avoidable mistakes. */
+const Verdict = ({ tone, label }: { tone: 'fair' | 'luck'; label: string }) => (
   <View accessible accessibilityLabel={label} style={{ alignSelf: 'flex-start' }}>
     <Badge tone={tone === 'fair' ? 'amber' : 'mint'} icon={tone === 'fair' ? '⚖️' : '🎲'}>
-      {mistakes ? <Pips n={mistakes} of={mistakes} color={T.amber} size={7} /> : null}
+      <Text style={font(11.5, '700', { color: tone === 'fair' ? T.amber : T.mint })}>{label.replace(/^\S+\s/, '')}</Text>
     </Badge>
   </View>
 );
@@ -507,19 +509,24 @@ export function Spoils({ insets }: { insets: { top: number; bottom: number } }) 
   const sp = useGame((x) => {
     const s = x.spoils, m = x.meta, cards = s ? s.cards : m.offer?.cards ?? [];
     return {
-      slot: !!s?.settled.slot, slots: m.slots, hasOffer: !!m.offer,
+      slot: !!s?.settled.slot, slots: m.slots, hasOffer: !!m.offer, picks: m.offer?.picks ?? 0,
       nem: s?.settled.nemesis ?? null, contacts: s?.settled.contacts ?? [],
       cards: cards.map((c) => ({ c, info: rewardInfo(c), got: !!s?.got.includes(c), gone: !s?.got.includes(c) && (!m.offer || !m.offer.cards.includes(c)) })),
     };
   });
   const nem = sp.nem;
+  // Decision 147: the two sentences the pictures could not carry. What the nemesis change means, and how many cards to take.
+  const head = !nem ? '' : nem.kind === 'new' ? `${nem.rec.name} caught you. Now it's personal.` : nem.kind === 'replaced' ? `${nem.rec.name} caught you, and takes over from ${nem.old?.name}.`
+    : nem.kind === 'promoted' ? `${nem.rec.name} caught you again. Promoted to ${RANKS[nem.rec.rank]}.` : `You slipped past ${nem.rec.name}. They're off the case.`;
+  const pick = sp.hasOffer && sp.picks ? offerTitle(sp.cards.map((x) => x.c), sp.picks).title : '';
   return (
     <CoverScroll kind="spoils" insets={insets} footer={<Cta step="run" onPress={() => g.nextRun()} disabled={sp.hasOffer} />}>
       {sp.slot ? <Animated.View accessible accessibilityLabel="A third perk slot" style={[dealIn(0), { flexDirection: 'row', gap: 12, alignItems: 'center', padding: 12, borderRadius: r.sm, borderWidth: 1, borderColor: `${T.mint}55`, backgroundColor: `${T.mint}12` }]}><Icon e="plus" size={20} color={T.mint} /><Animated.View style={popChip}><Pips n={sp.slots} of={sp.slots} color={T.mint} size={12} gap={6} pop /></Animated.View></Animated.View> : null}
-      {nem ? <NemesisCard n={nem.rec} old={nem.kind === 'replaced' ? nem.old?.name : undefined} promoted={nem.kind === 'promoted'} fresh={nem.learned} big beaten={nem.kind === 'beaten'} anim={fadeIn(250)} /> : null}
+      {nem ? <NemesisCard n={nem.rec} old={nem.kind === 'replaced' ? nem.old?.name : undefined} headline={head} promoted={nem.kind === 'promoted'} fresh={nem.learned} big beaten={nem.kind === 'beaten'} anim={fadeIn(250)} /> : null}
       {sp.contacts.length ? <View><ScrollView horizontal contentContainerStyle={{ gap: 8 }}>{sp.contacts.map((c, i) => <ContactTile key={i} c={c} />)}</ScrollView></View> : null}
       {sp.cards.length ? (
         <View style={{ gap: 8 }}>
+          {pick ? <Animated.Text accessibilityRole="header" style={[type.title(19), fadeIn(250)]}>{pick}</Animated.Text> : null}
           {sp.cards.map(({ c, info, got, gone }, i) => { return (
             <Animated.View key={i} style={[dealIn(i * 80), got ? claim : null]}>
               <Press accessibilityRole="button" accessibilityState={{ disabled: got || gone, selected: got }} disabled={got || gone} onPress={() => g.claimCard(i)}

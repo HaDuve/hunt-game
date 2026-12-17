@@ -7,7 +7,7 @@ import { FocusLevel, Press } from './focus';
 import { T, TOUCH, font, mono, panel, r, type } from './theme';
 import { Icon } from './Icon';
 import { Btn, CloseBtn, MicroGrid } from './kit';
-import { blink, blinkAt, fadeIn, rise } from './anim';
+import { blink, fadeIn, rise } from './anim';
 import * as sfx from '../../../src/survival/audio';
 import type { Controls } from '../game/game';
 
@@ -71,7 +71,7 @@ export function SettingsSheet({ insets }: { insets: { top: number; bottom: numbe
             <View accessible accessibilityLabel={st.pad ? `${st.pad} connected` : 'No controller: connect one and press any button'} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: st.pad ? 'flex-start' : 'center', gap: 11, minHeight: TOUCH + 8, paddingHorizontal: 12, borderRadius: r.sm, backgroundColor: st.pad ? `${T.mint}14` : 'transparent', borderWidth: 1, borderStyle: st.pad ? 'solid' : 'dashed', borderColor: st.pad ? `${T.mint}55` : T.lineHi }}>
               {st.pad ? <Icon e="pad" size={24} color={T.mint} /> : <Animated.View style={blink(1400, 0.45)}><Icon e="pad" size={26} color={T.ink2} /></Animated.View>}
               {st.pad ? <Text style={font(12.5, '700', { flex: 1, color: T.mint })} numberOfLines={1}>{st.pad}</Text>
-                : <View style={{ flexDirection: 'row', gap: 5 }}>{[0, 1, 2].map((k) => <Animated.View key={k} style={[{ width: 6, height: 6, borderRadius: 3, backgroundColor: T.cyan }, blinkAt(1200, k * 200)]} />)}</View>}
+                : <Text style={[type.body(12), { flexShrink: 1 }]}>Connect a controller and press any button.</Text>}
               {st.pad ? <Icon e="check" size={16} color={T.mint} weight={3} /> : null}
             </View>
             <Keys map={PAD_MAP} />
@@ -88,7 +88,7 @@ export function SettingsSheet({ insets }: { insets: { top: number; bottom: numbe
           </View>
           {st.tips ? (<>
             <Rule />
-            <Btn tier="secondary" icon="bulb" accessibilityLabel="Show first-time tips again" onPress={() => g.replayTips()} />
+            <Btn tier="secondary" icon="bulb" onPress={() => g.replayTips()}>Show first-time tips again</Btn>
           </>) : null}
         </ScrollView>
       </Animated.View>
