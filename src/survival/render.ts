@@ -1,8 +1,8 @@
 // Isometric pseudo-3D renderer for the survival PoC. Draws one district on a canvas:
 // ground tiles, extruded buildings, props, animated people, bubbles, fog and night light.
 // Original art: flat-shaded boxes and simple vector figures, no sprites.
-import { CITY, District, GATES, OUTWARD, Side } from './city';
-import { Cell, INDOOR, OPAQUE, Pos, SCALE, roomAt } from './world';
+import { CITY, District, EDGE, GATES, OUTWARD, Side } from './city';
+import { Cell, OPAQUE, Pos, SCALE, roomAt } from './world';
 import { Appearance } from './meta';
 import type { Ball, Bld, RecBox, Renderer3D, Scene3D, Sign } from './render3d';
 import { CLUES, DURATION, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, npcInBed, runnerHidden, CALL, nightK as nightOf, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt } from './sim';
@@ -282,15 +282,25 @@ function cachedSprite(ctx: CanvasRenderingContext2D, v: View, key: string, x: nu
   const O = toScreen(v, x, y);
   ctx.drawImage(e.L as unknown as CanvasImageSource, O.x + e.ox, O.y + e.oy, e.w, e.h);
 }
+/** True when a focus (cell units) stands in a room of the same city block as shop cell x, y, so that room's roof lifts.
+ *  Blocks are the 3×3 cells between streets, which start EDGE cells in (the ring of edge buildings), not at 0. */
+export function roofLifted(d: District, x: number, y: number, at: Pos[]): boolean {
+  const bx = Math.floor((x - EDGE) / 4) * 4 + EDGE, by = Math.floor((y - EDGE) / 4) * 4 + EDGE;
+  return at.some((f) => {
+    const fx = Math.floor(f.x), fy = Math.floor(f.y);
+    return fx > bx && fx < bx + 4 && fy > by && fy < by + 4 && isShop(d, fx, fy);
+  });
+}
+/** True while the shop cell under `p` (tile units) still has its roof on: people in there stay hidden until it lifts. */
+function underRoof(d: District, p: Pos): boolean {
+  const c = tileToCell(p), x = Math.floor(c.x), y = Math.floor(c.y);
+  return isShop(d, x, y) && (wallF.get(`${d.kind}:${x}:${y}`) ?? 1) >= 0.5;
+}
 /** Walls down, as a height factor for one building cell (1 = full, 0 = flat), eased over time. */
 function wallFactor(v: View, d: District, x: number, y: number, shop: boolean, st: number) {
   const sh = v.tw * 0.2;
   const full = st * sh;
-  const bx = Math.floor(x / 4) * 4, by = Math.floor(y / 4) * 4;
-  const blocks = (shop && foci.some((f) => {
-    const fx = Math.floor(f.x), fy = Math.floor(f.y);
-    return fx > bx && fx < bx + 4 && fy > by && fy < by + 4 && isShop(d, fx, fy);
-  })) || foci.some((f, i) => {
+  const blocks = (shop && roofLifted(d, x, y, foci)) || foci.some((f, i) => {
     if (x + y + 1 <= f.x + f.y) return false; // it's behind the point
     const P = toScreen(v, f.x, f.y);
     // Around you, clear a little more: the whole patch of street in front of you stays readable.
@@ -1529,8 +1539,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     if (npcInBed(s, n)) continue; // gone in for the night
     if (!inLid(n.pos)) continue;
     // Indoors, people only show (and can be tapped) once the roof is off: near you, or in your room (decision 73).
-    const roofed = INDOOR.has(g.cellAt(n.pos)) && Math.hypot(n.pos.x - r.pos.x, n.pos.y - r.pos.y) >= 24;
-    const fa = fadeOf(`n${s.d}:${n.id}`, seen(n.pos) && !roofed, now, dtMs);
+    // The test is the roof as drawn, so a person never shows through it, and they go as soon as it closes (no fade-out hold).
+    if (underRoof(d, n.pos)) { fades.delete(`n${s.d}:${n.id}`); continue; }
+    const fa = fadeOf(`n${s.d}:${n.id}`, seen(n.pos), now, dtMs);
     if (fa <= 0) continue;
     const vk = `${s.d}:${n.id}`;
     stillInView.add(vk);
@@ -1580,6 +1591,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       overlays.push(() => { const p = toScreen(v, cc.x, cc.y); figure(ctx, v, p, 'hunter', animate(`h${h.id}`, h.pos, 0), hash(h.id, 9, 2), { alpha: 0.55, app: h.app, nemesis: !!h.nemesis }); badge(ctx, p.x, p.y - 34 * scale, '📡', 6 * scale, '#ff5a4f'); });
       continue;
     }
+    if (underRoof(d, h.pos)) { fades.delete(`h${h.id}`); continue; }
     if (hfa <= 0) continue;
     const a = animate(`h${h.id}`, h.pos, dtMs, h.mode === 'chase');
     const cc = tileToCell(a);
