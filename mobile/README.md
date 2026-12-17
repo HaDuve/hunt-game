@@ -98,3 +98,7 @@ Renderer: [browser canvas vs Skia](docs/parity/skia-vs-canvas.jpg)
 | `test/parity/` | Skia vs browser canvas pixel diff |
 | `test/determinism/` | V8 vs Hermes replay check |
 | `test/e2e/` | Playwright smoke runs and perf for both builds |
+
+## The 3D spike build
+
+`npx eas-cli@latest build -p ios --profile spike` makes a store-signed build on its own update channel (`spike`), so the production OTA never reaches it and it never reaches production. Submit it to TestFlight only (`npx eas-cli@latest submit -p ios --latest`). Do not run `npm run release` for it. Settings → Graphics → 3D (test) turns the 3D world on.

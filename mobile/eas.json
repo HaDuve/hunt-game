@@ -27,6 +27,13 @@
         }
       },
       "channel": "production"
+    },
+    "spike": {
+      "extends": "production",
+      "channel": "spike",
+      "android": {
+        "buildType": "apk"
+      }
     }
   },
   "submit": {
