@@ -12,6 +12,8 @@ export const EASE_OUT_BACK = cubicBezier(0.2, 1.4, 0.4, 1);
 export const EASE_SNAP = cubicBezier(0.2, 0.8, 0.2, 1);
 /** blink: dims to `to` halfway, forever. */
 export const blink = (ms: number, to = 0.35) => run({ '0%': { opacity: 1 }, '50%': { opacity: to }, '100%': { opacity: 1 } }, ms, { ease: 'ease-in-out', count: 'infinite', fill: 'none' });
+/** blink with a start offset, for a row of dots that pulse one after another. */
+export const blinkAt = (ms: number, delay: number, to = 0.2) => run({ '0%': { opacity: to }, '30%': { opacity: 1 }, '60%': { opacity: to }, '100%': { opacity: to } }, ms, { delay, ease: 'ease-in-out', count: 'infinite', fill: 'both' });
 export const blinkSteps = (ms: number, to = 0) => run({ '0%': { opacity: 1 }, '50%': { opacity: to }, '100%': { opacity: to } }, ms, { ease: steps(1), count: 'infinite', fill: 'none' });
 export const fadeIn = (ms = 200, delay = 0) => run({ from: { opacity: 0 }, to: { opacity: 1 } }, ms, { delay });
 export const slideIn = run({ from: { opacity: 0, transform: [{ translateY: -8 }, { scale: 0.97 }] }, to: { opacity: 1, transform: [{ translateY: 0 }, { scale: 1 }] } }, 250, { ease: 'ease-out' });
