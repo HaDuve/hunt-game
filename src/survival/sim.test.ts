@@ -1,6 +1,6 @@
 import { debrief } from './story';
 import { describe, expect, it } from 'vitest';
-import { PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow } from './sim';
+import { scheduleTarget, serving, FREE_FOOD, crowdCover, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT } from './sim';
 import { VIEW, centre, dist } from './world';
 import { CITY, GATE_CELL } from './city';
 const spots = (t: Parameters<typeof CITY[0]['grid']['spots']>[0]) => CITY[0].grid.spots(t);
@@ -323,8 +323,8 @@ describe('survival sim', () => {
     s.runner.pos = g.nearestWalkable(z);
     s.t = START + 4 * 60; // 12:00
     s.runner.needs.hunger = 20;
-    queue(s, { kind: 'spot', at: z, spot: 'shelter', verb: 'soup' });
-    run(s, 12);
+    // 85% at mealtimes: ask again after a no.
+    for (let i = 0; i < 4 && s.runner.needs.hunger < 60; i++) { s.cooldown.soup = 0; queue(s, { kind: 'spot', at: z, spot: 'shelter', verb: 'soup' }); run(s, 12); }
     expect(s.runner.needs.hunger).toBeGreaterThan(60);
     s.t = START + 13 * 60; // 21:00
     queue(s, { kind: 'spot', at: z, spot: 'shelter', verb: 'bed' });
@@ -332,6 +332,26 @@ describe('survival sim', () => {
     expect(s.runner.sleep?.quality).toBe('couch');
   });
 
+  it('a lift means walking to their parked car together, then driving off from there', () => {
+    const s = newSim(21);
+    calm(s);
+    const g = CITY[0].grid;
+    s.t = START + 4 * 60; // 12:00
+    const n = s.npcs[2];
+    n.loyal = true;
+    n.pos = g.nearestWalkable({ x: s.runner.pos.x + 3, y: s.runner.pos.y }); n.path = [];
+    s.talk = { npc: n.id, patience: 99, last: s.t };
+    const to = CITY.find((c) => c.id !== s.d)!.id;
+    queue(s, { kind: 'npc', npc: n.id, verb: 'lift', dest: to });
+    run(s, 8);
+    expect(s.escort?.lift).toBe(to);
+    expect(s.travel).toBeFalsy();
+    const car = { ...s.escort!.at };
+    expect(dist(car, s.runner.pos)).toBeGreaterThan(2);
+    for (let i = 0; i < 160 && s.escort; i++) run(s, 1);
+    expect(s.travel?.mode).toBe('lift');
+    expect(dist(s.runner.pos, car)).toBeLessThan(2);
+  });
   it('people only share what they have; a couch means walking home together, then a full reset by morning', () => {
     const s = newSim(21);
     calm(s);
@@ -367,6 +387,60 @@ describe('survival sim', () => {
     expect(Math.min(...Object.values(s.runner.needs))).toBeGreaterThan(95);
   });
 
+  it('a safehouse stay by day, pinged in your sleep, still ends in a full reset', () => {
+    const s = newSim(22, { ...defaultSetup(), perks: ['safehouse'] });
+    calm(s);
+    s.t = START + 9 * 60; // 17:00
+    s.runner.needs = { thirst: 20, hunger: 20, energy: 40 };
+    useJoker(s, s.jokers.indexOf('safehouse'));
+    for (let i = 0; i < 160 && s.escort; i++) run(s, 1);
+    expect(s.stay?.npc).toBeNull();
+    s.ping.next = s.t + 30;
+    for (let i = 0; i < 14 * 60 && s.runner.sleep; i++) run(s, 1);
+    expect(s.ping.last?.t).toBeGreaterThan(START + 9 * 60);
+    expect(s.runner.sleep).toBeNull();
+    expect(Math.min(...Object.values(s.runner.needs))).toBeGreaterThan(95);
+  });
+
+  it('in a chase everyone runs: you cover 25% more ground', () => {
+    const walked = (chased: boolean) => {
+      const s = newSim(23);
+      const h = s.hunters.find((x) => x.district === s.d)!;
+      calm(s);
+      if (chased) { h.mode = 'chase'; h.pos = { x: 2, y: 2 }; h.path = []; h.chaseUntil = s.t + 999; h.blindUntil = s.t + 999; s.hunters = [h]; }
+      expect(inChase(s)).toBe(chased);
+      const from = { ...s.runner.pos };
+      const to = spots('.').map((c) => ({ x: c.x + 0.5, y: c.y + 0.5 })).sort((a, b) => dist(b, from) - dist(a, from))[0];
+      queue(s, { kind: 'walk', to });
+      let moved = 0;
+      for (let i = 0; i < 48; i++) { if (chased) h.mode = 'chase'; const p = { ...s.runner.pos }; tick(s, 0.25); moved += dist(p, s.runner.pos); }
+      return moved;
+    };
+    expect(CHASE_RUN).toBe(1.25);
+    const a = walked(true), b = walked(false);
+    expect(a / b).toBeGreaterThan(1.15); expect(a / b).toBeLessThan(1.35);
+  });
+
+  it('hunters remember your outfit: seen or described, they spot it from farther; new clothes wipe it', () => {
+    const s = newSim(24);
+    calm(s);
+    expect(outfitKnown(s)).toBe(true); // hacker gear is on every screen
+    s.runner.look = 'worker'; s.runner.oocUntil = 0;
+    expect(outfitKnown(s)).toBe(false);
+    const base = noticeRange(s);
+    s.knownLook = 'worker';
+    expect(outfitKnown(s)).toBe(true);
+    expect(noticeRange(s) / base).toBeCloseTo(OUTFIT.known, 5);
+    // A dryer gives a new outfit: the description is useless.
+    const g = CITY[0].grid, l = g.spots('l')[0];
+    s.t = START + 4 * 60;
+    s.runner.pos = g.nearestWalkable(l);
+    for (let i = 0; i < 6 && s.runner.look === 'worker'; i++) { queue(s, { kind: 'spot', at: l, spot: 'laundry', verb: 'dryer' }); run(s, 15); s.used = {}; }
+    expect(s.runner.look).not.toBe('worker');
+    expect(outfitKnown(s)).toBe(false);
+    expect(s.knownLook).toBeNull();
+  });
+
   it('a hunter spotting you on the way cancels the couch', () => {
     const s = newSim(22);
     const g = CITY[0].grid;
@@ -400,12 +474,12 @@ describe('survival sim', () => {
     expect(html).toContain('Fair catch');
   });
 
-  it('actions have limits: fountains off at night, shop tap cooldown, naps get cut short', () => {
+  it('actions have limits: fountains run all night, shop tap cooldown, naps get cut short', () => {
     const s = newSim(31);
     calm(s);
     const f = spots('F')[0];
-    s.t = DAY + 2 * 60; // day 2, 02:00
-    expect(spotsNear(s, f).find((o) => o.verb === 'drink')?.wait).toBeGreaterThan(0);
+    s.t = DAY + 2 * 60; // day 2, 02:00: water at night (playtest feedback)
+    expect(spotsNear(s, f).find((o) => o.verb === 'drink')?.wait).toBeUndefined();
     s.t = DAY + 10 * 60;
     expect(spotsNear(s, f).find((o) => o.verb === 'drink')?.wait).toBeUndefined();
     const shop = spots('i')[0];
@@ -455,5 +529,324 @@ describe('arrivals (decision 85)', () => {
     }
     expect(arrived).toBeGreaterThan(10);
     expect(tailed).toBeGreaterThan(5);
+  });
+});
+
+describe('safehouse night (playtest bug: pinged in a daytime safehouse, no reset)', () => {
+  it('a daytime safehouse stays asleep through a ping until the full reset counts', () => {
+    const s = newSim(5);
+    calm(s);
+    s.t = START + 6 * 60; // 14:00
+    s.runner.needs = { thirst: 40, hunger: 40, energy: 60 };
+    s.jokers = ['safehouse'];
+    useJoker(s, 0);
+    for (let i = 0; i < 200 && !s.stay; i++) run(s, 1);
+    expect(s.stay).not.toBeNull();
+    const since = s.t;
+    s.ping.next = s.t + 30; // pinged half an hour in
+    for (let i = 0; i < 24 * 60 && s.runner.sleep; i++) run(s, 1);
+    expect(s.toasts.some((t) => t.text.includes("you're safe in here"))).toBe(true);
+    expect(s.t - since).toBeGreaterThanOrEqual(4 * 60);
+    for (const v of Object.values(s.runner.needs)) expect(v).toBeGreaterThan(99);
+    expect(s.log.some((l) => l.kind === 'couch')).toBe(true); // the full reset happened
+  });
+});
+
+describe('night: light and dark (decision 99)', () => {
+  it('lamps light their corner, the middle of a block stays dark, and daytime is all light', () => {
+    const s = newSim(3);
+    calm(s);
+    const L = districtLight(s.d), g = CITY[s.d].grid;
+    const lamp = L.sources.find((l) => l.kind === 'lamp')!;
+    expect(lamp).toBeTruthy();
+    expect(L.map[Math.floor(lamp.y) * g.W + Math.floor(lamp.x)]).toBeGreaterThan(0.85);
+    // Somewhere walkable at least 3 lamp radii from every source is pitch dark.
+    const darkTile = g.FLOOR.find((p) => L.sources.every((l) => Math.hypot(p.x - l.x, p.y - l.y) > l.r + 1))!;
+    expect(darkTile).toBeTruthy();
+    expect(L.map[darkTile.y * g.W + darkTile.x]).toBe(0);
+    s.t = START + 4 * 60; // noon
+    expect(ambientLight(s, darkTile)).toBe(1);
+    s.t = START + 15 * 60; // 23:00
+    expect(nightK(s.t)).toBe(1);
+    expect(ambientLight(s, darkTile)).toBe(0);
+    expect(lightLevel(s, darkTile)).toBe('dark');
+    expect(lightLevel(s, { x: lamp.x, y: lamp.y })).toBe('spotlit');
+    s.t = START + 12 * 60; // 20:00: half night
+    expect(ambientLight(s, darkTile)).toBeCloseTo(0.5, 1);
+  });
+
+  it('darkness shrinks how close a hunter must be to notice you, to 55% at full night', () => {
+    expect(lightRange(1)).toBe(1);
+    expect(lightRange(0)).toBeCloseTo(NIGHT.darkRange);
+  });
+
+  it('a blackout at night puts every lamp out; by day it changes nothing', () => {
+    const s = newSim(3);
+    calm(s);
+    const lamp = districtLight(s.d).sources.find((l) => l.kind === 'lamp')!;
+    s.t = START + 15 * 60;
+    expect(ambientLight(s, lamp)).toBeGreaterThan(0.85);
+    s.jokers = ['blackout'];
+    playJoker(s, 0);
+    expect(ambientLight(s, lamp)).toBe(0);
+    s.t = START + 4 * 60; s.blackoutUntil = s.t + 30;
+    expect(ambientLight(s, lamp)).toBe(1);
+  });
+});
+
+describe('night: flashlights and sweeps (decisions 100, 101)', () => {
+  const night = (seed: number) => {
+    const s = newSim(seed);
+    s.t = START + 14 * 60 - 1; // 21:59
+    run(s, 2);
+    return s;
+  };
+  it('each night about half the hunters get a flashlight, rolled again the next night', () => {
+    let carry = 0, total = 0;
+    for (let seed = 1; seed <= 40; seed++) { const s = night(seed); carry += s.hunters.filter((h) => h.torch).length; total += s.hunters.length; }
+    expect(carry / total).toBeGreaterThan(0.35);
+    expect(carry / total).toBeLessThan(0.65);
+    const s = night(5), first = s.torchNight;
+    s.t += 24 * 60; run(s, 1);
+    expect(s.torchNight).toBe(first + 1);
+  });
+  it('a flashlight goes on when the hunter loses you in a chase, and the beam lights you fully in the dark', () => {
+    const s = night(9);
+    calm(s);
+    const g = grid(s);
+    const h = { ...newSim(9).hunters[0], district: s.d, torch: true, torchUntil: 0 };
+    s.hunters = [h];
+    h.pos = g.nearestWalkable({ x: s.runner.pos.x + 12, y: s.runner.pos.y });
+    h.mode = 'chase'; h.target = { ...s.runner.pos }; h.chaseUntil = s.t + 30; h.giveUpAt = s.t + 30;
+    s.runner.hiding = true; // out of view
+    run(s, 0.5);
+    expect(torchOn(s, h)).toBe(true);
+    // Point it straight at a dark tile in the open: that tile now counts as fully lit.
+    s.runner.hiding = false;
+    h.heading = Math.atan2(s.runner.pos.y - h.pos.y, s.runner.pos.x - h.pos.x) - (faceOf(s, h) - (h.heading ?? 0));
+    if (g.lineOfSight(h.pos, s.runner.pos)) {
+      expect(inBeam(s, h, s.runner.pos)).toBe(true);
+      expect(lightAt(s, s.runner.pos)).toBe(1);
+    }
+  });
+  it('searching hunters sweep wide (about ±50°), patrols only a little', () => {
+    const s = night(2), h = s.hunters[0];
+    h.heading = 0; h.path = []; h.sweepAmp = undefined;
+    h.mode = 'investigate';
+    let lo = 0, hi = 0;
+    for (let i = 0; i < 40; i++) { s.t += 1; const f = faceOf(s, h); lo = Math.min(lo, f); hi = Math.max(hi, f); }
+    expect(hi).toBeGreaterThan(0.8); expect(lo).toBeLessThan(-0.8);
+    h.mode = 'patrol'; h.path = [{ ...h.pos }]; h.sweepAmp = undefined;
+    lo = 0; hi = 0;
+    for (let i = 0; i < 40; i++) { s.t += 1; const f = faceOf(s, h); lo = Math.min(lo, f); hi = Math.max(hi, f); }
+    expect(hi).toBeLessThan(0.2);
+  });
+  it('hunters turn smoothly: facing never jumps more than the turn limit between ticks', () => {
+    const s = night(7);
+    const last = new Map<number, number>();
+    let worst = 0;
+    for (let i = 0; i < 4 * 90 && !s.result; i++) {
+      tick(s, 0.25);
+      for (const h of s.hunters) {
+        if (h.district !== s.d) continue;
+        const f = faceOf(s, h), p = last.get(h.id);
+        if (p !== undefined) worst = Math.max(worst, Math.abs(Math.atan2(Math.sin(f - p), Math.cos(f - p))));
+        last.set(h.id, f);
+      }
+    }
+    // Turning (0.6 rad/min) plus the look-around (at most 0.87 · 2π/32 rad/min), over a quarter minute. Before: 1.58 rad.
+    expect(worst).toBeLessThan(0.25 * (NIGHT.turn.max + (NIGHT.sweep.wide * 2 * Math.PI) / NIGHT.sweep.period) + 0.02);
+  });
+  it('no flashlights by day', () => {
+    const s = newSim(4), h = s.hunters[0];
+    h.torch = true; h.torchUntil = s.t + 100;
+    expect(torchOn(s, h)).toBe(false);
+  });
+});
+
+describe('locals calling the corp: warning first (decision 103)', () => {
+  const setup = () => {
+    const s = newSim(21);
+    calm(s);
+    const g = CITY[0].grid;
+    s.t = START + 4 * 60;
+    const n = s.npcs[2];
+    n.pos = g.nearestWalkable({ x: s.runner.pos.x + 5, y: s.runner.pos.y }); n.path = [];
+    n.hostileUntil = s.t + 600;
+    s.npcs.forEach((o) => { if (o !== n) o.pos = { x: 1, y: 1 }; });
+    return { s, n, g };
+  };
+  it('a hostile local warns you, and calls once the warning runs out', () => {
+    const { s, n } = setup();
+    if (!grid(s).lineOfSight(n.pos, s.runner.pos)) return;
+    run(s, 1);
+    expect(s.callWarn?.npc).toBe(n.id);
+    expect(n.memory).not.toBeNull();
+    expect(s.toasts.some((t) => t.say?.includes('What are you doing'))).toBe(true);
+    run(s, CALL.warn);
+    expect(s.callWarn).toBeNull();
+    expect(s.log.some((l) => l.kind === 'called')).toBe(true);
+    expect(CALL.warn).toBe(2.5 * MIN_PER_SEC);
+  });
+  it('getting away in time stops the call', () => {
+    const { s, n, g } = setup();
+    if (!g.lineOfSight(n.pos, s.runner.pos)) return;
+    run(s, 1);
+    expect(s.callWarn).not.toBeNull();
+    s.runner.pos = g.nearestWalkable({ x: n.pos.x + 30, y: n.pos.y + 30 }); s.runner.path = [];
+    run(s, 1);
+    expect(s.callWarn).toBeNull();
+    run(s, CALL.warn);
+    expect(s.log.some((l) => l.kind === 'called')).toBe(false);
+  });
+  it('one call per district per real minute at 1×', () => {
+    const { s, n } = setup();
+    if (!grid(s).lineOfSight(n.pos, s.runner.pos)) return;
+    run(s, CALL.warn + 2);
+    expect(s.log.filter((l) => l.kind === 'called').length).toBe(1);
+    n.calledAt = -1e9; // even the same local, or another, can't call again inside the cooldown
+    run(s, 60);
+    expect(s.callWarn).toBeNull();
+    expect(s.log.filter((l) => l.kind === 'called').length).toBe(1);
+    expect(CALL.cooldown).toBe(60 * MIN_PER_SEC);
+  });
+});
+
+describe('idle actions and café staff (playtest feedback)', () => {
+  it('sitting on a bench rests you a little, stops looking odd, and ends when you do something else', () => {
+    const s = newSim(41);
+    calm(s);
+    const b = CITY[s.d].grid.spots('B')[0];
+    s.runner.pos = CITY[s.d].grid.nearestWalkable(b);
+    s.runner.needs.energy = 40;
+    s.runner.oocUntil = s.t + 60; s.runner.oocWhat = 'hopping a fence';
+    const opt = spotsNear(s, b).find((o) => o.verb === 'sit')!;
+    queue(s, { kind: 'spot', at: opt.at, spot: opt.spot, verb: 'sit' });
+    run(s, 60);
+    expect(s.runner.idle?.verb).toBe('sit');
+    expect(s.runner.needs.energy).toBeGreaterThan(42);
+    expect(s.runner.needs.energy).toBeLessThan(50);
+    expect(s.runner.oocUntil).toBeLessThanOrEqual(s.t);
+    queue(s, { kind: 'walk', to: CITY[s.d].streets[0] });
+    expect(s.runner.idle).toBeFalsy();
+  });
+  it('every café has a barista inside and most a server on the terrace, at work by day and home at night', () => {
+    const s = newSim(42);
+    const staff = s.people.flat().filter((n) => n.staff);
+    expect(staff.some((n) => n.staff!.job === 'barista')).toBe(true);
+    expect(staff.some((n) => n.staff!.job === 'server')).toBe(true);
+    s.t = DAY + 12 * 60;
+    for (const n of staff) expect(scheduleTarget(n, s.t)).toEqual(n.staff!.post);
+    s.t = DAY + 23 * 60;
+    for (const n of staff) expect(scheduleTarget(n, s.t)).toEqual(n.home);
+  });
+  it('water at night: the shop tap, a laundromat sink and the shelter all work at 03:00', () => {
+    const s = newSim(43);
+    calm(s);
+    s.t = DAY + 3 * 60;
+    for (const c of ['i', 'l', 'z'] as const) {
+      const at = CITY[s.d].grid.spots(c)[0];
+      if (!at) continue;
+      const verb = c === 'i' ? 'tap' : 'sink';
+      const o = spotsNear(s, at).find((x) => x.verb === verb)!;
+      expect(o.wait).toBeUndefined();
+      s.runner.pos = CITY[s.d].grid.nearestWalkable(at);
+      s.runner.needs.thirst = 20;
+      queue(s, { kind: 'spot', at: o.at, spot: o.spot, verb });
+      run(s, 15);
+      expect(s.runner.needs.thirst).toBeGreaterThan(90);
+    }
+  });
+});
+
+
+describe('pings: a lone figure is the obvious suspect (playtest feedback)', () => {
+  const setup = (hourOfDay: number, crowd: number) => {
+    const s = newSim(21), g = grid(s);
+    s.t = START - 8 * 60 + hourOfDay * 60;
+    const others = s.hunters.filter((h) => h.district === s.d);
+    const h = others[0];
+    s.hunters = [h];
+    // A hunter in plain sight 7 tiles away, nobody else around unless asked.
+    const r = s.runner;
+    const spot = g.FLOOR.find((p) => dist(p, r.pos) > 6 && dist(p, r.pos) < 8 && g.lineOfSight(p, r.pos))!;
+    h.pos = { ...spot }; h.path = []; h.mode = 'patrol'; h.target = null; h.suspicion = 0; h.blindUntil = 0; h.lead = null;
+    s.npcs.forEach((n, i) => { if (!n) return; n.path = []; n.pos = i < crowd ? { ...g.nearestWalkable({ x: r.pos.x, y: r.pos.y + 1 + i }) } : { x: 1e4, y: 1e4 }; });
+    s.ping.last = { d: s.d, at: { ...r.pos }, r: PING.radius, t: s.t - 5 };
+    s.ping.next = s.t + 999;
+    return { s, h };
+  };
+  it('the rumoured shard area is twice as wide as before', () => {
+    expect(CLUE_HINT).toBe(48);
+    expect(newSim(3).clues.every((c) => c.r === 48 && dist(c.at, c.hint) <= c.r)).toBe(true);
+  });
+  it('alone in the pinged area by day: the hunter walks over, half sure at once', () => {
+    const { s, h } = setup(12, 0);
+    expect(aloneInPing(s, h)).toBe(true);
+    tick(s, 0.25);
+    expect(h.mode).toBe('investigate');
+    expect(h.lead).toContain('lone');
+    expect(h.suspicion).toBeGreaterThanOrEqual(LONE.floor);
+    expect(s.toasts.some((t) => t.text?.includes('only one in the pinged area'))).toBe(true);
+  });
+  it('a local in sight hides you by day, but not at night; and it wears off after the window', () => {
+    const day = setup(12, 1);
+    expect(aloneInPing(day.s, day.h)).toBe(false);
+    const night = setup(23, 1);
+    expect(aloneInPing(night.s, night.h)).toBe(true);
+    expect(aloneInPing(setup(23, 2).s, setup(23, 2).h)).toBe(false);
+    const late = setup(12, 0);
+    late.s.ping.last!.t = late.s.t - LONE.window - 1;
+    expect(aloneInPing(late.s, late.h)).toBe(false);
+  });
+  it('at night hunters grow sure of anyone faster', () => {
+    const grow = (hr: number) => { const { s, h } = setup(hr, 3); s.ping.last = null; h.pos = { ...g2(s) }; tick(s, 0.25); return h.suspicion; };
+    const g2 = (s: ReturnType<typeof newSim>) => grid(s).FLOOR.find((p) => dist(p, s.runner.pos) > 2 && dist(p, s.runner.pos) < 4 && grid(s).lineOfSight(p, s.runner.pos))!;
+    expect(grow(23)).toBeGreaterThan(grow(12));
+  });
+});
+
+describe('crowd cover (playtest feedback)', () => {
+  it('by day, 2+ locals in your outfit within 4 tiles shrink notice range ×0.75, 4+ ×0.5; not at night or in other clothes', () => {
+    const s = newSim(5), g = grid(s), r = s.runner;
+    r.look = 'worker';
+    const place = (k: number, role = 'worker') => s.npcs.forEach((n, i) => { if (!n) return; n.role = role as never; n.pos = i < k ? { ...g.nearestWalkable({ x: r.pos.x + (i % 2), y: r.pos.y + 1 }) } : { x: 1e4, y: 1e4 }; });
+    s.t = START + 4 * 60;
+    const base = (place(0), noticeRange(s));
+    place(2); expect(crowdCover(s)).toBe(0.75); expect(noticeRange(s)).toBeCloseTo(base * 0.75);
+    place(4); expect(crowdCover(s)).toBe(0.5);
+    place(4, 'cleaner'); expect(crowdCover(s)).toBe(1);
+    place(4); s.t = START + 15 * 60; expect(crowdCover(s)).toBe(1);
+  });
+});
+
+describe('free food any time (playtest feedback)', () => {
+  it('soup and leftovers are served in longer windows, and asked for at any hour with 85% / 25% odds; a no means a short wait', () => {
+    const s = newSim(8);
+    const at = (h: number) => { s.t = START - 8 * 60 + h * 60; return s; };
+    expect(serving(at(14.5), 'soup')).toBe(true);
+    expect(serving(at(20.25), 'soup')).toBe(true);
+    expect(serving(at(16), 'soup')).toBe(false);
+    expect(serving(at(22.5), 'leftovers')).toBe(true);
+    expect(serving(at(12), 'leftovers')).toBe(false);
+    const rate = (h: number) => {
+      let got = 0;
+      for (let seed = 1; seed <= 120; seed++) {
+        const x = newSim(seed); calm(x);
+        const g = CITY[x.d].grid, z = g.spots('z')[0];
+        if (!z) continue;
+        x.runner.pos = g.nearestWalkable(z); x.runner.needs.hunger = 20;
+        x.t = START - 8 * 60 + h * 60;
+        queue(x, { kind: 'spot', at: z, spot: 'shelter', verb: 'soup' });
+        run(x, 12);
+        if (x.runner.needs.hunger > 50) got++;
+        else expect(x.cooldown.soup - x.t).toBeLessThanOrEqual(FREE_FOOD.retry);
+      }
+      return got / 120;
+    };
+    expect(rate(12)).toBeGreaterThan(0.7);
+    const off = rate(16);
+    expect(off).toBeGreaterThan(0.1);
+    expect(off).toBeLessThan(0.4);
   });
 });

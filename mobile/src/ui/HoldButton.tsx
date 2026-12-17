@@ -7,6 +7,7 @@ import Animated from 'react-native-reanimated';
 import * as sfx from '../../../src/survival/audio';
 import { font, grad } from './theme';
 import { shake } from './anim';
+import { RING, useFocusable } from './focus';
 
 const HOLD_MS = 750;
 /** No selection, no iOS callout, no browser gesture handling on the button (web only). */
@@ -62,17 +63,20 @@ export function HoldButton({ onDone, label }: { onDone: () => void; label: strin
     return () => window.removeEventListener('keydown', k);
   }, [onDone]);
   const lit = state !== 'idle';
+  // A controller holds Ⓐ on it the same way (decision 118).
+  const pad = useFocusable({ press: () => {}, hold: { down: () => downRef.current(), up: () => upRef.current() }, autoFocus: true });
+  const setHost = (el: unknown) => { host.current = el; pad.ref.current = el; };
   return (
     <View
       accessible accessibilityRole="button" accessibilityLabel={label} accessibilityHint="Press and hold"
       accessibilityActions={[{ name: 'activate' }]} onAccessibilityAction={() => { if (!doneRef.current) { doneRef.current = true; setState('done'); onDone(); } }}
-      ref={host as never}
+      ref={setHost as never}
       {...(Platform.OS === 'web' ? {} : {
         onStartShouldSetResponder: () => true, onMoveShouldSetResponder: () => true, onResponderTerminationRequest: () => false,
         onResponderGrant: down, onResponderRelease: up, onResponderTerminate: up,
       })}
       style={NO_SELECT}>
-      <Animated.View style={[{ borderRadius: 14, padding: 15, overflow: 'hidden', alignItems: 'center', backgroundColor: '#0f2a1c', boxShadow: state === 'done' ? '0 0 0 4px #3ddc8466, 0 0 40px #3ddc84' : 'inset 0 0 0 2px #3ddc84, 0 10px 30px #000000aa' }, state === 'down' ? shake : null]}>
+      <Animated.View style={[{ borderRadius: 14, padding: 15, overflow: 'hidden', alignItems: 'center', backgroundColor: '#0f2a1c', boxShadow: state === 'done' ? '0 0 0 4px #3ddc8466, 0 0 40px #3ddc84' : 'inset 0 0 0 2px #3ddc84, 0 10px 30px #000000aa' }, state === 'down' ? shake : null, pad.focused && state !== 'done' && RING]}>
         <View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${p * 100}%` }, grad('linear-gradient(90deg, #23c26e, #5cf0a0)')]} />
         <Text selectable={false} style={[font(15, '800', { color: lit ? '#04301a' : '#c9ffe0', letterSpacing: 3, textTransform: 'uppercase' }), NO_SELECT]}>{label}</Text>
       </Animated.View>

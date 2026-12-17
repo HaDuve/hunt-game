@@ -39,15 +39,28 @@ const deployed = () => {
 };
 
 describe('entrance', () => {
-  it('first tap shows the comic once, then goes straight to the briefing', () => {
+  it('first tap shows the comic once, then the threat screen (first run: starter perks already on)', () => {
     g.enter();
     expect(g.screen).toBe('intro');
     expect(store.m.get('survive.intro')).toBe('1');
     g.introDone();
-    expect(g.screen).toBe('brief');
+    expect(g.screen).toBe('deploy');
     const again = new Game(store, clk);
     again.enter();
-    expect(again.screen).toBe('brief');
+    expect(again.screen).toBe('deploy');
+  });
+
+  it('with perks, the loadout comes first; Next and back move between the two briefing screens', () => {
+    g.meta.runs = 1; g.meta.perks = ['bottle']; g.meta.loadout = [];
+    g.enter(); g.introDone();
+    expect(g.screen).toBe('brief');
+    g.togglePerk('bottle');
+    g.deploy();
+    expect(g.screen).toBe('deploy');
+    expect(g.s.perks).toContain('bottle');
+    g.backToLoadout();
+    expect(g.screen).toBe('brief');
+    expect(g.lineup).toBe(null);
   });
 
   it('deploy shows the lineup with the nemesis last, waits for a tap, then drops you in with control', () => {
@@ -57,7 +70,7 @@ describe('entrance', () => {
     expect(cast.length).toBeGreaterThan(0);
     expect(cast.length).toBeLessThanOrEqual(4);
     if (cast.some((c) => c.nemesis)) expect(cast[cast.length - 1].nemesis).toBe(true);
-    clk.advance(200 + cast.length * DEPLOY.step + 10000, g);
+    clk.advance(DEPLOY.first + cast.length * DEPLOY.step + 10000, g);
     expect(g.screen).toBe('deploy');
     g.skipLineup();
     expect(g.screen).toBe('none');
@@ -95,7 +108,7 @@ describe('loop', () => {
     g.skipTips(); g.tip = null;
     clk.advance(CINE.ms + 300, g);
     g.s.hunters = []; g.alert = null; g.timeScale = 1;
-    for (const [speed, mult] of [[1, 1], [2, 2], [3, 4]] as const) {
+    for (const [speed, mult] of [[1, 1], [2, 2]] as const) {
       g.setSpeed(speed);
       g.s.runner.sleep = null;
       const t0 = g.s.t;
@@ -105,18 +118,20 @@ describe('loop', () => {
     }
   });
 
-  it('paces frames: 60 during the drop, 30 in play, 10 when paused', () => {
+  it('paces frames: up to 120 while anything moves, never below 60 (playtest feedback)', () => {
     deployed();
-    expect(g.targetFps(clk.t)).toBe(60);
+    expect(g.targetFps(clk.t)).toBe(120);
     clk.advance(CINE.ms + 300, g);
     g.tip = null; g.skipTips();
     g.s.hunters.forEach((h) => { h.mode = 'patrol'; h.suspicion = 0; });
     g.alert = null;
-    expect(g.targetFps(clk.t)).toBe(30);
+    expect(g.targetFps(clk.t)).toBe(120);
     g.setSpeed(0);
-    expect(g.targetFps(clk.t)).toBe(10);
-    expect(g.frame(clk.t + 20)).toBe(false);
-    expect(g.frame(clk.t + 100)).toBe(true);
+    expect(g.targetFps(clk.t)).toBe(60);
+    const t = clk.t + 100;
+    expect(g.frame(t)).toBe(true);
+    expect(g.frame(t + 8)).toBe(false);
+    expect(g.frame(t + 17)).toBe(true);
   });
 
   it('overlays pause the clock and the speed buttons show pause', () => {
@@ -134,12 +149,10 @@ describe('loop', () => {
     expect(g.unread).toBe(0);
   });
 
-  it('zoom cycles through the three steps; pinch clamps at the ends', () => {
-    expect(ZOOMS).toHaveLength(3);
-    g.cycleZoom(); g.cycleZoom(); expect(g.zoom).toBe(2);
-    g.cycleZoom(); expect(g.zoom).toBe(0);
-    g.pinch(-1); expect(g.zoom).toBe(0);
-    g.pinch(1); g.pinch(1); g.pinch(1); expect(g.zoom).toBe(2);
+  it('no hand zoom: no zoom button, no pinch', () => {
+    expect('cycleZoom' in g).toBe(false);
+    expect('pinch' in g).toBe(false);
+    expect(g.zoom).toBe(0);
   });
 });
 
@@ -205,7 +218,15 @@ describe('first hunter tip', () => {
   /** Puts a hunter of this district right next to you, in plain view. */
   const hunterInView = () => {
     const h = g.s.hunters.find((x) => x.district === g.s.d)!;
-    h.pos = grid(g.s).nearestWalkable({ x: g.s.runner.pos.x + 6, y: g.s.runner.pos.y });
+    // A tile the runner can see, a few steps away (the run's layout is random, so look for one).
+    const gr = grid(g.s), r = g.s.runner.pos, vis = gr.fov(r);
+    const near = [];
+    for (let dy = -5; dy <= 5; dy++) for (let dx = -5; dx <= 5; dx++) {
+      const p = { x: Math.round(r.x) + dx, y: Math.round(r.y) + dy }, d = Math.abs(dx) + Math.abs(dy);
+      if (d >= 3 && vis.has(gr.key(p)) && gr.walkable(p)) near.push({ p, d });
+    }
+    near.sort((a, b) => a.d - b.d);
+    h.pos = near.length ? near[0].p : gr.nearestWalkable({ x: r.x + 3, y: r.y });
     h.mode = 'patrol';
     return h;
   };
@@ -227,6 +248,49 @@ describe('first hunter tip', () => {
     h.mode = 'patrol';
     clk.advance(TIP_CALM_MS + 2000, g);
     expect(g.tip?.key).not.toBe('hunter');
+  });
+});
+
+describe('ping tips', () => {
+  const ping = () => { g.s.ping.last = { d: g.s.d, at: { ...g.s.runner.pos }, r: 40, t: g.s.t }; };
+  it('your first ping is explained at once', () => {
+    deployed();
+    g.tipsSeen.add('you'); g.tipsSeen.add('hunter');
+    ping();
+    clk.advance(400, g);
+    expect(g.tip?.key).toBe('ping');
+  });
+  it('your first ping in your sleep gets its own warning, even after the plain one', () => {
+    deployed();
+    g.tipsSeen.add('you'); g.tipsSeen.add('hunter'); g.tipsSeen.add('ping');
+    g.s.runner.sleep = { quality: 'rough', since: g.s.t } as never;
+    ping();
+    clk.advance(400, g);
+    expect(g.tip?.key).toBe('pingSleep');
+    g.dismissTip();
+    clk.advance(800, g);
+    expect(g.tip?.key).not.toBe('pingSleep');
+  });
+});
+
+describe('action in progress', () => {
+  it('shows progress on the running action and ignores repeat taps', () => {
+    deployed();
+    g.skipTips(); g.tip = null;
+    const n = g.s.npcs.find((x) => x.district === g.s.d)!;
+    n.pos = grid(g.s).nearestWalkable({ x: g.s.runner.pos.x + 2, y: g.s.runner.pos.y });
+    g.npcMenu(n.id);
+    const chat = () => g.curMenu()!.items.find((i) => /chat/i.test(i.label))!;
+    expect(chat().progress).toBeNull();
+    g.pickItem(chat());
+    expect(chat().progress).toBe(0);
+    clk.advance(300, g);
+    const p1 = chat().progress!;
+    const cur = g.s.runner.current;
+    g.pickItem(chat());
+    expect(g.s.runner.current).toBe(cur);
+    clk.advance(300, g);
+    if (g.s.runner.current) expect(chat().progress!).toBeGreaterThanOrEqual(p1);
   });
 });
 
@@ -261,7 +325,7 @@ describe('hud', () => {
     expect(g.toasts).toHaveLength(0);
   });
 
-  it('a clue draft opens the joker hand; picking adds it to your hand', () => {
+  it('a clue draft opens the joker hand; taking one adds it and closes the menu with a glow (playtest feedback)', () => {
     deployed();
     clk.advance(CINE.ms + 300, g);
     g.skipTips(); g.tip = null;
@@ -275,15 +339,15 @@ describe('hud', () => {
     g.confirmJoker();
     expect(g.s.jokers.length).toBe(before + 1);
     expect(g.s.jokers[g.s.jokers.length - 1]).toBe('scan');
-    expect(g.jSel).toEqual({ kind: 'hand', i: g.s.jokers.length - 1 });
-    g.closeJokers();
     expect(g.jOpen).toBe(false);
+    expect(g.jSel).toBeNull();
+    expect(Date.now() - g.jokerTook).toBeLessThan(1000);
   });
 
   it('the dock line shows the hint when idle and the action while busy', () => {
     deployed();
     expect(g.doing()).toMatchObject({ idle: true, icon: '👆' });
-    expect(g.doing().label).toMatch(/stand out/);
+    expect(g.doing().label).toMatch(/your photo/);
     g.s.runner.queue.push({ kind: 'walk', to: g.s.runner.pos } as never);
     expect(g.doing()).toMatchObject({ idle: false, icon: '👣', label: 'Walking', stoppable: true });
   });
@@ -330,7 +394,10 @@ describe('jokers', () => {
     expect(g.s.t < g.s.revealUntil).toBe(true); // hunters still shown
   });
 
-  it('🏠 every run starts with a safehouse; it walks you there and you sleep like on a couch', () => {
+  it('🏠 the Safehouse key perk starts you with a safehouse; it walks you there and you sleep like on a couch', () => {
+    expect(g.meta.perks).toContain('safehouse');
+    expect(g.meta.loadout).not.toContain('safehouse'); // not on by default
+    g.meta.loadout = ['safehouse', 'burner'];
     deployed();
     expect(g.s.jokers[0]).toBe('safehouse');
     clk.advance(CINE.ms + 300, g);
@@ -340,6 +407,13 @@ describe('jokers', () => {
     g.openJokers(); g.selectJoker('hand', 0); g.confirmJoker();
     expect(g.s.escort?.npc).toBeNull();
     expect(g.doing().icon).toBe('🏠');
+    // First it pauses and pulls back to show where the safehouse is; Continue resumes.
+    clk.advance(50, g);
+    expect(g.overview?.kind).toBe('bed');
+    const t0 = g.s.t;
+    clk.advance(1500, g);
+    expect(g.s.t).toBe(t0);
+    g.endOverview();
     let slept: unknown = null;
     for (let i = 0; i < 2000 && !slept; i++) { clk.advance(100, g); if (g.s.runner.sleep) slept = { q: g.s.runner.sleep.quality, stay: g.s.stay }; }
     expect(slept).toMatchObject({ q: 'couch', stay: { npc: null } });
@@ -390,7 +464,7 @@ describe('endings', () => {
       expect(g.screen).toBe('brief');
       expect(g.started).toBe(false);
       expect(g.runSeed).not.toBe(seed);
-      expect(g.s.t).toBe(START);
+      expect(g.s.t).toBe(g.setup.startAt); // a fresh run, at a random time of day after the first (decision 109)
     });
   }
 });
@@ -421,3 +495,109 @@ describe('canvas effects', () => {
 const CITYW = (x: Game) => grid(x.s).CW;
 function newGameMeta() { return JSON.parse(JSON.stringify(new Game(memStore(), clk).meta)); }
 void newSim;
+
+describe('camera pull-backs (playtest feedback: no jumping)', () => {
+  /** Largest frame-to-frame move of the camera centre (in cells) and zoom (ratio) over `ms`. */
+  const smoothness = (ms: number) => {
+    let prev = { x: g.view.cam.x, y: g.view.cam.y, tw: g.view.tw }, jump = 0, zoom = 1;
+    const end = clk.t + ms;
+    while (clk.t < end) {
+      clk.advance(1000 / 60, g);
+      const c = { x: g.view.cam.x, y: g.view.cam.y, tw: g.view.tw };
+      jump = Math.max(jump, Math.hypot(c.x - prev.x, c.y - prev.y));
+      zoom = Math.max(zoom, c.tw / prev.tw, prev.tw / c.tw);
+      prev = c;
+    }
+    return { jump, zoom };
+  };
+  const settle = () => { deployed(); g.s.hunters = []; clk.advance(3000, g); if (g.tip) g.dismissTip(); clk.advance(500, g); };
+
+  it('setting off for another district pulls back from where the camera is, not from the arrival spot', () => {
+    settle();
+    const s = g.s, other = s.d === 0 ? 1 : 0;
+    // Take the subway from right here (set off inside the sim's own tick, as in play).
+    queue(s, { kind: 'spot', at: { ...s.runner.pos }, spot: 'subway', verb: 'go', dest: other });
+    const r = smoothness(1500);
+    expect(g.departFx).not.toBeNull();
+    expect(r.jump).toBeLessThan(1.5);
+    expect(r.zoom).toBeLessThan(1.15);
+  });
+
+  it('the couch / safehouse pull-back starts from the current view', () => {
+    settle();
+    const s = g.s;
+    s.escort = { npc: null, at: grid(s).nearestWalkable({ x: s.runner.pos.x + 20, y: s.runner.pos.y + 10 }), since: s.t };
+    const r = smoothness(1200);
+    expect(g.overview).not.toBeNull();
+    expect(r.jump).toBeLessThan(1.5);
+    expect(r.zoom).toBeLessThan(1.15);
+  });
+});
+
+describe('settings, thumb sticks and controllers (decision 116)', () => {
+  type B = import('../src/game/game').PadBtn;
+  let pad: { x: number; y: number; down: Set<B>; name: string | null };
+  const press = (...b: B[]) => { pad.down = new Set(b); clk.advance(20, g); pad.down = new Set(); clk.advance(20, g); };
+  beforeEach(() => { pad = { x: 0, y: 0, down: new Set(), name: 'Xbox Wireless Controller' }; g.padSource = () => pad; });
+
+  it('controls default to tap, the choice is saved, and settings pause the run', () => {
+    expect(g.settings.controls).toBe('tap');
+    deployed(); clk.advance(3000, g);
+    g.setControls('thumbs');
+    expect(JSON.parse(store.m.get('survive.settings')!)).toEqual({ controls: 'thumbs' });
+    expect(new Game(store, clk).settings.controls).toBe('thumbs');
+    g.openSettings();
+    const t0 = g.s.t; clk.advance(1000, g);
+    expect(g.s.t).toBe(t0);
+    expect(g.shownSpeed()).toBe(0);
+    expect(g.back()).toBe(true);
+    expect(g.settingsOpen).toBe(false);
+  });
+
+  it('steering walks toward the stick and stops on release', () => {
+    deployed(); clk.advance(3000, g);
+    const from = { ...g.s.runner.pos };
+    for (let i = 0; i < 40; i++) { g.steer(1, 0); clk.advance(50, g); }
+    expect(Math.hypot(g.s.runner.pos.x - from.x, g.s.runner.pos.y - from.y)).toBeGreaterThan(1);
+    g.steer(0, 0);
+    expect(g.s.runner.queue.length).toBe(0);
+  });
+
+  it('on covers and overlays the controller drives the focus ring: direction moves it, Ⓐ down/up press or hold it, Ⓑ backs out', () => {
+    const calls: string[] = [];
+    g.focusNav = { active: () => true, move: (d) => calls.push(`move:${d}`), down: () => { calls.push('down'); g.enter(); }, up: () => calls.push('up'), show: () => calls.push('show'), sync: () => {} };
+    press('right');
+    expect(calls).toContain('move:right');
+    press('a');
+    expect(calls.filter((c) => c === 'down' || c === 'up')).toEqual(['down', 'up']);
+    expect(g.screen).toBe('intro');
+    press('b');
+    expect(g.screen).not.toBe('intro');
+    expect(g.padName).toBe('Xbox Wireless Controller');
+    expect(calls).toContain('show');
+  });
+
+  it('in a run: Ⓐ acts on the nearest thing, the d-pad moves the highlight, Ⓑ closes; Ⓧ jokers, Ⓨ map, View settings', () => {
+    deployed(); clk.advance(3000, g);
+    g.skipTips(); g.tip = null;
+    g.focusNav = { active: () => true, move: () => {}, down: () => {}, up: () => {}, show: () => {}, sync: () => {} };
+    const n = g.s.npcs.find(Boolean)!;
+    g.s.runner.pos = { ...grid(g.s).nearestWalkable({ x: n.pos.x + 1, y: n.pos.y }) };
+    clk.advance(50, g);
+    expect(g.actTarget()).not.toBeNull();
+    press('a');
+    expect(g.curMenu()).not.toBeNull();
+    expect(g.padUsed).toBe(true);
+    const items = g.curMenu()!.items.length;
+    press('right');
+    expect(g.menuSel).toBe(Math.min(1, items - 1));
+    press('b');
+    expect(g.curMenu()).toBeNull();
+    press('y'); expect(g.mapOpen).toBe(true);
+    press('b'); expect(g.mapOpen).toBe(false);
+    press('x'); expect(g.jOpen).toBe(true);
+    press('b'); expect(g.jOpen).toBe(false);
+    press('select'); expect(g.settingsOpen).toBe(true);
+    press('b'); expect(g.settingsOpen).toBe(false);
+  });
+});

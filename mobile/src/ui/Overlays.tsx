@@ -3,10 +3,11 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 import { CITY, ROADS } from '../../../src/survival/city';
-import { CLUES, JOKER_INFO, TRAVEL_MIN, clock, cluesIn, huntersHere } from '../../../src/survival/sim';
+import { CLUES, JOKER_INFO, TRAVEL_MIN, clock, cluesIn, huntersHere, jokerWait } from '../../../src/survival/sim';
 import * as sfx from '../../../src/survival/audio';
 import { JOKER_SHORT } from '../game/game';
 import { useGame, useGameObj } from './useGame';
+import { FocusLevel, Press } from './focus';
 import { C, cta, ctaText, font, grad, mono, panel, sans } from './theme';
 import { fadeIn, slideIn } from './anim';
 import { CityArt, mapCentre, planAt, planSize } from './CityPlan';
@@ -32,8 +33,8 @@ export function Toasts({ top, bottom }: { top: number; bottom: number }) {
 function SheetBackdrop({ onClose, children, maxWidth }: { onClose: () => void; children: React.ReactNode; maxWidth: number }) {
   return (
     <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(6,6,16,.72)', justifyContent: 'flex-end', alignItems: 'center', padding: 10 }, fadeIn(200)]}>
-      <Pressable accessibilityLabel="Close" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} onPress={onClose} />
-      <View style={{ width: '100%', maxWidth }}>{children}</View>
+      <Press noFocus accessibilityLabel="Close" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} onPress={onClose} />
+      <FocusLevel.Provider value={2}><View style={{ width: '100%', maxWidth }}>{children}</View></FocusLevel.Provider>
     </Animated.View>
   );
 }
@@ -47,35 +48,36 @@ const Head = ({ title, sub, right }: { title: string; sub?: string; right?: Reac
   </View>
 );
 const RoundX = ({ onPress, label = 'Close' }: { onPress: () => void; label?: string }) => (
-  <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={6} style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: '#ffffff1a', alignItems: 'center', justifyContent: 'center' }}>
+  <Press accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={6} style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: '#ffffff1a', alignItems: 'center', justifyContent: 'center' }}>
     <Text style={font(15)}>✕</Text>
-  </Pressable>
+  </Press>
 );
 
 /** Joker overlay (decision 71): pauses the game and lays out your hand; tap a card to read it, confirm to play. */
 export function Jokers({ maxWidth }: { maxWidth: number }) {
   const g = useGameObj();
-  const j = useGame((x) => x.jOpen ? { hand: x.s.jokers, draft: x.s.draft, size: x.handInfo().size, sel: x.jSel } : null);
+  const j = useGame((x) => x.jOpen ? { hand: x.s.jokers, draft: x.s.draft, size: x.handInfo().size, sel: x.jSel, burner: x.s.perks.includes('burner'), wait: x.s.jokers.map((k) => jokerWait(x.s, k)) } : null);
   if (!j) return null;
   const sel = j.sel && (j.sel.kind === 'draft' ? j.draft?.[j.sel.i] : j.hand[j.sel.i]);
   const info = sel ? JOKER_INFO[sel] : null;
   const card = (k: (typeof j.hand)[number], kind: 'hand' | 'draft', i: number) => {
-    const on = j.sel?.kind === kind && j.sel.i === i, inf = JOKER_INFO[k];
+    const on = j.sel?.kind === kind && j.sel.i === i, inf = JOKER_INFO[k], wait = kind === 'hand' ? j.wait[i] : 0;
     return (
-      <Pressable key={`${kind}${i}`} accessibilityRole="button" accessibilityLabel={inf.name} accessibilityState={{ selected: on }} onPress={() => g.selectJoker(kind, i)}
+      <Press key={`${kind}${i}`} accessibilityRole="button" accessibilityLabel={inf.name} accessibilityState={{ selected: on }} onPress={() => g.selectJoker(kind, i)} autoFocus={on} onFocusPad={() => g.selectJoker(kind, i)} padPress={() => { if (!wait) { g.selectJoker(kind, i); g.confirmJoker(); } }}
         style={[{ flex: 1, alignItems: 'center', gap: 4, paddingTop: 12, paddingBottom: 10, paddingHorizontal: 6, borderRadius: 16, minHeight: 112, transitionProperty: 'transform', transitionDuration: 150 } as never,
           on ? [grad('linear-gradient(180deg, #4a3a7a, #2e2354)'), { transform: [{ translateY: -4 }], boxShadow: 'inset 0 0 0 2px #ffcf33, 0 10px 24px #ffcf3333' }]
             : [grad('linear-gradient(180deg, #33285a, #241c42)'), { boxShadow: 'inset 0 0 0 1.5px #a77bff55, 0 6px 14px #0006' }]]}>
         <View style={[{ width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' }, grad('radial-gradient(circle at 35% 30%, #ffffff40, #ffffff10)')]}><Text style={{ fontSize: 22 }}>{inf.icon}</Text></View>
         <Text style={font(11.5, '800', { textAlign: 'center', lineHeight: 13 })}>{inf.name}</Text>
         <Text style={font(10, '400', { textAlign: 'center', color: '#cbbdf5', lineHeight: 12 })}>{JOKER_SHORT[k]}</Text>
-      </Pressable>
+        {wait ? <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: 16, backgroundColor: '#0b0716cc', alignItems: 'center', justifyContent: 'center' }}><Text style={font(12, '800', { color: C.gold })}>🔋 {fmtWait(wait)}</Text></View> : null}
+      </Press>
     );
   };
   const empty = Array.from({ length: Math.max(0, j.size - j.hand.length) }, (_, i) => (
     <View key={`e${i}`} style={{ flex: 1, alignItems: 'center', gap: 4, paddingTop: 12, paddingBottom: 10, paddingHorizontal: 6, borderRadius: 16, minHeight: 112, boxShadow: 'inset 0 0 0 1.5px #ffffff1a' }}>
       <View style={{ width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: '#ffffff0a' }}><Text style={{ fontSize: 22, color: '#ffffff40' }}>＋</Text></View>
-      <Text style={font(10, '400', { color: C.muted, textAlign: 'center' })}>Find a 🧩 clue to draft one</Text>
+      <Text style={font(10, '400', { color: C.muted, textAlign: 'center' })}>Recover a 💾 shard to draft one</Text>
     </View>
   ));
   const rows = (items: React.ReactNode[]) => {
@@ -85,7 +87,8 @@ export function Jokers({ maxWidth }: { maxWidth: number }) {
   };
   return (
     <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, justifyContent: 'flex-end', alignItems: 'center', padding: 10 }, grad('radial-gradient(120% 70% at 50% 100%, rgba(60,30,120,.55), rgba(4,6,14,.75))'), fadeIn(200)]}>
-      <Pressable accessibilityLabel="Close jokers" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} onPress={() => g.closeJokers()} />
+      <Press noFocus accessibilityLabel="Close jokers" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} onPress={() => g.closeJokers()} />
+      <FocusLevel.Provider value={2}>
       <View style={[panel, { width: '100%', maxWidth, padding: 14, gap: 10 }]}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
           <View><Text style={font(18, '900')}>🃏 Jokers</Text><Text style={font(11, '700', { color: C.gold, letterSpacing: 0.5 })}>⏸ Game paused</Text></View>
@@ -98,23 +101,29 @@ export function Jokers({ maxWidth }: { maxWidth: number }) {
           <>
             <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center', backgroundColor: '#ffffff0d', borderRadius: 14, paddingVertical: 10, paddingHorizontal: 12 }}>
               <Text style={{ fontSize: 30 }}>{info.icon}</Text>
-              <View style={{ flex: 1 }}><Text style={font(14, '700')}>{info.name}</Text><Text style={font(12.5, '400', { color: '#dcd3f7', marginTop: 3, lineHeight: 17 })}>{info.text} One use.</Text></View>
+              <View style={{ flex: 1 }}><Text style={font(14, '700')}>{info.name}</Text><Text style={font(12.5, '400', { color: '#dcd3f7', marginTop: 3, lineHeight: 17 })}>{info.text} {j.burner ? 'Recharges 6h after you play it.' : 'One use.'}</Text></View>
             </View>
-            <Pressable accessibilityRole="button" onPress={() => g.confirmJoker()} style={({ pressed }) => [cta, grad('linear-gradient(180deg, #ffd85a, #f0a500)'), { boxShadow: '0 8px 24px #ffbf2e55' }, pressed && { transform: [{ translateY: 1 }] }]}>
+            {j.sel!.kind === 'hand' && j.wait[j.sel!.i] ? (
+              <View style={[cta, { backgroundImage: 'none', backgroundColor: '#2a3148', boxShadow: 'none' } as never]}><Text style={[ctaText, { color: '#8792b0' }]}>Recharging · ready in {fmtWait(j.wait[j.sel!.i])}</Text></View>
+            ) : (
+            <Press accessibilityRole="button" onPress={() => g.confirmJoker()} style={({ pressed }) => [cta, grad('linear-gradient(180deg, #ffd85a, #f0a500)'), { boxShadow: '0 8px 24px #ffbf2e55' }, pressed && { transform: [{ translateY: 1 }] }]}>
               <Text style={[ctaText, { color: '#3a2400' }]}>{j.sel!.kind === 'draft' ? `Take ${info.name}` : `Play ${info.name}`}</Text>
-            </Pressable>
+            </Press>
+            )}
           </>
         ) : <Text style={font(12, '400', { color: C.muted, textAlign: 'center' })}>Tap a card to read what it does.</Text>}
       </View>
+      </FocusLevel.Provider>
     </Animated.View>
   );
 }
+const fmtWait = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` : `${m}m`);
 const H4 = ({ children }: { children: React.ReactNode }) => <Text style={font(10.5, '800', { letterSpacing: 1.2, textTransform: 'uppercase', color: C.muted, marginTop: 4 })}>{children}</Text>;
 
 /** The event log; music and sound toggles live here during a run (decision 89). */
 export function Log({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: number }) {
   const g = useGameObj();
-  const l = useGame((x) => x.logOpen ? { rows: x.s.toasts.slice().reverse().map((t) => ({ time: clock(t.t).split(' · ')[1], text: t.text })), mus: sfx.musicOn, snd: sfx.soundOn } : null);
+  const l = useGame((x) => x.logOpen ? { rows: x.s.toasts.slice().reverse().map((t) => ({ time: clock(t.t).split(' · ')[1], text: t.text || `💬 “${t.say}”` })), mus: sfx.musicOn, snd: sfx.soundOn } : null);
   if (!l) return null;
   return (
     <SheetBackdrop onClose={() => g.closeLog()} maxWidth={maxWidth}>
@@ -123,6 +132,7 @@ export function Log({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: numb
           <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
             <SndBtn label={l.mus ? 'Music on' : 'Music off'} on={l.mus} onPress={() => g.toggleMusic()}>{l.mus ? '🎵' : '🎵̸'}</SndBtn>
             <SndBtn label={l.snd ? 'Sound on' : 'Sound off'} on onPress={() => g.toggleSound()}>{l.snd ? '🔊' : '🔇'}</SndBtn>
+            <SndBtn label="Settings" on onPress={() => { g.closeLog(); g.openSettings(); }}>⚙️</SndBtn>
             <RoundX onPress={() => g.closeLog()} />
           </View>} />
         <ScrollView style={{ paddingHorizontal: 14 }} contentContainerStyle={{ paddingTop: 4, paddingBottom: 14 }}>
@@ -138,9 +148,9 @@ export function Log({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: numb
   );
 }
 const SndBtn = ({ children, onPress, on, label }: { children: string; onPress: () => void; on: boolean; label: string }) => (
-  <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: 'rgba(255,255,255,.08)', alignItems: 'center', justifyContent: 'center', opacity: on ? 1 : 0.45 }}>
+  <Press accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: 'rgba(255,255,255,.08)', alignItems: 'center', justifyContent: 'center', opacity: on ? 1 : 0.45 }}>
     <Text style={{ fontSize: 16 }}>{children}</Text>
-  </Pressable>
+  </Press>
 );
 
 /** The city map: roads, metro, rumoured clues, the exit; during a trip a dot glides along the road. */
@@ -148,7 +158,7 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
   const g = useGameObj();
   const m = useGame((x) => {
     const s = x.s, tr = s.travel;
-    if (!(x.mapOpen || tr)) return null;
+    if (!(x.mapOpen || tr) || x.departFx) return null;
     const f = tr ? Math.min(1, Math.max(0, (s.t - tr.depart) / (tr.arrive - tr.depart))) : 0;
     return {
       d: s.d, you: { x: Math.round(s.runner.pos.x / CITY[s.d].grid.W * 200) / 200, y: Math.round(s.runner.pos.y / CITY[s.d].grid.H * 200) / 200 }, tr: tr ? { mode: tr.mode, from: tr.from, to: tr.to, f: Math.round(f * 400) / 400, eta: Math.max(0, Math.ceil(tr.arrive - s.t)) } : null,
@@ -156,7 +166,7 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
     };
   });
   if (!m) return null;
-  const W = 340, H = 440, P = (id: number) => mapCentre(id, W, H);
+  const W = 340, H = 500, P = (id: number) => mapCentre(id, W, H);
   const metroIds = CITY.filter((c) => c.hasSubway).map((c) => c.id);
   const station = (id: number) => { const s = CITY[id].grid.cells('S')[0], o = planAt(id, W, H); return s ? { x: o.x + (s.x + 0.5) * 4, y: o.y + (s.y + 0.5) * 4 } : P(id); };
   const metro = metroIds.map((id, i) => `${i ? 'L' : 'M'}${station(id).x},${station(id).y}`).join(' ');
@@ -180,7 +190,7 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
                     <SvgText fontFamily={sans} x={-38} y={4} fontSize={12} textAnchor="middle">{c.icon}</SvgText>
                     <SvgText fontFamily={sans} x={6} y={3.5} fontSize={11.5} fontWeight="800" fill="#f1ecff" textAnchor="middle">{c.name}</SvgText>
                   </G>
-                  {c.rum ? <G transform={`translate(${planSize(c.id).w / 2 - 2},${-planSize(c.id).h / 2 + 2})`}><Circle r={12} fill="#ffd646" stroke="#1c1630" strokeWidth={2} /><SvgText fontFamily={sans} y={4.5} fontSize={12} textAnchor="middle">🧩</SvgText></G> : null}
+                  {c.rum ? <G transform={`translate(${planSize(c.id).w / 2 - 2},${-planSize(c.id).h / 2 + 2})`}><Circle r={12} fill="#2ee6ff" stroke="#1c1630" strokeWidth={2} /><SvgText fontFamily={sans} y={4.5} fontSize={12} textAnchor="middle">💾</SvgText></G> : null}
                   {c.exit ? <G transform={`translate(${-planSize(c.id).w / 2 + 2},${-planSize(c.id).h / 2 + 2})`}><Circle r={12} fill={C.green} stroke="#1c1630" strokeWidth={2} /><SvgText fontFamily={sans} y={4.5} fontSize={12} textAnchor="middle">🚪</SvgText></G> : null}
                   {here ? <MapDot cx={(m.you.x - 0.5) * planSize(c.id).w} cy={(m.you.y - 0.5) * planSize(c.id).h} r={6} /> : null}
                 </G>
@@ -193,7 +203,7 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
           <Legend swatch="#3a3263">Road: walk {TRAVEL_MIN.walk} min</Legend>
           <Legend swatch="#6f8cff" dashed>Metro: fare-dodge {TRAVEL_MIN.subway} min</Legend>
           <Text style={font(11, '400', { color: '#b8acdf' })}>🚗 Ask locals for a lift · 🚚 vans go anywhere</Text>
-          <Text style={font(11, '400', { color: '#b8acdf' })}>🧩 rumoured clue · 🚪 exit</Text>
+          <Text style={font(11, '400', { color: '#b8acdf' })}>💾 shard signal · 🚪 backdoor</Text>
         </View>
       </View>
     </SheetBackdrop>
@@ -221,23 +231,35 @@ export function Overview({ maxWidth, bottom }: { maxWidth: number; bottom: numbe
   const g = useGameObj();
   const o = useGame((x) => {
     if (!x.overview || x.overview.phase === 'in') return null;
-    const hs = huntersHere(x.s);
-    return { n: hs.length, chasing: hs.filter((h) => h.mode === 'chase').length, searching: hs.filter((h) => h.mode === 'investigate').length, place: `${CITY[x.s.d].icon} ${CITY[x.s.d].name}` };
+    const s = x.s, e = s.escort;
+    if (x.overview.kind === 'bed' && e) {
+      const blocks = Math.max(1, Math.round((Math.abs(e.at.x - s.runner.pos.x) + Math.abs(e.at.y - s.runner.pos.y)) / 24));
+      const host = e.npc === null ? null : s.npcs[e.npc];
+      if (e.lift !== undefined) return { kicker: '🚗 A LIFT · GAME PAUSED', title: `${host?.name ?? 'Their'}'s car, ${blocks} block${blocks === 1 ? '' : 's'} away`, sub: `Walk to the car together, then they drive you to ${CITY[e.lift].icon} ${CITY[e.lift].name}. Spotted on the way, the lift is off.` };
+      return e.npc === null
+        ? { kicker: '🏠 SAFEHOUSE · GAME PAUSED', title: `${blocks} block${blocks === 1 ? '' : 's'} from here`, sub: "Get there unseen and it's yours till morning. Spotted on the way, it's burned." }
+        : { kicker: '🛋️ A COUCH FOR THE NIGHT · GAME PAUSED', title: `${host?.name ?? 'Their'}'s place, ${blocks} block${blocks === 1 ? '' : 's'} away`, sub: 'Walk with them. If a hunter spots you on the way, the offer is off.' };
+    }
+    const hs = huntersHere(s);
+    const chasing = hs.filter((h) => h.mode === 'chase').length, searching = hs.filter((h) => h.mode === 'investigate').length;
+    return {
+      kicker: '📡 RADIOS TAPPED · GAME PAUSED', title: `${hs.length} hunter${hs.length === 1 ? '' : 's'} in ${CITY[s.d].icon} ${CITY[s.d].name}`,
+      sub: [chasing ? `${chasing} chasing you` : '', searching ? `${searching} searching` : '', `tracked for ${Math.max(0, Math.round(s.revealUntil - s.t))} min`].filter(Boolean).join(' · '),
+    };
   });
   if (!o) return null;
-  const sub = [o.chasing ? `${o.chasing} chasing you` : '', o.searching ? `${o.searching} searching` : '', 'still on screen for 60 min'].filter(Boolean).join(' · ');
   return (
     <Animated.View style={[{ position: 'absolute', left: 0, right: 0, bottom: bottom + 10, alignItems: 'center', paddingHorizontal: 10 }, slideIn]}
       onLayout={(e) => { g.overviewCard = e.nativeEvent.layout.height + bottom + 20; }}>
       <View style={[panel, { width: '100%', maxWidth, padding: 14, gap: 10 }]}>
         <View>
-          <Text style={font(11, '800', { color: C.gold, letterSpacing: 0.5 })}>📡 RADIOS TAPPED · GAME PAUSED</Text>
-          <Text style={font(20, '900')}>{`${o.n} hunter${o.n === 1 ? '' : 's'} in ${o.place}`}</Text>
-          <Text style={font(12, '500', { color: C.muted })}>{sub}</Text>
+          <Text style={font(11, '800', { color: C.gold, letterSpacing: 0.5 })}>{o.kicker}</Text>
+          <Text style={font(20, '900')}>{o.title}</Text>
+          <Text style={font(12, '500', { color: C.muted })}>{o.sub}</Text>
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Continue" onPress={() => g.endOverview()} style={[cta, { minHeight: 52 }]}>
+        <Press accessibilityRole="button" accessibilityLabel="Continue" onPress={() => g.endOverview()} autoFocus level={2} style={[cta, { minHeight: 52 }]}>
           <Text style={ctaText}>Continue ▶</Text>
-        </Pressable>
+        </Press>
       </View>
     </Animated.View>
   );

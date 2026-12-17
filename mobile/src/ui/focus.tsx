@@ -1,0 +1,135 @@
+// Controller focus (decision 118): every button a controller can reach shows a gold ring before Ⓐ presses it.
+// Buttons register through `Press` (a Pressable) or `useFocusable`; overlays raise the layer, and only the top
+// layer's buttons take focus. The stick or d-pad moves the ring to the nearest button in that direction.
+import { createContext, useContext, useEffect, useId, useRef, useSyncExternalStore } from 'react';
+import { Platform, Pressable, PressableProps, PressableStateCallbackType, StyleProp, View, ViewStyle } from 'react-native';
+
+export type Dir = 'up' | 'down' | 'left' | 'right';
+type Item = { id: string; level: number; seq: number; auto: boolean; node: () => unknown; press: () => void; hold?: { down: () => void; up: () => void }; onFocus?: () => void };
+type Rect = { x: number; y: number; w: number; h: number };
+
+/** Layers: 1 cover screens and in-run cards, 2 overlays (jokers, map, log, overview), 3 settings. */
+export const FocusLevel = createContext(1);
+
+class FocusNav {
+  items = new Map<string, Item>();
+  cur: string | null = null;
+  /** The ring shows only after a controller or keyboard was used. */
+  visible = false;
+  private seq = 0;
+  private subs = new Set<() => void>();
+  private held: Item | null = null;
+  subscribe = (f: () => void) => { this.subs.add(f); return () => { this.subs.delete(f); }; };
+  private emit() { for (const f of this.subs) f(); }
+  add(it: Omit<Item, 'seq'>) { this.items.set(it.id, { ...it, seq: this.seq++ }); }
+  remove(id: string) { this.items.delete(id); if (this.cur === id) { this.cur = null; this.emit(); } }
+  update(id: string, patch: Partial<Item>) { const it = this.items.get(id); if (it) Object.assign(it, patch); }
+  private top() {
+    let lv = -1;
+    for (const it of this.items.values()) lv = Math.max(lv, it.level);
+    return [...this.items.values()].filter((it) => it.level === lv).sort((a, b) => a.seq - b.seq);
+  }
+  active() { return this.items.size > 0; }
+  /** Puts the ring on a button of the top layer if it isn't on one: the one marked autoFocus, else the first. */
+  ensure() {
+    const top = this.top();
+    if (!top.length) return null;
+    let it = top.find((x) => x.id === this.cur);
+    if (!it) { it = top.find((x) => x.auto) ?? top[0]; this.focus(it); }
+    return it;
+  }
+  private focus(it: Item) {
+    if (this.cur === it.id) return;
+    this.cur = it.id;
+    it.onFocus?.();
+    this.reveal(it);
+    this.emit();
+  }
+  show() { if (!this.visible) { this.visible = true; this.ensure(); this.emit(); } }
+  /** Keeps the ring on the top layer (an overlay opened or closed). */
+  sync() { if (this.visible) this.ensure(); }
+  hide() { if (this.visible) { this.visible = false; this.emit(); } }
+  async move(dir: Dir) {
+    if (!this.visible) { this.show(); return; }
+    const from = this.ensure();
+    if (!from) return;
+    const top = this.top();
+    const rects = await Promise.all(top.map((it) => measure(it.node())));
+    const a = rects[top.indexOf(from)];
+    if (!a) return;
+    const ax = a.x + a.w / 2, ay = a.y + a.h / 2;
+    let best: Item | null = null, bestScore = Infinity;
+    top.forEach((it, i) => {
+      const b = rects[i];
+      if (!b || it === from || b.w === 0) return;
+      const bx = b.x + b.w / 2, by = b.y + b.h / 2;
+      const dx = bx - ax, dy = by - ay;
+      // In the direction asked, beyond the current button's edge; the closest along it, then the best aligned.
+      const along = dir === 'right' ? b.x + b.w / 2 - (a.x + a.w) : dir === 'left' ? a.x - (b.x + b.w / 2) : dir === 'down' ? b.y + b.h / 2 - (a.y + a.h) : a.y - (b.y + b.h / 2);
+      const main = dir === 'left' || dir === 'right' ? dx * (dir === 'right' ? 1 : -1) : dy * (dir === 'down' ? 1 : -1);
+      if (main <= 2 || along < -Math.min(a.w, a.h) / 2) return;
+      const side = dir === 'left' || dir === 'right' ? Math.abs(dy) : Math.abs(dx);
+      const score = main + side * 2.2;
+      if (score < bestScore) { bestScore = score; best = it; }
+    });
+    if (best) this.focus(best);
+  }
+  /** Ⓐ down: a hold button starts filling; any other button is pressed. */
+  down() {
+    if (!this.visible) { this.show(); return; }
+    const it = this.ensure();
+    if (!it) return;
+    if (it.hold) { this.held = it; it.hold.down(); } else it.press();
+  }
+  /** Ⓐ up: a hold button let go early cancels. */
+  up() { if (this.held) { this.held.hold?.up(); this.held = null; } }
+  private reveal(it: Item) {
+    if (Platform.OS !== 'web') return;
+    const el = it.node() as HTMLElement | null;
+    el?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }
+}
+function measure(node: unknown): Promise<Rect | null> {
+  return new Promise((res) => {
+    const n = node as { measureInWindow?: (f: (x: number, y: number, w: number, h: number) => void) => void; getBoundingClientRect?: () => DOMRect } | null;
+    if (!n) return res(null);
+    if (Platform.OS === 'web' && n.getBoundingClientRect) { const r = n.getBoundingClientRect(); return res({ x: r.left, y: r.top, w: r.width, h: r.height }); }
+    if (n.measureInWindow) n.measureInWindow((x, y, w, h) => res({ x, y, w, h }));
+    else res(null);
+  });
+}
+export const nav = new FocusNav();
+
+/** Registers a focusable thing; returns its ref and whether the ring is on it. */
+export function useFocusable(opts: { press: () => void; hold?: { down: () => void; up: () => void }; autoFocus?: boolean; onFocus?: () => void; disabled?: boolean; level?: number }) {
+  const id = useId();
+  const ctx = useContext(FocusLevel);
+  const ref = useRef<unknown>(null);
+  const latest = useRef(opts);
+  latest.current = opts;
+  const level = opts.level ?? ctx;
+  const off = !!opts.disabled;
+  useEffect(() => {
+    if (off) return;
+    nav.add({ id, level, auto: !!latest.current.autoFocus, node: () => ref.current, press: () => latest.current.press(), hold: latest.current.hold ? { down: () => latest.current.hold!.down(), up: () => latest.current.hold!.up() } : undefined, onFocus: () => latest.current.onFocus?.() });
+    return () => nav.remove(id);
+  }, [id, level, off]);
+  const focused = useSyncExternalStore(nav.subscribe, () => nav.visible && nav.cur === id, () => false);
+  return { ref, focused };
+}
+
+/** The ring: a gold outline that follows the button's corners, plus a soft glow. */
+export const RING: ViewStyle = { outlineWidth: 3, outlineColor: '#ffd646', outlineStyle: 'solid', outlineOffset: 2, boxShadow: '0 0 18px #ffd64688' } as ViewStyle;
+
+type PressProps = PressableProps & { autoFocus?: boolean; onFocusPad?: () => void; padPress?: () => void; noFocus?: boolean; noRing?: boolean; level?: number };
+/** A Pressable a controller can reach: shows the ring when focused, Ⓐ presses it (or runs `padPress`). */
+export function Press({ autoFocus, onFocusPad, padPress, noFocus, noRing, level, style, onPress, disabled, ...rest }: PressProps) {
+  const { ref, focused } = useFocusable({ press: () => (padPress ? padPress() : onPress?.({} as never)), autoFocus, onFocus: onFocusPad, disabled: noFocus || !!disabled, level });
+  const st = (s: PressableStateCallbackType): StyleProp<ViewStyle> => [typeof style === 'function' ? style(s) : style, focused && !noRing && RING];
+  return <Pressable ref={ref as never} {...rest} disabled={disabled} onPress={onPress} style={st} />;
+}
+
+/** Wraps a non-pressable (a hold button) so it gets the ring. */
+export function FocusRing({ focused, children, radius = 14 }: { focused: boolean; children: React.ReactNode; radius?: number }) {
+  return <View style={[{ borderRadius: radius }, focused && RING]}>{children}</View>;
+}

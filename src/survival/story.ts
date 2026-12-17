@@ -1,20 +1,31 @@
 // Intro slideshow and the end-of-run debrief (decision 66).
 import { CITY } from './city';
 import * as sfx from './audio';
-import { CLUES, CatchScene, LogEntry, SURVIVE_DAYS, SimState, clock, dayOf, hour } from './sim';
+import { CLUES, CatchScene, EXIT_AT, LogEntry, SURVIVE_DAYS, SimState, clock, dayOf, hour } from './sim';
 
 export const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const HACKER = '#d42bb8';
 
 // ---------- intro: five illustrated panels with typed captions ----------
 export type Slide = { tag: string; text: string; art: string };
-const person = (x: number, y: number, s = 1, col = HACKER, back = false) => `
-  <g transform="translate(${x} ${y}) scale(${s})">
-    <ellipse cx="0" cy="40" rx="16" ry="4" fill="#000" opacity=".35"/>
-    <path d="M-13 38 L-11 8 Q0 -2 11 8 L13 38 Z" fill="${col}"/>
-    <circle cx="0" cy="-4" r="9" fill="${back ? '#9a1f86' : '#e9b48f'}"/>
-    <path d="M-11 -2 Q-12 -17 0 -17 Q12 -17 11 -2 Q8 -11 0 -11 Q-8 -11 -11 -2 Z" fill="${col}" opacity=".9"/>
+const shade = (hex: string, k: number) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
+/** A person drawn like the in-game figure (render.ts), so the intro's hacker is the one you play: hood up, visor, dark legs. */
+const person = (x: number, y: number, s = 1, col = HACKER, back = false) => {
+  const hacker = col === HACKER, hood = shade(HACKER, 0.8);
+  const head = back && hacker ? `<circle cx="0" cy="-21.8" r="3.9" fill="${hood}"/>`
+    : `<circle cx="0" cy="-21.5" r="3.3" fill="#e9b48f"/>` + (hacker
+      ? `<path d="M-3.71 -20.6 A3.9 3.9 0 1 1 3.71 -20.6 Z" fill="${hood}"/><rect x="-0.5" y="-22.6" width="3.6" height="1.4" rx=".6" fill="#111"/>`
+      : `<path d="M-3.78 -22.07 A3.4 3.4 0 1 1 2.98 -22.07 Z" fill="#3a2a20"/>`);
+  return `
+  <g transform="translate(${x} ${y + 40}) scale(${s * 2.35})">
+    <ellipse cx="0" cy="0" rx="5.6" ry="1.6" fill="#000" opacity=".35"/>
+    <path d="M-1.2 -9 L-1.2 -1 M1.2 -9 L1.2 -1" stroke="#394050" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M-2.6 -16 L-3 -10 M2.6 -16 L3 -10" stroke="${shade(col, 0.75)}" stroke-width="1.8" stroke-linecap="round"/>
+    <rect x="-3.2" y="-18" width="6.4" height="9.5" rx="2.4" fill="${col}"/>
+    ${back ? '' : `<path d="M2.6 -16 L3 -10" stroke="${shade(col, 0.9)}" stroke-width="1.8" stroke-linecap="round"/>`}
+    ${head}
   </g>`;
+};
 export const SLIDES: Slide[] = [
   {
     tag: '23:47 · Corp tower, floor 31',
@@ -48,7 +59,7 @@ export const SLIDES: Slide[] = [
   },
   {
     tag: 'CAM 07 · Lobby',
-    text: 'But camera 7 saw you leave. By morning, your face is on every screen they own.',
+    text: 'Camera 7 saw you leave. By morning, your face is on every screen.',
     art: `
       <rect width="360" height="220" fill="#1c2420"/>
       <g filter="url(#grain)" opacity=".9">
@@ -66,7 +77,7 @@ export const SLIDES: Slide[] = [
   },
   {
     tag: 'Day 1 · 08:00',
-    text: 'Their hunters are out on every street. Four districts. Nowhere you can go home to.',
+    text: 'Hunters on every street. Nowhere to go home to.',
     art: `
       <rect width="360" height="220" fill="#0f1626"/>
       <g stroke="#2d3d63" stroke-width="5" stroke-linecap="round"><path d="M115 110 L209 40 L281 121 L151 185 Z M115 110 L281 121"/></g>
@@ -75,10 +86,10 @@ export const SLIDES: Slide[] = [
   },
   {
     tag: 'The plan',
-    text: `To find you, they'd need the key. You split it into ${CLUES} pieces and hid them across the city. Collect them, survive ${SURVIVE_DAYS} days, and get out.`,
+    text: `Recover ${CLUES} key shards. Survive ${SURVIVE_DAYS} days. The backdoor opens at ${EXIT_AT}.`,
     art: `
       <rect width="360" height="220" fill="#101a2c"/>
-      ${[0, 1, 2].map((i) => `<g class="pop" style="animation-delay:${0.2 + i * 0.35}s" transform="translate(${70 + i * 60} 90)"><rect x="-24" y="-24" width="48" height="48" rx="12" fill="#1f2c4a" stroke="#ffd24a" stroke-width="2"/><text y="9" text-anchor="middle" font-size="24">🧩</text></g>`).join('')}
+      ${[0, 1, 2].map((i) => `<g class="pop" style="animation-delay:${0.2 + i * 0.35}s" transform="translate(${70 + i * 60} 90)"><rect x="-24" y="-24" width="48" height="48" rx="12" fill="#0f2430" stroke="#2ee6ff" stroke-width="2"/><text y="9" text-anchor="middle" font-size="24">💾</text></g>`).join('')}
       <g class="pop" style="animation-delay:1.3s" transform="translate(268 90)"><rect x="-30" y="-24" width="60" height="48" rx="12" fill="#1f2c4a" stroke="#3ddc84" stroke-width="2"/><text y="9" text-anchor="middle" font-size="24">🚪</text></g>
       <text x="230" y="96" fill="#a9b3cc" font-size="22" text-anchor="middle">→</text>
       <g class="pop" style="animation-delay:1.7s"><rect x="90" y="150" width="180" height="34" rx="17" fill="#2a1630" stroke="${HACKER}"/><text x="180" y="172" text-anchor="middle" fill="#fff" font-size="13" font-family="system-ui" font-weight="700">🗓️ Survive ${SURVIVE_DAYS} days</text></g>`,
@@ -141,7 +152,7 @@ export function playIntro(root: HTMLElement, done: () => void) {
 
 // ---------- outro: the case file ----------
 const ICON: Record<LogEntry['kind'], string> = {
-  spotted: '🚨', escaped: '😮‍💨', ping: '📡', called: '📞', questioned: '💬', tracked: '🛡️', clue: '🧩', joker: '🃏', move: '📍', couch: '🛋️', empty: '⚠️', end: '🏁',
+  spotted: '🚨', escaped: '😮‍💨', ping: '📡', called: '📞', questioned: '💬', tracked: '🛡️', clue: '💾', joker: '🃏', move: '📍', couch: '🛋️', empty: '⚠️', end: '🏁',
 };
 const time = (t: number) => `${String(hour(t)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 const where = (e: LogEntry) => CITY[e.d]?.name ?? '';
@@ -159,14 +170,14 @@ export function factors(s: SimState, end: LogEntry | undefined): Factor[] {
   if (sc.look === 'hacker' || end?.why?.[0]?.includes('hacker look')) out.push({ key: 'hacker', icon: '🕶️', title: 'Recognised on sight', text: 'You were still in your hacker clothes: every hunter has your photo.', tip: 'Copy a local\'s look in the first minutes. Disguised, hunters only notice you up close.', avoidable: true });
   if (sc.hunters >= 2 && sc.sides >= 2) out.push({ key: 'surrounded', icon: '🎯', title: 'Surrounded', text: `${sc.hunters} hunters closed in from ${sc.sides} sides. Every way out was covered.`, tip: 'When a second hunter shows up, break off at once: turn a corner, go indoors, or play 💨 smoke or 🌑 blackout before they pinch you.', avoidable: false });
   if (doing.startsWith('asleep out') || (sc.asleep && !sc.indoors)) out.push({ key: 'asleep', icon: '💤', title: 'Caught napping', text: 'They found you asleep out in the open.', tip: 'Sleep where eyes can\'t reach: a shelter bed, a couch, or a bench behind a garden fence.', avoidable: true });
-  else if (odd) out.push({ key: 'redhanded', icon: '🫢', title: 'Caught red-handed', text: `They surprised you ${doing}. Odd behaviour is noticed from much further away.`, tip: 'Before you do something odd, check the edge arrows for hunters. Afterwards, browse a shop to look normal again.', avoidable: true });
-  if (sc.lead === 'a ping') out.push({ key: 'ping', icon: '📡', title: 'The ping found you', text: 'A ping sent them straight to your area while you were out in the open.', tip: 'When the 📡 chip turns amber, get under a roof: the circle doubles and they search the wrong streets.', avoidable: true });
-  if (sc.lead && /local|someone you|shopkeeper/.test(sc.lead)) out.push({ key: 'ratted', icon: '📞', title: 'Ratted out', text: `They came because of ${sc.lead}.`, tip: 'Unfriendly people talk. Keep away from 😠 and 🤨 faces while wanted, and don\'t push people until they snap.', avoidable: true });
+  else if (odd) out.push({ key: 'redhanded', icon: '🫢', title: 'Caught red-handed', text: `They surprised you ${doing}. Odd behaviour is noticed from much further away.`, tip: 'Before you do something odd, make sure no hunter is around. Afterwards, browse a shop to look normal again.', avoidable: true });
+  if (sc.lead === 'a ping') out.push({ key: 'ping', icon: '📡', title: 'The ping found you', text: 'A ping sent them straight to your area while you were out in the open.', tip: 'When a ping is minutes away, get under a roof: the trace blurs and they search the wrong streets.', avoidable: true });
+  if (sc.lead && /local|someone you|shopkeeper/.test(sc.lead)) out.push({ key: 'ratted', icon: '📞', title: 'Ratted out', text: `They came because of ${sc.lead}.`, tip: 'Unfriendly people talk. Keep away from grumpy, suspicious locals while wanted, and don\'t push people until they snap.', avoidable: true });
   if (sc.lead?.startsWith('a trace')) out.push({ key: 'traced', icon: '🛡️', title: 'Followed', text: `They tracked you here: ${sc.lead.replace('a trace (', '').replace(')', '')}.`, tip: 'Leave districts when no hunter sees you, and avoid the metro at ★★ or more.', avoidable: true });
   if (sc.empty.length) out.push({ key: 'slow', icon: '🐢', title: 'Too weak to run', text: `Running on empty (${sc.empty.map((k) => ({ thirst: 'water', hunger: 'food', energy: 'sleep' } as Record<string, string>)[k]).join(', ')}) slowed you down.`, tip: 'Top up before you go clue hunting. A couch night refills everything.', avoidable: true });
   if (sc.wanted >= 2) out.push({ key: 'wanted', icon: '★', title: `Wanted ${'★'.repeat(sc.wanted)}`, text: 'Each star makes hunters see further and run faster.', tip: 'After a chase, lie low for 2 calm hours and the star drops.', avoidable: true });
   if (sc.chaseMin >= 15 && !out.some((f) => f.key === 'surrounded')) out.push({ key: 'outrun', icon: '🏃', title: 'Run down', text: `They stayed on your heels for ${sc.chaseMin} min.`, tip: 'Long chases are lost on open streets. Break line of sight around corners, through doors, or over a fence.', avoidable: false });
-  if (!out.length) out.push({ key: 'luck', icon: '🎲', title: 'Wrong corner', text: `A patrol turned the corner right onto you while you were ${doing || 'walking'}.`, tip: 'Watch the edge arrows: they show hunters before they show up on screen.', avoidable: false });
+  if (!out.length) out.push({ key: 'luck', icon: '🎲', title: 'Wrong corner', text: `A patrol turned the corner right onto you while you were ${doing || 'walking'}.`, tip: 'Keep moving with the crowd and keep an eye out: patrols turn corners when you least expect.', avoidable: false });
   return out;
 }
 
@@ -231,7 +242,7 @@ export function debriefData(s: SimState): Debrief {
   });
   const stats = [
     { value: String(res.kind === 'win' || dayOf(s.t) - 1 >= SURVIVE_DAYS ? Math.max(SURVIVE_DAYS, dayOf(s.t) - 1) : `${dayOf(s.t) - 1}/${SURVIVE_DAYS}`), label: 'days' },
-    { value: `${s.runner.clues}/${CLUES}`, label: 'clues' },
+    { value: `${s.runner.clues}/${CLUES}`, label: 'shards' },
     { value: String(spots.length), label: 'spotted' },
     { value: `${(chaseMin / 60).toFixed(1)}h`, label: 'on the run' },
   ];
@@ -249,7 +260,7 @@ export function debrief(s: SimState): string {
     : x.kind === 'facts'
       ? `<h3>${x.heading}</h3><ul class="facts">${x.rows.map((r) => row(r.icon, r.title, r.sub)).join('')}</ul>`
       : `<h3>${x.heading}</h3><ul class="tips">${x.tips.map(tip).join('')}</ul>`);
-  const tl = d.days.map((day) => `<details><summary>Day ${day.day} <span>${day.spotted}🚨 · ${day.clues}🧩</span></summary><ol class="story">${day.entries.map((e) => `<li><time>${e.time}</time><b>${e.icon}</b><span>${esc(e.text)} <small>${esc(e.where)}</small></span></li>`).join('')}</ol></details>`).join('');
+  const tl = d.days.map((day) => `<details><summary>Day ${day.day} <span>${day.spotted}🚨 · ${day.clues}💾</span></summary><ol class="story">${day.entries.map((e) => `<li><time>${e.time}</time><b>${e.icon}</b><span>${esc(e.text)} <small>${esc(e.where)}</small></span></li>`).join('')}</ol></details>`).join('');
   return `<div class="dossier ${d.kind}">
     <div class="stamp">${d.heading}</div>
     <p class="hint">${d.hint}</p>

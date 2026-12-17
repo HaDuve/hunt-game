@@ -1,4 +1,4 @@
-// Plays through the web build's flow and saves screenshots: title, intro, briefing, lineup, run, overlays.
+// Plays through the web build's flow and saves screenshots: title, intro, threat briefing, run, overlays.
 // node smoke.cjs <webDir> <outDir> [w] [h] [scale]
 const { chromium } = require('playwright');
 const serve = require('./serve.cjs');
@@ -18,11 +18,10 @@ const [dir, out, W = 390, H = 844, DPR = 2] = process.argv.slice(2);
   await p.mouse.click(+W / 2, +H * 0.5);
   await p.waitForTimeout(1500); await shot('02-intro');
   await p.getByText('Skip ⏭').click();
-  await p.waitForTimeout(1600); await shot('03-brief');
+  // First run: no loadout screen, straight to the threat (decision 108).
+  await p.waitForTimeout(900); await shot('03-threat');
+  await p.waitForTimeout(2400); await shot('04-threat-full');
   await p.keyboard.press('Enter');
-  await p.waitForTimeout(700); await shot('04-lineup');
-  await p.waitForTimeout(2600); await shot('04b-lineup-cta');
-  await p.getByText('Drop in ▶').click();
   await p.waitForTimeout(400); await shot('05-drop');
   await p.waitForTimeout(3000); await shot('06-run-tip');
   // Dismiss tips and play a little.

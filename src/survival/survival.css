@@ -247,9 +247,9 @@ footer.dock { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 5
 .bar2 { display: flex; align-items: center; gap: 8px; padding: 4px 10px 4px 4px; height: 32px; }
 .bar2 .me { flex-direction: row; width: auto; gap: 5px; align-items: center; padding-right: 6px; border-right: 1px solid rgba(255, 255, 255, .08); }
 .bar2 .me .avatar { width: 24px; height: 24px; font-size: 13px; box-shadow: inset 0 0 0 1.5px var(--green); }
-.bar2 .me.hot .avatar { box-shadow: inset 0 0 0 1.5px #ff3ad6, 0 0 10px #ff3ad6aa; }
+.bar2 .me.hot .avatar { box-shadow: inset 0 0 0 1.5px #ff3b4f, 0 0 10px #ff3b4faa; }
 .bar2 .me small { font: 700 10.5px system-ui; color: var(--ink); white-space: nowrap; }
-.bar2 .me.hot small { color: #ff7ae2; }
+.bar2 .me.hot small { color: #ff7a85; }
 .bar2 .needs { flex: 1; flex-direction: row; gap: 10px; }
 .bar2 .need { flex: 1; gap: 4px; min-width: 0; }
 .bar2 .need .ni { font-size: 12px; width: 14px; }
@@ -274,6 +274,8 @@ footer.dock { padding: 8px; gap: 7px; border-radius: 20px; }
 .jbtn.new { background: linear-gradient(180deg, #ffd85a, #f0a500); box-shadow: 0 0 0 0 #ffcf33aa; animation: jglow 1.2s ease-out infinite; }
 .jbtn.new i { background: var(--red); color: #fff; }
 .jbtn.none { background: rgba(255, 255, 255, .08); box-shadow: none; opacity: .7; }
+.jbtn.took { animation: jtook 1s ease-out; }
+@keyframes jtook { 0% { box-shadow: 0 0 0 0 #ffcf33ee; transform: scale(1.12); } 40% { transform: scale(1); } 100% { box-shadow: 0 0 0 18px #ffcf3300; } }
 @keyframes jglow { 0% { box-shadow: 0 0 0 0 #ffcf33aa; } 100% { box-shadow: 0 0 0 14px #ffcf3300; } }
 
 /* Joker overlay */
@@ -557,6 +559,7 @@ footer.dock { padding: 8px; gap: 7px; border-radius: 20px; }
 .beat.caughtby span { padding: 0; font: 800 18px system-ui; color: #fff; }
 .fx { position: absolute; inset: 0; z-index: 6; pointer-events: none; opacity: 0; }
 .fx.spot { background: radial-gradient(120% 90% at 50% 50%, transparent 45%, rgba(255, 30, 40, .55)); animation: fxp .9s ease-out; }
+.fx.data { background: radial-gradient(80% 60% at 50% 45%, rgba(46, 230, 255, .42), transparent 70%); animation: fxp 1.1s ease-out; }
 .fx.gold { background: radial-gradient(80% 60% at 50% 45%, rgba(255, 214, 70, .45), transparent 70%); animation: fxp 1.1s ease-out; }
 .fx.ping { background: radial-gradient(circle at 50% 50%, transparent 0, transparent 30%, rgba(255, 60, 60, .5) 31%, transparent 34%); animation: fxring 1s ease-out; }
 .fx.joker { background: radial-gradient(100% 80% at 50% 50%, transparent 40%, rgba(167, 123, 255, .5)); animation: fxp .8s ease-out; }
@@ -589,3 +592,12 @@ footer.dock { padding: 8px; gap: 7px; border-radius: 20px; }
 .sndrow { display: flex; gap: 6px; align-items: center; }
 .sndrow button { border: 0; width: 34px; height: 34px; border-radius: 10px; background: rgba(255, 255, 255, .08); color: #fff; font-size: 16px; cursor: pointer; }
 .sndrow button.off { opacity: .45; }
+
+/* Night: how lit you are (decision 99). */
+.lightchip { display: none; }
+.lightchip.on { display: flex; align-items: center; gap: 3px; height: 22px; padding: 0 7px; border-radius: 11px; flex: none; align-self: center; font-size: 10px; }
+.lightchip b { font: 800 10px system-ui; white-space: nowrap; }
+.lightchip.dark { background: rgba(40, 60, 140, .35); color: #aebcff; }
+.lightchip.shadow { background: rgba(255, 255, 255, .07); color: #e8ecf5; }
+.lightchip.lit { background: rgba(255, 190, 80, .22); color: #ffd88a; }
+.lightchip.spotlit { background: rgba(255, 240, 200, .9); color: #1d1600; animation: blink .5s ease-in-out infinite; }

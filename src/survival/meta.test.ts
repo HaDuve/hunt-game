@@ -1,11 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import { CITY, KINDS, ROADS } from './city';
-import { claim, newMeta, planRun, rewards, settle, RunSummary } from './meta';
-import { newSim, pingEvery, PING, handSize } from './sim';
+import { claim, newMeta, parseMeta, planRun, rewards, settle, RunSummary } from './meta';
+import { newSim, pingEvery, PING, handSize, tick, useJoker, jokerWait, PERK_TUNING, npcInBed, hour } from './sim';
 
 const sum = (o: Partial<RunSummary> = {}): RunSummary => ({ kind: 'caught', cause: 'ping', start: 'oldtown', catcher: { name: 'Vex', app: { skin: 1, hair: 2, len: 1, beard: false }, nemesis: false }, nemesisInPlay: false, loyal: [], ...o });
 
 describe('meta-progression', () => {
+  it('starts the first run at 08:00 and later runs at any time of day', () => {
+    const m = newMeta();
+    expect(planRun(m, 1).startAt).toBe(8 * 60);
+    expect(newSim(1, planRun(m, 1)).t).toBe(8 * 60);
+    m.runs = 1;
+    const hours = new Set<number>();
+    for (let i = 0; i < 60; i++) {
+      const p = planRun(m, 500 + i * 7), s = newSim(i, p);
+      expect(s.t).toBe(p.startAt);
+      expect(s.t).toBeGreaterThanOrEqual(0); expect(s.t).toBeLessThan(24 * 60);
+      expect(s.ping.next).toBe(s.t + PING.every);
+      hours.add(hour(s.t));
+    }
+    expect(hours.size).toBeGreaterThan(12);
+  });
   it('never starts in one of the last three start districts', () => {
     const m = { ...newMeta(), unlocked: KINDS.map((k) => k.key) };
     for (let i = 0; i < 40; i++) {
@@ -50,7 +65,7 @@ describe('meta-progression', () => {
     const c = settle(m, sum({ kind: 'win', cause: null, catcher: null, nemesisInPlay: true }), 3);
     expect(c.nemesis?.kind).toBe('beaten');
     expect(m.nemesis).toBeNull();
-    expect(m.offer?.picks).toBe(2);
+    expect(m.offer?.picks).toBe(1);
   });
   it('offers one kind at a time: perks led by the one that answers your catch, then districts the next run', () => {
     const m = newMeta();
@@ -94,6 +109,22 @@ describe('meta-progression', () => {
     expect(pingEvery(s)).toBe(PING.every + 45);
     expect(handSize(s)).toBe(4);
   });
+  it('Packed lunch holds needs for 2h; Burner jokers recharge instead of running out; Safehouse key adds a safehouse', () => {
+    const base = newSim(3);
+    const s = newSim(3, { ...base.setup, perks: ['bottle', 'burner', 'safehouse'] });
+    expect(s.jokers[0]).toBe('safehouse');
+    expect(base.jokers).not.toContain('safehouse');
+    for (let i = 0; i < 4 * 110; i++) tick(s, 0.25); // 110 min
+    expect(s.runner.needs.thirst).toBe(100);
+    for (let i = 0; i < 4 * 60; i++) tick(s, 0.25); // past 2h
+    expect(s.runner.needs.thirst).toBeLessThan(100);
+    const n = s.jokers.length, j = s.jokers[1];
+    useJoker(s, 1);
+    expect(s.jokers.length).toBe(n); // kept
+    expect(jokerWait(s, j)).toBe(PERK_TUNING.jokerRecharge);
+    useJoker(s, 1); // still recharging: nothing happens
+    expect(jokerWait(s, j)).toBe(PERK_TUNING.jokerRecharge);
+  });
   it('places your nemesis in the planned district with their face', () => {
     const m = newMeta();
     settle(m, sum(), 1);
@@ -103,5 +134,28 @@ describe('meta-progression', () => {
     expect(h.district).toBe(p.nemesisAt);
     expect(h.name).toBe('Vex');
     expect(p.nemesisAt).not.toBe(p.start);
+  });
+});
+
+describe('starter perks (decision 94)', () => {
+  it('own three, two equipped, safehouse not on by default; old saves get the new one and one pick', () => {
+    const m = newMeta();
+    expect(m.perks).toEqual(['bottle', 'burner', 'safehouse']);
+    expect(m.loadout).toEqual(['bottle', 'burner']);
+    const old = parseMeta(JSON.stringify({ ...newMeta(), perks: ['bottle', 'burner'], offer: { cards: [], picks: 2 } }));
+    expect(old.perks).toContain('safehouse');
+    expect(old.offer?.picks).toBe(1);
+  });
+});
+
+describe('bedtime (playtest feedback)', () => {
+  it('people walk to their own door and go inside; by 02:00 nobody is left out on the street', () => {
+    const s = newSim(7);
+    s.hunters = [];
+    for (let i = 0; i < 4 * 60 * 20 && hour(s.t) !== 2; i++) { s.runner.needs = { thirst: 100, hunger: 100, energy: 100 }; tick(s, 0.25); }
+    const here = s.npcs.filter((n) => n.district === s.d);
+    expect(here.every((n) => npcInBed(s, n))).toBe(true);
+    for (let i = 0; i < 4 * 60 * 6 && hour(s.t) !== 9; i++) { s.runner.needs = { thirst: 100, hunger: 100, energy: 100 }; tick(s, 0.25); }
+    expect(here.some((n) => npcInBed(s, n))).toBe(false); // up and out by 09:00
   });
 });

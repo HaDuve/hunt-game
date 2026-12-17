@@ -14,6 +14,10 @@ import { CityMap, Jokers, Log, Overview, Toasts } from './Overlays';
 import { Effects } from './Effects';
 import { Brief, Lineup, Result, Spoils, Title } from './Covers';
 import { Intro } from './Intro';
+import { SettingsSheet } from './Settings';
+import { Thumbs } from './Thumbs';
+import { readPad } from '../game/pad';
+import { nav } from './focus';
 import { useGame, useGameObj } from './useGame';
 import { C } from './theme';
 
@@ -38,8 +42,9 @@ export function GameScreen() {
   const [hudB, setHudB] = useState(90);
   const [dockT, setDockT] = useState(height - 150);
   useEffect(() => { g.setLayout(width, height, hudB, dockT); g.insetTop = ins.top; }, [g, width, height, hudB, dockT, ins.top]);
+  useEffect(() => { g.padSource = readPad; g.focusNav = nav; return () => { g.padSource = null; g.focusNav = null; }; }, [g]);
   useEffect(() => { const sub = BackHandler.addEventListener('hardwareBackPress', () => g.back()); return () => sub.remove(); }, [g]);
-  const ui = useGame((x) => ({ screen: x.screen, started: x.started, hide: x.flags.deploying || x.flags.ending || !!x.overview }));
+  const ui = useGame((x) => ({ screen: x.screen, started: x.started, hide: x.flags.deploying || x.flags.ending || !!x.overview || !!x.departFx }));
   const hudOut = !ui.started || ui.hide;
   const slide = (up: boolean) => ({ transform: [{ translateY: hudOut ? (up ? -200 : 300) : 0 }], opacity: hudOut ? 0 : 1, transitionProperty: ['transform', 'opacity'], transitionDuration: [600, 400], transitionTimingFunction: EASE_SNAP }) as never;
   const ins2 = { top: ins.top, bottom: ins.bottom };
@@ -56,6 +61,7 @@ export function GameScreen() {
         onLayout={(e) => setDockT(e.nativeEvent.layout.y)}>
         <Dock />
       </Animated.View>
+      <Thumbs width={width} bottom={height - dockT + 6} />
       <Overview maxWidth={Math.min(sheetW, 460)} bottom={ins.bottom} />
       <Jokers maxWidth={sheetW} />
       <CityMap maxWidth={Math.min(sheetW, 460)} />
@@ -64,9 +70,10 @@ export function GameScreen() {
       {ui.screen === 'title' ? <Title insets={ins2} /> : null}
       {ui.screen === 'intro' ? <Intro insets={ins2} done={() => g.introDone()} /> : null}
       {ui.screen === 'brief' ? <Brief insets={ins2} /> : null}
-      {ui.screen === 'deploy' ? <Lineup /> : null}
+      {ui.screen === 'deploy' ? <Lineup insets={ins2} /> : null}
       {ui.screen === 'result' ? <Result insets={ins2} /> : null}
       {ui.screen === 'spoils' ? <Spoils insets={ins2} /> : null}
+      <SettingsSheet insets={ins2} />
     </View>
   );
 }

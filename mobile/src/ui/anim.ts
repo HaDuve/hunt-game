@@ -43,6 +43,8 @@ export const spotted = run({
 }, 1600, { ease: 'ease-out' });
 export const flash = run({ '0%': { opacity: 0.95 }, '100%': { opacity: 0 } }, 700, { ease: 'ease-out' });
 export const jglow = run({ '0%': { boxShadow: '0 0 0 0 #ffcf33aa' }, '100%': { boxShadow: '0 0 0 14px #ffcf3300' } }, 1200, { ease: 'ease-out', count: 'infinite', fill: 'none' });
+/** One glow after you take a joker (it closes the menu and lands here). */
+export const jtook = run({ '0%': { boxShadow: '0 0 0 0 #ffcf33ee', transform: [{ scale: 1.12 }] }, '40%': { transform: [{ scale: 1 }] }, '100%': { boxShadow: '0 0 0 18px #ffcf3300', transform: [{ scale: 1 }] } }, 1000, { ease: 'ease-out', fill: 'none' });
 export const kb = run({ '0%': { opacity: 0, transform: [{ scale: 1.12 }, { translateY: 4 }] }, '12%': { opacity: 1 }, '100%': { opacity: 1, transform: [{ scale: 1 }, { translateY: 0 }] } }, 7000, { ease: 'ease-out' });
 export const glitchCut = run({ '0%': { transform: [{ translateX: -8 }], opacity: 0.6 }, '25%': { transform: [{ translateX: 6 }] }, '50%': { transform: [{ translateX: 0 }], opacity: 1 }, '100%': { transform: [{ translateX: 0 }] } }, 350, { ease: steps(1) });
 export const alarmShake = run({ '0%': { transform: [{ translateX: 0 }, { translateY: 0 }] }, '25%': { transform: [{ translateX: -3 }, { translateY: 2 }] }, '75%': { transform: [{ translateX: 3 }, { translateY: -2 }] }, '100%': { transform: [{ translateX: 0 }, { translateY: 0 }] } }, 80, { ease: 'linear', count: 10, fill: 'none' });
@@ -54,3 +56,5 @@ export const drift = run({ '0%': { transform: [{ translateY: 0 }] }, '100%': { t
 /** The target box around the figure's head: locks in from a wider frame. */
 export const lockOn = run({ '0%': { opacity: 0, transform: [{ scale: 1.6 }] }, '60%': { opacity: 1, transform: [{ scale: 0.96 }] }, '100%': { opacity: 1, transform: [{ scale: 1 }] } }, 700, { delay: 1300, ease: EASE_SNAP });
 export const artIn = run({ from: { opacity: 0, transform: [{ translateX: 40 }, { scale: 1.06 }] }, to: { opacity: 1, transform: [{ translateX: 0 }, { scale: 1 }] } }, 1600, { delay: 350, ease: EASE_SNAP });
+/** A steady spin (the action ring while you walk to it). */
+export const spin = run({ from: { transform: [{ rotate: '0deg' }] }, to: { transform: [{ rotate: '360deg' }] } }, 900, { ease: 'linear', count: 'infinite', fill: 'none' });

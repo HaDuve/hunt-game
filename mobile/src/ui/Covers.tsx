@@ -1,27 +1,31 @@
 // Screens outside a run (decisions 66, 76, 79–84, 87): the cold-open title over the live city, the
-// briefing with hold-to-deploy, the hunter lineup, the debrief and the unlock cards.
+// two-screen briefing (loadout, then the threat with hold-to-deploy), the debrief and the unlock cards.
 import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import Animated from 'react-native-reanimated';
 import Svg, { Circle, G, Line, Rect, Text as SvgText } from 'react-native-svg';
-import { CITY, ROADS, KINDS, kindOf, DistrictKey } from '../../../src/survival/city';
+import { CITY, KINDS, kindOf, DistrictKey } from '../../../src/survival/city';
 import { Appearance, HAIR_LEN, HAIR_NAME, PERKS, PerkKey, RANKS, TRAITS, Trait, offerTitle, rewardInfo } from '../../../src/survival/meta';
 import type { Debrief } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
 import { useGame, useGameObj } from './useGame';
+import { Press, RING, useFocusable } from './focus';
 import { C, TOUCH, cta, ctaText, font, grad, mono, sans } from './theme';
 import { artIn, drift, lockOn, bin, binShort, blink, breathe, claim, dealIn, fadeIn, flicker, nemin, popChip, shake, slam, stamp, sweep, tin } from './anim';
 import Portrait from './Portrait';
+import { CELL, CityArt, mapCentre, planAt, planSize } from './CityPlan';
 import { HoldButton } from './HoldButton';
+import { clock } from '../../../src/survival/sim';
 
 const fill = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 } as const;
 
 /** Title: see-through over the live city, night grade, scanlines, glitching logo, one tap to enter. */
 export function Title({ insets }: { insets: { top: number; bottom: number } }) {
   const g = useGameObj();
+  const start = useFocusable({ press: () => g.enter(), autoFocus: true });
   const t = useGame((x) => ({ runs: x.meta.runs, wins: x.meta.wins, unl: x.meta.unlocked.length, nem: x.meta.nemesis?.name ?? null, intro: x.introSeen, tips: x.tipsSeen.size, mus: sfx.musicOn, snd: sfx.soundOn }));
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel="Tap to start" style={[fill, grad('radial-gradient(120% 75% at 50% 45%, rgba(8,10,30,.15), rgba(3,4,12,.92) 78%), linear-gradient(180deg, rgba(20,10,60,.55), rgba(0,0,0,.35))')]} onPress={() => g.enter()}>
+    <Press noFocus accessibilityRole="button" accessibilityLabel="Tap to start" style={[fill, grad('radial-gradient(120% 75% at 50% 45%, rgba(8,10,30,.15), rgba(3,4,12,.92) 78%), linear-gradient(180deg, rgba(20,10,60,.55), rgba(0,0,0,.35))')]} onPress={() => g.enter()}>
       <Scanlines />
       <Animated.View pointerEvents="none" style={[fill, grad('linear-gradient(180deg, transparent 60%, rgba(255,58,214,.08))'), flicker]} />
       <View style={{ flex: 1, width: '100%', maxWidth: 400, alignSelf: 'center', justifyContent: 'flex-end', gap: 10, paddingHorizontal: 22, paddingBottom: 30 + insets.bottom }}>
@@ -34,7 +38,7 @@ export function Title({ insets }: { insets: { top: number; bottom: number } }) {
             {t.nem ? <Stat nem>☠ <B>{t.nem}</B> is hunting you</Stat> : null}
           </Animated.View>
         ) : null}
-        <Animated.View style={[{ marginTop: 14, borderRadius: 16, overflow: 'hidden', boxShadow: 'inset 0 0 0 1.5px rgba(255,255,255,.35)' }, tin(700)]}>
+        <Animated.View ref={start.ref as never} style={[{ marginTop: 14, borderRadius: 16, overflow: 'hidden', boxShadow: 'inset 0 0 0 1.5px rgba(255,255,255,.35)' }, tin(700), start.focused && RING]}>
           <View style={{ padding: 18, alignItems: 'center' }}>
             <Animated.Text style={[font(15, '900', { letterSpacing: 5.25, textTransform: 'uppercase' }), breathe]}>Tap to start</Animated.Text>
           </View>
@@ -42,12 +46,11 @@ export function Title({ insets }: { insets: { top: number; bottom: number } }) {
         </Animated.View>
         <Animated.View style={[{ flexDirection: 'row', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }, tin(850)]}>
           {t.intro ? <TBtn onPress={() => g.intro()}>▶ Intro</TBtn> : null}
-          {t.tips ? <TBtn onPress={() => g.replayTips()}>💡 Replay tips</TBtn> : null}
-          <TBtn onPress={() => g.toggleMusic()}>{t.mus ? '🎵 Music on' : '🎵 Music off'}</TBtn>
+          <TBtn onPress={() => g.openSettings()}>⚙️ Settings</TBtn>
           <TBtn onPress={() => g.toggleSound()}>{t.snd ? '🔊 Sound on' : '🔇 Sound off'}</TBtn>
         </Animated.View>
       </View>
-    </Pressable>
+    </Press>
   );
 }
 const B = ({ children }: { children: React.ReactNode }) => <Text style={{ color: '#fff', fontWeight: '800' }}>{children}</Text>;
@@ -57,9 +60,9 @@ const Stat = ({ children, nem }: { children: React.ReactNode; nem?: boolean }) =
   </View>
 );
 const TBtn = ({ children, onPress }: { children: string; onPress: () => void }) => (
-  <Pressable accessibilityRole="button" onPress={(e) => { e.stopPropagation?.(); onPress(); }} style={{ paddingVertical: 8, paddingHorizontal: 6, minHeight: TOUCH, justifyContent: 'center' }}>
+  <Press accessibilityRole="button" onPress={(e) => { e.stopPropagation?.(); onPress(); }} style={{ paddingVertical: 8, paddingHorizontal: 6, minHeight: TOUCH, justifyContent: 'center' }}>
     <Text style={font(12, '600', { color: '#9aa4c4' })}>{children}</Text>
-  </Pressable>
+  </Press>
 );
 function Scanlines() {
   return (
@@ -170,123 +173,134 @@ function CoverScroll({ children, footer, insets, kind, backdrop }: { children: R
   );
 }
 
-// ---------- briefing (decision 84) ----------
-function BriefMap({ anim }: { anim: boolean }) {
+// ---------- briefing (decisions 84, 87, 108) ----------
+/** The city plan with where you start, the nemesis, contacts and a new district. `fit`: fill the space it gets. */
+function BriefMap({ anim, fit }: { anim: boolean; fit?: boolean }) {
   const b = useGame((x) => ({ start: x.setup.start, nem: x.setup.nemesis ? x.setup.nemesisAt : -1, fresh: x.meta.fresh ?? null, contacts: x.setup.contacts.map((c) => c.key), keys: CITY.map((c) => c.key) }));
-  const W = 320, H = 214, P = (id: number) => ({ x: 30 + CITY[id].map.x * (W - 60), y: 14 + CITY[id].map.y * (H - 40) });
-  const sub = CITY.filter((c) => c.hasSubway).map((c) => c.id);
+  // The same city plan as the in-game map (decision 94), so the briefing shows the streets you'll walk.
+  const W = 340, H = 500, P = (id: number) => mapCentre(id, W, H);
+  const station = (id: number) => { const s = CITY[id].grid.cells('S')[0], o = planAt(id, W, H); return s ? { x: o.x + (s.x + 0.5) * CELL, y: o.y + (s.y + 0.5) * CELL } : P(id); };
+  const metro = CITY.filter((c) => c.hasSubway).map((c, i) => `${i ? 'L' : 'M'}${station(c.id).x},${station(c.id).y}`).join(' ');
   return (
-    <Svg viewBox={`0 0 ${W} ${H}`} width="100%" style={{ aspectRatio: W / H }}>
-      {ROADS.map(([a, c], i) => <DrawLine key={i} x1={P(a).x} y1={P(a).y} x2={P(c).x} y2={P(c).y} anim={anim} />)}
-      {sub.slice(1).map((id, i) => <Line key={id} x1={P(sub[i]).x} y1={P(sub[i]).y} x2={P(id).x} y2={P(id).y} stroke="#a77bff" strokeWidth={2} strokeDasharray="4 4" opacity={0.8} />)}
-      {CITY.map((c) => {
-        const p = P(c.id), start = c.id === b.start, nem = c.id === b.nem, fresh = b.fresh === c.key, friends = b.contacts.includes(c.key);
-        return (
-          <G key={c.id} transform={`translate(${p.x} ${p.y})`}>
-            {start ? <Circle r={27} fill="none" stroke="#3ddc84" strokeWidth={2} opacity={0.6} /> : null}
-            <Circle r={21} fill={start ? '#17402c' : '#1c2742'} stroke={start ? '#3ddc84' : '#4a5f96'} strokeWidth={start ? 2.5 : 2} />
-            <SvgText fontFamily={sans} y={7} textAnchor="middle" fontSize={19}>{c.icon}</SvgText>
-            <SvgText fontFamily={sans} y={36} textAnchor="middle" fontSize={10} fontWeight={start ? '900' : '700'} fill={start ? '#3ddc84' : '#c9d2ea'}>{`${start ? '▶ ' : ''}${c.name}`}</SvgText>
-            {fresh ? <G transform="translate(0 -27)"><Rect x={-14} y={-8} width={28} height={14} rx={7} fill="#ffcf33" /><SvgText fontFamily={sans} y={2.5} textAnchor="middle" fontSize={8.5} fontWeight="900" fill="#08130d">NEW</SvgText></G> : null}
-            {nem ? <G transform="translate(-19 -16)"><Circle r={9} fill="#c81e2a" stroke="#ff6b6b" strokeWidth={1} /><SvgText fontFamily={sans} y={4} textAnchor="middle" fontSize={10}>☠</SvgText></G> : null}
-            {friends ? <G transform="translate(19 14)"><Circle r={8} fill="#1f7a4d" /><SvgText fontFamily={sans} y={3.5} textAnchor="middle" fontSize={9}>⭐</SvgText></G> : null}
-          </G>
-        );
-      })}
-    </Svg>
+    <View style={[{ borderRadius: 16, overflow: 'hidden' }, fit ? { flex: 1, minHeight: 0 } : null, anim ? fadeIn(500) : null]}>
+      <Svg viewBox={`0 0 ${W} ${H}`} width="100%" height={fit ? '100%' : undefined} preserveAspectRatio="xMidYMid meet" style={fit ? undefined : { aspectRatio: W / H }}>
+        <CityArt W={W} H={H} here={b.start} metro={metro} />
+        {CITY.map((c) => {
+          const p = P(c.id), sz = planSize(c.id), start = c.id === b.start, nem = c.id === b.nem, fresh = b.fresh === c.key, friends = b.contacts.includes(c.key);
+          return (
+            <G key={c.id} transform={`translate(${p.x},${p.y})`}>
+              <G transform={`translate(0,${sz.h / 2 + 11})`}>
+                <Rect x={-52} y={-10} width={104} height={22} rx={11} fill="#000" opacity={0.3} />
+                <Rect x={-52} y={-12} width={104} height={22} rx={11} fill={start ? '#17402c' : '#2c2350'} stroke={start ? '#3ddc84' : '#a77bff88'} strokeWidth={start ? 2 : 1} />
+                <SvgText fontFamily={sans} x={-40} y={4} fontSize={12} textAnchor="middle">{c.icon}</SvgText>
+                <SvgText fontFamily={sans} x={6} y={3.5} fontSize={11.5} fontWeight="800" fill={start ? '#3ddc84' : '#f1ecff'} textAnchor="middle">{`${start ? '▶ ' : ''}${c.name}`}</SvgText>
+              </G>
+              {fresh ? <G transform={`translate(0,${-sz.h / 2 - 4})`}><Rect x={-18} y={-9} width={36} height={16} rx={8} fill="#ffcf33" /><SvgText fontFamily={sans} y={3} textAnchor="middle" fontSize={9.5} fontWeight="900" fill="#08130d">NEW</SvgText></G> : null}
+              {nem ? <G transform={`translate(${-sz.w / 2 + 2},${-sz.h / 2 + 2})`}><Circle r={12} fill="#c81e2a" stroke="#ff6b6b" strokeWidth={1.5} /><SvgText fontFamily={sans} y={4.5} textAnchor="middle" fontSize={13}>☠</SvgText></G> : null}
+              {friends ? <G transform={`translate(${sz.w / 2 - 2},${-sz.h / 2 + 2})`}><Circle r={11} fill="#1f7a4d" stroke="#3ddc84" strokeWidth={1} /><SvgText fontFamily={sans} y={4} textAnchor="middle" fontSize={11}>⭐</SvgText></G> : null}
+            </G>
+          );
+        })}
+      </Svg>
+    </View>
   );
 }
-/** Roads draw themselves in when the briefing opens. */
-function DrawLine({ x1, y1, x2, y2, anim }: { x1: number; y1: number; x2: number; y2: number; anim: boolean }) {
-  const [k, setK] = useState(anim ? 0 : 1);
-  useEffect(() => {
-    if (!anim) return;
-    const t0 = Date.now() + 350; let raf = 0;
-    const f = () => { const v = Math.min(1, Math.max(0, (Date.now() - t0) / 1000)); setK(1 - Math.pow(1 - v, 3)); if (v < 1) raf = requestAnimationFrame(f); };
-    raf = requestAnimationFrame(f);
-    return () => cancelAnimationFrame(raf);
-  }, [anim]);
-  return <Line x1={x1} y1={y1} x2={x1 + (x2 - x1) * k} y2={y1 + (y2 - y1) * k} stroke="#3d4b72" strokeWidth={6} strokeLinecap="round" />;
-}
+/** Briefing 1 of 2, only once you have perks or contacts: pick what you carry. Icons first, one line of text for the perk in focus. */
 export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
   const g = useGameObj();
   const b = useGame((x) => {
-    const m = x.meta, st = CITY[x.setup.start];
+    const m = x.meta;
     return {
-      run: x.setup.run, runs: m.runs, wins: m.wins, start: { icon: st.icon, name: st.name, edge: st.edge },
-      pool: KINDS.map((k) => ({ key: k.key, icon: k.icon, unlocked: m.unlocked.includes(k.key), on: CITY.some((c) => c.key === k.key) })), unl: m.unlocked.length,
-      nem: x.setup.nemesis ? { n: x.setup.nemesis, at: CITY[x.setup.nemesisAt] ? { icon: CITY[x.setup.nemesisAt].icon, name: CITY[x.setup.nemesisAt].name } : null } : null,
+      run: x.setup.run, runs: m.runs, wins: m.wins,
       contacts: x.setup.contacts, away: m.contacts.filter((c) => !x.setup.contacts.includes(c)), anyContacts: m.contacts.length,
       perks: (Object.keys(PERKS) as PerkKey[]).filter((k) => m.perks.includes(k)).map((k) => ({ k, on: m.loadout.includes(k) })),
       equipped: m.loadout.filter((p) => m.perks.includes(p)).length, slots: m.slots, lockedN: Object.keys(PERKS).length - m.perks.length,
     };
   });
+  const [focus, setFocus] = useState<PerkKey | null>(null);
+  const shown = focus ?? b.perks.find((p) => p.on)?.k ?? b.perks[0]?.k ?? null;
+  const next = (
+    <Press accessibilityRole="button" accessibilityLabel="Next" autoFocus onPress={() => g.deploy()} style={({ pressed }) => [cta, { minHeight: 56 }, pressed && { transform: [{ scale: 0.98 }] }]}>
+      <Text style={ctaText}>Next ▶</Text>
+    </Press>
+  );
   return (
-    <CoverScroll kind="brief" insets={insets} footer={<HoldButton onDone={() => g.deploy()} label="Hold to deploy" />}>
-      <Animated.View style={bin(0)}><Head kicker={`Run ${b.run}${b.runs ? ` · ${b.wins} escape${b.wins === 1 ? '' : 's'}` : ''}`} title="Briefing" /></Animated.View>
-      <Animated.View style={[{ borderRadius: 18, borderWidth: 1, borderColor: '#ffffff14', paddingTop: 8, paddingHorizontal: 10, paddingBottom: 10 }, grad('linear-gradient(180deg, #141b30, #0f1424)'), bin(120)]}>
-        <BriefMap anim />
-        <Text style={font(14, '400', { marginTop: 2 })}>📍 You start in <Text style={{ fontWeight: '800' }}>{b.start.icon} {b.start.name}</Text></Text>
-        <Text style={font(12, '400', { color: C.muted })}>{b.start.edge}</Text>
-        <View style={{ flexDirection: 'row', gap: 4, alignItems: 'center', marginTop: 8 }}>
-          {b.pool.map((p) => (
-            <View key={p.key} style={[{ width: 26, height: 26, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: '#ffffff0d' }, p.on ? { backgroundColor: '#3ddc8422', boxShadow: 'inset 0 0 0 1.5px #3ddc84aa' } : null, !p.unlocked ? { opacity: 0.45 } : null]}>
-              <Text style={{ fontSize: p.unlocked ? 14 : 11 }}>{p.unlocked ? p.icon : '🔒'}</Text>
-            </View>
-          ))}
-          <Text style={font(11, '400', { color: C.muted, marginLeft: 'auto' })}>{b.unl}/{KINDS.length} districts</Text>
-        </View>
-      </Animated.View>
-      {b.nem ? <NemesisCard n={b.nem.n} headline={`${lookLine(b.nem.n.app)} · caught you ${b.nem.n.caught}×`} sub={`Patrols ${b.nem.at?.icon ?? ''} ${b.nem.at?.name ?? ''} this run. Escape the city to take them off the case.`} anim={nemin(900)} /> : null}
+    <CoverScroll kind="brief" insets={insets} footer={next}>
+      <Animated.View style={bin(0)}><Head kicker={`Run ${b.run}${b.runs ? ` · ${b.wins} escape${b.wins === 1 ? '' : 's'}` : ''} · 1/2`} title="Loadout" /></Animated.View>
+      {b.perks.length ? (
+        <Animated.View style={bin(120)}>
+          <H3 small={`${b.equipped}/${b.slots}${b.lockedN ? ` · 🔒 ${b.lockedN}` : ''}`}>Perks</H3>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7 }}>
+            {b.perks.map(({ k, on }, i) => (
+              <Animated.View key={k} style={[{ width: '31.6%' }, dealIn(180 + i * 50)]}>
+                <Press accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={PERKS[k].name} onPress={() => { setFocus(k); g.togglePerk(k); }} onFocusPad={() => setFocus(k)}
+                  style={({ pressed }) => [{ alignItems: 'center', gap: 3, paddingTop: 12, paddingBottom: 10, paddingHorizontal: 4, borderRadius: 14, borderWidth: 1.5, borderColor: on ? C.violet : '#ffffff14', backgroundColor: '#ffffff0b' },
+                    on ? [grad('linear-gradient(180deg, #2a1f4f, #1d1838)'), { boxShadow: '0 6px 18px #a77bff33' }] : { opacity: 0.7 }, pressed && { transform: [{ scale: 0.95 }] }]}>
+                  <Text style={{ fontSize: 28 }}>{PERKS[k].icon}</Text>
+                  <Text style={font(11.5, '700', { textAlign: 'center' })} numberOfLines={1}>{PERKS[k].name}</Text>
+                  {on ? <View style={{ position: 'absolute', top: 6, right: 6, width: 18, height: 18, borderRadius: 9, backgroundColor: C.violet, alignItems: 'center', justifyContent: 'center' }}><Text style={font(11, '900', { color: '#160c2e' })}>✓</Text></View> : null}
+                </Press>
+              </Animated.View>
+            ))}
+          </View>
+          {shown ? (
+            <Animated.View key={shown} style={[{ marginTop: 9, flexDirection: 'row', gap: 8, alignItems: 'center', paddingVertical: 9, paddingHorizontal: 12, borderRadius: 12, backgroundColor: '#ffffff0a' }, fadeIn(180)]}>
+              <Text style={{ fontSize: 18 }}>{PERKS[shown].icon}</Text>
+              <Text style={font(12.5, '400', { color: '#cfd5ea', flex: 1, lineHeight: 17 })}>{PERKS[shown].text}</Text>
+            </Animated.View>
+          ) : null}
+        </Animated.View>
+      ) : null}
       {b.anyContacts ? (
-        <Animated.View style={bin(500)}>
-          <H3 small="loyal from the start">Contacts</H3>
+        <Animated.View style={bin(380)}>
+          <H3 small="on your side">Contacts</H3>
           <ScrollView horizontal contentContainerStyle={{ gap: 8 }}>{b.contacts.map((c, i) => <ContactTile key={i} c={c} />)}{b.away.map((c, i) => <ContactTile key={`a${i}`} c={c} away />)}</ScrollView>
         </Animated.View>
       ) : null}
-      <Animated.View style={bin(620)}>
-        <H3 small={`${b.equipped}/${b.slots} equipped${b.lockedN ? ` · ${b.lockedN} to unlock` : ''}`}>Perks</H3>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7 }}>
-          {b.perks.map(({ k, on }) => (
-            <Pressable key={k} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={PERKS[k].name} onPress={() => g.togglePerk(k)}
-              style={({ pressed }) => [{ width: '48.5%', gap: 2, paddingVertical: 9, paddingHorizontal: 10, borderRadius: 14, borderWidth: 1.5, borderColor: on ? C.violet : '#ffffff14', backgroundColor: '#ffffff0b' },
-                on ? [grad('linear-gradient(180deg, #2a1f4f, #1d1838)'), { boxShadow: '0 6px 18px #a77bff33' }] : null, pressed && { transform: [{ scale: 0.97 }] }]}>
-              <Text style={{ fontSize: 20 }}>{PERKS[k].icon}</Text>
-              <Text style={font(12.5, '700')}>{PERKS[k].name}</Text>
-              <Text style={font(11, '400', { color: C.muted, lineHeight: 14 })}>{PERKS[k].text}</Text>
-              {on ? <View style={{ position: 'absolute', top: 7, right: 8, width: 18, height: 18, borderRadius: 9, backgroundColor: C.violet, alignItems: 'center', justifyContent: 'center' }}><Text style={font(11, '900', { color: '#160c2e' })}>✓</Text></View> : null}
-            </Pressable>
-          ))}
-        </View>
-      </Animated.View>
     </CoverScroll>
   );
 }
 
-// ---------- lineup (decision 87) ----------
-export function Lineup() {
+/** Briefing 2 of 2, the threat (decision 87, 108): where you drop on the city plan, who hunts you, then hold to deploy. No scrolling. */
+export function Lineup({ insets }: { insets: { top: number; bottom: number } }) {
   const g = useGameObj();
   const l = useGame((x) => x.lineup);
+  const b = useGame((x) => {
+    const st = CITY[x.setup.start], n = x.setup.nemesis;
+    const hr = Math.floor(x.s.t / 60) % 24, time = `${hr >= 20 || hr < 6 ? '🌙' : '☀️'} ${clock(x.s.t).split(' · ')[1]}`;
+    return { run: x.setup.run, runs: x.meta.runs, wins: x.meta.wins, start: `${st.icon} ${st.name}`, time, back: x.hasLoadout(), quote: n ? QUOTE[n.traits[n.traits.length - 1]] : null, traits: n ? n.traits : [] };
+  });
+  const { width } = useWindowDimensions();
   if (!l) return null;
+  const pw = Math.min(88, Math.floor((Math.min(width, 400) - 36 - 8 * (l.cast.length - 1)) / Math.max(4, l.cast.length)));
+  const nemAt = 700 + l.cast.length * 380;
   return (
-    <View style={[fill, { alignItems: 'center', justifyContent: 'center', padding: 18 }, grad('radial-gradient(100% 70% at 50% 40%, #2a0a12, #050508 75%)')]}>
-      <View style={{ width: '100%', maxWidth: 400, alignItems: 'center', gap: 6 }}>
-        <Animated.Text style={[font(11, '800', { color: '#ff5a6a', fontFamily: mono, letterSpacing: 2.75, textTransform: 'uppercase' }), { animationName: { '0%': { opacity: 1 }, '50%': { opacity: 0.4 }, '100%': { opacity: 0.4 } }, animationDuration: '1000ms', animationIterationCount: 'infinite', animationTimingFunction: 'linear' } as never]}>Corp manhunt · Target: you</Animated.Text>
-        <Text style={font(26, '900', { marginBottom: 14 })}>{l.total} hunters in the city</Text>
-        <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
+    <View style={[fill, grad('radial-gradient(110% 60% at 50% 30%, #1d2440 0%, #0b0e15 55%), linear-gradient(180deg, transparent 55%, #2a0a12)')]}>
+      <View style={{ flex: 1, width: '100%', maxWidth: 400, alignSelf: 'center', paddingTop: 14 + insets.top, paddingBottom: 14 + insets.bottom, paddingHorizontal: 18, gap: 10 }}>
+        <Animated.View style={bin(0)}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 24 }}>
+            <Text style={font(11, '800', { flex: 1, color: C.violet, letterSpacing: 1.5, textTransform: 'uppercase' })} numberOfLines={1}>{`Run ${b.run}${b.runs ? ` · ${b.wins} escape${b.wins === 1 ? '' : 's'}` : ''}${b.back ? ' · 2/2' : ''}`}</Text>
+            {b.back ? <Press accessibilityRole="button" onPress={() => g.backToLoadout()} hitSlop={10}><Text style={font(12, '600', { color: '#9aa4c4' })}>◀ Loadout</Text></Press> : null}
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 2 }}>
+            <Text style={font(26, '900', { flexShrink: 1, lineHeight: 30 })} numberOfLines={1} adjustsFontSizeToFit>{`▶ ${b.start}`}</Text>
+            <Animated.View style={[{ paddingVertical: 4, paddingHorizontal: 9, borderRadius: 99, backgroundColor: '#ffffff12' }, popChip]}><Text style={font(13, '800')}>{b.time}</Text></Animated.View>
+          </View>
+        </Animated.View>
+        <BriefMap anim fit />
+        <Animated.Text style={[font(11, '800', { color: '#ff5a6a', fontFamily: mono, letterSpacing: 2.2, textTransform: 'uppercase', textAlign: 'center' }), tin(500)]}>{l.total} hunters · target: you</Animated.Text>
+        <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'center' }}>
           {l.cast.map((h, i) => (
-            <Animated.View key={i} style={[{ width: h.nemesis ? 100 : 84, alignItems: 'center', gap: 3, opacity: 0 }, slam(200 + i * 380)]}>
-              <Portrait look="hunter" app={h.app as Appearance} nemesis={h.nemesis} w={h.nemesis ? 100 : 84} h={h.nemesis ? 124 : 104} ring={h.nemesis ? '0 0 0 2px #ff4d5e, 0 0 34px #ff2b3d88' : '0 0 0 1.5px #ffffff22, 0 10px 24px #000'} />
-              <Text style={font(14, '900', { letterSpacing: 0.6, textTransform: 'uppercase', color: h.nemesis ? '#ff6b78' : '#fff' })} numberOfLines={1}>{h.nemesis ? '☠ ' : ''}{h.name}</Text>
-              <Text style={font(10.5, '400', { color: '#a7a2b5', textAlign: 'center' })}>{h.where}</Text>
+            <Animated.View key={i} style={[{ width: pw, alignItems: 'center', gap: 2, opacity: 0 }, slam(700 + i * 380)]}>
+              <Portrait look="hunter" app={h.app as Appearance} nemesis={h.nemesis} w={pw} h={Math.round(pw * 1.2)} radius={12} ring={h.nemesis ? '0 0 0 2px #ff4d5e, 0 0 28px #ff2b3d88' : '0 0 0 1.5px #ffffff22, 0 8px 20px #000'} />
+              <Text style={font(12, '900', { letterSpacing: 0.5, textTransform: 'uppercase', color: h.nemesis ? '#ff6b78' : '#fff' })} numberOfLines={1}>{h.nemesis ? '☠ ' : ''}{h.name}</Text>
+              {h.nemesis ? <Text style={{ fontSize: 11 }}>{b.traits.map((t) => TRAITS[t].icon).join(' ')}</Text> : null}
             </Animated.View>
           ))}
         </View>
-        {/* No timer: you look at who is after you for as long as you like, then drop in (playtest feedback). */}
-        <Animated.View style={[{ width: '100%', marginTop: 22, opacity: 0 }, dealIn(200 + l.cast.length * 380 + 250)]}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Drop in" onPress={() => g.skipLineup()} style={[cta, { minHeight: 54 }]}>
-            <Text style={ctaText}>Drop in ▶</Text>
-          </Pressable>
+        {b.quote ? <Animated.Text style={[font(12.5, '600', { color: '#ffd0d4', fontStyle: 'italic', textAlign: 'center', opacity: 0 }), dealIn(nemAt)]}>“{b.quote}”</Animated.Text> : null}
+        <Animated.View style={[{ opacity: 0 }, dealIn(Math.min(nemAt, 1600))]}>
+          <HoldButton onDone={() => g.skipLineup()} label="Hold to deploy" />
         </Animated.View>
       </View>
     </View>
@@ -341,15 +355,15 @@ export function Result({ insets }: { insets: { top: number; bottom: number } }) 
       </Animated.View>
       {d.days.length ? (
         <Animated.View style={binShort(delay())}>
-          <Pressable accessibilityRole="button" accessibilityState={{ expanded: !!open.all }} onPress={() => setOpen((o) => ({ ...o, all: !o.all }))} style={{ paddingVertical: 4, minHeight: TOUCH, justifyContent: 'center' }}>
+          <Press accessibilityRole="button" accessibilityState={{ expanded: !!open.all }} onPress={() => setOpen((o) => ({ ...o, all: !o.all }))} style={{ paddingVertical: 4, minHeight: TOUCH, justifyContent: 'center' }}>
             <Text style={font(12.5, '700', { color: C.muted })}>{open.all ? '▾' : '▸'} 📁 Full case file</Text>
-          </Pressable>
+          </Press>
           {open.all ? d.days.map((day) => (
             <View key={day.day} style={{ backgroundColor: 'rgba(255,255,255,.04)', borderRadius: 10, paddingVertical: 6, paddingHorizontal: 10, marginTop: 6 }}>
-              <Pressable onPress={() => setOpen((o) => ({ ...o, [day.day]: !o[day.day] }))} style={{ flexDirection: 'row', justifyContent: 'space-between', minHeight: 32, alignItems: 'center' }}>
+              <Press onPress={() => setOpen((o) => ({ ...o, [day.day]: !o[day.day] }))} style={{ flexDirection: 'row', justifyContent: 'space-between', minHeight: 32, alignItems: 'center' }}>
                 <Text style={font(12.5, '700')}>{open[day.day] ? '▾' : '▸'} Day {day.day}</Text>
-                <Text style={font(12.5, '500', { color: C.muted })}>{day.spotted}🚨 · {day.clues}🧩</Text>
-              </Pressable>
+                <Text style={font(12.5, '500', { color: C.muted })}>{day.spotted}🚨 · {day.clues}💾</Text>
+              </Press>
               {open[day.day] ? day.entries.map((e, k) => (
                 <View key={k} style={{ flexDirection: 'row', gap: 4, alignItems: 'baseline', marginTop: 6 }}>
                   <Text style={font(11, '400', { color: C.muted, fontFamily: mono, width: 38 })}>{e.time}</Text>
@@ -434,10 +448,10 @@ function CountStat({ value, label, i }: { value: string; label: string; i: numbe
   );
 }
 const Cta = ({ children, onPress, disabled }: { children: string; onPress: () => void; disabled?: boolean }) => (
-  <Pressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
+  <Press accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} autoFocus
     style={({ pressed }) => [cta, disabled ? { backgroundImage: 'none', backgroundColor: '#2a3148', boxShadow: 'none' } : null, pressed && !disabled && { transform: [{ translateY: 1 }] }] as never}>
     <Text style={[ctaText, disabled ? { color: '#8792b0' } : null]}>{children}</Text>
-  </Pressable>
+  </Press>
 );
 
 // ---------- what changed (decision 83) ----------
@@ -467,9 +481,9 @@ export function Spoils({ insets }: { insets: { top: number; bottom: number } }) 
       {sp.cards.length ? (
         <View style={{ gap: 8 }}>
           {sp.picks ? <Text style={font(12.5, '600', { color: C.muted })}>{offerTitle(sp.cards.map((x) => x.c), sp.picks).sub}</Text> : null}
-          {sp.cards.map(({ c, info, got, gone }, i) => (
+          {sp.cards.map(({ c, info, got, gone }, i) => { return (
             <Animated.View key={i} style={[dealIn(i * 80), got ? claim : null]}>
-              <Pressable accessibilityRole="button" accessibilityState={{ disabled: got || gone, selected: got }} disabled={got || gone} onPress={() => g.claimCard(i)}
+              <Press accessibilityRole="button" accessibilityState={{ disabled: got || gone, selected: got }} disabled={got || gone} onPress={() => g.claimCard(i)}
                 style={({ pressed }) => [{ flexDirection: 'row', gap: 11, paddingVertical: 12, paddingHorizontal: 12, borderRadius: 16, borderWidth: 1.5, borderColor: got ? C.gold : '#a77bff55', boxShadow: got ? '0 0 0 3px #ffcf3333, 0 10px 30px #ffbf2e33' : '0 8px 22px #0006' },
                   grad(got ? 'linear-gradient(135deg, #4a3a10, #2a2210)' : 'linear-gradient(135deg, #2a2150, #171a30)'), gone ? { opacity: 0.3, filter: 'grayscale(1)' } : null, pressed && { transform: [{ scale: 0.98 }] }] as never}>
                 <Text style={{ fontSize: 32, width: 44, textAlign: 'center', alignSelf: 'center' }}>{info.icon}</Text>
@@ -479,9 +493,9 @@ export function Spoils({ insets }: { insets: { top: number; bottom: number } }) 
                   <Text style={font(12, '400', { color: '#c7cbe0' })}>{info.text}</Text>
                 </View>
                 <Text style={font(10, '800', { position: 'absolute', right: 10, top: 10, color: got ? C.gold : C.muted, textTransform: 'uppercase', letterSpacing: 0.8 })}>{got ? '✓ Unlocked' : ''}</Text>
-              </Pressable>
+              </Press>
             </Animated.View>
-          ))}
+          ); })}
         </View>
       ) : <Text style={font(12, '400', { color: C.muted })}>Everything is unlocked. Go get them.</Text>}
     </CoverScroll>

@@ -1,12 +1,15 @@
 // The bottom dock (decisions 68, 71, 72): everything you tap sits in the thumb zone. From the top: the
-// first-time tip card or the choice sheet or the "doing" line, then 🔍 📜 🗺️, the speed control and
+// first-time tip card or the choice sheet or the "doing" line, then 📜 🗺️, the speed control and
 // the 🃏 joker button on the far right (quickest for the thumb).
 import { Pressable, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useGame, useGameObj } from './useGame';
 import { TIPS } from '../game/game';
+import { jokerWait } from '../../../src/survival/sim';
 import { C, TOUCH, font, glass, grad } from './theme';
-import { jglow, pop, rise } from './anim';
+import { Press } from './focus';
+import { jglow, jtook, pop, rise, spin } from './anim';
+import Svg, { Circle } from 'react-native-svg';
 
 export function Dock() {
   const g = useGameObj();
@@ -16,7 +19,6 @@ export function Dock() {
       {mode === 'tip' ? <TipCard /> : mode === 'sheet' ? <Sheet /> : <Doing />}
       <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'space-between' }}>
         <View style={{ flexDirection: 'row', gap: 5 }}>
-          <Tool label="Zoom" icon="🔍" onPress={() => g.cycleZoom()} />
           <LogTool />
           <Tool label="City map" icon="🗺️" onPress={() => g.toggleMap()} />
         </View>
@@ -42,7 +44,7 @@ function LogTool() {
   return <Tool label="What happened" icon="📜" onPress={() => g.toggleLog()} badge={unread} />;
 }
 
-const SPEEDS = ['❚❚', '▶', '▶▶', '▶▶▶'], SPEED_NAMES = ['Pause', 'Normal speed', 'Fast', 'Fastest'];
+const SPEEDS = ['❚❚', '▶', '▶▶'], SPEED_NAMES = ['Pause', 'Normal speed', 'Fast forward'];
 function Speeds() {
   const g = useGameObj();
   const on = useGame((x) => x.shownSpeed());
@@ -60,12 +62,14 @@ function Speeds() {
 
 function JokerButton() {
   const g = useGameObj();
-  const j = useGame((x) => ({ n: x.s.jokers.length, draft: !!x.s.draft }));
+  // Ready to play (Burner phone jokers can be recharging).
+  const j = useGame((x) => ({ n: x.s.jokers.filter((k) => !jokerWait(x.s, k)).length, draft: !!x.s.draft, took: x.jokerTook }));
+  const glow = j.took > 0 && Date.now() - j.took < 1000;
   const bg = j.draft ? grad('linear-gradient(180deg, #ffd85a, #f0a500)') : !j.n ? { backgroundColor: 'rgba(255,255,255,.08)', opacity: 0.7 } : grad('linear-gradient(180deg, #7b54d9, #4b2c9c)');
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`Jokers, ${j.n} in hand${j.draft ? ', a new one to pick' : ''}`} onPress={() => g.toggleJokers()}
       style={({ pressed }) => [pressed && { transform: [{ scale: 0.95 }] }]}>
-      <Animated.View style={[{ width: 56, height: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center', boxShadow: j.n && !j.draft ? '0 6px 18px #5b34c266, inset 0 1px 0 #ffffff40' : undefined }, bg, j.draft ? jglow : null]}>
+      <Animated.View key={glow ? `t${j.took}` : 'j'} style={[{ width: 56, height: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center', boxShadow: j.n && !j.draft ? '0 6px 18px #5b34c266, inset 0 1px 0 #ffffff40' : undefined }, bg, j.draft ? jglow : glow ? jtook : null]}>
         <Text style={{ fontSize: 24 }}>🃏</Text>
         <View style={{ position: 'absolute', top: -5, right: -5, minWidth: 20, height: 20, borderRadius: 10, backgroundColor: j.draft ? C.red : '#fff', paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center' }}>
           <Text style={font(11, '800', { color: j.draft ? '#fff' : '#3a1f80' })}>{j.draft ? '!' : j.n}</Text>
@@ -96,7 +100,7 @@ function Doing() {
 /** The choice sheet: options for what you tapped, docked above the thumb row, never over the map. */
 function Sheet() {
   const g = useGameObj();
-  const m = useGame((x) => { const c = x.curMenu(); return c ? { title: c.title, sub: c.sub, items: c.items.map((i) => ({ icon: i.icon, label: i.label, locked: !!i.locked })) } : null; });
+  const m = useGame((x) => { const c = x.curMenu(); return c ? { sel: x.padUsed || x.settings.controls === 'thumbs' ? Math.min(x.menuSel, c.items.length - 1) : -1, title: c.title, sub: c.sub, items: c.items.map((i) => ({ icon: i.icon, label: i.label, locked: !!i.locked, progress: i.progress ?? null })) } : null; });
   // Same menu with only labels or locks changing (a cooldown ticking) keeps its buttons: no re-animation (decision 86).
   const shape = m ? `${m.title}|${m.items.map((i) => i.icon).join('')}` : '';
   if (!m) return null;
@@ -118,17 +122,35 @@ function Sheet() {
             <Pressable accessibilityRole="button" accessibilityLabel={it.label} accessibilityState={{ disabled: it.locked }}
               onPress={() => { const c = g.curMenu(); const item = c?.items[i]; if (item) g.pickItem(item); }}
               style={({ pressed }) => [{ alignItems: 'center', gap: 4, borderRadius: 14, paddingTop: 9, paddingBottom: 8, paddingHorizontal: 4, minHeight: 64 },
+                it.progress != null ? [grad('linear-gradient(180deg, #2f5fc0, #1d4bb0)'), { boxShadow: 'inset 0 0 0 1.5px #ffd646aa' }] :
                 it.locked ? { backgroundColor: 'rgba(255,255,255,.07)', boxShadow: 'inset 0 0 0 1px rgba(255,255,255,.12)' }
                   : [grad('linear-gradient(180deg, #4a8bff, #2563eb)'), { boxShadow: '0 4px 12px rgba(20,60,160,.35), inset 0 1px 0 rgba(255,255,255,.3)' }],
+                m.sel === i && { outlineWidth: 3, outlineColor: '#ffd646', outlineStyle: 'solid', outlineOffset: 1 } as never,
                 pressed && !it.locked && { transform: [{ scale: 0.97 }], opacity: 0.9 }]}>
               <View style={{ width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: it.locked ? 'rgba(255,255,255,.15)' : 'rgba(255,255,255,.95)' }}>
                 <Text style={{ fontSize: 16 }}>{it.icon}</Text>
+                {it.progress != null ? <ActionRing p={it.progress} /> : null}
               </View>
               <Text style={font(11.5, '600', { textAlign: 'center', lineHeight: 13.5, color: it.locked ? C.muted : '#fff' })}>{it.label}</Text>
             </Pressable>
           </Animated.View>
         ))}
       </View>
+    </Animated.View>
+  );
+}
+
+/** Around the icon of the action under way: a sweep that fills as it runs, or a spinning arc while you walk there. */
+function ActionRing({ p }: { p: number }) {
+  const R = 18, L = 2 * Math.PI * R;
+  const walking = p === 0;
+  return (
+    <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: -5, top: -5, width: 40, height: 40 }, walking ? spin : null]}>
+      <Svg width={40} height={40} viewBox="0 0 40 40">
+        <Circle cx={20} cy={20} r={R} stroke="#ffffff33" strokeWidth={3} fill="none" />
+        <Circle cx={20} cy={20} r={R} stroke="#ffd646" strokeWidth={3} fill="none" strokeLinecap="round"
+          strokeDasharray={`${L} ${L}`} strokeDashoffset={L * (1 - (walking ? 0.25 : p))} transform="rotate(-90 20 20)" />
+      </Svg>
     </Animated.View>
   );
 }
@@ -152,12 +174,12 @@ function TipCard() {
       </View>
       <Text style={font(13, '400', { marginTop: 8, marginBottom: 10, marginHorizontal: 2, lineHeight: 18 })}>{t.text}</Text>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-        <Pressable accessibilityRole="button" onPress={() => g.dismissTip(true)} hitSlop={6} style={{ padding: 6, minHeight: TOUCH, justifyContent: 'center' }}>
+        <Press accessibilityRole="button" onPress={() => g.dismissTip(true)} hitSlop={6} style={{ padding: 6, minHeight: TOUCH, justifyContent: 'center', borderRadius: 10 }}>
           <Text style={font(12, '600', { color: C.muted })}>Skip all tips</Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" onPress={() => g.dismissTip()} style={[{ borderRadius: 12, paddingVertical: 10, paddingHorizontal: 22, minHeight: TOUCH, justifyContent: 'center' }, grad('linear-gradient(180deg, #ffe27a, #ffc531)')]}>
+        </Press>
+        <Press accessibilityRole="button" autoFocus onPress={() => g.dismissTip()} style={[{ borderRadius: 12, paddingVertical: 10, paddingHorizontal: 22, minHeight: TOUCH, justifyContent: 'center' }, grad('linear-gradient(180deg, #ffe27a, #ffc531)')]}>
           <Text style={font(14, '800', { color: '#3a2a00' })}>Got it</Text>
-        </Pressable>
+        </Press>
       </View>
     </Animated.View>
   );

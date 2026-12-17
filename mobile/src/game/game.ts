@@ -6,29 +6,31 @@ import { CITY, KINDS } from '../../../src/survival/city';
 import { Appearance, Meta, Reward, RunSetup, Settled, claim, parseMeta, planRun, settle } from '../../../src/survival/meta';
 import { Cell, Pos, SCALE, centre, dist, roomAt } from '../../../src/survival/world';
 import {
-  CLUES, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, TRAVEL_MIN, VERB_LABEL,
+  CLUES, SLEEP_FF, IDLE_FF, COUCH_NIGHT, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, EXIT_AT, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Need, NpcVerb, SimState, SpotKind, SpotOption,
-  dayOf, handSize, PING, TIERS, revealing, pickJoker, useJoker, cancel, clock, cluesIn, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, queue, spotsNear, tick,
+  dayOf, handSize, PING, TIERS, nightK, torchOn, revealing, pickJoker, useJoker, cancel, clock, cluesIn, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcInBed, npcVerbs, queue, spotsNear, tick, inChase, outfitKnown,
 } from '../../../src/survival/sim';
 import { Debrief, debriefData, mainCause } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
-import { Bubble, Look, View, drawnNpcs, drawWorld, resetAnims, tileToCell, toCell, toScreen } from '../../../src/survival/render';
+import { SPEED_MULT, baseTw, Bubble, Look, View, drawnNpcs, moodKnown, drawWorld, resetAnims, tileToCell, toCell, toScreen } from '../../../src/survival/render';
+const eqPos = (a: Pos, b: Pos) => a.x === b.x && a.y === b.y;
 
 export const LOOK = { worker: ['💼', 'Office worker'], cleaner: ['🧹', 'Street cleaner'], visitor: ['📷', 'Tourist'], local: ['🛍️', 'Local'], hacker: ['🕶️', 'Hacker (stands out!)'] } as const;
 export const VERB_ICON: Record<string, string> = {
   chat: '💬', food: '🍔', water: '💧', couch: '🛋️', copy: '🪞', lift: '🚗',
-  drink: '⛲', search: '🗑️', sleep: '💤', pickup: '🧩', leave: '🚪', go: '🧭', walk: '👣',
+  drink: '⛲', search: '🗑️', sleep: '💤', pickup: '💾', leave: '🚪', go: '🧭', walk: '👣',
   hop: '🤸', hide: '🫣', tip: '☎️', read: '📌', swap: '👕', leftovers: '🥐', tap: '🚰',
-  browse: '🛒', restroom: '🚻', dryer: '🧺', nap: '💤', news: '📰', soup: '🍲', bed: '🛏️',
+  browse: '🛒', restroom: '🚻', dryer: '🧺', nap: '💤', news: '📰', soup: '🍲', bed: '🛏️', sink: '🚰', order: '☕', sit: '🪑', relax: '🌳',
 };
 export const SPOT_TITLE: Record<string, string> = {
-  fountain: '⛲ Fountain', bin: '🗑️ Dumpster', bench: '🪑 Bench', park: '🌳 Park', clue: '🧩 Clue', exit: '🚪 Exit', gate: '🛣️ Road out', subway: '🚇 Subway', van: '🚚 Delivery van',
+  fountain: '⛲ Fountain', bin: '🗑️ Dumpster', bench: '🪑 Bench', park: '🌳 Park', clue: '💾 Dead drop', exit: '🚪 Backdoor', gate: '🛣️ Road out', subway: '🚇 Subway', van: '🚚 Delivery van',
   fence: '🚧 Fence', phone: '☎️ Phone booth', board: '📌 Notice board', clothes: '👕 Clothes bin', cafe: '☕ Café', shop: '🏪 Corner shop',
   cafeIn: '☕ Café (inside)', laundry: '🧺 Laundromat', library: '📚 Library', shelter: '🛏️ Night shelter',
 };
-export const JOKER_SHORT: Record<Joker, string> = { safehouse: 'A bed for the night', reveal: 'See every hunter 60 min', decoy: 'Next ping hits a decoy', blackout: 'Hunters ⅓ sight 45 min', smoke: 'Ends every chase', scan: 'Pinpoint a clue' };
+export const JOKER_SHORT: Record<Joker, string> = { safehouse: 'A bed for the night', reveal: 'See every hunter 90 min+', decoy: 'Next ping hits a decoy', blackout: 'Hunters ⅓ sight 45 min', smoke: 'Ends every chase', scan: 'Pinpoint a shard' };
 
-export type MenuItem = { icon: string; label: string; run: () => void; keepOpen?: boolean; locked?: boolean };
+/** `progress`: this action is under way, 0 on the way there, then 0..1 done; it can't be re-picked until it finishes. */
+export type MenuItem = { icon: string; label: string; run: () => void; keepOpen?: boolean; locked?: boolean; progress?: number | null };
 export type Menu = { at: () => Pos; title: string; sub?: string; items: MenuItem[] };
 export type Screen = 'title' | 'intro' | 'brief' | 'deploy' | 'result' | 'spoils' | 'none';
 export type Tip = { icon: string; title: string; text: string };
@@ -38,40 +40,47 @@ export type Store = { get: (k: string) => string | null; set: (k: string, v: str
 export type Clock = { now: () => number; setTimeout: (f: () => void, ms: number) => unknown };
 
 export const TIPS: Record<string, Tip> = {
-  you: { icon: '🕶️', title: 'This is you', text: 'A hacker on the run. Tap the street to walk there. Tap people and things to see what you can do with them.' },
-  hunter: { icon: '🛡️', title: 'Corp hunter', text: 'They are looking for you. The bar over their head fills while they watch you. Break their line of sight, or blend in so they only notice you up close.' },
-  npc: { icon: '🙂', title: 'Locals', text: 'Tap someone to chat, ask for food, water, a couch or a lift, or copy their look. The face shows their mood: friendly people say yes more often.' },
-  park: { icon: '🌳', title: 'Park', text: 'You can sleep on the grass. It looks odd and you wake easily, but it beats collapsing.' },
-  bench: { icon: '🪑', title: 'Bench', text: 'A place to sleep rough at night. Fenced gardens hide a bench from the street.' },
-  bin: { icon: '🗑️', title: 'Dumpster', text: 'Search it for scraps when you are hungry, or climb in to hide. Both look odd to anyone watching. A hunter on your heels will check inside.' },
-  fountain: { icon: '⛲', title: 'Fountain', text: 'Free water. Thirst runs out fastest, so remember where these are.' },
-  cafe: { icon: '☕', title: 'Café', text: 'Locals eat here. After 19:00 you can ask for leftovers.' },
-  cafeIn: { icon: '☕', title: 'Café', text: 'Indoors with locals at the tables. Use the restroom tap (7–23) or ask for leftovers after 19:00.' },
-  laundry: { icon: '🧺', title: 'Laundromat', text: 'Take forgotten clothes from a dryer for a new look (nobody minds), or nap on the bench out of sight.' },
-  library: { icon: '📚', title: 'Library', text: 'Read the papers to narrow down a clue rumour, or nap in a quiet corner (9–20).' },
-  shelter: { icon: '🛏️', title: 'Night shelter', text: 'Soup 11–14 and 18–20, and a safe bed from 20:00: hunters can\'t see you there.' },
-  shop: { icon: '🏪', title: 'Corner shop', text: 'Indoors: walls keep eyes out, and the roof lifts while you are inside. Use the tap in the back (7–21) or browse like a customer to stop looking odd.' },
-  door: { icon: '🚪', title: 'Doors and gates', text: 'You walk through them automatically. They block sight: nobody sees through unless they stand in the doorway.' },
-  fence: { icon: '🚧', title: 'Fence', text: 'Blocks sight and the way. Tap it to hop over: a quick shortcut or escape, but anyone who sees you will remember it.' },
-  phone: { icon: '☎️', title: 'Phone booth', text: 'Call in a fake tip and the nearest hunter heads off across town. Works once every few hours.' },
-  board: { icon: '📌', title: 'Notice board', text: 'Read the notices: they narrow down a rumoured clue here, or tell you which districts to search.' },
-  clothes: { icon: '👕', title: 'Clothes bin', text: 'Grab a different outfit for a new look without asking anyone. Rummaging looks odd for a while.' },
-  gate: { icon: '🛣️', title: 'Road out', text: 'Walk to the next district. Nobody follows unless a hunter sees you leave.' },
-  subway: { icon: '🚇', title: 'Subway', text: 'Dodge the fare for a fast ride. When you are wanted, transit logs can give you away.' },
-  van: { icon: '🚚', title: 'Delivery van', text: 'Hide between the parcels and end up in a random district.' },
-  rumour: { icon: '🧩', title: 'Rumoured clue', text: 'A clue is somewhere inside the yellow circle. Walk around in it until you spot the 🧩.' },
-  ping: { icon: '📡', title: 'Ping incoming', text: `Every ${PING.every / 60}h (sooner when you're wanted) hunters learn roughly where you are and the nearest two come looking. Move away, get under a roof, or plant a 🎭 decoy.` },
-  joker: { icon: '🃏', title: 'Jokers', text: 'One-time skills: tap the 🃏 button to see your hand and play one. You get to pick a new one after every clue.' },
-  clue: { icon: '🧩', title: 'Clue', text: `Tap it to pick it up. Collect ${CLUES} to learn where the exit is.` },
-  exit: { icon: '🚪', title: 'The exit', text: `It opens on day ${SURVIVE_DAYS + 1}. Get here then and you are out.` },
+  you: { icon: '🕶️', title: 'This is you', text: 'You cracked the wrong corp, and now the whole city is their search grid. Tap where to go, tap people and places to deal with them.' },
+  hunter: { icon: '🛡️', title: 'Corp hunter', text: 'Hired to bring you in. The longer one watches you, the surer they get. Break their line of sight, or dress like a local so they only clock you up close.' },
+  npc: { icon: '🙂', title: 'Locals', text: 'Your only allies here. Chat first: someone who likes you will share food, water, a couch or a ride, and you can copy their look.' },
+  park: { icon: '🌳', title: 'Park', text: 'Grass to sleep on when nothing else is left. Nobody sleeps rough by choice: it draws looks, and you wake at every sound.' },
+  bench: { icon: '🪑', title: 'Bench', text: 'A hard bed for the night. Behind a garden fence, nobody on the street sees who is lying there.' },
+  bin: { icon: '🗑️', title: 'Dumpster', text: 'Scraps when you are starving, or a place to vanish. Both look odd to anyone watching, and a hunter hot on your trail will check inside.' },
+  fountain: { icon: '⛲', title: 'Fountain', text: 'Free water. Thirst gets you first, so remember where these are.' },
+  cafe: { icon: '☕', title: 'Café', text: 'Locals eat here. Ask for leftovers any time: from 19:00 they nearly always have some, before that only now and then.' },
+  cafeIn: { icon: '☕', title: 'Café', text: 'Locals at the tables, a restroom tap (7–23), and leftovers (best from 19:00).' },
+  laundry: { icon: '🧺', title: 'Laundromat', text: 'Forgotten clothes in the dryers make a free new look, and the back bench is out of sight for a nap.' },
+  library: { icon: '📚', title: 'Library', text: 'The papers can narrow down a shard signal, and a quiet corner makes a bed (9–20).' },
+  shelter: { icon: '🛏️', title: 'Night shelter', text: "Soup 11–14:45 and 18–20:30 (ask any time, but off-hours the cook rarely has some), and from 20:00 a bed hunters can't reach." },
+  shop: { icon: '🏪', title: 'Corner shop', text: 'Walls keep eyes out. Use the tap in the back (7–21), or browse like a customer to shake off a suspicious look.' },
+  door: { icon: '🚪', title: 'Doors and gates', text: 'Nobody sees through a closed door. Only someone standing in the doorway can see in.' },
+  fence: { icon: '🚧', title: 'Fence', text: 'Hop it for a shortcut or an escape. Anyone who sees you climb will remember your face.' },
+  phone: { icon: '☎️', title: 'Phone booth', text: 'Call in a fake sighting and the nearest hunter heads off across town. The line goes cold for a few hours after.' },
+  board: { icon: '📌', title: 'Notice board', text: 'Gossip pinned up for anyone to read. Your crew hides tags in it: it narrows down a shard signal here, or which districts to search.' },
+  clothes: { icon: '👕', title: 'Clothes bin', text: 'A new outfit without asking anyone. Rummaging looks odd for a while.' },
+  gate: { icon: '🛣️', title: 'Road out', text: 'The next district is a walk away. Nobody follows unless a hunter sees you leave.' },
+  subway: { icon: '🚇', title: 'Subway', text: 'Jump the barrier for a fast ride. Once you are wanted, the transit logs can give you away.' },
+  van: { icon: '🚚', title: 'Delivery van', text: 'Hide between the parcels and get off wherever it stops.' },
+  rumour: { icon: '📶', title: 'Shard signal', text: 'One of your key shards is broadcasting from somewhere in here. Sweep the area on foot until you find the dead drop.' },
+  ping: { icon: '📡', title: "You've been pinged", text: `Every ${PING.every / 60}h, sooner when you're wanted, the corp traces your signal and the nearest two hunters come to search. Get clear, or get under a roof where the trace is vaguer. Don't be the only one around: a lone figure in the pinged area, or anyone on empty night streets, draws them straight over.` },
+  pingSleep: { icon: '😴', title: 'Pinged in your sleep', text: 'The trace found you lying still, and hunters are already on their way. Sleeping right after a ping is a gamble: wake up and move, or sleep behind a roof and a door.' },
+  known: { icon: '👁', title: 'They know your outfit', text: 'A hunter got a good look at you, or someone described you. Every hunter now picks those clothes out from much farther away. Change clothes and the description is worthless.' },
+  joker: { icon: '🃏', title: 'Jokers', text: 'One-shot tricks from your old crew. Play one when it counts: a new one comes with every shard you recover.' },
+  clue: { icon: '💾', title: 'Dead drop', text: `A key shard your crew stashed. Recover all ${CLUES} and the key decrypts: you'll know where the backdoor is.` },
+  exit: { icon: '🚪', title: 'The backdoor', text: `Your way out of the city. It opens at ${EXIT_AT}. Be here then.` },
+  dark: { icon: '🌑', title: 'The dark', text: 'Out of the streetlights a hunter has to come closer to make you out. Keep to the dark; cross the light quickly.' },
+  torch: { icon: '🔦', title: 'Flashlight', text: 'Some hunters carry one tonight. In the beam the dark hides nothing. They shine it where they lost you, into dumpsters and across a pinged block.' },
+  lid: { icon: '🗑️', title: 'Under the lid', text: "You see a slit of street, nothing more. Footsteps nearby show as red ripples at its edge. Tap anywhere to climb out." },
 };
 const CELL_TIP: Partial<Record<Cell, string>> = { P: 'park', B: 'bench', b: 'bin', F: 'fountain', C: 'cafe', i: 'shop', c: 'cafeIn', l: 'laundry', y: 'library', z: 'shelter', f: 'fence', T: 'phone', N: 'board', K: 'clothes', G: 'gate', S: 'subway', V: 'van' };
 /** Tip priority: 1 what can end your run, 2 what keeps you alive, 3 tricks and shortcuts. */
 const TIP_TIER: Record<string, 1 | 2 | 3> = {
-  you: 1, hunter: 1, npc: 1, ping: 1, joker: 2, rumour: 1, clue: 1, exit: 1,
+  you: 1, hunter: 1, known: 1, npc: 1, ping: 1, pingSleep: 1, joker: 2, rumour: 1, clue: 1, exit: 1, dark: 1, torch: 1, lid: 1,
   fountain: 2, bin: 2, bench: 2, park: 2, shop: 2, cafe: 2, cafeIn: 2, laundry: 2, library: 2, shelter: 2,
   door: 3, fence: 3, gate: 3, subway: 3, van: 3, phone: 3, board: 3, clothes: 3,
 };
+/** Tips that jump the queue, ignoring cooldowns and the calm wait. */
+const URGENT = new Set(['hunter', 'ping', 'pingSleep']);
 const TIP_COOLDOWN = { 1: 15, 2: 40, 3: 90 } as const;
 /** No tips until a chase has been over this long. */
 export const TIP_CALM_MS = 4000;
@@ -84,18 +93,36 @@ const TOAST_FX: Record<string, string> = {
   '💧': 'drink', '🚰': 'tap_water', '🚻': 'tap_water', '🗑️': 'rummage', '🍲': 'slurp', '🥐': 'eat', '☕': 'eat', '🍔': 'eat', '🛏️': 'sleep', '💤': 'sleep',
   '🃏': 'joker', '🎭': 'joker', '🌑': 'joker', '💨': 'joker', '☎️': 'phone', '🧺': 'dryer', '🫣': 'hide', '🪞': 'mirror', '🤸': 'hop', '🤢': 'bad',
   '🛒': 'shop', '🏪': 'shop', '🛋️': 'love', '😍': 'love', '🚪': 'door', '🚕': 'lift', '🙂': 'gift', '🎁': 'gift', '😤': 'no', '🙅': 'no', '🔍': 'paper', '📚': 'paper',
-  '📰': 'paper', '📌': 'paper', '👕': 'cloth', '👋': 'wake', '⏳': 'locked', '🧩': 'pickup',
+  '📰': 'paper', '📌': 'paper', '👕': 'cloth', '👋': 'wake', '⏳': 'locked', '🧩': 'pickup', '💾': 'pickup',
 };
 /** Zoom steps: each one 1.3× closer, then back out (decision 72). */
 export const ZOOMS = [1.4, 1.4 * 1.3, 1.4 * 1.3 * 1.3];
+/** How much closer the camera sits during a chase. */
+export const CHASE_ZOOM = 1.25;
 /** Cinematic zoom (decision 78). */
 export const CINE = { start: 0.2, end: 2.4, ms: 2600 };
-export const DEPLOY = { lineup: 2100, step: 380 };
+export const DEPLOY = { lineup: 2100, step: 380, first: 700 };
 /** The 📡 overview's flight out and back in. */
 export const OVERVIEW_MS = 800;
+/** Leaving a district (playtest feedback): pause, pull back, drift toward where you're going, fade to the map. */
+export const DEPART_MS = 2200;
 export const WAYPOINT_MS = 3000;
 const ease = (t: number) => t * t * (3 - 2 * t);
-const META_KEY = 'survive.meta', TIP_KEY = 'stc-tips-v1', INTRO_KEY = 'survive.intro';
+const META_KEY = 'survive.meta', TIP_KEY = 'stc-tips-v1', INTRO_KEY = 'survive.intro', SETTINGS_KEY = 'survive.settings';
+
+/** Player settings (decision 116). Tap to move is the default; thumb sticks put a joystick under the left thumb and Act under the right. */
+export type Controls = 'tap' | 'thumbs';
+export type Settings = { controls: Controls };
+const parseSettings = (raw: string | null): Settings => {
+  try { const o = JSON.parse(raw ?? '{}') as Partial<Settings>; return { controls: o.controls === 'thumbs' ? 'thumbs' : 'tap' }; } catch { return { controls: 'tap' }; }
+};
+/** One frame of controller or keyboard input: stick in screen directions (x right, y down, -1..1) and the buttons held. */
+export type PadBtn = 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'start' | 'select' | 'up' | 'down' | 'left' | 'right';
+export type PadFrame = { x: number; y: number; down: Set<PadBtn>; name: string | null };
+/** Joystick and controller feel: dead zone, how far ahead the hero aims, re-aim rate, menu repeat, hold-to-deploy. */
+export const STEER = { dead: 0.22, cells: 1.25, everyMs: 140, repeatMs: 380, repeatEveryMs: 150, holdMs: 700 };
+/** What Act reaches: people within this many tiles, spots in the cells around you. */
+export const ACT_REACH = 11;
 
 type Prev = { d: number; day: number; clues: number; wanted: number; ping: number; log: number; chase: boolean; tick: number; heart: number };
 
@@ -112,6 +139,8 @@ export class Game {
   mapOpen = false;
   logOpen = false;
   jOpen = false;
+  /** When you last took a joker from a draft (wall clock ms): the joker button glows for a second. */
+  jokerTook = 0;
   jSel: { kind: 'hand' | 'draft'; i: number } | null = null;
   menu: Menu | (() => Menu | null) | null = null;
   tip: { key: string; at: () => Pos } | null = null;
@@ -122,6 +151,18 @@ export class Game {
   /** Where you just sent the hero: buildings stay cut away around each for at least 3 s, or while you're still heading there. */
   waypoints: { pos: Pos; until: number }[] = [];
   introSeen: boolean;
+  settings: Settings;
+  settingsOpen = false;
+  /** The connected controller's name, if any (browser Gamepad API). */
+  padName: string | null = null;
+  /** A controller or keyboard has been used: menus show a highlighted choice. */
+  padUsed = false;
+  /** The highlighted choice in the open menu (or spoils card) for a controller. */
+  menuSel = 0;
+  /** Reads the controller and keyboard each frame (set by the screen; absent in tests). */
+  padSource: (() => PadFrame | null) | null = null;
+  /** The UI's focus ring for controllers (set by the screen; absent in tests unless given). */
+  focusNav: { active(): boolean; move(d: 'up' | 'down' | 'left' | 'right'): unknown; down(): void; up(): void; show(): void; sync(): void } | null = null;
   view: View = { w: 1, h: 1, tw: 64, cam: { x: 0, y: 0 }, cy: 0, top: 0, bottom: 1 };
   /** Where the HUD ends and the dock starts, from the UI layout. */
   layout = { top: 90, bottom: 600 };
@@ -136,12 +177,22 @@ export class Game {
   flash = 0;
   /** Board classes of the browser build: chased, starving, deploying, ending, end-*, cinebars, menu. */
   flags = { chased: false, starving: false, deploying: false, ending: false, endKind: '' as '' | 'caught' | 'win' | 'collapsed', cinebars: false };
+  /** Clock of the last frame drawn (render uses it for how long people have been in view). */
+  drawNow = 0;
+  /** The frame clock (camera animations are timed on it, so a zoom-out always starts at 0, never mid-way). */
+  private frameNow = 0;
+  private getUpAsked = -1e9;
   timeScale = 1;
   alert: { hunter: number; until: number; seen: unknown } | null = null;
   cine: { from: number; to: number; t0: number } | null = null;
   cineVal = 1;
   /** 📡 joker (decision 91): the game pauses, the camera pulls back over the whole district with every hunter circled, then flies back in on Continue. */
-  overview: { phase: 'out' | 'hold' | 'in'; t0: number } | null = null;
+  /** The zoom-out: 'radio' after 📡 (every hunter), 'bed' when a couch or safehouse is offered (where you'll sleep). */
+  overview: { phase: 'out' | 'hold' | 'in'; t0: number; kind?: 'radio' | 'bed' } | null = null;
+  private escortShown: unknown = null;
+  /** The departure shot: from where, which way (cells per unit), the zoom it started at, and the label. */
+  departFx: { t0: number; cam: Pos; cy: number; tw: number; dir: Pos; screenDir: Pos; label: string } | null = null;
+  private departSeen: unknown = null;
   endAt = 0;
   deployAt = 0;
   /** The lineup before the drop (decision 87). */
@@ -167,6 +218,7 @@ export class Game {
     this.setup = planRun(this.meta, this.runSeed);
     this.s = newSim(this.runSeed, this.setup);
     this.introSeen = store.get(INTRO_KEY) === '1';
+    this.settings = parseSettings(store.get(SETTINGS_KEY));
     this.tipsSeen = new Set<string>((() => { try { return JSON.parse(store.get(TIP_KEY) ?? '[]') as string[]; } catch { return []; } })());
     this.view.cam = tileToCell(this.s.runner.pos);
     this.last = this.clk.now();
@@ -181,7 +233,9 @@ export class Game {
   private later(f: () => void, ms: number) { this.clk.setTimeout(f, ms); }
   curMenu(): Menu | null { return typeof this.menu === 'function' ? this.menu() : this.menu; }
   /** Overlays from the dock pause the game; the speed buttons show ❚❚ while they're open. */
-  shownSpeed() { return this.tip || (!this.s.travel && (this.mapOpen || this.logOpen || this.jOpen)) ? 0 : this.speed; }
+  shownSpeed() { return this.tip || this.paused() ? 0 : this.speed; }
+  /** An overlay holds the clock: map, log, jokers or settings (not while travelling). */
+  paused() { return this.settingsOpen || (!this.s.travel && (this.mapOpen || this.logOpen || this.jOpen)); }
   setLayout(w: number, h: number, top: number, bottom: number) {
     this.view.w = w; this.view.h = h; this.layout = { top, bottom };
   }
@@ -194,10 +248,17 @@ export class Game {
     if (k >= 1) this.cine = null;
     return this.cineVal;
   }
-  private tw(now: number) { return Math.max(46, Math.min(96, this.view.w / 6.2)) * ZOOMS[this.zoom % ZOOMS.length] * this.cineZoom(now); }
-  cycleZoom() { this.zoom = (this.zoom + 1) % ZOOMS.length; sfx.sfx('tap'); this.emit(); }
-  /** Pinch: steps through the same zoom levels (a gesture the browser build doesn't have). */
-  pinch(dir: 1 | -1) { const z = Math.max(0, Math.min(ZOOMS.length - 1, this.zoom + dir)); if (z !== this.zoom) { this.zoom = z; sfx.sfx('tap'); this.emit(); } }
+  /** Chase zoom: 25% closer while you're chased, eased in over ~0.6 s and out over ~1.5 s (playtest feedback). */
+  chaseZ = 1;
+  private chaseAt = 0;
+  private chaseZoom(now: number) {
+    const dt = Math.min(100, Math.max(0, now - this.chaseAt)); this.chaseAt = now;
+    const want = inChase(this.s) && !this.s.result && !this.s.travel ? CHASE_ZOOM : 1;
+    this.chaseZ += (want - this.chaseZ) * Math.min(1, dt / (want > this.chaseZ ? 200 : 500));
+    if (Math.abs(want - this.chaseZ) < 0.002) this.chaseZ = want; // settle exactly, so cached sprites are used again
+    return this.chaseZ;
+  }
+  private tw(now: number) { return baseTw(this.view.w, this.view.h) * ZOOMS[this.zoom % ZOOMS.length] * this.cineZoom(now) * this.chaseZoom(now); }
 
   // ---------- actions from the HUD ----------
   setSpeed(i: number) { this.speed = i; sfx.sfx('speed'); this.emit(); }
@@ -223,16 +284,22 @@ export class Game {
   confirmJoker() {
     const sel = this.jSel, s = this.s;
     if (!sel) return;
-    if (sel.kind === 'draft' && s.draft) { pickJoker(s, s.draft[sel.i]); this.jSel = { kind: 'hand', i: s.jokers.length - 1 }; this.emit(); return; }
+    // Taking a new joker closes the menu; the joker button glows a moment to show where it went (playtest feedback).
+    if (sel.kind === 'draft' && s.draft) {
+      pickJoker(s, s.draft[sel.i]);
+      this.jokerTook = Date.now();
+      this.closeJokers();
+      return;
+    }
     const j = s.jokers[sel.i];
     useJoker(s, sel.i);
     this.closeJokers();
-    if (j === 'reveal' && revealing(s)) { this.overview = { phase: 'out', t0: this.clk.now() }; this.menu = null; sfx.whoosh(1.2); this.emit(); }
+    if (j === 'reveal' && revealing(s)) { this.overview = { phase: 'out', t0: this.frameNow, kind: 'radio' }; this.menu = null; sfx.whoosh(1.2); this.emit(); }
   }
   /** Continue from the 📡 overview: fly back in, then the clock runs again. */
   endOverview() {
     if (!this.overview || this.overview.phase === 'in') return;
-    this.overview = { phase: 'in', t0: this.clk.now() };
+    this.overview = { phase: 'in', t0: this.frameNow, kind: this.overview.kind };
     sfx.sfx('tap'); sfx.whoosh(0.8);
     this.emit();
   }
@@ -243,6 +310,8 @@ export class Game {
   closeMenu() { this.menu = null; sfx.sfx('close'); this.emit(); }
   pickItem(it: MenuItem) {
     if (it.locked) { sfx.sfx('locked'); return; }
+    // Already doing it: a second tap must not restart it.
+    if (it.progress != null) { sfx.buzz(8); return; }
     sfx.sfx('tap');
     it.run();
     if (!it.keepOpen) { this.menu = null; if (this.speed === 0) this.speed = 1; }
@@ -252,6 +321,7 @@ export class Game {
    *  Returns false when there's nothing to close, so the system can leave the app. */
   back(): boolean {
     if (this.screen === 'intro') { this.introDone(); return true; }
+    if (this.settingsOpen) { this.closeSettings(); return true; }
     if (this.screen !== 'none' || !this.started || this.s.result) return false;
     if (this.overview) { this.endOverview(); return true; }
     if (this.tip) { this.dismissTip(); return true; }
@@ -268,53 +338,63 @@ export class Game {
   // ---------- hints ----------
   hint(): string {
     const s = this.s, r = s.runner;
-    if (r.look === 'hacker') return 'You stand out! Tap a person → 🪞 Copy look';
+    if (r.look === 'hacker') return "Every hunter has your photo. Borrow a local's look 🪞";
     if (r.needs.thirst < 30) return 'Thirsty: find a ⛲ fountain or ask someone for water';
     if (r.needs.hunger < 30) return 'Hungry: ask someone for food or search a 🗑️ bin';
     const h = hour(s.t);
     if ((h >= 21 || h < 6) && r.needs.energy < 60) return 'Late: a 🛏️ shelter bed, a 🪑 bench, or ask a 🙂 person for a couch';
-    if (r.clues < CLUES && cluesIn(s, s.d)) return 'A 🧩 clue is rumoured inside the yellow circle';
-    if (r.clues < CLUES) return 'No clues here. Open 🗺️ to see where they are rumoured';
-    if (s.exit.d !== s.d) return `Head to ${CITY[s.exit.d].name}: the exit is there`;
-    return exitOpen(s) ? 'The 🚪 exit is open. Go!' : `Hold out until day ${SURVIVE_DAYS + 1}, then take the 🚪 exit`;
+    if (r.clues < CLUES && cluesIn(s, s.d)) return 'A 📶 shard signal is close by. Sweep the area';
+    if (r.clues < CLUES) return 'No signal here. The 🗺️ map shows where shards broadcast';
+    if (s.exit.d !== s.d) return `Head to ${CITY[s.exit.d].name}: the backdoor opens there at ${EXIT_AT}`;
+    return exitOpen(s) ? 'The 🚪 backdoor is open. Go!' : `Hold out: the 🚪 backdoor opens at ${EXIT_AT}`;
   }
   /** What you're doing right now, for the dock line. */
   doing(): { icon: string; label: string; idle: boolean; stoppable: boolean } {
     const s = this.s, r = s.runner, a = r.queue[0];
     const label = s.travel ? `Travelling to ${CITY[s.travel.to].name}`
-      : s.escort && !a ? (s.escort.npc === null ? 'Heading to the safehouse (stay unseen)' : 'Walking to their place (keep up!)')
+      : s.escort && !a ? (s.escort.lift !== undefined ? 'Walking to their car (keep up!)' : s.escort.npc === null ? 'Heading to the safehouse (stay unseen)' : 'Walking to their place (keep up!)')
         : r.hiding && !a ? 'Hiding in a dumpster'
+          : r.idle && !a ? `${(VERB_LABEL[r.idle.verb] ?? 'Resting').replace(' for a while', '')} · resting a little`
           : r.sleep ? (r.sleep.quality === 'couch' ? 'Sleeping on a couch' : 'Sleeping rough')
             : !a ? this.hint()
               : a.kind === 'walk' ? 'Walking' : a.kind === 'npc' ? `${VERB_LABEL[a.verb]} (${s.npcs[a.npc]?.role ?? ''})` : (a as SpotOption).label ?? VERB_LABEL[a.verb];
-    const icon = s.travel ? '🧭' : s.escort && !a ? (s.escort.npc === null ? '🏠' : '🛋️') : r.hiding && !a ? '🫣' : r.sleep ? '💤' : !a ? '👆' : a.kind === 'walk' ? '👣' : VERB_ICON[a.verb];
-    return { icon, label, idle: !a && !r.sleep && !r.hiding && !s.travel, stoppable: !!(a || r.sleep || r.hiding) && !s.travel };
+    const icon = s.travel ? '🧭' : s.escort && !a ? (s.escort.lift !== undefined ? '🚗' : s.escort.npc === null ? '🏠' : '🛋️') : r.hiding && !a ? '🫣' : r.idle && !a ? VERB_ICON[r.idle.verb] : r.sleep ? '💤' : !a ? '👆' : a.kind === 'walk' ? '👣' : VERB_ICON[a.verb];
+    return { icon, label, idle: !a && !r.sleep && !r.hiding && !r.idle && !s.travel, stoppable: !!(a || r.sleep || r.hiding || r.idle) && !s.travel };
+  }
+
+  /** Where a menu action stands: running (0..1 done, in 2% steps), on the way (0), or not picked (null). */
+  progressOf(match: (a: Action) => boolean): number | null {
+    const r = this.s.runner;
+    if (r.current && match(r.current.action)) { const ca = r.current.action, tot = ca.kind === 'walk' ? 1 : DURATION[ca.verb] || 1; return Math.round(Math.min(1, Math.max(0, 1 - r.current.left / tot)) * 50) / 50; }
+    if (r.queue[0] && match(r.queue[0])) return 0;
+    return null;
   }
 
   // ---------- input ----------
   npcMenu(id: number) {
     const s = this.s;
+    this.menuSel = 0;
     this.knowTip('npc');
     this.approach(s.npcs[id].pos);
     this.menu = () => {
       const n = s.npcs[id];
       if (!n) return null;
       const m = mood(s, n), t = tier(s, n), verbs = npcVerbs(s, n);
-      const items: MenuItem[] = verbs.map((verb: NpcVerb) => verb === 'lift'
+      // Only what they can do for you right now (playtest feedback): no greyed-out "No food left" rows.
+      const can = (verb: NpcVerb) => !(verb === 'copy' && s.runner.look === n.role) && !((verb === 'food' || verb === 'water' || verb === 'couch') && n.stock[verb] <= 0);
+      const items: MenuItem[] = verbs.filter(can).map((verb: NpcVerb) => verb === 'lift'
         ? { icon: VERB_ICON.lift, label: VERB_LABEL.lift, keepOpen: true, run: () => this.liftMenu(id) }
-        : verb === 'copy' && s.runner.look === n.role
-          ? { icon: VERB_ICON.copy, label: 'Same look already', locked: true, run: () => {} }
-          : (verb === 'food' || verb === 'water' || verb === 'couch') && n.stock[verb] <= 0
-            ? { icon: VERB_ICON[verb], label: { food: 'No food left', water: 'No drink left', couch: 'No room tonight' }[verb], locked: true, run: () => {} }
-            : { icon: VERB_ICON[verb], label: verb === 'chat' && t > 0 ? 'Keep chatting' : `${VERB_LABEL[verb]}${verb === 'food' || verb === 'water' ? ` (${n.stock[verb]})` : ''}`, keepOpen: verb !== 'couch', run: () => queue(s, { kind: 'npc', npc: id, verb }) });
+        : { icon: VERB_ICON[verb], label: verb === 'chat' && t > 0 ? 'Keep chatting' : `${VERB_LABEL[verb]}${verb === 'food' || verb === 'water' ? ` (${n.stock[verb]})` : ''}`, keepOpen: verb !== 'couch', progress: this.progressOf((a) => a.kind === 'npc' && a.npc === id && a.verb === verb), run: () => queue(s, { kind: 'npc', npc: id, verb }) });
       const next = TIERS[t + 1];
-      if (next && next.verbs.length) items.push({ icon: '🔒', label: t === 0 ? 'Chat to unlock more' : `${next.name}: ${next.verbs.map((v) => VERB_LABEL[v].replace('Ask for a ', '').replace('Ask for ', '')).join(', ')}`, locked: true, run: () => {} });
+      if (t === 0 && next && next.verbs.length) items.push({ icon: '🔒', label: 'Chat to unlock more', locked: true, run: () => {} });
       if (t > 0) items.push({ icon: '👋', label: 'Say bye', run: () => endTalk(s) });
       const pat = s.talk?.npc === id ? s.talk.patience : 0;
+      // Their mood reads only after you've watched them for a moment (or you're already talking).
+      const known = t > 0 || moodKnown(s.d, id, this.drawNow);
       return {
         at: () => s.npcs[id].pos,
-        title: `${MOOD_ICON[m]} ${LOOK[n.role][1]}`,
-        sub: `${TIERS[t].name}${n.affinity ? ` · ${'♥'.repeat(Math.min(3, n.affinity))}` : ''}${t > 0 && pat < 50 ? ` · patience ${'●'.repeat(pat)}` : ''} · ${m}`,
+        title: `${known ? `${MOOD_ICON[m]} ` : ''}${n.staff ? (n.staff.job === 'barista' ? '☕ Barista' : '☕ Server') : LOOK[n.role][1]}`,
+        sub: `${TIERS[t].name}${n.affinity ? ` · ${'♥'.repeat(Math.min(3, n.affinity))}` : ''}${t > 0 && pat < 50 ? ` · patience ${'●'.repeat(pat)}` : ''}${known ? ` · ${m}` : ''}`,
         items,
       };
     };
@@ -328,7 +408,8 @@ export class Game {
   }
   uselessNow(verb: string): string | null {
     const r = this.s.runner;
-    if (['drink', 'tap', 'restroom'].includes(verb) && r.needs.thirst >= 99) return 'Not thirsty';
+    if (['drink', 'tap', 'restroom', 'sink', 'order'].includes(verb) && r.needs.thirst >= 99) return 'Not thirsty';
+  if (['sit', 'relax', 'browse'].includes(verb) && r.idle) return 'Already resting';
     if (['search', 'leftovers', 'soup'].includes(verb) && r.needs.hunger >= 99) return 'Not hungry';
     if (['sleep', 'nap', 'bed'].includes(verb) && r.sleep) return 'Asleep';
     if (verb === 'hide' && r.hiding) return 'Hiding';
@@ -340,6 +421,12 @@ export class Game {
     if (s.result || s.travel || !this.started) return;
     if (this.overview) { this.endOverview(); return; }
     if (this.tip) { this.dismissTip(); return; }
+    // Asleep indoors: a stray tap shouldn't cost you the night's full reset. Tap twice to get up early.
+    const sl = s.runner.sleep;
+    if (sl?.quality === 'couch' && sl.since !== undefined && s.t - sl.since < COUCH_NIGHT * 60) {
+      const now = this.frameNow;
+      if (now - this.getUpAsked > 2500) { this.getUpAsked = now; s.toasts.push({ t: s.t, text: '💤 Tap again to get up early. Stay till morning for the full reset.' }); return; }
+    }
     this.menu = null;
     const g = grid(s), view = this.view;
     const scale = view.tw / 64;
@@ -352,8 +439,20 @@ export class Game {
     const c = toCell(view, sx, sy);
     const p = { x: Math.floor(c.x * SCALE), y: Math.floor(c.y * SCALE) };
     if (!g.inBounds(p)) return;
-    const sp = spotsNear(s, p);
-    if (sp.length) {
+    if (this.spotMenu(p)) { this.emit(); return; }
+    if (g.walkable(p)) {
+      queue(s, { kind: 'walk', to: p }); this.mark(p);
+      if (this.speed === 0) this.speed = 1;
+    }
+    this.emit();
+  }
+
+  /** Opens the live menu for the spot at tile p and walks there. False when nothing is there. */
+  spotMenu(p: Pos): boolean {
+    const s = this.s, sp = spotsNear(s, p);
+    if (!sp.length) return false;
+    this.menuSel = 0;
+    {
       const at = sp[0].at, title = SPOT_TITLE[sp[0].spot], d0 = s.d;
       sp.forEach((x) => this.knowTip(SPOT_TIP[x.spot]));
       this.approach(at);
@@ -366,7 +465,8 @@ export class Game {
             icon: x.label ? x.label.split(' ')[0] : VERB_ICON[x.verb],
             label: (x.label ? x.label.split(' ').slice(1).join(' ') : VERB_LABEL[x.verb]) + (x.wait ? ` · ${x.why ?? `⏳ ${x.wait >= 60 ? `${Math.ceil(x.wait / 60)}h` : `${Math.ceil(x.wait)}m`}`}` : useless ? ` · ${useless}` : ''),
             locked: !!x.wait || !!useless,
-            keepOpen: !['go', 'leave', 'pickup'].includes(x.verb),
+            keepOpen: !['go', 'leave', 'pickup', 'sit', 'relax', 'browse'].includes(x.verb),
+            progress: this.progressOf((a) => a.kind === 'spot' && a.verb === x.verb && dist(a.at, x.at) < 1),
             run: () => queue(s, { kind: 'spot', ...x } as Action),
           };
         });
@@ -374,14 +474,184 @@ export class Game {
         if (!items.some((i) => !i.locked) && !busyHere) return null;
         return { at: () => at, title, items };
       };
-      this.emit();
+      return true;
+    }
+  }
+
+  // ---------- settings ----------
+  openSettings() { sfx.sfx('tap'); this.settingsOpen = true; this.menu = null; this.emit(); }
+  closeSettings() { if (!this.settingsOpen) return; sfx.sfx('close'); this.settingsOpen = false; this.emit(); }
+  setControls(c: Controls) {
+    if (this.settings.controls === c) return;
+    this.settings = { ...this.settings, controls: c };
+    this.store.set(SETTINGS_KEY, JSON.stringify(this.settings));
+    sfx.tick(0.8); this.emit();
+  }
+
+  // ---------- thumb sticks and controllers ----------
+  private steering = false;
+  private steerTo: Pos | null = null;
+  private steerAt = -1e9;
+  /** Move in a screen direction (x right, y down; length 0..1); length 0 lets go. The hero walks toward the farthest open tile
+   *  about a block ahead, sliding along walls, and stops when you let go. */
+  steer(dx: number, dy: number) {
+    const s = this.s, r = s.runner;
+    const m = Math.hypot(dx, dy);
+    if (m < STEER.dead || !this.started || s.result || s.travel || this.screen !== 'none' || this.overview || this.paused()) {
+      if (this.steering) {
+        this.steering = false;
+        const a = r.queue[0];
+        if (a?.kind === 'walk' && this.steerTo && eqPos(a.to, this.steerTo)) cancel(s, 0);
+        this.steerTo = null; this.emit();
+      }
       return;
     }
-    if (g.walkable(p)) {
-      queue(s, { kind: 'walk', to: p }); this.mark(p);
-      if (this.speed === 0) this.speed = 1;
+    const now = this.clk.now();
+    if (this.steering && now - this.steerAt < STEER.everyMs) return;
+    this.steerAt = now;
+    if (this.tip) this.dismissTip();
+    const g = grid(s), v = this.view, here = tileToCell(r.pos), hs = toScreen(v, here.x, here.y);
+    const reach = v.tw * STEER.cells;
+    let best: Pos | null = null, bestD = 0;
+    // Straight ahead first, then up to 60° either side: the hero slides along a wall instead of stopping dead.
+    for (const turn of [0, 0.5, -0.5, 1, -1]) {
+      const c = Math.cos(turn), sn = Math.sin(turn);
+      const ux = (dx * c - dy * sn) / m, uy = (dx * sn + dy * c) / m;
+      const t = toCell(v, hs.x + ux * reach, hs.y + uy * reach * 0.5);
+      const tgt = { x: t.x * SCALE, y: t.y * SCALE };
+      const L = Math.hypot(tgt.x - r.pos.x, tgt.y - r.pos.y), n = Math.ceil(L * 2);
+      let last: Pos | null = null;
+      for (let i = 1; i <= n; i++) {
+        const q = { x: Math.floor(r.pos.x + 0.5 + ((tgt.x - r.pos.x) * i) / n), y: Math.floor(r.pos.y + 0.5 + ((tgt.y - r.pos.y) * i) / n) };
+        if (!g.inBounds(q) || !g.walkable(q)) break;
+        last = q;
+      }
+      const d = last ? dist(last, r.pos) * (turn ? 0.7 : 1) : 0;
+      if (d > bestD + 0.01) { best = last; bestD = d; }
+      if (!turn && d >= L * 0.6) break;
     }
+    if (!best || bestD < 1) return;
+    this.steering = true;
+    this.steerTo = best;
+    if (this.menu && !this.padUsed) this.menu = null;
+    const a = r.queue[0];
+    // Already walking: aim the same walk somewhere new (no lost step, no restart).
+    if (a?.kind === 'walk' && !r.current && !r.sleep && !r.hiding && !r.idle && !s.escort) a.to = best;
+    else queue(s, { kind: 'walk', to: best });
+    if (this.speed === 0) this.speed = 1;
     this.emit();
+  }
+  /** The nearest person or spot within reach, for the Act button. */
+  actTarget(): { kind: 'npc'; id: number; icon: string; label: string; d: number } | { kind: 'spot'; p: Pos; icon: string; label: string; d: number } | null {
+    const s = this.s, r = s.runner;
+    if (!this.started || s.result || s.travel) return null;
+    let best: ReturnType<Game['actTarget']> = null;
+    const g = grid(s);
+    for (const n of s.npcs) {
+      if (!n || npcInBed(s, n)) continue;
+      const d = dist(n.pos, r.pos);
+      if (d > ACT_REACH || !g.lineOfSight(r.pos, n.pos)) continue;
+      if (d <= ACT_REACH && (!best || d < best.d)) best = { kind: 'npc', id: n.id, icon: n.staff ? '☕' : LOOK[n.role][0], label: n.staff ? (n.staff.job === 'barista' ? 'Barista' : 'Server') : LOOK[n.role][1].replace(/ \(.*\)/, ''), d };
+    }
+    const here = { x: Math.floor(r.pos.x / SCALE), y: Math.floor(r.pos.y / SCALE) };
+    for (let cy = here.y - 1; cy <= here.y + 1; cy++) for (let cx = here.x - 1; cx <= here.x + 1; cx++) {
+      const p = { x: cx * SCALE + SCALE / 2, y: cy * SCALE + SCALE / 2 };
+      if (!g.inBounds(p)) continue;
+      const sp = spotsNear(s, p);
+      if (!sp.length) continue;
+      const d = Math.min(...sp.map((x) => dist(x.at, r.pos)));
+      if (d <= ACT_REACH && (!best || d < best.d - 1)) { const t = SPOT_TITLE[sp[0].spot] ?? '✋ Here'; best = { kind: 'spot', p, icon: t.split(' ')[0], label: t.split(' ').slice(1).join(' '), d }; }
+    }
+    return best;
+  }
+  /** Act (right thumb, Ⓐ, E): confirm the highlighted choice, or open the menu for whatever is nearest; with nothing near, stop what you're doing. */
+  act() {
+    const s = this.s;
+    if (!this.started || s.result || s.travel || this.screen !== 'none') return;
+    if (this.overview) { this.endOverview(); return; }
+    if (this.tip) { this.dismissTip(); return; }
+    if (this.jOpen) { this.confirmJoker(); return; }
+    const m = this.curMenu();
+    if (m) { const it = m.items[Math.min(this.menuSel, m.items.length - 1)]; if (it) this.pickItem(it); return; }
+    const t = this.actTarget();
+    this.menuSel = 0;
+    if (t?.kind === 'npc') { this.npcMenu(t.id); sfx.sfx('tap'); this.emit(); return; }
+    if (t?.kind === 'spot' && this.spotMenu(t.p)) { sfx.sfx('tap'); this.emit(); return; }
+    const r = s.runner;
+    if (r.sleep || r.hiding || r.idle) { this.stop(); return; }
+    sfx.sfx('locked');
+  }
+  /** Moves the controller highlight: the menu is a 3-wide grid, joker cards and spoils cards a row. */
+  menuMove(dir: 'up' | 'down' | 'left' | 'right') {
+    const step = { up: -3, down: 3, left: -1, right: 1 }[dir];
+    if (this.jOpen && this.jSel) {
+      const list = this.jSel.kind === 'draft' ? this.s.draft ?? [] : this.s.jokers;
+      if (list.length) this.selectJoker(this.jSel.kind, (this.jSel.i + Math.sign(step) + list.length) % list.length);
+      return;
+    }
+    const n = this.screen === 'spoils' ? (this.spoils?.cards.length ?? 0) : this.curMenu()?.items.length ?? 0;
+    if (!n) return;
+    const d = this.screen === 'spoils' ? Math.sign(step) : step;
+    this.menuSel = Math.max(0, Math.min(n - 1, this.menuSel + d));
+    sfx.tick(0.6); this.emit();
+  }
+  private padPrev = new Set<PadBtn>();
+  private padDir: PadBtn | null = null;
+  private padDirAt = 0;
+  private padRepeat = 0;
+  private padSteer = false;
+  /** One frame of controller and keyboard input, routed by what is on screen. */
+  private pollPad(now: number) {
+    const f = this.padSource?.() ?? null;
+    if (!f) { if (this.padName) { this.padName = null; this.emit(); } return; }
+    if (f.name !== this.padName) { this.padName = f.name; this.emit(); }
+    const hit = (b: PadBtn) => f.down.has(b) && !this.padPrev.has(b);
+    const stick = Math.hypot(f.x, f.y);
+    if (!this.padUsed && (f.down.size || stick > 0.5)) { this.padUsed = true; this.emit(); }
+    // A direction for menus: the d-pad, or the stick pushed well over; repeats while held.
+    const sdir: PadBtn | null = stick > 0.6 ? (Math.abs(f.x) > Math.abs(f.y) ? (f.x > 0 ? 'right' : 'left') : (f.y > 0 ? 'down' : 'up')) : null;
+    const dir = (['up', 'down', 'left', 'right'] as PadBtn[]).find((b) => f.down.has(b)) ?? sdir;
+    let dirHit: PadBtn | null = null;
+    if (dir !== this.padDir) { this.padDir = dir; this.padDirAt = now; this.padRepeat = now + STEER.repeatMs; dirHit = dir; }
+    else if (dir && now >= this.padRepeat) { this.padRepeat = now + STEER.repeatEveryMs; dirHit = dir; }
+    const s = this.s;
+    const menuDir = () => { if (dirHit) this.menuMove(dirHit as 'up'); };
+    // Cover screens and overlays: the stick or d-pad moves the gold focus ring between buttons; Ⓐ presses the ringed one
+    // (holding it on the hold-to-deploy button); Ⓑ backs out (decision 118).
+    const fn = this.focusNav;
+    if (f.name) fn?.show();
+    const uiUp = this.screen !== 'none' || this.settingsOpen || this.jOpen || this.mapOpen || this.logOpen || !!this.overview || !!this.tip;
+    const aDown = f.down.has('a') || f.down.has('start'), aWas = this.padPrev.has('a') || this.padPrev.has('start');
+    if (fn && uiUp && fn.active()) {
+      fn.sync();
+      if (dirHit) void fn.move(dirHit as 'up');
+      if (aDown && !aWas) fn.down();
+      if (!aDown && aWas) fn.up();
+      if (hit('b')) { if (this.screen === 'deploy' && this.hasLoadout()) this.backToLoadout(); else this.back(); }
+      else if (hit('select')) { if (this.settingsOpen) this.closeSettings(); else this.openSettings(); }
+      else if (hit('x') && this.jOpen) this.closeJokers();
+      else if (hit('y') && (this.mapOpen || this.logOpen)) { this.mapOpen = false; this.logOpen = false; this.emit(); }
+    } else if (this.started && !s.result) {
+      const menuOpen = !!this.curMenu();
+      if (uiUp) { /* an overlay with nothing focusable yet: wait */ }
+      else {
+        if (menuOpen) { menuDir(); if (hit('b')) this.closeMenu(); }
+        else if (hit('b')) this.stop();
+        if (hit('a')) this.act();
+        else if (hit('x')) this.openJokers();
+        else if (hit('y')) this.toggleMap();
+        else if (hit('start')) this.setSpeed(this.speed ? 0 : 1);
+        else if (hit('select')) this.openSettings();
+        else if (hit('lb')) this.setSpeed(Math.max(1, this.speed - 1));
+        else if (hit('rb')) this.setSpeed(Math.min(SPEED_MULT.length - 1, this.speed + 1));
+      }
+      // The stick (or d-pad) walks while no menu is up.
+      if (!menuOpen && !this.curMenu() && (stick > STEER.dead || dir)) {
+        const v = stick > STEER.dead ? { x: f.x, y: f.y } : { x: dir === 'left' ? -1 : dir === 'right' ? 1 : 0, y: dir === 'up' ? -1 : dir === 'down' ? 1 : 0 };
+        this.padSteer = true; this.steer(v.x, v.y);
+      } else if (this.padSteer) { this.padSteer = false; this.steer(0, 0); }
+    }
+    this.padPrev = new Set(f.down);
   }
 
   // ---------- runs ----------
@@ -390,7 +660,7 @@ export class Game {
     this.prev = null; this.usedThisRun = new Set(); this.waypoints = [];
     this.flags = { chased: false, starving: false, deploying: false, ending: false, endKind: '', cinebars: false };
     this.beat = null; this.fx = null;
-    this.view.cam = tileToCell(this.s.runner.pos); this.base.cam = { ...this.view.cam }; this.overview = null;
+    this.view.cam = tileToCell(this.s.runner.pos); this.base.cam = { ...this.view.cam }; this.overview = null; this.escortShown = this.s.escort;
   }
   /** The first tap on the title: sound on, then the intro (first time) or the briefing. */
   enter() {
@@ -408,10 +678,13 @@ export class Game {
     this.screen = 'intro';
     this.emit();
   }
-  introDone() { this.toBrief(); sfx.startDrone(); sfx.boom(0.7); this.emit(); }
+  introDone() { sfx.startDrone(); sfx.boom(0.7); this.toBrief(); this.emit(); }
+  /** The briefing is two short screens (playtest feedback): your loadout (not on the first run: the starter perks are already on), then the threat with hold-to-deploy. */
+  hasLoadout() { return (this.meta.runs > 0 && this.meta.perks.length > 0) || this.meta.contacts.length > 0; }
   toBrief() {
-    this.screen = this.meta.offer ? 'spoils' : 'brief';
-    if (this.screen === 'brief' && this.setup.nemesis) this.later(() => { if (this.screen === 'brief') { sfx.glitch(); sfx.boom(0.5); } }, 900);
+    if (this.meta.offer) { this.screen = 'spoils'; return; }
+    if (!this.hasLoadout()) { this.deploy(); return; }
+    this.screen = 'brief';
   }
   replayTips() { this.tipsSeen.clear(); this.tipsOff = false; this.saveTips(); this.emit(); }
   togglePerk(k: Meta['perks'][number]) {
@@ -421,7 +694,7 @@ export class Game {
     else { m.loadout.push(k); if (m.loadout.length > m.slots) m.loadout.shift(); }
     this.saveMeta(); sfx.tick(0.8); this.emit();
   }
-  /** Deploy (decision 87): lineup, white flash, then the drop. */
+  /** The threat screen (decision 87, 108): the run as you'll play it, the start on the map and who is hunting you; hold to deploy drops you in. */
   deploy() {
     const m = this.meta;
     this.setup = { ...this.setup, perks: m.loadout.filter((p) => m.perks.includes(p)).slice(0, m.slots) };
@@ -434,10 +707,14 @@ export class Game {
     this.screen = 'deploy';
     const id = this.uid++;
     this.lineup = { id, total: s.hunters.length, cast: cast.map((h) => ({ name: h.name, app: h.app, nemesis: !!h.nemesis, where: h.nemesis ? `Nemesis · ${CITY[h.district].name}` : `Waiting in ${CITY[s.d].name}` })) };
-    cast.forEach((h, i) => this.later(() => { if (this.lineup?.id === id) { sfx.boom(h.nemesis ? 1 : 0.55); if (h.nemesis) sfx.glitch(); sfx.buzz(h.nemesis ? [30, 40, 60] : 25); } }, 200 + i * DEPLOY.step));
-    // The lineup stays until you tap: it is the threat you are about to face, read it at your pace.
+    cast.forEach((h, i) => this.later(() => { if (this.lineup?.id === id) { sfx.boom(h.nemesis ? 1 : 0.55); if (h.nemesis) sfx.glitch(); sfx.buzz(h.nemesis ? [30, 40, 60] : 25); } }, DEPLOY.first + i * DEPLOY.step));
+    // It stays until you hold to deploy: the threat you are about to face, read at your pace.
     this.deployTimer = id;
     this.emit();
+  }
+  backToLoadout() {
+    if (this.screen !== 'deploy') return;
+    this.deployTimer = 0; this.lineup = null; this.screen = 'brief'; sfx.startDrone(); this.emit();
   }
   skipLineup() {
     if (this.screen !== 'deploy') return;
@@ -507,9 +784,8 @@ export class Game {
     this.runSeed = (Date.now() + Math.floor(Math.random() * 1e6)) % 1e9;
     this.setup = planRun(this.meta, this.runSeed);
     this.loadRun(this.runSeed, this.setup);
-    this.screen = 'brief';
-    if (this.setup.nemesis) this.later(() => { if (this.screen === 'brief') { sfx.glitch(); sfx.boom(0.5); } }, 900);
     sfx.startDrone();
+    this.toBrief();
     this.emit();
   }
 
@@ -518,18 +794,22 @@ export class Game {
     const s = this.s, r = s.runner, g = grid(s), view = this.view;
     // Your first hunter outranks everything and ignores the cooldowns (playtest feedback); 'you' ignores them too.
     const want = (k: string) => !this.tipsSeen.has(k) && !this.usedThisRun.has(k) && (k === 'you' || k === 'hunter' || now - this.lastTipAt >= TIP_COOLDOWN[TIP_TIER[k]] * 1000);
-    const firstHunter = this.firstHunter(now);
-    if (firstHunter) return firstHunter;
+    const urgent = this.urgentTip(now);
+    if (urgent) return urgent;
     if (want('you')) return { key: 'you', at: () => s.runner.pos };
+    if (want('known') && s.runner.look !== 'hacker' && outfitKnown(s)) return { key: 'known', at: () => s.runner.pos };
     const vis = g.fov(r.pos);
     const onScreen = (p: Pos) => { const c = tileToCell(p), q = toScreen(view, c.x, c.y); return q.x > 30 && q.x < view.w - 30 && q.y > view.top + 30 && q.y < view.bottom - 20; };
     const visible = (p: Pos) => vis.has(g.key({ x: Math.round(p.x), y: Math.round(p.y) })) && onScreen(p);
-    if (want('ping') && s.ping.warned) return { key: 'ping', at: () => s.runner.pos };
+    // Night (decisions 99, 100, 104).
+    if (want('lid') && r.hiding && !s.travel) return { key: 'lid', at: () => s.runner.pos };
+    if (want('torch')) { const h = huntersHere(s).find((x) => torchOn(s, x) && visible(x.pos)); if (h) return { key: 'torch', at: () => h.pos }; }
+    if (want('dark') && nightK(s.t) > 0.6 && !r.hiding && !r.sleep && !s.travel && !s.stay) return { key: 'dark', at: () => s.runner.pos };
     if (want('joker') && s.jokers.length && s.t > s.ping.next - 200) return { key: 'joker', at: () => s.runner.pos };
     if (want('clue')) { const c = s.clues.find((x) => x.d === s.d && visible(x.at)); if (c) return { key: 'clue', at: () => c.at }; }
     if (want('exit') && r.clues >= CLUES && s.exit.d === s.d && visible(s.exit.at)) return { key: 'exit', at: () => s.exit.at };
     if (want('rumour')) { const c = s.clues.find((x) => x.d === s.d && onScreen(x.hint)); if (c) return { key: 'rumour', at: () => c.hint }; }
-    if (want('npc')) { const n = s.npcs.find((x) => visible(x.pos) && dist(x.pos, r.pos) < 30); if (n) return { key: 'npc', at: () => n.pos }; }
+    if (want('npc')) { const n = s.npcs.find((x) => !npcInBed(s, x) && visible(x.pos) && dist(x.pos, r.pos) < 30); if (n) return { key: 'npc', at: () => n.pos }; }
     const rc = { x: Math.floor(r.pos.x / SCALE), y: Math.floor(r.pos.y / SCALE) };
     let best: { key: string; at: Pos; d: number; tier: number } | null = null;
     for (let y = rc.y - 4; y <= rc.y + 4; y++)
@@ -564,7 +844,6 @@ export class Game {
     if (r.sleep) u.add(r.sleep.quality === 'couch' ? 'shelter' : 'bench');
     if (r.hiding) u.add('bin');
     if (huntersHere(s).some((h) => h.mode === 'chase')) u.add('hunter');
-    if (s.ping.last) u.add('ping');
     if (s.log.some((e) => e.kind === 'joker')) u.add('joker');
     if (r.clues > 0) { u.add('clue'); u.add('rumour'); }
     if (grid(s).cellAt(r.pos) === 'd') u.add('door');
@@ -579,9 +858,13 @@ export class Game {
     if (a.kind === 'npc') this.knowTip('npc');
     else if (a.kind === 'spot') this.knowTip(SPOT_TIP[a.spot]);
   }
-  /** The first hunter you can see, unless you've already been chased this run (then you know). */
-  private firstHunter(_now: number): { key: string; at: () => Pos } | null {
+  /** Tips that can't wait (playtest feedback): your first ping, your first ping while asleep, your first hunter. */
+  private urgentTip(_now: number): { key: string; at: () => Pos } | null {
     const s = this.s, g = grid(s), view = this.view;
+    const pinged = s.ping.last && s.ping.last.d === s.d && s.t - s.ping.last.t < 20;
+    // Only sleeping rough is risky: behind a door (couch, safehouse) the ping can't touch you, so no 'wake up and move'.
+    if (pinged && s.runner.sleep && s.runner.sleep.quality !== 'couch' && !this.tipsSeen.has('pingSleep')) return { key: 'pingSleep', at: () => s.runner.pos };
+    if (pinged && !this.tipsSeen.has('ping')) return { key: 'ping', at: () => s.runner.pos };
     if (this.tipsSeen.has('hunter') || this.usedThisRun.has('hunter')) return null;
     const vis = g.fov(s.runner.pos);
     const h = huntersHere(s).find((x) => {
@@ -590,6 +873,7 @@ export class Game {
     });
     return h ? { key: 'hunter', at: () => h.pos } : null;
   }
+  private talkEndAt = -1e9;
   private checkTips(now: number) {
     const s = this.s, r = s.runner;
     if (this.started && !s.result) this.noteUsed();
@@ -598,13 +882,16 @@ export class Game {
     if (s.jokers.length && this.jOpen) this.knowTip('joker');
     const chased = huntersHere(s).some((h) => h.mode === 'chase');
     // Your first hunter: shown at once, even over the calm wait and the cooldowns, but never mid-chase.
-    if (!chased && this.started && !s.result && !s.travel && !this.tipsOff && !this.overview && (!this.tip || this.tip.key !== 'hunter')) {
-      const fh = this.firstHunter(now);
+    if (!chased && this.started && !s.result && !s.travel && !this.tipsOff && !this.overview && (!this.tip || !URGENT.has(this.tip.key))) {
+      const fh = this.urgentTip(now);
       if (fh) { this.tip = fh; this.nextTipCheck = now + 300; sfx.sfx('open'); return; }
     }
     // Never in a chase, and not until things have been calm for a few seconds after one.
     if (chased || (this.alert && now < this.alert.until)) { this.calmSince = now; return; }
     if (now - this.calmSince < TIP_CALM_MS) return;
+    // No tips while you chat, nor for 3 s after.
+    if (s.talk) { this.talkEndAt = now; return; }
+    if (now - this.talkEndAt < 3000) return;
     if (!this.started || s.result || s.travel || this.tipsOff || this.tip || this.overview || now < this.nextTipCheck) return;
     this.nextTipCheck = now + 300;
     this.tip = this.findTip(now);
@@ -613,6 +900,7 @@ export class Game {
   dismissTip(all = false) {
     if (!this.tip) return;
     this.tipsSeen.add(this.tip.key);
+    if (this.tip.key === 'pingSleep') this.tipsSeen.add('ping'); // it explained the ping too
     if (all) { this.tipsOff = true; for (const k of Object.keys(TIPS)) this.tipsSeen.add(k); }
     this.saveTips();
     this.tip = null;
@@ -670,6 +958,7 @@ export class Game {
       this.seenToast.add(t);
       if (t.who && t.say) this.bubbles.push({ who: t.who, say: t.say, until: now + 3200 });
       this.toastSound(t);
+      if (!t.text) continue; // a reaction: bubble only
       const ui: UiToast = { id: this.uid++, text: t.text, out: false };
       this.toasts = [ui, ...this.toasts].slice(0, 2);
       this.later(() => { ui.out = true; this.emit(); }, 3600);
@@ -712,12 +1001,12 @@ export class Game {
     }
     if (day > o.day) {
       const left = SURVIVE_DAYS + 1 - day;
-      this.beatCard('day', `Survived day ${day - 1}`, `DAY ${day}`, left > 0 ? `${left} more ${left === 1 ? 'day' : 'days'} until the exit opens` : 'The exit is open. Get out.');
+      this.beatCard('day', `Survived day ${day - 1}`, `DAY ${day}`, left > 0 ? left === 1 ? `The backdoor opens tomorrow at 08:00` : `The backdoor opens at ${EXIT_AT}` : 'The backdoor is open. Get out.');
       sfx.heartbeat(); sfx.boom(0.5);
     }
     if (p.clues > o.clues) {
-      this.beatCard('clue', `Clue ${p.clues} of ${CLUES}`, p.clues >= CLUES ? 'EXIT LOCATED' : 'CLUE FOUND', p.clues >= CLUES ? `It's in ${CITY[s.exit.d].icon} ${CITY[s.exit.d].name}` : `${CLUES - p.clues} more to find the exit`);
-      this.pulseFx('gold'); sfx.chime(p.clues >= CLUES ? [523, 659, 784, 1047, 1319] : undefined); sfx.buzz(50);
+      this.beatCard('clue', `Key shard ${p.clues} of ${CLUES}`, p.clues >= CLUES ? 'KEY DECRYPTED' : 'SHARD RECOVERED', p.clues >= CLUES ? `Backdoor: ${CITY[s.exit.d].icon} ${CITY[s.exit.d].name}` : `${CLUES - p.clues} more to unlock the backdoor`);
+      this.pulseFx('data'); sfx.chime(p.clues >= CLUES ? [523, 659, 784, 1047, 1319] : undefined); sfx.buzz(50);
     }
     if (p.wanted > o.wanted) { this.beatCard('wanted', 'Heat rising', `WANTED ${'★'.repeat(p.wanted)}`, 'They see further and run faster'); sfx.slam(); this.pulseFx('spot'); sfx.buzz([60, 40, 60]); }
     if (p.ping !== o.ping && p.ping) { this.pulseFx('ping'); sfx.radar(); sfx.buzz(30); }
@@ -746,8 +1035,10 @@ export class Game {
       this.cine = { from: this.cineVal, to: 0.3, t0: now };
       this.flags.cinebars = true;
       this.pulseFx('white');
-      this.beatCard('win', `${SURVIVE_DAYS} days · ${CLUES} clues`, 'ESCAPED', 'You slipped out of the city');
-      sfx.triumph(); sfx.whoosh(2.4); sfx.buzz([30, 60, 30, 60, 120]);
+      this.beatCard('win', `${SURVIVE_DAYS} days · ${CLUES} shards`, 'ESCAPED', 'You slipped out of the city');
+      sfx.fanfare(); sfx.whoosh(2.4); sfx.buzz([30, 60, 30, 60, 120, 60, 200]);
+      // Then the score itself turns major and carries you through the debrief.
+      this.later(() => { if (this.s.result?.kind === 'win') sfx.music('victory'); }, 4200);
     } else {
       this.beatCard('collapse', 'Your body gave out', 'COLLAPSED', '');
       sfx.flatline(); sfx.buzz([100, 800, 100, 1200, 100]);
@@ -755,20 +1046,24 @@ export class Game {
   }
 
   // ---------- loop ----------
-  /** Frame pacing (decision 74): 60 fps only while it matters, 30 for play, 10 when nothing moves. */
+  /**
+   * Frame pacing (playtest feedback, replaces decision 74's 30 fps play): never below 60 fps, and up to 120
+   * on ProMotion screens whenever anything moves. Only a still screen (paused, an overlay over a paused game,
+   * the end card) drops to 60.
+   */
   targetFps(now: number) {
     const s = this.s;
-    if (this.cine || (s.result && now < this.endAt)) return 60;
-    if (this.overview) return this.overview.phase === 'hold' && now - this.overview.t0 > OVERVIEW_MS ? 30 : 60;
-    if (!this.started) return this.screen === 'title' || this.screen === 'brief' ? 30 : 10;
-    if (s.result) return 10;
-    if ((this.alert && now < this.alert.until + 500) || huntersHere(s).some((h) => h.mode === 'chase')) return 60;
-    const still = !s.travel && !this.tip && (this.speed === 0 || this.mapOpen || this.logOpen || this.jOpen);
-    return still ? 10 : 30;
+    if (this.cine || this.overview || this.departFx || (s.result && now < this.endAt)) return 120;
+    if (!this.started || s.result) return 60;
+    const still = !this.tip && (this.paused() || (!s.travel && this.speed === 0));
+    return still ? 60 : 120;
   }
   /** Advances the game. Returns false when this display frame should be skipped (frame pacing). */
   frame(now: number): boolean {
-    if (now - this.last < 1000 / this.targetFps(now) - 3) return false;
+    this.frameNow = now;
+    // Skip only frames that come early for the target (a 120 Hz display at 60 fps shows every other one).
+    if (now - this.last < 1000 / this.targetFps(now) - 2) return false;
+    this.pollPad(now);
     const dtMs = Math.min(100, now - this.last);
     this.last = now;
     const s = this.s;
@@ -790,9 +1085,31 @@ export class Game {
       this.ending(now);
     }
     if (this.overview && this.overview.phase === 'in' && now - this.overview.t0 >= OVERVIEW_MS) { this.overview = null; this.emit(); }
-    if (this.started && !s.result && !this.cine && !this.overview) {
-      const overlay = !s.travel && (this.mapOpen || this.logOpen || this.jOpen);
-      const mult = overlay ? 0 : s.runner.sleep ? 14 : [0, 1, 2, 4][this.speed];
+    // A couch or safehouse just offered: pause, pull back and show where it is (playtest feedback).
+    if (s.escort && s.escort !== this.escortShown) {
+      this.escortShown = s.escort;
+      if (!this.overview && this.started && !s.result && !s.travel) { this.overview = { phase: 'out', t0: now, kind: 'bed' }; this.menu = null; sfx.whoosh(1.2); this.emit(); }
+    }
+    // Setting off for another district: hold the clock while the camera pulls back and drifts that way.
+    if (s.travel && s.travel !== this.departSeen) {
+      this.departSeen = s.travel;
+      if (this.started && !s.result) {
+        const a = CITY[s.travel.from].map, b2 = CITY[s.travel.to].map, L = Math.hypot(b2.x - a.x, b2.y - a.y) || 1;
+        const ux = (b2.x - a.x) / L, uy = (b2.y - a.y) / L;
+        // Screen direction to cell direction on the isometric grid.
+        const cx = ux + 2 * uy, cy = 2 * uy - ux, cl = Math.hypot(cx, cy) || 1;
+        const icon = ({ walk: '🚶', lift: '🚗', subway: '🚇', van: '🚚' } as const)[s.travel.mode];
+        // Start from exactly what's on screen now, so the pull-back never jumps (playtest feedback).
+        this.departFx = { t0: now, cam: { ...this.view.cam }, cy: this.view.cy, tw: this.view.tw, dir: { x: cx / cl, y: cy / cl }, screenDir: { x: ux, y: uy }, label: `${icon} ${CITY[s.travel.to].icon} ${CITY[s.travel.to].name}` };
+        this.menu = null; this.mapOpen = false; this.logOpen = false;
+        sfx.whoosh(1.8);
+        this.emit();
+      }
+    }
+    if (this.departFx && now - this.departFx.t0 >= DEPART_MS) { this.departFx = null; this.emit(); }
+    if (this.started && !s.result && !this.cine && !this.overview && !this.departFx) {
+      const overlay = this.paused();
+      const mult = overlay ? 0 : s.runner.sleep ? SLEEP_FF : s.runner.idle && !s.runner.queue.length ? Math.max(IDLE_FF, SPEED_MULT[this.speed]) : SPEED_MULT[this.speed];
       let minutes = (s.travel ? ((s.travel.arrive - s.travel.depart) / 3) * (dtMs / 1000) : (dtMs / 1000) * MIN_PER_SEC * mult) * this.timeScale;
       while (minutes > 0 && !s.result) {
         const slice = Math.min(0.25, minutes);
@@ -801,17 +1118,33 @@ export class Game {
       }
     }
     this.camera(now, dtMs);
+    this.nightCues();
     this.checkTips(now);
     if (s.draft && this.draftShown !== s.draft && !this.tip && !this.jOpen) { this.draftShown = s.draft; this.openJokers(); }
     if (this.screen === 'none' && s.result && this.endAt && now >= this.endAt) { this.settleRun(); this.screen = 'result'; this.later(() => { sfx.slam(); sfx.buzz(60); }, 150); if (s.result.kind === 'win') this.later(() => sfx.chime(), 400); }
     this.updateToasts(now);
     this.dt = dtMs;
     // The HUD follows the clock and needs at 15 Hz; anything event-like (a toast, tip, card, overlay) shows the same frame.
-    const sig = `${this.screen}|${this.tip?.key}|${this.toasts.map((t) => t.id + (t.out ? 'o' : '')).join()}|${this.beat?.id}|${this.fx?.id}|${this.loccard?.id}|${this.alertbar}|${this.flash}|${this.jOpen}|${this.mapOpen}|${this.logOpen}|${this.menu ? 1 : 0}|${Object.values(this.flags).join()}|${s.runner.queue.length}`;
+    const sig = `${this.screen}|${this.tip?.key}|${this.toasts.map((t) => t.id + (t.out ? 'o' : '')).join()}|${this.beat?.id}|${this.fx?.id}|${this.loccard?.id}|${this.alertbar}|${this.flash}|${this.jOpen}|${this.mapOpen}|${this.logOpen}|${this.settingsOpen}|${this.menu ? 1 : 0}|${Object.values(this.flags).join()}|${s.runner.queue.length}`;
     if (sig !== this.uiSig || now - this.lastEmit >= 66) { this.uiSig = sig; this.lastEmit = now; this.emit(); }
     return true;
   }
   private dt = 16;
+  private torchesOn = new Set<number>();
+  private warned: unknown = null;
+  /** Night sounds: a click when a hunter you can see switches a flashlight on, a sting and buzz when a local is about to call. */
+  private nightCues() {
+    const s = this.s, r = s.runner;
+    if (s.callWarn && s.callWarn !== this.warned) { this.warned = s.callWarn; sfx.warnSting(); sfx.buzz([30, 40, 30]); }
+    if (!s.callWarn) this.warned = null;
+    const g = grid(s);
+    const on = new Set<number>();
+    for (const h of huntersHere(s)) if (torchOn(s, h)) {
+      on.add(h.id);
+      if (!this.torchesOn.has(h.id) && !s.travel && g.lineOfSight(r.pos, h.pos) && dist(h.pos, r.pos) < 40) sfx.torchClick(1 - dist(h.pos, r.pos) / 60);
+    }
+    this.torchesOn = on;
+  }
   private uiSig = '';
   private lastEmit = -1e9;
   /** The follow camera before the 📡 overview blends in. */
@@ -822,7 +1155,9 @@ export class Game {
     view.top = this.layout.top; view.bottom = this.layout.bottom;
     const want = (view.top + view.bottom) / 2 + b.tw * 0.18;
     b.cy = b.cy ? b.cy + (want - b.cy) * Math.min(1, dtMs / 200) : want;
-    const target = tileToCell(s.travel ? s.travel.at : s.runner.pos);
+    // While leaving, the camera stays where you set off: the departure shot pulls back from there, not from where you'll arrive.
+    const leaving = s.travel && (this.departFx || this.departSeen !== s.travel);
+    const target = tileToCell(s.travel && !leaving ? s.travel.at : s.runner.pos);
     if (!this.started) {
       target.x += Math.sin(now / 9000) * 4.5; target.y += Math.cos(now / 11000) * 3.5;
       if (!this.cine) this.cineVal += (0.5 - this.cineVal) * Math.min(1, dtMs / 900);
@@ -831,12 +1166,39 @@ export class Game {
     if (!b.cam.x && !b.cam.y) b.cam = { ...view.cam };
     if (Math.hypot(target.x - b.cam.x, target.y - b.cam.y) > 6) b.cam = { ...target };
     b.cam = { x: b.cam.x + (target.x - b.cam.x) * k, y: b.cam.y + (target.y - b.cam.y) * k };
+    const d = this.departFx;
+    if (d) {
+      const k = Math.min(1, (now - d.t0) / DEPART_MS), g = grid(s);
+      const z = ease(Math.min(1, k / 0.45)), p = ease(Math.min(1, Math.max(0, (k - 0.3) / 0.7)));
+      const span = (g.CW + g.CH) / 2;
+      const fitTw = Math.min(d.tw, (view.w * 0.9) / span, ((view.bottom - view.top) * 0.9) / (span / 2 + 0.6)) * 0.85;
+      const mid = { x: g.CW / 2, y: g.CH / 2 };
+      const lerp = (a: number, c: number, f: number) => a + (c - a) * f;
+      view.tw = Math.exp(lerp(Math.log(d.tw), Math.log(fitTw), z));
+      // Centre on the district, then keep going out the side you're leaving by.
+      const c0 = { x: lerp(d.cam.x, mid.x, z), y: lerp(d.cam.y, mid.y, z) };
+      view.cam = { x: c0.x + d.dir.x * span * 0.55 * p, y: c0.y + d.dir.y * span * 0.55 * p };
+      view.cy = lerp(d.cy, (view.top + view.bottom) / 2, z);
+      return;
+    }
     // 📡 overview: the whole district fits between the top of the screen and the card at the bottom.
     const o = this.overview, e = o ? ease(Math.min(1, (now - o.t0) / OVERVIEW_MS)) : 0, f = o ? (o.phase === 'in' ? 1 - e : e) : 0;
     if (f > 0) {
-      const g = grid(s), cw = g.CW, ch = g.CH, top = 12 + this.insetTop, bottom = view.h - this.overviewCard;
-      const fitTw = Math.min((view.w * 0.86) / ((cw + ch) / 2), ((bottom - top) * 0.94) / ((cw + ch) / 4 + 0.6));
-      const fit = { cam: { x: cw / 2, y: ch / 2 }, cy: (top + bottom) / 2, tw: fitTw };
+      const g = grid(s), top = 12 + this.insetTop, bottom = view.h - this.overviewCard;
+      // A couch or safehouse frames just you and where you'll sleep, with some street around; 📡 frames the district.
+      let x0 = 0, y0 = 0, x1 = g.CW, y1 = g.CH;
+      if (o!.kind === 'bed' && s.escort) {
+        const a = tileToCell(s.runner.pos), c = tileToCell(s.escort.at), pad = 4;
+        x0 = Math.min(a.x, c.x) - pad; x1 = Math.max(a.x, c.x) + pad; y0 = Math.min(a.y, c.y) - pad; y1 = Math.max(a.y, c.y) + pad;
+        // Shard signals here stay in the shot too (playtest feedback).
+        for (const cl of s.clues) if (cl.d === s.d) {
+          const h = tileToCell(cl.hint), R = cl.r / SCALE + 1;
+          x0 = Math.min(x0, h.x - R); x1 = Math.max(x1, h.x + R); y0 = Math.min(y0, h.y - R); y1 = Math.max(y1, h.y + R);
+        }
+      }
+      const cw = x1 - x0, ch = y1 - y0;
+      const fitTw = Math.min(b.tw, (view.w * 0.86) / ((cw + ch) / 2), ((bottom - top) * 0.94) / ((cw + ch) / 4 + 0.6));
+      const fit = { cam: { x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, cy: (top + bottom) / 2, tw: fitTw };
       const lerp = (a: number, c: number) => a + (c - a) * f;
       // Zoom on a log scale so the pull-back feels even all the way.
       view.tw = Math.exp(lerp(Math.log(b.tw), Math.log(fit.tw)));
@@ -856,18 +1218,13 @@ export class Game {
     const view = this.view, s = this.s;
     ctx.save();
     ctx.globalAlpha = a;
-    const ring = (p: { x: number; y: number }, color: string, label: string, i: number) => {
-      const pulse = (Math.sin(now / 260 + i) + 1) / 2, R = 15 + pulse * 5, y = p.y - 6;
-      ctx.lineWidth = 3; ctx.strokeStyle = color;
-      ctx.beginPath(); ctx.arc(p.x, y, R, 0, Math.PI * 2); ctx.stroke();
-      ctx.globalAlpha = a * 0.35; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.arc(p.x, y, R + 7 + pulse * 4, 0, Math.PI * 2); ctx.stroke();
-      ctx.globalAlpha = a;
-      ctx.font = '800 11px system-ui, -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(8,10,18,0.85)'; ctx.strokeText(label, p.x, y - R - 6);
-      ctx.fillStyle = color; ctx.fillText(label, p.x, y - R - 6);
-    };
-    huntersHere(s).forEach((h, i) => {
+    const ring = (p: { x: number; y: number }, color: string, label: string, i: number) => this.ring(ctx, p, color, label, i, now, a);
+    this.signalRings(ctx, now, a);
+    if (o.kind === 'bed' && s.escort) {
+      const e = s.escort, ec = tileToCell(e.at);
+      ring(toScreen(view, ec.x, ec.y), '#ffd646', e.lift !== undefined ? `🚗 ${s.npcs[e.npc ?? 0]?.name ?? 'Their'}'s car → ${CITY[e.lift].name}`.toUpperCase() : e.npc === null ? '🏠 SAFEHOUSE' : `🛋️ ${s.npcs[e.npc]?.name ?? 'Their'}'s place`.toUpperCase(), 7);
+    }
+    if (o.kind !== 'bed' || revealing(s)) huntersHere(s).forEach((h, i) => {
       const c = tileToCell(h.pos);
       ring(toScreen(view, c.x, c.y), h.nemesis ? '#ff3bd4' : '#ff3b4f', h.mode === 'chase' ? `${h.name} · CHASING` : h.mode === 'investigate' ? `${h.name} · searching` : h.name, i);
     });
@@ -875,13 +1232,77 @@ export class Game {
     ring(toScreen(view, rc.x, rc.y), '#3ddc84', 'YOU', 99);
     ctx.restore();
   }
+  /** A pulsing highlight ring with a label (zoom-outs). */
+  private ring(ctx: CanvasRenderingContext2D, p: { x: number; y: number }, color: string, label: string, i: number, now: number, a: number) {
+    const pulse = (Math.sin(now / 260 + i) + 1) / 2, R = 15 + pulse * 5, y = p.y - 6;
+    ctx.globalAlpha = a; ctx.lineWidth = 3; ctx.strokeStyle = color;
+    ctx.beginPath(); ctx.arc(p.x, y, R, 0, Math.PI * 2); ctx.stroke();
+    ctx.globalAlpha = a * 0.35; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(p.x, y, R + 7 + pulse * 4, 0, Math.PI * 2); ctx.stroke();
+    ctx.globalAlpha = a;
+    ctx.font = '800 11px system-ui, -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(8,10,18,0.85)'; ctx.strokeText(label, p.x, y - R - 6);
+    ctx.fillStyle = color; ctx.fillText(label, p.x, y - R - 6);
+  }
+  /** Every shard signal in this district, outlined at its true size, so a zoom-out never loses it. */
+  private signalRings(ctx: CanvasRenderingContext2D, now: number, a: number) {
+    const s = this.s, view = this.view;
+    for (const c of s.clues) if (c.d === s.d) {
+      const h = tileToCell(c.hint), p = toScreen(view, h.x, h.y), R = c.r / SCALE;
+      const rx = (R * view.tw) / Math.SQRT2, ry = rx / 2;
+      ctx.globalAlpha = a; ctx.lineWidth = 2.5; ctx.strokeStyle = '#2ee6ff';
+      ctx.beginPath(); ctx.ellipse(p.x, p.y, Math.max(rx, 14), Math.max(ry, 7), 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.font = '800 11px system-ui, -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(8,10,18,0.85)'; ctx.strokeText('📶 SHARD SIGNAL', p.x, p.y - Math.max(ry, 7) - 6);
+      ctx.fillStyle = '#2ee6ff'; ctx.fillText('📶 SHARD SIGNAL', p.x, p.y - Math.max(ry, 7) - 6);
+    }
+  }
   /** Draws the world plus the spotlight and target lock, onto any 2D context. */
   draw(ctx: CanvasRenderingContext2D, now: number) {
+    this.drawNow = now;
     const cm = this.curMenu();
     drawWorld(ctx, this.view, this.s, now, this.dt, this.bubbles, cm ? cm.at() : null, this.tip ? this.tip.at() : null, this.liveWaypoints(this.clk.now()));
     this.spotlight(ctx, now);
     this.reticle(ctx, now);
     this.overviewRings(ctx, now);
+    this.departCompass(ctx, now);
+  }
+  /** The departure shot's compass: which way you're heading and where, then a fade into the map. */
+  private departCompass(ctx: CanvasRenderingContext2D, now: number) {
+    const d = this.departFx;
+    if (!d) return;
+    const k = Math.min(1, (now - d.t0) / DEPART_MS), view = this.view;
+    const show = Math.min(1, Math.max(0, (k - 0.25) / 0.2)) * (1 - Math.max(0, (k - 0.85) / 0.15));
+    const cx = view.w / 2, cy = (view.top + view.bottom) / 2, R = 34;
+    ctx.save();
+    // Where you set off from, and the shard signals here, stay marked until the fade (playtest feedback).
+    const marks = Math.min(1, k / 0.15) * (1 - Math.min(1, Math.max(0, (k - 0.6) / 0.15)));
+    if (marks > 0) {
+      this.signalRings(ctx, now, marks);
+      const at = this.s.travel ? tileToCell(this.s.travel.at) : tileToCell(this.s.runner.pos);
+      this.ring(ctx, toScreen(view, at.x, at.y), '#3ddc84', 'YOU', 99, now, marks);
+      ctx.globalAlpha = 1;
+    }
+    if (show > 0) {
+      ctx.globalAlpha = show;
+      ctx.fillStyle = 'rgba(10,8,24,0.72)'; ctx.beginPath(); ctx.arc(cx, cy, R + 10, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,214,70,0.9)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, cy, R + 10, 0, Math.PI * 2); ctx.stroke();
+      // Ticks for N/E/S/W, then the needle swinging round to your heading.
+      ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.font = '700 9px system-ui, -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('N', cx, cy - R + 2); ctx.fillText('S', cx, cy + R - 2); ctx.fillText('W', cx - R + 3, cy); ctx.fillText('E', cx + R - 3, cy);
+      const want = Math.atan2(d.screenDir.y, d.screenDir.x), swing = ease(Math.min(1, Math.max(0, (k - 0.25) / 0.35)));
+      const ang = -Math.PI / 2 + (want + Math.PI / 2) * swing + Math.sin(now / 90) * 0.06 * (1 - swing);
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(ang);
+      ctx.fillStyle = '#ffd646'; ctx.beginPath(); ctx.moveTo(R - 6, 0); ctx.lineTo(-8, -7); ctx.lineTo(-3, 0); ctx.lineTo(-8, 7); ctx.closePath(); ctx.fill();
+      ctx.restore();
+      ctx.font = '800 15px system-ui, -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(8,10,18,0.9)'; ctx.strokeText(d.label, cx, cy + R + 32);
+      ctx.fillStyle = '#fff'; ctx.fillText(d.label, cx, cy + R + 32);
+    }
+    // Fade to the map.
+    const fade = Math.max(0, (k - 0.7) / 0.3);
+    if (fade > 0) { ctx.globalAlpha = fade * 0.92; ctx.fillStyle = '#0b0816'; ctx.fillRect(0, 0, view.w, view.h); }
+    ctx.restore();
   }
   private reticle(ctx: CanvasRenderingContext2D, now: number) {
     const k = (now - this.deployAt) / CINE.ms, view = this.view;

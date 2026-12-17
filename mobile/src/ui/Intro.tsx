@@ -11,18 +11,37 @@ import { SURVIVE_DAYS } from '../../../src/survival/sim';
 import * as sfx from '../../../src/survival/audio';
 import { font, grad, mono, sans } from './theme';
 import { alarmShake, glitchCut, kb } from './anim';
+import { Press } from './focus';
 
 const HACKER = '#d42bb8';
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
 const easeIO = (k: number) => (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2);
 
+/** Darken a #rrggbb colour (the in-game `shade`). */
+const shade = (hex: string, k: number) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
+/**
+ * A person drawn like the in-game figure (render.ts `figure`), so the hacker in the intro is the same
+ * hacker you then play: magenta hoodie, the hood up with a black visor, dark legs (playtest feedback).
+ * Geometry is the game's, in its own units (U per unit), feet at y=40. `back`: seen from behind, hood only.
+ */
 function Person({ x, y, s = 1, col = HACKER, back = false }: { x: number; y: number; s?: number; col?: string; back?: boolean }) {
+  const U = 2.35, hacker = col === HACKER;
+  const legs = '#394050', hood = shade(HACKER, 0.8);
   return (
-    <G transform={`translate(${x} ${y}) scale(${s})`}>
-      <Ellipse cx={0} cy={40} rx={16} ry={4} fill="#000" opacity={0.35} />
-      <Path d="M-13 38 L-11 8 Q0 -2 11 8 L13 38 Z" fill={col} />
-      <Circle cx={0} cy={-4} r={9} fill={back ? '#9a1f86' : '#e9b48f'} />
-      <Path d="M-11 -2 Q-12 -17 0 -17 Q12 -17 11 -2 Q8 -11 0 -11 Q-8 -11 -11 -2 Z" fill={col} opacity={0.9} />
+    <G transform={`translate(${x} ${y + 40}) scale(${s * U})`}>
+      <Ellipse cx={0} cy={0} rx={5.6} ry={1.6} fill="#000" opacity={0.35} />
+      <Path d="M-1.2 -9 L-1.2 -1 M1.2 -9 L1.2 -1" stroke={legs} strokeWidth={2.2} strokeLinecap="round" />
+      <Path d="M-2.6 -16 L-3 -10 M2.6 -16 L3 -10" stroke={shade(col, 0.75)} strokeWidth={1.8} strokeLinecap="round" />
+      <Rect x={-3.2} y={-18} width={6.4} height={9.5} rx={2.4} fill={col} />
+      {back ? null : <Path d="M2.6 -16 L3 -10" stroke={shade(col, 0.9)} strokeWidth={1.8} strokeLinecap="round" />}
+      {back && hacker ? <Circle cx={0} cy={-21.8} r={3.9} fill={hood} />
+        : <>
+          <Circle cx={0} cy={-21.5} r={3.3} fill="#e9b48f" />
+          {hacker
+            ? <><Path d="M-3.71 -20.6 A3.9 3.9 0 1 1 3.71 -20.6 Z" fill={hood} />
+              <Rect x={-0.5} y={-22.6} width={3.6} height={1.4} rx={0.6} fill="#111" /></>
+            : <Path d="M-3.78 -22.07 A3.4 3.4 0 1 1 2.98 -22.07 Z" fill="#3a2a20" />}
+        </>}
     </G>
   );
 }
@@ -112,8 +131,8 @@ function Art({ i, t }: { i: number; t: number }) {
       <Rect width={360} height={220} fill="#101a2c" />
       {[0, 1, 2].map((k) => (
         <G key={k} opacity={pop(200 + k * 350)} transform={`translate(${70 + k * 60} 90)`}>
-          <Rect x={-24} y={-24} width={48} height={48} rx={12} fill="#1f2c4a" stroke="#ffd24a" strokeWidth={2} />
-          <SvgText fontFamily={sans} y={9} textAnchor="middle" fontSize={24}>🧩</SvgText>
+          <Rect x={-24} y={-24} width={48} height={48} rx={12} fill="#0f2430" stroke="#2ee6ff" strokeWidth={2} />
+          <SvgText fontFamily={sans} y={9} textAnchor="middle" fontSize={24}>💾</SvgText>
         </G>
       ))}
       <G opacity={pop(1300)} transform="translate(268 90)">
@@ -165,7 +184,7 @@ export function Intro({ done, insets }: { done: () => void; insets: { top: numbe
   const last = i === SLIDES.length - 1;
   const tap = () => { if (!typingDone) setN(sl.text.length); else show(i + 1); };
   return (
-    <Pressable accessibilityLabel="Next" onPress={tap} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: '#000', justifyContent: 'flex-end' }}>
+    <Press noFocus accessibilityLabel="Next" onPress={tap} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: '#000', justifyContent: 'flex-end' }}>
       <Animated.View key={`p${i}${alarm}`} style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 170 + insets.bottom, overflow: 'hidden', justifyContent: 'center' }, grad('radial-gradient(90% 60% at 50% 45%, #18223a 0%, #000 75%)'), alarm ? [alarmShake, { boxShadow: 'inset 0 0 120px 30px rgba(255,30,40,.55)' }] : null]}>
         <Animated.View key={i} style={[kb, { width: '100%', maxHeight: '100%', aspectRatio: 360 / 220, alignSelf: 'center' }]}>
           <Animated.View style={[{ flex: 1 }, glitchCut]}>
@@ -182,9 +201,12 @@ export function Intro({ done, insets }: { done: () => void; insets: { top: numbe
       <View pointerEvents="none" style={{ position: 'absolute', bottom: 26 + insets.bottom, left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: 6, zIndex: 2 }}>
         {SLIDES.map((_, k) => <View key={k} style={{ width: 22, height: 4, borderRadius: 2, backgroundColor: k <= i ? '#fff' : 'rgba(255,255,255,.25)' }} />)}
       </View>
-      <Pressable accessibilityRole="button" onPress={end} style={{ position: 'absolute', top: 14 + insets.top, right: 14, borderRadius: 20, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: 'rgba(255,255,255,.14)', zIndex: 3, minHeight: 36, justifyContent: 'center' }}>
+      <Press accessibilityRole="button" accessibilityLabel="Next" onPress={tap} autoFocus style={{ position: 'absolute', bottom: 16 + insets.bottom, right: 16, borderRadius: 20, paddingVertical: 8, paddingHorizontal: 16, backgroundColor: 'rgba(255,255,255,.14)', zIndex: 3, minHeight: 36, justifyContent: 'center' }}>
+        <Text style={font(13, '700')}>Next ▶</Text>
+      </Press>
+      <Press accessibilityRole="button" onPress={end} style={{ position: 'absolute', top: 14 + insets.top, right: 14, borderRadius: 20, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: 'rgba(255,255,255,.14)', zIndex: 3, minHeight: 36, justifyContent: 'center' }}>
         <Text style={font(13, '700')}>{last ? 'Run ▶' : 'Skip ⏭'}</Text>
-      </Pressable>
-    </Pressable>
+      </Press>
+    </Press>
   );
 }
