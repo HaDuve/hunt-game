@@ -1,7 +1,7 @@
 import { debrief } from './story';
 import { ALIASES, HOODS } from './meta';
 import { describe, expect, it } from 'vitest';
-import { scheduleTarget, serving, FREE_FOOD, crowdCover, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, fenceHop, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT, GATE_GO_DEPTH, GUESS, chaseGuess, huntersHere, radioCall, REACT_GAP, CLUES, rumoured, catchLine, JOKER_TIME, CHILL, IDLE, WANTED_DECAY, layingLow, RIVALS, rivalsLeft, colourRivals } from './sim';
+import { scheduleTarget, serving, FREE_FOOD, crowdCover, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, fenceHop, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT, GATE_GO_DEPTH, GUESS, chaseGuess, huntersHere, radioCall, REACT_GAP, CLUES, rumoured, catchLine, JOKER_TIME, CHILL, IDLE, WANTED_DECAY, layingLow, RIVALS, rivalsLeft, colourRivals, gpsGoal, GOAL_LEASH } from './sim';
 import { SCALE, VIEW, centre, dist } from './world';
 import { CITY, GATE_CELL, GATES, OUTWARD, Side, gateDepth, gateStreet } from './city';
 const spots = (t: Parameters<typeof CITY[0]['grid']['spots']>[0]) => CITY[0].grid.spots(t);
@@ -495,6 +495,64 @@ describe('survival sim', () => {
     run(s, 1);
     expect(s.escort).toBeNull();
     expect(s.toasts.some((t) => t.text.includes('couch is off'))).toBe(true);
+  });
+
+  it('a stray tap keeps the couch on your GPS: get there and it goes ahead (decision 138)', () => {
+    const s = newSim(21);
+    calm(s);
+    const g = CITY[0].grid;
+    s.t = START + 13 * 60;
+    const n = s.npcs[2];
+    n.loyal = true;
+    n.pos = g.nearestWalkable({ x: s.runner.pos.x + 3, y: s.runner.pos.y }); n.path = [];
+    s.talk = { npc: n.id, patience: 99, last: s.t };
+    queue(s, { kind: 'npc', npc: n.id, verb: 'couch' });
+    run(s, 8);
+    expect(s.escort?.npc).toBe(n.id);
+    const home = { ...s.escort!.at };
+    // A tap next to you: the walk stops, the couch doesn't.
+    queue(s, { kind: 'walk', to: g.nearestWalkable({ x: s.runner.pos.x, y: s.runner.pos.y + 2 }) });
+    expect(s.escort).toBeNull();
+    expect(s.goal?.npc).toBe(n.id);
+    expect(gpsGoal(s)?.live).toBe(false);
+    // They walk on home and wait; you head there yourself.
+    run(s, 1);
+    expect(s.goal?.npc).toBe(n.id);
+    // Tap the goal again: you walk on together.
+    queue(s, { kind: 'walk', to: home });
+    run(s, 0.25);
+    expect(s.escort?.npc).toBe(n.id);
+    for (let i = 0; i < 160 && s.escort; i++) run(s, 1);
+    expect(s.stay?.npc).toBe(n.id);
+    expect(s.runner.sleep?.quality).toBe('couch');
+  });
+
+  it('a goal on your GPS is off once you stray more than a block from your host, or get spotted', () => {
+    const s = newSim(21);
+    calm(s);
+    const g = CITY[0].grid;
+    const n = s.npcs[2];
+    n.pos = { ...s.runner.pos }; n.path = [];
+    s.goal = { npc: n.id, at: g.nearestWalkable(n.home), since: s.t, d: 0 };
+    s.runner.pos = g.FLOOR.find((t) => dist(t, n.pos) > GOAL_LEASH + 2 && dist(t, n.pos) < GOAL_LEASH + 8)!;
+    run(s, 0.25);
+    expect(s.goal).toBeNull();
+    expect(s.toasts.some((t) => t.text.includes('lost them'))).toBe(true);
+    const sh = newSim(22, { ...defaultSetup(), perks: ['safehouse'] });
+    calm(sh);
+    useJoker(sh, sh.jokers.indexOf('safehouse'));
+    queue(sh, { kind: 'walk', to: sh.runner.pos });
+    expect(sh.goal?.npc).toBeNull();
+    // Far from a safehouse is fine: nobody to lose.
+    run(sh, 3);
+    expect(sh.goal).not.toBeNull();
+    const h = newSim(22).hunters.find((x) => x.district === 0)!;
+    sh.hunters = [h]; sh.runner.look = 'hacker';
+    h.pos = CITY[0].grid.FLOOR.find((t) => { const d = dist(t, sh.runner.pos); return d > 8 && d < 14 && CITY[0].grid.lineOfSight(t, sh.runner.pos); })!;
+    h.path = []; h.suspicion = 99;
+    run(sh, 1);
+    expect(sh.goal).toBeNull();
+    expect(sh.toasts.some((t) => t.text.includes('safehouse is burned'))).toBe(true);
   });
 
   it('keeps a case file: why you were spotted feeds the debrief', () => {

@@ -174,6 +174,12 @@ export type Rival = {
   /** Their last ping (shown on the maps), when they will be caught (rolled at a ping), and when they were. */
   last: { d: number; at: Pos; r: number; t: number } | null; doomAt: number | null; caught: number | null;
 };
+/** A walk to a couch, a safehouse or a friend's car (see SimState.escort). */
+export type Escort = { npc: number | null; at: Pos; since: number; lift?: number };
+/** Stray this far from whoever you were walking with and the plan's off (one city block, tiles). */
+export const GOAL_LEASH = 3 * SCALE;
+/** This close to a remembered goal and the walk picks up again (tiles). */
+export const GOAL_REACH = 3;
 /** One-time skills. You start with one random joker (plus a safehouse with the Safehouse key perk), and draft one of three after each clue; hold at most three. */
 export type Joker = 'reveal' | 'decoy' | 'blackout' | 'smoke' | 'scan' | 'safehouse' | 'regen';
 /** The random pool for the starting joker and drafts. The safehouse only comes with its perk. */
@@ -363,7 +369,10 @@ export type SimState = {
   /** Walking home with someone who offered their couch. */
   /** Walking to a couch: a host's (npc) or a safehouse (npc null). */
   /** Walking somewhere with someone (or alone to the safehouse): their couch, or their parked car when `lift` names where they'll drive you. */
-  escort: { npc: number | null; at: Pos; since: number; lift?: number } | null;
+  escort: Escort | null;
+  /** A walk above you broke off with a tap (decision 138): the place stays on your GPS. Get there and it goes ahead;
+   *  with someone, stray more than a block from them and it's off. Spotted, it's off. Absent in old saves. */
+  goal?: (Escort & { d: number }) | null;
   restockDay: number;
   /** Case file for the debrief; `chase` tracks the current chase (closest a hunter got, in tiles). */
   log: LogEntry[];
@@ -563,6 +572,7 @@ export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()
   s.revealUntil = 0;
   s.spotted = null;
   s.escort = null;
+  s.goal = null;
   s.stay = null;
   s.knownLook = null;
   s.restockDay = 0;
@@ -686,7 +696,7 @@ export const doorOf = (n: Npc) => {
   doors.set(n, { home: n.home, door });
   return door;
 };
-export const npcInBed = (s: SimState, n: Npc) => bedtime(s.t) && dist(n.pos, doorOf(n)) < 1.5 && s.escort?.npc !== n.id && s.stay?.npc !== n.id && s.talk?.npc !== n.id;
+export const npcInBed = (s: SimState, n: Npc) => bedtime(s.t) && dist(n.pos, doorOf(n)) < 1.5 && s.escort?.npc !== n.id && s.goal?.npc !== n.id && s.stay?.npc !== n.id && s.talk?.npc !== n.id;
 const busy = (n: Npc, t: number) => {
   const h = hour(t);
   return (n.role === 'worker' && ((h >= 8 && h < 12) || (h >= 13 && h < 17)) && dist(n.pos, n.work) < 6) || (n.role === 'cleaner' && h >= 7 && h < 20);
@@ -712,7 +722,8 @@ export function queue(s: SimState, a: Action) {
   if (r.sleep) wake(s, 'You got up.');
   if (r.hiding) { r.hiding = false; toast(s, 'You climb out of the dumpster.'); }
   if (r.idle) r.idle = null;
-  if (s.escort) { toast(s, s.escort.lift !== undefined ? 'You head off on your own. The lift is off.' : s.escort.npc === null ? 'You head off elsewhere. The safehouse is gone.' : 'You head off on your own. The couch offer is off.'); s.escort = null; }
+  // A stray tap doesn't throw the plan away (decision 138): it waits on your GPS.
+  if (s.escort) { s.goal = { ...s.escort, d: s.d }; s.escort = null; toast(s, `📍 ${goalIcon(s.goal)} on your GPS.`); }
   r.queue = [a];
   r.current = null;
   r.path = [];
@@ -745,6 +756,35 @@ function wake(s: SimState, why: string) {
   }
   if (s.runner.queue[0]?.kind === 'spot' && (s.runner.queue[0] as { verb: string }).verb === 'sleep') s.runner.queue.shift();
   toast(s, why);
+}
+export const goalIcon = (e: Escort) => (e.lift !== undefined ? '🚗' : e.npc === null ? '🏠' : '🛋️');
+/** Where you're headed right now: the walk you're on, or the one waiting on your GPS here. */
+export const gpsGoal = (s: SimState): (Escort & { live: boolean }) | null =>
+  s.escort ? { ...s.escort, live: true } : s.goal && s.goal.d === s.d && !s.travel ? { ...s.goal, live: false } : null;
+/** Drop a remembered goal, saying why. */
+function loseGoal(s: SimState, why: 'far' | 'spotted') {
+  const e = s.goal;
+  if (!e) return;
+  s.goal = null;
+  if (why === 'far') toast(s, e.lift !== undefined ? '👋 You lost them. The lift is off.' : '👋 You lost them. The couch is off.');
+  else toast(s, e.lift !== undefined ? '🚨 Spotted! No time for the car.' : e.npc === null ? '🚨 Spotted! The safehouse is burned.' : '🚨 Spotted! The couch is off.');
+}
+/** A remembered goal: lost if you stray from your host, picked up again once you're there. */
+function runGoal(s: SimState) {
+  const e = s.goal, r = s.runner;
+  if (!e) return;
+  if (e.d !== s.d || s.travel) { s.goal = null; return; }
+  if (inChase(s)) { loseGoal(s, 'spotted'); return; }
+  if (e.npc !== null && dist(s.npcs[e.npc].pos, r.pos) > GOAL_LEASH) { loseGoal(s, 'far'); return; }
+  const free = !r.current && !r.sleep && !r.hiding && !r.idle && (!r.queue.length || r.queue[0].kind === 'walk');
+  // There, or tapped it again: walk on together.
+  const toIt = r.queue[0]?.kind === 'walk' && dist(r.queue[0].to, e.at) <= GOAL_REACH;
+  if (free && (toIt || dist(r.pos, e.at) <= GOAL_REACH)) {
+    const { d: _d, ...esc } = e;
+    s.goal = null;
+    s.escort = esc;
+    r.queue = []; r.path = [];
+  }
 }
 const targetPos = (s: SimState, a: Action): Pos =>
   a.kind === 'walk' ? a.to : a.kind === 'spot' ? a.at : s.npcs[a.npc].pos;
@@ -976,7 +1016,7 @@ function depart(s: SimState, mode: TravelMode, to: number, driver?: Npc, lane = 
   if (first) s.leads.push({ d: to, at, knownAt: arrive + first.delay, why: first.why });
   if (s.chase) { note(s, 'escaped', `Left ${CITY[s.d].name} mid-chase`, { near: Math.round(s.chase.near), mins: Math.round(s.t - s.chase.since) }); s.chase = null; }
   note(s, 'move', `${({ walk: 'Walked', lift: 'Got a lift', subway: 'Took the subway', van: 'Hid in a van' } as const)[mode]} to ${dest.name}`, { why: first ? [first.why] : undefined });
-  r.sleep = null; r.queue = []; r.current = null; r.path = [];
+  r.sleep = null; r.queue = []; r.current = null; r.path = []; s.goal = null;
   s.talk = null;
   s.travel = { mode, from: s.d, to, depart: s.t, arrive, at };
   const how = { walk: '🚶 You head out on foot', lift: '🚗 You ride along', subway: '🚇 You slip through the barrier', van: '📦 You hide between parcels' }[mode];
@@ -1378,7 +1418,7 @@ function finish(s: SimState, a: Action) {
     const ring = homes.filter((h) => blocks(h) >= HOME_BLOCKS[0] && blocks(h) <= HOME_BLOCKS[1]);
     const pool = ring.length ? ring : homes.slice().sort((a2, b2) => Math.abs(blocks(a2) - 4) - Math.abs(blocks(b2) - 4)).slice(0, 3);
     if (pool.length) n.home = pick(s, pool);
-    s.escort = { npc: n.id, at: g.nearestWalkable(n.home), since: s.t };
+    s.escort = { npc: n.id, at: g.nearestWalkable(n.home), since: s.t }; s.goal = null;
     goTo(g, n, s.escort.at);
     goTo(g, r, s.escort.at);
     toast(s, `${icon} "Come on, it's this way."`, n.pos, { kind: 'npc', id: n.id }, "Come on, it's this way.");
@@ -1386,7 +1426,7 @@ function finish(s: SimState, a: Action) {
   if (a.verb === 'lift' && a.dest !== undefined) {
     // Their car is parked a block or two away: walk there together, then drive off from it (playtest feedback).
     const car = parkedCar(s, r.pos);
-    s.escort = { npc: n.id, at: car, since: s.t, lift: a.dest };
+    s.escort = { npc: n.id, at: car, since: s.t, lift: a.dest }; s.goal = null;
     const g = grid(s);
     goTo(g, n, car);
     goTo(g, r, car);
@@ -1624,7 +1664,9 @@ function runNpcs(s: SimState, dt: number) {
     if (s.talk?.npc === n.id || (cur?.kind === 'npc' && cur.npc === n.id)) { n.path = []; n.idleUntil = s.t + 5; continue; }
     if (s.stay?.npc === n.id) continue; // inside with you for the night
     if (s.callWarn?.npc === n.id) { n.path = []; continue; } // stops and stares, phone in hand
-    if (s.escort?.npc === n.id) { if (!n.path.length && dist(n.pos, s.escort.at) > 2) goTo(g, n, s.escort.at); step(n, SPEED.npc, dt); continue; }
+    // Walking you to their place or car, or waiting there for you (a goal on your GPS).
+    const e = s.escort?.npc === n.id ? s.escort : s.goal?.npc === n.id ? s.goal : null;
+    if (e) { if (!n.path.length && dist(n.pos, e.at) > 2) goTo(g, n, e.at); step(n, SPEED.npc, dt); continue; }
     // Night: straight to the front door, then inside till morning (no crowd dozing on the street).
     if (npcInBed(s, n)) { n.path = []; continue; }
     if (bedtime(s.t)) { if (!n.path.length) goTo(g, n, doorOf(n)); step(n, SPEED.npc, dt); continue; }
@@ -1920,6 +1962,7 @@ function runHunters(s: SimState, dt: number) {
         toast(s, `🚨 You've been spotted! Wanted ${'★'.repeat(s.wanted)}`, h.pos, { kind: 'hunter', id: h.id }, r.look === 'hacker' ? '📻 Hacker spotted!' : '📻 Eyes on target!');
         // Whatever you were doing is over: chats end, you're on the run.
         if (s.talk) endTalk(s);
+        loseGoal(s, 'spotted');
         if (s.escort) { toast(s, s.escort.lift !== undefined ? '🚨 Spotted on the way! No time for the car. Run!' : s.escort.npc === null ? '🚨 Spotted on the way! The safehouse is burned. Run!' : '🚨 Spotted on the way! The couch is off. Run!'); s.escort = null; r.path = []; }
         s.spotted = { hunter: h.id, t: s.t };
         const why = spottedWhy(s), lead = h.lead ?? undefined, doing = doingNow(s);
@@ -2063,6 +2106,7 @@ export function tick(s: SimState, dt: number) {
     if (s.t >= s.travel.arrive) arrive(s);
     return;
   }
+  runGoal(s);
   runRunner(s, dt);
   if (!s.travel) walkOut(s);
   if (s.travel) return;
@@ -2151,7 +2195,7 @@ export function useJoker(s: SimState, i: number) {
     if (r.sleep) wake(s, 'You got up.');
     if (r.hiding) { r.hiding = false; toast(s, 'You climb out of the dumpster.'); }
     r.queue = []; r.current = null; s.talk = null;
-    s.escort = { npc: null, at: g.nearestWalkable(pick(s, pool)), since: s.t };
+    s.escort = { npc: null, at: g.nearestWalkable(pick(s, pool)), since: s.t }; s.goal = null;
     goTo(g, r, s.escort.at);
     toast(s, '🏠 A contact texts an address nearby.');
   }
