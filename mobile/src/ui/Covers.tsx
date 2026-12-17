@@ -16,7 +16,7 @@ import { Badge, Brackets, Btn, Kicker, MicroGrid, Section } from './kit';
 import { artIn, drift, lockOn, bin, binShort, blink, breathe, claim, dealIn, fadeIn, flicker, nemin, popChip, shake, slam, stamp, sweep, tin } from './anim';
 import Portrait from './Portrait';
 import type { Look } from '../../../src/survival/render';
-import { CELL, CityArt, mapCentre, planAt, planSize } from './CityPlan';
+import { CityArt, DistrictLabel, mapCentre, metroPath, planBox } from './CityPlan';
 import { HoldButton } from './HoldButton';
 import { clock } from '../../../src/survival/sim';
 
@@ -186,22 +186,16 @@ function BriefMap({ anim, fit }: { anim: boolean; fit?: boolean }) {
   const b = useGame((x) => ({ start: x.setup.start, nem: x.setup.nemesis ? x.setup.nemesisAt : -1, fresh: x.meta.fresh ?? null, contacts: x.setup.contacts.map((c) => c.key), keys: CITY.map((c) => c.key) }));
   // The same city plan as the in-game map (decision 94), so the briefing shows the streets you'll walk.
   const W = 340, H = 500, P = (id: number) => mapCentre(id, W, H);
-  const station = (id: number) => { const s = CITY[id].grid.cells('S')[0], o = planAt(id, W, H); return s ? { x: o.x + (s.x + 0.5) * CELL, y: o.y + (s.y + 0.5) * CELL } : P(id); };
-  const metro = CITY.filter((c) => c.hasSubway).map((c, i) => `${i ? 'L' : 'M'}${station(c.id).x},${station(c.id).y}`).join(' ');
+  const metro = metroPath(W, H);
   return (
     <View style={[{ borderRadius: r.sm, overflow: 'hidden', borderWidth: 1, borderColor: T.line, backgroundColor: '#0c1016' }, fit ? { flex: 1, minHeight: 0 } : null, anim ? fadeIn(500) : null]}>
       <Svg viewBox={`0 0 ${W} ${H}`} width="100%" height={fit ? '100%' : undefined} preserveAspectRatio="xMidYMid meet" style={fit ? undefined : { aspectRatio: W / H }}>
         <CityArt W={W} H={H} here={b.start} metro={metro} />
         {CITY.map((c) => {
-          const p = P(c.id), sz = planSize(c.id), start = c.id === b.start, nem = c.id === b.nem, fresh = b.fresh === c.key, friends = b.contacts.includes(c.key);
+          const p = P(c.id), sz = planBox(c.id, W, H), start = c.id === b.start, nem = c.id === b.nem, fresh = b.fresh === c.key, friends = b.contacts.includes(c.key);
           return (
             <G key={c.id} transform={`translate(${p.x},${p.y})`}>
-              <G transform={`translate(0,${sz.h / 2 + 11})`}>
-                <Rect x={-52} y={-10} width={104} height={22} rx={11} fill="#000" opacity={0.3} />
-                <Rect x={-52} y={-12} width={104} height={22} rx={4} fill={start ? '#3a2d0c' : '#10151c'} stroke={start ? T.amber : 'rgba(196,216,240,0.3)'} strokeWidth={start ? 1.6 : 1} />
-                <IconG e={c.icon} x={-40} y={-1} size={13} color={start ? T.amber : T.cyan} />
-                <SvgText fontFamily={sans} x={6} y={3.5} fontSize={11.5} fontWeight="800" fill={start ? T.amber : T.ink} textAnchor="middle">{c.name}</SvgText>
-              </G>
+              <DistrictLabel id={c.id} W={W} H={H} tone={start ? T.amber : undefined} ink={start ? T.amber : undefined} />
               {fresh ? <G transform={`translate(0,${-sz.h / 2 - 4})`}><Rect x={-18} y={-9} width={36} height={16} rx={8} fill={T.cyan} /><SvgText fontFamily={sans} y={3} textAnchor="middle" fontSize={9.5} fontWeight="900" fill="#05070a">NEW</SvgText></G> : null}
               {nem ? <G transform={`translate(${-sz.w / 2 + 2},${-sz.h / 2 + 2})`}><Circle r={12} fill={T.coralDeep} stroke={T.coral} strokeWidth={1.5} /><IconG e="skull" x={0} y={0} size={15} color="#fff" /></G> : null}
               {friends ? <G transform={`translate(${sz.w / 2 - 2},${-sz.h / 2 + 2})`}><Circle r={11} fill="#0f3a28" stroke={T.mint} strokeWidth={1} /><IconG e="star" x={0} y={0} size={13} color={T.mint} /></G> : null}
@@ -316,7 +310,7 @@ export function Lineup({ insets }: { insets: { top: number; bottom: number } }) 
           </View>
         </Animated.View>
         <BriefMap anim fit />
-        <Animated.Text style={[type.tele(11, T.coral), { letterSpacing: 2.2, textAlign: 'center' }, tin(500)]}>{l.total} hunters · target: {b.alias}</Animated.Text>
+        <Animated.Text style={[type.tele(11, T.coral), { letterSpacing: 2.2, textAlign: 'center' }, tin(500)]}>{l.total} hunters · {CITY.length} districts · target: {b.alias}</Animated.Text>
         <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'center' }}>
           {l.cast.map((h, i) => (
             <Animated.View key={i} style={[{ width: pw, alignItems: 'center', gap: 2, opacity: 0 }, slam(700 + i * 380)]}>

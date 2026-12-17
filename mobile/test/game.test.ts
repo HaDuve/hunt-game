@@ -1,6 +1,6 @@
 // The app's screen logic (src/game/game.ts) without React: the same flow the browser build's ui.ts runs.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { CINE, DEPLOY, Game, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
+import { ACT_MAX, ACT_PEOPLE, ACT_RANK, CINE, DEPLOY, Game, SPOT_FREEZE_MS, SPOT_TITLE, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
 import { setAudioPlatform } from '../../src/survival/audio';
 import { MIN_PER_SEC, START, grid, newSim, queue } from '../../src/survival/sim';
 import { NONE, colorMatrix, cssFilter, filterTarget, isNone, stepFilter } from '../src/ui/canvasFilter';
@@ -161,6 +161,37 @@ describe('loop', () => {
     g.toggleLog();
     expect(g.mapOpen).toBe(false);
     expect(g.unread).toBe(0);
+  });
+
+  it('the first spot in a run stops time once; later spots never slow it (playtest feedback)', () => {
+    deployed();
+    g.skipTips(); g.tip = null;
+    clk.advance(CINE.ms + 300, g);
+    g.tip = null; g.alert = null; g.timeScale = 1; g.setSpeed(1);
+    const spot = () => { g.s.spotted = { hunter: g.s.hunters[0].id, t: g.s.t }; };
+    spot();
+    clk.advance(50, g);
+    expect(g.timeScale).toBe(0);
+    const t0 = g.s.t;
+    clk.advance(SPOT_FREEZE_MS - 200, g);
+    expect(g.s.t).toBe(t0);
+    clk.advance(800, g);
+    expect(g.timeScale).toBeGreaterThan(0.95);
+    spot();
+    for (let i = 0; i < 10; i++) { clk.advance(50, g); expect(g.timeScale).toBeGreaterThan(0.95); }
+  });
+
+  it('a catch clears chatter and leaves only the hunter\'s corp radio call', () => {
+    deployed();
+    g.skipTips(); g.tip = null;
+    clk.advance(CINE.ms + 300, g);
+    const h = g.s.hunters[0];
+    g.bubbles = [{ who: { kind: 'npc', id: 0 }, say: 'Lovely day, huh?', until: clk.t + 5000 }];
+    g.s.result = { kind: 'caught', text: 'A corp hunter grabbed you.', by: h.id };
+    clk.advance(50, g);
+    expect(g.bubbles.length).toBe(1);
+    expect(g.bubbles[0].tone).toBe('catch');
+    expect(g.bubbles[0].who).toEqual({ kind: 'hunter', id: h.id });
   });
 
   it('no hand zoom: no zoom button, no pinch', () => {
@@ -613,5 +644,49 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
     press('b'); expect(g.jOpen).toBe(false);
     press('select'); expect(g.settingsOpen).toBe(true);
     press('b'); expect(g.settingsOpen).toBe(false);
+  });
+
+  it('standing between things: Act opens a "Nearby" chooser, most urgent first, at most six, and a pick opens that thing', () => {
+    deployed(); clk.advance(3000, g);
+    g.skipTips(); g.tip = null;
+    const gr = grid(g.s);
+    // Find a spot with two or more things in reach.
+    let found = false;
+    for (let y = 4; y < gr.H && !found; y += 4) for (let x = 4; x < gr.W && !found; x += 4) {
+      const p = { x, y };
+      if (!gr.walkable(p)) continue;
+      g.s.runner.pos = p;
+      const ts = g.actTargets();
+      if (ts.length >= 2 && ts.some((t) => t.kind === 'spot')) found = true;
+    }
+    expect(found).toBe(true);
+    const ts = g.actTargets();
+    expect(ts.length).toBeLessThanOrEqual(ACT_MAX);
+    for (let i = 1; i < ts.length; i++) expect(ts[i - 1].rank < ts[i].rank || (ts[i - 1].rank === ts[i].rank && ts[i - 1].d <= ts[i].d)).toBe(true);
+    expect(g.actTarget()!.more).toBe(ts.length - 1);
+    g.act();
+    const m = g.curMenu()!;
+    expect(m.title).toBe('✋ Nearby');
+    expect(m.items.map((i) => i.label)).toEqual(ts.map((t) => t.label));
+    const pick = ts[1];
+    g.menuSel = 1; g.act();
+    const opened = g.curMenu();
+    expect(opened?.title).not.toBe('✋ Nearby');
+    expect(opened?.title).toContain(pick.kind === 'spot' && /[↗↘↙↖]$/.test(pick.label) ? SPOT_TITLE.gate : pick.label.replace(/ [←↑→↓↖↗↘↙].*$/, ''));
+  });
+
+  it('a crowd in reach offers at most three people (told apart by direction), ranked after water and escape routes', () => {
+    deployed(); clk.advance(3000, g);
+    g.skipTips(); g.tip = null;
+    const n0 = g.s.npcs.find(Boolean)!;
+    for (const n of g.s.npcs) if (n) n.pos = { ...n0.pos };
+    g.s.runner.pos = { ...grid(g.s).nearestWalkable({ x: n0.pos.x + 1, y: n0.pos.y }) };
+    const ts = g.actTargets();
+    expect(ts.length).toBeLessThanOrEqual(ACT_MAX);
+    const people = ts.filter((t) => t.kind === 'npc');
+    expect(people.length).toBeLessThanOrEqual(ACT_PEOPLE);
+    expect(people.every((t) => /[←↑→↓↖↗↘↙]/.test(t.label))).toBe(true);
+    const firstNpc = ts.findIndex((t) => t.kind === 'npc');
+    expect(ts.slice(firstNpc).every((t) => t.rank >= ACT_RANK.npc)).toBe(true);
   });
 });

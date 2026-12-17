@@ -117,6 +117,13 @@ export const SLEEP_FF = 8, IDLE_FF = 4;
 export const CAFE_HOURS = [7, 22] as const;
 /** Smallest rumour circle the notice board can narrow a clue down to. */
 export const MIN_HINT = 8;
+/**
+ * Shard rumours (playtest feedback): you start a run not knowing where any shard is. Each rumour puts one shard's
+ * district and rough area on the map. Notice boards and library papers give one each (once per board), and so do
+ * these passive chances: a good chat (once per person; a loyal contact always knows something), and overhearing
+ * the next table after sitting in a café, laundromat or library for `overhearAfter` minutes (once per seat a day).
+ */
+export const RUMOUR = { chat: 0.2, friend: 0.4, overhear: 0.5, overhearAfter: 25 };
 /** Indoor places: opening hours [from, to) (wrapping past midnight) and what they give. */
 export const ROOMS = {
   cafeIn: { restroom: [7, 23], water: 40 },
@@ -237,6 +244,8 @@ export type Npc = Mover & {
   contact?: boolean;
   /** Café staff (playtest feedback): where they work during CAFE_HOURS. */
   staff?: { job: 'barista' | 'server'; post: Pos };
+  /** Already passed you a shard rumour this run. */
+  tipped?: boolean;
 };
 export type Hunter = Mover & {
   id: number; district: number; mode: 'patrol' | 'investigate' | 'chase'; target: Pos | null; suspicion: number;
@@ -261,7 +270,7 @@ export type Runner = Mover & {
   current: { action: Action; left: number } | null;
   sleep: null | { quality: 'rough' | 'couch'; since?: number; until?: number };
   /** Sitting, relaxing or browsing: stays put till you do something else (playtest feedback). */
-  idle?: { verb: SpotVerb; spot: SpotKind; at: Pos; since: number } | null;
+  idle?: { verb: SpotVerb; spot: SpotKind; at: Pos; since: number; heard?: boolean } | null;
   /** Curled up in a dumpster: out of sight until you do something else. */
   hiding: boolean;
   oocUntil: number; clues: number;
@@ -272,7 +281,8 @@ export type Runner = Mover & {
 };
 export type Travel = { mode: TravelMode; from: number; to: number; depart: number; arrive: number; at: Pos };
 /** The run's case file: what happened, for the outro debrief. */
-export type LogKind = 'spotted' | 'escaped' | 'ping' | 'called' | 'questioned' | 'tracked' | 'clue' | 'joker' | 'move' | 'couch' | 'empty' | 'end';
+export type LogKind = 'spotted' | 'escaped' | 'ping' | 'called' | 'questioned' | 'tracked' | 'clue' | 'joker' | 'move' | 'couch' | 'empty' | 'end' | 'rumour';
+export type Clue = { d: number; at: Pos; hint: Pos; r: number; known: boolean };
 export type LogEntry = { t: number; d: number; kind: LogKind; text: string; why?: string[]; lead?: string; near?: number; mins?: number; doing?: string; scene?: CatchScene };
 /** How the run ended, for the debrief's verdict (decision 76). */
 export type CatchScene = {
@@ -300,8 +310,8 @@ export type SimState = {
   /** Every hunter in the city; only those in district d act. */
   hunters: Hunter[];
   wanted: number; calmSince: number;
-  /** Clue spots, with a rumoured area (hint, radius CLUE_HINT) shown on the map. */
-  clues: { d: number; at: Pos; hint: Pos; r: number }[];
+  /** Clue spots, with a rumoured area (hint, radius CLUE_HINT) shown on the map once `known` (a rumour reached you). */
+  clues: Clue[];
   /** When each trick can be used again (game minutes). */
   cooldown: { tip: number; leftovers: number; soup: number };
   /** Per-place cooldowns (LIMIT.cool): key = verb@district:x,y → usable again at. */
@@ -472,7 +482,7 @@ const newHunter = (s: SimState, id: number, d: number, pos: Pos): Hunter => ({
 export const defaultSetup = (): RunSetup => ({ run: 1, keys: [...STARTER], mirror: false, start: 0, perks: [], nemesis: null, nemesisAt: 1, contacts: [] });
 
 export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()): SimState {
-  buildCity(setup.keys, setup.mirror);
+  buildCity(setup.keys, setup.mirror, setup.layout);
   const st = setup.start;
   const s = { t: setup.startAt ?? START, rng: seed >>> 0, rng0: seed >>> 0, d: st, setup, perks: [] as PerkKey[] } as SimState;
   s.people = CITY.map((_, d) => makeNpcs(s, d));
@@ -482,6 +492,8 @@ export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()
   const corner = (gg: Grid, c: Pos) => gg.nearestWalkable(c);
   s.hunters = [newHunter(s, 0, st, corner(g, { x: IN + 4, y: g.H - IN - 4 })), newHunter(s, 1, st, corner(g, { x: g.W - IN - 4, y: IN + 4 })), newHunter(s, 2, st, corner(g, { x: g.W / 2, y: g.H / 2 }))];
   for (const c of CITY) if (c.id !== st) for (let i = 0; i < HUNTERS_PER_DISTRICT; i++) s.hunters.push(newHunter(s, s.hunters.length, c.id, pick(s, c.streets)));
+  // Districts with an extra patrol (decision 130), the one you start in included.
+  for (const c of CITY) for (let i = 0; i < (c.watch ?? 0); i++) s.hunters.push(newHunter(s, s.hunters.length, c.id, c.id === st ? corner(g, { x: g.W / 2, y: IN + 4 }) : pick(s, c.streets)));
   // Your nemesis takes the place of one district's hunter.
   if (setup.nemesis) {
     const h = s.hunters.find((x) => x.district === setup.nemesisAt) ?? s.hunters[s.hunters.length - 1];
@@ -509,7 +521,7 @@ export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()
     const far = gg.FLOOR.filter((p) => gg.cellAt(p) !== 'G' && (d !== st || dist(p, s.runner.pos) > 50));
     const at = pick(s, far);
     const a = rand(s) * Math.PI * 2, r = rand(s) * CLUE_HINT * 0.7;
-    return { d, at, hint: { x: Math.round(at.x + Math.cos(a) * r), y: Math.round(at.y + Math.sin(a) * r) }, r: CLUE_HINT };
+    return { d, at, hint: { x: Math.round(at.x + Math.cos(a) * r), y: Math.round(at.y + Math.sin(a) * r) }, r: CLUE_HINT, known: false };
   });
   s.cooldown = { tip: 0, leftovers: 0, soup: 0 };
   s.used = {};
@@ -737,18 +749,36 @@ export const endTalk = (s: SimState, why?: string, say?: string) => {
   if (n && why) toast(s, why, n.pos, say ? { kind: 'npc', id: n.id } : undefined, say);
 };
 
-/** Notice board or library papers: narrow down a rumour here, or hear which districts have clues. */
-function readNotices(s: SimState, papers: boolean) {
-      const here = s.clues.filter((c) => c.d === s.d && c.r > MIN_HINT);
+/** Notice board or library papers: narrow down a rumour here, or pick up a new one (once per board or paper rack). */
+function readNotices(s: SimState, papers: boolean, at: Pos) {
+      const here = s.clues.filter((c) => c.known && c.d === s.d && c.r > MIN_HINT);
       for (const c of here) {
         c.hint = { x: Math.round(c.at.x + (c.hint.x - c.at.x) / 2), y: Math.round(c.at.y + (c.hint.y - c.at.y) / 2) };
         c.r = Math.max(MIN_HINT, c.r / 2);
       }
-      const elsewhere = [...new Set(s.clues.filter((c) => c.d !== s.d).map((c) => CITY[c.d].name))];
-      toast(s, here.length ? papers ? '📰 A story about odd interference on the radio narrows the 📶 signal down.' : '📌 A crew tag scrawled on a flyer narrows the 📶 signal down.'
-        : cluesIn(s, s.d) ? '📌 Nothing new: you already know where to look here.'
-        : elsewhere.length ? `📌 Gossip on the board mentions ${elsewhere.join(' and ')}.` : '📌 Just flyers for lost cats.');
+      if (here.length) { toast(s, papers ? '📰 A story about odd interference on the radio narrows the 📶 signal down.' : '📌 A crew tag scrawled on a flyer narrows the 📶 signal down.'); return; }
+      const k = `rumour@${useKey(s, papers ? 'news' : 'read', at)}`;
+      const c = s.used[k] ? null : hearRumour(s);
+      if (c) {
+        s.used[k] = 1;
+        toast(s, papers ? `📰 A small item on radio interference: a 📶 shard signal ${whereRumour(s, c)}.` : `📌 A crew tag hidden in the flyers: a 📶 shard signal ${whereRumour(s, c)}.`);
+        return;
+      }
+      toast(s, rumoured(s, s.d) ? '📌 Nothing new: you already know where to look here.' : papers ? '📰 Nothing in the papers you don\'t already know.' : '📌 Just flyers for lost cats.');
     }
+/** A shard you didn't know about: its district and rough area go on the map. Null when you know of every shard. */
+export function hearRumour(s: SimState): Clue | null {
+  const left = s.clues.filter((c) => !c.known);
+  if (!left.length) return null;
+  const c = pick(s, left);
+  c.known = true;
+  note(s, 'rumour', `Heard of a shard signal in ${CITY[c.d].name}`);
+  return c;
+}
+const whereRumour = (s: SimState, c: Clue) => c.d === s.d ? 'right here in this district' : `in ${CITY[c.d].icon} ${CITY[c.d].name}`;
+const rumourLine = (s: SimState, c: Clue) => pick(s, c.d === s.d
+  ? ['Radios round here keep crackling. Weird.', 'My phone glitches on the next block over.', 'Something round here jams the wifi.']
+  : [`The radios in ${CITY[c.d].name} keep crackling.`, `Weird static over in ${CITY[c.d].name} lately.`, `My cousin says phones die in ${CITY[c.d].name}.`]);
 export function note(s: SimState, kind: LogKind, text: string, extra: Partial<LogEntry> = {}) {
   s.log.push({ t: s.t, d: s.d, kind, text, ...extra });
 }
@@ -1091,7 +1121,7 @@ function finish(s: SimState, a: Action) {
         }
       }
     }
-    if (a.verb === 'read' || a.verb === 'news') readNotices(s, a.verb === 'news');
+    if (a.verb === 'read' || a.verb === 'news') readNotices(s, a.verb === 'news', a.at);
     if (a.verb === 'swap') {
       const looks = (['worker', 'cleaner', 'visitor', 'local'] as Role[]).filter((l) => l !== r.look);
       newLook(s, pick(s, looks));
@@ -1221,7 +1251,12 @@ function finish(s: SimState, a: Action) {
     if (s.talk?.npc !== n.id) s.talk = { npc: n.id, patience: Math.max(1, PATIENCE[m]), last: s.t };
     n.affinity++;
     if (n.affinity >= 3 && !n.loyal) { n.loyal = true; toast(s, '😍 They really like you now. They won’t talk to hunters.', n.pos, { kind: 'npc', id: n.id }, 'You’re alright, you know?'); }
-    else toast(s, `${icon} Nice chat.`, n.pos, { kind: 'npc', id: n.id }, pick(s, ['Ha, good one!', 'Nice talking to you.', 'Lovely day, huh?', 'So, what brings you here?']));
+    else {
+      // Small talk turns up gossip now and then: once per person, and a contact from an earlier run always has some.
+      const c = !n.tipped && s.clues.some((x) => !x.known) && (n.contact || rand(s) < (n.affinity >= 2 ? RUMOUR.friend : RUMOUR.chat)) ? hearRumour(s) : null;
+      if (c) { n.tipped = true; toast(s, `💬 A rumour: a 📶 shard signal ${whereRumour(s, c)}.`, n.pos, { kind: 'npc', id: n.id }, rumourLine(s, c)); }
+      else toast(s, `${icon} Nice chat.`, n.pos, { kind: 'npc', id: n.id }, pick(s, ['Ha, good one!', 'Nice talking to you.', 'Lovely day, huh?', 'So, what brings you here?']));
+    }
   }
   if (kind) n.stock[kind]--;
   if (a.verb === 'food') { r.needs.hunger = Math.min(100, r.needs.hunger + 45); toast(s, `${icon} They shared some food.`, n.pos, { kind: 'npc', id: n.id }, 'Here, have half.'); }
@@ -1290,11 +1325,28 @@ function startIdle(s: SimState, a: Extract<Action, { kind: 'spot' }>) {
     browse: '🛒 You browse the shelves like any customer.',
   }[a.verb as 'sit' | 'relax' | 'browse']);
 }
+const OVERHEAR: Partial<Record<SpotKind, string>> = {
+  cafe: '☕ Two couriers at the next table grumble about dead radios: a 📶 shard signal',
+  cafeIn: '☕ The regulars at the counter gossip about phones glitching: a 📶 shard signal',
+  laundry: '🧺 Someone on a call complains about static: a 📶 shard signal',
+  library: '📖 Two students whisper about a wifi dead zone: a 📶 shard signal',
+};
 /** Sitting, relaxing or browsing: a little rest, nothing odd after a few minutes; a chase or closing time gets you up. */
 function runIdle(s: SimState) {
   const r = s.runner, i = r.idle!;
   if (inChase(s)) { r.idle = null; toast(s, '🏃 You jump up!'); return; }
   if (s.t - i.since >= IDLE.calm) r.oocUntil = Math.min(r.oocUntil, s.t);
+  // Sit long enough among people and you overhear things (once per seat a day).
+  const ear = OVERHEAR[i.spot];
+  if (!i.heard && ear && s.t - i.since >= RUMOUR.overhearAfter) {
+    i.heard = true;
+    const k = `overhear@${useKey(s, i.verb, i.at)}`, day = dayOf(s.t);
+    if (s.used[k] !== day && s.clues.some((c) => !c.known) && rand(s) < RUMOUR.overhear) {
+      s.used[k] = day;
+      const c = hearRumour(s)!;
+      toast(s, `${ear} ${whereRumour(s, c)}.`);
+    }
+  }
   const h = hour(s.t);
   if (i.spot === 'library' && !within(h, ROOMS.library.open)) { r.idle = null; toast(s, '📚 "We\'re closing, sorry."'); return; }
   if (i.spot === 'cafeIn' && !within(h, CAFE_HOURS)) { r.idle = null; const b = staffNear(s, 'barista', i.at); toast(s, '☕ The barista flips the sign: closed.', b?.pos, b && { kind: 'npc', id: b.id }, "We're closing, sorry!"); return; }
@@ -1534,9 +1586,14 @@ export type LightSource = { x: number; y: number; r: number; k: number; kind: 'l
 // Keyed by the district's grid: the city is rebuilt every run, so an index alone would go stale.
 const lightCache = new WeakMap<object, { sources: LightSource[]; map: Float32Array }>();
 /** Lamp cells: the same corners the renderer puts a lamp post on. */
-export const isLampCell = (rows: string[], x: number, y: number) => rows[y]?.[x] === '.' && lampAt(x, y);
-/** Street lamps stand on every other street crossing (counted from inside the ring of edge buildings). */
-export const lampAt = (x: number, y: number) => (x - EDGE) % 4 === 0 && (y - EDGE) % 4 === 0 && (x + y - 2 * EDGE) % 8 === 0;
+export const isLampCell = (rows: string[], x: number, y: number, lamps = 1) => rows[y]?.[x] === '.' && lampAt(x, y, lamps);
+/** Street lamps stand on every other street crossing (counted from inside the ring of edge buildings); a bright
+ *  district (`lamps` 2) lights every crossing, a dark one (0.5) every fourth (decision 130). */
+export const lampAt = (x: number, y: number, lamps = 1) => {
+  if ((x - EDGE) % 4 !== 0 || (y - EDGE) % 4 !== 0) return false;
+  const i = (x - EDGE) / 4, j = (y - EDGE) / 4;
+  return lamps >= 2 ? true : lamps < 1 ? i % 2 === 0 && j % 2 === 0 : (i + j) % 2 === 0;
+};
 /** The district's light, worked out once (lamps don't move): per tile, 0 (dark) to 1 (under a lamp). */
 export function districtLight(d: number) {
   const hit = lightCache.get(CITY[d].grid);
@@ -1545,7 +1602,7 @@ export function districtLight(d: number) {
   for (let y = 0; y < g.CH; y++)
     for (let x = 0; x < g.CW; x++) {
       const c = rows[y][x] as Cell;
-      if (isLampCell(rows, x, y)) src.push({ x: (x + 0.15) * SCALE, y: (y + 0.15) * SCALE, ...NIGHT.lamp, kind: 'lamp' });
+      if (isLampCell(rows, x, y, CITY[d].lamps)) src.push({ x: (x + 0.15) * SCALE, y: (y + 0.15) * SCALE, ...NIGHT.lamp, kind: 'lamp' });
       if (c === 'T') src.push({ x: (x + 0.5) * SCALE, y: (y + 0.5) * SCALE, ...NIGHT.phone, kind: 'phone' });
       // A doorway: an indoor cell with street outside it.
       if (INDOOR.has(c)) for (const [dx, dy] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) {
@@ -1967,7 +2024,7 @@ export function useJoker(s: SimState, i: number) {
   if (j === 'scan') {
     const c = s.clues.slice().sort((a, b) => (a.d === s.d ? 0 : 1) - (b.d === s.d ? 0 : 1) || dist(a.at, r.pos) - dist(b.at, r.pos))[0];
     if (!c) { toast(s, '📶 No shard signals left to trace.'); }
-    else { c.hint = { ...c.at }; c.r = 4; toast(s, c.d === s.d ? '📶 Signal locked: the dead drop is close.' : `📶 Signal locked: a dead drop in ${CITY[c.d].name}.`); }
+    else { c.hint = { ...c.at }; c.r = 4; if (!c.known) { c.known = true; note(s, 'rumour', `Traced a shard signal in ${CITY[c.d].name}`); } toast(s, c.d === s.d ? '📶 Signal locked: the dead drop is close.' : `📶 Signal locked: a dead drop in ${CITY[c.d].name}.`); }
     // The sweep also picks up hunters' radios for a while.
     s.revealUntil = Math.max(s.revealUntil, s.t + JOKER_TIME.scanReveal * jokerDayK(s, 'scan'));
   }
@@ -1978,6 +2035,15 @@ export function useJoker(s: SimState, i: number) {
 export const revealing = (s: SimState) => s.t < s.revealUntil;
 export const blackout = (s: SimState) => s.t < s.blackoutUntil;
 
-/** Clues still out there, per district (the city map shows rumours). */
+/** What a hunter radios in when they've got you: a corp win, not small talk (playtest feedback). */
+export function catchLine(h: Hunter, how: 'grab' | 'dumpster' = 'grab'): string {
+  const lines = h.nemesis ? ['📻 Told you I\'d find you. Package secured.', '📻 Again? Target in custody. Closing the file.']
+    : how === 'dumpster' ? ['📻 Found them in the trash. Target secured.', '📻 Dumpster checked. Hacker in custody.']
+    : ['📻 Target secured. Bring the van round.', '📻 Got the hacker. Tell the corp: case closed.', '📻 Suspect in custody. Bounty is mine.'];
+  return lines[h.id % lines.length];
+}
+/** Clues still out there, per district (whether or not you've heard of them). */
 export const cluesIn = (s: SimState, d: number) => s.clues.filter((c) => c.d === d).length;
+/** Shard signals you know of, per district (the city map shows these). */
+export const rumoured = (s: SimState, d: number) => s.clues.filter((c) => c.known && c.d === d).length;
 export const sees = (s: SimState) => grid(s).fov(s.runner.pos);

@@ -86,7 +86,7 @@ export const SLIDES: Slide[] = [
   },
   {
     tag: 'The plan',
-    text: `Recover ${CLUES} key shards. Survive ${SURVIVE_DAYS} days. The backdoor opens at ${EXIT_AT}.`,
+    text: `Recover ${CLUES} key shards: their drops are lost, so listen for rumours. Survive ${SURVIVE_DAYS} days. The backdoor opens at ${EXIT_AT}.`,
     art: `
       <rect width="360" height="220" fill="#101a2c"/>
       ${[0, 1, 2].map((i) => `<g class="pop" style="animation-delay:${0.2 + i * 0.35}s" transform="translate(${70 + i * 60} 90)"><rect x="-24" y="-24" width="48" height="48" rx="12" fill="#0f2430" stroke="#2ee6ff" stroke-width="2"/><text y="9" text-anchor="middle" font-size="24">💾</text></g>`).join('')}
@@ -98,7 +98,7 @@ export const SLIDES: Slide[] = [
 
 // ---------- outro: the case file ----------
 const ICON: Record<LogEntry['kind'], string> = {
-  spotted: '🚨', escaped: '😮‍💨', ping: '📡', called: '📞', questioned: '💬', tracked: '🛡️', clue: '💾', joker: '🃏', move: '📍', couch: '🛋️', empty: '⚠️', end: '🏁',
+  spotted: '🚨', escaped: '😮‍💨', ping: '📡', called: '📞', questioned: '💬', tracked: '🛡️', clue: '💾', joker: '🃏', move: '📍', couch: '🛋️', empty: '⚠️', end: '🏁', rumour: '📶',
 };
 const time = (t: number) => `${String(hour(t)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 const where = (e: LogEntry) => CITY[e.d]?.name ?? '';

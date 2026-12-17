@@ -40,6 +40,12 @@ export const GLYPHS: Record<string, Glyph> = {
   campus: { d: 'M2 9l10-5l10 5l-10 5zM6 11v5c0 2 12 2 12 0v-5M22 9v6' },
   station: { d: 'M4 3h16v12H4zM4 9h16M7 15l-2 6M17 15l2 6M6 18.5h12', f: 'M6.5 11h2v1.6h-2zM15.5 11h2v1.6h-2z' },
   road: { d: 'M8 3L4 21M16 3l4 18M12 4v3M12 10v4M12 17v3' },
+  // Decision 130's districts.
+  yards: { d: `M3 15V8h9v7M12 15V5h7l2 4v6M2 15h20M5 8V5M15 5v4h6M2 21h20M4 18.5h16${circ(6.5, 17, 1.6)}${circ(17.5, 17, 1.6)}` },
+  suburbs: { d: `M2 12l6-5l6 5M4 10.5V20h8v-9.5M7 20v-4h2v4M14 20h8M15 20v-5M18 20v-5M21 20v-5M14 16.5h8${circ(18, 8, 2.5)}M18 10.5V14` },
+  strip: { d: 'M4 21V7l3-4h10l3 4v14M4 7h16M8 11h8v5H8zM2 21h20M8 3.5V2M16 3.5V2', f: sq(10.8, 12.6, 2.4) },
+  civic: { d: 'M3 9l9-5l9 5zM4.5 9v9M8.5 9v9M15.5 9v9M19.5 9v9M3 18h18M2 21h20M12 9v9' },
+  underpass: { d: 'M2 7h20M2 10h20M5 10v11M19 10v11M5 15a7 6 0 0 1 14 0M9 21l3-4l3 4' },
   fence: { d: 'M3 8h18v6H3zM6 8l-3 6M12 8l-3 6M18 8l-3 6M5 14v6M19 14v6' },
   shop: { d: 'M3 9l1.5-5h15L21 9zM3 9a3 3 0 0 0 6 0a3 3 0 0 0 6 0a3 3 0 0 0 6 0M5 12v9h14v-9M10 21v-5h4v5' },
   library: { d: 'M4 4h4v17H4zM8 6h4v15H8zM13 5l3.8-1l4 16.5l-3.8 1zM4 8h4M8 10h4' },
@@ -140,7 +146,7 @@ export const GLYPHS: Record<string, Glyph> = {
 /** Emoji (and a few symbols) the game data uses → glyph names. Keys have no variation selector. */
 const EMOJI: Record<string, string> = {
   '☀': 'sun', '🌙': 'moon', '🌆': 'dusk', '🌅': 'dawn', '🚪': 'door', '🚶': 'walk', '🏃': 'walk', '🚗': 'car', '🚕': 'car', '🚇': 'metro', '🚚': 'van',
-  '🏘': 'oldtown', '🏙': 'downtown', '⚓': 'harbor', '🌳': 'tree', '🏮': 'market', '🎓': 'campus', '🚉': 'station', '🛣': 'road', '🚧': 'fence', '🏪': 'shop',
+  '🏘': 'oldtown', '🏙': 'downtown', '⚓': 'harbor', '🌳': 'tree', '🏮': 'market', '🎓': 'campus', '🚉': 'station', '🚂': 'yards', '🏡': 'suburbs', '🎰': 'strip', '🏛': 'civic', '🌉': 'underpass', '🛣': 'road', '🚧': 'fence', '🏪': 'shop',
   '📚': 'library', '📖': 'library', '🏠': 'house', '📍': 'pin', '★': 'star', '⭐': 'star', '💾': 'shard', '📡': 'ping', '👣': 'steps', '🚨': 'alert', '☠': 'skull',
   '🛡': 'shield', '👁': 'eye', '👀': 'eye', '🫣': 'hide', '🔒': 'lock', '🔋': 'battery', '⏳': 'hourglass', '⏱': 'hourglass', '🗓': 'calendar', '📁': 'folder', '❗': 'bang', '⚠': 'bang',
   '💧': 'water', '🍔': 'food', '😴': 'zzz', '💤': 'zzz', '💼': 'worker', '🧹': 'cleaner', '📷': 'tourist', '🛍': 'local', '🕶': 'hacker',

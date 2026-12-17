@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { CITY, KINDS, ROADS } from './city';
-import { claim, newMeta, parseMeta, planRun, rewards, settle, RunSummary } from './meta';
-import { newSim, pingEvery, PING, handSize, tick, useJoker, jokerWait, PERK_TUNING, npcInBed, hour } from './sim';
+import { BARRIERS, CITY, KINDS, OPPOSITE, ROADS, Side, planCity } from './city';
+import { claim, districtCount, newMeta, parseMeta, planRun, rewards, settle, rngOf, RunSummary } from './meta';
+import { districtLight, newSim, pingEvery, PING, handSize, tick, useJoker, jokerWait, PERK_TUNING, npcInBed, hour } from './sim';
 
 const sum = (o: Partial<RunSummary> = {}): RunSummary => ({ kind: 'caught', cause: 'ping', start: 'oldtown', catcher: { name: 'Vex', app: { skin: 1, hair: 2, len: 1, beard: false }, nemesis: false }, nemesisInPlay: false, loyal: [], ...o });
 
@@ -27,26 +27,69 @@ describe('meta-progression', () => {
       const p = planRun(m, 1000 + i * 31);
       const start = p.keys[p.start];
       expect(m.starts.slice(0, 3)).not.toContain(start);
-      expect(new Set(p.keys).size).toBe(4);
+      expect(new Set(p.keys).size).toBe(p.keys.length);
       m.starts = [start, ...m.starts].slice(0, 3);
     }
   });
-  it('wires every run as one connected city, all seven kinds playable', () => {
-    const m = { ...newMeta(), unlocked: KINDS.map((k) => k.key) };
+  it('wires every run as one connected city on a street map, all twelve kinds playable', () => {
+    const m = { ...newMeta(), runs: 8, unlocked: KINDS.map((k) => k.key) };
     const seen = new Set<string>();
+    const step: Record<Side, [number, number]> = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
     for (let i = 0; i < 30; i++) {
       const p = planRun(m, 77 + i * 13);
       const s = newSim(5 + i, p);
       p.keys.forEach((k) => seen.add(k));
       expect(s.d).toBe(p.start);
-      expect(ROADS.length).toBe(5);
+      expect(CITY.length).toBe(p.keys.length);
+      // A tree at least, never a road between every pair.
+      expect(ROADS.length).toBeGreaterThanOrEqual(CITY.length - 1);
+      expect(ROADS.length).toBeLessThan((CITY.length * (CITY.length - 1)) / 2);
+      // Everything reachable on foot.
+      const reach = new Set([0]);
+      for (let k = 0; k < CITY.length; k++) for (const d of CITY) if (reach.has(d.id)) for (const to of Object.values(d.gates)) reach.add(to!);
+      expect(reach.size).toBe(CITY.length);
       for (const d of CITY) {
         expect(d.key).toBe(p.keys[d.id]);
         expect(d.grid.spots('F').length + d.grid.spots('i').length).toBeGreaterThan(0);
-        for (const to of Object.values(d.gates)) expect(Object.values(CITY[to!].gates)).toContain(d.id);
+        for (const [side, to] of Object.entries(d.gates) as [Side, number][]) {
+          // The road on a district's north side leads to the square drawn north of it, and comes back from the south.
+          const o = CITY[to].cell!, c = d.cell!;
+          expect([o.x - c.x, o.y - c.y]).toEqual(step[side]);
+          expect(CITY[to].gates[OPPOSITE[side]]).toBe(d.id);
+        }
       }
+      for (const b of BARRIERS) expect(Object.values(CITY[b.a].gates)).not.toContain(b.b);
     }
     expect(seen.size).toBe(KINDS.length);
+  });
+  it('plans 3 to 9 districts, more on later runs, never more than unlocked', () => {
+    const avg = (runs: number, unl = 12) => { let t = 0; for (let i = 0; i < 400; i++) { const n = districtCount(runs, unl, rngOf(i * 7 + runs)); expect(n).toBeGreaterThanOrEqual(3); expect(n).toBeLessThanOrEqual(Math.min(9, unl)); t += n; } return t / 400; };
+    expect(avg(0)).toBeLessThan(4.2);
+    expect(avg(5)).toBeGreaterThan(avg(0) + 1.2);
+    expect(avg(12)).toBeGreaterThan(7);
+    expect(avg(12, 5)).toBeLessThanOrEqual(5);
+    const big = new Set<number>(); for (let i = 0; i < 300; i++) big.add(districtCount(20, 12, rngOf(i)));
+    expect(big.has(9)).toBe(true);
+  });
+  it('makes the new districts play differently: dark yards, a bright strip, an extra patrol in the civic quarter', () => {
+    const run = (key: (typeof KINDS)[number]['key']) => {
+      const s = newSim(9, { run: 2, keys: ['oldtown', key, 'harbor'], mirror: false, layout: planCity(3, rngOf(1)), start: 0, perks: [], nemesis: null, nemesisAt: 1, contacts: [] });
+      const lamps = districtLight(1).sources.filter((x) => x.kind === 'lamp').length;
+      return { lamps, hunters: s.hunters.filter((h) => h.district === 1).length };
+    };
+    const base = run('downtown'), yards = run('yards'), strip = run('strip'), civic = run('civic');
+    expect(yards.lamps).toBeLessThan(base.lamps * 0.7);
+    expect(strip.lamps).toBeGreaterThan(base.lamps * 1.5);
+    expect(civic.hunters).toBe(base.hunters + 1);
+  });
+  it('lays a city out on at most 3×3 squares, each square once', () => {
+    for (let n = 3; n <= 9; n++) for (let i = 0; i < 40; i++) {
+      const l = planCity(n, rngOf(n * 1000 + i));
+      expect(l.cells.length).toBe(n);
+      expect(new Set(l.cells.map((c) => `${c.x},${c.y}`)).size).toBe(n);
+      for (const c of l.cells) { expect(c.x).toBeGreaterThanOrEqual(0); expect(c.x).toBeLessThan(3); expect(c.y).toBeGreaterThanOrEqual(0); expect(c.y).toBeLessThan(3); }
+      for (const [a, b] of l.links) expect(Math.abs(l.cells[a].x - l.cells[b].x) + Math.abs(l.cells[a].y - l.cells[b].y)).toBe(1);
+    }
   });
   it('puts a new district into the next run', () => {
     const m = newMeta();
