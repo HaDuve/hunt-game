@@ -93,10 +93,21 @@ export type Meta = {
   you: You;
   /** Personal bests, so the debrief can show a beaten record as a number. */
   best: { days: number; shards: number };
+  /** The leak (decision 150): who got a copy of the evidence out this playthrough, one per escape. LEAKS of them end it. */
+  crew: Escapee[];
+  /** The crew that broke the last story: they run as the other hackers in New Game+. */
+  lastCrew: Escapee[];
+  /** New Game+ cycle: 0 on the first playthrough, +1 each time the story breaks. */
+  ng: number;
 };
+/** A handle that got a copy of the evidence out of the city. */
+export type Escapee = { alias: string; hood: number; run: number };
+/** Escapes it takes to break the story (decision 150): one leak can be buried, three can't. */
+export const LEAKS = 3;
 export const newMeta = (): Meta => ({
   v: 1, runs: 0, wins: 0, unlocked: [...STARTER], perks: [...STARTER_PERKS], slots: 2, loadout: ['bottle', 'burner'],
   starts: [], fresh: null, nemesis: null, contacts: [], offer: null, you: { alias: '', hood: 0 }, best: { days: 0, shards: 0 },
+  crew: [], lastCrew: [], ng: 0,
 });
 export function parseMeta(raw: string | null): Meta {
   try {
@@ -105,6 +116,9 @@ export function parseMeta(raw: string | null): Meta {
       const out = { ...newMeta(), ...m };
       if (!out.you || typeof out.you.alias !== 'string') out.you = { alias: '', hood: 0 };
       if (!out.best || typeof out.best.days !== 'number') out.best = { days: 0, shards: 0 };
+      if (!Array.isArray(out.crew)) out.crew = [];
+      if (!Array.isArray(out.lastCrew)) out.lastCrew = [];
+      if (typeof out.ng !== 'number') out.ng = 0;
       // Saves from before the safehouse was a perk: you own every starter perk.
       for (const k of STARTER_PERKS) if (!out.perks.includes(k)) out.perks.push(k);
       // Older saves could owe two picks: it's one now.
@@ -134,6 +148,10 @@ export type RunSetup = {
   contacts: ContactRec[];
   /** Minute of day 1 the run starts at: 08:00 on your first run, any time of day after that. */
   startAt?: number;
+  /** New Game+ cycle (decision 150): from 1 the city has picked sides. */
+  ng?: number;
+  /** New Game+: your old crew, who run as the other hackers. */
+  crew?: { alias: string; hood: number }[];
 };
 export const rngOf = (seed: number) => {
   let s = seed >>> 0;
@@ -162,7 +180,14 @@ export function planRun(m: Meta, seed: number): RunSetup {
     contacts: m.contacts.filter((c) => keys.includes(c.key)),
     // Playtest feedback: after the first run, you drop in at a random time of day (in quarter hours).
     startAt: m.runs >= 1 ? Math.floor(r() * 96) * 15 : 8 * 60,
+    ng: m.ng, crew: m.ng ? rivalCrew(m) : undefined,
   };
+}
+/** New Game+ (decision 150): the old crew as the other hackers, one per handle, never the handle you run as now. */
+export function rivalCrew(m: Meta): { alias: string; hood: number }[] {
+  const out: { alias: string; hood: number }[] = [];
+  for (const c of m.lastCrew) if (c.alias && c.alias !== m.you.alias && !out.some((o) => o.alias === c.alias)) out.push({ alias: c.alias, hood: c.hood });
+  return out;
 }
 
 // ---------- after a run ----------
@@ -188,6 +213,10 @@ export type Settled = {
   slot?: boolean;
   /** Records beaten this run, by how much (none on the first run: nothing to beat yet). */
   best: { days?: number; shards?: number };
+  /** An escape: how many copies of the evidence are out now (decision 150). */
+  leak?: number;
+  /** This escape broke the story: the ending plays next. */
+  finale?: boolean;
 };
 
 /** Close a run: update nemesis and contacts, and put the unlock cards on the table. */
@@ -200,7 +229,12 @@ export function settle(m: Meta, sum: RunSummary, seed: number): Settled {
   }
   m.best = { days: Math.max(m.best.days, sum.days), shards: Math.max(m.best.shards, sum.shards) };
   m.runs += 1;
-  if (sum.kind === 'win') m.wins += 1;
+  let leak: number | undefined;
+  if (sum.kind === 'win') {
+    m.wins += 1;
+    if (m.crew.length < LEAKS) m.crew.push({ alias: m.you.alias, hood: m.you.hood, run: m.runs });
+    leak = m.crew.length;
+  }
   m.starts = [sum.start, ...m.starts].slice(0, 3);
   m.fresh = null;
   let nem: Settled['nemesis'] = null;
@@ -231,7 +265,21 @@ export function settle(m: Meta, sum: RunSummary, seed: number): Settled {
   // From run 3 the third perk slot is yours, free (it used to take a pick).
   const slot = m.slots < 3 && m.runs >= 3;
   if (slot) m.slots = 3;
-  return { nemesis: nem, contacts: fresh, slot, best };
+  return { nemesis: nem, contacts: fresh, slot, best, ...(leak ? { leak, finale: leak >= LEAKS } : {}) };
+}
+
+// ---------- the end (decision 150) ----------
+/** The story is out and the ending hasn't played yet (kept across a reload). */
+export const finalePending = (m: Meta) => m.crew.length >= LEAKS;
+/** After the ending: the corp's case collapses and your nemesis is arrested (returned, for the screen). Everything you
+ *  earned stays; the leak starts over; the crew that broke the story runs beside you in the next playthrough. */
+export function newGamePlus(m: Meta): NemesisRec | null {
+  const arrested = m.nemesis;
+  m.ng += 1;
+  m.lastCrew = m.crew;
+  m.crew = [];
+  m.nemesis = null;
+  return arrested;
 }
 
 /** One kind of thing to choose from each time (decision 92): three districts, or three perks, and you take one.

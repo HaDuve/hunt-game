@@ -3,7 +3,7 @@
 // React components read this state and call its methods; nothing here imports React Native, so it is
 // unit-tested in Node (test/game.test.ts). Rules live in ../../src/survival/sim, drawing in ./render.
 import { CITY, KINDS } from '../../../src/survival/city';
-import { Appearance, HOODS, Meta, Reward, RunSetup, Settled, claim, newAlias, parseMeta, planRun, settle } from '../../../src/survival/meta';
+import { Appearance, Escapee, HOODS, Meta, NemesisRec, Reward, RunSetup, Settled, claim, finalePending, newAlias, newGamePlus, newMeta, parseMeta, planRun, rivalCrew, settle } from '../../../src/survival/meta';
 import { Cell, INDOOR, Pos, SCALE, cellOf, centre, dist, roomAt } from '../../../src/survival/world';
 import {
   CLUES, SLEEP_FF, IDLE_FF, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, EXIT_AT, TRAVEL_MIN, VERB_LABEL,
@@ -33,7 +33,7 @@ export const JOKER_SHORT: Record<Joker, string> = { safehouse: 'A bed for the ni
 /** `progress`: this action is under way, 0 on the way there, then 0..1 done; it can't be re-picked until it finishes. */
 export type MenuItem = { icon: string; label: string; run: () => void; keepOpen?: boolean; locked?: boolean; progress?: number | null };
 export type Menu = { at: () => Pos; title: string; sub?: string; items: MenuItem[] };
-export type Screen = 'title' | 'intro' | 'brief' | 'deploy' | 'result' | 'spoils' | 'none';
+export type Screen = 'title' | 'slots' | 'intro' | 'brief' | 'deploy' | 'result' | 'finale' | 'spoils' | 'none';
 export type Tip = { icon: string; title: string; text: string };
 export type UiToast = { id: number; text: string; out: boolean };
 /** `pips`: progress drawn as marks under the title (n of `of` done, the newest one lit) instead of spelt out. */
@@ -128,6 +128,16 @@ const tripDir = (from: number, to: number) => {
   return { dir, screenDir: { x: sx / sl, y: sy / sl } };
 };
 const META_KEY = 'survive.meta', TIP_KEY = 'stc-tips-v1', INTRO_KEY = 'survive.intro', SETTINGS_KEY = 'survive.settings';
+/** Save slots (decision 150): three; the first is the original save key, so old progress is slot 1. */
+export const SAVE_SLOTS = 3;
+const SLOT_KEY = 'survive.slot';
+const slotKey = (i: number) => (i === 0 ? META_KEY : `${META_KEY}.${i + 1}`);
+/** What the slot picker shows of a save, without loading it. */
+export type SlotInfo = { i: number; active: boolean; empty: true } | {
+  i: number; active: boolean; empty: false; alias: string; hood: number; runs: number; wins: number; leaks: number; ng: number; unlocked: number; nemesis: string | null;
+};
+/** The ending (decision 150): who got the evidence out, who got arrested, and the whole playthrough in numbers. */
+export type Ending = { crew: Escapee[]; nemesis: NemesisRec | null; runs: number; wins: number; districts: number; contacts: number; ng: number };
 
 /** Player settings (decision 116). Tap to move is the default; thumb sticks put a joystick under the left thumb and Act under the right. */
 export type Controls = 'tap' | 'thumbs';
@@ -193,6 +203,10 @@ type Prev = { d: number; day: number; clues: number; wanted: number; ping: numbe
 
 export class Game {
   meta: Meta;
+  /** The save slot in use (decision 150). */
+  slot: number;
+  /** The ending on screen, kept after New Game+ starts so it can finish drawing. */
+  finale: Ending | null = null;
   runSeed: number;
   setup: RunSetup;
   s: SimState;
@@ -285,7 +299,9 @@ export class Game {
   private deployTimer = 0;
 
   constructor(private store: Store, private clk: Clock = { now: () => performance.now(), setTimeout: (f, ms) => setTimeout(f, ms) }) {
-    this.meta = parseMeta(store.get(META_KEY));
+    const sl = Number(store.get(SLOT_KEY));
+    this.slot = Number.isInteger(sl) && sl >= 0 && sl < SAVE_SLOTS ? sl : 0;
+    this.meta = parseMeta(store.get(slotKey(this.slot)));
     this.runSeed = this.newSeed();
     this.setup = planRun(this.meta, this.runSeed);
     this.s = newSim(this.runSeed, this.setup);
@@ -300,7 +316,7 @@ export class Game {
   subscribe = (f: () => void) => { this.listeners.add(f); return () => { this.listeners.delete(f); }; };
   getVersion = () => this.version;
   emit() { this.version++; for (const f of this.listeners) f(); }
-  saveMeta() { this.store.set(META_KEY, JSON.stringify(this.meta)); }
+  saveMeta() { this.store.set(slotKey(this.slot), JSON.stringify(this.meta)); }
   private saveTips() { this.store.set(TIP_KEY, JSON.stringify([...this.tipsSeen])); }
   private later(f: () => void, ms: number) { this.clk.setTimeout(f, ms); }
   /** No menu while a ride or a night behind a door runs (its items would cut it short). */
@@ -394,6 +410,7 @@ export class Game {
    *  Returns false when there's nothing to close, so the system can leave the app. */
   back(): boolean {
     if (this.screen === 'intro') { this.introDone(); return true; }
+    if (this.screen === 'slots') { this.closeSlots(); return true; }
     if (this.settingsOpen) { this.closeSettings(); return true; }
     if (this.screen !== 'none' || !this.started || this.s.result) return false;
     if (this.overview) { this.endOverview(); return true; }
@@ -879,6 +896,7 @@ export class Game {
   /** The briefing is two short screens (playtest feedback): your loadout (not on the first run: the starter perks are already on), then the threat with hold-to-deploy. */
   hasLoadout() { return (this.meta.runs > 0 && this.meta.perks.length > 0) || this.meta.contacts.length > 0; }
   toBrief() {
+    if (finalePending(this.meta)) { this.toFinale(); return; }
     if (this.meta.offer) { this.screen = 'spoils'; return; }
     this.ensureAlias();
     if (!this.hasLoadout()) { this.deploy(); return; }
@@ -902,7 +920,7 @@ export class Game {
   /** The threat screen (decision 87, 108): the run as you'll play it, the start on the map and who is hunting you; hold to deploy drops you in. */
   deploy() {
     const m = this.meta;
-    this.setup = { ...this.setup, perks: m.loadout.filter((p) => m.perks.includes(p)).slice(0, m.slots) };
+    this.setup = { ...this.setup, perks: m.loadout.filter((p) => m.perks.includes(p)).slice(0, m.slots), crew: m.ng ? rivalCrew(m) : undefined };
     this.loadRun(this.runSeed, this.setup);
     sfx.stopDrone();
     const s = this.s;
@@ -985,6 +1003,72 @@ export class Game {
     this.emit();
   }
   private newSeed() { return Math.floor(this.clk.seed ? this.clk.seed() : Date.now() + Math.random() * 1e6) % 1e9; }
+  /** Where the case file's button leads: the ending if this escape broke the story, else the unlocks. */
+  resultStep(): 'finale' | 'pick' | 'next' {
+    if (finalePending(this.meta)) return 'finale';
+    return this.meta.offer?.cards.length && this.meta.offer.picks ? 'pick' : 'next';
+  }
+  afterResult() { if (finalePending(this.meta)) this.toFinale(); else this.toSpoils(); }
+  /** The ending (decision 150): the story breaks. Shown until you start New Game+, even across a restart. */
+  toFinale() {
+    const m = this.meta;
+    const beaten = this.spoils?.settled.nemesis?.kind === 'beaten' ? this.spoils.settled.nemesis.rec : null;
+    this.finale = { crew: [...m.crew], nemesis: m.nemesis ?? beaten, runs: m.runs, wins: m.wins, districts: m.unlocked.length, contacts: m.contacts.length, ng: m.ng + 1 };
+    this.screen = 'finale';
+    sfx.stopDrone(); sfx.triumph(); sfx.buzz([30, 60, 30, 60, 120]);
+    this.emit();
+  }
+  startNewGamePlus() {
+    if (!finalePending(this.meta)) return;
+    newGamePlus(this.meta); this.saveMeta();
+    sfx.boom(0.8); sfx.glitch();
+    if (this.spoils) this.toSpoils(); else this.nextRun();
+  }
+
+  // ---------- save slots (decision 150) ----------
+  slotList(): SlotInfo[] {
+    return Array.from({ length: SAVE_SLOTS }, (_, i): SlotInfo => {
+      const raw = i === this.slot ? JSON.stringify(this.meta) : this.store.get(slotKey(i));
+      const m = raw ? parseMeta(raw) : null;
+      const active = i === this.slot;
+      if (!m || (m.runs === 0 && !m.you.alias)) return { i, active, empty: true };
+      return { i, active, empty: false, alias: m.you.alias, hood: m.you.hood, runs: m.runs, wins: m.wins, leaks: m.crew.length, ng: m.ng, unlocked: m.unlocked.length, nemesis: m.nemesis?.name ?? null };
+    });
+  }
+  /** Slots open from the title only: never with a run or its debrief in progress. */
+  openSlots() { if (this.screen !== 'title') return; this.screen = 'slots'; sfx.tick(0.8); this.emit(); }
+  closeSlots() { if (this.screen !== 'slots') return; this.screen = 'title'; this.emit(); }
+  toTitle() { if (this.screen !== 'brief' && this.screen !== 'deploy') return; this.deployTimer = 0; this.lineup = null; this.screen = 'title'; sfx.startDrone(); this.emit(); }
+  useSlot(i: number) {
+    if (i < 0 || i >= SAVE_SLOTS) return;
+    if (i !== this.slot) {
+      this.slot = i;
+      this.store.set(SLOT_KEY, String(i));
+      const raw = this.store.get(slotKey(i));
+      this.meta = parseMeta(raw);
+      this.freshSlot(!raw || (this.meta.runs === 0 && !this.meta.you.alias));
+      sfx.chime();
+    }
+    if (this.screen === 'slots') this.screen = 'title';
+    this.emit();
+  }
+  /** Wipe a save for good (the picker asks for a long hold first). The slot in use starts over as a new player. */
+  eraseSlot(i: number) {
+    if (i < 0 || i >= SAVE_SLOTS) return;
+    this.store.set(slotKey(i), '');
+    if (i === this.slot) { this.meta = newMeta(); this.freshSlot(true); }
+    sfx.boom(0.6); sfx.buzz([40, 30, 80]);
+    this.emit();
+  }
+  /** A slot was switched or wiped: a new city behind the title, and for a new player the comic and the tips again. */
+  private freshSlot(newPlayer: boolean) {
+    this.spoils = null; this.finale = null; this.started = false;
+    if (newPlayer) { this.introSeen = false; this.tipsSeen.clear(); this.tipsOff = false; this.saveTips(); } else this.introSeen = this.store.get(INTRO_KEY) === '1';
+    this.runSeed = this.newSeed();
+    this.setup = planRun(this.meta, this.runSeed);
+    this.loadRun(this.runSeed, this.setup);
+    setRunnerHood(HOODS[this.meta.you.hood]?.c);
+  }
   nextRun() {
     this.spoils = null; this.started = false;
     this.runSeed = this.newSeed();

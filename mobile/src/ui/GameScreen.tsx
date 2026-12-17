@@ -14,6 +14,7 @@ import { CityMap, Jokers, Log, Overview, Toasts } from './Overlays';
 import { Effects } from './Effects';
 import { Brief, Lineup, Result, Spoils, Title } from './Covers';
 import { Intro } from './Intro';
+import { Finale, SlotPicker } from './Campaign';
 import { SettingsSheet } from './Settings';
 import { THUMB_ROW, THUMB_SIDE, Thumbs } from './Thumbs';
 import { readPad } from '../game/pad';
@@ -77,10 +78,12 @@ export function GameScreen() {
       <Log maxWidth={sheetW} maxHeight={height} />
       {ui.started && ui.screen === 'none' ? <KeepAwake /> : null}
       {ui.screen === 'title' ? <Title insets={ins2} /> : null}
+      {ui.screen === 'slots' ? <SlotPicker insets={ins2} /> : null}
       {ui.screen === 'intro' ? <Intro insets={ins2} done={() => g.introDone()} /> : null}
       {ui.screen === 'brief' ? <Brief insets={ins2} /> : null}
       {ui.screen === 'deploy' ? <Lineup insets={ins2} /> : null}
       {ui.screen === 'result' ? <Result insets={ins2} /> : null}
+      {ui.screen === 'finale' ? <Finale insets={ins2} /> : null}
       {ui.screen === 'spoils' ? <Spoils insets={ins2} /> : null}
       <EdgeGlow />
       <SettingsSheet insets={ins2} />

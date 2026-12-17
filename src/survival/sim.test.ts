@@ -1,7 +1,7 @@
 import { debrief } from './story';
 import { ALIASES, HOODS } from './meta';
 import { describe, expect, it } from 'vitest';
-import { DRAIN, scheduleTarget, serving, FREE_FOOD, crowdCover, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, fenceHop, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT, GATE_GO_DEPTH, GUESS, chaseGuess, huntersHere, radioCall, REACT_GAP, CLUES, rumoured, catchLine, JOKER_TIME, CHILL, IDLE, WANTED_DECAY, layingLow, RIVALS, rivalsLeft, colourRivals, gpsGoal, GOAL_LEASH, cancel, inputLocked } from './sim';
+import { DRAIN, scheduleTarget, serving, FREE_FOOD, crowdCover, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, fenceHop, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT, GATE_GO_DEPTH, GUESS, chaseGuess, huntersHere, radioCall, REACT_GAP, CLUES, rumoured, catchLine, JOKER_TIME, CHILL, IDLE, WANTED_DECAY, layingLow, RIVALS, rivalsLeft, colourRivals, SIDES, gpsGoal, GOAL_LEASH, cancel, inputLocked } from './sim';
 import { SCALE, VIEW, centre, dist } from './world';
 import { CITY, GATE_CELL, GATES, OUTWARD, Side, gateDepth, gateStreet } from './city';
 const spots = (t: Parameters<typeof CITY[0]['grid']['spots']>[0]) => CITY[0].grid.spots(t);
@@ -1248,5 +1248,44 @@ describe('sleep and transport lock (owner, Dec 2026): once in, nothing you press
     for (let i = 0; i < 200 && s.travel; i++) tick(s, 0.25);
     expect(s.d).toBe(to);
     expect(inputLocked(s)).toBe(false);
+  });
+});
+
+describe('New Game+: the city has picked sides (decision 150)', () => {
+  const ngSetup = (ng: number, crew?: { alias: string; hood: number }[]) => ({ ...defaultSetup(), ng, crew });
+  it('a first playthrough has no fans and no informants', () => {
+    const s = newSim(70);
+    expect(s.people.flat().some((n) => n.informant || n.affinity > 0)).toBe(false);
+  });
+  it('after the story breaks, some locals start friendly and some are informants who stay wary of you', () => {
+    let fans = 0, informants = 0, all = 0;
+    for (let seed = 70; seed < 76; seed++) {
+      const s = newSim(seed, ngSetup(1));
+      for (const n of s.people.flat()) { all++; if (n.informant) informants++; else if (n.affinity >= 1) fans++; }
+      const inf = s.people.flat().find((n) => n.informant)!;
+      expect(mood(s, inf)).toBe('suspicious');
+      inf.loyal = true;
+      expect(mood(s, inf)).toBe('loyal');
+    }
+    expect(fans / all).toBeGreaterThan(SIDES.fans - 0.08);
+    expect(fans / all).toBeLessThan(SIDES.fans + 0.08);
+    expect(informants / all).toBeGreaterThan(SIDES.informants - 0.08);
+    expect(informants / all).toBeLessThan(SIDES.informants + 0.08);
+  });
+  it('picking sides never reshuffles the run itself', () => {
+    const a = newSim(71), b = newSim(71, ngSetup(1));
+    expect(b.clues.map((c) => c.at)).toEqual(a.clues.map((c) => c.at));
+    expect(b.exit).toEqual(a.exit);
+    expect(b.runner.pos).toEqual(a.runner.pos);
+  });
+  it('the old crew runs as the other hackers, in their own colours', () => {
+    const s = newSim(72, ngSetup(1, [{ alias: 'Moth', hood: 2 }, { alias: 'Wren', hood: 4 }]));
+    expect(s.rivals!.map((x) => x.name).slice(0, 2)).toEqual(['Moth', 'Wren']);
+    expect(s.rivals!.slice(0, 2).map((x) => x.hood)).toEqual([2, 4]);
+    colourRivals(s, 2);
+    // Your own colour goes to nobody else: Moth takes another.
+    expect(s.rivals![0].hood).not.toBe(2);
+    expect(s.rivals![1].hood).toBe(4);
+    expect(new Set(s.rivals!.map((x) => x.hood)).size).toBe(s.rivals!.length);
   });
 });

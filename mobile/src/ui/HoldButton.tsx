@@ -15,7 +15,10 @@ const HOLD_MS = 750;
 /** No selection, no iOS callout, no browser gesture handling on the button (web only). */
 const NO_SELECT = Platform.OS === 'web' ? ({ userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none', touchAction: 'none', cursor: 'pointer' } as object) : {};
 
-export function HoldButton({ onDone, label }: { onDone: () => void; label: string }) {
+/** `danger`: coral, for a step that can't be undone (erasing a save, decision 150): a longer hold, the trash can, and
+ *  Enter or Space never shortcut it. `ms`: hold length. `autoFocus`: whether a controller lands on it first. */
+export function HoldButton({ onDone, label, danger, ms = danger ? 2000 : HOLD_MS, autoFocus = !danger }: { onDone: () => void; label: string; danger?: boolean; ms?: number; autoFocus?: boolean }) {
+  const tone = danger ? T.coral : T.amber, deep = danger ? T.coralDeep : T.amberDeep, ink = danger ? '#fff' : T.amberInk;
   const [p, setP] = useState(0);
   const [state, setState] = useState<'idle' | 'down' | 'done'>('idle');
   const t0 = useRef(0), raf = useRef(0), stop = useRef<(done: boolean) => void>(() => {}), doneRef = useRef(false);
@@ -26,8 +29,8 @@ export function HoldButton({ onDone, label }: { onDone: () => void; label: strin
   const down = () => {
     if (t0.current || doneRef.current) return;
     sfx.unlock(); sfx.buzz(12);
-    t0.current = Date.now(); stop.current = sfx.charge(HOLD_MS / 1000); setState('down');
-    const frame = () => { const k = Math.min(1, (Date.now() - t0.current) / HOLD_MS); setP(k); if (k >= 1) { finish(); return; } raf.current = requestAnimationFrame(frame); };
+    t0.current = Date.now(); stop.current = sfx.charge(ms / 1000); setState('down');
+    const frame = () => { const k = Math.min(1, (Date.now() - t0.current) / ms); setP(k); if (k >= 1) { finish(); return; } raf.current = requestAnimationFrame(frame); };
     raf.current = requestAnimationFrame(frame);
   };
   const up = () => {
@@ -59,14 +62,14 @@ export function HoldButton({ onDone, label }: { onDone: () => void; label: strin
   }, []);
   // Browser: Enter or Space deploys at once; a long press never opens the context menu.
   useEffect(() => {
-    if (Platform.OS !== 'web') return;
+    if (Platform.OS !== 'web' || danger) return;
     const k = (e: KeyboardEvent) => { if ((e.key === 'Enter' || e.key === ' ') && !doneRef.current) { e.preventDefault(); doneRef.current = true; setState('done'); onDone(); } };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
-  }, [onDone]);
+  }, [onDone, danger]);
   const lit = state !== 'idle';
   // A controller holds Ⓐ on it the same way (decision 118).
-  const pad = useFocusable({ press: () => {}, hold: { down: () => downRef.current(), up: () => upRef.current() }, autoFocus: true });
+  const pad = useFocusable({ press: () => {}, hold: { down: () => downRef.current(), up: () => upRef.current() }, autoFocus });
   const setHost = (el: unknown) => { host.current = el; pad.ref.current = el; };
   return (
     <View
@@ -78,16 +81,16 @@ export function HoldButton({ onDone, label }: { onDone: () => void; label: strin
         onResponderGrant: down, onResponderRelease: up, onResponderTerminate: up,
       })}
       style={NO_SELECT}>
-      <Animated.View style={[{ borderRadius: r.xs, minHeight: 60, paddingHorizontal: 16, overflow: 'hidden', alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 8, backgroundColor: 'rgba(255,200,71,0.14)', borderWidth: 1.5, borderColor: T.amber, boxShadow: state === 'done' ? `0 0 0 4px ${T.amber}55, 0 0 40px ${T.amber}88` : `0 10px 30px rgba(0,0,0,.6), 0 0 24px ${T.amber}22, inset 0 1px 0 rgba(255,230,160,.18)` }, state === 'down' ? shake : null, pad.focused && state !== 'done' && RING]}>
-        <View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${p * 100}%` }, grad(`linear-gradient(90deg, ${T.amberDeep}, ${T.amber} 85%, #ffe08a)`)]} />
-        <Brackets color={T.amber} len={9} weight={2} />
+      <Animated.View style={[{ borderRadius: r.xs, minHeight: 60, paddingHorizontal: 16, overflow: 'hidden', alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 8, backgroundColor: `${tone}24`, borderWidth: 1.5, borderColor: tone, boxShadow: state === 'done' ? `0 0 0 4px ${tone}55, 0 0 40px ${tone}88` : `0 10px 30px rgba(0,0,0,.6), 0 0 24px ${tone}22, inset 0 1px 0 rgba(255,255,255,.12)` }, state === 'down' ? shake : null, pad.focused && state !== 'done' && RING]}>
+        <View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${p * 100}%` }, grad(`linear-gradient(90deg, ${deep}, ${tone} 85%, ${danger ? '#ffb3bd' : '#ffe08a'})`)]} />
+        <Brackets color={tone} len={9} weight={2} />
         {/* No words (decision 141): a finger pressing, and the bar filling under it is the "hold". */}
-        <Icon e="tap" size={26} color={lit ? T.amberInk : T.amber} />
-        <Icon e="play" size={15} color={lit ? T.amberInk : T.amber} />
+        <Icon e="tap" size={26} color={lit ? ink : tone} />
+        <Icon e={danger ? 'trash' : 'play'} size={danger ? 17 : 15} color={lit ? ink : tone} />
         {/* Decision 147: the one word a tap-first player needs; a tap alone does nothing here. */}
-        <Text selectable={false} style={[font(14, '900', { color: lit ? T.amberInk : T.amber, letterSpacing: 3, textTransform: 'uppercase' }), NO_SELECT]}>{label}</Text>
+        <Text selectable={false} style={[font(14, '900', { color: lit ? ink : tone, letterSpacing: 3, textTransform: 'uppercase' }), NO_SELECT]}>{label}</Text>
         {/* the empty track the hold fills: you can see there is a bar to fill before you touch it */}
-        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 3, backgroundColor: `${T.amber}33` }} />
+        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 3, backgroundColor: `${tone}33` }} />
       </Animated.View>
     </View>
   );

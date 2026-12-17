@@ -1096,3 +1096,99 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
     expect(s.travel?.mode).toBe('walk');
   });
 });
+
+/** Play a run to its end as a win, the way the screen does: ending, then the case file. */
+const winRun = () => {
+  deployed();
+  clk.advance(CINE.ms + 300, g);
+  g.skipTips(); g.tip = null;
+  g.s.result = { kind: 'win' } as never;
+  clk.advance(150 + 500 + CINE.ms + 500, g);
+  expect(g.screen).toBe('result');
+};
+
+describe('the end of the campaign (decision 150)', () => {
+  it('the escape that gets the third copy out plays the ending, then New Game+ starts with the old crew', () => {
+    const m = newGameMeta();
+    m.runs = 6; m.wins = 2; m.you = { alias: 'Moth', hood: 2 };
+    m.crew = [{ alias: 'Wren', hood: 4, run: 2 }, { alias: 'Moth', hood: 2, run: 5 }];
+    m.nemesis = { name: 'Vex', app: { skin: 1, hair: 1, len: 1, beard: false }, rank: 1, traits: ['eagle'], caught: 2, since: 1 };
+    store = memStore({ 'survive.meta': JSON.stringify(m), 'survive.intro': '1' });
+    g = new Game(store, clk); g.setLayout(390, 844, 90, 700);
+    winRun();
+    expect(g.spoils?.settled.finale).toBe(true);
+    expect(g.resultStep()).toBe('finale');
+    g.afterResult();
+    expect(g.screen).toBe('finale');
+    expect(g.finale?.crew.map((c) => c.alias)).toEqual(['Wren', 'Moth', 'Moth']);
+    // Closing the app on the ending doesn't skip it.
+    const again = new Game(store, clk);
+    again.enter();
+    expect(again.screen).toBe('finale');
+    g.startNewGamePlus();
+    expect(g.meta.ng).toBe(1);
+    expect(g.meta.crew).toEqual([]);
+    expect(g.meta.nemesis).toBeNull();
+    expect(g.screen).toBe('spoils');
+    g.nextRun();
+    expect(g.setup.ng).toBe(1);
+    // You run as Moth now, so only Wren joins the other hackers.
+    expect(g.s.rivals!.map((x) => x.name)).toContain('Wren');
+    expect(g.s.rivals!.map((x) => x.name)).not.toContain('Moth');
+  });
+  it('an escape short of the third goes on to the unlocks as before', () => {
+    winRun();
+    expect(g.spoils?.settled.leak).toBe(1);
+    expect(g.resultStep()).not.toBe('finale');
+    g.afterResult();
+    expect(g.screen).toBe('spoils');
+  });
+});
+
+describe('save slots and starting over (decision 150)', () => {
+  it('three slots; the first is the old save; each keeps its own progress and the choice survives a restart', () => {
+    store = memStore({ 'survive.meta': JSON.stringify({ ...newGameMeta(), runs: 7, wins: 2, you: { alias: 'Moth', hood: 1 } }), 'survive.intro': '1' });
+    g = new Game(store, clk);
+    expect(g.slot).toBe(0);
+    expect(g.slotList().map((x) => x.empty)).toEqual([false, true, true]);
+    expect(g.slotList()[0]).toMatchObject({ alias: 'Moth', runs: 7, leaks: 0, ng: 0, active: true });
+    g.openSlots();
+    expect(g.screen).toBe('slots');
+    g.useSlot(1);
+    expect(g.screen).toBe('title');
+    expect(g.meta.runs).toBe(0);
+    // A new player: the comic plays again, and the first-time tips come back.
+    expect(g.introSeen).toBe(false);
+    expect(g.tipsSeen.size).toBe(0);
+    g.enter();
+    expect(g.screen).toBe('intro');
+    g.introDone();
+    expect(store.m.get('survive.meta.2')).toBeTruthy();
+    expect(JSON.parse(store.m.get('survive.meta')!).runs).toBe(7);
+    const later = new Game(store, clk);
+    expect(later.slot).toBe(1);
+    later.useSlot(0);
+    expect(later.meta.runs).toBe(7);
+    expect(later.introSeen).toBe(true);
+  });
+  it('erasing a slot wipes only that slot; erasing the one in use starts that slot over as a new player', () => {
+    store = memStore({ 'survive.meta': JSON.stringify({ ...newGameMeta(), runs: 7 }), 'survive.meta.2': JSON.stringify({ ...newGameMeta(), runs: 3, you: { alias: 'Nyx', hood: 0 } }), 'survive.intro': '1' });
+    g = new Game(store, clk);
+    g.eraseSlot(1);
+    expect(g.slotList().map((x) => x.empty)).toEqual([false, true, true]);
+    expect(g.meta.runs).toBe(7);
+    g.eraseSlot(0);
+    expect(g.slotList()[0].empty).toBe(true);
+    expect(g.meta.runs).toBe(0);
+    expect(g.introSeen).toBe(false);
+    expect(new Game(store, clk).meta.runs).toBe(0);
+  });
+  it('slots open only from the title, and back closes them', () => {
+    g.openSlots();
+    expect(g.back()).toBe(true);
+    expect(g.screen).toBe('title');
+    deployed();
+    g.openSlots();
+    expect(g.screen).toBe('none');
+  });
+});
