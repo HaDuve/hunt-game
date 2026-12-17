@@ -150,12 +150,16 @@ function Art({ i, t }: { i: number; t: number }) {
         {/* the days to survive as dawns, one sun per day (decision 141) */}
         {Array.from({ length: SURVIVE_DAYS }, (_, k) => <IconG key={k} e="sun" x={140 + k * (116 / Math.max(1, SURVIVE_DAYS - 1))} y={167} size={14} color={k * 250 + 1900 < t ? '#ffc847' : '#5a5f75'} />)}
       </G>
+      {/* the goal in words, once the suns have lit (decision 147): suns alone read as "4 days", not "survive them" */}
+      <G opacity={pop(2000)}>
+        <SvgText fontFamily={sans} x={180} y={140} textAnchor="middle" fill="#fff" fontSize={12} fontWeight="700">{`Survive ${SURVIVE_DAYS} days`}</SvgText>
+      </G>
     </>
   );
 }
 
 /** Plays the intro: the pictures tell it, no captions (decision 141). Tap or ▸ for the next panel, ⏭ to leave. Calls `done` once. */
-const HOLD = [3200, 3400, 3000, 3000, 3600];
+const HOLD = [3200, 3400, 3000, 3000, 4200]; // the last panel holds longer: it carries the goal in words (decision 147)
 export function Intro({ done, insets }: { done: () => void; insets: { top: number; bottom: number } }) {
   const [i, setI] = useState(0);
   const [t, setT] = useState(0);

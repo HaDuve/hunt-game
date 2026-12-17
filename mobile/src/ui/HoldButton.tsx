@@ -84,6 +84,8 @@ export function HoldButton({ onDone, label }: { onDone: () => void; label: strin
         {/* No words (decision 141): a finger pressing, and the bar filling under it is the "hold". */}
         <Icon e="tap" size={26} color={lit ? T.amberInk : T.amber} />
         <Icon e="play" size={15} color={lit ? T.amberInk : T.amber} />
+        {/* Decision 147: the one word a tap-first player needs; a tap alone does nothing here. */}
+        <Text selectable={false} style={[font(14, '900', { color: lit ? T.amberInk : T.amber, letterSpacing: 3, textTransform: 'uppercase' }), NO_SELECT]}>{label}</Text>
         {/* the empty track the hold fills: you can see there is a bar to fill before you touch it */}
         <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 3, backgroundColor: `${T.amber}33` }} />
       </Animated.View>
