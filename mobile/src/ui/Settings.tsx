@@ -11,7 +11,7 @@ import { blink, fadeIn, rise } from './anim';
 import * as sfx from '../../../src/survival/audio';
 import type { Controls } from '../game/game';
 
-// No words beside what you can already see (decision 140): each control scheme is its picture (one finger, or two sticks),
+// No words beside what you can already see (decision 141): each control scheme is its picture (one finger, or two sticks),
 // each button or key sits beside the icon of what it does, and the switches are their icons. Names stay for screen readers.
 const CONTROLS: { k: Controls; icons: string[]; name: string }[] = [
   { k: 'tap', icons: ['tap'], name: 'Tap to move' },

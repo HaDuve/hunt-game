@@ -109,7 +109,7 @@ function GlitchLogo({ text, size, color, glow, spacing, delay }: { text: string;
 
 // ---------- shared cards ----------
 type NemRec = { name: string; app: Appearance; rank: number; traits: Trait[]; caught: number };
-/** The nemesis without sentences (decision 140): skull and rank pips (a promotion pops the new pip), the name, trait icons
+/** The nemesis without sentences (decision 141): skull and rank pips (a promotion pops the new pip), the name, trait icons
  *  (the new one solid, with its effect, the one thing no picture says), a struck-through predecessor, or a mint check when beaten. */
 function NemesisCard({ n, old, promoted, fresh, big, beaten, anim }: { n: NemRec; old?: string; promoted?: boolean; fresh?: Trait; big?: boolean; beaten?: boolean; anim?: object }) {
   return (
@@ -474,7 +474,7 @@ function CountStat({ value, label, icon, i, up }: { value: string; label: string
     </View>
   );
 }
-/** The end screens' button is its icon (decision 140): ▸ on to the pick, ▶ the next run. */
+/** The end screens' button is its icon (decision 141): ▸ on to the pick, ▶ the next run. */
 const CTA_ICON = { pick: 'chevR', next: 'chevR', run: 'play' } as const;
 const CTA_LABEL = { pick: 'To the unlocks', next: 'Continue', run: 'Start the next run' } as const;
 const Cta = ({ step, onPress, disabled }: { step: keyof typeof CTA_ICON; onPress: () => void; disabled?: boolean }) => (

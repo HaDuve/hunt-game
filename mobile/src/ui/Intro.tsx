@@ -147,14 +147,14 @@ function Art({ i, t }: { i: number; t: number }) {
       <G opacity={pop(1700)}>
         <Rect x={90} y={150} width={180} height={34} rx={17} fill="#2a1630" stroke={HACKER} />
         <IconG e="calendar" x={112} y={167} size={15} color="#fff" />
-        {/* the days to survive as dawns, one sun per day (decision 140) */}
+        {/* the days to survive as dawns, one sun per day (decision 141) */}
         {Array.from({ length: SURVIVE_DAYS }, (_, k) => <IconG key={k} e="sun" x={140 + k * (116 / Math.max(1, SURVIVE_DAYS - 1))} y={167} size={14} color={k * 250 + 1900 < t ? '#ffc847' : '#5a5f75'} />)}
       </G>
     </>
   );
 }
 
-/** Plays the intro: the pictures tell it, no captions (decision 140). Tap or ▸ for the next panel, ⏭ to leave. Calls `done` once. */
+/** Plays the intro: the pictures tell it, no captions (decision 141). Tap or ▸ for the next panel, ⏭ to leave. Calls `done` once. */
 const HOLD = [3200, 3400, 3000, 3000, 3600];
 export function Intro({ done, insets }: { done: () => void; insets: { top: number; bottom: number } }) {
   const [i, setI] = useState(0);
