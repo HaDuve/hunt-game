@@ -116,12 +116,16 @@ export const TRANSIT_MS = 1980;
 export const ARRIVE_MS = 1450;
 export const WAYPOINT_MS = 3000;
 const ease = (t: number) => t * t * (3 - 2 * t);
-/** Which way a trip heads: on the city map (`screenDir`) and as a cell direction on this district's isometric grid. */
+/** Which way a trip heads. The district plans on the city map are drawn top-down in grid order (a map neighbour to
+ *  the east is through the grid's east gate), so the map direction is the cell direction as is: on the street the
+ *  grid is diagonal, and the camera drifts along it, out of (or in through) the side you really leave by (owner
+ *  feedback). `screenDir` is that same cell direction as seen on screen, for the compass needle. */
 const tripDir = (from: number, to: number) => {
   const a = CITY[from].map, b = CITY[to].map, L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-  const ux = (b.x - a.x) / L, uy = (b.y - a.y) / L;
-  const cx = ux + 2 * uy, cy = 2 * uy - ux, cl = Math.hypot(cx, cy) || 1;
-  return { dir: { x: cx / cl, y: cy / cl }, screenDir: { x: ux, y: uy } };
+  const dir = { x: (b.x - a.x) / L, y: (b.y - a.y) / L };
+  // Isometric projection: a cell step (x, y) shows as (x − y, (x + y) / 2) on screen.
+  const sx = dir.x - dir.y, sy = (dir.x + dir.y) / 2, sl = Math.hypot(sx, sy) || 1;
+  return { dir, screenDir: { x: sx / sl, y: sy / sl } };
 };
 const META_KEY = 'survive.meta', TIP_KEY = 'stc-tips-v1', INTRO_KEY = 'survive.intro', SETTINGS_KEY = 'survive.settings';
 
@@ -151,12 +155,38 @@ export const ACT_MAX = 6;
 /** At most this many people in it, so a crowd doesn't push every place out of the chooser. */
 export const ACT_PEOPLE = 3;
 const ARROWS = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'];
-/** Survival importance of a thing to act on: lower comes first in the "Nearby" chooser, nearer breaks ties. A fixed order
- *  (not by distance) so the same thing keeps its slot as you shuffle about: winning, then escaping, then needs, then the rest. */
+/** Survival importance of a thing to act on: only breaks exact ties in the "Nearby" chooser, which is nearest first. */
 export const ACT_RANK: Record<string, number> = {
   exit: 0, clue: 1, bin: 2, fence: 3, subway: 4, van: 5, gate: 6, fountain: 7, npc: 8, shelter: 9, cafe: 10, cafeIn: 10, shop: 11,
   laundry: 12, clothes: 13, bench: 14, park: 15, library: 16, phone: 17, board: 18,
 };
+/** The "Nearby" chooser is nearest first (owner, Dec 2026; was fixed importance, decision 128). To keep slots from
+ *  swapping with every step, two things trade places only once the one behind is this many tiles nearer. */
+export const ACT_HOLD = 2;
+/** Order things nearest first, keeping the order given in `prev` (keys) until something is ACT_HOLD tiles nearer than
+ *  the thing ahead of it. New things slot in by distance; importance (rank) breaks exact ties. */
+export function orderNearby<T extends { key: string; d: number; rank: number }>(xs: T[], prev: string[], hold = ACT_HOLD): T[] {
+  const was = new Map(prev.map((k, i) => [k, i]));
+  const out = xs.filter((x) => was.has(x.key)).sort((a, b) => was.get(a.key)! - was.get(b.key)!);
+  // Neighbours swap only when the one behind is clearly nearer: each swap fixes one such pair, so this ends.
+  const settle = (strict: boolean) => {
+    for (let moved = true; moved;) {
+      moved = false;
+      for (let i = 0; i + 1 < out.length; i++) {
+        const p = out[i], q = out[i + 1];
+        if (p.d - q.d > hold || (strict && (p.d > q.d || (p.d === q.d && p.rank > q.rank)))) { out[i] = q; out[i + 1] = p; moved = true; }
+      }
+    }
+  };
+  settle(false);
+  // Things new in reach go in at their distance, before the first one further away.
+  for (const x of xs.filter((x) => !was.has(x.key)).sort((a, b) => a.d - b.d || a.rank - b.rank)) {
+    const i = out.findIndex((o) => o.d > x.d || (o.d === x.d && o.rank > x.rank));
+    out.splice(i < 0 ? out.length : i, 0, x);
+  }
+  settle(!prev.length);
+  return out;
+}
 export type ActTarget = { kind: 'npc'; id: number; icon: string; label: string; d: number; rank: number } | { kind: 'spot'; p: Pos; icon: string; label: string; d: number; rank: number };
 
 type Prev = { d: number; day: number; clues: number; wanted: number; ping: number; log: number; chase: boolean; tick: number; heart: number };
@@ -183,6 +213,8 @@ export class Game {
   tipsOff = false;
   /** Tip keys for things you've already used this run: no tip explains what you've just done (playtest feedback). */
   usedThisRun = new Set<string>();
+  /** The Nearby order last shown and where you stood: kept while you shuffle (orderNearby), forgotten after a jump. */
+  private actPrev: { at: Pos; keys: string[] } | null = null;
   /** Where you just sent the hero: buildings stay cut away around each for at least 3 s, or while you're still heading there. */
   waypoints: { pos: Pos; until: number }[] = [];
   introSeen: boolean;
@@ -586,7 +618,7 @@ export class Game {
     drive(this.s, null);
     this.emit();
   }
-  /** Everything within reach to act on, most important first (ACT_RANK, then nearest), at most ACT_MAX: people in sight, and
+  /** Everything within reach to act on, nearest first (held steady by orderNearby), at most ACT_MAX: people in sight, and
    *  each kind of spot once (a café's many cells are one thing). Fences and roads out aren't here: you run into them. */
   actTargets(): ActTarget[] {
     const s = this.s, r = s.runner;
@@ -626,7 +658,11 @@ export class Game {
       if (!was || d < was.d) spots.set(kind, { kind: 'spot', p, icon: t.split(' ')[0], label, d, rank: ACT_RANK[kind] ?? 99 });
     }
     out.push(...spots.values());
-    return out.sort((a, b) => a.rank - b.rank || a.d - b.d).slice(0, ACT_MAX);
+    const key = (t: ActTarget) => (t.kind === 'npc' ? `npc:${t.id}` : `spot:${t.label}`);
+    const prev = this.actPrev && dist(this.actPrev.at, r.pos) <= 3 ? this.actPrev.keys : [];
+    const ts = orderNearby(out.map((t) => ({ t, key: key(t), d: t.d, rank: t.rank })), prev).slice(0, ACT_MAX);
+    this.actPrev = { at: { ...r.pos }, keys: ts.map((x) => x.key) };
+    return ts.map((x) => x.t);
   }
   /** What the Act button names: the one thing in reach, or a "Nearby" summary when there's a choice. */
   actTarget(): (ActTarget & { more: number }) | null {
@@ -647,7 +683,7 @@ export class Game {
     if (ts.length === 1) return this.openTarget(ts[0]);
     const s = this.s, d0 = s.d;
     this.menu = {
-      at: () => s.runner.pos, title: '✋ Nearby', sub: 'Most urgent first',
+      at: () => s.runner.pos, title: '✋ Nearby', sub: 'Nearest first',
       items: ts.map((t) => ({ icon: t.icon, label: t.label, keepOpen: true, run: () => { if (s.d === d0 && !this.openTarget(t)) this.menu = null; } })),
     };
     return true;

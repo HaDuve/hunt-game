@@ -161,7 +161,11 @@ export function Intro({ done, insets }: { done: () => void; insets: { top: numbe
   const [t, setT] = useState(0);
   const [alarm, setAlarm] = useState(false);
   const fin = useRef(false), shownAt = useRef(Date.now()), timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const { height } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
+  // The art fills the stage (layout pass): as wide as the screen allows between the letterbox bars, and on portrait
+  // phones a little wider than the screen, cropping only the panels' empty edges so each picture reads at a glance.
+  const stageH = height - (70 + insets.bottom) - height * 0.14 - 8;
+  const artW = Math.round(Math.min(stageH * 360 / 220, Math.max(width, Math.min(width * 1.32, 760))));
   const sl = SLIDES[i];
   const end = () => { if (fin.current) return; fin.current = true; timers.current.forEach(clearTimeout); done(); };
   const later = (f: () => void, ms: number) => { timers.current.push(setTimeout(() => { if (!fin.current) f(); }, ms)); };
@@ -189,8 +193,8 @@ export function Intro({ done, insets }: { done: () => void; insets: { top: numbe
   const tap = () => show(i + 1);
   return (
     <Press noFocus accessibilityLabel="Next" onPress={tap} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: '#000', justifyContent: 'flex-end' }}>
-      <Animated.View key={`p${i}${alarm}`} style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 70 + insets.bottom, overflow: 'hidden', justifyContent: 'center' }, grad('radial-gradient(90% 60% at 50% 45%, #18223a 0%, #000 75%)'), alarm ? [alarmShake, { boxShadow: 'inset 0 0 120px 30px rgba(255,30,40,.55)' }] : null]}>
-        <Animated.View key={i} style={[kb, { width: '100%', maxHeight: '100%', aspectRatio: 360 / 220, alignSelf: 'center' }]}>
+      <Animated.View key={`p${i}${alarm}`} style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 70 + insets.bottom, overflow: 'hidden', justifyContent: 'center', alignItems: 'center' }, grad('radial-gradient(90% 60% at 50% 45%, #18223a 0%, #000 75%)'), alarm ? [alarmShake, { boxShadow: 'inset 0 0 120px 30px rgba(255,30,40,.55)' }] : null]}>
+        <Animated.View key={i} style={[kb, { width: artW, height: Math.round(artW * 220 / 360), alignSelf: 'center' }]}>
           <Animated.View style={[{ flex: 1 }, glitchCut]}>
             <Svg viewBox="0 0 360 220" width="100%" height="100%" preserveAspectRatio="xMidYMid meet"><Art i={i} t={t} /></Svg>
           </Animated.View>
