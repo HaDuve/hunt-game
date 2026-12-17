@@ -4,7 +4,7 @@
 // unit-tested in Node (test/game.test.ts). Rules live in ../../src/survival/sim, drawing in ./render.
 import { CITY, KINDS } from '../../../src/survival/city';
 import { Appearance, Meta, Reward, RunSetup, Settled, claim, parseMeta, planRun, settle } from '../../../src/survival/meta';
-import { Cell, Pos, SCALE, centre, dist, roomAt } from '../../../src/survival/world';
+import { Cell, Pos, SCALE, cellOf, centre, dist, roomAt } from '../../../src/survival/world';
 import {
   CLUES, SLEEP_FF, IDLE_FF, COUCH_NIGHT, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, EXIT_AT, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Need, NpcVerb, SimState, SpotKind, SpotOption,
@@ -12,7 +12,7 @@ import {
 } from '../../../src/survival/sim';
 import { Debrief, debriefData, mainCause } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
-import { SPEED_MULT, baseTw, Bubble, Look, View, drawnNpcs, moodKnown, drawWorld, resetAnims, tileToCell, toCell, toScreen } from '../../../src/survival/render';
+import { SPEED_MULT, baseTw, Bubble, BUBBLE_FADE, Look, View, drawnNpcs, moodKnown, drawWorld, resetAnims, tileToCell, toCell, toScreen } from '../../../src/survival/render';
 const eqPos = (a: Pos, b: Pos) => a.x === b.x && a.y === b.y;
 
 export const LOOK = { worker: ['💼', 'Office worker'], cleaner: ['🧹', 'Street cleaner'], visitor: ['📷', 'Tourist'], local: ['🛍️', 'Local'], hacker: ['🕶️', 'Hacker (stands out!)'] } as const;
@@ -119,6 +119,8 @@ const parseSettings = (raw: string | null): Settings => {
 /** One frame of controller or keyboard input: stick in screen directions (x right, y down, -1..1) and the buttons held. */
 export type PadBtn = 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'start' | 'select' | 'up' | 'down' | 'left' | 'right';
 export type PadFrame = { x: number; y: number; down: Set<PadBtn>; name: string | null };
+/** Speech bubbles (QA notes): on screen for `show` ms, then a `fade` ms fade; one person at most once every `gap` ms. */
+export const BUBBLE = { show: 2000, fade: BUBBLE_FADE, gap: 3000 };
 /** Joystick and controller feel: dead zone, how far ahead the hero aims, re-aim rate, menu repeat, hold-to-deploy. */
 export const STEER = { dead: 0.22, cells: 1.25, everyMs: 140, repeatMs: 380, repeatEveryMs: 150, holdMs: 700 };
 /** What Act reaches: people within this many tiles, spots in the cells around you. */
@@ -447,15 +449,15 @@ export class Game {
     this.emit();
   }
 
-  /** Opens the live menu for the spot at tile p and walks there. False when nothing is there. */
-  spotMenu(p: Pos): boolean {
+  /** Opens the live menu for the spot at tile p and walks there (unless `walk` is false). False when nothing is there. */
+  spotMenu(p: Pos, walk = true): boolean {
     const s = this.s, sp = spotsNear(s, p);
     if (!sp.length) return false;
     this.menuSel = 0;
     {
       const at = sp[0].at, title = SPOT_TITLE[sp[0].spot], d0 = s.d;
       sp.forEach((x) => this.knowTip(SPOT_TIP[x.spot]));
-      this.approach(at);
+      if (walk) this.approach(at);
       // A live menu (decision 77): stays open while anything here is still worth doing.
       this.menu = () => {
         if (s.d !== d0 || s.travel) return null;
@@ -533,7 +535,7 @@ export class Game {
     if (!best || bestD < 1) return;
     this.steering = true;
     this.steerTo = best;
-    if (this.menu && !this.padUsed) this.menu = null;
+    if (this.menu && !this.padUsed && !this.gateMenuAt) this.menu = null;
     const a = r.queue[0];
     // Already walking: aim the same walk somewhere new (no lost step, no restart).
     if (a?.kind === 'walk' && !r.current && !r.sleep && !r.hiding && !r.idle && !s.escort) a.to = best;
@@ -656,7 +658,7 @@ export class Game {
 
   // ---------- runs ----------
   loadRun(seed: number, plan: RunSetup) {
-    this.s = newSim(seed, plan); this.speed = 0; resetAnims(); this.bubbles = []; this.menu = null; this.mapOpen = false; this.endAt = 0;
+    this.s = newSim(seed, plan); this.speed = 0; resetAnims(); this.bubbles = []; this.saidAt.clear(); this.saysLater.clear(); this.menu = null; this.mapOpen = false; this.endAt = 0;
     this.prev = null; this.usedThisRun = new Set(); this.waypoints = [];
     this.flags = { chased: false, starving: false, deploying: false, ending: false, endKind: '', cinebars: false };
     this.beat = null; this.fx = null;
@@ -952,11 +954,23 @@ export class Game {
   }
 
   // ---------- toasts ----------
+  /** Who last got a bubble, and when (ms). */
+  private saidAt = new Map<string, number>();
+  /** The newest line still waiting for its speaker's bubble gap, per speaker. */
+  private saysLater = new Map<string, { who: Bubble['who']; say: string; at: number }>();
+  /** One bubble over anyone's head at a time (QA notes): it shows for BUBBLE.show ms and fades over BUBBLE.fade; the same
+   *  person speaks again at most every BUBBLE.gap ms. A line that comes sooner waits (only the newest), so nothing stacks. */
+  private say(who: Bubble['who'], say: string, now: number) {
+    const k = `${who.kind}${who.id}`, last = this.saidAt.get(k) ?? -1e9;
+    if (now - last < BUBBLE.gap) { this.saysLater.set(k, { who, say, at: last + BUBBLE.gap }); return; }
+    this.saidAt.set(k, now);
+    this.bubbles = [...this.bubbles.filter((b) => b.who.kind !== who.kind || b.who.id !== who.id), { who, say, until: now + BUBBLE.show + BUBBLE.fade }];
+  }
   private updateToasts(now: number) {
     for (const t of this.s.toasts) {
       if (this.seenToast.has(t)) continue;
       this.seenToast.add(t);
-      if (t.who && t.say) this.bubbles.push({ who: t.who, say: t.say, until: now + 3200 });
+      if (t.who && t.say) this.say(t.who, t.say, now);
       this.toastSound(t);
       if (!t.text) continue; // a reaction: bubble only
       const ui: UiToast = { id: this.uid++, text: t.text, out: false };
@@ -965,6 +979,8 @@ export class Game {
       this.later(() => { this.toasts = this.toasts.filter((x) => x !== ui); this.emit(); }, 4000);
       if (!this.logOpen) this.unread++;
     }
+    // Lines that waited for their speaker's last bubble to clear (one bubble a head, QA notes).
+    for (const [k, q] of this.saysLater) if (now >= q.at) { this.saysLater.delete(k); this.say(q.who, q.say, now); }
     this.bubbles = this.bubbles.filter((b) => b.until > now);
     this.placeToasts();
   }
@@ -1058,6 +1074,19 @@ export class Game {
     const still = !this.tip && (this.paused() || (!s.travel && this.speed === 0));
     return still ? 60 : 120;
   }
+  /** The road-out pocket whose menu opened by itself (QA notes), as "district:x,y"; null when you're not in one. */
+  private gateMenuAt: string | null = null;
+  /** Walking into a road-out pocket opens its menu by itself; walking on to three quarters of the way sets off (in the sim). */
+  private gateMenu() {
+    const s = this.s, r = s.runner, c = cellOf(r.pos);
+    const inGate = !s.travel && !s.result && grid(s).cellAt(r.pos) === 'G';
+    const key = inGate ? `${s.d}:${c.x},${c.y}` : null;
+    if (key === this.gateMenuAt) return;
+    const was = this.gateMenuAt;
+    this.gateMenuAt = key;
+    if (key && !this.curMenu()) { if (this.spotMenu(centre(c), false)) { sfx.sfx('open'); this.emit(); } }
+    else if (!key && was && typeof this.menu === 'function' && this.curMenu()?.title === SPOT_TITLE.gate) { this.menu = null; this.emit(); }
+  }
   /** Advances the game. Returns false when this display frame should be skipped (frame pacing). */
   frame(now: number): boolean {
     this.frameNow = now;
@@ -1075,7 +1104,7 @@ export class Game {
       sfx.sting(); sfx.buzz([40, 30, 80]);
       this.pulseFx('spot');
     }
-    if (this.started) this.director(now);
+    if (this.started) { this.director(now); this.gateMenu(); }
     const slow = this.alert && now < this.alert.until ? 0.5 : 1;
     this.timeScale += ((this.tip ? 0 : slow) - this.timeScale) * Math.min(1, dtMs / 120);
     if (this.timeScale < 0.01) this.timeScale = 0;
@@ -1260,6 +1289,8 @@ export class Game {
   /** Draws the world plus the spotlight and target lock, onto any 2D context. */
   draw(ctx: CanvasRenderingContext2D, now: number) {
     this.drawNow = now;
+    // Edge arrows only once the run is on: over the title and briefing they sat on top of the logo.
+    this.view.marks = this.started;
     const cm = this.curMenu();
     drawWorld(ctx, this.view, this.s, now, this.dt, this.bubbles, cm ? cm.at() : null, this.tip ? this.tip.at() : null, this.liveWaypoints(this.clk.now()));
     this.spotlight(ctx, now);

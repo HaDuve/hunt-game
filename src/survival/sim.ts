@@ -2,7 +2,7 @@
 // Only the district you're in is simulated in detail; the rest of the city waits for you.
 import { Appearance, PerkKey, RunSetup, Trait, hunterName, personName, randomLook, rngOf } from './meta';
 import { STARTER, buildCity } from './city';
-import { CITY, District, GATE_CELL, Side, gateArrival, sideOfGate } from './city';
+import { CITY, District, EDGE, Side, gateArrival, gateAt, gateDepth, gateStreet } from './city';
 import { Cell, Grid, INDOOR, Pos, SCALE, SOLID, VIEW, cellOf, centre, dist, eq, stepLength } from './world';
 
 // ---------- tuning ----------
@@ -58,6 +58,11 @@ export const CHASE_MINUTES = 60;
  *  sometimes hunters from other districts drive over (a mob), and once it's over they split up again. */
 // Tuned on 300 bot runs to keep each day's survival where it was before hunters talked (~47%).
 export const RADIO = { ring: 22, giveUp: 25 };
+/** Where hunters expect you once you're out of sight (QA notes). For `line` minutes after losing you they run on along your
+ *  last heading, `ahead` tiles beyond where you'd have got by now (at most `max`). After that they search an area round where
+ *  they lost you whose radius grows with the time since and your speed (at most `maxR`), leaning toward your heading.
+ *  Radio responders aim `lead` minutes ahead of you and re-aim every `reaim` minutes while someone has eyes on you. */
+export const GUESS = { line: 4, ahead: 6, max: 45, maxR: 40, lead: 3, reaim: 6, fresh: 2 };
 export const MOB = { chance: 0.1, perStar: 0.1, joiners: 2, delay: 12, lasts: 120, rebalanceEvery: 120 };
 /** Game minutes a chasing hunter keeps searching around where they last saw you. */
 export const CHASE_SEARCH = 60;
@@ -246,6 +251,10 @@ export type Hunter = Mover & {
   heading?: number; torch?: boolean; torchUntil?: number; checked?: number;
   /** A quick look at a hiding spot: the angle and until when (game minutes). Smoothed sweep amplitude. */
   peek?: { a: number; until: number }; sweepAmp?: number;
+  /** Chase memory (QA notes): whether they saw you last tick, and when a radio responder last re-aimed. */
+  saw?: boolean; aimAt?: number;
+  /** Searching the area round where they lost you, rather than running on along your heading. */
+  sweeping?: boolean;
 };
 export type Runner = Mover & {
   look: Look; needs: Record<Need, number>; queue: Action[];
@@ -323,6 +332,11 @@ export type SimState = {
   /** Case file for the debrief; `chase` tracks the current chase (closest a hunter got, in tiles). */
   log: LogEntry[];
   chase: { since: number; near: number; why: string[]; lead?: string; doing?: string } | null;
+  /** What the hunters last knew of you (QA notes): where and when a hunter last had eyes on you, and which way you were
+   *  going (tiles per game minute). Shared over the radio. */
+  track?: { d: number; at: Pos; t: number; vx: number; vy: number } | null;
+  /** Your walking velocity, smoothed (tiles per game minute), and where you were last tick. */
+  rVel?: Pos; rPrev?: Pos | null;
   blackoutUntil: number;
   /** Which night the flashlights were handed out for (decision 100). */
   torchNight: number;
@@ -353,6 +367,8 @@ function rand(s: SimState): number {
   t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
+/** Tiles from the map's edge to its first street (the ring of edge buildings). */
+const IN = EDGE * SCALE;
 const pick = <T>(s: SimState, a: T[]) => a[Math.floor(rand(s) * a.length)];
 /** Fisher-Yates. A random sort comparator would depend on the engine's sort algorithm (V8, JavaScriptCore and Hermes differ), so runs would not replay the same everywhere. */
 const shuffled = <T>(s: SimState, xs: readonly T[]) => { const a = [...xs]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand(s) * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -464,7 +480,7 @@ export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()
   const g = CITY[st].grid;
   // Three hunters where you start and one in every other district.
   const corner = (gg: Grid, c: Pos) => gg.nearestWalkable(c);
-  s.hunters = [newHunter(s, 0, st, corner(g, { x: 4, y: g.H - 4 })), newHunter(s, 1, st, corner(g, { x: g.W - 4, y: 4 })), newHunter(s, 2, st, corner(g, { x: g.W / 2, y: g.H / 2 }))];
+  s.hunters = [newHunter(s, 0, st, corner(g, { x: IN + 4, y: g.H - IN - 4 })), newHunter(s, 1, st, corner(g, { x: g.W - IN - 4, y: IN + 4 })), newHunter(s, 2, st, corner(g, { x: g.W / 2, y: g.H / 2 }))];
   for (const c of CITY) if (c.id !== st) for (let i = 0; i < HUNTERS_PER_DISTRICT; i++) s.hunters.push(newHunter(s, s.hunters.length, c.id, pick(s, c.streets)));
   // Your nemesis takes the place of one district's hunter.
   if (setup.nemesis) {
@@ -480,7 +496,7 @@ export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()
     if (!n) continue;
     n.name = c.name; n.app = c.app; n.contact = true; n.loyal = true; n.affinity = 3;
   }
-  const safe = g.FLOOR.filter((p) => huntersHere(s).every((h) => dist(h.pos, p) > VIEW + 15 && !g.lineOfSight(h.pos, p)));
+  const safe = g.FLOOR.filter((p) => g.cellAt(p) !== 'G' && huntersHere(s).every((h) => dist(h.pos, p) > VIEW + 15 && !g.lineOfSight(h.pos, p)));
   s.runner = {
     pos: pick(s, safe), path: [], progress: 0, look: 'hacker', needs: { thirst: 70, hunger: 70, energy: 80 },
     queue: [], current: null, sleep: null, hiding: false, oocUntil: 0, clues: 0, emptySince: { thirst: null, hunger: null, energy: null },
@@ -489,7 +505,8 @@ export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()
   const ds = shuffled(s, CITY.map((c) => c.id)).slice(0, CLUES);
   s.clues = ds.map((d) => {
     const gg = CITY[d].grid;
-    const far = gg.FLOOR.filter((p) => d !== st || dist(p, s.runner.pos) > 50);
+    // Never in a road-out pocket: walking in to pick it up would set you off for the next district.
+    const far = gg.FLOOR.filter((p) => gg.cellAt(p) !== 'G' && (d !== st || dist(p, s.runner.pos) > 50));
     const at = pick(s, far);
     const a = rand(s) * Math.PI * 2, r = rand(s) * CLUE_HINT * 0.7;
     return { d, at, hint: { x: Math.round(at.x + Math.cos(a) * r), y: Math.round(at.y + Math.sin(a) * r) }, r: CLUE_HINT };
@@ -514,7 +531,7 @@ export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()
   s.torchNight = -1; s.callWarn = null; s.lastCall = {};
   const ed = pick(s, CITY.map((c) => c.id));
   const eg = CITY[ed].grid;
-  s.exit = { d: ed, at: pick(s, [eg.nearestWalkable({ x: 4, y: 4 }), eg.nearestWalkable({ x: eg.W - 4, y: 4 }), eg.nearestWalkable({ x: 4, y: eg.H - 4 }), eg.nearestWalkable({ x: eg.W - 4, y: eg.H - 4 })]) };
+  s.exit = { d: ed, at: pick(s, [eg.nearestWalkable({ x: IN + 4, y: IN + 4 }), eg.nearestWalkable({ x: eg.W - IN - 4, y: IN + 4 }), eg.nearestWalkable({ x: IN + 4, y: eg.H - IN - 4 }), eg.nearestWalkable({ x: eg.W - IN - 4, y: eg.H - IN - 4 })]) };
   s.wanted = 0;
   s.calmSince = s.t;
   s.travel = null;
@@ -665,6 +682,11 @@ export function hopFrom(g: Grid, fc: Pos, from: Pos): { at: Pos; land: Pos } | n
   }
   return best && { at: best.at, land: best.land };
 }
+/** Which way a road out leads, as the arrow on its sign and menu (QA notes: it used to say → on every side).
+ *  The map is drawn isometric: north is up and to the right on screen. */
+export const GATE_ARROW: Record<Side, string> = { N: '↗', E: '↘', S: '↙', W: '↖' };
+/** How far into a road-out pocket you walk before you set off without asking (QA notes). */
+export const GATE_GO_DEPTH = 0.75;
 /** Spots the runner can use near a tapped tile. */
 export function spotsNear(s: SimState, p: Pos): SpotOption[] {
   const g = grid(s);
@@ -686,9 +708,9 @@ export function spotsNear(s: SimState, p: Pos): SpotOption[] {
   if (c === 'B') { out.push({ at, spot: 'bench', verb: 'sit', label: '🪑 Sit on the bench for a while' }); out.push({ at, spot: 'bench', verb: 'sleep' }); }
   if (c === 'P') { out.push({ at: p, spot: 'park', verb: 'relax', label: '🌳 Relax on the grass for a while' }); out.push({ at: p, spot: 'park', verb: 'sleep' }); }
   if (c === 'G') {
-    const side = sideOfGate(s.d, p);
-    const to = side ? district(s).gates[side] : undefined;
-    if (to !== undefined) out.push({ at, spot: 'gate', verb: 'go', dest: to, label: `🚶 Walk to ${CITY[to].name}` });
+    const ga = gateAt(s.d, p);
+    const to = ga ? district(s).gates[ga.side] : undefined;
+    if (ga && to !== undefined) out.push({ at, spot: 'gate', verb: 'go', dest: to, label: `🚶 Walk to ${CITY[to].name} ${GATE_ARROW[ga.side]}` });
   }
   if (c === 'S') for (const d of CITY) if (d.hasSubway && d.id !== s.d) out.push({ at, spot: 'subway', verb: 'go', dest: d.id, label: `🚇 Dodge fare to ${d.name}` });
   if (c === 'V') out.push({ at, spot: 'van', verb: 'go', label: '📦 Hide in a van (anywhere)' });
@@ -784,9 +806,11 @@ const REACT: Record<string, string[]> = {
   odd: ['🤨 Weird…'],
   wanted: ['😨 It\'s you… from the screens!', '😠 I know that face!'],
 };
-/** The nearest local who saw it says so, at most once every few minutes so the street doesn't turn into a chorus. */
+/** Locals react out loud to you at most once a real second at 1× (QA notes), so the street doesn't turn into a chorus. */
+export const REACT_GAP = MIN_PER_SEC;
+/** The nearest local who saw it says so, at most once every REACT_GAP game minutes. */
 function react(s: SimState, lines: string[], only?: Npc) {
-  if (s.t - (s.reactAt ?? -1e9) < 6) return;
+  if (s.t - (s.reactAt ?? -1e9) < REACT_GAP) return;
   const r = s.runner, g = grid(s);
   const w = only ?? s.npcs.filter((n) => !npcInBed(s, n) && !n.loyal && s.talk?.npc !== n.id && dist(n.pos, r.pos) < 20 && g.lineOfSight(n.pos, r.pos))
     .sort((a, b) => dist(a.pos, r.pos) - dist(b.pos, r.pos))[0];
@@ -796,13 +820,13 @@ function react(s: SimState, lines: string[], only?: Npc) {
 }
 
 /** Leave the district. Hunters only follow if something gives you away. */
-function depart(s: SimState, mode: TravelMode, to: number, driver?: Npc) {
+function depart(s: SimState, mode: TravelMode, to: number, driver?: Npc, lane = 1) {
   const r = s.runner, g = grid(s);
   const arrive = s.t + TRAVEL_MIN[mode];
   const dest = CITY[to];
   // A station or van bay to arrive at; any street near the middle if the district has none.
   const stop = mode === 'subway' ? dest.grid.spots('S')[0] : mode === 'van' && dest.hasVans ? dest.grid.spots('V')[0] : undefined;
-  const at = mode === 'walk' ? gateArrival(to, s.d)
+  const at = mode === 'walk' ? gateArrival(to, s.d, lane)
     : stop ? dest.grid.nearestWalkable(stop)
     : pick(s, dest.streets.filter((p) => dist(p, { x: dest.grid.W / 2, y: dest.grid.H / 2 }) < 60));
   // Traces (decision 34): seen boarding, transit logs when wanted, a lift driver who talks.
@@ -857,14 +881,14 @@ const headcount = (s: SimState) => CITY.map((c) => s.hunters.filter((h) => h.dis
 /** A sighting goes out on the radio: the other hunters here fan out around where you were seen, to cut you off. */
 export function radioCall(s: SimState, spotter: Hunter) {
   const g = grid(s), at = { ...s.runner.pos };
+  if (!s.track || s.track.d !== s.d || s.track.t < s.t) s.track = { d: s.d, at, t: s.t, vx: s.rVel?.x ?? 0, vy: s.rVel?.y ?? 0 };
   const free = huntersHere(s).filter((h) => h !== spotter && h.mode !== 'chase');
   free.forEach((h, i) => {
-    // Each takes a different side: together they close the ring.
-    const a = Math.atan2(h.pos.y - at.y, h.pos.x - at.x) + (i - (free.length - 1) / 2) * 0.9;
-    h.mode = 'investigate'; h.target = g.nearestWalkable({ x: at.x + Math.cos(a) * RADIO.ring, y: at.y + Math.sin(a) * RADIO.ring });
-    h.repathAt = 0; h.giveUpAt = s.t + RADIO.giveUp; h.lead = 'a radio call';
+    h.mode = 'investigate'; h.target = cutOff(s, h, i, free.length) ?? at;
+    h.repathAt = 0; h.giveUpAt = s.t + RADIO.giveUp; h.lead = 'a radio call'; h.aimAt = s.t;
   });
-  if (free.length) toast(s, `📻 "Target sighted!" ${free.length} more hunter${free.length === 1 ? '' : 's'} moving to cut you off.`);
+  toast(s, free.length ? `📻 "Everyone to my location!" ${free.length} more hunter${free.length === 1 ? '' : 's'} moving to cut you off.` : '', spotter.pos, { kind: 'hunter', id: spotter.id }, '📻 Everyone to my location!');
+  if (free[0]) toast(s, '', free[0].pos, { kind: 'hunter', id: free[0].id }, line(s, free[0], ['📻 Copy, cutting them off!', '📻 On it. Heading them off!', '📻 Copy that, moving!']));
   // Sometimes the whole crew comes: hunters from next door drive over.
   if (s.mob && s.t < s.mob.until) return;
   if (rand(s) >= MOB.chance + MOB.perStar * s.wanted) return;
@@ -881,7 +905,52 @@ export function radioCall(s: SimState, spotter: Hunter) {
   note(s, 'called', `Radio call: hunters from ${[...new Set(joiners.map((h) => CITY[h.district].name))].join(' and ')} are coming`);
   toast(s, `📻 "All units!" Hunters from ${[...new Set(joiners.map((h) => CITY[h.district].name))].join(' and ')} are on their way. Get out of sight before they arrive.`);
 }
-const gateCell = (side: Side): Pos => centre(GATE_CELL[side]);
+const gateCell = (side: Side): Pos => centre(gateStreet(side, 1));
+/** A hunter's radio line, picked without touching the game's dice (bubbles must not change how a run plays out). */
+const line = (s: SimState, h: Hunter, lines: string[]) => lines[(h.id + Math.floor(s.t)) % lines.length];
+/** Your heading from the hunters' last fix, as a unit vector and a speed (tiles per game minute); null if you stood still. */
+function heading(tk: NonNullable<SimState['track']>): { ux: number; uy: number; v: number } | null {
+  const v = Math.hypot(tk.vx, tk.vy);
+  return v < 0.15 ? null : { ux: tk.vx / v, uy: tk.vy / v, v };
+}
+/** Where radio responder `i` of `n` heads (QA notes): ahead of you along the way you're running, spread across your path so
+ *  together they close it off. Around where you were seen if you're standing still. */
+function cutOff(s: SimState, h: Hunter, i: number, n: number): Pos | null {
+  const tk = s.track, g = grid(s);
+  if (!tk || tk.d !== s.d) return null;
+  const hd = heading(tk), spread = (i - (n - 1) / 2) * RADIO.ring * 0.6;
+  if (!hd) {
+    const a = Math.atan2(h.pos.y - tk.at.y, h.pos.x - tk.at.x) + (i - (n - 1) / 2) * 0.9;
+    return g.nearestWalkable({ x: tk.at.x + Math.cos(a) * RADIO.ring, y: tk.at.y + Math.sin(a) * RADIO.ring });
+  }
+  // Far responders aim further ahead: by the time they get there, so will you.
+  const eta = Math.min(GUESS.lead * 3, dist(h.pos, tk.at) / SPEED.investigate);
+  const ahead = Math.min(GUESS.max, hd.v * Math.max(GUESS.lead, eta * 0.6) + (s.t - tk.t) * hd.v);
+  return g.nearestWalkable({ x: tk.at.x + hd.ux * ahead - hd.uy * spread, y: tk.at.y + hd.uy * ahead + hd.ux * spread });
+}
+/** Where a chasing hunter who lost sight of you looks next (QA notes): first straight on along your last heading, then
+ *  anywhere in a circle that grows with how long you've been gone, leaning toward that heading. */
+export function chaseGuess(s: SimState, h: Hunter): { at: Pos; phase: 'line' | 'area'; r: number } | null {
+  const tk = s.track, g = grid(s);
+  if (!tk || tk.d !== s.d) return null;
+  const gone = s.t - tk.t, hd = heading(tk);
+  if (hd && gone <= GUESS.line) {
+    const k = Math.min(GUESS.max, hd.v * gone + GUESS.ahead);
+    return { at: g.nearestWalkable({ x: tk.at.x + hd.ux * k, y: tk.at.y + hd.uy * k }), phase: 'line', r: 0 };
+  }
+  const r = Math.max(8, Math.min(GUESS.maxR, SPEED.runner * gone));
+  const base = hd ? Math.atan2(hd.uy, hd.ux) : rand(s) * Math.PI * 2;
+  const a = base + (rand(s) - 0.5) * (hd ? Math.PI * 1.2 : Math.PI * 2), k = r * (0.4 + 0.6 * rand(s));
+  return { at: g.nearestWalkable({ x: tk.at.x + Math.cos(a) * k, y: tk.at.y + Math.sin(a) * k }), phase: 'area', r };
+}
+/** Your velocity, smoothed over a couple of game minutes, for the hunters' sense of where you're heading. */
+function trackRunner(s: SimState, dt: number) {
+  const r = s.runner, prev = s.rPrev;
+  s.rPrev = { ...r.pos };
+  if (!prev || dt <= 0 || dist(prev, r.pos) > 8) { s.rVel = { x: 0, y: 0 }; return; }
+  const v = s.rVel ?? { x: 0, y: 0 }, k = Math.min(1, dt / 2);
+  s.rVel = { x: v.x + ((r.pos.x - prev.x) / dt - v.x) * k, y: v.y + ((r.pos.y - prev.y) / dt - v.y) * k };
+}
 /** A mob hunter arrives through the gate facing their old district and sweeps toward the sighting. */
 function mobArrives(s: SimState, l: Lead) {
   const h = s.mob?.members.map((id) => s.hunters[id]).find((x) => x && x.district !== l.d);
@@ -1092,7 +1161,7 @@ function finish(s: SimState, a: Action) {
     }
     if (a.verb === 'go') {
       if (a.spot === 'subway') { if (!s.perks.includes('transit')) witnessOOC(s, 30, 'jumping the subway barrier'); depart(s, 'subway', a.dest!); }
-      if (a.spot === 'gate') depart(s, 'walk', a.dest!);
+      if (a.spot === 'gate') depart(s, 'walk', a.dest!, undefined, gateAt(s.d, a.at)?.lane ?? 1);
       if (a.spot === 'van') { if (!s.perks.includes('transit')) witnessOOC(s, 30, 'sneaking into a van'); depart(s, 'van', pick(s, CITY.filter((c) => c.id !== s.d)).id); }
     }
     return;
@@ -1465,7 +1534,9 @@ export type LightSource = { x: number; y: number; r: number; k: number; kind: 'l
 // Keyed by the district's grid: the city is rebuilt every run, so an index alone would go stale.
 const lightCache = new WeakMap<object, { sources: LightSource[]; map: Float32Array }>();
 /** Lamp cells: the same corners the renderer puts a lamp post on. */
-export const isLampCell = (rows: string[], x: number, y: number) => rows[y]?.[x] === '.' && x % 4 === 0 && y % 4 === 0 && (x + y) % 8 === 0;
+export const isLampCell = (rows: string[], x: number, y: number) => rows[y]?.[x] === '.' && lampAt(x, y);
+/** Street lamps stand on every other street crossing (counted from inside the ring of edge buildings). */
+export const lampAt = (x: number, y: number) => (x - EDGE) % 4 === 0 && (y - EDGE) % 4 === 0 && (x + y - 2 * EDGE) % 8 === 0;
 /** The district's light, worked out once (lamps don't move): per tile, 0 (dark) to 1 (under a lamp). */
 export function districtLight(d: number) {
   const hit = lightCache.get(CITY[d].grid);
@@ -1629,6 +1700,7 @@ export function aloneInPing(s: SimState, h: Hunter): boolean {
 }
 function runHunters(s: SimState, dt: number) {
   const r = s.runner, g = grid(s), patrol = district(s).patrol;
+  trackRunner(s, dt);
   for (const h of huntersHere(s)) {
     const d = dist(h.pos, r.pos);
     const tr = h.nemesis?.traits ?? [];
@@ -1658,9 +1730,10 @@ function runHunters(s: SimState, dt: number) {
     } else h.suspicion = Math.max(0, h.suspicion - SUSPICION.decay * dt);
 
     if (h.suspicion >= 100 && sees) {
+      s.track = { d: s.d, at: { ...r.pos }, t: s.t, vx: s.rVel?.x ?? 0, vy: s.rVel?.y ?? 0 };
       if (h.mode !== 'chase') {
         s.wanted = Math.min(3, s.wanted + 1);
-        toast(s, `🚨 You've been spotted! Wanted ${'★'.repeat(s.wanted)}`, h.pos, { kind: 'hunter', id: h.id }, 'There you are!');
+        toast(s, `🚨 You've been spotted! Wanted ${'★'.repeat(s.wanted)}`, h.pos, { kind: 'hunter', id: h.id }, r.look === 'hacker' ? '📻 Hacker spotted!' : '📻 Eyes on target!');
         // Whatever you were doing is over: chats end, you're on the run.
         if (s.talk) endTalk(s);
         if (s.escort) { toast(s, s.escort.lift !== undefined ? '🚨 Spotted on the way! No time for the car. Run!' : s.escort.npc === null ? '🚨 Spotted on the way! The safehouse is burned. Run!' : '🚨 Spotted on the way! The couch is off. Run!'); s.escort = null; r.path = []; }
@@ -1718,11 +1791,33 @@ function runHunters(s: SimState, dt: number) {
       s.result = { kind: 'caught', text: 'A hunter saw where you vanished and pulled you out of the dumpster.', by: h.id };
       note(s, 'end', 'Pulled out of the dumpster', { why: ['hid while a hunter watched'], scene: catchScene(s) });
     }
-    // Out of sight mid-chase: they sweep the streets around where they lost you.
-    if (h.mode === 'chase' && !sees && s.t < h.giveUpAt && s.t < h.chaseUntil && h.target && dist(h.pos, h.target) < 2) {
-      h.target = g.nearestWalkable({ x: h.target.x + (rand(s) - 0.5) * 30, y: h.target.y + (rand(s) - 0.5) * 30 });
-      h.repathAt = 0;
+    // Out of sight mid-chase (QA notes): they keep running the way you were going, then search an area that grows with
+    // the time you've been gone. Someone else's eyes on you count too: the radio keeps them on your heels.
+    if (h.mode === 'chase' && !sees && s.t < h.giveUpAt && s.t < h.chaseUntil) {
+      // Fresh: another hunter has eyes on you this very moment.
+      const tk = s.track, fresh = tk && tk.d === s.d && s.t - tk.t <= dt * 1.01;
+      if (h.saw) toast(s, '', h.pos, { kind: 'hunter', id: h.id }, line(s, h, ['📻 Lost visual! Heading their way.', '📻 They turned the corner!', '📻 Lost them. Keep going that way!']));
+      if (fresh) h.target = { ...tk!.at };
+      else {
+        const gs = h.sweeping || s.t >= h.repathAt || !h.saw ? chaseGuess(s, h) : null;
+        if (gs?.phase === 'line') h.target = gs.at;
+        else if (gs && (!h.target || dist(h.pos, h.target) < 2 || !h.sweeping)) {
+          if (!h.sweeping && !h.saw) toast(s, '', h.pos, { kind: 'hunter', id: h.id }, line(s, h, ['📻 Spread out, they can\'t be far.', '📻 Checking the side streets.']));
+          h.target = gs.at; h.repathAt = 0; h.sweeping = true;
+        } else if (!gs && h.target && dist(h.pos, h.target) < 2) {
+          h.target = g.nearestWalkable({ x: h.target.x + (rand(s) - 0.5) * 30, y: h.target.y + (rand(s) - 0.5) * 30 });
+          h.repathAt = 0;
+        }
+      }
     }
+    if (sees || h.mode !== 'chase') h.sweeping = false;
+    // Radio responders keep re-aiming ahead of you while someone has eyes on you.
+    if (h.mode === 'investigate' && h.lead === 'a radio call' && s.track && s.track.d === s.d && s.t - s.track.t < GUESS.fresh && s.t >= (h.aimAt ?? 0) + GUESS.reaim) {
+      const hs = huntersHere(s).filter((x) => x.lead === 'a radio call'), to = cutOff(s, h, hs.indexOf(h), hs.length);
+      if (to) { h.target = to; h.repathAt = 0; h.giveUpAt = Math.max(h.giveUpAt, s.t + RADIO.giveUp * 0.5); }
+      h.aimAt = s.t;
+    }
+    h.saw = sees && h.mode === 'chase';
     const lost = h.mode === 'chase'
       ? !sees && (s.t >= h.giveUpAt || s.t >= h.chaseUntil)
       : !sees && (s.t >= h.giveUpAt || (h.target && dist(h.pos, h.target) < 2 && !h.path.length));
@@ -1756,6 +1851,15 @@ function runHunters(s: SimState, dt: number) {
   }
 }
 
+/** Walking on into a road-out pocket (QA notes): three quarters of the way in, you set off for the next district. */
+function walkOut(s: SimState) {
+  const r = s.runner;
+  if (s.escort || r.sleep || r.current || r.hiding || s.result) return;
+  const ga = gateAt(s.d, r.pos), to = ga && district(s).gates[ga.side];
+  if (!ga || to === undefined || to === null || gateDepth(s.d, r.pos) < GATE_GO_DEPTH) return;
+  r.queue = []; r.path = [];
+  depart(s, 'walk', to, undefined, ga.lane);
+}
 /** Advance the world by `dt` game minutes (call in small slices). */
 export function tick(s: SimState, dt: number) {
   if (s.result) return;
@@ -1772,6 +1876,7 @@ export function tick(s: SimState, dt: number) {
     return;
   }
   runRunner(s, dt);
+  if (!s.travel) walkOut(s);
   if (s.travel) return;
   runNpcs(s, dt);
   runHunters(s, dt);
