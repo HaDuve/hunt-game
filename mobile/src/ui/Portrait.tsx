@@ -7,8 +7,8 @@ import type { Appearance } from '../../../src/survival/meta';
 import { Skia2D, recordFrame } from '../canvas/skia2d';
 import { skiaEnv } from './GameCanvas';
 
-export default function Portrait({ look, app, nemesis, w, h, radius = 12, ring, bare, full, fade }: { look: Look; app?: Appearance; nemesis?: boolean; w: number; h: number; radius?: number; ring?: string; bare?: boolean; full?: boolean; fade?: boolean }) {
-  const pic = useMemo(() => recordFrame(skiaEnv, new Skia2D(skiaEnv), w, h, (c) => drawPortrait(c, w, h, look, app, { nemesis, bare, full })), [look, app, nemesis, w, h, bare, full]);
+export default function Portrait({ look, app, nemesis, w, h, radius = 12, ring, bare, full, fade, hood }: { look: Look; app?: Appearance; nemesis?: boolean; w: number; h: number; radius?: number; ring?: string; bare?: boolean; full?: boolean; fade?: boolean; hood?: string }) {
+  const pic = useMemo(() => recordFrame(skiaEnv, new Skia2D(skiaEnv), w, h, (c) => drawPortrait(c, w, h, look, app, { nemesis, bare, full, hood })), [look, app, nemesis, w, h, bare, full, hood]);
   return (
     <View style={{ width: w, height: h, borderRadius: radius, overflow: 'hidden', boxShadow: ring }}>
       <Canvas style={{ width: w, height: h }}>

@@ -5,7 +5,7 @@ import { Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from
 import Animated from 'react-native-reanimated';
 import Svg, { Circle, G, Line, Rect, Text as SvgText } from 'react-native-svg';
 import { CITY, KINDS, kindOf, DistrictKey } from '../../../src/survival/city';
-import { Appearance, HAIR_LEN, HAIR_NAME, PERKS, PerkKey, RANKS, TRAITS, Trait, offerTitle, rewardInfo } from '../../../src/survival/meta';
+import { Appearance, HAIR_LEN, HAIR_NAME, HOODS, PERKS, PerkKey, RANKS, TRAITS, Trait, offerTitle, rewardInfo } from '../../../src/survival/meta';
 import type { Debrief } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
 import { useGame, useGameObj } from './useGame';
@@ -15,7 +15,8 @@ import { Icon, IconG, IconText } from './Icon';
 import { Badge, Brackets, Btn, Kicker, MicroGrid, Section } from './kit';
 import { artIn, drift, lockOn, bin, binShort, blink, breathe, claim, dealIn, fadeIn, flicker, nemin, popChip, shake, slam, stamp, sweep, tin } from './anim';
 import Portrait from './Portrait';
-import { CELL, CityArt, mapCentre, planAt, planSize } from './CityPlan';
+import type { Look } from '../../../src/survival/render';
+import { CityArt, DistrictLabel, mapCentre, metroPath, planBox } from './CityPlan';
 import { HoldButton } from './HoldButton';
 import { clock } from '../../../src/survival/sim';
 
@@ -185,22 +186,16 @@ function BriefMap({ anim, fit }: { anim: boolean; fit?: boolean }) {
   const b = useGame((x) => ({ start: x.setup.start, nem: x.setup.nemesis ? x.setup.nemesisAt : -1, fresh: x.meta.fresh ?? null, contacts: x.setup.contacts.map((c) => c.key), keys: CITY.map((c) => c.key) }));
   // The same city plan as the in-game map (decision 94), so the briefing shows the streets you'll walk.
   const W = 340, H = 500, P = (id: number) => mapCentre(id, W, H);
-  const station = (id: number) => { const s = CITY[id].grid.cells('S')[0], o = planAt(id, W, H); return s ? { x: o.x + (s.x + 0.5) * CELL, y: o.y + (s.y + 0.5) * CELL } : P(id); };
-  const metro = CITY.filter((c) => c.hasSubway).map((c, i) => `${i ? 'L' : 'M'}${station(c.id).x},${station(c.id).y}`).join(' ');
+  const metro = metroPath(W, H);
   return (
     <View style={[{ borderRadius: r.sm, overflow: 'hidden', borderWidth: 1, borderColor: T.line, backgroundColor: '#0c1016' }, fit ? { flex: 1, minHeight: 0 } : null, anim ? fadeIn(500) : null]}>
       <Svg viewBox={`0 0 ${W} ${H}`} width="100%" height={fit ? '100%' : undefined} preserveAspectRatio="xMidYMid meet" style={fit ? undefined : { aspectRatio: W / H }}>
         <CityArt W={W} H={H} here={b.start} metro={metro} />
         {CITY.map((c) => {
-          const p = P(c.id), sz = planSize(c.id), start = c.id === b.start, nem = c.id === b.nem, fresh = b.fresh === c.key, friends = b.contacts.includes(c.key);
+          const p = P(c.id), sz = planBox(c.id, W, H), start = c.id === b.start, nem = c.id === b.nem, fresh = b.fresh === c.key, friends = b.contacts.includes(c.key);
           return (
             <G key={c.id} transform={`translate(${p.x},${p.y})`}>
-              <G transform={`translate(0,${sz.h / 2 + 11})`}>
-                <Rect x={-52} y={-10} width={104} height={22} rx={11} fill="#000" opacity={0.3} />
-                <Rect x={-52} y={-12} width={104} height={22} rx={4} fill={start ? '#3a2d0c' : '#10151c'} stroke={start ? T.amber : 'rgba(196,216,240,0.3)'} strokeWidth={start ? 1.6 : 1} />
-                <IconG e={c.icon} x={-40} y={-1} size={13} color={start ? T.amber : T.cyan} />
-                <SvgText fontFamily={sans} x={6} y={3.5} fontSize={11.5} fontWeight="800" fill={start ? T.amber : T.ink} textAnchor="middle">{c.name}</SvgText>
-              </G>
+              <DistrictLabel id={c.id} W={W} H={H} tone={start ? T.amber : undefined} ink={start ? T.amber : undefined} />
               {fresh ? <G transform={`translate(0,${-sz.h / 2 - 4})`}><Rect x={-18} y={-9} width={36} height={16} rx={8} fill={T.cyan} /><SvgText fontFamily={sans} y={3} textAnchor="middle" fontSize={9.5} fontWeight="900" fill="#05070a">NEW</SvgText></G> : null}
               {nem ? <G transform={`translate(${-sz.w / 2 + 2},${-sz.h / 2 + 2})`}><Circle r={12} fill={T.coralDeep} stroke={T.coral} strokeWidth={1.5} /><IconG e="skull" x={0} y={0} size={15} color="#fff" /></G> : null}
               {friends ? <G transform={`translate(${sz.w / 2 - 2},${-sz.h / 2 + 2})`}><Circle r={11} fill="#0f3a28" stroke={T.mint} strokeWidth={1} /><IconG e="star" x={0} y={0} size={13} color={T.mint} /></G> : null}
@@ -221,6 +216,7 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
       contacts: x.setup.contacts, away: m.contacts.filter((c) => !x.setup.contacts.includes(c)), anyContacts: m.contacts.length,
       perks: (Object.keys(PERKS) as PerkKey[]).filter((k) => m.perks.includes(k)).map((k) => ({ k, on: m.loadout.includes(k) })),
       equipped: m.loadout.filter((p) => m.perks.includes(p)).length, slots: m.slots, lockedN: Object.keys(PERKS).length - m.perks.length,
+      alias: m.you.alias, hoodI: HOODS[m.you.hood] ? m.you.hood : 0, hood: (HOODS[m.you.hood] ?? HOODS[0]).c,
     };
   });
   const [focus, setFocus] = useState<PerkKey | null>(null);
@@ -229,8 +225,27 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
     <Btn tier="primary" size="lg" accessibilityLabel="Next" autoFocus onPress={() => g.deploy()}>Next</Btn>
   );
   return (
-    <CoverScroll kind="brief" insets={insets} footer={next}>
-      <Animated.View style={bin(0)}><Head kicker={`Run ${b.run}${b.runs ? ` · ${b.wins} escape${b.wins === 1 ? '' : 's'}` : ''} · 1/2`} title="Loadout" /></Animated.View>
+    <CoverScroll kind="brief" insets={insets} footer={next} backdrop={<FigureArt look="hacker" hood={b.hood} tone={b.hood} />}>
+      <Animated.View style={[{ gap: 4 }, bin(0)]}>
+        <Kicker>{`Run ${b.run}${b.runs ? ` · ${b.wins} escape${b.wins === 1 ? '' : 's'}` : ''} · 1/2`}</Kicker>
+        <Text style={[type.tele(11, T.muted), { letterSpacing: 2.2, marginTop: 4 }]}>TONIGHT YOU RUN AS</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <Animated.Text key={b.alias} style={[type.display(34), { flexShrink: 1, textShadowColor: `${b.hood}aa`, textShadowRadius: 18, textShadowOffset: { width: 0, height: 0 } }, fadeIn(220)]} numberOfLines={1} adjustsFontSizeToFit>{b.alias}</Animated.Text>
+          <Btn tier="ghost" size="sm" icon="mask" accessibilityLabel="New alias" onPress={() => g.rerollAlias()} hitSlop={10}>New alias</Btn>
+        </View>
+      </Animated.View>
+      <Animated.View style={bin(60)}>
+        <H3 small={HOODS[b.hoodI].name}>Your colours</H3>
+        <View style={{ flexDirection: 'row', gap: 10 }} accessibilityRole="radiogroup">
+          {HOODS.map((h, i) => (
+            <Press key={h.name} accessibilityRole="radio" accessibilityState={{ checked: i === b.hoodI }} accessibilityLabel={`${h.name} hoodie`} onPress={() => g.setHood(i)} hitSlop={6}
+              style={(ps) => [{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: h.c, borderWidth: 2, borderColor: i === b.hoodI ? T.ink : 'rgba(0,0,0,.35)' },
+                i === b.hoodI ? { boxShadow: `0 0 0 2px ${T.bg}, 0 0 16px ${h.c}` } : null, { transform: [{ scale: ps.pressed ? 0.92 : i === b.hoodI ? 1.08 : 1 }] }]}>
+              {i === b.hoodI ? <Icon e="check" size={16} color="#05070a" weight={3} /> : null}
+            </Press>
+          ))}
+        </View>
+      </Animated.View>
       {b.perks.length ? (
         <Animated.View style={bin(120)}>
           <H3 small={`${b.equipped}/${b.slots} equipped${b.lockedN ? ` · ${b.lockedN} locked` : ''}`}>Perks</H3>
@@ -273,7 +288,7 @@ export function Lineup({ insets }: { insets: { top: number; bottom: number } }) 
   const b = useGame((x) => {
     const st = CITY[x.setup.start], n = x.setup.nemesis;
     const hr = Math.floor(x.s.t / 60) % 24, time = clock(x.s.t).split(' · ')[1], night = hr >= 20 || hr < 6;
-    return { run: x.setup.run, runs: x.meta.runs, wins: x.meta.wins, start: st.name, startIcon: st.icon, time, night, back: x.hasLoadout(), quote: n ? QUOTE[n.traits[n.traits.length - 1]] : null, traits: n ? n.traits : [] };
+    return { run: x.setup.run, runs: x.meta.runs, wins: x.meta.wins, alias: x.meta.you.alias || 'you', start: st.name, startIcon: st.icon, time, night, back: x.hasLoadout(), quote: n ? QUOTE[n.traits[n.traits.length - 1]] : null, traits: n ? n.traits : [] };
   });
   const { width } = useWindowDimensions();
   if (!l) return null;
@@ -286,7 +301,7 @@ export function Lineup({ insets }: { insets: { top: number; bottom: number } }) 
         <Animated.View style={bin(0)}>
           <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 24 }}>
             <Kicker style={{ flex: 1 }}>{`Run ${b.run}${b.runs ? ` · ${b.wins} escape${b.wins === 1 ? '' : 's'}` : ''}${b.back ? ' · 2/2' : ''}`}</Kicker>
-            {b.back ? <Btn tier="ghost" size="sm" icon="chevL" onPress={() => g.backToLoadout()} hitSlop={10}>Loadout</Btn> : null}
+            {b.back ? <Btn tier="ghost" size="sm" icon="chevL" onPress={() => g.backToLoadout()} hitSlop={10}>{b.alias}</Btn> : null}
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4 }}>
             <Icon e={b.startIcon} size={24} color={T.amber} />
@@ -295,7 +310,7 @@ export function Lineup({ insets }: { insets: { top: number; bottom: number } }) 
           </View>
         </Animated.View>
         <BriefMap anim fit />
-        <Animated.Text style={[type.tele(11, T.coral), { letterSpacing: 2.2, textAlign: 'center' }, tin(500)]}>{l.total} hunters · target: you</Animated.Text>
+        <Animated.Text style={[type.tele(11, T.coral), { letterSpacing: 2.2, textAlign: 'center' }, tin(500)]}>{l.total} hunters · {CITY.length} districts · target: {b.alias}</Animated.Text>
         <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'center' }}>
           {l.cast.map((h, i) => (
             <Animated.View key={i} style={[{ width: pw, alignItems: 'center', gap: 2, opacity: 0 }, slam(700 + i * 380)]}>
@@ -394,14 +409,21 @@ const ART_TONE = { caught: '#ff3b4f', win: '#3ddc84', collapsed: '#8a93b8' } as 
 const ART_TAG = { caught: 'ID MATCH · 98%', win: 'TARGET LOST', collapsed: 'VITALS FLAT' } as const;
 function EndArt() {
   const a = useGame((x) => (x.screen === 'result' ? x.endArt() : null));
-  const { width: W, height: H } = useWindowDimensions();
+  const hood = useGame((x) => HOODS[x.meta.you.hood]?.c);
   if (!a) return null;
+  return <FigureArt look={a.look} app={a.app} nemesis={a.nemesis} hood={a.look === 'hacker' ? hood : undefined} tone={ART_TONE[a.tone]} grey={a.tone === 'collapsed'} tag={ART_TAG[a.tone]} />;
+}
+/** A figure large and faded beside the card (decision 92): the end screen's catcher or you, and you on the first briefing screen (decision 131).
+ *  `tag`: lock a target box on the head with that caption. */
+function FigureArt({ look, app, nemesis, hood, tone, grey, tag }: { look: Look; app?: Appearance; nemesis?: boolean; hood?: string; tone: string; grey?: boolean; tag?: string }) {
+  const { width: W, height: H } = useWindowDimensions();
+  const a = { look, app, nemesis, tone: grey ? 'collapsed' : 'lit' };
   // About 30% of the screen, to the right. Phones: partly off the edge. Wide screens: beside the case file, not lost at the far edge.
   const wide = W >= 640, col = Math.min(W - 36, 400);
   const h = Math.round(wide ? Math.min(H * 0.8, 700) : Math.min(H * 0.58, 520)), w = Math.round(h * 0.6);
   const left = wide ? Math.min((W + col) / 2 - w * 0.32, W - w * 0.9) : W - w * 0.8;
   const top = wide ? (H - h) / 2 - H * 0.03 : H * 0.04;
-  const tone = ART_TONE[a.tone], web = Platform.OS === 'web';
+  const web = Platform.OS === 'web';
   // The head sits in the top third of the full-length portrait: the target box frames it.
   const box = { x: w * 0.2, y: h * 0.035, w: w * 0.56, h: h * 0.33 }, k = Math.round(w * 0.07);
   return (
@@ -411,9 +433,9 @@ function EndArt() {
       <Animated.View style={[{ position: 'absolute', left, top, width: w, height: h }, artIn]}>
         <Animated.View style={drift}>
           <View style={[{ opacity: a.tone === 'collapsed' ? 0.3 : wide ? 0.42 : 0.34 }, web ? ({ filter: `${a.tone === 'collapsed' ? 'grayscale(1) ' : 'saturate(0.7) '}brightness(0.85) drop-shadow(0 0 1px ${tone}) drop-shadow(0 0 16px ${tone}88)` } as never) : null]}>
-            <Portrait bare full fade look={a.look} app={a.app} nemesis={a.nemesis} w={w} h={h} radius={0} />
+            <Portrait bare full fade look={a.look} app={a.app} nemesis={a.nemesis} hood={hood} w={w} h={h} radius={0} />
           </View>
-          <Animated.View style={[{ position: 'absolute', left: box.x, top: box.y, width: box.w, height: box.h, opacity: 0 }, lockOn]}>
+          {tag ? <Animated.View style={[{ position: 'absolute', left: box.x, top: box.y, width: box.w, height: box.h, opacity: 0 }, lockOn]}>
             <Svg width={box.w} height={box.h} style={{ opacity: 0.6 }}>
               {[[0, 0, 1, 1], [box.w, 0, -1, 1], [0, box.h, 1, -1], [box.w, box.h, -1, -1]].map(([x, y, sx, sy], i) => (
                 <Line key={i} x1={x} y1={y + sy * k} x2={x} y2={y} stroke={tone} strokeWidth={2.5} />
@@ -424,8 +446,8 @@ function EndArt() {
               <Line x1={box.w / 2} y1={box.h / 2 - k * 0.5} x2={box.w / 2} y2={box.h / 2 + k * 0.5} stroke={tone} strokeWidth={1} strokeOpacity={0.6} />
               <Line x1={box.w / 2 - k * 0.5} y1={box.h / 2} x2={box.w / 2 + k * 0.5} y2={box.h / 2} stroke={tone} strokeWidth={1} strokeOpacity={0.6} />
             </Svg>
-            <Animated.Text style={[font(10, '700', { color: tone, fontFamily: mono, letterSpacing: 2, position: 'absolute', left: 0, top: -18, opacity: 0.75 }), blink(1600, 0.4)]}>{ART_TAG[a.tone]}</Animated.Text>
-          </Animated.View>
+            <Animated.Text style={[font(10, '700', { color: tone, fontFamily: mono, letterSpacing: 2, position: 'absolute', left: 0, top: -18, opacity: 0.75 }), blink(1600, 0.4)]}>{tag}</Animated.Text>
+          </Animated.View> : null}
         </Animated.View>
       </Animated.View>
       {/* fine scanlines over the whole screen: a surveillance feed, barely there */}

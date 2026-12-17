@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View, useWindowDimensions } from 'react-native';
 import Animated from 'react-native-reanimated';
 import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, Rect, Stop, Text as SvgText } from 'react-native-svg';
-import { CITY } from '../../../src/survival/city';
+import { CITY, ROADS } from '../../../src/survival/city';
 import { SLIDES } from '../../../src/survival/story';
 import { SURVIVE_DAYS } from '../../../src/survival/sim';
 import * as sfx from '../../../src/survival/audio';
@@ -16,6 +16,8 @@ import { Press } from './focus';
 
 const HACKER = '#d42bb8';
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
+/** A district's spot on the 360×220 plan slide, from its place on the city map. */
+const at = (m: { x: number; y: number }) => ({ x: 50 + m.x * 260, y: 26 + m.y * 160 });
 const easeIO = (k: number) => (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2);
 
 /** Darken a #rrggbb colour (the in-game `shade`). */
@@ -107,14 +109,15 @@ function Art({ i, t }: { i: number; t: number }) {
   if (i === 3) return (
     <>
       <Rect width={360} height={220} fill="#0f1626" />
-      <Path d="M115 110 L209 40 L281 121 L151 185 Z M115 110 L281 121" stroke="#2d3d63" strokeWidth={5} strokeLinecap="round" fill="none" />
-      {CITY.map((c) => (
-        <G key={c.id} transform={`translate(${c.map.x * 360} ${c.map.y * 220})`}>
-          <Circle r={26} fill="#1c2742" stroke="#3a4f80" strokeWidth={2} />
-          <IconG e={c.icon} x={0} y={0} size={22} color="#a9b3cc" />
-          <SvgText fontFamily={sans} y={42} textAnchor="middle" fill="#a9b3cc" fontSize={10}>{c.name}</SvgText>
+      {/* This run's districts and the roads between them (decision 130: three to nine, on a street map). */}
+      {ROADS.map(([a, b]) => { const p = at(CITY[a].map), q = at(CITY[b].map); return <Path key={`${a}-${b}`} d={`M${p.x} ${p.y}L${q.x} ${q.y}`} stroke="#2d3d63" strokeWidth={5} strokeLinecap="round" fill="none" />; })}
+      {CITY.map((c) => { const p = at(c.map), rr = CITY.length > 4 ? 19 : 26; return (
+        <G key={c.id} transform={`translate(${p.x} ${p.y})`}>
+          <Circle r={rr} fill="#1c2742" stroke="#3a4f80" strokeWidth={2} />
+          <IconG e={c.icon} x={0} y={0} size={rr * 0.85} color="#a9b3cc" />
+          <SvgText fontFamily={sans} y={rr + 12} textAnchor="middle" fill="#a9b3cc" fontSize={CITY.length > 4 ? 8.5 : 10}>{c.name}</SvgText>
         </G>
-      ))}
+      ); })}
       {[[100, 90], [135, 125], [200, 30], [225, 52], [270, 105], [300, 132], [140, 175], [168, 196]].map(([x, y], k) => {
         const d = t - k * 180, ap = clamp(d / 400), ph = d > 0 ? (d % 1400) / 1400 : 0;
         return (

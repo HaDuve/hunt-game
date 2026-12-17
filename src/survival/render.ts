@@ -48,7 +48,20 @@ export const THEMES: Theme[] = [
   { ground: '#a9bf8e', walk: '#cfd6bf', roofs: ['#4a5563', '#5b4b44', '#3e4a58', '#6a5a50'], walls: ['#b4573f', '#a24a36', '#c06a4f', '#9a5a46'], stories: [2, 4], glass: false, corrugated: false },
   // Central Station: concrete, steel and glass.
   { ground: '#9ea3a8', walk: '#b9bdc1', roofs: ['#3f4650', '#56606b', '#2f353d', '#6b7480'], walls: ['#c9ced3', '#9fb7c7', '#d7dadd', '#8ea7b8'], stories: [2, 5], glass: true, corrugated: true },
+  // Rail Yards (decision 130): rust, soot and oxide-red sheds on gravel.
+  { ground: '#8f8778', walk: '#a39b8b', roofs: ['#7a4a32', '#5c5048', '#8b5a3c', '#4e4842'], walls: ['#9c5a3e', '#6e6a62', '#a8774f', '#585c60'], stories: [1, 2], glass: false, corrugated: true },
+  // Suburbs: pastel siding, shingle roofs, green lawns.
+  { ground: '#a8c48e', walk: '#d9dcc8', roofs: ['#6a4e42', '#4f5a6a', '#8a5844', '#5a6b55'], walls: ['#f3e7d0', '#d6e4ec', '#f0d8d0', '#e4ecd4'], stories: [1, 2], glass: false, corrugated: false },
+  // Neon Strip: dark asphalt, black roofs, hot pink and electric blue fronts.
+  { ground: '#6f6a78', walk: '#8c8697', roofs: ['#2a2433', '#3a2c44', '#22303f', '#40283a'], walls: ['#d8407a', '#3a7fd8', '#9b4fd0', '#e0a03a'], stories: [2, 4], glass: true, corrugated: false },
+  // Civic Quarter: pale limestone, copper-green roofs, wide paving.
+  { ground: '#c8c3b6', walk: '#dedad0', roofs: ['#5f8a7a', '#4e7768', '#6c7b84', '#7a9a8a'], walls: ['#ece6d6', '#e0d8c4', '#f2eee2', '#d8d0bc'], stories: [3, 5], glass: false, corrugated: false },
+  // Underpass: stained concrete, tarps and patched roofs under the overpasses.
+  { ground: '#8a8c86', walk: '#9fa19a', roofs: ['#4a5a6a', '#6a5a3a', '#3e4a40', '#7a4a3a'], walls: ['#8e928c', '#a49a82', '#7c8478', '#9a8070'], stories: [1, 3], glass: false, corrugated: true },
 ];
+/** Your hoodie colour this run (decision 131): set by the app when a run loads; the sim never needs it. */
+let runnerHood: string | undefined;
+export const setRunnerHood = (c: string | undefined) => { runnerHood = c; };
 const ROLE_COLOR = { worker: '#2f5fa8', cleaner: '#e0a21a', visitor: '#e0607e', local: '#3f9d6a', hacker: '#d42bb8' } as const;
 const SKIN = ['#f1c7a5', '#d9a47c', '#b47a55', '#8a5a3c', '#f5d5bd', '#5e3b26'];
 /** Matches HAIR_NAME in meta.ts. */
@@ -406,7 +419,7 @@ function cellSprites(ctx: CanvasRenderingContext2D, v: View, d: District, x: num
   if (t === 'N') out.push({ depth: x + 0.5 + y + 0.5, draw: () => still('N', (c, w) => noticeBoard(c, w, x, y)) });
   if (t === 'K') out.push({ depth: x + 0.6 + y + 0.6, draw: () => still('K', (c, w) => clothesBin(c, w, x, y)) });
   // Street lamps on block corners.
-  if (t === '.' && lampAt(x, y)) out.push({ depth: x + 0.15 + y + 0.15, draw: () => lamp(ctx, v, P(0.15, 0.15), night) });
+  if (t === '.' && lampAt(x, y, d.lamps)) out.push({ depth: x + 0.15 + y + 0.15, draw: () => lamp(ctx, v, P(0.15, 0.15), night) });
 }
 
 /** What you see inside a room once its roof lifts. */
@@ -771,7 +784,7 @@ function animate(id: string, p: { x: number; y: number }, dtMs: number, running 
 export const resetAnims = () => anims.clear();
 
 export type Look = 'worker' | 'cleaner' | 'visitor' | 'local' | 'hacker' | 'hunter';
-function figure(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: number }, look: Look, a: Anim, seed: number, opts: { lying?: boolean; alpha?: number; big?: boolean; app?: Appearance; nemesis?: boolean } = {}) {
+function figure(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: number }, look: Look, a: Anim, seed: number, opts: { lying?: boolean; alpha?: number; big?: boolean; app?: Appearance; nemesis?: boolean; hood?: string } = {}) {
   const s = v.tw * 0.0135 * (opts.big ? 1.15 : 1); // unit
   ctx.save();
   ctx.globalAlpha = opts.alpha ?? 1;
@@ -784,7 +797,7 @@ function figure(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: numbe
   const swing = Math.sin(a.phase) * mv * (1 - run);
   // Walk: a gentle double bob. Run: a bigger bounce with a flight phase between footfalls.
   const bob = mv * (Math.abs(Math.cos(a.phase)) * 0.8 * s * (1 - run) + (0.3 + Math.abs(Math.cos(a.phase)) * 1.7) * s * run);
-  const body = look === 'hunter' ? '#23262d' : ROLE_COLOR[look];
+  const body = look === 'hunter' ? '#23262d' : look === 'hacker' && opts.hood ? opts.hood : ROLE_COLOR[look];
   const legs = look === 'hunter' ? '#15171c' : look === 'worker' ? '#2a3442' : look === 'cleaner' ? '#3f5e8a' : '#394050';
   const app = opts.app;
   const skin = SKIN[app ? app.skin % SKIN.length : Math.floor(seed * SKIN.length)];
@@ -826,7 +839,7 @@ function figure(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: numbe
   if (app?.beard && look !== 'hacker') { ctx.fillStyle = shade(hair, 0.9); ctx.beginPath(); ctx.arc(0.6 * s, -20.6 * s - bob, 2.6 * s, Math.PI * 0.05, Math.PI * 0.95); ctx.fill(); }
   // hair / hats
   if (look === 'hacker') {
-    ctx.fillStyle = shade('#d42bb8', 0.8);
+    ctx.fillStyle = shade(look === 'hacker' && opts.hood ? opts.hood : '#d42bb8', 0.8);
     ctx.beginPath(); ctx.arc(0, -21.8 * s - bob, 3.9 * s, Math.PI * 0.9, Math.PI * 2.1); ctx.fill();
     ctx.fillStyle = '#111'; roundRect(ctx, -0.5 * s, -22.6 * s - bob, 3.6 * s, 1.4 * s, 0.6 * s); ctx.fill();
   } else if (look === 'hunter') {
@@ -1022,7 +1035,7 @@ export function portrait(c: HTMLCanvasElement, look: Look, app?: Appearance, opt
 }
 /** The portrait itself, on any 2D context sized W×H (shared with the React Native port). */
 /** `bare`: no backdrop, just the figure on transparent (the end screen's art, decision 92). */
-export function drawPortrait(ctx: CanvasRenderingContext2D, W: number, H: number, look: Look, app?: Appearance, opts: { nemesis?: boolean; tint?: string; bare?: boolean; full?: boolean } = {}) {
+export function drawPortrait(ctx: CanvasRenderingContext2D, W: number, H: number, look: Look, app?: Appearance, opts: { nemesis?: boolean; tint?: string; bare?: boolean; full?: boolean; hood?: string } = {}) {
   if (!opts.bare) {
     const g = ctx.createRadialGradient(W / 2, H * 0.45, 2, W / 2, H * 0.5, W * 0.7);
     g.addColorStop(0, opts.tint ?? (opts.nemesis ? '#5a1a22' : '#24345a')); g.addColorStop(1, '#0c1020');
@@ -1032,20 +1045,23 @@ export function drawPortrait(ctx: CanvasRenderingContext2D, W: number, H: number
   // `full`: the whole figure, feet at the bottom edge.
   const tw = opts.full ? H / (27.5 * 0.0135) : H / (17 * 0.0135);
   const still: Anim = { x: 0, y: 0, phase: 0, face: 1, moving: 0 };
-  figure(ctx, { tw } as View, { x: W / 2, y: opts.full ? H * 0.985 : H * 1.595 }, look, still, 0.31, { app, nemesis: opts.nemesis });
+  figure(ctx, { tw } as View, { x: W / 2, y: opts.full ? H * 0.985 : H * 1.595 }, look, still, 0.31, { app, nemesis: opts.nemesis, hood: opts.hood });
 }
-function bubble(ctx: CanvasRenderingContext2D, x: number, y: number, text: string, scale: number, alpha = 1) {
+function bubble(ctx: CanvasRenderingContext2D, x: number, y: number, text: string, scale: number, alpha = 1, tone?: Bubble['tone']) {
   ctx.save();
   ctx.globalAlpha = alpha;
-  ctx.font = `600 ${Math.round(12 * scale)}px system-ui, sans-serif`;
-  const w = Math.min(200 * scale, ctx.measureText(text).width + 16 * scale), h = 22 * scale;
+  const corp = tone === 'catch';
+  ctx.font = `${corp ? 800 : 600} ${Math.round((corp ? 13 : 12) * scale)}px system-ui, sans-serif`;
+  const w = Math.min((corp ? 240 : 200) * scale, ctx.measureText(text).width + 16 * scale), h = (corp ? 26 : 22) * scale;
   // A hard drop shadow, not a blurred one: canvas blur is costly every frame and bubbles come in bursts (QA notes).
   ctx.fillStyle = 'rgba(0,0,0,0.22)';
-  roundRect(ctx, x - w / 2, y - h - 7 * scale + 2, w, h, 10 * scale); ctx.fill();
-  ctx.fillStyle = '#fff';
-  roundRect(ctx, x - w / 2, y - h - 7 * scale, w, h, 10 * scale); ctx.fill();
+  roundRect(ctx, x - w / 2, y - h - 7 * scale + 2, w, h, (corp ? 4 : 10) * scale); ctx.fill();
+  // The hunter's win: a hard-edged corp radio card (dark, red rule) rather than a friendly white chat bubble.
+  ctx.fillStyle = corp ? '#1a0b0e' : '#fff';
+  roundRect(ctx, x - w / 2, y - h - 7 * scale, w, h, (corp ? 4 : 10) * scale); ctx.fill();
   ctx.beginPath(); ctx.moveTo(x - 5 * scale, y - 7.5 * scale); ctx.lineTo(x, y); ctx.lineTo(x + 4 * scale, y - 7.5 * scale); ctx.fill();
-  ctx.fillStyle = '#1d2330'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  if (corp) { ctx.strokeStyle = '#ff5a4f'; ctx.lineWidth = 1.5 * scale; roundRect(ctx, x - w / 2, y - h - 7 * scale, w, h, 4 * scale); ctx.stroke(); }
+  ctx.fillStyle = corp ? '#ffd9d6' : '#1d2330'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText(text, x, y - h / 2 - 7 * scale, w - 10 * scale);
   ctx.restore();
 }
@@ -1084,7 +1100,8 @@ const ACTION_ICON: Record<string, string> = { chat: '💬', food: '🍔', water:
 
 /** How long a speech bubble takes to fade out at the end of its time (ms). */
 export const BUBBLE_FADE = 400;
-export type Bubble = { who: { kind: 'npc' | 'hunter'; id: number }; say: string; until: number };
+/** `catch`: the hunter's radio call when they grab you, in corp colours instead of a plain chat bubble. */
+export type Bubble = { who: { kind: 'npc' | 'hunter'; id: number }; say: string; until: number; tone?: 'catch' };
 
 // ---------- frame ----------
 /**
@@ -1384,7 +1401,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   }
   // Rumoured clue areas, path preview, fog on the ground.
   for (const c of s.clues) {
-    if (c.d !== s.d || lid) continue;
+    if (c.d !== s.d || !c.known || lid) continue;
     const cc = tileToCell(c.hint), p = toScreen(v, cc.x, cc.y);
     const R = c.r / SCALE;
     // A shard's signal: a cyan search area with a radar sweep turning inside it.
@@ -1589,13 +1606,13 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
           const pulse = 1 + Math.sin(now / 350) * 0.06;
           ctx.fillStyle = `rgba(${col},0.22)`; ctx.strokeStyle = `rgba(${col},0.95)`; ctx.lineWidth = 2;
           ctx.beginPath(); ctx.ellipse(p.x, p.y, 11 * scale * pulse, 5.5 * scale * pulse, 0, 0, 7); ctx.fill(); ctx.stroke();
-          if (use3 && !s.stay) people.push({ x: cc.x, y: cc.y, look: r.look, a, seed: 0.31, o: { lying: !!r.sleep, big: true } });
-          else if (!use3) figure(ctx, v, p, r.look, a, 0.31, { lying: !!r.sleep, big: true });
+          if (use3 && !s.stay) people.push({ x: cc.x, y: cc.y, look: r.look, a, seed: 0.31, o: { lying: !!r.sleep, big: true, hood: runnerHood } });
+          else if (!use3) figure(ctx, v, p, r.look, a, 0.31, { lying: !!r.sleep, big: true, hood: runnerHood });
         }
         const susp = Math.max(0, ...huntersHere(s).map((h) => h.suspicion));
         overlays.push(() => {
           // X-ray outline so you never lose yourself behind buildings.
-          if (!hidden && !use3) figure(ctx, v, p, r.look, a, 0.31, { lying: !!r.sleep, alpha: 0.45, big: true });
+          if (!hidden && !use3) figure(ctx, v, p, r.look, a, 0.31, { lying: !!r.sleep, alpha: 0.45, big: true, hood: runnerHood });
           if (!s.stay) plumbob(ctx, p.x, p.y - (r.sleep ? 20 : 33) * scale, 7 * scale, susp >= 100 ? '#ff3b3b' : susp >= 50 ? '#ffb02e' : '#3ddc84', now);
           if (r.sleep && !s.stay) {
             ctx.font = `700 ${Math.round(11 * scale)}px system-ui`; ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
@@ -1679,7 +1696,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     if (!who || !seen(who.pos) || !inLid(who.pos)) continue;
     const a = anims.get(b.who.kind === 'npc' ? `n${s.d}:${b.who.id}` : `h${b.who.id}`) ?? who.pos;
     const cc = tileToCell(a), p = toScreen(v, cc.x, cc.y);
-    bubble(ctx, p.x, p.y - 36 * scale, b.say, Math.max(0.85, scale), Math.min(1, (b.until - now) / BUBBLE_FADE));
+    // The catch call plays under the end zoom: keep it readable, not blown up with the camera.
+    bubble(ctx, p.x, p.y - 36 * scale, b.say, b.tone === 'catch' ? Math.min(1.25, Math.max(0.85, scale)) : Math.max(0.85, scale), Math.min(1, (b.until - now) / BUBBLE_FADE), b.tone);
   }
   // Edge arrows: things that matter but are off screen (hunters after you, rumoured clues, the exit).
   if (!s.travel && !lid && v.marks !== false) {
@@ -1687,7 +1705,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     if (pg && pg.d === s.d && s.t - pg.t < PING.shown) marks.push({ p: pg.at, icon: '📡', col: '#ff5a4f' });
     if (rev) for (const h of huntersHere(s)) if (!seen(h.pos)) marks.push({ p: h.pos, icon: '🛡️', col: '#ff5a4f' });
     for (const h of huntersHere(s)) if (h.mode !== 'patrol' && seen(h.pos)) marks.push({ p: h.pos, icon: h.mode === 'chase' ? '❗' : '❓', col: h.mode === 'chase' ? '#ff5a4f' : '#ffd646' });
-    for (const c of s.clues) if (c.d === s.d) marks.push({ p: c.hint, icon: '💾', col: SHARD });
+    for (const c of s.clues) if (c.d === s.d && c.known) marks.push({ p: c.hint, icon: '📶', col: SHARD });
     if (r.clues >= CLUES && s.exit.d === s.d) marks.push({ p: s.exit.at, icon: '🚪', col: '#3ddc84' });
     const cx = v.w / 2, cy = (v.top + v.bottom) / 2, hw = v.w / 2 - 22, hh = (v.bottom - v.top) / 2 - 22;
     for (const m of marks) {
@@ -1733,7 +1751,7 @@ function atlas3(v: View, all: Fig[]) {
   const cols = 6, rows = Math.max(2, Math.ceil(figs.length / cols / 2) * 2);
   const at = figs.map((f) => ({ x: f.x, y: f.y }));
   // Same people in the same cells and the last sheet is recent: keep it (the host uploads nothing).
-  const who = `${tw.toFixed(1)}|${figs.map((f) => `${f.seed}${f.look}`).join(',')}`, now = performance.now();
+  const who = `${tw.toFixed(1)}|${figs.map((f) => `${f.seed}${f.look}${f.o.hood ?? ""}`).join(',')}`, now = performance.now();
   if (atlas && who === atlasWho && now - atlasAt < R3!.figEveryMs) return { canvas: atlas, cols, rows, at, fresh: false };
   atlasWho = who; atlasAt = now;
   atlas ??= makeLayer();
@@ -1851,7 +1869,7 @@ function scene3D(d: District): Scene3D {
         ['#fff6c2', '#ffd0d0', '#d6f0ff', '#ffffff'].forEach((col, i) => boxes.push({ x0: x + 0.3 + i * 0.1, y0: y + 0.55, x1: x + 0.37 + i * 0.1, y1: y + 0.556, b: 1.25 + (i % 2) * 0.18, h: 0.3, top: col, left: col }));
       }
       if (t === 'K') { clothesBin(fake, rv, x, y); signs.push({ x: x + 0.57, y: y + 0.55, z: 1.85 * SHW, text: '👕', size: 0.13 }); }
-      if (t === '.' && lampAt(x, y)) lamps.push({ x: x + 0.15, y: y + 0.15 });
+      if (t === '.' && lampAt(x, y, d.lamps)) lamps.push({ x: x + 0.15, y: y + 0.15 });
       for (let i = first; i < boxes.length; i++) boxes[i].o = i - first;
     }
   REC = null;

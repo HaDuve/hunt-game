@@ -2,8 +2,8 @@
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
-import { CITY, ROADS } from '../../../src/survival/city';
-import { CLUES, JOKER_INFO, RIVALS, TRAVEL_MIN, clock, cluesIn, huntersHere, jokerWait, rivalsLeft } from '../../../src/survival/sim';
+import { BARRIERS, CITY, ROADS, districtTags } from '../../../src/survival/city';
+import { CLUES, JOKER_INFO, RIVALS, TRAVEL_MIN, clock, huntersHere, jokerWait, rivalsLeft, rumoured } from '../../../src/survival/sim';
 import * as sfx from '../../../src/survival/audio';
 import { JOKER_SHORT } from '../game/game';
 import { useGame, useGameObj } from './useGame';
@@ -12,7 +12,7 @@ import { C, T, font, grad, mono, panel, r, sans, type } from './theme';
 import { Icon, IconG, IconText, splitLead } from './Icon';
 import { Badge, Btn, CloseBtn, IconBtn, Kicker, MicroGrid, Paused, Section, SheetHead } from './kit';
 import { fadeIn, slideIn } from './anim';
-import { CityArt, mapCentre, planAt, planSize } from './CityPlan';
+import { CityArt, DistrictLabel, mapCentre, metroPath, planBox } from './CityPlan';
 
 export function Toasts({ top, bottom }: { top: number; bottom: number }) {
   const t = useGame((g) => ({ list: g.toasts.map((x) => ({ id: x.id, text: x.text, out: x.out })), slot: g.toastSlot, hidden: g.flags.deploying || g.flags.ending || !g.started || !!g.overview }));
@@ -137,7 +137,7 @@ export function Log({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: numb
     </SheetBackdrop>
   );
 }
-/** The city map: roads, metro, rumoured clues, the exit; during a trip a dot glides along the road. */
+/** The city map: roads, metro, the shard signals you've heard of (their search area to scale), the exit; during a trip a dot glides along the road. */
 export function CityMap({ maxWidth }: { maxWidth: number }) {
   const g = useGameObj();
   const m = useGame((x) => {
@@ -149,14 +149,15 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
       // Other hackers' last pings (QA feedback): where the corp last placed them; old pings fade.
       rivals: (s.rivals ?? []).filter((x) => x.caught === null && x.last).map((x) => ({ name: x.name, d: x.last!.d, x: Math.round(x.last!.at.x / CITY[x.last!.d].grid.W * 200) / 200, y: Math.round(x.last!.at.y / CITY[x.last!.d].grid.H * 200) / 200, fade: Math.round(Math.max(0.35, 1 - (s.t - x.last!.t) / (RIVALS.shown * 2)) * 10) / 10 })),
       left: rivalsLeft(s).length,
-      nodes: CITY.map((c) => ({ id: c.id, icon: c.icon, name: c.name, rum: !!cluesIn(s, c.id), exit: s.runner.clues >= CLUES && s.exit.d === c.id, sub: c.hasSubway, van: c.hasVans })),
+      unheard: s.clues.filter((c) => !c.known).length,
+      // Each known signal's search area, in the district's plan (0..1 of its width and height).
+      signals: s.clues.filter((c) => c.known).map((c) => ({ d: c.d, x: Math.round(c.hint.x / CITY[c.d].grid.W * 400) / 400, y: Math.round(c.hint.y / CITY[c.d].grid.H * 400) / 400, r: Math.round(c.r / CITY[c.d].grid.W * 400) / 400 })),
+      nodes: CITY.map((c) => ({ id: c.id, icon: c.icon, name: c.name, rum: !!rumoured(s, c.id), exit: s.runner.clues >= CLUES && s.exit.d === c.id, sub: c.hasSubway, van: c.hasVans })),
     };
   });
   if (!m) return null;
   const W = 340, H = 500, P = (id: number) => mapCentre(id, W, H);
-  const metroIds = CITY.filter((c) => c.hasSubway).map((c) => c.id);
-  const station = (id: number) => { const s = CITY[id].grid.cells('S')[0], o = planAt(id, W, H); return s ? { x: o.x + (s.x + 0.5) * 4, y: o.y + (s.y + 0.5) * 4 } : P(id); };
-  const metro = metroIds.map((id, i) => `${i ? 'L' : 'M'}${station(id).x},${station(id).y}`).join(' ');
+  const metro = metroPath(W, H);
   const tr = m.tr;
   const dot = tr ? { x: P(tr.from).x + (P(tr.to).x - P(tr.from).x) * tr.f, y: P(tr.from).y + (P(tr.to).y - P(tr.from).y) * tr.f } : null;
   const title = tr ? `${{ walk: 'Walking', lift: 'Riding', subway: 'Riding the metro', van: 'Hiding in a van' }[tr.mode]} to ${CITY[tr.to].name}` : 'City map';
@@ -172,16 +173,15 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
               const p = P(c.id), here = !tr && c.id === m.d;
               return (
                 <G key={c.id} transform={`translate(${p.x},${p.y})`}>
-                  <G transform={`translate(0,${planSize(c.id).h / 2 + 11})`}>
-                    <Rect x={-50} y={-10} width={100} height={22} rx={11} fill="#000" opacity={0.3} />
-                    <Rect x={-50} y={-12} width={100} height={22} rx={4} fill="#10151c" stroke={here ? T.mint : 'rgba(196,216,240,0.3)'} strokeWidth={here ? 1.6 : 1} />
-                    <IconG e={c.icon} x={-38} y={-1} size={13} color={here ? T.mint : T.cyan} />
-                    <SvgText fontFamily={sans} x={6} y={3.5} fontSize={11.5} fontWeight="800" fill={T.ink} textAnchor="middle">{c.name}</SvgText>
-                  </G>
-                  {c.rum ? <G transform={`translate(${planSize(c.id).w / 2 - 2},${-planSize(c.id).h / 2 + 2})`}><Circle r={12} fill={T.cyan} stroke="#0c1016" strokeWidth={2} /><IconG e="shard" x={0} y={0} size={14} color="#05070a" weight={2.2} /></G> : null}
-                  {c.exit ? <G transform={`translate(${-planSize(c.id).w / 2 + 2},${-planSize(c.id).h / 2 + 2})`}><Circle r={12} fill={T.mint} stroke="#0c1016" strokeWidth={2} /><IconG e="door" x={0} y={0} size={14} color="#05070a" weight={2.2} /></G> : null}
+                  <DistrictLabel id={c.id} W={W} H={H} tone={here ? T.mint : undefined} />
+                  {m.signals.filter((x) => x.d === c.id).map((x, i) => {
+                    const w = planBox(c.id, W, H).w, h = planBox(c.id, W, H).h, R = Math.max(3, x.r * w);
+                    return <Circle key={i} cx={(x.x - 0.5) * w} cy={(x.y - 0.5) * h} r={R} fill={T.cyan} fillOpacity={0.16} stroke={T.cyan} strokeWidth={1.4} strokeDasharray="3 2.5" />;
+                  })}
+                  {c.rum ? <G transform={`translate(${planBox(c.id, W, H).w / 2 - 2},${-planBox(c.id, W, H).h / 2 + 2})`}><Circle r={12} fill={T.cyan} stroke="#0c1016" strokeWidth={2} /><IconG e="signal" x={0} y={0} size={13} color="#05070a" weight={2.2} /></G> : null}
+                  {c.exit ? <G transform={`translate(${-planBox(c.id, W, H).w / 2 + 2},${-planBox(c.id, W, H).h / 2 + 2})`}><Circle r={12} fill={T.mint} stroke="#0c1016" strokeWidth={2} /><IconG e="door" x={0} y={0} size={14} color="#05070a" weight={2.2} /></G> : null}
                   {m.rivals.filter((x) => x.d === c.id).map((x) => {
-                    const cx = (x.x - 0.5) * planSize(c.id).w, cy = (x.y - 0.5) * planSize(c.id).h;
+                    const cx = (x.x - 0.5) * planBox(c.id, W, H).w, cy = (x.y - 0.5) * planBox(c.id, W, H).h;
                     return (
                       <G key={x.name} opacity={x.fade}>
                         <Circle cx={cx} cy={cy} r={9} fill={`${VIOLET}33`} stroke={VIOLET} strokeWidth={1.4} strokeDasharray="2 3" />
@@ -190,7 +190,7 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
                       </G>
                     );
                   })}
-                  {here ? <MapDot cx={(m.you.x - 0.5) * planSize(c.id).w} cy={(m.you.y - 0.5) * planSize(c.id).h} r={6} /> : null}
+                  {here ? <MapDot cx={(m.you.x - 0.5) * planBox(c.id, W, H).w} cy={(m.you.y - 0.5) * planBox(c.id, W, H).h} r={6} /> : null}
                 </G>
               );
             })}
@@ -202,10 +202,18 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
           <Legend swatch={T.cyan} dashed>Metro: fare-dodge {TRAVEL_MIN.subway} min</Legend>
           <LegendIcon icon="car">Ask locals for a lift</LegendIcon>
           <LegendIcon icon="van">Vans go anywhere</LegendIcon>
-          <LegendIcon icon="shard" color={T.cyan}>Shard signal</LegendIcon>
+          {BARRIERS.length ? <Legend swatch={T.coral}>No crossing: canal, rails or expressway</Legend> : null}
+          {[...new Map(CITY.flatMap((c) => districtTags(c)).map((t) => [t.icon, t])).values()].map((t) => <LegendIcon key={t.icon} icon={t.icon} color={t.icon === 'shield' ? T.coral : undefined}>{t.label}</LegendIcon>)}
+          <LegendIcon icon="signal" color={T.cyan}>Shard signal you heard of</LegendIcon>
           <LegendIcon icon="door" color={T.mint}>Backdoor</LegendIcon>
           <Legend swatch={VIOLET}>{m.left ? `Other hackers' last pings (${m.left} left)` : 'Every other hacker is caught'}</Legend>
         </View>
+        {m.unheard ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: -6, paddingHorizontal: 14, paddingBottom: 14 }}>
+            <Icon e="signal" size={13} color={T.muted} />
+            <Text style={[type.meta(11), { flex: 1 }]}>{`${m.unheard === 1 ? 'One shard signal' : `${m.unheard} shard signals`} not on the map yet. Read notice boards, chat, or sit in a café and listen.`}</Text>
+          </View>
+        ) : null}
       </View>
     </SheetBackdrop>
   );

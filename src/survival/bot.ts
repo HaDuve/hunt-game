@@ -1,7 +1,7 @@
 // A bot that plays the survival sim like a decent but imperfect human, for balance runs.
 // It only uses what a player can see: tiles in view, its own needs, the clock, and the HUD.
 import {
-  Action, CLUES, Joker, Npc, revealing, districtLight, nightK, torchOn, SimState, cluesIn, spotsNear, spotWait, SpotVerb, pickJoker, useJoker, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, outOfCharacter, queue, tick, START, DAY, SURVIVE_DAYS, outfitKnown,
+  Action, CLUES, Joker, Npc, revealing, districtLight, nightK, torchOn, SimState, rumoured, spotsNear, spotWait, SpotVerb, pickJoker, useJoker, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, outOfCharacter, queue, tick, START, DAY, SURVIVE_DAYS, outfitKnown,
   serving,
 } from './sim';
 import { CITY, District, GATE_CELL, Side } from './city';
@@ -147,8 +147,9 @@ function think(s: SimState, m: Mind, stats: RunStats) {
   if (chasers.some((h) => dist(h.pos, r.pos) < 12)) { if (!use('smoke')) use('blackout'); }
   // Hunters searching for you nearby: tap their radios to see where they all are.
   if (huntersHere(s).some((h) => h.mode === 'investigate' && dist(h.pos, r.pos) < 40)) use('reveal');
-  const here = s.clues.find((c) => c.d === d && c.r > 4);
-  if (here && !night) use('scan');
+  // The tracer pinpoints a known signal here, or finds one when no rumour has reached us yet.
+  const here = s.clues.find((c) => c.d === d && c.known && c.r > 4);
+  if ((here || (r.clues < CLUES && !s.clues.some((c) => c.known) && s.t - m.arrivedAt > 120)) && !night) use('scan');
   // A ping coming and nowhere safe to be: go off the grid.
   if (s.ping.warned && !r.sleep) use('regen');
   // 1. Danger: run and hide (players react to hunters on screen).
@@ -263,7 +264,10 @@ function think(s: SimState, m: Mind, stats: RunStats) {
     return;
   }
   // Travel: to the exit district once we have the clues, or to where clues are rumoured.
-  const want = r.clues >= CLUES ? s.exit.d : cluesIn(s, d) ? d : CITY.map((c) => c.id).find((x) => cluesIn(s, x) > 0) ?? d;
+  // No rumour yet (decision 129): after reading the board and some time here, try a neighbouring district.
+  const heard = CITY.map((c) => c.id).find((x) => rumoured(s, x) > 0);
+  const roam = m.readBoard && s.t - m.arrivedAt > 150 ? Object.values(CITY[d].gates)[Math.floor(r01(m) * Object.values(CITY[d].gates).length)] : undefined;
+  const want = r.clues >= CLUES ? s.exit.d : rumoured(s, d) ? d : heard ?? roam ?? d;
   if (want !== d && !night && s.t - m.arrivedAt > 20) {
     if (busyWith('travel')) return;
     const here = CITY[d];
@@ -307,7 +311,7 @@ function think(s: SimState, m: Mind, stats: RunStats) {
   if (busyWith('explore')) return;
   if (r.clues < CLUES || r01(m) < 0.3) {
     // Search the rumoured area of a clue in this district, else wander.
-    const rumour = s.clues.find((c) => c.d === d);
+    const rumour = s.clues.find((c) => c.d === d && c.known);
     const p0 = rumour
       ? g.nearestWalkable({ x: rumour.hint.x + (r01(m) - 0.5) * rumour.r * 2, y: rumour.hint.y + (r01(m) - 0.5) * rumour.r * 2 })
       : g.FLOOR[Math.floor(r01(m) * g.FLOOR.length)];

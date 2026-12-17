@@ -32,7 +32,7 @@ export function Thumbs({ width, bottom, side }: { width: number; bottom: number;
     const m = x.curMenu();
     const t = m ? null : x.actTarget();
     const menu = m ? { title: m.title, sel: Math.min(x.menuSel, m.items.length - 1), items: m.items.map((i) => ({ icon: i.icon, label: i.label, locked: !!i.locked, busy: i.progress != null })) } : null;
-    return { menu, t: t ? { icon: t.icon, label: t.label } : null, busy: !!(x.s.runner.sleep || x.s.runner.hiding || x.s.runner.idle) };
+    return { menu, t: t ? { icon: t.icon, label: t.label, more: t.more } : null, busy: !!(x.s.runner.sleep || x.s.runner.hiding || x.s.runner.idle) };
   });
   const [stick, setStick] = useState<{ ox: number; oy: number; dx: number; dy: number } | null>(null);
   const [page, setPage] = useState(0);
@@ -76,6 +76,12 @@ export function Thumbs({ width, bottom, side }: { width: number; bottom: number;
           style={({ pressed }) => [{ width: 84, height: 84, borderRadius: 42, alignItems: 'center', justifyContent: 'center', boxShadow: act ? `0 8px 22px rgba(0,0,0,.5), 0 0 0 1px ${T.cyan}55, inset 0 1px 0 rgba(255,255,255,.12)` : undefined, borderWidth: act ? 1.5 : 2, borderColor: act ? T.cyan : 'rgba(255,255,255,.2)', outlineStyle: 'none' } as never,
             act ? grad('linear-gradient(180deg, rgba(30,40,54,.92), rgba(12,16,22,.94))') : { backgroundColor: 'rgba(10,13,18,.4)' }, pressed && { transform: [{ scale: 0.93 }] }]}>
           <Icon e={act?.icon ?? 'hand'} size={32} color={act ? T.cyan : 'rgba(238,242,246,.5)'} />
+          {/* More than one thing in reach: Act opens a chooser, the badge says how many more. */}
+          {ui.t && ui.t.more > 0 ? (
+            <View pointerEvents="none" style={{ position: 'absolute', top: -2, right: -2, minWidth: 26, height: 26, borderRadius: 13, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center', backgroundColor: T.amber, borderWidth: 2, borderColor: 'rgba(12,16,22,.94)' }}>
+              <Text style={font(12, '800', { color: '#14181f' })}>+{ui.t.more}</Text>
+            </View>
+          ) : null}
         </Pressable>
         <Text numberOfLines={1} style={font(11.5, '700', { color: act ? C.ink : C.muted, maxWidth: 120, textShadowColor: '#000', textShadowRadius: 4 })}>{act?.label ?? 'Act'}</Text>
       </View>

@@ -1,6 +1,7 @@
 import { debrief } from './story';
+import { ALIASES } from './meta';
 import { describe, expect, it } from 'vitest';
-import { scheduleTarget, serving, FREE_FOOD, crowdCover, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT, GATE_ARROW, GATE_GO_DEPTH, GUESS, chaseGuess, huntersHere, radioCall, REACT_GAP, JOKER_TIME, CHILL, IDLE, WANTED_DECAY, layingLow, RIVALS, rivalsLeft } from './sim';
+import { scheduleTarget, serving, FREE_FOOD, crowdCover, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT, GATE_ARROW, GATE_GO_DEPTH, GUESS, chaseGuess, huntersHere, radioCall, REACT_GAP, CLUES, rumoured, catchLine, JOKER_TIME, CHILL, IDLE, WANTED_DECAY, layingLow, RIVALS, rivalsLeft } from './sim';
 import { SCALE, VIEW, centre, dist } from './world';
 import { CITY, GATE_CELL, GATES, OUTWARD, Side, gateDepth, gateStreet } from './city';
 const spots = (t: Parameters<typeof CITY[0]['grid']['spots']>[0]) => CITY[0].grid.spots(t);
@@ -206,12 +207,51 @@ describe('survival sim', () => {
     const s = newSim(14);
     calm(s);
     const board = CITY[0].grid.spots('N')[0];
-    s.clues[0] = { d: 0, at: { ...board }, hint: { x: board.x + 12, y: board.y }, r: 24 };
+    s.clues[0] = { d: 0, at: { ...board }, hint: { x: board.x + 12, y: board.y }, r: 24, known: true };
     s.runner.pos = CITY[0].grid.nearestWalkable(board);
     queue(s, { kind: 'spot', ...spotsNear(s, board).find((o) => o.verb === 'read')! });
     run(s, 8);
     expect(s.clues[0].r).toBe(12);
     expect(dist(s.clues[0].hint, s.clues[0].at)).toBeLessThanOrEqual(12);
+  });
+
+  it('starts a run not knowing where any shard is (decision 129)', () => {
+    const s = newSim(14);
+    expect(s.clues.length).toBe(CLUES);
+    expect(s.clues.every((c) => !c.known)).toBe(true);
+    expect(CITY.every((c) => rumoured(s, c.id) === 0)).toBe(true);
+  });
+
+  it('a notice board gives one new shard rumour, once', () => {
+    const s = newSim(14);
+    calm(s);
+    s.clues = s.clues.filter((c) => c.d !== s.d);
+    const board = grid(s).spots('N')[0];
+    s.runner.pos = grid(s).nearestWalkable(board);
+    const read = () => { queue(s, { kind: 'spot', ...spotsNear(s, board).find((o) => o.verb === 'read')! }); run(s, 10); };
+    read();
+    expect(s.clues.filter((c) => c.known).length).toBe(1);
+    expect(s.log.some((e) => e.kind === 'rumour')).toBe(true);
+    read();
+    expect(s.clues.filter((c) => c.known).length).toBe(1);
+  });
+
+  it('a contact from an earlier run always passes on a rumour in a chat', () => {
+    const s = newSim(14);
+    calm(s);
+    const n = s.people[s.d].find((x) => npcVerbs(s, x).includes('chat') && mood(s, x) !== 'busy' && mood(s, x) !== 'hostile')!;
+    n.contact = true; n.loyal = true;
+    s.runner.pos = grid(s).nearestWalkable(n.pos);
+    queue(s, { kind: 'npc', npc: n.id, verb: 'chat' });
+    run(s, 15);
+    expect(n.tipped).toBe(true);
+    expect(s.clues.filter((c) => c.known).length).toBe(1);
+  });
+
+  it('the hunter who catches you radios in a win, not small talk', () => {
+    const s = newSim(14), h = s.hunters[0];
+    expect(catchLine(h)).toMatch(/^📻 .*(secured|custody|hacker)/i);
+    expect(catchLine(h, 'dumpster')).toMatch(/^📻 /);
   });
 
   it('NPCs offer only a chat at first; a good chat starts a conversation that unlocks more and holds them still', () => {
@@ -993,25 +1033,17 @@ describe('quiet moments (QA feedback: calm between the peaks)', () => {
     tick(s, 0.25);
     expect(s.toasts.some((t) => t.text.includes('pigeons burst'))).toBe(true);
   });
-  it('a wash takes your outfit off the description; café gossip narrows a shard signal', () => {
+  it('a wash takes your outfit off the description', () => {
     const s = newSim(54);
     calm(s);
     s.runner.look = 'local'; s.knownLook = 'local';
-    if (sitAt(s, 'l', 'wash')) {
-      run(s, CHILL.wash + 2);
-      expect(s.knownLook).toBeNull();
-      expect(outfitKnown(s)).toBe(false);
-    }
-    const t = newSim(55);
-    calm(t);
-    const cafe = CITY[t.d].grid.spots('C')[0];
-    if (!cafe) return;
-    t.t = DAY + 12 * 60;
-    t.clues[0].d = t.d; t.clues[0].r = CLUE_HINT;
-    sitAt(t, 'C', 'sit');
-    run(t, CHILL.gossip + 2);
-    expect(t.toasts.some((x) => x.text.startsWith('☕ The next table'))).toBe(true);
-    expect(t.clues[0].r).toBeLessThan(CLUE_HINT);
+    const l = CITY.findIndex((c) => c.grid.spots('l').length);
+    if (l < 0) return;
+    s.d = l; s.npcs = s.people[l];
+    expect(sitAt(s, 'l', 'wash')).not.toBeNull();
+    run(s, CHILL.wash + 2);
+    expect(s.knownLook).toBeNull();
+    expect(outfitKnown(s)).toBe(false);
   });
 });
 
@@ -1021,6 +1053,7 @@ describe('other hackers (QA feedback: the corp hunts every hacker)', () => {
     calm(s);
     expect(s.rivals!.length).toBe(RIVALS.count);
     expect(new Set(s.rivals!.map((x) => x.name)).size).toBe(RIVALS.count);
+    for (const x of s.rivals!) expect((ALIASES as readonly string[]).includes(x.name)).toBe(false);
     const nexts = s.rivals!.map((x) => x.next).sort((a, b) => a - b);
     expect(nexts[0]).toBeGreaterThan(s.t);
     expect(nexts[2]).toBeLessThan(s.t + RIVALS.every);
