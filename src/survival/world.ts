@@ -44,32 +44,37 @@ const DIRS8 = [
 /** How far one step between neighbouring tiles goes: 1 straight, √2 diagonal. */
 export const stepLength = (a: Pos, b: Pos) => (a.x !== b.x && a.y !== b.y ? Math.SQRT2 : 1);
 
-/** Binary min-heap of (key, priority); equal priorities pop lowest key first, the same on every engine. */
+/** Binary min-heap of (key, priority); equal priorities pop lowest key first, the same on every engine.
+ *  Allocation-free (playtest feedback: path searches made garbage-collection hitches on phones): `pop` leaves the
+ *  popped entry in `topK`/`topP`, and `clear` reuses the storage for the next search. */
 class Heap {
   private k: number[] = [];
   private p: number[] = [];
-  get size() { return this.k.length; }
+  private n = 0;
+  topK = 0;
+  topP = 0;
+  get size() { return this.n; }
+  clear() { this.n = 0; }
   private less(i: number, j: number) { return this.p[i] < this.p[j] || (this.p[i] === this.p[j] && this.k[i] < this.k[j]); }
-  private swap(i: number, j: number) { [this.k[i], this.k[j]] = [this.k[j], this.k[i]]; [this.p[i], this.p[j]] = [this.p[j], this.p[i]]; }
+  private swap(i: number, j: number) { const k = this.k[i], p = this.p[i]; this.k[i] = this.k[j]; this.p[i] = this.p[j]; this.k[j] = k; this.p[j] = p; }
   push(key: number, pri: number) {
-    this.k.push(key); this.p.push(pri);
-    for (let i = this.k.length - 1; i > 0;) { const up = (i - 1) >> 1; if (!this.less(i, up)) break; this.swap(i, up); i = up; }
+    this.k[this.n] = key; this.p[this.n] = pri; this.n++;
+    for (let i = this.n - 1; i > 0;) { const up = (i - 1) >> 1; if (!this.less(i, up)) break; this.swap(i, up); i = up; }
   }
-  pop(): [number, number] {
-    const top: [number, number] = [this.k[0], this.p[0]];
-    const lk = this.k.pop()!, lp = this.p.pop()!;
-    if (this.k.length) {
-      this.k[0] = lk; this.p[0] = lp;
+  pop() {
+    this.topK = this.k[0]; this.topP = this.p[0];
+    this.n--;
+    if (this.n) {
+      this.k[0] = this.k[this.n]; this.p[0] = this.p[this.n];
       for (let i = 0; ;) {
         const l = 2 * i + 1, r = l + 1;
         let m = i;
-        if (l < this.k.length && this.less(l, m)) m = l;
-        if (r < this.k.length && this.less(r, m)) m = r;
+        if (l < this.n && this.less(l, m)) m = l;
+        if (r < this.n && this.less(r, m)) m = r;
         if (m === i) break;
         this.swap(i, m); i = m;
       }
     }
-    return top;
   }
 }
 
@@ -80,13 +85,30 @@ export class Grid {
   readonly W: number;
   readonly H: number;
   readonly FLOOR: Pos[] = [];
-  private fovCache = new Map<number, Set<number>>();
+  private fovCache = new Map<number, Fov>();
+  /** Per fine tile (the rows never change): 1 where you can't walk; 0 clear, 1 opaque, 2 a door for sight. */
+  private solid: Uint8Array;
+  private opaque: Uint8Array;
+  /** Path search scratch, reused: g (distance to the goal) is valid where stamp equals the search's number. */
+  private gs: Int32Array;
+  private stamp: Uint32Array;
+  private search = 0;
+  private heap = new Heap();
 
   constructor(readonly rows: string[]) {
     this.CW = rows[0].length;
     this.CH = rows.length;
     this.W = this.CW * SCALE;
     this.H = this.CH * SCALE;
+    const n = this.W * this.H;
+    this.solid = new Uint8Array(n); this.opaque = new Uint8Array(n);
+    this.gs = new Int32Array(n); this.stamp = new Uint32Array(n);
+    for (let y = 0; y < this.H; y++)
+      for (let x = 0; x < this.W; x++) {
+        const c = rows[Math.floor(y / SCALE)][Math.floor(x / SCALE)] as Cell;
+        this.solid[y * this.W + x] = SOLID.has(c) ? 1 : 0;
+        this.opaque[y * this.W + x] = c === 'd' ? 2 : OPAQUE.has(c) ? 1 : 0;
+      }
     for (let y = 0; y < this.H; y++) for (let x = 0; x < this.W; x++) if (this.walkable({ x, y })) this.FLOOR.push({ x, y });
   }
 
@@ -110,8 +132,65 @@ export class Grid {
    *  heads the way you pointed instead of zig-zagging along the grid. */
   path(from: Pos, to: Pos): Pos[] {
     if (eq(from, to) || !this.walkable(to)) return [];
+    // Off-grid (fractional) ends can't index the tables: the plain search handles them.
+    if (!Number.isInteger(from.x) || !Number.isInteger(from.y) || !Number.isInteger(to.x) || !Number.isInteger(to.y)) return this.pathPlain(from, to);
     // A* from the goal back to the start, so g is each tile's exact distance to the goal.
     // Integer costs (10 straight, 14 diagonal) keep equal paths exactly equal on every JS engine.
+    // Same search as pathPlain, on typed arrays and without allocating (phones hitched on the garbage).
+    const W = this.W, H = this.H, fx = from.x, fy = from.y, start = fy * W + fx, goal = to.y * W + to.x;
+    const solid = this.solid, gs = this.gs, stamp = this.stamp;
+    if (++this.search > 0xfffffff0) { this.search = 1; stamp.fill(0); }
+    const id = this.search;
+    const h = (k: number) => { const dx = Math.abs(k % W - fx), dy = Math.abs(((k / W) | 0) - fy); return 10 * Math.max(dx, dy) + 4 * Math.min(dx, dy); };
+    // A tile you can step onto from (x, y): in bounds, not solid, and no corner cut on a diagonal.
+    const step = (x: number, y: number, nx: number, ny: number) =>
+      nx >= 0 && ny >= 0 && nx < W && ny < H && !solid[ny * W + nx] && (x === nx || y === ny || (!solid[y * W + nx] && !solid[ny * W + x]));
+    gs[goal] = 0; stamp[goal] = id;
+    const heap = this.heap;
+    heap.clear();
+    heap.push(goal, h(goal));
+    let best = Infinity;
+    while (heap.size) {
+      heap.pop();
+      const k = heap.topK, f = heap.topP;
+      if (f > best) break; // every tile on any shortest path has f <= best: all of them now have exact g
+      const gk = gs[k];
+      if (f > gk + h(k)) continue; // stale entry
+      if (k === start) { best = gk; continue; }
+      const x = k % W, y = (k / W) | 0;
+      for (let i = 0; i < 8; i++) {
+        const d = DIRS8[i], nx = x + d.x, ny = y + d.y;
+        if (!step(x, y, nx, ny)) continue;
+        const nk = ny * W + nx, ng = gk + d.c;
+        if (stamp[nk] === id && gs[nk] <= ng) continue;
+        gs[nk] = ng; stamp[nk] = id;
+        heap.push(nk, ng + h(nk));
+      }
+    }
+    if (best === Infinity) return [];
+    // Walk forward along shortest steps, choosing the one nearest the straight line.
+    const lx = to.x - fx, ly = to.y - fy, len = Math.hypot(lx, ly);
+    const out: Pos[] = [];
+    let cx = fx, cy = fy, gc = best;
+    while (!(cx === to.x && cy === to.y)) {
+      let px = 0, py = 0, found = false, pickOff = Infinity, pickC = 0;
+      for (let i = 0; i < 8; i++) {
+        const d = DIRS8[i], nx = cx + d.x, ny = cy + d.y;
+        if (!step(cx, cy, nx, ny)) continue;
+        const nk = ny * W + nx;
+        if (stamp[nk] !== id || gs[nk] + d.c !== gc) continue;
+        const o = Math.abs((nx - fx) * ly - (ny - fy) * lx) / len;
+        if (o < pickOff - 1e-9) { px = nx; py = ny; found = true; pickOff = o; pickC = d.c; }
+      }
+      if (!found) return []; // cannot happen with exact g; guards against a loop
+      out.push({ x: px, y: py });
+      cx = px; cy = py; gc -= pickC;
+    }
+    return out;
+  }
+  /** The reference search (Map and object based): `path` must return exactly what this returns. */
+  pathPlain(from: Pos, to: Pos): Pos[] {
+    if (eq(from, to) || !this.walkable(to)) return [];
     const W = this.W, start = this.key(from), goal = this.key(to);
     const h = (k: number) => { const dx = Math.abs(k % W - from.x), dy = Math.abs(((k / W) | 0) - from.y); return 10 * Math.max(dx, dy) + 4 * Math.min(dx, dy); };
     const g = new Map<number, number>([[goal, 0]]);
@@ -119,10 +198,11 @@ export class Grid {
     heap.push(goal, h(goal));
     let best = Infinity;
     while (heap.size) {
-      const [k, f] = heap.pop();
-      if (f > best) break; // every tile on any shortest path has f <= best: all of them now have exact g
+      heap.pop();
+      const k = heap.topK, f = heap.topP;
+      if (f > best) break;
       const gk = g.get(k)!;
-      if (f > gk + h(k)) continue; // stale entry
+      if (f > gk + h(k)) continue;
       if (k === start) { best = gk; continue; }
       const x = k % W, y = (k / W) | 0;
       for (const d of DIRS8) {
@@ -136,7 +216,6 @@ export class Grid {
       }
     }
     if (best === Infinity) return [];
-    // Walk forward along shortest steps, choosing the one nearest the straight line.
     const lx = to.x - from.x, ly = to.y - from.y, len = Math.hypot(lx, ly);
     const off = (p: Pos) => Math.abs((p.x - from.x) * ly - (p.y - from.y) * lx) / len;
     const out: Pos[] = [];
@@ -150,7 +229,7 @@ export class Grid {
         const o = off(n);
         if (o < pickOff - 1e-9) { pick = n; pickOff = o; pickC = d.c; }
       }
-      if (!pick) return []; // cannot happen with exact g; guards against a loop
+      if (!pick) return [];
       out.push(pick);
       cur = pick; gc -= pickC;
     }
@@ -167,6 +246,35 @@ export class Grid {
   nearestWalkable(p: Pos): Pos {
     const q = { x: Math.max(0, Math.min(this.W - 1, Math.round(p.x))), y: Math.max(0, Math.min(this.H - 1, Math.round(p.y))) };
     if (this.walkable(q)) return q;
+    // Same answer as scanning every floor tile (the first one in FLOOR order at the smallest distance), without the
+    // scan: rings around q find the nearest distance, then only tiles that close are compared the old way.
+    const W = this.W, H = this.H, solid = this.solid;
+    let bestSq = Infinity;
+    for (let rad = 1; rad < W + H && rad <= Math.sqrt(bestSq) + 1; rad++)
+      for (let y = q.y - rad; y <= q.y + rad; y++) {
+        if (y < 0 || y >= H) continue;
+        const edge = y === q.y - rad || y === q.y + rad;
+        for (let x = q.x - rad; x <= q.x + rad; x += edge ? 1 : 2 * rad) {
+          if (x < 0 || x >= W || solid[y * W + x]) continue;
+          const d2 = (x - q.x) ** 2 + (y - q.y) ** 2;
+          if (d2 < bestSq) bestSq = d2;
+        }
+      }
+    if (bestSq === Infinity) return this.FLOOR[0];
+    const R = Math.sqrt(bestSq) + 1;
+    let best: Pos | null = null;
+    for (let y = Math.max(0, Math.floor(q.y - R)); y <= Math.min(H - 1, Math.ceil(q.y + R)); y++)
+      for (let x = Math.max(0, Math.floor(q.x - R)); x <= Math.min(W - 1, Math.ceil(q.x + R)); x++) {
+        if (solid[y * W + x]) continue;
+        const f = { x, y };
+        if (!best || dist(f, q) < dist(best, q)) best = f;
+      }
+    return best!;
+  }
+  /** The reference: every floor tile compared. `nearestWalkable` must return exactly what this returns. */
+  nearestWalkablePlain(p: Pos): Pos {
+    const q = { x: Math.max(0, Math.min(this.W - 1, Math.round(p.x))), y: Math.max(0, Math.min(this.H - 1, Math.round(p.y))) };
+    if (this.walkable(q)) return q;
     let best = this.FLOOR[0];
     for (const f of this.FLOOR) if (dist(f, q) < dist(best, q)) best = f;
     return best;
@@ -174,8 +282,11 @@ export class Grid {
 
   /** No building, fence or closed door strictly between a and b (Bresenham). */
   lineOfSight(a: Pos, b: Pos): boolean {
-    let x = Math.round(a.x), y = Math.round(a.y);
-    const bx = Math.round(b.x), by = Math.round(b.y);
+    return this.los(Math.round(a.x), Math.round(a.y), Math.round(b.x), Math.round(b.y));
+  }
+  /** lineOfSight between whole tiles, on the tile table (no allocation). */
+  private los(x: number, y: number, bx: number, by: number): boolean {
+    const W = this.W, H = this.H, opaque = this.opaque;
     // Standing in a doorway you can see both ways.
     const ca = Math.floor(x / SCALE) + Math.floor(y / SCALE) * 1000, cb = Math.floor(bx / SCALE) + Math.floor(by / SCALE) * 1000;
     const dx = Math.abs(bx - x), dy = -Math.abs(by - y);
@@ -186,9 +297,9 @@ export class Grid {
       if (e2 >= dy) { err += dy; x += sx; }
       if (e2 <= dx) { err += dx; y += sy; }
       if (x === bx && y === by) break;
-      const c = this.cellAt({ x, y });
-      if (OPAQUE.has(c)) {
-        if (c !== 'd') return false;
+      const o = x >= 0 && y >= 0 && x < W && y < H ? opaque[y * W + x] : 1;
+      if (o) {
+        if (o === 1) return false;
         const cc = Math.floor(x / SCALE) + Math.floor(y / SCALE) * 1000;
         if (cc !== ca && cc !== cb) return false;
       }
@@ -196,19 +307,30 @@ export class Grid {
     return true;
   }
 
-  /** Tiles visible from p within VIEW (cached per tile). */
-  fov(p0: Pos): Set<number> {
-    const p = { x: Math.round(p0.x), y: Math.round(p0.y) };
-    const hit = this.fovCache.get(this.key(p));
+  /** Tiles visible from p within VIEW (cached per tile). A bitmap around p rather than a Set of thousands of keys:
+   *  same answers from `has`, a fraction of the work and memory (phones hitched each time you stepped onto a new tile). */
+  fov(p0: Pos): Fov {
+    const px = Math.round(p0.x), py = Math.round(p0.y), pk = py * this.W + px;
+    const hit = this.fovCache.get(pk);
     if (hit) return hit;
-    const out = new Set<number>();
-    for (let y = p.y - VIEW; y <= p.y + VIEW; y++)
-      for (let x = p.x - VIEW; x <= p.x + VIEW; x++) {
-        const t = { x, y };
-        if (this.inBounds(t) && (x - p.x) ** 2 + (y - p.y) ** 2 <= VIEW * VIEW && this.lineOfSight(p, t)) out.add(this.key(t));
-      }
+    const out = new Fov(this.W, px, py);
+    for (let y = py - VIEW; y <= py + VIEW; y++)
+      for (let x = px - VIEW; x <= px + VIEW; x++)
+        if (x >= 0 && y >= 0 && x < this.W && y < this.H && (x - px) ** 2 + (y - py) ** 2 <= VIEW * VIEW && this.los(px, py, x, y)) out.add(x, y);
     if (this.fovCache.size > 400) this.fovCache.clear();
-    this.fovCache.set(this.key(p), out);
+    this.fovCache.set(pk, out);
     return out;
+  }
+}
+
+/** The tiles visible from one tile: `has(key)` like the Set it replaces, with keys from Grid.key. */
+export class Fov {
+  private bits = new Uint8Array((2 * VIEW + 1) * (2 * VIEW + 1));
+  constructor(private readonly W: number, private readonly px: number, private readonly py: number) {}
+  add(x: number, y: number) { this.bits[(y - this.py + VIEW) * (2 * VIEW + 1) + (x - this.px + VIEW)] = 1; }
+  has(k: number | string): boolean {
+    if (typeof k !== 'number' || !Number.isInteger(k) || k < 0) return false;
+    const dx = (k % this.W) - this.px, dy = Math.floor(k / this.W) - this.py;
+    return dx >= -VIEW && dx <= VIEW && dy >= -VIEW && dy <= VIEW && this.bits[(dy + VIEW) * (2 * VIEW + 1) + dx + VIEW] === 1;
   }
 }

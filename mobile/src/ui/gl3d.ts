@@ -56,8 +56,10 @@ export type Running3D = { stop(): void; present(): void };
 
 /** The scene is drawn at 2 device pixels per point at most (3x phones are scaled up in the final pass): about 45% fewer pixels at 120 fps. */
 const SCENE_DPR = 2;
-/** Figure poses are redrawn at most about 60 times a second; at 120 fps every other frame reuses the sheet. */
-const FIG_EVERY_MS = 14;
+/** Figure poses are redrawn at most about 30 times a second (each redraw reads ~600 KB back from Skia: garbage the phone has to collect); positions still move every frame. */
+const FIG_EVERY_MS = 30;
+/** Sun shadow map: 2048² cost a phone GPU 19–29 ms whenever it was redrawn (walls fading, the sun moving). */
+const SHADOW_MAP = 1024;
 
 /**
  * Start the 3D world on an expo-gl context. `width` is the view's layout width: the world is drawn at the
@@ -97,7 +99,7 @@ export function startNative3D(gl: GL, width: number, env: SkiaEnv): Running3D {
   // flushEXP blocks until the GL thread has run everything queued so far: here, the previous frame.
   const beforeGL = () => { drew = true; if (inFlight) { gl.flushEXP(); inFlight = false; } };
   // No MSAA (expo-gl has no multisampled render targets) and 8-bit colour.
-  const r = new Renderer3D(canvas, { context: gl, antialias: false, ldr: true, dpr: () => dpr, maxSceneDpr: SCENE_DPR, beforeGL, figEveryMs: FIG_EVERY_MS });
+  const r = new Renderer3D(canvas, { context: gl, antialias: false, ldr: true, dpr: () => dpr, maxSceneDpr: SCENE_DPR, beforeGL, figEveryMs: FIG_EVERY_MS, shadowMap: SHADOW_MAP });
   set3D(r);
   return {
     stop() { set3D(null); try { r.r.dispose(); } catch { /* the context may already be gone */ } },
