@@ -8,7 +8,9 @@ import * as sfx from '../../../src/survival/audio';
 import { JOKER_SHORT } from '../game/game';
 import { useGame, useGameObj } from './useGame';
 import { FocusLevel, Press } from './focus';
-import { C, cta, ctaText, font, grad, mono, panel, sans } from './theme';
+import { C, T, font, grad, mono, panel, r, sans, type } from './theme';
+import { Icon, IconG, IconText, splitLead } from './Icon';
+import { Badge, Btn, CloseBtn, IconBtn, Kicker, MicroGrid, Paused, Section, SheetHead } from './kit';
 import { fadeIn, slideIn } from './anim';
 import { CityArt, mapCentre, planAt, planSize } from './CityPlan';
 
@@ -20,8 +22,8 @@ export function Toasts({ top, bottom }: { top: number; bottom: number }) {
     <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, alignItems: 'center', gap: 6, ...(t.slot === 'top' ? { top: top + 6 } : { bottom: bottom + 6 }) }}>
       {list.map((x) => (
         <Animated.View key={x.id} style={[slideIn, { maxWidth: '92%', width: 360, alignItems: 'center' }]}>
-          <View style={{ backgroundColor: 'rgba(14,18,30,.92)', borderWidth: 1, borderColor: 'rgba(255,255,255,.1)', paddingVertical: 6, paddingHorizontal: 12, borderRadius: 999, boxShadow: '0 6px 24px rgba(0,0,0,.35)', opacity: x.out ? 0 : 1, transform: [{ translateY: x.out ? -6 : 0 }], transitionProperty: ['opacity', 'transform'], transitionDuration: 400 } as never}>
-            <Text style={font(12, '500', { textAlign: 'center' })}>{x.text}</Text>
+          <View style={{ backgroundColor: T.base, borderWidth: 1, borderColor: T.line, borderLeftWidth: 2, borderLeftColor: T.cyan, paddingVertical: 7, paddingLeft: 11, paddingRight: 13, borderRadius: r.sm, boxShadow: '0 6px 24px rgba(0,0,0,.45)', opacity: x.out ? 0 : 1, transform: [{ translateY: x.out ? -6 : 0 }], transitionProperty: ['opacity', 'transform'], transitionDuration: 400 } as never}>
+            <IconText style={font(12.5, '500', { color: T.ink })} color={T.cyan} size={15}>{x.text}</IconText>
           </View>
         </Animated.View>
       ))}
@@ -32,26 +34,18 @@ export function Toasts({ top, bottom }: { top: number; bottom: number }) {
 /** A dimmed backdrop with a bottom sheet; tapping outside closes it. */
 function SheetBackdrop({ onClose, children, maxWidth }: { onClose: () => void; children: React.ReactNode; maxWidth: number }) {
   return (
-    <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(6,6,16,.72)', justifyContent: 'flex-end', alignItems: 'center', padding: 10 }, fadeIn(200)]}>
+    <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(3,5,8,.72)', justifyContent: 'flex-end', alignItems: 'center', padding: 10 }, fadeIn(200)]}>
       <Press noFocus accessibilityLabel="Close" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} onPress={onClose} />
       <FocusLevel.Provider value={2}><View style={{ width: '100%', maxWidth }}>{children}</View></FocusLevel.Provider>
     </Animated.View>
   );
 }
-const Head = ({ title, sub, right }: { title: string; sub?: string; right?: React.ReactNode }) => (
-  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 14, paddingHorizontal: 14, paddingBottom: 6 }}>
-    <View style={{ flex: 1 }}>
-      <Text style={font(18, '900')}>{title}</Text>
-      {sub ? <Text style={font(11, '700', { color: C.gold, letterSpacing: 0.5 })}>{sub}</Text> : null}
-    </View>
-    {right}
+const Head = ({ title, icon, kicker, paused, right }: { title: string; icon?: string; kicker?: string; paused?: boolean; right?: React.ReactNode }) => (
+  <View style={{ paddingTop: 14, paddingHorizontal: 14, paddingBottom: 8 }}>
+    <SheetHead title={title} icon={icon} kicker={kicker} paused={paused} right={right} />
   </View>
 );
-const RoundX = ({ onPress, label = 'Close' }: { onPress: () => void; label?: string }) => (
-  <Press accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={6} style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: '#ffffff1a', alignItems: 'center', justifyContent: 'center' }}>
-    <Text style={font(15)}>✕</Text>
-  </Press>
-);
+const RoundX = ({ onPress, label = 'Close' }: { onPress: () => void; label?: string }) => <CloseBtn onPress={onPress} label={label} />;
 
 /** Joker overlay (decision 71): pauses the game and lays out your hand; tap a card to read it, confirm to play. */
 export function Jokers({ maxWidth }: { maxWidth: number }) {
@@ -64,20 +58,20 @@ export function Jokers({ maxWidth }: { maxWidth: number }) {
     const on = j.sel?.kind === kind && j.sel.i === i, inf = JOKER_INFO[k], wait = kind === 'hand' ? j.wait[i] : 0;
     return (
       <Press key={`${kind}${i}`} accessibilityRole="button" accessibilityLabel={inf.name} accessibilityState={{ selected: on }} onPress={() => g.selectJoker(kind, i)} autoFocus={on} onFocusPad={() => g.selectJoker(kind, i)} padPress={() => { if (!wait) { g.selectJoker(kind, i); g.confirmJoker(); } }}
-        style={[{ flex: 1, alignItems: 'center', gap: 4, paddingTop: 12, paddingBottom: 10, paddingHorizontal: 6, borderRadius: 16, minHeight: 112, transitionProperty: 'transform', transitionDuration: 150 } as never,
-          on ? [grad('linear-gradient(180deg, #4a3a7a, #2e2354)'), { transform: [{ translateY: -4 }], boxShadow: 'inset 0 0 0 2px #ffcf33, 0 10px 24px #ffcf3333' }]
-            : [grad('linear-gradient(180deg, #33285a, #241c42)'), { boxShadow: 'inset 0 0 0 1.5px #a77bff55, 0 6px 14px #0006' }]]}>
-        <View style={[{ width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' }, grad('radial-gradient(circle at 35% 30%, #ffffff40, #ffffff10)')]}><Text style={{ fontSize: 22 }}>{inf.icon}</Text></View>
-        <Text style={font(11.5, '800', { textAlign: 'center', lineHeight: 13 })}>{inf.name}</Text>
-        <Text style={font(10, '400', { textAlign: 'center', color: '#cbbdf5', lineHeight: 12 })}>{JOKER_SHORT[k]}</Text>
-        {wait ? <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: 16, backgroundColor: '#0b0716cc', alignItems: 'center', justifyContent: 'center' }}><Text style={font(12, '800', { color: C.gold })}>🔋 {fmtWait(wait)}</Text></View> : null}
+        style={(st) => [{ flex: 1, alignItems: 'center', gap: 5, paddingTop: 12, paddingBottom: 10, paddingHorizontal: 6, borderRadius: r.sm, minHeight: 116, borderWidth: 1, transitionProperty: 'transform', transitionDuration: 150 } as never,
+          on ? { backgroundColor: `${T.amber}14`, borderColor: T.amber, transform: [{ translateY: -4 }], boxShadow: `0 10px 24px rgba(0,0,0,.45), 0 0 0 1px ${T.amber}33` }
+            : { backgroundColor: (st as { hovered?: boolean }).hovered ? 'rgba(255,255,255,0.09)' : T.wellHi, borderColor: (st as { hovered?: boolean }).hovered ? T.lineHi : T.line, boxShadow: 'inset 0 1px 0 rgba(255,255,255,.06), 0 6px 14px rgba(0,0,0,.35)', transform: [{ translateY: st.pressed ? 1 : 0 }] }]}>
+        <View style={{ width: 44, height: 44, borderRadius: r.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? `${T.amber}26` : `${T.amber}12`, borderWidth: 1, borderColor: `${T.amber}${on ? '99' : '44'}` }}><Icon e={inf.icon} size={22} color={T.amber} /></View>
+        <Text style={font(11.5, '800', { textAlign: 'center', lineHeight: 13.5 })}>{inf.name}</Text>
+        <Text style={font(10, '500', { textAlign: 'center', color: T.muted, lineHeight: 12.5 })}>{JOKER_SHORT[k]}</Text>
+        {wait ? <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: r.sm, backgroundColor: 'rgba(5,7,10,.82)', alignItems: 'center', justifyContent: 'center', gap: 4 }}><Icon e="battery" size={18} color={T.amber} /><Text style={type.num(12, '800')}>{fmtWait(wait)}</Text></View> : null}
       </Press>
     );
   };
   const empty = Array.from({ length: Math.max(0, j.size - j.hand.length) }, (_, i) => (
-    <View key={`e${i}`} style={{ flex: 1, alignItems: 'center', gap: 4, paddingTop: 12, paddingBottom: 10, paddingHorizontal: 6, borderRadius: 16, minHeight: 112, boxShadow: 'inset 0 0 0 1.5px #ffffff1a' }}>
-      <View style={{ width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: '#ffffff0a' }}><Text style={{ fontSize: 22, color: '#ffffff40' }}>＋</Text></View>
-      <Text style={font(10, '400', { color: C.muted, textAlign: 'center' })}>Recover a 💾 shard to draft one</Text>
+    <View key={`e${i}`} style={{ flex: 1, alignItems: 'center', gap: 5, paddingTop: 12, paddingBottom: 10, paddingHorizontal: 6, borderRadius: r.sm, minHeight: 116, borderWidth: 1, borderColor: T.line, borderStyle: 'dashed' }}>
+      <View style={{ width: 44, height: 44, borderRadius: r.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: T.well }}><Icon e="plus" size={18} color={T.faint} /></View>
+      <Text style={font(10, '500', { color: T.muted, textAlign: 'center', lineHeight: 12.5 })}>Recover a shard to draft one</Text>
     </View>
   ));
   const rows = (items: React.ReactNode[]) => {
@@ -86,39 +80,35 @@ export function Jokers({ maxWidth }: { maxWidth: number }) {
     return out.map((r, i) => <View key={i} style={{ flexDirection: 'row', gap: 8 }}>{r}{r.length < 3 ? Array.from({ length: 3 - r.length }, (_, k) => <View key={`f${k}`} style={{ flex: 1 }} />) : null}</View>);
   };
   return (
-    <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, justifyContent: 'flex-end', alignItems: 'center', padding: 10 }, grad('radial-gradient(120% 70% at 50% 100%, rgba(60,30,120,.55), rgba(4,6,14,.75))'), fadeIn(200)]}>
+    <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, justifyContent: 'flex-end', alignItems: 'center', padding: 10 }, grad('radial-gradient(120% 70% at 50% 100%, rgba(255,200,71,.10), rgba(3,5,8,.82) 70%)'), fadeIn(200)]}>
       <Press noFocus accessibilityLabel="Close jokers" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} onPress={() => g.closeJokers()} />
       <FocusLevel.Provider value={2}>
-      <View style={[panel, { width: '100%', maxWidth, padding: 14, gap: 10 }]}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <View><Text style={font(18, '900')}>🃏 Jokers</Text><Text style={font(11, '700', { color: C.gold, letterSpacing: 0.5 })}>⏸ Game paused</Text></View>
-          <RoundX onPress={() => g.closeJokers()} />
-        </View>
+      <View style={[panel, { width: '100%', maxWidth, padding: 14, gap: 10, overflow: 'hidden' }]}>
+        <MicroGrid opacity={0.35} />
+        <SheetHead title="Jokers" icon="joker" kicker="Crew tricks" paused right={<RoundX onPress={() => g.closeJokers()} />} />
         {j.draft ? <><H4>New joker: pick one</H4>{rows(j.draft.map((k, i) => card(k, 'draft', i)))}</> : null}
-        <H4>Your hand · {j.hand.length}/{j.size}</H4>
+        <H4>{`Your hand · ${j.hand.length}/${j.size}`}</H4>
         {rows([...j.hand.map((k, i) => card(k, 'hand', i)), ...empty])}
         {info && sel ? (
           <>
-            <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center', backgroundColor: '#ffffff0d', borderRadius: 14, paddingVertical: 10, paddingHorizontal: 12 }}>
-              <Text style={{ fontSize: 30 }}>{info.icon}</Text>
-              <View style={{ flex: 1 }}><Text style={font(14, '700')}>{info.name}</Text><Text style={font(12.5, '400', { color: '#dcd3f7', marginTop: 3, lineHeight: 17 })}>{info.text} {j.burner ? 'Recharges 6h after you play it.' : 'One use.'}</Text></View>
+            <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center', backgroundColor: T.well, borderWidth: 1, borderColor: T.edge, borderRadius: r.sm, paddingVertical: 11, paddingHorizontal: 12 }}>
+              <Icon e={info.icon} size={28} color={T.amber} />
+              <View style={{ flex: 1 }}><Text style={type.label(14)}>{info.name}</Text><Text style={[type.body(12.5), { marginTop: 3 }]}>{info.text} <Text style={{ color: T.muted }}>{j.burner ? 'Recharges 6h after you play it.' : 'One use.'}</Text></Text></View>
             </View>
             {j.sel!.kind === 'hand' && j.wait[j.sel!.i] ? (
-              <View style={[cta, { backgroundImage: 'none', backgroundColor: '#2a3148', boxShadow: 'none' } as never]}><Text style={[ctaText, { color: '#8792b0' }]}>Recharging · ready in {fmtWait(j.wait[j.sel!.i])}</Text></View>
+              <Btn tier="primary" size="lg" disabled onPress={() => {}}>{`Recharging · ready in ${fmtWait(j.wait[j.sel!.i])}`}</Btn>
             ) : (
-            <Press accessibilityRole="button" onPress={() => g.confirmJoker()} style={({ pressed }) => [cta, grad('linear-gradient(180deg, #ffd85a, #f0a500)'), { boxShadow: '0 8px 24px #ffbf2e55' }, pressed && { transform: [{ translateY: 1 }] }]}>
-              <Text style={[ctaText, { color: '#3a2400' }]}>{j.sel!.kind === 'draft' ? `Take ${info.name}` : `Play ${info.name}`}</Text>
-            </Press>
+              <Btn tier="primary" size="lg" onPress={() => g.confirmJoker()}>{j.sel!.kind === 'draft' ? `Take ${info.name}` : `Play ${info.name}`}</Btn>
             )}
           </>
-        ) : <Text style={font(12, '400', { color: C.muted, textAlign: 'center' })}>Tap a card to read what it does.</Text>}
+        ) : <Text style={[type.meta(12), { textAlign: 'center' }]}>Tap a card to read what it does.</Text>}
       </View>
       </FocusLevel.Provider>
     </Animated.View>
   );
 }
 const fmtWait = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` : `${m}m`);
-const H4 = ({ children }: { children: React.ReactNode }) => <Text style={font(10.5, '800', { letterSpacing: 1.2, textTransform: 'uppercase', color: C.muted, marginTop: 4 })}>{children}</Text>;
+const H4 = ({ children }: { children: string }) => <Section>{children}</Section>;
 
 /** The event log; music and sound toggles live here during a run (decision 89). */
 export function Log({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: number }) {
@@ -128,31 +118,25 @@ export function Log({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: numb
   return (
     <SheetBackdrop onClose={() => g.closeLog()} maxWidth={maxWidth}>
       <View style={[panel, { maxHeight: maxHeight * 0.72, overflow: 'hidden' }]}>
-        <Head title="📜 What happened" sub="⏸ Game paused" right={
+        <Head title="What happened" icon="log" kicker="Event log" paused right={
           <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
-            <SndBtn label={l.mus ? 'Music on' : 'Music off'} on={l.mus} onPress={() => g.toggleMusic()}>{l.mus ? '🎵' : '🎵̸'}</SndBtn>
-            <SndBtn label={l.snd ? 'Sound on' : 'Sound off'} on onPress={() => g.toggleSound()}>{l.snd ? '🔊' : '🔇'}</SndBtn>
-            <SndBtn label="Settings" on onPress={() => { g.closeLog(); g.openSettings(); }}>⚙️</SndBtn>
+            <IconBtn icon="music" label={l.mus ? 'Music on' : 'Music off'} on={l.mus} onPress={() => g.toggleMusic()} size={34} />
+            <IconBtn icon={l.snd ? 'sound' : 'mute'} label={l.snd ? 'Sound on' : 'Sound off'} on={l.snd} onPress={() => g.toggleSound()} size={34} />
+            <IconBtn icon="gear" label="Settings" onPress={() => { g.closeLog(); g.openSettings(); }} size={34} />
             <RoundX onPress={() => g.closeLog()} />
           </View>} />
         <ScrollView style={{ paddingHorizontal: 14 }} contentContainerStyle={{ paddingTop: 4, paddingBottom: 14 }}>
           {l.rows.length ? l.rows.map((r, i) => (
-            <View key={i} style={{ flexDirection: 'row', gap: 10, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#ffffff0d' }}>
-              <Text style={font(11, '700', { color: '#9d8fd0', fontFamily: mono, paddingTop: 1 })}>{r.time}</Text>
-              <Text style={font(12.5, '400', { color: '#e4def8', flex: 1 })}>{r.text}</Text>
+            <View key={i} style={{ flexDirection: 'row', gap: 10, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: T.edge, alignItems: 'flex-start' }}>
+              <Text style={[type.tele(10.5, T.cyan), { paddingTop: 2, letterSpacing: 0.5 }]}>{r.time}</Text>
+              <View style={{ flex: 1 }}><IconText style={type.body(12.5)} color={T.ink2} size={15}>{r.text}</IconText></View>
             </View>
-          )) : <Text style={font(12.5, '400', { color: '#e4def8', paddingVertical: 8 })}>Nothing yet.</Text>}
+          )) : <Text style={[type.meta(12.5), { paddingVertical: 8 }]}>Nothing yet.</Text>}
         </ScrollView>
       </View>
     </SheetBackdrop>
   );
 }
-const SndBtn = ({ children, onPress, on, label }: { children: string; onPress: () => void; on: boolean; label: string }) => (
-  <Press accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: 'rgba(255,255,255,.08)', alignItems: 'center', justifyContent: 'center', opacity: on ? 1 : 0.45 }}>
-    <Text style={{ fontSize: 16 }}>{children}</Text>
-  </Press>
-);
-
 /** The city map: roads, metro, rumoured clues, the exit; during a trip a dot glides along the road. */
 export function CityMap({ maxWidth }: { maxWidth: number }) {
   const g = useGameObj();
@@ -172,12 +156,13 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
   const metro = metroIds.map((id, i) => `${i ? 'L' : 'M'}${station(id).x},${station(id).y}`).join(' ');
   const tr = m.tr;
   const dot = tr ? { x: P(tr.from).x + (P(tr.to).x - P(tr.from).x) * tr.f, y: P(tr.from).y + (P(tr.to).y - P(tr.from).y) * tr.f } : null;
-  const title = tr ? `${{ walk: '🚶 Walking', lift: '🚗 Riding', subway: '🚇 Riding the metro', van: '🚚 Hiding in a van' }[tr.mode]} to ${CITY[tr.to].name}` : '🗺️ City map';
+  const title = tr ? `${{ walk: 'Walking', lift: 'Riding', subway: 'Riding the metro', van: 'Hiding in a van' }[tr.mode]} to ${CITY[tr.to].name}` : 'City map';
+  const titleIcon = tr ? { walk: 'walk', lift: 'car', subway: 'metro', van: 'van' }[tr.mode] : 'map';
   return (
     <SheetBackdrop onClose={() => g.closeMap()} maxWidth={maxWidth}>
       <View style={[panel, { overflow: 'hidden' }]}>
-        <Head title={title} sub={tr ? undefined : '⏸ Game paused'} right={tr ? <Text style={font(11, '700', { color: C.gold })}>Arriving in {tr.eta} min</Text> : <RoundX onPress={() => g.closeMap()} />} />
-        <View style={[{ marginHorizontal: 6, borderRadius: 16, overflow: 'hidden' }, grad('radial-gradient(90% 80% at 50% 40%, #241d40, #160f2a)')]}>
+        <Head title={title} icon={titleIcon} kicker={tr ? 'In transit' : 'Surveillance grid'} paused={!tr} right={tr ? <Badge tone="cyan" icon="hourglass">{`${tr.eta} min`}</Badge> : <RoundX onPress={() => g.closeMap()} />} />
+        <View style={[{ marginHorizontal: 8, borderRadius: r.sm, overflow: 'hidden', borderWidth: 1, borderColor: T.line }, grad('radial-gradient(90% 80% at 50% 40%, #18202b, #0c1016)')]}>
           <Svg viewBox={`0 0 ${W} ${H}`} width="100%" style={{ aspectRatio: W / H }}>
             <CityArt W={W} H={H} here={tr ? -1 : m.d} metro={metro} />
             {m.nodes.map((c) => {
@@ -186,12 +171,12 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
                 <G key={c.id} transform={`translate(${p.x},${p.y})`}>
                   <G transform={`translate(0,${planSize(c.id).h / 2 + 11})`}>
                     <Rect x={-50} y={-10} width={100} height={22} rx={11} fill="#000" opacity={0.3} />
-                    <Rect x={-50} y={-12} width={100} height={22} rx={11} fill="#2c2350" stroke={here ? C.green : '#a77bff88'} strokeWidth={here ? 2 : 1} />
-                    <SvgText fontFamily={sans} x={-38} y={4} fontSize={12} textAnchor="middle">{c.icon}</SvgText>
-                    <SvgText fontFamily={sans} x={6} y={3.5} fontSize={11.5} fontWeight="800" fill="#f1ecff" textAnchor="middle">{c.name}</SvgText>
+                    <Rect x={-50} y={-12} width={100} height={22} rx={4} fill="#10151c" stroke={here ? T.mint : 'rgba(196,216,240,0.3)'} strokeWidth={here ? 1.6 : 1} />
+                    <IconG e={c.icon} x={-38} y={-1} size={13} color={here ? T.mint : T.cyan} />
+                    <SvgText fontFamily={sans} x={6} y={3.5} fontSize={11.5} fontWeight="800" fill={T.ink} textAnchor="middle">{c.name}</SvgText>
                   </G>
-                  {c.rum ? <G transform={`translate(${planSize(c.id).w / 2 - 2},${-planSize(c.id).h / 2 + 2})`}><Circle r={12} fill="#2ee6ff" stroke="#1c1630" strokeWidth={2} /><SvgText fontFamily={sans} y={4.5} fontSize={12} textAnchor="middle">💾</SvgText></G> : null}
-                  {c.exit ? <G transform={`translate(${-planSize(c.id).w / 2 + 2},${-planSize(c.id).h / 2 + 2})`}><Circle r={12} fill={C.green} stroke="#1c1630" strokeWidth={2} /><SvgText fontFamily={sans} y={4.5} fontSize={12} textAnchor="middle">🚪</SvgText></G> : null}
+                  {c.rum ? <G transform={`translate(${planSize(c.id).w / 2 - 2},${-planSize(c.id).h / 2 + 2})`}><Circle r={12} fill={T.cyan} stroke="#0c1016" strokeWidth={2} /><IconG e="shard" x={0} y={0} size={14} color="#05070a" weight={2.2} /></G> : null}
+                  {c.exit ? <G transform={`translate(${-planSize(c.id).w / 2 + 2},${-planSize(c.id).h / 2 + 2})`}><Circle r={12} fill={T.mint} stroke="#0c1016" strokeWidth={2} /><IconG e="door" x={0} y={0} size={14} color="#05070a" weight={2.2} /></G> : null}
                   {here ? <MapDot cx={(m.you.x - 0.5) * planSize(c.id).w} cy={(m.you.y - 0.5) * planSize(c.id).h} r={6} /> : null}
                 </G>
               );
@@ -200,10 +185,12 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
           </Svg>
         </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 4, paddingTop: 10, paddingHorizontal: 14, paddingBottom: 14 }}>
-          <Legend swatch="#3a3263">Road: walk {TRAVEL_MIN.walk} min</Legend>
-          <Legend swatch="#6f8cff" dashed>Metro: fare-dodge {TRAVEL_MIN.subway} min</Legend>
-          <Text style={font(11, '400', { color: '#b8acdf' })}>🚗 Ask locals for a lift · 🚚 vans go anywhere</Text>
-          <Text style={font(11, '400', { color: '#b8acdf' })}>💾 shard signal · 🚪 backdoor</Text>
+          <Legend swatch="#3a4250">Road: walk {TRAVEL_MIN.walk} min</Legend>
+          <Legend swatch={T.cyan} dashed>Metro: fare-dodge {TRAVEL_MIN.subway} min</Legend>
+          <LegendIcon icon="car">Ask locals for a lift</LegendIcon>
+          <LegendIcon icon="van">Vans go anywhere</LegendIcon>
+          <LegendIcon icon="shard" color={T.cyan}>Shard signal</LegendIcon>
+          <LegendIcon icon="door" color={T.mint}>Backdoor</LegendIcon>
         </View>
       </View>
     </SheetBackdrop>
@@ -213,8 +200,8 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
 function MapDot({ cx, cy, r }: { cx: number; cy: number; r: number }) {
   return (
     <G>
-      <Circle cx={cx} cy={cy} r={r + 3} fill="none" stroke="#ff3ad6" strokeOpacity={0.35} strokeWidth={3} />
-      <Circle cx={cx} cy={cy} r={r} fill="#ff3ad6" stroke="#fff" strokeWidth={3} />
+      <Circle cx={cx} cy={cy} r={r + 4} fill="none" stroke={T.amber} strokeOpacity={0.4} strokeWidth={2} />
+      <Circle cx={cx} cy={cy} r={r} fill={T.amber} stroke="#05070a" strokeWidth={2.5} />
     </G>
   );
 }
@@ -222,8 +209,11 @@ const Legend = ({ swatch, dashed, children }: { swatch: string; dashed?: boolean
   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
     {dashed ? <View style={{ flexDirection: 'row', gap: 4 }}>{[0, 1].map((i) => <View key={i} style={{ width: 3, height: 5, borderRadius: 2, backgroundColor: swatch }} />)}</View>
       : <View style={{ width: 16, height: 5, borderRadius: 3, backgroundColor: swatch }} />}
-    <Text style={font(11, '400', { color: '#b8acdf' })}>{children}</Text>
+    <Text style={type.meta(11)}>{children}</Text>
   </View>
+);
+const LegendIcon = ({ icon, color = T.ink2, children }: { icon: string; color?: string; children: string }) => (
+  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}><Icon e={icon} size={13} color={color} /><Text style={type.meta(11)}>{children}</Text></View>
 );
 
 /** The 📡 overview card: who's out there, then Continue to fly back in and resume (decision 91). */
@@ -252,15 +242,26 @@ export function Overview({ maxWidth, bottom }: { maxWidth: number; bottom: numbe
     <Animated.View style={[{ position: 'absolute', left: 0, right: 0, bottom: bottom + 10, alignItems: 'center', paddingHorizontal: 10 }, slideIn]}
       onLayout={(e) => { g.overviewCard = e.nativeEvent.layout.height + bottom + 20; }}>
       <View style={[panel, { width: '100%', maxWidth, padding: 14, gap: 10 }]}>
-        <View>
-          <Text style={font(11, '800', { color: C.gold, letterSpacing: 0.5 })}>{o.kicker}</Text>
-          <Text style={font(20, '900')}>{o.title}</Text>
-          <Text style={font(12, '500', { color: C.muted })}>{o.sub}</Text>
+        <View style={{ gap: 6 }}>
+          <OverviewKicker text={o.kicker} />
+          <IconText style={type.title(19)} color={T.cyan} size={20}>{o.title}</IconText>
+          <Text style={type.meta(12)}>{o.sub}</Text>
         </View>
-        <Press accessibilityRole="button" accessibilityLabel="Continue" onPress={() => g.endOverview()} autoFocus level={2} style={[cta, { minHeight: 52 }]}>
-          <Text style={ctaText}>Continue ▶</Text>
-        </Press>
+        <Btn tier="primary" size="lg" icon="play" onPress={() => g.endOverview()} autoFocus level={2} accessibilityLabel="Continue">Continue</Btn>
       </View>
     </Animated.View>
+  );
+}
+
+/** "📡 RADIOS TAPPED · GAME PAUSED" → icon, the words, and the paused badge on its own. */
+function OverviewKicker({ text }: { text: string }) {
+  const { icon, text: rest } = splitLead(text);
+  const paused = / · GAME PAUSED$/.test(rest);
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+      {icon ? <Icon e={icon} size={14} color={T.cyan} /> : null}
+      <Kicker>{rest.replace(/ · GAME PAUSED$/, '')}</Kicker>
+      {paused ? <Paused /> : null}
+    </View>
   );
 }

@@ -1,0 +1,198 @@
+// UI primitives (UI pass): buttons in three tiers, icon buttons, badges, kickers, need meters, corner
+// brackets and the micro-grid texture. Screens compose these instead of styling boxes one by one.
+import { useState } from 'react';
+import { Platform, PressableStateCallbackType, StyleProp, Text, TextStyle, View, ViewStyle } from 'react-native';
+import Animated from 'react-native-reanimated';
+import Svg, { Defs, LinearGradient, Path, Pattern, Polygon, Rect, Stop } from 'react-native-svg';
+import { Press } from './focus';
+import { Icon, splitLead } from './Icon';
+import { T, TOUCH, font, frost, grad, needTone, r, shadow, type } from './theme';
+
+type St = PressableStateCallbackType & { hovered?: boolean };
+const WEB = Platform.OS === 'web';
+/** Snappy ease-out on hover and press (browsers; native presses snap). */
+const EASE: ViewStyle = WEB ? ({ transitionProperty: 'transform, background-color, border-color, box-shadow, opacity', transitionDuration: '140ms', transitionTimingFunction: 'cubic-bezier(.2,.8,.2,1)' } as ViewStyle) : {};
+const CURSOR: ViewStyle = WEB ? ({ cursor: 'pointer' } as ViewStyle) : {};
+
+export type Tier = 'primary' | 'secondary' | 'ghost' | 'danger';
+type BtnProps = {
+  children?: React.ReactNode; label?: string; icon?: string; tier?: Tier; onPress: () => void; disabled?: boolean; autoFocus?: boolean; level?: number;
+  size?: 'lg' | 'md' | 'sm'; style?: StyleProp<ViewStyle>; textStyle?: TextStyle; accessibilityLabel?: string; padPress?: () => void; onFocusPad?: () => void; hitSlop?: number; stretch?: boolean;
+};
+
+/**
+ * One button, four tiers. Primary: amber, chamfered corners, the one thing to do. Secondary: frosted and
+ * hairlined. Ghost: quiet until hovered. Danger: coral outline. All lift on hover, travel down on press,
+ * go flat when disabled, and take the gold focus ring from a controller or keyboard.
+ */
+export function Btn({ children, label, icon, tier = 'secondary', onPress, disabled, autoFocus, level, size = 'md', style, textStyle, accessibilityLabel, padPress, onFocusPad, hitSlop, stretch }: BtnProps) {
+  const [box, setBox] = useState<{ w: number; h: number } | null>(null);
+  const h = size === 'lg' ? 56 : size === 'md' ? TOUCH : 36;
+  const fs = size === 'lg' ? 16 : size === 'md' ? 13.5 : 12;
+  const primary = tier === 'primary';
+  const ink = disabled ? T.faint : primary ? T.amberInk : tier === 'danger' ? T.coral : tier === 'ghost' ? T.ink2 : T.ink;
+  const text = label ?? (typeof children === 'string' ? children : null);
+  const base: ViewStyle = {
+    minHeight: h, paddingHorizontal: size === 'sm' ? 12 : 18, borderRadius: primary ? 0 : r.sm, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    ...(stretch ? { alignSelf: 'stretch' } : null), ...EASE, ...CURSOR,
+  };
+  const look = (s: St): StyleProp<ViewStyle> => {
+    const hov = !!s.hovered && !disabled, down = s.pressed && !disabled;
+    const move: ViewStyle = { transform: [{ translateY: down ? 1.5 : hov ? -1.5 : 0 }] };
+    if (disabled) return [base, { backgroundColor: T.well, borderWidth: 1, borderColor: T.edge, borderRadius: r.sm, opacity: 0.6 }];
+    if (primary) return [base, move, box ? null : { backgroundColor: T.amber, borderRadius: r.sm }];
+    if (tier === 'ghost') return [base, move, { backgroundColor: hov || down ? T.well : 'transparent' }];
+    if (tier === 'danger') return [base, move, { borderWidth: 1, borderColor: hov ? T.coral : `${T.coral}66`, backgroundColor: down ? `${T.coral}22` : hov ? `${T.coral}14` : 'transparent' }];
+    return [base, move, frost, { backgroundColor: down ? T.well : hov ? 'rgba(255,255,255,0.1)' : T.wellHi, borderWidth: 1, borderColor: hov ? `${T.cyan}66` : T.lineHi, boxShadow: down ? 'inset 0 1px 2px rgba(0,0,0,0.4)' : shadow.card }];
+  };
+  return (
+    <Press accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? text ?? undefined} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress}
+      autoFocus={autoFocus} level={level} padPress={padPress} onFocusPad={onFocusPad} hitSlop={hitSlop} style={(s) => [look(s as St), style]}
+      onLayout={primary ? (e) => { const { width: w, height: hh } = e.nativeEvent.layout; if (!box || Math.abs(box.w - w) > 0.5 || Math.abs(box.h - hh) > 0.5) setBox({ w, h: hh }); } : undefined}>
+      {(s) => (
+        <>
+          {primary && box && !disabled ? <Chamfer w={box.w} h={box.h} lit={!!(s as St).hovered} down={s.pressed} /> : null}
+          {icon ? <Icon e={icon} size={Math.round(fs * 1.3)} color={ink} /> : null}
+          {text !== null ? <Text numberOfLines={1} style={[font(fs, primary ? '900' : '700', { color: ink, letterSpacing: primary ? 1.4 : 0.2, textTransform: primary ? 'uppercase' : 'none' }), textStyle]}>{text}</Text> : children}
+        </>
+      )}
+    </Press>
+  );
+}
+
+/** The primary button's body: a chamfered plate with a hard top highlight and a darker lower lip. */
+function Chamfer({ w, h, lit, down }: { w: number; h: number; lit: boolean; down: boolean }) {
+  const c = Math.min(12, h * 0.28);
+  const pts = `${c},0 ${w},0 ${w},${h - c} ${w - c},${h} 0,${h} 0,${c}`;
+  return (
+    <Svg pointerEvents="none" width={w} height={h} style={{ position: 'absolute', left: 0, top: 0 }}>
+      <Defs>
+        <LinearGradient id="cta" x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor={lit ? '#ffe08a' : '#ffd66e'} />
+          <Stop offset="0.5" stopColor={lit ? '#ffd15a' : T.amber} />
+          <Stop offset="1" stopColor={down ? '#c98a0e' : T.amberDeep} />
+        </LinearGradient>
+      </Defs>
+      <Polygon points={pts} fill="url(#cta)" />
+      <Path d={`M${c + 1},1.2 H${w - 1}`} stroke="#fff" strokeOpacity={down ? 0.2 : 0.6} strokeWidth={1.2} />
+      <Path d={`M${w - 6},${h - c + 2} L${w - c + 2},${h - 6}`} stroke={T.amberInk} strokeOpacity={0.35} strokeWidth={1.5} />
+    </Svg>
+  );
+}
+
+/** A square icon button (dock tools, close, sound toggles). `on`: the active/selected state in cyan. */
+export function IconBtn({ icon, label, onPress, size = TOUCH, on, dim, badge, glyph = 0.46, noFocus, style }: { icon: string; label: string; onPress: () => void; size?: number; on?: boolean; dim?: boolean; badge?: number | string | null; glyph?: number; noFocus?: boolean; style?: StyleProp<ViewStyle> }) {
+  return (
+    <Press accessibilityRole="button" accessibilityLabel={label} accessibilityState={on !== undefined ? { selected: on } : undefined} onPress={onPress} hitSlop={4} noFocus={noFocus}
+      style={(s) => {
+        const hov = !!(s as St).hovered;
+        return [{ width: size, height: size, borderRadius: r.sm, alignItems: 'center', justifyContent: 'center', borderWidth: 1, ...EASE, ...CURSOR },
+          on ? { backgroundColor: `${T.cyan}1f`, borderColor: `${T.cyan}77` } : { backgroundColor: hov ? 'rgba(255,255,255,0.1)' : T.wellHi, borderColor: hov ? T.lineHi : T.line },
+          { boxShadow: s.pressed ? 'inset 0 1px 2px rgba(0,0,0,0.45)' : 'inset 0 1px 0 rgba(255,255,255,0.06)', transform: [{ translateY: s.pressed ? 1 : hov ? -1 : 0 }], opacity: dim ? 0.5 : 1 }, style];
+      }}>
+      <Icon e={icon} size={Math.round(size * glyph)} color={on ? T.cyan : T.ink} />
+      {badge ? (
+        <View style={{ position: 'absolute', top: -5, right: -5, minWidth: 17, height: 17, borderRadius: 9, backgroundColor: T.coral, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4, borderWidth: 1.5, borderColor: T.bg }}>
+          <Text style={type.num(9.5, '900')}>{badge}</Text>
+        </View>
+      ) : null}
+    </Press>
+  );
+}
+export const CloseBtn = ({ onPress, label = 'Close', size = 34 }: { onPress: () => void; label?: string; size?: number }) => (
+  <IconBtn icon="close" label={label} onPress={onPress} size={size} glyph={0.44} />
+);
+
+export type Tone = 'neutral' | 'mint' | 'amber' | 'coral' | 'cyan';
+const TONE: Record<Tone, string> = { neutral: T.ink2, mint: T.mint, amber: T.amber, coral: T.coral, cyan: T.cyan };
+/** A rounded status badge: the life-sim half of the language. */
+export function Badge({ children, tone = 'neutral', icon, solid, style }: { children?: React.ReactNode; tone?: Tone; icon?: string; solid?: boolean; style?: StyleProp<ViewStyle> }) {
+  const c = TONE[tone];
+  const split = typeof children === 'string' ? splitLead(children) : null;
+  const lead = icon ?? split?.icon ?? null, words = split ? split.text : children;
+  return (
+    <View style={[{ flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start', paddingVertical: 4, paddingHorizontal: 9, borderRadius: r.pill, borderWidth: 1 },
+      solid ? { backgroundColor: c, borderColor: c } : { backgroundColor: tone === 'neutral' ? T.wellHi : `${c}1c`, borderColor: tone === 'neutral' ? T.line : `${c}55` }, style]}>
+      {lead ? <Icon e={lead} size={12} color={solid ? T.bg : c} weight={2.2} /> : null}
+      {typeof children === 'string' ? <Text style={font(11, '800', { color: solid ? T.bg : tone === 'neutral' ? T.ink : c, letterSpacing: 0.2 })}>{words}</Text> : children}
+    </View>
+  );
+}
+/** "⏸ Game paused", the same everywhere. */
+export const Paused = () => <Badge tone="amber" icon="pause">Game paused</Badge>;
+
+/** A telemetry kicker: a short accent bar and mono caps. */
+export function Kicker({ children, color = T.cyan, style }: { children: React.ReactNode; color?: string; style?: StyleProp<ViewStyle> }) {
+  return (
+    <View style={[{ flexDirection: 'row', alignItems: 'center', gap: 7 }, style]}>
+      <View style={{ width: 10, height: 2, backgroundColor: color }} />
+      <Text numberOfLines={1} style={[type.tele(10.5, color), { flexShrink: 1 }]}>{children}</Text>
+    </View>
+  );
+}
+/** A section label inside a sheet: mono caps with a hairline running out to the right. */
+export function Section({ children, right }: { children: string; right?: React.ReactNode }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 }}>
+      <Text style={type.tele(10, T.muted)}>{children}</Text>
+      <View style={{ flex: 1, height: 1, backgroundColor: T.line }} />
+      {right}
+    </View>
+  );
+}
+
+/** Precision corner brackets around a box (absolutely placed; put inside the box). */
+export function Brackets({ color = T.lineHi, len = 8, inset = -1, weight = 1.5 }: { color?: string; len?: number; inset?: number; weight?: number }) {
+  const s = (pos: ViewStyle, bw: ViewStyle): ViewStyle => ({ position: 'absolute', width: len, height: len, borderColor: color, ...pos, ...bw });
+  return (
+    <>
+      <View pointerEvents="none" style={s({ left: inset, top: inset }, { borderLeftWidth: weight, borderTopWidth: weight })} />
+      <View pointerEvents="none" style={s({ right: inset, top: inset }, { borderRightWidth: weight, borderTopWidth: weight })} />
+      <View pointerEvents="none" style={s({ left: inset, bottom: inset }, { borderLeftWidth: weight, borderBottomWidth: weight })} />
+      <View pointerEvents="none" style={s({ right: inset, bottom: inset }, { borderRightWidth: weight, borderBottomWidth: weight })} />
+    </>
+  );
+}
+
+/** A need meter: urgency colour, quarter ticks, eased width; empty shows the collapse timer instead. */
+export function Meter({ value, empty, timer, height = 8 }: { value: number; empty?: boolean; timer?: string; height?: number }) {
+  const tone = empty ? T.coral : needTone(value);
+  return (
+    <View style={{ flex: 1, height, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.08)', overflow: 'hidden', boxShadow: 'inset 0 1px 2px rgba(0,0,0,0.5)' }}>
+      <Animated.View style={[{ height: '100%', width: `${empty ? 100 : value}%`, backgroundColor: tone, transitionProperty: ['width', 'backgroundColor'], transitionDuration: 450 }, grad(`linear-gradient(180deg, ${tone}, ${tone}cc)`)]} />
+      {[25, 50, 75].map((k) => <View key={k} pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: `${k}%`, width: 1, backgroundColor: 'rgba(5,7,10,0.55)' }} />)}
+      {empty && timer ? <Text style={[type.num(8.5, '900'), { position: 'absolute', right: 4, top: -1.5, textShadowColor: '#000', textShadowRadius: 2 }]} numberOfLines={1}>{timer}</Text> : null}
+    </View>
+  );
+}
+
+/** A fine plus-mark grid: the texture under covers and sheets, barely there. */
+export function MicroGrid({ opacity = 0.5, step = 22, color = T.lineHi }: { opacity?: number; step?: number; color?: string }) {
+  return (
+    <Svg pointerEvents="none" width="100%" height="100%" style={{ position: 'absolute', left: 0, top: 0, opacity }}>
+      <Defs>
+        <Pattern id="ugrid" width={step} height={step} patternUnits="userSpaceOnUse">
+          <Path d={`M${step / 2 - 2} ${step / 2}h4M${step / 2} ${step / 2 - 2}v4`} stroke={color} strokeWidth={0.8} />
+        </Pattern>
+      </Defs>
+      <Rect width="100%" height="100%" fill="url(#ugrid)" />
+    </Svg>
+  );
+}
+
+/** Sheet header: kicker line, title, an optional right-hand cluster. */
+export function SheetHead({ title, icon, kicker, right, paused }: { title: string; icon?: string; kicker?: string; right?: React.ReactNode; paused?: boolean }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+      <View style={{ flex: 1, gap: 5, minWidth: 0 }}>
+        {kicker ? <Kicker>{kicker}</Kicker> : null}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          {icon ? <Icon e={icon} size={20} color={T.cyan} /> : null}
+          <Text numberOfLines={1} style={[type.title(19), { flexShrink: 1 }]}>{title}</Text>
+        </View>
+        {paused ? <Paused /> : null}
+      </View>
+      {right}
+    </View>
+  );
+}
