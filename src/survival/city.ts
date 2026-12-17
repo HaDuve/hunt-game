@@ -390,12 +390,13 @@ export function buildCity(keys: DistrictKey[], mirror = false, layout?: CityLayo
     }
     const sig = `${key}|${Object.keys(gates).sort().join('')}`;
     let built = grids.get(sig);
-    if (!built) { const l = layout_(def, gates); built = { grid: new Grid(l.rows), looks: l.looks }; grids.set(sig, built); }
+    if (!built) { const l = layout_(def, gates); built = { grid: new Grid(l.rows, def.lamps), looks: l.looks }; grids.set(sig, built); }
     const { grid, looks } = built;
-    const streets = grid.spots('.');
+    // Spots people are put down on directly: on a tile they can stand on, beside a tree or a lamp post standing there.
+    const streets = grid.spots('.').map((p) => grid.nearestWalkable(p));
     CITY.push({
       ...def, id, gates, grid, looks, streets, map, cell,
-      patrol: [...streets, ...grid.spots('P')],
+      patrol: [...streets, ...grid.spots('P').map((p) => grid.nearestWalkable(p))],
       hasSubway: grid.cells('S').length > 0,
       hasVans: grid.cells('V').length > 0,
     });

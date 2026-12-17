@@ -11,6 +11,7 @@
 //   d door / garden gate (blocks sight; you walk through)   i indoor floor (walls keep eyes out)
 //   T phone booth   N notice board   K clothes donation bin
 //   indoor rooms (walls keep eyes out): i corner shop, c café, l laundromat, y library, z night shelter
+import { cellFootprint } from './props';
 export const SCALE = 8;
 export type Pos = { x: number; y: number };
 export type Cell = '#' | '.' | 'P' | 'F' | 'B' | 'b' | 'H' | 'C' | 'O' | 'W' | 'S' | 'V' | 'G' | 'f' | 'd' | 'i' | 'T' | 'N' | 'K' | 'c' | 'l' | 'y' | 'z';
@@ -56,9 +57,11 @@ export function openSides(rows: string[], x: number, y: number): number {
   const r = doorRoom(rows, x, y);
   return r ? bit(r) | bit([-r[0], -r[1]]) : 15;
 }
-/** Cells you can't walk through. */
+/** Cells you can't walk through or land in: buildings, and fences (you hop them). */
 export const SOLID = new Set<Cell>(['#', 'f']);
-/** Cells that block sight (doors only when you're not standing in them). */
+/** Cells solid wall to wall. A fence is only solid along its drawn run (props.ts), so the rest of its cell is ground. */
+const FILLED = new Set<Cell>(['#']);
+/** Cells that block sight (doors only when you're not standing in them; fences only along their run, see Grid). */
 export const OPAQUE = new Set<Cell>(['#', 'f', 'd']);
 
 export const centre = (c: Pos): Pos => ({ x: c.x * SCALE + SCALE / 2, y: c.y * SCALE + SCALE / 2 });
@@ -72,6 +75,8 @@ const DIRS8 = [
   { x: 0, y: -1, c: 10 }, { x: 1, y: 0, c: 10 }, { x: 0, y: 1, c: 10 }, { x: -1, y: 0, c: 10 },
   { x: 1, y: -1, c: 14 }, { x: 1, y: 1, c: 14 }, { x: -1, y: 1, c: 14 }, { x: -1, y: -1, c: 14 },
 ];
+/** DIRS8 as flat tables for the hot loop. */
+const DX = DIRS8.map((d) => d.x), DK = DIRS8.map((d) => d.y), DC = DIRS8.map((d) => d.c);
 /** How far one step between neighbouring tiles goes: 1 straight, √2 diagonal. */
 export const stepLength = (a: Pos, b: Pos) => (a.x !== b.x && a.y !== b.y ? Math.SQRT2 : 1);
 
@@ -79,33 +84,41 @@ export const stepLength = (a: Pos, b: Pos) => (a.x !== b.x && a.y !== b.y ? Math
  *  Allocation-free (playtest feedback: path searches made garbage-collection hitches on phones): `pop` leaves the
  *  popped entry in `topK`/`topP`, and `clear` reuses the storage for the next search. */
 class Heap {
-  private k: number[] = [];
-  private p: number[] = [];
+  private k = new Float64Array(1024);
+  private p = new Float64Array(1024);
   private n = 0;
   topK = 0;
   topP = 0;
   get size() { return this.n; }
   clear() { this.n = 0; }
-  private less(i: number, j: number) { return this.p[i] < this.p[j] || (this.p[i] === this.p[j] && this.k[i] < this.k[j]); }
-  private swap(i: number, j: number) { const k = this.k[i], p = this.p[i]; this.k[i] = this.k[j]; this.p[i] = this.p[j]; this.k[j] = k; this.p[j] = p; }
   push(key: number, pri: number) {
-    this.k[this.n] = key; this.p[this.n] = pri; this.n++;
-    for (let i = this.n - 1; i > 0;) { const up = (i - 1) >> 1; if (!this.less(i, up)) break; this.swap(i, up); i = up; }
+    if (this.n === this.k.length) { const k = new Float64Array(this.n * 2), p = new Float64Array(this.n * 2); k.set(this.k); p.set(this.p); this.k = k; this.p = p; }
+    const K = this.k, P = this.p;
+    // Sift up with a hole instead of swaps; ties go to the lower key, the same on every engine.
+    let i = this.n++;
+    while (i > 0) {
+      const up = (i - 1) >> 1, pu = P[up];
+      if (pri > pu || (pri === pu && key >= K[up])) break;
+      K[i] = K[up]; P[i] = pu; i = up;
+    }
+    K[i] = key; P[i] = pri;
   }
   pop() {
-    this.topK = this.k[0]; this.topP = this.p[0];
-    this.n--;
-    if (this.n) {
-      this.k[0] = this.k[this.n]; this.p[0] = this.p[this.n];
-      for (let i = 0; ;) {
-        const l = 2 * i + 1, r = l + 1;
-        let m = i;
-        if (l < this.n && this.less(l, m)) m = l;
-        if (r < this.n && this.less(r, m)) m = r;
-        if (m === i) break;
-        this.swap(i, m); i = m;
-      }
+    const K = this.k, P = this.p;
+    this.topK = K[0]; this.topP = P[0];
+    const n = --this.n;
+    if (!n) return;
+    const key = K[n], pri = P[n];
+    let i = 0;
+    for (;;) {
+      const l = 2 * i + 1;
+      if (l >= n) break;
+      const r = l + 1;
+      const m = r < n && (P[r] < P[l] || (P[r] === P[l] && K[r] < K[l])) ? r : l;
+      if (pri < P[m] || (pri === P[m] && key <= K[m])) break;
+      K[i] = K[m]; P[i] = P[m]; i = m;
     }
+    K[i] = key; P[i] = pri;
   }
 }
 
@@ -126,7 +139,12 @@ export class Grid {
   private search = 0;
   private heap = new Heap();
 
-  constructor(readonly rows: string[]) {
+  /** Per fine tile, the steps you may take from it: bit i set when DIRS8[i] is allowed (in bounds, not solid, no corner
+   *  cut). Worked out once with the collision boxes, so a path search tests one bit per neighbour. */
+  private steps: Uint8Array;
+
+  /** `lamps`: the district's street lamp density (lamp posts are solid). */
+  constructor(readonly rows: string[], lamps = 1) {
     this.CW = rows[0].length;
     this.CH = rows.length;
     this.W = this.CW * SCALE;
@@ -137,8 +155,8 @@ export class Grid {
     for (let y = 0; y < this.H; y++)
       for (let x = 0; x < this.W; x++) {
         const c = rows[Math.floor(y / SCALE)][Math.floor(x / SCALE)] as Cell;
-        this.solid[y * this.W + x] = SOLID.has(c) ? 1 : 0;
-        this.opaque[y * this.W + x] = c === 'd' ? 2 : OPAQUE.has(c) ? 1 : 0;
+        this.solid[y * this.W + x] = FILLED.has(c) ? 1 : 0;
+        this.opaque[y * this.W + x] = c === 'd' ? 2 : FILLED.has(c) ? 1 : 0;
       }
     // Rooms have walls (decision 137): one tile thick along every side of the room and its door cell except the door's
     // face, so you go in and out only where the door is drawn, and nobody sees in through the back.
@@ -155,6 +173,37 @@ export class Grid {
           if (!(open & 8)) wall(0, i);
         }
       }
+    // What you see is what you get (owner, Dec 2026): everything drawn standing in a cell (benches, bins, fences, trees,
+    // furniture…) is solid where it stands, from the same boxes the renderers draw (props.ts). A tile is solid when its
+    // middle is under a box; a thing thinner than a tile still takes the tile under its middle. Only fences block sight
+    // too, along their run, so beside a fence's run you see and are seen as anywhere else.
+    for (let cy = 0; cy < this.CH; cy++)
+      for (let cx = 0; cx < this.CW; cx++)
+        cellFootprint(rows, cx, cy, lamps, (x0, y0, x1, y1, screen) => {
+          const ox = cx * SCALE, oy = cy * SCALE, mark = (tx: number, ty: number) => {
+            if (tx < 0 || ty < 0 || tx >= this.W || ty >= this.H) return;
+            this.solid[ty * this.W + tx] = 1;
+            if (screen) this.opaque[ty * this.W + tx] = 1;
+          };
+          // The tiles whose middles it covers; across a thing thinner than a tile, the row or column under its middle.
+          const mx = Math.floor(((x0 + x1) / 2) * SCALE), my = Math.floor(((y0 + y1) / 2) * SCALE);
+          let tx0 = Math.ceil(x0 * SCALE - 0.5), tx1 = Math.floor(x1 * SCALE - 0.5), ty0 = Math.ceil(y0 * SCALE - 0.5), ty1 = Math.floor(y1 * SCALE - 0.5);
+          if (tx1 < tx0) tx0 = tx1 = mx;
+          if (ty1 < ty0) ty0 = ty1 = my;
+          mark(ox + mx, oy + my);
+          for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) mark(ox + tx, oy + ty);
+        });
+    this.steps = new Uint8Array(n);
+    const W = this.W, H = this.H, solid = this.solid;
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        let m = 0;
+        for (let i = 0; i < 8; i++) {
+          const nx = x + DIRS8[i].x, ny = y + DIRS8[i].y;
+          if (nx >= 0 && ny >= 0 && nx < W && ny < H && !solid[ny * W + nx] && (x === nx || y === ny || (!solid[y * W + nx] && !solid[ny * W + x]))) m |= 1 << i;
+        }
+        this.steps[y * W + x] = m;
+      }
     for (let y = 0; y < this.H; y++) for (let x = 0; x < this.W; x++) if (this.walkable({ x, y })) this.FLOOR.push({ x, y });
   }
 
@@ -162,6 +211,8 @@ export class Grid {
   fromKey = (k: number): Pos => ({ x: k % this.W, y: Math.floor(k / this.W) });
   inBounds = (p: Pos) => p.x >= 0 && p.y >= 0 && p.x < this.W && p.y < this.H;
   cellAt = (p: Pos): Cell => (this.inBounds(p) ? (this.rows[Math.floor(p.y / SCALE)][Math.floor(p.x / SCALE)] as Cell) : '#');
+  /** Whether a tile stops a beam or a glance: buildings, room walls, fence runs and doorways (tile, not cell, exact). */
+  blocksSight = (p: Pos) => !this.inBounds(p) || this.opaque[Math.floor(p.y) * this.W + Math.floor(p.x)] !== 0;
   /** Not a building, fence or room wall (rooms have walls one tile thick, decision 137). */
   walkable = (p: Pos) => this.inBounds(p) && !this.solid[Math.floor(p.y) * this.W + Math.floor(p.x)];
 
@@ -184,14 +235,13 @@ export class Grid {
     // A* from the goal back to the start, so g is each tile's exact distance to the goal.
     // Integer costs (10 straight, 14 diagonal) keep equal paths exactly equal on every JS engine.
     // Same search as pathPlain, on typed arrays and without allocating (phones hitched on the garbage).
-    const W = this.W, H = this.H, fx = from.x, fy = from.y, start = fy * W + fx, goal = to.y * W + to.x;
-    const solid = this.solid, gs = this.gs, stamp = this.stamp;
+    const W = this.W, fx = from.x, fy = from.y, start = fy * W + fx, goal = to.y * W + to.x;
+    const steps = this.steps, gs = this.gs, stamp = this.stamp;
     if (++this.search > 0xfffffff0) { this.search = 1; stamp.fill(0); }
     const id = this.search;
     const h = (k: number) => { const dx = Math.abs(k % W - fx), dy = Math.abs(((k / W) | 0) - fy); return 10 * Math.max(dx, dy) + 4 * Math.min(dx, dy); };
-    // A tile you can step onto from (x, y): in bounds, not solid, and no corner cut on a diagonal.
-    const step = (x: number, y: number, nx: number, ny: number) =>
-      nx >= 0 && ny >= 0 && nx < W && ny < H && !solid[ny * W + nx] && (x === nx || y === ny || (!solid[y * W + nx] && !solid[ny * W + x]));
+    // Every step is symmetric (a corner cut is a corner cut both ways), so the goal-side search may read the mask of the
+    // tile it expands: bit i says DIRS8[i] is open from there.
     gs[goal] = 0; stamp[goal] = id;
     const heap = this.heap;
     heap.clear();
@@ -204,11 +254,10 @@ export class Grid {
       const gk = gs[k];
       if (f > gk + h(k)) continue; // stale entry
       if (k === start) { best = gk; continue; }
-      const x = k % W, y = (k / W) | 0;
+      const m = steps[k];
       for (let i = 0; i < 8; i++) {
-        const d = DIRS8[i], nx = x + d.x, ny = y + d.y;
-        if (!step(x, y, nx, ny)) continue;
-        const nk = ny * W + nx, ng = gk + d.c;
+        if (!(m & (1 << i))) continue;
+        const nk = k + DK[i] * W + DX[i], ng = gk + DC[i];
         if (stamp[nk] === id && gs[nk] <= ng) continue;
         gs[nk] = ng; stamp[nk] = id;
         heap.push(nk, ng + h(nk));
@@ -221,9 +270,10 @@ export class Grid {
     let cx = fx, cy = fy, gc = best;
     while (!(cx === to.x && cy === to.y)) {
       let px = 0, py = 0, found = false, pickOff = Infinity, pickC = 0;
+      const m = steps[cy * W + cx];
       for (let i = 0; i < 8; i++) {
+        if (!(m & (1 << i))) continue;
         const d = DIRS8[i], nx = cx + d.x, ny = cy + d.y;
-        if (!step(cx, cy, nx, ny)) continue;
         const nk = ny * W + nx;
         if (stamp[nk] !== id || gs[nk] + d.c !== gc) continue;
         const o = Math.abs((nx - fx) * ly - (ny - fy) * lx) / len;
