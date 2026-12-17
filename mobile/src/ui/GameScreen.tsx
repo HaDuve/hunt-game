@@ -47,7 +47,7 @@ export function GameScreen() {
   useEffect(() => { g.setLayout(width, height, hudB, dockT); g.insetTop = ins.top; }, [g, width, height, hudB, dockT, ins.top]);
   useEffect(() => { g.padSource = readPad; g.focusNav = nav; return () => { g.padSource = null; g.focusNav = null; }; }, [g]);
   useEffect(() => { const sub = BackHandler.addEventListener('hardwareBackPress', () => g.back()); return () => sub.remove(); }, [g]);
-  const ui = useGame((x) => ({ screen: x.screen, started: x.started, hide: x.flags.deploying || x.flags.ending || !!x.overview || !!x.departFx, thumbs: x.settings.controls === 'thumbs' }));
+  const ui = useGame((x) => ({ screen: x.screen, started: x.started, hide: x.flags.deploying || x.flags.ending || !!x.overview || !!x.departFx || !!x.arriveFx, thumbs: x.settings.controls === 'thumbs' }));
   // Thumb sticks (QA notes): a dock of fixed height, so the sticks never move. The stage fits two rows of choices (less on
   // short screens, where they scroll). Wide screens put the sticks in the margins beside the dock; others give them a row.
   const side = (width - col) / 2 >= THUMB_SIDE;

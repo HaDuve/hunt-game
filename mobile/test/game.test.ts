@@ -1,11 +1,12 @@
 // The app's screen logic (src/game/game.ts) without React: the same flow the browser build's ui.ts runs.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ACT_MAX, ACT_PEOPLE, ACT_RANK, CINE, DEPLOY, Game, SPOT_FREEZE_MS, SPOT_TITLE, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
+import { ACT_MAX, ACT_PEOPLE, ACT_RANK, ARRIVE_MS, CINE, DEPART_MS, DEPLOY, Game, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
 import { setAudioPlatform } from '../../src/survival/audio';
 import { MIN_PER_SEC, START, fenceHop, grid, newSim, queue } from '../../src/survival/sim';
 import { CITY, GATES } from '../../src/survival/city';
 import { SCALE, centre, dist } from '../../src/survival/world';
 import { toScreen } from '../../src/survival/render';
+import { gateAt, pointAlong, routeProgress, sideTo, spotAt, stationAt, transferRoute } from '../src/ui/mapGeom';
 import { NONE, colorMatrix, cssFilter, filterTarget, isNone, stepFilter } from '../src/ui/canvasFilter';
 
 const buzzes: (number | number[])[] = [];
@@ -582,6 +583,94 @@ describe('camera pull-backs (playtest feedback: no jumping)', () => {
     expect(g.overview).not.toBeNull();
     expect(r.jump).toBeLessThan(1.5);
     expect(r.zoom).toBeLessThan(1.15);
+  });
+});
+
+describe('district transfer (owner feedback: precise map, 66% of the time, arrival flies back in)', () => {
+  const settle = () => { deployed(); g.s.hunters = []; clk.advance(3000, g); if (g.tip) g.dismissTip(); clk.advance(500, g); };
+  const W = 340, H = 500;
+  /** Take the metro from right here (set off inside the sim's own tick, as in play) to another district. */
+  const board = () => {
+    const s = g.s, to = CITY.find((c) => c.id !== s.d && c.hasSubway)!.id;
+    queue(s, { kind: 'spot', at: { ...s.runner.pos }, spot: 'subway', verb: 'go', dest: to });
+    for (let i = 0; i < 200 && !s.travel; i++) { if (g.tip) g.dismissTip(); clk.advance(1000 / 60, g); }
+    expect(s.travel).not.toBeNull();
+    return to;
+  };
+  const near = (a: { x: number; y: number }, b: { x: number; y: number }) => expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeLessThan(0.01);
+
+  it('the whole trip takes two thirds of the old 2.2 s pull-back plus 3 s map', () => {
+    expect(DEPART_MS + TRANSIT_MS).toBeLessThanOrEqual(Math.round((2200 + 3000) * 0.66) + 10);
+    settle();
+    const s = g.s;
+    board();
+    const t0 = clk.t;
+    while (s.travel && clk.t - t0 < 8000) clk.advance(1000 / 60, g);
+    expect(s.travel).toBeNull();
+    expect(clk.t - t0).toBeGreaterThan(DEPART_MS + TRANSIT_MS - 150);
+    expect(clk.t - t0).toBeLessThan(DEPART_MS + TRANSIT_MS + 150);
+  });
+
+  it('on arrival the camera starts pulled back on the side you came from, then flies in onto you, the clock held', () => {
+    settle();
+    const s = g.s, from = s.d, to = board();
+    while (s.travel) clk.advance(1000 / 60, g);
+    expect(g.arriveFx).not.toBeNull();
+    const tw0 = g.view.tw, cam0 = { ...g.view.cam }, t = s.t;
+    // Pulled back and off toward the district you left (in screen terms: the side its map square lies on).
+    const you = { x: s.runner.pos.x / SCALE, y: s.runner.pos.y / SCALE };
+    const off = toScreen({ ...g.view, cam: cam0 }, you.x, you.y), mid = { x: g.view.w / 2, y: (g.view.top + g.view.bottom) / 2 };
+    const back = { x: CITY[from].map.x - CITY[to].map.x, y: CITY[from].map.y - CITY[to].map.y };
+    // You sit on the far side of the screen from where the camera came in.
+    expect((off.x - mid.x) * back.x + (off.y - mid.y) * back.y).toBeLessThan(0);
+    // Smooth all the way in, clock held.
+    let prev = { ...g.view.cam, tw: g.view.tw }, jump = 0;
+    let held = t;
+    while (g.arriveFx) {
+      held = s.t;
+      clk.advance(1000 / 60, g);
+      jump = Math.max(jump, Math.hypot(g.view.cam.x - prev.x, g.view.cam.y - prev.y));
+      prev = { ...g.view.cam, tw: g.view.tw };
+    }
+    expect(held).toBe(t);
+    expect(jump).toBeLessThan(1.5);
+    expect(g.view.tw).toBeGreaterThan(tw0 * 1.5);
+    // Ends on you.
+    const cell = { x: s.runner.pos.x / SCALE, y: s.runner.pos.y / SCALE };
+    expect(Math.hypot(g.view.cam.x - cell.x - 0.5, g.view.cam.y - cell.y - 0.5)).toBeLessThan(1.5);
+    clk.advance(500, g);
+    expect(s.t).toBeGreaterThan(t);
+  });
+
+  it('the map route runs from exactly where you set off to exactly where you step out, by road, metro or van', () => {
+    deployed();
+    const s = g.s, start = { ...s.runner.pos };
+    const nb = Object.values(CITY[s.d].gates)[0] as number;
+    const at = { x: 40, y: 50 };
+    for (const mode of ['walk', 'subway', 'van'] as const) {
+      const to = mode === 'walk' ? nb : CITY.find((c) => c.id !== s.d && (mode !== 'subway' || c.hasSubway))!.id;
+      const r = transferRoute({ mode, from: s.d, to, at }, start, W, H);
+      near(r[0], spotAt(s.d, start, W, H));
+      near(r[r.length - 1], spotAt(to, at, W, H));
+      near(pointAlong(r, 0), r[0]);
+      near(pointAlong(r, 1), r[r.length - 1]);
+      if (mode === 'walk') {
+        expect(r.some((p) => Math.hypot(p.x - gateAt(s.d, sideTo(s.d, to)!, W, H).x, p.y - gateAt(s.d, sideTo(s.d, to)!, W, H).y) < 0.01)).toBe(true);
+        expect(r.some((p) => Math.hypot(p.x - gateAt(to, sideTo(to, s.d)!, W, H).x, p.y - gateAt(to, sideTo(to, s.d)!, W, H).y) < 0.01)).toBe(true);
+      }
+      if (mode === 'subway' && CITY[s.d].hasSubway) {
+        for (const id of [s.d, to]) expect(r.some((p) => Math.hypot(p.x - stationAt(id, W, H).x, p.y - stationAt(id, W, H).y) < 0.01)).toBe(true);
+      }
+      if (mode === 'van') expect(r.length).toBe(2);
+    }
+  });
+
+  it('the marker rests on both ends of the route before and after it moves', () => {
+    expect(routeProgress(0)).toBe(0);
+    expect(routeProgress(0.1)).toBe(0);
+    expect(routeProgress(0.5)).toBeCloseTo(0.5);
+    expect(routeProgress(0.9)).toBe(1);
+    expect(routeProgress(1)).toBe(1);
   });
 });
 

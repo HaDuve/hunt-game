@@ -1,8 +1,11 @@
 // Toasts, the joker hand, the event log and the city map (decisions 71–73, 86).
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 import { CITY } from '../../../src/survival/city';
+import type { TravelMode } from '../../../src/survival/sim';
+import type { Pos } from '../../../src/survival/world';
 import { CLUES, JOKER_INFO, gpsGoal, goalIcon, RIVALS, clock, huntersHere, jokerWait, inkOn, rivalColour, rumoured } from '../../../src/survival/sim';
 import * as sfx from '../../../src/survival/audio';
 import { JOKER_SHORT } from '../game/game';
@@ -14,6 +17,7 @@ import { Icon, IconG, IconText, splitLead } from './Icon';
 import { Badge, Btn, CloseBtn, IconBtn, Kicker, MicroGrid, Paused, Section, SheetHead } from './kit';
 import { fadeIn, slideIn } from './anim';
 import { CityArt, DistrictLabel, mapCentre, metroPath, planBox } from './CityPlan';
+import { pointAlong, routeProgress, transferRoute } from './mapGeom';
 
 export function Toasts({ top, bottom }: { top: number; bottom: number }) {
   const t = useGame((g) => ({ list: g.toasts.map((x) => ({ id: x.id, text: x.text, out: x.out })), slot: g.toastSlot, hidden: g.flags.deploying || g.flags.ending || !g.started || !!g.overview }));
@@ -144,9 +148,10 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
   const m = useGame((x) => {
     const s = x.s, tr = s.travel;
     if (!(x.mapOpen || tr) || x.departFx) return null;
-    const f = tr ? Math.min(1, Math.max(0, (s.t - tr.depart) / (tr.arrive - tr.depart))) : 0;
     return {
-      d: s.d, you: { x: Math.round(s.runner.pos.x / CITY[s.d].grid.W * 200) / 200, y: Math.round(s.runner.pos.y / CITY[s.d].grid.H * 200) / 200 }, tr: tr ? { mode: tr.mode, from: tr.from, to: tr.to, f: Math.round(f * 400) / 400, eta: Math.max(0, Math.ceil(tr.arrive - s.t)) } : null,
+      // During a trip you're still where you set off (the sim moves you on arrival): the route starts there.
+      d: s.d, you: { x: Math.round(s.runner.pos.x / CITY[s.d].grid.W * 200) / 200, y: Math.round(s.runner.pos.y / CITY[s.d].grid.H * 200) / 200 },
+      tr: tr ? { mode: tr.mode, from: tr.from, to: tr.to, at: tr.at, start: s.runner.pos, eta: Math.max(0, Math.ceil(tr.arrive - s.t)) } : null,
       // Other hackers' last pings (QA feedback): where the corp last placed them; old pings fade.
       rivals: (s.rivals ?? []).filter((x) => x.caught === null && x.last).map((x) => ({ name: x.name, c: rivalColour(x), d: x.last!.d, x: Math.round(x.last!.at.x / CITY[x.last!.d].grid.W * 200) / 200, y: Math.round(x.last!.at.y / CITY[x.last!.d].grid.H * 200) / 200, fade: Math.round(Math.max(0.35, 1 - (s.t - x.last!.t) / (RIVALS.shown * 2)) * 10) / 10 })),
       crew: (s.rivals ?? []).map((x) => ({ name: x.name, c: rivalColour(x), out: x.caught !== null })),
@@ -161,7 +166,6 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
   const W = 340, H = 500, P = (id: number) => mapCentre(id, W, H);
   const metro = metroPath(W, H);
   const tr = m.tr;
-  const dot = tr ? { x: P(tr.from).x + (P(tr.to).x - P(tr.from).x) * tr.f, y: P(tr.from).y + (P(tr.to).y - P(tr.from).y) * tr.f } : null;
   const title = tr ? `${{ walk: 'Walking', lift: 'Riding', subway: 'Riding the metro', van: 'Hiding in a van' }[tr.mode]} to ${CITY[tr.to].name}` : 'City map';
   const titleIcon = tr ? { walk: 'walk', lift: 'car', subway: 'metro', van: 'van' }[tr.mode] : 'map';
   return (
@@ -205,7 +209,7 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
                 </G>
               );
             })}
-            {dot ? <MapDot cx={dot.x} cy={dot.y} r={9} /> : null}
+            {tr ? <TransitRoute tr={tr} W={W} H={H} /> : null}
           </Svg>
         </View>
         {/* The other hackers: a chip each in their hoodie colour, struck through once the corp has them. */}
@@ -221,6 +225,55 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
         ) : <View style={{ height: 8 }} />}
       </View>
     </SheetBackdrop>
+  );
+}
+/** A trip on the map (owner feedback): the exact route from the spot you set off from to the spot you'll step out
+ *  on. You sit on the start, glide the road, line or straight run, then sit on the end. The route is fixed per trip;
+ *  only the marker and the lit trail behind it redraw, every display frame, so the rest of the map stays still. */
+function TransitRoute({ tr, W, H }: { tr: { mode: TravelMode; from: number; to: number; at: Pos; start: Pos }; W: number; H: number }) {
+  const pts = useMemo(() => transferRoute(tr, tr.start, W, H), [tr.mode, tr.from, tr.to, tr.at.x, tr.at.y, tr.start.x, tr.start.y, W, H]); // eslint-disable-line react-hooks/exhaustive-deps
+  const d = pts.map((p, i) => `${i ? 'L' : 'M'}${p.x},${p.y}`).join(' ');
+  const a = pts[0], b = pts[pts.length - 1];
+  return (
+    <G>
+      {/* the whole route, dim and dashed: where you're going */}
+      <Path d={d} fill="none" stroke="#05070a" strokeOpacity={0.7} strokeWidth={4.5} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d={d} fill="none" stroke={T.cyan} strokeOpacity={0.55} strokeWidth={1.6} strokeDasharray="3 3" strokeLinecap="round" strokeLinejoin="round" />
+      {/* where you set off: a hollow ring on the exact spot */}
+      <Circle cx={a.x} cy={a.y} r={5} fill="#05070a" fillOpacity={0.6} stroke={T.mint} strokeWidth={1.6} />
+      {/* where you'll step out: a lock-on reticle */}
+      <G transform={`translate(${b.x},${b.y})`}>
+        <Circle r={7} fill="#05070a" fillOpacity={0.55} stroke={T.cyan} strokeWidth={1.4} />
+        <Path d="M-11,-6V-11H-6M6,-11H11V-6M11,6V11H6M-6,11H-11V6" fill="none" stroke={T.cyan} strokeWidth={1.6} />
+      </G>
+      <TransitMarker pts={pts} />
+    </G>
+  );
+}
+/** The moving part of a trip: the lit trail behind you and you. */
+function TransitMarker({ pts }: { pts: { x: number; y: number }[] }) {
+  const g = useGameObj();
+  const fNow = () => { const tr = g.s.travel; return tr ? routeProgress(Math.min(1, Math.max(0, (g.s.t - tr.depart) / (tr.arrive - tr.depart)))) : 1; };
+  const [f, setF] = useState(fNow);
+  useEffect(() => {
+    let id = 0;
+    const loop = () => { const v = Math.round(fNow() * 1000) / 1000; setF((o) => (o === v ? o : v)); id = requestAnimationFrame(loop); };
+    id = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(id);
+  }, [g]); // eslint-disable-line react-hooks/exhaustive-deps
+  const p = pointAlong(pts, f);
+  // The lit part: every corner already passed, then where you are.
+  const lit: { x: number; y: number }[] = [pts[0]];
+  if (f > 0) {
+    let left = f * pts.reduce((s, q, i) => (i ? s + Math.hypot(q.x - pts[i - 1].x, q.y - pts[i - 1].y) : 0), 0);
+    for (let i = 1; i < pts.length; i++) { const l = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y); if (left < l) break; left -= l; lit.push(pts[i]); }
+    lit.push(p);
+  }
+  return (
+    <G>
+      {f > 0 ? <Path d={lit.map((q, i) => `${i ? 'L' : 'M'}${q.x},${q.y}`).join(' ')} fill="none" stroke={T.cyan} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" /> : null}
+      <MapDot cx={p.x} cy={p.y} r={6} />
+    </G>
   );
 }
 /** The pulsing "you" marker (its own animation: decision 86's fix for the jumping dot). */

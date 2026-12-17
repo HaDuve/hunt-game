@@ -27,7 +27,7 @@ const PAGE = 9;
 export function Thumbs({ width, bottom, side }: { width: number; bottom: number; side: boolean }) {
   const g = useGameObj();
   const ui = useGame((x) => {
-    const on = x.settings.controls === 'thumbs' && x.started && x.screen === 'none' && !x.s.result && !x.s.travel && !x.overview && !x.departFx && !x.flags.deploying && !x.paused();
+    const on = x.settings.controls === 'thumbs' && x.started && x.screen === 'none' && !x.s.result && !x.s.travel && !x.overview && !x.departFx && !x.arriveFx && !x.flags.deploying && !x.paused();
     if (!on) return null;
     const m = x.curMenu();
     const t = m ? null : x.actTarget();
