@@ -75,19 +75,35 @@ function metroLeg(W: number, H: number, from: number, to: number): Pt[] {
   return a <= b ? line.slice(a, b + 1) : line.slice(b, a + 1).reverse();
 }
 
+/** The districts a van passes, by road (fewest legs); just the two ends if no road joins them. */
+export function roadHops(from: number, to: number): number[] {
+  const prev = new Map<number, number>([[from, -1]]), q = [from];
+  while (q.length) {
+    const d = q.shift()!;
+    if (d === to) break;
+    for (const n of CITY.map((c) => c.id)) if (!prev.has(n) && sideTo(d, n) && sideTo(n, d)) { prev.set(n, d); q.push(n); }
+  }
+  if (!prev.has(to)) return [from, to].filter((x, i, a) => a.indexOf(x) === i);
+  const out = [to];
+  while (out[0] !== from) out.unshift(prev.get(out[0])!);
+  return out;
+}
+
 /**
  * The exact route of a trip on the map: from where you set off (`start`, in the old district) to where you step
- * out (`at`, in the new one). On foot it runs to the gate, along the road and in through the far gate; the metro
- * follows the line station to station; a lift or a van goes straight across.
+ * out (`at`, in the new one). On foot (a road sign) or by lift it goes straight across, the direct way; the metro
+ * follows the line station to station; a van keeps to the big roads, gate to gate (owner feedback).
  */
 export function transferRoute(tr: { mode: TravelMode; from: number; to: number; at: Pos }, start: Pos, W: number, H: number): Pt[] {
   const a = spotAt(tr.from, start, W, H), b = spotAt(tr.to, tr.at, W, H);
   let mid: Pt[] = [];
-  if (tr.mode === 'walk') {
-    const c = roadCurve(tr.from, tr.to, W, H);
-    if (c) {
+  if (tr.mode === 'van') {
+    // The van keeps to the big roads: the fewest road legs between the two districts, gate to gate.
+    const hops = roadHops(tr.from, tr.to);
+    for (let i = 1; i < hops.length; i++) {
+      const c = roadCurve(hops[i - 1], hops[i], W, H)!;
       const n = 16, bz = (t: number, k: 'x' | 'y') => (1 - t) ** 3 * c.p[k] + 3 * (1 - t) ** 2 * t * c.c1[k] + 3 * (1 - t) * t * t * c.c2[k] + t ** 3 * c.q[k];
-      for (let i = 0; i <= n; i++) mid.push({ x: bz(i / n, 'x'), y: bz(i / n, 'y') });
+      for (let j = 0; j <= n; j++) mid.push({ x: bz(j / n, 'x'), y: bz(j / n, 'y') });
     }
   } else if (tr.mode === 'subway') mid = metroLeg(W, H, tr.from, tr.to);
   const pts = [a, ...mid, b];

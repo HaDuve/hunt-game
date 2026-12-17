@@ -14,16 +14,17 @@ const [dir, out, W = 390, H = 844, DPR = 2] = process.argv.slice(2);
   p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
   const G = (f, a) => p.evaluate(f, a);
   // Virtual frame time: every display frame moves the game 1/60 s however slow headless Chrome draws, and the
-  // clock holds while a screenshot is taken, so each shot lands where the script says.
+  // clock holds while a screenshot is taken (performance.now reads the same clock, so timers set from it agree), so each shot lands where the script says.
   await p.addInitScript(() => {
     const raf = window.requestAnimationFrame.bind(window);
     let last = -1; window.__vt = 0; window.__hold = false;
+    performance.now = () => window.__vt;
     window.requestAnimationFrame = (cb) => raf((t) => { if (t !== last) { last = t; if (!window.__hold) window.__vt += 1000 / 60; } cb(window.__vt); });
   });
   const vt = () => G(() => window.__vt);
   const wait = async (ms) => { const end = (await vt()) + ms; while ((await vt()) < end) await p.waitForTimeout(10); };
   /** Run until `f` holds. */
-  const until = async (f, max = 20000) => { const end = (await vt()) + max; while (!(await G(f))) { if ((await vt()) > end) { await p.screenshot({ path: `${out}/fail.png` }); console.log('state', JSON.stringify(await G(() => { const g = window.__game, s = g.s; return { screen: g.screen, tip: g.tip && g.tip.key, menu: !!g.menu, pos: s.runner.pos, q: s.runner.queue.length, path: s.runner.path.length, travel: !!s.travel, speed: g.speed, paused: g.paused() }; }))); throw new Error('timeout ' + f); } await p.waitForTimeout(5); } };
+  const until = async (f, max = 20000) => { const end = (await vt()) + max; while (!(await G(f))) { if ((await vt()) > end) { await p.screenshot({ path: `${out}/fail.png` }); console.log('state', JSON.stringify(await G(() => { const g = window.__game, s = g.s; return { cine: !!g.cine, ov: !!g.overview, ts: g.timeScale, fz: g.spotFreezeUntil, now: g.frameNow, started: g.started, flags: g.flags, t: s.t, screen: g.screen, tip: g.tip && g.tip.key, menu: !!g.menu, pos: s.runner.pos, q: s.runner.queue.length, path: s.runner.path.length, travel: !!s.travel, speed: g.speed, paused: g.paused() }; }))); throw new Error('timeout ' + f); } await p.waitForTimeout(5); } };
   const snap = async (path) => { await G(() => { window.__hold = true; }); await p.waitForTimeout(60); await p.screenshot({ path }); await G(() => { window.__hold = false; }); };
   await p.goto(srv.url);
   await p.waitForFunction(() => window.__game, null, { timeout: 30000 });
@@ -40,10 +41,11 @@ const [dir, out, W = 390, H = 844, DPR = 2] = process.argv.slice(2);
     const g = window.__game, s = g.s, gr = window.__city[s.d].grid;
     if (c === 'G') {
       const rows = gr.rows, Wd = rows[0].length, Hd = rows.length;
-      const cell = gr.cells('G').find((q) => q.x === 0 || q.y === 0 || q.x === Wd - 1 || q.y === Hd - 1);
+      const open = (q) => { const side = q.y === 0 ? 'N' : q.y === Hd - 1 ? 'S' : q.x === 0 ? 'W' : q.x === Wd - 1 ? 'E' : null; const to = side && window.__city[s.d].gates[side]; return to !== undefined && to !== null && side; };
+      const cell = gr.cells('G').find(open);
       if (!cell) return 'no gate';
       // Step into the pocket under the road sign: deep enough and you head out (as when you walk there yourself).
-      s.runner.pos = { x: cell.x * 8 + 4, y: cell.y * 8 + 4 }; s.runner.path = []; s.runner.queue = [];
+      s.runner.pos = { x: cell.x * 8 + 4, y: cell.y * 8 + 4 }; s.runner.path = []; s.runner.queue = []; s.runner.current = null; s.runner.sleep = null; s.runner.hiding = false; s.runner.idle = null; s.escort = null;
       return 'ok';
     }
     const cells = gr.cells(c);
