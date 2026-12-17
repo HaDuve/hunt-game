@@ -18,7 +18,7 @@ export const hunterName = (r: () => number) => HUNTER[Math.floor(r() * HUNTER.le
 
 // ---------- you (decision 131) ----------
 /** Your street handle for the next run, and the colour of your hoodie: chosen on the first briefing screen. */
-export const ALIASES = ['Vanta', 'Static', 'Moth', 'Cipher', 'Nyx', 'Wren', 'Halo', 'Kestrel', 'Zero', 'Echo', 'Juno', 'Fennec', 'Onyx', 'Sable', 'Pixel', 'Drift', 'Jinx', 'Neon', 'Ghostline', 'Corvid', 'Hex', 'Sparrow', 'Null', 'Velvet'] as const;
+export const ALIASES = ['Vanta', 'Static', 'Moth', 'Cipher', 'Nyx', 'Wren', 'Halo', 'Kestrel', 'Zero', 'Echo', 'Juno', 'Fennec', 'Onyx', 'Sable', 'Pixel', 'Drift', 'Jinx', 'Neon', 'Ghost', 'Corvid', 'Hex', 'Sparrow', 'Null', 'Velvet'] as const;
 /** Hoodie colours: the first is the classic hacker magenta. None is coral (the hunters' and the nemesis' colour). */
 export const HOODS = [
   { name: 'Magenta', c: '#d42bb8' }, { name: 'Ice', c: '#2bb3d4' }, { name: 'Acid', c: '#7fcf2b' }, { name: 'Gold', c: '#d4a12b' }, { name: 'Violet', c: '#7a4be0' }, { name: 'Ash', c: '#8a93a6' },
