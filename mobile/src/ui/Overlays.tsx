@@ -3,7 +3,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 import { BARRIERS, CITY, ROADS, districtTags } from '../../../src/survival/city';
-import { CLUES, JOKER_INFO, TRAVEL_MIN, clock, huntersHere, jokerWait, rumoured } from '../../../src/survival/sim';
+import { CLUES, JOKER_INFO, RIVALS, TRAVEL_MIN, clock, huntersHere, jokerWait, inkOn, rivalColour, rivalsLeft, rumoured } from '../../../src/survival/sim';
 import * as sfx from '../../../src/survival/audio';
 import { JOKER_SHORT } from '../game/game';
 import { useGame, useGameObj } from './useGame';
@@ -146,6 +146,9 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
     const f = tr ? Math.min(1, Math.max(0, (s.t - tr.depart) / (tr.arrive - tr.depart))) : 0;
     return {
       d: s.d, you: { x: Math.round(s.runner.pos.x / CITY[s.d].grid.W * 200) / 200, y: Math.round(s.runner.pos.y / CITY[s.d].grid.H * 200) / 200 }, tr: tr ? { mode: tr.mode, from: tr.from, to: tr.to, f: Math.round(f * 400) / 400, eta: Math.max(0, Math.ceil(tr.arrive - s.t)) } : null,
+      // Other hackers' last pings (QA feedback): where the corp last placed them; old pings fade.
+      rivals: (s.rivals ?? []).filter((x) => x.caught === null && x.last).map((x) => ({ name: x.name, c: rivalColour(x), d: x.last!.d, x: Math.round(x.last!.at.x / CITY[x.last!.d].grid.W * 200) / 200, y: Math.round(x.last!.at.y / CITY[x.last!.d].grid.H * 200) / 200, fade: Math.round(Math.max(0.35, 1 - (s.t - x.last!.t) / (RIVALS.shown * 2)) * 10) / 10 })),
+      left: rivalsLeft(s).length,
       unheard: s.clues.filter((c) => !c.known).length,
       // Each known signal's search area, in the district's plan (0..1 of its width and height).
       signals: s.clues.filter((c) => c.known).map((c) => ({ d: c.d, x: Math.round(c.hint.x / CITY[c.d].grid.W * 400) / 400, y: Math.round(c.hint.y / CITY[c.d].grid.H * 400) / 400, r: Math.round(c.r / CITY[c.d].grid.W * 400) / 400 })),
@@ -177,6 +180,18 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
                   })}
                   {c.rum ? <G transform={`translate(${planBox(c.id, W, H).w / 2 - 2},${-planBox(c.id, W, H).h / 2 + 2})`}><Circle r={12} fill={T.cyan} stroke="#0c1016" strokeWidth={2} /><IconG e="signal" x={0} y={0} size={13} color="#05070a" weight={2.2} /></G> : null}
                   {c.exit ? <G transform={`translate(${-planBox(c.id, W, H).w / 2 + 2},${-planBox(c.id, W, H).h / 2 + 2})`}><Circle r={12} fill={T.mint} stroke="#0c1016" strokeWidth={2} /><IconG e="door" x={0} y={0} size={14} color="#05070a" weight={2.2} /></G> : null}
+                  {m.rivals.filter((x) => x.d === c.id).map((x) => {
+                    const cx = (x.x - 0.5) * planBox(c.id, W, H).w, cy = (x.y - 0.5) * planBox(c.id, W, H).h;
+                    return (
+                      <G key={x.name} opacity={x.fade}>
+                        <Circle cx={cx} cy={cy} r={9} fill={`${x.c}33`} stroke={x.c} strokeWidth={1.6} strokeDasharray="2 3" />
+                        <Circle cx={cx} cy={cy} r={2.4} fill={x.c} stroke="#05070a" strokeWidth={0.8} />
+                        {/* A solid tag in their hoodie colour, so the name reads over any district plan. */}
+                        <Rect x={cx - (x.name.length * 7.2 + 10) / 2} y={cy - 26} width={x.name.length * 7.2 + 10} height={14} rx={3} fill={x.c} stroke="#05070a" strokeWidth={1.2} />
+                        <SvgText fontFamily={sans} x={cx} y={cy - 15.8} fontSize={10} fontWeight="800" fill={inkOn(x.c)} textAnchor="middle">{x.name.toUpperCase()}</SvgText>
+                      </G>
+                    );
+                  })}
                   {here ? <MapDot cx={(m.you.x - 0.5) * planBox(c.id, W, H).w} cy={(m.you.y - 0.5) * planBox(c.id, W, H).h} r={6} /> : null}
                 </G>
               );
@@ -193,6 +208,10 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
           {[...new Map(CITY.flatMap((c) => districtTags(c)).map((t) => [t.icon, t])).values()].map((t) => <LegendIcon key={t.icon} icon={t.icon} color={t.icon === 'shield' ? T.coral : undefined}>{t.label}</LegendIcon>)}
           <LegendIcon icon="signal" color={T.cyan}>Shard signal you heard of</LegendIcon>
           <LegendIcon icon="door" color={T.mint}>Backdoor</LegendIcon>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+            <View style={{ flexDirection: 'row', gap: 2 }}>{(m.rivals.length ? m.rivals.map((x) => x.c) : [T.muted]).map((c, i) => <View key={i} style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c }} />)}</View>
+            <Text style={type.meta(11)}>{m.left ? `Other hackers' last pings (${m.left} left)` : 'Every other hacker is caught'}</Text>
+          </View>
         </View>
         {m.unheard ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: -6, paddingHorizontal: 14, paddingBottom: 14 }}>
