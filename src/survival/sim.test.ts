@@ -1,7 +1,7 @@
 import { debrief } from './story';
 import { ALIASES, HOODS } from './meta';
 import { describe, expect, it } from 'vitest';
-import { scheduleTarget, serving, FREE_FOOD, crowdCover, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT, GATE_ARROW, GATE_GO_DEPTH, GUESS, chaseGuess, huntersHere, radioCall, REACT_GAP, CLUES, rumoured, catchLine, JOKER_TIME, CHILL, IDLE, WANTED_DECAY, layingLow, RIVALS, rivalsLeft, colourRivals } from './sim';
+import { scheduleTarget, serving, FREE_FOOD, crowdCover, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, fenceHop, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT, GATE_GO_DEPTH, GUESS, chaseGuess, huntersHere, radioCall, REACT_GAP, CLUES, rumoured, catchLine, JOKER_TIME, CHILL, IDLE, WANTED_DECAY, layingLow, RIVALS, rivalsLeft, colourRivals } from './sim';
 import { SCALE, VIEW, centre, dist } from './world';
 import { CITY, GATE_CELL, GATES, OUTWARD, Side, gateDepth, gateStreet } from './city';
 const spots = (t: Parameters<typeof CITY[0]['grid']['spots']>[0]) => CITY[0].grid.spots(t);
@@ -100,9 +100,9 @@ describe('survival sim', () => {
     calm(s);
     const gate = centre(GATE_CELL.N);
     s.runner.pos = CITY[0].grid.nearestWalkable(gate);
-    const a = spotsNear(s, gate).find((x) => x.spot === 'gate')!;
-    expect(a.dest).toBe(CITY[0].gates.N);
-    queue(s, { kind: 'spot', ...a });
+    // No menu for it any more: you just walk in past the sign.
+    expect(spotsNear(s, gate).some((x) => x.spot === 'gate')).toBe(false);
+    queue(s, { kind: 'walk', to: gate });
     run(s, 10);
     expect(s.travel?.mode).toBe('walk');
     run(s, 40);
@@ -120,23 +120,25 @@ describe('survival sim', () => {
     h.pos = CITY[0].grid.nearestWalkable({ x: s.runner.pos.x - 25, y: s.runner.pos.y });
     h.path = [];
     s.hunters = [h, ...s.hunters.filter((x) => x.district !== 0)];
-    const a = spotsNear(s, gate).find((x) => x.spot === 'gate')!;
-    queue(s, { kind: 'spot', ...a });
+    const dest = CITY[0].gates.E!;
+    queue(s, { kind: 'walk', to: gate });
     run(s, 80);
-    expect(s.d).toBe(a.dest);
-    expect(s.hunters.filter((x) => x.district === a.dest).length).toBeGreaterThan(1);
+    expect(s.d).toBe(dest);
+    expect(s.hunters.filter((x) => x.district === dest).length).toBeGreaterThan(1);
   });
 
   it('you hop a fence to the far side, and anyone watching remembers it', () => {
     const s = newSim(11);
     calm(s);
     const g = CITY[0].grid;
-    const fc = g.cells('f').find((c) => spotsNear(s, centre(c)).some((o) => o.verb === 'hop'))!;
-    const opt = spotsNear(s, centre(fc)).find((o) => o.verb === 'hop')!;
+    const fc = g.cells('f').find((c) => fenceHop(s, c))!;
+    // No menu for it any more: running into the fence hops it.
+    expect(spotsNear(s, centre(fc)).some((o) => o.verb === 'hop')).toBe(false);
+    const opt = fenceHop(s, fc)!;
     s.runner.pos = opt.at;
     s.runner.look = 'local';
     // Recompute from the near side, then hop.
-    const hop = spotsNear(s, centre(fc)).find((o) => o.verb === 'hop')!;
+    const hop = fenceHop(s, fc)!;
     queue(s, { kind: 'spot', ...hop });
     run(s, 5);
     expect(dist(s.runner.pos, hop.land!)).toBeLessThan(2);
@@ -555,7 +557,7 @@ describe('arrivals (decision 85)', () => {
       const watcher = s.hunters.find((h) => h.district === 0)!;
       s.runner.pos = CITY[0].grid.nearestWalkable(centre(GATE_CELL.N));
       watcher.pos = CITY[0].grid.nearestWalkable({ x: s.runner.pos.x, y: s.runner.pos.y + 6 }); watcher.blindUntil = 0;
-      queue(s, { kind: 'spot', ...spotsNear(s, centre(GATE_CELL.N)).find((x) => x.spot === 'gate')! });
+      queue(s, { kind: 'walk', to: centre(GATE_CELL.N) });
       for (let i = 0; i < 400 && (s.travel || s.d !== dest) && !s.result; i++) tick(s, 0.25);
       if (s.result) continue;
       expect(s.d).toBe(dest);
@@ -907,16 +909,16 @@ describe('roads out (QA notes)', () => {
       }
     }
   });
-  it('walking three quarters of the way into a pocket sets off, by the same lane; half way does not', () => {
+  it('walking into a pocket up to its sign sets off, by the same lane; the street in front does not', () => {
     const s = newSim(8);
     calm(s);
     const side = (Object.keys(CITY[0].gates) as Side[])[0], c = GATES[side][2], o = OUTWARD[side];
     const at = (k: number) => ({ x: c.x * SCALE + (o.x > 0 ? k - 1 : o.x < 0 ? SCALE - k : 4), y: c.y * SCALE + (o.y > 0 ? k - 1 : o.y < 0 ? SCALE - k : 4) });
-    s.runner.pos = at(4); s.runner.path = [];
-    expect(gateDepth(0, s.runner.pos)).toBe(0.5);
+    s.runner.pos = at(0); s.runner.path = [];
+    expect(gateDepth(0, s.runner.pos)).toBe(0);
     tick(s, 0.25);
     expect(s.travel).toBeNull();
-    s.runner.pos = at(6); s.runner.path = [];
+    s.runner.pos = at(1); s.runner.path = [];
     expect(gateDepth(0, s.runner.pos)).toBeGreaterThanOrEqual(GATE_GO_DEPTH);
     tick(s, 0.25);
     expect(s.travel?.mode).toBe('walk');
@@ -928,12 +930,10 @@ describe('roads out (QA notes)', () => {
     const back = (Object.keys(CITY[s.d].gates) as Side[]).find((k) => CITY[s.d].gates[k] === 0)!;
     expect(dist(s.runner.pos, centre(gateStreet(back, 2)))).toBeLessThan(SCALE);
   });
-  it('the road-out menu and sign point the way the road goes', () => {
+  it('a road-out pocket opens no menu', () => {
     const s = newSim(8);
     const side = (Object.keys(CITY[0].gates) as Side[])[0];
-    const a = spotsNear(s, centre(GATES[side][0])).find((x) => x.spot === 'gate')!;
-    expect(a.label).toContain(GATE_ARROW[side]);
-    expect(new Set(Object.values(GATE_ARROW)).size).toBe(4);
+    expect(spotsNear(s, centre(GATES[side][0]))).toEqual([]);
   });
 });
 

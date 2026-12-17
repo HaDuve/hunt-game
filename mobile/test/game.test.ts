@@ -2,7 +2,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ACT_MAX, ACT_PEOPLE, ACT_RANK, CINE, DEPLOY, Game, SPOT_FREEZE_MS, SPOT_TITLE, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
 import { setAudioPlatform } from '../../src/survival/audio';
-import { MIN_PER_SEC, START, grid, newSim, queue } from '../../src/survival/sim';
+import { MIN_PER_SEC, START, fenceHop, grid, newSim, queue } from '../../src/survival/sim';
+import { CITY, GATES } from '../../src/survival/city';
+import { SCALE, centre, dist } from '../../src/survival/world';
+import { toScreen } from '../../src/survival/render';
 import { NONE, colorMatrix, cssFilter, filterTarget, isNone, stepFilter } from '../src/ui/canvasFilter';
 
 const buzzes: (number | number[])[] = [];
@@ -672,7 +675,7 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
     g.menuSel = 1; g.act();
     const opened = g.curMenu();
     expect(opened?.title).not.toBe('✋ Nearby');
-    expect(opened?.title).toContain(pick.kind === 'spot' && /[↗↘↙↖]$/.test(pick.label) ? SPOT_TITLE.gate : pick.label.replace(/ [←↑→↓↖↗↘↙].*$/, ''));
+    expect(opened?.title).toContain(pick.label.replace(/ [←↑→↓↖↗↘↙].*$/, ''));
   });
 
   it('a crowd in reach offers at most three people (told apart by direction), ranked after water and escape routes', () => {
@@ -688,5 +691,60 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
     expect(people.every((t) => /[←↑→↓↖↗↘↙]/.test(t.label))).toBe(true);
     const firstNpc = ts.findIndex((t) => t.kind === 'npc');
     expect(ts.slice(firstNpc).every((t) => t.rank >= ACT_RANK.npc)).toBe(true);
+  });
+
+  /** A fence with room on both sides in the district you're in, and where you'd stand to hop it. */
+  const aFence = () => {
+    const gr = grid(g.s);
+    const fc = gr.cells('f').find((c) => fenceHop(g.s, c))!;
+    return { fc, hop: fenceHop(g.s, fc)! };
+  };
+  /** The stick direction (screen x right, y down) from tile a toward tile b. */
+  const stickTo = (a: { x: number; y: number }, b: { x: number; y: number }) => {
+    const p = toScreen(g.view, a.x / SCALE, a.y / SCALE), q = toScreen(g.view, b.x / SCALE, b.y / SCALE);
+    // steer() squashes the stick's y by half (isometric), so undo that here.
+    const dx = q.x - p.x, dy = (q.y - p.y) * 2, m = Math.hypot(dx, dy);
+    return { x: dx / m, y: dy / m };
+  };
+
+  it('running into a fence with the stick hops it (owner, Dec 2026): no menu, same side effects as the old action', () => {
+    deployed(); clk.advance(3000, g);
+    g.skipTips(); g.tip = null;
+    const { fc, hop } = aFence();
+    g.s.runner.pos = { ...hop.at }; g.s.runner.path = []; g.s.runner.look = 'local';
+    const d = stickTo(hop.at, centre(fc));
+    for (let i = 0; i < 30 && dist(g.s.runner.pos, hop.land!) > 2; i++) { g.steer(d.x, d.y); clk.advance(50, g); }
+    g.steer(0, 0);
+    expect(dist(g.s.runner.pos, hop.land!)).toBeLessThan(2);
+    expect(g.s.runner.oocUntil).toBeGreaterThan(g.s.t);
+    expect(g.curMenu()).toBeNull();
+  });
+
+  it('tapping a fence runs into it and hops, no menu; fences and roads out are not in Act or the Nearby chooser', () => {
+    deployed(); clk.advance(3000, g);
+    g.skipTips(); g.tip = null;
+    const { fc, hop } = aFence();
+    g.s.runner.pos = { ...hop.at }; g.s.runner.path = [];
+    expect(g.actTargets().some((t) => t.kind === 'spot' && (t.label === 'Fence' || t.label === 'Road out' || /[↗↘↙↖]$/.test(t.label)))).toBe(false);
+    const c = centre(fc), sc = toScreen(g.view, c.x / SCALE, c.y / SCALE);
+    g.tap(sc.x, sc.y);
+    expect(g.curMenu()).toBeNull();
+    expect(g.s.runner.queue[0]).toMatchObject({ kind: 'spot', verb: 'hop' });
+    clk.advance(3000, g);
+    expect(dist(g.s.runner.pos, hop.land!)).toBeLessThan(2);
+  });
+
+  it('walking into a road out, up to its sign, sets off for the next district at once, no menu', () => {
+    deployed(); clk.advance(3000, g);
+    g.skipTips(); g.tip = null;
+    const s = g.s, side = (Object.keys(CITY[s.d].gates) as (keyof typeof GATES)[])[0];
+    const cell = GATES[side][1], at = centre(cell);
+    s.runner.pos = { ...grid(s).nearestWalkable({ x: at.x - (side === 'E' ? SCALE : side === 'W' ? -SCALE : 0), y: at.y - (side === 'S' ? SCALE : side === 'N' ? -SCALE : 0) }) };
+    s.runner.path = [];
+    const sc = toScreen(g.view, at.x / SCALE, at.y / SCALE);
+    g.tap(sc.x, sc.y);
+    expect(g.curMenu()).toBeNull();
+    for (let i = 0; i < 100 && !s.travel; i++) { clk.advance(50, g); expect(g.curMenu()).toBeNull(); }
+    expect(s.travel?.mode).toBe('walk');
   });
 });

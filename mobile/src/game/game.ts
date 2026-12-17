@@ -8,7 +8,7 @@ import { Cell, Pos, SCALE, cellOf, centre, dist, roomAt } from '../../../src/sur
 import {
   CLUES, SLEEP_FF, IDLE_FF, COUCH_NIGHT, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, EXIT_AT, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Need, NpcVerb, SimState, SpotKind, SpotOption,
-  colourRivals, dayOf, handSize, PING, TIERS, nightK, torchOn, revealing, pickJoker, useJoker, cancel, clock, rumoured, catchLine, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcInBed, npcVerbs, queue, spotsNear, tick, inChase, outfitKnown,
+  colourRivals, dayOf, handSize, PING, TIERS, nightK, torchOn, revealing, pickJoker, useJoker, cancel, clock, rumoured, catchLine, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcInBed, npcVerbs, queue, spotsNear, fenceHop, tick, inChase, outfitKnown,
 } from '../../../src/survival/sim';
 import { Debrief, debriefData, mainCause } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
@@ -55,11 +55,11 @@ export const TIPS: Record<string, Tip> = {
   shelter: { icon: '🛏️', title: 'Night shelter', text: "Soup at mealtimes. At night, a bed hunters can't reach." },
   shop: { icon: '🏪', title: 'Corner shop', text: 'Walls keep eyes out. Browse a while and nothing about you looks odd.' },
   door: { icon: '🚪', title: 'Doors and gates', text: 'Nobody sees through a closed door.' },
-  fence: { icon: '🚧', title: 'Fence', text: 'A shortcut or an escape. Anyone who sees you climb remembers your face.' },
+  fence: { icon: '🚧', title: 'Fence', text: 'Run into it to hop over. Anyone who sees you climb remembers your face.' },
   phone: { icon: '☎️', title: 'Phone booth', text: 'Call in a fake sighting and the nearest hunter heads across town.' },
   board: { icon: '📌', title: 'Notice board', text: 'Your crew hides tags in the gossip. Each board points to a shard signal.' },
   clothes: { icon: '👕', title: 'Clothes bin', text: 'A new outfit, no questions. Rummaging looks odd.' },
-  gate: { icon: '🛣️', title: 'Road out', text: 'Nobody follows unless a hunter sees you go.' },
+  gate: { icon: '🛣️', title: 'Road out', text: 'Walk past the sign to go on. Nobody follows unless a hunter sees you go.' },
   subway: { icon: '🚇', title: 'Subway', text: "A fast ride. Once you're wanted, the transit logs talk." },
   van: { icon: '🚚', title: 'Delivery van', text: 'Hide between the parcels. Get off wherever it stops.' },
   rumour: { icon: '📶', title: 'Shard signal', text: 'A shard is broadcasting from in here. Sweep the area on foot.' },
@@ -125,7 +125,7 @@ export const BUBBLE = { show: 2000, fade: BUBBLE_FADE, gap: 3000 };
 /** How long time stands still the first time a hunter spots you in a run (ms). */
 export const SPOT_FREEZE_MS = 1600;
 /** Joystick and controller feel: dead zone, how far ahead the hero aims, re-aim rate, menu repeat, hold-to-deploy. */
-export const STEER = { dead: 0.22, cells: 1.25, everyMs: 140, repeatMs: 380, repeatEveryMs: 150, holdMs: 700 };
+export const STEER = { dead: 0.22, cells: 1.25, hopAt: 2.5, everyMs: 140, repeatMs: 380, repeatEveryMs: 150, holdMs: 700 };
 /** What Act reaches: people within this many tiles, spots in the cells (8 tiles each) up to two away (was 11 tiles and the
  *  ring of cells right around you; widened so standing between two things lets you pick either). */
 export const ACT_REACH = 16;
@@ -465,6 +465,9 @@ export class Game {
     const p = { x: Math.floor(c.x * SCALE), y: Math.floor(c.y * SCALE) };
     if (!g.inBounds(p)) return;
     if (this.spotMenu(p)) { this.emit(); return; }
+    // A fence: run into it and hop over, no menu (owner, Dec 2026).
+    const hop = fenceHop(s, cellOf(p));
+    if (hop) { queue(s, { kind: 'spot', ...hop }); this.mark(hop.land!); if (this.speed === 0) this.speed = 1; this.emit(); return; }
     if (g.walkable(p)) {
       queue(s, { kind: 'walk', to: p }); this.mark(p);
       if (this.speed === 0) this.speed = 1;
@@ -537,7 +540,7 @@ export class Game {
     if (this.tip) this.dismissTip();
     const g = grid(s), v = this.view, here = tileToCell(r.pos), hs = toScreen(v, here.x, here.y);
     const reach = v.tw * STEER.cells;
-    let best: Pos | null = null, bestD = 0;
+    let best: Pos | null = null, bestD = 0, fence: Pos | null = null;
     // Straight ahead first, then up to 60° either side: the hero slides along a wall instead of stopping dead.
     for (const turn of [0, 0.5, -0.5, 1, -1]) {
       const c = Math.cos(turn), sn = Math.sin(turn);
@@ -548,17 +551,31 @@ export class Game {
       let last: Pos | null = null;
       for (let i = 1; i <= n; i++) {
         const q = { x: Math.floor(r.pos.x + 0.5 + ((tgt.x - r.pos.x) * i) / n), y: Math.floor(r.pos.y + 0.5 + ((tgt.y - r.pos.y) * i) / n) };
-        if (!g.inBounds(q) || !g.walkable(q)) break;
+        if (!g.inBounds(q) || !g.walkable(q)) { if (!turn && g.inBounds(q) && g.cellAt(q) === 'f') fence = cellOf(q); break; }
         last = q;
       }
+      // A fence straight ahead: run up to it and hop over (owner, Dec 2026), instead of sliding along it.
+      if (!turn && fence) { best = last; bestD = last ? dist(last, r.pos) : 0; break; }
       const d = last ? dist(last, r.pos) * (turn ? 0.7 : 1) : 0;
       if (d > bestD + 0.01) { best = last; bestD = d; }
       if (!turn && d >= L * 0.6) break;
     }
+    if (fence && bestD < STEER.hopAt) {
+      const q0 = r.queue[0];
+      if (q0?.kind === 'spot' && q0.verb === 'hop') return; // already on its way over
+      const hop = fenceHop(s, fence);
+      if (!hop) return;
+      this.steering = true; this.steerTo = null;
+      if (this.menu && !this.padUsed) this.menu = null;
+      queue(s, { kind: 'spot', ...hop });
+      if (this.speed === 0) this.speed = 1;
+      this.emit();
+      return;
+    }
     if (!best || bestD < 1) return;
     this.steering = true;
     this.steerTo = best;
-    if (this.menu && !this.padUsed && !this.gateMenuAt) this.menu = null;
+    if (this.menu && !this.padUsed) this.menu = null;
     const a = r.queue[0];
     // Already walking: aim the same walk somewhere new (no lost step, no restart).
     if (a?.kind === 'walk' && !r.current && !r.sleep && !r.hiding && !r.idle && !s.escort) a.to = best;
@@ -567,7 +584,7 @@ export class Game {
     this.emit();
   }
   /** Everything within reach to act on, most important first (ACT_RANK, then nearest), at most ACT_MAX: people in sight, and
-   *  each kind of spot once (a café's many cells, or two bits of the same fence, are one thing; two roads out are two). */
+   *  each kind of spot once (a café's many cells are one thing). Fences and roads out aren't here: you run into them. */
   actTargets(): ActTarget[] {
     const s = this.s, r = s.runner;
     if (!this.started || s.result || s.travel) return [];
@@ -597,12 +614,11 @@ export class Game {
       if (!sp.length) continue;
       const d = Math.min(...sp.map((x) => dist(x.at, r.pos)));
       if (d > ACT_REACH) continue;
-      const kind = sp[0].spot, gate = kind === 'gate' ? sp[0].dest : undefined;
-      const key = gate !== undefined ? `gate:${gate}` : kind;
+      const kind = sp[0].spot;
       const t = SPOT_TITLE[kind] ?? '✋ Here';
-      const label = gate !== undefined ? (sp[0].label ?? '').replace(/^\S+ Walk to /, '') : t.split(' ').slice(1).join(' ');
-      const was = spots.get(key);
-      if (!was || d < was.d) spots.set(key, { kind: 'spot', p, icon: t.split(' ')[0], label, d, rank: ACT_RANK[kind] ?? 99 });
+      const label = t.split(' ').slice(1).join(' ');
+      const was = spots.get(kind);
+      if (!was || d < was.d) spots.set(kind, { kind: 'spot', p, icon: t.split(' ')[0], label, d, rank: ACT_RANK[kind] ?? 99 });
     }
     out.push(...spots.values());
     return out.sort((a, b) => a.rank - b.rank || a.d - b.d).slice(0, ACT_MAX);
@@ -1154,19 +1170,6 @@ export class Game {
     const still = !this.tip && (this.paused() || (!s.travel && this.speed === 0));
     return still ? 60 : 120;
   }
-  /** The road-out pocket whose menu opened by itself (QA notes), as "district:x,y"; null when you're not in one. */
-  private gateMenuAt: string | null = null;
-  /** Walking into a road-out pocket opens its menu by itself; walking on to three quarters of the way sets off (in the sim). */
-  private gateMenu() {
-    const s = this.s, r = s.runner, c = cellOf(r.pos);
-    const inGate = !s.travel && !s.result && grid(s).cellAt(r.pos) === 'G';
-    const key = inGate ? `${s.d}:${c.x},${c.y}` : null;
-    if (key === this.gateMenuAt) return;
-    const was = this.gateMenuAt;
-    this.gateMenuAt = key;
-    if (key && !this.curMenu()) { if (this.spotMenu(centre(c), false)) { sfx.sfx('open'); this.emit(); } }
-    else if (!key && was && typeof this.menu === 'function' && this.curMenu()?.title === SPOT_TITLE.gate) { this.menu = null; this.emit(); }
-  }
   /** Advances the game. Returns false when this display frame should be skipped (frame pacing). */
   frame(now: number): boolean {
     this.frameNow = now;
@@ -1187,7 +1190,7 @@ export class Game {
       sfx.sting(); sfx.buzz([40, 30, 80]);
       this.pulseFx('spot');
     }
-    if (this.started) { this.director(now); this.gateMenu(); }
+    if (this.started) this.director(now);
     this.timeScale += ((this.tip ? 0 : 1) - this.timeScale) * Math.min(1, dtMs / 120);
     if (this.timeScale < 0.01 || now < this.spotFreezeUntil) this.timeScale = 0;
     if (s.result && !this.endAt) {

@@ -787,11 +787,17 @@ export function hopFrom(g: Grid, fc: Pos, from: Pos): { at: Pos; land: Pos } | n
   }
   return best && { at: best.at, land: best.land };
 }
-/** Which way a road out leads, as the arrow on its sign and menu (QA notes: it used to say → on every side).
- *  The map is drawn isometric: north is up and to the right on screen. */
-export const GATE_ARROW: Record<Side, string> = { N: '↗', E: '↘', S: '↙', W: '↖' };
-/** How far into a road-out pocket you walk before you set off without asking (QA notes). */
-export const GATE_GO_DEPTH = 0.75;
+/** The hop over fence cell `fc` from where you stand, as an action to queue (owner, Dec 2026: running into a fence hops it;
+ *  there is no menu for it any more). Null when `fc` isn't a fence or has no open side to land on. */
+export function fenceHop(s: SimState, fc: Pos): SpotOption | null {
+  const g = grid(s);
+  if (g.rows[fc.y]?.[fc.x] !== 'f') return null;
+  const h = hopFrom(g, fc, s.runner.pos);
+  return h && { at: h.at, land: h.land, spot: 'fence', verb: 'hop' };
+}
+/** How far into a road-out pocket you walk before you set off: its first tile, where the sign stands (owner, Dec 2026:
+ *  running into or past the sign takes you on to the next district, no menu). */
+export const GATE_GO_DEPTH = 1 / SCALE;
 /** Spots the runner can use near a tapped tile. */
 export function spotsNear(s: SimState, p: Pos): SpotOption[] {
   const g = grid(s);
@@ -800,7 +806,6 @@ export function spotsNear(s: SimState, p: Pos): SpotOption[] {
   const at = centre(cellOf(p));
   if (c === 'F') { out.push({ at, spot: 'fountain', verb: 'drink' }); out.push({ at, spot: 'fountain', verb: 'sit', label: '🪑 Sit on the rim' }); out.push({ at, spot: 'fountain', verb: 'pigeons', label: '🕊️ Feed the pigeons' }); }
   if (c === 'b') { out.push({ at, spot: 'bin', verb: 'search' }); out.push({ at, spot: 'bin', verb: 'hide' }); }
-  if (c === 'f') { const h = hopFrom(g, cellOf(p), s.runner.pos); if (h) out.push({ at: h.at, land: h.land, spot: 'fence', verb: 'hop' }); }
   if (c === 'T') out.push({ at, spot: 'phone', verb: 'tip' });
   if (c === 'N') out.push({ at, spot: 'board', verb: 'read' });
   if (c === 'K') out.push({ at, spot: 'clothes', verb: 'swap' });
@@ -812,11 +817,6 @@ export function spotsNear(s: SimState, p: Pos): SpotOption[] {
   if (c === 'z') { out.push({ at: p, spot: 'shelter', verb: 'sink', label: '🚰 Get a cup of water' }); out.push({ at: p, spot: 'shelter', verb: 'soup' }); out.push({ at: p, spot: 'shelter', verb: 'bed' }); }
   if (c === 'B') { out.push({ at, spot: 'bench', verb: 'sit', label: '🪑 Sit on the bench' }); out.push({ at, spot: 'bench', verb: 'sleep' }); }
   if (c === 'P') { out.push({ at: p, spot: 'park', verb: 'relax', label: '🌳 Lie on the grass' }); out.push({ at: p, spot: 'park', verb: 'pigeons', label: '🕊️ Feed the pigeons' }); out.push({ at: p, spot: 'park', verb: 'sleep' }); }
-  if (c === 'G') {
-    const ga = gateAt(s.d, p);
-    const to = ga ? district(s).gates[ga.side] : undefined;
-    if (ga && to !== undefined) out.push({ at, spot: 'gate', verb: 'go', dest: to, label: `🚶 Walk to ${CITY[to].name} ${GATE_ARROW[ga.side]}` });
-  }
   if (c === 'S') for (const d of CITY) if (d.hasSubway && d.id !== s.d) out.push({ at, spot: 'subway', verb: 'go', dest: d.id, label: `🚇 Dodge fare to ${d.name}` });
   if (c === 'V') out.push({ at, spot: 'van', verb: 'go', label: '📦 Hide in a van' });
   for (const cl of s.clues) if (cl.d === s.d && dist(cl.at, p) < 6) out.push({ at: cl.at, spot: 'clue', verb: 'pickup' });
@@ -2026,7 +2026,7 @@ function runHunters(s: SimState, dt: number) {
 
 /** Sitting, relaxing, browsing, feeding pigeons or waiting on a wash, calm for a while: the heat cools faster. */
 export const layingLow = (s: SimState) => !!s.runner.idle && s.t - s.runner.idle.since >= IDLE.calm && !inChase(s);
-/** Walking on into a road-out pocket (QA notes): three quarters of the way in, you set off for the next district. */
+/** Walking into a road-out pocket, up to or past its sign, sets you off for the next district (no menu). */
 function walkOut(s: SimState) {
   const r = s.runner;
   if (s.escort || r.sleep || r.current || r.hiding || s.result) return;
