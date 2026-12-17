@@ -197,7 +197,7 @@ export function SheetHead({ title, icon, kicker, right, paused }: { title: strin
   );
 }
 
-/** A count drawn instead of written: `of` dots, the first `n` lit (decision 140). `pop`: the last lit one is new. */
+/** A count drawn instead of written: `of` dots, the first `n` lit (decision 141). `pop`: the last lit one is new. */
 export function Pips({ n, of, color = T.cyan, size = 7, gap = 4, square, pop }: { n: number; of: number; color?: string; size?: number; gap?: number; square?: boolean; pop?: boolean }) {
   return (
     <View accessible accessibilityLabel={`${n} of ${of}`} style={{ flexDirection: 'row', alignItems: 'center', gap }}>
