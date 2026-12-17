@@ -81,8 +81,9 @@ export function HoldButton({ onDone, label }: { onDone: () => void; label: strin
       <Animated.View style={[{ borderRadius: r.xs, padding: 16, overflow: 'hidden', alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 10, backgroundColor: 'rgba(255,200,71,0.08)', borderWidth: 1, borderColor: T.amber, boxShadow: state === 'done' ? `0 0 0 4px ${T.amber}55, 0 0 40px ${T.amber}88` : '0 10px 30px rgba(0,0,0,.6)' }, state === 'down' ? shake : null, pad.focused && state !== 'done' && RING]}>
         <View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${p * 100}%` }, grad(`linear-gradient(90deg, ${T.amberDeep}, ${T.amber} 85%, #ffe08a)`)]} />
         <Brackets color={T.amber} len={9} weight={2} />
+        {/* No words (decision 141): a finger pressing, and the bar filling under it is the "hold". */}
+        <Icon e="tap" size={22} color={lit ? T.amberInk : T.amber} />
         <Icon e="play" size={13} color={lit ? T.amberInk : T.amber} />
-        <Text selectable={false} style={[font(15, '900', { color: lit ? T.amberInk : T.amber, letterSpacing: 3.5, textTransform: 'uppercase' }), NO_SELECT]}>{label}</Text>
       </Animated.View>
     </View>
   );

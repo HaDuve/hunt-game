@@ -196,3 +196,16 @@ export function SheetHead({ title, icon, kicker, right, paused }: { title: strin
     </View>
   );
 }
+
+/** A count drawn instead of written: `of` dots, the first `n` lit (decision 141). `pop`: the last lit one is new. */
+export function Pips({ n, of, color = T.cyan, size = 7, gap = 4, square, pop }: { n: number; of: number; color?: string; size?: number; gap?: number; square?: boolean; pop?: boolean }) {
+  return (
+    <View accessible accessibilityLabel={`${n} of ${of}`} style={{ flexDirection: 'row', alignItems: 'center', gap }}>
+      {Array.from({ length: of }, (_, i) => {
+        const lit = i < n;
+        return <View key={i} style={[{ width: size, height: size, borderRadius: square ? 1.5 : size / 2, backgroundColor: lit ? color : 'transparent', borderWidth: 1, borderColor: lit ? color : `${color}55` },
+          lit ? { boxShadow: `0 0 6px ${color}88` } : null, pop && i === n - 1 ? { transform: [{ scale: 1.35 }] } : null]} />;
+      })}
+    </View>
+  );
+}

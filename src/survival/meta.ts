@@ -272,9 +272,7 @@ export function offerTitle(cards: Reward[], picks: number): { title: string } {
     ? { title: picks > 1 ? 'Claim two turfs' : 'Claim new turf' }
     : { title: picks > 1 ? 'Choose two edges' : 'Choose your edge' };
 }
-/** The end screens' button names where it leads: the pick on the table and its size, or the next run. */
-export function nextCta(cards: Reward[], picks: number, run = 0): string {
-  if (!cards.length || !picks) return `Start run ${run}`;
-  const kind = { district: ['district', 'districts'], perk: ['perk', 'perks'], slot: ['upgrade', 'upgrades'] }[cards[0].kind];
-  return `Claim ${picks} of ${cards.length} ${kind[cards.length === 1 ? 0 : 1]}`;
+/** Where the end screens' button leads: the pick while one is open, otherwise the next run (its icon, not a sentence). */
+export function nextStep(cards: Reward[], picks: number): 'pick' | 'run' {
+  return cards.length && picks ? 'pick' : 'run';
 }

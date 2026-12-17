@@ -137,13 +137,13 @@ export function mainCause(s: SimState): string {
 export type Row = { icon: string; title: string; sub?: string };
 /** A debrief section (decision 76), as data so the browser and the React Native port render the same thing. */
 export type DebriefSection =
-  | { kind: 'scene'; icon: string; title: string; text: string; verdict?: { tone: 'fair' | 'luck'; text: string } }
-  | { kind: 'facts'; heading: string; rows: Row[] }
-  | { kind: 'tips'; heading: string; tips: string[] };
+  | { kind: 'scene'; icon: string; title: string; text: string; verdict?: { tone: 'fair' | 'luck'; text: string; mistakes: number } }
+  | { kind: 'facts'; heading?: string; rows: Row[] }
+  | { kind: 'tips'; heading?: string; tips: string[] };
 export type DebriefDay = { day: number; spotted: number; clues: number; entries: { time: string; icon: string; text: string; where: string }[] };
 export type Debrief = {
   kind: 'win' | 'caught' | 'collapsed'; heading: string; hint: string; sections: DebriefSection[];
-  stats: { value: string; label: string }[]; days: DebriefDay[];
+  stats: { value: string; label: string; icon: string }[]; days: DebriefDay[];
 };
 
 /** Days survived and shards found: the debrief's first two numbers and the personal bests. */
@@ -165,28 +165,28 @@ export function debriefData(s: SimState): Debrief {
     const fs = factors(s, end), main = fs[0], also = fs.slice(1, 3);
     const mistakes = fs.filter((f) => f.avoidable);
     const verdict = mistakes.length
-      ? { tone: 'fair' as const, text: `⚖️ Fair catch · ${mistakes.length} avoidable mistake${mistakes.length > 1 ? 's' : ''}` }
-      : { tone: 'luck' as const, text: '🎲 Tough luck · you played it clean' };
+      ? { tone: 'fair' as const, text: `⚖️ Fair catch · ${mistakes.length} avoidable mistake${mistakes.length > 1 ? 's' : ''}`, mistakes: mistakes.length }
+      : { tone: 'luck' as const, text: '🎲 Tough luck · you played it clean', mistakes: 0 };
     sections.push({ kind: 'scene', icon: main.icon, title: main.title, text: main.text, verdict });
-    if (also.length) sections.push({ kind: 'facts', heading: 'Also against you', rows: also.map((f) => ({ icon: f.icon, title: f.title, sub: f.text })) });
+    if (also.length) sections.push({ kind: 'facts', rows: also.map((f) => ({ icon: f.icon, title: f.title, sub: f.text })) });
     const first = [...spots].reverse()[0];
-    if (first) sections.push({ kind: 'facts', heading: 'The turning point', rows: [{ icon: '⏱️', title: `${clock(first.t)} · ${where(first)}`, sub: `A hunter${first.lead ? ` sent by ${first.lead}` : ' on patrol'} spotted you ${first.doing ?? ''}${extra(first)}.` }] });
-    sections.push({ kind: 'tips', heading: 'Next run', tips: [main, ...also].map((f) => f.tip) });
+    if (first) sections.push({ kind: 'facts', rows: [{ icon: '⏱️', title: `${clock(first.t)} · ${where(first)}`, sub: `A hunter${first.lead ? ` sent by ${first.lead}` : ' on patrol'} spotted you ${first.doing ?? ''}${extra(first)}.` }] });
+    sections.push({ kind: 'tips', tips: [main, ...also].map((f) => f.tip) });
   } else if (res.kind === 'collapsed') {
     const need = end?.why?.[0] ?? 'a need ran empty';
-    sections.push({ kind: 'scene', icon: '🥀', title: 'Ran dry', text: `${need[0].toUpperCase()}${need.slice(1)}. No hunter needed.`, verdict: { tone: 'fair', text: '⚖️ Avoidable' } });
-    sections.push({ kind: 'tips', heading: 'Next run', tips: ['Drink before you set off, and keep water in reach.', 'Ask a friendly local for a couch at night: one night refills every need.'] });
+    sections.push({ kind: 'scene', icon: '🥀', title: 'Ran dry', text: `${need[0].toUpperCase()}${need.slice(1)}. No hunter needed.`, verdict: { tone: 'fair', text: '⚖️ Avoidable', mistakes: 1 } });
+    sections.push({ kind: 'tips', tips: ['Drink before you set off, and keep water in reach.', 'Ask a friendly local for a couch at night: one night refills every need.'] });
   } else {
     const close = [...spots, ...escapes].filter((e) => e.near !== undefined).sort((a, b) => a.near! - b.near!)[0];
     sections.push(spots.length <= 1
       ? { kind: 'scene', icon: '😎', title: 'Clean getaway', text: !spots.length ? 'Not a single hunter ever got onto you.' : close ? `Seen once: ${clock(close.t)} in ${where(close)}, ${steps(close.near!)} away. Never again.` : 'Seen once. Never again.' }
       : { kind: 'scene', icon: '😰', title: 'Close shave', text: close ? `${clock(close.t)} in ${where(close)}: a hunter got within ${steps(close.near!)} of you.` : `Spotted ${spots.length} times and still out.` });
     const best = [...spots].sort((a, b) => (a.near ?? 99) - (b.near ?? 99))[0];
-    if (best?.lead) sections.push({ kind: 'facts', heading: 'Their best move', rows: [{ icon: '🎯', title: `They found you through ${best.lead}`, sub: leadAdvice(best.lead) }] });
+    if (best?.lead) sections.push({ kind: 'facts', rows: [{ icon: '🎯', title: `They found you through ${best.lead}`, sub: leadAdvice(best.lead) }] });
   }
   // A habit worth knowing about: the same thing behind most spottings.
   const habits = tally(spots.map((e) => e.doing ?? '').filter((d) => d && !['walking', 'standing around'].includes(d)));
-  if (habits[0] && habits[0][1] >= 3) sections.push({ kind: 'facts', heading: 'Your habit', rows: [{ icon: '🔁', title: `${habits[0][1]} of your ${spots.length} spottings came while ${habits[0][0]}` }] });
+  if (habits[0] && habits[0][1] >= 3) sections.push({ kind: 'facts', rows: [{ icon: '🔁', title: `${habits[0][1]} of your ${spots.length} spottings came while ${habits[0][0]}` }] });
 
   const days = [...new Set(log.map((e) => dayOf(e.t)))].map((d) => {
     const es = log.filter((e) => dayOf(e.t) === d && e.kind !== 'ping');
@@ -194,10 +194,10 @@ export function debriefData(s: SimState): Debrief {
   });
   const rt = runTally(s);
   const stats = [
-    { value: rt.days >= SURVIVE_DAYS ? String(rt.days) : `${rt.days}/${SURVIVE_DAYS}`, label: 'days' },
-    { value: `${rt.shards}/${CLUES}`, label: 'shards' },
-    { value: String(spots.length), label: 'spotted' },
-    { value: `${(chaseMin / 60).toFixed(1)}h`, label: 'on the run' },
+    { value: rt.days >= SURVIVE_DAYS ? String(rt.days) : `${rt.days}/${SURVIVE_DAYS}`, label: 'days', icon: 'calendar' },
+    { value: `${rt.shards}/${CLUES}`, label: 'shards', icon: 'shard' },
+    { value: String(spots.length), label: 'spotted', icon: 'eye' },
+    { value: `${(chaseMin / 60).toFixed(1)}h`, label: 'on the run', icon: 'hourglass' },
   ];
   return { kind: res.kind, heading, hint: `${clock(s.t)} · ${end ? where(end) : ''}`, sections, stats, days };
 }
@@ -211,8 +211,8 @@ export function debrief(s: SimState): string {
   const sections = d.sections.map((x) => x.kind === 'scene'
     ? scene(x.icon, x.title, x.text, x.verdict ? `<span class="verdict ${x.verdict.tone}">${x.verdict.text}</span>` : undefined)
     : x.kind === 'facts'
-      ? `<h3>${x.heading}</h3><ul class="facts">${x.rows.map((r) => row(r.icon, r.title, r.sub)).join('')}</ul>`
-      : `<h3>${x.heading}</h3><ul class="tips">${x.tips.map(tip).join('')}</ul>`);
+      ? `${x.heading ? `<h3>${x.heading}</h3>` : ''}<ul class="facts">${x.rows.map((r) => row(r.icon, r.title, r.sub)).join('')}</ul>`
+      : `${x.heading ? `<h3>${x.heading}</h3>` : ''}<ul class="tips">${x.tips.map(tip).join('')}</ul>`);
   const tl = d.days.map((day) => `<details><summary>Day ${day.day} <span>${day.spotted}🚨 · ${day.clues}💾</span></summary><ol class="story">${day.entries.map((e) => `<li><time>${e.time}</time><b>${e.icon}</b><span>${esc(e.text)} <small>${esc(e.where)}</small></span></li>`).join('')}</ol></details>`).join('');
   return `<div class="dossier ${d.kind}">
     <div class="stamp">${d.heading}</div>
