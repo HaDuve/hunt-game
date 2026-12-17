@@ -1,7 +1,7 @@
 import { debrief } from './story';
 import { ALIASES, HOODS } from './meta';
 import { describe, expect, it } from 'vitest';
-import { scheduleTarget, serving, FREE_FOOD, crowdCover, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, fenceHop, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT, GATE_GO_DEPTH, GUESS, chaseGuess, huntersHere, radioCall, REACT_GAP, CLUES, rumoured, catchLine, JOKER_TIME, CHILL, IDLE, WANTED_DECAY, layingLow, RIVALS, rivalsLeft, colourRivals, gpsGoal, GOAL_LEASH } from './sim';
+import { scheduleTarget, serving, FREE_FOOD, crowdCover, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, fenceHop, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT, GATE_GO_DEPTH, GUESS, chaseGuess, huntersHere, radioCall, REACT_GAP, CLUES, rumoured, catchLine, JOKER_TIME, CHILL, IDLE, WANTED_DECAY, layingLow, RIVALS, rivalsLeft, colourRivals, gpsGoal, GOAL_LEASH, cancel, inputLocked } from './sim';
 import { SCALE, VIEW, centre, dist } from './world';
 import { CITY, GATE_CELL, GATES, OUTWARD, Side, gateDepth, gateStreet } from './city';
 const spots = (t: Parameters<typeof CITY[0]['grid']['spots']>[0]) => CITY[0].grid.spots(t);
@@ -1157,5 +1157,69 @@ describe('other hackers (QA feedback: the corp hunts every hacker)', () => {
     }
     expect(day1 / 30).toBeLessThan(1.2);
     expect(total / 30).toBeGreaterThan(1.5);
+  });
+});
+
+describe('sleep and transport lock (owner, Dec 2026): once in, nothing you press ends them early', () => {
+  /** Into a safehouse by day, as the joker does it. */
+  const inSafehouse = () => {
+    const s = newSim(22, { ...defaultSetup(), perks: ['safehouse'] });
+    calm(s);
+    s.t = START + 9 * 60; // 17:00
+    s.runner.needs = { thirst: 20, hunger: 20, energy: 40 };
+    useJoker(s, s.jokers.indexOf('safehouse'));
+    for (let i = 0; i < 160 && s.escort; i++) run(s, 1);
+    expect(s.stay?.npc).toBeNull();
+    expect(s.runner.sleep?.quality).toBe('couch');
+    return s;
+  };
+  it('a safehouse or couch night locks input till morning, and still ends in the full reset', () => {
+    const s = inSafehouse();
+    expect(inputLocked(s)).toBe(true);
+    queue(s, { kind: 'walk', to: { ...s.runner.pos, x: s.runner.pos.x + 4 } });
+    cancel(s, 0);
+    s.jokers.push('decoy'); useJoker(s, s.jokers.length - 1);
+    expect(s.runner.sleep?.quality).toBe('couch');
+    expect(s.stay).not.toBeNull();
+    expect(s.runner.queue).toEqual([]);
+    expect(s.ping.decoy).toBeFalsy();
+    for (let i = 0; i < 14 * 60 && s.runner.sleep; i++) run(s, 1);
+    expect(s.runner.sleep).toBeNull();
+    expect(inputLocked(s)).toBe(false);
+    expect(Math.min(...Object.values(s.runner.needs))).toBeGreaterThan(95);
+  });
+  it('sleeping rough, a shelter bed and the walk to a couch stay interruptible (you may need to run)', () => {
+    const s = newSim(21);
+    calm(s);
+    s.runner.sleep = { quality: 'rough' };
+    expect(inputLocked(s)).toBe(false);
+    cancel(s, 0);
+    expect(s.runner.sleep).toBeNull();
+    s.runner.sleep = { quality: 'couch' }; // a shelter bed: up once rested
+    expect(inputLocked(s)).toBe(false);
+    const t = newSim(22, { ...defaultSetup(), perks: ['safehouse'] });
+    calm(t);
+    useJoker(t, t.jokers.indexOf('safehouse'));
+    run(t, 1);
+    expect(t.escort).not.toBeNull();
+    expect(inputLocked(t)).toBe(false);
+  });
+  it('a ride (metro, van, lift, walking out) locks input until you arrive', () => {
+    const s = newSim(23);
+    calm(s);
+    const to = CITY.find((c) => c.id !== s.d && c.hasSubway)!.id;
+    queue(s, { kind: 'spot', at: { ...s.runner.pos }, spot: 'subway', verb: 'go', dest: to });
+    for (let i = 0; i < 40 && !s.travel; i++) tick(s, 0.25);
+    expect(s.travel?.mode).toBe('subway');
+    expect(inputLocked(s)).toBe(true);
+    const tr = s.travel;
+    queue(s, { kind: 'walk', to: { ...s.runner.pos } });
+    cancel(s, 0);
+    s.jokers.push('decoy'); useJoker(s, s.jokers.length - 1);
+    expect(s.travel).toBe(tr);
+    expect(s.runner.queue).toEqual([]);
+    for (let i = 0; i < 200 && s.travel; i++) tick(s, 0.25);
+    expect(s.d).toBe(to);
+    expect(inputLocked(s)).toBe(false);
   });
 });
