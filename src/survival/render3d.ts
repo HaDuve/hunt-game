@@ -46,6 +46,8 @@ export type Opts3D = {
   beforeGL?: () => void;
   /** Redraw the figure sheet at most this often, in ms (sprites still move every frame; only their poses update less often). */
   figEveryMs?: number;
+  /** Sun shadow map size (default 2048). Phones use less: every redraw is a full extra pass over the district. */
+  shadowMap?: number;
 };
 export type Scene3D = {
   key: string; CW: number; CH: number; ground: Surface2D; glassy: boolean;
@@ -271,12 +273,13 @@ export class Renderer3D {
   /** Device pixels per layout pixel the scene itself is drawn at (sharper canvases are filled by upscaling). */
   sceneDpr() { return Math.min(this.dpr(), this.maxSceneDpr); }
   readonly figEveryMs: number;
-  private readonly maxSceneDpr: number; private readonly beforeGL?: () => void;
+  private readonly maxSceneDpr: number; private readonly beforeGL?: () => void; private readonly shadowMap: number;
   constructor(canvas: HTMLCanvasElement, o: Opts3D = {}) {
     // MSAA and shadows are always on; the shader is kept slim enough to afford both.
     const aa = o.antialias !== false;
     this.dpr = o.dpr ?? (() => Math.min(2, window.devicePixelRatio || 1)); // full sharpness, never scaled down
     this.groundRes = o.groundRes ?? 64;
+    this.shadowMap = o.shadowMap ?? 2048;
     this.maxSceneDpr = o.maxSceneDpr ?? Infinity; this.beforeGL = o.beforeGL; this.figEveryMs = o.figEveryMs ?? 0;
     this.r = new THREE.WebGLRenderer({ canvas, context: o.context, antialias: aa, alpha: false, stencil: false, powerPreference: 'high-performance' });
     this.post = new Post3D(this.r, !!o.ldr, aa ? undefined : 0); this.fx = new Fx3D(this.scene);
@@ -307,7 +310,7 @@ export class Renderer3D {
     this.U.uLightMap.value = this.lightRT.texture;
     this.scene.add(this.sun, this.sun.target, this.district);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.mapSize.set(this.shadowMap, this.shadowMap);
     this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.03;
     // People: the original 2D figures as upright sprites that face the camera, lit by the same lamps and neon as the street.
     const q = new THREE.InstancedBufferGeometry();

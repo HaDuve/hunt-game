@@ -1729,7 +1729,7 @@ function atlas3(v: View, all: Fig[]) {
 }
 let fogBuf: Uint8Array | null = null, fogKey = '';
 /** Fog of war as a small texture: two samples per cell each way, smoothed on the GPU. */
-function fog3(s: SimState, g: ReturnType<typeof grid>, vis: Set<number | string>) {
+function fog3(s: SimState, g: ReturnType<typeof grid>, vis: { has(k: number): boolean }) {
   const k = `${s.d}|${Math.round(s.runner.pos.x)},${Math.round(s.runner.pos.y)}`, W = g.CW * 2, H = g.CH * 2;
   if (k === fogKey && fogBuf?.length === W * H) return;
   fogKey = k;
@@ -1737,7 +1737,7 @@ function fog3(s: SimState, g: ReturnType<typeof grid>, vis: Set<number | string>
   for (let j = 0; j < H; j++)
     for (let i = 0; i < W; i++) {
       const x = i >> 1, y = j >> 1, c = g.rows[y][x];
-      fogBuf[j * W + i] = c === '#' || c === 'f' || (vis as Set<unknown>).has(g.key({ x: Math.floor((x + (i & 1 ? 0.75 : 0.25)) * SCALE), y: Math.floor((y + (j & 1 ? 0.75 : 0.25)) * SCALE) })) ? 255 : 0;
+      fogBuf[j * W + i] = c === '#' || c === 'f' || vis.has(g.key({ x: Math.floor((x + (i & 1 ? 0.75 : 0.25)) * SCALE), y: Math.floor((y + (j & 1 ? 0.75 : 0.25)) * SCALE) })) ? 255 : 0;
     }
 }
 const NEON = ['#22e6ff', '#ff3fd0', '#ffb02e', '#3dff9a'];
