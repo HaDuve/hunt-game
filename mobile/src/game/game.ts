@@ -38,7 +38,8 @@ export type UiToast = { id: number; text: string; out: boolean };
 /** `pips`: progress drawn as marks under the title (n of `of` done, the newest one lit) instead of spelt out. */
 export type Beat = { id: number; kind: string; kicker: string; title: string; sub: string; hunter?: { app: unknown; nemesis: boolean; name: string }; pips?: { n: number; of: number } };
 export type Store = { get: (k: string) => string | null; set: (k: string, v: string) => void };
-export type Clock = { now: () => number; setTimeout: (f: () => void, ms: number) => unknown };
+/** `seed`: where a new run's seed comes from (the wall clock by default; tests pin it so every run plays the same city). */
+export type Clock = { now: () => number; setTimeout: (f: () => void, ms: number) => unknown; seed?: () => number };
 
 export const TIPS: Record<string, Tip> = {
   you: { icon: '🕶️', title: 'This is you', text: "The city is the corp's search grid now. Tap to move; tap people and places to use them." },
@@ -235,7 +236,7 @@ export class Game {
 
   constructor(private store: Store, private clk: Clock = { now: () => performance.now(), setTimeout: (f, ms) => setTimeout(f, ms) }) {
     this.meta = parseMeta(store.get(META_KEY));
-    this.runSeed = Date.now() % 1e9;
+    this.runSeed = this.newSeed();
     this.setup = planRun(this.meta, this.runSeed);
     this.s = newSim(this.runSeed, this.setup);
     this.introSeen = store.get(INTRO_KEY) === '1';
@@ -868,9 +869,10 @@ export class Game {
     this.spoils.got.push(card);
     this.emit();
   }
+  private newSeed() { return Math.floor(this.clk.seed ? this.clk.seed() : Date.now() + Math.random() * 1e6) % 1e9; }
   nextRun() {
     this.spoils = null; this.started = false;
-    this.runSeed = (Date.now() + Math.floor(Math.random() * 1e6)) % 1e9;
+    this.runSeed = this.newSeed();
     this.setup = planRun(this.meta, this.runSeed);
     this.loadRun(this.runSeed, this.setup);
     sfx.startDrone();
