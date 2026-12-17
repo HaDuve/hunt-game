@@ -795,9 +795,6 @@ export function fenceHop(s: SimState, fc: Pos): SpotOption | null {
   const h = hopFrom(g, fc, s.runner.pos);
   return h && { at: h.at, land: h.land, spot: 'fence', verb: 'hop' };
 }
-/** Which way a road out leads, as the arrow on its sign and menu (QA notes: it used to say → on every side).
- *  The map is drawn isometric: north is up and to the right on screen. */
-export const GATE_ARROW: Record<Side, string> = { N: '↗', E: '↘', S: '↙', W: '↖' };
 /** How far into a road-out pocket you walk before you set off: its first tile, where the sign stands (owner, Dec 2026:
  *  running into or past the sign takes you on to the next district, no menu). */
 export const GATE_GO_DEPTH = 1 / SCALE;
