@@ -215,8 +215,16 @@ export const CityArt = memo(function CityArt({ W, H, here, metro }: { W: number;
       <Path d={metro} fill="none" stroke={METRO} strokeWidth={3.6} strokeLinecap="round" strokeLinejoin="round" />
       {BARRIERS.map((x) => <BarrierArt key={`${x.a}-${x.b}`} a={x.a} b={x.b} kind={x.kind} W={W} H={H} />)}
       {CITY.map((c) => { const o = planAt(c.id, W, H), k = mapScale(W, H); return <G key={c.id} transform={`translate(${o.x},${o.y}) scale(${k})`}><Plan id={c.id} here={c.id === here} /></G>; })}
-      {/* stations on top of the plans: white-ringed roundels, so the line reads end to end */}
-      {metroStations(W, H).map((p, i) => <Circle key={'st' + i} cx={p.x} cy={p.y} r={4.2} fill={METRO} stroke="#fff" strokeWidth={1.6} />)}
+      {/* the line again over the plans, so you can follow it station to station */}
+      <Path d={metro} fill="none" stroke="#05070a" strokeOpacity={0.55} strokeWidth={4.6} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d={metro} fill="none" stroke={METRO} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />
+      {/* stations on top of the plans: the same blue "M" sign as the metro entrances in the streets, so it reads as the metro */}
+      {metroStations(W, H).map((p, i) => (
+        <G key={'st' + i}>
+          <Circle cx={p.x} cy={p.y} r={6.2} fill={METRO} stroke="#fff" strokeWidth={1.4} />
+          <Path d={`M${p.x - 2.6},${p.y + 2.4}V${p.y - 2.4}L${p.x},${p.y + 0.6}L${p.x + 2.6},${p.y - 2.4}V${p.y + 2.4}`} stroke="#fff" strokeWidth={1.3} strokeLinejoin="round" strokeLinecap="round" fill="none" />
+        </G>
+      ))}
       <Rect width={W} height={H} fill="url(#vignette)" />
     </G>
   );
