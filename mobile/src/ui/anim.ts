@@ -58,3 +58,5 @@ export const lockOn = run({ '0%': { opacity: 0, transform: [{ scale: 1.6 }] }, '
 export const artIn = run({ from: { opacity: 0, transform: [{ translateX: 40 }, { scale: 1.06 }] }, to: { opacity: 1, transform: [{ translateX: 0 }, { scale: 1 }] } }, 1600, { delay: 350, ease: EASE_SNAP });
 /** A steady spin (the action ring while you walk to it). */
 export const spin = run({ from: { transform: [{ rotate: '0deg' }] }, to: { transform: [{ rotate: '360deg' }] } }, 900, { ease: 'linear', count: 'infinite', fill: 'none' });
+/** edgeRamp: fades in over the hold that closes a menu by pushing past its edge (decision 136). */
+export const edgeRamp = (ms: number) => run({ from: { opacity: 0 }, to: { opacity: 1 } }, ms, { ease: 'ease-in' });

@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { BackHandler, View, useWindowDimensions } from 'react-native';
 import Animated from 'react-native-reanimated';
-import { EASE_SNAP } from './anim';
+import { EASE_SNAP, edgeRamp } from './anim';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import GameCanvas from './GameCanvas';
@@ -19,6 +19,7 @@ import { THUMB_ROW, THUMB_SIDE, Thumbs } from './Thumbs';
 import { readPad } from '../game/pad';
 import { nav } from './focus';
 import { useGame, useGameObj } from './useGame';
+import { EDGE_CLOSE_MS } from '../game/game';
 import { C } from './theme';
 
 /** Screen stays on during a run. Browsers may refuse a wake lock (no user gesture, hidden tab): that's fine. */
@@ -81,7 +82,18 @@ export function GameScreen() {
       {ui.screen === 'deploy' ? <Lineup insets={ins2} /> : null}
       {ui.screen === 'result' ? <Result insets={ins2} /> : null}
       {ui.screen === 'spoils' ? <Spoils insets={ins2} /> : null}
+      <EdgeGlow />
       <SettingsSheet insets={ins2} />
     </View>
   );
+}
+
+/** Pushing a controller past a menu's edge: a soft gold glow builds on that side of the screen until the menu closes and
+ *  you walk on that way (decision 136). No text: the glow points where you're going. */
+const EDGE_SHADOW = { left: 'inset 26px 0 30px -18px', right: 'inset -26px 0 30px -18px', up: 'inset 0 26px 30px -18px', down: 'inset 0 -26px 30px -18px' } as const;
+function EdgeGlow() {
+  const e = useGame((x) => (x.edgePush ? `${x.edgePush.dir}:${x.edgePush.since}` : ''));
+  if (!e) return null;
+  const dir = e.split(':')[0] as keyof typeof EDGE_SHADOW;
+  return <Animated.View key={e} pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, boxShadow: `${EDGE_SHADOW[dir]} rgba(255,200,71,0.55)` }, edgeRamp(EDGE_CLOSE_MS)]} />;
 }

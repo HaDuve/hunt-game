@@ -649,6 +649,73 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
     press('b'); expect(g.settingsOpen).toBe(false);
   });
 
+  it('holding past a menu edge for 0.5 s closes it and walks on; a tap at the edge closes nothing (decision 136)', () => {
+    deployed(); clk.advance(3000, g);
+    g.skipTips(); g.tip = null;
+    g.focusNav = { active: () => true, move: () => {}, down: () => {}, up: () => {}, show: () => {}, sync: () => {} };
+    const n = g.s.npcs.find(Boolean)!;
+    g.s.runner.pos = { ...grid(g.s).nearestWalkable({ x: n.pos.x + 1, y: n.pos.y }) };
+    clk.advance(50, g);
+    press('a');
+    expect(g.curMenu()).not.toBeNull();
+    expect(g.menuSel).toBe(0);
+    // A tap left on the leftmost choice: nothing moves, nothing closes.
+    pad.down = new Set(['left']); clk.advance(300, g);
+    expect(g.edgePush?.dir).toBe('left');
+    pad.down = new Set(); clk.advance(400, g);
+    expect(g.edgePush).toBeNull();
+    expect(g.curMenu()).not.toBeNull();
+    // Up on the top row, held: closes after half a second, then the hero walks that way.
+    const from = { ...g.s.runner.pos };
+    pad.down = new Set(['up']); clk.advance(450, g);
+    expect(g.curMenu()).not.toBeNull();
+    clk.advance(150, g);
+    expect(g.curMenu()).toBeNull();
+    clk.advance(1500, g);
+    pad.down = new Set(); clk.advance(50, g);
+    expect(g.s.runner.pos.y).toBeLessThan(from.y);
+  });
+
+  it('menu highlight follows the layout: right stops at the row end, the thumb menu is mirrored', () => {
+    deployed(); clk.advance(3000, g);
+    const items = Array.from({ length: 5 }, (_, i) => ({ icon: '✋', label: `c${i}`, run: () => {} }));
+    g.menu = { at: () => g.s.runner.pos, title: 'Test', items } as never;
+    g.menuSel = 2;
+    expect(g.menuStep('right')).toBeNull();
+    expect(g.menuStep('down')).toBe(4);
+    expect(g.menuStep('up')).toBeNull();
+    g.menuSel = 3;
+    expect(g.menuStep('left')).toBeNull();
+    expect(g.menuStep('up')).toBe(0);
+    g.setControls('thumbs');
+    g.menuSel = 0; // bottom right
+    expect(g.menuStep('right')).toBeNull();
+    expect(g.menuStep('left')).toBe(1);
+    expect(g.menuStep('up')).toBe(3);
+    expect(g.menuStep('down')).toBeNull();
+    g.setControls('tap');
+  });
+
+  it('pushing past the edge of an in-run overlay closes it too, but never settings', async () => {
+    deployed(); clk.advance(3000, g);
+    g.skipTips(); g.tip = null;
+    let edge = false;
+    g.focusNav = { active: () => true, move: () => !edge, canMove: () => !edge, down: () => {}, up: () => {}, show: () => {}, sync: () => {} };
+    const tick = async (ms: number) => { for (let t = 0; t < ms; t += 50) { clk.advance(50, g); await Promise.resolve(); await Promise.resolve(); } };
+    press('x'); expect(g.jOpen).toBe(true);
+    edge = true;
+    pad.down = new Set(['right']); await tick(200);
+    pad.down = new Set(); await tick(100);
+    expect(g.jOpen).toBe(true);
+    pad.down = new Set(['right']); await tick(700);
+    expect(g.jOpen).toBe(false);
+    pad.down = new Set(); await tick(100);
+    press('select'); expect(g.settingsOpen).toBe(true);
+    pad.down = new Set(['right']); await tick(700);
+    expect(g.settingsOpen).toBe(true);
+    pad.down = new Set(); g.closeSettings();
+  });
+
   it('standing between things: Act opens a "Nearby" chooser, most urgent first, at most six, and a pick opens that thing', () => {
     deployed(); clk.advance(3000, g);
     g.skipTips(); g.tip = null;

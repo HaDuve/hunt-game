@@ -49,14 +49,22 @@ class FocusNav {
   /** Keeps the ring on the top layer (an overlay opened or closed). */
   sync() { if (this.visible) this.ensure(); }
   hide() { if (this.visible) { this.visible = false; this.emit(); } }
-  async move(dir: Dir) {
-    if (!this.visible) { this.show(); return; }
+  /** Moves the ring one button in `dir`. True if it moved, false at the layer's edge (nothing further that way). */
+  async move(dir: Dir): Promise<boolean> {
+    if (!this.visible) { this.show(); return true; }
+    const best = await this.next(dir);
+    if (best) this.focus(best);
+    return !!best;
+  }
+  /** Whether a button lies beyond the ringed one in `dir`, without moving the ring. */
+  async canMove(dir: Dir): Promise<boolean> { return !!(await this.next(dir)); }
+  private async next(dir: Dir): Promise<Item | null> {
     const from = this.ensure();
-    if (!from) return;
+    if (!from) return null;
     const top = this.top();
     const rects = await Promise.all(top.map((it) => measure(it.node())));
     const a = rects[top.indexOf(from)];
-    if (!a) return;
+    if (!a) return null;
     const ax = a.x + a.w / 2, ay = a.y + a.h / 2;
     let best: Item | null = null, bestScore = Infinity;
     top.forEach((it, i) => {
@@ -72,7 +80,7 @@ class FocusNav {
       const score = main + side * 2.2;
       if (score < bestScore) { bestScore = score; best = it; }
     });
-    if (best) this.focus(best);
+    return best;
   }
   /** Ⓐ down: a hold button starts filling; any other button is pressed. */
   down() {

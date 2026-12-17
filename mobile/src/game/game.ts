@@ -126,6 +126,8 @@ export const BUBBLE = { show: 2000, fade: BUBBLE_FADE, gap: 3000 };
 export const SPOT_FREEZE_MS = 1600;
 /** Joystick and controller feel: dead zone, how far ahead the hero aims, re-aim rate, menu repeat, hold-to-deploy. */
 export const STEER = { dead: 0.22, cells: 1.25, hopAt: 2.5, everyMs: 140, repeatMs: 380, repeatEveryMs: 150, holdMs: 700 };
+/** Holding a direction against a menu's edge this long closes it and walks on that way (decision 136). */
+export const EDGE_CLOSE_MS = 500;
 /** What Act reaches: people within this many tiles, spots in the cells (8 tiles each) up to two away (was 11 tiles and the
  *  ring of cells right around you; widened so standing between two things lets you pick either). */
 export const ACT_REACH = 16;
@@ -180,7 +182,7 @@ export class Game {
   /** Reads the controller and keyboard each frame (set by the screen; absent in tests). */
   padSource: (() => PadFrame | null) | null = null;
   /** The UI's focus ring for controllers (set by the screen; absent in tests unless given). */
-  focusNav: { active(): boolean; move(d: 'up' | 'down' | 'left' | 'right'): unknown; down(): void; up(): void; show(): void; sync(): void } | null = null;
+  focusNav: { active(): boolean; move(d: 'up' | 'down' | 'left' | 'right'): unknown; canMove?(d: 'up' | 'down' | 'left' | 'right'): unknown; down(): void; up(): void; show(): void; sync(): void } | null = null;
   view: View = { w: 1, h: 1, tw: 64, cam: { x: 0, y: 0 }, cy: 0, top: 0, bottom: 1 };
   /** Where the HUD ends and the dock starts, from the UI layout. */
   layout = { top: 90, bottom: 600 };
@@ -669,17 +671,75 @@ export class Game {
       if (list.length) this.selectJoker(this.jSel.kind, (this.jSel.i + Math.sign(step) + list.length) % list.length);
       return;
     }
-    const n = this.screen === 'spoils' ? (this.spoils?.cards.length ?? 0) : this.curMenu()?.items.length ?? 0;
+    if (this.screen === 'spoils') {
+      const n = this.spoils?.cards.length ?? 0;
+      if (!n) return;
+      this.menuSel = Math.max(0, Math.min(n - 1, this.menuSel + Math.sign(step)));
+      sfx.tick(0.6); this.emit();
+      return;
+    }
+    const n = this.curMenu()?.items.length ?? 0;
     if (!n) return;
-    const d = this.screen === 'spoils' ? Math.sign(step) : step;
-    this.menuSel = Math.max(0, Math.min(n - 1, this.menuSel + d));
+    const to = this.menuStep(dir);
+    if (to === null) return;
+    this.menuSel = to;
     sfx.tick(0.6); this.emit();
+  }
+  /** Where each choice of the action menu sits on screen, as (row, column): the dock's sheet reads left to right, top
+   *  down; the thumb menu starts bottom right and fills leftwards, then upwards, eight a page once it pages. */
+  private menuCells(n: number) {
+    const thumbs = this.settings.controls === 'thumbs', per = n > 9 ? 8 : 9;
+    return Array.from({ length: n }, (_, i) => {
+      if (!thumbs) return { r: Math.floor(i / 3), c: i % 3 };
+      const k = i % per;
+      return { r: -(Math.floor(i / per) * 3 + Math.floor(k / 3)), c: 2 - (k % 3) };
+    });
+  }
+  /** The choice next to the highlighted one in `dir` on screen, or null at the menu's edge. Left and right stay in the row. */
+  menuStep(dir: 'up' | 'down' | 'left' | 'right'): number | null {
+    const n = this.curMenu()?.items.length ?? 0;
+    if (!n) return null;
+    const cells = this.menuCells(n), from = Math.min(this.menuSel, n - 1), a = cells[from];
+    const across = dir === 'left' || dir === 'right';
+    let best: number | null = null, bestScore = Infinity;
+    cells.forEach((b, j) => {
+      const dr = b.r - a.r, dc = b.c - a.c;
+      const main = dir === 'left' ? -dc : dir === 'right' ? dc : dir === 'up' ? -dr : dr;
+      const side = across ? Math.abs(dr) : Math.abs(dc);
+      if (j === from || main <= 0 || (across && side)) return;
+      const score = main * 10 + side;
+      if (score < bestScore) { bestScore = score; best = j; }
+    });
+    return best;
   }
   private padPrev = new Set<PadBtn>();
   private padDir: PadBtn | null = null;
   private padDirAt = 0;
   private padRepeat = 0;
   private padSteer = false;
+  /** A direction held against the edge of an in-run menu or overlay, and since when (decision 136): the screen edge
+   *  glows while it lasts, and after EDGE_CLOSE_MS the menu closes and the hero walks on that way. */
+  edgePush: { dir: 'up' | 'down' | 'left' | 'right'; since: number } | null = null;
+  private edgeTok = 0;
+  private setEdge(dir: 'up' | 'down' | 'left' | 'right' | null, now = this.frameNow) {
+    if (!dir) { if (this.edgePush) { this.edgePush = null; this.emit(); } return; }
+    if (this.edgePush?.dir === dir) return;
+    this.edgePush = { dir, since: now }; this.emit();
+  }
+  /** In a run, the menus and overlays that pushing past their edge closes: not settings, cover screens or the overview. */
+  private edgeClosable() {
+    const s = this.s;
+    if (!this.started || s.result || s.travel || this.screen !== 'none' || this.settingsOpen || this.overview) return false;
+    return !!(this.tip || this.jOpen || this.logOpen || this.mapOpen || this.curMenu());
+  }
+  private closeAtEdge() {
+    if (this.tip) this.dismissTip();
+    if (this.jOpen) this.closeJokers();
+    if (this.logOpen) this.closeLog();
+    if (this.mapOpen) this.closeMap();
+    if (this.curMenu()) this.closeMenu();
+    this.edgePush = null; this.emit();
+  }
   /** One frame of controller and keyboard input, routed by what is on screen. */
   private pollPad(now: number) {
     const f = this.padSource?.() ?? null;
@@ -702,9 +762,21 @@ export class Game {
     if (f.name) fn?.show();
     const uiUp = this.screen !== 'none' || this.settingsOpen || this.jOpen || this.mapOpen || this.logOpen || !!this.overview || !!this.tip;
     const aDown = f.down.has('a') || f.down.has('start'), aWas = this.padPrev.has('a') || this.padPrev.has('start');
+    // Pushing past the edge: a hold, never a tap, closes the menu (decision 136).
+    if (!dir || (this.edgePush && this.edgePush.dir !== dir) || !this.edgeClosable()) this.setEdge(null, now);
+    if (this.edgePush && now - this.edgePush.since >= EDGE_CLOSE_MS) this.closeAtEdge();
     if (fn && uiUp && fn.active()) {
       fn.sync();
-      if (dirHit) void fn.move(dirHit as 'up');
+      if (dirHit) {
+        // The ring's move tells whether it hit the layer's edge; after a move, a look ahead says if it's at the edge now.
+        const d = dirHit as 'up', tok = ++this.edgeTok, closable = this.edgeClosable();
+        void Promise.resolve(fn.move(d)).then(async (moved) => {
+          if (!closable || tok !== this.edgeTok || this.padDir !== d) return;
+          if (moved === false) { this.setEdge(d); return; }
+          this.setEdge(null);
+          if (fn.canMove && (await fn.canMove(d)) === false && tok === this.edgeTok && this.padDir === d) this.setEdge(d);
+        });
+      }
       if (aDown && !aWas) fn.down();
       if (!aDown && aWas) fn.up();
       if (hit('b')) { if (this.screen === 'deploy' && this.hasLoadout()) this.backToLoadout(); else this.back(); }
@@ -715,7 +787,11 @@ export class Game {
       const menuOpen = !!this.curMenu();
       if (uiUp) { /* an overlay with nothing focusable yet: wait */ }
       else {
-        if (menuOpen) { menuDir(); if (hit('b')) this.closeMenu(); }
+        if (menuOpen) {
+          menuDir();
+          if (hit('b')) this.closeMenu();
+          else if (dir) this.setEdge(this.menuStep(dir as 'up') === null ? dir as 'up' : null, now);
+        }
         else if (hit('b')) this.stop();
         if (hit('a')) this.act();
         else if (hit('x')) this.openJokers();
