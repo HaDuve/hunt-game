@@ -1,10 +1,9 @@
 // The bottom dock (decisions 68, 71, 72): everything you tap sits in the thumb zone. From the top: the
 // first-time tip card or the choice sheet or the "doing" line, then 📜 🗺️, the speed control and
 // the 🃏 joker button on the far right (quickest for the thumb).
-// With thumb sticks (QA notes) the dock never changes height, so the sticks above it never move: the tip card, choice sheet
-// or "doing" line sit in a stage of fixed height (empty space there shows the map and lets taps through), then a clear row
-// for the stick and Act button (on phones held upright), then the tool row.
-import { Pressable, ScrollView, Text, View } from 'react-native';
+// With thumb sticks (QA notes) the dock never changes height, so nothing under the thumbs moves: a slim "doing" line, then
+// a clear row for the stick and the right-thumb area (where action menus open, see Thumbs), then the tool row.
+import { Pressable, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useGame, useGameObj } from './useGame';
 import { TIPS } from '../game/game';
@@ -21,10 +20,10 @@ export type DockFrame = { stage: number; row: number };
 export function Dock({ frame }: { frame: DockFrame | null }) {
   const g = useGameObj();
   const mode = useGame((x) => (x.tip ? 'tip' : x.curMenu() ? 'sheet' : 'doing'));
-  const body = mode === 'tip' ? <TipCard /> : mode === 'sheet' ? <Sheet fit={!!frame} /> : <Doing />;
+  const body = mode === 'tip' ? <TipCard /> : mode === 'sheet' ? <Sheet /> : <Doing />;
   const tools = (
     <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'space-between' }}>
-      <View style={{ flexDirection: 'row', gap: 5 }}>
+      <View style={{ flexDirection: 'row', gap: 6 }}>
         <LogTool />
         <IconBtn noFocus icon="map" label="City map" onPress={() => g.toggleMap()} size={TOUCH} />
       </View>
@@ -32,11 +31,14 @@ export function Dock({ frame }: { frame: DockFrame | null }) {
       <JokerButton />
     </View>
   );
-  if (!frame) return <View style={[glass, { padding: 8, gap: 7, borderRadius: r.lg }]}>{body}{tools}</View>;
+  if (!frame) return <View style={[glass, { padding: 8, gap: 8, borderRadius: r.lg }]}>{body}{tools}</View>;
+  // Thumb sticks: the action menu lives in the right-thumb area (Thumbs), the doing line in a slim stage of fixed height,
+  // and a first-time tip floats above the dock without changing its height.
   return (
     <View pointerEvents="box-none">
+      {mode === 'tip' ? <View style={[glass, { position: 'absolute', left: 0, right: 0, bottom: '100%', marginBottom: 8, padding: 8, borderRadius: r.lg }]}><TipCard /></View> : null}
       <View pointerEvents="box-none" style={{ height: frame.stage, justifyContent: 'flex-end' }}>
-        <View style={[glass, { padding: 8, borderRadius: r.lg, maxHeight: frame.stage }]}>{body}</View>
+        <View style={[glass, { padding: 6, borderRadius: r.lg }]}><Doing /></View>
       </View>
       {frame.row ? <View pointerEvents="none" style={{ height: frame.row }} /> : <View pointerEvents="none" style={{ height: 7 }} />}
       <View style={[glass, { padding: 8, borderRadius: r.lg }]}>{tools}</View>
@@ -100,16 +102,15 @@ function Doing() {
   );
 }
 
-/** The choice sheet: options for what you tapped, docked above the thumb row, never over the map. `fit`: inside the
- *  fixed stage, where more than fits scrolls instead of growing the dock. */
-function Sheet({ fit = false }: { fit?: boolean }) {
+/** The choice sheet: options for what you tapped, docked above the thumb row, never over the map. */
+function Sheet() {
   const g = useGameObj();
   const m = useGame((x) => { const c = x.curMenu(); return c ? { sel: x.padUsed || x.settings.controls === 'thumbs' ? Math.min(x.menuSel, c.items.length - 1) : -1, title: c.title, sub: c.sub, items: c.items.map((i) => ({ icon: i.icon, label: i.label, locked: !!i.locked, progress: i.progress ?? null })) } : null; });
   // Same menu with only labels or locks changing (a cooldown ticking) keeps its buttons: no re-animation (decision 86).
   const shape = m ? `${m.title}|${m.items.map((i) => i.icon).join('')}` : '';
   if (!m) return null;
   return (
-    <Animated.View key={m.title} style={[rise(200), fit && { flexShrink: 1 }]}>
+    <Animated.View key={m.title} style={rise(200)}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingLeft: 4, paddingRight: 2, paddingTop: 2, paddingBottom: 8 }}>
         <View style={{ flex: 1, gap: 2 }}>
           <MenuTitle text={m.title} />
@@ -117,7 +118,7 @@ function Sheet({ fit = false }: { fit?: boolean }) {
         </View>
         <CloseBtn onPress={() => g.closeMenu()} size={32} />
       </View>
-      <ScrollView key={shape} scrollEnabled={fit} style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }} showsVerticalScrollIndicator={fit}>
+      <View key={shape} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
         {m.items.map((it, i) => (
           <Animated.View key={i} style={[{ width: '31.9%' }, pop(i * 30)]}>
             <Pressable accessibilityRole="button" accessibilityLabel={it.label} accessibilityState={{ disabled: it.locked }}
@@ -139,7 +140,7 @@ function Sheet({ fit = false }: { fit?: boolean }) {
             </Pressable>
           </Animated.View>
         ))}
-      </ScrollView>
+      </View>
     </Animated.View>
   );
 }
