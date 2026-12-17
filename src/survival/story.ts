@@ -96,60 +96,6 @@ export const SLIDES: Slide[] = [
   },
 ];
 
-/** Plays the intro over `root`; tap to advance, Skip to leave. Calls `done` once. */
-export function playIntro(root: HTMLElement, done: () => void) {
-  let i = -1, timer = 0, typing = 0, finished = false;
-  root.className = 'intro';
-  root.style.display = 'flex';
-  root.innerHTML = `<i class="ibar t"></i><i class="ibar b"></i><div class="ipanel"><svg viewBox="0 0 360 220" preserveAspectRatio="xMidYMid meet"></svg></div>
-    <div class="icap"><small></small><p></p></div>
-    <div class="idots">${SLIDES.map(() => '<i></i>').join('')}</div>
-    <button class="iskip">Skip ⏭</button>`;
-  const svg = root.querySelector('svg')!, tag = root.querySelector('.icap small')!, p = root.querySelector('.icap p')!;
-  const dots = Array.from(root.querySelectorAll('.idots i'));
-  const end = () => {
-    if (finished) return;
-    finished = true;
-    clearTimeout(timer); clearInterval(typing);
-    root.style.display = 'none'; root.className = 'cover'; root.innerHTML = '';
-    done();
-  };
-  const show = (k: number) => {
-    i = k;
-    if (i >= SLIDES.length) return end();
-    const sl = SLIDES[i];
-    svg.innerHTML = sl.art;
-    // Hard cut with a glitch, and a sound cue per beat (decision 87).
-    const panel = svg.parentElement as HTMLElement;
-    panel.classList.remove('kb', 'glitch'); root.classList.remove('alarm'); void panel.offsetWidth; panel.classList.add('kb', 'glitch');
-    sfx.glitch();
-    if (i === 1) [0, 1, 2, 3, 4, 5, 6, 7].forEach((k) => setTimeout(() => !finished && sfx.tick(1.4), 300 + k * 260));
-    if (i === 2) { setTimeout(() => { if (finished) return; root.classList.add('alarm'); sfx.alarm(); sfx.buzz([60, 60, 60]); }, 1000); }
-    if (i === 3) { sfx.boom(1); sfx.buzz(60); }
-    if (i === 4) setTimeout(() => !finished && sfx.boom(0.5), 1300);
-    tag.textContent = sl.tag;
-    dots.forEach((d, j) => d.classList.toggle('on', j <= i));
-    let n = 0;
-    p.textContent = '';
-    clearInterval(typing); clearTimeout(timer);
-    typing = window.setInterval(() => {
-      n += 1;
-      p.textContent = sl.text.slice(0, n);
-      if (n % 3 === 0 && sl.text[n - 1] !== ' ') sfx.tick();
-      if (n >= sl.text.length) { clearInterval(typing); typing = 0; timer = window.setTimeout(() => show(i + 1), 2600); }
-    }, 28);
-    const last = i === SLIDES.length - 1;
-    (root.querySelector('.iskip') as HTMLElement).textContent = last ? 'Run ▶' : 'Skip ⏭';
-  };
-  root.onclick = (e) => {
-    if ((e.target as HTMLElement).classList.contains('iskip')) return end();
-    const sl = SLIDES[i];
-    if (typing) { clearInterval(typing); typing = 0; p.textContent = sl.text; timer = window.setTimeout(() => show(i + 1), 2600); return; }
-    show(i + 1);
-  };
-  show(0);
-}
-
 // ---------- outro: the case file ----------
 const ICON: Record<LogEntry['kind'], string> = {
   spotted: '🚨', escaped: '😮‍💨', ping: '📡', called: '📞', questioned: '💬', tracked: '🛡️', clue: '💾', joker: '🃏', move: '📍', couch: '🛋️', empty: '⚠️', end: '🏁',

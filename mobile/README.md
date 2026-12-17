@@ -90,7 +90,7 @@ Renderer: [browser canvas vs Skia](docs/parity/skia-vs-canvas.jpg)
 | Path | What |
 |---|---|
 | `App.tsx` | Loads saves, sets up sound, creates the `Game`, portrait lock on phones |
-| `src/game/game.ts` | Screen logic (port of `ui.ts`) |
+| `src/game/game.ts` | Screen logic (ported from the old browser build's `ui.ts`, now removed) |
 | `src/canvas/skia2d.ts` | Canvas 2D over Skia |
 | `src/platform/` | Storage and sound per platform (`*.web.ts` for the browser) |
 | `src/ui/` | Components: `GameScreen`, `Hud`, `Dock`, `Overlays` (toasts, jokers, log, city map), `Effects` (director), `Covers` (title, briefing, lineup, case file, spoils), `Intro` (comic), `HoldButton`, `GameCanvas` (`.web.tsx` for the browser) |
