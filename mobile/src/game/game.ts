@@ -1289,6 +1289,8 @@ export class Game {
   /** Draws the world plus the spotlight and target lock, onto any 2D context. */
   draw(ctx: CanvasRenderingContext2D, now: number) {
     this.drawNow = now;
+    // Edge arrows only once the run is on: over the title and briefing they sat on top of the logo.
+    this.view.marks = this.started;
     const cm = this.curMenu();
     drawWorld(ctx, this.view, this.s, now, this.dt, this.bubbles, cm ? cm.at() : null, this.tip ? this.tip.at() : null, this.liveWaypoints(this.clk.now()));
     this.spotlight(ctx, now);
