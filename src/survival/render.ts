@@ -5,7 +5,7 @@ import { CITY, District, GATES, OUTWARD, Side } from './city';
 import { Cell, INDOOR, OPAQUE, Pos, SCALE, roomAt } from './world';
 import { Appearance } from './meta';
 import type { Ball, Bld, RecBox, Renderer3D, Scene3D, Sign } from './render3d';
-import { CLUES, DURATION, MOOD_ICON, PING, RIVALS, blackout, revealing, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, npcInBed, runnerHidden, CALL, nightK as nightOf, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt } from './sim';
+import { CLUES, DURATION, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, npcInBed, runnerHidden, CALL, nightK as nightOf, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt } from './sim';
 
 /** Camera: `cam` (cell units) is drawn at screen (w/2, cy). `top`/`bottom` are the HUD-free band of the screen. */
 export type View = { w: number; h: number; tw: number; cam: Pos; cy: number; top: number; bottom: number; /** false: no off-screen edge arrows (cover screens). */ marks?: boolean };
@@ -1430,11 +1430,11 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     const cc = tileToCell(lp.at), p = toScreen(v, cc.x, cc.y);
     const R = lp.r / SCALE, fade = 1 - (s.t - lp.t) / RIVALS.shown;
     ctx.save();
-    const k = 0.45 + 0.55 * fade;
+    const k = 0.45 + 0.55 * fade, hex = rivalColour(x), n = parseInt(hex.slice(1), 16), rgb = `${n >> 16},${(n >> 8) & 255},${n & 255}`;
     ctx.setLineDash([5, 6]);
     ctx.lineDashOffset = now / 80;
-    ctx.strokeStyle = `rgba(190,120,255,${(0.9 * k).toFixed(3)})`; ctx.lineWidth = 2;
-    ctx.fillStyle = `rgba(150,80,230,${(0.1 * k).toFixed(3)})`;
+    ctx.strokeStyle = `rgba(${rgb},${(0.9 * k).toFixed(3)})`; ctx.lineWidth = 2;
+    ctx.fillStyle = `rgba(${rgb},${(0.1 * k).toFixed(3)})`;
     ctx.beginPath(); ctx.ellipse(p.x, p.y, (R * v.tw) / Math.SQRT2, (R * th(v)) / Math.SQRT2, 0, 0, 7); ctx.fill(); ctx.stroke();
     ctx.setLineDash([]);
     // A name tag in the middle: whose ping this was.
@@ -1442,9 +1442,10 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     ctx.font = `800 ${fs}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     const w = ctx.measureText(label).width + fs * 1.2, hh = fs * 1.5;
     ctx.globalAlpha = k;
-    ctx.fillStyle = 'rgba(20,10,34,0.85)'; ctx.strokeStyle = 'rgba(190,120,255,0.95)'; ctx.lineWidth = 1.2;
+    // Their hoodie colour as the tag, with ink that reads on it.
+    ctx.fillStyle = hex; ctx.strokeStyle = 'rgba(5,7,10,0.9)'; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.rect(p.x - w / 2, p.y - hh / 2, w, hh); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#e3c8ff';
+    ctx.fillStyle = inkOn(hex);
     ctx.fillText(label, p.x, p.y + 0.5);
     ctx.restore();
   }

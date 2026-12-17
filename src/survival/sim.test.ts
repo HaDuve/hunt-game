@@ -1,7 +1,7 @@
 import { debrief } from './story';
-import { ALIASES } from './meta';
+import { ALIASES, HOODS } from './meta';
 import { describe, expect, it } from 'vitest';
-import { scheduleTarget, serving, FREE_FOOD, crowdCover, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT, GATE_ARROW, GATE_GO_DEPTH, GUESS, chaseGuess, huntersHere, radioCall, REACT_GAP, CLUES, rumoured, catchLine, JOKER_TIME, CHILL, IDLE, WANTED_DECAY, layingLow, RIVALS, rivalsLeft } from './sim';
+import { scheduleTarget, serving, FREE_FOOD, crowdCover, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT, GATE_ARROW, GATE_GO_DEPTH, GUESS, chaseGuess, huntersHere, radioCall, REACT_GAP, CLUES, rumoured, catchLine, JOKER_TIME, CHILL, IDLE, WANTED_DECAY, layingLow, RIVALS, rivalsLeft, colourRivals } from './sim';
 import { SCALE, VIEW, centre, dist } from './world';
 import { CITY, GATE_CELL, GATES, OUTWARD, Side, gateDepth, gateStreet } from './city';
 const spots = (t: Parameters<typeof CITY[0]['grid']['spots']>[0]) => CITY[0].grid.spots(t);
@@ -1054,6 +1054,12 @@ describe('other hackers (QA feedback: the corp hunts every hacker)', () => {
     expect(s.rivals!.length).toBe(RIVALS.count);
     expect(new Set(s.rivals!.map((x) => x.name)).size).toBe(RIVALS.count);
     for (const x of s.rivals!) expect((ALIASES as readonly string[]).includes(x.name)).toBe(false);
+    for (let you = 0; you < HOODS.length; you++) {
+      colourRivals(s, you);
+      const hs = s.rivals!.map((x) => x.hood);
+      expect(new Set(hs).size).toBe(RIVALS.count);
+      expect(hs.includes(you)).toBe(false);
+    }
     const nexts = s.rivals!.map((x) => x.next).sort((a, b) => a - b);
     expect(nexts[0]).toBeGreaterThan(s.t);
     expect(nexts[2]).toBeLessThan(s.t + RIVALS.every);

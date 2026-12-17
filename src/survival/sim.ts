@@ -1,6 +1,6 @@
 // Real-time survival sim for a city of districts. Pure TS, no DOM: the UI calls tick(state, gameMinutes).
 // Only the district you're in is simulated in detail; the rest of the city waits for you.
-import { Appearance, PerkKey, RunSetup, Trait, hunterName, personName, randomLook, rngOf } from './meta';
+import { Appearance, HOODS, PerkKey, RunSetup, Trait, hunterName, personName, randomLook, rngOf } from './meta';
 import { STARTER, buildCity } from './city';
 import { CITY, District, EDGE, Side, gateArrival, gateAt, gateDepth, gateStreet } from './city';
 import { Cell, Grid, INDOOR, Pos, SCALE, SOLID, VIEW, cellOf, centre, dist, eq, stepLength } from './world';
@@ -169,6 +169,8 @@ export const RIVALS = { count: 3, split: 15, every: 240, hunters: 1, search: 30,
 export const RIVAL_HANDLES = ['Glitch', 'Byte', 'Vex', 'Rook', 'Wisp', 'Lumen', 'Quill', 'Dyno'];
 export type Rival = {
   id: number; name: string; d: number; at: Pos; next: number; moveAt: number;
+  /** Their hoodie colour (index into HOODS): one each, never yours. Marks their pings on the maps. */
+  hood: number;
   /** Their last ping (shown on the maps), when they will be caught (rolled at a ping), and when they were. */
   last: { d: number; at: Pos; r: number; t: number } | null; doomAt: number | null; caught: number | null;
 };
@@ -595,11 +597,23 @@ function makeRivals(s: SimState) {
     const name = names.splice(Math.floor(rrand(s) * names.length), 1)[0];
     const d = rpick(s, CITY.map((c) => c.id));
     // Staggered: their pings spread across the day, between yours.
-    return { id, name, d, at: { ...rpick(s, CITY[d].streets) }, next: s.t + Math.round(RIVALS.every * (id + 1) / (RIVALS.count + 1)), moveAt: s.t + RIVALS.move * rrand(s), last: null, doomAt: null, caught: null };
+    return { id, name, hood: 0, d, at: { ...rpick(s, CITY[d].streets) }, next: s.t + Math.round(RIVALS.every * (id + 1) / (RIVALS.count + 1)), moveAt: s.t + RIVALS.move * rrand(s), last: null, doomAt: null, caught: null };
   });
+  colourRivals(s, 0);
   // The corp's scanners start out split across all of you.
   s.ping.next += RIVALS.split * RIVALS.count;
 }
+/** Hoodie colours, in the order the other hackers get them (Ash last: grey reads worst on the map). */
+const RIVAL_HOODS = [1, 2, 3, 4, 0, 5];
+/** One hoodie colour per other hacker, none of them yours (`youHood`, an index into HOODS). */
+export function colourRivals(s: SimState, youHood: number) {
+  const pool = RIVAL_HOODS.filter((i) => i !== youHood && HOODS[i]);
+  (s.rivals ?? []).forEach((x, i) => { x.hood = pool[i % pool.length]; });
+}
+/** Dark or white text, whichever reads better on a #rrggbb background. */
+export const inkOn = (hex: string) => { const n = parseInt(hex.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) > 140 ? '#05070a' : '#ffffff'; };
+/** A hacker's colour as #rrggbb. */
+export const rivalColour = (x: Rival) => HOODS[x.hood]?.c ?? '#be78ff';
 export const rivalsLeft = (s: SimState) => (s.rivals ?? []).filter((x) => x.caught === null);
 /** The other hackers move about, get pinged, and some get caught. Hunters in your district answer their pings too. */
 function runRivals(s: SimState) {
