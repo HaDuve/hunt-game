@@ -1,0 +1,106 @@
+// iOS/Android host for the 3D world (decisions 124–125). On by default wherever the build has expo-gl; any failure falls back to 2D.
+// The Three.js renderer from the web build draws into an expo-gl view under the Skia canvas. expo-gl only takes
+// raw pixel buffers, so every 2D drawing the renderer uses as a texture (ground, signs, glows, the figure sheet)
+// is a recorded Skia picture that is rasterised here and uploaded as bytes.
+// Store builds made before expo-gl was added don't have the native module: `has3D` is false there and nothing loads.
+import { requireOptionalNativeModule } from 'expo';
+import { AlphaType, ColorType, Skia, type SkSurface } from '@shopify/react-native-skia';
+import type { ComponentType } from 'react';
+import type { ViewProps } from 'react-native';
+import { set3D } from '../../../src/survival/render';
+import type { Surface2D } from '../../../src/survival/render3d';
+import { SkiaLayer, type SkiaEnv } from '../canvas/skia2d';
+
+export const has3D = !!requireOptionalNativeModule('ExpoGL');
+
+/** The slice of expo-gl's context this file touches; Three.js uses the rest as a WebGL 2 context. */
+export type GL = WebGL2RenderingContext & { endFrameEXP(): void; flushEXP(): void; drawingBufferWidth: number; drawingBufferHeight: number };
+type GLViewProps = ViewProps & { msaaSamples?: number; onContextCreate(gl: GL): void };
+/** Loaded on demand so a build without the native module never evaluates expo-gl. */
+export const loadGLView = () => (require('expo-gl') as { GLView: ComponentType<GLViewProps> }).GLView;
+
+const info = (w: number, h: number) => ({ width: w, height: h, colorType: ColorType.RGBA_8888, alphaType: AlphaType.Unpremul });
+/**
+ * Rasterise a layer's picture to w x h RGBA bytes, bottom row first (the order GL wants, so no flip on upload).
+ * `cpu`: draw on the CPU. Used for the figure sheet, redrawn many times a second: reading pixels back from a GPU surface
+ * stalls the JS thread until Skia's GPU work is done, which costs more than drawing a few dozen small figures.
+ */
+let gpu = true;
+function raster(layer: Surface2D, w: number, h: number, keep?: { surf?: SkSurface | null }, cpu = false): Uint8Array {
+  const l = layer as unknown as SkiaLayer;
+  const surf = keep?.surf ?? (gpu && !cpu ? Skia.Surface.MakeOffscreen(w, h) : null) ?? Skia.Surface.Make(w, h);
+  if (!surf) return new Uint8Array(w * h * 4);
+  if (keep) keep.surf = surf;
+  const c = surf.getCanvas(), pic = l.picture();
+  c.clear(Skia.Color('transparent'));
+  c.save();
+  c.translate(0, h); c.scale(w / l.width, -h / l.height);
+  if (pic) c.drawPicture(pic);
+  c.restore();
+  surf.flush();
+  const px = surf.makeImageSnapshot().readPixels(0, 0, info(w, h));
+  if (px instanceof Uint8Array) return px;
+  // No readback from the GPU surface on this device: draw on the CPU from now on.
+  if (gpu && !cpu) { gpu = false; if (keep) keep.surf = null; return raster(layer, w, h, keep); }
+  return new Uint8Array(w * h * 4);
+}
+
+/**
+ * `present` comes after a frame. expo-gl queues GL calls for its own thread without any limit, so when the GPU is slower
+ * than the JS loop (always in the iOS Simulator, where GL runs on the CPU) frames pile up, the screen falls further and
+ * further behind and the world stays blank. So right before the next frame's first GL call the renderer waits until the
+ * previous frame has been drawn: at most one frame is in flight, and all of the frame's JS work before its GL calls
+ * (the simulation, the 2D overlays, building the figure sheet) overlaps the GPU work of the last one.
+ */
+export type Running3D = { stop(): void; present(): void };
+
+/** The scene is drawn at 2 device pixels per point at most (3x phones are scaled up in the final pass): about 45% fewer pixels at 120 fps. */
+const SCENE_DPR = 2;
+/** Figure poses are redrawn at most about 60 times a second; at 120 fps every other frame reuses the sheet. */
+const FIG_EVERY_MS = 14;
+
+/**
+ * Start the 3D world on an expo-gl context. `width` is the view's layout width: the world is drawn at the
+ * drawing buffer's own scale, since expo-gl's buffer can't be resized. Throws when the device can't do it.
+ */
+export function startNative3D(gl: GL, width: number, env: SkiaEnv): Running3D {
+  // expo-gl only knows UNPACK_FLIP_Y_WEBGL and UNPACK_ALIGNMENT and console.logs a warning for every other parameter.
+  // Three.js sets two more on every texture upload, so drop them here: expo-gl ignores them anyway.
+  const pixelStorei = gl.pixelStorei.bind(gl);
+  gl.pixelStorei = (pname: number, param: number | boolean) => {
+    if (pname === 0x9240 /* UNPACK_FLIP_Y_WEBGL */ || pname === 0x0cf5 /* UNPACK_ALIGNMENT */) pixelStorei(pname, param as number);
+  };
+  // Three.js is only loaded when 3D is switched on.
+  const THREE = require('three') as typeof import('three');
+  const { Renderer3D, setHost3D } = require('../../../src/survival/render3d') as typeof import('../../../src/survival/render3d');
+  const tex = (px: Uint8Array, w: number, h: number) => {
+    const t = new THREE.DataTexture(px as Uint8Array<ArrayBuffer>, w, h, THREE.RGBAFormat);
+    // Match what a canvas texture gets by default.
+    t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
+    return t;
+  };
+  setHost3D({
+    surface: () => new SkiaLayer(env) as unknown as Surface2D,
+    texture: (s) => { const keep = {}; const t = tex(raster(s, s.width, s.height, keep), s.width, s.height); t.userData.keep = keep; return t; },
+    refresh: (t, s) => {
+      (t.image as { data: Uint8Array }).data = raster(s, s.width, s.height, t.userData.cpuKeep ??= {}, true);
+      t.needsUpdate = true;
+    },
+    pixels: (s, w, h) => raster(s, w, h),
+  });
+  const dpr = gl.drawingBufferWidth / width;
+  const canvas = {
+    width: gl.drawingBufferWidth, height: gl.drawingBufferHeight, clientWidth: width, clientHeight: gl.drawingBufferHeight / dpr, style: {},
+    addEventListener() {}, removeEventListener() {}, getContext: () => gl,
+  } as unknown as HTMLCanvasElement;
+  let inFlight = false, drew = false;
+  // flushEXP blocks until the GL thread has run everything queued so far: here, the previous frame.
+  const beforeGL = () => { drew = true; if (inFlight) { gl.flushEXP(); inFlight = false; } };
+  // No MSAA (expo-gl has no multisampled render targets) and 8-bit colour.
+  const r = new Renderer3D(canvas, { context: gl, antialias: false, ldr: true, dpr: () => dpr, maxSceneDpr: SCENE_DPR, beforeGL, figEveryMs: FIG_EVERY_MS });
+  set3D(r);
+  return {
+    stop() { set3D(null); try { r.r.dispose(); } catch { /* the context may already be gone */ } },
+    present() { if (!drew) return; drew = false; gl.endFrameEXP(); inFlight = true; },
+  };
+}
