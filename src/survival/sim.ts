@@ -159,12 +159,12 @@ export type Joker = 'reveal' | 'decoy' | 'blackout' | 'smoke' | 'scan' | 'safeho
 /** The random pool for the starting joker and drafts. The safehouse only comes with its perk. */
 export const JOKERS: Joker[] = ['reveal', 'decoy', 'blackout', 'smoke', 'scan'];
 export const JOKER_INFO: Record<Joker, { icon: string; name: string; text: string }> = {
-  reveal: { icon: '📡', name: 'Ping the hunters', text: 'See where every hunter in this district is, and keep seeing them for 90 min (longer from day 3).' },
-  decoy: { icon: '🎭', name: 'Fake ping', text: 'Leave a decoy here: the next ping points to this spot, not to you.' },
-  blackout: { icon: '🌑', name: 'Blackout', text: 'Lamps and cams go dark: hunters see a third as far for 45 min. At night only their flashlights still light you up.' },
-  smoke: { icon: '💨', name: 'Smoke bomb', text: 'Every chase on you ends at once (they still search around).' },
-  scan: { icon: '📶', name: 'Signal tracer', text: 'Lock onto the nearest shard signal and pinpoint its dead drop, and see hunters for 40 min (longer from day 3).' },
-  safehouse: { icon: '🏠', name: 'Safehouse', text: 'Walk to a safehouse nearby and stay the night, like a couch: hidden, fed, fully rested by morning. Spotted on the way, it is burned.' },
+  reveal: { icon: '📡', name: 'Ping the hunters', text: 'See every hunter in this district for 90 min.' },
+  decoy: { icon: '🎭', name: 'Fake ping', text: 'The next ping points here, not at you.' },
+  blackout: { icon: '🌑', name: 'Blackout', text: 'Lamps and cams die for 45 min. Hunters see a third as far.' },
+  smoke: { icon: '💨', name: 'Smoke bomb', text: 'Every chase on you ends at once.' },
+  scan: { icon: '📶', name: 'Signal tracer', text: 'Pinpoint the nearest dead drop, and see hunters for 40 min.' },
+  safehouse: { icon: '🏠', name: 'Safehouse', text: 'A safe bed nearby: hidden, fed and rested by morning.' },
 };
 /** A safehouse is this many city blocks (3×3 cells) away. */
 export const SAFEHOUSE_BLOCKS = [1, 3] as const;
@@ -210,9 +210,9 @@ export type Action =
 export const VERB_LABEL: Record<NpcVerb | SpotVerb, string> = {
   chat: 'Chat', food: 'Ask for food', water: 'Ask for water', couch: 'Ask for a couch', copy: 'Copy look', lift: 'Ask for a lift',
   drink: 'Drink', search: 'Search for scraps', sleep: 'Sleep', pickup: 'Recover shard', leave: 'Through the backdoor', go: 'Go',
-  hop: 'Hop over', hide: 'Hide inside', tip: 'Call in a fake tip', read: 'Read the notices', swap: 'Grab other clothes', leftovers: 'Ask for leftovers', tap: 'Use the tap in the back',
-  browse: 'Browse like a customer', restroom: 'Use the restroom', dryer: 'Take clothes from a dryer', nap: 'Nap in a corner', news: 'Read the papers', soup: 'Get soup', bed: 'Take a bed for the night',
-  sink: 'Drink at the sink', order: 'Ask the server for water', sit: 'Sit down for a while', relax: 'Relax for a while',
+  hop: 'Hop over', hide: 'Hide inside', tip: 'Call in a fake tip', read: 'Read the notices', swap: 'Grab new clothes', leftovers: 'Ask for leftovers', tap: 'Use the back tap',
+  browse: 'Browse', restroom: 'Use the restroom', dryer: 'Raid the dryers', nap: 'Nap in a corner', news: 'Read the papers', soup: 'Get soup', bed: 'Take a bed',
+  sink: 'Drink at the sink', order: 'Ask for water', sit: 'Sit down', relax: 'Relax',
 };
 export const DURATION: Record<NpcVerb | SpotVerb, number> = {
   chat: 10, food: 8, water: 5, couch: 5, copy: 6, lift: 5, drink: 5, search: 12, sleep: 0, pickup: 3, leave: 1, go: 2,
@@ -705,27 +705,27 @@ export function spotsNear(s: SimState, p: Pos): SpotOption[] {
   const out: SpotOption[] = [];
   const c = g.cellAt(p);
   const at = centre(cellOf(p));
-  if (c === 'F') { out.push({ at, spot: 'fountain', verb: 'drink' }); out.push({ at, spot: 'fountain', verb: 'sit', label: '🪑 Sit on the rim for a while' }); }
+  if (c === 'F') { out.push({ at, spot: 'fountain', verb: 'drink' }); out.push({ at, spot: 'fountain', verb: 'sit', label: '🪑 Sit on the rim' }); }
   if (c === 'b') { out.push({ at, spot: 'bin', verb: 'search' }); out.push({ at, spot: 'bin', verb: 'hide' }); }
   if (c === 'f') { const h = hopFrom(g, cellOf(p), s.runner.pos); if (h) out.push({ at: h.at, land: h.land, spot: 'fence', verb: 'hop' }); }
   if (c === 'T') out.push({ at, spot: 'phone', verb: 'tip' });
   if (c === 'N') out.push({ at, spot: 'board', verb: 'read' });
   if (c === 'K') out.push({ at, spot: 'clothes', verb: 'swap' });
-  if (c === 'C') { out.push({ at: p, spot: 'cafe', verb: 'sit', label: '☕ Take a table for a while' }); out.push({ at: p, spot: 'cafe', verb: 'order' }); out.push({ at: p, spot: 'cafe', verb: 'leftovers' }); }
+  if (c === 'C') { out.push({ at: p, spot: 'cafe', verb: 'sit', label: '☕ Take a table' }); out.push({ at: p, spot: 'cafe', verb: 'order' }); out.push({ at: p, spot: 'cafe', verb: 'leftovers' }); }
   if (c === 'i') { out.push({ at: p, spot: 'shop', verb: 'tap' }); out.push({ at: p, spot: 'shop', verb: 'browse' }); }
-  if (c === 'c') { out.push({ at: p, spot: 'cafeIn', verb: 'sit', label: '☕ Sit at the counter for a while' }); out.push({ at: p, spot: 'cafeIn', verb: 'restroom' }); out.push({ at: p, spot: 'cafeIn', verb: 'leftovers' }); }
-  if (c === 'l') { out.push({ at: p, spot: 'laundry', verb: 'sit', label: '🪑 Wait on the bench by the machines' }); out.push({ at: p, spot: 'laundry', verb: 'sink', label: '🚰 Drink at the utility sink' }); out.push({ at: p, spot: 'laundry', verb: 'dryer' }); out.push({ at: p, spot: 'laundry', verb: 'nap' }); }
-  if (c === 'y') { out.push({ at: p, spot: 'library', verb: 'sit', label: '📖 Sit and read for a while' }); out.push({ at: p, spot: 'library', verb: 'news' }); out.push({ at: p, spot: 'library', verb: 'nap' }); }
+  if (c === 'c') { out.push({ at: p, spot: 'cafeIn', verb: 'sit', label: '☕ Sit at the counter' }); out.push({ at: p, spot: 'cafeIn', verb: 'restroom' }); out.push({ at: p, spot: 'cafeIn', verb: 'leftovers' }); }
+  if (c === 'l') { out.push({ at: p, spot: 'laundry', verb: 'sit', label: '🪑 Wait by the machines' }); out.push({ at: p, spot: 'laundry', verb: 'sink', label: '🚰 Drink at the utility sink' }); out.push({ at: p, spot: 'laundry', verb: 'dryer' }); out.push({ at: p, spot: 'laundry', verb: 'nap' }); }
+  if (c === 'y') { out.push({ at: p, spot: 'library', verb: 'sit', label: '📖 Sit and read' }); out.push({ at: p, spot: 'library', verb: 'news' }); out.push({ at: p, spot: 'library', verb: 'nap' }); }
   if (c === 'z') { out.push({ at: p, spot: 'shelter', verb: 'sink', label: '🚰 Get a cup of water' }); out.push({ at: p, spot: 'shelter', verb: 'soup' }); out.push({ at: p, spot: 'shelter', verb: 'bed' }); }
-  if (c === 'B') { out.push({ at, spot: 'bench', verb: 'sit', label: '🪑 Sit on the bench for a while' }); out.push({ at, spot: 'bench', verb: 'sleep' }); }
-  if (c === 'P') { out.push({ at: p, spot: 'park', verb: 'relax', label: '🌳 Relax on the grass for a while' }); out.push({ at: p, spot: 'park', verb: 'sleep' }); }
+  if (c === 'B') { out.push({ at, spot: 'bench', verb: 'sit', label: '🪑 Sit on the bench' }); out.push({ at, spot: 'bench', verb: 'sleep' }); }
+  if (c === 'P') { out.push({ at: p, spot: 'park', verb: 'relax', label: '🌳 Lie on the grass' }); out.push({ at: p, spot: 'park', verb: 'sleep' }); }
   if (c === 'G') {
     const ga = gateAt(s.d, p);
     const to = ga ? district(s).gates[ga.side] : undefined;
     if (ga && to !== undefined) out.push({ at, spot: 'gate', verb: 'go', dest: to, label: `🚶 Walk to ${CITY[to].name} ${GATE_ARROW[ga.side]}` });
   }
   if (c === 'S') for (const d of CITY) if (d.hasSubway && d.id !== s.d) out.push({ at, spot: 'subway', verb: 'go', dest: d.id, label: `🚇 Dodge fare to ${d.name}` });
-  if (c === 'V') out.push({ at, spot: 'van', verb: 'go', label: '📦 Hide in a van (anywhere)' });
+  if (c === 'V') out.push({ at, spot: 'van', verb: 'go', label: '📦 Hide in a van' });
   for (const cl of s.clues) if (cl.d === s.d && dist(cl.at, p) < 6) out.push({ at: cl.at, spot: 'clue', verb: 'pickup' });
   if (s.runner.clues >= CLUES && s.exit.d === s.d && dist(s.exit.at, p) < 6) out.push({ at: s.exit.at, spot: 'exit', verb: 'leave' });
   for (const o of out) { const w = spotWait(s, o.verb, o.at); if (w.wait > 0) { o.wait = w.wait; o.why = w.why; } }
@@ -933,7 +933,7 @@ export function radioCall(s: SimState, spotter: Hunter) {
     s.leads.push({ d, at: g.nearestWalkable(gateCell(side)), knownAt: s.t + MOB.delay, why: `a mob from ${CITY[h.district].name}`, mob: true, target: at });
   }
   note(s, 'called', `Radio call: hunters from ${[...new Set(joiners.map((h) => CITY[h.district].name))].join(' and ')} are coming`);
-  toast(s, `📻 "All units!" Hunters from ${[...new Set(joiners.map((h) => CITY[h.district].name))].join(' and ')} are on their way. Get out of sight before they arrive.`);
+  toast(s, `📻 "All units!" Hunters from ${[...new Set(joiners.map((h) => CITY[h.district].name))].join(' and ')} are on their way.`);
 }
 const gateCell = (side: Side): Pos => centre(gateStreet(side, 1));
 /** A hunter's radio line, picked without touching the game's dice (bubbles must not change how a run plays out). */
@@ -1059,12 +1059,12 @@ function finish(s: SimState, a: Action) {
     if (a.verb === 'search') {
       witnessOOC(s, 30, 'digging through a bin');
       const roll = rand(s);
-      if (roll < LIMIT.bin.empty) toast(s, '🗑️ Nothing but wet cardboard. Anyone watching found that odd.');
+      if (roll < LIMIT.bin.empty) toast(s, '🗑️ Nothing but wet cardboard.');
       else if (roll < LIMIT.bin.empty + LIMIT.bin.spoiled) {
         r.needs.hunger = Math.min(100, r.needs.hunger + 10);
         r.needs.thirst = Math.max(0, r.needs.thirst - LIMIT.bin.spoiledThirst);
         toast(s, '🤢 The scraps were off. You feel sick and parched.');
-      } else { r.needs.hunger = Math.min(100, r.needs.hunger + 25); toast(s, '🗑️ Found scraps. Anyone watching found that odd.'); }
+      } else { r.needs.hunger = Math.min(100, r.needs.hunger + 25); toast(s, '🗑️ Scraps. Better than nothing.'); }
       if (spotWait(s, 'search', a.at).wait > 0) toast(s, '🗑️ This bin is picked clean. Give it a few hours.');
     }
     if (a.verb === 'pickup') {
@@ -1083,7 +1083,7 @@ function finish(s: SimState, a: Action) {
     }
     if (a.verb === 'leave') {
       if (exitOpen(s)) { s.result = { kind: 'win', text: `You slipped out of the city after ${SURVIVE_DAYS} days.` }; note(s, 'end', 'Out through the backdoor'); }
-      else toast(s, `🚪 Sealed until ${EXIT_AT}. Hold out until then.`);
+      else toast(s, `🚪 Sealed until ${EXIT_AT}.`);
     }
     if (a.verb === 'hop' && a.land) {
       r.pos = grid(s).nearestWalkable(a.land);
@@ -1093,12 +1093,12 @@ function finish(s: SimState, a: Action) {
         witnessOOC(s, 30, 'crashing over a fence');
         const h = sendNearest(s, r.pos, 'the racket at a fence');
         toast(s, h ? '💥 Your jacket snags and the fence rattles. A hunter heads over to look!' : '💥 Your jacket snags and the fence rattles. Loud!');
-      } else toast(s, '🤸 Over the fence. Anyone who saw that will remember it.');
+      } else toast(s, '🤸 Over the fence.');
     }
     if (a.verb === 'hide') {
       r.hiding = true;
       witnessOOC(s, 30, 'climbing into a dumpster');
-      toast(s, '🫣 You climb into the dumpster. Out of sight, but a hunter on your heels will look inside.');
+      toast(s, '🫣 Lid down. Out of sight.');
     }
     if (a.verb === 'tip') {
       if (s.t < s.cooldown.tip) toast(s, `☎️ The line's dead. Try again in ${Math.ceil((s.cooldown.tip - s.t) / 60)}h.`);
@@ -1151,7 +1151,7 @@ function finish(s: SimState, a: Action) {
         note(s, 'called', 'A shopkeeper recognised you');
         burnOutfit(s, 'described by a shopkeeper');
         toast(s, '📞 🛒 The shopkeeper squints at you, then at their phone. They called it in!');
-      } else toast(s, '🛒 You browse the shelves like any customer. Nothing odd about you now.');
+      } else toast(s, '🛒 Just another customer now.');
     }
     if (a.verb === 'restroom') {
       if (!within(hour(s.t), ROOMS.cafeIn.restroom)) toast(s, '☕ The café is closed.');
@@ -1274,7 +1274,7 @@ function finish(s: SimState, a: Action) {
     s.escort = { npc: n.id, at: g.nearestWalkable(n.home), since: s.t };
     goTo(g, n, s.escort.at);
     goTo(g, r, s.escort.at);
-    toast(s, `${icon} "Come on, it's this way." Walk with them: hunters notice you less, but if one spots you the couch is off.`, n.pos, { kind: 'npc', id: n.id }, "Come on, it's this way.");
+    toast(s, `${icon} "Come on, it's this way."`, n.pos, { kind: 'npc', id: n.id }, "Come on, it's this way.");
   }
   if (a.verb === 'lift' && a.dest !== undefined) {
     // Their car is parked a block or two away: walk there together, then drive off from it (playtest feedback).
@@ -1384,7 +1384,7 @@ function runRunner(s: SimState, dt: number) {
       r.queue = [];
       r.pos = { ...e.at };
       r.sleep = { quality: 'couch', since: s.t };
-      toast(s, e.npc === null ? "🏠 You slip into the safehouse. Hunters can't see you inside. Stay till morning for a full reset." : "🛋️ You crash on their couch. Hunters can't see you inside. Stay till morning for a full reset.");
+      toast(s, e.npc === null ? '🏠 You slip into the safehouse. Safe till morning.' : '🛋️ You crash on their couch. Safe till morning.');
       return;
     }
     if (!r.path.length) goTo(g, r, e.at);
@@ -1431,14 +1431,14 @@ function runRunner(s: SimState, dt: number) {
       }
     }
     r.sleep = { quality: a.verb === 'bed' ? 'couch' : 'rough', until: a.verb === 'nap' ? s.t + LIMIT.napMax : undefined };
-    toast(s, a.verb === 'bed' ? '🛏️ A bed in the shelter. Out of sight till morning.' : '💤 You doze off indoors. Nobody outside can see you.');
+    toast(s, a.verb === 'bed' ? '🛏️ A bed in the shelter. Out of sight till morning.' : '💤 You doze off indoors, out of sight.');
     return;
   }
   if (a.kind === 'spot' && IDLE_VERBS.has(a.verb)) { r.queue.shift(); startIdle(s, a); return; }
   if (a.kind === 'spot' && a.verb === 'sleep') {
     r.sleep = { quality: 'rough' };
     witnessOOC(s, 30, 'sleeping rough');
-    toast(s, '💤 You lie down. Sleeping outside looks odd and you wake easily.');
+    toast(s, '💤 You bed down in the open.');
     return;
   }
   r.current = { action: a, left: DURATION[a.verb] };
@@ -1522,7 +1522,7 @@ function runNpcs(s: SimState, dt: number) {
       s.callWarn = { npc: n.id, d: s.d, until: s.t + CALL.warn };
       n.memory = { at: { ...r.pos }, t: s.t }; // they saw you: a hunter can ask them later (decision 35)
       n.path = []; n.idleUntil = s.t + CALL.warn;
-      toast(s, '📞 They\'re about to call the corp. Break line of sight or get away!', n.pos, { kind: 'npc', id: n.id }, '🤨 Hey! What are you doing?');
+      toast(s, "📞 They're reaching for their phone. Get out of sight!", n.pos, { kind: 'npc', id: n.id }, '🤨 Hey! What are you doing?');
     }
   }
   runCallWarn(s);
@@ -1946,7 +1946,7 @@ function runPing(s: SimState) {
   const p = s.ping;
   // A new wanted star brings the next ping closer.
   p.next = Math.min(p.next, (p.last?.t ?? s.setup.startAt ?? START) + pingEvery(s));
-  if (!p.warned && s.t >= p.next - PING.warn) { p.warned = true; toast(s, `📡 Ping in ${PING.warn} min: hunters will learn roughly where you are.`); }
+  if (!p.warned && s.t >= p.next - PING.warn) { p.warned = true; toast(s, `📡 Ping in ${PING.warn} min.`); }
   if (s.t < p.next) return;
   const r = s.runner;
   // On a trip the ping hits where you left from; under a roof or in a dumpster it's vaguer.
@@ -1975,7 +1975,7 @@ function runPing(s: SimState) {
   note(s, 'ping', decoyed ? 'Ping hit your decoy' : `Ping${covered ? ' (under cover, vague)' : ''}: ${hs.length} hunter${hs.length === 1 ? '' : 's'} sent`, { d });
   if (decoyed) for (const h of s.hunters.filter((x) => x.district === d)) { h.suspicion = 0; h.blindUntil = Math.max(h.blindUntil, s.t + JOKER_TIME.decoyCalm * jokerDayK(s, 'decoy')); }
   toast(s, decoyed ? '📡 PING! It points at your decoy. 🎭 Hunters here relax for a while.'
-    : r.sleep?.quality === 'couch' ? `📡 PING! Behind these walls it only gives a rough area. ${hs.length} hunter${hs.length === 1 ? '' : 's'} search outside; you're safe in here. Sleep on.`
+    : r.sleep?.quality === 'couch' ? `📡 PING! The walls blur it. ${hs.length} hunter${hs.length === 1 ? '' : 's'} search outside; you're safe in here.`
     : `📡 PING! ${hs.length} hunter${hs.length === 1 ? '' : 's'} closing in on where you were.`);
 }
 export function pickJoker(s: SimState, j: Joker) {
@@ -1996,7 +1996,7 @@ export function useJoker(s: SimState, i: number) {
     const mins = Math.round(JOKER_TIME.reveal * jokerDayK(s, 'reveal'));
     s.revealUntil = Math.max(s.revealUntil, s.t + mins);
     const n = huntersHere(s).length;
-    toast(s, `📡 Radios tapped: ${n} hunter${n === 1 ? '' : 's'} in ${CITY[s.d].name}. You can hear them for ${mins} min.`);
+    toast(s, `📡 Radios tapped for ${mins} min.`);
   }
   if (j === 'safehouse') {
     const g = grid(s), here = cellOf(r.pos);
@@ -2011,7 +2011,7 @@ export function useJoker(s: SimState, i: number) {
     r.queue = []; r.current = null; s.talk = null;
     s.escort = { npc: null, at: g.nearestWalkable(pick(s, pool)), since: s.t };
     goTo(g, r, s.escort.at);
-    toast(s, '🏠 A contact texts an address nearby. Get there unseen and the place is yours for the night.');
+    toast(s, '🏠 A contact texts an address nearby.');
   }
   if (j === 'decoy') { s.ping.decoy = { d: s.d, at: { ...r.pos } }; toast(s, '🎭 Decoy planted here. The next ping will point to it.'); }
   if (j === 'blackout') { s.blackoutUntil = s.t + JOKER_TIME.blackout; toast(s, nightK(s.t) > 0 ? `🌑 Blackout! Streetlights die. For ${JOKER_TIME.blackout} min only flashlights can light you up.` : `🌑 Blackout! Hunters see a third as far for ${JOKER_TIME.blackout} min.`); }
