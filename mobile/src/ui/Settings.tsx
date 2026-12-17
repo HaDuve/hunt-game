@@ -7,7 +7,7 @@ import { FocusLevel, Press } from './focus';
 import { T, TOUCH, font, mono, panel, r, type } from './theme';
 import { Icon } from './Icon';
 import { Btn, CloseBtn, MicroGrid } from './kit';
-import { blink, fadeIn, rise } from './anim';
+import { blink, blinkAt, fadeIn, rise } from './anim';
 import * as sfx from '../../../src/survival/audio';
 import type { Controls } from '../game/game';
 
@@ -68,9 +68,10 @@ export function SettingsSheet({ insets }: { insets: { top: number; bottom: numbe
           {/* Controllers work on the web only for now: the app shows no controller section until they do. */}
           {web || st.pad ? (<>
             <Rule />
-            <View accessible accessibilityLabel={st.pad ? `${st.pad} connected` : 'No controller: connect one and press any button'} style={{ flexDirection: 'row', alignItems: 'center', gap: 11, padding: 12, borderRadius: r.sm, backgroundColor: st.pad ? `${T.mint}14` : T.well, borderWidth: 1, borderColor: st.pad ? `${T.mint}55` : T.line }}>
-              {st.pad ? <Icon e="pad" size={24} color={T.mint} /> : <Animated.View style={blink(1400, 0.35)}><Icon e="pad" size={24} color={T.ink2} /></Animated.View>}
-              {st.pad ? <Text style={font(12.5, '700', { flex: 1, color: T.mint })} numberOfLines={1}>{st.pad}</Text> : <View style={{ flex: 1 }} />}
+            <View accessible accessibilityLabel={st.pad ? `${st.pad} connected` : 'No controller: connect one and press any button'} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: st.pad ? 'flex-start' : 'center', gap: 11, minHeight: TOUCH + 8, paddingHorizontal: 12, borderRadius: r.sm, backgroundColor: st.pad ? `${T.mint}14` : 'transparent', borderWidth: 1, borderStyle: st.pad ? 'solid' : 'dashed', borderColor: st.pad ? `${T.mint}55` : T.lineHi }}>
+              {st.pad ? <Icon e="pad" size={24} color={T.mint} /> : <Animated.View style={blink(1400, 0.45)}><Icon e="pad" size={26} color={T.ink2} /></Animated.View>}
+              {st.pad ? <Text style={font(12.5, '700', { flex: 1, color: T.mint })} numberOfLines={1}>{st.pad}</Text>
+                : <View style={{ flexDirection: 'row', gap: 5 }}>{[0, 1, 2].map((k) => <Animated.View key={k} style={[{ width: 6, height: 6, borderRadius: 3, backgroundColor: T.cyan }, blinkAt(1200, k * 200)]} />)}</View>}
               {st.pad ? <Icon e="check" size={16} color={T.mint} weight={3} /> : null}
             </View>
             <Keys map={PAD_MAP} />
@@ -100,11 +101,11 @@ export function SettingsSheet({ insets }: { insets: { top: number; bottom: numbe
 const Rule = () => <View style={{ height: 1, backgroundColor: T.line, marginVertical: 4 }} />;
 /** Buttons or keys as keycaps beside the icon of what they do, two to a row. */
 const Keys = ({ map }: { map: Bind[] }) => (
-  <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 6 }}>
+  <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 8 }}>
     {map.map(([b, icons, what]) => (
       <View key={b} accessible accessibilityLabel={`${b}: ${what}`} style={{ width: '50%', flexDirection: 'row', gap: 8, alignItems: 'center', paddingRight: 6 }}>
-        <View style={{ minWidth: 52, alignItems: 'flex-start' }}><Text style={font(10.5, '800', { color: T.ink, fontFamily: mono, paddingHorizontal: 5, paddingVertical: 2, borderRadius: r.xs, borderWidth: 1, borderColor: T.lineHi, backgroundColor: T.wellHi, overflow: 'hidden' })}>{b}</Text></View>
-        <View style={{ flexDirection: 'row', gap: 4 }}>{icons.map((e, i) => <Icon key={i} e={e} size={16} color={T.ink2} />)}</View>
+        <View style={{ minWidth: 60, alignItems: 'flex-start' }}><Text style={font(10.5, '800', { color: T.ink, fontFamily: mono, paddingHorizontal: 5, paddingVertical: 2, borderRadius: r.xs, borderWidth: 1, borderColor: T.lineHi, backgroundColor: T.wellHi, overflow: 'hidden' })}>{b}</Text></View>
+        <View style={{ flexDirection: 'row', gap: 4 }}>{icons.map((e, i) => <Icon key={i} e={e} size={17} color={T.ink} />)}</View>
       </View>
     ))}
   </View>
