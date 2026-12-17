@@ -9,11 +9,11 @@ import { Appearance, HOODS, PERKS, PerkKey, RANKS, TRAITS, Trait, nextStep, rewa
 import type { Debrief } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
 import { useGame, useGameObj } from './useGame';
-import { Press, RING, useFocusable } from './focus';
+import { Press } from './focus';
 import { C, T, TOUCH, font, grad, r, sans, type } from './theme';
 import { Icon, IconG, IconText } from './Icon';
-import { Badge, Brackets, Btn, MicroGrid, Pips } from './kit';
-import { artIn, drift, lockOn, bin, binShort, blink, breathe, claim, dealIn, fadeIn, flicker, nemin, popChip, shake, slam, stamp, sweep, tin } from './anim';
+import { Badge, Brackets, Btn, IconBtn, MicroGrid, Pips } from './kit';
+import { artIn, drift, lockOn, bin, binShort, blink, claim, dealIn, fadeIn, flicker, nemin, popChip, shake, slam, stamp, sweep, tin } from './anim';
 import Portrait from './Portrait';
 import type { Look } from '../../../src/survival/render';
 import { CityArt, DistrictLabel, mapCentre, metroPath, planBox } from './CityPlan';
@@ -25,10 +25,9 @@ const fill = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 } as c
 /** Title: see-through over the live city, night grade, scanlines, glitching logo, one tap to enter. */
 export function Title({ insets }: { insets: { top: number; bottom: number } }) {
   const g = useGameObj();
-  const start = useFocusable({ press: () => g.enter(), autoFocus: true });
   const t = useGame((x) => ({ runs: x.meta.runs, wins: x.meta.wins, unl: x.meta.unlocked.length, nem: x.meta.nemesis?.name ?? null, intro: x.introSeen, tips: x.tipsSeen.size, mus: sfx.musicOn, snd: sfx.soundOn }));
   return (
-    <Press noFocus accessibilityRole="button" accessibilityLabel={`Start run ${t.runs + 1}`} style={[fill, grad('radial-gradient(120% 75% at 50% 42%, rgba(5,7,10,.05), rgba(5,7,10,.94) 78%), linear-gradient(180deg, rgba(5,7,10,.6), rgba(5,7,10,.1) 40%, rgba(5,7,10,.85))')]} onPress={() => g.enter()}>
+    <Press noFocus accessible={false} style={[fill, grad('radial-gradient(120% 75% at 50% 42%, rgba(5,7,10,.05), rgba(5,7,10,.94) 78%), linear-gradient(180deg, rgba(5,7,10,.6), rgba(5,7,10,.1) 40%, rgba(5,7,10,.85))')]} onPress={() => { if (g.screen === 'title') g.enter(); }}>
       <Scanlines />
       <Animated.View pointerEvents="none" style={[fill, grad('linear-gradient(180deg, transparent 62%, rgba(255,200,71,.06))'), flicker]} />
       <View style={{ flex: 1, width: '100%', maxWidth: 400, alignSelf: 'center', justifyContent: 'flex-end', gap: 10, paddingHorizontal: 22, paddingBottom: 30 + insets.bottom }}>
@@ -41,14 +40,12 @@ export function Title({ insets }: { insets: { top: number; bottom: number } }) {
             {t.nem ? <Stat nem icon="skull" label={`${t.nem} is hunting you`}><B>{t.nem}</B></Stat> : null}
           </Animated.View>
         ) : null}
-        <Animated.View ref={start.ref as never} style={[{ marginTop: 14, borderRadius: r.xs, overflow: 'hidden', borderWidth: 1, borderColor: `${T.amber}66`, backgroundColor: 'rgba(255,200,71,0.07)' }, tin(700), start.focused && RING]}>
-          <Brackets color={T.amber} len={10} weight={2} />
-          <View style={{ padding: 18, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 10 }}>
-            <Animated.View style={breathe}><Icon e="play" size={22} color={T.amber} /></Animated.View>
-          </View>
-          <Animated.View pointerEvents="none" style={[fill, grad('linear-gradient(100deg, transparent 30%, rgba(255,214,110,.16) 50%, transparent 70%)'), sweep]} />
+        {/* The one thing to do: the same solid amber plate as every other screen's ▶ (layout pass). */}
+        <Animated.View style={[{ marginTop: t.runs ? 8 : 18, boxShadow: `0 14px 40px rgba(255,200,71,.18)` }, tin(700)]}>
+          <Btn tier="primary" size="lg" autoFocus icon="play" accessibilityLabel={`Start run ${t.runs + 1}`} onPress={() => { if (g.screen === 'title') g.enter(); }} style={{ minHeight: 60 }} />
+          <View pointerEvents="none" style={[fill, { overflow: 'hidden' }]}><Animated.View style={[fill, grad('linear-gradient(100deg, transparent 30%, rgba(255,255,255,.28) 50%, transparent 70%)'), sweep]} /></View>
         </Animated.View>
-        <Animated.View style={[{ flexDirection: 'row', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }, tin(850)]}>
+        <Animated.View style={[{ flexDirection: 'row', gap: 4, justifyContent: 'center', flexWrap: 'wrap', marginTop: 2 }, tin(850)]}>
           {t.intro ? <TBtn icon="log" label="Intro" onPress={() => g.intro()} /> : null}
           <TBtn icon="gear" label="Settings" onPress={() => g.openSettings()} />
           <TBtn icon={t.snd ? 'sound' : 'mute'} label={t.snd ? 'Sound on' : 'Sound off'} onPress={() => g.toggleSound()} />
@@ -149,23 +146,25 @@ function ContactTile({ c, away }: { c: { name: string; role: string; app: Appear
 /** A scrolling cover with a sticky call-to-action at the thumb. */
 /** A cover card centred on screen with its button right under it, like the browser build's `.cover .card`;
  *  when the card is taller than the screen the button sticks to the bottom (its `.cta.sticky`). */
-function CoverScroll({ children, footer, insets, kind, backdrop }: { children: React.ReactNode; footer: React.ReactNode; insets: { top: number; bottom: number }; kind: string; backdrop?: React.ReactNode }) {
+function CoverScroll({ children, footer, insets, kind, backdrop, head }: { children: React.ReactNode; footer: React.ReactNode; insets: { top: number; bottom: number }; kind: string; backdrop?: React.ReactNode; head?: React.ReactNode }) {
   const [box, setBox] = useState(0);
   const [body, setBody] = useState(0);
   // The card alone plus the button row and paddings; measured without the button so it can't flip-flop.
-  const sticky = box > 0 && body + 12 + 64 + 36 + insets.top + insets.bottom > box;
+  const headH = head ? HEAD_H + 14 : 0;
+  const sticky = box > 0 && body + 12 + 64 + 36 + headH + insets.top + insets.bottom > box;
   const foot = <View style={{ width: '100%', maxWidth: 400 }}>{footer}</View>;
   return (
     <View style={[fill, grad('radial-gradient(120% 70% at 50% 0%, #1a2230 0%, #0a0d12 62%)')]} onLayout={(e) => setBox(e.nativeEvent.layout.height)}>
       <MicroGrid opacity={0.4} />
       {backdrop}
-      <ScrollView key={kind} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingTop: 18 + insets.top, paddingHorizontal: 18, paddingBottom: (sticky ? 90 : 18) + insets.bottom, alignItems: 'center' }}
+      <ScrollView key={kind} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingTop: 18 + headH + insets.top, paddingHorizontal: 18, paddingBottom: (sticky ? 90 : 18) + insets.bottom, alignItems: 'center' }}
 >
         <View style={{ width: '100%', maxWidth: 400, gap: 12 }}>
           <View style={{ gap: 12 }} onLayout={(e) => setBody(e.nativeEvent.layout.height)}>{children}</View>
           {sticky ? null : foot}
         </View>
       </ScrollView>
+      {head ? <View style={{ position: 'absolute', left: 0, right: 0, top: 14 + insets.top, paddingHorizontal: 18, alignItems: 'center' }}><View style={{ width: '100%', maxWidth: 400 }}>{head}</View></View> : null}
       {sticky ? (
         <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 18, paddingBottom: 12 + insets.bottom, paddingTop: 10, alignItems: 'center' }}>{foot}</View>
       ) : null}
@@ -174,6 +173,17 @@ function CoverScroll({ children, footer, insets, kind, backdrop }: { children: R
 }
 
 // ---------- briefing (decisions 84, 87, 108) ----------
+const HEAD_H = 44;
+/** The briefing's top bar, the same on both screens: back at the left, the step pips dead centre, the clock at the right. */
+function StepBar({ step, left, right }: { step: number; left?: React.ReactNode; right?: React.ReactNode }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: HEAD_H }}>
+      <View style={{ flex: 1, flexDirection: 'row' }}>{left}</View>
+      <Pips n={step} of={2} size={8} gap={7} />
+      <View style={{ flex: 1, flexDirection: 'row', justifyContent: 'flex-end' }}>{right}</View>
+    </View>
+  );
+}
 /** The city plan with where you start, the nemesis, contacts and a new district. `fit`: fill the space it gets. */
 function BriefMap({ anim, fit }: { anim: boolean; fit?: boolean }) {
   const b = useGame((x) => ({ start: x.setup.start, nem: x.setup.nemesis ? x.setup.nemesisAt : -1, fresh: x.meta.fresh ?? null, contacts: x.setup.contacts.map((c) => c.key), keys: CITY.map((c) => c.key) }));
@@ -199,6 +209,8 @@ function BriefMap({ anim, fit }: { anim: boolean; fit?: boolean }) {
     </View>
   );
 }
+/** Three to a row, flush with both edges (9 perks: the rows are always full). */
+const THIRD = { flexBasis: '30%', flexGrow: 1 } as const;
 /** Briefing 1 of 2, only once you have perks or contacts: pick what you carry. Icons first, one line of text for the perk in focus. */
 export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
   const g = useGameObj();
@@ -218,16 +230,13 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
     <Btn tier="primary" size="lg" autoFocus icon="chevR" accessibilityLabel={`Run as ${b.alias}`} onPress={() => g.deploy()} />
   );
   return (
-    <CoverScroll kind="brief" insets={insets} footer={next} backdrop={<FigureArt look="hacker" hood={b.hood} tone={b.hood} />}>
-      <Animated.View style={[{ gap: 4 }, bin(0)]}>
-        <Pips n={1} of={2} size={6} />
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <Animated.Text key={b.alias} style={[type.display(34), { flexShrink: 1, textShadowColor: `${b.hood}aa`, textShadowRadius: 18, textShadowOffset: { width: 0, height: 0 } }, fadeIn(220)]} numberOfLines={1} adjustsFontSizeToFit>{b.alias}</Animated.Text>
-          <Btn tier="ghost" size="sm" icon="mask" accessibilityLabel="New alias" onPress={() => g.rerollAlias()} hitSlop={10} />
-        </View>
+    <CoverScroll kind="brief" insets={insets} footer={next} head={<Animated.View style={bin(0)}><StepBar step={1} /></Animated.View>} backdrop={<FigureArt look="hacker" hood={b.hood} tone={b.hood} />}>
+      <Animated.View style={[{ flexDirection: 'row', alignItems: 'center', gap: 12 }, bin(0)]}>
+        <Animated.Text key={b.alias} style={[type.display(36), { flexShrink: 1, textShadowColor: `${b.hood}aa`, textShadowRadius: 18, textShadowOffset: { width: 0, height: 0 } }, fadeIn(220)]} numberOfLines={1} adjustsFontSizeToFit>{b.alias}</Animated.Text>
+        <IconBtn icon="mask" label="New alias" onPress={() => g.rerollAlias()} size={40} />
       </Animated.View>
       <Animated.View style={bin(60)}>
-        <View style={{ flexDirection: 'row', gap: 10 }} accessibilityRole="radiogroup">
+        <View style={{ flexDirection: 'row', gap: 12 }} accessibilityRole="radiogroup">
           {HOODS.map((h, i) => (
             <Press key={h.name} accessibilityRole="radio" accessibilityState={{ checked: i === b.hoodI }} accessibilityLabel={`${h.name} hoodie`} onPress={() => g.setHood(i)} hitSlop={6}
               style={(ps) => [{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: h.c, borderWidth: 2, borderColor: i === b.hoodI ? T.ink : 'rgba(0,0,0,.35)' },
@@ -239,10 +248,13 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
       </Animated.View>
       {b.perks.length ? (
         <Animated.View style={bin(120)}>
-          <View style={{ marginBottom: 8 }}><Pips n={b.equipped} of={b.slots} size={9} gap={5} /></View>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6, marginBottom: 10 }}>
+            <Pips n={b.equipped} of={b.slots} size={9} gap={5} />
+            <View style={{ flex: 1, height: 1, backgroundColor: T.lineHi }} />
+          </View>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {b.perks.map(({ k, on }, i) => (
-              <Animated.View key={k} style={[{ width: '31.6%' }, dealIn(180 + i * 50)]}>
+              <Animated.View key={k} style={[THIRD, dealIn(180 + i * 50)]}>
                 <Press accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={PERKS[k].name} onPress={() => { setFocus(k); g.togglePerk(k); }} onFocusPad={() => setFocus(k)}
                   style={(ps) => [{ alignItems: 'center', justifyContent: 'center', minHeight: 60, paddingTop: 12, paddingBottom: 12, paddingHorizontal: 4, borderRadius: r.sm, borderWidth: 1 },
                     on ? { backgroundColor: `${T.cyan}12`, borderColor: `${T.cyan}aa`, boxShadow: `inset 0 1px 0 rgba(255,255,255,.06), 0 6px 18px rgba(0,0,0,.35)` } : { backgroundColor: (ps as { hovered?: boolean }).hovered ? T.wellHi : T.well, borderColor: T.line },
@@ -253,7 +265,7 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
               </Animated.View>
             ))}
             {b.locked.map((k, i) => (
-              <Animated.View key={k} accessible accessibilityLabel="Locked perk" style={[{ width: '31.6%', minHeight: 60, alignItems: 'center', justifyContent: 'center', borderRadius: r.sm, borderWidth: 1, borderStyle: 'dashed', borderColor: T.edge, opacity: 0.55 }, dealIn(180 + (b.perks.length + i) * 50)]}>
+              <Animated.View key={k} accessible accessibilityLabel="Locked perk" style={[THIRD, { minHeight: 60, alignItems: 'center', justifyContent: 'center', borderRadius: r.sm, borderWidth: 1, borderStyle: 'dashed', borderColor: T.edge, opacity: 0.55 }, dealIn(180 + (b.perks.length + i) * 50)]}>
                 <Icon e="lock" size={18} color={T.faint} />
               </Animated.View>
             ))}
@@ -293,23 +305,21 @@ export function Lineup({ insets }: { insets: { top: number; bottom: number } }) 
       <MicroGrid opacity={0.35} />
       <View style={{ flex: 1, width: '100%', maxWidth: 400, alignSelf: 'center', paddingTop: 14 + insets.top, paddingBottom: 14 + insets.bottom, paddingHorizontal: 18, gap: 10 }}>
         <Animated.View style={bin(0)}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 36 }}>
-            {b.back ? <Btn tier="ghost" size="sm" icon="chevL" accessibilityLabel="Back to loadout" onPress={() => g.backToLoadout()} hitSlop={10} /> : null}
-            {b.back ? <Pips n={2} of={2} size={6} /> : null}
-            <View style={{ flex: 1 }} />
-            <Animated.View style={popChip} accessible accessibilityLabel={`${b.start}, ${b.time}`}><Badge icon={b.night ? 'moon' : 'sun'}><Text style={type.num(13)}>{b.time}</Text></Badge></Animated.View>
-          </View>
+          {(() => {
+            const clockChip = <Animated.View style={popChip} accessible accessibilityLabel={`${b.start}, ${b.time}`}><Badge icon={b.night ? 'moon' : 'sun'}><Text style={type.num(13)}>{b.time}</Text></Badge></Animated.View>;
+            return b.back
+              ? <StepBar step={2} left={<IconBtn icon="chevL" label="Back to loadout" onPress={() => g.backToLoadout()} size={40} />} right={clockChip} />
+              : <View style={{ flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', minHeight: HEAD_H }}>{clockChip}</View>;
+          })()}
         </Animated.View>
         <BriefMap anim fit />
         <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'center' }}>
           {l.cast.map((h, i) => (
             <Animated.View key={i} style={[{ width: pw, alignItems: 'center', gap: 2, opacity: 0 }, slam(700 + i * 380)]}>
               <Portrait look="hunter" app={h.app as Appearance} nemesis={h.nemesis} w={pw} h={Math.round(pw * 1.2)} radius={12} ring={h.nemesis ? `0 0 0 2px ${T.coral}, 0 0 24px ${T.coral}66` : '0 0 0 1px rgba(196,216,240,.22), 0 8px 20px #000'} />
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, maxWidth: '100%' }}>
-                {h.nemesis ? <Icon e="skull" size={12} color={T.coral} /> : null}
-                <Text style={font(12, '900', { letterSpacing: 0.5, textTransform: 'uppercase', color: h.nemesis ? T.coral : T.ink, flexShrink: 1 })} numberOfLines={1}>{h.name}</Text>
-              </View>
-              {h.nemesis ? <View style={{ flexDirection: 'row', gap: 4 }}>{b.traits.map((t) => <Icon key={t} e={TRAITS[t].icon} size={12} color={T.coral} />)}</View> : null}
+              {/* the name gets the whole width (long nemesis names were cut); the skull leads the trait row under it */}
+              <Text style={font(12, '900', { letterSpacing: 0.5, textTransform: 'uppercase', color: h.nemesis ? T.coral : T.ink, maxWidth: '100%' })} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{h.name}</Text>
+              {h.nemesis ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><Icon e="skull" size={12} color={T.coral} />{b.traits.map((t) => <Icon key={t} e={TRAITS[t].icon} size={12} color={T.coral} />)}</View> : null}
             </Animated.View>
           ))}
           {l.total > l.cast.length ? (
@@ -414,7 +424,8 @@ function FigureArt({ look, app, nemesis, hood, tone, grey, tag }: { look: Look; 
   // About 30% of the screen, to the right. Phones: partly off the edge. Wide screens: beside the case file, not lost at the far edge.
   const wide = W >= 640, col = Math.min(W - 36, 400);
   const h = Math.round(wide ? Math.min(H * 0.8, 700) : Math.min(H * 0.58, 520)), w = Math.round(h * 0.6);
-  const left = wide ? Math.min((W + col) / 2 - w * 0.32, W - w * 0.9) : W - w * 0.8;
+  // The case file's figure tucks behind the card's edge; on the loadout it stands clear of the perk grid.
+  const left = wide ? Math.min((W + col) / 2 - w * (tag ? 0.32 : 0.08), W - w * 0.9) : W - w * 0.8;
   const top = wide ? (H - h) / 2 - H * 0.03 : H * 0.04;
   const web = Platform.OS === 'web';
   // The head sits in the top third of the full-length portrait: the target box frames it.
@@ -467,9 +478,10 @@ function CountStat({ value, label, icon, i, up }: { value: string; label: string
     return () => cancelAnimationFrame(ref.current);
   }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <View accessible accessibilityLabel={`${value} ${label}${up ? `, ${up} over your best` : ''}`} style={{ flex: 1, backgroundColor: up ? `${T.amber}12` : T.well, borderWidth: 1, borderColor: up ? `${T.amber}66` : T.edge, borderRadius: r.sm, paddingVertical: 9, paddingHorizontal: 4, alignItems: 'center', gap: 2 }}>
-      <Text style={type.num(18, '800')}>{shown}</Text>
-      <Icon e={icon} size={14} color={up ? T.amber : T.muted} />
+    <View accessible accessibilityLabel={`${value} ${label}${up ? `, ${up} over your best` : ''}`} style={{ flex: 1, backgroundColor: up ? `${T.amber}12` : T.well, borderWidth: 1, borderColor: up ? `${T.amber}66` : T.edge, borderRadius: r.sm, paddingTop: 10, paddingBottom: 9, paddingHorizontal: 4, alignItems: 'center', gap: 4 }}>
+      {/* icon first, like a column header, then the number: the eye reads "what" before "how many" */}
+      <Icon e={icon} size={16} color={up ? T.amber : T.ink2} />
+      <Text style={type.num(19, '800')}>{shown}</Text>
       {up ? <Animated.Text style={[type.tele(9.5, T.amber), popChip]} numberOfLines={1}>{`▲${up}`}</Animated.Text> : null}
     </View>
   );
