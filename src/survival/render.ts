@@ -1430,13 +1430,22 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     const cc = tileToCell(lp.at), p = toScreen(v, cc.x, cc.y);
     const R = lp.r / SCALE, fade = 1 - (s.t - lp.t) / RIVALS.shown;
     ctx.save();
-    ctx.setLineDash([3, 7]);
-    ctx.strokeStyle = `rgba(190,120,255,${(0.75 * fade).toFixed(3)})`; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.ellipse(p.x, p.y, (R * v.tw) / Math.SQRT2, (R * th(v)) / Math.SQRT2, 0, 0, 7); ctx.stroke();
+    const k = 0.45 + 0.55 * fade;
+    ctx.setLineDash([5, 6]);
+    ctx.lineDashOffset = now / 80;
+    ctx.strokeStyle = `rgba(190,120,255,${(0.9 * k).toFixed(3)})`; ctx.lineWidth = 2;
+    ctx.fillStyle = `rgba(150,80,230,${(0.1 * k).toFixed(3)})`;
+    ctx.beginPath(); ctx.ellipse(p.x, p.y, (R * v.tw) / Math.SQRT2, (R * th(v)) / Math.SQRT2, 0, 0, 7); ctx.fill(); ctx.stroke();
     ctx.setLineDash([]);
-    ctx.font = `700 ${Math.max(10, Math.round(v.tw * 0.16))}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = `rgba(214,170,255,${(0.9 * fade).toFixed(3)})`;
-    ctx.fillText(`🕶️ ${x.name}`, p.x, p.y);
+    // A name tag in the middle: whose ping this was.
+    const fs = Math.max(11, Math.round(v.tw * 0.17)), label = x.name.toUpperCase();
+    ctx.font = `800 ${fs}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const w = ctx.measureText(label).width + fs * 1.2, hh = fs * 1.5;
+    ctx.globalAlpha = k;
+    ctx.fillStyle = 'rgba(20,10,34,0.85)'; ctx.strokeStyle = 'rgba(190,120,255,0.95)'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.rect(p.x - w / 2, p.y - hh / 2, w, hh); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#e3c8ff';
+    ctx.fillText(label, p.x, p.y + 0.5);
     ctx.restore();
   }
   // The last ping: a red circle where hunters think you are.
