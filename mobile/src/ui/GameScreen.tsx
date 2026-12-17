@@ -14,6 +14,9 @@ import { CityMap, Jokers, Log, Overview, Toasts } from './Overlays';
 import { Effects } from './Effects';
 import { Brief, Lineup, Result, Spoils, Title } from './Covers';
 import { Intro } from './Intro';
+import { SettingsSheet } from './Settings';
+import { Thumbs } from './Thumbs';
+import { readPad } from '../game/pad';
 import { useGame, useGameObj } from './useGame';
 import { C } from './theme';
 
@@ -38,6 +41,7 @@ export function GameScreen() {
   const [hudB, setHudB] = useState(90);
   const [dockT, setDockT] = useState(height - 150);
   useEffect(() => { g.setLayout(width, height, hudB, dockT); g.insetTop = ins.top; }, [g, width, height, hudB, dockT, ins.top]);
+  useEffect(() => { g.padSource = readPad; return () => { g.padSource = null; }; }, [g]);
   useEffect(() => { const sub = BackHandler.addEventListener('hardwareBackPress', () => g.back()); return () => sub.remove(); }, [g]);
   const ui = useGame((x) => ({ screen: x.screen, started: x.started, hide: x.flags.deploying || x.flags.ending || !!x.overview || !!x.departFx }));
   const hudOut = !ui.started || ui.hide;
@@ -56,6 +60,7 @@ export function GameScreen() {
         onLayout={(e) => setDockT(e.nativeEvent.layout.y)}>
         <Dock />
       </Animated.View>
+      <Thumbs width={width} bottom={height - dockT + 6} />
       <Overview maxWidth={Math.min(sheetW, 460)} bottom={ins.bottom} />
       <Jokers maxWidth={sheetW} />
       <CityMap maxWidth={Math.min(sheetW, 460)} />
@@ -67,6 +72,7 @@ export function GameScreen() {
       {ui.screen === 'deploy' ? <Lineup insets={ins2} /> : null}
       {ui.screen === 'result' ? <Result insets={ins2} /> : null}
       {ui.screen === 'spoils' ? <Spoils insets={ins2} /> : null}
+      <SettingsSheet insets={ins2} />
     </View>
   );
 }

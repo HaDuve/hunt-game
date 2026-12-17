@@ -129,6 +129,7 @@ export function Log({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: numb
           <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
             <SndBtn label={l.mus ? 'Music on' : 'Music off'} on={l.mus} onPress={() => g.toggleMusic()}>{l.mus ? '🎵' : '🎵̸'}</SndBtn>
             <SndBtn label={l.snd ? 'Sound on' : 'Sound off'} on onPress={() => g.toggleSound()}>{l.snd ? '🔊' : '🔇'}</SndBtn>
+            <SndBtn label="Settings" on onPress={() => { g.closeLog(); g.openSettings(); }}>⚙️</SndBtn>
             <RoundX onPress={() => g.closeLog()} />
           </View>} />
         <ScrollView style={{ paddingHorizontal: 14 }} contentContainerStyle={{ paddingTop: 4, paddingBottom: 14 }}>

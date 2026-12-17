@@ -13,6 +13,7 @@ import {
 import { Debrief, debriefData, mainCause } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
 import { Bubble, Look, View, drawnNpcs, moodKnown, drawWorld, resetAnims, tileToCell, toCell, toScreen } from '../../../src/survival/render';
+const eqPos = (a: Pos, b: Pos) => a.x === b.x && a.y === b.y;
 
 export const LOOK = { worker: ['💼', 'Office worker'], cleaner: ['🧹', 'Street cleaner'], visitor: ['📷', 'Tourist'], local: ['🛍️', 'Local'], hacker: ['🕶️', 'Hacker (stands out!)'] } as const;
 export const VERB_ICON: Record<string, string> = {
@@ -107,7 +108,21 @@ export const OVERVIEW_MS = 800;
 export const DEPART_MS = 2200;
 export const WAYPOINT_MS = 3000;
 const ease = (t: number) => t * t * (3 - 2 * t);
-const META_KEY = 'survive.meta', TIP_KEY = 'stc-tips-v1', INTRO_KEY = 'survive.intro';
+const META_KEY = 'survive.meta', TIP_KEY = 'stc-tips-v1', INTRO_KEY = 'survive.intro', SETTINGS_KEY = 'survive.settings';
+
+/** Player settings (decision 116). Tap to move is the default; thumb sticks put a joystick under the left thumb and Act under the right. */
+export type Controls = 'tap' | 'thumbs';
+export type Settings = { controls: Controls };
+const parseSettings = (raw: string | null): Settings => {
+  try { const o = JSON.parse(raw ?? '{}') as Partial<Settings>; return { controls: o.controls === 'thumbs' ? 'thumbs' : 'tap' }; } catch { return { controls: 'tap' }; }
+};
+/** One frame of controller or keyboard input: stick in screen directions (x right, y down, -1..1) and the buttons held. */
+export type PadBtn = 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'start' | 'select' | 'up' | 'down' | 'left' | 'right';
+export type PadFrame = { x: number; y: number; down: Set<PadBtn>; name: string | null };
+/** Joystick and controller feel: dead zone, how far ahead the hero aims, re-aim rate, menu repeat, hold-to-deploy. */
+export const STEER = { dead: 0.22, cells: 1.25, everyMs: 140, repeatMs: 380, repeatEveryMs: 150, holdMs: 700 };
+/** What Act reaches: people within this many tiles, spots in the cells around you. */
+export const ACT_REACH = 11;
 
 type Prev = { d: number; day: number; clues: number; wanted: number; ping: number; log: number; chase: boolean; tick: number; heart: number };
 
@@ -136,6 +151,16 @@ export class Game {
   /** Where you just sent the hero: buildings stay cut away around each for at least 3 s, or while you're still heading there. */
   waypoints: { pos: Pos; until: number }[] = [];
   introSeen: boolean;
+  settings: Settings;
+  settingsOpen = false;
+  /** The connected controller's name, if any (browser Gamepad API). */
+  padName: string | null = null;
+  /** A controller or keyboard has been used: menus show a highlighted choice. */
+  padUsed = false;
+  /** The highlighted choice in the open menu (or spoils card) for a controller. */
+  menuSel = 0;
+  /** Reads the controller and keyboard each frame (set by the screen; absent in tests). */
+  padSource: (() => PadFrame | null) | null = null;
   view: View = { w: 1, h: 1, tw: 64, cam: { x: 0, y: 0 }, cy: 0, top: 0, bottom: 1 };
   /** Where the HUD ends and the dock starts, from the UI layout. */
   layout = { top: 90, bottom: 600 };
@@ -191,6 +216,7 @@ export class Game {
     this.setup = planRun(this.meta, this.runSeed);
     this.s = newSim(this.runSeed, this.setup);
     this.introSeen = store.get(INTRO_KEY) === '1';
+    this.settings = parseSettings(store.get(SETTINGS_KEY));
     this.tipsSeen = new Set<string>((() => { try { return JSON.parse(store.get(TIP_KEY) ?? '[]') as string[]; } catch { return []; } })());
     this.view.cam = tileToCell(this.s.runner.pos);
     this.last = this.clk.now();
@@ -205,7 +231,9 @@ export class Game {
   private later(f: () => void, ms: number) { this.clk.setTimeout(f, ms); }
   curMenu(): Menu | null { return typeof this.menu === 'function' ? this.menu() : this.menu; }
   /** Overlays from the dock pause the game; the speed buttons show ❚❚ while they're open. */
-  shownSpeed() { return this.tip || (!this.s.travel && (this.mapOpen || this.logOpen || this.jOpen)) ? 0 : this.speed; }
+  shownSpeed() { return this.tip || this.paused() ? 0 : this.speed; }
+  /** An overlay holds the clock: map, log, jokers or settings (not while travelling). */
+  paused() { return this.settingsOpen || (!this.s.travel && (this.mapOpen || this.logOpen || this.jOpen)); }
   setLayout(w: number, h: number, top: number, bottom: number) {
     this.view.w = w; this.view.h = h; this.layout = { top, bottom };
   }
@@ -291,6 +319,7 @@ export class Game {
    *  Returns false when there's nothing to close, so the system can leave the app. */
   back(): boolean {
     if (this.screen === 'intro') { this.introDone(); return true; }
+    if (this.settingsOpen) { this.closeSettings(); return true; }
     if (this.screen !== 'none' || !this.started || this.s.result) return false;
     if (this.overview) { this.endOverview(); return true; }
     if (this.tip) { this.dismissTip(); return true; }
@@ -342,6 +371,7 @@ export class Game {
   // ---------- input ----------
   npcMenu(id: number) {
     const s = this.s;
+    this.menuSel = 0;
     this.knowTip('npc');
     this.approach(s.npcs[id].pos);
     this.menu = () => {
@@ -407,8 +437,20 @@ export class Game {
     const c = toCell(view, sx, sy);
     const p = { x: Math.floor(c.x * SCALE), y: Math.floor(c.y * SCALE) };
     if (!g.inBounds(p)) return;
-    const sp = spotsNear(s, p);
-    if (sp.length) {
+    if (this.spotMenu(p)) { this.emit(); return; }
+    if (g.walkable(p)) {
+      queue(s, { kind: 'walk', to: p }); this.mark(p);
+      if (this.speed === 0) this.speed = 1;
+    }
+    this.emit();
+  }
+
+  /** Opens the live menu for the spot at tile p and walks there. False when nothing is there. */
+  spotMenu(p: Pos): boolean {
+    const s = this.s, sp = spotsNear(s, p);
+    if (!sp.length) return false;
+    this.menuSel = 0;
+    {
       const at = sp[0].at, title = SPOT_TITLE[sp[0].spot], d0 = s.d;
       sp.forEach((x) => this.knowTip(SPOT_TIP[x.spot]));
       this.approach(at);
@@ -430,14 +472,192 @@ export class Game {
         if (!items.some((i) => !i.locked) && !busyHere) return null;
         return { at: () => at, title, items };
       };
-      this.emit();
+      return true;
+    }
+  }
+
+  // ---------- settings ----------
+  openSettings() { sfx.sfx('tap'); this.settingsOpen = true; this.menu = null; this.emit(); }
+  closeSettings() { if (!this.settingsOpen) return; sfx.sfx('close'); this.settingsOpen = false; this.emit(); }
+  setControls(c: Controls) {
+    if (this.settings.controls === c) return;
+    this.settings = { ...this.settings, controls: c };
+    this.store.set(SETTINGS_KEY, JSON.stringify(this.settings));
+    sfx.tick(0.8); this.emit();
+  }
+
+  // ---------- thumb sticks and controllers ----------
+  private steering = false;
+  private steerTo: Pos | null = null;
+  private steerAt = -1e9;
+  /** Move in a screen direction (x right, y down; length 0..1); length 0 lets go. The hero walks toward the farthest open tile
+   *  about a block ahead, sliding along walls, and stops when you let go. */
+  steer(dx: number, dy: number) {
+    const s = this.s, r = s.runner;
+    const m = Math.hypot(dx, dy);
+    if (m < STEER.dead || !this.started || s.result || s.travel || this.screen !== 'none' || this.overview || this.paused()) {
+      if (this.steering) {
+        this.steering = false;
+        const a = r.queue[0];
+        if (a?.kind === 'walk' && this.steerTo && eqPos(a.to, this.steerTo)) cancel(s, 0);
+        this.steerTo = null; this.emit();
+      }
       return;
     }
-    if (g.walkable(p)) {
-      queue(s, { kind: 'walk', to: p }); this.mark(p);
-      if (this.speed === 0) this.speed = 1;
+    const now = this.clk.now();
+    if (this.steering && now - this.steerAt < STEER.everyMs) return;
+    this.steerAt = now;
+    if (this.tip) this.dismissTip();
+    const g = grid(s), v = this.view, here = tileToCell(r.pos), hs = toScreen(v, here.x, here.y);
+    const reach = v.tw * STEER.cells;
+    let best: Pos | null = null, bestD = 0;
+    // Straight ahead first, then up to 60° either side: the hero slides along a wall instead of stopping dead.
+    for (const turn of [0, 0.5, -0.5, 1, -1]) {
+      const c = Math.cos(turn), sn = Math.sin(turn);
+      const ux = (dx * c - dy * sn) / m, uy = (dx * sn + dy * c) / m;
+      const t = toCell(v, hs.x + ux * reach, hs.y + uy * reach * 0.5);
+      const tgt = { x: t.x * SCALE, y: t.y * SCALE };
+      const L = Math.hypot(tgt.x - r.pos.x, tgt.y - r.pos.y), n = Math.ceil(L * 2);
+      let last: Pos | null = null;
+      for (let i = 1; i <= n; i++) {
+        const q = { x: Math.floor(r.pos.x + 0.5 + ((tgt.x - r.pos.x) * i) / n), y: Math.floor(r.pos.y + 0.5 + ((tgt.y - r.pos.y) * i) / n) };
+        if (!g.inBounds(q) || !g.walkable(q)) break;
+        last = q;
+      }
+      const d = last ? dist(last, r.pos) * (turn ? 0.7 : 1) : 0;
+      if (d > bestD + 0.01) { best = last; bestD = d; }
+      if (!turn && d >= L * 0.6) break;
     }
+    if (!best || bestD < 1) return;
+    this.steering = true;
+    this.steerTo = best;
+    if (this.menu && !this.padUsed) this.menu = null;
+    const a = r.queue[0];
+    // Already walking: aim the same walk somewhere new (no lost step, no restart).
+    if (a?.kind === 'walk' && !r.current && !r.sleep && !r.hiding && !r.idle && !s.escort) a.to = best;
+    else queue(s, { kind: 'walk', to: best });
+    if (this.speed === 0) this.speed = 1;
     this.emit();
+  }
+  /** The nearest person or spot within reach, for the Act button. */
+  actTarget(): { kind: 'npc'; id: number; icon: string; label: string; d: number } | { kind: 'spot'; p: Pos; icon: string; label: string; d: number } | null {
+    const s = this.s, r = s.runner;
+    if (!this.started || s.result || s.travel) return null;
+    let best: ReturnType<Game['actTarget']> = null;
+    const g = grid(s);
+    for (const n of s.npcs) {
+      if (!n || npcInBed(s, n)) continue;
+      const d = dist(n.pos, r.pos);
+      if (d > ACT_REACH || !g.lineOfSight(r.pos, n.pos)) continue;
+      if (d <= ACT_REACH && (!best || d < best.d)) best = { kind: 'npc', id: n.id, icon: n.staff ? '☕' : LOOK[n.role][0], label: n.staff ? (n.staff.job === 'barista' ? 'Barista' : 'Server') : LOOK[n.role][1].replace(/ \(.*\)/, ''), d };
+    }
+    const here = { x: Math.floor(r.pos.x / SCALE), y: Math.floor(r.pos.y / SCALE) };
+    for (let cy = here.y - 1; cy <= here.y + 1; cy++) for (let cx = here.x - 1; cx <= here.x + 1; cx++) {
+      const p = { x: cx * SCALE + SCALE / 2, y: cy * SCALE + SCALE / 2 };
+      if (!g.inBounds(p)) continue;
+      const sp = spotsNear(s, p);
+      if (!sp.length) continue;
+      const d = Math.min(...sp.map((x) => dist(x.at, r.pos)));
+      if (d <= ACT_REACH && (!best || d < best.d - 1)) { const t = SPOT_TITLE[sp[0].spot] ?? '✋ Here'; best = { kind: 'spot', p, icon: t.split(' ')[0], label: t.split(' ').slice(1).join(' '), d }; }
+    }
+    return best;
+  }
+  /** Act (right thumb, Ⓐ, E): confirm the highlighted choice, or open the menu for whatever is nearest; with nothing near, stop what you're doing. */
+  act() {
+    const s = this.s;
+    if (!this.started || s.result || s.travel || this.screen !== 'none') return;
+    if (this.overview) { this.endOverview(); return; }
+    if (this.tip) { this.dismissTip(); return; }
+    if (this.jOpen) { this.confirmJoker(); return; }
+    const m = this.curMenu();
+    if (m) { const it = m.items[Math.min(this.menuSel, m.items.length - 1)]; if (it) this.pickItem(it); return; }
+    const t = this.actTarget();
+    this.menuSel = 0;
+    if (t?.kind === 'npc') { this.npcMenu(t.id); sfx.sfx('tap'); this.emit(); return; }
+    if (t?.kind === 'spot' && this.spotMenu(t.p)) { sfx.sfx('tap'); this.emit(); return; }
+    const r = s.runner;
+    if (r.sleep || r.hiding || r.idle) { this.stop(); return; }
+    sfx.sfx('locked');
+  }
+  /** Moves the controller highlight: the menu is a 3-wide grid, joker cards and spoils cards a row. */
+  menuMove(dir: 'up' | 'down' | 'left' | 'right') {
+    const step = { up: -3, down: 3, left: -1, right: 1 }[dir];
+    if (this.jOpen && this.jSel) {
+      const list = this.jSel.kind === 'draft' ? this.s.draft ?? [] : this.s.jokers;
+      if (list.length) this.selectJoker(this.jSel.kind, (this.jSel.i + Math.sign(step) + list.length) % list.length);
+      return;
+    }
+    const n = this.screen === 'spoils' ? (this.spoils?.cards.length ?? 0) : this.curMenu()?.items.length ?? 0;
+    if (!n) return;
+    const d = this.screen === 'spoils' ? Math.sign(step) : step;
+    this.menuSel = Math.max(0, Math.min(n - 1, this.menuSel + d));
+    sfx.tick(0.6); this.emit();
+  }
+  private padPrev = new Set<PadBtn>();
+  private padDir: PadBtn | null = null;
+  private padDirAt = 0;
+  private padRepeat = 0;
+  private padAHeld = 0;
+  private padSteer = false;
+  /** One frame of controller and keyboard input, routed by what is on screen. */
+  private pollPad(now: number) {
+    const f = this.padSource?.() ?? null;
+    if (!f) { if (this.padName) { this.padName = null; this.emit(); } return; }
+    if (f.name !== this.padName) { this.padName = f.name; this.emit(); }
+    const hit = (b: PadBtn) => f.down.has(b) && !this.padPrev.has(b);
+    const stick = Math.hypot(f.x, f.y);
+    if (!this.padUsed && (f.down.size || stick > 0.5)) { this.padUsed = true; this.emit(); }
+    // A direction for menus: the d-pad, or the stick pushed well over; repeats while held.
+    const sdir: PadBtn | null = stick > 0.6 ? (Math.abs(f.x) > Math.abs(f.y) ? (f.x > 0 ? 'right' : 'left') : (f.y > 0 ? 'down' : 'up')) : null;
+    const dir = (['up', 'down', 'left', 'right'] as PadBtn[]).find((b) => f.down.has(b)) ?? sdir;
+    let dirHit: PadBtn | null = null;
+    if (dir !== this.padDir) { this.padDir = dir; this.padDirAt = now; this.padRepeat = now + STEER.repeatMs; dirHit = dir; }
+    else if (dir && now >= this.padRepeat) { this.padRepeat = now + STEER.repeatEveryMs; dirHit = dir; }
+    const s = this.s;
+    const menuDir = () => { if (dirHit) this.menuMove(dirHit as 'up'); };
+    if (this.settingsOpen) {
+      if (hit('b') || hit('start') || hit('select')) this.closeSettings();
+      else if (hit('a') || dirHit === 'left' || dirHit === 'right') this.setControls(this.settings.controls === 'tap' ? 'thumbs' : 'tap');
+    } else if (this.screen === 'title') {
+      if (hit('a') || hit('start')) this.enter();
+      else if (hit('select')) this.openSettings();
+    } else if (this.screen === 'intro') {
+      if (hit('a') || hit('b') || hit('start')) this.introDone();
+    } else if (this.screen === 'brief') {
+      if (hit('a') || hit('start')) this.deploy();
+    } else if (this.screen === 'deploy') {
+      if (f.down.has('a') || f.down.has('start')) { if (!this.padAHeld) this.padAHeld = now; else if (now - this.padAHeld >= STEER.holdMs) { this.padAHeld = 0; this.skipLineup(); } }
+      else this.padAHeld = 0;
+      if (hit('b') && this.hasLoadout()) this.backToLoadout();
+    } else if (this.screen === 'result') {
+      if (hit('a') || hit('start')) this.toSpoils();
+    } else if (this.screen === 'spoils') {
+      menuDir();
+      if (hit('a') || hit('start')) { if (this.meta.offer?.cards.length) this.claimCard(this.menuSel); else this.nextRun(); }
+    } else if (this.started && !s.result) {
+      const menuOpen = !!this.curMenu() || this.jOpen;
+      if (this.overview) { if (hit('a') || hit('b')) this.endOverview(); }
+      else if (this.tip) { if (hit('a') || hit('b')) this.dismissTip(); }
+      else if (this.jOpen) { menuDir(); if (hit('a')) this.confirmJoker(); else if (hit('b') || hit('x')) this.closeJokers(); }
+      else if (this.mapOpen || this.logOpen) { if (hit('b') || hit('y')) { this.mapOpen = false; this.logOpen = false; this.emit(); } else if (hit('select')) this.openSettings(); }
+      else {
+        if (menuOpen) { menuDir(); if (hit('b')) this.closeMenu(); }
+        else if (hit('b')) this.stop();
+        if (hit('a')) this.act();
+        else if (hit('x')) this.openJokers();
+        else if (hit('y')) this.toggleMap();
+        else if (hit('start')) this.setSpeed(this.speed ? 0 : 1);
+        else if (hit('select')) this.openSettings();
+        else if (hit('lb')) this.setSpeed(Math.max(1, this.speed - 1));
+        else if (hit('rb')) this.setSpeed(Math.min(3, this.speed + 1));
+      }
+      // The stick (or d-pad) walks while no menu is up.
+      if (!menuOpen && !this.curMenu() && (stick > STEER.dead || dir)) {
+        const v = stick > STEER.dead ? { x: f.x, y: f.y } : { x: dir === 'left' ? -1 : dir === 'right' ? 1 : 0, y: dir === 'up' ? -1 : dir === 'down' ? 1 : 0 };
+        this.padSteer = true; this.steer(v.x, v.y);
+      } else if (this.padSteer) { this.padSteer = false; this.steer(0, 0); }
+    }
+    this.padPrev = new Set(f.down);
   }
 
   // ---------- runs ----------
@@ -841,7 +1061,7 @@ export class Game {
     const s = this.s;
     if (this.cine || this.overview || this.departFx || (s.result && now < this.endAt)) return 120;
     if (!this.started || s.result) return 60;
-    const still = !s.travel && !this.tip && (this.speed === 0 || this.mapOpen || this.logOpen || this.jOpen);
+    const still = !this.tip && (this.paused() || (!s.travel && this.speed === 0));
     return still ? 60 : 120;
   }
   /** Advances the game. Returns false when this display frame should be skipped (frame pacing). */
@@ -849,6 +1069,7 @@ export class Game {
     this.frameNow = now;
     // Skip only frames that come early for the target (a 120 Hz display at 60 fps shows every other one).
     if (now - this.last < 1000 / this.targetFps(now) - 2) return false;
+    this.pollPad(now);
     const dtMs = Math.min(100, now - this.last);
     this.last = now;
     const s = this.s;
@@ -893,7 +1114,7 @@ export class Game {
     }
     if (this.departFx && now - this.departFx.t0 >= DEPART_MS) { this.departFx = null; this.emit(); }
     if (this.started && !s.result && !this.cine && !this.overview && !this.departFx) {
-      const overlay = !s.travel && (this.mapOpen || this.logOpen || this.jOpen);
+      const overlay = this.paused();
       const mult = overlay ? 0 : s.runner.sleep ? SLEEP_FF : s.runner.idle && !s.runner.queue.length ? Math.max(IDLE_FF, [0, 1, 2, 4][this.speed]) : [0, 1, 2, 4][this.speed];
       let minutes = (s.travel ? ((s.travel.arrive - s.travel.depart) / 3) * (dtMs / 1000) : (dtMs / 1000) * MIN_PER_SEC * mult) * this.timeScale;
       while (minutes > 0 && !s.result) {
@@ -910,7 +1131,7 @@ export class Game {
     this.updateToasts(now);
     this.dt = dtMs;
     // The HUD follows the clock and needs at 15 Hz; anything event-like (a toast, tip, card, overlay) shows the same frame.
-    const sig = `${this.screen}|${this.tip?.key}|${this.toasts.map((t) => t.id + (t.out ? 'o' : '')).join()}|${this.beat?.id}|${this.fx?.id}|${this.loccard?.id}|${this.alertbar}|${this.flash}|${this.jOpen}|${this.mapOpen}|${this.logOpen}|${this.menu ? 1 : 0}|${Object.values(this.flags).join()}|${s.runner.queue.length}`;
+    const sig = `${this.screen}|${this.tip?.key}|${this.toasts.map((t) => t.id + (t.out ? 'o' : '')).join()}|${this.beat?.id}|${this.fx?.id}|${this.loccard?.id}|${this.alertbar}|${this.flash}|${this.jOpen}|${this.mapOpen}|${this.logOpen}|${this.settingsOpen}|${this.menu ? 1 : 0}|${Object.values(this.flags).join()}|${s.runner.queue.length}`;
     if (sig !== this.uiSig || now - this.lastEmit >= 66) { this.uiSig = sig; this.lastEmit = now; this.emit(); }
     return true;
   }

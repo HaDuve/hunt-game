@@ -44,8 +44,7 @@ export function Title({ insets }: { insets: { top: number; bottom: number } }) {
         </Animated.View>
         <Animated.View style={[{ flexDirection: 'row', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }, tin(850)]}>
           {t.intro ? <TBtn onPress={() => g.intro()}>▶ Intro</TBtn> : null}
-          {t.tips ? <TBtn onPress={() => g.replayTips()}>💡 Replay tips</TBtn> : null}
-          <TBtn onPress={() => g.toggleMusic()}>{t.mus ? '🎵 Music on' : '🎵 Music off'}</TBtn>
+          <TBtn onPress={() => g.openSettings()}>⚙️ Settings</TBtn>
           <TBtn onPress={() => g.toggleSound()}>{t.snd ? '🔊 Sound on' : '🔇 Sound off'}</TBtn>
         </Animated.View>
       </View>
@@ -456,6 +455,7 @@ const Cta = ({ children, onPress, disabled }: { children: string; onPress: () =>
 // ---------- what changed (decision 83) ----------
 export function Spoils({ insets }: { insets: { top: number; bottom: number } }) {
   const g = useGameObj();
+  const padSel = useGame((x) => (x.padUsed ? x.menuSel : -1));
   const sp = useGame((x) => {
     const s = x.spoils, m = x.meta, cards = s ? s.cards : m.offer?.cards ?? [];
     return {
@@ -480,10 +480,10 @@ export function Spoils({ insets }: { insets: { top: number; bottom: number } }) 
       {sp.cards.length ? (
         <View style={{ gap: 8 }}>
           {sp.picks ? <Text style={font(12.5, '600', { color: C.muted })}>{offerTitle(sp.cards.map((x) => x.c), sp.picks).sub}</Text> : null}
-          {sp.cards.map(({ c, info, got, gone }, i) => (
+          {sp.cards.map(({ c, info, got, gone }, i) => { const focus = padSel === i && !got && !gone; return (
             <Animated.View key={i} style={[dealIn(i * 80), got ? claim : null]}>
               <Pressable accessibilityRole="button" accessibilityState={{ disabled: got || gone, selected: got }} disabled={got || gone} onPress={() => g.claimCard(i)}
-                style={({ pressed }) => [{ flexDirection: 'row', gap: 11, paddingVertical: 12, paddingHorizontal: 12, borderRadius: 16, borderWidth: 1.5, borderColor: got ? C.gold : '#a77bff55', boxShadow: got ? '0 0 0 3px #ffcf3333, 0 10px 30px #ffbf2e33' : '0 8px 22px #0006' },
+                style={({ pressed }) => [{ flexDirection: 'row', gap: 11, paddingVertical: 12, paddingHorizontal: 12, borderRadius: 16, borderWidth: 1.5, borderColor: got ? C.gold : '#a77bff55', boxShadow: got ? '0 0 0 3px #ffcf3333, 0 10px 30px #ffbf2e33' : focus ? '0 0 0 3px #ffd646, 0 8px 22px #0006' : '0 8px 22px #0006' },
                   grad(got ? 'linear-gradient(135deg, #4a3a10, #2a2210)' : 'linear-gradient(135deg, #2a2150, #171a30)'), gone ? { opacity: 0.3, filter: 'grayscale(1)' } : null, pressed && { transform: [{ scale: 0.98 }] }] as never}>
                 <Text style={{ fontSize: 32, width: 44, textAlign: 'center', alignSelf: 'center' }}>{info.icon}</Text>
                 <View style={{ flex: 1, gap: 1 }}>
@@ -494,7 +494,7 @@ export function Spoils({ insets }: { insets: { top: number; bottom: number } }) 
                 <Text style={font(10, '800', { position: 'absolute', right: 10, top: 10, color: got ? C.gold : C.muted, textTransform: 'uppercase', letterSpacing: 0.8 })}>{got ? '✓ Unlocked' : ''}</Text>
               </Pressable>
             </Animated.View>
-          ))}
+          ); })}
         </View>
       ) : <Text style={font(12, '400', { color: C.muted })}>Everything is unlocked. Go get them.</Text>}
     </CoverScroll>

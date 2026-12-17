@@ -99,7 +99,7 @@ function Doing() {
 /** The choice sheet: options for what you tapped, docked above the thumb row, never over the map. */
 function Sheet() {
   const g = useGameObj();
-  const m = useGame((x) => { const c = x.curMenu(); return c ? { title: c.title, sub: c.sub, items: c.items.map((i) => ({ icon: i.icon, label: i.label, locked: !!i.locked, progress: i.progress ?? null })) } : null; });
+  const m = useGame((x) => { const c = x.curMenu(); return c ? { sel: x.padUsed ? Math.min(x.menuSel, c.items.length - 1) : -1, title: c.title, sub: c.sub, items: c.items.map((i) => ({ icon: i.icon, label: i.label, locked: !!i.locked, progress: i.progress ?? null })) } : null; });
   // Same menu with only labels or locks changing (a cooldown ticking) keeps its buttons: no re-animation (decision 86).
   const shape = m ? `${m.title}|${m.items.map((i) => i.icon).join('')}` : '';
   if (!m) return null;
@@ -124,6 +124,7 @@ function Sheet() {
                 it.progress != null ? [grad('linear-gradient(180deg, #2f5fc0, #1d4bb0)'), { boxShadow: 'inset 0 0 0 1.5px #ffd646aa' }] :
                 it.locked ? { backgroundColor: 'rgba(255,255,255,.07)', boxShadow: 'inset 0 0 0 1px rgba(255,255,255,.12)' }
                   : [grad('linear-gradient(180deg, #4a8bff, #2563eb)'), { boxShadow: '0 4px 12px rgba(20,60,160,.35), inset 0 1px 0 rgba(255,255,255,.3)' }],
+                m.sel === i && { outlineWidth: 3, outlineColor: '#ffd646', outlineStyle: 'solid', outlineOffset: 1 } as never,
                 pressed && !it.locked && { transform: [{ scale: 0.97 }], opacity: 0.9 }]}>
               <View style={{ width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: it.locked ? 'rgba(255,255,255,.15)' : 'rgba(255,255,255,.95)' }}>
                 <Text style={{ fontSize: 16 }}>{it.icon}</Text>

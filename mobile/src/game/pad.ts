@@ -1,0 +1,66 @@
+// Controller and keyboard input (decision 116). Browsers expose controllers through the Gamepad API (Xbox, PlayStation,
+// Switch Pro and most Bluetooth pads use the "standard" button layout); the keyboard maps onto the same buttons.
+// The native apps have no Gamepad API: there this reads nothing until a native controller module ships with a store build.
+import type { PadBtn, PadFrame } from './game';
+
+/** Standard Gamepad API layout: button index to our names. */
+const STANDARD: [number, PadBtn][] = [[0, 'a'], [1, 'b'], [2, 'x'], [3, 'y'], [4, 'lb'], [5, 'rb'], [8, 'select'], [9, 'start'], [12, 'up'], [13, 'down'], [14, 'left'], [15, 'right']];
+const KEYS: Record<string, PadBtn> = {
+  KeyE: 'a', Space: 'a', Enter: 'a', Escape: 'b', Backspace: 'b', KeyQ: 'b', KeyJ: 'x', KeyM: 'y', KeyP: 'start', Tab: 'select', Comma: 'lb', Period: 'rb',
+};
+const MOVE: Record<string, [number, number]> = { KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
+
+const held = new Set<string>();
+let listening = false;
+function listen() {
+  if (listening || typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
+  listening = true;
+  const typing = (e: KeyboardEvent) => { const t = e.target as HTMLElement | null; return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable); };
+  window.addEventListener('keydown', (e) => {
+    if (typing(e) || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (KEYS[e.code] || MOVE[e.code]) { held.add(e.code); if (e.code === 'Tab' || e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault(); }
+  });
+  window.addEventListener('keyup', (e) => { held.delete(e.code); });
+  window.addEventListener('blur', () => held.clear());
+}
+
+/** Squared-off radial dead zone, so a resting stick never drifts the hero. */
+function deadzone(x: number, y: number, d = 0.18) {
+  const m = Math.hypot(x, y);
+  if (m < d) return { x: 0, y: 0 };
+  const k = Math.min(1, (m - d) / (1 - d)) / m;
+  return { x: x * k, y: y * k };
+}
+
+/** Reads every connected controller plus the keyboard into one frame. Null on platforms with neither. */
+export function readPad(): PadFrame | null {
+  listen();
+  const down = new Set<PadBtn>();
+  let x = 0, y = 0, name: string | null = null;
+  const nav = typeof navigator !== 'undefined' ? (navigator as Navigator & { getGamepads?: () => (Gamepad | null)[] }) : null;
+  const pads = nav?.getGamepads ? Array.from(nav.getGamepads() ?? []) : [];
+  for (const p of pads) {
+    if (!p || !p.connected) continue;
+    name ??= prettyName(p.id);
+    for (const [i, b] of STANDARD) if (p.buttons[i]?.pressed) down.add(b);
+    // Triggers act like the bumpers for the speed control.
+    if ((p.buttons[6]?.value ?? 0) > 0.5) down.add('lb');
+    if ((p.buttons[7]?.value ?? 0) > 0.5) down.add('rb');
+    const s = deadzone(p.axes[0] ?? 0, p.axes[1] ?? 0);
+    if (Math.hypot(s.x, s.y) > Math.hypot(x, y)) { x = s.x; y = s.y; }
+  }
+  for (const k of held) {
+    if (KEYS[k]) down.add(KEYS[k]);
+    if (MOVE[k]) { x += MOVE[k][0]; y += MOVE[k][1]; }
+  }
+  const m = Math.hypot(x, y);
+  if (m > 1) { x /= m; y /= m; }
+  if (!listening && !pads.length) return null;
+  return { x, y, down, name };
+}
+
+/** "Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)" → "Xbox Wireless Controller". */
+export function prettyName(id: string) {
+  const n = id.replace(/\(.*?\)/g, '').replace(/^[0-9a-f]{4}-[0-9a-f]{4}-/i, '').replace(/\s+/g, ' ').trim();
+  return n || 'Controller';
+}

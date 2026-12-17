@@ -533,3 +533,68 @@ describe('camera pull-backs (playtest feedback: no jumping)', () => {
     expect(r.zoom).toBeLessThan(1.15);
   });
 });
+
+describe('settings, thumb sticks and controllers (decision 116)', () => {
+  type B = import('../src/game/game').PadBtn;
+  let pad: { x: number; y: number; down: Set<B>; name: string | null };
+  const press = (...b: B[]) => { pad.down = new Set(b); clk.advance(20, g); pad.down = new Set(); clk.advance(20, g); };
+  beforeEach(() => { pad = { x: 0, y: 0, down: new Set(), name: 'Xbox Wireless Controller' }; g.padSource = () => pad; });
+
+  it('controls default to tap, the choice is saved, and settings pause the run', () => {
+    expect(g.settings.controls).toBe('tap');
+    deployed(); clk.advance(3000, g);
+    g.setControls('thumbs');
+    expect(JSON.parse(store.m.get('survive.settings')!)).toEqual({ controls: 'thumbs' });
+    expect(new Game(store, clk).settings.controls).toBe('thumbs');
+    g.openSettings();
+    const t0 = g.s.t; clk.advance(1000, g);
+    expect(g.s.t).toBe(t0);
+    expect(g.shownSpeed()).toBe(0);
+    expect(g.back()).toBe(true);
+    expect(g.settingsOpen).toBe(false);
+  });
+
+  it('steering walks toward the stick and stops on release', () => {
+    deployed(); clk.advance(3000, g);
+    const from = { ...g.s.runner.pos };
+    for (let i = 0; i < 40; i++) { g.steer(1, 0); clk.advance(50, g); }
+    expect(Math.hypot(g.s.runner.pos.x - from.x, g.s.runner.pos.y - from.y)).toBeGreaterThan(1);
+    g.steer(0, 0);
+    expect(g.s.runner.queue.length).toBe(0);
+  });
+
+  it('a controller drives the covers: Ⓐ starts, holding Ⓐ deploys', () => {
+    press('a');
+    expect(g.screen).toBe('intro');
+    press('a');
+    expect(g.screen).toBe('deploy');
+    pad.down = new Set(['a']); clk.advance(900, g); pad.down = new Set(); clk.advance(20, g);
+    expect(g.screen).toBe('none');
+    expect(g.started).toBe(true);
+    expect(g.padName).toBe('Xbox Wireless Controller');
+  });
+
+  it('in a run: Ⓐ acts on the nearest thing, the d-pad moves the highlight, Ⓑ closes; Ⓧ jokers, Ⓨ map, View settings', () => {
+    deployed(); clk.advance(3000, g);
+    g.skipTips(); g.tip = null;
+    const n = g.s.npcs.find(Boolean)!;
+    g.s.runner.pos = { ...grid(g.s).nearestWalkable({ x: n.pos.x + 1, y: n.pos.y }) };
+    clk.advance(50, g);
+    expect(g.actTarget()).not.toBeNull();
+    press('a');
+    expect(g.curMenu()).not.toBeNull();
+    expect(g.padUsed).toBe(true);
+    const items = g.curMenu()!.items.length;
+    press('right');
+    expect(g.menuSel).toBe(Math.min(1, items - 1));
+    press('b');
+    expect(g.curMenu()).toBeNull();
+    press('y'); expect(g.mapOpen).toBe(true);
+    press('b'); expect(g.mapOpen).toBe(false);
+    press('x'); expect(g.jOpen).toBe(true);
+    press('b'); expect(g.jOpen).toBe(false);
+    press('select'); expect(g.settingsOpen).toBe(true);
+    press('a'); expect(g.settings.controls).toBe('thumbs');
+    press('b'); expect(g.settingsOpen).toBe(false);
+  });
+});
