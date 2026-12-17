@@ -97,12 +97,12 @@ export class Post3D {
   private mPre: THREE.ShaderMaterial; private mDown: THREE.ShaderMaterial; private mUp: THREE.ShaderMaterial; private mExpo: THREE.ShaderMaterial; private mOut: THREE.ShaderMaterial;
 
   /** `forceLDR` is only for testing the 8-bit fallback on a device that has HDR targets. */
-  constructor(renderer: THREE.WebGLRenderer, forceLDR = false) {
+  constructor(renderer: THREE.WebGLRenderer, forceLDR = false, samples?: number) {
     this.r = renderer;
     const ext = renderer.extensions;
     this.hdr = !forceLDR && renderer.capabilities.isWebGL2 && (ext.has('EXT_color_buffer_float') || ext.has('EXT_color_buffer_half_float'));
     // MSAA stays the anti-aliasing method: the scene target is multisampled like the canvas was.
-    this.samples = renderer.getContextAttributes().antialias ? Math.min(4, renderer.capabilities.maxSamples) : 0;
+    this.samples = samples !== undefined ? samples : renderer.getContextAttributes().antialias ? Math.min(4, renderer.capabilities.maxSamples) : 0;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2));
@@ -250,10 +250,13 @@ export class Post3D {
     this.mOut.defines = { TONEMAP: 1 };
   }
 
-  /** Canvas size in CSS pixels and the pixel ratio, the same values given to renderer.setPixelRatio / setSize. */
-  setSize(w: number, h: number, dpr: number) {
-    const pw = Math.max(1, Math.floor(w * dpr)), ph = Math.max(1, Math.floor(h * dpr));
-    this.dpr = dpr;
+  /**
+   * Canvas size in CSS pixels and the pixel ratio, the same values given to renderer.setPixelRatio / setSize.
+   * `sceneDpr` (at most `dpr`): the scene and bloom are drawn at that ratio and the final pass scales them up to the canvas.
+   */
+  setSize(w: number, h: number, dpr: number, sceneDpr = dpr) {
+    const sd = Math.min(dpr, sceneDpr), pw = Math.max(1, Math.floor(w * sd)), ph = Math.max(1, Math.floor(h * sd));
+    this.dpr = sd;
     if (pw === this.pw && ph === this.ph) return;
     this.pw = pw; this.ph = ph;
     if (this.sceneRT) this.resize();

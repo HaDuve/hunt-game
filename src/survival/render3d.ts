@@ -18,15 +18,45 @@ export type Bld = {
 /** `sway`: how much the wind moves it (foliage); `lo`: a 20-triangle ball for small things. */
 export type Ball = { x: number; y: number; z: number; rx: number; ry: number; color: string; glow?: string; sway?: number; lo?: boolean };
 export type Sign = { x: number; y: number; z: number; text: string; size: number; disc?: string; cell?: [number, number] };
+/** A 2D drawing surface: a canvas in the browser, a recorded Skia picture on iOS and Android. */
+export type Surface2D = { width: number; height: number; getContext(kind: '2d', o?: unknown): CanvasRenderingContext2D | null };
+/**
+ * How 2D drawings become GPU textures (decision 124). The browser uploads canvases directly; the native host
+ * swaps these for Skia: it rasterises the recorded picture and uploads the pixels, because expo-gl only takes raw buffers.
+ */
+export const host3D = {
+  surface: (): Surface2D => document.createElement('canvas'),
+  texture: (s: Surface2D): THREE.Texture => new THREE.CanvasTexture(s as HTMLCanvasElement),
+  /** Upload again after the surface was redrawn. */
+  refresh: (t: THREE.Texture, _s: Surface2D): void => { t.needsUpdate = true; },
+  /** The surface scaled down to w x h, as RGBA bytes. */
+  pixels: (s: Surface2D, w: number, h: number): ArrayLike<number> => {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const x = c.getContext('2d', { willReadFrequently: true })!; x.drawImage(s as HTMLCanvasElement, 0, 0, w, h);
+    return x.getImageData(0, 0, w, h).data;
+  },
+};
+export function setHost3D(h: Partial<typeof host3D>) { Object.assign(host3D, h); }
+/** What a host can change about the renderer. The native host passes its own GL context and turns MSAA and HDR off for a start. */
+export type Opts3D = {
+  context?: WebGLRenderingContext | WebGL2RenderingContext; antialias?: boolean; ldr?: boolean; dpr?: () => number; groundRes?: number;
+  /** The world is drawn at this many device pixels per layout pixel at most and scaled up in the final pass (phones with 3x screens). */
+  maxSceneDpr?: number;
+  /** Called right before the frame's first GL call (the native host waits for the previous frame there). */
+  beforeGL?: () => void;
+  /** Redraw the figure sheet at most this often, in ms (sprites still move every frame; only their poses update less often). */
+  figEveryMs?: number;
+};
 export type Scene3D = {
-  key: string; CW: number; CH: number; ground: HTMLCanvasElement; glassy: boolean;
+  key: string; CW: number; CH: number; ground: Surface2D; glassy: boolean;
   boxes: RecBox[]; blds: Bld[]; balls: Ball[]; signs: Sign[];
   trees: { x: number; y: number; seed: number }[]; lamps: { x: number; y: number }[];
   neon: { x: number; y: number; color: string }[];
   /** One byte per cell: 0 street, 1 paved, 2 grass, 3 solid building, 4 room you can look into. Drives baked AO and puddles. */
   surf?: Uint8Array;
 };
-export type Figs = { canvas: HTMLCanvasElement; cols: number; rows: number; at: { x: number; y: number }[] };
+/** `fresh: false`: the sheet was not redrawn this frame (same people, poses kept), so it needn't be uploaded again. */
+export type Figs = { canvas: Surface2D; cols: number; rows: number; at: { x: number; y: number }[]; fresh?: boolean };
 export type Frame3D = {
   w: number; h: number; tw: number; camX: number; camY: number; cy: number; nightK: number; blackout: boolean;
   now: number; dt: number; walls: Map<number, number>; kind: number; fog: Uint8Array | null; fogKey: string; figs: Figs;
@@ -209,7 +239,7 @@ export class Renderer3D {
   private fogKey = '';
   private signs: { s: THREE.Sprite; cell?: [number, number]; size: number }[] = [];
   private halos: THREE.Points | null = null;
-  private figMesh: THREE.Mesh; private figTex: THREE.CanvasTexture | null = null; private figPos = new Float32Array(MAXP * 3); private figUV = new Float32Array(MAXP * 2);
+  private figMesh: THREE.Mesh; private figTex: THREE.Texture | null = null; private figPos = new Float32Array(MAXP * 3); private figUV = new Float32Array(MAXP * 2);
   private figShadow: THREE.Mesh;
   private shU = { uShDir: { value: new THREE.Vector3(1, 0, 0.5) }, uShK: { value: 0 }, uContact: { value: 0.4 } };
   private size = { w: 0, h: 0, dpr: 0 };
@@ -234,10 +264,22 @@ export class Renderer3D {
   private lightDirty = true;
   private bakeU = { uGrid: this.U.uGrid, uBakeP: { value: Array.from({ length: BAKE_N }, () => new THREE.Vector3(0, -99, 0)) }, uBakeC: { value: Array.from({ length: BAKE_N }, () => new THREE.Color(0, 0, 0)) } };
 
-  constructor(canvas: HTMLCanvasElement) {
+  /** Device pixels per layout pixel the world is drawn at; the figure sheet is drawn at the same scale. */
+  readonly dpr: () => number;
+  /** Ground texture pixels per cell. */
+  readonly groundRes: number;
+  /** Device pixels per layout pixel the scene itself is drawn at (sharper canvases are filled by upscaling). */
+  sceneDpr() { return Math.min(this.dpr(), this.maxSceneDpr); }
+  readonly figEveryMs: number;
+  private readonly maxSceneDpr: number; private readonly beforeGL?: () => void;
+  constructor(canvas: HTMLCanvasElement, o: Opts3D = {}) {
     // MSAA and shadows are always on; the shader is kept slim enough to afford both.
-    this.r = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, stencil: false, powerPreference: 'high-performance' });
-    this.post = new Post3D(this.r); this.fx = new Fx3D(this.scene);
+    const aa = o.antialias !== false;
+    this.dpr = o.dpr ?? (() => Math.min(2, window.devicePixelRatio || 1)); // full sharpness, never scaled down
+    this.groundRes = o.groundRes ?? 64;
+    this.maxSceneDpr = o.maxSceneDpr ?? Infinity; this.beforeGL = o.beforeGL; this.figEveryMs = o.figEveryMs ?? 0;
+    this.r = new THREE.WebGLRenderer({ canvas, context: o.context, antialias: aa, alpha: false, stencil: false, powerPreference: 'high-performance' });
+    this.post = new Post3D(this.r, !!o.ldr, aa ? undefined : 0); this.fx = new Fx3D(this.scene);
     this.r.shadowMap.enabled = true;
     this.r.shadowMap.type = THREE.BasicShadowMap;
     this.r.shadowMap.autoUpdate = false;
@@ -402,22 +444,22 @@ export class Renderer3D {
   }
 
   private radial() {
-    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const c = host3D.surface(); c.width = c.height = 64;
     const x = c.getContext('2d')!, g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
     g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.35, 'rgba(255,255,255,0.45)'); g.addColorStop(1, 'rgba(255,255,255,0)');
     x.fillStyle = g; x.fillRect(0, 0, 64, 64);
-    return new THREE.CanvasTexture(c);
+    return host3D.texture(c);
   }
   private glyph(text: string, disc?: string) {
     const k = `${text}|${disc ?? ''}`;
     let t = this.texCache.get(k);
     if (t) return t;
-    const c = document.createElement('canvas'); c.width = c.height = 96;
+    const c = host3D.surface(); c.width = c.height = 96;
     const x = c.getContext('2d')!;
     if (disc) { x.fillStyle = disc; x.beginPath(); x.arc(48, 48, 44, 0, 7); x.fill(); }
     x.font = disc ? '700 58px system-ui' : '70px system-ui'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff';
     x.fillText(text, 48, 52);
-    t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+    t = host3D.texture(c); t.colorSpace = THREE.SRGBColorSpace;
     this.texCache.set(k, t);
     return t;
   }
@@ -464,15 +506,15 @@ export class Renderer3D {
    * stretched toward the camera (where its mirror image lands for this fixed camera). The ground reads it once per pixel when wet.
    */
   private bakeRefl(sc: Scene3D, wins: { x: number; z: number; h: number; c: string }[]) {
-    const c = document.createElement('canvas'); c.width = sc.CW * RS; c.height = sc.CH * RS;
+    const c = host3D.surface(); c.width = sc.CW * RS; c.height = sc.CH * RS;
     const x = c.getContext('2d')!;
     x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height);
     x.globalCompositeOperation = 'lighter';
-    const blobs = new Map<string, HTMLCanvasElement>();
+    const blobs = new Map<string, Surface2D>();
     const blob = (color: string) => {
       let b = blobs.get(color);
       if (!b) {
-        b = document.createElement('canvas'); b.width = b.height = 32;
+        b = host3D.surface(); b.width = b.height = 32;
         const bx = b.getContext('2d')!, g = bx.createRadialGradient(16, 16, 0, 16, 16, 16);
         g.addColorStop(0, color); g.addColorStop(1, 'rgba(0,0,0,0)');
         bx.fillStyle = g; bx.globalAlpha = 1; bx.fillRect(0, 0, 32, 32);
@@ -484,13 +526,13 @@ export class Renderer3D {
     // A light h above the ground mirrors 1.73 h toward the camera (along +x +z), smeared along that line by the rough wet surface.
     const streak = (wx: number, wz: number, h: number, color: string, wid: number, len: number, a: number) => {
       x.save(); x.translate(wx * RS, wz * RS); x.rotate(-Math.PI / 4); x.translate(0, 1.732 * h * RS); x.scale(wid * RS / 16, len * RS / 16);
-      x.globalAlpha = a; x.drawImage(blob(color), -16, -16); x.restore();
+      x.globalAlpha = a; x.drawImage(blob(color) as HTMLCanvasElement, -16, -16); x.restore();
     };
     for (const l of sc.lamps) streak(l.x, l.y, LAMP_H * 0.75, '#ffb45a', 0.3, 1.25, 1);
     for (const n of sc.neon) streak(n.x, n.y, 0.4, n.color, 0.34, 0.8, 0.9);
     for (const w of wins) streak(w.x, w.z, w.h, w.c, 0.12, 0.5 + w.h * 0.5, 0.36);
     this.U.uRefl.value?.dispose();
-    const t = new THREE.CanvasTexture(c);
+    const t = host3D.texture(c);
     t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter;
     this.U.uRefl.value = t;
   }
@@ -509,16 +551,14 @@ export class Renderer3D {
     const { CW, CH } = sc, signs = [...sc.signs];
     this.U.uGrid.value.set(CW, CH);
     // Ground: the 2D renderer's own ground tiles, painted top-down into a texture. One vertex per cell, so cloud shadows cost nothing per pixel.
-    const gt = new THREE.CanvasTexture(sc.ground);
+    const gt = host3D.texture(sc.ground);
     gt.colorSpace = THREE.SRGBColorSpace; gt.anisotropy = Math.min(8, this.r.capabilities.getMaxAnisotropy());
     const plane = new THREE.PlaneGeometry(CW, CH, Math.ceil(CW / 2), Math.ceil(CH / 2)); plane.rotateX(-Math.PI / 2); plane.translate(CW / 2, 0, CH / 2);
     const ground = new THREE.Mesh(plane, this.world('ground', gt));
     ground.receiveShadow = true; ground.userData.ownMap = true; ground.frustumCulled = false;
     this.district.add(ground);
     // The ground's average colour tints the light it bounces onto the walls.
-    const av = document.createElement('canvas'); av.width = av.height = 4;
-    const ax = av.getContext('2d', { willReadFrequently: true })!; ax.drawImage(sc.ground, 0, 0, 4, 4);
-    const ad = ax.getImageData(0, 0, 4, 4).data; let ar = 0, ag = 0, ab = 0;
+    const ad = host3D.pixels(sc.ground, 4, 4); let ar = 0, ag = 0, ab = 0;
     for (let i = 0; i < 64; i += 4) { ar += ad[i]; ag += ad[i + 1]; ab += ad[i + 2]; }
     this.gAvg.setRGB(ar / 4080, ag / 4080, ab / 4080, THREE.SRGBColorSpace);
     // Height factors (walls down) and fog of war, one texel per cell and per half cell.
@@ -745,6 +785,7 @@ export class Renderer3D {
   }
 
   frame(sc: Scene3D, f: Frame3D) {
+    this.beforeGL?.();
     if (this.cur?.key !== sc.key) this.build(sc);
     const t = performance.now(), gap = t - this.last;
     this.last = t;
@@ -752,8 +793,8 @@ export class Renderer3D {
       this.ema += (gap - this.ema) * 0.05;
     }
     this.stats.fps = Math.round(1000 / this.ema);
-    const dpr = Math.min(2, window.devicePixelRatio || 1); // full sharpness, never scaled down
-    if (this.size.w !== f.w || this.size.h !== f.h || this.size.dpr !== dpr) { this.size = { w: f.w, h: f.h, dpr }; this.r.setPixelRatio(dpr); this.r.setSize(f.w, f.h, false); this.post.setSize(f.w, f.h, dpr); }
+    const dpr = this.dpr();
+    if (this.size.w !== f.w || this.size.h !== f.h || this.size.dpr !== dpr) { this.size = { w: f.w, h: f.h, dpr }; this.r.setPixelRatio(dpr); this.r.setSize(f.w, f.h, false); this.post.setSize(f.w, f.h, dpr, this.sceneDpr()); }
     // Camera: the exact 2:1 isometric projection of the 2D renderer.
     const s = f.tw / Math.SQRT2, c = this.cam, D = 120;
     c.left = -(f.w / 2) / s; c.right = (f.w / 2) / s; c.top = f.cy / s; c.bottom = -(f.h - f.cy) / s;
@@ -781,7 +822,7 @@ export class Renderer3D {
     if (this.lightDirty) { this.lightDirty = false; this.r.setRenderTarget(this.lightRT); this.r.render(this.lightScene, this.maskCam); this.r.setRenderTarget(null); }
     this.figures(f.figs);
     this.fx.setEnabled(this.fxOn);
-    if (this.fxOn) { this.fx.setWallsTexture(this.U.uFac.value); this.fx.update({ now: f.now, dt: f.dt, nightK: f.nightK, blackout: f.blackout, wet: f.rain ?? 0, camX: f.camX, camY: f.camY, tw: f.tw, w: f.w, h: f.h, dpr: this.size.dpr, cy: f.cy }); }
+    if (this.fxOn) { this.fx.setWallsTexture(this.U.uFac.value); this.fx.update({ now: f.now, dt: f.dt, nightK: f.nightK, blackout: f.blackout, wet: f.rain ?? 0, camX: f.camX, camY: f.camY, tw: f.tw, w: f.w, h: f.h, dpr: this.sceneDpr(), cy: f.cy }); }
     if (this.halos && this.fxOn) (this.halos.material as THREE.PointsMaterial).opacity *= 0.25;
     this.post.render(this.scene, c, { nightK: f.nightK, blackout: f.blackout, danger: this.danger, now: f.now, dt: f.dt, enabled: this.fxOn });
     this.stats.calls = this.fxOn ? this.post.stats.calls : this.r.info.render.calls; this.stats.tris = this.fxOn ? this.post.stats.tris : this.r.info.render.triangles;
@@ -840,7 +881,7 @@ export class Renderer3D {
     this.shU.uShK.value = (0.42 * sunW * (1 - 0.6 * wet) + 0.2 * moonW) * dark;
     this.shU.uContact.value = 0.34 + 0.1 * wet;
     this.r.setClearColor(this.bg.setRGB(0.012 + (0.004 - 0.012) * k, 0.014 + (0.005 - 0.014) * k, 0.02 + (0.014 - 0.02) * k));
-    if (this.halos) { const m = this.halos.material as THREE.PointsMaterial; m.opacity = 0.4 * k * (f.blackout ? 0 : 1); m.size = f.tw * 0.55 * this.size.dpr; this.halos.visible = m.opacity > 0.01; }
+    if (this.halos) { const m = this.halos.material as THREE.PointsMaterial; m.opacity = 0.4 * k * (f.blackout ? 0 : 1); m.size = f.tw * 0.55 * this.sceneDpr(); this.halos.visible = m.opacity > 0.01; }
     // The neon signs nearest the camera light the street in front of them.
     if (f.now - this.neonAt > 400 || this.neonAt > f.now) {
       this.neonAt = f.now;
@@ -857,14 +898,14 @@ export class Renderer3D {
   private figures(f: Figs) {
     const m = this.figMesh.material as THREE.ShaderMaterial, g = this.figMesh.geometry as THREE.InstancedBufferGeometry;
     // A resized sheet needs a fresh texture; otherwise the same one is re-uploaded each frame.
-    if (!this.figTex || this.figTex.image !== f.canvas || this.figTex.userData.w !== f.canvas.width || this.figTex.userData.h !== f.canvas.height) {
+    if (!this.figTex || this.figTex.userData.src !== f.canvas || this.figTex.userData.w !== f.canvas.width || this.figTex.userData.h !== f.canvas.height) {
       this.figTex?.dispose();
-      this.figTex = new THREE.CanvasTexture(f.canvas);
+      this.figTex = host3D.texture(f.canvas);
       this.figTex.colorSpace = THREE.SRGBColorSpace; this.figTex.generateMipmaps = false; this.figTex.minFilter = THREE.LinearFilter;
-      this.figTex.userData = { w: f.canvas.width, h: f.canvas.height };
+      this.figTex.userData = { ...this.figTex.userData, src: f.canvas, w: f.canvas.width, h: f.canvas.height };
       m.uniforms.map.value = this.figTex;
     }
-    this.figTex.needsUpdate = true;
+    else if (f.fresh !== false) host3D.refresh(this.figTex, f.canvas);
     m.uniforms.uCells.value.set(f.cols, f.rows);
     // The rim light looks up and to the left of each texel, where the key light comes from.
     m.uniforms.uRimOff.value.set(-0.011 / f.cols, 0.016 / f.rows);
