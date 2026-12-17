@@ -62,6 +62,7 @@ const BEAT_COLOR: Record<string, { color: string; glow: string; size: number; sp
   win: { color: T.mint, glow: '#2fb07b', size: 58, spacing: 3.5 },
   collapse: { color: '#b8bcc9', glow: '#00000000', size: 50, spacing: 4 },
   caughtby: { color: T.coral, glow: T.coralDeep, size: 52, spacing: 0 },
+  rival: { color: '#d6aaff', glow: '#8a3fd1aa', size: 40, spacing: 0 },
 };
 function BeatCard({ b, h }: { b: Beat; h: number }) {
   const st = BEAT_COLOR[b.kind] ?? BEAT_COLOR.day;

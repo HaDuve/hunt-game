@@ -77,7 +77,7 @@ export const SLIDES: Slide[] = [
   },
   {
     tag: 'Day 1 · 08:00',
-    text: 'Hunters on every street. Nowhere to go home to.',
+    text: 'Every hacker in town is a suspect. Hunters on every street.',
     art: `
       <rect width="360" height="220" fill="#0f1626"/>
       <g stroke="#2d3d63" stroke-width="5" stroke-linecap="round"><path d="M115 110 L209 40 L281 121 L151 185 Z M115 110 L281 121"/></g>
@@ -98,7 +98,7 @@ export const SLIDES: Slide[] = [
 
 // ---------- outro: the case file ----------
 const ICON: Record<LogEntry['kind'], string> = {
-  spotted: '🚨', escaped: '😮‍💨', ping: '📡', called: '📞', questioned: '💬', tracked: '🛡️', clue: '💾', joker: '🃏', move: '📍', couch: '🛋️', empty: '⚠️', end: '🏁',
+  spotted: '🚨', escaped: '😮‍💨', ping: '📡', called: '📞', questioned: '💬', tracked: '🛡️', clue: '💾', joker: '🃏', move: '📍', couch: '🛋️', empty: '⚠️', end: '🏁', rival: '🕶️',
 };
 const time = (t: number) => `${String(hour(t)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 const where = (e: LogEntry) => CITY[e.d]?.name ?? '';

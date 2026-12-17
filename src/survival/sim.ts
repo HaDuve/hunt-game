@@ -152,6 +152,19 @@ export const LONE = { window: 30, gain: 2.5, floor: 50, check: 30, nightWindow: 
  *  near a fresh ping it takes two locals in sight, not one, to hide you, and the ping stays fresh for `LONE.nightWindow` min. */
 export const NIGHT_SUSPICION = 0.4;
 export const PING = { every: 240, perStar: 15, warn: 30, radius: 14, search: 30, shrinkPerStar: 0.2, minRadius: 8, hunters: 2, coveredMul: 2, shown: 60 };
+/** Other hackers (QA feedback): the corp doesn't know which hacker took the stick, so it hunts all of them. Each is pinged
+ *  on their own `every`-minute rhythm (staggered). In your district a rival ping pulls `hunters` patrolling hunter(s) to search
+ *  it for `search` min. A ping ends in a catch `found` min later with chance (`catchBase` + `catchPerDay` per day after the
+ *  first) × hunters in that district / HUNTERS_PER_DISTRICT (clamped to `crowd`). They wander every `move` min, and change
+ *  district with chance `travel`. Their last pings show on the maps for `shown` min. Each hacker still free delays your own
+ *  pings by `split` min. */
+export const RIVALS = { count: 3, split: 15, every: 240, hunters: 1, search: 30, found: 20, catchBase: 0.04, catchPerDay: 0.03, crowd: [0.5, 2] as const, move: 90, wander: 24, travel: 0.15, shown: 240 };
+export const RIVAL_HANDLES = ['Nyx', 'Glitch', 'Byte', 'Vex', 'Rook', 'Cipher', 'Echo', 'Wisp'];
+export type Rival = {
+  id: number; name: string; d: number; at: Pos; next: number; moveAt: number;
+  /** Their last ping (shown on the maps), when they will be caught (rolled at a ping), and when they were. */
+  last: { d: number; at: Pos; r: number; t: number } | null; doomAt: number | null; caught: number | null;
+};
 /** One-time skills. You start with one random joker (plus a safehouse with the Safehouse key perk), and draft one of three after each clue; hold at most three. */
 export type Joker = 'reveal' | 'decoy' | 'blackout' | 'smoke' | 'scan' | 'safehouse' | 'regen';
 /** The random pool for the starting joker and drafts. The safehouse only comes with its perk. */
@@ -279,7 +292,7 @@ export type Runner = Mover & {
 };
 export type Travel = { mode: TravelMode; from: number; to: number; depart: number; arrive: number; at: Pos };
 /** The run's case file: what happened, for the outro debrief. */
-export type LogKind = 'spotted' | 'escaped' | 'ping' | 'called' | 'questioned' | 'tracked' | 'clue' | 'joker' | 'move' | 'couch' | 'empty' | 'end';
+export type LogKind = 'spotted' | 'escaped' | 'ping' | 'called' | 'questioned' | 'tracked' | 'clue' | 'joker' | 'move' | 'couch' | 'empty' | 'end' | 'rival';
 export type LogEntry = { t: number; d: number; kind: LogKind; text: string; why?: string[]; lead?: string; near?: number; mins?: number; doing?: string; scene?: CatchScene };
 /** How the run ended, for the debrief's verdict (decision 76). */
 export type CatchScene = {
@@ -317,6 +330,8 @@ export type SimState = {
   talk: null | { npc: number; patience: number; last: number };
   /** Next ping time, whether you've been warned, the last ping's circle and a decoy for the next one. */
   ping: { next: number; warned: boolean; last: { d: number; at: Pos; r: number; t: number; lone?: boolean } | null; decoy: { d: number; at: Pos } | null; skipped?: number };
+  /** The other hackers the corp is hunting, and their own dice (so they never reshuffle your run). Absent in old saves. */
+  rivals?: Rival[]; rivalRng?: number;
   /** Regeneration joker: no ping finds you until then. */
   offGridUntil?: number;
   jokers: Joker[];
@@ -549,7 +564,62 @@ export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()
   s.toasts = [];
   s.result = null;
   applyPerks(s, setup.perks);
+  makeRivals(s);
   return s;
+}
+/** The rivals' own dice: same generator as `rand`, separate state. */
+function rrand(s: SimState): number {
+  s.rivalRng = ((s.rivalRng ?? 0) + 0x6d2b79f5) >>> 0;
+  let t = s.rivalRng;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+const rpick = <T>(s: SimState, a: readonly T[]) => a[Math.floor(rrand(s) * a.length)];
+function makeRivals(s: SimState) {
+  s.rivalRng = (Math.imul(s.rng0, 31) + 7) >>> 0;
+  const names = [...RIVAL_HANDLES];
+  s.rivals = Array.from({ length: RIVALS.count }, (_, id) => {
+    const name = names.splice(Math.floor(rrand(s) * names.length), 1)[0];
+    const d = rpick(s, CITY.map((c) => c.id));
+    // Staggered: their pings spread across the day, between yours.
+    return { id, name, d, at: { ...rpick(s, CITY[d].streets) }, next: s.t + Math.round(RIVALS.every * (id + 1) / (RIVALS.count + 1)), moveAt: s.t + RIVALS.move * rrand(s), last: null, doomAt: null, caught: null };
+  });
+  // The corp's scanners start out split across all of you.
+  s.ping.next += RIVALS.split * RIVALS.count;
+}
+export const rivalsLeft = (s: SimState) => (s.rivals ?? []).filter((x) => x.caught === null);
+/** The other hackers move about, get pinged, and some get caught. Hunters in your district answer their pings too. */
+function runRivals(s: SimState) {
+  for (const x of rivalsLeft(s)) {
+    if (x.doomAt !== null && s.t >= x.doomAt) {
+      x.caught = s.t; x.doomAt = null;
+      const left = rivalsLeft(s).length, where = CITY[x.d];
+      const rest = left ? `${left} other hacker${left === 1 ? '' : 's'} still out there.` : 'You are the last hacker they are hunting.';
+      note(s, 'rival', `${x.name} was caught in ${where.name}`, { d: x.d });
+      toast(s, `🚨 ${x.name} was caught in ${where.icon} ${where.name}. ${rest}`);
+      continue;
+    }
+    if (s.t >= x.moveAt && x.doomAt === null) {
+      x.moveAt = s.t + RIVALS.move * (0.5 + rrand(s));
+      const next = Object.values(CITY[x.d].gates).filter((v): v is number => typeof v === 'number');
+      if (next.length && rrand(s) < RIVALS.travel) { x.d = rpick(s, next); x.at = { ...rpick(s, CITY[x.d].streets) }; }
+      else x.at = CITY[x.d].grid.nearestWalkable({ x: x.at.x + (rrand(s) - 0.5) * 2 * RIVALS.wander, y: x.at.y + (rrand(s) - 0.5) * 2 * RIVALS.wander });
+    }
+    if (s.t < x.next) continue;
+    x.next = s.t + RIVALS.every;
+    const g = CITY[x.d].grid, a = rrand(s) * Math.PI * 2, k = rrand(s) * PING.radius * 0.6;
+    const at = g.nearestWalkable({ x: x.at.x + Math.cos(a) * k, y: x.at.y + Math.sin(a) * k });
+    x.last = { d: x.d, at, r: PING.radius, t: s.t };
+    // In your district you see them go: the nearest patrolling hunter heads off to search the other hacker's ping.
+    if (x.d === s.d && !s.travel) {
+      const hs = huntersHere(s).filter((h) => h.mode === 'patrol').sort((p, q) => dist(p.pos, at) - dist(q.pos, at)).slice(0, RIVALS.hunters);
+      for (const h of hs) { h.mode = 'investigate'; h.target = g.nearestWalkable({ x: at.x + (rrand(s) - 0.5) * PING.radius, y: at.y + (rrand(s) - 0.5) * PING.radius }); h.repathAt = 0; h.giveUpAt = s.t + RIVALS.search; h.lead = "another hacker's ping"; }
+    }
+    const n = s.hunters.filter((h) => h.district === x.d).length;
+    const crowd = Math.min(RIVALS.crowd[1], Math.max(RIVALS.crowd[0], n / HUNTERS_PER_DISTRICT));
+    if (rrand(s) < (RIVALS.catchBase + RIVALS.catchPerDay * (dayOf(s.t) - 1)) * crowd) x.doomAt = s.t + RIVALS.found;
+  }
 }
 /** Perks you brought into the run (decision 81). */
 function applyPerks(s: SimState, perks: PerkKey[]) {
@@ -1910,6 +1980,7 @@ export function tick(s: SimState, dt: number) {
   const day = Math.floor((s.t - RESTOCK_HOUR * 60) / DAY);
   if (day > s.restockDay) { s.restockDay = day; for (const ps of s.people) for (const n of ps) n.stock = { ...n.stockMax }; }
   runPing(s);
+  runRivals(s);
   if (s.travel) {
     if (s.t >= s.travel.arrive) arrive(s);
     return;
@@ -1922,7 +1993,8 @@ export function tick(s: SimState, dt: number) {
 }
 
 // ---------- pings and jokers ----------
-export const pingEvery = (s: SimState) => PING.every - PING.perStar * s.wanted + (s.perks?.includes('jammer') ? JAMMER : 0);
+/** The corp's scanners are split across every hacker still free: each one left delays your next ping by `RIVALS.split` min. */
+export const pingEvery = (s: SimState) => PING.every - PING.perStar * s.wanted + (s.perks?.includes('jammer') ? JAMMER : 0) + RIVALS.split * rivalsLeft(s).length;
 export const JAMMER = 45;
 /** Regeneration joker: is a ping at time `t` blocked? */
 export const offGridAt = (s: SimState, t: number) => t < (s.offGridUntil ?? 0);

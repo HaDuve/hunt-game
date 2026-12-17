@@ -5,7 +5,7 @@ import { CITY, District, GATES, OUTWARD, Side } from './city';
 import { Cell, INDOOR, OPAQUE, Pos, SCALE, roomAt } from './world';
 import { Appearance } from './meta';
 import type { Ball, Bld, RecBox, Renderer3D, Scene3D, Sign } from './render3d';
-import { CLUES, DURATION, MOOD_ICON, PING, blackout, revealing, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, npcInBed, runnerHidden, CALL, nightK as nightOf, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt } from './sim';
+import { CLUES, DURATION, MOOD_ICON, PING, RIVALS, blackout, revealing, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, npcInBed, runnerHidden, CALL, nightK as nightOf, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt } from './sim';
 
 /** Camera: `cam` (cell units) is drawn at screen (w/2, cy). `top`/`bottom` are the HUD-free band of the screen. */
 export type View = { w: number; h: number; tw: number; cam: Pos; cy: number; top: number; bottom: number; /** false: no off-screen edge arrows (cover screens). */ marks?: boolean };
@@ -1404,6 +1404,22 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     ctx.lineDashOffset = -now / 60;
     ctx.strokeStyle = 'rgba(46,230,255,0.85)'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.ellipse(p.x, p.y, rx, ry, 0, 0, 7); ctx.stroke();
+    ctx.restore();
+  }
+  // Other hackers' last pings (QA feedback): thin violet rings with their handle, quieter than yours.
+  for (const x of s.rivals ?? []) {
+    const lp = x.last;
+    if (!lp || lp.d !== s.d || x.caught !== null || s.t - lp.t >= RIVALS.shown || lid) continue;
+    const cc = tileToCell(lp.at), p = toScreen(v, cc.x, cc.y);
+    const R = lp.r / SCALE, fade = 1 - (s.t - lp.t) / RIVALS.shown;
+    ctx.save();
+    ctx.setLineDash([3, 7]);
+    ctx.strokeStyle = `rgba(190,120,255,${(0.75 * fade).toFixed(3)})`; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.ellipse(p.x, p.y, (R * v.tw) / Math.SQRT2, (R * th(v)) / Math.SQRT2, 0, 0, 7); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.font = `700 ${Math.max(10, Math.round(v.tw * 0.16))}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = `rgba(214,170,255,${(0.9 * fade).toFixed(3)})`;
+    ctx.fillText(`🕶️ ${x.name}`, p.x, p.y);
     ctx.restore();
   }
   // The last ping: a red circle where hunters think you are.

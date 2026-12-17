@@ -3,7 +3,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 import { CITY, ROADS } from '../../../src/survival/city';
-import { CLUES, JOKER_INFO, TRAVEL_MIN, clock, cluesIn, huntersHere, jokerWait } from '../../../src/survival/sim';
+import { CLUES, JOKER_INFO, RIVALS, TRAVEL_MIN, clock, cluesIn, huntersHere, jokerWait, rivalsLeft } from '../../../src/survival/sim';
 import * as sfx from '../../../src/survival/audio';
 import { JOKER_SHORT } from '../game/game';
 import { useGame, useGameObj } from './useGame';
@@ -146,6 +146,9 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
     const f = tr ? Math.min(1, Math.max(0, (s.t - tr.depart) / (tr.arrive - tr.depart))) : 0;
     return {
       d: s.d, you: { x: Math.round(s.runner.pos.x / CITY[s.d].grid.W * 200) / 200, y: Math.round(s.runner.pos.y / CITY[s.d].grid.H * 200) / 200 }, tr: tr ? { mode: tr.mode, from: tr.from, to: tr.to, f: Math.round(f * 400) / 400, eta: Math.max(0, Math.ceil(tr.arrive - s.t)) } : null,
+      // Other hackers' last pings (QA feedback): where the corp last placed them; old pings fade.
+      rivals: (s.rivals ?? []).filter((x) => x.caught === null && x.last).map((x) => ({ name: x.name, d: x.last!.d, x: Math.round(x.last!.at.x / CITY[x.last!.d].grid.W * 200) / 200, y: Math.round(x.last!.at.y / CITY[x.last!.d].grid.H * 200) / 200, fade: Math.round(Math.max(0.35, 1 - (s.t - x.last!.t) / (RIVALS.shown * 2)) * 10) / 10 })),
+      left: rivalsLeft(s).length,
       nodes: CITY.map((c) => ({ id: c.id, icon: c.icon, name: c.name, rum: !!cluesIn(s, c.id), exit: s.runner.clues >= CLUES && s.exit.d === c.id, sub: c.hasSubway, van: c.hasVans })),
     };
   });
@@ -177,6 +180,16 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
                   </G>
                   {c.rum ? <G transform={`translate(${planSize(c.id).w / 2 - 2},${-planSize(c.id).h / 2 + 2})`}><Circle r={12} fill={T.cyan} stroke="#0c1016" strokeWidth={2} /><IconG e="shard" x={0} y={0} size={14} color="#05070a" weight={2.2} /></G> : null}
                   {c.exit ? <G transform={`translate(${-planSize(c.id).w / 2 + 2},${-planSize(c.id).h / 2 + 2})`}><Circle r={12} fill={T.mint} stroke="#0c1016" strokeWidth={2} /><IconG e="door" x={0} y={0} size={14} color="#05070a" weight={2.2} /></G> : null}
+                  {m.rivals.filter((x) => x.d === c.id).map((x) => {
+                    const cx = (x.x - 0.5) * planSize(c.id).w, cy = (x.y - 0.5) * planSize(c.id).h;
+                    return (
+                      <G key={x.name} opacity={x.fade}>
+                        <Circle cx={cx} cy={cy} r={9} fill={`${VIOLET}33`} stroke={VIOLET} strokeWidth={1.4} strokeDasharray="2 3" />
+                        <Circle cx={cx} cy={cy} r={2.2} fill={VIOLET} />
+                        <SvgText fontFamily={sans} x={cx} y={cy - 12} fontSize={9} fontWeight="800" fill={VIOLET} textAnchor="middle">{x.name}</SvgText>
+                      </G>
+                    );
+                  })}
                   {here ? <MapDot cx={(m.you.x - 0.5) * planSize(c.id).w} cy={(m.you.y - 0.5) * planSize(c.id).h} r={6} /> : null}
                 </G>
               );
@@ -191,11 +204,14 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
           <LegendIcon icon="van">Vans go anywhere</LegendIcon>
           <LegendIcon icon="shard" color={T.cyan}>Shard signal</LegendIcon>
           <LegendIcon icon="door" color={T.mint}>Backdoor</LegendIcon>
+          <Legend swatch={VIOLET}>{m.left ? `Other hackers' last pings (${m.left} left)` : 'Every other hacker is caught'}</Legend>
         </View>
       </View>
     </SheetBackdrop>
   );
 }
+/** Other hackers on the map: violet, never the amber of you or the red of your own ping. */
+const VIOLET = '#be78ff';
 /** The pulsing "you" marker (its own animation: decision 86's fix for the jumping dot). */
 function MapDot({ cx, cy, r }: { cx: number; cy: number; r: number }) {
   return (

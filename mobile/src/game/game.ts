@@ -1029,6 +1029,11 @@ export class Game {
     if (p.ping !== o.ping && p.ping) { this.pulseFx('ping'); sfx.radar(); sfx.buzz(30); }
     for (const e of s.log.slice(o.log)) {
       if (e.kind === 'escaped') { this.beatCard('lost', 'Out of sight', 'LOST THEM', e.mins ? `${e.mins} min on the run` : ''); sfx.chase(false); sfx.relief(); }
+      if (e.kind === 'rival') {
+        const left = (s.rivals ?? []).filter((x) => x.caught === null).length;
+        this.beatCard('rival', 'Another hacker down', e.text.split(' ')[0].toUpperCase() + ' CAUGHT', left ? `${left} still out there · fewer to split the hunt` : 'You are the last one they hunt');
+        sfx.boom(0.4); sfx.buzz([40, 30, 40]);
+      }
       if (e.kind === 'joker') { sfx.glitch(); sfx.whoosh(0.7); this.pulseFx('joker'); }
     }
     if (s.ping.warned && !s.travel && this.speed > 0 && now - p.tick > 1000) { sfx.clock(); p.tick = now; }

@@ -1,6 +1,6 @@
 import { debrief } from './story';
 import { describe, expect, it } from 'vitest';
-import { scheduleTarget, serving, FREE_FOOD, crowdCover, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT, GATE_ARROW, GATE_GO_DEPTH, GUESS, chaseGuess, huntersHere, radioCall, REACT_GAP, JOKER_TIME, CHILL, IDLE, WANTED_DECAY, layingLow } from './sim';
+import { scheduleTarget, serving, FREE_FOOD, crowdCover, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT, GATE_ARROW, GATE_GO_DEPTH, GUESS, chaseGuess, huntersHere, radioCall, REACT_GAP, JOKER_TIME, CHILL, IDLE, WANTED_DECAY, layingLow, RIVALS, rivalsLeft } from './sim';
 import { SCALE, VIEW, centre, dist } from './world';
 import { CITY, GATE_CELL, GATES, OUTWARD, Side, gateDepth, gateStreet } from './city';
 const spots = (t: Parameters<typeof CITY[0]['grid']['spots']>[0]) => CITY[0].grid.spots(t);
@@ -258,7 +258,7 @@ describe('survival sim', () => {
     const s = newSim(17);
     s.runner.look = 'local';
     for (const h of s.hunters.filter((x) => x.district === 0)) { h.pos = CITY[0].grid.nearestWalkable({ x: 4, y: 4 }); h.path = []; h.blindUntil = 1e9; }
-    run(s, PING.every - PING.warn + 1);
+    run(s, PING.every + RIVALS.split * RIVALS.count - PING.warn + 1);
     expect(s.ping.warned).toBe(true);
     expect(s.toasts.some((t) => t.text.includes('Ping in'))).toBe(true);
     s.runner.pos = { ...s.runner.pos };
@@ -268,7 +268,7 @@ describe('survival sim', () => {
     expect(dist(s.ping.last!.at, at)).toBeLessThanOrEqual(PING.radius * 0.6 + 2);
     expect(s.hunters.filter((h) => h.district === 0 && h.mode === 'investigate').length).toBe(PING.hunters);
     s.wanted = 2;
-    expect(pingEvery(s)).toBe(PING.every - 2 * PING.perStar);
+    expect(pingEvery(s)).toBe(PING.every - 2 * PING.perStar + RIVALS.split * rivalsLeft(s).length);
   });
 
   it('jokers: a decoy draws the ping, smoke ends chases, the scanner pinpoints a clue, clues offer a draft', () => {
@@ -960,7 +960,7 @@ describe('quiet moments (QA feedback: calm between the peaks)', () => {
     useJoker(s, 0);
     expect(s.jokers).toEqual([]);
     expect(s.offGridUntil).toBe(s.t + JOKER_TIME.regen);
-    run(s, PING.every + 1);
+    run(s, pingEvery(s) + RIVALS.split * RIVALS.count + 1);
     expect(s.ping.last).toBeNull();
     expect(s.toasts.some((t) => t.text.includes('Ping in'))).toBe(false);
     expect(s.toasts.some((t) => t.text.includes('finds nothing'))).toBe(true);
@@ -1012,5 +1012,53 @@ describe('quiet moments (QA feedback: calm between the peaks)', () => {
     run(t, CHILL.gossip + 2);
     expect(t.toasts.some((x) => x.text.startsWith('☕ The next table'))).toBe(true);
     expect(t.clues[0].r).toBeLessThan(CLUE_HINT);
+  });
+});
+
+describe('other hackers (QA feedback: the corp hunts every hacker)', () => {
+  it('start with three named hackers whose pings are staggered and shown, without toasts', () => {
+    const s = newSim(61);
+    calm(s);
+    expect(s.rivals!.length).toBe(RIVALS.count);
+    expect(new Set(s.rivals!.map((x) => x.name)).size).toBe(RIVALS.count);
+    const nexts = s.rivals!.map((x) => x.next).sort((a, b) => a - b);
+    expect(nexts[0]).toBeGreaterThan(s.t);
+    expect(nexts[2]).toBeLessThan(s.t + RIVALS.every);
+    const before = s.toasts.length;
+    run(s, RIVALS.every);
+    expect(s.rivals!.every((x) => x.last !== null)).toBe(true);
+    expect(s.toasts.slice(before).some((t) => /pinged/i.test(t.text))).toBe(false);
+  });
+  it("a rival ping in your district pulls the nearest patrolling hunter away to search it", () => {
+    const s = newSim(62);
+    s.runner.look = 'local';
+    const x = s.rivals![0];
+    x.d = s.d; x.at = { ...CITY[s.d].streets[0] }; x.next = s.t + 1; x.moveAt = 1e9;
+    for (const h of huntersHere(s)) { h.blindUntil = 1e9; }
+    run(s, 2);
+    expect(huntersHere(s).filter((h) => h.lead === "another hacker's ping").length).toBe(RIVALS.hunters);
+  });
+  it('catches only notify you, and leave you with fewer hackers to share the hunt', () => {
+    const s = newSim(63);
+    calm(s);
+    s.rivals!.forEach((x) => { x.next = s.t + 1; x.moveAt = 1e9; });
+    // Force the dice: everyone pinged gets caught.
+    s.rivals!.forEach((x) => { x.doomAt = s.t + 5; });
+    run(s, 10);
+    expect(rivalsLeft(s).length).toBe(0);
+    expect(s.log.filter((e) => e.kind === 'rival').length).toBe(RIVALS.count);
+    expect(s.toasts.some((t) => t.text.includes('You are the last hacker'))).toBe(true);
+  });
+  it('over four days most of the crew gets caught, few on day 1', () => {
+    let day1 = 0, total = 0;
+    for (let seed = 1; seed <= 30; seed++) {
+      const s = newSim(seed);
+      calm(s);
+      s.runner.needs = { thirst: 1e9, hunger: 1e9, energy: 1e9 };
+      for (let i = 0; i < 4 * DAY && !s.result; i += 2) tick(s, 2);
+      for (const x of s.rivals!) if (x.caught !== null) { total++; if (x.caught < START + DAY) day1++; }
+    }
+    expect(day1 / 30).toBeLessThan(1.2);
+    expect(total / 30).toBeGreaterThan(1.5);
   });
 });
