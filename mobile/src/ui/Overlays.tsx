@@ -2,7 +2,7 @@
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
-import { CITY, ROADS } from '../../../src/survival/city';
+import { BARRIERS, CITY, ROADS, districtTags } from '../../../src/survival/city';
 import { CLUES, JOKER_INFO, TRAVEL_MIN, clock, huntersHere, jokerWait, rumoured } from '../../../src/survival/sim';
 import * as sfx from '../../../src/survival/audio';
 import { JOKER_SHORT } from '../game/game';
@@ -12,7 +12,7 @@ import { C, T, font, grad, mono, panel, r, sans, type } from './theme';
 import { Icon, IconG, IconText, splitLead } from './Icon';
 import { Badge, Btn, CloseBtn, IconBtn, Kicker, MicroGrid, Paused, Section, SheetHead } from './kit';
 import { fadeIn, slideIn } from './anim';
-import { CityArt, mapCentre, planAt, planSize } from './CityPlan';
+import { CityArt, DistrictLabel, mapCentre, metroPath, planBox } from './CityPlan';
 
 export function Toasts({ top, bottom }: { top: number; bottom: number }) {
   const t = useGame((g) => ({ list: g.toasts.map((x) => ({ id: x.id, text: x.text, out: x.out })), slot: g.toastSlot, hidden: g.flags.deploying || g.flags.ending || !g.started || !!g.overview }));
@@ -154,9 +154,7 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
   });
   if (!m) return null;
   const W = 340, H = 500, P = (id: number) => mapCentre(id, W, H);
-  const metroIds = CITY.filter((c) => c.hasSubway).map((c) => c.id);
-  const station = (id: number) => { const s = CITY[id].grid.cells('S')[0], o = planAt(id, W, H); return s ? { x: o.x + (s.x + 0.5) * 4, y: o.y + (s.y + 0.5) * 4 } : P(id); };
-  const metro = metroIds.map((id, i) => `${i ? 'L' : 'M'}${station(id).x},${station(id).y}`).join(' ');
+  const metro = metroPath(W, H);
   const tr = m.tr;
   const dot = tr ? { x: P(tr.from).x + (P(tr.to).x - P(tr.from).x) * tr.f, y: P(tr.from).y + (P(tr.to).y - P(tr.from).y) * tr.f } : null;
   const title = tr ? `${{ walk: 'Walking', lift: 'Riding', subway: 'Riding the metro', van: 'Hiding in a van' }[tr.mode]} to ${CITY[tr.to].name}` : 'City map';
@@ -172,19 +170,14 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
               const p = P(c.id), here = !tr && c.id === m.d;
               return (
                 <G key={c.id} transform={`translate(${p.x},${p.y})`}>
-                  <G transform={`translate(0,${planSize(c.id).h / 2 + 11})`}>
-                    <Rect x={-50} y={-10} width={100} height={22} rx={11} fill="#000" opacity={0.3} />
-                    <Rect x={-50} y={-12} width={100} height={22} rx={4} fill="#10151c" stroke={here ? T.mint : 'rgba(196,216,240,0.3)'} strokeWidth={here ? 1.6 : 1} />
-                    <IconG e={c.icon} x={-38} y={-1} size={13} color={here ? T.mint : T.cyan} />
-                    <SvgText fontFamily={sans} x={6} y={3.5} fontSize={11.5} fontWeight="800" fill={T.ink} textAnchor="middle">{c.name}</SvgText>
-                  </G>
+                  <DistrictLabel id={c.id} W={W} H={H} tone={here ? T.mint : undefined} />
                   {m.signals.filter((x) => x.d === c.id).map((x, i) => {
-                    const w = planSize(c.id).w, h = planSize(c.id).h, R = Math.max(3, x.r * w);
+                    const w = planBox(c.id, W, H).w, h = planBox(c.id, W, H).h, R = Math.max(3, x.r * w);
                     return <Circle key={i} cx={(x.x - 0.5) * w} cy={(x.y - 0.5) * h} r={R} fill={T.cyan} fillOpacity={0.16} stroke={T.cyan} strokeWidth={1.4} strokeDasharray="3 2.5" />;
                   })}
-                  {c.rum ? <G transform={`translate(${planSize(c.id).w / 2 - 2},${-planSize(c.id).h / 2 + 2})`}><Circle r={12} fill={T.cyan} stroke="#0c1016" strokeWidth={2} /><IconG e="signal" x={0} y={0} size={13} color="#05070a" weight={2.2} /></G> : null}
-                  {c.exit ? <G transform={`translate(${-planSize(c.id).w / 2 + 2},${-planSize(c.id).h / 2 + 2})`}><Circle r={12} fill={T.mint} stroke="#0c1016" strokeWidth={2} /><IconG e="door" x={0} y={0} size={14} color="#05070a" weight={2.2} /></G> : null}
-                  {here ? <MapDot cx={(m.you.x - 0.5) * planSize(c.id).w} cy={(m.you.y - 0.5) * planSize(c.id).h} r={6} /> : null}
+                  {c.rum ? <G transform={`translate(${planBox(c.id, W, H).w / 2 - 2},${-planBox(c.id, W, H).h / 2 + 2})`}><Circle r={12} fill={T.cyan} stroke="#0c1016" strokeWidth={2} /><IconG e="signal" x={0} y={0} size={13} color="#05070a" weight={2.2} /></G> : null}
+                  {c.exit ? <G transform={`translate(${-planBox(c.id, W, H).w / 2 + 2},${-planBox(c.id, W, H).h / 2 + 2})`}><Circle r={12} fill={T.mint} stroke="#0c1016" strokeWidth={2} /><IconG e="door" x={0} y={0} size={14} color="#05070a" weight={2.2} /></G> : null}
+                  {here ? <MapDot cx={(m.you.x - 0.5) * planBox(c.id, W, H).w} cy={(m.you.y - 0.5) * planBox(c.id, W, H).h} r={6} /> : null}
                 </G>
               );
             })}
@@ -196,6 +189,8 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
           <Legend swatch={T.cyan} dashed>Metro: fare-dodge {TRAVEL_MIN.subway} min</Legend>
           <LegendIcon icon="car">Ask locals for a lift</LegendIcon>
           <LegendIcon icon="van">Vans go anywhere</LegendIcon>
+          {BARRIERS.length ? <Legend swatch={T.coral}>No crossing: canal, rails or expressway</Legend> : null}
+          {[...new Map(CITY.flatMap((c) => districtTags(c)).map((t) => [t.icon, t])).values()].map((t) => <LegendIcon key={t.icon} icon={t.icon} color={t.icon === 'shield' ? T.coral : undefined}>{t.label}</LegendIcon>)}
           <LegendIcon icon="signal" color={T.cyan}>Shard signal you heard of</LegendIcon>
           <LegendIcon icon="door" color={T.mint}>Backdoor</LegendIcon>
         </View>
