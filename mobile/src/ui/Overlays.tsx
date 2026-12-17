@@ -3,7 +3,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 import { CITY, ROADS } from '../../../src/survival/city';
-import { CLUES, JOKER_INFO, TRAVEL_MIN, clock, cluesIn, huntersHere, jokerWait } from '../../../src/survival/sim';
+import { CLUES, JOKER_INFO, TRAVEL_MIN, clock, huntersHere, jokerWait, rumoured } from '../../../src/survival/sim';
 import * as sfx from '../../../src/survival/audio';
 import { JOKER_SHORT } from '../game/game';
 import { useGame, useGameObj } from './useGame';
@@ -137,7 +137,7 @@ export function Log({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: numb
     </SheetBackdrop>
   );
 }
-/** The city map: roads, metro, rumoured clues, the exit; during a trip a dot glides along the road. */
+/** The city map: roads, metro, the shard signals you've heard of (their search area to scale), the exit; during a trip a dot glides along the road. */
 export function CityMap({ maxWidth }: { maxWidth: number }) {
   const g = useGameObj();
   const m = useGame((x) => {
@@ -146,7 +146,10 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
     const f = tr ? Math.min(1, Math.max(0, (s.t - tr.depart) / (tr.arrive - tr.depart))) : 0;
     return {
       d: s.d, you: { x: Math.round(s.runner.pos.x / CITY[s.d].grid.W * 200) / 200, y: Math.round(s.runner.pos.y / CITY[s.d].grid.H * 200) / 200 }, tr: tr ? { mode: tr.mode, from: tr.from, to: tr.to, f: Math.round(f * 400) / 400, eta: Math.max(0, Math.ceil(tr.arrive - s.t)) } : null,
-      nodes: CITY.map((c) => ({ id: c.id, icon: c.icon, name: c.name, rum: !!cluesIn(s, c.id), exit: s.runner.clues >= CLUES && s.exit.d === c.id, sub: c.hasSubway, van: c.hasVans })),
+      unheard: s.clues.filter((c) => !c.known).length,
+      // Each known signal's search area, in the district's plan (0..1 of its width and height).
+      signals: s.clues.filter((c) => c.known).map((c) => ({ d: c.d, x: Math.round(c.hint.x / CITY[c.d].grid.W * 400) / 400, y: Math.round(c.hint.y / CITY[c.d].grid.H * 400) / 400, r: Math.round(c.r / CITY[c.d].grid.W * 400) / 400 })),
+      nodes: CITY.map((c) => ({ id: c.id, icon: c.icon, name: c.name, rum: !!rumoured(s, c.id), exit: s.runner.clues >= CLUES && s.exit.d === c.id, sub: c.hasSubway, van: c.hasVans })),
     };
   });
   if (!m) return null;
@@ -175,7 +178,11 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
                     <IconG e={c.icon} x={-38} y={-1} size={13} color={here ? T.mint : T.cyan} />
                     <SvgText fontFamily={sans} x={6} y={3.5} fontSize={11.5} fontWeight="800" fill={T.ink} textAnchor="middle">{c.name}</SvgText>
                   </G>
-                  {c.rum ? <G transform={`translate(${planSize(c.id).w / 2 - 2},${-planSize(c.id).h / 2 + 2})`}><Circle r={12} fill={T.cyan} stroke="#0c1016" strokeWidth={2} /><IconG e="shard" x={0} y={0} size={14} color="#05070a" weight={2.2} /></G> : null}
+                  {m.signals.filter((x) => x.d === c.id).map((x, i) => {
+                    const w = planSize(c.id).w, h = planSize(c.id).h, R = Math.max(3, x.r * w);
+                    return <Circle key={i} cx={(x.x - 0.5) * w} cy={(x.y - 0.5) * h} r={R} fill={T.cyan} fillOpacity={0.16} stroke={T.cyan} strokeWidth={1.4} strokeDasharray="3 2.5" />;
+                  })}
+                  {c.rum ? <G transform={`translate(${planSize(c.id).w / 2 - 2},${-planSize(c.id).h / 2 + 2})`}><Circle r={12} fill={T.cyan} stroke="#0c1016" strokeWidth={2} /><IconG e="signal" x={0} y={0} size={13} color="#05070a" weight={2.2} /></G> : null}
                   {c.exit ? <G transform={`translate(${-planSize(c.id).w / 2 + 2},${-planSize(c.id).h / 2 + 2})`}><Circle r={12} fill={T.mint} stroke="#0c1016" strokeWidth={2} /><IconG e="door" x={0} y={0} size={14} color="#05070a" weight={2.2} /></G> : null}
                   {here ? <MapDot cx={(m.you.x - 0.5) * planSize(c.id).w} cy={(m.you.y - 0.5) * planSize(c.id).h} r={6} /> : null}
                 </G>
@@ -189,9 +196,15 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
           <Legend swatch={T.cyan} dashed>Metro: fare-dodge {TRAVEL_MIN.subway} min</Legend>
           <LegendIcon icon="car">Ask locals for a lift</LegendIcon>
           <LegendIcon icon="van">Vans go anywhere</LegendIcon>
-          <LegendIcon icon="shard" color={T.cyan}>Shard signal</LegendIcon>
+          <LegendIcon icon="signal" color={T.cyan}>Shard signal you heard of</LegendIcon>
           <LegendIcon icon="door" color={T.mint}>Backdoor</LegendIcon>
         </View>
+        {m.unheard ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: -6, paddingHorizontal: 14, paddingBottom: 14 }}>
+            <Icon e="signal" size={13} color={T.muted} />
+            <Text style={[type.meta(11), { flex: 1 }]}>{`${m.unheard === 1 ? 'One shard signal' : `${m.unheard} shard signals`} not on the map yet. Read notice boards, chat, or sit in a café and listen.`}</Text>
+          </View>
+        ) : null}
       </View>
     </SheetBackdrop>
   );

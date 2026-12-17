@@ -8,7 +8,7 @@ import { Cell, Pos, SCALE, cellOf, centre, dist, roomAt } from '../../../src/sur
 import {
   CLUES, SLEEP_FF, IDLE_FF, COUCH_NIGHT, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, EXIT_AT, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Need, NpcVerb, SimState, SpotKind, SpotOption,
-  dayOf, handSize, PING, TIERS, nightK, torchOn, revealing, pickJoker, useJoker, cancel, clock, cluesIn, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcInBed, npcVerbs, queue, spotsNear, tick, inChase, outfitKnown,
+  dayOf, handSize, PING, TIERS, nightK, torchOn, revealing, pickJoker, useJoker, cancel, clock, rumoured, catchLine, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcInBed, npcVerbs, queue, spotsNear, tick, inChase, outfitKnown,
 } from '../../../src/survival/sim';
 import { Debrief, debriefData, mainCause } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
@@ -50,13 +50,13 @@ export const TIPS: Record<string, Tip> = {
   cafe: { icon: '☕', title: 'Café', text: 'Locals eat here. Ask for leftovers any time: from 19:00 they nearly always have some, before that only now and then.' },
   cafeIn: { icon: '☕', title: 'Café', text: 'Locals at the tables, a restroom tap (7–23), and leftovers (best from 19:00).' },
   laundry: { icon: '🧺', title: 'Laundromat', text: 'Forgotten clothes in the dryers make a free new look, and the back bench is out of sight for a nap.' },
-  library: { icon: '📚', title: 'Library', text: 'The papers can narrow down a shard signal, and a quiet corner makes a bed (9–20).' },
+  library: { icon: '📚', title: 'Library', text: 'The papers can tell you of a shard signal or narrow one down, sitting a while you overhear gossip, and a quiet corner makes a bed (9–20).' },
   shelter: { icon: '🛏️', title: 'Night shelter', text: "Soup 11–14:45 and 18–20:30 (ask any time, but off-hours the cook rarely has some), and from 20:00 a bed hunters can't reach." },
   shop: { icon: '🏪', title: 'Corner shop', text: 'Walls keep eyes out. Use the tap in the back (7–21), or browse like a customer to shake off a suspicious look.' },
   door: { icon: '🚪', title: 'Doors and gates', text: 'Nobody sees through a closed door. Only someone standing in the doorway can see in.' },
   fence: { icon: '🚧', title: 'Fence', text: 'Hop it for a shortcut or an escape. Anyone who sees you climb will remember your face.' },
   phone: { icon: '☎️', title: 'Phone booth', text: 'Call in a fake sighting and the nearest hunter heads off across town. The line goes cold for a few hours after.' },
-  board: { icon: '📌', title: 'Notice board', text: 'Gossip pinned up for anyone to read. Your crew hides tags in it: it narrows down a shard signal here, or which districts to search.' },
+  board: { icon: '📌', title: 'Notice board', text: 'Gossip pinned up for anyone to read. Your crew hides tags in it: each board can tell you of one shard signal, or narrow down one you know here.' },
   clothes: { icon: '👕', title: 'Clothes bin', text: 'A new outfit without asking anyone. Rummaging looks odd for a while.' },
   gate: { icon: '🛣️', title: 'Road out', text: 'The next district is a walk away. Nobody follows unless a hunter sees you leave.' },
   subway: { icon: '🚇', title: 'Subway', text: 'Jump the barrier for a fast ride. Once you are wanted, the transit logs can give you away.' },
@@ -121,6 +121,8 @@ export type PadBtn = 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'start' | 'select' | 
 export type PadFrame = { x: number; y: number; down: Set<PadBtn>; name: string | null };
 /** Speech bubbles (QA notes): on screen for `show` ms, then a `fade` ms fade; one person at most once every `gap` ms. */
 export const BUBBLE = { show: 2000, fade: BUBBLE_FADE, gap: 3000 };
+/** How long time stands still the first time a hunter spots you in a run (ms). */
+export const SPOT_FREEZE_MS = 1600;
 /** Joystick and controller feel: dead zone, how far ahead the hero aims, re-aim rate, menu repeat, hold-to-deploy. */
 export const STEER = { dead: 0.22, cells: 1.25, everyMs: 140, repeatMs: 380, repeatEveryMs: 150, holdMs: 700 };
 /** What Act reaches: people within this many tiles, spots in the cells (8 tiles each) up to two away (was 11 tiles and the
@@ -198,7 +200,10 @@ export class Game {
   private frameNow = 0;
   private getUpAsked = -1e9;
   timeScale = 1;
-  alert: { hunter: number; until: number; seen: unknown } | null = null;
+  alert: { hunter: number; until: number; seen: unknown; ms: number } | null = null;
+  /** The first time a hunter spots you in a run, time stops for a beat (playtest feedback); later spots don't slow it at all. */
+  spotFreezeUntil = 0;
+  private spottedThisRun = false;
   cine: { from: number; to: number; t0: number } | null = null;
   cineVal = 1;
   /** 📡 joker (decision 91): the game pauses, the camera pulls back over the whole district with every hunter circled, then flies back in on Continue. */
@@ -358,8 +363,9 @@ export class Game {
     if (r.needs.hunger < 30) return 'Hungry: ask someone for food or search a 🗑️ bin';
     const h = hour(s.t);
     if ((h >= 21 || h < 6) && r.needs.energy < 60) return 'Late: a 🛏️ shelter bed, a 🪑 bench, or ask a 🙂 person for a couch';
-    if (r.clues < CLUES && cluesIn(s, s.d)) return 'A 📶 shard signal is close by. Sweep the area';
-    if (r.clues < CLUES) return 'No signal here. The 🗺️ map shows where shards broadcast';
+    if (r.clues < CLUES && rumoured(s, s.d)) return 'A 📶 shard signal is close by. Sweep the area';
+    if (r.clues < CLUES && s.clues.some((c) => c.known)) return 'No signal here. The 🗺️ map shows the shard signals you heard of';
+    if (r.clues < CLUES) return 'Where are the shards? Read a 📌 board, chat, or sit in a ☕ café and listen';
     if (s.exit.d !== s.d) return `Head to ${CITY[s.exit.d].name}: the backdoor opens there at ${EXIT_AT}`;
     return exitOpen(s) ? 'The 🚪 backdoor is open. Go!' : `Hold out: the 🚪 backdoor opens at ${EXIT_AT}`;
   }
@@ -715,6 +721,7 @@ export class Game {
   loadRun(seed: number, plan: RunSetup) {
     this.s = newSim(seed, plan); this.speed = 0; resetAnims(); this.bubbles = []; this.saidAt.clear(); this.saysLater.clear(); this.menu = null; this.mapOpen = false; this.endAt = 0;
     this.prev = null; this.usedThisRun = new Set(); this.waypoints = [];
+    this.spottedThisRun = false; this.spotFreezeUntil = 0; this.alert = null;
     this.flags = { chased: false, starving: false, deploying: false, ending: false, endKind: '', cinebars: false };
     this.beat = null; this.fx = null;
     this.view.cam = tileToCell(this.s.runner.pos); this.base.cam = { ...this.view.cam }; this.overview = null; this.escortShown = this.s.escort;
@@ -865,7 +872,7 @@ export class Game {
     if (want('joker') && s.jokers.length && s.t > s.ping.next - 200) return { key: 'joker', at: () => s.runner.pos };
     if (want('clue')) { const c = s.clues.find((x) => x.d === s.d && visible(x.at)); if (c) return { key: 'clue', at: () => c.at }; }
     if (want('exit') && r.clues >= CLUES && s.exit.d === s.d && visible(s.exit.at)) return { key: 'exit', at: () => s.exit.at };
-    if (want('rumour')) { const c = s.clues.find((x) => x.d === s.d && onScreen(x.hint)); if (c) return { key: 'rumour', at: () => c.hint }; }
+    if (want('rumour')) { const c = s.clues.find((x) => x.d === s.d && x.known && onScreen(x.hint)); if (c) return { key: 'rumour', at: () => c.hint }; }
     if (want('npc')) { const n = s.npcs.find((x) => !npcInBed(s, x) && visible(x.pos) && dist(x.pos, r.pos) < 30); if (n) return { key: 'npc', at: () => n.pos }; }
     const rc = { x: Math.floor(r.pos.x / SCALE), y: Math.floor(r.pos.y / SCALE) };
     let best: { key: string; at: Pos; d: number; tier: number } | null = null;
@@ -1025,7 +1032,7 @@ export class Game {
     for (const t of this.s.toasts) {
       if (this.seenToast.has(t)) continue;
       this.seenToast.add(t);
-      if (t.who && t.say) this.say(t.who, t.say, now);
+      if (t.who && t.say && !this.s.result) this.say(t.who, t.say, now);
       this.toastSound(t);
       if (!t.text) continue; // a reaction: bubble only
       const ui: UiToast = { id: this.uid++, text: t.text, out: false };
@@ -1035,7 +1042,7 @@ export class Game {
       if (!this.logOpen) this.unread++;
     }
     // Lines that waited for their speaker's last bubble to clear (one bubble a head, QA notes).
-    for (const [k, q] of this.saysLater) if (now >= q.at) { this.saysLater.delete(k); this.say(q.who, q.say, now); }
+    if (!this.s.result) for (const [k, q] of this.saysLater) if (now >= q.at) { this.saysLater.delete(k); this.say(q.who, q.say, now); }
     this.bubbles = this.bubbles.filter((b) => b.until > now);
     this.placeToasts();
   }
@@ -1100,6 +1107,9 @@ export class Game {
     if (res.kind === 'caught') {
       this.cine = { from: this.cineVal, to: CINE.end, t0: now };
       const h = res.by !== undefined ? s.hunters.find((x) => x.id === res.by) : undefined;
+      // No everyday chatter over the arrest (playtest feedback): only the hunter's radio call, in corp colours.
+      this.bubbles = []; this.saysLater.clear();
+      if (h) this.bubbles = [{ who: { kind: 'hunter', id: h.id }, say: catchLine(h, /dumpster/.test(res.text) ? 'dumpster' : 'grab'), until: now + CINE.ms + 2400, tone: 'catch' }];
       this.beatCard('caughtby', h?.nemesis ? '☠ Your nemesis' : 'Corp hunter', 'CAUGHT', h ? `by ${h.name}` : '', h ? { app: h.app, nemesis: !!h.nemesis, name: h.name } : undefined);
       sfx.sting(); this.later(() => { sfx.slam(); sfx.buzz([80, 50, 200]); }, 450);
     } else if (res.kind === 'win') {
@@ -1153,16 +1163,18 @@ export class Game {
     const s = this.s;
     if (s.spotted && s.spotted !== this.alertFor) {
       this.alertFor = s.spotted;
-      this.alert = { hunter: s.spotted.hunter, until: now + 1000, seen: s.spotted };
+      const first = !this.spottedThisRun;
+      this.spottedThisRun = true;
+      if (first) this.spotFreezeUntil = now + SPOT_FREEZE_MS;
+      this.alert = { hunter: s.spotted.hunter, until: now + (first ? SPOT_FREEZE_MS : 1000), seen: s.spotted, ms: first ? SPOT_FREEZE_MS : 1000 };
       if (this.curMenu() && typeof this.menu === 'function') this.menu = null;
       this.alertbar = this.uid++;
       sfx.sting(); sfx.buzz([40, 30, 80]);
       this.pulseFx('spot');
     }
     if (this.started) { this.director(now); this.gateMenu(); }
-    const slow = this.alert && now < this.alert.until ? 0.5 : 1;
-    this.timeScale += ((this.tip ? 0 : slow) - this.timeScale) * Math.min(1, dtMs / 120);
-    if (this.timeScale < 0.01) this.timeScale = 0;
+    this.timeScale += ((this.tip ? 0 : 1) - this.timeScale) * Math.min(1, dtMs / 120);
+    if (this.timeScale < 0.01 || now < this.spotFreezeUntil) this.timeScale = 0;
     if (s.result && !this.endAt) {
       this.menu = null; this.mapOpen = this.logOpen = false; this.jOpen = false;
       this.endAt = now + (s.result.kind === 'collapsed' ? 4800 : CINE.ms + 900);
@@ -1275,7 +1287,7 @@ export class Game {
         const a = tileToCell(s.runner.pos), c = tileToCell(s.escort.at), pad = 4;
         x0 = Math.min(a.x, c.x) - pad; x1 = Math.max(a.x, c.x) + pad; y0 = Math.min(a.y, c.y) - pad; y1 = Math.max(a.y, c.y) + pad;
         // Shard signals here stay in the shot too (playtest feedback).
-        for (const cl of s.clues) if (cl.d === s.d) {
+        for (const cl of s.clues) if (cl.d === s.d && cl.known) {
           const h = tileToCell(cl.hint), R = cl.r / SCALE + 1;
           x0 = Math.min(x0, h.x - R); x1 = Math.max(x1, h.x + R); y0 = Math.min(y0, h.y - R); y1 = Math.max(y1, h.y + R);
         }
@@ -1331,7 +1343,7 @@ export class Game {
   /** Every shard signal in this district, outlined at its true size, so a zoom-out never loses it. */
   private signalRings(ctx: CanvasRenderingContext2D, now: number, a: number) {
     const s = this.s, view = this.view;
-    for (const c of s.clues) if (c.d === s.d) {
+    for (const c of s.clues) if (c.d === s.d && c.known) {
       const h = tileToCell(c.hint), p = toScreen(view, h.x, h.y), R = c.r / SCALE;
       const rx = (R * view.tw) / Math.SQRT2, ry = rx / 2;
       ctx.globalAlpha = a; ctx.lineWidth = 2.5; ctx.strokeStyle = '#2ee6ff';
@@ -1420,7 +1432,7 @@ export class Game {
       const h = s.hunters.find((x) => x.id === alert.hunter && x.district === s.d);
       if (h) {
         const c = tileToCell(h.pos), p = toScreen(view, c.x, c.y);
-        const k = (alert.until - now) / 1000;
+        const k = Math.min(1, (alert.until - now) / alert.ms);
         const R = Math.max(54, view.tw * 0.9) * (1.3 - k * 0.3);
         ctx.save();
         const grd = ctx.createRadialGradient(p.x, p.y - 12, R * 0.6, p.x, p.y - 12, R * 1.8);

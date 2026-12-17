@@ -1034,18 +1034,21 @@ export function drawPortrait(ctx: CanvasRenderingContext2D, W: number, H: number
   const still: Anim = { x: 0, y: 0, phase: 0, face: 1, moving: 0 };
   figure(ctx, { tw } as View, { x: W / 2, y: opts.full ? H * 0.985 : H * 1.595 }, look, still, 0.31, { app, nemesis: opts.nemesis });
 }
-function bubble(ctx: CanvasRenderingContext2D, x: number, y: number, text: string, scale: number, alpha = 1) {
+function bubble(ctx: CanvasRenderingContext2D, x: number, y: number, text: string, scale: number, alpha = 1, tone?: Bubble['tone']) {
   ctx.save();
   ctx.globalAlpha = alpha;
-  ctx.font = `600 ${Math.round(12 * scale)}px system-ui, sans-serif`;
-  const w = Math.min(200 * scale, ctx.measureText(text).width + 16 * scale), h = 22 * scale;
+  const corp = tone === 'catch';
+  ctx.font = `${corp ? 800 : 600} ${Math.round((corp ? 13 : 12) * scale)}px system-ui, sans-serif`;
+  const w = Math.min((corp ? 240 : 200) * scale, ctx.measureText(text).width + 16 * scale), h = (corp ? 26 : 22) * scale;
   // A hard drop shadow, not a blurred one: canvas blur is costly every frame and bubbles come in bursts (QA notes).
   ctx.fillStyle = 'rgba(0,0,0,0.22)';
-  roundRect(ctx, x - w / 2, y - h - 7 * scale + 2, w, h, 10 * scale); ctx.fill();
-  ctx.fillStyle = '#fff';
-  roundRect(ctx, x - w / 2, y - h - 7 * scale, w, h, 10 * scale); ctx.fill();
+  roundRect(ctx, x - w / 2, y - h - 7 * scale + 2, w, h, (corp ? 4 : 10) * scale); ctx.fill();
+  // The hunter's win: a hard-edged corp radio card (dark, red rule) rather than a friendly white chat bubble.
+  ctx.fillStyle = corp ? '#1a0b0e' : '#fff';
+  roundRect(ctx, x - w / 2, y - h - 7 * scale, w, h, (corp ? 4 : 10) * scale); ctx.fill();
   ctx.beginPath(); ctx.moveTo(x - 5 * scale, y - 7.5 * scale); ctx.lineTo(x, y); ctx.lineTo(x + 4 * scale, y - 7.5 * scale); ctx.fill();
-  ctx.fillStyle = '#1d2330'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  if (corp) { ctx.strokeStyle = '#ff5a4f'; ctx.lineWidth = 1.5 * scale; roundRect(ctx, x - w / 2, y - h - 7 * scale, w, h, 4 * scale); ctx.stroke(); }
+  ctx.fillStyle = corp ? '#ffd9d6' : '#1d2330'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText(text, x, y - h / 2 - 7 * scale, w - 10 * scale);
   ctx.restore();
 }
@@ -1084,7 +1087,8 @@ const ACTION_ICON: Record<string, string> = { chat: '💬', food: '🍔', water:
 
 /** How long a speech bubble takes to fade out at the end of its time (ms). */
 export const BUBBLE_FADE = 400;
-export type Bubble = { who: { kind: 'npc' | 'hunter'; id: number }; say: string; until: number };
+/** `catch`: the hunter's radio call when they grab you, in corp colours instead of a plain chat bubble. */
+export type Bubble = { who: { kind: 'npc' | 'hunter'; id: number }; say: string; until: number; tone?: 'catch' };
 
 // ---------- frame ----------
 /**
@@ -1384,7 +1388,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   }
   // Rumoured clue areas, path preview, fog on the ground.
   for (const c of s.clues) {
-    if (c.d !== s.d || lid) continue;
+    if (c.d !== s.d || !c.known || lid) continue;
     const cc = tileToCell(c.hint), p = toScreen(v, cc.x, cc.y);
     const R = c.r / SCALE;
     // A shard's signal: a cyan search area with a radar sweep turning inside it.
@@ -1663,7 +1667,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     if (!who || !seen(who.pos) || !inLid(who.pos)) continue;
     const a = anims.get(b.who.kind === 'npc' ? `n${s.d}:${b.who.id}` : `h${b.who.id}`) ?? who.pos;
     const cc = tileToCell(a), p = toScreen(v, cc.x, cc.y);
-    bubble(ctx, p.x, p.y - 36 * scale, b.say, Math.max(0.85, scale), Math.min(1, (b.until - now) / BUBBLE_FADE));
+    // The catch call plays under the end zoom: keep it readable, not blown up with the camera.
+    bubble(ctx, p.x, p.y - 36 * scale, b.say, b.tone === 'catch' ? Math.min(1.25, Math.max(0.85, scale)) : Math.max(0.85, scale), Math.min(1, (b.until - now) / BUBBLE_FADE), b.tone);
   }
   // Edge arrows: things that matter but are off screen (hunters after you, rumoured clues, the exit).
   if (!s.travel && !lid && v.marks !== false) {
@@ -1671,7 +1676,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     if (pg && pg.d === s.d && s.t - pg.t < PING.shown) marks.push({ p: pg.at, icon: '📡', col: '#ff5a4f' });
     if (rev) for (const h of huntersHere(s)) if (!seen(h.pos)) marks.push({ p: h.pos, icon: '🛡️', col: '#ff5a4f' });
     for (const h of huntersHere(s)) if (h.mode !== 'patrol' && seen(h.pos)) marks.push({ p: h.pos, icon: h.mode === 'chase' ? '❗' : '❓', col: h.mode === 'chase' ? '#ff5a4f' : '#ffd646' });
-    for (const c of s.clues) if (c.d === s.d) marks.push({ p: c.hint, icon: '💾', col: SHARD });
+    for (const c of s.clues) if (c.d === s.d && c.known) marks.push({ p: c.hint, icon: '📶', col: SHARD });
     if (r.clues >= CLUES && s.exit.d === s.d) marks.push({ p: s.exit.at, icon: '🚪', col: '#3ddc84' });
     const cx = v.w / 2, cy = (v.top + v.bottom) / 2, hw = v.w / 2 - 22, hh = (v.bottom - v.top) / 2 - 22;
     for (const m of marks) {

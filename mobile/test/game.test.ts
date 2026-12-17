@@ -1,6 +1,6 @@
 // The app's screen logic (src/game/game.ts) without React: the same flow the browser build's ui.ts runs.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ACT_MAX, ACT_PEOPLE, ACT_RANK, CINE, DEPLOY, Game, SPOT_TITLE, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
+import { ACT_MAX, ACT_PEOPLE, ACT_RANK, CINE, DEPLOY, Game, SPOT_FREEZE_MS, SPOT_TITLE, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
 import { setAudioPlatform } from '../../src/survival/audio';
 import { MIN_PER_SEC, START, grid, newSim, queue } from '../../src/survival/sim';
 import { NONE, colorMatrix, cssFilter, filterTarget, isNone, stepFilter } from '../src/ui/canvasFilter';
@@ -147,6 +147,37 @@ describe('loop', () => {
     g.toggleLog();
     expect(g.mapOpen).toBe(false);
     expect(g.unread).toBe(0);
+  });
+
+  it('the first spot in a run stops time once; later spots never slow it (playtest feedback)', () => {
+    deployed();
+    g.skipTips(); g.tip = null;
+    clk.advance(CINE.ms + 300, g);
+    g.tip = null; g.alert = null; g.timeScale = 1; g.setSpeed(1);
+    const spot = () => { g.s.spotted = { hunter: g.s.hunters[0].id, t: g.s.t }; };
+    spot();
+    clk.advance(50, g);
+    expect(g.timeScale).toBe(0);
+    const t0 = g.s.t;
+    clk.advance(SPOT_FREEZE_MS - 200, g);
+    expect(g.s.t).toBe(t0);
+    clk.advance(800, g);
+    expect(g.timeScale).toBeGreaterThan(0.95);
+    spot();
+    for (let i = 0; i < 10; i++) { clk.advance(50, g); expect(g.timeScale).toBeGreaterThan(0.95); }
+  });
+
+  it('a catch clears chatter and leaves only the hunter\'s corp radio call', () => {
+    deployed();
+    g.skipTips(); g.tip = null;
+    clk.advance(CINE.ms + 300, g);
+    const h = g.s.hunters[0];
+    g.bubbles = [{ who: { kind: 'npc', id: 0 }, say: 'Lovely day, huh?', until: clk.t + 5000 }];
+    g.s.result = { kind: 'caught', text: 'A corp hunter grabbed you.', by: h.id };
+    clk.advance(50, g);
+    expect(g.bubbles.length).toBe(1);
+    expect(g.bubbles[0].tone).toBe('catch');
+    expect(g.bubbles[0].who).toEqual({ kind: 'hunter', id: h.id });
   });
 
   it('no hand zoom: no zoom button, no pinch', () => {
