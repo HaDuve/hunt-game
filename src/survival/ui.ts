@@ -12,6 +12,7 @@ import {
 } from './sim';
 import { debrief, esc, mainCause, playIntro } from './story';
 import * as sfx from './audio';
+import { start3D } from './host3d';
 import { SPEED_MULT, baseTw, Bubble, View, drawnNpcs, drawWorld, isShop, portrait, resetAnims, tileToCell, toCell, toScreen } from './render';
 
 const LOOK = { worker: ['💼', 'Office worker'], cleaner: ['🧹', 'Street cleaner'], visitor: ['📷', 'Tourist'], local: ['🛍️', 'Local'], hacker: ['🕶️', 'Hacker (stands out!)'] } as const;
@@ -52,6 +53,7 @@ function approach(to: Pos) { queue(s, { kind: 'walk', to: grid(s).nearestWalkabl
 const app = document.getElementById('app')!;
 app.innerHTML = `
 <div class="game" id="board">
+  <canvas id="view3d"></canvas>
   <canvas id="view"></canvas>
   <header class="hud" id="hud">
     <div class="glass bar1">
@@ -92,7 +94,11 @@ app.innerHTML = `
 <div id="flash" class="flash"></div>
 <div id="alertbar" class="alertbar">🚨 SPOTTED! RUN!</div>`;
 const $ = (id: string) => document.getElementById(id)!;
-const board = $('board'), canvas = $('view') as HTMLCanvasElement, ctx = canvas.getContext('2d', { alpha: false })!;
+const board = $('board'), canvas = $('view') as HTMLCanvasElement;
+// The 3D world draws under the 2D canvas, which then has to be see-through; without WebGL 2 the game stays 2D and opaque (decision 74).
+const view3d = $('view3d') as HTMLCanvasElement, is3D = !!start3D(view3d);
+if (!is3D) view3d.style.display = 'none';
+const ctx = canvas.getContext('2d', { alpha: is3D })!;
 
 const view: View = { w: 1, h: 1, tw: 64, cam: { x: 0, y: 0 }, cy: 0, top: 0, bottom: 1 };
 function fit() {

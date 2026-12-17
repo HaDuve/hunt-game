@@ -14,7 +14,7 @@ html, body { margin: 0; height: 100%; background: #0b0e15; color: var(--ink); fo
 #app { height: 100dvh; display: grid; place-items: center; }
 .game { position: relative; width: min(440px, 100vw); height: min(100dvh, 940px); overflow: hidden; user-select: none; -webkit-tap-highlight-color: transparent; background: #1b1f27; }
 @media (min-width: 480px) { .game { border-radius: 22px; box-shadow: 0 20px 60px #000a; } }
-canvas#view { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: manipulation; }
+canvas#view, canvas#view3d { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: manipulation; }
 
 .glass { background: var(--glass); border: 1px solid var(--glass-border); backdrop-filter: blur(10px) saturate(1.3); -webkit-backdrop-filter: blur(10px) saturate(1.3); border-radius: 14px; box-shadow: var(--shadow); }
 header.top { position: absolute; top: 8px; left: 8px; right: 8px; z-index: 5; display: flex; gap: 6px; align-items: stretch; }
@@ -570,7 +570,7 @@ footer.dock { padding: 8px; gap: 7px; border-radius: 20px; }
 .game.chased::after { content: ''; position: absolute; inset: 0; z-index: 6; pointer-events: none; box-shadow: inset 0 0 90px 10px rgba(255, 30, 40, .4); animation: chasepulse .43s ease-in-out infinite alternate; }
 @keyframes chasepulse { from { opacity: .45; } to { opacity: 1; } }
 /* Running on empty: colour drains and the edges darken. */
-.game.starving canvas#view { filter: saturate(.35) contrast(1.05); transition: filter 1.5s; }
+.game.starving canvas#view, .game.starving canvas#view3d { filter: saturate(.35) contrast(1.05); transition: filter 1.5s; }
 .game.starving::before { content: ''; position: absolute; inset: 0; z-index: 6; pointer-events: none; background: radial-gradient(110% 80% at 50% 50%, transparent 50%, rgba(10, 0, 0, .6)); animation: chasepulse 1.7s ease-in-out infinite alternate; }
 /* Day breaks and the escape get letterbox bars too. */
 .game.cinebars .lb { height: 8%; }
@@ -578,9 +578,9 @@ footer.dock { padding: 8px; gap: 7px; border-radius: 20px; }
 .game.ending .hud, .game.ending .dock { transform: translateY(-160%); opacity: 0; }
 .game.ending .dock { transform: translateY(160%); }
 .game.ending .toasts { opacity: 0; }
-.game.end-caught canvas#view { filter: saturate(.25) contrast(1.15) brightness(.85); transition: filter .6s; }
+.game.end-caught canvas#view, .game.end-caught canvas#view3d { filter: saturate(.25) contrast(1.15) brightness(.85); transition: filter .6s; }
 .game.end-caught .lb { height: 9%; }
-.game.end-collapsed canvas#view { filter: grayscale(1) brightness(.25) blur(1.5px); transition: filter 4.2s ease-in; }
+.game.end-collapsed canvas#view, .game.end-collapsed canvas#view3d { filter: grayscale(1) brightness(.25) blur(1.5px); transition: filter 4.2s ease-in; }
 /* Debrief: sections arrive one by one. */
 .dossier > * { animation: bin .5s cubic-bezier(.2, .8, .2, 1) both; }
 .dossier > *:nth-child(2) { animation-delay: .25s; } .dossier > *:nth-child(3) { animation-delay: .4s; } .dossier > *:nth-child(4) { animation-delay: .55s; }
