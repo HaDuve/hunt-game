@@ -4,6 +4,7 @@
 import { CITY, District, EDGE, GATES, LOOKS, Look as BlockLook, OUTWARD, Side } from './city';
 import { Cell, OPAQUE, Pos, SCALE, doorFacing, openSides, roomAt } from './world';
 import { Appearance } from './meta';
+import { clipFor, drive, ease, playing, poseState, trigger, BX, BY, DROP, FF, FX, FXID, FXK, Fx, FY, GLOW, HIPX, HX, HY, LEAN, LIE, LIFT, Prop, PROP, PROPK, SQ, TM, WL, WU } from './pose';
 import type { Ball, Bld, RecBox, Renderer3D, Scene3D, Sign } from './render3d';
 import { CLUES, DURATION, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, npcInBed, runnerHidden, CALL, nightK as nightOf, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH } from './sim';
 
@@ -892,18 +893,69 @@ function animate(id: string, p: { x: number; y: number }, dtMs: number, running 
   a.phase += dtMs * 0.012 * (1 + 0.65 * a.run) * (a.moving > 0.3 ? 1 : 0);
   return a;
 }
-export const resetAnims = () => anims.clear();
+export const resetAnims = () => { anims.clear(); resetPoses(); };
+
+// ---------- action animation (pose.ts) ----------
+/** Your pose, the pose of whoever you're talking to, and the vault's arc over a fence. */
+const RPS = poseState(), NPS = poseState();
+let partnerN: Npc | null = null, partnerP: Float32Array | null = null;
+const ARC = { on: false, fx: 0, fy: 0, tx: 0, ty: 0, lx: 0, ly: 0 };
+let chaseWas = false;
+export const resetPoses = () => { Object.assign(RPS, poseState()); Object.assign(NPS, poseState()); partnerN = null; partnerP = null; ARC.on = false; chaseWas = false; };
+/** Turn `a` to face from `p` towards `q` (screen x is x - y in tiles). */
+function faceTo(a: Anim, p: Pos, q: Pos) {
+  const sdx = (q.x - p.x) - (q.y - p.y);
+  if (Math.abs(sdx) > 0.5) a.face = sdx > 0 ? 1 : -1;
+}
+function runnerPose(s: SimState, a: Anim, now: number): Float32Array | null {
+  const r = s.runner, cur = r.current;
+  let want: string | null = null, u = -1;
+  if (cur && cur.action.kind !== 'walk') {
+    want = clipFor(cur.action.verb, cur.action.kind === 'spot' ? cur.action.spot : undefined);
+    u = Math.max(0, Math.min(1, 1 - cur.left / (DURATION[cur.action.verb] || 1)));
+    faceTo(a, r.pos, cur.action.kind === 'npc' ? s.npcs[cur.action.npc].pos : cur.action.at);
+  } else if (r.sleep) want = 'sleep';
+  else if (r.hiding) want = 'hidden';
+  else if (r.idle) { want = clipFor(r.idle.verb, r.idle.spot); }
+  // Spotted: a start before you bolt.
+  const chase = inChase(s);
+  if (chase && !chaseWas) trigger(RPS, 'flinch', now);
+  chaseWas = chase;
+  const P = drive(RPS, want, u, now, a.moving > 0.3);
+  // The vault: the sim lands you over the fence at once; the drawing carries you there along the jump.
+  if (playing(RPS) === 'vault') {
+    if (!ARC.on) { ARC.on = true; ARC.fx = ARC.lx; ARC.fy = ARC.ly; ARC.tx = r.pos.x; ARC.ty = r.pos.y; faceTo(a, { x: ARC.fx, y: ARC.fy }, r.pos); }
+    const k = ease(0, RPS.u);
+    a.x = ARC.fx + (ARC.tx - ARC.fx) * k; a.y = ARC.fy + (ARC.ty - ARC.fy) * k;
+  } else ARC.on = false;
+  ARC.lx = a.x; ARC.ly = a.y;
+  return P;
+}
+function partnerPose(s: SimState, now: number) {
+  const cur = s.runner.current, n = cur?.action.kind === 'npc' && cur.action.verb !== 'copy' ? s.npcs[cur.action.npc] : null;
+  if (n) partnerN = n;
+  partnerP = drive(NPS, n ? 'listen' : null, -1, now, false);
+  if (!partnerP) partnerN = null;
+}
 
 export type Look = 'worker' | 'cleaner' | 'visitor' | 'local' | 'hacker' | 'hunter';
-function figure(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: number }, look: Look, a: Anim, seed: number, opts: { lying?: boolean; alpha?: number; big?: boolean; app?: Appearance; nemesis?: boolean; hood?: string } = {}) {
+function figure(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: number }, look: Look, a: Anim, seed: number, opts: FigOpts = {}) {
   const s = v.tw * 0.0135 * (opts.big ? 1.15 : 1); // unit
+  // An action pose (pose.ts) over the walk; none, or fully faded out: the plain cycle below.
+  const P = opts.pose && (opts.pose[WU] > 0.01 || opts.pose[WL] > 0.01) ? opts.pose : null;
   ctx.save();
   ctx.globalAlpha = opts.alpha ?? 1;
   ctx.translate(p.x, p.y);
+  // The shadow stays on the ground and shrinks as you leave it.
+  const shK = P ? Math.max(0.45, 1 - Math.max(0, P[LIFT]) / 12) : 1;
   ctx.fillStyle = 'rgba(0,0,0,0.25)';
-  ctx.beginPath(); ctx.ellipse(0, 0, 5 * s, 2.2 * s, 0, 0, 7); ctx.fill();
-  if (opts.lying) { ctx.rotate(-Math.PI / 2.4); ctx.translate(4 * s, -2 * s); }
+  ctx.beginPath(); ctx.ellipse(0, 0, 5 * s * shK, 2.2 * s * shK, 0, 0, 7); ctx.fill();
+  if (P && P[LIFT] < 0) { ctx.beginPath(); ctx.rect(-30 * s, -60 * s, 60 * s, 52 * s); ctx.clip(); } // sinking into a bin: hidden below its rim
+  if (P) ctx.translate(0, -P[LIFT] * s);
+  const lie = P ? P[LIE] : opts.lying ? 1 : 0;
+  if (lie > 0) { ctx.rotate((-Math.PI / 2.4) * lie); ctx.translate(4 * s * lie, -2 * s * lie); }
   ctx.scale(a.face, 1);
+  if (P && P[SQ]) ctx.scale(1 + P[SQ] * 0.5, 1 - P[SQ]);
   const mv = a.moving > 0.3 ? 1 : 0, run = (a.run ?? 0) * mv;
   const swing = Math.sin(a.phase) * mv * (1 - run);
   // Walk: a gentle double bob. Run: a bigger bounce with a flight phase between footfalls.
@@ -915,6 +967,7 @@ function figure(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: numbe
   const hair = HAIR[app ? app.hair % HAIR.length : Math.floor(seed * 7.3 * 6) % 6];
   const len = app?.len ?? 1;
   ctx.lineCap = 'round';
+  if (P) { posed(ctx, s, P, a, run, swing, bob, body, legs, skin, look, seed, opts, hair, len, app); ctx.restore(); return; }
   // legs
   if (run > 0.02) runLegs(ctx, s, a.phase, run, bob, legs, swing);
   else {
@@ -927,6 +980,159 @@ function figure(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: numbe
   // arms (back)
   ctx.strokeStyle = shade(body.startsWith('#') ? body : '#555555', 0.75); ctx.lineWidth = 1.8 * s;
   if (run > 0.02) runArm(ctx, s, -2.2, a.phase, run, bob, swing, -1); else { ctx.beginPath(); ctx.moveTo(-2.6 * s, -16 * s - bob); ctx.lineTo(-3 * s - swing * 2 * s, -10 * s - bob); ctx.stroke(); }
+  torso(ctx, s, bob, look, body);
+  // arm (front)
+  ctx.strokeStyle = shade(body.startsWith('#') ? body : '#555555', 0.9); ctx.lineWidth = 1.8 * s;
+  if (run > 0.02) runArm(ctx, s, 2.2, a.phase, run, bob, swing, 1); else { ctx.beginPath(); ctx.moveTo(2.6 * s, -16 * s - bob); ctx.lineTo(3 * s + swing * 2 * s, -10 * s - bob); ctx.stroke(); }
+  head(ctx, s, bob, look, opts, hair, len, skin, app);
+  ctx.restore();
+}
+
+type FigOpts = { lying?: boolean; alpha?: number; big?: boolean; app?: Appearance; nemesis?: boolean; hood?: string; /** Channels from pose.ts `drive`. */ pose?: Float32Array | null };
+/** Two-bone IK: from a root towards a target, joint bent forward (`bend` 1, knees) or back (-1, elbows). Writes IKJ. */
+const IKJ = { jx: 0, jy: 0, x: 0, y: 0 };
+function ik(x0: number, y0: number, tx: number, ty: number, l1: number, l2: number, bend: number) {
+  let dx = tx - x0, dy = ty - y0, d = Math.hypot(dx, dy);
+  const max = (l1 + l2) * 0.999;
+  if (d > max) { dx *= max / d; dy *= max / d; d = max; }
+  if (d < 1e-4) d = 1e-4;
+  const c = (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d);
+  const a1 = Math.atan2(dx, dy) + bend * Math.acos(c < -1 ? -1 : c > 1 ? 1 : c);
+  IKJ.jx = x0 + Math.sin(a1) * l1; IKJ.jy = y0 + Math.cos(a1) * l1; IKJ.x = x0 + dx; IKJ.y = y0 + dy;
+}
+function bone(ctx: CanvasRenderingContext2D, x0: number, y0: number) {
+  ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(IKJ.jx, IKJ.jy); ctx.lineTo(IKJ.x, IKJ.y); ctx.stroke();
+}
+/**
+ * The figure in an action pose: the same body as the walk, with legs and arms solved by IK towards the pose's targets,
+ * blended with where the walk or run cycle would put them (so entering and leaving a pose never pops).
+ */
+function posed(ctx: CanvasRenderingContext2D, s: number, P: Float32Array, a: Anim, run: number, swing: number, bob0: number, body: string, legs: string, skin: string, look: Look, _seed: number, opts: FigOpts, hair: string, len: number, app: Appearance | undefined) {
+  const wu = P[WU], wl = P[WL], L = 4.15 * s;
+  const bob = bob0 * (1 - wl);
+  const hx = P[HIPX] * s, hipY = -9 * s - bob + P[DROP] * s * wl;
+  // ---- legs: far, then near ----
+  ctx.lineWidth = 2.2 * s; ctx.lineJoin = 'round';
+  for (let i = 0; i < 2; i++) {
+    const side = i ? 1 : -1, x0 = side * (run > 0.02 ? 0.8 : 1.2) * s;
+    // Where the cycle puts this foot (relative to its hip)…
+    let bx: number, by: number;
+    if (run > 0.02) {
+      const ph = a.phase + (i ? 0 : Math.PI), th = (i ? -1 : 1) * swing * 0.27 * (1 - run) + Math.sin(ph) * 0.7 * run;
+      const kn = run * (0.12 + Math.max(0, Math.cos(ph)) * 1.55 + Math.max(0, -Math.sin(ph)) * 0.35);
+      bx = (Math.sin(th) + Math.sin(th - kn)) * L; by = (Math.cos(th) + Math.cos(th - kn)) * L;
+    } else { bx = -side * swing * 2.2 * s; by = 8 * s + bob0; }
+    // …and where the pose wants it: planted on the ground, `ff` forward.
+    const hipX = side * 1 * s + hx * wl, px = (side * 0.9 + P[FF] * (i ? 1 : 0.85)) * s - hipX, py = -1 * s - hipY;
+    ik(hipX, hipY, hipX + bx + (px - bx) * wl, hipY + by + (py - by) * wl, L, L, 1);
+    ctx.strokeStyle = i ? legs : shade(legs, 0.72);
+    bone(ctx, hipX, hipY);
+    // Shoe: a stub pointing forward from the ankle.
+    ctx.lineWidth = 1.9 * s; ctx.strokeStyle = '#1a1c22';
+    ctx.beginPath(); ctx.moveTo(IKJ.x, IKJ.y); ctx.lineTo(IKJ.x + 1.5 * s, IKJ.y + 0.2 * s); ctx.stroke();
+    ctx.lineWidth = 2.2 * s;
+  }
+  // ---- upper body: follows the hips, leans about them ----
+  ctx.translate(hx * wl, P[DROP] * s * wl);
+  const lean = 0.2 * run * (1 - wu) + P[LEAN] * wu;
+  if (lean) { ctx.translate(0, -9 * s - bob); ctx.rotate(lean); ctx.translate(0, 9 * s + bob); }
+  const shY = -16 * s - bob, shX = (2.6 - 0.4 * (run > 0.02 ? run : 0) * (1 - wu)) * s;
+  arm(ctx, s, -1, P[BX], P[BY], 0.75, wu, run, swing, a.phase, shX, shY, body, skin);
+  const backX = IKJ.x, backY = IKJ.y;
+  torso(ctx, s, bob, look, body);
+  arm(ctx, s, 1, P[FX], P[FY], 0.9, wu, run, swing, a.phase, shX, shY, body, skin);
+  const handX = IKJ.x, handY = IKJ.y;
+  // ---- head (nods and turns) ----
+  const hdx = P[HX] * s * wu, hdy = P[HY] * s * wu;
+  if (hdx || hdy) ctx.translate(hdx, hdy);
+  head(ctx, s, bob, look, opts, hair, len, skin, app);
+  if (hdx || hdy) ctx.translate(-hdx, -hdy);
+  // ---- what's in your hands, and the cyber accents ----
+  if (P[PROPK] > 0.02 && P[PROP] === Prop.Shirt) {
+    // The top on its way over your head: cloth stretched between both hands.
+    const al = ctx.globalAlpha;
+    ctx.globalAlpha = al * Math.min(1, P[PROPK]); ctx.fillStyle = shade(body.startsWith('#') ? body : '#555555', 1.15);
+    ctx.beginPath(); ctx.moveTo(backX, backY); ctx.lineTo(handX, handY); ctx.lineTo(handX + 0.6 * s, handY + 6 * s); ctx.lineTo(backX - 0.6 * s, backY + 6 * s); ctx.closePath(); ctx.fill();
+    ctx.globalAlpha = al;
+  } else if (P[PROPK] > 0.02) prop(ctx, s, P[PROP], P[PROP] === Prop.Bowl ? backX : handX, P[PROP] === Prop.Bowl ? backY : handY, P[PROPK], P[TM]);
+  if (P[GLOW] > 0.02) {
+    const g = Math.min(1, P[GLOW]), al = ctx.globalAlpha;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = 'rgba(46,230,255,0.22)'; ctx.globalAlpha = al * g;
+    ctx.beginPath(); ctx.arc(handX, handY, 3.4 * s, 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(160,250,255,0.5)'; ctx.beginPath(); ctx.arc(handX, handY, 1.5 * s, 0, 7); ctx.fill();
+    ctx.globalAlpha = al; ctx.globalCompositeOperation = 'source-over';
+  }
+  if (P[FXID] && P[FXK] > 0 && P[FXK] < 1) fxPass(ctx, s, P[FXID], P[FXK], P[TM], bob);
+}
+/** One arm towards the pose's hand target (relative to the shoulder), blended with where the walk or run swings it. */
+function arm(ctx: CanvasRenderingContext2D, s: number, side: 1 | -1, tx: number, ty: number, tone: number, wu: number, run: number, swing: number, phase: number, shX: number, shY: number, body: string, skin: string) {
+  let bx: number, by: number;
+  if (run > 0.02) {
+    const ph = phase + (side === 1 ? Math.PI : 0), up = side * swing * 0.6 + Math.sin(ph) * 0.95 * run, el = up + 0.15 + run * 1.35;
+    bx = (Math.sin(up) * 3.4 + Math.sin(el) * 3) * s; by = (Math.cos(up) * 3.4 + Math.cos(el) * 3) * s;
+  } else { bx = side * (0.4 + swing * 2) * s; by = 6 * s; }
+  const x0 = side * shX;
+  ik(x0, shY, x0 + bx + (tx * s - bx) * wu, shY + by + (ty * s - by) * wu, 3.4 * s, 3 * s, -1);
+  ctx.strokeStyle = shade(body.startsWith('#') ? body : '#555555', tone); ctx.lineWidth = 1.8 * s;
+  bone(ctx, x0, shY);
+  if (wu > 0.3) { ctx.fillStyle = skin; ctx.beginPath(); ctx.arc(IKJ.x, IKJ.y, 0.85 * s, 0, 7); ctx.fill(); }
+}
+/** Small things held in the front hand (the bowl sits in the far one). */
+function prop(ctx: CanvasRenderingContext2D, s: number, id: number, x: number, y: number, k: number, tm: number) {
+  const al = ctx.globalAlpha;
+  ctx.globalAlpha = al * Math.min(1, k);
+  switch (id) {
+    case Prop.Cup: ctx.fillStyle = '#f2efe8'; roundRect(ctx, x - 0.8 * s, y - 2.2 * s, 1.8 * s, 2.2 * s, 0.4 * s); ctx.fill(); ctx.fillStyle = '#5a3a22'; ctx.fillRect(x - 0.6 * s, y - 2.1 * s, 1.4 * s, 0.5 * s); break;
+    case Prop.Phone:
+      ctx.fillStyle = '#0b0d12'; roundRect(ctx, x - 0.7 * s, y - 2.4 * s, 1.5 * s, 2.6 * s, 0.35 * s); ctx.fill();
+      ctx.fillStyle = '#2ee6ff'; ctx.fillRect(x - 0.45 * s, y - 2.1 * s, 1 * s, 1.9 * s); break;
+    case Prop.Paper: ctx.fillStyle = '#ece4cf'; ctx.fillRect(x - 0.4 * s, y - 2.6 * s, 4.6 * s, 3.4 * s); ctx.fillStyle = '#9a917c'; for (let i = 0; i < 3; i++) ctx.fillRect(x + 0.2 * s, y - 2 * s + i * 0.9 * s, 3.4 * s, 0.35 * s); break;
+    case Prop.Book: ctx.fillStyle = '#7a2638'; ctx.fillRect(x - 0.4 * s, y - 2.4 * s, 3.6 * s, 2.8 * s); ctx.fillStyle = '#f0e6d0'; ctx.fillRect(x - 0.2 * s, y - 2.1 * s, 3.2 * s, 0.6 * s); break;
+    case Prop.Food: ctx.fillStyle = '#d58a3a'; ctx.beginPath(); ctx.ellipse(x + 0.5 * s, y - 0.8 * s, 1.5 * s, 1.1 * s, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#e8d9b0'; ctx.fillRect(x - 0.9 * s, y - 0.6 * s, 2.8 * s, 0.6 * s); break;
+    case Prop.Bottle: ctx.fillStyle = 'rgba(120,200,255,0.9)'; roundRect(ctx, x - 0.6 * s, y - 3 * s, 1.3 * s, 3.2 * s, 0.4 * s); ctx.fill(); ctx.fillStyle = '#2f6fd6'; ctx.fillRect(x - 0.4 * s, y - 3.5 * s, 0.9 * s, 0.6 * s); break;
+    case Prop.Bowl:
+      ctx.fillStyle = '#d9dde3'; ctx.beginPath(); ctx.ellipse(x, y - 0.6 * s, 2.2 * s, 1.1 * s, 0, 0, Math.PI); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 0.5 * s;
+      for (let i = 0; i < 2; i++) { const u = ((tm / 1400 + i / 2) % 1); ctx.beginPath(); ctx.moveTo(x - 0.6 * s + i * 1.2 * s, y - 1.2 * s - u * 4 * s); ctx.lineTo(x - 0.2 * s + i * 1.2 * s, y - 2.2 * s - u * 4 * s); ctx.stroke(); }
+      break;
+    case Prop.Chip:
+      ctx.fillStyle = '#0c1a22'; ctx.fillRect(x - 1 * s, y - 2.2 * s, 2 * s, 2 * s);
+      ctx.strokeStyle = SHARD; ctx.lineWidth = 0.45 * s; ctx.strokeRect(x - 1 * s, y - 2.2 * s, 2 * s, 2 * s);
+      ctx.fillStyle = SHARD; ctx.fillRect(x - 0.4 * s, y - 1.6 * s, 0.8 * s, 0.8 * s); break;
+    case Prop.Crumbs: {
+      // Crumbs flicked in an arc to the ground, a handful per flick.
+      ctx.fillStyle = '#e8d39a';
+      for (let i = 0; i < 5; i++) {
+        const u = ((tm / 1300) + 0.25 + i * 0.045) % 1;
+        if (u > 0.55) continue;
+        const q = u / 0.55, fx = x + (1 + i * 0.7 + q * 5) * s, fy = y + (-1.5 * q + 9 * q * q) * s;
+        if (fy > -1 * s) continue;
+        ctx.fillRect(fx, fy, 0.7 * s, 0.7 * s);
+      }
+      break;
+    }
+  }
+  ctx.globalAlpha = al;
+}
+/** Cyber accents: a holo scan line running down the body (copy a look), or glitch bars (a change of clothes). */
+function fxPass(ctx: CanvasRenderingContext2D, s: number, id: number, k: number, tm: number, bob: number) {
+  const al = ctx.globalAlpha;
+  ctx.globalCompositeOperation = 'lighter';
+  if (id === Fx.Scan) {
+    const y = -26 * s - bob + k * 25 * s;
+    ctx.globalAlpha = al * 0.35; ctx.fillStyle = '#ff3fd0'; ctx.fillRect(-5 * s, y - 2.5 * s, 10 * s, 2.5 * s);
+    ctx.globalAlpha = al * 0.9; ctx.fillStyle = '#ffb8f0'; ctx.fillRect(-6 * s, y, 12 * s, 0.6 * s);
+  } else {
+    const tick = Math.floor(tm / 60);
+    for (let i = 0; i < 3; i++) {
+      const y = (-24 + hash(tick, i, 5) * 22) * s - bob, w = (4 + hash(tick, i, 6) * 6) * s, x = (hash(tick, i, 7) - 0.5) * 6 * s - w / 2;
+      ctx.globalAlpha = al * 0.55; ctx.fillStyle = i % 2 ? '#2ee6ff' : '#ff3fd0'; ctx.fillRect(x, y, w, (0.6 + hash(tick, i, 8)) * s);
+    }
+  }
+  ctx.globalAlpha = al; ctx.globalCompositeOperation = 'source-over';
+}
+function torso(ctx: CanvasRenderingContext2D, s: number, bob: number, look: Look, body: string) {
   // torso
   ctx.fillStyle = body;
   roundRect(ctx, -3.2 * s, -18 * s - bob, 6.4 * s, 9.5 * s, 2.4 * s); ctx.fill();
@@ -935,9 +1141,8 @@ function figure(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: numbe
   if (look === 'hunter') { ctx.fillStyle = '#d62f2f'; ctx.fillRect(-3.2 * s, -16 * s - bob, 1.6 * s, 2 * s); }
   if (look === 'visitor') { ctx.fillStyle = '#222'; roundRect(ctx, 0.5 * s, -14.5 * s - bob, 3 * s, 2.2 * s, 0.6 * s); ctx.fill(); }
   if (look === 'local') { ctx.fillStyle = '#e9dfc9'; roundRect(ctx, 2.6 * s, -13 * s - bob, 2.6 * s, 3.4 * s, 0.6 * s); ctx.fill(); }
-  // arm (front)
-  ctx.strokeStyle = shade(body.startsWith('#') ? body : '#555555', 0.9); ctx.lineWidth = 1.8 * s;
-  if (run > 0.02) runArm(ctx, s, 2.2, a.phase, run, bob, swing, 1); else { ctx.beginPath(); ctx.moveTo(2.6 * s, -16 * s - bob); ctx.lineTo(3 * s + swing * 2 * s, -10 * s - bob); ctx.stroke(); }
+}
+function head(ctx: CanvasRenderingContext2D, s: number, bob: number, look: Look, opts: FigOpts, hair: string, len: number, skin: string, app: Appearance | undefined) {
   // long hair falls behind the head and over the shoulders
   if (look !== 'hacker' && len >= 2) {
     ctx.fillStyle = hair;
@@ -972,9 +1177,7 @@ function figure(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: numbe
     ctx.beginPath(); ctx.arc(-0.4 * s, -22.6 * s - bob, 3.4 * s, Math.PI * 0.95, Math.PI * 2.05); ctx.fill();
     if (len === 0) ctx.globalAlpha /= 0.55;
   }
-  ctx.restore();
 }
-
 // ---------- run cycle ----------
 /**
  * The run (playtest feedback): two-bone legs and arms posed from one phase, blended with the walk by `run`.
@@ -986,8 +1189,11 @@ function limb(ctx: CanvasRenderingContext2D, x: number, y: number, a1: number, l
   const kx = x + Math.sin(a1) * l1, ky = y + Math.cos(a1) * l1;
   const fx = kx + Math.sin(a2) * l2, fy = ky + Math.cos(a2) * l2;
   ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(kx, ky); ctx.lineTo(fx, fy); ctx.stroke();
-  return { x: fx, y: fy, a: a2 };
+  LB.x = fx; LB.y = fy; LB.a = a2;
+  return LB;
 }
+/** limb's result, reused so a stride allocates nothing. */
+const LB = { x: 0, y: 0, a: 0 };
 function runLegs(ctx: CanvasRenderingContext2D, s: number, phase: number, run: number, bob: number, color: string, walkSwing: number) {
   const hipY = -9 * s - bob, L = 4.15 * s;
   // Dust: a soft puff left behind each footfall, drifting back and fading over a third of a stride.
@@ -1689,6 +1895,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     const st = s.stay, host = st.npc === null ? null : s.npcs[st.npc], hx = st.house.x, hy = st.house.y;
     sprites.push({ depth: hx + hy + 1.6, draw: () => livingRoom(ctx, v, s, hx, hy, host, now) });
   }
+  partnerPose(s, now);
   for (const n of s.npcs) {
     if (s.stay?.npc === n.id) continue;
     if (npcInBed(s, n)) continue; // gone in for the night
@@ -1703,14 +1910,17 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     if (!inViewSince.has(vk)) inViewSince.set(vk, now);
     const a = animate(`n${s.d}:${n.id}`, n.pos, dtMs);
     const cc = tileToCell(a);
+    // The one you're talking to turns to you and listens.
+    const np = n === partnerN ? partnerP : null;
+    if (np) faceTo(a, n.pos, r.pos);
     sprites.push({
       depth: cc.x + cc.y,
       draw: () => {
         const p = toScreen(v, cc.x, cc.y);
-        if (use3) people.push({ x: cc.x, y: cc.y, look: n.role, a, seed: hash(n.id, s.d, 1), o: { app: n.app, alpha: fa } });
-        else figure(ctx, v, p, n.role, a, hash(n.id, s.d, 1), { app: n.app, alpha: fa });
+        if (use3) people.push({ x: cc.x, y: cc.y, look: n.role, a, seed: hash(n.id, s.d, 1), o: { app: n.app, alpha: fa, pose: np } });
+        else figure(ctx, v, p, n.role, a, hash(n.id, s.d, 1), { app: n.app, alpha: fa, pose: np });
         if (fa > 0.5) drawnNpcs.push({ id: n.id, x: p.x, y: p.y });
-        if (!use3) overlays.push(() => figure(ctx, v, p, n.role, a, hash(n.id, s.d, 1), { alpha: 0.3 * fa, app: n.app }));
+        if (!use3) overlays.push(() => figure(ctx, v, p, n.role, a, hash(n.id, s.d, 1), { alpha: 0.3 * fa, app: n.app, pose: np }));
         const faded = (f: () => void) => overlays.push(() => { ctx.save(); ctx.globalAlpha = fa; f(); ctx.restore(); });
         if (n.contact) faded(() => plate(ctx, p.x, p.y - 36 * scale, `⭐ ${n.name}`, scale, '#1f7a4d'));
         if (Math.hypot(n.pos.x - r.pos.x, n.pos.y - r.pos.y) < 30 && moodKnown(s.d, n.id, now)) faded(() => badge(ctx, p.x + 8 * scale, p.y - 31 * scale, MOOD_ICON[mood(s, n)], 6 * scale, 'rgba(255,255,255,0.92)'));
@@ -1770,8 +1980,12 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   }
   if (!s.travel) {
     const a = animate('runner', r.pos, dtMs, inChase(s));
+    const rp = runnerPose(s, a, now);
+    const clip = playing(RPS);
     const cc = tileToCell(a);
-    const hidden = runnerHidden(s);
+    // Climbing into a bin you're already hidden, but we still see you sink in; popping out fades you back in.
+    const hidden = runnerHidden(s) && clip !== 'hideIn';
+    const ra = clip === 'hideIn' ? 1 - RPS.u : clip === 'emerge' ? Math.min(1, RPS.u / 0.15) : 1;
     sprites.push({
       depth: cc.x + cc.y,
       draw: () => {
@@ -1783,13 +1997,13 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
           const pulse = 1 + Math.sin(now / 350) * 0.06;
           ctx.fillStyle = `rgba(${col},0.22)`; ctx.strokeStyle = `rgba(${col},0.95)`; ctx.lineWidth = 2;
           ctx.beginPath(); ctx.ellipse(p.x, p.y, 11 * scale * pulse, 5.5 * scale * pulse, 0, 0, 7); ctx.fill(); ctx.stroke();
-          if (use3 && !s.stay) people.push({ x: cc.x, y: cc.y, look: r.look, a, seed: 0.31, o: { lying: !!r.sleep, big: true, hood: runnerHood } });
-          else if (!use3) figure(ctx, v, p, r.look, a, 0.31, { lying: !!r.sleep, big: true, hood: runnerHood });
+          if (use3 && !s.stay) people.push({ x: cc.x, y: cc.y, look: r.look, a, seed: 0.31, o: { lying: !!r.sleep, big: true, hood: runnerHood, pose: rp, alpha: ra } });
+          else if (!use3) figure(ctx, v, p, r.look, a, 0.31, { lying: !!r.sleep, big: true, hood: runnerHood, pose: rp, alpha: ra });
         }
         const susp = Math.max(0, ...huntersHere(s).map((h) => h.suspicion));
         overlays.push(() => {
           // X-ray outline so you never lose yourself behind buildings.
-          if (!hidden && !use3) figure(ctx, v, p, r.look, a, 0.31, { lying: !!r.sleep, alpha: 0.45, big: true, hood: runnerHood });
+          if (!hidden && !use3) figure(ctx, v, p, r.look, a, 0.31, { lying: !!r.sleep, alpha: 0.45 * ra, big: true, hood: runnerHood, pose: rp });
           if (!s.stay) plumbob(ctx, p.x, p.y - (r.sleep ? 20 : 33) * scale, 7 * scale, susp >= 100 ? '#ff3b3b' : susp >= 50 ? '#ffb02e' : '#3ddc84', now);
           if (r.sleep && !s.stay) {
             ctx.font = `700 ${Math.round(11 * scale)}px system-ui`; ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
@@ -1910,6 +2124,10 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
 /** One frame of someone mid-stride (previews and tests of the walk and run cycles). */
 export function figureFrame(ctx: CanvasRenderingContext2D, x: number, y: number, tw: number, look: Look, phase: number, run: number, app?: Appearance) {
   figure(ctx, { tw } as View, { x, y }, look, { x: 0, y: 0, phase, face: 1, moving: 1, run }, 0.31, { app });
+}
+/** One frame of an action pose (frame strips of the animation clips). */
+export function poseFrame(ctx: CanvasRenderingContext2D, x: number, y: number, tw: number, look: Look, pose: Float32Array | null, hood?: string, alpha = 1) {
+  figure(ctx, { tw } as View, { x, y }, look, { x: 0, y: 0, phase: 0, face: 1, moving: 0 }, 0.31, { pose, big: true, hood, alpha });
 }
 /** A dead drop on its own (previews). */
 export const deadDropFrame = (ctx: CanvasRenderingContext2D, x: number, y: number, scale: number, now: number) => deadDrop(ctx, { x, y }, scale, now, 0);
