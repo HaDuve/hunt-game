@@ -16,6 +16,9 @@ class FakeClock {
   t = 1000;
   private q: { at: number; f: () => void }[] = [];
   now = () => this.t;
+  /** Fixed run seeds (a new one per run, the same every test run): no test depends on the wall clock's city. */
+  private seeds = 0;
+  seed = () => 424242 + 7919 * this.seeds++;
   setTimeout = (f: () => void, ms: number) => { this.q.push({ at: this.t + ms, f }); this.q.sort((a, b) => a.at - b.at); };
   advance(ms: number, g?: Game, fps = 60) {
     const end = this.t + ms;
@@ -590,10 +593,12 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
 
   it('controls default to tap, the choice is saved, and settings pause the run', () => {
     expect(g.settings.controls).toBe('tap');
-    deployed(); clk.advance(3000, g);
     g.setControls('thumbs');
     expect(JSON.parse(store.m.get('survive.settings')!)).toEqual({ controls: 'thumbs' });
+    // Read back by a fresh Game before the run starts: a Game builds its own city into the shared CITY, so one made
+    // mid-run would swap the running game's districts out from under it (the flaky "threw inside Game.director").
     expect(new Game(store, clk).settings.controls).toBe('thumbs');
+    deployed(); clk.advance(3000, g);
     g.openSettings();
     const t0 = g.s.t; clk.advance(1000, g);
     expect(g.s.t).toBe(t0);
