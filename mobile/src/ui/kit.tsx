@@ -30,7 +30,7 @@ export function Btn({ children, label, icon, tier = 'secondary', onPress, disabl
   const h = size === 'lg' ? 56 : size === 'md' ? TOUCH : 36;
   const fs = size === 'lg' ? 16 : size === 'md' ? 13.5 : 12;
   const primary = tier === 'primary';
-  const ink = disabled ? T.faint : primary ? T.amberInk : tier === 'danger' ? T.coral : tier === 'ghost' ? T.ink2 : T.ink;
+  const ink = disabled ? T.muted : primary ? T.amberInk : tier === 'danger' ? T.coral : tier === 'ghost' ? T.ink2 : T.ink;
   const text = label ?? (typeof children === 'string' ? children : null);
   const base: ViewStyle = {
     minHeight: h, paddingHorizontal: size === 'sm' ? 12 : 18, borderRadius: primary ? 0 : r.sm, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
@@ -39,7 +39,7 @@ export function Btn({ children, label, icon, tier = 'secondary', onPress, disabl
   const look = (s: St): StyleProp<ViewStyle> => {
     const hov = !!s.hovered && !disabled, down = s.pressed && !disabled;
     const move: ViewStyle = { transform: [{ translateY: down ? 1.5 : hov ? -1.5 : 0 }] };
-    if (disabled) return [base, { backgroundColor: T.well, borderWidth: 1, borderColor: T.edge, borderRadius: r.sm, opacity: 0.6 }];
+    if (disabled) return [base, { backgroundColor: T.well, borderWidth: 1, borderStyle: 'dashed', borderColor: T.lineHi, borderRadius: r.sm, opacity: 0.75 }];
     if (primary) return [base, move, box ? null : { backgroundColor: T.amber, borderRadius: r.sm }];
     if (tier === 'ghost') return [base, move, { backgroundColor: hov || down ? T.well : 'transparent' }];
     if (tier === 'danger') return [base, move, { borderWidth: 1, borderColor: hov ? T.coral : `${T.coral}66`, backgroundColor: down ? `${T.coral}22` : hov ? `${T.coral}14` : 'transparent' }];
