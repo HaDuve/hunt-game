@@ -1,0 +1,119 @@
+// The city map's geometry, without any drawing: where each district plan, gate, road and metro station sits on a
+// W×H map, and the exact route a trip takes from where you set off to where you step out.
+import { CITY, CITY_SHAPE, GATE_CELL, Side } from '../../../src/survival/city';
+import type { TravelMode } from '../../../src/survival/sim';
+import type { Pos } from '../../../src/survival/world';
+
+type Pt = { x: number; y: number };
+/** Pixels per grid cell on the map. */
+export const CELL = 4;
+/** A plan's size at scale 1 (every district grid is the same size). */
+const PLAN_W = () => CITY[0].grid.rows[0].length * CELL, PLAN_H = () => CITY[0].grid.rows.length * CELL;
+/** Room around each plan: road gaps beside it, its name label (and tag row) under it. */
+const GAP_X = 24, GAP_Y = 46;
+/** How much the plans are scaled to fit this run's street map into W×H (larger cities draw smaller). */
+export const mapScale = (W: number, H: number) => {
+  const { cols, rows } = CITY_SHAPE;
+  return Math.min(1.3, (W - 12) / (cols * (PLAN_W() + GAP_X)), (H - 28) / (rows * (PLAN_H() + GAP_Y)));
+};
+/** Labels shrink with the plans but stay readable. */
+export const labelScale = (W: number, H: number) => Math.max(0.78, Math.min(1, mapScale(W, H)));
+/** Size of a district plan in map pixels. */
+export const planSize = (id: number) => ({ w: CITY[id].grid.rows[0].length * CELL, h: CITY[id].grid.rows.length * CELL });
+/** Size of a district plan as drawn on a W×H map. */
+export const planBox = (id: number, W: number, H: number) => { const s = planSize(id), k = mapScale(W, H); return { w: s.w * k, h: s.h * k }; };
+/** Where a district's plan sits (top-left), centred on its map spot. */
+export const planAt = (id: number, W: number, H: number) => { const s = planBox(id, W, H), c = mapCentre(id, W, H); return { x: c.x - s.w / 2, y: c.y - s.h / 2 }; };
+/** A district's centre on the map: its square on the street map, the whole city centred (labels hang below). */
+export const mapCentre = (id: number, W: number, H: number) => {
+  const m = CITY[id].map, k = mapScale(W, H), { cols, rows } = CITY_SHAPE;
+  return { x: W / 2 + (m.x - 0.5) * cols * (PLAN_W() + GAP_X) * k, y: H / 2 - 12 + (m.y - 0.5) * rows * (PLAN_H() + GAP_Y) * k };
+};
+/** A gate's position on the map. */
+export const gateAt = (id: number, side: Side, W: number, H: number) => {
+  const o = planAt(id, W, H), c = GATE_CELL[side], k = mapScale(W, H);
+  return { x: o.x + (c.x + 0.5) * CELL * k, y: o.y + (c.y + 0.5) * CELL * k };
+};
+/** A district's metro station on the map (its centre if it has none). */
+export const stationAt = (id: number, W: number, H: number) => {
+  const s = CITY[id].grid.cells('S')[0], o = planAt(id, W, H), k = mapScale(W, H);
+  return s ? { x: o.x + (s.x + 0.5) * CELL * k, y: o.y + (s.y + 0.5) * CELL * k } : mapCentre(id, W, H);
+};
+
+/** Every metro station on the map, in line order. */
+export const metroStations = (W: number, H: number) => CITY.filter((c) => c.hasSubway).map((c) => stationAt(c.id, W, H));
+export const sideTo = (from: number, to: number) => (Object.entries(CITY[from].gates).find(([, v]) => v === to)?.[0] as Side | undefined);
+
+/** The curvy road from one district's gate to its neighbour's, as a cubic Bézier (null if no road joins them). */
+export function roadCurve(a: number, b: number, W: number, H: number) {
+  const sa = sideTo(a, b), sb = sideTo(b, a);
+  if (!sa || !sb) return null;
+  const p = gateAt(a, sa, W, H), q = gateAt(b, sb, W, H);
+  const out = (s: Side, len: number) => ({ N: { x: 0, y: -len }, S: { x: 0, y: len }, E: { x: len, y: 0 }, W: { x: -len, y: 0 } })[s];
+  const L = Math.max(12, Math.hypot(q.x - p.x, q.y - p.y) * 0.45), oa = out(sa, L), ob = out(sb, L);
+  return { p, c1: { x: p.x + oa.x, y: p.y + oa.y }, c2: { x: q.x + ob.x, y: q.y + ob.y }, q };
+}
+
+/** A spot in a district (in its grid's tile units) on the map. */
+export const spotAt = (id: number, at: Pos, W: number, H: number): Pt => {
+  const o = planAt(id, W, H), b = planBox(id, W, H), g = CITY[id].grid;
+  return { x: o.x + (at.x / g.W) * b.w, y: o.y + (at.y / g.H) * b.h };
+};
+
+/** The metro line's corners between two stations (the same straight runs and 45° bends as `metroPath`). */
+function metroLeg(W: number, H: number, from: number, to: number): Pt[] {
+  const ids = CITY.filter((c) => c.hasSubway).map((c) => c.id), st = metroStations(W, H);
+  const i = ids.indexOf(from), j = ids.indexOf(to);
+  if (i < 0 || j < 0) return [stationAt(from, W, H), stationAt(to, W, H)];
+  // The line as drawn: station, bend, station, bend, ...
+  const line: Pt[] = [st[0]];
+  for (let k = 1; k < st.length; k++) {
+    const p = st[k - 1], q = st[k], dx = q.x - p.x, dy = q.y - p.y, d = Math.min(Math.abs(dx), Math.abs(dy));
+    line.push({ x: q.x - Math.sign(dx) * d, y: q.y - Math.sign(dy) * d }, q);
+  }
+  const a = i * 2, b = j * 2;
+  return a <= b ? line.slice(a, b + 1) : line.slice(b, a + 1).reverse();
+}
+
+/**
+ * The exact route of a trip on the map: from where you set off (`start`, in the old district) to where you step
+ * out (`at`, in the new one). On foot it runs to the gate, along the road and in through the far gate; the metro
+ * follows the line station to station; a lift or a van goes straight across.
+ */
+export function transferRoute(tr: { mode: TravelMode; from: number; to: number; at: Pos }, start: Pos, W: number, H: number): Pt[] {
+  const a = spotAt(tr.from, start, W, H), b = spotAt(tr.to, tr.at, W, H);
+  let mid: Pt[] = [];
+  if (tr.mode === 'walk') {
+    const c = roadCurve(tr.from, tr.to, W, H);
+    if (c) {
+      const n = 16, bz = (t: number, k: 'x' | 'y') => (1 - t) ** 3 * c.p[k] + 3 * (1 - t) ** 2 * t * c.c1[k] + 3 * (1 - t) * t * t * c.c2[k] + t ** 3 * c.q[k];
+      for (let i = 0; i <= n; i++) mid.push({ x: bz(i / n, 'x'), y: bz(i / n, 'y') });
+    }
+  } else if (tr.mode === 'subway') mid = metroLeg(W, H, tr.from, tr.to);
+  const pts = [a, ...mid, b];
+  // Drop repeats (you set off standing on the gate or the station).
+  return pts.filter((p, i) => !i || Math.hypot(p.x - pts[i - 1].x, p.y - pts[i - 1].y) > 0.01);
+}
+
+/** Total length of a route. */
+export const routeLength = (pts: Pt[]) => pts.reduce((s, p, i) => (i ? s + Math.hypot(p.x - pts[i - 1].x, p.y - pts[i - 1].y) : 0), 0);
+
+/** The point a fraction `f` of the way along a route, by distance. */
+export function pointAlong(pts: Pt[], f: number): Pt {
+  if (pts.length < 2) return pts[0] ?? { x: 0, y: 0 };
+  let left = Math.max(0, Math.min(1, f)) * routeLength(pts);
+  for (let i = 1; i < pts.length; i++) {
+    const p = pts[i - 1], q = pts[i], l = Math.hypot(q.x - p.x, q.y - p.y);
+    if (left <= l || i === pts.length - 1) { const t = l ? Math.min(1, left / l) : 1; return { x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t }; }
+    left -= l;
+  }
+  return pts[pts.length - 1];
+}
+
+/** How far along the route the marker is, `f` (0..1) of the way through the trip: it sits on your start spot,
+ *  glides the route, then rests on your arrival spot, so both ends read. */
+export const TRANSIT_HOLD = 0.16;
+export const routeProgress = (f: number) => {
+  const t = Math.max(0, Math.min(1, (f - TRANSIT_HOLD) / (1 - 2 * TRANSIT_HOLD)));
+  return t * t * (3 - 2 * t);
+};

@@ -5,13 +5,14 @@
 // with no road between them show what's in the way (a canal, a rail cut, an expressway).
 import React, { memo } from 'react';
 import { Circle, Defs, G, LinearGradient, Path, Pattern, Rect, Stop, Text as SvgText } from 'react-native-svg';
-import { BARRIERS, Barrier, CITY, CITY_SHAPE, EDGE, GATE_CELL, ROADS, Side, districtTags } from '../../../src/survival/city';
+import { BARRIERS, Barrier, CITY, EDGE, ROADS, districtTags } from '../../../src/survival/city';
 import { THEMES } from '../../../src/survival/render';
+import { CELL, labelScale, mapCentre, mapScale, metroStations, planAt, planBox, roadCurve } from './mapGeom';
+
+export { CELL, gateAt, labelScale, mapCentre, mapScale, metroStations, planAt, planBox, planSize, stationAt } from './mapGeom';
 import { IconG } from './Icon';
 import { T, sans } from './theme';
 
-/** Pixels per grid cell on the map. */
-export const CELL = 4;
 /** The metro line's colour, the same blue as the station signs in the streets. */
 const METRO = '#3b82f6';
 const ROOF = new Set('#HCOiclyz');
@@ -21,38 +22,6 @@ const shade = (hex: string, f: number) => {
   return `#${((c(n >> 16) << 16) | (c((n >> 8) & 255) << 8) | c(n & 255)).toString(16).padStart(6, '0')}`;
 };
 
-/** A plan's size at scale 1 (every district grid is the same size). */
-const PLAN_W = () => CITY[0].grid.rows[0].length * CELL, PLAN_H = () => CITY[0].grid.rows.length * CELL;
-/** Room around each plan: road gaps beside it, its name label (and tag row) under it. */
-const GAP_X = 24, GAP_Y = 46;
-/** How much the plans are scaled to fit this run's street map into W×H (larger cities draw smaller). */
-export const mapScale = (W: number, H: number) => {
-  const { cols, rows } = CITY_SHAPE;
-  return Math.min(1.3, (W - 12) / (cols * (PLAN_W() + GAP_X)), (H - 28) / (rows * (PLAN_H() + GAP_Y)));
-};
-/** Labels shrink with the plans but stay readable. */
-export const labelScale = (W: number, H: number) => Math.max(0.78, Math.min(1, mapScale(W, H)));
-/** Size of a district plan in map pixels. */
-export const planSize = (id: number) => ({ w: CITY[id].grid.rows[0].length * CELL, h: CITY[id].grid.rows.length * CELL });
-/** Size of a district plan as drawn on a W×H map. */
-export const planBox = (id: number, W: number, H: number) => { const s = planSize(id), k = mapScale(W, H); return { w: s.w * k, h: s.h * k }; };
-/** Where a district's plan sits (top-left), centred on its map spot. */
-export const planAt = (id: number, W: number, H: number) => { const s = planBox(id, W, H), c = mapCentre(id, W, H); return { x: c.x - s.w / 2, y: c.y - s.h / 2 }; };
-/** A district's centre on the map: its square on the street map, the whole city centred (labels hang below). */
-export const mapCentre = (id: number, W: number, H: number) => {
-  const m = CITY[id].map, k = mapScale(W, H), { cols, rows } = CITY_SHAPE;
-  return { x: W / 2 + (m.x - 0.5) * cols * (PLAN_W() + GAP_X) * k, y: H / 2 - 12 + (m.y - 0.5) * rows * (PLAN_H() + GAP_Y) * k };
-};
-/** A gate's position on the map. */
-export const gateAt = (id: number, side: Side, W: number, H: number) => {
-  const o = planAt(id, W, H), c = GATE_CELL[side], k = mapScale(W, H);
-  return { x: o.x + (c.x + 0.5) * CELL * k, y: o.y + (c.y + 0.5) * CELL * k };
-};
-/** A district's metro station on the map (its centre if it has none). */
-export const stationAt = (id: number, W: number, H: number) => {
-  const s = CITY[id].grid.cells('S')[0], o = planAt(id, W, H), k = mapScale(W, H);
-  return s ? { x: o.x + (s.x + 0.5) * CELL * k, y: o.y + (s.y + 0.5) * CELL * k } : mapCentre(id, W, H);
-};
 /** The metro line through every station, in district order, drawn like a transit map: straight runs and 45° bends only. */
 export const metroPath = (W: number, H: number) => {
   const st = metroStations(W, H);
@@ -64,9 +33,7 @@ export const metroPath = (W: number, H: number) => {
     return `L${bx},${by} L${q.x},${q.y}`;
   }).join(' ');
 };
-/** Every metro station on the map, in line order. */
-export const metroStations = (W: number, H: number) => CITY.filter((c) => c.hasSubway).map((c) => stationAt(c.id, W, H));
-const sideTo = (from: number, to: number) => (Object.entries(CITY[from].gates).find(([, v]) => v === to)?.[0] as Side | undefined);
+
 
 /** One district, drawn from its rows: blocks paved, roofs with a little drop shadow, parks, water, metro and van bays. */
 const Plan = memo(function Plan({ id, here }: { id: number; here: boolean }) {
@@ -120,12 +87,8 @@ const Plan = memo(function Plan({ id, here }: { id: number; here: boolean }) {
 
 /** A curvy two-lane road from one district's gate to its neighbour's. */
 export function roadPath(a: number, b: number, W: number, H: number) {
-  const sa = sideTo(a, b), sb = sideTo(b, a);
-  if (!sa || !sb) return '';
-  const p = gateAt(a, sa, W, H), q = gateAt(b, sb, W, H);
-  const out = (s: Side, len: number) => ({ N: { x: 0, y: -len }, S: { x: 0, y: len }, E: { x: len, y: 0 }, W: { x: -len, y: 0 } })[s];
-  const L = Math.max(12, Math.hypot(q.x - p.x, q.y - p.y) * 0.45), oa = out(sa, L), ob = out(sb, L);
-  return `M${p.x},${p.y} C${p.x + oa.x},${p.y + oa.y} ${q.x + ob.x},${q.y + ob.y} ${q.x},${q.y}`;
+  const c = roadCurve(a, b, W, H);
+  return c ? `M${c.p.x},${c.p.y} C${c.c1.x},${c.c1.y} ${c.c2.x},${c.c2.y} ${c.q.x},${c.q.y}` : '';
 }
 
 /** What keeps two neighbours apart, drawn across the gap between their plans: a canal, a rail cut or an expressway,

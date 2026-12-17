@@ -107,10 +107,22 @@ export const CINE = { start: 0.2, end: 2.4, ms: 2600 };
 export const DEPLOY = { lineup: 2100, step: 380, first: 700 };
 /** The 📡 overview's flight out and back in. */
 export const OVERVIEW_MS = 800;
-/** Leaving a district (playtest feedback): pause, pull back, drift toward where you're going, fade to the map. */
-export const DEPART_MS = 2200;
+/** Leaving a district (playtest feedback): pause, pull back, drift toward where you're going, fade to the map.
+ *  Owner feedback: the whole trip at 66% of its old length (2.2 s pull-back + 3 s map). */
+export const DEPART_MS = 1450;
+/** Real time the transit map shows a trip, whatever its game minutes. */
+export const TRANSIT_MS = 1980;
+/** Arriving: the departure shot in reverse, out of the dark, in from the side you came from, onto you. */
+export const ARRIVE_MS = 1450;
 export const WAYPOINT_MS = 3000;
 const ease = (t: number) => t * t * (3 - 2 * t);
+/** Which way a trip heads: on the city map (`screenDir`) and as a cell direction on this district's isometric grid. */
+const tripDir = (from: number, to: number) => {
+  const a = CITY[from].map, b = CITY[to].map, L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  const ux = (b.x - a.x) / L, uy = (b.y - a.y) / L;
+  const cx = ux + 2 * uy, cy = 2 * uy - ux, cl = Math.hypot(cx, cy) || 1;
+  return { dir: { x: cx / cl, y: cy / cl }, screenDir: { x: ux, y: uy } };
+};
 const META_KEY = 'survive.meta', TIP_KEY = 'stc-tips-v1', INTRO_KEY = 'survive.intro', SETTINGS_KEY = 'survive.settings';
 
 /** Player settings (decision 116). Tap to move is the default; thumb sticks put a joystick under the left thumb and Act under the right. */
@@ -217,6 +229,8 @@ export class Game {
   private escortShown: unknown = null;
   /** The departure shot: from where, which way (cells per unit), the zoom it started at, and the label. */
   departFx: { t0: number; cam: Pos; cy: number; tw: number; dir: Pos; screenDir: Pos; label: string } | null = null;
+  /** The arrival shot: `dir` points from the district you left to this one, in cells. */
+  arriveFx: { t0: number; dir: Pos } | null = null;
   private departSeen: unknown = null;
   endAt = 0;
   deployAt = 0;
@@ -1256,7 +1270,7 @@ export class Game {
    */
   targetFps(now: number) {
     const s = this.s;
-    if (this.cine || this.overview || this.departFx || (s.result && now < this.endAt)) return 120;
+    if (this.cine || this.overview || this.departFx || this.arriveFx || (s.result && now < this.endAt)) return 120;
     if (!this.started || s.result) return 60;
     const still = !this.tip && (this.paused() || (!s.travel && this.speed === 0));
     return still ? 60 : 120;
@@ -1301,28 +1315,29 @@ export class Game {
     if (s.travel && s.travel !== this.departSeen) {
       this.departSeen = s.travel;
       if (this.started && !s.result) {
-        const a = CITY[s.travel.from].map, b2 = CITY[s.travel.to].map, L = Math.hypot(b2.x - a.x, b2.y - a.y) || 1;
-        const ux = (b2.x - a.x) / L, uy = (b2.y - a.y) / L;
-        // Screen direction to cell direction on the isometric grid.
-        const cx = ux + 2 * uy, cy = 2 * uy - ux, cl = Math.hypot(cx, cy) || 1;
+        const { dir, screenDir } = tripDir(s.travel.from, s.travel.to);
         const icon = ({ walk: '🚶', lift: '🚗', subway: '🚇', van: '🚚' } as const)[s.travel.mode];
         // Start from exactly what's on screen now, so the pull-back never jumps (playtest feedback).
-        this.departFx = { t0: now, cam: { ...this.view.cam }, cy: this.view.cy, tw: this.view.tw, dir: { x: cx / cl, y: cy / cl }, screenDir: { x: ux, y: uy }, label: `${icon} ${CITY[s.travel.to].icon} ${CITY[s.travel.to].name}` };
+        this.departFx = { t0: now, cam: { ...this.view.cam }, cy: this.view.cy, tw: this.view.tw, dir, screenDir, label: `${icon} ${CITY[s.travel.to].icon} ${CITY[s.travel.to].name}` };
         this.menu = null; this.mapOpen = false; this.logOpen = false;
         sfx.whoosh(1.8);
         this.emit();
       }
     }
     if (this.departFx && now - this.departFx.t0 >= DEPART_MS) { this.departFx = null; this.emit(); }
-    if (this.started && !s.result && !this.cine && !this.overview && !this.departFx) {
+    if (this.arriveFx && now - this.arriveFx.t0 >= ARRIVE_MS) { this.arriveFx = null; this.emit(); }
+    const riding = s.travel;
+    if (this.started && !s.result && !this.cine && !this.overview && !this.departFx && !this.arriveFx) {
       const overlay = this.paused();
       const mult = overlay ? 0 : s.runner.sleep ? SLEEP_FF : s.runner.idle && !s.runner.queue.length ? Math.max(IDLE_FF, SPEED_MULT[this.speed]) : SPEED_MULT[this.speed];
-      let minutes = (s.travel ? ((s.travel.arrive - s.travel.depart) / 3) * (dtMs / 1000) : (dtMs / 1000) * MIN_PER_SEC * mult) * this.timeScale;
+      let minutes = (s.travel ? (s.travel.arrive - s.travel.depart) * (dtMs / TRANSIT_MS) : (dtMs / 1000) * MIN_PER_SEC * mult) * this.timeScale;
       while (minutes > 0 && !s.result) {
         const slice = Math.min(0.25, minutes);
         tick(s, slice);
         minutes -= slice;
       }
+      // Stepped out in the new district: fly back in (the departure shot in reverse).
+      if (riding && !s.travel && !s.result) { this.arriveFx = { t0: now, dir: tripDir(riding.from, riding.to).dir }; this.menu = null; sfx.whoosh(1.2); this.emit(); }
     }
     this.camera(now, dtMs);
     this.nightCues();
@@ -1386,6 +1401,21 @@ export class Game {
       const c0 = { x: lerp(d.cam.x, mid.x, z), y: lerp(d.cam.y, mid.y, z) };
       view.cam = { x: c0.x + d.dir.x * span * 0.55 * p, y: c0.y + d.dir.y * span * 0.55 * p };
       view.cy = lerp(d.cy, (view.top + view.bottom) / 2, z);
+      return;
+    }
+    const a = this.arriveFx;
+    if (a) {
+      // The departure shot played backwards: q runs 1 → 0, from pulled back on the side you came in by to on you.
+      const q = 1 - Math.min(1, (now - a.t0) / ARRIVE_MS), g = grid(s);
+      const z = ease(Math.min(1, q / 0.45)), p = ease(Math.min(1, Math.max(0, (q - 0.3) / 0.7)));
+      const span = (g.CW + g.CH) / 2;
+      const fitTw = Math.min(b.tw, (view.w * 0.9) / span, ((view.bottom - view.top) * 0.9) / (span / 2 + 0.6)) * 0.85;
+      const mid = { x: g.CW / 2, y: g.CH / 2 };
+      const lerp = (u: number, c: number, f: number) => u + (c - u) * f;
+      view.tw = Math.exp(lerp(Math.log(b.tw), Math.log(fitTw), z));
+      const c0 = { x: lerp(b.cam.x, mid.x, z), y: lerp(b.cam.y, mid.y, z) };
+      view.cam = { x: c0.x - a.dir.x * span * 0.55 * p, y: c0.y - a.dir.y * span * 0.55 * p };
+      view.cy = lerp(b.cy, (view.top + view.bottom) / 2, z);
       return;
     }
     // 📡 overview: the whole district fits between the top of the screen and the card at the bottom.
@@ -1481,6 +1511,23 @@ export class Game {
     this.reticle(ctx, now);
     this.overviewRings(ctx, now);
     this.departCompass(ctx, now);
+    this.arriveShot(ctx, now);
+  }
+  /** The arrival shot's overlay: out of the dark, then your ring as the camera lands on you (no words). */
+  private arriveShot(ctx: CanvasRenderingContext2D, now: number) {
+    const a = this.arriveFx;
+    if (!a) return;
+    const k = Math.min(1, (now - a.t0) / ARRIVE_MS), view = this.view;
+    ctx.save();
+    const marks = Math.min(1, Math.max(0, (k - 0.25) / 0.15)) * (1 - Math.max(0, (k - 0.85) / 0.15));
+    if (marks > 0) {
+      this.signalRings(ctx, now, marks);
+      const at = tileToCell(this.s.runner.pos);
+      this.ring(ctx, toScreen(view, at.x, at.y), '#3ddc84', '', 99, now, marks);
+    }
+    const fade = Math.max(0, 1 - k / 0.3);
+    if (fade > 0) { ctx.globalAlpha = fade * 0.92; ctx.fillStyle = '#0b0816'; ctx.fillRect(0, 0, view.w, view.h); }
+    ctx.restore();
   }
   /** The departure shot's compass: which way you're heading and where, then a fade into the map. */
   private departCompass(ctx: CanvasRenderingContext2D, now: number) {
