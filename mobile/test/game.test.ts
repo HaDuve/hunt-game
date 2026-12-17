@@ -692,11 +692,14 @@ describe('district transfer (owner feedback: precise map, 66% of the time, arriv
     expect(g.arriveFx).not.toBeNull();
     const tw0 = g.view.tw, cam0 = { ...g.view.cam }, t = s.t;
     // Pulled back and off toward the district you left (in screen terms: the side its map square lies on).
-    const you = { x: s.runner.pos.x / SCALE, y: s.runner.pos.y / SCALE };
-    const off = toScreen({ ...g.view, cam: cam0 }, you.x, you.y), mid = { x: g.view.w / 2, y: (g.view.top + g.view.bottom) / 2 };
-    const back = { x: CITY[from].map.x - CITY[to].map.x, y: CITY[from].map.y - CITY[to].map.y };
-    // You sit on the far side of the screen from where the camera came in.
-    expect((off.x - mid.x) * back.x + (off.y - mid.y) * back.y).toBeLessThan(0);
+    // Pulled back and off toward the district you left, along the diagonal street grid: the plans on the city map
+    // are drawn in grid order, so its direction there is the cell direction here (owner feedback).
+    const gr = grid(s), mid = { x: gr.CW / 2, y: gr.CH / 2 };
+    const back = { x: CITY[from].map.x - CITY[to].map.x, y: CITY[from].map.y - CITY[to].map.y }, bl = Math.hypot(back.x, back.y);
+    const off = { x: cam0.x - mid.x, y: cam0.y - mid.y };
+    expect((off.x * back.x + off.y * back.y) / bl).toBeGreaterThan(gr.CW * 0.4);
+    // ...and straight along it, not sideways.
+    expect(Math.abs(off.x * back.y - off.y * back.x) / bl).toBeLessThan(1);
     // Smooth all the way in, clock held.
     let prev = { ...g.view.cam, tw: g.view.tw }, jump = 0;
     let held = t;
@@ -714,6 +717,22 @@ describe('district transfer (owner feedback: precise map, 66% of the time, arriv
     expect(Math.hypot(g.view.cam.x - cell.x - 0.5, g.view.cam.y - cell.y - 0.5)).toBeLessThan(1.5);
     clk.advance(500, g);
     expect(s.t).toBeGreaterThan(t);
+  });
+
+  it('the departure drifts out along the diagonal street grid toward the side you leave by', () => {
+    settle();
+    const s = g.s, from = s.d, to = board();
+    void to;
+    clk.advance(1000 / 60, g); // the shot starts the frame after you set off
+    expect(g.departFx).not.toBeNull();
+    let cam = { ...g.view.cam };
+    while (g.departFx) { cam = { ...g.view.cam }; clk.advance(1000 / 60, g); }
+    // The last frame of the shot: compare where the camera ended up with the district's middle.
+    const tr = s.travel!, gr = grid(s), mid = { x: gr.CW / 2, y: gr.CH / 2 };
+    const way = { x: CITY[tr.to].map.x - CITY[from].map.x, y: CITY[tr.to].map.y - CITY[from].map.y }, wl = Math.hypot(way.x, way.y);
+    const off = { x: cam.x - mid.x, y: cam.y - mid.y };
+    expect((off.x * way.x + off.y * way.y) / wl).toBeGreaterThan(gr.CW * 0.4);
+    expect(Math.abs(off.x * way.y - off.y * way.x) / wl).toBeLessThan(1);
   });
 
   it('the map route runs from exactly where you set off to exactly where you step out, on foot, by metro or by van', () => {
