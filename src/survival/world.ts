@@ -71,7 +71,7 @@ export const dist = (a: Pos, b: Pos) => Math.hypot(a.x - b.x, a.y - b.y);
 export const VIEW = 40;
 
 /** Eight directions with their step cost (×10): straight 10, diagonal 14 (≈ 10√2). */
-const DIRS8 = [
+export const DIRS8 = [
   { x: 0, y: -1, c: 10 }, { x: 1, y: 0, c: 10 }, { x: 0, y: 1, c: 10 }, { x: -1, y: 0, c: 10 },
   { x: 1, y: -1, c: 14 }, { x: 1, y: 1, c: 14 }, { x: -1, y: 1, c: 14 }, { x: -1, y: -1, c: 14 },
 ];

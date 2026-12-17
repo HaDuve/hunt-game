@@ -4,7 +4,7 @@ import { Appearance, HOODS, PerkKey, RunSetup, Trait, hunterName, personName, ra
 import { lampAt } from './props';
 import { STARTER, buildCity } from './city';
 import { CITY, District, EDGE, Side, gateArrival, gateAt, gateDepth, gateStreet } from './city';
-import { Cell, Grid, INDOOR, Pos, SCALE, SOLID, VIEW, cellOf, centre, dist, doorFacing, eq, roomDoorCell, stepLength } from './world';
+import { Cell, DIRS8, Grid, INDOOR, Pos, SCALE, SOLID, VIEW, cellOf, centre, dist, doorFacing, eq, roomDoorCell, stepLength } from './world';
 
 // ---------- tuning ----------
 export const START = 8 * 60; // day 1, 08:00
@@ -307,6 +307,10 @@ export type Runner = Mover & {
   oocWhat?: string;
   /** When each need hit zero, or null while it's above zero. */
   emptySince: Record<Need, number | null>;
+  /** Direct movement (owner, Dec 2026): the way the stick or keys push, in tiles (length 0..1 is how hard), or null. */
+  drive?: Pos | null;
+  /** How far off the pushed line the last steps put you, across it (tiles): keeps an angle true on the 8-way grid. */
+  driveOff?: number;
 };
 export type Travel = { mode: TravelMode; from: number; to: number; depart: number; arrive: number; at: Pos };
 /** The run's case file: what happened, for the outro debrief. */
@@ -727,10 +731,86 @@ export function queue(s: SimState, a: Action) {
   if (r.hiding) { r.hiding = false; toast(s, 'You climb out of the dumpster.'); }
   if (r.idle) r.idle = null;
   // A stray tap doesn't throw the plan away (decision 138): it waits on your GPS.
-  if (s.escort) { s.goal = { ...s.escort, d: s.d }; s.escort = null; toast(s, `📍 ${goalIcon(s.goal)} on your GPS.`); }
+  pauseEscort(s);
   r.queue = [a];
   r.current = null;
   r.path = [];
+}
+/** A stray tap or push doesn't throw the plan away (decision 138): the walk you were on waits on your GPS. */
+function pauseEscort(s: SimState) {
+  if (s.escort) { s.goal = { ...s.escort, d: s.d }; s.escort = null; toast(s, `📍 ${goalIcon(s.goal)} on your GPS.`); }
+}
+/** Direct movement (owner, Dec 2026). `slowest`: walking pace at the lightest push; `full`: push for full pace; `slide`:
+ *  how far off your push (cosine) you still slide along a wall; `hop`: below this a fence ahead is hopped, not slid along. */
+export const DRIVE = { slowest: 0.45, full: 0.7, slide: 0.3, hop: 0.6 };
+/** Walk the way `v` points (tiles; its length 0..1 is how hard you push) until called with null. No waypoint, no path:
+ *  every small step is chosen as you go. A fresh push takes over like a tap: you get up, a walk you tapped is dropped, a
+ *  walk to your GPS goal waits on the GPS. A tap or Act while you push still wins; you carry on once it's done. */
+export function drive(s: SimState, v: Pos | null) {
+  const r = s.runner, m = v ? Math.hypot(v.x, v.y) : 0;
+  if (!v || m < 1e-3 || inputLocked(s) || s.result) { r.drive = null; return; }
+  const u = { x: v.x / m, y: v.y / m }, k = Math.min(1, m);
+  if (!r.drive) {
+    const a = r.queue[0];
+    // Halfway over a fence: land first.
+    if (!(a?.kind === 'spot' && a.verb === 'hop')) {
+      if (r.sleep) wake(s, 'You got up.');
+      if (r.hiding) { r.hiding = false; toast(s, 'You climb out of the dumpster.'); }
+      if (r.idle) r.idle = null;
+      pauseEscort(s);
+      r.queue = []; r.current = null;
+      // A step already under way finishes (no snap back); the rest of a tapped walk is dropped.
+      r.path = r.path.slice(0, 1);
+    }
+    r.driveOff = 0;
+  } else {
+    const o = Math.hypot(r.drive.x, r.drive.y);
+    if ((r.drive.x * u.x + r.drive.y * u.y) / o < 0.995) r.driveOff = 0;
+  }
+  r.drive = { x: u.x * k, y: u.y * k };
+}
+/** The next small step for a push along unit `u`, or null when nothing gives (a fence ahead gets hopped instead). Of the
+ *  two grid directions either side of `u`, the one that keeps you closest to the pushed line; if a wall blocks both, the
+ *  open direction nearest to `u` (sliding along it). */
+function driveStep(s: SimState, u: Pos): Pos | null {
+  const r = s.runner, g = grid(s), off = r.driveOff ?? 0;
+  const opts = DIRS8.map((d) => ({ d, cos: (d.x * u.x + d.y * u.y) / Math.hypot(d.x, d.y), open: g.canStep(r.pos, { x: r.pos.x + d.x, y: r.pos.y + d.y }) }))
+    .sort((a, b) => b.cos - a.cos);
+  const cross = (d: Pos) => u.x * d.y - u.y * d.x;
+  const near = opts.slice(0, 2).filter((o) => o.open);
+  if (near.length) {
+    const o = near.reduce((a, b) => (Math.abs(off + cross(b.d)) < Math.abs(off + cross(a.d)) ? b : a));
+    r.driveOff = Math.max(-1, Math.min(1, off + cross(o.d)));
+    return { x: r.pos.x + o.d.x, y: r.pos.y + o.d.y };
+  }
+  const slide = opts.find((o) => o.open && o.cos >= DRIVE.slide);
+  if (!slide || slide.cos < DRIVE.hop) {
+    // Run into a fence and you hop it (owner, Dec 2026).
+    for (const reach of [1, 2]) {
+      const ahead = { x: Math.round(r.pos.x + u.x * reach), y: Math.round(r.pos.y + u.y * reach) };
+      if (g.cellAt(ahead) !== 'f') continue;
+      const hop = fenceHop(s, cellOf(ahead));
+      if (hop && dist(hop.at, r.pos) <= 3) { r.queue = [{ kind: 'spot', ...hop }]; r.path = []; return null; }
+    }
+  }
+  r.driveOff = 0;
+  return slide ? { x: r.pos.x + slide.d.x, y: r.pos.y + slide.d.y } : null;
+}
+function runDrive(s: SimState, dt: number) {
+  const r = s.runner, d = r.drive!, m = Math.hypot(d.x, d.y), u = { x: d.x / m, y: d.y / m };
+  const gait = DRIVE.slowest + (1 - DRIVE.slowest) * Math.min(1, m / DRIVE.full);
+  r.progress += SPEED.runner * runnerSlow(s) * feet(s) * gait * dt;
+  for (let i = 0; i < 8; i++) {
+    if (!r.path.length) {
+      const n = driveStep(s, u);
+      if (!n) { r.progress = 0; return; }
+      r.path = [n];
+    }
+    const L = stepLength(r.pos, r.path[0]);
+    if (r.progress < L) return;
+    r.progress -= L;
+    r.pos = r.path.shift()!;
+  }
 }
 export function cancel(s: SimState, i: number) {
   const r = s.runner;
@@ -781,7 +861,8 @@ function runGoal(s: SimState) {
   if (e.d !== s.d || s.travel) { s.goal = null; return; }
   if (inChase(s)) { loseGoal(s, 'spotted'); return; }
   if (e.npc !== null && dist(s.npcs[e.npc].pos, r.pos) > GOAL_LEASH) { loseGoal(s, 'far'); return; }
-  const free = !r.current && !r.sleep && !r.hiding && !r.idle && (!r.queue.length || r.queue[0].kind === 'walk');
+  // While you push the stick you're steering yourself: let go near it and you walk on together.
+  const free = !r.drive && !r.current && !r.sleep && !r.hiding && !r.idle && (!r.queue.length || r.queue[0].kind === 'walk');
   // There, or tapped it again: walk on together.
   const toIt = r.queue[0]?.kind === 'walk' && dist(r.queue[0].to, e.at) <= GOAL_REACH;
   if (free && (toIt || dist(r.pos, e.at) <= GOAL_REACH)) {
@@ -1591,7 +1672,12 @@ function runRunner(s: SimState, dt: number) {
     return;
   }
   const a = r.queue[0];
-  if (!a) return;
+  if (!a) {
+    if (r.drive) runDrive(s, dt);
+    // Let go mid-step: finish that one small step, then stand.
+    else if (r.path.length === 1) step(r, SPEED.runner * runnerSlow(s) * feet(s), dt);
+    return;
+  }
   const tp = targetPos(s, a);
   const near = a.kind === 'spot' && ['park', 'fence', 'cafe', 'shop', 'cafeIn', 'laundry', 'library', 'shelter'].includes(a.spot) ? 1.5 : REACH;
   const close = a.kind === 'walk' ? eq(r.pos, g.nearestWalkable(tp)) : dist(r.pos, tp) <= near;
