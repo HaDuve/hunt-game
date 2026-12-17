@@ -62,7 +62,7 @@ export const TIPS: Record<string, Tip> = {
   subway: { icon: '🚇', title: 'Subway', text: 'Jump the barrier for a fast ride. Once you are wanted, the transit logs can give you away.' },
   van: { icon: '🚚', title: 'Delivery van', text: 'Hide between the parcels and get off wherever it stops.' },
   rumour: { icon: '📶', title: 'Shard signal', text: 'One of your key shards is broadcasting from somewhere in here. Sweep the area on foot until you find the dead drop.' },
-  ping: { icon: '📡', title: "You've been pinged", text: `Every ${PING.every / 60}h, sooner when you're wanted, the corp traces your signal and the nearest two hunters come to search. Get clear, or get under a roof where the trace is vaguer.` },
+  ping: { icon: '📡', title: "You've been pinged", text: `Every ${PING.every / 60}h, sooner when you're wanted, the corp traces your signal and the nearest two hunters come to search. Get clear, or get under a roof where the trace is vaguer. Don't be the only one around: a lone figure in the pinged area, or anyone on empty night streets, draws them straight over.` },
   pingSleep: { icon: '😴', title: 'Pinged in your sleep', text: 'The trace found you lying still, and hunters are already on their way. Sleeping right after a ping is a gamble: wake up and move, or sleep behind a roof and a door.' },
   known: { icon: '👁', title: 'They know your outfit', text: 'A hunter got a good look at you, or someone described you. Every hunter now picks those clothes out from much farther away. Change clothes and the description is worthless.' },
   joker: { icon: '🃏', title: 'Jokers', text: 'One-shot tricks from your old crew. Play one when it counts: a new one comes with every shard you recover.' },

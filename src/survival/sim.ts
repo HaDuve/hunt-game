@@ -42,8 +42,8 @@ export const DISGUISED_RANGE = 13; // hunters only notice a disguised runner thi
 export const OUTFIT = { known: 1.15 };
 export const MEMORY = 240; // game minutes an NPC remembers you
 export const CLUES = 3;
-/** Radius of the rumoured area drawn around each clue. */
-export const CLUE_HINT = 24;
+/** Radius of the rumoured area drawn around each clue (doubled from 24: playtest feedback). */
+export const CLUE_HINT = 48;
 /** Hunters patrolling each district at the start (Old Town, where you start, gets one more). */
 export const HUNTERS_PER_DISTRICT = 2;
 /** Suspicion per game minute a hunter gains when it sees you: base + close·(1 − d/range). Disguised players fill far slower. */
@@ -125,6 +125,13 @@ export const TALK_RANGE = 14;
 /** Game minutes someone stays cold after you used up their patience. */
 export const SNUB_MINUTES = 120;
 /** Pings: every 4h (30 min sooner per wanted ★) hunters learn roughly where you are. You're warned 15 min before. */
+/** After a ping, a lone figure inside the pinged area is the obvious suspect (playtest feedback): for `window` minutes a hunter
+ *  who sees you there with nobody else around walks over to check you out, is at least half sure at once, and grows sure
+ *  `gain`× as fast. A crowd (any local in the area in its sight) hides you. */
+export const LONE = { window: 30, gain: 2.5, floor: 50, check: 30, nightWindow: 45, nightCrowd: 2 };
+/** Empty streets at night (playtest feedback): hunters grow sure of anyone they see up to this much faster at full dark;
+ *  near a fresh ping it takes two locals in sight, not one, to hide you, and the ping stays fresh for `LONE.nightWindow` min. */
+export const NIGHT_SUSPICION = 0.4;
 export const PING = { every: 240, perStar: 15, warn: 30, radius: 14, search: 30, shrinkPerStar: 0.2, minRadius: 8, hunters: 2, coveredMul: 2, shown: 60 };
 /** One-time skills. You start with one random joker (plus a safehouse with the Safehouse key perk), and draft one of three after each clue; hold at most three. */
 export type Joker = 'reveal' | 'decoy' | 'blackout' | 'smoke' | 'scan' | 'safehouse';
@@ -284,7 +291,7 @@ export type SimState = {
   /** The conversation you're in: that person stands still until you walk off, go quiet, or wear out their patience. */
   talk: null | { npc: number; patience: number; last: number };
   /** Next ping time, whether you've been warned, the last ping's circle and a decoy for the next one. */
-  ping: { next: number; warned: boolean; last: { d: number; at: Pos; r: number; t: number } | null; decoy: { d: number; at: Pos } | null };
+  ping: { next: number; warned: boolean; last: { d: number; at: Pos; r: number; t: number; lone?: boolean } | null; decoy: { d: number; at: Pos } | null };
   jokers: Joker[];
   /** Burner phone: when each kind of joker is ready again (jokers aren't used up). */
   jokerReady: Partial<Record<Joker, number>>;
@@ -1581,6 +1588,15 @@ function newLook(s: SimState, look: Look) {
 export const noticeRange = (s: SimState) => dark(s) * (s.escort && s.escort.npc !== null ? ESCORT_NOTICE : 1) *
   (outOfCharacter(s) ? VIEW : DISGUISED_RANGE * (outfitKnown(s) ? OUTFIT.known : 1) * (1 + DAILY_SHARPEN * (dayOf(s.t) - 1)) * (1 + EMPTY_NOTICE * emptyCount(s))) * (1 + WANTED_BOOST.sight * s.wanted);
 
+/** Shortly after a ping, are you the only person this hunter can see inside the pinged area? */
+export function aloneInPing(s: SimState, h: Hunter): boolean {
+  const p = s.ping.last, r = s.runner;
+  const night = nightK(s.t) > 0.5;
+  if (!p || p.d !== s.d || s.t - p.t > (night ? LONE.nightWindow : LONE.window) || dist(r.pos, p.at) > p.r) return false;
+  const g = grid(s);
+  const others = s.npcs.filter((n) => n && !npcInBed(s, n) && dist(n.pos, p.at) <= p.r && dist(n.pos, h.pos) <= VIEW && g.lineOfSight(h.pos, n.pos)).length;
+  return others < (night ? LONE.nightCrowd : 1);
+}
 function runHunters(s: SimState, dt: number) {
   const r = s.runner, g = grid(s), patrol = district(s).patrol;
   for (const h of huntersHere(s)) {
@@ -1591,9 +1607,23 @@ function runHunters(s: SimState, dt: number) {
     // At night the dark hides you: notice range follows how lit you are (a beam on you counts as full light).
     const lit = nightK(s.t) > 0 ? (inBeam(s, h, r.pos) ? 1 : lightAt(s, r.pos)) : 1;
     const range = noticeRange(s) * eye * (tr.includes('eagle') && !outOfCharacter(s) ? 1.33 : 1) * lightRange(lit);
+    const lone = sees && s.t >= h.blindUntil && h.mode !== 'chase' && aloneInPing(s, h);
+    if (lone) {
+      const p = s.ping.last!;
+      h.suspicion = Math.max(h.suspicion, LONE.floor);
+      if (h.mode === 'patrol' || !h.lead?.startsWith('a lone')) {
+        h.mode = 'investigate'; h.lead = 'a lone figure in the pinged area'; h.repathAt = 0; h.giveUpAt = s.t + LONE.check;
+      }
+      h.target = { ...r.pos };
+      if (!p.lone) {
+        p.lone = true;
+        toast(s, nightK(s.t) > 0.5 ? '👀 Empty streets and a fresh ping: a hunter is coming to check on you.' : '👀 You are the only one in the pinged area. A hunter is coming to check on you.', h.pos, { kind: 'hunter', id: h.id }, 'Just you, huh?');
+        note(s, 'tracked', 'Alone in the pinged area: a hunter came to check');
+      }
+    }
     if (sees && d <= range && s.t >= h.blindUntil) {
       const k = outOfCharacter(s) ? SUSPICION.ooc : SUSPICION.disguised;
-      h.suspicion = Math.min(100, h.suspicion + (k.base + k.close * (1 - d / range)) * dt);
+      h.suspicion = Math.min(100, h.suspicion + (k.base + k.close * (1 - d / range)) * dt * (lone ? LONE.gain : 1) * (1 + NIGHT_SUSPICION * nightK(s.t)));
       if (r.sleep && d < 25) wake(s, '⚠️ A hunter woke you up!');
     } else h.suspicion = Math.max(0, h.suspicion - SUSPICION.decay * dt);
 

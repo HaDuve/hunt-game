@@ -1,6 +1,6 @@
 import { debrief } from './story';
 import { describe, expect, it } from 'vitest';
-import { scheduleTarget, PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT } from './sim';
+import { scheduleTarget, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT } from './sim';
 import { VIEW, centre, dist } from './world';
 import { CITY, GATE_CELL } from './city';
 const spots = (t: Parameters<typeof CITY[0]['grid']['spots']>[0]) => CITY[0].grid.spots(t);
@@ -759,3 +759,49 @@ describe('idle actions and café staff (playtest feedback)', () => {
   });
 });
 
+
+describe('pings: a lone figure is the obvious suspect (playtest feedback)', () => {
+  const setup = (hourOfDay: number, crowd: number) => {
+    const s = newSim(21), g = grid(s);
+    s.t = START - 8 * 60 + hourOfDay * 60;
+    const others = s.hunters.filter((h) => h.district === s.d);
+    const h = others[0];
+    s.hunters = [h];
+    // A hunter in plain sight 7 tiles away, nobody else around unless asked.
+    const r = s.runner;
+    const spot = g.FLOOR.find((p) => dist(p, r.pos) > 6 && dist(p, r.pos) < 8 && g.lineOfSight(p, r.pos))!;
+    h.pos = { ...spot }; h.path = []; h.mode = 'patrol'; h.target = null; h.suspicion = 0; h.blindUntil = 0; h.lead = null;
+    s.npcs.forEach((n, i) => { if (!n) return; n.path = []; n.pos = i < crowd ? { ...g.nearestWalkable({ x: r.pos.x, y: r.pos.y + 1 + i }) } : { x: 1e4, y: 1e4 }; });
+    s.ping.last = { d: s.d, at: { ...r.pos }, r: PING.radius, t: s.t - 5 };
+    s.ping.next = s.t + 999;
+    return { s, h };
+  };
+  it('the rumoured shard area is twice as wide as before', () => {
+    expect(CLUE_HINT).toBe(48);
+    expect(newSim(3).clues.every((c) => c.r === 48 && dist(c.at, c.hint) <= c.r)).toBe(true);
+  });
+  it('alone in the pinged area by day: the hunter walks over, half sure at once', () => {
+    const { s, h } = setup(12, 0);
+    expect(aloneInPing(s, h)).toBe(true);
+    tick(s, 0.25);
+    expect(h.mode).toBe('investigate');
+    expect(h.lead).toContain('lone');
+    expect(h.suspicion).toBeGreaterThanOrEqual(LONE.floor);
+    expect(s.toasts.some((t) => t.text?.includes('only one in the pinged area'))).toBe(true);
+  });
+  it('a local in sight hides you by day, but not at night; and it wears off after the window', () => {
+    const day = setup(12, 1);
+    expect(aloneInPing(day.s, day.h)).toBe(false);
+    const night = setup(23, 1);
+    expect(aloneInPing(night.s, night.h)).toBe(true);
+    expect(aloneInPing(setup(23, 2).s, setup(23, 2).h)).toBe(false);
+    const late = setup(12, 0);
+    late.s.ping.last!.t = late.s.t - LONE.window - 1;
+    expect(aloneInPing(late.s, late.h)).toBe(false);
+  });
+  it('at night hunters grow sure of anyone faster', () => {
+    const grow = (hr: number) => { const { s, h } = setup(hr, 3); s.ping.last = null; h.pos = { ...g2(s) }; tick(s, 0.25); return h.suspicion; };
+    const g2 = (s: ReturnType<typeof newSim>) => grid(s).FLOOR.find((p) => dist(p, s.runner.pos) > 2 && dist(p, s.runner.pos) < 4 && grid(s).lineOfSight(p, s.runner.pos))!;
+    expect(grow(23)).toBeGreaterThan(grow(12));
+  });
+});
