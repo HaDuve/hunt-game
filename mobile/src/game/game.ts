@@ -112,9 +112,11 @@ const META_KEY = 'survive.meta', TIP_KEY = 'stc-tips-v1', INTRO_KEY = 'survive.i
 
 /** Player settings (decision 116). Tap to move is the default; thumb sticks put a joystick under the left thumb and Act under the right. */
 export type Controls = 'tap' | 'thumbs';
-export type Settings = { controls: Controls };
+/** `gfx`: the world in 3D on iOS and Android (decision 124), off until it is proven on real devices. The browser has its own switch. */
+export type Gfx = '2d' | '3d';
+export type Settings = { controls: Controls; gfx: Gfx };
 const parseSettings = (raw: string | null): Settings => {
-  try { const o = JSON.parse(raw ?? '{}') as Partial<Settings>; return { controls: o.controls === 'thumbs' ? 'thumbs' : 'tap' }; } catch { return { controls: 'tap' }; }
+  try { const o = JSON.parse(raw ?? '{}') as Partial<Settings>; return { controls: o.controls === 'thumbs' ? 'thumbs' : 'tap', gfx: o.gfx === '3d' ? '3d' : '2d' }; } catch { return { controls: 'tap', gfx: '2d' }; }
 };
 /** One frame of controller or keyboard input: stick in screen directions (x right, y down, -1..1) and the buttons held. */
 export type PadBtn = 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'start' | 'select' | 'up' | 'down' | 'left' | 'right';
@@ -481,6 +483,15 @@ export class Game {
   // ---------- settings ----------
   openSettings() { sfx.sfx('tap'); this.settingsOpen = true; this.menu = null; this.emit(); }
   closeSettings() { if (!this.settingsOpen) return; sfx.sfx('close'); this.settingsOpen = false; this.emit(); }
+  /** What the 3D world reports about itself, shown under the Graphics setting: frame rate, or why it fell back to 2D. */
+  gfxNote = '';
+  setGfx(v: Gfx) {
+    if (this.settings.gfx === v) return;
+    this.settings = { ...this.settings, gfx: v }; this.gfxNote = '';
+    this.store.set(SETTINGS_KEY, JSON.stringify(this.settings));
+    sfx.tick(0.8); this.emit();
+  }
+  setGfxNote(t: string) { if (this.gfxNote !== t) { this.gfxNote = t; this.emit(); } }
   setControls(c: Controls) {
     if (this.settings.controls === c) return;
     this.settings = { ...this.settings, controls: c };

@@ -544,7 +544,7 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
     expect(g.settings.controls).toBe('tap');
     deployed(); clk.advance(3000, g);
     g.setControls('thumbs');
-    expect(JSON.parse(store.m.get('survive.settings')!)).toEqual({ controls: 'thumbs' });
+    expect(JSON.parse(store.m.get('survive.settings')!)).toEqual({ controls: 'thumbs', gfx: '2d' });
     expect(new Game(store, clk).settings.controls).toBe('thumbs');
     g.openSettings();
     const t0 = g.s.t; clk.advance(1000, g);

@@ -1082,7 +1082,7 @@ const GM = 220;
 export type Layer = { width: number; height: number; getContext(kind: '2d'): CanvasRenderingContext2D | null };
 let makeLayer: () => Layer = () => document.createElement('canvas');
 /** Swap how offscreen layers are made (the React Native port draws them with Skia). */
-export function setLayerFactory(f: () => Layer) { makeLayer = f; gcache = null; bcache.clear(); }
+export function setLayerFactory(f: () => Layer) { makeLayer = f; gcache = null; bcache.clear(); atlas = null; scene3 = null; }
 let gcache: { c: Layer; key: string; base: string; tw: number; w: number; cam: Pos; cy: number } | null = null;
 function drawGround(ctx: CanvasRenderingContext2D, v: View, d: District) {
   const dpr = ctx.getTransform().a || 1;
@@ -1690,19 +1690,19 @@ export const deadDropFrame = (ctx: CanvasRenderingContext2D, x: number, y: numbe
 let R3: Renderer3D | null = null;
 /** Switch the world drawing to the Three.js renderer (or back to 2D with `null`). Overlays stay on the 2D canvas. */
 const wallN = new Map<number, number>();
-export function set3D(r: Renderer3D | null) { R3 = r; gcache = null; wallF.clear(); wallN.clear(); }
+export function set3D(r: Renderer3D | null) { R3 = r; gcache = null; atlas = null; scene3 = null; wallF.clear(); wallN.clear(); }
 /** A person to draw this frame: the original 2D figure, placed in the 3D world as a sprite. */
 type Fig = { x: number; y: number; look: Look; a: Anim; seed: number; o: NonNullable<Parameters<typeof figure>[6]> };
-let atlas: HTMLCanvasElement | null = null;
+let atlas: Layer | null = null;
 /** Draw every visible person with the 2D `figure` into one sheet; the 3D renderer shows each cell as a lit, camera-facing sprite. */
 function atlas3(v: View, all: Fig[]) {
   const figs = all.filter((f) => { const p = toScreen(v, f.x, f.y); return p.x > -v.tw && p.x < v.w + v.tw && p.y > -v.tw && p.y < v.h + v.tw; })
     .sort((p, q) => p.x + p.y - (q.x + q.y)).slice(-60);
-  const dpr = Math.min(2, window.devicePixelRatio || 1), tw = v.tw * dpr, cw = Math.ceil(tw * 0.8), ch = Math.ceil(tw * 0.55);
+  const dpr = R3!.dpr(), tw = v.tw * dpr, cw = Math.ceil(tw * 0.8), ch = Math.ceil(tw * 0.55);
   const cols = 6, rows = Math.max(2, Math.ceil(figs.length / cols / 2) * 2);
-  atlas ??= document.createElement('canvas');
+  atlas ??= makeLayer();
   if (atlas.width !== cols * cw || atlas.height !== rows * ch) { atlas.width = cols * cw; atlas.height = rows * ch; }
-  const c = atlas.getContext('2d', { willReadFrequently: true })!;
+  const c = (atlas as HTMLCanvasElement).getContext('2d', { willReadFrequently: true })!;
   c.clearRect(0, 0, atlas.width, atlas.height);
   figs.forEach((f, i) => figure(c, { tw } as View, { x: ((i % cols) + 0.5) * cw, y: (Math.floor(i / cols) + 0.9) * ch }, f.look, f.a, f.seed, f.o));
   return { canvas: atlas, cols, rows, at: figs.map((f) => ({ x: f.x, y: f.y })) };
@@ -1728,7 +1728,7 @@ function scene3D(d: District): Scene3D {
   if (scene3?.key === key) return scene3;
   const g = d.grid, rows = g.rows, th0 = THEMES[d.kind], CW = g.CW, CH = g.CH;
   // Ground: the 2D ground painter, un-projected so it lands top-down in a texture.
-  const R = 64, c = document.createElement('canvas');
+  const R = R3?.groundRes ?? 64, c = makeLayer();
   c.width = CW * R; c.height = CH * R;
   const gx = c.getContext('2d')!, fv: View = { w: 0, h: 0, tw: 64, cam: { x: 0, y: 0 }, cy: 0, top: 0, bottom: 0 };
   gx.setTransform(R / 64, -R / 64, (2 * R) / 64, (2 * R) / 64, 0, 0);
