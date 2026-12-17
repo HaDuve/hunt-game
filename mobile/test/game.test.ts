@@ -472,6 +472,80 @@ describe('jokers', () => {
   });
 });
 
+describe('sleep and transport lock (owner, Dec 2026): nothing you press ends them early', () => {
+  type B = import('../src/game/game').PadBtn;
+  /** Into the safehouse the perk gives you, the way a player gets there. */
+  const inSafehouse = () => {
+    g.meta.loadout = ['safehouse', 'burner'];
+    deployed();
+    clk.advance(CINE.ms + 300, g);
+    g.skipTips(); g.tip = null;
+    g.s.hunters = [];
+    g.s.runner.needs.energy = 30;
+    g.openJokers(); g.selectJoker('hand', 0); g.confirmJoker();
+    clk.advance(50, g); g.endOverview();
+    for (let i = 0; i < 2000 && !g.s.stay; i++) clk.advance(100, g);
+    if (g.overview) { g.endOverview(); clk.advance(1500, g); }
+    g.tip = null;
+    expect(g.s.stay).not.toBeNull();
+    expect(g.s.runner.sleep?.quality).toBe('couch');
+  };
+  /** Every way to give an order: taps, the stop button, Act, a stick, the joker button, a controller. */
+  const tryEverything = () => {
+    const me = g.s.runner.pos;
+    g.tap(g.view.w / 2, (g.view.top + g.view.bottom) / 2); g.tap(g.view.w / 2, (g.view.top + g.view.bottom) / 2);
+    g.tap(20, g.view.top + 40); clk.advance(100, g); g.tap(20, g.view.top + 40);
+    g.stop();
+    g.act();
+    g.steer(1, 0); clk.advance(300, g); g.steer(0, 0);
+    g.openJokers();
+    const pad = { x: 0, y: 0, down: new Set<B>(), name: 'Xbox Wireless Controller' };
+    g.padSource = () => pad;
+    for (const b of ['a', 'b', 'x'] as B[]) { pad.down = new Set([b]); clk.advance(20, g); pad.down = new Set(); clk.advance(20, g); }
+    pad.x = 1; clk.advance(300, g); pad.x = 0; clk.advance(20, g);
+    g.padSource = null;
+    return me;
+  };
+
+  it('at a safehouse: no tap, stop, Act, stick, joker or controller gets you up before morning', () => {
+    inSafehouse();
+    const stay = g.s.stay;
+    expect(g.doing().stoppable).toBe(false);
+    tryEverything();
+    expect(g.s.stay).toBe(stay);
+    expect(g.s.runner.sleep?.quality).toBe('couch');
+    expect(g.s.runner.queue).toEqual([]);
+    expect(g.jOpen).toBe(false);
+    expect(g.curMenu()).toBeNull();
+    // Morning comes on its own, with the full reset.
+    for (let i = 0; i < 4000 && g.s.runner.sleep; i++) { clk.advance(100, g); g.tip = null; if (g.overview) g.endOverview(); }
+    expect(g.s.runner.sleep).toBeNull();
+    expect(g.s.log.some((l) => l.kind === 'couch')).toBe(true);
+  });
+
+  it('a menu left open from before can’t wake you either', () => {
+    inSafehouse();
+    const n = g.s.npcs.find(Boolean)!;
+    g.npcMenu(n.id);
+    expect(g.curMenu()).toBeNull();
+    expect(g.s.runner.sleep?.quality).toBe('couch');
+  });
+
+  it('on a ride: no tap, stop, Act, stick, joker or controller stops the trip', () => {
+    deployed(); g.s.hunters = []; clk.advance(3000, g); if (g.tip) g.dismissTip(); clk.advance(500, g);
+    const s = g.s, to = CITY.find((c) => c.id !== s.d && c.hasSubway)!.id;
+    queue(s, { kind: 'spot', at: { ...s.runner.pos }, spot: 'subway', verb: 'go', dest: to });
+    for (let i = 0; i < 200 && !s.travel; i++) { if (g.tip) g.dismissTip(); clk.advance(1000 / 60, g); }
+    const tr = s.travel;
+    expect(tr).not.toBeNull();
+    expect(g.doing().stoppable).toBe(false);
+    tryEverything();
+    if (s.travel) expect(s.travel).toBe(tr);
+    while (s.travel) clk.advance(1000 / 60, g);
+    expect(s.d).toBe(to);
+  });
+});
+
 describe('android back button', () => {
   it('closes the top overlay first, then pauses, then lets the system have it', () => {
     deployed();

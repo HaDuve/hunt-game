@@ -715,10 +715,13 @@ export function mood(s: SimState, n: Npc): Mood {
 }
 
 // ---------- runner actions ----------
+/** A ride to another district, or a night behind a door (a couch, a safehouse), runs to its end: no order, stop or
+ *  joker cuts it short (owner, Dec 2026). The walk there, a shelter bed and sleeping rough stay yours to break off. */
+export const inputLocked = (s: SimState) => !!s.travel || (!!s.stay && !!s.runner.sleep);
 /** Do an action now: it replaces whatever you were doing (no queue). */
 export function queue(s: SimState, a: Action) {
   const r = s.runner;
-  if (s.travel || s.result) return;
+  if (inputLocked(s) || s.result) return;
   if (r.sleep) wake(s, 'You got up.');
   if (r.hiding) { r.hiding = false; toast(s, 'You climb out of the dumpster.'); }
   if (r.idle) r.idle = null;
@@ -730,6 +733,7 @@ export function queue(s: SimState, a: Action) {
 }
 export function cancel(s: SimState, i: number) {
   const r = s.runner;
+  if (inputLocked(s)) return;
   if (i === 0) { r.current = null; r.path = []; if (r.sleep) wake(s, 'You got up.'); if (r.hiding) { r.hiding = false; toast(s, 'You climb out of the dumpster.'); } if (r.idle) r.idle = null; }
   r.queue.splice(i, 1);
 }
@@ -2174,7 +2178,7 @@ export function pickJoker(s: SimState, j: Joker) {
 export const jokerWait = (s: SimState, j: Joker) => Math.max(0, Math.ceil((s.jokerReady?.[j] ?? 0) - s.t));
 export function useJoker(s: SimState, i: number) {
   const j = s.jokers[i];
-  if (!j || s.travel || s.result || jokerWait(s, j) > 0) return;
+  if (!j || inputLocked(s) || s.result || jokerWait(s, j) > 0) return;
   const r = s.runner;
   note(s, 'joker', `Played ${JOKER_INFO[j].icon} ${JOKER_INFO[j].name}`);
   if (j === 'reveal') {
