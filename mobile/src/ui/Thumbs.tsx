@@ -2,18 +2,26 @@
 // down in the lower left) and an Act button under the right thumb that names what it will act on. Taps elsewhere on the
 // map still work as usual. The zone and the button sit at a fixed place (QA notes: they used to ride up and down with the
 // dock): in the clear row the dock keeps above its tool row, or in the screen margins beside the dock on wide screens.
+// An action menu (QA notes) takes over the right-thumb area itself: every choice in a grid that fits where the right thumb
+// reaches, always the same size, so nothing moves when a menu opens or closes.
 import { useRef, useState } from 'react';
 import { GestureResponderEvent, Pressable, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useGame, useGameObj } from './useGame';
-import { C, font, grad } from './theme';
-import { fadeIn } from './anim';
+import { C, T, font, grad } from './theme';
+import { Icon } from './Icon';
+import { fadeIn, pop } from './anim';
+import { CloseBtn } from './kit';
 
 const R = 52;
-/** The clear row the dock keeps for the stick and Act button. */
-export const THUMB_ROW = 150;
-/** Margin beside the dock wide enough to hold the stick zone and Act button instead. */
-export const THUMB_SIDE = 150;
+/** The clear row the dock keeps for the stick and the right-thumb area (Act button, or the action menu). */
+export const THUMB_ROW = 222;
+/** The right-thumb area's width: three columns of choices a thumb reaches without stretching. */
+export const THUMB_AREA = 228;
+/** Margin beside the dock wide enough to hold the stick zone and right-thumb area instead. */
+export const THUMB_SIDE = THUMB_AREA + 16;
+/** Choices per page of the thumb menu: a 3×3 grid, the last cell turning the page when there are more. */
+const PAGE = 9;
 
 /** `width`: the screen, or the margin beside the dock when `side`. `bottom`: the top of the dock's tool row. */
 export function Thumbs({ width, bottom, side }: { width: number; bottom: number; side: boolean }) {
@@ -21,14 +29,16 @@ export function Thumbs({ width, bottom, side }: { width: number; bottom: number;
   const ui = useGame((x) => {
     const on = x.settings.controls === 'thumbs' && x.started && x.screen === 'none' && !x.s.result && !x.s.travel && !x.overview && !x.departFx && !x.flags.deploying && !x.paused();
     if (!on) return null;
-    const m = x.curMenu(), it = m?.items[Math.min(x.menuSel, m.items.length - 1)];
+    const m = x.curMenu();
     const t = m ? null : x.actTarget();
-    return { pick: it ? { icon: it.icon, label: it.label.split(' · ')[0], locked: !!it.locked } : null, t: t ? { icon: t.icon, label: t.label } : null, busy: !!(x.s.runner.sleep || x.s.runner.hiding || x.s.runner.idle) };
+    const menu = m ? { title: m.title, sel: Math.min(x.menuSel, m.items.length - 1), items: m.items.map((i) => ({ icon: i.icon, label: i.label, locked: !!i.locked, busy: i.progress != null })) } : null;
+    return { menu, t: t ? { icon: t.icon, label: t.label } : null, busy: !!(x.s.runner.sleep || x.s.runner.hiding || x.s.runner.idle) };
   });
   const [stick, setStick] = useState<{ ox: number; oy: number; dx: number; dy: number } | null>(null);
+  const [page, setPage] = useState(0);
   const origin = useRef({ x: 0, y: 0, px: 0, py: 0 });
   if (!ui) return null;
-  const zoneH = side ? 230 : THUMB_ROW, zoneW = side ? width : Math.min(width * 0.55, 300);
+  const zoneH = THUMB_ROW, zoneW = side ? width : Math.max(120, Math.min(width - THUMB_AREA - 16, 300));
   const move = (e: GestureResponderEvent) => {
     let dx = e.nativeEvent.pageX - origin.current.px, dy = e.nativeEvent.pageY - origin.current.py;
     const m = Math.hypot(dx, dy);
@@ -37,8 +47,8 @@ export function Thumbs({ width, bottom, side }: { width: number; bottom: number;
     g.steer(dx / R, dy / R);
   };
   const end = () => { setStick(null); g.steer(0, 0); };
-  // With a menu up, Act confirms the highlighted choice (the sheet's own buttons still take taps).
-  const act = ui.pick && !ui.pick.locked ? ui.pick : ui.pick ? null : ui.t ?? (ui.busy ? { icon: '✋', label: 'Get up' } : null);
+  const act = ui.t ?? (ui.busy ? { icon: '✋', label: 'Get up' } : null);
+  const area = { position: 'absolute', right: side ? Math.max(8, (width - THUMB_AREA) / 2) : 8, bottom: bottom + 4, width: THUMB_AREA, height: THUMB_ROW - 8 } as const;
   return (
     <>
       <View
@@ -51,8 +61,8 @@ export function Thumbs({ width, bottom, side }: { width: number; bottom: number;
         onResponderRelease={end}
         onResponderTerminate={end}>
         {stick ? (
-          <View pointerEvents="none" style={{ position: 'absolute', left: stick.ox - R, top: stick.oy - R, width: R * 2, height: R * 2, borderRadius: R, backgroundColor: 'rgba(10,12,30,.35)', borderWidth: 2, borderColor: 'rgba(255,255,255,.35)' }}>
-            <View style={[{ position: 'absolute', left: R - 24 + stick.dx - 2, top: R - 24 + stick.dy - 2, width: 48, height: 48, borderRadius: 24, boxShadow: '0 4px 14px #0008' }, grad('radial-gradient(circle at 40% 35%, #ffffff, #b8c2e8)')]} />
+          <View pointerEvents="none" style={{ position: 'absolute', left: stick.ox - R, top: stick.oy - R, width: R * 2, height: R * 2, borderRadius: R, backgroundColor: 'rgba(10,13,18,.35)', borderWidth: 2, borderColor: 'rgba(255,255,255,.35)' }}>
+            <View style={[{ position: 'absolute', left: R - 24 + stick.dx - 2, top: R - 24 + stick.dy - 2, width: 48, height: 48, borderRadius: 24, boxShadow: '0 4px 14px #0008' }, grad('radial-gradient(circle at 40% 35%, #f4f7fa, #9aa7b8)')]} />
           </View>
         ) : (
           <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: Math.max(8, Math.min(34, zoneW / 2 - R)), bottom: (Math.min(zoneH, THUMB_ROW) - R * 2) / 2, width: R * 2, height: R * 2, borderRadius: R, borderWidth: 2, borderColor: 'rgba(255,255,255,.18)', alignItems: 'center', justifyContent: 'center' }, fadeIn(300)]}>
@@ -60,14 +70,66 @@ export function Thumbs({ width, bottom, side }: { width: number; bottom: number;
           </Animated.View>
         )}
       </View>
-      <View pointerEvents="box-none" style={{ position: 'absolute', right: side ? Math.max(8, width / 2 - 60) : 22, bottom: bottom + 14, width: 120, alignItems: 'center', gap: 6 }}>
+      {ui.menu ? <ThumbMenu menu={ui.menu} page={page} setPage={setPage} style={area} /> : <View pointerEvents="box-none" style={[area, { alignItems: 'flex-end', justifyContent: 'flex-end', paddingRight: 14, paddingBottom: 10 }]}>
+      <View pointerEvents="box-none" style={{ width: 120, alignItems: 'center', gap: 6 }}>
         <Pressable accessibilityRole="button" accessibilityLabel={act ? act.label : 'Nothing to act on'} onPress={() => g.act()}
-          style={({ pressed }) => [{ width: 84, height: 84, borderRadius: 42, alignItems: 'center', justifyContent: 'center', boxShadow: act ? '0 8px 22px #2563eb66, inset 0 1px 0 #ffffff55' : undefined, borderWidth: act ? 0 : 2, borderColor: 'rgba(255,255,255,.2)', outlineStyle: 'none' } as never,
-            act ? grad('linear-gradient(180deg, #4a8bff, #2563eb)') : { backgroundColor: 'rgba(10,12,30,.35)' }, pressed && { transform: [{ scale: 0.93 }] }]}>
-          <Text style={{ fontSize: 30, opacity: act ? 1 : 0.5 }}>{act?.icon ?? '✋'}</Text>
+          style={({ pressed }) => [{ width: 84, height: 84, borderRadius: 42, alignItems: 'center', justifyContent: 'center', boxShadow: act ? `0 8px 22px rgba(0,0,0,.5), 0 0 0 1px ${T.cyan}55, inset 0 1px 0 rgba(255,255,255,.12)` : undefined, borderWidth: act ? 1.5 : 2, borderColor: act ? T.cyan : 'rgba(255,255,255,.2)', outlineStyle: 'none' } as never,
+            act ? grad('linear-gradient(180deg, rgba(30,40,54,.92), rgba(12,16,22,.94))') : { backgroundColor: 'rgba(10,13,18,.4)' }, pressed && { transform: [{ scale: 0.93 }] }]}>
+          <Icon e={act?.icon ?? 'hand'} size={32} color={act ? T.cyan : 'rgba(238,242,246,.5)'} />
         </Pressable>
         <Text numberOfLines={1} style={font(11.5, '700', { color: act ? C.ink : C.muted, maxWidth: 120, textShadowColor: '#000', textShadowRadius: 4 })}>{act?.label ?? 'Act'}</Text>
       </View>
+      </View>}
     </>
+  );
+}
+
+type ThumbItem = { icon: string; label: string; locked: boolean; busy: boolean };
+/** The action menu in the right-thumb area: a title line, then up to nine choices in a 3×3 grid inside a box that never
+ *  changes size, first choice nearest the thumb (bottom right). More than nine: eight a page and a "more" cell. */
+function ThumbMenu({ menu, page, setPage, style }: { menu: { title: string; sel: number; items: ThumbItem[] }; page: number; setPage: (n: number) => void; style: object }) {
+  const g = useGameObj();
+  const n = menu.items.length, paged = n > PAGE, per = paged ? PAGE - 1 : PAGE, pages = Math.ceil(n / per);
+  // A controller's highlight turns the page with it.
+  const pg = Math.min(pages - 1, menu.sel >= 0 && Math.floor(menu.sel / per) !== page && g.padUsed ? Math.floor(menu.sel / per) : page);
+  const shown = menu.items.slice(pg * per, pg * per + per).map((it, k) => ({ it, i: pg * per + k }));
+  const rows = 3;
+  const head = 30, gap = 5, cellH = (THUMB_ROW - 8 - 16 - head - gap * (rows - 1)) / rows;
+  const shape = `${menu.title}|${pg}`;
+  return (
+    <Animated.View key={menu.title} style={[style, { borderRadius: 18, padding: 8, backgroundColor: 'rgba(10,13,18,.9)', borderWidth: 1, borderColor: T.lineHi, boxShadow: '0 10px 30px rgba(0,0,0,.5)' }, fadeIn(160)]}>
+      <View style={{ height: head, flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 4 }}>
+        <Text numberOfLines={1} style={font(12.5, '800', { flex: 1, color: T.ink })}>{menu.title}</Text>
+        {pages > 1 ? <Text style={font(10.5, '700', { color: T.muted })}>{pg + 1}/{pages}</Text> : null}
+        <CloseBtn onPress={() => { setPage(0); g.closeMenu(); }} size={26} />
+      </View>
+      {/* The first choice sits bottom right, under the thumb; the rest fill leftwards, then upwards. */}
+      <View key={shape} style={{ flex: 1, flexDirection: 'row-reverse', flexWrap: 'wrap-reverse', gap, alignContent: 'flex-start' }}>
+        {shown.map(({ it, i }, k) => (
+          <Animated.View key={i} style={[{ width: (THUMB_AREA - 16 - gap * 2) / 3, height: cellH }, pop(k * 25)]}>
+            <Pressable accessibilityRole="button" accessibilityLabel={it.label} accessibilityState={{ disabled: it.locked }}
+              onPress={() => { const c = g.curMenu(), item = c?.items[i]; if (item) { setPage(0); g.pickItem(item); } }}
+              style={({ pressed }) => [{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3, borderRadius: 12, paddingHorizontal: 3, borderWidth: 1 },
+                it.busy ? { backgroundColor: `${T.cyan}18`, borderColor: `${T.cyan}99` }
+                  : it.locked ? { backgroundColor: 'rgba(255,255,255,0.03)', borderColor: T.edge, borderStyle: 'dashed' }
+                    : { backgroundColor: pressed ? 'rgba(255,255,255,0.05)' : T.wellHi, borderColor: T.lineHi },
+                menu.sel === i && g.padUsed && { outlineWidth: 2, outlineColor: T.amber, outlineStyle: 'solid', outlineOffset: 1 } as never,
+                pressed && !it.locked && { transform: [{ scale: 0.95 }] }]}>
+              <Icon e={it.icon} size={cellH > 60 ? 22 : 18} color={it.locked ? T.faint : T.cyan} />
+              <Text numberOfLines={2} style={font(10, '600', { textAlign: 'center', lineHeight: 11.5, color: it.locked ? T.muted : T.ink })}>{it.label}</Text>
+            </Pressable>
+          </Animated.View>
+        ))}
+        {paged ? (
+          <View style={{ width: (THUMB_AREA - 16 - gap * 2) / 3, height: cellH }}>
+            <Pressable accessibilityRole="button" accessibilityLabel="More choices" onPress={() => setPage((pg + 1) % pages)}
+              style={({ pressed }) => [{ flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 12, borderWidth: 1, borderColor: `${T.amber}88`, backgroundColor: `${T.amber}14` }, pressed && { transform: [{ scale: 0.95 }] }]}>
+              <Text style={font(18, '800', { color: T.amber })}>›</Text>
+              <Text style={font(10, '700', { color: T.amber })}>More</Text>
+            </Pressable>
+          </View>
+        ) : null}
+      </View>
+    </Animated.View>
   );
 }

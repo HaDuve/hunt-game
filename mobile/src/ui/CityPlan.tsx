@@ -77,7 +77,7 @@ const Plan = memo(function Plan({ id, here }: { id: number; here: boolean }) {
       {shadows}
       {tiles}
       {marks}
-      <Rect x={-2} y={-2} width={W + 4} height={H + 4} rx={5} fill="none" stroke={here ? '#3ddc84' : '#a77bff66'} strokeWidth={here ? 2.2 : 1.2} />
+      <Rect x={-2} y={-2} width={W + 4} height={H + 4} rx={5} fill="none" stroke={here ? '#4fe3a0' : 'rgba(196,216,240,0.28)'} strokeWidth={here ? 2.2 : 1.2} />
     </G>
   );
 });
@@ -98,31 +98,31 @@ export const CityArt = memo(function CityArt({ W, H, here, metro }: { W: number;
     <G>
       <Defs>
         <Pattern id="blocks" width={18} height={18} patternUnits="userSpaceOnUse">
-          <Rect width={18} height={18} fill="#1d1830" />
-          <Rect x={2} y={2} width={14} height={14} rx={2} fill="#262040" />
-          <Rect x={4} y={4} width={4} height={4} fill="#2e2750" />
-          <Rect x={10} y={9} width={5} height={5} fill="#2e2750" />
+          <Rect width={18} height={18} fill="#0f141b" />
+          <Rect x={2} y={2} width={14} height={14} rx={1} fill="#151b24" />
+          <Rect x={4} y={4} width={4} height={4} fill="#1b222d" />
+          <Rect x={10} y={9} width={5} height={5} fill="#1b222d" />
         </Pattern>
         <LinearGradient id="river" x1="0" y1="0" x2="1" y2="1">
-          <Stop offset="0" stopColor="#1f4f86" />
-          <Stop offset="1" stopColor="#2a6db0" />
+          <Stop offset="0" stopColor="#173d5e" />
+          <Stop offset="1" stopColor="#1f5a80" />
         </LinearGradient>
         <LinearGradient id="vignette" x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor="#120c22" stopOpacity={0.55} />
-          <Stop offset="0.25" stopColor="#120c22" stopOpacity={0} />
-          <Stop offset="0.8" stopColor="#120c22" stopOpacity={0} />
-          <Stop offset="1" stopColor="#120c22" stopOpacity={0.6} />
+          <Stop offset="0" stopColor="#07090d" stopOpacity={0.55} />
+          <Stop offset="0.25" stopColor="#07090d" stopOpacity={0} />
+          <Stop offset="0.8" stopColor="#07090d" stopOpacity={0} />
+          <Stop offset="1" stopColor="#07090d" stopOpacity={0.6} />
         </LinearGradient>
       </Defs>
       {/* the rest of the city: dim blocks you never go to */}
       <Rect width={W} height={H} fill="url(#blocks)" />
       {/* a river down the far edge, with an embankment */}
-      <Path d={`M${W * 0.96},-10 C${W * 0.86},${H * 0.25} ${W * 1.02},${H * 0.55} ${W * 0.9},${H * 0.8} S${W * 0.92},${H} ${W * 0.95},${H + 10}`} stroke="#3c3560" strokeWidth={30} fill="none" />
+      <Path d={`M${W * 0.96},-10 C${W * 0.86},${H * 0.25} ${W * 1.02},${H * 0.55} ${W * 0.9},${H * 0.8} S${W * 0.92},${H} ${W * 0.95},${H + 10}`} stroke="#232b37" strokeWidth={30} fill="none" />
       <Path d={`M${W * 0.96},-10 C${W * 0.86},${H * 0.25} ${W * 1.02},${H * 0.55} ${W * 0.9},${H * 0.8} S${W * 0.92},${H} ${W * 0.95},${H + 10}`} stroke="url(#river)" strokeWidth={24} fill="none" />
       {/* roads between districts: kerb, asphalt, centre line */}
       {ROADS.map(([a, b], i) => <Path key={'k' + i} d={roadPath(a, b, W, H)} stroke="#000" strokeOpacity={0.45} strokeWidth={13} fill="none" strokeLinecap="round" />)}
-      {ROADS.map(([a, b], i) => <Path key={'a' + i} d={roadPath(a, b, W, H)} stroke="#4a4466" strokeWidth={10} fill="none" strokeLinecap="round" />)}
-      {ROADS.map(([a, b], i) => <Path key={'c' + i} d={roadPath(a, b, W, H)} stroke="#f5d76e" strokeOpacity={0.8} strokeWidth={0.9} strokeDasharray="4 4" fill="none" />)}
+      {ROADS.map(([a, b], i) => <Path key={'a' + i} d={roadPath(a, b, W, H)} stroke="#2d3542" strokeWidth={10} fill="none" strokeLinecap="round" />)}
+      {ROADS.map(([a, b], i) => <Path key={'c' + i} d={roadPath(a, b, W, H)} stroke="#ffc847" strokeOpacity={0.55} strokeWidth={0.9} strokeDasharray="4 4" fill="none" />)}
       {/* the metro line, underground: drawn faint under the plans and bright between them */}
       <Path d={metro} fill="none" stroke="#0b1a3d" strokeWidth={6} strokeLinecap="round" strokeLinejoin="round" />
       <Path d={metro} fill="none" stroke="#6f8cff" strokeWidth={3} strokeDasharray="1 5" strokeLinecap="round" strokeLinejoin="round" />

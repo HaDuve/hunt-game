@@ -9,7 +9,8 @@ import { CITY } from '../../../src/survival/city';
 import { SLIDES } from '../../../src/survival/story';
 import { SURVIVE_DAYS } from '../../../src/survival/sim';
 import * as sfx from '../../../src/survival/audio';
-import { font, grad, mono, sans } from './theme';
+import { T, font, grad, mono, r, sans, type } from './theme';
+import { Icon, IconG } from './Icon';
 import { alarmShake, glitchCut, kb } from './anim';
 import { Press } from './focus';
 
@@ -110,7 +111,7 @@ function Art({ i, t }: { i: number; t: number }) {
       {CITY.map((c) => (
         <G key={c.id} transform={`translate(${c.map.x * 360} ${c.map.y * 220})`}>
           <Circle r={26} fill="#1c2742" stroke="#3a4f80" strokeWidth={2} />
-          <SvgText fontFamily={sans} y={7} textAnchor="middle" fontSize={20}>{c.icon}</SvgText>
+          <IconG e={c.icon} x={0} y={0} size={22} color="#a9b3cc" />
           <SvgText fontFamily={sans} y={42} textAnchor="middle" fill="#a9b3cc" fontSize={10}>{c.name}</SvgText>
         </G>
       ))}
@@ -132,17 +133,18 @@ function Art({ i, t }: { i: number; t: number }) {
       {[0, 1, 2].map((k) => (
         <G key={k} opacity={pop(200 + k * 350)} transform={`translate(${70 + k * 60} 90)`}>
           <Rect x={-24} y={-24} width={48} height={48} rx={12} fill="#0f2430" stroke="#2ee6ff" strokeWidth={2} />
-          <SvgText fontFamily={sans} y={9} textAnchor="middle" fontSize={24}>💾</SvgText>
+          <IconG e="shard" x={0} y={0} size={26} color="#2ee6ff" />
         </G>
       ))}
       <G opacity={pop(1300)} transform="translate(268 90)">
         <Rect x={-30} y={-24} width={60} height={48} rx={12} fill="#1f2c4a" stroke="#3ddc84" strokeWidth={2} />
-        <SvgText fontFamily={sans} y={9} textAnchor="middle" fontSize={24}>🚪</SvgText>
+        <IconG e="door" x={0} y={0} size={26} color="#3ddc84" />
       </G>
       <SvgText fontFamily={sans} x={230} y={96} fill="#a9b3cc" fontSize={22} textAnchor="middle">→</SvgText>
       <G opacity={pop(1700)}>
         <Rect x={90} y={150} width={180} height={34} rx={17} fill="#2a1630" stroke={HACKER} />
-        <SvgText fontFamily={sans} x={180} y={172} textAnchor="middle" fill="#fff" fontSize={13} fontWeight="700">{`🗓️ Survive ${SURVIVE_DAYS} days`}</SvgText>
+        <IconG e="calendar" x={118} y={167} size={15} color="#fff" />
+        <SvgText fontFamily={sans} x={188} y={172} textAnchor="middle" fill="#fff" fontSize={13} fontWeight="700">{`Survive ${SURVIVE_DAYS} days`}</SvgText>
       </G>
     </>
   );
@@ -194,18 +196,18 @@ export function Intro({ done, insets }: { done: () => void; insets: { top: numbe
       </Animated.View>
       <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height: height * 0.07, backgroundColor: '#000' }} />
       <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: height * 0.07, backgroundColor: '#000' }} />
-      <View style={[{ marginHorizontal: 14, marginBottom: 54 + insets.bottom, paddingVertical: 16, paddingHorizontal: 18, borderWidth: 1, borderColor: 'rgba(255,255,255,.1)', borderRadius: 16, maxWidth: 520, alignSelf: 'center', width: '93%' }, grad('linear-gradient(180deg, rgba(10,14,24,.55), rgba(10,14,24,.88))')]}>
-        <Text style={font(11, '700', { color: '#ff7aa8', fontFamily: mono, letterSpacing: 1.5, textTransform: 'uppercase', marginBottom: 6 })}>{sl.tag}</Text>
+      <View style={[{ marginHorizontal: 14, marginBottom: 54 + insets.bottom, paddingVertical: 16, paddingHorizontal: 18, borderWidth: 1, borderColor: T.line, borderLeftWidth: 2, borderLeftColor: T.amber, borderRadius: r.sm, maxWidth: 520, alignSelf: 'center', width: '93%' }, grad('linear-gradient(180deg, rgba(10,13,18,.6), rgba(10,13,18,.9))')]}>
+        <Text style={[type.tele(11, T.amber), { marginBottom: 7 }]}>{sl.tag}</Text>
         <Text style={font(17, '400', { color: '#fff', lineHeight: 24, minHeight: 48 })}>{sl.text.slice(0, n)}</Text>
       </View>
       <View pointerEvents="none" style={{ position: 'absolute', bottom: 26 + insets.bottom, left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: 6, zIndex: 2 }}>
-        {SLIDES.map((_, k) => <View key={k} style={{ width: 22, height: 4, borderRadius: 2, backgroundColor: k <= i ? '#fff' : 'rgba(255,255,255,.25)' }} />)}
+        {SLIDES.map((_, k) => <View key={k} style={{ width: 22, height: 3, borderRadius: 1, backgroundColor: k < i ? T.ink : k === i ? T.amber : 'rgba(255,255,255,.22)' }} />)}
       </View>
-      <Press accessibilityRole="button" accessibilityLabel="Next" onPress={tap} autoFocus style={{ position: 'absolute', bottom: 16 + insets.bottom, right: 16, borderRadius: 20, paddingVertical: 8, paddingHorizontal: 16, backgroundColor: 'rgba(255,255,255,.14)', zIndex: 3, minHeight: 36, justifyContent: 'center' }}>
-        <Text style={font(13, '700')}>Next ▶</Text>
+      <Press accessibilityRole="button" accessibilityLabel="Next" onPress={tap} autoFocus style={{ position: 'absolute', bottom: 16 + insets.bottom, right: 16, borderRadius: r.sm, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: 'rgba(255,255,255,.08)', borderWidth: 1, borderColor: T.lineHi, zIndex: 3, minHeight: 36, justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <Text style={font(13, '700')}>Next</Text><Icon e="chevR" size={13} color={T.ink} />
       </Press>
-      <Press accessibilityRole="button" onPress={end} style={{ position: 'absolute', top: 14 + insets.top, right: 14, borderRadius: 20, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: 'rgba(255,255,255,.14)', zIndex: 3, minHeight: 36, justifyContent: 'center' }}>
-        <Text style={font(13, '700')}>{last ? 'Run ▶' : 'Skip ⏭'}</Text>
+      <Press accessibilityRole="button" accessibilityLabel={last ? 'Run' : 'Skip'} onPress={end} style={{ position: 'absolute', top: 14 + insets.top, right: 14, borderRadius: r.sm, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: 'rgba(255,255,255,.08)', borderWidth: 1, borderColor: T.lineHi, zIndex: 3, minHeight: 36, justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <Text style={font(13, '700')}>{last ? 'Run' : 'Skip'}</Text><Icon e={last ? 'play' : 'skip'} size={12} color={T.ink} />
       </Press>
     </Press>
   );
