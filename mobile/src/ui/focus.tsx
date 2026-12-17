@@ -119,7 +119,7 @@ export function useFocusable(opts: { press: () => void; hold?: { down: () => voi
 }
 
 /** The ring: a gold outline that follows the button's corners, plus a soft glow. */
-export const RING: ViewStyle = { outlineWidth: 3, outlineColor: '#ffd646', outlineStyle: 'solid', outlineOffset: 2, boxShadow: '0 0 18px #ffd64688' } as ViewStyle;
+export const RING: ViewStyle = { outlineWidth: 3, outlineColor: '#ffc847', outlineStyle: 'solid', outlineOffset: 2, boxShadow: '0 0 0 1px #05070a, 0 0 18px #ffc84766' } as ViewStyle;
 
 type PressProps = PressableProps & { autoFocus?: boolean; onFocusPad?: () => void; padPress?: () => void; noFocus?: boolean; noRing?: boolean; level?: number };
 /** A Pressable a controller can reach: shows the ring when focused, Ⓐ presses it (or runs `padPress`). */
