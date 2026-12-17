@@ -273,7 +273,7 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
       ) : null}
       {b.anyContacts ? (
         <Animated.View style={bin(380)}>
-          <H3 small="on your side">Contacts</H3>
+          <H3>Contacts</H3>
           <ScrollView horizontal contentContainerStyle={{ gap: 8 }}>{b.contacts.map((c, i) => <ContactTile key={i} c={c} />)}{b.away.map((c, i) => <ContactTile key={`a${i}`} c={c} away />)}</ScrollView>
         </Animated.View>
       ) : null}
@@ -505,9 +505,9 @@ export function Spoils({ insets }: { insets: { top: number; bottom: number } }) 
   return (
     <CoverScroll kind="spoils" insets={insets} footer={<Cta onPress={() => g.nextRun()} disabled={sp.hasOffer}>{sp.hasOffer ? `Choose ${sp.picks > 1 ? 'two' : 'one'} to continue` : 'Next run'}</Cta>}>
       <Animated.View style={fadeIn(250)}><Head kicker={`Run ${sp.runs} · ${{ win: 'Escaped', caught: 'Caught', collapsed: 'Collapsed' }[sp.result] ?? ''}`} title={offerTitle(sp.cards.map((x) => x.c), sp.picks).title} /></Animated.View>
-      {sp.slot ? <Animated.View style={[dealIn(0), { flexDirection: 'row', gap: 10, alignItems: 'center', padding: 12, borderRadius: r.sm, borderWidth: 1, borderColor: `${T.mint}55`, backgroundColor: `${T.mint}12` }]}><Icon e="plus" size={20} color={T.mint} /><Text style={font(13, '700', { color: T.mint, flex: 1 })}>Third perk slot unlocked: bring three perks into every run.</Text></Animated.View> : null}
+      {sp.slot ? <Animated.View style={[dealIn(0), { flexDirection: 'row', gap: 10, alignItems: 'center', padding: 12, borderRadius: r.sm, borderWidth: 1, borderColor: `${T.mint}55`, backgroundColor: `${T.mint}12` }]}><Icon e="plus" size={20} color={T.mint} /><Text style={font(13, '700', { color: T.mint, flex: 1 })}>Third perk slot unlocked</Text></Animated.View> : null}
       {nem ? <NemesisCard n={nem.rec} headline={head} sub={sub} fresh={nem.learned} big beaten={nem.kind === 'beaten'} anim={fadeIn(250)} /> : null}
-      {sp.contacts.length ? <View><H3 small="they'll remember you next run">New contacts</H3><ScrollView horizontal contentContainerStyle={{ gap: 8 }}>{sp.contacts.map((c, i) => <ContactTile key={i} c={c} />)}</ScrollView></View> : null}
+      {sp.contacts.length ? <View><H3>New contacts</H3><ScrollView horizontal contentContainerStyle={{ gap: 8 }}>{sp.contacts.map((c, i) => <ContactTile key={i} c={c} />)}</ScrollView></View> : null}
       {sp.cards.length ? (
         <View style={{ gap: 8 }}>
           {sp.picks ? <Text style={type.meta(12.5)}>{offerTitle(sp.cards.map((x) => x.c), sp.picks).sub}</Text> : null}
@@ -527,7 +527,7 @@ export function Spoils({ insets }: { insets: { top: number; bottom: number } }) 
             </Animated.View>
           ); })}
         </View>
-      ) : <Text style={type.meta(12)}>Everything is unlocked. Go get them.</Text>}
+      ) : <Text style={type.meta(12)}>Nothing left to unlock. Go.</Text>}
     </CoverScroll>
   );
 }

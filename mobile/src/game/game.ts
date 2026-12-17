@@ -15,7 +15,7 @@ import * as sfx from '../../../src/survival/audio';
 import { SPEED_MULT, baseTw, Bubble, BUBBLE_FADE, Look, View, drawnNpcs, moodKnown, drawWorld, resetAnims, setRunnerHood, tileToCell, toCell, toScreen } from '../../../src/survival/render';
 const eqPos = (a: Pos, b: Pos) => a.x === b.x && a.y === b.y;
 
-export const LOOK = { worker: ['💼', 'Office worker'], cleaner: ['🧹', 'Street cleaner'], visitor: ['📷', 'Tourist'], local: ['🛍️', 'Local'], hacker: ['🕶️', 'Hacker (stands out!)'] } as const;
+export const LOOK = { worker: ['💼', 'Office worker'], cleaner: ['🧹', 'Street cleaner'], visitor: ['📷', 'Tourist'], local: ['🛍️', 'Local'], hacker: ['🕶️', 'Hacker'] } as const;
 export const VERB_ICON: Record<string, string> = {
   chat: '💬', food: '🍔', water: '💧', couch: '🛋️', copy: '🪞', lift: '🚗',
   drink: '⛲', search: '🗑️', sleep: '💤', pickup: '💾', leave: '🚪', go: '🧭', walk: '👣',
@@ -27,7 +27,7 @@ export const SPOT_TITLE: Record<string, string> = {
   fence: '🚧 Fence', phone: '☎️ Phone booth', board: '📌 Notice board', clothes: '👕 Clothes bin', cafe: '☕ Café', shop: '🏪 Corner shop',
   cafeIn: '☕ Café (inside)', laundry: '🧺 Laundromat', library: '📚 Library', shelter: '🛏️ Night shelter',
 };
-export const JOKER_SHORT: Record<Joker, string> = { safehouse: 'A bed for the night', reveal: 'See every hunter 90 min+', decoy: 'Next ping hits a decoy', blackout: 'Hunters ⅓ sight 45 min', smoke: 'Ends every chase', scan: 'Pinpoint a shard', regen: 'No pings for 6 h' };
+export const JOKER_SHORT: Record<Joker, string> = { safehouse: 'A bed for the night', reveal: 'See every hunter', decoy: 'Next ping hits a decoy', blackout: 'Kill the lights', smoke: 'Ends every chase', scan: 'Pinpoint a shard', regen: 'No pings for 6 h' };
 
 /** `progress`: this action is under way, 0 on the way there, then 0..1 done; it can't be re-picked until it finishes. */
 export type MenuItem = { icon: string; label: string; run: () => void; keepOpen?: boolean; locked?: boolean; progress?: number | null };
@@ -35,42 +35,43 @@ export type Menu = { at: () => Pos; title: string; sub?: string; items: MenuItem
 export type Screen = 'title' | 'intro' | 'brief' | 'deploy' | 'result' | 'spoils' | 'none';
 export type Tip = { icon: string; title: string; text: string };
 export type UiToast = { id: number; text: string; out: boolean };
-export type Beat = { id: number; kind: string; kicker: string; title: string; sub: string; hunter?: { app: unknown; nemesis: boolean; name: string } };
+/** `pips`: progress drawn as marks under the title (n of `of` done, the newest one lit) instead of spelt out. */
+export type Beat = { id: number; kind: string; kicker: string; title: string; sub: string; hunter?: { app: unknown; nemesis: boolean; name: string }; pips?: { n: number; of: number } };
 export type Store = { get: (k: string) => string | null; set: (k: string, v: string) => void };
 export type Clock = { now: () => number; setTimeout: (f: () => void, ms: number) => unknown };
 
 export const TIPS: Record<string, Tip> = {
-  you: { icon: '🕶️', title: 'This is you', text: 'You cracked the wrong corp, and now the whole city is their search grid. Tap where to go, tap people and places to deal with them.' },
-  hunter: { icon: '🛡️', title: 'Corp hunter', text: 'Hired to bring you in. The longer one watches you, the surer they get. Break their line of sight, or dress like a local so they only clock you up close.' },
-  npc: { icon: '🙂', title: 'Locals', text: 'Your only allies here. Chat first: someone who likes you will share food, water, a couch or a ride, and you can copy their look.' },
-  park: { icon: '🌳', title: 'Park', text: 'Grass to sleep on when nothing else is left. Nobody sleeps rough by choice: it draws looks, and you wake at every sound.' },
-  bench: { icon: '🪑', title: 'Bench', text: 'A hard bed for the night. Behind a garden fence, nobody on the street sees who is lying there.' },
-  bin: { icon: '🗑️', title: 'Dumpster', text: 'Scraps when you are starving, or a place to vanish. Both look odd to anyone watching, and a hunter hot on your trail will check inside.' },
-  fountain: { icon: '⛲', title: 'Fountain', text: 'Free water. Thirst gets you first, so remember where these are.' },
-  cafe: { icon: '☕', title: 'Café', text: 'Locals eat here. Ask for leftovers any time: from 19:00 they nearly always have some, before that only now and then.' },
-  cafeIn: { icon: '☕', title: 'Café', text: 'Locals at the tables, a restroom tap (7–23), and leftovers (best from 19:00).' },
-  laundry: { icon: '🧺', title: 'Laundromat', text: 'Forgotten clothes in the dryers make a free new look, and the back bench is out of sight for a nap.' },
-  library: { icon: '📚', title: 'Library', text: 'The papers can tell you of a shard signal or narrow one down, sitting a while you overhear gossip, and a quiet corner makes a bed (9–20).' },
-  shelter: { icon: '🛏️', title: 'Night shelter', text: "Soup 11–14:45 and 18–20:30 (ask any time, but off-hours the cook rarely has some), and from 20:00 a bed hunters can't reach." },
-  shop: { icon: '🏪', title: 'Corner shop', text: 'Walls keep eyes out. Use the tap in the back (7–21), or browse like a customer to shake off a suspicious look.' },
-  door: { icon: '🚪', title: 'Doors and gates', text: 'Nobody sees through a closed door. Only someone standing in the doorway can see in.' },
-  fence: { icon: '🚧', title: 'Fence', text: 'Hop it for a shortcut or an escape. Anyone who sees you climb will remember your face.' },
-  phone: { icon: '☎️', title: 'Phone booth', text: 'Call in a fake sighting and the nearest hunter heads off across town. The line goes cold for a few hours after.' },
-  board: { icon: '📌', title: 'Notice board', text: 'Gossip pinned up for anyone to read. Your crew hides tags in it: each board can tell you of one shard signal, or narrow down one you know here.' },
-  clothes: { icon: '👕', title: 'Clothes bin', text: 'A new outfit without asking anyone. Rummaging looks odd for a while.' },
-  gate: { icon: '🛣️', title: 'Road out', text: 'The next district is a walk away. Nobody follows unless a hunter sees you leave.' },
-  subway: { icon: '🚇', title: 'Subway', text: 'Jump the barrier for a fast ride. Once you are wanted, the transit logs can give you away.' },
-  van: { icon: '🚚', title: 'Delivery van', text: 'Hide between the parcels and get off wherever it stops.' },
-  rumour: { icon: '📶', title: 'Shard signal', text: 'One of your key shards is broadcasting from somewhere in here. Sweep the area on foot until you find the dead drop.' },
-  ping: { icon: '📡', title: "You've been pinged", text: `Every ${PING.every / 60}h, sooner when you're wanted, the corp traces your signal and the nearest two hunters come to search. Get clear, or get under a roof where the trace is vaguer. Don't be the only one around: a lone figure in the pinged area, or anyone on empty night streets, draws them straight over.` },
-  pingSleep: { icon: '😴', title: 'Pinged in your sleep', text: 'The trace found you lying still, and hunters are already on their way. Sleeping right after a ping is a gamble: wake up and move, or sleep behind a roof and a door.' },
-  known: { icon: '👁', title: 'They know your outfit', text: 'A hunter got a good look at you, or someone described you. Every hunter now picks those clothes out from much farther away. Change clothes and the description is worthless.' },
-  joker: { icon: '🃏', title: 'Jokers', text: 'One-shot tricks from your old crew. Play one when it counts: a new one comes with every shard you recover.' },
-  clue: { icon: '💾', title: 'Dead drop', text: `A key shard your crew stashed. Recover all ${CLUES} and the key decrypts: you'll know where the backdoor is.` },
-  exit: { icon: '🚪', title: 'The backdoor', text: `Your way out of the city. It opens at ${EXIT_AT}. Be here then.` },
-  dark: { icon: '🌑', title: 'The dark', text: 'Out of the streetlights a hunter has to come closer to make you out. Keep to the dark; cross the light quickly.' },
-  torch: { icon: '🔦', title: 'Flashlight', text: 'Some hunters carry one tonight. In the beam the dark hides nothing. They shine it where they lost you, into dumpsters and across a pinged block.' },
-  lid: { icon: '🗑️', title: 'Under the lid', text: "You see a slit of street, nothing more. Footsteps nearby show as red ripples at its edge. Tap anywhere to climb out." },
+  you: { icon: '🕶️', title: 'This is you', text: "The city is the corp's search grid now. Tap to move; tap people and places to use them." },
+  hunter: { icon: '🛡️', title: 'Corp hunter', text: 'The longer one watches, the surer they get. Break line of sight, or dress like a local.' },
+  npc: { icon: '🙂', title: 'Locals', text: 'Your only allies. Chat first; friends share food, water, a couch, a ride.' },
+  park: { icon: '🌳', title: 'Park', text: 'A last-resort bed. Sleeping rough draws looks, and every sound wakes you.' },
+  bench: { icon: '🪑', title: 'Bench', text: "A hard bed. Behind a garden fence, the street can't see you." },
+  bin: { icon: '🗑️', title: 'Dumpster', text: 'Scraps, or a place to vanish. Both look odd.' },
+  fountain: { icon: '⛲', title: 'Fountain', text: 'Free water. Thirst gets you first.' },
+  cafe: { icon: '☕', title: 'Café', text: 'Leftovers go out the back, mostly after dark.' },
+  cafeIn: { icon: '☕', title: 'Café', text: 'Take a table: just another customer.' },
+  laundry: { icon: '🧺', title: 'Laundromat', text: 'Forgotten clothes in the dryers. A back bench out of sight.' },
+  library: { icon: '📚', title: 'Library', text: 'Papers and whispers point to shard signals.' },
+  shelter: { icon: '🛏️', title: 'Night shelter', text: "Soup at mealtimes. At night, a bed hunters can't reach." },
+  shop: { icon: '🏪', title: 'Corner shop', text: 'Walls keep eyes out. Browse a while and nothing about you looks odd.' },
+  door: { icon: '🚪', title: 'Doors and gates', text: 'Nobody sees through a closed door.' },
+  fence: { icon: '🚧', title: 'Fence', text: 'A shortcut or an escape. Anyone who sees you climb remembers your face.' },
+  phone: { icon: '☎️', title: 'Phone booth', text: 'Call in a fake sighting and the nearest hunter heads across town.' },
+  board: { icon: '📌', title: 'Notice board', text: 'Your crew hides tags in the gossip. Each board points to a shard signal.' },
+  clothes: { icon: '👕', title: 'Clothes bin', text: 'A new outfit, no questions. Rummaging looks odd.' },
+  gate: { icon: '🛣️', title: 'Road out', text: 'Nobody follows unless a hunter sees you go.' },
+  subway: { icon: '🚇', title: 'Subway', text: "A fast ride. Once you're wanted, the transit logs talk." },
+  van: { icon: '🚚', title: 'Delivery van', text: 'Hide between the parcels. Get off wherever it stops.' },
+  rumour: { icon: '📶', title: 'Shard signal', text: 'A shard is broadcasting from in here. Sweep the area on foot.' },
+  ping: { icon: '📡', title: "You've been pinged", text: `Every ${PING.every / 60}h the corp traces you. Get clear or get under a roof, and never be alone on the street.` },
+  pingSleep: { icon: '😴', title: 'Pinged in your sleep', text: "They're on their way. Wake up and move, or only sleep behind a door." },
+  known: { icon: '👁', title: 'They know your outfit', text: 'Every hunter now spots those clothes from further off. Change them.' },
+  joker: { icon: '🃏', title: 'Jokers', text: 'One-shot tricks from your old crew. Every shard deals a new one.' },
+  clue: { icon: '💾', title: 'Dead drop', text: `Recover all ${CLUES} and the key shows you the backdoor.` },
+  exit: { icon: '🚪', title: 'The backdoor', text: `Your way out. It opens at ${EXIT_AT}. Be here.` },
+  dark: { icon: '🌑', title: 'The dark', text: 'Out of the light, a hunter has to get close to make you out.' },
+  torch: { icon: '🔦', title: 'Flashlight', text: 'In the beam, the dark hides nothing. They sweep it where they lost you.' },
+  lid: { icon: '🗑️', title: 'Under the lid', text: "A slit of street, nothing more. Tap to climb out." },
 };
 const CELL_TIP: Partial<Record<Cell, string>> = { P: 'park', B: 'bench', b: 'bin', F: 'fountain', C: 'cafe', i: 'shop', c: 'cafeIn', l: 'laundry', y: 'library', z: 'shelter', f: 'fence', T: 'phone', N: 'board', K: 'clothes', G: 'gate', S: 'subway', V: 'van' };
 /** Tip priority: 1 what can end your run, 2 what keeps you alive, 3 tricks and shortcuts. */
@@ -358,24 +359,24 @@ export class Game {
   // ---------- hints ----------
   hint(): string {
     const s = this.s, r = s.runner;
-    if (r.look === 'hacker') return "Every hunter has your photo. Borrow a local's look 🪞";
-    if (r.needs.thirst < 30) return 'Thirsty: find a ⛲ fountain or ask someone for water';
-    if (r.needs.hunger < 30) return 'Hungry: ask someone for food or search a 🗑️ bin';
+    if (r.look === 'hacker') return "They have your photo. Borrow a local's look 🪞";
+    if (r.needs.thirst < 30) return 'Water: a ⛲ fountain or a friendly local';
+    if (r.needs.hunger < 30) return 'Food: a friendly local or a 🗑️ bin';
     const h = hour(s.t);
-    if ((h >= 21 || h < 6) && r.needs.energy < 60) return 'Late: a 🛏️ shelter bed, a 🪑 bench, or ask a 🙂 person for a couch';
-    if (r.clues < CLUES && rumoured(s, s.d)) return 'A 📶 shard signal is close by. Sweep the area';
-    if (r.clues < CLUES && s.clues.some((c) => c.known)) return 'No signal here. The 🗺️ map shows the shard signals you heard of';
-    if (r.clues < CLUES) return 'Where are the shards? Read a 📌 board, chat, or sit in a ☕ café and listen';
-    if (s.exit.d !== s.d) return `Head to ${CITY[s.exit.d].name}: the backdoor opens there at ${EXIT_AT}`;
-    return exitOpen(s) ? 'The 🚪 backdoor is open. Go!' : `Hold out: the 🚪 backdoor opens at ${EXIT_AT}`;
+    if ((h >= 21 || h < 6) && r.needs.energy < 60) return "Bed: a 🛏️ shelter, a 🪑 bench or a friend's couch";
+    if (r.clues < CLUES && rumoured(s, s.d)) return '📶 Signal close. Sweep the area';
+    if (r.clues < CLUES && s.clues.some((c) => c.known)) return 'No signal here. Check the 🗺️ map';
+    if (r.clues < CLUES) return 'Find a lead: a 📌 board, a chat, ☕ café gossip';
+    if (s.exit.d !== s.d) return `Get to ${CITY[s.exit.d].name} by ${EXIT_AT}`;
+    return exitOpen(s) ? 'The backdoor is open. Go 🚪' : `Hold out till ${EXIT_AT} 🚪`;
   }
   /** What you're doing right now, for the dock line. */
   doing(): { icon: string; label: string; idle: boolean; stoppable: boolean } {
     const s = this.s, r = s.runner, a = r.queue[0];
     const label = s.travel ? `Travelling to ${CITY[s.travel.to].name}`
-      : s.escort && !a ? (s.escort.lift !== undefined ? 'Walking to their car (keep up!)' : s.escort.npc === null ? 'Heading to the safehouse (stay unseen)' : 'Walking to their place (keep up!)')
+      : s.escort && !a ? (s.escort.lift !== undefined ? 'Following them to the car' : s.escort.npc === null ? 'Heading to the safehouse' : 'Following them home')
         : r.hiding && !a ? 'Hiding in a dumpster'
-          : r.idle && !a ? `${(VERB_LABEL[r.idle.verb] ?? 'Resting').replace(' for a while', '')} · resting a little`
+          : r.idle && !a ? `${(VERB_LABEL[r.idle.verb] ?? 'Resting').replace(' for a while', '')}`
           : r.sleep ? (r.sleep.quality === 'couch' ? 'Sleeping on a couch' : 'Sleeping rough')
             : !a ? this.hint()
               : a.kind === 'walk' ? 'Walking' : a.kind === 'npc' ? `${VERB_LABEL[a.verb]} (${s.npcs[a.npc]?.role ?? ''})` : (a as SpotOption).label ?? VERB_LABEL[a.verb];
@@ -407,7 +408,7 @@ export class Game {
         ? { icon: VERB_ICON.lift, label: VERB_LABEL.lift, keepOpen: true, run: () => this.liftMenu(id) }
         : { icon: VERB_ICON[verb], label: verb === 'chat' && t > 0 ? 'Keep chatting' : `${VERB_LABEL[verb]}${verb === 'food' || verb === 'water' ? ` (${n.stock[verb]})` : ''}`, keepOpen: verb !== 'couch', progress: this.progressOf((a) => a.kind === 'npc' && a.npc === id && a.verb === verb), run: () => queue(s, { kind: 'npc', npc: id, verb }) });
       const next = TIERS[t + 1];
-      if (t === 0 && next && next.verbs.length) items.push({ icon: '🔒', label: 'Chat to unlock more', locked: true, run: () => {} });
+      if (t === 0 && next && next.verbs.length) items.push({ icon: '🔒', label: 'Chat first', locked: true, run: () => {} });
       if (t > 0) items.push({ icon: '👋', label: 'Say bye', run: () => endTalk(s) });
       const pat = s.talk?.npc === id ? s.talk.patience : 0;
       // Their mood reads only after you've watched them for a moment (or you're already talking).
@@ -446,7 +447,7 @@ export class Game {
     const sl = s.runner.sleep;
     if (sl?.quality === 'couch' && sl.since !== undefined && s.t - sl.since < COUCH_NIGHT * 60) {
       const now = this.frameNow;
-      if (now - this.getUpAsked > 2500) { this.getUpAsked = now; s.toasts.push({ t: s.t, text: '💤 Tap again to get up early. Stay till morning for the full reset.' }); return; }
+      if (now - this.getUpAsked > 2500) { this.getUpAsked = now; s.toasts.push({ t: s.t, text: '💤 Tap again to get up. Till morning is a full reset.' }); return; }
     }
     this.menu = null;
     const g = grid(s), view = this.view;
@@ -1069,7 +1070,7 @@ export class Game {
   }
 
   // ---------- the director (decision 88) ----------
-  private beatCard(kind: string, kicker: string, title: string, sub = '', hunter?: Beat['hunter']) { this.beat = { id: this.uid++, kind, kicker, title, sub, hunter }; }
+  private beatCard(kind: string, kicker: string, title: string, sub = '', hunter?: Beat['hunter'], pips?: Beat['pips']) { this.beat = { id: this.uid++, kind, kicker, title, sub, hunter, pips }; }
   private pulseFx(kind: string) { this.fx = { id: this.uid++, kind }; }
   private director(now: number) {
     const s = this.s;
@@ -1088,14 +1089,14 @@ export class Game {
     }
     if (day > o.day) {
       const left = SURVIVE_DAYS + 1 - day;
-      this.beatCard('day', `Survived day ${day - 1}`, `DAY ${day}`, left > 0 ? left === 1 ? `The backdoor opens tomorrow at 08:00` : `The backdoor opens at ${EXIT_AT}` : 'The backdoor is open. Get out.');
+      this.beatCard('day', `Survived day ${day - 1}`, `DAY ${day}`, left > 0 ? '' : 'The backdoor is open', undefined, left > 0 ? { n: day - 1, of: SURVIVE_DAYS } : undefined);
       sfx.heartbeat(); sfx.boom(0.5);
     }
     if (p.clues > o.clues) {
-      this.beatCard('clue', `Key shard ${p.clues} of ${CLUES}`, p.clues >= CLUES ? 'KEY DECRYPTED' : 'SHARD RECOVERED', p.clues >= CLUES ? `Backdoor: ${CITY[s.exit.d].icon} ${CITY[s.exit.d].name}` : `${CLUES - p.clues} more to unlock the backdoor`);
+      this.beatCard('clue', 'Key shard', p.clues >= CLUES ? 'KEY DECRYPTED' : 'SHARD RECOVERED', p.clues >= CLUES ? `Backdoor: ${CITY[s.exit.d].icon} ${CITY[s.exit.d].name}` : '', undefined, p.clues >= CLUES ? undefined : { n: p.clues, of: CLUES });
       this.pulseFx('data'); sfx.chime(p.clues >= CLUES ? [523, 659, 784, 1047, 1319] : undefined); sfx.buzz(50);
     }
-    if (p.wanted > o.wanted) { this.beatCard('wanted', 'Heat rising', `WANTED ${'★'.repeat(p.wanted)}`, 'They see further and run faster'); sfx.slam(); this.pulseFx('spot'); sfx.buzz([60, 40, 60]); }
+    if (p.wanted > o.wanted) { this.beatCard('wanted', 'Heat rising', `WANTED ${'★'.repeat(p.wanted)}`, 'Sharper eyes, faster feet'); sfx.slam(); this.pulseFx('spot'); sfx.buzz([60, 40, 60]); }
     if (p.ping !== o.ping && p.ping) { this.pulseFx('ping'); sfx.radar(); sfx.buzz(30); }
     for (const e of s.log.slice(o.log)) {
       if (e.kind === 'escaped') { this.beatCard('lost', 'Out of sight', 'LOST THEM', e.mins ? `${e.mins} min on the run` : ''); sfx.chase(false); sfx.relief(); }
@@ -1130,7 +1131,7 @@ export class Game {
       this.cine = { from: this.cineVal, to: 0.3, t0: now };
       this.flags.cinebars = true;
       this.pulseFx('white');
-      this.beatCard('win', `${SURVIVE_DAYS} days · ${CLUES} shards`, 'ESCAPED', 'You slipped out of the city');
+      this.beatCard('win', `${SURVIVE_DAYS} days · ${CLUES} shards`, 'ESCAPED', '');
       sfx.fanfare(); sfx.whoosh(2.4); sfx.buzz([30, 60, 30, 60, 120, 60, 200]);
       // Then the score itself turns major and carries you through the debrief.
       this.later(() => { if (this.s.result?.kind === 'win') sfx.music('victory'); }, 4200);

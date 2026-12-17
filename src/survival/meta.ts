@@ -33,10 +33,10 @@ export const newAlias = (r: () => number, not = '') => {
 // ---------- perks ----------
 export type PerkKey = 'bottle' | 'burner' | 'safehouse' | 'gobag' | 'pockets' | 'streetsmarts' | 'lightfeet' | 'jammer' | 'transit';
 export const PERKS: Record<PerkKey, { icon: string; name: string; text: string }> = {
-  bottle: { icon: '🧴', name: 'Packed lunch', text: 'Start the run with every need full, and nothing runs low for the first 2 hours.' },
-  burner: { icon: '📱', name: 'Burner phone', text: 'Start with one extra joker, and jokers never run out: each one recharges 6h after you play it.' },
-  safehouse: { icon: '🏠', name: 'Safehouse key', text: 'Start with a 🏠 Safehouse joker: one night off the streets, hidden, fed and rested.' },
-  gobag: { icon: '🎒', name: 'Go-bag', text: 'Start already changed into a local\'s clothes.' },
+  bottle: { icon: '🧴', name: 'Packed lunch', text: 'Every need full, and nothing drains for 2 hours.' },
+  burner: { icon: '📱', name: 'Burner phone', text: 'One extra joker, and each recharges 6h after use.' },
+  safehouse: { icon: '🏠', name: 'Safehouse key', text: 'Start with a 🏠 Safehouse joker.' },
+  gobag: { icon: '🎒', name: 'Go-bag', text: "Start in a local's clothes." },
   pockets: { icon: '👖', name: 'Deep pockets', text: 'Hold 4 jokers instead of 3.' },
   streetsmarts: { icon: '🧠', name: 'Street smarts', text: 'Odd things you do stay odd for a third less time.' },
   lightfeet: { icon: '👟', name: 'Light feet', text: 'Walk and run 6% faster.' },
@@ -256,6 +256,6 @@ export function offerTitle(cards: Reward[], picks: number): { title: string; sub
   if (!cards.length) return { title: 'Debrief', sub: '' };
   if (!picks) return { title: 'Unlocked', sub: '' };
   return cards[0].kind === 'district'
-    ? { title: picks > 1 ? 'Claim two turfs' : 'Claim new turf', sub: 'A whole new district joins the city. Pick where you run next.' }
-    : { title: picks > 1 ? 'Choose two edges' : 'Choose your edge', sub: 'One trick you keep for every run from now on.' };
+    ? { title: picks > 1 ? 'Claim two turfs' : 'Claim new turf', sub: 'A new district joins the city.' }
+    : { title: picks > 1 ? 'Choose two edges' : 'Choose your edge', sub: 'Yours for every run.' };
 }

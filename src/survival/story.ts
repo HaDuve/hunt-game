@@ -86,7 +86,7 @@ export const SLIDES: Slide[] = [
   },
   {
     tag: 'The plan',
-    text: `Recover ${CLUES} key shards: their drops are lost, so listen for rumours. Survive ${SURVIVE_DAYS} days. The backdoor opens at ${EXIT_AT}.`,
+    text: `Recover ${CLUES} key shards. Survive ${SURVIVE_DAYS} days. The backdoor opens at ${EXIT_AT}.`,
     art: `
       <rect width="360" height="220" fill="#101a2c"/>
       ${[0, 1, 2].map((i) => `<g class="pop" style="animation-delay:${0.2 + i * 0.35}s" transform="translate(${70 + i * 60} 90)"><rect x="-24" y="-24" width="48" height="48" rx="12" fill="#0f2430" stroke="#2ee6ff" stroke-width="2"/><text y="9" text-anchor="middle" font-size="24">💾</text></g>`).join('')}
@@ -112,18 +112,18 @@ export function factors(s: SimState, end: LogEntry | undefined): Factor[] {
   const out: Factor[] = [];
   const doing = sc.doing ?? '';
   const odd = doing && !['walking', 'standing around', 'walking to a couch', 'asleep indoors'].includes(doing);
-  if (end?.text.includes('dumpster')) out.push({ key: 'dumpster', icon: '🗑️', title: 'Trapped in a dumpster', text: 'A hunter watched you climb in, then simply opened the lid.', tip: 'Hide only once you have broken line of sight. In view, a dumpster is a cage.', avoidable: true });
+  if (end?.text.includes('dumpster')) out.push({ key: 'dumpster', icon: '🗑️', title: 'Trapped in a dumpster', text: 'A hunter watched you climb in, then simply opened the lid.', tip: 'Break line of sight first. In view, a dumpster is a cage.', avoidable: true });
   if (sc.look === 'hacker' || end?.why?.[0]?.includes('hacker look')) out.push({ key: 'hacker', icon: '🕶️', title: 'Recognised on sight', text: 'You were still in your hacker clothes: every hunter has your photo.', tip: 'Copy a local\'s look in the first minutes. Disguised, hunters only notice you up close.', avoidable: true });
-  if (sc.hunters >= 2 && sc.sides >= 2) out.push({ key: 'surrounded', icon: '🎯', title: 'Surrounded', text: `${sc.hunters} hunters closed in from ${sc.sides} sides. Every way out was covered.`, tip: 'When a second hunter shows up, break off at once: turn a corner, go indoors, or play 💨 smoke or 🌑 blackout before they pinch you.', avoidable: false });
+  if (sc.hunters >= 2 && sc.sides >= 2) out.push({ key: 'surrounded', icon: '🎯', title: 'Surrounded', text: `${sc.hunters} hunters closed in from ${sc.sides} sides. Every way out was covered.`, tip: 'When a second hunter shows up, break off: a corner, a door, or 💨 smoke.', avoidable: false });
   if (doing.startsWith('asleep out') || (sc.asleep && !sc.indoors)) out.push({ key: 'asleep', icon: '💤', title: 'Caught napping', text: 'They found you asleep out in the open.', tip: 'Sleep where eyes can\'t reach: a shelter bed, a couch, or a bench behind a garden fence.', avoidable: true });
-  else if (odd) out.push({ key: 'redhanded', icon: '🫢', title: 'Caught red-handed', text: `They surprised you ${doing}. Odd behaviour is noticed from much further away.`, tip: 'Before you do something odd, make sure no hunter is around. Afterwards, browse a shop to look normal again.', avoidable: true });
-  if (sc.lead === 'a ping') out.push({ key: 'ping', icon: '📡', title: 'The ping found you', text: 'A ping sent them straight to your area while you were out in the open.', tip: 'When a ping is minutes away, get under a roof: the trace blurs and they search the wrong streets.', avoidable: true });
-  if (sc.lead && /local|someone you|shopkeeper/.test(sc.lead)) out.push({ key: 'ratted', icon: '📞', title: 'Ratted out', text: `They came because of ${sc.lead}.`, tip: 'Unfriendly people talk. Keep away from grumpy, suspicious locals while wanted, and don\'t push people until they snap.', avoidable: true });
+  else if (odd) out.push({ key: 'redhanded', icon: '🫢', title: 'Caught red-handed', text: `They surprised you ${doing}.`, tip: 'Check for hunters before anything odd. A shop browse makes you normal again.', avoidable: true });
+  if (sc.lead === 'a ping') out.push({ key: 'ping', icon: '📡', title: 'The ping found you', text: 'A ping sent them straight to your area while you were out in the open.', tip: 'Ping coming? Get under a roof: the trace blurs.', avoidable: true });
+  if (sc.lead && /local|someone you|shopkeeper/.test(sc.lead)) out.push({ key: 'ratted', icon: '📞', title: 'Ratted out', text: `They came because of ${sc.lead}.`, tip: 'Grumpy locals talk. Keep clear of them while wanted.', avoidable: true });
   if (sc.lead?.startsWith('a trace')) out.push({ key: 'traced', icon: '🛡️', title: 'Followed', text: `They tracked you here: ${sc.lead.replace('a trace (', '').replace(')', '')}.`, tip: 'Leave districts when no hunter sees you, and avoid the metro at ★★ or more.', avoidable: true });
-  if (sc.empty.length) out.push({ key: 'slow', icon: '🐢', title: 'Too weak to run', text: `Running on empty (${sc.empty.map((k) => ({ thirst: 'water', hunger: 'food', energy: 'sleep' } as Record<string, string>)[k]).join(', ')}) slowed you down.`, tip: 'Top up before you go clue hunting. A couch night refills everything.', avoidable: true });
+  if (sc.empty.length) out.push({ key: 'slow', icon: '🐢', title: 'Too weak to run', text: `Running on empty (${sc.empty.map((k) => ({ thirst: 'water', hunger: 'food', energy: 'sleep' } as Record<string, string>)[k]).join(', ')}) slowed you down.`, tip: 'Top up before a shard hunt. A couch night refills everything.', avoidable: true });
   if (sc.wanted >= 2) out.push({ key: 'wanted', icon: '★', title: `Wanted ${'★'.repeat(sc.wanted)}`, text: 'Each star makes hunters see further and run faster.', tip: 'After a chase, lie low for 2 calm hours and the star drops.', avoidable: true });
-  if (sc.chaseMin >= 15 && !out.some((f) => f.key === 'surrounded')) out.push({ key: 'outrun', icon: '🏃', title: 'Run down', text: `They stayed on your heels for ${sc.chaseMin} min.`, tip: 'Long chases are lost on open streets. Break line of sight around corners, through doors, or over a fence.', avoidable: false });
-  if (!out.length) out.push({ key: 'luck', icon: '🎲', title: 'Wrong corner', text: `A patrol turned the corner right onto you while you were ${doing || 'walking'}.`, tip: 'Keep moving with the crowd and keep an eye out: patrols turn corners when you least expect.', avoidable: false });
+  if (sc.chaseMin >= 15 && !out.some((f) => f.key === 'surrounded')) out.push({ key: 'outrun', icon: '🏃', title: 'Run down', text: `They stayed on your heels for ${sc.chaseMin} min.`, tip: 'Open streets lose chases. Break line of sight: corners, doors, fences.', avoidable: false });
+  if (!out.length) out.push({ key: 'luck', icon: '🎲', title: 'Wrong corner', text: `A patrol turned the corner right onto you while you were ${doing || 'walking'}.`, tip: 'Move with the crowd. Patrols turn corners when you least expect.', avoidable: false });
   return out;
 }
 
@@ -169,7 +169,7 @@ export function debriefData(s: SimState): Debrief {
   } else if (res.kind === 'collapsed') {
     const need = end?.why?.[0] ?? 'a need ran empty';
     sections.push({ kind: 'scene', icon: '🥀', title: 'Ran dry', text: `${need[0].toUpperCase()}${need.slice(1)}. The hunters didn't even need to catch you.`, verdict: { tone: 'fair', text: '⚖️ Avoidable' } });
-    sections.push({ kind: 'tips', heading: 'Next run, try this', tips: ['Keep a fountain, tap or friendly face in reach, and drink before you set off.', 'Ask a friendly local for a couch at night: one night refills every need.'] });
+    sections.push({ kind: 'tips', heading: 'Next run, try this', tips: ['Drink before you set off, and keep water in reach.', 'Ask a friendly local for a couch at night: one night refills every need.'] });
   } else {
     const close = [...spots, ...escapes].filter((e) => e.near !== undefined).sort((a, b) => a.near! - b.near!)[0];
     sections.push(spots.length <= 1
