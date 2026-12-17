@@ -12,11 +12,11 @@ export const SURVIVE_DAYS = 4;
 export const DAY = 24 * 60;
 /** Game minutes per real second at 1× speed. */
 export const MIN_PER_SEC = 8;
-export const SPEED = { runner: 1.2, npc: 0.8, patrol: 0.9, investigate: 1.1, chase: 1.05 }; // tiles per game minute
+export const SPEED = { runner: 1.2, npc: 0.8, patrol: 0.9, investigate: 1.1, chase: 0.9 }; // tiles per game minute
 /** In a chase everyone in it runs: you and every chasing hunter move this much faster (playtest feedback). */
 export const CHASE_RUN = 1.25;
 /** Game minutes for each need to drain from full to empty while awake. */
-export const DRAIN = { thirst: 12 * 60, hunger: 18 * 60, energy: 24 * 60 };
+export const DRAIN = { thirst: 15 * 60, hunger: 22.5 * 60, energy: 30 * 60 }; // 25% slower than decision 61 (decision 147)
 /** Energy per game hour asleep. */
 export const SLEEP_GAIN = { rough: 12, couch: 18 };
 /** What each person can spare per day (rolled once, restocked every morning at 06:00). */

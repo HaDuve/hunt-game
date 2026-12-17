@@ -1,7 +1,7 @@
 // Balance report: npx vite-node scripts/balance.ts [runs] [seedBase]
 // Per-day survival, chase hours per day, and how often you survive the 4 hours after each action.
 import { playRun, RunStats } from '../src/survival/bot';
-import { CALL, DAY, MOB, NIGHT, OUTFIT, RADIO, START, SURVIVE_DAYS } from '../src/survival/sim';
+import { CALL, DAY, DRAIN, MOB, NIGHT, OUTFIT, RADIO, SPEED, START, SURVIVE_DAYS } from '../src/survival/sim';
 // Tuning: MOB='{"chance":0.2}' RADIO='{"ring":18}' override decision 95's knobs for this run.
 Object.assign(MOB, JSON.parse(process.env.MOB ?? '{}'));
 Object.assign(RADIO, JSON.parse(process.env.RADIO ?? '{}'));
@@ -9,6 +9,9 @@ Object.assign(RADIO, JSON.parse(process.env.RADIO ?? '{}'));
 Object.assign(NIGHT, JSON.parse(process.env.NIGHT ?? '{}'));
 Object.assign(CALL, JSON.parse(process.env.CALL ?? '{}'));
 Object.assign(OUTFIT, JSON.parse(process.env.OUTFIT ?? '{}'));
+// SPEED='{"chase":0.95}' DRAIN='{"thirst":900}' override the movement speeds and need drain (decision 147).
+Object.assign(SPEED, JSON.parse(process.env.SPEED ?? '{}'));
+Object.assign(DRAIN, JSON.parse(process.env.DRAIN ?? '{}'));
 import { KINDS } from '../src/survival/city';
 import { PerkKey, newMeta, planRun } from '../src/survival/meta';
 
