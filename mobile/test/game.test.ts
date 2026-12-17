@@ -108,7 +108,7 @@ describe('loop', () => {
     g.skipTips(); g.tip = null;
     clk.advance(CINE.ms + 300, g);
     g.s.hunters = []; g.alert = null; g.timeScale = 1;
-    for (const [speed, mult] of [[1, 1], [2, 2], [3, 4]] as const) {
+    for (const [speed, mult] of [[1, 1], [2, 2]] as const) {
       g.setSpeed(speed);
       g.s.runner.sleep = null;
       const t0 = g.s.t;

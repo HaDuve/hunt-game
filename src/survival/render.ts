@@ -21,6 +21,18 @@ export function toCell(v: View, sx: number, sy: number) {
   return { x: (a + b) / 2, y: (b - a) / 2 };
 }
 export const tileToCell = (p: Pos) => ({ x: (p.x + 0.5) / SCALE, y: (p.y + 0.5) / SCALE });
+/** Base cell width on screen (decision 121): a phone in portrait shows ~6.2 cells across its short side, as before; bigger
+ *  screens (tablets, desktop browsers) show only a little more (cells grow with the short side to the power 0.15), so they
+ *  sit closer in than they used to (was a hard 96 px cap: ~15 cells across a laptop). Sized by the short side, so a resized
+ *  window or a rotated tablet adapts by itself. */
+export const ZOOM_BASE = { phone: 390, cells: 6.2, grow: 0.15, min: 46, max: 150 };
+export function baseTw(w: number, h: number) {
+  const short = Math.min(w, h), z = ZOOM_BASE;
+  const cells = z.cells * Math.pow(Math.max(1, short / z.phone), z.grow);
+  return Math.max(z.min, Math.min(z.max, short / cells));
+}
+/** Game speed steps: pause, normal, one fast forward (the 4× step is gone: playtest feedback). */
+export const SPEED_MULT = [0, 1, 2];
 
 // ---------- palette ----------
 type Theme = { ground: string; walk: string; roofs: string[]; walls: string[]; stories: [number, number]; glass: boolean; corrugated: boolean };

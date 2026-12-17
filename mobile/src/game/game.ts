@@ -12,7 +12,7 @@ import {
 } from '../../../src/survival/sim';
 import { Debrief, debriefData, mainCause } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
-import { Bubble, Look, View, drawnNpcs, moodKnown, drawWorld, resetAnims, tileToCell, toCell, toScreen } from '../../../src/survival/render';
+import { SPEED_MULT, baseTw, Bubble, Look, View, drawnNpcs, moodKnown, drawWorld, resetAnims, tileToCell, toCell, toScreen } from '../../../src/survival/render';
 const eqPos = (a: Pos, b: Pos) => a.x === b.x && a.y === b.y;
 
 export const LOOK = { worker: ['💼', 'Office worker'], cleaner: ['🧹', 'Street cleaner'], visitor: ['📷', 'Tourist'], local: ['🛍️', 'Local'], hacker: ['🕶️', 'Hacker (stands out!)'] } as const;
@@ -258,7 +258,7 @@ export class Game {
     if (Math.abs(want - this.chaseZ) < 0.002) this.chaseZ = want; // settle exactly, so cached sprites are used again
     return this.chaseZ;
   }
-  private tw(now: number) { return Math.max(46, Math.min(96, this.view.w / 6.2)) * ZOOMS[this.zoom % ZOOMS.length] * this.cineZoom(now) * this.chaseZoom(now); }
+  private tw(now: number) { return baseTw(this.view.w, this.view.h) * ZOOMS[this.zoom % ZOOMS.length] * this.cineZoom(now) * this.chaseZoom(now); }
 
   // ---------- actions from the HUD ----------
   setSpeed(i: number) { this.speed = i; sfx.sfx('speed'); this.emit(); }
@@ -643,7 +643,7 @@ export class Game {
         else if (hit('start')) this.setSpeed(this.speed ? 0 : 1);
         else if (hit('select')) this.openSettings();
         else if (hit('lb')) this.setSpeed(Math.max(1, this.speed - 1));
-        else if (hit('rb')) this.setSpeed(Math.min(3, this.speed + 1));
+        else if (hit('rb')) this.setSpeed(Math.min(SPEED_MULT.length - 1, this.speed + 1));
       }
       // The stick (or d-pad) walks while no menu is up.
       if (!menuOpen && !this.curMenu() && (stick > STEER.dead || dir)) {
@@ -1109,7 +1109,7 @@ export class Game {
     if (this.departFx && now - this.departFx.t0 >= DEPART_MS) { this.departFx = null; this.emit(); }
     if (this.started && !s.result && !this.cine && !this.overview && !this.departFx) {
       const overlay = this.paused();
-      const mult = overlay ? 0 : s.runner.sleep ? SLEEP_FF : s.runner.idle && !s.runner.queue.length ? Math.max(IDLE_FF, [0, 1, 2, 4][this.speed]) : [0, 1, 2, 4][this.speed];
+      const mult = overlay ? 0 : s.runner.sleep ? SLEEP_FF : s.runner.idle && !s.runner.queue.length ? Math.max(IDLE_FF, SPEED_MULT[this.speed]) : SPEED_MULT[this.speed];
       let minutes = (s.travel ? ((s.travel.arrive - s.travel.depart) / 3) * (dtMs / 1000) : (dtMs / 1000) * MIN_PER_SEC * mult) * this.timeScale;
       while (minutes > 0 && !s.result) {
         const slice = Math.min(0.25, minutes);

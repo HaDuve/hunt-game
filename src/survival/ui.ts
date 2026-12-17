@@ -12,7 +12,7 @@ import {
 } from './sim';
 import { debrief, esc, mainCause, playIntro } from './story';
 import * as sfx from './audio';
-import { Bubble, View, drawnNpcs, drawWorld, isShop, portrait, resetAnims, tileToCell, toCell, toScreen } from './render';
+import { SPEED_MULT, baseTw, Bubble, View, drawnNpcs, drawWorld, isShop, portrait, resetAnims, tileToCell, toCell, toScreen } from './render';
 
 const LOOK = { worker: ['💼', 'Office worker'], cleaner: ['🧹', 'Street cleaner'], visitor: ['📷', 'Tourist'], local: ['🛍️', 'Local'], hacker: ['🕶️', 'Hacker (stands out!)'] } as const;
 const VERB_ICON: Record<string, string> = {
@@ -131,7 +131,7 @@ function chaseZoom(now: number) {
   if (Math.abs(want - chaseZ) < 0.002) chaseZ = want; // settle exactly, so cached sprites are used again
   return chaseZ;
 }
-const tw = () => { const now = performance.now(); return Math.max(46, Math.min(96, view.w / 6.2)) * ZOOMS[zoom % ZOOMS.length] * cineZoom(now) * chaseZoom(now); };
+const tw = () => { const now = performance.now(); return baseTw(view.w, view.h) * ZOOMS[zoom % ZOOMS.length] * cineZoom(now) * chaseZoom(now); };
 
 // ---------- HUD ----------
 /** Write to the DOM only when the value changed: no style or layout work on quiet frames (decision 74). */
@@ -168,10 +168,10 @@ function renderHud() {
   if (s.draft && draftShown !== s.draft && !tip && !jOpen) { draftShown = s.draft; openJokers(); }
   const sp = $('speeds');
   if (!sp.childElementCount)
-    ['❚❚', '▶', '▶▶', '▶▶▶'].forEach((label, i) => {
+    ['❚❚', '▶', '▶▶'].forEach((label, i) => {
       const b = document.createElement('button');
       b.textContent = label;
-      b.title = ['Pause', 'Normal speed', 'Fast', 'Fastest'][i];
+      b.title = ['Pause', 'Normal speed', 'Fast forward'][i];
       b.onclick = (e) => { e.stopPropagation(); speed = i; sfx.sfx('speed'); };
       sp.appendChild(b);
     });
@@ -1307,7 +1307,7 @@ function loop(now: number) {
   if (started && !s.result && !cine) {
     // Overlays from the dock (map, log, jokers) pause the game while open; a trip on the map keeps playing.
     const overlay = !s.travel && (mapOpen || logOpen || jOpen);
-    const mult = overlay ? 0 : s.runner.sleep ? SLEEP_FF : s.runner.idle && !s.runner.queue.length ? Math.max(IDLE_FF, [0, 1, 2, 4][speed]) : [0, 1, 2, 4][speed];
+    const mult = overlay ? 0 : s.runner.sleep ? SLEEP_FF : s.runner.idle && !s.runner.queue.length ? Math.max(IDLE_FF, SPEED_MULT[speed]) : SPEED_MULT[speed];
     // A trip always plays out over ~3 seconds on the city map.
     let minutes = (s.travel ? ((s.travel.arrive - s.travel.depart) / 3) * (dtMs / 1000) : (dtMs / 1000) * MIN_PER_SEC * mult) * timeScale;
     while (minutes > 0 && !s.result) {

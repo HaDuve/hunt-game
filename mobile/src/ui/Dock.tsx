@@ -44,7 +44,7 @@ function LogTool() {
   return <Tool label="What happened" icon="📜" onPress={() => g.toggleLog()} badge={unread} />;
 }
 
-const SPEEDS = ['❚❚', '▶', '▶▶', '▶▶▶'], SPEED_NAMES = ['Pause', 'Normal speed', 'Fast', 'Fastest'];
+const SPEEDS = ['❚❚', '▶', '▶▶'], SPEED_NAMES = ['Pause', 'Normal speed', 'Fast forward'];
 function Speeds() {
   const g = useGameObj();
   const on = useGame((x) => x.shownSpeed());
