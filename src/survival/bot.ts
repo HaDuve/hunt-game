@@ -89,7 +89,7 @@ function hideSpot(s: SimState, m: Mind): Pos {
   for (let i = 0; i < 60; i++) {
     const F = grid(s).FLOOR;
     const p = F[Math.floor(r01(m) * F.length)];
-    if (dist(p, s.runner.pos) > 50) continue;
+    if (dist(p, s.runner.pos) > 50 || grid(s).cellAt(p) === 'G') continue;
     const hs = [...m.lastSeen.values()].map((h) => h.pos);
     if (!hs.length) return best;
     const dh = Math.min(...hs.map((h) => dist(h, p)));
@@ -182,7 +182,7 @@ function think(s: SimState, m: Mind, stats: RunStats) {
     for (let i = 0; i < 40; i++) {
       const p = g.FLOOR[Math.floor(r01(m) * g.FLOOR.length)];
       const dd = dist(p, r.pos);
-      if (dd < 40 || dd > 75) continue;
+      if (dd < 40 || dd > 75 || g.cellAt(p) === 'G') continue;
       const sc = hs.length ? Math.min(...hs.map((h) => dist(h, p))) : r01(m);
       if (sc > score) { score = sc; best = p; }
     }
@@ -306,9 +306,11 @@ function think(s: SimState, m: Mind, stats: RunStats) {
   if (r.clues < CLUES || r01(m) < 0.3) {
     // Search the rumoured area of a clue in this district, else wander.
     const rumour = s.clues.find((c) => c.d === d);
-    const p = rumour
+    const p0 = rumour
       ? g.nearestWalkable({ x: rumour.hint.x + (r01(m) - 0.5) * rumour.r * 2, y: rumour.hint.y + (r01(m) - 0.5) * rumour.r * 2 })
       : g.FLOOR[Math.floor(r01(m) * g.FLOOR.length)];
+    // Not into a road-out pocket: walking in far enough sets off for the next district.
+    const p = g.cellAt(p0) === 'G' ? g.nearestWalkable({ x: g.W / 2, y: g.H / 2 }) : p0;
     set('explore', { kind: 'walk', to: p });
   }
 }

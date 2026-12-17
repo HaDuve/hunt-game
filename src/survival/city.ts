@@ -2,9 +2,12 @@
 // Each district's layout is fixed (seeded by kind), so players can learn it; which four and where changes per run.
 import { Cell, Grid, Pos, SCALE, centre } from './world';
 
-/** Cells per district side: streets every 4th row/column, 3×3 cell blocks between them. */
+/** Cells per district side: streets every 4th row/column, 3×3 cell blocks between them, and a one-cell ring of buildings
+ *  round the edge that the road-out pockets cut into (QA notes). */
 export const BLOCKS_X = 5, BLOCKS_Y = 7;
-const CW = BLOCKS_X * 4 + 1, CH = BLOCKS_Y * 4 + 1;
+/** The ring of edge buildings, in cells. Streets and blocks start one cell in. */
+export const EDGE = 1;
+const CW = BLOCKS_X * 4 + 1 + 2 * EDGE, CH = BLOCKS_Y * 4 + 1 + 2 * EDGE;
 
 const T: Record<string, string[][]> = {
   homes: [['HH#', '#.H', 'HH#'], ['H#H', 'H.H', '#b#'], ['#HH', 'H.#', '#HH']],
@@ -93,11 +96,20 @@ const SLOTS: { map: Pos; gates: Partial<Record<Side, number>> }[] = [
   { map: { x: 0.42, y: 0.84 }, gates: { N: 0, E: 2 } },
 ];
 
-/** Gate cell on each side (the middle of the border street). */
-export const GATE_CELL: Record<Side, Pos> = {
-  N: { x: (CW - 1) / 2, y: 0 }, S: { x: (CW - 1) / 2, y: CH - 1 },
-  W: { x: 0, y: 12 }, E: { x: CW - 1, y: 12 },
+/** Roads out (QA notes): three on each side that has a neighbour, each a one-cell pocket cut into the edge buildings,
+ *  opening onto the border street at a quarter, half and three quarters of the way along. */
+const lanes = (n: number) => [Math.round(n * 0.2), Math.round(n * 0.5), Math.round(n * 0.8)].map((k) => EDGE + k);
+const IW = CW - 2 * EDGE, IH = CH - 2 * EDGE;
+export const GATES: Record<Side, Pos[]> = {
+  N: lanes(IW - 1).map((x) => ({ x, y: 0 })), S: lanes(IW - 1).map((x) => ({ x, y: CH - 1 })),
+  W: lanes(IH - 1).map((y) => ({ x: 0, y })), E: lanes(IH - 1).map((y) => ({ x: CW - 1, y })),
 };
+/** The middle road out on each side. */
+export const GATE_CELL: Record<Side, Pos> = { N: GATES.N[1], S: GATES.S[1], W: GATES.W[1], E: GATES.E[1] };
+/** Which way is out on each side, in cells. */
+export const OUTWARD: Record<Side, Pos> = { N: { x: 0, y: -1 }, S: { x: 0, y: 1 }, W: { x: -1, y: 0 }, E: { x: 1, y: 0 } };
+/** The border street cell a pocket opens onto. */
+export const gateStreet = (side: Side, lane: number): Pos => ({ x: GATES[side][lane].x - OUTWARD[side].x, y: GATES[side][lane].y - OUTWARD[side].y });
 export const OPPOSITE: Record<Side, Side> = { N: 'S', S: 'N', E: 'W', W: 'E' };
 
 function rng(seed: number) {
@@ -121,17 +133,15 @@ function layout(def: DistrictDef, gates: Partial<Record<Side, number>>): string[
     const j = Math.floor(r() * (i + 1));
     [blocks[i], blocks[j]] = [blocks[j], blocks[i]];
   }
-  const g: Cell[][] = Array.from({ length: CH }, (_, y) => Array.from({ length: CW }, (_, x) => (x % 4 === 0 || y % 4 === 0 ? '.' : '#') as Cell));
+  const inside = (x: number, y: number) => x >= EDGE && y >= EDGE && x < CW - EDGE && y < CH - EDGE;
+  const g: Cell[][] = Array.from({ length: CH }, (_, y) => Array.from({ length: CW }, (_, x) => (inside(x, y) && ((x - EDGE) % 4 === 0 || (y - EDGE) % 4 === 0) ? '.' : '#') as Cell));
   blocks.forEach((kind, i) => {
     const bx = i % BLOCKS_X, by = Math.floor(i / BLOCKS_X);
     const opts = T[kind];
     const t = opts[Math.floor(r() * opts.length)];
-    for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) g[by * 4 + 1 + y][bx * 4 + 1 + x] = t[y][x] as Cell;
+    for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) g[EDGE + by * 4 + 1 + y][EDGE + bx * 4 + 1 + x] = t[y][x] as Cell;
   });
-  for (const side of Object.keys(gates) as Side[]) {
-    const c = GATE_CELL[side];
-    g[c.y][c.x] = 'G';
-  }
+  for (const side of Object.keys(gates) as Side[]) for (const c of GATES[side]) g[c.y][c.x] = 'G';
   return g.map((row) => row.join(''));
 }
 
@@ -178,13 +188,31 @@ export function buildCity(keys: DistrictKey[], mirror = false) {
 }
 buildCity(STARTER);
 
-/** Where you arrive in district `to` when you come from `from` on foot. */
-export function gateArrival(to: number, from: number): Pos {
+/** Where you arrive in district `to` when you come from `from` on foot: on the street in front of the matching road in
+ *  (the same lane you left by), never inside the pocket, so you don't walk straight back out. */
+export function gateArrival(to: number, from: number, lane = 1): Pos {
   const d = CITY[to];
   const side = (Object.keys(d.gates) as Side[]).find((k) => d.gates[k] === from) ?? 'N';
-  return d.grid.nearestWalkable(centre(GATE_CELL[side]));
+  return d.grid.nearestWalkable(centre(gateStreet(side, lane)));
 }
-export const sideOfGate = (d: number, p: Pos): Side | null => {
+/** The road out at tile `p`: its side and lane, or null. */
+export const gateAt = (d: number, p: Pos): { side: Side; lane: number } | null => {
   const c = { x: Math.floor(p.x / SCALE), y: Math.floor(p.y / SCALE) };
-  return (Object.keys(GATE_CELL) as Side[]).find((k) => GATE_CELL[k].x === c.x && GATE_CELL[k].y === c.y && CITY[d].gates[k] !== undefined) ?? null;
+  for (const side of Object.keys(GATES) as Side[]) {
+    if (CITY[d].gates[side] === undefined) continue;
+    const lane = GATES[side].findIndex((k) => k.x === c.x && k.y === c.y);
+    if (lane >= 0) return { side, lane };
+  }
+  return null;
 };
+export const sideOfGate = (d: number, p: Pos): Side | null => gateAt(d, p)?.side ?? null;
+/** How far into a road-out pocket tile `p` is, 0 at the street to 1 at the far end (QA notes: 0.75 sets off). */
+export function gateDepth(d: number, p: Pos): number {
+  const at = gateAt(d, p);
+  if (!at) return 0;
+  const o = OUTWARD[at.side], c = GATES[at.side][at.lane];
+  // Tiles walked past the pocket's open edge, counting the one you stand on.
+  const lx = Math.floor(p.x) - c.x * SCALE, ly = Math.floor(p.y) - c.y * SCALE;
+  const k = o.x > 0 ? lx + 1 : o.x < 0 ? SCALE - lx : o.y > 0 ? ly + 1 : SCALE - ly;
+  return k / SCALE;
+}

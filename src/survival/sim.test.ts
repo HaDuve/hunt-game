@@ -1,8 +1,8 @@
 import { debrief } from './story';
 import { describe, expect, it } from 'vitest';
-import { scheduleTarget, serving, FREE_FOOD, crowdCover, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT } from './sim';
-import { VIEW, centre, dist } from './world';
-import { CITY, GATE_CELL } from './city';
+import { scheduleTarget, serving, FREE_FOOD, crowdCover, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT, GATE_ARROW, GATE_GO_DEPTH, GUESS, chaseGuess, huntersHere, radioCall, REACT_GAP } from './sim';
+import { SCALE, VIEW, centre, dist } from './world';
+import { CITY, GATE_CELL, GATES, OUTWARD, Side, gateDepth, gateStreet } from './city';
 const spots = (t: Parameters<typeof CITY[0]['grid']['spots']>[0]) => CITY[0].grid.spots(t);
 const lineOfSight = (a: { x: number; y: number }, b: { x: number; y: number }) => CITY[0].grid.lineOfSight(a, b);
 
@@ -673,7 +673,7 @@ describe('locals calling the corp: warning first (decision 103)', () => {
     const n = s.npcs[2];
     n.pos = g.nearestWalkable({ x: s.runner.pos.x + 5, y: s.runner.pos.y }); n.path = [];
     n.hostileUntil = s.t + 600;
-    s.npcs.forEach((o) => { if (o !== n) o.pos = { x: 1, y: 1 }; });
+    s.npcs.forEach((o) => { if (o !== n) o.pos = g.nearestWalkable({ x: 1, y: 1 }); });
     return { s, n, g };
   };
   it('a hostile local warns you, and calls once the warning runs out', () => {
@@ -848,5 +848,97 @@ describe('free food any time (playtest feedback)', () => {
     const off = rate(16);
     expect(off).toBeGreaterThan(0.1);
     expect(off).toBeLessThan(0.4);
+  });
+});
+
+describe('roads out (QA notes)', () => {
+  it('three roads out on every side with a neighbour, each a pocket cut into the edge buildings', () => {
+    newSim(3);
+    for (const d of CITY) for (const side of Object.keys(d.gates) as Side[]) {
+      expect(GATES[side]).toHaveLength(3);
+      for (let lane = 0; lane < 3; lane++) {
+        const c = GATES[side][lane], st = gateStreet(side, lane);
+        expect(d.grid.rows[c.y][c.x]).toBe('G');
+        expect(d.grid.rows[st.y][st.x]).toBe('.');
+        // Buildings on both sides of the pocket: it sticks out of the district, not along the street.
+        const o = OUTWARD[side], sx = o.y, sy = o.x;
+        expect(d.grid.rows[c.y + sy]?.[c.x + sx] ?? '#').toBe('#');
+        expect(d.grid.rows[c.y - sy]?.[c.x - sx] ?? '#').toBe('#');
+      }
+    }
+  });
+  it('walking three quarters of the way into a pocket sets off, by the same lane; half way does not', () => {
+    const s = newSim(8);
+    calm(s);
+    const side = (Object.keys(CITY[0].gates) as Side[])[0], c = GATES[side][2], o = OUTWARD[side];
+    const at = (k: number) => ({ x: c.x * SCALE + (o.x > 0 ? k - 1 : o.x < 0 ? SCALE - k : 4), y: c.y * SCALE + (o.y > 0 ? k - 1 : o.y < 0 ? SCALE - k : 4) });
+    s.runner.pos = at(4); s.runner.path = [];
+    expect(gateDepth(0, s.runner.pos)).toBe(0.5);
+    tick(s, 0.25);
+    expect(s.travel).toBeNull();
+    s.runner.pos = at(6); s.runner.path = [];
+    expect(gateDepth(0, s.runner.pos)).toBeGreaterThanOrEqual(GATE_GO_DEPTH);
+    tick(s, 0.25);
+    expect(s.travel?.mode).toBe('walk');
+    expect(s.travel?.to).toBe(CITY[0].gates[side]);
+    run(s, 40);
+    // You come out on the street in front of the matching lane, not inside the pocket (or you'd walk straight back).
+    expect(s.d).toBe(CITY[0].gates[side]);
+    expect(grid(s).cellAt(s.runner.pos)).not.toBe('G');
+    const back = (Object.keys(CITY[s.d].gates) as Side[]).find((k) => CITY[s.d].gates[k] === 0)!;
+    expect(dist(s.runner.pos, centre(gateStreet(back, 2)))).toBeLessThan(SCALE);
+  });
+  it('the road-out menu and sign point the way the road goes', () => {
+    const s = newSim(8);
+    const side = (Object.keys(CITY[0].gates) as Side[])[0];
+    const a = spotsNear(s, centre(GATES[side][0])).find((x) => x.spot === 'gate')!;
+    expect(a.label).toContain(GATE_ARROW[side]);
+    expect(new Set(Object.values(GATE_ARROW)).size).toBe(4);
+  });
+});
+
+describe('hunters on your trail (QA notes)', () => {
+  /** A chase down a long street: the runner heads one way, then vanishes from sight. */
+  const setup = () => {
+    const s = newSim(12);
+    const g = grid(s);
+    s.hunters = s.hunters.filter((h) => h.district === s.d).slice(0, 1);
+    const h = s.hunters[0];
+    s.runner.pos = g.nearestWalkable({ x: g.W / 2, y: g.H / 2 });
+    h.mode = 'chase'; h.chaseStart = s.t; h.chaseUntil = s.t + 60; h.giveUpAt = s.t + 60; h.target = { ...s.runner.pos };
+    h.pos = g.nearestWalkable({ x: s.runner.pos.x - 20, y: s.runner.pos.y }); h.path = [];
+    return { s, g, h };
+  };
+  it('just after losing you they run on along your heading, not to where they last saw you', () => {
+    const { s, h } = setup();
+    s.track = { d: s.d, at: { ...s.runner.pos }, t: s.t, vx: 1.2, vy: 0 };
+    s.t += 3;
+    const gs = chaseGuess(s, h)!;
+    expect(gs.phase).toBe('line');
+    expect(gs.at.x - s.track.at.x).toBeGreaterThan(5);
+  });
+  it('gone for long, they search a circle that grows with the time and your speed', () => {
+    const { s, h } = setup();
+    s.track = { d: s.d, at: { ...s.runner.pos }, t: s.t, vx: 0, vy: 1.2 };
+    s.t += GUESS.line + 5;
+    const r1 = chaseGuess(s, h)!.r;
+    s.t += 10;
+    const r2 = chaseGuess(s, h)!.r;
+    expect(chaseGuess(s, h)!.phase).toBe('area');
+    expect(r2).toBeGreaterThan(r1);
+    expect(r2).toBeLessThanOrEqual(GUESS.maxR);
+  });
+  it('a sighting is called out over the radio, and responders head off where you are running', () => {
+    const s = newSim(5);
+    const [spotter, ...rest] = huntersHere(s);
+    s.track = { d: s.d, at: { ...s.runner.pos }, t: s.t, vx: 1.2, vy: 0 };
+    radioCall(s, spotter);
+    expect(s.toasts.some((t) => t.who?.kind === 'hunter' && t.who.id === spotter.id && /my location/.test(t.say ?? ''))).toBe(true);
+    // Ahead of you, on average: further along your heading than where you were seen.
+    const ahead = rest.reduce((a, h) => a + h.target!.x - s.runner.pos.x, 0) / rest.length;
+    expect(ahead).toBeGreaterThan(0);
+  });
+  it('locals react out loud at most once a real second', () => {
+    expect(REACT_GAP).toBe(MIN_PER_SEC);
   });
 });

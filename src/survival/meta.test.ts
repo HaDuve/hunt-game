@@ -114,6 +114,7 @@ describe('meta-progression', () => {
     const s = newSim(3, { ...base.setup, perks: ['bottle', 'burner', 'safehouse'] });
     expect(s.jokers[0]).toBe('safehouse');
     expect(base.jokers).not.toContain('safehouse');
+    for (const h of s.hunters) h.district = (s.d + 1) % 4; // nobody about: this is about the perks, not a chase
     for (let i = 0; i < 4 * 110; i++) tick(s, 0.25); // 110 min
     expect(s.runner.needs.thirst).toBe(100);
     for (let i = 0; i < 4 * 60; i++) tick(s, 0.25); // past 2h

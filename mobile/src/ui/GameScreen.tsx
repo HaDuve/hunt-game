@@ -9,13 +9,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import GameCanvas from './GameCanvas';
 import { Hud, Needs } from './Hud';
-import { Dock } from './Dock';
+import { Dock, DockFrame } from './Dock';
 import { CityMap, Jokers, Log, Overview, Toasts } from './Overlays';
 import { Effects } from './Effects';
 import { Brief, Lineup, Result, Spoils, Title } from './Covers';
 import { Intro } from './Intro';
 import { SettingsSheet } from './Settings';
-import { Thumbs } from './Thumbs';
+import { THUMB_ROW, THUMB_SIDE, Thumbs } from './Thumbs';
 import { readPad } from '../game/pad';
 import { nav } from './focus';
 import { useGame, useGameObj } from './useGame';
@@ -44,7 +44,13 @@ export function GameScreen() {
   useEffect(() => { g.setLayout(width, height, hudB, dockT); g.insetTop = ins.top; }, [g, width, height, hudB, dockT, ins.top]);
   useEffect(() => { g.padSource = readPad; g.focusNav = nav; return () => { g.padSource = null; g.focusNav = null; }; }, [g]);
   useEffect(() => { const sub = BackHandler.addEventListener('hardwareBackPress', () => g.back()); return () => sub.remove(); }, [g]);
-  const ui = useGame((x) => ({ screen: x.screen, started: x.started, hide: x.flags.deploying || x.flags.ending || !!x.overview || !!x.departFx }));
+  const ui = useGame((x) => ({ screen: x.screen, started: x.started, hide: x.flags.deploying || x.flags.ending || !!x.overview || !!x.departFx, thumbs: x.settings.controls === 'thumbs' }));
+  // Thumb sticks (QA notes): a dock of fixed height, so the sticks never move. The stage fits two rows of choices (less on
+  // short screens, where they scroll). Wide screens put the sticks in the margins beside the dock; others give them a row.
+  const side = (width - col) / 2 >= THUMB_SIDE;
+  const frame: DockFrame | null = ui.thumbs ? { stage: Math.round(Math.max(112, Math.min(212, height * 0.26))), row: side ? 0 : THUMB_ROW } : null;
+  const [toolsH, setToolsH] = useState(64);
+  const thumbsBottom = side ? ins.bottom + 8 : ins.bottom + 8 + toolsH + 6;
   const hudOut = !ui.started || ui.hide;
   const slide = (up: boolean) => ({ transform: [{ translateY: hudOut ? (up ? -200 : 300) : 0 }], opacity: hudOut ? 0 : 1, transitionProperty: ['transform', 'opacity'], transitionDuration: [600, 400], transitionTimingFunction: EASE_SNAP }) as never;
   const ins2 = { top: ins.top, bottom: ins.bottom };
@@ -58,10 +64,10 @@ export function GameScreen() {
         <Hud /><Needs />
       </Animated.View>
       <Animated.View pointerEvents={hudOut ? 'none' : 'box-none'} style={[{ position: 'absolute', bottom: ins.bottom + 8, alignSelf: 'center', width: col }, slide(false)]}
-        onLayout={(e) => setDockT(e.nativeEvent.layout.y)}>
-        <Dock />
+        onLayout={(e) => { setDockT(e.nativeEvent.layout.y); if (frame) setToolsH(e.nativeEvent.layout.height - frame.stage - (frame.row || 7)); }}>
+        <Dock frame={frame} />
       </Animated.View>
-      <Thumbs width={width} bottom={height - dockT + 6} />
+      <Thumbs width={side ? (width - col) / 2 : width} bottom={thumbsBottom} side={side} />
       <Overview maxWidth={Math.min(sheetW, 460)} bottom={ins.bottom} />
       <Jokers maxWidth={sheetW} />
       <CityMap maxWidth={Math.min(sheetW, 460)} />
