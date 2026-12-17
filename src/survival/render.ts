@@ -48,6 +48,16 @@ export const THEMES: Theme[] = [
   { ground: '#a9bf8e', walk: '#cfd6bf', roofs: ['#4a5563', '#5b4b44', '#3e4a58', '#6a5a50'], walls: ['#b4573f', '#a24a36', '#c06a4f', '#9a5a46'], stories: [2, 4], glass: false, corrugated: false },
   // Central Station: concrete, steel and glass.
   { ground: '#9ea3a8', walk: '#b9bdc1', roofs: ['#3f4650', '#56606b', '#2f353d', '#6b7480'], walls: ['#c9ced3', '#9fb7c7', '#d7dadd', '#8ea7b8'], stories: [2, 5], glass: true, corrugated: true },
+  // Rail Yards (decision 129): rust, soot and oxide-red sheds on gravel.
+  { ground: '#8f8778', walk: '#a39b8b', roofs: ['#7a4a32', '#5c5048', '#8b5a3c', '#4e4842'], walls: ['#9c5a3e', '#6e6a62', '#a8774f', '#585c60'], stories: [1, 2], glass: false, corrugated: true },
+  // Suburbs: pastel siding, shingle roofs, green lawns.
+  { ground: '#a8c48e', walk: '#d9dcc8', roofs: ['#6a4e42', '#4f5a6a', '#8a5844', '#5a6b55'], walls: ['#f3e7d0', '#d6e4ec', '#f0d8d0', '#e4ecd4'], stories: [1, 2], glass: false, corrugated: false },
+  // Neon Strip: dark asphalt, black roofs, hot pink and electric blue fronts.
+  { ground: '#6f6a78', walk: '#8c8697', roofs: ['#2a2433', '#3a2c44', '#22303f', '#40283a'], walls: ['#d8407a', '#3a7fd8', '#9b4fd0', '#e0a03a'], stories: [2, 4], glass: true, corrugated: false },
+  // Civic Quarter: pale limestone, copper-green roofs, wide paving.
+  { ground: '#c8c3b6', walk: '#dedad0', roofs: ['#5f8a7a', '#4e7768', '#6c7b84', '#7a9a8a'], walls: ['#ece6d6', '#e0d8c4', '#f2eee2', '#d8d0bc'], stories: [3, 5], glass: false, corrugated: false },
+  // Underpass: stained concrete, tarps and patched roofs under the overpasses.
+  { ground: '#8a8c86', walk: '#9fa19a', roofs: ['#4a5a6a', '#6a5a3a', '#3e4a40', '#7a4a3a'], walls: ['#8e928c', '#a49a82', '#7c8478', '#9a8070'], stories: [1, 3], glass: false, corrugated: true },
 ];
 const ROLE_COLOR = { worker: '#2f5fa8', cleaner: '#e0a21a', visitor: '#e0607e', local: '#3f9d6a', hacker: '#d42bb8' } as const;
 const SKIN = ['#f1c7a5', '#d9a47c', '#b47a55', '#8a5a3c', '#f5d5bd', '#5e3b26'];
@@ -406,7 +416,7 @@ function cellSprites(ctx: CanvasRenderingContext2D, v: View, d: District, x: num
   if (t === 'N') out.push({ depth: x + 0.5 + y + 0.5, draw: () => still('N', (c, w) => noticeBoard(c, w, x, y)) });
   if (t === 'K') out.push({ depth: x + 0.6 + y + 0.6, draw: () => still('K', (c, w) => clothesBin(c, w, x, y)) });
   // Street lamps on block corners.
-  if (t === '.' && lampAt(x, y)) out.push({ depth: x + 0.15 + y + 0.15, draw: () => lamp(ctx, v, P(0.15, 0.15), night) });
+  if (t === '.' && lampAt(x, y, d.lamps)) out.push({ depth: x + 0.15 + y + 0.15, draw: () => lamp(ctx, v, P(0.15, 0.15), night) });
 }
 
 /** What you see inside a room once its roof lifts. */
@@ -1835,7 +1845,7 @@ function scene3D(d: District): Scene3D {
         ['#fff6c2', '#ffd0d0', '#d6f0ff', '#ffffff'].forEach((col, i) => boxes.push({ x0: x + 0.3 + i * 0.1, y0: y + 0.55, x1: x + 0.37 + i * 0.1, y1: y + 0.556, b: 1.25 + (i % 2) * 0.18, h: 0.3, top: col, left: col }));
       }
       if (t === 'K') { clothesBin(fake, rv, x, y); signs.push({ x: x + 0.57, y: y + 0.55, z: 1.85 * SHW, text: '👕', size: 0.13 }); }
-      if (t === '.' && lampAt(x, y)) lamps.push({ x: x + 0.15, y: y + 0.15 });
+      if (t === '.' && lampAt(x, y, d.lamps)) lamps.push({ x: x + 0.15, y: y + 0.15 });
       for (let i = first; i < boxes.length; i++) boxes[i].o = i - first;
     }
   REC = null;

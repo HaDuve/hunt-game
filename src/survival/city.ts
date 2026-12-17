@@ -1,5 +1,8 @@
-// The city: four of seven districts per run, built from block templates, linked by gates, subway and vans.
-// Each district's layout is fixed (seeded by kind), so players can learn it; which four and where changes per run.
+// The city: three to nine of twelve districts per run, built from block templates, linked by roads, the metro and vans.
+// Each district's layout is fixed (seeded by kind), so players can learn it; which ones, how many and where changes per run.
+// Decision 129: districts sit on a 3×3 street map and a road only ever joins two that touch, so a road out on a
+// district's north side always leads to the district drawn north of it. Not every pair that touches has a road (a canal,
+// a rail cut or an expressway is in the way); only the metro and the vans skip the map.
 import { Cell, Grid, Pos, SCALE, centre } from './world';
 
 /** Cells per district side: streets every 4th row/column, 3×3 cell blocks between them, and a one-cell ring of buildings
@@ -36,8 +39,9 @@ const T: Record<string, string[][]> = {
 
 export type Side = 'N' | 'E' | 'S' | 'W';
 export type Role = 'worker' | 'cleaner' | 'visitor' | 'local';
-export type DistrictKey = 'oldtown' | 'downtown' | 'harbor' | 'riverside' | 'market' | 'campus' | 'station';
-/** A kind of district (decision 79): seven exist, four are played each run, wired up at random. */
+export type DistrictKey = 'oldtown' | 'downtown' | 'harbor' | 'riverside' | 'market' | 'campus' | 'station'
+  | 'yards' | 'suburbs' | 'strip' | 'civic' | 'underpass';
+/** A kind of district (decisions 79, 129): twelve exist, three to nine are played each run. */
 export type DistrictDef = {
   key: DistrictKey; kind: number; name: string; icon: string; blurb: string;
   /** What this district is good for, one line for the briefing and the unlock card. */
@@ -45,6 +49,10 @@ export type DistrictDef = {
   /** Block template counts (padded with solid blocks). */
   mix: Record<string, number>;
   roles: Role[];
+  /** Street lamps (decision 129): 2 on every crossing (bright all night), 1 every other one, 0.5 every fourth (dark). */
+  lamps?: number;
+  /** Hunters posted here on top of the usual ones (decision 129). */
+  watch?: number;
 };
 
 export const KINDS: DistrictDef[] = [
@@ -83,18 +91,115 @@ export const KINDS: DistrictDef[] = [
     mix: { station: 2, vanBay: 2, ware: 3, office: 3, plaza: 2, plaza2: 2, shelter: 2, alley: 3, alleyFence: 2, cafe: 2, shop: 2, laundromat: 1, homes: 2, cafeIn: 1 },
     roles: ['worker', 'worker', 'worker', 'worker', 'visitor', 'visitor', 'visitor', 'visitor', 'visitor', 'cleaner', 'cleaner', 'cleaner', 'local', 'local', 'worker', 'visitor'],
   },
+  // Decision 129: five more, each built to play differently from the rest.
+  {
+    // Dark, empty and full of vans: easy to vanish at night, nobody to blend in with or ask for food.
+    key: 'yards', kind: 7, name: 'Rail Yards', icon: '🚂', blurb: 'Freight sheds, sidings, dark lots', edge: 'Pitch dark at night, vans everywhere, nobody around',
+    mix: { ware: 7, vanBay: 3, alleyFence: 4, alley: 3, station: 1, shelter: 1, shop: 1, homes: 2, cafeIn: 1, laundromat: 1, plaza2: 1 },
+    roles: ['worker', 'worker', 'worker', 'worker', 'worker', 'cleaner', 'cleaner', 'local'],
+    lamps: 0.5,
+  },
+  {
+    // Fences and hedges everywhere: hop out of sight, sleep in gardens, but food is scarce and the locals stare.
+    key: 'suburbs', kind: 8, name: 'Suburbs', icon: '🏡', blurb: 'Lawns, fenced gardens, nosy neighbours', edge: 'Hedges to hop, gardens to sleep in, little food',
+    mix: { homes: 12, garden: 6, park: 2, fountainPark: 1, shop: 1, cafe: 1, laundromat: 1, alleyFence: 3, plaza2: 1 },
+    roles: ['local', 'local', 'local', 'local', 'local', 'local', 'local', 'local', 'visitor', 'cleaner', 'worker', 'local'],
+  },
+  {
+    // Never dark, never empty: crowds and food at every hour, but no shadow to hide in.
+    key: 'strip', kind: 9, name: 'Neon Strip', icon: '🎰', blurb: 'Bars, arcades, crowds all night', edge: 'Food and crowds at every hour, no dark corners',
+    mix: { cafe: 5, cafeIn: 4, plaza2: 3, plaza: 2, alley: 4, shop: 3, laundromat: 1, alleyFence: 1, homes: 2, station: 1 },
+    roles: ['visitor', 'visitor', 'visitor', 'visitor', 'visitor', 'visitor', 'visitor', 'visitor', 'visitor', 'local', 'local', 'local', 'worker', 'worker', 'worker', 'cleaner', 'cleaner', 'visitor', 'visitor', 'local'],
+    lamps: 2,
+  },
+  {
+    // Open squares, bright lamps and an extra hunter, but libraries and fountains to live on.
+    key: 'civic', kind: 10, name: 'Civic Quarter', icon: '🏛️', blurb: 'Ministries, open squares, patrols', edge: 'Libraries and fountains, but one more hunter',
+    mix: { office: 7, plaza: 3, plaza2: 2, fountainPark: 2, library: 3, garden: 1, station: 1, cafe: 1, cafeIn: 1, park: 1 },
+    roles: ['worker', 'worker', 'worker', 'worker', 'worker', 'worker', 'worker', 'visitor', 'visitor', 'visitor', 'cleaner', 'cleaner', 'local', 'worker'],
+    lamps: 2, watch: 1,
+  },
+  {
+    // Shelters, soup and clothes swaps down dark, fenced alleys: a place to recover, short on sightlines.
+    key: 'underpass', kind: 11, name: 'Underpass', icon: '🌉', blurb: 'Overpasses, shelters, tight alleys', edge: 'Shelters and clothes swaps down dark alleys',
+    mix: { shelter: 3, alley: 5, alleyFence: 4, laundromat: 2, ware: 2, homes: 3, shop: 1, cafe: 1, vanBay: 1, plaza2: 2 },
+    roles: ['local', 'local', 'local', 'local', 'local', 'cleaner', 'cleaner', 'cleaner', 'worker', 'worker', 'visitor'],
+    lamps: 0.5,
+  },
 ];
 export const kindOf = (k: DistrictKey) => KINDS.find((d) => d.key === k)!;
-/** The four you start with; the other three are unlocked between runs. */
+/** How a district plays, as short tags for the maps and the unlock card (decision 129). Glyph names from the UI's icon set. */
+export function districtTags(d: DistrictDef): { icon: string; label: string }[] {
+  const out: { icon: string; label: string }[] = [];
+  if ((d.lamps ?? 1) < 1) out.push({ icon: 'blackout', label: 'Dark at night' });
+  if ((d.lamps ?? 1) > 1) out.push({ icon: 'bulb', label: 'Lit all night' });
+  if (d.watch) out.push({ icon: 'shield', label: 'Extra patrol' });
+  if (d.roles.length >= 20) out.push({ icon: 'eye', label: 'Crowded' });
+  if (d.roles.length <= 12) out.push({ icon: 'hide', label: 'Deserted' });
+  return out;
+}
+/** The four you start with; the rest are unlocked between runs. */
 export const STARTER: DistrictKey[] = ['oldtown', 'downtown', 'harbor', 'riverside'];
 
-/** Four map slots and the roads between them. Which district sits where changes every run. */
+/** The classic four-district city (tests, the bot and balance runs): hand-placed spots and the roads between them. */
 const SLOTS: { map: Pos; gates: Partial<Record<Side, number>> }[] = [
   { map: { x: 0.32, y: 0.5 }, gates: { N: 1, E: 2, S: 3 } },
   { map: { x: 0.58, y: 0.18 }, gates: { S: 0, E: 2 } },
   { map: { x: 0.78, y: 0.55 }, gates: { W: 0, N: 1, S: 3 } },
   { map: { x: 0.42, y: 0.84 }, gates: { N: 0, E: 2 } },
 ];
+
+/** A run's street map (decision 129): each district's square on a grid of at most 3×3, and the roads between squares
+ *  that touch. A road's side follows from where the squares sit, so signs and the map always agree. */
+export type CityLayout = { cells: Pos[]; links: [number, number][] };
+/** Most districts in one run, and the fewest. */
+export const MAX_DISTRICTS = 9, MIN_DISTRICTS = 3;
+const N4: [number, number][] = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+const sideOf = (a: Pos, b: Pos): Side => (b.y < a.y ? 'N' : b.y > a.y ? 'S' : b.x > a.x ? 'E' : 'W');
+/** Lay out `n` districts: grow a compact patch of squares within 3×3, join them all with a random tree of roads, then
+ *  open a few more roads between squares that touch (about two in five), so there are loops but never a road
+ *  between every pair. */
+export function planCity(n: number, r: () => number): CityLayout {
+  n = Math.max(MIN_DISTRICTS, Math.min(MAX_DISTRICTS, Math.round(n)));
+  const cells: Pos[] = [{ x: 0, y: 0 }];
+  const at = (x: number, y: number) => cells.findIndex((c) => c.x === x && c.y === y);
+  while (cells.length < n) {
+    const cand: { p: Pos; w: number }[] = [];
+    for (const c of cells) for (const [dx, dy] of N4) {
+      const p = { x: c.x + dx, y: c.y + dy };
+      if (at(p.x, p.y) >= 0 || cand.some((q) => q.p.x === p.x && q.p.y === p.y)) continue;
+      const xs = [...cells.map((q) => q.x), p.x], ys = [...cells.map((q) => q.y), p.y];
+      if (Math.max(...xs) - Math.min(...xs) > 2 || Math.max(...ys) - Math.min(...ys) > 2) continue;
+      // Squares that touch more of the city are likelier: a compact city, the odd arm.
+      const touch = N4.filter(([ex, ey]) => at(p.x + ex, p.y + ey) >= 0).length;
+      cand.push({ p, w: touch * touch });
+    }
+    let k = r() * cand.reduce((a, c) => a + c.w, 0), pick = cand[cand.length - 1].p;
+    for (const c of cand) { k -= c.w; if (k < 0) { pick = c.p; break; } }
+    cells.push(pick);
+  }
+  const x0 = Math.min(...cells.map((c) => c.x)), y0 = Math.min(...cells.map((c) => c.y));
+  for (const c of cells) { c.x -= x0; c.y -= y0; }
+  const touching: [number, number][] = [];
+  cells.forEach((c, i) => { for (const [dx, dy] of N4.slice(1, 3)) { const j = at(c.x + dx, c.y + dy); if (j >= 0) touching.push([i, j]); } });
+  // A random spanning tree, so every district can be walked to.
+  const joined = new Set([0]), links: [number, number][] = [], rest = [...touching];
+  while (joined.size < n) {
+    const edge = rest.filter(([a, b]) => joined.has(a) !== joined.has(b));
+    const e = edge[Math.floor(r() * edge.length)];
+    rest.splice(rest.indexOf(e), 1);
+    links.push(e); joined.add(e[0]); joined.add(e[1]);
+  }
+  for (const e of rest) if (r() < 0.4) links.push(e);
+  // Leave at least one pair that touches unjoined once the city has a loop to spare (the river, rails or highway).
+  if (links.length === touching.length && links.length > n - 1) links.pop();
+  return { cells, links };
+}
+
+/** Why two districts that touch have no road between them, drawn on the map (decision 129). */
+export type Barrier = 'canal' | 'rail' | 'highway';
+const barrierFor = (a: DistrictKey, b: DistrictKey): Barrier =>
+  [a, b].some((k) => k === 'yards' || k === 'station') ? 'rail' : [a, b].some((k) => k === 'harbor' || k === 'riverside') ? 'canal' : 'highway';
 
 /** Roads out (QA notes): three on each side that has a neighbour, each a one-cell pocket cut into the edge buildings,
  *  opening onto the border street at a quarter, half and three quarters of the way along. */
@@ -123,7 +228,7 @@ function rng(seed: number) {
   };
 }
 
-function layout(def: DistrictDef, gates: Partial<Record<Side, number>>): string[] {
+function layout_(def: DistrictDef, gates: Partial<Record<Side, number>>): string[] {
   // Seeded by kind, so a district looks the same every run and players can learn it.
   const r = rng(1234 + def.kind * 977);
   const blocks: string[] = [];
@@ -146,8 +251,10 @@ function layout(def: DistrictDef, gates: Partial<Record<Side, number>>): string[
 }
 
 export type District = DistrictDef & {
-  /** Index in CITY this run (0..3). */
+  /** Index in CITY this run (0 to n-1). */
   id: number;
+  /** Its square on this run's street map, when the run has one (the classic city doesn't). */
+  cell?: Pos;
   gates: Partial<Record<Side, number>>;
   /** Position on the city map, 0..1. */
   map: Pos;
@@ -157,27 +264,43 @@ export type District = DistrictDef & {
 // Busier streets: each district's cast plays twice over (different homes, jobs and parks).
 for (const d of KINDS) d.roles = [...d.roles, ...d.roles.slice(0, Math.ceil(d.roles.length / 2))];
 
-/** This run's four districts, by slot. Rebuilt in place by buildCity so every import sees the same array. */
+/** This run's districts. Rebuilt in place by buildCity so every import sees the same array. */
 export const CITY: District[] = [];
 /** Walking links, each once. */
 export const ROADS: [number, number][] = [];
 export const SUBWAY: number[] = [];
+/** Neighbours on the street map with no road between them, and what's in the way. */
+export const BARRIERS: { a: number; b: number; kind: Barrier }[] = [];
+/** How many columns and rows of squares the map spans (the classic city counts as 3×3). */
+export const CITY_SHAPE = { cols: 3, rows: 3 };
 const grids = new Map<string, Grid>();
-/** Lay out this run's city: four district kinds in slot order, optionally mirrored left to right. */
-export function buildCity(keys: DistrictKey[], mirror = false) {
+/** Lay out this run's city: the districts in order, on `layout`'s squares (or the classic four spots), optionally
+ *  mirrored left to right. */
+export function buildCity(keys: DistrictKey[], mirror = false, layout?: CityLayout) {
   const flip: Record<Side, Side> = mirror ? { N: 'N', S: 'S', E: 'W', W: 'E' } : { N: 'N', S: 'S', E: 'E', W: 'W' };
-  CITY.length = 0; ROADS.length = 0; SUBWAY.length = 0;
+  CITY.length = 0; ROADS.length = 0; SUBWAY.length = 0; BARRIERS.length = 0;
+  const cols = layout ? Math.max(...layout.cells.map((c) => c.x)) + 1 : 3, rows = layout ? Math.max(...layout.cells.map((c) => c.y)) + 1 : 3;
+  CITY_SHAPE.cols = cols; CITY_SHAPE.rows = rows;
+  const cellOf = (id: number) => { const c = layout!.cells[id]; return { x: mirror ? cols - 1 - c.x : c.x, y: c.y }; };
   keys.forEach((key, id) => {
-    const def = kindOf(key), slot = SLOTS[id];
+    const def = kindOf(key);
     const gates: Partial<Record<Side, number>> = {};
-    for (const [side, to] of Object.entries(slot.gates) as [Side, number][]) gates[flip[side]] = to;
+    let map: Pos, cell: Pos | undefined;
+    if (layout) {
+      cell = cellOf(id);
+      map = { x: (cell.x + 0.5) / cols, y: (cell.y + 0.5) / rows };
+      for (const [a, b] of layout.links) if (a === id || b === id) { const o = a === id ? b : a; gates[sideOf(cell, cellOf(o))] = o; }
+    } else {
+      const slot = SLOTS[id];
+      for (const [side, to] of Object.entries(slot.gates) as [Side, number][]) gates[flip[side]] = to;
+      map = { x: mirror ? 1 - slot.map.x : slot.map.x, y: slot.map.y };
+    }
     const sig = `${key}|${Object.keys(gates).sort().join('')}`;
     let grid = grids.get(sig);
-    if (!grid) { grid = new Grid(layout(def, gates)); grids.set(sig, grid); }
+    if (!grid) { grid = new Grid(layout_(def, gates)); grids.set(sig, grid); }
     const streets = grid.spots('.');
     CITY.push({
-      ...def, id, gates, grid, streets,
-      map: { x: mirror ? 1 - slot.map.x : slot.map.x, y: slot.map.y },
+      ...def, id, gates, grid, streets, map, cell,
       patrol: [...streets, ...grid.spots('P')],
       hasSubway: grid.cells('S').length > 0,
       hasVans: grid.cells('V').length > 0,
@@ -185,6 +308,10 @@ export function buildCity(keys: DistrictKey[], mirror = false) {
   });
   for (const d of CITY) for (const to of Object.values(d.gates)) if (to! > d.id) ROADS.push([d.id, to!]);
   for (const d of CITY) if (d.hasSubway) SUBWAY.push(d.id);
+  if (layout) for (const a of CITY) for (const b of CITY) {
+    if (b.id <= a.id || Math.abs(a.cell!.x - b.cell!.x) + Math.abs(a.cell!.y - b.cell!.y) !== 1) continue;
+    if (!Object.values(a.gates).includes(b.id)) BARRIERS.push({ a: a.id, b: b.id, kind: barrierFor(a.key, b.key) });
+  }
 }
 buildCity(STARTER);
 

@@ -472,7 +472,7 @@ const newHunter = (s: SimState, id: number, d: number, pos: Pos): Hunter => ({
 export const defaultSetup = (): RunSetup => ({ run: 1, keys: [...STARTER], mirror: false, start: 0, perks: [], nemesis: null, nemesisAt: 1, contacts: [] });
 
 export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()): SimState {
-  buildCity(setup.keys, setup.mirror);
+  buildCity(setup.keys, setup.mirror, setup.layout);
   const st = setup.start;
   const s = { t: setup.startAt ?? START, rng: seed >>> 0, rng0: seed >>> 0, d: st, setup, perks: [] as PerkKey[] } as SimState;
   s.people = CITY.map((_, d) => makeNpcs(s, d));
@@ -482,6 +482,8 @@ export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()
   const corner = (gg: Grid, c: Pos) => gg.nearestWalkable(c);
   s.hunters = [newHunter(s, 0, st, corner(g, { x: IN + 4, y: g.H - IN - 4 })), newHunter(s, 1, st, corner(g, { x: g.W - IN - 4, y: IN + 4 })), newHunter(s, 2, st, corner(g, { x: g.W / 2, y: g.H / 2 }))];
   for (const c of CITY) if (c.id !== st) for (let i = 0; i < HUNTERS_PER_DISTRICT; i++) s.hunters.push(newHunter(s, s.hunters.length, c.id, pick(s, c.streets)));
+  // Districts with an extra patrol (decision 129), the one you start in included.
+  for (const c of CITY) for (let i = 0; i < (c.watch ?? 0); i++) s.hunters.push(newHunter(s, s.hunters.length, c.id, c.id === st ? corner(g, { x: g.W / 2, y: IN + 4 }) : pick(s, c.streets)));
   // Your nemesis takes the place of one district's hunter.
   if (setup.nemesis) {
     const h = s.hunters.find((x) => x.district === setup.nemesisAt) ?? s.hunters[s.hunters.length - 1];
@@ -1534,9 +1536,14 @@ export type LightSource = { x: number; y: number; r: number; k: number; kind: 'l
 // Keyed by the district's grid: the city is rebuilt every run, so an index alone would go stale.
 const lightCache = new WeakMap<object, { sources: LightSource[]; map: Float32Array }>();
 /** Lamp cells: the same corners the renderer puts a lamp post on. */
-export const isLampCell = (rows: string[], x: number, y: number) => rows[y]?.[x] === '.' && lampAt(x, y);
-/** Street lamps stand on every other street crossing (counted from inside the ring of edge buildings). */
-export const lampAt = (x: number, y: number) => (x - EDGE) % 4 === 0 && (y - EDGE) % 4 === 0 && (x + y - 2 * EDGE) % 8 === 0;
+export const isLampCell = (rows: string[], x: number, y: number, lamps = 1) => rows[y]?.[x] === '.' && lampAt(x, y, lamps);
+/** Street lamps stand on every other street crossing (counted from inside the ring of edge buildings); a bright
+ *  district (`lamps` 2) lights every crossing, a dark one (0.5) every fourth (decision 129). */
+export const lampAt = (x: number, y: number, lamps = 1) => {
+  if ((x - EDGE) % 4 !== 0 || (y - EDGE) % 4 !== 0) return false;
+  const i = (x - EDGE) / 4, j = (y - EDGE) / 4;
+  return lamps >= 2 ? true : lamps < 1 ? i % 2 === 0 && j % 2 === 0 : (i + j) % 2 === 0;
+};
 /** The district's light, worked out once (lamps don't move): per tile, 0 (dark) to 1 (under a lamp). */
 export function districtLight(d: number) {
   const hit = lightCache.get(CITY[d].grid);
@@ -1545,7 +1552,7 @@ export function districtLight(d: number) {
   for (let y = 0; y < g.CH; y++)
     for (let x = 0; x < g.CW; x++) {
       const c = rows[y][x] as Cell;
-      if (isLampCell(rows, x, y)) src.push({ x: (x + 0.15) * SCALE, y: (y + 0.15) * SCALE, ...NIGHT.lamp, kind: 'lamp' });
+      if (isLampCell(rows, x, y, CITY[d].lamps)) src.push({ x: (x + 0.15) * SCALE, y: (y + 0.15) * SCALE, ...NIGHT.lamp, kind: 'lamp' });
       if (c === 'T') src.push({ x: (x + 0.5) * SCALE, y: (y + 0.5) * SCALE, ...NIGHT.phone, kind: 'phone' });
       // A doorway: an indoor cell with street outside it.
       if (INDOOR.has(c)) for (const [dx, dy] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) {
