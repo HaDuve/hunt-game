@@ -8,7 +8,7 @@ import { Cell, Pos, SCALE, cellOf, centre, dist, roomAt } from '../../../src/sur
 import {
   CLUES, SLEEP_FF, IDLE_FF, COUCH_NIGHT, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, EXIT_AT, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Need, NpcVerb, SimState, SpotKind, SpotOption,
-  dayOf, handSize, PING, TIERS, nightK, torchOn, revealing, pickJoker, useJoker, cancel, clock, rumoured, catchLine, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcInBed, npcVerbs, queue, spotsNear, tick, inChase, outfitKnown,
+  colourRivals, dayOf, handSize, PING, TIERS, nightK, torchOn, revealing, pickJoker, useJoker, cancel, clock, rumoured, catchLine, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcInBed, npcVerbs, queue, spotsNear, tick, inChase, outfitKnown,
 } from '../../../src/survival/sim';
 import { Debrief, debriefData, mainCause } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
@@ -20,14 +20,14 @@ export const VERB_ICON: Record<string, string> = {
   chat: '💬', food: '🍔', water: '💧', couch: '🛋️', copy: '🪞', lift: '🚗',
   drink: '⛲', search: '🗑️', sleep: '💤', pickup: '💾', leave: '🚪', go: '🧭', walk: '👣',
   hop: '🤸', hide: '🫣', tip: '☎️', read: '📌', swap: '👕', leftovers: '🥐', tap: '🚰',
-  browse: '🛒', restroom: '🚻', dryer: '🧺', nap: '💤', news: '📰', soup: '🍲', bed: '🛏️', sink: '🚰', order: '☕', sit: '🪑', relax: '🌳',
+  browse: '🛒', restroom: '🚻', dryer: '🧺', nap: '💤', news: '📰', soup: '🍲', bed: '🛏️', sink: '🚰', order: '☕', sit: '🪑', relax: '🌳', pigeons: '🕊️', wash: '🫧',
 };
 export const SPOT_TITLE: Record<string, string> = {
   fountain: '⛲ Fountain', bin: '🗑️ Dumpster', bench: '🪑 Bench', park: '🌳 Park', clue: '💾 Dead drop', exit: '🚪 Backdoor', gate: '🛣️ Road out', subway: '🚇 Subway', van: '🚚 Delivery van',
   fence: '🚧 Fence', phone: '☎️ Phone booth', board: '📌 Notice board', clothes: '👕 Clothes bin', cafe: '☕ Café', shop: '🏪 Corner shop',
   cafeIn: '☕ Café (inside)', laundry: '🧺 Laundromat', library: '📚 Library', shelter: '🛏️ Night shelter',
 };
-export const JOKER_SHORT: Record<Joker, string> = { safehouse: 'A bed for the night', reveal: 'See every hunter', decoy: 'Next ping hits a decoy', blackout: 'Kill the lights', smoke: 'Ends every chase', scan: 'Pinpoint a shard' };
+export const JOKER_SHORT: Record<Joker, string> = { safehouse: 'A bed for the night', reveal: 'See every hunter', decoy: 'Next ping hits a decoy', blackout: 'Kill the lights', smoke: 'Ends every chase', scan: 'Pinpoint a shard', regen: 'No pings for 6 h' };
 
 /** `progress`: this action is under way, 0 on the way there, then 0..1 done; it can't be re-picked until it finishes. */
 export type MenuItem = { icon: string; label: string; run: () => void; keepOpen?: boolean; locked?: boolean; progress?: number | null };
@@ -720,7 +720,7 @@ export class Game {
 
   // ---------- runs ----------
   loadRun(seed: number, plan: RunSetup) {
-    this.s = newSim(seed, plan); this.speed = 0; resetAnims(); setRunnerHood(HOODS[this.meta.you.hood]?.c); this.bubbles = []; this.saidAt.clear(); this.saysLater.clear(); this.menu = null; this.mapOpen = false; this.endAt = 0;
+    this.s = newSim(seed, plan); colourRivals(this.s, this.meta.you.hood); this.speed = 0; resetAnims(); setRunnerHood(HOODS[this.meta.you.hood]?.c); this.bubbles = []; this.saidAt.clear(); this.saysLater.clear(); this.menu = null; this.mapOpen = false; this.endAt = 0;
     this.prev = null; this.usedThisRun = new Set(); this.waypoints = [];
     this.spottedThisRun = false; this.spotFreezeUntil = 0; this.alert = null;
     this.flags = { chased: false, starving: false, deploying: false, ending: false, endKind: '', cinebars: false };
@@ -1019,7 +1019,8 @@ export class Game {
     if (here.some((h) => h.mode === 'chase')) return 'chase';
     if (r.sleep) return 'sleep';
     if (here.some((h) => h.mode === 'investigate' || h.suspicion >= 40) || s.ping.warned) return 'tension';
-    if (r.hiding || ['i', 'c', 'l', 'y', 'z'].includes(grid(s).cellAt(r.pos) as string)) return 'hidden';
+    // Quiet moments sound quiet (QA feedback): sitting, relaxing or waiting on a wash softens the score.
+    if (r.hiding || r.idle || ['i', 'c', 'l', 'y', 'z'].includes(grid(s).cellAt(r.pos) as string)) return 'hidden';
     const h = hour(s.t);
     return h >= 21 || h < 6 ? 'night' : 'day';
   }
@@ -1099,6 +1100,11 @@ export class Game {
     if (p.ping !== o.ping && p.ping) { this.pulseFx('ping'); sfx.radar(); sfx.buzz(30); }
     for (const e of s.log.slice(o.log)) {
       if (e.kind === 'escaped') { this.beatCard('lost', 'Out of sight', 'LOST THEM', e.mins ? `${e.mins} min on the run` : ''); sfx.chase(false); sfx.relief(); }
+      if (e.kind === 'rival') {
+        const left = (s.rivals ?? []).filter((x) => x.caught === null).length;
+        this.beatCard('rival', 'Another hacker down', e.text.split(' ')[0].toUpperCase() + ' CAUGHT', left ? `${left} still out there · fewer to split the hunt` : 'You are the last one they hunt');
+        sfx.boom(0.4); sfx.buzz([40, 30, 40]);
+      }
       if (e.kind === 'joker') { sfx.glitch(); sfx.whoosh(0.7); this.pulseFx('joker'); }
     }
     if (s.ping.warned && !s.travel && this.speed > 0 && now - p.tick > 1000) { sfx.clock(); p.tick = now; }

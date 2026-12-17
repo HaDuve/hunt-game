@@ -1,6 +1,7 @@
 import { debrief } from './story';
+import { ALIASES, HOODS } from './meta';
 import { describe, expect, it } from 'vitest';
-import { scheduleTarget, serving, FREE_FOOD, crowdCover, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT, GATE_ARROW, GATE_GO_DEPTH, GUESS, chaseGuess, huntersHere, radioCall, REACT_GAP, CLUES, rumoured, catchLine } from './sim';
+import { scheduleTarget, serving, FREE_FOOD, crowdCover, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT, GATE_ARROW, GATE_GO_DEPTH, GUESS, chaseGuess, huntersHere, radioCall, REACT_GAP, CLUES, rumoured, catchLine, JOKER_TIME, CHILL, IDLE, WANTED_DECAY, layingLow, RIVALS, rivalsLeft, colourRivals } from './sim';
 import { SCALE, VIEW, centre, dist } from './world';
 import { CITY, GATE_CELL, GATES, OUTWARD, Side, gateDepth, gateStreet } from './city';
 const spots = (t: Parameters<typeof CITY[0]['grid']['spots']>[0]) => CITY[0].grid.spots(t);
@@ -297,7 +298,7 @@ describe('survival sim', () => {
     const s = newSim(17);
     s.runner.look = 'local';
     for (const h of s.hunters.filter((x) => x.district === 0)) { h.pos = CITY[0].grid.nearestWalkable({ x: 4, y: 4 }); h.path = []; h.blindUntil = 1e9; }
-    run(s, PING.every - PING.warn + 1);
+    run(s, PING.every + RIVALS.split * RIVALS.count - PING.warn + 1);
     expect(s.ping.warned).toBe(true);
     expect(s.toasts.some((t) => t.text.includes('Ping in'))).toBe(true);
     s.runner.pos = { ...s.runner.pos };
@@ -307,7 +308,7 @@ describe('survival sim', () => {
     expect(dist(s.ping.last!.at, at)).toBeLessThanOrEqual(PING.radius * 0.6 + 2);
     expect(s.hunters.filter((h) => h.district === 0 && h.mode === 'investigate').length).toBe(PING.hunters);
     s.wanted = 2;
-    expect(pingEvery(s)).toBe(PING.every - 2 * PING.perStar);
+    expect(pingEvery(s)).toBe(PING.every - 2 * PING.perStar + RIVALS.split * rivalsLeft(s).length);
   });
 
   it('jokers: a decoy draws the ping, smoke ends chases, the scanner pinpoints a clue, clues offer a draft', () => {
@@ -979,5 +980,124 @@ describe('hunters on your trail (QA notes)', () => {
   });
   it('locals react out loud at most once a real second', () => {
     expect(REACT_GAP).toBe(MIN_PER_SEC);
+  });
+});
+
+describe('quiet moments (QA feedback: calm between the peaks)', () => {
+  const sitAt = (s: ReturnType<typeof newSim>, cell: 'F' | 'P' | 'l' | 'C' | 'B', verb: string) => {
+    const at = CITY[s.d].grid.spots(cell)[0];
+    if (!at) return null;
+    s.runner.pos = CITY[s.d].grid.nearestWalkable(at);
+    const o = spotsNear(s, at).find((x) => x.verb === verb)!;
+    queue(s, { kind: 'spot', at: o.at, spot: o.spot, verb: o.verb });
+    return o;
+  };
+  it('regeneration: the next ping finds nothing for 6 h and sends nobody, then pings resume', () => {
+    const s = newSim(51);
+    s.runner.look = 'local';
+    for (const h of s.hunters) { h.pos = CITY[h.district].grid.nearestWalkable({ x: 4, y: 4 }); h.path = []; h.blindUntil = 1e9; }
+    s.jokers = ['regen'];
+    useJoker(s, 0);
+    expect(s.jokers).toEqual([]);
+    expect(s.offGridUntil).toBe(s.t + JOKER_TIME.regen);
+    run(s, pingEvery(s) + RIVALS.split * RIVALS.count + 1);
+    expect(s.ping.last).toBeNull();
+    expect(s.toasts.some((t) => t.text.includes('Ping in'))).toBe(false);
+    expect(s.toasts.some((t) => t.text.includes('finds nothing'))).toBe(true);
+    expect(s.hunters.every((h) => h.lead !== 'a ping')).toBe(true);
+    run(s, JOKER_TIME.regen);
+    expect(s.ping.last).not.toBeNull();
+  });
+  it('laying low: sitting calmly cools a wanted star twice as fast', () => {
+    const s = newSim(52);
+    calm(s);
+    expect(sitAt(s, 'B', 'sit')).not.toBeNull();
+    s.wanted = 1; s.calmSince = s.t;
+    run(s, WANTED_DECAY / CHILL.layLow + IDLE.calm + 2);
+    expect(layingLow(s)).toBe(true);
+    expect(s.wanted).toBe(0);
+    expect(s.toasts.some((t) => t.text.includes('Laying low'))).toBe(true);
+  });
+  it('pigeons scatter when a hunter heads your way', () => {
+    const s = newSim(53);
+    calm(s);
+    s.runner.look = 'local';
+    const o = sitAt(s, 'F', 'pigeons') ?? sitAt(s, 'P', 'pigeons');
+    expect(o).not.toBeNull();
+    run(s, 2);
+    expect(s.runner.idle?.verb).toBe('pigeons');
+    const g = CITY[s.d].grid;
+    const s2 = newSim(53);
+    const hunter = s2.hunters.find((x) => x.district === s2.d)!;
+    s.hunters = [{ ...hunter, pos: g.nearestWalkable({ x: s.runner.pos.x + CHILL.pigeons - 2, y: s.runner.pos.y }), path: [g.nearestWalkable(s.runner.pos)], blindUntil: 1e9, mode: 'investigate', target: { ...s.runner.pos }, giveUpAt: 1e9 }];
+    tick(s, 0.25);
+    expect(s.toasts.some((t) => t.text.includes('pigeons burst'))).toBe(true);
+  });
+  it('a wash takes your outfit off the description', () => {
+    const s = newSim(54);
+    calm(s);
+    s.runner.look = 'local'; s.knownLook = 'local';
+    const l = CITY.findIndex((c) => c.grid.spots('l').length);
+    if (l < 0) return;
+    s.d = l; s.npcs = s.people[l];
+    expect(sitAt(s, 'l', 'wash')).not.toBeNull();
+    run(s, CHILL.wash + 2);
+    expect(s.knownLook).toBeNull();
+    expect(outfitKnown(s)).toBe(false);
+  });
+});
+
+describe('other hackers (QA feedback: the corp hunts every hacker)', () => {
+  it('start with three named hackers whose pings are staggered and shown, without toasts', () => {
+    const s = newSim(61);
+    calm(s);
+    expect(s.rivals!.length).toBe(RIVALS.count);
+    expect(new Set(s.rivals!.map((x) => x.name)).size).toBe(RIVALS.count);
+    for (const x of s.rivals!) expect((ALIASES as readonly string[]).includes(x.name)).toBe(false);
+    for (let you = 0; you < HOODS.length; you++) {
+      colourRivals(s, you);
+      const hs = s.rivals!.map((x) => x.hood);
+      expect(new Set(hs).size).toBe(RIVALS.count);
+      expect(hs.includes(you)).toBe(false);
+    }
+    const nexts = s.rivals!.map((x) => x.next).sort((a, b) => a - b);
+    expect(nexts[0]).toBeGreaterThan(s.t);
+    expect(nexts[2]).toBeLessThan(s.t + RIVALS.every);
+    const before = s.toasts.length;
+    run(s, RIVALS.every);
+    expect(s.rivals!.every((x) => x.last !== null)).toBe(true);
+    expect(s.toasts.slice(before).some((t) => /pinged/i.test(t.text))).toBe(false);
+  });
+  it("a rival ping in your district pulls the nearest patrolling hunter away to search it", () => {
+    const s = newSim(62);
+    s.runner.look = 'local';
+    const x = s.rivals![0];
+    x.d = s.d; x.at = { ...CITY[s.d].streets[0] }; x.next = s.t + 1; x.moveAt = 1e9;
+    for (const h of huntersHere(s)) { h.blindUntil = 1e9; }
+    run(s, 2);
+    expect(huntersHere(s).filter((h) => h.lead === "another hacker's ping").length).toBe(RIVALS.hunters);
+  });
+  it('catches only notify you, and leave you with fewer hackers to share the hunt', () => {
+    const s = newSim(63);
+    calm(s);
+    s.rivals!.forEach((x) => { x.next = s.t + 1; x.moveAt = 1e9; });
+    // Force the dice: everyone pinged gets caught.
+    s.rivals!.forEach((x) => { x.doomAt = s.t + 5; });
+    run(s, 10);
+    expect(rivalsLeft(s).length).toBe(0);
+    expect(s.log.filter((e) => e.kind === 'rival').length).toBe(RIVALS.count);
+    expect(s.toasts.some((t) => t.text.includes('You are the last hacker'))).toBe(true);
+  });
+  it('over four days most of the crew gets caught, few on day 1', () => {
+    let day1 = 0, total = 0;
+    for (let seed = 1; seed <= 30; seed++) {
+      const s = newSim(seed);
+      calm(s);
+      s.runner.needs = { thirst: 1e9, hunger: 1e9, energy: 1e9 };
+      for (let i = 0; i < 4 * DAY && !s.result; i += 2) tick(s, 2);
+      for (const x of s.rivals!) if (x.caught !== null) { total++; if (x.caught < START + DAY) day1++; }
+    }
+    expect(day1 / 30).toBeLessThan(1.2);
+    expect(total / 30).toBeGreaterThan(1.5);
   });
 });
