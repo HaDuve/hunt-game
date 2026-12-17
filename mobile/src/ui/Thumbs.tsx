@@ -4,7 +4,7 @@
 // dock): in the clear row the dock keeps above its tool row, or in the screen margins beside the dock on wide screens.
 // An action menu (QA notes) takes over the right-thumb area itself: every choice in a grid that fits where the right thumb
 // reaches, always the same size, so nothing moves when a menu opens or closes.
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { GestureResponderEvent, Pressable, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useGame, useGameObj } from './useGame';
@@ -37,13 +37,24 @@ export function Thumbs({ width, bottom, side }: { width: number; bottom: number;
   const [stick, setStick] = useState<{ ox: number; oy: number; dx: number; dy: number } | null>(null);
   const [page, setPage] = useState(0);
   const origin = useRef({ x: 0, y: 0, px: 0, py: 0 });
+  // Gone mid-push (a menu or cover took the screen): let go, so the hero never walks on by itself.
+  const on = !!ui;
+  useEffect(() => { if (!on) { setStick(null); g.steer(0, 0); } }, [on, g]);
+  useEffect(() => () => g.steer(0, 0), [g]);
   if (!ui) return null;
   const zoneH = THUMB_ROW, zoneW = side ? width : Math.max(120, Math.min(width - THUMB_AREA - 16, 300));
   const move = (e: GestureResponderEvent) => {
-    let dx = e.nativeEvent.pageX - origin.current.px, dy = e.nativeEvent.pageY - origin.current.py;
+    const o = origin.current;
+    let dx = e.nativeEvent.pageX - o.px, dy = e.nativeEvent.pageY - o.py;
     const m = Math.hypot(dx, dy);
-    if (m > R) { dx = (dx / m) * R; dy = (dy / m) * R; }
-    setStick({ ox: origin.current.x, oy: origin.current.y, dx, dy });
+    // Past the rim the stick's base follows your thumb (owner, Dec 2026: direct movement), so turning round is instant
+    // instead of dragging the thumb all the way back across a fixed base.
+    if (m > R) {
+      const k = (m - R) / m;
+      o.px += dx * k; o.py += dy * k; o.x += dx * k; o.y += dy * k;
+      dx -= dx * k; dy -= dy * k;
+    }
+    setStick({ ox: o.x, oy: o.y, dx, dy });
     g.steer(dx / R, dy / R);
   };
   const end = () => { setStick(null); g.steer(0, 0); };

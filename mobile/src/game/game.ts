@@ -9,7 +9,7 @@ import {
   CLUES, SLEEP_FF, IDLE_FF, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, EXIT_AT, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Need, NpcVerb, SimState, SpotKind, SpotOption,
   colourRivals, dayOf, handSize, PING, TIERS, nightK, torchOn, revealing, pickJoker, useJoker, cancel, clock, rumoured, catchLine, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcInBed, npcVerbs, queue, spotsNear, roomInReach, fenceHop, tick, inChase, outfitKnown,
-  gpsGoal, goalIcon, inputLocked,
+  gpsGoal, goalIcon, inputLocked, drive,
 } from '../../../src/survival/sim';
 import { Debrief, debriefData, mainCause, runTally } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
@@ -143,7 +143,8 @@ export const BUBBLE = { show: 2000, fade: BUBBLE_FADE, gap: 3000 };
 /** How long time stands still the first time a hunter spots you in a run (ms). */
 export const SPOT_FREEZE_MS = 1600;
 /** Joystick and controller feel: dead zone, how far ahead the hero aims, re-aim rate, menu repeat, hold-to-deploy. */
-export const STEER = { dead: 0.22, cells: 1.25, hopAt: 2.5, everyMs: 140, repeatMs: 380, repeatEveryMs: 150, holdMs: 700 };
+/** `dead`: the thumb stick's dead zone (share of its reach); menu repeat timings for a held direction. */
+export const STEER = { dead: 0.15, repeatMs: 380, repeatEveryMs: 150, holdMs: 700 };
 /** Holding a direction against a menu's edge this long closes it and walks on that way (decision 136). */
 export const EDGE_CLOSE_MS = 500;
 /** What Act reaches: people within this many tiles, spots in the cells (8 tiles each) up to two away (was 11 tiles and the
@@ -579,69 +580,42 @@ export class Game {
 
   // ---------- thumb sticks and controllers ----------
   private steering = false;
-  private steerTo: Pos | null = null;
-  private steerAt = -1e9;
-  /** Move in a screen direction (x right, y down; length 0..1); length 0 lets go. The hero walks toward the farthest open tile
-   *  about a block ahead, sliding along walls, and stops when you let go. */
-  steer(dx: number, dy: number) {
-    const s = this.s, r = s.runner;
-    const m = Math.hypot(dx, dy);
-    if (m < STEER.dead || !this.started || s.result || inputLocked(s) || this.screen !== 'none' || this.overview || this.paused()) {
-      if (this.steering) {
-        this.steering = false;
-        const a = r.queue[0];
-        if (a?.kind === 'walk' && this.steerTo && eqPos(a.to, this.steerTo)) cancel(s, 0);
-        this.steerTo = null; this.emit();
-      }
-      return;
+  /** The push you're holding, kept while something stops it for a moment (a tip, a trip), so the hero walks on after. */
+  private held: { x: number; y: number; raw: boolean } | null = null;
+  /** Whether a push may move the hero right now. */
+  private canSteer() {
+    const s = this.s;
+    return this.started && !s.result && !s.travel && !inputLocked(s) && this.screen === 'none' && !this.overview && !this.paused();
+  }
+  /** Move in a screen direction (x right, y down; length 0..1); length 0 lets go. The hero walks that way directly, one
+   *  small step at a time, for as long as you push, sliding along walls and hopping a fence run into (owner, Dec 2026:
+   *  no waypoints). `raw`: the thumb stick's offset, which still needs its dead zone; a controller's already has one. */
+  steer(dx: number, dy: number, raw = true) {
+    this.held = dx || dy ? { x: dx, y: dy, raw } : null;
+    let m = Math.hypot(dx, dy);
+    if (raw && m > 0) {
+      // Radial dead zone, rescaled so the push grows smoothly from zero at its edge.
+      const k = m < STEER.dead ? 0 : Math.min(1, (m - STEER.dead) / (1 - STEER.dead));
+      dx = (dx / m) * k; dy = (dy / m) * k; m = k;
     }
-    const now = this.clk.now();
-    if (this.steering && now - this.steerAt < STEER.everyMs) return;
-    this.steerAt = now;
+    if (m <= 0 || !this.canSteer()) { this.letGo(); return; }
     if (this.tip) this.dismissTip();
-    const g = grid(s), v = this.view, here = tileToCell(r.pos), hs = toScreen(v, here.x, here.y);
-    const reach = v.tw * STEER.cells;
-    let best: Pos | null = null, bestD = 0, fence: Pos | null = null;
-    // Straight ahead first, then up to 60° either side: the hero slides along a wall instead of stopping dead.
-    for (const turn of [0, 0.5, -0.5, 1, -1]) {
-      const c = Math.cos(turn), sn = Math.sin(turn);
-      const ux = (dx * c - dy * sn) / m, uy = (dx * sn + dy * c) / m;
-      const t = toCell(v, hs.x + ux * reach, hs.y + uy * reach * 0.5);
-      const tgt = { x: t.x * SCALE, y: t.y * SCALE };
-      const L = Math.hypot(tgt.x - r.pos.x, tgt.y - r.pos.y), n = Math.ceil(L * 2);
-      let last: Pos | null = null;
-      for (let i = 1; i <= n; i++) {
-        const q = { x: Math.floor(r.pos.x + 0.5 + ((tgt.x - r.pos.x) * i) / n), y: Math.floor(r.pos.y + 0.5 + ((tgt.y - r.pos.y) * i) / n) };
-        if (!g.inBounds(q) || !g.walkable(q)) { if (!turn && g.inBounds(q) && g.cellAt(q) === 'f') fence = cellOf(q); break; }
-        last = q;
-      }
-      // A fence straight ahead: run up to it and hop over (owner, Dec 2026), instead of sliding along it.
-      if (!turn && fence) { best = last; bestD = last ? dist(last, r.pos) : 0; break; }
-      const d = last ? dist(last, r.pos) * (turn ? 0.7 : 1) : 0;
-      if (d > bestD + 0.01) { best = last; bestD = d; }
-      if (!turn && d >= L * 0.6) break;
-    }
-    if (fence && bestD < STEER.hopAt) {
-      const q0 = r.queue[0];
-      if (q0?.kind === 'spot' && q0.verb === 'hop') return; // already on its way over
-      const hop = fenceHop(s, fence);
-      if (!hop) return;
-      this.steering = true; this.steerTo = null;
+    // Screen direction to ground direction: the isometric view squashes the ground, so the same screen angle is another
+    // angle in tiles. Mapped exactly, the hero walks along the line your thumb points on screen.
+    const v = this.view, o = toCell(v, 0, 0), q = toCell(v, dx * 100, dy * 100);
+    const wx = q.x - o.x, wy = q.y - o.y, wm = Math.hypot(wx, wy), k = Math.min(1, m);
+    drive(this.s, { x: (wx / wm) * k, y: (wy / wm) * k });
+    if (!this.steering) {
+      this.steering = true;
       if (this.menu && !this.padUsed) this.menu = null;
-      queue(s, { kind: 'spot', ...hop });
       if (this.speed === 0) this.speed = 1;
       this.emit();
-      return;
     }
-    if (!best || bestD < 1) return;
-    this.steering = true;
-    this.steerTo = best;
-    if (this.menu && !this.padUsed) this.menu = null;
-    const a = r.queue[0];
-    // Already walking: aim the same walk somewhere new (no lost step, no restart).
-    if (a?.kind === 'walk' && !r.current && !r.sleep && !r.hiding && !r.idle && !s.escort) a.to = best;
-    else queue(s, { kind: 'walk', to: best });
-    if (this.speed === 0) this.speed = 1;
+  }
+  private letGo() {
+    if (!this.steering) return;
+    this.steering = false;
+    drive(this.s, null);
     this.emit();
   }
   /** Everything within reach to act on, nearest first (held steady by orderNearby), at most ACT_MAX: people in sight, and
@@ -868,9 +842,9 @@ export class Game {
         else if (hit('rb')) this.setSpeed(Math.min(SPEED_MULT.length - 1, this.speed + 1));
       }
       // The stick (or d-pad) walks while no menu is up.
-      if (!menuOpen && !this.curMenu() && (stick > STEER.dead || dir)) {
-        const v = stick > STEER.dead ? { x: f.x, y: f.y } : { x: dir === 'left' ? -1 : dir === 'right' ? 1 : 0, y: dir === 'up' ? -1 : dir === 'down' ? 1 : 0 };
-        this.padSteer = true; this.steer(v.x, v.y);
+      if (!menuOpen && !this.curMenu() && (stick > 0 || dir)) {
+        const v = stick > 0 ? { x: f.x, y: f.y } : { x: dir === 'left' ? -1 : dir === 'right' ? 1 : 0, y: dir === 'up' ? -1 : dir === 'down' ? 1 : 0 };
+        this.padSteer = true; this.steer(v.x, v.y, false);
       } else if (this.padSteer) { this.padSteer = false; this.steer(0, 0); }
     }
     this.padPrev = new Set(f.down);
@@ -1319,6 +1293,9 @@ export class Game {
     // Skip only frames that come early for the target (a 120 Hz display at 60 fps shows every other one).
     if (now - this.last < 1000 / this.targetFps(now) - 2) return false;
     this.pollPad(now);
+    // A push only lasts while it may (a menu, a cover, a trip or the end took over): never walk on by itself.
+    if (this.steering && !this.canSteer()) this.letGo();
+    else if (this.held && !this.steering && this.canSteer()) this.steer(this.held.x, this.held.y, this.held.raw);
     const dtMs = Math.min(100, now - this.last);
     this.last = now;
     const s = this.s;

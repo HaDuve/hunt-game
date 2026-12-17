@@ -805,6 +805,56 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
     expect(g.s.runner.queue.length).toBe(0);
   });
 
+  it('the stick moves the hero directly (owner, Dec 2026): no waypoint, along the screen line, stops dead on release', () => {
+    deployed(); clk.advance(3000, g);
+    g.skipTips(); g.tip = null;
+    // Screen right in the isometric view is +x and -y in tiles, in equal measure.
+    g.steer(1, 0);
+    expect(g.s.runner.queue).toEqual([]);
+    const d = g.s.runner.drive!;
+    expect(d.x).toBeGreaterThan(0.6);
+    expect(d.y).toBeCloseTo(-d.x, 5);
+    // Screen up is -x and -y.
+    g.steer(0, -1);
+    expect(g.s.runner.drive!.x).toBeCloseTo(g.s.runner.drive!.y, 5);
+    expect(g.s.runner.drive!.x).toBeLessThan(0);
+    // A light touch inside the dead zone does nothing; past it the push grows from zero.
+    g.steer(0, 0);
+    g.steer(0.1, 0);
+    expect(g.s.runner.drive ?? null).toBeNull();
+    g.steer(0.3, 0);
+    expect(Math.hypot(g.s.runner.drive!.x, g.s.runner.drive!.y)).toBeLessThan(0.25);
+    g.steer(0, 0);
+    expect(g.s.runner.drive ?? null).toBeNull();
+    expect(g.liveWaypoints(clk.now())).toEqual([]);
+  });
+
+  it('a push stops while settings are open and picks up again after; letting go meanwhile stays let go', () => {
+    deployed(); clk.advance(3000, g);
+    g.skipTips(); g.tip = null;
+    g.steer(1, 0); clk.advance(100, g);
+    g.openSettings(); clk.advance(50, g);
+    expect(g.s.runner.drive ?? null).toBeNull();
+    g.closeSettings(); clk.advance(50, g);
+    expect(g.s.runner.drive).toBeTruthy();
+    g.openSettings(); clk.advance(50, g);
+    g.steer(0, 0);
+    g.closeSettings(); clk.advance(50, g);
+    expect(g.s.runner.drive ?? null).toBeNull();
+  });
+
+  it('a controller stick walks with its own dead zone only (no second one on top)', () => {
+    deployed(); clk.advance(3000, g);
+    g.skipTips(); g.tip = null;
+    const pad = { x: 0.1, y: 0, down: new Set<B>(), name: 'Xbox Wireless Controller' };
+    g.padSource = () => pad;
+    clk.advance(20, g);
+    // readPad already took its dead zone off: a small value here is a small, real push.
+    expect(g.s.runner.drive).toBeTruthy();
+    pad.x = 0; clk.advance(20, g);
+    expect(g.s.runner.drive ?? null).toBeNull();
+  });
+
   it('on covers and overlays the controller drives the focus ring: direction moves it, Ⓐ down/up press or hold it, Ⓑ backs out', () => {
     const calls: string[] = [];
     g.focusNav = { active: () => true, move: (d) => calls.push(`move:${d}`), down: () => { calls.push('down'); g.enter(); }, up: () => calls.push('up'), show: () => calls.push('show'), sync: () => {} };
@@ -1001,8 +1051,7 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
   /** The stick direction (screen x right, y down) from tile a toward tile b. */
   const stickTo = (a: { x: number; y: number }, b: { x: number; y: number }) => {
     const p = toScreen(g.view, a.x / SCALE, a.y / SCALE), q = toScreen(g.view, b.x / SCALE, b.y / SCALE);
-    // steer() squashes the stick's y by half (isometric), so undo that here.
-    const dx = q.x - p.x, dy = (q.y - p.y) * 2, m = Math.hypot(dx, dy);
+    const dx = q.x - p.x, dy = q.y - p.y, m = Math.hypot(dx, dy);
     return { x: dx / m, y: dy / m };
   };
 

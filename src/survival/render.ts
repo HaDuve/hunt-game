@@ -1806,7 +1806,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     ctx.restore();
   }
   const r = s.runner;
-  if (r.path.length) {
+  // Steering by stick or keys (direct movement) has no goal to mark: only a walk you tapped shows its way.
+  if (r.path.length && !r.drive) {
     ctx.fillStyle = 'rgba(255,225,77,0.9)';
     for (let i = 3; i < r.path.length; i += 4) {
       const c = tileToCell(r.path[i]), p = toScreen(v, c.x, c.y);
