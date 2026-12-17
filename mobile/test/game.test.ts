@@ -1,6 +1,6 @@
 // The app's screen logic (src/game/game.ts) without React: the same flow the browser build's ui.ts runs.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ACT_MAX, ACT_PEOPLE, ACT_RANK, ARRIVE_MS, CINE, DEPART_MS, DEPLOY, Game, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
+import { ACT_HOLD, ACT_MAX, ACT_PEOPLE, ARRIVE_MS, CINE, DEPART_MS, DEPLOY, Game, orderNearby, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
 import { setAudioPlatform } from '../../src/survival/audio';
 import { MIN_PER_SEC, START, fenceHop, grid, newSim, queue } from '../../src/survival/sim';
 import { CITY, GATES } from '../../src/survival/city';
@@ -891,7 +891,7 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
     pad.down = new Set(); g.closeSettings();
   });
 
-  it('standing between things: Act opens a "Nearby" chooser, most urgent first, at most six, and a pick opens that thing', () => {
+  it('standing between things: Act opens a "Nearby" chooser, nearest first, at most six, and a pick opens that thing', () => {
     deployed(); clk.advance(3000, g);
     g.skipTips(); g.tip = null;
     const gr = grid(g.s);
@@ -907,11 +907,12 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
     expect(found).toBe(true);
     const ts = g.actTargets();
     expect(ts.length).toBeLessThanOrEqual(ACT_MAX);
-    for (let i = 1; i < ts.length; i++) expect(ts[i - 1].rank < ts[i].rank || (ts[i - 1].rank === ts[i].rank && ts[i - 1].d <= ts[i].d)).toBe(true);
+    for (let i = 1; i < ts.length; i++) expect(ts[i - 1].d).toBeLessThanOrEqual(ts[i].d);
     expect(g.actTarget()!.more).toBe(ts.length - 1);
     g.act();
     const m = g.curMenu()!;
     expect(m.title).toBe('✋ Nearby');
+    expect(m.sub).toBe('Nearest first');
     expect(m.items.map((i) => i.label)).toEqual(ts.map((t) => t.label));
     const pick = ts[1];
     g.menuSel = 1; g.act();
@@ -920,7 +921,7 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
     expect(opened?.title).toContain(pick.label.replace(/ [←↑→↓↖↗↘↙].*$/, ''));
   });
 
-  it('a crowd in reach offers at most three people (told apart by direction), ranked after water and escape routes', () => {
+  it('a crowd in reach offers at most three people (told apart by direction), all ordered by distance', () => {
     deployed(); clk.advance(3000, g);
     g.skipTips(); g.tip = null;
     const n0 = g.s.npcs.find(Boolean)!;
@@ -931,8 +932,45 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
     const people = ts.filter((t) => t.kind === 'npc');
     expect(people.length).toBeLessThanOrEqual(ACT_PEOPLE);
     expect(people.every((t) => /[←↑→↓↖↗↘↙]/.test(t.label))).toBe(true);
-    const firstNpc = ts.findIndex((t) => t.kind === 'npc');
-    expect(ts.slice(firstNpc).every((t) => t.rank >= ACT_RANK.npc)).toBe(true);
+    for (let i = 1; i < ts.length; i++) expect(ts[i - 1].d).toBeLessThanOrEqual(ts[i].d);
+  });
+
+  it('the Nearby order is by distance but holds still while you shuffle (owner, Dec 2026)', () => {
+    const t = (key: string, d: number, rank = 0) => ({ key, d, rank });
+    const keys = (xs: { key: string }[]) => xs.map((x) => x.key);
+    // No memory: plain nearest first, importance only breaks exact ties.
+    expect(keys(orderNearby([t('bench', 9), t('bin', 3), t('cafe', 6)], []))).toEqual(['bin', 'cafe', 'bench']);
+    expect(keys(orderNearby([t('b', 4, 5), t('a', 4, 1)], []))).toEqual(['a', 'b']);
+    // A step that makes the second thing barely nearer keeps the slots as they were.
+    expect(keys(orderNearby([t('bin', 5), t('cafe', 5 - ACT_HOLD + 0.1)], ['bin', 'cafe']))).toEqual(['bin', 'cafe']);
+    // Clearly nearer now: it takes the first slot.
+    expect(keys(orderNearby([t('bin', 5), t('cafe', 5 - ACT_HOLD - 0.1)], ['bin', 'cafe']))).toEqual(['cafe', 'bin']);
+    // Something new in reach slots in by its distance; things gone drop out.
+    expect(keys(orderNearby([t('bin', 2), t('phone', 4), t('cafe', 7)], ['cafe', 'shop', 'bin']))).toEqual(['bin', 'phone', 'cafe']);
+  });
+
+  it('walking a few steps keeps the Nearby chooser in the same order unless something got clearly nearer', () => {
+    deployed(); clk.advance(3000, g);
+    g.skipTips(); g.tip = null;
+    const gr = grid(g.s);
+    let checked = 0;
+    for (let y = 4; y < gr.H && checked < 20; y += 4) for (let x = 4; x < gr.W && checked < 20; x += 4) {
+      const p = { x, y }, q = { x: x + 1, y };
+      if (!gr.walkable(p) || !gr.walkable(q)) continue;
+      g.s.runner.pos = p;
+      const a = g.actTargets();
+      if (a.length < 2) continue;
+      g.s.runner.pos = q;
+      const b = g.actTargets();
+      // Any two things in both lists swap places only if the one now first is nearer by more than ACT_HOLD.
+      const id = (t: (typeof a)[0]) => (t.kind === 'npc' ? `n${t.id}` : t.label);
+      for (let i = 0; i < b.length; i++) for (let j = i + 1; j < b.length; j++) {
+        const ai = a.findIndex((t) => id(t) === id(b[i])), aj = a.findIndex((t) => id(t) === id(b[j]));
+        if (ai >= 0 && aj >= 0 && ai > aj) expect(b[j].d - b[i].d).toBeGreaterThan(ACT_HOLD);
+      }
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(3);
   });
 
   /** A fence with room on both sides in the district you're in, and where you'd stand to hop it. */
