@@ -9,7 +9,7 @@ Object.assign(RADIO, JSON.parse(process.env.RADIO ?? '{}'));
 Object.assign(NIGHT, JSON.parse(process.env.NIGHT ?? '{}'));
 Object.assign(CALL, JSON.parse(process.env.CALL ?? '{}'));
 Object.assign(OUTFIT, JSON.parse(process.env.OUTFIT ?? '{}'));
-// SPEED='{"chase":0.95}' DRAIN='{"thirst":900}' override the movement speeds and need drain (decision 147).
+// SPEED='{"chase":0.95}' DRAIN='{"thirst":900}' override the movement speeds and need drain (decision 148).
 Object.assign(SPEED, JSON.parse(process.env.SPEED ?? '{}'));
 Object.assign(DRAIN, JSON.parse(process.env.DRAIN ?? '{}'));
 import { KINDS } from '../src/survival/city';
