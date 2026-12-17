@@ -47,7 +47,7 @@ export default function GameCanvas({ width, height }: { width: number; height: n
       f = stepFilter(f, ft.to, ft.secs, now - last); last = now;
       const draw = (c: CanvasRenderingContext2D) => {
         if (!run3.current) { g.draw(c, now); return; }
-        try { g.draw(c, now); run3.current.present(); } catch (e) { fail(e); }
+        try { run3.current.begin(); g.draw(c, now); run3.current.present(); } catch (e) { fail(e); }
         if (now - noteAt > 1000 && run3.current) { noteAt = now; g.setGfxNote(`3D is running at ${run3.current.fps()} frames per second.`); }
       };
       pic.value = recordFrame(skiaEnv, ctx, width, height, (c) => {

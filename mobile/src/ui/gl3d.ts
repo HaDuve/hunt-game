@@ -14,7 +14,7 @@ import { SkiaLayer, type SkiaEnv } from '../canvas/skia2d';
 export const has3D = !!requireOptionalNativeModule('ExpoGL');
 
 /** The slice of expo-gl's context this file touches; Three.js uses the rest as a WebGL 2 context. */
-export type GL = WebGL2RenderingContext & { endFrameEXP(): void; drawingBufferWidth: number; drawingBufferHeight: number };
+export type GL = WebGL2RenderingContext & { endFrameEXP(): void; flushEXP(): void; drawingBufferWidth: number; drawingBufferHeight: number };
 type GLViewProps = ViewProps & { msaaSamples?: number; onContextCreate(gl: GL): void };
 /** Loaded on demand so a build without the native module never evaluates expo-gl. */
 export const loadGLView = () => (require('expo-gl') as { GLView: ComponentType<GLViewProps> }).GLView;
@@ -44,7 +44,14 @@ function raster(layer: Surface2D, w: number, h: number, keep?: { surf?: SkSurfac
   return new Uint8Array(w * h * 4);
 }
 
-export type Running3D = { stop(): void; present(): void; fps(): number };
+/**
+ * `begin` comes before a frame's GL calls and `present` after them. expo-gl queues GL calls for its own thread without
+ * any limit, so when the GPU is slower than the JS loop (always in the iOS Simulator, where GL runs on the CPU) frames
+ * pile up behind each other, the screen falls further and further behind and the world stays blank. `begin` waits until
+ * the previous frame has been drawn, so at most one frame is in flight; the JS work of this frame still overlaps the
+ * GPU work of the last one.
+ */
+export type Running3D = { stop(): void; begin(): void; present(): void; fps(): number };
 
 /**
  * Start the 3D world on an expo-gl context. `width` is the view's layout width: the world is drawn at the
@@ -76,10 +83,13 @@ export function startNative3D(gl: GL, width: number, env: SkiaEnv): Running3D {
   } as unknown as HTMLCanvasElement;
   // First pass of the spike: no MSAA (expo-gl has no multisampled render targets) and 8-bit colour.
   const r = new Renderer3D(canvas, { context: gl, antialias: false, ldr: true, dpr: () => dpr });
+  let inFlight = false;
   set3D(r);
   return {
     stop() { set3D(null); try { r.r.dispose(); } catch { /* the context may already be gone */ } },
-    present() { gl.endFrameEXP(); },
+    // flushEXP blocks until the GL thread has run everything queued so far: here, the previous frame.
+    begin() { if (inFlight) { gl.flushEXP(); inFlight = false; } },
+    present() { gl.endFrameEXP(); inFlight = true; },
     fps: () => r.stats.fps,
   };
 }
