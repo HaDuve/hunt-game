@@ -12,12 +12,15 @@ import * as sfx from '../../../src/survival/audio';
 import type { Controls } from '../game/game';
 
 const CONTROLS: { k: Controls; icon: string; name: string; text: string }[] = [
-  { k: 'tap', icon: 'tap', name: 'Tap to move', text: 'Tap to go. Tap people and places to use them.' },
-  { k: 'thumbs', icon: 'stick', name: 'Thumb sticks', text: "Left thumb steers. Right thumb acts on what's closest." },
+  { k: 'tap', icon: 'tap', name: 'Tap to move', text: '1 finger · tap to go, tap to use' },
+  { k: 'thumbs', icon: 'stick', name: 'Thumb sticks', text: '2 thumbs · left steers, right acts' },
 ];
 const PAD_MAP: [string, string][] = [
   ['L stick', 'Move · menus'], ['Ⓐ', 'Act · confirm'], ['Ⓑ', 'Back · stop'], ['Ⓧ', 'Jokers'],
   ['Ⓨ', 'City map'], ['LB · RB', 'Slower · faster'], ['Start', 'Pause'], ['View', 'Settings'],
+];
+const KEY_MAP: [string, string][] = [
+  ['WASD · ←↑↓→', 'Move'], ['E', 'Act'], ['Esc', 'Back'], ['J', 'Jokers'], ['M', 'City map'], ['P', 'Pause'], ['Tab', 'Settings'],
 ];
 
 export function SettingsSheet({ insets }: { insets: { top: number; bottom: number } }) {
@@ -64,15 +67,11 @@ export function SettingsSheet({ insets }: { insets: { top: number; bottom: numbe
               {st.pad ? `${st.pad} connected` : web ? 'Connect a controller and press any button.' : 'Coming to the app in the next store update. Works on the web now.'}
             </Text>
           </View>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 6 }}>
-            {PAD_MAP.map(([b, what]) => (
-              <View key={b} style={{ width: '50%', flexDirection: 'row', gap: 8, alignItems: 'center', paddingRight: 6 }}>
-                <View style={{ minWidth: 52, alignItems: 'flex-start' }}><Text style={font(10.5, '800', { color: T.ink, fontFamily: mono, paddingHorizontal: 5, paddingVertical: 2, borderRadius: r.xs, borderWidth: 1, borderColor: T.lineHi, backgroundColor: T.wellHi, overflow: 'hidden' })}>{b}</Text></View>
-                <Text style={type.body(11.5)}>{what}</Text>
-              </View>
-            ))}
-          </View>
-          {web ? <Text style={type.meta(11.5)}>Keyboard: WASD or arrows move, E act, Esc back, J jokers, M map, P pause, Tab settings.</Text> : null}
+          <Keys map={PAD_MAP} />
+          {web ? (<>
+            <H>Keyboard</H>
+            <Keys map={KEY_MAP} />
+          </>) : null}
 
           <H>Sound</H>
           <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -91,6 +90,17 @@ export function SettingsSheet({ insets }: { insets: { top: number; bottom: numbe
 }
 
 const H = ({ children }: { children: string }) => <Section>{children}</Section>;
+/** Buttons or keys as keycaps beside what they do, two to a row. */
+const Keys = ({ map }: { map: [string, string][] }) => (
+  <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 6 }}>
+    {map.map(([b, what]) => (
+      <View key={b} style={{ width: '50%', flexDirection: 'row', gap: 8, alignItems: 'center', paddingRight: 6 }}>
+        <View style={{ minWidth: 52, alignItems: 'flex-start' }}><Text style={font(10.5, '800', { color: T.ink, fontFamily: mono, paddingHorizontal: 5, paddingVertical: 2, borderRadius: r.xs, borderWidth: 1, borderColor: T.lineHi, backgroundColor: T.wellHi, overflow: 'hidden' })}>{b}</Text></View>
+        <Text style={type.body(11.5)}>{what}</Text>
+      </View>
+    ))}
+  </View>
+);
 /** An on/off switch row: cyan when on, quiet when off. */
 const Toggle = ({ children, on, onPress, icon }: { children: string; on: boolean; onPress: () => void; icon: string }) => (
   <Press accessibilityRole="switch" accessibilityState={{ checked: on }} onPress={onPress} style={(ps) => [{ flex: 1, minHeight: TOUCH, borderRadius: r.sm, flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 12, borderWidth: 1,

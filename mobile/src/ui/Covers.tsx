@@ -5,7 +5,7 @@ import { Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from
 import Animated from 'react-native-reanimated';
 import Svg, { Circle, G, Line, Rect, Text as SvgText } from 'react-native-svg';
 import { CITY, KINDS, kindOf, DistrictKey } from '../../../src/survival/city';
-import { Appearance, HAIR_LEN, HAIR_NAME, HOODS, PERKS, PerkKey, RANKS, TRAITS, Trait, offerTitle, rewardInfo } from '../../../src/survival/meta';
+import { Appearance, HAIR_LEN, HAIR_NAME, HOODS, PERKS, PerkKey, RANKS, TRAITS, Trait, nextCta, offerTitle, rewardInfo } from '../../../src/survival/meta';
 import type { Debrief } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
 import { useGame, useGameObj } from './useGame';
@@ -28,7 +28,7 @@ export function Title({ insets }: { insets: { top: number; bottom: number } }) {
   const start = useFocusable({ press: () => g.enter(), autoFocus: true });
   const t = useGame((x) => ({ runs: x.meta.runs, wins: x.meta.wins, unl: x.meta.unlocked.length, nem: x.meta.nemesis?.name ?? null, intro: x.introSeen, tips: x.tipsSeen.size, mus: sfx.musicOn, snd: sfx.soundOn }));
   return (
-    <Press noFocus accessibilityRole="button" accessibilityLabel="Tap to start" style={[fill, grad('radial-gradient(120% 75% at 50% 42%, rgba(5,7,10,.05), rgba(5,7,10,.94) 78%), linear-gradient(180deg, rgba(5,7,10,.6), rgba(5,7,10,.1) 40%, rgba(5,7,10,.85))')]} onPress={() => g.enter()}>
+    <Press noFocus accessibilityRole="button" accessibilityLabel={`Start run ${t.runs + 1}`} style={[fill, grad('radial-gradient(120% 75% at 50% 42%, rgba(5,7,10,.05), rgba(5,7,10,.94) 78%), linear-gradient(180deg, rgba(5,7,10,.6), rgba(5,7,10,.1) 40%, rgba(5,7,10,.85))')]} onPress={() => g.enter()}>
       <Scanlines />
       <Animated.View pointerEvents="none" style={[fill, grad('linear-gradient(180deg, transparent 62%, rgba(255,200,71,.06))'), flicker]} />
       <View style={{ flex: 1, width: '100%', maxWidth: 400, alignSelf: 'center', justifyContent: 'flex-end', gap: 10, paddingHorizontal: 22, paddingBottom: 30 + insets.bottom }}>
@@ -38,7 +38,7 @@ export function Title({ insets }: { insets: { top: number; bottom: number } }) {
         <Animated.Text style={[type.body(15), { color: T.ink2, lineHeight: 21, maxWidth: 300, marginTop: 4, marginBottom: 6 }, tin(350)]}>You stole the corp's secrets. Now the whole city hunts you.</Animated.Text>
         {t.runs ? (
           <Animated.View style={[{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }, tin(500)]}>
-            <Stat>Run <B>{t.runs + 1}</B></Stat><Stat><B>{t.wins}</B> escaped</Stat><Stat><B>{t.unl}/{KINDS.length}</B> districts</Stat>
+            <Stat><B>{t.wins}</B> escaped</Stat><Stat><B>{t.unl}/{KINDS.length}</B> districts</Stat>
             {t.nem ? <Stat nem><B>{t.nem}</B> is hunting you</Stat> : null}
           </Animated.View>
         ) : null}
@@ -46,7 +46,7 @@ export function Title({ insets }: { insets: { top: number; bottom: number } }) {
           <Brackets color={T.amber} len={10} weight={2} />
           <View style={{ padding: 18, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 10 }}>
             <Icon e="play" size={13} color={T.amber} />
-            <Animated.Text style={[font(15, '900', { color: T.amber, letterSpacing: 5.25, textTransform: 'uppercase' }), breathe]}>Tap to start</Animated.Text>
+            <Animated.Text style={[font(15, '900', { color: T.amber, letterSpacing: 5.25, textTransform: 'uppercase' }), breathe]}>{`Start run ${t.runs + 1}`}</Animated.Text>
           </View>
           <Animated.View pointerEvents="none" style={[fill, grad('linear-gradient(100deg, transparent 30%, rgba(255,214,110,.16) 50%, transparent 70%)'), sweep]} />
         </Animated.View>
@@ -222,7 +222,7 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
   const [focus, setFocus] = useState<PerkKey | null>(null);
   const shown = focus ?? b.perks.find((p) => p.on)?.k ?? b.perks[0]?.k ?? null;
   const next = (
-    <Btn tier="primary" size="lg" accessibilityLabel="Next" autoFocus onPress={() => g.deploy()}>Next</Btn>
+    <Btn tier="primary" size="lg" autoFocus onPress={() => g.deploy()}>{`Run as ${b.alias}`}</Btn>
   );
   return (
     <CoverScroll kind="brief" insets={insets} footer={next} backdrop={<FigureArt look="hacker" hood={b.hood} tone={b.hood} />}>
@@ -336,13 +336,14 @@ export function Lineup({ insets }: { insets: { top: number; bottom: number } }) 
 export function Result({ insets }: { insets: { top: number; bottom: number } }) {
   const g = useGameObj();
   const d = useGame((x) => (x.screen === 'result' ? x.debrief() : null)) as Debrief | null;
+  const next = useGame((x) => ({ cta: nextCta(x.meta.offer?.cards ?? [], x.meta.offer?.picks ?? 0, x.meta.runs + 1), best: x.spoils?.settled.best ?? {} }));
   const [open, setOpen] = useState<Record<string, boolean>>({});
   if (!d) return null;
   const red = d.kind !== 'win';
   let n = 0;
   const delay = () => [0, 0, 250, 400, 550, 700, 850][Math.min(6, n++)] ?? 1000;
   return (
-    <CoverScroll kind="result" insets={insets} backdrop={<EndArt />} footer={<Cta onPress={() => g.toSpoils()}>Continue</Cta>}>
+    <CoverScroll kind="result" insets={insets} backdrop={<EndArt />} footer={<Cta onPress={() => g.toSpoils()}>{next.cta}</Cta>}>
       <Animated.View style={[{ alignSelf: 'flex-start', paddingVertical: 6, paddingHorizontal: 14, borderWidth: 3, borderColor: red ? T.coral : T.mint, borderRadius: r.xs, opacity: 0 }, stamp]}>
         <Text style={font(34, '900', { color: red ? C.red : C.green, letterSpacing: 2, lineHeight: 36 })}>{d.heading}</Text>
       </Animated.View>
@@ -377,7 +378,7 @@ export function Result({ insets }: { insets: { top: number; bottom: number } }) 
         </Animated.View>
       ))}
       <Animated.View style={[{ flexDirection: 'row', gap: 6, marginTop: 4 }, binShort(delay())]}>
-        {d.stats.map((x, i) => <CountStat key={x.label} value={x.value} label={x.label} i={i} />)}
+        {d.stats.map((x, i) => <CountStat key={x.label} value={x.value} label={x.label} i={i} up={(next.best as Record<string, number | undefined>)[x.label]} />)}
       </Animated.View>
       {d.days.length ? (
         <Animated.View style={binShort(delay())}>
@@ -456,7 +457,7 @@ function FigureArt({ look, app, nemesis, hood, tone, grey, tag }: { look: Look; 
   );
 }
 /** Stats tick up from zero with clicks (decision 88). */
-function CountStat({ value, label, i }: { value: string; label: string; i: number }) {
+function CountStat({ value, label, i, up }: { value: string; label: string; i: number; up?: number }) {
   const m = /^([\d.]+)(.*)$/.exec(value);
   const [shown, setShown] = useState(m ? `${(0).toFixed(m[1].includes('.') ? 1 : 0)}${m[2]}` : value);
   const ref = useRef(0);
@@ -474,9 +475,10 @@ function CountStat({ value, label, i }: { value: string; label: string; i: numbe
     return () => cancelAnimationFrame(ref.current);
   }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <View style={{ flex: 1, backgroundColor: T.well, borderWidth: 1, borderColor: T.edge, borderRadius: r.sm, paddingVertical: 9, paddingHorizontal: 4, alignItems: 'center', gap: 2 }}>
+    <View style={{ flex: 1, backgroundColor: up ? `${T.amber}12` : T.well, borderWidth: 1, borderColor: up ? `${T.amber}66` : T.edge, borderRadius: r.sm, paddingVertical: 9, paddingHorizontal: 4, alignItems: 'center', gap: 2 }}>
       <Text style={type.num(18, '800')}>{shown}</Text>
       <Text style={type.tele(8.5, T.muted)} numberOfLines={1}>{label}</Text>
+      {up ? <Animated.Text style={[type.tele(8.5, T.amber), popChip]} numberOfLines={1}>{`▲${up} best`}</Animated.Text> : null}
     </View>
   );
 }
@@ -490,7 +492,7 @@ export function Spoils({ insets }: { insets: { top: number; bottom: number } }) 
   const sp = useGame((x) => {
     const s = x.spoils, m = x.meta, cards = s ? s.cards : m.offer?.cards ?? [];
     return {
-      runs: m.runs, result: s?.result ?? 'caught', slot: !!s?.settled.slot, picks: m.offer?.picks ?? 0, hasOffer: !!m.offer,
+      runs: m.runs, result: s?.result ?? 'caught', slot: !!s?.settled.slot, cta: nextCta(m.offer?.cards ?? [], m.offer?.picks ?? 0, m.runs + 1), picks: m.offer?.picks ?? 0, hasOffer: !!m.offer,
       nem: s?.settled.nemesis ?? null, contacts: s?.settled.contacts ?? [],
       cards: cards.map((c) => ({ c, info: rewardInfo(c), got: !!s?.got.includes(c), gone: !s?.got.includes(c) && (!m.offer || !m.offer.cards.includes(c)) })),
     };
@@ -503,14 +505,13 @@ export function Spoils({ insets }: { insets: { top: number; bottom: number } }) 
     sub = nem.kind === 'beaten' ? 'Revenge: pick two unlocks.' : nem.learned ? `Learned ${TRAITS[nem.learned].icon} ${TRAITS[nem.learned].name}: ${TRAITS[nem.learned].text}` : '';
   }
   return (
-    <CoverScroll kind="spoils" insets={insets} footer={<Cta onPress={() => g.nextRun()} disabled={sp.hasOffer}>{sp.hasOffer ? `Choose ${sp.picks > 1 ? 'two' : 'one'} to continue` : 'Next run'}</Cta>}>
+    <CoverScroll kind="spoils" insets={insets} footer={<Cta onPress={() => g.nextRun()} disabled={sp.hasOffer}>{sp.cta}</Cta>}>
       <Animated.View style={fadeIn(250)}><Head kicker={`Run ${sp.runs} · ${{ win: 'Escaped', caught: 'Caught', collapsed: 'Collapsed' }[sp.result] ?? ''}`} title={offerTitle(sp.cards.map((x) => x.c), sp.picks).title} /></Animated.View>
-      {sp.slot ? <Animated.View style={[dealIn(0), { flexDirection: 'row', gap: 10, alignItems: 'center', padding: 12, borderRadius: r.sm, borderWidth: 1, borderColor: `${T.mint}55`, backgroundColor: `${T.mint}12` }]}><Icon e="plus" size={20} color={T.mint} /><Text style={font(13, '700', { color: T.mint, flex: 1 })}>Third perk slot unlocked</Text></Animated.View> : null}
+      {sp.slot ? <Animated.View style={[dealIn(0), { flexDirection: 'row', gap: 10, alignItems: 'center', padding: 12, borderRadius: r.sm, borderWidth: 1, borderColor: `${T.mint}55`, backgroundColor: `${T.mint}12` }]}><Icon e="plus" size={20} color={T.mint} /><Text style={font(13, '700', { color: T.mint, flex: 1 })}>Perk slots</Text><Text style={type.num(15, '800')}>2 → 3</Text></Animated.View> : null}
       {nem ? <NemesisCard n={nem.rec} headline={head} sub={sub} fresh={nem.learned} big beaten={nem.kind === 'beaten'} anim={fadeIn(250)} /> : null}
       {sp.contacts.length ? <View><H3>New contacts</H3><ScrollView horizontal contentContainerStyle={{ gap: 8 }}>{sp.contacts.map((c, i) => <ContactTile key={i} c={c} />)}</ScrollView></View> : null}
       {sp.cards.length ? (
         <View style={{ gap: 8 }}>
-          {sp.picks ? <Text style={type.meta(12.5)}>{offerTitle(sp.cards.map((x) => x.c), sp.picks).sub}</Text> : null}
           {sp.cards.map(({ c, info, got, gone }, i) => { return (
             <Animated.View key={i} style={[dealIn(i * 80), got ? claim : null]}>
               <Press accessibilityRole="button" accessibilityState={{ disabled: got || gone, selected: got }} disabled={got || gone} onPress={() => g.claimCard(i)}
@@ -527,7 +528,7 @@ export function Spoils({ insets }: { insets: { top: number; bottom: number } }) 
             </Animated.View>
           ); })}
         </View>
-      ) : <Text style={type.meta(12)}>Nothing left to unlock. Go.</Text>}
+      ) : <Text style={[type.meta(12), tabular]}>{`${KINDS.length}/${KINDS.length} districts · ${Object.keys(PERKS).length}/${Object.keys(PERKS).length} perks`}</Text>}
     </CoverScroll>
   );
 }

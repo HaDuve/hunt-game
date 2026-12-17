@@ -11,7 +11,7 @@ import {
   colourRivals, dayOf, handSize, PING, TIERS, nightK, torchOn, revealing, pickJoker, useJoker, cancel, clock, rumoured, catchLine, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcInBed, npcVerbs, queue, spotsNear, roomInReach, fenceHop, tick, inChase, outfitKnown,
   gpsGoal, goalIcon,
 } from '../../../src/survival/sim';
-import { Debrief, debriefData, mainCause } from '../../../src/survival/story';
+import { Debrief, debriefData, mainCause, runTally } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
 import { GPS, SPEED_MULT, baseTw, Bubble, BUBBLE_FADE, Look, View, drawnNpcs, moodKnown, drawWorld, resetAnims, setRunnerHood, tileToCell, toCell, toScreen } from '../../../src/survival/render';
 const eqPos = (a: Pos, b: Pos) => a.x === b.x && a.y === b.y;
@@ -940,7 +940,7 @@ export class Game {
     const settled = settle(this.meta, {
       kind: res.kind, cause: res.kind === 'caught' ? mainCause(s) : null, start: CITY[this.setup.start].key,
       catcher: h ? { name: h.name, app: h.app, nemesis: !!h.nemesis } : null,
-      nemesisInPlay: !!this.setup.nemesis,
+      nemesisInPlay: !!this.setup.nemesis, ...runTally(s),
       loyal: s.people.flat().filter((n) => n.loyal && !n.contact).map((n) => ({ name: n.name, role: n.role, app: n.app, key: CITY[n.district].key, since: this.meta.runs + 1 })),
     }, this.runSeed);
     this.saveMeta();
@@ -968,7 +968,7 @@ export class Game {
     if (!this.meta.offer || !this.meta.offer.cards.includes(card)) return;
     claim(this.meta, card); this.saveMeta();
     sfx.chime(); sfx.boom(0.4); sfx.buzz(60);
-    if (!this.spoils) this.spoils = { settled: { nemesis: null, contacts: [] }, cards, got: [], result: 'caught' };
+    if (!this.spoils) this.spoils = { settled: { nemesis: null, contacts: [], best: {} }, cards, got: [], result: 'caught' };
     this.spoils.got.push(card);
     this.emit();
   }

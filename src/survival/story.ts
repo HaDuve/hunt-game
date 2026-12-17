@@ -146,6 +146,12 @@ export type Debrief = {
   stats: { value: string; label: string }[]; days: DebriefDay[];
 };
 
+/** Days survived and shards found: the debrief's first two numbers and the personal bests. */
+export function runTally(s: SimState): { days: number; shards: number } {
+  const d = dayOf(s.t) - 1;
+  return { days: s.result?.kind === 'win' || d >= SURVIVE_DAYS ? Math.max(SURVIVE_DAYS, d) : d, shards: s.runner.clues };
+}
+
 /** The end screen as data: one scene, whether it was fair, and what to try next run. */
 export function debriefData(s: SimState): Debrief {
   const res = s.result!, log = s.log, end = [...log].reverse().find((e) => e.kind === 'end');
@@ -165,15 +171,15 @@ export function debriefData(s: SimState): Debrief {
     if (also.length) sections.push({ kind: 'facts', heading: 'Also against you', rows: also.map((f) => ({ icon: f.icon, title: f.title, sub: f.text })) });
     const first = [...spots].reverse()[0];
     if (first) sections.push({ kind: 'facts', heading: 'The turning point', rows: [{ icon: '⏱️', title: `${clock(first.t)} · ${where(first)}`, sub: `A hunter${first.lead ? ` sent by ${first.lead}` : ' on patrol'} spotted you ${first.doing ?? ''}${extra(first)}.` }] });
-    sections.push({ kind: 'tips', heading: 'Next run, try this', tips: [main, ...also].map((f) => f.tip) });
+    sections.push({ kind: 'tips', heading: 'Next run', tips: [main, ...also].map((f) => f.tip) });
   } else if (res.kind === 'collapsed') {
     const need = end?.why?.[0] ?? 'a need ran empty';
-    sections.push({ kind: 'scene', icon: '🥀', title: 'Ran dry', text: `${need[0].toUpperCase()}${need.slice(1)}. The hunters didn't even need to catch you.`, verdict: { tone: 'fair', text: '⚖️ Avoidable' } });
-    sections.push({ kind: 'tips', heading: 'Next run, try this', tips: ['Drink before you set off, and keep water in reach.', 'Ask a friendly local for a couch at night: one night refills every need.'] });
+    sections.push({ kind: 'scene', icon: '🥀', title: 'Ran dry', text: `${need[0].toUpperCase()}${need.slice(1)}. No hunter needed.`, verdict: { tone: 'fair', text: '⚖️ Avoidable' } });
+    sections.push({ kind: 'tips', heading: 'Next run', tips: ['Drink before you set off, and keep water in reach.', 'Ask a friendly local for a couch at night: one night refills every need.'] });
   } else {
     const close = [...spots, ...escapes].filter((e) => e.near !== undefined).sort((a, b) => a.near! - b.near!)[0];
     sections.push(spots.length <= 1
-      ? { kind: 'scene', icon: '😎', title: 'Clean getaway', text: spots.length ? 'They saw you once and never got close again.' : 'Not a single hunter ever got onto you.' }
+      ? { kind: 'scene', icon: '😎', title: 'Clean getaway', text: !spots.length ? 'Not a single hunter ever got onto you.' : close ? `Seen once: ${clock(close.t)} in ${where(close)}, ${steps(close.near!)} away. Never again.` : 'Seen once. Never again.' }
       : { kind: 'scene', icon: '😰', title: 'Close shave', text: close ? `${clock(close.t)} in ${where(close)}: a hunter got within ${steps(close.near!)} of you.` : `Spotted ${spots.length} times and still out.` });
     const best = [...spots].sort((a, b) => (a.near ?? 99) - (b.near ?? 99))[0];
     if (best?.lead) sections.push({ kind: 'facts', heading: 'Their best move', rows: [{ icon: '🎯', title: `They found you through ${best.lead}`, sub: leadAdvice(best.lead) }] });
@@ -186,9 +192,10 @@ export function debriefData(s: SimState): Debrief {
     const es = log.filter((e) => dayOf(e.t) === d && e.kind !== 'ping');
     return { day: d, spotted: es.filter((e) => e.kind === 'spotted').length, clues: es.filter((e) => e.kind === 'clue').length, entries: es.map((e) => ({ time: time(e.t), icon: ICON[e.kind], text: e.text, where: where(e) })) };
   });
+  const rt = runTally(s);
   const stats = [
-    { value: String(res.kind === 'win' || dayOf(s.t) - 1 >= SURVIVE_DAYS ? Math.max(SURVIVE_DAYS, dayOf(s.t) - 1) : `${dayOf(s.t) - 1}/${SURVIVE_DAYS}`), label: 'days' },
-    { value: `${s.runner.clues}/${CLUES}`, label: 'shards' },
+    { value: rt.days >= SURVIVE_DAYS ? String(rt.days) : `${rt.days}/${SURVIVE_DAYS}`, label: 'days' },
+    { value: `${rt.shards}/${CLUES}`, label: 'shards' },
     { value: String(spots.length), label: 'spotted' },
     { value: `${(chaseMin / 60).toFixed(1)}h`, label: 'on the run' },
   ];

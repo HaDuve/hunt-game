@@ -1,9 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import { BARRIERS, CITY, KINDS, OPPOSITE, ROADS, Side, planCity } from './city';
-import { claim, districtCount, newMeta, parseMeta, planRun, rewards, settle, rngOf, RunSummary } from './meta';
+import { claim, districtCount, newMeta, nextCta, parseMeta, planRun, rewards, settle, rngOf, RunSummary } from './meta';
 import { districtLight, newSim, pingEvery, PING, handSize, tick, useJoker, jokerWait, PERK_TUNING, npcInBed, hour, RIVALS, rivalsLeft } from './sim';
 
-const sum = (o: Partial<RunSummary> = {}): RunSummary => ({ kind: 'caught', cause: 'ping', start: 'oldtown', catcher: { name: 'Vex', app: { skin: 1, hair: 2, len: 1, beard: false }, nemesis: false }, nemesisInPlay: false, loyal: [], ...o });
+const sum = (o: Partial<RunSummary> = {}): RunSummary => ({ kind: 'caught', cause: 'ping', start: 'oldtown', catcher: { name: 'Vex', app: { skin: 1, hair: 2, len: 1, beard: false }, nemesis: false }, nemesisInPlay: false, loyal: [], days: 1, shards: 0, ...o });
+
+describe('end screens show, not tell', () => {
+  it('marks a new personal best by how much it beat the old one, from the second run on', () => {
+    const m = newMeta();
+    expect(settle(m, sum({ days: 1, shards: 1 }), 1).best).toEqual({});
+    expect(settle(m, sum({ days: 2, shards: 1 }), 2).best).toEqual({ days: 1 });
+    expect(settle(m, sum({ days: 1, shards: 3 }), 3).best).toEqual({ shards: 2 });
+    expect(settle(m, sum({ days: 2, shards: 3 }), 4).best).toEqual({});
+    expect(parseMeta(JSON.stringify(m)).best).toEqual({ days: 2, shards: 3 });
+  });
+  it('names what the debrief button leads to: the pick and its size, or the next run', () => {
+    expect(nextCta([{ kind: 'perk', key: 'jammer' }, { kind: 'perk', key: 'transit' }, { kind: 'perk', key: 'pockets' }], 1)).toBe('Claim 1 of 3 perks');
+    expect(nextCta([{ kind: 'district', key: 'docks' as never }, { kind: 'district', key: 'park' as never }], 1)).toBe('Claim 1 of 2 districts');
+    expect(nextCta([{ kind: 'slot' }], 1)).toBe('Claim 1 of 1 upgrade');
+    expect(nextCta([], 0, 5)).toBe('Start run 5');
+  });
+});
 
 describe('meta-progression', () => {
   it('starts the first run at 08:00 and later runs at any time of day', () => {
