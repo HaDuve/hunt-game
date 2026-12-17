@@ -1039,11 +1039,12 @@ function bubble(ctx: CanvasRenderingContext2D, x: number, y: number, text: strin
   ctx.globalAlpha = alpha;
   ctx.font = `600 ${Math.round(12 * scale)}px system-ui, sans-serif`;
   const w = Math.min(200 * scale, ctx.measureText(text).width + 16 * scale), h = 22 * scale;
-  ctx.shadowColor = 'rgba(0,0,0,0.25)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
+  // A hard drop shadow, not a blurred one: canvas blur is costly every frame and bubbles come in bursts (QA notes).
+  ctx.fillStyle = 'rgba(0,0,0,0.22)';
+  roundRect(ctx, x - w / 2, y - h - 7 * scale + 2, w, h, 10 * scale); ctx.fill();
   ctx.fillStyle = '#fff';
   roundRect(ctx, x - w / 2, y - h - 7 * scale, w, h, 10 * scale); ctx.fill();
   ctx.beginPath(); ctx.moveTo(x - 5 * scale, y - 7.5 * scale); ctx.lineTo(x, y); ctx.lineTo(x + 4 * scale, y - 7.5 * scale); ctx.fill();
-  ctx.shadowColor = 'transparent';
   ctx.fillStyle = '#1d2330'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText(text, x, y - h / 2 - 7 * scale, w - 10 * scale);
   ctx.restore();
