@@ -12,10 +12,13 @@ export const BLOCKS_X = 5, BLOCKS_Y = 7;
 export const EDGE = 1;
 const CW = BLOCKS_X * 4 + 1 + 2 * EDGE, CH = BLOCKS_Y * 4 + 1 + 2 * EDGE;
 
+// Decision 137: every room's door faces south or east (the two walls the camera sees), so you always see where you go in.
+// A room has walls of its own, so it can stand on a plaza, a terrace or a lawn; only its door side lets you in.
+// Each template is also used transposed (south doors become east ones), so each list counts double.
 const T: Record<string, string[][]> = {
   homes: [['HH#', '#.H', 'HH#'], ['H#H', 'H.H', '#b#'], ['#HH', 'H.#', '#HH']],
   // A café with its terrace (playtest feedback): the room (c) with its door onto the umbrella tables (C).
-  cafe: [['bc#', 'CdC', 'C.C'], ['C.C', 'CdC', '#cb']],
+  cafe: [['bc#', 'CdC', 'C.C'], ['CCC', 'cd.', '#Cb']],
   office: [['OOO', '#.#', 'OOO'], ['O#O', 'O.O', 'O#O']],
   park: [['PPP', 'PBP', 'PPP'], ['PBP', 'PPP', 'PPP'], ['PPP', 'PPP', 'BPP']],
   fountainPark: [['PPP', 'PFP', 'PBP']],
@@ -26,16 +29,98 @@ const T: Record<string, string[][]> = {
   vanBay: [['###', 'WWW', 'WVW']],
   station: [['#S#', '...', '#.#']],
   // Indoors: a little shop with walls all round and one door to the street.
-  shop: [['###', '#i#', '#d#'], ['#d#', '#i#', '###'], ['###', 'di#', '###'], ['###', '#id', '###']],
-  cafeIn: [['###', '#c#', '#d#'], ['###', 'dc#', '###']],
+  shop: [['###', '#i#', '#d#'], ['###', '#id', '###'], ['#.#', '.i.', '#d#'], ['H#H', '#id', 'H#H']],
+  cafeIn: [['###', '#c#', '#d#'], ['#C#', '#cd', '#C#']],
   laundromat: [['###', '#l#', '#d#'], ['###', '#ld', '###']],
-  library: [['#d#', '#y#', '###'], ['###', 'dy#', '###']],
+  library: [['###', '#y#', '#d#'], ['###', '#yd', '#.#']],
   shelter: [['###', '#z#', '#d#'], ['###', '#zd', '###']],
   // Fenced gardens: a quiet bench out of sight, a gate to walk in, fences to hop.
   garden: [['fdf', 'fBf', 'fff'], ['fff', 'fBd', 'fff'], ['fff', 'dBf', 'fff']],
   alleyFence: [['#.#', 'f.K', '#.#'], ['#f#', '..T', '#.#']],
   plaza2: [['T.N', '.F.', 'B..'], ['N.b', '.F.', '..K']],
+
+  // Decision 137: more blocks everyone shares.
+  rowHomes: [['HHH', '...', '###'], ['###', 'H.H', 'H.H']],
+  courtyard: [['#H#', 'HPH', '#H#'], ['#H#', 'HBH', '#.#']],
+  cornerShop: [['H#H', '#i#', 'Hd.'], ['#H#', 'Hi#', '.d#']],
+  pocketPark: [['#P#', 'PBP', '#P#'], ['P#P', 'BP.', 'P#P']],
+  busStop: [['#.#', 'BTB', '#.#'], ['...', 'BNB', '###']],
+  openLot: [['...', '.b.', '...'], ['#..', '..b', '..#']],
+  backAlley: [['#b#', '#.#', '#.#'], ['##.', '#.b', '.##']],
+  kiosk: [['...', '.i.', '.d.'], ['B..', '.c.', '.d.']],
+  cafeCourt: [['#C#', 'CFC', '#C#'], ['C.C', '.F.', 'C.C']],
+  walledGarden: [['fff', 'fPd', 'fff'], ['fdf', 'fPf', 'fff']],
+  // District blocks (decision 137): only built in the district named in the comment; `LOOK` below draws their buildings.
+  // Old Town: half-timber rows, a bakery, a church square.
+  timberRow: [['###', 'H.H', '###'], ['#H#', '#.#', '#H#']],
+  bakery: [['H#H', '#c#', '#dH'], ['H##', '#cd', 'H##']],
+  churchSquare: [['###', '#N#', '.F.'], ['##.', '#.F', '.NB']],
+  // Downtown: glass towers, atrium plazas, a lobby coffee bar.
+  tower: [['###', '###', '###'], ['###', '###', '##.']],
+  atrium: [['O.O', '.F.', 'O.O'], ['OOO', '.F.', 'B.B']],
+  lobbyBar: [['OOO', 'Oc#', 'Od#'], ['O#O', '#cd', 'O#O']],
+  // Harbor: container stacks, a fish market, a drydock.
+  containers: [['###', '.W.', '###'], ['#.#', '#W#', '#.#']],
+  fishMarket: [['CCC', 'C.C', 'bWb'], ['CbC', 'W.W', 'CbC']],
+  drydock: [['WWW', 'W#W', 'WWW'], ['W#W', 'W#W', 'W.W']],
+  // Riverside: boat club, river walk, reed garden.
+  boatClub: [['PPP', 'P#P', 'BPF'], ['P#P', 'PPP', 'FPB']],
+  riverWalk: [['BPB', '...', 'PFP'], ['P.P', 'B.F', 'P.P']],
+  reedGarden: [['fff', 'fBd', 'fPf'], ['fPf', 'fBf', 'fdf']],
+  // Market: stall rows, a night market, a food hall.
+  stalls: [['CbC', 'C.C', 'CbC'], ['C.C', 'CbC', 'C.C']],
+  nightMarket: [['C.C', '.T.', 'C.C'], ['CNC', '...', 'CKC']],
+  foodHall: [['#C#', '#c#', '#d#'], ['C##', 'Ccd', 'C##']],
+  // Campus: quad, lecture hall, dorms, labs.
+  quad: [['P.P', '.F.', 'P.P'], ['PBP', '...', 'PBP']],
+  lectureHall: [['###', '#y#', '#d.'], ['#.#', '#yd', '###']],
+  dorms: [['HHH', 'H#H', 'HHH'], ['H#H', '...', 'H#H']],
+  labs: [['O#O', 'O.O', 'O#O'], ['###', 'O.O', 'OOO']],
+  // Central Station: platforms, a ticket hall, a bus depot.
+  platform: [['BBB', '...', '###'], ['#.B', '#.B', '#.B']],
+  ticketHall: [['#S#', '.i.', '.d.'], ['#.#', 'Si.', '.d.']],
+  busDepot: [['WVW', '...', 'BTB'], ['###', 'WVW', '...']],
+  // Rail Yards: sidings, freight sheds, a signal box, a container yard.
+  sidings: [['###', '...', '###'], ['#.#', '#.#', '#.#']],
+  freightShed: [['WWW', '###', 'WWW'], ['W#W', 'W#W', 'W#W']],
+  signalBox: [['f#f', 'f.f', 'fbf'], ['fff', '#.b', 'fff']],
+  containerYard: [['#.#', '#.#', '#.#'], ['###', 'W.W', '###']],
+  // Suburbs: cul-de-sac, backyards, a hedge maze.
+  culDeSac: [['H.H', '.F.', 'H.H'], ['HHH', '.B.', 'H.H']],
+  backyards: [['HfH', 'fBf', 'HdH'], ['HfH', 'fPd', 'HfH']],
+  hedgeMaze: [['f.f', '.B.', 'f.f'], ['ff.', 'fB.', '..f']],
+  // Neon Strip: arcade, club, karaoke bar, neon alley.
+  arcade: [['###', '#i#', '#d#'], ['###', '#id', '#.#']],
+  club: [['#c#', '#d#', 'T.T'], ['##T', 'cd.', '##T']],
+  neonAlley: [['#.#', 'T.b', '#.#'], ['#T#', '...', '#b#']],
+  // Civic Quarter: ministries, a monument square, a courthouse, a colonnade.
+  ministry: [['###', '###', '###'], ['###', '..#', '###']],
+  monument: [['.N.', '.F.', 'B.B'], ['B.B', '.F.', '.N.']],
+  courthouse: [['###', '#y#', '#d#'], ['###', '#yd', '###']],
+  colonnade: [['#.#', '...', '#.#'], ['#B#', '...', '#B#']],
+  // Underpass: tent camp, overpass pillars, soup kitchen, a squat.
+  tentCamp: [['#.#', '.K.', '#.#'], ['#.#', 'b.K', '#.#']],
+  pillars: [['#.#', '.b.', '#.#'], ['#.#', '...', '#.#']],
+  soupKitchen: [['###', '#z#', '#d#'], ['#K#', '#zd', '###']],
+  squat: [['#H#', '...', 'bKb'], ['H.b', '#.#', 'H.K']],
 };
+/** How a block's buildings look (decision 137), for the renderers: 0 the district's usual houses. */
+export const LOOKS = ['', 'tower', 'container', 'shed', 'stone', 'tent', 'pillar', 'neon', 'timber'] as const;
+export type Look = (typeof LOOKS)[number];
+const LOOK: Record<string, Look> = {
+  timberRow: 'timber', bakery: 'timber', tower: 'tower', lobbyBar: 'tower', containers: 'container', drydock: 'container',
+  containerYard: 'container', freightShed: 'shed', sidings: 'shed', signalBox: 'shed', ministry: 'stone', courthouse: 'stone',
+  colonnade: 'stone', tentCamp: 'tent', squat: 'tent', pillars: 'pillar', arcade: 'neon', club: 'neon', neonAlley: 'neon',
+  labs: 'tower', lectureHall: 'stone', platform: 'shed', boatClub: 'timber',
+};
+/** Every template and its transpose (decision 137): a south door becomes an east one, so doors stay on the seen sides. */
+const VARIANTS: Record<string, string[][]> = Object.fromEntries(Object.entries(T).map(([k, ts]) => {
+  const all = [...ts];
+  for (const t of ts) { const tr = [0, 1, 2].map((x) => [0, 1, 2].map((y) => t[y][x]).join('')); if (!all.some((u) => u.join() === tr.join())) all.push(tr); }
+  return [k, all];
+}));
+/** Block kinds and their layouts, for tests and the PR's count. */
+export const BLOCK_TEMPLATES: Readonly<Record<string, string[][]>> = VARIANTS;
 
 export type Side = 'N' | 'E' | 'S' | 'W';
 export type Role = 'worker' | 'cleaner' | 'visitor' | 'local';
@@ -58,71 +143,71 @@ export type DistrictDef = {
 export const KINDS: DistrictDef[] = [
   {
     key: 'oldtown', kind: 0, name: 'Old Town', icon: '🏘️', blurb: 'Homes, cafés, friendly locals', edge: 'Friendly faces: couches and food',
-    mix: { homes: 9, cafe: 3, park: 2, fountainPark: 1, plaza: 1, alley: 2, station: 1, office: 1, shop: 2, garden: 2, alleyFence: 2, plaza2: 1, cafeIn: 2, laundromat: 1, library: 1, shelter: 1 },
+    mix: { homes: 5, rowHomes: 1, courtyard: 1, timberRow: 2, bakery: 1, cafe: 3, park: 1, pocketPark: 1, fountainPark: 1, plaza: 1, churchSquare: 1, alley: 1, backAlley: 1, station: 1, office: 1, shop: 1, cornerShop: 1, garden: 1, walledGarden: 1, alleyFence: 2, plaza2: 1, cafeIn: 1, laundromat: 1, library: 1, shelter: 1, busStop: 1 },
     roles: ['local', 'local', 'local', 'local', 'local', 'local', 'visitor', 'visitor', 'visitor', 'worker', 'worker', 'worker', 'cleaner', 'cleaner', 'local', 'visitor', 'worker', 'local'],
   },
   {
     key: 'downtown', kind: 1, name: 'Downtown', icon: '🏙️', blurb: 'Offices, busy workers, plazas', edge: 'Crowds to vanish in, vans out',
-    mix: { office: 10, cafe: 3, plaza: 1, alley: 2, station: 1, vanBay: 1, park: 1, homes: 1, shop: 2, garden: 1, alleyFence: 2, plaza2: 1, cafeIn: 2, laundromat: 1, library: 2, shelter: 1 },
+    mix: { office: 6, tower: 3, atrium: 1, lobbyBar: 1, cafe: 3, plaza: 1, alley: 1, backAlley: 1, station: 1, vanBay: 1, park: 1, homes: 1, shop: 1, kiosk: 1, garden: 1, alleyFence: 2, plaza2: 1, cafeIn: 1, laundromat: 1, library: 2, shelter: 1, busStop: 1, openLot: 1 },
     roles: ['worker', 'worker', 'worker', 'worker', 'worker', 'worker', 'worker', 'worker', 'cleaner', 'cleaner', 'cleaner', 'visitor', 'visitor', 'visitor', 'local', 'local', 'worker', 'worker'],
   },
   {
     key: 'harbor', kind: 2, name: 'Harbor', icon: '⚓', blurb: 'Warehouses, delivery vans, few eyes', edge: 'Few eyes, many vans',
-    mix: { ware: 8, vanBay: 2, alley: 3, homes: 3, cafe: 2, station: 1, plaza: 1, park: 1, shop: 2, garden: 1, alleyFence: 2, plaza2: 1, cafeIn: 1, laundromat: 2, library: 1, shelter: 2 },
+    mix: { ware: 5, containers: 2, drydock: 1, fishMarket: 1, vanBay: 2, alley: 2, backAlley: 1, homes: 2, rowHomes: 1, cafe: 1, station: 1, plaza: 1, park: 1, shop: 1, cornerShop: 1, garden: 1, alleyFence: 2, plaza2: 1, cafeIn: 1, laundromat: 2, library: 1, shelter: 2, openLot: 1 },
     roles: ['worker', 'worker', 'worker', 'worker', 'worker', 'worker', 'cleaner', 'cleaner', 'local', 'local', 'local', 'visitor', 'worker', 'worker'],
   },
   {
     key: 'riverside', kind: 3, name: 'Riverside', icon: '🌳', blurb: 'Big parks, benches, fountains', edge: 'Water everywhere, hidden benches',
-    mix: { park: 10, fountainPark: 2, homes: 5, cafe: 2, alley: 2, plaza: 1, shop: 2, garden: 2, alleyFence: 1, plaza2: 1, cafeIn: 2, laundromat: 1, library: 2, shelter: 1 },
+    mix: { park: 6, boatClub: 1, riverWalk: 2, reedGarden: 1, pocketPark: 1, fountainPark: 2, homes: 3, courtyard: 1, rowHomes: 1, cafe: 1, cafeCourt: 1, alley: 2, plaza: 1, shop: 1, kiosk: 1, garden: 1, alleyFence: 1, plaza2: 1, cafeIn: 2, laundromat: 1, library: 2, shelter: 1 },
     roles: ['local', 'local', 'local', 'local', 'visitor', 'visitor', 'visitor', 'visitor', 'visitor', 'cleaner', 'cleaner', 'worker', 'worker', 'local', 'visitor', 'local'],
   },
   {
     key: 'market', kind: 4, name: 'Market', icon: '🏮', blurb: 'Stalls, food courts, haggling crowds', edge: 'Food on every corner, loud crowds',
-    mix: { cafe: 6, cafeIn: 3, shop: 4, plaza: 2, plaza2: 2, alley: 3, homes: 4, laundromat: 1, garden: 1, alleyFence: 2, fountainPark: 1, station: 1, shelter: 1, vanBay: 1 },
+    mix: { cafe: 3, stalls: 2, nightMarket: 1, foodHall: 1, cafeCourt: 1, cafeIn: 2, shop: 2, kiosk: 1, cornerShop: 1, plaza: 2, plaza2: 2, alley: 2, backAlley: 1, homes: 3, rowHomes: 1, laundromat: 1, garden: 1, alleyFence: 2, fountainPark: 1, station: 1, shelter: 1, vanBay: 1 },
     roles: ['visitor', 'visitor', 'visitor', 'visitor', 'visitor', 'visitor', 'local', 'local', 'local', 'local', 'worker', 'worker', 'worker', 'cleaner', 'cleaner', 'visitor', 'local', 'visitor'],
   },
   {
     key: 'campus', kind: 5, name: 'Campus', icon: '🎓', blurb: 'Libraries, lawns, students', edge: 'Quiet libraries, lawns to nap on',
-    mix: { library: 4, park: 5, fountainPark: 1, office: 3, cafe: 3, cafeIn: 2, homes: 3, garden: 2, plaza: 1, plaza2: 1, alley: 1, alleyFence: 1, laundromat: 1, shop: 1 },
+    mix: { library: 2, lectureHall: 2, quad: 2, park: 3, fountainPark: 1, office: 1, labs: 2, cafe: 2, cafeCourt: 1, cafeIn: 1, kiosk: 1, homes: 1, dorms: 2, garden: 1, walledGarden: 1, plaza: 1, plaza2: 1, alley: 1, alleyFence: 1, laundromat: 1, shop: 1, busStop: 1 },
     roles: ['visitor', 'visitor', 'visitor', 'visitor', 'visitor', 'visitor', 'visitor', 'local', 'local', 'local', 'worker', 'worker', 'worker', 'cleaner', 'cleaner', 'visitor', 'visitor'],
   },
   {
     key: 'station', kind: 6, name: 'Central Station', icon: '🚉', blurb: 'Platforms, shelters, night trains', edge: 'Metro hub, shelters and vans',
-    mix: { station: 2, vanBay: 2, ware: 3, office: 3, plaza: 2, plaza2: 2, shelter: 2, alley: 3, alleyFence: 2, cafe: 2, shop: 2, laundromat: 1, homes: 2, cafeIn: 1 },
+    mix: { station: 1, ticketHall: 1, platform: 2, vanBay: 1, busDepot: 1, ware: 2, containers: 1, office: 2, tower: 1, plaza: 2, plaza2: 2, shelter: 2, alley: 2, backAlley: 1, alleyFence: 2, cafe: 2, shop: 1, kiosk: 1, laundromat: 1, homes: 2, cafeIn: 1, busStop: 1 },
     roles: ['worker', 'worker', 'worker', 'worker', 'visitor', 'visitor', 'visitor', 'visitor', 'visitor', 'cleaner', 'cleaner', 'cleaner', 'local', 'local', 'worker', 'visitor'],
   },
   // Decision 130: five more, each built to play differently from the rest.
   {
     // Dark, empty and full of vans: easy to vanish at night, nobody to blend in with or ask for food.
     key: 'yards', kind: 7, name: 'Rail Yards', icon: '🚂', blurb: 'Freight sheds, sidings, dark lots', edge: 'Pitch dark at night, vans everywhere, nobody around',
-    mix: { ware: 7, vanBay: 3, alleyFence: 4, alley: 3, station: 1, shelter: 1, shop: 1, homes: 2, cafeIn: 1, laundromat: 1, plaza2: 1 },
+    mix: { ware: 3, freightShed: 2, sidings: 2, containerYard: 2, signalBox: 1, vanBay: 3, alleyFence: 3, alley: 2, backAlley: 1, station: 1, shelter: 1, shop: 1, homes: 2, cafeIn: 1, laundromat: 1, plaza2: 1, openLot: 2 },
     roles: ['worker', 'worker', 'worker', 'worker', 'worker', 'cleaner', 'cleaner', 'local'],
     lamps: 0.5,
   },
   {
     // Fences and hedges everywhere: hop out of sight, sleep in gardens, but food is scarce and the locals stare.
     key: 'suburbs', kind: 8, name: 'Suburbs', icon: '🏡', blurb: 'Lawns, fenced gardens, nosy neighbours', edge: 'Hedges to hop, gardens to sleep in, little food',
-    mix: { homes: 12, garden: 6, park: 2, fountainPark: 1, shop: 1, cafe: 1, laundromat: 1, alleyFence: 3, plaza2: 1 },
+    mix: { homes: 7, culDeSac: 2, backyards: 2, hedgeMaze: 1, rowHomes: 1, courtyard: 1, garden: 4, walledGarden: 1, park: 1, pocketPark: 1, fountainPark: 1, cornerShop: 1, cafe: 1, laundromat: 1, alleyFence: 3, plaza2: 1, busStop: 1 },
     roles: ['local', 'local', 'local', 'local', 'local', 'local', 'local', 'local', 'visitor', 'cleaner', 'worker', 'local'],
   },
   {
     // Never dark, never empty: crowds and food at every hour, but no shadow to hide in.
     key: 'strip', kind: 9, name: 'Neon Strip', icon: '🎰', blurb: 'Bars, arcades, crowds all night', edge: 'Food and crowds at every hour, no dark corners',
-    mix: { cafe: 5, cafeIn: 4, plaza2: 3, plaza: 2, alley: 4, shop: 3, laundromat: 1, alleyFence: 1, homes: 2, station: 1 },
+    mix: { cafe: 3, cafeIn: 2, club: 2, arcade: 2, neonAlley: 2, nightMarket: 1, kiosk: 1, plaza2: 3, plaza: 2, alley: 3, shop: 2, laundromat: 1, alleyFence: 1, homes: 2, station: 1, backAlley: 1, openLot: 1 },
     roles: ['visitor', 'visitor', 'visitor', 'visitor', 'visitor', 'visitor', 'visitor', 'visitor', 'visitor', 'local', 'local', 'local', 'worker', 'worker', 'worker', 'cleaner', 'cleaner', 'visitor', 'visitor', 'local'],
     lamps: 2,
   },
   {
     // Open squares, bright lamps and an extra hunter, but libraries and fountains to live on.
     key: 'civic', kind: 10, name: 'Civic Quarter', icon: '🏛️', blurb: 'Ministries, open squares, patrols', edge: 'Libraries and fountains, but one more hunter',
-    mix: { office: 7, plaza: 3, plaza2: 2, fountainPark: 2, library: 3, garden: 1, station: 1, cafe: 1, cafeIn: 1, park: 1 },
+    mix: { office: 3, ministry: 3, colonnade: 2, monument: 2, courthouse: 1, plaza: 2, plaza2: 2, fountainPark: 2, library: 2, garden: 1, walledGarden: 1, station: 1, cafe: 1, cafeIn: 1, kiosk: 1, park: 1, pocketPark: 1, busStop: 1 },
     roles: ['worker', 'worker', 'worker', 'worker', 'worker', 'worker', 'worker', 'visitor', 'visitor', 'visitor', 'cleaner', 'cleaner', 'local', 'worker'],
     lamps: 2, watch: 1,
   },
   {
     // Shelters, soup and clothes swaps down dark, fenced alleys: a place to recover, short on sightlines.
     key: 'underpass', kind: 11, name: 'Underpass', icon: '🌉', blurb: 'Overpasses, shelters, tight alleys', edge: 'Shelters and clothes swaps down dark alleys',
-    mix: { shelter: 3, alley: 5, alleyFence: 4, laundromat: 2, ware: 2, homes: 3, shop: 1, cafe: 1, vanBay: 1, plaza2: 2 },
+    mix: { shelter: 2, soupKitchen: 1, tentCamp: 2, pillars: 2, squat: 2, alley: 3, backAlley: 2, alleyFence: 4, laundromat: 2, ware: 2, homes: 2, shop: 1, cafe: 1, vanBay: 1, plaza2: 2, openLot: 1 },
     roles: ['local', 'local', 'local', 'local', 'local', 'cleaner', 'cleaner', 'cleaner', 'worker', 'worker', 'visitor'],
     lamps: 0.5,
   },
@@ -228,7 +313,7 @@ function rng(seed: number) {
   };
 }
 
-function layout_(def: DistrictDef, gates: Partial<Record<Side, number>>): string[] {
+function layout_(def: DistrictDef, gates: Partial<Record<Side, number>>): { rows: string[]; looks: Uint8Array } {
   // Seeded by kind, so a district looks the same every run and players can learn it.
   const r = rng(1234 + def.kind * 977);
   const blocks: string[] = [];
@@ -240,14 +325,20 @@ function layout_(def: DistrictDef, gates: Partial<Record<Side, number>>): string
   }
   const inside = (x: number, y: number) => x >= EDGE && y >= EDGE && x < CW - EDGE && y < CH - EDGE;
   const g: Cell[][] = Array.from({ length: CH }, (_, y) => Array.from({ length: CW }, (_, x) => (inside(x, y) && ((x - EDGE) % 4 === 0 || (y - EDGE) % 4 === 0) ? '.' : '#') as Cell));
+  const looks = new Uint8Array(CW * CH);
   blocks.forEach((kind, i) => {
     const bx = i % BLOCKS_X, by = Math.floor(i / BLOCKS_X);
-    const opts = T[kind];
+    const opts = VARIANTS[kind];
     const t = opts[Math.floor(r() * opts.length)];
-    for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) g[EDGE + by * 4 + 1 + y][EDGE + bx * 4 + 1 + x] = t[y][x] as Cell;
+    const look = LOOKS.indexOf(LOOK[kind] ?? '');
+    for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) {
+      const cx = EDGE + bx * 4 + 1 + x, cy = EDGE + by * 4 + 1 + y;
+      g[cy][cx] = t[y][x] as Cell;
+      looks[cy * CW + cx] = look;
+    }
   });
   for (const side of Object.keys(gates) as Side[]) for (const c of GATES[side]) g[c.y][c.x] = 'G';
-  return g.map((row) => row.join(''));
+  return { rows: g.map((row) => row.join('')), looks };
 }
 
 export type District = DistrictDef & {
@@ -259,6 +350,8 @@ export type District = DistrictDef & {
   /** Position on the city map, 0..1. */
   map: Pos;
   grid: Grid; streets: Pos[]; patrol: Pos[]; hasSubway: boolean; hasVans: boolean;
+  /** Per cell (y * CW + x), how its block's buildings look: an index into LOOKS, 0 the district's usual (decision 137). */
+  looks: Uint8Array;
 };
 
 // Busier streets: each district's cast plays twice over (different homes, jobs and parks).
@@ -273,7 +366,7 @@ export const SUBWAY: number[] = [];
 export const BARRIERS: { a: number; b: number; kind: Barrier }[] = [];
 /** How many columns and rows of squares the map spans (the classic city counts as 3×3). */
 export const CITY_SHAPE = { cols: 3, rows: 3 };
-const grids = new Map<string, Grid>();
+const grids = new Map<string, { grid: Grid; looks: Uint8Array }>();
 /** Lay out this run's city: the districts in order, on `layout`'s squares (or the classic four spots), optionally
  *  mirrored left to right. */
 export function buildCity(keys: DistrictKey[], mirror = false, layout?: CityLayout) {
@@ -296,11 +389,12 @@ export function buildCity(keys: DistrictKey[], mirror = false, layout?: CityLayo
       map = { x: mirror ? 1 - slot.map.x : slot.map.x, y: slot.map.y };
     }
     const sig = `${key}|${Object.keys(gates).sort().join('')}`;
-    let grid = grids.get(sig);
-    if (!grid) { grid = new Grid(layout_(def, gates)); grids.set(sig, grid); }
+    let built = grids.get(sig);
+    if (!built) { const l = layout_(def, gates); built = { grid: new Grid(l.rows), looks: l.looks }; grids.set(sig, built); }
+    const { grid, looks } = built;
     const streets = grid.spots('.');
     CITY.push({
-      ...def, id, gates, grid, streets, map, cell,
+      ...def, id, gates, grid, looks, streets, map, cell,
       patrol: [...streets, ...grid.spots('P')],
       hasSubway: grid.cells('S').length > 0,
       hasVans: grid.cells('V').length > 0,

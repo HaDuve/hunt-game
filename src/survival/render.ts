@@ -1,8 +1,8 @@
 // Isometric pseudo-3D renderer for the survival PoC. Draws one district on a canvas:
 // ground tiles, extruded buildings, props, animated people, bubbles, fog and night light.
 // Original art: flat-shaded boxes and simple vector figures, no sprites.
-import { CITY, District, EDGE, GATES, OUTWARD, Side } from './city';
-import { Cell, OPAQUE, Pos, SCALE, roomAt } from './world';
+import { CITY, District, EDGE, GATES, LOOKS, Look as BlockLook, OUTWARD, Side } from './city';
+import { Cell, OPAQUE, Pos, SCALE, doorFacing, openSides, roomAt } from './world';
 import { Appearance } from './meta';
 import type { Ball, Bld, RecBox, Renderer3D, Scene3D, Sign } from './render3d';
 import { CLUES, DURATION, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, npcInBed, runnerHidden, CALL, nightK as nightOf, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt } from './sim';
@@ -91,6 +91,78 @@ const ROOM: Record<string, { floor: string; sign: string; stripe: string }> = {
 /** Fences in a garden are hedges; elsewhere they're wooden boards. */
 const isHedge = (d: District, x: number, y: number) =>
   [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => ['f', 'B', 'd'].includes(d.grid.rows[y + dy]?.[x + dx] ?? ''));
+/** Wall finishes (decision 137): 0 plain render, 1 brick, 2 corrugated sheet, 3 clapboard siding, 4 concrete panels,
+ *  5 ashlar stone, 6 half-timber, 7 pilasters, 8 painted plinth and cornice bands. */
+export type Facade = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+/** Per district kind, the four finishes its blocks choose from (a block picks one; one cell in five picks again). */
+const FACADES: Facade[][] = [
+  [0, 6, 8, 1], [4, 7, 0, 4], [2, 1, 4, 1], [3, 0, 8, 3], [8, 0, 1, 6], [1, 1, 5, 1],
+  [4, 5, 2, 7], [2, 1, 2, 4], [3, 3, 1, 0], [8, 4, 0, 8], [5, 7, 5, 0], [4, 2, 0, 4],
+];
+/** How one building cell is dressed, the same in 2D and 3D. */
+export type BldStyle = { wall: string; roof: string; face: Facade; glass: boolean; per: number; noWin: boolean; neon: boolean };
+const PAL: Partial<Record<BlockLook, { walls: string[]; roofs: string[]; face: Facade; glass?: boolean; per?: number; noWin?: boolean; neon?: boolean }>> = {
+  tower: { walls: ['#8fb4d6', '#7ea4c8', '#a7c4de', '#6f93b8'], roofs: ['#3f4a59', '#4d5a6b'], face: 4, glass: true, per: 3 },
+  container: { walls: ['#c0392b', '#2f6fa8', '#d98c1f', '#3a8a5a', '#8a8f96', '#b5651d'], roofs: [], face: 2, noWin: true },
+  shed: { walls: ['#7d8a80', '#8c7f6a', '#6f7c86'], roofs: ['#6b737b', '#5e666d'], face: 2, per: 1 },
+  stone: { walls: ['#ece6d6', '#e2dac6', '#f2eee2'], roofs: ['#5f8a7a', '#4e7768'], face: 7, per: 3 },
+  tent: { walls: ['#3f6fb0', '#d0802a', '#5a8a4a', '#8a5a9a', '#b04a3a'], roofs: [], face: 0, noWin: true },
+  pillar: { walls: ['#9a9c96', '#8e908a'], roofs: ['#6c6e6a'], face: 4, noWin: true },
+  neon: { walls: ['#2a2433', '#3a2c44', '#22303f'], roofs: ['#1c1824', '#241c2c'], face: 4, glass: true, neon: true },
+  timber: { walls: ['#f1e6cf', '#efe0c4', '#f4ead8'], roofs: ['#8f3a2a', '#a04a3a', '#7a3a2e'], face: 6 },
+};
+const styleCache = new Map<string, BldStyle>();
+export function bldStyle(d: District, x: number, y: number): BldStyle {
+  const k = `${d.kind}:${x}:${y}`;
+  const hit = styleCache.get(k);
+  if (hit) return hit;
+  const th = THEMES[d.kind], bx = Math.floor(x / 4), by = Math.floor(y / 4), ci = Math.floor(hash(bx, by, d.kind + 5) * 4);
+  const shop = d.grid.rows[y]?.[x] !== '#';
+  const look = shop ? '' : LOOKS[d.looks?.[y * d.grid.CW + x] ?? 0];
+  const pal = PAL[look];
+  let out: BldStyle;
+  if (pal) {
+    // Containers and tents differ cell by cell; other looks by block.
+    const each = look === 'container' || look === 'tent';
+    const wall = pal.walls[Math.floor(hash(each ? x : bx, each ? y : by, d.kind + 41) * pal.walls.length)];
+    const roof = pal.roofs.length ? pal.roofs[Math.floor(hash(bx, by, d.kind + 42) * pal.roofs.length)] : shade(wall, look === 'tent' ? 1.12 : 0.82);
+    out = { wall, roof, face: pal.face, glass: pal.glass ?? false, per: pal.per ?? (pal.glass ? 3 : 2), noWin: pal.noWin ?? false, neon: pal.neon ?? false };
+  } else {
+    const list = FACADES[d.kind] ?? FACADES[0];
+    const face = shop ? 0 : hash(x, y, d.kind + 32) < 0.2 ? list[Math.floor(hash(x, y, d.kind + 33) * 4)] : list[Math.floor(hash(bx, by, d.kind + 31) * 4)];
+    out = { wall: th.walls[ci], roof: th.roofs[ci], face, glass: th.glass, per: th.glass ? 3 : 2, noWin: false, neon: false };
+  }
+  styleCache.set(k, out);
+  return out;
+}
+/** Wall finish lines on one face, ground corners a→b, `h` pixels tall (2D; drawn once into the building's sprite). */
+function facade2(ctx: CanvasRenderingContext2D, a: { x: number; y: number }, b: { x: number; y: number }, h: number, stories: number, face: Facade, wall: string) {
+  if (!face) return;
+  const p = (u: number, vv: number) => ({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u - vv });
+  const line = (u0: number, v0: number, u1: number, v1: number) => { const A = p(u0, v0), B = p(u1, v1); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); };
+  const sh = h / Math.max(1, stories);
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  if (face === 1) { ctx.strokeStyle = 'rgba(60,20,10,0.16)'; for (let v = sh / 4; v < h; v += sh / 4) line(0, v, 1, v); }
+  else if (face === 2) { ctx.strokeStyle = 'rgba(0,0,0,0.13)'; for (let i = 1; i < 8; i++) line(i / 8, 0, i / 8, h); }
+  else if (face === 3) { ctx.strokeStyle = 'rgba(0,0,0,0.09)'; for (let v = sh / 5; v < h; v += sh / 5) line(0, v, 1, v); }
+  else if (face === 4) { ctx.strokeStyle = 'rgba(0,0,0,0.14)'; for (let v = sh; v < h - 0.5; v += sh) line(0, v, 1, v); line(1 / 3, 0, 1 / 3, h); line(2 / 3, 0, 2 / 3, h); }
+  else if (face === 5) {
+    ctx.strokeStyle = 'rgba(70,60,40,0.16)';
+    let row = 0;
+    for (let v = sh / 3; v < h; v += sh / 3, row++) { line(0, v, 1, v); for (let u = row % 2 ? 0.25 : 0.5; u < 1; u += 0.5) line(u, v - sh / 3, u, v); }
+  } else if (face === 6) {
+    ctx.strokeStyle = 'rgba(70,40,20,0.7)'; ctx.lineWidth = 1.5;
+    for (let s = 0; s < stories; s++) { const v0 = s * sh, v1 = v0 + sh; line(0, v1, 1, v1); line(0.5, v0, 0.5, v1); line(0, v0, 0.22, v1); line(1, v0, 0.78, v1); }
+    line(0.02, 0, 0.02, h); line(0.98, 0, 0.98, h);
+  }
+  ctx.stroke();
+  if (face === 7) for (const u of [0.04, 0.48, 0.92]) poly(ctx, [p(u, 0), p(u + 0.05, 0), p(u + 0.05, h), p(u, h)], 'rgba(255,255,255,0.22)');
+  if (face === 8) {
+    poly(ctx, [p(0, 0), p(1, 0), p(1, sh * 0.16), p(0, sh * 0.16)], shade(wall, 0.72));
+    poly(ctx, [p(0, h - sh * 0.1), p(1, h - sh * 0.1), p(1, h), p(0, h)], shade(wall, 0.8));
+  }
+}
 /** Building height in stories for a '#' cell or a shop (0 = not a building). */
 const heightCache = new Map<string, number>();
 export function storiesAt(d: District, x: number, y: number): number {
@@ -101,7 +173,17 @@ export function storiesAt(d: District, x: number, y: number): number {
   const t = THEMES[d.kind];
   const bx = Math.floor(x / 4), by = Math.floor(y / 4);
   const base = t.stories[0] + Math.floor(hash(bx, by, d.kind) * (t.stories[1] - t.stories[0] + 1));
-  if (d.grid.rows[y]?.[x] === '#') h = Math.max(1, base + (hash(x, y, 7) < 0.25 ? 1 : 0) - (hash(x, y, 9) < 0.15 ? 1 : 0));
+  if (d.grid.rows[y]?.[x] === '#') {
+    h = Math.max(1, base + (hash(x, y, 7) < 0.25 ? 1 : 0) - (hash(x, y, 9) < 0.15 ? 1 : 0));
+    // District blocks (decision 137) have their own skyline.
+    const look = LOOKS[d.looks?.[y * d.grid.CW + x] ?? 0];
+    if (look === 'tower') h = Math.max(5, base + 3 + (hash(x, y, 8) < 0.4 ? 1 : 0));
+    else if (look === 'container') h = hash(x, y, 8) < 0.45 ? 2 : 1;
+    else if (look === 'shed' || look === 'tent') h = 1;
+    else if (look === 'pillar') h = 2;
+    else if (look === 'stone') h = Math.max(3, base);
+    else if (look === 'timber') h = Math.max(2, Math.min(3, h));
+  }
   else if (isShop(d, x, y)) h = Math.max(1, Math.min(2, base));
   heightCache.set(k, h);
   return h;
@@ -345,8 +427,10 @@ function cellSprites(ctx: CanvasRenderingContext2D, v: View, d: District, x: num
         const f1 = wallFactor(v, d, x, y, shop, st);
         const eff = (xx: number, yy: number) => storiesAt(d, xx, yy) * sh * (wallF.get(`${d.kind}:${xx}:${yy}`) ?? 1);
         if (shop && f1 < 0.5) {
-          // Roof off: you see the shop floor, its shelves and the counter.
+          // Roof off: you see the shop floor, its shelves and the counter, inside low walls open only at the door.
+          roomWalls(ctx, v, d, x, y, sh, true);
           if (t !== 'd') interior(ctx, v, x, y, t, sh);
+          roomWalls(ctx, v, d, x, y, sh, false);
           return;
         }
         const h = shop ? Math.max(sh * 0.2, full * f1) : Math.max(sh * 0.35, full * f1);
@@ -356,12 +440,22 @@ function cellSprites(ctx: CanvasRenderingContext2D, v: View, d: District, x: num
         // Battery and frame rate: a full-height building cell looks the same wherever it is on screen, so it is
         // drawn once into a sprite and stamped each frame (about 30 canvas calls become one).
         const paint = (ctx: CanvasRenderingContext2D, v: View) => {
-          const ci = Math.floor(hash(Math.floor(x / 4), Math.floor(y / 4), d.kind + 5) * 4);
-          const wall = th0.walls[ci];
-          const roof = cutDown ? shade(wall, 0.55) : th0.roofs[ci];
+          const bs = bldStyle(d, x, y), wall = bs.wall;
+          const roof = cutDown ? shade(wall, 0.55) : bs.roof;
           const c = box(ctx, v, x, y, x + 1, y + 1, h, roof, shade(wall, 0.95), shade(wall, 0.78), { hideLeft, hideRight });
-          if (!hideLeft) windows(ctx, c.W, c.S, h, stories, x * 31 + y, night, th0.glass, th0.glass ? 3 : 2);
-          if (!hideRight) windows(ctx, c.S, c.E, h, stories, x * 17 + y * 3, night, th0.glass, th0.glass ? 3 : 2);
+          if (!hideLeft) facade2(ctx, c.W, c.S, h, stories, bs.face, wall);
+          if (!hideRight) facade2(ctx, c.S, c.E, h, stories, bs.face, wall);
+          if (!hideLeft && !bs.noWin) windows(ctx, c.W, c.S, h, stories, x * 31 + y, night, bs.glass, bs.per);
+          if (!hideRight && !bs.noWin) windows(ctx, c.S, c.E, h, stories, x * 17 + y * 3, night, bs.glass, bs.per);
+          if (bs.neon && !cutDown) {
+            // Neon trim under the roof edge.
+            const nc = night ? NEON[Math.floor(hash(x >> 2, y >> 2, 23) * 4)] : '#3a3f48';
+            ctx.strokeStyle = nc; ctx.lineWidth = Math.max(1, v.tw / 40);
+            ctx.beginPath(); const W2 = lift(c.W, h - 2), S2 = lift(c.S, h - 2), E2 = lift(c.E, h - 2);
+            if (!hideLeft) { ctx.moveTo(W2.x, W2.y); ctx.lineTo(S2.x, S2.y); } else ctx.moveTo(S2.x, S2.y);
+            if (!hideRight) ctx.lineTo(E2.x, E2.y);
+            ctx.stroke();
+          }
           if (shop && t === 'd' && f1 > 0.5) {
             // Shop front: a glass door and a striped awning on the street side.
             const door = (a: { x: number; y: number }, b: { x: number; y: number }) => {
@@ -374,17 +468,10 @@ function cellSprites(ctx: CanvasRenderingContext2D, v: View, d: District, x: num
               ctx.font = `${Math.round(v.tw * 0.16)}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
               ctx.fillText(rm.sign, q.x, q.y);
             };
-            const rows = d.grid.rows;
-            const open = (ch: string | undefined) => ch !== undefined && ch !== '#' && !'iclyz'.includes(ch);
-            if (!hideLeft && open(rows[y + 1]?.[x])) door(c.W, c.S);
-            if (!hideRight && open(rows[y]?.[x + 1])) door(c.S, c.E);
-          }
-          if (th0.corrugated && !hideLeft) {
-            ctx.strokeStyle = 'rgba(0,0,0,0.12)';
-            for (let i = 1; i < 8; i++) {
-              const p = { x: c.W.x + (c.S.x - c.W.x) * (i / 8), y: c.W.y + (c.S.y - c.W.y) * (i / 8) };
-              ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x, p.y - h); ctx.stroke();
-            }
+            // Only on the side the door faces (decision 137): that's the one way in.
+            const f = doorFacing(d.grid.rows, x, y);
+            if (!hideLeft && f && f[1] === 1) door(c.W, c.S);
+            if (!hideRight && f && f[0] === 1) door(c.S, c.E);
           }
           // Roof details.
           if (cutDown) { /* cut-away top: no roof clutter */ }
@@ -432,6 +519,20 @@ function cellSprites(ctx: CanvasRenderingContext2D, v: View, d: District, x: num
   if (t === '.' && lampAt(x, y, d.lamps)) out.push({ depth: x + 0.15 + y + 0.15, draw: () => lamp(ctx, v, P(0.15, 0.15), night) });
 }
 
+/** A room's low walls once its roof lifts (decision 137): every side but the open ones (toward the door, and the door's
+ *  face). `back` draws the two far sides (north, west), else the near ones, so the interior sits between them. */
+function roomWalls(ctx: CanvasRenderingContext2D, v: View, d: District, x: number, y: number, sh: number, back: boolean) {
+  const open = openSides(d.grid.rows, x, y);
+  if (open === 15) return;
+  const e = 0.07, hh = sh * 0.4, top = '#e9dcc3', side = '#b8a07c', side2 = '#9d875f';
+  if (back) {
+    if (!(open & 1)) box(ctx, v, x, y, x + 1, y + e, hh, top, side, side2);
+    if (!(open & 8)) box(ctx, v, x, y, x + e, y + 1, hh, top, side, side2);
+  } else {
+    if (!(open & 4)) box(ctx, v, x, y + 1 - e, x + 1, y + 1, hh, top, side, side2);
+    if (!(open & 2)) box(ctx, v, x + 1 - e, y, x + 1, y + 1, hh, top, side, side2);
+  }
+}
 /** What you see inside a room once its roof lifts. */
 function interior(ctx: CanvasRenderingContext2D, v: View, x: number, y: number, t: Cell, sh: number) {
   const P = (u: number, w: number) => toScreen(v, x + u, y + w);
@@ -1816,23 +1917,24 @@ function scene3D(d: District): Scene3D {
   const SHW = 0.2 / 0.61237, KX = 0.70711;
   const boxes: RecBox[] = [], blds: Bld[] = [], balls: Ball[] = [], signs: Sign[] = [], trees: Scene3D['trees'] = [], lamps: Scene3D['lamps'] = [], neon: Scene3D['neon'] = [];
   REC = boxes;
-  const open = (ch: string | undefined) => ch !== undefined && ch !== '#' && !'iclyz'.includes(ch);
   for (let y = 0; y < CH; y++)
     for (let x = 0; x < CW; x++) {
       const t = rows[y][x] as Cell, shop = t !== '#' && isShop(d, x, y), first = boxes.length;
       if (t === '#' || shop) {
-        const bx = Math.floor(x / 4), by = Math.floor(y / 4), ci = Math.floor(hash(bx, by, d.kind + 5) * 4), wall = th0.walls[ci];
-        const rm = ROOM[roomAt(rows, x, y)] ?? ROOM.i, isDoor = shop && t === 'd';
-        const doorL = isDoor && open(rows[y + 1]?.[x]), doorR = isDoor && open(rows[y]?.[x + 1]);
+        const bx = Math.floor(x / 4), by = Math.floor(y / 4), bs = bldStyle(d, x, y), wall = bs.wall;
+        const rm = ROOM[roomAt(rows, x, y)] ?? ROOM.i, f = shop && t === 'd' ? doorFacing(rows, x, y) : null;
+        // The door only on the side it faces (decision 137).
+        const doorL = !!f && f[1] === 1, doorR = !!f && f[0] === 1;
         blds.push({
-          x, y, st: storiesAt(d, x, y), wall, roof: th0.roofs[ci], cut: shade(wall, 0.55), shop, glass: th0.glass, per: th0.glass ? 3 : 2,
+          x, y, st: storiesAt(d, x, y), wall, roof: bs.roof, cut: shade(wall, 0.55), shop, glass: bs.glass, per: bs.per,
           seedL: x * 31 + y, seedR: x * 17 + y * 3, doorL, doorR, stripe: rm.stripe, sign: rm.sign,
-          roofBox: hash(x, y, 11) < 0.3 ? 1 : !th0.glass && hash(x, y, 12) < 0.25 ? 2 : 0,
-          corr: th0.corrugated && !shop && ci % 2 === 0, brick: d.kind === 5 || (d.kind === 2 && ci % 2 === 1),
-          neon: !shop && hash(bx, by, d.kind + 21) < 0.4 ? NEON[Math.floor(hash(bx, by, d.kind + 22) * 4)] : '',
+          roofBox: bs.noWin ? 0 : hash(x, y, 11) < 0.3 ? 1 : !bs.glass && hash(x, y, 12) < 0.25 ? 2 : 0,
+          face: bs.face, noWin: bs.noWin,
+          neon: !shop && (bs.neon || hash(bx, by, d.kind + 21) < 0.4) ? NEON[Math.floor(hash(bx, by, d.kind + 22) * 4)] : '',
         });
         if (doorL) neon.push({ x: x + 0.5, y: y + 1.3, color: rm.stripe });
         if (doorR) neon.push({ x: x + 1.3, y: y + 0.5, color: rm.stripe });
+        if (shop) { roomWalls(fake, rv, d, x, y, 1, true); roomWalls(fake, rv, d, x, y, 1, false); }
         if (shop && t !== 'd') interior(fake, rv, x, y, t, 1);
         for (let i = first; i < boxes.length; i++) boxes[i].o = i - first;
         continue;

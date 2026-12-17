@@ -25,6 +25,37 @@ export function roomAt(rows: string[], x: number, y: number): Cell | '' {
   for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const n = rows[y + dy]?.[x + dx] as Cell | undefined; if (n && INDOOR.has(n)) return n; }
   return '';
 }
+/** Steps to the four neighbours, in the order N, E, S, W. */
+const N4: [number, number][] = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+/** The room a door cell belongs to, as its offset from the door; null for a garden gate. */
+function doorRoom(rows: string[], x: number, y: number): [number, number] | null {
+  if (rows[y]?.[x] !== 'd') return null;
+  for (const o of N4) { const n = rows[y + o[1]]?.[x + o[0]] as Cell | undefined; if (n && INDOOR.has(n)) return o; }
+  return null;
+}
+/** Which way a room's door faces (decision 137): the side of the door cell away from the room, as a step [dx, dy].
+ *  Given a room cell or its door cell; null for anything else. You go in and out only through that face. */
+export function doorFacing(rows: string[], x: number, y: number): [number, number] | null {
+  const c = rows[y]?.[x] as Cell | undefined;
+  if (c && INDOOR.has(c)) { const d = roomDoorCell(rows, x, y); return d ? doorFacing(rows, d.x, d.y) : null; }
+  const r = doorRoom(rows, x, y);
+  return r ? [-r[0], -r[1]] : null;
+}
+/** The door cell of an indoor room cell, or null. */
+export function roomDoorCell(rows: string[], x: number, y: number): Pos | null {
+  for (const [dx, dy] of N4) if (rows[y + dy]?.[x + dx] === 'd') { const r = doorRoom(rows, x + dx, y + dy); if (r && r[0] === -dx && r[1] === -dy) return { x: x + dx, y: y + dy }; }
+  return null;
+}
+/** The open sides of a room building's cell (decision 137), as a bitmask of N=1, E=2, S=4, W=8: a room only toward
+ *  its door, a door toward its room and the way it faces. 15 (no walls) for any other cell. */
+export function openSides(rows: string[], x: number, y: number): number {
+  const c = rows[y]?.[x] as Cell | undefined;
+  if (!c) return 15;
+  const bit = (o: [number, number]) => 1 << N4.findIndex((n) => n[0] === o[0] && n[1] === o[1]);
+  if (INDOOR.has(c)) { const d = roomDoorCell(rows, x, y); return d ? bit([d.x - x, d.y - y]) : 0; }
+  const r = doorRoom(rows, x, y);
+  return r ? bit(r) | bit([-r[0], -r[1]]) : 15;
+}
 /** Cells you can't walk through. */
 export const SOLID = new Set<Cell>(['#', 'f']);
 /** Cells that block sight (doors only when you're not standing in them). */
@@ -109,6 +140,21 @@ export class Grid {
         this.solid[y * this.W + x] = SOLID.has(c) ? 1 : 0;
         this.opaque[y * this.W + x] = c === 'd' ? 2 : OPAQUE.has(c) ? 1 : 0;
       }
+    // Rooms have walls (decision 137): one tile thick along every side of the room and its door cell except the door's
+    // face, so you go in and out only where the door is drawn, and nobody sees in through the back.
+    for (let cy = 0; cy < this.CH; cy++)
+      for (let cx = 0; cx < this.CW; cx++) {
+        const open = openSides(rows, cx, cy);
+        if (open === 15) continue;
+        const x0 = cx * SCALE, y0 = cy * SCALE, e = SCALE - 1;
+        for (let i = 0; i < SCALE; i++) {
+          const wall = (fx: number, fy: number) => { const k = (y0 + fy) * this.W + x0 + fx; this.solid[k] = 1; this.opaque[k] = 1; };
+          if (!(open & 1)) wall(i, 0);
+          if (!(open & 2)) wall(e, i);
+          if (!(open & 4)) wall(i, e);
+          if (!(open & 8)) wall(0, i);
+        }
+      }
     for (let y = 0; y < this.H; y++) for (let x = 0; x < this.W; x++) if (this.walkable({ x, y })) this.FLOOR.push({ x, y });
   }
 
@@ -116,7 +162,8 @@ export class Grid {
   fromKey = (k: number): Pos => ({ x: k % this.W, y: Math.floor(k / this.W) });
   inBounds = (p: Pos) => p.x >= 0 && p.y >= 0 && p.x < this.W && p.y < this.H;
   cellAt = (p: Pos): Cell => (this.inBounds(p) ? (this.rows[Math.floor(p.y / SCALE)][Math.floor(p.x / SCALE)] as Cell) : '#');
-  walkable = (p: Pos) => !SOLID.has(this.cellAt(p));
+  /** Not a building, fence or room wall (rooms have walls one tile thick, decision 137). */
+  walkable = (p: Pos) => this.inBounds(p) && !this.solid[Math.floor(p.y) * this.W + Math.floor(p.x)];
 
   cells(t: Cell): Pos[] {
     const out: Pos[] = [];

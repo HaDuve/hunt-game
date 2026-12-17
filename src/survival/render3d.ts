@@ -12,8 +12,10 @@ export type Bld = {
   x: number; y: number; st: number; wall: string; roof: string; cut: string; shop: boolean; glass: boolean;
   per: number; seedL: number; seedR: number; doorL: boolean; doorR: boolean; stripe: string; sign: string;
   roofBox: 0 | 1 | 2; neon: string;
-  /** Facade hints baked into vertex colours: corrugated sheet (vertical ribs) or brick (course lines). */
-  corr?: boolean; brick?: boolean;
+  /** Wall finish (decision 137, render.ts `Facade`): 0 plain, 1 brick, 2 corrugated, 3 siding, 4 panels, 5 stone,
+   *  6 half-timber, 7 pilasters, 8 bands. Baked into the static mesh: nothing per frame. `noWin`: a blank wall
+   *  (containers, tents, pillars). */
+  face?: number; noWin?: boolean;
 };
 /** `sway`: how much the wind moves it (foliage); `lo`: a 20-triangle ball for small things. */
 export type Ball = { x: number; y: number; z: number; rx: number; ry: number; color: string; glow?: string; sway?: number; lo?: boolean };
@@ -617,7 +619,7 @@ export class Renderer3D {
       const glassDay = b.glass ? wall.clone().lerp(col('#dcf0ff'), 0.55) : wall.clone().lerp(col('#28374b'), 0.55);
       const frame = b.glass ? mul(wall, 0.72) : wall.clone().lerp(col('#fff6e6'), 0.45), ledge = mul(wall, 0.84);
       const win = (face: 0 | 1, seed: number) => {
-        for (let s = 0; s < b.st; s++) {
+        for (let s = 0; s < (b.noWin ? 0 : b.st); s++) {
           const open = s >= front[face];
           for (let i = 0; i < b.per; i++) {
             const u0 = (i + 0.25) / b.per, u1 = (i + 0.75) / b.per, v0 = (s + 0.3) * SH, v1 = (s + (b.glass ? 0.85 : 0.75)) * SH;
@@ -637,9 +639,21 @@ export class Renderer3D {
         }
         if (front[face] >= b.st) return;
         const lo = front[face] * SH;
-        // Corrugated sheet: thin ribs. Brick: darker course lines.
-        if (b.corr) for (let i = 1; i < 6; i++) fq(face, i / 6 - 0.012, i / 6 + 0.012, lo, h - 0.02, 0.002, mul(wall, 0.88), { cell: hide, dark: 0.75 });
-        if (b.brick) for (let s = front[face]; s < b.st; s++) for (const v of [0.14, 0.9]) fq(face, 0, 1, (s + v) * SH - 0.008, (s + v) * SH + 0.008, 0.002, mul(wall, 0.86), { cell: hide });
+        // Wall finish: a few thin quads a hair off the wall, darker or lighter than it (decision 137).
+        const fc = b.face ?? 0, s0 = front[face];
+        const hl = (v: number, k: number, t = 0.008) => fq(face, 0, 1, v - t, v + t, 0.002, mul(wall, k), { cell: hide });
+        const vl = (u: number, k: number, t = 0.012, v0 = lo, v1 = h - 0.02) => fq(face, u - t, u + t, v0, v1, 0.002, mul(wall, k), { cell: hide, dark: 0.75 });
+        if (fc === 1) for (let s = s0; s < b.st; s++) for (const v of [0.14, 0.5, 0.9]) hl((s + v) * SH, 0.86);
+        else if (fc === 2) for (let i = 1; i < 6; i++) vl(i / 6, 0.88);
+        else if (fc === 3) for (let s = s0; s < b.st; s++) for (const v of [0.2, 0.4, 0.6, 0.8, 0.98]) hl((s + v) * SH, 0.9, 0.006);
+        else if (fc === 4) { for (let s = Math.max(1, s0); s < b.st; s++) hl(s * SH, 0.8, 0.01); vl(1 / 3, 0.84, 0.008); vl(2 / 3, 0.84, 0.008); }
+        else if (fc === 5) for (let s = s0; s < b.st; s++) for (const v of [0.33, 0.66, 0.99]) { hl((s + v) * SH, 0.88); const o = Math.round(v * 3) % 2 ? 0.25 : 0.5; for (let u = o; u < 1; u += 0.5) vl(u, 0.88, 0.006, (s + v - 0.33) * SH, (s + v) * SH); }
+        else if (fc === 6) {
+          const beam = col('#5a3d26');
+          for (let s = s0; s < b.st; s++) { fq(face, 0, 1, (s + 1) * SH - 0.02, (s + 1) * SH + 0.005, 0.004, beam, { cell: hide }); fq(face, 0.48, 0.52, s * SH, (s + 1) * SH, 0.004, beam, { cell: hide }); }
+          fq(face, 0, 0.035, lo, h, 0.004, beam, { cell: hide }); fq(face, 0.965, 1, lo, h, 0.004, beam, { cell: hide });
+        } else if (fc === 7) for (const u of [0.065, 0.5, 0.935]) fq(face, u - 0.03, u + 0.03, lo, h - 0.01, 0.012, mul(wall, 1.12), { cell: hide });
+        else if (fc === 8) { fq(face, 0, 1, h - 0.1 * SH, h, 0.004, mul(wall, 0.8), { cell: hide }); if (!s0) fq(face, 0, 1, 0.11 * SH, 0.2 * SH, 0.004, mul(wall, 0.72), { cell: hide }); }
         if (front[face] > 0) return;
         // A grimy plinth at street level.
         fq(face, 0, 1, 0, 0.11 * SH, 0.005, mul(wall, 0.7), { cell, dark: 0.8 });

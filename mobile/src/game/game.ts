@@ -4,11 +4,11 @@
 // unit-tested in Node (test/game.test.ts). Rules live in ../../src/survival/sim, drawing in ./render.
 import { CITY, KINDS } from '../../../src/survival/city';
 import { Appearance, HOODS, Meta, Reward, RunSetup, Settled, claim, newAlias, parseMeta, planRun, settle } from '../../../src/survival/meta';
-import { Cell, Pos, SCALE, cellOf, centre, dist, roomAt } from '../../../src/survival/world';
+import { Cell, INDOOR, Pos, SCALE, cellOf, centre, dist, roomAt } from '../../../src/survival/world';
 import {
   CLUES, SLEEP_FF, IDLE_FF, COUCH_NIGHT, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, EXIT_AT, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Need, NpcVerb, SimState, SpotKind, SpotOption,
-  colourRivals, dayOf, handSize, PING, TIERS, nightK, torchOn, revealing, pickJoker, useJoker, cancel, clock, rumoured, catchLine, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcInBed, npcVerbs, queue, spotsNear, fenceHop, tick, inChase, outfitKnown,
+  colourRivals, dayOf, handSize, PING, TIERS, nightK, torchOn, revealing, pickJoker, useJoker, cancel, clock, rumoured, catchLine, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcInBed, npcVerbs, queue, spotsNear, roomInReach, fenceHop, tick, inChase, outfitKnown,
 } from '../../../src/survival/sim';
 import { Debrief, debriefData, mainCause } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
@@ -607,10 +607,12 @@ export class Game {
       t.label = `${t.label} ${ARROWS[(k + 8) % 8]}${n.affinity ? ` ${'♥'.repeat(Math.min(3, n.affinity))}` : ''}`;
     }
     const spots = new Map<string, ActTarget>();
-    const here = { x: Math.floor(r.pos.x / SCALE), y: Math.floor(r.pos.y / SCALE) };
+    const here = { x: Math.floor(r.pos.x / SCALE), y: Math.floor(r.pos.y / SCALE) }, inRoom = INDOOR.has(g.rows[here.y]?.[here.x] as Cell);
     for (let cy = here.y - 2; cy <= here.y + 2; cy++) for (let cx = here.x - 2; cx <= here.x + 2; cx++) {
       const p = { x: cx * SCALE + SCALE / 2, y: cy * SCALE + SCALE / 2 };
       if (!g.inBounds(p)) continue;
+      // A room's things only from inside it or at its door, and inside a room only its own: never through a wall (decision 137).
+      if (INDOOR.has(g.rows[cy][cx] as Cell) ? !roomInReach(g, { x: cx, y: cy }, r.pos) : inRoom) continue;
       // A spot whose every choice is on cooldown opens nothing, so it isn't offered.
       const sp = spotsNear(s, p).filter((x) => !x.wait);
       if (!sp.length) continue;
