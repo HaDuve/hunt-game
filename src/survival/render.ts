@@ -3,6 +3,7 @@
 // Original art: flat-shaded boxes and simple vector figures, no sprites.
 import { CITY, District, EDGE, GATES, LOOKS, Look as BlockLook, OUTWARD, Side } from './city';
 import { Cell, OPAQUE, Pos, SCALE, doorFacing, openSides, roomAt } from './world';
+import { fenceLinks as fenceRuns, gatePosts, gateRunsNS, hash, isHedge as hedgeAt, junkCell, parkClutter, treesAt, wallJunk } from './props';
 import { Appearance } from './meta';
 import { clipFor, drive, ease, playing, poseState, trigger, BX, BY, DROP, FF, FX, FXID, FXK, Fx, FY, GLOW, HIPX, HX, HY, LEAN, LIE, LIFT, Prop, PROP, PROPK, SQ, TM, WL, WU } from './pose';
 import type { Ball, Bld, RecBox, Renderer3D, Scene3D, Sign } from './render3d';
@@ -68,11 +69,6 @@ const SKIN = ['#f1c7a5', '#d9a47c', '#b47a55', '#8a5a3c', '#f5d5bd', '#5e3b26'];
 /** Matches HAIR_NAME in meta.ts. */
 const HAIR = ['#2b1d14', '#5a3a22', '#d1a24e', '#111111', '#9a9a9a', '#8a3b1e', '#ece4cf', '#c2452b'];
 
-const hash = (a: number, b: number, c = 0) => {
-  let h = (a * 374761393 + b * 668265263 + c * 2147483647) >>> 0;
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-};
 const shade = (hex: string, f: number) => {
   const n = parseInt(hex.slice(1), 16);
   const c = (v: number) => Math.max(0, Math.min(255, Math.round(v * f)));
@@ -90,8 +86,7 @@ const ROOM: Record<string, { floor: string; sign: string; stripe: string }> = {
   z: { floor: '#c9b38f', sign: '🛏️', stripe: '#f0b429' },
 };
 /** Fences in a garden are hedges; elsewhere they're wooden boards. */
-const isHedge = (d: District, x: number, y: number) =>
-  [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => ['f', 'B', 'd'].includes(d.grid.rows[y + dy]?.[x + dx] ?? ''));
+const isHedge = (d: District, x: number, y: number) => hedgeAt(d.grid.rows, x, y);
 /** Wall finishes (decision 137): 0 plain render, 1 brick, 2 corrugated sheet, 3 clapboard siding, 4 concrete panels,
  *  5 ashlar stone, 6 half-timber, 7 pilasters, 8 painted plinth and cornice bands. */
 export type Facade = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
@@ -494,13 +489,7 @@ function cellSprites(ctx: CanvasRenderingContext2D, v: View, d: District, x: num
   const still = (k: string, paint: (c: CanvasRenderingContext2D, w: View) => void) =>
     cachedSprite(ctx, v, `${d.id}|${d.kind}:${x}:${y}|${k}`, x, y, sh * 3.4, paint);
   const P = (u: number, w: number) => toScreen(v, x + u, y + w);
-  if (t === 'P' && hash(x, y, 1) < 0.85) {
-    const n = 1 + Math.floor(hash(x, y, 2) * 2);
-    for (let i = 0; i < n; i++) {
-      const u = 0.25 + hash(x, y, 20 + i) * 0.5, w = 0.25 + hash(x, y, 30 + i) * 0.5;
-      out.push({ depth: x + u + y + w, draw: () => tree(ctx, v, P(u, w), hash(x, y, 40 + i), now) });
-    }
-  }
+  if (t === 'P') for (const { u, w, seed } of treesAt(x, y)) out.push({ depth: x + u + y + w, draw: () => tree(ctx, v, P(u, w), seed, now) });
   if (t === 'F') out.push({ depth: depth, draw: () => fountain(ctx, v, x, y, now) });
   if (t === 'B') out.push({ depth: depth - 0.2, draw: () => still('B', (c, w) => bench(c, w, x, y)) });
   if (t === 'b') out.push({ depth: x + 0.6 + y + 0.6, draw: () => still('b', (c, w) => dumpster(c, w, x, y)) });
@@ -622,18 +611,7 @@ function livingRoom(ctx: CanvasRenderingContext2D, v: View, s: SimState, x: numb
     ctx.globalAlpha = 1;
   }
 }
-function fenceLinks(d: District, x: number, y: number) {
-  const rows = d.grid.rows, joins = (c?: string) => c === 'f' || c === 'd' || c === '#';
-  let ew = [joins(rows[y]?.[x - 1]), joins(rows[y]?.[x + 1])], ns = [joins(rows[y - 1]?.[x]), joins(rows[y + 1]?.[x])];
-  if (!ew[0] && !ew[1] && !ns[0] && !ns[1]) ew = [true, true];
-  // A lone stub reaches across the whole cell so the run still reads as a fence line.
-  if ((ew[0] || ew[1]) && !ns[0] && !ns[1]) ew = [true, true];
-  if ((ns[0] || ns[1]) && !ew[0] && !ew[1]) ns = [true, true];
-  const segs: [number, number, number, number][] = [];
-  if (ew[0] || ew[1]) segs.push([ew[0] ? 0 : 0.5, 0.5, ew[1] ? 1 : 0.5, 0.5]);
-  if (ns[0] || ns[1]) segs.push([0.5, ns[0] ? 0 : 0.5, 0.5, ns[1] ? 1 : 0.5]);
-  return segs;
-}
+const fenceLinks = (d: District, x: number, y: number) => fenceRuns(d.grid.rows, x, y);
 function fence(ctx: CanvasRenderingContext2D, v: View, d: District, x: number, y: number) {
   const sh = v.tw * 0.2, segs = fenceLinks(d, x, y);
   const slab = (x0: number, y0: number, x1: number, y1: number, half: number) =>
@@ -671,8 +649,8 @@ function fence(ctx: CanvasRenderingContext2D, v: View, d: District, x: number, y
 function gardenGate(ctx: CanvasRenderingContext2D, v: View, d: District, x: number, y: number) {
   const sh = v.tw * 0.2;
   // Hedge posts either side of the path, an arch with roses over it.
-  const ns = d.grid.rows[y]?.[x - 1] === 'f' || d.grid.rows[y]?.[x + 1] === 'f';
-  const posts = ns ? [[0.04, 0.3, 0.26, 0.7], [0.74, 0.3, 0.96, 0.7]] : [[0.3, 0.04, 0.7, 0.26], [0.3, 0.74, 0.7, 0.96]];
+  const ns = gateRunsNS(d.grid.rows, x, y);
+  const posts = gatePosts(ns);
   for (const [x0, y0, x1, y1] of posts) box(ctx, v, x + x0, y + y0, x + x1, y + y1, sh * 1.1, '#4a8c41', '#3b7a35', '#2f672b');
   const a = ns ? toScreen(v, x + 0.15, y + 0.5) : toScreen(v, x + 0.5, y + 0.15), b = ns ? toScreen(v, x + 0.85, y + 0.5) : toScreen(v, x + 0.5, y + 0.85);
   ctx.strokeStyle = '#7a5530'; ctx.lineWidth = Math.max(2, v.tw / 30);
@@ -2172,6 +2150,8 @@ function fog3(s: SimState, g: ReturnType<typeof grid>, vis: { has(k: number): bo
 }
 const NEON = ['#22e6ff', '#ff3fd0', '#ffb02e', '#3dff9a'];
 let scene3: Scene3D | null = null;
+/** A district's static scene as the 3D renderer builds it (tests read the boxes props draw: what you see is what you get). */
+export const staticScene = (d: District): Scene3D => scene3D(d);
 /** Everything static in a district, described once: ground texture, buildings, and every box the prop functions draw. */
 function scene3D(d: District): Scene3D {
   const key = `${d.id}|${d.key}|${Object.keys(d.gates).join('')}`;
@@ -2212,11 +2192,8 @@ function scene3D(d: District): Scene3D {
         for (let i = first; i < boxes.length; i++) boxes[i].o = i - first;
         continue;
       }
-      if (t === 'P' && hash(x, y, 1) < 0.85) {
-        const n = 1 + Math.floor(hash(x, y, 2) * 2);
-        for (let i = 0; i < n; i++) trees.push({ x: x + 0.25 + hash(x, y, 20 + i) * 0.5, y: y + 0.25 + hash(x, y, 30 + i) * 0.5, seed: hash(x, y, 40 + i) });
-      }
-      scatter3(d, x, y, t, surf, boxes, balls);
+      if (t === 'P') for (const { u, w, seed } of treesAt(x, y)) trees.push({ x: x + u, y: y + w, seed });
+      scatter3(d, x, y, t, boxes, balls);
       if (t === 'F') { fountain(fake, rv, x, y, 0); balls.push({ x: x + 0.5, y: y + 0.5, z: 1.25 * SHW, rx: 0.07, ry: 0.4 * SHW, color: '#bee6ff' }); }
       if (t === 'B') bench(fake, rv, x, y);
       if (t === 'b') dumpster(fake, rv, x, y);
@@ -2356,44 +2333,42 @@ function decals3(gx: CanvasRenderingContext2D, d: District, R: number) {
   gx.restore();
   return surf;
 }
-/** 3D only: small set dressing that never blocks a path: rocks, bushes and flower heads in parks; bins, boxes, hydrants and sacks hard against walls. */
-function scatter3(d: District, x: number, y: number, t: string, surf: Uint8Array, boxes: RecBox[], balls: Ball[]) {
-  const CW = d.grid.CW, CH = d.grid.CH, SHW = 0.2 / 0.61237, h = (i: number) => hash(x, y, 300 + i);
-  const solid = (cx: number, cy: number) => cx >= 0 && cy >= 0 && cx < CW && cy < CH && surf[cy * CW + cx] === 3;
+/** 3D only: small set dressing: rocks, bushes and flower heads in parks; bins, boxes, hydrants and sacks hard against walls.
+ *  The rocks, bushes and wall junk are solid (props.ts places them for both this and the walkable grid); flowers aren't. */
+function scatter3(d: District, x: number, y: number, t: string, boxes: RecBox[], balls: Ball[]) {
+  const SHW = 0.2 / 0.61237, rows = d.grid.rows;
   if (t === 'P') {
-    if (h(0) < 0.3) { const r = 0.05 + h(1) * 0.05; balls.push({ x: x + 0.15 + h(2) * 0.7, y: y + 0.15 + h(3) * 0.7, z: r * 0.35, rx: r, ry: r * 0.6, color: h(4) < 0.5 ? '#8c8f94' : '#9a968c', lo: true }); }
-    if (h(5) < 0.35) { const r = 0.09 + h(6) * 0.05; balls.push({ x: x + 0.15 + h(7) * 0.7, y: y + 0.15 + h(8) * 0.7, z: r * 0.7, rx: r, ry: r * 0.8, color: h(9) < 0.5 ? '#4c9a4a' : '#5aa85a', sway: 0.3 }); }
+    // Where they stand comes from props.ts, which the walkable grid also reads (what you see is what you get).
+    const h = (i: number) => hash(x, y, 300 + i), k = parkClutter(x, y);
+    if (k.rock) balls.push({ x: x + k.rock.u, y: y + k.rock.w, z: k.rock.r * 0.35, rx: k.rock.r, ry: k.rock.r * 0.6, color: h(4) < 0.5 ? '#8c8f94' : '#9a968c', lo: true });
+    if (k.bush) balls.push({ x: x + k.bush.u, y: y + k.bush.w, z: k.bush.r * 0.7, rx: k.bush.r, ry: k.bush.r * 0.8, color: h(9) < 0.5 ? '#4c9a4a' : '#5aa85a', sway: 0.3 });
     if (h(10) < 0.3) {
       const fc = ['#ffffff', '#ffe066', '#ff8fb0', '#c9a0ff'][Math.floor(h(11) * 4)];
       for (let i = 0; i < 4; i++) balls.push({ x: x + 0.2 + hash(x + i, y, 312) * 0.6, y: y + 0.2 + hash(x, y + i, 313) * 0.6, z: 0.05, rx: 0.022, ry: 0.022, color: fc, lo: true, sway: 0.25 });
     }
     return;
   }
-  if (surf[y * CW + x] > 1 || 'TNKSVWbBCFHO'.includes(t)) return;
+  if (!junkCell(rows, x, y)) return;
   // A wall behind this cell on the far-left (the building at y-1) or far-right (the building at x-1): things lean against it.
-  for (const side of [0, 1]) {
-    if (!(side === 0 ? solid(x, y - 1) : solid(x - 1, y))) continue;
-    const r = hash(x, y, 320 + side), u = 0.15 + hash(x, y, 322 + side) * 0.55;
+  for (const side of [0, 1] as const) {
+    const j = wallJunk(rows, x, y, side);
+    if (!j) continue;
+    const u = j.u;
     // q(a along the wall, b out from it)
     const bx = (a0: number, a1: number, b0: number, b1: number, z0: number, hh: number, top: string, left: string) =>
       boxes.push(side === 0 ? { x0: x + a0, y0: y + b0, x1: x + a1, y1: y + b1, b: z0, h: hh, top, left } : { x0: x + b0, y0: y + a0, x1: x + b1, y1: y + a1, b: z0, h: hh, top, left });
     const ball = (a: number, b: number, z: number, rx: number, ry: number, color: string) => balls.push({ x: side === 0 ? x + a : x + b, y: side === 0 ? y + b : y + a, z, rx, ry, color, lo: true });
-    if (r < 0.06) {
-      // Wheelie bin.
+    if (j.kind === 'bin') {
       const c = hash(x, y, 324) < 0.5 ? ['#3e7d54', '#2f6443'] : ['#4a5563', '#394350'];
       bx(u, u + 0.13, 0.02, 0.13, 0, 0.55, c[0], c[1]); bx(u - 0.008, u + 0.138, 0.012, 0.138, 0.55, 0.05, '#2a2f38', '#23272f');
-    } else if (r < 0.1) {
-      // Cardboard boxes.
+    } else if (j.kind === 'boxes') {
       bx(u, u + 0.14, 0.02, 0.13, 0, 0.3, '#c9a26b', '#a98452'); bx(u + 0.02, u + 0.12, 0.03, 0.11, 0.3, 0.22, '#d4b07a', '#b08a58');
       bx(u + 0.17, u + 0.27, 0.02, 0.1, 0, 0.2, '#bf9960', '#9d7a4a');
-    } else if (r < 0.125) {
-      // Fire hydrant.
+    } else if (j.kind === 'hydrant') {
       bx(u, u + 0.05, 0.05, 0.1, 0, 0.34, '#d9483b', '#b4382e'); ball(u + 0.025, 0.075, 0.37 * SHW, 0.032, 0.03, '#e2574c');
-    } else if (r < 0.16) {
-      // Rubbish sacks.
+    } else if (j.kind === 'sacks') {
       ball(u, 0.08, 0.045, 0.06, 0.05, '#2b2e36'); ball(u + 0.1, 0.07, 0.04, 0.05, 0.045, '#343842'); if (hash(x, y, 325) < 0.5) ball(u + 0.05, 0.13, 0.035, 0.045, 0.04, '#23262d');
-    } else if (r < 0.19) {
-      // Pallet with a crate.
+    } else {
       bx(u, u + 0.2, 0.02, 0.16, 0, 0.08, '#b08a58', '#8a6a40'); bx(u + 0.03, u + 0.16, 0.035, 0.14, 0.08, 0.3, '#8fa0b0', '#73828f');
     }
   }

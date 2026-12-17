@@ -1,6 +1,7 @@
 // Real-time survival sim for a city of districts. Pure TS, no DOM: the UI calls tick(state, gameMinutes).
 // Only the district you're in is simulated in detail; the rest of the city waits for you.
 import { Appearance, HOODS, PerkKey, RunSetup, Trait, hunterName, personName, randomLook, rngOf } from './meta';
+import { lampAt } from './props';
 import { STARTER, buildCity } from './city';
 import { CITY, District, EDGE, Side, gateArrival, gateAt, gateDepth, gateStreet } from './city';
 import { Cell, Grid, INDOOR, Pos, SCALE, SOLID, VIEW, cellOf, centre, dist, doorFacing, eq, roomDoorCell, stepLength } from './world';
@@ -827,10 +828,12 @@ export function hopFrom(g: Grid, fc: Pos, from: Pos): { at: Pos; land: Pos } | n
   for (const dir of DIRS4) {
     const near = { x: fc.x - dir.x, y: fc.y - dir.y }, far = { x: fc.x + dir.x, y: fc.y + dir.y };
     if (!ok(near) || !ok(far)) continue;
-    const n = centre(near), f = centre(far);
-    const at = g.nearestWalkable({ x: n.x + dir.x * 3, y: n.y + dir.y * 3 });
+    // A fence is solid only along its run through the cell's middle (what you see is what you get), so you take off just
+    // short of the run and land just past it, inside the fence's own cell.
+    const c = centre(fc);
+    const at = g.nearestWalkable({ x: c.x - dir.x * 2, y: c.y - dir.y * 2 });
     const d = dist(from, at);
-    if (!best || d < best.d) best = { at, land: g.nearestWalkable({ x: f.x - dir.x * 3, y: f.y - dir.y * 3 }), d };
+    if (!best || d < best.d) best = { at, land: g.nearestWalkable({ x: c.x + dir.x * 3, y: c.y + dir.y * 3 }), d };
   }
   return best && { at: best.at, land: best.land };
 }
@@ -879,6 +882,8 @@ export function spotsNear(s: SimState, p: Pos): SpotOption[] {
   if (c === 'V') out.push({ at, spot: 'van', verb: 'go', label: '📦 Hide in a van' });
   for (const cl of s.clues) if (cl.d === s.d && dist(cl.at, p) < 6) out.push({ at: cl.at, spot: 'clue', verb: 'pickup' });
   if (s.runner.clues >= CLUES && s.exit.d === s.d && dist(s.exit.at, p) < 6) out.push({ at: s.exit.at, spot: 'exit', verb: 'leave' });
+  // What you see is what you get: a bench, a bin or a fountain is solid, so you use it from the nearest tile you can stand on.
+  for (const o of out) if (!g.walkable(o.at)) o.at = g.nearestWalkable(o.at);
   for (const o of out) { const w = spotWait(s, o.verb, o.at); if (w.wait > 0) { o.wait = w.wait; o.why = w.why; } }
   return out;
 }
@@ -1764,11 +1769,8 @@ const lightCache = new WeakMap<object, { sources: LightSource[]; map: Float32Arr
 export const isLampCell = (rows: string[], x: number, y: number, lamps = 1) => rows[y]?.[x] === '.' && lampAt(x, y, lamps);
 /** Street lamps stand on every other street crossing (counted from inside the ring of edge buildings); a bright
  *  district (`lamps` 2) lights every crossing, a dark one (0.5) every fourth (decision 130). */
-export const lampAt = (x: number, y: number, lamps = 1) => {
-  if ((x - EDGE) % 4 !== 0 || (y - EDGE) % 4 !== 0) return false;
-  const i = (x - EDGE) / 4, j = (y - EDGE) / 4;
-  return lamps >= 2 ? true : lamps < 1 ? i % 2 === 0 && j % 2 === 0 : (i + j) % 2 === 0;
-};
+/** Street lamps on block corners: placed in props.ts, which the walkable grid reads too (lamp posts are solid). */
+export { lampAt };
 /** The district's light, worked out once (lamps don't move): per tile, 0 (dark) to 1 (under a lamp). */
 export function districtLight(d: number) {
   const hit = lightCache.get(CITY[d].grid);

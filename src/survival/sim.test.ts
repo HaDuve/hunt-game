@@ -142,9 +142,11 @@ describe('survival sim', () => {
     queue(s, { kind: 'spot', ...hop });
     run(s, 5);
     expect(dist(s.runner.pos, hop.land!)).toBeLessThan(2);
-    // Landed on the other side of the fence cell.
-    const side = (p: { x: number; y: number }) => Math.sign(p.x - centre(fc).x) + Math.sign(p.y - centre(fc).y) * 10;
+    // Landed on the other side of the fence's run, which goes through the middle of its cell (what you see is what you get).
+    const c = centre(fc), alongX = Math.abs(hop.at.x - c.x) > Math.abs(hop.at.y - c.y);
+    const side = (p: { x: number; y: number }) => Math.sign(alongX ? p.x - c.x : p.y - c.y);
     expect(side(s.runner.pos)).toBe(-side(hop.at));
+    expect(side(hop.at)).not.toBe(0);
     expect(s.runner.oocUntil).toBeGreaterThan(s.t);
   });
 
@@ -155,7 +157,8 @@ describe('survival sim', () => {
     expect(g.lineOfSight(a, b)).toBe(false);
     const dc = g.cells('d').find((c) => g.rows[c.y][c.x - 1] === '.' || g.rows[c.y - 1]?.[c.x] === '.')!;
     const out = g.rows[dc.y][dc.x - 1] === '.' ? { x: dc.x * 8 - 3, y: dc.y * 8 + 4 } : { x: dc.x * 8 + 4, y: dc.y * 8 - 3 };
-    const inn = g.rows[dc.y][dc.x - 1] === '.' ? { x: dc.x * 8 + 12, y: dc.y * 8 + 4 } : { x: dc.x * 8 + 4, y: dc.y * 8 + 12 };
+    // The middle of the cell past the gate, or beside the bench that stands there.
+    const inn = g.nearestWalkable(g.rows[dc.y][dc.x - 1] === '.' ? { x: dc.x * 8 + 12, y: dc.y * 8 + 4 } : { x: dc.x * 8 + 4, y: dc.y * 8 + 12 });
     expect(g.walkable(inn)).toBe(true);
     expect(g.lineOfSight(out, inn)).toBe(false);
     expect(g.lineOfSight({ x: dc.x * 8 + 4, y: dc.y * 8 + 4 }, inn)).toBe(true);
