@@ -22,12 +22,12 @@ describe('end screens show, not tell', () => {
   });
   it('gives every debrief number an icon instead of a word, and counts the mistakes behind a fair catch', () => {
     const s = newSim(1, planRun(newMeta(), 1));
-    s.result = { kind: 'collapsed' };
+    s.result = { kind: 'collapsed', text: '' };
     const d = debriefData(s);
     expect(d.stats.map((x) => x.icon)).toEqual(['calendar', 'shard', 'eye', 'hourglass']);
     const scene = d.sections.find((x) => x.kind === 'scene');
     expect(scene && scene.kind === 'scene' ? scene.verdict : null).toMatchObject({ tone: 'fair', mistakes: 1 });
-    s.result = { kind: 'win' };
+    s.result = { kind: 'win', text: '' };
     expect(debriefData(s).sections.every((x) => !('heading' in x) || x.heading === undefined)).toBe(true);
   });
 });
