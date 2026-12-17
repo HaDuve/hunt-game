@@ -61,7 +61,7 @@ export function openSides(rows: string[], x: number, y: number): number {
 export const SOLID = new Set<Cell>(['#', 'f']);
 /** Cells solid wall to wall. A fence is only solid along its drawn run (props.ts), so the rest of its cell is ground. */
 const FILLED = new Set<Cell>(['#']);
-/** Cells that block sight (doors only when you're not standing in them). */
+/** Cells that block sight (doors only when you're not standing in them; fences only along their run, see Grid). */
 export const OPAQUE = new Set<Cell>(['#', 'f', 'd']);
 
 export const centre = (c: Pos): Pos => ({ x: c.x * SCALE + SCALE / 2, y: c.y * SCALE + SCALE / 2 });
@@ -156,7 +156,7 @@ export class Grid {
       for (let x = 0; x < this.W; x++) {
         const c = rows[Math.floor(y / SCALE)][Math.floor(x / SCALE)] as Cell;
         this.solid[y * this.W + x] = FILLED.has(c) ? 1 : 0;
-        this.opaque[y * this.W + x] = c === 'd' ? 2 : OPAQUE.has(c) ? 1 : 0;
+        this.opaque[y * this.W + x] = c === 'd' ? 2 : FILLED.has(c) ? 1 : 0;
       }
     // Rooms have walls (decision 137): one tile thick along every side of the room and its door cell except the door's
     // face, so you go in and out only where the door is drawn, and nobody sees in through the back.
@@ -175,11 +175,16 @@ export class Grid {
       }
     // What you see is what you get (owner, Dec 2026): everything drawn standing in a cell (benches, bins, fences, trees,
     // furniture…) is solid where it stands, from the same boxes the renderers draw (props.ts). A tile is solid when its
-    // middle is under a box; a thing thinner than a tile still takes the tile under its middle. It doesn't block sight.
+    // middle is under a box; a thing thinner than a tile still takes the tile under its middle. Only fences block sight
+    // too, along their run, so beside a fence's run you see and are seen as anywhere else.
     for (let cy = 0; cy < this.CH; cy++)
       for (let cx = 0; cx < this.CW; cx++)
-        cellFootprint(rows, cx, cy, lamps, (x0, y0, x1, y1) => {
-          const ox = cx * SCALE, oy = cy * SCALE, mark = (tx: number, ty: number) => { if (tx >= 0 && ty >= 0 && tx < this.W && ty < this.H) this.solid[ty * this.W + tx] = 1; };
+        cellFootprint(rows, cx, cy, lamps, (x0, y0, x1, y1, screen) => {
+          const ox = cx * SCALE, oy = cy * SCALE, mark = (tx: number, ty: number) => {
+            if (tx < 0 || ty < 0 || tx >= this.W || ty >= this.H) return;
+            this.solid[ty * this.W + tx] = 1;
+            if (screen) this.opaque[ty * this.W + tx] = 1;
+          };
           // The tiles whose middles it covers; across a thing thinner than a tile, the row or column under its middle.
           const mx = Math.floor(((x0 + x1) / 2) * SCALE), my = Math.floor(((y0 + y1) / 2) * SCALE);
           let tx0 = Math.ceil(x0 * SCALE - 0.5), tx1 = Math.floor(x1 * SCALE - 0.5), ty0 = Math.ceil(y0 * SCALE - 0.5), ty1 = Math.floor(y1 * SCALE - 0.5);
@@ -206,6 +211,8 @@ export class Grid {
   fromKey = (k: number): Pos => ({ x: k % this.W, y: Math.floor(k / this.W) });
   inBounds = (p: Pos) => p.x >= 0 && p.y >= 0 && p.x < this.W && p.y < this.H;
   cellAt = (p: Pos): Cell => (this.inBounds(p) ? (this.rows[Math.floor(p.y / SCALE)][Math.floor(p.x / SCALE)] as Cell) : '#');
+  /** Whether a tile stops a beam or a glance: buildings, room walls, fence runs and doorways (tile, not cell, exact). */
+  blocksSight = (p: Pos) => !this.inBounds(p) || this.opaque[Math.floor(p.y) * this.W + Math.floor(p.x)] !== 0;
   /** Not a building, fence or room wall (rooms have walls one tile thick, decision 137). */
   walkable = (p: Pos) => this.inBounds(p) && !this.solid[Math.floor(p.y) * this.W + Math.floor(p.x)];
 

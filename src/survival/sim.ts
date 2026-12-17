@@ -821,6 +821,15 @@ function sendNearest(s: SimState, to: Pos, lead: string, giveUp = 45) {
   return h;
 }
 const DIRS4 = [{ x: 0, y: -1 }, { x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 0 }];
+/** Whether the straight jump from `a` to `b` passes over a fence's run (a fence tile you can't walk on). */
+function overRun(g: Grid, a: Pos, b: Pos): boolean {
+  const n = Math.ceil(dist(a, b) * 2);
+  for (let i = 1; i < n; i++) {
+    const p = { x: Math.floor(a.x + 0.5 + ((b.x - a.x) * i) / n), y: Math.floor(a.y + 0.5 + ((b.y - a.y) * i) / n) };
+    if (!g.walkable(p) && g.cellAt(p) === 'f') return true;
+  }
+  return false;
+}
 /** How to hop fence cell `fc` from where you are: stand on the near side, land on the far side. */
 export function hopFrom(g: Grid, fc: Pos, from: Pos): { at: Pos; land: Pos } | null {
   const ok = (c: Pos) => c.x >= 0 && c.y >= 0 && c.x < g.CW && c.y < g.CH && !SOLID.has(g.rows[c.y][c.x] as never);
@@ -831,9 +840,11 @@ export function hopFrom(g: Grid, fc: Pos, from: Pos): { at: Pos; land: Pos } | n
     // A fence is solid only along its run through the cell's middle (what you see is what you get), so you take off just
     // short of the run and land just past it, inside the fence's own cell.
     const c = centre(fc);
-    const at = g.nearestWalkable({ x: c.x - dir.x * 2, y: c.y - dir.y * 2 });
+    const at = g.nearestWalkable({ x: c.x - dir.x * 2, y: c.y - dir.y * 2 }), land = g.nearestWalkable({ x: c.x + dir.x * 3, y: c.y + dir.y * 3 });
+    // Only a jump that goes over the run counts: at a corner the far side may be open ground round the run's end.
+    if (!overRun(g, at, land)) continue;
     const d = dist(from, at);
-    if (!best || d < best.d) best = { at, land: g.nearestWalkable({ x: c.x + dir.x * 3, y: c.y + dir.y * 3 }), d };
+    if (!best || d < best.d) best = { at, land, d };
   }
   return best && { at: best.at, land: best.land };
 }

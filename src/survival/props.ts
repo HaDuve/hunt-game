@@ -124,9 +124,9 @@ export const INTERIOR: Record<string, Box[]> = {
 };
 
 /** Every box a cell's drawn things stand on, in cell units from the cell's corner (a box may reach a little past the cell's
- *  edge, as fence posts do): `emit` is called once per drawn piece. Buildings and room walls are not
+ *  edge, as fence posts do): `emit` is called once per drawn piece, with `screen` set for what also blocks sight (fences). Buildings and room walls are not
  *  here (the grid makes those whole cells and wall strips); street furniture, fences, trees, clutter and furniture are. */
-export function cellFootprint(rows: readonly string[], x: number, y: number, lamps: number, emit: (x0: number, y0: number, x1: number, y1: number) => void) {
+export function cellFootprint(rows: readonly string[], x: number, y: number, lamps: number, emit: (x0: number, y0: number, x1: number, y1: number, screen?: boolean) => void) {
   const t = at(rows, x, y);
   const put = (b: Box) => emit(b[0], b[1], b[2], b[3]);
   const disc = (u: number, w: number, r: number) => emit(u - r, w - r, u + r, w + r);
@@ -152,9 +152,9 @@ export function cellFootprint(rows: readonly string[], x: number, y: number, lam
     case 'f': {
       const hedge = isHedge(rows, x, y), half = hedge ? FENCE_HALF.hedge : FENCE_HALF.picket;
       for (const [a, b, c, e] of fenceLinks(rows, x, y)) {
-        emit(Math.min(a, c) - (a === c ? half : 0), Math.min(b, e) - (b === e ? half : 0), Math.max(a, c) + (a === c ? half : 0), Math.max(b, e) + (b === e ? half : 0));
+        emit(Math.min(a, c) - (a === c ? half : 0), Math.min(b, e) - (b === e ? half : 0), Math.max(a, c) + (a === c ? half : 0), Math.max(b, e) + (b === e ? half : 0), true);
         // A picket fence's end posts stand on the run's ends, so on the cell's edge they reach a little into the next cell.
-        if (!hedge) { disc(a, b, FENCE_HALF.picket); disc(c, e, FENCE_HALF.picket); }
+        if (!hedge) for (const [u, w] of [[a, b], [c, e]]) emit(u - FENCE_HALF.picket, w - FENCE_HALF.picket, u + FENCE_HALF.picket, w + FENCE_HALF.picket, true);
       }
       break;
     }

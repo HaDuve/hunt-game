@@ -2,7 +2,7 @@
 // ground tiles, extruded buildings, props, animated people, bubbles, fog and night light.
 // Original art: flat-shaded boxes and simple vector figures, no sprites.
 import { CITY, District, EDGE, GATES, LOOKS, Look as BlockLook, OUTWARD, Side } from './city';
-import { Cell, OPAQUE, Pos, SCALE, doorFacing, openSides, roomAt } from './world';
+import { Cell, Pos, SCALE, doorFacing, openSides, roomAt } from './world';
 import { fenceLinks as fenceRuns, gatePosts, gateRunsNS, hash, isHedge as hedgeAt, junkCell, parkClutter, treesAt, wallJunk } from './props';
 import { Appearance } from './meta';
 import { clipFor, drive, ease, playing, poseState, trigger, BX, BY, DROP, FF, FX, FXID, FXK, Fx, FY, GLOW, HIPX, HX, HY, LEAN, LIE, LIFT, Prop, PROP, PROPK, SQ, TM, WL, WU } from './pose';
@@ -1543,7 +1543,7 @@ function beamFan(s: SimState, h: Hunter): { x: number; y: number }[] {
     let d = 1;
     for (; d < NIGHT.beam.reach; d += 1.5) {
       const t = { x: Math.floor(h.pos.x + cx * d), y: Math.floor(h.pos.y + cy * d) };
-      if (!g.inBounds(t) || OPAQUE.has(g.cellAt(t))) break;
+      if (g.blocksSight(t)) break;
     }
     pts.push({ x: h.pos.x + cx * d, y: h.pos.y + cy * d });
   }
@@ -1610,7 +1610,7 @@ function lidView(s: SimState, now: number) {
     for (let i = 0; i <= 10; i++) {
       const a = face - half + (2 * half * i) / 10, cx = Math.cos(a), cy = Math.sin(a);
       let d = 1;
-      for (; d < reach; d += 1) { const t = { x: Math.floor(r.pos.x + cx * d), y: Math.floor(r.pos.y + cy * d) }; if (!g.inBounds(t) || OPAQUE.has(g.cellAt(t))) break; }
+      for (; d < reach; d += 1) { const t = { x: Math.floor(r.pos.x + cx * d), y: Math.floor(r.pos.y + cy * d) }; if (g.blocksSight(t)) break; }
       fan.push({ x: r.pos.x + cx * d, y: r.pos.y + cy * d });
     }
     return (fanTiles = fan);

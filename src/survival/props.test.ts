@@ -2,7 +2,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { CITY, KINDS, buildCity } from './city';
 import { SCALE } from './world';
 import { setLayerFactory, staticScene } from './render';
-import { newSim, spotsNear, defaultSetup } from './sim';
+import { newSim, spotsNear, defaultSetup, hopFrom } from './sim';
+import { centre } from './world';
 
 // What you see is what you get (owner, Dec 2026): read the boxes the 3D scene really draws for every district kind and
 // hold the walkable grid to them, both ways: nothing drawn at ground level can be walked through, and nothing you can't
@@ -78,5 +79,31 @@ describe('collision boxes match what is drawn', () => {
         for (const o of spotsNear(s, p)) if (o.spot !== 'clue' && o.spot !== 'exit') expect(g.walkable(o.at), `${d.name} ${g.rows[cy][cx]} at ${cx},${cy}: ${o.spot}`).toBe(true);
       }
     }
+  });
+
+  it('a fence blocks sight and the way only along its run: beside it you see and are seen; every hop goes over it', () => {
+    let hops = 0, beside = 0;
+    eachDistrict((d) => {
+      const g = d.grid;
+      for (const fc of g.cells('f')) {
+        const c = centre(fc);
+        for (const dir of [{ x: 0, y: 1 }, { x: 1, y: 0 }, { x: 0, y: -1 }, { x: -1, y: 0 }]) {
+          const h = hopFrom(g, fc, { x: c.x - dir.x * 8, y: c.y - dir.y * 8 });
+          if (!h) continue;
+          hops++;
+          // Over the run: it is between where you jump and where you land, so you can't see across it either.
+          expect(g.lineOfSight(h.at, h.land), `${d.key} fence ${fc.x},${fc.y}`).toBe(false);
+        }
+        // A tile inside the fence's cell, off its run, sees and is seen from three tiles further along on its side.
+        for (let y = fc.y * SCALE; y < fc.y * SCALE + SCALE; y++) for (let x = fc.x * SCALE; x < fc.x * SCALE + SCALE; x++) {
+          const p = { x, y }, q = { x: x + 3, y };
+          if (!g.walkable(p) || !g.walkable(q) || !g.path(p, q).length || g.path(p, q).length > 3) continue;
+          beside++;
+          expect(g.lineOfSight(p, q) && g.lineOfSight(q, p), `${d.key} ${x},${y}`).toBe(true);
+        }
+      }
+    });
+    expect(hops).toBeGreaterThan(50);
+    expect(beside).toBeGreaterThan(500);
   });
 });
