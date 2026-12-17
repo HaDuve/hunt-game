@@ -8,7 +8,6 @@ import { C, TOUCH, font, grad, panel } from './theme';
 import { fadeIn, rise } from './anim';
 import * as sfx from '../../../src/survival/audio';
 import type { Controls } from '../game/game';
-import { has3D } from './gl3d';
 
 const CONTROLS: { k: Controls; icon: string; name: string; text: string }[] = [
   { k: 'tap', icon: '👆', name: 'Tap to move', text: 'Tap where to go. Tap people and places to deal with them.' },
@@ -22,7 +21,7 @@ const PAD_MAP: [string, string][] = [
 export function SettingsSheet({ insets }: { insets: { top: number; bottom: number } }) {
   const g = useGameObj();
   const { width, height } = useWindowDimensions();
-  const st = useGame((x) => (x.settingsOpen ? { controls: x.settings.controls, gfx: x.settings.gfx, gfxNote: x.gfxNote, pad: x.padName, mus: sfx.musicOn, snd: sfx.soundOn, tips: x.tipsSeen.size, run: x.started && !x.s.result } : null));
+  const st = useGame((x) => (x.settingsOpen ? { controls: x.settings.controls, pad: x.padName, mus: sfx.musicOn, snd: sfx.soundOn, tips: x.tipsSeen.size, run: x.started && !x.s.result } : null));
   if (!st) return null;
   const web = Platform.OS === 'web';
   return (
@@ -76,15 +75,6 @@ export function SettingsSheet({ insets }: { insets: { top: number; bottom: numbe
             ))}
           </View>
           {web ? <Text style={font(11.5, '400', { color: C.muted, lineHeight: 16 })}>⌨️ Keyboard: WASD or arrows move, E act, Esc back, J jokers, M map, P pause, Tab settings.</Text> : null}
-
-          {has3D ? (<>
-            <H>Graphics</H>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <Toggle on={st.gfx === '2d'} onPress={() => g.setGfx('2d')}>🗺️ Classic 2D</Toggle>
-              <Toggle on={st.gfx === '3d'} onPress={() => g.setGfx('3d')}>🏙️ 3D (test)</Toggle>
-            </View>
-            {st.gfx === '3d' ? <Text style={font(11.5, '400', { color: C.muted, lineHeight: 16 })}>{st.gfxNote || 'The 3D world starts when you are in the city.'}</Text> : null}
-          </>) : null}
 
           <H>Sound</H>
           <View style={{ flexDirection: 'row', gap: 8 }}>

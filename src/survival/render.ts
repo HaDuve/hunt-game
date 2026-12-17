@@ -1693,19 +1693,24 @@ const wallN = new Map<number, number>();
 export function set3D(r: Renderer3D | null) { R3 = r; gcache = null; atlas = null; scene3 = null; wallF.clear(); wallN.clear(); }
 /** A person to draw this frame: the original 2D figure, placed in the 3D world as a sprite. */
 type Fig = { x: number; y: number; look: Look; a: Anim; seed: number; o: NonNullable<Parameters<typeof figure>[6]> };
-let atlas: Layer | null = null;
+let atlas: Layer | null = null, atlasWho = '', atlasAt = 0;
 /** Draw every visible person with the 2D `figure` into one sheet; the 3D renderer shows each cell as a lit, camera-facing sprite. */
 function atlas3(v: View, all: Fig[]) {
   const figs = all.filter((f) => { const p = toScreen(v, f.x, f.y); return p.x > -v.tw && p.x < v.w + v.tw && p.y > -v.tw && p.y < v.h + v.tw; })
     .sort((p, q) => p.x + p.y - (q.x + q.y)).slice(-60);
-  const dpr = R3!.dpr(), tw = v.tw * dpr, cw = Math.ceil(tw * 0.8), ch = Math.ceil(tw * 0.55);
+  const dpr = R3!.sceneDpr(), tw = v.tw * dpr, cw = Math.ceil(tw * 0.8), ch = Math.ceil(tw * 0.55);
   const cols = 6, rows = Math.max(2, Math.ceil(figs.length / cols / 2) * 2);
+  const at = figs.map((f) => ({ x: f.x, y: f.y }));
+  // Same people in the same cells and the last sheet is recent: keep it (the host uploads nothing).
+  const who = `${tw.toFixed(1)}|${figs.map((f) => `${f.seed}${f.look}`).join(',')}`, now = performance.now();
+  if (atlas && who === atlasWho && now - atlasAt < R3!.figEveryMs) return { canvas: atlas, cols, rows, at, fresh: false };
+  atlasWho = who; atlasAt = now;
   atlas ??= makeLayer();
   if (atlas.width !== cols * cw || atlas.height !== rows * ch) { atlas.width = cols * cw; atlas.height = rows * ch; }
   const c = (atlas as HTMLCanvasElement).getContext('2d', { willReadFrequently: true })!;
   c.clearRect(0, 0, atlas.width, atlas.height);
   figs.forEach((f, i) => figure(c, { tw } as View, { x: ((i % cols) + 0.5) * cw, y: (Math.floor(i / cols) + 0.9) * ch }, f.look, f.a, f.seed, f.o));
-  return { canvas: atlas, cols, rows, at: figs.map((f) => ({ x: f.x, y: f.y })) };
+  return { canvas: atlas, cols, rows, at };
 }
 let fogBuf: Uint8Array | null = null, fogKey = '';
 /** Fog of war as a small texture: two samples per cell each way, smoothed on the GPU. */

@@ -38,7 +38,15 @@ export const host3D = {
 };
 export function setHost3D(h: Partial<typeof host3D>) { Object.assign(host3D, h); }
 /** What a host can change about the renderer. The native host passes its own GL context and turns MSAA and HDR off for a start. */
-export type Opts3D = { context?: WebGLRenderingContext | WebGL2RenderingContext; antialias?: boolean; ldr?: boolean; dpr?: () => number; groundRes?: number };
+export type Opts3D = {
+  context?: WebGLRenderingContext | WebGL2RenderingContext; antialias?: boolean; ldr?: boolean; dpr?: () => number; groundRes?: number;
+  /** The world is drawn at this many device pixels per layout pixel at most and scaled up in the final pass (phones with 3x screens). */
+  maxSceneDpr?: number;
+  /** Called right before the frame's first GL call (the native host waits for the previous frame there). */
+  beforeGL?: () => void;
+  /** Redraw the figure sheet at most this often, in ms (sprites still move every frame; only their poses update less often). */
+  figEveryMs?: number;
+};
 export type Scene3D = {
   key: string; CW: number; CH: number; ground: Surface2D; glassy: boolean;
   boxes: RecBox[]; blds: Bld[]; balls: Ball[]; signs: Sign[];
@@ -47,7 +55,8 @@ export type Scene3D = {
   /** One byte per cell: 0 street, 1 paved, 2 grass, 3 solid building, 4 room you can look into. Drives baked AO and puddles. */
   surf?: Uint8Array;
 };
-export type Figs = { canvas: Surface2D; cols: number; rows: number; at: { x: number; y: number }[] };
+/** `fresh: false`: the sheet was not redrawn this frame (same people, poses kept), so it needn't be uploaded again. */
+export type Figs = { canvas: Surface2D; cols: number; rows: number; at: { x: number; y: number }[]; fresh?: boolean };
 export type Frame3D = {
   w: number; h: number; tw: number; camX: number; camY: number; cy: number; nightK: number; blackout: boolean;
   now: number; dt: number; walls: Map<number, number>; kind: number; fog: Uint8Array | null; fogKey: string; figs: Figs;
@@ -259,11 +268,16 @@ export class Renderer3D {
   readonly dpr: () => number;
   /** Ground texture pixels per cell. */
   readonly groundRes: number;
+  /** Device pixels per layout pixel the scene itself is drawn at (sharper canvases are filled by upscaling). */
+  sceneDpr() { return Math.min(this.dpr(), this.maxSceneDpr); }
+  readonly figEveryMs: number;
+  private readonly maxSceneDpr: number; private readonly beforeGL?: () => void;
   constructor(canvas: HTMLCanvasElement, o: Opts3D = {}) {
     // MSAA and shadows are always on; the shader is kept slim enough to afford both.
     const aa = o.antialias !== false;
     this.dpr = o.dpr ?? (() => Math.min(2, window.devicePixelRatio || 1)); // full sharpness, never scaled down
     this.groundRes = o.groundRes ?? 64;
+    this.maxSceneDpr = o.maxSceneDpr ?? Infinity; this.beforeGL = o.beforeGL; this.figEveryMs = o.figEveryMs ?? 0;
     this.r = new THREE.WebGLRenderer({ canvas, context: o.context, antialias: aa, alpha: false, stencil: false, powerPreference: 'high-performance' });
     this.post = new Post3D(this.r, !!o.ldr, aa ? undefined : 0); this.fx = new Fx3D(this.scene);
     this.r.shadowMap.enabled = true;
@@ -771,6 +785,7 @@ export class Renderer3D {
   }
 
   frame(sc: Scene3D, f: Frame3D) {
+    this.beforeGL?.();
     if (this.cur?.key !== sc.key) this.build(sc);
     const t = performance.now(), gap = t - this.last;
     this.last = t;
@@ -779,7 +794,7 @@ export class Renderer3D {
     }
     this.stats.fps = Math.round(1000 / this.ema);
     const dpr = this.dpr();
-    if (this.size.w !== f.w || this.size.h !== f.h || this.size.dpr !== dpr) { this.size = { w: f.w, h: f.h, dpr }; this.r.setPixelRatio(dpr); this.r.setSize(f.w, f.h, false); this.post.setSize(f.w, f.h, dpr); }
+    if (this.size.w !== f.w || this.size.h !== f.h || this.size.dpr !== dpr) { this.size = { w: f.w, h: f.h, dpr }; this.r.setPixelRatio(dpr); this.r.setSize(f.w, f.h, false); this.post.setSize(f.w, f.h, dpr, this.sceneDpr()); }
     // Camera: the exact 2:1 isometric projection of the 2D renderer.
     const s = f.tw / Math.SQRT2, c = this.cam, D = 120;
     c.left = -(f.w / 2) / s; c.right = (f.w / 2) / s; c.top = f.cy / s; c.bottom = -(f.h - f.cy) / s;
@@ -807,7 +822,7 @@ export class Renderer3D {
     if (this.lightDirty) { this.lightDirty = false; this.r.setRenderTarget(this.lightRT); this.r.render(this.lightScene, this.maskCam); this.r.setRenderTarget(null); }
     this.figures(f.figs);
     this.fx.setEnabled(this.fxOn);
-    if (this.fxOn) { this.fx.setWallsTexture(this.U.uFac.value); this.fx.update({ now: f.now, dt: f.dt, nightK: f.nightK, blackout: f.blackout, wet: f.rain ?? 0, camX: f.camX, camY: f.camY, tw: f.tw, w: f.w, h: f.h, dpr: this.size.dpr, cy: f.cy }); }
+    if (this.fxOn) { this.fx.setWallsTexture(this.U.uFac.value); this.fx.update({ now: f.now, dt: f.dt, nightK: f.nightK, blackout: f.blackout, wet: f.rain ?? 0, camX: f.camX, camY: f.camY, tw: f.tw, w: f.w, h: f.h, dpr: this.sceneDpr(), cy: f.cy }); }
     if (this.halos && this.fxOn) (this.halos.material as THREE.PointsMaterial).opacity *= 0.25;
     this.post.render(this.scene, c, { nightK: f.nightK, blackout: f.blackout, danger: this.danger, now: f.now, dt: f.dt, enabled: this.fxOn });
     this.stats.calls = this.fxOn ? this.post.stats.calls : this.r.info.render.calls; this.stats.tris = this.fxOn ? this.post.stats.tris : this.r.info.render.triangles;
@@ -866,7 +881,7 @@ export class Renderer3D {
     this.shU.uShK.value = (0.42 * sunW * (1 - 0.6 * wet) + 0.2 * moonW) * dark;
     this.shU.uContact.value = 0.34 + 0.1 * wet;
     this.r.setClearColor(this.bg.setRGB(0.012 + (0.004 - 0.012) * k, 0.014 + (0.005 - 0.014) * k, 0.02 + (0.014 - 0.02) * k));
-    if (this.halos) { const m = this.halos.material as THREE.PointsMaterial; m.opacity = 0.4 * k * (f.blackout ? 0 : 1); m.size = f.tw * 0.55 * this.size.dpr; this.halos.visible = m.opacity > 0.01; }
+    if (this.halos) { const m = this.halos.material as THREE.PointsMaterial; m.opacity = 0.4 * k * (f.blackout ? 0 : 1); m.size = f.tw * 0.55 * this.sceneDpr(); this.halos.visible = m.opacity > 0.01; }
     // The neon signs nearest the camera light the street in front of them.
     if (f.now - this.neonAt > 400 || this.neonAt > f.now) {
       this.neonAt = f.now;
@@ -890,7 +905,7 @@ export class Renderer3D {
       this.figTex.userData = { ...this.figTex.userData, src: f.canvas, w: f.canvas.width, h: f.canvas.height };
       m.uniforms.map.value = this.figTex;
     }
-    else host3D.refresh(this.figTex, f.canvas);
+    else if (f.fresh !== false) host3D.refresh(this.figTex, f.canvas);
     m.uniforms.uCells.value.set(f.cols, f.rows);
     // The rim light looks up and to the left of each texel, where the key light comes from.
     m.uniforms.uRimOff.value.set(-0.011 / f.cols, 0.016 / f.rows);

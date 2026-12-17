@@ -250,10 +250,13 @@ export class Post3D {
     this.mOut.defines = { TONEMAP: 1 };
   }
 
-  /** Canvas size in CSS pixels and the pixel ratio, the same values given to renderer.setPixelRatio / setSize. */
-  setSize(w: number, h: number, dpr: number) {
-    const pw = Math.max(1, Math.floor(w * dpr)), ph = Math.max(1, Math.floor(h * dpr));
-    this.dpr = dpr;
+  /**
+   * Canvas size in CSS pixels and the pixel ratio, the same values given to renderer.setPixelRatio / setSize.
+   * `sceneDpr` (at most `dpr`): the scene and bloom are drawn at that ratio and the final pass scales them up to the canvas.
+   */
+  setSize(w: number, h: number, dpr: number, sceneDpr = dpr) {
+    const sd = Math.min(dpr, sceneDpr), pw = Math.max(1, Math.floor(w * sd)), ph = Math.max(1, Math.floor(h * sd));
+    this.dpr = sd;
     if (pw === this.pw && ph === this.ph) return;
     this.pw = pw; this.ph = ph;
     if (this.sceneRT) this.resize();
