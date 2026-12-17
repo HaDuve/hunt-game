@@ -1251,6 +1251,34 @@ function lidView(s: SimState, now: number) {
   };
   return { has, draw, fan: (v: View) => fanToScreen(v, fanOf()) };
 }
+/** Asleep (playtest feedback): eyes shut. The street goes dark around you; nobody alive shows, only the red pulse of
+ *  footsteps you half hear when a hunter comes within 12 tiles. */
+let sleepAlpha = 0, sleepAt = 0;
+function sleepView(s: SimState, now: number) {
+  const r = s.runner;
+  if (now - sleepAt > 500) sleepAlpha = 0; // a fresh sleep fades in
+  sleepAt = now;
+  sleepAlpha = Math.min(1, sleepAlpha + frameDt / 900);
+  const has = (p: Pos) => Math.hypot(p.x - r.pos.x, p.y - r.pos.y) < 1.5;
+  const ring = (v: View) => { const c = tileToCell(r.pos), p = toScreen(v, c.x, c.y), R = v.tw * 0.55; return Array.from({ length: 12 }, (_, i) => ({ x: p.x + Math.cos((i / 12) * Math.PI * 2) * R, y: p.y + Math.sin((i / 12) * Math.PI * 2) * R * 0.5 })); };
+  const draw = (ctx: CanvasRenderingContext2D, v: View) => {
+    const c = tileToCell(r.pos), p = toScreen(v, c.x, c.y);
+    ctx.save();
+    const grd = ctx.createRadialGradient(p.x, p.y - 8 * (v.tw / 64), v.tw * 0.25, p.x, p.y - 8 * (v.tw / 64), v.tw * 1.4);
+    grd.addColorStop(0, `rgba(2,3,8,${0.55 * sleepAlpha})`); grd.addColorStop(1, `rgba(2,3,8,${0.96 * sleepAlpha})`);
+    ctx.fillStyle = grd; ctx.fillRect(0, 0, v.w, v.h);
+    for (const h of huntersHere(s)) {
+      const d = Math.hypot(h.pos.x - r.pos.x, h.pos.y - r.pos.y);
+      if (d > 12) continue;
+      const hc = tileToCell(h.pos), hp = toScreen(v, hc.x, hc.y);
+      const ang = Math.atan2(hp.y - p.y, hp.x - p.x), R = v.tw * 0.9, k = (now / 700 + h.id * 0.3) % 1;
+      ctx.strokeStyle = `rgba(255,70,70,${(1 - k) * (1 - d / 14) * 0.9 * sleepAlpha})`; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(p.x + Math.cos(ang) * R, p.y + Math.sin(ang) * R * 0.6, 6 + k * 16, ang - 0.9, ang + 0.9); ctx.stroke();
+    }
+    ctx.restore();
+  };
+  return { has, draw, fan: ring };
+}
 /** `waypoints`: where you just sent the hero (tile units); buildings open up around them as they do around you. */
 export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, now: number, dtMs: number, bubbles: Bubble[], target: Pos | null = null, spot: Pos | null = null, waypoints: Pos[] = []) {
   // Sprites only pay off at a steady zoom: while the camera zooms, buildings draw directly.
@@ -1260,7 +1288,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   const night = nightK > 0.5;
   blackoutNow = blackout(s);
   // Hiding in a dumpster (decision 104): only a slit of view from under the lid; the rest is a grey, still map.
-  const lid = s.runner.hiding && !s.travel ? lidView(s, now) : null;
+  const lid = s.runner.hiding && !s.travel ? lidView(s, now) : s.runner.sleep && !s.travel ? sleepView(s, now) : null;
   const inLid = (p: Pos) => !lid || lid.has(p);
   ctx.fillStyle = '#1b1f27';
   ctx.fillRect(0, 0, v.w, v.h);

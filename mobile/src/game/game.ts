@@ -6,7 +6,7 @@ import { CITY, KINDS } from '../../../src/survival/city';
 import { Appearance, Meta, Reward, RunSetup, Settled, claim, parseMeta, planRun, settle } from '../../../src/survival/meta';
 import { Cell, Pos, SCALE, centre, dist, roomAt } from '../../../src/survival/world';
 import {
-  CLUES, COUCH_NIGHT, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, EXIT_AT, TRAVEL_MIN, VERB_LABEL,
+  CLUES, SLEEP_FF, IDLE_FF, COUCH_NIGHT, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, EXIT_AT, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Need, NpcVerb, SimState, SpotKind, SpotOption,
   dayOf, handSize, PING, TIERS, nightK, torchOn, revealing, pickJoker, useJoker, cancel, clock, cluesIn, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcInBed, npcVerbs, queue, spotsNear, tick, inChase, outfitKnown,
 } from '../../../src/survival/sim';
@@ -19,7 +19,7 @@ export const VERB_ICON: Record<string, string> = {
   chat: '💬', food: '🍔', water: '💧', couch: '🛋️', copy: '🪞', lift: '🚗',
   drink: '⛲', search: '🗑️', sleep: '💤', pickup: '💾', leave: '🚪', go: '🧭', walk: '👣',
   hop: '🤸', hide: '🫣', tip: '☎️', read: '📌', swap: '👕', leftovers: '🥐', tap: '🚰',
-  browse: '🛒', restroom: '🚻', dryer: '🧺', nap: '💤', news: '📰', soup: '🍲', bed: '🛏️',
+  browse: '🛒', restroom: '🚻', dryer: '🧺', nap: '💤', news: '📰', soup: '🍲', bed: '🛏️', sink: '🚰', order: '☕', sit: '🪑', relax: '🌳',
 };
 export const SPOT_TITLE: Record<string, string> = {
   fountain: '⛲ Fountain', bin: '🗑️ Dumpster', bench: '🪑 Bench', park: '🌳 Park', clue: '💾 Dead drop', exit: '🚪 Backdoor', gate: '🛣️ Road out', subway: '🚇 Subway', van: '🚚 Delivery van',
@@ -323,11 +323,12 @@ export class Game {
     const label = s.travel ? `Travelling to ${CITY[s.travel.to].name}`
       : s.escort && !a ? (s.escort.lift !== undefined ? 'Walking to their car (keep up!)' : s.escort.npc === null ? 'Heading to the safehouse (stay unseen)' : 'Walking to their place (keep up!)')
         : r.hiding && !a ? 'Hiding in a dumpster'
+          : r.idle && !a ? `${(VERB_LABEL[r.idle.verb] ?? 'Resting').replace(' for a while', '')} · resting a little`
           : r.sleep ? (r.sleep.quality === 'couch' ? 'Sleeping on a couch' : 'Sleeping rough')
             : !a ? this.hint()
               : a.kind === 'walk' ? 'Walking' : a.kind === 'npc' ? `${VERB_LABEL[a.verb]} (${s.npcs[a.npc]?.role ?? ''})` : (a as SpotOption).label ?? VERB_LABEL[a.verb];
-    const icon = s.travel ? '🧭' : s.escort && !a ? (s.escort.lift !== undefined ? '🚗' : s.escort.npc === null ? '🏠' : '🛋️') : r.hiding && !a ? '🫣' : r.sleep ? '💤' : !a ? '👆' : a.kind === 'walk' ? '👣' : VERB_ICON[a.verb];
-    return { icon, label, idle: !a && !r.sleep && !r.hiding && !s.travel, stoppable: !!(a || r.sleep || r.hiding) && !s.travel };
+    const icon = s.travel ? '🧭' : s.escort && !a ? (s.escort.lift !== undefined ? '🚗' : s.escort.npc === null ? '🏠' : '🛋️') : r.hiding && !a ? '🫣' : r.idle && !a ? VERB_ICON[r.idle.verb] : r.sleep ? '💤' : !a ? '👆' : a.kind === 'walk' ? '👣' : VERB_ICON[a.verb];
+    return { icon, label, idle: !a && !r.sleep && !r.hiding && !r.idle && !s.travel, stoppable: !!(a || r.sleep || r.hiding || r.idle) && !s.travel };
   }
 
   /** Where a menu action stands: running (0..1 done, in 2% steps), on the way (0), or not picked (null). */
@@ -360,7 +361,7 @@ export class Game {
       const known = t > 0 || moodKnown(s.d, id, this.drawNow);
       return {
         at: () => s.npcs[id].pos,
-        title: `${known ? `${MOOD_ICON[m]} ` : ''}${LOOK[n.role][1]}`,
+        title: `${known ? `${MOOD_ICON[m]} ` : ''}${n.staff ? (n.staff.job === 'barista' ? '☕ Barista' : '☕ Server') : LOOK[n.role][1]}`,
         sub: `${TIERS[t].name}${n.affinity ? ` · ${'♥'.repeat(Math.min(3, n.affinity))}` : ''}${t > 0 && pat < 50 ? ` · patience ${'●'.repeat(pat)}` : ''}${known ? ` · ${m}` : ''}`,
         items,
       };
@@ -375,7 +376,8 @@ export class Game {
   }
   uselessNow(verb: string): string | null {
     const r = this.s.runner;
-    if (['drink', 'tap', 'restroom'].includes(verb) && r.needs.thirst >= 99) return 'Not thirsty';
+    if (['drink', 'tap', 'restroom', 'sink', 'order'].includes(verb) && r.needs.thirst >= 99) return 'Not thirsty';
+  if (['sit', 'relax', 'browse'].includes(verb) && r.idle) return 'Already resting';
     if (['search', 'leftovers', 'soup'].includes(verb) && r.needs.hunger >= 99) return 'Not hungry';
     if (['sleep', 'nap', 'bed'].includes(verb) && r.sleep) return 'Asleep';
     if (verb === 'hide' && r.hiding) return 'Hiding';
@@ -419,7 +421,7 @@ export class Game {
             icon: x.label ? x.label.split(' ')[0] : VERB_ICON[x.verb],
             label: (x.label ? x.label.split(' ').slice(1).join(' ') : VERB_LABEL[x.verb]) + (x.wait ? ` · ${x.why ?? `⏳ ${x.wait >= 60 ? `${Math.ceil(x.wait / 60)}h` : `${Math.ceil(x.wait)}m`}`}` : useless ? ` · ${useless}` : ''),
             locked: !!x.wait || !!useless,
-            keepOpen: !['go', 'leave', 'pickup'].includes(x.verb),
+            keepOpen: !['go', 'leave', 'pickup', 'sit', 'relax', 'browse'].includes(x.verb),
             progress: this.progressOf((a) => a.kind === 'spot' && a.verb === x.verb && dist(a.at, x.at) < 1),
             run: () => queue(s, { kind: 'spot', ...x } as Action),
           };
@@ -892,7 +894,7 @@ export class Game {
     if (this.departFx && now - this.departFx.t0 >= DEPART_MS) { this.departFx = null; this.emit(); }
     if (this.started && !s.result && !this.cine && !this.overview && !this.departFx) {
       const overlay = !s.travel && (this.mapOpen || this.logOpen || this.jOpen);
-      const mult = overlay ? 0 : s.runner.sleep ? 14 : [0, 1, 2, 4][this.speed];
+      const mult = overlay ? 0 : s.runner.sleep ? SLEEP_FF : s.runner.idle && !s.runner.queue.length ? Math.max(IDLE_FF, [0, 1, 2, 4][this.speed]) : [0, 1, 2, 4][this.speed];
       let minutes = (s.travel ? ((s.travel.arrive - s.travel.depart) / 3) * (dtMs / 1000) : (dtMs / 1000) * MIN_PER_SEC * mult) * this.timeScale;
       while (minutes > 0 && !s.result) {
         const slice = Math.min(0.25, minutes);

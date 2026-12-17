@@ -1,6 +1,6 @@
 import { debrief } from './story';
 import { describe, expect, it } from 'vitest';
-import { PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT } from './sim';
+import { scheduleTarget, PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT } from './sim';
 import { VIEW, centre, dist } from './world';
 import { CITY, GATE_CELL } from './city';
 const spots = (t: Parameters<typeof CITY[0]['grid']['spots']>[0]) => CITY[0].grid.spots(t);
@@ -474,12 +474,12 @@ describe('survival sim', () => {
     expect(html).toContain('Fair catch');
   });
 
-  it('actions have limits: fountains off at night, shop tap cooldown, naps get cut short', () => {
+  it('actions have limits: fountains run all night, shop tap cooldown, naps get cut short', () => {
     const s = newSim(31);
     calm(s);
     const f = spots('F')[0];
-    s.t = DAY + 2 * 60; // day 2, 02:00
-    expect(spotsNear(s, f).find((o) => o.verb === 'drink')?.wait).toBeGreaterThan(0);
+    s.t = DAY + 2 * 60; // day 2, 02:00: water at night (playtest feedback)
+    expect(spotsNear(s, f).find((o) => o.verb === 'drink')?.wait).toBeUndefined();
     s.t = DAY + 10 * 60;
     expect(spotsNear(s, f).find((o) => o.verb === 'drink')?.wait).toBeUndefined();
     const shop = spots('i')[0];
@@ -711,3 +711,51 @@ describe('locals calling the corp: warning first (decision 103)', () => {
     expect(CALL.cooldown).toBe(60 * MIN_PER_SEC);
   });
 });
+
+describe('idle actions and café staff (playtest feedback)', () => {
+  it('sitting on a bench rests you a little, stops looking odd, and ends when you do something else', () => {
+    const s = newSim(41);
+    calm(s);
+    const b = CITY[s.d].grid.spots('B')[0];
+    s.runner.pos = CITY[s.d].grid.nearestWalkable(b);
+    s.runner.needs.energy = 40;
+    s.runner.oocUntil = s.t + 60; s.runner.oocWhat = 'hopping a fence';
+    const opt = spotsNear(s, b).find((o) => o.verb === 'sit')!;
+    queue(s, { kind: 'spot', at: opt.at, spot: opt.spot, verb: 'sit' });
+    run(s, 60);
+    expect(s.runner.idle?.verb).toBe('sit');
+    expect(s.runner.needs.energy).toBeGreaterThan(42);
+    expect(s.runner.needs.energy).toBeLessThan(50);
+    expect(s.runner.oocUntil).toBeLessThanOrEqual(s.t);
+    queue(s, { kind: 'walk', to: CITY[s.d].streets[0] });
+    expect(s.runner.idle).toBeFalsy();
+  });
+  it('every café has a barista inside and most a server on the terrace, at work by day and home at night', () => {
+    const s = newSim(42);
+    const staff = s.people.flat().filter((n) => n.staff);
+    expect(staff.some((n) => n.staff!.job === 'barista')).toBe(true);
+    expect(staff.some((n) => n.staff!.job === 'server')).toBe(true);
+    s.t = DAY + 12 * 60;
+    for (const n of staff) expect(scheduleTarget(n, s.t)).toEqual(n.staff!.post);
+    s.t = DAY + 23 * 60;
+    for (const n of staff) expect(scheduleTarget(n, s.t)).toEqual(n.home);
+  });
+  it('water at night: the shop tap, a laundromat sink and the shelter all work at 03:00', () => {
+    const s = newSim(43);
+    calm(s);
+    s.t = DAY + 3 * 60;
+    for (const c of ['i', 'l', 'z'] as const) {
+      const at = CITY[s.d].grid.spots(c)[0];
+      if (!at) continue;
+      const verb = c === 'i' ? 'tap' : 'sink';
+      const o = spotsNear(s, at).find((x) => x.verb === verb)!;
+      expect(o.wait).toBeUndefined();
+      s.runner.pos = CITY[s.d].grid.nearestWalkable(at);
+      s.runner.needs.thirst = 20;
+      queue(s, { kind: 'spot', at: o.at, spot: o.spot, verb });
+      run(s, 15);
+      expect(s.runner.needs.thirst).toBeGreaterThan(90);
+    }
+  });
+});
+

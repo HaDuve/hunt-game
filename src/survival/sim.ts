@@ -78,8 +78,6 @@ export const TRACE_DELAY = { seen: 5, transitLog: 30, driverTalks: 60 };
 export const COOLDOWN = { tip: 180, leftovers: 120 };
 /** Limits and risks per action (decision 69). Cooldowns are per place, in game minutes. */
 export const LIMIT = {
-  /** Fountains are switched off at night [from, to). */
-  fountainOff: [1, 5] as [number, number],
   /** A bin: chance it's empty, chance the scraps are off (thirst hit). */
   bin: { empty: 0.2, spoiled: 0.08, spoiledThirst: 15, searches: 3, rest: 240 },
   /** Chance a fence hop snags and makes a racket the nearest hunter comes to check. */
@@ -88,7 +86,7 @@ export const LIMIT = {
   tipTraced: 0.2,
   /** Chance someone you copy finds it creepy (by mood): they end the talk and remember you. */
   copyCreepy: { friendly: 0.1, neutral: 0.3, tired: 0.3, suspicious: 0.5, busy: 0.3, hostile: 1, loyal: 0 } as Record<Mood, number>,
-  cool: { tap: 180, browse: 120, restroom: 120, dryer: 60, swap: 24 * 60 } as Partial<Record<SpotVerb, number>>,
+  cool: { tap: 180, restroom: 120, dryer: 60, swap: 24 * 60, sink: 120, order: 120 } as Partial<Record<SpotVerb, number>>,
   /** Chance per ★ a shopkeeper recognises you while you browse, and calls it in. */
   browseRecognise: 0.2,
   /** Chance the dryers hold nothing your size. */
@@ -99,9 +97,16 @@ export const LIMIT = {
   bedFull: { early: 0.15, late: 0.4 },
 };
 /** Café leftovers: open hours [from, to) and the chance they hand you something. */
-export const LEFTOVERS = { from: 19, to: 23, odds: 0.6, food: 35 };
+export const LEFTOVERS = { from: 19, to: 22, odds: 0.6, food: 35 };
 /** Shops let you use the tap in the back during opening hours. */
 export const SHOP_HOURS = { from: 7, to: 21, water: 40 };
+/** Idle actions: energy per game hour, how much slower thirst and hunger drain, how long before nobody finds you odd any
+ *  more, and how long you may sit at a café table during opening hours before the server needs it back. */
+export const IDLE = { gain: 3, drain: 0.85, calm: 10, tableMax: 90 };
+/** Fast-forward while asleep (was 14×: playtest feedback) and while resting (at least this, or your chosen speed). */
+export const SLEEP_FF = 8, IDLE_FF = 4;
+/** Café staff are at work [from, to): a barista inside, a server on the terrace (playtest feedback). */
+export const CAFE_HOURS = [7, 22] as const;
 /** Smallest rumour circle the notice board can narrow a clue down to. */
 export const MIN_HINT = 8;
 /** Indoor places: opening hours [from, to) (wrapping past midnight) and what they give. */
@@ -166,7 +171,9 @@ export type TravelMode = 'walk' | 'lift' | 'subway' | 'van';
 export type NpcVerb = 'chat' | 'food' | 'water' | 'couch' | 'copy' | 'lift';
 export type SpotKind = 'fountain' | 'bin' | 'bench' | 'park' | 'clue' | 'exit' | 'gate' | 'subway' | 'van' | 'fence' | 'phone' | 'board' | 'clothes' | 'cafe' | 'shop' | 'cafeIn' | 'laundry' | 'library' | 'shelter';
 export type SpotVerb = 'drink' | 'search' | 'sleep' | 'pickup' | 'leave' | 'go' | 'hop' | 'hide' | 'tip' | 'read' | 'swap' | 'leftovers' | 'tap'
-  | 'browse' | 'restroom' | 'dryer' | 'nap' | 'news' | 'soup' | 'bed';
+  | 'browse' | 'restroom' | 'dryer' | 'nap' | 'news' | 'soup' | 'bed' | 'sink' | 'order' | 'sit' | 'relax';
+/** Idle actions (playtest feedback): you stay put until you do something else; a little rest, nothing odd about it. */
+export const IDLE_VERBS = new Set<SpotVerb>(['sit', 'relax', 'browse']);
 export type Action =
   | { kind: 'walk'; to: Pos }
   | { kind: 'npc'; npc: number; verb: NpcVerb; dest?: number }
@@ -177,11 +184,12 @@ export const VERB_LABEL: Record<NpcVerb | SpotVerb, string> = {
   drink: 'Drink', search: 'Search for scraps', sleep: 'Sleep', pickup: 'Recover shard', leave: 'Through the backdoor', go: 'Go',
   hop: 'Hop over', hide: 'Hide inside', tip: 'Call in a fake tip', read: 'Read the notices', swap: 'Grab other clothes', leftovers: 'Ask for leftovers', tap: 'Use the tap in the back',
   browse: 'Browse like a customer', restroom: 'Use the restroom', dryer: 'Take clothes from a dryer', nap: 'Nap in a corner', news: 'Read the papers', soup: 'Get soup', bed: 'Take a bed for the night',
+  sink: 'Drink at the sink', order: 'Ask the server for water', sit: 'Sit down for a while', relax: 'Relax for a while',
 };
 export const DURATION: Record<NpcVerb | SpotVerb, number> = {
   chat: 10, food: 8, water: 5, couch: 5, copy: 6, lift: 5, drink: 5, search: 12, sleep: 0, pickup: 3, leave: 1, go: 2,
   hop: 1, hide: 2, tip: 4, read: 6, swap: 6, leftovers: 6, tap: 5,
-  browse: 10, restroom: 5, dryer: 8, nap: 0, news: 10, soup: 10, bed: 0,
+  browse: 0, restroom: 5, dryer: 8, nap: 0, news: 10, soup: 10, bed: 0, sink: 4, order: 6, sit: 0, relax: 0,
 };
 /** Chance an NPC in a given mood says yes. */
 const ODDS: Record<'chat' | 'food' | 'water' | 'couch' | 'lift', Record<Mood, number>> = {
@@ -206,6 +214,8 @@ export type Npc = Mover & {
   name: string; app: Appearance;
   /** Someone loyal from an earlier run (decision 82). */
   contact?: boolean;
+  /** Café staff (playtest feedback): where they work during CAFE_HOURS. */
+  staff?: { job: 'barista' | 'server'; post: Pos };
 };
 export type Hunter = Mover & {
   id: number; district: number; mode: 'patrol' | 'investigate' | 'chase'; target: Pos | null; suspicion: number;
@@ -225,6 +235,8 @@ export type Runner = Mover & {
   look: Look; needs: Record<Need, number>; queue: Action[];
   current: { action: Action; left: number } | null;
   sleep: null | { quality: 'rough' | 'couch'; since?: number; until?: number };
+  /** Sitting, relaxing or browsing: stays put till you do something else (playtest feedback). */
+  idle?: { verb: SpotVerb; spot: SpotKind; at: Pos; since: number } | null;
   /** Curled up in a dumpster: out of sight until you do something else. */
   hiding: boolean;
   oocUntil: number; clues: number;
@@ -387,7 +399,36 @@ function makeNpcs(s: SimState, d: number): Npc[] {
     n.stock = { ...n.stockMax };
     n.pos = inCell(s, g, scheduleTarget(n, s.t));
     return n;
-  });
+  }).concat(cafeStaff(s, d, c.roles.length));
+}
+/** A barista inside every café, and a server on the terrace when the café opens onto one (playtest feedback). */
+function cafeStaff(s: SimState, d: number, first: number): Npc[] {
+  const g = CITY[d].grid, homes = g.spots('H'), out: Npc[] = [];
+  const at = (c: Pos, dx: number, dy: number) => ({ x: c.x + dx, y: c.y + dy });
+  const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  for (const cc of g.cells('c')) {
+    const posts: { job: 'barista' | 'server'; cell: Pos }[] = [{ job: 'barista', cell: cc }];
+    for (const [dx, dy] of N4) {
+      const door = at(cc, dx, dy);
+      if (g.rows[door.y]?.[door.x] !== 'd') continue;
+      for (const [ex, ey] of N4) { const t = at(door, ex, ey); if (g.rows[t.y]?.[t.x] === 'C') { posts.push({ job: 'server', cell: t }); break; } }
+      break;
+    }
+    for (const p of posts) {
+      const id = first + out.length, post = g.nearestWalkable(centre(p.cell));
+      const n: Npc = {
+        id, district: d, role: 'worker', staff: { job: p.job, post },
+        home: homes.length ? homes[(id * 7) % homes.length] : post, work: post, cafe: post, park: post,
+        pos: { ...post }, path: [], progress: 0, idleUntil: 0, affinity: 0, loyal: false,
+        suspiciousUntil: 0, hostileUntil: 0, calledAt: -999, snubUntil: 0, memory: null,
+        stock: { food: 1, water: 2, couch: 0 }, stockMax: { food: 1, water: 2, couch: 0 },
+        ...((r) => ({ name: personName(r), app: randomLook(r) }))(rngOf(s.rng0 * 31 + d * 977 + id * 7919)),
+      };
+      n.pos = within(hour(s.t), CAFE_HOURS) ? post : g.nearestWalkable(n.home);
+      out.push(n);
+    }
+  }
+  return out;
 }
 
 const newHunter = (s: SimState, id: number, d: number, pos: Pos): Hunter => ({
@@ -483,6 +524,7 @@ function applyPerks(s: SimState, perks: PerkKey[]) {
 /** Where an NPC wants to be at time t (Sims-like daily schedule). */
 export function scheduleTarget(n: Npc, t: number): Pos {
   const h = hour(t);
+  if (n.staff) return within(h, CAFE_HOURS) ? n.staff.post : n.home;
   if (h < 7 || h >= 22) return n.home;
   const streets = CITY[n.district].streets;
   switch (n.role) {
@@ -528,6 +570,7 @@ export function queue(s: SimState, a: Action) {
   if (s.travel || s.result) return;
   if (r.sleep) wake(s, 'You got up.');
   if (r.hiding) { r.hiding = false; toast(s, 'You climb out of the dumpster.'); }
+  if (r.idle) r.idle = null;
   if (s.escort) { toast(s, s.escort.lift !== undefined ? 'You head off on your own. The lift is off.' : s.escort.npc === null ? 'You head off elsewhere. The safehouse is gone.' : 'You head off on your own. The couch offer is off.'); s.escort = null; }
   r.queue = [a];
   r.current = null;
@@ -535,7 +578,7 @@ export function queue(s: SimState, a: Action) {
 }
 export function cancel(s: SimState, i: number) {
   const r = s.runner;
-  if (i === 0) { r.current = null; r.path = []; if (r.sleep) wake(s, 'You got up.'); if (r.hiding) { r.hiding = false; toast(s, 'You climb out of the dumpster.'); } }
+  if (i === 0) { r.current = null; r.path = []; if (r.sleep) wake(s, 'You got up.'); if (r.hiding) { r.hiding = false; toast(s, 'You climb out of the dumpster.'); } if (r.idle) r.idle = null; }
   r.queue.splice(i, 1);
 }
 function wake(s: SimState, why: string) {
@@ -569,7 +612,6 @@ export type SpotOption = { at: Pos; spot: SpotKind; verb: SpotVerb; dest?: numbe
 const useKey = (s: SimState, verb: SpotVerb, at: Pos) => { const c = cellOf(at); return `${verb}@${s.d}:${c.x},${c.y}`; };
 /** Minutes until this place lets you do that again (0 = now), or a reason it's shut. */
 export function spotWait(s: SimState, verb: SpotVerb, at: Pos): { wait: number; why?: string } {
-  if (verb === 'drink' && within(hour(s.t), LIMIT.fountainOff)) return { wait: (LIMIT.fountainOff[1] - hour(s.t) + 24) % 24 * 60 - (s.t % 60), why: 'Off at night' };
   // Global cooldowns count too, so the button shows them.
   const global = verb === 'tip' ? s.cooldown.tip : verb === 'leftovers' ? s.cooldown.leftovers : verb === 'soup' ? s.cooldown.soup : 0;
   const until = Math.max(s.used[useKey(s, verb, at)] ?? 0, global);
@@ -613,20 +655,20 @@ export function spotsNear(s: SimState, p: Pos): SpotOption[] {
   const out: SpotOption[] = [];
   const c = g.cellAt(p);
   const at = centre(cellOf(p));
-  if (c === 'F') out.push({ at, spot: 'fountain', verb: 'drink' });
+  if (c === 'F') { out.push({ at, spot: 'fountain', verb: 'drink' }); out.push({ at, spot: 'fountain', verb: 'sit', label: '🪑 Sit on the rim for a while' }); }
   if (c === 'b') { out.push({ at, spot: 'bin', verb: 'search' }); out.push({ at, spot: 'bin', verb: 'hide' }); }
   if (c === 'f') { const h = hopFrom(g, cellOf(p), s.runner.pos); if (h) out.push({ at: h.at, land: h.land, spot: 'fence', verb: 'hop' }); }
   if (c === 'T') out.push({ at, spot: 'phone', verb: 'tip' });
   if (c === 'N') out.push({ at, spot: 'board', verb: 'read' });
   if (c === 'K') out.push({ at, spot: 'clothes', verb: 'swap' });
-  if (c === 'C') out.push({ at: p, spot: 'cafe', verb: 'leftovers' });
+  if (c === 'C') { out.push({ at: p, spot: 'cafe', verb: 'sit', label: '☕ Take a table for a while' }); out.push({ at: p, spot: 'cafe', verb: 'order' }); out.push({ at: p, spot: 'cafe', verb: 'leftovers' }); }
   if (c === 'i') { out.push({ at: p, spot: 'shop', verb: 'tap' }); out.push({ at: p, spot: 'shop', verb: 'browse' }); }
-  if (c === 'c') { out.push({ at: p, spot: 'cafeIn', verb: 'restroom' }); out.push({ at: p, spot: 'cafeIn', verb: 'leftovers' }); }
-  if (c === 'l') { out.push({ at: p, spot: 'laundry', verb: 'dryer' }); out.push({ at: p, spot: 'laundry', verb: 'nap' }); }
-  if (c === 'y') { out.push({ at: p, spot: 'library', verb: 'news' }); out.push({ at: p, spot: 'library', verb: 'nap' }); }
-  if (c === 'z') { out.push({ at: p, spot: 'shelter', verb: 'soup' }); out.push({ at: p, spot: 'shelter', verb: 'bed' }); }
-  if (c === 'B') out.push({ at, spot: 'bench', verb: 'sleep' });
-  if (c === 'P') out.push({ at: p, spot: 'park', verb: 'sleep' });
+  if (c === 'c') { out.push({ at: p, spot: 'cafeIn', verb: 'sit', label: '☕ Sit at the counter for a while' }); out.push({ at: p, spot: 'cafeIn', verb: 'restroom' }); out.push({ at: p, spot: 'cafeIn', verb: 'leftovers' }); }
+  if (c === 'l') { out.push({ at: p, spot: 'laundry', verb: 'sit', label: '🪑 Wait on the bench by the machines' }); out.push({ at: p, spot: 'laundry', verb: 'sink', label: '🚰 Drink at the utility sink' }); out.push({ at: p, spot: 'laundry', verb: 'dryer' }); out.push({ at: p, spot: 'laundry', verb: 'nap' }); }
+  if (c === 'y') { out.push({ at: p, spot: 'library', verb: 'sit', label: '📖 Sit and read for a while' }); out.push({ at: p, spot: 'library', verb: 'news' }); out.push({ at: p, spot: 'library', verb: 'nap' }); }
+  if (c === 'z') { out.push({ at: p, spot: 'shelter', verb: 'sink', label: '🚰 Get a cup of water' }); out.push({ at: p, spot: 'shelter', verb: 'soup' }); out.push({ at: p, spot: 'shelter', verb: 'bed' }); }
+  if (c === 'B') { out.push({ at, spot: 'bench', verb: 'sit', label: '🪑 Sit on the bench for a while' }); out.push({ at, spot: 'bench', verb: 'sleep' }); }
+  if (c === 'P') { out.push({ at: p, spot: 'park', verb: 'relax', label: '🌳 Relax on the grass for a while' }); out.push({ at: p, spot: 'park', verb: 'sleep' }); }
   if (c === 'G') {
     const side = sideOfGate(s.d, p);
     const to = side ? district(s).gates[side] : undefined;
@@ -691,6 +733,7 @@ function doingNow(s: SimState): string {
   if (s.escort) return s.escort.lift !== undefined ? 'walking to a car' : 'walking to a couch';
   if (r.sleep) return r.sleep.quality === 'couch' ? 'asleep indoors' : 'asleep out in the open';
   if (r.hiding) return 'hiding in a dumpster';
+  if (r.idle) return IDLE_DOING[r.idle.spot] ?? 'sitting down';
   if (r.current && a && a.kind !== 'walk') return VERB_LABEL[a.verb].toLowerCase();
   if (s.t < r.oocUntil && r.oocWhat) return r.oocWhat === 'sleeping rough' ? 'just after waking up outside' : `right after ${r.oocWhat}`;
   return a?.kind === 'walk' || r.path.length ? 'walking' : 'standing around';
@@ -893,7 +936,7 @@ function finish(s: SimState, a: Action) {
   if (a.kind === 'spot') {
     const w = spotWait(s, a.verb, a.at);
     if (w.wait > 0) {
-      toast(s, w.why ? '⛲ The fountain is switched off at night (01–05).' : `⏳ Not again yet: try in ${w.wait >= 60 ? `${Math.ceil(w.wait / 60)}h` : `${Math.ceil(w.wait)} min`}.`);
+      toast(s, `⏳ Not again yet: try in ${w.wait >= 60 ? `${Math.ceil(w.wait / 60)}h` : `${Math.ceil(w.wait)} min`}.`);
       return;
     }
     markUsed(s, a.verb, a.at);
@@ -976,8 +1019,10 @@ function finish(s: SimState, a: Action) {
       else if (s.t < s.cooldown.leftovers) toast(s, '☕ "You already had some tonight."');
       else {
         s.cooldown.leftovers = s.t + COOLDOWN.leftovers;
-        if (rand(s) < LEFTOVERS.odds) { r.needs.hunger = Math.min(100, r.needs.hunger + LEFTOVERS.food); toast(s, '🥐 They hand you a bag of pastries.'); }
-        else toast(s, '☕ "Sorry, nothing left today."');
+        const st = staffNear(s, a.spot === 'cafeIn' ? 'barista' : 'server', a.at) ?? staffNear(s, 'barista', a.at);
+        const who = st ? { kind: 'npc' as const, id: st.id } : undefined;
+        if (rand(s) < LEFTOVERS.odds) { r.needs.hunger = Math.min(100, r.needs.hunger + LEFTOVERS.food); toast(s, '🥐 They hand you a bag of pastries.', st?.pos, who, 'Take these, they\'d only go in the bin.'); }
+        else toast(s, '☕ "Sorry, nothing left today."', st?.pos, who, 'Sorry, nothing left today.');
       }
     }
     if (a.verb === 'browse') {
@@ -1006,9 +1051,16 @@ function finish(s: SimState, a: Action) {
       else { s.cooldown.soup = s.t + ROOMS.shelter.soupEvery; r.needs.hunger = Math.min(100, r.needs.hunger + ROOMS.shelter.food); toast(s, '🍲 A hot bowl of soup.'); }
     }
     if (a.verb === 'tap') {
+      // Open all night (playtest feedback: water was too punishing): a night clerk minds the corner shop.
       const h = hour(s.t);
-      if (h < SHOP_HOURS.from || h >= SHOP_HOURS.to) toast(s, '🏪 The shop is closed. The tap is off.');
-      else { r.needs.thirst = 100; toast(s, '🚰 The shopkeeper lets you use the tap in the back.'); }
+      r.needs.thirst = 100;
+      toast(s, h < SHOP_HOURS.from || h >= SHOP_HOURS.to ? '🚰 The night clerk nods you through to the tap in the back.' : '🚰 The shopkeeper lets you use the tap in the back.');
+    }
+    if (a.verb === 'sink') { r.needs.thirst = 100; toast(s, a.spot === 'shelter' ? '🚰 A volunteer hands you a cup of water. Then another.' : '🚰 You drink from the utility sink. Nobody looks up from their laundry.'); }
+    if (a.verb === 'order') {
+      const sv = staffNear(s, 'server', a.at);
+      if (!sv) toast(s, '☕ No server out here right now. The café is closed.');
+      else { r.needs.thirst = Math.min(100, r.needs.thirst + 50); if (r.idle?.spot === 'cafe') r.idle.since = s.t; toast(s, '☕ The server brings you a glass of tap water.', sv.pos, { kind: 'npc', id: sv.id }, pick(s, ['Here you go!', 'Tap water, on the house.', 'Anything else?'])); }
     }
     if (a.verb === 'go') {
       if (a.spot === 'subway') { if (!s.perks.includes('transit')) witnessOOC(s, 30, 'jumping the subway barrier'); depart(s, 'subway', a.dest!); }
@@ -1114,9 +1166,50 @@ export function parkedCar(s: SimState, from: Pos): Pos {
   return near[0] ?? g.nearestWalkable(from);
 }
 
+const IDLE_DOING: Partial<Record<SpotKind, string>> = { cafe: 'sitting at a café table', cafeIn: 'sitting in a café', bench: 'sitting on a bench', fountain: 'sitting by a fountain', park: 'relaxing in the park', shop: 'browsing in a shop', library: 'reading in the library', laundry: 'waiting in a laundromat' };
+/** Café staff of this job at work within reach of a spot (their post is next to it). */
+function staffNear(s: SimState, job: 'barista' | 'server', at: Pos) {
+  return s.npcs.find((n) => n.staff?.job === job && within(hour(s.t), CAFE_HOURS) && dist(n.staff.post, at) < 16 && dist(n.pos, n.staff.post) < 10);
+}
+function startIdle(s: SimState, a: Extract<Action, { kind: 'spot' }>) {
+  const r = s.runner, h = hour(s.t);
+  if (a.spot === 'library' && !within(h, ROOMS.library.open)) { toast(s, '📚 The library is closed.'); return; }
+  if (a.spot === 'cafeIn' && !within(h, CAFE_HOURS)) { toast(s, '☕ The café is closed.'); return; }
+  if (a.verb === 'browse') {
+    // The shopkeeper may know your face from the alerts; otherwise you're just a customer.
+    r.oocUntil = Math.min(r.oocUntil, s.t);
+    if (s.wanted && rand(s) < LIMIT.browseRecognise * s.wanted) {
+      sendNearest(s, r.pos, 'a shopkeeper who saw the alerts', 60);
+      note(s, 'called', 'A shopkeeper recognised you');
+      burnOutfit(s, 'described by a shopkeeper');
+      toast(s, '📞 🛒 The shopkeeper squints at you, then at their phone. They called it in!');
+      return;
+    }
+  }
+  r.idle = { verb: a.verb, spot: a.spot, at: { ...a.at }, since: s.t };
+  toast(s, {
+    sit: { cafe: '☕ You take a table. Just another customer.', cafeIn: '☕ You sit at the counter with the regulars.', bench: '🪑 You sit down on the bench and watch the street.', fountain: '🪑 You sit on the fountain rim.', library: '📖 You find a quiet chair and a book.', laundry: '🪑 You wait by the machines like everyone else.' }[a.spot as string] ?? '🪑 You sit down for a while.',
+    relax: '🌳 You stretch out on the grass like everyone else.',
+    browse: '🛒 You browse the shelves like any customer.',
+  }[a.verb as 'sit' | 'relax' | 'browse']);
+}
+/** Sitting, relaxing or browsing: a little rest, nothing odd after a few minutes; a chase or closing time gets you up. */
+function runIdle(s: SimState) {
+  const r = s.runner, i = r.idle!;
+  if (inChase(s)) { r.idle = null; toast(s, '🏃 You jump up!'); return; }
+  if (s.t - i.since >= IDLE.calm) r.oocUntil = Math.min(r.oocUntil, s.t);
+  const h = hour(s.t);
+  if (i.spot === 'library' && !within(h, ROOMS.library.open)) { r.idle = null; toast(s, '📚 "We\'re closing, sorry."'); return; }
+  if (i.spot === 'cafeIn' && !within(h, CAFE_HOURS)) { r.idle = null; const b = staffNear(s, 'barista', i.at); toast(s, '☕ The barista flips the sign: closed.', b?.pos, b && { kind: 'npc', id: b.id }, "We're closing, sorry!"); return; }
+  if (i.spot === 'cafe' && s.t - i.since >= IDLE.tableMax) {
+    const sv = staffNear(s, 'server', i.at);
+    if (sv) { r.idle = null; toast(s, '☕ The server needs the table back.', sv.pos, { kind: 'npc', id: sv.id }, "Sorry, we need this table."); }
+  }
+}
 function runRunner(s: SimState, dt: number) {
   const r = s.runner, g = grid(s);
   if (r.sleep) return;
+  if (r.idle && !r.queue.length) { runIdle(s); return; }
   if (s.escort && !r.current) {
     const e = s.escort;
     const cab = s.t - e.since >= ESCORT_MAX;
@@ -1192,6 +1285,7 @@ function runRunner(s: SimState, dt: number) {
     toast(s, a.verb === 'bed' ? '🛏️ A bed in the shelter. Out of sight till morning.' : '💤 You doze off indoors. Nobody outside can see you.');
     return;
   }
+  if (a.kind === 'spot' && IDLE_VERBS.has(a.verb)) { r.queue.shift(); startIdle(s, a); return; }
   if (a.kind === 'spot' && a.verb === 'sleep') {
     r.sleep = { quality: 'rough' };
     witnessOOC(s, 30, 'sleeping rough');
@@ -1206,9 +1300,10 @@ function runNeeds(s: SimState, dt: number) {
   const r = s.runner;
   // Asleep you burn less; on a host's couch they keep you fed and watered.
   const fed = s.t < s.fedUntil;
-  const slow = fed || (r.sleep?.quality === 'couch' && r.sleep.since !== undefined) ? 0 : r.sleep ? 0.5 : 1;
+  const slow = fed || (r.sleep?.quality === 'couch' && r.sleep.since !== undefined) ? 0 : r.sleep ? 0.5 : r.idle ? IDLE.drain : 1;
   r.needs.thirst -= (100 / DRAIN.thirst) * dt * slow;
   r.needs.hunger -= (100 / DRAIN.hunger) * dt * slow;
+  if (r.idle) r.needs.energy = Math.min(100, r.needs.energy + (IDLE.gain + 100 / DRAIN.energy * 60) * (dt / 60));
   if (r.sleep) {
     r.needs.energy = Math.min(100, r.needs.energy + (r.sleep.quality === 'couch' ? SLEEP_GAIN.couch : SLEEP_GAIN.rough) * (dt / 60));
     // A couch night lasts till morning; elsewhere you get up once rested.

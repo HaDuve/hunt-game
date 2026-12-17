@@ -5,7 +5,7 @@ import { CITY, ROADS, kindOf, KINDS } from './city';
 import { Appearance, HAIR_LEN, HAIR_NAME, Meta, PERKS, PerkKey, RANKS, Reward, RunSetup, Settled, TRAITS, Trait, claim, parseMeta, planRun, offerTitle, rewardInfo, settle } from './meta';
 import { Cell, Pos, SCALE, centre, dist, roomAt } from './world';
 import {
-  CLUES, LETHAL, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, EXIT_AT, TRAVEL_MIN, VERB_LABEL,
+  CLUES, SLEEP_FF, IDLE_FF, LETHAL, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, EXIT_AT, TRAVEL_MIN, VERB_LABEL,
   Action, Need, NpcVerb, SimState, SpotOption,
   dayOf, handSize, JOKER_INFO, Joker, PING, TIERS,  nightK, torchOn, pickJoker, useJoker, cancel, clock, cluesIn, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, queue, spotsNear, tick,
   inChase, outfitKnown,
@@ -19,7 +19,7 @@ const VERB_ICON: Record<string, string> = {
   chat: '💬', food: '🍔', water: '💧', couch: '🛋️', copy: '🪞', lift: '🚗',
   drink: '⛲', search: '🗑️', sleep: '💤', pickup: '💾', leave: '🚪', go: '🧭', walk: '👣',
   hop: '🤸', hide: '🫣', tip: '☎️', read: '📌', swap: '👕', leftovers: '🥐', tap: '🚰',
-  browse: '🛒', restroom: '🚻', dryer: '🧺', nap: '💤', news: '📰', soup: '🍲', bed: '🛏️',
+  browse: '🛒', restroom: '🚻', dryer: '🧺', nap: '💤', news: '📰', soup: '🍲', bed: '🛏️', sink: '🚰', order: '☕', sit: '🪑', relax: '🌳',
 };
 const SPOT_TITLE: Record<string, string> = {
   fountain: '⛲ Fountain', bin: '🗑️ Dumpster', bench: '🪑 Bench', park: '🌳 Park', clue: '💾 Dead drop', exit: '🚪 Backdoor', gate: '🛣️ Road out', subway: '🚇 Subway', van: '🚚 Delivery van',
@@ -539,7 +539,7 @@ function npcMenu(id: number) {
     const pat = s.talk?.npc === id ? s.talk.patience : 0;
     return {
       at: () => s.npcs[id].pos,
-      title: `${MOOD_ICON[m]} ${LOOK[n.role][1]}`,
+      title: `${MOOD_ICON[m]} ${n.staff ? (n.staff.job === 'barista' ? '☕ Barista' : '☕ Server') : LOOK[n.role][1]}`,
       sub: `${TIERS[t].name}${n.affinity ? ` · ${'♥'.repeat(Math.min(3, n.affinity))}` : ''}${t > 0 && pat < 50 ? ` · patience ${'●'.repeat(pat)}` : ''} · ${m}`,
       items,
     };
@@ -604,7 +604,8 @@ board.addEventListener('click', (e) => {
 /** Why an option makes no sense right now (full already, asleep, hiding), or null. */
 function uselessNow(verb: string): string | null {
   const r = s.runner;
-  if (['drink', 'tap', 'restroom'].includes(verb) && r.needs.thirst >= 99) return 'Not thirsty';
+  if (['drink', 'tap', 'restroom', 'sink', 'order'].includes(verb) && r.needs.thirst >= 99) return 'Not thirsty';
+  if (['sit', 'relax', 'browse'].includes(verb) && r.idle) return 'Already resting';
   if (['search', 'leftovers', 'soup'].includes(verb) && r.needs.hunger >= 99) return 'Not hungry';
   if (['sleep', 'nap', 'bed'].includes(verb) && r.sleep) return 'Asleep';
   if (verb === 'hide' && r.hiding) return 'Hiding';
@@ -1306,7 +1307,7 @@ function loop(now: number) {
   if (started && !s.result && !cine) {
     // Overlays from the dock (map, log, jokers) pause the game while open; a trip on the map keeps playing.
     const overlay = !s.travel && (mapOpen || logOpen || jOpen);
-    const mult = overlay ? 0 : s.runner.sleep ? 14 : [0, 1, 2, 4][speed];
+    const mult = overlay ? 0 : s.runner.sleep ? SLEEP_FF : s.runner.idle && !s.runner.queue.length ? Math.max(IDLE_FF, [0, 1, 2, 4][speed]) : [0, 1, 2, 4][speed];
     // A trip always plays out over ~3 seconds on the city map.
     let minutes = (s.travel ? ((s.travel.arrive - s.travel.depart) / 3) * (dtMs / 1000) : (dtMs / 1000) * MIN_PER_SEC * mult) * timeScale;
     while (minutes > 0 && !s.result) {

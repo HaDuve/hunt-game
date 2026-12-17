@@ -8,7 +8,8 @@ const CW = BLOCKS_X * 4 + 1, CH = BLOCKS_Y * 4 + 1;
 
 const T: Record<string, string[][]> = {
   homes: [['HH#', '#.H', 'HH#'], ['H#H', 'H.H', '#b#'], ['#HH', 'H.#', '#HH']],
-  cafe: [['CC#', 'C.b', '#CC'], ['#C#', 'CCC', 'b.#']],
+  // A café with its terrace (playtest feedback): the room (c) with its door onto the umbrella tables (C).
+  cafe: [['bc#', 'CdC', 'C.C'], ['C.C', 'CdC', '#cb']],
   office: [['OOO', '#.#', 'OOO'], ['O#O', 'O.O', 'O#O']],
   park: [['PPP', 'PBP', 'PPP'], ['PBP', 'PPP', 'PPP'], ['PPP', 'PPP', 'BPP']],
   fountainPark: [['PPP', 'PFP', 'PBP']],
