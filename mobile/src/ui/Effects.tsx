@@ -17,7 +17,8 @@ export function Effects({ h }: { h: number }) {
   return (
     <View pointerEvents="none" style={fill}>
       {e.starving && !e.ending ? <Animated.View style={[fill, grad('radial-gradient(110% 80% at 50% 50%, transparent 50%, rgba(10,0,0,.6))'), pulseAlt(1700)]} /> : null}
-      {e.chased ? <Animated.View style={[fill, { boxShadow: 'inset 0 0 90px 10px rgba(255,30,40,.4)' }, pulseAlt(430)]} /> : null}
+      {/* A gradient, not a 90 px inset shadow: the shadow re-rendered full screen every pulse frame on iOS (playtest: fps drop in a chase). */}
+      {e.chased ? <Animated.View style={[fill, grad('radial-gradient(130% 95% at 50% 50%, transparent 55%, rgba(255,30,40,.42))'), pulseAlt(430)]} /> : null}
       {e.fx ? <Fx key={e.fx.id} kind={e.fx.kind} /> : null}
       <View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: h * bars, backgroundColor: '#000', transitionProperty: 'height', transitionDuration: e.deploying ? 250 : 600 } as never} />
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: h * bars, backgroundColor: '#000', transitionProperty: 'height', transitionDuration: e.deploying ? 250 : 600 } as never} />

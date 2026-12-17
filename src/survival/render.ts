@@ -223,12 +223,20 @@ let frameDt = 16;
 
 /** Building sprites (frame rate on phones): keyed per cell and look, dropped whenever the zoom or resolution changes. */
 const bcache = new Map<string, { L: Layer; ox: number; oy: number; w: number; h: number }>();
-let bcacheKey = '', lastTw = 0, twStable = false;
+let bcacheKey = '', bcacheTw = 0, lastTw = 0, twStable = false;
 /** Stamps a cell's static drawing from its cached sprite. `up` is how far (px) the drawing reaches above the cell. */
 function cachedSprite(ctx: CanvasRenderingContext2D, v: View, key: string, x: number, y: number, up: number, paint: (c: CanvasRenderingContext2D, v: View) => void) {
   const dpr = ctx.getTransform().a || 1;
   const gk = `${v.tw.toFixed(3)}|${dpr}`;
-  if (gk !== bcacheKey) { bcache.clear(); bcacheKey = gk; }
+  if (gk !== bcacheKey && !twStable) {
+    // Zooming: stretch the sprite cut at the last settled zoom (or draw live if there is none) instead of re-cutting every frame.
+    const old = bcacheKey.endsWith(`|${dpr}`) ? bcache.get(key) : undefined;
+    if (!old) { paint(ctx, v); return; }
+    const k = v.tw / bcacheTw, O = toScreen(v, x, y);
+    ctx.drawImage(old.L as unknown as CanvasImageSource, O.x + old.ox * k, O.y + old.oy * k, old.w * k, old.h * k);
+    return;
+  }
+  if (gk !== bcacheKey) { bcache.clear(); bcacheKey = gk; bcacheTw = v.tw; }
   let e = bcache.get(key);
   if (!e) {
     if (bcache.size > 1200) bcache.clear();
@@ -339,15 +347,15 @@ function cellSprites(ctx: CanvasRenderingContext2D, v: View, d: District, x: num
           ctx.lineWidth = 1;
           ctx.beginPath(); ctx.moveTo(N.x, N.y); ctx.lineTo(E.x, E.y); ctx.lineTo(S.x, S.y); ctx.lineTo(W.x, W.y); ctx.closePath(); ctx.stroke();
         };
-        if (!cutDown && twStable) cachedSprite(ctx, v, `${d.id}|${d.kind}:${x}:${y}|${+hideLeft}${+hideRight}|${+night}${+blackoutNow}`, x, y, h + sh * 0.9, paint);
+        if (!cutDown) cachedSprite(ctx, v, `${d.id}|${d.kind}:${x}:${y}|${+hideLeft}${+hideRight}|${+night}${+blackoutNow}`, x, y, h + sh * 0.9, paint);
         else paint(ctx, v);
       },
     });
     return;
   }
-  // Street furniture never changes: drawn once into a sprite (frame rate on phones), directly while zooming.
+  // Street furniture never changes: drawn once into a sprite (frame rate on phones), stretched while zooming.
   const still = (k: string, paint: (c: CanvasRenderingContext2D, w: View) => void) =>
-    twStable ? cachedSprite(ctx, v, `${d.id}|${d.kind}:${x}:${y}|${k}`, x, y, sh * 3.4, paint) : paint(ctx, v);
+    cachedSprite(ctx, v, `${d.id}|${d.kind}:${x}:${y}|${k}`, x, y, sh * 3.4, paint);
   const P = (u: number, w: number) => toScreen(v, x + u, y + w);
   if (t === 'P' && hash(x, y, 1) < 0.85) {
     const n = 1 + Math.floor(hash(x, y, 2) * 2);
@@ -1049,10 +1057,19 @@ export type Layer = { width: number; height: number; getContext(kind: '2d'): Can
 let makeLayer: () => Layer = () => document.createElement('canvas');
 /** Swap how offscreen layers are made (the React Native port draws them with Skia). */
 export function setLayerFactory(f: () => Layer) { makeLayer = f; gcache = null; bcache.clear(); }
-let gcache: { c: Layer; key: string; cam: Pos; cy: number } | null = null;
+let gcache: { c: Layer; key: string; base: string; tw: number; w: number; cam: Pos; cy: number } | null = null;
 function drawGround(ctx: CanvasRenderingContext2D, v: View, d: District) {
   const dpr = ctx.getTransform().a || 1;
-  const key = `${d.id}|${d.key}|${Object.keys(d.gates).join("")}|${v.tw.toFixed(2)}|${v.w}|${v.h}|${dpr}`;
+  const base = `${d.id}|${d.key}|${Object.keys(d.gates).join("")}|${v.w}|${v.h}|${dpr}`;
+  const key = `${base}|${v.tw.toFixed(2)}`;
+  // While the zoom is moving (the chase zoom when you're spotted, a cutscene), stretch the cached ground instead of
+  // redrawing the whole district into a new layer every frame (playtest feedback: a call that started a chase dropped
+  // the frame rate). It is redrawn sharp once the zoom settles, or if the stretched layer no longer covers the screen.
+  if (gcache && gcache.base === base && gcache.key !== key && !twStable) {
+    const k = v.tw / gcache.tw, S = toScreen(v, gcache.cam.x, gcache.cam.y);
+    const x0 = S.x - k * (gcache.w / 2 + GM), y0 = S.y - k * (gcache.cy + GM), W = k * (v.w + 2 * GM), H = k * (v.h + 2 * GM);
+    if (x0 <= 0 && y0 <= 0 && x0 + W >= v.w && y0 + H >= v.h) { ctx.drawImage(gcache.c as unknown as CanvasImageSource, x0, y0, W, H); return; }
+  }
   const S = gcache ? toScreen(v, gcache.cam.x, gcache.cam.y) : null;
   const dx = S ? S.x - v.w / 2 : 0, dy = S && gcache ? S.y - gcache.cy : 0;
   if (!gcache || gcache.key !== key || Math.abs(dx) > GM - 8 || Math.abs(dy) > GM - 8) {
@@ -1069,7 +1086,7 @@ function drawGround(ctx: CanvasRenderingContext2D, v: View, d: District) {
         if (p.x < -vc.tw || p.x > vc.w + vc.tw || p.y < -vc.tw || p.y > vc.h + vc.tw) continue;
         ground(gx, vc, d, x, y, g.rows[y][x] as Cell);
       }
-    gcache = { c, key, cam: { ...v.cam }, cy: v.cy };
+    gcache = { c, key, base, tw: v.tw, w: v.w, cam: { ...v.cam }, cy: v.cy };
   }
   const S2 = toScreen(v, gcache.cam.x, gcache.cam.y);
   ctx.drawImage(gcache.c as unknown as CanvasImageSource, S2.x - v.w / 2 - GM, S2.y - gcache.cy - GM, v.w + 2 * GM, v.h + 2 * GM);
