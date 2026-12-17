@@ -4,6 +4,7 @@
 import { CITY, District, GATE_CELL } from './city';
 import { Cell, INDOOR, OPAQUE, Pos, SCALE, roomAt } from './world';
 import { Appearance } from './meta';
+import type { Ball, Bld, RecBox, Renderer3D, Scene3D, Sign } from './render3d';
 import { CLUES, DURATION, MOOD_ICON, PING, blackout, revealing, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, npcInBed, runnerHidden, CALL, nightK as nightOf, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase } from './sim';
 
 /** Camera: `cam` (cell units) is drawn at screen (w/2, cy). `top`/`bottom` are the HUD-free band of the screen. */
@@ -108,9 +109,12 @@ function diamond(v: View, x: number, y: number, inset = 0) {
 }
 const lift = (p: { x: number; y: number }, h: number) => ({ x: p.x, y: p.y - h });
 
+/** While set, `box` also records what it draws (in cell units and stories) for the 3D renderer. */
+let REC: RecBox[] | null = null;
 /** A box on part of a cell: [x0,x1]×[y0,y1] in cell units, `h` pixels tall. */
 function box(ctx: CanvasRenderingContext2D, v: View, x0: number, y0: number, x1: number, y1: number, h: number, top: string, left: string, right: string, opts: { hideLeft?: boolean; hideRight?: boolean; base?: number } = {}) {
   const b = opts.base ?? 0;
+  if (REC) REC.push({ x0, y0, x1, y1, b: b / (v.tw * 0.2), h: h / (v.tw * 0.2), top, left });
   const N = lift(toScreen(v, x0, y0), b), E = lift(toScreen(v, x1, y0), b), S = lift(toScreen(v, x1, y1), b), W = lift(toScreen(v, x0, y1), b);
   if (!opts.hideLeft) poly(ctx, [W, S, lift(S, h), lift(W, h)], left);
   if (!opts.hideRight) poly(ctx, [S, E, lift(E, h), lift(S, h)], right);
@@ -265,6 +269,43 @@ function cachedSprite(ctx: CanvasRenderingContext2D, v: View, key: string, x: nu
   const O = toScreen(v, x, y);
   ctx.drawImage(e.L as unknown as CanvasImageSource, O.x + e.ox, O.y + e.oy, e.w, e.h);
 }
+/** Walls down, as a height factor for one building cell (1 = full, 0 = flat), eased over time. */
+function wallFactor(v: View, d: District, x: number, y: number, shop: boolean, st: number) {
+  const sh = v.tw * 0.2;
+  const full = st * sh;
+  const bx = Math.floor(x / 4) * 4, by = Math.floor(y / 4) * 4;
+  const blocks = (shop && foci.some((f) => {
+    const fx = Math.floor(f.x), fy = Math.floor(f.y);
+    return fx > bx && fx < bx + 4 && fy > by && fy < by + 4 && isShop(d, fx, fy);
+  })) || foci.some((f, i) => {
+    if (x + y + 1 <= f.x + f.y) return false; // it's behind the point
+    const P = toScreen(v, f.x, f.y);
+    // Around you, clear a little more: the whole patch of street in front of you stays readable.
+    if (i < heroFoci) { const C = toScreen(v, x + 0.5, y + 0.5); if (Math.hypot(C.x - P.x, (C.y - P.y) * 1.6) < v.tw * 1.25) return true; }
+    if (P.x < toScreen(v, x, y + 1).x - 6 || P.x > toScreen(v, x + 1, y).x + 6) return false;
+    return P.y > toScreen(v, x, y).y - full && P.y - v.tw * 0.55 < toScreen(v, x + 1, y + 1).y;
+  });
+  // Houses below you on screen sink too, fading out with distance, so the street ahead of you stays open.
+  let soft = 1;
+  for (let i = 0; i < Math.min(heroFoci, foci.length) && !shop; i++) {
+    const f = foci[i];
+    if (x + y + 1 <= f.x + f.y) continue;
+    const P = toScreen(v, f.x, f.y), C = toScreen(v, x + 0.5, y + 0.5);
+    const dy = C.y - P.y;
+    if (dy > 0) {
+      const e = Math.hypot((C.x - P.x) / (v.tw * 2.4), dy / (v.tw * 2.3));
+      soft = Math.min(soft, e < 0.7 ? 0 : e < 1.2 ? (e - 0.7) / 0.5 : 1);
+    }
+  }
+  const k = `${d.kind}:${x}:${y}`;
+  const f0 = wallF.get(k) ?? 1;
+  const f1 = f0 + ((blocks ? 0 : soft) - f0) * Math.min(1, frameDt / 160);
+  if (Math.abs(f1 - 1) < 0.01) wallF.delete(k); else wallF.set(k, f1);
+  // 3D: the same factor as a number-keyed height ratio, so the GPU texture is updated without building strings per cell.
+  if (R3) { const nk = d.kind * 4096 + y * 64 + x; if (Math.abs(f1 - 1) < 0.01) wallN.delete(nk); else wallN.set(nk, shop ? (f1 < 0.5 ? 0 : Math.max(0.2 / st, f1)) : Math.max(0.35 / st, f1)); }
+  return f1;
+}
+
 function cellSprites(ctx: CanvasRenderingContext2D, v: View, d: District, x: number, y: number, t: Cell, night: boolean, now: number, out: Sprite[]) {
   const th0 = THEMES[d.kind];
   const depth = x + y + 1;
@@ -278,34 +319,7 @@ function cellSprites(ctx: CanvasRenderingContext2D, v: View, d: District, x: num
         // Walls down: a building that hides you (or what you tapped, or a hunter after you) sinks to a stub.
         // A shop's roof lifts off while you (or what you tapped) are inside.
         const full = st * sh;
-        const bx = Math.floor(x / 4) * 4, by = Math.floor(y / 4) * 4;
-        const blocks = (shop && foci.some((f) => {
-          const fx = Math.floor(f.x), fy = Math.floor(f.y);
-          return fx > bx && fx < bx + 4 && fy > by && fy < by + 4 && isShop(d, fx, fy);
-        })) || foci.some((f, i) => {
-          if (x + y + 1 <= f.x + f.y) return false; // it's behind the point
-          const P = toScreen(v, f.x, f.y);
-          // Around you, clear a little more: the whole patch of street in front of you stays readable.
-          if (i < heroFoci) { const C = toScreen(v, x + 0.5, y + 0.5); if (Math.hypot(C.x - P.x, (C.y - P.y) * 1.6) < v.tw * 1.25) return true; }
-          if (P.x < toScreen(v, x, y + 1).x - 6 || P.x > toScreen(v, x + 1, y).x + 6) return false;
-          return P.y > toScreen(v, x, y).y - full && P.y - v.tw * 0.55 < toScreen(v, x + 1, y + 1).y;
-        });
-        // Houses below you on screen sink too, fading out with distance, so the street ahead of you stays open.
-        let soft = 1;
-        for (let i = 0; i < Math.min(heroFoci, foci.length) && !shop; i++) {
-          const f = foci[i];
-          if (x + y + 1 <= f.x + f.y) continue;
-          const P = toScreen(v, f.x, f.y), C = toScreen(v, x + 0.5, y + 0.5);
-          const dy = C.y - P.y;
-          if (dy > 0) {
-            const e = Math.hypot((C.x - P.x) / (v.tw * 2.4), dy / (v.tw * 2.3));
-            soft = Math.min(soft, e < 0.7 ? 0 : e < 1.2 ? (e - 0.7) / 0.5 : 1);
-          }
-        }
-        const k = `${d.kind}:${x}:${y}`;
-        const f0 = wallF.get(k) ?? 1;
-        const f1 = f0 + ((blocks ? 0 : soft) - f0) * Math.min(1, frameDt / 160);
-        if (Math.abs(f1 - 1) < 0.01) wallF.delete(k); else wallF.set(k, f1);
+        const f1 = wallFactor(v, d, x, y, shop, st);
         const eff = (xx: number, yy: number) => storiesAt(d, xx, yy) * sh * (wallF.get(`${d.kind}:${xx}:${yy}`) ?? 1);
         if (shop && f1 < 0.5) {
           // Roof off: you see the shop floor, its shelves and the counter.
@@ -1302,8 +1316,10 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   // Hiding in a dumpster (decision 104): only a slit of view from under the lid; the rest is a grey, still map.
   const lid = s.runner.hiding && !s.travel ? lidView(s, now) : s.runner.sleep && !s.travel ? sleepView(s, now) : null;
   const inLid = (p: Pos) => !lid || lid.has(p);
-  ctx.fillStyle = '#1b1f27';
-  ctx.fillRect(0, 0, v.w, v.h);
+  const use3 = !!R3;
+  if (use3) ctx.clearRect(0, 0, v.w, v.h);
+  else { ctx.fillStyle = '#1b1f27'; ctx.fillRect(0, 0, v.w, v.h); }
+  const people: Fig[] = [];
   const vis = g.fov(s.runner.pos);
   const seen = (p: Pos) => vis.has(g.key({ x: Math.round(p.x), y: Math.round(p.y) }));
   frameDt = dtMs;
@@ -1321,18 +1337,21 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     return p.x > -v.tw && p.x < v.w + v.tw && p.y > -v.tw * 0.5 && p.y < v.h + v.tw * 3;
   };
   const sprites: Sprite[] = [];
-  drawGround(ctx, v, d);
+  if (!use3) drawGround(ctx, v, d);
   for (let k = 0; k < g.CW + g.CH - 1; k++)
     for (let x = Math.max(0, k - g.CH + 1); x <= Math.min(g.CW - 1, k); x++) {
       const y = k - x;
       if (!inView(x, y)) continue;
       const t = g.rows[y][x] as Cell;
       if (lid && LID_HIDES.has(t) && !lid.has({ x: (x + 0.5) * SCALE, y: (y + 0.5) * SCALE })) continue;
-      cellSprites(ctx, v, d, x, y, t, night, now, sprites);
+      if (!use3) cellSprites(ctx, v, d, x, y, t, night, now, sprites);
+      // 3D: the geometry is already on the GPU; only the walls-down factors and the gate signs are worked out here.
+      else if (t === '#' || isShop(d, x, y)) wallFactor(v, d, x, y, t !== '#', storiesAt(d, x, y));
+      else if (t === 'G') sprites.push({ depth: x + y + 1, draw: () => gateSign(ctx, v, d, x, y) });
     }
   // Lamps, lit doorways and phone booths throw pools of light on the ground (the same sources the rules use, decision 99).
   const lights = nightK > 0 && !blackoutNow ? districtLight(s.d).sources : [];
-  if (lights.length) {
+  if (lights.length && !use3) {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     for (const l of lights) {
@@ -1398,7 +1417,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   }
   // Fog: darken ground cells you can't see into. One path per shade (frame rate on phones: 4 fills, not hundreds).
   const fog: { x: number; y: number }[][][] = [[], [], [], []];
-  for (let y = 0; y < g.CH; y++)
+  if (use3) fog3(s, g, vis);
+  for (let y = 0; !use3 && y < g.CH; y++)
     for (let x = 0; x < g.CW; x++) {
       if (!inView(x, y) || g.rows[y][x] === '#' || g.rows[y][x] === 'f') continue;
       let n = 0;
@@ -1463,9 +1483,10 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       depth: cc.x + cc.y,
       draw: () => {
         const p = toScreen(v, cc.x, cc.y);
-        figure(ctx, v, p, n.role, a, hash(n.id, s.d, 1), { app: n.app, alpha: fa });
+        if (use3) people.push({ x: cc.x, y: cc.y, look: n.role, a, seed: hash(n.id, s.d, 1), o: { app: n.app, alpha: fa } });
+        else figure(ctx, v, p, n.role, a, hash(n.id, s.d, 1), { app: n.app, alpha: fa });
         if (fa > 0.5) drawnNpcs.push({ id: n.id, x: p.x, y: p.y });
-        overlays.push(() => figure(ctx, v, p, n.role, a, hash(n.id, s.d, 1), { alpha: 0.3 * fa, app: n.app }));
+        if (!use3) overlays.push(() => figure(ctx, v, p, n.role, a, hash(n.id, s.d, 1), { alpha: 0.3 * fa, app: n.app }));
         const faded = (f: () => void) => overlays.push(() => { ctx.save(); ctx.globalAlpha = fa; f(); ctx.restore(); });
         if (n.contact) faded(() => plate(ctx, p.x, p.y - 36 * scale, `⭐ ${n.name}`, scale, '#1f7a4d'));
         if (Math.hypot(n.pos.x - r.pos.x, n.pos.y - r.pos.y) < 30 && moodKnown(s.d, n.id, now)) faded(() => badge(ctx, p.x + 8 * scale, p.y - 31 * scale, MOOD_ICON[mood(s, n)], 6 * scale, 'rgba(255,255,255,0.92)'));
@@ -1508,8 +1529,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       depth: cc.x + cc.y,
       draw: () => {
         const p = toScreen(v, cc.x, cc.y);
-        figure(ctx, v, p, 'hunter', a, hash(h.id, 9, 2), { app: h.app, nemesis: !!h.nemesis, alpha: hfa });
-        overlays.push(() => figure(ctx, v, p, 'hunter', a, hash(h.id, 9, 2), { alpha: 0.4 * hfa, app: h.app, nemesis: !!h.nemesis }));
+        if (use3) people.push({ x: cc.x, y: cc.y, look: 'hunter', a, seed: hash(h.id, 9, 2), o: { app: h.app, nemesis: !!h.nemesis, alpha: hfa } });
+        else figure(ctx, v, p, 'hunter', a, hash(h.id, 9, 2), { app: h.app, nemesis: !!h.nemesis, alpha: hfa });
+        if (!use3) overlays.push(() => figure(ctx, v, p, 'hunter', a, hash(h.id, 9, 2), { alpha: 0.4 * hfa, app: h.app, nemesis: !!h.nemesis }));
         const faded = (f: () => void) => overlays.push(() => { ctx.save(); ctx.globalAlpha = hfa; f(); ctx.restore(); });
         if (h.nemesis) faded(() => plate(ctx, p.x, p.y - 40 * scale, `☠ ${h.name}`, scale, '#a3141c'));
         // Vision cone hint when alert.
@@ -1536,12 +1558,13 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
           const pulse = 1 + Math.sin(now / 350) * 0.06;
           ctx.fillStyle = `rgba(${col},0.22)`; ctx.strokeStyle = `rgba(${col},0.95)`; ctx.lineWidth = 2;
           ctx.beginPath(); ctx.ellipse(p.x, p.y, 11 * scale * pulse, 5.5 * scale * pulse, 0, 0, 7); ctx.fill(); ctx.stroke();
-          figure(ctx, v, p, r.look, a, 0.31, { lying: !!r.sleep, big: true });
+          if (use3 && !s.stay) people.push({ x: cc.x, y: cc.y, look: r.look, a, seed: 0.31, o: { lying: !!r.sleep, big: true } });
+          else if (!use3) figure(ctx, v, p, r.look, a, 0.31, { lying: !!r.sleep, big: true });
         }
         const susp = Math.max(0, ...huntersHere(s).map((h) => h.suspicion));
         overlays.push(() => {
           // X-ray outline so you never lose yourself behind buildings.
-          if (!hidden) figure(ctx, v, p, r.look, a, 0.31, { lying: !!r.sleep, alpha: 0.45, big: true });
+          if (!hidden && !use3) figure(ctx, v, p, r.look, a, 0.31, { lying: !!r.sleep, alpha: 0.45, big: true });
           if (!s.stay) plumbob(ctx, p.x, p.y - (r.sleep ? 20 : 33) * scale, 7 * scale, susp >= 100 ? '#ff3b3b' : susp >= 50 ? '#ffb02e' : '#3ddc84', now);
           if (r.sleep && !s.stay) {
             ctx.font = `700 ${Math.round(11 * scale)}px system-ui`; ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
@@ -1562,8 +1585,15 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
 
   // Night: darkness everywhere except under the lights and in flashlight beams (decisions 99, 100).
   const beams = nightK > 0 ? huntersHere(s).filter((h) => torchOn(s, h) && (seen(h.pos) || Math.hypot(h.pos.x - r.pos.x, h.pos.y - r.pos.y) < 70)).map((h) => ({ h, fan: beamFan(s, h) })) : [];
-  if (nightK > 0) nightShade(ctx, v, s, nightK, lights, [...beams.map((b) => fanToScreen(v, b.fan)), ...(lid ? [lid.fan(v)] : [])]);
-  else if (blackoutNow) { ctx.fillStyle = 'rgba(4,6,18,0.45)'; ctx.fillRect(0, 0, v.w, v.h); }
+  if (use3) {
+    R3!.frame(scene3D(d), {
+      w: v.w, h: v.h, tw: v.tw, camX: v.cam.x, camY: v.cam.y, cy: v.cy, nightK, blackout: blackoutNow, now, dt: dtMs, figs: atlas3(v, people), fog: fogBuf, fogKey,
+      walls: wallN, kind: d.kind, ...weatherAt(s.t), hour: (s.t / 60) % 24,
+    });
+  }
+  // 3D lights the night itself; a lighter veil of the same darkness keeps the rules' light and shadow readable (decision 99).
+  if (nightK > 0) nightShade(ctx, v, s, use3 ? nightK * NIGHT3D : nightK, lights, [...beams.map((b) => fanToScreen(v, b.fan)), ...(lid ? [lid.fan(v)] : [])]);
+  else if (blackoutNow && !use3) { ctx.fillStyle = 'rgba(4,6,18,0.45)'; ctx.fillRect(0, 0, v.w, v.h); }
   for (const b of beams) drawBeam(ctx, v, s, b.h, b.fan, inBeam(s, b.h, r.pos) && !runnerHidden(s), now);
   if (lid) lid.draw(ctx, v);
   // Vision: the world beyond what you can see fades into dusk.
@@ -1656,3 +1686,293 @@ export function figureFrame(ctx: CanvasRenderingContext2D, x: number, y: number,
 }
 /** A dead drop on its own (previews). */
 export const deadDropFrame = (ctx: CanvasRenderingContext2D, x: number, y: number, scale: number, now: number) => deadDrop(ctx, { x, y }, scale, now, 0);
+// ---------- 3D (decision 93, proof): the same district handed to the Three.js renderer ----------
+let R3: Renderer3D | null = null;
+/** Switch the world drawing to the Three.js renderer (or back to 2D with `null`). Overlays stay on the 2D canvas. */
+const wallN = new Map<number, number>();
+export function set3D(r: Renderer3D | null) { R3 = r; gcache = null; wallF.clear(); wallN.clear(); }
+/** A person to draw this frame: the original 2D figure, placed in the 3D world as a sprite. */
+type Fig = { x: number; y: number; look: Look; a: Anim; seed: number; o: NonNullable<Parameters<typeof figure>[6]> };
+let atlas: HTMLCanvasElement | null = null;
+/** Draw every visible person with the 2D `figure` into one sheet; the 3D renderer shows each cell as a lit, camera-facing sprite. */
+function atlas3(v: View, all: Fig[]) {
+  const figs = all.filter((f) => { const p = toScreen(v, f.x, f.y); return p.x > -v.tw && p.x < v.w + v.tw && p.y > -v.tw && p.y < v.h + v.tw; })
+    .sort((p, q) => p.x + p.y - (q.x + q.y)).slice(-60);
+  const dpr = Math.min(2, window.devicePixelRatio || 1), tw = v.tw * dpr, cw = Math.ceil(tw * 0.8), ch = Math.ceil(tw * 0.55);
+  const cols = 6, rows = Math.max(2, Math.ceil(figs.length / cols / 2) * 2);
+  atlas ??= document.createElement('canvas');
+  if (atlas.width !== cols * cw || atlas.height !== rows * ch) { atlas.width = cols * cw; atlas.height = rows * ch; }
+  const c = atlas.getContext('2d', { willReadFrequently: true })!;
+  c.clearRect(0, 0, atlas.width, atlas.height);
+  figs.forEach((f, i) => figure(c, { tw } as View, { x: ((i % cols) + 0.5) * cw, y: (Math.floor(i / cols) + 0.9) * ch }, f.look, f.a, f.seed, f.o));
+  return { canvas: atlas, cols, rows, at: figs.map((f) => ({ x: f.x, y: f.y })) };
+}
+let fogBuf: Uint8Array | null = null, fogKey = '';
+/** Fog of war as a small texture: two samples per cell each way, smoothed on the GPU. */
+function fog3(s: SimState, g: ReturnType<typeof grid>, vis: Set<number | string>) {
+  const k = `${s.d}|${Math.round(s.runner.pos.x)},${Math.round(s.runner.pos.y)}`, W = g.CW * 2, H = g.CH * 2;
+  if (k === fogKey && fogBuf?.length === W * H) return;
+  fogKey = k;
+  if (fogBuf?.length !== W * H) fogBuf = new Uint8Array(W * H);
+  for (let j = 0; j < H; j++)
+    for (let i = 0; i < W; i++) {
+      const x = i >> 1, y = j >> 1, c = g.rows[y][x];
+      fogBuf[j * W + i] = c === '#' || c === 'f' || (vis as Set<unknown>).has(g.key({ x: Math.floor((x + (i & 1 ? 0.75 : 0.25)) * SCALE), y: Math.floor((y + (j & 1 ? 0.75 : 0.25)) * SCALE) })) ? 255 : 0;
+    }
+}
+const NEON = ['#22e6ff', '#ff3fd0', '#ffb02e', '#3dff9a'];
+let scene3: Scene3D | null = null;
+/** Everything static in a district, described once: ground texture, buildings, and every box the prop functions draw. */
+function scene3D(d: District): Scene3D {
+  const key = `${d.id}|${d.key}|${Object.keys(d.gates).join('')}`;
+  if (scene3?.key === key) return scene3;
+  const g = d.grid, rows = g.rows, th0 = THEMES[d.kind], CW = g.CW, CH = g.CH;
+  // Ground: the 2D ground painter, un-projected so it lands top-down in a texture.
+  const R = 64, c = document.createElement('canvas');
+  c.width = CW * R; c.height = CH * R;
+  const gx = c.getContext('2d')!, fv: View = { w: 0, h: 0, tw: 64, cam: { x: 0, y: 0 }, cy: 0, top: 0, bottom: 0 };
+  gx.setTransform(R / 64, -R / 64, (2 * R) / 64, (2 * R) / 64, 0, 0);
+  for (let y = 0; y < CH; y++) for (let x = 0; x < CW; x++) ground(gx, fv, d, x, y, rows[y][x] as Cell);
+  const surf = decals3(gx, d, R);
+  // Props: run the 2D prop functions against a blank context and keep the boxes they draw.
+  const fake = new Proxy({}, { get: (_t, k) => (k === 'measureText' ? () => ({ width: 0 }) : k === 'createRadialGradient' ? () => ({ addColorStop() {} }) : () => undefined), set: () => true }) as unknown as CanvasRenderingContext2D;
+  const rv: View = { ...fv, tw: 5 };
+  const SHW = 0.2 / 0.61237, KX = 0.70711;
+  const boxes: RecBox[] = [], blds: Bld[] = [], balls: Ball[] = [], signs: Sign[] = [], trees: Scene3D['trees'] = [], lamps: Scene3D['lamps'] = [], neon: Scene3D['neon'] = [];
+  REC = boxes;
+  const open = (ch: string | undefined) => ch !== undefined && ch !== '#' && !'iclyz'.includes(ch);
+  for (let y = 0; y < CH; y++)
+    for (let x = 0; x < CW; x++) {
+      const t = rows[y][x] as Cell, shop = t !== '#' && isShop(d, x, y), first = boxes.length;
+      if (t === '#' || shop) {
+        const bx = Math.floor(x / 4), by = Math.floor(y / 4), ci = Math.floor(hash(bx, by, d.kind + 5) * 4), wall = th0.walls[ci];
+        const rm = ROOM[roomAt(rows, x, y)] ?? ROOM.i, isDoor = shop && t === 'd';
+        const doorL = isDoor && open(rows[y + 1]?.[x]), doorR = isDoor && open(rows[y]?.[x + 1]);
+        blds.push({
+          x, y, st: storiesAt(d, x, y), wall, roof: th0.roofs[ci], cut: shade(wall, 0.55), shop, glass: th0.glass, per: th0.glass ? 3 : 2,
+          seedL: x * 31 + y, seedR: x * 17 + y * 3, doorL, doorR, stripe: rm.stripe, sign: rm.sign,
+          roofBox: hash(x, y, 11) < 0.3 ? 1 : !th0.glass && hash(x, y, 12) < 0.25 ? 2 : 0,
+          corr: th0.corrugated && !shop && ci % 2 === 0, brick: d.kind === 5 || (d.kind === 2 && ci % 2 === 1),
+          neon: !shop && hash(bx, by, d.kind + 21) < 0.4 ? NEON[Math.floor(hash(bx, by, d.kind + 22) * 4)] : '',
+        });
+        if (doorL) neon.push({ x: x + 0.5, y: y + 1.3, color: rm.stripe });
+        if (doorR) neon.push({ x: x + 1.3, y: y + 0.5, color: rm.stripe });
+        if (shop && t !== 'd') interior(fake, rv, x, y, t, 1);
+        for (let i = first; i < boxes.length; i++) boxes[i].o = i - first;
+        continue;
+      }
+      if (t === 'P' && hash(x, y, 1) < 0.85) {
+        const n = 1 + Math.floor(hash(x, y, 2) * 2);
+        for (let i = 0; i < n; i++) trees.push({ x: x + 0.25 + hash(x, y, 20 + i) * 0.5, y: y + 0.25 + hash(x, y, 30 + i) * 0.5, seed: hash(x, y, 40 + i) });
+      }
+      scatter3(d, x, y, t, surf, boxes, balls);
+      if (t === 'F') { fountain(fake, rv, x, y, 0); balls.push({ x: x + 0.5, y: y + 0.5, z: 1.25 * SHW, rx: 0.07, ry: 0.4 * SHW, color: '#bee6ff' }); }
+      if (t === 'B') bench(fake, rv, x, y);
+      if (t === 'b') dumpster(fake, rv, x, y);
+      if (t === 'C') {
+        cafeTable(fake, rv, x, y, 0);
+        const cc = ['#e2574c', '#2f8fce', '#f0b429', '#3aa76d'][Math.floor(hash(x, y, 5) * 4)];
+        boxes.push({ x0: x + 0.49, y0: y + 0.49, x1: x + 0.51, y1: y + 0.51, b: 0.5, h: 0.75, top: '#555555', left: '#555555' });
+        balls.push({ x: x + 0.5, y: y + 0.5, z: 1.25 * SHW, rx: 0.2 / KX, ry: 0.05, color: cc }, { x: x + 0.5, y: y + 0.5, z: 1.36 * SHW, rx: 0.045, ry: 0.035, color: '#f4f4f4' });
+      }
+      const bush = (px: number, py: number) => { planter(fake, rv, px, py); balls.push({ x: px + 0.11, y: py + 0.11, z: 0.45 * SHW, rx: 0.06 / KX, ry: 0.06 / KX, color: '#4c9a4a', sway: 0.25 }); };
+      if (t === 'H') bush(x + 0.2, y + 0.2);
+      if (t === 'O') { bush(x + 0.15, y + 0.6); bush(x + 0.6, y + 0.15); }
+      if (t === 'W') crates(fake, rv, x, y);
+      if (t === 'S') {
+        subway(fake, rv, x, y);
+        boxes.push({ x0: x + 0.2, y0: y + 0.27, x1: x + 0.8, y1: y + 0.8, b: 0, h: 0.04, top: '#2c3440', left: '#2c3440' }, { x0: x + 0.84, y0: y + 0.84, x1: x + 0.87, y1: y + 0.87, b: 0, h: 2.2, top: '#666677', left: '#666677' });
+        signs.push({ x: x + 0.855, y: y + 0.855, z: 2.4 * SHW, text: 'M', size: 0.17, disc: '#1f6fff' });
+      }
+      if (t === 'V') {
+        const vx = x + 0.15, vy = y + 0.3;
+        van(fake, rv, vx, vy, 0);
+        boxes.push({ x0: vx + 0.1, y0: vy + 0.35, x1: vx + 0.5, y1: vy + 0.358, b: 0.55, h: 0.15, top: '#e2574c', left: '#e2574c' });
+        for (const u of [0.15, 0.55]) balls.push({ x: vx + u, y: vy + 0.35, z: 0.045, rx: 0.055, ry: 0.055, color: '#222222' });
+      }
+      if (t === 'f') {
+        fence(fake, rv, d, x, y);
+        if (isHedge(d, x, y)) for (const [x0, y0, x1, y1] of fenceLinks(d, x, y)) for (let i = 0; i <= 4; i++) balls.push({ x: x + x0 + (x1 - x0) * (i / 4), y: y + y0 + (y1 - y0) * (i / 4), z: 1.05 * SHW, rx: 0.1, ry: 0.07, color: hash(x + i, y, 4) < 0.5 ? '#5aa04e' : '#529648', sway: 0.2 });
+      }
+      if (t === 'd') {
+        gardenGate(fake, rv, d, x, y);
+        const ns = rows[y]?.[x - 1] === 'f' || rows[y]?.[x + 1] === 'f';
+        const at = (k: number) => ns ? { x: x + 0.15 + 0.7 * k, y: y + 0.5 } : { x: x + 0.5, y: y + 0.15 + 0.7 * k };
+        const hi = (k: number) => 1.5 + 4 * k * (1 - k) * 0.45;
+        for (let i = 0; i < 8; i++) {
+          const a = at(i / 8), b = at((i + 1) / 8), h0 = Math.min(hi(i / 8), hi((i + 1) / 8));
+          boxes.push({ x0: Math.min(a.x, b.x) - (ns ? 0 : 0.02), y0: Math.min(a.y, b.y) - (ns ? 0.02 : 0), x1: Math.max(a.x, b.x) + (ns ? 0 : 0.02), y1: Math.max(a.y, b.y) + (ns ? 0.02 : 0), b: h0 - 0.06, h: 0.12, top: '#7a5530', left: '#7a5530' });
+        }
+        for (let i = 0; i < 5; i++) { const p = at(i / 4); balls.push({ x: p.x, y: p.y, z: (hi(i / 4) + 0.08) * SHW, rx: 0.04, ry: 0.04, color: '#e46b8f' }); }
+      }
+      if (t === 'T') {
+        phoneBooth(fake, rv, x, y, false);
+        boxes.push({ x0: x + 0.41, y0: y + 0.62, x1: x + 0.59, y1: y + 0.628, b: 0.55, h: 1.3, top: '#d2ebff', left: '#d2ebff', glow: '#ffe696' }, { x0: x + 0.62, y0: y + 0.41, x1: x + 0.628, y1: y + 0.59, b: 0.55, h: 1.3, top: '#d2ebff', left: '#d2ebff', glow: '#ffe696' });
+        signs.push({ x: x + 0.5, y: y + 0.5, z: 2.65 * SHW, text: '☎️', size: 0.14 });
+      }
+      if (t === 'N') {
+        noticeBoard(fake, rv, x, y);
+        ['#fff6c2', '#ffd0d0', '#d6f0ff', '#ffffff'].forEach((col, i) => boxes.push({ x0: x + 0.3 + i * 0.1, y0: y + 0.55, x1: x + 0.37 + i * 0.1, y1: y + 0.556, b: 1.25 + (i % 2) * 0.18, h: 0.3, top: col, left: col }));
+      }
+      if (t === 'K') { clothesBin(fake, rv, x, y); signs.push({ x: x + 0.57, y: y + 0.55, z: 1.85 * SHW, text: '👕', size: 0.13 }); }
+      if (t === '.' && x % 4 === 0 && y % 4 === 0 && (x + y) % 8 === 0) lamps.push({ x: x + 0.15, y: y + 0.15 });
+      for (let i = first; i < boxes.length; i++) boxes[i].o = i - first;
+    }
+  REC = null;
+  return (scene3 = { key, CW, CH, ground: c, glassy: th0.glass, boxes, blds, balls, signs, trees, lamps, neon, surf });
+}
+/**
+ * 3D only: what each cell's surface is (0 street, 1 paved, 2 grass, 3 solid building, 4 room), and wear painted onto the
+ * top-down ground texture: cracks, oil, patches, manholes and drains on streets; joints and stains on paving; tufts, clover,
+ * flowers, bare earth and fallen leaves on grass. Costs nothing per frame: it is part of the one ground texture.
+ */
+function decals3(gx: CanvasRenderingContext2D, d: District, R: number) {
+  const rows = d.grid.rows, CW = d.grid.CW, CH = d.grid.CH, surf = new Uint8Array(CW * CH);
+  const grass = (t: string, x: number, y: number) => t === 'P' || t === 'F' || t === 'B' || (t === 'f' && isHedge(d, x, y)) || (t === 'd' && !isShop(d, x, y));
+  for (let y = 0; y < CH; y++)
+    for (let x = 0; x < CW; x++) {
+      const t = rows[y][x];
+      surf[y * CW + x] = isShop(d, x, y) ? 4 : t === '#' ? 3 : t === '.' || t === 'G' ? 0 : grass(t, x, y) ? 2 : 1;
+    }
+  const at = (x: number, y: number) => (x < 0 || y < 0 || x >= CW || y >= CH ? 3 : surf[y * CW + x]);
+  gx.save();
+  gx.setTransform(R, 0, 0, R, 0, 0);
+  gx.lineCap = 'round';
+  const blob = (px: number, py: number, r: number, rgb: string, a: number) => {
+    const g = gx.createRadialGradient(px, py, 0, px, py, r);
+    g.addColorStop(0, `rgba(${rgb},${a})`); g.addColorStop(1, `rgba(${rgb},0)`);
+    gx.fillStyle = g; gx.fillRect(px - r, py - r, r * 2, r * 2);
+  };
+  for (let y = 0; y < CH; y++)
+    for (let x = 0; x < CW; x++) {
+      const s = surf[y * CW + x], h = (i: number) => hash(x, y, 200 + i);
+      if (s > 2) continue;
+      gx.save(); gx.beginPath(); gx.rect(x, y, 1, 1); gx.clip();
+      if (s === 0) {
+        // Asphalt: mottling, cracks, patches, oil, a manhole now and then, leaves blown in from the park.
+        blob(x + h(0), y + h(1), 0.5, '20,22,30', 0.16); blob(x + h(2), y + h(3), 0.4, '150,155,170', 0.07);
+        if (h(4) < 0.3) {
+          gx.strokeStyle = 'rgba(18,20,26,0.5)'; gx.lineWidth = 0.012; gx.beginPath();
+          let px = x + h(5), py = y + h(6); gx.moveTo(px, py);
+          for (let i = 0; i < 4; i++) { px += (h(7 + i) - 0.5) * 0.4; py += (h(11 + i) - 0.5) * 0.4; gx.lineTo(px, py); }
+          gx.stroke();
+        }
+        if (h(15) < 0.09) { gx.fillStyle = 'rgba(30,32,40,0.35)'; gx.fillRect(x + 0.25 + h(16) * 0.3, y + 0.25 + h(17) * 0.3, 0.2 + h(18) * 0.2, 0.15 + h(19) * 0.2); }
+        if (h(20) < 0.12) blob(x + 0.3 + h(21) * 0.4, y + 0.3 + h(22) * 0.4, 0.1 + h(23) * 0.1, '8,8,14', 0.5);
+        if (h(24) < 0.045) {
+          const mx = x + 0.35 + h(25) * 0.3, my = y + 0.35 + h(26) * 0.3;
+          gx.fillStyle = '#2c2f38'; gx.beginPath(); gx.arc(mx, my, 0.085, 0, 7); gx.fill();
+          gx.strokeStyle = '#6a6f7a'; gx.lineWidth = 0.014; gx.beginPath(); gx.arc(mx, my, 0.078, 0, 7); gx.stroke();
+          gx.lineWidth = 0.008; gx.beginPath(); gx.moveTo(mx - 0.05, my); gx.lineTo(mx + 0.05, my); gx.moveTo(mx, my - 0.05); gx.lineTo(mx, my + 0.05); gx.stroke();
+        } else if (h(24) < 0.09 && at(x, y - 1) !== 0) {
+          // Drain grate at the kerb.
+          gx.fillStyle = '#23262e'; gx.fillRect(x + 0.4, y + 0.17, 0.2, 0.07);
+          gx.strokeStyle = '#5b606b'; gx.lineWidth = 0.008; gx.beginPath();
+          for (let i = 1; i < 5; i++) { gx.moveTo(x + 0.4 + i * 0.04, y + 0.175); gx.lineTo(x + 0.4 + i * 0.04, y + 0.235); }
+          gx.stroke();
+        }
+        if (at(x - 1, y) === 2 || at(x + 1, y) === 2 || at(x, y - 1) === 2 || at(x, y + 1) === 2)
+          for (let i = 0; i < 7; i++) { gx.fillStyle = ['#c98a2b', '#a8612a', '#d9b340', '#7f8f3a'][i % 4]; gx.fillRect(x + h(30 + i), y + h(40 + i), 0.035, 0.022); }
+      } else if (s === 1) {
+        // Paving: slab joints, a stain, a little grit.
+        gx.strokeStyle = 'rgba(60,50,40,0.1)'; gx.lineWidth = 0.01; gx.beginPath();
+        gx.moveTo(x + 0.5, y); gx.lineTo(x + 0.5, y + 1); gx.moveTo(x, y + 0.5); gx.lineTo(x + 1, y + 0.5); gx.moveTo(x, y + 0.004); gx.lineTo(x + 1, y + 0.004); gx.moveTo(x + 0.004, y); gx.lineTo(x + 0.004, y + 1); gx.stroke();
+        if (h(0) < 0.3) blob(x + h(1), y + h(2), 0.22 + h(3) * 0.2, '50,40,30', 0.14);
+        if (h(4) < 0.12) blob(x + h(5), y + h(6), 0.07, '20,18,16', 0.4);
+        if (h(7) < 0.1) { gx.strokeStyle = 'rgba(40,34,28,0.35)'; gx.lineWidth = 0.008; gx.beginPath(); gx.moveTo(x + h(8), y + h(9)); gx.lineTo(x + h(8) + (h(10) - 0.5) * 0.4, y + h(9) + (h(11) - 0.5) * 0.4); gx.stroke(); }
+      } else {
+        // Grass: light and dark patches, tufts, clover, flowers, a worn bit of earth.
+        blob(x + h(0), y + h(1), 0.45, '40,90,40', 0.22); blob(x + h(2), y + h(3), 0.4, '170,210,110', 0.16);
+        if (h(4) < 0.1) blob(x + 0.3 + h(5) * 0.4, y + 0.3 + h(6) * 0.4, 0.2, '120,95,60', 0.5);
+        gx.lineWidth = 0.014;
+        for (let i = 0; i < 14; i++) {
+          const px = x + hash(x * 7 + i, y, 231), py = y + hash(x, y * 7 + i, 232), k = hash(x + i, y + i, 233);
+          gx.strokeStyle = k < 0.5 ? 'rgba(52,110,48,0.7)' : 'rgba(150,200,105,0.65)';
+          gx.beginPath(); gx.moveTo(px, py); gx.lineTo(px + 0.03, py - 0.045); gx.moveTo(px + 0.02, py); gx.lineTo(px + 0.01, py - 0.05); gx.stroke();
+        }
+        if (h(7) < 0.4) {
+          const fc = ['#ffffff', '#ffe066', '#ff8fb0', '#c9a0ff'][Math.floor(h(8) * 4)];
+          for (let i = 0; i < 5; i++) {
+            const px = x + 0.1 + hash(x + i, y, 241) * 0.8, py = y + 0.1 + hash(x, y + i, 242) * 0.8;
+            gx.fillStyle = fc; gx.beginPath(); gx.arc(px, py, 0.02, 0, 7); gx.fill();
+            gx.fillStyle = '#f0b429'; gx.beginPath(); gx.arc(px, py, 0.008, 0, 7); gx.fill();
+          }
+        }
+        for (let i = 0; i < 3; i++) if (h(50 + i) < 0.35) { gx.fillStyle = ['#c98a2b', '#a8612a', '#d9b340'][i]; gx.fillRect(x + h(53 + i), y + h(56 + i), 0.035, 0.022); }
+      }
+      gx.restore();
+    }
+  gx.restore();
+  return surf;
+}
+/** 3D only: small set dressing that never blocks a path: rocks, bushes and flower heads in parks; bins, boxes, hydrants and sacks hard against walls. */
+function scatter3(d: District, x: number, y: number, t: string, surf: Uint8Array, boxes: RecBox[], balls: Ball[]) {
+  const CW = d.grid.CW, CH = d.grid.CH, SHW = 0.2 / 0.61237, h = (i: number) => hash(x, y, 300 + i);
+  const solid = (cx: number, cy: number) => cx >= 0 && cy >= 0 && cx < CW && cy < CH && surf[cy * CW + cx] === 3;
+  if (t === 'P') {
+    if (h(0) < 0.3) { const r = 0.05 + h(1) * 0.05; balls.push({ x: x + 0.15 + h(2) * 0.7, y: y + 0.15 + h(3) * 0.7, z: r * 0.35, rx: r, ry: r * 0.6, color: h(4) < 0.5 ? '#8c8f94' : '#9a968c', lo: true }); }
+    if (h(5) < 0.35) { const r = 0.09 + h(6) * 0.05; balls.push({ x: x + 0.15 + h(7) * 0.7, y: y + 0.15 + h(8) * 0.7, z: r * 0.7, rx: r, ry: r * 0.8, color: h(9) < 0.5 ? '#4c9a4a' : '#5aa85a', sway: 0.3 }); }
+    if (h(10) < 0.3) {
+      const fc = ['#ffffff', '#ffe066', '#ff8fb0', '#c9a0ff'][Math.floor(h(11) * 4)];
+      for (let i = 0; i < 4; i++) balls.push({ x: x + 0.2 + hash(x + i, y, 312) * 0.6, y: y + 0.2 + hash(x, y + i, 313) * 0.6, z: 0.05, rx: 0.022, ry: 0.022, color: fc, lo: true, sway: 0.25 });
+    }
+    return;
+  }
+  if (surf[y * CW + x] > 1 || 'TNKSVWbBCFHO'.includes(t)) return;
+  // A wall behind this cell on the far-left (the building at y-1) or far-right (the building at x-1): things lean against it.
+  for (const side of [0, 1]) {
+    if (!(side === 0 ? solid(x, y - 1) : solid(x - 1, y))) continue;
+    const r = hash(x, y, 320 + side), u = 0.15 + hash(x, y, 322 + side) * 0.55;
+    // q(a along the wall, b out from it)
+    const bx = (a0: number, a1: number, b0: number, b1: number, z0: number, hh: number, top: string, left: string) =>
+      boxes.push(side === 0 ? { x0: x + a0, y0: y + b0, x1: x + a1, y1: y + b1, b: z0, h: hh, top, left } : { x0: x + b0, y0: y + a0, x1: x + b1, y1: y + a1, b: z0, h: hh, top, left });
+    const ball = (a: number, b: number, z: number, rx: number, ry: number, color: string) => balls.push({ x: side === 0 ? x + a : x + b, y: side === 0 ? y + b : y + a, z, rx, ry, color, lo: true });
+    if (r < 0.06) {
+      // Wheelie bin.
+      const c = hash(x, y, 324) < 0.5 ? ['#3e7d54', '#2f6443'] : ['#4a5563', '#394350'];
+      bx(u, u + 0.13, 0.02, 0.13, 0, 0.55, c[0], c[1]); bx(u - 0.008, u + 0.138, 0.012, 0.138, 0.55, 0.05, '#2a2f38', '#23272f');
+    } else if (r < 0.1) {
+      // Cardboard boxes.
+      bx(u, u + 0.14, 0.02, 0.13, 0, 0.3, '#c9a26b', '#a98452'); bx(u + 0.02, u + 0.12, 0.03, 0.11, 0.3, 0.22, '#d4b07a', '#b08a58');
+      bx(u + 0.17, u + 0.27, 0.02, 0.1, 0, 0.2, '#bf9960', '#9d7a4a');
+    } else if (r < 0.125) {
+      // Fire hydrant.
+      bx(u, u + 0.05, 0.05, 0.1, 0, 0.34, '#d9483b', '#b4382e'); ball(u + 0.025, 0.075, 0.37 * SHW, 0.032, 0.03, '#e2574c');
+    } else if (r < 0.16) {
+      // Rubbish sacks.
+      ball(u, 0.08, 0.045, 0.06, 0.05, '#2b2e36'); ball(u + 0.1, 0.07, 0.04, 0.05, 0.045, '#343842'); if (hash(x, y, 325) < 0.5) ball(u + 0.05, 0.13, 0.035, 0.045, 0.04, '#23262d');
+    } else if (r < 0.19) {
+      // Pallet with a crate.
+      bx(u, u + 0.2, 0.02, 0.16, 0, 0.08, '#b08a58', '#8a6a40'); bx(u + 0.03, u + 0.16, 0.035, 0.14, 0.08, 0.3, '#8fa0b0', '#73828f');
+    }
+  }
+}
+// ---------- weather (3D): rain comes and goes with the day number; the 3D world shows wet ground, the rain itself is drawn elsewhere ----------
+let weatherForce: number | null = null;
+const weatherNow = { wet: 0, rain: 0 };
+/** Force how wet the world is (0 dry .. 1 soaked, raining); `null` follows the game's own weather. */
+export function setWeather(v: number | null) { weatherForce = v; }
+/** The weather last shown: `wet` 0..1 (puddles, reflections), `rain` 0..1 (falling right now). */
+export function getWeather() { return weatherNow; }
+/**
+ * Deterministic weather from the game clock (minutes): about half the days get one shower of 2 to 5 hours, most often in the
+ * evening or at night. Rain builds over 20 minutes; the ground stays wet and dries over 2 hours after it stops.
+ */
+export function weatherAt(t: number) {
+  if (weatherForce !== null) { weatherNow.wet = weatherForce; weatherNow.rain = weatherForce > 0.5 ? weatherForce : 0; return weatherNow; }
+  let wet = 0, rain = 0;
+  const day = Math.floor(t / 1440);
+  for (let dd = day - 1; dd <= day; dd++) {
+    if (dd < 0 || hash(dd, 7, 401) > 0.5) continue;
+    // Day 0 opens dry: its shower can only come in the evening.
+    const start = dd * 1440 + (hash(dd, 7, 402) < 0.7 || dd === 0 ? 17 + hash(dd, 7, 403) * 6 : 6 + hash(dd, 7, 403) * 9) * 60, end = start + (2 + hash(dd, 7, 404) * 3) * 60;
+    if (t < start || t > end + 120) continue;
+    const r = t > end ? 0 : Math.min(1, (t - start) / 20, (end - t) / 20 + 0.3);
+    rain = Math.max(rain, r);
+    wet = Math.max(wet, t > end ? 1 - (t - end) / 120 : Math.min(1, (t - start) / 30));
+  }
+  weatherNow.wet = wet; weatherNow.rain = rain;
+  return weatherNow;
+}
+/** How much of the 2D night darkness is laid over the 3D world (which is already lit for night). */
+const NIGHT3D = 0.45;
