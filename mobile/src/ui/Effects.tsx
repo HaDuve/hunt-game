@@ -69,7 +69,7 @@ function Pips({ n, of, color }: { n: number; of: number; color: string }) {
   return (
     <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
       {Array.from({ length: of }, (_, i) => (
-        <View key={i} style={[{ width: 22, height: 6, borderRadius: 3, borderWidth: 1, borderColor: i < n ? color : 'rgba(255,255,255,.35)', backgroundColor: i < n ? color : 'rgba(5,7,10,.4)' }, i === n - 1 ? { boxShadow: `0 0 12px ${color}` } : null]} />
+        <View key={i} style={[{ width: 22, height: 6, borderRadius: 3, borderWidth: 1, borderColor: i < n ? color : 'rgba(255,255,255,.6)', backgroundColor: i < n ? color : 'rgba(5,7,10,.65)' }, i === n - 1 ? { boxShadow: `0 0 12px ${color}` } : null]} />
       ))}
     </View>
   );
@@ -77,7 +77,7 @@ function Pips({ n, of, color }: { n: number; of: number; color: string }) {
 function BeatCard({ b, h }: { b: Beat; h: number }) {
   const st = BEAT_COLOR[b.kind] ?? BEAT_COLOR.day;
   const stay = b.kind === 'win' || b.kind === 'collapse' || b.kind === 'caughtby';
-  const title = <Text style={font(st.size, '900', { color: st.color, letterSpacing: st.spacing, lineHeight: st.size * 1.05, textShadowColor: st.glow, textShadowRadius: 30 })}>{b.title}</Text>;
+  const title = <Text style={font(st.size, '900', { color: st.color, letterSpacing: st.spacing, lineHeight: st.size * 1.05, textAlign: 'center', textShadowColor: st.glow, textShadowRadius: 30 })}>{b.title}</Text>;
   const kicker = <Text style={font(11, '800', { color: T.ink2, fontFamily: mono, letterSpacing: 2.75, textTransform: 'uppercase', textShadowColor: '#000', textShadowRadius: 8 })}>{b.kicker}</Text>;
   if (b.kind === 'caughtby') {
     return (

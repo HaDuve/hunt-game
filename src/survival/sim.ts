@@ -1097,7 +1097,7 @@ function runSpread(s: SimState) {
       if (!splitOne(s, most, fewest)) break;
       moved++;
     }
-    if (moved && here) toast(s, '📻 The crew splits up again: some hunters head back to their own districts.');
+    if (moved && here) toast(s, '📻 The crew splits up again.');
   }
   if (s.nextSpread === undefined) s.nextSpread = s.t + MOB.rebalanceEvery; // runs saved before decision 95
   if (s.t >= s.nextSpread) {
@@ -1199,7 +1199,7 @@ function finish(s: SimState, a: Action) {
         const g = grid(s);
         const h = huntersHere(s).filter((x) => x.mode !== 'chase').sort((a2, b2) => dist(a2.pos, r.pos) - dist(b2.pos, r.pos))[0];
         s.cooldown.tip = s.t + COOLDOWN.tip;
-        if (!h) toast(s, '☎️ You call in a tip, but no hunter here is free to take it.');
+        if (!h) toast(s, '☎️ No hunter here is free to take the tip.');
         else {
           const far = district(s).streets.filter((p) => dist(p, r.pos) > 80);
           h.mode = 'investigate';
@@ -1263,7 +1263,7 @@ function finish(s: SimState, a: Action) {
         if (rand(s) < (on ? FREE_FOOD.odds.in : FREE_FOOD.odds.out)) {
           s.cooldown.soup = s.t + ROOMS.shelter.soupEvery;
           r.needs.hunger = Math.min(100, r.needs.hunger + ROOMS.shelter.food);
-          toast(s, on ? '🍲 A hot bowl of soup.' : '🍲 The cook ladles you a bowl from the back. A hot bowl of soup.');
+          toast(s, on ? '🍲 A hot bowl of soup.' : '🍲 The cook ladles you a bowl from the back.');
         } else {
           s.cooldown.soup = s.t + FREE_FOOD.retry;
           toast(s, on ? '🍲 "The pot\'s empty. Next batch soon."' : `🍲 "Kitchen's closed. Soup is ${ROOMS.shelter.soup.map(([a, b]) => `${fmtH(a)}–${fmtH(b)}`).join(' and ')}."`);
@@ -1891,7 +1891,7 @@ function runHunters(s: SimState, dt: number) {
       h.target = { ...r.pos };
       if (!p.lone) {
         p.lone = true;
-        toast(s, nightK(s.t) > 0.5 ? '👀 Empty streets and a fresh ping: a hunter is coming to check on you.' : '👀 You are the only one in the pinged area. A hunter is coming to check on you.', h.pos, { kind: 'hunter', id: h.id }, 'Just you, huh?');
+        toast(s, nightK(s.t) > 0.5 ? '👀 Empty streets, fresh ping. A hunter comes to check.' : "👀 You're the only one in the pinged area. A hunter comes to check.", h.pos, { kind: 'hunter', id: h.id }, 'Just you, huh?');
         note(s, 'tracked', 'Alone in the pinged area: a hunter came to check');
       }
     }
@@ -2104,7 +2104,7 @@ function runPing(s: SimState) {
   }
   note(s, 'ping', decoyed ? 'Ping hit your decoy' : `Ping${covered ? ' (under cover, vague)' : ''}: ${hs.length} hunter${hs.length === 1 ? '' : 's'} sent`, { d });
   if (decoyed) for (const h of s.hunters.filter((x) => x.district === d)) { h.suspicion = 0; h.blindUntil = Math.max(h.blindUntil, s.t + JOKER_TIME.decoyCalm * jokerDayK(s, 'decoy')); }
-  toast(s, decoyed ? '📡 PING! It points at your decoy. 🎭 Hunters here relax for a while.'
+  toast(s, decoyed ? '📡 PING! It hits your 🎭 decoy.'
     : r.sleep?.quality === 'couch' ? `📡 PING! The walls blur it. ${hs.length} hunter${hs.length === 1 ? '' : 's'} search outside; you're safe in here.`
     : `📡 PING! ${hs.length} hunter${hs.length === 1 ? '' : 's'} closing in on where you were.`);
 }
