@@ -99,7 +99,7 @@ function Doing() {
 /** The choice sheet: options for what you tapped, docked above the thumb row, never over the map. */
 function Sheet() {
   const g = useGameObj();
-  const m = useGame((x) => { const c = x.curMenu(); return c ? { sel: x.padUsed ? Math.min(x.menuSel, c.items.length - 1) : -1, title: c.title, sub: c.sub, items: c.items.map((i) => ({ icon: i.icon, label: i.label, locked: !!i.locked, progress: i.progress ?? null })) } : null; });
+  const m = useGame((x) => { const c = x.curMenu(); return c ? { sel: x.padUsed || x.settings.controls === 'thumbs' ? Math.min(x.menuSel, c.items.length - 1) : -1, title: c.title, sub: c.sub, items: c.items.map((i) => ({ icon: i.icon, label: i.label, locked: !!i.locked, progress: i.progress ?? null })) } : null; });
   // Same menu with only labels or locks changing (a cooldown ticking) keeps its buttons: no re-animation (decision 86).
   const shape = m ? `${m.title}|${m.items.map((i) => i.icon).join('')}` : '';
   if (!m) return null;

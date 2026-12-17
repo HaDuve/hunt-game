@@ -15,8 +15,9 @@ export function Thumbs({ width, bottom }: { width: number; bottom: number }) {
   const ui = useGame((x) => {
     const on = x.settings.controls === 'thumbs' && x.started && x.screen === 'none' && !x.s.result && !x.s.travel && !x.overview && !x.departFx && !x.flags.deploying && !x.paused();
     if (!on) return null;
-    const t = x.curMenu() ? null : x.actTarget();
-    return { menu: !!x.curMenu(), t: t ? { icon: t.icon, label: t.label } : null, busy: !!(x.s.runner.sleep || x.s.runner.hiding || x.s.runner.idle) };
+    const m = x.curMenu(), it = m?.items[Math.min(x.menuSel, m.items.length - 1)];
+    const t = m ? null : x.actTarget();
+    return { pick: it ? { icon: it.icon, label: it.label.split(' · ')[0], locked: !!it.locked } : null, t: t ? { icon: t.icon, label: t.label } : null, busy: !!(x.s.runner.sleep || x.s.runner.hiding || x.s.runner.idle) };
   });
   const [stick, setStick] = useState<{ ox: number; oy: number; dx: number; dy: number } | null>(null);
   const origin = useRef({ x: 0, y: 0, px: 0, py: 0 });
@@ -30,7 +31,8 @@ export function Thumbs({ width, bottom }: { width: number; bottom: number }) {
     g.steer(dx / R, dy / R);
   };
   const end = () => { setStick(null); g.steer(0, 0); };
-  const act = ui.menu ? { icon: '✕', label: 'Close' } : ui.t ?? (ui.busy ? { icon: '✋', label: 'Get up' } : null);
+  // With a menu up, Act confirms the highlighted choice (the sheet's own buttons still take taps).
+  const act = ui.pick && !ui.pick.locked ? ui.pick : ui.pick ? null : ui.t ?? (ui.busy ? { icon: '✋', label: 'Get up' } : null);
   return (
     <>
       <View
@@ -53,8 +55,8 @@ export function Thumbs({ width, bottom }: { width: number; bottom: number }) {
         )}
       </View>
       <View pointerEvents="box-none" style={{ position: 'absolute', right: 22, bottom: bottom + 30, alignItems: 'center', gap: 6 }}>
-        <Pressable accessibilityRole="button" accessibilityLabel={act ? act.label : 'Nothing to act on'} onPress={() => (ui.menu ? g.closeMenu() : g.act())}
-          style={({ pressed }) => [{ width: 84, height: 84, borderRadius: 42, alignItems: 'center', justifyContent: 'center', boxShadow: act ? '0 8px 22px #2563eb66, inset 0 1px 0 #ffffff55' : undefined, borderWidth: act ? 0 : 2, borderColor: 'rgba(255,255,255,.2)' },
+        <Pressable accessibilityRole="button" accessibilityLabel={act ? act.label : 'Nothing to act on'} onPress={() => g.act()}
+          style={({ pressed }) => [{ width: 84, height: 84, borderRadius: 42, alignItems: 'center', justifyContent: 'center', boxShadow: act ? '0 8px 22px #2563eb66, inset 0 1px 0 #ffffff55' : undefined, borderWidth: act ? 0 : 2, borderColor: 'rgba(255,255,255,.2)', outlineStyle: 'none' } as never,
             act ? grad('linear-gradient(180deg, #4a8bff, #2563eb)') : { backgroundColor: 'rgba(10,12,30,.35)' }, pressed && { transform: [{ scale: 0.93 }] }]}>
           <Text style={{ fontSize: 30, opacity: act ? 1 : 0.5 }}>{act?.icon ?? '✋'}</Text>
         </Pressable>

@@ -11,6 +11,8 @@ const KEYS: Record<string, PadBtn> = {
 const MOVE: Record<string, [number, number]> = { KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
 
 const held = new Set<string>();
+/** Keys pressed since the last read: a tap shorter than one frame still counts. */
+const tapped = new Set<string>();
 let listening = false;
 function listen() {
   if (listening || typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
@@ -18,7 +20,7 @@ function listen() {
   const typing = (e: KeyboardEvent) => { const t = e.target as HTMLElement | null; return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable); };
   window.addEventListener('keydown', (e) => {
     if (typing(e) || e.metaKey || e.ctrlKey || e.altKey) return;
-    if (KEYS[e.code] || MOVE[e.code]) { held.add(e.code); if (e.code === 'Tab' || e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault(); }
+    if (KEYS[e.code] || MOVE[e.code]) { held.add(e.code); tapped.add(e.code); if (e.code === 'Tab' || e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault(); }
   });
   window.addEventListener('keyup', (e) => { held.delete(e.code); });
   window.addEventListener('blur', () => held.clear());
@@ -49,7 +51,9 @@ export function readPad(): PadFrame | null {
     const s = deadzone(p.axes[0] ?? 0, p.axes[1] ?? 0);
     if (Math.hypot(s.x, s.y) > Math.hypot(x, y)) { x = s.x; y = s.y; }
   }
-  for (const k of held) {
+  const keys = new Set([...held, ...tapped]);
+  tapped.clear();
+  for (const k of keys) {
     if (KEYS[k]) down.add(KEYS[k]);
     if (MOVE[k]) { x += MOVE[k][0]; y += MOVE[k][1]; }
   }
