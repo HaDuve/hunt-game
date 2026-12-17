@@ -14,10 +14,10 @@ export type Loop =
   | 'walkTravel' | 'lift' | 'subway' | 'van' | 'tracked'
   | 'hop' | 'hide' | 'fakeTip' | 'notices' | 'clothes' | 'leftovers' | 'shopTap'
   | 'restroom' | 'soup' | 'shelterBed' | 'dryer' | 'browse' | 'nap'
-  | 'ping' | 'pingFired' | 'joker' | 'jReveal' | 'jDecoy' | 'jBlackout' | 'jSmoke' | 'jScan' | 'jSafehouse';
+  | 'ping' | 'pingFired' | 'joker' | 'jReveal' | 'jDecoy' | 'jBlackout' | 'jSmoke' | 'jScan' | 'jSafehouse' | 'jRegen';
 const LOOPS: Loop[] = ['copy', 'drink', 'bin', 'askFood', 'askWater', 'chat', 'loyal', 'couch', 'roughSleep', 'clue', 'escape', 'spotted', 'questioned',
   'calledIn', 'flee', 'refused', 'wokenByHunter', 'walkTravel', 'lift', 'subway', 'van', 'tracked',
-  'hop', 'hide', 'fakeTip', 'notices', 'clothes', 'leftovers', 'shopTap', 'restroom', 'soup', 'shelterBed', 'dryer', 'browse', 'nap', 'ping', 'pingFired', 'joker', 'jReveal', 'jDecoy', 'jBlackout', 'jSmoke', 'jScan', 'jSafehouse'];
+  'hop', 'hide', 'fakeTip', 'notices', 'clothes', 'leftovers', 'shopTap', 'restroom', 'soup', 'shelterBed', 'dryer', 'browse', 'nap', 'ping', 'pingFired', 'joker', 'jReveal', 'jDecoy', 'jBlackout', 'jSmoke', 'jScan', 'jSafehouse', 'jRegen'];
 export type RunStats = {
   seed: number; result: 'win' | 'caught' | 'collapsed' | 'timeout'; cause: string; day: number; minutes: number;
   loops: Record<Loop, number>;
@@ -149,6 +149,8 @@ function think(s: SimState, m: Mind, stats: RunStats) {
   if (huntersHere(s).some((h) => h.mode === 'investigate' && dist(h.pos, r.pos) < 40)) use('reveal');
   const here = s.clues.find((c) => c.d === d && c.r > 4);
   if (here && !night) use('scan');
+  // A ping coming and nowhere safe to be: go off the grid.
+  if (s.ping.warned && !r.sleep) use('regen');
   // 1. Danger: run and hide (players react to hunters on screen).
   const { close } = threat(s, m);
   if (close.length && !(r.sleep?.quality === 'couch') && !r.hiding) {

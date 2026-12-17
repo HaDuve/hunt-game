@@ -18,7 +18,10 @@ export function Hud() {
     const s = g.s, hr = hour(s.t), [day, time] = clock(s.t).split(' · ');
     const tail = !s.travel && s.leads.filter((l) => l.d === s.d).sort((x, y) => x.knownAt - y.knownAt)[0];
     const left = s.ping.next - s.t, fresh = !!s.ping.last && s.t - s.ping.last.t < 20;
+    // Regeneration joker: the chip counts down your time off the grid instead (a calm green, no alarm).
+    const off = (s.offGridUntil ?? 0) - s.t;
     const ping = tail ? { cls: 'fired', icon: '👣', text: mmss(Math.max(0, tail.knownAt - s.t)) }
+      : off > 0 && !fresh ? { cls: 'calm', icon: '🔋', text: `${Math.floor(off / 60)}:${String(Math.floor(off % 60)).padStart(2, '0')}` }
       : { cls: fresh ? 'fired' : s.ping.warned ? 'soon' : '', icon: '📡', text: fresh ? 'PING' : `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}` };
     const d = CITY[s.d];
     return {
@@ -45,14 +48,14 @@ export function Hud() {
         {[0, 1, 2].map((i) => <Icon key={i} e="star" size={10} color={i < h.wanted ? T.amber : 'rgba(255,255,255,0.18)'} />)}
       </Pill>
       <Pill label={`${h.clues} of ${CLUES} shards`}><Icon e="shard" size={12} color={T.cyan} /><Text style={type.num(12)}>{h.clues}<Text style={{ color: T.muted }}>/{CLUES}</Text></Text></Pill>
-      <Pill kind={h.ping.cls} label="Next ping"><Icon e={h.ping.icon} size={12} color={h.ping.cls === 'soon' ? T.amberInk : h.ping.cls === 'fired' ? '#fff' : T.ink2} /><Text style={[type.num(12), { color: h.ping.cls === 'soon' ? T.amberInk : h.ping.cls === 'fired' ? '#fff' : T.ink }]}>{h.ping.text}</Text></Pill>
+      <Pill kind={h.ping.cls} label={h.ping.cls === 'calm' ? 'Off the grid' : 'Next ping'}><Icon e={h.ping.icon} size={12} color={h.ping.cls === 'soon' ? T.amberInk : h.ping.cls === 'fired' ? '#fff' : h.ping.cls === 'calm' ? T.mint : T.ink2} /><Text style={[type.num(12), { color: h.ping.cls === 'soon' ? T.amberInk : h.ping.cls === 'fired' ? '#fff' : T.ink }]}>{h.ping.text}</Text></Pill>
     </View>
   );
 }
 
 function Pill({ children, hot, kind, label }: { children: React.ReactNode; hot?: boolean; kind?: string; label?: string }) {
-  const bg = kind === 'fired' ? T.coral : kind === 'soon' ? T.amber : hot ? `${T.coral}22` : T.well;
-  const bd = kind === 'fired' ? T.coral : kind === 'soon' ? T.amber : hot ? `${T.coral}66` : T.edge;
+  const bg = kind === 'fired' ? T.coral : kind === 'soon' ? T.amber : kind === 'calm' ? `${T.mint}22` : hot ? `${T.coral}22` : T.well;
+  const bd = kind === 'fired' ? T.coral : kind === 'soon' ? T.amber : kind === 'calm' ? `${T.mint}88` : hot ? `${T.coral}66` : T.edge;
   return (
     <Animated.View accessible accessibilityLabel={label} style={[{ flexDirection: 'row', alignItems: 'center', gap: 2, height: 27, paddingHorizontal: 5, borderRadius: r.pill, backgroundColor: bg, borderWidth: 1, borderColor: bd }, kind === 'fired' ? { boxShadow: `0 0 14px ${T.coral}88` } : null, kind === 'soon' ? blink(1000) : null]}>
       {children}

@@ -111,6 +111,11 @@ export const SHOP_HOURS = { from: 7, to: 21, water: 40 };
 /** Idle actions: energy per game hour, how much slower thirst and hunger drain, how long before nobody finds you odd any
  *  more, and how long you may sit at a café table during opening hours before the server needs it back. */
 export const IDLE = { gain: 3, drain: 0.85, calm: 10, tableMax: 90 };
+/** Quiet moments (QA feedback: drama needs calm between the peaks). Laying low (any idle action, calm for IDLE.calm min)
+ *  cools wanted stars `layLow`× as fast. Pigeons scatter when a hunter comes within `pigeons` tiles of you while you feed
+ *  them. After `gossip` min at a café table you overhear something useful (once per café every `gossipEvery` min).
+ *  A wash at the laundromat takes `wash` min and gets your outfit off the hunters' description. */
+export const CHILL = { layLow: 2, pigeons: 22, gossip: 30, gossipEvery: 360, wash: 45 };
 /** Fast-forward while asleep (was 14×: playtest feedback) and while resting (at least this, or your chosen speed). */
 export const SLEEP_FF = 8, IDLE_FF = 4;
 /** Café staff are at work [from, to): a barista inside, a server on the terrace (playtest feedback). */
@@ -148,15 +153,16 @@ export const LONE = { window: 30, gain: 2.5, floor: 50, check: 30, nightWindow: 
 export const NIGHT_SUSPICION = 0.4;
 export const PING = { every: 240, perStar: 15, warn: 30, radius: 14, search: 30, shrinkPerStar: 0.2, minRadius: 8, hunters: 2, coveredMul: 2, shown: 60 };
 /** One-time skills. You start with one random joker (plus a safehouse with the Safehouse key perk), and draft one of three after each clue; hold at most three. */
-export type Joker = 'reveal' | 'decoy' | 'blackout' | 'smoke' | 'scan' | 'safehouse';
+export type Joker = 'reveal' | 'decoy' | 'blackout' | 'smoke' | 'scan' | 'safehouse' | 'regen';
 /** The random pool for the starting joker and drafts. The safehouse only comes with its perk. */
-export const JOKERS: Joker[] = ['reveal', 'decoy', 'blackout', 'smoke', 'scan'];
+export const JOKERS: Joker[] = ['reveal', 'decoy', 'blackout', 'smoke', 'scan', 'regen'];
 export const JOKER_INFO: Record<Joker, { icon: string; name: string; text: string }> = {
   reveal: { icon: '📡', name: 'Ping the hunters', text: 'See where every hunter in this district is, and keep seeing them for 90 min (longer from day 3).' },
   decoy: { icon: '🎭', name: 'Fake ping', text: 'Leave a decoy here: the next ping points to this spot, not to you.' },
   blackout: { icon: '🌑', name: 'Blackout', text: 'Lamps and cams go dark: hunters see a third as far for 45 min. At night only their flashlights still light you up.' },
   smoke: { icon: '💨', name: 'Smoke bomb', text: 'Every chase on you ends at once (they still search around).' },
   scan: { icon: '📶', name: 'Signal tracer', text: 'Lock onto the nearest shard signal and pinpoint its dead drop, and see hunters for 40 min (longer from day 3).' },
+  regen: { icon: '🔋', name: 'Regeneration', text: 'Go off the grid for 6 h: no ping finds you, and resting (sitting, relaxing, napping) restores energy twice as fast.' },
   safehouse: { icon: '🏠', name: 'Safehouse', text: 'Walk to a safehouse nearby and stay the night, like a couch: hidden, fed, fully rested by morning. Spotted on the way, it is burned.' },
 };
 /** A safehouse is this many city blocks (3×3 cells) away. */
@@ -166,7 +172,7 @@ export const HAND = 3;
 export const handSize = (s: SimState) => (s.perks?.includes('pockets') ? 4 : HAND);
 /** Perk numbers (decision 94): Packed lunch keeps needs still this long; Burner jokers recharge this long after use. */
 export const PERK_TUNING = { fedMinutes: 120, jokerRecharge: 360 };
-export const JOKER_TIME = { reveal: 90, blackout: 45, smokeBlind: 4, decoyCalm: 45, scanReveal: 40 };
+export const JOKER_TIME = { reveal: 90, blackout: 45, smokeBlind: 4, decoyCalm: 45, scanReveal: 40, regen: 360 };
 /**
  * Jokers keep their worth as the days get harder (decision 105): from day 3 on, the timed ones
  * (radio tap, decoy calm, smoke blindness, the tracer's radio sweep) last this much longer per day.
@@ -192,9 +198,9 @@ export type TravelMode = 'walk' | 'lift' | 'subway' | 'van';
 export type NpcVerb = 'chat' | 'food' | 'water' | 'couch' | 'copy' | 'lift';
 export type SpotKind = 'fountain' | 'bin' | 'bench' | 'park' | 'clue' | 'exit' | 'gate' | 'subway' | 'van' | 'fence' | 'phone' | 'board' | 'clothes' | 'cafe' | 'shop' | 'cafeIn' | 'laundry' | 'library' | 'shelter';
 export type SpotVerb = 'drink' | 'search' | 'sleep' | 'pickup' | 'leave' | 'go' | 'hop' | 'hide' | 'tip' | 'read' | 'swap' | 'leftovers' | 'tap'
-  | 'browse' | 'restroom' | 'dryer' | 'nap' | 'news' | 'soup' | 'bed' | 'sink' | 'order' | 'sit' | 'relax';
+  | 'browse' | 'restroom' | 'dryer' | 'nap' | 'news' | 'soup' | 'bed' | 'sink' | 'order' | 'sit' | 'relax' | 'pigeons' | 'wash';
 /** Idle actions (playtest feedback): you stay put until you do something else; a little rest, nothing odd about it. */
-export const IDLE_VERBS = new Set<SpotVerb>(['sit', 'relax', 'browse']);
+export const IDLE_VERBS = new Set<SpotVerb>(['sit', 'relax', 'browse', 'pigeons', 'wash']);
 export type Action =
   | { kind: 'walk'; to: Pos }
   | { kind: 'npc'; npc: number; verb: NpcVerb; dest?: number }
@@ -206,11 +212,12 @@ export const VERB_LABEL: Record<NpcVerb | SpotVerb, string> = {
   hop: 'Hop over', hide: 'Hide inside', tip: 'Call in a fake tip', read: 'Read the notices', swap: 'Grab other clothes', leftovers: 'Ask for leftovers', tap: 'Use the tap in the back',
   browse: 'Browse like a customer', restroom: 'Use the restroom', dryer: 'Take clothes from a dryer', nap: 'Nap in a corner', news: 'Read the papers', soup: 'Get soup', bed: 'Take a bed for the night',
   sink: 'Drink at the sink', order: 'Ask the server for water', sit: 'Sit down for a while', relax: 'Relax for a while',
+  pigeons: 'Feed the pigeons', wash: 'Do a load of washing',
 };
 export const DURATION: Record<NpcVerb | SpotVerb, number> = {
   chat: 10, food: 8, water: 5, couch: 5, copy: 6, lift: 5, drink: 5, search: 12, sleep: 0, pickup: 3, leave: 1, go: 2,
   hop: 1, hide: 2, tip: 4, read: 6, swap: 6, leftovers: 6, tap: 5,
-  browse: 0, restroom: 5, dryer: 8, nap: 0, news: 10, soup: 10, bed: 0, sink: 4, order: 6, sit: 0, relax: 0,
+  browse: 0, restroom: 5, dryer: 8, nap: 0, news: 10, soup: 10, bed: 0, sink: 4, order: 6, sit: 0, relax: 0, pigeons: 0, wash: 0,
 };
 /** Chance an NPC in a given mood says yes. */
 const ODDS: Record<'chat' | 'food' | 'water' | 'couch' | 'lift', Record<Mood, number>> = {
@@ -261,7 +268,7 @@ export type Runner = Mover & {
   current: { action: Action; left: number } | null;
   sleep: null | { quality: 'rough' | 'couch'; since?: number; until?: number };
   /** Sitting, relaxing or browsing: stays put till you do something else (playtest feedback). */
-  idle?: { verb: SpotVerb; spot: SpotKind; at: Pos; since: number } | null;
+  idle?: { verb: SpotVerb; spot: SpotKind; at: Pos; since: number; scattered?: number[]; done?: boolean } | null;
   /** Curled up in a dumpster: out of sight until you do something else. */
   hiding: boolean;
   oocUntil: number; clues: number;
@@ -309,7 +316,9 @@ export type SimState = {
   /** The conversation you're in: that person stands still until you walk off, go quiet, or wear out their patience. */
   talk: null | { npc: number; patience: number; last: number };
   /** Next ping time, whether you've been warned, the last ping's circle and a decoy for the next one. */
-  ping: { next: number; warned: boolean; last: { d: number; at: Pos; r: number; t: number; lone?: boolean } | null; decoy: { d: number; at: Pos } | null };
+  ping: { next: number; warned: boolean; last: { d: number; at: Pos; r: number; t: number; lone?: boolean } | null; decoy: { d: number; at: Pos } | null; skipped?: number };
+  /** Regeneration joker: no ping finds you until then. */
+  offGridUntil?: number;
   jokers: Joker[];
   /** Burner phone: when each kind of joker is ready again (jokers aren't used up). */
   jokerReady: Partial<Record<Joker, number>>;
@@ -693,7 +702,7 @@ export function spotsNear(s: SimState, p: Pos): SpotOption[] {
   const out: SpotOption[] = [];
   const c = g.cellAt(p);
   const at = centre(cellOf(p));
-  if (c === 'F') { out.push({ at, spot: 'fountain', verb: 'drink' }); out.push({ at, spot: 'fountain', verb: 'sit', label: '🪑 Sit on the rim for a while' }); }
+  if (c === 'F') { out.push({ at, spot: 'fountain', verb: 'drink' }); out.push({ at, spot: 'fountain', verb: 'sit', label: '🪑 Sit on the rim for a while' }); out.push({ at, spot: 'fountain', verb: 'pigeons', label: '🕊️ Feed the pigeons' }); }
   if (c === 'b') { out.push({ at, spot: 'bin', verb: 'search' }); out.push({ at, spot: 'bin', verb: 'hide' }); }
   if (c === 'f') { const h = hopFrom(g, cellOf(p), s.runner.pos); if (h) out.push({ at: h.at, land: h.land, spot: 'fence', verb: 'hop' }); }
   if (c === 'T') out.push({ at, spot: 'phone', verb: 'tip' });
@@ -702,11 +711,11 @@ export function spotsNear(s: SimState, p: Pos): SpotOption[] {
   if (c === 'C') { out.push({ at: p, spot: 'cafe', verb: 'sit', label: '☕ Take a table for a while' }); out.push({ at: p, spot: 'cafe', verb: 'order' }); out.push({ at: p, spot: 'cafe', verb: 'leftovers' }); }
   if (c === 'i') { out.push({ at: p, spot: 'shop', verb: 'tap' }); out.push({ at: p, spot: 'shop', verb: 'browse' }); }
   if (c === 'c') { out.push({ at: p, spot: 'cafeIn', verb: 'sit', label: '☕ Sit at the counter for a while' }); out.push({ at: p, spot: 'cafeIn', verb: 'restroom' }); out.push({ at: p, spot: 'cafeIn', verb: 'leftovers' }); }
-  if (c === 'l') { out.push({ at: p, spot: 'laundry', verb: 'sit', label: '🪑 Wait on the bench by the machines' }); out.push({ at: p, spot: 'laundry', verb: 'sink', label: '🚰 Drink at the utility sink' }); out.push({ at: p, spot: 'laundry', verb: 'dryer' }); out.push({ at: p, spot: 'laundry', verb: 'nap' }); }
+  if (c === 'l') { out.push({ at: p, spot: 'laundry', verb: 'sit', label: '🪑 Wait on the bench by the machines' }); out.push({ at: p, spot: 'laundry', verb: 'sink', label: '🚰 Drink at the utility sink' }); out.push({ at: p, spot: 'laundry', verb: 'wash', label: '🫧 Do a load of washing' }); out.push({ at: p, spot: 'laundry', verb: 'dryer' }); out.push({ at: p, spot: 'laundry', verb: 'nap' }); }
   if (c === 'y') { out.push({ at: p, spot: 'library', verb: 'sit', label: '📖 Sit and read for a while' }); out.push({ at: p, spot: 'library', verb: 'news' }); out.push({ at: p, spot: 'library', verb: 'nap' }); }
   if (c === 'z') { out.push({ at: p, spot: 'shelter', verb: 'sink', label: '🚰 Get a cup of water' }); out.push({ at: p, spot: 'shelter', verb: 'soup' }); out.push({ at: p, spot: 'shelter', verb: 'bed' }); }
   if (c === 'B') { out.push({ at, spot: 'bench', verb: 'sit', label: '🪑 Sit on the bench for a while' }); out.push({ at, spot: 'bench', verb: 'sleep' }); }
-  if (c === 'P') { out.push({ at: p, spot: 'park', verb: 'relax', label: '🌳 Relax on the grass for a while' }); out.push({ at: p, spot: 'park', verb: 'sleep' }); }
+  if (c === 'P') { out.push({ at: p, spot: 'park', verb: 'relax', label: '🌳 Relax on the grass for a while' }); out.push({ at: p, spot: 'park', verb: 'pigeons', label: '🕊️ Feed the pigeons' }); out.push({ at: p, spot: 'park', verb: 'sleep' }); }
   if (c === 'G') {
     const ga = gateAt(s.d, p);
     const to = ga ? district(s).gates[ga.side] : undefined;
@@ -738,16 +747,16 @@ export const endTalk = (s: SimState, why?: string, say?: string) => {
 };
 
 /** Notice board or library papers: narrow down a rumour here, or hear which districts have clues. */
-function readNotices(s: SimState, papers: boolean) {
+function readNotices(s: SimState, papers: boolean, gossip = false) {
       const here = s.clues.filter((c) => c.d === s.d && c.r > MIN_HINT);
       for (const c of here) {
         c.hint = { x: Math.round(c.at.x + (c.hint.x - c.at.x) / 2), y: Math.round(c.at.y + (c.hint.y - c.at.y) / 2) };
         c.r = Math.max(MIN_HINT, c.r / 2);
       }
       const elsewhere = [...new Set(s.clues.filter((c) => c.d !== s.d).map((c) => CITY[c.d].name))];
-      toast(s, here.length ? papers ? '📰 A story about odd interference on the radio narrows the 📶 signal down.' : '📌 A crew tag scrawled on a flyer narrows the 📶 signal down.'
-        : cluesIn(s, s.d) ? '📌 Nothing new: you already know where to look here.'
-        : elsewhere.length ? `📌 Gossip on the board mentions ${elsewhere.join(' and ')}.` : '📌 Just flyers for lost cats.');
+      toast(s, here.length ? gossip ? '☕ The next table is grumbling about odd radio interference nearby: the 📶 signal narrows down.' : papers ? '📰 A story about odd interference on the radio narrows the 📶 signal down.' : '📌 A crew tag scrawled on a flyer narrows the 📶 signal down.'
+        : cluesIn(s, s.d) ? gossip ? '☕ Nothing you didn\'t know, but the coffee smells good.' : '📌 Nothing new: you already know where to look here.'
+        : elsewhere.length ? gossip ? `☕ Someone at the next table mentions odd goings-on in ${elsewhere.join(' and ')}.` : `📌 Gossip on the board mentions ${elsewhere.join(' and ')}.` : gossip ? '☕ Small talk about the weather. Nice, for once.' : '📌 Just flyers for lost cats.');
     }
 export function note(s: SimState, kind: LogKind, text: string, extra: Partial<LogEntry> = {}) {
   s.log.push({ t: s.t, d: s.d, kind, text, ...extra });
@@ -1288,7 +1297,9 @@ function startIdle(s: SimState, a: Extract<Action, { kind: 'spot' }>) {
     sit: { cafe: '☕ You take a table. Just another customer.', cafeIn: '☕ You sit at the counter with the regulars.', bench: '🪑 You sit down on the bench and watch the street.', fountain: '🪑 You sit on the fountain rim.', library: '📖 You find a quiet chair and a book.', laundry: '🪑 You wait by the machines like everyone else.' }[a.spot as string] ?? '🪑 You sit down for a while.',
     relax: '🌳 You stretch out on the grass like everyone else.',
     browse: '🛒 You browse the shelves like any customer.',
-  }[a.verb as 'sit' | 'relax' | 'browse']);
+    pigeons: '🕊️ You scatter some crumbs. The pigeons gather, and they spook at anyone in a hurry.',
+    wash: s.runner.look === 'hacker' ? '🫧 You load a machine. No wash will make a hacker hoodie look ordinary, though.' : `🫧 You load a machine and wait like everyone else. ${CHILL.wash} min.`,
+  }[a.verb as 'sit' | 'relax' | 'browse' | 'pigeons' | 'wash']);
 }
 /** Sitting, relaxing or browsing: a little rest, nothing odd after a few minutes; a chase or closing time gets you up. */
 function runIdle(s: SimState) {
@@ -1298,9 +1309,33 @@ function runIdle(s: SimState) {
   const h = hour(s.t);
   if (i.spot === 'library' && !within(h, ROOMS.library.open)) { r.idle = null; toast(s, '📚 "We\'re closing, sorry."'); return; }
   if (i.spot === 'cafeIn' && !within(h, CAFE_HOURS)) { r.idle = null; const b = staffNear(s, 'barista', i.at); toast(s, '☕ The barista flips the sign: closed.', b?.pos, b && { kind: 'npc', id: b.id }, "We're closing, sorry!"); return; }
+  runChill(s, i);
+  if (!r.idle) return;
   if (i.spot === 'cafe' && s.t - i.since >= IDLE.tableMax) {
     const sv = staffNear(s, 'server', i.at);
     if (sv) { r.idle = null; toast(s, '☕ The server needs the table back.', sv.pos, { kind: 'npc', id: sv.id }, "Sorry, we need this table."); }
+  }
+}
+/** What a quiet moment gives you besides rest (QA feedback): pigeons that spook, café gossip, a wash. */
+function runChill(s: SimState, i: NonNullable<Runner['idle']>) {
+  const r = s.runner;
+  if (i.verb === 'pigeons') {
+    // Anyone striding toward you puts the flock up: a warning before they are on you.
+    const seen = (i.scattered ??= []);
+    const h = huntersHere(s).find((x) => !seen.includes(x.id) && dist(x.pos, r.pos) <= CHILL.pigeons && x.path.length > 0);
+    if (h) { seen.push(h.id); toast(s, '🕊️ The pigeons burst into the air: someone is coming!', h.pos, { kind: 'hunter', id: h.id }); }
+    for (const id of [...seen]) { const x = s.hunters[id]; if (!x || x.district !== s.d || dist(x.pos, r.pos) > CHILL.pigeons * 1.5) seen.splice(seen.indexOf(id), 1); }
+  }
+  if ((i.spot === 'cafe' || i.spot === 'cafeIn') && !i.done && s.t - i.since >= CHILL.gossip) {
+    i.done = true;
+    const c = cellOf(i.at), k = `gossip@${s.d}:${c.x},${c.y}`;
+    if ((s.used[k] ?? 0) <= s.t) { s.used[k] = s.t + CHILL.gossipEvery; readNotices(s, false, true); }
+  }
+  if (i.verb === 'wash' && !i.done && s.t - i.since >= CHILL.wash) {
+    i.done = true;
+    if (r.look === 'hacker') toast(s, '🫧 Clean, but still a hacker hoodie. You need other clothes.');
+    else if (s.knownLook === r.look) { s.knownLook = null; toast(s, '🫧 Washed and dried: faded, creased, different. Your clothes no longer match the description.'); }
+    else toast(s, '🫧 Fresh laundry. Nobody had a description of these anyway.');
   }
 }
 function runRunner(s: SimState, dt: number) {
@@ -1400,9 +1435,10 @@ function runNeeds(s: SimState, dt: number) {
   const slow = fed || (r.sleep?.quality === 'couch' && r.sleep.since !== undefined) ? 0 : r.sleep ? 0.5 : r.idle ? IDLE.drain : 1;
   r.needs.thirst -= (100 / DRAIN.thirst) * dt * slow;
   r.needs.hunger -= (100 / DRAIN.hunger) * dt * slow;
-  if (r.idle) r.needs.energy = Math.min(100, r.needs.energy + (IDLE.gain + 100 / DRAIN.energy * 60) * (dt / 60));
+  const regen = s.t < (s.offGridUntil ?? 0) ? 2 : 1;
+  if (r.idle) r.needs.energy = Math.min(100, r.needs.energy + (IDLE.gain * regen + 100 / DRAIN.energy * 60) * (dt / 60));
   if (r.sleep) {
-    r.needs.energy = Math.min(100, r.needs.energy + (r.sleep.quality === 'couch' ? SLEEP_GAIN.couch : SLEEP_GAIN.rough) * (dt / 60));
+    r.needs.energy = Math.min(100, r.needs.energy + (r.sleep.quality === 'couch' ? SLEEP_GAIN.couch : SLEEP_GAIN.rough * regen) * (dt / 60));
     // A couch night lasts till morning; elsewhere you get up once rested.
     const sinceH = r.sleep.since !== undefined ? hour(r.sleep.since) : 12;
     if (r.sleep.until !== undefined && s.t >= r.sleep.until) wake(s, '👋 Staff wake you: "No sleeping here, sorry."');
@@ -1844,13 +1880,16 @@ function runHunters(s: SimState, dt: number) {
       note(s, 'end', 'Grabbed', { why: r.look === 'hacker' && h.mode !== 'chase' ? ['walked right up to them in your hacker look'] : s.chase?.why, lead: s.chase?.lead, scene: catchScene(s) });
     }
   }
-  if (s.wanted > 0 && s.t - s.calmSince > WANTED_DECAY) {
+  const low = layingLow(s);
+  if (s.wanted > 0 && s.t - s.calmSince > WANTED_DECAY / (low ? CHILL.layLow : 1)) {
     s.wanted--;
     s.calmSince = s.t;
-    toast(s, s.wanted ? `Wanted level dropped to ${'★'.repeat(s.wanted)}` : 'The heat is off. Wanted level gone.');
+    toast(s, low ? s.wanted ? `🧘 Laying low pays off. Wanted level dropped to ${'★'.repeat(s.wanted)}` : '🧘 Laying low pays off. The heat is off.' : s.wanted ? `Wanted level dropped to ${'★'.repeat(s.wanted)}` : 'The heat is off. Wanted level gone.');
   }
 }
 
+/** Sitting, relaxing, browsing, feeding pigeons or waiting on a wash, calm for a while: the heat cools faster. */
+export const layingLow = (s: SimState) => !!s.runner.idle && s.t - s.runner.idle.since >= IDLE.calm && !inChase(s);
 /** Walking on into a road-out pocket (QA notes): three quarters of the way in, you set off for the next district. */
 function walkOut(s: SimState) {
   const r = s.runner;
@@ -1885,12 +1924,22 @@ export function tick(s: SimState, dt: number) {
 // ---------- pings and jokers ----------
 export const pingEvery = (s: SimState) => PING.every - PING.perStar * s.wanted + (s.perks?.includes('jammer') ? JAMMER : 0);
 export const JAMMER = 45;
+/** Regeneration joker: is a ping at time `t` blocked? */
+export const offGridAt = (s: SimState, t: number) => t < (s.offGridUntil ?? 0);
 function runPing(s: SimState) {
   const p = s.ping;
   // A new wanted star brings the next ping closer.
-  p.next = Math.min(p.next, (p.last?.t ?? s.setup.startAt ?? START) + pingEvery(s));
-  if (!p.warned && s.t >= p.next - PING.warn) { p.warned = true; toast(s, `📡 Ping in ${PING.warn} min: hunters will learn roughly where you are.`); }
+  p.next = Math.min(p.next, Math.max(p.last?.t ?? s.setup.startAt ?? START, p.skipped ?? 0) + pingEvery(s));
+  const offGrid = offGridAt(s, p.next);
+  if (!p.warned && s.t >= p.next - PING.warn) { p.warned = true; if (!offGrid) toast(s, `📡 Ping in ${PING.warn} min: hunters will learn roughly where you are.`); }
   if (s.t < p.next) return;
+  if (offGrid) {
+    // Regeneration: the sweep runs, and finds nothing.
+    p.skipped = s.t; p.next = s.t + pingEvery(s); p.warned = false;
+    note(s, 'ping', 'Ping came up empty: you were off the grid');
+    toast(s, '🔋 The ping sweeps the city and finds nothing. You\'re off the grid.');
+    return;
+  }
   const r = s.runner;
   // On a trip the ping hits where you left from; under a roof or in a dumpster it's vaguer.
   const d = s.travel ? s.travel.from : s.d;
@@ -1955,6 +2004,10 @@ export function useJoker(s: SimState, i: number) {
     s.escort = { npc: null, at: g.nearestWalkable(pick(s, pool)), since: s.t };
     goTo(g, r, s.escort.at);
     toast(s, '🏠 A contact texts an address nearby. Get there unseen and the place is yours for the night.');
+  }
+  if (j === 'regen') {
+    s.offGridUntil = Math.max(s.offGridUntil ?? 0, s.t + JOKER_TIME.regen);
+    toast(s, `🔋 You pull the battery and go dark. No ping finds you for ${JOKER_TIME.regen / 60} h: find somewhere nice and rest.`);
   }
   if (j === 'decoy') { s.ping.decoy = { d: s.d, at: { ...r.pos } }; toast(s, '🎭 Decoy planted here. The next ping will point to it.'); }
   if (j === 'blackout') { s.blackoutUntil = s.t + JOKER_TIME.blackout; toast(s, nightK(s.t) > 0 ? `🌑 Blackout! Streetlights die. For ${JOKER_TIME.blackout} min only flashlights can light you up.` : `🌑 Blackout! Hunters see a third as far for ${JOKER_TIME.blackout} min.`); }

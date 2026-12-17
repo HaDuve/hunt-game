@@ -1,6 +1,6 @@
 import { debrief } from './story';
 import { describe, expect, it } from 'vitest';
-import { scheduleTarget, serving, FREE_FOOD, crowdCover, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT, GATE_ARROW, GATE_GO_DEPTH, GUESS, chaseGuess, huntersHere, radioCall, REACT_GAP } from './sim';
+import { scheduleTarget, serving, FREE_FOOD, crowdCover, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT, GATE_ARROW, GATE_GO_DEPTH, GUESS, chaseGuess, huntersHere, radioCall, REACT_GAP, JOKER_TIME, CHILL, IDLE, WANTED_DECAY, layingLow } from './sim';
 import { SCALE, VIEW, centre, dist } from './world';
 import { CITY, GATE_CELL, GATES, OUTWARD, Side, gateDepth, gateStreet } from './city';
 const spots = (t: Parameters<typeof CITY[0]['grid']['spots']>[0]) => CITY[0].grid.spots(t);
@@ -940,5 +940,77 @@ describe('hunters on your trail (QA notes)', () => {
   });
   it('locals react out loud at most once a real second', () => {
     expect(REACT_GAP).toBe(MIN_PER_SEC);
+  });
+});
+
+describe('quiet moments (QA feedback: calm between the peaks)', () => {
+  const sitAt = (s: ReturnType<typeof newSim>, cell: 'F' | 'P' | 'l' | 'C' | 'B', verb: string) => {
+    const at = CITY[s.d].grid.spots(cell)[0];
+    if (!at) return null;
+    s.runner.pos = CITY[s.d].grid.nearestWalkable(at);
+    const o = spotsNear(s, at).find((x) => x.verb === verb)!;
+    queue(s, { kind: 'spot', at: o.at, spot: o.spot, verb: o.verb });
+    return o;
+  };
+  it('regeneration: the next ping finds nothing for 6 h and sends nobody, then pings resume', () => {
+    const s = newSim(51);
+    s.runner.look = 'local';
+    for (const h of s.hunters) { h.pos = CITY[h.district].grid.nearestWalkable({ x: 4, y: 4 }); h.path = []; h.blindUntil = 1e9; }
+    s.jokers = ['regen'];
+    useJoker(s, 0);
+    expect(s.jokers).toEqual([]);
+    expect(s.offGridUntil).toBe(s.t + JOKER_TIME.regen);
+    run(s, PING.every + 1);
+    expect(s.ping.last).toBeNull();
+    expect(s.toasts.some((t) => t.text.includes('Ping in'))).toBe(false);
+    expect(s.toasts.some((t) => t.text.includes('finds nothing'))).toBe(true);
+    expect(s.hunters.every((h) => h.lead !== 'a ping')).toBe(true);
+    run(s, JOKER_TIME.regen);
+    expect(s.ping.last).not.toBeNull();
+  });
+  it('laying low: sitting calmly cools a wanted star twice as fast', () => {
+    const s = newSim(52);
+    calm(s);
+    expect(sitAt(s, 'B', 'sit')).not.toBeNull();
+    s.wanted = 1; s.calmSince = s.t;
+    run(s, WANTED_DECAY / CHILL.layLow + IDLE.calm + 2);
+    expect(layingLow(s)).toBe(true);
+    expect(s.wanted).toBe(0);
+    expect(s.toasts.some((t) => t.text.includes('Laying low'))).toBe(true);
+  });
+  it('pigeons scatter when a hunter heads your way', () => {
+    const s = newSim(53);
+    calm(s);
+    s.runner.look = 'local';
+    const o = sitAt(s, 'F', 'pigeons') ?? sitAt(s, 'P', 'pigeons');
+    expect(o).not.toBeNull();
+    run(s, 2);
+    expect(s.runner.idle?.verb).toBe('pigeons');
+    const g = CITY[s.d].grid;
+    const s2 = newSim(53);
+    const hunter = s2.hunters.find((x) => x.district === s2.d)!;
+    s.hunters = [{ ...hunter, pos: g.nearestWalkable({ x: s.runner.pos.x + CHILL.pigeons - 2, y: s.runner.pos.y }), path: [g.nearestWalkable(s.runner.pos)], blindUntil: 1e9, mode: 'investigate', target: { ...s.runner.pos }, giveUpAt: 1e9 }];
+    tick(s, 0.25);
+    expect(s.toasts.some((t) => t.text.includes('pigeons burst'))).toBe(true);
+  });
+  it('a wash takes your outfit off the description; café gossip narrows a shard signal', () => {
+    const s = newSim(54);
+    calm(s);
+    s.runner.look = 'local'; s.knownLook = 'local';
+    if (sitAt(s, 'l', 'wash')) {
+      run(s, CHILL.wash + 2);
+      expect(s.knownLook).toBeNull();
+      expect(outfitKnown(s)).toBe(false);
+    }
+    const t = newSim(55);
+    calm(t);
+    const cafe = CITY[t.d].grid.spots('C')[0];
+    if (!cafe) return;
+    t.t = DAY + 12 * 60;
+    t.clues[0].d = t.d; t.clues[0].r = CLUE_HINT;
+    sitAt(t, 'C', 'sit');
+    run(t, CHILL.gossip + 2);
+    expect(t.toasts.some((x) => x.text.startsWith('☕ The next table'))).toBe(true);
+    expect(t.clues[0].r).toBeLessThan(CLUE_HINT);
   });
 });
