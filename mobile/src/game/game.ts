@@ -9,10 +9,11 @@ import {
   CLUES, SLEEP_FF, IDLE_FF, COUCH_NIGHT, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, EXIT_AT, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Need, NpcVerb, SimState, SpotKind, SpotOption,
   colourRivals, dayOf, handSize, PING, TIERS, nightK, torchOn, revealing, pickJoker, useJoker, cancel, clock, rumoured, catchLine, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcInBed, npcVerbs, queue, spotsNear, roomInReach, fenceHop, tick, inChase, outfitKnown,
+  gpsGoal, goalIcon,
 } from '../../../src/survival/sim';
 import { Debrief, debriefData, mainCause } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
-import { SPEED_MULT, baseTw, Bubble, BUBBLE_FADE, Look, View, drawnNpcs, moodKnown, drawWorld, resetAnims, setRunnerHood, tileToCell, toCell, toScreen } from '../../../src/survival/render';
+import { GPS, SPEED_MULT, baseTw, Bubble, BUBBLE_FADE, Look, View, drawnNpcs, moodKnown, drawWorld, resetAnims, setRunnerHood, tileToCell, toCell, toScreen } from '../../../src/survival/render';
 const eqPos = (a: Pos, b: Pos) => a.x === b.x && a.y === b.y;
 
 export const LOOK = { worker: ['💼', 'Office worker'], cleaner: ['🧹', 'Street cleaner'], visitor: ['📷', 'Tourist'], local: ['🛍️', 'Local'], hacker: ['🕶️', 'Hacker'] } as const;
@@ -375,15 +376,16 @@ export class Game {
   }
   /** What you're doing right now, for the dock line. */
   doing(): { icon: string; label: string; idle: boolean; stoppable: boolean } {
-    const s = this.s, r = s.runner, a = r.queue[0];
+    const s = this.s, r = s.runner, a = r.queue[0], gl = gpsGoal(s);
     const label = s.travel ? `Travelling to ${CITY[s.travel.to].name}`
       : s.escort && !a ? (s.escort.lift !== undefined ? 'Following them to the car' : s.escort.npc === null ? 'Heading to the safehouse' : 'Following them home')
         : r.hiding && !a ? 'Hiding in a dumpster'
           : r.idle && !a ? `${(VERB_LABEL[r.idle.verb] ?? 'Resting').replace(' for a while', '')}`
           : r.sleep ? (r.sleep.quality === 'couch' ? 'Sleeping on a couch' : 'Sleeping rough')
+            : !a && gl && !gl.live ? (gl.npc === null ? 'Safehouse on your GPS' : `${s.npcs[gl.npc].name}${gl.lift !== undefined ? "'s car" : ''} is waiting`)
             : !a ? this.hint()
               : a.kind === 'walk' ? 'Walking' : a.kind === 'npc' ? `${VERB_LABEL[a.verb]} (${s.npcs[a.npc]?.role ?? ''})` : (a as SpotOption).label ?? VERB_LABEL[a.verb];
-    const icon = s.travel ? '🧭' : s.escort && !a ? (s.escort.lift !== undefined ? '🚗' : s.escort.npc === null ? '🏠' : '🛋️') : r.hiding && !a ? '🫣' : r.idle && !a ? VERB_ICON[r.idle.verb] : r.sleep ? '💤' : !a ? '👆' : a.kind === 'walk' ? '👣' : VERB_ICON[a.verb];
+    const icon = s.travel ? '🧭' : s.escort && !a ? (s.escort.lift !== undefined ? '🚗' : s.escort.npc === null ? '🏠' : '🛋️') : r.hiding && !a ? '🫣' : r.idle && !a ? VERB_ICON[r.idle.verb] : r.sleep ? '💤' : !a && gl && !gl.live ? '📍' : !a ? '👆' : a.kind === 'walk' ? '👣' : VERB_ICON[a.verb];
     return { icon, label, idle: !a && !r.sleep && !r.hiding && !r.idle && !s.travel, stoppable: !!(a || r.sleep || r.hiding || r.idle) && !s.travel };
   }
 
@@ -463,6 +465,15 @@ export class Game {
       .map((x) => ({ n: s.npcs[x.id], d: Math.hypot(x.x - sx, x.y - 14 * scale - sy) }))
       .filter((x) => x.n && x.d < 22 * scale)
       .sort((a, b) => a.d - b.d)[0];
+    // A goal waiting on your GPS (decision 138): tap its pin, or the friend waiting there, and you walk on together.
+    const goal = gpsGoal(s);
+    if (goal && !goal.live) {
+      const gc = tileToCell(goal.at), gp = toScreen(view, gc.x, gc.y);
+      if ((hit && hit.n.id === goal.npc) || Math.hypot(gp.x - sx, gp.y - view.tw * 0.3 - sy) < Math.max(26, 30 * scale)) {
+        queue(s, { kind: 'walk', to: goal.at }); this.mark(goal.at); if (this.speed === 0) this.speed = 1;
+        sfx.sfx('tap'); this.emit(); return;
+      }
+    }
     if (hit) { this.npcMenu(hit.n.id); this.emit(); return; }
     const c = toCell(view, sx, sy);
     const p = { x: Math.floor(c.x * SCALE), y: Math.floor(c.y * SCALE) };
@@ -1281,8 +1292,10 @@ export class Game {
     if (this.overview && this.overview.phase === 'in' && now - this.overview.t0 >= OVERVIEW_MS) { this.overview = null; this.emit(); }
     // A couch or safehouse just offered: pause, pull back and show where it is (playtest feedback).
     if (s.escort && s.escort !== this.escortShown) {
+      // Picking up a walk from your GPS (decision 138) is no news: no second pull-back.
+      const prev = this.escortShown as typeof s.escort, again = !!prev && prev.at.x === s.escort.at.x && prev.at.y === s.escort.at.y;
       this.escortShown = s.escort;
-      if (!this.overview && this.started && !s.result && !s.travel) { this.overview = { phase: 'out', t0: now, kind: 'bed' }; this.menu = null; sfx.whoosh(1.2); this.emit(); }
+      if (!again && !this.overview && this.started && !s.result && !s.travel) { this.overview = { phase: 'out', t0: now, kind: 'bed' }; this.menu = null; sfx.whoosh(1.2); this.emit(); }
     }
     // Setting off for another district: hold the clock while the camera pulls back and drifts that way.
     if (s.travel && s.travel !== this.departSeen) {
@@ -1381,9 +1394,12 @@ export class Game {
       const g = grid(s), top = 12 + this.insetTop, bottom = view.h - this.overviewCard;
       // A couch or safehouse frames just you and where you'll sleep, with some street around; 📡 frames the district.
       let x0 = 0, y0 = 0, x1 = g.CW, y1 = g.CH;
-      if (o!.kind === 'bed' && s.escort) {
-        const a = tileToCell(s.runner.pos), c = tileToCell(s.escort.at), pad = 4;
+      const goal = gpsGoal(s);
+      if (o!.kind === 'bed' && goal) {
+        const a = tileToCell(s.runner.pos), c = tileToCell(goal.at), pad = 4;
         x0 = Math.min(a.x, c.x) - pad; x1 = Math.max(a.x, c.x) + pad; y0 = Math.min(a.y, c.y) - pad; y1 = Math.max(a.y, c.y) + pad;
+        // Whoever you're going with stays in the shot.
+        if (goal.npc !== null) { const h = tileToCell(s.npcs[goal.npc].pos); x0 = Math.min(x0, h.x - pad); x1 = Math.max(x1, h.x + pad); y0 = Math.min(y0, h.y - pad); y1 = Math.max(y1, h.y + pad); }
         // Shard signals here stay in the shot too (playtest feedback).
         for (const cl of s.clues) if (cl.d === s.d && cl.known) {
           const h = tileToCell(cl.hint), R = cl.r / SCALE + 1;
@@ -1414,9 +1430,12 @@ export class Game {
     ctx.globalAlpha = a;
     const ring = (p: { x: number; y: number }, color: string, label: string, i: number) => this.ring(ctx, p, color, label, i, now, a);
     this.signalRings(ctx, now, a);
-    if (o.kind === 'bed' && s.escort) {
-      const e = s.escort, ec = tileToCell(e.at);
-      ring(toScreen(view, ec.x, ec.y), '#ffd646', e.lift !== undefined ? `🚗 ${s.npcs[e.npc ?? 0]?.name ?? 'Their'}'s car → ${CITY[e.lift].name}`.toUpperCase() : e.npc === null ? '🏠 SAFEHOUSE' : `🛋️ ${s.npcs[e.npc]?.name ?? 'Their'}'s place`.toUpperCase(), 7);
+    // Where you're headed: the same gold ring in every zoom-out (decision 138), and your friend if they're not at your side.
+    const e = gpsGoal(s);
+    if (e) {
+      const ec = tileToCell(e.at), host = e.npc !== null ? s.npcs[e.npc] : null;
+      ring(toScreen(view, ec.x, ec.y), GPS, `${goalIcon(e)} ${e.lift !== undefined ? `→ ${CITY[e.lift].name}` : e.npc === null ? 'SAFEHOUSE' : `${host?.name ?? 'Their'}'s place`}`.toUpperCase(), 7);
+      if (host && dist(host.pos, s.runner.pos) > 12) { const hc = tileToCell(host.pos); this.ring(ctx, toScreen(view, hc.x, hc.y), GPS, (host.name ?? '').toUpperCase(), 8, now, a * 0.8, 0.7); }
     }
     if (o.kind !== 'bed' || revealing(s)) huntersHere(s).forEach((h, i) => {
       const c = tileToCell(h.pos);
@@ -1427,8 +1446,8 @@ export class Game {
     ctx.restore();
   }
   /** A pulsing highlight ring with a label (zoom-outs). */
-  private ring(ctx: CanvasRenderingContext2D, p: { x: number; y: number }, color: string, label: string, i: number, now: number, a: number) {
-    const pulse = (Math.sin(now / 260 + i) + 1) / 2, R = 15 + pulse * 5, y = p.y - 6;
+  private ring(ctx: CanvasRenderingContext2D, p: { x: number; y: number }, color: string, label: string, i: number, now: number, a: number, size = 1) {
+    const pulse = (Math.sin(now / 260 + i) + 1) / 2, R = (15 + pulse * 5) * size, y = p.y - 6;
     ctx.globalAlpha = a; ctx.lineWidth = 3; ctx.strokeStyle = color;
     ctx.beginPath(); ctx.arc(p.x, y, R, 0, Math.PI * 2); ctx.stroke();
     ctx.globalAlpha = a * 0.35; ctx.lineWidth = 1.5;

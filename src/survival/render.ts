@@ -5,7 +5,7 @@ import { CITY, District, EDGE, GATES, LOOKS, Look as BlockLook, OUTWARD, Side } 
 import { Cell, OPAQUE, Pos, SCALE, doorFacing, openSides, roomAt } from './world';
 import { Appearance } from './meta';
 import type { Ball, Bld, RecBox, Renderer3D, Scene3D, Sign } from './render3d';
-import { CLUES, DURATION, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, npcInBed, runnerHidden, CALL, nightK as nightOf, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt } from './sim';
+import { CLUES, DURATION, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, npcInBed, runnerHidden, CALL, nightK as nightOf, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH } from './sim';
 
 /** Camera: `cam` (cell units) is drawn at screen (w/2, cy). `top`/`bottom` are the HUD-free band of the screen. */
 export type View = { w: number; h: number; tw: number; cam: Pos; cy: number; top: number; bottom: number; /** false: no off-screen edge arrows (cover screens). */ marks?: boolean };
@@ -1025,6 +1025,54 @@ function runArm(ctx: CanvasRenderingContext2D, s: number, x: number, phase: numb
 
 // ---------- dead drops (key shards) ----------
 const SHARD = '#2ee6ff';
+/** Where you're headed (a couch, the safehouse, a friend's car): its pin, route and rings share one gold (decision 138). */
+export const GPS = '#ffd646';
+let gpsCache: { key: string; at: Pos; path: Pos[] } | null = null;
+/** The street route from `from` to the goal, re-planned only once you've moved off the last plan's start. */
+function gpsPath(s: SimState, from: Pos, to: Pos): Pos[] {
+  const key = `${s.d}|${to.x},${to.y}`;
+  if (gpsCache && gpsCache.key === key && Math.hypot(gpsCache.at.x - from.x, gpsCache.at.y - from.y) < 2) return gpsCache.path;
+  gpsCache = { key, at: { ...from }, path: grid(s).path(from, to) };
+  return gpsCache.path;
+}
+/** The GPS goal on the ground (decision 138): a gold pin where it is and, while it waits for you, the street route there
+ *  plus, with someone, the one block you may stray from them. The same gold ring marks it in every zoom-out. */
+function gpsGround(ctx: CanvasRenderingContext2D, v: View, s: SimState, now: number) {
+  const e = gpsGoal(s);
+  if (!e) return;
+  const r = s.runner, ring = (p: Pos, R: number) => ctx.ellipse(p.x, p.y, (R * v.tw) / Math.SQRT2 / SCALE, (R * th(v)) / Math.SQRT2 / SCALE, 0, 0, 7);
+  ctx.save();
+  if (!e.live) {
+    // Stay with them: a dashed leash around your host, warming to red as you near its edge.
+    if (e.npc !== null) {
+      const hc = tileToCell(s.npcs[e.npc].pos), hp = toScreen(v, hc.x, hc.y);
+      const k = Math.min(1, Math.max(0, (Math.hypot(r.pos.x - s.npcs[e.npc].pos.x, r.pos.y - s.npcs[e.npc].pos.y) / GOAL_LEASH - 0.6) / 0.4));
+      ctx.setLineDash([4, 7]); ctx.lineDashOffset = now / 90;
+      ctx.strokeStyle = `rgba(255,${Math.round(214 - 150 * k)},${Math.round(70 - 10 * k)},${0.6 + 0.35 * k})`;
+      ctx.lineWidth = 2 + k;
+      ctx.beginPath(); ring(hp, GOAL_LEASH); ctx.stroke();
+    }
+    // The route: a gold dashed line along the streets, flowing towards the goal.
+    const path = gpsPath(s, r.pos, e.at);
+    if (path.length > 1) {
+      ctx.setLineDash([7, 6]); ctx.lineDashOffset = -now / 45; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      ctx.beginPath();
+      const rc = tileToCell(r.pos), p0 = toScreen(v, rc.x, rc.y);
+      ctx.moveTo(p0.x, p0.y);
+      for (let i = 1; i < path.length; i += 2) { const c = tileToCell(path[i]), p = toScreen(v, c.x, c.y); ctx.lineTo(p.x, p.y); }
+      const lc = tileToCell(path[path.length - 1]), lp = toScreen(v, lc.x, lc.y); ctx.lineTo(lp.x, lp.y);
+      ctx.strokeStyle = 'rgba(8,10,18,0.55)'; ctx.lineWidth = 5; ctx.stroke();
+      ctx.strokeStyle = GPS; ctx.lineWidth = 2.5; ctx.stroke();
+    }
+  }
+  // The pin: a pulsing gold ring on the ground.
+  const gc = tileToCell(e.at), gp = toScreen(v, gc.x, gc.y), pulse = (Math.sin(now / 260) + 1) / 2;
+  ctx.setLineDash([]);
+  ctx.fillStyle = 'rgba(255,214,70,0.14)'; ctx.beginPath(); ring(gp, 5); ctx.fill();
+  ctx.strokeStyle = GPS; ctx.lineWidth = 2.5; ctx.beginPath(); ring(gp, 5); ctx.stroke();
+  ctx.globalAlpha = 0.45 * (1 - pulse); ctx.lineWidth = 1.5; ctx.beginPath(); ring(gp, 5 + pulse * 6); ctx.stroke();
+  ctx.restore();
+}
 /**
  * A dead drop: a scuffed black case wedged at the kerb with a blinking status LED, a cyan glow on the
  * ground, signal arcs rising from it and a holo tag of the shard floating above (playtest feedback:
@@ -1601,6 +1649,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     ctx.fillStyle = `rgba(10,14,28,${0.62 * (1 - n / 4)})`;
     ctx.fill();
   });
+  if (!lid && !s.travel) gpsGround(ctx, v, s, now);
 
   // People.
   const scale = v.tw / 64;
@@ -1623,13 +1672,18 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   drawnNpcs.length = 0;
   const stillInView = new Set<string>();
   // A friend's car, parked where you're both walking to (lift).
-  if (s.escort?.lift !== undefined && !lid) {
-    const cc = tileToCell(s.escort.at), host = s.escort.npc !== null ? s.npcs[s.escort.npc] : null;
+  const goal = s.travel ? null : gpsGoal(s);
+  if (goal?.lift !== undefined && !lid) {
+    const cc = tileToCell(goal.at), host = goal.npc !== null ? s.npcs[goal.npc] : null;
     sprites.push({ depth: cc.x + cc.y + 0.2, draw: () => {
       parkedCar(ctx, v, cc.x - 0.36, cc.y - 0.2, CAR_PAINT[Math.floor(hash(host?.id ?? 0, s.d, 7) * CAR_PAINT.length)], now);
       const p = toScreen(v, cc.x, cc.y);
-      overlays.push(() => badge(ctx, p.x, p.y - v.tw * 0.42, '🚗', 7 * scale, 'rgba(255,255,255,0.92)'));
+      overlays.push(() => badge(ctx, p.x, p.y - v.tw * 0.42, '🚗', 7 * scale, GPS));
     } });
+  } else if (goal && !lid) {
+    // A couch or the safehouse: the pin's badge over the front door.
+    const cc = tileToCell(goal.at);
+    sprites.push({ depth: cc.x + cc.y + 0.2, draw: () => { const p = toScreen(v, cc.x, cc.y); overlays.push(() => badge(ctx, p.x, p.y - v.tw * 0.42, goalIcon(goal), 7 * scale, GPS)); } });
   }
   if (s.stay) {
     const st = s.stay, host = st.npc === null ? null : s.npcs[st.npc], hx = st.house.x, hy = st.house.y;
@@ -1830,6 +1884,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     for (const h of huntersHere(s)) if (h.mode !== 'patrol' && seen(h.pos)) marks.push({ p: h.pos, icon: h.mode === 'chase' ? '❗' : '❓', col: h.mode === 'chase' ? '#ff5a4f' : '#ffd646' });
     for (const c of s.clues) if (c.d === s.d && c.known) marks.push({ p: c.hint, icon: '📶', col: SHARD });
     if (r.clues >= CLUES && s.exit.d === s.d) marks.push({ p: s.exit.at, icon: '🚪', col: '#3ddc84' });
+    if (goal) marks.push({ p: goal.at, icon: goalIcon(goal), col: GPS });
     const cx = v.w / 2, cy = (v.top + v.bottom) / 2, hw = v.w / 2 - 22, hh = (v.bottom - v.top) / 2 - 22;
     for (const m of marks) {
       const c = tileToCell(m.p), q = toScreen(v, c.x, c.y);

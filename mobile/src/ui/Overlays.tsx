@@ -3,9 +3,10 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 import { CITY } from '../../../src/survival/city';
-import { CLUES, JOKER_INFO, RIVALS, clock, huntersHere, jokerWait, inkOn, rivalColour, rumoured } from '../../../src/survival/sim';
+import { CLUES, JOKER_INFO, gpsGoal, goalIcon, RIVALS, clock, huntersHere, jokerWait, inkOn, rivalColour, rumoured } from '../../../src/survival/sim';
 import * as sfx from '../../../src/survival/audio';
 import { JOKER_SHORT } from '../game/game';
+import { GPS } from '../../../src/survival/render';
 import { useGame, useGameObj } from './useGame';
 import { FocusLevel, Press } from './focus';
 import { C, T, font, grad, mono, panel, r, sans, type } from './theme';
@@ -151,6 +152,8 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
       crew: (s.rivals ?? []).map((x) => ({ name: x.name, c: rivalColour(x), out: x.caught !== null })),
       // Each known signal's search area, in the district's plan (0..1 of its width and height).
       signals: s.clues.filter((c) => c.known).map((c) => ({ d: c.d, x: Math.round(c.hint.x / CITY[c.d].grid.W * 400) / 400, y: Math.round(c.hint.y / CITY[c.d].grid.H * 400) / 400, r: Math.round(c.r / CITY[c.d].grid.W * 400) / 400 })),
+      // Where you're headed (decision 138): the same gold pin as on the street.
+      goal: (() => { const e = tr ? null : gpsGoal(s); return e ? { d: s.d, icon: goalIcon(e), x: Math.round(e.at.x / CITY[s.d].grid.W * 200) / 200, y: Math.round(e.at.y / CITY[s.d].grid.H * 200) / 200 } : null; })(),
       nodes: CITY.map((c) => ({ id: c.id, icon: c.icon, name: c.name, rum: !!rumoured(s, c.id), exit: s.runner.clues >= CLUES && s.exit.d === c.id, sub: c.hasSubway, van: c.hasVans })),
     };
   });
@@ -191,6 +194,13 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
                       </G>
                     );
                   })}
+                  {m.goal && m.goal.d === c.id ? (
+                    <G transform={`translate(${(m.goal.x - 0.5) * planBox(c.id, W, H).w},${(m.goal.y - 0.5) * planBox(c.id, W, H).h})`}>
+                      <Circle r={13} fill="none" stroke={GPS} strokeOpacity={0.45} strokeWidth={1.5} />
+                      <Circle r={9} fill={GPS} stroke="#05070a" strokeWidth={2} />
+                      <IconG e={m.goal.icon} x={0} y={0} size={11} color="#05070a" weight={2.2} />
+                    </G>
+                  ) : null}
                   {here ? <MapDot cx={(m.you.x - 0.5) * planBox(c.id, W, H).w} cy={(m.you.y - 0.5) * planBox(c.id, W, H).h} r={6} /> : null}
                 </G>
               );
@@ -227,7 +237,7 @@ export function Overview({ maxWidth, bottom }: { maxWidth: number; bottom: numbe
   const g = useGameObj();
   const o = useGame((x) => {
     if (!x.overview || x.overview.phase === 'in') return null;
-    const s = x.s, e = s.escort;
+    const s = x.s, e = gpsGoal(s);
     if (x.overview.kind === 'bed' && e) {
       const blocks = Math.max(1, Math.round((Math.abs(e.at.x - s.runner.pos.x) + Math.abs(e.at.y - s.runner.pos.y)) / 24));
       const host = e.npc === null ? null : s.npcs[e.npc];
