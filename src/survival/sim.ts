@@ -62,7 +62,7 @@ export const RADIO = { ring: 22, giveUp: 25 };
  *  last heading, `ahead` tiles beyond where you'd have got by now (at most `max`). After that they search an area round where
  *  they lost you whose radius grows with the time since and your speed (at most `maxR`), leaning toward your heading.
  *  Radio responders aim `lead` minutes ahead of you and re-aim every `reaim` minutes while someone has eyes on you. */
-export const GUESS = { line: 8, ahead: 6, max: 45, maxR: 40, lead: 6, reaim: 3, fresh: 2 };
+export const GUESS = { line: 4, ahead: 6, max: 45, maxR: 40, lead: 3, reaim: 6, fresh: 2 };
 export const MOB = { chance: 0.1, perStar: 0.1, joiners: 2, delay: 12, lasts: 120, rebalanceEvery: 120 };
 /** Game minutes a chasing hunter keeps searching around where they last saw you. */
 export const CHASE_SEARCH = 60;
@@ -496,7 +496,7 @@ export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()
     if (!n) continue;
     n.name = c.name; n.app = c.app; n.contact = true; n.loyal = true; n.affinity = 3;
   }
-  const safe = g.FLOOR.filter((p) => huntersHere(s).every((h) => dist(h.pos, p) > VIEW + 15 && !g.lineOfSight(h.pos, p)));
+  const safe = g.FLOOR.filter((p) => g.cellAt(p) !== 'G' && huntersHere(s).every((h) => dist(h.pos, p) > VIEW + 15 && !g.lineOfSight(h.pos, p)));
   s.runner = {
     pos: pick(s, safe), path: [], progress: 0, look: 'hacker', needs: { thirst: 70, hunger: 70, energy: 80 },
     queue: [], current: null, sleep: null, hiding: false, oocUntil: 0, clues: 0, emptySince: { thirst: null, hunger: null, energy: null },
@@ -505,7 +505,8 @@ export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()
   const ds = shuffled(s, CITY.map((c) => c.id)).slice(0, CLUES);
   s.clues = ds.map((d) => {
     const gg = CITY[d].grid;
-    const far = gg.FLOOR.filter((p) => d !== st || dist(p, s.runner.pos) > 50);
+    // Never in a road-out pocket: walking in to pick it up would set you off for the next district.
+    const far = gg.FLOOR.filter((p) => gg.cellAt(p) !== 'G' && (d !== st || dist(p, s.runner.pos) > 50));
     const at = pick(s, far);
     const a = rand(s) * Math.PI * 2, r = rand(s) * CLUE_HINT * 0.7;
     return { d, at, hint: { x: Math.round(at.x + Math.cos(a) * r), y: Math.round(at.y + Math.sin(a) * r) }, r: CLUE_HINT };
