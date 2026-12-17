@@ -56,7 +56,9 @@ describe('blocks and doors', () => {
         const door = roomDoorCell(g.rows, cx, cy)!, f = doorFacing(g.rows, cx, cy)!;
         // In through the door: the tile outside the door's face reaches the room.
         const out = { x: (door.x + 0.5 + f[0] * 0.5) * SCALE + f[0], y: (door.y + 0.5 + f[1] * 0.5) * SCALE + f[1] };
-        const inside = { x: cx * SCALE + 4, y: cy * SCALE + 4 };
+        // The room's middle, or beside it when furniture stands there (what you see is what you get).
+        const inside = g.nearestWalkable({ x: cx * SCALE + 4, y: cy * SCALE + 4 });
+        expect(Math.floor(inside.x / SCALE) === cx && Math.floor(inside.y / SCALE) === cy, `${d.key} room ${cx},${cy}`).toBe(true);
         expect(g.path(g.nearestWalkable(out), inside).length, d.key).toBeGreaterThan(0);
         // Every other side of the room is a wall.
         for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {

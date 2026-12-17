@@ -1,9 +1,36 @@
 import { describe, expect, it } from 'vitest';
 import { BARRIERS, CITY, KINDS, OPPOSITE, ROADS, Side, planCity } from './city';
-import { claim, districtCount, newMeta, parseMeta, planRun, rewards, settle, rngOf, RunSummary } from './meta';
+import { claim, districtCount, newMeta, nextStep, parseMeta, planRun, rewards, settle, rngOf, RunSummary } from './meta';
+import { debriefData } from './story';
 import { districtLight, newSim, pingEvery, PING, handSize, tick, useJoker, jokerWait, PERK_TUNING, npcInBed, hour, RIVALS, rivalsLeft } from './sim';
 
-const sum = (o: Partial<RunSummary> = {}): RunSummary => ({ kind: 'caught', cause: 'ping', start: 'oldtown', catcher: { name: 'Vex', app: { skin: 1, hair: 2, len: 1, beard: false }, nemesis: false }, nemesisInPlay: false, loyal: [], ...o });
+const sum = (o: Partial<RunSummary> = {}): RunSummary => ({ kind: 'caught', cause: 'ping', start: 'oldtown', catcher: { name: 'Vex', app: { skin: 1, hair: 2, len: 1, beard: false }, nemesis: false }, nemesisInPlay: false, loyal: [], days: 1, shards: 0, ...o });
+
+describe('end screens show, not tell', () => {
+  it('marks a new personal best by how much it beat the old one, from the second run on', () => {
+    const m = newMeta();
+    expect(settle(m, sum({ days: 1, shards: 1 }), 1).best).toEqual({});
+    expect(settle(m, sum({ days: 2, shards: 1 }), 2).best).toEqual({ days: 1 });
+    expect(settle(m, sum({ days: 1, shards: 3 }), 3).best).toEqual({ shards: 2 });
+    expect(settle(m, sum({ days: 2, shards: 3 }), 4).best).toEqual({});
+    expect(parseMeta(JSON.stringify(m)).best).toEqual({ days: 2, shards: 3 });
+  });
+  it('end buttons lead to the pick while one is open, otherwise straight into the next run', () => {
+    expect(nextStep([{ kind: 'perk', key: 'jammer' }, { kind: 'perk', key: 'transit' }], 1)).toBe('pick');
+    expect(nextStep([{ kind: 'slot' }], 0)).toBe('run');
+    expect(nextStep([], 0)).toBe('run');
+  });
+  it('gives every debrief number an icon instead of a word, and counts the mistakes behind a fair catch', () => {
+    const s = newSim(1, planRun(newMeta(), 1));
+    s.result = { kind: 'collapsed', text: '' };
+    const d = debriefData(s);
+    expect(d.stats.map((x) => x.icon)).toEqual(['calendar', 'shard', 'eye', 'hourglass']);
+    const scene = d.sections.find((x) => x.kind === 'scene');
+    expect(scene && scene.kind === 'scene' ? scene.verdict : null).toMatchObject({ tone: 'fair', mistakes: 1 });
+    s.result = { kind: 'win', text: '' };
+    expect(debriefData(s).sections.every((x) => !('heading' in x) || x.heading === undefined)).toBe(true);
+  });
+});
 
 describe('meta-progression', () => {
   it('starts the first run at 08:00 and later runs at any time of day', () => {

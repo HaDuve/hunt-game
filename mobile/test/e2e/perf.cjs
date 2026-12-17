@@ -18,7 +18,7 @@ const [dir, kind, W = 390, H = 844, SECS = 10, THROTTLE = 4] = process.argv.slic
     const bb = await p.locator('.cta.hold').boundingBox();
     await p.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await p.mouse.down(); await p.waitForTimeout(900); await p.mouse.up();
   } else {
-    await p.getByText('Skip ⏭').click();
+    await p.getByRole('button', { name: 'Skip' }).click();
     await p.waitForTimeout(1200);
     await p.keyboard.press('Enter');
   }

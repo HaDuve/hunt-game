@@ -6,12 +6,12 @@ import { CITY, KINDS } from '../../../src/survival/city';
 import { Appearance, HOODS, Meta, Reward, RunSetup, Settled, claim, newAlias, parseMeta, planRun, settle } from '../../../src/survival/meta';
 import { Cell, INDOOR, Pos, SCALE, cellOf, centre, dist, roomAt } from '../../../src/survival/world';
 import {
-  CLUES, SLEEP_FF, IDLE_FF, COUCH_NIGHT, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, EXIT_AT, TRAVEL_MIN, VERB_LABEL,
+  CLUES, SLEEP_FF, IDLE_FF, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, EXIT_AT, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Need, NpcVerb, SimState, SpotKind, SpotOption,
   colourRivals, dayOf, handSize, PING, TIERS, nightK, torchOn, revealing, pickJoker, useJoker, cancel, clock, rumoured, catchLine, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcInBed, npcVerbs, queue, spotsNear, roomInReach, fenceHop, tick, inChase, outfitKnown,
-  gpsGoal, goalIcon,
+  gpsGoal, goalIcon, inputLocked,
 } from '../../../src/survival/sim';
-import { Debrief, debriefData, mainCause } from '../../../src/survival/story';
+import { Debrief, debriefData, mainCause, runTally } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
 import { GPS, SPEED_MULT, baseTw, Bubble, BUBBLE_FADE, Look, View, drawnNpcs, moodKnown, drawWorld, resetAnims, setRunnerHood, tileToCell, toCell, toScreen } from '../../../src/survival/render';
 const eqPos = (a: Pos, b: Pos) => a.x === b.x && a.y === b.y;
@@ -215,7 +215,7 @@ export class Game {
   drawNow = 0;
   /** The frame clock (camera animations are timed on it, so a zoom-out always starts at 0, never mid-way). */
   private frameNow = 0;
-  private getUpAsked = -1e9;
+  private lockToastAt = -1e9;
   timeScale = 1;
   alert: { hunter: number; until: number; seen: unknown; ms: number } | null = null;
   /** The first time a hunter spots you in a run, time stops for a beat (playtest feedback); later spots don't slow it at all. */
@@ -270,7 +270,8 @@ export class Game {
   saveMeta() { this.store.set(META_KEY, JSON.stringify(this.meta)); }
   private saveTips() { this.store.set(TIP_KEY, JSON.stringify([...this.tipsSeen])); }
   private later(f: () => void, ms: number) { this.clk.setTimeout(f, ms); }
-  curMenu(): Menu | null { return typeof this.menu === 'function' ? this.menu() : this.menu; }
+  /** No menu while a ride or a night behind a door runs (its items would cut it short). */
+  curMenu(): Menu | null { return inputLocked(this.s) ? null : typeof this.menu === 'function' ? this.menu() : this.menu; }
   /** Overlays from the dock pause the game; the speed buttons show ❚❚ while they're open. */
   shownSpeed() { return this.tip || this.paused() ? 0 : this.speed; }
   /** An overlay holds the clock: map, log, jokers or settings (not while travelling). */
@@ -301,7 +302,7 @@ export class Game {
 
   // ---------- actions from the HUD ----------
   setSpeed(i: number) { this.speed = i; sfx.sfx('speed'); this.emit(); }
-  stop() { cancel(this.s, 0); this.emit(); }
+  stop() { if (inputLocked(this.s)) return; cancel(this.s, 0); this.emit(); }
   approach(to: Pos) { const p = grid(this.s).nearestWalkable(to); queue(this.s, { kind: 'walk', to: p }); this.mark(p); if (this.speed === 0) this.speed = 1; }
   private mark(p: Pos) { this.waypoints = [...this.waypoints.filter((w) => w.pos.x !== p.x || w.pos.y !== p.y), { pos: p, until: this.clk.now() + WAYPOINT_MS }].slice(-4); }
   /** Live waypoints: under 3 s old, or still where the hero is walking to. */
@@ -312,7 +313,7 @@ export class Game {
   }
   openJokers() {
     sfx.sfx('cards');
-    if (this.jOpen || this.s.travel || this.s.result) return;
+    if (this.jOpen || inputLocked(this.s) || this.s.result) return;
     this.jOpen = true; this.menu = null;
     this.jSel = this.s.draft ? { kind: 'draft', i: 0 } : this.s.jokers.length ? { kind: 'hand', i: 0 } : null;
     this.emit();
@@ -400,7 +401,7 @@ export class Game {
             : !a ? this.hint()
               : a.kind === 'walk' ? 'Walking' : a.kind === 'npc' ? `${VERB_LABEL[a.verb]} (${s.npcs[a.npc]?.role ?? ''})` : (a as SpotOption).label ?? VERB_LABEL[a.verb];
     const icon = s.travel ? '🧭' : s.escort && !a ? (s.escort.lift !== undefined ? '🚗' : s.escort.npc === null ? '🏠' : '🛋️') : r.hiding && !a ? '🫣' : r.idle && !a ? VERB_ICON[r.idle.verb] : r.sleep ? '💤' : !a && gl && !gl.live ? '📍' : !a ? '👆' : a.kind === 'walk' ? '👣' : VERB_ICON[a.verb];
-    return { icon, label, idle: !a && !r.sleep && !r.hiding && !r.idle && !s.travel, stoppable: !!(a || r.sleep || r.hiding || r.idle) && !s.travel };
+    return { icon, label, idle: !a && !r.sleep && !r.hiding && !r.idle && !s.travel, stoppable: !!(a || r.sleep || r.hiding || r.idle) && !inputLocked(s) };
   }
 
   /** Where a menu action stands: running (0..1 done, in 2% steps), on the way (0), or not picked (null). */
@@ -462,11 +463,11 @@ export class Game {
     if (s.result || s.travel || !this.started) return;
     if (this.overview) { this.endOverview(); return; }
     if (this.tip) { this.dismissTip(); return; }
-    // Asleep indoors: a stray tap shouldn't cost you the night's full reset. Tap twice to get up early.
-    const sl = s.runner.sleep;
-    if (sl?.quality === 'couch' && sl.since !== undefined && s.t - sl.since < COUCH_NIGHT * 60) {
+    // A night behind a door runs till morning (owner, Dec 2026): a tap only reminds you.
+    if (inputLocked(s)) {
       const now = this.frameNow;
-      if (now - this.getUpAsked > 2500) { this.getUpAsked = now; s.toasts.push({ t: s.t, text: '💤 Tap again to get up. Till morning is a full reset.' }); return; }
+      if (now - this.lockToastAt > 2500) { this.lockToastAt = now; s.toasts.push({ t: s.t, text: '💤 Safe till morning. You get up on your own.' }); this.emit(); }
+      return;
     }
     this.menu = null;
     const g = grid(s), view = this.view;
@@ -553,7 +554,7 @@ export class Game {
   steer(dx: number, dy: number) {
     const s = this.s, r = s.runner;
     const m = Math.hypot(dx, dy);
-    if (m < STEER.dead || !this.started || s.result || s.travel || this.screen !== 'none' || this.overview || this.paused()) {
+    if (m < STEER.dead || !this.started || s.result || inputLocked(s) || this.screen !== 'none' || this.overview || this.paused()) {
       if (this.steering) {
         this.steering = false;
         const a = r.queue[0];
@@ -615,7 +616,7 @@ export class Game {
    *  each kind of spot once (a café's many cells are one thing). Fences and roads out aren't here: you run into them. */
   actTargets(): ActTarget[] {
     const s = this.s, r = s.runner;
-    if (!this.started || s.result || s.travel) return [];
+    if (!this.started || s.result || inputLocked(s)) return [];
     const out: ActTarget[] = [];
     const g = grid(s);
     for (const n of s.npcs) {
@@ -684,6 +685,7 @@ export class Game {
     if (this.overview) { this.endOverview(); return; }
     if (this.tip) { this.dismissTip(); return; }
     if (this.jOpen) { this.confirmJoker(); return; }
+    if (inputLocked(s)) { sfx.sfx('locked'); return; }
     const m = this.curMenu();
     if (m) { const it = m.items[Math.min(this.menuSel, m.items.length - 1)]; if (it) this.pickItem(it); return; }
     if (this.actNearby()) { sfx.sfx('tap'); this.emit(); return; }
@@ -940,7 +942,7 @@ export class Game {
     const settled = settle(this.meta, {
       kind: res.kind, cause: res.kind === 'caught' ? mainCause(s) : null, start: CITY[this.setup.start].key,
       catcher: h ? { name: h.name, app: h.app, nemesis: !!h.nemesis } : null,
-      nemesisInPlay: !!this.setup.nemesis,
+      nemesisInPlay: !!this.setup.nemesis, ...runTally(s),
       loyal: s.people.flat().filter((n) => n.loyal && !n.contact).map((n) => ({ name: n.name, role: n.role, app: n.app, key: CITY[n.district].key, since: this.meta.runs + 1 })),
     }, this.runSeed);
     this.saveMeta();
@@ -968,7 +970,7 @@ export class Game {
     if (!this.meta.offer || !this.meta.offer.cards.includes(card)) return;
     claim(this.meta, card); this.saveMeta();
     sfx.chime(); sfx.boom(0.4); sfx.buzz(60);
-    if (!this.spoils) this.spoils = { settled: { nemesis: null, contacts: [] }, cards, got: [], result: 'caught' };
+    if (!this.spoils) this.spoils = { settled: { nemesis: null, contacts: [], best: {} }, cards, got: [], result: 'caught' };
     this.spoils.got.push(card);
     this.emit();
   }

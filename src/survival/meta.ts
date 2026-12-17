@@ -91,10 +91,12 @@ export type Meta = {
   offer: { cards: Reward[]; picks: number } | null;
   /** Who you are next run (decision 131): handle and hoodie colour. Empty alias: not picked yet. */
   you: You;
+  /** Personal bests, so the debrief can show a beaten record as a number. */
+  best: { days: number; shards: number };
 };
 export const newMeta = (): Meta => ({
   v: 1, runs: 0, wins: 0, unlocked: [...STARTER], perks: [...STARTER_PERKS], slots: 2, loadout: ['bottle', 'burner'],
-  starts: [], fresh: null, nemesis: null, contacts: [], offer: null, you: { alias: '', hood: 0 },
+  starts: [], fresh: null, nemesis: null, contacts: [], offer: null, you: { alias: '', hood: 0 }, best: { days: 0, shards: 0 },
 });
 export function parseMeta(raw: string | null): Meta {
   try {
@@ -102,6 +104,7 @@ export function parseMeta(raw: string | null): Meta {
     if (m && m.v === 1 && Array.isArray(m.unlocked)) {
       const out = { ...newMeta(), ...m };
       if (!out.you || typeof out.you.alias !== 'string') out.you = { alias: '', hood: 0 };
+      if (!out.best || typeof out.best.days !== 'number') out.best = { days: 0, shards: 0 };
       // Saves from before the safehouse was a perk: you own every starter perk.
       for (const k of STARTER_PERKS) if (!out.perks.includes(k)) out.perks.push(k);
       // Older saves could owe two picks: it's one now.
@@ -172,6 +175,8 @@ export type RunSummary = {
   catcher: { name: string; app: Appearance; nemesis: boolean } | null;
   /** Your nemesis was in the city this run. */
   nemesisInPlay: boolean;
+  /** Days survived and shards found, for personal bests. */
+  days: number; shards: number;
   /** People who became loyal this run. */
   loyal: ContactRec[];
 };
@@ -181,11 +186,19 @@ export type Settled = {
   contacts: ContactRec[];
   /** The third perk slot opened this run. */
   slot?: boolean;
+  /** Records beaten this run, by how much (none on the first run: nothing to beat yet). */
+  best: { days?: number; shards?: number };
 };
 
 /** Close a run: update nemesis and contacts, and put the unlock cards on the table. */
 export function settle(m: Meta, sum: RunSummary, seed: number): Settled {
   const r = rngOf(seed ^ 0x5bd1e995);
+  const best: Settled['best'] = {};
+  if (m.runs > 0) {
+    if (sum.days > m.best.days) best.days = sum.days - m.best.days;
+    if (sum.shards > m.best.shards) best.shards = sum.shards - m.best.shards;
+  }
+  m.best = { days: Math.max(m.best.days, sum.days), shards: Math.max(m.best.shards, sum.shards) };
   m.runs += 1;
   if (sum.kind === 'win') m.wins += 1;
   m.starts = [sum.start, ...m.starts].slice(0, 3);
@@ -218,7 +231,7 @@ export function settle(m: Meta, sum: RunSummary, seed: number): Settled {
   // From run 3 the third perk slot is yours, free (it used to take a pick).
   const slot = m.slots < 3 && m.runs >= 3;
   if (slot) m.slots = 3;
-  return { nemesis: nem, contacts: fresh, slot };
+  return { nemesis: nem, contacts: fresh, slot, best };
 }
 
 /** One kind of thing to choose from each time (decision 92): three districts, or three perks, and you take one.
@@ -252,10 +265,14 @@ export const rewardInfo = (c: Reward): { icon: string; name: string; text: strin
     : c.kind === 'perk' ? { ...PERKS[c.key], tag: 'Perk' }
       : { icon: '➕', name: 'Third perk slot', text: 'Bring three perks into every run.', tag: 'Upgrade' };
 /** The pick screen's hook, by what's on the table (decision 92). */
-export function offerTitle(cards: Reward[], picks: number): { title: string; sub: string } {
-  if (!cards.length) return { title: 'Debrief', sub: '' };
-  if (!picks) return { title: 'Unlocked', sub: '' };
+export function offerTitle(cards: Reward[], picks: number): { title: string } {
+  if (!cards.length) return { title: 'Debrief' };
+  if (!picks) return { title: 'Unlocked' };
   return cards[0].kind === 'district'
-    ? { title: picks > 1 ? 'Claim two turfs' : 'Claim new turf', sub: 'A new district joins the city.' }
-    : { title: picks > 1 ? 'Choose two edges' : 'Choose your edge', sub: 'Yours for every run.' };
+    ? { title: picks > 1 ? 'Claim two turfs' : 'Claim new turf' }
+    : { title: picks > 1 ? 'Choose two edges' : 'Choose your edge' };
+}
+/** Where the end screens' button leads: the pick while one is open, otherwise the next run (its icon, not a sentence). */
+export function nextStep(cards: Reward[], picks: number): 'pick' | 'run' {
+  return cards.length && picks ? 'pick' : 'run';
 }
