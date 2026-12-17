@@ -8,7 +8,7 @@ import type { Ball, Bld, RecBox, Renderer3D, Scene3D, Sign } from './render3d';
 import { CLUES, DURATION, MOOD_ICON, PING, blackout, revealing, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, npcInBed, runnerHidden, CALL, nightK as nightOf, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt } from './sim';
 
 /** Camera: `cam` (cell units) is drawn at screen (w/2, cy). `top`/`bottom` are the HUD-free band of the screen. */
-export type View = { w: number; h: number; tw: number; cam: Pos; cy: number; top: number; bottom: number };
+export type View = { w: number; h: number; tw: number; cam: Pos; cy: number; top: number; bottom: number; /** false: no off-screen edge arrows (cover screens). */ marks?: boolean };
 export const th = (v: View) => v.tw / 2;
 
 /** Cell coordinates (floats) → screen pixels at ground level. */
@@ -1666,7 +1666,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     bubble(ctx, p.x, p.y - 36 * scale, b.say, Math.max(0.85, scale), Math.min(1, (b.until - now) / BUBBLE_FADE));
   }
   // Edge arrows: things that matter but are off screen (hunters after you, rumoured clues, the exit).
-  if (!s.travel && !lid) {
+  if (!s.travel && !lid && v.marks !== false) {
     const marks: { p: Pos; icon: string; col: string }[] = [];
     if (pg && pg.d === s.d && s.t - pg.t < PING.shown) marks.push({ p: pg.at, icon: '📡', col: '#ff5a4f' });
     if (rev) for (const h of huntersHere(s)) if (!seen(h.pos)) marks.push({ p: h.pos, icon: '🛡️', col: '#ff5a4f' });
