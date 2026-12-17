@@ -35,7 +35,8 @@ export type Menu = { at: () => Pos; title: string; sub?: string; items: MenuItem
 export type Screen = 'title' | 'intro' | 'brief' | 'deploy' | 'result' | 'spoils' | 'none';
 export type Tip = { icon: string; title: string; text: string };
 export type UiToast = { id: number; text: string; out: boolean };
-export type Beat = { id: number; kind: string; kicker: string; title: string; sub: string; hunter?: { app: unknown; nemesis: boolean; name: string } };
+/** `pips`: progress drawn as marks under the title (n of `of` done, the newest one lit) instead of spelt out. */
+export type Beat = { id: number; kind: string; kicker: string; title: string; sub: string; hunter?: { app: unknown; nemesis: boolean; name: string }; pips?: { n: number; of: number } };
 export type Store = { get: (k: string) => string | null; set: (k: string, v: string) => void };
 export type Clock = { now: () => number; setTimeout: (f: () => void, ms: number) => unknown };
 
@@ -1068,7 +1069,7 @@ export class Game {
   }
 
   // ---------- the director (decision 88) ----------
-  private beatCard(kind: string, kicker: string, title: string, sub = '', hunter?: Beat['hunter']) { this.beat = { id: this.uid++, kind, kicker, title, sub, hunter }; }
+  private beatCard(kind: string, kicker: string, title: string, sub = '', hunter?: Beat['hunter'], pips?: Beat['pips']) { this.beat = { id: this.uid++, kind, kicker, title, sub, hunter, pips }; }
   private pulseFx(kind: string) { this.fx = { id: this.uid++, kind }; }
   private director(now: number) {
     const s = this.s;
@@ -1087,11 +1088,11 @@ export class Game {
     }
     if (day > o.day) {
       const left = SURVIVE_DAYS + 1 - day;
-      this.beatCard('day', `Survived day ${day - 1}`, `DAY ${day}`, left > 0 ? left === 1 ? 'Backdoor opens tomorrow' : `${left} days to go` : 'The backdoor is open');
+      this.beatCard('day', `Survived day ${day - 1}`, `DAY ${day}`, left > 0 ? '' : 'The backdoor is open', undefined, left > 0 ? { n: day - 1, of: SURVIVE_DAYS } : undefined);
       sfx.heartbeat(); sfx.boom(0.5);
     }
     if (p.clues > o.clues) {
-      this.beatCard('clue', `Key shard ${p.clues} of ${CLUES}`, p.clues >= CLUES ? 'KEY DECRYPTED' : 'SHARD RECOVERED', p.clues >= CLUES ? `Backdoor: ${CITY[s.exit.d].icon} ${CITY[s.exit.d].name}` : '');
+      this.beatCard('clue', `Key shard ${p.clues} of ${CLUES}`, p.clues >= CLUES ? 'KEY DECRYPTED' : 'SHARD RECOVERED', p.clues >= CLUES ? `Backdoor: ${CITY[s.exit.d].icon} ${CITY[s.exit.d].name}` : '', undefined, p.clues >= CLUES ? undefined : { n: p.clues, of: CLUES });
       this.pulseFx('data'); sfx.chime(p.clues >= CLUES ? [523, 659, 784, 1047, 1319] : undefined); sfx.buzz(50);
     }
     if (p.wanted > o.wanted) { this.beatCard('wanted', 'Heat rising', `WANTED ${'★'.repeat(p.wanted)}`, 'Sharper eyes, faster feet'); sfx.slam(); this.pulseFx('spot'); sfx.buzz([60, 40, 60]); }

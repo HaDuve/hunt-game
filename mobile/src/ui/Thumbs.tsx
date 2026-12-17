@@ -72,7 +72,7 @@ export function Thumbs({ width, bottom, side }: { width: number; bottom: number;
       </View>
       {ui.menu ? <ThumbMenu menu={ui.menu} page={page} setPage={setPage} style={area} /> : <View pointerEvents="box-none" style={[area, { alignItems: 'flex-end', justifyContent: 'flex-end', paddingRight: 14, paddingBottom: 10 }]}>
       <View pointerEvents="box-none" style={{ width: 120, alignItems: 'center', gap: 6 }}>
-        <Pressable accessibilityRole="button" accessibilityLabel={act ? act.label : 'Nothing to act on'} onPress={() => g.act()}
+        <Pressable accessibilityRole="button" accessibilityLabel={act ? act.label : 'Nothing in reach'} onPress={() => g.act()}
           style={({ pressed }) => [{ width: 84, height: 84, borderRadius: 42, alignItems: 'center', justifyContent: 'center', boxShadow: act ? `0 8px 22px rgba(0,0,0,.5), 0 0 0 1px ${T.cyan}55, inset 0 1px 0 rgba(255,255,255,.12)` : undefined, borderWidth: act ? 1.5 : 2, borderColor: act ? T.cyan : 'rgba(255,255,255,.2)', outlineStyle: 'none' } as never,
             act ? grad('linear-gradient(180deg, rgba(30,40,54,.92), rgba(12,16,22,.94))') : { backgroundColor: 'rgba(10,13,18,.4)' }, pressed && { transform: [{ scale: 0.93 }] }]}>
           <Icon e={act?.icon ?? 'hand'} size={32} color={act ? T.cyan : 'rgba(238,242,246,.5)'} />

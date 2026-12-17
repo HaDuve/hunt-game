@@ -71,7 +71,7 @@ export function Jokers({ maxWidth }: { maxWidth: number }) {
   const empty = Array.from({ length: Math.max(0, j.size - j.hand.length) }, (_, i) => (
     <View key={`e${i}`} style={{ flex: 1, alignItems: 'center', gap: 5, paddingTop: 12, paddingBottom: 10, paddingHorizontal: 6, borderRadius: r.sm, minHeight: 116, borderWidth: 1, borderColor: T.line, borderStyle: 'dashed' }}>
       <View style={{ width: 44, height: 44, borderRadius: r.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: T.well }}><Icon e="plus" size={18} color={T.faint} /></View>
-      <Text style={font(10, '500', { color: T.muted, textAlign: 'center', lineHeight: 12.5 })}>Recover a shard to draft one</Text>
+      {i === 0 ? <Text style={font(10, '500', { color: T.muted, textAlign: 'center', lineHeight: 12.5 })}>Next shard deals one</Text> : null}
     </View>
   ));
   const rows = (items: React.ReactNode[]) => {
@@ -101,7 +101,7 @@ export function Jokers({ maxWidth }: { maxWidth: number }) {
               <Btn tier="primary" size="lg" onPress={() => g.confirmJoker()}>{j.sel!.kind === 'draft' ? `Take ${info.name}` : `Play ${info.name}`}</Btn>
             )}
           </>
-        ) : <Text style={[type.meta(12), { textAlign: 'center' }]}>Tap a card to read what it does.</Text>}
+        ) : null}
       </View>
       </FocusLevel.Provider>
     </Animated.View>
@@ -206,10 +206,10 @@ export function Overview({ maxWidth, bottom }: { maxWidth: number; bottom: numbe
     if (x.overview.kind === 'bed' && e) {
       const blocks = Math.max(1, Math.round((Math.abs(e.at.x - s.runner.pos.x) + Math.abs(e.at.y - s.runner.pos.y)) / 24));
       const host = e.npc === null ? null : s.npcs[e.npc];
-      if (e.lift !== undefined) return { kicker: '🚗 A LIFT · GAME PAUSED', title: `${host?.name ?? 'Their'}'s car, ${blocks} block${blocks === 1 ? '' : 's'} away`, sub: `Walk to the car together, then they drive you to ${CITY[e.lift].icon} ${CITY[e.lift].name}. Spotted on the way, the lift is off.` };
+      if (e.lift !== undefined) return { kicker: '🚗 A LIFT · GAME PAUSED', title: `${host?.name ?? 'Their'}'s car, ${blocks} block${blocks === 1 ? '' : 's'} away`, sub: `Ride to ${CITY[e.lift].icon} ${CITY[e.lift].name}. Get spotted on the way and it's off.` };
       return e.npc === null
-        ? { kicker: '🏠 SAFEHOUSE · GAME PAUSED', title: `${blocks} block${blocks === 1 ? '' : 's'} from here`, sub: "Get there unseen and it's yours till morning. Spotted on the way, it's burned." }
-        : { kicker: '🛋️ A COUCH FOR THE NIGHT · GAME PAUSED', title: `${host?.name ?? 'Their'}'s place, ${blocks} block${blocks === 1 ? '' : 's'} away`, sub: 'Walk with them. If a hunter spots you on the way, the offer is off.' };
+        ? { kicker: '🏠 SAFEHOUSE · GAME PAUSED', title: `${blocks} block${blocks === 1 ? '' : 's'} from here`, sub: "Get there unseen. Spotted, it's burned." }
+        : { kicker: '🛋️ A COUCH FOR THE NIGHT · GAME PAUSED', title: `${host?.name ?? 'Their'}'s place, ${blocks} block${blocks === 1 ? '' : 's'} away`, sub: "Stay with them. Get spotted and the offer's off." };
     }
     const hs = huntersHere(s);
     const chasing = hs.filter((h) => h.mode === 'chase').length, searching = hs.filter((h) => h.mode === 'investigate').length;

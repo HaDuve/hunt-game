@@ -63,6 +63,16 @@ const BEAT_COLOR: Record<string, { color: string; glow: string; size: number; sp
   collapse: { color: '#b8bcc9', glow: '#00000000', size: 50, spacing: 4 },
   caughtby: { color: T.coral, glow: T.coralDeep, size: 52, spacing: 0 },
 };
+/** Progress as marks: done ones solid, the one just earned glowing, the rest hollow. */
+function Pips({ n, of, color }: { n: number; of: number; color: string }) {
+  return (
+    <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
+      {Array.from({ length: of }, (_, i) => (
+        <View key={i} style={[{ width: 22, height: 6, borderRadius: 3, borderWidth: 1, borderColor: i < n ? color : 'rgba(255,255,255,.35)', backgroundColor: i < n ? color : 'rgba(5,7,10,.4)' }, i === n - 1 ? { boxShadow: `0 0 12px ${color}` } : null]} />
+      ))}
+    </View>
+  );
+}
 function BeatCard({ b, h }: { b: Beat; h: number }) {
   const st = BEAT_COLOR[b.kind] ?? BEAT_COLOR.day;
   const stay = b.kind === 'win' || b.kind === 'collapse' || b.kind === 'caughtby';
@@ -79,6 +89,7 @@ function BeatCard({ b, h }: { b: Beat; h: number }) {
   return (
     <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: h * 0.24, alignItems: 'center', gap: 2, opacity: 0 }, stay ? beatStay : beatAnim]}>
       {kicker}{title}
+      {b.pips ? <Pips n={b.pips.n} of={b.pips.of} color={st.color} /> : null}
       {b.sub ? <Text style={font(13, '600', { color: '#e3e8ff', paddingHorizontal: 20, textAlign: 'center', textShadowColor: '#000', textShadowRadius: 10 })}>{b.sub}</Text> : null}
     </Animated.View>
   );

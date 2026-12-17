@@ -12,8 +12,8 @@ import * as sfx from '../../../src/survival/audio';
 import type { Controls } from '../game/game';
 
 const CONTROLS: { k: Controls; icon: string; name: string; text: string }[] = [
-  { k: 'tap', icon: 'tap', name: 'Tap to move', text: 'Tap where to go. Tap people and places to deal with them.' },
-  { k: 'thumbs', icon: 'stick', name: 'Thumb sticks', text: 'Left thumb steers, right thumb acts on whatever is closest.' },
+  { k: 'tap', icon: 'tap', name: 'Tap to move', text: 'Tap to go. Tap people and places to use them.' },
+  { k: 'thumbs', icon: 'stick', name: 'Thumb sticks', text: "Left thumb steers. Right thumb acts on what's closest." },
 ];
 const PAD_MAP: [string, string][] = [
   ['L stick', 'Move · menus'], ['Ⓐ', 'Act · confirm'], ['Ⓑ', 'Back · stop'], ['Ⓧ', 'Jokers'],
@@ -61,7 +61,7 @@ export function SettingsSheet({ insets }: { insets: { top: number; bottom: numbe
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 11, padding: 12, borderRadius: r.sm, backgroundColor: st.pad ? `${T.mint}14` : T.well, borderWidth: 1, borderColor: st.pad ? `${T.mint}55` : T.line }}>
             <Icon e="pad" size={24} color={st.pad ? T.mint : T.ink2} />
             <Text style={font(12.5, st.pad ? '700' : '400', { flex: 1, color: st.pad ? T.mint : T.ink2, lineHeight: 17 })}>
-              {st.pad ? `${st.pad} connected` : web ? 'Connect an Xbox, PlayStation or other controller and press any button.' : 'Controllers arrive in the app with the next store update. They already work in the browser version.'}
+              {st.pad ? `${st.pad} connected` : web ? 'Connect a controller and press any button.' : 'Coming to the app in the next store update. Works on the web now.'}
             </Text>
           </View>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 6 }}>

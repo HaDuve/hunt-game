@@ -256,6 +256,6 @@ export function offerTitle(cards: Reward[], picks: number): { title: string; sub
   if (!cards.length) return { title: 'Debrief', sub: '' };
   if (!picks) return { title: 'Unlocked', sub: '' };
   return cards[0].kind === 'district'
-    ? { title: picks > 1 ? 'Claim two turfs' : 'Claim new turf', sub: 'A whole new district joins the city. Pick where you run next.' }
-    : { title: picks > 1 ? 'Choose two edges' : 'Choose your edge', sub: 'One trick you keep for every run from now on.' };
+    ? { title: picks > 1 ? 'Claim two turfs' : 'Claim new turf', sub: 'A new district joins the city.' }
+    : { title: picks > 1 ? 'Choose two edges' : 'Choose your edge', sub: 'Yours for every run.' };
 }
