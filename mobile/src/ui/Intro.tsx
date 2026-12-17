@@ -11,6 +11,7 @@ import { SURVIVE_DAYS } from '../../../src/survival/sim';
 import * as sfx from '../../../src/survival/audio';
 import { font, grad, mono, sans } from './theme';
 import { alarmShake, glitchCut, kb } from './anim';
+import { Press } from './focus';
 
 const HACKER = '#d42bb8';
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
@@ -183,7 +184,7 @@ export function Intro({ done, insets }: { done: () => void; insets: { top: numbe
   const last = i === SLIDES.length - 1;
   const tap = () => { if (!typingDone) setN(sl.text.length); else show(i + 1); };
   return (
-    <Pressable accessibilityLabel="Next" onPress={tap} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: '#000', justifyContent: 'flex-end' }}>
+    <Press noFocus accessibilityLabel="Next" onPress={tap} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: '#000', justifyContent: 'flex-end' }}>
       <Animated.View key={`p${i}${alarm}`} style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 170 + insets.bottom, overflow: 'hidden', justifyContent: 'center' }, grad('radial-gradient(90% 60% at 50% 45%, #18223a 0%, #000 75%)'), alarm ? [alarmShake, { boxShadow: 'inset 0 0 120px 30px rgba(255,30,40,.55)' }] : null]}>
         <Animated.View key={i} style={[kb, { width: '100%', maxHeight: '100%', aspectRatio: 360 / 220, alignSelf: 'center' }]}>
           <Animated.View style={[{ flex: 1 }, glitchCut]}>
@@ -200,9 +201,12 @@ export function Intro({ done, insets }: { done: () => void; insets: { top: numbe
       <View pointerEvents="none" style={{ position: 'absolute', bottom: 26 + insets.bottom, left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: 6, zIndex: 2 }}>
         {SLIDES.map((_, k) => <View key={k} style={{ width: 22, height: 4, borderRadius: 2, backgroundColor: k <= i ? '#fff' : 'rgba(255,255,255,.25)' }} />)}
       </View>
-      <Pressable accessibilityRole="button" onPress={end} style={{ position: 'absolute', top: 14 + insets.top, right: 14, borderRadius: 20, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: 'rgba(255,255,255,.14)', zIndex: 3, minHeight: 36, justifyContent: 'center' }}>
+      <Press accessibilityRole="button" accessibilityLabel="Next" onPress={tap} autoFocus style={{ position: 'absolute', bottom: 16 + insets.bottom, right: 16, borderRadius: 20, paddingVertical: 8, paddingHorizontal: 16, backgroundColor: 'rgba(255,255,255,.14)', zIndex: 3, minHeight: 36, justifyContent: 'center' }}>
+        <Text style={font(13, '700')}>Next ▶</Text>
+      </Press>
+      <Press accessibilityRole="button" onPress={end} style={{ position: 'absolute', top: 14 + insets.top, right: 14, borderRadius: 20, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: 'rgba(255,255,255,.14)', zIndex: 3, minHeight: 36, justifyContent: 'center' }}>
         <Text style={font(13, '700')}>{last ? 'Run ▶' : 'Skip ⏭'}</Text>
-      </Pressable>
-    </Pressable>
+      </Press>
+    </Press>
   );
 }

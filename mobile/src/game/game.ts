@@ -161,6 +161,8 @@ export class Game {
   menuSel = 0;
   /** Reads the controller and keyboard each frame (set by the screen; absent in tests). */
   padSource: (() => PadFrame | null) | null = null;
+  /** The UI's focus ring for controllers (set by the screen; absent in tests unless given). */
+  focusNav: { active(): boolean; move(d: 'up' | 'down' | 'left' | 'right'): unknown; down(): void; up(): void; show(): void; sync(): void } | null = null;
   view: View = { w: 1, h: 1, tw: 64, cam: { x: 0, y: 0 }, cy: 0, top: 0, bottom: 1 };
   /** Where the HUD ends and the dock starts, from the UI layout. */
   layout = { top: 90, bottom: 600 };
@@ -597,7 +599,6 @@ export class Game {
   private padDir: PadBtn | null = null;
   private padDirAt = 0;
   private padRepeat = 0;
-  private padAHeld = 0;
   private padSteer = false;
   /** One frame of controller and keyboard input, routed by what is on screen. */
   private pollPad(now: number) {
@@ -615,31 +616,24 @@ export class Game {
     else if (dir && now >= this.padRepeat) { this.padRepeat = now + STEER.repeatEveryMs; dirHit = dir; }
     const s = this.s;
     const menuDir = () => { if (dirHit) this.menuMove(dirHit as 'up'); };
-    if (this.settingsOpen) {
-      if (hit('b') || hit('start') || hit('select')) this.closeSettings();
-      else if (hit('a') || dirHit === 'left' || dirHit === 'right') this.setControls(this.settings.controls === 'tap' ? 'thumbs' : 'tap');
-    } else if (this.screen === 'title') {
-      if (hit('a') || hit('start')) this.enter();
-      else if (hit('select')) this.openSettings();
-    } else if (this.screen === 'intro') {
-      if (hit('a') || hit('b') || hit('start')) this.introDone();
-    } else if (this.screen === 'brief') {
-      if (hit('a') || hit('start')) this.deploy();
-    } else if (this.screen === 'deploy') {
-      if (f.down.has('a') || f.down.has('start')) { if (!this.padAHeld) this.padAHeld = now; else if (now - this.padAHeld >= STEER.holdMs) { this.padAHeld = 0; this.skipLineup(); } }
-      else this.padAHeld = 0;
-      if (hit('b') && this.hasLoadout()) this.backToLoadout();
-    } else if (this.screen === 'result') {
-      if (hit('a') || hit('start')) this.toSpoils();
-    } else if (this.screen === 'spoils') {
-      menuDir();
-      if (hit('a') || hit('start')) { if (this.meta.offer?.cards.length) this.claimCard(this.menuSel); else this.nextRun(); }
+    // Cover screens and overlays: the stick or d-pad moves the gold focus ring between buttons; Ⓐ presses the ringed one
+    // (holding it on the hold-to-deploy button); Ⓑ backs out (decision 118).
+    const fn = this.focusNav;
+    if (f.name) fn?.show();
+    const uiUp = this.screen !== 'none' || this.settingsOpen || this.jOpen || this.mapOpen || this.logOpen || !!this.overview || !!this.tip;
+    const aDown = f.down.has('a') || f.down.has('start'), aWas = this.padPrev.has('a') || this.padPrev.has('start');
+    if (fn && uiUp && fn.active()) {
+      fn.sync();
+      if (dirHit) void fn.move(dirHit as 'up');
+      if (aDown && !aWas) fn.down();
+      if (!aDown && aWas) fn.up();
+      if (hit('b')) { if (this.screen === 'deploy' && this.hasLoadout()) this.backToLoadout(); else this.back(); }
+      else if (hit('select')) { if (this.settingsOpen) this.closeSettings(); else this.openSettings(); }
+      else if (hit('x') && this.jOpen) this.closeJokers();
+      else if (hit('y') && (this.mapOpen || this.logOpen)) { this.mapOpen = false; this.logOpen = false; this.emit(); }
     } else if (this.started && !s.result) {
-      const menuOpen = !!this.curMenu() || this.jOpen;
-      if (this.overview) { if (hit('a') || hit('b')) this.endOverview(); }
-      else if (this.tip) { if (hit('a') || hit('b')) this.dismissTip(); }
-      else if (this.jOpen) { menuDir(); if (hit('a')) this.confirmJoker(); else if (hit('b') || hit('x')) this.closeJokers(); }
-      else if (this.mapOpen || this.logOpen) { if (hit('b') || hit('y')) { this.mapOpen = false; this.logOpen = false; this.emit(); } else if (hit('select')) this.openSettings(); }
+      const menuOpen = !!this.curMenu();
+      if (uiUp) { /* an overlay with nothing focusable yet: wait */ }
       else {
         if (menuOpen) { menuDir(); if (hit('b')) this.closeMenu(); }
         else if (hit('b')) this.stop();

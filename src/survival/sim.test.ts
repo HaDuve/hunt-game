@@ -1,6 +1,6 @@
 import { debrief } from './story';
 import { describe, expect, it } from 'vitest';
-import { scheduleTarget, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT } from './sim';
+import { scheduleTarget, crowdCover, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT } from './sim';
 import { VIEW, centre, dist } from './world';
 import { CITY, GATE_CELL } from './city';
 const spots = (t: Parameters<typeof CITY[0]['grid']['spots']>[0]) => CITY[0].grid.spots(t);
@@ -803,5 +803,19 @@ describe('pings: a lone figure is the obvious suspect (playtest feedback)', () =
     const grow = (hr: number) => { const { s, h } = setup(hr, 3); s.ping.last = null; h.pos = { ...g2(s) }; tick(s, 0.25); return h.suspicion; };
     const g2 = (s: ReturnType<typeof newSim>) => grid(s).FLOOR.find((p) => dist(p, s.runner.pos) > 2 && dist(p, s.runner.pos) < 4 && grid(s).lineOfSight(p, s.runner.pos))!;
     expect(grow(23)).toBeGreaterThan(grow(12));
+  });
+});
+
+describe('crowd cover (playtest feedback)', () => {
+  it('by day, 2+ locals in your outfit within 4 tiles shrink notice range ×0.75, 4+ ×0.5; not at night or in other clothes', () => {
+    const s = newSim(5), g = grid(s), r = s.runner;
+    r.look = 'worker';
+    const place = (k: number, role = 'worker') => s.npcs.forEach((n, i) => { if (!n) return; n.role = role as never; n.pos = i < k ? { ...g.nearestWalkable({ x: r.pos.x + (i % 2), y: r.pos.y + 1 }) } : { x: 1e4, y: 1e4 }; });
+    s.t = START + 4 * 60;
+    const base = (place(0), noticeRange(s));
+    place(2); expect(crowdCover(s)).toBe(0.75); expect(noticeRange(s)).toBeCloseTo(base * 0.75);
+    place(4); expect(crowdCover(s)).toBe(0.5);
+    place(4, 'cleaner'); expect(crowdCover(s)).toBe(1);
+    place(4); s.t = START + 15 * 60; expect(crowdCover(s)).toBe(1);
   });
 });

@@ -7,6 +7,7 @@ import { useGame, useGameObj } from './useGame';
 import { TIPS } from '../game/game';
 import { jokerWait } from '../../../src/survival/sim';
 import { C, TOUCH, font, glass, grad } from './theme';
+import { Press } from './focus';
 import { jglow, jtook, pop, rise, spin } from './anim';
 import Svg, { Circle } from 'react-native-svg';
 
@@ -173,12 +174,12 @@ function TipCard() {
       </View>
       <Text style={font(13, '400', { marginTop: 8, marginBottom: 10, marginHorizontal: 2, lineHeight: 18 })}>{t.text}</Text>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-        <Pressable accessibilityRole="button" onPress={() => g.dismissTip(true)} hitSlop={6} style={{ padding: 6, minHeight: TOUCH, justifyContent: 'center' }}>
+        <Press accessibilityRole="button" onPress={() => g.dismissTip(true)} hitSlop={6} style={{ padding: 6, minHeight: TOUCH, justifyContent: 'center', borderRadius: 10 }}>
           <Text style={font(12, '600', { color: C.muted })}>Skip all tips</Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" onPress={() => g.dismissTip()} style={[{ borderRadius: 12, paddingVertical: 10, paddingHorizontal: 22, minHeight: TOUCH, justifyContent: 'center' }, grad('linear-gradient(180deg, #ffe27a, #ffc531)')]}>
+        </Press>
+        <Press accessibilityRole="button" autoFocus onPress={() => g.dismissTip()} style={[{ borderRadius: 12, paddingVertical: 10, paddingHorizontal: 22, minHeight: TOUCH, justifyContent: 'center' }, grad('linear-gradient(180deg, #ffe27a, #ffc531)')]}>
           <Text style={font(14, '800', { color: '#3a2a00' })}>Got it</Text>
-        </Pressable>
+        </Press>
       </View>
     </Animated.View>
   );

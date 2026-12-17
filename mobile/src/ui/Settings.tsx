@@ -3,6 +3,7 @@
 import { Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useGame, useGameObj } from './useGame';
+import { FocusLevel, Press } from './focus';
 import { C, TOUCH, font, grad, panel } from './theme';
 import { fadeIn, rise } from './anim';
 import * as sfx from '../../../src/survival/audio';
@@ -25,24 +26,25 @@ export function SettingsSheet({ insets }: { insets: { top: number; bottom: numbe
   const web = Platform.OS === 'web';
   return (
     <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(6,6,16,.78)', alignItems: 'center', justifyContent: 'center', paddingTop: insets.top + 10, paddingBottom: insets.bottom + 10, paddingHorizontal: 10 }, fadeIn(180)]}>
-      <Pressable accessibilityLabel="Close settings" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} onPress={() => g.closeSettings()} />
+      <Press noFocus accessibilityLabel="Close settings" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} onPress={() => g.closeSettings()} />
+      <FocusLevel.Provider value={3}>
       <Animated.View style={[panel, rise(220), { width: Math.min(width - 20, 460), maxHeight: height - insets.top - insets.bottom - 20, overflow: 'hidden' }]}>
         <View style={{ flexDirection: 'row', alignItems: 'center', paddingTop: 14, paddingHorizontal: 16, paddingBottom: 4 }}>
           <View style={{ flex: 1 }}>
             <Text style={font(19, '900')}>⚙️ Settings</Text>
             {st.run ? <Text style={font(11, '700', { color: C.gold, letterSpacing: 0.5 })}>⏸ Game paused</Text> : null}
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => g.closeSettings()} hitSlop={8}
+          <Press accessibilityRole="button" accessibilityLabel="Close" onPress={() => g.closeSettings()} hitSlop={8}
             style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(255,255,255,.14)', alignItems: 'center', justifyContent: 'center' }}>
             <Text style={font(14)}>✕</Text>
-          </Pressable>
+          </Press>
         </View>
         <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 8, gap: 10 }}>
           <H>Controls</H>
           {CONTROLS.map((c) => {
             const on = st.controls === c.k;
             return (
-              <Pressable key={c.k} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={c.name} onPress={() => g.setControls(c.k)}
+              <Press key={c.k} autoFocus={on} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={c.name} onPress={() => g.setControls(c.k)}
                 style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 16, borderWidth: 1.5, borderColor: on ? C.green : 'rgba(255,255,255,.1)' },
                   on ? grad('linear-gradient(135deg, #133d2a, #10261c)') : { backgroundColor: 'rgba(255,255,255,.05)' }, pressed && { transform: [{ scale: 0.98 }] }]}>
                 <Text style={{ fontSize: 28, width: 38, textAlign: 'center' }}>{c.icon}</Text>
@@ -53,7 +55,7 @@ export function SettingsSheet({ insets }: { insets: { top: number; bottom: numbe
                 <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: on ? C.green : '#ffffff55', alignItems: 'center', justifyContent: 'center' }}>
                   {on ? <View style={{ width: 11, height: 11, borderRadius: 6, backgroundColor: C.green }} /> : null}
                 </View>
-              </Pressable>
+              </Press>
             );
           })}
 
@@ -85,13 +87,14 @@ export function SettingsSheet({ insets }: { insets: { top: number; bottom: numbe
           </>) : null}
         </ScrollView>
       </Animated.View>
+      </FocusLevel.Provider>
     </Animated.View>
   );
 }
 
 const H = ({ children }: { children: string }) => <Text style={font(10.5, '800', { letterSpacing: 1.2, textTransform: 'uppercase', color: C.muted, marginTop: 6 })}>{children}</Text>;
 const Toggle = ({ children, on, onPress }: { children: string; on: boolean; onPress: () => void }) => (
-  <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [{ flex: 1, minHeight: TOUCH, borderRadius: 12, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, backgroundColor: on ? 'rgba(255,255,255,.1)' : 'rgba(255,255,255,.04)', opacity: on ? 1 : 0.6 }, pressed && { transform: [{ scale: 0.97 }] }]}>
+  <Press accessibilityRole="button" onPress={onPress} style={({ pressed }) => [{ flex: 1, minHeight: TOUCH, borderRadius: 12, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, backgroundColor: on ? 'rgba(255,255,255,.1)' : 'rgba(255,255,255,.04)', opacity: on ? 1 : 0.6 }, pressed && { transform: [{ scale: 0.97 }] }]}>
     <Text style={font(13, '700')}>{children}</Text>
-  </Pressable>
+  </Press>
 );

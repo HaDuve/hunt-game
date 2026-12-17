@@ -563,20 +563,24 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
     expect(g.s.runner.queue.length).toBe(0);
   });
 
-  it('a controller drives the covers: Ⓐ starts, holding Ⓐ deploys', () => {
+  it('on covers and overlays the controller drives the focus ring: direction moves it, Ⓐ down/up press or hold it, Ⓑ backs out', () => {
+    const calls: string[] = [];
+    g.focusNav = { active: () => true, move: (d) => calls.push(`move:${d}`), down: () => { calls.push('down'); g.enter(); }, up: () => calls.push('up'), show: () => calls.push('show'), sync: () => {} };
+    press('right');
+    expect(calls).toContain('move:right');
     press('a');
+    expect(calls.filter((c) => c === 'down' || c === 'up')).toEqual(['down', 'up']);
     expect(g.screen).toBe('intro');
-    press('a');
-    expect(g.screen).toBe('deploy');
-    pad.down = new Set(['a']); clk.advance(900, g); pad.down = new Set(); clk.advance(20, g);
-    expect(g.screen).toBe('none');
-    expect(g.started).toBe(true);
+    press('b');
+    expect(g.screen).not.toBe('intro');
     expect(g.padName).toBe('Xbox Wireless Controller');
+    expect(calls).toContain('show');
   });
 
   it('in a run: Ⓐ acts on the nearest thing, the d-pad moves the highlight, Ⓑ closes; Ⓧ jokers, Ⓨ map, View settings', () => {
     deployed(); clk.advance(3000, g);
     g.skipTips(); g.tip = null;
+    g.focusNav = { active: () => true, move: () => {}, down: () => {}, up: () => {}, show: () => {}, sync: () => {} };
     const n = g.s.npcs.find(Boolean)!;
     g.s.runner.pos = { ...grid(g.s).nearestWalkable({ x: n.pos.x + 1, y: n.pos.y }) };
     clk.advance(50, g);
@@ -594,7 +598,6 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
     press('x'); expect(g.jOpen).toBe(true);
     press('b'); expect(g.jOpen).toBe(false);
     press('select'); expect(g.settingsOpen).toBe(true);
-    press('a'); expect(g.settings.controls).toBe('thumbs');
     press('b'); expect(g.settingsOpen).toBe(false);
   });
 });

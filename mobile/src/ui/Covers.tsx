@@ -9,6 +9,7 @@ import { Appearance, HAIR_LEN, HAIR_NAME, PERKS, PerkKey, RANKS, TRAITS, Trait, 
 import type { Debrief } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
 import { useGame, useGameObj } from './useGame';
+import { Press, RING, useFocusable } from './focus';
 import { C, TOUCH, cta, ctaText, font, grad, mono, sans } from './theme';
 import { artIn, drift, lockOn, bin, binShort, blink, breathe, claim, dealIn, fadeIn, flicker, nemin, popChip, shake, slam, stamp, sweep, tin } from './anim';
 import Portrait from './Portrait';
@@ -21,9 +22,10 @@ const fill = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 } as c
 /** Title: see-through over the live city, night grade, scanlines, glitching logo, one tap to enter. */
 export function Title({ insets }: { insets: { top: number; bottom: number } }) {
   const g = useGameObj();
+  const start = useFocusable({ press: () => g.enter(), autoFocus: true });
   const t = useGame((x) => ({ runs: x.meta.runs, wins: x.meta.wins, unl: x.meta.unlocked.length, nem: x.meta.nemesis?.name ?? null, intro: x.introSeen, tips: x.tipsSeen.size, mus: sfx.musicOn, snd: sfx.soundOn }));
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel="Tap to start" style={[fill, grad('radial-gradient(120% 75% at 50% 45%, rgba(8,10,30,.15), rgba(3,4,12,.92) 78%), linear-gradient(180deg, rgba(20,10,60,.55), rgba(0,0,0,.35))')]} onPress={() => g.enter()}>
+    <Press noFocus accessibilityRole="button" accessibilityLabel="Tap to start" style={[fill, grad('radial-gradient(120% 75% at 50% 45%, rgba(8,10,30,.15), rgba(3,4,12,.92) 78%), linear-gradient(180deg, rgba(20,10,60,.55), rgba(0,0,0,.35))')]} onPress={() => g.enter()}>
       <Scanlines />
       <Animated.View pointerEvents="none" style={[fill, grad('linear-gradient(180deg, transparent 60%, rgba(255,58,214,.08))'), flicker]} />
       <View style={{ flex: 1, width: '100%', maxWidth: 400, alignSelf: 'center', justifyContent: 'flex-end', gap: 10, paddingHorizontal: 22, paddingBottom: 30 + insets.bottom }}>
@@ -36,7 +38,7 @@ export function Title({ insets }: { insets: { top: number; bottom: number } }) {
             {t.nem ? <Stat nem>☠ <B>{t.nem}</B> is hunting you</Stat> : null}
           </Animated.View>
         ) : null}
-        <Animated.View style={[{ marginTop: 14, borderRadius: 16, overflow: 'hidden', boxShadow: 'inset 0 0 0 1.5px rgba(255,255,255,.35)' }, tin(700)]}>
+        <Animated.View ref={start.ref as never} style={[{ marginTop: 14, borderRadius: 16, overflow: 'hidden', boxShadow: 'inset 0 0 0 1.5px rgba(255,255,255,.35)' }, tin(700), start.focused && RING]}>
           <View style={{ padding: 18, alignItems: 'center' }}>
             <Animated.Text style={[font(15, '900', { letterSpacing: 5.25, textTransform: 'uppercase' }), breathe]}>Tap to start</Animated.Text>
           </View>
@@ -48,7 +50,7 @@ export function Title({ insets }: { insets: { top: number; bottom: number } }) {
           <TBtn onPress={() => g.toggleSound()}>{t.snd ? '🔊 Sound on' : '🔇 Sound off'}</TBtn>
         </Animated.View>
       </View>
-    </Pressable>
+    </Press>
   );
 }
 const B = ({ children }: { children: React.ReactNode }) => <Text style={{ color: '#fff', fontWeight: '800' }}>{children}</Text>;
@@ -58,9 +60,9 @@ const Stat = ({ children, nem }: { children: React.ReactNode; nem?: boolean }) =
   </View>
 );
 const TBtn = ({ children, onPress }: { children: string; onPress: () => void }) => (
-  <Pressable accessibilityRole="button" onPress={(e) => { e.stopPropagation?.(); onPress(); }} style={{ paddingVertical: 8, paddingHorizontal: 6, minHeight: TOUCH, justifyContent: 'center' }}>
+  <Press accessibilityRole="button" onPress={(e) => { e.stopPropagation?.(); onPress(); }} style={{ paddingVertical: 8, paddingHorizontal: 6, minHeight: TOUCH, justifyContent: 'center' }}>
     <Text style={font(12, '600', { color: '#9aa4c4' })}>{children}</Text>
-  </Pressable>
+  </Press>
 );
 function Scanlines() {
   return (
@@ -218,9 +220,9 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
   const [focus, setFocus] = useState<PerkKey | null>(null);
   const shown = focus ?? b.perks.find((p) => p.on)?.k ?? b.perks[0]?.k ?? null;
   const next = (
-    <Pressable accessibilityRole="button" accessibilityLabel="Next" onPress={() => g.deploy()} style={({ pressed }) => [cta, { minHeight: 56 }, pressed && { transform: [{ scale: 0.98 }] }]}>
+    <Press accessibilityRole="button" accessibilityLabel="Next" autoFocus onPress={() => g.deploy()} style={({ pressed }) => [cta, { minHeight: 56 }, pressed && { transform: [{ scale: 0.98 }] }]}>
       <Text style={ctaText}>Next ▶</Text>
-    </Pressable>
+    </Press>
   );
   return (
     <CoverScroll kind="brief" insets={insets} footer={next}>
@@ -231,13 +233,13 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7 }}>
             {b.perks.map(({ k, on }, i) => (
               <Animated.View key={k} style={[{ width: '31.6%' }, dealIn(180 + i * 50)]}>
-                <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={PERKS[k].name} onPress={() => { setFocus(k); g.togglePerk(k); }}
+                <Press accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={PERKS[k].name} onPress={() => { setFocus(k); g.togglePerk(k); }} onFocusPad={() => setFocus(k)}
                   style={({ pressed }) => [{ alignItems: 'center', gap: 3, paddingTop: 12, paddingBottom: 10, paddingHorizontal: 4, borderRadius: 14, borderWidth: 1.5, borderColor: on ? C.violet : '#ffffff14', backgroundColor: '#ffffff0b' },
                     on ? [grad('linear-gradient(180deg, #2a1f4f, #1d1838)'), { boxShadow: '0 6px 18px #a77bff33' }] : { opacity: 0.7 }, pressed && { transform: [{ scale: 0.95 }] }]}>
                   <Text style={{ fontSize: 28 }}>{PERKS[k].icon}</Text>
                   <Text style={font(11.5, '700', { textAlign: 'center' })} numberOfLines={1}>{PERKS[k].name}</Text>
                   {on ? <View style={{ position: 'absolute', top: 6, right: 6, width: 18, height: 18, borderRadius: 9, backgroundColor: C.violet, alignItems: 'center', justifyContent: 'center' }}><Text style={font(11, '900', { color: '#160c2e' })}>✓</Text></View> : null}
-                </Pressable>
+                </Press>
               </Animated.View>
             ))}
           </View>
@@ -278,7 +280,7 @@ export function Lineup({ insets }: { insets: { top: number; bottom: number } }) 
         <Animated.View style={bin(0)}>
           <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 24 }}>
             <Text style={font(11, '800', { flex: 1, color: C.violet, letterSpacing: 1.5, textTransform: 'uppercase' })} numberOfLines={1}>{`Run ${b.run}${b.runs ? ` · ${b.wins} escape${b.wins === 1 ? '' : 's'}` : ''}${b.back ? ' · 2/2' : ''}`}</Text>
-            {b.back ? <Pressable accessibilityRole="button" onPress={() => g.backToLoadout()} hitSlop={10}><Text style={font(12, '600', { color: '#9aa4c4' })}>◀ Loadout</Text></Pressable> : null}
+            {b.back ? <Press accessibilityRole="button" onPress={() => g.backToLoadout()} hitSlop={10}><Text style={font(12, '600', { color: '#9aa4c4' })}>◀ Loadout</Text></Press> : null}
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 2 }}>
             <Text style={font(26, '900', { flexShrink: 1, lineHeight: 30 })} numberOfLines={1} adjustsFontSizeToFit>{`▶ ${b.start}`}</Text>
@@ -353,15 +355,15 @@ export function Result({ insets }: { insets: { top: number; bottom: number } }) 
       </Animated.View>
       {d.days.length ? (
         <Animated.View style={binShort(delay())}>
-          <Pressable accessibilityRole="button" accessibilityState={{ expanded: !!open.all }} onPress={() => setOpen((o) => ({ ...o, all: !o.all }))} style={{ paddingVertical: 4, minHeight: TOUCH, justifyContent: 'center' }}>
+          <Press accessibilityRole="button" accessibilityState={{ expanded: !!open.all }} onPress={() => setOpen((o) => ({ ...o, all: !o.all }))} style={{ paddingVertical: 4, minHeight: TOUCH, justifyContent: 'center' }}>
             <Text style={font(12.5, '700', { color: C.muted })}>{open.all ? '▾' : '▸'} 📁 Full case file</Text>
-          </Pressable>
+          </Press>
           {open.all ? d.days.map((day) => (
             <View key={day.day} style={{ backgroundColor: 'rgba(255,255,255,.04)', borderRadius: 10, paddingVertical: 6, paddingHorizontal: 10, marginTop: 6 }}>
-              <Pressable onPress={() => setOpen((o) => ({ ...o, [day.day]: !o[day.day] }))} style={{ flexDirection: 'row', justifyContent: 'space-between', minHeight: 32, alignItems: 'center' }}>
+              <Press onPress={() => setOpen((o) => ({ ...o, [day.day]: !o[day.day] }))} style={{ flexDirection: 'row', justifyContent: 'space-between', minHeight: 32, alignItems: 'center' }}>
                 <Text style={font(12.5, '700')}>{open[day.day] ? '▾' : '▸'} Day {day.day}</Text>
                 <Text style={font(12.5, '500', { color: C.muted })}>{day.spotted}🚨 · {day.clues}💾</Text>
-              </Pressable>
+              </Press>
               {open[day.day] ? day.entries.map((e, k) => (
                 <View key={k} style={{ flexDirection: 'row', gap: 4, alignItems: 'baseline', marginTop: 6 }}>
                   <Text style={font(11, '400', { color: C.muted, fontFamily: mono, width: 38 })}>{e.time}</Text>
@@ -446,16 +448,15 @@ function CountStat({ value, label, i }: { value: string; label: string; i: numbe
   );
 }
 const Cta = ({ children, onPress, disabled }: { children: string; onPress: () => void; disabled?: boolean }) => (
-  <Pressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
+  <Press accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} autoFocus
     style={({ pressed }) => [cta, disabled ? { backgroundImage: 'none', backgroundColor: '#2a3148', boxShadow: 'none' } : null, pressed && !disabled && { transform: [{ translateY: 1 }] }] as never}>
     <Text style={[ctaText, disabled ? { color: '#8792b0' } : null]}>{children}</Text>
-  </Pressable>
+  </Press>
 );
 
 // ---------- what changed (decision 83) ----------
 export function Spoils({ insets }: { insets: { top: number; bottom: number } }) {
   const g = useGameObj();
-  const padSel = useGame((x) => (x.padUsed ? x.menuSel : -1));
   const sp = useGame((x) => {
     const s = x.spoils, m = x.meta, cards = s ? s.cards : m.offer?.cards ?? [];
     return {
@@ -480,10 +481,10 @@ export function Spoils({ insets }: { insets: { top: number; bottom: number } }) 
       {sp.cards.length ? (
         <View style={{ gap: 8 }}>
           {sp.picks ? <Text style={font(12.5, '600', { color: C.muted })}>{offerTitle(sp.cards.map((x) => x.c), sp.picks).sub}</Text> : null}
-          {sp.cards.map(({ c, info, got, gone }, i) => { const focus = padSel === i && !got && !gone; return (
+          {sp.cards.map(({ c, info, got, gone }, i) => { return (
             <Animated.View key={i} style={[dealIn(i * 80), got ? claim : null]}>
-              <Pressable accessibilityRole="button" accessibilityState={{ disabled: got || gone, selected: got }} disabled={got || gone} onPress={() => g.claimCard(i)}
-                style={({ pressed }) => [{ flexDirection: 'row', gap: 11, paddingVertical: 12, paddingHorizontal: 12, borderRadius: 16, borderWidth: 1.5, borderColor: got ? C.gold : '#a77bff55', boxShadow: got ? '0 0 0 3px #ffcf3333, 0 10px 30px #ffbf2e33' : focus ? '0 0 0 3px #ffd646, 0 8px 22px #0006' : '0 8px 22px #0006' },
+              <Press accessibilityRole="button" accessibilityState={{ disabled: got || gone, selected: got }} disabled={got || gone} onPress={() => g.claimCard(i)}
+                style={({ pressed }) => [{ flexDirection: 'row', gap: 11, paddingVertical: 12, paddingHorizontal: 12, borderRadius: 16, borderWidth: 1.5, borderColor: got ? C.gold : '#a77bff55', boxShadow: got ? '0 0 0 3px #ffcf3333, 0 10px 30px #ffbf2e33' : '0 8px 22px #0006' },
                   grad(got ? 'linear-gradient(135deg, #4a3a10, #2a2210)' : 'linear-gradient(135deg, #2a2150, #171a30)'), gone ? { opacity: 0.3, filter: 'grayscale(1)' } : null, pressed && { transform: [{ scale: 0.98 }] }] as never}>
                 <Text style={{ fontSize: 32, width: 44, textAlign: 'center', alignSelf: 'center' }}>{info.icon}</Text>
                 <View style={{ flex: 1, gap: 1 }}>
@@ -492,7 +493,7 @@ export function Spoils({ insets }: { insets: { top: number; bottom: number } }) 
                   <Text style={font(12, '400', { color: '#c7cbe0' })}>{info.text}</Text>
                 </View>
                 <Text style={font(10, '800', { position: 'absolute', right: 10, top: 10, color: got ? C.gold : C.muted, textTransform: 'uppercase', letterSpacing: 0.8 })}>{got ? '✓ Unlocked' : ''}</Text>
-              </Pressable>
+              </Press>
             </Animated.View>
           ); })}
         </View>

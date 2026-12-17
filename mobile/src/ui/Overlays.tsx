@@ -7,6 +7,7 @@ import { CLUES, JOKER_INFO, TRAVEL_MIN, clock, cluesIn, huntersHere, jokerWait }
 import * as sfx from '../../../src/survival/audio';
 import { JOKER_SHORT } from '../game/game';
 import { useGame, useGameObj } from './useGame';
+import { FocusLevel, Press } from './focus';
 import { C, cta, ctaText, font, grad, mono, panel, sans } from './theme';
 import { fadeIn, slideIn } from './anim';
 import { CityArt, mapCentre, planAt, planSize } from './CityPlan';
@@ -32,8 +33,8 @@ export function Toasts({ top, bottom }: { top: number; bottom: number }) {
 function SheetBackdrop({ onClose, children, maxWidth }: { onClose: () => void; children: React.ReactNode; maxWidth: number }) {
   return (
     <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(6,6,16,.72)', justifyContent: 'flex-end', alignItems: 'center', padding: 10 }, fadeIn(200)]}>
-      <Pressable accessibilityLabel="Close" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} onPress={onClose} />
-      <View style={{ width: '100%', maxWidth }}>{children}</View>
+      <Press noFocus accessibilityLabel="Close" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} onPress={onClose} />
+      <FocusLevel.Provider value={2}><View style={{ width: '100%', maxWidth }}>{children}</View></FocusLevel.Provider>
     </Animated.View>
   );
 }
@@ -47,9 +48,9 @@ const Head = ({ title, sub, right }: { title: string; sub?: string; right?: Reac
   </View>
 );
 const RoundX = ({ onPress, label = 'Close' }: { onPress: () => void; label?: string }) => (
-  <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={6} style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: '#ffffff1a', alignItems: 'center', justifyContent: 'center' }}>
+  <Press accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={6} style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: '#ffffff1a', alignItems: 'center', justifyContent: 'center' }}>
     <Text style={font(15)}>✕</Text>
-  </Pressable>
+  </Press>
 );
 
 /** Joker overlay (decision 71): pauses the game and lays out your hand; tap a card to read it, confirm to play. */
@@ -62,7 +63,7 @@ export function Jokers({ maxWidth }: { maxWidth: number }) {
   const card = (k: (typeof j.hand)[number], kind: 'hand' | 'draft', i: number) => {
     const on = j.sel?.kind === kind && j.sel.i === i, inf = JOKER_INFO[k], wait = kind === 'hand' ? j.wait[i] : 0;
     return (
-      <Pressable key={`${kind}${i}`} accessibilityRole="button" accessibilityLabel={inf.name} accessibilityState={{ selected: on }} onPress={() => g.selectJoker(kind, i)}
+      <Press key={`${kind}${i}`} accessibilityRole="button" accessibilityLabel={inf.name} accessibilityState={{ selected: on }} onPress={() => g.selectJoker(kind, i)} autoFocus={on} onFocusPad={() => g.selectJoker(kind, i)} padPress={() => { if (!wait) { g.selectJoker(kind, i); g.confirmJoker(); } }}
         style={[{ flex: 1, alignItems: 'center', gap: 4, paddingTop: 12, paddingBottom: 10, paddingHorizontal: 6, borderRadius: 16, minHeight: 112, transitionProperty: 'transform', transitionDuration: 150 } as never,
           on ? [grad('linear-gradient(180deg, #4a3a7a, #2e2354)'), { transform: [{ translateY: -4 }], boxShadow: 'inset 0 0 0 2px #ffcf33, 0 10px 24px #ffcf3333' }]
             : [grad('linear-gradient(180deg, #33285a, #241c42)'), { boxShadow: 'inset 0 0 0 1.5px #a77bff55, 0 6px 14px #0006' }]]}>
@@ -70,7 +71,7 @@ export function Jokers({ maxWidth }: { maxWidth: number }) {
         <Text style={font(11.5, '800', { textAlign: 'center', lineHeight: 13 })}>{inf.name}</Text>
         <Text style={font(10, '400', { textAlign: 'center', color: '#cbbdf5', lineHeight: 12 })}>{JOKER_SHORT[k]}</Text>
         {wait ? <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: 16, backgroundColor: '#0b0716cc', alignItems: 'center', justifyContent: 'center' }}><Text style={font(12, '800', { color: C.gold })}>🔋 {fmtWait(wait)}</Text></View> : null}
-      </Pressable>
+      </Press>
     );
   };
   const empty = Array.from({ length: Math.max(0, j.size - j.hand.length) }, (_, i) => (
@@ -86,7 +87,8 @@ export function Jokers({ maxWidth }: { maxWidth: number }) {
   };
   return (
     <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, justifyContent: 'flex-end', alignItems: 'center', padding: 10 }, grad('radial-gradient(120% 70% at 50% 100%, rgba(60,30,120,.55), rgba(4,6,14,.75))'), fadeIn(200)]}>
-      <Pressable accessibilityLabel="Close jokers" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} onPress={() => g.closeJokers()} />
+      <Press noFocus accessibilityLabel="Close jokers" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} onPress={() => g.closeJokers()} />
+      <FocusLevel.Provider value={2}>
       <View style={[panel, { width: '100%', maxWidth, padding: 14, gap: 10 }]}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
           <View><Text style={font(18, '900')}>🃏 Jokers</Text><Text style={font(11, '700', { color: C.gold, letterSpacing: 0.5 })}>⏸ Game paused</Text></View>
@@ -104,13 +106,14 @@ export function Jokers({ maxWidth }: { maxWidth: number }) {
             {j.sel!.kind === 'hand' && j.wait[j.sel!.i] ? (
               <View style={[cta, { backgroundImage: 'none', backgroundColor: '#2a3148', boxShadow: 'none' } as never]}><Text style={[ctaText, { color: '#8792b0' }]}>Recharging · ready in {fmtWait(j.wait[j.sel!.i])}</Text></View>
             ) : (
-            <Pressable accessibilityRole="button" onPress={() => g.confirmJoker()} style={({ pressed }) => [cta, grad('linear-gradient(180deg, #ffd85a, #f0a500)'), { boxShadow: '0 8px 24px #ffbf2e55' }, pressed && { transform: [{ translateY: 1 }] }]}>
+            <Press accessibilityRole="button" onPress={() => g.confirmJoker()} style={({ pressed }) => [cta, grad('linear-gradient(180deg, #ffd85a, #f0a500)'), { boxShadow: '0 8px 24px #ffbf2e55' }, pressed && { transform: [{ translateY: 1 }] }]}>
               <Text style={[ctaText, { color: '#3a2400' }]}>{j.sel!.kind === 'draft' ? `Take ${info.name}` : `Play ${info.name}`}</Text>
-            </Pressable>
+            </Press>
             )}
           </>
         ) : <Text style={font(12, '400', { color: C.muted, textAlign: 'center' })}>Tap a card to read what it does.</Text>}
       </View>
+      </FocusLevel.Provider>
     </Animated.View>
   );
 }
@@ -145,9 +148,9 @@ export function Log({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: numb
   );
 }
 const SndBtn = ({ children, onPress, on, label }: { children: string; onPress: () => void; on: boolean; label: string }) => (
-  <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: 'rgba(255,255,255,.08)', alignItems: 'center', justifyContent: 'center', opacity: on ? 1 : 0.45 }}>
+  <Press accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: 'rgba(255,255,255,.08)', alignItems: 'center', justifyContent: 'center', opacity: on ? 1 : 0.45 }}>
     <Text style={{ fontSize: 16 }}>{children}</Text>
-  </Pressable>
+  </Press>
 );
 
 /** The city map: roads, metro, rumoured clues, the exit; during a trip a dot glides along the road. */
@@ -254,9 +257,9 @@ export function Overview({ maxWidth, bottom }: { maxWidth: number; bottom: numbe
           <Text style={font(20, '900')}>{o.title}</Text>
           <Text style={font(12, '500', { color: C.muted })}>{o.sub}</Text>
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Continue" onPress={() => g.endOverview()} style={[cta, { minHeight: 52 }]}>
+        <Press accessibilityRole="button" accessibilityLabel="Continue" onPress={() => g.endOverview()} autoFocus level={2} style={[cta, { minHeight: 52 }]}>
           <Text style={ctaText}>Continue ▶</Text>
-        </Pressable>
+        </Press>
       </View>
     </Animated.View>
   );

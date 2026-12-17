@@ -17,6 +17,7 @@ import { Intro } from './Intro';
 import { SettingsSheet } from './Settings';
 import { Thumbs } from './Thumbs';
 import { readPad } from '../game/pad';
+import { nav } from './focus';
 import { useGame, useGameObj } from './useGame';
 import { C } from './theme';
 
@@ -41,7 +42,7 @@ export function GameScreen() {
   const [hudB, setHudB] = useState(90);
   const [dockT, setDockT] = useState(height - 150);
   useEffect(() => { g.setLayout(width, height, hudB, dockT); g.insetTop = ins.top; }, [g, width, height, hudB, dockT, ins.top]);
-  useEffect(() => { g.padSource = readPad; return () => { g.padSource = null; }; }, [g]);
+  useEffect(() => { g.padSource = readPad; g.focusNav = nav; return () => { g.padSource = null; g.focusNav = null; }; }, [g]);
   useEffect(() => { const sub = BackHandler.addEventListener('hardwareBackPress', () => g.back()); return () => sub.remove(); }, [g]);
   const ui = useGame((x) => ({ screen: x.screen, started: x.started, hide: x.flags.deploying || x.flags.ending || !!x.overview || !!x.departFx }));
   const hudOut = !ui.started || ui.hide;
