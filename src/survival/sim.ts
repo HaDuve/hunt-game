@@ -218,6 +218,8 @@ export type Hunter = Mover & {
   /** Night (decisions 99–101): the way they're walking (radians, tile space), whether they carry a flashlight tonight,
    *  until when it's switched on, and the last hiding spot they shone it at. */
   heading?: number; torch?: boolean; torchUntil?: number; checked?: number;
+  /** A quick look at a hiding spot: the angle and until when (game minutes). Smoothed sweep amplitude. */
+  peek?: { a: number; until: number }; sweepAmp?: number;
 };
 export type Runner = Mover & {
   look: Look; needs: Record<Need, number>; queue: Action[];
@@ -1331,6 +1333,9 @@ export const NIGHT = {
   checkChance: 0.4, checkNear: 7,
   /** Look-around: amplitude (radians) searching/standing vs patrolling, and the period in game minutes (≈4 s at 1×). */
   sweep: { wide: 0.87, narrow: 0.17, period: 32 },
+  /** Turning: look `ahead` path tiles ahead, ease time (game minutes), top speed (radians per game minute),
+   *  how fast the sweep widens or narrows, and how long a look at a hiding spot lasts. */
+  turn: { ahead: 3, ease: 1.2, max: 0.6, sweepEase: 3, peek: 2.5 },
 };
 /** Where light comes from in a district: street lamps on block corners, lit doorways of indoor places, phone booths. */
 export type LightSource = { x: number; y: number; r: number; k: number; kind: 'lamp' | 'door' | 'phone' };
@@ -1374,9 +1379,9 @@ export function districtLight(d: number) {
 /** Which night it is (the one that starts at 19:00 on day n has index n-1). */
 const nightIndex = (t: number) => Math.floor((t - 19 * 60) / DAY);
 /** Where a hunter is looking right now: their heading plus a look-around sweep, wide while searching or standing still. */
+const sweepWant = (h: Hunter) => (h.mode !== 'patrol' || !h.path.length ? NIGHT.sweep.wide : NIGHT.sweep.narrow);
 export function faceOf(s: SimState, h: Hunter) {
-  const wide = h.mode !== 'patrol' || !h.path.length;
-  const amp = wide ? NIGHT.sweep.wide : NIGHT.sweep.narrow;
+  const amp = h.sweepAmp ?? sweepWant(h);
   return (h.heading ?? 0) + amp * Math.sin((2 * Math.PI * s.t) / NIGHT.sweep.period + h.id * 1.7);
 }
 export const torchOn = (s: SimState, h: Hunter) => !!h.torch && nightK(s.t) > 0.15 && s.t < (h.torchUntil ?? 0);
@@ -1414,16 +1419,31 @@ export const LIGHT_LABEL: Record<LightLevel, string> = { dark: 'In the dark', sh
 /** Darkness shrinks a hunter's notice range: full range lit, NIGHT.darkRange in full darkness at full night. */
 export const lightRange = (light: number) => NIGHT.darkRange + (1 - NIGHT.darkRange) * light;
 /** Hand out tonight's flashlights, then keep each hunter's beam and facing up to date. */
-function runNight(s: SimState, h: Hunter, sees: boolean, oldPos: Pos) {
+function runNight(s: SimState, h: Hunter, sees: boolean, oldPos: Pos, dt: number) {
   const k = nightK(s.t);
   if (k > 0) {
     const ni = nightIndex(s.t);
     if (s.torchNight !== ni) { s.torchNight = ni; for (const x of s.hunters) { x.torch = rand(s) < NIGHT.torchShare; x.torchUntil = 0; x.checked = undefined; } }
   }
-  // Heading follows movement; standing still keeps the last one.
-  const dx = h.pos.x - oldPos.x, dy = h.pos.y - oldPos.y;
-  if (dx * dx + dy * dy > 1e-4) h.heading = Math.atan2(dy, dx);
-  else if (h.mode !== 'patrol' && h.target) { const tx = h.target.x - h.pos.x, ty = h.target.y - h.pos.y; if (tx * tx + ty * ty > 4) h.heading = Math.atan2(ty, tx); }
+  // Facing turns smoothly (playtest feedback: beams spasmed). Hunters move tile by tile, so the last step's direction
+  // flipped between the step and the target on every tick; now they look along the path a few tiles ahead, ease toward it
+  // and turn at most NIGHT.turn.max radians per game minute. A quick look at a hiding spot holds the gaze briefly.
+  let want: number | undefined;
+  const ahead = h.path[Math.min(NIGHT.turn.ahead, h.path.length - 1)];
+  if (h.peek && s.t < h.peek.until) want = h.peek.a;
+  else if (ahead && dist(ahead, h.pos) > 0.5) want = Math.atan2(ahead.y - h.pos.y, ahead.x - h.pos.x);
+  else if (h.pos.x !== oldPos.x || h.pos.y !== oldPos.y) want = Math.atan2(h.pos.y - oldPos.y, h.pos.x - oldPos.x);
+  else if (h.mode !== 'patrol' && h.target && dist(h.target, h.pos) > 2) want = Math.atan2(h.target.y - h.pos.y, h.target.x - h.pos.x);
+  if (want !== undefined) {
+    if (h.heading === undefined) h.heading = want;
+    else {
+      const d = Math.atan2(Math.sin(want - h.heading), Math.cos(want - h.heading)), max = NIGHT.turn.max * dt;
+      h.heading += Math.max(-max, Math.min(max, d * (1 - Math.exp(-dt / NIGHT.turn.ease))));
+    }
+  }
+  // The look-around widens and narrows gradually too (it jumped when a patrol reached a corner).
+  const amp = sweepWant(h);
+  h.sweepAmp = h.sweepAmp === undefined ? amp : h.sweepAmp + (amp - h.sweepAmp) * (1 - Math.exp(-dt / NIGHT.turn.sweepEase));
   if (!h.torch || k <= 0.15) return;
   const on = (min: number) => { h.torchUntil = Math.max(h.torchUntil ?? 0, s.t + min); };
   // (a) Lost you in a chase, or searching where you were last seen.
@@ -1441,7 +1461,7 @@ function runNight(s: SimState, h: Hunter, sees: boolean, oldPos: Pos) {
       const spot = centre({ x, y });
       if (dist(spot, h.pos) > NIGHT.checkNear) continue;
       h.checked = key;
-      if (rand(s) < NIGHT.checkChance) { on(NIGHT.torchOn.check); h.heading = Math.atan2(spot.y - h.pos.y, spot.x - h.pos.x); }
+      if (rand(s) < NIGHT.checkChance) { on(NIGHT.torchOn.check); h.peek = { a: Math.atan2(spot.y - h.pos.y, spot.x - h.pos.x), until: s.t + NIGHT.turn.peek }; }
     }
 }
 
@@ -1536,7 +1556,7 @@ function runHunters(s: SimState, dt: number) {
     const was = { ...h.pos };
     const spd = (h.mode === 'chase' ? SPEED.chase * CHASE_RUN * (tr.includes('sprinter') ? 1.12 : 1) : h.mode === 'investigate' ? SPEED.investigate * (tr.includes('bloodhound') ? 1.25 : 1) : SPEED.patrol) * (1 + WANTED_BOOST.speed * s.wanted);
     step(h, spd, dt);
-    runNight(s, h, sees, was);
+    runNight(s, h, sees, was, dt);
     if (h.mode === 'chase' && s.chase) s.chase.near = Math.min(s.chase.near, dist(h.pos, r.pos));
     // Hiding in a dumpster only works out of sight: a hunter chasing you checks where you vanished.
     if (r.hiding && h.mode === 'chase' && dist(h.pos, r.pos) <= GRAB_RANGE + 1) {

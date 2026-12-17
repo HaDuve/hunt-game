@@ -631,15 +631,31 @@ describe('night: flashlights and sweeps (decisions 100, 101)', () => {
   });
   it('searching hunters sweep wide (about ±50°), patrols only a little', () => {
     const s = night(2), h = s.hunters[0];
-    h.heading = 0; h.path = [];
+    h.heading = 0; h.path = []; h.sweepAmp = undefined;
     h.mode = 'investigate';
     let lo = 0, hi = 0;
     for (let i = 0; i < 40; i++) { s.t += 1; const f = faceOf(s, h); lo = Math.min(lo, f); hi = Math.max(hi, f); }
     expect(hi).toBeGreaterThan(0.8); expect(lo).toBeLessThan(-0.8);
-    h.mode = 'patrol'; h.path = [{ ...h.pos }];
+    h.mode = 'patrol'; h.path = [{ ...h.pos }]; h.sweepAmp = undefined;
     lo = 0; hi = 0;
     for (let i = 0; i < 40; i++) { s.t += 1; const f = faceOf(s, h); lo = Math.min(lo, f); hi = Math.max(hi, f); }
     expect(hi).toBeLessThan(0.2);
+  });
+  it('hunters turn smoothly: facing never jumps more than the turn limit between ticks', () => {
+    const s = night(7);
+    const last = new Map<number, number>();
+    let worst = 0;
+    for (let i = 0; i < 4 * 90 && !s.result; i++) {
+      tick(s, 0.25);
+      for (const h of s.hunters) {
+        if (h.district !== s.d) continue;
+        const f = faceOf(s, h), p = last.get(h.id);
+        if (p !== undefined) worst = Math.max(worst, Math.abs(Math.atan2(Math.sin(f - p), Math.cos(f - p))));
+        last.set(h.id, f);
+      }
+    }
+    // Turning (0.6 rad/min) plus the look-around (at most 0.87 · 2π/32 rad/min), over a quarter minute. Before: 1.58 rad.
+    expect(worst).toBeLessThan(0.25 * (NIGHT.turn.max + (NIGHT.sweep.wide * 2 * Math.PI) / NIGHT.sweep.period) + 0.02);
   });
   it('no flashlights by day', () => {
     const s = newSim(4), h = s.hunters[0];
