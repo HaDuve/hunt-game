@@ -1,7 +1,7 @@
 import { debrief } from './story';
 import { ALIASES, HOODS } from './meta';
 import { describe, expect, it } from 'vitest';
-import { DRAIN, scheduleTarget, serving, FREE_FOOD, crowdCover, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, fenceHop, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT, GATE_GO_DEPTH, GUESS, chaseGuess, huntersHere, radioCall, REACT_GAP, CLUES, rumoured, catchLine, JOKER_TIME, CHILL, IDLE, WANTED_DECAY, layingLow, RIVALS, rivalsLeft, colourRivals, SIDES, gpsGoal, GOAL_LEASH, cancel, inputLocked } from './sim';
+import { DRAIN, scheduleTarget, serving, FREE_FOOD, crowdCover, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, fenceHop, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT, GATE_GO_DEPTH, GUESS, chaseGuess, huntersHere, radioCall, REACT_GAP, CLUES, rumoured, catchLine, JOKER_TIME, CHILL, IDLE, WANTED_DECAY, layingLow, RIVALS, rivalsLeft, colourRivals, SIDES, gpsGoal, GOAL_LEASH, cancel, inputLocked, BODY, SPEED } from './sim';
 import { SCALE, VIEW, centre, dist } from './world';
 import { PIGEONS, flockKey, flockState, flocksHere, flocksOf } from './pigeons';
 import { CITY, GATE_CELL, GATES, OUTWARD, Side, gateDepth, gateStreet } from './city';
@@ -304,12 +304,13 @@ describe('survival sim', () => {
     const s = newSim(17);
     s.runner.look = 'local';
     for (const h of s.hunters.filter((x) => x.district === 0)) { h.pos = CITY[0].grid.nearestWalkable({ x: 4, y: 4 }); h.path = []; h.blindUntil = 1e9; }
-    run(s, PING.every + RIVALS.split * RIVALS.count - PING.warn + 1);
+    // Step by step: a catch among the other hackers (decision 133) brings the ping a little sooner.
+    for (let i = 0; i < PING.every + RIVALS.split * RIVALS.count && !s.ping.warned; i++) run(s, 1);
     expect(s.ping.warned).toBe(true);
     expect(s.toasts.some((t) => t.text.includes('Ping in'))).toBe(true);
     s.runner.pos = { ...s.runner.pos };
     const at = { ...s.runner.pos };
-    run(s, PING.warn);
+    for (let i = 0; i < PING.warn + 1 && !s.ping.last; i++) run(s, 1);
     expect(s.ping.last?.d).toBe(0);
     expect(dist(s.ping.last!.at, at)).toBeLessThanOrEqual(PING.radius * 0.6 + 2);
     expect(s.hunters.filter((h) => h.district === 0 && h.mode === 'investigate').length).toBe(PING.hunters);
@@ -821,7 +822,8 @@ describe('locals calling the corp: warning first (decision 103)', () => {
     if (!g.lineOfSight(n.pos, s.runner.pos)) return;
     run(s, 1);
     expect(s.callWarn).not.toBeNull();
-    s.runner.pos = g.nearestWalkable({ x: n.pos.x + 30, y: n.pos.y + 30 }); s.runner.path = [];
+    // Somewhere out of their sight (the start is outside the crew's hideout, decision 154, so a fixed offset may not do).
+    s.runner.pos = { ...CITY[s.d].streets.find((p) => dist(p, n.pos) > 30 && !g.lineOfSight(n.pos, p))! }; s.runner.path = [];
     run(s, 1);
     expect(s.callWarn).toBeNull();
     run(s, CALL.warn);
@@ -1321,5 +1323,90 @@ describe('New Game+: the city has picked sides (decision 151)', () => {
     expect(s.rivals![0].hood).not.toBe(2);
     expect(s.rivals![1].hood).toBe(4);
     expect(new Set(s.rivals!.map((x) => x.hood)).size).toBe(s.rivals!.length);
+  });
+});
+
+describe('the crew in the flesh (decision 154)', () => {
+  /** Hunters that see nothing of you, so only the other hackers move them. */
+  const blind = (s: ReturnType<typeof newSim>) => { s.runner.look = 'local'; for (const h of s.hunters) h.blindUntil = 1e12; };
+  it('every run starts outside the hideout door, the crew around you, each waiting with a road out of their own', () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const s = newSim(seed);
+      expect(s.hideout).toBeTruthy();
+      expect(s.runner.pos).toEqual(s.hideout!.out);
+      const crew = s.rivals!.filter((x) => x.body);
+      expect(crew.length).toBe(RIVALS.count);
+      for (const x of crew) {
+        expect(x.d).toBe(s.d);
+        expect(x.body!.hold).toBe(true);
+        expect(dist(x.body!.pos, s.runner.pos)).toBeLessThan(BODY.spread * 2 + 3);
+      }
+      // Different roads out where the district has enough of them.
+      expect(new Set(crew.map((x) => `${x.body!.exit.x},${x.body!.exit.y}`)).size).toBe(RIVALS.count);
+    }
+  });
+  it('the clock starts and they scatter: a word each, one after another, then they leave your district', () => {
+    const s = newSim(5);
+    blind(s);
+    tick(s, 0.25);
+    expect(s.rivals!.every((x) => x.body && !x.body.hold && x.body.path.length > 0)).toBe(true);
+    run(s, BODY.say * RIVALS.count + 1);
+    const said = s.toasts.filter((t) => t.who?.kind === 'rival');
+    expect(new Set(said.map((t) => t.who!.id)).size).toBe(RIVALS.count);
+    expect(new Set(said.map((t) => t.t)).size).toBe(RIVALS.count);
+    run(s, 300);
+    expect(s.rivals!.filter((x) => x.caught === null).every((x) => !x.body && x.d !== s.d)).toBe(true);
+  });
+  it('a hacker pinged in your district bolts for a road out with the nearest patrolling hunter on their heels, and gets away', () => {
+    const s = newSim(62);
+    blind(s);
+    run(s, 300); // the crew has gone
+    const x = s.rivals!.find((r) => r.caught === null)!;
+    x.d = s.d; x.at = { ...CITY[s.d].streets[3] }; x.next = s.t + 1; x.moveAt = 1e9; x.doomAt = null;
+    run(s, 2);
+    if (x.doomAt !== null) return; // this seed doomed them: covered by the next test
+    expect(x.body?.why).toBe('pinged');
+    const h = huntersHere(s).find((q) => q.prey === x.id)!;
+    expect(h).toBeTruthy();
+    expect(h.lead).toBe("another hacker's ping");
+    expect(x.body!.speed).toBeGreaterThan(SPEED.chase * CHASE_RUN);
+    run(s, 300);
+    expect(x.body ?? null).toBeNull();
+    expect(x.d).not.toBe(s.d);
+    expect(x.caught).toBeNull();
+    expect(h.prey).toBeUndefined();
+  });
+  it('one the dice doomed runs slower and is grabbed in front of you: the radio says the stick was a fake', () => {
+    const s = newSim(64);
+    blind(s);
+    run(s, 300);
+    const x = s.rivals!.find((r) => r.caught === null)!;
+    x.d = s.d; x.at = { ...CITY[s.d].streets[3] }; x.next = s.t + 1; x.moveAt = 1e9; x.doomAt = s.t + 60;
+    for (const h of huntersHere(s)) { h.mode = 'patrol'; h.target = null; h.prey = undefined; }
+    run(s, 2);
+    expect(x.body?.chaser).not.toBeNull();
+    expect(x.body?.doomed).toBe(true);
+    expect(x.body!.speed).toBeLessThan(SPEED.chase * CHASE_RUN);
+    for (let i = 0; i < 400 && x.caught === null; i++) run(s, 1);
+    expect(x.caught).not.toBeNull();
+    expect(x.body?.caughtAt).toBe(x.caught);
+    expect(s.toasts.some((t) => t.who?.kind === 'hunter' && /fake|real one/i.test(t.say ?? ''))).toBe(true);
+    expect(s.log.some((e) => e.kind === 'rival')).toBe(true);
+    run(s, BODY.held + 1);
+    expect(x.body ?? null).toBeNull();
+  });
+  it('a quiet spell sends one of them running across your streets; leaving the district settles everyone you could see', () => {
+    const s = newSim(8);
+    blind(s);
+    run(s, 200);
+    s.rivals!.forEach((x) => { x.next = 1e9; x.moveAt = 1e9; });
+    let seen = false;
+    for (let i = 0; i < BODY.lull + 300 && !seen; i++) { run(s, 1); seen = s.rivals!.some((x) => x.body && x.body.why === 'pinged'); }
+    expect(seen).toBe(true);
+    queue(s, { kind: 'spot', at: s.runner.pos, spot: 'gate', verb: 'leave' } as never);
+    s.travel = { from: s.d, to: s.d === 0 ? 1 : 0, mode: 'walk', depart: s.t, arrive: s.t + 30, at: s.runner.pos } as never;
+    tick(s, 0.25);
+    expect(s.rivals!.every((x) => !x.body)).toBe(true);
+    expect(s.hunters.every((h) => h.prey === undefined)).toBe(true);
   });
 });

@@ -1,6 +1,6 @@
 // The app's screen logic (src/game/game.ts) without React: the same flow the browser build's ui.ts runs.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ACT_HOLD, ACT_MAX, ACT_PEOPLE, ARRIVE_MS, CINE, DEPART_MS, DEPLOY, Game, orderNearby, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
+import { ACT_HOLD, ACT_MAX, ACT_PEOPLE, ARRIVE_MS, BREAKOUT, CINE, DEPART_MS, DEPLOY, Game, orderNearby, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
 import { setAudioPlatform } from '../../src/survival/audio';
 import { MIN_PER_SEC, START, fenceHop, grid, newSim, queue } from '../../src/survival/sim';
 import { CITY, GATES } from '../../src/survival/city';
@@ -37,11 +37,12 @@ let store: ReturnType<typeof memStore>;
 let g: Game;
 beforeEach(() => { clk = new FakeClock(); store = memStore(); g = new Game(store, clk); g.setLayout(390, 844, 90, 700); });
 
-/** Title → intro → briefing → lineup → drop, the way a first-time player goes through it. */
+/** Title → intro → briefing → lineup → the crew's opening (skipped) → GO, the way a first-time player goes through it. */
 const deployed = () => {
   g.enter(); g.introDone(); g.deploy();
   clk.advance(200 + 4 * DEPLOY.step + 1000, g);
   g.skipLineup();
+  g.breakoutSkip();
   return g;
 };
 
@@ -94,22 +95,33 @@ describe('entrance', () => {
     clk.advance(DEPLOY.first + cast.length * DEPLOY.step + 10000, g);
     expect(g.screen).toBe('deploy');
     g.skipLineup();
+    // Every run opens in the crew's server room (decision 154), then the street, the count and GO.
+    expect(g.screen).toBe('breakout');
+    g.breakoutStreet();
     expect(g.screen).toBe('none');
     expect(g.started).toBe(true);
+    expect(g.speed).toBe(0);
+    expect(g.flags.deploying).toBe(true);
+    clk.advance(BREAKOUT.count + 3 * BREAKOUT.beat + 50, g);
+    expect(g.breakout).toBe(null);
     expect(g.speed).toBe(1);
     expect(g.loccard?.title).toMatch(/[A-Z]/);
-    expect(g.flags.deploying).toBe(true);
-    clk.advance(CINE.ms + 300, g);
+    clk.advance(BREAKOUT.bars + 300, g);
     expect(g.flags.deploying).toBe(false);
   });
 
-  it('skipping the lineup lands at once and the timer does not land twice', () => {
+  it('skipping the opening goes straight to GO, once', () => {
     g.enter(); g.introDone(); g.deploy();
     g.skipLineup();
-    const flash = g.flash;
+    g.breakoutSkip();
+    const flash = g.flash, go = g.goAt;
     expect(g.screen).toBe('none');
+    expect(g.breakout).toBe(null);
+    expect(g.speed).toBe(1);
     clk.advance(3000, g);
+    g.breakoutSkip();
     expect(g.flash).toBe(flash);
+    expect(g.goAt).toBe(go);
   });
 
   it('perks: loadout keeps at most the slot count, oldest out first, and is saved', () => {
@@ -239,7 +251,7 @@ describe('tips: when not to interrupt', () => {
   it('no tip during a chase, nor until it has been calm for a while', () => {
     deployed();
     const h = g.s.hunters.find((x) => x.district === g.s.d)!;
-    h.mode = 'chase';
+    h.mode = 'chase'; h.giveUpAt = h.chaseUntil = 1e12; h.blindUntil = 1e12;
     clk.advance(1500, g);
     expect(g.tip).toBeNull();
     h.mode = 'patrol';
@@ -314,9 +326,12 @@ describe('ping tips', () => {
   });
   it('your first ping in your sleep gets its own warning, even after the plain one', () => {
     deployed();
-    g.tipsSeen.add('you'); g.tipsSeen.add('hunter'); g.tipsSeen.add('ping');
+    // Every other tip already seen: whatever stands near the crew's door at the start (decision 154) can't jump in.
+    for (const k of Object.keys(TIPS)) if (k !== 'pingSleep') g.tipsSeen.add(k);
     g.s.runner.sleep = { quality: 'rough', since: g.s.t } as never;
     ping();
+    // Hold the clock as the old drop cinematic did (the run now starts ticking at GO, decision 154), so the fake nap stands.
+    g.cine = { from: 1, to: 1, t0: clk.now() };
     clk.advance(400, g);
     expect(g.tip?.key).toBe('pingSleep');
     g.dismissTip();

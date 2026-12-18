@@ -8,10 +8,10 @@ import { Cell, INDOOR, Pos, SCALE, cellOf, dist } from '../../../src/survival/wo
 import {
   CLUES, SLEEP_FF, IDLE_FF, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, EXIT_AT, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Need, NpcVerb, SimState, SpotOption,
-  colourRivals, dayOf, handSize, TIERS, torchOn, revealing, pickJoker, useJoker, cancel, clock, rumoured, catchLine, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcInBed, npcVerbs, queue, spotsNear, roomInReach, fenceHop, tick, inChase,
+  colourRivals, rivalColour, dayOf, handSize, TIERS, torchOn, revealing, pickJoker, useJoker, cancel, clock, rumoured, catchLine, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcInBed, npcVerbs, queue, spotsNear, roomInReach, fenceHop, tick, inChase,
   gpsGoal, goalIcon, inputLocked, drive,
 } from '../../../src/survival/sim';
-import { Debrief, debriefData, mainCause, runTally } from '../../../src/survival/story';
+import { Debrief, crewLines, debriefData, mainCause, runTally } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
 import { nearFlock } from '../../../src/survival/pigeons';
 import { SPOT_TIP, TIPS, TipMemory, TIP_CALM_MS, URGENT, findTip, noteUsed, urgentTip } from './tips';
@@ -37,7 +37,7 @@ export const JOKER_SHORT: Record<Joker, string> = { safehouse: 'A bed for the ni
 /** `progress`: this action is under way, 0 on the way there, then 0..1 done; it can't be re-picked until it finishes. */
 export type MenuItem = { icon: string; label: string; run: () => void; keepOpen?: boolean; locked?: boolean; progress?: number | null };
 export type Menu = { at: () => Pos; title: string; sub?: string; items: MenuItem[] };
-export type Screen = 'title' | 'slots' | 'intro' | 'brief' | 'deploy' | 'result' | 'finale' | 'spoils' | 'none';
+export type Screen = 'title' | 'slots' | 'intro' | 'brief' | 'deploy' | 'breakout' | 'result' | 'finale' | 'spoils' | 'none';
 export type UiToast = { id: number; text: string; out: boolean };
 /** `pips`: progress drawn as marks under the title (n of `of` done, the newest one lit) instead of spelt out. */
 export type Beat = { id: number; kind: string; kicker: string; title: string; sub: string; hunter?: { app: unknown; nemesis: boolean; name: string }; pips?: { n: number; of: number } };
@@ -58,6 +58,10 @@ export const CHASE_ZOOM = 1.25;
 /** Cinematic zoom (decision 78). */
 export const CINE = { start: 0.2, end: 2.4, ms: 2600 };
 export const DEPLOY = { lineup: 2100, step: 380, first: 700 };
+/** The opening on the street (decision 154), in ms from the cut: walkers step `walk` tiles a second, `gap` apart; one of
+ *  the crew says the cams come back in three at `cams`; the count starts at `count`, one number a `beat`, then GO.
+ *  `zoom`: how close the camera starts; `bars`: how long the letterbox stays after GO. */
+export const BREAKOUT = { walk: 9, gap: 160, cams: 1100, count: 2300, beat: 650, zoom: 1.5, bars: 900, panel: 3600, relax: 1400, tips: 5000 };
 /** The 📡 overview's flight out and back in. */
 export const OVERVIEW_MS = 800;
 /** Leaving a district (playtest feedback): pause, pull back, drift toward where you're going, fade to the map.
@@ -284,7 +288,14 @@ export class Game {
   }
 
   // ---------- camera ----------
+  /** After GO (decision 154): the close-up eases back to the normal zoom while the clock already runs. */
+  private relax: { from: number; t0: number } | null = null;
   private cineZoom(now: number) {
+    if (!this.cine && this.relax) {
+      const k = Math.min(1, (now - this.relax.t0) / BREAKOUT.relax);
+      this.cineVal = this.relax.from + (1 - this.relax.from) * ease(k);
+      if (k >= 1) this.relax = null;
+    }
     if (!this.cine) return this.cineVal;
     const k = Math.min(1, (now - this.cine.t0) / CINE.ms);
     this.cineVal = this.cine.from + (this.cine.to - this.cine.from) * ease(k);
@@ -364,6 +375,7 @@ export class Game {
    *  Returns false when there's nothing to close, so the system can leave the app. */
   back(): boolean {
     if (this.screen === 'intro') { this.introDone(); return true; }
+    if (this.screen === 'breakout' || this.breakout) { this.breakoutSkip(); return true; }
     if (this.screen === 'slots') { this.closeSlots(); return true; }
     if (this.settingsOpen) { this.closeSettings(); return true; }
     if (this.screen !== 'none' || !this.started || this.s.result) return false;
@@ -556,7 +568,7 @@ export class Game {
   /** Whether a push may move the hero right now. */
   private canSteer() {
     const s = this.s;
-    return this.started && !s.result && !s.travel && !inputLocked(s) && this.screen === 'none' && !this.overview && !this.paused();
+    return this.started && !s.result && !s.travel && !inputLocked(s) && this.screen === 'none' && !this.overview && !this.breakout && !this.paused();
   }
   /** Move in a screen direction (x right, y down; length 0..1); length 0 lets go. The hero walks that way directly, one
    *  small step at a time, for as long as you push, sliding along walls and hopping a fence run into (owner, Dec 2026:
@@ -823,6 +835,7 @@ export class Game {
 
   // ---------- runs ----------
   loadRun(seed: number, plan: RunSetup) {
+    this.breakout = null; this.goAt = 0; this.relax = null; this.tipsAfter = 0;
     this.s = newSim(seed, plan); colourRivals(this.s, this.meta.you.hood); this.speed = 0; resetAnims(); setRunnerHood(HOODS[this.meta.you.hood]?.c); this.bubbles = []; this.saidAt.clear(); this.saysLater.clear(); this.menu = null; this.mapOpen = false; this.endAt = 0;
     this.prev = null; this.usedThisRun = new Set(); this.waypoints = [];
     this.spottedThisRun = false; this.spotFreezeUntil = 0; this.alert = null;
@@ -897,22 +910,92 @@ export class Game {
     if (this.screen !== 'deploy') return;
     this.deployTimer = 0;
     this.lineup = null;
+    // Every run opens in the crew's hideout (decision 154): the server room, then out of the door together.
+    this.screen = 'breakout';
+    sfx.whoosh(1.4); sfx.glitch();
+    this.emit();
+  }
+  /** Who stands in the server room (decision 154): you and the other hackers, in their hoodies, and this run's lines. */
+  crewScene() {
+    const s = this.s, you = { name: this.meta.you.alias || 'You', c: HOODS[this.meta.you.hood]?.c ?? '#d42bb8' };
+    const crew = (s.rivals ?? []).map((x) => ({ name: x.name, c: rivalColour(x), crew: !!x.crew }));
+    return { you, crew, lines: crewLines(this.runSeed, crew.some((x) => x.crew)) };
+  }
+  /** Out of the server room and onto the street (decision 154): you and the crew walk out of the door together, one of them
+   *  says the cams come back in three, the count runs down, and on GO everyone scatters. The clock holds till then. */
+  breakoutStreet() {
+    if (this.screen !== 'breakout') return;
+    const now = this.clk.now(), s = this.s, g = grid(s), h = s.hideout;
     this.screen = 'none';
     this.flash = this.uid++;
-    sfx.whoosh(2.4); sfx.boom(0.8);
+    sfx.whoosh(1.6); sfx.boom(0.5);
+    this.started = true; this.speed = 0;
+    this.flags.deploying = true;
+    this.cine = null; this.cineVal = BREAKOUT.zoom;
+    const crew = (s.rivals ?? []).filter((x) => x.body?.hold);
+    const walkers: { path: Pos[]; delay: number; set: (p: Pos) => void }[] = [];
+    if (h) {
+      // Single file out of the door: the crew first, you last.
+      const start = (i: number) => g.nearestWalkable({ x: h.inside.x + ((i % 3) - 1) * 2, y: h.inside.y + (Math.floor(i / 3) - 0.5) * 2 });
+      crew.forEach((x, i) => { const b = x.body!, to = { ...b.pos }, from = start(i); b.pos = from; walkers.push({ path: g.path(from, to), delay: i * BREAKOUT.gap, set: (p) => { b.pos = p; x.at = { ...p }; } }); });
+      const to = { ...s.runner.pos }, from = start(crew.length);
+      s.runner.pos = from;
+      walkers.push({ path: g.path(from, to), delay: crew.length * BREAKOUT.gap, set: (p) => { s.runner.pos = p; } });
+    }
+    resetAnims();
+    this.breakout = { t0: now, walkers, said: 0, crew: crew.map((x) => x.id) };
+    this.emit();
+  }
+  /** The street part of the opening, as it plays (decision 154). */
+  breakout: { t0: number; walkers: { path: Pos[]; delay: number; set: (p: Pos) => void }[]; said: number; crew: number[] } | null = null;
+  /** When GO was called (wall clock), for the countdown's last flash. */
+  goAt = 0;
+  /** No tips before this (wall clock): the crew scatters undisturbed after a played-through opening. */
+  private tipsAfter = 0;
+  private runBreakout(now: number) {
+    const b = this.breakout;
+    if (!b) return;
+    const e = now - b.t0;
+    for (const w of b.walkers) {
+      const k = Math.floor(Math.max(0, e - w.delay) * BREAKOUT.walk / 1000);
+      if (w.path.length) w.set({ ...w.path[Math.min(k, w.path.length - 1)] });
+    }
+    const lines = this.crewScene().lines;
+    if (b.said === 0 && e >= BREAKOUT.cams && b.crew.length) { b.said = 1; this.say({ kind: 'rival', id: b.crew[b.crew.length - 1] }, lines[2], now); sfx.voice(200, 4, 'flat'); }
+    const n = Math.floor((e - BREAKOUT.count) / BREAKOUT.beat);
+    if (n >= 0 && n < 3 && b.said < 2 + n) { b.said = 2 + n; sfx.tick(1.2 + n * 0.2); sfx.buzz(20); }
+    if (e >= BREAKOUT.count + 3 * BREAKOUT.beat) this.breakoutGo();
+  }
+  /** Skip the opening: straight to GO, everyone in place. */
+  breakoutSkip() {
+    if (this.screen === 'breakout') this.breakoutStreet();
+    const b = this.breakout;
+    if (!b) return;
+    for (const w of b.walkers) if (w.path.length) w.set({ ...w.path[w.path.length - 1] });
+    this.breakoutGo();
+    this.tipsAfter = 0;
+  }
+  /** GO: the clock starts, the crew scatters (their first tick lets them go), and you have control. */
+  private breakoutGo() {
+    const b = this.breakout;
+    if (!b) return;
+    for (const w of b.walkers) if (w.path.length) w.set({ ...w.path[w.path.length - 1] });
+    this.breakout = null;
+    this.goAt = this.clk.now();
+    this.tipsAfter = this.goAt + BREAKOUT.tips;
+    sfx.boom(0.9); sfx.whoosh(2); sfx.buzz([30, 40, 80]);
     this.land();
   }
-  /** The drop onto the city: letterbox, target lock, location card; control when it lands. */
+  /** The run is on: back to the normal zoom, location card, control. */
   land() {
     const now = this.clk.now();
     this.started = true; this.speed = 1;
-    this.cineVal = 0.12; this.cine = { from: 0.12, to: 1, t0: now };
-    this.deployAt = now;
+    this.cine = null; this.relax = { from: this.cineVal, t0: now };
+    this.deployAt = 0;
     this.flags.deploying = true;
     const d = district(this.s);
     this.loccard = { id: this.uid++, small: clock(this.s.t), title: `${d.icon} ${d.name.toUpperCase()}`, sub: `${huntersHere(this.s).length} hunters here · ${d.edge}` };
-    this.later(() => { sfx.heartbeat(); sfx.buzz([20, 120, 20]); }, CINE.ms - 500);
-    this.later(() => { this.flags.deploying = false; this.emit(); }, CINE.ms + 200);
+    this.later(() => { this.flags.deploying = false; this.emit(); }, BREAKOUT.bars);
     this.emit();
   }
   /** Close a run once: nemesis, contacts and the unlock cards (decision 83). */
@@ -1057,6 +1140,8 @@ export class Game {
     // Whatever you are doing or about to do counts as known.
     this.knowAction(r.current?.action); r.queue.forEach((a) => this.knowAction(a));
     if (s.jokers.length && this.jOpen) this.knowTip('joker');
+    // Let the crew scatter first (decision 154): no tip freezes the street while they run.
+    if (this.breakout || now < this.tipsAfter) return;
     const chased = huntersHere(s).some((h) => h.mode === 'chase');
     // Your first hunter: shown at once, even over the calm wait and the cooldowns, but never mid-chase.
     if (!chased && this.started && !s.result && !s.travel && !this.tipsOff && !this.overview && (!this.tip || !URGENT.has(this.tip.key))) {
@@ -1089,13 +1174,14 @@ export class Game {
   skipTips() { this.tipsOff = true; this.tip = null; }
 
   // ---------- sound for what happens (decision 89) ----------
-  private toastSound(t: { text: string; who?: { kind: 'npc' | 'hunter'; id: number }; say?: string }) {
+  private toastSound(t: { text: string; who?: { kind: 'npc' | 'hunter' | 'rival'; id: number }; say?: string }) {
     const key = Object.keys(TOAST_FX).find((k) => t.text.startsWith(k));
     if (key) sfx.sfx(TOAST_FX[key]); else if (!t.who) sfx.sfx('toast');
     if (t.who && t.say) {
       const words = t.say.split(/\s+/).length, syl = Math.max(2, Math.min(7, Math.round(words * 0.9)));
       const grumpy = /😤|🙅|😠|no\b|leave me|go away|not/i.test(t.text + t.say), happy = /!|😍|🙂|♥|sure|of course|take/i.test(t.say);
       if (t.who.kind === 'hunter') sfx.voice(92, syl, 'grumpy');
+      else if (t.who.kind === 'rival') this.later(() => sfx.voice(185 + t.who!.id * 23, syl, 'happy'), 40);
       else { const n = this.s.npcs[t.who.id]; const pitch = 150 + ((n?.id ?? 0) * 37 % 9) * 14 + (n?.role === 'worker' ? -20 : 0); this.later(() => sfx.voice(pitch, syl, grumpy ? 'grumpy' : happy ? 'happy' : 'flat'), 60); }
     }
   }
@@ -1328,7 +1414,8 @@ export class Game {
     if (this.departFx && now - this.departFx.t0 >= DEPART_MS) { this.departFx = null; this.emit(); }
     if (this.arriveFx && now - this.arriveFx.t0 >= ARRIVE_MS) { this.arriveFx = null; this.emit(); }
     const riding = s.travel;
-    if (this.started && !s.result && !this.cine && !this.overview && !this.departFx && !this.arriveFx) {
+    this.runBreakout(now);
+    if (this.started && !s.result && !this.cine && !this.breakout && !this.overview && !this.departFx && !this.arriveFx) {
       const overlay = this.paused();
       const mult = overlay ? 0 : s.runner.sleep ? SLEEP_FF : s.runner.idle && !s.runner.queue.length ? Math.max(IDLE_FF, SPEED_MULT[this.speed]) : SPEED_MULT[this.speed];
       let minutes = (s.travel ? (s.travel.arrive - s.travel.depart) * (dtMs / TRANSIT_MS) : (dtMs / 1000) * MIN_PER_SEC * mult) * this.timeScale;
@@ -1505,14 +1592,35 @@ export class Game {
   draw(ctx: CanvasRenderingContext2D, now: number) {
     this.drawNow = now;
     // Edge arrows only once the run is on: over the title and briefing they sat on top of the logo.
-    this.view.marks = this.started;
+    this.view.marks = this.started && !this.breakout;
     const cm = this.curMenu();
     drawWorld(ctx, this.view, this.s, now, this.dt, this.bubbles, cm ? cm.at() : null, this.tip ? this.tip.at() : null, this.liveWaypoints(this.clk.now()));
     this.spotlight(ctx, now);
     this.reticle(ctx, now);
     this.overviewRings(ctx, now);
+    this.countdown(ctx, now);
     this.departCompass(ctx, now);
     this.arriveShot(ctx, now);
+  }
+  /** The opening's count (decision 154): 3, 2, 1 in big numbers on the beat, then GO as the crew scatters. No other words. */
+  private countdown(ctx: CanvasRenderingContext2D, now: number) {
+    const b = this.breakout, view = this.view;
+    let label = '', u = 0;
+    if (b) {
+      const e = now - b.t0 - BREAKOUT.count;
+      if (e < 0) return;
+      const n = Math.floor(e / BREAKOUT.beat);
+      label = String(3 - n); u = (e % BREAKOUT.beat) / BREAKOUT.beat;
+    } else if (this.goAt && now - this.goAt < BREAKOUT.bars) { label = 'GO'; u = (now - this.goAt) / BREAKOUT.bars; }
+    if (!label || label === '0') return;
+    const go = label === 'GO', size = Math.min(view.w, view.h) * (go ? 0.2 : 0.26) * (1.25 - 0.25 * ease(Math.min(1, u * 3)));
+    const cy = view.h * 0.66;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, u * 6) * (1 - Math.max(0, (u - 0.7) / 0.3));
+    ctx.font = `900 ${Math.round(size)}px system-ui, -apple-system, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = Math.max(4, size * 0.06); ctx.strokeStyle = 'rgba(8,10,18,0.85)'; ctx.strokeText(label, view.w / 2, cy);
+    ctx.fillStyle = go ? '#3ddc84' : '#fff'; ctx.fillText(label, view.w / 2, cy);
+    ctx.restore();
   }
   /** The arrival shot's overlay: out of the dark, then your ring as the camera lands on you (no words). */
   private arriveShot(ctx: CanvasRenderingContext2D, now: number) {

@@ -13,7 +13,10 @@ import { Dock, DockFrame } from './Dock';
 import { CityMap, Jokers, Log, Overview, Toasts } from './Overlays';
 import { Effects } from './Effects';
 import { Brief, Lineup, Result, Spoils, Title } from './Covers';
-import { Intro } from './Intro';
+import { Intro, ServerRoom } from './Intro';
+import { Icon } from './Icon';
+import { Press } from './focus';
+import { T, r } from './theme';
 import { Finale, SlotPicker } from './Campaign';
 import { SettingsSheet } from './Settings';
 import { THUMB_ROW, THUMB_SIDE, Thumbs } from './Thumbs';
@@ -48,7 +51,7 @@ export function GameScreen() {
   useEffect(() => { g.setLayout(width, height, hudB, dockT); g.insetTop = ins.top; }, [g, width, height, hudB, dockT, ins.top]);
   useEffect(() => { g.padSource = readPad; g.focusNav = nav; return () => { g.padSource = null; g.focusNav = null; }; }, [g]);
   useEffect(() => { const sub = BackHandler.addEventListener('hardwareBackPress', () => g.back()); return () => sub.remove(); }, [g]);
-  const ui = useGame((x) => ({ screen: x.screen, started: x.started, hide: x.flags.deploying || x.flags.ending || !!x.overview || !!x.departFx || !!x.arriveFx, thumbs: x.settings.controls === 'thumbs' }));
+  const ui = useGame((x) => ({ screen: x.screen, started: x.started, street: !!x.breakout, hide: x.flags.deploying || x.flags.ending || !!x.overview || !!x.departFx || !!x.arriveFx, thumbs: x.settings.controls === 'thumbs' }));
   // Thumb sticks (QA notes): a dock of fixed height, so the sticks never move. The stage fits two rows of choices (less on
   // short screens, where they scroll). Wide screens put the sticks in the margins beside the dock; others give them a row.
   const side = (width - col) / 2 >= THUMB_SIDE;
@@ -81,6 +84,8 @@ export function GameScreen() {
       {ui.screen === 'slots' ? <SlotPicker insets={ins2} /> : null}
       {ui.screen === 'intro' ? <Intro insets={ins2} done={() => g.introDone()} /> : null}
       {ui.screen === 'brief' ? <Brief insets={ins2} /> : null}
+      {ui.screen === 'breakout' ? <ServerRoom insets={ins2} {...g.crewScene()} next={() => g.breakoutStreet()} skip={() => g.breakoutSkip()} /> : null}
+      {ui.street ? <SkipOpening top={ins.top} /> : null}
       {ui.screen === 'deploy' ? <Lineup insets={ins2} /> : null}
       {ui.screen === 'result' ? <Result insets={ins2} /> : null}
       {ui.screen === 'finale' ? <Finale insets={ins2} /> : null}
@@ -88,6 +93,16 @@ export function GameScreen() {
       <EdgeGlow />
       <SettingsSheet insets={ins2} />
     </View>
+  );
+}
+
+/** The street part of the opening (decision 154) can be skipped too: straight to GO. */
+function SkipOpening({ top }: { top: number }) {
+  const g = useGameObj();
+  return (
+    <Press accessibilityRole="button" accessibilityLabel="Skip" onPress={() => g.breakoutSkip()} autoFocus style={{ position: 'absolute', top: 14 + top, right: 14, borderRadius: r.sm, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: 'rgba(255,255,255,.08)', borderWidth: 1, borderColor: T.lineHi, minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center' }}>
+      <Icon e="skip" size={16} color={T.ink} />
+    </Press>
   );
 }
 
