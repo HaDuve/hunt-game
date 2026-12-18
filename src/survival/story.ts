@@ -168,25 +168,25 @@ export function debriefData(s: SimState): Debrief {
       ? { tone: 'fair' as const, text: `⚖️ Fair catch · ${mistakes.length} avoidable mistake${mistakes.length > 1 ? 's' : ''}`, mistakes: mistakes.length }
       : { tone: 'luck' as const, text: '🎲 Tough luck · you played it clean', mistakes: 0 };
     sections.push({ kind: 'scene', icon: main.icon, title: main.title, text: main.text, verdict });
-    if (also.length) sections.push({ kind: 'facts', rows: also.map((f) => ({ icon: f.icon, title: f.title, sub: f.text })) });
+    if (also.length) sections.push({ kind: 'facts', heading: 'Also against you', rows: also.map((f) => ({ icon: f.icon, title: f.title, sub: f.text })) });
     const first = [...spots].reverse()[0];
-    if (first) sections.push({ kind: 'facts', rows: [{ icon: '⏱️', title: `${clock(first.t)} · ${where(first)}`, sub: `A hunter${first.lead ? ` sent by ${first.lead}` : ' on patrol'} spotted you ${first.doing ?? ''}${extra(first)}.` }] });
-    sections.push({ kind: 'tips', tips: [main, ...also].map((f) => f.tip) });
+    if (first) sections.push({ kind: 'facts', heading: 'The turning point', rows: [{ icon: '⏱️', title: `${clock(first.t)} · ${where(first)}`, sub: `A hunter${first.lead ? ` sent by ${first.lead}` : ' on patrol'} spotted you ${first.doing ?? ''}${extra(first)}.` }] });
+    sections.push({ kind: 'tips', heading: 'Next run', tips: [main, ...also].map((f) => f.tip) });
   } else if (res.kind === 'collapsed') {
     const need = end?.why?.[0] ?? 'a need ran empty';
     sections.push({ kind: 'scene', icon: '🥀', title: 'Ran dry', text: `${need[0].toUpperCase()}${need.slice(1)}. No hunter needed.`, verdict: { tone: 'fair', text: '⚖️ Avoidable', mistakes: 1 } });
-    sections.push({ kind: 'tips', tips: ['Drink before you set off, and keep water in reach.', 'Ask a friendly local for a couch at night: one night refills every need.'] });
+    sections.push({ kind: 'tips', heading: 'Next run', tips: ['Drink before you set off, and keep water in reach.', 'Ask a friendly local for a couch at night: one night refills every need.'] });
   } else {
     const close = [...spots, ...escapes].filter((e) => e.near !== undefined).sort((a, b) => a.near! - b.near!)[0];
     sections.push(spots.length <= 1
       ? { kind: 'scene', icon: '😎', title: 'Clean getaway', text: !spots.length ? 'Not a single hunter ever got onto you.' : close ? `Seen once: ${clock(close.t)} in ${where(close)}, ${steps(close.near!)} away. Never again.` : 'Seen once. Never again.' }
       : { kind: 'scene', icon: '😰', title: 'Close shave', text: close ? `${clock(close.t)} in ${where(close)}: a hunter got within ${steps(close.near!)} of you.` : `Spotted ${spots.length} times and still out.` });
     const best = [...spots].sort((a, b) => (a.near ?? 99) - (b.near ?? 99))[0];
-    if (best?.lead) sections.push({ kind: 'facts', rows: [{ icon: '🎯', title: `They found you through ${best.lead}`, sub: leadAdvice(best.lead) }] });
+    if (best?.lead) sections.push({ kind: 'facts', heading: 'Their best move', rows: [{ icon: '🎯', title: `They found you through ${best.lead}`, sub: leadAdvice(best.lead) }] });
   }
   // A habit worth knowing about: the same thing behind most spottings.
   const habits = tally(spots.map((e) => e.doing ?? '').filter((d) => d && !['walking', 'standing around'].includes(d)));
-  if (habits[0] && habits[0][1] >= 3) sections.push({ kind: 'facts', rows: [{ icon: '🔁', title: `${habits[0][1]} of your ${spots.length} spottings came while ${habits[0][0]}` }] });
+  if (habits[0] && habits[0][1] >= 3) sections.push({ kind: 'facts', heading: 'Your habit', rows: [{ icon: '🔁', title: `${habits[0][1]} of your ${spots.length} spottings came while ${habits[0][0]}` }] });
 
   const days = [...new Set(log.map((e) => dayOf(e.t)))].map((d) => {
     const es = log.filter((e) => dayOf(e.t) === d && e.kind !== 'ping');

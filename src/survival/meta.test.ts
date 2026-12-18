@@ -20,7 +20,7 @@ describe('end screens show, not tell', () => {
     expect(nextStep([{ kind: 'slot' }], 0)).toBe('run');
     expect(nextStep([], 0)).toBe('run');
   });
-  it('gives every debrief number an icon instead of a word, and counts the mistakes behind a fair catch', () => {
+  it('gives every debrief number an icon and a word, and counts the mistakes behind a fair catch', () => {
     const s = newSim(1, planRun(newMeta(), 1));
     s.result = { kind: 'collapsed', text: '' };
     const d = debriefData(s);
@@ -28,7 +28,8 @@ describe('end screens show, not tell', () => {
     const scene = d.sections.find((x) => x.kind === 'scene');
     expect(scene && scene.kind === 'scene' ? scene.verdict : null).toMatchObject({ tone: 'fair', mistakes: 1 });
     s.result = { kind: 'win', text: '' };
-    expect(debriefData(s).sections.every((x) => !('heading' in x) || x.heading === undefined)).toBe(true);
+    // decision 153: the section headings are back, every list of facts or tips says what it is
+    expect(debriefData(s).sections.filter((x) => x.kind !== 'scene').every((x) => 'heading' in x && !!x.heading)).toBe(true);
   });
 });
 

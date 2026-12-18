@@ -11,16 +11,16 @@ import { blink, fadeIn, rise } from './anim';
 import * as sfx from '../../../src/survival/audio';
 import type { Controls } from '../game/game';
 
-// No words beside what you can already see (decision 141): each control scheme is its picture (one finger, or two sticks),
-// each button or key sits beside the icon of what it does, and the switches are their icons. Names stay for screen readers.
-const CONTROLS: { k: Controls; icons: string[]; name: string }[] = [
-  { k: 'tap', icons: ['tap'], name: 'Tap to move' },
-  { k: 'thumbs', icons: ['stick', 'stick'], name: 'Thumb sticks' },
+// Each control scheme is its picture plus one line on how it plays, and each button or key sits beside the icon and the name
+// of what it does (decision 153 brings back the words decision 141 cut: the icons alone were guesses).
+const CONTROLS: { k: Controls; icons: string[]; name: string; text: string }[] = [
+  { k: 'tap', icons: ['tap'], name: 'Tap to move', text: '1 finger · tap to go, tap to use' },
+  { k: 'thumbs', icons: ['stick', 'stick'], name: 'Thumb sticks', text: '2 thumbs · left steers, right acts' },
 ];
 type Bind = [string, string[], string];
 const PAD_MAP: Bind[] = [
   ['L stick', ['walk'], 'Move'], ['Ⓐ', ['hand'], 'Act'], ['Ⓑ', ['chevL'], 'Back'], ['Ⓧ', ['joker'], 'Jokers'],
-  ['Ⓨ', ['map'], 'City map'], ['LB · RB', ['fast'], 'Slower, faster'], ['Start', ['pause'], 'Pause'], ['View', ['gear'], 'Settings'],
+  ['Ⓨ', ['map'], 'City map'], ['LB · RB', ['fast'], 'Speed'], ['Start', ['pause'], 'Pause'], ['View', ['gear'], 'Settings'],
 ];
 const KEY_MAP: Bind[] = [
   ['WASD · ←↑↓→', ['walk'], 'Move'], ['E', ['hand'], 'Act'], ['Esc', ['chevL'], 'Back'], ['J', ['joker'], 'Jokers'], ['M', ['map'], 'City map'], ['P', ['pause'], 'Pause'], ['Tab', ['gear'], 'Settings'],
@@ -57,6 +57,7 @@ export function SettingsSheet({ insets }: { insets: { top: number; bottom: numbe
                 <View style={{ flexDirection: 'row', gap: 14, height: 48, alignItems: 'center', justifyContent: 'center' }}>
                   {c.icons.map((e, i) => <Icon key={i} e={e} size={30} color={on ? T.cyan : T.ink2} />)}
                 </View>
+                <Text style={[type.body(11.5), { textAlign: 'center', paddingHorizontal: 6 }]}>{c.text}</Text>
                 <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: on ? T.cyan : T.lineHi, alignItems: 'center', justifyContent: 'center' }}>
                   {on ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: T.cyan }} /> : null}
                 </View>
@@ -106,6 +107,7 @@ const Keys = ({ map }: { map: Bind[] }) => (
       <View key={b} accessible accessibilityLabel={`${b}: ${what}`} style={{ width: '50%', flexDirection: 'row', gap: 8, alignItems: 'center', paddingRight: 6 }}>
         <View style={{ minWidth: 60, alignItems: 'flex-start' }}><Text style={font(10.5, '800', { color: T.ink, fontFamily: mono, paddingHorizontal: 5, paddingVertical: 2, borderRadius: r.xs, borderWidth: 1, borderColor: T.lineHi, backgroundColor: T.wellHi, overflow: 'hidden' })}>{b}</Text></View>
         <View style={{ flexDirection: 'row', gap: 4 }}>{icons.map((e, i) => <Icon key={i} e={e} size={17} color={T.ink} />)}</View>
+        <Text style={[type.body(11.5), { flexShrink: 1 }]} numberOfLines={1}>{what}</Text>
       </View>
     ))}
   </View>

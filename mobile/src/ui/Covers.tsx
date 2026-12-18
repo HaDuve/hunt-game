@@ -12,7 +12,7 @@ import { useGame, useGameObj } from './useGame';
 import { Press } from './focus';
 import { C, T, TOUCH, font, grad, r, sans, type } from './theme';
 import { Icon, IconG, IconText } from './Icon';
-import { Badge, Brackets, Btn, IconBtn, MicroGrid, Pips } from './kit';
+import { Badge, Brackets, Btn, IconBtn, MicroGrid, Pips, Section } from './kit';
 import { artIn, drift, lockOn, bin, binShort, blink, claim, dealIn, fadeIn, flicker, nemin, popChip, shake, slam, stamp, sweep, tin } from './anim';
 import Portrait from './Portrait';
 import type { Look } from '../../../src/survival/render';
@@ -37,9 +37,9 @@ export function Title({ insets }: { insets: { top: number; bottom: number } }) {
           <Animated.View style={[{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 }, tin(500)]}>
             {/* New Game+ cycle, then the leak (decision 151): copies of the evidence out, of the three that break the story */}
             {t.ng ? <View accessible accessibilityLabel={`New Game+ ${t.ng}`}><Badge tone="amber" icon="crown"><Text style={type.num(11.5, '800')}>{`+${t.ng}`}</Text></Badge></View> : null}
-            <Stat icon="news" label={`${t.leaks} of ${LEAKS} copies out, ${t.wins} escaped`}><Pips n={t.leaks} of={LEAKS} size={7} gap={3} color={T.mint} /></Stat>
+            <Stat icon="news" label={`${t.leaks} of ${LEAKS} copies out, ${t.wins} escaped`}><View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Pips n={t.leaks} of={LEAKS} size={7} gap={3} color={T.mint} /><Text style={font(11.5, '600', { color: T.ink2 })}>leaked</Text></View></Stat>
             <Stat icon="map" label={`${t.unl} of ${KINDS.length} districts`}><Pips n={t.unl} of={KINDS.length} size={6} gap={3} square color={T.ink2} /></Stat>
-            {t.nem ? <Stat nem icon="skull" label={`${t.nem} is hunting you`}><B>{t.nem}</B></Stat> : null}
+            {t.nem ? <Stat nem icon="skull" label={`${t.nem} is hunting you`}><B>{t.nem}</B> is hunting you</Stat> : null}
           </Animated.View>
         ) : null}
         {/* The one thing to do: the same solid amber plate as every other screen's ▶ (layout pass). */}
@@ -111,6 +111,8 @@ function GlitchLogo({ text, size, color, glow, spacing, delay }: { text: string;
 type NemRec = { name: string; app: Appearance; rank: number; traits: Trait[]; caught: number };
 /** The nemesis without sentences (decision 141): skull and rank pips (a promotion pops the new pip), the name, trait icons
  *  (the new one solid, with its effect, the one thing no picture says), a struck-through predecessor, or a mint check when beaten. */
+/** The nemesis's line, from their newest trait (decision 153 brings it back on the threat screen). */
+const QUOTE: Record<Trait, string> = { eagle: 'I never forget a face.', nightowl: 'Sleep tight. I won\'t.', bloodhound: 'Every ping is a breadcrumb.', sprinter: 'Run. It\'s more fun for me.' };
 export function NemesisCard({ n, old, headline, promoted, fresh, big, beaten, anim }: { n: NemRec; old?: string; headline?: string; promoted?: boolean; fresh?: Trait; big?: boolean; beaten?: boolean; anim?: object }) {
   return (
     <Animated.View accessible accessibilityLabel={`Nemesis ${n.name}, ${RANKS[n.rank]}${beaten ? ', off the case' : ''}`} style={[{ flexDirection: 'row', gap: 12, padding: 12, borderRadius: r.md, borderWidth: 1, borderColor: beaten ? `${T.mint}66` : `${T.coral}55`, borderLeftWidth: 3, borderLeftColor: beaten ? T.mint : T.coral, overflow: 'hidden', boxShadow: '0 10px 30px rgba(0,0,0,.45)' }, grad('linear-gradient(135deg, rgba(255,84,104,.14), rgba(14,18,24,.96) 55%)'), beaten ? { filter: 'grayscale(0.85)' } : null, anim]}>
@@ -120,6 +122,7 @@ export function NemesisCard({ n, old, headline, promoted, fresh, big, beaten, an
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
           <Icon e="skull" size={14} color={T.coral} />
           <Pips n={n.rank + 1} of={RANKS.length} color={T.coral} size={8} pop={promoted} />
+          <Text style={type.tele(10, T.coral)} numberOfLines={1}>{`Nemesis · ${RANKS[n.rank]}`}</Text>
         </View>
         <Text style={type.display(big ? 28 : 22)}>{n.name}</Text>
         {old ? <Text style={font(13, '700', { color: T.muted, textDecorationLine: 'line-through' })}>{old}</Text> : null}
@@ -144,7 +147,7 @@ function ContactTile({ c, away }: { c: { name: string; role: string; app: Appear
     <View style={[{ width: 80, alignItems: 'center', gap: 3, paddingTop: 7, paddingBottom: 8, paddingHorizontal: 4, borderRadius: r.md, borderWidth: 1, borderColor: `${T.mint}40`, backgroundColor: `${T.mint}0d` }, away ? { opacity: 0.45, filter: 'grayscale(1)' } : null]}>
       <Portrait look={c.role as never} app={c.app} w={56} h={66} />
       <Text style={type.label(12.5)} numberOfLines={1}>{c.name}</Text>
-      <View accessible accessibilityLabel={away ? 'Away this run' : k.name}><Icon e={k.icon} size={13} color={away ? T.muted : T.mint} /></View>
+      <View accessible accessibilityLabel={away ? 'Away this run' : k.name} style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>{away ? null : <Icon e={k.icon} size={11} color={T.mint} />}<Text style={font(10, '500', { color: T.muted, textAlign: 'center', lineHeight: 12 })} numberOfLines={1}>{away ? 'Away this run' : k.name}</Text></View>
     </View>
   );
 }
@@ -236,9 +239,10 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
   );
   return (
     <CoverScroll kind="brief" insets={insets} footer={next} head={<Animated.View style={bin(0)}><StepBar step={1} left={<IconBtn icon="chevL" label="Title" onPress={() => g.toTitle()} size={40} />} /></Animated.View>} backdrop={<FigureArt look="hacker" hood={b.hood} tone={b.hood} />}>
+      <Animated.Text style={[type.tele(11, T.muted), { letterSpacing: 2.2, marginBottom: -6 }, bin(0)]}>TONIGHT YOU RUN AS</Animated.Text>
       <Animated.View style={[{ flexDirection: 'row', alignItems: 'center', gap: 12 }, bin(0)]}>
         <Animated.Text key={b.alias} style={[type.display(36), { flexShrink: 1, textShadowColor: `${b.hood}aa`, textShadowRadius: 18, textShadowOffset: { width: 0, height: 0 } }, fadeIn(220)]} numberOfLines={1} adjustsFontSizeToFit>{b.alias}</Animated.Text>
-        <IconBtn icon="mask" label="New alias" onPress={() => g.rerollAlias()} size={40} />
+        <Btn tier="ghost" size="sm" icon="mask" accessibilityLabel="New alias" onPress={() => g.rerollAlias()} hitSlop={10}>New alias</Btn>
       </Animated.View>
       <Animated.View style={bin(60)}>
         <View style={{ flexDirection: 'row', gap: 12 }} accessibilityRole="radiogroup">
@@ -254,8 +258,10 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
       {b.perks.length ? (
         <Animated.View style={bin(120)}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6, marginBottom: 10 }}>
+            <Text style={type.tele(10, T.muted)}>PERKS</Text>
             <Pips n={b.equipped} of={b.slots} size={9} gap={5} />
             <View style={{ flex: 1, height: 1, backgroundColor: T.lineHi }} />
+            <Text style={type.meta(11.5)}>{`${b.equipped}/${b.slots} equipped${b.locked.length ? ` · ${b.locked.length} locked` : ''}`}</Text>
           </View>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {b.perks.map(({ k, on }, i) => (
@@ -265,6 +271,7 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
                     on ? { backgroundColor: `${T.cyan}12`, borderColor: `${T.cyan}aa`, boxShadow: `inset 0 1px 0 rgba(255,255,255,.06), 0 6px 18px rgba(0,0,0,.35)` } : { backgroundColor: (ps as { hovered?: boolean }).hovered ? T.wellHi : T.well, borderColor: T.line },
                     { transform: [{ translateY: ps.pressed ? 1.5 : (ps as { hovered?: boolean }).hovered ? -1 : 0 }] }]}>
                   <Icon e={PERKS[k].icon} size={28} color={on ? T.cyan : T.muted} />
+                  <Text style={font(11.5, '700', { textAlign: 'center', color: on ? T.ink : T.ink2, marginTop: 6 })} numberOfLines={1}>{PERKS[k].name}</Text>
                   {on ? <View style={{ position: 'absolute', top: 6, right: 6, width: 18, height: 18, borderRadius: 9, backgroundColor: T.cyan, alignItems: 'center', justifyContent: 'center' }}><Icon e="check" size={12} color="#05070a" weight={3} /></View> : null}
                 </Press>
               </Animated.View>
@@ -285,6 +292,7 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
       ) : null}
       {b.anyContacts ? (
         <Animated.View style={bin(380)}>
+          <View style={{ marginBottom: 8 }}><Section>Contacts</Section></View>
           <ScrollView horizontal contentContainerStyle={{ gap: 8 }}>{b.contacts.map((c, i) => <ContactTile key={i} c={c} />)}{b.away.map((c, i) => <ContactTile key={`a${i}`} c={c} away />)}</ScrollView>
         </Animated.View>
       ) : null}
@@ -299,7 +307,7 @@ export function Lineup({ insets }: { insets: { top: number; bottom: number } }) 
   const b = useGame((x) => {
     const st = CITY[x.setup.start], n = x.setup.nemesis;
     const hr = Math.floor(x.s.t / 60) % 24, time = clock(x.s.t).split(' · ')[1], night = hr >= 20 || hr < 6;
-    return { alias: x.meta.you.alias || 'you', start: st.name, time, night, back: x.hasLoadout(), traits: n ? n.traits : [] };
+    return { alias: x.meta.you.alias || 'you', start: st.name, time, night, back: x.hasLoadout(), traits: n ? n.traits : [], quote: n ? QUOTE[n.traits[n.traits.length - 1]] : null };
   });
   const { width } = useWindowDimensions();
   if (!l) return null;
@@ -318,6 +326,7 @@ export function Lineup({ insets }: { insets: { top: number; bottom: number } }) 
           })()}
         </Animated.View>
         <BriefMap anim fit />
+        <Animated.Text style={[type.tele(11, T.coral), { letterSpacing: 2.2, textAlign: 'center' }, tin(500)]}>{`${l.total} hunters · ${CITY.length} districts · target: ${b.alias}`}</Animated.Text>
         <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'center' }}>
           {l.cast.map((h, i) => (
             <Animated.View key={i} style={[{ width: pw, alignItems: 'center', gap: 2, opacity: 0 }, slam(700 + i * 380)]}>
@@ -334,6 +343,7 @@ export function Lineup({ insets }: { insets: { top: number; bottom: number } }) 
             </Animated.View>
           ) : null}
         </View>
+        {b.quote ? <Animated.Text style={[font(12.5, '600', { color: '#ffc2c9', fontStyle: 'italic', textAlign: 'center', opacity: 0 }), dealIn(nemAt)]}>“{b.quote}”</Animated.Text> : null}
         <Animated.View style={[{ opacity: 0 }, dealIn(Math.min(nemAt, 1600))]}>
           <HoldButton onDone={() => g.skipLineup()} label="Hold to deploy" />
         </Animated.View>
@@ -371,6 +381,7 @@ export function Result({ insets }: { insets: { top: number; bottom: number } }) 
             </View>
           ) : (
             <>
+              {s.heading ? <Section>{s.heading}</Section> : null}
               {s.kind === 'facts' ? s.rows.map((row, k) => (
                 <View key={k} style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start', backgroundColor: T.well, borderWidth: 1, borderColor: T.edge, borderRadius: r.sm, paddingVertical: 9, paddingHorizontal: 11 }}>
                   <Icon e={row.icon} size={17} color={T.ink2} />
@@ -392,7 +403,7 @@ export function Result({ insets }: { insets: { top: number; bottom: number } }) 
       {d.days.length ? (
         <Animated.View style={binShort(delay())}>
           <Press accessibilityRole="button" accessibilityLabel="Full case file" accessibilityState={{ expanded: !!open.all }} onPress={() => setOpen((o) => ({ ...o, all: !o.all }))} style={{ paddingVertical: 4, minHeight: TOUCH, justifyContent: 'center' }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}><Icon e={open.all ? 'chevD' : 'chevR'} size={13} color={T.muted} /><Icon e="folder" size={17} color={T.ink2} /><Pips n={d.days.length} of={d.days.length} size={5} gap={3} color={T.ink2} /></View>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}><Icon e={open.all ? 'chevD' : 'chevR'} size={13} color={T.muted} /><Icon e="folder" size={17} color={T.ink2} /><Text style={font(12.5, '700', { color: T.ink2 })}>Full case file</Text><Pips n={d.days.length} of={d.days.length} size={5} gap={3} color={T.ink2} /></View>
           </Press>
           {open.all ? d.days.map((day) => (
             <View key={day.day} style={{ backgroundColor: T.well, borderWidth: 1, borderColor: T.edge, borderRadius: r.sm, paddingVertical: 6, paddingHorizontal: 10, marginTop: 6 }}>
@@ -488,7 +499,8 @@ export function CountStat({ value, label, icon, i, up }: { value: string; label:
       {/* icon first, like a column header, then the number: the eye reads "what" before "how many" */}
       <Icon e={icon} size={16} color={up ? T.amber : T.ink2} />
       <Text style={type.num(19, '800')}>{shown}</Text>
-      {up ? <Animated.Text style={[type.tele(9.5, T.amber), popChip]} numberOfLines={1}>{`▲${up}`}</Animated.Text> : null}
+      <Text style={type.tele(8.5, T.muted)} numberOfLines={1}>{label}</Text>
+      {up ? <Animated.Text style={[type.tele(9.5, T.amber), popChip]} numberOfLines={1}>{`▲${up} best`}</Animated.Text> : null}
     </View>
   );
 }
