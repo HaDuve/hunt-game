@@ -11,7 +11,7 @@ import { SURVIVE_DAYS } from '../../../src/survival/sim';
 import * as sfx from '../../../src/survival/audio';
 import { T, font, grad, mono, r, sans, type } from './theme';
 import { Icon, IconG } from './Icon';
-import { alarmShake, glitchCut, kb } from './anim';
+import { alarmShake, fadeIn, glitchCut, kb } from './anim';
 import { Press } from './focus';
 
 const HACKER = '#d42bb8';
@@ -158,8 +158,10 @@ function Art({ i, t }: { i: number; t: number }) {
   );
 }
 
-/** Plays the intro: the pictures tell it, no captions (decision 141). Tap or ▸ for the next panel, ⏭ to leave. Calls `done` once. */
-const HOLD = [3200, 3400, 3000, 3000, 4200]; // the last panel holds longer: it carries the goal in words (decision 147)
+/** Plays the intro: each picture with its one-line caption (decision 153 brings the captions back: the pictures alone did not tell the story).
+ *  Tap or ▸ for the next panel, ⏭ to leave. Calls `done` once. */
+const HOLD = [3800, 4400, 4400, 4200, 5600];
+const CAP = 96; // room under the art for the caption
 export function Intro({ done, insets }: { done: () => void; insets: { top: number; bottom: number } }) {
   const [i, setI] = useState(0);
   const [t, setT] = useState(0);
@@ -168,7 +170,7 @@ export function Intro({ done, insets }: { done: () => void; insets: { top: numbe
   const { width, height } = useWindowDimensions();
   // The art fills the stage (layout pass): as wide as the screen allows between the letterbox bars, and on portrait
   // phones a little wider than the screen, cropping only the panels' empty edges so each picture reads at a glance.
-  const stageH = height - (70 + insets.bottom) - height * 0.14 - 8;
+  const stageH = height - (70 + CAP + insets.bottom) - height * 0.14 - 8;
   const artW = Math.round(Math.min(stageH * 360 / 220, Math.max(width, Math.min(width * 1.32, 760))));
   const sl = SLIDES[i];
   const end = () => { if (fin.current) return; fin.current = true; timers.current.forEach(clearTimeout); done(); };
@@ -197,12 +199,15 @@ export function Intro({ done, insets }: { done: () => void; insets: { top: numbe
   const tap = () => show(i + 1);
   return (
     <Press noFocus accessibilityLabel="Next" onPress={tap} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: '#000', justifyContent: 'flex-end' }}>
-      <Animated.View key={`p${i}${alarm}`} style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 70 + insets.bottom, overflow: 'hidden', justifyContent: 'center', alignItems: 'center' }, grad('radial-gradient(90% 60% at 50% 45%, #18223a 0%, #000 75%)'), alarm ? [alarmShake, { boxShadow: 'inset 0 0 120px 30px rgba(255,30,40,.55)' }] : null]}>
+      <Animated.View key={`p${i}${alarm}`} style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 70 + CAP + insets.bottom, overflow: 'hidden', justifyContent: 'center', alignItems: 'center' }, grad('radial-gradient(90% 60% at 50% 45%, #18223a 0%, #000 75%)'), alarm ? [alarmShake, { boxShadow: 'inset 0 0 120px 30px rgba(255,30,40,.55)' }] : null]}>
         <Animated.View key={i} style={[kb, { width: artW, height: Math.round(artW * 220 / 360), alignSelf: 'center' }]}>
           <Animated.View style={[{ flex: 1 }, glitchCut]}>
             <Svg viewBox="0 0 360 220" width="100%" height="100%" preserveAspectRatio="xMidYMid meet"><Art i={i} t={t} /></Svg>
           </Animated.View>
         </Animated.View>
+      </Animated.View>
+      <Animated.View key={`c${i}`} pointerEvents="none" style={[{ position: 'absolute', left: 0, right: 0, bottom: 64 + insets.bottom, height: CAP, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 22, zIndex: 2 }, fadeIn(250)]}>
+        <Text style={font(17, '500', { color: '#fff', lineHeight: 24, textAlign: 'center', maxWidth: 480 })}>{sl.text}</Text>
       </Animated.View>
       <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height: height * 0.07, backgroundColor: '#000' }} />
       <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: height * 0.07, backgroundColor: '#000' }} />
