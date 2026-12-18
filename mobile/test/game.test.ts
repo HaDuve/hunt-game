@@ -587,10 +587,12 @@ describe('endings', () => {
       if (g.spoils!.cards.length) { g.claimCard(0); expect(g.spoils!.got).toHaveLength(1); }
       const seed = g.runSeed;
       g.nextRun();
-      expect(g.screen).toBe('brief');
+      expect(g.screen).toBe('title'); // back to the main menu after a run (decision 152)
       expect(g.started).toBe(false);
       expect(g.runSeed).not.toBe(seed);
       expect(g.s.t).toBe(g.setup.startAt); // a fresh run, at a random time of day after the first (decision 109)
+      g.enter();
+      expect(['brief', 'deploy', 'spoils']).toContain(g.screen);
     });
   }
 });

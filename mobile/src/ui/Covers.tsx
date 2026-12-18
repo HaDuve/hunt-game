@@ -493,8 +493,8 @@ export function CountStat({ value, label, icon, i, up }: { value: string; label:
   );
 }
 /** The end screens' button is its icon (decision 141): ▸ on to the pick, ▶ the next run. */
-const CTA_ICON = { pick: 'chevR', next: 'chevR', run: 'play', finale: 'news' } as const;
-const CTA_LABEL = { pick: 'To the unlocks', next: 'Continue', run: 'Start the next run', finale: 'The story breaks' } as const;
+const CTA_ICON = { pick: 'chevR', next: 'chevR', run: 'chevR', finale: 'news' } as const;
+const CTA_LABEL = { pick: 'To the unlocks', next: 'Continue', run: 'Back to the title', finale: 'The story breaks' } as const;
 /** An escape (decision 151): the copies of the evidence out so far, one hoodie-coloured slot each, the new one popping in,
  *  and the one sentence no picture carries: why three. */
 function LeakRow({ leak, crew }: { leak: number; crew: string[] }) {
@@ -546,16 +546,23 @@ export function Spoils({ insets }: { insets: { top: number; bottom: number } }) 
     <CoverScroll kind="spoils" insets={insets} footer={<Cta step="run" onPress={() => g.nextRun()} disabled={sp.hasOffer} />}>
       {sp.slot ? <Animated.View accessible accessibilityLabel="A third perk slot" style={[dealIn(0), { flexDirection: 'row', gap: 12, alignItems: 'center', padding: 12, borderRadius: r.sm, borderWidth: 1, borderColor: `${T.mint}55`, backgroundColor: `${T.mint}12` }]}><Icon e="plus" size={20} color={T.mint} /><Animated.View style={popChip}><Pips n={sp.slots} of={sp.slots} color={T.mint} size={12} gap={6} pop /></Animated.View></Animated.View> : null}
       {nem ? <NemesisCard n={nem.rec} old={nem.kind === 'replaced' ? nem.old?.name : undefined} headline={head} promoted={nem.kind === 'promoted'} fresh={nem.learned} big beaten={nem.kind === 'beaten'} anim={fadeIn(250)} /> : null}
-      {sp.contacts.length ? <View><ScrollView horizontal contentContainerStyle={{ gap: 8 }}>{sp.contacts.map((c, i) => <ContactTile key={i} c={c} />)}</ScrollView></View> : null}
       {sp.cards.length ? (
         <View style={{ gap: 8 }}>
-          {pick ? <Animated.Text accessibilityRole="header" style={[type.title(19), fadeIn(250)]}>{pick}</Animated.Text> : null}
-          {sp.cards.map(({ c, info, got, gone }, i) => { return (
+          {pick ? (
+            <Animated.View style={[{ flexDirection: 'row', alignItems: 'center', gap: 10 }, fadeIn(250)]}>
+              {/* Owner request (decision 152): make it plain that this is your turn to take a bonus. */}
+              <View accessible accessibilityLabel="Bonus" style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 3, paddingLeft: 6, paddingRight: 8, borderRadius: 99, backgroundColor: T.mint }}>
+                <Icon e="plus" size={12} color={T.mintInk} weight={3} /><Text style={font(11, '800', { color: T.mintInk, letterSpacing: 1 })}>BONUS</Text>
+              </View>
+              <Text accessibilityRole="header" style={[type.title(19), { flexShrink: 1 }]}>{pick}</Text>
+            </Animated.View>
+          ) : null}
+          {sp.cards.map(({ c, info, got, gone }, i) => { const open = !got && !gone && sp.hasOffer; return (
             <Animated.View key={i} style={[dealIn(i * 80), got ? claim : null]}>
               <Press accessibilityRole="button" accessibilityState={{ disabled: got || gone, selected: got }} disabled={got || gone} onPress={() => g.claimCard(i)}
-                style={(ps) => [{ flexDirection: 'row', gap: 12, paddingVertical: 13, paddingHorizontal: 12, borderRadius: r.sm, borderWidth: 1, borderColor: got ? T.amber : (ps as { hovered?: boolean }).hovered ? `${T.cyan}77` : T.lineHi, boxShadow: got ? `0 0 0 3px ${T.amber}26, 0 10px 30px rgba(0,0,0,.45)` : '0 8px 22px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.06)' },
+                style={(ps) => [{ flexDirection: 'row', gap: 12, paddingVertical: 13, paddingHorizontal: 12, borderRadius: r.sm, borderWidth: open ? 1.5 : 1, borderColor: got ? T.amber : open ? ((ps as { hovered?: boolean }).hovered ? T.mint : `${T.mint}aa`) : (ps as { hovered?: boolean }).hovered ? `${T.cyan}77` : T.lineHi, boxShadow: got ? `0 0 0 3px ${T.amber}26, 0 10px 30px rgba(0,0,0,.45)` : open ? `0 0 0 3px ${T.mint}1f, 0 8px 22px rgba(0,0,0,.4)` : '0 8px 22px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.06)' },
                   got ? { backgroundColor: `${T.amber}14` } : grad('linear-gradient(135deg, rgba(28,35,46,.96), rgba(14,18,24,.96))'), gone ? { opacity: 0.3, filter: 'grayscale(1)' } : null, { transform: [{ translateY: ps.pressed ? 1.5 : (ps as { hovered?: boolean }).hovered && !got && !gone ? -1.5 : 0 }] }] as never}>
-                <View style={{ width: 48, height: 48, borderRadius: r.md, alignSelf: 'center', alignItems: 'center', justifyContent: 'center', backgroundColor: got ? `${T.amber}22` : `${T.cyan}12`, borderWidth: 1, borderColor: got ? `${T.amber}77` : `${T.cyan}44` }}><Icon e={info.icon} size={26} color={got ? T.amber : T.cyan} /></View>
+                <View style={{ width: 48, height: 48, borderRadius: r.md, alignSelf: 'center', alignItems: 'center', justifyContent: 'center', backgroundColor: got ? `${T.amber}22` : open ? `${T.mint}14` : `${T.cyan}12`, borderWidth: 1, borderColor: got ? `${T.amber}77` : open ? `${T.mint}55` : `${T.cyan}44` }}><Icon e={info.icon} size={26} color={got ? T.amber : open ? T.mint : T.cyan} /></View>
                 <View style={{ flex: 1, gap: 2 }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingRight: 30 }}>
                     <Text style={[type.title(15.5), { flexShrink: 1 }]}>{info.name}</Text>
@@ -564,6 +571,7 @@ export function Spoils({ insets }: { insets: { top: number; bottom: number } }) 
                   <IconText style={type.body(12)}>{info.text}</IconText>
                 </View>
                 {got ? <View accessible accessibilityLabel="Unlocked" style={{ position: 'absolute', right: 10, top: 10 }}><Badge tone="amber" solid icon="check" /></View> : null}
+                {open ? <View accessible accessibilityLabel="Take this bonus" style={{ position: 'absolute', right: 10, top: 10, width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: T.mint }}><Icon e="plus" size={14} color={T.mintInk} weight={3} /></View> : null}
               </Press>
             </Animated.View>
           ); })}
@@ -574,6 +582,13 @@ export function Spoils({ insets }: { insets: { top: number; bottom: number } }) 
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Icon e="star" size={15} color={T.amber} /><Pips n={Object.keys(PERKS).length} of={Object.keys(PERKS).length} color={T.amber} size={7} gap={3} square /></View>
         </View>
       )}
+      {/* The people who'll have your back next time: below the pick, so the bonus is what you choose first (decision 152). */}
+      {sp.contacts.length ? (
+        <View style={{ gap: 8 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Icon e="smile" size={14} color={T.mint} /><Text style={type.tele(11, T.mint)}>FUTURE ALLIES</Text></View>
+          <ScrollView horizontal contentContainerStyle={{ gap: 8 }}>{sp.contacts.map((c, i) => <ContactTile key={i} c={c} />)}</ScrollView>
+        </View>
+      ) : null}
     </CoverScroll>
   );
 }

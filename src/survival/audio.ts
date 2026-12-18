@@ -284,6 +284,15 @@ const FX: Record<string, Fx> = {
   gate: (o) => { hiss(o, o.t, 'bandpass', 300, 1, 0.2, 0.4, 0.6, 1400); },
   subway: (o) => { tone(o, o.t, 659, 'sine', 0.07, 0.01, 0.25); tone(o, o.t + 0.25, 523, 'sine', 0.07, 0.01, 0.35); tone(o, o.t + 0.5, 48, 'sawtooth', 0.12, 0.4, 1.6); hiss(o, o.t + 0.5, 'lowpass', 300, 1, 0.25, 0.4, 1.6, 900); for (let i = 0; i < 4; i++) tone(o, o.t + 0.9 + i * 0.32, 70, 'square', 0.06, 0.002, 0.06); },
   lift: (o) => { tone(o, o.t, 140, 'square', 0.08, 0.002, 0.1); tone(o, o.t + 0.3, 50, 'sawtooth', 0.1, 0.3, 1.2, 85); hiss(o, o.t + 0.3, 'lowpass', 500, 1, 0.12, 0.3, 1.2); },
+  // Pigeons (decision 152): a soft, throaty three-part coo, and wings clapping as a flock takes off.
+  coo: (o) => {
+    const k = rnd(0.9, 1.12);
+    tone(o, o.t, 300 * k, 'sine', 0.045, 0.04, 0.12, 345 * k);
+    tone(o, o.t + 0.18, 365 * k, 'sine', 0.055, 0.06, 0.34, 285 * k);
+    for (let i = 0; i < 4; i++) tone(o, o.t + 0.2 + i * 0.07, 182 * k, 'triangle', 0.012, 0.02, 0.05);
+    tone(o, o.t + 0.62, 295 * k, 'sine', 0.03, 0.04, 0.2, 262 * k);
+  },
+  flutter: (o) => { for (let i = 0; i < 10; i++) hiss(o, o.t + i * 0.055 + rnd(0, 0.02), 'bandpass', rnd(1100, 2400), 1.4, 0.09 * (1 - i / 14), 0.003, 0.04); },
   van: (o) => { tone(o, o.t, 95, 'square', 0.16, 0.002, 0.2, 60); hiss(o, o.t, 'lowpass', 800, 1, 0.3, 0.002, 0.2); tone(o, o.t + 0.4, 45, 'sawtooth', 0.12, 0.4, 1.4, 70); },
 };
 function chimeAt(o: Out) { [784, 988, 1175, 1568].forEach((f, i) => tone(o, o.t + i * 0.07, f, 'triangle', 0.13, 0.004, 0.7)); }
