@@ -3,6 +3,7 @@
 import { Appearance, HOODS, PerkKey, RunSetup, Trait, hunterName, personName, randomLook, rngOf } from './meta';
 import { NIGHT, inBeam, lightAt, lightRange, nightK, sweepWant, torchOn } from './night';
 import { STARTER, buildCity } from './city';
+import { PIGEONS, fedFlock, scareFlock } from './pigeons';
 import { CITY, District, EDGE, Side, gateArrival, gateAt, gateDepth, gateStreet } from './city';
 import { Cell, DIRS8, Grid, INDOOR, Pos, SCALE, SOLID, VIEW, cellOf, centre, dist, doorFacing, eq, roomDoorCell, stepLength } from './world';
 
@@ -356,6 +357,8 @@ export type SimState = {
   cooldown: { tip: number; leftovers: number; soup: number };
   /** Per-place cooldowns (LIMIT.cool): key = verb@district:x,y → usable again at. */
   used: Record<string, number>;
+  /** Pigeon flocks by `flockKey` (pigeons.ts, decision 152): when you last fed them, when a hunter last put them up. */
+  flocks?: Record<string, { fed?: number; scared?: number }>;
   /** The conversation you're in: that person stands still until you walk off, go quiet, or wear out their patience. */
   talk: null | { npc: number; patience: number; last: number };
   /** Next ping time, whether you've been warned, the last ping's circle and a decoy for the next one. */
@@ -1594,6 +1597,7 @@ function startIdle(s: SimState, a: Extract<Action, { kind: 'spot' }>) {
     }
   }
   r.idle = { verb: a.verb, spot: a.spot, at: { ...a.at }, since: s.t };
+  if (a.verb === 'pigeons') fedFlock(s, a.at);
   toast(s, {
     sit: { cafe: '☕ You take a table. Just another customer.', cafeIn: '☕ You sit at the counter with the regulars.', bench: '🪑 You sit down on the bench and watch the street.', fountain: '🪑 You sit on the fountain rim.', library: '📖 You find a quiet chair and a book.', laundry: '🪑 You wait by the machines like everyone else.' }[a.spot as string] ?? '🪑 You sit down for a while.',
     relax: '🌳 You stretch out on the grass like everyone else.',
@@ -1641,8 +1645,15 @@ function runChill(s: SimState, i: NonNullable<Runner['idle']>) {
     // Anyone striding toward you puts the flock up: a warning before they are on you.
     const seen = (i.scattered ??= []);
     const h = huntersHere(s).find((x) => !seen.includes(x.id) && dist(x.pos, r.pos) <= CHILL.pigeons && x.path.length > 0);
-    if (h) { seen.push(h.id); toast(s, '🕊️ The pigeons burst into the air: someone is coming!', h.pos, { kind: 'hunter', id: h.id }); }
+    if (h) { seen.push(h.id); scareFlock(s, i.at); toast(s, '🕊️ The pigeons burst into the air: someone is coming!', h.pos, { kind: 'hunter', id: h.id }); }
     for (const id of [...seen]) { const x = s.hunters[id]; if (!x || x.district !== s.d || dist(x.pos, r.pos) > CHILL.pigeons * 1.5) seen.splice(seen.indexOf(id), 1); }
+    // A handful of crumbs runs out (owner: feeding never ended): you get up, and the fed flock stays on the ground a few hours.
+    if (s.t - i.since >= PIGEONS.feed) {
+      fedFlock(s, i.at);
+      r.idle = null;
+      toast(s, '🕊️ The crumbs are gone. The pigeons stay to peck.');
+      return;
+    }
   }
   if (i.verb === 'wash' && !i.done && s.t - i.since >= CHILL.wash) {
     i.done = true;

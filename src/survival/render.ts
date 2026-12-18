@@ -7,6 +7,7 @@ import { fenceLinks as fenceRuns, gatePosts, gateRunsNS, hash, isHedge as hedgeA
 import { Appearance } from './meta';
 import { playing } from './pose';
 import { SHARD, roundRect, shade } from './paint';
+import { Bird, birds, flocksHere } from './pigeons';
 import { Anim, Look, RPS, animate, anims, faceTo, figure, partnerFor, partnerPose, runnerPose } from './figure';
 export { resetAnims, resetPoses } from './figure';
 export type { Anim, Look } from './figure';
@@ -893,6 +894,33 @@ function gpsGround(ctx: CanvasRenderingContext2D, v: View, s: SimState, now: num
  * ground, signal arcs rising from it and a holo tag of the shard floating above (playtest feedback:
  * the clues are hacker gear, not jigsaw pieces).
  */
+/** One pigeon: a shadow on the ground, a grey body, darker head and an iridescent neck; wings beat when it flies. */
+function pigeon(ctx: CanvasRenderingContext2D, v: View, b: Bird, now: number) {
+  const g = toScreen(v, b.x, b.y), k = v.tw / 64, lift = b.z * v.tw;
+  const x = g.x, y = g.y - lift, f = b.face;
+  // Shadow: smaller and fainter the higher it is.
+  ctx.fillStyle = `rgba(0,0,0,${Math.max(0.05, 0.22 - b.z * 0.12).toFixed(3)})`;
+  ctx.beginPath(); ctx.ellipse(g.x, g.y, 2.6 * k, 1.2 * k, 0, 0, 7); ctx.fill();
+  // Wings: two flicking strokes while flying.
+  if (b.flap) {
+    const w = Math.sin(now / 55 + b.x * 9) * 3.2 * k;
+    ctx.strokeStyle = '#9aa0a9'; ctx.lineWidth = 1.6 * k; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x - 3.6 * k, y - 1 * k - w); ctx.lineTo(x, y - 1.6 * k); ctx.lineTo(x + 3.6 * k, y - 1 * k - w); ctx.stroke();
+  }
+  // Body and tail.
+  ctx.fillStyle = '#8f949d';
+  ctx.beginPath(); ctx.ellipse(x, y - 1.6 * k, 2.6 * k, 1.6 * k, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = '#5d626b';
+  ctx.beginPath(); ctx.moveTo(x - f * 2 * k, y - 1.8 * k); ctx.lineTo(x - f * 4 * k, y - 1.2 * k); ctx.lineTo(x - f * 3.6 * k, y - 2.2 * k); ctx.closePath(); ctx.fill();
+  // Neck sheen and head; the head dips to peck.
+  const hx = x + f * 2.2 * k, hy = y - (3.2 - b.peck * 1.8) * k;
+  ctx.fillStyle = (Math.floor(now / 1600 + b.x * 3) & 1) ? '#5f9a7e' : '#8a6ca6';
+  ctx.beginPath(); ctx.ellipse(x + f * 1.6 * k, y - 2.4 * k, 1 * k, 0.9 * k, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = '#4f545c';
+  ctx.beginPath(); ctx.arc(hx, hy, 1.1 * k, 0, 7); ctx.fill();
+  ctx.fillStyle = '#d9a35a';
+  ctx.fillRect(hx + f * 0.9 * k - (f < 0 ? 0.9 * k : 0), hy - 0.2 * k, 0.9 * k, 0.5 * k);
+}
 function deadDrop(ctx: CanvasRenderingContext2D, p: { x: number; y: number }, scale: number, now: number, seed: number) {
   const s = scale, t = now + seed * 4000;
   const pulse = 0.5 + 0.5 * Math.sin(t / 420);
@@ -1473,6 +1501,12 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   for (const c of s.clues) if (c.d === s.d && seen(c.at) && inLid(c.at)) {
     const cc = tileToCell(c.at);
     sprites.push({ depth: cc.x + cc.y, draw: () => deadDrop(ctx, toScreen(v, cc.x, cc.y), scale, now, hash(c.at.x, c.at.y, 5)) });
+  }
+  // Pigeons (decision 152): perched, circling or pecking; small grey birds with a green-violet neck so they read as pigeons.
+  if (!lid && !s.travel) for (const f of flocksHere(s)) {
+    const fc = { x: (f.cell.x + 0.5) * SCALE, y: (f.cell.y + 0.5) * SCALE };
+    if (!inView(f.cell.x, f.cell.y) || !seen(fc)) continue;
+    for (const b of birds(s, f, now)) sprites.push({ depth: b.x + b.y + (b.z > 0.3 ? 1 : 0), draw: () => pigeon(ctx, v, b, now) });
   }
   if (exitShown && inLid(s.exit.at)) {
     const cc = tileToCell(s.exit.at);

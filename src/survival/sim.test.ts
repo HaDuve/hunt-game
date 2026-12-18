@@ -3,6 +3,7 @@ import { ALIASES, HOODS } from './meta';
 import { describe, expect, it } from 'vitest';
 import { DRAIN, scheduleTarget, serving, FREE_FOOD, crowdCover, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, fenceHop, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT, GATE_GO_DEPTH, GUESS, chaseGuess, huntersHere, radioCall, REACT_GAP, CLUES, rumoured, catchLine, JOKER_TIME, CHILL, IDLE, WANTED_DECAY, layingLow, RIVALS, rivalsLeft, colourRivals, SIDES, gpsGoal, GOAL_LEASH, cancel, inputLocked } from './sim';
 import { SCALE, VIEW, centre, dist } from './world';
+import { PIGEONS, flockKey, flockState, flocksHere, flocksOf } from './pigeons';
 import { CITY, GATE_CELL, GATES, OUTWARD, Side, gateDepth, gateStreet } from './city';
 const spots = (t: Parameters<typeof CITY[0]['grid']['spots']>[0]) => CITY[0].grid.spots(t);
 const lineOfSight = (a: { x: number; y: number }, b: { x: number; y: number }) => CITY[0].grid.lineOfSight(a, b);
@@ -1117,6 +1118,39 @@ describe('quiet moments (QA feedback: calm between the peaks)', () => {
     s.hunters = [{ ...hunter, pos: g.nearestWalkable({ x: s.runner.pos.x + CHILL.pigeons - 2, y: s.runner.pos.y }), path: [g.nearestWalkable(s.runner.pos)], blindUntil: 1e9, mode: 'investigate', target: { ...s.runner.pos }, giveUpAt: 1e9 }];
     tick(s, 0.25);
     expect(s.toasts.some((t) => t.text.includes('pigeons burst'))).toBe(true);
+  });
+  it('feeding the pigeons ends by itself, and the fed flock stays on the ground for hours (decision 152)', () => {
+    const s = newSim(53);
+    calm(s);
+    s.runner.look = 'local';
+    expect(sitAt(s, 'F', 'pigeons') ?? sitAt(s, 'P', 'pigeons')).not.toBeNull();
+    run(s, 2);
+    expect(s.runner.idle?.verb).toBe('pigeons');
+    const f = flocksHere(s).find((x) => x.key === flockKey(s.d, s.runner.idle!.at))!;
+    expect(f).toBeDefined();
+    expect(flockState(s, f)).toBe('ground');
+    run(s, PIGEONS.feed);
+    expect(s.runner.idle).toBeNull();
+    expect(s.toasts.some((t) => t.text.includes('crumbs are gone'))).toBe(true);
+    run(s, PIGEONS.stay - 30);
+    expect(flockState(s, f)).toBe('ground');
+    run(s, 60);
+    expect(flockState(s, f)).not.toBe('ground');
+  });
+  it('unfed flocks perch or fly about half and half by day, and roost at night (decision 152)', () => {
+    const s = newSim(55);
+    const fs = flocksOf(s.d);
+    expect(fs.length).toBeGreaterThan(0);
+    let perch = 0, n = 0;
+    for (let w = 0; w < 200; w++) for (const f of fs.slice(0, 5)) {
+      s.t = Math.floor(w / 20) * 1440 + 9 * 60 + (w % 20) * PIGEONS.window; // daytime windows, 09:00–19:00
+      if (flockState(s, f) === 'perch') perch++;
+      n++;
+    }
+    expect(perch / n).toBeGreaterThan(0.3);
+    expect(perch / n).toBeLessThan(0.7);
+    s.t = 23 * 60;
+    expect(fs.every((f) => flockState(s, f) === 'perch')).toBe(true);
   });
   it('a wash takes your outfit off the description', () => {
     const s = newSim(54);

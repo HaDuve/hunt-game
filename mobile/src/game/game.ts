@@ -13,6 +13,7 @@ import {
 } from '../../../src/survival/sim';
 import { Debrief, debriefData, mainCause, runTally } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
+import { nearFlock } from '../../../src/survival/pigeons';
 import { SPOT_TIP, TIPS, TipMemory, TIP_CALM_MS, URGENT, findTip, noteUsed, urgentTip } from './tips';
 export { TIPS, TIP_CALM_MS } from './tips';
 export type { Tip } from './tips';
@@ -48,7 +49,7 @@ const TOAST_FX: Record<string, string> = {
   '💧': 'drink', '🚰': 'tap_water', '🚻': 'tap_water', '🗑️': 'rummage', '🍲': 'slurp', '🥐': 'eat', '☕': 'eat', '🍔': 'eat', '🛏️': 'sleep', '💤': 'sleep',
   '🃏': 'joker', '🎭': 'joker', '🌑': 'joker', '💨': 'joker', '☎️': 'phone', '🧺': 'dryer', '🫣': 'hide', '🪞': 'mirror', '🤸': 'hop', '🤢': 'bad',
   '🛒': 'shop', '🏪': 'shop', '🛋️': 'love', '😍': 'love', '🚪': 'door', '🚕': 'lift', '🙂': 'gift', '🎁': 'gift', '😤': 'no', '🙅': 'no', '🔍': 'paper', '📚': 'paper',
-  '📰': 'paper', '📌': 'paper', '👕': 'cloth', '👋': 'wake', '⏳': 'locked', '🧩': 'pickup', '💾': 'pickup',
+  '🕊️ The pigeons burst': 'flutter', '🕊️': 'coo', '📰': 'paper', '📌': 'paper', '👕': 'cloth', '👋': 'wake', '⏳': 'locked', '🧩': 'pickup', '💾': 'pickup',
 };
 /** Zoom steps: each one 1.3× closer, then back out (decision 72). */
 export const ZOOMS = [1.4, 1.4 * 1.3, 1.4 * 1.3 * 1.3];
@@ -247,6 +248,7 @@ export class Game {
   private nextTipCheck = 0;
   private calmSince = -1e9;
   private last = 0;
+  private nextCooAt = 0; private flockSeen: { key: string; st: string } | null = null;
   private stepAcc = 0; private lastStepAt = 0; private lastPos: Pos | null = null; private lastCell = ''; private lastTravel: unknown = null;
   private deployTimer = 0;
 
@@ -1027,7 +1029,8 @@ export class Game {
     this.setup = planRun(this.meta, this.runSeed);
     this.loadRun(this.runSeed, this.setup);
     sfx.startDrone();
-    this.toBrief();
+    // Back to the title after every run (owner request, decision 152): ▶ there goes on to the briefing (or the ending, or a pick still open).
+    this.screen = 'title';
     this.emit();
   }
 
@@ -1113,6 +1116,21 @@ export class Game {
       sfx.step(['P', 'B', 'f'].includes(cell) ? 'grass' : ['i', 'c', 'l', 'y', 'z', 'd'].includes(cell) ? 'floor' : 'street');
     }
     if (this.stepAcc > 6) this.stepAcc = 3;
+    this.pigeonSound(now);
+  }
+  /** Pigeons you can hear (decision 152): soft coos near a flock on the ground or perched, wings when the nearest takes off or lands. */
+  private pigeonSound(now: number) {
+    const s = this.s, r = s.runner;
+    if (r.sleep || r.hiding) return;
+    const near = nearFlock(s, tileToCell(r.pos), 6);
+    if (!near) { this.flockSeen = null; return; }
+    const prev = this.flockSeen;
+    if (prev && prev.key === near.f.key && prev.st !== near.st && (prev.st === 'fly' || near.st === 'fly')) sfx.sfx('flutter', 0.1);
+    this.flockSeen = { key: near.f.key, st: near.st };
+    if (near.st === 'fly' || now < this.nextCooAt) return;
+    const feeding = r.idle?.verb === 'pigeons';
+    this.nextCooAt = now + (feeding ? 2200 + Math.random() * 2600 : 4500 + Math.random() * 6000);
+    sfx.sfx('coo', 0.12);
   }
   musicFor(): sfx.MusicState {
     const s = this.s, r = s.runner, here = huntersHere(s);
