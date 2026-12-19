@@ -102,12 +102,12 @@ export const SLIDES: Slide[] = [
  *  door when the street cams come back on. Lines are picked per run with `crewLines`. */
 export const CREW_LINES = {
   /** In the server room: the plan, in two lines. */
-  sticks: ['Four sticks. One is real.', 'Same sticks. Only one matters.', 'One real stick. Three fakes.'],
-  whose: ["Don't tell me whose.", 'Nobody knows whose. Nobody talks.', 'If they catch you, you know nothing.'],
+  sticks: ['Four sticks. One is real.', 'Same sticks. Only one matters.', 'One real stick. Three fakes.', 'Four copies. Three are blank.', 'Pick one. Any one.', 'Mixed them up. Even I lost track.', 'Shuffled. Nobody watched.', 'They all look the same. Good.'],
+  whose: ["Don't tell me whose.", 'Nobody knows whose. Nobody talks.', 'If they catch you, you know nothing.', 'Get caught? Act surprised.', "They can't squeeze what we don't know.", 'Make them chase all four.', 'Whoever has the real one: get it out.', 'Nobody plays hero. Just run.'],
   /** Your old crew back for New Game+ (decision 151). */
-  again: ['Like last time.', 'Back together. Briefly.', 'One more story to break.'],
+  again: ['Like last time.', 'Back together. Briefly.', 'One more story to break.', 'Same four. Bigger leak.', 'Missed this. Not really.', 'Told you they would rebuild it.'],
   /** On the street, before the countdown: why three, two, one. */
-  cams: ['Cams loop back in three…', 'Street cams back in three…', 'Loop ends in three…'],
+  cams: ['Cams loop back in three…', 'Street cams back in three…', 'Loop ends in three…', 'Blind spot closes in three…', "Drones up in three. Ready?", 'Feed comes back in three…', 'On my count. Three…'],
 };
 /** This run's lines, from its seed (no dice of the game's): [sticks, whose, cams]. */
 export function crewLines(seed: number, ng: boolean): [string, string, string] {

@@ -1390,7 +1390,7 @@ describe('the crew in the flesh (decision 154)', () => {
     for (let i = 0; i < 400 && x.caught === null; i++) run(s, 1);
     expect(x.caught).not.toBeNull();
     expect(x.body?.caughtAt).toBe(x.caught);
-    expect(s.toasts.some((t) => t.who?.kind === 'hunter' && /fake|real one/i.test(t.say ?? ''))).toBe(true);
+    expect(s.toasts.some((t) => t.who?.kind === 'hunter' && /fake|real one|decoy|blank/i.test(t.say ?? ''))).toBe(true);
     expect(s.log.some((e) => e.kind === 'rival')).toBe(true);
     run(s, BODY.held + 1);
     expect(x.body ?? null).toBeNull();

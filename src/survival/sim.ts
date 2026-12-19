@@ -178,6 +178,24 @@ export const RIVALS = { count: 3, split: 15, every: 240, hunters: 1, search: 30,
  *  apart (tiles) the crew stands outside the door; `say`: min between their parting lines. A hacker pinged in a district next to yours runs your way with chance `flee`;
  *  a fleeing hacker picks the road out whose route passes closest to you (`past` per tile of miss), so you get to see it.
  *  After `lull` min with nobody on your streets, a patrol next door spots one of them and they run your way. */
+/** What the other hackers and the hunters after them say on your streets (decision 154). Picks never roll the game's dice. */
+export const CHATTER = {
+  /** On GO, one each as the crew pulls apart. */
+  part: ['Split!', "Don't look back.", 'See you outside.', 'Make them chase me.', 'Go, go!', 'Stay off the main roads.', 'Ditch the hoodie, first chance.', 'Last one caught buys noodles.', "Don't call me. Ever.", 'If mine is the real one… run.', 'Phones off. Now.', 'See you on the other side.'],
+  partCrew: ['Like old times. Go!', 'Same plan. Split!', 'See you outside.', 'Same corners as last time?', 'They never learn. Go!', 'Try not to get caught this time.'],
+  /** A hacker the ping just lit up, bolting with hunters after them. */
+  pinged: ['This way, suits!', 'Catch me if you can!', 'Not today!', 'Keep up!', 'They pinged me!', 'Scanner found me. Gotta go!', "Can't catch what you can't keep up with!", 'Wrong stick, boys!'],
+  /** Flushed out of the next district by a patrol, running through yours. */
+  flushed: ['Coming through!', 'Out of my way!', 'They found my hideout!', 'Two of them on me!', 'Run, run, run!', 'Not this one, not today!'],
+  crew: ['Still got it!', 'Just like last time!', 'Keep up, suits!', 'Faster than last year!', 'You again? Bye!'],
+  /** The moment a patrol sees one go past. */
+  seen: ['Oh no.', 'Busted. Bye!', "Didn't see me!", 'Nope!', 'Gotta fly!', 'Not again!'],
+  /** Hunters' radio. */
+  radioChase: ['📻 Hoodie on the run!', '📻 Runner! On foot!', '📻 Got a hacker, pursuing!', '📻 Wrong face, still a hacker. After them!', '📻 One of the four, heading for the gate!', '📻 Pursuing. Somebody cut them off!'],
+  radioCaught: ["📻 Got one. Stick's a fake.", '📻 One down. Fake stick.', '📻 Not the real one. Keep looking.', '📻 Another decoy. Who has the real one?', '📻 Bagged one. Stick is blank.', '📻 Fake. The real one is still out there.'],
+};
+/** A line from a pool by hash of the run, the clock and who: varied, and no dice spent. */
+const vary = (s: SimState, k: number, xs: string[]) => xs[Math.abs(Math.imul((s.rng0 ^ Math.floor(s.t)) + k * 7919, 0x9e3779b1) >>> 7) % xs.length];
 export const BODY = { run: 1.35, doomed: 0.9, walk: 0.9, notice: 22, held: 15, grace: 90, spread: 5, flee: 0.3, past: 0.8, lull: 600, say: 5 };
 /** Never one of the player's ALIASES (meta.ts), so nobody shares your handle. */
 export const RIVAL_HANDLES = ['Glitch', 'Byte', 'Vex', 'Rook', 'Wisp', 'Lumen', 'Quill', 'Dyno'];
@@ -775,7 +793,7 @@ function catchRival(s: SimState, x: Rival, by?: Hunter) {
   const left = rivalsLeft(s).length, where = CITY[x.d];
   const rest = left ? `${left} other hacker${left === 1 ? '' : 's'} still out there.` : 'You are the last hacker they are hunting.';
   note(s, 'rival', `${x.name} was caught in ${where.name}`, { d: x.d });
-  toast(s, `🚨 ${x.name} was caught in ${where.icon} ${where.name}. ${rest}`, by?.pos, by ? { kind: 'hunter', id: by.id } : undefined, by ? rline(s, ['📻 Got one. Stick\'s a fake.', '📻 One down. Fake stick.', '📻 Not the real one. Keep looking.']) : undefined);
+  toast(s, `🚨 ${x.name} was caught in ${where.icon} ${where.name}. ${rest}`, by?.pos, by ? { kind: 'hunter', id: by.id } : undefined, by ? rline(s, CHATTER.radioCaught) : undefined);
   if (x.body && x.d === s.d && by) {
     x.body.caughtAt = s.t; x.body.path = []; x.body.chaser = by.id;
     by.prey = undefined; by.mode = 'investigate'; by.target = { ...by.pos }; by.path = []; by.giveUpAt = s.t + BODY.held; by.repathAt = s.t + BODY.held; by.lead = "another hacker's ping";
@@ -797,7 +815,7 @@ function runBodies(s: SimState, dt: number) {
       b.hold = false; b.path = g.path(b.pos, b.exit); b.sayAt = s.t + x.id * BODY.say;
     }
     if (b.sayAt !== undefined && s.t >= b.sayAt) {
-      const ls = x.crew ? ['Like old times. Go!', 'Same plan. Split!', 'See you outside.'] : ['Split!', 'Don\'t look back.', 'See you outside.', 'Make them chase me.', 'Go, go!'];
+      const ls = x.crew ? CHATTER.partCrew : CHATTER.part;
       toast(s, '', b.pos, { kind: 'rival', id: x.id }, ls[(s.rng0 + x.id) % ls.length]);
       b.sayAt = undefined;
     }
@@ -809,7 +827,8 @@ function runBodies(s: SimState, dt: number) {
       if (h) {
         b.chaser = h.id;
         h.prey = x.id; h.mode = 'investigate'; h.target = { ...b.pos }; h.repathAt = 0; h.giveUpAt = s.t + RIVALS.search; h.lead = 'a hacker on the run';
-        toast(s, '', h.pos, { kind: 'hunter', id: h.id }, rline(s, ['📻 Hoodie on the run!', '📻 Runner! On foot!', '📻 Got a hacker, pursuing!']));
+        toast(s, '', h.pos, { kind: 'hunter', id: h.id }, rline(s, CHATTER.radioChase));
+        toast(s, '', b.pos, { kind: 'rival', id: x.id }, vary(s, x.id, CHATTER.seen));
       }
     }
     const ch = b.chaser !== null ? hs.find((h) => h.id === b.chaser && h.prey === x.id) : undefined;
@@ -897,7 +916,7 @@ function hunted(s: SimState, x: Rival, from: Pos, lead: string) {
   const b = x.body && x.body.caughtAt === undefined && !x.body.hold ? x.body : bolt(s, x, from, hs[0]?.pos ?? null, 'pinged');
   if (b && x.doomAt !== null) { b.doomed = true; b.speed = BODY.doomed; }
   for (const h of hs) { h.mode = 'investigate'; h.target = b ? { ...b.pos } : grid(s).nearestWalkable({ x: from.x + (rrand(s) - 0.5) * PING.radius, y: from.y + (rrand(s) - 0.5) * PING.radius }); h.repathAt = 0; h.giveUpAt = s.t + RIVALS.search; h.lead = lead; if (b) { h.prey = x.id; b.chaser = h.id; } }
-  if (b) toast(s, '', b.pos, { kind: 'rival', id: x.id }, rline(s, x.crew ? ['Still got it!', 'Just like last time!', 'Keep up, suits!'] : ['This way, suits!', 'Catch me if you can!', 'Not today!', 'Keep up!']));
+  if (b) toast(s, '', b.pos, { kind: 'rival', id: x.id }, rline(s, x.crew ? CHATTER.crew : lead === 'a hacker on the run' ? CHATTER.flushed : CHATTER.pinged));
 }
 /** Perks you brought into the run (decision 81). */
 function applyPerks(s: SimState, perks: PerkKey[]) {
