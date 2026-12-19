@@ -15,6 +15,8 @@ import { alarmShake, fadeIn, glitchCut, kb } from './anim';
 import { Press } from './focus';
 
 const HACKER = '#d42bb8';
+/** The other three of the crew in the comic: Ice, Acid and Gold (the in-run hackers get theirs from the run). */
+const CREW = ['#2bb3d4', '#7fcf2b', '#d4a12b'];
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
 /** A district's spot on the 360×220 plan slide, from its place on the city map. */
 const at = (m: { x: number; y: number }) => ({ x: 50 + m.x * 260, y: 26 + m.y * 160 });
@@ -27,9 +29,10 @@ const shade = (hex: string, k: number) => '#' + [1, 3, 5].map((i) => Math.round(
  * hacker you then play: magenta hoodie, the hood up with a black visor, dark legs (playtest feedback).
  * Geometry is the game's, in its own units (U per unit), feet at y=40. `back`: seen from behind, hood only.
  */
-function Person({ x, y, s = 1, col = HACKER, back = false }: { x: number; y: number; s?: number; col?: string; back?: boolean }) {
-  const U = 2.35, hacker = col === HACKER;
-  const legs = '#394050', hood = shade(HACKER, 0.8);
+function Person({ x, y, s = 1, col = HACKER, back = false, hooded }: { x: number; y: number; s?: number; col?: string; back?: boolean; hooded?: boolean }) {
+  // Any hacker wears the hood up (decision 154: the crew in their own colours); a bystander shows hair.
+  const U = 2.35, hacker = hooded ?? col === HACKER;
+  const legs = '#394050', hood = shade(col, 0.8);
   return (
     <G transform={`translate(${x} ${y + 40}) scale(${s * U})`}>
       <Ellipse cx={0} cy={0} rx={5.6} ry={1.6} fill="#000" opacity={0.35} />
@@ -67,6 +70,8 @@ function Art({ i, t }: { i: number; t: number }) {
         return <Rect key={k} x={116 + (k % 2) * 76} y={76 + Math.floor(k / 2) * 6} width={w} height={2.5} rx={1} fill="#3ddc84" />;
       })}
       <Ellipse cx={183} cy={100} rx={120} ry={60} fill="#3ddc84" opacity={0.08} />
+      {/* The crew (decision 154): three more hoods at the desks either side, each in their own colour. */}
+      {CREW.map((c, k) => <Person key={k} x={[74, 292, 252][k]} y={[118, 118, 90][k]} s={[0.95, 0.95, 0.8][k]} col={c} back hooded />)}
       <Person x={183} y={112} s={1.25} back />
     </>
   );
@@ -82,6 +87,12 @@ function Art({ i, t }: { i: number; t: number }) {
         <Rect x={80} y={108} width={Math.max(0.01, 200 * fillK)} height={12} rx={6} fill="#3ddc84" />
         <SvgText x={80} y={144} fill="#3ddc84" fontFamily={mono} fontSize={12} opacity={clamp((t - 2400) / 300)}>100% · 4.2 GB · COPIED</SvgText>
         <G transform="translate(276 150) rotate(-18)"><Rect width={34} height={14} rx={3} fill={HACKER} /><Rect x={34} y={3} width={10} height={8} fill="#ccc" /></G>
+        {/* Three more sticks, the same as yours: one real, three fakes (decision 154). */}
+        {CREW.map((c, k) => (
+          <G key={k} opacity={clamp((t - 2800 - k * 220) / 250)} transform={`translate(${24 + k * 36} ${172 + (k % 2) * 8}) rotate(${-10 + k * 9})`}>
+            <Rect width={34} height={14} rx={3} fill={HACKER} /><Rect x={34} y={3} width={10} height={8} fill="#ccc" />
+          </G>
+        ))}
       </>
     );
   }
@@ -94,7 +105,8 @@ function Art({ i, t }: { i: number; t: number }) {
           <Path d="M0 220 L120 120 L240 120 L360 220 Z" fill="#2a332e" />
           <Rect x={120} y={40} width={120} height={80} fill="#222b27" />
           <Rect x={160} y={62} width={40} height={58} fill="#33403a" />
-          <Person x={178} y={128} s={1.1} col="#6c7a72" />
+          <Person x={178} y={128} s={1.1} col="#6c7a72" hooded />
+          {[136, 214, 252].map((x, k) => <Person key={k} x={x} y={[132, 130, 138][k]} s={[0.95, 1, 0.9][k]} col="#5d6a63" hooded />)}
         </G>
         <G opacity={op} transform={`translate(178 138) scale(${sc}) translate(-178 -138)`}>
           <Rect x={150} y={96} width={56} height={84} fill="none" stroke="#ff4d4d" strokeWidth={2} />
@@ -118,6 +130,11 @@ function Art({ i, t }: { i: number; t: number }) {
           <SvgText fontFamily={sans} y={rr + 12} textAnchor="middle" fill="#a9b3cc" fontSize={CITY.length > 4 ? 8.5 : 10}>{c.name}</SvgText>
         </G>
       ); })}
+      {/* Four hoods split up from the middle, one to each corner of the city (decision 154). */}
+      {[HACKER, ...CREW].map((c, k) => {
+        const m = easeIO(clamp((t - 300) / 1600)), to = [[70, 60], [300, 50], [290, 180], [80, 178]][k];
+        return <Circle key={`c${k}`} cx={180 + (to[0] - 180) * m} cy={112 + (to[1] - 112) * m} r={6} fill={c} stroke="#05070a" strokeWidth={1.5} />;
+      })}
       {[[100, 90], [135, 125], [200, 30], [225, 52], [270, 105], [300, 132], [140, 175], [168, 196]].map(([x, y], k) => {
         const d = t - k * 180, ap = clamp(d / 400), ph = d > 0 ? (d % 1400) / 1400 : 0;
         return (
@@ -219,6 +236,101 @@ export function Intro({ done, insets }: { done: () => void; insets: { top: numbe
       </Press>
       <Press accessibilityRole="button" accessibilityLabel={last ? 'Run' : 'Skip'} onPress={end} style={{ position: 'absolute', top: 14 + insets.top, right: 14, borderRadius: r.sm, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: 'rgba(255,255,255,.08)', borderWidth: 1, borderColor: T.lineHi, zIndex: 3, minHeight: 44, minWidth: 44, justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         <Icon e={last ? 'play' : 'skip'} size={16} color={T.ink} />
+      </Press>
+    </Press>
+  );
+}
+
+/** A speech bubble in the comic's own units: rounded, white, with a tail down to the speaker at (x, y). */
+function Say({ x, y, text, op, lift = 0 }: { x: number; y: number; text: string; op: number; lift?: number }) {
+  // `lift`: the bubble stands that much higher on a longer tail, so two can be up at once. It stays inside the middle of
+  // the panel, which portrait phones never crop.
+  const w = Math.max(40, text.length * 4.6 + 12), h = 16, top = y - h - 6 - lift;
+  const bx = Math.max(66, Math.min(294 - w, x - w / 2));
+  return (
+    <G opacity={op}>
+      <Rect x={bx} y={top} width={w} height={h} rx={7} fill="#fff" />
+      <Path d={`M${x - 3.5} ${top + h - 0.5} L${x} ${y} L${x + 3.5} ${top + h - 0.5} Z`} fill="#fff" />
+      <SvgText x={bx + w / 2} y={top + h - 4.5} fill="#0b0f1a" fontFamily={sans} fontSize={8.5} fontWeight="700" textAnchor="middle">{text}</SvgText>
+    </G>
+  );
+}
+
+/** The crew's hideout (decision 154), every run: a server room behind a shop front. Four hoods round a table with four
+ *  identical sticks; two lines of the plan; the corp's trace on the big screen climbs to 100% and the alarm goes; each grabs
+ *  a stick and the four of them make for the door. Tap for the street, ⏭ to skip the whole opening. */
+export function ServerRoom({ crew, you, lines, next, skip, insets }: {
+  crew: { name: string; c: string }[]; you: { name: string; c: string }; lines: [string, string, string];
+  next: () => void; skip: () => void; insets: { top: number; bottom: number };
+}) {
+  const [t, setT] = useState(0);
+  const t0 = useRef(Date.now()), fin = useRef(false), rang = useRef(false);
+  const { width, height } = useWindowDimensions();
+  const go = () => { if (fin.current) return; fin.current = true; next(); };
+  useEffect(() => {
+    let raf = 0;
+    const f = () => {
+      const e = Date.now() - t0.current;
+      setT(e);
+      if (e > 2350 && !rang.current) { rang.current = true; sfx.alarm(); sfx.buzz([40, 40, 40]); }
+      if (e >= 3600) { go(); return; }
+      raf = requestAnimationFrame(f);
+    };
+    raf = requestAnimationFrame(f);
+    return () => { cancelAnimationFrame(raf); fin.current = true; };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Portrait phones crop the racks at the sides so the four of you read at a glance.
+  const artW = Math.round(Math.min(Math.max(width, Math.min(width * 1.6, 760)), (height - 120 - insets.top - insets.bottom) * 360 / 220, 900));
+  // You stand second from the left; the crew around you.
+  const who = [crew[0], you, crew[1], crew[2]].filter(Boolean) as { name: string; c: string }[];
+  const xs = [116, 156, 196, 236], trace = Math.min(100, Math.round(38 + 62 * easeIO(clamp(t / 2300))));
+  const alarm = t > 2350, leave = easeIO(clamp((t - 2700) / 900));
+  const blink = (k: number) => ((k * 7 + Math.floor(t / 160) * 3) % 5 === 0 ? 0.25 : 1);
+  return (
+    <Press noFocus accessibilityLabel="Next" onPress={go} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: '#000', justifyContent: 'center', alignItems: 'center', overflow: 'hidden' }}>
+      <Animated.View style={[{ width: artW, height: Math.round(artW * 220 / 360) }, alarm ? alarmShake : null]}>
+        <Svg viewBox="0 0 360 220" width="100%" height="100%" preserveAspectRatio="xMidYMid meet">
+          <Rect width={360} height={220} fill="#070b14" />
+          {/* Floor grid and the racks either side, LEDs blinking. */}
+          <Rect y={150} width={360} height={70} fill="#0b1120" />
+          {Array.from({ length: 9 }, (_, k) => <Path key={k} d={`M${180 + (k - 4) * 20} 150 L${180 + (k - 4) * 70} 220`} stroke="#16203a" strokeWidth={1} />)}
+          {[8, 46, 276, 314].map((x, r0) => (
+            <G key={r0}>
+              <Rect x={x} y={18} width={34} height={136} rx={2} fill="#0e1628" stroke="#1d2a48" />
+              {Array.from({ length: 22 }, (_, k) => <Rect key={k} x={x + 5 + (k % 2) * 14} y={24 + Math.floor(k / 2) * 11} width={10} height={2.4} rx={1} fill={k % 3 ? '#3ddc84' : '#2ee6ff'} opacity={blink(k + r0 * 22)} />)}
+            </G>
+          ))}
+          {/* The big screen: the corp's trace closing in. */}
+          <Rect x={104} y={10} width={152} height={50} rx={4} fill={alarm ? '#2a0a10' : '#06170f'} stroke={alarm ? '#ff4d4d' : '#3ddc84'} strokeWidth={1.5} />
+          <SvgText x={114} y={25} fill={alarm ? '#ff8080' : '#bfffd9'} fontFamily={mono} fontSize={9}>CORP TRACE</SvgText>
+          <Rect x={114} y={31} width={132} height={8} rx={4} fill="#123824" />
+          <Rect x={114} y={31} width={Math.max(0.01, 132 * trace / 100)} height={8} rx={4} fill={trace > 85 ? '#ff4d4d' : '#ffb02e'} />
+          <SvgText x={114} y={53} fill={alarm ? '#ff4d4d' : '#ffb02e'} fontFamily={mono} fontSize={11} fontWeight="700">{`${trace}%`}</SvgText>
+          {/* The door out, opening once the alarm goes. */}
+          <Rect x={256} y={80} width={22} height={58} fill="#111a2e" stroke="#24314f" />
+          <Rect x={256} y={80} width={22 * leave} height={58} fill="#ffd9a0" opacity={0.85} />
+          {/* The four of you, behind the table. */}
+          {who.map((p, k) => {
+            const x = xs[k] + (266 - xs[k]) * clamp(leave * 1.4 - k * 0.12);
+            const op = 1 - clamp((leave - 0.55 - k * 0.08) / 0.3);
+            return (
+              <G key={k} opacity={op}>
+                <Person x={x} y={88} s={0.9} col={p.c} hooded />
+                <SvgText x={x} y={76} fill={p.c} fontFamily={sans} fontSize={7} fontWeight="800" textAnchor="middle">{p.name.toUpperCase()}</SvgText>
+              </G>
+            );
+          })}
+          <Rect x={100} y={138} width={164} height={12} rx={2} fill="#24314f" stroke="#2f3f66" />
+          <Rect x={104} y={150} width={6} height={18} fill="#1a2440" /><Rect x={254} y={150} width={6} height={18} fill="#1a2440" />
+          {/* On the table, four sticks: same colour, same size, one of them real. Grabbed one by one. */}
+          {xs.map((x, k) => <G key={k} opacity={t > 2450 + k * 120 ? 0 : 1} transform={`translate(${x - 9} 140)`}><Rect width={14} height={6} rx={1.5} fill={HACKER} /><Rect x={14} y={1.5} width={4} height={3} fill="#ccc" /></G>)}
+          {who.length > 1 ? <Say x={xs[0]} y={70} text={lines[0]} op={clamp((t - 300) / 200) * (1 - clamp((t - 1350) / 150))} /> : null}
+          {who.length > 2 ? <Say x={xs[2]} y={70} text={lines[1]} op={clamp((t - 1450) / 200) * (1 - clamp((t - 2700) / 200))} /> : null}
+          {alarm ? <Rect width={360} height={220} fill="#ff1e28" opacity={0.12 + 0.1 * Math.sin(t / 90)} /> : null}
+        </Svg>
+      </Animated.View>
+      <Press accessibilityRole="button" accessibilityLabel="Skip" onPress={() => { fin.current = true; skip(); }} autoFocus style={{ position: 'absolute', top: 14 + insets.top, right: 14, borderRadius: r.sm, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: 'rgba(255,255,255,.08)', borderWidth: 1, borderColor: T.lineHi, zIndex: 3, minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center' }}>
+        <Icon e="skip" size={16} color={T.ink} />
       </Press>
     </Press>
   );

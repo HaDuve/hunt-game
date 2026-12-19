@@ -13,7 +13,7 @@ export { resetAnims, resetPoses } from './figure';
 export type { Anim, Look } from './figure';
 export { roundRect } from './paint';
 import type { Ball, Bld, RecBox, Renderer3D, Scene3D, Sign } from './render3d';
-import { CLUES, DURATION, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, npcInBed, runnerHidden, CALL, nightK as nightOf, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH } from './sim';
+import { BODY, CLUES, DURATION, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, npcInBed, runnerHidden, CALL, nightK as nightOf, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH } from './sim';
 
 /** Camera: `cam` (cell units) is drawn at screen (w/2, cy). `top`/`bottom` are the HUD-free band of the screen. */
 export type View = { w: number; h: number; tw: number; cam: Pos; cy: number; top: number; bottom: number; /** false: no off-screen edge arrows (cover screens). */ marks?: boolean };
@@ -1103,7 +1103,7 @@ const ACTION_ICON: Record<string, string> = { chat: '💬', food: '🍔', water:
 /** How long a speech bubble takes to fade out at the end of its time (ms). */
 export const BUBBLE_FADE = 400;
 /** `catch`: the hunter's radio call when they grab you, in corp colours instead of a plain chat bubble. */
-export type Bubble = { who: { kind: 'npc' | 'hunter'; id: number }; say: string; until: number; tone?: 'catch' };
+export type Bubble = { who: { kind: 'npc' | 'hunter' | 'rival'; id: number }; say: string; until: number; tone?: 'catch' };
 
 // ---------- frame ----------
 /**
@@ -1602,7 +1602,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     }
     if (underRoof(d, h.pos)) { fades.delete(`h${h.id}`); continue; }
     if (hfa <= 0) continue;
-    const a = animate(`h${h.id}`, h.pos, dtMs, h.mode === 'chase');
+    const a = animate(`h${h.id}`, h.pos, dtMs, h.mode === 'chase' || h.prey !== undefined);
     const cc = tileToCell(a);
     sprites.push({
       depth: cc.x + cc.y,
@@ -1614,11 +1614,38 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         const faded = (f: () => void) => overlays.push(() => { ctx.save(); ctx.globalAlpha = hfa; f(); ctx.restore(); });
         if (h.nemesis) faded(() => plate(ctx, p.x, p.y - 40 * scale, `☠ ${h.name}`, scale, '#a3141c'));
         // Vision cone hint when alert.
-        if (h.mode !== 'patrol') faded(() => badge(ctx, p.x, p.y - 34 * scale, h.mode === 'chase' ? '❗' : '❓', 6.5 * scale, h.mode === 'chase' ? '#ff5a4f' : '#ffd646'));
+        // After another hacker (decision 154): their alarm in that hacker's colour, so you can tell it isn't you they want.
+        const prey = h.prey !== undefined ? s.rivals?.[h.prey] : undefined;
+        if (prey) faded(() => badge(ctx, p.x, p.y - 34 * scale, '❗', 6.5 * scale, rivalColour(prey)));
+        else if (h.mode !== 'patrol') faded(() => badge(ctx, p.x, p.y - 34 * scale, h.mode === 'chase' ? '❗' : '❓', 6.5 * scale, h.mode === 'chase' ? '#ff5a4f' : '#ffd646'));
         if (h.suspicion > 5 && h.mode === 'patrol') faded(() => {
           ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(p.x - 10 * scale, p.y - 32 * scale, 20 * scale, 3 * scale);
           ctx.fillStyle = h.suspicion >= 50 ? '#ffb02e' : '#ffe14d'; ctx.fillRect(p.x - 10 * scale, p.y - 32 * scale, 20 * scale * (h.suspicion / 100), 3 * scale);
         });
+      },
+    });
+  }
+  // The other hackers on your streets (decision 154): a hoodie in their colour, their handle over it, running for a road out.
+  if (!s.travel) for (const x of s.rivals ?? []) {
+    const b = x.body;
+    if (!b || x.d !== s.d || !inLid(b.pos)) continue;
+    if (underRoof(d, b.pos)) { fades.delete(`x${x.id}`); continue; }
+    const held = b.caughtAt !== undefined ? Math.max(0, 1 - (s.t - b.caughtAt) / BODY.held) : 1;
+    const fa = fadeOf(`x${x.id}`, seen(b.pos), now, dtMs) * Math.min(1, held * 3);
+    if (fa <= 0) continue;
+    const a = animate(`x${x.id}`, b.pos, dtMs, b.speed > BODY.walk && b.caughtAt === undefined && !b.hold);
+    // Held: face the hunter who has them; waiting at the door: face the street like you.
+    const ch = b.chaser !== null ? huntersHere(s).find((h) => h.id === b.chaser) : undefined;
+    if (b.caughtAt !== undefined && ch) faceTo(a, b.pos, ch.pos);
+    const cc = tileToCell(a), hood = rivalColour(x);
+    sprites.push({
+      depth: cc.x + cc.y,
+      draw: () => {
+        const p = toScreen(v, cc.x, cc.y);
+        if (use3) people.push({ x: cc.x, y: cc.y, look: 'hacker', a, seed: hash(x.id, 5, 3), o: { hood, alpha: fa } });
+        else figure(ctx, v, p, 'hacker', a, hash(x.id, 5, 3), { hood, alpha: fa });
+        if (!use3) overlays.push(() => figure(ctx, v, p, 'hacker', a, hash(x.id, 5, 3), { hood, alpha: 0.3 * fa }));
+        overlays.push(() => { ctx.save(); ctx.globalAlpha = fa; plate(ctx, p.x, p.y - 36 * scale, x.name, scale, hood); ctx.restore(); });
       },
     });
   }
@@ -1727,9 +1754,10 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   // Speech bubbles.
   for (const b of bubbles) {
     if (now > b.until) continue;
-    const who = b.who.kind === 'npc' ? s.npcs[b.who.id] : s.hunters.find((h) => h.id === b.who.id && h.district === s.d);
+    const rv = b.who.kind === 'rival' ? s.rivals?.[b.who.id] : undefined;
+    const who = b.who.kind === 'npc' ? s.npcs[b.who.id] : b.who.kind === 'rival' ? (rv?.d === s.d ? rv.body : null) : s.hunters.find((h) => h.id === b.who.id && h.district === s.d);
     if (!who || !seen(who.pos) || !inLid(who.pos)) continue;
-    const a = anims.get(b.who.kind === 'npc' ? `n${s.d}:${b.who.id}` : `h${b.who.id}`) ?? who.pos;
+    const a = anims.get(b.who.kind === 'npc' ? `n${s.d}:${b.who.id}` : b.who.kind === 'rival' ? `x${b.who.id}` : `h${b.who.id}`) ?? who.pos;
     const cc = tileToCell(a), p = toScreen(v, cc.x, cc.y);
     // The catch call plays under the end zoom: keep it readable, not blown up with the camera.
     bubble(ctx, p.x, p.y - 36 * scale, b.say, b.tone === 'catch' ? Math.min(1.25, Math.max(0.85, scale)) : Math.max(0.85, scale), Math.min(1, (b.until - now) / BUBBLE_FADE), b.tone);
@@ -1743,6 +1771,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     for (const c of s.clues) if (c.d === s.d && c.known) marks.push({ p: c.hint, icon: '📶', col: SHARD });
     if (r.clues >= CLUES && s.exit.d === s.d) marks.push({ p: s.exit.at, icon: '🚪', col: '#3ddc84' });
     if (goal) marks.push({ p: goal.at, icon: goalIcon(goal), col: GPS });
+    // Another hacker with a hunter on their heels, off screen: look that way (decision 154).
+    for (const x of s.rivals ?? []) if (x.body && x.d === s.d && x.body.chaser !== null && x.body.caughtAt === undefined) marks.push({ p: x.body.pos, icon: '🏃', col: rivalColour(x) });
     const cx = v.w / 2, cy = (v.top + v.bottom) / 2, hw = v.w / 2 - 22, hh = (v.bottom - v.top) / 2 - 22;
     for (const m of marks) {
       const c = tileToCell(m.p), q = toScreen(v, c.x, c.y);

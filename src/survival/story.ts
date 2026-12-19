@@ -29,7 +29,7 @@ const person = (x: number, y: number, s = 1, col = HACKER, back = false) => {
 export const SLIDES: Slide[] = [
   {
     tag: '23:47 · Corp tower, floor 31',
-    text: 'Everyone has gone home. You haven\'t.',
+    text: 'Everyone has gone home. The four of you haven\'t.',
     art: `
       <rect width="360" height="220" fill="#0a0f1c"/>
       <g opacity=".5">${[0, 1, 2, 3, 4, 5].map((i) => `<rect x="${12 + i * 58}" y="14" width="44" height="64" fill="#13203a"/><rect x="${12 + i * 58}" y="14" width="44" height="64" fill="url(#skyglow)"/>`).join('')}</g>
@@ -46,7 +46,7 @@ export const SLIDES: Slide[] = [
   },
   {
     tag: 'Download complete',
-    text: 'Proof of what the corp has been hiding. All of it, on one stick.',
+    text: 'Proof of what the corp has been hiding. One real stick, three fakes.',
     art: `
       <rect width="360" height="220" fill="#06170f"/>
       <g fill="#3ddc84" opacity=".18">${Array.from({ length: 22 }, (_, i) => `<text x="${(i * 53) % 360}" y="${12 + ((i * 29) % 210)}" font-family="monospace" font-size="10">${['0x7f', 'SELECT *', 'ssh root', '█▓▒░', 'decrypt', '/vault/'][i % 6]}</text>`).join('')}</g>
@@ -59,7 +59,7 @@ export const SLIDES: Slide[] = [
   },
   {
     tag: 'CAM 07 · Lobby',
-    text: 'Camera 7 saw you leave. By morning, your face is on every screen.',
+    text: 'Camera 7 saw four hoods leave. By morning, your faces are on every screen.',
     art: `
       <rect width="360" height="220" fill="#1c2420"/>
       <g filter="url(#grain)" opacity=".9">
@@ -77,7 +77,7 @@ export const SLIDES: Slide[] = [
   },
   {
     tag: 'Day 1 · 08:00',
-    text: 'Every hacker in town is a suspect. Hunters on every street.',
+    text: 'Nobody knows whose stick is real. So you split up, and they hunt all four.',
     art: `
       <rect width="360" height="220" fill="#0f1626"/>
       <g stroke="#2d3d63" stroke-width="5" stroke-linecap="round"><path d="M115 110 L209 40 L281 121 L151 185 Z M115 110 L281 121"/></g>
@@ -95,6 +95,25 @@ export const SLIDES: Slide[] = [
       <g class="pop" style="animation-delay:1.7s"><rect x="90" y="150" width="180" height="34" rx="17" fill="#2a1630" stroke="${HACKER}"/><text x="180" y="172" text-anchor="middle" fill="#fff" font-size="13" font-family="system-ui" font-weight="700">🗓️ Survive ${SURVIVE_DAYS} days</text></g>`,
   },
 ];
+
+// ---------- the crew (decision 154) ----------
+/** Every run starts in the crew's hideout, a server room behind a shop front: four hackers, four identical sticks, one of
+ *  them real. Nobody says whose, so nobody caught can give it away, and the corp has to hunt all four. They split at the
+ *  door when the street cams come back on. Lines are picked per run with `crewLines`. */
+export const CREW_LINES = {
+  /** In the server room: the plan, in two lines. */
+  sticks: ['Four sticks. One is real.', 'Same sticks. Only one matters.', 'One real stick. Three fakes.', 'Four copies. Three are blank.', 'Pick one. Any one.', 'Mixed them up. Even I lost track.', 'Shuffled. Nobody watched.', 'They all look the same. Good.'],
+  whose: ["Don't tell me whose.", 'Nobody knows whose. Nobody talks.', 'If they catch you, you know nothing.', 'Get caught? Act surprised.', "They can't squeeze what we don't know.", 'Make them chase all four.', 'Whoever has the real one: get it out.', 'Nobody plays hero. Just run.'],
+  /** Your old crew back for New Game+ (decision 151). */
+  again: ['Like last time.', 'Back together. Briefly.', 'One more story to break.', 'Same four. Bigger leak.', 'Missed this. Not really.', 'Told you they would rebuild it.'],
+  /** On the street, before the countdown: why three, two, one. */
+  cams: ['Cams loop back in three…', 'Street cams back in three…', 'Loop ends in three…', 'Blind spot closes in three…', "Drones up in three. Ready?", 'Feed comes back in three…', 'On my count. Three…'],
+};
+/** This run's lines, from its seed (no dice of the game's): [sticks, whose, cams]. */
+export function crewLines(seed: number, ng: boolean): [string, string, string] {
+  const at = (xs: string[], k: number) => xs[Math.abs(Math.imul(seed + k, 0x9e3779b1) >>> 7) % xs.length];
+  return [at(ng ? CREW_LINES.again : CREW_LINES.sticks, 1), at(CREW_LINES.whose, 2), at(CREW_LINES.cams, 3)];
+}
 
 // ---------- outro: the case file ----------
 const ICON: Record<LogEntry['kind'], string> = {

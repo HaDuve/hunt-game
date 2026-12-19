@@ -1,7 +1,7 @@
 // Balance report: npx vite-node scripts/balance.ts [runs] [seedBase]
 // Per-day survival, chase hours per day, and how often you survive the 4 hours after each action.
 import { playRun, RunStats } from '../src/survival/bot';
-import { CALL, DAY, DRAIN, MOB, NIGHT, OUTFIT, PING, RADIO, SPEED, START, SURVIVE_DAYS } from '../src/survival/sim';
+import { BODY, CALL, DAY, DRAIN, MOB, NIGHT, OUTFIT, PING, RADIO, SPEED, START, SURVIVE_DAYS } from '../src/survival/sim';
 // Tuning: MOB='{"chance":0.2}' RADIO='{"ring":18}' override decision 95's knobs for this run.
 Object.assign(MOB, JSON.parse(process.env.MOB ?? '{}'));
 Object.assign(RADIO, JSON.parse(process.env.RADIO ?? '{}'));
@@ -14,6 +14,8 @@ Object.assign(SPEED, JSON.parse(process.env.SPEED ?? '{}'));
 Object.assign(DRAIN, JSON.parse(process.env.DRAIN ?? '{}'));
 // PING='{"every":480}' overrides the ping rhythm (decision 149).
 Object.assign(PING, JSON.parse(process.env.PING ?? '{}'));
+// BODY='{"notice":14}' overrides the other hackers on your streets (decision 154).
+Object.assign(BODY, JSON.parse(process.env.BODY ?? '{}'));
 import { KINDS } from '../src/survival/city';
 import { PerkKey, newMeta, planRun } from '../src/survival/meta';
 
