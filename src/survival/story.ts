@@ -115,6 +115,64 @@ export function crewLines(seed: number, ng: boolean): [string, string, string] {
   return [at(ng ? CREW_LINES.again : CREW_LINES.sticks, 1), at(CREW_LINES.whose, 2), at(CREW_LINES.cams, 3)];
 }
 
+// ---------- the hideout as scripted shots (decision 157) ----------
+/** The server room is a short sequence of shots in the world renderer (stage3d.ts), then the camera walks out into the
+ *  street with no cut. Everything here is pure data of the clock `ms` since the hideout began; tests step through it.
+ *  Local units are map cells with the origin at the spot just inside the door (`hideout.inside`). */
+export const HIDEOUT_MS = 3600;
+export type HideoutShot = { id: 'wide' | 'table' | 'screen' | 'grab' | 'door'; from: number; to: number; a: [number, number, number]; b: [number, number, number] };
+/** Each shot: its time span, and the camera (x, z, zoom) at its start `a` and its end `b`. The door shot ends on the street's opening camera (zoom 1.5, on the door). */
+export const HIDEOUT_SHOTS: HideoutShot[] = [
+  { id: 'wide', from: 0, to: 900, a: [-3, -3, 1.15], b: [-3.2, -3.3, 1.5] },
+  { id: 'table', from: 900, to: 1800, a: [-3.4, -4.1, 2.1], b: [-3.4, -4.1, 2.35] },
+  { id: 'screen', from: 1800, to: 2450, a: [-3.4, -5, 1.8], b: [-3.4, -5.2, 2] },
+  { id: 'grab', from: 2450, to: 2800, a: [-3.4, -3.8, 2.2], b: [-3.4, -3.8, 2.3] },
+  { id: 'door', from: 2800, to: HIDEOUT_MS, a: [-2.6, -2.6, 1.7], b: [0, 0, 1.5] },
+];
+/** Where the four stand, left to right, behind the table (you are second), and the table's sticks. */
+export const HIDEOUT_SEATS: [number, number][] = [[-4.75, -4.5], [-3.85, -4.5], [-2.95, -4.5], [-2.05, -4.5]];
+/** Where they end up when the shot is over: just inside the door (the game swaps in the real street spots). */
+export const HIDEOUT_EXITS: [number, number][] = [[0.5, -0.5], [0, 0], [0.5, 0.5], [-0.5, 0.5]];
+export type HideoutFrame = {
+  ms: number; shot: number; id: HideoutShot['id']; u: number;
+  cam: { x: number; z: number; zoom: number };
+  /** The corp trace on the big screen, 38 to 100%. */
+  trace: number; alarm: boolean;
+  /** Sticks still on the table (the four of you grab one each). */
+  sticks: boolean[];
+  /** 0..1 the crew heading for the door. */
+  leave: number;
+  seats: { x: number; z: number; face: 1 | -1; moving: boolean }[];
+  /** Who speaks (seat index) and how loud the bubble is, or null. Lines are `crewLines`'s first two. */
+  say: { line: 0 | 1; seat: number; op: number } | null;
+  /** 0 the room stands, 1 it has sunk into the street under the camera. */
+  sink: number;
+  /** The last frame: the street takes over. */
+  done: boolean;
+};
+const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
+const easeIO = (x: number) => (x < 0.5 ? 2 * x * x : 1 - 2 * (1 - x) * (1 - x));
+/** The hideout at `ms`. `exits`: the four spots they leave to (seat order), relative to the origin. */
+export function hideoutFrame(ms: number, exits: [number, number][] = HIDEOUT_EXITS): HideoutFrame {
+  const t = Math.min(HIDEOUT_MS, Math.max(0, ms));
+  const shot = Math.max(0, HIDEOUT_SHOTS.findIndex((x) => t < x.to));
+  const sh = HIDEOUT_SHOTS[t >= HIDEOUT_MS ? HIDEOUT_SHOTS.length - 1 : shot], u = clamp01((t - sh.from) / (sh.to - sh.from)), e = easeIO(u);
+  const cam = { x: sh.a[0] + (sh.b[0] - sh.a[0]) * e, z: sh.a[1] + (sh.b[1] - sh.a[1]) * e, zoom: Math.exp(Math.log(sh.a[2]) + (Math.log(sh.b[2]) - Math.log(sh.a[2])) * e) };
+  const leave = easeIO(clamp01((t - 2700) / 900));
+  const seats = HIDEOUT_SEATS.map(([x, z], k) => {
+    const w = clamp01(leave * 1.4 - k * 0.12), to = exits[k] ?? HIDEOUT_EXITS[k];
+    return { x: x + (to[0] - x) * w, z: z + (to[1] - z) * w, face: (w > 0 ? 1 : k < 2 ? 1 : -1) as 1 | -1, moving: w > 0 && w < 1 };
+  });
+  const say = t >= 300 && t < 1500 ? { line: 0 as const, seat: 0, op: clamp01((t - 300) / 200) * (1 - clamp01((t - 1350) / 150)) }
+    : t >= 1450 && t < 2900 ? { line: 1 as const, seat: 2, op: clamp01((t - 1450) / 200) * (1 - clamp01((t - 2700) / 200)) } : null;
+  return {
+    ms: t, shot: t >= HIDEOUT_MS ? HIDEOUT_SHOTS.length - 1 : shot, id: sh.id, u, cam,
+    trace: Math.min(100, Math.round(38 + 62 * easeIO(clamp01(t / 2300)))), alarm: t > 2350,
+    sticks: [0, 1, 2, 3].map((k) => !(t > 2450 + k * 120)), leave, seats, say,
+    sink: sh.id === 'door' ? easeIO(clamp01((u - 0.4) / 0.55)) : 0, done: t >= HIDEOUT_MS,
+  };
+}
+
 // ---------- outro: the case file ----------
 const ICON: Record<LogEntry['kind'], string> = {
   spotted: '🚨', escaped: '😮‍💨', ping: '📡', called: '📞', questioned: '💬', tracked: '🛡️', clue: '💾', joker: '🃏', move: '📍', couch: '🛋️', empty: '⚠️', end: '🏁', rumour: '📶', rival: '🕶️',

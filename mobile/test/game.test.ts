@@ -6,6 +6,7 @@ import { MIN_PER_SEC, START, fenceHop, grid, newSim, queue } from '../../src/sur
 import { CITY, GATES } from '../../src/survival/city';
 import { SCALE, centre, dist } from '../../src/survival/world';
 import { toScreen } from '../../src/survival/render';
+import { HIDEOUT_MS, HIDEOUT_SHOTS, crewLines, hideoutFrame } from '../../src/survival/story';
 import { gateAt, pointAlong, roadHops, routeProgress, sideTo, spotAt, stationAt, transferRoute } from '../src/ui/mapGeom';
 import { NONE, colorMatrix, cssFilter, filterTarget, isNone, stepFilter } from '../src/ui/canvasFilter';
 
@@ -122,6 +123,87 @@ describe('entrance', () => {
     g.breakoutSkip();
     expect(g.flash).toBe(flash);
     expect(g.goAt).toBe(go);
+  });
+
+  it('the breakout steps through the hideout shots, then the street (decision 157, #58)', () => {
+    g.enter(); g.introDone(); g.deploy();
+    g.skipLineup();
+    expect(g.screen).toBe('breakout');
+    const shots: string[] = [], traces: number[] = [];
+    let alarmAt = -1, sticksGone = -1;
+    for (let ms = 0; ms < HIDEOUT_MS - 100; ms += 50) {
+      clk.advance(50, g);
+      const f = g.hideoutNow()!;
+      expect(f).not.toBe(null);
+      if (shots[shots.length - 1] !== f.id) shots.push(f.id);
+      traces.push(f.trace);
+      if (f.alarm && alarmAt < 0) alarmAt = f.ms;
+      if (f.sticks.every((x) => !x) && sticksGone < 0) sticksGone = f.ms;
+      expect(g.screen).toBe('breakout');
+      expect(g.started).toBe(false);
+      // The renderer is handed the set, with the four of you in it, while the shots play.
+      const st = g.stageNow()!;
+      expect(st.crew).toHaveLength(4);
+      expect(st.frame.id).toBe(f.id);
+    }
+    expect(shots).toEqual(HIDEOUT_SHOTS.map((x) => x.id));
+    expect(traces).toEqual([...traces].sort((a, b) => a - b));
+    expect(traces[0]).toBeGreaterThanOrEqual(38);
+    expect(alarmAt).toBeGreaterThan(2300);
+    expect(sticksGone).toBeGreaterThan(alarmAt);
+    // Then, with no 2D cut in between, the street: clock held, the crew walking out, the count, GO.
+    clk.advance(200, g);
+    expect(g.hideoutNow()).toBe(null);
+    expect(g.screen).toBe('none');
+    expect(g.breakout).not.toBe(null);
+    expect(g.speed).toBe(0);
+    clk.advance(BREAKOUT.count + 3 * BREAKOUT.beat + 50, g);
+    expect(g.breakout).toBe(null);
+    expect(g.speed).toBe(1);
+  });
+
+  it('the hideout shots are data: cuts in order, lines from the run, the camera ends on the street frame', () => {
+    expect(HIDEOUT_SHOTS[0].from).toBe(0);
+    HIDEOUT_SHOTS.forEach((sh, i) => { if (i) expect(sh.from).toBe(HIDEOUT_SHOTS[i - 1].to); });
+    expect(HIDEOUT_SHOTS[HIDEOUT_SHOTS.length - 1].to).toBe(HIDEOUT_MS);
+    const exits: [number, number][] = [[1, 1], [2, 2], [3, 3], [4, 4]];
+    const end = hideoutFrame(HIDEOUT_MS, exits);
+    expect(end.done).toBe(true);
+    expect(end.cam.zoom).toBeCloseTo(BREAKOUT.zoom, 5);
+    expect(end.sink).toBe(1);
+    end.seats.forEach((p, k) => { expect(p.x).toBeCloseTo(exits[k][0], 5); expect(p.z).toBeCloseTo(exits[k][1], 5); });
+    expect(hideoutFrame(0).sink).toBe(0);
+    expect(hideoutFrame(0).trace).toBe(38);
+    expect(hideoutFrame(HIDEOUT_MS).trace).toBe(100);
+    // Captions: the same two lines as the 2D room, from the run's seed, and then nobody speaks.
+    g.enter(); g.introDone(); g.deploy(); g.skipLineup();
+    const lines = g.crewScene().lines;
+    clk.advance(700, g);
+    expect(g.hideoutCaption()?.text).toBe(lines[0]);
+    clk.advance(1200, g);
+    expect(g.hideoutCaption()?.text).toBe(lines[1]);
+    expect(lines).toEqual(crewLines(g.runSeed, g.crewScene().crew.some((x) => x.crew)));
+    clk.advance(1000, g);
+    expect(g.hideoutCaption()).toBe(null);
+  });
+
+  it('skip ends the hideout mid-shot and lands you on the street at GO (#58)', () => {
+    g.enter(); g.introDone(); g.deploy(); g.skipLineup();
+    clk.advance(1000, g);
+    expect(g.hideoutNow()?.id).toBe('table');
+    g.breakoutSkip();
+    expect(g.screen).toBe('none');
+    expect(g.hideoutNow()).toBe(null);
+    expect(g.breakout).toBe(null);
+    expect(g.started).toBe(true);
+    expect(g.speed).toBe(1);
+    expect(g.goAt).toBeGreaterThan(0);
+    // On the street outside the hideout door, where the run begins.
+    const h = g.s.hideout;
+    if (h) expect(dist(g.s.runner.pos, h.out)).toBeLessThan(1);
+    expect(g.stageNow()).toBe(undefined);
+    clk.advance(3000, g);
+    expect(g.screen).toBe('none');
   });
 
   it('perks: loadout keeps at most the slot count, oldest out first, and is saved', () => {

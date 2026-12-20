@@ -335,3 +335,32 @@ export function ServerRoom({ crew, you, lines, next, skip, insets }: {
     </Press>
   );
 }
+
+/** The hideout in the world renderer (decision 157): the 3D server room is the picture, so all that is left on top is the line
+ *  being said, in a bubble with the speaker's colour, and ⏭ to skip the whole opening. The game drives the shots and the end. */
+export function HideoutCaptions({ caption, skip, insets }: {
+  caption: () => { text: string; name: string; c: string; op: number } | null; skip: () => void; insets: { top: number; bottom: number };
+}) {
+  const [c, setC] = useState<ReturnType<typeof caption>>(null);
+  useEffect(() => {
+    let raf = 0;
+    const f = () => { setC((p) => { const n = caption(); return p?.text === n?.text && Math.abs((p?.op ?? 0) - (n?.op ?? 0)) < 0.04 ? p : n; }); raf = requestAnimationFrame(f); };
+    raf = requestAnimationFrame(f);
+    return () => cancelAnimationFrame(raf);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
+      {c ? (
+        <View pointerEvents="none" style={{ position: 'absolute', left: 24, right: 24, bottom: 56 + insets.bottom, alignItems: 'center', opacity: c.op }}>
+          <View style={{ maxWidth: 420, borderRadius: 12, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: RAW.white, borderBottomWidth: 3, borderBottomColor: c.c }}>
+            <Text style={{ color: c.c, fontFamily: fonts.mono, fontSize: 10, fontWeight: '800' }}>{c.name.toUpperCase()}</Text>
+            <Text style={{ color: RAW.x0b0f1a, fontFamily: sans, fontSize: 15, fontWeight: '700' }}>{c.text}</Text>
+          </View>
+        </View>
+      ) : null}
+      <Press accessibilityRole="button" accessibilityLabel="Skip" onPress={skip} autoFocus style={{ position: 'absolute', top: 14 + insets.top, right: 14, borderRadius: r.sm, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: 'rgba(255,255,255,.08)', borderWidth: 1, borderColor: T.lineHi, zIndex: 3, minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center' }}>
+        <Icon e="skip" size={16} color={T.ink} />
+      </Press>
+    </View>
+  );
+}

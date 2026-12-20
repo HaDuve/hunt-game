@@ -13,7 +13,8 @@ import { Dock, DockFrame } from './Dock';
 import { CityMap, Jokers, Log, Overview, Toasts } from './Overlays';
 import { Effects } from './Effects';
 import { Brief, Lineup, Result, Spoils, Title } from './Covers';
-import { Intro, ServerRoom } from './Intro';
+import { HideoutCaptions, Intro, ServerRoom } from './Intro';
+import { has3D } from '../../../src/survival/render';
 import { Icon } from './Icon';
 import { Press } from './focus';
 import { r, T } from './theme';
@@ -84,7 +85,8 @@ export function GameScreen() {
       {ui.screen === 'slots' ? <SlotPicker insets={ins2} /> : null}
       {ui.screen === 'intro' ? <Intro insets={ins2} done={() => g.introDone()} /> : null}
       {ui.screen === 'brief' ? <Brief insets={ins2} /> : null}
-      {ui.screen === 'breakout' ? <ServerRoom insets={ins2} {...g.crewScene()} next={() => g.breakoutStreet()} skip={() => g.breakoutSkip()} /> : null}
+      {ui.screen === 'breakout' && has3D() ? <HideoutCaptions insets={ins2} caption={() => g.hideoutCaption()} skip={() => g.breakoutSkip()} /> : null}
+      {ui.screen === 'breakout' && !has3D() ? <ServerRoom insets={ins2} {...g.crewScene()} next={() => g.breakoutStreet()} skip={() => g.breakoutSkip()} /> : null}
       {ui.street ? <SkipOpening top={ins.top} /> : null}
       {ui.screen === 'deploy' ? <Lineup insets={ins2} /> : null}
       {ui.screen === 'result' ? <Result insets={ins2} /> : null}

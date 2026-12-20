@@ -12,11 +12,14 @@ import { Anim, Look, RPS, animate, anims, faceTo, figure, headParts, partnerFor,
 export { resetAnims, resetPoses } from './figure';
 export type { Anim, Look } from './figure';
 export { roundRect } from './paint';
+import type { HideoutFrame } from './story';
 import type { Ball, Bld, RecBox, Renderer3D, Scene3D, Sign } from './render3d';
 import { BODY, CLUES, DURATION, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, npcInBed, runnerHidden, CALL, nightK as nightOf, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH } from './sim';
 
 /** Camera: `cam` (cell units) is drawn at screen (w/2, cy). `top`/`bottom` are the HUD-free band of the screen. */
-export type View = { w: number; h: number; tw: number; cam: Pos; cy: number; top: number; bottom: number; /** false: no off-screen edge arrows (cover screens). */ marks?: boolean };
+export type View = { w: number; h: number; tw: number; cam: Pos; cy: number; top: number; bottom: number; /** false: no off-screen edge arrows (cover screens). */ marks?: boolean;
+  /** The crew's hideout (decision 157): the world renders the server room set instead of the district. Cells, origin at the spot inside the door. */
+  stage?: { ox: number; oz: number; frame: HideoutFrame; door: number; crew: { name: string; col: string; x: number; z: number; face: 1 | -1 }[] } };
 export const th = (v: View) => v.tw / 2;
 
 /** Cell coordinates (floats) → screen pixels at ground level. */
@@ -1365,6 +1368,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   const use3 = !!R3;
   if (use3) ctx.clearRect(0, 0, v.w, v.h);
   else { ctx.fillStyle = '#1b1f27'; ctx.fillRect(0, 0, v.w, v.h); }
+  if (use3 && v.stage) { drawStage(ctx, v, s, d, now, dtMs); return; }
   const people: Fig[] = [];
   const vis = g.fov(s.runner.pos);
   const seen = (p: Pos) => vis.has(g.key({ x: Math.round(p.x), y: Math.round(p.y) }));
@@ -1819,8 +1823,32 @@ export function poseFrame(ctx: CanvasRenderingContext2D, x: number, y: number, t
 export const deadDropFrame = (ctx: CanvasRenderingContext2D, x: number, y: number, scale: number, now: number) => deadDrop(ctx, { x, y }, scale, now, 0);
 // ---------- 3D (decision 93, proof): the same district handed to the Three.js renderer ----------
 let R3: Renderer3D | null = null;
+/** The crew's hideout (decision 157): the 3D renderer shows the server room set and the four of you as figures; only the name plates are 2D. */
+function drawStage(ctx: CanvasRenderingContext2D, v: View, s: SimState, d: District, now: number, dtMs: number) {
+  const st = v.stage!, f = st.frame, g = d.grid;
+  fog3(s, g, g.fov(s.runner.pos));
+  const people: Fig[] = st.crew.map((c, k) => {
+    const a = animate(`stage${k}`, { x: (st.ox + c.x) * SCALE - 0.5, y: (st.oz + c.z) * SCALE - 0.5 }, dtMs, false);
+    if (!f.seats[k]?.moving) a.face = c.face;
+    const cc = tileToCell(a);
+    return { x: cc.x, y: cc.y, look: 'hacker' as Look, a, seed: hash(k, 5, 3), o: { hood: c.col } };
+  });
+  R3!.frame(scene3D(d), {
+    w: v.w, h: v.h, tw: v.tw, camX: v.cam.x, camY: v.cam.y, cy: v.cy, nightK: 0.4, blackout: false, now, dt: dtMs, figs: atlas3(v, people), fog: fogBuf, fogKey,
+    walls: wallN, kind: d.kind, hour: (s.t / 60) % 24,
+    stage: { ox: st.ox, oz: st.oz, trace: f.trace, alarm: f.alarm, sticks: f.sticks, door: st.door, sink: f.sink, now },
+  });
+  const scale = v.tw / 64;
+  st.crew.forEach((c, k) => {
+    const p = toScreen(v, people[k].x, people[k].y), fa = 1 - f.sink;
+    if (fa < 0.05) return;
+    ctx.save(); ctx.globalAlpha = fa; plate(ctx, p.x, p.y - 36 * scale, c.name, scale, c.col); ctx.restore();
+  });
+}
 /** Switch the world drawing to the Three.js renderer (or back to 2D with `null`). Overlays stay on the 2D canvas. */
 const wallN = new Map<number, number>();
+/** Is the world drawn by the 3D renderer (else the 2D fallback and its 2D server room)? */
+export const has3D = () => !!R3;
 export function set3D(r: Renderer3D | null) { R3 = r; gcache = null; atlas = null; scene3 = null; wallF.clear(); wallN.clear(); }
 /** A person to draw this frame: the original 2D figure, placed in the 3D world as a sprite. */
 type Fig = { x: number; y: number; look: Look; a: Anim; seed: number; o: NonNullable<Parameters<typeof figure>[6]> };
