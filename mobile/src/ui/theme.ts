@@ -1,7 +1,23 @@
-// Design tokens (UI pass, Cyberpunk × life-sim): one palette, one type scale, one set of surfaces.
+// Design tokens (neon noir, decision 155): one palette, one type scale, one set of surfaces.
 // Dark slate surfaces carry everything; amber is the only "do it" colour (primary actions, the focus ring),
-// cyan is telemetry and the active state, mint and coral speak for good and bad. Nothing else glows.
+// neon magenta and cyan are world, telemetry and crew, mint is good, and ONE red (T.danger) is danger.
+// The neon colours come from the shared palette (src/survival/neon.ts), which the world renderer imports too.
+// No other file under src/ui may contain a hex colour literal: scene art colours live in `RAW` below.
 import { Platform, TextStyle, ViewStyle } from 'react-native';
+import { NEON } from '../../../src/survival/neon';
+import { fonts, SYSTEM_FONTS } from './fonts';
+
+export { fonts };
+
+/** `#rrggbb` (or `#rrggbbaa`) to its channels. */
+const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+/** A colour at an alpha, as an rgba() string: every translucent colour in the UI is a token with this applied. */
+export const tint = (hex: string, a: number): string => { const [r, g, b] = rgb(hex); return `rgba(${r},${g},${b},${a})`; };
+/** `hex` pulled `k` (0..1) of the way towards `to`: tints of a token keep its hue. */
+export const mix = (hex: string, to: string, k: number): string => {
+  const a = rgb(hex), b = rgb(to);
+  return `#${a.map((v, i) => Math.round(v + (b[i] - v) * k).toString(16).padStart(2, '0')).join('')}`;
+};
 
 /** The palette. Every colour in the UI comes from here (or is one of these with an alpha suffix). */
 export const T = {
@@ -12,34 +28,176 @@ export const T = {
   // text
   ink: '#eef2f6', ink2: '#c3cbd6', muted: '#8893a4', faint: '#5d6878',
   // accents (used sparingly)
-  amber: '#ffc847', amberDeep: '#e8a317', amberInk: '#241800',
-  cyan: '#5ce1ff', cyanDeep: '#1aa9cc',
-  mint: '#4fe3a0', mintInk: '#03261a',
-  coral: '#ff5468', coralDeep: '#c8203a',
+  amber: NEON.amber, amberDeep: NEON.amberDeep, amberInk: '#241800',
+  cyan: NEON.cyan, cyanDeep: NEON.cyanDeep,
+  magenta: NEON.magenta, magentaDeep: NEON.magentaDeep,
+  mint: NEON.mint, mintInk: '#03261a',
+  /** The one danger red. */
+  danger: NEON.danger, dangerDeep: NEON.dangerDeep,
+  /** Legacy names for the danger red (same value). */
+  coral: NEON.danger, coralDeep: NEON.dangerDeep,
   warn: '#ffa23a',
+  /** Tints of the one danger red (text on dark, a wash, a well): the only reds besides danger itself. */
+  dangerSoft: mix(NEON.danger, '#ffffff', 0.4), dangerPale: mix(NEON.danger, '#ffffff', 0.72), dangerWell: mix(NEON.danger, '#000000', 0.86),
 } as const;
+
+/** Raw scene and illustration colours (intro art, city plan, effects). Screens reference these by name, never as literals. */
+export const RAW = {
+  black: '#000000',
+  white: '#ffffff',
+  clear: '#00000000',
+  shadowHalf: '#00000088',
+  solidBlack: '#000000ff',
+  x06170f: '#06170f',
+  x07090d: '#07090d',
+  x070b14: '#070b14',
+  x0a0f1c: '#0a0f1c',
+  x0b0f1a: '#0b0f1a',
+  x0b1120: '#0b1120',
+  x0b2418: '#0b2418',
+  x0c1016: '#0c1016',
+  x0d1424: '#0d1424',
+  x0e1628: '#0e1628',
+  x0f141b: '#0f141b',
+  x0f1626: '#0f1626',
+  x0f2430: '#0f2430',
+  x0f3a28: '#0f3a28',
+  x10151c: '#10151c',
+  x101a2c: '#101a2c',
+  x111111: '#111111',
+  x111a2e: '#111a2e',
+  terminalGreen: '#11ff66',
+  x123824: '#123824',
+  x13203a: '#13203a',
+  x14181f: '#14181f',
+  x151b24: '#151b24',
+  x16203a: '#16203a',
+  x173d5e: '#173d5e',
+  x18202b: '#18202b',
+  x18202c: '#18202c',
+  x18223a: '#18223a',
+  x1a2230: '#1a2230',
+  x1a2440: '#1a2440',
+  x1b222d: '#1b222d',
+  x1c2420: '#1c2420',
+  x1c2742: '#1c2742',
+  x1d2a48: '#1d2a48',
+  x1f2c4a: '#1f2c4a',
+  x1f5a80: '#1f5a80',
+  x222b27: '#222b27',
+  x232b37: '#232b37',
+  x24314f: '#24314f',
+  x2563eb: '#2563eb',
+  hackerWell: '#2a1630',
+  x2a332e: '#2a332e',
+  x2a3440: '#2a3440',
+  x2b4a8a: '#2b4a8a',
+  crewTeal: '#2bb3d4',
+  x2d3542: '#2d3542',
+  x2d3d63: '#2d3d63',
+  x2f3f66: '#2f3f66',
+  x2f6a35: '#2f6a35',
+  x2fb07b: '#2fb07b',
+  mintHalf: '#2fb07baa',
+  x333333: '#333333',
+  x33403a: '#33403a',
+  x394050: '#394050',
+  x3a2a20: '#3a2a20',
+  x3a4f80: '#3a4f80',
+  x3b3631: '#3b3631',
+  x3b82f6: '#3b82f6',
+  mintScene: '#3ddc84',
+  x4a5260: '#4a5260',
+  x4f8f4c: '#4f8f4c',
+  windowBlue: '#58b6ff',
+  x5a5f75: '#5a5f75',
+  x5b4a3a: '#5b4a3a',
+  x5d6a63: '#5d6a63',
+  x6b5640: '#6b5640',
+  x6c7a72: '#6c7a72',
+  crewLime: '#7fcf2b',
+  violetHalf: '#8a3fd1aa',
+  x8a93b8: '#8a93b8',
+  x8fd0ff: '#8fd0ff',
+  x9aa7b8: '#9aa7b8',
+  xa9b3cc: '#a9b3cc',
+  xb8bcc9: '#b8bcc9',
+  xbfffd9: '#bfffd9',
+  xc98a0e: '#c98a0e',
+  xc9ced6: '#c9ced6',
+  xc9d0ea: '#c9d0ea',
+  xcccccc: '#cccccc',
+  xcceeee: '#cceeee',
+  xccffee: '#ccffee',
+  hacker: '#d42bb8',
+  crewGold: '#d4a12b',
+  xd6aaff: '#d6aaff',
+  xd8f0ff: '#d8f0ff',
+  xdffbee: '#dffbee',
+  xe3e8ff: '#e3e8ff',
+  xe9b48f: '#e9b48f',
+  xf1f1f1: '#f1f1f1',
+  xf4f7fa: '#f4f7fa',
+  traceAmber: '#ffb02e',
+  amberFocus: '#ffc84766',
+  jokerGlowClear: '#ffcf3300',
+  jokerGlow: '#ffcf33aa',
+  jokerGlowHot: '#ffcf33ee',
+  xffd15a: '#ffd15a',
+  xffd66e: '#ffd66e',
+  xffd9a0: '#ffd9a0',
+  xffe08a: '#ffe08a',
+  frostHalf: '#ffffff88',
+} as const;
+
+/** Translucent tints by name, each derived from a token (`A.danger(0.4)`): scrims, veils, glows and hairlines. */
+export const A = {
+  white: (a: number) => tint(RAW.white, a), black: (a: number) => tint(RAW.black, a),
+  void: (a: number) => tint(T.void, a), bg: (a: number) => tint(T.bg, a), sheet: (a: number) => tint(T.sheet, a), ink: (a: number) => tint(T.ink, a),
+  danger: (a: number) => tint(T.danger, a), dangerDeep: (a: number) => tint(T.dangerDeep, a),
+  amber: (a: number) => tint(T.amber, a), mint: (a: number) => tint(T.mint, a), cyan: (a: number) => tint(T.cyan, a),
+  /** The joker card's violet. */
+  joker: (a: number) => tint('#a77bff', a),
+  /** The pale blue of hairlines. */
+  rime: (a: number) => tint('#c4d8f0', a),
+  /** The deep red-black of the starving vignette. */
+  starve: (a: number) => tint('#0a0000', a),
+  /** Raised surfaces: the top of a pressed key, a card, a panel; the deep well. */
+  raisedTop: (a: number) => tint('#1e2836', a), cardTop: (a: number) => tint('#1c232e', a), panelTop: (a: number) => tint('#181e28', a), wellDeep: (a: number) => tint(RAW.x0c1016, a),
+};
 
 /** Legacy names the screens already use, pointed at the new palette. */
 export const C = {
   glass: T.base, glassBorder: T.line, ink: T.ink, muted: T.muted, green: T.mint, amber: T.warn,
-  red: T.coral, blue: T.cyan, gold: T.amber, violet: T.cyan, bg: T.bg, board: '#14181f',
+  red: T.danger, blue: T.cyan, gold: T.amber, violet: T.magenta, bg: T.bg, board: '#14181f',
 };
 
-export const mono = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'ui-monospace, "SF Mono", Menlo, monospace' });
 export const sans = Platform.select({ ios: 'System', android: 'sans-serif', default: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' });
 /** System text at a CSS weight. */
 export const font = (size: number, weight: TextStyle['fontWeight'] = '400', extra: TextStyle = {}): TextStyle => ({ fontSize: size, fontWeight: weight, color: T.ink, ...extra });
 export const tabular: TextStyle = { fontVariant: ['tabular-nums'] };
 
+/** A custom family has its weight baked into the file: ask for 'normal' and pick the weight through the family (a CSS or native
+ *  bold on top would synthesise a second, fatter face). System fonts keep the CSS weight. */
+const loaded = (family: string, system: string) => family !== system;
+const face = (size: number, weight: TextStyle['fontWeight'], family: string, system: string, extra: TextStyle): TextStyle =>
+  font(size, loaded(family, system) ? 'normal' : weight, { fontFamily: family, ...extra });
+
+/** Family and weight for text set outside the scale below (SVG text, one-offs): custom families get weight 'normal' and the weight comes from the family. */
+export const monoFace = (weight: TextStyle['fontWeight'] = '700'): Pick<TextStyle, 'fontFamily' | 'fontWeight'> =>
+  loaded(fonts.monoMedium, SYSTEM_FONTS.monoMedium) ? { fontFamily: fonts.monoMedium, fontWeight: 'normal' } : { fontFamily: fonts.mono, fontWeight: weight };
+export const displayFace = (weight: TextStyle['fontWeight'] = '900'): Pick<TextStyle, 'fontFamily' | 'fontWeight'> =>
+  loaded(fonts.display, SYSTEM_FONTS.display) ? { fontFamily: fonts.display, fontWeight: 'normal' } : { fontFamily: fonts.display, fontWeight: weight };
+
 /** The type scale. Display: heavy, tight. Telemetry: mono caps, wide. Body: plain. Numbers: always tabular. */
 export const type = {
-  display: (size = 30): TextStyle => font(size, '900', { letterSpacing: -0.4, lineHeight: Math.round(size * 1.06) }),
-  title: (size = 18): TextStyle => font(size, '800', { letterSpacing: -0.1, lineHeight: Math.round(size * 1.2) }),
+  display: (size = 30): TextStyle => face(size, '900', fonts.display, SYSTEM_FONTS.display, { letterSpacing: -0.4, lineHeight: Math.round(size * 1.06) }),
+  title: (size = 18): TextStyle => face(size, '800', fonts.displaySemi, SYSTEM_FONTS.displaySemi, { letterSpacing: -0.1, lineHeight: Math.round(size * 1.2) }),
   label: (size = 13): TextStyle => font(size, '700', { lineHeight: Math.round(size * 1.25) }),
   body: (size = 13): TextStyle => font(size, '400', { color: T.ink2, lineHeight: Math.round(size * 1.38) }),
   meta: (size = 11.5): TextStyle => font(size, '500', { color: T.muted, lineHeight: Math.round(size * 1.35) }),
   /** Mono caps for kickers, tags and readouts: the "telemetry" voice. */
-  tele: (size = 10.5, color: string = T.cyan): TextStyle => font(size, '700', { color, fontFamily: mono, letterSpacing: size * 0.16, textTransform: 'uppercase' }),
+  tele: (size = 10.5, color: string = T.cyan): TextStyle => face(size, '700', fonts.monoMedium, SYSTEM_FONTS.monoMedium, { color, letterSpacing: size * 0.16, textTransform: 'uppercase' }),
   num: (size = 14, weight: TextStyle['fontWeight'] = '800'): TextStyle => font(size, weight, { fontVariant: ['tabular-nums'], letterSpacing: 0 }),
 };
 
@@ -83,4 +241,4 @@ export const ctaText: TextStyle = { fontSize: 16, fontWeight: '900', color: T.am
 export const TOUCH = 44;
 
 /** Need meters: the colour says how urgent, never which need (the icon says that). */
-export const needTone = (v: number) => (v > 55 ? T.mint : v > 25 ? T.warn : T.coral);
+export const needTone = (v: number) => (v > 55 ? T.mint : v > 25 ? T.warn : T.danger);

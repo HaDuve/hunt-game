@@ -6,21 +6,15 @@
 import React, { memo } from 'react';
 import { Circle, Defs, G, LinearGradient, Path, Pattern, Rect, Stop, Text as SvgText } from 'react-native-svg';
 import { BARRIERS, Barrier, CITY, EDGE, ROADS, districtTags } from '../../../src/survival/city';
-import { THEMES } from '../../../src/survival/render';
 import { CELL, labelScale, mapCentre, mapScale, metroStations, planAt, planBox, roadCurve } from './mapGeom';
 
 export { CELL, gateAt, labelScale, mapCentre, mapScale, metroStations, planAt, planBox, planSize, stationAt } from './mapGeom';
 import { IconG } from './Icon';
-import { T, sans } from './theme';
+import { MAP_INK as K } from './mapInk';
+import { sans, T } from './theme';
 
-/** The metro line's colour, the same blue as the station signs in the streets. */
-const METRO = '#3b82f6';
 const ROOF = new Set('#HCOiclyz');
 const hash = (x: number, y: number, k: number) => { const h = Math.sin(x * 127.1 + y * 311.7 + k * 74.7) * 43758.5453; return h - Math.floor(h); };
-const shade = (hex: string, f: number) => {
-  const n = parseInt(hex.slice(1), 16), c = (v: number) => Math.max(0, Math.min(255, Math.round(v * f)));
-  return `#${((c(n >> 16) << 16) | (c((n >> 8) & 255) << 8) | c(n & 255)).toString(16).padStart(6, '0')}`;
-};
 
 /** The metro line through every station, in district order, drawn like a transit map: straight runs and 45° bends only. */
 export const metroPath = (W: number, H: number) => {
@@ -35,52 +29,46 @@ export const metroPath = (W: number, H: number) => {
 };
 
 
-/** One district, drawn from its rows: blocks paved, roofs with a little drop shadow, parks, water, metro and van bays. */
+/** One district, drawn from its rows as a dark plan: roofs, parks, water, metro and van bays in its neon colour. */
 const Plan = memo(function Plan({ id, here }: { id: number; here: boolean }) {
-  const d = CITY[id], th = THEMES[d.kind % THEMES.length], rows = d.grid.rows;
+  const d = CITY[id], rows = d.grid.rows, col = d.color;
   const W = rows[0].length * CELL, H = rows.length * CELL;
-  const shadows: React.ReactNode[] = [], tiles: React.ReactNode[] = [], marks: React.ReactNode[] = [];
+  const tiles: React.ReactNode[] = [], marks: React.ReactNode[] = [];
   rows.forEach((row, y) => {
     for (let x = 0; x < row.length; x++) {
       const t = row[x], X = x * CELL, Y = y * CELL, k = `${x},${y}`;
-      if (t === '.' || t === 'G') continue; // street: the asphalt underneath
-      if (ROOF.has(t)) {
-        const roof = th.roofs[Math.floor(hash(x, y, 3) * th.roofs.length)];
-        shadows.push(<Rect key={k} x={X + 0.9} y={Y + 1.1} width={CELL} height={CELL} fill="#000" opacity={0.35} />);
-        tiles.push(<Rect key={k} x={X + 0.25} y={Y + 0.25} width={CELL - 0.5} height={CELL - 0.5} rx={0.5} fill={roof} />);
-        tiles.push(<Rect key={k + 'h'} x={X + 0.25} y={Y + 0.25} width={CELL - 0.5} height={0.9} fill="#fff" opacity={0.18} />);
+      if (t === '.' || t === 'G') continue; // street: the dark ground underneath
+      if (ROOF.has(t) || t === 'W') {
+        tiles.push(<Rect key={k} x={X + 0.3} y={Y + 0.3} width={CELL - 0.6} height={CELL - 0.6} rx={0.5} fill={K.roof} />);
+        tiles.push(<Rect key={k + 'o'} x={X + 0.3} y={Y + 0.3} width={CELL - 0.6} height={CELL - 0.6} rx={0.5} fill={col} opacity={0.16 + hash(x, y, 3) * 0.12} />);
       } else if (t === 'P' || t === 'B') {
-        tiles.push(<Rect key={k} x={X} y={Y} width={CELL} height={CELL} fill="#4f8f4c" />);
-        if (hash(x, y, 5) < 0.55) tiles.push(<Circle key={k + 't'} cx={X + 1 + hash(x, y, 6) * 2} cy={Y + 1 + hash(x, y, 8) * 2} r={1.1} fill="#2f6a35" />);
+        tiles.push(<Rect key={k} x={X} y={Y} width={CELL} height={CELL} fill={K.park} opacity={0.12} />);
+        if (hash(x, y, 5) < 0.4) tiles.push(<Circle key={k + 't'} cx={X + 1 + hash(x, y, 6) * 2} cy={Y + 1 + hash(x, y, 8) * 2} r={0.8} fill={K.park} opacity={0.5} />);
       } else if (t === 'F') {
-        tiles.push(<Rect key={k} x={X} y={Y} width={CELL} height={CELL} fill="#4f8f4c" />);
-        tiles.push(<Circle key={k + 'w'} cx={X + CELL / 2} cy={Y + CELL / 2} r={1.6} fill="#58b6ff" stroke="#d8f0ff" strokeWidth={0.4} />);
-      } else if (t === 'W') {
-        shadows.push(<Rect key={k} x={X + 0.9} y={Y + 1.1} width={CELL} height={CELL} fill="#000" opacity={0.35} />);
-        tiles.push(<Rect key={k} x={X + 0.25} y={Y + 0.25} width={CELL - 0.5} height={CELL - 0.5} fill={shade(th.roofs[0], 0.9)} />);
-        tiles.push(<Path key={k + 'c'} d={`M${X + 0.5},${Y + 1.4}H${X + CELL - 0.5}M${X + 0.5},${Y + 2.6}H${X + CELL - 0.5}`} stroke="#000" strokeOpacity={0.18} strokeWidth={0.4} />);
+        tiles.push(<Rect key={k} x={X} y={Y} width={CELL} height={CELL} fill={K.park} opacity={0.12} />);
+        tiles.push(<Circle key={k + 'w'} cx={X + CELL / 2} cy={Y + CELL / 2} r={1.5} fill="none" stroke={K.fountain} strokeWidth={0.5} />);
       } else if (t === 'f') {
-        tiles.push(<Rect key={k} x={X} y={Y} width={CELL} height={CELL} fill={th.walk} />);
-        tiles.push(<Rect key={k + 'f'} x={X} y={Y + CELL / 2 - 0.3} width={CELL} height={0.6} fill="#5b4a3a" />);
+        tiles.push(<Rect key={k} x={X} y={Y + CELL / 2 - 0.3} width={CELL} height={0.6} fill={K.detail} opacity={0.7} />);
       } else {
-        tiles.push(<Rect key={k} x={X} y={Y} width={CELL} height={CELL} fill={th.walk} />);
-        if (t === 'S') marks.push(<G key={k}><Circle cx={X + CELL / 2} cy={Y + CELL / 2} r={2.6} fill="#2563eb" stroke="#fff" strokeWidth={0.6} /><Path d={`M${X + 0.9},${Y + 3}V${Y + 1}l1.1,1.3l1.1,-1.3V${Y + 3}`} stroke="#fff" strokeWidth={0.55} fill="none" /></G>);
-        if (t === 'V') marks.push(<Rect key={k} x={X + 0.6} y={Y + 1.1} width={2.8} height={1.8} rx={0.4} fill="#f1f1f1" stroke="#333" strokeWidth={0.3} />);
+        tiles.push(<Rect key={k} x={X} y={Y} width={CELL} height={CELL} fill={K.street} />);
+        if (t === 'S') marks.push(<G key={k}><Circle cx={X + CELL / 2} cy={Y + CELL / 2} r={2.2} fill={K.metroCasing} stroke={K.metro} strokeWidth={0.7} /></G>);
+        if (t === 'V') marks.push(<Rect key={k} x={X + 0.6} y={Y + 1.1} width={2.8} height={1.8} rx={0.4} fill="none" stroke={K.detail} strokeWidth={0.4} />);
       }
     }
   });
   return (
-    <G opacity={1}>
-      {/* the district's own ground and road network */}
-      <Rect x={-3} y={-3} width={W + 6} height={H + 6} rx={6} fill="#000" opacity={0.35} />
-      <Rect x={-2} y={-2} width={W + 4} height={H + 4} rx={5} fill={shade(th.ground, 0.42)} />
+    <G>
+      {/* the district's own ground and road network, dark */}
+      <Rect x={-2} y={-2} width={W + 4} height={H + 4} rx={5} fill={K.block} />
       {/* lane markings down the middle of each street */}
-      {rows.map((_, y) => ((y - EDGE) % 4 === 0 && y > 0 && y < rows.length - 1 ? <Rect key={'r' + y} x={0} y={y * CELL + CELL / 2 - 0.15} width={W} height={0.3} fill="#fff" opacity={0.16} /> : null))}
-      {rows[0].split('').map((_, x) => ((x - EDGE) % 4 === 0 && x > 0 && x < rows[0].length - 1 ? <Rect key={'c' + x} x={x * CELL + CELL / 2 - 0.15} y={0} width={0.3} height={H} fill="#fff" opacity={0.16} /> : null))}
-      {shadows}
+      {rows.map((_, y) => ((y - EDGE) % 4 === 0 && y > 0 && y < rows.length - 1 ? <Rect key={'r' + y} x={0} y={y * CELL + CELL / 2 - 0.15} width={W} height={0.3} fill={K.detail} opacity={0.35} /> : null))}
+      {rows[0].split('').map((_, x) => ((x - EDGE) % 4 === 0 && x > 0 && x < rows[0].length - 1 ? <Rect key={'c' + x} x={x * CELL + CELL / 2 - 0.15} y={0} width={0.3} height={H} fill={K.detail} opacity={0.35} /> : null))}
       {tiles}
       {marks}
-      <Rect x={-2} y={-2} width={W + 4} height={H + 4} rx={5} fill="none" stroke={here ? '#4fe3a0' : 'rgba(196,216,240,0.28)'} strokeWidth={here ? 2.2 : 1.2} />
+      {/* the neon outline: a soft glow under a bright line; "you are here" adds a mint ring outside it */}
+      <Rect x={-2} y={-2} width={W + 4} height={H + 4} rx={5} fill="none" stroke={col} strokeWidth={5} opacity={0.18} />
+      <Rect x={-2} y={-2} width={W + 4} height={H + 4} rx={5} fill="none" stroke={col} strokeWidth={1.4} />
+      {here ? <Rect x={-5} y={-5} width={W + 10} height={H + 10} rx={8} fill="none" stroke={K.here} strokeWidth={1.8} /> : null}
     </G>
   );
 });
@@ -102,20 +90,20 @@ function BarrierArt({ a, b, kind, W, H }: { a: number; b: number; kind: Barrier;
   const r = (x0: number, y0: number, w: number, h: number) => (across ? { x: mx + y0 - h / 2, y: my + x0 - w / 2, width: h, height: w } : { x: mx + x0 - w / 2, y: my + y0 - h / 2, width: w, height: h });
   const parts: React.ReactNode[] = [];
   if (kind === 'canal') {
-    parts.push(<Rect key="b" {...r(0, 0, len, wide + 3)} rx={1.5} fill="#2a3440" />, <Rect key="w" {...r(0, 0, len, wide)} rx={1} fill="#1f5a80" />, <Rect key="s" {...r(0, -wide * 0.18, len * 0.94, wide * 0.12)} fill="#8fd0ff" opacity={0.35} />);
+    parts.push(<Rect key="b" {...r(0, 0, len, wide + 3)} rx={1.5} fill={K.barrierBody} />, <Rect key="w" {...r(0, 0, len, wide)} rx={1} fill={K.water} opacity={0.45} />, <Rect key="s" {...r(0, -wide * 0.18, len * 0.94, wide * 0.12)} fill={K.fountain} opacity={0.35} />);
   } else if (kind === 'rail') {
-    parts.push(<Rect key="b" {...r(0, 0, len, wide + 2)} rx={1} fill="#3b3631" />);
-    for (let t = -len / 2 + 2; t < len / 2 - 1; t += 3.2) parts.push(<Rect key={'t' + t} {...r(t, 0, 1.1, wide)} fill="#6b5640" />);
-    parts.push(<Rect key="r1" {...r(0, -wide * 0.24, len, 0.8)} fill="#c9ced6" />, <Rect key="r2" {...r(0, wide * 0.24, len, 0.8)} fill="#c9ced6" />);
+    parts.push(<Rect key="b" {...r(0, 0, len, wide + 2)} rx={1} fill={K.barrierBody} />);
+    for (let t = -len / 2 + 2; t < len / 2 - 1; t += 3.2) parts.push(<Rect key={'t' + t} {...r(t, 0, 1.1, wide)} fill={K.barrierLine} opacity={0.6} />);
+    parts.push(<Rect key="r1" {...r(0, -wide * 0.24, len, 0.8)} fill={K.barrierLine} />, <Rect key="r2" {...r(0, wide * 0.24, len, 0.8)} fill={K.barrierLine} />);
   } else {
-    parts.push(<Rect key="s" {...r(1.2, 1.6, len, wide + 2)} rx={1.5} fill="#000" opacity={0.45} />, <Rect key="b" {...r(0, 0, len, wide + 2)} rx={1.5} fill="#4a5260" />, <Rect key="a" {...r(0, 0, len, wide - 1)} fill="#2d3542" />);
-    for (let t = -len / 2 + 2; t < len / 2 - 2; t += 5) parts.push(<Rect key={'c' + t} {...r(t + 1.2, 0, 2.4, 0.6)} fill="#ffc847" opacity={0.7} />);
+    parts.push(<Rect key="b" {...r(0, 0, len, wide + 2)} rx={1.5} fill={K.barrierBody} />, <Rect key="a" {...r(0, 0, len, wide - 1)} fill={K.shadow} opacity={0.8} />);
+    for (let t = -len / 2 + 2; t < len / 2 - 2; t += 5) parts.push(<Rect key={'c' + t} {...r(t + 1.2, 0, 2.4, 0.6)} fill={K.roadLane} opacity={0.7} />);
   }
   return (
     <G>
       {parts}
-      <Circle cx={mx} cy={my} r={5.2} fill="#10151c" stroke={T.coral} strokeWidth={1.3} />
-      <Path d={`M${mx - 3},${my + 3}L${mx + 3},${my - 3}`} stroke={T.coral} strokeWidth={1.3} strokeLinecap="round" />
+      <Circle cx={mx} cy={my} r={5.2} fill={K.shadow} stroke={K.barrier} strokeWidth={1.3} />
+      <Path d={`M${mx - 3},${my + 3}L${mx + 3},${my - 3}`} stroke={K.barrier} strokeWidth={1.3} strokeLinecap="round" />
     </G>
   );
 }
@@ -129,13 +117,13 @@ export function DistrictLabel({ id, W, H, tone, ink }: { id: number; W: number; 
     {/* How it plays: small glyphs in the plan's lower right corner, clear of the roads and the plate. */}
     {tags.length ? (
       <G transform={`translate(${box.w / 2 - 7 * k},${box.h / 2 - 7 * k}) scale(${k})`}>
-        {tags.map((t, i) => <G key={t.icon} transform={`translate(${-i * 14},0)`}><Circle r={6.4} fill="#10151c" stroke="rgba(196,216,240,0.35)" strokeWidth={0.8} /><IconG e={t.icon} x={0} y={0} size={8.5} color={t.icon === 'shield' ? T.coral : T.ink} /></G>)}
+        {tags.map((t, i) => <G key={t.icon} transform={`translate(${-i * 14},0)`}><Circle r={6.4} fill={K.shadow} stroke={c.color} strokeOpacity={0.6} strokeWidth={0.8} /><IconG e={t.icon} x={0} y={0} size={8.5} color={t.icon === 'shield' ? T.danger : T.ink} /></G>)}
       </G>
     ) : null}
     <G transform={`translate(0,${box.h / 2 + 11 * k}) scale(${k})`}>
-      <Rect x={-52} y={-10} width={104} height={22} rx={11} fill="#000" opacity={0.3} />
-      <Rect x={-52} y={-12} width={104} height={22} rx={4} fill={tone ? `${tone}26` : '#10151c'} stroke={tone ?? 'rgba(196,216,240,0.3)'} strokeWidth={tone ? 1.6 : 1} />
-      <IconG e={c.icon} x={-40} y={-1} size={13} color={tone ?? T.cyan} />
+      <Rect x={-52} y={-12} width={104} height={22} rx={4} fill={K.shadow} opacity={0.85} />
+      <Rect x={-52} y={-12} width={104} height={22} rx={4} fill={tone ?? c.color} opacity={0.14} stroke={tone ?? c.color} strokeWidth={tone ? 1.6 : 1} />
+      <IconG e={c.icon} x={-40} y={-1} size={13} color={tone ?? c.color} />
       <SvgText fontFamily={sans} x={6} y={3.5} fontSize={c.name.length > 13 ? 10.5 : 11.5} fontWeight="800" fill={ink ?? T.ink} textAnchor="middle">{c.name}</SvgText>
     </G>
     </G>
@@ -148,44 +136,38 @@ export const CityArt = memo(function CityArt({ W, H, here, metro }: { W: number;
     <G>
       <Defs>
         <Pattern id="blocks" width={18} height={18} patternUnits="userSpaceOnUse">
-          <Rect width={18} height={18} fill="#0f141b" />
-          <Rect x={2} y={2} width={14} height={14} rx={1} fill="#151b24" />
-          <Rect x={4} y={4} width={4} height={4} fill="#1b222d" />
-          <Rect x={10} y={9} width={5} height={5} fill="#1b222d" />
+          <Rect width={18} height={18} fill={K.ground} />
+          <Rect x={2} y={2} width={14} height={14} rx={1} fill={K.block} />
         </Pattern>
-        <LinearGradient id="river" x1="0" y1="0" x2="1" y2="1">
-          <Stop offset="0" stopColor="#173d5e" />
-          <Stop offset="1" stopColor="#1f5a80" />
-        </LinearGradient>
         <LinearGradient id="vignette" x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor="#07090d" stopOpacity={0.55} />
-          <Stop offset="0.25" stopColor="#07090d" stopOpacity={0} />
-          <Stop offset="0.8" stopColor="#07090d" stopOpacity={0} />
-          <Stop offset="1" stopColor="#07090d" stopOpacity={0.6} />
+          <Stop offset="0" stopColor={K.ground} stopOpacity={0.55} />
+          <Stop offset="0.25" stopColor={K.ground} stopOpacity={0} />
+          <Stop offset="0.8" stopColor={K.ground} stopOpacity={0} />
+          <Stop offset="1" stopColor={K.ground} stopOpacity={0.6} />
         </LinearGradient>
       </Defs>
       {/* the rest of the city: dim blocks you never go to */}
       <Rect width={W} height={H} fill="url(#blocks)" />
-      {/* a river down the far edge, with an embankment */}
-      <Path d={`M${W * 0.96},-10 C${W * 0.86},${H * 0.25} ${W * 1.02},${H * 0.55} ${W * 0.9},${H * 0.8} S${W * 0.92},${H} ${W * 0.95},${H + 10}`} stroke="#232b37" strokeWidth={30} fill="none" />
-      <Path d={`M${W * 0.96},-10 C${W * 0.86},${H * 0.25} ${W * 1.02},${H * 0.55} ${W * 0.9},${H * 0.8} S${W * 0.92},${H} ${W * 0.95},${H + 10}`} stroke="url(#river)" strokeWidth={24} fill="none" />
+      {/* a river down the far edge */}
+      <Path d={`M${W * 0.96},-10 C${W * 0.86},${H * 0.25} ${W * 1.02},${H * 0.55} ${W * 0.9},${H * 0.8} S${W * 0.92},${H} ${W * 0.95},${H + 10}`} stroke={K.water} strokeOpacity={0.22} strokeWidth={24} fill="none" />
+      <Path d={`M${W * 0.96},-10 C${W * 0.86},${H * 0.25} ${W * 1.02},${H * 0.55} ${W * 0.9},${H * 0.8} S${W * 0.92},${H} ${W * 0.95},${H + 10}`} stroke={K.water} strokeOpacity={0.6} strokeWidth={1} fill="none" />
       {/* roads between districts: kerb, asphalt, centre line */}
-      {ROADS.map(([a, b], i) => <Path key={'k' + i} d={roadPath(a, b, W, H)} stroke="#000" strokeOpacity={0.45} strokeWidth={13 * Math.min(1, mapScale(W, H))} fill="none" strokeLinecap="round" />)}
-      {ROADS.map(([a, b], i) => <Path key={'a' + i} d={roadPath(a, b, W, H)} stroke="#2d3542" strokeWidth={10 * Math.min(1, mapScale(W, H))} fill="none" strokeLinecap="round" />)}
-      {ROADS.map(([a, b], i) => <Path key={'c' + i} d={roadPath(a, b, W, H)} stroke="#ffc847" strokeOpacity={0.55} strokeWidth={0.9} strokeDasharray="4 4" fill="none" />)}
-      {/* the metro line: one solid transit-map stroke with a dark casing, under the plans */}
-      <Path d={metro} fill="none" stroke="#05070a" strokeOpacity={0.75} strokeWidth={7} strokeLinecap="round" strokeLinejoin="round" />
-      <Path d={metro} fill="none" stroke={METRO} strokeWidth={3.6} strokeLinecap="round" strokeLinejoin="round" />
+      {ROADS.map(([a, b], i) => <Path key={'k' + i} d={roadPath(a, b, W, H)} stroke={K.kerb} strokeOpacity={0.6} strokeWidth={13 * Math.min(1, mapScale(W, H))} fill="none" strokeLinecap="round" />)}
+      {ROADS.map(([a, b], i) => <Path key={'a' + i} d={roadPath(a, b, W, H)} stroke={K.road} strokeWidth={10 * Math.min(1, mapScale(W, H))} fill="none" strokeLinecap="round" />)}
+      {ROADS.map(([a, b], i) => <Path key={'c' + i} d={roadPath(a, b, W, H)} stroke={K.roadLane} strokeOpacity={0.55} strokeWidth={0.9} strokeDasharray="4 4" fill="none" />)}
+      {/* the metro line: one cyan transit-map stroke with a dark casing, under the plans */}
+      <Path d={metro} fill="none" stroke={K.metroCasing} strokeOpacity={0.75} strokeWidth={7} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d={metro} fill="none" stroke={K.metro} strokeWidth={3.6} strokeLinecap="round" strokeLinejoin="round" />
       {BARRIERS.map((x) => <BarrierArt key={`${x.a}-${x.b}`} a={x.a} b={x.b} kind={x.kind} W={W} H={H} />)}
       {CITY.map((c) => { const o = planAt(c.id, W, H), k = mapScale(W, H); return <G key={c.id} transform={`translate(${o.x},${o.y}) scale(${k})`}><Plan id={c.id} here={c.id === here} /></G>; })}
       {/* the line again over the plans, so you can follow it station to station */}
-      <Path d={metro} fill="none" stroke="#05070a" strokeOpacity={0.55} strokeWidth={4.6} strokeLinecap="round" strokeLinejoin="round" />
-      <Path d={metro} fill="none" stroke={METRO} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />
-      {/* stations on top of the plans: the same blue "M" sign as the metro entrances in the streets, so it reads as the metro */}
+      <Path d={metro} fill="none" stroke={K.metroCasing} strokeOpacity={0.55} strokeWidth={4.6} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d={metro} fill="none" stroke={K.metro} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />
+      {/* stations on top of the plans: the cyan "M" sign as the metro entrances in the streets, so it reads as the metro */}
       {metroStations(W, H).map((p, i) => (
         <G key={'st' + i}>
-          <Circle cx={p.x} cy={p.y} r={6.2} fill={METRO} stroke="#fff" strokeWidth={1.4} />
-          <Path d={`M${p.x - 2.6},${p.y + 2.4}V${p.y - 2.4}L${p.x},${p.y + 0.6}L${p.x + 2.6},${p.y - 2.4}V${p.y + 2.4}`} stroke="#fff" strokeWidth={1.3} strokeLinejoin="round" strokeLinecap="round" fill="none" />
+          <Circle cx={p.x} cy={p.y} r={6.2} fill={K.metroCasing} stroke={K.metro} strokeWidth={1.6} />
+          <Path d={`M${p.x - 2.6},${p.y + 2.4}V${p.y - 2.4}L${p.x},${p.y + 0.6}L${p.x + 2.6},${p.y - 2.4}V${p.y + 2.4}`} stroke={K.metroSign} strokeWidth={1.3} strokeLinejoin="round" strokeLinecap="round" fill="none" />
         </G>
       ))}
       <Rect width={W} height={H} fill="url(#vignette)" />

@@ -1,6 +1,7 @@
 // The browser build's CSS keyframes, as Reanimated 4 CSS animations (same timings and curves).
 import type { ViewStyle } from 'react-native';
 import { cubicBezier, steps } from 'react-native-reanimated';
+import { RAW } from './theme';
 
 type A = Record<string, unknown>;
 const run = (name: A, ms: number, opts: { delay?: number; ease?: unknown; count?: number | 'infinite'; dir?: string; fill?: string } = {}) => ({
@@ -29,7 +30,6 @@ export const nemin = (delay = 900) => run({
   '30%': { transform: [{ translateX: 5 }, { scale: 1 }] }, '40%': { transform: [{ translateX: -3 }, { scale: 1 }] }, '100%': { opacity: 1, transform: [{ translateX: 0 }, { scale: 1 }] },
 }, 700, { delay });
 export const slam = (delay = 0) => run({ '0%': { opacity: 0, transform: [{ scale: 1.6 }, { translateY: -10 }] }, '60%': { opacity: 1, transform: [{ scale: 0.96 }, { translateY: 0 }] }, '100%': { opacity: 1, transform: [{ scale: 1 }, { translateY: 0 }] } }, 380, { delay, ease: cubicBezier(0.2, 1.4, 0.3, 1) });
-export const stamp = run({ '0%': { opacity: 0, transform: [{ rotate: '-4deg' }, { scale: 2.6 }] }, '100%': { opacity: 1, transform: [{ rotate: '-4deg' }, { scale: 1 }] } }, 450, { delay: 100, ease: cubicBezier(0.3, 1.6, 0.5, 1) });
 export const dealIn = (delay = 0) => run({ from: { opacity: 0, transform: [{ translateY: 14 }, { scale: 0.96 }] }, to: { opacity: 1, transform: [{ translateY: 0 }, { scale: 1 }] } }, 350, { delay });
 export const claim = run({ '0%': { transform: [{ scale: 0.96 }] }, '40%': { transform: [{ scale: 1.04 }] }, '100%': { transform: [{ scale: 1 }] } }, 600, { ease: cubicBezier(0.2, 1.4, 0.3, 1) });
 export const shake = run({ '0%': { transform: [{ translateX: 0 }] }, '25%': { transform: [{ translateX: -1 }] }, '75%': { transform: [{ translateX: 1 }] }, '100%': { transform: [{ translateX: 0 }] } }, 120, { ease: 'linear', count: 'infinite', fill: 'none' });
@@ -44,9 +44,9 @@ export const spotted = run({
   '22%': { transform: [{ scale: 1 }, { translateY: 0 }] }, '75%': { opacity: 1 }, '100%': { opacity: 0, transform: [{ scale: 1 }, { translateY: -8 }] },
 }, 1600, { ease: 'ease-out' });
 export const flash = run({ '0%': { opacity: 0.95 }, '100%': { opacity: 0 } }, 700, { ease: 'ease-out' });
-export const jglow = run({ '0%': { boxShadow: '0 0 0 0 #ffcf33aa' }, '100%': { boxShadow: '0 0 0 14px #ffcf3300' } }, 1200, { ease: 'ease-out', count: 'infinite', fill: 'none' });
+export const jglow = run({ '0%': { boxShadow: `0 0 0 0 ${RAW.jokerGlow}` }, '100%': { boxShadow: `0 0 0 14px ${RAW.jokerGlowClear}` } }, 1200, { ease: 'ease-out', count: 'infinite', fill: 'none' });
 /** One glow after you take a joker (it closes the menu and lands here). */
-export const jtook = run({ '0%': { boxShadow: '0 0 0 0 #ffcf33ee', transform: [{ scale: 1.12 }] }, '40%': { transform: [{ scale: 1 }] }, '100%': { boxShadow: '0 0 0 18px #ffcf3300', transform: [{ scale: 1 }] } }, 1000, { ease: 'ease-out', fill: 'none' });
+export const jtook = run({ '0%': { boxShadow: `0 0 0 0 ${RAW.jokerGlowHot}`, transform: [{ scale: 1.12 }] }, '40%': { transform: [{ scale: 1 }] }, '100%': { boxShadow: `0 0 0 18px ${RAW.jokerGlowClear}`, transform: [{ scale: 1 }] } }, 1000, { ease: 'ease-out', fill: 'none' });
 export const kb = run({ '0%': { opacity: 0, transform: [{ scale: 1.12 }, { translateY: 4 }] }, '12%': { opacity: 1 }, '100%': { opacity: 1, transform: [{ scale: 1 }, { translateY: 0 }] } }, 7000, { ease: 'ease-out' });
 export const glitchCut = run({ '0%': { transform: [{ translateX: -8 }], opacity: 0.6 }, '25%': { transform: [{ translateX: 6 }] }, '50%': { transform: [{ translateX: 0 }], opacity: 1 }, '100%': { transform: [{ translateX: 0 }] } }, 350, { ease: steps(1) });
 export const alarmShake = run({ '0%': { transform: [{ translateX: 0 }, { translateY: 0 }] }, '25%': { transform: [{ translateX: -3 }, { translateY: 2 }] }, '75%': { transform: [{ translateX: 3 }, { translateY: -2 }] }, '100%': { transform: [{ translateX: 0 }, { translateY: 0 }] } }, 80, { ease: 'linear', count: 10, fill: 'none' });
@@ -62,3 +62,11 @@ export const artIn = run({ from: { opacity: 0, transform: [{ translateX: 40 }, {
 export const spin = run({ from: { transform: [{ rotate: '0deg' }] }, to: { transform: [{ rotate: '360deg' }] } }, 900, { ease: 'linear', count: 'infinite', fill: 'none' });
 /** edgeRamp: fades in over the hold that closes a menu by pushing past its edge (decision 136). */
 export const edgeRamp = (ms: number) => run({ from: { opacity: 0 }, to: { opacity: 1 } }, ms, { ease: 'ease-in' });
+/** Choose-your-edge cards flip in around their vertical axis (#61); reduced motion never uses it (see `flipPlan`). */
+export const flipIn = (delay: number, ms: number) => run({ '0%': { opacity: 0, transform: [{ perspective: 700 }, { rotateY: '90deg' }] }, '60%': { opacity: 1, transform: [{ perspective: 700 }, { rotateY: '-8deg' }] }, '100%': { opacity: 1, transform: [{ perspective: 700 }, { rotateY: '0deg' }] } }, ms, { delay, ease: EASE_SNAP });
+/** The glow that blooms once around a card you pick. */
+export const pickGlow = (ms: number, color: string) => run({ '0%': { boxShadow: `0 0 0 0 ${color}, 0 0 0 0 ${color}` }, '40%': { boxShadow: `0 0 0 4px ${color}, 0 0 36px 6px ${color}` }, '100%': { boxShadow: `0 0 0 2px ${color}, 0 0 22px 2px ${color}` } }, ms, { ease: 'ease-out' });
+/** A radio line flickers in like a bad signal, holds, and clears. */
+export const radioBlink = run({ '0%': { opacity: 0 }, '6%': { opacity: 1 }, '12%': { opacity: 0.35 }, '18%': { opacity: 1 }, '24%': { opacity: 0.6 }, '30%': { opacity: 1 }, '88%': { opacity: 1 }, '100%': { opacity: 0 } }, 2400, { ease: 'linear' });
+/** Escaped: the figure walks out of the frame to the right and fades into the city. */
+export const leaveCity = run({ '0%': { opacity: 1, transform: [{ translateX: 0 }] }, '70%': { opacity: 1 }, '100%': { opacity: 0.0, transform: [{ translateX: 90 }] } }, 3400, { delay: 900, ease: 'ease-in', fill: 'both' });

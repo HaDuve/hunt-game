@@ -8,6 +8,7 @@ import { AlphaType, ColorType, Skia, type SkSurface } from '@shopify/react-nativ
 import type { ComponentType } from 'react';
 import type { ViewProps } from 'react-native';
 import { set3D } from '../../../src/survival/render';
+import { flipRows, hasVisiblePixels } from '../../../src/survival/portrait3d';
 import type { Surface2D } from '../../../src/survival/render3d';
 import { SkiaLayer, type SkiaEnv } from '../canvas/skia2d';
 
@@ -102,7 +103,59 @@ export function startNative3D(gl: GL, width: number, env: SkiaEnv): Running3D {
   const r = new Renderer3D(canvas, { context: gl, antialias: false, ldr: true, dpr: () => dpr, maxSceneDpr: SCENE_DPR, beforeGL, figEveryMs: FIG_EVERY_MS, shadowMap: SHADOW_MAP });
   set3D(r);
   return {
-    stop() { set3D(null); try { r.r.dispose(); } catch { /* the context may already be gone */ } },
+    stop() { set3D(null); try { r.dispose(); r.r.dispose(); } catch { /* the context may already be gone */ } },
     present() { if (!drew) return; drew = false; gl.endFrameEXP(); inFlight = true; },
   };
+}
+
+/**
+ * A portrait snapshot (#57): the figure's three.js scene drawn once on a headless expo-gl context, read back as RGBA bytes
+ * (top row first). Resolves null when this device can't (no expo-gl, no context, any error, or nothing but blank pixels):
+ * the caller draws the 2D portrait. One at a time, on ONE lazily created context and renderer that every look reuses
+ * (expo-gl contexts are heavy, and a lineup asks for four). On any failure the context is destroyed and the next look starts afresh.
+ */
+let portraitQueue: Promise<unknown> = Promise.resolve();
+let headless: { gl: GL; r: import('three').WebGLRenderer } | null = null;
+async function headlessGL() {
+  if (headless) return headless;
+  const { GLView } = require('expo-gl') as { GLView: { createContextAsync(): Promise<GL>; destroyContextAsync(gl: GL): Promise<boolean> } };
+  const gl = await GLView.createContextAsync();
+  try {
+    const THREE = require('three') as typeof import('three');
+    const canvas = { width: 1, height: 1, clientWidth: 1, clientHeight: 1, style: {}, addEventListener() {}, removeEventListener() {}, getContext: () => gl } as unknown as HTMLCanvasElement;
+    headless = { gl, r: new THREE.WebGLRenderer({ canvas, context: gl, antialias: false, alpha: true, stencil: false }) };
+    headless.r.setPixelRatio(1);
+    return headless;
+  } catch (e) { void GLView.destroyContextAsync(gl).catch(() => {}); throw e; }
+}
+async function dropHeadless() {
+  const h = headless; headless = null;
+  if (!h) return;
+  try { h.r.dispose(); } catch { /* already gone */ }
+  try { await (require('expo-gl') as { GLView: { destroyContextAsync(gl: GL): Promise<boolean> } }).GLView.destroyContextAsync(h.gl); } catch { /* already gone */ }
+}
+export function renderPortraitNative(m: import('../../../src/survival/portrait3d').PortraitModel, w: number, h: number): Promise<Uint8Array | null> {
+  if (!has3D) return Promise.resolve(null);
+  const run = async (): Promise<Uint8Array | null> => {
+    try {
+      const { r, gl } = await headlessGL();
+      const THREE = require('three') as typeof import('three');
+      const { drawModel } = require('../../../src/survival/portraitGL') as typeof import('../../../src/survival/portraitGL');
+      // The context's own framebuffer reads back as zeros on some devices: draw into an explicit render target.
+      const rt = new THREE.WebGLRenderTarget(w, h, { depthBuffer: true });
+      try {
+        r.setRenderTarget(rt);
+        drawModel(r, m, w, h);
+        gl.flushEXP();
+        const px = new Uint8Array(w * h * 4);
+        r.readRenderTargetPixels(rt, 0, 0, w, h, px);
+        if (!hasVisiblePixels(px)) { await dropHeadless(); return null; }
+        // GL reads bottom row first: flip to top row first for Skia.
+        return flipRows(px, w, h);
+      } finally { r.setRenderTarget(null); rt.dispose(); }
+    } catch { await dropHeadless(); return null; }
+  };
+  const p = portraitQueue.then(run, run);
+  portraitQueue = p;
+  return p;
 }

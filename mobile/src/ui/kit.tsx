@@ -6,7 +6,7 @@ import Animated from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, Path, Pattern, Polygon, Rect, Stop } from 'react-native-svg';
 import { Press } from './focus';
 import { Icon, splitLead } from './Icon';
-import { T, TOUCH, font, frost, grad, needTone, r, shadow, type } from './theme';
+import { A, font, frost, grad, needTone, r, RAW, shadow, T, TOUCH, type } from './theme';
 
 type St = PressableStateCallbackType & { hovered?: boolean };
 const WEB = Platform.OS === 'web';
@@ -43,7 +43,7 @@ export function Btn({ children, label, icon, tier = 'secondary', onPress, disabl
     if (primary) return [base, move, box ? null : { backgroundColor: T.amber, borderRadius: r.sm }];
     if (tier === 'ghost') return [base, move, { backgroundColor: hov || down ? T.well : 'transparent' }];
     if (tier === 'danger') return [base, move, { borderWidth: 1, borderColor: hov ? T.coral : `${T.coral}66`, backgroundColor: down ? `${T.coral}22` : hov ? `${T.coral}14` : 'transparent' }];
-    return [base, move, frost, { backgroundColor: down ? T.well : hov ? 'rgba(255,255,255,0.1)' : T.wellHi, borderWidth: 1, borderColor: hov ? `${T.cyan}66` : T.lineHi, boxShadow: down ? 'inset 0 1px 2px rgba(0,0,0,0.4)' : shadow.card }];
+    return [base, move, frost, { backgroundColor: down ? T.well : hov ? A.white(0.1) : T.wellHi, borderWidth: 1, borderColor: hov ? `${T.cyan}66` : T.lineHi, boxShadow: down ? `inset 0 1px 2px ${A.black(0.4)}` : shadow.card }];
   };
   return (
     <Press accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? text ?? undefined} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress}
@@ -68,13 +68,13 @@ function Chamfer({ w, h, lit, down }: { w: number; h: number; lit: boolean; down
     <Svg pointerEvents="none" width={w} height={h} style={{ position: 'absolute', left: 0, top: 0 }}>
       <Defs>
         <LinearGradient id="cta" x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor={lit ? '#ffe08a' : '#ffd66e'} />
-          <Stop offset="0.5" stopColor={lit ? '#ffd15a' : T.amber} />
-          <Stop offset="1" stopColor={down ? '#c98a0e' : T.amberDeep} />
+          <Stop offset="0" stopColor={lit ? RAW.xffe08a : RAW.xffd66e} />
+          <Stop offset="0.5" stopColor={lit ? RAW.xffd15a : T.amber} />
+          <Stop offset="1" stopColor={down ? RAW.xc98a0e : T.amberDeep} />
         </LinearGradient>
       </Defs>
       <Polygon points={pts} fill="url(#cta)" />
-      <Path d={`M${c + 1},1.2 H${w - 1}`} stroke="#fff" strokeOpacity={down ? 0.2 : 0.6} strokeWidth={1.2} />
+      <Path d={`M${c + 1},1.2 H${w - 1}`} stroke={RAW.white} strokeOpacity={down ? 0.2 : 0.6} strokeWidth={1.2} />
       <Path d={`M${w - 6},${h - c + 2} L${w - c + 2},${h - 6}`} stroke={T.amberInk} strokeOpacity={0.35} strokeWidth={1.5} />
     </Svg>
   );
@@ -87,8 +87,8 @@ export function IconBtn({ icon, label, onPress, size = TOUCH, on, dim, badge, gl
       style={(s) => {
         const hov = !!(s as St).hovered;
         return [{ width: size, height: size, borderRadius: r.sm, alignItems: 'center', justifyContent: 'center', borderWidth: 1, ...EASE, ...CURSOR },
-          on ? { backgroundColor: `${T.cyan}1f`, borderColor: `${T.cyan}77` } : { backgroundColor: hov ? 'rgba(255,255,255,0.1)' : T.wellHi, borderColor: hov ? T.lineHi : T.line },
-          { boxShadow: s.pressed ? 'inset 0 1px 2px rgba(0,0,0,0.45)' : 'inset 0 1px 0 rgba(255,255,255,0.06)', transform: [{ translateY: s.pressed ? 1 : hov ? -1 : 0 }], opacity: dim ? 0.5 : 1 }, style];
+          on ? { backgroundColor: `${T.cyan}1f`, borderColor: `${T.cyan}77` } : { backgroundColor: hov ? A.white(0.1) : T.wellHi, borderColor: hov ? T.lineHi : T.line },
+          { boxShadow: s.pressed ? `inset 0 1px 2px ${A.black(0.45)}` : `inset 0 1px 0 ${A.white(0.06)}`, transform: [{ translateY: s.pressed ? 1 : hov ? -1 : 0 }], opacity: dim ? 0.5 : 1 }, style];
       }}>
       <Icon e={icon} size={Math.round(size * glyph)} color={on ? T.cyan : T.ink} />
       {badge ? (
@@ -158,10 +158,10 @@ export function Brackets({ color = T.lineHi, len = 8, inset = -1, weight = 1.5 }
 export function Meter({ value, empty, timer, height = 8 }: { value: number; empty?: boolean; timer?: string; height?: number }) {
   const tone = empty ? T.coral : needTone(value);
   return (
-    <View style={{ flex: 1, height, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.08)', overflow: 'hidden', boxShadow: 'inset 0 1px 2px rgba(0,0,0,0.5)' }}>
+    <View style={{ flex: 1, height, borderRadius: 2, backgroundColor: A.white(0.08), overflow: 'hidden', boxShadow: `inset 0 1px 2px ${A.black(0.5)}` }}>
       <Animated.View style={[{ height: '100%', width: `${empty ? 100 : value}%`, backgroundColor: tone, transitionProperty: ['width', 'backgroundColor'], transitionDuration: 450 }, grad(`linear-gradient(180deg, ${tone}, ${tone}cc)`)]} />
-      {[25, 50, 75].map((k) => <View key={k} pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: `${k}%`, width: 1, backgroundColor: 'rgba(5,7,10,0.55)' }} />)}
-      {empty && timer ? <Text style={[type.num(8.5, '900'), { position: 'absolute', right: 4, top: -1.5, textShadowColor: '#000', textShadowRadius: 2 }]} numberOfLines={1}>{timer}</Text> : null}
+      {[25, 50, 75].map((k) => <View key={k} pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: `${k}%`, width: 1, backgroundColor: A.void(0.55) }} />)}
+      {empty && timer ? <Text style={[type.num(8.5, '900'), { position: 'absolute', right: 4, top: -1.5, textShadowColor: RAW.black, textShadowRadius: 2 }]} numberOfLines={1}>{timer}</Text> : null}
     </View>
   );
 }

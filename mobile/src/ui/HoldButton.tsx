@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import * as sfx from '../../../src/survival/audio';
-import { T, font, grad, r } from './theme';
+import { A, font, grad, r, RAW, T } from './theme';
 import { Icon } from './Icon';
 import { Brackets } from './kit';
 import { shake } from './anim';
@@ -18,7 +18,7 @@ const NO_SELECT = Platform.OS === 'web' ? ({ userSelect: 'none', WebkitUserSelec
 /** `danger`: coral, for a step that can't be undone (erasing a save, decision 151): a longer hold, the trash can, and
  *  Enter or Space never shortcut it. `ms`: hold length. `autoFocus`: whether a controller lands on it first. */
 export function HoldButton({ onDone, label, danger, ms = danger ? 2000 : HOLD_MS, autoFocus = !danger }: { onDone: () => void; label: string; danger?: boolean; ms?: number; autoFocus?: boolean }) {
-  const tone = danger ? T.coral : T.amber, deep = danger ? T.coralDeep : T.amberDeep, ink = danger ? '#fff' : T.amberInk;
+  const tone = danger ? T.coral : T.amber, deep = danger ? T.coralDeep : T.amberDeep, ink = danger ? RAW.white : T.amberInk;
   const [p, setP] = useState(0);
   const [state, setState] = useState<'idle' | 'down' | 'done'>('idle');
   const t0 = useRef(0), raf = useRef(0), stop = useRef<(done: boolean) => void>(() => {}), doneRef = useRef(false);
@@ -81,8 +81,8 @@ export function HoldButton({ onDone, label, danger, ms = danger ? 2000 : HOLD_MS
         onResponderGrant: down, onResponderRelease: up, onResponderTerminate: up,
       })}
       style={NO_SELECT}>
-      <Animated.View style={[{ borderRadius: r.xs, minHeight: 60, paddingHorizontal: 16, overflow: 'hidden', alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 8, backgroundColor: `${tone}24`, borderWidth: 1.5, borderColor: tone, boxShadow: state === 'done' ? `0 0 0 4px ${tone}55, 0 0 40px ${tone}88` : `0 10px 30px rgba(0,0,0,.6), 0 0 24px ${tone}22, inset 0 1px 0 rgba(255,255,255,.12)` }, state === 'down' ? shake : null, pad.focused && state !== 'done' && RING]}>
-        <View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${p * 100}%` }, grad(`linear-gradient(90deg, ${deep}, ${tone} 85%, ${danger ? '#ffb3bd' : '#ffe08a'})`)]} />
+      <Animated.View style={[{ borderRadius: r.xs, minHeight: 60, paddingHorizontal: 16, overflow: 'hidden', alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 8, backgroundColor: `${tone}24`, borderWidth: 1.5, borderColor: tone, boxShadow: state === 'done' ? `0 0 0 4px ${tone}55, 0 0 40px ${tone}88` : `0 10px 30px ${A.black(0.6)}, 0 0 24px ${tone}22, inset 0 1px 0 ${A.white(0.12)}` }, state === 'down' ? shake : null, pad.focused && state !== 'done' && RING]}>
+        <View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${p * 100}%` }, grad(`linear-gradient(90deg, ${deep}, ${tone} 85%, ${danger ? '${T.dangerPale}' : '${RAW.xffe08a}'})`)]} />
         <Brackets color={tone} len={9} weight={2} />
         {/* No words (decision 141): a finger pressing, and the bar filling under it is the "hold". */}
         <Icon e="tap" size={26} color={lit ? ink : tone} />

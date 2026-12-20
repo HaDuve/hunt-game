@@ -1,0 +1,237 @@
+// The screens render without errors (#61 caught/escaped/collapsed/spoils debriefs, #54 threat screen and city map), and what they draw is read
+// back from the rendered markup: tone colours, the CCTV figure's request, the stars, the radio flash, the catch lock.
+// Each screen is rendered to static markup (react-dom/server) with the real Game behind it; react-native, reanimated, svg and the portrait are
+// the small stand-ins in rn-mock.ts. (react-test-renderer is deprecated for React 19 and not installed.)
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createElement as h, type ReactElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+
+vi.mock('react-native', async () => (await import('./rn-mock')).rn());
+vi.mock('react-native-reanimated', async () => (await import('./rn-mock')).reanimated());
+vi.mock('react-native-svg', async () => (await import('./rn-mock')).svg());
+vi.mock('../src/ui/Portrait', async () => (await import('./rn-mock')).portrait());
+
+import { CINE, DEPLOY, Game, type Store } from '../src/game/game';
+import { GameContext } from '../src/ui/useGame';
+import { T } from '../src/ui/theme';
+import { DEBRIEF_TONE, type DebriefKind } from '../src/ui/debrief';
+import { CITY, KINDS } from '../../src/survival/city';
+import { lockBox, CATCH } from '../../src/survival/catch';
+import { motion } from './rn-mock';
+import { setAudioPlatform } from '../../src/survival/audio';
+
+setAudioPlatform({ makeContext: () => null, load: () => null, save: () => {}, vibrate: () => {}, onHidden: () => {} });
+
+class FakeClock {
+  t = 1000; private q: { at: number; f: () => void }[] = []; private seeds = 0;
+  now = () => this.t;
+  seed = () => 424242 + 7919 * this.seeds++;
+  setTimeout = (f: () => void, ms: number) => { this.q.push({ at: this.t + ms, f }); this.q.sort((a, b) => a.at - b.at); };
+  advance(ms: number, g?: Game, fps = 60) {
+    const end = this.t + ms;
+    while (this.t < end) { this.t = Math.min(end, this.t + 1000 / fps); while (this.q.length && this.q[0].at <= this.t) this.q.shift()!.f(); g?.frame(this.t); }
+  }
+}
+const memStore = (): Store => { const m = new Map<string, string>(); return { get: (k) => m.get(k) ?? null, set: (k, v) => { m.set(k, v); } }; };
+const insets = { top: 0, bottom: 0 };
+let clk: FakeClock, g: Game;
+beforeEach(() => { motion.reduced = false; clk = new FakeClock(); g = new Game(memStore(), clk); g.setLayout(390, 844, 90, 700); });
+const render = (el: ReactElement) => renderToStaticMarkup(h(GameContext.Provider, { value: g }, el));
+const deployed = () => { g.enter(); g.introDone(); g.deploy(); clk.advance(200 + 4 * DEPLOY.step + 1000, g); g.skipLineup(); g.breakoutSkip(); };
+const ended = (kind: DebriefKind) => {
+  deployed(); clk.advance(CINE.ms + 300, g); g.skipTips(); g.tip = null;
+  g.s.result = kind === 'caught' ? { kind, by: g.s.hunters[0].id } as never : { kind } as never;
+  clk.advance(150, g); clk.advance(kind === 'collapsed' ? 5000 : CINE.ms + 1500, g);
+  expect(g.screen).toBe('result');
+};
+/** All the `attr="…"` values of one element kind in the markup. */
+const attrs = (html: string, tag: string, attr: string) => [...html.matchAll(new RegExp(`<${tag}\\b[^>]*?\\b${attr}="([^"]*)"`, 'g'))].map((m) => m[1]);
+const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
+
+describe('the debrief renders for every ending (#61)', () => {
+  for (const kind of ['caught', 'win', 'collapsed'] as const) {
+    it(`${kind}: the case file renders with its headline and the CCTV figure in the tone's colour`, async () => {
+      const { Result } = await import('../src/ui/Covers');
+      ended(kind);
+      const html = render(h(Result, { insets }));
+      const tone = DEBRIEF_TONE[kind];
+      expect(text(html)).toContain(g.debrief()!.heading);
+      expect(html).toContain(`${tone.tag}`);
+      // The freeze frame asks for a full-length security-camera portrait of you, lit in the tone's colour.
+      const [fig] = [...html.matchAll(/<portrait\b([^>]*)>/g)].map((m) => m[1]);
+      expect(fig).toContain('cctv="true"'); expect(fig).toContain('full="true"');
+      expect(fig).toContain(`rim="${T[tone.light]}"`);
+      // The headline slam is in the meaning's colour: danger red for caught, mint for escaped, never amber.
+      expect(html).toContain(T[tone.light]);
+    });
+  }
+  it('the caught tone is the danger red, escaped mint, collapsed muted', () => {
+    expect(T[DEBRIEF_TONE.caught.light]).toBe(T.danger); expect(T[DEBRIEF_TONE.win.light]).toBe(T.mint); expect(T[DEBRIEF_TONE.collapsed.light]).toBe(T.muted);
+  });
+  it('the spoils render for every ending, with the pick cards', async () => {
+    const { Spoils } = await import('../src/ui/Covers');
+    for (const kind of ['caught', 'win', 'collapsed'] as const) {
+      beforeEachGame();
+      ended(kind); g.toSpoils();
+      expect(g.screen).toBe('spoils');
+      const html = render(h(Spoils, { insets }));
+      expect(html.length).toBeGreaterThan(200);
+      expect(html).not.toContain('NaN'); expect(html).not.toContain('undefined');
+    }
+  });
+});
+function beforeEachGame() { clk = new FakeClock(); g = new Game(memStore(), clk); g.setLayout(390, 844, 90, 700); }
+
+describe('wanted stars (#61)', () => {
+  it('lit stars are the one danger red, never amber; unlit ones are outlines', async () => {
+    const { WantedStars } = await import('../src/ui/WantedStars');
+    const html = render(h(WantedStars, { wanted: 2 }));
+    const polys = [...html.matchAll(/<svg-polygon\b([^>]*)>/g)].map((m) => m[1]).filter((a) => !/fill="none"[^>]*strokeopacity/.test(a));
+    expect(polys.length).toBeGreaterThanOrEqual(3);
+    const fills = attrs(html, 'svg-polygon', 'fill');
+    expect(fills.filter((f) => f === T.danger)).toHaveLength(2);
+    expect(html).not.toContain(T.amber);
+  });
+});
+
+describe('the radio flash (#61)', () => {
+  it('slides in like a toast with a danger-red edge, and holds still under reduced motion', async () => {
+    const { RadioFlash } = await import('../src/ui/Effects');
+    g.radio = { id: 1, text: 'Hoodie on the run!' };
+    const html = render(h(RadioFlash, { h: 800 }));
+    expect(text(html)).toContain('Hoodie on the run!');
+    expect(html).toContain(T.danger);
+    expect(html).toContain('animationName');
+    motion.reduced = true;
+    const calm = render(h(RadioFlash, { h: 800 }));
+    expect(text(calm)).toContain('Hoodie on the run!');
+    expect(calm).not.toContain('animationName');
+    g.radio = null;
+    expect(render(h(RadioFlash, { h: 800 }))).toBe('');
+  });
+});
+
+describe('the catch lock is a UI overlay in the danger red (#60)', () => {
+  it('draws four brackets and the label in T.danger, and nothing in grey', async () => {
+    const { LockBoxView } = await import('../src/ui/Effects');
+    const b = lockBox(CATCH.freeze + CATCH.grade + CATCH.lock, { x: 195, y: 420 }, 390, 844)!;
+    const html = render(h(LockBoxView, { b }));
+    expect(text(html)).toContain('TARGET LOCKED');
+    const borders = [...html.matchAll(/&quot;borderColor&quot;:&quot;([^&]*)&quot;/g)].map((m) => m[1]);
+    expect(borders).toHaveLength(4);
+    for (const c of borders) expect(c).toBe(T.danger);
+    expect(html).toContain(T.danger);
+  });
+});
+
+describe('the threat screen and the city map render (#54)', () => {
+  it('the briefing, the lineup and the map render without errors', async () => {
+    const { Brief, Lineup } = await import('../src/ui/Covers');
+    const { CityMap } = await import('../src/ui/Overlays');
+    g.meta.runs = 1; g.meta.perks = ['bottle']; g.meta.loadout = [];
+    g.enter(); g.introDone();
+    expect(g.screen).toBe('brief');
+    expect(render(h(Brief, { insets })).length).toBeGreaterThan(200);
+    g.deploy();
+    expect(g.screen).toBe('deploy');
+    clk.advance(200 + 4 * DEPLOY.step + 1000, g);
+    const lineup = render(h(Lineup, { insets }));
+    expect(lineup.length).toBeGreaterThan(200);
+    expect(lineup).toContain('<portrait');
+    g.skipLineup(); g.breakoutSkip(); clk.advance(CINE.ms + 300, g);
+    g.toggleMap();
+    const map = render(h(CityMap, { maxWidth: 390 }));
+    expect(map.length).toBeGreaterThan(500);
+    expect(map).not.toContain('NaN');
+  });
+  it('the map draws every district in its own colour, none in the metro cyan, and no danger-red', async () => {
+    const { CityMap } = await import('../src/ui/Overlays');
+    deployed(); clk.advance(CINE.ms + 300, g); g.skipTips(); g.tip = null;
+    g.toggleMap();
+    const map = render(h(CityMap, { maxWidth: 390 }));
+    const strokes = new Set([...attrs(map, 'svg-rect', 'stroke'), ...attrs(map, 'svg-path', 'stroke'), ...attrs(map, 'svg-rect', 'fill')]);
+    for (const d of CITY) expect(map.toLowerCase(), d.key).toContain(d.color);
+    for (const d of CITY) expect(d.color).not.toBe(T.cyan);
+    expect(map).not.toContain(T.danger); // barriers are a muted token now: danger red is for danger
+    expect(KINDS.length).toBe(12);
+    expect(strokes.size).toBeGreaterThan(3);
+  });
+});
+
+describe('the title, save slots and finale render in neon noir (#62)', () => {
+  const crew = (n: number) => Array.from({ length: n }, (_, i) => ({ alias: ['Wren', 'Moth', 'Vex'][i], hood: i + 1, run: i + 2 }));
+  it('the title renders the SURVIVE / THE CITY lockup, the leak pips and the play button', async () => {
+    const { Title } = await import('../src/ui/Covers');
+    g.meta.runs = 4; g.meta.wins = 2; g.meta.crew = crew(2);
+    const html = render(h(Title, { insets }));
+    expect(text(html)).toContain('SURVIVE');
+    expect(text(html)).toContain('THE CITY');
+    expect(html).toContain('2 of 3 copies out, 2 escaped');
+    expect(html).toContain('Start run 5');
+    expect(html).toContain(T.magenta); // THE CITY is the magenta half of the lockup
+  });
+  it('the finale after a won campaign: the broadcast, one city screen per crew member, the herald and the danger-red chyron', async () => {
+    const { Finale } = await import('../src/ui/Campaign');
+    g.meta.runs = 9; g.meta.wins = 3; g.meta.crew = crew(3);
+    expect(g.resultStep()).toBe('finale');
+    g.toFinale();
+    expect(g.screen).toBe('finale');
+    const html = render(h(Finale, { insets }));
+    const t = text(html);
+    expect(t).toContain('3 of 3 copies out');
+    expect(t).toContain('City Herald');
+    expect(t).toContain('THE STORY BREAKS');
+    for (const c of g.meta.crew) expect(t.toUpperCase()).toContain(c.alias.toUpperCase());
+    // One city screen per copy out: the strip's label names the count and holds one 54 px screen per crew member.
+    expect(html).toContain('3 city screens show the leak');
+    const strip = html.slice(html.indexOf('3 city screens show the leak'), html.indexOf('City Herald'));
+    expect(strip.match(/&quot;height&quot;:54/g)).toHaveLength(3);
+    // The chyron: a plate in the one danger red, over the "N of 3 copies out" line.
+    const chy = html.slice(html.indexOf('Breaking news: the evidence is out'));
+    expect(chy.slice(0, chy.indexOf('copies out'))).toContain(`&quot;backgroundColor&quot;:&quot;${T.danger}&quot;`);
+    expect(t).toContain('Breaking');
+  });
+  it('the finale with two copies out says so and draws two city screens', async () => {
+    const { Finale } = await import('../src/ui/Campaign');
+    g.meta.crew = crew(2);
+    g.toFinale();
+    const html = render(h(Finale, { insets }));
+    expect(text(html)).toContain('2 of 3 copies out');
+    expect(html).toContain('2 city screens show the leak');
+  });
+  it('the save slots show the leak pips with their label and the Classified stamp; a full leak says Leaked', async () => {
+    const { SlotPicker } = await import('../src/ui/Campaign');
+    g.meta.you = { alias: 'Moth', hood: 2 }; g.meta.runs = 5; g.meta.crew = crew(2);
+    g.openSlots();
+    expect(g.screen).toBe('slots');
+    let html = render(h(SlotPicker, { insets }));
+    expect(html).toContain('2 of 3 copies out');
+    expect(text(html)).toContain('Classified');
+    expect(text(html)).not.toContain('Leaked');
+    g.meta.crew = crew(3);
+    html = render(h(SlotPicker, { insets }));
+    expect(html).toContain('3 of 3 copies out');
+    expect(text(html)).toContain('Leaked');
+  });
+});
+
+describe('the arrival card keeps its name readable in every district colour (#63)', () => {
+  const rgb = (c: string): [number, number, number] => { const m = c.match(/rgba?\(([^)]+)\)/); if (m) return m[1].split(',').slice(0, 3).map(Number) as [number, number, number]; const x = c.replace('#', ''); return [0, 2, 4].map((i) => parseInt(x.slice(i, i + 2), 16)) as [number, number, number]; };
+  const lum = ([r, g2, b]: number[]) => { const f = (v: number) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g2) + 0.0722 * f(b); };
+  const contrast = (a: number[], b: number[]) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
+  /** The card's backing as it looks over the brightest possible street (white): the worst case for the text on it. */
+  const backing = (bg: string) => { const m = bg.match(/rgba\(([^)]+)\)/)!; const p = m[1].split(',').map(Number); const a = p[3]; return [0, 1, 2].map((i) => p[i] * a + 255 * (1 - a)); };
+  it('the title text is ink with a district-colour glow, on a backing with at least 4.5:1 contrast, for every district', async () => {
+    const { LOC_CARD } = await import('../src/ui/Effects');
+    expect(LOC_CARD.text).toBe(T.ink);
+    expect(contrast(rgb(LOC_CARD.text), backing(LOC_CARD.bg))).toBeGreaterThanOrEqual(4.5);
+    const { Effects } = await import('../src/ui/Effects');
+    for (const d of CITY) {
+      g.loccard = { id: 1, small: '08:00', title: d.name.toUpperCase(), color: d.color, crest: d.icon, sub: 'x' };
+      const html = render(h(Effects, { h: 800 }));
+      const title = html.slice(html.lastIndexOf(`>${d.name.toUpperCase()}<`) - 700, html.lastIndexOf(`>${d.name.toUpperCase()}<`));
+      expect(title, d.name).toContain(`&quot;color&quot;:&quot;${T.ink}&quot;`);
+      expect(title, d.name).toContain(`&quot;textShadowColor&quot;:&quot;${d.color}&quot;`);
+    }
+  });
+});

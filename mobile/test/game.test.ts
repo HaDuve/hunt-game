@@ -1,12 +1,24 @@
 // The app's screen logic (src/game/game.ts) without React: the same flow the browser build's ui.ts runs.
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ACT_HOLD, ACT_MAX, ACT_PEOPLE, ARRIVE_MS, BREAKOUT, CINE, DEPART_MS, DEPLOY, Game, orderNearby, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
-import { setAudioPlatform } from '../../src/survival/audio';
+import { lidRainPlaying, setAudioPlatform, unlock } from '../../src/survival/audio';
+import { fakePlatform } from '../../src/survival/fakeAudio';
 import { MIN_PER_SEC, START, fenceHop, grid, newSim, queue } from '../../src/survival/sim';
-import { CITY, GATES } from '../../src/survival/city';
+import { CITY, GATES, ROADS } from '../../src/survival/city';
+import { DISTRICT_NEON } from '../../src/survival/neon';
 import { SCALE, centre, dist } from '../../src/survival/world';
-import { toScreen } from '../../src/survival/render';
-import { gateAt, pointAlong, roadHops, routeProgress, sideTo, spotAt, stationAt, transferRoute } from '../src/ui/mapGeom';
+import { TITLE_SCENE } from '../../src/survival/titleScene';
+import { LEAKS } from '../../src/survival/meta';
+import { beatMeaning } from '../src/ui/slamPlan';
+import { RAIN2D, headPartsFor, rain2D, set3D, setLayerFactory, setWeather, toScreen } from '../../src/survival/render';
+import { HIDEOUT_MS, HIDEOUT_SHOTS, INTRO_SHOTS, SLIDES, crewLines, hideoutFrame, introFrame } from '../../src/survival/story';
+import { gateAt, metroStations, planAt, planBox, pointAlong, roadCurve, roadHops, routeProgress, sideTo, spotAt, stationAt, transferRoute } from '../src/ui/mapGeom';
+import { PortraitCache, portraitModel, portraitRequest } from '../../src/survival/portrait3d';
+import { buildPortraitScene } from '../../src/survival/portraitGL';
+import { drawPortrait } from '../../src/survival/render';
+import { DAY } from '../../src/survival/sim';
+import { debriefTone, dossierData, flipPlan } from '../src/ui/debrief';
+import { CATCH, lockBox } from '../../src/survival/catch';
 import { NONE, colorMatrix, cssFilter, filterTarget, isNone, stepFilter } from '../src/ui/canvasFilter';
 
 const buzzes: (number | number[])[] = [];
@@ -106,6 +118,12 @@ describe('entrance', () => {
     expect(g.breakout).toBe(null);
     expect(g.speed).toBe(1);
     expect(g.loccard?.title).toMatch(/[A-Z]/);
+    // The arrival card takes its district's neon colour and a crest (#63).
+    const here = CITY[g.s.d];
+    expect(g.loccard?.color).toBe(here.color);
+    expect(g.loccard?.color).toBe(DISTRICT_NEON[here.key as keyof typeof DISTRICT_NEON]);
+    expect(g.loccard?.crest).toBe(here.icon);
+    expect(g.loccard?.title).not.toMatch(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]/u);
     clk.advance(BREAKOUT.bars + 300, g);
     expect(g.flags.deploying).toBe(false);
   });
@@ -122,6 +140,88 @@ describe('entrance', () => {
     g.breakoutSkip();
     expect(g.flash).toBe(flash);
     expect(g.goAt).toBe(go);
+  });
+
+  it('the breakout steps through the hideout shots, then the street (decision 159, #58)', () => {
+    g.enter(); g.introDone(); g.deploy();
+    g.skipLineup();
+    expect(g.screen).toBe('breakout');
+    const shots: string[] = [], traces: number[] = [];
+    let alarmAt = -1, sticksGone = -1;
+    for (let ms = 0; ms < HIDEOUT_MS - 100; ms += 50) {
+      clk.advance(50, g);
+      const f = g.hideoutNow()!;
+      expect(f).not.toBe(null);
+      if (shots[shots.length - 1] !== f.id) shots.push(f.id);
+      traces.push(f.trace);
+      if (f.alarm && alarmAt < 0) alarmAt = f.ms;
+      if (f.sticks.every((x) => !x) && sticksGone < 0) sticksGone = f.ms;
+      expect(g.screen).toBe('breakout');
+      expect(g.started).toBe(false);
+      // The renderer is handed the set, with the four of you in it, while the shots play.
+      const st = g.stageNow()!;
+      expect(st.crew).toHaveLength(4);
+      expect(st.frame.id).toBe(f.id);
+    }
+    expect(shots).toEqual(HIDEOUT_SHOTS.map((x) => x.id));
+    expect(traces).toEqual([...traces].sort((a, b) => a - b));
+    expect(traces[0]).toBeGreaterThanOrEqual(38);
+    expect(alarmAt).toBeGreaterThan(2300);
+    expect(sticksGone).toBeGreaterThan(alarmAt);
+    // Then, with no 2D cut in between, the street: clock held, the crew walking out, the count, GO.
+    clk.advance(200, g);
+    expect(g.hideoutNow()).toBe(null);
+    expect(g.screen).toBe('none');
+    expect(g.breakout).not.toBe(null);
+    expect(g.speed).toBe(0);
+    clk.advance(BREAKOUT.count + 3 * BREAKOUT.beat + 50, g);
+    expect(g.breakout).toBe(null);
+    expect(g.speed).toBe(1);
+  });
+
+  it('the hideout shots are data: cuts in order, lines from the run, the camera ends on the street frame', () => {
+    expect(HIDEOUT_SHOTS[0].from).toBe(0);
+    HIDEOUT_SHOTS.forEach((sh, i) => { if (i) expect(sh.from).toBe(HIDEOUT_SHOTS[i - 1].to); });
+    expect(HIDEOUT_SHOTS[HIDEOUT_SHOTS.length - 1].to).toBe(HIDEOUT_MS);
+    const exits: [number, number][] = [[1, 1], [2, 2], [3, 3], [4, 4]];
+    const end = hideoutFrame(HIDEOUT_MS, exits);
+    expect(end.done).toBe(true);
+    expect(end.cam.zoom).toBeCloseTo(BREAKOUT.zoom, 5);
+    expect(end.sink).toBe(1);
+    end.seats.forEach((p, k) => { expect(p.x).toBeCloseTo(exits[k][0], 5); expect(p.z).toBeCloseTo(exits[k][1], 5); });
+    expect(hideoutFrame(0).sink).toBe(0);
+    expect(hideoutFrame(0).trace).toBe(38);
+    expect(hideoutFrame(HIDEOUT_MS).trace).toBe(100);
+    // Captions: the same two lines as the 2D room, from the run's seed, and then nobody speaks.
+    g.enter(); g.introDone(); g.deploy(); g.skipLineup();
+    const lines = g.crewScene().lines;
+    clk.advance(700, g);
+    expect(g.hideoutCaption()?.text).toBe(lines[0]);
+    clk.advance(1200, g);
+    expect(g.hideoutCaption()?.text).toBe(lines[1]);
+    expect(lines).toEqual(crewLines(g.runSeed, g.crewScene().crew.some((x) => x.crew)));
+    clk.advance(1000, g);
+    expect(g.hideoutCaption()).toBe(null);
+  });
+
+  it('skip ends the hideout mid-shot and lands you on the street at GO (#58)', () => {
+    g.enter(); g.introDone(); g.deploy(); g.skipLineup();
+    clk.advance(1000, g);
+    expect(g.hideoutNow()?.id).toBe('table');
+    g.breakoutSkip();
+    expect(g.screen).toBe('none');
+    expect(g.hideoutNow()).toBe(null);
+    expect(g.breakout).toBe(null);
+    expect(g.started).toBe(true);
+    expect(g.speed).toBe(1);
+    expect(g.goAt).toBeGreaterThan(0);
+    // On the street outside the hideout door, where the run begins.
+    const h = g.s.hideout;
+    expect(h).toBeTruthy();
+    expect(dist(g.s.runner.pos, h!.out)).toBeLessThan(1);
+    expect(g.stageNow()).toBe(undefined);
+    clk.advance(3000, g);
+    expect(g.screen).toBe('none');
   });
 
   it('perks: loadout keeps at most the slot count, oldest out first, and is saved', () => {
@@ -561,6 +661,64 @@ describe('sleep and transport lock (owner, Dec 2026): nothing you press ends the
   });
 });
 
+describe('the catch sequence (decision 163)', () => {
+  it('runs freeze, grade, lock, headline in order; the headline lands with the slam and the run ends when it always did', () => {
+    deployed();
+    clk.advance(CINE.ms + 300, g);
+    g.skipTips(); g.tip = null;
+    g.s.result = { kind: 'caught', by: g.s.hunters[0].id } as never;
+    const t0 = clk.now();
+    const grades: number[] = [];
+    for (let i = 0; i < 400 && g.screen !== 'result'; i++) { clk.advance(1000 / 60, g); grades.push(g.view.caught ?? 0); }
+    expect(g.catchSeen).toEqual(['freeze', 'grade', 'lock', 'headline']);
+    expect(g.flags.catchPhase).toBe('headline');
+    expect(grades[0]).toBe(0);
+    expect(Math.max(...grades)).toBe(1);
+    expect(g.screen).toBe('result');
+    // The run ends exactly when it always did: the cinematic's length plus 900 ms after the catch (to the next frame).
+    const took = clk.now() - t0;
+    expect(took).toBeGreaterThanOrEqual(CINE.ms + 900);
+    expect(took).toBeLessThan(CINE.ms + 900 + 1000 / 60 * 2 + 150);
+  });
+  it('the freeze phase really freezes: the world clock stops at the catch, the push-in starts after it', () => {
+    deployed();
+    clk.advance(CINE.ms + 300, g);
+    g.skipTips(); g.tip = null;
+    g.s.result = { kind: 'caught', by: g.s.hunters[0].id } as never;
+    clk.advance(150, g);
+    expect(g.catchAt).toBeGreaterThan(0);
+    const at = g.catchAt;
+    expect(g.worldClock(at + 100, 16)).toEqual({ now: at, dt: 0 });
+    expect(g.worldClock(at + CATCH.freeze - 1, 16)).toEqual({ now: at, dt: 0 });
+    expect(g.worldClock(at + CATCH.freeze, 16)).toEqual({ now: at + CATCH.freeze, dt: 16 });
+    expect(g.cine!.t0).toBe(at + CATCH.freeze);
+    // The zoom does not move during the freeze.
+    const z0 = g.cineVal; 
+    while (clk.now() + 16 < at + CATCH.freeze) clk.advance(16, g);
+    expect(g.cineVal).toBeCloseTo(z0, 6);
+    expect(g.worldClock(at + 5000, 16)).toEqual({ now: at + 5000, dt: 16 }); // long after the freeze: a plain pass-through
+  });
+  it('the target lock is a UI box in screen pixels (not drawn into the filtered canvas) that closes in, and just appears locked under reduced motion', () => {
+    expect(lockBox(100, { x: 200, y: 300 }, 390, 844)).toBeNull();
+    const early = lockBox(CATCH.freeze + CATCH.grade + 10, { x: 200, y: 300 }, 390, 844)!, late = lockBox(CATCH.freeze + CATCH.grade + CATCH.lock, { x: 200, y: 300 }, 390, 844)!;
+    expect(early.R).toBeGreaterThan(late.R); expect(late.R).toBe(30); expect(late.label).toBe('TARGET LOCKED'); expect(early.label).toMatch(/LOCKING/);
+    const still = lockBox(CATCH.freeze + CATCH.grade + 10, { x: 200, y: 300 }, 390, 844, true)!;
+    expect(still.R).toBe(30); expect(still.k).toBe(1);
+    // In the game it follows the runner and only exists once the catch has happened.
+    deployed();
+    expect(g.catchLockBox()).toBeNull();
+  });
+  it('with the 3D post pass on, the caught CSS/Skia filter stays off (post3d grades the world; the lock and overlays stay red)', () => {
+    for (const phase of ['freeze', 'grade', 'lock', 'headline']) expect(filterTarget({ starving: false, endKind: 'caught', catchPhase: phase }, true).to).toEqual(NONE);
+    expect(filterTarget({ starving: false, endKind: 'caught', catchPhase: 'lock' }, false).to.saturate).toBeLessThan(0.5);
+    expect(filterTarget({ starving: false, endKind: 'collapsed' }, true).to.brightness).toBeLessThan(0.5); // other endings unchanged
+  });
+  it('the caught filter waits out the freeze frame', () => {
+    expect(filterTarget({ starving: false, endKind: 'caught', catchPhase: 'freeze' }).to).toEqual(NONE);
+    expect(filterTarget({ starving: false, endKind: 'caught', catchPhase: 'grade' }).to.saturate).toBeLessThan(0.5);
+  });
+});
+
 describe('android back button', () => {
   it('closes the top overlay first, then pauses, then lets the system have it', () => {
     deployed();
@@ -588,17 +746,32 @@ describe('endings', () => {
       expect(g.flags.ending).toBe(true);
       expect(g.flags.endKind).toBe(kind);
       expect(g.beat?.kind).toBe({ caught: 'caughtby', collapsed: 'collapse', win: 'win' }[kind]);
+      expect(g.beat?.meaning).toBe({ caught: 'danger', collapsed: 'neutral', win: 'good' }[kind]);
       if (kind === 'caught') expect(g.beat?.hunter?.name).toBe(g.s.hunters[0].name);
       clk.advance(500, g);
       expect(buzzes.length).toBeGreaterThan(0);
       clk.advance(kind === 'collapsed' ? 4400 : CINE.ms + 500, g);
       expect(g.screen).toBe('result');
       expect(g.debrief()?.heading).toBe({ caught: 'CAUGHT', collapsed: 'COLLAPSED', win: 'ESCAPED' }[kind]);
+      // #61: one layout, its tone chosen by the debrief kind; the freeze frame's figure is you, in 3D or 2D, without errors.
+      const d = g.debrief()!;
+      expect(d.kind).toBe(kind);
+      expect(debriefTone(d.kind).meaning).toBe({ caught: 'danger', collapsed: 'neutral', win: 'good' }[kind]);
+      expect(debriefTone(d.kind).leaving).toBe(kind === 'win');
+      for (const gl of [true, false]) {
+        const req = portraitRequest(g.s.runner.look as never, undefined, { full: true, hood: '#fff' }, gl);
+        expect(req.source).toBe(gl ? '3d' : '2d');
+        expect(req.model.parts.length).toBeGreaterThan(0);
+      }
       const meta = JSON.parse(store.m.get('survive.meta')!);
       expect(meta.runs).toBe(1);
       expect(meta.wins).toBe(kind === 'win' ? 1 : 0);
       g.toSpoils();
       expect(g.screen).toBe('spoils');
+      // #61: the spoils' pick flips in (or not, under reduced motion) and the nemesis dossier has its data.
+      for (const reduced of [true, false]) expect(flipPlan(reduced, g.spoils!.cards.length)).toHaveLength(g.spoils!.cards.length);
+      const nr = g.spoils!.settled.nemesis;
+      if (nr) { const dos = dossierData(nr.rec); expect(dos.rank).toBeTruthy(); expect(dos.traits).toHaveLength(nr.rec.traits.length); }
       if (g.spoils!.cards.length) { g.claimCard(0); expect(g.spoils!.got).toHaveLength(1); }
       const seed = g.runSeed;
       g.nextRun();
@@ -1207,5 +1380,288 @@ describe('save slots and starting over (decision 151)', () => {
     deployed();
     g.openSlots();
     expect(g.screen).toBe('none');
+  });
+});
+
+describe('title, slots and finale in neon noir (#62)', () => {
+  const ctx2D = () => new Proxy({}, {
+    get: (_t, k: string) => {
+      if (k === 'createRadialGradient' || k === 'createLinearGradient') return () => ({ addColorStop: () => undefined });
+      if (k === 'getTransform') return () => ({ a: 1 });
+      if (k === 'measureText') return () => ({ width: 10 });
+      return () => undefined;
+    },
+    set: () => true,
+  }) as unknown as CanvasRenderingContext2D;
+  beforeEach(() => { setLayerFactory(() => ({ width: 0, height: 0, getContext: () => ctx2D() }) as never); });
+  it('the title world view takes the rainy night scene; a run does not', () => {
+    expect(g.screen).toBe('title');
+    g.draw(ctx2D(), 1000);
+    expect(g.view.scene).toBe(TITLE_SCENE);
+    expect(g.view.scene!.rain).toBeGreaterThan(0);
+    deployed();
+    g.draw(ctx2D(), 2000);
+    expect(g.view.scene).toBeUndefined();
+  });
+  /** A stand-in 3D renderer that records every frame the world hands it (what the title actually asks the GPU to draw). */
+  const spy3D = () => {
+    const frames: { rain?: number; wet?: number; hour: number; nightK: number; figs: { heads: { parts: unknown }[] } }[] = [];
+    set3D({ frame: (_sc: unknown, f: never) => { frames.push(f); }, sceneDpr: () => 1, figEveryMs: 0, groundRes: 8 } as never);
+    return frames;
+  };
+  it('on the title the renderer is handed rain, a wet night street and the hour 23; a run gets its own weather', () => {
+    const frames = spy3D();
+    try {
+      g.draw(ctx2D(), 1000);
+      const f = frames.at(-1)!;
+      expect(f.rain).toBeGreaterThan(0);
+      expect(f.wet).toBeGreaterThan(0.5);
+      expect(f.hour).toBe(23);
+      expect(f.nightK).toBe(1);
+      deployed();
+      g.draw(ctx2D(), 2000);
+      expect(frames.at(-1)!.hour).toBe((g.s.t / 60) % 24);
+    } finally { set3D(null); }
+  });
+  it('the title shows you in your hood: the head the renderer gets is the hooded hacker\'s, whatever you wore last', () => {
+    const frames = spy3D();
+    try {
+      g.s.runner.look = 'worker';
+      g.draw(ctx2D(), 1000);
+      const hooded = headPartsFor(undefined, false, 'hacker', undefined);
+      const heads = frames.at(-1)!.figs.heads.map((x) => x.parts);
+      expect(heads).toContainEqual(hooded);
+      expect(heads).not.toContainEqual(headPartsFor(undefined, false, 'worker', undefined));
+    } finally { set3D(null); }
+  });
+  it('the 2D fallback draws the title\'s rain as streaks; a dry scene draws none', () => {
+    const calls: string[] = [];
+    const ctx = new Proxy({}, { get: (_t, k: string) => (k === 'createRadialGradient' || k === 'createLinearGradient' ? () => ({ addColorStop: () => undefined }) : k === 'measureText' ? () => ({ width: 10 }) : k === 'getTransform' ? () => ({ a: 1 }) : (..._a: unknown[]) => { calls.push(k); }), set: () => true }) as unknown as CanvasRenderingContext2D;
+    rain2D(ctx, g.view, 0.85, 1000);
+    expect(calls.filter((c) => c === 'lineTo').length).toBe(Math.round(RAIN2D.streaks * 0.85));
+    calls.length = 0;
+    rain2D(ctx, g.view, 0, 1000);
+    expect(calls).toEqual([]);
+  });
+  it('slot info exposes the leak count for the pips', () => {
+    const m = newGameMeta();
+    m.runs = 5; m.you = { alias: 'Moth', hood: 2 };
+    m.crew = [{ alias: 'Wren', hood: 4, run: 2 }, { alias: 'Moth', hood: 2, run: 5 }];
+    store = memStore({ 'survive.meta': JSON.stringify(m), 'survive.intro': '1' });
+    g = new Game(store, clk);
+    expect(g.slotList()[0]).toMatchObject({ leaks: 2, alias: 'Moth' });
+    expect(g.slotList()[1].empty).toBe(true);
+  });
+  it('a campaign reaches the finale and the broadcast draws without errors', () => {
+    const m = newGameMeta();
+    m.runs = 6; m.wins = 2; m.you = { alias: 'Moth', hood: 2 };
+    m.crew = [{ alias: 'Wren', hood: 4, run: 2 }, { alias: 'Moth', hood: 2, run: 5 }];
+    store = memStore({ 'survive.meta': JSON.stringify(m), 'survive.intro': '1' });
+    g = new Game(store, clk); g.setLayout(390, 844, 90, 700);
+    winRun();
+    g.afterResult();
+    expect(g.screen).toBe('finale');
+    expect(g.finale!.crew).toHaveLength(LEAKS);
+    expect(beatMeaning('finale')).toBe('good');
+    expect(() => { g.draw(ctx2D(), 3000); clk.advance(500, g); g.draw(ctx2D(), 3500); }).not.toThrow();
+    expect(g.screen).toBe('finale');
+  });
+});
+
+describe('portraits (#57)', () => {
+  /** A 2D context that accepts every call (the proxy portrait3d.test.ts uses). */
+  const proxy2D = () => new Proxy({}, {
+    get: (_t, k: string) => {
+      if (k === 'createRadialGradient' || k === 'createLinearGradient') return () => ({ addColorStop: () => undefined });
+      if (k === 'getTransform') return () => ({ a: 1 });
+      if (k === 'measureText') return () => ({ width: 10 });
+      return () => undefined;
+    },
+    set: () => true,
+  }) as unknown as CanvasRenderingContext2D;
+  /** Both sources of a portrait: the 3D scene builds with meshes (no GL needed to build it) and the 2D drawing doesn't throw. */
+  const both = (look: Parameters<typeof portraitRequest>[0], app: unknown, o: Parameters<typeof portraitRequest>[2]) => {
+    const m = portraitModel(look, app as never, o);
+    const sc = buildPortraitScene(m, 192, 232);
+    let meshes = 0;
+    sc.scene.traverse((x) => { if ((x as { isMesh?: boolean }).isMesh) meshes++; });
+    sc.dispose();
+    expect(meshes).toBeGreaterThan(m.parts.length);
+    expect(() => drawPortrait(proxy2D(), 192, 232, look, app as never, o)).not.toThrow();
+  };
+  it('the threat screen builds a 3D scene and a 2D drawing for every hunter in the lineup', () => {
+    g.enter(); g.introDone();
+    const cast = g.lineup!.cast;
+    expect(cast.length).toBeGreaterThan(0);
+    for (const h of cast) both('hunter', h.app, { nemesis: h.nemesis });
+  });
+  it('the debrief screen builds a 3D scene and a 2D drawing for its art', () => {
+    deployed();
+    clk.advance(CINE.ms + 300, g);
+    g.skipTips(); g.tip = null;
+    g.s.result = { kind: 'caught', by: g.s.hunters[0].id } as never;
+    clk.advance(150, g);
+    clk.advance(500, g);
+    clk.advance(CINE.ms + 500, g);
+    expect(g.screen).toBe('result');
+    // What the debrief's CCTV freeze asks for (Covers.tsx Freeze): your own figure, bare and full length.
+    both(g.s.runner.look as never, undefined, { bare: true, full: true });
+  });
+});
+
+describe('headline beats the game raises carry their meaning (#51)', () => {
+  /** In a run, past the cinematic and tips, with the director primed. */
+  const running = () => { deployed(); clk.advance(CINE.ms + 300, g); g.skipTips(); g.tip = null; g.beat = null; clk.advance(100, g); g.beat = null; };
+  it('day rollover is neutral', () => {
+    running();
+    g.s.t = (Math.floor(g.s.t / DAY) + 1) * DAY + 1;
+    clk.advance(100, g);
+    expect(g.beat?.kind).toBe('day'); expect(g.beat?.meaning).toBe('neutral');
+  });
+  it('a shard pickup is info', () => {
+    running();
+    g.s.runner.clues += 1;
+    clk.advance(100, g);
+    expect(g.beat?.kind).toBe('clue'); expect(g.beat?.meaning).toBe('info');
+  });
+  it('wanted rising is danger', () => {
+    running();
+    g.s.wanted += 1;
+    clk.advance(100, g);
+    expect(g.beat?.kind).toBe('wanted'); expect(g.beat?.meaning).toBe('danger');
+  });
+  it('losing them is good', () => {
+    running();
+    g.s.log.push({ t: g.s.t, d: g.s.d, kind: 'escaped', text: 'lost them', mins: 3 });
+    clk.advance(100, g);
+    expect(g.beat?.kind).toBe('lost'); expect(g.beat?.meaning).toBe('good');
+  });
+  it('a rival being caught is info', () => {
+    running();
+    g.s.log.push({ t: g.s.t, d: g.s.d, kind: 'rival', text: 'Kai got caught' });
+    clk.advance(100, g);
+    expect(g.beat?.kind).toBe('rival'); expect(g.beat?.meaning).toBe('info');
+  });
+});
+
+describe('radio flash (#61)', () => {
+  it('a hunter radio line flashes for a moment, then clears; a plain line does not', () => {
+    deployed();
+    clk.advance(CINE.ms + 300, g);
+    const say = (g as unknown as { say: (w: unknown, s: string, n: number) => void }).say.bind(g);
+    say({ kind: 'npc', id: 1 }, 'Hello there', clk.now());
+    expect(g.radio).toBeNull();
+    say({ kind: 'hunter', id: 1 }, '📻 Hoodie on the run!', clk.now());
+    expect(g.radio?.text).toBe('Hoodie on the run!');
+    clk.advance(2600, g);
+    expect(g.radio).toBeNull();
+  });
+});
+
+describe('rain on the dumpster lid (#52 follow-up)', () => {
+  it('drums only while you hide, unpaused, in the rain; pausing or ending the run silences it', () => {
+    setAudioPlatform(fakePlatform().platform);
+    unlock();
+    setWeather(1);
+    try {
+      deployed();
+      g.s.runner.hiding = { at: g.s.runner.pos } as never;
+      clk.advance(300, g);
+      expect(lidRainPlaying()).toBe(true);
+      g.settingsOpen = true;
+      clk.advance(300, g);
+      expect(lidRainPlaying()).toBe(false);
+      g.settingsOpen = false;
+      clk.advance(300, g);
+      expect(lidRainPlaying()).toBe(true);
+      g.intro();
+      expect(lidRainPlaying()).toBe(false);
+    } finally { setWeather(null); }
+  });
+});
+
+describe('neon city map (#54)', () => {
+  /** What the map draws from the game's layout: every geometry call the plans, roads and metro make. */
+  const drawMap = () => {
+    const W = 340, H = 500;
+    for (const c of CITY) { planAt(c.id, W, H); planBox(c.id, W, H); stationAt(c.id, W, H); expect(c.color).toMatch(/^#[0-9a-f]{6}$/); }
+    for (const [a, b] of ROADS) expect(roadCurve(a, b, W, H)).toBeTruthy();
+    expect(metroStations(W, H).length).toBeGreaterThan(0);
+  };
+  it('opening the threat screen and the city map raises no errors', () => {
+    g.enter(); g.introDone();
+    expect(g.screen).toBe('deploy');
+    expect(() => drawMap()).not.toThrow();
+    deployed();
+    expect(() => { g.toggleMap(); drawMap(); expect(g.mapOpen).toBe(true); g.closeMap(); }).not.toThrow();
+    expect(g.mapOpen).toBe(false);
+  });
+});
+
+describe('the intro as five shots (decision 162, #59)', () => {
+  it('advances through 5 shots, each with its slide caption, then the briefing', () => {
+    g.enter();
+    g.intro3d = true;
+    expect(g.screen).toBe('intro');
+    const ids: string[] = [];
+    for (let i = 0; i < INTRO_SHOTS.length; i++) {
+      const n = g.introNow()!;
+      expect(n.shot).toBe(i);
+      expect(n.caption).toBe(SLIDES[i].text);
+      expect(n.count).toBe(5);
+      ids.push(n.id);
+      // The renderer is handed the set with the four hoods while the shot plays.
+      expect(g.stageNow()!.crew).toHaveLength(4);
+      expect(g.stageNow()!.frame.cam.zoom).toBeGreaterThan(0);
+      g.introNext();
+    }
+    expect(ids).toEqual(['room', 'download', 'cam7', 'split', 'shards']);
+    expect(g.screen).toBe('deploy');
+    expect(g.introNow()).toBe(null);
+  });
+
+  it('each shot holds its slide time, then the next comes by itself', () => {
+    g.enter(); g.intro3d = true;
+    INTRO_SHOTS.forEach((sh, i) => {
+      expect(g.introNow()!.shot).toBe(i);
+      clk.advance(sh.ms - 100 - g.introNow()!.ms, g);
+      expect(g.introNow()!.shot).toBe(i);
+      clk.advance(150, g);
+    });
+    expect(g.screen).toBe('deploy');
+  });
+
+  it('skip ends the intro mid-shot and goes on to the briefing', () => {
+    g.enter(); g.intro3d = true;
+    g.introNext(); g.introNext();
+    expect(g.introNow()!.id).toBe('cam7');
+    g.introDone();
+    expect(g.screen).toBe('deploy');
+    expect(g.introNow()).toBe(null);
+  });
+
+  it('the shots are data: the download completes, camera 7 locks on, the four split, the shards light', () => {
+    expect(INTRO_SHOTS).toHaveLength(SLIDES.length);
+    expect(introFrame(1, 0).screen!.pct).toBe(0);
+    expect(introFrame(1, 3000).screen!.pct).toBe(100);
+    expect(introFrame(1, 4400).sticks.every(Boolean)).toBe(true);
+    expect(introFrame(2, 500).lock.op).toBe(0);
+    expect(introFrame(2, 2000).lock).toEqual({ k: 1, op: 1 });
+    const a = introFrame(3, 300).seats, b = introFrame(3, 4200).seats;
+    expect(Math.hypot(a[0].x - a[2].x, a[0].z - a[2].z)).toBeLessThan(0.1);
+    expect(Math.hypot(b[0].x - b[2].x, b[0].z - b[2].z)).toBeGreaterThan(5);
+    expect(introFrame(3, 4200).cam.zoom).toBeLessThan(introFrame(3, 0).cam.zoom);
+    expect(introFrame(4, 100).shards).toBe(0);
+    expect(introFrame(4, 4000).shards).toBe(3);
+    expect(introFrame(3, 100).sink).toBe(1);
+    expect(introFrame(0, 100).sink).toBe(0);
+  });
+
+  it('without the 3D renderer the 2D slides stay (the game does not drive the shots)', () => {
+    g.enter();
+    expect(g.intro3d).toBe(false);
+    clk.advance(60000, g);
+    expect(g.screen).toBe('intro');
+    expect(g.stageNow()).toBeUndefined();
   });
 });

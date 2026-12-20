@@ -23,7 +23,8 @@ const [dir, out, W = 390, H = 844, DPR = 2] = process.argv.slice(2);
   await p.waitForTimeout(2400); await shot('04-threat-full');
   await p.keyboard.press('Enter');
   await p.waitForTimeout(400); await shot('05-drop');
-  await p.waitForTimeout(3000); await shot('06-run-tip');
+  // The street breakout opens with a white flash (700 ms): wait for it to be over so the shot is the street, not the flash.
+  await p.waitForFunction(() => window.__game.breakout, null, { timeout: 15000 }); await p.waitForTimeout(1500); await shot('06-run-tip');
   // Dismiss tips and play a little.
   await p.evaluate(() => window.__game.skipTips());
   await p.waitForTimeout(2500); await shot('07-run');

@@ -2172,11 +2172,21 @@ function newLook(s: SimState, look: Look) {
 /** Crowd cover (playtest feedback): by day, locals in your outfit within `near` tiles shrink how far hunters notice you:
  *  ×0.75 with 2 or more, ×0.5 with 4 or more. */
 export const CROWD = { near: 4, tiers: [[4, 0.5], [2, 0.75]] as [number, number][] };
-export function crowdCover(s: SimState): number {
-  if (nightK(s.t) >= 0.5 || s.travel) return 1;
+/** The locals crowd cover counts: by day, off the road, those in your outfit within `near` tiles and out of bed. One selector for the
+ *  cover itself and for the outline the world draws round them (#63), so the two can never disagree. */
+export function crowdLocals(s: SimState): Npc[] {
+  if (nightK(s.t) >= 0.5 || s.travel) return [];
   const r = s.runner;
-  const n = s.npcs.filter((x) => x && x.role === r.look && !npcInBed(s, x) && dist(x.pos, r.pos) <= CROWD.near).length;
-  return CROWD.tiers.find(([k]) => n >= k)?.[1] ?? 1;
+  return s.npcs.filter((x) => x && x.role === r.look && !npcInBed(s, x) && dist(x.pos, r.pos) <= CROWD.near);
+}
+export const crowdTier = (n: number): number => CROWD.tiers.find(([k]) => n >= k)?.[1] ?? 1;
+export function crowdCover(s: SimState): number {
+  return crowdTier(crowdLocals(s).length);
+}
+/** Who gets the faint outline: exactly the counted locals, and only while the cover is actually on (it is below 1). */
+export function crowdOutlined(s: SimState): Npc[] {
+  const l = crowdLocals(s);
+  return crowdTier(l.length) < 1 ? l : [];
 }
 export const noticeRange = (s: SimState) => dark(s) * crowdCover(s) * (s.escort && s.escort.npc !== null ? ESCORT_NOTICE : 1) *
   (outOfCharacter(s) ? VIEW : DISGUISED_RANGE * (outfitKnown(s) ? OUTFIT.known : 1) * (1 + DAILY_SHARPEN * (dayOf(s.t) - 1)) * (1 + EMPTY_NOTICE * emptyCount(s))) * (1 + WANTED_BOOST.sight * s.wanted);

@@ -69,6 +69,30 @@ export function unlock() {
   // Save battery: no sound and no scheduling while the tab is hidden.
   plat.onHidden((hidden) => { if (!ctx) return; if (hidden) void ctx.suspend(); else void ctx.resume(); });
 }
+// ---------- rain on the dumpster lid ----------
+let lidSrc: AudioBufferSourceNode | null = null, lidGain: GainNode | null = null, lidLevel = 0;
+/** Is the lid-rain loop running? */
+export const lidRainPlaying = () => lidSrc !== null;
+/**
+ * Rain drumming on the lid while you hide in a dumpster. Call every frame with the rain's strength (0..1) and 0 when it is
+ * not raining or you are not under a lid: the loop runs only while `rain` is above 0. The gain is rescheduled only when the level changes by more than 0.01.
+ */
+export function lidRain(rain: number) {
+  if (!ctx) return;
+  if (rain <= 0) {
+    if (lidSrc) { const s = lidSrc, g = lidGain!; g.gain.setTargetAtTime(0, ctx.currentTime, 0.1); try { s.stop(ctx.currentTime + 0.4); } catch { /* already stopped */ } lidSrc = null; lidGain = null; lidLevel = 0; }
+    return;
+  }
+  const level = soundOn ? 0.1 + 0.25 * Math.min(1, rain) : 0;
+  if (!lidSrc) {
+    const c = ctx, n = noise(c), hp = c.createBiquadFilter(), bp = c.createBiquadFilter(), g = c.createGain();
+    hp.type = 'highpass'; hp.frequency.value = 900; bp.type = 'peaking'; bp.frequency.value = 2600; bp.Q.value = 0.8; bp.gain.value = 6;
+    g.gain.value = 0; n.connect(hp).connect(bp).connect(g).connect(sfxBus); n.start();
+    lidSrc = n; lidGain = g; lidLevel = -1;
+  }
+  // Schedule a gain change only when the level really moved: this is called every frame.
+  if (Math.abs(level - lidLevel) > 0.01) { lidGain!.gain.setTargetAtTime(level, ctx.currentTime, 0.25); lidLevel = level; }
+}
 export function toggleSound() {
   soundOn = !soundOn;
   plat.save(KEY, soundOn ? '1' : '0');

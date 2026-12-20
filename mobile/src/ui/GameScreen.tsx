@@ -3,7 +3,7 @@
 // full-bleed and centre the HUD, dock and sheets in a comfortable column.
 import { useEffect, useState } from 'react';
 import { BackHandler, View, useWindowDimensions } from 'react-native';
-import Animated from 'react-native-reanimated';
+import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { EASE_SNAP, edgeRamp } from './anim';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
@@ -13,10 +13,11 @@ import { Dock, DockFrame } from './Dock';
 import { CityMap, Jokers, Log, Overview, Toasts } from './Overlays';
 import { Effects } from './Effects';
 import { Brief, Lineup, Result, Spoils, Title } from './Covers';
-import { Intro, ServerRoom } from './Intro';
+import { HideoutCaptions, Intro, IntroShots, ServerRoom } from './Intro';
+import { has3D } from '../../../src/survival/render';
 import { Icon } from './Icon';
 import { Press } from './focus';
-import { T, r } from './theme';
+import { A, r, T } from './theme';
 import { Finale, SlotPicker } from './Campaign';
 import { SettingsSheet } from './Settings';
 import { THUMB_ROW, THUMB_SIDE, Thumbs } from './Thumbs';
@@ -42,6 +43,8 @@ function KeepAwake() {
 const DOING_H = 50;
 export function GameScreen() {
   const g = useGameObj();
+  const reducedMotion = useReducedMotion();
+  g.reducedMotion = reducedMotion;
   const { width, height } = useWindowDimensions();
   const ins = useSafeAreaInsets();
   const col = Math.min(width - 16, width >= 600 ? 520 : 9999);
@@ -82,9 +85,11 @@ export function GameScreen() {
       {ui.started && ui.screen === 'none' ? <KeepAwake /> : null}
       {ui.screen === 'title' ? <Title insets={ins2} /> : null}
       {ui.screen === 'slots' ? <SlotPicker insets={ins2} /> : null}
-      {ui.screen === 'intro' ? <Intro insets={ins2} done={() => g.introDone()} /> : null}
+      {ui.screen === 'intro' && !g.intro3d ? <Intro insets={ins2} done={() => g.introDone()} /> : null}
+      {ui.screen === 'intro' && g.intro3d ? <IntroShots insets={ins2} now={() => { const n = g.introNow(); return n && { id: n.id, shot: n.shot, ms: n.ms, count: n.count, caption: n.caption, alarm: n.alarm, lock: n.lock }; }} next={() => g.introNext()} skip={() => g.introDone()} /> : null}
       {ui.screen === 'brief' ? <Brief insets={ins2} /> : null}
-      {ui.screen === 'breakout' ? <ServerRoom insets={ins2} {...g.crewScene()} next={() => g.breakoutStreet()} skip={() => g.breakoutSkip()} /> : null}
+      {ui.screen === 'breakout' && has3D() ? <HideoutCaptions insets={ins2} caption={() => g.hideoutCaption()} next={() => g.breakoutStreet()} skip={() => g.breakoutSkip()} /> : null}
+      {ui.screen === 'breakout' && !has3D() ? <ServerRoom insets={ins2} {...g.crewScene()} next={() => g.breakoutStreet()} skip={() => g.breakoutSkip()} /> : null}
       {ui.street ? <SkipOpening top={ins.top} /> : null}
       {ui.screen === 'deploy' ? <Lineup insets={ins2} /> : null}
       {ui.screen === 'result' ? <Result insets={ins2} /> : null}
@@ -100,7 +105,7 @@ export function GameScreen() {
 function SkipOpening({ top }: { top: number }) {
   const g = useGameObj();
   return (
-    <Press accessibilityRole="button" accessibilityLabel="Skip" onPress={() => g.breakoutSkip()} autoFocus style={{ position: 'absolute', top: 14 + top, right: 14, borderRadius: r.sm, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: 'rgba(255,255,255,.08)', borderWidth: 1, borderColor: T.lineHi, minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center' }}>
+    <Press accessibilityRole="button" accessibilityLabel="Skip" onPress={() => g.breakoutSkip()} autoFocus style={{ position: 'absolute', top: 14 + top, right: 14, borderRadius: r.sm, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: A.white(0.08), borderWidth: 1, borderColor: T.lineHi, minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center' }}>
       <Icon e="skip" size={16} color={T.ink} />
     </Press>
   );
@@ -113,5 +118,5 @@ function EdgeGlow() {
   const e = useGame((x) => (x.edgePush ? `${x.edgePush.dir}:${x.edgePush.since}` : ''));
   if (!e) return null;
   const dir = e.split(':')[0] as keyof typeof EDGE_SHADOW;
-  return <Animated.View key={e} pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, boxShadow: `${EDGE_SHADOW[dir]} rgba(255,200,71,0.55)` }, edgeRamp(EDGE_CLOSE_MS)]} />;
+  return <Animated.View key={e} pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, boxShadow: `${EDGE_SHADOW[dir]} ${A.amber(0.55)}` }, edgeRamp(EDGE_CLOSE_MS)]} />;
 }

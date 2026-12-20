@@ -4,7 +4,13 @@
 // exactly, so taps, overlays and the HUD line up without any change.
 import * as THREE from 'three';
 import { Post3D } from './post3d';
+import { DAY_LIGHT } from './grade';
+import { NIGHT_LOOK, dressDistrict, dressLights, nearestNeons, pickNeons, signGlow, type DressLight, type NeonCand } from './dressing';
 import { Fx3D, fxSceneFrom } from './fx3d';
+import { drawGlyph } from './icons';
+import { HeadPart, MAX_HEAD_PARTS } from './figure';
+import { Stage3D, StageFrame } from './stage3d';
+export type { StageFrame } from './stage3d';
 
 /** A box a 2D prop function drew, recorded: cell units on the ground, heights in stories. */
 export type RecBox = { x0: number; y0: number; x1: number; y1: number; b: number; h: number; top: string; left: string; glow?: string; o?: number };
@@ -60,12 +66,19 @@ export type Scene3D = {
   surf?: Uint8Array;
 };
 /** `fresh: false`: the sheet was not redrawn this frame (same people, poses kept), so it needn't be uploaded again. */
-export type Figs = { canvas: Surface2D; cols: number; rows: number; at: { x: number; y: number }[]; fresh?: boolean };
+export type Figs = { canvas: Surface2D; cols: number; rows: number; at: { x: number; y: number }[]; fresh?: boolean;
+  /** Per figure (same order as `at`): the detailed 3D head parts (figure.ts headParts) and which way it faces. */
+  heads?: { parts: HeadPart[]; face: 1 | -1;
+    /** Pose from figure.ts headPlacement: offset from the resting head spot (model units, right/up), size factor, clockwise tilt (rad), alpha; `show` false: the sprite keeps its own head. */
+    dx?: number; dy?: number; scale?: number; tilt?: number; alpha?: number; show?: boolean }[] };
 export type Frame3D = {
   w: number; h: number; tw: number; camX: number; camY: number; cy: number; nightK: number; blackout: boolean;
+  /** 0..1: the catch's cold grey grade (decision 163). */ caught?: number;
   now: number; dt: number; walls: Map<number, number>; kind: number; fog: Uint8Array | null; fogKey: string; figs: Figs;
   /** 0..1: how wet the ground is (puddles, reflections, overcast light). `rain`: 0..1, is it raining right now. `hour`: clock 0..24 for the sun's path. */
   wet?: number; rain?: number; hour?: number;
+  /** The crew's hideout set (decision 159): shown instead of the district until it has sunk into the street. */
+  stage?: StageFrame;
 };
 
 /** World height of one 2D "story" (0.2 tile widths of screen height at a 30° camera). */
@@ -82,16 +95,16 @@ function col(c: string) {
 const BLACK = new THREE.Color(0, 0, 0);
 
 /** `k4`: brightness of the four corners (baked ambient occlusion); `gloss`: sky sheen and highlight; `sway`: wind; `n`: a normal to use instead of the face's. */
-type QOpt = { alt?: THREE.Color; glow?: THREE.Color; cell?: [number, number, number]; dark?: number; k4?: [number, number, number, number]; gloss?: number; sway?: number; n?: V3 };
+type QOpt = { alt?: THREE.Color; glow?: THREE.Color; cell?: [number, number, number]; dark?: number; k4?: [number, number, number, number]; gloss?: number; sway?: number; n?: V3; on?: number };
 type V3 = [number, number, number];
 /** Collects quads and balls into one vertex-coloured mesh. */
 class Geo {
-  pos: number[] = []; nor: number[] = []; col: number[] = []; alt: number[] = []; glow: number[] = []; cell: number[] = []; mat: number[] = []; idx: number[] = [];
+  pos: number[] = []; nor: number[] = []; col: number[] = []; alt: number[] = []; glow: number[] = []; cell: number[] = []; mat: number[] = []; on: number[] = []; idx: number[] = [];
   private v(p: V3, n: V3, c: THREE.Color, o: QOpt, k = 1) {
     const a = o.alt ?? c, g = o.glow ?? BLACK, ce = o.cell ?? [-1, -1, 0];
     this.pos.push(p[0], p[1], p[2]); this.nor.push(n[0], n[1], n[2]);
     this.col.push(c.r * k, c.g * k, c.b * k); this.alt.push(a.r * k, a.g * k, a.b * k);
-    this.glow.push(g.r, g.g, g.b); this.cell.push(ce[0], ce[1], ce[2]); this.mat.push(o.gloss ?? 0, o.sway ?? 0);
+    this.glow.push(g.r, g.g, g.b); this.cell.push(ce[0], ce[1], ce[2]); this.mat.push(o.gloss ?? 0, o.sway ?? 0); this.on.push(o.on ?? 0);
   }
   /** a, b along the bottom; c, d along the top (counter-clockwise from outside). `dark` shades the bottom edge. */
   quad(a: V3, b: V3, c: V3, d: V3, color: THREE.Color, o: QOpt = {}) {
@@ -127,6 +140,7 @@ class Geo {
     g.setAttribute('aGlow', new THREE.Float32BufferAttribute(this.glow, 3));
     g.setAttribute('aCell', new THREE.Float32BufferAttribute(this.cell, 3));
     g.setAttribute('aMat', new THREE.Float32BufferAttribute(this.mat, 2));
+    g.setAttribute('aOn', new THREE.Float32BufferAttribute(this.on, 1));
     g.setIndex(this.idx);
     return g;
   }
@@ -147,7 +161,7 @@ const ballGeo = (detail: number) => {
 const BALL = ballGeo(1), BALL0 = ballGeo(0);
 
 // ---------- shaders ----------
-const NEONS = 4;
+const NEONS = NIGHT_LOOK.shaderLights;
 /** Walls down: every building vertex is scaled by its cell's height factor; a factor of 0 hides the cell. */
 const VERT_FAC = `
   float fK = aCell.x < 0.0 ? 1.0 : texture2D(uFac, aCell.xy).r;
@@ -175,6 +189,16 @@ const cityFn = (n: number, P: string, C: string, lamp: string, guard: string) =>
       acc += ${C}[i] * (att * (max(dot(n, L / d), 0.0) * 0.7 + 0.3));
     }
     return acc;
+  }`;
+/** GLSL twin of dressing.ts neonLevel(): a sign (`on` = its switch-on hour, 19..21) is dark until then, flickers for
+ *  `flickerHours`, then burns steady until the morning. */
+export const NEON_ON = `
+  float neonOn(float on, float hr) {
+    if (hr < on) return hr < ${NIGHT_LOOK.offHour.toFixed(1)} ? 1.0 : 0.0;
+    float t = (hr - on) / ${NIGHT_LOOK.flickerHours.toFixed(3)};
+    if (t >= 1.0) return 1.0;
+    float v = sin((floor(hr * 120.0) + on * 97.0) * 12.9898) * 43758.5453;
+    return fract(v) < 0.2 + 0.8 * t * t ? 1.0 : ${NIGHT_LOOK.dim.toFixed(2)};
   }`;
 const CITY = `uniform float uLamp; uniform float uNight; uniform vec2 uGrid; uniform vec3 uNeonP[${NEONS}]; uniform vec3 uNeonC[${NEONS}];
   ${cityFn(NEONS, 'uNeonP', 'uNeonC', 'uLamp', 'if (uNight < 0.01) return acc;')}`;
@@ -232,12 +256,13 @@ export class Renderer3D {
     uGrid: { value: new THREE.Vector2(1, 1) }, uShadowM: { value: this.sun.shadow.matrix }, uShadowMap: { value: null as THREE.Texture | null }, uSMSize: { value: 2048 }, uMask: { value: null as THREE.Texture | null }, uLightMap: { value: null as THREE.Texture | null }, uCity: { value: 0 }, uSunDir: { value: new THREE.Vector3(-0.3, 0.72, 0.62).normalize() }, uSun: { value: new THREE.Color() },
     // Hemisphere ambient (sky above, ground below), light bounced off the ground, what glass and puddles mirror.
     uSky: { value: new THREE.Color() }, uGnd: { value: new THREE.Color() }, uBounce: { value: new THREE.Color() }, uSkyRefl: { value: new THREE.Color() },
-    uTime: { value: 0 }, uGlow: { value: 0 }, uWet: { value: 0 }, uCloud: { value: 0 }, uWind: { value: 1 },
+    uTime: { value: 0 }, uGlow: { value: 0 }, uHour: { value: 12 }, uSignGlow: { value: 0 }, uWet: { value: 0 }, uCloud: { value: 0 }, uWind: { value: 1 },
     uDetail: { value: null as THREE.DataTexture | null }, uRefl: { value: null as THREE.Texture | null },
     uNeonP: { value: Array.from({ length: NEONS }, () => new THREE.Vector3(0, -99, 0)) },
     uNeonC: { value: Array.from({ length: NEONS }, () => new THREE.Color(0, 0, 0)) },
   };
   private district = new THREE.Group();
+  private stage = new Stage3D(host3D);
   private cur: Scene3D | null = null;
   private facData = new Uint8Array(1);
   private fogKey = '';
@@ -245,6 +270,9 @@ export class Renderer3D {
   private halos: THREE.Points | null = null;
   private figMesh: THREE.Mesh; private figTex: THREE.Texture | null = null; private figPos = new Float32Array(MAXP * 3); private figUV = new Float32Array(MAXP * 2);
   private figShadow: THREE.Mesh;
+  /** Detailed heads (#53): every part of every head shares one unit sphere and one unit box, drawn as two instanced meshes. */
+  private headSph: THREE.InstancedMesh; private headBox: THREE.InstancedMesh;
+  private hM = new THREE.Matrix4(); private hC = new THREE.Color(); private hAxis = new THREE.Vector3(KY * 0.70711, Math.sqrt(1 - KY * KY), KY * 0.70711); private hS = new THREE.Vector3();
   private shU = { uShDir: { value: new THREE.Vector3(1, 0, 0.5) }, uShK: { value: 0 }, uContact: { value: 0.4 } };
   private size = { w: 0, h: 0, dpr: 0 };
   private texCache = new Map<string, THREE.Texture>();
@@ -252,7 +280,7 @@ export class Renderer3D {
   stats = { calls: 0, tris: 0, fps: 60 };
   private ema = 16; private last = 0;
   private facSet = new Set<number>(); private facTmp = new Set<number>();
-  private shadowDirty = false; private shadowAt = 0; private neonAt = 0; private near: Scene3D['neon'] = [];
+  private shadowDirty = false; private shadowAt = 0; private neonAt = 0; private near: NeonCand[] = []; private pickedNeons: NeonCand[] = []; private pickedLevels: number[] = []; private dressL: DressLight[] = [];
   private bg = new THREE.Color();
   // Scratch values for light(): nothing is allocated per frame.
   private cA = new THREE.Color(); private cB = new THREE.Color(); private gAvg = new THREE.Color(0.3, 0.3, 0.28);
@@ -310,7 +338,7 @@ export class Renderer3D {
         void main() { gl_FragColor = vec4(sqrt(min(cityLight(vec3(vUv.x * uGrid.x, 0.0, vUv.y * uGrid.y), vec3(0.0, 1.0, 0.0)) * 0.25, 1.0)), 1.0); }`,
     })));
     this.U.uLightMap.value = this.lightRT.texture;
-    this.scene.add(this.sun, this.sun.target, this.district);
+    this.scene.add(this.sun, this.sun.target, this.district, this.stage.group);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(this.shadowMap, this.shadowMap);
     this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.03;
@@ -378,6 +406,26 @@ export class Renderer3D {
     }));
     this.figShadow.frustumCulled = false; this.figShadow.renderOrder = 2;
     this.scene.add(this.figShadow);
+    // Heads take the same light as the figure sprites (key, fill, bounce, city and neon light, building shadow); only glow parts (the nemesis earpiece, colour > 1) skip it.
+    const headMat = new THREE.ShaderMaterial({
+      uniforms: { ...this.U },
+      vertexShader: `uniform vec3 uSky; uniform vec3 uGnd; uniform vec3 uSun; uniform sampler2D uMask; varying vec3 vCol; ${CITY}
+        void main() {
+          vec3 org = vec3(instanceMatrix[3].x - ${(KY * 0.22).toFixed(5)}, 0.0, instanceMatrix[3].z - ${(KY * 0.22).toFixed(5)});
+          float sh = texture2D(uMask, org.xz / uGrid).r;
+          vec3 city = cityLight(org + vec3(0.0, 0.3, 0.0), normalize(vec3(0.5, 0.7, 0.5)));
+          vec3 light = mix(uGnd, uSky, 0.75) + uSun * (0.25 + 0.4 * sh) + city + vec3(0.22, 0.2, 0.26) * uNight;
+          float glow = step(1.05, max(instanceColor.r, max(instanceColor.g, instanceColor.b)));
+          vCol = mix(instanceColor * light, instanceColor, glow);
+          gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: `varying vec3 vCol; void main() { gl_FragColor = vec4(vCol, 1.0);
+          #include <colorspace_fragment>
+        }`,
+    });
+    this.headSph = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), headMat, MAXP * MAX_HEAD_PARTS);
+    this.headBox = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), headMat, MAXP * MAX_HEAD_PARTS);
+    for (const h of [this.headSph, this.headBox]) { h.setColorAt(0, this.hC.set(0)); h.frustumCulled = false; h.renderOrder = 4; h.count = 0; h.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.scene.add(h); }
   }
 
   /**
@@ -390,9 +438,9 @@ export class Renderer3D {
     return new THREE.ShaderMaterial({
       uniforms: { ...this.U, map: { value: map ?? null } },
       vertexShader: `
-        ${S ? 'attribute vec3 color; attribute vec3 aAlt; attribute vec3 aGlow; attribute vec3 aCell; attribute vec2 aMat; uniform sampler2D uFac; uniform vec3 uSky; uniform vec3 uGnd; uniform vec3 uBounce; uniform vec3 uSkyRefl; uniform float uGlow; uniform float uWet; uniform float uWind; varying vec3 vColor; varying vec3 vEmis; varying vec3 vAmb; varying float vSpec;' : 'varying vec2 vUv;'}
+        ${S ? 'attribute vec3 color; attribute vec3 aAlt; attribute vec3 aGlow; attribute vec3 aCell; attribute vec2 aMat; attribute float aOn; uniform float uHour; uniform float uSignGlow; uniform sampler2D uFac; uniform vec3 uSky; uniform vec3 uGnd; uniform vec3 uBounce; uniform vec3 uSkyRefl; uniform float uGlow; uniform float uWet; uniform float uWind; varying vec3 vColor; varying vec3 vEmis; varying vec3 vAmb; varying float vSpec;' : 'varying vec2 vUv;'}
         uniform mat4 uShadowM; uniform vec3 uSunDir;
-        varying vec4 vSC; varying float vNL; ${S ? CITY : ''} ${CLOUD}
+        varying vec4 vSC; varying float vNL; ${S ? CITY + NEON_ON : ''} ${CLOUD}
         void main() {
           vec3 transformed = position;
           ${S ? `${VERT_FAC}
@@ -409,7 +457,7 @@ export class Renderer3D {
           vec3 R = reflect(vec3(-0.61237, -0.5, -0.61237), normal);
           float g = aMat.x + uWet * max(normal.y, 0.0) * 0.35;
           vSpec = g * pow(max(dot(R, uSunDir), 0.0), 3.0) * 1.2;
-          vEmis = aGlow * uGlow + uSkyRefl * (g * 0.32);` : 'vUv = uv; vNL = max(uSunDir.y, 0.0) * cloud(position.xz);'}
+          vEmis = aGlow * (aOn > 0.0 ? uSignGlow * neonOn(aOn, uHour) : uGlow) + uSkyRefl * (g * 0.32);` : 'vUv = uv; vNL = max(uSunDir.y, 0.0) * cloud(position.xz);'}
           vSC = uShadowM * vec4(transformed + normal * 0.03, 1.0);
           gl_Position = projectionMatrix * viewMatrix * vec4(transformed, 1.0);
         }`,
@@ -462,8 +510,11 @@ export class Renderer3D {
     const c = host3D.surface(); c.width = c.height = 96;
     const x = c.getContext('2d')!;
     if (disc) { x.fillStyle = disc; x.beginPath(); x.arc(48, 48, 44, 0, 7); x.fill(); }
-    x.font = disc ? '700 58px system-ui' : '70px system-ui'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff';
-    x.fillText(text, 48, 52);
+    // A drawn game icon when `text` names one (never a system emoji, #63); plain letters ('M' on the metro disc) stay text.
+    if (!drawGlyph(x, text, 48, 48, disc ? 56 : 76, '#fff', disc ? 2.4 : 2.6)) {
+      x.font = disc ? '700 58px system-ui' : '70px system-ui'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff';
+      x.fillText(text, 48, 52);
+    }
     t = host3D.texture(c); t.colorSpace = THREE.SRGBColorSpace;
     this.texCache.set(k, t);
     return t;
@@ -536,11 +587,16 @@ export class Renderer3D {
     for (const l of sc.lamps) streak(l.x, l.y, LAMP_H * 0.75, '#ffb45a', 0.3, 1.25, 1);
     for (const n of sc.neon) streak(n.x, n.y, 0.4, n.color, 0.34, 0.8, 0.9);
     for (const w of wins) streak(w.x, w.z, w.h, w.c, 0.12, 0.5 + w.h * 0.5, 0.36);
+    // Dressing signs and billboards (capped by NIGHT_LOOK.dressStreaks) smear down the wet street too.
+    for (const l of this.dressL) streak(l.x, l.z, l.y, l.color, 0.3, 0.9, 0.7);
     this.U.uRefl.value?.dispose();
     const t = host3D.texture(c);
     t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter;
     this.U.uRefl.value = t;
   }
+
+  /** Free what the renderer built that three.js doesn't own: the hideout set (geometry, materials, trace texture). */
+  dispose() { this.stage.dispose(); }
 
   /** Build one district as a handful of meshes. Called when you enter a district. */
   private build(sc: Scene3D) {
@@ -761,6 +817,15 @@ export class Renderer3D {
       g.box(l.x - 0.018, 0, l.y - 0.018, l.x + 0.018, LAMP_H, l.y + 0.018, col('#3a3f48'), col('#3a3f48'), { dark: 0.8 });
       g.ball(l.x, LAMP_H, l.y, 0.05, 0.05, 0.05, col('#d9dde3'), { glow: col('#ffe2a0') });
     }
+    // Neon noir dressing (dressing.ts): decorative boxes merged into this same mesh, so no extra draw call.
+    const dressed = dressDistrict(sc);
+    for (const d of dressed) {
+      const o: QOpt = { cell: d.roof ? [(d.cell[0] + 0.5) / CW, (d.cell[1] + 0.5) / CH, 1] : [(d.cell[0] + 0.5) / CW, (d.cell[1] + 0.5) / CH, 0] };
+      if (d.glow) { o.glow = col(d.glow); o.on = d.on; }
+      const c = col(d.color);
+      g.box(d.x0, d.y0, d.z0, d.x1, d.y1, d.z1, c, c, o);
+    }
+    this.dressL = dressLights(dressed);
     this.bakeRefl(sc, wins);
     const geo = g.build();
     const mesh = new THREE.Mesh(geo, this.world('static'));
@@ -772,7 +837,7 @@ export class Renderer3D {
     };
     mesh.customDepthMaterial = depth;
     this.district.add(mesh);
-    // Signs: emoji billboards, pulled a little toward the camera so their own wall never clips them.
+    // Signs: icon billboards, pulled a little toward the camera so their own wall never clips them.
     for (const s of signs) {
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glyph(s.text, s.disc), transparent: true }));
       const k = 0.35;
@@ -829,6 +894,8 @@ export class Renderer3D {
     for (const i of this.facSet) if (!seen.has(i)) { this.facData[i] = 255; changed = true; }
     this.facTmp = this.facSet; this.facSet = seen;
     if (changed) { this.U.uFac.value!.needsUpdate = true; this.shadowDirty = true; }
+    this.stage.update(f.stage);
+    this.district.visible = !f.stage || f.stage.sink > 0.12;
     this.light(f, t);
     // Shadows are redrawn only when walls moved or the sun did, and at most about 8 times a second.
     if (this.shadowDirty && t - this.shadowAt > 120) { this.r.shadowMap.needsUpdate = true; this.shadowDirty = false; this.shadowAt = t; this.maskDirty = true; }
@@ -838,10 +905,10 @@ export class Renderer3D {
     this.U.uShadowMap.value = this.sun.shadow.map?.texture ?? null;
     if (this.lightDirty) { this.lightDirty = false; this.r.setRenderTarget(this.lightRT); this.r.render(this.lightScene, this.maskCam); this.r.setRenderTarget(null); }
     this.figures(f.figs);
-    this.fx.setEnabled(this.fxOn);
+    this.fx.setEnabled(this.fxOn && !(f.stage && f.stage.sink <= 0.12));
     if (this.fxOn) { this.fx.setWallsTexture(this.U.uFac.value); this.fx.update({ now: f.now, dt: f.dt, nightK: f.nightK, blackout: f.blackout, wet: f.rain ?? 0, camX: f.camX, camY: f.camY, tw: f.tw, w: f.w, h: f.h, dpr: this.sceneDpr(), cy: f.cy }); }
     if (this.halos && this.fxOn) (this.halos.material as THREE.PointsMaterial).opacity *= 0.25;
-    this.post.render(this.scene, c, { nightK: f.nightK, blackout: f.blackout, danger: this.danger, now: f.now, dt: f.dt, enabled: this.fxOn });
+    this.post.render(this.scene, c, { nightK: f.nightK, blackout: f.blackout, danger: this.danger, hour: f.hour, caught: f.caught, now: f.now, dt: f.dt, enabled: this.fxOn });
     this.stats.calls = this.fxOn ? this.post.stats.calls : this.r.info.render.calls; this.stats.tris = this.fxOn ? this.post.stats.tris : this.r.info.render.triangles;
     if (this.maskDirty && this.sun.shadow.map) {
       // The shadow map was just redrawn: resolve it into the ground mask (the ground shows it from the next frame on).
@@ -879,9 +946,9 @@ export class Renderer3D {
     // Sky light from above.
     const sky = this.cB.setRGB(0.58 + (0.14 - 0.58) * k, 0.64 + (0.17 - 0.64) * k, 0.78 + (0.38 - 0.78) * k);
     sky.r += (0.52 - sky.r) * dusk * 0.5; sky.g += (0.36 - sky.g) * dusk * 0.5; sky.b += (0.44 - sky.b) * dusk * 0.5;
-    const grey = (sky.r + sky.g + sky.b) / 3, ov = wet * 0.55 * (1 - k);
+    const grey = (sky.r + sky.g + sky.b) / 3, ov = Math.max(DAY_LIGHT.overcast, wet * 0.55) * (1 - k);
     sky.r += (grey * 0.95 - sky.r) * ov; sky.g += (grey * 0.97 - sky.g) * ov; sky.b += (grey - sky.b) * ov;
-    this.U.uSky.value.copy(sky).multiplyScalar(dark);
+    this.U.uSky.value.copy(sky).multiplyScalar(dark * (1 - (1 - DAY_LIGHT.skyScale) * (1 - k)));
     this.U.uSkyRefl.value.copy(sky).multiplyScalar(dark * (0.5 - 0.2 * k));
     // Ground light from below, and the bounce of the sun off the ground (it carries the ground's colour).
     this.U.uGnd.value.setRGB(0.55 + (0.12 - 0.55) * k, 0.55 + (0.13 - 0.55) * k, 0.58 + (0.29 - 0.58) * k).multiplyScalar(dark);
@@ -895,21 +962,26 @@ export class Renderer3D {
     // People's shadows: a capsule along the light's ground direction, longer when the light is low.
     const hl = Math.hypot(this.U.uSunDir.value.x, this.U.uSunDir.value.z) || 1;
     this.shU.uShDir.value.set(-this.U.uSunDir.value.x / hl, -this.U.uSunDir.value.z / hl, Math.min(1.1, 0.42 * hl / Math.max(0.2, this.U.uSunDir.value.y)));
-    this.shU.uShK.value = (0.42 * sunW * (1 - 0.6 * wet) + 0.2 * moonW) * dark;
+    this.shU.uShK.value = (DAY_LIGHT.personShadow * sunW * (1 - 0.6 * wet) + 0.2 * moonW) * dark;
     this.shU.uContact.value = 0.34 + 0.1 * wet;
     this.r.setClearColor(this.bg.setRGB(0.012 + (0.004 - 0.012) * k, 0.014 + (0.005 - 0.014) * k, 0.02 + (0.014 - 0.02) * k));
     if (this.halos) { const m = this.halos.material as THREE.PointsMaterial; m.opacity = 0.4 * k * (f.blackout ? 0 : 1); m.size = f.tw * 0.55 * this.sceneDpr(); this.halos.visible = m.opacity > 0.01; }
-    // The neon signs nearest the camera light the street in front of them.
+    // The neon signs nearest the camera light the street in front of them, the dressing signs once they have switched on
+    // (their light is a shader light too, never a three.js light: NIGHT_LOOK.shaderLights is the cap).
+    const nHour = f.hour ?? (k >= 1 ? 0 : 12);
+    this.U.uHour.value = nHour; this.U.uSignGlow.value = signGlow(nHour, k, f.blackout);
     if (f.now - this.neonAt > 400 || this.neonAt > f.now) {
       this.neonAt = f.now;
-      this.near = [...this.cur!.neon].sort((a, b) => Math.hypot(a.x - f.camX, a.y - f.camY) - Math.hypot(b.x - f.camX, b.y - f.camY)).slice(0, NEONS);
+      this.near = nearestNeons<NeonCand>([...this.cur!.neon.map((n) => ({ x: n.x, y: n.y, z: 0.45, color: n.color })), ...this.dressL.map((l) => ({ x: l.x, y: l.z, z: l.y, color: l.color, on: l.on }))], f.camX, f.camY, NEONS * 4);
     }
     const on = k * (f.blackout ? 0 : 1.5);
-    for (let i = 0; i < NEONS; i++) {
-      const e = this.near[i];
-      if (e && on > 0.01) { this.U.uNeonP.value[i].set(e.x, 0.45, e.y); this.U.uNeonC.value[i].copy(col(e.color)).multiplyScalar(on); }
-      else { this.U.uNeonP.value[i].set(0, -99, 0); this.U.uNeonC.value[i].setRGB(0, 0, 0); }
+    const picked = this.pickedNeons, levels = this.pickedLevels, n = pickNeons(this.near, nHour, on, picked, levels);
+    let li = 0;
+    for (; li < n; li++) {
+      const e = picked[li];
+      this.U.uNeonP.value[li].set(e.x, e.z, e.y); this.U.uNeonC.value[li].copy(col(e.color)).multiplyScalar(on * levels[li] * (e.on === undefined ? 1 : 0.6));
     }
+    for (; li < NEONS; li++) { this.U.uNeonP.value[li].set(0, -99, 0); this.U.uNeonC.value[li].setRGB(0, 0, 0); }
   }
 
   private figures(f: Figs) {
@@ -933,6 +1005,30 @@ export class Renderer3D {
     }
     g.instanceCount = n; (this.figShadow.geometry as THREE.InstancedBufferGeometry).instanceCount = n;
     g.getAttribute('iPos').needsUpdate = true; g.getAttribute('iUV').needsUpdate = true;
+    this.heads(f, n);
+  }
+
+  /** Detailed heads over the sprites: the head sits where the sprite's head is (sprite nudge 0.22 across and 0.11 up, feet on the quad's y = 0, head 21.5 model units above them),
+   *  moved, scaled and tilted with the body (figure.ts headPlacement). */
+  private heads(f: Figs, n: number) {
+    const U = 0.0135 / KY, R = 3.3 * U, UP = 0.11 + 21.5 * U, M = this.hM, C = this.hC;
+    let ns = 0, nb = 0;
+    for (let i = 0; i < n && f.heads; i++) {
+      const h = f.heads[i]; if (!h || h.show === false) continue;
+      const sc = h.scale ?? 1, tilt = h.tilt ?? 0, ct = Math.cos(tilt), st = Math.sin(tilt);
+      for (const p of h.parts) {
+        const sph = p.shape === 'sphere', k = sph ? ns++ : nb++, m = sph ? this.headSph : this.headBox;
+        // Part offset in screen metrics (a world unit is 1 across, KY up), turned by the tilt (screen clockwise), then the head's own offset.
+        const ox = p.at[0] * h.face * R * sc, oy = p.at[1] * R * sc * KY;
+        const fx = ox * ct + oy * st + (h.dx ?? 0) * 0.0135, up = (-ox * st + oy * ct) / KY + (h.dy ?? 0) * U, fz = p.at[2] * R * sc;
+        // Forward (+x) is screen-right, depth (+z) toward the camera.
+        M.makeRotationAxis(this.hAxis, -tilt).scale(this.hS.set(p.size[0] * R * sc, p.size[1] * R * sc, p.size[2] * R * sc));
+        M.setPosition(f.at[i].x + KY * 0.22 + 0.70711 * (fx + fz), UP + up, f.at[i].y + KY * 0.22 + 0.70711 * (fz - fx));
+        m.setMatrixAt(k, M); m.setColorAt(k, C.set(p.color).multiplyScalar(p.glow ? 2.6 : 1));
+      }
+    }
+    this.headSph.count = ns; this.headBox.count = nb;
+    for (const m of [this.headSph, this.headBox]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
   }
 }
 

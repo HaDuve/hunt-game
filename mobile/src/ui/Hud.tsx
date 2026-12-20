@@ -6,8 +6,9 @@ import { CITY } from '../../../src/survival/city';
 import { CLUES, LETHAL, Need, SURVIVE_DAYS, clock, exitOpen, hour, outfitKnown } from '../../../src/survival/sim';
 import { LOOK } from '../game/game';
 import { useGame } from './useGame';
-import { T, font, glass, needTone, r, tabular, type } from './theme';
+import { A, font, glass, needTone, r, RAW, T, tabular, type } from './theme';
 import { Icon } from './Icon';
+import { WantedStars } from './WantedStars';
 import { Brackets, Meter } from './kit';
 import { blink } from './anim';
 
@@ -45,10 +46,10 @@ export function Hud() {
         <Text numberOfLines={1} style={font(12.5, '700', { flexShrink: 1, letterSpacing: 0.1 })}>{h.place.name}</Text>
       </View>
       <Pill hot={h.wanted > 0} label={`Wanted level ${h.wanted} of 3`}>
-        {[0, 1, 2].map((i) => <Icon key={i} e="star" size={10} color={i < h.wanted ? T.amber : 'rgba(255,255,255,0.18)'} />)}
+        <WantedStars wanted={h.wanted} />
       </Pill>
       <Pill label={`${h.clues} of ${CLUES} shards`}><Icon e="shard" size={12} color={T.cyan} /><Text style={type.num(12)}>{h.clues}<Text style={{ color: T.muted }}>/{CLUES}</Text></Text></Pill>
-      <Pill kind={h.ping.cls} label={h.ping.cls === 'calm' ? 'Off the grid' : 'Next ping'}><Icon e={h.ping.icon} size={12} color={h.ping.cls === 'soon' ? T.amberInk : h.ping.cls === 'fired' ? '#fff' : h.ping.cls === 'calm' ? T.mint : T.ink2} /><Text style={[type.num(12), { color: h.ping.cls === 'soon' ? T.amberInk : h.ping.cls === 'fired' ? '#fff' : T.ink }]}>{h.ping.text}</Text></Pill>
+      <Pill kind={h.ping.cls} label={h.ping.cls === 'calm' ? 'Off the grid' : 'Next ping'}><Icon e={h.ping.icon} size={12} color={h.ping.cls === 'soon' ? T.amberInk : h.ping.cls === 'fired' ? RAW.white : h.ping.cls === 'calm' ? T.mint : T.ink2} /><Text style={[type.num(12), { color: h.ping.cls === 'soon' ? T.amberInk : h.ping.cls === 'fired' ? RAW.white : T.ink }]}>{h.ping.text}</Text></Pill>
     </View>
   );
 }
@@ -81,7 +82,7 @@ export function Needs() {
         <Animated.View accessibilityLabel={hot ? 'Hunters know this outfit' : "Hunters don't know this outfit"} style={[{ width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: hot ? `${T.coral}26` : `${T.mint}1f`, borderWidth: 1.5, borderColor: hot ? T.coral : T.mint }, hot ? { boxShadow: `0 0 10px ${T.coral}99` } : null]}>
           <Icon e={LOOK[n.look][0]} size={13} color={hot ? T.coral : T.mint} />
         </Animated.View>
-        <Text style={font(11, '700', { color: hot ? '#ff8f9c' : T.ink, flexShrink: 1 })} numberOfLines={1}>{LOOK[n.look][1].replace(' (stands out!)', '')}</Text>
+        <Text style={font(11, '700', { color: hot ? T.dangerSoft : T.ink, flexShrink: 1 })} numberOfLines={1}>{LOOK[n.look][1].replace(' (stands out!)', '')}</Text>
       </View>
       <View style={{ flex: 1, flexDirection: 'row', gap: 10, minWidth: 0 }}>
         {n.needs.map(([icon, name, x]) => (

@@ -2,6 +2,11 @@
 // first-time tips, jokers, toasts, the director's beats and effects, the entrance and the endings.
 // React components read this state and call its methods; nothing here imports React Native, so it is
 // unit-tested in Node (test/game.test.ts). Rules live in ../../src/survival/sim, drawing in ./render.
+import { NEON } from '../../../src/survival/neon';
+import { CATCH, CatchPhase, catchGrade, catchPhase, lockBox } from '../../../src/survival/catch';
+import { beatMeaning, type Meaning } from '../ui/slamPlan';
+import { RADIO_MS, isRadio, type RadioFlash } from '../ui/debrief';
+import { drawGlyph, sayParts } from '../../../src/survival/icons';
 import { CITY, KINDS } from '../../../src/survival/city';
 import { Appearance, Escapee, HOODS, Meta, NemesisRec, Reward, RunSetup, Settled, claim, finalePending, newAlias, newGamePlus, newMeta, parseMeta, planRun, rivalCrew, settle } from '../../../src/survival/meta';
 import { Cell, INDOOR, Pos, SCALE, cellOf, dist } from '../../../src/survival/world';
@@ -11,13 +16,15 @@ import {
   colourRivals, rivalColour, dayOf, handSize, TIERS, torchOn, revealing, pickJoker, useJoker, cancel, clock, rumoured, catchLine, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcInBed, npcVerbs, queue, spotsNear, roomInReach, fenceHop, tick, inChase,
   gpsGoal, goalIcon, inputLocked, drive,
 } from '../../../src/survival/sim';
-import { Debrief, crewLines, debriefData, mainCause, runTally } from '../../../src/survival/story';
+import { has3D } from '../../../src/survival/render';
+import { Debrief, HIDEOUT_MS, HideoutFrame, INTRO_CREW, INTRO_SHOTS, IntroFrame, SLIDES, crewLines, debriefData, hideoutFrame, introFrame, mainCause, runTally } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
 import { nearFlock } from '../../../src/survival/pigeons';
 import { SPOT_TIP, TIPS, TipMemory, TIP_CALM_MS, URGENT, findTip, noteUsed, urgentTip } from './tips';
 export { TIPS, TIP_CALM_MS } from './tips';
 export type { Tip } from './tips';
-import { GPS, SPEED_MULT, baseTw, Bubble, BUBBLE_FADE, Look, View, drawnNpcs, moodKnown, drawWorld, resetAnims, setRunnerHood, tileToCell, toCell, toScreen } from '../../../src/survival/render';
+import { sceneFor } from '../../../src/survival/titleScene';
+import { GPS, SPEED_MULT, baseTw, Bubble, BUBBLE_FADE, Look, View, drawnNpcs, moodKnown, drawWorld, weatherAt, resetAnims, setRunnerHood, tileToCell, toCell, toScreen } from '../../../src/survival/render';
 const eqPos = (a: Pos, b: Pos) => a.x === b.x && a.y === b.y;
 
 export const LOOK = { worker: ['💼', 'Office worker'], cleaner: ['🧹', 'Street cleaner'], visitor: ['📷', 'Tourist'], local: ['🛍️', 'Local'], hacker: ['🕶️', 'Hacker'] } as const;
@@ -40,7 +47,7 @@ export type Menu = { at: () => Pos; title: string; sub?: string; items: MenuItem
 export type Screen = 'title' | 'slots' | 'intro' | 'brief' | 'deploy' | 'breakout' | 'result' | 'finale' | 'spoils' | 'none';
 export type UiToast = { id: number; text: string; out: boolean };
 /** `pips`: progress drawn as marks under the title (n of `of` done, the newest one lit) instead of spelt out. */
-export type Beat = { id: number; kind: string; kicker: string; title: string; sub: string; hunter?: { app: unknown; nemesis: boolean; name: string }; pips?: { n: number; of: number } };
+export type Beat = { id: number; kind: string; meaning: Meaning; kicker: string; title: string; sub: string; hunter?: { app: unknown; nemesis: boolean; name: string }; pips?: { n: number; of: number } };
 export type Store = { get: (k: string) => string | null; set: (k: string, v: string) => void };
 /** `seed`: where a new run's seed comes from (the wall clock by default; tests pin it so every run plays the same city). */
 export type Clock = { now: () => number; setTimeout: (f: () => void, ms: number) => unknown; seed?: () => number };
@@ -205,16 +212,20 @@ export class Game {
   /** Where the HUD ends and the dock starts, from the UI layout. */
   layout = { top: 90, bottom: 600 };
   bubbles: Bubble[] = [];
+  /** The hunters' newest radio line, flashed in the toast style for RADIO_MS (#61). */
+  radio: RadioFlash | null = null;
+  private radioId = 0;
   toasts: UiToast[] = [];
   toastSlot: 'top' | 'bottom' = 'top';
   unread = 0;
   beat: Beat | null = null;
   fx: { id: number; kind: string } | null = null;
-  loccard: { id: number; small: string; title: string; sub: string } | null = null;
+  /** The arrival card: `color` is the district's neon colour (`city.ts`), `crest` the district's icon, drawn as a neon crest (#63). */
+  loccard: { id: number; small: string; title: string; sub: string; color: string; crest: string } | null = null;
   alertbar = 0;
   flash = 0;
   /** Board classes of the browser build: chased, starving, deploying, ending, end-*, cinebars, menu. */
-  flags = { chased: false, starving: false, deploying: false, ending: false, endKind: '' as '' | 'caught' | 'win' | 'collapsed', cinebars: false };
+  flags = { chased: false, starving: false, deploying: false, ending: false, endKind: '' as '' | 'caught' | 'win' | 'collapsed', cinebars: false, catchPhase: '' as '' | CatchPhase };
   /** Clock of the last frame drawn (render uses it for how long people have been in view). */
   drawNow = 0;
   /** The frame clock (camera animations are timed on it, so a zoom-out always starts at 0, never mid-way). */
@@ -297,7 +308,7 @@ export class Game {
       if (k >= 1) this.relax = null;
     }
     if (!this.cine) return this.cineVal;
-    const k = Math.min(1, (now - this.cine.t0) / CINE.ms);
+    const k = Math.min(1, Math.max(0, (now - this.cine.t0) / CINE.ms));
     this.cineVal = this.cine.from + (this.cine.to - this.cine.from) * ease(k);
     if (k >= 1) this.cine = null;
     return this.cineVal;
@@ -836,10 +847,10 @@ export class Game {
   // ---------- runs ----------
   loadRun(seed: number, plan: RunSetup) {
     this.breakout = null; this.goAt = 0; this.relax = null; this.tipsAfter = 0;
-    this.s = newSim(seed, plan); colourRivals(this.s, this.meta.you.hood); this.speed = 0; resetAnims(); setRunnerHood(HOODS[this.meta.you.hood]?.c); this.bubbles = []; this.saidAt.clear(); this.saysLater.clear(); this.menu = null; this.mapOpen = false; this.endAt = 0;
+    this.s = newSim(seed, plan); colourRivals(this.s, this.meta.you.hood); this.speed = 0; resetAnims(); setRunnerHood(HOODS[this.meta.you.hood]?.c); this.bubbles = []; this.radio = null; this.saidAt.clear(); this.saysLater.clear(); this.menu = null; this.mapOpen = false; this.endAt = 0; this.catchAt = 0; this.catchSeen = [];
     this.prev = null; this.usedThisRun = new Set(); this.waypoints = [];
     this.spottedThisRun = false; this.spotFreezeUntil = 0; this.alert = null;
-    this.flags = { chased: false, starving: false, deploying: false, ending: false, endKind: '', cinebars: false };
+    this.flags = { chased: false, starving: false, deploying: false, ending: false, endKind: '', cinebars: false, catchPhase: '' };
     this.beat = null; this.fx = null;
     this.view.cam = tileToCell(this.s.runner.pos); this.base.cam = { ...this.view.cam }; this.overview = null; this.escortShown = this.s.escort;
   }
@@ -855,9 +866,47 @@ export class Game {
     sfx.unlock();
     this.introSeen = true;
     this.store.set(INTRO_KEY, '1');
-    sfx.stopDrone();
+    sfx.stopDrone(); sfx.lidRain(0);
     this.screen = 'intro';
+    this.intro3d = has3D();
+    this.introShow(0);
     this.emit();
+  }
+  // ---------- the intro as scripted shots (decision 162) ----------
+  /** Which of the five shots is up and when it began. Where the world renderer is on (`intro3d`) the shots are the picture
+   *  and the game owns the clock (a shot holds, then the next); else the 2D slides (Intro.tsx) are shown and drive themselves. */
+  introIdx = 0; introT0 = 0; intro3d = false;
+  private introCues: { ms: number; f: () => void }[] = [];
+  private introShow(k: number) {
+    this.introIdx = k; this.introT0 = this.clk.now(); this.introCues = [];
+    if (!this.intro3d) return;
+    sfx.glitch();
+    if (k === 1) [0, 1, 2, 3, 4, 5, 6, 7].forEach((j) => this.introCues.push({ ms: 300 + j * 260, f: () => sfx.tick(1.4) }));
+    if (k === 2) this.introCues.push({ ms: 1000, f: () => { sfx.alarm(); sfx.buzz([60, 60, 60]); } });
+    if (k === 3) { sfx.boom(1); sfx.buzz(60); }
+    if (k === 4) this.introCues.push({ ms: 1300, f: () => sfx.boom(0.5) });
+  }
+  /** Tap: the next shot, or the briefing after the last. */
+  introNext() {
+    if (this.screen !== 'intro') return;
+    if (this.introIdx + 1 >= INTRO_SHOTS.length) return this.introDone();
+    this.introShow(this.introIdx + 1); this.emit();
+  }
+  /** The intro shot now up, with its caption (the slide's), or null off the intro. */
+  introNow(): (IntroFrame & { caption: string; count: number }) | null {
+    if (this.screen !== 'intro') return null;
+    return { ...introFrame(this.introIdx, this.clk.now() - this.introT0, this.reducedMotion), caption: SLIDES[this.introIdx].text, count: INTRO_SHOTS.length };
+  }
+  private runIntro(now: number) {
+    if (this.screen !== 'intro' || !this.intro3d) return;
+    const e = now - this.introT0;
+    this.introCues = this.introCues.filter((c) => { if (e < c.ms) return true; c.f(); return false; });
+    if (e >= INTRO_SHOTS[this.introIdx].ms) this.introNext();
+  }
+  /** The intro's set for the renderer: the same stage as the hideout, with the four hoods in the comic's colours. */
+  private introStage(): View['stage'] {
+    const f = this.introNow()!, o = tileToCell(this.s.hideout ? this.s.hideout.inside : this.s.runner.pos);
+    return { ox: o.x, oz: o.y, frame: f, door: f.door, crew: INTRO_CREW.map((c, k) => ({ name: '', col: c, x: f.seats[k].x, z: f.seats[k].z, face: f.seats[k].face })) };
   }
   introDone() { sfx.startDrone(); sfx.boom(0.7); this.toBrief(); this.emit(); }
   /** The briefing is two short screens (playtest feedback): your loadout (not on the first run: the starter perks are already on), then the threat with hold-to-deploy. */
@@ -889,7 +938,7 @@ export class Game {
     const m = this.meta;
     this.setup = { ...this.setup, perks: m.loadout.filter((p) => m.perks.includes(p)).slice(0, m.slots), crew: m.ng ? rivalCrew(m) : undefined };
     this.loadRun(this.runSeed, this.setup);
-    sfx.stopDrone();
+    sfx.stopDrone(); sfx.lidRain(0);
     const s = this.s;
     const here = s.hunters.filter((h) => h.district === s.d);
     const nem = s.hunters.find((h) => h.nemesis);
@@ -912,8 +961,64 @@ export class Game {
     this.lineup = null;
     // Every run opens in the crew's hideout (decision 154): the server room, then out of the door together.
     this.screen = 'breakout';
+    this.startHideout();
     sfx.whoosh(1.4); sfx.glitch();
     this.emit();
+  }
+  // ---------- the hideout as scripted shots (decision 159) ----------
+  /** The server room set in the world renderer: where it stands (the spot inside the door), where the four of you end up
+   *  (the street spots of the opening, relative to it) and when it began. `story.ts` `hideoutFrame` scripts the shots. */
+  private hideoutSet = { t0: 0, ox: 0, oz: 0, exits: [[0.5, -0.5], [0, 0], [0.5, 0.5], [-0.5, 0.5]] as [number, number][], rang: false };
+  private startHideout() {
+    const s = this.s, h = s.hideout, o = tileToCell(h ? h.inside : s.runner.pos), st = this.streetStarts();
+    const who = this.crewSeats();
+    const exits = who.map((w, k) => {
+      const to = st && st.starts[w.you ? st.starts.length - 1 : st.crew.findIndex((x) => x.id === w.id)];
+      const c = to ? tileToCell(to) : null;
+      return (c ? [c.x - o.x, c.y - o.y] : [[0.5, -0.5], [0, 0], [0.5, 0.5], [-0.5, 0.5]][k]) as [number, number];
+    });
+    this.hideoutSet = { t0: this.clk.now(), ox: o.x, oz: o.y, exits, rang: false };
+    resetAnims();
+  }
+  /** Seat order in the room: crew, you, crew, crew. */
+  private crewSeats() {
+    const sc = this.crewScene(), rv = this.s.rivals ?? [];
+    const seats = [{ ...sc.crew[0], id: rv[0]?.id ?? -1, you: false }, { ...sc.you, id: -1, you: true }, { ...sc.crew[1], id: rv[1]?.id ?? -1, you: false }, { ...sc.crew[2], id: rv[2]?.id ?? -1, you: false }];
+    return seats.filter((x) => x.you || x.name) as { name: string; c: string; id: number; you: boolean }[];
+  }
+  /** The hideout's current frame (null once you are on the street). */
+  hideoutNow(): HideoutFrame | null {
+    return this.screen === 'breakout' ? hideoutFrame(this.clk.now() - this.hideoutSet.t0, this.hideoutSet.exits) : null;
+  }
+  /** The line being said in the room (a caption over the world) and who says it. */
+  hideoutCaption() {
+    const f = this.hideoutNow();
+    if (!f?.say) return null;
+    const seats = this.crewSeats(), who = seats[f.say.seat] ?? seats[0];
+    return { text: this.crewScene().lines[f.say.line], name: who.name, c: who.c, op: f.say.op };
+  }
+  private runHideout(now: number) {
+    if (this.screen !== 'breakout') return;
+    const f = hideoutFrame(now - this.hideoutSet.t0, this.hideoutSet.exits), H = this.hideoutSet;
+    if (f.alarm && !H.rang) { H.rang = true; sfx.alarm(); sfx.buzz([40, 40, 40]); }
+    if (f.done) this.breakoutStreet();
+  }
+  /** The set for the renderer this frame, or undefined on the street. */
+  stageNow(): View['stage'] {
+    if (this.screen === 'intro' && this.intro3d) return this.introStage();
+    const f = this.hideoutNow();
+    if (!f) return undefined;
+    const H = this.hideoutSet, seats = this.crewSeats();
+    return { ox: H.ox, oz: H.oz, frame: f, door: f.leave, crew: seats.map((w, k) => ({ name: w.name, col: w.c, x: f.seats[k].x, z: f.seats[k].z, face: f.seats[k].face })) };
+  }
+  /** Who walks out of the door, in street order: the crew first, you last, each with the spot they start from. */
+  private streetStarts() {
+    const s = this.s, g = grid(s), h = s.hideout;
+    if (!h) return null;
+    const crew = (s.rivals ?? []).filter((x) => x.body?.hold);
+    // Single file out of the door: the crew first, you last.
+    const start = (i: number) => g.nearestWalkable({ x: h.inside.x + ((i % 3) - 1) * 2, y: h.inside.y + (Math.floor(i / 3) - 0.5) * 2 });
+    return { crew, starts: [...crew.map((_, i) => start(i)), start(crew.length)] };
   }
   /** Who stands in the server room (decision 154): you and the other hackers, in their hoodies, and this run's lines. */
   crewScene() {
@@ -932,13 +1037,11 @@ export class Game {
     this.started = true; this.speed = 0;
     this.flags.deploying = true;
     this.cine = null; this.cineVal = BREAKOUT.zoom;
-    const crew = (s.rivals ?? []).filter((x) => x.body?.hold);
+    const st = this.streetStarts(), crew = st?.crew ?? (s.rivals ?? []).filter((x) => x.body?.hold);
     const walkers: { path: Pos[]; delay: number; set: (p: Pos) => void }[] = [];
-    if (h) {
-      // Single file out of the door: the crew first, you last.
-      const start = (i: number) => g.nearestWalkable({ x: h.inside.x + ((i % 3) - 1) * 2, y: h.inside.y + (Math.floor(i / 3) - 0.5) * 2 });
-      crew.forEach((x, i) => { const b = x.body!, to = { ...b.pos }, from = start(i); b.pos = from; walkers.push({ path: g.path(from, to), delay: i * BREAKOUT.gap, set: (p) => { b.pos = p; x.at = { ...p }; } }); });
-      const to = { ...s.runner.pos }, from = start(crew.length);
+    if (h && st) {
+      crew.forEach((x, i) => { const b = x.body!, to = { ...b.pos }, from = st.starts[i]; b.pos = from; walkers.push({ path: g.path(from, to), delay: i * BREAKOUT.gap, set: (p) => { b.pos = p; x.at = { ...p }; } }); });
+      const to = { ...s.runner.pos }, from = st.starts[crew.length];
       s.runner.pos = from;
       walkers.push({ path: g.path(from, to), delay: crew.length * BREAKOUT.gap, set: (p) => { s.runner.pos = p; } });
     }
@@ -994,7 +1097,7 @@ export class Game {
     this.deployAt = 0;
     this.flags.deploying = true;
     const d = district(this.s);
-    this.loccard = { id: this.uid++, small: clock(this.s.t), title: `${d.icon} ${d.name.toUpperCase()}`, sub: `${huntersHere(this.s).length} hunters here · ${d.edge}` };
+    this.loccard = { id: this.uid++, small: clock(this.s.t), title: d.name.toUpperCase(), color: d.color, crest: d.icon, sub: `${huntersHere(this.s).length} hunters here · ${d.edge}` };
     this.later(() => { this.flags.deploying = false; this.emit(); }, BREAKOUT.bars);
     this.emit();
   }
@@ -1014,14 +1117,6 @@ export class Game {
     this.spoils = { settled, cards: [...(this.meta.offer?.cards ?? [])], got: [], result: res.kind };
   }
   debrief(): Debrief | null { return this.s.result ? debriefData(this.s) : null; }
-  /** Who stands behind the end screen: the hunter who caught you, or you (escaped, or collapsed). */
-  endArt(): { look: Look; app?: Appearance; nemesis: boolean; tone: 'caught' | 'win' | 'collapsed' } | null {
-    const r = this.s.result;
-    if (!r) return null;
-    const h = r.by !== undefined ? this.s.hunters.find((x) => x.id === r.by) : undefined;
-    if (r.kind === 'caught' && h) return { look: 'hunter', app: h.app, nemesis: !!h.nemesis, tone: 'caught' };
-    return { look: this.s.runner.look as Look, nemesis: false, tone: r.kind === 'win' ? 'win' : r.kind === 'collapsed' ? 'collapsed' : 'caught' };
-  }
   toSpoils() {
     this.screen = 'spoils';
     const nk = this.spoils?.settled.nemesis?.kind;
@@ -1052,7 +1147,7 @@ export class Game {
     const beaten = this.spoils?.settled.nemesis?.kind === 'beaten' ? this.spoils.settled.nemesis.rec : null;
     this.finale = { crew: [...m.crew], nemesis: m.nemesis ?? beaten, runs: m.runs, wins: m.wins, districts: m.unlocked.length, contacts: m.contacts.length, ng: m.ng + 1 };
     this.screen = 'finale';
-    sfx.stopDrone(); sfx.triumph(); sfx.buzz([30, 60, 30, 60, 120]);
+    sfx.stopDrone(); sfx.lidRain(0); sfx.triumph(); sfx.buzz([30, 60, 30, 60, 120]);
     this.emit();
   }
   startNewGamePlus() {
@@ -1241,6 +1336,7 @@ export class Game {
     const k = `${who.kind}${who.id}`, last = this.saidAt.get(k) ?? -1e9;
     if (now - last < BUBBLE.gap) { this.saysLater.set(k, { who, say, at: last + BUBBLE.gap }); return; }
     this.saidAt.set(k, now);
+    if (who.kind === 'hunter' && isRadio(say)) { const id = ++this.radioId; this.radio = { id, text: sayParts(say).text }; this.later(() => { if (this.radio?.id === id) { this.radio = null; this.emit(); } }, RADIO_MS); }
     this.bubbles = [...this.bubbles.filter((b) => b.who.kind !== who.kind || b.who.id !== who.id), { who, say, until: now + BUBBLE.show + BUBBLE.fade }];
   }
   private updateToasts(now: number) {
@@ -1275,13 +1371,14 @@ export class Game {
   }
 
   // ---------- the director (decision 88) ----------
-  private beatCard(kind: string, kicker: string, title: string, sub = '', hunter?: Beat['hunter'], pips?: Beat['pips']) { this.beat = { id: this.uid++, kind, kicker, title, sub, hunter, pips }; }
+  private beatCard(kind: string, kicker: string, title: string, sub = '', hunter?: Beat['hunter'], pips?: Beat['pips']) { this.beat = { id: this.uid++, kind, meaning: beatMeaning(kind), kicker, title, sub, hunter, pips }; }
   private pulseFx(kind: string) { this.fx = { id: this.uid++, kind }; }
   private director(now: number) {
     const s = this.s;
     const day = dayOf(s.t), chasing = huntersHere(s).some((h) => h.mode === 'chase') && !s.result;
     const p: Prev = { d: s.travel ? -1 : s.d, day, clues: s.runner.clues, wanted: s.wanted, ping: s.ping.last?.t ?? 0, log: s.log.length, chase: chasing, tick: this.prev?.tick ?? 0, heart: this.prev?.heart ?? 0 };
     this.movementSound(now);
+    sfx.lidRain(s.runner.hiding && !s.travel && !s.result && !this.paused() ? weatherAt(s.t).rain : 0);
     if (!this.cine && !s.result) sfx.music(this.musicFor(), s.wanted);
     if (!this.prev) { this.prev = p; return; }
     const o = this.prev;
@@ -1289,7 +1386,7 @@ export class Game {
     this.flags.chased = chasing;
     if ((p.d >= 0 && o.d >= 0 && p.d !== o.d) || (p.d >= 0 && o.d === -1)) {
       const d = district(s), n = huntersHere(s).length;
-      this.loccard = { id: this.uid++, small: clock(s.t), title: `${d.icon} ${d.name.toUpperCase()}`, sub: `${n} hunter${n === 1 ? '' : 's'} here${s.hunters.some((h) => h.nemesis && h.district === s.d) ? ' · ☠ your nemesis is here' : ''}` };
+      this.loccard = { id: this.uid++, small: clock(s.t), title: d.name.toUpperCase(), color: d.color, crest: d.icon, sub: `${n} hunter${n === 1 ? '' : 's'} here${s.hunters.some((h) => h.nemesis && h.district === s.d) ? ' · your nemesis is here' : ''}` };
       sfx.whoosh(1); sfx.boom(0.35);
     }
     if (day > o.day) {
@@ -1318,20 +1415,48 @@ export class Game {
     if (empty && this.speed > 0 && now - p.heart > 1700) { sfx.heartbeat(); p.heart = now; }
     this.prev = p;
   }
+  /** The OS reduced-motion setting, pushed in by the UI: no intro dolly, a catch lock that just appears. */
+  reducedMotion = false;
+  /** The catch sequence (decision 163): when it began (0: no catch), and the phases it has been through, in order. */
+  catchAt = 0;
+  catchSeen: CatchPhase[] = [];
+  /** The phase the catch is in now, or null when there is none. */
+  catchNow(now: number): CatchPhase | null { return this.catchAt ? catchPhase(now - this.catchAt) : null; }
+  private catchTick(now: number) {
+    if (!this.catchAt) { this.view.caught = 0; return; }
+    const ph = catchPhase(now - this.catchAt);
+    if (this.catchSeen[this.catchSeen.length - 1] !== ph) this.catchSeen.push(ph);
+    this.flags.catchPhase = ph;
+    this.view.caught = catchGrade(now - this.catchAt);
+  }
+  /** The red target lock closing on the runner, in screen pixels, for the UI overlay (Effects.tsx): null outside the lock phase onward. */
+  catchLockBox(reducedMotion = false, now = this.drawNow) {
+    if (!this.catchAt) return null;
+    const c = tileToCell(this.s.runner.pos);
+    return lockBox(now - this.catchAt, toScreen(this.view, c.x, c.y), this.view.w, this.view.h, reducedMotion);
+  }
+  /** The frame clock the world and its people animate on: it stops at the moment of the catch for the freeze frame. */
+  worldClock(now: number, dtMs: number) {
+    const frozen = this.catchAt > 0 && now - this.catchAt < CATCH.freeze;
+    return frozen ? { now: this.catchAt, dt: 0 } : { now, dt: dtMs };
+  }
   /** How a run ends (decision 88). */
   private ending(now: number) {
     const s = this.s, res = s.result!;
-    sfx.music('off');
+    sfx.music('off'); sfx.lidRain(0);
+    this.radio = null;
     this.flags.chased = false; this.flags.starving = false;
     this.flags.ending = true; this.flags.endKind = res.kind;
     if (res.kind === 'caught') {
-      this.cine = { from: this.cineVal, to: CINE.end, t0: now };
+      // The freeze frame holds still, then the slow push-in starts (the run still ends when it always did).
+      this.cine = { from: this.cineVal, to: CINE.end, t0: now + CATCH.freeze };
       const h = res.by !== undefined ? s.hunters.find((x) => x.id === res.by) : undefined;
       // No everyday chatter over the arrest (playtest feedback): only the hunter's radio call, in corp colours.
       this.bubbles = []; this.saysLater.clear();
       if (h) this.bubbles = [{ who: { kind: 'hunter', id: h.id }, say: catchLine(h, /dumpster/.test(res.text) ? 'dumpster' : 'grab'), until: now + CINE.ms + 2400, tone: 'catch' }];
       this.beatCard('caughtby', h?.nemesis ? '☠ Your nemesis' : 'Corp hunter', 'CAUGHT', h ? `by ${h.name}` : '', h ? { app: h.app, nemesis: !!h.nemesis, name: h.name } : undefined);
-      sfx.sting(); this.later(() => { sfx.slam(); sfx.buzz([80, 50, 200]); }, 450);
+      this.catchAt = now;
+      sfx.sting(); this.later(() => sfx.buzz([80, 50, 200]), 450); this.later(() => sfx.slam(), CATCH.freeze + CATCH.grade + CATCH.lock);
     } else if (res.kind === 'win') {
       this.cine = { from: this.cineVal, to: 0.3, t0: now };
       this.flags.cinebars = true;
@@ -1390,6 +1515,7 @@ export class Game {
       this.endAt = now + (s.result.kind === 'collapsed' ? 4800 : CINE.ms + 900);
       this.ending(now);
     }
+    this.catchTick(now);
     if (this.overview && this.overview.phase === 'in' && now - this.overview.t0 >= OVERVIEW_MS) { this.overview = null; this.emit(); }
     // A couch or safehouse just offered: pause, pull back and show where it is (playtest feedback).
     if (s.escort && s.escort !== this.escortShown) {
@@ -1414,6 +1540,8 @@ export class Game {
     if (this.departFx && now - this.departFx.t0 >= DEPART_MS) { this.departFx = null; this.emit(); }
     if (this.arriveFx && now - this.arriveFx.t0 >= ARRIVE_MS) { this.arriveFx = null; this.emit(); }
     const riding = s.travel;
+    this.runHideout(now);
+    this.runIntro(now);
     this.runBreakout(now);
     if (this.started && !s.result && !this.cine && !this.breakout && !this.overview && !this.departFx && !this.arriveFx) {
       const overlay = this.paused();
@@ -1435,7 +1563,7 @@ export class Game {
     this.updateToasts(now);
     this.dt = dtMs;
     // The HUD follows the clock and needs at 15 Hz; anything event-like (a toast, tip, card, overlay) shows the same frame.
-    const sig = `${this.screen}|${this.tip?.key}|${this.toasts.map((t) => t.id + (t.out ? 'o' : '')).join()}|${this.beat?.id}|${this.fx?.id}|${this.loccard?.id}|${this.alertbar}|${this.flash}|${this.jOpen}|${this.mapOpen}|${this.logOpen}|${this.settingsOpen}|${this.menu ? 1 : 0}|${Object.values(this.flags).join()}|${s.runner.queue.length}`;
+    const sig = `${this.screen}|${this.tip?.key}|${this.toasts.map((t) => t.id + (t.out ? 'o' : '')).join()}|${this.beat?.id}|${this.radio?.id}|${this.fx?.id}|${this.loccard?.id}|${this.alertbar}|${this.flash}|${this.jOpen}|${this.mapOpen}|${this.logOpen}|${this.settingsOpen}|${this.menu ? 1 : 0}|${Object.values(this.flags).join()}|${s.runner.queue.length}`;
     if (sig !== this.uiSig || now - this.lastEmit >= 66) { this.uiSig = sig; this.lastEmit = now; this.emit(); }
     return true;
   }
@@ -1476,6 +1604,22 @@ export class Game {
     if (!b.cam.x && !b.cam.y) b.cam = { ...view.cam };
     if (Math.hypot(target.x - b.cam.x, target.y - b.cam.y) > 6) b.cam = { ...target };
     b.cam = { x: b.cam.x + (target.x - b.cam.x) * k, y: b.cam.y + (target.y - b.cam.y) * k };
+    // The hideout's shots (decision 159): the camera is scripted, and the last shot ends on the street's opening frame.
+    if (this.screen === 'breakout') {
+      const f = hideoutFrame(now - this.hideoutSet.t0, this.hideoutSet.exits), H = this.hideoutSet;
+      view.cam = { x: H.ox + f.cam.x, y: H.oz + f.cam.z };
+      view.tw = baseTw(view.w, view.h) * ZOOMS[this.zoom % ZOOMS.length] * f.cam.zoom;
+      view.cy = b.cy; b.cam = { ...view.cam }; b.tw = view.tw;
+      return;
+    }
+    if (this.screen === 'intro' && this.intro3d) {
+      // The intro's shots (decision 162): scripted camera, in cells around where the hideout stands.
+      const f = introFrame(this.introIdx, now - this.introT0, this.reducedMotion), o = this.introStage()!;
+      view.cam = { x: o.ox + f.cam.x, y: o.oz + f.cam.z };
+      view.tw = baseTw(view.w, view.h) * ZOOMS[this.zoom % ZOOMS.length] * f.cam.zoom;
+      view.cy = b.cy; b.cam = { ...view.cam }; b.tw = view.tw;
+      return;
+    }
     const d = this.departFx;
     if (d) {
       const k = Math.min(1, (now - d.t0) / DEPART_MS), g = grid(s);
@@ -1584,8 +1728,11 @@ export class Game {
       ctx.globalAlpha = a; ctx.lineWidth = 2.5; ctx.strokeStyle = '#2ee6ff';
       ctx.beginPath(); ctx.ellipse(p.x, p.y, Math.max(rx, 14), Math.max(ry, 7), 0, 0, Math.PI * 2); ctx.stroke();
       ctx.font = '800 11px system-ui, -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(8,10,18,0.85)'; ctx.strokeText('📶 SHARD SIGNAL', p.x, p.y - Math.max(ry, 7) - 6);
-      ctx.fillStyle = '#2ee6ff'; ctx.fillText('📶 SHARD SIGNAL', p.x, p.y - Math.max(ry, 7) - 6);
+      const label = 'SHARD SIGNAL', ly = p.y - Math.max(ry, 7) - 6, tw = ctx.measureText(label).width, gs = 13;
+      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(8,10,18,0.85)'; ctx.strokeText(label, p.x + (gs + 3) / 2, ly);
+      ctx.fillStyle = NEON.cyan; ctx.fillText(label, p.x + (gs + 3) / 2, ly);
+      // The signal glyph is the game's own sprite, never the 📶 emoji (#63).
+      drawGlyph(ctx, 'signal', p.x - tw / 2 - 1 - 1, ly - 4, gs, NEON.cyan, 1.8);
     }
   }
   /** Draws the world plus the spotlight and target lock, onto any 2D context. */
@@ -1593,8 +1740,10 @@ export class Game {
     this.drawNow = now;
     // Edge arrows only once the run is on: over the title and briefing they sat on top of the logo.
     this.view.marks = this.started && !this.breakout;
-    const cm = this.curMenu();
-    drawWorld(ctx, this.view, this.s, now, this.dt, this.bubbles, cm ? cm.at() : null, this.tip ? this.tip.at() : null, this.liveWaypoints(this.clk.now()));
+    this.view.stage = this.stageNow();
+    this.view.scene = sceneFor(this.screen, this.started);
+    const cm = this.curMenu(), wc = this.worldClock(now, this.dt);
+    drawWorld(ctx, this.view, this.s, wc.now, wc.dt, this.bubbles, cm ? cm.at() : null, this.tip ? this.tip.at() : null, this.liveWaypoints(this.clk.now()));
     this.spotlight(ctx, now);
     this.reticle(ctx, now);
     this.overviewRings(ctx, now);

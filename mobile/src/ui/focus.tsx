@@ -3,6 +3,7 @@
 // layer's buttons take focus. The stick or d-pad moves the ring to the nearest button in that direction.
 import { createContext, useContext, useEffect, useId, useRef, useSyncExternalStore } from 'react';
 import { Platform, Pressable, PressableProps, PressableStateCallbackType, StyleProp, View, ViewStyle } from 'react-native';
+import { T, RAW } from './theme';
 
 export type Dir = 'up' | 'down' | 'left' | 'right';
 type Item = { id: string; level: number; seq: number; auto: boolean; node: () => unknown; press: () => void; hold?: { down: () => void; up: () => void }; onFocus?: () => void };
@@ -127,7 +128,7 @@ export function useFocusable(opts: { press: () => void; hold?: { down: () => voi
 }
 
 /** The ring: a gold outline that follows the button's corners, plus a soft glow. */
-export const RING: ViewStyle = { outlineWidth: 3, outlineColor: '#ffc847', outlineStyle: 'solid', outlineOffset: 2, boxShadow: '0 0 0 1px #05070a, 0 0 18px #ffc84766' } as ViewStyle;
+export const RING: ViewStyle = { outlineWidth: 3, outlineColor: T.amber, outlineStyle: 'solid', outlineOffset: 2, boxShadow: `0 0 0 1px ${T.void}, 0 0 18px ${RAW.amberFocus}` } as ViewStyle;
 
 type PressProps = PressableProps & { autoFocus?: boolean; onFocusPad?: () => void; padPress?: () => void; noFocus?: boolean; noRing?: boolean; level?: number };
 /** A Pressable a controller can reach: shows the ring when focused, Ⓐ presses it (or runs `padPress`). */

@@ -115,6 +115,124 @@ export function crewLines(seed: number, ng: boolean): [string, string, string] {
   return [at(ng ? CREW_LINES.again : CREW_LINES.sticks, 1), at(CREW_LINES.whose, 2), at(CREW_LINES.cams, 3)];
 }
 
+// ---------- the hideout as scripted shots (decision 159) ----------
+/** The server room is a short sequence of shots in the world renderer (stage3d.ts), then the camera walks out into the
+ *  street with no cut. Everything here is pure data of the clock `ms` since the hideout began; tests step through it.
+ *  Local units are map cells with the origin at the spot just inside the door (`hideout.inside`). */
+export const HIDEOUT_MS = 3600;
+export type HideoutShot = { id: 'wide' | 'table' | 'screen' | 'grab' | 'door'; from: number; to: number; a: [number, number, number]; b: [number, number, number] };
+/** Each shot: its time span, and the camera (x, z, zoom) at its start `a` and its end `b`. The door shot ends on the street's opening camera (zoom 1.5, on the door). */
+export const HIDEOUT_SHOTS: HideoutShot[] = [
+  { id: 'wide', from: 0, to: 900, a: [-3, -3, 1.15], b: [-3.2, -3.3, 1.5] },
+  { id: 'table', from: 900, to: 1800, a: [-3.4, -4.1, 2.1], b: [-3.4, -4.1, 2.35] },
+  { id: 'screen', from: 1800, to: 2450, a: [-3.4, -5, 1.8], b: [-3.4, -5.2, 2] },
+  { id: 'grab', from: 2450, to: 2800, a: [-3.4, -3.8, 2.2], b: [-3.4, -3.8, 2.3] },
+  { id: 'door', from: 2800, to: HIDEOUT_MS, a: [-2.6, -2.6, 1.7], b: [0, 0, 1.5] },
+];
+/** Where the four stand, left to right, behind the table (you are second), and the table's sticks. */
+export const HIDEOUT_SEATS: [number, number][] = [[-4.75, -4.5], [-3.85, -4.5], [-2.95, -4.5], [-2.05, -4.5]];
+/** Where they end up when the shot is over: just inside the door (the game swaps in the real street spots). */
+export const HIDEOUT_EXITS: [number, number][] = [[0.5, -0.5], [0, 0], [0.5, 0.5], [-0.5, 0.5]];
+export type HideoutFrame = {
+  ms: number; shot: number; id: HideoutShot['id']; u: number;
+  cam: { x: number; z: number; zoom: number };
+  /** The corp trace on the big screen, 38 to 100%. */
+  trace: number; alarm: boolean;
+  /** Sticks still on the table (the four of you grab one each). */
+  sticks: boolean[];
+  /** 0..1 the crew heading for the door. */
+  leave: number;
+  seats: { x: number; z: number; face: 1 | -1; moving: boolean }[];
+  /** Who speaks (seat index) and how loud the bubble is, or null. Lines are `crewLines`'s first two. */
+  say: { line: 0 | 1; seat: number; op: number } | null;
+  /** 0 the room stands, 1 it has sunk into the street under the camera. */
+  sink: number;
+  /** The last frame: the street takes over. */
+  done: boolean;
+};
+const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
+const easeIO = (x: number) => (x < 0.5 ? 2 * x * x : 1 - 2 * (1 - x) * (1 - x));
+/** The hideout at `ms`. `exits`: the four spots they leave to (seat order), relative to the origin. */
+export function hideoutFrame(ms: number, exits: [number, number][] = HIDEOUT_EXITS): HideoutFrame {
+  const t = Math.min(HIDEOUT_MS, Math.max(0, ms));
+  const shot = Math.max(0, HIDEOUT_SHOTS.findIndex((x) => t < x.to));
+  const sh = HIDEOUT_SHOTS[t >= HIDEOUT_MS ? HIDEOUT_SHOTS.length - 1 : shot], u = clamp01((t - sh.from) / (sh.to - sh.from)), e = easeIO(u);
+  const cam = { x: sh.a[0] + (sh.b[0] - sh.a[0]) * e, z: sh.a[1] + (sh.b[1] - sh.a[1]) * e, zoom: Math.exp(Math.log(sh.a[2]) + (Math.log(sh.b[2]) - Math.log(sh.a[2])) * e) };
+  const leave = easeIO(clamp01((t - 2700) / 900));
+  const seats = HIDEOUT_SEATS.map(([x, z], k) => {
+    const w = clamp01(leave * 1.4 - k * 0.12), to = exits[k] ?? HIDEOUT_EXITS[k];
+    return { x: x + (to[0] - x) * w, z: z + (to[1] - z) * w, face: (w > 0 ? 1 : k < 2 ? 1 : -1) as 1 | -1, moving: w > 0 && w < 1 };
+  });
+  const say = t >= 300 && t < 1500 ? { line: 0 as const, seat: 0, op: clamp01((t - 300) / 200) * (1 - clamp01((t - 1350) / 150)) }
+    : t >= 1450 && t < 2900 ? { line: 1 as const, seat: 2, op: clamp01((t - 1450) / 200) * (1 - clamp01((t - 2700) / 200)) } : null;
+  return {
+    ms: t, shot: t >= HIDEOUT_MS ? HIDEOUT_SHOTS.length - 1 : shot, id: sh.id, u, cam,
+    trace: Math.min(100, Math.round(38 + 62 * easeIO(clamp01(t / 2300)))), alarm: t > 2350,
+    sticks: [0, 1, 2, 3].map((k) => !(t > 2450 + k * 120)), leave, seats, say,
+    sink: sh.id === 'door' ? easeIO(clamp01((u - 0.4) / 0.55)) : 0, done: t >= HIDEOUT_MS,
+  };
+}
+
+// ---------- the intro as scripted shots (decision 162) ----------
+/** The five intro slides as shots in the world renderer: the server room, the download, camera 7 locking on, the split on
+ *  the map, the shards. Same five captions (`SLIDES[i].text`), same holds as the 2D slides. Pure data of the ms since the
+ *  shot began; tests step through it. Local units are map cells around the spot where the hideout stands. */
+export const INTRO_SHOTS: { id: 'room' | 'download' | 'cam7' | 'split' | 'shards'; ms: number }[] = [
+  { id: 'room', ms: 3800 }, { id: 'download', ms: 4400 }, { id: 'cam7', ms: 4400 }, { id: 'split', ms: 4200 }, { id: 'shards', ms: 5600 },
+];
+/** The four hoods of the comic: you (magenta), then Ice, Acid and Gold. */
+export const INTRO_CREW = [HACKER, '#2bb3d4', '#7fcf2b', '#d4a12b'];
+/** What the renderer needs of one intro frame: the camera, the four figures and the set's moving parts (a subset of `HideoutFrame`, plus the extras). */
+export type IntroFrame = Pick<HideoutFrame, 'cam' | 'trace' | 'alarm' | 'sticks' | 'leave' | 'seats' | 'sink'> & {
+  id: (typeof INTRO_SHOTS)[number]['id']; shot: number; ms: number; u: number;
+  /** The big screen's text when it is not the trace: the download. */
+  screen: { title: string; pct: number; note: string } | null;
+  /** Shards on the table (0..3) and how bright the door is. */
+  shards: number; door: number;
+  /** Camera 7: the lock box scale (1.6 → 1) and opacity, 0 outside that shot. */
+  lock: { k: number; op: number };
+};
+const ixy = (a: [number, number], b: [number, number], e: number): [number, number] => [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e];
+/** Intro shot `shot` at `ms` since it began (clamped to its hold). */
+export function introFrame(shot: number, ms: number, reducedMotion = false): IntroFrame {
+  const k = Math.max(0, Math.min(INTRO_SHOTS.length - 1, shot)), sh = INTRO_SHOTS[k], real = Math.min(sh.ms, Math.max(0, ms));
+  // Reduced motion: no dolly, every shot is held at its end (u = 1).
+  const t = reducedMotion ? sh.ms : real, u = clamp01(t / sh.ms), e = easeIO(u);
+  const seat = (i: number, face?: 1 | -1, moving = false) => ({ x: HIDEOUT_SEATS[i][0], z: HIDEOUT_SEATS[i][1], face: face ?? (i < 2 ? 1 : -1) as 1 | -1, moving });
+  let cam = { x: -3.4, z: -4.1, zoom: 1.6 }, seats = HIDEOUT_SEATS.map((_, i) => seat(i)), sink = 0, trace = 38, alarm = false, screen: IntroFrame['screen'] = null, shards = 0, door = 0, lock = { k: 1.6, op: 0 };
+  const sticks = [true, true, true, true];
+  const zoomTo = (a: number, b: number) => Math.exp(Math.log(a) + (Math.log(b) - Math.log(a)) * e);
+  if (sh.id === 'room') {
+    // The corp tower at 23:47: pulling in on the four of them at the desks.
+    const [x, z] = ixy([-3.1, -3.2], [-3.4, -3.9], e); cam = { x, z, zoom: zoomTo(1.2, 1.9) };
+    trace = 38 + Math.round(8 * u);
+  } else if (sh.id === 'download') {
+    // Straight to the big screen: the vault copies across, then four sticks (the same ones) appear on the table.
+    const [x, z] = ixy([-3.4, -4.6], [-3.4, -5], e); cam = { x, z, zoom: zoomTo(1.9, 2.3) };
+    const pct = Math.round(100 * easeIO(clamp01(t / 2400)));
+    screen = { title: 'vault/evidence.tar', pct, note: pct >= 100 ? '4.2 GB · COPIED' : '' };
+    sticks.forEach((_, i) => { sticks[i] = t > 2800 + i * 220; });
+  } else if (sh.id === 'cam7') {
+    // The lobby cam: the four hoods file out past the door, the lens locking on the one in front.
+    const w = easeIO(clamp01(t / 4000));
+    seats = [0, 1, 2, 3].map((i) => ({ x: -3.2 + w * 3.4 - [0.9, 0, 1.5, 0.5][i], z: -1.1 + 0.55 * i, face: 1 as const, moving: w < 1 }));
+    const lead = seats[1], lk = clamp01((t - 1000) / 500);
+    cam = { x: lead.x + 0.3, z: lead.z + 0.15, zoom: zoomTo(2.2, 3) };
+    lock = { k: 1.6 - 0.6 * lk, op: clamp01(lk / 0.6) }; alarm = t >= 1000;
+  } else if (sh.id === 'split') {
+    // The map: the camera climbs out and the four split from the middle to the four corners; hunters ping red.
+    sink = 1; const m = easeIO(clamp01((t - 300) / 1600)), to: [number, number][] = [[-3, -3.5], [3.5, -3], [3, 3.5], [-3.5, 3]];
+    seats = to.map(([x, z]) => ({ x: x * m, z: z * m, face: (x < 0 ? -1 : 1) as 1 | -1, moving: m > 0 && m < 1 }));
+    cam = { x: 0, z: 0, zoom: zoomTo(1.5, 0.8) };
+  } else {
+    // The plan: the room again, three key shards light up on the table and the door opens on the way out.
+    seats = HIDEOUT_SEATS.map((_, i) => seat(i)); sticks.fill(false);
+    shards = Math.min(3, Math.floor(Math.max(0, t - 200) / 350) + (t > 200 ? 1 : 0)); door = clamp01((t - 1300) / 400);
+    const [x, z] = ixy([-3.4, -3.6], [-2.2, -2.6], e); cam = { x, z, zoom: zoomTo(2.1, 1.7) };
+  }
+  return { id: sh.id, shot: k, ms: real, u, cam, trace, alarm, sticks, leave: door, seats, sink, screen, shards, door, lock };
+}
+
 // ---------- outro: the case file ----------
 const ICON: Record<LogEntry['kind'], string> = {
   spotted: '🚨', escaped: '😮‍💨', ping: '📡', called: '📞', questioned: '💬', tracked: '🛡️', clue: '💾', joker: '🃏', move: '📍', couch: '🛋️', empty: '⚠️', end: '🏁', rumour: '📶', rival: '🕶️',
