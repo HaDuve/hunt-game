@@ -122,7 +122,8 @@ async function main() {
       jankPct: r1((100 * intervals.filter((x) => x > 1000 / 60 * 1.5).length) / Math.max(1, intervals.length)),
       cpuMsP50: r1(pct(work, 0.5)), cpuMsP95: r1(cpuP95),
       gpuMsP95: gpuP95 === null ? null : r1(gpuP95),
-      workMsP95: r1(Math.max(cpuP95, gpuP95 ?? 0)),
+      // A software GPU's timer queries time the CPU rasterizer, not a GPU: gate CPU cost only there.
+      workMsP95: r1(software ? cpuP95 : Math.max(cpuP95, gpuP95 ?? 0)),
       drawCalls: maxDraws, instances: maxInstances, triangles,
       gpuMB: mb(st.peakBytes), gpuTexMB: mb(st.textureBytes), gpuBufMB: mb(st.bufferBytes), gpuRbMB: mb(st.renderbufferBytes), gpuBackbufferMB: mb(st.backbufferBytes),
       jsHeapMB: heap ? mb(heap) : null,

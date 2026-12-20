@@ -7,7 +7,7 @@ Budgets and the gate list live in [`budgets.json`](budgets.json).
 |---|---|---|---|
 | fps | ≥ 58 avg (60 with vsync slack) | `requestAnimationFrame` intervals over the measured window | real GPU only |
 | Frame interval | p95 ≤ 16.7 ms | same intervals | real GPU only |
-| Frame cost | p95 < 16 ms | CPU time of update + render (`performance.now`), or max(CPU, GPU) when `EXT_disjoint_timer_query_webgl2` exists | every run |
+| Frame cost | p95 < 16 ms | CPU time of update + render (`performance.now`), or max(CPU, GPU) when `EXT_disjoint_timer_query_webgl2` exists on a real GPU | every run |
 | Draw calls | < 150 | every `draw*` call on the WebGL2 context in one frame, post passes included | every run |
 | GPU memory | < 50 MB | peak of every buffer, texture (all levels and cube faces), renderbuffer and the canvas swap chain, tracked at the WebGL2 API | every run |
 | First load | < 10 MB | bytes over the wire (gzip, cold cache) until the first frame | every run |
