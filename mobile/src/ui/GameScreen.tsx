@@ -13,7 +13,7 @@ import { Dock, DockFrame } from './Dock';
 import { CityMap, Jokers, Log, Overview, Toasts } from './Overlays';
 import { Effects } from './Effects';
 import { Brief, Lineup, Result, Spoils, Title } from './Covers';
-import { HideoutCaptions, Intro, ServerRoom } from './Intro';
+import { HideoutCaptions, Intro, IntroShots, ServerRoom } from './Intro';
 import { has3D } from '../../../src/survival/render';
 import { Icon } from './Icon';
 import { Press } from './focus';
@@ -83,7 +83,8 @@ export function GameScreen() {
       {ui.started && ui.screen === 'none' ? <KeepAwake /> : null}
       {ui.screen === 'title' ? <Title insets={ins2} /> : null}
       {ui.screen === 'slots' ? <SlotPicker insets={ins2} /> : null}
-      {ui.screen === 'intro' ? <Intro insets={ins2} done={() => g.introDone()} /> : null}
+      {ui.screen === 'intro' && !g.intro3d ? <Intro insets={ins2} done={() => g.introDone()} /> : null}
+      {ui.screen === 'intro' && g.intro3d ? <IntroShots insets={ins2} now={() => { const n = g.introNow(); return n && { id: n.id, shot: n.shot, ms: n.ms, count: n.count, caption: n.caption, alarm: n.alarm, lock: n.lock }; }} next={() => g.introNext()} skip={() => g.introDone()} /> : null}
       {ui.screen === 'brief' ? <Brief insets={ins2} /> : null}
       {ui.screen === 'breakout' && has3D() ? <HideoutCaptions insets={ins2} caption={() => g.hideoutCaption()} skip={() => g.breakoutSkip()} /> : null}
       {ui.screen === 'breakout' && !has3D() ? <ServerRoom insets={ins2} {...g.crewScene()} next={() => g.breakoutStreet()} skip={() => g.breakoutSkip()} /> : null}

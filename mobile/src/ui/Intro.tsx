@@ -364,3 +364,55 @@ export function HideoutCaptions({ caption, skip, insets }: {
     </View>
   );
 }
+
+/** The intro in the world renderer (decision 162): the five shots are the picture (the game drives them), so what is left on top is
+ *  the caption, the letterbox bars, the progress ticks, camera 7's lens (CAM 07, REC, the lock box, scan lines) and the two buttons.
+ *  Tap or ▸ for the next shot, ⏭ to leave. */
+export function IntroShots({ now, next, skip, insets }: {
+  now: () => { id: string; shot: number; ms: number; count: number; caption: string; alarm: boolean; lock: { k: number; op: number } } | null;
+  next: () => void; skip: () => void; insets: { top: number; bottom: number };
+}) {
+  const [f, setF] = useState<ReturnType<typeof now>>(null);
+  const { height } = useWindowDimensions();
+  useEffect(() => {
+    let raf = 0;
+    const tick = () => { setF((p) => { const n = now(); return p && n && p.shot === n.shot && n.id !== 'cam7' && Math.abs(p.ms - n.ms) < 100 ? p : n; }); raf = requestAnimationFrame(tick); };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!f) return null;
+  const last = f.shot === f.count - 1, cam = f.id === 'cam7';
+  return (
+    <Press noFocus accessibilityLabel="Next" onPress={next} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
+      <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height: height * 0.07, backgroundColor: RAW.black }} />
+      <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: height * 0.07, backgroundColor: RAW.black }} />
+      {f.alarm ? <View pointerEvents="none" style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }, { boxShadow: `inset 0 0 120px 30px ${A.danger(0.55)}` }]} /> : null}
+      {cam ? (
+        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
+          <View style={{ position: 'absolute', left: '50%', top: '42%', width: 84, height: 126, marginLeft: -42, marginTop: -63, borderWidth: 2, borderColor: T.danger, opacity: f.lock.op, transform: [{ scale: f.lock.k }] }}>
+            <Text style={{ position: 'absolute', top: -16, left: 0, width: 120, color: T.danger, ...monoFace('700'), fontSize: 11 }}>MATCH 97%</Text>
+          </View>
+          <Text style={{ position: 'absolute', left: 16, top: height * 0.07 + 12 + insets.top, color: RAW.xccffee, ...monoFace('700'), fontSize: 12 }}>CAM 07</Text>
+          <View style={{ position: 'absolute', right: 16, top: height * 0.07 + 70 + insets.top, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: T.danger, opacity: Math.floor(f.ms / 500) % 2 ? 0 : 1 }} />
+            <Text style={{ color: T.dangerSoft, ...monoFace('700'), fontSize: 12 }}>REC</Text>
+          </View>
+          <Text style={{ position: 'absolute', right: 16, bottom: height * 0.07 + CAP + 70 + insets.bottom, color: RAW.xccffee, ...monoFace('700'), fontSize: 12 }}>03-12 23:58:14</Text>
+          <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, opacity: 0.1, ...grad(`repeating-linear-gradient(0deg, ${RAW.black} 0px, ${RAW.black} 2px, transparent 2px, transparent 5px)`) }} />
+        </View>
+      ) : null}
+      <Animated.View key={`c${f.shot}`} pointerEvents="none" style={[{ position: 'absolute', left: 0, right: 0, bottom: 64 + insets.bottom, height: CAP, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 22, zIndex: 2 }, fadeIn(250)]}>
+        <Text style={font(17, '500', { color: RAW.white, lineHeight: 24, textAlign: 'center', maxWidth: 480, textShadowColor: RAW.black, textShadowRadius: 8 })}>{f.caption}</Text>
+      </Animated.View>
+      <View pointerEvents="none" style={{ position: 'absolute', bottom: 26 + insets.bottom, left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: 6, zIndex: 2 }}>
+        {Array.from({ length: f.count }, (_, k) => <View key={k} style={{ width: 22, height: 3, borderRadius: 1, backgroundColor: k < f.shot ? T.ink : k === f.shot ? T.amber : A.white(0.22) }} />)}
+      </View>
+      <Press accessibilityRole="button" accessibilityLabel="Next" onPress={next} autoFocus style={{ position: 'absolute', bottom: 16 + insets.bottom, right: 16, borderRadius: r.sm, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: A.white(0.08), borderWidth: 1, borderColor: T.lineHi, zIndex: 3, minHeight: 44, minWidth: 44, justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <Icon e="chevR" size={16} color={T.ink} />
+      </Press>
+      <Press accessibilityRole="button" accessibilityLabel={last ? 'Run' : 'Skip'} onPress={skip} style={{ position: 'absolute', top: 14 + insets.top, right: 14, borderRadius: r.sm, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: A.white(0.08), borderWidth: 1, borderColor: T.lineHi, zIndex: 3, minHeight: 44, minWidth: 44, justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <Icon e={last ? 'play' : 'skip'} size={16} color={T.ink} />
+      </Press>
+    </Press>
+  );
+}
