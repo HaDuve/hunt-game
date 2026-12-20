@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "test": "vitest run",
-    "balance": "vite-node scripts/balance.ts"
+    "balance": "vite-node scripts/balance.ts",
+    "test:core": "vitest run core",
+    "typecheck:core": "tsc -p core/tsconfig.json"
   },
   "devDependencies": {
     "@types/three": "^0.170.0",

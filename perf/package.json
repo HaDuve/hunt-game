@@ -1,0 +1,24 @@
+{
+  "name": "stc-perf",
+  "private": true,
+  "type": "module",
+  "description": "Performance budget harness for the neon noir PoC (thread 5). Budgets in budgets.json.",
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite",
+    "bench": "node runners/chrome.mjs",
+    "bench:android": "node runners/device.mjs android",
+    "bench:ios": "node runners/device.mjs ios",
+    "report": "node runners/report.mjs",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.187.0",
+    "playwright": "1.63.0",
+    "typescript": "^5.6.0",
+    "vite": "^6.0.0"
+  }
+}

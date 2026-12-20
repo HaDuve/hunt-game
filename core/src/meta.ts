@@ -1,0 +1,326 @@
+// Meta-progression (decisions 79–84): what carries over between runs.
+// Pure data and rules, no DOM: the UI loads and saves the Meta object.
+import { CityLayout, DistrictKey, KINDS, MAX_DISTRICTS, MIN_DISTRICTS, Role, STARTER, planCity } from './city';
+
+// ---------- looks ----------
+/** How a person looks: indices into the renderer's palettes, plus hair length. */
+export type Appearance = { skin: number; hair: number; len: 0 | 1 | 2 | 3; beard: boolean };
+export const SKIN_N = 6, HAIR_N = 8;
+export const HAIR_LEN = ['shaved', 'short', 'shoulder-length', 'long'] as const;
+export const HAIR_NAME = ['black', 'brown', 'blond', 'jet-black', 'grey', 'auburn', 'platinum', 'red'] as const;
+export const randomLook = (r: () => number): Appearance => ({
+  skin: Math.floor(r() * SKIN_N), hair: Math.floor(r() * HAIR_N), len: Math.floor(r() * 4) as Appearance['len'], beard: r() < 0.25,
+});
+const FIRST = ['Mara', 'Jonas', 'Ines', 'Kofi', 'Lena', 'Tariq', 'Yuki', 'Bram', 'Noor', 'Emil', 'Zara', 'Otto', 'Priya', 'Lucas', 'Aiko', 'Mateo', 'Sana', 'Felix', 'Rosa', 'Idris', 'Hana', 'Theo', 'Amaru', 'Greta'];
+const HUNTER = ['Vex', 'Kane', 'Moss', 'Rook', 'Slate', 'Dray', 'Holt', 'Crane', 'Voss', 'Pike', 'Mercer', 'Lark', 'Shaw', 'Brandt', 'Quill', 'Ash'];
+export const personName = (r: () => number) => FIRST[Math.floor(r() * FIRST.length)];
+export const hunterName = (r: () => number) => HUNTER[Math.floor(r() * HUNTER.length)];
+
+// ---------- you (decision 131) ----------
+/** Your street handle for the next run, and the colour of your hoodie: chosen on the first briefing screen. */
+export const ALIASES = ['Vanta', 'Static', 'Moth', 'Cipher', 'Nyx', 'Wren', 'Halo', 'Kestrel', 'Zero', 'Echo', 'Juno', 'Fennec', 'Onyx', 'Sable', 'Pixel', 'Drift', 'Jinx', 'Neon', 'Ghost', 'Corvid', 'Hex', 'Sparrow', 'Null', 'Velvet'] as const;
+/** Hoodie colours: the first is the classic hacker magenta. None is coral (the hunters' and the nemesis' colour). */
+export const HOODS = [
+  { name: 'Magenta', c: '#d42bb8' }, { name: 'Ice', c: '#2bb3d4' }, { name: 'Acid', c: '#7fcf2b' }, { name: 'Gold', c: '#d4a12b' }, { name: 'Violet', c: '#7a4be0' }, { name: 'Ash', c: '#8a93a6' },
+] as const;
+export type You = { alias: string; hood: number };
+/** A new handle, never the one you have now. */
+export const newAlias = (r: () => number, not = '') => {
+  const pool = ALIASES.filter((a) => a !== not);
+  return pool[Math.floor(r() * pool.length)];
+};
+
+// ---------- perks ----------
+export type PerkKey = 'bottle' | 'burner' | 'safehouse' | 'gobag' | 'pockets' | 'streetsmarts' | 'lightfeet' | 'jammer' | 'transit';
+export const PERKS: Record<PerkKey, { icon: string; name: string; text: string }> = {
+  bottle: { icon: '🧴', name: 'Packed lunch', text: 'Every need full, and nothing drains for 2 hours.' },
+  burner: { icon: '📱', name: 'Burner phone', text: 'One extra joker, and each recharges 6h after use.' },
+  safehouse: { icon: '🏠', name: 'Safehouse key', text: 'Start with a 🏠 Safehouse joker.' },
+  gobag: { icon: '🎒', name: 'Go-bag', text: "Start in a local's clothes." },
+  pockets: { icon: '👖', name: 'Deep pockets', text: 'Hold 4 jokers instead of 3.' },
+  streetsmarts: { icon: '🧠', name: 'Street smarts', text: 'Odd things you do stay odd for a third less time.' },
+  lightfeet: { icon: '👟', name: 'Light feet', text: 'Walk and run 6% faster.' },
+  jammer: { icon: '📶', name: 'Signal jammer', text: 'Pings come 90 minutes later.' },
+  transit: { icon: '🎫', name: 'Transit pass', text: 'Metro and vans never look odd, and leave no trace.' },
+};
+/** You own these from the first run: three to choose from, two slots (decision 94). */
+export const STARTER_PERKS: PerkKey[] = ['bottle', 'burner', 'safehouse'];
+/** What a catch teaches you: the perk that answers it (decision 81). */
+export const SCAR: Record<string, PerkKey> = {
+  hacker: 'gobag', redhanded: 'streetsmarts', dumpster: 'streetsmarts', ping: 'jammer', wanted: 'jammer',
+  outrun: 'lightfeet', slow: 'lightfeet', surrounded: 'lightfeet', asleep: 'bottle', ratted: 'transit', traced: 'transit',
+  luck: 'pockets', collapsed: 'bottle',
+};
+
+// ---------- nemesis ----------
+export type Trait = 'eagle' | 'nightowl' | 'bloodhound' | 'sprinter';
+export const TRAITS: Record<Trait, { icon: string; name: string; text: string }> = {
+  eagle: { icon: '🦅', name: 'Eagle eye', text: 'Sees through disguises from a third further away.' },
+  nightowl: { icon: '🦉', name: 'Night owl', text: 'Sees 40% further between 22:00 and 06:00.' },
+  bloodhound: { icon: '🐕', name: 'Bloodhound', text: 'Always answers pings, and searches 25% faster.' },
+  sprinter: { icon: '⚡', name: 'Sprinter', text: 'Runs 12% faster in a chase.' },
+};
+/** The trait a hunter learns from how they caught you: they get better at exactly that (decision 80). */
+export const LEARNS: Record<string, Trait> = {
+  hacker: 'eagle', redhanded: 'eagle', dumpster: 'eagle', luck: 'eagle', asleep: 'nightowl',
+  ping: 'bloodhound', ratted: 'bloodhound', traced: 'bloodhound', wanted: 'bloodhound',
+  outrun: 'sprinter', slow: 'sprinter', surrounded: 'sprinter',
+};
+export const RANKS = ['Rookie', 'Agent', 'Veteran', 'Legend'] as const;
+export type NemesisRec = { name: string; app: Appearance; rank: number; traits: Trait[]; caught: number; since: number };
+
+// ---------- contacts ----------
+/** Someone who became loyal: they remember you in later runs (decision 82). */
+export type ContactRec = { name: string; role: Role; app: Appearance; key: DistrictKey; since: number };
+export const MAX_CONTACTS = 4;
+
+// ---------- the save ----------
+export type Reward =
+  | { kind: 'district'; key: DistrictKey; why?: string }
+  | { kind: 'perk'; key: PerkKey; why?: string }
+  | { kind: 'slot'; why?: string };
+export type Meta = {
+  v: 1; runs: number; wins: number;
+  unlocked: DistrictKey[]; perks: PerkKey[]; slots: number; loadout: PerkKey[];
+  /** Start districts of the last runs, newest first. */
+  starts: DistrictKey[];
+  /** A district unlocked last time is guaranteed in the next run. */
+  fresh: DistrictKey | null;
+  nemesis: NemesisRec | null; contacts: ContactRec[];
+  /** Rewards on offer and how many to pick (survives a reload between runs). */
+  offer: { cards: Reward[]; picks: number } | null;
+  /** Who you are next run (decision 131): handle and hoodie colour. Empty alias: not picked yet. */
+  you: You;
+  /** Personal bests, so the debrief can show a beaten record as a number. */
+  best: { days: number; shards: number };
+  /** The leak (decision 151): who got a copy of the evidence out this playthrough, one per escape. LEAKS of them end it. */
+  crew: Escapee[];
+  /** The crew that broke the last story: they run as the other hackers in New Game+. */
+  lastCrew: Escapee[];
+  /** New Game+ cycle: 0 on the first playthrough, +1 each time the story breaks. */
+  ng: number;
+};
+/** A handle that got a copy of the evidence out of the city. */
+export type Escapee = { alias: string; hood: number; run: number };
+/** Escapes it takes to break the story (decision 151): one leak can be buried, three can't. */
+export const LEAKS = 3;
+export const newMeta = (): Meta => ({
+  v: 1, runs: 0, wins: 0, unlocked: [...STARTER], perks: [...STARTER_PERKS], slots: 2, loadout: ['bottle', 'burner'],
+  starts: [], fresh: null, nemesis: null, contacts: [], offer: null, you: { alias: '', hood: 0 }, best: { days: 0, shards: 0 },
+  crew: [], lastCrew: [], ng: 0,
+});
+export function parseMeta(raw: string | null): Meta {
+  try {
+    const m = raw ? (JSON.parse(raw) as Meta) : null;
+    if (m && m.v === 1 && Array.isArray(m.unlocked)) {
+      const out = { ...newMeta(), ...m };
+      if (!out.you || typeof out.you.alias !== 'string') out.you = { alias: '', hood: 0 };
+      if (!out.best || typeof out.best.days !== 'number') out.best = { days: 0, shards: 0 };
+      if (!Array.isArray(out.crew)) out.crew = [];
+      if (!Array.isArray(out.lastCrew)) out.lastCrew = [];
+      if (typeof out.ng !== 'number') out.ng = 0;
+      // Saves from before the safehouse was a perk: you own every starter perk.
+      for (const k of STARTER_PERKS) if (!out.perks.includes(k)) out.perks.push(k);
+      // Older saves could owe two picks: it's one now.
+      if (out.offer) out.offer.picks = 1;
+      return out;
+    }
+  } catch { /* corrupt save: start over */ }
+  return newMeta();
+}
+
+// ---------- planning a run ----------
+/** How many districts a run plays (decision 130): 3 to 9, more as you play on. Early runs centre on 3–4, run 6 on
+ *  about 6, run 11 on, 8; a spread of about ±1 either way; never more than you have unlocked. */
+export function districtCount(runs: number, unlocked: number, r: () => number): number {
+  const mean = Math.min(8, 3.4 + runs * 0.45), spread = (r() + r() + r() - 1.5) * 2;
+  return Math.max(MIN_DISTRICTS, Math.min(MAX_DISTRICTS, unlocked, Math.round(mean + spread)));
+}
+export type RunSetup = {
+  run: number; keys: DistrictKey[]; mirror: boolean;
+  /** The street map: where each district sits and which roads join them (decision 130). None: the classic four. */
+  layout?: CityLayout;
+  /** Slot (index into keys) you start in. */
+  start: number;
+  perks: PerkKey[]; nemesis: NemesisRec | null;
+  /** Slot the nemesis patrols. */
+  nemesisAt: number;
+  contacts: ContactRec[];
+  /** Minute of day 1 the run starts at: 08:00 on your first run, any time of day after that. */
+  startAt?: number;
+  /** New Game+ cycle (decision 151): from 1 the city has picked sides. */
+  ng?: number;
+  /** New Game+: your old crew, who run as the other hackers. */
+  crew?: { alias: string; hood: number }[];
+};
+export const rngOf = (seed: number) => {
+  let s = seed >>> 0;
+  return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+};
+const shuffle = <T>(xs: T[], r: () => number) => { const a = [...xs]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+/** Pick this run's districts, how many, their places on the map, where you start, and where your nemesis waits. */
+export function planRun(m: Meta, seed: number): RunSetup {
+  const r = rngOf(seed);
+  // Start: never one of the last three starts (decision 79), and preferably the new district.
+  const recent = m.starts.slice(0, 3);
+  const open = m.unlocked.filter((k) => !recent.includes(k));
+  const startKey = shuffle(open.length ? open : m.unlocked, r)[0];
+  const rest = shuffle(m.unlocked.filter((k) => k !== startKey), r);
+  if (m.fresh && m.fresh !== startKey) { rest.splice(rest.indexOf(m.fresh), 1); rest.unshift(m.fresh); }
+  const n = districtCount(m.runs, m.unlocked.length, r);
+  const keys = shuffle([startKey, ...rest.slice(0, n - 1)], r);
+  const start = keys.indexOf(startKey);
+  const others = keys.map((_, i) => i).filter((i) => i !== start);
+  const layout = planCity(keys.length, r);
+  return {
+    run: m.runs + 1, keys, mirror: r() < 0.5, layout, start,
+    perks: m.loadout.filter((p) => m.perks.includes(p)).slice(0, m.slots),
+    nemesis: m.nemesis, nemesisAt: others[Math.floor(r() * others.length)],
+    contacts: m.contacts.filter((c) => keys.includes(c.key)),
+    // Playtest feedback: after the first run, you drop in at a random time of day (in quarter hours).
+    startAt: m.runs >= 1 ? Math.floor(r() * 96) * 15 : 8 * 60,
+    ng: m.ng, crew: m.ng ? rivalCrew(m) : undefined,
+  };
+}
+/** New Game+ (decision 151): the old crew as the other hackers, one per handle, never the handle you run as now. */
+export function rivalCrew(m: Meta): { alias: string; hood: number }[] {
+  const out: { alias: string; hood: number }[] = [];
+  for (const c of m.lastCrew) if (c.alias && c.alias !== m.you.alias && !out.some((o) => o.alias === c.alias)) out.push({ alias: c.alias, hood: c.hood });
+  return out;
+}
+
+// ---------- after a run ----------
+export type RunSummary = {
+  kind: 'win' | 'caught' | 'collapsed';
+  /** Main reason for the catch (story.ts factor key). */
+  cause: string | null;
+  start: DistrictKey;
+  /** The hunter who caught you, if any. */
+  catcher: { name: string; app: Appearance; nemesis: boolean } | null;
+  /** Your nemesis was in the city this run. */
+  nemesisInPlay: boolean;
+  /** Days survived and shards found, for personal bests. */
+  days: number; shards: number;
+  /** People who became loyal this run. */
+  loyal: ContactRec[];
+};
+export type Settled = {
+  /** What happened to your nemesis. */
+  nemesis: { kind: 'new' | 'promoted' | 'replaced' | 'beaten'; rec: NemesisRec; old?: NemesisRec; learned?: Trait } | null;
+  contacts: ContactRec[];
+  /** The third perk slot opened this run. */
+  slot?: boolean;
+  /** Records beaten this run, by how much (none on the first run: nothing to beat yet). */
+  best: { days?: number; shards?: number };
+  /** An escape: how many copies of the evidence are out now (decision 151). */
+  leak?: number;
+  /** This escape broke the story: the ending plays next. */
+  finale?: boolean;
+};
+
+/** Close a run: update nemesis and contacts, and put the unlock cards on the table. */
+export function settle(m: Meta, sum: RunSummary, seed: number): Settled {
+  const r = rngOf(seed ^ 0x5bd1e995);
+  const best: Settled['best'] = {};
+  if (m.runs > 0) {
+    if (sum.days > m.best.days) best.days = sum.days - m.best.days;
+    if (sum.shards > m.best.shards) best.shards = sum.shards - m.best.shards;
+  }
+  m.best = { days: Math.max(m.best.days, sum.days), shards: Math.max(m.best.shards, sum.shards) };
+  m.runs += 1;
+  let leak: number | undefined;
+  if (sum.kind === 'win') {
+    m.wins += 1;
+    if (m.crew.length < LEAKS) m.crew.push({ alias: m.you.alias, hood: m.you.hood, run: m.runs });
+    leak = m.crew.length;
+  }
+  m.starts = [sum.start, ...m.starts].slice(0, 3);
+  m.fresh = null;
+  let nem: Settled['nemesis'] = null;
+  const learned = sum.cause ? LEARNS[sum.cause] : undefined;
+  if (sum.kind === 'caught' && sum.catcher) {
+    if (sum.catcher.nemesis && m.nemesis) {
+      const n = m.nemesis;
+      n.caught += 1;
+      n.rank = Math.min(RANKS.length - 1, n.rank + 1);
+      const t = learned && !n.traits.includes(learned) ? learned : (Object.keys(TRAITS) as Trait[]).find((k) => !n.traits.includes(k));
+      if (t) n.traits.push(t);
+      nem = { kind: 'promoted', rec: n, learned: t };
+    } else {
+      const rec: NemesisRec = { name: sum.catcher.name, app: sum.catcher.app, rank: 0, traits: [learned ?? 'eagle'], caught: 1, since: m.runs };
+      nem = { kind: m.nemesis ? 'replaced' : 'new', rec, old: m.nemesis ?? undefined, learned: rec.traits[0] };
+      m.nemesis = rec;
+    }
+  } else if (sum.kind === 'win' && sum.nemesisInPlay && m.nemesis) {
+    nem = { kind: 'beaten', rec: m.nemesis };
+    m.nemesis = null;
+  }
+  // Contacts: newest first, one per name and district.
+  const fresh = sum.loyal.filter((c) => !m.contacts.some((o) => o.name === c.name && o.key === c.key));
+  m.contacts = [...fresh, ...m.contacts].slice(0, MAX_CONTACTS);
+  // Always one pick out of (up to) three of a kind (playtest feedback).
+  m.offer = { cards: rewards(m, sum, r), picks: 1 };
+  if (!m.offer.cards.length) m.offer = null;
+  // From run 3 the third perk slot is yours, free (it used to take a pick).
+  const slot = m.slots < 3 && m.runs >= 3;
+  if (slot) m.slots = 3;
+  return { nemesis: nem, contacts: fresh, slot, best, ...(leak ? { leak, finale: leak >= LEAKS } : {}) };
+}
+
+// ---------- the end (decision 151) ----------
+/** The story is out and the ending hasn't played yet (kept across a reload). */
+export const finalePending = (m: Meta) => m.crew.length >= LEAKS;
+/** After the ending: the corp's case collapses and your nemesis is arrested (returned, for the screen). Everything you
+ *  earned stays; the leak starts over; the crew that broke the story runs beside you in the next playthrough. */
+export function newGamePlus(m: Meta): NemesisRec | null {
+  const arrested = m.nemesis;
+  m.ng += 1;
+  m.lastCrew = m.crew;
+  m.crew = [];
+  m.nemesis = null;
+  return arrested;
+}
+
+/** One kind of thing to choose from each time (decision 92): three districts, or three perks, and you take one.
+ *  Districts come up every other run while three are left; otherwise perks, led by the one this run taught you. */
+export function rewards(m: Meta, sum: RunSummary, r: () => number): Reward[] {
+  const scar = SCAR[sum.kind === 'collapsed' ? 'collapsed' : sum.cause ?? ''];
+  const lockedD = shuffle(KINDS.map((k) => k.key).filter((k) => !m.unlocked.includes(k)), r);
+  const lockedP = shuffle((Object.keys(PERKS) as PerkKey[]).filter((k) => !m.perks.includes(k) && k !== scar), r);
+  const learned = sum.kind !== 'win' && scar && !m.perks.includes(scar);
+  const perkCount = lockedP.length + (learned ? 1 : 0);
+  // A real choice: three of one kind. Districts every other run, as long as three are left; otherwise
+  // whichever kind still has three; at the very end, whichever has more.
+  const D = lockedD.length, P = perkCount;
+  const districts = D > 0 && ((m.runs % 2 === 0 && D >= 3) || (P < 3 && D >= 3) || (P < 3 && D > P));
+  if (districts) return lockedD.slice(0, 3).map((key) => ({ kind: 'district', key, why: 'New turf' }));
+  const cards: Reward[] = learned ? [{ kind: 'perk', key: scar, why: 'Learned the hard way' }] : [];
+  while (cards.length < 3 && lockedP.length) cards.push({ kind: 'perk', key: lockedP.shift()!, why: 'New perk' });
+  return cards;
+}
+export function claim(m: Meta, c: Reward) {
+  if (c.kind === 'district' && !m.unlocked.includes(c.key)) { m.unlocked.push(c.key); m.fresh = c.key; }
+  if (c.kind === 'perk' && !m.perks.includes(c.key)) { m.perks.push(c.key); if (m.loadout.length < m.slots) m.loadout.push(c.key); }
+  if (c.kind === 'slot') m.slots = 3;
+  if (!m.offer) return;
+  m.offer.cards = m.offer.cards.filter((x) => x !== c);
+  m.offer.picks -= 1;
+  if (m.offer.picks <= 0 || !m.offer.cards.length) m.offer = null;
+}
+export const rewardInfo = (c: Reward): { icon: string; name: string; text: string; tag: string } =>
+  c.kind === 'district' ? { icon: KINDS.find((k) => k.key === c.key)!.icon, name: KINDS.find((k) => k.key === c.key)!.name, text: KINDS.find((k) => k.key === c.key)!.edge, tag: 'District' }
+    : c.kind === 'perk' ? { ...PERKS[c.key], tag: 'Perk' }
+      : { icon: '➕', name: 'Third perk slot', text: 'Bring three perks into every run.', tag: 'Upgrade' };
+/** The pick screen's hook, by what's on the table (decision 92). */
+export function offerTitle(cards: Reward[], picks: number): { title: string } {
+  if (!cards.length) return { title: 'Debrief' };
+  if (!picks) return { title: 'Unlocked' };
+  return cards[0].kind === 'district'
+    ? { title: picks > 1 ? 'Claim two turfs' : 'Claim new turf' }
+    : { title: picks > 1 ? 'Choose two edges' : 'Choose your edge' };
+}
+/** Where the end screens' button leads: the pick while one is open, otherwise the next run (its icon, not a sentence). */
+export function nextStep(cards: Reward[], picks: number): 'pick' | 'run' {
+  return cards.length && picks ? 'pick' : 'run';
+}
