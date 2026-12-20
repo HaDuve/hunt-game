@@ -8,6 +8,7 @@ import { Appearance } from './meta';
 import { playing } from './pose';
 import { SHARD, roundRect, shade } from './paint';
 import { Bird, birds, flocksHere } from './pigeons';
+import { portraitRim } from './portrait3d';
 import { Anim, Look, RPS, animate, anims, faceTo, figure, headParts, partnerFor, partnerPose, runnerPose } from './figure';
 export { resetAnims, resetPoses } from './figure';
 export type { Anim, Look } from './figure';
@@ -1035,19 +1036,35 @@ export function portrait(c: HTMLCanvasElement, look: Look, app?: Appearance, opt
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   drawPortrait(ctx, W, H, look, app, opts);
 }
-/** The portrait itself, on any 2D context sized W×H (shared with the React Native port). */
-/** `bare`: no backdrop, just the figure on transparent (the end screen's art, decision 92). */
+/** The portrait's spotlight backdrop (`bare` has none). Shared by the 2D drawing and the 3D snapshot's composite (#57). */
+export function portraitBackdrop(ctx: CanvasRenderingContext2D, W: number, H: number, opts: { nemesis?: boolean; tint?: string; bare?: boolean } = {}) {
+  if (opts.bare) return;
+  const g = ctx.createRadialGradient(W / 2, H * 0.45, 2, W / 2, H * 0.5, W * 0.7);
+  g.addColorStop(0, opts.tint ?? (opts.nemesis ? '#5a1a22' : '#24345a')); g.addColorStop(1, '#0c1020');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+}
+/** The neon rim round a framed portrait (NEON colours, #57): the same in both sources, so a 2D fallback sits beside 3D ones unnoticed. */
+export function portraitFrame(ctx: CanvasRenderingContext2D, W: number, H: number, look: Look, opts: { nemesis?: boolean; bare?: boolean } = {}) {
+  if (opts.bare) return;
+  const rim = portraitRim(look, opts.nemesis), lw = Math.max(1.5, W * 0.025);
+  ctx.save();
+  ctx.shadowColor = rim; ctx.shadowBlur = lw * 3; ctx.strokeStyle = rim; ctx.lineWidth = lw;
+  ctx.beginPath(); ctx.rect(lw / 2, lw / 2, W - lw, H - lw); ctx.stroke();
+  ctx.restore();
+}
+/** The 2D portrait itself, on any 2D context sized W×H (shared with the React Native port): the fallback when the 3D snapshot isn't available. Its
+ *  figure and frame carry a neon rim light (#57). `bare`: no backdrop, just the figure on transparent (the end screen's art, decision 92). */
 export function drawPortrait(ctx: CanvasRenderingContext2D, W: number, H: number, look: Look, app?: Appearance, opts: { nemesis?: boolean; tint?: string; bare?: boolean; full?: boolean; hood?: string } = {}) {
-  if (!opts.bare) {
-    const g = ctx.createRadialGradient(W / 2, H * 0.45, 2, W / 2, H * 0.5, W * 0.7);
-    g.addColorStop(0, opts.tint ?? (opts.nemesis ? '#5a1a22' : '#24345a')); g.addColorStop(1, '#0c1020');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  }
+  portraitBackdrop(ctx, W, H, opts);
   // Head and shoulders fill the frame: 17 model units tall, head centre a third of the way down.
   // `full`: the whole figure, feet at the bottom edge.
   const tw = opts.full ? H / (27.5 * 0.0135) : H / (17 * 0.0135);
   const still: Anim = { x: 0, y: 0, phase: 0, face: 1, moving: 0 };
+  ctx.save();
+  ctx.shadowColor = portraitRim(look, opts.nemesis); ctx.shadowBlur = Math.max(2, W * 0.05);
   figure(ctx, { tw } as View, { x: W / 2, y: opts.full ? H * 0.985 : H * 1.595 }, look, still, 0.31, { app, nemesis: opts.nemesis, hood: opts.hood });
+  ctx.restore();
+  portraitFrame(ctx, W, H, look, opts);
 }
 function bubble(ctx: CanvasRenderingContext2D, x: number, y: number, text: string, scale: number, alpha = 1, tone?: Bubble['tone']) {
   ctx.save();

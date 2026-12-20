@@ -7,6 +7,7 @@ import { CITY, GATES } from '../../src/survival/city';
 import { SCALE, centre, dist } from '../../src/survival/world';
 import { toScreen } from '../../src/survival/render';
 import { gateAt, pointAlong, roadHops, routeProgress, sideTo, spotAt, stationAt, transferRoute } from '../src/ui/mapGeom';
+import { PortraitCache, portraitRequest } from '../../src/survival/portrait3d';
 import { NONE, colorMatrix, cssFilter, filterTarget, isNone, stepFilter } from '../src/ui/canvasFilter';
 
 const buzzes: (number | number[])[] = [];
@@ -1208,5 +1209,37 @@ describe('save slots and starting over (decision 151)', () => {
     deployed();
     g.openSlots();
     expect(g.screen).toBe('none');
+  });
+});
+
+describe('portraits (#57)', () => {
+  const build = (look: Parameters<typeof portraitRequest>[0], app: unknown, o: Parameters<typeof portraitRequest>[2]) =>
+    [true, false].map((gl) => portraitRequest(look, app as never, o, gl));
+  it('the threat screen builds a portrait for every hunter in the lineup, 3D or 2D, without errors', () => {
+    g.enter(); g.introDone();
+    const cast = g.lineup!.cast;
+    expect(cast.length).toBeGreaterThan(0);
+    const cache = new PortraitCache<string>();
+    for (const h of cast) {
+      const [a, b] = build('hunter', h.app, { nemesis: h.nemesis });
+      expect(a.source).toBe('3d'); expect(b.source).toBe('2d'); expect(a.key).toBe(b.key);
+      expect(cache.get(a.key, () => 'snap')).toBe('snap');
+    }
+  });
+  it('the debrief screen builds its portrait, 3D or 2D, without errors', () => {
+    deployed();
+    clk.advance(CINE.ms + 300, g);
+    g.skipTips(); g.tip = null;
+    g.s.result = { kind: 'caught', by: g.s.hunters[0].id } as never;
+    clk.advance(150, g);
+    clk.advance(500, g);
+    clk.advance(CINE.ms + 500, g);
+    expect(g.screen).toBe('result');
+    const a = g.endArt()!;
+    expect(a).toBeTruthy();
+    const [x, y] = build(a.look, a.app, { nemesis: a.nemesis, bare: true, full: true });
+    expect(x.source).toBe('3d'); expect(y.source).toBe('2d');
+    expect(x.model.parts.length).toBeGreaterThan(0);
+    expect(new PortraitCache<string>().get(x.key, () => 'snap')).toBe('snap');
   });
 });

@@ -106,3 +106,36 @@ export function startNative3D(gl: GL, width: number, env: SkiaEnv): Running3D {
     present() { if (!drew) return; drew = false; gl.endFrameEXP(); inFlight = true; },
   };
 }
+
+/**
+ * A portrait snapshot (#57): the figure's three.js scene drawn once on a headless expo-gl context, read back as RGBA bytes
+ * (top row first). Resolves null when this device can't (no expo-gl, no context, any error): the caller draws the 2D portrait.
+ * One at a time: expo-gl contexts are heavy, and a lineup asks for four.
+ */
+let portraitQueue: Promise<unknown> = Promise.resolve();
+export function renderPortraitNative(m: import('../../../src/survival/portrait3d').PortraitModel, w: number, h: number): Promise<Uint8Array | null> {
+  if (!has3D) return Promise.resolve(null);
+  const run = async (): Promise<Uint8Array | null> => {
+    try {
+      const gl = await (require('expo-gl') as { GLView: { createContextAsync(): Promise<GL> } }).GLView.createContextAsync();
+      const THREE = require('three') as typeof import('three');
+      const { drawModel } = require('../../../src/survival/portraitGL') as typeof import('../../../src/survival/portraitGL');
+      const canvas = { width: w, height: h, clientWidth: w, clientHeight: h, style: {}, addEventListener() {}, removeEventListener() {}, getContext: () => gl } as unknown as HTMLCanvasElement;
+      const r = new THREE.WebGLRenderer({ canvas, context: gl, antialias: false, alpha: true, stencil: false });
+      try {
+        r.setPixelRatio(1);
+        drawModel(r, m, w, h);
+        gl.flushEXP();
+        const px = new Uint8Array(w * h * 4);
+        gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        // GL reads bottom row first: flip to top row first for Skia.
+        const row = w * 4, out = new Uint8Array(px.length);
+        for (let y = 0; y < h; y++) out.set(px.subarray((h - 1 - y) * row, (h - y) * row), y * row);
+        return out;
+      } finally { r.dispose(); }
+    } catch { return null; }
+  };
+  const p = portraitQueue.then(run, run);
+  portraitQueue = p;
+  return p;
+}
