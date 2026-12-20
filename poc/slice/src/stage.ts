@@ -6,13 +6,7 @@ import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { NeonRenderer } from '../../render/src/neon';
-import { TIER, type TierName } from '../../render/src/tiers';
-
-// The follow camera only ever needs the moon's shadow 26 m around the runner: a 1024 map is 5 cm per texel there.
-// At 2048 the shadow map plus three's depth copy cost 32 MB, which broke the 50 MB budget on high (measured by
-// perf/src/gltrack.ts). The plan in tiers.ts doesn't count shadow maps; the street-block demo of thread 4 has the
-// same gap (follow-up noted in the PR).
-TIER.high.shadow = 1024;
+import type { TierName } from '../../render/src/tiers';
 import type { CoreEvent, DeepReadonly, QualityTier, RenderStats, Renderer } from '../../../core/src/api';
 import type { District } from '../../../core/src/city';
 import { CITY } from '../../../core/src/city';

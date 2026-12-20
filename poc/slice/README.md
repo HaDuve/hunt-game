@@ -36,11 +36,10 @@ URL params: `seed`, `hour` (run start hour), `go=run|loadout`, `auto=1` (autopil
 See [`docs/poc/slice/RESULTS.md`](../../docs/poc/slice/RESULTS.md). Headless Chrome renders with SwiftShader, so
 fps is reported but not gated; draw calls, GPU memory, first load and CPU cost per frame are gated.
 
-Two slice-side settings came out of measuring:
+One slice-side setting came out of measuring (the shadow-map memory the slice first hit is now counted and capped by `poc/render` itself, #73):
 
 | Setting | Why |
 |---|---|
-| Moon shadow map 1024 on high (was 2048) | 2048 plus three's copy cost 32 MB and broke 50 MB on high. The follow camera only needs 26 m around you |
 | Auto-scaler ignores the first 4 s and 4 s after each district load; phones capped at mid | Perf harness (#72): iOS auto dropped to low in Safari's slow first seconds and stayed there; phone high is over 50 MB |
 
 ## Not in the slice (follow-ups)
@@ -50,4 +49,3 @@ Two slice-side settings came out of measuring:
 | Spoils screen, tips, map, case log, story slides | Port from `mobile/src/game/game.ts` once step 4 of `docs/architecture.md` splits it |
 | Sound | `src/survival/audio.ts` as an `AudioSink` on the same `CoreEvent`s |
 | Thread 3's GLB street block | The district is generated from the rules grid; the GLB block's baked lightmap does not map onto 12 district layouts yet |
-| `tiers.ts` plan doesn't count shadow maps | Add them to `plan()` in `poc/render` |

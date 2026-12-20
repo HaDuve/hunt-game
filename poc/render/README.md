@@ -8,7 +8,8 @@ A standalone module plus demo page. It covers neon bloom, rain, wet asphalt refl
 npm install
 npm run dev            # http://localhost:5173/?q=auto|low|mid|high&cam=hero|street|iso&wet=0..1&rain=0..1&t=<frozen s>
 npm test               # tiers, memory plan, auto-scaler (vitest)
-npm run bench          # every tier on phone + desktop viewports -> bench/results.md, bench/shots/ (needs Playwright + Chromium)
+npm run bench          # every tier on phone + desktop viewports -> bench/results.md, bench/shots/ (estimated MB)
+# The CI gate is perf/ (thread 5): it measures this renderer at the WebGL API (real bytes, real draw calls).
 ```
 
 ## Pipeline (per frame)
@@ -26,17 +27,40 @@ Rain streaks, splash rings and light cones are one instanced draw call each. The
 
 ## Tiers and budgets
 
+This file is the PoC's **one** tier model: `perf/src/tiers.ts` re-exports it and perf's `neon-render` scene is this
+renderer, so CI measures what ships. Budgets come from `perf/budgets.json` (strict `<`).
+
 | | low | mid | high |
 |---|---|---|---|
-| Max pixel ratio / pixels | 1 / 0.55 MP | 1.5 / 1.0 MP | 2 / 2.1 MP |
+| Max pixel ratio / pixels | 1 / 0.5 MP | 1.5 / 0.8 MP | 2 / 1.0 MP |
 | MSAA (memory permitting) | 0 | 0 | 4 |
 | Reflections | probe 64 | probe 128 | SSR + probe 128 |
 | Rain / splashes | 1800 / 120 | 3500 / 260 | 6000 / 400 |
-| Moon shadow | none | 1024 | 2048 |
+| Moon shadow | none | none | 1024 (memory permitting) |
 
-`plan()` in `src/tiers.ts` sizes every target so that targets plus assets stay under 50 MB. It drops MSAA first and resolution second. Tests cover a Pixel 6a, an iPhone 13, an iPad, 1080p, retina and 4K screens.
+### Render-target memory
 
-`AutoScaler` holds 60 fps (or 120). It first lowers resolution in steps of 0.1 down to 0.7, then drops a tier. A step up is a probe: a v-synced display never shows headroom, so a tier that misses the target is reverted and blocked for 30 s.
+Scene and bloom targets are **R11F_G11F_B10F** (4 B/px, HDR, no alpha) where the GPU can render to it (checked once
+at start), else RGBA16F. Only the SSR target keeps RGBA16F (it needs alpha). The reflection probe keeps only its
+prefiltered PMREM cube; the capture target is freed. `plan()` always keeps **25 MB free for scene assets**
+(`ASSET_RESERVE_MB`, thread 3's block needs ~19.5 MB at phone size) plus 10% headroom, and gives up, in order, the
+shadow map, MSAA, then pixels.
+
+| Phone 412x915 @2.625 | Before | After (estimate) | Measured by perf/ (gltrack, incl. block) |
+|---|---|---|---|
+| low | 13.1 MB | 6.2 MB | 11.2 MB |
+| mid | 27.7 MB | 13.7 MB | 17.9 MB |
+| high | 40.3 MB | 18.8 MB | 23.0 MB |
+
+`AutoScaler` holds 60 fps (or 120). It ignores the first 3 s, then lowers resolution in steps of 0.1 down to 0.7,
+then drops a tier. A step up is a probe: a v-synced display never shows headroom, so a tier that misses the target
+is reverted and blocked for 30 s. Every change is logged in `scaler.changes` (perf reports them).
+
+## CI
+
+`.github/workflows/perf.yml` runs `typecheck`, `test` and `build` here, then perf's headless Chrome job measures
+this renderer on desktop and phone profiles and fails on ≥ 150 draw calls or ≥ 50 MB GPU memory. Frame time is
+reported but gated only on a real GPU.
 
 ## Not done here (follow-ups)
 

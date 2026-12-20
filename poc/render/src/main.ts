@@ -88,8 +88,8 @@ function loop(now: number) {
     hudAt = now; const B = neon.budget();
     const ok = (b: boolean) => (b ? 'ok ' : 'OVER');
     hud.textContent =
-      `NEON NOIR PoC · ${neon.pipe.hdr ? 'HDR' : 'LDR'} · ${quality === 'auto' ? 'auto' : 'pinned'}\n` +
-      `tier ${s.tier}  res ${s.resScale.toFixed(1)}  ${s.width}x${s.height}  msaa ${s.samples}\n` +
+      `NEON NOIR PoC · ${neon.pipe.fmt} · ${quality === 'auto' ? 'auto' : 'pinned'}\n` +
+      `tier ${s.tier}  res ${s.resScale.toFixed(1)}  ${s.width}x${s.height}  msaa ${s.samples}  shadow ${s.shadow || 'off'}\n` +
       `frame ${s.frameMs.toFixed(1)} ms ${ok(B.frame)}  cpu ${s.cpuMs.toFixed(2)} ms\n` +
       `draws ${s.calls} (scene ${s.sceneCalls}) ${ok(B.calls)}  tris ${(s.tris / 1000).toFixed(0)}k\n` +
       `gpu ~${s.gpuMB.toFixed(1)} MB ${ok(B.gpu)}  (targets ${s.targetsMB.toFixed(1)}, assets ${s.assetsMB.toFixed(1)})\n` +
