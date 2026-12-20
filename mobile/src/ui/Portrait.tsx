@@ -54,8 +54,8 @@ export default function Portrait({ look, app, nemesis, w, h, radius = 12, ring, 
       <Canvas style={{ width: w, height: h }}>
         {fade ? (
           // Fades out to the left and bottom (the end screen's art, decision 92).
-          <Mask mask={<Rect x={0} y={0} width={w} height={h}><LinearGradient start={vec(0, 0)} end={vec(w, 0)} colors={[RAW.x00000000, RAW.x000000ff]} positions={[0.05, 0.55]} /></Rect>}>
-            <Mask mask={<Rect x={0} y={0} width={w} height={h}><LinearGradient start={vec(0, h)} end={vec(0, 0)} colors={[RAW.x00000000, RAW.x000000ff]} positions={[0, 0.4]} /></Rect>}>
+          <Mask mask={<Rect x={0} y={0} width={w} height={h}><LinearGradient start={vec(0, 0)} end={vec(w, 0)} colors={[RAW.clear, RAW.solidBlack]} positions={[0.05, 0.55]} /></Rect>}>
+            <Mask mask={<Rect x={0} y={0} width={w} height={h}><LinearGradient start={vec(0, h)} end={vec(0, 0)} colors={[RAW.clear, RAW.solidBlack]} positions={[0, 0.4]} /></Rect>}>
               <Group>{body}</Group>
             </Mask>
           </Mask>

@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
-import { font, fonts, T } from './theme';
+import { displayFace, font, T } from './theme';
 import { glitchPlan, MEANING_TOKEN, type GlitchStep, type Meaning } from './slam';
 
 export function Slam({ text, meaning, size = 34, spacing = 1, maxWidthFit }: { text: string; meaning: Meaning; size?: number; spacing?: number; maxWidthFit?: boolean }) {
@@ -18,7 +18,7 @@ export function Slam({ text, meaning, size = 34, spacing = 1, maxWidthFit }: { t
   }, [reduced, text]);
   const colour = T[MEANING_TOKEN[meaning]];
   const pad = Platform.OS === 'ios' ? size * 0.1 : 0;
-  const st = font(size, '700', { fontFamily: fonts.display, color: colour, letterSpacing: spacing, lineHeight: size * 1.05 + pad * 2, marginVertical: -pad, textTransform: 'uppercase', textAlign: 'center' });
+  const st = font(size, '700', { ...displayFace('700'), color: colour, letterSpacing: spacing, lineHeight: size * 1.05 + pad * 2, marginVertical: -pad, textTransform: 'uppercase', textAlign: 'center' });
   const fit = maxWidthFit ? { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.6 } : {};
   return (
     <View accessible accessibilityRole="header" accessibilityLabel={text}>

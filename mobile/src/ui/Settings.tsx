@@ -4,7 +4,7 @@ import { Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from
 import Animated from 'react-native-reanimated';
 import { useGame, useGameObj } from './useGame';
 import { FocusLevel, Press } from './focus';
-import { font, fonts, panel, r, T, TOUCH, type } from './theme';
+import { A, font, panel, r, T, TOUCH, monoFace, type } from './theme';
 import { Icon } from './Icon';
 import { Btn, CloseBtn, MicroGrid } from './kit';
 import { blink, fadeIn, rise } from './anim';
@@ -33,7 +33,7 @@ export function SettingsSheet({ insets }: { insets: { top: number; bottom: numbe
   if (!st) return null;
   const web = Platform.OS === 'web';
   return (
-    <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(3,5,8,.8)', alignItems: 'center', justifyContent: 'center', paddingTop: insets.top + 10, paddingBottom: insets.bottom + 10, paddingHorizontal: 10 }, fadeIn(180)]}>
+    <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: A.void(0.8), alignItems: 'center', justifyContent: 'center', paddingTop: insets.top + 10, paddingBottom: insets.bottom + 10, paddingHorizontal: 10 }, fadeIn(180)]}>
       <Press noFocus accessibilityLabel="Close settings" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} onPress={() => g.closeSettings()} />
       <FocusLevel.Provider value={3}>
       <Animated.View style={[panel, rise(220), { width: Math.min(width - 20, 460), maxHeight: height - insets.top - insets.bottom - 20, overflow: 'hidden' }]}>
@@ -105,7 +105,7 @@ const Keys = ({ map }: { map: Bind[] }) => (
   <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 8 }}>
     {map.map(([b, icons, what]) => (
       <View key={b} accessible accessibilityLabel={`${b}: ${what}`} style={{ width: '50%', flexDirection: 'row', gap: 8, alignItems: 'center', paddingRight: 6 }}>
-        <View style={{ minWidth: 60, alignItems: 'flex-start' }}><Text style={font(10.5, '800', { color: T.ink, fontFamily: fonts.mono, paddingHorizontal: 5, paddingVertical: 2, borderRadius: r.xs, borderWidth: 1, borderColor: T.lineHi, backgroundColor: T.wellHi, overflow: 'hidden' })}>{b}</Text></View>
+        <View style={{ minWidth: 60, alignItems: 'flex-start' }}><Text style={font(10.5, '800', { color: T.ink, ...monoFace('800'), paddingHorizontal: 5, paddingVertical: 2, borderRadius: r.xs, borderWidth: 1, borderColor: T.lineHi, backgroundColor: T.wellHi, overflow: 'hidden' })}>{b}</Text></View>
         <View style={{ flexDirection: 'row', gap: 4 }}>{icons.map((e, i) => <Icon key={i} e={e} size={17} color={T.ink} />)}</View>
         <Text style={[type.body(11.5), { flexShrink: 1 }]} numberOfLines={1}>{what}</Text>
       </View>
@@ -118,7 +118,7 @@ const Toggle = ({ label, on, onPress, icon }: { label: string; on: boolean; onPr
     backgroundColor: on ? `${T.cyan}12` : T.well, borderColor: on ? `${T.cyan}77` : (ps as { hovered?: boolean }).hovered ? T.lineHi : T.line }, { transform: [{ translateY: ps.pressed ? 1 : 0 }] }]}>
     <Icon e={icon} size={17} color={on ? T.cyan : T.muted} />
     <View style={{ flex: 1 }} />
-    <View style={{ width: 30, height: 18, borderRadius: 9, padding: 2, backgroundColor: on ? T.cyan : 'rgba(255,255,255,0.14)', alignItems: on ? 'flex-end' : 'flex-start' }}>
+    <View style={{ width: 30, height: 18, borderRadius: 9, padding: 2, backgroundColor: on ? T.cyan : A.white(0.14), alignItems: on ? 'flex-end' : 'flex-start' }}>
       <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: on ? T.bg : T.ink2 }} />
     </View>
   </Press>

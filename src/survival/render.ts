@@ -9,7 +9,8 @@ import { playing } from './pose';
 import { SHARD, roundRect, shade } from './paint';
 import { Bird, birds, flocksHere } from './pigeons';
 import { portraitRim } from './portrait3d';
-import { Anim, Look, RPS, animate, anims, faceTo, figure, headParts, partnerFor, partnerPose, runnerPose } from './figure';
+import { NEON } from './neon';
+import { Anim, HeadPart, Look, RPS, animate, anims, faceTo, figure, headParts, headPlacement, partnerFor, partnerPose, runnerPose } from './figure';
 export { resetAnims, resetPoses } from './figure';
 export type { Anim, Look } from './figure';
 export { roundRect } from './paint';
@@ -445,7 +446,7 @@ function cellSprites(ctx: CanvasRenderingContext2D, v: View, d: District, x: num
           if (!hideRight && !bs.noWin) windows(ctx, c.S, c.E, h, stories, x * 17 + y * 3, night, bs.glass, bs.per);
           if (bs.neon && !cutDown) {
             // Neon trim under the roof edge.
-            const nc = night ? NEON[Math.floor(hash(x >> 2, y >> 2, 23) * 4)] : '#3a3f48';
+            const nc = night ? NEON_CYCLE[Math.floor(hash(x >> 2, y >> 2, 23) * 4)] : '#3a3f48';
             ctx.strokeStyle = nc; ctx.lineWidth = Math.max(1, v.tw / 40);
             ctx.beginPath(); const W2 = lift(c.W, h - 2), S2 = lift(c.S, h - 2), E2 = lift(c.E, h - 2);
             if (!hideLeft) { ctx.moveTo(W2.x, W2.y); ctx.lineTo(S2.x, S2.y); } else ctx.moveTo(S2.x, S2.y);
@@ -985,12 +986,12 @@ function ghostLayer(v: View, dpr: number, look: Look | null) {
   const still: Anim = { x: 0, y: 0, phase: 0, face: 1, moving: 0 };
   figure(c, { ...v, tw: v.tw * K }, { x: w / 2, y: h * 0.97 }, look ?? 'local', still, 0.31, { big: true });
   c.globalCompositeOperation = 'source-atop';
-  c.fillStyle = look ? 'rgba(255,50,60,0.45)' : 'rgba(18,10,16,0.92)';
+  c.fillStyle = look ? `rgba(${dangerRGB},0.45)` : 'rgba(18,10,16,0.92)';
   c.fillRect(0, 0, w, h);
   c.globalCompositeOperation = 'source-over';
   if (!look) {
     c.font = `800 ${Math.round(v.tw * 0.16 * K)}px system-ui`; c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.fillStyle = 'rgba(255,90,90,0.95)'; c.fillText('?', w / 2, h * 0.32);
+    c.fillStyle = `rgba(${dangerRGB},0.95)`; c.fillText('?', w / 2, h * 0.32);
   }
   ghostCache = { key, L, w, h };
   return ghostCache;
@@ -1014,7 +1015,7 @@ function pingGhost(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: nu
   }
   // Scanlines over it.
   ctx.globalAlpha = fade * 0.35;
-  ctx.fillStyle = 'rgba(255,80,80,0.6)';
+  ctx.fillStyle = `rgba(${dangerRGB},0.6)`;
   for (let yy = y0 + ((now / 40) % 4); yy < y0 + g.h; yy += 4) ctx.fillRect(x0 + g.w * 0.15, yy, g.w * 0.7, 1);
   ctx.restore();
 }
@@ -1082,7 +1083,7 @@ function bubble(ctx: CanvasRenderingContext2D, x: number, y: number, text: strin
   ctx.fillStyle = corp ? '#1a0b0e' : '#fff';
   roundRect(ctx, x - w / 2, y - h - 7 * scale, w, h, (corp ? 4 : 10) * scale); ctx.fill();
   ctx.beginPath(); ctx.moveTo(x - 5 * scale, y - 7.5 * scale); ctx.lineTo(x, y); ctx.lineTo(x + 4 * scale, y - 7.5 * scale); ctx.fill();
-  if (corp) { ctx.strokeStyle = '#ff5a4f'; ctx.lineWidth = 1.5 * scale; roundRect(ctx, x - w / 2, y - h - 7 * scale, w, h, 4 * scale); ctx.stroke(); }
+  if (corp) { ctx.strokeStyle = NEON.danger; ctx.lineWidth = 1.5 * scale; roundRect(ctx, x - w / 2, y - h - 7 * scale, w, h, 4 * scale); ctx.stroke(); }
   ctx.fillStyle = corp ? '#ffd9d6' : '#1d2330'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText(text, x, y - h / 2 - 7 * scale, w - 10 * scale);
   ctx.restore();
@@ -1336,7 +1337,7 @@ function lidView(s: SimState, now: number) {
       const hc = tileToCell(h.pos), hp = toScreen(v, hc.x, hc.y);
       const ang = Math.atan2(hp.y - o.y, hp.x - o.x), R = v.tw * 0.9, k = (performance.now() / 700 + h.id * 0.3) % 1;
       const px = o.x + Math.cos(ang) * R, py = o.y + Math.sin(ang) * R * 0.6;
-      ctx.strokeStyle = `rgba(255,70,70,${(1 - k) * (1 - d / 14) * 0.9})`; ctx.lineWidth = 2.5;
+      ctx.strokeStyle = `rgba(${dangerRGB},${(1 - k) * (1 - d / 14) * 0.9})`; ctx.lineWidth = 2.5;
       ctx.beginPath(); ctx.arc(px, py, 6 + k * 16, ang - 0.9, ang + 0.9); ctx.stroke();
     }
     ctx.restore();
@@ -1364,7 +1365,7 @@ function sleepView(s: SimState, now: number) {
       if (d > 12) continue;
       const hc = tileToCell(h.pos), hp = toScreen(v, hc.x, hc.y);
       const ang = Math.atan2(hp.y - p.y, hp.x - p.x), R = v.tw * 0.9, k = (now / 700 + h.id * 0.3) % 1;
-      ctx.strokeStyle = `rgba(255,70,70,${(1 - k) * (1 - d / 14) * 0.9 * sleepAlpha})`; ctx.lineWidth = 2.5;
+      ctx.strokeStyle = `rgba(${dangerRGB},${(1 - k) * (1 - d / 14) * 0.9 * sleepAlpha})`; ctx.lineWidth = 2.5;
       ctx.beginPath(); ctx.arc(p.x + Math.cos(ang) * R, p.y + Math.sin(ang) * R * 0.6, 6 + k * 16, ang - 0.9, ang + 0.9); ctx.stroke();
     }
     ctx.restore();
@@ -1492,8 +1493,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     ctx.save();
     ctx.setLineDash([8, 6]);
     ctx.lineDashOffset = now / 50;
-    ctx.strokeStyle = `rgba(255,70,70,${0.95 * fade})`; ctx.lineWidth = 2.5;
-    ctx.fillStyle = `rgba(255,60,60,${0.12 * fade})`;
+    ctx.strokeStyle = `rgba(${dangerRGB},${0.95 * fade})`; ctx.lineWidth = 2.5;
+    ctx.fillStyle = `rgba(${dangerRGB},${0.12 * fade})`;
     ctx.beginPath(); ctx.ellipse(p.x, p.y, (R * v.tw) / Math.SQRT2, (R * th(v)) / Math.SQRT2, 0, 0, 7); ctx.fill(); ctx.stroke();
     ctx.restore();
   }
@@ -1616,7 +1617,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       ctx.save();
       ctx.fillStyle = 'rgba(20,10,14,0.85)'; ctx.beginPath(); ctx.arc(p.x, y, R * pulse, 0, 7); ctx.fill();
       ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 3 * scale; ctx.beginPath(); ctx.arc(p.x, y, R, 0, 7); ctx.stroke();
-      ctx.strokeStyle = left < 0.35 ? '#ff3b3b' : '#ffb02e'; ctx.lineCap = 'round';
+      ctx.strokeStyle = left < 0.35 ? NEON.danger : '#ffb02e'; ctx.lineCap = 'round';
       ctx.beginPath(); ctx.arc(p.x, y, R, -Math.PI / 2, -Math.PI / 2 + left * Math.PI * 2); ctx.stroke();
       ctx.font = `${Math.round(11 * scale)}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff';
       ctx.fillText('📞', p.x, y + 1);
@@ -1630,7 +1631,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     if (!seen(h.pos) && rev) {
       // 📡 joker: hunters out of sight show as red ghosts.
       const cc = tileToCell(h.pos);
-      overlays.push(() => { const p = toScreen(v, cc.x, cc.y); figure(ctx, v, p, 'hunter', animate(`h${h.id}`, h.pos, 0), hash(h.id, 9, 2), { alpha: 0.55, app: h.app, nemesis: !!h.nemesis }); badge(ctx, p.x, p.y - 34 * scale, '📡', 6 * scale, '#ff5a4f'); });
+      overlays.push(() => { const p = toScreen(v, cc.x, cc.y); figure(ctx, v, p, 'hunter', animate(`h${h.id}`, h.pos, 0), hash(h.id, 9, 2), { alpha: 0.55, app: h.app, nemesis: !!h.nemesis }); badge(ctx, p.x, p.y - 34 * scale, '📡', 6 * scale, NEON.danger); });
       continue;
     }
     if (underRoof(d, h.pos)) { fades.delete(`h${h.id}`); continue; }
@@ -1650,7 +1651,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         // After another hacker (decision 154): their alarm in that hacker's colour, so you can tell it isn't you they want.
         const prey = h.prey !== undefined ? s.rivals?.[h.prey] : undefined;
         if (prey) faded(() => badge(ctx, p.x, p.y - 34 * scale, '❗', 6.5 * scale, rivalColour(prey)));
-        else if (h.mode !== 'patrol') faded(() => badge(ctx, p.x, p.y - 34 * scale, h.mode === 'chase' ? '❗' : '❓', 6.5 * scale, h.mode === 'chase' ? '#ff5a4f' : '#ffd646'));
+        else if (h.mode !== 'patrol') faded(() => badge(ctx, p.x, p.y - 34 * scale, h.mode === 'chase' ? '❗' : '❓', 6.5 * scale, h.mode === 'chase' ? NEON.danger : '#ffd646'));
         if (h.suspicion > 5 && h.mode === 'patrol') faded(() => {
           ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(p.x - 10 * scale, p.y - 32 * scale, 20 * scale, 3 * scale);
           ctx.fillStyle = h.suspicion >= 50 ? '#ffb02e' : '#ffe14d'; ctx.fillRect(p.x - 10 * scale, p.y - 32 * scale, 20 * scale * (h.suspicion / 100), 3 * scale);
@@ -1697,7 +1698,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         const susp0 = Math.max(0, ...huntersHere(s).map((h) => h.suspicion));
         if (!hidden) {
           // Selection disc under you, coloured like the plumbob.
-          const col = susp0 >= 100 ? '255,59,59' : susp0 >= 50 ? '255,176,46' : '61,220,132';
+          const col = susp0 >= 100 ? dangerRGB : susp0 >= 50 ? '255,176,46' : '61,220,132';
           const pulse = 1 + Math.sin(now / 350) * 0.06;
           ctx.fillStyle = `rgba(${col},0.22)`; ctx.strokeStyle = `rgba(${col},0.95)`; ctx.lineWidth = 2;
           ctx.beginPath(); ctx.ellipse(p.x, p.y, 11 * scale * pulse, 5.5 * scale * pulse, 0, 0, 7); ctx.fill(); ctx.stroke();
@@ -1708,7 +1709,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         overlays.push(() => {
           // X-ray outline so you never lose yourself behind buildings.
           if (!hidden && !use3) figure(ctx, v, p, r.look, a, 0.31, { lying: !!r.sleep, alpha: 0.45 * ra, big: true, hood: runnerHood, pose: rp });
-          if (!s.stay) plumbob(ctx, p.x, p.y - (r.sleep ? 20 : 33) * scale, 7 * scale, susp >= 100 ? '#ff3b3b' : susp >= 50 ? '#ffb02e' : '#3ddc84', now);
+          if (!s.stay) plumbob(ctx, p.x, p.y - (r.sleep ? 20 : 33) * scale, 7 * scale, susp >= 100 ? NEON.danger : susp >= 50 ? '#ffb02e' : '#3ddc84', now);
           if (r.sleep && !s.stay) {
             ctx.font = `700 ${Math.round(11 * scale)}px system-ui`; ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
             for (let i = 0; i < 3; i++) { const t = ((now / 900 + i / 3) % 1); ctx.globalAlpha = 1 - t; ctx.fillText('z', p.x + 8 * scale + t * 10 * scale, p.y - 20 * scale - t * 22 * scale); }
@@ -1798,9 +1799,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   // Edge arrows: things that matter but are off screen (hunters after you, rumoured clues, the exit).
   if (!s.travel && !lid && v.marks !== false) {
     const marks: { p: Pos; icon: string; col: string }[] = [];
-    if (pg && pg.d === s.d && s.t - pg.t < PING.shown) marks.push({ p: pg.at, icon: '📡', col: '#ff5a4f' });
-    if (rev) for (const h of huntersHere(s)) if (!seen(h.pos)) marks.push({ p: h.pos, icon: '🛡️', col: '#ff5a4f' });
-    for (const h of huntersHere(s)) if (h.mode !== 'patrol' && seen(h.pos)) marks.push({ p: h.pos, icon: h.mode === 'chase' ? '❗' : '❓', col: h.mode === 'chase' ? '#ff5a4f' : '#ffd646' });
+    if (pg && pg.d === s.d && s.t - pg.t < PING.shown) marks.push({ p: pg.at, icon: '📡', col: NEON.danger });
+    if (rev) for (const h of huntersHere(s)) if (!seen(h.pos)) marks.push({ p: h.pos, icon: '🛡️', col: NEON.danger });
+    for (const h of huntersHere(s)) if (h.mode !== 'patrol' && seen(h.pos)) marks.push({ p: h.pos, icon: h.mode === 'chase' ? '❗' : '❓', col: h.mode === 'chase' ? NEON.danger : '#ffd646' });
     for (const c of s.clues) if (c.d === s.d && c.known) marks.push({ p: c.hint, icon: '📶', col: SHARD });
     if (r.clues >= CLUES && s.exit.d === s.d) marks.push({ p: s.exit.at, icon: '🚪', col: '#3ddc84' });
     if (goal) marks.push({ p: goal.at, icon: goalIcon(goal), col: GPS });
@@ -1869,7 +1870,16 @@ export const has3D = () => !!R3;
 export function set3D(r: Renderer3D | null) { R3 = r; gcache = null; atlas = null; scene3 = null; wallF.clear(); wallN.clear(); }
 /** A person to draw this frame: the original 2D figure, placed in the 3D world as a sprite. */
 type Fig = { x: number; y: number; look: Look; a: Anim; seed: number; o: NonNullable<Parameters<typeof figure>[6]> };
-let atlas: Layer | null = null, atlasWho = '', atlasAt = 0;
+let atlas: Layer | null = null, atlasWho = '', atlasAt = 0, atlasHeads: HeadEntry[] = [];
+type HeadEntry = { parts: HeadPart[]; face: 1 | -1 } & ReturnType<typeof headPlacement>;
+/** headParts, remembered per look: the same few dozen looks recur every frame, so nothing is rebuilt per figure per frame. */
+const headCache = new Map<string, HeadPart[]>();
+export function headPartsFor(app: Appearance | undefined, nemesis: boolean, look: Look, hood?: string): HeadPart[] {
+  const k = `${app ? `${app.skin},${app.hair},${app.len},${app.beard ? 1 : 0}` : '-'}|${nemesis ? 1 : 0}|${look}|${hood ?? ''}`;
+  let p = headCache.get(k);
+  if (!p) { p = headParts(app, nemesis, look, hood); if (headCache.size > 500) headCache.clear(); headCache.set(k, p); }
+  return p;
+}
 /** Draw every visible person with the 2D `figure` into one sheet; the 3D renderer shows each cell as a lit, camera-facing sprite. */
 function atlas3(v: View, all: Fig[]) {
   const figs = all.filter((f) => { const p = toScreen(v, f.x, f.y); return p.x > -v.tw && p.x < v.w + v.tw && p.y > -v.tw && p.y < v.h + v.tw; })
@@ -1877,16 +1887,20 @@ function atlas3(v: View, all: Fig[]) {
   const dpr = R3!.sceneDpr(), tw = v.tw * dpr, cw = Math.ceil(tw * 0.8), ch = Math.ceil(tw * 0.55);
   const cols = 6, rows = Math.max(2, Math.ceil(figs.length / cols / 2) * 2);
   const at = figs.map((f) => ({ x: f.x, y: f.y }));
-  const heads = figs.map((f) => ({ parts: headParts(f.o.app, !!f.o.nemesis, f.look, f.o.hood), face: f.a.face }));
-  // Same people in the same cells and the last sheet is recent: keep it (the host uploads nothing).
-  const who = `${tw.toFixed(1)}|${figs.map((f) => `${f.seed}${f.look}${f.o.hood ?? ""}`).join(',')}`, now = performance.now();
-  if (atlas && who === atlasWho && now - atlasAt < R3!.figEveryMs) return { canvas: atlas, cols, rows, at, heads, fresh: false };
+  // The head is drawn in 3D (lit, posed with the body) when the sprite is solid; fading or sinking people keep their sprite head.
+  const place = figs.map((f) => headPlacement(f.a, f.o));
+  const heads = figs.map((f, i) => ({ parts: headPartsFor(f.o.app, !!f.o.nemesis, f.look, f.o.hood), face: f.a.face, ...place[i] }));
+  // Same people in the same cells and the last sheet is recent: keep it (the host uploads nothing). Its heads stay too: the sprite
+  // under them was not redrawn, so the head keeps the pose that sprite has.
+  const who = `${tw.toFixed(1)}|${figs.map((f, i) => `${f.seed}${f.look}${f.o.hood ?? ""}${place[i].show ? 1 : 0}`).join(',')}`, now = performance.now();
+  if (atlas && who === atlasWho && now - atlasAt < R3!.figEveryMs && atlasHeads.length === heads.length) return { canvas: atlas, cols, rows, at, heads: atlasHeads, fresh: false };
+  atlasHeads = heads;
   atlasWho = who; atlasAt = now;
   atlas ??= makeLayer();
   if (atlas.width !== cols * cw || atlas.height !== rows * ch) { atlas.width = cols * cw; atlas.height = rows * ch; }
   const c = (atlas as HTMLCanvasElement).getContext('2d', { willReadFrequently: true })!;
   c.clearRect(0, 0, atlas.width, atlas.height);
-  figs.forEach((f, i) => figure(c, { tw } as View, { x: ((i % cols) + 0.5) * cw, y: (Math.floor(i / cols) + 0.9) * ch }, f.look, f.a, f.seed, f.o));
+  figs.forEach((f, i) => figure(c, { tw } as View, { x: ((i % cols) + 0.5) * cw, y: (Math.floor(i / cols) + 0.9) * ch }, f.look, f.a, f.seed, place[i].show ? { ...f.o, noHead: true } : f.o));
   return { canvas: atlas, cols, rows, at, heads };
 }
 let fogBuf: Uint8Array | null = null, fogKey = '';
@@ -1902,7 +1916,9 @@ function fog3(s: SimState, g: ReturnType<typeof grid>, vis: { has(k: number): bo
       fogBuf[j * W + i] = c === '#' || c === 'f' || vis.has(g.key({ x: Math.floor((x + (i & 1 ? 0.75 : 0.25)) * SCALE), y: Math.floor((y + (j & 1 ? 0.75 : 0.25)) * SCALE) })) ? 255 : 0;
     }
 }
-const NEON = ['#22e6ff', '#ff3fd0', '#ffb02e', '#3dff9a'];
+/** The danger red as `r,g,b` for rgba() strings. */
+const dangerRGB = [1, 3, 5].map((i) => parseInt(NEON.danger.slice(i, i + 2), 16)).join(',');
+const NEON_CYCLE = ['#22e6ff', '#ff3fd0', '#ffb02e', '#3dff9a'];
 let scene3: Scene3D | null = null;
 /** A district's static scene as the 3D renderer builds it (tests read the boxes props draw: what you see is what you get). */
 export const staticScene = (d: District): Scene3D => scene3D(d);
@@ -1937,7 +1953,7 @@ function scene3D(d: District): Scene3D {
           seedL: x * 31 + y, seedR: x * 17 + y * 3, doorL, doorR, stripe: rm.stripe, sign: rm.sign,
           roofBox: bs.noWin ? 0 : hash(x, y, 11) < 0.3 ? 1 : !bs.glass && hash(x, y, 12) < 0.25 ? 2 : 0,
           face: bs.face, noWin: bs.noWin,
-          neon: !shop && (bs.neon || hash(bx, by, d.kind + 21) < 0.4) ? NEON[Math.floor(hash(bx, by, d.kind + 22) * 4)] : '',
+          neon: !shop && (bs.neon || hash(bx, by, d.kind + 21) < 0.4) ? NEON_CYCLE[Math.floor(hash(bx, by, d.kind + 22) * 4)] : '',
         });
         if (doorL) neon.push({ x: x + 0.5, y: y + 1.3, color: rm.stripe });
         if (doorR) neon.push({ x: x + 1.3, y: y + 0.5, color: rm.stripe });
@@ -2139,7 +2155,7 @@ export const WEATHER = { rainyDays: 0.8, from: 7, startSpan: 10, minHours: 3, ma
 /** Streets stay wet from dusk to dawn: 0 by 19:00, `nightWet` from 21:00 to 05:00 (so reflections always have something), dry again by 08:00. */
 const nightWet = (hour: number) => WEATHER.nightWet * Math.max(0, Math.min(1, hour >= 12 ? (hour - 19) / 2 : (8 - hour) / 3));
 /**
- * Deterministic weather from the game clock (minutes): about 80% of days get one shower of 3 to 7 hours that starts between
+ * Deterministic weather from the game clock (minutes): about 80% of days (never the first, which opens dry) get one shower of 3 to 7 hours that starts between
  * 07:00 and 17:00 and is over by midnight. Rain builds over 20 minutes; the ground dries over 2 hours after it stops, and
  * every night is wet whatever the day did. Looks only.
  */
@@ -2148,7 +2164,7 @@ export function weatherAt(t: number) {
   let wet = nightWet(((t / 60) % 24 + 24) % 24), rain = 0;
   const day = Math.floor(t / 1440);
   for (let dd = day - 1; dd <= day; dd++) {
-    if (dd < 0 || hash(dd, 7, 401) >= WEATHER.rainyDays) continue;
+    if (dd < 1 || hash(dd, 7, 401) >= WEATHER.rainyDays) continue; // day 0 opens dry: the opening hideout scene (08:00) is never in a shower
     const start = dd * 1440 + (WEATHER.from + hash(dd, 7, 403) * WEATHER.startSpan) * 60;
     const end = Math.min(start + (WEATHER.minHours + hash(dd, 7, 404) * WEATHER.maxExtra) * 60, (dd + 1) * 1440);
     if (t < start || t > end + WEATHER.dry) continue;

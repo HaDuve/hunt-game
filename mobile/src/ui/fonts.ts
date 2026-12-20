@@ -3,12 +3,15 @@
 // carries on with the system fonts: `loadFonts` never rejects.
 import { Platform } from 'react-native';
 
-export type FontFamilies = { display: string; mono: string };
+/** `display`: headline family (bold); `displaySemi`: lighter headline; `mono`: telemetry; `monoMedium`: heavier telemetry. */
+export type FontFamilies = { display: string; displaySemi: string; mono: string; monoMedium: string };
 
 /** The system fonts we fall back to. */
 export const SYSTEM_FONTS: FontFamilies = {
   display: Platform.select({ ios: 'System', android: 'sans-serif', default: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' }) as string,
   mono: Platform.select({ ios: 'Menlo', android: 'monospace', default: 'ui-monospace, "SF Mono", Menlo, monospace' }) as string,
+  displaySemi: Platform.select({ ios: 'System', android: 'sans-serif', default: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' }) as string,
+  monoMedium: Platform.select({ ios: 'Menlo', android: 'monospace', default: 'ui-monospace, "SF Mono", Menlo, monospace' }) as string,
 };
 
 /** Family names as registered with expo-font, and how the families are stacked on top of the system fallback. */
@@ -16,6 +19,8 @@ export const FONT_NAMES = { displaySemi: 'ChakraPetch-SemiBold', displayBold: 'C
 export const LOADED_FONTS: FontFamilies = {
   display: Platform.OS === 'web' ? `${FONT_NAMES.displayBold}, ${SYSTEM_FONTS.display}` : FONT_NAMES.displayBold,
   mono: Platform.OS === 'web' ? `${FONT_NAMES.mono}, ${SYSTEM_FONTS.mono}` : FONT_NAMES.mono,
+  displaySemi: Platform.OS === 'web' ? `${FONT_NAMES.displaySemi}, ${SYSTEM_FONTS.displaySemi}` : FONT_NAMES.displaySemi,
+  monoMedium: Platform.OS === 'web' ? `${FONT_NAMES.monoMedium}, ${SYSTEM_FONTS.monoMedium}` : FONT_NAMES.monoMedium,
 };
 
 /** Give up on the fonts after this long and start with the system fonts. */

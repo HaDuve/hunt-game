@@ -17,7 +17,7 @@ import { HideoutCaptions, Intro, ServerRoom } from './Intro';
 import { has3D } from '../../../src/survival/render';
 import { Icon } from './Icon';
 import { Press } from './focus';
-import { r, T } from './theme';
+import { A, r, T } from './theme';
 import { Finale, SlotPicker } from './Campaign';
 import { SettingsSheet } from './Settings';
 import { THUMB_ROW, THUMB_SIDE, Thumbs } from './Thumbs';
@@ -102,7 +102,7 @@ export function GameScreen() {
 function SkipOpening({ top }: { top: number }) {
   const g = useGameObj();
   return (
-    <Press accessibilityRole="button" accessibilityLabel="Skip" onPress={() => g.breakoutSkip()} autoFocus style={{ position: 'absolute', top: 14 + top, right: 14, borderRadius: r.sm, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: 'rgba(255,255,255,.08)', borderWidth: 1, borderColor: T.lineHi, minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center' }}>
+    <Press accessibilityRole="button" accessibilityLabel="Skip" onPress={() => g.breakoutSkip()} autoFocus style={{ position: 'absolute', top: 14 + top, right: 14, borderRadius: r.sm, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: A.white(0.08), borderWidth: 1, borderColor: T.lineHi, minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center' }}>
       <Icon e="skip" size={16} color={T.ink} />
     </Press>
   );
@@ -115,5 +115,5 @@ function EdgeGlow() {
   const e = useGame((x) => (x.edgePush ? `${x.edgePush.dir}:${x.edgePush.since}` : ''));
   if (!e) return null;
   const dir = e.split(':')[0] as keyof typeof EDGE_SHADOW;
-  return <Animated.View key={e} pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, boxShadow: `${EDGE_SHADOW[dir]} rgba(255,200,71,0.55)` }, edgeRamp(EDGE_CLOSE_MS)]} />;
+  return <Animated.View key={e} pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, boxShadow: `${EDGE_SHADOW[dir]} ${A.amber(0.55)}` }, edgeRamp(EDGE_CLOSE_MS)]} />;
 }

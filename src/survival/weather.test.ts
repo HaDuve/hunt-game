@@ -1,5 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LID, lidGeometry, setWeather, weatherAt } from './render';
+import { START } from './sim';
+import { fakePlatform } from './fakeAudio';
 import { lidRain, lidRainPlaying, music, setAudioPlatform, unlock } from './audio';
 
 const sample = (t: number) => { const w = weatherAt(t); return { wet: w.wet, rain: w.rain }; };
@@ -17,6 +19,11 @@ describe('weather (cosmetic, from the game clock)', () => {
     }
     expect(rainy / 1000).toBeGreaterThanOrEqual(0.75);
     expect(rainy / 1000).toBeLessThanOrEqual(0.85);
+  });
+
+  it('day 0 opens dry: no shower and no wet ground from the 08:00 start until dusk', () => {
+    setWeather(null);
+    for (let m = START; m < 19 * 60; m += 5) expect(sample(m)).toEqual({ wet: 0, rain: 0 });
   });
 
   it('is at least 0.6 wet from 21:00 to 05:00 on every night', () => {
@@ -45,24 +52,6 @@ describe('dumpster slit (decision 104)', () => {
   });
 });
 
-// A fake Web Audio platform: counts looping sources that are started and not yet stopped.
-function fakePlatform() {
-  const live = new Set<object>();
-  const node = (extra: object = {}): any => {
-    const n: any = new Proxy({ ...extra }, { get: (t: any, k) => (k in t ? t[k] : k === 'connect' ? (x: any) => x : k === 'gain' || k === 'frequency' || k === 'Q' || k === 'detune' ? { value: 0, setValueAtTime() {}, setTargetAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, cancelScheduledValues() {} } : () => {}), set: (t: any, k, v) => { t[k] = v; return true; } });
-    return n;
-  };
-  const ctx: any = {
-    state: 'running', currentTime: 0, sampleRate: 8000, destination: node(), resume: async () => {}, suspend: async () => {},
-    createBuffer: (_c: number, n: number) => ({ length: n, copyToChannel() {} }),
-    createBufferSource: () => { const o: any = {}; const n = node({ start() { live.add(o); }, stop() { live.delete(o); }, loop: false, buffer: null }); Object.assign(o, { n }); return n; },
-  };
-  for (const k of ['createGain', 'createBiquadFilter', 'createConvolver', 'createDynamicsCompressor', 'createOscillator', 'createStereoPanner']) ctx[k] = () => node();
-  // Track sources by the proxy itself.
-  ctx.createBufferSource = () => { const n: any = node({ start() { live.add(n); }, stop() { live.delete(n); } }); return n; };
-  return { live, platform: { makeContext: () => ctx as AudioContext, load: () => null, save: () => {}, vibrate: () => {}, onHidden: () => {} } };
-}
-
 describe('lid rain loop', () => {
   it('plays only while rain is above 0', () => {
     const { live, platform } = fakePlatform();
@@ -82,5 +71,21 @@ describe('lid rain loop', () => {
     lidRain(0);
     expect(lidRainPlaying()).toBe(false);
     expect(live.size).toBe(base);
+  });
+  it('only reschedules the gain when the level moves by more than 0.01', async () => {
+    vi.resetModules(); // a fresh audio context for this test
+    const audio = await import('./audio');
+    const { lidRain, setAudioPlatform, unlock } = audio;
+    const { stats, platform } = fakePlatform();
+    setAudioPlatform(platform);
+    unlock();
+    lidRain(0);
+    lidRain(0.6);
+    const n = stats.gainSets;
+    for (let i = 0; i < 120; i++) lidRain(0.6 + (i % 2) * 0.001); // every frame, same rain
+    expect(stats.gainSets).toBe(n);
+    lidRain(0.9);
+    expect(stats.gainSets).toBe(n + 1);
+    lidRain(0);
   });
 });

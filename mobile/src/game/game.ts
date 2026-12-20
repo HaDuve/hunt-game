@@ -856,7 +856,7 @@ export class Game {
     sfx.unlock();
     this.introSeen = true;
     this.store.set(INTRO_KEY, '1');
-    sfx.stopDrone();
+    sfx.stopDrone(); sfx.lidRain(0);
     this.screen = 'intro';
     this.emit();
   }
@@ -890,7 +890,7 @@ export class Game {
     const m = this.meta;
     this.setup = { ...this.setup, perks: m.loadout.filter((p) => m.perks.includes(p)).slice(0, m.slots), crew: m.ng ? rivalCrew(m) : undefined };
     this.loadRun(this.runSeed, this.setup);
-    sfx.stopDrone();
+    sfx.stopDrone(); sfx.lidRain(0);
     const s = this.s;
     const here = s.hunters.filter((h) => h.district === s.d);
     const nem = s.hunters.find((h) => h.nemesis);
@@ -1106,7 +1106,7 @@ export class Game {
     const beaten = this.spoils?.settled.nemesis?.kind === 'beaten' ? this.spoils.settled.nemesis.rec : null;
     this.finale = { crew: [...m.crew], nemesis: m.nemesis ?? beaten, runs: m.runs, wins: m.wins, districts: m.unlocked.length, contacts: m.contacts.length, ng: m.ng + 1 };
     this.screen = 'finale';
-    sfx.stopDrone(); sfx.triumph(); sfx.buzz([30, 60, 30, 60, 120]);
+    sfx.stopDrone(); sfx.lidRain(0); sfx.triumph(); sfx.buzz([30, 60, 30, 60, 120]);
     this.emit();
   }
   startNewGamePlus() {
@@ -1336,7 +1336,7 @@ export class Game {
     const day = dayOf(s.t), chasing = huntersHere(s).some((h) => h.mode === 'chase') && !s.result;
     const p: Prev = { d: s.travel ? -1 : s.d, day, clues: s.runner.clues, wanted: s.wanted, ping: s.ping.last?.t ?? 0, log: s.log.length, chase: chasing, tick: this.prev?.tick ?? 0, heart: this.prev?.heart ?? 0 };
     this.movementSound(now);
-    sfx.lidRain(s.runner.hiding && !s.travel && !s.result ? weatherAt(s.t).rain : 0);
+    sfx.lidRain(s.runner.hiding && !s.travel && !s.result && !this.paused() ? weatherAt(s.t).rain : 0);
     if (!this.cine && !s.result) sfx.music(this.musicFor(), s.wanted);
     if (!this.prev) { this.prev = p; return; }
     const o = this.prev;
@@ -1376,7 +1376,7 @@ export class Game {
   /** How a run ends (decision 88). */
   private ending(now: number) {
     const s = this.s, res = s.result!;
-    sfx.music('off');
+    sfx.music('off'); sfx.lidRain(0);
     this.flags.chased = false; this.flags.starving = false;
     this.flags.ending = true; this.flags.endKind = res.kind;
     if (res.kind === 'caught') {

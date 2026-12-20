@@ -12,7 +12,7 @@ import { JOKER_SHORT } from '../game/game';
 import { GPS } from '../../../src/survival/render';
 import { useGame, useGameObj } from './useGame';
 import { FocusLevel, Press } from './focus';
-import { C, font, fonts, grad, panel, r, RAW, sans, T, type } from './theme';
+import { A, C, font, grad, panel, r, RAW, sans, T, type } from './theme';
 import { Icon, IconG, IconText, splitLead } from './Icon';
 import { Badge, Btn, CloseBtn, IconBtn, Kicker, MicroGrid, Paused, Section, SheetHead } from './kit';
 import { fadeIn, slideIn } from './anim';
@@ -27,7 +27,7 @@ export function Toasts({ top, bottom }: { top: number; bottom: number }) {
     <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, alignItems: 'center', gap: 6, ...(t.slot === 'top' ? { top: top + 6 } : { bottom: bottom + 6 }) }}>
       {list.map((x) => (
         <Animated.View key={x.id} style={[slideIn, { maxWidth: '92%', width: 360, alignItems: 'center' }]}>
-          <View style={{ backgroundColor: T.base, borderWidth: 1, borderColor: T.line, borderLeftWidth: 2, borderLeftColor: T.cyan, paddingVertical: 7, paddingLeft: 11, paddingRight: 13, borderRadius: r.sm, boxShadow: '0 6px 24px rgba(0,0,0,.45)', opacity: x.out ? 0 : 1, transform: [{ translateY: x.out ? -6 : 0 }], transitionProperty: ['opacity', 'transform'], transitionDuration: 400 } as never}>
+          <View style={{ backgroundColor: T.base, borderWidth: 1, borderColor: T.line, borderLeftWidth: 2, borderLeftColor: T.cyan, paddingVertical: 7, paddingLeft: 11, paddingRight: 13, borderRadius: r.sm, boxShadow: `0 6px 24px ${A.black(0.45)}`, opacity: x.out ? 0 : 1, transform: [{ translateY: x.out ? -6 : 0 }], transitionProperty: ['opacity', 'transform'], transitionDuration: 400 } as never}>
             <IconText style={font(12.5, '500', { color: T.ink })} color={T.cyan} size={15}>{x.text}</IconText>
           </View>
         </Animated.View>
@@ -39,7 +39,7 @@ export function Toasts({ top, bottom }: { top: number; bottom: number }) {
 /** A dimmed backdrop with a bottom sheet; tapping outside closes it. */
 function SheetBackdrop({ onClose, children, maxWidth }: { onClose: () => void; children: React.ReactNode; maxWidth: number }) {
   return (
-    <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(3,5,8,.72)', justifyContent: 'flex-end', alignItems: 'center', padding: 10 }, fadeIn(200)]}>
+    <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: A.void(0.72), justifyContent: 'flex-end', alignItems: 'center', padding: 10 }, fadeIn(200)]}>
       <Press noFocus accessibilityLabel="Close" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} onPress={onClose} />
       <FocusLevel.Provider value={2}><View style={{ width: '100%', maxWidth }}>{children}</View></FocusLevel.Provider>
     </Animated.View>
@@ -64,12 +64,12 @@ export function Jokers({ maxWidth }: { maxWidth: number }) {
     return (
       <Press key={`${kind}${i}`} accessibilityRole="button" accessibilityLabel={inf.name} accessibilityState={{ selected: on }} onPress={() => g.selectJoker(kind, i)} autoFocus={on} onFocusPad={() => g.selectJoker(kind, i)} padPress={() => { if (!wait) { g.selectJoker(kind, i); g.confirmJoker(); } }}
         style={(st) => [{ flex: 1, alignItems: 'center', gap: 5, paddingTop: 12, paddingBottom: 10, paddingHorizontal: 6, borderRadius: r.sm, minHeight: 116, borderWidth: 1, transitionProperty: 'transform', transitionDuration: 150 } as never,
-          on ? { backgroundColor: `${T.amber}14`, borderColor: T.amber, transform: [{ translateY: -4 }], boxShadow: `0 10px 24px rgba(0,0,0,.45), 0 0 0 1px ${T.amber}33` }
-            : { backgroundColor: (st as { hovered?: boolean }).hovered ? 'rgba(255,255,255,0.09)' : T.wellHi, borderColor: (st as { hovered?: boolean }).hovered ? T.lineHi : T.line, boxShadow: 'inset 0 1px 0 rgba(255,255,255,.06), 0 6px 14px rgba(0,0,0,.35)', transform: [{ translateY: st.pressed ? 1 : 0 }] }]}>
+          on ? { backgroundColor: `${T.amber}14`, borderColor: T.amber, transform: [{ translateY: -4 }], boxShadow: `0 10px 24px ${A.black(0.45)}, 0 0 0 1px ${T.amber}33` }
+            : { backgroundColor: (st as { hovered?: boolean }).hovered ? A.white(0.09) : T.wellHi, borderColor: (st as { hovered?: boolean }).hovered ? T.lineHi : T.line, boxShadow: `inset 0 1px 0 ${A.white(0.06)}, 0 6px 14px ${A.black(0.35)}`, transform: [{ translateY: st.pressed ? 1 : 0 }] }]}>
         <View style={{ width: 44, height: 44, borderRadius: r.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? `${T.amber}26` : `${T.amber}12`, borderWidth: 1, borderColor: `${T.amber}${on ? '99' : '44'}` }}><Icon e={inf.icon} size={22} color={T.amber} /></View>
         <Text style={font(11.5, '800', { textAlign: 'center', lineHeight: 13.5 })}>{inf.name}</Text>
         <Text style={font(10, '500', { textAlign: 'center', color: T.muted, lineHeight: 12.5 })}>{JOKER_SHORT[k]}</Text>
-        {wait ? <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: r.sm, backgroundColor: 'rgba(5,7,10,.82)', alignItems: 'center', justifyContent: 'center', gap: 4 }}><Icon e="battery" size={18} color={T.amber} /><Text style={type.num(12, '800')}>{fmtWait(wait)}</Text></View> : null}
+        {wait ? <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: r.sm, backgroundColor: A.void(0.82), alignItems: 'center', justifyContent: 'center', gap: 4 }}><Icon e="battery" size={18} color={T.amber} /><Text style={type.num(12, '800')}>{fmtWait(wait)}</Text></View> : null}
       </Press>
     );
   };
@@ -85,7 +85,7 @@ export function Jokers({ maxWidth }: { maxWidth: number }) {
     return out.map((r, i) => <View key={i} style={{ flexDirection: 'row', gap: 8 }}>{r}{r.length < 3 ? Array.from({ length: 3 - r.length }, (_, k) => <View key={`f${k}`} style={{ flex: 1 }} />) : null}</View>);
   };
   return (
-    <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, justifyContent: 'flex-end', alignItems: 'center', padding: 10 }, grad('radial-gradient(120% 70% at 50% 100%, rgba(255,200,71,.10), rgba(3,5,8,.82) 70%)'), fadeIn(200)]}>
+    <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, justifyContent: 'flex-end', alignItems: 'center', padding: 10 }, grad(`radial-gradient(120% 70% at 50% 100%, ${A.amber(0.10)}, ${A.void(0.82)} 70%)`), fadeIn(200)]}>
       <Press noFocus accessibilityLabel="Close jokers" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} onPress={() => g.closeJokers()} />
       <FocusLevel.Provider value={2}>
       <View style={[panel, { width: '100%', maxWidth, padding: 14, gap: 10, overflow: 'hidden' }]}>

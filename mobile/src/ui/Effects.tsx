@@ -3,7 +3,7 @@
 import { Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useGame } from './useGame';
-import { font, fonts, grad, r, RAW, T, type } from './theme';
+import { A, font, grad, r, RAW, T, monoFace, type } from './theme';
 import { Icon } from './Icon';
 import { beat as beatAnim, beatStay, flash, fxPulse, fxRing, loc, pulseAlt, spotted } from './anim';
 import Portrait from './Portrait';
@@ -19,9 +19,9 @@ export function Effects({ h }: { h: number }) {
   const bars = e.deploying ? 0.11 : e.endKind === 'caught' ? 0.09 : e.cinebars ? 0.08 : 0;
   return (
     <View pointerEvents="none" style={fill}>
-      {e.starving && !e.ending ? <Animated.View style={[fill, grad('radial-gradient(110% 80% at 50% 50%, transparent 50%, rgba(10,0,0,.6))'), pulseAlt(1700)]} /> : null}
+      {e.starving && !e.ending ? <Animated.View style={[fill, grad(`radial-gradient(110% 80% at 50% 50%, transparent 50%, ${A.starve(0.6)})`), pulseAlt(1700)]} /> : null}
       {/* A gradient, not a 90 px inset shadow: the shadow re-rendered full screen every pulse frame on iOS (playtest: fps drop in a chase). */}
-      {e.chased ? <Animated.View style={[fill, grad('radial-gradient(130% 95% at 50% 50%, transparent 55%, rgba(255,30,40,.42))'), pulseAlt(430)]} /> : null}
+      {e.chased ? <Animated.View style={[fill, grad(`radial-gradient(130% 95% at 50% 50%, transparent 55%, ${A.danger(0.42)})`), pulseAlt(430)]} /> : null}
       {e.fx ? <Fx key={e.fx.id} kind={e.fx.kind} /> : null}
       <View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: h * bars, backgroundColor: RAW.black, transitionProperty: 'height', transitionDuration: e.deploying ? 250 : 600 } as never} />
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: h * bars, backgroundColor: RAW.black, transitionProperty: 'height', transitionDuration: e.deploying ? 250 : 600 } as never} />
@@ -45,12 +45,12 @@ export function Effects({ h }: { h: number }) {
 }
 
 function Fx({ kind }: { kind: string }) {
-  if (kind === 'ping') return <Animated.View style={[fill, { alignItems: 'center', justifyContent: 'center', opacity: 0 }, fxRing]}><View style={{ width: '62%', aspectRatio: 1, borderRadius: 9999, borderWidth: 10, borderColor: 'rgba(255,60,60,.5)' }} /></Animated.View>;
+  if (kind === 'ping') return <Animated.View style={[fill, { alignItems: 'center', justifyContent: 'center', opacity: 0 }, fxRing]}><View style={{ width: '62%', aspectRatio: 1, borderRadius: 9999, borderWidth: 10, borderColor: A.danger(0.5) }} /></Animated.View>;
   const bg = {
-    spot: 'radial-gradient(120% 90% at 50% 50%, transparent 45%, rgba(255,30,40,.55))',
-    gold: 'radial-gradient(80% 60% at 50% 45%, rgba(255,214,70,.45), transparent 70%)',
-    data: 'radial-gradient(80% 60% at 50% 45%, rgba(46,230,255,.42), transparent 70%)',
-    joker: 'radial-gradient(100% 80% at 50% 50%, transparent 40%, rgba(167,123,255,.5))',
+    spot: `radial-gradient(120% 90% at 50% 50%, transparent 45%, ${A.danger(0.55)})`,
+    gold: `radial-gradient(80% 60% at 50% 45%, ${A.amber(0.45)}, transparent 70%)`,
+    data: `radial-gradient(80% 60% at 50% 45%, ${A.cyan(0.42)}, transparent 70%)`,
+    joker: `radial-gradient(100% 80% at 50% 50%, transparent 40%, ${A.joker(0.5)})`,
   }[kind];
   const ms = { spot: 900, gold: 1100, data: 1100, joker: 800, white: 1000 }[kind] ?? 900;
   return <Animated.View style={[fill, { opacity: 0 }, kind === 'white' ? { backgroundColor: RAW.white } : grad(bg ?? 'none'), fxPulse(ms)]} />;
@@ -62,7 +62,7 @@ function Pips({ n, of, color }: { n: number; of: number; color: string }) {
   return (
     <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
       {Array.from({ length: of }, (_, i) => (
-        <View key={i} style={[{ width: 22, height: 6, borderRadius: 3, borderWidth: 1, borderColor: i < n ? color : 'rgba(255,255,255,.6)', backgroundColor: i < n ? color : 'rgba(5,7,10,.65)' }, i === n - 1 ? { boxShadow: `0 0 12px ${color}` } : null]} />
+        <View key={i} style={[{ width: 22, height: 6, borderRadius: 3, borderWidth: 1, borderColor: i < n ? color : A.white(0.6), backgroundColor: i < n ? color : A.void(0.65) }, i === n - 1 ? { boxShadow: `0 0 12px ${color}` } : null]} />
       ))}
     </View>
   );
@@ -72,7 +72,7 @@ function BeatCard({ b, h }: { b: Beat; h: number }) {
   const color = T[MEANING_TOKEN[b.meaning]];
   const stay = b.kind === 'win' || b.kind === 'collapse' || b.kind === 'caughtby';
   const title = <Slam text={b.title} meaning={b.meaning} size={st.size} spacing={st.spacing} />;
-  const kicker = <Text style={font(11, '800', { color: T.ink2, fontFamily: fonts.mono, letterSpacing: 2.75, textTransform: 'uppercase', textShadowColor: RAW.black, textShadowRadius: 8 })}>{b.kicker}</Text>;
+  const kicker = <Text style={font(11, '800', { color: T.ink2, ...monoFace('800'), letterSpacing: 2.75, textTransform: 'uppercase', textShadowColor: RAW.black, textShadowRadius: 8 })}>{b.kicker}</Text>;
   if (b.kind === 'caughtby') {
     return (
       <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: h * 0.2, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 14, opacity: 0 }, beatStay]}>

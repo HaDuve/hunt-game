@@ -16,7 +16,7 @@ describe('no hex literals outside the theme module', () => {
     const bad: string[] = [];
     for (const f of files) {
       if (f.endsWith('/theme.ts')) continue;
-      stripComments(readFileSync(f, 'utf8')).split('\n').forEach((l, i) => { if (/#[0-9a-fA-F]{3,8}\b/.test(l)) bad.push(`${f}:${i + 1}`); });
+      stripComments(readFileSync(f, 'utf8')).split('\n').forEach((l, i) => { if (/#[0-9a-fA-F]{3,8}\b|rgba?\(\s*\d|0x[0-9a-fA-F]{6}/.test(l)) bad.push(`${f}:${i + 1}`); });
     }
     expect(bad).toEqual([]);
   });
@@ -40,6 +40,59 @@ describe('theme tokens', () => {
     expect(T.cyan).toBe(NEON.cyan);
     expect(T.mint).toBe(NEON.mint);
     expect(T.danger).toBe(NEON.danger);
+  });
+});
+
+/** Near-red: a red hue (within 25 degrees of the danger red's) with real colour, light or dark. */
+const hsv = (hex: string) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  const h = d === 0 ? 0 : mx === r ? (((g - b) / d) % 6) * 60 : mx === g ? ((b - r) / d + 2) * 60 : ((r - g) / d + 4) * 60;
+  return { h: (h + 360) % 360, s: mx === 0 ? 0 : d / mx, v: mx };
+};
+const nearRed = (hex: string, ref: string) => {
+  const a = hsv(hex), b = hsv(ref), dh = Math.min(Math.abs(a.h - b.h), 360 - Math.abs(a.h - b.h));
+  return dh <= 25 && a.s > 0.2 && a.v > 0.12;
+};
+describe('one danger red', () => {
+  it('no RAW or theme colour is a near-red unless it is danger or derived from it', async () => {
+    const { T, RAW } = await import('../src/ui/theme');
+    const allowed = new Set<string>(['danger', 'dangerDeep', 'coral', 'coralDeep', 'dangerSoft', 'dangerPale', 'dangerWell']);
+    const bad: string[] = [];
+    for (const [group, o] of [['T', T], ['RAW', RAW]] as const)
+      for (const [k, v] of Object.entries(o as Record<string, string>)) if (/^#[0-9a-f]{6}/i.test(v) && nearRed(v, T.danger) && !(group === 'T' && allowed.has(k))) bad.push(`${group}.${k} ${v}`);
+    expect(bad).toEqual([]);
+  });
+  it('the derived reds share the danger hue', async () => {
+    const { T } = await import('../src/ui/theme');
+    for (const k of ['dangerSoft', 'dangerPale', 'dangerWell'] as const) expect(nearRed(T[k], T.danger)).toBe(true);
+  });
+  it('tints come from tokens: A.danger is the danger red with an alpha', async () => {
+    const { A, T, tint } = await import('../src/ui/theme');
+    expect(A.danger(0.4)).toBe(tint(T.danger, 0.4));
+    expect(A.danger(0.4)).toBe('rgba(255,59,92,0.4)');
+  });
+});
+
+describe('type uses the family for weight', () => {
+  it('system fonts keep the CSS weight; loaded custom families ask for normal and pick the weight by family', async () => {
+    const theme = await import('../src/ui/theme');
+    const { loadFonts, fonts, FONT_NAMES, SYSTEM_FONTS } = await import('../src/ui/fonts');
+    Object.assign(fonts, SYSTEM_FONTS);
+    expect(theme.type.display().fontWeight).toBe('900');
+    expect(theme.type.tele().fontWeight).toBe('700');
+    await loadFonts(() => Promise.resolve(), 50);
+    expect(theme.type.display()).toMatchObject({ fontWeight: 'normal' });
+    expect(theme.type.display().fontFamily).toContain(FONT_NAMES.displayBold);
+    expect(theme.type.title()).toMatchObject({ fontWeight: 'normal' });
+    expect(theme.type.title().fontFamily).toContain(FONT_NAMES.displaySemi);
+    expect(theme.type.tele()).toMatchObject({ fontWeight: 'normal' });
+    expect(theme.type.tele().fontFamily).toContain(FONT_NAMES.monoMedium);
+    expect(theme.monoFace('800')).toMatchObject({ fontWeight: 'normal' });
+    expect(theme.displayFace()).toMatchObject({ fontWeight: 'normal' });
+    // Body text and numbers stay on the system font at their CSS weight.
+    expect(theme.type.body().fontFamily).toBeUndefined();
+    expect(theme.type.num().fontWeight).toBe('800');
+    Object.assign(fonts, SYSTEM_FONTS);
   });
 });
 

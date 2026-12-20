@@ -67,7 +67,9 @@ export type Scene3D = {
 /** `fresh: false`: the sheet was not redrawn this frame (same people, poses kept), so it needn't be uploaded again. */
 export type Figs = { canvas: Surface2D; cols: number; rows: number; at: { x: number; y: number }[]; fresh?: boolean;
   /** Per figure (same order as `at`): the detailed 3D head parts (figure.ts headParts) and which way it faces. */
-  heads?: { parts: HeadPart[]; face: 1 | -1 }[] };
+  heads?: { parts: HeadPart[]; face: 1 | -1;
+    /** Pose from figure.ts headPlacement: offset from the resting head spot (model units, right/up), size factor, clockwise tilt (rad), alpha; `show` false: the sprite keeps its own head. */
+    dx?: number; dy?: number; scale?: number; tilt?: number; alpha?: number; show?: boolean }[] };
 export type Frame3D = {
   w: number; h: number; tw: number; camX: number; camY: number; cy: number; nightK: number; blackout: boolean;
   now: number; dt: number; walls: Map<number, number>; kind: number; fog: Uint8Array | null; fogKey: string; figs: Figs;
@@ -257,6 +259,7 @@ export class Renderer3D {
   private figShadow: THREE.Mesh;
   /** Detailed heads (#53): every part of every head shares one unit sphere and one unit box, drawn as two instanced meshes. */
   private headSph: THREE.InstancedMesh; private headBox: THREE.InstancedMesh;
+  private hM = new THREE.Matrix4(); private hC = new THREE.Color(); private hAxis = new THREE.Vector3(KY * 0.70711, Math.sqrt(1 - KY * KY), KY * 0.70711); private hS = new THREE.Vector3();
   private shU = { uShDir: { value: new THREE.Vector3(1, 0, 0.5) }, uShK: { value: 0 }, uContact: { value: 0.4 } };
   private size = { w: 0, h: 0, dpr: 0 };
   private texCache = new Map<string, THREE.Texture>();
@@ -390,10 +393,26 @@ export class Renderer3D {
     }));
     this.figShadow.frustumCulled = false; this.figShadow.renderOrder = 2;
     this.scene.add(this.figShadow);
-    const headMat = new THREE.MeshBasicMaterial({ toneMapped: false });
+    // Heads take the same light as the figure sprites (key, fill, bounce, city and neon light, building shadow); only glow parts (the nemesis earpiece, colour > 1) skip it.
+    const headMat = new THREE.ShaderMaterial({
+      uniforms: { ...this.U },
+      vertexShader: `uniform vec3 uSky; uniform vec3 uGnd; uniform vec3 uSun; uniform sampler2D uMask; varying vec3 vCol; ${CITY}
+        void main() {
+          vec3 org = vec3(instanceMatrix[3].x - ${(KY * 0.22).toFixed(5)}, 0.0, instanceMatrix[3].z - ${(KY * 0.22).toFixed(5)});
+          float sh = texture2D(uMask, org.xz / uGrid).r;
+          vec3 city = cityLight(org + vec3(0.0, 0.3, 0.0), normalize(vec3(0.5, 0.7, 0.5)));
+          vec3 light = mix(uGnd, uSky, 0.75) + uSun * (0.25 + 0.4 * sh) + city + vec3(0.22, 0.2, 0.26) * uNight;
+          float glow = step(1.05, max(instanceColor.r, max(instanceColor.g, instanceColor.b)));
+          vCol = mix(instanceColor * light, instanceColor, glow);
+          gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: `varying vec3 vCol; void main() { gl_FragColor = vec4(vCol, 1.0);
+          #include <colorspace_fragment>
+        }`,
+    });
     this.headSph = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), headMat, MAXP * MAX_HEAD_PARTS);
     this.headBox = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), headMat, MAXP * MAX_HEAD_PARTS);
-    for (const h of [this.headSph, this.headBox]) { h.frustumCulled = false; h.renderOrder = 4; h.count = 0; h.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.scene.add(h); }
+    for (const h of [this.headSph, this.headBox]) { h.setColorAt(0, this.hC.set(0)); h.frustumCulled = false; h.renderOrder = 4; h.count = 0; h.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.scene.add(h); }
   }
 
   /**
@@ -961,19 +980,23 @@ export class Renderer3D {
     this.heads(f, n);
   }
 
-  /** Detailed heads over the sprites: the head sits where the sprite's head is (sprite offset 0.22, feet 0.2 up, head 21.5 model units above them). */
+  /** Detailed heads over the sprites: the head sits where the sprite's head is (sprite nudge 0.22 across and 0.11 up, feet on the quad's y = 0, head 21.5 model units above them),
+   *  moved, scaled and tilted with the body (figure.ts headPlacement). */
   private heads(f: Figs, n: number) {
-    const R = 3.3 * 0.0135 / KY, UP = 0.2 + 21.5 * 0.0135 / KY, M = new THREE.Matrix4(), C = new THREE.Color();
+    const U = 0.0135 / KY, R = 3.3 * U, UP = 0.11 + 21.5 * U, M = this.hM, C = this.hC;
     let ns = 0, nb = 0;
     for (let i = 0; i < n && f.heads; i++) {
-      const h = f.heads[i]; if (!h) continue;
+      const h = f.heads[i]; if (!h || h.show === false) continue;
+      const sc = h.scale ?? 1, tilt = h.tilt ?? 0, ct = Math.cos(tilt), st = Math.sin(tilt);
       for (const p of h.parts) {
         const sph = p.shape === 'sphere', k = sph ? ns++ : nb++, m = sph ? this.headSph : this.headBox;
-        const fx = p.at[0] * h.face * R, fz = p.at[2] * R;
-        M.makeScale(p.size[0] * R, p.size[1] * R, p.size[2] * R);
+        // Part offset in screen metrics (a world unit is 1 across, KY up), turned by the tilt (screen clockwise), then the head's own offset.
+        const ox = p.at[0] * h.face * R * sc, oy = p.at[1] * R * sc * KY;
+        const fx = ox * ct + oy * st + (h.dx ?? 0) * 0.0135, up = (-ox * st + oy * ct) / KY + (h.dy ?? 0) * U, fz = p.at[2] * R * sc;
         // Forward (+x) is screen-right, depth (+z) toward the camera.
-        M.setPosition(f.at[i].x + KY * 0.22 + 0.70711 * (fx + fz), UP + p.at[1] * R, f.at[i].y + KY * 0.22 + 0.70711 * (fz - fx));
-        m.setMatrixAt(k, M); m.setColorAt(k, C.set(p.color).multiplyScalar(p.glow ? 2.6 : 0.9));
+        M.makeRotationAxis(this.hAxis, -tilt).scale(this.hS.set(p.size[0] * R * sc, p.size[1] * R * sc, p.size[2] * R * sc));
+        M.setPosition(f.at[i].x + KY * 0.22 + 0.70711 * (fx + fz), UP + up, f.at[i].y + KY * 0.22 + 0.70711 * (fz - fx));
+        m.setMatrixAt(k, M); m.setColorAt(k, C.set(p.color).multiplyScalar(p.glow ? 2.6 : 1));
       }
     }
     this.headSph.count = ns; this.headBox.count = nb;

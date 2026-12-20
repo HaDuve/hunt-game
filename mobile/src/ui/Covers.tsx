@@ -10,7 +10,7 @@ import type { Debrief } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
 import { useGame, useGameObj } from './useGame';
 import { Press } from './focus';
-import { C, font, grad, r, RAW, sans, T, TOUCH, type } from './theme';
+import { A, C, font, grad, r, RAW, sans, T, TOUCH, type } from './theme';
 import { Icon, IconG, IconText } from './Icon';
 import { Badge, Brackets, Btn, IconBtn, MicroGrid, Pips, Section } from './kit';
 import { Slam } from './Slam';
@@ -29,12 +29,12 @@ export function Title({ insets }: { insets: { top: number; bottom: number } }) {
   const g = useGameObj();
   const t = useGame((x) => ({ runs: x.meta.runs, wins: x.meta.wins, leaks: x.meta.crew.length, ng: x.meta.ng, slot: x.slot, unl: x.meta.unlocked.length, nem: x.meta.nemesis?.name ?? null, intro: x.introSeen, tips: x.tipsSeen.size, mus: sfx.musicOn, snd: sfx.soundOn }));
   return (
-    <Press noFocus accessible={false} style={[fill, grad('radial-gradient(120% 75% at 50% 42%, rgba(5,7,10,.05), rgba(5,7,10,.94) 78%), linear-gradient(180deg, rgba(5,7,10,.6), rgba(5,7,10,.1) 40%, rgba(5,7,10,.85))')]} onPress={() => { if (g.screen === 'title') g.enter(); }}>
+    <Press noFocus accessible={false} style={[fill, grad(`radial-gradient(120% 75% at 50% 42%, ${A.void(0.05)}, ${A.void(0.94)} 78%), linear-gradient(180deg, ${A.void(0.6)}, ${A.void(0.1)} 40%, ${A.void(0.85)})`)]} onPress={() => { if (g.screen === 'title') g.enter(); }}>
       <Scanlines />
-      <Animated.View pointerEvents="none" style={[fill, grad('linear-gradient(180deg, transparent 62%, rgba(255,200,71,.06))'), flicker]} />
+      <Animated.View pointerEvents="none" style={[fill, grad(`linear-gradient(180deg, transparent 62%, ${A.amber(0.06)})`), flicker]} />
       <View style={{ flex: 1, width: '100%', maxWidth: 400, alignSelf: 'center', justifyContent: 'flex-end', gap: 10, paddingHorizontal: 22, paddingBottom: 30 + insets.bottom }}>
-        <GlitchLogo text="SURVIVE" size={64} color={T.ink} glow="rgba(0,0,0,.6)" spacing={-2.5} delay={0} />
-        <GlitchLogo text="THE CITY" size={40} color={T.amber} glow="rgba(255,200,71,.28)" spacing={2} delay={150} />
+        <GlitchLogo text="SURVIVE" size={64} color={T.ink} glow={A.black(0.6)} spacing={-2.5} delay={0} />
+        <GlitchLogo text="THE CITY" size={40} color={T.amber} glow={A.amber(0.28)} spacing={2} delay={150} />
         {t.runs || t.ng ? (
           <Animated.View style={[{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 }, tin(500)]}>
             {/* New Game+ cycle, then the leak (decision 151): copies of the evidence out, of the three that break the story */}
@@ -45,9 +45,9 @@ export function Title({ insets }: { insets: { top: number; bottom: number } }) {
           </Animated.View>
         ) : null}
         {/* The one thing to do: the same solid amber plate as every other screen's ▶ (layout pass). */}
-        <Animated.View style={[{ marginTop: t.runs ? 8 : 18, boxShadow: `0 14px 40px rgba(255,200,71,.18)` }, tin(700)]}>
+        <Animated.View style={[{ marginTop: t.runs ? 8 : 18, boxShadow: `0 14px 40px ${A.amber(0.18)}` }, tin(700)]}>
           <Btn tier="primary" size="lg" autoFocus icon="play" accessibilityLabel={`Start run ${t.runs + 1}`} onPress={() => { if (g.screen === 'title') g.enter(); }} style={{ minHeight: 60 }} />
-          <View pointerEvents="none" style={[fill, { overflow: 'hidden' }]}><Animated.View style={[fill, grad('linear-gradient(100deg, transparent 30%, rgba(255,255,255,.28) 50%, transparent 70%)'), sweep]} /></View>
+          <View pointerEvents="none" style={[fill, { overflow: 'hidden' }]}><Animated.View style={[fill, grad(`linear-gradient(100deg, transparent 30%, ${A.white(0.28)} 50%, transparent 70%)`), sweep]} /></View>
         </Animated.View>
         <Animated.View style={[{ flexDirection: 'row', gap: 4, justifyContent: 'center', flexWrap: 'wrap', marginTop: 2 }, tin(850)]}>
           <TBtn icon="slots" label={`Save slots, slot ${t.slot + 1} in use`} onPress={() => g.openSlots()} />
@@ -64,7 +64,7 @@ const B = ({ children }: { children: React.ReactNode }) => <Text style={{ color:
 const Stat = ({ children, nem, icon, label }: { children: React.ReactNode; nem?: boolean; icon: string; label: string }) => (
   <View accessible accessibilityLabel={label}>
     <Badge tone={nem ? 'coral' : 'neutral'} icon={icon}>
-      {typeof children === 'object' && !nem ? children : <Text style={font(11.5, '600', { color: nem ? RAW.xffc2c9 : T.ink2 })}>{children}</Text>}
+      {typeof children === 'object' && !nem ? children : <Text style={font(11.5, '600', { color: nem ? T.dangerPale : T.ink2 })}>{children}</Text>}
     </Badge>
   </View>
 );
@@ -77,7 +77,7 @@ const TBtn = ({ onPress, icon, label }: { onPress: () => void; icon: string; lab
 );
 function Scanlines() {
   return (
-    <View pointerEvents="none" style={[fill, { opacity: 0.12 }, grad('repeating-linear-gradient(0deg, rgba(0,0,0,1) 0px, rgba(0,0,0,1) 1px, transparent 1px, transparent 3px)')]} />
+    <View pointerEvents="none" style={[fill, { opacity: 0.12 }, grad(`repeating-linear-gradient(0deg, ${A.black(1)} 0px, ${A.black(1)} 1px, transparent 1px, transparent 3px)`)]} />
   );
 }
 /** The logo with an RGB split that glitches every few seconds (decision 87). */
@@ -117,7 +117,7 @@ type NemRec = { name: string; app: Appearance; rank: number; traits: Trait[]; ca
 const QUOTE: Record<Trait, string> = { eagle: 'I never forget a face.', nightowl: 'Sleep tight. I won\'t.', bloodhound: 'Every ping is a breadcrumb.', sprinter: 'Run. It\'s more fun for me.' };
 export function NemesisCard({ n, old, headline, promoted, fresh, big, beaten, anim }: { n: NemRec; old?: string; headline?: string; promoted?: boolean; fresh?: Trait; big?: boolean; beaten?: boolean; anim?: object }) {
   return (
-    <Animated.View accessible accessibilityLabel={`Nemesis ${n.name}, ${RANKS[n.rank]}${beaten ? ', off the case' : ''}`} style={[{ flexDirection: 'row', gap: 12, padding: 12, borderRadius: r.md, borderWidth: 1, borderColor: beaten ? `${T.mint}66` : `${T.coral}55`, borderLeftWidth: 3, borderLeftColor: beaten ? T.mint : T.coral, overflow: 'hidden', boxShadow: '0 10px 30px rgba(0,0,0,.45)' }, grad('linear-gradient(135deg, rgba(255,84,104,.14), rgba(14,18,24,.96) 55%)'), beaten ? { filter: 'grayscale(0.85)' } : null, anim]}>
+    <Animated.View accessible accessibilityLabel={`Nemesis ${n.name}, ${RANKS[n.rank]}${beaten ? ', off the case' : ''}`} style={[{ flexDirection: 'row', gap: 12, padding: 12, borderRadius: r.md, borderWidth: 1, borderColor: beaten ? `${T.mint}66` : `${T.coral}55`, borderLeftWidth: 3, borderLeftColor: beaten ? T.mint : T.coral, overflow: 'hidden', boxShadow: `0 10px 30px ${A.black(0.45)}` }, grad(`linear-gradient(135deg, ${A.danger(0.14)}, ${A.sheet(0.96)} 55%)`), beaten ? { filter: 'grayscale(0.85)' } : null, anim]}>
       <View pointerEvents="none" style={{ position: 'absolute', right: -14, bottom: -18, opacity: 0.07 }}><Icon e="skull" size={110} color={T.coral} weight={1.2} /></View>
       <Portrait look="hunter" app={n.app} nemesis w={big ? 96 : 76} h={big ? 118 : 92} radius={14} ring={`0 0 0 1.5px ${T.coral}88`} />
       <View style={{ flex: 1, gap: 6, minWidth: 0, justifyContent: 'center' }}>
@@ -250,7 +250,7 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
         <View style={{ flexDirection: 'row', gap: 12 }} accessibilityRole="radiogroup">
           {HOODS.map((h, i) => (
             <Press key={h.name} accessibilityRole="radio" accessibilityState={{ checked: i === b.hoodI }} accessibilityLabel={`${h.name} hoodie`} onPress={() => g.setHood(i)} hitSlop={6}
-              style={(ps) => [{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: h.c, borderWidth: 2, borderColor: i === b.hoodI ? T.ink : 'rgba(0,0,0,.35)' },
+              style={(ps) => [{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: h.c, borderWidth: 2, borderColor: i === b.hoodI ? T.ink : A.black(0.35) },
                 i === b.hoodI ? { boxShadow: `0 0 0 2px ${T.bg}, 0 0 16px ${h.c}` } : null, { transform: [{ scale: ps.pressed ? 0.92 : i === b.hoodI ? 1.08 : 1 }] }]}>
               {i === b.hoodI ? <Icon e="check" size={16} color={T.void} weight={3} /> : null}
             </Press>
@@ -270,7 +270,7 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
               <Animated.View key={k} style={[THIRD, dealIn(180 + i * 50)]}>
                 <Press accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={PERKS[k].name} onPress={() => { setFocus(k); g.togglePerk(k); }} onFocusPad={() => setFocus(k)}
                   style={(ps) => [{ alignItems: 'center', justifyContent: 'center', minHeight: 60, paddingTop: 12, paddingBottom: 12, paddingHorizontal: 4, borderRadius: r.sm, borderWidth: 1 },
-                    on ? { backgroundColor: `${T.cyan}12`, borderColor: `${T.cyan}aa`, boxShadow: `inset 0 1px 0 rgba(255,255,255,.06), 0 6px 18px rgba(0,0,0,.35)` } : { backgroundColor: (ps as { hovered?: boolean }).hovered ? T.wellHi : T.well, borderColor: T.line },
+                    on ? { backgroundColor: `${T.cyan}12`, borderColor: `${T.cyan}aa`, boxShadow: `inset 0 1px 0 ${A.white(0.06)}, 0 6px 18px ${A.black(0.35)}` } : { backgroundColor: (ps as { hovered?: boolean }).hovered ? T.wellHi : T.well, borderColor: T.line },
                     { transform: [{ translateY: ps.pressed ? 1.5 : (ps as { hovered?: boolean }).hovered ? -1 : 0 }] }]}>
                   <Icon e={PERKS[k].icon} size={28} color={on ? T.cyan : T.muted} />
                   <Text style={font(11.5, '700', { textAlign: 'center', color: on ? T.ink : T.ink2, marginTop: 6 })} numberOfLines={1}>{PERKS[k].name}</Text>
@@ -316,7 +316,7 @@ export function Lineup({ insets }: { insets: { top: number; bottom: number } }) 
   const more = l.total > l.cast.length ? 1 : 0, pw = Math.min(88, Math.floor((Math.min(width, 400) - 36 - 8 * (l.cast.length - 1 + more)) / Math.max(4, l.cast.length + more)));
   const nemAt = 700 + l.cast.length * 380;
   return (
-    <View style={[fill, grad(`radial-gradient(110% 60% at 50% 30%, ${RAW.x18202c} 0%, ${T.bg} 58%), linear-gradient(180deg, transparent 55%, rgba(200,32,58,.22))`)]}>
+    <View style={[fill, grad(`radial-gradient(110% 60% at 50% 30%, ${RAW.x18202c} 0%, ${T.bg} 58%), linear-gradient(180deg, transparent 55%, ${A.dangerDeep(0.22)})`)]}>
       <MicroGrid opacity={0.35} />
       <View style={{ flex: 1, width: '100%', maxWidth: 400, alignSelf: 'center', paddingTop: 14 + insets.top, paddingBottom: 14 + insets.bottom, paddingHorizontal: 18, gap: 10 }}>
         <Animated.View style={bin(0)}>
@@ -332,7 +332,7 @@ export function Lineup({ insets }: { insets: { top: number; bottom: number } }) 
         <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'center' }}>
           {l.cast.map((h, i) => (
             <Animated.View key={i} style={[{ width: pw, alignItems: 'center', gap: 2, opacity: 0 }, slam(700 + i * 380)]}>
-              <Portrait look="hunter" app={h.app as Appearance} nemesis={h.nemesis} w={pw} h={Math.round(pw * 1.2)} radius={12} ring={h.nemesis ? `0 0 0 2px ${T.coral}, 0 0 24px ${T.coral}66` : `0 0 0 1px rgba(196,216,240,.22), 0 8px 20px ${RAW.black}`} />
+              <Portrait look="hunter" app={h.app as Appearance} nemesis={h.nemesis} w={pw} h={Math.round(pw * 1.2)} radius={12} ring={h.nemesis ? `0 0 0 2px ${T.coral}, 0 0 24px ${T.coral}66` : `0 0 0 1px ${A.rime(0.22)}, 0 8px 20px ${RAW.black}`} />
               {/* the name gets the whole width (long nemesis names were cut); the skull leads the trait row under it */}
               <Text style={font(12, '900', { letterSpacing: 0.5, textTransform: 'uppercase', color: h.nemesis ? T.coral : T.ink, maxWidth: '100%' })} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{h.name}</Text>
               {h.nemesis ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><Icon e="skull" size={12} color={T.coral} />{b.traits.map((t) => <Icon key={t} e={TRAITS[t].icon} size={12} color={T.coral} />)}</View> : null}
@@ -345,7 +345,7 @@ export function Lineup({ insets }: { insets: { top: number; bottom: number } }) 
             </Animated.View>
           ) : null}
         </View>
-        {b.quote ? <Animated.Text style={[font(12.5, '600', { color: RAW.xffc2c9, fontStyle: 'italic', textAlign: 'center', opacity: 0 }), dealIn(nemAt)]}>“{b.quote}”</Animated.Text> : null}
+        {b.quote ? <Animated.Text style={[font(12.5, '600', { color: T.dangerPale, fontStyle: 'italic', textAlign: 'center', opacity: 0 }), dealIn(nemAt)]}>“{b.quote}”</Animated.Text> : null}
         <Animated.View style={[{ opacity: 0 }, dealIn(Math.min(nemAt, 1600))]}>
           <HoldButton onDone={() => g.skipLineup()} label="Hold to deploy" />
         </Animated.View>
@@ -370,7 +370,7 @@ export function Result({ insets }: { insets: { top: number; bottom: number } }) 
       {d.sections.map((s, i) => (
         <Animated.View key={i} style={[{ gap: 6 }, binShort(delay())]}>
           {s.kind === 'scene' ? (
-            <View style={[{ flexDirection: 'row', gap: 12, alignItems: 'flex-start', borderWidth: 1, borderColor: T.line, borderRadius: r.md, padding: 14, boxShadow: '0 10px 30px rgba(0,0,0,.4)', overflow: 'hidden' }, grad('linear-gradient(180deg, rgba(24,30,40,.96), rgba(14,18,24,.96))')]}>
+            <View style={[{ flexDirection: 'row', gap: 12, alignItems: 'flex-start', borderWidth: 1, borderColor: T.line, borderRadius: r.md, padding: 14, boxShadow: `0 10px 30px ${A.black(0.4)}`, overflow: 'hidden' }, grad(`linear-gradient(180deg, ${A.panelTop(0.96)}, ${A.sheet(0.96)})`)]}>
               <Brackets color={T.lineHi} len={7} />
               <View style={{ width: 54, height: 54, borderRadius: r.md, alignItems: 'center', justifyContent: 'center', backgroundColor: `${T.cyan}14`, borderWidth: 1, borderColor: `${T.cyan}44` }}><Icon e={s.icon} size={28} color={T.cyan} /></View>
               <View style={{ flex: 1 }}>
@@ -426,7 +426,7 @@ export function Result({ insets }: { insets: { top: number; bottom: number } }) 
   );
 }
 /** Behind the case file (decision 92): who caught you, or you, large and faded beside the text, lit in the outcome's colour. */
-const ART_TONE = { caught: T.danger, win: RAW.x3ddc84, collapsed: RAW.x8a93b8 } as const;
+const ART_TONE = { caught: T.danger, win: RAW.mintScene, collapsed: RAW.x8a93b8 } as const;
 function EndArt() {
   const a = useGame((x) => (x.screen === 'result' ? x.endArt() : null));
   const hood = useGame((x) => HOODS[x.meta.you.hood]?.c);
@@ -512,7 +512,7 @@ const CTA_LABEL = { pick: 'To the unlocks', next: 'Continue', run: 'Back to the 
 function LeakRow({ leak, crew }: { leak: number; crew: string[] }) {
   return (
     <View accessible accessibilityLabel={`${leak} of ${LEAKS} copies of the evidence out. One leak can be buried. Three can't.`}
-      style={[{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: r.md, borderWidth: 1, borderColor: `${T.mint}44`, borderLeftWidth: 2, borderLeftColor: T.mint }, grad('linear-gradient(135deg, rgba(61,220,132,.10), rgba(14,18,24,.96) 60%)')]}>
+      style={[{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: r.md, borderWidth: 1, borderColor: `${T.mint}44`, borderLeftWidth: 2, borderLeftColor: T.mint }, grad(`linear-gradient(135deg, ${A.mint(0.10)}, ${A.sheet(0.96)} 60%)`)]}>
       <Icon e="news" size={22} color={T.mint} />
       <View style={{ flexDirection: 'row', gap: 6 }}>
         {Array.from({ length: LEAKS }, (_, i) => (
@@ -572,8 +572,8 @@ export function Spoils({ insets }: { insets: { top: number; bottom: number } }) 
           {sp.cards.map(({ c, info, got, gone }, i) => { const open = !got && !gone && sp.hasOffer; return (
             <Animated.View key={i} style={[dealIn(i * 80), got ? claim : null]}>
               <Press accessibilityRole="button" accessibilityState={{ disabled: got || gone, selected: got }} disabled={got || gone} onPress={() => g.claimCard(i)}
-                style={(ps) => [{ flexDirection: 'row', gap: 12, paddingVertical: 13, paddingHorizontal: 12, borderRadius: r.sm, borderWidth: open ? 1.5 : 1, borderColor: got ? T.amber : open ? ((ps as { hovered?: boolean }).hovered ? T.mint : `${T.mint}aa`) : (ps as { hovered?: boolean }).hovered ? `${T.cyan}77` : T.lineHi, boxShadow: got ? `0 0 0 3px ${T.amber}26, 0 10px 30px rgba(0,0,0,.45)` : open ? `0 0 0 3px ${T.mint}1f, 0 8px 22px rgba(0,0,0,.4)` : '0 8px 22px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.06)' },
-                  got ? { backgroundColor: `${T.amber}14` } : grad('linear-gradient(135deg, rgba(28,35,46,.96), rgba(14,18,24,.96))'), gone ? { opacity: 0.3, filter: 'grayscale(1)' } : null, { transform: [{ translateY: ps.pressed ? 1.5 : (ps as { hovered?: boolean }).hovered && !got && !gone ? -1.5 : 0 }] }] as never}>
+                style={(ps) => [{ flexDirection: 'row', gap: 12, paddingVertical: 13, paddingHorizontal: 12, borderRadius: r.sm, borderWidth: open ? 1.5 : 1, borderColor: got ? T.amber : open ? ((ps as { hovered?: boolean }).hovered ? T.mint : `${T.mint}aa`) : (ps as { hovered?: boolean }).hovered ? `${T.cyan}77` : T.lineHi, boxShadow: got ? `0 0 0 3px ${T.amber}26, 0 10px 30px ${A.black(0.45)}` : open ? `0 0 0 3px ${T.mint}1f, 0 8px 22px ${A.black(0.4)}` : `0 8px 22px ${A.black(0.4)}, inset 0 1px 0 ${A.white(0.06)}` },
+                  got ? { backgroundColor: `${T.amber}14` } : grad(`linear-gradient(135deg, ${A.cardTop(0.96)}, ${A.sheet(0.96)})`), gone ? { opacity: 0.3, filter: 'grayscale(1)' } : null, { transform: [{ translateY: ps.pressed ? 1.5 : (ps as { hovered?: boolean }).hovered && !got && !gone ? -1.5 : 0 }] }] as never}>
                 <View style={{ width: 48, height: 48, borderRadius: r.md, alignSelf: 'center', alignItems: 'center', justifyContent: 'center', backgroundColor: got ? `${T.amber}22` : open ? `${T.mint}14` : `${T.cyan}12`, borderWidth: 1, borderColor: got ? `${T.amber}77` : open ? `${T.mint}55` : `${T.cyan}44` }}><Icon e={info.icon} size={26} color={got ? T.amber : open ? T.mint : T.cyan} /></View>
                 <View style={{ flex: 1, gap: 2 }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingRight: 30 }}>

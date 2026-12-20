@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import { GestureResponderEvent, Pressable, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useGame, useGameObj } from './useGame';
-import { C, font, grad, RAW, T } from './theme';
+import { A, C, font, grad, RAW, T } from './theme';
 import { Icon } from './Icon';
 import { fadeIn, pop } from './anim';
 import { CloseBtn } from './kit';
@@ -72,24 +72,24 @@ export function Thumbs({ width, bottom, side }: { width: number; bottom: number;
         onResponderRelease={end}
         onResponderTerminate={end}>
         {stick ? (
-          <View pointerEvents="none" style={{ position: 'absolute', left: stick.ox - R, top: stick.oy - R, width: R * 2, height: R * 2, borderRadius: R, backgroundColor: 'rgba(10,13,18,.35)', borderWidth: 2, borderColor: 'rgba(255,255,255,.35)' }}>
-            <View style={[{ position: 'absolute', left: R - 24 + stick.dx - 2, top: R - 24 + stick.dy - 2, width: 48, height: 48, borderRadius: 24, boxShadow: `0 4px 14px ${RAW.x00000088}` }, grad(`radial-gradient(circle at 40% 35%, ${RAW.xf4f7fa}, ${RAW.x9aa7b8})`)]} />
+          <View pointerEvents="none" style={{ position: 'absolute', left: stick.ox - R, top: stick.oy - R, width: R * 2, height: R * 2, borderRadius: R, backgroundColor: A.bg(0.35), borderWidth: 2, borderColor: A.white(0.35) }}>
+            <View style={[{ position: 'absolute', left: R - 24 + stick.dx - 2, top: R - 24 + stick.dy - 2, width: 48, height: 48, borderRadius: 24, boxShadow: `0 4px 14px ${RAW.shadowHalf}` }, grad(`radial-gradient(circle at 40% 35%, ${RAW.xf4f7fa}, ${RAW.x9aa7b8})`)]} />
           </View>
         ) : (
-          <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: Math.max(8, Math.min(34, zoneW / 2 - R)), bottom: (Math.min(zoneH, THUMB_ROW) - R * 2) / 2, width: R * 2, height: R * 2, borderRadius: R, borderWidth: 2, borderColor: 'rgba(255,255,255,.18)', alignItems: 'center', justifyContent: 'center' }, fadeIn(300)]}>
-            <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,.16)' }} />
+          <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: Math.max(8, Math.min(34, zoneW / 2 - R)), bottom: (Math.min(zoneH, THUMB_ROW) - R * 2) / 2, width: R * 2, height: R * 2, borderRadius: R, borderWidth: 2, borderColor: A.white(0.18), alignItems: 'center', justifyContent: 'center' }, fadeIn(300)]}>
+            <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: A.white(0.16) }} />
           </Animated.View>
         )}
       </View>
       {ui.menu ? <ThumbMenu menu={ui.menu} page={page} setPage={setPage} style={area} /> : <View pointerEvents="box-none" style={[area, { alignItems: 'flex-end', justifyContent: 'flex-end', paddingRight: 14, paddingBottom: 10 }]}>
       <View pointerEvents="box-none" style={{ width: 120, alignItems: 'center', gap: 6 }}>
         <Pressable accessibilityRole="button" accessibilityLabel={act ? act.label : 'Nothing in reach'} onPress={() => g.act()}
-          style={({ pressed }) => [{ width: 84, height: 84, borderRadius: 42, alignItems: 'center', justifyContent: 'center', boxShadow: act ? `0 8px 22px rgba(0,0,0,.5), 0 0 0 1px ${T.cyan}55, inset 0 1px 0 rgba(255,255,255,.12)` : undefined, borderWidth: act ? 1.5 : 2, borderColor: act ? T.cyan : 'rgba(255,255,255,.2)', outlineStyle: 'none' } as never,
-            act ? grad('linear-gradient(180deg, rgba(30,40,54,.92), rgba(12,16,22,.94))') : { backgroundColor: 'rgba(10,13,18,.4)' }, pressed && { transform: [{ scale: 0.93 }] }]}>
-          <Icon e={act?.icon ?? 'hand'} size={32} color={act ? T.cyan : 'rgba(238,242,246,.5)'} />
+          style={({ pressed }) => [{ width: 84, height: 84, borderRadius: 42, alignItems: 'center', justifyContent: 'center', boxShadow: act ? `0 8px 22px ${A.black(0.5)}, 0 0 0 1px ${T.cyan}55, inset 0 1px 0 ${A.white(0.12)}` : undefined, borderWidth: act ? 1.5 : 2, borderColor: act ? T.cyan : A.white(0.2), outlineStyle: 'none' } as never,
+            act ? grad(`linear-gradient(180deg, ${A.raisedTop(0.92)}, ${A.wellDeep(0.94)})`) : { backgroundColor: A.bg(0.4) }, pressed && { transform: [{ scale: 0.93 }] }]}>
+          <Icon e={act?.icon ?? 'hand'} size={32} color={act ? T.cyan : A.ink(0.5)} />
           {/* More than one thing in reach: Act opens a chooser, the badge says how many more. */}
           {ui.t && ui.t.more > 0 ? (
-            <View pointerEvents="none" style={{ position: 'absolute', top: -2, right: -2, minWidth: 26, height: 26, borderRadius: 13, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center', backgroundColor: T.amber, borderWidth: 2, borderColor: 'rgba(12,16,22,.94)' }}>
+            <View pointerEvents="none" style={{ position: 'absolute', top: -2, right: -2, minWidth: 26, height: 26, borderRadius: 13, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center', backgroundColor: T.amber, borderWidth: 2, borderColor: A.wellDeep(0.94) }}>
               <Text style={font(12, '800', { color: RAW.x14181f })}>+{ui.t.more}</Text>
             </View>
           ) : null}
@@ -114,7 +114,7 @@ function ThumbMenu({ menu, page, setPage, style }: { menu: { title: string; sel:
   const head = 30, gap = 5, cellH = (THUMB_ROW - 8 - 16 - head - gap * (rows - 1)) / rows;
   const shape = `${menu.title}|${pg}`;
   return (
-    <Animated.View key={menu.title} style={[style, { borderRadius: 18, padding: 8, backgroundColor: 'rgba(10,13,18,.9)', borderWidth: 1, borderColor: T.lineHi, boxShadow: '0 10px 30px rgba(0,0,0,.5)' }, fadeIn(160)]}>
+    <Animated.View key={menu.title} style={[style, { borderRadius: 18, padding: 8, backgroundColor: A.bg(0.9), borderWidth: 1, borderColor: T.lineHi, boxShadow: `0 10px 30px ${A.black(0.5)}` }, fadeIn(160)]}>
       <View style={{ height: head, flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 4 }}>
         <Text numberOfLines={1} style={font(12.5, '800', { flex: 1, color: T.ink })}>{menu.title}</Text>
         {pages > 1 ? <Text style={font(10.5, '700', { color: T.muted })}>{pg + 1}/{pages}</Text> : null}
@@ -128,8 +128,8 @@ function ThumbMenu({ menu, page, setPage, style }: { menu: { title: string; sel:
               onPress={() => { const c = g.curMenu(), item = c?.items[i]; if (item) { setPage(0); g.pickItem(item); } }}
               style={({ pressed }) => [{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3, borderRadius: 12, paddingHorizontal: 3, borderWidth: 1 },
                 it.busy ? { backgroundColor: `${T.cyan}18`, borderColor: `${T.cyan}99` }
-                  : it.locked ? { backgroundColor: 'rgba(255,255,255,0.03)', borderColor: T.edge, borderStyle: 'dashed' }
-                    : { backgroundColor: pressed ? 'rgba(255,255,255,0.05)' : T.wellHi, borderColor: T.lineHi },
+                  : it.locked ? { backgroundColor: A.white(0.03), borderColor: T.edge, borderStyle: 'dashed' }
+                    : { backgroundColor: pressed ? A.white(0.05) : T.wellHi, borderColor: T.lineHi },
                 menu.sel === i && g.padUsed && { outlineWidth: 2, outlineColor: T.amber, outlineStyle: 'solid', outlineOffset: 1 } as never,
                 pressed && !it.locked && { transform: [{ scale: 0.95 }] }]}>
               <Icon e={it.icon} size={cellH > 60 ? 22 : 18} color={it.locked ? T.faint : T.cyan} />

@@ -8,7 +8,7 @@ import { KINDS } from '../../../src/survival/city';
 import type { SlotInfo } from '../game/game';
 import { useGame, useGameObj } from './useGame';
 import { Press } from './focus';
-import { font, grad, r, RAW, T, type } from './theme';
+import { A, font, grad, r, RAW, T, type } from './theme';
 import { Icon } from './Icon';
 import { Badge, Btn, CloseBtn, IconBtn, Pips } from './kit';
 import { Slam } from './Slam';
@@ -68,8 +68,8 @@ function SlotCard({ s, erasing, onPick, onErase }: { s: SlotInfo; erasing: boole
       <Press accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: s.active }} onPress={onPick} disabled={erasing}
         style={(ps) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 84, paddingVertical: 10, paddingLeft: 14, paddingRight: 56, borderRadius: r.md, borderWidth: 1,
           borderColor: erasing ? T.coral : s.active ? T.amber : (ps as { hovered?: boolean }).hovered ? `${T.cyan}77` : T.lineHi,
-          boxShadow: s.active && !erasing ? `0 0 0 3px ${T.amber}22, 0 10px 30px rgba(0,0,0,.45)` : '0 8px 22px rgba(0,0,0,.4)' },
-          grad(`linear-gradient(120deg, ${hood}1f, rgba(14,18,24,.96) 45%)`), erasing ? { opacity: 0.5, filter: 'grayscale(1)' } : null,
+          boxShadow: s.active && !erasing ? `0 0 0 3px ${T.amber}22, 0 10px 30px ${A.black(0.45)}` : `0 8px 22px ${A.black(0.4)}` },
+          grad(`linear-gradient(120deg, ${hood}1f, ${A.sheet(0.96)} 45%)`), erasing ? { opacity: 0.5, filter: 'grayscale(1)' } : null,
           { transform: [{ translateY: ps.pressed ? 1.5 : 0 }] }] as never}>
         {num}
         <Portrait look="hacker" hood={hood} w={52} h={64} radius={10} ring={`0 0 0 1.5px ${hood}88`} />
@@ -80,7 +80,7 @@ function SlotCard({ s, erasing, onPick, onErase }: { s: SlotInfo; erasing: boole
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}><Icon e="news" size={13} color={T.mint} /><Pips n={s.leaks} of={LEAKS} size={6} gap={3} color={T.mint} /></View>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><Icon e="play" size={11} color={T.ink2} /><Text style={[type.num(12, '700'), { color: T.ink2 }]}>{s.runs}</Text></View>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}><Icon e="map" size={13} color={T.ink2} /><Pips n={s.unlocked} of={KINDS.length} size={4} gap={2} square color={T.ink2} /></View>
-            {s.nemesis ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: 120 }}><Icon e="skull" size={12} color={T.coral} /><Text numberOfLines={1} style={font(12, '700', { color: RAW.xffc2c9 })}>{s.nemesis}</Text></View> : null}
+            {s.nemesis ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: 120 }}><Icon e="skull" size={12} color={T.coral} /><Text numberOfLines={1} style={font(12, '700', { color: T.dangerPale })}>{s.nemesis}</Text></View> : null}
           </View>
         </View>
       </Press>
@@ -132,7 +132,7 @@ export function Finale({ insets }: Insets) {
       </Animated.View>
       {/* New Game+: the one rule no picture carries, with its two sides and your crew beside you */}
       <Animated.View accessible accessibilityLabel="New Game+: the city has picked sides. Some locals are on your side, some inform for the corp. Your crew runs with you."
-        style={[{ gap: 8, padding: 12, borderRadius: r.md, borderWidth: 1, borderColor: `${T.amber}55`, borderLeftWidth: 2, borderLeftColor: T.amber, opacity: 0 }, grad('linear-gradient(135deg, rgba(255,200,71,.10), rgba(14,18,24,.96) 60%)'), dealIn(2200)]}>
+        style={[{ gap: 8, padding: 12, borderRadius: r.md, borderWidth: 1, borderColor: `${T.amber}55`, borderLeftWidth: 2, borderLeftColor: T.amber, opacity: 0 }, grad(`linear-gradient(135deg, ${A.amber(0.10)}, ${A.sheet(0.96)} 60%)`), dealIn(2200)]}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <Icon e="crown" size={18} color={T.amber} />
           <Text style={[type.label(13.5), { flex: 1 }]}>The city has picked sides.</Text>

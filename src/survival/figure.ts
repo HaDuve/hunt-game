@@ -8,6 +8,7 @@ import { DURATION, Npc, SimState, inChase } from './sim';
 import { hash } from './props';
 import { HAIR, ROLE_COLOR, SHARD, SKIN, roundRect, shade } from './paint';
 import type { View } from './render';
+import { NEON } from './neon';
 
 /** `run` blends the walk into the run cycle (0..1), eased so starting and stopping a sprint never pops. */
 export type Anim = { x: number; y: number; phase: number; face: 1 | -1; moving: number; run?: number };
@@ -126,7 +127,7 @@ export function figure(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y
   ctx.restore();
 }
 
-type FigOpts = { lying?: boolean; alpha?: number; big?: boolean; app?: Appearance; nemesis?: boolean; hood?: string; /** Channels from pose.ts `drive`. */ pose?: Float32Array | null };
+type FigOpts = { /** The 3D renderer draws this person's head itself (headPlacement): leave the sprite's own head out. */ noHead?: boolean; lying?: boolean; alpha?: number; big?: boolean; app?: Appearance; nemesis?: boolean; hood?: string; /** Channels from pose.ts `drive`. */ pose?: Float32Array | null };
 /** Two-bone IK: from a root towards a target, joint bent forward (`bend` 1, knees) or back (-1, elbows). Writes IKJ. */
 const IKJ = { jx: 0, jy: 0, x: 0, y: 0 };
 function ik(x0: number, y0: number, tx: number, ty: number, l1: number, l2: number, bend: number) {
@@ -276,17 +277,18 @@ function torso(ctx: CanvasRenderingContext2D, s: number, bob: number, look: Look
   roundRect(ctx, -3.2 * s, -18 * s - bob, 6.4 * s, 9.5 * s, 2.4 * s); ctx.fill();
   if (look === 'worker') { ctx.fillStyle = '#c8303a'; ctx.fillRect(-0.5 * s, -17 * s - bob, 1 * s, 5 * s); }
   if (look === 'cleaner') { ctx.fillStyle = '#fff3'; ctx.fillRect(-3.2 * s, -13.5 * s - bob, 6.4 * s, 1.2 * s); }
-  if (look === 'hunter') { ctx.fillStyle = '#d62f2f'; ctx.fillRect(-3.2 * s, -16 * s - bob, 1.6 * s, 2 * s); }
+  if (look === 'hunter') { ctx.fillStyle = NEON.danger; ctx.fillRect(-3.2 * s, -16 * s - bob, 1.6 * s, 2 * s); }
   if (look === 'visitor') { ctx.fillStyle = '#222'; roundRect(ctx, 0.5 * s, -14.5 * s - bob, 3 * s, 2.2 * s, 0.6 * s); ctx.fill(); }
   if (look === 'local') { ctx.fillStyle = '#e9dfc9'; roundRect(ctx, 2.6 * s, -13 * s - bob, 2.6 * s, 3.4 * s, 0.6 * s); ctx.fill(); }
 }
 function head(ctx: CanvasRenderingContext2D, s: number, bob: number, look: Look, opts: FigOpts, hair: string, len: number, skin: string, app: Appearance | undefined) {
   // long hair falls behind the head and over the shoulders
-  if (look !== 'hacker' && len >= 2) {
+  if (look !== 'hacker' && len >= 2 && !opts.noHead) {
     ctx.fillStyle = hair;
     roundRect(ctx, -3.9 * s, -23 * s - bob, 4.6 * s, (len === 3 ? 10.5 : 6.5) * s, 1.8 * s); ctx.fill();
   }
-  if (opts.nemesis) { ctx.fillStyle = '#d62f2f'; ctx.fillRect(-0.6 * s, -17.6 * s - bob, 1.2 * s, 6 * s); }
+  if (opts.nemesis) { ctx.fillStyle = NEON.danger; ctx.fillRect(-0.6 * s, -17.6 * s - bob, 1.2 * s, 6 * s); }
+  if (opts.noHead) return;
   // head
   ctx.fillStyle = skin;
   ctx.beginPath(); ctx.arc(0, -21.5 * s - bob, 3.3 * s, 0, 7); ctx.fill();
@@ -368,10 +370,10 @@ function runArm(ctx: CanvasRenderingContext2D, s: number, x: number, phase: numb
 }
 
 // ---------- 3D heads (ticket #53) ----------
-/** The danger red of the nemesis' glowing earpiece. TODO(#50): point this at the shared neon palette's danger red. */
-export const NEMESIS_RED = '#ff3b3b';
-/** Most head parts one figure may carry: 8 meshes' worth of instances per person keeps 60 people to a few hundred, well inside the 60-120 fps budget. */
-export const MAX_HEAD_PARTS = 8;
+/** The danger red of the nemesis' glowing earpiece: the one danger red of the shared neon palette. */
+export const NEMESIS_RED: string = NEON.danger;
+/** Most head parts one figure carries (hunter with long hair, beard, shades, earpiece and nemesis earpiece: 7): 7 instances per person keeps 60 people to a few hundred, well inside the 60-120 fps budget. */
+export const MAX_HEAD_PARTS = 7;
 export type HeadPartKind = 'skull' | 'hair' | 'backHair' | 'beard' | 'shades' | 'earpiece' | 'nemesisEarpiece' | 'hat';
 /** One piece of a head, in head units (skull radius 1, +x forward, +y up). `box` parts are cuboids, the rest ellipsoids. */
 export type HeadPart = { kind: HeadPartKind; shape: 'sphere' | 'box'; at: [number, number, number]; size: [number, number, number]; color: string; glow?: boolean; alpha?: number };
@@ -400,4 +402,35 @@ export function headParts(app: Appearance | undefined, nemesis: boolean, look: L
     }
   }
   return out;
+}
+
+// ---------- where the 3D head sits on the posed body ----------
+/** Below this alpha (fading in or out, ghosted) the sprite keeps its own 2D head: the 3D head would not fade with it. */
+export const HEAD3D_MIN_ALPHA = 0.98;
+/** Where a person's 3D head goes, from the same maths `figure` uses for the body (pose, lying, big, walk bob, lean).
+ *  Units are model units (the sprite's `s`, 1 = tw * 0.0135) in the world's screen frame: `dx` right, `dy` up from the head's resting
+ *  spot (feet + 21.5), `scale` the head size factor, `tilt` clockwise screen radians, `show` false when the sprite keeps its head. Pure. */
+export type HeadPlace = { dx: number; dy: number; scale: number; tilt: number; alpha: number; show: boolean };
+export function headPlacement(a: Anim, opts: { lying?: boolean; big?: boolean; alpha?: number; pose?: Float32Array | null } = {}): HeadPlace {
+  const k = opts.big ? 1.15 : 1, alpha = opts.alpha ?? 1;
+  const P = opts.pose && (opts.pose[WU] > 0.01 || opts.pose[WL] > 0.01) ? opts.pose : null;
+  const mv = a.moving > 0.3 ? 1 : 0, run = (a.run ?? 0) * mv;
+  const bob0 = mv * (Math.abs(Math.cos(a.phase)) * 0.8 * (1 - run) + (0.3 + Math.abs(Math.cos(a.phase)) * 1.7) * run);
+  // Everything below is in `s` units, screen y down, relative to the feet.
+  let x = 0, y = -21.5 - bob0, ang = 0;
+  const rot = (px: number, py: number, th: number) => { const c = Math.cos(th), s = Math.sin(th), dx = x - px, dy = y - py; x = px + dx * c - dy * s; y = py + dx * s + dy * c; ang += th; };
+  if (P) {
+    const wu = P[WU], wl = P[WL], bob = bob0 * (1 - wl);
+    y = -21.5 - bob;
+    x += P[HX] * wu; y += P[HY] * wu;
+    const lean = 0.2 * run * (1 - wu) + P[LEAN] * wu;
+    if (lean) rot(0, -9 - bob, lean);
+    x += P[HIPX] * wl; y += P[DROP] * wl;
+  } else if (run > 0.02) rot(0, -9 - bob0, 0.2 * run);
+  if (P && P[SQ]) { x *= 1 + P[SQ] * 0.5; y *= 1 - P[SQ]; }
+  x *= a.face; ang *= a.face;
+  const lie = P ? P[LIE] : opts.lying ? 1 : 0;
+  if (lie > 0) { x += 4 * lie; y -= 2 * lie; rot(0, 0, (-Math.PI / 2.4) * lie); }
+  if (P) y -= P[LIFT];
+  return { dx: x * k, dy: -y * k - 21.5, scale: k, tilt: ang, alpha, show: alpha >= HEAD3D_MIN_ALPHA && !(P && P[LIFT] < 0) };
 }

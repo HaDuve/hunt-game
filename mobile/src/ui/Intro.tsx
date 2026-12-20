@@ -9,14 +9,14 @@ import { CITY, ROADS } from '../../../src/survival/city';
 import { SLIDES } from '../../../src/survival/story';
 import { SURVIVE_DAYS } from '../../../src/survival/sim';
 import * as sfx from '../../../src/survival/audio';
-import { font, fonts, grad, r, RAW, sans, T, type } from './theme';
+import { A, font, fonts, grad, r, RAW, sans, T, monoFace, type } from './theme';
 import { Icon, IconG } from './Icon';
 import { alarmShake, fadeIn, glitchCut, kb } from './anim';
 import { Press } from './focus';
 
-const HACKER = RAW.xd42bb8;
+const HACKER = RAW.hacker;
 /** The other three of the crew in the comic: Ice, Acid and Gold (the in-run hackers get theirs from the run). */
-const CREW = [RAW.x2bb3d4, RAW.x7fcf2b, RAW.xd4a12b];
+const CREW = [RAW.crewTeal, RAW.crewLime, RAW.crewGold];
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
 /** A district's spot on the 360×220 plan slide, from its place on the city map. */
 const at = (m: { x: number; y: number }) => ({ x: 50 + m.x * 260, y: 26 + m.y * 160 });
@@ -61,15 +61,15 @@ function Art({ i, t }: { i: number; t: number }) {
       <G opacity={0.5}>{[0, 1, 2, 3, 4, 5].map((k) => <G key={k}><Rect x={12 + k * 58} y={14} width={44} height={64} fill={RAW.x13203a} /><Rect x={12 + k * 58} y={14} width={44} height={64} fill="url(#skyglow)" /></G>)}</G>
       <Rect x={0} y={150} width={360} height={70} fill={RAW.x0d1424} />
       <Rect x={70} y={128} width={220} height={10} rx={2} fill={RAW.x24314f} />
-      <Rect x={110} y={70} width={70} height={52} rx={3} fill={RAW.x06170f} stroke={RAW.x11ff66} strokeWidth={1.5} />
-      <Rect x={186} y={70} width={70} height={52} rx={3} fill={RAW.x06170f} stroke={RAW.x11ff66} strokeWidth={1.5} />
+      <Rect x={110} y={70} width={70} height={52} rx={3} fill={RAW.x06170f} stroke={RAW.terminalGreen} strokeWidth={1.5} />
+      <Rect x={186} y={70} width={70} height={52} rx={3} fill={RAW.x06170f} stroke={RAW.terminalGreen} strokeWidth={1.5} />
       {/* code lines "type": scaleX 0.3 → 1 in 6 steps, back and forth every 1.2 s */}
       {Array.from({ length: 14 }, (_, k) => {
         const ph = (t / 1200) % 2, lin = ph < 1 ? ph : 2 - ph, st = Math.floor(lin * 6) / 6;
         const w = (18 + ((k * 37) % 40)) * (0.3 + 0.7 * st);
-        return <Rect key={k} x={116 + (k % 2) * 76} y={76 + Math.floor(k / 2) * 6} width={w} height={2.5} rx={1} fill={RAW.x3ddc84} />;
+        return <Rect key={k} x={116 + (k % 2) * 76} y={76 + Math.floor(k / 2) * 6} width={w} height={2.5} rx={1} fill={RAW.mintScene} />;
       })}
-      <Ellipse cx={183} cy={100} rx={120} ry={60} fill={RAW.x3ddc84} opacity={0.08} />
+      <Ellipse cx={183} cy={100} rx={120} ry={60} fill={RAW.mintScene} opacity={0.08} />
       {/* The crew (decision 154): three more hoods at the desks either side, each in their own colour. */}
       {CREW.map((c, k) => <Person key={k} x={[74, 292, 252][k]} y={[118, 118, 90][k]} s={[0.95, 0.95, 0.8][k]} col={c} back hooded />)}
       <Person x={183} y={112} s={1.25} back />
@@ -80,12 +80,12 @@ function Art({ i, t }: { i: number; t: number }) {
     return (
       <>
         <Rect width={360} height={220} fill={RAW.x06170f} />
-        <G opacity={0.18}>{Array.from({ length: 22 }, (_, k) => <SvgText key={k} x={(k * 53) % 360} y={12 + ((k * 29) % 210)} fill={RAW.x3ddc84} fontFamily={fonts.mono} fontSize={10}>{['0x7f', 'SELECT *', 'ssh root', '█▓▒░', 'decrypt', '/vault/'][k % 6]}</SvgText>)}</G>
-        <Rect x={60} y={62} width={240} height={96} rx={10} fill={RAW.x0b2418} stroke={RAW.x3ddc84} strokeWidth={1.5} />
+        <G opacity={0.18}>{Array.from({ length: 22 }, (_, k) => <SvgText key={k} x={(k * 53) % 360} y={12 + ((k * 29) % 210)} fill={RAW.mintScene} fontFamily={fonts.mono} fontSize={10}>{['0x7f', 'SELECT *', 'ssh root', '█▓▒░', 'decrypt', '/vault/'][k % 6]}</SvgText>)}</G>
+        <Rect x={60} y={62} width={240} height={96} rx={10} fill={RAW.x0b2418} stroke={RAW.mintScene} strokeWidth={1.5} />
         <SvgText x={80} y={92} fill={RAW.xbfffd9} fontFamily={fonts.mono} fontSize={13}>▸ vault/evidence.tar</SvgText>
         <Rect x={80} y={108} width={200} height={12} rx={6} fill={RAW.x123824} />
-        <Rect x={80} y={108} width={Math.max(0.01, 200 * fillK)} height={12} rx={6} fill={RAW.x3ddc84} />
-        <SvgText x={80} y={144} fill={RAW.x3ddc84} fontFamily={fonts.mono} fontSize={12} opacity={clamp((t - 2400) / 300)}>100% · 4.2 GB · COPIED</SvgText>
+        <Rect x={80} y={108} width={Math.max(0.01, 200 * fillK)} height={12} rx={6} fill={RAW.mintScene} />
+        <SvgText x={80} y={144} fill={RAW.mintScene} fontFamily={fonts.mono} fontSize={12} opacity={clamp((t - 2400) / 300)}>100% · 4.2 GB · COPIED</SvgText>
         <G transform="translate(276 150) rotate(-18)"><Rect width={34} height={14} rx={3} fill={HACKER} /><Rect x={34} y={3} width={10} height={8} fill={RAW.xcccccc} /></G>
         {/* Three more sticks, the same as yours: one real, three fakes (decision 154). */}
         {CREW.map((c, k) => (
@@ -113,7 +113,7 @@ function Art({ i, t }: { i: number; t: number }) {
           <SvgText x={150} y={92} fill={T.danger} fontFamily={fonts.mono} fontSize={10}>MATCH 97%</SvgText>
         </G>
         <G fill={RAW.xcceeee}><SvgText x={14} y={22} fill={RAW.xccffee} fontFamily={fonts.mono} fontSize={11}>CAM 07</SvgText><SvgText x={250} y={210} fill={RAW.xccffee} fontFamily={fonts.mono} fontSize={11}>03-12 23:58:14</SvgText></G>
-        <Circle cx={330} cy={18} r={6} fill={T.danger} opacity={(t % 1000) < 500 ? 1 : 0} /><SvgText x={292} y={22} fill={RAW.xff8080} fontFamily={fonts.mono} fontSize={11}>REC</SvgText>
+        <Circle cx={330} cy={18} r={6} fill={T.danger} opacity={(t % 1000) < 500 ? 1 : 0} /><SvgText x={292} y={22} fill={T.dangerSoft} fontFamily={fonts.mono} fontSize={11}>REC</SvgText>
         <G opacity={0.12}>{Array.from({ length: 55 }, (_, k) => <Rect key={k} y={k * 4} width={360} height={1.5} fill={RAW.black} />)}</G>
       </>
     );
@@ -157,12 +157,12 @@ function Art({ i, t }: { i: number; t: number }) {
         </G>
       ))}
       <G opacity={pop(1300)} transform="translate(268 90)">
-        <Rect x={-30} y={-24} width={60} height={48} rx={12} fill={RAW.x1f2c4a} stroke={RAW.x3ddc84} strokeWidth={2} />
-        <IconG e="door" x={0} y={0} size={26} color={RAW.x3ddc84} />
+        <Rect x={-30} y={-24} width={60} height={48} rx={12} fill={RAW.x1f2c4a} stroke={RAW.mintScene} strokeWidth={2} />
+        <IconG e="door" x={0} y={0} size={26} color={RAW.mintScene} />
       </G>
       <SvgText fontFamily={sans} x={230} y={96} fill={RAW.xa9b3cc} fontSize={22} textAnchor="middle">→</SvgText>
       <G opacity={pop(1700)}>
-        <Rect x={90} y={150} width={180} height={34} rx={17} fill={RAW.x2a1630} stroke={HACKER} />
+        <Rect x={90} y={150} width={180} height={34} rx={17} fill={RAW.hackerWell} stroke={HACKER} />
         <IconG e="calendar" x={112} y={167} size={15} color={RAW.white} />
         {/* the days to survive as dawns, one sun per day (decision 141) */}
         {Array.from({ length: SURVIVE_DAYS }, (_, k) => <IconG key={k} e="sun" x={140 + k * (116 / Math.max(1, SURVIVE_DAYS - 1))} y={167} size={14} color={k * 250 + 1900 < t ? T.amber : RAW.x5a5f75} />)}
@@ -216,7 +216,7 @@ export function Intro({ done, insets }: { done: () => void; insets: { top: numbe
   const tap = () => show(i + 1);
   return (
     <Press noFocus accessibilityLabel="Next" onPress={tap} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: RAW.black, justifyContent: 'flex-end' }}>
-      <Animated.View key={`p${i}${alarm}`} style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 70 + CAP + insets.bottom, overflow: 'hidden', justifyContent: 'center', alignItems: 'center' }, grad(`radial-gradient(90% 60% at 50% 45%, ${RAW.x18223a} 0%, ${RAW.black} 75%)`), alarm ? [alarmShake, { boxShadow: 'inset 0 0 120px 30px rgba(255,30,40,.55)' }] : null]}>
+      <Animated.View key={`p${i}${alarm}`} style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 70 + CAP + insets.bottom, overflow: 'hidden', justifyContent: 'center', alignItems: 'center' }, grad(`radial-gradient(90% 60% at 50% 45%, ${RAW.x18223a} 0%, ${RAW.black} 75%)`), alarm ? [alarmShake, { boxShadow: `inset 0 0 120px 30px ${A.danger(0.55)}` }] : null]}>
         <Animated.View key={i} style={[kb, { width: artW, height: Math.round(artW * 220 / 360), alignSelf: 'center' }]}>
           <Animated.View style={[{ flex: 1 }, glitchCut]}>
             <Svg viewBox="0 0 360 220" width="100%" height="100%" preserveAspectRatio="xMidYMid meet"><Art i={i} t={t} /></Svg>
@@ -229,12 +229,12 @@ export function Intro({ done, insets }: { done: () => void; insets: { top: numbe
       <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height: height * 0.07, backgroundColor: RAW.black }} />
       <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: height * 0.07, backgroundColor: RAW.black }} />
       <View pointerEvents="none" style={{ position: 'absolute', bottom: 26 + insets.bottom, left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: 6, zIndex: 2 }}>
-        {SLIDES.map((_, k) => <View key={k} style={{ width: 22, height: 3, borderRadius: 1, backgroundColor: k < i ? T.ink : k === i ? T.amber : 'rgba(255,255,255,.22)' }} />)}
+        {SLIDES.map((_, k) => <View key={k} style={{ width: 22, height: 3, borderRadius: 1, backgroundColor: k < i ? T.ink : k === i ? T.amber : A.white(0.22) }} />)}
       </View>
-      <Press accessibilityRole="button" accessibilityLabel="Next" onPress={tap} autoFocus style={{ position: 'absolute', bottom: 16 + insets.bottom, right: 16, borderRadius: r.sm, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: 'rgba(255,255,255,.08)', borderWidth: 1, borderColor: T.lineHi, zIndex: 3, minHeight: 44, minWidth: 44, justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+      <Press accessibilityRole="button" accessibilityLabel="Next" onPress={tap} autoFocus style={{ position: 'absolute', bottom: 16 + insets.bottom, right: 16, borderRadius: r.sm, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: A.white(0.08), borderWidth: 1, borderColor: T.lineHi, zIndex: 3, minHeight: 44, minWidth: 44, justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         <Icon e="chevR" size={16} color={T.ink} />
       </Press>
-      <Press accessibilityRole="button" accessibilityLabel={last ? 'Run' : 'Skip'} onPress={end} style={{ position: 'absolute', top: 14 + insets.top, right: 14, borderRadius: r.sm, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: 'rgba(255,255,255,.08)', borderWidth: 1, borderColor: T.lineHi, zIndex: 3, minHeight: 44, minWidth: 44, justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+      <Press accessibilityRole="button" accessibilityLabel={last ? 'Run' : 'Skip'} onPress={end} style={{ position: 'absolute', top: 14 + insets.top, right: 14, borderRadius: r.sm, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: A.white(0.08), borderWidth: 1, borderColor: T.lineHi, zIndex: 3, minHeight: 44, minWidth: 44, justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         <Icon e={last ? 'play' : 'skip'} size={16} color={T.ink} />
       </Press>
     </Press>
@@ -297,15 +297,15 @@ export function ServerRoom({ crew, you, lines, next, skip, insets }: {
           {[8, 46, 276, 314].map((x, r0) => (
             <G key={r0}>
               <Rect x={x} y={18} width={34} height={136} rx={2} fill={RAW.x0e1628} stroke={RAW.x1d2a48} />
-              {Array.from({ length: 22 }, (_, k) => <Rect key={k} x={x + 5 + (k % 2) * 14} y={24 + Math.floor(k / 2) * 11} width={10} height={2.4} rx={1} fill={k % 3 ? RAW.x3ddc84 : T.cyan} opacity={blink(k + r0 * 22)} />)}
+              {Array.from({ length: 22 }, (_, k) => <Rect key={k} x={x + 5 + (k % 2) * 14} y={24 + Math.floor(k / 2) * 11} width={10} height={2.4} rx={1} fill={k % 3 ? RAW.mintScene : T.cyan} opacity={blink(k + r0 * 22)} />)}
             </G>
           ))}
           {/* The big screen: the corp's trace closing in. */}
-          <Rect x={104} y={10} width={152} height={50} rx={4} fill={alarm ? RAW.x2a0a10 : RAW.x06170f} stroke={alarm ? T.danger : RAW.x3ddc84} strokeWidth={1.5} />
-          <SvgText x={114} y={25} fill={alarm ? RAW.xff8080 : RAW.xbfffd9} fontFamily={fonts.mono} fontSize={9}>CORP TRACE</SvgText>
+          <Rect x={104} y={10} width={152} height={50} rx={4} fill={alarm ? T.dangerWell : RAW.x06170f} stroke={alarm ? T.danger : RAW.mintScene} strokeWidth={1.5} />
+          <SvgText x={114} y={25} fill={alarm ? T.dangerSoft : RAW.xbfffd9} fontFamily={fonts.mono} fontSize={9}>CORP TRACE</SvgText>
           <Rect x={114} y={31} width={132} height={8} rx={4} fill={RAW.x123824} />
-          <Rect x={114} y={31} width={Math.max(0.01, 132 * trace / 100)} height={8} rx={4} fill={trace > 85 ? T.danger : RAW.xffb02e} />
-          <SvgText x={114} y={53} fill={alarm ? T.danger : RAW.xffb02e} fontFamily={fonts.mono} fontSize={11} fontWeight="700">{`${trace}%`}</SvgText>
+          <Rect x={114} y={31} width={Math.max(0.01, 132 * trace / 100)} height={8} rx={4} fill={trace > 85 ? T.danger : RAW.traceAmber} />
+          <SvgText x={114} y={53} fill={alarm ? T.danger : RAW.traceAmber} {...monoFace('700')} fontSize={11}>{`${trace}%`}</SvgText>
           {/* The door out, opening once the alarm goes. */}
           <Rect x={256} y={80} width={22} height={58} fill={RAW.x111a2e} stroke={RAW.x24314f} />
           <Rect x={256} y={80} width={22 * leave} height={58} fill={RAW.xffd9a0} opacity={0.85} />
@@ -329,7 +329,7 @@ export function ServerRoom({ crew, you, lines, next, skip, insets }: {
           {alarm ? <Rect width={360} height={220} fill={T.danger} opacity={0.12 + 0.1 * Math.sin(t / 90)} /> : null}
         </Svg>
       </Animated.View>
-      <Press accessibilityRole="button" accessibilityLabel="Skip" onPress={() => { fin.current = true; skip(); }} autoFocus style={{ position: 'absolute', top: 14 + insets.top, right: 14, borderRadius: r.sm, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: 'rgba(255,255,255,.08)', borderWidth: 1, borderColor: T.lineHi, zIndex: 3, minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center' }}>
+      <Press accessibilityRole="button" accessibilityLabel="Skip" onPress={() => { fin.current = true; skip(); }} autoFocus style={{ position: 'absolute', top: 14 + insets.top, right: 14, borderRadius: r.sm, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: A.white(0.08), borderWidth: 1, borderColor: T.lineHi, zIndex: 3, minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center' }}>
         <Icon e="skip" size={16} color={T.ink} />
       </Press>
     </Press>
@@ -353,12 +353,12 @@ export function HideoutCaptions({ caption, skip, insets }: {
       {c ? (
         <View pointerEvents="none" style={{ position: 'absolute', left: 24, right: 24, bottom: 56 + insets.bottom, alignItems: 'center', opacity: c.op }}>
           <View style={{ maxWidth: 420, borderRadius: 12, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: RAW.white, borderBottomWidth: 3, borderBottomColor: c.c }}>
-            <Text style={{ color: c.c, fontFamily: fonts.mono, fontSize: 10, fontWeight: '800' }}>{c.name.toUpperCase()}</Text>
+            <Text style={{ color: c.c, ...monoFace('800'), fontSize: 10 }}>{c.name.toUpperCase()}</Text>
             <Text style={{ color: RAW.x0b0f1a, fontFamily: sans, fontSize: 15, fontWeight: '700' }}>{c.text}</Text>
           </View>
         </View>
       ) : null}
-      <Press accessibilityRole="button" accessibilityLabel="Skip" onPress={skip} autoFocus style={{ position: 'absolute', top: 14 + insets.top, right: 14, borderRadius: r.sm, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: 'rgba(255,255,255,.08)', borderWidth: 1, borderColor: T.lineHi, zIndex: 3, minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center' }}>
+      <Press accessibilityRole="button" accessibilityLabel="Skip" onPress={skip} autoFocus style={{ position: 'absolute', top: 14 + insets.top, right: 14, borderRadius: r.sm, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: A.white(0.08), borderWidth: 1, borderColor: T.lineHi, zIndex: 3, minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center' }}>
         <Icon e="skip" size={16} color={T.ink} />
       </Press>
     </View>

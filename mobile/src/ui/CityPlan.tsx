@@ -11,7 +11,7 @@ import { CELL, labelScale, mapCentre, mapScale, metroStations, planAt, planBox, 
 
 export { CELL, gateAt, labelScale, mapCentre, mapScale, metroStations, planAt, planBox, planSize, stationAt } from './mapGeom';
 import { IconG } from './Icon';
-import { RAW, sans, T } from './theme';
+import { A, RAW, sans, T } from './theme';
 
 /** The metro line's colour, the same blue as the station signs in the streets. */
 const METRO = RAW.x3b82f6;
@@ -54,7 +54,7 @@ const Plan = memo(function Plan({ id, here }: { id: number; here: boolean }) {
         if (hash(x, y, 5) < 0.55) tiles.push(<Circle key={k + 't'} cx={X + 1 + hash(x, y, 6) * 2} cy={Y + 1 + hash(x, y, 8) * 2} r={1.1} fill={RAW.x2f6a35} />);
       } else if (t === 'F') {
         tiles.push(<Rect key={k} x={X} y={Y} width={CELL} height={CELL} fill={RAW.x4f8f4c} />);
-        tiles.push(<Circle key={k + 'w'} cx={X + CELL / 2} cy={Y + CELL / 2} r={1.6} fill={RAW.x58b6ff} stroke={RAW.xd8f0ff} strokeWidth={0.4} />);
+        tiles.push(<Circle key={k + 'w'} cx={X + CELL / 2} cy={Y + CELL / 2} r={1.6} fill={RAW.windowBlue} stroke={RAW.xd8f0ff} strokeWidth={0.4} />);
       } else if (t === 'W') {
         shadows.push(<Rect key={k} x={X + 0.9} y={Y + 1.1} width={CELL} height={CELL} fill={RAW.black} opacity={0.35} />);
         tiles.push(<Rect key={k} x={X + 0.25} y={Y + 0.25} width={CELL - 0.5} height={CELL - 0.5} fill={shade(th.roofs[0], 0.9)} />);
@@ -80,7 +80,7 @@ const Plan = memo(function Plan({ id, here }: { id: number; here: boolean }) {
       {shadows}
       {tiles}
       {marks}
-      <Rect x={-2} y={-2} width={W + 4} height={H + 4} rx={5} fill="none" stroke={here ? T.mint : 'rgba(196,216,240,0.28)'} strokeWidth={here ? 2.2 : 1.2} />
+      <Rect x={-2} y={-2} width={W + 4} height={H + 4} rx={5} fill="none" stroke={here ? T.mint : A.rime(0.28)} strokeWidth={here ? 2.2 : 1.2} />
     </G>
   );
 });
@@ -129,12 +129,12 @@ export function DistrictLabel({ id, W, H, tone, ink }: { id: number; W: number; 
     {/* How it plays: small glyphs in the plan's lower right corner, clear of the roads and the plate. */}
     {tags.length ? (
       <G transform={`translate(${box.w / 2 - 7 * k},${box.h / 2 - 7 * k}) scale(${k})`}>
-        {tags.map((t, i) => <G key={t.icon} transform={`translate(${-i * 14},0)`}><Circle r={6.4} fill={RAW.x10151c} stroke="rgba(196,216,240,0.35)" strokeWidth={0.8} /><IconG e={t.icon} x={0} y={0} size={8.5} color={t.icon === 'shield' ? T.coral : T.ink} /></G>)}
+        {tags.map((t, i) => <G key={t.icon} transform={`translate(${-i * 14},0)`}><Circle r={6.4} fill={RAW.x10151c} stroke={A.rime(0.35)} strokeWidth={0.8} /><IconG e={t.icon} x={0} y={0} size={8.5} color={t.icon === 'shield' ? T.coral : T.ink} /></G>)}
       </G>
     ) : null}
     <G transform={`translate(0,${box.h / 2 + 11 * k}) scale(${k})`}>
       <Rect x={-52} y={-10} width={104} height={22} rx={11} fill={RAW.black} opacity={0.3} />
-      <Rect x={-52} y={-12} width={104} height={22} rx={4} fill={tone ? `${tone}26` : RAW.x10151c} stroke={tone ?? 'rgba(196,216,240,0.3)'} strokeWidth={tone ? 1.6 : 1} />
+      <Rect x={-52} y={-12} width={104} height={22} rx={4} fill={tone ? `${tone}26` : RAW.x10151c} stroke={tone ?? A.rime(0.3)} strokeWidth={tone ? 1.6 : 1} />
       <IconG e={c.icon} x={-40} y={-1} size={13} color={tone ?? T.cyan} />
       <SvgText fontFamily={sans} x={6} y={3.5} fontSize={c.name.length > 13 ? 10.5 : 11.5} fontWeight="800" fill={ink ?? T.ink} textAnchor="middle">{c.name}</SvgText>
     </G>

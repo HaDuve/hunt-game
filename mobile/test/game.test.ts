@@ -1,11 +1,12 @@
 // The app's screen logic (src/game/game.ts) without React: the same flow the browser build's ui.ts runs.
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ACT_HOLD, ACT_MAX, ACT_PEOPLE, ARRIVE_MS, BREAKOUT, CINE, DEPART_MS, DEPLOY, Game, orderNearby, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
-import { setAudioPlatform } from '../../src/survival/audio';
+import { lidRainPlaying, setAudioPlatform, unlock } from '../../src/survival/audio';
+import { fakePlatform } from '../../src/survival/fakeAudio';
 import { MIN_PER_SEC, START, fenceHop, grid, newSim, queue } from '../../src/survival/sim';
 import { CITY, GATES } from '../../src/survival/city';
 import { SCALE, centre, dist } from '../../src/survival/world';
-import { toScreen } from '../../src/survival/render';
+import { setWeather, toScreen } from '../../src/survival/render';
 import { HIDEOUT_MS, HIDEOUT_SHOTS, crewLines, hideoutFrame } from '../../src/survival/story';
 import { gateAt, pointAlong, roadHops, routeProgress, sideTo, spotAt, stationAt, transferRoute } from '../src/ui/mapGeom';
 import { PortraitCache, portraitRequest } from '../../src/survival/portrait3d';
@@ -1323,5 +1324,27 @@ describe('portraits (#57)', () => {
     expect(x.source).toBe('3d'); expect(y.source).toBe('2d');
     expect(x.model.parts.length).toBeGreaterThan(0);
     expect(new PortraitCache<string>().get(x.key, () => 'snap')).toBe('snap');
+  });
+});
+
+describe('rain on the dumpster lid (#52 follow-up)', () => {
+  it('drums only while you hide, unpaused, in the rain; pausing or ending the run silences it', () => {
+    setAudioPlatform(fakePlatform().platform);
+    unlock();
+    setWeather(1);
+    try {
+      deployed();
+      g.s.runner.hiding = { at: g.s.runner.pos } as never;
+      clk.advance(300, g);
+      expect(lidRainPlaying()).toBe(true);
+      g.settingsOpen = true;
+      clk.advance(300, g);
+      expect(lidRainPlaying()).toBe(false);
+      g.settingsOpen = false;
+      clk.advance(300, g);
+      expect(lidRainPlaying()).toBe(true);
+      g.intro();
+      expect(lidRainPlaying()).toBe(false);
+    } finally { setWeather(null); }
   });
 });

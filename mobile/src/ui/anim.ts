@@ -44,9 +44,9 @@ export const spotted = run({
   '22%': { transform: [{ scale: 1 }, { translateY: 0 }] }, '75%': { opacity: 1 }, '100%': { opacity: 0, transform: [{ scale: 1 }, { translateY: -8 }] },
 }, 1600, { ease: 'ease-out' });
 export const flash = run({ '0%': { opacity: 0.95 }, '100%': { opacity: 0 } }, 700, { ease: 'ease-out' });
-export const jglow = run({ '0%': { boxShadow: `0 0 0 0 ${RAW.xffcf33aa}` }, '100%': { boxShadow: `0 0 0 14px ${RAW.xffcf3300}` } }, 1200, { ease: 'ease-out', count: 'infinite', fill: 'none' });
+export const jglow = run({ '0%': { boxShadow: `0 0 0 0 ${RAW.jokerGlow}` }, '100%': { boxShadow: `0 0 0 14px ${RAW.jokerGlowClear}` } }, 1200, { ease: 'ease-out', count: 'infinite', fill: 'none' });
 /** One glow after you take a joker (it closes the menu and lands here). */
-export const jtook = run({ '0%': { boxShadow: `0 0 0 0 ${RAW.xffcf33ee}`, transform: [{ scale: 1.12 }] }, '40%': { transform: [{ scale: 1 }] }, '100%': { boxShadow: `0 0 0 18px ${RAW.xffcf3300}`, transform: [{ scale: 1 }] } }, 1000, { ease: 'ease-out', fill: 'none' });
+export const jtook = run({ '0%': { boxShadow: `0 0 0 0 ${RAW.jokerGlowHot}`, transform: [{ scale: 1.12 }] }, '40%': { transform: [{ scale: 1 }] }, '100%': { boxShadow: `0 0 0 18px ${RAW.jokerGlowClear}`, transform: [{ scale: 1 }] } }, 1000, { ease: 'ease-out', fill: 'none' });
 export const kb = run({ '0%': { opacity: 0, transform: [{ scale: 1.12 }, { translateY: 4 }] }, '12%': { opacity: 1 }, '100%': { opacity: 1, transform: [{ scale: 1 }, { translateY: 0 }] } }, 7000, { ease: 'ease-out' });
 export const glitchCut = run({ '0%': { transform: [{ translateX: -8 }], opacity: 0.6 }, '25%': { transform: [{ translateX: 6 }] }, '50%': { transform: [{ translateX: 0 }], opacity: 1 }, '100%': { transform: [{ translateX: 0 }] } }, 350, { ease: steps(1) });
 export const alarmShake = run({ '0%': { transform: [{ translateX: 0 }, { translateY: 0 }] }, '25%': { transform: [{ translateX: -3 }, { translateY: 2 }] }, '75%': { transform: [{ translateX: 3 }, { translateY: -2 }] }, '100%': { transform: [{ translateX: 0 }, { translateY: 0 }] } }, 80, { ease: 'linear', count: 10, fill: 'none' });

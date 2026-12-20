@@ -8,7 +8,7 @@ import Animated from 'react-native-reanimated';
 import { useGame, useGameObj } from './useGame';
 import { TIPS } from '../game/game';
 import { jokerWait } from '../../../src/survival/sim';
-import { font, glass, r, RAW, T, TOUCH, type } from './theme';
+import { A, font, glass, r, RAW, T, TOUCH, type } from './theme';
 import { jglow, jtook, pop, rise, spin } from './anim';
 import Svg, { Circle } from 'react-native-svg';
 import { Icon } from './Icon';
@@ -79,7 +79,7 @@ function JokerButton() {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`Jokers, ${j.n} in hand${j.draft ? ', a new one to pick' : ''}`} onPress={() => g.toggleJokers()}
       style={({ pressed }) => [{ transform: [{ translateY: pressed ? 1.5 : 0 }] }]}>
-      <Animated.View key={glow ? `t${j.took}` : 'j'} style={[{ width: 58, height: 48, borderRadius: r.sm, borderWidth: 1, alignItems: 'center', justifyContent: 'center', boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.12)' }, look, j.draft ? jglow : glow ? jtook : null]}>
+      <Animated.View key={glow ? `t${j.took}` : 'j'} style={[{ width: 58, height: 48, borderRadius: r.sm, borderWidth: 1, alignItems: 'center', justifyContent: 'center', boxShadow: `inset 0 1px 0 ${A.white(0.12)}` }, look, j.draft ? jglow : glow ? jtook : null]}>
         <Icon e="joker" size={24} color={j.draft ? T.amberInk : j.n ? T.amber : T.muted} />
         <View style={{ position: 'absolute', top: -6, right: -6, minWidth: 20, height: 20, borderRadius: 10, backgroundColor: j.draft ? T.coral : T.ink, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: T.bg }}>
           <Text style={[type.num(11, '900'), { color: j.draft ? RAW.white : T.bg }]}>{j.draft ? '!' : j.n}</Text>
@@ -127,8 +127,8 @@ function Sheet() {
                 const hov = !!(st as { hovered?: boolean }).hovered && !it.locked, down = st.pressed && !it.locked;
                 return [{ alignItems: 'center', gap: 5, borderRadius: r.sm, paddingTop: 9, paddingBottom: 8, paddingHorizontal: 4, minHeight: 66, borderWidth: 1 },
                   it.progress != null ? { backgroundColor: `${T.cyan}18`, borderColor: `${T.cyan}99` }
-                    : it.locked ? { backgroundColor: 'rgba(255,255,255,0.03)', borderColor: T.edge, borderStyle: 'dashed' }
-                      : { backgroundColor: down ? 'rgba(255,255,255,0.05)' : hov ? 'rgba(255,255,255,0.11)' : T.wellHi, borderColor: hov ? `${T.cyan}66` : T.lineHi, boxShadow: down ? 'inset 0 1px 2px rgba(0,0,0,0.45)' : 'inset 0 1px 0 rgba(255,255,255,0.07), 0 4px 10px rgba(0,0,0,0.25)' },
+                    : it.locked ? { backgroundColor: A.white(0.03), borderColor: T.edge, borderStyle: 'dashed' }
+                      : { backgroundColor: down ? A.white(0.05) : hov ? A.white(0.11) : T.wellHi, borderColor: hov ? `${T.cyan}66` : T.lineHi, boxShadow: down ? `inset 0 1px 2px ${A.black(0.45)}` : `inset 0 1px 0 ${A.white(0.07)}, 0 4px 10px ${A.black(0.25)}` },
                   m.sel === i && { outlineWidth: 2, outlineColor: T.amber, outlineStyle: 'solid', outlineOffset: 2 } as never,
                   { transform: [{ translateY: down ? 1.5 : hov ? -1 : 0 }] }];
               }}>
@@ -156,7 +156,7 @@ function ActionRing({ p }: { p: number }) {
   return (
     <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: -6, top: -6, width: 40, height: 40 }, walking ? spin : null]}>
       <Svg width={40} height={40} viewBox="0 0 40 40">
-        <Circle cx={20} cy={20} r={R} stroke="rgba(255,255,255,0.18)" strokeWidth={3} fill="none" />
+        <Circle cx={20} cy={20} r={R} stroke={A.white(0.18)} strokeWidth={3} fill="none" />
         <Circle cx={20} cy={20} r={R} stroke={T.amber} strokeWidth={3} fill="none" strokeLinecap="round"
           strokeDasharray={`${L} ${L}`} strokeDashoffset={L * (1 - (walking ? 0.25 : p))} transform="rotate(-90 20 20)" />
       </Svg>
@@ -171,7 +171,7 @@ function TipCard() {
   const t = TIPS[key];
   if (!t) return null;
   return (
-    <Animated.View key={key} style={[rise(250), { borderRadius: r.md, paddingVertical: 12, paddingHorizontal: 12, borderWidth: 1, borderColor: `${T.amber}44`, backgroundColor: 'rgba(255,200,71,0.05)' }]}>
+    <Animated.View key={key} style={[rise(250), { borderRadius: r.md, paddingVertical: 12, paddingHorizontal: 12, borderWidth: 1, borderColor: `${T.amber}44`, backgroundColor: A.amber(0.05) }]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 11 }}>
         <View style={{ width: 42, height: 42, borderRadius: r.md, alignItems: 'center', justifyContent: 'center', backgroundColor: `${T.amber}1f`, borderWidth: 1, borderColor: `${T.amber}66` }}>
           <Icon e={t.icon} size={22} color={T.amber} />
