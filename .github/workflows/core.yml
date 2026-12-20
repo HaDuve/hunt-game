@@ -1,0 +1,21 @@
+# PoC thread 2: the game core's rules, boundary, drift and parity checks.
+name: core
+on:
+  pull_request:
+    branches: [poc/neon-noir, main]
+    paths: ['core/**', 'src/survival/**', 'package.json', 'package-lock.json', '.github/workflows/core.yml']
+  push:
+    branches: [poc/neon-noir]
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck:core
+      - run: npm run test:core

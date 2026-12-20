@@ -1,0 +1,255 @@
+// Intro slideshow and the end-of-run debrief (decision 66).
+import { CITY } from './city';
+import { CLUES, CatchScene, EXIT_AT, LogEntry, SURVIVE_DAYS, SimState, clock, dayOf, hour } from './sim';
+
+export const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+const HACKER = '#d42bb8';
+
+// ---------- intro: five illustrated panels with typed captions ----------
+export type Slide = { tag: string; text: string; art: string };
+const shade = (hex: string, k: number) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
+/** A person drawn like the in-game figure (render.ts), so the intro's hacker is the one you play: hood up, visor, dark legs. */
+const person = (x: number, y: number, s = 1, col = HACKER, back = false) => {
+  const hacker = col === HACKER, hood = shade(HACKER, 0.8);
+  const head = back && hacker ? `<circle cx="0" cy="-21.8" r="3.9" fill="${hood}"/>`
+    : `<circle cx="0" cy="-21.5" r="3.3" fill="#e9b48f"/>` + (hacker
+      ? `<path d="M-3.71 -20.6 A3.9 3.9 0 1 1 3.71 -20.6 Z" fill="${hood}"/><rect x="-0.5" y="-22.6" width="3.6" height="1.4" rx=".6" fill="#111"/>`
+      : `<path d="M-3.78 -22.07 A3.4 3.4 0 1 1 2.98 -22.07 Z" fill="#3a2a20"/>`);
+  return `
+  <g transform="translate(${x} ${y + 40}) scale(${s * 2.35})">
+    <ellipse cx="0" cy="0" rx="5.6" ry="1.6" fill="#000" opacity=".35"/>
+    <path d="M-1.2 -9 L-1.2 -1 M1.2 -9 L1.2 -1" stroke="#394050" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M-2.6 -16 L-3 -10 M2.6 -16 L3 -10" stroke="${shade(col, 0.75)}" stroke-width="1.8" stroke-linecap="round"/>
+    <rect x="-3.2" y="-18" width="6.4" height="9.5" rx="2.4" fill="${col}"/>
+    ${back ? '' : `<path d="M2.6 -16 L3 -10" stroke="${shade(col, 0.9)}" stroke-width="1.8" stroke-linecap="round"/>`}
+    ${head}
+  </g>`;
+};
+export const SLIDES: Slide[] = [
+  {
+    tag: '23:47 · Corp tower, floor 31',
+    text: 'Everyone has gone home. The four of you haven\'t.',
+    art: `
+      <rect width="360" height="220" fill="#0a0f1c"/>
+      <g opacity=".5">${[0, 1, 2, 3, 4, 5].map((i) => `<rect x="${12 + i * 58}" y="14" width="44" height="64" fill="#13203a"/><rect x="${12 + i * 58}" y="14" width="44" height="64" fill="url(#skyglow)"/>`).join('')}</g>
+      <rect x="0" y="150" width="360" height="70" fill="#0d1424"/>
+      <rect x="70" y="128" width="220" height="10" rx="2" fill="#24314f"/>
+      <g class="glow">
+        <rect x="110" y="70" width="70" height="52" rx="3" fill="#06170f" stroke="#1f6" stroke-width="1.5"/>
+        <rect x="186" y="70" width="70" height="52" rx="3" fill="#06170f" stroke="#1f6" stroke-width="1.5"/>
+        <g class="code" fill="#3ddc84">${Array.from({ length: 14 }, (_, i) => `<rect x="${116 + (i % 2) * 76}" y="${76 + Math.floor(i / 2) * 6}" width="${18 + ((i * 37) % 40)}" height="2.5" rx="1"/>`).join('')}</g>
+      </g>
+      <ellipse cx="183" cy="100" rx="120" ry="60" fill="#3ddc84" opacity=".08"/>
+      ${person(183, 112, 1.25, HACKER, true)}
+      <defs><linearGradient id="skyglow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b4a8a" stop-opacity=".6"/><stop offset="1" stop-color="#0a0f1c" stop-opacity="0"/></linearGradient></defs>`,
+  },
+  {
+    tag: 'Download complete',
+    text: 'Proof of what the corp has been hiding. One real stick, three fakes.',
+    art: `
+      <rect width="360" height="220" fill="#06170f"/>
+      <g fill="#3ddc84" opacity=".18">${Array.from({ length: 22 }, (_, i) => `<text x="${(i * 53) % 360}" y="${12 + ((i * 29) % 210)}" font-family="monospace" font-size="10">${['0x7f', 'SELECT *', 'ssh root', '█▓▒░', 'decrypt', '/vault/'][i % 6]}</text>`).join('')}</g>
+      <rect x="60" y="62" width="240" height="96" rx="10" fill="#0b2418" stroke="#3ddc84" stroke-width="1.5"/>
+      <text x="80" y="92" fill="#bfffd9" font-family="monospace" font-size="13">▸ vault/evidence.tar</text>
+      <rect x="80" y="108" width="200" height="12" rx="6" fill="#123824"/>
+      <rect class="bar" x="80" y="108" width="200" height="12" rx="6" fill="#3ddc84"/>
+      <text class="done" x="80" y="144" fill="#3ddc84" font-family="monospace" font-size="12">100% · 4.2 GB · COPIED</text>
+      <g transform="translate(276 150) rotate(-18)"><rect width="34" height="14" rx="3" fill="${HACKER}"/><rect x="34" y="3" width="10" height="8" fill="#ccc"/></g>`,
+  },
+  {
+    tag: 'CAM 07 · Lobby',
+    text: 'Camera 7 saw four hoods leave. By morning, your faces are on every screen.',
+    art: `
+      <rect width="360" height="220" fill="#1c2420"/>
+      <g filter="url(#grain)" opacity=".9">
+        <path d="M0 220 L120 120 L240 120 L360 220 Z" fill="#2a332e"/>
+        <rect x="120" y="40" width="120" height="80" fill="#222b27"/>
+        <rect x="160" y="62" width="40" height="58" fill="#33403a"/>
+        ${person(178, 128, 1.1, '#6c7a72')}
+      </g>
+      <rect class="lock" x="150" y="96" width="56" height="84" fill="none" stroke="#ff4d4d" stroke-width="2"/>
+      <text class="lock" x="150" y="92" fill="#ff4d4d" font-family="monospace" font-size="10">MATCH 97%</text>
+      <g fill="#cfe" font-family="monospace" font-size="11"><text x="14" y="22">CAM 07</text><text x="250" y="210">03-12 23:58:14</text></g>
+      <circle class="rec" cx="330" cy="18" r="6" fill="#ff3b3b"/><text x="292" y="22" fill="#ff8080" font-family="monospace" font-size="11">REC</text>
+      <g opacity=".12">${Array.from({ length: 55 }, (_, i) => `<rect y="${i * 4}" width="360" height="1.5" fill="#000"/>`).join('')}</g>
+      <defs><filter id="grain"><feTurbulence baseFrequency=".9" numOctaves="1" result="n"/><feColorMatrix type="saturate" values="0"/><feBlend in="SourceGraphic" mode="multiply"/></filter></defs>`,
+  },
+  {
+    tag: 'Day 1 · 08:00',
+    text: 'Nobody knows whose stick is real. So you split up, and they hunt all four.',
+    art: `
+      <rect width="360" height="220" fill="#0f1626"/>
+      <g stroke="#2d3d63" stroke-width="5" stroke-linecap="round"><path d="M115 110 L209 40 L281 121 L151 185 Z M115 110 L281 121"/></g>
+      ${CITY.map((c) => `<g transform="translate(${c.map.x * 360} ${c.map.y * 220})"><circle r="26" fill="#1c2742" stroke="#3a4f80" stroke-width="2"/><text y="7" text-anchor="middle" font-size="20">${c.icon}</text><text y="42" text-anchor="middle" fill="#a9b3cc" font-size="10" font-family="system-ui">${c.name}</text></g>`).join('')}
+      ${[[100, 90], [135, 125], [200, 30], [225, 52], [270, 105], [300, 132], [140, 175], [168, 196]].map(([x, y], i) => `<g class="hunt" style="animation-delay:${i * 0.18}s" transform="translate(${x} ${y})"><circle r="9" fill="#ff4d4d" opacity=".25"/><circle r="4" fill="#ff4d4d"/></g>`).join('')}`,
+  },
+  {
+    tag: 'The plan',
+    text: `Recover ${CLUES} key shards. Survive ${SURVIVE_DAYS} days. The backdoor opens at ${EXIT_AT}.`,
+    art: `
+      <rect width="360" height="220" fill="#101a2c"/>
+      ${[0, 1, 2].map((i) => `<g class="pop" style="animation-delay:${0.2 + i * 0.35}s" transform="translate(${70 + i * 60} 90)"><rect x="-24" y="-24" width="48" height="48" rx="12" fill="#0f2430" stroke="#2ee6ff" stroke-width="2"/><text y="9" text-anchor="middle" font-size="24">💾</text></g>`).join('')}
+      <g class="pop" style="animation-delay:1.3s" transform="translate(268 90)"><rect x="-30" y="-24" width="60" height="48" rx="12" fill="#1f2c4a" stroke="#3ddc84" stroke-width="2"/><text y="9" text-anchor="middle" font-size="24">🚪</text></g>
+      <text x="230" y="96" fill="#a9b3cc" font-size="22" text-anchor="middle">→</text>
+      <g class="pop" style="animation-delay:1.7s"><rect x="90" y="150" width="180" height="34" rx="17" fill="#2a1630" stroke="${HACKER}"/><text x="180" y="172" text-anchor="middle" fill="#fff" font-size="13" font-family="system-ui" font-weight="700">🗓️ Survive ${SURVIVE_DAYS} days</text></g>`,
+  },
+];
+
+// ---------- the crew (decision 154) ----------
+/** Every run starts in the crew's hideout, a server room behind a shop front: four hackers, four identical sticks, one of
+ *  them real. Nobody says whose, so nobody caught can give it away, and the corp has to hunt all four. They split at the
+ *  door when the street cams come back on. Lines are picked per run with `crewLines`. */
+export const CREW_LINES = {
+  /** In the server room: the plan, in two lines. */
+  sticks: ['Four sticks. One is real.', 'Same sticks. Only one matters.', 'One real stick. Three fakes.', 'Four copies. Three are blank.', 'Pick one. Any one.', 'Mixed them up. Even I lost track.', 'Shuffled. Nobody watched.', 'They all look the same. Good.'],
+  whose: ["Don't tell me whose.", 'Nobody knows whose. Nobody talks.', 'If they catch you, you know nothing.', 'Get caught? Act surprised.', "They can't squeeze what we don't know.", 'Make them chase all four.', 'Whoever has the real one: get it out.', 'Nobody plays hero. Just run.'],
+  /** Your old crew back for New Game+ (decision 151). */
+  again: ['Like last time.', 'Back together. Briefly.', 'One more story to break.', 'Same four. Bigger leak.', 'Missed this. Not really.', 'Told you they would rebuild it.'],
+  /** On the street, before the countdown: why three, two, one. */
+  cams: ['Cams loop back in three…', 'Street cams back in three…', 'Loop ends in three…', 'Blind spot closes in three…', "Drones up in three. Ready?", 'Feed comes back in three…', 'On my count. Three…'],
+};
+/** This run's lines, from its seed (no dice of the game's): [sticks, whose, cams]. */
+export function crewLines(seed: number, ng: boolean): [string, string, string] {
+  const at = (xs: string[], k: number) => xs[Math.abs(Math.imul(seed + k, 0x9e3779b1) >>> 7) % xs.length];
+  return [at(ng ? CREW_LINES.again : CREW_LINES.sticks, 1), at(CREW_LINES.whose, 2), at(CREW_LINES.cams, 3)];
+}
+
+// ---------- outro: the case file ----------
+const ICON: Record<LogEntry['kind'], string> = {
+  spotted: '🚨', escaped: '😮‍💨', ping: '📡', called: '📞', questioned: '💬', tracked: '🛡️', clue: '💾', joker: '🃏', move: '📍', couch: '🛋️', empty: '⚠️', end: '🏁', rumour: '📶', rival: '🕶️',
+};
+const time = (t: number) => `${String(hour(t)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+const where = (e: LogEntry) => CITY[e.d]?.name ?? '';
+const steps = (n: number) => `${n} step${n === 1 ? '' : 's'}`;
+
+export type Factor = { key: string; icon: string; title: string; text: string; tip: string; avoidable: boolean };
+/** Every way this catch can be read, most telling first (decision 76). */
+export function factors(s: SimState, end: LogEntry | undefined): Factor[] {
+  const last = [...s.log].reverse().find((e) => e.kind === 'spotted');
+  const sc: CatchScene = end?.scene ?? { hunters: 0, sides: 0, doing: last?.doing, chaseMin: 0, asleep: false, hiding: false, indoors: false, empty: [], wanted: s.wanted, look: s.runner.look, lead: last?.lead, why: last?.why ?? [] };
+  const out: Factor[] = [];
+  const doing = sc.doing ?? '';
+  const odd = doing && !['walking', 'standing around', 'walking to a couch', 'asleep indoors'].includes(doing);
+  if (end?.text.includes('dumpster')) out.push({ key: 'dumpster', icon: '🗑️', title: 'Trapped in a dumpster', text: 'A hunter watched you climb in, then simply opened the lid.', tip: 'Break line of sight first. In view, a dumpster is a cage.', avoidable: true });
+  if (sc.look === 'hacker' || end?.why?.[0]?.includes('hacker look')) out.push({ key: 'hacker', icon: '🕶️', title: 'Recognised on sight', text: 'You were still in your hacker clothes: every hunter has your photo.', tip: 'Copy a local\'s look in the first minutes. Disguised, hunters only notice you up close.', avoidable: true });
+  if (sc.hunters >= 2 && sc.sides >= 2) out.push({ key: 'surrounded', icon: '🎯', title: 'Surrounded', text: `${sc.hunters} hunters closed in from ${sc.sides} sides. Every way out was covered.`, tip: 'When a second hunter shows up, break off: a corner, a door, or 💨 smoke.', avoidable: false });
+  if (doing.startsWith('asleep out') || (sc.asleep && !sc.indoors)) out.push({ key: 'asleep', icon: '💤', title: 'Caught napping', text: 'They found you asleep out in the open.', tip: 'Sleep where eyes can\'t reach: a shelter bed, a couch, or a bench behind a garden fence.', avoidable: true });
+  else if (odd) out.push({ key: 'redhanded', icon: '🫢', title: 'Caught red-handed', text: `They surprised you ${doing}.`, tip: 'Check for hunters before anything odd. A shop browse makes you normal again.', avoidable: true });
+  if (sc.lead === 'a ping') out.push({ key: 'ping', icon: '📡', title: 'The ping found you', text: 'A ping sent them straight to your area while you were out in the open.', tip: 'Ping coming? Get under a roof: the trace blurs.', avoidable: true });
+  if (sc.lead && /local|someone you|shopkeeper/.test(sc.lead)) out.push({ key: 'ratted', icon: '📞', title: 'Ratted out', text: `They came because of ${sc.lead}.`, tip: 'Grumpy locals talk. Keep clear of them while wanted.', avoidable: true });
+  if (sc.lead?.startsWith('a trace')) out.push({ key: 'traced', icon: '🛡️', title: 'Followed', text: `They tracked you here: ${sc.lead.replace('a trace (', '').replace(')', '')}.`, tip: 'Leave districts when no hunter sees you, and avoid the metro at ★★ or more.', avoidable: true });
+  if (sc.empty.length) out.push({ key: 'slow', icon: '🐢', title: 'Too weak to run', text: `Running on empty (${sc.empty.map((k) => ({ thirst: 'water', hunger: 'food', energy: 'sleep' } as Record<string, string>)[k]).join(', ')}) slowed you down.`, tip: 'Top up before a shard hunt. A couch night refills everything.', avoidable: true });
+  if (sc.wanted >= 2) out.push({ key: 'wanted', icon: '★', title: `Wanted ${'★'.repeat(sc.wanted)}`, text: 'Each star makes hunters see further and run faster.', tip: 'After a chase, lie low for 2 calm hours and the star drops.', avoidable: true });
+  if (sc.chaseMin >= 15 && !out.some((f) => f.key === 'surrounded')) out.push({ key: 'outrun', icon: '🏃', title: 'Run down', text: `They stayed on your heels for ${sc.chaseMin} min.`, tip: 'Open streets lose chases. Break line of sight: corners, doors, fences.', avoidable: false });
+  if (!out.length) out.push({ key: 'luck', icon: '🎲', title: 'Wrong corner', text: `A patrol turned the corner right onto you while you were ${doing || 'walking'}.`, tip: 'Move with the crowd. Patrols turn corners when you least expect.', avoidable: false });
+  return out;
+}
+
+/** The main reason for a catch (factor key), for the nemesis trait and the perk it teaches. */
+export function mainCause(s: SimState): string {
+  const end = [...s.log].reverse().find((e) => e.kind === 'end');
+  return factors(s, end)[0].key;
+}
+
+/** One line in a list: icon, title, optional small text. */
+export type Row = { icon: string; title: string; sub?: string };
+/** A debrief section (decision 76), as data so the browser and the React Native port render the same thing. */
+export type DebriefSection =
+  | { kind: 'scene'; icon: string; title: string; text: string; verdict?: { tone: 'fair' | 'luck'; text: string; mistakes: number } }
+  | { kind: 'facts'; heading?: string; rows: Row[] }
+  | { kind: 'tips'; heading?: string; tips: string[] };
+export type DebriefDay = { day: number; spotted: number; clues: number; entries: { time: string; icon: string; text: string; where: string }[] };
+export type Debrief = {
+  kind: 'win' | 'caught' | 'collapsed'; heading: string; hint: string; sections: DebriefSection[];
+  stats: { value: string; label: string; icon: string }[]; days: DebriefDay[];
+};
+
+/** Days survived and shards found: the debrief's first two numbers and the personal bests. */
+export function runTally(s: SimState): { days: number; shards: number } {
+  const d = dayOf(s.t) - 1;
+  return { days: s.result?.kind === 'win' || d >= SURVIVE_DAYS ? Math.max(SURVIVE_DAYS, d) : d, shards: s.runner.clues };
+}
+
+/** The end screen as data: one scene, whether it was fair, and what to try next run. */
+export function debriefData(s: SimState): Debrief {
+  const res = s.result!, log = s.log, end = [...log].reverse().find((e) => e.kind === 'end');
+  const spots = log.filter((e) => e.kind === 'spotted');
+  const escapes = log.filter((e) => e.kind === 'escaped');
+  const chaseMin = escapes.reduce((a, e) => a + (e.mins ?? 0), 0) + (end?.scene?.chaseMin ?? 0);
+  const heading = { win: 'ESCAPED', caught: 'CAUGHT', collapsed: 'COLLAPSED' }[res.kind];
+  const sections: DebriefSection[] = [];
+
+  if (res.kind === 'caught') {
+    const fs = factors(s, end), main = fs[0], also = fs.slice(1, 3);
+    const mistakes = fs.filter((f) => f.avoidable);
+    const verdict = mistakes.length
+      ? { tone: 'fair' as const, text: `⚖️ Fair catch · ${mistakes.length} avoidable mistake${mistakes.length > 1 ? 's' : ''}`, mistakes: mistakes.length }
+      : { tone: 'luck' as const, text: '🎲 Tough luck · you played it clean', mistakes: 0 };
+    sections.push({ kind: 'scene', icon: main.icon, title: main.title, text: main.text, verdict });
+    if (also.length) sections.push({ kind: 'facts', heading: 'Also against you', rows: also.map((f) => ({ icon: f.icon, title: f.title, sub: f.text })) });
+    const first = [...spots].reverse()[0];
+    if (first) sections.push({ kind: 'facts', heading: 'The turning point', rows: [{ icon: '⏱️', title: `${clock(first.t)} · ${where(first)}`, sub: `A hunter${first.lead ? ` sent by ${first.lead}` : ' on patrol'} spotted you ${first.doing ?? ''}${extra(first)}.` }] });
+    sections.push({ kind: 'tips', heading: 'Next run', tips: [main, ...also].map((f) => f.tip) });
+  } else if (res.kind === 'collapsed') {
+    const need = end?.why?.[0] ?? 'a need ran empty';
+    sections.push({ kind: 'scene', icon: '🥀', title: 'Ran dry', text: `${need[0].toUpperCase()}${need.slice(1)}. No hunter needed.`, verdict: { tone: 'fair', text: '⚖️ Avoidable', mistakes: 1 } });
+    sections.push({ kind: 'tips', heading: 'Next run', tips: ['Drink before you set off, and keep water in reach.', 'Ask a friendly local for a couch at night: one night refills every need.'] });
+  } else {
+    const close = [...spots, ...escapes].filter((e) => e.near !== undefined).sort((a, b) => a.near! - b.near!)[0];
+    sections.push(spots.length <= 1
+      ? { kind: 'scene', icon: '😎', title: 'Clean getaway', text: !spots.length ? 'Not a single hunter ever got onto you.' : close ? `Seen once: ${clock(close.t)} in ${where(close)}, ${steps(close.near!)} away. Never again.` : 'Seen once. Never again.' }
+      : { kind: 'scene', icon: '😰', title: 'Close shave', text: close ? `${clock(close.t)} in ${where(close)}: a hunter got within ${steps(close.near!)} of you.` : `Spotted ${spots.length} times and still out.` });
+    const best = [...spots].sort((a, b) => (a.near ?? 99) - (b.near ?? 99))[0];
+    if (best?.lead) sections.push({ kind: 'facts', heading: 'Their best move', rows: [{ icon: '🎯', title: `They found you through ${best.lead}`, sub: leadAdvice(best.lead) }] });
+  }
+  // A habit worth knowing about: the same thing behind most spottings.
+  const habits = tally(spots.map((e) => e.doing ?? '').filter((d) => d && !['walking', 'standing around'].includes(d)));
+  if (habits[0] && habits[0][1] >= 3) sections.push({ kind: 'facts', heading: 'Your habit', rows: [{ icon: '🔁', title: `${habits[0][1]} of your ${spots.length} spottings came while ${habits[0][0]}` }] });
+
+  const days = [...new Set(log.map((e) => dayOf(e.t)))].map((d) => {
+    const es = log.filter((e) => dayOf(e.t) === d && e.kind !== 'ping');
+    return { day: d, spotted: es.filter((e) => e.kind === 'spotted').length, clues: es.filter((e) => e.kind === 'clue').length, entries: es.map((e) => ({ time: time(e.t), icon: ICON[e.kind], text: e.text, where: where(e) })) };
+  });
+  const rt = runTally(s);
+  const stats = [
+    { value: rt.days >= SURVIVE_DAYS ? String(rt.days) : `${rt.days}/${SURVIVE_DAYS}`, label: 'days', icon: 'calendar' },
+    { value: `${rt.shards}/${CLUES}`, label: 'shards', icon: 'shard' },
+    { value: String(spots.length), label: 'spotted', icon: 'eye' },
+    { value: `${(chaseMin / 60).toFixed(1)}h`, label: 'on the run', icon: 'hourglass' },
+  ];
+  return { kind: res.kind, heading, hint: `${clock(s.t)} · ${end ? where(end) : ''}`, sections, stats, days };
+}
+
+/** The end screen as HTML (browser build). */
+export function debrief(s: SimState): string {
+  const d = debriefData(s);
+  const scene = (icon: string, title: string, text: string, badge?: string) =>
+    `<div class="scene"><div class="sicon">${icon}</div><div><b>${esc(title)}</b><p>${esc(text)}</p>${badge ?? ''}</div></div>`;
+  const tip = (t: string) => `<li><b>💡</b><span>${esc(t)}</span></li>`;
+  const sections = d.sections.map((x) => x.kind === 'scene'
+    ? scene(x.icon, x.title, x.text, x.verdict ? `<span class="verdict ${x.verdict.tone}">${x.verdict.text}</span>` : undefined)
+    : x.kind === 'facts'
+      ? `${x.heading ? `<h3>${x.heading}</h3>` : ''}<ul class="facts">${x.rows.map((r) => row(r.icon, r.title, r.sub)).join('')}</ul>`
+      : `${x.heading ? `<h3>${x.heading}</h3>` : ''}<ul class="tips">${x.tips.map(tip).join('')}</ul>`);
+  const tl = d.days.map((day) => `<details><summary>Day ${day.day} <span>${day.spotted}🚨 · ${day.clues}💾</span></summary><ol class="story">${day.entries.map((e) => `<li><time>${e.time}</time><b>${e.icon}</b><span>${esc(e.text)} <small>${esc(e.where)}</small></span></li>`).join('')}</ol></details>`).join('');
+  return `<div class="dossier ${d.kind}">
+    <div class="stamp">${d.heading}</div>
+    <p class="hint">${d.hint}</p>
+    ${sections.join('')}
+    <div class="stats">
+      ${d.stats.map((x) => `<div><b>${x.value}</b><small>${x.label}</small></div>`).join('\n      ')}
+    </div>
+    ${s.log.length ? `<details class="casefile"><summary>📁 Full case file</summary><div class="timeline">${tl}</div></details>` : ''}
+  </div>`;
+}
+/** The reasons behind a spotting that the "doing" text doesn't already say. */
+const extra = (e: LogEntry) => { const w = (e.why ?? []).filter((x) => !x.startsWith('just unlucky') && !(e.doing ?? '').includes(x)); return w.length ? `, ${w.join(', ')}` : ''; };
+const leadAdvice = (lead: string): string =>
+  lead === 'a ping' ? 'Get under a roof before a ping.' : /local|someone you|shopkeeper/.test(lead) ? 'Unfriendly people talk to hunters.' : 'Leave districts unseen.';
+const tally = (xs: string[]) => {
+  const m = new Map<string, number>();
+  for (const x of xs) m.set(x, (m.get(x) ?? 0) + 1);
+  return [...m.entries()].sort((a, b) => b[1] - a[1]);
+};
+const row = (icon: string, title: string, sub?: string) =>
+  `<li><b>${icon}</b><div><span>${esc(title)}</span>${sub ? `<small>${esc(sub)}</small>` : ''}</div></li>`;

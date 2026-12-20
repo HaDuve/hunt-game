@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+<meta name="theme-color" content="#05040a" />
+<title>Survive the City · neon noir slice</title>
+<style>
+  :root { --mag: #ff2a8c; --cyan: #19d9ff; --amber: #ffa21a; --ink: #e8f6ff; --dim: #8aa0b8; --bg: rgba(6, 5, 14, .78); --line: rgba(25, 217, 255, .28);
+    --mono: ui-monospace, "SF Mono", "IBM Plex Mono", Menlo, Consolas, monospace; --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #05040a; overflow: hidden; color: var(--ink); font: 15px/1.35 var(--sans); user-select: none; -webkit-user-select: none; }
+  canvas#c { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; touch-action: none; }
+  .layer { position: fixed; inset: 0; display: none; pointer-events: none; padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+  .layer.on { display: flex; }
+  .layer > * { pointer-events: auto; }
+  button { font: 600 14px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink); background: var(--bg); border: 1px solid var(--line); padding: 12px 18px; border-radius: 3px; cursor: pointer; min-height: 44px; }
+  button:hover, button:focus-visible, button.focus { outline: none; border-color: var(--cyan); box-shadow: 0 0 0 1px var(--cyan), 0 0 18px rgba(25,217,255,.45); color: #fff; }
+  button.primary { border-color: var(--mag); color: #fff; background: linear-gradient(180deg, rgba(255,42,140,.28), rgba(255,42,140,.08)); box-shadow: 0 0 22px rgba(255,42,140,.35); }
+  button.primary:focus-visible, button.primary.focus, button.primary:hover { box-shadow: 0 0 0 2px var(--mag), 0 0 30px rgba(255,42,140,.7); }
+  button.on { border-color: var(--cyan); color: var(--cyan); }
+  button[disabled] { opacity: .4; cursor: default; }
+  .panel { background: var(--bg); border: 1px solid var(--line); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); border-radius: 4px; }
+  h1, h2 { font-family: var(--mono); margin: 0; letter-spacing: .14em; }
+  .hint { color: var(--dim); font: 12px var(--mono); }
+  kbd { font: 11px var(--mono); border: 1px solid #456; border-radius: 3px; padding: 0 4px; color: var(--cyan); }
+
+  /* Title */
+  #title { flex-direction: column; align-items: center; justify-content: center; gap: 22px; background: radial-gradient(ellipse at center, transparent 30%, rgba(5,4,10,.75)); }
+  .logo { text-align: center; }
+  .logo h1 { font-size: clamp(34px, 8vw, 78px); line-height: .95; color: #fff; text-shadow: 0 0 6px var(--mag), 0 0 26px var(--mag), 0 0 60px rgba(255,42,140,.6); }
+  .logo h1 span { display: block; color: #fff; text-shadow: 0 0 6px var(--cyan), 0 0 26px var(--cyan), 0 0 60px rgba(25,217,255,.6); }
+  .logo p { margin: 10px 0 0; font: 13px var(--mono); letter-spacing: .3em; color: var(--dim); }
+  .stack { display: flex; flex-direction: column; gap: 10px; min-width: min(320px, 86vw); }
+  .foot { position: absolute; bottom: max(12px, env(safe-area-inset-bottom)); left: 0; right: 0; text-align: center; }
+
+  /* Loadout */
+  #loadout { align-items: center; justify-content: center; background: rgba(5,4,10,.55); }
+  #loadout .panel { width: min(560px, 96vw); max-height: 94vh; overflow: auto; padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .label { font: 11px var(--mono); letter-spacing: .2em; color: var(--dim); text-transform: uppercase; }
+  input[type=text] { font: 600 18px var(--mono); letter-spacing: .12em; text-transform: uppercase; background: #0b0a16; color: #fff; border: 1px solid var(--line); padding: 10px 12px; width: 100%; border-radius: 3px; }
+  .swatch { width: 44px; height: 44px; padding: 0; border-radius: 50%; }
+  .perk { flex: 1 1 150px; text-align: left; text-transform: none; letter-spacing: 0; font: 13px var(--sans); padding: 10px; }
+  .perk b { display: block; font: 600 13px var(--mono); letter-spacing: .06em; margin-bottom: 2px; }
+  .perk.on { background: rgba(25,217,255,.12); }
+  .plan { display: flex; gap: 6px; flex-wrap: wrap; }
+  .plan span { font: 12px var(--mono); border: 1px solid #334; padding: 4px 8px; border-radius: 3px; }
+  .plan span.start { border-color: var(--mag); color: #fff; }
+
+  /* HUD */
+  #hud { flex-direction: column; justify-content: space-between; }
+  #hud .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  .clock { padding: 8px 12px; font: 600 15px var(--mono); letter-spacing: .06em; }
+  .clock small { display: block; font: 11px var(--mono); color: var(--dim); letter-spacing: .1em; }
+  .needs { display: grid; grid-template-columns: auto 90px; gap: 3px 8px; padding: 8px 10px; font: 11px var(--mono); align-items: center; margin-top: 6px; }
+  .bar { height: 6px; background: #1a1a28; border-radius: 3px; overflow: hidden; } .bar i { display: block; height: 100%; background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
+  .bar.low i { background: var(--mag); box-shadow: 0 0 8px var(--mag); }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; max-width: 60vw; }
+  .chip { font: 600 11px var(--mono); letter-spacing: .1em; padding: 4px 8px; border-radius: 3px; border: 1px solid #445; background: var(--bg); }
+  .chip.hot { border-color: var(--mag); color: #fff; box-shadow: 0 0 12px rgba(255,42,140,.6); animation: blink .5s steps(2) infinite; }
+  .chip.ok { border-color: #2c6; color: #8fe; }
+  @keyframes blink { 50% { opacity: .55; } }
+  .speed { display: flex; gap: 4px; } .speed button { padding: 8px 10px; min-width: 44px; }
+  .perf { font: 10px var(--mono); color: var(--dim); text-align: right; margin-top: 6px; white-space: pre; }
+  #toasts { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px; align-items: center; pointer-events: none; width: min(520px, 92vw); }
+  .toast { padding: 8px 14px; font: 13px var(--sans); text-align: center; animation: tin .25s ease-out; }
+  .toast.out { opacity: 0; transition: opacity .5s; }
+  @keyframes tin { from { opacity: 0; transform: translateY(-6px); } }
+  #hud .bottom { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; }
+  .jokers { display: flex; gap: 6px; flex-wrap: wrap; }
+  .jokers button { font-size: 20px; padding: 6px 10px; min-width: 52px; letter-spacing: 0; text-transform: none; }
+  .jokers button small { display: block; font: 9px var(--mono); color: var(--dim); }
+  #act { width: 92px; height: 92px; border-radius: 50%; font-size: 15px; border-color: var(--mag); box-shadow: 0 0 24px rgba(255,42,140,.45); background: rgba(255,42,140,.14); }
+  #act small { display: block; font: 10px var(--mono); color: var(--dim); }
+  #flash { position: fixed; inset: 0; pointer-events: none; box-shadow: inset 0 0 120px 30px rgba(255,20,60,.0); transition: box-shadow .3s; }
+  #flash.on { box-shadow: inset 0 0 140px 40px rgba(255,20,60,.55); }
+  #stick { position: fixed; left: 0; top: 0; width: 112px; height: 112px; border-radius: 50%; border: 1px solid var(--line); background: rgba(25,217,255,.06); display: none; pointer-events: none; }
+  #stick i { position: absolute; left: 36px; top: 36px; width: 40px; height: 40px; border-radius: 50%; background: rgba(25,217,255,.35); box-shadow: 0 0 16px var(--cyan); }
+
+  /* Menus */
+  #menu, #draft, #pause { align-items: flex-end; justify-content: flex-end; }
+  #draft, #pause { align-items: center; justify-content: center; background: rgba(5,4,10,.45); }
+  #menu .panel, #draft .panel, #pause .panel { padding: 12px; display: flex; flex-direction: column; gap: 8px; min-width: min(340px, 92vw); max-height: 70vh; overflow: auto; margin-bottom: 110px; }
+  #draft .panel, #pause .panel { margin: 0; }
+  .opt { text-transform: none; letter-spacing: 0; font: 14px var(--sans); text-align: left; display: flex; justify-content: space-between; gap: 12px; }
+  .opt small { color: var(--dim); font: 11px var(--mono); }
+
+  /* End */
+  #end { align-items: center; justify-content: center; background: radial-gradient(ellipse at center, rgba(5,4,10,.35), rgba(5,4,10,.85)); }
+  #end .panel { width: min(560px, 96vw); max-height: 94vh; overflow: auto; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+  #end h1 { font-size: clamp(40px, 10vw, 72px); text-align: center; }
+  #end h1.caught, #end h1.collapsed { color: #fff; text-shadow: 0 0 8px var(--mag), 0 0 30px var(--mag); }
+  #end h1.win { color: #fff; text-shadow: 0 0 8px #2f8, 0 0 30px #2f8; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .stats div { text-align: center; padding: 8px 4px; border: 1px solid #334; border-radius: 3px; } .stats b { display: block; font: 600 20px var(--mono); } .stats span { font: 10px var(--mono); color: var(--dim); text-transform: uppercase; letter-spacing: .1em; }
+  .scene { display: flex; gap: 12px; } .scene .sicon { font-size: 30px; } .scene p { margin: 4px 0 0; color: #cfe; }
+  ul.tips { margin: 0; padding-left: 18px; color: #cfe; font-size: 13px; }
+  #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font: 13px var(--mono); letter-spacing: .3em; color: var(--dim); }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="flash"></div>
+<div id="stick"><i></i></div>
+<div id="loading">LOADING THE CITY…</div>
+
+<div id="title" class="layer">
+  <div class="logo"><h1>SURVIVE<span>THE CITY</span></h1><p>NEON NOIR · VERTICAL SLICE</p></div>
+  <div class="stack">
+    <button class="primary" data-nav id="b-play">Play</button>
+    <button data-nav id="b-quality">Quality: auto</button>
+  </div>
+  <div class="foot hint" id="title-hint">Move <kbd>WASD</kbd> / stick / drag · Act <kbd>E</kbd> / Ⓐ / tap ACT · Joker <kbd>Q</kbd> / Ⓧ · Speed <kbd>[</kbd><kbd>]</kbd> / LB RB · Pause <kbd>P</kbd> / Start</div>
+</div>
+
+<div id="loadout" class="layer">
+  <div class="panel">
+    <h2>LOADOUT</h2>
+    <div><div class="label">Handle</div><input type="text" id="alias" maxlength="12" spellcheck="false" autocomplete="off" /></div>
+    <div><div class="label">Hoodie</div><div class="row" id="hoods"></div></div>
+    <div><div class="label" id="perk-label">Perks</div><div class="row" id="perks"></div></div>
+    <div><div class="label">Tonight's city</div><div class="plan" id="plan"></div></div>
+    <div class="row"><button class="primary" data-nav id="b-start" style="flex:1">Start run</button><button data-nav id="b-back">Back</button></div>
+  </div>
+</div>
+
+<div id="hud" class="layer">
+  <div class="top">
+    <div>
+      <div class="clock panel" id="clock"></div>
+      <div class="needs panel" id="needs"></div>
+      <div class="chips" id="chips"></div>
+    </div>
+    <div>
+      <div class="speed" id="speed"></div>
+      <div class="perf" id="perf"></div>
+    </div>
+  </div>
+  <div id="toasts"></div>
+  <div class="bottom">
+    <div class="jokers" id="jokers"></div>
+    <button id="act">ACT<small id="act-hint">E</small></button>
+  </div>
+</div>
+
+<div id="menu" class="layer"><div class="panel" id="menu-list"></div></div>
+<div id="draft" class="layer"><div class="panel"><h2>PICK A JOKER</h2><div id="draft-list" class="stack"></div></div></div>
+<div id="pause" class="layer"><div class="panel"><h2>PAUSED</h2><button class="primary" data-nav id="b-resume">Resume</button><button data-nav id="b-quit">Give up · to title</button></div></div>
+
+<div id="end" class="layer"><div class="panel" id="end-body"></div></div>
+
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
