@@ -1,18 +1,34 @@
 // The director's layer (decisions 87, 88): letterbox bars, the location card, beat cards, screen flashes,
 // the chase and hunger vignettes, the spotted banner and the white flash.
 import { Text, View } from 'react-native';
-import Animated from 'react-native-reanimated';
+import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { useGame } from './useGame';
 import { A, font, grad, r, RAW, T, monoFace, type } from './theme';
 import { Icon } from './Icon';
-import { beat as beatAnim, beatStay, flash, fxPulse, fxRing, loc, pulseAlt, spotted } from './anim';
+import { beat as beatAnim, radioBlink, beatStay, flash, fxPulse, fxRing, loc, pulseAlt, spotted } from './anim';
 import Portrait from './Portrait';
 import { Slam } from './Slam';
+import { slideIn } from './anim';
 import { beatMeaning, MEANING_TOKEN } from './slam';
 import type { Appearance } from '../../../src/survival/meta';
 import type { Beat } from '../game/game';
 
 const fill = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 } as const;
+
+/** A hunter's radio line flashes in the toast style: the same slate and slide, danger-red edge, a signal flicker (#61). */
+function RadioFlash({ h }: { h: number }) {
+  const r0 = useGame((g) => g.radio);
+  const reduced = useReducedMotion();
+  if (!r0) return null;
+  return (
+    <Animated.View key={r0.id} style={[{ position: 'absolute', left: 0, right: 0, top: h * 0.2, alignItems: 'center' }, slideIn]}>
+      <Animated.View accessible accessibilityLabel={`Radio: ${r0.text}`} style={[{ maxWidth: '92%', width: 360, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: T.base, borderWidth: 1, borderColor: T.line, borderLeftWidth: 2, borderLeftColor: T.danger, paddingVertical: 7, paddingLeft: 11, paddingRight: 13, borderRadius: r.sm, boxShadow: `0 6px 24px ${A.black(0.45)}, 0 0 18px ${A.danger(0.35)}` }, reduced ? null : radioBlink]}>
+        <Icon e="📻" size={15} color={T.danger} />
+        <Text style={font(12.5, '600', { color: T.ink, flex: 1 })}>{r0.text}</Text>
+      </Animated.View>
+    </Animated.View>
+  );
+}
 
 export function Effects({ h }: { h: number }) {
   const e = useGame((g) => ({ ...g.flags, fx: g.fx, loc: g.loccard, beat: g.beat, alertbar: g.alertbar, flash: g.flash }));
@@ -32,6 +48,7 @@ export function Effects({ h }: { h: number }) {
           <Text style={font(12, '600', { color: RAW.xc9d0ea, textShadowColor: RAW.black, textShadowRadius: 8, textShadowOffset: { width: 0, height: 2 } })}>{e.loc.sub}</Text>
         </Animated.View>
       ) : null}
+      <RadioFlash h={h} />
       {e.beat && !(e.beat.kind === 'caughtby' && e.catchPhase !== 'headline') ? <BeatCard key={e.beat.id} b={e.beat} h={h} /> : null}
       {e.alertbar ? (
         <Animated.View key={e.alertbar} style={[{ position: 'absolute', top: h * 0.34 - 28, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 12, opacity: 0 }, spotted]}>

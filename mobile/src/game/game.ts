@@ -5,6 +5,7 @@
 import { NEON } from '../../../src/survival/neon';
 import { CATCH, CatchPhase, catchGrade, catchPhase, lockProgress } from '../../../src/survival/catch';
 import { beatMeaning, type Meaning } from '../ui/slam';
+import { RADIO_MS, isRadio, type RadioFlash } from '../ui/debrief';
 import { CITY, KINDS } from '../../../src/survival/city';
 import { Appearance, Escapee, HOODS, Meta, NemesisRec, Reward, RunSetup, Settled, claim, finalePending, newAlias, newGamePlus, newMeta, parseMeta, planRun, rivalCrew, settle } from '../../../src/survival/meta';
 import { Cell, INDOOR, Pos, SCALE, cellOf, dist } from '../../../src/survival/world';
@@ -210,6 +211,9 @@ export class Game {
   /** Where the HUD ends and the dock starts, from the UI layout. */
   layout = { top: 90, bottom: 600 };
   bubbles: Bubble[] = [];
+  /** The hunters' newest radio line, flashed in the toast style for RADIO_MS (#61). */
+  radio: RadioFlash | null = null;
+  private radioId = 0;
   toasts: UiToast[] = [];
   toastSlot: 'top' | 'bottom' = 'top';
   unread = 0;
@@ -841,7 +845,7 @@ export class Game {
   // ---------- runs ----------
   loadRun(seed: number, plan: RunSetup) {
     this.breakout = null; this.goAt = 0; this.relax = null; this.tipsAfter = 0;
-    this.s = newSim(seed, plan); colourRivals(this.s, this.meta.you.hood); this.speed = 0; resetAnims(); setRunnerHood(HOODS[this.meta.you.hood]?.c); this.bubbles = []; this.saidAt.clear(); this.saysLater.clear(); this.menu = null; this.mapOpen = false; this.endAt = 0; this.catchAt = 0; this.catchSeen = [];
+    this.s = newSim(seed, plan); colourRivals(this.s, this.meta.you.hood); this.speed = 0; resetAnims(); setRunnerHood(HOODS[this.meta.you.hood]?.c); this.bubbles = []; this.radio = null; this.saidAt.clear(); this.saysLater.clear(); this.menu = null; this.mapOpen = false; this.endAt = 0; this.catchAt = 0; this.catchSeen = [];
     this.prev = null; this.usedThisRun = new Set(); this.waypoints = [];
     this.spottedThisRun = false; this.spotFreezeUntil = 0; this.alert = null;
     this.flags = { chased: false, starving: false, deploying: false, ending: false, endKind: '', cinebars: false, catchPhase: '' };
@@ -1338,6 +1342,7 @@ export class Game {
     const k = `${who.kind}${who.id}`, last = this.saidAt.get(k) ?? -1e9;
     if (now - last < BUBBLE.gap) { this.saysLater.set(k, { who, say, at: last + BUBBLE.gap }); return; }
     this.saidAt.set(k, now);
+    if (who.kind === 'hunter' && isRadio(say)) { const id = ++this.radioId; this.radio = { id, text: say.replace(/^📻\s*/, '') }; this.later(() => { if (this.radio?.id === id) { this.radio = null; this.emit(); } }, RADIO_MS); }
     this.bubbles = [...this.bubbles.filter((b) => b.who.kind !== who.kind || b.who.id !== who.id), { who, say, until: now + BUBBLE.show + BUBBLE.fade }];
   }
   private updateToasts(now: number) {
@@ -1568,7 +1573,7 @@ export class Game {
     this.updateToasts(now);
     this.dt = dtMs;
     // The HUD follows the clock and needs at 15 Hz; anything event-like (a toast, tip, card, overlay) shows the same frame.
-    const sig = `${this.screen}|${this.tip?.key}|${this.toasts.map((t) => t.id + (t.out ? 'o' : '')).join()}|${this.beat?.id}|${this.fx?.id}|${this.loccard?.id}|${this.alertbar}|${this.flash}|${this.jOpen}|${this.mapOpen}|${this.logOpen}|${this.settingsOpen}|${this.menu ? 1 : 0}|${Object.values(this.flags).join()}|${s.runner.queue.length}`;
+    const sig = `${this.screen}|${this.tip?.key}|${this.toasts.map((t) => t.id + (t.out ? 'o' : '')).join()}|${this.beat?.id}|${this.radio?.id}|${this.fx?.id}|${this.loccard?.id}|${this.alertbar}|${this.flash}|${this.jOpen}|${this.mapOpen}|${this.logOpen}|${this.settingsOpen}|${this.menu ? 1 : 0}|${Object.values(this.flags).join()}|${s.runner.queue.length}`;
     if (sig !== this.uiSig || now - this.lastEmit >= 66) { this.uiSig = sig; this.lastEmit = now; this.emit(); }
     return true;
   }
