@@ -2,7 +2,7 @@
 // two-screen briefing (loadout, then the threat with hold-to-deploy), the debrief and the unlock cards.
 import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
-import Animated from 'react-native-reanimated';
+import Animated, { useReducedMotion } from 'react-native-reanimated';
 import Svg, { Circle, G, Line, Rect, Text as SvgText } from 'react-native-svg';
 import { CITY, KINDS, kindOf, DistrictKey } from '../../../src/survival/city';
 import { Appearance, HOODS, LEAKS, PERKS, PerkKey, RANKS, TRAITS, Trait, offerTitle, rewardInfo } from '../../../src/survival/meta';
@@ -14,8 +14,8 @@ import { A, C, font, grad, r, RAW, sans, T, TOUCH, type } from './theme';
 import { Icon, IconG, IconText } from './Icon';
 import { Badge, Brackets, Btn, IconBtn, MicroGrid, Pips, Section } from './kit';
 import { Slam } from './Slam';
-import { beatMeaning } from './slam';
-import { artIn, drift, lockOn, bin, binShort, blink, claim, dealIn, fadeIn, flicker, nemin, popChip, shake, slam, sweep, tin } from './anim';
+import { debriefTone, dossierData, flipPlan, glowMs } from './debrief';
+import { artIn, drift, flipIn, leaveCity, lockOn, pickGlow, bin, binShort, blink, claim, dealIn, fadeIn, flicker, nemin, popChip, shake, slam, sweep, tin } from './anim';
 import Portrait from './Portrait';
 import type { Look } from '../../../src/survival/render';
 import { CityArt, DistrictLabel, mapCentre, metroPath, planBox } from './CityPlan';
@@ -140,6 +140,23 @@ export function NemesisCard({ n, old, headline, promoted, fresh, big, beaten, an
         {fresh && !beaten ? <Text style={type.meta(11.5)}>{TRAITS[fresh].text}</Text> : null}
       </View>
       {beaten ? <View style={{ position: 'absolute', top: 14, right: -30, transform: [{ rotate: '24deg' }], backgroundColor: T.mint, paddingVertical: 4, paddingHorizontal: 40 }}><Icon e="check" size={14} color={T.mintInk} weight={3} /></View> : null}
+    </Animated.View>
+  );
+}
+/** The nemesis as a case-file dossier (#61): a folder tab with the file number, the card, then every trait by name and how often they got you. */
+export function NemesisDossier(props: React.ComponentProps<typeof NemesisCard>) {
+  const d = dossierData(props.n);
+  return (
+    <Animated.View accessible accessibilityLabel={`Nemesis dossier, ${d.file}, ${props.n.name}, ${d.rank}, caught you ${d.caught} ${d.caught === 1 ? 'time' : 'times'}`} style={props.anim}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', paddingVertical: 4, paddingHorizontal: 10, borderTopLeftRadius: r.sm, borderTopRightRadius: r.sm, borderWidth: 1, borderBottomWidth: 0, borderColor: `${T.danger}55`, backgroundColor: T.dangerWell }}>
+        <Icon e="folder" size={13} color={T.danger} />
+        <Text style={type.tele(10, T.danger)}>{`DOSSIER · ${d.file}`}</Text>
+      </View>
+      <NemesisCard {...props} anim={undefined} />
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, paddingTop: 8 }}>
+        {d.traits.map((t) => <Badge key={t.key} tone="coral" icon={t.icon}><Text style={font(11.5, '600', { color: T.dangerPale })}>{t.name}</Text></Badge>)}
+        <Badge tone="coral" icon="alert"><Text style={type.num(11.5, '800')}>{`×${d.caught}`}</Text></Badge>
+      </View>
     </Animated.View>
   );
 }
@@ -365,8 +382,8 @@ export function Result({ insets }: { insets: { top: number; bottom: number } }) 
   let n = 0;
   const delay = () => [0, 0, 250, 400, 550, 700, 850][Math.min(6, n++)] ?? 1000;
   return (
-    <CoverScroll kind="result" insets={insets} backdrop={<EndArt />} footer={<Cta step={next.step} onPress={() => g.afterResult()} />}>
-      <Animated.View style={[{ alignSelf: 'flex-start', opacity: 0 }, fadeIn(100)]}><Slam text={d.heading} meaning={beatMeaning(d.kind === 'caught' ? 'caught' : d.kind === 'win' ? 'win' : 'collapsed')} size={38} spacing={2} /></Animated.View>
+    <CoverScroll kind="result" insets={insets} footer={<Cta step={next.step} onPress={() => g.afterResult()} />}>
+      <Animated.View style={[{ opacity: 0 }, fadeIn(100)]}><Freeze kind={d.kind} heading={d.heading}><Slam text={d.heading} meaning={debriefTone(d.kind).meaning} size={44} spacing={3} /></Freeze></Animated.View>
       {d.sections.map((s, i) => (
         <Animated.View key={i} style={[{ gap: 6 }, binShort(delay())]}>
           {s.kind === 'scene' ? (
@@ -425,13 +442,40 @@ export function Result({ insets }: { insets: { top: number; bottom: number } }) 
     </CoverScroll>
   );
 }
-/** Behind the case file (decision 92): who caught you, or you, large and faded beside the text, lit in the outcome's colour. */
-const ART_TONE = { caught: T.danger, win: RAW.mintScene, collapsed: RAW.x8a93b8 } as const;
-function EndArt() {
-  const a = useGame((x) => (x.screen === 'result' ? x.endArt() : null));
-  const hood = useGame((x) => HOODS[x.meta.you.hood]?.c);
-  if (!a) return null;
-  return <FigureArt look={a.look} app={a.app} nemesis={a.nemesis} hood={a.look === 'hacker' ? hood : undefined} tone={ART_TONE[a.tone]} grey={a.tone === 'collapsed'} tag />;
+/** The debrief's hero (#61): one layout for caught, escaped and collapsed. The slam headline sits over a CCTV freeze of your 3D figure;
+ *  `debriefTone(kind)` picks the light, the feed tag and whether you are drained of colour. Escaped shows you leaving the city. */
+const FREEZE_H = 250;
+export function Freeze({ kind, heading, children }: { kind: 'win' | 'caught' | 'collapsed'; heading: string; children: React.ReactNode }) {
+  const tone = debriefTone(kind), reduced = useReducedMotion();
+  const you = useGame((x) => ({ look: x.s.runner.look as Look, hood: HOODS[x.meta.you.hood]?.c }));
+  const light = T[tone.light], w = 138, h = 214;
+  return (
+    <View accessible accessibilityLabel={`${heading}. Security camera freeze frame`} style={{ height: FREEZE_H, borderRadius: r.md, overflow: 'hidden', borderWidth: 1, borderColor: `${light}77`, backgroundColor: T.void, boxShadow: `0 0 0 1px ${light}22, 0 0 32px ${light}33, 0 10px 30px ${A.black(0.45)}` }}>
+      <View style={[fill, grad(`radial-gradient(closest-side at 50% 55%, ${light}44 0%, ${light}14 55%, ${light}00 100%)`)]} />
+      {/* escaped: the city's skyline and the way out; the figure walks into it */}
+      {tone.leaving ? (
+        <View style={{ position: 'absolute', right: 0, bottom: 0, flexDirection: 'row', alignItems: 'flex-end', gap: 3, opacity: 0.5 }}>
+          {[46, 80, 58, 110, 70, 92].map((bh, i) => <View key={i} style={{ width: 20, height: bh, backgroundColor: A.mint(0.16), borderTopWidth: 1, borderColor: A.mint(0.45) }} />)}
+        </View>
+      ) : null}
+      <View style={{ position: 'absolute', left: 0, right: 0, top: 8, alignItems: 'center' }}>
+        <Animated.View style={[{ opacity: tone.grey ? 0.55 : 1, filter: tone.grey ? 'grayscale(1) contrast(1.1)' : 'saturate(0.75) contrast(1.1)' } as never, tone.leaving && !reduced ? leaveCity : null]}>
+          <Portrait bare full look={you.look} hood={you.hood} w={w} h={h} radius={0} />
+        </Animated.View>
+      </View>
+      {/* the feed: scanlines, a recording dot, the camera and the verdict tag */}
+      <View pointerEvents="none" style={[fill, { opacity: 0.1 }, grad(`repeating-linear-gradient(0deg, ${RAW.white} 0px, ${RAW.white} 1px, transparent 1px, transparent 4px)`)]} />
+      <Brackets color={`${light}aa`} len={10} />
+      <View style={{ position: 'absolute', left: 10, top: 8, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <Animated.View style={[{ width: 8, height: 8, borderRadius: 4, backgroundColor: T.danger }, reduced ? null : blink(1200, 0.2)]} />
+        <Text style={type.tele(10, T.ink2)}>REC · CAM 07</Text>
+      </View>
+      <Text style={[type.tele(10, light), { position: 'absolute', right: 10, top: 8 }]}>{tone.tag}</Text>
+      <View style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 36, paddingBottom: 10, alignItems: 'center' }, grad(`linear-gradient(180deg, transparent, ${A.void(0.92)})`)]}>
+        {children}
+      </View>
+    </View>
+  );
 }
 /** A figure large and faded beside the card (decision 92): the end screen's catcher or you, and you on the first briefing screen (decision 131).
  *  `tag`: lock a target box on the head, a blinking dot at its corner (no caption). */
@@ -550,6 +594,7 @@ export function Spoils({ insets }: { insets: { top: number; bottom: number } }) 
     };
   });
   const nem = sp.nem;
+  const reduced = useReducedMotion(), flips = flipPlan(reduced, sp.cards.length, 250), glow = glowMs(reduced);
   // Decision 147: the two sentences the pictures could not carry. What the nemesis change means, and how many cards to take.
   const head = !nem ? '' : nem.kind === 'new' ? `${nem.rec.name} caught you. Now it's personal.` : nem.kind === 'replaced' ? `${nem.rec.name} caught you, and takes over from ${nem.old?.name}.`
     : nem.kind === 'promoted' ? `${nem.rec.name} caught you again. Promoted to ${RANKS[nem.rec.rank]}.` : `You slipped past ${nem.rec.name}. They're off the case.`;
@@ -557,7 +602,7 @@ export function Spoils({ insets }: { insets: { top: number; bottom: number } }) 
   return (
     <CoverScroll kind="spoils" insets={insets} footer={<Cta step="run" onPress={() => g.nextRun()} disabled={sp.hasOffer} />}>
       {sp.slot ? <Animated.View accessible accessibilityLabel={`New perk slot: bring ${sp.slots} perks into every run.`} style={[dealIn(0), { flexDirection: 'row', gap: 12, alignItems: 'center', padding: 12, borderRadius: r.sm, borderWidth: 1, borderColor: `${T.mint}55`, backgroundColor: `${T.mint}12` }]}><Icon e="plus" size={20} color={T.mint} /><Animated.View style={popChip}><Pips n={sp.slots} of={sp.slots} color={T.mint} size={12} gap={6} pop /></Animated.View>{/* Owner request: the dots alone didn't say what was won. */}<Text style={font(13, '700', { color: T.mint, flex: 1 })}>{`New perk slot: bring ${sp.slots} perks into every run.`}</Text></Animated.View> : null}
-      {nem ? <NemesisCard n={nem.rec} old={nem.kind === 'replaced' ? nem.old?.name : undefined} headline={head} promoted={nem.kind === 'promoted'} fresh={nem.learned} big beaten={nem.kind === 'beaten'} anim={fadeIn(250)} /> : null}
+      {nem ? <NemesisDossier n={nem.rec} old={nem.kind === 'replaced' ? nem.old?.name : undefined} headline={head} promoted={nem.kind === 'promoted'} fresh={nem.learned} big beaten={nem.kind === 'beaten'} anim={fadeIn(250)} /> : null}
       {sp.cards.length ? (
         <View style={{ gap: 8 }}>
           {pick ? (
@@ -570,7 +615,7 @@ export function Spoils({ insets }: { insets: { top: number; bottom: number } }) 
             </Animated.View>
           ) : null}
           {sp.cards.map(({ c, info, got, gone }, i) => { const open = !got && !gone && sp.hasOffer; return (
-            <Animated.View key={i} style={[dealIn(i * 80), got ? claim : null]}>
+            <Animated.View key={i} style={[flips[i].flip ? flipIn(flips[i].delay, flips[i].ms) : null, got && !reduced ? claim : null]}>
               <Press accessibilityRole="button" accessibilityState={{ disabled: got || gone, selected: got }} disabled={got || gone} onPress={() => g.claimCard(i)}
                 style={(ps) => [{ flexDirection: 'row', gap: 12, paddingVertical: 13, paddingHorizontal: 12, borderRadius: r.sm, borderWidth: open ? 1.5 : 1, borderColor: got ? T.amber : open ? ((ps as { hovered?: boolean }).hovered ? T.mint : `${T.mint}aa`) : (ps as { hovered?: boolean }).hovered ? `${T.cyan}77` : T.lineHi, boxShadow: got ? `0 0 0 3px ${T.amber}26, 0 10px 30px ${A.black(0.45)}` : open ? `0 0 0 3px ${T.mint}1f, 0 8px 22px ${A.black(0.4)}` : `0 8px 22px ${A.black(0.4)}, inset 0 1px 0 ${A.white(0.06)}` },
                   got ? { backgroundColor: `${T.amber}14` } : grad(`linear-gradient(135deg, ${A.cardTop(0.96)}, ${A.sheet(0.96)})`), gone ? { opacity: 0.3, filter: 'grayscale(1)' } : null, { transform: [{ translateY: ps.pressed ? 1.5 : (ps as { hovered?: boolean }).hovered && !got && !gone ? -1.5 : 0 }] }] as never}>
@@ -582,6 +627,7 @@ export function Spoils({ insets }: { insets: { top: number; bottom: number } }) 
                   </View>
                   <IconText style={type.body(12)}>{info.text}</IconText>
                 </View>
+                {got && glow ? <Animated.View pointerEvents="none" style={[fill, { borderRadius: r.sm }, pickGlow(glow, A.amber(0.6))]} /> : null}
                 {got ? <View accessible accessibilityLabel="Unlocked" style={{ position: 'absolute', right: 10, top: 10 }}><Badge tone="amber" solid icon="check" /></View> : null}
                 {open ? <View accessible accessibilityLabel="Take this bonus" style={{ position: 'absolute', right: 10, top: 10, width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: T.mint }}><Icon e="plus" size={14} color={T.mintInk} weight={3} /></View> : null}
               </Press>

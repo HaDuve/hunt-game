@@ -62,3 +62,11 @@ export const artIn = run({ from: { opacity: 0, transform: [{ translateX: 40 }, {
 export const spin = run({ from: { transform: [{ rotate: '0deg' }] }, to: { transform: [{ rotate: '360deg' }] } }, 900, { ease: 'linear', count: 'infinite', fill: 'none' });
 /** edgeRamp: fades in over the hold that closes a menu by pushing past its edge (decision 136). */
 export const edgeRamp = (ms: number) => run({ from: { opacity: 0 }, to: { opacity: 1 } }, ms, { ease: 'ease-in' });
+/** Choose-your-edge cards flip in around their vertical axis (#61); reduced motion never uses it (see `flipPlan`). */
+export const flipIn = (delay: number, ms: number) => run({ '0%': { opacity: 0, transform: [{ perspective: 700 }, { rotateY: '90deg' }] }, '60%': { opacity: 1, transform: [{ perspective: 700 }, { rotateY: '-8deg' }] }, '100%': { opacity: 1, transform: [{ perspective: 700 }, { rotateY: '0deg' }] } }, ms, { delay, ease: EASE_SNAP });
+/** The glow that blooms once around a card you pick. */
+export const pickGlow = (ms: number, color: string) => run({ '0%': { boxShadow: `0 0 0 0 ${color}, 0 0 0 0 ${color}` }, '40%': { boxShadow: `0 0 0 4px ${color}, 0 0 36px 6px ${color}` }, '100%': { boxShadow: `0 0 0 2px ${color}, 0 0 22px 2px ${color}` } }, ms, { ease: 'ease-out' });
+/** A radio line flickers in like a bad signal, holds, and clears. */
+export const radioBlink = run({ '0%': { opacity: 0 }, '6%': { opacity: 1 }, '12%': { opacity: 0.35 }, '18%': { opacity: 1 }, '24%': { opacity: 0.6 }, '30%': { opacity: 1 }, '88%': { opacity: 1 }, '100%': { opacity: 0 } }, 2400, { ease: 'linear' });
+/** Escaped: the figure walks out of the frame to the right and fades into the city. */
+export const leaveCity = run({ '0%': { opacity: 1, transform: [{ translateX: 0 }] }, '70%': { opacity: 1 }, '100%': { opacity: 0.0, transform: [{ translateX: 90 }] } }, 3400, { delay: 900, ease: 'ease-in', fill: 'both' });

@@ -8,6 +8,7 @@ import { LOOK } from '../game/game';
 import { useGame } from './useGame';
 import { A, font, glass, needTone, r, RAW, T, tabular, type } from './theme';
 import { Icon } from './Icon';
+import { WantedStars } from './WantedStars';
 import { Brackets, Meter } from './kit';
 import { blink } from './anim';
 
@@ -45,7 +46,7 @@ export function Hud() {
         <Text numberOfLines={1} style={font(12.5, '700', { flexShrink: 1, letterSpacing: 0.1 })}>{h.place.name}</Text>
       </View>
       <Pill hot={h.wanted > 0} label={`Wanted level ${h.wanted} of 3`}>
-        {[0, 1, 2].map((i) => <Icon key={i} e="star" size={10} color={i < h.wanted ? T.amber : A.white(0.18)} />)}
+        <WantedStars wanted={h.wanted} />
       </Pill>
       <Pill label={`${h.clues} of ${CLUES} shards`}><Icon e="shard" size={12} color={T.cyan} /><Text style={type.num(12)}>{h.clues}<Text style={{ color: T.muted }}>/{CLUES}</Text></Text></Pill>
       <Pill kind={h.ping.cls} label={h.ping.cls === 'calm' ? 'Off the grid' : 'Next ping'}><Icon e={h.ping.icon} size={12} color={h.ping.cls === 'soon' ? T.amberInk : h.ping.cls === 'fired' ? RAW.white : h.ping.cls === 'calm' ? T.mint : T.ink2} /><Text style={[type.num(12), { color: h.ping.cls === 'soon' ? T.amberInk : h.ping.cls === 'fired' ? RAW.white : T.ink }]}>{h.ping.text}</Text></Pill>

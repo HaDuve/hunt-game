@@ -1,0 +1,19 @@
+// Wanted level as red neon stars (#61): lit stars glow in the one danger red, the rest are dim outlines.
+import { View } from 'react-native';
+import Svg, { Polygon } from 'react-native-svg';
+import { A, T } from './theme';
+import { starPoints, starViews } from './debrief';
+
+export function WantedStars({ wanted, size = 11 }: { wanted: number; size?: number }) {
+  const pad = Math.round(size * 0.35), box = size + pad * 2, pts = starPoints(size);
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+      {starViews(wanted).map((s, i) => (
+        <Svg key={i} width={box} height={box} viewBox={`${-pad} ${-pad} ${box} ${box}`}>
+          {s.glow ? <Polygon points={pts} fill="none" stroke={T.danger} strokeWidth={size * 0.5} strokeOpacity={0.22} strokeLinejoin="round" /> : null}
+          <Polygon points={pts} fill={s.lit ? T.danger : 'none'} fillOpacity={s.lit ? 0.9 : 0} stroke={s.lit ? T.dangerPale : A.danger(0.35)} strokeWidth={s.lit ? 1 : 1.2} strokeLinejoin="round" />
+        </Svg>
+      ))}
+    </View>
+  );
+}

@@ -10,6 +10,7 @@ import { setWeather, toScreen } from '../../src/survival/render';
 import { HIDEOUT_MS, HIDEOUT_SHOTS, crewLines, hideoutFrame } from '../../src/survival/story';
 import { gateAt, pointAlong, roadHops, routeProgress, sideTo, spotAt, stationAt, transferRoute } from '../src/ui/mapGeom';
 import { PortraitCache, portraitRequest } from '../../src/survival/portrait3d';
+import { debriefTone, dossierData, flipPlan } from '../src/ui/debrief';
 import { NONE, colorMatrix, cssFilter, filterTarget, isNone, stepFilter } from '../src/ui/canvasFilter';
 
 const buzzes: (number | number[])[] = [];
@@ -679,11 +680,25 @@ describe('endings', () => {
       clk.advance(kind === 'collapsed' ? 4400 : CINE.ms + 500, g);
       expect(g.screen).toBe('result');
       expect(g.debrief()?.heading).toBe({ caught: 'CAUGHT', collapsed: 'COLLAPSED', win: 'ESCAPED' }[kind]);
+      // #61: one layout, its tone chosen by the debrief kind; the freeze frame's figure is you, in 3D or 2D, without errors.
+      const d = g.debrief()!;
+      expect(d.kind).toBe(kind);
+      expect(debriefTone(d.kind).meaning).toBe({ caught: 'danger', collapsed: 'neutral', win: 'good' }[kind]);
+      expect(debriefTone(d.kind).leaving).toBe(kind === 'win');
+      for (const gl of [true, false]) {
+        const req = portraitRequest(g.s.runner.look as never, undefined, { full: true, hood: '#fff' }, gl);
+        expect(req.source).toBe(gl ? '3d' : '2d');
+        expect(req.model.parts.length).toBeGreaterThan(0);
+      }
       const meta = JSON.parse(store.m.get('survive.meta')!);
       expect(meta.runs).toBe(1);
       expect(meta.wins).toBe(kind === 'win' ? 1 : 0);
       g.toSpoils();
       expect(g.screen).toBe('spoils');
+      // #61: the spoils' pick flips in (or not, under reduced motion) and the nemesis dossier has its data.
+      for (const reduced of [true, false]) expect(flipPlan(reduced, g.spoils!.cards.length)).toHaveLength(g.spoils!.cards.length);
+      const nr = g.spoils!.settled.nemesis;
+      if (nr) { const dos = dossierData(nr.rec); expect(dos.rank).toBeTruthy(); expect(dos.traits).toHaveLength(nr.rec.traits.length); }
       if (g.spoils!.cards.length) { g.claimCard(0); expect(g.spoils!.got).toHaveLength(1); }
       const seed = g.runSeed;
       g.nextRun();
@@ -1324,6 +1339,20 @@ describe('portraits (#57)', () => {
     expect(x.source).toBe('3d'); expect(y.source).toBe('2d');
     expect(x.model.parts.length).toBeGreaterThan(0);
     expect(new PortraitCache<string>().get(x.key, () => 'snap')).toBe('snap');
+  });
+});
+
+describe('radio flash (#61)', () => {
+  it('a hunter radio line flashes for a moment, then clears; a plain line does not', () => {
+    deployed();
+    clk.advance(CINE.ms + 300, g);
+    const say = (g as unknown as { say: (w: unknown, s: string, n: number) => void }).say.bind(g);
+    say({ kind: 'npc', id: 1 }, 'Hello there', clk.now());
+    expect(g.radio).toBeNull();
+    say({ kind: 'hunter', id: 1 }, '📻 Hoodie on the run!', clk.now());
+    expect(g.radio?.text).toBe('Hoodie on the run!');
+    clk.advance(2600, g);
+    expect(g.radio).toBeNull();
   });
 });
 
