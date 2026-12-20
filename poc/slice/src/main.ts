@@ -417,7 +417,7 @@ function frame(now: number) {
     }
     const evs = session.frame(dtMs);
     onEvents(evs, s);
-    stage.draw(s, evs, 0, dtMs / 1000, timeS);
+    stage.draw(s, evs, session.core?.alpha ?? 0, dtMs / 1000, timeS);
     if ((session.screen as string) === 'end') renderEnd(s); // finish() flipped it (after the close-up beat)
     else renderHud(s, now);
   } else if (session.screen === 'end' && session.state) {

@@ -2,7 +2,7 @@
 //
 // Rules (docs/architecture.md):
 // - core never imports a renderer, audio, DOM, React or three. `core/tsconfig.json` has no DOM lib and
-//   `core/test/boundary.test.ts` fails on any such import, so a leak breaks CI.
+//   `core/test/boundary.test.ts` fails on any such import; `.github/workflows/core.yml` runs both on every PR.
 // - core is deterministic: same seed + same commands at the same game times = the same run, on V8 and Hermes.
 // - Presentation reads state through `GameCore.state` (deeply read-only, zero-copy) and reacts to `CoreEvent`s.
 //   It changes the game only through `GameCore.send(Command)`.
@@ -22,7 +22,7 @@ export type DeepReadonly<T> = T extends (...a: never[]) => unknown ? T
   : T;
 
 /** The game's fixed step, in game minutes. Every client slices time the same way, so runs replay identically. */
-export const STEP_MIN = 0.25;
+export const STEP_MIN = 0.25; // keep a power of two: sums of it are exact in floating point
 
 /** Everything a player (or bot, or replay) can do to the run. */
 export type Command =
@@ -60,8 +60,11 @@ export interface GameCore {
   readonly district: DeepReadonly<District>;
   /** Apply a player command now. */
   send(cmd: Command): void;
-  /** Run the rules forward by `minutes` game minutes in fixed `STEP_MIN` slices. Returns what happened. */
+  /** Add `minutes` of game time and run every whole `STEP_MIN` step now due; the remainder carries to the next call, so
+   *  any frame rate gives the same run. Returns what happened. */
   advance(minutes: number): CoreEvent[];
+  /** How far (0..1) the carried remainder is into the next step: pass it to `Renderer.draw` to interpolate. */
+  readonly alpha: number;
   /** What you can do at a spot / with a person (for menus and prompts). */
   spotsNear(p: Pos): readonly SpotOption[];
   npcVerbs(npc: number): readonly NpcVerb[];
@@ -95,6 +98,8 @@ export function createCore(seed: number, setup: RunSetup = defaultSetup()): Game
   const seen = { log: s.log.length, toast: s.toasts[s.toasts.length - 1] ?? null, spotted: s.spotted, chase: inChase(s),
     ping: s.ping.last, warn: s.callWarn, travel: s.travel, d: s.d, escort: s.escort, draft: s.draft, torches: new Set<number>(), ended: false };
   const out: CoreEvent[] = [];
+  // Only whole steps are ticked; the remainder waits. STEP_MIN is a power of two, so `t` stays exact.
+  let acc = 0;
 
   /** Turn state changes into events. Cheap: compares references and counters, no deep diffing. */
   function collect() {
@@ -139,15 +144,18 @@ export function createCore(seed: number, setup: RunSetup = defaultSetup()): Game
         case 'pick': pickJoker(s, cmd.joker); break;
       }
     },
+    get alpha() { return acc / STEP_MIN; },
     advance(minutes) {
       out.length = 0;
       collect(); // commands sent since the last advance can change state too
-      while (minutes > 1e-9 && !s.result) {
-        const slice = Math.min(STEP_MIN, minutes);
-        tick(s, slice);
-        minutes -= slice;
+      acc += Math.max(0, minutes);
+      // A tiny epsilon so 4 × 0.0625 still makes a whole step despite float error.
+      while (acc >= STEP_MIN - 1e-9 && !s.result) {
+        acc = Math.max(0, acc - STEP_MIN);
+        tick(s, STEP_MIN);
         collect();
       }
+      if (s.result) acc = 0;
       return out.slice();
     },
     spotsNear: (p) => spotsNear(s, p),
