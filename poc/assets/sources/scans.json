@@ -1,0 +1,101 @@
+{
+  "_doc": "CC0 photo scans that replace the procedural tiling maps. pipeline/scans.py downloads, verifies and converts them into build/tex. tile_m = metres per texture repeat after the mosaic (scan size x repeat). match = scale albedo so its mean linear luminance equals the procedural map's times this gain (keeps the baked night exposure). wet = puddle amount layered on top (roughness down, albedo darker, normals flattened). normal_gain = steeper normal-map relief. saturation < 1 pulls warm scans toward neutral night grey. normal_res = pixel size of the normal map (smaller than colour).",
+  "slots": {
+    "asphalt": {
+      "library": "polyhaven",
+      "id": "asphalt_01",
+      "res": "1k",
+      "scan_m": 2.08,
+      "repeat": 2,
+      "match": 1.0,
+      "wet": 1.0,
+      "md5": {
+        "Diffuse": "d3189474fca6690f05cd17ebdb85ae95",
+        "arm": "4c63c95bb6f47ad9d38ed5c092f71aa2",
+        "nor_gl": "92073fccc4695561000d59383028851e"
+      },
+      "normal_gain": 2.0,
+      "saturation": 0.35
+    },
+    "pavers": {
+      "library": "polyhaven",
+      "id": "concrete_tiles_02",
+      "res": "1k",
+      "scan_m": 1.825,
+      "repeat": 2,
+      "match": 1.0,
+      "wet": 0.5,
+      "md5": {
+        "Diffuse": "643dc8b0c44509f635c5ad2846e35709",
+        "arm": "0d72cf8776767822f0df0d0abc733eb3",
+        "nor_gl": "3b343a3edfd110e98a06b9ffe61788a3"
+      },
+      "saturation": 0.6
+    },
+    "concrete": {
+      "library": "polyhaven",
+      "id": "concrete_wall_006",
+      "res": "1k",
+      "scan_m": 2.0,
+      "repeat": 1,
+      "match": 1.0,
+      "wet": 0,
+      "md5": {
+        "Diffuse": "26b85e579468f0ec61011379c99e8d21",
+        "arm": "25c567da81d2051a56195e21025ab628",
+        "nor_gl": "51e23227755f95a1cab177e68c218643"
+      }
+    },
+    "brick": {
+      "library": "polyhaven",
+      "id": "brick_wall_10",
+      "res": "1k",
+      "scan_m": 1.9,
+      "repeat": 1,
+      "match": 1.0,
+      "wet": 0,
+      "md5": {
+        "Diffuse": "5a971511127bf3f2d83bd15a6e2a8128",
+        "arm": "27a5c842c82fbb36c8882ed54e6602de",
+        "nor_gl": "4a9f629fb4aedd435394bbce826dd10d"
+      }
+    },
+    "metal_green": {
+      "library": "polyhaven",
+      "id": "green_metal_rust",
+      "res": "1k",
+      "scan_m": 1.0,
+      "repeat": 1,
+      "match": 1.0,
+      "wet": 0,
+      "md5": {
+        "Diffuse": "55446be1ac233f1f62cd3639da54bfb7",
+        "arm": "e7679578122befeda5b028b5c5c50fb2",
+        "nor_gl": "53b6f7c4b33c41d65fac42f71f26ac80"
+      },
+      "normal_res": 256
+    },
+    "metal_dark": {
+      "library": "ambientcg",
+      "id": "Metal038",
+      "res": "1K-PNG",
+      "scan_m": 2.0,
+      "repeat": 1,
+      "match": 1.0,
+      "wet": 0,
+      "sha256": "c3769d6af2ed27c47bd331c9d41d16acbe20bbc3fea926b44d3d2a7724fe96f9",
+      "normal_res": 256
+    },
+    "fabric": {
+      "library": "ambientcg",
+      "id": "Fabric061",
+      "res": "1K-PNG",
+      "scan_m": 0.25,
+      "repeat": 1,
+      "match": 1.0,
+      "wet": 0,
+      "sha256": "fdab47618c56a6ecdffc3ed9131ecba8d21e3a35bcd3932f1c5625cc37514be4",
+      "gray": true
+    }
+  }
+}

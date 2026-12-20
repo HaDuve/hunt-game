@@ -1,35 +1,35 @@
 | Budget | Worst value | Result |
 |---|---|---|
 | Draw calls < 150 | 86 | PASS |
-| First load < 10 MB | 4.96 | PASS |
+| First load < 10 MB | 4.66 | PASS |
 | No load or runtime errors | 0 | PASS |
 
 GPU memory < 50 MB is gated in the perf harness (`perf`: `node runners/chrome.mjs --scene cast-crowd`) on the shipping renderer; this viewer still uses the older post stack, so its GPU numbers are not reported here.
 
 | Shot | Tier | Actors (LOD0/1/2/culled) | Draw calls | Triangles | SwiftShader ms* |
 |---|---|---|---|---|---|
-| crowd | low | 30 (4/14/4/8) | 69 | 63,150 | 42.76 |
-| crowd | mid | 30 (4/14/4/8) | 82 | 63,163 | 48.56 |
-| crowd | high | 30 (4/14/4/8) | 82 | 63,163 | 51.81 |
-| crowd | phone-mid | 30 (0/5/7/18) | 53 | 32,539 | 43.4 |
-| crowd | phone-high | 30 (0/5/7/18) | 53 | 32,539 | 51.79 |
-| hackers | high | 8 (8/0/0/0) | 62 | 94,812 | 53.27 |
-| hunters | high | 9 (9/0/0/0) | 62 | 106,522 | 48.79 |
-| citizens | high | 12 (12/0/0/0) | 86 | 70,958 | 48.46 |
-| hero | high | 2 (2/0/0/0) | 36 | 37,644 | 44.39 |
+| crowd | low | 30 (4/14/4/8) | 69 | 63,150 | 45.09 |
+| crowd | mid | 30 (4/14/4/8) | 82 | 63,163 | 55.85 |
+| crowd | high | 30 (4/14/4/8) | 82 | 63,163 | 60.31 |
+| crowd | phone-mid | 30 (0/5/7/18) | 53 | 32,539 | 53.31 |
+| crowd | phone-high | 30 (0/5/7/18) | 53 | 32,539 | 50.49 |
+| hackers | high | 8 (8/0/0/0) | 62 | 94,812 | 54.57 |
+| hunters | high | 9 (9/0/0/0) | 62 | 106,522 | 52.14 |
+| citizens | high | 12 (12/0/0/0) | 86 | 70,958 | 51.46 |
+| hero | high | 2 (2/0/0/0) | 36 | 37,644 | 54.17 |
 
 | First-load file | KB |
 |---|---|
-| street_block.glb | 2604 |
-| street_block_lm.ktx2 | 519 |
-| probe.hdr | 387 |
-| runner.glb | 229 |
+| street_block.glb | 2278 |
+| street_block_lm.ktx2 | 553 |
+| probe.hdr | 384 |
+| runner.glb | 221 |
 | characters/materials.glb | 106 |
 | characters/nova.glb (player) | 312 |
 | characters/agent.glb (hunter) | 325 |
 | basis_transcoder (js+wasm) | 571 |
 | meshopt_decoder | 24 |
-| **total** | **5077** |
+| **total** | **4774** |
 
 | Character file (streamed) | KB |
 |---|---|

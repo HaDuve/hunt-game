@@ -17,6 +17,7 @@ the road spans y in [-4, 4], sidewalks |y| in [4, 7], building fronts at |y| = 7
 """
 import argparse
 import math
+import json
 import os
 import random
 import sys
@@ -973,6 +974,11 @@ def main():
     a = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
     out = os.path.abspath(a.out); tex = os.path.abspath(a.tex)
     only = set(a.only.split(",")) if a.only else {"props", "runner", "block"}
+    # CC0 scans (pipeline/scans.py) carry their own physical size: metres per repeat override TILE
+    tj = os.path.join(tex, "tiling.json")
+    if os.path.exists(tj):
+        with open(tj) as f:
+            TILE.update(json.load(f))
     reset(); build_materials(tex)
     if "props" in only:
         for name in PROPS:

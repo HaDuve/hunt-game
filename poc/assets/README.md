@@ -2,7 +2,7 @@
 
 Issue: #67 · Art direction: #49 (neon noir, option C) · Engine: Three.js (`docs/poc/engine-pick.md`, #65)
 
-One night street block, built from code end to end: procedural PBR textures → Blender (as a Python module, headless) for geometry, rig, LODs and **baked lighting** → glTF Transform for **meshopt + KTX2** → a Three.js viewer that loads it the way the game will and checks the budgets.
+One night street block, built from code end to end: CC0 photo scans (Poly Haven, ambientCG) plus procedural emissive maps → Blender (as a Python module, headless) for geometry, rig, LODs and **baked lighting** → glTF Transform for **meshopt + KTX2** → a Three.js viewer that loads it the way the game will and checks the budgets.
 
 ![Three.js, high tier](report/screenshots/threejs-street.png)
 
@@ -11,6 +11,8 @@ One night street block, built from code end to end: procedural PBR textures → 
 | ![hero](report/screenshots/threejs-hero.png) | ![cycles](report/screenshots/cycles-reference.jpg) |
 | ![wide](report/screenshots/threejs-wide.png) | ![hud](report/screenshots/threejs-street-hud.png) |
 
+Scan swap (#79), before (procedural) vs after (CC0 scans), same bake setup and camera: [`report/screenshots/before-after.jpg`](report/screenshots/before-after.jpg). Maps per slot (row 1 procedural, rows 2-4 scan colour / ORM / normal): [`report/screenshots/scan-sheet.jpg`](report/screenshots/scan-sheet.jpg).
+
 ## Budget result
 
 `npm run check` (headless Chromium, desktop 1280×720 and a mid-range phone viewport 412×915 at DPR 2.625; exits 1 on a failed budget, so CI can gate on it). Full output: [`report/budget.md`](report/budget.md), [`report/budget.json`](report/budget.json).
@@ -18,8 +20,8 @@ One night street block, built from code end to end: procedural PBR textures → 
 | Budget | Slice | Result |
 |---|---|---|
 | Draw calls < 150 | 32 (mid/high), 19 (low, no bloom), 26 on the phone viewport | PASS |
-| GPU memory < 50 MB | 48.9 MB worst case (phone, high tier): textures 18.6 MB (KTX2 stays compressed: ASTC/BC/ETC2), geometry 0.9 MB, render targets 27.9 MB, PMREM 1.5 MB | PASS, tight |
-| First load < 10 MB | 4.47 MB, including the three.js runtime, addons and viewer (gzip) | PASS |
+| GPU memory < 50 MB | 48.7 MB worst case (phone, high tier): textures 18.4 MB (KTX2 stays compressed: ASTC/BC/ETC2), geometry 0.9 MB, render targets 27.9 MB, PMREM 1.5 MB. Procedural build was 48.9 MB; the scans' metal normal maps are 256² to stay under it | PASS, tight |
+| First load < 10 MB | 4.17 MB, including the three.js runtime, addons and viewer (gzip) | PASS |
 | 60 fps / < 16 ms | Not measured here: headless Chromium renders in software. The perf-harness thread measures devices | n/a |
 
 Render scale is a pixel budget per tier (0.5 / 0.8 / 1.0 megapixels of drawing buffer for low / mid / high), not a DPR cap, so a 3× phone screen cannot blow the GPU budget through render targets. Render targets are the largest item: the composer's half-float ping-pong buffers and bloom mips. If the rendering thread needs more headroom, the cheapest wins are RGBA8 composer targets and a smaller bloom chain, not textures.
@@ -28,7 +30,7 @@ Render scale is a pixel budget per tier (0.5 / 0.8 / 1.0 megapixels of drawing b
 
 | File | Content | Size |
 |---|---|---|
-| `street_block.glb` | 44 m street, 2 sidewalks, 10 buildings + 2 vista masses, 2 rooftop billboards, 7 lightbox signs, 5 blade signs, 4 neon tube words (incl. 生存), cables, 18 placed props plus facade AC units. ~20k tris, **11 materials = 11 draws** | 2.6 MB |
+| `street_block.glb` | 44 m street, 2 sidewalks, 10 buildings + 2 vista masses, 2 rooftop billboards, 7 lightbox signs, 5 blade signs, 4 neon tube words (incl. 生存), cables, 18 placed props plus facade AC units. ~20k tris, **11 materials = 11 draws** | 2.3 MB |
 | `street_block_lm.ktx2` | 2048² baked irradiance (Cycles, 128 spp, direct + indirect), ETC1S sRGB | 0.5 MB |
 | `probe.hdr` | 512×256 equirect reflection probe (RGBE keeps neon > 1.0 for wet reflections) | 0.4 MB |
 | `runner.glb` | Hooded runner: hoodie, shades, cyan earpiece (spec #49 user story 20), glowing soles; 16-bone rig, `walk` + `idle`, LOD0/1/2 (100 % / 40 % / 12 % of the triangles) | 0.2 MB |
@@ -38,6 +40,7 @@ Render scale is a pixel budget per tier (0.5 / 0.8 / 1.0 megapixels of drawing b
 
 ```
 blender/textures.py  ── seeded FFT noise (tileable) ──▶ build/tex/*.png   (31 maps; sources/ overrides slot by slot)
+pipeline/scans.py    ── Poly Haven / ambientCG CC0 scans, hash-checked ──▶ replaces the 7 tiling slots in build/tex
 blender/build.py     ── bpy 5.3 headless ──▶ build/raw/*.glb + lightmap + probe + Cycles reference
 pipeline/optimize.mjs ── dedup, prune, weld, resample, resize, KTX2, meshopt ──▶ dist/
 pipeline/check.mjs   ── Playwright + viewer ──▶ report/budget.{json,md} + screenshots, exit 1 on fail
@@ -45,6 +48,7 @@ pipeline/check.mjs   ── Playwright + viewer ──▶ report/budget.{json,md
 
 | Step | Decision | Why |
 |---|---|---|
+| Scans | 7 tiling slots from Poly Haven / ambientCG (`sources/scans.json`), 1k PNG, hashes pinned; albedo rescaled to the procedural map's mean luminance; prop-metal normals 256²; puddle layer (roughness 0.04, flat normal) on asphalt and pavers; tiling = real scan size | Photo-real surfaces without re-tuning the night bake; wet neon reflections stay; procedural maps remain the offline fallback |
 | Materials | glTF PBR metal-rough: base colour, ORM, normal, emissive (+`KHR_materials_emissive_strength`) | What `GLTFLoader` maps 1:1 to `MeshStandardMaterial` |
 | Tiling surfaces | World-space box mapping, metres per repeat stored on the material (`tiling`) | Consistent texel density, no per-object UV work |
 | Emissive atlases | Windows 4×4, shops 2×2, signs/billboards one 1024² atlas; all neon tubes share an 8-colour palette texture | All neon is **one** draw; all signs are **one** draw |
@@ -52,7 +56,7 @@ pipeline/check.mjs   ── Playwright + viewer ──▶ report/budget.{json,md
 | Lightmap encoding | `value / lightmapScale`, gamma 2.2, ETC1S sRGB; scale stored in material extras; viewer sets `lightMapIntensity = scale·π` | 8-bit LDR with HDR range, fits the transcoder path |
 | Reflections | Baked equirect probe → PMREM; wet asphalt roughness map has puddles at 0.04 | Cheap wet look on every tier; screen-space reflections are the rendering thread's high-tier option |
 | Textures | ETC1S for colour/ORM/emissive, UASTC + zstd for normals; normals and ORM at half resolution | Normals were 4.5 of 6.9 MB before halving; GPU memory counts every texel at 1 B (ASTC 4×4) |
-| Geometry | `EXT_meshopt_compression` + `KHR_mesh_quantization` | 22.1 MB raw block → 2.6 MB with textures |
+| Geometry | `EXT_meshopt_compression` + `KHR_mesh_quantization` | 22.1 MB raw block → 2.3 MB with textures |
 | LODs | Blender Decimate (collapse) at 45 % / 15 % (runner 40 % / 12 %), nodes `<name>_LOD0..2` | Same materials and skin as LOD0, so LOD swaps cost no extra draws |
 | Rig | 16 bones, deterministic nearest-segment weights (bone heat fails on the hood shell) | Reproducible headless; good enough at street distance |
 
@@ -62,7 +66,7 @@ pipeline/check.mjs   ── Playwright + viewer ──▶ report/budget.{json,md
 cd poc/assets
 npm install
 npm run setup:blender          # venv with bpy 5.3.1 (Blender as a module, ~400 MB), numpy, pillow
-npm run build                  # textures (20 s) + Blender incl. bake (~6 min on 4 cores) + optimize (1 min)
+npm run build                  # textures (20 s) + scans (download once, 25 s) + Blender incl. bake (~6 min on 4 cores) + optimize (1 min)
 npm run check                  # budgets, exit 1 on fail;  npm run shots  also writes screenshots
 npm run viewer                 # http://localhost:5180/viewer/index.html?shot=street&q=high
 ```
@@ -113,13 +117,12 @@ Known limits: figures are built from primitives on a skin-modifier body, so face
 
 Everything in `dist/` is generated by this repo's scripts and released as CC0-1.0. Fonts (Chakra Petch, IBM Plex Mono, Noto Sans CJK; OFL 1.1) are only rasterised into textures or turned into meshes. Full log: [`LICENSES.md`](LICENSES.md).
 
-Poly Haven and ambientCG could not be used in this run because the cloud environment's network policy blocked both hosts. The pipeline takes CC0 scans as drop-in overrides: put `asphalt_color.png` (etc.) in `sources/`, add a row to `LICENSES.md`, rebuild.
+Asphalt, pavers, concrete, brick, both painted metals and fabric are CC0 scans from Poly Haven and ambientCG (authors and URLs in `LICENSES.md`). To swap one, change its entry in `sources/scans.json`, run `npm run scans -- --pin` to pin the new hashes, update `LICENSES.md`, rebuild. A PNG named after a slot in `sources/` still overrides everything.
 
 ## Known limits and next steps
 
 | Limit | Next step | Owner |
 |---|---|---|
-| Procedural textures read as "good game art", not photo-scan real | Swap in Poly Haven / ambientCG scans for asphalt, concrete, brick via `sources/` once the hosts are allowed | this pipeline |
 | The runner is a skin-modifier figure, not a sculpted character | Detailed head (shades, earpiece, hair, beard) per #53; sculpt or CC0 base mesh | figures |
 | The probe also adds diffuse on top of the lightmap (slight double count) | Use the probe for specular only (custom chunk or `envMap` on specular materials only) | rendering thread |
 | Neon does not flicker yet (all tubes share one material) | Per-colour flicker via a palette-row uniform; still one draw | rendering thread |
