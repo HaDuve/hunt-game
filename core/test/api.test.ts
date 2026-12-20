@@ -23,6 +23,30 @@ describe('GameCore', () => {
     for (let m = 0; m < 240; m += STEP_MIN) tick(s, STEP_MIN);
     expect(JSON.stringify(core.state)).toBe(JSON.stringify(s));
   });
+  it('gives the same run at any frame rate: frame size never changes the state', () => {
+    const run = (frame: number) => {
+      const core = createCore(77);
+      const frames = Math.round(240 / frame);
+      for (let i = 0; i < frames; i++) core.advance(frame);
+      return { state: JSON.stringify(core.state), t: core.state.t, alpha: core.alpha };
+    };
+    const ref = run(STEP_MIN);
+    for (const f of [1 / 6, 1, 0.1, 1 / 60, 4]) { // 60 fps at 1×, a slow phone, fast-forward…
+      const r = run(f);
+      expect(r.alpha).toBeLessThan(1);
+      expect(r.t, `frame ${f}`).toBe(ref.t);
+      expect(r.state, `frame ${f}`).toBe(ref.state);
+    }
+  });
+  it('carries the remainder and reports it as alpha', () => {
+    const core = createCore(3), t = core.state.t;
+    core.advance(0.1);
+    expect(core.state.t).toBe(t);
+    expect(core.alpha).toBeCloseTo(0.4);
+    core.advance(0.2);
+    expect(core.state.t).toBe(t + STEP_MIN);
+    expect(core.alpha).toBeCloseTo(0.2);
+  });
   it('is deterministic: same seed and commands, same events', () => {
     const a = play(5, 3 * 24 * 60), b = play(5, 3 * 24 * 60);
     expect(a.events).toEqual(b.events);

@@ -14,12 +14,16 @@ layer that the neon noir rewrite replaces.
 
 Hard rules, enforced in CI:
 
+All of these run in `.github/workflows/core.yml` (`npm run typecheck:core && npm run test:core`) on every PR to
+`poc/neon-noir` or `main` that touches `core/` or `src/survival/`.
+
 | Rule | Enforced by |
 |---|---|
-| Core imports nothing outside core | `core/test/boundary.test.ts` |
-| No DOM, three, React, timers, `Math.random`, `Date.now` in core | `core/tsconfig.json` (no DOM lib) and the boundary test |
+| Core imports nothing outside core (static, side-effect, dynamic `import()`, `require`, either quote style) | `core/test/boundary.test.ts` |
+| No DOM, three, React, timers, `Math.random`, `Date.now` in core, template strings included | `core/tsconfig.json` (no DOM lib) and the boundary test |
 | Core plays exactly like the shipped rules | `core/test/parity.test.ts` (12 bot runs, byte-identical digests vs `src/survival`) |
-| Fixed step of 0.25 game min, same on every client | `STEP_MIN` in `core/src/api.ts`, `api.test.ts` |
+| No rule change lands in only one copy | `core/test/drift.test.ts`: `core/src/X.ts` must equal `src/survival/X.ts` apart from the three known edits |
+| Fixed step of 0.25 game min: any frame rate gives the same run | `GameCore.advance` ticks whole steps only and carries the rest (`core.alpha`); `api.test.ts` checks frame sizes 1/60 to 4 min give identical state |
 
 ## The interface (`core/src/api.ts`)
 
@@ -28,8 +32,8 @@ const core = createCore(seed, setup);              // one run
 core.send({ kind: 'act', action });                // walk, talk, use a spot (decision 40)
 core.send({ kind: 'steer', dir });                 // stick / keys / thumbs
 core.send({ kind: 'joker', index }); core.send({ kind: 'pick', joker }); core.send({ kind: 'cancel', index });
-const events = core.advance(gameMinutes);          // fixed 0.25 min slices, returns CoreEvent[]
-renderer.draw(core.state, events, alpha);          // state is DeepReadonly<SimState>, zero-copy
+const events = core.advance(gameMinutes);          // whole 0.25 min steps only, the rest carries over; returns CoreEvent[]
+renderer.draw(core.state, events, core.alpha);     // state is DeepReadonly<SimState>, zero-copy; alpha 0..1 into the next step
 audio.play(events, core.state);
 ```
 
@@ -43,7 +47,7 @@ audio.play(events, core.state);
 | `AudioSink` | `play(events, state)` | `src/survival/audio.ts` becomes one implementation |
 
 Frame loop on the new engine: real time → game minutes (speed, sleep fast-forward, trip pacing stay in the session
-layer, as in `Game.frame` today) → `core.advance` → `renderer.draw` with `alpha` for interpolating movers between steps.
+layer, as in `Game.frame` today) → `core.advance` → `renderer.draw` with `core.alpha` for interpolating movers between steps. Frame size never changes the run.
 
 ## What moved, what didn't
 
@@ -60,8 +64,8 @@ layer, as in `Game.frame` today) → `core.advance` → `renderer.draw` with `al
 
 | Step | What | Done when | Risk |
 |---|---|---|---|
-| 1 (this PR) | `core/` package with the rules, interface, boundary and parity tests | 138 core tests green, parity byte-identical | None: shipped app untouched |
-| 2 | Point `mobile/src/game/game.ts`, `tips.ts` and the HUD at `core` instead of `src/survival` for rules; delete the rule files from `src/survival` | Mobile tests and Hermes determinism digest unchanged | Import churn; do it in one PR after open PRs on `sim.ts` land |
+| 1 (this PR) | `core/` package with the rules, interface, boundary, drift and parity tests, CI workflow | Core tests green in CI, parity byte-identical | None: shipped app untouched. Until step 2, a rule change must land in both `core/src` and `src/survival` (the drift test fails otherwise) |
+| 2 | Point `mobile/src/game/game.ts`, `tips.ts` and the HUD at `core` instead of `src/survival` for rules (add `core` to Metro's `watchFolders`); delete the rule files from `src/survival` and the drift test with them | Mobile tests and Hermes determinism digest unchanged | Import churn and a Metro config change, which need a device build to verify; do it in one PR after open PRs on `sim.ts` land |
 | 3 | Replace direct `sfx.*` and state diffing in `Game.frame` with `CoreEvent`s; `audio.ts` implements `AudioSink` | Same sounds at the same moments (event log snapshot test) | Timing of UI beats (spot freeze, overview) |
 | 4 | Split `game.ts` (1,741 lines) into session (screens, menus, tips, saves) and camera director; neither draws | `Game.draw` gone; session has no `CanvasRenderingContext2D` | Largest refactor; menu code is tangled with screen coordinates (`toScreen`, `tileToCell`) |
 | 5 | Three.js renderer implements `Renderer` (threads 3, 4); runs beside the canvas renderer behind a setting | Vertical slice (thread 6) plays title → loadout → run → caught/escaped | Picking, tap targets and roof lifting need world-space versions of today's screen-space math |
