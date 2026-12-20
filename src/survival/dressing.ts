@@ -31,8 +31,9 @@ export type DressKind = 'sign' | 'shopfront' | 'billboard' | 'cable';
 /** One box in world units (x east, y up, z south, as the renderer's Geo.box). `glow`: emissive neon colour. `roof`: sits above
  *  a building's roof (hidden with the roof lift); otherwise it hangs on a wall or between walls. */
 export type Piece = {
+  /** `on`: game hour the sign switches on (SIGN_WINDOW), set on every glowing piece. */
   kind: DressKind; block: number; x0: number; y0: number; z0: number; x1: number; y1: number; z1: number;
-  color: string; glow?: string; cell: [number, number]; roof: boolean;
+  color: string; glow?: string; cell: [number, number]; roof: boolean; on?: number;
 };
 /** What dressing reads of a district: its size and its buildings (render.ts Bld, trimmed). */
 export type DressBld = { x: number; y: number; st: number; shop: boolean; doorL: boolean; doorR: boolean };
@@ -79,6 +80,8 @@ export function dressDistrict(sc: DressInput, salt = 0): Piece[] {
     for (const cb of [...c.cables].sort((a, b) => h(a.b, 7) - h(b.b, 7) || a.b.x - b.b.x || a.b.y - b.b.y).slice(0, DRESS_CAPS.perBlock.cables))
       if (h(cb.b, 8) < 0.8) cable(out, cb.b, k, cb.ew, cb.gap);
   }
+  // Every glowing piece switches on at its cell's own time inside the 19:00-21:00 window (render-only, decision 161).
+  for (const p of out) if (p.glow) p.on = signOnHour(p.cell[0], p.cell[1], salt);
   return out;
 }
 
@@ -135,3 +138,55 @@ export const dressStats = (pieces: readonly Piece[]) => {
   }
   return { maxPerBlock: Math.max(0, ...perBlock.values()), signs, shopfronts, billboards, cablePieces };
 };
+
+// ---- Neon at dusk and night (decision 161): switch-on times, flicker, caps. Pure and render-only. ----
+
+/** Signs switch on one by one inside this window (game hours). */
+export const SIGN_WINDOW = { from: 19, to: 21 } as const;
+/** Caps of the night look, asserted in nightlook.test.ts. Neon light on the street is shader lights (the nearest few) and
+ *  baked streaks on wet ground: no real three.js lights, no extra draw calls, no extra instances. */
+export const NIGHT_LOOK = {
+  /** Neon lights the street shader evaluates per pixel (the nearest to the camera). */
+  shaderLights: 4,
+  /** Real three.js point/spot lights added for neon. */
+  pointLights: 0,
+  /** Wet-street reflection streaks baked for dressing signs per district (one per sign or billboard). */
+  dressStreaks: 96,
+  drawCalls: 0, instances: 0,
+  /** A sign flickers for this long (game hours, about 2 s at 1x) after it switches on. */
+  flickerHours: 0.25,
+  /** Game hour the signs go dark again in the morning. */
+  offHour: 7,
+  /** Brightness of a sign at its dim flicker beats. */
+  dim: 0.12,
+} as const;
+
+/** The game hour (19..21) the sign on this cell switches on: staggered by a hash of the cell. */
+export const signOnHour = (x: number, y: number, salt = 0) => SIGN_WINDOW.from + (SIGN_WINDOW.to - SIGN_WINDOW.from) * hash(x + salt, y, 730);
+/** The flicker's coin: the same formula the street shader uses (fract(sin) hash of a 1/120 h step). */
+export const flickerCoin = (hour: number, on: number) => { const v = Math.sin((Math.floor(hour * 120) + on * 97) * 12.9898) * 43758.5453; return v - Math.floor(v); };
+/** How lit a sign is at `hour` (0..24): 0 before its time, flickering for `flickerHours` after, steady 1 till `offHour`.
+ *  No `on` (sprite neon, lamps): always 1. The street shader mirrors this. */
+export function neonLevel(hour: number, on: number | undefined): number {
+  if (on === undefined || on <= 0) return 1;
+  if (hour < on) return hour < NIGHT_LOOK.offHour ? 1 : 0;
+  const t = (hour - on) / NIGHT_LOOK.flickerHours;
+  if (t >= 1) return 1;
+  return flickerCoin(hour, on) < 0.2 + 0.8 * t * t ? 1 : NIGHT_LOOK.dim;
+}
+/** Emissive strength of dressing signs: full at night, already glowing at dusk once the evening has begun. */
+export function signGlow(hour: number, nightK: number, blackout: boolean) {
+  const evening = hour >= SIGN_WINDOW.from || hour < NIGHT_LOOK.offHour;
+  return 1.35 * (evening ? Math.max(nightK, 0.6) : nightK) * (blackout ? 0.12 : 1);
+}
+export type DressLight = { x: number; y: number; z: number; color: string; on: number; kind: DressKind };
+/** One light per sign or billboard (its glowing panel's centre), capped at `NIGHT_LOOK.dressStreaks`: what the wet street
+ *  mirrors and what the nearest-neon shader lights pick from. */
+export function dressLights(pieces: readonly Piece[]): DressLight[] {
+  const out: DressLight[] = [];
+  for (const p of pieces) {
+    if (!p.glow || p.on === undefined || (p.kind !== 'sign' && p.kind !== 'billboard')) continue;
+    out.push({ x: (p.x0 + p.x1) / 2, y: (p.y0 + p.y1) / 2, z: (p.z0 + p.z1) / 2, color: p.glow, on: p.on, kind: p.kind });
+  }
+  return out.slice(0, NIGHT_LOOK.dressStreaks);
+}
