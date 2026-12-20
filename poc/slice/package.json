@@ -1,0 +1,25 @@
+{
+  "name": "@hunt-game/poc-slice",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "description": "PoC thread 6: the playable neon noir vertical slice (title, loadout, run, caught or escaped) on Three.js.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run",
+    "shots": "node bench/shots.mjs",
+    "bench": "node bench/bench.mjs",
+    "postinstall": "node -e \"const fs=require('fs');fs.mkdirSync('public/basis',{recursive:true});for(const f of ['basis_transcoder.js','basis_transcoder.wasm'])fs.copyFileSync('node_modules/three/examples/jsm/libs/basis/'+f,'public/basis/'+f)\""
+  },
+  "dependencies": {
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.187.0",
+    "typescript": "^5.9.0",
+    "vite": "^7.0.0",
+    "vitest": "^3.2.0"
+  }
+}
