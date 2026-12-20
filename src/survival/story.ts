@@ -223,7 +223,7 @@ export type IntroFrame = Pick<HideoutFrame, 'cam' | 'trace' | 'alarm' | 'sticks'
   shards: number; door: number;
   /** Camera 7: the lock box scale (1.6 → 1) and opacity, 0 outside that beat. */
   lock: { k: number; op: number };
-  /** The crew fading out (gone to ground) and the hunters fading in, 0..1. */
+  /** The crew's opacity (always 1 now: they stay in the shot, the hunted) and the hunters fading in, 0..1. */
   crew: number; hunters: number;
   /** The light: night 0..1 and the clock it is set to (the night runs to morning as the camera climbs out). */
   night: number; hour: number;
@@ -238,7 +238,7 @@ export function introCam(p: IntroPlace = INTRO_PLACE): CamKey[] {
   const S = (k: number) => introStart(k), wide = ixy([c[0], c[1]], p.hunt, 0.6), far = ixy([c[0], c[1]], p.hunt, 0.8);
   return [
     [0, -3, -3.4, 0.95], [S(1), -3.6, -4.6, 1.45], [S(1) + 2600, -4, -6, 2], [S(2), -3.7, -4.9, 1.8],
-    [S(2) + 1900, -3.4, -4.4, 1.7], [S(2) + 3700, -1.1, -1.5, 1.75], [S(3) + 200, c[0] - 0.4, c[1] - 0.4, 2.15],
+    [S(2) + 1900, -3.4, -4.4, 1.7], [S(2) + 3700, -0.6, -0.8, 1.8], [S(3) + 300, c[0] * 0.3, c[1] * 0.3, 2.15],
     [S(4), c[0] + 0.15, c[1] + 0.1, 2.55], [S(4) + 3600, wide[0], wide[1], 1.05], [INTRO_MS, far[0], far[1], 0.95],
   ];
 }
@@ -285,9 +285,9 @@ export function introFrame(shot: number, ms: number, reducedMotion = false, plac
       const lk = clamp01((t - 1400) / 500);
       lock = { k: 1.6 - 0.6 * lk, op: clamp01(lk / 0.6) * (1 - clamp01((t - sh.ms + 300) / 300)) };
     } else {
-      // Up and out over the district: the four of you go to ground, the night runs to morning, the hunters come out.
+      // Up and out over the district: the night runs to morning and the hunters come out for the four of you.
       const T4 = T - introStart(4), e = easeIO(clamp01(T4 / 4200));
-      crew = 1 - clamp01((T4 - 300) / 1200); hunters = clamp01((T4 - 1200) / 1400);
+      hunters = clamp01((T4 - 1200) / 1400);
       night = 0.9 * (1 - e); hour = (STAGE_HOUR_ + (32.2 - STAGE_HOUR_) * e) % 24;
       if (sh.id === 'plan') plan = clamp01(t / 500);
     }

@@ -68,6 +68,8 @@ export const DEPLOY = { lineup: 2100, step: 380, first: 700 };
 /** The opening on the street (decision 154), in ms from the cut: walkers step `walk` tiles a second, `gap` apart; one of
  *  the crew says the cams come back in three at `cams`; the count starts at `count`, one number a `beat`, then GO.
  *  `zoom`: how close the camera starts; `bars`: how long the letterbox stays after GO. */
+/** The intro's street walk, tiles a second. */
+export const INTRO_WALK = 7;
 export const BREAKOUT = { walk: 9, gap: 160, cams: 1100, count: 2300, beat: 650, zoom: 1.5, bars: 900, panel: 3600, relax: 1400, tips: 5000 };
 /** The 📡 overview's flight out and back in. */
 export const OVERVIEW_MS = 800;
@@ -903,7 +905,23 @@ export class Game {
       const path = g.path(from, to);
       return { id: x.id, app: x.app, nemesis: !!x.nemesis, path: path.length ? path : [from] };
     });
+    // The four of you walk out of the real door to your spots along real street paths (the sim's own pathfinding).
+    this.introPaths = who.map((w, k) => { const e = exits[k], to = { x: (o.x + e[0]) * SCALE - 0.5, y: (o.y + e[1]) * SCALE - 0.5 }; const pth = g.path(h.inside, g.nearestWalkable(to)); return pth.length ? pth : [h.inside]; });
     return { exits, hunt: rel(c) };
+  }
+  private introPaths: Pos[][] = [];
+  /** Where the crew stand this intro frame, relative to the hideout: the scripted room, then their street paths. */
+  private introSeats(f: IntroFrame) {
+    if (f.shot < 3 || !this.introPaths.length) return f.seats;
+    const s = this.s, o = tileToCell(s.hideout ? s.hideout.inside : s.runner.pos);
+    const T3 = f.ms + (f.shot >= 4 ? INTRO_SHOTS[3].ms : 0) + (f.shot >= 5 ? INTRO_SHOTS[4].ms : 0);
+    return f.seats.map((st, k) => {
+      const pth = this.introPaths[k];
+      if (!pth) return st;
+      const u = Math.max(0, (T3 - 250 - k * 380) / 1000 * INTRO_WALK), i = Math.min(pth.length - 1, Math.floor(u)), j = Math.min(pth.length - 1, i + 1), e = u - Math.floor(u);
+      const c = tileToCell({ x: pth[i].x + (pth[j].x - pth[i].x) * e, y: pth[i].y + (pth[j].y - pth[i].y) * e });
+      return { x: c.x - o.x, z: c.y - o.y, face: st.face, moving: u > 0 && u < pth.length - 1 };
+    });
   }
   private introHunters: { id: number; app: import('../../../src/survival/sim').Hunter['app']; nemesis: boolean; path: Pos[] }[] = [];
   private introCues: { ms: number; f: () => void }[] = [];
@@ -930,7 +948,7 @@ export class Game {
     if (this.screen !== 'intro') return null;
     const f = introFrame(this.introIdx, this.clk.now() - this.introT0, this.reducedMotion, this.introPlace);
     // Camera 7 locks on you: where your figure stands on screen (seat order is crew, you, crew, crew).
-    const s = this.s, o = tileToCell(s.hideout ? s.hideout.inside : s.runner.pos), me = f.seats[Math.max(0, this.crewSeats().findIndex((w) => w.you))] ?? f.seats[1];
+    const s = this.s, o = tileToCell(s.hideout ? s.hideout.inside : s.runner.pos), seats = this.introSeats(f), me = seats[Math.max(0, this.crewSeats().findIndex((w) => w.you))] ?? seats[1];
     const lockAt = toScreen(this.view, o.x + me.x, o.y + me.z);
     return { ...f, caption: INTRO_SHOTS[this.introIdx].caption, count: INTRO_SHOTS.length, lockAt };
   }
@@ -944,9 +962,12 @@ export class Game {
    *  district's hunters once the camera is up over it. */
   private introStage(): View['stage'] {
     const f = this.introNow()!, s = this.s, o = tileToCell(s.hideout ? s.hideout.inside : s.runner.pos);
-    const who = this.crewSeats();
-    const crew = (who.length ? who.map((w) => ({ name: w.name, col: w.c })) : INTRO_CREW.map((c) => ({ name: '', col: c }))).slice(0, f.seats.length)
-      .map((w, k) => ({ ...w, x: f.seats[k].x, z: f.seats[k].z, face: f.seats[k].face }));
+    const who = this.crewSeats(), seats = this.introSeats(f);
+    // At the screen they work their devices; the alarm makes them start; then they run for the door, and walk the street.
+    const act = f.id === 'room' || f.id === 'download' || (f.id === 'trace' && f.ms < 1700) ? 'read' : f.id === 'trace' && f.ms < 2300 ? 'flinch' : null;
+    const run = f.id === 'trace' && f.ms >= 2300;
+    const crew = (who.length ? who.map((w) => ({ name: w.name, col: w.c })) : INTRO_CREW.map((c) => ({ name: '', col: c }))).slice(0, seats.length)
+      .map((w, k) => ({ ...w, x: seats[k].x, z: seats[k].z, face: seats[k].face, moving: seats[k].moving, act, run }));
     // Walking in from the moment they show, at a steady pace (hunt and plan are one stretch of their walk).
     const walk = this.introIdx >= 4 ? (this.clk.now() - this.introT0 + (this.introIdx === 5 ? INTRO_SHOTS[4].ms : 0) - 1200) / 1000 * 8 : 0;
     const hunters = f.hunters > 0 ? this.introHunters.map((h) => ({ id: h.id, pos: h.path[Math.max(0, Math.min(h.path.length - 1, Math.floor(walk)))], app: h.app, nemesis: h.nemesis, alpha: f.hunters })) : undefined;
@@ -1056,7 +1077,9 @@ export class Game {
     const f = this.hideoutNow();
     if (!f) return undefined;
     const H = this.hideoutSet, seats = this.crewSeats();
-    return { ox: H.ox, oz: H.oz, frame: f, door: f.leave, crew: seats.map((w, k) => ({ name: w.name, col: w.c, x: f.seats[k].x, z: f.seats[k].z, face: f.seats[k].face })) };
+    // As in a run: at their devices till the alarm, a start, then running for the door.
+    const act = !f.alarm ? 'read' : f.ms < 2700 ? 'flinch' : null, run = f.leave > 0;
+    return { ox: H.ox, oz: H.oz, frame: f, door: f.leave, crew: seats.map((w, k) => ({ name: w.name, col: w.c, x: f.seats[k].x, z: f.seats[k].z, face: f.seats[k].face, act, run })) };
   }
   /** Who walks out of the door, in street order: the crew first, you last, each with the spot they start from. */
   private streetStarts() {
