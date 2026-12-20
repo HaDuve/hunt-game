@@ -8,6 +8,8 @@ import { DAY_LIGHT } from './grade';
 import { dressDistrict } from './dressing';
 import { Fx3D, fxSceneFrom } from './fx3d';
 import { HeadPart, MAX_HEAD_PARTS } from './figure';
+import { Stage3D, StageFrame } from './stage3d';
+export type { StageFrame } from './stage3d';
 
 /** A box a 2D prop function drew, recorded: cell units on the ground, heights in stories. */
 export type RecBox = { x0: number; y0: number; x1: number; y1: number; b: number; h: number; top: string; left: string; glow?: string; o?: number };
@@ -71,6 +73,8 @@ export type Frame3D = {
   now: number; dt: number; walls: Map<number, number>; kind: number; fog: Uint8Array | null; fogKey: string; figs: Figs;
   /** 0..1: how wet the ground is (puddles, reflections, overcast light). `rain`: 0..1, is it raining right now. `hour`: clock 0..24 for the sun's path. */
   wet?: number; rain?: number; hour?: number;
+  /** The crew's hideout set (decision 157): shown instead of the district until it has sunk into the street. */
+  stage?: StageFrame;
 };
 
 /** World height of one 2D "story" (0.2 tile widths of screen height at a 30° camera). */
@@ -243,6 +247,7 @@ export class Renderer3D {
     uNeonC: { value: Array.from({ length: NEONS }, () => new THREE.Color(0, 0, 0)) },
   };
   private district = new THREE.Group();
+  private stage = new Stage3D(host3D);
   private cur: Scene3D | null = null;
   private facData = new Uint8Array(1);
   private fogKey = '';
@@ -317,7 +322,7 @@ export class Renderer3D {
         void main() { gl_FragColor = vec4(sqrt(min(cityLight(vec3(vUv.x * uGrid.x, 0.0, vUv.y * uGrid.y), vec3(0.0, 1.0, 0.0)) * 0.25, 1.0)), 1.0); }`,
     })));
     this.U.uLightMap.value = this.lightRT.texture;
-    this.scene.add(this.sun, this.sun.target, this.district);
+    this.scene.add(this.sun, this.sun.target, this.district, this.stage.group);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(this.shadowMap, this.shadowMap);
     this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.03;
@@ -847,6 +852,8 @@ export class Renderer3D {
     for (const i of this.facSet) if (!seen.has(i)) { this.facData[i] = 255; changed = true; }
     this.facTmp = this.facSet; this.facSet = seen;
     if (changed) { this.U.uFac.value!.needsUpdate = true; this.shadowDirty = true; }
+    this.stage.update(f.stage);
+    this.district.visible = !f.stage || f.stage.sink > 0.12;
     this.light(f, t);
     // Shadows are redrawn only when walls moved or the sun did, and at most about 8 times a second.
     if (this.shadowDirty && t - this.shadowAt > 120) { this.r.shadowMap.needsUpdate = true; this.shadowDirty = false; this.shadowAt = t; this.maskDirty = true; }
@@ -856,7 +863,7 @@ export class Renderer3D {
     this.U.uShadowMap.value = this.sun.shadow.map?.texture ?? null;
     if (this.lightDirty) { this.lightDirty = false; this.r.setRenderTarget(this.lightRT); this.r.render(this.lightScene, this.maskCam); this.r.setRenderTarget(null); }
     this.figures(f.figs);
-    this.fx.setEnabled(this.fxOn);
+    this.fx.setEnabled(this.fxOn && !(f.stage && f.stage.sink <= 0.12));
     if (this.fxOn) { this.fx.setWallsTexture(this.U.uFac.value); this.fx.update({ now: f.now, dt: f.dt, nightK: f.nightK, blackout: f.blackout, wet: f.rain ?? 0, camX: f.camX, camY: f.camY, tw: f.tw, w: f.w, h: f.h, dpr: this.sceneDpr(), cy: f.cy }); }
     if (this.halos && this.fxOn) (this.halos.material as THREE.PointsMaterial).opacity *= 0.25;
     this.post.render(this.scene, c, { nightK: f.nightK, blackout: f.blackout, danger: this.danger, now: f.now, dt: f.dt, enabled: this.fxOn });

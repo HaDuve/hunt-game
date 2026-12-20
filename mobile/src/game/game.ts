@@ -12,7 +12,7 @@ import {
   colourRivals, rivalColour, dayOf, handSize, TIERS, torchOn, revealing, pickJoker, useJoker, cancel, clock, rumoured, catchLine, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcInBed, npcVerbs, queue, spotsNear, roomInReach, fenceHop, tick, inChase,
   gpsGoal, goalIcon, inputLocked, drive,
 } from '../../../src/survival/sim';
-import { Debrief, crewLines, debriefData, mainCause, runTally } from '../../../src/survival/story';
+import { Debrief, HIDEOUT_MS, HideoutFrame, crewLines, debriefData, hideoutFrame, mainCause, runTally } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
 import { nearFlock } from '../../../src/survival/pigeons';
 import { SPOT_TIP, TIPS, TipMemory, TIP_CALM_MS, URGENT, findTip, noteUsed, urgentTip } from './tips';
@@ -913,8 +913,63 @@ export class Game {
     this.lineup = null;
     // Every run opens in the crew's hideout (decision 154): the server room, then out of the door together.
     this.screen = 'breakout';
+    this.startHideout();
     sfx.whoosh(1.4); sfx.glitch();
     this.emit();
+  }
+  // ---------- the hideout as scripted shots (decision 157) ----------
+  /** The server room set in the world renderer: where it stands (the spot inside the door), where the four of you end up
+   *  (the street spots of the opening, relative to it) and when it began. `story.ts` `hideoutFrame` scripts the shots. */
+  private hideoutSet = { t0: 0, ox: 0, oz: 0, exits: [[0.5, -0.5], [0, 0], [0.5, 0.5], [-0.5, 0.5]] as [number, number][], rang: false };
+  private startHideout() {
+    const s = this.s, h = s.hideout, o = tileToCell(h ? h.inside : s.runner.pos), st = this.streetStarts();
+    const who = this.crewSeats();
+    const exits = who.map((w, k) => {
+      const to = st && st.starts[w.you ? st.starts.length - 1 : st.crew.findIndex((x) => x.id === w.id)];
+      const c = to ? tileToCell(to) : null;
+      return (c ? [c.x - o.x, c.y - o.y] : [[0.5, -0.5], [0, 0], [0.5, 0.5], [-0.5, 0.5]][k]) as [number, number];
+    });
+    this.hideoutSet = { t0: this.clk.now(), ox: o.x, oz: o.y, exits, rang: false };
+    resetAnims();
+  }
+  /** Seat order in the room: crew, you, crew, crew. */
+  private crewSeats() {
+    const sc = this.crewScene(), rv = this.s.rivals ?? [];
+    const seats = [{ ...sc.crew[0], id: rv[0]?.id ?? -1, you: false }, { ...sc.you, id: -1, you: true }, { ...sc.crew[1], id: rv[1]?.id ?? -1, you: false }, { ...sc.crew[2], id: rv[2]?.id ?? -1, you: false }];
+    return seats.filter((x) => x.you || x.name) as { name: string; c: string; id: number; you: boolean }[];
+  }
+  /** The hideout's current frame (null once you are on the street). */
+  hideoutNow(): HideoutFrame | null {
+    return this.screen === 'breakout' ? hideoutFrame(this.clk.now() - this.hideoutSet.t0, this.hideoutSet.exits) : null;
+  }
+  /** The line being said in the room (a caption over the world) and who says it. */
+  hideoutCaption() {
+    const f = this.hideoutNow();
+    if (!f?.say) return null;
+    const seats = this.crewSeats(), who = seats[f.say.seat] ?? seats[0];
+    return { text: this.crewScene().lines[f.say.line], name: who.name, c: who.c, op: f.say.op };
+  }
+  private runHideout(now: number) {
+    if (this.screen !== 'breakout') return;
+    const f = hideoutFrame(now - this.hideoutSet.t0, this.hideoutSet.exits), H = this.hideoutSet;
+    if (f.alarm && !H.rang) { H.rang = true; sfx.alarm(); sfx.buzz([40, 40, 40]); }
+    if (f.done) this.breakoutStreet();
+  }
+  /** The set for the renderer this frame, or undefined on the street. */
+  stageNow(): View['stage'] {
+    const f = this.hideoutNow();
+    if (!f) return undefined;
+    const H = this.hideoutSet, seats = this.crewSeats();
+    return { ox: H.ox, oz: H.oz, frame: f, door: f.leave, crew: seats.map((w, k) => ({ name: w.name, col: w.c, x: f.seats[k].x, z: f.seats[k].z, face: f.seats[k].face })) };
+  }
+  /** Who walks out of the door, in street order: the crew first, you last, each with the spot they start from. */
+  private streetStarts() {
+    const s = this.s, g = grid(s), h = s.hideout;
+    if (!h) return null;
+    const crew = (s.rivals ?? []).filter((x) => x.body?.hold);
+    // Single file out of the door: the crew first, you last.
+    const start = (i: number) => g.nearestWalkable({ x: h.inside.x + ((i % 3) - 1) * 2, y: h.inside.y + (Math.floor(i / 3) - 0.5) * 2 });
+    return { crew, starts: [...crew.map((_, i) => start(i)), start(crew.length)] };
   }
   /** Who stands in the server room (decision 154): you and the other hackers, in their hoodies, and this run's lines. */
   crewScene() {
@@ -933,13 +988,11 @@ export class Game {
     this.started = true; this.speed = 0;
     this.flags.deploying = true;
     this.cine = null; this.cineVal = BREAKOUT.zoom;
-    const crew = (s.rivals ?? []).filter((x) => x.body?.hold);
+    const st = this.streetStarts(), crew = st?.crew ?? (s.rivals ?? []).filter((x) => x.body?.hold);
     const walkers: { path: Pos[]; delay: number; set: (p: Pos) => void }[] = [];
-    if (h) {
-      // Single file out of the door: the crew first, you last.
-      const start = (i: number) => g.nearestWalkable({ x: h.inside.x + ((i % 3) - 1) * 2, y: h.inside.y + (Math.floor(i / 3) - 0.5) * 2 });
-      crew.forEach((x, i) => { const b = x.body!, to = { ...b.pos }, from = start(i); b.pos = from; walkers.push({ path: g.path(from, to), delay: i * BREAKOUT.gap, set: (p) => { b.pos = p; x.at = { ...p }; } }); });
-      const to = { ...s.runner.pos }, from = start(crew.length);
+    if (h && st) {
+      crew.forEach((x, i) => { const b = x.body!, to = { ...b.pos }, from = st.starts[i]; b.pos = from; walkers.push({ path: g.path(from, to), delay: i * BREAKOUT.gap, set: (p) => { b.pos = p; x.at = { ...p }; } }); });
+      const to = { ...s.runner.pos }, from = st.starts[crew.length];
       s.runner.pos = from;
       walkers.push({ path: g.path(from, to), delay: crew.length * BREAKOUT.gap, set: (p) => { s.runner.pos = p; } });
     }
@@ -1416,6 +1469,7 @@ export class Game {
     if (this.departFx && now - this.departFx.t0 >= DEPART_MS) { this.departFx = null; this.emit(); }
     if (this.arriveFx && now - this.arriveFx.t0 >= ARRIVE_MS) { this.arriveFx = null; this.emit(); }
     const riding = s.travel;
+    this.runHideout(now);
     this.runBreakout(now);
     if (this.started && !s.result && !this.cine && !this.breakout && !this.overview && !this.departFx && !this.arriveFx) {
       const overlay = this.paused();
@@ -1478,6 +1532,14 @@ export class Game {
     if (!b.cam.x && !b.cam.y) b.cam = { ...view.cam };
     if (Math.hypot(target.x - b.cam.x, target.y - b.cam.y) > 6) b.cam = { ...target };
     b.cam = { x: b.cam.x + (target.x - b.cam.x) * k, y: b.cam.y + (target.y - b.cam.y) * k };
+    // The hideout's shots (decision 157): the camera is scripted, and the last shot ends on the street's opening frame.
+    if (this.screen === 'breakout') {
+      const f = hideoutFrame(now - this.hideoutSet.t0, this.hideoutSet.exits), H = this.hideoutSet;
+      view.cam = { x: H.ox + f.cam.x, y: H.oz + f.cam.z };
+      view.tw = baseTw(view.w, view.h) * ZOOMS[this.zoom % ZOOMS.length] * f.cam.zoom;
+      view.cy = b.cy; b.cam = { ...view.cam }; b.tw = view.tw;
+      return;
+    }
     const d = this.departFx;
     if (d) {
       const k = Math.min(1, (now - d.t0) / DEPART_MS), g = grid(s);
@@ -1595,6 +1657,7 @@ export class Game {
     this.drawNow = now;
     // Edge arrows only once the run is on: over the title and briefing they sat on top of the logo.
     this.view.marks = this.started && !this.breakout;
+    this.view.stage = this.stageNow();
     const cm = this.curMenu();
     drawWorld(ctx, this.view, this.s, now, this.dt, this.bubbles, cm ? cm.at() : null, this.tip ? this.tip.at() : null, this.liveWaypoints(this.clk.now()));
     this.spotlight(ctx, now);
