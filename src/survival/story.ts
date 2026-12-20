@@ -115,7 +115,7 @@ export function crewLines(seed: number, ng: boolean): [string, string, string] {
   return [at(ng ? CREW_LINES.again : CREW_LINES.sticks, 1), at(CREW_LINES.whose, 2), at(CREW_LINES.cams, 3)];
 }
 
-// ---------- the hideout as scripted shots (decision 157) ----------
+// ---------- the hideout as scripted shots (decision 159) ----------
 /** The server room is a short sequence of shots in the world renderer (stage3d.ts), then the camera walks out into the
  *  street with no cut. Everything here is pure data of the clock `ms` since the hideout began; tests step through it.
  *  Local units are map cells with the origin at the spot just inside the door (`hideout.inside`). */

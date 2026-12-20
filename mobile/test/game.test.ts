@@ -126,7 +126,7 @@ describe('entrance', () => {
     expect(g.goAt).toBe(go);
   });
 
-  it('the breakout steps through the hideout shots, then the street (decision 157, #58)', () => {
+  it('the breakout steps through the hideout shots, then the street (decision 159, #58)', () => {
     g.enter(); g.introDone(); g.deploy();
     g.skipLineup();
     expect(g.screen).toBe('breakout');

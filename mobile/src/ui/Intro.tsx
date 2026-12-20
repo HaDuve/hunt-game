@@ -336,7 +336,7 @@ export function ServerRoom({ crew, you, lines, next, skip, insets }: {
   );
 }
 
-/** The hideout in the world renderer (decision 157): the 3D server room is the picture, so all that is left on top is the line
+/** The hideout in the world renderer (decision 159): the 3D server room is the picture, so all that is left on top is the line
  *  being said, in a bubble with the speaker's colour, and ⏭ to skip the whole opening. The game drives the shots and the end. */
 export function HideoutCaptions({ caption, skip, insets }: {
   caption: () => { text: string; name: string; c: string; op: number } | null; skip: () => void; insets: { top: number; bottom: number };

@@ -917,7 +917,7 @@ export class Game {
     sfx.whoosh(1.4); sfx.glitch();
     this.emit();
   }
-  // ---------- the hideout as scripted shots (decision 157) ----------
+  // ---------- the hideout as scripted shots (decision 159) ----------
   /** The server room set in the world renderer: where it stands (the spot inside the door), where the four of you end up
    *  (the street spots of the opening, relative to it) and when it began. `story.ts` `hideoutFrame` scripts the shots. */
   private hideoutSet = { t0: 0, ox: 0, oz: 0, exits: [[0.5, -0.5], [0, 0], [0.5, 0.5], [-0.5, 0.5]] as [number, number][], rang: false };
@@ -1532,7 +1532,7 @@ export class Game {
     if (!b.cam.x && !b.cam.y) b.cam = { ...view.cam };
     if (Math.hypot(target.x - b.cam.x, target.y - b.cam.y) > 6) b.cam = { ...target };
     b.cam = { x: b.cam.x + (target.x - b.cam.x) * k, y: b.cam.y + (target.y - b.cam.y) * k };
-    // The hideout's shots (decision 157): the camera is scripted, and the last shot ends on the street's opening frame.
+    // The hideout's shots (decision 159): the camera is scripted, and the last shot ends on the street's opening frame.
     if (this.screen === 'breakout') {
       const f = hideoutFrame(now - this.hideoutSet.t0, this.hideoutSet.exits), H = this.hideoutSet;
       view.cam = { x: H.ox + f.cam.x, y: H.oz + f.cam.z };

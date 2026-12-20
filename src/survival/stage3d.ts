@@ -1,4 +1,4 @@
-// The crew's hideout as a set in the world renderer (decision 157, #58): a server room with racks, a table of four sticks,
+// The crew's hideout as a set in the world renderer (decision 159, #58): a server room with racks, a table of four sticks,
 // the corp trace on a big screen and a door, built from boxes in cell units around the spot just inside the door. The
 // renderer shows it (and the crew, as ordinary figures) instead of the district for the first shots, then lets it sink into
 // the street so the camera walks out with no cut. Geometry is plain arrays so tests can read it without a GL context.

@@ -19,7 +19,7 @@ import { BODY, CLUES, DURATION, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, bla
 
 /** Camera: `cam` (cell units) is drawn at screen (w/2, cy). `top`/`bottom` are the HUD-free band of the screen. */
 export type View = { w: number; h: number; tw: number; cam: Pos; cy: number; top: number; bottom: number; /** false: no off-screen edge arrows (cover screens). */ marks?: boolean;
-  /** The crew's hideout (decision 157): the world renders the server room set instead of the district. Cells, origin at the spot inside the door. */
+  /** The crew's hideout (decision 159): the world renders the server room set instead of the district. Cells, origin at the spot inside the door. */
   stage?: { ox: number; oz: number; frame: HideoutFrame; door: number; crew: { name: string; col: string; x: number; z: number; face: 1 | -1 }[] } };
 export const th = (v: View) => v.tw / 2;
 
@@ -1840,7 +1840,7 @@ export function poseFrame(ctx: CanvasRenderingContext2D, x: number, y: number, t
 export const deadDropFrame = (ctx: CanvasRenderingContext2D, x: number, y: number, scale: number, now: number) => deadDrop(ctx, { x, y }, scale, now, 0);
 // ---------- 3D (decision 93, proof): the same district handed to the Three.js renderer ----------
 let R3: Renderer3D | null = null;
-/** The crew's hideout (decision 157): the 3D renderer shows the server room set and the four of you as figures; only the name plates are 2D. */
+/** The crew's hideout (decision 159): the 3D renderer shows the server room set and the four of you as figures; only the name plates are 2D. */
 function drawStage(ctx: CanvasRenderingContext2D, v: View, s: SimState, d: District, now: number, dtMs: number) {
   const st = v.stage!, f = st.frame, g = d.grid;
   fog3(s, g, g.fov(s.runner.pos));

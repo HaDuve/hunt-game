@@ -73,7 +73,7 @@ export type Frame3D = {
   now: number; dt: number; walls: Map<number, number>; kind: number; fog: Uint8Array | null; fogKey: string; figs: Figs;
   /** 0..1: how wet the ground is (puddles, reflections, overcast light). `rain`: 0..1, is it raining right now. `hour`: clock 0..24 for the sun's path. */
   wet?: number; rain?: number; hour?: number;
-  /** The crew's hideout set (decision 157): shown instead of the district until it has sunk into the street. */
+  /** The crew's hideout set (decision 159): shown instead of the district until it has sunk into the street. */
   stage?: StageFrame;
 };
 
