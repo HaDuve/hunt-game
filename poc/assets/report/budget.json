@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-20T12:39:58.601Z",
+  "date": "2026-12-20T13:02:58.388Z",
   "transcodedTo": [
     "astcSupported",
     "etc1Supported",
@@ -13,25 +13,25 @@
     "firstLoadMB": 10
   },
   "firstLoad": {
-    "street_block.glb": 2666564,
-    "runner.glb": 234480,
-    "street_block_lm.ktx2": 531433,
-    "probe.hdr": 395897,
+    "street_block.glb": 2332888,
+    "runner.glb": 226076,
+    "street_block_lm.ktx2": 566721,
+    "probe.hdr": 392778,
     "basis_transcoder (js+wasm)": 584862,
     "meshopt_decoder": 24850,
     "three.js runtime + addons + viewer (gzip)": 249401
   },
-  "firstLoadTotal": 4687487,
+  "firstLoadTotal": 4377576,
   "props": {
-    "ac_unit.glb": 156632,
-    "bollard.glb": 155120,
+    "ac_unit.glb": 68680,
+    "bollard.glb": 67172,
     "crates.glb": 11328,
-    "dumpster.glb": 164296,
+    "dumpster.glb": 97684,
     "hydrant.glb": 9148,
-    "street_lamp.glb": 159500,
+    "street_lamp.glb": 71552,
     "traffic_cone.glb": 9404,
     "trash_bags.glb": 21936,
-    "vending_machine.glb": 252144
+    "vending_machine.glb": 164212
   },
   "tiers": [
     {
@@ -39,11 +39,11 @@
       "size": "942x530",
       "drawCalls": 19,
       "triangles": 20879,
-      "gpuMB": 32.4,
-      "texMB": 18.6,
+      "gpuMB": 32.2,
+      "texMB": 18.4,
       "geoMB": 0.8,
       "rtMB": 11.4,
-      "swiftshaderMs": 25.99,
+      "swiftshaderMs": 34.63,
       "errors": 0
     },
     {
@@ -51,11 +51,11 @@
       "size": "1192x670",
       "drawCalls": 32,
       "triangles": 20892,
-      "gpuMB": 43.3,
-      "texMB": 18.6,
+      "gpuMB": 43.1,
+      "texMB": 18.4,
       "geoMB": 0.9,
       "rtMB": 22.3,
-      "swiftshaderMs": 27.91,
+      "swiftshaderMs": 50,
       "errors": 0
     },
     {
@@ -63,11 +63,11 @@
       "size": "1280x720",
       "drawCalls": 32,
       "triangles": 20892,
-      "gpuMB": 46.7,
-      "texMB": 18.6,
+      "gpuMB": 46.6,
+      "texMB": 18.4,
       "geoMB": 0.9,
       "rtMB": 25.7,
-      "swiftshaderMs": 27.99,
+      "swiftshaderMs": 38.93,
       "errors": 0
     },
     {
@@ -75,11 +75,11 @@
       "size": "600x1332",
       "drawCalls": 26,
       "triangles": 14580,
-      "gpuMB": 43.3,
-      "texMB": 18.6,
+      "gpuMB": 43.1,
+      "texMB": 18.4,
       "geoMB": 0.9,
       "rtMB": 22.3,
-      "swiftshaderMs": 19.03,
+      "swiftshaderMs": 27.29,
       "errors": 0
     },
     {
@@ -87,11 +87,11 @@
       "size": "671x1490",
       "drawCalls": 26,
       "triangles": 14580,
-      "gpuMB": 48.9,
-      "texMB": 18.6,
+      "gpuMB": 48.7,
+      "texMB": 18.4,
       "geoMB": 0.9,
       "rtMB": 27.9,
-      "swiftshaderMs": 19.34,
+      "swiftshaderMs": 26.79,
       "errors": 0
     }
   ],
@@ -103,12 +103,12 @@
     },
     {
       "budget": "GPU memory < 50 MB (desktop 1280x720 and phone 412x915 @2.625)",
-      "value": 48.9,
+      "value": 48.7,
       "pass": true
     },
     {
       "budget": "First load < 10 MB (assets + decoders + runtime JS gzip)",
-      "value": 4.47,
+      "value": 4.17,
       "pass": true
     },
     {

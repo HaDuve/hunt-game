@@ -16,7 +16,8 @@ Every file that ships in `dist/` and every input that went into it. Rule for thi
 
 | Input | Used for | Source | License | Note |
 |---|---|---|---|---|
-| Procedural textures: asphalt, pavers, concrete, brick, painted metal ×2, fabric, windows atlas, shop atlas, neon and plastic palettes | Every PBR map in `dist/` | `blender/textures.py` (seeded FFT noise, numpy) | CC0-1.0 | Our own output; no third-party pixels |
+| CC0 photo scans (7, table below) | Base colour, ORM and normal of asphalt, pavers, concrete, brick, both painted metals and fabric | Poly Haven, ambientCG; fetched and converted by `pipeline/scans.py`, hashes pinned in `sources/scans.json` | CC0-1.0 | Albedo rescaled, puddles layered on asphalt and pavers; output stays CC0 |
+| Procedural textures: windows atlas, shop atlas, neon and plastic palettes, signs (plus the puddle mask) | Emissive and palette maps in `dist/` | `blender/textures.py` (seeded FFT noise, numpy) | CC0-1.0 | Our own output. The procedural tiling maps remain the offline fallback when a scan is missing |
 | Chakra Petch Bold | Lettering on billboards, lightboxes and blade signs (rasterised into `signs_*`), neon tube text (converted to geometry) | `@fontsource/chakra-petch` 5.x (npm), Chakra Petch Project Authors | SIL OFL 1.1 | Spec font from #49. Only rasterised or meshed, never shipped as a font file |
 | IBM Plex Mono SemiBold | Small print on billboards (rasterised) | `@fontsource/ibm-plex-mono` 5.x (npm), IBM Corp. | SIL OFL 1.1 | Spec font from #49. Rasterised only |
 | Noto Sans CJK Regular | The "生存" ("survive") neon sign (converted to geometry) | Blender 5.3 bundled datafiles, Google / Adobe | SIL OFL 1.1 | Meshed only |
@@ -35,10 +36,16 @@ Every file that ships in `dist/` and every input that went into it. Rule for thi
 
 ## CC0 libraries (Poly Haven, ambientCG, Kenney)
 
-Not used in this build: this cloud environment's network policy denied `api.polyhaven.com` and `ambientcg.com`, so the slice is 100 % procedural. They stay the approved sources. To swap a scan in, drop the file into `sources/` under the slot name (for example `sources/asphalt_color.png`, `sources/asphalt_orm.png`, `sources/asphalt_normal.png`, OpenGL normal convention) and add a row here:
+Used since the scan swap (#67 follow-up). Every file is downloaded by `npm run scans` from the URL below, checked against the md5 Poly Haven publishes (or the sha256 pinned for ambientCG zips) in `sources/scans.json`, and never committed raw. Only the converted, compressed maps inside `dist/street_block.glb`, `dist/props/*.glb` and `dist/runner.glb` ship.
 
-| Asset | Slot | Source URL | Author | License |
-|---|---|---|---|---|
-| _(none yet)_ | | | | |
+| Slot | Asset | Source URL | Author | Scan size, repeat | License |
+|---|---|---|---|---|---|
+| `asphalt` | Asphalt 01 (1k PNG: diffuse, ARM, normal GL) | https://polyhaven.com/a/asphalt_01 | Dario Barresi (processing), Charlotte Baglioni (photography) | 2.08 m, 2×2 → 4.16 m | CC0-1.0 |
+| `pavers` | Concrete Tiles 02 (1k PNG) | https://polyhaven.com/a/concrete_tiles_02 | Charlotte Baglioni | 1.83 m, 2×2 → 3.65 m | CC0-1.0 |
+| `concrete` | Concrete Wall 006 (1k PNG) | https://polyhaven.com/a/concrete_wall_006 | Dario Barresi (processing), Charlotte Baglioni (photography) | 2 m | CC0-1.0 |
+| `brick` | Brick Wall 10 (1k PNG) | https://polyhaven.com/a/brick_wall_10 | Dimitrios Savva | 1.9 m | CC0-1.0 |
+| `metal_green` | Green Metal Rust (1k PNG) | https://polyhaven.com/a/green_metal_rust | Rob Tuytel | 1 m | CC0-1.0 |
+| `metal_dark` | Metal 038 (1K-PNG zip: color, roughness, metalness, normal GL) | https://ambientcg.com/view?id=Metal038 | ambientCG (Lennart Demes) | 2 m | CC0-1.0 |
+| `fabric` | Fabric 061 (1K-PNG zip), converted to grey, tinted per garment | https://ambientcg.com/view?id=Fabric061 | ambientCG (Lennart Demes) | 0.25 m | CC0-1.0 |
 
-Poly Haven and ambientCG publish everything as CC0-1.0; Kenney assets are CC0-1.0. Anything else needs a row here **and** owner sign-off before it is committed.
+Poly Haven and ambientCG publish everything as CC0-1.0 (polyhaven.com/license, ambientcg.com/license); Kenney assets are CC0-1.0. Anything else needs a row here **and** owner sign-off before it is committed. A PNG in `sources/` named after a slot still overrides the scan; log it here too.
