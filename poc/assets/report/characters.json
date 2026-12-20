@@ -1,0 +1,206 @@
+{
+  "date": "2026-12-20T12:52:51.778Z",
+  "budget": {
+    "drawCalls": 150,
+    "gpuMB": 50,
+    "firstLoadMB": 10
+  },
+  "firstLoad": {
+    "street_block.glb": 3149728,
+    "street_block_lm.ktx2": 531433,
+    "probe.hdr": 395897,
+    "runner.glb": 234480,
+    "characters/materials.glb": 378480,
+    "characters/prism.glb (player)": 347684,
+    "characters/agent.glb (hunter)": 392564,
+    "basis_transcoder (js+wasm)": 584862,
+    "meshopt_decoder": 24850
+  },
+  "firstLoadTotal": 6039978,
+  "files": {
+    "agent.glb": 392564,
+    "aristocrat.glb": 214548,
+    "blade.glb": 349692,
+    "breaker.glb": 394672,
+    "bulwark.glb": 334480,
+    "busker.glb": 186304,
+    "cipher.glb": 376720,
+    "cook.glb": 190964,
+    "courier.glb": 218528,
+    "fighter.glb": 190552,
+    "fixer.glb": 210224,
+    "grenadier.glb": 388652,
+    "handler.glb": 375372,
+    "interceptor.glb": 363320,
+    "k9.glb": 88584,
+    "marksman.glb": 361936,
+    "materials.glb": 378480,
+    "medic.glb": 240756,
+    "monk.glb": 178832,
+    "office.glb": 190196,
+    "patch.glb": 381836,
+    "prism.glb": 347684,
+    "reporter.glb": 224808,
+    "ripperdoc.glb": 212664,
+    "scavenger.glb": 219952,
+    "spider.glb": 45212,
+    "trooper.glb": 374220
+  },
+  "rows": [
+    {
+      "shot": "crowd",
+      "tier": "low",
+      "actors": 30,
+      "lods": {
+        "lod0": 4,
+        "lod1": 14,
+        "lod2": 4,
+        "culled": 8
+      },
+      "drawCalls": 69,
+      "triangles": 68747,
+      "gpuMB": 43.8,
+      "texMB": 24.8,
+      "geoMB": 3.4,
+      "rtMB": 14.1,
+      "swiftshaderMs": 38.66,
+      "errors": 0
+    },
+    {
+      "shot": "crowd",
+      "tier": "mid",
+      "actors": 30,
+      "lods": {
+        "lod0": 4,
+        "lod1": 14,
+        "lod2": 4,
+        "culled": 8
+      },
+      "drawCalls": 82,
+      "triangles": 68760,
+      "gpuMB": 48.4,
+      "texMB": 24.8,
+      "geoMB": 3.4,
+      "rtMB": 18.7,
+      "swiftshaderMs": 45.01,
+      "errors": 0
+    },
+    {
+      "shot": "crowd",
+      "tier": "high",
+      "actors": 30,
+      "lods": {
+        "lod0": 4,
+        "lod1": 14,
+        "lod2": 4,
+        "culled": 8
+      },
+      "drawCalls": 82,
+      "triangles": 68760,
+      "gpuMB": 48.5,
+      "texMB": 24.8,
+      "geoMB": 3.4,
+      "rtMB": 18.7,
+      "swiftshaderMs": 46.38,
+      "errors": 0
+    },
+    {
+      "shot": "hackers",
+      "tier": "high",
+      "actors": 5,
+      "lods": {
+        "lod0": 5,
+        "lod1": 0,
+        "lod2": 0,
+        "culled": 0
+      },
+      "drawCalls": 48,
+      "triangles": 60568,
+      "gpuMB": 47.3,
+      "texMB": 24.8,
+      "geoMB": 2.3,
+      "rtMB": 18.7,
+      "swiftshaderMs": 45.25,
+      "errors": 0
+    },
+    {
+      "shot": "hunters",
+      "tier": "high",
+      "actors": 9,
+      "lods": {
+        "lod0": 9,
+        "lod1": 0,
+        "lod2": 0,
+        "culled": 0
+      },
+      "drawCalls": 62,
+      "triangles": 106522,
+      "gpuMB": 48.9,
+      "texMB": 24.8,
+      "geoMB": 3.9,
+      "rtMB": 18.7,
+      "swiftshaderMs": 44.56,
+      "errors": 0
+    },
+    {
+      "shot": "citizens",
+      "tier": "high",
+      "actors": 12,
+      "lods": {
+        "lod0": 4,
+        "lod1": 8,
+        "lod2": 0,
+        "culled": 0
+      },
+      "drawCalls": 62,
+      "triangles": 47672,
+      "gpuMB": 47.3,
+      "texMB": 24.8,
+      "geoMB": 2.2,
+      "rtMB": 18.7,
+      "swiftshaderMs": 43.71,
+      "errors": 0
+    },
+    {
+      "shot": "hero",
+      "tier": "high",
+      "actors": 2,
+      "lods": {
+        "lod0": 2,
+        "lod1": 0,
+        "lod2": 0,
+        "culled": 0
+      },
+      "drawCalls": 36,
+      "triangles": 37644,
+      "gpuMB": 46.5,
+      "texMB": 24.8,
+      "geoMB": 1.5,
+      "rtMB": 18.7,
+      "swiftshaderMs": 43.63,
+      "errors": 0
+    }
+  ],
+  "checks": [
+    {
+      "budget": "Draw calls < 150",
+      "value": 82,
+      "pass": true
+    },
+    {
+      "budget": "GPU memory < 50 MB (1280x720)",
+      "value": 48.9,
+      "pass": true
+    },
+    {
+      "budget": "First load < 10 MB",
+      "value": 5.76,
+      "pass": true
+    },
+    {
+      "budget": "No load or runtime errors",
+      "value": 0,
+      "pass": true
+    }
+  ]
+}
