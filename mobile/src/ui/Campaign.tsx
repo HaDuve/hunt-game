@@ -11,7 +11,9 @@ import { Press } from './focus';
 import { font, grad, r, RAW, T, type } from './theme';
 import { Icon } from './Icon';
 import { Badge, Btn, CloseBtn, IconBtn, Pips } from './kit';
-import { bin, blink, dealIn, fadeIn, popChip, slam, stamp } from './anim';
+import { Slam } from './Slam';
+import { beatMeaning } from './slam';
+import { bin, blink, dealIn, fadeIn, popChip, slam } from './anim';
 import Portrait from './Portrait';
 import { HoldButton } from './HoldButton';
 import { CountStat, CoverScroll, FigureArt, NemesisCard, StepBar } from './Covers';
@@ -108,9 +110,7 @@ export function Finale({ insets }: Insets) {
         <Text style={type.tele(11.5, T.coral)}>Breaking</Text>
         <View style={{ flex: 1, height: 1, backgroundColor: `${T.coral}44` }} />
       </Animated.View>
-      <Animated.View style={[{ alignSelf: 'flex-start', maxWidth: '100%', marginBottom: 6, paddingVertical: 6, paddingHorizontal: 12, borderWidth: 3, borderColor: T.mint, borderRadius: r.xs, opacity: 0 }, stamp]}>
-        <Text accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={font(28, '900', { color: T.mint, letterSpacing: 1, lineHeight: 32 })}>THE STORY BREAKS</Text>
-      </Animated.View>
+      <Animated.View style={[{ alignSelf: 'flex-start', maxWidth: '100%', marginBottom: 6, opacity: 0 }, fadeIn(100)]}><Slam text="THE STORY BREAKS" meaning={beatMeaning('finale')} size={32} spacing={1} maxWidthFit /></Animated.View>
       {/* who carried a copy out, in the hoodie they escaped in */}
       <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'center' }} accessible accessibilityLabel={`Carried out by ${e.crew.map((c) => c.alias).join(', ')}`}>
         {e.crew.map((c, i) => (

@@ -13,7 +13,9 @@ import { Press } from './focus';
 import { C, font, grad, r, RAW, sans, T, TOUCH, type } from './theme';
 import { Icon, IconG, IconText } from './Icon';
 import { Badge, Brackets, Btn, IconBtn, MicroGrid, Pips, Section } from './kit';
-import { artIn, drift, lockOn, bin, binShort, blink, claim, dealIn, fadeIn, flicker, nemin, popChip, shake, slam, stamp, sweep, tin } from './anim';
+import { Slam } from './Slam';
+import { beatMeaning } from './slam';
+import { artIn, drift, lockOn, bin, binShort, blink, claim, dealIn, fadeIn, flicker, nemin, popChip, shake, slam, sweep, tin } from './anim';
 import Portrait from './Portrait';
 import type { Look } from '../../../src/survival/render';
 import { CityArt, DistrictLabel, mapCentre, metroPath, planBox } from './CityPlan';
@@ -364,9 +366,7 @@ export function Result({ insets }: { insets: { top: number; bottom: number } }) 
   const delay = () => [0, 0, 250, 400, 550, 700, 850][Math.min(6, n++)] ?? 1000;
   return (
     <CoverScroll kind="result" insets={insets} backdrop={<EndArt />} footer={<Cta step={next.step} onPress={() => g.afterResult()} />}>
-      <Animated.View style={[{ alignSelf: 'flex-start', paddingVertical: 6, paddingHorizontal: 14, borderWidth: 3, borderColor: red ? T.coral : T.mint, borderRadius: r.xs, opacity: 0 }, stamp]}>
-        <Text style={font(34, '900', { color: red ? C.red : C.green, letterSpacing: 2, lineHeight: 36 })}>{d.heading}</Text>
-      </Animated.View>
+      <Animated.View style={[{ alignSelf: 'flex-start', opacity: 0 }, fadeIn(100)]}><Slam text={d.heading} meaning={beatMeaning(d.kind === 'caught' ? 'caught' : d.kind === 'win' ? 'win' : 'collapsed')} size={38} spacing={2} /></Animated.View>
       {d.sections.map((s, i) => (
         <Animated.View key={i} style={[{ gap: 6 }, binShort(delay())]}>
           {s.kind === 'scene' ? (

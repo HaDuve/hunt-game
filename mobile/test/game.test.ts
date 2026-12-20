@@ -588,6 +588,7 @@ describe('endings', () => {
       expect(g.flags.ending).toBe(true);
       expect(g.flags.endKind).toBe(kind);
       expect(g.beat?.kind).toBe({ caught: 'caughtby', collapsed: 'collapse', win: 'win' }[kind]);
+      expect(g.beat?.meaning).toBe({ caught: 'danger', collapsed: 'neutral', win: 'good' }[kind]);
       if (kind === 'caught') expect(g.beat?.hunter?.name).toBe(g.s.hunters[0].name);
       clk.advance(500, g);
       expect(buzzes.length).toBeGreaterThan(0);
