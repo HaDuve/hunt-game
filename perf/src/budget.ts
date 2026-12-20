@@ -14,12 +14,12 @@ export type Result = {
   gpuTop?: { kind: string; mb: number }[];
 };
 
-export function evaluate(r: Result, b: Budgets): Check[] {
+export function evaluate(r: Result, b: Budgets, timingOff = false): Check[] {
   return Object.entries(b.budgets).map(([key, x]) => {
     const actual = r.metrics[key] ?? null;
     const ok = actual === null ? false
       : x.op === '<' ? actual < x.value : x.op === '<=' ? actual <= x.value : x.op === '>=' ? actual >= x.value : actual > x.value;
-    const status = (x.gpuOnly && r.softwareGpu) || actual === null ? 'info' : ok ? 'pass' : 'fail';
+    const status = (x.gpuOnly && (r.softwareGpu || timingOff)) || actual === null ? 'info' : ok ? 'pass' : 'fail';
     return { key, label: x.label, actual, op: x.op, limit: x.value, unit: x.unit, status };
   });
 }

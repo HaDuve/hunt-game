@@ -20,8 +20,10 @@ it counts what the driver is asked to do, not what Three.js thinks it does.
 CI machines have no GPU. Chrome and the Android emulator render with SwiftShader on the CPU, so their fps says
 nothing about a phone GPU (a mid-range phone is 10-50x faster than SwiftShader). CI therefore gates what is
 deterministic (draw calls, GPU memory, first load) plus the CPU cost per frame under a 4x CPU slowdown that stands in
-for a 3-year-old mid-range phone. fps and frame interval are gated automatically whenever the page sees a real GPU:
-on a phone opened by hand, on a self-hosted runner, or on a device farm.
+for a 3-year-old mid-range phone. The Android emulator and iOS simulator jobs run on CI VMs with a software or
+virtualized GPU, so they also report timing without gating it (`timing=0`; pass `--gate-timing` to `device.mjs` for a
+real device on USB). fps and frame interval are gated whenever a run sees a real GPU: a phone opened by hand,
+`chrome.mjs --gpu` on a machine with a GPU, or a device farm.
 
 ## Run it
 

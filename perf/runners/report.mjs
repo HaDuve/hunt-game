@@ -43,7 +43,7 @@ const md = [
   '',
   ...lines,
   '',
-  'ⓘ measured but not gated: timing on a software GPU (SwiftShader) says nothing about a phone GPU. Draw calls, GPU memory, first load and CPU cost per frame are gated on every run.',
+  'ⓘ measured but not gated: timing on a software GPU (SwiftShader) or a virtualized one (emulator/simulator on a CI VM) says nothing about a phone GPU. Draw calls, GPU memory, first load and CPU cost per frame are gated on every run.',
   missing.length ? `\nGated runs not present in this report: ${missing.join(', ')}.` : '',
   gateFail.length ? `\n**Gate failures**\n\n${gateFail.map((x) => `- ${x}`).join('\n')}` : '',
   '',

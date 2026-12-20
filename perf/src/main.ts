@@ -18,6 +18,8 @@ const warm = +(q.get('warm') ?? (tierArg === 'auto' ? 4 : 2));
 const report = q.get('report');
 const overlay = q.get('overlay') !== '0';
 const label = q.get('label') ?? '';
+/** timing=0: report fps/frame interval but do not gate them (emulators, simulators, CI VMs). */
+const timingOff = q.get('timing') === '0';
 const hud = document.getElementById('hud')!;
 
 const pct = (a: number[], p: number) => { if (!a.length) return 0; const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(s.length * p))]; };
@@ -133,7 +135,7 @@ async function main() {
     checks: [],
     gpuTop: track.top(),
   };
-  result.checks = evaluate(result, budgetsJson as unknown as Budgets);
+  result.checks = evaluate(result, budgetsJson as unknown as Budgets, timingOff);
   (window as any).__perf = result;
   if (report) await fetch(report, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(result) }).catch(() => {});
   if (overlay) show(result);
@@ -142,7 +144,7 @@ async function main() {
 function show(r: Result) {
   const out = document.getElementById('out')!;
   const rows = r.checks.map((c) => `<tr><td>${c.label}</td><td>${c.actual ?? 'n/a'} ${c.unit}</td><td>${c.op} ${c.limit} ${c.unit}</td><td class="${c.status === 'pass' ? 'ok' : c.status === 'fail' ? 'bad' : 'info'}">${c.status}</td></tr>`).join('');
-  out.innerHTML = `<b>${r.scene} · ${r.tierFinal}${r.tierRequested === 'auto' ? ' (auto)' : ''}</b> · ${r.gpu}${r.softwareGpu ? ' (software: timing not gated)' : ''}<table><tr><th>Budget</th><th>Measured</th><th>Limit</th><th></th></tr>${rows}</table><button id="cp">Copy JSON</button>`;
+  out.innerHTML = `<b>${r.scene} · ${r.tierFinal}${r.tierRequested === 'auto' ? ' (auto)' : ''}</b> · ${r.gpu}${r.softwareGpu || timingOff ? ' (timing not gated here)' : ''}<table><tr><th>Budget</th><th>Measured</th><th>Limit</th><th></th></tr>${rows}</table><button id="cp">Copy JSON</button>`;
   out.style.display = 'block';
   document.getElementById('cp')!.onclick = () => navigator.clipboard?.writeText(JSON.stringify(r, null, 2));
 }
