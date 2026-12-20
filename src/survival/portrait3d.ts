@@ -4,7 +4,8 @@
 // the cache, and the 2D fallback's neon rim. The three.js scene itself lives in portraitGL.ts; the hosts (web, native gl3d) supply the GL.
 import type { Appearance } from './meta';
 import { HeadPart, Look, headParts } from './figure';
-import { ROLE_COLOR, shade } from './paint';
+import { HAIR, ROLE_COLOR, shade } from './paint';
+import { hunterKitOf } from './cast';
 import { NEON } from './neon';
 
 export type PortraitOpts = {
@@ -34,7 +35,7 @@ export function portraitSource(available3D: boolean, failed = false): PortraitSo
  * so the same look is rendered once however many screens and sizes use it. The backdrop tint is part of the 2D look only. Pure.
  */
 export function portraitKey(look: Look, app: Appearance | undefined, o: PortraitOpts = {}): string {
-  const a = app ? `${app.skin}.${app.hair}.${app.len}.${app.beard ? 1 : 0}` : '-';
+  const a = app ? `${app.skin}.${app.hair}.${app.len}.${app.beard ? 1 : 0}${look === 'hunter' ? `.k${hunterKitOf(app)}` : ''}` : '-';
   return [look, a, o.nemesis ? 'n' : '', o.full ? 'f' : '', o.bare ? 'b' : '', look === 'hacker' ? (o.hood ?? '') : '', o.rim ?? '', o.cctv ? 'c' : ''].join('|');
 }
 
@@ -55,6 +56,8 @@ export function portraitRim(look: Look, nemesis?: boolean): string {
 export type PortraitModel = {
   cctv: boolean;
   parts: HeadPart[]; body: string; skin: string; full: boolean; rim: string; rimGain: number; look: Look;
+  /** The cast model to build (castGL.ts): a hacker by colour, a hunter by kit. Bystanders have none and keep the plain body. */
+  hood?: string; kit?: number; hair?: string; nemesis?: boolean;
   /** World-space frame the camera looks at: the top and bottom of the picture on the y axis, in head units. */
   top: number; bottom: number;
 };
@@ -68,7 +71,10 @@ export function portraitModel(look: Look, app: Appearance | undefined, o: Portra
   const parts = headParts(app, !!o.nemesis, look, o.hood);
   // Head and shoulders: 17 model units (a head is 3.3 of them) with the head a third down. Full length: the whole BODY, feet at the bottom edge.
   const top = o.full ? BODY.frameTop : 1.7, bottom = o.full ? BODY.frameBottom : top - 17 / 3.3;
-  return { parts, body: bodyColor(look, o.hood), skin: parts[0].color, full: !!o.full, cctv: !!o.cctv, rim: o.rim ?? portraitRim(look, o.nemesis), rimGain: portraitRimGain(look, o.nemesis), look, top, bottom };
+  return {
+    parts, body: bodyColor(look, o.hood), skin: parts[0].color, full: !!o.full, cctv: !!o.cctv, rim: o.rim ?? portraitRim(look, o.nemesis), rimGain: portraitRimGain(look, o.nemesis), look, top, bottom,
+    ...(look === 'hacker' ? { hood: o.hood } : look === 'hunter' ? { kit: hunterKitOf(app), hair: HAIR[(app?.hair ?? 0) % HAIR.length], nemesis: !!o.nemesis } : {}),
+  };
 }
 
 /** One request for a portrait: the source it will come from, its cache key and (for 3D) the model. */

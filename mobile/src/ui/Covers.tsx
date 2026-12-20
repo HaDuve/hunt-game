@@ -265,14 +265,20 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
         <Btn tier="ghost" size="sm" icon="mask" accessibilityLabel="New alias" onPress={() => g.rerollAlias()} hitSlop={10}>New alias</Btn>
       </Animated.View>
       <Animated.View style={bin(60)}>
-        <View style={{ flexDirection: 'row', gap: 12 }} accessibilityRole="radiogroup">
-          {HOODS.map((h, i) => (
-            <Press key={h.name} accessibilityRole="radio" accessibilityState={{ checked: i === b.hoodI }} accessibilityLabel={`${h.name} hoodie`} onPress={() => g.setHood(i)} hitSlop={6}
-              style={(ps) => [{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: h.c, borderWidth: 2, borderColor: i === b.hoodI ? T.ink : A.black(0.35) },
-                i === b.hoodI ? { boxShadow: `0 0 0 2px ${T.bg}, 0 0 16px ${h.c}` } : null, { transform: [{ scale: ps.pressed ? 0.92 : i === b.hoodI ? 1.08 : 1 }] }]}>
-              {i === b.hoodI ? <Icon e="check" size={16} color={T.void} weight={3} /> : null}
-            </Press>
-          ))}
+        {/* The four hackers (owner moodboard): a card each with their portrait, name and role, in their signature colour. */}
+        <View style={{ flexDirection: 'row', gap: 8 }} accessibilityRole="radiogroup">
+          {HOODS.map((h, i) => {
+            const on = i === b.hoodI;
+            return (
+              <Press key={h.name} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${h.name}, ${h.role}`} onPress={() => g.setHood(i)} hitSlop={4}
+                style={(ps) => [{ flex: 1, alignItems: 'center', paddingTop: 6, paddingBottom: 8, borderRadius: r.sm, borderWidth: on ? 2 : 1, borderColor: on ? h.c : T.line, backgroundColor: on ? `${h.c}1c` : T.well, overflow: 'hidden' },
+                  on ? { boxShadow: `0 0 18px ${h.c}66` } : null, { transform: [{ scale: ps.pressed ? 0.96 : 1 }], opacity: on ? 1 : 0.82 }]}>
+                <Portrait look="hacker" hood={h.c} w={62} h={74} radius={6} />
+                <Text style={font(12.5, '800', { color: on ? T.ink : T.ink2, marginTop: 4 })} numberOfLines={1}>{h.name}</Text>
+                <Text style={type.tele(8.5, on ? h.c : T.muted)} numberOfLines={1}>{h.role.toUpperCase()}</Text>
+              </Press>
+            );
+          })}
         </View>
       </Animated.View>
       {b.perks.length ? (

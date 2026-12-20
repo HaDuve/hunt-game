@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { HACKERS, HUNTER_KITS } from './cast';
 import { MAX_HEAD_PARTS, NEMESIS_RED, headParts, headPlacement, HEAD3D_MIN_ALPHA, Anim } from './figure';
 import { NEON } from './neon';
 import { headPartsFor } from './render';
@@ -13,31 +14,39 @@ const B: Appearance = { skin: 4, hair: 6, len: 3, beard: true };
 const sig = (p: ReturnType<typeof headParts>) => JSON.stringify(p);
 
 describe('3D heads (#53)', () => {
-  it('two hunters with different appearances produce different head parts', () => {
-    expect(sig(headParts(A, false))).not.toBe(sig(headParts(B, false)));
-    expect(headParts(B, false).map((p) => p.kind)).toEqual(expect.arrayContaining(['beard', 'backHair']));
-    expect(headParts(A, false).map((p) => p.kind)).not.toContain('beard');
-    expect(headParts({ ...A, hair: 2 }, false)[1].color).not.toBe(headParts(A, false)[1].color);
+  it('each hunter kit has its own head; bare-headed kits keep the person\'s hair', () => {
+    const sigs = new Set(HUNTER_KITS.map((_, kit) => sig(headParts({ ...A, kit }, false))));
+    expect(sigs.size).toBe(HUNTER_KITS.length);
+    const trench = HUNTER_KITS.findIndex((k) => k.key === 'trench');
+    expect(headParts({ ...B, kit: trench }, false).map((p) => p.kind)).toEqual(expect.arrayContaining(['beard', 'backHair']));
+    expect(headParts({ ...A, kit: trench }, false).map((p) => p.kind)).not.toContain('beard');
+    expect(headParts({ ...A, hair: 2, kit: trench }, false)[1].color).not.toBe(headParts({ ...A, kit: trench }, false)[1].color);
   });
-  it('hunters wear shades and a plain earpiece', () => {
-    const k = headParts(A, false).map((p) => p.kind);
-    expect(k).toEqual(expect.arrayContaining(['shades', 'earpiece']));
+  it('every hunter has glowing eyes or a visor; helmet kits wear a helmet', () => {
+    HUNTER_KITS.forEach((k, kit) => {
+      const p = headParts({ ...A, kit }, false);
+      expect(p.some((x) => x.glow)).toBe(true);
+      expect(p.some((x) => x.kind === 'helmet')).toBe(k.helmet);
+    });
   });
   it('the nemesis flag adds a glowing red earpiece part', () => {
     const plain = headParts(A, false), nem = headParts(A, true);
     expect(nem.length).toBe(plain.length + 1);
-    expect(plain.some((p) => p.glow)).toBe(false);
+    expect(plain.some((p) => p.kind === 'nemesisEarpiece')).toBe(false);
     const e = nem.find((p) => p.kind === 'nemesisEarpiece')!;
     expect(e.glow).toBe(true);
     expect(e.color).toBe(NEMESIS_RED);
     expect(NEMESIS_RED).toBe(NEON.danger);
   });
+  it('the four hackers have four different heads', () => {
+    expect(new Set(HACKERS.map((h) => sig(headParts(undefined, false, 'hacker', h.c)))).size).toBe(4);
+  });
   it('part count per figure stays at or under the cap', () => {
     let most = 0;
     for (const look of ['hunter', 'worker', 'cleaner', 'visitor', 'local', 'hacker'] as const)
       for (let skin = 0; skin < 6; skin++) for (let hair = 0; hair < 8; hair++) for (const len of [0, 1, 2, 3] as const) for (const beard of [false, true])
-        for (const nem of [false, true]) {
-          const n = headParts({ skin, hair, len, beard }, nem, look).length;
+        for (const nem of [false, true]) for (let kit = 0; kit < 8; kit++) {
+          const n = headParts({ skin, hair, len, beard, kit }, nem, look).length;
           most = Math.max(most, n); expect(n).toBeLessThanOrEqual(MAX_HEAD_PARTS);
         }
     // The cap is the real maximum, not slack.
@@ -46,7 +55,7 @@ describe('3D heads (#53)', () => {
   it('headPartsFor remembers parts per app/nemesis/look/hood instead of rebuilding them', () => {
     expect(headPartsFor(A, false, 'hunter')).toBe(headPartsFor({ ...A }, false, 'hunter'));
     expect(headPartsFor(A, true, 'hunter')).not.toBe(headPartsFor(A, false, 'hunter'));
-    expect(headPartsFor(A, false, 'hacker', '#ff00ff')).not.toBe(headPartsFor(A, false, 'hacker', '#00ffff'));
+    expect(headPartsFor(A, false, 'hacker', HACKERS[0].c)).not.toBe(headPartsFor(A, false, 'hacker', HACKERS[2].c));
     expect(headPartsFor(A, true, 'hunter')).toEqual(headParts(A, true, 'hunter'));
   });
   describe('where the 3D head sits on the body', () => {

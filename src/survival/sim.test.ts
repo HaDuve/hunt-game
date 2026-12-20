@@ -1315,13 +1315,13 @@ describe('New Game+: the city has picked sides (decision 151)', () => {
     expect(b.runner.pos).toEqual(a.runner.pos);
   });
   it('the old crew runs as the other hackers, in their own colours', () => {
-    const s = newSim(72, ngSetup(1, [{ alias: 'Moth', hood: 2 }, { alias: 'Wren', hood: 4 }]));
+    const s = newSim(72, ngSetup(1, [{ alias: 'Moth', hood: 2 }, { alias: 'Wren', hood: 3 }]));
     expect(s.rivals!.map((x) => x.name).slice(0, 2)).toEqual(['Moth', 'Wren']);
-    expect(s.rivals!.slice(0, 2).map((x) => x.hood)).toEqual([2, 4]);
+    expect(s.rivals!.slice(0, 2).map((x) => x.hood)).toEqual([2, 3]);
     colourRivals(s, 2);
     // Your own colour goes to nobody else: Moth takes another.
     expect(s.rivals![0].hood).not.toBe(2);
-    expect(s.rivals![1].hood).toBe(4);
+    expect(s.rivals![1].hood).toBe(3);
     expect(new Set(s.rivals!.map((x) => x.hood)).size).toBe(s.rivals!.length);
   });
 });

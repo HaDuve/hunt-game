@@ -3,7 +3,11 @@
 // the browser a throw-away canvas (renderPortraitCanvas), the native build an expo-gl headless context (gl3d.ts).
 import * as THREE from 'three';
 import { BODY, type PortraitModel } from './portrait3d';
+import { buildCast } from './castGL';
+import { hackerOf } from './cast';
 
+/** Top of the cast's full-length frame, head units. */
+export const CAST_TOP = 9.6;
 /** The scene and camera for a model, `w`×`h` px. Everything is in head units (skull radius 1); +x is where the face looks. */
 export function buildPortraitScene(m: PortraitModel, w: number, h: number) {
   const scene = new THREE.Scene();
@@ -15,9 +19,16 @@ export function buildPortraitScene(m: PortraitModel, w: number, h: number) {
     mesh.position.set(at[0], at[1], at[2]); mesh.scale.set(size[0], size[1], size[2]); mesh.rotation.x = rotX;
     scene.add(mesh);
   };
+  // The cast (hackers and hunters): the detailed model, the head-and-shoulders view the same model moved down to the head.
+  let cast: ReturnType<typeof buildCast> | null = null;
+  if (m.look === 'hacker' || m.look === 'hunter') {
+    cast = buildCast(m.look === 'hacker' ? { look: 'hacker', hood: m.hood } : { look: 'hunter', kit: m.kit ?? 0, skin: m.skin, hair: m.hair ?? '#222', nemesis: !!m.nemesis }, hackerOf);
+    if (!m.full) cast.group.position.y = -BODY.headY;
+    scene.add(cast.group);
+  }
   // Head: exactly the parts the street figure's 3D head wears.
-  for (const p of m.parts) add(p.shape === 'sphere' ? sphere : box, p.color, [p.at[0], hy + p.at[1], p.at[2]], p.size, p.glow);
-  if (m.full) {
+  if (!cast) for (const p of m.parts) add(p.shape === 'sphere' ? sphere : box, p.color, [p.at[0], hy + p.at[1], p.at[2]], p.size, p.glow);
+  if (cast) { /* the cast model has its own body */ } else if (m.full) {
     // A slim, tall body: legs, torso, a neck, arms hanging a few degrees away from it, hands in skin.
     const L = BODY.legs, T = BODY.torso, A = BODY.arm, torsoY = L.size[1] + T.size[1] / 2, shoulderY = L.size[1] + T.size[1] - 0.15;
     for (const z of [-L.z, L.z]) {
@@ -45,20 +56,30 @@ export function buildPortraitScene(m: PortraitModel, w: number, h: number) {
   }
   // Light: a cool hemisphere fill (bluish sky, near-black ground) instead of flat ambient, so forms keep their shading;
   // a key from the camera's side and above, a strong rim from behind on the camera's side in the look's neon.
+  if (cast) {
+    // The cast is toon-shaded: a softer fill and key so the three bands read, the neon rim from behind so it only edges the silhouette.
+    scene.add(new THREE.HemisphereLight(0xc8d2ff, 0x1a1c26, 1.1));
+    const key = new THREE.DirectionalLight(0xfff4ea, 1.7); key.position.set(4, 5, 2.5); scene.add(key);
+    const rim = new THREE.DirectionalLight(new THREE.Color(m.rim), 2.2 * m.rimGain); rim.position.set(-4, 2.5, -2.5); scene.add(rim);
+  } else {
   scene.add(new THREE.HemisphereLight(0x9fb4ff, 0x0a0c12, 0.5));
   const key = new THREE.DirectionalLight(0xdbe8ff, 2.2); key.position.set(3, 5, 4); scene.add(key);
   const rim = new THREE.DirectionalLight(new THREE.Color(m.rim), 4.0 * m.rimGain); rim.position.set(-3, 3, 4); scene.add(rim);
+  }
   // A three-quarter view from the front and a little to the side the face looks to; the security camera looks down from higher up.
-  const H = m.top - m.bottom, W = H * (w / h), mid = (m.top + m.bottom) / 2;
+  // The cast stands taller (hair, helmets, antennas): its full-length frame reaches higher.
+  const top = cast && m.full ? CAST_TOP : m.top;
+  const H = top - m.bottom, W = H * (w / h), mid = (top + m.bottom) / 2;
   const cam = new THREE.OrthographicCamera(-W / 2, W / 2, H / 2, -H / 2, 0.1, 100);
-  const dir = (m.cctv ? new THREE.Vector3(0.9, 0.55, 0.6) : new THREE.Vector3(0.75, 0.12, 1)).normalize();
+  // The cast faces the camera more (the moodboards are near-frontal), turned a little to show depth.
+  const dir = (m.cctv ? new THREE.Vector3(0.9, 0.55, 0.6) : cast ? new THREE.Vector3(1, 0.1, 0.42) : new THREE.Vector3(0.75, 0.12, 1)).normalize();
   cam.position.set(dir.x * 20, mid + dir.y * 20, dir.z * 20); cam.lookAt(0, mid, 0);
   // A soft ground ellipse under the feet (full figure): a flat disc, dark and see-through.
   if (m.full) {
     const disc = new THREE.Mesh(new THREE.CircleGeometry(1, 32), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.38, depthWrite: false }));
     disc.rotation.x = -Math.PI / 2; disc.position.set(0.1, 0.02, 0); disc.scale.set(2.4, 1.8, 1); scene.add(disc);
   }
-  return { scene, cam, dispose() { sphere.dispose(); box.dispose(); scene.traverse((o) => { const m2 = (o as THREE.Mesh).material as THREE.Material | undefined; m2?.dispose(); }); } };
+  return { scene, cam, dispose() { cast?.dispose(); sphere.dispose(); box.dispose(); scene.traverse((o) => { const m2 = (o as THREE.Mesh).material as THREE.Material | undefined; m2?.dispose(); }); } };
 }
 const look2 = (hex: string) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.55).toString(16).padStart(2, '0')).join('');
 

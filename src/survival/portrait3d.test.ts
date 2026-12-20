@@ -1,3 +1,5 @@
+import { HACKERS, HUNTER_KITS } from './cast';
+import { CAST_TOP } from './portraitGL';
 import { describe, expect, it } from 'vitest';
 import { flipRows, hasVisiblePixels, portraitWants3D, portraitRimGain, PORTRAIT_CACHE_MAX, PortraitCache, portraitKey, portraitModel, portraitRequest, portraitRim, portraitSource } from './portrait3d';
 import { NEON } from './neon';
@@ -127,7 +129,7 @@ describe('native snapshot outcome (#57 review)', () => {
 
 describe('the debrief figure (CCTV freeze)', () => {
   const box = (o: THREE.Object3D) => new THREE.Box3().setFromObject(o);
-  it('the hacker\'s hood sits back so the face shows', () => {
+  it('the hacker\'s hair sits back so the face shows', () => {
     const parts = headParts(undefined, false, 'hacker', '#d42bb8');
     const skull = parts.find((p) => p.kind === 'skull')!, hood = parts.find((p) => p.kind === 'hat')!;
     // The hood's front (+x, where the face looks) stays behind the skull's front.
@@ -144,7 +146,7 @@ describe('the debrief figure (CCTV freeze)', () => {
     expect(portraitModel('hacker', undefined, { cctv: true }).cctv).toBe(true);
   });
   it('is lit by a hemisphere fill, a key and a strong rim in the tone colour (no flat ambient)', () => {
-    const sc = buildPortraitScene(portraitModel('hacker', undefined, { full: true, bare: true, rim: NEON.mint }), 192, 400);
+    const sc = buildPortraitScene(portraitModel('local', undefined, { full: true, bare: true, rim: NEON.mint }), 192, 400);
     const lights: THREE.Light[] = [];
     sc.scene.traverse((o) => { if ((o as THREE.Light).isLight) lights.push(o as THREE.Light); });
     expect(lights.some((l) => (l as THREE.AmbientLight).isAmbientLight)).toBe(false);
@@ -160,13 +162,13 @@ describe('the debrief figure (CCTV freeze)', () => {
     sc.dispose();
   });
   it('stands tall and slim (the specified body numbers): legs longer than the torso, arms hang away from the body, the head sits on a neck', () => {
-    const sc = buildPortraitScene(portraitModel('hacker', undefined, { full: true, bare: true }), 192, 400);
+    const sc = buildPortraitScene(portraitModel('local', undefined, { full: true, bare: true }), 192, 400);
     const meshes: THREE.Mesh[] = [];
     sc.scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); });
     const whole = box(sc.scene);
     // The figure stands on y = 0 (the ground disc is flat) and its head is the top.
     expect(whole.min.y).toBeGreaterThanOrEqual(-0.01);
-    const m = portraitModel('hacker', undefined, { full: true, bare: true });
+    const m = portraitModel('local', undefined, { full: true, bare: true });
     expect(whole.max.y).toBeLessThan(m.top); expect(whole.min.y).toBeGreaterThan(m.bottom);
     const heightInHeads = (whole.max.y - whole.min.y) / 2;
     expect(heightInHeads).toBeGreaterThan(4.2); expect(heightInHeads).toBeLessThan(5);
@@ -186,3 +188,36 @@ describe('the debrief figure (CCTV freeze)', () => {
     for (const x of [sc, down, flat]) x.dispose();
   });
 });
+
+describe('the cast models (owner moodboards)', () => {
+  const box = (o: THREE.Object3D) => new THREE.Box3().setFromObject(o);
+  const models = [
+    ...HACKERS.map((h) => portraitModel('hacker', undefined, { full: true, hood: h.c })),
+    ...HUNTER_KITS.map((_, kit) => portraitModel('hunter', { skin: 1, hair: 2, len: 1, beard: false, kit }, { full: true, nemesis: kit === 0 })),
+  ];
+  it('every hacker and hunter kit builds its own detailed figure, standing on the ground inside the frame', () => {
+    const sizes = new Set<number>();
+    for (const m of models) {
+      const sc = buildPortraitScene(m, 192, 400);
+      let meshes = 0;
+      sc.scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes++; });
+      // Detailed, but a snapshot is drawn once and cached: a few hundred draws at most, fine on a phone.
+      expect(meshes).toBeGreaterThan(60); expect(meshes).toBeLessThan(500);
+      sizes.add(meshes);
+      const b = box(sc.scene);
+      expect(b.min.y).toBeGreaterThan(-0.6); expect(b.max.y).toBeLessThan(CAST_TOP);
+      sc.dispose();
+    }
+    expect(sizes.size).toBeGreaterThan(8);
+  });
+  it('the head-and-shoulders view uses the same model, moved down to the head', () => {
+    const sc = buildPortraitScene(portraitModel('hacker', undefined, { hood: HACKERS[1].c }), 192, 232);
+    const b = box(sc.scene);
+    expect(b.max.y).toBeGreaterThan(1); expect(b.min.y).toBeLessThan(-6);
+    sc.dispose();
+  });
+  it('a hunter\'s kit is part of the cache key', () => {
+    expect(portraitKey('hunter', { ...A, kit: 1 })).not.toBe(portraitKey('hunter', { ...A, kit: 2 }));
+  });
+});
+
