@@ -6,6 +6,7 @@ import { NEON } from '../../../src/survival/neon';
 import { CATCH, CatchPhase, catchGrade, catchPhase, lockBox } from '../../../src/survival/catch';
 import { beatMeaning, type Meaning } from '../ui/slam';
 import { RADIO_MS, isRadio, type RadioFlash } from '../ui/debrief';
+import { sayParts } from '../../../src/survival/icons';
 import { CITY, KINDS } from '../../../src/survival/city';
 import { Appearance, Escapee, HOODS, Meta, NemesisRec, Reward, RunSetup, Settled, claim, finalePending, newAlias, newGamePlus, newMeta, parseMeta, planRun, rivalCrew, settle } from '../../../src/survival/meta';
 import { Cell, INDOOR, Pos, SCALE, cellOf, dist } from '../../../src/survival/world';
@@ -219,7 +220,8 @@ export class Game {
   unread = 0;
   beat: Beat | null = null;
   fx: { id: number; kind: string } | null = null;
-  loccard: { id: number; small: string; title: string; sub: string } | null = null;
+  /** The arrival card: `color` is the district's neon colour (`city.ts`), `crest` the district's icon, drawn as a neon crest (#63). */
+  loccard: { id: number; small: string; title: string; sub: string; color: string; crest: string } | null = null;
   alertbar = 0;
   flash = 0;
   /** Board classes of the browser build: chased, starving, deploying, ending, end-*, cinebars, menu. */
@@ -1095,7 +1097,7 @@ export class Game {
     this.deployAt = 0;
     this.flags.deploying = true;
     const d = district(this.s);
-    this.loccard = { id: this.uid++, small: clock(this.s.t), title: `${d.icon} ${d.name.toUpperCase()}`, sub: `${huntersHere(this.s).length} hunters here · ${d.edge}` };
+    this.loccard = { id: this.uid++, small: clock(this.s.t), title: d.name.toUpperCase(), color: d.color, crest: d.icon, sub: `${huntersHere(this.s).length} hunters here · ${d.edge}` };
     this.later(() => { this.flags.deploying = false; this.emit(); }, BREAKOUT.bars);
     this.emit();
   }
@@ -1334,7 +1336,7 @@ export class Game {
     const k = `${who.kind}${who.id}`, last = this.saidAt.get(k) ?? -1e9;
     if (now - last < BUBBLE.gap) { this.saysLater.set(k, { who, say, at: last + BUBBLE.gap }); return; }
     this.saidAt.set(k, now);
-    if (who.kind === 'hunter' && isRadio(say)) { const id = ++this.radioId; this.radio = { id, text: say.replace(/^📻\s*/, '') }; this.later(() => { if (this.radio?.id === id) { this.radio = null; this.emit(); } }, RADIO_MS); }
+    if (who.kind === 'hunter' && isRadio(say)) { const id = ++this.radioId; this.radio = { id, text: sayParts(say).text }; this.later(() => { if (this.radio?.id === id) { this.radio = null; this.emit(); } }, RADIO_MS); }
     this.bubbles = [...this.bubbles.filter((b) => b.who.kind !== who.kind || b.who.id !== who.id), { who, say, until: now + BUBBLE.show + BUBBLE.fade }];
   }
   private updateToasts(now: number) {
@@ -1384,7 +1386,7 @@ export class Game {
     this.flags.chased = chasing;
     if ((p.d >= 0 && o.d >= 0 && p.d !== o.d) || (p.d >= 0 && o.d === -1)) {
       const d = district(s), n = huntersHere(s).length;
-      this.loccard = { id: this.uid++, small: clock(s.t), title: `${d.icon} ${d.name.toUpperCase()}`, sub: `${n} hunter${n === 1 ? '' : 's'} here${s.hunters.some((h) => h.nemesis && h.district === s.d) ? ' · ☠ your nemesis is here' : ''}` };
+      this.loccard = { id: this.uid++, small: clock(s.t), title: d.name.toUpperCase(), color: d.color, crest: d.icon, sub: `${n} hunter${n === 1 ? '' : 's'} here${s.hunters.some((h) => h.nemesis && h.district === s.d) ? ' · your nemesis is here' : ''}` };
       sfx.whoosh(1); sfx.boom(0.35);
     }
     if (day > o.day) {

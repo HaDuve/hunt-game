@@ -5,6 +5,7 @@ import { lidRainPlaying, setAudioPlatform, unlock } from '../../src/survival/aud
 import { fakePlatform } from '../../src/survival/fakeAudio';
 import { MIN_PER_SEC, START, fenceHop, grid, newSim, queue } from '../../src/survival/sim';
 import { CITY, GATES, ROADS } from '../../src/survival/city';
+import { DISTRICT_NEON } from '../../src/survival/neon';
 import { SCALE, centre, dist } from '../../src/survival/world';
 import { TITLE_SCENE } from '../../src/survival/titleScene';
 import { LEAKS } from '../../src/survival/meta';
@@ -117,6 +118,12 @@ describe('entrance', () => {
     expect(g.breakout).toBe(null);
     expect(g.speed).toBe(1);
     expect(g.loccard?.title).toMatch(/[A-Z]/);
+    // The arrival card takes its district's neon colour and a crest (#63).
+    const here = CITY[g.s.d];
+    expect(g.loccard?.color).toBe(here.color);
+    expect(g.loccard?.color).toBe(DISTRICT_NEON[here.key as keyof typeof DISTRICT_NEON]);
+    expect(g.loccard?.crest).toBe(here.icon);
+    expect(g.loccard?.title).not.toMatch(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]/u);
     clk.advance(BREAKOUT.bars + 300, g);
     expect(g.flags.deploying).toBe(false);
   });
