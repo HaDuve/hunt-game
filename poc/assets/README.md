@@ -87,7 +87,7 @@ Coordinates: 1 unit = 1 m. Blender Z-up (street along X, road |y| < 4, sidewalks
 | Rig | The runner's 16 bones (same names) for all 24 humans; clips `idle`, `walk`, `run` with each figure's carry pose (rifle, deck, laptop, shield, guitar ...) baked in |
 | Materials | Five shared materials (`ch_cloth`, `ch_leather`, `ch_armor`, `ch_skin`, `ch_glow`) with neutral PBR detail maps; the hue is vertex colour. Character GLBs ship **without** textures; `materials.glb` (370 KB) holds them once and the viewer swaps materials by name, so the whole cast costs one texture set on the GPU |
 | LODs | Cast: LOD0 ~11k tris, 5 draws; LOD1 40 %; LOD2 12 %, 2 draws (cloth + glow). Citizens (crowd): LOD0 ~4-6k tris, LOD1 35 % with 2 draws, LOD2 10 % with **1 draw** (glow folded into vertex colour) |
-| Size | 32-380 KB per character (meshopt + quantisation), 4.6 MB for everything |
+| Size | 45-395 KB per character (meshopt + quantisation), 7.1 MB for all 27 files |
 | Viewer | `viewer/cast.html?shot=hackers|hunters|citizens|hero|crowd&q=low|mid|high&clip=idle|walk|run` |
 
 Budgets (`npm run check:cast`, full table in [`report/characters.md`](report/characters.md)), worst case is the `crowd` shot: the street block with 30 actors walking and running, LOD by distance:
