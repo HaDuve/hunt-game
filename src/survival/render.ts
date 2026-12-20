@@ -46,7 +46,9 @@ export type View = { /** The title's rainy night street (#62, titleScene.ts): ra
     /** `act`: the action clip they play (pose.ts, as in a run), `run`: running, not walking. */
     crew: { name: string; col: string; x: number; z: number; face: 1 | -1; act?: string | null; run?: boolean; moving?: boolean }[];
     /** The intro's street beats: the crew fading (0..1), the district's hunters fading in, and the light (night 0..1, hour). */
-    crewAlpha?: number; hunters?: { id: number; pos: Pos; app?: Hunter['app']; nemesis?: boolean; alpha: number }[]; light?: { night: number; hour: number } } };
+    crewAlpha?: number; hunters?: { id: number; pos: Pos; app?: Hunter['app']; nemesis?: boolean; alpha: number }[]; light?: { night: number; hour: number };
+    /** Camera 7's identity match on `who` (a crew seat): the box's scale (1.6 → 1) and opacity. */
+    lock?: { who: number; k: number; op: number } } };
 export const th = (v: View) => v.tw / 2;
 
 /** Cell coordinates (floats) → screen pixels at ground level. */
@@ -1934,7 +1936,21 @@ function drawStage(ctx: CanvasRenderingContext2D, v: View, s: SimState, d: Distr
     if (fa < 0.05 || !c.name) return;
     ctx.save(); ctx.globalAlpha = fa; plate(ctx, p.x, p.y - 36 * scale, c.name, scale, c.col); ctx.restore();
   });
+  // Camera 7's identity match: drawn here, in the same frame and view as the figure, so it frames you exactly (feet to the top
+  // of the hair) at any zoom and while you walk and the camera moves.
+  const lk = st.lock, me = lk ? people[lk.who] : undefined;
+  if (lk && me && lk.op > 0.01) {
+    const q = toScreen(v, me.x, me.y), h = v.tw * FIGURE_RISE, w = h * 0.52 * lk.k, bh = h * 1.22 * lk.k, cy = q.y + h * 0.06 - h * 0.61;
+    ctx.save(); ctx.globalAlpha = lk.op; ctx.strokeStyle = NEON.danger; ctx.lineWidth = 2;
+    ctx.strokeRect(q.x - w / 2, cy - bh / 2, w, bh);
+    ctx.fillStyle = NEON.danger; ctx.font = '700 11px monospace'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+    ctx.fillText('MATCH 97%', q.x - w / 2, cy - bh / 2 - 3);
+    ctx.restore();
+  }
 }
+/** A standing figure's height on screen per pixel of cell width (`tw`): 0.54 cells from the feet to the top of the hair, and one
+ *  cell of height rises tw/√2 · cos 30° = 0.6124 tw in the 3D camera (render3d.ts `frame`). */
+const FIGURE_RISE = 0.54 * 0.6124;
 /** The crew's action clips on the stage, one per seat. */
 const STAGE_PS: PoseState[] = [];
 /** Switch the world drawing to the Three.js renderer (or back to 2D with `null`). Overlays stay on the 2D canvas. */
