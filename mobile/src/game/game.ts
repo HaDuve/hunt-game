@@ -17,7 +17,7 @@ import { nearFlock } from '../../../src/survival/pigeons';
 import { SPOT_TIP, TIPS, TipMemory, TIP_CALM_MS, URGENT, findTip, noteUsed, urgentTip } from './tips';
 export { TIPS, TIP_CALM_MS } from './tips';
 export type { Tip } from './tips';
-import { GPS, SPEED_MULT, baseTw, Bubble, BUBBLE_FADE, Look, View, drawnNpcs, moodKnown, drawWorld, resetAnims, setRunnerHood, tileToCell, toCell, toScreen } from '../../../src/survival/render';
+import { GPS, SPEED_MULT, baseTw, Bubble, BUBBLE_FADE, Look, View, drawnNpcs, moodKnown, drawWorld, weatherAt, resetAnims, setRunnerHood, tileToCell, toCell, toScreen } from '../../../src/survival/render';
 const eqPos = (a: Pos, b: Pos) => a.x === b.x && a.y === b.y;
 
 export const LOOK = { worker: ['💼', 'Office worker'], cleaner: ['🧹', 'Street cleaner'], visitor: ['📷', 'Tourist'], local: ['🛍️', 'Local'], hacker: ['🕶️', 'Hacker'] } as const;
@@ -1282,6 +1282,7 @@ export class Game {
     const day = dayOf(s.t), chasing = huntersHere(s).some((h) => h.mode === 'chase') && !s.result;
     const p: Prev = { d: s.travel ? -1 : s.d, day, clues: s.runner.clues, wanted: s.wanted, ping: s.ping.last?.t ?? 0, log: s.log.length, chase: chasing, tick: this.prev?.tick ?? 0, heart: this.prev?.heart ?? 0 };
     this.movementSound(now);
+    sfx.lidRain(s.runner.hiding && !s.travel && !s.result ? weatherAt(s.t).rain : 0);
     if (!this.cine && !s.result) sfx.music(this.musicFor(), s.wanted);
     if (!this.prev) { this.prev = p; return; }
     const o = this.prev;

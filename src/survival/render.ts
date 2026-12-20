@@ -1248,13 +1248,17 @@ function drawBeam(ctx: CanvasRenderingContext2D, v: View, s: SimState, h: Hunter
 }
 /** Cells whose things you can't see from inside a dumpster unless they're in the slit: props, interactables. */
 const LID_HIDES = new Set<Cell>(['b', 'B', 'F', 'C', 'W', 'S', 'V', 'T', 'N', 'K']);
+/** Decision 104: the slit is ±24° wide and reaches 22 tiles, and sweeps ±35° around the side that faces the street. */
+export const LID = { half: 0.42, reach: 22, sweep: 0.61, period: 2600 };
+/** Where the slit points at `now` (ms), given the angle of the street side. */
+export const lidGeometry = (base: number, now: number) => ({ face: base + LID.sweep * Math.sin(now / LID.period), half: LID.half, reach: LID.reach });
 /** The view from under a dumpster lid: a narrow cone toward the street that slowly drifts ±35°. */
 function lidView(s: SimState, now: number) {
   const g = grid(s), r = s.runner, c = { x: Math.floor(r.pos.x / SCALE), y: Math.floor(r.pos.y / SCALE) };
   // It faces the open street next to it.
   let base = Math.PI / 4;
   for (const [dx, dy] of [[0, 1], [1, 0], [-1, 0], [0, -1]]) if (g.rows[c.y + dy]?.[c.x + dx] === '.') { base = Math.atan2(dy, dx); break; }
-  const face = base + 0.61 * Math.sin(now / 2600), half = 0.42, reach = 22;
+  const { face, half, reach } = lidGeometry(base, now);
   const has = (p: Pos) => {
     const dx = p.x - r.pos.x, dy = p.y - r.pos.y, d = Math.hypot(dx, dy);
     if (d < 2) return true;
@@ -1293,11 +1297,19 @@ function lidView(s: SimState, now: number) {
     c.globalCompositeOperation = 'source-over';
     ctx.save();
     ctx.drawImage(L as unknown as CanvasImageSource, 0, 0, v.w, v.h);
-    // The slit's edges: the dumpster lid's rim.
-    ctx.strokeStyle = 'rgba(255,240,200,0.35)'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y); ctx.lineTo(pts[1].x, pts[1].y); ctx.moveTo(pts[0].x, pts[0].y); ctx.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y); ctx.stroke();
+    // Soft light through the lid: a warm glow fading with distance from the crack, a few slat shadows and a thin bright edge.
+    const o = pts[0], far = pts[Math.floor(pts.length / 2)], reachPx = Math.max(Math.hypot(far.x - o.x, far.y - o.y), 1);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const glow = ctx.createRadialGradient(o.x, o.y, 0, o.x, o.y, reachPx * 1.1);
+    glow.addColorStop(0, 'rgba(255,236,190,0.42)'); glow.addColorStop(0.5, 'rgba(255,220,170,0.14)'); glow.addColorStop(1, 'rgba(255,220,170,0)');
+    ctx.fillStyle = glow; ctx.beginPath(); ctx.moveTo(o.x, o.y); for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y); ctx.closePath(); ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(8,8,14,0.22)'; ctx.lineWidth = Math.max(1.5, v.tw * 0.04);
+    for (let i = 2; i < pts.length - 1; i += 3) { ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(pts[i].x, pts[i].y); ctx.stroke(); }
+    ctx.strokeStyle = 'rgba(255,240,200,0.3)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(pts[1].x, pts[1].y); ctx.moveTo(o.x, o.y); ctx.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y); ctx.stroke();
     // Footsteps you can only hear: a faint red pulse at the edge of the slit, toward each hunter within 12 tiles.
-    const o = pts[0];
     for (const h of huntersHere(s)) {
       const d = Math.hypot(h.pos.x - r.pos.x, h.pos.y - r.pos.y);
       if (d > 12 || has(h.pos)) continue;
@@ -2076,22 +2088,27 @@ const weatherNow = { wet: 0, rain: 0 };
 export function setWeather(v: number | null) { weatherForce = v; }
 /** The weather last shown: `wet` 0..1 (puddles, reflections), `rain` 0..1 (falling right now). */
 export function getWeather() { return weatherNow; }
+/** Share of days with a shower, and the shape of one (cosmetic only: no rule reads the weather). */
+export const WEATHER = { rainyDays: 0.8, from: 7, startSpan: 10, minHours: 3, maxExtra: 4, build: 20, dry: 120, nightWet: 0.7, nightFrom: 21, nightTo: 5 };
+/** Streets stay wet from dusk to dawn: 0 by 19:00, `nightWet` from 21:00 to 05:00 (so reflections always have something), dry again by 08:00. */
+const nightWet = (hour: number) => WEATHER.nightWet * Math.max(0, Math.min(1, hour >= 12 ? (hour - 19) / 2 : (8 - hour) / 3));
 /**
- * Deterministic weather from the game clock (minutes): about half the days get one shower of 2 to 5 hours, most often in the
- * evening or at night. Rain builds over 20 minutes; the ground stays wet and dries over 2 hours after it stops.
+ * Deterministic weather from the game clock (minutes): about 80% of days get one shower of 3 to 7 hours that starts between
+ * 07:00 and 17:00 and is over by midnight. Rain builds over 20 minutes; the ground dries over 2 hours after it stops, and
+ * every night is wet whatever the day did. Looks only.
  */
 export function weatherAt(t: number) {
   if (weatherForce !== null) { weatherNow.wet = weatherForce; weatherNow.rain = weatherForce > 0.5 ? weatherForce : 0; return weatherNow; }
-  let wet = 0, rain = 0;
+  let wet = nightWet(((t / 60) % 24 + 24) % 24), rain = 0;
   const day = Math.floor(t / 1440);
   for (let dd = day - 1; dd <= day; dd++) {
-    if (dd < 0 || hash(dd, 7, 401) > 0.5) continue;
-    // Day 0 opens dry: its shower can only come in the evening.
-    const start = dd * 1440 + (hash(dd, 7, 402) < 0.7 || dd === 0 ? 17 + hash(dd, 7, 403) * 6 : 6 + hash(dd, 7, 403) * 9) * 60, end = start + (2 + hash(dd, 7, 404) * 3) * 60;
-    if (t < start || t > end + 120) continue;
-    const r = t > end ? 0 : Math.min(1, (t - start) / 20, (end - t) / 20 + 0.3);
+    if (dd < 0 || hash(dd, 7, 401) >= WEATHER.rainyDays) continue;
+    const start = dd * 1440 + (WEATHER.from + hash(dd, 7, 403) * WEATHER.startSpan) * 60;
+    const end = Math.min(start + (WEATHER.minHours + hash(dd, 7, 404) * WEATHER.maxExtra) * 60, (dd + 1) * 1440);
+    if (t < start || t > end + WEATHER.dry) continue;
+    const r = t > end ? 0 : Math.min(1, (t - start) / WEATHER.build, (end - t) / WEATHER.build + 0.3);
     rain = Math.max(rain, r);
-    wet = Math.max(wet, t > end ? 1 - (t - end) / 120 : Math.min(1, (t - start) / 30));
+    wet = Math.max(wet, t > end ? 1 - (t - end) / WEATHER.dry : Math.min(1, (t - start) / 30));
   }
   weatherNow.wet = wet; weatherNow.rain = rain;
   return weatherNow;
