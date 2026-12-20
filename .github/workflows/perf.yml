@@ -1,0 +1,92 @@
+# Performance budget harness for the neon noir PoC (perf/, thread 5).
+# Fails when a gated run breaks a budget in perf/budgets.json. Results table goes to the job summary;
+# JSON + screenshots are uploaded as artifacts.
+name: perf-budgets
+on:
+  pull_request:
+    paths: ['perf/**', 'src/**', '.github/workflows/perf.yml']
+  push:
+    branches: [poc/neon-noir]
+    paths: ['perf/**', 'src/**', '.github/workflows/perf.yml']
+  workflow_dispatch:
+    inputs:
+      secs: { description: 'Seconds measured per run', default: '10' }
+
+concurrency:
+  group: perf-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  SECS: ${{ inputs.secs || '10' }}
+
+jobs:
+  chrome:
+    name: Headless Chrome (desktop + mid-range phone profile)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults: { run: { working-directory: perf } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: perf/package-lock.json }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run typecheck && npm run build
+      - run: node runners/chrome.mjs --secs "$SECS" --out results/chrome
+      - run: node runners/report.mjs results/chrome
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: perf-chrome, path: perf/results/chrome }
+
+  android:
+    name: Android emulator (Chrome, API 34)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: perf/package-lock.json }
+      - run: cd perf && npm ci && npm run build
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6a
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: cd perf && node runners/device.mjs android --tiers auto,mid --secs "$SECS" --out results/android
+      - run: cd perf && node runners/report.mjs results/android
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: perf-android, path: perf/results/android }
+
+  ios:
+    name: iOS simulator (Mobile Safari)
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: perf/package-lock.json }
+      - run: cd perf && npm ci && npm run build
+      - run: cd perf && node runners/device.mjs ios --tiers auto,mid --secs "$SECS" --out results/ios
+      - run: cd perf && node runners/report.mjs results/ios
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: perf-ios, path: perf/results/ios }
+
+  report:
+    name: Budget table (all devices)
+    needs: [chrome, android, ios]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: perf/results, pattern: perf-* }
+      - run: node perf/runners/report.mjs perf/results
