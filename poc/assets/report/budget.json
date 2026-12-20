@@ -1,0 +1,85 @@
+{
+  "date": "2026-12-20T11:48:02.915Z",
+  "budget": {
+    "drawCalls": 150,
+    "gpuMB": 50,
+    "firstLoadMB": 10
+  },
+  "firstLoad": {
+    "street_block.glb": 3149728,
+    "runner.glb": 234480,
+    "street_block_lm.ktx2": 531433,
+    "probe.hdr": 395897,
+    "basis_transcoder (js+wasm)": 584862,
+    "meshopt_decoder": 24850
+  },
+  "firstLoadTotal": 4921250,
+  "props": {
+    "ac_unit.glb": 193344,
+    "bollard.glb": 191832,
+    "crates.glb": 11328,
+    "dumpster.glb": 203712,
+    "hydrant.glb": 9148,
+    "street_lamp.glb": 196212,
+    "traffic_cone.glb": 9404,
+    "trash_bags.glb": 21936,
+    "vending_machine.glb": 288856
+  },
+  "tiers": [
+    {
+      "tier": "low",
+      "drawCalls": 19,
+      "triangles": 20879,
+      "gpuMB": 40,
+      "texMB": 23.6,
+      "geoMB": 0.8,
+      "rtMB": 14.1,
+      "swiftshaderMs": 26.32,
+      "errors": 0
+    },
+    {
+      "tier": "mid",
+      "drawCalls": 32,
+      "triangles": 20892,
+      "gpuMB": 44.7,
+      "texMB": 23.6,
+      "geoMB": 0.9,
+      "rtMB": 18.7,
+      "swiftshaderMs": 30.24,
+      "errors": 0
+    },
+    {
+      "tier": "high",
+      "drawCalls": 32,
+      "triangles": 20892,
+      "gpuMB": 44.7,
+      "texMB": 23.6,
+      "geoMB": 0.9,
+      "rtMB": 18.7,
+      "swiftshaderMs": 30.14,
+      "errors": 0
+    }
+  ],
+  "checks": [
+    {
+      "budget": "Draw calls < 150",
+      "value": 32,
+      "pass": true
+    },
+    {
+      "budget": "GPU memory < 50 MB (1280x720)",
+      "value": 44.7,
+      "pass": true
+    },
+    {
+      "budget": "First load < 10 MB",
+      "value": 4.69,
+      "pass": true
+    },
+    {
+      "budget": "No load or runtime errors",
+      "value": 0,
+      "pass": true
+    }
+  ]
+}
