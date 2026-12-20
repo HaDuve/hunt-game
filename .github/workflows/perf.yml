@@ -5,10 +5,10 @@
 name: perf-budgets
 on:
   pull_request:
-    paths: ['perf/**', 'poc/render/**', 'poc/slice/**', 'core/**', 'src/**', '.github/workflows/perf.yml']
+    paths: ['perf/**', 'poc/render/**', 'poc/slice/**', 'poc/assets/**', 'core/**', 'src/**', '.github/workflows/perf.yml']
   push:
     branches: [poc/neon-noir]
-    paths: ['perf/**', 'poc/render/**', 'poc/slice/**', 'core/**', 'src/**', '.github/workflows/perf.yml']
+    paths: ['perf/**', 'poc/render/**', 'poc/slice/**', 'poc/assets/**', 'core/**', 'src/**', '.github/workflows/perf.yml']
   workflow_dispatch:
     inputs:
       secs: { description: 'Seconds measured per run', default: '10' }
@@ -20,6 +20,26 @@ env:
   SECS: ${{ inputs.secs || '10' }}
 
 jobs:
+  # The street block slice (poc/assets/dist) against the same budgets: draws, GPU MB on desktop and
+  # phone viewports, first load. check.mjs exits 1 on a breach, so asset changes are gated here.
+  assets:
+    name: Asset slice budgets (poc/assets)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults: { run: { working-directory: poc/assets } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: poc/assets/package-lock.json }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run check
+      - run: cat report/budget.md >> "$GITHUB_STEP_SUMMARY"
+        if: always()
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: assets-budget, path: poc/assets/report/budget.* }
+
   render:
     name: Renderer (poc/render) typecheck and unit tests
     runs-on: ubuntu-latest
@@ -119,7 +139,7 @@ jobs:
 
   report:
     name: Budget table (all devices)
-    needs: [render, chrome, android, ios]
+    needs: [assets, render, chrome, android, ios]
     # Runs after device failures (to publish the table) but not when a newer push cancelled the run.
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
@@ -127,4 +147,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { path: perf/results, pattern: perf-* }
+      # asset slice gate (poc/assets/pipeline/check.mjs), published next to the device table
+      - uses: actions/download-artifact@v4
+        if: ${{ needs.assets.result != 'skipped' }}
+        continue-on-error: true
+        with: { name: assets-budget, path: assets-budget }
+      - run: |
+          { echo "## Asset slice budgets (poc/assets): ${{ needs.assets.result }}"; cat assets-budget/budget.md 2>/dev/null || echo "no report"; } >> "$GITHUB_STEP_SUMMARY"
+        if: always()
       - run: node perf/runners/report.mjs perf/results --require-all
