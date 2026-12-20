@@ -4,7 +4,7 @@
 // the street so the camera walks out with no cut. Geometry is plain arrays so tests can read it without a GL context.
 import * as THREE from 'three';
 import { NEON } from './neon';
-import { HIDEOUT_SEATS } from './story';
+import { HIDEOUT_SEATS, HIDEOUT_TABLE } from './story';
 
 export type RGB = [number, number, number];
 export type Part = { pos: number[]; col: number[]; idx: number[] };
@@ -13,7 +13,7 @@ export type StageFrame = { ox: number; oz: number; trace: number; alarm: boolean
   /** The intro's extras (decision 162): the screen shows this download instead of the trace, and this many key shards stand on the table. */
   screen?: { title: string; pct: number; note: string } | null; shards?: number };
 /** Room extents (local cells), wall height and the big screen. */
-export const STAGE = { x0: -6, x1: 1, z0: -6, z1: 1, wall: 1.9, screen: { x0: -5.1, x1: -1.7, y0: 0.85, y1: 1.65 }, table: { x0: -5.3, x1: -1.5, z0: -3.95, z1: -3.25, h: 0.36 } };
+export const STAGE = { x0: -6, x1: 1, z0: -6, z1: 1, wall: 1.9, screen: { x0: -5.1, x1: -1.7, y0: 0.85, y1: 1.65 }, table: HIDEOUT_TABLE };
 
 const hex = (c: string): RGB => { const n = parseInt(c.slice(1), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
 const mul = (c: RGB, k: number): RGB => [c[0] * k, c[1] * k, c[2] * k];
