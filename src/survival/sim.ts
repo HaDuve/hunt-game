@@ -846,8 +846,8 @@ function runBodies(s: SimState, dt: number) {
     } else if (!b.path.length && eq(was, b.pos)) b.path = g.path(b.pos, b.exit);
   }
 }
-/** The hackers, in the order the other three get them: with you, the four of you are always the four hackers. */
-const RIVAL_HOODS = [1, 2, 3, 0];
+/** The hackers, in the order the others get them (never yours, never twice). */
+const RIVAL_HOODS = [1, 2, 3, 0, 4, 5, 6];
 /** One hoodie colour per other hacker, none of them yours (`youHood`, an index into HOODS). */
 export function colourRivals(s: SimState, youHood: number) {
   const xs = s.rivals ?? [];

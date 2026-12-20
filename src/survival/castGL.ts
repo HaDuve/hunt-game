@@ -1,4 +1,4 @@
-// The cast in 3D (owner moodboards, Dec 2026): detailed models of the four hackers and the eight corp hunter kits for the portrait
+// The cast in 3D (owner moodboards, Dec 2026): detailed models of the seven hackers and the eight corp hunter kits for the portrait
 // snapshots (portraitGL.ts). Built from a small set of primitives, toon-shaded in three bands with an ink outline (inverted hull),
 // neon parts unlit so they glow, props in hand. Units are head units (skull radius 1), feet at y = 0, +x where the face looks,
 // +z towards the camera's side. A snapshot is drawn once per look and cached, so the mesh count costs nothing per frame.
@@ -230,52 +230,183 @@ function shade(hex: string, k: number) {
 }
 
 // ---------- the four hackers ----------
-function prism(r: Rig, h: Hacker) {
-  // Tablet low in the near hand, the far hand raised, shaping the hologram.
-  const near: Arm = { el: [0.6, 4.6, 1.95], hand: [2.05, 4.85, 0.95] }, far: Arm = { el: [0.85, 5.1, -2.05], hand: [1.75, 6.35, -1.7] };
-  body(r, { skin: h.skin, top: '#1b1c26', sleeve: h.skin, glove: '#262a36', thigh: h.legs, shin: h.skin, boot: h.boots, near, far, bootSize: [1.45, 0.62, 0.8], spread: 0.35, bend: 0.25 });
-  for (const a of [near, far]) {
-    const m: V3 = [(a.el[0] * 2 + a.hand[0]) / 3, (a.el[1] * 2 + a.hand[1]) / 3, (a.el[2] * 2 + a.hand[2]) / 3];
-    r.rod('#1b1c26', a.el, m, 0.25, 0.24); r.rod(h.glow, m, [m[0] + (a.hand[0] - m[0]) * 0.08, m[1] + (a.hand[1] - m[1]) * 0.08, m[2] + (a.hand[2] - m[2]) * 0.08], 0.245, 0.245, { glow: true });
-  }
-  // Baggy cargo shorts to the knee, knee guards, cables, chunky lilac sneakers.
+/** A glowing wireframe cube (holograms). */
+function wireCube(r: Rig, c: V3, s: number, glow: string) {
+  const h = s / 2, P = (x: number, y: number, z: number): V3 => [c[0] + x * h, c[1] + y * h, c[2] + z * h];
+  for (const [a, b] of [[[-1, -1, -1], [1, -1, -1]], [[-1, 1, -1], [1, 1, -1]], [[-1, -1, 1], [1, -1, 1]], [[-1, 1, 1], [1, 1, 1]],
+    [[-1, -1, -1], [-1, 1, -1]], [[1, -1, -1], [1, 1, -1]], [[-1, -1, 1], [-1, 1, 1]], [[1, -1, 1], [1, 1, 1]],
+    [[-1, -1, -1], [-1, -1, 1]], [[1, -1, -1], [1, -1, 1]], [[-1, 1, -1], [-1, 1, 1]], [[1, 1, -1], [1, 1, 1]]] as [V3, V3][])
+    r.rod(glow, P(...a), P(...b), 0.022, 0.022, { glow: true, segs: 4 });
+  r.box(glow, c, [s * 0.98, s * 0.98, s * 0.98], { glass: true });
+}
+/** Wide goggles or a visor over both eyes: a dark frame and a glowing lens. */
+function visor(r: Rig, frame: string, lens: string, o: { y?: number; w?: number; h?: number; split?: boolean } = {}) {
+  const y = o.y ?? 7.4, w = o.w ?? 1.6, hh = o.h ?? 0.42;
+  r.box(frame, [0.84, y, 0], [0.3, hh + 0.1, w]); r.box('#191b20', [0.35, y, 0], [0.9, 0.2, 2.05]);
+  if (o.split) for (const z of [-1, 1]) r.box(lens, [1.0, y, z * w * 0.25], [0.04, hh * 0.75, w * 0.42], { glow: true });
+  else r.box(lens, [1.0, y, 0], [0.04, hh * 0.75, w * 0.9], { glow: true });
+}
+function headphones(r: Rig, c: string, glow: string) {
+  for (const z of [-1, 1]) { r.rod(c, [-0.05, 7.3, z * 0.88], [-0.05, 7.3, z * 1.18], 0.4, 0.38); r.ring(glow, 7.3, 0.24, 0.04, [-0.05, 0, z * 1.2]).rotation.set(0, 0, 0); }
+  const band = new THREE.Mesh(r.k.geo(new THREE.TorusGeometry(1.12, 0.08, 6, 20, Math.PI)), r.k.mat(c));
+  band.position.set(-0.1, 7.35, 0); band.rotation.set(0, 0, 0.05); r.place(band, [-0.1, 7.35, 0]);
+}
+function cipher(r: Rig, h: Hacker) {
+  // One hand up, a cluster of holo-cubes spinning over it; the other forward, a wrist screen lit.
+  const near: Arm = { el: [0.55, 5.05, 1.95], hand: [1.55, 6.35, 1.6] }, far: Arm = { el: [0.5, 4.45, -1.7], hand: [1.55, 4.75, -0.9] };
+  body(r, { skin: h.skin, top: '#16171f', sleeve: h.top, glove: '#1a1b22', thigh: h.legs, boot: h.boots, near, far, bootSize: [1.4, 0.6, 0.72], spread: 0.45, bend: 0.2 });
+  // Tech jacket: purple, a high split collar, cyan circuit traces, a black tee, a wide belt.
+  r.rod(h.top, [0, 3.65, 0], [0, 5.75, 0], 0.92, 1.0, { kx: 0.72, open: true, side: THREE.DoubleSide, arc: Math.PI * 1.55 });
+  r.rod(shade(h.top, 0.6), [0, 5.55, 0], [0, 5.98, 0], 1.0, 0.85, { kx: 0.72 });
+  r.rod(h.top, [0, 5.85, 0], [0, 6.6, 0], 0.66, 0.82, { open: true, side: THREE.DoubleSide, arc: Math.PI * 1.3 });
+  r.rod(h.glow2, [0, 5.88, 0], [0, 6.55, 0], 0.63, 0.79, { open: true, side: THREE.BackSide, arc: Math.PI * 1.3 });
   for (const z of [-1, 1]) {
-    r.rod(h.legs, [0, 3.2, z * 0.55], [0.12, 2.05, z * 0.72], 0.44, 0.46); r.box(shade(h.legs, 1.25), [0.1, 2.5, z * 1.05], [0.5, 0.5, 0.12], { rot: [z * 0.1, 0, 0] });
-    r.sph('#1c1d27', [0.33, 1.72, z * 0.72], [0.28, 0.32, 0.28]); r.box(h.glow, [0.6, 1.72, z * 0.72], [0.03, 0.1, 0.2], { glow: true });
-    r.box('#ffffff', [0.24, 0.1, z * 0.83], [1.55, 0.2, 0.86], { rot: [0, -z * 0.18, 0] });
-    r.box('#1b1c26', [0.0, 0.9, z * 0.82], [0.4, 0.25, 0.42]); r.box(h.glow, [0.92, 0.45, z * 0.83], [0.04, 0.08, 0.45], { glow: true, rot: [0, -z * 0.18, 0] });
+    r.box(h.trim, [0.68, 4.9, z * 0.52], [0.03, 1.5, 0.04], { glow: true }); r.box(h.trim, [0.68, 5.6, z * 0.7], [0.03, 0.04, 0.36], { glow: true });
+    r.box(h.trim, [0.6, 4.3, z * 0.85], [0.03, 0.5, 0.04], { glow: true }); r.box(h.trim, [0.0, 5.4, z * 1.42], [0.6, 0.05, 0.05], { glow: true });
+    r.box(shade(h.top, 1.3), [0.1, 5.75, z * 1.15], [0.85, 0.3, 0.6], { rot: [z * 0.3, 0, 0] });
   }
-  r.tube(h.glow2, [[0.3, 3.0, 0.95], [0.6, 2.3, 1.1], [0.5, 1.6, 0.95]], 0.035, { glow: true });
-  r.tube('#6b4bd6', [[-0.2, 3.0, -0.95], [-0.5, 2.1, -1.15], [-0.2, 1.2, -0.85], [-0.1, 0.6, -0.8]], 0.05);
-  // The holo poncho: iridescent foil panels to mid-thigh, a glowing hem, the hood fallen back, drawstrings, glyph patches.
-  r.facets(['#e4d4ff', '#9fe8ff', '#ffc2e8', '#b89cff', '#7fd8f0', '#f4eeff', '#c7a6ff', '#a8ffe6', '#ffdff2', '#8fb8ff', '#d9f6ff', '#e8b8ff'], [0, 6.45, 0], [0, 5.75, 0], 0.75, 1.95, 16, 2, 2.3);
-  r.facets(['#e4d4ff', '#9fe8ff', '#ffc2e8', '#b89cff', '#7fd8f0', '#f4eeff', '#c7a6ff', '#a8ffe6', '#ffdff2', '#8fb8ff', '#d9f6ff', '#e8b8ff'], [0, 5.78, 0], [0, 3.0, 0], 1.95, 2.1, 16, 4, 1.7);
-  r.ring(h.glow, 3.0, 2.15, 0.035, [0, 0, 0], 16);
-  r.rod('#e6dcff', [0, 5.95, 0], [0, 6.55, 0], 1.0, 0.75);
-  r.sph('#d9ccff', [-0.6, 6.35, 0], [0.85, 0.75, 1.15]); r.sph('#b8a8f0', [-0.35, 6.35, 0], [0.55, 0.5, 0.85]);
-  for (const z of [-0.28, 0.28]) { r.rod('#f4f1ea', [0.85, 6.15, z], [1.15, 5.0, z * 1.25], 0.03); r.sph('#c8ccd8', [1.15, 4.95, z * 1.25], [0.06, 0.08, 0.06]); }
-  r.box(h.glow, [1.12, 4.0, 0.75], [0.02, 0.06, 0.4], { glow: true }); r.box(h.glow, [1.12, 3.8, 0.75], [0.02, 0.06, 0.3], { glow: true }); r.box(h.glow2, [1.0, 3.6, -0.95], [0.02, 0.45, 0.06], { glow: true });
-  face(r, h.skin, h.hair, { eyes: false, mouth: 'line' });
-  // Hair: a two-tone purple cap and long spikes swept back and up.
-  r.sph(h.hair, [-0.12, 7.55, 0], [0.99, 0.84, 0.99]);
-  const light = '#c39bff';
-  for (const [tip, base, rad, c] of [
-    [[-1.8, 8.2, 0], [-0.5, 7.7, 0], 0.45, h.hair], [[-1.25, 8.95, 0.4], [-0.3, 7.95, 0.2], 0.42, light], [[-0.45, 9.15, -0.35], [0, 8.0, -0.1], 0.42, h.hair],
-    [[0.45, 8.95, 0.15], [0.15, 7.95, 0.1], 0.38, light], [[1.2, 8.3, 0.5], [0.45, 7.95, 0.3], 0.3, h.hair], [[1.1, 8.0, -0.4], [0.45, 7.9, -0.2], 0.26, light],
-    [[-0.8, 8.3, 1.2], [-0.3, 7.7, 0.6], 0.32, h.hair], [[-0.8, 8.3, -1.2], [-0.3, 7.7, -0.6], 0.32, h.hair],
-  ] as [V3, V3, number, string][]) r.rod(c, base, tip, rad, 0.02, { segs: 6 });
-  // Visor across the eyes, headphones with an antenna.
-  r.box('#14151c', [0.62, 7.4, 0], [0.5, 0.44, 2.0]);
-  r.box(h.glow2, [0.89, 7.43, 0], [0.04, 0.28, 1.8], { glow: true }); r.box(h.glow, [0.91, 7.34, 0], [0.04, 0.07, 1.65], { glow: true });
-  for (const z of [-1, 1]) { r.rod('#2a2d3a', [-0.05, 7.3, z * 0.9], [-0.05, 7.3, z * 1.15], 0.38, 0.36); r.ring(h.glow, 7.3, 0.22, 0.04, [-0.05, 0, z * 1.17]).rotation.set(0, 0, 0); }
-  r.rod('#2a2d3a', [-0.1, 7.6, 1.1], [-0.35, 8.9, 1.15], 0.04); r.sph(h.glow, [-0.35, 8.95, 1.15], [0.08, 0.08, 0.08], { glow: true });
-  // The tablet, and the hologram it throws: a node network with a faint plane under it.
-  const t = r.sub([2.25, 4.95, 0.3], [0.3, 0, -0.18]);
-  t.box('#262a36', [0, 0, 0], [1.15, 0.1, 1.7]); t.box(h.glow, [0, 0.06, 0], [0.98, 0.02, 1.5], { glow: true }); t.box(h.glow2, [0.58, 0, 0], [0.02, 0.06, 1.3], { glow: true });
-  const net: V3[] = [[2.3, 5.3, -0.2], [2.5, 5.7, -0.7], [2.2, 6.2, -0.45], [2.45, 5.95, 0.0], [2.15, 5.55, -1.15], [2.6, 5.4, -0.5], [2.25, 6.45, -1.0]];
-  for (const p of net) r.sph(h.glow, p, [0.08, 0.08, 0.08], { glow: true });
-  for (const [a, b] of [[0, 1], [1, 2], [2, 3], [3, 0], [1, 4], [4, 2], [5, 1], [5, 3], [2, 6], [6, 4], [0, 5]]) r.rod(h.glow, net[a], net[b], 0.015, 0.015, { glow: true });
-  r.rod(h.glow, [2.3, 5.05, 0.1], [2.4, 5.7, -0.3], 0.6, 0.85, { glass: true, open: true, segs: 8 });
+  r.box('#2a2c36', [0, 3.7, 0], [1.25, 0.28, 2.0]); r.box('#9aa6b4', [0.64, 3.7, 0], [0.05, 0.22, 0.34]); r.box('#2a2c36', [0.4, 3.3, -0.85], [0.35, 0.6, 0.35]);
+  // Leg seams in magenta, knee armour, magenta-soled sneakers.
+  for (const z of [-1, 1]) {
+    const L = legAt(z, 1, 0.45, 0.2);
+    r.box('#2c2e3a', [L.knee[0] + 0.32, L.knee[1], L.knee[2]], [0.2, 0.55, 0.45], { rot: [0, 0, -0.2] }); r.sph(h.trim, [L.knee[0] + 0.43, L.knee[1], L.knee[2]], [0.05, 0.05, 0.05], { glow: true });
+    r.box(h.glow2, [0.45, 2.4, L.knee[2] * 0.8 + z * 0.33], [0.03, 1.1, 0.04], { glow: true, rot: [0, 0, -0.1] });
+    r.box(h.glow2, [0.22, 0.08, L.ankle[2]], [1.45, 0.12, 0.76], { glow: true, rot: [0, -z * 0.18, 0] });
+  }
+  // Forearm guards: a lit wrist screen on the far arm.
+  for (const a of [near, far]) r.rod('#2a2c36', [a.el[0] * 0.45 + a.hand[0] * 0.55, a.el[1] * 0.45 + a.hand[1] * 0.55, a.el[2] * 0.45 + a.hand[2] * 0.55], a.hand, 0.27, 0.25);
+  r.box(h.trim, [far.hand[0] - 0.35, far.hand[1] + 0.2, far.hand[2] - 0.1], [0.4, 0.05, 0.3], { glow: true, rot: [0, 0, -0.25] });
+  face(r, h.skin, '#2a1c14', { eyes: false, mouth: 'line' });
+  r.sph(shade(h.skin, 0.88), [0.3, 6.82, 0], [0.62, 0.45, 0.66]);
+  // Swept-up brown hair with a fringe, a wide visor, headphones.
+  r.sph(h.hair, [-0.15, 7.7, 0], [0.97, 0.78, 0.98]);
+  for (const [b, t, rad] of [[[0.3, 8.0, 0.2], [0.95, 8.55, 0.45], 0.32], [[0.0, 8.15, -0.2], [0.6, 8.75, -0.35], 0.34], [[-0.35, 8.1, 0.25], [-0.2, 8.8, 0.3], 0.3], [[-0.6, 7.9, -0.3], [-1.1, 8.3, -0.4], 0.3]] as [V3, V3, number][]) r.rod(h.hair, b, t, rad, 0.03, { segs: 6 });
+  visor(r, '#14151c', h.trim, { w: 1.75, h: 0.46 });
+  headphones(r, '#2a2c36', h.glow2);
+  // The hologram: a cloud of mint light, three wire cubes linked by threads.
+  const hc: V3 = [1.45, 7.2, 2.45];
+  r.sph(h.glow, hc, [0.95, 0.85, 0.95], { glass: true }); r.sph(h.glow, [hc[0] - 0.2, hc[1] - 0.25, hc[2] + 0.25], [0.6, 0.55, 0.6], { glass: true });
+  wireCube(r, hc, 0.62, h.glow); wireCube(r, [hc[0] + 0.1, hc[1] - 0.55, hc[2] - 0.6], 0.42, h.glow); wireCube(r, [hc[0] - 0.15, hc[1] + 0.55, hc[2] + 0.55], 0.36, h.glow);
+  r.rod(h.glow, [near.hand[0] + 0.1, near.hand[1] + 0.2, near.hand[2]], hc, 0.015, 0.015, { glow: true });
+}
+function relic(r: Rig, h: Hacker) {
+  // Both hands on a chunky old keyboard at the waist, a cigarette in the mouth.
+  const near: Arm = { el: [0.35, 4.45, 1.7], hand: [1.45, 4.35, 0.8] }, far: Arm = { el: [0.35, 4.45, -1.7], hand: [1.45, 4.35, -0.8] };
+  body(r, { skin: h.skin, top: '#4a4a34', sleeve: h.top, glove: '#1c1c1e', thigh: h.legs, boot: h.boots, near, far, bootSize: [1.4, 0.8, 0.75], spread: 0.35, bend: 0.12 });
+  // The long worn coat, open over an olive shirt, magenta piping on the edges, a strap across the chest.
+  r.rod(h.top, [0, 1.0, 0], [0, 4.0, 0], 1.3, 1.05, { open: true, side: THREE.DoubleSide, arc: Math.PI * 1.55, segs: 18 });
+  r.rod('#3a2830', [0, 1.05, 0], [0, 3.95, 0], 1.26, 1.02, { open: true, side: THREE.BackSide, arc: Math.PI * 1.55, segs: 18 });
+  r.rod(h.top, [0, 3.9, 0], [0, 5.9, 0], 1.02, 1.08, { kx: 0.74, open: true, side: THREE.DoubleSide, arc: Math.PI * 1.6 });
+  r.rod(h.top, [0, 5.85, 0], [0, 6.55, 0], 0.66, 0.82, { open: true, side: THREE.DoubleSide, arc: Math.PI * 1.2 });
+  for (const z of [-1, 1]) {
+    r.box(h.trim, [0.52, 2.6, z * 0.9], [0.03, 3.0, 0.04], { glow: true, rot: [z * 0.07, 0, 0] }); r.box(h.trim, [0.66, 5.0, z * 0.52], [0.03, 1.8, 0.04], { glow: true, rot: [z * 0.12, 0, 0] });
+    r.box(shade(h.top, 1.35), [0.05, 5.8, z * 1.12], [0.9, 0.32, 0.6], { rot: [z * 0.25, 0, 0] });
+  }
+  r.box('#4a3020', [0.66, 4.9, 0], [0.05, 2.6, 0.22], { rot: [0.75, 0, 0] }); r.box('#2a2622', [0, 3.75, 0], [1.2, 0.26, 1.9]);
+  r.box('#3a3a30', [0.45, 5.2, -0.25], [0.2, 0.4, 0.3]); r.sph(h.glow, [0.57, 5.25, -0.25], [0.05, 0.05, 0.05], { glow: true });
+  // Knee pads, cyan rings round the boots.
+  for (const z of [-1, 1]) { const L = legAt(z, 1, 0.35, 0.12); r.box('#3a3a3c', [L.knee[0] + 0.32, L.knee[1], L.knee[2]], [0.2, 0.55, 0.45], { rot: [0, 0, -0.15] }); r.ring(h.glow2, 0.8, 0.5, 0.05, [0.1, 0, L.ankle[2]], 14); }
+  face(r, h.skin, '#9a968e', { eyes: false, mouth: 'line' });
+  r.sph(shade(h.hair, 0.7), [0.4, 6.75, 0], [0.55, 0.38, 0.62]); // grey stubble beard
+  r.box('#6a4030', [0.92, 6.92, 0], [0.04, 0.04, 0.28], { ink: false }); // a hard mouth
+  for (const z of [-1, 1]) r.box(shade(h.skin, 0.75), [0.92, 7.05, z * 0.25], [0.04, 0.2, 0.03], { ink: false }); // lines
+  r.rod('#f2eee4', [0.95, 6.9, 0.12], [1.45, 6.85, 0.4], 0.045); r.sph('#ff7a2a', [1.47, 6.85, 0.41], [0.06, 0.06, 0.06], { glow: true });
+  // Grey hair swept back, cables plugged in at the temple and running down behind.
+  r.sph(h.hair, [-0.2, 7.75, 0], [0.92, 0.72, 0.95]); r.sph(h.hair, [-0.55, 7.35, 0], [0.7, 0.7, 0.92]);
+  for (let i = 0; i < 4; i++) r.rod(h.hair, [0.45, 8.0, -0.45 + i * 0.3], [-0.6, 8.25, -0.55 + i * 0.36], 0.16, 0.06, { segs: 5 });
+  r.tube('#2ab86a', [[-0.4, 7.9, 0.75], [-1.0, 7.0, 0.95], [-0.8, 5.6, 1.05], [-0.5, 4.2, 1.15]], 0.045);
+  r.tube(h.glow2, [[-0.6, 7.7, -0.7], [-1.05, 6.8, -0.9], [-0.9, 5.4, -1.05]], 0.035, { glow: true });
+  r.tube('#4a8a4a', [[-0.2, 8.0, 0.5], [-0.9, 7.5, 0.4], [-1.2, 6.2, 0.55]], 0.035);
+  // Code goggles: two green panes in a heavy frame, an ear unit.
+  visor(r, '#2a2a2e', h.glow, { w: 1.55, h: 0.38, split: true });
+  r.rod('#3a3a3e', [-0.05, 7.3, 0.88], [-0.05, 7.3, 1.12], 0.32, 0.3); r.sph(h.glow2, [-0.05, 7.3, 1.14], [0.07, 0.07, 0.07], { glow: true });
+  // The keyboard: beige, scuffed, a green readout; cables spilling to the floor.
+  const kb = r.sub([1.6, 4.25, 0], [0, 0, 0.25]);
+  kb.box('#8a7e66', [0, 0, 0], [1.05, 0.34, 2.8]); kb.box('#2e2c28', [0.02, 0.18, -0.15], [0.75, 0.04, 2.2]);
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 10; j++) kb.box('#3c3a36', [-0.24 + i * 0.16, 0.22, -1.15 + j * 0.2], [0.12, 0.06, 0.15], { ink: false });
+  kb.box(h.glow, [0.3, 0.2, 1.15], [0.3, 0.04, 0.4], { glow: true }); kb.box('#ff4a3a', [0.45, 0.2, -1.3], [0.08, 0.05, 0.1], { glow: true });
+  r.tube('#2ab86a', [[1.6, 4.0, 1.3], [1.7, 2.6, 1.6], [1.2, 1.6, 1.4]], 0.04); r.tube(h.glow2, [[1.5, 4.0, 1.1], [1.9, 3.0, 1.2], [1.8, 2.0, 1.5]], 0.03, { glow: true });
+  r.rod('#4a3020', [0.3, 5.95, 0.7], [1.5, 4.4, 1.35], 0.06); // the keyboard strap
+}
+function glitch(r: Rig, h: Hacker) {
+  // A tablet held out low on the far side throwing a floating screen; the near hand (a cyber arm) at the hip.
+  const near: Arm = { el: [0.15, 4.4, 1.5], hand: [0.4, 3.35, 1.6] }, far: Arm = { el: [0.5, 4.4, -1.6], hand: [1.5, 4.55, -1.15] };
+  body(r, { skin: h.skin, top: '#15161e', sleeve: h.top, glove: '#1a1a22', thigh: h.legs, boot: h.boots, near, far, nearArm: '#8a6ad8', bulk: 0.92, bootSize: [1.35, 0.6, 0.7], spread: 0.4, bend: 0.18 });
+  // Bare midriff, a black crop top, a cropped yellow jacket with magenta and cyan accents and a tall collar.
+  r.rod(h.skin, [0, 3.95, 0], [0, 4.6, 0], 0.76, 0.8, { kx: 0.66 });
+  r.rod(h.top, [0, 4.7, 0], [0, 5.9, 0], 1.02, 1.1, { kx: 0.74, open: true, side: THREE.DoubleSide, arc: Math.PI * 1.45 });
+  r.rod(h.top, [0, 5.8, 0], [0, 6.5, 0], 0.62, 0.84, { open: true, side: THREE.DoubleSide, arc: Math.PI * 1.2 });
+  r.rod(h.glow, [0, 5.82, 0], [0, 6.45, 0], 0.6, 0.81, { open: true, side: THREE.BackSide, arc: Math.PI * 1.2 });
+  r.box(h.trim, [0.0, 4.72, 0], [1.4, 0.1, 1.6], { glow: true, rot: [0, 0, 0] });
+  for (const z of [-1, 1]) { r.box(h.trim, [0.58, 5.3, z * 0.62], [0.03, 0.9, 0.05], { glow: true }); r.box('#2a2a36', [0.1, 5.4, z * 1.42], [0.5, 0.4, 0.1]); r.sph(h.glow, [0.1, 5.4, z * 1.48], [0.08, 0.08, 0.03], { glow: true }); }
+  r.box(h.glow, [0.62, 5.0, 0], [0.03, 0.5, 0.25], { glow: true }); // a cyan cut-out on the crop top
+  // Low-slung belts, holster, black joggers with magenta seams, knee pads, neon sneakers.
+  r.box('#2a2a30', [0, 3.75, 0], [1.15, 0.22, 1.8], { rot: [0.12, 0, 0] }); r.box('#9aa6b4', [0.6, 3.7, 0], [0.05, 0.2, 0.3]);
+  r.box('#2a2a30', [0.2, 3.25, 1.0], [0.4, 0.7, 0.3]);
+  for (const z of [-1, 1]) {
+    const L = legAt(z, 0.92, 0.4, 0.18);
+    r.rod(h.legs, L.hip, L.knee, 0.42, 0.38); r.rod(h.legs, L.knee, L.ankle, 0.38, 0.3); r.sph(h.legs, L.knee, [0.38, 0.38, 0.38]);
+    r.rod(h.trim, [L.ankle[0], L.ankle[1] + 0.1, L.ankle[2]], [L.ankle[0], L.ankle[1] + 0.3, L.ankle[2]], 0.32, 0.32, { glow: true });
+    r.box('#2c2a38', [L.knee[0] + 0.32, L.knee[1], L.knee[2]], [0.2, 0.55, 0.42], { rot: [0, 0, -0.18] });
+    r.box(h.trim, [0.42, 2.5, L.knee[2] * 0.85 + z * 0.3], [0.03, 1.0, 0.04], { glow: true, rot: [0, 0, -0.1] });
+    r.box(h.glow, [0.22, 0.08, L.ankle[2]], [1.4, 0.12, 0.72], { glow: true, rot: [0, -z * 0.18, 0] }); r.box(h.trim, [0.6, 0.45, L.ankle[2]], [0.3, 0.15, 0.6], { glow: true, rot: [0, -z * 0.18, 0] });
+  }
+  // The cyber arm: purple plates with glowing joints.
+  for (const p of [near.el, near.hand]) r.ring(h.trim, p[1], 0.26, 0.04, [p[0], 0, p[2]], 14);
+  face(r, h.skin, '#3a1a3a', { eyes: false, mouth: 'line' });
+  r.box('#c0406a', [0.92, 6.84, 0], [0.04, 0.07, 0.3], { ink: false });
+  // Side-cut mohawk: shaved sides, a purple crest swept back, a cyan visor.
+  r.sph(shade(h.skin, 0.8), [-0.3, 7.55, 0], [0.8, 0.85, 0.96]);
+  r.sph(h.hair, [-0.1, 7.95, 0], [0.92, 0.5, 0.55]);
+  for (const [b, t, rad] of [[[0.6, 8.05, 0], [1.2, 8.55, -0.2], 0.3], [[0.2, 8.3, 0], [0.5, 9.1, 0.1], 0.32], [[-0.3, 8.3, 0], [-0.5, 9.0, 0], 0.32], [[-0.75, 8.0, 0], [-1.4, 8.3, 0], 0.3], [[0.6, 7.9, -0.3], [1.0, 7.4, -0.8], 0.22]] as [V3, V3, number][]) r.rod(h.hair, b, t, rad, 0.03, { segs: 6 });
+  r.rod(shade(h.hair, 1.3), [0.2, 8.4, 0.05], [0.45, 8.95, 0.12], 0.12, 0.02, { segs: 5 });
+  visor(r, '#1a2a36', h.glow, { w: 1.7, h: 0.34 });
+  for (const z of [-1, 1]) r.sph(h.trim, [-0.05, 7.1, z * 0.92], [0.06, 0.08, 0.06], { glow: true });
+  // The tablet and the screen it throws.
+  const t = r.sub([1.75, 4.65, -1.0], [0.35, 0, -0.25]);
+  t.box('#262a36', [0, 0, 0], [1.0, 0.1, 1.45]); t.box(h.glow, [0, 0.06, 0], [0.85, 0.02, 1.25], { glow: true }); t.box(h.trim, [0.48, 0, 0], [0.02, 0.06, 1.1], { glow: true });
+  const sc = r.sub([1.95, 5.75, -1.25], [0, 0.35, 0.1]);
+  sc.box(h.glow, [0, 0, 0], [0.02, 0.85, 1.15], { glass: true });
+  for (let i = 0; i < 4; i++) sc.box(h.glow, [0.02, 0.28 - i * 0.18, -0.1 + (i % 2) * 0.15], [0.01, 0.06, 0.7 - (i % 2) * 0.2], { glow: true });
+  r.tube('#2a2c36', [[far.hand[0], far.hand[1] - 0.1, far.hand[2]], [1.2, 3.8, -1.3], [0.5, 3.6, -1.0]], 0.035);
+}
+function static_(r: Rig, h: Hacker) {
+  // A radio held up in the far hand, the near hand on the scanner at the hip.
+  const near: Arm = { el: [0.3, 4.4, 1.65], hand: [0.9, 3.75, 1.75] }, far: Arm = { el: [0.6, 4.65, -1.55], hand: [1.55, 5.2, -0.85] };
+  // Antennas off the back, a pack.
+  r.box('#2a2c30', [-0.95, 4.9, 0], [0.7, 1.9, 1.5]);
+  for (const [b, t] of [[[-1.0, 5.8, 0.55], [-1.5, 8.6, 1.1]], [[-1.1, 5.8, 0.2], [-1.35, 9.2, 0.35]], [[-1.1, 5.8, -0.3], [-1.6, 8.3, -0.8]], [[-1.0, 5.8, -0.6], [-1.2, 7.8, -1.5]]] as [V3, V3][]) { r.rod('#2a2c30', b, t, 0.05, 0.03); r.sph('#3a3c42', t, [0.08, 0.08, 0.08]); }
+  r.sph(h.glow2, [-1.35, 9.25, 0.35], [0.06, 0.06, 0.06], { glow: true });
+  body(r, { skin: h.skin, top: '#1a1b20', sleeve: h.top, glove: '#1a1b20', thigh: h.legs, boot: h.boots, near, far, bulk: 1.05, bootSize: [1.45, 0.95, 0.78], spread: 0.35, bend: 0.12 });
+  // The lime jacket, hip-long and loose, pink glyphs and patches, a hood behind, cuffs.
+  r.rod(h.top, [0, 2.9, 0], [0, 5.9, 0], 1.15, 1.05, { kx: 0.8, open: true, side: THREE.DoubleSide, arc: Math.PI * 1.84 });
+  r.rod(shade(h.top, 0.55), [0, 2.95, 0], [0, 5.85, 0], 1.12, 1.02, { kx: 0.8, open: true, side: THREE.BackSide, arc: Math.PI * 1.84 });
+  r.rod(h.top, [0, 5.8, 0], [0, 6.45, 0], 0.7, 0.82, { open: true, side: THREE.DoubleSide, arc: Math.PI * 1.3 });
+  r.sph(h.top, [-0.6, 6.3, 0], [0.75, 0.6, 1.0]);
+  const glyphs: [number, number, number, number][] = [[5.2, 0.62, 0.2, 0.25], [4.6, 0.65, 0.15, 0.35], [3.9, 0.7, 0.25, 0.2], [3.4, -0.72, 0.2, 0.3], [4.9, -0.6, 0.3, 0.2], [5.5, 1.25, 0.15, 0.2], [4.3, -1.2, 0.2, 0.15]];
+  for (const [y, z, a, b] of glyphs) r.box(Math.abs(z) > 1 ? h.trim : (y > 4.5 ? h.trim : '#e8442a'), [0.8 - Math.abs(z) * 0.18, y, z], [0.03, a, b], { ink: false, rot: [z * 0.25, 0, 0] });
+  r.box(h.glow, [0.68, 5.5, -0.55], [0.03, 0.25, 0.25], { glow: true }); r.box('#1a1b20', [0.8, 4.4, 0], [0.05, 2.8, 0.3]);
+  for (const a of [near, far]) r.rod(shade(h.top, 0.75), [a.el[0] * 0.2 + a.hand[0] * 0.8, a.el[1] * 0.2 + a.hand[1] * 0.8, a.el[2] * 0.2 + a.hand[2] * 0.8], [a.el[0] * 0.08 + a.hand[0] * 0.92, a.el[1] * 0.08 + a.hand[1] * 0.92, a.el[2] * 0.08 + a.hand[2] * 0.92], 0.29, 0.29);
+  // Strap across the chest, a utility belt, knee pads, laced combat boots.
+  r.box('#2a2622', [0.72, 4.75, 0], [0.06, 2.6, 0.2], { rot: [-0.7, 0, 0] }); r.box('#2a2622', [0, 3.6, 0], [1.25, 0.26, 2.0]);
+  for (const z of [-1, 1]) { const L = legAt(z, 1.05, 0.35, 0.12); r.sph('#2e3036', [L.knee[0] + 0.22, L.knee[1], L.knee[2]], [0.3, 0.34, 0.32]); r.rod(h.boots, [L.ankle[0], 0.5, L.ankle[2]], [L.ankle[0] + 0.05, 1.3, L.ankle[2]], 0.36, 0.33); }
+  // The screen helmet: a dark shell, a black glass face with green code rain, ear units, a short antenna.
+  r.rod('#1a1b20', [0, 5.95, 0], [0, 6.7, 0], 0.42, 0.4);
+  r.sph('#2e3036', [-0.05, 7.4, 0], [1.08, 1.12, 1.04]); r.box(shade('#2e3036', 1.3), [0.1, 8.35, 0], [1.2, 0.12, 0.3]);
+  r.sph('#08090c', [0.42, 7.25, 0], [0.72, 0.92, 0.88]);
+  for (let i = 0; i < 7; i++) for (let j = 0; j < 4; j++) if ((i * 3 + j * 5) % 4 !== 0) r.box(j === 0 && i % 2 ? '#b8ffd0' : h.glow, [1.12, 7.75 - j * 0.28 - (i % 3) * 0.06, -0.54 + i * 0.18], [0.02, 0.16, 0.06], { glow: true });
+  for (const z of [-1, 1]) { r.rod('#3a3c42', [-0.05, 7.3, z * 0.95], [-0.05, 7.3, z * 1.2], 0.38, 0.36); r.ring(h.glow2, 7.3, 0.22, 0.04, [-0.05, 0, z * 1.22]).rotation.set(0, 0, 0); }
+  r.rod('#2a2c30', [-0.4, 8.2, 0.6], [-0.6, 9.0, 0.7], 0.035);
+  // The dish and scanner on the near hip, cabled up.
+  const ds = r.sub([0.55, 3.0, 2.0], [0, 0, 0]);
+  ds.box('#8a929c', [0, 0, 0], [0.5, 0.9, 0.75]); ds.box(h.glow, [0.26, 0.1, 0], [0.02, 0.4, 0.5], { glow: true }); ds.sph('#ff9a2a', [0.26, -0.3, 0.2], [0.06, 0.06, 0.06], { glow: true });
+  const dish = r.sub([0.6, 3.3, 2.75], [0, 0, -1.2]); dish.rod('#c6ccd3', [0, 0, 0], [0, 0.3, 0], 0.08, 0.72, { segs: 18 }); dish.rod('#e0662f', [0, 0.05, 0], [0, 0.55, 0], 0.03);
+  r.tube('#e0662f', [[0.6, 3.5, 1.9], [0.9, 4.2, 1.6], [0.6, 5.0, 1.2]], 0.035); r.tube(h.glow2, [[0.4, 2.7, 1.9], [0.2, 2.4, 1.5], [0.4, 3.3, 1.1]], 0.03, { glow: true });
+  // The radio: a box with dials, a whip antenna.
+  const rd = r.sub([1.7, 5.35, -0.75], [0, 0, 0.15]);
+  rd.box('#5a6068', [0, 0, 0], [0.45, 0.8, 0.6]); rd.box(h.glow, [0.23, 0.15, 0], [0.02, 0.25, 0.4], { glow: true });
+  for (const z of [-0.15, 0.15]) rd.rod('#2a2c30', [0.22, -0.2, z], [0.32, -0.2, z], 0.07);
+  rd.rod('#2a2c30', [0, 0.4, 0.2], [-0.1, 1.4, 0.25], 0.03);
 }
 /** Where body() puts a knee and an ankle for a stance, so costumes can follow the legs. */
 function legAt(z: number, b: number, sp: number, bend: number) {
@@ -785,7 +916,7 @@ export function buildCast(who: CastWho, hackerIndex: (c?: string) => number) {
   group.add(slim);
   if (who.look === 'hacker') {
     const h = HACKERS[hackerIndex(who.hood)];
-    ({ prism, tinker, oracle, riot } as const)[h.key](r, h);
+    ({ cipher, tinker, oracle, riot, relic, glitch, static: static_ } as const)[h.key](r, h);
   } else if (who.look === 'citizen') citizen(r, who.c, who.skin, who.hair, who.len);
   else hunter(r, HUNTER_KITS[who.kit % HUNTER_KITS.length], who.skin, who.hair, who.nemesis);
   // The centre of the (shrunk) head in the figure's frame: the neck scaled with the build, the head offset from it by HEAD_K.

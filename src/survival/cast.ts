@@ -2,20 +2,27 @@
 // sprite (figure.ts), the 3D heads, the 3D portrait models (castGL.ts) and the pick screen, so every view shows the same person.
 import type { Appearance } from './meta';
 
-/** One of the four hackers. `c` is their signature colour: name plates, map pings, the pick screen. Never the danger red. */
+/** One of the seven hackers. `c` is their signature colour: name plates, map pings, the pick screen. Never the danger red. */
 export type Hacker = {
-  key: 'prism' | 'tinker' | 'oracle' | 'riot'; name: string; role: string; c: string;
+  key: 'cipher' | 'tinker' | 'oracle' | 'riot' | 'relic' | 'glitch' | 'static'; name: string; role: string; c: string;
   skin: string; hair: string; top: string; trim: string; legs: string; boots: string; glow: string; glow2: string;
 };
+/** Saves keep the index, so the order only grows at the end (Cipher took over slot 0 from Prism, Dec 2026). */
 export const HACKERS: readonly Hacker[] = [
-  // Purple spikes, a holo poncho in shifting polygons, a visor and a tablet throwing a hologram.
-  { key: 'prism', name: 'Prism', role: 'Holo-weaver', c: '#b77bff', skin: '#efc3a0', hair: '#9b5cff', top: '#c9c4f2', trim: '#5ef2ff', legs: '#2a2c38', boots: '#b9a8ff', glow: '#5ef2ff', glow2: '#ff5cf0' },
+  // Swept brown hair, a wide visor, a purple tech jacket with cyan circuits, a glowing holo-cube spinning over one hand.
+  { key: 'cipher', name: 'Cipher', role: 'Holo-coder', c: '#b77bff', skin: '#e8b894', hair: '#3a2a22', top: '#4a2c7e', trim: '#2ee6ff', legs: '#1b1c26', boots: '#1b1c26', glow: '#4dffc8', glow2: '#ff4fd8' },
   // Yellow jumpsuit with teal panels, orange beanie, goggles, a rig of antennas and a dish on the back, a keyboard on a strap.
   { key: 'tinker', name: 'Tinker', role: 'Rig tinkerer', c: '#f2b632', skin: '#f0c49e', hair: '#e0682a', top: '#e6b422', trim: '#2f8f8a', legs: '#e0a91f', boots: '#7a4a2e', glow: '#8dffb0', glow2: '#ffcf5a' },
   // Dreadlocks with cyan beads, a cyber eyepiece, a long dark coat with cyan seams, a chrome arm and an open laptop.
   { key: 'oracle', name: 'Oracle', role: 'Netrunner', c: '#2ee6ff', skin: '#6e4630', hair: '#17110d', top: '#1c2b3d', trim: '#2ee6ff', legs: '#141c27', boots: '#232a33', glow: '#2ee6ff', glow2: '#9ff6ff' },
   // Red jacket with acid chevrons, gas mask and headphones, cargo pants with knee armour, a handheld rig and a spider drone.
   { key: 'riot', name: 'Riot', role: 'Drone runner', c: '#8dff3a', skin: '#d9a07a', hair: '#1d1a18', top: '#b8282e', trim: '#b6ff3a', legs: '#4a4436', boots: '#3a2e24', glow: '#8dff3a', glow2: '#d4ff9a' },
+  // Grey hair and stubble, green code goggles, cables in the hair, a worn black coat with magenta trim, a chunky old keyboard.
+  { key: 'relic', name: 'Relic', role: 'Old-school coder', c: '#5a8cff', skin: '#d6a486', hair: '#c4c2bc', top: '#2c2a26', trim: '#ff3fb4', legs: '#3c3c2c', boots: '#2a2a2e', glow: '#3dff8a', glow2: '#2ee6ff' },
+  // Purple side-cut mohawk, a cyan visor, a cropped yellow jacket over a black top, cyber arm, a tablet throwing a screen.
+  { key: 'glitch', name: 'Glitch', role: 'Data thief', c: '#ff4fd8', skin: '#e9b08e', hair: '#b03cff', top: '#f5c21b', trim: '#ff4fd8', legs: '#1e1d2a', boots: '#1e1d2a', glow: '#2ee6ff', glow2: '#ff4fd8' },
+  // A helmet with a screen for a face, antennas, a lime jacket with pink glyphs, a dish and a scanner on the hip, a radio in hand.
+  { key: 'static', name: 'Static', role: 'Signal jammer', c: '#e8eef8', skin: '#c89a78', hair: '#1a1b20', top: '#c2e02a', trim: '#ff3fa0', legs: '#1e2024', boots: '#2a2a2e', glow: '#3dff7a', glow2: '#ff3fa0' },
 ];
 /** The hoodie colours the six-colour picker used before (saves and old crews still carry them): each maps to the nearest hacker. */
 const LEGACY: Record<string, number> = { '#d42bb8': 0, '#7a4be0': 0, '#d4a12b': 1, '#2bb3d4': 2, '#7fcf2b': 3, '#8a93a6': 3 };

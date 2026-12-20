@@ -21,10 +21,10 @@ export const hunterName = (r: () => number) => HUNTER[Math.floor(r() * HUNTER.le
 // ---------- you (decision 131) ----------
 /** Your street handle for the next run, and the colour of your hoodie: chosen on the first briefing screen. */
 export const ALIASES = ['Vanta', 'Static', 'Moth', 'Cipher', 'Nyx', 'Wren', 'Halo', 'Kestrel', 'Zero', 'Echo', 'Juno', 'Fennec', 'Onyx', 'Sable', 'Pixel', 'Drift', 'Jinx', 'Neon', 'Ghost', 'Corvid', 'Hex', 'Sparrow', 'Null', 'Velvet'] as const;
-/** The four hackers to pick from (cast.ts), by their signature colour. `hood` indices point in here. None is coral (the hunters' colour). */
+/** The seven hackers to pick from (cast.ts), by their signature colour. `hood` indices point in here. None is coral (the hunters' colour). */
 export const HOODS: readonly { name: string; role: string; c: string }[] = HACKERS.map((h) => ({ name: h.name, role: h.role, c: h.c }));
-/** Saves from the six-colour picker: indices past the four hackers fold onto one of them. */
-const foldHood = (i: number) => (typeof i === 'number' && i >= 0 ? (i < HACKERS.length ? i : i === 4 ? 0 : 3) : 0);
+/** Indices past the roster (old or broken saves) fold onto the first hacker. */
+const foldHood = (i: number) => (typeof i === 'number' && i >= 0 && i < HACKERS.length ? i : 0);
 export type You = { alias: string; hood: number };
 /** A new handle, never the one you have now. */
 export const newAlias = (r: () => number, not = '') => {

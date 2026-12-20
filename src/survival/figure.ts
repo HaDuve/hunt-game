@@ -42,6 +42,11 @@ function castBack(ctx: CanvasRenderingContext2D, s: number, bob: number, w: Who)
     ctx.strokeStyle = '#59606a'; ctx.lineCap = 'round'; line(ctx, s, bob, 0.5, -5, -19.5, -5.4, -30); line(ctx, s, bob, 0.5, -3.6, -19.5, -6.6, -26);
     ctx.fillStyle = '#c6ccd3'; ctx.beginPath(); ctx.ellipse(-6.9 * s, -26.6 * s - bob, 2 * s, 0.9 * s, -0.5, 0, 7); ctx.fill();
     glowOn(ctx, '#ff4a3a', () => { ctx.beginPath(); ctx.arc(-5.4 * s, -30.2 * s - bob, 0.6 * s, 0, 7); ctx.fill(); });
+  } else if (h?.key === 'static') {
+    // A pack bristling with antennas.
+    ctx.fillStyle = '#2a2c30'; roundRect(ctx, -5.2 * s, -19 * s - bob, 2.8 * s, 7 * s, 0.6 * s); ctx.fill();
+    ctx.strokeStyle = '#2a2c30'; ctx.lineCap = 'round'; for (const [x, y] of [[-6.4, -29], [-4.6, -31], [-2.8, -28.5]]) line(ctx, s, bob, 0.4, -4, -19, x, y);
+    glowOn(ctx, h.glow2, () => { ctx.beginPath(); ctx.arc(-4.6 * s, -31.2 * s - bob, 0.5 * s, 0, 7); ctx.fill(); });
   } else if (h?.key === 'riot') {
     ctx.fillStyle = '#3a3f46'; roundRect(ctx, -5 * s, -18.5 * s - bob, 2.6 * s, 6.5 * s, 0.6 * s); ctx.fill();
     ctx.strokeStyle = '#2a2d33'; line(ctx, s, bob, 0.4, -4.4, -18.5, -4.8, -27);
@@ -65,10 +70,10 @@ function castBack(ctx: CanvasRenderingContext2D, s: number, bob: number, w: Who)
       ctx.fillStyle = c.trim; if (c.key === 'monk') poly(ctx, s, bob, [-1, -11, 1.5, -11, 2.4, -2, -1.6, -2]); else poly(ctx, s, bob, [2.2, -11, 3.1, -11, c.key === 'noble' ? 3.6 : 4.4, c.key === 'noble' ? -5 : -1.5, c.key === 'noble' ? 2.8 : 3.3, c.key === 'noble' ? -5 : -1.5]);
       break;
   }
-  if (h?.key === 'oracle' || k?.key === 'trench') {
+  if (h?.key === 'oracle' || h?.key === 'relic' || k?.key === 'trench') {
     // The long coat: from the waist to the shins, lining showing at the front edge.
     ctx.fillStyle = k ? k.armor : h!.top; poly(ctx, s, bob, [-3.3, -11, 3.1, -11, 4.2, -3, -5, -3]);
-    ctx.fillStyle = k ? k.plate : '#0f6f80'; poly(ctx, s, bob, [2.2, -11, 3.1, -11, 4.2, -3, 3.1, -3]);
+    ctx.fillStyle = k ? k.plate : h!.key === 'relic' ? h!.trim : '#0f6f80'; poly(ctx, s, bob, [2.2, -11, 3.1, -11, 4.2, -3, 3.1, -3]);
   }
 }
 /** What sits over the body: ponchos, panels, chevrons, guns, shields, blades, pets. */
@@ -76,14 +81,35 @@ function castFront(ctx: CanvasRenderingContext2D, s: number, bob: number, w: Who
   const h = w.h, k = w.k;
   ctx.lineCap = 'round';
   if (h) switch (h.key) {
-    case 'prism':
-      // The holo poncho: lilac foil with cyan and pink facets and a glowing hem.
-      ctx.fillStyle = '#c9b6ff'; poly(ctx, s, bob, [-3.2, -18.4, 3.2, -18.4, 6, -9.6, -6, -9.6]);
-      ctx.fillStyle = '#7fe3ff'; poly(ctx, s, bob, [0, -18, 6, -9.6, 1.2, -9.6]);
-      ctx.fillStyle = '#ff9fdc'; poly(ctx, s, bob, [-3.2, -18.4, -1.5, -9.6, -6, -9.6]);
-      ctx.fillStyle = '#a58cff'; poly(ctx, s, bob, [-1.5, -9.6, 0, -18, 1.2, -9.6]);
-      glowOn(ctx, h.glow, () => line(ctx, s, bob, 0.55, -6, -9.6, 6, -9.6));
-      glowOn(ctx, h.glow, () => { ctx.fillRect(3.2 * s, -14.5 * s - bob, 2.6 * s, 1.6 * s); });
+    case 'cipher':
+      // Purple tech jacket: a split collar, cyan traces; the holo-cube glowing over the raised hand.
+      ctx.fillStyle = shade(h.top, 0.7); poly(ctx, s, bob, [-2.4, -19.2, 2.6, -19.2, 1.6, -17.4, -1.6, -17.4]);
+      glowOn(ctx, h.trim, () => { line(ctx, s, bob, 0.35, 1.6, -17.4, 1.6, -11.5); line(ctx, s, bob, 0.35, -1.8, -16.6, -1.8, -12.6); line(ctx, s, bob, 0.3, -1.8, -12.6, 0, -12.6); });
+      glowOn(ctx, h.glow, () => { ctx.globalAlpha *= 0.85; ctx.strokeStyle = h.glow; ctx.lineWidth = 0.35 * s; ctx.strokeRect(3.4 * s, -24.2 * s - bob, 2.6 * s, 2.6 * s); ctx.strokeRect(4.4 * s, -22.6 * s - bob, 1.8 * s, 1.8 * s); ctx.globalAlpha /= 0.85; });
+      break;
+    case 'relic':
+      // The open coat's magenta edges and the beige keyboard held at the waist.
+      glowOn(ctx, h.trim, () => { line(ctx, s, bob, 0.35, 2.3, -18.4, 3.4, -4); line(ctx, s, bob, 0.35, -2.4, -18, -4.2, -4); });
+      ctx.fillStyle = '#8a7e66'; roundRect(ctx, 0.6 * s, -12.6 * s - bob, 6 * s, 1.6 * s, 0.4 * s); ctx.fill();
+      glowOn(ctx, h.glow, () => ctx.fillRect(4.6 * s, -12.2 * s - bob, 1.4 * s, 0.5 * s));
+      break;
+    case 'glitch':
+      // Cropped yellow jacket over a black top, bare midriff, a tablet throwing a screen.
+      ctx.fillStyle = h.skin; ctx.fillRect(-2.8 * s, -14 * s - bob, 5.6 * s, 2.2 * s);
+      ctx.fillStyle = h.top; poly(ctx, s, bob, [-3.3, -19, -0.6, -19, -1.2, -14, -3.3, -14]); poly(ctx, s, bob, [1, -19, 3.3, -19, 3.3, -14, 1.6, -14]);
+      glowOn(ctx, h.trim, () => line(ctx, s, bob, 0.4, -3.2, -14, 3.2, -14));
+      ctx.fillStyle = '#262a36'; roundRect(ctx, 3 * s, -14.6 * s - bob, 3 * s, 2 * s, 0.3 * s); ctx.fill();
+      glowOn(ctx, h.glow, () => { ctx.fillRect(3.3 * s, -14.3 * s - bob, 2.4 * s, 1.4 * s); ctx.globalAlpha *= 0.5; ctx.fillRect(4 * s, -19.5 * s - bob, 3 * s, 2.4 * s); ctx.globalAlpha /= 0.5; });
+      break;
+    case 'static':
+      // Lime jacket with pink glyphs to the hip, a strap; the dish and scanner on the hip, a radio in hand.
+      ctx.fillStyle = h.top; poly(ctx, s, bob, [-3.4, -19, 3.4, -19, 3.8, -9, -3.8, -9]);
+      ctx.fillStyle = '#1a1b20'; ctx.fillRect(-0.4 * s, -18.4 * s - bob, 1 * s, 9.4 * s);
+      ctx.fillStyle = h.trim; for (const [x, y] of [[-2.6, -17], [1.6, -15.6], [-2, -12.4], [2.2, -11]]) ctx.fillRect(x * s, y * s - bob, 0.9 * s, 0.9 * s);
+      ctx.fillStyle = '#c6ccd3'; ctx.beginPath(); ctx.ellipse(-5 * s, -10 * s - bob, 1.6 * s, 2 * s, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = '#8a929c'; ctx.fillRect(-4.4 * s, -10.6 * s - bob, 2.4 * s, 2 * s);
+      ctx.fillStyle = '#5a6068'; roundRect(ctx, 3.4 * s, -17.6 * s - bob, 1.6 * s, 2.6 * s, 0.3 * s); ctx.fill();
+      glowOn(ctx, h.glow, () => { ctx.fillRect(3.7 * s, -17.2 * s - bob, 1 * s, 0.9 * s); ctx.fillRect(-4.1 * s, -10.2 * s - bob, 1.6 * s, 1 * s); });
       break;
     case 'tinker':
       ctx.fillStyle = h.trim; ctx.fillRect(-3.2 * s, -18 * s - bob, 6.4 * s, 1.8 * s);
@@ -185,12 +211,32 @@ function castHead(ctx: CanvasRenderingContext2D, s: number, bob: number, w: Who,
   const y = -21.5 * s - bob, h = w.h, k = w.k;
   const cap = (c: string, r = 3.5) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(-0.3 * s, y - 0.9 * s, r * s, Math.PI * 0.92, Math.PI * 2.08); ctx.fill(); };
   if (h) switch (h.key) {
-    case 'prism':
-      ctx.fillStyle = h.hair; poly(ctx, s, bob, [-3.4, -22, -6.4, -25.4, -2.2, -24.6, -2.6, -28, 0.4, -25, 2.4, -27.2, 3.2, -23.4, 0, -23]);
+    case 'cipher':
+      ctx.fillStyle = h.hair; poly(ctx, s, bob, [-3.6, -22.4, -4.6, -25.4, -1.4, -25.6, 0.6, -27, 2.6, -25.4, 3.4, -23, 0, -23.4]);
       cap(h.hair);
-      glowOn(ctx, h.glow2, () => ctx.fillRect(-0.4 * s, y - 1.2 * s, 3.8 * s, 1.1 * s));
-      ctx.fillStyle = '#2a2d3a'; ctx.beginPath(); ctx.arc(-1 * s, y, 1.1 * s, 0, 7); ctx.fill();
-      glowOn(ctx, h.glow, () => { ctx.beginPath(); ctx.arc(-1 * s, y, 0.45 * s, 0, 7); ctx.fill(); });
+      ctx.fillStyle = '#14151c'; ctx.fillRect(-0.2 * s, y - 1.3 * s, 4 * s, 1.5 * s);
+      glowOn(ctx, h.trim, () => ctx.fillRect(0.2 * s, y - 1 * s, 3.4 * s, 0.9 * s));
+      ctx.fillStyle = '#2a2c36'; ctx.beginPath(); ctx.arc(-1 * s, y, 1.2 * s, 0, 7); ctx.fill();
+      glowOn(ctx, h.glow2, () => { ctx.beginPath(); ctx.arc(-1 * s, y, 0.45 * s, 0, 7); ctx.fill(); });
+      break;
+    case 'relic':
+      cap(h.hair, 3.4); ctx.fillStyle = h.hair; ctx.fillRect(-3.6 * s, y - 1 * s, 1.6 * s, 3 * s);
+      ctx.fillStyle = shade(h.hair, 0.7); ctx.beginPath(); ctx.arc(1 * s, y + 1.6 * s, 2 * s, Math.PI * 0.05, Math.PI * 0.95); ctx.fill();
+      ctx.fillStyle = '#2a2a2e'; ctx.fillRect(0 * s, y - 1.2 * s, 3.8 * s, 1.5 * s);
+      glowOn(ctx, h.glow, () => { ctx.fillRect(0.4 * s, y - 0.9 * s, 1.4 * s, 0.9 * s); ctx.fillRect(2.1 * s, y - 0.9 * s, 1.4 * s, 0.9 * s); });
+      ctx.strokeStyle = '#2ab86a'; ctx.lineCap = 'round'; line(ctx, s, bob, 0.35, -2.4, -24, -4.2, -18);
+      break;
+    case 'glitch':
+      cap(shade(h.skin, 0.8), 3.4);
+      ctx.fillStyle = h.hair; poly(ctx, s, bob, [-3.8, -23.2, -2.2, -27.2, 0.2, -27.6, 2.8, -25.2, 2.4, -23.8, -1, -24.6]);
+      ctx.fillStyle = '#1a2a36'; ctx.fillRect(-0.2 * s, y - 1.2 * s, 3.9 * s, 1.3 * s);
+      glowOn(ctx, h.glow, () => ctx.fillRect(0.2 * s, y - 0.95 * s, 3.3 * s, 0.8 * s));
+      break;
+    case 'static':
+      ctx.fillStyle = '#2e3036'; ctx.beginPath(); ctx.arc(0, y - 0.2 * s, 3.8 * s, 0, 7); ctx.fill();
+      ctx.fillStyle = '#08090c'; roundRect(ctx, -0.2 * s, y - 2.6 * s, 3.8 * s, 4.6 * s, 1.4 * s); ctx.fill();
+      glowOn(ctx, h.glow, () => { for (let i = 0; i < 4; i++) ctx.fillRect((0.5 + i * 0.8) * s, y - (2 - (i % 2) * 0.6) * s, 0.35 * s, 2.4 * s); });
+      glowOn(ctx, h.glow2, () => { ctx.beginPath(); ctx.arc(-1.4 * s, y, 0.6 * s, 0, 7); ctx.fill(); });
       break;
     case 'tinker':
       ctx.fillStyle = h.hair; ctx.beginPath(); ctx.arc(-0.2 * s, y - 1.2 * s, 3.6 * s, Math.PI, Math.PI * 2); ctx.fill(); ctx.fillRect(-3.8 * s, y - 1.6 * s, 7.2 * s, 1.1 * s);
@@ -631,12 +677,22 @@ export function headParts(app: Appearance | undefined, nemesis: boolean, look: L
   const skin = SKIN[(app?.skin ?? 0) % SKIN.length], hair = HAIR[(app?.hair ?? 0) % HAIR.length], len = app?.len ?? 1;
   const out: HeadPart[] = [part('skull', 'sphere', [0, 0, 0], [1, 1, 1], skin)];
   if (look === 'hacker') {
-    // The four hackers (cast.ts): hair or beanie, visor, goggles, eyepiece or mask, in their own skin.
+    // The seven hackers (cast.ts): hair or beanie, visor, goggles, eyepiece or mask, in their own skin.
     const h = HACKERS[hackerOf(hood)];
     out[0] = part('skull', 'sphere', [0, 0, 0], [1, 1, 1], h.skin);
-    if (h.key === 'prism') {
-      out.push(part('hair', 'sphere', [-0.12, 0.25, 0], [1.06, 0.9, 1.06], h.hair), part('hat', 'sphere', [-0.75, 0.75, 0], [0.95, 0.5, 0.62], h.hair));
-      out.push(part('visor', 'box', [0.82, 0.1, 0], [0.3, 0.32, 1.9], h.glow2, true), part('phones', 'sphere', [-0.05, 0, 0], [0.42, 0.42, 1.25], '#2a2d3a'));
+    if (h.key === 'cipher') {
+      out.push(part('hair', 'sphere', [-0.12, 0.3, 0], [1.04, 0.85, 1.04], h.hair), part('hat', 'sphere', [-0.35, 0.8, 0], [0.82, 0.48, 0.72], h.hair));
+      out.push(part('visor', 'box', [0.84, 0.1, 0], [0.3, 0.38, 1.75], h.trim, true), part('phones', 'sphere', [-0.05, 0, 0], [0.42, 0.42, 1.25], '#2a2c36'));
+    } else if (h.key === 'relic') {
+      out.push(part('hair', 'sphere', [-0.2, 0.3, 0], [1.0, 0.82, 1.04], h.hair), part('beard', 'sphere', [0.35, -0.55, 0], [0.6, 0.42, 0.7], shade(h.hair, 0.7)));
+      out.push(part('visor', 'box', [0.84, 0.08, 0], [0.28, 0.32, 1.55], h.glow, true), part('phones', 'sphere', [-0.05, 0, 0.6], [0.34, 0.34, 0.6], '#3a3a3e'));
+    } else if (h.key === 'glitch') {
+      out.push(part('hair', 'sphere', [-0.3, 0.2, 0], [0.82, 0.88, 1.0], shade(h.skin, 0.8)), part('hat', 'box', [-0.1, 0.95, 0], [1.6, 0.6, 0.4], h.hair));
+      out.push(part('visor', 'box', [0.84, 0.1, 0], [0.28, 0.3, 1.7], h.glow, true));
+    } else if (h.key === 'static') {
+      out[0] = part('skull', 'sphere', [0, 0, 0], [1, 1, 1], '#2e3036');
+      out.push(part('helmet', 'sphere', [-0.05, 0.08, 0], [1.1, 1.14, 1.06], '#2e3036'), part('mask', 'sphere', [0.45, -0.1, 0], [0.72, 0.92, 0.88], '#08090c'));
+      out.push(part('visor', 'box', [1.08, 0.15, 0], [0.1, 0.7, 0.9], h.glow, true), part('phones', 'sphere', [-0.05, 0, 0], [0.4, 0.4, 1.25], '#3a3c42'));
     } else if (h.key === 'tinker') {
       out.push(part('hat', 'sphere', [-0.05, 0.42, 0], [1.1, 0.82, 1.1], h.hair), part('hair', 'sphere', [-0.2, -0.3, 0], [0.7, 0.5, 1.02], '#6a3a1e'));
       out.push(part('visor', 'box', [0.84, 0.08, 0], [0.28, 0.34, 1.55], h.glow, true));

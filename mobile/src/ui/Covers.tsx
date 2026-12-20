@@ -265,13 +265,13 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
         <Btn tier="ghost" size="sm" icon="mask" accessibilityLabel="New alias" onPress={() => g.rerollAlias()} hitSlop={10}>New alias</Btn>
       </Animated.View>
       <Animated.View style={bin(60)}>
-        {/* The four hackers (owner moodboard): a card each with their portrait, name and role, in their signature colour. */}
-        <View style={{ flexDirection: 'row', gap: 8 }} accessibilityRole="radiogroup">
+        {/* The seven hackers (owner moodboards): a card each with their portrait, name and role, in their signature colour, in a strip that scrolls sideways. */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: 'row', gap: 8, paddingRight: 4 }} accessibilityRole="radiogroup">
           {HOODS.map((h, i) => {
             const on = i === b.hoodI;
             return (
               <Press key={h.name} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${h.name}, ${h.role}`} onPress={() => g.setHood(i)} hitSlop={4}
-                style={(ps) => [{ flex: 1, alignItems: 'center', paddingTop: 6, paddingBottom: 8, borderRadius: r.sm, borderWidth: on ? 2 : 1, borderColor: on ? h.c : T.line, backgroundColor: on ? `${h.c}1c` : T.well, overflow: 'hidden' },
+                style={(ps) => [{ width: 82, alignItems: 'center', paddingTop: 6, paddingBottom: 8, borderRadius: r.sm, borderWidth: on ? 2 : 1, borderColor: on ? h.c : T.line, backgroundColor: on ? `${h.c}1c` : T.well, overflow: 'hidden' },
                   on ? { boxShadow: `0 0 18px ${h.c}66` } : null, { transform: [{ scale: ps.pressed ? 0.96 : 1 }], opacity: on ? 1 : 0.82 }]}>
                 <Portrait look="hacker" hood={h.c} w={62} h={74} radius={6} />
                 <Text style={font(12.5, '800', { color: on ? T.ink : T.ink2, marginTop: 4 })} numberOfLines={1}>{h.name}</Text>
@@ -279,7 +279,7 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
               </Press>
             );
           })}
-        </View>
+        </ScrollView>
       </Animated.View>
       {b.perks.length ? (
         <Animated.View style={bin(120)}>

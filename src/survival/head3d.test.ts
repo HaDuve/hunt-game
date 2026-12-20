@@ -38,8 +38,8 @@ describe('3D heads (#53)', () => {
     expect(e.color).toBe(NEMESIS_RED);
     expect(NEMESIS_RED).toBe(NEON.danger);
   });
-  it('the four hackers have four different heads', () => {
-    expect(new Set(HACKERS.map((h) => sig(headParts(undefined, false, 'hacker', h.c)))).size).toBe(4);
+  it('every hacker has a head of their own', () => {
+    expect(new Set(HACKERS.map((h) => sig(headParts(undefined, false, 'hacker', h.c)))).size).toBe(HACKERS.length);
   });
   it('part count per figure stays at or under the cap', () => {
     let most = 0;
