@@ -1,8 +1,45 @@
-// A portrait drawn by the game's own figure code (decisions 80, 82), on a canvas.
+// A portrait of the figure (decisions 80, 82; #57): a cached off-screen snapshot of the real 3D figure on the spotlight backdrop,
+// or, when 3D is not available (or anything about it failed), the 2D drawing with its neon rim.
 import { useEffect, useRef } from 'react';
-import { drawPortrait, Look } from '../../../src/survival/render';
+import { Look, drawPortrait, portraitBackdrop, portraitFrame } from '../../../src/survival/render';
+import { PORTRAIT_PX, PortraitCache, portraitRequest } from '../../../src/survival/portrait3d';
 import type { Appearance } from '../../../src/survival/meta';
 import { RAW } from './theme';
+
+/** One snapshot per look, however many screens show it. */
+const snaps = new PortraitCache<HTMLCanvasElement>();
+let webgl: boolean | undefined;
+/** The browser can draw 3D portraits when it has WebGL 2 and the player hasn't forced the classic look (localStorage `stc_gfx` = `2d`). */
+function can3D(): boolean {
+  if (webgl === undefined) {
+    try { webgl = localStorage.getItem('stc_gfx') !== '2d' && !!document.createElement('canvas').getContext('webgl2'); } catch { webgl = false; }
+  }
+  return webgl;
+}
+
+/** Draw the portrait on `ctx` (W×H css px): the 3D snapshot if it can be had, else the 2D drawing. Never throws. */
+export function paintPortrait(ctx: CanvasRenderingContext2D, W: number, H: number, look: Look, app: Appearance | undefined, o: { nemesis?: boolean; bare?: boolean; full?: boolean; hood?: string }) {
+  try {
+    const req = portraitRequest(look, app, o, can3D(), snaps.failed);
+    if (req.source === '3d') {
+      const px = o.full ? PORTRAIT_PX.full : PORTRAIT_PX.head;
+      const snap = snaps.get(req.key, () => {
+        // Imported on first use: the three.js scene is only loaded once a portrait asks for it.
+        const { renderPortraitCanvas } = require('../../../src/survival/portraitGL') as typeof import('../../../src/survival/portraitGL');
+        return renderPortraitCanvas(req.model, px.w * 2, px.h * 2);
+      });
+      if (snap) {
+        portraitBackdrop(ctx, W, H, o);
+        const sh = H, sw = H * (snap.width / snap.height);
+        ctx.drawImage(snap, (W - sw) / 2, 0, sw, sh);
+        portraitFrame(ctx, W, H, look, o);
+        return;
+      }
+    }
+  } catch { /* any 3D failure: the 2D drawing below */ }
+  ctx.clearRect(0, 0, W, H);
+  drawPortrait(ctx, W, H, look, app, o);
+}
 
 export default function Portrait({ look, app, nemesis, w, h, radius = 12, ring, bare, full, fade, hood }: { look: Look; app?: Appearance; nemesis?: boolean; w: number; h: number; radius?: number; ring?: string; bare?: boolean; full?: boolean; fade?: boolean; hood?: string }) {
   const ref = useRef<HTMLCanvasElement | null>(null);
@@ -13,7 +50,7 @@ export default function Portrait({ look, app, nemesis, w, h, radius = 12, ring, 
     const ctx = c.getContext('2d')!;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
-    drawPortrait(ctx, w, h, look, app, { nemesis, bare, full, hood });
+    paintPortrait(ctx, w, h, look, app, { nemesis, bare, full, hood });
   }, [look, app, nemesis, w, h, bare, full, hood]);
   return <canvas ref={ref} style={{ width: w, height: h, borderRadius: radius, display: 'block', boxShadow: ring, flex: 'none', ...(fade ? FADE : null) }} />;
 }

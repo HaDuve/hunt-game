@@ -1,0 +1,98 @@
+// Portraits from the real 3D figure (#57). Every portrait use (threat lineup, nemesis card, contacts, beat card hunter, save slots,
+// finale, debrief art, loadout figure) is an off-screen snapshot of a small three.js scene: the body plus the detailed head parts
+// (figure.ts headParts, #53). This file is the pure part: which source to use, the per-look cache key, the model the scene is built from,
+// the cache, and the 2D fallback's neon rim. The three.js scene itself lives in portraitGL.ts; the hosts (web, native gl3d) supply the GL.
+import type { Appearance } from './meta';
+import { HeadPart, Look, headParts } from './figure';
+import { ROLE_COLOR, shade } from './paint';
+import { NEON } from './neon';
+
+export type PortraitOpts = { nemesis?: boolean; tint?: string; bare?: boolean; full?: boolean; hood?: string };
+export type PortraitSource = '3d' | '2d';
+
+/** Most distinct looks kept as snapshots at once (a lineup is 4, a debrief 1, contacts and save slots a handful). */
+export const PORTRAIT_CACHE_MAX = 48;
+/** Snapshots are rendered at this size (css-like px, doubled for sharpness by the host) whatever size they are shown at; `full` is the tall one. */
+export const PORTRAIT_PX = { head: { w: 192, h: 232 }, full: { w: 192, h: 400 } } as const;
+
+/**
+ * Which drawing a portrait comes from: the 3D snapshot when the host can render one and hasn't failed, else the 2D drawing.
+ * `failed`: a 3D attempt for this look threw or returned nothing. Pure.
+ */
+export function portraitSource(available3D: boolean, failed = false): PortraitSource {
+  return available3D && !failed ? '3d' : '2d';
+}
+
+/**
+ * The cache key of a snapshot: everything that changes how the figure looks, nothing about where it is shown (size, ring, fade),
+ * so the same look is rendered once however many screens and sizes use it. The backdrop tint is part of the 2D look only. Pure.
+ */
+export function portraitKey(look: Look, app: Appearance | undefined, o: PortraitOpts = {}): string {
+  const a = app ? `${app.skin}.${app.hair}.${app.len}.${app.beard ? 1 : 0}` : '-';
+  return [look, a, o.nemesis ? 'n' : '', o.full ? 'f' : '', o.bare ? 'b' : '', look === 'hacker' ? (o.hood ?? '') : ''].join('|');
+}
+
+/** The colour of the body (hoodie, jacket) as the 2D figure paints it. */
+export function bodyColor(look: Look, hood?: string): string {
+  return look === 'hunter' ? '#23262d' : look === 'hacker' && hood ? hood : ROLE_COLOR[look];
+}
+
+/** What the neon rim is: the nemesis and hunters glow in the one danger red, your own crew in cyan, everyone else magenta. */
+export function portraitRim(look: Look, nemesis?: boolean): string {
+  return nemesis ? NEON.danger : look === 'hunter' ? NEON.dangerDeep : look === 'hacker' ? NEON.cyan : NEON.magenta;
+}
+
+/** The scene's data, in head units (skull radius 1, +x forward, +y up): the head parts and a plain body. Pure. */
+export type PortraitModel = {
+  parts: HeadPart[]; body: string; skin: string; full: boolean; rim: string; look: Look;
+  /** World-space frame the camera looks at: the top and bottom of the picture on the y axis, in head units. */
+  top: number; bottom: number;
+};
+export function portraitModel(look: Look, app: Appearance | undefined, o: PortraitOpts = {}): PortraitModel {
+  const parts = headParts(app, !!o.nemesis, look, o.hood);
+  // The 2D portrait frames 17 model units (head and shoulders) with the head a third down, or the whole 27.5 with feet at the edge; a head is 3.3 units.
+  const H = (o.full ? 27.5 : 17) / 3.3, headY = o.full ? 21.5 / 3.3 : 0;
+  const top = o.full ? headY + 1.35 : 1.7;
+  return { parts, body: bodyColor(look, o.hood), skin: parts[0].color, full: !!o.full, rim: portraitRim(look, o.nemesis), look, top, bottom: top - H };
+}
+
+/** One request for a portrait: the source it will come from, its cache key and (for 3D) the model. */
+export type PortraitRequest = { source: PortraitSource; key: string; model: PortraitModel };
+export function portraitRequest(look: Look, app: Appearance | undefined, o: PortraitOpts, available3D: boolean, failedKeys?: ReadonlySet<string>): PortraitRequest {
+  const key = portraitKey(look, app, o);
+  return { source: portraitSource(available3D, failedKeys?.has(key)), key, model: portraitModel(look, app, o) };
+}
+
+/**
+ * A bounded cache of snapshots by look key. `make` runs once per key; if it throws or returns null the look is remembered as failed
+ * (so it's not retried every render) and `get` returns null, which means "draw the 2D fallback". A 3D failure never reaches the caller.
+ */
+export class PortraitCache<T> {
+  private m = new Map<string, T>();
+  readonly failed = new Set<string>();
+  /** How many snapshots were actually rendered (for tests and the frame-cost note). */
+  renders = 0;
+  constructor(private max = PORTRAIT_CACHE_MAX) {}
+  has(key: string) { return this.m.has(key); }
+  peek(key: string): T | undefined { return this.m.get(key); }
+  get(key: string, make: () => T | null): T | null {
+    const hit = this.m.get(key);
+    if (hit !== undefined) { this.m.delete(key); this.m.set(key, hit); return hit; }
+    if (this.failed.has(key)) return null;
+    let v: T | null = null;
+    try { v = make(); this.renders++; } catch { v = null; }
+    if (v == null) { this.failed.add(key); return null; }
+    this.put(key, v);
+    return v;
+  }
+  put(key: string, v: T) {
+    this.m.set(key, v);
+    if (this.m.size > this.max) this.m.delete(this.m.keys().next().value as string);
+  }
+  fail(key: string) { this.failed.add(key); }
+  clear() { this.m.clear(); this.failed.clear(); this.renders = 0; }
+  get size() { return this.m.size; }
+}
+
+/** A colour for the 2D fallback's rim as a darker edge of the same hue (the inner line of the double rim). */
+export const rimInner = (rim: string) => shade(rim, 0.55);
