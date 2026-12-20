@@ -12,7 +12,9 @@ on:
     inputs:
       secs: { description: 'Seconds measured per run', default: '10' }
 
-concurrency: { group: perf-${{ github.ref }}, cancel-in-progress: true }
+concurrency:
+  group: perf-${{ github.ref }}
+  cancel-in-progress: true
 env:
   SECS: ${{ inputs.secs || '10' }}
 
