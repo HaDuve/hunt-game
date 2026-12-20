@@ -2,8 +2,9 @@
 // running on empty, being caught, collapsing. Both hosts ease toward the same targets.
 export type Filter = { saturate: number; contrast: number; brightness: number; blur: number };
 export const NONE: Filter = { saturate: 1, contrast: 1, brightness: 1, blur: 0 };
-export function filterTarget(f: { starving: boolean; endKind: string }): { to: Filter; secs: number } {
-  if (f.endKind === 'caught') return { to: { saturate: 0.25, contrast: 1.15, brightness: 0.85, blur: 0 }, secs: 0.6 };
+export function filterTarget(f: { starving: boolean; endKind: string; catchPhase?: string }): { to: Filter; secs: number } {
+  // The caught grade comes in after the freeze frame (decision 163).
+  if (f.endKind === 'caught') return f.catchPhase === 'freeze' ? { to: NONE, secs: 0.2 } : { to: { saturate: 0.25, contrast: 1.15, brightness: 0.85, blur: 0 }, secs: 0.6 };
   if (f.endKind === 'collapsed') return { to: { saturate: 0, contrast: 1, brightness: 0.25, blur: 1.5 }, secs: 4.2 };
   if (f.starving) return { to: { saturate: 0.35, contrast: 1.05, brightness: 1, blur: 0 }, secs: 1.5 };
   return { to: NONE, secs: 1.5 };

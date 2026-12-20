@@ -23,6 +23,8 @@ export type PostParams = {
   danger: number;
   /** Game hour 0..24 (drives the dusk grade, golden to violet; missing: no dusk grade). */
   hour?: number;
+  /** 0..1: the catch's cold grey grade (decision 163): drained colour, cold cast, a little more contrast. */
+  caught?: number;
   /** Game clock in milliseconds (drives grain and the danger pulse). */
   now: number;
   /** Frame time in milliseconds (drives eye adaptation). */
@@ -371,6 +373,12 @@ export class Post3D {
     lerp3(u.uGain.value, DAY_GRADE.gain, [1.03, 0.975, 1.045], k).add(new THREE.Vector3(...dg.gain));
     u.uGain.value.set(lerp(1, u.uGain.value.x, g), lerp(1, u.uGain.value.y, g), lerp(1, u.uGain.value.z, g));
     u.uLook.value.set(lerp(1, lerp(1.06, 1.1, k) * (1 - 0.35 * bk), g), lerp(1, lerp(1.02, 1.05, k), g), Math.min(1, Math.max(0, p.danger)) * (0.6 + 0.4 * Math.sin(p.now * 0.0063)));
+    // The catch (decision 163): colour drains to a cold grey.
+    const cg = Math.min(1, Math.max(0, p.caught ?? 0));
+    if (cg > 0) {
+      u.uLook.value.x *= 1 - 0.8 * cg; u.uLook.value.y *= 1 + 0.12 * cg;
+      u.uGain.value.multiply(new THREE.Vector3(1 - 0.1 * cg, 1 - 0.02 * cg, 1 + 0.04 * cg));
+    }
     this.pass(m, null);
     this.first = false;
   }

@@ -649,6 +649,28 @@ describe('sleep and transport lock (owner, Dec 2026): nothing you press ends the
   });
 });
 
+describe('the catch sequence (decision 163)', () => {
+  it('runs freeze, grade, lock, headline in order; the headline lands with the slam and the run ends when it always did', () => {
+    deployed();
+    clk.advance(CINE.ms + 300, g);
+    g.skipTips(); g.tip = null;
+    g.s.result = { kind: 'caught', by: g.s.hunters[0].id } as never;
+    const t0 = clk.now();
+    const grades: number[] = [];
+    for (let i = 0; i < 400 && g.screen !== 'result'; i++) { clk.advance(1000 / 60, g); grades.push(g.view.caught ?? 0); }
+    expect(g.catchSeen).toEqual(['freeze', 'grade', 'lock', 'headline']);
+    expect(g.flags.catchPhase).toBe('headline');
+    expect(grades[0]).toBe(0);
+    expect(Math.max(...grades)).toBe(1);
+    expect(g.screen).toBe('result');
+    expect(clk.now() - t0).toBeLessThan(CINE.ms + 900 + 1300); // same as the 'endings' test: ends within the old window
+  });
+  it('the caught filter waits out the freeze frame', () => {
+    expect(filterTarget({ starving: false, endKind: 'caught', catchPhase: 'freeze' }).to).toEqual(NONE);
+    expect(filterTarget({ starving: false, endKind: 'caught', catchPhase: 'grade' }).to.saturate).toBeLessThan(0.5);
+  });
+});
+
 describe('android back button', () => {
   it('closes the top overlay first, then pauses, then lets the system have it', () => {
     deployed();
