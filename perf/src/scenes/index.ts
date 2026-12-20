@@ -1,9 +1,7 @@
-import type * as THREE from 'three';
-import type { TierCfg } from '../tiers';
-import type { BenchScene } from './types';
-import { createNeonBlock } from './neon-block';
+import type { SceneFactory } from './types';
+import { createNeonRender } from './neon-render';
 
 /** Register new scenes here (e.g. the GLB vertical slice from thread 3 once it lands). */
-export const SCENES: Record<string, (r: THREE.WebGLRenderer, cfg: TierCfg) => BenchScene | Promise<BenchScene>> = {
-  'neon-block': createNeonBlock,
+export const SCENES: Record<string, SceneFactory> = {
+  'neon-render': createNeonRender,
 };

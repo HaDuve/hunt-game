@@ -16,7 +16,7 @@ const tiers = String(arg('tiers', 'auto,mid')).split(',');
 const gateTiming = process.argv.includes('--gate-timing');
 const secs = +arg('secs', 10);
 const port = +arg('port', 4173);
-const scene = arg('scene', 'neon-block');
+const scene = arg('scene', 'neon-render');
 const out = path.resolve(root, arg('out', `results/${platform}`));
 const profile = platform === 'android' ? 'android-emulator' : 'ios-simulator';
 fs.mkdirSync(out, { recursive: true });

@@ -8,6 +8,8 @@ import { assetBytes, type Block } from './scene';
 
 export type NeonOpts = {
   canvas: HTMLCanvasElement;
+  /** Use this renderer instead of creating one on `canvas` (its settings are adjusted for the pipeline). */
+  renderer?: THREE.WebGLRenderer;
   /** 'auto' starts at `start` and lets the scaler move; a tier name pins it. */
   quality: TierName | 'auto';
   start?: TierName;
@@ -34,11 +36,12 @@ export class NeonRenderer {
   private probeSize = 0;
   private assetsMB = 0;
   private cssW = 0; private cssH = 0;
+  private born = performance.now();
   /** Callbacks for tier changes (the HUD shows them). */
   onChange: ((p: Plan, why: string) => void) | null = null;
 
   constructor(private o: NeonOpts) {
-    this.renderer = new THREE.WebGLRenderer({ canvas: o.canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
+    this.renderer = o.renderer ?? new THREE.WebGLRenderer({ canvas: o.canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
     this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // the composite pass encodes sRGB itself
     this.renderer.toneMapping = THREE.NoToneMapping;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -122,7 +125,8 @@ export class NeonRenderer {
     this.renderer.info.reset();
     this.pipe.render(this.scene, camera, timeS);
     const cpuMs = performance.now() - t0;
-    if (this.auto) {
+    // The first 3 s are shader compiles and cold-start hitches (Safari on iOS): never judge the device on them.
+    if (this.auto && performance.now() - this.born > 3000) {
       const ev = this.scaler.sample(dtMs, timeS);
       if (ev) this.applyTier(ev.kind === 'tier' ? `tier -> ${ev.tier}` : `res ${ev.resScale}`);
     }
@@ -135,8 +139,14 @@ export class NeonRenderer {
     };
   }
 
+  /** Step down a tier now (the harness calls this when measured GPU memory breaks the budget). */
+  forceDown(timeS: number, why: string) {
+    const ev = this.scaler.forceDown(timeS, why);
+    if (ev) this.applyTier(`forced: ${why}`);
+  }
+
   budget() {
     const s = this.stats;
-    return { frame: s.frameMs <= BUDGET.frameMs + 0.7, calls: s.calls <= BUDGET.drawCalls, gpu: s.gpuMB <= BUDGET.gpuMB };
+    return { frame: s.frameMs < BUDGET.frameMs + 0.7, calls: s.calls < BUDGET.drawCalls, gpu: s.gpuMB < BUDGET.gpuMB };
   }
 }

@@ -1,6 +1,8 @@
 // Quality tiers, the GPU memory plan and the auto-scaler. Pure logic: no three.js, no DOM, so it is unit tested.
 //
-// Budgets (PoC brief): < 16 ms per frame, < 150 draw calls, < 50 MB GPU memory, on a 3-year-old mid-range phone.
+// Budgets (PoC brief, perf/budgets.json): < 16 ms per frame, < 150 draw calls, < 50 MB GPU memory, on a 3-year-old
+// mid-range phone. This file is the one tier model of the PoC: perf/ (thread 5) imports it, so the harness measures
+// exactly what ships.
 // The plan keeps memory under budget by construction: per tier a cap on rendered pixels, and MSAA only where it fits.
 
 export type TierName = 'low' | 'mid' | 'high';
@@ -38,7 +40,14 @@ export const TIER: Record<TierName, Tier> = {
   high: { name: 'high', maxDpr: 2, maxPixels: 1.0e6, msaa: 4, bloomLevels: 5, ssr: true, ssrSteps: 24, probe: 128, rain: 6000, splashes: 400, shadow: 1024, cones: true, lens: true },
 };
 
-export const BUDGET = { frameMs: 16, drawCalls: 150, gpuMB: 50 };
+import budgets from '../../../perf/budgets.json';
+
+/** The PoC budgets, read from perf/budgets.json (the one place they live). Each is a strict upper limit (`<`). */
+export const BUDGET = {
+  frameMs: budgets.budgets.workMsP95.value,
+  drawCalls: budgets.budgets.drawCalls.value,
+  gpuMB: budgets.budgets.gpuMB.value,
+};
 /**
  * GPU memory always kept free for scene assets (textures, geometry), even if the current scene is smaller, so the
  * render targets never eat into the art budget. Thread 3's street block needs about 19.5 MB at phone size.
@@ -138,6 +147,8 @@ export class AutoScaler {
   private blocked: Partial<Record<TierName, number>> = {};
   private probing: { from: TierName; at: number } | null = null;
   readonly o: AutoScaleOpts;
+  /** Every tier change, for reports. `atMs`: the `now` passed in, in ms. */
+  readonly changes: { atMs: number; from: TierName; to: TierName; why: string }[] = [];
 
   constructor(start: TierName, o: Partial<AutoScaleOpts> = {}) {
     this.tier = start;
@@ -146,6 +157,20 @@ export class AutoScaler {
 
   /** Smoothed frame time, ms. */
   get frameMs() { return this.ema; }
+
+  /** Step down one tier now and block the one left (e.g. it broke the GPU memory budget). Null if already low. */
+  forceDown(now: number, why: string): ScaleEvent {
+    const i = TIERS.indexOf(this.tier);
+    if (i <= 0) return null;
+    this.blocked[this.tier] = now + this.o.blockFor;
+    this.log(now, TIERS[i - 1], why);
+    this.tier = TIERS[i - 1]; this.resScale = 1; this.probing = null; this.over = this.under = 0;
+    return { kind: 'tier', tier: this.tier, resScale: 1 };
+  }
+
+  private log(now: number, to: TierName, why: string) {
+    this.changes.push({ atMs: Math.round(now * 1000), from: this.tier, to, why });
+  }
 
   /** Feed one frame. `dtMs`: this frame's time; `now`: seconds. Returns what to change, or null. */
   sample(dtMs: number, now: number): ScaleEvent {
@@ -161,6 +186,7 @@ export class AutoScaler {
       // A probe that failed: go straight back and block the tier.
       if (this.probing) {
         this.blocked[this.tier] = now + this.o.blockFor;
+        this.log(now, this.probing.from, `probe failed: ${this.ema.toFixed(1)} ms`);
         this.tier = this.probing.from; this.probing = null; this.resScale = 1;
         return { kind: 'tier', tier: this.tier, resScale: this.resScale };
       }
@@ -171,6 +197,7 @@ export class AutoScaler {
       const i = TIERS.indexOf(this.tier);
       if (i > 0) {
         this.blocked[this.tier] = now + this.o.blockFor;
+        this.log(now, TIERS[i - 1], `over ${T.toFixed(1)} ms at res ${this.resScale}`);
         this.tier = TIERS[i - 1]; this.resScale = 1;
         return { kind: 'tier', tier: this.tier, resScale: 1 };
       }
@@ -186,6 +213,7 @@ export class AutoScaler {
       const i = TIERS.indexOf(this.tier), next = TIERS[i + 1];
       if (next && !((this.blocked[next] ?? 0) > now)) {
         this.probing = { from: this.tier, at: now };
+        this.log(now, next, `headroom for ${this.o.upAfter} s`);
         this.tier = next; this.resScale = 1;
         return { kind: 'tier', tier: next, resScale: 1 };
       }
