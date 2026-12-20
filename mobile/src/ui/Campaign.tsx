@@ -16,7 +16,7 @@ import { beatMeaning } from './slam';
 import { bin, blink, dealIn, fadeIn, popChip, slam } from './anim';
 import Portrait from './Portrait';
 import { HoldButton } from './HoldButton';
-import { CountStat, CoverScroll, FigureArt, NemesisCard, StepBar } from './Covers';
+import { CountStat, CoverScroll, FigureArt, NemesisCard, StepBar, fill } from './Covers';
 
 type Insets = { insets: { top: number; bottom: number } };
 const hoodOf = (i: number) => (HOODS[i] ?? HOODS[0]).c;
@@ -63,24 +63,34 @@ function SlotCard({ s, erasing, onPick, onErase }: { s: SlotInfo; erasing: boole
   }
   const hood = hoodOf(s.hood);
   const label = `Slot ${s.i + 1}: ${s.alias}, ${s.runs} runs, ${s.leaks} of ${LEAKS} copies out${s.ng ? `, New Game+ ${s.ng}` : ''}${s.nemesis ? `, hunted by ${s.nemesis}` : ''}`;
+  // A corp dossier (#62): a file tab with the slot's number, the photo, the name, and the leak pips as the file's stamp.
   return (
     <View>
       <Press accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: s.active }} onPress={onPick} disabled={erasing}
-        style={(ps) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 84, paddingVertical: 10, paddingLeft: 14, paddingRight: 56, borderRadius: r.md, borderWidth: 1,
-          borderColor: erasing ? T.coral : s.active ? T.amber : (ps as { hovered?: boolean }).hovered ? `${T.cyan}77` : T.lineHi,
+        style={(ps) => [{ minHeight: 104, paddingRight: 56, borderRadius: r.sm, borderWidth: 1, borderLeftWidth: 3, overflow: 'hidden',
+          borderColor: erasing ? T.danger : s.active ? T.amber : (ps as { hovered?: boolean }).hovered ? `${T.cyan}77` : T.lineHi, borderLeftColor: erasing ? T.danger : hood,
           boxShadow: s.active && !erasing ? `0 0 0 3px ${T.amber}22, 0 10px 30px ${A.black(0.45)}` : `0 8px 22px ${A.black(0.4)}` },
           grad(`linear-gradient(120deg, ${hood}1f, ${A.sheet(0.96)} 45%)`), erasing ? { opacity: 0.5, filter: 'grayscale(1)' } : null,
           { transform: [{ translateY: ps.pressed ? 1.5 : 0 }] }] as never}>
-        {num}
-        <Portrait look="hacker" hood={hood} w={52} h={64} radius={10} ring={`0 0 0 1.5px ${hood}88`} />
-        <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
-          <Text numberOfLines={1} style={[type.title(19), erasing ? { textDecorationLine: 'line-through' } : null]}>{s.alias || '—'}</Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
-            {s.ng ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}><Icon e="crown" size={13} color={T.amber} /><Text style={type.num(12, '800')}>{`+${s.ng}`}</Text></View> : null}
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}><Icon e="news" size={13} color={T.mint} /><Pips n={s.leaks} of={LEAKS} size={6} gap={3} color={T.mint} /></View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><Icon e="play" size={11} color={T.ink2} /><Text style={[type.num(12, '700'), { color: T.ink2 }]}>{s.runs}</Text></View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}><Icon e="map" size={13} color={T.ink2} /><Pips n={s.unlocked} of={KINDS.length} size={4} gap={2} square color={T.ink2} /></View>
-            {s.nemesis ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: 120 }}><Icon e="skull" size={12} color={T.coral} /><Text numberOfLines={1} style={font(12, '700', { color: T.dangerPale })}>{s.nemesis}</Text></View> : null}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 5, borderBottomWidth: 1, borderBottomColor: T.line, backgroundColor: A.black(0.3) }}>
+          <Text style={type.tele(9.5, s.active ? T.amber : T.muted)}>{`File 0${s.i + 1}`}</Text>
+          <View style={{ flex: 1 }} />
+          {s.ng ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}><Icon e="crown" size={11} color={T.amber} /><Text style={type.num(11, '800')}>{`+${s.ng}`}</Text></View> : null}
+          <Text style={type.tele(9.5, s.leaks >= LEAKS ? T.mint : T.magenta)}>{s.leaks >= LEAKS ? 'Leaked' : 'Classified'}</Text>
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingLeft: 12 }}>
+          <Portrait look="hacker" hood={hood} w={52} h={64} radius={4} ring={`0 0 0 1.5px ${hood}88`} />
+          <View style={{ flex: 1, minWidth: 0, gap: 7 }}>
+            <Text numberOfLines={1} style={[type.title(19), erasing ? { textDecorationLine: 'line-through' } : null]}>{s.alias || '—'}</Text>
+            <View accessible accessibilityLabel={`${s.leaks} of ${LEAKS} copies out`} style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+              <Icon e="news" size={13} color={T.mint} />
+              <Pips n={s.leaks} of={LEAKS} size={9} gap={4} color={T.mint} />
+            </View>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><Icon e="play" size={11} color={T.ink2} /><Text style={[type.num(12, '700'), { color: T.ink2 }]}>{s.runs}</Text></View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}><Icon e="map" size={13} color={T.ink2} /><Pips n={s.unlocked} of={KINDS.length} size={4} gap={2} square color={T.ink2} /></View>
+              {s.nemesis ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: 120 }}><Icon e="skull" size={12} color={T.danger} /><Text numberOfLines={1} style={font(12, '700', { color: T.dangerPale })}>{s.nemesis}</Text></View> : null}
+            </View>
           </View>
         </View>
       </Press>
@@ -105,24 +115,47 @@ export function Finale({ insets }: Insets) {
   return (
     <CoverScroll kind="finale" insets={insets} backdrop={<FigureArt look="hacker" hood={you} tone={T.mint} />}
       footer={<Animated.View style={[{ opacity: 0 }, dealIn(2400)]}><Btn tier="primary" size="lg" autoFocus icon="crown" label={`New Game+${e.ng > 1 ? ` ${e.ng}` : ''}`} onPress={() => g.startNewGamePlus()} /></Animated.View>}>
-      <Animated.View style={[{ flexDirection: 'row', alignItems: 'center', gap: 8 }, fadeIn(300)]}>
-        <Animated.View style={[{ width: 9, height: 9, borderRadius: 5, backgroundColor: T.coral }, blink(1000, 0.2)]} />
-        <Text style={type.tele(11.5, T.coral)}>Breaking</Text>
-        <View style={{ flex: 1, height: 1, backgroundColor: `${T.coral}44` }} />
-      </Animated.View>
-      <Animated.View style={[{ alignSelf: 'flex-start', maxWidth: '100%', marginBottom: 6, opacity: 0 }, fadeIn(100)]}><Slam text="THE STORY BREAKS" meaning={beatMeaning('finale')} size={32} spacing={1} maxWidthFit /></Animated.View>
-      {/* who carried a copy out, in the hoodie they escaped in */}
-      <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'center' }} accessible accessibilityLabel={`Carried out by ${e.crew.map((c) => c.alias).join(', ')}`}>
+      {/* city screens (#62): one per copy out, each showing the leak in the crew's colour */}
+      <Animated.View style={[{ flexDirection: 'row', gap: 8, opacity: 0 }, fadeIn(150)]} accessible accessibilityLabel={`${e.crew.length} city screens show the leak`}>
         {e.crew.map((c, i) => (
-          <Animated.View key={i} style={[{ width: pw, alignItems: 'center', gap: 4, opacity: 0 }, slam(500 + i * 350)]}>
-            <View>
-              <Portrait look="hacker" hood={hoodOf(c.hood)} w={pw} h={Math.round(pw * 1.2)} radius={12} ring={`0 0 0 2px ${hoodOf(c.hood)}, 0 0 22px ${hoodOf(c.hood)}55`} />
-              <View style={{ position: 'absolute', right: -5, bottom: -5, width: 22, height: 22, borderRadius: 11, backgroundColor: T.mint, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: T.bg }}><Icon e="check" size={12} color={T.void} weight={3} /></View>
-            </View>
-            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={font(12, '900', { letterSpacing: 0.5, textTransform: 'uppercase', maxWidth: '100%' })}>{c.alias}</Text>
-          </Animated.View>
+          <View key={i} style={{ flex: 1, height: 54, borderRadius: 4, borderWidth: 1.5, borderColor: `${hoodOf(c.hood)}aa`, backgroundColor: A.black(0.7), overflow: 'hidden', alignItems: 'center', justifyContent: 'center', boxShadow: `0 0 16px ${hoodOf(c.hood)}44` }}>
+            <Icon e="news" size={22} color={hoodOf(c.hood)} />
+            <View pointerEvents="none" style={[fill, grad(`repeating-linear-gradient(0deg, ${A.black(0.35)} 0px, ${A.black(0.35)} 1px, transparent 1px, transparent 3px)`)]} />
+            <Animated.View style={[{ position: 'absolute', left: 4, top: 4, width: 5, height: 5, borderRadius: 3, backgroundColor: T.danger }, blink(1000, 0.2)]} />
+          </View>
         ))}
-      </View>
+      </Animated.View>
+      {/* the front page: the one headline, the crew who carried it out */}
+      <Animated.View style={[{ gap: 10, padding: 12, borderRadius: 4, borderWidth: 1, borderColor: T.lineHi, opacity: 0 }, grad(`linear-gradient(180deg, ${A.ink(0.08)}, ${A.sheet(0.96)} 70%)`), fadeIn(100)]}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, borderBottomWidth: 1, borderBottomColor: T.lineHi, paddingBottom: 6 }}>
+          <Text style={type.tele(10, T.muted)}>City Herald</Text>
+          <View style={{ flex: 1 }} />
+          <Icon e="news" size={14} color={T.muted} />
+        </View>
+        <View style={{ alignSelf: 'center', maxWidth: '100%' }}><Slam text="THE STORY BREAKS" meaning={beatMeaning('finale')} size={32} spacing={1} maxWidthFit /></View>
+        {/* who carried a copy out, in the hoodie they escaped in */}
+        <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'center' }} accessible accessibilityLabel={`Carried out by ${e.crew.map((c) => c.alias).join(', ')}`}>
+          {e.crew.map((c, i) => (
+            <Animated.View key={i} style={[{ width: pw, alignItems: 'center', gap: 4, opacity: 0 }, slam(500 + i * 350)]}>
+              <View>
+                <Portrait look="hacker" hood={hoodOf(c.hood)} w={pw} h={Math.round(pw * 1.2)} radius={4} ring={`0 0 0 2px ${hoodOf(c.hood)}, 0 0 22px ${hoodOf(c.hood)}55`} />
+                <View style={{ position: 'absolute', right: -5, bottom: -5, width: 22, height: 22, borderRadius: 11, backgroundColor: T.mint, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: T.bg }}><Icon e="check" size={12} color={T.void} weight={3} /></View>
+              </View>
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={font(12, '900', { letterSpacing: 0.5, textTransform: 'uppercase', maxWidth: '100%' })}>{c.alias}</Text>
+            </Animated.View>
+          ))}
+        </View>
+      </Animated.View>
+      {/* the red chyron */}
+      <Animated.View style={[{ flexDirection: 'row', alignItems: 'stretch', borderRadius: 3, overflow: 'hidden', opacity: 0 }, fadeIn(300)]} accessible accessibilityLabel="Breaking news: the evidence is out">
+        <View style={{ backgroundColor: T.danger, paddingHorizontal: 10, justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Animated.View style={[{ width: 8, height: 8, borderRadius: 4, backgroundColor: T.ink }, blink(1000, 0.2)]} />
+          <Text style={type.tele(11.5, T.ink)}>Breaking</Text>
+        </View>
+        <View style={{ flex: 1, backgroundColor: A.dangerDeep(0.85), paddingHorizontal: 10, paddingVertical: 8 }}>
+          <Text numberOfLines={1} style={type.tele(11, T.ink)}>{`${e.crew.length} of ${LEAKS} copies out`}</Text>
+        </View>
+      </Animated.View>
       {e.nemesis ? <NemesisCard n={e.nemesis} headline={`${e.nemesis.name} is arrested.`} beaten anim={fadeIn(400, 1600)} /> : null}
       <Animated.View style={[{ flexDirection: 'row', gap: 6, opacity: 0 }, dealIn(1900)]}>
         <CountStat value={String(e.runs)} label="runs" icon="play" i={0} />

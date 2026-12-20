@@ -19,10 +19,11 @@ import type { HideoutFrame, IntroFrame } from './story';
 export type StageShot = Pick<HideoutFrame, 'cam' | 'trace' | 'alarm' | 'sticks' | 'leave' | 'seats' | 'sink'> & Partial<Pick<IntroFrame, 'screen' | 'shards'>> & { id: HideoutFrame['id'] | IntroFrame['id'] };
 import type { Ball, Bld, RecBox, Renderer3D, Scene3D, Sign } from './render3d';
 import { pingRing } from './catch';
+import type { TitleScene } from './titleScene';
 import { BODY, CLUES, DURATION, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, npcInBed, runnerHidden, CALL, nightK as nightOf, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH } from './sim';
 
 /** Camera: `cam` (cell units) is drawn at screen (w/2, cy). `top`/`bottom` are the HUD-free band of the screen. */
-export type View = { /** 0..1: the catch's cold grey grade (decision 163). */ caught?: number; w: number; h: number; tw: number; cam: Pos; cy: number; top: number; bottom: number; /** false: no off-screen edge arrows (cover screens). */ marks?: boolean;
+export type View = { /** The title's rainy night street (#62, titleScene.ts): rain, night and hour are forced, the sim clock is not. */ scene?: TitleScene; /** 0..1: the catch's cold grey grade (decision 163). */ caught?: number; w: number; h: number; tw: number; cam: Pos; cy: number; top: number; bottom: number; /** false: no off-screen edge arrows (cover screens). */ marks?: boolean;
   /** The crew's hideout (decision 159): the world renders the server room set instead of the district. Cells, origin at the spot inside the door. */
   stage?: { ox: number; oz: number; frame: StageShot; door: number; crew: { name: string; col: string; x: number; z: number; face: 1 | -1 }[] } };
 export const th = (v: View) => v.tw / 2;
@@ -1380,7 +1381,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   // Sprites only pay off at a steady zoom: while the camera zooms, buildings draw directly.
   twStable = Math.abs(v.tw - lastTw) < 1e-6; lastTw = v.tw;
   const d = CITY[s.d], g = grid(s);
-  const nightK = nightOf(s.t);
+  const nightK = v.scene ? Math.max(nightOf(s.t), v.scene.night) : nightOf(s.t);
   const night = nightK > 0.5;
   blackoutNow = blackout(s);
   // Hiding in a dumpster (decision 104): only a slit of view from under the lid; the rest is a grey, still map.
@@ -1737,7 +1738,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   if (use3) {
     R3!.frame(scene3D(d), {
       w: v.w, h: v.h, tw: v.tw, camX: v.cam.x, camY: v.cam.y, cy: v.cy, nightK, blackout: blackoutNow, caught: v.caught, now, dt: dtMs, figs: atlas3(v, people), fog: fogBuf, fogKey,
-      walls: wallN, kind: d.kind, ...weatherAt(s.t), hour: (s.t / 60) % 24,
+      walls: wallN, kind: d.kind, ...(v.scene ? { wet: v.scene.wet, rain: v.scene.rain } : weatherAt(s.t)), hour: v.scene ? v.scene.hour : (s.t / 60) % 24,
     });
   }
   // 3D lights the night itself; a lighter veil of the same darkness keeps the rules' light and shadow readable (decision 99).
