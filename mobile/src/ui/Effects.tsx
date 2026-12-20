@@ -7,6 +7,8 @@ import { font, fonts, grad, r, RAW, T, type } from './theme';
 import { Icon } from './Icon';
 import { beat as beatAnim, beatStay, flash, fxPulse, fxRing, loc, pulseAlt, spotted } from './anim';
 import Portrait from './Portrait';
+import { Slam } from './Slam';
+import { beatMeaning, MEANING_TOKEN } from './slam';
 import type { Appearance } from '../../../src/survival/meta';
 import type { Beat } from '../game/game';
 
@@ -32,9 +34,9 @@ export function Effects({ h }: { h: number }) {
       ) : null}
       {e.beat ? <BeatCard key={e.beat.id} b={e.beat} h={h} /> : null}
       {e.alertbar ? (
-        <Animated.View key={e.alertbar} style={[{ position: 'absolute', top: h * 0.34 - 28, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 22, borderRadius: r.xs, borderWidth: 1, borderColor: RAW.xff8a98, boxShadow: `0 10px 40px ${T.coral}88`, opacity: 0 }, grad(`linear-gradient(180deg, ${T.coral}, ${T.coralDeep})`), spotted]}>
-          <Icon e="alert" size={24} color={RAW.white} weight={2.2} />
-          <Text style={font(24, '900', { letterSpacing: 2, textTransform: 'uppercase' })}>Spotted! Run!</Text>
+        <Animated.View key={e.alertbar} style={[{ position: 'absolute', top: h * 0.34 - 28, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 12, opacity: 0 }, spotted]}>
+          <Icon e="alert" size={28} color={T.danger} weight={2.2} />
+          <Slam text="Spotted! Run!" meaning={beatMeaning('spotted')} size={30} spacing={2} />
         </Animated.View>
       ) : null}
       {e.flash ? <Animated.View key={e.flash} style={[fill, { backgroundColor: RAW.white, opacity: 0 }, flash]} /> : null}
@@ -54,16 +56,7 @@ function Fx({ kind }: { kind: string }) {
   return <Animated.View style={[fill, { opacity: 0 }, kind === 'white' ? { backgroundColor: RAW.white } : grad(bg ?? 'none'), fxPulse(ms)]} />;
 }
 
-const BEAT_COLOR: Record<string, { color: string; glow: string; size: number; spacing: number }> = {
-  day: { color: RAW.white, glow: RAW.xffffff88, size: 46, spacing: 5.5 },
-  clue: { color: T.cyan, glow: T.cyanDeep, size: 46, spacing: 0 },
-  wanted: { color: T.coral, glow: T.coralDeep, size: 46, spacing: 0 },
-  lost: { color: T.mint, glow: RAW.x2fb07baa, size: 46, spacing: 0 },
-  win: { color: T.mint, glow: RAW.x2fb07b, size: 58, spacing: 3.5 },
-  collapse: { color: RAW.xb8bcc9, glow: RAW.x00000000, size: 50, spacing: 4 },
-  caughtby: { color: T.coral, glow: T.coralDeep, size: 52, spacing: 0 },
-  rival: { color: RAW.xd6aaff, glow: RAW.x8a3fd1aa, size: 40, spacing: 0 },
-};
+const BEAT_SIZE: Record<string, { size: number; spacing: number }> = { day: { size: 46, spacing: 5.5 }, win: { size: 58, spacing: 3.5 }, collapse: { size: 50, spacing: 4 }, caughtby: { size: 52, spacing: 1 }, rival: { size: 40, spacing: 1 } };
 /** Progress as marks: done ones solid, the one just earned glowing, the rest hollow. */
 function Pips({ n, of, color }: { n: number; of: number; color: string }) {
   return (
@@ -75,9 +68,10 @@ function Pips({ n, of, color }: { n: number; of: number; color: string }) {
   );
 }
 function BeatCard({ b, h }: { b: Beat; h: number }) {
-  const st = BEAT_COLOR[b.kind] ?? BEAT_COLOR.day;
+  const st = BEAT_SIZE[b.kind] ?? { size: 46, spacing: 1 };
+  const color = T[MEANING_TOKEN[b.meaning]];
   const stay = b.kind === 'win' || b.kind === 'collapse' || b.kind === 'caughtby';
-  const title = <Text style={font(st.size, '900', { color: st.color, letterSpacing: st.spacing, lineHeight: st.size * 1.05, textAlign: 'center', textShadowColor: st.glow, textShadowRadius: 30 })}>{b.title}</Text>;
+  const title = <Slam text={b.title} meaning={b.meaning} size={st.size} spacing={st.spacing} />;
   const kicker = <Text style={font(11, '800', { color: T.ink2, fontFamily: fonts.mono, letterSpacing: 2.75, textTransform: 'uppercase', textShadowColor: RAW.black, textShadowRadius: 8 })}>{b.kicker}</Text>;
   if (b.kind === 'caughtby') {
     return (
@@ -90,7 +84,7 @@ function BeatCard({ b, h }: { b: Beat; h: number }) {
   return (
     <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: h * 0.24, alignItems: 'center', gap: 2, opacity: 0 }, stay ? beatStay : beatAnim]}>
       {kicker}{title}
-      {b.pips ? <Pips n={b.pips.n} of={b.pips.of} color={st.color} /> : null}
+      {b.pips ? <Pips n={b.pips.n} of={b.pips.of} color={color} /> : null}
       {b.sub ? <Text style={font(13, '600', { color: RAW.xe3e8ff, paddingHorizontal: 20, textAlign: 'center', textShadowColor: RAW.black, textShadowRadius: 10 })}>{b.sub}</Text> : null}
     </Animated.View>
   );

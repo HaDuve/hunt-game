@@ -30,7 +30,6 @@ export const nemin = (delay = 900) => run({
   '30%': { transform: [{ translateX: 5 }, { scale: 1 }] }, '40%': { transform: [{ translateX: -3 }, { scale: 1 }] }, '100%': { opacity: 1, transform: [{ translateX: 0 }, { scale: 1 }] },
 }, 700, { delay });
 export const slam = (delay = 0) => run({ '0%': { opacity: 0, transform: [{ scale: 1.6 }, { translateY: -10 }] }, '60%': { opacity: 1, transform: [{ scale: 0.96 }, { translateY: 0 }] }, '100%': { opacity: 1, transform: [{ scale: 1 }, { translateY: 0 }] } }, 380, { delay, ease: cubicBezier(0.2, 1.4, 0.3, 1) });
-export const stamp = run({ '0%': { opacity: 0, transform: [{ rotate: '-4deg' }, { scale: 2.6 }] }, '100%': { opacity: 1, transform: [{ rotate: '-4deg' }, { scale: 1 }] } }, 450, { delay: 100, ease: cubicBezier(0.3, 1.6, 0.5, 1) });
 export const dealIn = (delay = 0) => run({ from: { opacity: 0, transform: [{ translateY: 14 }, { scale: 0.96 }] }, to: { opacity: 1, transform: [{ translateY: 0 }, { scale: 1 }] } }, 350, { delay });
 export const claim = run({ '0%': { transform: [{ scale: 0.96 }] }, '40%': { transform: [{ scale: 1.04 }] }, '100%': { transform: [{ scale: 1 }] } }, 600, { ease: cubicBezier(0.2, 1.4, 0.3, 1) });
 export const shake = run({ '0%': { transform: [{ translateX: 0 }] }, '25%': { transform: [{ translateX: -1 }] }, '75%': { transform: [{ translateX: 1 }] }, '100%': { transform: [{ translateX: 0 }] } }, 120, { ease: 'linear', count: 'infinite', fill: 'none' });

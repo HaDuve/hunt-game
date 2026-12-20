@@ -2,6 +2,7 @@
 // first-time tips, jokers, toasts, the director's beats and effects, the entrance and the endings.
 // React components read this state and call its methods; nothing here imports React Native, so it is
 // unit-tested in Node (test/game.test.ts). Rules live in ../../src/survival/sim, drawing in ./render.
+import { beatMeaning, type Meaning } from '../ui/slam';
 import { CITY, KINDS } from '../../../src/survival/city';
 import { Appearance, Escapee, HOODS, Meta, NemesisRec, Reward, RunSetup, Settled, claim, finalePending, newAlias, newGamePlus, newMeta, parseMeta, planRun, rivalCrew, settle } from '../../../src/survival/meta';
 import { Cell, INDOOR, Pos, SCALE, cellOf, dist } from '../../../src/survival/world';
@@ -40,7 +41,7 @@ export type Menu = { at: () => Pos; title: string; sub?: string; items: MenuItem
 export type Screen = 'title' | 'slots' | 'intro' | 'brief' | 'deploy' | 'breakout' | 'result' | 'finale' | 'spoils' | 'none';
 export type UiToast = { id: number; text: string; out: boolean };
 /** `pips`: progress drawn as marks under the title (n of `of` done, the newest one lit) instead of spelt out. */
-export type Beat = { id: number; kind: string; kicker: string; title: string; sub: string; hunter?: { app: unknown; nemesis: boolean; name: string }; pips?: { n: number; of: number } };
+export type Beat = { id: number; kind: string; meaning: Meaning; kicker: string; title: string; sub: string; hunter?: { app: unknown; nemesis: boolean; name: string }; pips?: { n: number; of: number } };
 export type Store = { get: (k: string) => string | null; set: (k: string, v: string) => void };
 /** `seed`: where a new run's seed comes from (the wall clock by default; tests pin it so every run plays the same city). */
 export type Clock = { now: () => number; setTimeout: (f: () => void, ms: number) => unknown; seed?: () => number };
@@ -1275,7 +1276,7 @@ export class Game {
   }
 
   // ---------- the director (decision 88) ----------
-  private beatCard(kind: string, kicker: string, title: string, sub = '', hunter?: Beat['hunter'], pips?: Beat['pips']) { this.beat = { id: this.uid++, kind, kicker, title, sub, hunter, pips }; }
+  private beatCard(kind: string, kicker: string, title: string, sub = '', hunter?: Beat['hunter'], pips?: Beat['pips']) { this.beat = { id: this.uid++, kind, meaning: beatMeaning(kind), kicker, title, sub, hunter, pips }; }
   private pulseFx(kind: string) { this.fx = { id: this.uid++, kind }; }
   private director(now: number) {
     const s = this.s;
