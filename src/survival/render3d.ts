@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { Post3D } from './post3d';
 import { Fx3D, fxSceneFrom } from './fx3d';
+import { HeadPart, MAX_HEAD_PARTS } from './figure';
 
 /** A box a 2D prop function drew, recorded: cell units on the ground, heights in stories. */
 export type RecBox = { x0: number; y0: number; x1: number; y1: number; b: number; h: number; top: string; left: string; glow?: string; o?: number };
@@ -60,7 +61,9 @@ export type Scene3D = {
   surf?: Uint8Array;
 };
 /** `fresh: false`: the sheet was not redrawn this frame (same people, poses kept), so it needn't be uploaded again. */
-export type Figs = { canvas: Surface2D; cols: number; rows: number; at: { x: number; y: number }[]; fresh?: boolean };
+export type Figs = { canvas: Surface2D; cols: number; rows: number; at: { x: number; y: number }[]; fresh?: boolean;
+  /** Per figure (same order as `at`): the detailed 3D head parts (figure.ts headParts) and which way it faces. */
+  heads?: { parts: HeadPart[]; face: 1 | -1 }[] };
 export type Frame3D = {
   w: number; h: number; tw: number; camX: number; camY: number; cy: number; nightK: number; blackout: boolean;
   now: number; dt: number; walls: Map<number, number>; kind: number; fog: Uint8Array | null; fogKey: string; figs: Figs;
@@ -245,6 +248,8 @@ export class Renderer3D {
   private halos: THREE.Points | null = null;
   private figMesh: THREE.Mesh; private figTex: THREE.Texture | null = null; private figPos = new Float32Array(MAXP * 3); private figUV = new Float32Array(MAXP * 2);
   private figShadow: THREE.Mesh;
+  /** Detailed heads (#53): every part of every head shares one unit sphere and one unit box, drawn as two instanced meshes. */
+  private headSph: THREE.InstancedMesh; private headBox: THREE.InstancedMesh;
   private shU = { uShDir: { value: new THREE.Vector3(1, 0, 0.5) }, uShK: { value: 0 }, uContact: { value: 0.4 } };
   private size = { w: 0, h: 0, dpr: 0 };
   private texCache = new Map<string, THREE.Texture>();
@@ -378,6 +383,10 @@ export class Renderer3D {
     }));
     this.figShadow.frustumCulled = false; this.figShadow.renderOrder = 2;
     this.scene.add(this.figShadow);
+    const headMat = new THREE.MeshBasicMaterial({ toneMapped: false });
+    this.headSph = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), headMat, MAXP * MAX_HEAD_PARTS);
+    this.headBox = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), headMat, MAXP * MAX_HEAD_PARTS);
+    for (const h of [this.headSph, this.headBox]) { h.frustumCulled = false; h.renderOrder = 4; h.count = 0; h.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.scene.add(h); }
   }
 
   /**
@@ -933,6 +942,26 @@ export class Renderer3D {
     }
     g.instanceCount = n; (this.figShadow.geometry as THREE.InstancedBufferGeometry).instanceCount = n;
     g.getAttribute('iPos').needsUpdate = true; g.getAttribute('iUV').needsUpdate = true;
+    this.heads(f, n);
+  }
+
+  /** Detailed heads over the sprites: the head sits where the sprite's head is (sprite offset 0.22, feet 0.2 up, head 21.5 model units above them). */
+  private heads(f: Figs, n: number) {
+    const R = 3.3 * 0.0135 / KY, UP = 0.2 + 21.5 * 0.0135 / KY, M = new THREE.Matrix4(), C = new THREE.Color();
+    let ns = 0, nb = 0;
+    for (let i = 0; i < n && f.heads; i++) {
+      const h = f.heads[i]; if (!h) continue;
+      for (const p of h.parts) {
+        const sph = p.shape === 'sphere', k = sph ? ns++ : nb++, m = sph ? this.headSph : this.headBox;
+        const fx = p.at[0] * h.face * R, fz = p.at[2] * R;
+        M.makeScale(p.size[0] * R, p.size[1] * R, p.size[2] * R);
+        // Forward (+x) is screen-right, depth (+z) toward the camera.
+        M.setPosition(f.at[i].x + KY * 0.22 + 0.70711 * (fx + fz), UP + p.at[1] * R, f.at[i].y + KY * 0.22 + 0.70711 * (fz - fx));
+        m.setMatrixAt(k, M); m.setColorAt(k, C.set(p.color).multiplyScalar(p.glow ? 2.6 : 0.9));
+      }
+    }
+    this.headSph.count = ns; this.headBox.count = nb;
+    for (const m of [this.headSph, this.headBox]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
   }
 }
 
