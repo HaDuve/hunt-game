@@ -65,3 +65,11 @@ Implement `BenchScene` (`src/scenes/types.ts`) and register it in `src/scenes/in
 `neon-block` is a procedural stand-in for the vertical slice (street block at night: 20 buildings, merged neon signs,
 instanced props, a character, dynamic lights, rain, fake light shafts, fog, bloom, wet asphalt with an env probe).
 Its textures are uncompressed RGBA8; KTX2 (thread 3) costs about a quarter of that per texel.
+
+`cast-crowd` loads the real slice from `poc/assets/dist` (street block GLB, lightmap, probe) plus the character
+cast: 24 citizens walking, two hackers chased by two hunters, a K-9 handler, LODs by distance. `npm run build` copies
+the assets into `public/slice` (`runners/copy-slice.mjs`). `?chars=0` measures the bare slice as a baseline:
+`node runners/chrome.mjs --scene cast-crowd [--query chars=0]`. Note: this runner's SwiftShader (ANGLE on Vulkan)
+exposes no ETC2/ASTC/BC, so KTX2 lands as RGBA8 and the bare slice alone reads 105-134 MB here; compare the
+character delta (with minus without), or use `poc/assets` `npm run check:cast`, whose SwiftShader keeps KTX2
+compressed like a phone.

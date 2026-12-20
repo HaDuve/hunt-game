@@ -1076,7 +1076,7 @@ def build_character(cid):
     mod = fig.modifiers.new("rig", "ARMATURE"); mod.object = rig
     clips(rig, meta)
     crowd = cid in CITIZENS
-    parts = B.lods(fig, ratios=(0.35, 0.1) if crowd else (0.4, 0.12))
+    parts = B.lods(fig, ratios=(0.28, 0.1) if crowd else (0.32, 0.12))
     for p in parts[1:]:
         p.parent = rig
     # distant LODs collapse to fewer materials: crowd LOD1 = cloth + glow, crowd LOD2 = cloth only,

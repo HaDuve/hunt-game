@@ -87,18 +87,20 @@ Coordinates: 1 unit = 1 m. Blender Z-up (street along X, road |y| < 4, sidewalks
 |---|---|
 | Cast | 4 hackers, 8 hunters, 12 citizens, 2 companions (K-9, spider drone): `dist/characters/<id>.glb` |
 | Rig | The runner's 16 bones (same names) for all 24 humans; clips `idle`, `walk`, `run` with each figure's carry pose (rifle, deck, laptop, shield, guitar ...) baked in |
-| Materials | Five shared materials (`ch_cloth`, `ch_leather`, `ch_armor`, `ch_skin`, `ch_glow`) with neutral PBR detail maps; the hue is vertex colour. Character GLBs ship **without** textures; `materials.glb` (370 KB) holds them once and the viewer swaps materials by name, so the whole cast costs one texture set on the GPU |
-| LODs | Cast: LOD0 ~11k tris, 5 draws; LOD1 40 %; LOD2 12 %, 2 draws (cloth + glow). Citizens (crowd): LOD0 ~4-6k tris, LOD1 35 % with 2 draws, LOD2 10 % with **1 draw** (glow folded into vertex colour) |
-| Size | 45-395 KB per character (meshopt + quantisation), 7.1 MB for all 27 files |
+| Materials | Five shared materials (`ch_cloth`, `ch_leather`, `ch_armor`, `ch_skin`, `ch_glow`) with neutral PBR detail maps; the hue is vertex colour. Character GLBs ship **without** textures; `materials.glb` (108 KB: colour 256², ORM and normals 128²; they are tiling detail maps) holds them once and the viewer swaps materials by name, so the whole cast costs one texture set on the GPU |
+| LODs | Cast: LOD0 ~11k tris, 5 draws; LOD1 32 %; LOD2 12 %, 2 draws (cloth + glow). Citizens (crowd): LOD0 ~4-6k tris, LOD1 28 % with 2 draws, LOD2 10 % with **1 draw** (glow folded into vertex colour) |
+| Size | 40-320 KB per character (meshopt, 8-bit normals, crowd LOD2 without UVs), 5.9 MB for all 27 files |
 | Viewer | `viewer/cast.html?shot=hackers|hunters|citizens|hero|crowd&q=low|mid|high&clip=idle|walk|run` |
 
-Budgets (`npm run check:cast`, full table in [`report/characters.md`](report/characters.md)), worst case is the `crowd` shot: the street block with 30 actors walking and running, LOD by distance:
+Budgets (`npm run check:cast`, full table in [`report/characters.md`](report/characters.md)). Worst case is the `crowd` shot: the street block with 30 actors walking and running, LOD by distance, on desktop 1280×720 and the mid-range phone viewport (412×915 @2.625) used by `npm run check`:
 
 | Budget | Worst shot | Result |
 |---|---|---|
-| Draw calls < 150 | 82 (crowd, mid/high) | PASS |
-| GPU memory < 50 MB | 48.9 MB (hunters lineup), textures measured as RGBA8 in SwiftShader; ~30 MB with ETC2/ASTC on a phone | PASS |
-| First load < 10 MB | 5.76 MB (block slice + material library + player + one hunter; others stream per district) | PASS |
+| Draw calls < 150 | 82 (crowd, desktop mid/high); 53 on the phone | PASS |
+| GPU memory < 50 MB | 49.1 MB desktop high, 44.4 MB phone mid; **50.1 MB phone high**. The block alone is 48.9 MB there (27.9 MB of it composer and bloom targets); the characters add ~1 MB (geometry; their textures are 108 KB) | FAIL on phone high until the rendering thread's smaller post targets (#73, ~25 MB) land |
+| First load < 10 MB | 4.93 MB (block slice + material library + player + one hunter; others stream per district) | PASS |
+
+The perf harness has the same scene (`perf`, `--scene cast-crowd`): characters add 4-6 MB over the bare slice (`--query chars=0`) there, with KTX2 decoded to RGBA8 by that runner's SwiftShader.
 
 Rebuild: `npm run characters` (Blender ~15 s + optimise ~10 s), then `npm run shots:cast`.
 

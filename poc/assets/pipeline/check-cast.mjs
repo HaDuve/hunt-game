@@ -8,10 +8,7 @@
 // the cast and the citizens stream in per district. Writes report/characters.{json,md}; exit 1 on fail.
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { createRequire } from 'node:module';
-import { execSync } from 'node:child_process';
-const { chromium } = await import('playwright').catch(() =>
-  createRequire(import.meta.url)(path.join(execSync('npm root -g').toString().trim(), 'playwright')));
+import { chromium } from 'playwright'; // devDependency pinned to the preinstalled browser build
 import { serve } from './serve.mjs';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -39,10 +36,14 @@ const server = await serve(0);
 const port = server.address().port;
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 await fs.mkdir(path.join(OUT, 'screenshots'), { recursive: true });
-const runs = [...['low', 'mid', 'high'].map((q) => ['crowd', q]), ...['hackers', 'hunters', 'citizens', 'hero'].map((s) => [s, 'high'])];
+// desktop 1280x720 DPR 1 and a mid-range phone (412x915 CSS px, DPR 2.625), like pipeline/check.mjs
+const runs = [...['low', 'mid', 'high'].map((q) => ['crowd', q]), ...['mid', 'high'].map((q) => ['crowd', q, true]),
+  ...['hackers', 'hunters', 'citizens', 'hero'].map((s) => [s, 'high'])];
 const rows = [];
-for (const [shot, q] of runs) {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
+for (const [shot, q, phone] of runs) {
+  const page = await browser.newPage(phone
+    ? { viewport: { width: 412, height: 915 }, deviceScaleFactor: 2.625, isMobile: true, hasTouch: true }
+    : { viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -51,8 +52,8 @@ for (const [shot, q] of runs) {
   await page.waitForTimeout(1500);
   const s = await page.evaluate(() => window.__stats);
   if (!s?.ready) throw new Error(`cast viewer did not start (${shot}/${q}): ${errors.join(' | ')}`);
-  if (SHOTS && q === 'high') await page.screenshot({ path: path.join(OUT, 'screenshots', `cast-${shot}.png`) });
-  rows.push({ shot, tier: q, actors: s.actors, lods: s.lods, drawCalls: s.drawCalls, triangles: s.triangles,
+  if (SHOTS && q === 'high' && !phone) await page.screenshot({ path: path.join(OUT, 'screenshots', `cast-${shot}.png`) });
+  rows.push({ shot, tier: phone ? `phone-${q}` : q, actors: s.actors, lods: s.lods, drawCalls: s.drawCalls, triangles: s.triangles,
     gpuMB: +(s.gpu.total / MB).toFixed(1), texMB: +(s.gpu.textures / MB).toFixed(1), geoMB: +(s.gpu.geometry / MB).toFixed(1),
     rtMB: +(s.gpu.renderTargets / MB).toFixed(1), swiftshaderMs: s.cpuMsPerFrame, errors: errors.length });
   await page.close();
@@ -74,7 +75,7 @@ const md = [
   '| First-load file | KB |', '|---|---|', ...Object.entries(firstLoad).map(([k, v]) => `| ${k} | ${(v / 1024).toFixed(0)} |`),
   `| **total** | **${(firstLoadTotal / 1024).toFixed(0)}** |`, '',
   '| Character file (streamed) | KB |', '|---|---|', ...Object.entries(files).map(([k, v]) => `| ${k} | ${(v / 1024).toFixed(0)} |`), '',
-  '\\* software rendering in headless Chromium; not a device frame time. Textures are measured decoded to RGBA8 (SwiftShader has no ETC2/ASTC/BC); devices hold about a quarter of the texture figure.',
+  '\\* software rendering in headless Chromium; not a device frame time. KTX2 stays compressed (SwiftShader exposes ASTC/ETC2/BC), so texture bytes match a phone. Composer targets are half float, as in the block check.',
 ].join('\n');
 await fs.writeFile(path.join(OUT, 'characters.md'), md + '\n');
 console.log(md);

@@ -47,7 +47,8 @@ function layout() {
       who.push({ id: 'cipher', x: 6, z: -1.5, ry: -Math.PI / 2, clip: 'run', walk: -3.4 });
       who.push({ id: 'agent', x: 10, z: -1.3, ry: -Math.PI / 2, clip: 'run', walk: -3.4 });
       who.push({ id: 'handler', x: -10, z: -2.6, ry: 0.3, clip: 'idle' });
-      return { cam: [-15, 3.6, 2.2], at: [2, 1.1, -0.4], fov: 50, who };
+      // portrait phones look straight down the street so both sidewalks stay in frame
+      return innerWidth < innerHeight ? { cam: [-21, 3.0, 0], at: [4, 1.2, 0], fov: 50, who } : { cam: [-15, 3.6, 2.2], at: [2, 1.1, -0.4], fov: 50, who };
     }
     default: return { cam: [0, 1.45, 4.4], at: [0, 1.05, 0], fov: 45, who: row(HACKERS, 0, -2.1, 1.4) };
   }
@@ -55,7 +56,10 @@ function layout() {
 const L = layout();
 
 const renderer = new THREE.WebGLRenderer({ antialias: Q !== 'low', powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, Q === 'high' ? 2 : Q === 'mid' ? 1.5 : 1));
+// same render scale as the block viewer: a pixel budget per tier (megapixels of drawing buffer)
+const MEGAPIXELS = { low: 0.5, mid: 0.8, high: 1.0 }[Q] ?? 0.8;
+const pixelRatio = () => Math.min(devicePixelRatio, Math.sqrt((MEGAPIXELS * 1e6) / (innerWidth * innerHeight)));
+renderer.setPixelRatio(pixelRatio());
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.AgXToneMapping;
 renderer.toneMappingExposure = 1.15;
@@ -156,14 +160,14 @@ const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
 if (Q !== 'low') composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), Q === 'high' ? 0.9 : 0.75, 0.55, 0.82));
 composer.addPass(new OutputPass());
-addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); });
+addEventListener('resize', () => { renderer.setPixelRatio(pixelRatio()); composer.setPixelRatio(pixelRatio()); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); });
 
 const drawn = new Set();
 function gpuBytes() {
   const seen = new Set(); let tex = 0, geo = 0;
   const addTex = (t) => {
     if (!t || seen.has(t)) return; seen.add(t);
-    if (t.isCompressedTexture) tex += t.mipmaps.reduce((s, m) => s + m.data.byteLength, 0);
+    if (t.mipmaps?.length) tex += t.mipmaps.reduce((s, m) => s + m.data.byteLength, 0); // KTX2: as transcoded (ASTC/BC/ETC)
     else if (t.image?.data) tex += t.image.data.byteLength * (t.generateMipmaps ? 4 / 3 : 1);
     else if (t.image?.width) tex += t.image.width * t.image.height * 4 * 4 / 3;
   };
@@ -180,7 +184,7 @@ function gpuBytes() {
   });
   const env = envRT.width * envRT.height * 8;
   const w = renderer.domElement.width, h = renderer.domElement.height;
-  const rts = w * h * 4 * 2 + w * h * 4 + w * h * 4 + (Q !== 'low' ? w * h * 8 * 0.66 : 0);
+  const rts = w * h * 8 * 2 /* composer ping-pong (half float) */ + w * h * 4 + w * h * 4 + (Q !== 'low' ? w * h * 8 * 0.66 : 0);
   return { textures: tex, geometry: geo, env, renderTargets: rts, total: tex + geo + env + rts };
 }
 
