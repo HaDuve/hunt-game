@@ -7,7 +7,7 @@ import { buildCast } from './castGL';
 import { hackerOf } from './cast';
 
 /** Top of the cast's full-length frame, head units. */
-export const CAST_TOP = 9.6;
+export const CAST_TOP = 10.6;
 /** The scene and camera for a model, `w`×`h` px. Everything is in head units (skull radius 1); +x is where the face looks. */
 export function buildPortraitScene(m: PortraitModel, w: number, h: number) {
   const scene = new THREE.Scene();
@@ -24,7 +24,8 @@ export function buildPortraitScene(m: PortraitModel, w: number, h: number) {
   if (m.look === 'hacker' || m.look === 'hunter' || m.citizen) {
     cast = buildCast(m.look === 'hacker' ? { look: 'hacker', hood: m.hood } : m.look === 'hunter' ? { look: 'hunter', kit: m.kit ?? 0, skin: m.skin, hair: m.hair ?? '#222', nemesis: !!m.nemesis }
       : { look: 'citizen', c: m.citizen!, skin: m.skin, hair: m.hair ?? '#222', len: m.len ?? 1 }, hackerOf);
-    if (!m.full) cast.group.position.y = -BODY.headY;
+    // Head and shoulders: the same model, scaled up so the (six-heads-tall) figure's head fills the frame like the old head did.
+    if (!m.full) { cast.group.scale.setScalar(1.3); cast.group.position.y = -cast.headY * 1.3; }
     scene.add(cast.group);
   }
   // Head: exactly the parts the street figure's 3D head wears.
@@ -59,8 +60,8 @@ export function buildPortraitScene(m: PortraitModel, w: number, h: number) {
   // a key from the camera's side and above, a strong rim from behind on the camera's side in the look's neon.
   if (cast) {
     // The cast is toon-shaded: a softer fill and key so the three bands read, the neon rim from behind so it only edges the silhouette.
-    scene.add(new THREE.HemisphereLight(0xc8d2ff, 0x1a1c26, 1.1));
-    const key = new THREE.DirectionalLight(0xfff4ea, 1.7); key.position.set(4, 5, 2.5); scene.add(key);
+    scene.add(new THREE.HemisphereLight(0xfff4ee, 0x3a3440, 1.7));
+    const key = new THREE.DirectionalLight(0xfff0e0, 1.45); key.position.set(4, 6, 3); scene.add(key);
     const rim = new THREE.DirectionalLight(new THREE.Color(m.rim), 2.2 * m.rimGain); rim.position.set(-4, 2.5, -2.5); scene.add(rim);
   } else {
   scene.add(new THREE.HemisphereLight(0x9fb4ff, 0x0a0c12, 0.5));

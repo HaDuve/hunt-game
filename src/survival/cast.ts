@@ -38,7 +38,7 @@ export type HunterKit = {
   armor: string; plate: string; accent: string; legs: string; glow: string; helmet: boolean;
 };
 export const HUNTER_KITS: readonly HunterKit[] = [
-  { key: 'rifle', role: 'Rifleman', armor: '#1d1f24', plate: '#b8933a', accent: '#c8203a', legs: '#202227', glow: '#ff2d3d', helmet: true },
+  { key: 'rifle', role: 'Rifleman', armor: '#2b2e35', plate: '#c49a3c', accent: '#c8203a', legs: '#2c2f36', glow: '#ff2d3d', helmet: true },
   { key: 'heavy', role: 'Heavy', armor: '#2a2c31', plate: '#3a3c42', accent: '#ffa526', legs: '#25272c', glow: '#ffa526', helmet: true },
   { key: 'runner', role: 'Runner', armor: '#e4e6ea', plate: '#1a1b20', accent: '#e0263a', legs: '#1a1b20', glow: '#ff2d3d', helmet: true },
   { key: 'trench', role: 'Cyborg', armor: '#16171b', plate: '#9a1f2c', accent: '#b9c0c8', legs: '#141518', glow: '#ff2d3d', helmet: false },
