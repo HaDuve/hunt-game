@@ -16,7 +16,7 @@ const tiers = String(arg('tiers', 'auto,mid')).split(',');
 const gateTiming = process.argv.includes('--gate-timing');
 const secs = +arg('secs', 10);
 const port = +arg('port', 4173);
-const scene = arg('scene', 'neon-block');
+const scene = arg('scene', 'neon-render');
 const out = path.resolve(root, arg('out', `results/${platform}`));
 const profile = platform === 'android' ? 'android-emulator' : 'ios-simulator';
 fs.mkdirSync(out, { recursive: true });
@@ -50,33 +50,45 @@ if (platform === 'android') {
 
 const hasChrome = platform === 'android' && sh('adb shell pm list packages com.android.chrome').includes('com.android.chrome');
 let failed = false;
-for (const tier of tiers) {
+// A browser that hands out a broken or lost WebGL context on a cold start (seen on the iOS simulator: shaderSource got
+// a null shader on the first Safari load, and the re-run passed) is the device, not the scene. Such runs are retried
+// once with a fresh browser; a second failure, any other error and every budget result stand as measured.
+const FLAKY = /context lost|webgl|shader|program|timed out/i;
+const MAX_ATTEMPTS = 2;
+const shoot = (file) => { try { if (platform === 'android') fs.writeFileSync(file, execFileSync('adb', ['exec-out', 'screencap', '-p'])); else sh(`xcrun simctl io booted screenshot "${file}"`); } catch {} };
+const fresh = () => { try { sh(platform === 'android' ? 'adb shell am force-stop com.android.chrome' : 'xcrun simctl terminate booted com.apple.mobilesafari'); } catch {} };
+
+async function runOnce(tier) {
   const n = srv.results.length;
   const url = `http://localhost:${port}/?scene=${scene}&tier=${tier}&secs=${secs}&report=/__perf${gateTiming ? '' : '&timing=0'}&label=${encodeURIComponent(label)}&t=${Date.now()}`;
+  fresh();
   if (platform === 'android') {
-    sh('adb shell am force-stop com.android.chrome || true');
     const target = hasChrome ? '-n com.android.chrome/com.google.android.apps.chrome.Main' : '';
     console.log(sh(`adb shell am start ${target} -a android.intent.action.VIEW -d "'${url}'"`));
   } else {
     sh(`xcrun simctl openurl booted "${url}"`);
   }
-  let r;
-  try { [r] = (await srv.waitFor(n + 1, (secs + 180) * 1000)).slice(n); }
-  catch (e) {
-    console.error(`${profile}/${tier}: ${e.message}`); failed = true;
-    const shot = path.join(out, `${profile}-${tier}-timeout.png`); // what was on screen instead (first-run dialog, error page…)
-    try { if (platform === 'android') fs.writeFileSync(shot, execFileSync('adb', ['exec-out', 'screencap', '-p'])); else sh(`xcrun simctl io booted screenshot "${shot}"`); } catch {}
-    continue;
+  try { const [r] = (await srv.waitFor(n + 1, (secs + 180) * 1000)).slice(n); return r; }
+  catch (e) { return { error: e.message, timeout: true }; }
+}
+
+for (const tier of tiers) {
+  let r, attempt = 0;
+  while (++attempt <= MAX_ATTEMPTS) {
+    r = await runOnce(tier);
+    if (!r.error || /webgl2 unavailable/.test(r.error) || !FLAKY.test(r.error) || attempt === MAX_ATTEMPTS) break;
+    shoot(path.join(out, `${profile}-${tier}-attempt${attempt}.png`));
+    console.warn(`${profile}/${tier}: attempt ${attempt} failed (${r.error.split('\n')[0]}); retrying once with a fresh browser`);
+    await sleep(3000);
   }
-  const shot = path.join(out, `${profile}-${tier}.png`);
-  if (platform === 'android') fs.writeFileSync(shot, execFileSync('adb', ['exec-out', 'screencap', '-p']));
-  else sh(`xcrun simctl io booted screenshot "${shot}"`);
+  if (r.timeout) { console.error(`${profile}/${tier}: ${r.error}`); failed = true; shoot(path.join(out, `${profile}-${tier}-timeout.png`)); continue; }
+  shoot(path.join(out, `${profile}-${tier}.png`));
   if (r.error && /webgl2 unavailable/.test(r.error)) { console.warn(`${profile}/${tier}: skipped, this browser/GPU has no WebGL2 (emulator software GPU blocklisted)`); continue; }
-  if (r.error) { console.error(`${profile}/${tier}: ${r.error}`); failed = true; continue; }
-  r.profile = profile; r.runner = platform === 'android' ? (hasChrome ? 'android-chrome' : 'android-browser') : 'ios-safari'; r.timingGated = gateTiming;
+  if (r.error) { console.error(`${profile}/${tier}: ${r.error} (after ${attempt} attempt(s))`); failed = true; continue; }
+  r.profile = profile; r.runner = platform === 'android' ? (hasChrome ? 'android-chrome' : 'android-browser') : 'ios-safari'; r.timingGated = gateTiming; r.attempts = attempt;
   fs.writeFileSync(path.join(out, `${profile}-${tier}.json`), JSON.stringify(r, null, 2));
   const m = r.metrics, bad = r.checks.filter((c) => c.status === 'fail').map((c) => c.key);
-  console.log(`${profile}-${tier} tier=${r.tierFinal} fps=${m.fps} p95=${m.frameMsP95}ms cpu95=${m.cpuMsP95}ms draws=${m.drawCalls} gpu=${m.gpuMB}MB load=${m.firstLoadMB}MB ${bad.length ? 'FAIL ' + bad.join(',') : 'ok'} [${r.gpu}]`);
+  console.log(`${profile}-${tier} tier=${r.tierFinal} fps=${m.fps} p95=${m.frameMsP95}ms cpu95=${m.cpuMsP95}ms draws=${m.drawCalls} gpu=${m.gpuMB}MB load=${m.firstLoadMB}MB ${bad.length ? 'FAIL ' + bad.join(',') : 'ok'}${attempt > 1 ? ` (attempt ${attempt})` : ''} [${r.gpu}]`);
   await sleep(1500);
 }
 srv.close();

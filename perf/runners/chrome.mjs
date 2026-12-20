@@ -1,5 +1,5 @@
 // Headless Chrome runs: each profile x tier in a fresh context (cold cache, so first load is real).
-// node runners/chrome.mjs [--profiles desktop,phone] [--tiers low,mid,high,auto] [--secs 10] [--gpu] [--scene neon-block] [--out results/chrome]
+// node runners/chrome.mjs [--profiles desktop,phone] [--tiers low,mid,high,auto] [--secs 10] [--gpu] [--scene neon-render] [--out results/chrome]
 // Without --gpu, Chrome renders with SwiftShader (CPU): draw calls, memory and load are exact; fps is reported, not gated.
 import { chromium } from 'playwright';
 import fs from 'node:fs';
@@ -17,7 +17,7 @@ const PROFILES = {
 const profiles = String(arg('profiles', 'desktop,phone')).split(',');
 const tiers = String(arg('tiers', 'low,mid,high,auto')).split(',');
 const secs = +arg('secs', 10);
-const scene = arg('scene', 'neon-block');
+const scene = arg('scene', 'neon-render');
 const out = path.resolve(root, arg('out', 'results/chrome'));
 const gpu = !!arg('gpu', false);
 fs.mkdirSync(out, { recursive: true });

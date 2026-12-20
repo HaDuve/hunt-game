@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Neon noir engine PoC report</title>
+<meta name="claude:search" content="Proof of concept report for rewriting the city survival game Survive the City on Three.js with a rainy neon noir look. It gives a conditional go recommendation, budget pass and fail tables, frame rate tables per test device, screenshots of the vertical slice, risks and the effort to port the whole game.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1216);--ink:light-dark(#15181d,#e9ecf0);--mute:light-dark(#5a6270,#9aa3b0);--line:light-dark(#dde1e6,#2a3038);--band:#123c46;--bandink:#eef6f7;--acc:#c8127a;--ok:light-dark(#0b7a3e,#4fd08a);--bad:light-dark(#b3261e,#ff7a70);--warn:light-dark(#8a5a00,#f2b84b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Chakra Petch",system-ui,sans-serif;line-height:1.05;margin:0 0 .5em}
+h1{font-size:clamp(32px,5vw,52px)}h2{font-size:clamp(24px,3vw,32px);margin-top:1.6em}h3{font-size:19px;margin-top:1.4em}
+a{color:var(--acc)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}html{scroll-padding-top:72px}
+header{background:var(--band);color:var(--bandink)}
+.hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;align-items:center;padding:36px 0}
+.hero img{width:100%;border-radius:6px;display:block}
+.hero p{max-width:60ch}
+.verdict{display:inline-block;background:var(--acc);color:#fff;font:700 15px "Chakra Petch",sans-serif;padding:6px 12px;border-radius:4px;margin-bottom:14px}
+header a{color:#ff8fd0}
+nav{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);z-index:2}
+nav .scroll{display:flex;gap:18px;padding:12px 0;white-space:nowrap}
+nav a{color:var(--ink);text-decoration:none;font-weight:600;font-size:15px}
+nav a:hover{color:var(--acc)}
+@media(max-width:900px){nav{position:static}.hero{grid-template-columns:minmax(0,1fr)}}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);margin:24px 0}
+.kpis div{background:var(--bg);padding:16px}
+.kpis b{display:block;font:700 30px "Chakra Petch",sans-serif}
+.kpis span{color:var(--mute);font-size:14px}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:10px 0 6px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--mute);font-size:14px}
+td.n{font-variant-numeric:tabular-nums}
+.ok{color:var(--ok);font-weight:600}.bad{color:var(--bad);font-weight:600}.warn{color:var(--warn);font-weight:600}
+.note{color:var(--mute);font-size:14px}
+.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;margin-top:12px}
+.gal figure{margin:0}.gal img{width:100%;border-radius:4px;display:block;aspect-ratio:16/9;object-fit:cover;background:#000}
+.gal figure.tall img{aspect-ratio:9/16;object-fit:cover}
+figcaption{font-size:14px;color:var(--mute);margin-top:4px}
+.bars div{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) 5em;gap:10px;align-items:center;margin:6px 0;font-size:15px}
+.bars i{display:block;height:14px;background:var(--acc);border-radius:2px}
+.bars em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums}
+footer{background:var(--band);color:var(--bandink);margin-top:48px;padding:28px 0}
+footer a{color:#ff8fd0}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}.bars div{grid-template-columns:minmax(0,9em) minmax(0,1fr) 4em}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header><div class="wrap hero">
+<div>
+<span class="verdict">Conditional GO</span>
+<h1>Three.js can carry the neon noir rewrite. Real-phone 60 fps is still unproven.</h1>
+<p>Every hard budget we can measure exactly passes on the merged slice: at most 26 draw calls, 29.1 MB GPU memory and a 0.98 MB first load. The renderer now holds 59.3 fps at mid on the iPhone 16 simulator. No physical phone has been measured yet, so the go is conditional on one run on a mid-range Android phone.</p>
+<p>Next step: run <code>perf/runners/serve.mjs</code> on a 3-year-old mid-range Android phone (or a device farm) with the slice at mid. If p95 frame time is 16.7 ms or less, port the game. If not, open gate G2 (native WebGPU) before any engine switch.</p>
+<p class="note" style="color:#b9d3d8">Report of 20 Dec 2026, updated after PRs 70 to 76 merged into poc/neon-noir. Merged PRs <a href="https://github.com/HaDuve/hunt-game/pull/65">#65</a>, <a href="https://github.com/HaDuve/hunt-game/pull/70">#70</a>, <a href="https://github.com/HaDuve/hunt-game/pull/72">#72</a>, <a href="https://github.com/HaDuve/hunt-game/pull/73">#73</a>, <a href="https://github.com/HaDuve/hunt-game/pull/74">#74</a>, <a href="https://github.com/HaDuve/hunt-game/pull/76">#76</a>. Still open: <a href="https://github.com/HaDuve/hunt-game/pull/81">#81</a> (CC0 scans), <a href="https://github.com/HaDuve/hunt-game/pull/83">#83</a> (3D cast).</p>
+</div>
+<figure style="margin:0"><img src="img/street-high.jpg" alt="Rainy night street with neon signs reflected in wet asphalt, high tier"><figcaption style="color:#b9d3d8">Rendering module, high tier: bloom, rain, SSR on wet asphalt, height fog, light cones (<a href="https://github.com/HaDuve/hunt-game/pull/73">#73</a>)</figcaption></figure>
+</div></header>
+
+<nav><div class="wrap scroll">
+<a href="#budgets">Budgets</a><a href="#fps">FPS per device</a><a href="#shots">Screenshots</a><a href="#threads">Threads</a><a href="#risks">Risks</a><a href="#effort">Effort</a><a href="#recommendation">Recommendation</a>
+</div></nav>
+
+<main class="wrap">
+<div class="kpis">
+<div><b>26</b><span>max draw calls in the slice (budget 150)</span></div>
+<div><b>29.1 MB</b><span>max GPU memory in the slice, desktop high (budget 50)</span></div>
+<div><b>0.98 MB</b><span>slice first load (budget 10)</span></div>
+<div><b>59.3 fps</b><span>renderer at mid, iPhone 16 simulator (virtual GPU)</span></div>
+<div><b>not measured</b><span>fps on a real mid-range phone</span></div>
+</div>
+
+<h2 id="budgets">Budget pass and fail</h2>
+<p>Worst result across all measured profiles. Draw calls, GPU memory and first load are counted exactly by the WebGL2 tracker in <code>perf/src/gltrack.ts</code>. Frame timing on CI comes from SwiftShader or a virtual GPU and is not a device number.</p>
+<table class="stack">
+<thead><tr><th>Budget</th><th>Limit</th><th>Slice, desktop</th><th>Slice, phone</th><th>Harness worst</th><th>Verdict</th></tr></thead>
+<tbody>
+<tr><td>Frame rate</td><td>60 fps (≥ 58 measured)</td><td>n/a (software GPU)</td><td>n/a (software GPU)</td><td>59.3 fps mid, 54 fps auto, iOS simulator</td><td class="warn">Unproven on a real phone</td></tr>
+<tr><td>CPU cost per frame</td><td>&lt; 16 ms p95</td><td>4.7 ms high</td><td>12.5 ms mid; 17.6 ms high, 4× CPU throttle</td><td>1 ms, iOS simulator mid</td><td class="ok">Pass at mid</td></tr>
+<tr><td>Draw calls</td><td>&lt; 150</td><td>26</td><td>25</td><td>77 on the one frame that switches tier; 88 with the 3D cast (#83, open)</td><td class="ok">Pass</td></tr>
+<tr><td>GPU memory</td><td>&lt; 50 MB</td><td>29.1 MB high</td><td>25.4 MB mid</td><td>23.0 MB renderer phone high; 27.5 MB with cast (#83); 48.7 MB scan block in the old asset viewer (#81)</td><td class="ok">Pass</td></tr>
+<tr><td>First load</td><td>&lt; 10 MB</td><td>0.98 MB</td><td>0.98 MB</td><td>4.17 MB scan street block (#81); 3.03 MB cast (#83)</td><td class="ok">Pass</td></tr>
+</tbody></table>
+<p class="note">The 66.9 MB phone high failure from the first harness run is fixed: <a href="https://github.com/HaDuve/hunt-game/pull/73">#73</a> moved scene and bloom targets to R11G11B10F, kept only the prefiltered probe and reserves 25 MB for assets, so the renderer's phone high now needs 23.0 MB. The slice still caps phones at mid because phone high costs 17.6 ms CPU per frame under the 4× throttle. Numbers for <a href="https://github.com/HaDuve/hunt-game/pull/81">#81</a> and <a href="https://github.com/HaDuve/hunt-game/pull/83">#83</a> come from those open PRs.</p>
+
+<h3>GPU memory by profile</h3>
+<div class="bars" id="mem"></div>
+
+<h2 id="fps">FPS and frame time per device</h2>
+<h3>Perf harness on the merged renderer, CI run <a href="https://github.com/HaDuve/hunt-game/actions/runs/50628892830">50628892830</a> (<a href="https://github.com/HaDuve/hunt-game/pull/72">#72</a> + <a href="https://github.com/HaDuve/hunt-game/pull/73">#73</a>)</h3>
+<div class="scroll"><table>
+<thead><tr><th>Device</th><th>Tier</th><th>GPU</th><th>fps</th><th>p95 frame ms</th><th>Draws</th><th>GPU MB</th><th>Result</th></tr></thead>
+<tbody id="harness"></tbody></table></div>
+<p class="note">CI has no real GPU. SwiftShader rasterises on 2 CPU cores, so its fps is noise. The iOS simulator uses a virtualised Apple GPU: mid now holds 59.3 fps (p95 21 ms), up from 44 fps on the first stand-in scene, and auto settles on mid at 54 fps instead of falling to low at 11.8 fps. The 77 draws on desktop auto are the single frame where a tier switch rebuilds the reflection probe.</p>
+
+<h3>Vertical slice bench as merged, real run at night with about 40 people (<a href="https://github.com/HaDuve/hunt-game/pull/76">#76</a>, <a href="https://github.com/HaDuve/hunt-game/blob/poc/neon-noir/docs/poc/slice/RESULTS.md">RESULTS.md</a>)</h3>
+<div class="scroll"><table>
+<thead><tr><th>Profile</th><th>Tier (final)</th><th>p95 cost ms</th><th>Draws</th><th>GPU MB</th><th>First load MB</th><th>Result</th></tr></thead>
+<tbody id="slice"></tbody></table></div>
+
+<h3>Not yet measured</h3>
+<table class="stack"><thead><tr><th>Device</th><th>Why it matters</th><th>How</th></tr></thead><tbody>
+<tr><td>3-year-old mid-range Android phone, real GPU</td><td>The one budget that decides go or no-go</td><td><code>node perf/runners/serve.mjs 4173</code> and open on the phone, or a device farm</td></tr>
+<tr><td>Physical iPhone</td><td>Simulator GPU is virtual; the shipped app already measured 1.5 ms JS per frame on iPhone 16e</td><td>Same runner over Wi-Fi, or <code>device.mjs --gate-timing</code> over USB</td></tr>
+<tr><td>Desktop Chrome with a real GPU</td><td>Confirms high tier at 60 fps</td><td><code>chrome.mjs --gpu</code></td></tr>
+<tr><td>WebGPU renderer</td><td>Gate G1 in the engine pick</td><td>Not built; follow-up</td></tr>
+</tbody></table>
+
+<h2 id="shots">Screenshots</h2>
+<div class="gal">
+<figure><img src="img/run-night.jpg" alt="Isometric night run with HUD, player ring, neon signs"><figcaption>Slice run, night, desktop high</figcaption></figure>
+<figure><img src="img/title.jpg" alt="Title screen"><figcaption>Slice title screen</figcaption></figure>
+<figure><img src="img/loadout.jpg" alt="Loadout screen"><figcaption>Slice loadout</figcaption></figure>
+<figure><img src="img/caught.jpg" alt="Caught screen"><figcaption>Caught ending</figcaption></figure>
+<figure><img src="img/escaped.jpg" alt="Escaped screen"><figcaption>Escaped after a full 4-day bot run on the real rules</figcaption></figure>
+<figure><img src="img/hero.jpg" alt="Baked street block with procedural textures"><figcaption>Baked street block, procedural textures (<a href="https://github.com/HaDuve/hunt-game/pull/74">#74</a>, merged)</figcaption></figure>
+<figure><img src="img/scan-hero.jpg" alt="Same block with CC0 photo scan textures"><figcaption>Same block with CC0 photo scans (<a href="https://github.com/HaDuve/hunt-game/pull/81">#81</a>, open)</figcaption></figure>
+<figure><img src="img/cast-hackers.jpg" alt="Four 3D hacker characters on a wet street"><figcaption>Hacker crew from the 3D cast (<a href="https://github.com/HaDuve/hunt-game/pull/83">#83</a>, open)</figcaption></figure>
+<figure><img src="img/cycles.jpg" alt="Blender Cycles reference render"><figcaption>Cycles reference, the look target</figcaption></figure>
+<figure class="tall"><img src="img/run-phone.jpg" alt="Phone portrait run, mid tier"><figcaption>Slice on phone, mid tier</figcaption></figure>
+<figure class="tall"><img src="img/phone-high.jpg" alt="Rendering module on phone, high tier"><figcaption>Rendering module, phone high</figcaption></figure>
+<figure class="tall"><img src="img/cast-phone-high.jpg" alt="Harness scene with the 3D cast on phone, high"><figcaption>Harness with the cast, phone high, 27.5 MB (<a href="https://github.com/HaDuve/hunt-game/pull/83">#83</a>)</figcaption></figure>
+</div>
+
+<h2 id="threads">Threads and results</h2>
+<table class="stack">
+<thead><tr><th>Thread</th><th>Issue</th><th>PR</th><th>Status</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td>1 Engine pick</td><td><a href="https://github.com/HaDuve/hunt-game/issues/64">#64</a></td><td><a href="https://github.com/HaDuve/hunt-game/pull/65">#65</a></td><td>Merged</td><td>Three.js 4.10, Babylon 3.45, Unity 3.40, PlayCanvas 3.10, Godot 2.50. HedgehogWSI confirmed not an engine (macOS-only Metal frame pacing layer); not a dependency</td></tr>
+<tr><td>2 Architecture</td><td><a href="https://github.com/HaDuve/hunt-game/issues/69">#69</a></td><td><a href="https://github.com/HaDuve/hunt-game/pull/70">#70</a></td><td>Merged</td><td>Rules in <code>core/</code> with a <code>Renderer</code> interface; 138/138 tests, 12 bot runs byte-identical to the shipped sim</td></tr>
+<tr><td>3 Assets</td><td><a href="https://github.com/HaDuve/hunt-game/issues/67">#67</a></td><td><a href="https://github.com/HaDuve/hunt-game/pull/74">#74</a></td><td>Merged</td><td>Blender to GLB pipeline with meshopt, KTX2, LODs, Cycles lightmap; block 22.1 MB to 3.0 MB. Textures procedural (Poly Haven and ambientCG network-blocked); licence log is all CC0 and OFL</td></tr>
+<tr><td>4 Rendering</td><td><a href="https://github.com/HaDuve/hunt-game/issues/66">#66</a></td><td><a href="https://github.com/HaDuve/hunt-game/pull/73">#73</a></td><td>Merged</td><td>Bloom, rain, SSR plus cube probe fallback, fog, light cones, low/mid/high and auto scaler; phone high cut from 40.3 to 23.0 MB measured; max 18 draws</td></tr>
+<tr><td>5 Perf harness</td><td><a href="https://github.com/HaDuve/hunt-game/issues/71">#71</a></td><td><a href="https://github.com/HaDuve/hunt-game/pull/72">#72</a></td><td>Merged</td><td>Headless Chrome, Android emulator, iOS simulator; CI fails on a gated breach. Found phone high at 66.9 MB, since fixed by #73</td></tr>
+<tr><td>6 Vertical slice</td><td><a href="https://github.com/HaDuve/hunt-game/issues/75">#75</a></td><td><a href="https://github.com/HaDuve/hunt-game/pull/76">#76</a></td><td>Merged</td><td>Title, loadout, run, caught or escaped on the real rules; keyboard, touch, gamepad. All gated budgets pass: max 26 draws, 29.1 MB</td></tr>
+<tr><td>3 Assets, follow-up</td><td><a href="https://github.com/HaDuve/hunt-game/issues/79">#79</a></td><td><a href="https://github.com/HaDuve/hunt-game/pull/81">#81</a></td><td>Open</td><td>CC0 Poly Haven and ambientCG scans replace procedural textures; 32 draws, 48.7 MB worst case in the asset viewer, 4.17 MB load</td></tr>
+<tr><td>Cast</td><td></td><td><a href="https://github.com/HaDuve/hunt-game/pull/83">#83</a></td><td>Open</td><td>24 rigged characters: 4 hackers, 8 hunters, 12 citizens; max 88 draws, 27.5 MB phone high, 3.03 MB load</td></tr>
+<tr><td>7 Report</td><td>this page</td><td id="pr7"><a href="https://github.com/HaDuve/hunt-game/pull/78">#78</a></td><td>Ready for review</td><td>Conditional GO</td></tr>
+</tbody></table>
+
+<h2 id="risks">Risks</h2>
+<table class="stack">
+<thead><tr><th>Risk</th><th>Level</th><th>Evidence</th><th>Mitigation</th></tr></thead>
+<tbody>
+<tr><td>60 fps on a real mid-range phone is unproven</td><td class="bad">High</td><td>All fps came from SwiftShader or a virtual GPU; best is 59.3 fps on the iOS simulator at mid. The 3D cast (#83) has no fps number yet</td><td>Measure on a physical Android phone first. On a miss: drop to low, then gate G2 (react-native-webgpu), then G3 (re-score Babylon.js)</td></tr>
+<tr><td>Photoreal look is not reached in gameplay</td><td class="bad">High</td><td>The slice uses generated districts with flat materials; the baked GLB block's lightmap does not map onto generated layouts. Scans (#81) and the cast (#83) are built but not yet in the slice</td><td>Bake lightmaps per district kind (12) or switch to probe and AO lighting for generated layouts; wire scans and cast into the slice</td></tr>
+<tr><td>GPU memory once scans and cast join the slice</td><td>Low</td><td>Renderer phone high 23.0 MB, cast adds about 4.5 MB, scan block about 19.5 MB at phone size: about 47 MB together</td><td><code>plan()</code> reserves 25 MB for assets and drops shadow map, MSAA, then pixels; real devices use ASTC/ETC2, about a quarter of the RGBA8 texture memory measured on CI</td></tr>
+<tr><td>Auto quality and crowd size on devices</td><td class="warn">Medium</td><td>iOS simulator auto now settles on mid at 54 fps. Skinned characters are not instanced, so past about 60 citizens on screen draws climb</td><td>4 s grace after loads (done); baked vertex-animation crowd if needed; verify on devices</td></tr>
+<tr><td>Splitting <code>game.ts</code> (1,741 lines)</td><td class="warn">Medium</td><td>Menu code is tangled with screen coordinates</td><td>Migration step 4, after open <code>sim.ts</code> PRs land</td></tr>
+<tr><td>WebGPU path untested</td><td>Low</td><td><code>WebGPURenderer</code> reported about 2× CPU per frame vs WebGL2 on many-mesh scenes</td><td>Stay on WebGL2; WebGPU only as a gated desktop tier (G1)</td></tr>
+<tr><td>Open PRs and slow tests</td><td>Low</td><td>#81 and #83 are open; 4 sim tests in the root suite exceed vitest's 5 s timeout on poc/neon-noir</td><td>Merge #81 and #83; raise that timeout</td></tr>
+</tbody></table>
+
+<h2 id="effort">Effort to port everything</h2>
+<p>Days are developer days. Rows marked "doc" come from the migration plan in <a href="https://github.com/HaDuve/hunt-game/blob/poc/neon-noir/docs/architecture.md">docs/architecture.md</a>; the rest are this report's estimates from what the slice lacks.</p>
+<div class="bars" id="effort-bars"></div>
+<table class="stack">
+<thead><tr><th>Work</th><th>Days</th><th>Source</th></tr></thead>
+<tbody id="effort-t"></tbody></table>
+<p class="note">Total 26 to 35 developer days, or 28 to 38 with the optional WebGPU tier, plus device time. Gameplay rules are untouched throughout.</p>
+
+<h2 id="recommendation">Recommendation</h2>
+<p><b>Conditional GO on Three.js with WebGL2.</b> Keep the TypeScript rules core, the Expo OTA release and a single renderer for web and native. The architecture split is proven exact, the rendering stack fits every measurable budget, and the slice plays the full loop on the real rules.</p>
+<table class="stack">
+<thead><tr><th>Condition</th><th>Pass means</th><th>Fail means</th></tr></thead>
+<tbody>
+<tr><td>Slice at mid on a 3-year-old mid-range Android phone</td><td>p95 frame time ≤ 16.7 ms: start the port with migration step 2</td><td>Try low tier; if still over, open gate G2 before considering an engine switch</td></tr>
+<tr><td>Look review of a lit district with scans and cast against the Cycles reference</td><td>Owner accepts the look: proceed with per-district bakes</td><td>Spend 1 week on lighting for generated layouts before porting screens</td></tr>
+</tbody></table>
+<p>HedgehogWSI stays out of scope. It may be revisited only for an optional native macOS desktop build.</p>
+</main>
+
+<footer><div class="wrap">
+<p>Survive the City, neon noir engine proof of concept. Branch <code>poc/neon-noir</code> in <a href="https://github.com/HaDuve/hunt-game">HaDuve/hunt-game</a>. Main was not touched.</p>
+</div></footer>
+
+<script>
+{
+const H=[
+["desktop Chrome 1280×720","low","software","6.3","283.3",15,13.2,"pass"],
+["desktop Chrome 1280×720","mid","software","3.9","500",17,17.9,"pass"],
+["desktop Chrome 1280×720","high","software","2.8","700",18,21.7,"pass"],
+["desktop Chrome 1280×720","auto → low","software","4.2","683.2",77,17.9,"pass"],
+["phone Chrome 412×915 @2.6, CPU ×4","low","software","6.8","283.3",15,11.2,"pass"],
+["phone Chrome 412×915 @2.6, CPU ×4","mid","software","3.4","500",17,17.9,"pass"],
+["phone Chrome 412×915 @2.6, CPU ×4","high","software","0.1","12432.8",18,23,"pass"],
+["phone Chrome 412×915 @2.6, CPU ×4","auto → mid","software","3.1","550",17,17.9,"pass"],
+["Android 14 emulator","mid","software","1.8","1133.3",17,16.8,"pass"],
+["Android 14 emulator","auto → mid","software","2.3","1066.7",17,16.8,"pass"],
+["iPhone 16 simulator","mid","Apple GPU (virtual)","59.3","21",17,14.5,"pass"],
+["iPhone 16 simulator","auto → mid","Apple GPU (virtual)","54","30",17,14.5,"pass"]];
+const S=[
+["desktop 1280×720","low",3.8,23,20.6],["desktop 1280×720","mid",3.1,25,25.4],["desktop 1280×720","high",4.7,26,29.1],["desktop 1280×720","auto → mid",3.2,25,25.4],
+["phone 412×915 @2.6, CPU ×4","low",12.3,23,18.7],["phone 412×915 @2.6, CPU ×4","mid",12.5,25,25.4],["phone 412×915 @2.6, CPU ×4","high (capped → mid)",17.6,25,25.4],["phone 412×915 @2.6, CPU ×4","auto → low",14.2,23,18.7]];
+const r=v=>v==="pass"?'<td class="ok">Pass</td>':'<td class="bad">Over (not gated)</td>';
+document.getElementById('harness').innerHTML=H.map(h=>`<tr><td>${h[0]}</td><td>${h[1]}</td><td>${h[2]}</td><td class="n">${h[3]}</td><td class="n">${h[4]}</td><td class="n">${h[5]}</td><td class="n ${h[6]>=50?'bad':''}">${h[6]}</td>${r(h[7])}</tr>`).join('');
+document.getElementById('slice').innerHTML=S.map(s=>`<tr><td>${s[0]}</td><td>${s[1]}</td><td class="n ${s[2]>=16?'warn':''}">${s[2]}</td><td class="n">${s[3]}</td><td class="n">${s[4]}</td><td class="n">0.98</td><td class="ok">Pass</td></tr>`).join('');
+const M=[["first harness run, phone high",66.9],["#81 scan block, old viewer",48.7],["slice desktop high",29.1],["#83 cast, phone high",27.5],["slice phone mid",25.4],["renderer phone high",23.0],["slice phone low",18.7]];
+document.getElementById('mem').innerHTML=M.map(m=>`<div><span>${m[0]}</span><span><i style="width:${m[1]/70*100}%;${m[1]>=50?'background:var(--bad)':''}"></i></span><em>${m[1]} MB</em></div>`).join('')+'<p class="note">Bars scale to 70 MB; the budget is 50 MB. The red bar is the first harness run, before #73.</p>';
+const E=[
+["Step 2: point the app at core/ for rules",1,1,"doc"],
+["Step 3: audio and UI beats via CoreEvent and AudioSink",1,1,"doc"],
+["Step 4: split game.ts into session and camera director",3,3,"doc"],
+["Step 6: harness reads Renderer.stats(); remove canvas renderer",1,1,"doc"],
+["Remaining screens: spoils, tips, map, case log, story",5,7,"estimate"],
+["Lighting for all 12 district kinds (bakes or probes)",8,10,"estimate"],
+["Detailed head (#53) and crowd animation past 60 people",2,3,"estimate; scans and cast built in #81, #83"],
+["New renderer inside expo-gl for iOS and Android, OTA release",2,4,"estimate"],
+["Real-device perf passes and tuning",3,5,"estimate"],
+["WebGPU desktop tier (only if gate G1 opens)",2,3,"estimate, optional"]];
+document.getElementById('effort-t').innerHTML=E.map(e=>`<tr><td>${e[0]}</td><td class="n">${e[1]===e[2]?e[1]:e[1]+'–'+e[2]}</td><td>${e[3]}</td></tr>`).join('');
+document.getElementById('effort-bars').innerHTML=E.map(e=>`<div><span>${e[0].split(':')[0]}</span><span><i style="width:${e[2]/10*100}%"></i></span><em>${e[1]===e[2]?e[1]:e[1]+'–'+e[2]} d</em></div>`).join('');
+}
+</script>
+</body>
+</html>
