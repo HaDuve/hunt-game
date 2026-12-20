@@ -23,6 +23,22 @@ import { pingRing } from './catch';
 import type { TitleScene } from './titleScene';
 import { BODY, CLUES, DURATION, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, npcInBed, runnerHidden, CALL, nightK as nightOf, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH } from './sim';
 
+/** The 2D fallback's rain (the 3D renderer has its own particles): slanted streaks that scroll with the clock, `rain` 0..1 sets how many. */
+export const RAIN2D = { streaks: 90, len: 16, slant: 0.28, speed: 0.9, alpha: 0.35, color: NEON.cyan };
+export function rain2D(ctx: CanvasRenderingContext2D, v: View, rain: number, now: number) {
+  if (rain <= 0.02) return;
+  const n = Math.round(RAIN2D.streaks * rain);
+  ctx.save();
+  ctx.globalAlpha = RAIN2D.alpha * Math.min(1, rain + 0.2); ctx.strokeStyle = RAIN2D.color; ctx.lineWidth = 1; ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (let i = 0; i < n; i++) {
+    const x0 = hash(i, 3, 91) * (v.w + 60), t = hash(i, 5, 92) + now * RAIN2D.speed / 1000, y = ((t % 1) + 1) % 1 * (v.h + RAIN2D.len) - RAIN2D.len;
+    ctx.moveTo(x0 - y * RAIN2D.slant, y); ctx.lineTo(x0 - (y + RAIN2D.len) * RAIN2D.slant, y + RAIN2D.len);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
 /** Camera: `cam` (cell units) is drawn at screen (w/2, cy). `top`/`bottom` are the HUD-free band of the screen. */
 export type View = { /** The title's rainy night street (#62, titleScene.ts): rain, night and hour are forced, the sim clock is not. */ scene?: TitleScene; /** 0..1: the catch's cold grey grade (decision 163). */ caught?: number; w: number; h: number; tw: number; cam: Pos; cy: number; top: number; bottom: number; /** false: no off-screen edge arrows (cover screens). */ marks?: boolean;
   /** The crew's hideout (decision 159): the world renders the server room set instead of the district. Cells, origin at the spot inside the door. */
@@ -1703,6 +1719,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     const a = animate('runner', r.pos, dtMs, inChase(s));
     const rp = runnerPose(s, a, now);
     const clip = playing(RPS);
+    // The title shows you in your hood whatever you wore last (titleScene.figure): the hooded hacker look, only while the scene is up.
+    const rlook: Look = v.scene?.figure === 'you-hooded' ? 'hacker' : r.look;
     const cc = tileToCell(a);
     // Climbing into a bin you're already hidden, but we still see you sink in; popping out fades you back in.
     const hidden = runnerHidden(s) && clip !== 'hideIn';
@@ -1718,13 +1736,13 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
           const pulse = 1 + Math.sin(now / 350) * 0.06;
           ctx.fillStyle = `rgba(${col},0.22)`; ctx.strokeStyle = `rgba(${col},0.95)`; ctx.lineWidth = 2;
           ctx.beginPath(); ctx.ellipse(p.x, p.y, 11 * scale * pulse, 5.5 * scale * pulse, 0, 0, 7); ctx.fill(); ctx.stroke();
-          if (use3 && !s.stay) people.push({ x: cc.x, y: cc.y, look: r.look, a, seed: 0.31, o: { lying: !!r.sleep, big: true, hood: runnerHood, pose: rp, alpha: ra } });
-          else if (!use3) figure(ctx, v, p, r.look, a, 0.31, { lying: !!r.sleep, big: true, hood: runnerHood, pose: rp, alpha: ra });
+          if (use3 && !s.stay) people.push({ x: cc.x, y: cc.y, look: rlook, a, seed: 0.31, o: { lying: !!r.sleep, big: true, hood: runnerHood, pose: rp, alpha: ra } });
+          else if (!use3) figure(ctx, v, p, rlook, a, 0.31, { lying: !!r.sleep, big: true, hood: runnerHood, pose: rp, alpha: ra });
         }
         const susp = Math.max(0, ...huntersHere(s).map((h) => h.suspicion));
         overlays.push(() => {
           // X-ray outline so you never lose yourself behind buildings.
-          if (!hidden && !use3) figure(ctx, v, p, r.look, a, 0.31, { lying: !!r.sleep, alpha: 0.45 * ra, big: true, hood: runnerHood, pose: rp });
+          if (!hidden && !use3) figure(ctx, v, p, rlook, a, 0.31, { lying: !!r.sleep, alpha: 0.45 * ra, big: true, hood: runnerHood, pose: rp });
           if (!s.stay) plumbob(ctx, p.x, p.y - (r.sleep ? 20 : 33) * scale, 7 * scale, susp >= 100 ? NEON.danger : susp >= 50 ? '#ffb02e' : '#3ddc84', now);
           if (r.sleep && !s.stay) {
             ctx.font = `700 ${Math.round(11 * scale)}px system-ui`; ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
@@ -1754,6 +1772,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   // 3D lights the night itself; a lighter veil of the same darkness keeps the rules' light and shadow readable (decision 99).
   if (nightK > 0) nightShade(ctx, v, s, use3 ? nightK * NIGHT3D : nightK, lights, [...beams.map((b) => fanToScreen(v, b.fan)), ...(lid ? [lid.fan(v)] : [])]);
   else if (blackoutNow && !use3) { ctx.fillStyle = 'rgba(4,6,18,0.45)'; ctx.fillRect(0, 0, v.w, v.h); }
+  if (!use3) rain2D(ctx, v, v.scene ? v.scene.rain : weatherAt(s.t).rain, now);
   for (const b of beams) drawBeam(ctx, v, s, b.h, b.fan, inBeam(s, b.h, r.pos) && !runnerHidden(s), now);
   if (lid) lid.draw(ctx, v);
   // Vision: the world beyond what you can see fades into dusk.

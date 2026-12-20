@@ -6,7 +6,7 @@ import { NEON } from '../../../src/survival/neon';
 import { CATCH, CatchPhase, catchGrade, catchPhase, lockBox } from '../../../src/survival/catch';
 import { beatMeaning, type Meaning } from '../ui/slam';
 import { RADIO_MS, isRadio, type RadioFlash } from '../ui/debrief';
-import { sayParts } from '../../../src/survival/icons';
+import { drawGlyph, sayParts } from '../../../src/survival/icons';
 import { CITY, KINDS } from '../../../src/survival/city';
 import { Appearance, Escapee, HOODS, Meta, NemesisRec, Reward, RunSetup, Settled, claim, finalePending, newAlias, newGamePlus, newMeta, parseMeta, planRun, rivalCrew, settle } from '../../../src/survival/meta';
 import { Cell, INDOOR, Pos, SCALE, cellOf, dist } from '../../../src/survival/world';
@@ -1728,8 +1728,11 @@ export class Game {
       ctx.globalAlpha = a; ctx.lineWidth = 2.5; ctx.strokeStyle = '#2ee6ff';
       ctx.beginPath(); ctx.ellipse(p.x, p.y, Math.max(rx, 14), Math.max(ry, 7), 0, 0, Math.PI * 2); ctx.stroke();
       ctx.font = '800 11px system-ui, -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(8,10,18,0.85)'; ctx.strokeText('📶 SHARD SIGNAL', p.x, p.y - Math.max(ry, 7) - 6);
-      ctx.fillStyle = '#2ee6ff'; ctx.fillText('📶 SHARD SIGNAL', p.x, p.y - Math.max(ry, 7) - 6);
+      const label = 'SHARD SIGNAL', ly = p.y - Math.max(ry, 7) - 6, tw = ctx.measureText(label).width, gs = 13;
+      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(8,10,18,0.85)'; ctx.strokeText(label, p.x + (gs + 3) / 2, ly);
+      ctx.fillStyle = NEON.cyan; ctx.fillText(label, p.x + (gs + 3) / 2, ly);
+      // The signal glyph is the game's own sprite, never the 📶 emoji (#63).
+      drawGlyph(ctx, 'signal', p.x - tw / 2 - 1 - 1, ly - 4, gs, NEON.cyan, 1.8);
     }
   }
   /** Draws the world plus the spotlight and target lock, onto any 2D context. */

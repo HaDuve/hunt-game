@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { CROWD, MOOD_ICON, crowdCover, crowdLocals, crowdOutlined, goalIcon, grid, newSim, noticeRange, START } from './sim';
 import { ACTION_ICON, CROWD_OUTLINE, WORLD_SIGN } from './render';
@@ -61,5 +62,23 @@ describe('crowd cover outline (#63)', () => {
   it('sim behaviour is unchanged: the range tracks the cover tiers', () => {
     const s = setup(0), base = noticeRange(s);
     const s2 = setup(2); expect(noticeRange(s2)).toBeCloseTo(base * 0.75);
+  });
+});
+
+describe('no emoji is drawn as text on the world canvas (#63)', () => {
+  const files = ['../../mobile/src/game/game.ts', './render.ts', './render3d.ts'];
+  /** The string literals handed to fillText / strokeText: quoted, template, or a constant's initialiser named in the call. */
+  const drawn = (src: string): string[] => [...src.matchAll(/\b(?:fillText|strokeText)\(\s*(['"`])((?:\\.|(?!\1).)*)\1/g)].map((m) => m[2]);
+  it('the fillText and strokeText string literals of game.ts, render.ts and render3d.ts hold no emoji', () => {
+    let n = 0;
+    for (const f of files) {
+      const lits = drawn(readFileSync(new URL(f, import.meta.url), 'utf8'));
+      n += lits.length;
+      for (const l of lits) expect(EMOJI_RE.test(l), `${f}: ${l}`).toBe(false);
+    }
+    expect(n).toBeGreaterThan(0);
+  });
+  it('the extractor does catch an emoji literal', () => {
+    expect(drawn("ctx.fillText('📶 SHARD SIGNAL', 1, 2); ctx.strokeText(\"x\", 0, 0)").some((l) => EMOJI_RE.test(l))).toBe(true);
   });
 });

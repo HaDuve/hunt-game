@@ -73,6 +73,10 @@ export function LockBoxView({ b }: { b: LockBox }) {
   );
 }
 
+/** The arrival card: the district's neon is the crest, the rule, the clock and the glow; the name itself stays ink on a dark card (Harbor and
+ *  Campus colours are too light to read as text over a bright street). */
+export const LOC_CARD = { text: T.ink, bg: T.base, pad: 10, radius: 10 };
+
 export function Effects({ h }: { h: number }) {
   const e = useGame((g) => ({ ...g.flags, fx: g.fx, loc: g.loccard, beat: g.beat, alertbar: g.alertbar, flash: g.flash }));
   const bars = e.deploying ? 0.11 : e.endKind === 'caught' ? 0.09 : e.cinebars ? 0.08 : 0;
@@ -85,11 +89,11 @@ export function Effects({ h }: { h: number }) {
       <View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: h * bars, backgroundColor: RAW.black, transitionProperty: 'height', transitionDuration: e.deploying ? 250 : 600 } as never} />
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: h * bars, backgroundColor: RAW.black, transitionProperty: 'height', transitionDuration: e.deploying ? 250 : 600 } as never} />
       {e.loc ? (
-        <Animated.View key={e.loc.id} style={[{ position: 'absolute', left: 18, bottom: h * 0.11 + 16, gap: 2 }, loc]}>
+        <Animated.View key={e.loc.id} style={[{ position: 'absolute', left: 18, bottom: h * 0.11 + 16, gap: 2, padding: LOC_CARD.pad, borderRadius: LOC_CARD.radius, backgroundColor: LOC_CARD.bg }, loc]}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}><View style={{ width: 14, height: 2, backgroundColor: e.loc.color }} /><Text style={type.tele(11, e.loc.color)}>{e.loc.small}</Text></View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <Crest icon={e.loc.crest} color={e.loc.color} />
-            <Text style={font(30, '900', { letterSpacing: 0.6, color: e.loc.color, textShadowColor: e.loc.color, textShadowRadius: 14, textShadowOffset: { width: 0, height: 0 } })}>{e.loc.title}</Text>
+            <Text style={font(30, '900', { letterSpacing: 0.6, color: LOC_CARD.text, textShadowColor: e.loc.color, textShadowRadius: 14, textShadowOffset: { width: 0, height: 0 } })}>{e.loc.title}</Text>
           </View>
           <Text style={font(12, '600', { color: RAW.xc9d0ea, textShadowColor: RAW.black, textShadowRadius: 8, textShadowOffset: { width: 0, height: 2 } })}>{e.loc.sub}</Text>
         </Animated.View>

@@ -157,3 +157,81 @@ describe('the threat screen and the city map render (#54)', () => {
     expect(strokes.size).toBeGreaterThan(3);
   });
 });
+
+describe('the title, save slots and finale render in neon noir (#62)', () => {
+  const crew = (n: number) => Array.from({ length: n }, (_, i) => ({ alias: ['Wren', 'Moth', 'Vex'][i], hood: i + 1, run: i + 2 }));
+  it('the title renders the SURVIVE / THE CITY lockup, the leak pips and the play button', async () => {
+    const { Title } = await import('../src/ui/Covers');
+    g.meta.runs = 4; g.meta.wins = 2; g.meta.crew = crew(2);
+    const html = render(h(Title, { insets }));
+    expect(text(html)).toContain('SURVIVE');
+    expect(text(html)).toContain('THE CITY');
+    expect(html).toContain('2 of 3 copies out, 2 escaped');
+    expect(html).toContain('Start run 5');
+    expect(html).toContain(T.magenta); // THE CITY is the magenta half of the lockup
+  });
+  it('the finale after a won campaign: the broadcast, one city screen per crew member, the herald and the danger-red chyron', async () => {
+    const { Finale } = await import('../src/ui/Campaign');
+    g.meta.runs = 9; g.meta.wins = 3; g.meta.crew = crew(3);
+    expect(g.resultStep()).toBe('finale');
+    g.toFinale();
+    expect(g.screen).toBe('finale');
+    const html = render(h(Finale, { insets }));
+    const t = text(html);
+    expect(t).toContain('3 of 3 copies out');
+    expect(t).toContain('City Herald');
+    expect(t).toContain('THE STORY BREAKS');
+    for (const c of g.meta.crew) expect(t.toUpperCase()).toContain(c.alias.toUpperCase());
+    // One city screen per copy out: the strip's label names the count and holds one 54 px screen per crew member.
+    expect(html).toContain('3 city screens show the leak');
+    const strip = html.slice(html.indexOf('3 city screens show the leak'), html.indexOf('City Herald'));
+    expect(strip.match(/&quot;height&quot;:54/g)).toHaveLength(3);
+    // The chyron: a plate in the one danger red, over the "N of 3 copies out" line.
+    const chy = html.slice(html.indexOf('Breaking news: the evidence is out'));
+    expect(chy.slice(0, chy.indexOf('copies out'))).toContain(`&quot;backgroundColor&quot;:&quot;${T.danger}&quot;`);
+    expect(t).toContain('Breaking');
+  });
+  it('the finale with two copies out says so and draws two city screens', async () => {
+    const { Finale } = await import('../src/ui/Campaign');
+    g.meta.crew = crew(2);
+    g.toFinale();
+    const html = render(h(Finale, { insets }));
+    expect(text(html)).toContain('2 of 3 copies out');
+    expect(html).toContain('2 city screens show the leak');
+  });
+  it('the save slots show the leak pips with their label and the Classified stamp; a full leak says Leaked', async () => {
+    const { SlotPicker } = await import('../src/ui/Campaign');
+    g.meta.you = { alias: 'Moth', hood: 2 }; g.meta.runs = 5; g.meta.crew = crew(2);
+    g.openSlots();
+    expect(g.screen).toBe('slots');
+    let html = render(h(SlotPicker, { insets }));
+    expect(html).toContain('2 of 3 copies out');
+    expect(text(html)).toContain('Classified');
+    expect(text(html)).not.toContain('Leaked');
+    g.meta.crew = crew(3);
+    html = render(h(SlotPicker, { insets }));
+    expect(html).toContain('3 of 3 copies out');
+    expect(text(html)).toContain('Leaked');
+  });
+});
+
+describe('the arrival card keeps its name readable in every district colour (#63)', () => {
+  const rgb = (c: string): [number, number, number] => { const m = c.match(/rgba?\(([^)]+)\)/); if (m) return m[1].split(',').slice(0, 3).map(Number) as [number, number, number]; const x = c.replace('#', ''); return [0, 2, 4].map((i) => parseInt(x.slice(i, i + 2), 16)) as [number, number, number]; };
+  const lum = ([r, g2, b]: number[]) => { const f = (v: number) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g2) + 0.0722 * f(b); };
+  const contrast = (a: number[], b: number[]) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
+  /** The card's backing as it looks over the brightest possible street (white): the worst case for the text on it. */
+  const backing = (bg: string) => { const m = bg.match(/rgba\(([^)]+)\)/)!; const p = m[1].split(',').map(Number); const a = p[3]; return [0, 1, 2].map((i) => p[i] * a + 255 * (1 - a)); };
+  it('the title text is ink with a district-colour glow, on a backing with at least 4.5:1 contrast, for every district', async () => {
+    const { LOC_CARD } = await import('../src/ui/Effects');
+    expect(LOC_CARD.text).toBe(T.ink);
+    expect(contrast(rgb(LOC_CARD.text), backing(LOC_CARD.bg))).toBeGreaterThanOrEqual(4.5);
+    const { Effects } = await import('../src/ui/Effects');
+    for (const d of CITY) {
+      g.loccard = { id: 1, small: '08:00', title: d.name.toUpperCase(), color: d.color, crest: d.icon, sub: 'x' };
+      const html = render(h(Effects, { h: 800 }));
+      const title = html.slice(html.lastIndexOf(`>${d.name.toUpperCase()}<`) - 700, html.lastIndexOf(`>${d.name.toUpperCase()}<`));
+      expect(title, d.name).toContain(`&quot;color&quot;:&quot;${T.ink}&quot;`);
+      expect(title, d.name).toContain(`&quot;textShadowColor&quot;:&quot;${d.color}&quot;`);
+    }
+  });
+});

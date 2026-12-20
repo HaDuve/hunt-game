@@ -10,7 +10,7 @@ import { SCALE, centre, dist } from '../../src/survival/world';
 import { TITLE_SCENE } from '../../src/survival/titleScene';
 import { LEAKS } from '../../src/survival/meta';
 import { beatMeaning } from '../src/ui/slam';
-import { setLayerFactory, setWeather, toScreen } from '../../src/survival/render';
+import { RAIN2D, headPartsFor, rain2D, set3D, setLayerFactory, setWeather, toScreen } from '../../src/survival/render';
 import { HIDEOUT_MS, HIDEOUT_SHOTS, INTRO_SHOTS, SLIDES, crewLines, hideoutFrame, introFrame } from '../../src/survival/story';
 import { gateAt, metroStations, planAt, planBox, pointAlong, roadCurve, roadHops, routeProgress, sideTo, spotAt, stationAt, transferRoute } from '../src/ui/mapGeom';
 import { PortraitCache, portraitModel, portraitRequest } from '../../src/survival/portrait3d';
@@ -1402,6 +1402,46 @@ describe('title, slots and finale in neon noir (#62)', () => {
     deployed();
     g.draw(ctx2D(), 2000);
     expect(g.view.scene).toBeUndefined();
+  });
+  /** A stand-in 3D renderer that records every frame the world hands it (what the title actually asks the GPU to draw). */
+  const spy3D = () => {
+    const frames: { rain?: number; wet?: number; hour: number; nightK: number; figs: { heads: { parts: unknown }[] } }[] = [];
+    set3D({ frame: (_sc: unknown, f: never) => { frames.push(f); }, sceneDpr: () => 1, figEveryMs: 0, groundRes: 8 } as never);
+    return frames;
+  };
+  it('on the title the renderer is handed rain, a wet night street and the hour 23; a run gets its own weather', () => {
+    const frames = spy3D();
+    try {
+      g.draw(ctx2D(), 1000);
+      const f = frames.at(-1)!;
+      expect(f.rain).toBeGreaterThan(0);
+      expect(f.wet).toBeGreaterThan(0.5);
+      expect(f.hour).toBe(23);
+      expect(f.nightK).toBe(1);
+      deployed();
+      g.draw(ctx2D(), 2000);
+      expect(frames.at(-1)!.hour).toBe((g.s.t / 60) % 24);
+    } finally { set3D(null); }
+  });
+  it('the title shows you in your hood: the head the renderer gets is the hooded hacker\'s, whatever you wore last', () => {
+    const frames = spy3D();
+    try {
+      g.s.runner.look = 'worker';
+      g.draw(ctx2D(), 1000);
+      const hooded = headPartsFor(undefined, false, 'hacker', undefined);
+      const heads = frames.at(-1)!.figs.heads.map((x) => x.parts);
+      expect(heads).toContainEqual(hooded);
+      expect(heads).not.toContainEqual(headPartsFor(undefined, false, 'worker', undefined));
+    } finally { set3D(null); }
+  });
+  it('the 2D fallback draws the title\'s rain as streaks; a dry scene draws none', () => {
+    const calls: string[] = [];
+    const ctx = new Proxy({}, { get: (_t, k: string) => (k === 'createRadialGradient' || k === 'createLinearGradient' ? () => ({ addColorStop: () => undefined }) : k === 'measureText' ? () => ({ width: 10 }) : k === 'getTransform' ? () => ({ a: 1 }) : (..._a: unknown[]) => { calls.push(k); }), set: () => true }) as unknown as CanvasRenderingContext2D;
+    rain2D(ctx, g.view, 0.85, 1000);
+    expect(calls.filter((c) => c === 'lineTo').length).toBe(Math.round(RAIN2D.streaks * 0.85));
+    calls.length = 0;
+    rain2D(ctx, g.view, 0, 1000);
+    expect(calls).toEqual([]);
   });
   it('slot info exposes the leak count for the pips', () => {
     const m = newGameMeta();
