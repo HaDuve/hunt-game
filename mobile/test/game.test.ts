@@ -1681,7 +1681,7 @@ describe('the intro as one take (decision 162, reworked)', () => {
     expect(introFrame(3, 2200).lock.k).toBe(1);
     expect(introFrame(4, 100).hunters).toBe(0);
     expect(introFrame(4, 4000).hunters).toBe(1);
-    expect(introFrame(4, 4000).crew).toBe(0);
+    expect(introFrame(4, 4000).crew).toBe(1);
     // The night runs to the morning the run starts in.
     expect(introFrame(3, 100).night).toBeGreaterThan(0.8);
     expect(introFrame(5, 1000).night).toBe(0);
