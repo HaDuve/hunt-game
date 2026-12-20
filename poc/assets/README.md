@@ -13,20 +13,22 @@ One night street block, built from code end to end: procedural PBR textures → 
 
 ## Budget result
 
-`npm run check` (headless Chromium, 1280×720; exits 1 on a failed budget, so CI can gate on it). Full output: [`report/budget.md`](report/budget.md), [`report/budget.json`](report/budget.json).
+`npm run check` (headless Chromium, desktop 1280×720 and a mid-range phone viewport 412×915 at DPR 2.625; exits 1 on a failed budget, so CI can gate on it). Full output: [`report/budget.md`](report/budget.md), [`report/budget.json`](report/budget.json).
 
 | Budget | Slice | Result |
 |---|---|---|
-| Draw calls < 150 | 32 (high/mid), 19 (low, no bloom) | PASS |
-| GPU memory < 50 MB | 44.7 MB worst case, of which 23.6 MB textures **decoded to RGBA8** (SwiftShader has no ASTC/ETC2/BC). On a phone with ASTC or ETC2 the same textures transcode to ~4-8 MB | PASS |
-| First load < 10 MB | 4.69 MB (block 3.0, lightmap 0.5, probe 0.4, runner 0.2, decoders 0.6) | PASS |
+| Draw calls < 150 | 32 (mid/high), 19 (low, no bloom), 26 on the phone viewport | PASS |
+| GPU memory < 50 MB | 48.9 MB worst case (phone, high tier): textures 18.6 MB (KTX2 stays compressed: ASTC/BC/ETC2), geometry 0.9 MB, render targets 27.9 MB, PMREM 1.5 MB | PASS, tight |
+| First load < 10 MB | 4.47 MB, including the three.js runtime, addons and viewer (gzip) | PASS |
 | 60 fps / < 16 ms | Not measured here: headless Chromium renders in software. The perf-harness thread measures devices | n/a |
+
+Render scale is a pixel budget per tier (0.5 / 0.8 / 1.0 megapixels of drawing buffer for low / mid / high), not a DPR cap, so a 3× phone screen cannot blow the GPU budget through render targets. Render targets are the largest item: the composer's half-float ping-pong buffers and bloom mips. If the rendering thread needs more headroom, the cheapest wins are RGBA8 composer targets and a smaller bloom chain, not textures.
 
 ## What is in `dist/`
 
 | File | Content | Size |
 |---|---|---|
-| `street_block.glb` | 44 m street, 2 sidewalks, 10 buildings + 2 vista masses, 2 rooftop billboards, 7 lightbox signs, 5 blade signs, 4 neon tube words (incl. 生存), cables, 18 placed props plus facade AC units. ~20k tris, **11 materials = 11 draws** | 3.0 MB |
+| `street_block.glb` | 44 m street, 2 sidewalks, 10 buildings + 2 vista masses, 2 rooftop billboards, 7 lightbox signs, 5 blade signs, 4 neon tube words (incl. 生存), cables, 18 placed props plus facade AC units. ~20k tris, **11 materials = 11 draws** | 2.6 MB |
 | `street_block_lm.ktx2` | 2048² baked irradiance (Cycles, 128 spp, direct + indirect), ETC1S sRGB | 0.5 MB |
 | `probe.hdr` | 512×256 equirect reflection probe (RGBE keeps neon > 1.0 for wet reflections) | 0.4 MB |
 | `runner.glb` | Hooded runner: hoodie, shades, cyan earpiece (spec #49 user story 20), glowing soles; 16-bone rig, `walk` + `idle`, LOD0/1/2 (100 % / 40 % / 12 % of the triangles) | 0.2 MB |
@@ -49,8 +51,8 @@ pipeline/check.mjs   ── Playwright + viewer ──▶ report/budget.{json,md
 | Baked lighting | One 2048² lightmap on UV2 for diffuse-lit surfaces only; emissive faces collapse to one texel; islands averaged to equal density then packed | Night lighting from 25 bake-only lights plus every emissive surface for the cost of one texture fetch |
 | Lightmap encoding | `value / lightmapScale`, gamma 2.2, ETC1S sRGB; scale stored in material extras; viewer sets `lightMapIntensity = scale·π` | 8-bit LDR with HDR range, fits the transcoder path |
 | Reflections | Baked equirect probe → PMREM; wet asphalt roughness map has puddles at 0.04 | Cheap wet look on every tier; screen-space reflections are the rendering thread's high-tier option |
-| Textures | ETC1S for colour/ORM/emissive, UASTC + zstd for normals at half resolution | Normals were 4.5 of 6.9 MB before halving |
-| Geometry | `EXT_meshopt_compression` + `KHR_mesh_quantization` | 22.1 MB raw block → 3.0 MB |
+| Textures | ETC1S for colour/ORM/emissive, UASTC + zstd for normals; normals and ORM at half resolution | Normals were 4.5 of 6.9 MB before halving; GPU memory counts every texel at 1 B (ASTC 4×4) |
+| Geometry | `EXT_meshopt_compression` + `KHR_mesh_quantization` | 22.1 MB raw block → 2.6 MB with textures |
 | LODs | Blender Decimate (collapse) at 45 % / 15 % (runner 40 % / 12 %), nodes `<name>_LOD0..2` | Same materials and skin as LOD0, so LOD swaps cost no extra draws |
 | Rig | 16 bones, deterministic nearest-segment weights (bone heat fails on the hood shell) | Reproducible headless; good enough at street distance |
 
@@ -84,4 +86,6 @@ Poly Haven and ambientCG could not be used in this run because the cloud environ
 | The probe also adds diffuse on top of the lightmap (slight double count) | Use the probe for specular only (custom chunk or `envMap` on specular materials only) | rendering thread |
 | Neon does not flicker yet (all tubes share one material) | Per-colour flicker via a palette-row uniform; still one draw | rendering thread |
 | Lightmap is static; the day/night cycle needs a day bake too | Bake `day` and `night` lightmaps and blend by time of day (2 × 0.5 MB) | rendering thread |
-| GPU memory measured with RGBA8 fallback | Re-measure on devices with ASTC/ETC2 in the perf harness | perf thread |
+| GPU memory is an estimate from texture, buffer and render-target sizes | Confirm on devices (e.g. Android GPU inspector, Xcode GPU report) in the perf harness | perf thread |
+| `blender/build.py` is ~1k lines | Split into `props.py`, `block.py`, `runner.py`, `bake.py` before thread 6 adds to it | this pipeline |
+| Shop-window atlas reads as a grey checker | First candidate for a CC0 scan or a better procedural interior | this pipeline |

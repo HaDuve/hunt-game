@@ -83,7 +83,8 @@ jobs:
   report:
     name: Budget table (all devices)
     needs: [chrome, android, ios]
-    if: always()
+    # Runs after device failures (to publish the table) but not when a newer push cancelled the run.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -21,7 +21,11 @@ if (P.has('clean')) document.body.classList.add('clean');
 const DIST = '/dist/';
 
 const renderer = new THREE.WebGLRenderer({ antialias: Q !== 'low', powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, Q === 'high' ? 2 : Q === 'mid' ? 1.5 : 1));
+// render scale: a pixel budget per tier (megapixels of drawing buffer), so a 3x phone screen cannot
+// blow the 50 MB GPU budget through render targets alone
+const MEGAPIXELS = { low: 0.5, mid: 0.8, high: 1.0 }[Q] ?? 0.8;
+const pixelRatio = () => Math.min(devicePixelRatio, Math.sqrt((MEGAPIXELS * 1e6) / (innerWidth * innerHeight)));
+renderer.setPixelRatio(pixelRatio());
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.AgXToneMapping;
 renderer.toneMappingExposure = 1.15;
@@ -122,6 +126,7 @@ composer.addPass(new OutputPass());
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setPixelRatio(pixelRatio()); composer.setPixelRatio(pixelRatio());
   renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
 });
 
@@ -130,9 +135,11 @@ function gpuBytes() {
   const seen = new Set(); let tex = 0, geo = 0;
   const addTex = (t) => {
     if (!t || seen.has(t)) return; seen.add(t);
-    if (t.isCompressedTexture) tex += t.mipmaps.reduce((s, m) => s + m.data.byteLength, 0);
-    else if (t.image?.data) tex += t.image.data.byteLength * (t.generateMipmaps ? 4 / 3 : 1);
-    else if (t.image?.width) tex += t.image.width * t.image.height * 4 * 4 / 3;
+    let b = 0;
+    if (t.mipmaps?.length) b = t.mipmaps.reduce((s, m) => s + m.data.byteLength, 0); // KTX2: as transcoded (ASTC/BC/ETC)
+    else if (t.image?.data) b = t.image.data.byteLength * (t.generateMipmaps ? 4 / 3 : 1);
+    else b = (t.image?.width ?? 0) * (t.image?.height ?? 0) * 4 * 4 / 3;
+    tex += b;
   };
   scene.traverse((o) => {
     if (o.geometry && !seen.has(o.geometry)) {
@@ -145,8 +152,8 @@ function gpuBytes() {
   });
   const env = envRT.width * envRT.height * 8; // half-float RGBA PMREM atlas
   const w = renderer.domElement.width, h = renderer.domElement.height;
-  const rts = w * h * 4 * 2 /* composer ping-pong */ + w * h * 4 /* default fb */ + w * h * 4 /* depth */ + (Q !== 'low' ? w * h * 8 * 0.66 : 0) /* bloom mips */;
-  return { textures: tex, geometry: geo, env, renderTargets: rts, total: tex + geo + env + rts };
+  const rts = w * h * 8 * 2 /* composer ping-pong (half float) */ + w * h * 4 /* default fb */ + w * h * 4 /* depth */ + (Q !== 'low' ? w * h * 8 * 0.66 : 0) /* bloom mips */;
+  return { textures: tex, geometry: geo, env, renderTargets: rts, total: tex + geo + env + rts, transcodedTo: ktx2.workerConfig ? Object.entries(ktx2.workerConfig).filter(([, v]) => v === true).map(([k]) => k) : [] };
 }
 
 // ---------- loop + stats
