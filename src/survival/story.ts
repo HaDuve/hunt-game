@@ -150,6 +150,58 @@ export const HIDEOUT_CAM: CamKey[] = [
 ];
 /** Where the four stand, left to right, behind the table (you are second), and the table's sticks. */
 export const HIDEOUT_SEATS: [number, number][] = [[-4.75, -4.5], [-3.85, -4.5], [-2.95, -4.5], [-2.05, -4.5]];
+/** The server-room table (the one with the USB sticks), local cells: its drawn top and its height. stage3d draws it from this. */
+export const HIDEOUT_TABLE = { x0: -5.3, x1: -1.5, z0: -3.95, z1: -3.25, h: 0.36 };
+/** How far a figure keeps from the table's edge (its body half-width, about what a street prop's footprint keeps). */
+export const TABLE_CLEAR = 0.28;
+/** The table as a collision box: its footprint grown by a body's half-width, so a figure's centre never comes nearer. */
+export const tableBox = (m = TABLE_CLEAR) => ({ x0: HIDEOUT_TABLE.x0 - m, x1: HIDEOUT_TABLE.x1 + m, z0: HIDEOUT_TABLE.z0 - m, z1: HIDEOUT_TABLE.z1 + m });
+type Box2 = { x0: number; x1: number; z0: number; z1: number };
+/** Does the segment a→b pass through the inside of box b (touching an edge or corner doesn't count)? */
+export function crossesBox(a: [number, number], b: [number, number], q: Box2): boolean {
+  const e = 1e-6, dx = b[0] - a[0], dz = b[1] - a[1];
+  let t0 = 0, t1 = 1;
+  // Liang-Barsky against the box shrunk by e, so a walk along an edge or round a corner is clear.
+  for (const [p, d0] of [[-dx, a[0] - q.x0 - e], [dx, q.x1 - e - a[0]], [-dz, a[1] - q.z0 - e], [dz, q.z1 - e - a[1]]]) {
+    if (Math.abs(p) < 1e-12) { if (d0 < 0) return false; continue; }
+    const r = d0 / p;
+    if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; } else { if (r < t0) return false; if (r < t1) t1 = r; }
+  }
+  return t1 - t0 > 1e-9;
+}
+const dist2 = (a: [number, number], b: [number, number]) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+/** The shortest walk from a to b that keeps out of the table's collision box: straight when it can, else round its corners. */
+export function routeAroundTable(a: [number, number], b: [number, number], q: Box2 = tableBox()): [number, number][] {
+  if (!crossesBox(a, b, q)) return [a, b];
+  const nodes: [number, number][] = [a, b, [q.x0, q.z0], [q.x1, q.z0], [q.x1, q.z1], [q.x0, q.z1]];
+  const n = nodes.length, d = nodes.map(() => Infinity), prev = nodes.map(() => -1), done = nodes.map(() => false);
+  d[0] = 0;
+  for (;;) {
+    let u = -1;
+    for (let i = 0; i < n; i++) if (!done[i] && d[i] < Infinity && (u < 0 || d[i] < d[u])) u = i;
+    if (u < 0 || u === 1) break;
+    done[u] = true;
+    for (let v = 0; v < n; v++) if (!done[v] && !crossesBox(nodes[u], nodes[v], q)) {
+      const w = d[u] + dist2(nodes[u], nodes[v]);
+      if (w < d[v]) { d[v] = w; prev[v] = u; }
+    }
+  }
+  if (prev[1] < 0) return [a, b];
+  const out: [number, number][] = [];
+  for (let i = 1; i >= 0; i = prev[i]) out.unshift(nodes[i]);
+  return out;
+}
+/** Where a figure is `w` (0..1) of the way along a route, and which way it faces (1 right, -1 left) on that leg. */
+export function alongRoute(r: [number, number][], w: number): { x: number; z: number; dx: number } {
+  const L = r.slice(1).reduce((s, p, i) => s + dist2(r[i], p), 0);
+  let left = Math.max(0, Math.min(1, w)) * L;
+  for (let i = 1; i < r.length; i++) {
+    const l = dist2(r[i - 1], r[i]);
+    if (left <= l || i === r.length - 1) { const e = l > 0 ? Math.min(1, left / l) : 1; return { x: r[i - 1][0] + (r[i][0] - r[i - 1][0]) * e, z: r[i - 1][1] + (r[i][1] - r[i - 1][1]) * e, dx: r[i][0] - r[i - 1][0] }; }
+    left -= l;
+  }
+  return { x: r[0][0], z: r[0][1], dx: 0 };
+}
 /** Where they end up when the shot is over: just inside the door (the game swaps in the real street spots). */
 export const HIDEOUT_EXITS: [number, number][] = [[0.5, -0.5], [0, 0], [0.5, 0.5], [-0.5, 0.5]];
 export type HideoutFrame = {
@@ -179,8 +231,8 @@ export function hideoutFrame(ms: number, exits: [number, number][] = HIDEOUT_EXI
   const cam = camAlong(HIDEOUT_CAM, t);
   const leave = easeIO(clamp01((t - 2700) / 900));
   const seats = HIDEOUT_SEATS.map(([x, z], k) => {
-    const w = clamp01(leave * 1.4 - k * 0.12), to = exits[k] ?? HIDEOUT_EXITS[k];
-    return { x: x + (to[0] - x) * w, z: z + (to[1] - z) * w, face: (w > 0 ? 1 : k < 2 ? 1 : -1) as 1 | -1, moving: w > 0 && w < 1 };
+    const w = clamp01(leave * 1.4 - k * 0.12), to = exits[k] ?? HIDEOUT_EXITS[k], p = alongRoute(routeAroundTable([x, z], to), w);
+    return { x: p.x, z: p.z, face: (w > 0 ? (p.dx < 0 ? -1 : 1) : k < 2 ? 1 : -1) as 1 | -1, moving: w > 0 && w < 1 };
   });
   const say = t >= 300 && t < 1500 ? { line: 0 as const, seat: 0, op: clamp01((t - 300) / 200) * (1 - clamp01((t - 1350) / 150)) }
     : t >= 1450 && t < 2900 ? { line: 1 as const, seat: 2, op: clamp01((t - 1450) / 200) * (1 - clamp01((t - 2700) / 200)) } : null;
@@ -268,8 +320,8 @@ export function introFrame(shot: number, ms: number, reducedMotion = false, plac
     door = clamp01((t - 1900) / 500);
     const lv = easeIO(clamp01((t - 2300) / 2000));
     seats = HIDEOUT_SEATS.map(([x, z], i) => {
-      const w = clamp01(lv * 1.4 - i * 0.12), to: [number, number] = [0.1 - i * 0.25, 0];
-      return { x: x + (to[0] - x) * w, z: z + (to[1] - z) * w, face: (w > 0 ? 1 : i < 2 ? 1 : -1) as 1 | -1, moving: w > 0 && w < 1 };
+      const w = clamp01(lv * 1.4 - i * 0.12), to: [number, number] = [0.1 - i * 0.25, 0], p = alongRoute(routeAroundTable([x, z], to), w);
+      return { x: p.x, z: p.z, face: (w > 0 ? (p.dx < 0 ? -1 : 1) : i < 2 ? 1 : -1) as 1 | -1, moving: w > 0 && w < 1 };
     });
     sink = easeIO(clamp01((t - 3500) / 1200)); night = 0.4 + 0.5 * sink;
   } else {
