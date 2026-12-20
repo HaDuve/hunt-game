@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { Post3D } from './post3d';
 import { DAY_LIGHT } from './grade';
-import { dressDistrict } from './dressing';
+import { NIGHT_LOOK, dressDistrict, dressLights, neonLevel, signGlow, type DressLight } from './dressing';
 import { Fx3D, fxSceneFrom } from './fx3d';
 import { HeadPart, MAX_HEAD_PARTS } from './figure';
 import { Stage3D, StageFrame } from './stage3d';
@@ -93,16 +93,16 @@ function col(c: string) {
 const BLACK = new THREE.Color(0, 0, 0);
 
 /** `k4`: brightness of the four corners (baked ambient occlusion); `gloss`: sky sheen and highlight; `sway`: wind; `n`: a normal to use instead of the face's. */
-type QOpt = { alt?: THREE.Color; glow?: THREE.Color; cell?: [number, number, number]; dark?: number; k4?: [number, number, number, number]; gloss?: number; sway?: number; n?: V3 };
+type QOpt = { alt?: THREE.Color; glow?: THREE.Color; cell?: [number, number, number]; dark?: number; k4?: [number, number, number, number]; gloss?: number; sway?: number; n?: V3; on?: number };
 type V3 = [number, number, number];
 /** Collects quads and balls into one vertex-coloured mesh. */
 class Geo {
-  pos: number[] = []; nor: number[] = []; col: number[] = []; alt: number[] = []; glow: number[] = []; cell: number[] = []; mat: number[] = []; idx: number[] = [];
+  pos: number[] = []; nor: number[] = []; col: number[] = []; alt: number[] = []; glow: number[] = []; cell: number[] = []; mat: number[] = []; on: number[] = []; idx: number[] = [];
   private v(p: V3, n: V3, c: THREE.Color, o: QOpt, k = 1) {
     const a = o.alt ?? c, g = o.glow ?? BLACK, ce = o.cell ?? [-1, -1, 0];
     this.pos.push(p[0], p[1], p[2]); this.nor.push(n[0], n[1], n[2]);
     this.col.push(c.r * k, c.g * k, c.b * k); this.alt.push(a.r * k, a.g * k, a.b * k);
-    this.glow.push(g.r, g.g, g.b); this.cell.push(ce[0], ce[1], ce[2]); this.mat.push(o.gloss ?? 0, o.sway ?? 0);
+    this.glow.push(g.r, g.g, g.b); this.cell.push(ce[0], ce[1], ce[2]); this.mat.push(o.gloss ?? 0, o.sway ?? 0); this.on.push(o.on ?? 0);
   }
   /** a, b along the bottom; c, d along the top (counter-clockwise from outside). `dark` shades the bottom edge. */
   quad(a: V3, b: V3, c: V3, d: V3, color: THREE.Color, o: QOpt = {}) {
@@ -138,6 +138,7 @@ class Geo {
     g.setAttribute('aGlow', new THREE.Float32BufferAttribute(this.glow, 3));
     g.setAttribute('aCell', new THREE.Float32BufferAttribute(this.cell, 3));
     g.setAttribute('aMat', new THREE.Float32BufferAttribute(this.mat, 2));
+    g.setAttribute('aOn', new THREE.Float32BufferAttribute(this.on, 1));
     g.setIndex(this.idx);
     return g;
   }
@@ -158,7 +159,7 @@ const ballGeo = (detail: number) => {
 const BALL = ballGeo(1), BALL0 = ballGeo(0);
 
 // ---------- shaders ----------
-const NEONS = 4;
+const NEONS = NIGHT_LOOK.shaderLights;
 /** Walls down: every building vertex is scaled by its cell's height factor; a factor of 0 hides the cell. */
 const VERT_FAC = `
   float fK = aCell.x < 0.0 ? 1.0 : texture2D(uFac, aCell.xy).r;
@@ -186,6 +187,16 @@ const cityFn = (n: number, P: string, C: string, lamp: string, guard: string) =>
       acc += ${C}[i] * (att * (max(dot(n, L / d), 0.0) * 0.7 + 0.3));
     }
     return acc;
+  }`;
+/** GLSL twin of dressing.ts neonLevel(): a sign (`on` = its switch-on hour, 19..21) is dark until then, flickers for
+ *  `flickerHours`, then burns steady until the morning. */
+const NEON_ON = `
+  float neonOn(float on, float hr) {
+    if (hr < on) return hr < ${NIGHT_LOOK.offHour.toFixed(1)} ? 1.0 : 0.0;
+    float t = (hr - on) / ${NIGHT_LOOK.flickerHours.toFixed(3)};
+    if (t >= 1.0) return 1.0;
+    float v = sin((floor(hr * 120.0) + on * 97.0) * 12.9898) * 43758.5453;
+    return fract(v) < 0.2 + 0.8 * t * t ? 1.0 : ${NIGHT_LOOK.dim.toFixed(2)};
   }`;
 const CITY = `uniform float uLamp; uniform float uNight; uniform vec2 uGrid; uniform vec3 uNeonP[${NEONS}]; uniform vec3 uNeonC[${NEONS}];
   ${cityFn(NEONS, 'uNeonP', 'uNeonC', 'uLamp', 'if (uNight < 0.01) return acc;')}`;
@@ -243,7 +254,7 @@ export class Renderer3D {
     uGrid: { value: new THREE.Vector2(1, 1) }, uShadowM: { value: this.sun.shadow.matrix }, uShadowMap: { value: null as THREE.Texture | null }, uSMSize: { value: 2048 }, uMask: { value: null as THREE.Texture | null }, uLightMap: { value: null as THREE.Texture | null }, uCity: { value: 0 }, uSunDir: { value: new THREE.Vector3(-0.3, 0.72, 0.62).normalize() }, uSun: { value: new THREE.Color() },
     // Hemisphere ambient (sky above, ground below), light bounced off the ground, what glass and puddles mirror.
     uSky: { value: new THREE.Color() }, uGnd: { value: new THREE.Color() }, uBounce: { value: new THREE.Color() }, uSkyRefl: { value: new THREE.Color() },
-    uTime: { value: 0 }, uGlow: { value: 0 }, uWet: { value: 0 }, uCloud: { value: 0 }, uWind: { value: 1 },
+    uTime: { value: 0 }, uGlow: { value: 0 }, uHour: { value: 12 }, uSignGlow: { value: 0 }, uWet: { value: 0 }, uCloud: { value: 0 }, uWind: { value: 1 },
     uDetail: { value: null as THREE.DataTexture | null }, uRefl: { value: null as THREE.Texture | null },
     uNeonP: { value: Array.from({ length: NEONS }, () => new THREE.Vector3(0, -99, 0)) },
     uNeonC: { value: Array.from({ length: NEONS }, () => new THREE.Color(0, 0, 0)) },
@@ -267,7 +278,7 @@ export class Renderer3D {
   stats = { calls: 0, tris: 0, fps: 60 };
   private ema = 16; private last = 0;
   private facSet = new Set<number>(); private facTmp = new Set<number>();
-  private shadowDirty = false; private shadowAt = 0; private neonAt = 0; private near: Scene3D['neon'] = [];
+  private shadowDirty = false; private shadowAt = 0; private neonAt = 0; private near: { x: number; y: number; z: number; color: string; on?: number }[] = []; private dressL: DressLight[] = [];
   private bg = new THREE.Color();
   // Scratch values for light(): nothing is allocated per frame.
   private cA = new THREE.Color(); private cB = new THREE.Color(); private gAvg = new THREE.Color(0.3, 0.3, 0.28);
@@ -425,9 +436,9 @@ export class Renderer3D {
     return new THREE.ShaderMaterial({
       uniforms: { ...this.U, map: { value: map ?? null } },
       vertexShader: `
-        ${S ? 'attribute vec3 color; attribute vec3 aAlt; attribute vec3 aGlow; attribute vec3 aCell; attribute vec2 aMat; uniform sampler2D uFac; uniform vec3 uSky; uniform vec3 uGnd; uniform vec3 uBounce; uniform vec3 uSkyRefl; uniform float uGlow; uniform float uWet; uniform float uWind; varying vec3 vColor; varying vec3 vEmis; varying vec3 vAmb; varying float vSpec;' : 'varying vec2 vUv;'}
+        ${S ? 'attribute vec3 color; attribute vec3 aAlt; attribute vec3 aGlow; attribute vec3 aCell; attribute vec2 aMat; attribute float aOn; uniform float uHour; uniform float uSignGlow; uniform sampler2D uFac; uniform vec3 uSky; uniform vec3 uGnd; uniform vec3 uBounce; uniform vec3 uSkyRefl; uniform float uGlow; uniform float uWet; uniform float uWind; varying vec3 vColor; varying vec3 vEmis; varying vec3 vAmb; varying float vSpec;' : 'varying vec2 vUv;'}
         uniform mat4 uShadowM; uniform vec3 uSunDir;
-        varying vec4 vSC; varying float vNL; ${S ? CITY : ''} ${CLOUD}
+        varying vec4 vSC; varying float vNL; ${S ? CITY + NEON_ON : ''} ${CLOUD}
         void main() {
           vec3 transformed = position;
           ${S ? `${VERT_FAC}
@@ -444,7 +455,7 @@ export class Renderer3D {
           vec3 R = reflect(vec3(-0.61237, -0.5, -0.61237), normal);
           float g = aMat.x + uWet * max(normal.y, 0.0) * 0.35;
           vSpec = g * pow(max(dot(R, uSunDir), 0.0), 3.0) * 1.2;
-          vEmis = aGlow * uGlow + uSkyRefl * (g * 0.32);` : 'vUv = uv; vNL = max(uSunDir.y, 0.0) * cloud(position.xz);'}
+          vEmis = aGlow * (aOn > 0.0 ? uSignGlow * neonOn(aOn, uHour) : uGlow) + uSkyRefl * (g * 0.32);` : 'vUv = uv; vNL = max(uSunDir.y, 0.0) * cloud(position.xz);'}
           vSC = uShadowM * vec4(transformed + normal * 0.03, 1.0);
           gl_Position = projectionMatrix * viewMatrix * vec4(transformed, 1.0);
         }`,
@@ -571,6 +582,8 @@ export class Renderer3D {
     for (const l of sc.lamps) streak(l.x, l.y, LAMP_H * 0.75, '#ffb45a', 0.3, 1.25, 1);
     for (const n of sc.neon) streak(n.x, n.y, 0.4, n.color, 0.34, 0.8, 0.9);
     for (const w of wins) streak(w.x, w.z, w.h, w.c, 0.12, 0.5 + w.h * 0.5, 0.36);
+    // Dressing signs and billboards (capped by NIGHT_LOOK.dressStreaks) smear down the wet street too.
+    for (const l of this.dressL) streak(l.x, l.z, l.y, l.color, 0.3, 0.9, 0.7);
     this.U.uRefl.value?.dispose();
     const t = host3D.texture(c);
     t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter;
@@ -802,10 +815,11 @@ export class Renderer3D {
     // Neon noir dressing (dressing.ts): decorative boxes merged into this same mesh, so no extra draw call.
     for (const d of dressDistrict(sc)) {
       const o: QOpt = { cell: d.roof ? [(d.cell[0] + 0.5) / CW, (d.cell[1] + 0.5) / CH, 1] : [(d.cell[0] + 0.5) / CW, (d.cell[1] + 0.5) / CH, 0] };
-      if (d.glow) o.glow = col(d.glow);
+      if (d.glow) { o.glow = col(d.glow); o.on = d.on; }
       const c = col(d.color);
       g.box(d.x0, d.y0, d.z0, d.x1, d.y1, d.z1, c, c, o);
     }
+        this.dressL = dressLights(dressDistrict(sc));
     this.bakeRefl(sc, wins);
     const geo = g.build();
     const mesh = new THREE.Mesh(geo, this.world('static'));
@@ -888,7 +902,7 @@ export class Renderer3D {
     this.fx.setEnabled(this.fxOn && !(f.stage && f.stage.sink <= 0.12));
     if (this.fxOn) { this.fx.setWallsTexture(this.U.uFac.value); this.fx.update({ now: f.now, dt: f.dt, nightK: f.nightK, blackout: f.blackout, wet: f.rain ?? 0, camX: f.camX, camY: f.camY, tw: f.tw, w: f.w, h: f.h, dpr: this.sceneDpr(), cy: f.cy }); }
     if (this.halos && this.fxOn) (this.halos.material as THREE.PointsMaterial).opacity *= 0.25;
-    this.post.render(this.scene, c, { nightK: f.nightK, blackout: f.blackout, danger: this.danger, now: f.now, dt: f.dt, enabled: this.fxOn });
+    this.post.render(this.scene, c, { nightK: f.nightK, blackout: f.blackout, danger: this.danger, hour: f.hour, now: f.now, dt: f.dt, enabled: this.fxOn });
     this.stats.calls = this.fxOn ? this.post.stats.calls : this.r.info.render.calls; this.stats.tris = this.fxOn ? this.post.stats.tris : this.r.info.render.triangles;
     if (this.maskDirty && this.sun.shadow.map) {
       // The shadow map was just redrawn: resolve it into the ground mask (the ground shows it from the next frame on).
@@ -946,17 +960,26 @@ export class Renderer3D {
     this.shU.uContact.value = 0.34 + 0.1 * wet;
     this.r.setClearColor(this.bg.setRGB(0.012 + (0.004 - 0.012) * k, 0.014 + (0.005 - 0.014) * k, 0.02 + (0.014 - 0.02) * k));
     if (this.halos) { const m = this.halos.material as THREE.PointsMaterial; m.opacity = 0.4 * k * (f.blackout ? 0 : 1); m.size = f.tw * 0.55 * this.sceneDpr(); this.halos.visible = m.opacity > 0.01; }
-    // The neon signs nearest the camera light the street in front of them.
+    // The neon signs nearest the camera light the street in front of them, the dressing signs once they have switched on
+    // (their light is a shader light too, never a three.js light: NIGHT_LOOK.shaderLights is the cap).
+    const nHour = f.hour ?? (k >= 1 ? 0 : 12);
+    this.U.uHour.value = nHour; this.U.uSignGlow.value = signGlow(nHour, k, f.blackout);
     if (f.now - this.neonAt > 400 || this.neonAt > f.now) {
       this.neonAt = f.now;
-      this.near = [...this.cur!.neon].sort((a, b) => Math.hypot(a.x - f.camX, a.y - f.camY) - Math.hypot(b.x - f.camX, b.y - f.camY)).slice(0, NEONS);
+      const d2 = (a: { x: number; y: number }) => Math.hypot(a.x - f.camX, a.y - f.camY);
+      this.near = [...this.cur!.neon.map((n) => ({ x: n.x, y: n.y, z: 0.45, color: n.color })), ...this.dressL.map((l) => ({ x: l.x, y: l.z, z: l.y, color: l.color, on: l.on }))]
+        .sort((a, b) => d2(a) - d2(b)).slice(0, NEONS * 4);
     }
     const on = k * (f.blackout ? 0 : 1.5);
-    for (let i = 0; i < NEONS; i++) {
-      const e = this.near[i];
-      if (e && on > 0.01) { this.U.uNeonP.value[i].set(e.x, 0.45, e.y); this.U.uNeonC.value[i].copy(col(e.color)).multiplyScalar(on); }
-      else { this.U.uNeonP.value[i].set(0, -99, 0); this.U.uNeonC.value[i].setRGB(0, 0, 0); }
+    let li = 0;
+    for (const e of this.near) {
+      if (li >= NEONS) break;
+      const lv = on > 0.01 ? neonLevel(nHour, e.on) : 0;
+      if (lv <= 0.01) continue;
+      this.U.uNeonP.value[li].set(e.x, e.z, e.y); this.U.uNeonC.value[li].copy(col(e.color)).multiplyScalar(on * lv * (e.on === undefined ? 1 : 0.6));
+      li++;
     }
+    for (; li < NEONS; li++) { this.U.uNeonP.value[li].set(0, -99, 0); this.U.uNeonC.value[li].setRGB(0, 0, 0); }
   }
 
   private figures(f: Figs) {
