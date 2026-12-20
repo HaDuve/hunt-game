@@ -5,10 +5,10 @@
 name: perf-budgets
 on:
   pull_request:
-    paths: ['perf/**', 'poc/render/**', 'poc/slice/**', 'core/**', 'src/**', '.github/workflows/perf.yml']
+    paths: ['perf/**', 'poc/render/**', 'poc/slice/**', 'poc/assets/dist/**', 'core/**', 'src/**', '.github/workflows/perf.yml']
   push:
     branches: [poc/neon-noir]
-    paths: ['perf/**', 'poc/render/**', 'poc/slice/**', 'core/**', 'src/**', '.github/workflows/perf.yml']
+    paths: ['perf/**', 'poc/render/**', 'poc/slice/**', 'poc/assets/dist/**', 'core/**', 'src/**', '.github/workflows/perf.yml']
   workflow_dispatch:
     inputs:
       secs: { description: 'Seconds measured per run', default: '10' }
@@ -70,9 +70,17 @@ jobs:
       - run: npm run typecheck && npm run build
       - run: node runners/chrome.mjs --secs "$SECS" --out results/chrome
       - run: node runners/report.mjs results/chrome
+      # The neon noir cast (poc/assets/dist/characters, PR 83): 30 skinned actors on the street block, same gates.
+      - run: node runners/chrome.mjs --scene cast-crowd --secs "$SECS" --out results/chrome-cast
+        if: always()
+      - run: node runners/report.mjs results/chrome-cast
+        if: always()
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: perf-chrome, path: perf/results/chrome }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: perf-chrome-cast, path: perf/results/chrome-cast }
 
   android:
     name: Android emulator (Chrome, API 34)

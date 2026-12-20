@@ -4,19 +4,19 @@
 | First load < 10 MB | 4.96 | PASS |
 | No load or runtime errors | 0 | PASS |
 
-GPU memory < 50 MB is gated in the perf harness (`perf`: `node runners/chrome.mjs --scene cast-crowd`) on the shipping renderer; the GPU column below uses this viewer's older post stack and is for reference only.
+GPU memory < 50 MB is gated in the perf harness (`perf`: `node runners/chrome.mjs --scene cast-crowd`) on the shipping renderer; this viewer still uses the older post stack, so its GPU numbers are not reported here.
 
-| Shot | Tier | Actors (LOD0/1/2/culled) | Draw calls | Triangles | GPU MB (tex / geo / RT) | SwiftShader ms* |
-|---|---|---|---|---|---|---|
-| crowd | low | 30 (4/14/4/8) | 69 | 63,150 | 34.7 (18.8 / 2.9 / 11.4) | 49.74 |
-| crowd | mid | 30 (4/14/4/8) | 82 | 63,163 | 45.6 (18.8 / 3 / 22.3) | 51.26 |
-| crowd | high | 30 (4/14/4/8) | 82 | 63,163 | 49.1 (18.8 / 3 / 25.7) | 56.54 |
-| crowd | phone-mid | 30 (0/5/7/18) | 53 | 32,539 | 44.4 (18.8 / 1.8 / 22.3) | 59.01 |
-| crowd | phone-high | 30 (0/5/7/18) | 53 | 32,539 | 50.1 (18.8 / 1.8 / 27.9) | 49.52 |
-| hackers | high | 8 (8/0/0/0) | 62 | 94,812 | 49.3 (18.8 / 3.2 / 25.7) | 45.51 |
-| hunters | high | 9 (9/0/0/0) | 62 | 106,522 | 49.7 (18.8 / 3.6 / 25.7) | 55.36 |
-| citizens | high | 12 (12/0/0/0) | 86 | 70,958 | 48.9 (18.8 / 2.8 / 25.7) | 44.3 |
-| hero | high | 2 (2/0/0/0) | 36 | 37,644 | 47.5 (18.8 / 1.4 / 25.7) | 51.33 |
+| Shot | Tier | Actors (LOD0/1/2/culled) | Draw calls | Triangles | SwiftShader ms* |
+|---|---|---|---|---|---|
+| crowd | low | 30 (4/14/4/8) | 69 | 63,150 | 42.76 |
+| crowd | mid | 30 (4/14/4/8) | 82 | 63,163 | 48.56 |
+| crowd | high | 30 (4/14/4/8) | 82 | 63,163 | 51.81 |
+| crowd | phone-mid | 30 (0/5/7/18) | 53 | 32,539 | 43.4 |
+| crowd | phone-high | 30 (0/5/7/18) | 53 | 32,539 | 51.79 |
+| hackers | high | 8 (8/0/0/0) | 62 | 94,812 | 53.27 |
+| hunters | high | 9 (9/0/0/0) | 62 | 106,522 | 48.79 |
+| citizens | high | 12 (12/0/0/0) | 86 | 70,958 | 48.46 |
+| hero | high | 2 (2/0/0/0) | 36 | 37,644 | 44.39 |
 
 | First-load file | KB |
 |---|---|

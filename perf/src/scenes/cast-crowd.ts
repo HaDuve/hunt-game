@@ -82,13 +82,13 @@ export const createCastCrowd: SceneFactory = async (canvas, tier) => {
       cam.lookAt(focus); cam.updateMatrixWorld();
       frustum.setFromProjectionMatrix(pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
       for (const a of actors) {
-        a.mixer.setTime(s);
         const x = (((a.x0 + a.speed * s + 22) % 44) + 44) % 44 - 22;
         a.root.position.x = x;
         sphere.center.set(x, 1, a.root.position.z);
         const d = cam.position.distanceTo(sphere.center);
         const lod = !frustum.intersectsSphere(sphere) ? -1 : d < 9 ? 0 : d < 20 ? 1 : 2;
         a.lods.forEach((ms, i) => ms.forEach((m) => (m.visible = i === lod)));
+        if (lod >= 0) a.mixer.setTime(s); // culled actors skip skinning updates
       }
       neon.frame(cam, s, dt, focus);
     },

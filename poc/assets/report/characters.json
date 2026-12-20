@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-20T13:45:34.671Z",
+  "date": "2026-12-20T14:38:36.274Z",
   "budget": {
     "drawCalls": 150,
     "firstLoadMB": 10
@@ -61,11 +61,8 @@
       },
       "drawCalls": 69,
       "triangles": 63150,
-      "gpuMB": 34.7,
-      "texMB": 18.8,
       "geoMB": 2.9,
-      "rtMB": 11.4,
-      "swiftshaderMs": 49.74,
+      "swiftshaderMs": 42.76,
       "errors": 0
     },
     {
@@ -80,11 +77,8 @@
       },
       "drawCalls": 82,
       "triangles": 63163,
-      "gpuMB": 45.6,
-      "texMB": 18.8,
       "geoMB": 3,
-      "rtMB": 22.3,
-      "swiftshaderMs": 51.26,
+      "swiftshaderMs": 48.56,
       "errors": 0
     },
     {
@@ -99,11 +93,8 @@
       },
       "drawCalls": 82,
       "triangles": 63163,
-      "gpuMB": 49.1,
-      "texMB": 18.8,
       "geoMB": 3,
-      "rtMB": 25.7,
-      "swiftshaderMs": 56.54,
+      "swiftshaderMs": 51.81,
       "errors": 0
     },
     {
@@ -118,11 +109,8 @@
       },
       "drawCalls": 53,
       "triangles": 32539,
-      "gpuMB": 44.4,
-      "texMB": 18.8,
       "geoMB": 1.8,
-      "rtMB": 22.3,
-      "swiftshaderMs": 59.01,
+      "swiftshaderMs": 43.4,
       "errors": 0
     },
     {
@@ -137,11 +125,8 @@
       },
       "drawCalls": 53,
       "triangles": 32539,
-      "gpuMB": 50.1,
-      "texMB": 18.8,
       "geoMB": 1.8,
-      "rtMB": 27.9,
-      "swiftshaderMs": 49.52,
+      "swiftshaderMs": 51.79,
       "errors": 0
     },
     {
@@ -156,11 +141,8 @@
       },
       "drawCalls": 62,
       "triangles": 94812,
-      "gpuMB": 49.3,
-      "texMB": 18.8,
       "geoMB": 3.2,
-      "rtMB": 25.7,
-      "swiftshaderMs": 45.51,
+      "swiftshaderMs": 53.27,
       "errors": 0
     },
     {
@@ -175,11 +157,8 @@
       },
       "drawCalls": 62,
       "triangles": 106522,
-      "gpuMB": 49.7,
-      "texMB": 18.8,
       "geoMB": 3.6,
-      "rtMB": 25.7,
-      "swiftshaderMs": 55.36,
+      "swiftshaderMs": 48.79,
       "errors": 0
     },
     {
@@ -194,11 +173,8 @@
       },
       "drawCalls": 86,
       "triangles": 70958,
-      "gpuMB": 48.9,
-      "texMB": 18.8,
       "geoMB": 2.8,
-      "rtMB": 25.7,
-      "swiftshaderMs": 44.3,
+      "swiftshaderMs": 48.46,
       "errors": 0
     },
     {
@@ -213,11 +189,8 @@
       },
       "drawCalls": 36,
       "triangles": 37644,
-      "gpuMB": 47.5,
-      "texMB": 18.8,
       "geoMB": 1.4,
-      "rtMB": 25.7,
-      "swiftshaderMs": 51.33,
+      "swiftshaderMs": 44.39,
       "errors": 0
     }
   ],

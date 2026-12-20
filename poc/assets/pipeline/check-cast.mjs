@@ -56,8 +56,7 @@ for (const [shot, q, phone] of runs) {
   if (!s?.ready) throw new Error(`cast viewer did not start (${shot}/${q}): ${errors.join(' | ')}`);
   if (SHOTS && q === 'high' && !phone) await page.screenshot({ path: path.join(OUT, 'screenshots', `cast-${shot}.png`) });
   rows.push({ shot, tier: phone ? `phone-${q}` : q, actors: s.actors, lods: s.lods, drawCalls: s.drawCalls, triangles: s.triangles,
-    gpuMB: +(s.gpu.total / MB).toFixed(1), texMB: +(s.gpu.textures / MB).toFixed(1), geoMB: +(s.gpu.geometry / MB).toFixed(1),
-    rtMB: +(s.gpu.renderTargets / MB).toFixed(1), swiftshaderMs: s.cpuMsPerFrame, errors: errors.length });
+    geoMB: +(s.gpu.geometry / MB).toFixed(1), swiftshaderMs: s.cpuMsPerFrame, errors: errors.length });
   await page.close();
 }
 await browser.close();
@@ -71,9 +70,9 @@ const checks = [
 await fs.writeFile(path.join(OUT, 'characters.json'), JSON.stringify({ date: new Date().toISOString(), budget: BUDGET, firstLoad, firstLoadTotal, files, rows, checks }, null, 2));
 const md = [
   '| Budget | Worst value | Result |', '|---|---|---|', ...checks.map((c) => `| ${c.budget} | ${c.value} | ${c.pass ? 'PASS' : 'FAIL'} |`), '',
-  'GPU memory < 50 MB is gated in the perf harness (`perf`: `node runners/chrome.mjs --scene cast-crowd`) on the shipping renderer; the GPU column below uses this viewer\'s older post stack and is for reference only.', '',
-  '| Shot | Tier | Actors (LOD0/1/2/culled) | Draw calls | Triangles | GPU MB (tex / geo / RT) | SwiftShader ms* |', '|---|---|---|---|---|---|---|',
-  ...rows.map((r) => `| ${r.shot} | ${r.tier} | ${r.actors} (${r.lods.lod0}/${r.lods.lod1}/${r.lods.lod2}/${r.lods.culled}) | ${r.drawCalls} | ${r.triangles.toLocaleString('en')} | ${r.gpuMB} (${r.texMB} / ${r.geoMB} / ${r.rtMB}) | ${r.swiftshaderMs} |`), '',
+  'GPU memory < 50 MB is gated in the perf harness (`perf`: `node runners/chrome.mjs --scene cast-crowd`) on the shipping renderer; this viewer still uses the older post stack, so its GPU numbers are not reported here.', '',
+  '| Shot | Tier | Actors (LOD0/1/2/culled) | Draw calls | Triangles | SwiftShader ms* |', '|---|---|---|---|---|---|',
+  ...rows.map((r) => `| ${r.shot} | ${r.tier} | ${r.actors} (${r.lods.lod0}/${r.lods.lod1}/${r.lods.lod2}/${r.lods.culled}) | ${r.drawCalls} | ${r.triangles.toLocaleString('en')} | ${r.swiftshaderMs} |`), '',
   '| First-load file | KB |', '|---|---|', ...Object.entries(firstLoad).map(([k, v]) => `| ${k} | ${(v / 1024).toFixed(0)} |`),
   `| **total** | **${(firstLoadTotal / 1024).toFixed(0)}** |`, '',
   '| Character file (streamed) | KB |', '|---|---|', ...Object.entries(files).map(([k, v]) => `| ${k} | ${(v / 1024).toFixed(0)} |`), '',
