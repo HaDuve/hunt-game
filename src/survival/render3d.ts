@@ -72,6 +72,7 @@ export type Figs = { canvas: Surface2D; cols: number; rows: number; at: { x: num
     dx?: number; dy?: number; scale?: number; tilt?: number; alpha?: number; show?: boolean }[] };
 export type Frame3D = {
   w: number; h: number; tw: number; camX: number; camY: number; cy: number; nightK: number; blackout: boolean;
+  /** 0..1: the catch's cold grey grade (decision 163). */ caught?: number;
   now: number; dt: number; walls: Map<number, number>; kind: number; fog: Uint8Array | null; fogKey: string; figs: Figs;
   /** 0..1: how wet the ground is (puddles, reflections, overcast light). `rain`: 0..1, is it raining right now. `hour`: clock 0..24 for the sun's path. */
   wet?: number; rain?: number; hour?: number;
@@ -885,7 +886,7 @@ export class Renderer3D {
     this.fx.setEnabled(this.fxOn && !(f.stage && f.stage.sink <= 0.12));
     if (this.fxOn) { this.fx.setWallsTexture(this.U.uFac.value); this.fx.update({ now: f.now, dt: f.dt, nightK: f.nightK, blackout: f.blackout, wet: f.rain ?? 0, camX: f.camX, camY: f.camY, tw: f.tw, w: f.w, h: f.h, dpr: this.sceneDpr(), cy: f.cy }); }
     if (this.halos && this.fxOn) (this.halos.material as THREE.PointsMaterial).opacity *= 0.25;
-    this.post.render(this.scene, c, { nightK: f.nightK, blackout: f.blackout, danger: this.danger, now: f.now, dt: f.dt, enabled: this.fxOn });
+    this.post.render(this.scene, c, { nightK: f.nightK, blackout: f.blackout, danger: this.danger, caught: f.caught, now: f.now, dt: f.dt, enabled: this.fxOn });
     this.stats.calls = this.fxOn ? this.post.stats.calls : this.r.info.render.calls; this.stats.tris = this.fxOn ? this.post.stats.tris : this.r.info.render.triangles;
     if (this.maskDirty && this.sun.shadow.map) {
       // The shadow map was just redrawn: resolve it into the ground mask (the ground shows it from the next frame on).

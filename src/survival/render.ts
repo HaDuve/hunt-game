@@ -16,10 +16,11 @@ export type { Anim, Look } from './figure';
 export { roundRect } from './paint';
 import type { HideoutFrame } from './story';
 import type { Ball, Bld, RecBox, Renderer3D, Scene3D, Sign } from './render3d';
+import { pingRing } from './catch';
 import { BODY, CLUES, DURATION, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, npcInBed, runnerHidden, CALL, nightK as nightOf, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH } from './sim';
 
 /** Camera: `cam` (cell units) is drawn at screen (w/2, cy). `top`/`bottom` are the HUD-free band of the screen. */
-export type View = { w: number; h: number; tw: number; cam: Pos; cy: number; top: number; bottom: number; /** false: no off-screen edge arrows (cover screens). */ marks?: boolean;
+export type View = { /** 0..1: the catch's cold grey grade (decision 163). */ caught?: number; w: number; h: number; tw: number; cam: Pos; cy: number; top: number; bottom: number; /** false: no off-screen edge arrows (cover screens). */ marks?: boolean;
   /** The crew's hideout (decision 159): the world renders the server room set instead of the district. Cells, origin at the spot inside the door. */
   stage?: { ox: number; oz: number; frame: HideoutFrame; door: number; crew: { name: string; col: string; x: number; z: number; face: 1 | -1 }[] } };
 export const th = (v: View) => v.tw / 2;
@@ -1490,12 +1491,14 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   if (pg && pg.d === s.d && s.t - pg.t < PING.shown && !lid) {
     const cc = tileToCell(pg.at), p = toScreen(v, cc.x, cc.y);
     const R = pg.r / SCALE, fade = 1 - (s.t - pg.t) / PING.shown;
+    // An outline with a soft edge and no fill, so the street under it stays readable (decision 163).
+    const ring = pingRing((R * v.tw) / Math.SQRT2, (R * th(v)) / Math.SQRT2, fade, now);
     ctx.save();
-    ctx.setLineDash([8, 6]);
-    ctx.lineDashOffset = now / 50;
-    ctx.strokeStyle = `rgba(${dangerRGB},${0.95 * fade})`; ctx.lineWidth = 2.5;
-    ctx.fillStyle = `rgba(${dangerRGB},${0.12 * fade})`;
-    ctx.beginPath(); ctx.ellipse(p.x, p.y, (R * v.tw) / Math.SQRT2, (R * th(v)) / Math.SQRT2, 0, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.setLineDash(ring.dash); ctx.lineDashOffset = ring.dashOffset;
+    ctx.strokeStyle = ring.stroke;
+    ctx.beginPath(); ctx.ellipse(p.x, p.y, ring.rx, ring.ry, 0, 0, 7);
+    ctx.globalAlpha = ring.edge.alpha; ctx.lineWidth = ring.edge.lineWidth; ctx.stroke();
+    ctx.globalAlpha = ring.alpha; ctx.lineWidth = ring.lineWidth; ctx.stroke();
     ctx.restore();
   }
   const r = s.runner;
@@ -1731,7 +1734,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   const beams = nightK > 0 ? huntersHere(s).filter((h) => torchOn(s, h) && (seen(h.pos) || Math.hypot(h.pos.x - r.pos.x, h.pos.y - r.pos.y) < 70)).map((h) => ({ h, fan: beamFan(s, h) })) : [];
   if (use3) {
     R3!.frame(scene3D(d), {
-      w: v.w, h: v.h, tw: v.tw, camX: v.cam.x, camY: v.cam.y, cy: v.cy, nightK, blackout: blackoutNow, now, dt: dtMs, figs: atlas3(v, people), fog: fogBuf, fogKey,
+      w: v.w, h: v.h, tw: v.tw, camX: v.cam.x, camY: v.cam.y, cy: v.cy, nightK, blackout: blackoutNow, caught: v.caught, now, dt: dtMs, figs: atlas3(v, people), fog: fogBuf, fogKey,
       walls: wallN, kind: d.kind, ...weatherAt(s.t), hour: (s.t / 60) % 24,
     });
   }

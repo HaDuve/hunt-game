@@ -32,7 +32,7 @@ export function Effects({ h }: { h: number }) {
           <Text style={font(12, '600', { color: RAW.xc9d0ea, textShadowColor: RAW.black, textShadowRadius: 8, textShadowOffset: { width: 0, height: 2 } })}>{e.loc.sub}</Text>
         </Animated.View>
       ) : null}
-      {e.beat ? <BeatCard key={e.beat.id} b={e.beat} h={h} /> : null}
+      {e.beat && !(e.beat.kind === 'caughtby' && e.catchPhase !== 'headline') ? <BeatCard key={e.beat.id} b={e.beat} h={h} /> : null}
       {e.alertbar ? (
         <Animated.View key={e.alertbar} style={[{ position: 'absolute', top: h * 0.34 - 28, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 12, opacity: 0 }, spotted]}>
           <Icon e="alert" size={28} color={T.danger} weight={2.2} />

@@ -2,6 +2,8 @@
 // first-time tips, jokers, toasts, the director's beats and effects, the entrance and the endings.
 // React components read this state and call its methods; nothing here imports React Native, so it is
 // unit-tested in Node (test/game.test.ts). Rules live in ../../src/survival/sim, drawing in ./render.
+import { NEON } from '../../../src/survival/neon';
+import { CATCH, CatchPhase, catchGrade, catchPhase, lockProgress } from '../../../src/survival/catch';
 import { beatMeaning, type Meaning } from '../ui/slam';
 import { CITY, KINDS } from '../../../src/survival/city';
 import { Appearance, Escapee, HOODS, Meta, NemesisRec, Reward, RunSetup, Settled, claim, finalePending, newAlias, newGamePlus, newMeta, parseMeta, planRun, rivalCrew, settle } from '../../../src/survival/meta';
@@ -215,7 +217,7 @@ export class Game {
   alertbar = 0;
   flash = 0;
   /** Board classes of the browser build: chased, starving, deploying, ending, end-*, cinebars, menu. */
-  flags = { chased: false, starving: false, deploying: false, ending: false, endKind: '' as '' | 'caught' | 'win' | 'collapsed', cinebars: false };
+  flags = { chased: false, starving: false, deploying: false, ending: false, endKind: '' as '' | 'caught' | 'win' | 'collapsed', cinebars: false, catchPhase: '' as '' | CatchPhase };
   /** Clock of the last frame drawn (render uses it for how long people have been in view). */
   drawNow = 0;
   /** The frame clock (camera animations are timed on it, so a zoom-out always starts at 0, never mid-way). */
@@ -837,10 +839,10 @@ export class Game {
   // ---------- runs ----------
   loadRun(seed: number, plan: RunSetup) {
     this.breakout = null; this.goAt = 0; this.relax = null; this.tipsAfter = 0;
-    this.s = newSim(seed, plan); colourRivals(this.s, this.meta.you.hood); this.speed = 0; resetAnims(); setRunnerHood(HOODS[this.meta.you.hood]?.c); this.bubbles = []; this.saidAt.clear(); this.saysLater.clear(); this.menu = null; this.mapOpen = false; this.endAt = 0;
+    this.s = newSim(seed, plan); colourRivals(this.s, this.meta.you.hood); this.speed = 0; resetAnims(); setRunnerHood(HOODS[this.meta.you.hood]?.c); this.bubbles = []; this.saidAt.clear(); this.saysLater.clear(); this.menu = null; this.mapOpen = false; this.endAt = 0; this.catchAt = 0; this.catchSeen = [];
     this.prev = null; this.usedThisRun = new Set(); this.waypoints = [];
     this.spottedThisRun = false; this.spotFreezeUntil = 0; this.alert = null;
-    this.flags = { chased: false, starving: false, deploying: false, ending: false, endKind: '', cinebars: false };
+    this.flags = { chased: false, starving: false, deploying: false, ending: false, endKind: '', cinebars: false, catchPhase: '' };
     this.beat = null; this.fx = null;
     this.view.cam = tileToCell(this.s.runner.pos); this.base.cam = { ...this.view.cam }; this.overview = null; this.escortShown = this.s.escort;
   }
@@ -1373,6 +1375,37 @@ export class Game {
     if (empty && this.speed > 0 && now - p.heart > 1700) { sfx.heartbeat(); p.heart = now; }
     this.prev = p;
   }
+  /** The catch sequence (decision 163): when it began (0: no catch), and the phases it has been through, in order. */
+  catchAt = 0;
+  catchSeen: CatchPhase[] = [];
+  /** The phase the catch is in now, or null when there is none. */
+  catchNow(now: number): CatchPhase | null { return this.catchAt ? catchPhase(now - this.catchAt) : null; }
+  private catchTick(now: number) {
+    if (!this.catchAt) { this.view.caught = 0; return; }
+    const ph = catchPhase(now - this.catchAt);
+    if (this.catchSeen[this.catchSeen.length - 1] !== ph) this.catchSeen.push(ph);
+    this.flags.catchPhase = ph;
+    this.view.caught = catchGrade(now - this.catchAt);
+  }
+  /** The red target lock closing on the runner (lock phase onward). */
+  private catchLock(ctx: CanvasRenderingContext2D, now: number) {
+    if (!this.catchAt) return;
+    const ms = now - this.catchAt, k = lockProgress(ms);
+    if (ms < CATCH.freeze + CATCH.grade) return;
+    const view = this.view, c = tileToCell(this.s.runner.pos), p = toScreen(view, c.x, c.y);
+    const e = 1 - Math.pow(1 - k, 3), R = 30 + (1 - e) * Math.max(view.w, view.h) * 0.4, y = p.y - 14, L = R * 0.35;
+    ctx.save();
+    ctx.strokeStyle = ctx.fillStyle = NEON.danger; ctx.lineWidth = 2;
+    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      ctx.beginPath(); ctx.moveTo(p.x + sx * R, y + sy * (R - L)); ctx.lineTo(p.x + sx * R, y + sy * R); ctx.lineTo(p.x + sx * (R - L), y + sy * R); ctx.stroke();
+    }
+    ctx.globalAlpha = 0.35;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(p.x - R - 6, y); ctx.moveTo(p.x + R + 6, y); ctx.lineTo(view.w, y);
+    ctx.moveTo(p.x, view.top); ctx.lineTo(p.x, y - R - 6); ctx.moveTo(p.x, y + R + 6); ctx.lineTo(p.x, view.h); ctx.stroke();
+    ctx.globalAlpha = 1; ctx.font = '700 10px ui-monospace, monospace'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    ctx.fillText(k >= 1 ? 'TARGET LOCKED' : `LOCKING ${Math.round(e * 100)}%`, p.x + R + 8, y - R + 10);
+    ctx.restore();
+  }
   /** How a run ends (decision 88). */
   private ending(now: number) {
     const s = this.s, res = s.result!;
@@ -1386,7 +1419,8 @@ export class Game {
       this.bubbles = []; this.saysLater.clear();
       if (h) this.bubbles = [{ who: { kind: 'hunter', id: h.id }, say: catchLine(h, /dumpster/.test(res.text) ? 'dumpster' : 'grab'), until: now + CINE.ms + 2400, tone: 'catch' }];
       this.beatCard('caughtby', h?.nemesis ? '☠ Your nemesis' : 'Corp hunter', 'CAUGHT', h ? `by ${h.name}` : '', h ? { app: h.app, nemesis: !!h.nemesis, name: h.name } : undefined);
-      sfx.sting(); this.later(() => { sfx.slam(); sfx.buzz([80, 50, 200]); }, 450);
+      this.catchAt = now;
+      sfx.sting(); this.later(() => sfx.buzz([80, 50, 200]), 450); this.later(() => sfx.slam(), CATCH.freeze + CATCH.grade + CATCH.lock);
     } else if (res.kind === 'win') {
       this.cine = { from: this.cineVal, to: 0.3, t0: now };
       this.flags.cinebars = true;
@@ -1445,6 +1479,7 @@ export class Game {
       this.endAt = now + (s.result.kind === 'collapsed' ? 4800 : CINE.ms + 900);
       this.ending(now);
     }
+    this.catchTick(now);
     if (this.overview && this.overview.phase === 'in' && now - this.overview.t0 >= OVERVIEW_MS) { this.overview = null; this.emit(); }
     // A couch or safehouse just offered: pause, pull back and show where it is (playtest feedback).
     if (s.escort && s.escort !== this.escortShown) {
@@ -1662,6 +1697,7 @@ export class Game {
     drawWorld(ctx, this.view, this.s, now, this.dt, this.bubbles, cm ? cm.at() : null, this.tip ? this.tip.at() : null, this.liveWaypoints(this.clk.now()));
     this.spotlight(ctx, now);
     this.reticle(ctx, now);
+    this.catchLock(ctx, now);
     this.overviewRings(ctx, now);
     this.countdown(ctx, now);
     this.departCompass(ctx, now);
