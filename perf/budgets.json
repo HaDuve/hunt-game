@@ -1,9 +1,9 @@
 {
-  "$comment": "PoC budgets from the owner's brief. gpu=true metrics are gated only on a real GPU (software GL in CI cannot say what a phone GPU does); the rest are gated on every run.",
+  "$comment": "PoC budgets from the owner's brief. gpuOnly=true (timing) metrics are gated only on a real GPU: on SwiftShader the CPU rasterizer stalls the GL calls and shares the CI cores with JS, so even CPU cost per frame is noise there. Draw calls, GPU memory and first load are exact everywhere and gated on every run.",
   "budgets": {
     "fps":          { "op": ">=", "value": 58,  "unit": "fps", "gpuOnly": true,  "label": "60 fps (avg, 2 fps vsync slack)" },
     "frameMsP95":   { "op": "<=", "value": 16.7, "unit": "ms", "gpuOnly": true,  "label": "p95 frame interval" },
-    "workMsP95":    { "op": "<",  "value": 16,  "unit": "ms",  "gpuOnly": false, "label": "p95 frame cost (CPU, or max(CPU, GPU) when timer queries exist)" },
+    "workMsP95":    { "op": "<",  "value": 16,  "unit": "ms",  "gpuOnly": true,  "label": "p95 frame cost (CPU, or max(CPU, GPU) when timer queries exist)" },
     "drawCalls":    { "op": "<",  "value": 150, "unit": "",    "gpuOnly": false, "label": "max draw calls in one frame, post included" },
     "gpuMB":        { "op": "<",  "value": 50,  "unit": "MB",  "gpuOnly": false, "label": "peak GPU memory (buffers + textures + render targets + backbuffer)" },
     "firstLoadMB":  { "op": "<",  "value": 10,  "unit": "MB",  "gpuOnly": false, "label": "bytes over the wire until the first frame" }

@@ -4,7 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-const dir = path.resolve(root, process.argv[2] && !process.argv[2].startsWith('--') ? process.argv[2] : 'results');
+const dir = process.argv[2] && !process.argv[2].startsWith('--') ? path.resolve(process.argv[2]) : path.join(root, 'results');
+// --require-all: every gated profile/tier must be present (the merged CI report); a missing run fails.
+const requireAll = process.argv.includes('--require-all');
 const mdArg = process.argv.indexOf('--md');
 const mdPath = mdArg > 0 ? path.resolve(process.argv[mdArg + 1]) : path.join(dir, 'RESULTS.md');
 const { gate, budgets } = JSON.parse(fs.readFileSync(path.join(root, 'budgets.json'), 'utf8'));
@@ -39,12 +41,12 @@ for (const { r } of runs) {
 }
 const missing = gate.filter((g) => !runs.some(({ r }) => r.profile === g.profile && r.tierRequested === g.tier)).map((g) => `${g.profile}/${g.tier}`);
 const md = [
-  `## Performance budgets: ${gateFail.length ? '❌ FAIL' : '✅ PASS'}`,
+  `## Performance budgets: ${gateFail.length || (requireAll && missing.length) || !runs.length ? '❌ FAIL' : '✅ PASS'}`,
   '',
   ...lines,
   '',
-  'ⓘ measured but not gated: timing on a software GPU (SwiftShader) or a virtualized one (emulator/simulator on a CI VM) says nothing about a phone GPU. Draw calls, GPU memory, first load and CPU cost per frame are gated on every run.',
-  missing.length ? `\nGated runs not present in this report: ${missing.join(', ')}.` : '',
+  'ⓘ measured but not gated: timing on a software GPU (SwiftShader) or a virtualized one (emulator/simulator on a CI VM) says nothing about a phone GPU. Draw calls, GPU memory and first load are gated on every run; fps, frame interval and frame cost only on a real GPU.',
+  missing.length ? `\nGated runs not present in this report${requireAll ? ' (fails the gate)' : ''}: ${missing.join(', ')}.` : '',
   gateFail.length ? `\n**Gate failures**\n\n${gateFail.map((x) => `- ${x}`).join('\n')}` : '',
   '',
 ].join('\n');
@@ -52,4 +54,6 @@ fs.mkdirSync(path.dirname(mdPath), { recursive: true });
 fs.writeFileSync(mdPath, md);
 console.log(md);
 if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md + '\n');
+if (!runs.length) { console.error(`no results under ${dir}`); process.exit(1); }
+if (requireAll && missing.length) { console.error(`missing gated runs: ${missing.join(', ')}`); process.exit(1); }
 process.exit(gateFail.length ? 1 : 0);
