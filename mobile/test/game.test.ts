@@ -4,11 +4,11 @@ import { ACT_HOLD, ACT_MAX, ACT_PEOPLE, ARRIVE_MS, BREAKOUT, CINE, DEPART_MS, DE
 import { lidRainPlaying, setAudioPlatform, unlock } from '../../src/survival/audio';
 import { fakePlatform } from '../../src/survival/fakeAudio';
 import { MIN_PER_SEC, START, fenceHop, grid, newSim, queue } from '../../src/survival/sim';
-import { CITY, GATES } from '../../src/survival/city';
+import { CITY, GATES, ROADS } from '../../src/survival/city';
 import { SCALE, centre, dist } from '../../src/survival/world';
 import { setWeather, toScreen } from '../../src/survival/render';
 import { HIDEOUT_MS, HIDEOUT_SHOTS, crewLines, hideoutFrame } from '../../src/survival/story';
-import { gateAt, pointAlong, roadHops, routeProgress, sideTo, spotAt, stationAt, transferRoute } from '../src/ui/mapGeom';
+import { gateAt, metroStations, planAt, planBox, pointAlong, roadCurve, roadHops, routeProgress, sideTo, spotAt, stationAt, transferRoute } from '../src/ui/mapGeom';
 import { PortraitCache, portraitRequest } from '../../src/survival/portrait3d';
 import { NONE, colorMatrix, cssFilter, filterTarget, isNone, stepFilter } from '../src/ui/canvasFilter';
 
@@ -1346,5 +1346,23 @@ describe('rain on the dumpster lid (#52 follow-up)', () => {
       g.intro();
       expect(lidRainPlaying()).toBe(false);
     } finally { setWeather(null); }
+  });
+});
+
+describe('neon city map (#54)', () => {
+  /** What the map draws from the game's layout: every geometry call the plans, roads and metro make. */
+  const drawMap = () => {
+    const W = 340, H = 500;
+    for (const c of CITY) { planAt(c.id, W, H); planBox(c.id, W, H); stationAt(c.id, W, H); expect(c.color).toMatch(/^#[0-9a-f]{6}$/); }
+    for (const [a, b] of ROADS) expect(roadCurve(a, b, W, H)).toBeTruthy();
+    expect(metroStations(W, H).length).toBeGreaterThan(0);
+  };
+  it('opening the threat screen and the city map raises no errors', () => {
+    g.enter(); g.introDone();
+    expect(g.screen).toBe('deploy');
+    expect(() => drawMap()).not.toThrow();
+    deployed();
+    expect(() => { g.toggleMap(); drawMap(); expect(g.mapOpen).toBe(true); g.closeMap(); }).not.toThrow();
+    expect(g.mapOpen).toBe(false);
   });
 });

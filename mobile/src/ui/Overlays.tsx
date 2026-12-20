@@ -172,7 +172,7 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
     <SheetBackdrop onClose={() => g.closeMap()} maxWidth={maxWidth}>
       <View style={[panel, { overflow: 'hidden' }]}>
         <Head title={title} icon={titleIcon} kicker={tr ? 'In transit' : 'Surveillance grid'} paused={!tr} right={tr ? <Badge tone="cyan" icon="hourglass">{`${tr.eta} min`}</Badge> : <RoundX onPress={() => g.closeMap()} />} />
-        <View style={[{ marginHorizontal: 8, borderRadius: r.sm, overflow: 'hidden', borderWidth: 1, borderColor: T.line }, grad(`radial-gradient(90% 80% at 50% 40%, ${RAW.x18202b}, ${RAW.x0c1016})`)]}>
+        <View style={[{ marginHorizontal: 8, borderRadius: r.sm, overflow: 'hidden', borderWidth: 1, borderColor: T.line }, grad(`radial-gradient(90% 80% at 50% 40%, ${T.sheet}, ${T.void})`)]}>
           <Svg viewBox={`0 0 ${W} ${H}`} width="100%" style={{ aspectRatio: W / H }}>
             <CityArt W={W} H={H} here={tr ? -1 : m.d} metro={metro} />
             {m.nodes.map((c) => {
@@ -184,8 +184,8 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
                     const w = planBox(c.id, W, H).w, h = planBox(c.id, W, H).h, R = Math.max(3, x.r * w);
                     return <Circle key={i} cx={(x.x - 0.5) * w} cy={(x.y - 0.5) * h} r={R} fill={T.cyan} fillOpacity={0.16} stroke={T.cyan} strokeWidth={1.4} strokeDasharray="3 2.5" />;
                   })}
-                  {c.rum ? <G transform={`translate(${planBox(c.id, W, H).w / 2 - 2},${-planBox(c.id, W, H).h / 2 + 2})`}><Circle r={12} fill={T.cyan} stroke={RAW.x0c1016} strokeWidth={2} /><IconG e="signal" x={0} y={0} size={13} color={T.void} weight={2.2} /></G> : null}
-                  {c.exit ? <G transform={`translate(${-planBox(c.id, W, H).w / 2 + 2},${-planBox(c.id, W, H).h / 2 + 2})`}><Circle r={12} fill={T.mint} stroke={RAW.x0c1016} strokeWidth={2} /><IconG e="door" x={0} y={0} size={14} color={T.void} weight={2.2} /></G> : null}
+                  {c.rum ? <G transform={`translate(${planBox(c.id, W, H).w / 2 - 2},${-planBox(c.id, W, H).h / 2 + 2})`}><Circle r={12} fill={T.cyan} stroke={T.void} strokeWidth={2} /><IconG e="signal" x={0} y={0} size={13} color={T.void} weight={2.2} /></G> : null}
+                  {c.exit ? <G transform={`translate(${-planBox(c.id, W, H).w / 2 + 2},${-planBox(c.id, W, H).h / 2 + 2})`}><Circle r={12} fill={T.mint} stroke={T.void} strokeWidth={2} /><IconG e="door" x={0} y={0} size={14} color={T.void} weight={2.2} /></G> : null}
                   {m.rivals.filter((x) => x.d === c.id).map((x) => {
                     const cx = (x.x - 0.5) * planBox(c.id, W, H).w, cy = (x.y - 0.5) * planBox(c.id, W, H).h;
                     return (
