@@ -32,7 +32,7 @@ function snapshot(req: ReturnType<typeof portraitRequest>, full: boolean): Promi
   return p;
 }
 
-  const o = { nemesis, bare, full, hood };
+export default function Portrait({ look, app, nemesis, w, h, radius = 12, ring, bare, full, fade, hood }: { look: Look; app?: Appearance; nemesis?: boolean; w: number; h: number; radius?: number; ring?: string; bare?: boolean; full?: boolean; fade?: boolean; hood?: string }) {
   // The request is memoised on what changes the figure; `st` records the snapshot (or its failure) for one key.
   const o = useMemo(() => ({ nemesis, bare, full, hood }), [nemesis, bare, full, hood]);
   const key = portraitKey(look, app, o);
