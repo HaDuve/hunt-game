@@ -4,10 +4,10 @@
 name: perf-budgets
 on:
   pull_request:
-    paths: ['perf/**', 'src/**', '.github/workflows/perf.yml']
+    paths: ['perf/**', 'src/**', 'poc/assets/**', '.github/workflows/perf.yml']
   push:
     branches: [poc/neon-noir]
-    paths: ['perf/**', 'src/**', '.github/workflows/perf.yml']
+    paths: ['perf/**', 'src/**', 'poc/assets/**', '.github/workflows/perf.yml']
   workflow_dispatch:
     inputs:
       secs: { description: 'Seconds measured per run', default: '10' }
@@ -19,6 +19,26 @@ env:
   SECS: ${{ inputs.secs || '10' }}
 
 jobs:
+  # The street block slice (poc/assets/dist) against the same budgets: draws, GPU MB on desktop and
+  # phone viewports, first load. check.mjs exits 1 on a breach, so asset changes are gated here.
+  assets:
+    name: Asset slice budgets (poc/assets)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults: { run: { working-directory: poc/assets } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: poc/assets/package-lock.json }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run check
+      - run: cat report/budget.md >> "$GITHUB_STEP_SUMMARY"
+        if: always()
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: assets-budget, path: poc/assets/report/budget.* }
+
   chrome:
     name: Headless Chrome (desktop + mid-range phone profile)
     runs-on: ubuntu-latest
