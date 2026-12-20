@@ -13,6 +13,7 @@
 //                    +4 only if `tune.sharpen` > 0)
 // All bloom passes together read about 1.1 texels per screen pixel; the composite pass reads 2 to 4.
 import * as THREE from 'three';
+import { DAY_GRADE } from './grade';
 
 export type PostParams = {
   /** 0 = day, 1 = night (the same value the world shader gets). */
@@ -69,7 +70,7 @@ export type PostTune = {
 const LEVELS = 5;
 const VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-const lerp3 = (o: THREE.Vector3, a: number[], b: number[], t: number) => o.set(lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t));
+const lerp3 = (o: THREE.Vector3, a: readonly number[], b: readonly number[], t: number) => o.set(lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t));
 
 export class Post3D {
   readonly tune: PostTune = {
@@ -354,7 +355,7 @@ export class Post3D {
     // Eye adaptation: a blackout is meant to feel dark, so the eye may open up less there.
     u.uAE.value.set(lerp(T.keyDay, T.keyNight, k), this.hdr ? T.autoExposure : 0, T.minEV, lerp(T.maxEV, Math.min(T.maxEV, 0.3), bk));
     // White balance (a little warm by day, a little cool at night) and manual exposure, folded into one multiplier.
-    const g = T.grade, temp = T.temperature + g * lerp(0.012, -0.015, k), tint = T.tint + g * lerp(0, 0.012, k);
+    const g = T.grade, temp = T.temperature + g * lerp(DAY_GRADE.temperature, -0.015, k), tint = T.tint + g * lerp(0, 0.012, k);
     const wr = 1 + temp, wg = 1 - tint, wb = 1 - temp, wn = Math.pow(2, T.exposureEV) / (0.2126 * wr + 0.7152 * wg + 0.0722 * wb);
     u.uPre.value.set(wr * wn, wg * wn, wb * wn);
     u.uBloom.value = T.bloom * lerp(T.bloomDay, T.bloomNight, k) * (1 - 0.5 * bk);
@@ -362,9 +363,9 @@ export class Post3D {
     u.uSeed.value.set((seed * 37.17) % 251, (seed * 91.73) % 239);
     // Fringe length in texture units: `aberration` CSS pixels at the corner along the long side of the screen.
     u.uLens.value.set(T.vignette * (1 + 0.35 * k), (T.aberration * this.dpr) / (0.35 * Math.max(this.pw, this.ph)), T.grain, 0);
-    // Grade. Day: warm and clear. Night: teal shadows, magenta lights, a touch more contrast and colour. Blackout: drained.
-    lerp3(u.uLift.value, [0.008, 0.004, 0], [0, 0.016, 0.03], k).multiplyScalar(g);
-    lerp3(u.uGain.value, [1.012, 1.0, 0.975], [1.03, 0.975, 1.045], k);
+    // Grade. Day: cool and overcast (grade.ts). Night: teal shadows, magenta lights, a touch more contrast and colour. Blackout: drained.
+    lerp3(u.uLift.value, DAY_GRADE.lift, [0, 0.016, 0.03], k).multiplyScalar(g);
+    lerp3(u.uGain.value, DAY_GRADE.gain, [1.03, 0.975, 1.045], k);
     u.uGain.value.set(lerp(1, u.uGain.value.x, g), lerp(1, u.uGain.value.y, g), lerp(1, u.uGain.value.z, g));
     u.uLook.value.set(lerp(1, lerp(1.06, 1.1, k) * (1 - 0.35 * bk), g), lerp(1, lerp(1.02, 1.05, k), g), Math.min(1, Math.max(0, p.danger)) * (0.6 + 0.4 * Math.sin(p.now * 0.0063)));
     this.pass(m, null);

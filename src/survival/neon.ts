@@ -20,3 +20,8 @@ export const NEON = {
 } as const;
 
 export type NeonName = keyof typeof NEON;
+
+/** The dark metal of in-world dressing (sign housings, billboard frames, cables): near-black with a violet cast. */
+export const NOIR = { housing: '#1b1626', cable: '#120f1a' } as const;
+/** The colours neon signs, shop fronts and billboards take, in the order the world renderer cycles through them. */
+export const SIGN_NEONS = [NEON.magenta, NEON.cyan, NEON.amber, NEON.mint] as const;
