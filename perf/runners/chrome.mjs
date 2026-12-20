@@ -44,7 +44,8 @@ for (const p of profiles) for (const tier of tiers) {
   r.profile = p; r.runner = `headless-chrome${gpu ? '-gpu' : ''}`; r.cpuThrottle = cpu; r.pageErrors = errs; r.wallMs = Date.now() - t0;
   const name = `${p}-${tier}`;
   await page.evaluate(() => { const h = document.getElementById('hud'); if (h) h.style.display = 'none'; });
-  await page.screenshot({ path: path.join(out, `${name}.png`) });
+  // A screenshot needs a fresh compositor frame; on a 2-core CI runner with SwiftShader that can take long. Proof only, never fatal.
+  await page.screenshot({ path: path.join(out, `${name}.png`), timeout: 120000 }).catch((e) => console.warn(`${name}: no screenshot (${e.message.split('\n')[0]})`));
   fs.writeFileSync(path.join(out, `${name}.json`), JSON.stringify(r, null, 2));
   const m = r.metrics, bad = r.checks.filter((c) => c.status === 'fail').map((c) => c.key);
   console.log(`${name.padEnd(13)} tier=${r.tierFinal.padEnd(4)} fps=${m.fps} p95=${m.frameMsP95}ms cpu95=${m.cpuMsP95}ms draws=${m.drawCalls} gpu=${m.gpuMB}MB load=${m.firstLoadMB}MB ${bad.length ? 'FAIL ' + bad.join(',') : 'ok'}  [${r.gpu}]`);
