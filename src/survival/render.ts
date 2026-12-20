@@ -42,7 +42,9 @@ export function rain2D(ctx: CanvasRenderingContext2D, v: View, rain: number, now
 /** Camera: `cam` (cell units) is drawn at screen (w/2, cy). `top`/`bottom` are the HUD-free band of the screen. */
 export type View = { /** The title's rainy night street (#62, titleScene.ts): rain, night and hour are forced, the sim clock is not. */ scene?: TitleScene; /** 0..1: the catch's cold grey grade (decision 163). */ caught?: number; w: number; h: number; tw: number; cam: Pos; cy: number; top: number; bottom: number; /** false: no off-screen edge arrows (cover screens). */ marks?: boolean;
   /** The crew's hideout (decision 159): the world renders the server room set instead of the district. Cells, origin at the spot inside the door. */
-  stage?: { ox: number; oz: number; frame: StageShot; door: number; crew: { name: string; col: string; x: number; z: number; face: 1 | -1 }[] } };
+  stage?: { ox: number; oz: number; frame: StageShot; door: number; crew: { name: string; col: string; x: number; z: number; face: 1 | -1 }[];
+    /** The intro's street beats: the crew fading (0..1), the district's hunters fading in, and the light (night 0..1, hour). */
+    crewAlpha?: number; hunters?: { id: number; pos: Pos; app?: Hunter['app']; nemesis?: boolean; alpha: number }[]; light?: { night: number; hour: number } } };
 export const th = (v: View) => v.tw / 2;
 
 /** Cell coordinates (floats) → screen pixels at ground level. */
@@ -1886,16 +1888,31 @@ function drawStage(ctx: CanvasRenderingContext2D, v: View, s: SimState, d: Distr
     const a = animate(`stage${k}`, { x: (st.ox + c.x) * SCALE - 0.5, y: (st.oz + c.z) * SCALE - 0.5 }, dtMs, false);
     if (!f.seats[k]?.moving) a.face = c.face;
     const cc = tileToCell(a);
-    return { x: cc.x, y: cc.y, look: 'hacker' as Look, a, seed: hash(k, 5, 3), o: { hood: c.col } };
-  });
+    return { x: cc.x, y: cc.y, look: 'hacker' as Look, a, seed: hash(k, 5, 3), o: { hood: c.col, alpha: st.crewAlpha ?? 1 } };
+  }).filter(() => (st.crewAlpha ?? 1) > 0.02);
+  for (const h of st.hunters ?? []) {
+    if (h.alpha <= 0.02) continue;
+    const a = animate(`stageH${h.id}`, h.pos, dtMs, false), cc = tileToCell(a);
+    people.push({ x: cc.x, y: cc.y, look: 'hunter', a, seed: hash(h.id, 9, 2), o: { app: h.app, nemesis: !!h.nemesis, alpha: h.alpha } });
+  }
   R3!.frame(scene3D(d), {
-    w: v.w, h: v.h, tw: v.tw, camX: v.cam.x, camY: v.cam.y, cy: v.cy, nightK: 0.4, blackout: false, now, dt: dtMs, figs: atlas3(v, people), fog: fogBuf, fogKey,
-    walls: wallN, kind: d.kind, hour: STAGE_HOUR,
+    w: v.w, h: v.h, tw: v.tw, camX: v.cam.x, camY: v.cam.y, cy: v.cy, nightK: st.light?.night ?? 0.4, blackout: false, now, dt: dtMs, figs: atlas3(v, people), fog: fogBuf, fogKey,
+    walls: wallN, kind: d.kind, hour: st.light?.hour ?? STAGE_HOUR,
     stage: { ox: st.ox, oz: st.oz, trace: f.trace, alarm: f.alarm, sticks: f.sticks, door: st.door, sink: f.sink, now, screen: f.screen, shards: f.shards },
   });
   const scale = v.tw / 64;
+  // The intro's hunters: a red pulse round each, so they read as hunters from up over the district.
+  for (const p of people) {
+    if (p.look !== 'hunter') continue;
+    const q = toScreen(v, p.x, p.y), k = (now / 900 + p.seed) % 1, al = p.o.alpha ?? 1;
+    ctx.save(); ctx.globalAlpha = al * (1 - k) * 0.9; ctx.strokeStyle = NEON.danger; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.ellipse(q.x, q.y, (10 + 26 * k) * scale * 2, (5 + 13 * k) * scale * 2, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.globalAlpha = al * 0.8; ctx.fillStyle = NEON.danger; ctx.beginPath(); ctx.arc(q.x, q.y - 58 * scale, 4 * Math.max(1, scale * 1.5), 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
   st.crew.forEach((c, k) => {
-    const p = toScreen(v, people[k].x, people[k].y), fa = 1 - f.sink;
+    if (!people[k] || people[k].look !== 'hacker') return;
+    const p = toScreen(v, people[k].x, people[k].y), fa = (1 - f.sink) * (st.crewAlpha ?? 1);
     if (fa < 0.05 || !c.name) return;
     ctx.save(); ctx.globalAlpha = fa; plate(ctx, p.x, p.y - 36 * scale, c.name, scale, c.col); ctx.restore();
   });

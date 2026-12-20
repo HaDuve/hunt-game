@@ -241,6 +241,32 @@ export function Intro({ done, insets }: { done: () => void; insets: { top: numbe
   );
 }
 
+/** The plan over the morning city (the intro's last beat): three key shards light one by one, then the backdoor, then a
+ *  sun for every day to survive. The same parts as the 2D slide, as a card on top of the world. */
+function PlanCard({ ms, op, top, big }: { ms: number; op: number; top: number; big: boolean }) {
+  const on = (at: number) => Math.max(0, Math.min(1, (ms - at) / 350));
+  const tile = (k: number, e: 'shard' | 'door', at: number, c: string) => (
+    <View key={k} style={{ width: 46, height: 46, borderRadius: 12, borderWidth: 2, borderColor: c, backgroundColor: A.black(0.55), alignItems: 'center', justifyContent: 'center', opacity: 0.25 + 0.75 * on(at), transform: [{ scale: 0.85 + 0.15 * on(at) }] }}>
+      <Icon e={e} size={24} color={c} />
+    </View>
+  );
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', top, left: 0, right: 0, alignItems: 'center', opacity: op, zIndex: 2, transform: [{ scale: big ? 1.45 : 1 }, { translateY: big ? 14 : 0 }] }}>
+      <View style={{ alignItems: 'center', gap: 10, paddingVertical: 14, paddingHorizontal: 18, borderRadius: 16, backgroundColor: A.black(0.5), borderWidth: 1, borderColor: T.lineHi }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          {[0, 1, 2].map((k) => tile(k, 'shard', 500 + k * 450, T.cyan))}
+          <Icon e="chevR" size={18} color={on(1900) > 0 ? T.ink : A.white(0.25)} />
+          {tile(3, 'door', 1900, RAW.mintScene)}
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, opacity: 0.3 + 0.7 * on(2500) }}>
+          {Array.from({ length: SURVIVE_DAYS }, (_, k) => <Icon key={k} e="sun" size={16} color={ms > 2600 + k * 260 ? T.amber : RAW.x5a5f75} />)}
+          <Text style={font(13, '700', { color: RAW.white, marginLeft: 6 })}>{`Survive ${SURVIVE_DAYS} days`}</Text>
+        </View>
+      </View>
+    </View>
+  );
+}
+
 /** A speech bubble in the comic's own units: rounded, white, with a tail down to the speaker at (x, y). */
 function Say({ x, y, text, op, lift = 0 }: { x: number; y: number; text: string; op: number; lift?: number }) {
   // `lift`: the bubble stands that much higher on a longer tail, so two can be up at once. It stays inside the middle of
@@ -370,15 +396,15 @@ export function HideoutCaptions({ caption, next, skip, insets }: {
  *  the caption, the letterbox bars, the progress ticks, camera 7's lens (CAM 07, REC, the lock box, scan lines) and the two buttons.
  *  Tap or ▸ for the next shot, ⏭ to leave. */
 export function IntroShots({ now, next, skip, insets }: {
-  now: () => { id: string; shot: number; ms: number; count: number; caption: string; alarm: boolean; lock: { k: number; op: number } } | null;
+  now: () => { id: string; shot: number; ms: number; count: number; caption: string; alarm: boolean; lock: { k: number; op: number }; plan: number; lockAt: { x: number; y: number } } | null;
   next: () => void; skip: () => void; insets: { top: number; bottom: number };
 }) {
   const [f, setF] = useState<ReturnType<typeof now>>(null);
-  const { height } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const reduced = useReducedMotion();
   useEffect(() => {
     let raf = 0;
-    const tick = () => { setF((p) => { const n = now(); return p && n && p.shot === n.shot && n.id !== 'cam7' && Math.abs(p.ms - n.ms) < 100 ? p : n; }); raf = requestAnimationFrame(tick); };
+    const tick = () => { setF((p) => { const n = now(); return p && n && p.shot === n.shot && n.id !== 'cam7' && n.id !== 'plan' && Math.abs(p.ms - n.ms) < 100 ? p : n; }); raf = requestAnimationFrame(tick); };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -391,7 +417,7 @@ export function IntroShots({ now, next, skip, insets }: {
       {f.alarm ? <View pointerEvents="none" style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }, { boxShadow: `inset 0 0 120px 30px ${A.danger(0.55)}` }]} /> : null}
       {cam ? (
         <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
-          <View style={{ position: 'absolute', left: '50%', top: '42%', width: 84, height: 126, marginLeft: -42, marginTop: -63, borderWidth: 2, borderColor: T.danger, opacity: f.lock.op, transform: [{ scale: f.lock.k }] }}>
+          <View style={{ position: 'absolute', left: f.lockAt.x - 32, top: f.lockAt.y - 88, width: 64, height: 98, borderWidth: 2, borderColor: T.danger, opacity: f.lock.op, transform: [{ scale: f.lock.k }] }}>
             <Text style={{ position: 'absolute', top: -16, left: 0, width: 120, color: T.danger, ...monoFace('700'), fontSize: 11 }}>MATCH 97%</Text>
           </View>
           <Text style={{ position: 'absolute', left: 16, top: height * 0.07 + 12 + insets.top, color: RAW.xccffee, ...monoFace('700'), fontSize: 12 }}>CAM 07</Text>
@@ -403,6 +429,7 @@ export function IntroShots({ now, next, skip, insets }: {
           <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, opacity: 0.1, ...grad(`repeating-linear-gradient(0deg, ${RAW.black} 0px, ${RAW.black} 2px, transparent 2px, transparent 5px)`) }} />
         </View>
       ) : null}
+      {f.id === 'plan' ? <PlanCard ms={f.ms} op={f.plan} top={height * 0.07 + 24 + insets.top} big={width >= 700} /> : null}
       <Animated.View key={`c${f.shot}`} pointerEvents="none" style={[{ position: 'absolute', left: 0, right: 0, bottom: 64 + insets.bottom, height: CAP, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 22, zIndex: 2 }, fadeIn(250)]}>
         <Text style={font(17, '500', { color: RAW.white, lineHeight: 24, textAlign: 'center', maxWidth: 480, textShadowColor: RAW.black, textShadowRadius: 8 })}>{f.caption}</Text>
       </Animated.View>

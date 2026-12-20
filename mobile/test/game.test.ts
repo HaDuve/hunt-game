@@ -11,7 +11,7 @@ import { TITLE_SCENE } from '../../src/survival/titleScene';
 import { LEAKS } from '../../src/survival/meta';
 import { beatMeaning } from '../src/ui/slamPlan';
 import { RAIN2D, headPartsFor, rain2D, set3D, setLayerFactory, setWeather, toScreen } from '../../src/survival/render';
-import { HIDEOUT_MS, HIDEOUT_SHOTS, INTRO_SHOTS, SLIDES, crewLines, hideoutFrame, introFrame } from '../../src/survival/story';
+import { HIDEOUT_MS, HIDEOUT_SHOTS, INTRO_SHOTS, crewLines, hideoutFrame, introFrame } from '../../src/survival/story';
 import { gateAt, metroStations, planAt, planBox, pointAlong, roadCurve, roadHops, routeProgress, sideTo, spotAt, stationAt, transferRoute } from '../src/ui/mapGeom';
 import { PortraitCache, portraitModel, portraitRequest } from '../../src/survival/portrait3d';
 import { buildPortraitScene } from '../../src/survival/portraitGL';
@@ -1598,8 +1598,8 @@ describe('neon city map (#54)', () => {
   });
 });
 
-describe('the intro as five shots (decision 162, #59)', () => {
-  it('advances through 5 shots, each with its slide caption, then the briefing', () => {
+describe('the intro as one take (decision 162, reworked)', () => {
+  it('advances through 6 beats, each with its caption, then the briefing', () => {
     g.enter();
     g.intro3d = true;
     expect(g.screen).toBe('intro');
@@ -1607,20 +1607,21 @@ describe('the intro as five shots (decision 162, #59)', () => {
     for (let i = 0; i < INTRO_SHOTS.length; i++) {
       const n = g.introNow()!;
       expect(n.shot).toBe(i);
-      expect(n.caption).toBe(SLIDES[i].text);
-      expect(n.count).toBe(5);
+      expect(n.caption).toBe(INTRO_SHOTS[i].caption);
+      expect(n.count).toBe(6);
       ids.push(n.id);
-      // The renderer is handed the set with the four hoods while the shot plays.
-      expect(g.stageNow()!.crew).toHaveLength(4);
+      // The renderer is handed this run's set: you and the crew, with your names.
+      expect(g.stageNow()!.crew.length).toBeGreaterThan(0);
+      expect(g.stageNow()!.crew.some((c) => c.name === g.meta.you.alias)).toBe(true);
       expect(g.stageNow()!.frame.cam.zoom).toBeGreaterThan(0);
       g.introNext();
     }
-    expect(ids).toEqual(['room', 'download', 'cam7', 'split', 'shards']);
+    expect(ids).toEqual(['room', 'download', 'trace', 'cam7', 'hunt', 'plan']);
     expect(g.screen).toBe('deploy');
     expect(g.introNow()).toBe(null);
   });
 
-  it('each shot holds its slide time, then the next comes by itself', () => {
+  it('each beat holds its time, then the next comes by itself', () => {
     g.enter(); g.intro3d = true;
     INTRO_SHOTS.forEach((sh, i) => {
       expect(g.introNow()!.shot).toBe(i);
@@ -1631,29 +1632,60 @@ describe('the intro as five shots (decision 162, #59)', () => {
     expect(g.screen).toBe('deploy');
   });
 
-  it('skip ends the intro mid-shot and goes on to the briefing', () => {
+  it('a played intro has shown the room: the run then opens on the street, the room is not shown twice', () => {
     g.enter(); g.intro3d = true;
-    g.introNext(); g.introNext();
-    expect(g.introNow()!.id).toBe('cam7');
+    for (let i = 0; i < 4; i++) g.introNext();
+    expect(g.introNow()!.id).toBe('hunt');
     g.introDone();
     expect(g.screen).toBe('deploy');
-    expect(g.introNow()).toBe(null);
+    g.skipLineup();
+    expect(g.screen).toBe('none');
+    expect(g.hideoutNow()).toBe(null);
+    expect(g.breakout).not.toBe(null);
+    clk.advance(BREAKOUT.count + 3 * BREAKOUT.beat + 50, g);
+    expect(g.breakout).toBe(null);
+    expect(g.speed).toBe(1);
   });
 
-  it('the shots are data: the download completes, camera 7 locks on, the four split, the shards light', () => {
-    expect(INTRO_SHOTS).toHaveLength(SLIDES.length);
-    expect(introFrame(1, 0).screen!.pct).toBe(0);
-    expect(introFrame(1, 3000).screen!.pct).toBe(100);
+  it('skipped before the street, the run still opens in the hideout', () => {
+    g.enter(); g.intro3d = true;
+    g.introNext(); g.introNext();
+    expect(g.introNow()!.id).toBe('trace');
+    g.introDone();
+    expect(g.screen).toBe('deploy');
+    g.skipLineup();
+    expect(g.screen).toBe('breakout');
+    expect(g.hideoutNow()).not.toBe(null);
+  });
+
+  it('the beats are data: one camera with no jumps, the download, the alarm, the room sinks, camera 7, the hunters', () => {
+    // One take: the camera never jumps between consecutive moments, across every beat.
+    let prev = introFrame(0, 0).cam;
+    INTRO_SHOTS.forEach((sh, k) => {
+      for (let ms = 0; ms <= sh.ms; ms += 50) {
+        const c = introFrame(k, ms).cam;
+        expect(Math.hypot(c.x - prev.x, c.z - prev.z)).toBeLessThan(0.25);
+        expect(Math.abs(Math.log(c.zoom / prev.zoom))).toBeLessThan(0.05);
+        prev = c;
+      }
+    });
+    expect(introFrame(0, 0).screen!.pct).toBe(0);
+    expect(introFrame(1, 2500).screen!.pct).toBe(100);
     expect(introFrame(1, 4400).sticks.every(Boolean)).toBe(true);
-    expect(introFrame(2, 500).lock.op).toBe(0);
-    expect(introFrame(2, 2000).lock).toEqual({ k: 1, op: 1 });
-    const a = introFrame(3, 300).seats, b = introFrame(3, 4200).seats;
-    expect(Math.hypot(a[0].x - a[2].x, a[0].z - a[2].z)).toBeLessThan(0.1);
-    expect(Math.hypot(b[0].x - b[2].x, b[0].z - b[2].z)).toBeGreaterThan(5);
-    expect(introFrame(3, 4200).cam.zoom).toBeLessThan(introFrame(3, 0).cam.zoom);
-    expect(introFrame(4, 100).shards).toBe(0);
-    expect(introFrame(4, 4000).shards).toBe(3);
-    expect(introFrame(3, 100).sink).toBe(1);
+    expect(introFrame(2, 1000).alarm).toBe(false);
+    expect(introFrame(2, 2000).alarm).toBe(true);
+    expect(introFrame(2, 3000).sticks.some(Boolean)).toBe(false);
+    expect(introFrame(2, 100).sink).toBe(0);
+    expect(introFrame(2, 4800).sink).toBe(1);
+    expect(introFrame(3, 500).lock.op).toBe(0);
+    expect(introFrame(3, 2200).lock.k).toBe(1);
+    expect(introFrame(4, 100).hunters).toBe(0);
+    expect(introFrame(4, 4000).hunters).toBe(1);
+    expect(introFrame(4, 4000).crew).toBe(0);
+    // The night runs to the morning the run starts in.
+    expect(introFrame(3, 100).night).toBeGreaterThan(0.8);
+    expect(introFrame(5, 1000).night).toBe(0);
+    expect(introFrame(5, 1000).hour).toBeCloseTo(8.2, 1);
     expect(introFrame(0, 100).sink).toBe(0);
   });
 
