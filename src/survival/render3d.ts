@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { Post3D } from './post3d';
 import { DAY_LIGHT } from './grade';
-import { NIGHT_LOOK, dressDistrict, dressLights, neonLevel, signGlow, type DressLight } from './dressing';
+import { NIGHT_LOOK, dressDistrict, dressLights, nearestNeons, pickNeons, signGlow, type DressLight, type NeonCand } from './dressing';
 import { Fx3D, fxSceneFrom } from './fx3d';
 import { HeadPart, MAX_HEAD_PARTS } from './figure';
 import { Stage3D, StageFrame } from './stage3d';
@@ -191,7 +191,7 @@ const cityFn = (n: number, P: string, C: string, lamp: string, guard: string) =>
   }`;
 /** GLSL twin of dressing.ts neonLevel(): a sign (`on` = its switch-on hour, 19..21) is dark until then, flickers for
  *  `flickerHours`, then burns steady until the morning. */
-const NEON_ON = `
+export const NEON_ON = `
   float neonOn(float on, float hr) {
     if (hr < on) return hr < ${NIGHT_LOOK.offHour.toFixed(1)} ? 1.0 : 0.0;
     float t = (hr - on) / ${NIGHT_LOOK.flickerHours.toFixed(3)};
@@ -279,7 +279,7 @@ export class Renderer3D {
   stats = { calls: 0, tris: 0, fps: 60 };
   private ema = 16; private last = 0;
   private facSet = new Set<number>(); private facTmp = new Set<number>();
-  private shadowDirty = false; private shadowAt = 0; private neonAt = 0; private near: { x: number; y: number; z: number; color: string; on?: number }[] = []; private dressL: DressLight[] = [];
+  private shadowDirty = false; private shadowAt = 0; private neonAt = 0; private near: NeonCand[] = []; private pickedNeons: NeonCand[] = []; private pickedLevels: number[] = []; private dressL: DressLight[] = [];
   private bg = new THREE.Color();
   // Scratch values for light(): nothing is allocated per frame.
   private cA = new THREE.Color(); private cB = new THREE.Color(); private gAvg = new THREE.Color(0.3, 0.3, 0.28);
@@ -814,13 +814,14 @@ export class Renderer3D {
       g.ball(l.x, LAMP_H, l.y, 0.05, 0.05, 0.05, col('#d9dde3'), { glow: col('#ffe2a0') });
     }
     // Neon noir dressing (dressing.ts): decorative boxes merged into this same mesh, so no extra draw call.
-    for (const d of dressDistrict(sc)) {
+    const dressed = dressDistrict(sc);
+    for (const d of dressed) {
       const o: QOpt = { cell: d.roof ? [(d.cell[0] + 0.5) / CW, (d.cell[1] + 0.5) / CH, 1] : [(d.cell[0] + 0.5) / CW, (d.cell[1] + 0.5) / CH, 0] };
       if (d.glow) { o.glow = col(d.glow); o.on = d.on; }
       const c = col(d.color);
       g.box(d.x0, d.y0, d.z0, d.x1, d.y1, d.z1, c, c, o);
     }
-        this.dressL = dressLights(dressDistrict(sc));
+    this.dressL = dressLights(dressed);
     this.bakeRefl(sc, wins);
     const geo = g.build();
     const mesh = new THREE.Mesh(geo, this.world('static'));
@@ -967,18 +968,14 @@ export class Renderer3D {
     this.U.uHour.value = nHour; this.U.uSignGlow.value = signGlow(nHour, k, f.blackout);
     if (f.now - this.neonAt > 400 || this.neonAt > f.now) {
       this.neonAt = f.now;
-      const d2 = (a: { x: number; y: number }) => Math.hypot(a.x - f.camX, a.y - f.camY);
-      this.near = [...this.cur!.neon.map((n) => ({ x: n.x, y: n.y, z: 0.45, color: n.color })), ...this.dressL.map((l) => ({ x: l.x, y: l.z, z: l.y, color: l.color, on: l.on }))]
-        .sort((a, b) => d2(a) - d2(b)).slice(0, NEONS * 4);
+      this.near = nearestNeons<NeonCand>([...this.cur!.neon.map((n) => ({ x: n.x, y: n.y, z: 0.45, color: n.color })), ...this.dressL.map((l) => ({ x: l.x, y: l.z, z: l.y, color: l.color, on: l.on }))], f.camX, f.camY, NEONS * 4);
     }
     const on = k * (f.blackout ? 0 : 1.5);
+    const picked = this.pickedNeons, levels = this.pickedLevels, n = pickNeons(this.near, nHour, on, picked, levels);
     let li = 0;
-    for (const e of this.near) {
-      if (li >= NEONS) break;
-      const lv = on > 0.01 ? neonLevel(nHour, e.on) : 0;
-      if (lv <= 0.01) continue;
-      this.U.uNeonP.value[li].set(e.x, e.z, e.y); this.U.uNeonC.value[li].copy(col(e.color)).multiplyScalar(on * lv * (e.on === undefined ? 1 : 0.6));
-      li++;
+    for (; li < n; li++) {
+      const e = picked[li];
+      this.U.uNeonP.value[li].set(e.x, e.z, e.y); this.U.uNeonC.value[li].copy(col(e.color)).multiplyScalar(on * levels[li] * (e.on === undefined ? 1 : 0.6));
     }
     for (; li < NEONS; li++) { this.U.uNeonP.value[li].set(0, -99, 0); this.U.uNeonC.value[li].setRGB(0, 0, 0); }
   }

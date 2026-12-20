@@ -8,6 +8,14 @@ vi.mock('react-native', () => ({ Platform: { OS: 'web', select: (o: Record<strin
 const UI = join(__dirname, '../src/ui');
 const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
 const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+/** CIE76 ΔE between two #rrggbb colours (sRGB, D65). */
+const lab = (h: string) => {
+  const [r, g, b] = rgb(h).map((v) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+  const f = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+  const x = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047), y = f(0.2126 * r + 0.7152 * g + 0.0722 * b), z = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883);
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+};
+const deltaE = (a: string, b: string) => Math.hypot(...lab(a).map((v, i) => v - lab(b)[i]));
 
 describe('district colours', () => {
   it('every district kind has a distinct colour, built from the neon palette', async () => {
@@ -17,11 +25,12 @@ describe('district colours', () => {
     const cols = KINDS.map((k) => k.color);
     for (const c of cols) expect(c).toMatch(/^#[0-9a-f]{6}$/);
     expect(new Set(cols).size).toBe(cols.length);
-    // Visibly apart, not just different strings.
-    for (let i = 0; i < cols.length; i++) for (let j = i + 1; j < cols.length; j++) {
-      const a = rgb(cols[i]), b = rgb(cols[j]);
-      expect(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])).toBeGreaterThan(40);
-    }
+    // Visibly apart (perceptually, CIE76 ΔE), not just different strings.
+    for (let i = 0; i < cols.length; i++) for (let j = i + 1; j < cols.length; j++) expect(deltaE(cols[i], cols[j]), `${KINDS[i].key} vs ${KINDS[j].key}`).toBeGreaterThan(22);
+    // Pure cyan is the metro's: no district reads as it (nor as the water's deep cyan).
+    for (const k of KINDS) { expect(k.color, k.key).not.toBe(NEON.cyan); expect(deltaE(k.color, NEON.cyan), k.key).toBeGreaterThan(35); expect(deltaE(k.color, NEON.cyanDeep), k.key).toBeGreaterThan(30); }
+    // Downtown and Harbor, which used to be the two cyans, are different blues now.
+    expect(deltaE(DISTRICT_NEON.downtown, DISTRICT_NEON.harbor)).toBeGreaterThan(40);
     for (const k of KINDS) expect(k.color).toBe(DISTRICT_NEON[k.key]);
     // The danger red stays the one danger colour.
     expect(cols).not.toContain(NEON.danger);

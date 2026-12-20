@@ -14,6 +14,7 @@ import { buildPortraitScene } from '../../src/survival/portraitGL';
 import { drawPortrait } from '../../src/survival/render';
 import { DAY } from '../../src/survival/sim';
 import { debriefTone, dossierData, flipPlan } from '../src/ui/debrief';
+import { CATCH, lockBox } from '../../src/survival/catch';
 import { NONE, colorMatrix, cssFilter, filterTarget, isNone, stepFilter } from '../src/ui/canvasFilter';
 
 const buzzes: (number | number[])[] = [];
@@ -664,7 +665,43 @@ describe('the catch sequence (decision 163)', () => {
     expect(grades[0]).toBe(0);
     expect(Math.max(...grades)).toBe(1);
     expect(g.screen).toBe('result');
-    expect(clk.now() - t0).toBeLessThan(CINE.ms + 900 + 1300); // same as the 'endings' test: ends within the old window
+    // The run ends exactly when it always did: the cinematic's length plus 900 ms after the catch (to the next frame).
+    const took = clk.now() - t0;
+    expect(took).toBeGreaterThanOrEqual(CINE.ms + 900);
+    expect(took).toBeLessThan(CINE.ms + 900 + 1000 / 60 * 2 + 150);
+  });
+  it('the freeze phase really freezes: the world clock stops at the catch, the push-in starts after it', () => {
+    deployed();
+    clk.advance(CINE.ms + 300, g);
+    g.skipTips(); g.tip = null;
+    g.s.result = { kind: 'caught', by: g.s.hunters[0].id } as never;
+    clk.advance(150, g);
+    expect(g.catchAt).toBeGreaterThan(0);
+    const at = g.catchAt;
+    expect(g.worldClock(at + 100, 16)).toEqual({ now: at, dt: 0 });
+    expect(g.worldClock(at + CATCH.freeze - 1, 16)).toEqual({ now: at, dt: 0 });
+    expect(g.worldClock(at + CATCH.freeze, 16)).toEqual({ now: at + CATCH.freeze, dt: 16 });
+    expect(g.cine!.t0).toBe(at + CATCH.freeze);
+    // The zoom does not move during the freeze.
+    const z0 = g.cineVal; 
+    while (clk.now() + 16 < at + CATCH.freeze) clk.advance(16, g);
+    expect(g.cineVal).toBeCloseTo(z0, 6);
+    expect(g.worldClock(at + 5000, 16)).toEqual({ now: at + 5000, dt: 16 }); // long after the freeze: a plain pass-through
+  });
+  it('the target lock is a UI box in screen pixels (not drawn into the filtered canvas) that closes in, and just appears locked under reduced motion', () => {
+    expect(lockBox(100, { x: 200, y: 300 }, 390, 844)).toBeNull();
+    const early = lockBox(CATCH.freeze + CATCH.grade + 10, { x: 200, y: 300 }, 390, 844)!, late = lockBox(CATCH.freeze + CATCH.grade + CATCH.lock, { x: 200, y: 300 }, 390, 844)!;
+    expect(early.R).toBeGreaterThan(late.R); expect(late.R).toBe(30); expect(late.label).toBe('TARGET LOCKED'); expect(early.label).toMatch(/LOCKING/);
+    const still = lockBox(CATCH.freeze + CATCH.grade + 10, { x: 200, y: 300 }, 390, 844, true)!;
+    expect(still.R).toBe(30); expect(still.k).toBe(1);
+    // In the game it follows the runner and only exists once the catch has happened.
+    deployed();
+    expect(g.catchLockBox()).toBeNull();
+  });
+  it('with the 3D post pass on, the caught CSS/Skia filter stays off (post3d grades the world; the lock and overlays stay red)', () => {
+    for (const phase of ['freeze', 'grade', 'lock', 'headline']) expect(filterTarget({ starving: false, endKind: 'caught', catchPhase: phase }, true).to).toEqual(NONE);
+    expect(filterTarget({ starving: false, endKind: 'caught', catchPhase: 'lock' }, false).to.saturate).toBeLessThan(0.5);
+    expect(filterTarget({ starving: false, endKind: 'collapsed' }, true).to.brightness).toBeLessThan(0.5); // other endings unchanged
   });
   it('the caught filter waits out the freeze frame', () => {
     expect(filterTarget({ starving: false, endKind: 'caught', catchPhase: 'freeze' }).to).toEqual(NONE);
@@ -1372,9 +1409,8 @@ describe('portraits (#57)', () => {
     clk.advance(500, g);
     clk.advance(CINE.ms + 500, g);
     expect(g.screen).toBe('result');
-    const a = g.endArt()!;
-    expect(a).toBeTruthy();
-    both(a.look, a.app, { nemesis: a.nemesis, bare: true, full: true });
+    // What the debrief's CCTV freeze asks for (Covers.tsx Freeze): your own figure, bare and full length.
+    both(g.s.runner.look as never, undefined, { bare: true, full: true });
   });
 });
 

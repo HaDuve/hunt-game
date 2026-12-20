@@ -3,7 +3,7 @@
 // React components read this state and call its methods; nothing here imports React Native, so it is
 // unit-tested in Node (test/game.test.ts). Rules live in ../../src/survival/sim, drawing in ./render.
 import { NEON } from '../../../src/survival/neon';
-import { CATCH, CatchPhase, catchGrade, catchPhase, lockProgress } from '../../../src/survival/catch';
+import { CATCH, CatchPhase, catchGrade, catchPhase, lockBox } from '../../../src/survival/catch';
 import { beatMeaning, type Meaning } from '../ui/slam';
 import { RADIO_MS, isRadio, type RadioFlash } from '../ui/debrief';
 import { CITY, KINDS } from '../../../src/survival/city';
@@ -15,9 +15,8 @@ import {
   colourRivals, rivalColour, dayOf, handSize, TIERS, torchOn, revealing, pickJoker, useJoker, cancel, clock, rumoured, catchLine, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcInBed, npcVerbs, queue, spotsNear, roomInReach, fenceHop, tick, inChase,
   gpsGoal, goalIcon, inputLocked, drive,
 } from '../../../src/survival/sim';
-import { INTRO_CREW, INTRO_SHOTS, IntroFrame, SLIDES, introFrame } from '../../../src/survival/story';
 import { has3D } from '../../../src/survival/render';
-import { Debrief, HIDEOUT_MS, HideoutFrame, crewLines, debriefData, hideoutFrame, mainCause, runTally } from '../../../src/survival/story';
+import { Debrief, HIDEOUT_MS, HideoutFrame, INTRO_CREW, INTRO_SHOTS, IntroFrame, SLIDES, crewLines, debriefData, hideoutFrame, introFrame, mainCause, runTally } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
 import { nearFlock } from '../../../src/survival/pigeons';
 import { SPOT_TIP, TIPS, TipMemory, TIP_CALM_MS, URGENT, findTip, noteUsed, urgentTip } from './tips';
@@ -306,7 +305,7 @@ export class Game {
       if (k >= 1) this.relax = null;
     }
     if (!this.cine) return this.cineVal;
-    const k = Math.min(1, (now - this.cine.t0) / CINE.ms);
+    const k = Math.min(1, Math.max(0, (now - this.cine.t0) / CINE.ms));
     this.cineVal = this.cine.from + (this.cine.to - this.cine.from) * ease(k);
     if (k >= 1) this.cine = null;
     return this.cineVal;
@@ -893,7 +892,7 @@ export class Game {
   /** The intro shot now up, with its caption (the slide's), or null off the intro. */
   introNow(): (IntroFrame & { caption: string; count: number }) | null {
     if (this.screen !== 'intro') return null;
-    return { ...introFrame(this.introIdx, this.clk.now() - this.introT0), caption: SLIDES[this.introIdx].text, count: INTRO_SHOTS.length };
+    return { ...introFrame(this.introIdx, this.clk.now() - this.introT0, this.reducedMotion), caption: SLIDES[this.introIdx].text, count: INTRO_SHOTS.length };
   }
   private runIntro(now: number) {
     if (this.screen !== 'intro' || !this.intro3d) return;
@@ -1115,14 +1114,6 @@ export class Game {
     this.spoils = { settled, cards: [...(this.meta.offer?.cards ?? [])], got: [], result: res.kind };
   }
   debrief(): Debrief | null { return this.s.result ? debriefData(this.s) : null; }
-  /** Who stands behind the end screen: the hunter who caught you, or you (escaped, or collapsed). */
-  endArt(): { look: Look; app?: Appearance; nemesis: boolean; tone: 'caught' | 'win' | 'collapsed' } | null {
-    const r = this.s.result;
-    if (!r) return null;
-    const h = r.by !== undefined ? this.s.hunters.find((x) => x.id === r.by) : undefined;
-    if (r.kind === 'caught' && h) return { look: 'hunter', app: h.app, nemesis: !!h.nemesis, tone: 'caught' };
-    return { look: this.s.runner.look as Look, nemesis: false, tone: r.kind === 'win' ? 'win' : r.kind === 'collapsed' ? 'collapsed' : 'caught' };
-  }
   toSpoils() {
     this.screen = 'spoils';
     const nk = this.spoils?.settled.nemesis?.kind;
@@ -1421,6 +1412,8 @@ export class Game {
     if (empty && this.speed > 0 && now - p.heart > 1700) { sfx.heartbeat(); p.heart = now; }
     this.prev = p;
   }
+  /** The OS reduced-motion setting, pushed in by the UI: no intro dolly, a catch lock that just appears. */
+  reducedMotion = false;
   /** The catch sequence (decision 163): when it began (0: no catch), and the phases it has been through, in order. */
   catchAt = 0;
   catchSeen: CatchPhase[] = [];
@@ -1433,33 +1426,27 @@ export class Game {
     this.flags.catchPhase = ph;
     this.view.caught = catchGrade(now - this.catchAt);
   }
-  /** The red target lock closing on the runner (lock phase onward). */
-  private catchLock(ctx: CanvasRenderingContext2D, now: number) {
-    if (!this.catchAt) return;
-    const ms = now - this.catchAt, k = lockProgress(ms);
-    if (ms < CATCH.freeze + CATCH.grade) return;
-    const view = this.view, c = tileToCell(this.s.runner.pos), p = toScreen(view, c.x, c.y);
-    const e = 1 - Math.pow(1 - k, 3), R = 30 + (1 - e) * Math.max(view.w, view.h) * 0.4, y = p.y - 14, L = R * 0.35;
-    ctx.save();
-    ctx.strokeStyle = ctx.fillStyle = NEON.danger; ctx.lineWidth = 2;
-    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-      ctx.beginPath(); ctx.moveTo(p.x + sx * R, y + sy * (R - L)); ctx.lineTo(p.x + sx * R, y + sy * R); ctx.lineTo(p.x + sx * (R - L), y + sy * R); ctx.stroke();
-    }
-    ctx.globalAlpha = 0.35;
-    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(p.x - R - 6, y); ctx.moveTo(p.x + R + 6, y); ctx.lineTo(view.w, y);
-    ctx.moveTo(p.x, view.top); ctx.lineTo(p.x, y - R - 6); ctx.moveTo(p.x, y + R + 6); ctx.lineTo(p.x, view.h); ctx.stroke();
-    ctx.globalAlpha = 1; ctx.font = '700 10px ui-monospace, monospace'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-    ctx.fillText(k >= 1 ? 'TARGET LOCKED' : `LOCKING ${Math.round(e * 100)}%`, p.x + R + 8, y - R + 10);
-    ctx.restore();
+  /** The red target lock closing on the runner, in screen pixels, for the UI overlay (Effects.tsx): null outside the lock phase onward. */
+  catchLockBox(reducedMotion = false, now = this.drawNow) {
+    if (!this.catchAt) return null;
+    const c = tileToCell(this.s.runner.pos);
+    return lockBox(now - this.catchAt, toScreen(this.view, c.x, c.y), this.view.w, this.view.h, reducedMotion);
+  }
+  /** The frame clock the world and its people animate on: it stops at the moment of the catch for the freeze frame. */
+  worldClock(now: number, dtMs: number) {
+    const frozen = this.catchAt > 0 && now - this.catchAt < CATCH.freeze;
+    return frozen ? { now: this.catchAt, dt: 0 } : { now, dt: dtMs };
   }
   /** How a run ends (decision 88). */
   private ending(now: number) {
     const s = this.s, res = s.result!;
     sfx.music('off'); sfx.lidRain(0);
+    this.radio = null;
     this.flags.chased = false; this.flags.starving = false;
     this.flags.ending = true; this.flags.endKind = res.kind;
     if (res.kind === 'caught') {
-      this.cine = { from: this.cineVal, to: CINE.end, t0: now };
+      // The freeze frame holds still, then the slow push-in starts (the run still ends when it always did).
+      this.cine = { from: this.cineVal, to: CINE.end, t0: now + CATCH.freeze };
       const h = res.by !== undefined ? s.hunters.find((x) => x.id === res.by) : undefined;
       // No everyday chatter over the arrest (playtest feedback): only the hunter's radio call, in corp colours.
       this.bubbles = []; this.saysLater.clear();
@@ -1624,7 +1611,7 @@ export class Game {
     }
     if (this.screen === 'intro' && this.intro3d) {
       // The intro's shots (decision 162): scripted camera, in cells around where the hideout stands.
-      const f = introFrame(this.introIdx, now - this.introT0), o = this.introStage()!;
+      const f = introFrame(this.introIdx, now - this.introT0, this.reducedMotion), o = this.introStage()!;
       view.cam = { x: o.ox + f.cam.x, y: o.oz + f.cam.z };
       view.tw = baseTw(view.w, view.h) * ZOOMS[this.zoom % ZOOMS.length] * f.cam.zoom;
       view.cy = b.cy; b.cam = { ...view.cam }; b.tw = view.tw;
@@ -1748,11 +1735,10 @@ export class Game {
     // Edge arrows only once the run is on: over the title and briefing they sat on top of the logo.
     this.view.marks = this.started && !this.breakout;
     this.view.stage = this.stageNow();
-    const cm = this.curMenu();
-    drawWorld(ctx, this.view, this.s, now, this.dt, this.bubbles, cm ? cm.at() : null, this.tip ? this.tip.at() : null, this.liveWaypoints(this.clk.now()));
+    const cm = this.curMenu(), wc = this.worldClock(now, this.dt);
+    drawWorld(ctx, this.view, this.s, wc.now, wc.dt, this.bubbles, cm ? cm.at() : null, this.tip ? this.tip.at() : null, this.liveWaypoints(this.clk.now()));
     this.spotlight(ctx, now);
     this.reticle(ctx, now);
-    this.catchLock(ctx, now);
     this.overviewRings(ctx, now);
     this.countdown(ctx, now);
     this.departCompass(ctx, now);

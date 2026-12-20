@@ -21,10 +21,13 @@ const GOLD = { temperature: 0.05, tint: -0.004, lift: [0.012, 0.004, -0.01], gai
 const VIOLET = { temperature: -0.012, tint: 0.03, lift: [0.02, -0.004, 0.04], gain: [0.03, -0.04, 0.07] } as const;
 const sstep = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** Added to the day/night grade at game `hour` (0..24): white balance, tint, shadow lift and gain, all 0 outside the evening. */
-export function duskGrade(hour: number) {
+export type DuskGrade = { temperature: number; tint: number; lift: [number, number, number]; gain: [number, number, number] };
+/** `out` (optional) is written into and returned, so a per-frame caller allocates nothing. */
+export function duskGrade(hour: number, out: DuskGrade = { temperature: 0, tint: 0, lift: [0, 0, 0], gain: [0, 0, 0] }): DuskGrade {
   const w = hour < 12 ? 0 : sstep(DUSK.from, DUSK.goldFull, hour) * (1 - sstep(DUSK.fadeFrom, DUSK.to, hour));
   const v = sstep(DUSK.violetFrom, DUSK.violetFull, hour);
   const mix = (a: number, b: number) => w * (a + (b - a) * v) + 0;
-  const m3 = (a: readonly number[], b: readonly number[]) => [mix(a[0], b[0]), mix(a[1], b[1]), mix(a[2], b[2])] as [number, number, number];
-  return { temperature: mix(GOLD.temperature, VIOLET.temperature), tint: mix(GOLD.tint, VIOLET.tint), lift: m3(GOLD.lift, VIOLET.lift), gain: m3(GOLD.gain, VIOLET.gain) };
+  out.temperature = mix(GOLD.temperature, VIOLET.temperature); out.tint = mix(GOLD.tint, VIOLET.tint);
+  for (let i = 0; i < 3; i++) { out.lift[i] = mix(GOLD.lift[i], VIOLET.lift[i]); out.gain[i] = mix(GOLD.gain[i], VIOLET.gain[i]); }
+  return out;
 }

@@ -6,6 +6,7 @@ import Animated, { useReducedMotion } from 'react-native-reanimated';
 import Svg, { Circle, G, Line, Rect, Text as SvgText } from 'react-native-svg';
 import { CITY, KINDS, kindOf, DistrictKey } from '../../../src/survival/city';
 import { Appearance, HOODS, LEAKS, PERKS, PerkKey, RANKS, TRAITS, Trait, offerTitle, rewardInfo } from '../../../src/survival/meta';
+import { PORTRAIT_PX } from '../../../src/survival/portrait3d';
 import type { Debrief } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
 import { useGame, useGameObj } from './useGame';
@@ -448,7 +449,8 @@ const FREEZE_H = 250;
 export function Freeze({ kind, heading, children }: { kind: 'win' | 'caught' | 'collapsed'; heading: string; children: React.ReactNode }) {
   const tone = debriefTone(kind), reduced = useReducedMotion();
   const you = useGame((x) => ({ look: x.s.runner.look as Look, hood: HOODS[x.meta.you.hood]?.c }));
-  const light = T[tone.light], w = 138, h = 214;
+  // The full aspect of the 3D snapshot (PORTRAIT_PX.full), so the figure stands whole and the headline sits over its feet.
+  const light = T[tone.light], h = FREEZE_H - 6, w = Math.round((h * PORTRAIT_PX.full.w) / PORTRAIT_PX.full.h);
   return (
     <View accessible accessibilityLabel={`${heading}. Security camera freeze frame`} style={{ height: FREEZE_H, borderRadius: r.md, overflow: 'hidden', borderWidth: 1, borderColor: `${light}77`, backgroundColor: T.void, boxShadow: `0 0 0 1px ${light}22, 0 0 32px ${light}33, 0 10px 30px ${A.black(0.45)}` }}>
       <View style={[fill, grad(`radial-gradient(closest-side at 50% 55%, ${light}44 0%, ${light}14 55%, ${light}00 100%)`)]} />
@@ -458,9 +460,9 @@ export function Freeze({ kind, heading, children }: { kind: 'win' | 'caught' | '
           {[46, 80, 58, 110, 70, 92].map((bh, i) => <View key={i} style={{ width: 20, height: bh, backgroundColor: A.mint(0.16), borderTopWidth: 1, borderColor: A.mint(0.45) }} />)}
         </View>
       ) : null}
-      <View style={{ position: 'absolute', left: 0, right: 0, top: 8, alignItems: 'center' }}>
+      <View style={{ position: 'absolute', left: 0, right: 0, top: 4, alignItems: 'center' }}>
         <Animated.View style={[{ opacity: tone.grey ? 0.55 : 1, filter: tone.grey ? 'grayscale(1) contrast(1.1)' : 'saturate(0.75) contrast(1.1)' } as never, tone.leaving && !reduced ? leaveCity : null]}>
-          <Portrait bare full look={you.look} hood={you.hood} w={w} h={h} radius={0} />
+          <Portrait bare full cctv rim={light} look={you.look} hood={you.hood} w={w} h={h} radius={0} />
         </Animated.View>
       </View>
       {/* the feed: scanlines, a recording dot, the camera and the verdict tag */}

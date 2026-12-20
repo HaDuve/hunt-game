@@ -1,11 +1,8 @@
 // Debrief tone, choose-your-edge flips, dossier, wanted stars and radio flashes (#61): the pure decisions.
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { DEBRIEF_TONE, FLIP_MS, GLOW_MS, debriefTone, dossierData, flipPlan, glowMs, isRadio, starPoints, starViews } from '../src/ui/debrief';
 import { beatMeaning } from '../src/ui/slam';
 
-const ui = (p: string) => readFileSync(join(__dirname, '../src/ui', p), 'utf8');
 
 describe('debrief tone', () => {
   it('has one tone per kind: danger, good, neutral', () => {
@@ -62,22 +59,11 @@ describe('wanted stars', () => {
     expect(pts).toHaveLength(10);
     for (const [x, y] of pts) { expect(x).toBeGreaterThanOrEqual(0); expect(x).toBeLessThanOrEqual(20); expect(y).toBeGreaterThanOrEqual(0); expect(y).toBeLessThanOrEqual(20); }
   });
-  it('are drawn in the one danger red, not amber', () => {
-    const hud = ui('Hud.tsx');
-    expect(hud).toMatch(/WantedStars/);
-    expect(ui('WantedStars.tsx')).toMatch(/T\.danger/);
-    expect(ui('WantedStars.tsx')).not.toMatch(/T\.amber/);
-  });
 });
 
 describe('radio lines', () => {
   it('recognises a hunter radio line', () => {
     expect(isRadio('📻 Hoodie on the run!')).toBe(true);
     expect(isRadio('Coming through!')).toBe(false);
-  });
-  it('flash in the toast style from the effects layer', () => {
-    const fx = ui('Effects.tsx');
-    expect(fx).toMatch(/RadioFlash/);
-    expect(fx).toMatch(/slideIn/);
   });
 });

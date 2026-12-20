@@ -13,7 +13,7 @@
 //                    +4 only if `tune.sharpen` > 0)
 // All bloom passes together read about 1.1 texels per screen pixel; the composite pass reads 2 to 4.
 import * as THREE from 'three';
-import { DAY_GRADE, duskGrade } from './grade';
+import { DAY_GRADE, duskGrade, type DuskGrade } from './grade';
 
 export type PostParams = {
   /** 0 = day, 1 = night (the same value the world shader gets). */
@@ -75,6 +75,25 @@ const LEVELS = 5;
 const VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const lerp3 = (o: THREE.Vector3, a: readonly number[], b: readonly number[], t: number) => o.set(lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t));
+const NIGHT_LIFT = [0, 0.016, 0.03], NIGHT_GAIN = [1.03, 0.975, 1.045];
+
+/** The shader's colour-grade vectors (lift, gain, look) for one frame, written into `lift`, `gain`, `look` (no allocation).
+ *  k = night 0..1, bk = blackout 0..1, g = tune.grade, dg = the dusk grade, caught 0..1 = the catch's cold drain, danger 0..1 pulses look.z. */
+export function gradeVectors(p: { k: number; bk: number; g: number; dg: DuskGrade; caught: number; danger: number; now: number }, lift: THREE.Vector3, gain: THREE.Vector3, look: THREE.Vector3) {
+  const { k, bk, g, dg } = p;
+  lerp3(lift, DAY_GRADE.lift, NIGHT_LIFT, k);
+  lift.set(lift.x + dg.lift[0], lift.y + dg.lift[1], lift.z + dg.lift[2]).multiplyScalar(g);
+  lerp3(gain, DAY_GRADE.gain, NIGHT_GAIN, k);
+  gain.set(gain.x + dg.gain[0], gain.y + dg.gain[1], gain.z + dg.gain[2]);
+  gain.set(lerp(1, gain.x, g), lerp(1, gain.y, g), lerp(1, gain.z, g));
+  look.set(lerp(1, lerp(1.06, 1.1, k) * (1 - 0.35 * bk), g), lerp(1, lerp(1.02, 1.05, k), g), Math.min(1, Math.max(0, p.danger)) * (0.6 + 0.4 * Math.sin(p.now * 0.0063)));
+  // The catch (decision 163): colour drains to a cold grey.
+  const cg = Math.min(1, Math.max(0, p.caught));
+  if (cg > 0) {
+    look.x *= 1 - 0.8 * cg; look.y *= 1 + 0.12 * cg;
+    gain.set(gain.x * (1 - 0.1 * cg), gain.y * (1 - 0.02 * cg), gain.z * (1 + 0.04 * cg));
+  }
+}
 
 export class Post3D {
   readonly tune: PostTune = {
@@ -95,6 +114,7 @@ export class Post3D {
   private up: THREE.WebGLRenderTarget[] = [];
   private expo: THREE.WebGLRenderTarget[] = [];
   private first = true;
+  private dusk: DuskGrade = duskGrade(0);
   private black = 0;
   private cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private fs = new THREE.Scene();
@@ -359,7 +379,7 @@ export class Post3D {
     // Eye adaptation: a blackout is meant to feel dark, so the eye may open up less there.
     u.uAE.value.set(lerp(T.keyDay, T.keyNight, k), this.hdr ? T.autoExposure : 0, T.minEV, lerp(T.maxEV, Math.min(T.maxEV, 0.3), bk));
     // White balance (a little warm by day, a little cool at night) and manual exposure, folded into one multiplier.
-    const dg = duskGrade(p.hour ?? 0);
+    const dg = duskGrade(p.hour ?? 0, this.dusk);
     const g = T.grade, temp = T.temperature + g * (lerp(DAY_GRADE.temperature, -0.015, k) + dg.temperature), tint = T.tint + g * (lerp(0, 0.012, k) + dg.tint);
     const wr = 1 + temp, wg = 1 - tint, wb = 1 - temp, wn = Math.pow(2, T.exposureEV) / (0.2126 * wr + 0.7152 * wg + 0.0722 * wb);
     u.uPre.value.set(wr * wn, wg * wn, wb * wn);
@@ -369,16 +389,7 @@ export class Post3D {
     // Fringe length in texture units: `aberration` CSS pixels at the corner along the long side of the screen.
     u.uLens.value.set(T.vignette * (1 + 0.35 * k), (T.aberration * this.dpr) / (0.35 * Math.max(this.pw, this.ph)), T.grain, 0);
     // Grade. Day: cool and overcast (grade.ts). Night: teal shadows, magenta lights, a touch more contrast and colour. Blackout: drained.
-    lerp3(u.uLift.value, DAY_GRADE.lift, [0, 0.016, 0.03], k).add(new THREE.Vector3(...dg.lift)).multiplyScalar(g);
-    lerp3(u.uGain.value, DAY_GRADE.gain, [1.03, 0.975, 1.045], k).add(new THREE.Vector3(...dg.gain));
-    u.uGain.value.set(lerp(1, u.uGain.value.x, g), lerp(1, u.uGain.value.y, g), lerp(1, u.uGain.value.z, g));
-    u.uLook.value.set(lerp(1, lerp(1.06, 1.1, k) * (1 - 0.35 * bk), g), lerp(1, lerp(1.02, 1.05, k), g), Math.min(1, Math.max(0, p.danger)) * (0.6 + 0.4 * Math.sin(p.now * 0.0063)));
-    // The catch (decision 163): colour drains to a cold grey.
-    const cg = Math.min(1, Math.max(0, p.caught ?? 0));
-    if (cg > 0) {
-      u.uLook.value.x *= 1 - 0.8 * cg; u.uLook.value.y *= 1 + 0.12 * cg;
-      u.uGain.value.multiply(new THREE.Vector3(1 - 0.1 * cg, 1 - 0.02 * cg, 1 + 0.04 * cg));
-    }
+    gradeVectors({ k, bk, g, dg, caught: p.caught ?? 0, danger: p.danger, now: p.now }, u.uLift.value, u.uGain.value, u.uLook.value);
     this.pass(m, null);
     this.first = false;
   }

@@ -32,9 +32,9 @@ function snapshot(req: ReturnType<typeof portraitRequest>, full: boolean): Promi
   return p;
 }
 
-export default function Portrait({ look, app, nemesis, w, h, radius = 12, ring, bare, full, fade, hood }: { look: Look; app?: Appearance; nemesis?: boolean; w: number; h: number; radius?: number; ring?: string; bare?: boolean; full?: boolean; fade?: boolean; hood?: string }) {
+export default function Portrait({ look, app, nemesis, w, h, radius = 12, ring, bare, full, fade, hood, rim, cctv }: { rim?: string; cctv?: boolean; look: Look; app?: Appearance; nemesis?: boolean; w: number; h: number; radius?: number; ring?: string; bare?: boolean; full?: boolean; fade?: boolean; hood?: string }) {
   // The request is memoised on what changes the figure; `st` records the snapshot (or its failure) for one key.
-  const o = useMemo(() => ({ nemesis, bare, full, hood }), [nemesis, bare, full, hood]);
+  const o = useMemo(() => ({ nemesis, bare, full, hood, rim, cctv }), [nemesis, bare, full, hood, rim, cctv]);
   const key = portraitKey(look, app, o);
   const req = useMemo(() => portraitRequest(look, app, o, has3D, snaps.failed), [key]); // eslint-disable-line react-hooks/exhaustive-deps
   const [st, setSt] = useState<{ key: string; img: SkImage | null; failed: boolean }>(() => ({ key: req.key, img: req.source === '3d' ? snaps.peek(req.key) ?? null : null, failed: false }));

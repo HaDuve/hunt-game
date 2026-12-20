@@ -1846,6 +1846,9 @@ export function poseFrame(ctx: CanvasRenderingContext2D, x: number, y: number, t
 export const deadDropFrame = (ctx: CanvasRenderingContext2D, x: number, y: number, scale: number, now: number) => deadDrop(ctx, { x, y }, scale, now, 0);
 // ---------- 3D (decision 93, proof): the same district handed to the Three.js renderer ----------
 let R3: Renderer3D | null = null;
+/** The intro and the hideout are the same night (23:47 in the corp tower): their stage is pinned to a late-night hour, so the
+ *  dusk grade of the run's clock (golden to violet, 17:00-21:30) never reaches them. */
+export const STAGE_HOUR = 23.8;
 /** The crew's hideout (decision 159): the 3D renderer shows the server room set and the four of you as figures; only the name plates are 2D. */
 function drawStage(ctx: CanvasRenderingContext2D, v: View, s: SimState, d: District, now: number, dtMs: number) {
   const st = v.stage!, f = st.frame, g = d.grid;
@@ -1858,7 +1861,7 @@ function drawStage(ctx: CanvasRenderingContext2D, v: View, s: SimState, d: Distr
   });
   R3!.frame(scene3D(d), {
     w: v.w, h: v.h, tw: v.tw, camX: v.cam.x, camY: v.cam.y, cy: v.cy, nightK: 0.4, blackout: false, now, dt: dtMs, figs: atlas3(v, people), fog: fogBuf, fogKey,
-    walls: wallN, kind: d.kind, hour: (s.t / 60) % 24,
+    walls: wallN, kind: d.kind, hour: STAGE_HOUR,
     stage: { ox: st.ox, oz: st.oz, trace: f.trace, alarm: f.alarm, sticks: f.sticks, door: st.door, sink: f.sink, now, screen: f.screen, shards: f.shards },
   });
   const scale = v.tw / 64;

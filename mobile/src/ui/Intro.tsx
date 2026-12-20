@@ -3,7 +3,7 @@
 // drawn with react-native-svg and animated from one clock so it moves the same on every platform.
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View, useWindowDimensions } from 'react-native';
-import Animated from 'react-native-reanimated';
+import Animated, { useReducedMotion } from 'react-native-reanimated';
 import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, Rect, Stop, Text as SvgText } from 'react-native-svg';
 import { CITY, ROADS } from '../../../src/survival/city';
 import { SLIDES } from '../../../src/survival/story';
@@ -375,6 +375,7 @@ export function IntroShots({ now, next, skip, insets }: {
 }) {
   const [f, setF] = useState<ReturnType<typeof now>>(null);
   const { height } = useWindowDimensions();
+  const reduced = useReducedMotion();
   useEffect(() => {
     let raf = 0;
     const tick = () => { setF((p) => { const n = now(); return p && n && p.shot === n.shot && n.id !== 'cam7' && Math.abs(p.ms - n.ms) < 100 ? p : n; }); raf = requestAnimationFrame(tick); };
@@ -395,7 +396,7 @@ export function IntroShots({ now, next, skip, insets }: {
           </View>
           <Text style={{ position: 'absolute', left: 16, top: height * 0.07 + 12 + insets.top, color: RAW.xccffee, ...monoFace('700'), fontSize: 12 }}>CAM 07</Text>
           <View style={{ position: 'absolute', right: 16, top: height * 0.07 + 70 + insets.top, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: T.danger, opacity: Math.floor(f.ms / 500) % 2 ? 0 : 1 }} />
+            <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: T.danger, opacity: !reduced && Math.floor(f.ms / 500) % 2 ? 0 : 1 }} />
             <Text style={{ color: T.dangerSoft, ...monoFace('700'), fontSize: 12 }}>REC</Text>
           </View>
           <Text style={{ position: 'absolute', right: 16, bottom: height * 0.07 + CAP + 70 + insets.bottom, color: RAW.xccffee, ...monoFace('700'), fontSize: 12 }}>03-12 23:58:14</Text>

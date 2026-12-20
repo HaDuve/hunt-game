@@ -385,7 +385,8 @@ export function headParts(app: Appearance | undefined, nemesis: boolean, look: L
   const skin = SKIN[(app?.skin ?? 0) % SKIN.length], hair = HAIR[(app?.hair ?? 0) % HAIR.length], len = app?.len ?? 1;
   const out: HeadPart[] = [part('skull', 'sphere', [0, 0, 0], [1, 1, 1], skin)];
   if (look === 'hacker') {
-    out.push(part('hat', 'sphere', [-0.05, 0.12, 0], [1.2, 1.1, 1.2], shade(hood ?? '#d42bb8', 0.8)));
+    // The hood sits back on the head, so the face (the skull's front, +x) shows.
+    out.push(part('hat', 'sphere', [-0.35, 0.1, 0], [1.1, 1.15, 1.2], shade(hood ?? '#d42bb8', 0.8)));
   } else if (look === 'cleaner') {
     out.push(part('hat', 'sphere', [0, 0.35, 0], [1.1, 0.8, 1.1], '#e0a21a'));
   } else if (look === 'visitor') {

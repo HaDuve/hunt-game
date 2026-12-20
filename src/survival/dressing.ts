@@ -183,10 +183,33 @@ export type DressLight = { x: number; y: number; z: number; color: string; on: n
 /** One light per sign or billboard (its glowing panel's centre), capped at `NIGHT_LOOK.dressStreaks`: what the wet street
  *  mirrors and what the nearest-neon shader lights pick from. */
 export function dressLights(pieces: readonly Piece[]): DressLight[] {
-  const out: DressLight[] = [];
+  const all: DressLight[] = [];
   for (const p of pieces) {
     if (!p.glow || p.on === undefined || (p.kind !== 'sign' && p.kind !== 'billboard')) continue;
-    out.push({ x: (p.x0 + p.x1) / 2, y: (p.y0 + p.y1) / 2, z: (p.z0 + p.z1) / 2, color: p.glow, on: p.on, kind: p.kind });
+    all.push({ x: (p.x0 + p.x1) / 2, y: (p.y0 + p.y1) / 2, z: (p.z0 + p.z1) / 2, color: p.glow, on: p.on, kind: p.kind });
   }
-  return out.slice(0, NIGHT_LOOK.dressStreaks);
+  // Over the cap: take every n-th (the pieces come in map order), so no part of the district loses all its lights.
+  const cap = NIGHT_LOOK.dressStreaks;
+  if (all.length <= cap) return all;
+  return Array.from({ length: cap }, (_, i) => all[Math.floor((i * all.length) / cap)]);
+}
+
+export type NeonCand = { x: number; y: number; z: number; color: string; on?: number };
+/** The `keep` candidates nearest to the camera (x, y on the ground plane): what the renderer re-picks a few times a second. */
+export function nearestNeons<T extends { x: number; y: number }>(all: readonly T[], camX: number, camY: number, keep: number): T[] {
+  return [...all].sort((a, b) => Math.hypot(a.x - camX, a.y - camY) - Math.hypot(b.x - camX, b.y - camY)).slice(0, keep);
+}
+/** Which of the (nearest-first) candidates light the street this frame: at most `NIGHT_LOOK.shaderLights`, none before its
+ *  own switch-on hour, none by day (`night` 0) or in a blackout. Writes the picked ones and their levels into `picked` /
+ *  `levels` (no allocation) and returns how many. */
+export function pickNeons<T extends { on?: number }>(near: readonly T[], hour: number, night: number, picked: T[], levels: number[]): number {
+  let n = 0;
+  if (night <= 0.01) return 0;
+  for (const e of near) {
+    if (n >= NIGHT_LOOK.shaderLights) break;
+    const lv = neonLevel(hour, e.on);
+    if (lv <= 0.01) continue;
+    picked[n] = e; levels[n] = lv; n++;
+  }
+  return n;
 }

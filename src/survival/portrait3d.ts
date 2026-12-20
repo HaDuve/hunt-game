@@ -7,7 +7,13 @@ import { HeadPart, Look, headParts } from './figure';
 import { ROLE_COLOR, shade } from './paint';
 import { NEON } from './neon';
 
-export type PortraitOpts = { nemesis?: boolean; tint?: string; bare?: boolean; full?: boolean; hood?: string };
+export type PortraitOpts = {
+  nemesis?: boolean; tint?: string; bare?: boolean; full?: boolean; hood?: string;
+  /** The rim light's colour, overriding the look's own (the debrief sets it from its tone: danger, mint or muted). */
+  rim?: string;
+  /** A security-camera view: from above and the side, looking down at the figure (the debrief's freeze frame). */
+  cctv?: boolean;
+};
 export type PortraitSource = '3d' | '2d';
 
 /** Most distinct looks kept as snapshots at once (a lineup is 4, a debrief 1, contacts and save slots a handful). */
@@ -29,7 +35,7 @@ export function portraitSource(available3D: boolean, failed = false): PortraitSo
  */
 export function portraitKey(look: Look, app: Appearance | undefined, o: PortraitOpts = {}): string {
   const a = app ? `${app.skin}.${app.hair}.${app.len}.${app.beard ? 1 : 0}` : '-';
-  return [look, a, o.nemesis ? 'n' : '', o.full ? 'f' : '', o.bare ? 'b' : '', look === 'hacker' ? (o.hood ?? '') : ''].join('|');
+  return [look, a, o.nemesis ? 'n' : '', o.full ? 'f' : '', o.bare ? 'b' : '', look === 'hacker' ? (o.hood ?? '') : '', o.rim ?? '', o.cctv ? 'c' : ''].join('|');
 }
 
 /** The colour of the body (hoodie, jacket) as the 2D figure paints it. */
@@ -47,16 +53,22 @@ export function portraitRim(look: Look, nemesis?: boolean): string {
 
 /** The scene's data, in head units (skull radius 1, +x forward, +y up): the head parts and a plain body. Pure. */
 export type PortraitModel = {
+  cctv: boolean;
   parts: HeadPart[]; body: string; skin: string; full: boolean; rim: string; rimGain: number; look: Look;
   /** World-space frame the camera looks at: the top and bottom of the picture on the y axis, in head units. */
   top: number; bottom: number;
 };
+/** The full-length body, in head units (skull radius 1; feet at y = 0): long legs, a slim torso, arms hanging a little away
+ *  from it. portraitGL.ts builds the body from these numbers; `frameTop`/`frameBottom` frame the picture around it. */
+export const BODY = {
+  legs: { size: [0.8, 3.2, 0.85], z: 0.5 }, torso: { size: [1.2, 2.8, 2.2] }, arm: { size: [0.5, 2.6, 0.5], z: 1.35, splay: (8 * Math.PI) / 180 },
+  neck: 0.4, headY: 7.3, frameTop: 8.7, frameBottom: -0.3,
+} as const;
 export function portraitModel(look: Look, app: Appearance | undefined, o: PortraitOpts = {}): PortraitModel {
   const parts = headParts(app, !!o.nemesis, look, o.hood);
-  // The 2D portrait frames 17 model units (head and shoulders) with the head a third down, or the whole 27.5 with feet at the edge; a head is 3.3 units.
-  const H = (o.full ? 27.5 : 17) / 3.3, headY = o.full ? 21.5 / 3.3 : 0;
-  const top = o.full ? headY + 1.35 : 1.7;
-  return { parts, body: bodyColor(look, o.hood), skin: parts[0].color, full: !!o.full, rim: portraitRim(look, o.nemesis), rimGain: portraitRimGain(look, o.nemesis), look, top, bottom: top - H };
+  // Head and shoulders: 17 model units (a head is 3.3 of them) with the head a third down. Full length: the whole BODY, feet at the bottom edge.
+  const top = o.full ? BODY.frameTop : 1.7, bottom = o.full ? BODY.frameBottom : top - 17 / 3.3;
+  return { parts, body: bodyColor(look, o.hood), skin: parts[0].color, full: !!o.full, cctv: !!o.cctv, rim: o.rim ?? portraitRim(look, o.nemesis), rimGain: portraitRimGain(look, o.nemesis), look, top, bottom };
 }
 
 /** One request for a portrait: the source it will come from, its cache key and (for 3D) the model. */

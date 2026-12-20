@@ -40,7 +40,7 @@ export default function GameCanvas({ width, height }: { width: number; height: n
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
       if (!g.frame(now)) return;
-      const ft = filterTarget(g.flags);
+      const ft = filterTarget(g.flags, !!run3.current);
       f = stepFilter(f, ft.to, ft.secs, now - last); last = now;
       const draw = (c: CanvasRenderingContext2D) => {
         if (!run3.current) { g.draw(c, now); return; }

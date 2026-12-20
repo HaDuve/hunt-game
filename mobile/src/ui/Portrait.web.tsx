@@ -27,7 +27,7 @@ function can3D(): boolean {
 }
 
 /** Draw the portrait on `ctx` (W×H css px): the 3D snapshot if it can be had, else the 2D drawing. Never throws. */
-export function paintPortrait(ctx: CanvasRenderingContext2D, W: number, H: number, look: Look, app: Appearance | undefined, o: { nemesis?: boolean; bare?: boolean; full?: boolean; hood?: string }) {
+export function paintPortrait(ctx: CanvasRenderingContext2D, W: number, H: number, look: Look, app: Appearance | undefined, o: { nemesis?: boolean; bare?: boolean; full?: boolean; hood?: string; rim?: string; cctv?: boolean }) {
   try {
     const req = portraitRequest(look, app, o, can3D(), snaps.failed);
     if (req.source === '3d') {
@@ -50,7 +50,7 @@ export function paintPortrait(ctx: CanvasRenderingContext2D, W: number, H: numbe
   drawPortrait(ctx, W, H, look, app, o);
 }
 
-export default function Portrait({ look, app, nemesis, w, h, radius = 12, ring, bare, full, fade, hood }: { look: Look; app?: Appearance; nemesis?: boolean; w: number; h: number; radius?: number; ring?: string; bare?: boolean; full?: boolean; fade?: boolean; hood?: string }) {
+export default function Portrait({ look, app, nemesis, w, h, radius = 12, ring, bare, full, fade, hood, rim, cctv }: { rim?: string; cctv?: boolean; look: Look; app?: Appearance; nemesis?: boolean; w: number; h: number; radius?: number; ring?: string; bare?: boolean; full?: boolean; fade?: boolean; hood?: string }) {
   const ref = useRef<HTMLCanvasElement | null>(null);
   useEffect(() => {
     const c = ref.current; if (!c) return;
@@ -59,8 +59,8 @@ export default function Portrait({ look, app, nemesis, w, h, radius = 12, ring, 
     const ctx = c.getContext('2d')!;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
-    paintPortrait(ctx, w, h, look, app, { nemesis, bare, full, hood });
-  }, [look, app, nemesis, w, h, bare, full, hood]);
+    paintPortrait(ctx, w, h, look, app, { nemesis, bare, full, hood, rim, cctv });
+  }, [look, app, nemesis, w, h, bare, full, hood, rim, cctv]);
   return <canvas ref={ref} style={{ width: w, height: h, borderRadius: radius, display: 'block', boxShadow: ring, flex: 'none', ...(fade ? FADE : null) }} />;
 }
 /** Fades out to the left and bottom (the end screen's art, decision 92). */

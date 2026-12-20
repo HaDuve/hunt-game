@@ -194,8 +194,10 @@ export type IntroFrame = Pick<HideoutFrame, 'cam' | 'trace' | 'alarm' | 'sticks'
 };
 const ixy = (a: [number, number], b: [number, number], e: number): [number, number] => [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e];
 /** Intro shot `shot` at `ms` since it began (clamped to its hold). */
-export function introFrame(shot: number, ms: number): IntroFrame {
-  const k = Math.max(0, Math.min(INTRO_SHOTS.length - 1, shot)), sh = INTRO_SHOTS[k], t = Math.min(sh.ms, Math.max(0, ms)), u = clamp01(t / sh.ms), e = easeIO(u);
+export function introFrame(shot: number, ms: number, reducedMotion = false): IntroFrame {
+  const k = Math.max(0, Math.min(INTRO_SHOTS.length - 1, shot)), sh = INTRO_SHOTS[k], real = Math.min(sh.ms, Math.max(0, ms));
+  // Reduced motion: no dolly, every shot is held at its end (u = 1).
+  const t = reducedMotion ? sh.ms : real, u = clamp01(t / sh.ms), e = easeIO(u);
   const seat = (i: number, face?: 1 | -1, moving = false) => ({ x: HIDEOUT_SEATS[i][0], z: HIDEOUT_SEATS[i][1], face: face ?? (i < 2 ? 1 : -1) as 1 | -1, moving });
   let cam = { x: -3.4, z: -4.1, zoom: 1.6 }, seats = HIDEOUT_SEATS.map((_, i) => seat(i)), sink = 0, trace = 38, alarm = false, screen: IntroFrame['screen'] = null, shards = 0, door = 0, lock = { k: 1.6, op: 0 };
   const sticks = [true, true, true, true];
@@ -228,7 +230,7 @@ export function introFrame(shot: number, ms: number): IntroFrame {
     shards = Math.min(3, Math.floor(Math.max(0, t - 200) / 350) + (t > 200 ? 1 : 0)); door = clamp01((t - 1300) / 400);
     const [x, z] = ixy([-3.4, -3.6], [-2.2, -2.6], e); cam = { x, z, zoom: zoomTo(2.1, 1.7) };
   }
-  return { id: sh.id, shot: k, ms: t, u, cam, trace, alarm, sticks, leave: door, seats, sink, screen, shards, door, lock };
+  return { id: sh.id, shot: k, ms: real, u, cam, trace, alarm, sticks, leave: door, seats, sink, screen, shards, door, lock };
 }
 
 // ---------- outro: the case file ----------

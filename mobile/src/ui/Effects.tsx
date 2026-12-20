@@ -1,32 +1,66 @@
 // The director's layer (decisions 87, 88): letterbox bars, the location card, beat cards, screen flashes,
 // the chase and hunger vignettes, the spotted banner and the white flash.
+import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
-import { useGame } from './useGame';
+import { useGame, useGameObj } from './useGame';
 import { A, font, grad, r, RAW, T, monoFace, type } from './theme';
 import { Icon } from './Icon';
-import { beat as beatAnim, radioBlink, beatStay, flash, fxPulse, fxRing, loc, pulseAlt, spotted } from './anim';
+import { beat as beatAnim, radioBlink, beatStay, flash, fxPulse, fxRing, loc, pulseAlt, slideIn, spotted } from './anim';
 import Portrait from './Portrait';
 import { Slam } from './Slam';
-import { slideIn } from './anim';
 import { beatMeaning, MEANING_TOKEN } from './slam';
 import type { Appearance } from '../../../src/survival/meta';
 import type { Beat } from '../game/game';
+import type { LockBox } from '../../../src/survival/catch';
 
 const fill = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 } as const;
 
 /** A hunter's radio line flashes in the toast style: the same slate and slide, danger-red edge, a signal flicker (#61). */
-function RadioFlash({ h }: { h: number }) {
+export function RadioFlash({ h }: { h: number }) {
   const r0 = useGame((g) => g.radio);
   const reduced = useReducedMotion();
   if (!r0) return null;
   return (
-    <Animated.View key={r0.id} style={[{ position: 'absolute', left: 0, right: 0, top: h * 0.2, alignItems: 'center' }, slideIn]}>
+    <Animated.View key={r0.id} style={[{ position: 'absolute', left: 0, right: 0, top: h * 0.2, alignItems: 'center' }, reduced ? null : slideIn]}>
       <Animated.View accessible accessibilityLabel={`Radio: ${r0.text}`} style={[{ maxWidth: '92%', width: 360, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: T.base, borderWidth: 1, borderColor: T.line, borderLeftWidth: 2, borderLeftColor: T.danger, paddingVertical: 7, paddingLeft: 11, paddingRight: 13, borderRadius: r.sm, boxShadow: `0 6px 24px ${A.black(0.45)}, 0 0 18px ${A.danger(0.35)}` }, reduced ? null : radioBlink]}>
         <Icon e="📻" size={15} color={T.danger} />
         <Text style={font(12.5, '600', { color: T.ink, flex: 1 })}>{r0.text}</Text>
       </Animated.View>
     </Animated.View>
+  );
+}
+
+/** The red target lock closing on the runner (decision 163). A UI overlay in the danger red, never part of the canvas the
+ *  caught grade filters, so it stays red. Reduced motion: it appears already locked. */
+function CatchLock() {
+  const g = useGameObj(), reduced = useReducedMotion();
+  const on = useGame((x) => x.flags.catchPhase === 'lock' || x.flags.catchPhase === 'headline');
+  const [b, setB] = useState<LockBox | null>(null);
+  useEffect(() => {
+    if (!on) { setB(null); return; }
+    let raf = 0;
+    const tick = () => { setB(g.catchLockBox(reduced)); raf = requestAnimationFrame(tick); };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [on, reduced, g]);
+  return b ? <LockBoxView b={b} /> : null;
+}
+/** The lock's picture: four brackets and a faint crosshair, all in the danger red. */
+export function LockBoxView({ b }: { b: LockBox }) {
+  const line = { position: 'absolute', backgroundColor: T.danger } as const;
+  const corner = (sx: number, sy: number) => ({ position: 'absolute', width: b.arm, height: b.arm, [sx < 0 ? 'left' : 'right']: 0, [sy < 0 ? 'top' : 'bottom']: 0, borderColor: T.danger, [sx < 0 ? 'borderLeftWidth' : 'borderRightWidth']: 2, [sy < 0 ? 'borderTopWidth' : 'borderBottomWidth']: 2 }) as const;
+  return (
+    <View pointerEvents="none" accessible accessibilityLabel={b.label} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
+      <View style={{ position: 'absolute', left: b.x - b.R, top: b.y - b.R, width: b.R * 2, height: b.R * 2 }}>
+        {[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => <View key={`${sx}${sy}`} style={corner(sx, sy)} />)}
+        <Text style={{ position: 'absolute', left: b.R * 2 + 8, top: 0, width: 130, color: T.danger, ...monoFace('700'), fontSize: 10 }}>{b.label}</Text>
+      </View>
+      <View style={[line, { opacity: 0.35, left: 0, width: Math.max(0, b.x - b.R - 6), top: b.y - 0.5, height: 1 }]} />
+      <View style={[line, { opacity: 0.35, left: b.x + b.R + 6, right: 0, top: b.y - 0.5, height: 1 }]} />
+      <View style={[line, { opacity: 0.35, top: 0, height: Math.max(0, b.y - b.R - 6), left: b.x - 0.5, width: 1 }]} />
+      <View style={[line, { opacity: 0.35, top: b.y + b.R + 6, bottom: 0, left: b.x - 0.5, width: 1 }]} />
+    </View>
   );
 }
 
@@ -49,6 +83,7 @@ export function Effects({ h }: { h: number }) {
         </Animated.View>
       ) : null}
       <RadioFlash h={h} />
+      <CatchLock />
       {e.beat && !(e.beat.kind === 'caughtby' && e.catchPhase !== 'headline') ? <BeatCard key={e.beat.id} b={e.beat} h={h} /> : null}
       {e.alertbar ? (
         <Animated.View key={e.alertbar} style={[{ position: 'absolute', top: h * 0.34 - 28, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 12, opacity: 0 }, spotted]}>

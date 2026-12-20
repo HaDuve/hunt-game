@@ -3,7 +3,7 @@
 // full-bleed and centre the HUD, dock and sheets in a comfortable column.
 import { useEffect, useState } from 'react';
 import { BackHandler, View, useWindowDimensions } from 'react-native';
-import Animated from 'react-native-reanimated';
+import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { EASE_SNAP, edgeRamp } from './anim';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
@@ -43,6 +43,8 @@ function KeepAwake() {
 const DOING_H = 50;
 export function GameScreen() {
   const g = useGameObj();
+  const reducedMotion = useReducedMotion();
+  g.reducedMotion = reducedMotion;
   const { width, height } = useWindowDimensions();
   const ins = useSafeAreaInsets();
   const col = Math.min(width - 16, width >= 600 ? 520 : 9999);

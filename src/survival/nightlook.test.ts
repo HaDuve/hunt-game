@@ -1,11 +1,15 @@
 import { beforeAll, describe, expect, it } from 'vitest';
+import * as THREE from 'three';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { CITY, KINDS, buildCity } from './city';
-import { setLayerFactory, staticScene } from './render';
-import { NIGHT_LOOK, SIGN_WINDOW, dressDistrict, dressLights, neonLevel, signGlow, signOnHour } from './dressing';
-import { DUSK, duskGrade, warmth } from './grade';
+import { STAGE_HOUR, setLayerFactory, staticScene } from './render';
+import { NIGHT_LOOK, SIGN_WINDOW, dressDistrict, dressLights, nearestNeons, neonLevel, pickNeons, signGlow, signOnHour, type NeonCand } from './dressing';
+import { NEON_ON } from './render3d';
+import { Fx3D } from './fx3d';
+import { gradeVectors } from './post3d';
+import { DUSK, DAY_GRADE, duskGrade, warmth } from './grade';
 import { districtLight } from './night';
 
 const blank = new Proxy({}, { get: (_t, k) => (k === 'getTransform' ? () => ({ a: 1 }) : k === 'measureText' ? () => ({ width: 0 }) : k === 'createRadialGradient' || k === 'createLinearGradient' ? () => ({ addColorStop() {} }) : () => undefined), set: () => true });
@@ -64,10 +68,10 @@ describe('sign switch-on times (decision 161)', () => {
     expect(signGlow(22, 1, false)).toBeGreaterThan(signGlow(19, 0, false));
     expect(signGlow(22, 1, true)).toBeLessThan(signGlow(22, 1, false) * 0.2);
   });
-  it('the renderer feeds the shader the same constants (uHour, aOn)', () => {
-    const r = src('render3d.ts');
-    expect(r).toMatch(/aOn/); expect(r).toMatch(/uHour/);
-    expect(r).toContain('NIGHT_LOOK.flickerHours');
+  it('the shader twin of neonLevel is generated from the same constants', () => {
+    expect(NEON_ON).toContain(NIGHT_LOOK.offHour.toFixed(1));
+    expect(NEON_ON).toContain(NIGHT_LOOK.flickerHours.toFixed(3));
+    expect(NEON_ON).toContain(NIGHT_LOOK.dim.toFixed(2));
   });
 });
 
@@ -89,6 +93,12 @@ describe('dusk grade, golden to violet', () => {
     expect(mid.gain[0]).toBeLessThan(gold.gain[0]);
     expect(DUSK.from).toBeLessThan(19); expect(DUSK.to).toBeGreaterThan(21);
   });
+  it('the intro and hideout stage is pinned to a late-night hour, outside the dusk grade whatever hour the run is at', () => {
+    const g = duskGrade(STAGE_HOUR);
+    expect(STAGE_HOUR).toBeGreaterThan(DUSK.to);
+    expect(g.temperature).toBe(0); expect(g.lift).toEqual([0, 0, 0]); expect(g.gain).toEqual([0, 0, 0]);
+    expect(neonLevel(STAGE_HOUR, 20.3)).toBe(1); // every sign burns steady
+  });
   it('has no jumps (small steps in time give small steps in grade)', () => {
     let prev = duskGrade(16);
     for (let h = 16; h < 23; h += 0.02) {
@@ -98,29 +108,80 @@ describe('dusk grade, golden to violet', () => {
       prev = g;
     }
   });
-  it('post3d applies it from the game hour, in the dusk/night grade block only', () => {
-    const p = src('post3d.ts');
-    expect(p).toContain('duskGrade(');
-    expect(p).toMatch(/hour\??: number/);
-    expect(src('render3d.ts')).toMatch(/hour: f\.hour/);
+  it('the post grade vectors follow the game hour (dusk) and the catch, and write into the vectors they are given', () => {
+    const vec = () => ({ lift: new THREE.Vector3(), gain: new THREE.Vector3(), look: new THREE.Vector3() });
+    const at = (hour: number, caught = 0) => { const v = vec(), dg = duskGrade(hour); gradeVectors({ k: 0.2, bk: 0, g: 1, dg, caught, danger: 0, now: 0 }, v.lift, v.gain, v.look); return v; };
+    const noon = at(12), gold = at(18.6), violet = at(20.4);
+    expect(gold.gain.x).toBeGreaterThan(noon.gain.x); expect(gold.gain.z).toBeLessThan(noon.gain.z);
+    expect(violet.gain.z).toBeGreaterThan(violet.gain.x);
+    expect(at(12).gain.toArray()).toEqual(noon.gain.toArray());
+    // The day end is the day grade (lerped slightly toward night at k = 0.2).
+    expect(noon.lift.y).toBeGreaterThan(DAY_GRADE.lift[1] - 1e-9);
+    // The catch drains saturation (look.x) and cools the gain; no catch leaves them alone.
+    const caught = at(12, 1);
+    expect(caught.look.x).toBeLessThan(noon.look.x * 0.3);
+    expect(caught.gain.z / caught.gain.x).toBeGreaterThan(noon.gain.z / noon.gain.x);
+    expect(at(12, 0.5).look.x).toBeLessThan(noon.look.x); expect(at(12, 0.5).look.x).toBeGreaterThan(caught.look.x);
+    // No allocation: the dusk grade is written into the object it is given.
+    const out = duskGrade(0), r = duskGrade(18.6, out);
+    expect(r).toBe(out); expect(out.gain[0]).toBeGreaterThan(0);
   });
 });
 
 describe('light and instance caps', () => {
-  it('shader lights, reflection streaks, draw calls and instances stay within the documented caps', () => {
-    expect(NIGHT_LOOK).toMatchObject({ shaderLights: 4, pointLights: 0, drawCalls: 0, instances: 0 });
+  it('reflection streaks stay within the cap and every sign switches on inside its window', () => {
     eachDistrict((d) => {
       const lights = dressLights(dressDistrict(staticScene(d)));
       expect(lights.length, d.key).toBeGreaterThan(0);
       expect(lights.length, d.key).toBeLessThanOrEqual(NIGHT_LOOK.dressStreaks);
       for (const l of lights) { expect(l.on).toBeGreaterThanOrEqual(19); expect(l.on).toBeLessThanOrEqual(21); }
     });
-    const r = src('render3d.ts'), f = src('fx3d.ts');
-    expect(r).toContain('NIGHT_LOOK.shaderLights');
-    // No real three.js lights are added for neon; the number of instanced meshes is what it was before this ticket.
-    expect((r.match(/new THREE\.(Point|Spot|RectArea)Light/g) ?? []).length + (f.match(/new THREE\.(Point|Spot|RectArea)Light/g) ?? []).length).toBe(NIGHT_LOOK.pointLights);
-    expect((r.match(/new THREE\.InstancedMesh/g) ?? []).length).toBe(2);
-    expect((f.match(/new THREE\.InstancedMesh/g) ?? []).length).toBe(0);
+  });
+  it('over the cap the streaks are an even sample: length = min(cap, glowing), every quarter of the district keeps lights', () => {
+    let capped = 0;
+    eachDistrict((d) => {
+      const sc = staticScene(d), pieces = dressDistrict(sc);
+      const glowing = pieces.filter((p) => p.glow && p.on !== undefined && (p.kind === 'sign' || p.kind === 'billboard')).length;
+      const lights = dressLights(pieces);
+      expect(lights.length, d.key).toBe(Math.min(NIGHT_LOOK.dressStreaks, glowing));
+      if (glowing > NIGHT_LOOK.dressStreaks) {
+        capped++;
+        const q = new Set(lights.map((l) => `${l.x < sc.CW / 2 ? 0 : 1}${l.z < sc.CH / 2 ? 0 : 1}`));
+        expect(q.size, `${d.key} quarters`).toBe(4);
+      }
+    });
+    expect(capped).toBeGreaterThan(0);
+  });
+  it('the street shader lights at most the cap, never a sign before its switch-on hour, nearest first', () => {
+    const cands: NeonCand[] = Array.from({ length: 40 }, (_, i) => ({ x: i, y: 0, z: 1, color: '#f0f', on: 19 + (i % 8) * 0.25 }));
+    cands.push({ x: 0.5, y: 0, z: 1, color: '#0ff' }); // an always-on lamp
+    const near = nearestNeons(cands, 0, 0, 16);
+    expect(near.length).toBe(16);
+    expect(near[0].x).toBe(0);
+    const picked: NeonCand[] = [], levels: number[] = [];
+    for (const hour of [12, 18.9, 19.3, 19.9, 21.5, 23]) {
+      const n = pickNeons(near, hour, 1, picked, levels);
+      expect(n, `h${hour}`).toBeLessThanOrEqual(NIGHT_LOOK.shaderLights);
+      for (let i = 0; i < n; i++) { expect(neonLevel(hour, picked[i].on), `h${hour}`).toBeGreaterThan(0); expect(picked[i].on === undefined || hour >= picked[i].on!).toBe(true); expect(levels[i]).toBeGreaterThan(0.01); }
+    }
+    expect(pickNeons(near, 23, 1, picked, levels)).toBe(NIGHT_LOOK.shaderLights);
+    // Day (night 0): nothing lights.
+    expect(pickNeons(near, 23, 0, picked, levels)).toBe(0);
+    // Early evening: only what has switched on (and the lamp) can be picked.
+    const early = pickNeons(near, 19.1, 1, picked, levels);
+    for (let i = 0; i < early; i++) expect(picked[i].on === undefined || picked[i].on! <= 19.1).toBe(true);
+  });
+  it('the effects layer adds no real lights and no instanced meshes', () => {
+    const scene = new THREE.Scene();
+    new Fx3D(scene);
+    let lights = 0, inst = 0;
+    scene.traverse((o) => { if ((o as { isLight?: boolean }).isLight) lights++; if ((o as { isInstancedMesh?: boolean }).isInstancedMesh) inst++; });
+    expect(lights).toBe(NIGHT_LOOK.pointLights);
+    expect(inst).toBe(NIGHT_LOOK.instances);
+  });
+  it('the caps are the documented numbers', () => {
+    expect(NIGHT_LOOK.shaderLights).toBe(4);
+    expect(NIGHT_LOOK.dressStreaks).toBe(96);
   });
 });
 

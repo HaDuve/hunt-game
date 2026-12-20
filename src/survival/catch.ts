@@ -35,3 +35,14 @@ export function pingRing(rx: number, ry: number, fade: number, now: number): Pin
   const a = Math.max(0, Math.min(1, fade));
   return { stroke: NEON.danger, fill: null, rx, ry, alpha: 0.95 * a, lineWidth: 2, edge: { lineWidth: 9, alpha: 0.22 * a }, dash: [8, 6], dashOffset: now / 50 };
 }
+
+/** The red target lock as a screen-space box (an overlay drawn in the UI layer, never into the filtered 2D canvas):
+ *  `x`,`y` its centre, `R` the half size, `k` 0..1 how far it has closed, `label`. null before the lock phase.
+ *  Reduced motion: it appears already closed. */
+export type LockBox = { x: number; y: number; R: number; k: number; arm: number; label: string };
+export function lockBox(ms: number, at: { x: number; y: number }, w: number, h: number, reducedMotion = false): LockBox | null {
+  if (ms < CATCH.freeze + CATCH.grade) return null;
+  const k = reducedMotion ? 1 : lockProgress(ms), e = 1 - Math.pow(1 - k, 3);
+  const R = 30 + (1 - e) * Math.max(w, h) * 0.4;
+  return { x: at.x, y: at.y - 14, R, k, arm: R * 0.35, label: k >= 1 ? 'TARGET LOCKED' : `LOCKING ${Math.round(e * 100)}%` };
+}

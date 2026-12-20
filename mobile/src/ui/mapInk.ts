@@ -18,8 +18,8 @@ export const MAP_INK = {
   metro: T.cyan, metroCasing: T.void, metroSign: T.ink,
   /** Roads between districts, with the lane dashes in amber. */
   road: T.sheet, roadLane: T.amber, kerb: T.void,
-  /** You are here; barriers' no-crossing mark; barrier bodies. */
-  here: T.mint, barrier: T.danger, barrierBody: T.line, barrierLine: T.muted,
+  /** You are here; barriers' no-crossing mark (a muted token: danger red stays for danger); barrier bodies. */
+  here: T.mint, barrier: T.ink2, barrierBody: T.line, barrierLine: T.muted,
 } as const;
 
 
