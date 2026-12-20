@@ -125,7 +125,6 @@ $('b-start').onclick = () => startRun();
 $('b-back').onclick = () => toTitle();
 
 // ---------- run
-let steering = false;
 let toastSeq = 0;
 function startRun() {
   preview = null;
@@ -136,7 +135,7 @@ function startRun() {
   void core;
   stage.orbit = false; stage.resetBeat(); stage.hood = HOODS[pick.hood].c;
   stage.focus.set(0, 0, 0);
-  modal = null; show('hud'); input.menuMode = false; steering = false;
+  modal = null; show('hud'); input.menuMode = false;
   $('toasts').innerHTML = '';
   renderSpeed();
 }
@@ -148,7 +147,7 @@ function renderSpeed() {
 }
 function togglePause() {
   if (modal === 'pause') { modal = null; session.paused = false; show('hud'); input.menuMode = false; }
-  else { closeMenu(); modal = 'pause'; session.paused = true; show('hud', 'pause'); input.menuMode = true; refocus(); }
+  else { closeMenu(); session.releaseSteer(); modal = 'pause'; session.paused = true; show('hud', 'pause'); input.menuMode = true; refocus(); }
   renderSpeed();
 }
 $('b-resume').onclick = () => togglePause();
@@ -199,7 +198,7 @@ function openMenu(opts: Opt[], title?: string) {
   }
   const x = document.createElement('button'); x.className = 'opt'; x.dataset.nav = ''; x.innerHTML = '<span>Never mind</span><small>B / Esc</small>'; x.onclick = () => closeMenu();
   list.appendChild(x);
-  modal = 'menu'; show('hud', 'menu'); input.menuMode = true; refocus();
+  session.releaseSteer(); modal = 'menu'; show('hud', 'menu'); input.menuMode = true; refocus();
 }
 function closeMenu() { if (modal !== 'menu') return; modal = null; show('hud'); input.menuMode = false; }
 $('act').onclick = () => act();
@@ -218,7 +217,7 @@ function openDraft(jokers: readonly Joker[]) {
     b.onclick = () => { session.pick(j); modal = null; session.paused = false; show('hud'); input.menuMode = false; renderSpeed(); };
     list.appendChild(b);
   }
-  closeMenu(); modal = 'draft'; session.paused = true; show('hud', 'draft'); input.menuMode = true; refocus();
+  closeMenu(); session.releaseSteer(); modal = 'draft'; session.paused = true; show('hud', 'draft'); input.menuMode = true; refocus();
 }
 
 input.onTap = (x, y) => {
@@ -411,10 +410,10 @@ function frame(now: number) {
     const s = session.state;
     if (!modal) {
       const v = input.steer();
-      if (Math.hypot(v.x, v.y) > 0.08) { session.steer(screenToTiles(v, stage.yaw)); steering = true; }
-      else if (steering) { session.steer(null); steering = false; }
+      if (Math.hypot(v.x, v.y) > 0.08) session.steer(screenToTiles(v, stage.yaw));
+      else session.releaseSteer();
       if (auto) autopilot(s, now);
-    }
+    } else session.releaseSteer(); // a menu is open: the stick drives the menu, not the runner
     const evs = session.frame(dtMs);
     onEvents(evs, s);
     stage.draw(s, evs, session.core?.alpha ?? 0, dtMs / 1000, timeS);

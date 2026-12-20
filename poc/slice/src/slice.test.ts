@@ -7,7 +7,8 @@ import { buildDistrict, C } from './world3d';
 import { assetBytes } from '../../render/src/scene';
 import { CITY, KINDS, buildCity, planCity, type DistrictKey } from '../../../core/src/city';
 import { rngOf } from '../../../core/src/meta';
-import { MIN_PER_SEC, SLEEP_FF, huntersHere, type SimState } from '../../../core/src/sim';
+import { MIN_PER_SEC, SLEEP_FF, SURVIVE_DAYS, huntersHere, type SimState } from '../../../core/src/sim';
+import { playRun } from '../../../core/src/bot';
 import { STEP_MIN } from '../../../core/src/api';
 
 const mem = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }; };
@@ -93,8 +94,45 @@ describe('the loop: title -> loadout -> run -> caught -> end', () => {
     expect(s.meta.runs).toBe(1);
     expect(JSON.parse(store.getItem('stc-slice-meta')!).runs).toBe(1);
     expect(ms).toBeGreaterThan(0);
-    // Fixed steps: the clock only ever moves in STEP_MIN slices or the tail of a frame.
-    expect(st.t % STEP_MIN).toBeGreaterThanOrEqual(0);
+    // Fixed steps: core only ever ticks whole STEP_MIN steps (the remainder carries to the next frame).
+    expect(Number.isInteger(st.t / STEP_MIN)).toBe(true);
     s.toTitle(); expect(s.screen).toBe('title'); expect(s.state).not.toBeNull(); // the last run stays for the backdrop
+  });
+});
+
+describe('overlays stop the runner', () => {
+  it('opening a menu lets go of a held stick (core steer is sticky)', () => {
+    const s = new Session(mem());
+    const core = s.start({ alias: 'a', hood: 0, perks: [] }, 11);
+    s.steer({ x: 1, y: 0 });
+    for (let i = 0; i < 10; i++) s.frame(50);
+    const before = { ...(core.state as SimState).runner.pos };
+    expect(before.x).not.toBe(0);
+    s.releaseSteer(); // what main.ts does when the act menu, a draft or pause opens
+    expect(s.steering).toBe(false);
+    for (let i = 0; i < 40; i++) s.frame(50);
+    const after = (core.state as SimState).runner.pos;
+    expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeLessThanOrEqual(1); // at most finishes the step it was on
+  });
+});
+
+describe('escaped, then run again', () => {
+  it('a bot-played win settles through Session, and the next run starts clean', () => {
+    const store = mem();
+    const s = new Session(store);
+    let won: SimState | null = null, seed = 2;
+    for (; seed < 12 && !won; seed++) { const box: { s: SimState | null } = { s: null }; playRun(seed, SURVIVE_DAYS + 1, (x) => { box.s = x; }); if (box.s?.result?.kind === 'win') won = box.s; }
+    expect(won).not.toBeNull();
+    s.adopt(won!, seed);
+    s.finish();
+    expect(s.screen).toBe('end');
+    expect(s.meta.wins).toBe(1);
+    expect(s.meta.runs).toBe(1);
+    s.toLoadout();
+    const core = s.start({ alias: 'b', hood: 1, perks: [] }, 99);
+    expect(s.screen).toBe('run');
+    expect(s.state).toBe(core.state);
+    expect(s.state!.result).toBeNull();
+    expect(s.settled).toBeNull();
   });
 });

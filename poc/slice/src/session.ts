@@ -88,7 +88,11 @@ export class Session {
     return this.events;
   }
 
-  steer(dir: { x: number; y: number } | null) { this.core?.send({ kind: 'steer', dir }); }
+  /** Whether a steer push is on. Core's drive is sticky (it holds until `null`), so whoever pushes must let go. */
+  steering = false;
+  steer(dir: { x: number; y: number } | null) { this.core?.send({ kind: 'steer', dir }); this.steering = !!dir; }
+  /** Let go of the stick: call when a menu, draft or pause opens, so the runner never walks on under an overlay. */
+  releaseSteer() { if (this.steering) this.steer(null); }
   setSpeed(i: number) { this.speed = Math.max(1, Math.min(SPEEDS.length - 1, i)); this.paused = false; }
   joker(i: number) { this.core?.send({ kind: 'joker', index: i }); }
   pick(j: Joker) { this.core?.send({ kind: 'pick', joker: j }); }

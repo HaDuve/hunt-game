@@ -11,8 +11,9 @@ touch and gamepad. It stitches the other PoC threads together and changes none o
 | Measurement | `perf/` (#72) | `GLTrack` draw and memory accounting, `budgets.json`, `report.mjs` table and gate |
 
 ```bash
-npm install && npm run dev          # http://localhost:5173
+npm install && npm run dev          # http://localhost:5173 (typecheck, tests and build need only this folder's install)
 npm test                            # input mapping, pacing, district builder budget, the full loop (Session)
+(cd ../../perf && npm ci)            # the bench uses perf/'s pinned Playwright
 npm run build && npm run bench      # perf harness, every profile x tier -> docs/poc/slice/RESULTS.md, exit 1 on a gated fail
 npm run shots                       # screenshots of every screen -> docs/poc/slice/*.jpg
 ```
@@ -29,6 +30,7 @@ URL params: `seed`, `hour` (run start hour), `go=run|loadout`, `auto=1` (autopil
 | `src/actors.ts` | You: skinned GLB (6 draws). Everyone else: **one instanced draw** (locals, corp hunters with red visors, rival hackers, mood badges) + one for flashlight beams |
 | `src/stage.ts` | Implements core's `Renderer`: follow camera from the south-east (doors face it, decision 137), dithered cut-away of buildings between camera and runner, map rings (you, clue rumours, exit, pings, walk target), light pool that follows you, day/night look |
 | `src/input.ts` | Keys (WASD, E, Q, `[` `]`, P), drag stick and tap-to-walk on touch, standard gamepad (stick, A act, B back, X joker, LB/RB speed, LT/RT zoom, Start pause, rumble) |
+| CI | `perf-budgets` workflow, job `slice`: typecheck, tests, build, bench (gated) on every change to `poc/slice/**` or `core/**` |
 | `src/main.ts` | Screens and HUD (DOM), act menu (spots around you + the nearest person's verbs), joker draft, end screen, autopilot, bench |
 
 ## Budgets

@@ -1,8 +1,9 @@
 // Screenshots of the full loop (title, loadout, run day and night, caught, escaped) on desktop and phone viewports.
 // node bench/shots.mjs [--only name] -> docs/poc/slice/*.png. Needs `npm run build` first. Software GL (SwiftShader).
 import { createRequire } from 'node:module';
-// The environment's Playwright (matches its Chromium); a project install works too.
-const { chromium } = createRequire(import.meta.url)('playwright');
+// Playwright from perf/ (pinned there, CI installs it), else from this folder or the environment.
+const req = (from) => { try { return createRequire(from)('playwright'); } catch { return null; } };
+const { chromium } = req(new URL('../../../perf/package.json', import.meta.url)) ?? req(import.meta.url);
 import fs from 'node:fs';
 import path from 'node:path';
 import { serve } from '../../../perf/runners/serve.mjs';

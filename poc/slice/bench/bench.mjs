@@ -9,7 +9,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { serve } from '../../../perf/runners/serve.mjs';
 
-const { chromium } = createRequire(import.meta.url)('playwright');
+// Playwright from perf/ (pinned there, CI installs it), else from this folder or the environment.
+const req = (from) => { try { return createRequire(from)('playwright'); } catch { return null; } };
+const { chromium } = req(new URL('../../../perf/package.json', import.meta.url)) ?? req(import.meta.url);
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? d : (process.argv[i + 1] && !process.argv[i + 1].startsWith('--') ? process.argv[i + 1] : true); };
 const PROFILES = {
