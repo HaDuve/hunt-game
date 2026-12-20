@@ -20,6 +20,7 @@ const label = q.get('label') ?? '';
 /** timing=0: report fps/frame interval but do not gate them (emulators, simulators, CI VMs). */
 const timingOff = q.get('timing') === '0';
 const hud = document.getElementById('hud')!;
+let contextLost = false;
 
 const pct = (a: number[], p: number) => { if (!a.length) return 0; const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(s.length * p))]; };
 const r1 = (x: number) => Math.round(x * 10) / 10;
@@ -43,6 +44,10 @@ async function main() {
   const scene = await make(canvas, tierArg);
   const renderer = scene.renderer;
   const gl = renderer.getContext() as WebGL2RenderingContext;
+  // Context loss (cold-start Safari on the iOS simulator, a GPU reset) must surface as such, not as a confusing
+  // shaderSource TypeError: runners retry it once, and the error says what happened.
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); contextLost = true; });
+  if (gl.isContextLost()) throw new Error('webgl context lost before the first frame');
   const dbg = gl.getExtension('WEBGL_debug_renderer_info');
   const gpu = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : String(gl.getParameter(gl.RENDERER));
   const software = /swiftshader|llvmpipe|software|basic render|microsoft basic/i.test(gpu);
@@ -150,7 +155,11 @@ function show(r: Result) {
 }
 
 main().catch((e) => {
-  (window as any).__perf = { error: String(e?.stack ?? e) };
-  hud.textContent = `error: ${e}`;
-  if (report) fetch(report, { method: 'POST', body: JSON.stringify({ error: String(e) }) }).catch(() => {});
+  // The loss can happen inside three's constructor, before any listener exists: ask the context itself too.
+  let lost = contextLost;
+  try { lost ||= !!(document.querySelector('canvas')?.getContext('webgl2') as WebGL2RenderingContext | null)?.isContextLost(); } catch {}
+  const msg = lost && !/context lost/.test(String(e)) ? `webgl context lost: ${e}` : String(e);
+  (window as any).__perf = { error: msg, stack: String(e?.stack ?? '') };
+  hud.textContent = `error: ${msg}`;
+  if (report) fetch(report, { method: 'POST', body: JSON.stringify({ error: msg }) }).catch(() => {});
 });
