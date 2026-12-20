@@ -1,0 +1,19 @@
+{
+  "$comment": "PoC budgets from the owner's brief. gpu=true metrics are gated only on a real GPU (software GL in CI cannot say what a phone GPU does); the rest are gated on every run.",
+  "budgets": {
+    "fps":          { "op": ">=", "value": 58,  "unit": "fps", "gpuOnly": true,  "label": "60 fps (avg, 2 fps vsync slack)" },
+    "frameMsP95":   { "op": "<=", "value": 16.7, "unit": "ms", "gpuOnly": true,  "label": "p95 frame interval" },
+    "workMsP95":    { "op": "<",  "value": 16,  "unit": "ms",  "gpuOnly": false, "label": "p95 frame cost (CPU, or max(CPU, GPU) when timer queries exist)" },
+    "drawCalls":    { "op": "<",  "value": 150, "unit": "",    "gpuOnly": false, "label": "max draw calls in one frame, post included" },
+    "gpuMB":        { "op": "<",  "value": 50,  "unit": "MB",  "gpuOnly": false, "label": "peak GPU memory (buffers + textures + render targets + backbuffer)" },
+    "firstLoadMB":  { "op": "<",  "value": 10,  "unit": "MB",  "gpuOnly": false, "label": "bytes over the wire until the first frame" }
+  },
+  "$gateComment": "Runs that must pass. Other profile x tier combinations are measured and reported but do not fail CI.",
+  "gate": [
+    { "profile": "desktop", "tier": "high" },
+    { "profile": "phone", "tier": "mid" },
+    { "profile": "phone", "tier": "auto" },
+    { "profile": "android-emulator", "tier": "auto" },
+    { "profile": "ios-simulator", "tier": "auto" }
+  ]
+}
