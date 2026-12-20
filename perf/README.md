@@ -39,7 +39,7 @@ node runners/serve.mjs 4173               # a real phone on the same Wi-Fi: open
 ```
 
 On a phone the page shows the budget table at the end with a "Copy JSON" button.
-URL params: `scene`, `tier=low|mid|high|auto`, `secs`, `warm`, `label`, `report=<url>`, `overlay=0`.
+URL params: `scene` (default `neon-render`), `tier=low|mid|high|auto`, `secs`, `warm`, `label`, `report=<url>`, `overlay=0`.
 
 ## Profiles and tiers
 
@@ -50,26 +50,23 @@ URL params: `scene`, `tier=low|mid|high|auto`, `secs`, `warm`, `label`, `report=
 | android-emulator | device | emulator | Chrome on API 34 (`pixel_6a` AVD) |
 | ios-simulator | device | host | Mobile Safari on the newest iPhone simulator |
 
-| Tier | DPR cap | Post | Rain | Lights | Textures |
-|---|---|---|---|---|---|
-| low | 1 | none | 1.5k | 2 | 512 |
-| mid | 1.5 | bloom at ½ res | 4k | 4 | 512 |
-| high | 2 | bloom at full res | 9k | 8 | 512 |
-| auto | starts at mid, ignores the first 3 s (shader compile, cold start), drops on p90 cost > 13 ms or interval > 18.5 ms, rises after 3 s of headroom, reverts a raise that breaks the memory budget | | | | |
+Tiers, budgets-in-code and the auto-scaler are **not defined here**: `src/tiers.ts` re-exports
+`poc/render/src/tiers.ts` (thread 4), and the measured scene `neon-render` is the shipping renderer
+(`poc/render/src/neon.ts`) drawing its street block. So the harness measures exactly what ships.
+See [`poc/render/README.md`](../poc/render/README.md#tiers-and-budgets) for the tier table.
+
+| auto | as shipped: starts at mid, ignores the first 3 s, lowers resolution (to 0.7) then the tier when the smoothed frame time is over target for 1 s, probes one tier up after 6 s at target and reverts and blocks a failed probe for 30 s. The harness adds one guard: measured GPU memory ≥ budget forces a tier down |
+|---|---|
 
 Gate: desktop/high, phone/mid, phone/auto, android-emulator/auto, ios-simulator/auto.
 
 ## Add a scene
 
 Implement `BenchScene` (`src/scenes/types.ts`) and register it in `src/scenes/index.ts`, then run with `?scene=<name>`.
-`neon-block` is a procedural stand-in for the vertical slice (street block at night: 20 buildings, merged neon signs,
-instanced props, a character, dynamic lights, rain, fake light shafts, fog, bloom, wet asphalt with an env probe).
-Its textures are uncompressed RGBA8; KTX2 (thread 3) costs about a quarter of that per texel.
+A scene owns its renderer and its tier (`createX(canvas, tier)`). `neon-render` is thread 4's `NeonRenderer` with its
+procedural street block; thread 3's GLB block plugs in through `NeonRenderer.setBlock()` once it is adapted.
 
-`cast-crowd` loads the real slice from `poc/assets/dist` (street block GLB, lightmap, probe) plus the character
-cast: 24 citizens walking, two hackers chased by two hunters, a K-9 handler, LODs by distance. `npm run build` copies
-the assets into `public/slice` (`runners/copy-slice.mjs`). `?chars=0` measures the bare slice as a baseline:
-`node runners/chrome.mjs --scene cast-crowd [--query chars=0]`. Note: this runner's SwiftShader (ANGLE on Vulkan)
-exposes no ETC2/ASTC/BC, so KTX2 lands as RGBA8 and the bare slice alone reads 105-134 MB here; compare the
-character delta (with minus without), or use `poc/assets` `npm run check:cast`, whose SwiftShader keeps KTX2
-compressed like a phone.
+`cast-crowd` is the same renderer and block with the character cast from `poc/assets/dist/characters` on it:
+24 citizens walking the pavements, two hackers chased by two hunters, a K-9 handler, LODs by distance, one shared
+material library. `npm run build` copies the GLBs into `public/slice` (`runners/copy-slice.mjs`); `?chars=0` runs it
+without characters as a baseline: `node runners/chrome.mjs --scene cast-crowd [--query chars=0]`.

@@ -92,15 +92,18 @@ Coordinates: 1 unit = 1 m. Blender Z-up (street along X, road |y| < 4, sidewalks
 | Size | 40-320 KB per character (meshopt, 8-bit normals, crowd LOD2 without UVs), 5.9 MB for all 27 files |
 | Viewer | `viewer/cast.html?shot=hackers|hunters|citizens|hero|crowd&q=low|mid|high&clip=idle|walk|run` |
 
-Budgets (`npm run check:cast`, full table in [`report/characters.md`](report/characters.md)). Worst case is the `crowd` shot: the street block with 30 actors walking and running, LOD by distance, on desktop 1280×720 and the mid-range phone viewport (412×915 @2.625) used by `npm run check`:
+**Budgets in the perf harness** (`perf`, `node runners/chrome.mjs --scene cast-crowd`): the shipping renderer (`poc/render` NeonRenderer, its tiers and memory plan) with 30 actors on its street block, compared with the same scene without characters (`--query chars=0`):
 
-| Budget | Worst shot | Result |
-|---|---|---|
-| Draw calls < 150 | 82 (crowd, desktop mid/high); 53 on the phone | PASS |
-| GPU memory < 50 MB | 49.1 MB desktop high, 44.4 MB phone mid; **50.1 MB phone high**. The block alone is 48.9 MB there (27.9 MB of it composer and bloom targets); the characters add ~1 MB (geometry; their textures are 108 KB) | FAIL on phone high until the rendering thread's smaller post targets (#73, ~25 MB) land |
-| First load < 10 MB | 4.93 MB (block slice + material library + player + one hunter; others stream per district) | PASS |
+| Profile / tier | Draw calls (< 150) | GPU MB (< 50) | Without characters | First load (< 10 MB) |
+|---|---|---|---|---|
+| phone low / mid / high / auto | 45 / 47 / 48 / 47 | 15.7 / 22.4 / **27.5** / 22.4 | 11.2 / 17.9 / 23.0 / 17.9 | 3.03 MB |
+| desktop low / mid / high / auto | 88 / 85 / 78 / 74 | 19.5 / 24.3 / 28.0 / 24.3 | - / 17.9 / 21.7 / 17.9 | 3.03 MB |
 
-The perf harness has the same scene (`perf`, `--scene cast-crowd`): characters add 4-6 MB over the bare slice (`--query chars=0`) there, with KTX2 decoded to RGBA8 by that runner's SwiftShader.
+All pass. Characters add ~4.5 MB GPU and ~30-60 draws; they are kept out of the static reflection probe (layer 1), which otherwise re-draws them six times when the auto-scaler rebuilds it.
+
+![harness desktop high](report/screenshots/harness-cast-desktop-high.jpg)
+
+The asset viewer check (`npm run check:cast`, [`report/characters.md`](report/characters.md)) still uses the block viewer's older post stack: there the phone high tier reads 50.1 MB (block alone 48.9 MB), which is the post-target memory the rendering thread (#73) cut.
 
 Rebuild: `npm run characters` (Blender ~15 s + optimise ~10 s), then `npm run shots:cast`.
 
