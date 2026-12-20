@@ -7,7 +7,7 @@ Budgets and the gate list live in [`budgets.json`](budgets.json).
 |---|---|---|---|
 | fps | ≥ 58 avg (60 with vsync slack) | `requestAnimationFrame` intervals over the measured window | real GPU only |
 | Frame interval | p95 ≤ 16.7 ms | same intervals | real GPU only |
-| Frame cost | p95 < 16 ms | CPU time of update + render (`performance.now`), or max(CPU, GPU) when `EXT_disjoint_timer_query_webgl2` exists on a real GPU | every run |
+| Frame cost | p95 < 16 ms | CPU time of update + render (`performance.now`), or max(CPU, GPU) when `EXT_disjoint_timer_query_webgl2` exists on a real GPU | real GPU only |
 | Draw calls | < 150 | every `draw*` call on the WebGL2 context in one frame, post passes included | every run |
 | GPU memory | < 50 MB | peak of every buffer, texture (all levels and cube faces), renderbuffer and the canvas swap chain, tracked at the WebGL2 API | every run |
 | First load | < 10 MB | bytes over the wire (gzip, cold cache) until the first frame | every run |
@@ -18,9 +18,10 @@ it counts what the driver is asked to do, not what Three.js thinks it does.
 ## Why timing is not gated in CI
 
 CI machines have no GPU. Chrome and the Android emulator render with SwiftShader on the CPU, so their fps says
-nothing about a phone GPU (a mid-range phone is 10-50x faster than SwiftShader). CI therefore gates what is
-deterministic (draw calls, GPU memory, first load) plus the CPU cost per frame under a 4x CPU slowdown that stands in
-for a 3-year-old mid-range phone. The Android emulator and iOS simulator jobs run on CI VMs with a software or
+nothing about a phone GPU (a mid-range phone is 10-50x faster than SwiftShader). Even the CPU cost per frame is noise
+there: GL calls stall on the software rasterizer, which shares the runner's two cores with the page's JavaScript
+(the first CI run showed 0.9 to 1373 ms p95 for the same scene). CI therefore gates what is exact on any machine:
+draw calls, GPU memory and first load. The Android emulator and iOS simulator jobs run on CI VMs with a software or
 virtualized GPU, so they also report timing without gating it (`timing=0`; pass `--gate-timing` to `device.mjs` for a
 real device on USB). fps and frame interval are gated whenever a run sees a real GPU: a phone opened by hand,
 `chrome.mjs --gpu` on a machine with a GPU, or a device farm.
