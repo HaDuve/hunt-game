@@ -4,7 +4,7 @@
 //
 // Runtime budgets are taken on the worst shot (`crowd`: the street block + 25 citizens and cast walking,
 // LODs by distance) at low/mid/high, plus every lineup shot at high. First load = the block slice's
-// first load + the character material library + the player (prism) + one hunter (agent); the rest of
+// first load + the character material library + the player (nova) + one hunter (agent); the rest of
 // the cast and the citizens stream in per district. Writes report/characters.{json,md}; exit 1 on fail.
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -22,7 +22,7 @@ const firstLoad = {
   'street_block.glb': await size('dist/street_block.glb'), 'street_block_lm.ktx2': await size('dist/street_block_lm.ktx2'),
   'probe.hdr': await size('dist/probe.hdr'), 'runner.glb': await size('dist/runner.glb'),
   'characters/materials.glb': await size('dist/characters/materials.glb'),
-  'characters/prism.glb (player)': await size('dist/characters/prism.glb'),
+  'characters/nova.glb (player)': await size('dist/characters/nova.glb'),
   'characters/agent.glb (hunter)': await size('dist/characters/agent.glb'),
   'basis_transcoder (js+wasm)': (await size('node_modules/three/examples/jsm/libs/basis/basis_transcoder.js')) +
     (await size('node_modules/three/examples/jsm/libs/basis/basis_transcoder.wasm')),

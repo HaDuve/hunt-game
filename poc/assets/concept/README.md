@@ -4,14 +4,21 @@ Owner-supplied concept art, Dec 2026. **Reference, not shipped:** the sheets are
 `dist/characters/` follows the photoreal neon noir direction (#49): dark PBR materials, one red for danger,
 neon magenta/cyan for the crew and the world. Each figure maps to a role the game already has.
 
-## Hackers (`hackers.jpg`, left to right) - the crew of four (decisions 133, 154)
+## Hackers (`hackers-2.jpg` 1-4, `hackers.jpg` 2-4) - you plus the rival pool (decisions 133, 154)
 
-| # | Model | Look | Role in the game |
+The poncho hacker from the first sheet (`hackers.jpg` #1) was replaced by the owner's four from `hackers-2.jpg`.
+
+| Sheet | Model | Look | Role in the game |
 |---|---|---|---|
-| 1 | `prism` | iridescent poncho, spiky violet hair, cyan visor, holo slate | **You** (the default player figure; poncho tint = your hoodie colour, decision 131) |
-| 2 | `patch` | beanie, goggles, jumpsuit, antenna pack, keyboard deck | Rival hacker |
-| 3 | `cipher` | long coat with cyan trim, dreadlocks, eye implant, chrome arm, laptop | Rival hacker |
-| 4 | `breaker` | red bomber, headset, gas mask at the neck, scanner, spider drone (`spider`) | Rival hacker |
+| 2.2 | `nova` | magenta undercut, cyan visor, cropped yellow jacket, chrome arm, holo tablet, striped cargo pants | **You** (the default player figure; jacket tint = your hoodie colour, decision 131) |
+| 2.1 | `relic` | grey veteran, long coat with magenta trim, green goggles and headset, cigarette, keyboard deck with cables, glowing ankle rings | Rival hacker |
+| 2.3 | `vector` | VR headset, purple jacket with cyan circuits, gauntlets, holo cubes between the hands | Rival hacker |
+| 2.4 | `static` | helmet with a green code visor, antennas, camo parka with patches, field radio, dish and gadget box at the hip | Rival hacker |
+| 1.2 | `patch` | beanie, goggles, jumpsuit, antenna pack, keyboard deck | Rival hacker |
+| 1.3 | `cipher` | long coat with cyan trim, dreadlocks, eye implant, chrome arm, laptop | Rival hacker |
+| 1.4 | `breaker` | red bomber, headset, gas mask at the neck, scanner, spider drone (`spider`) | Rival hacker |
+
+The crew is still four per run (decision 154): you plus three rivals drawn from these six.
 
 ## Hunters (`hunters-1.jpg` 1-4, `hunters-2.jpg` 5-8) - the corp (decisions 25, 80, 95)
 

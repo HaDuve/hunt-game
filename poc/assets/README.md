@@ -85,19 +85,19 @@ Coordinates: 1 unit = 1 m. Blender Z-up (street along X, road |y| < 4, sidewalks
 
 | What | Detail |
 |---|---|
-| Cast | 4 hackers, 8 hunters, 12 citizens, 2 companions (K-9, spider drone): `dist/characters/<id>.glb` |
-| Rig | The runner's 16 bones (same names) for all 24 humans; clips `idle`, `walk`, `run` with each figure's carry pose (rifle, deck, laptop, shield, guitar ...) baked in |
+| Cast | 7 hackers, 8 hunters, 12 citizens, 2 companions (K-9, spider drone): `dist/characters/<id>.glb` |
+| Rig | The runner's 16 bones (same names) for all 27 humans; clips `idle`, `walk`, `run` with each figure's carry pose (rifle, deck, laptop, shield, guitar ...) baked in |
 | Materials | Five shared materials (`ch_cloth`, `ch_leather`, `ch_armor`, `ch_skin`, `ch_glow`) with neutral PBR detail maps; the hue is vertex colour. Character GLBs ship **without** textures; `materials.glb` (108 KB: colour 256², ORM and normals 128²; they are tiling detail maps) holds them once and the viewer swaps materials by name, so the whole cast costs one texture set on the GPU |
 | LODs | Cast: LOD0 ~11k tris, 5 draws; LOD1 32 %; LOD2 12 %, 2 draws (cloth + glow). Citizens (crowd): LOD0 ~4-6k tris, LOD1 28 % with 2 draws, LOD2 10 % with **1 draw** (glow folded into vertex colour) |
-| Size | 40-320 KB per character (meshopt, 8-bit normals, crowd LOD2 without UVs), 5.9 MB for all 27 files |
+| Size | 40-320 KB per character (meshopt, 8-bit normals, crowd LOD2 without UVs), 6.8 MB for all 30 files |
 | Viewer | `viewer/cast.html?shot=hackers|hunters|citizens|hero|crowd&q=low|mid|high&clip=idle|walk|run` |
 
 **Budgets in the perf harness** (`perf`, `node runners/chrome.mjs --scene cast-crowd`): the shipping renderer (`poc/render` NeonRenderer, its tiers and memory plan) with 30 actors on its street block, compared with the same scene without characters (`--query chars=0`):
 
 | Profile / tier | Draw calls (< 150) | GPU MB (< 50) | Without characters | First load (< 10 MB) |
 |---|---|---|---|---|
-| phone low / mid / high / auto | 45 / 47 / 48 / 47 | 15.7 / 22.4 / **27.5** / 22.4 | 11.2 / 17.9 / 23.0 / 17.9 | 3.03 MB |
-| desktop low / mid / high / auto | 88 / 85 / 78 / 74 | 19.5 / 24.3 / 28.0 / 24.3 | - / 17.9 / 21.7 / 17.9 | 3.03 MB |
+| phone low / mid / high / auto | 45 / 47 / 48 / 99 | 16.5 / 23.2 / **28.3** / 21.2 | 11.2 / 17.9 / 23.0 / 17.9 | 3.05 MB |
+| desktop low / mid / high / auto | 88 / 90 / 91 / 122 | 20.2 / 24.9 / 28.6 / 24.3 | - / 17.9 / 21.7 / 17.9 | 3.05 MB |
 
 All pass. Characters add ~4.5 MB GPU and ~30-60 draws; they are kept out of the static reflection probe (layer 1), which otherwise re-draws them six times when the auto-scaler rebuilds it.
 

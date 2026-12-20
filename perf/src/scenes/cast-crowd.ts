@@ -28,7 +28,7 @@ export const createCastCrowd: SceneFactory = async (canvas, tier) => {
     const side = i % 2 ? 1 : -1;
     who.push({ id, x: -18 + (i * 37) % 36, y: 0.15, z: side * (4.8 + (i % 3) * 0.7), ry: side > 0 ? Math.PI / 2 : -Math.PI / 2, clip: 'walk', speed: 1.25 * -side });
   });
-  who.push({ id: 'prism', x: -2, y: 0, z: 1.2, ry: Math.PI / 2, clip: 'run', speed: 3.4 }, { id: 'interceptor', x: -6, y: 0, z: 1.0, ry: Math.PI / 2, clip: 'run', speed: 3.4 },
+  who.push({ id: 'nova', x: -2, y: 0, z: 1.2, ry: Math.PI / 2, clip: 'run', speed: 3.4 }, { id: 'interceptor', x: -6, y: 0, z: 1.0, ry: Math.PI / 2, clip: 'run', speed: 3.4 },
     { id: 'cipher', x: 6, y: 0, z: -1.5, ry: -Math.PI / 2, clip: 'run', speed: -3.4 }, { id: 'agent', x: 10, y: 0, z: -1.3, ry: -Math.PI / 2, clip: 'run', speed: -3.4 },
     { id: 'handler', x: -10, y: 0, z: -2.6, ry: 0.3, clip: 'idle', speed: 0 }, { id: 'k9', x: -9.45, y: 0, z: -2.35, ry: 0.3, clip: 'idle', speed: 0 });
   if (new URLSearchParams(location.search).get('chars') === '0') who.length = 0;

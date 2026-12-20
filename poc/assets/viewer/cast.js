@@ -22,7 +22,7 @@ const SHOT = P.get('shot') ?? 'hackers';
 if (P.has('clean')) document.body.classList.add('clean');
 const DIST = '/dist/';
 
-export const HACKERS = ['prism', 'patch', 'cipher', 'breaker'];
+export const HACKERS = ['nova', 'relic', 'vector', 'static', 'patch', 'cipher', 'breaker'];
 export const HUNTERS = ['trooper', 'bulwark', 'interceptor', 'agent', 'handler', 'grenadier', 'marksman', 'blade'];
 export const CITIZENS = ['reporter', 'monk', 'fighter', 'aristocrat', 'fixer', 'ripperdoc', 'medic', 'scavenger',
   'cook', 'office', 'courier', 'busker'];
@@ -32,8 +32,8 @@ const COMPANION = { handler: 'k9', breaker: 'spider' };
 function layout() {
   const row = (ids, z, x0, dx, clip = P.get('clip') ?? 'idle') => ids.map((id, i) => ({ id, x: x0 + i * dx, z, ry: 0, clip }));
   switch (SHOT) {
-    case 'hunters': return { cam: [0.2, 1.5, 7.4], at: [0.2, 1.05, 0], fov: 45, who: row(HUNTERS, 0, -4.35, 1.3) };
-    case 'citizens': return { cam: [0.0, 1.5, 8.6], at: [0.0, 1.0, 0], fov: 45, who: row(CITIZENS, 0, -5.775, 1.05) };
+    case 'hunters': return { cam: [0.2, 1.35, 5.4], at: [0.2, 1.0, 0], fov: 60, who: row(HUNTERS, 0, -4.35, 1.3) };
+    case 'citizens': return { cam: [0.0, 1.3, 5.9], at: [0.0, 0.95, 0], fov: 68, who: row(CITIZENS, 0, -5.775, 1.05) };
     case 'hero': return { cam: [-0.2, 1.45, 3.1], at: [-0.2, 1.1, 0], fov: 38,
       who: [{ id: 'cipher', x: -0.85, z: 0, ry: 0.25, clip: 'idle' }, { id: 'agent', x: 0.55, z: -0.3, ry: -0.35, clip: 'idle' }] };
     case 'crowd': { // a busy night street: everyone walking both ways on the sidewalks, two chases on the road
@@ -42,7 +42,7 @@ function layout() {
         const side = i % 2 ? 1 : -1;
         who.push({ id, x: -18 + (i * 37) % 36, z: side * (5 + (i % 3) * 0.6), ry: side > 0 ? Math.PI / 2 : -Math.PI / 2, clip: 'walk', walk: 1.25 * -side });
       });
-      who.push({ id: 'prism', x: -2, z: 1.2, ry: Math.PI / 2, clip: 'run', walk: 3.4 });
+      who.push({ id: 'nova', x: -2, z: 1.2, ry: Math.PI / 2, clip: 'run', walk: 3.4 });
       who.push({ id: 'interceptor', x: -6, z: 1.0, ry: Math.PI / 2, clip: 'run', walk: 3.4 });
       who.push({ id: 'cipher', x: 6, z: -1.5, ry: -Math.PI / 2, clip: 'run', walk: -3.4 });
       who.push({ id: 'agent', x: 10, z: -1.3, ry: -Math.PI / 2, clip: 'run', walk: -3.4 });
@@ -50,7 +50,7 @@ function layout() {
       // portrait phones look straight down the street so both sidewalks stay in frame
       return innerWidth < innerHeight ? { cam: [-21, 3.0, 0], at: [4, 1.2, 0], fov: 50, who } : { cam: [-15, 3.6, 2.2], at: [2, 1.1, -0.4], fov: 50, who };
     }
-    default: return { cam: [0, 1.45, 4.4], at: [0, 1.05, 0], fov: 45, who: row(HACKERS, 0, -2.1, 1.4) };
+    default: return { cam: [0.3, 1.35, 5.0], at: [0.3, 1.0, 0], fov: 52, who: row(HACKERS, 0, -3.9, 1.3) };
   }
 }
 const L = layout();

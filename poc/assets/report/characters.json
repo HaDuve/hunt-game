@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-20T13:08:34.894Z",
+  "date": "2026-12-20T13:30:56.643Z",
   "budget": {
     "drawCalls": 150,
     "gpuMB": 50,
@@ -11,40 +11,43 @@
     "probe.hdr": 395897,
     "runner.glb": 234480,
     "characters/materials.glb": 108284,
-    "characters/prism.glb (player)": 295068,
-    "characters/agent.glb (hunter)": 332384,
+    "characters/nova.glb (player)": 319636,
+    "characters/agent.glb (hunter)": 332440,
     "basis_transcoder (js+wasm)": 584862,
     "meshopt_decoder": 24850
   },
-  "firstLoadTotal": 5173822,
+  "firstLoadTotal": 5198446,
   "files": {
-    "agent.glb": 332384,
-    "aristocrat.glb": 175900,
-    "blade.glb": 294876,
-    "breaker.glb": 332620,
-    "bulwark.glb": 284228,
-    "busker.glb": 155172,
-    "cipher.glb": 318152,
-    "cook.glb": 159380,
-    "courier.glb": 180252,
-    "fighter.glb": 157564,
-    "fixer.glb": 173612,
-    "grenadier.glb": 328120,
-    "handler.glb": 316676,
-    "interceptor.glb": 306180,
-    "k9.glb": 82492,
-    "marksman.glb": 306680,
+    "agent.glb": 332440,
+    "aristocrat.glb": 175824,
+    "blade.glb": 294964,
+    "breaker.glb": 332820,
+    "bulwark.glb": 284164,
+    "busker.glb": 155224,
+    "cipher.glb": 318116,
+    "cook.glb": 159444,
+    "courier.glb": 180276,
+    "fighter.glb": 157436,
+    "fixer.glb": 173740,
+    "grenadier.glb": 328160,
+    "handler.glb": 316668,
+    "interceptor.glb": 306424,
+    "k9.glb": 82536,
+    "marksman.glb": 306796,
     "materials.glb": 108284,
-    "medic.glb": 196660,
-    "monk.glb": 149188,
-    "office.glb": 157864,
-    "patch.glb": 323152,
-    "prism.glb": 295068,
-    "reporter.glb": 184340,
+    "medic.glb": 196548,
+    "monk.glb": 149208,
+    "nova.glb": 319636,
+    "office.glb": 158016,
+    "patch.glb": 323196,
+    "relic.glb": 319136,
+    "reporter.glb": 184180,
     "ripperdoc.glb": 175120,
-    "scavenger.glb": 180812,
-    "spider.glb": 42524,
-    "trooper.glb": 314664
+    "scavenger.glb": 180764,
+    "spider.glb": 42520,
+    "static.glb": 304444,
+    "trooper.glb": 314588,
+    "vector.glb": 301484
   },
   "rows": [
     {
@@ -58,12 +61,12 @@
         "culled": 8
       },
       "drawCalls": 69,
-      "triangles": 62990,
+      "triangles": 63150,
       "gpuMB": 34.7,
       "texMB": 18.8,
       "geoMB": 2.9,
       "rtMB": 11.4,
-      "swiftshaderMs": 44.28,
+      "swiftshaderMs": 52.78,
       "errors": 0
     },
     {
@@ -77,12 +80,12 @@
         "culled": 8
       },
       "drawCalls": 82,
-      "triangles": 63003,
+      "triangles": 63163,
       "gpuMB": 45.6,
       "texMB": 18.8,
       "geoMB": 3,
       "rtMB": 22.3,
-      "swiftshaderMs": 46.68,
+      "swiftshaderMs": 51.69,
       "errors": 0
     },
     {
@@ -96,12 +99,12 @@
         "culled": 8
       },
       "drawCalls": 82,
-      "triangles": 63003,
+      "triangles": 63163,
       "gpuMB": 49.1,
       "texMB": 18.8,
       "geoMB": 3,
       "rtMB": 25.7,
-      "swiftshaderMs": 56.65,
+      "swiftshaderMs": 51.97,
       "errors": 0
     },
     {
@@ -115,12 +118,12 @@
         "culled": 18
       },
       "drawCalls": 53,
-      "triangles": 32379,
+      "triangles": 32539,
       "gpuMB": 44.4,
       "texMB": 18.8,
       "geoMB": 1.8,
       "rtMB": 22.3,
-      "swiftshaderMs": 44.16,
+      "swiftshaderMs": 48.21,
       "errors": 0
     },
     {
@@ -134,31 +137,31 @@
         "culled": 18
       },
       "drawCalls": 53,
-      "triangles": 32379,
+      "triangles": 32539,
       "gpuMB": 50.1,
       "texMB": 18.8,
       "geoMB": 1.8,
       "rtMB": 27.9,
-      "swiftshaderMs": 42.61,
+      "swiftshaderMs": 43.56,
       "errors": 0
     },
     {
       "shot": "hackers",
       "tier": "high",
-      "actors": 5,
+      "actors": 8,
       "lods": {
-        "lod0": 5,
+        "lod0": 8,
         "lod1": 0,
         "lod2": 0,
         "culled": 0
       },
-      "drawCalls": 48,
-      "triangles": 60568,
-      "gpuMB": 48.2,
+      "drawCalls": 62,
+      "triangles": 94812,
+      "gpuMB": 49.3,
       "texMB": 18.8,
-      "geoMB": 2.1,
+      "geoMB": 3.2,
       "rtMB": 25.7,
-      "swiftshaderMs": 53.07,
+      "swiftshaderMs": 51.49,
       "errors": 0
     },
     {
@@ -177,7 +180,7 @@
       "texMB": 18.8,
       "geoMB": 3.6,
       "rtMB": 25.7,
-      "swiftshaderMs": 43.59,
+      "swiftshaderMs": 45.77,
       "errors": 0
     },
     {
@@ -185,18 +188,18 @@
       "tier": "high",
       "actors": 12,
       "lods": {
-        "lod0": 4,
-        "lod1": 8,
+        "lod0": 12,
+        "lod1": 0,
         "lod2": 0,
         "culled": 0
       },
-      "drawCalls": 62,
-      "triangles": 45160,
-      "gpuMB": 48.1,
+      "drawCalls": 86,
+      "triangles": 70958,
+      "gpuMB": 48.9,
       "texMB": 18.8,
-      "geoMB": 2,
+      "geoMB": 2.8,
       "rtMB": 25.7,
-      "swiftshaderMs": 47.26,
+      "swiftshaderMs": 48.02,
       "errors": 0
     },
     {
@@ -215,14 +218,14 @@
       "texMB": 18.8,
       "geoMB": 1.4,
       "rtMB": 25.7,
-      "swiftshaderMs": 42.64,
+      "swiftshaderMs": 42.95,
       "errors": 0
     }
   ],
   "checks": [
     {
       "budget": "Draw calls < 150",
-      "value": 82,
+      "value": 86,
       "pass": true
     },
     {
@@ -232,7 +235,7 @@
     },
     {
       "budget": "First load < 10 MB",
-      "value": 4.93,
+      "value": 4.96,
       "pass": true
     },
     {

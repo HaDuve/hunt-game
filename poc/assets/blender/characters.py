@@ -1,14 +1,14 @@
-"""Neon noir cast: the four hackers and eight corp hunters from the concept sheets, plus companions.
+"""Neon noir cast: the seven hackers and eight corp hunters from the concept sheets, plus companions.
 
 Runs headless on Blender as a Python module, after textures.py (needs build/tex):
 
-    python blender/characters.py --out build/raw [--only prism,agent] [--preview]
+    python blender/characters.py --out build/raw [--only nova,agent] [--preview]
 
 Every character shares:
   * the runner's 16-bone rig (same bone names), so the game can share and retarget clips;
   * five materials, identical across the cast: ch_cloth, ch_leather, ch_armor, ch_skin, ch_glow.
     Hue comes from vertex colour (COLOR_0) over neutral PBR detail maps, so one texture set covers
-    all twelve and the viewer dedupes them to one GPU copy (decision table in README);
+    the whole cast and the viewer dedupes them to one GPU copy (decision table in README);
   * clips idle / walk / run, with a per-character carry pose baked in (weapons, decks, laptops);
   * LOD0/1/2 (100 / 40 / 12 %), all skinned to the same rig, so a LOD swap costs no extra draws.
 
@@ -618,6 +618,10 @@ def hair(style, col, bead=None):
     elif style == "slick":
         ell((0, 0.015, 1.765), (0.099, 0.112, 0.09), "ch_cloth", col, "head", seg=14, rings=8, cut=("z", "<", -0.005))
         ell((0, -0.04, 1.835), (0.075, 0.07, 0.04), "ch_cloth", col, "head", seg=12, rings=6, rot=(0.4, 0, 0))
+    elif style == "undercut":  # shaved sides, long top swept to one side
+        ell((0, 0.008, 1.755), (0.097, 0.108, 0.09), "ch_cloth", "2a1a2a", "head", seg=14, rings=8, cut=("z", "<", 0.0))
+        ell((0.02, -0.01, 1.82), (0.085, 0.11, 0.05), "ch_cloth", col, "head", seg=14, rings=7, rot=(0, -0.25, 0))
+        tube((0.06, -0.08, 1.82), (-0.06, -0.12, 1.72), 0.03, 0.006, "ch_cloth", col, "head", seg=8, squash=0.5)
     elif style == "beanie":
         ell((0, 0.008, 1.765), (0.105, 0.115, 0.105), "ch_cloth", col, "head", seg=14, rings=8, cut=("z", "<", -0.02))
         ring(1.74, 1.78, (0.108, 0.118), (0.108, 0.118), "ch_cloth", col, "head", seg=16, thick=0.014)
@@ -678,21 +682,110 @@ def scarf(col, tails=True):
 
 SKIN = {"pale": "e0b49a", "fair": "c99a7e", "tan": "a87452", "brown": "7a4a30", "dark": "4a2c1e"}
 
-def C_prism():
-    """Hacker 1, the hooded one: iridescent poncho, spiky violet hair, cyan visor, holo slate."""
-    body({"regions": {"head": ("ch_skin", SKIN["fair"]), "hands": ("ch_leather", "1a1d24"), "torso": ("ch_cloth", "151820"),
-                      "arms": ("ch_skin", SKIN["fair"]), "legs": ("ch_cloth", "1c1f28"), "feet": ("ch_leather", "9a94b8")}})
+def C_relic():
+    """Hacker, the veteran: grey hair and stubble, long dark coat with magenta trim, green goggles and headset,
+    cigarette, retro keyboard deck strapped on with dangling cables, green ankle rings."""
+    body({"regions": {"head": ("ch_skin", SKIN["pale"]), "hands": ("ch_skin", SKIN["pale"]), "torso": ("ch_cloth", "1a1c22"),
+                      "arms": ("ch_cloth", "16181e"), "legs": ("ch_cloth", "1a1c22"), "feet": ("ch_leather", "121316")}, "bulk": 0.97})
+    face(SKIN["pale"], brow="b8b8b8")
+    hair("slick", "a8aaae")
+    ell((0, -0.06, 1.64), (0.07, 0.05, 0.045), "ch_cloth", "8a8c90", "head", seg=12, rings=6, cut=("y", ">", 0.0))  # stubble
+    goggles("2a2c30", lens="green", z=1.75)
+    headphones("1e2026", glow="green")
+    tube((0.06, 0.0, 1.69), (0.03, -0.1, 1.66), 0.004, 0.004, "ch_armor", "1e2026", "head", seg=5)  # mic boom
+    tube((-0.02, -0.105, 1.645), (-0.06, -0.15, 1.635), 0.005, 0.005, "ch_cloth", "e8e4da", "head", seg=6)  # cigarette
+    tube((-0.06, -0.15, 1.635), (-0.064, -0.154, 1.634), 0.006, 0.006, "ch_glow", None, "head", seg=6, glow="orange")
+    coat("16181e", lining="2a0e1e", collar="16181e", trim="magenta", k=1.0, z_bot=0.36, flare=1.25)
+    belt("101114", z=1.0)
+    keyboard_deck(col="b8b0a0", glow="green")
+    for i, (x, l) in enumerate(((0.12, 0.34), (-0.05, 0.4), (-0.15, 0.3))):  # dangling cables
+        tube((x, -0.3, 1.07), (x * 1.2, -0.22, 1.07 - l), 0.006, 0.006, "ch_leather", ("2a2c30", "c83a2a", "1a1a1a")[i], "spine", seg=5)
+    boots("121316", h=0.18)
+    for s, side in ((1, "L"), (-1, "R")):  # glowing ankle rings
+        ring(0.16, 0.185, (0.06, 0.064), (0.06, 0.064), "ch_glow", None, f"shin.{side}", seg=12, thick=0.006,
+             center=(0.11 * s, 0.03), glow="green")
+    return {"pose": "deck"}
+
+
+def C_nova():
+    """Hacker, the netrunner: magenta undercut, cyan visor, cropped yellow jacket, chrome arm, holo tablet,
+    cargo pants with magenta stripes, neon sneakers. The default player figure (jacket tint = hoodie colour)."""
+    body({"regions": {"head": ("ch_skin", SKIN["fair"]), "hands": ("ch_skin", SKIN["fair"]), "torso": ("ch_cloth", "141418"),
+                      "arms": ("ch_cloth", "d8a820"), "legs": ("ch_cloth", "121216"), "feet": ("ch_leather", "1a1a22")},
+          "bulk": 0.92, "legs": 0.95})
     face(SKIN["fair"])
-    hair("spiky", "6a3fd8")
+    hair("undercut", "b03aa8")
     visor_band("cyan")
-    headphones("1e2028", glow="violet")
-    poncho("8f7bd6", trim="cyan", k=1.0)
-    ring(0.6, 0.9, (0.17, 0.12), (0.16, 0.115), "ch_cloth", "1c1f28", None, seg=18, thick=0.02)  # cargo shorts
-    mirror(ell, (0.11, -0.03, 0.42), (0.065, 0.05, 0.09), "ch_armor", "2a2c34", bone="shin.L", seg=10, rings=6)
-    boots("c9c3e8", h=0.14, sole="e8e6f0", glow="violet")
-    gloves("1a1d24", cuff=False)
+    tube((-0.1, 0.0, 1.72), (-0.06, -0.1, 1.66), 0.004, 0.004, "ch_glow", None, "head", seg=5, glow="magenta")  # ear piece
+    ring(1.07, 1.1, (0.15, 0.108), (0.15, 0.108), "ch_skin", SKIN["fair"], None, seg=20, thick=0.004)  # bare midriff
+    jacket("d8a820", accent="c02a8a", k=0.92, z_bot=1.14)
+    cyber_arm("L", glow="magenta")
+    for s, side in ((1, "L"), (-1, "R")):  # magenta stripe down each leg
+        tube((0.18 * s, 0.0, 0.88), (0.16 * s, 0.01, 0.56), 0.005, 0.005, "ch_glow", None, f"thigh.{side}", seg=5, glow="magenta")
+        tube((0.16 * s, 0.01, 0.48), (0.16 * s, 0.03, 0.2), 0.005, 0.005, "ch_glow", None, f"shin.{side}", seg=5, glow="magenta")
+    knee_pads("2a2a32", kl=0.95)
+    belt("1a1a20", z=0.98, pouches=2, pouch_col="2a2a32", k=0.95)
+    boots("e8e4f0", h=0.12, sole="1a1a22", glow="cyan")
     tablet("L", "cyan", holo=True)
     return {"pose": "slate", "palette": "hoodie"}
+
+
+def C_vector():
+    """Hacker, the VR operator: VR headset, purple jacket with cyan circuit glow, forearm gauntlets,
+    holo cubes floating between his hands, black pants with magenta/cyan glow lines."""
+    body({"regions": {"head": ("ch_skin", SKIN["brown"]), "hands": ("ch_leather", "1a1a20"), "torso": ("ch_cloth", "3a2068"),
+                      "arms": ("ch_cloth", "3a2068"), "legs": ("ch_cloth", "111216"), "feet": ("ch_leather", "16161c")}})
+    face(SKIN["brown"])
+    hair("buzz", "120e0c")
+    bx((0, -0.1, 1.74), (0.17, 0.08, 0.07), "ch_armor", "1a1a22", "head", bevel=0.02)  # VR goggles
+    bx((0, -0.142, 1.74), (0.14, 0.004, 0.03), "ch_glow", None, "head", bevel=0, glow="cyan")
+    headphones("1a1a22", glow="violet")
+    jacket("3a2068", accent="1a1a22", puffy=1.05)
+    for s in (1, -1):  # circuit traces on the jacket front
+        tube((0.08 * s, -0.16, 1.38), (0.08 * s, -0.16, 1.12), 0.004, 0.004, "ch_glow", None, "spine", seg=5, glow="cyan")
+        tube((0.08 * s, -0.16, 1.12), (0.13 * s, -0.15, 1.02), 0.004, 0.004, "ch_glow", None, "spine", seg=5, glow="cyan")
+    limb_armor("2a2c34", which=("forearm",), glow="cyan")
+    gloves("1a1a20", cuff=False)
+    for s, side in ((1, "L"), (-1, "R")):
+        tube((0.17 * s, -0.04, 0.88), (0.15 * s, -0.04, 0.56), 0.005, 0.005, "ch_glow", None, f"thigh.{side}", seg=5,
+             glow="magenta" if s > 0 else "cyan")
+    belt("16161c", z=0.98)
+    boots("16161c", h=0.16, glow="violet")
+    for i, (x, z, r) in enumerate(((0.0, 1.16, 0.05), (0.08, 1.25, 0.035), (-0.08, 1.24, 0.03), (0.02, 1.32, 0.025))):
+        bx((x, -0.36, z), (r, r, r), "ch_glow", None, "spine", bevel=0, glow=("green", "cyan", "green", "violet")[i],
+           rot=(0.6, 0.4 * i, 0.7))
+    return {"pose": "deck"}
+
+
+def C_static():
+    """Hacker, the masked scout: helmet whose visor runs green code, antennas, yellow-green camo parka with
+    pink/teal patches, field radio in both hands, satellite dish and gadget box on the hip, cargo pants."""
+    body({"regions": {"head": ("ch_armor", "1a1c20"), "hands": ("ch_leather", "1a1a1a"), "torso": ("ch_cloth", "1a1c1e"),
+                      "arms": ("ch_cloth", "8a9428"), "legs": ("ch_cloth", "141518"), "feet": ("ch_leather", "1a1612")},
+          "bulk": 1.04})
+    helmet("1e2024", visor="green", visor_kind="plate", chin=True)
+    for x in (0.06, 0.11):  # code rain on the visor plate
+        bx((x - 0.08, -0.136, 1.72), (0.006, 0.004, 0.05), "ch_glow", None, "head", bevel=0, glow="green")
+        bx((x - 0.02, -0.136, 1.745), (0.006, 0.004, 0.035), "ch_glow", None, "head", bevel=0, glow="green")
+    tube((0.08, 0.02, 1.82), (0.12, 0.05, 2.02), 0.006, 0.003, "ch_armor", "2a2c30", "head", seg=5)
+    tube((-0.07, 0.03, 1.83), (-0.09, 0.05, 1.96), 0.005, 0.003, "ch_armor", "2a2c30", "head", seg=5)
+    tube((-0.09, 0.05, 1.96), (-0.09, 0.05, 1.975), 0.01, 0.01, "ch_glow", None, "head", seg=6, glow="red")
+    jacket("8a9428", accent="5a6418", puffy=1.12, z_bot=0.72)
+    for (x, z, c) in ((0.1, 1.3, "d04a8a"), (-0.12, 1.1, "2aa89a"), (0.12, 0.88, "2aa89a")):  # camo patches
+        bx((x, -0.17 if z > 0.95 else -0.16, z), (0.07, 0.008, 0.06), "ch_cloth", c, "spine" if z > 0.95 else "hips", bevel=0.003)
+    gloves("1a1a1a")
+    belt("2a2418", z=0.95, k=1.1)
+    ell((0.24, -0.02, 0.86), (0.07, 0.025, 0.07), "ch_armor", "b8bcc4", "hips", seg=12, rings=6, rot=(0, 0, 0.5),
+        cut=("y", ">", 0.0))  # satellite dish
+    tube((0.24, -0.04, 0.86), (0.26, -0.09, 0.86), 0.004, 0.004, "ch_armor", "2a2c30", "hips", seg=5)
+    bx((-0.22, -0.02, 0.86), (0.07, 0.09, 0.1), "ch_armor", "2a2c30", "hips", bevel=0.008)  # gadget box
+    bx((-0.225, -0.068, 0.88), (0.03, 0.004, 0.015), "ch_glow", None, "hips", bevel=0, glow="amber")
+    knee_pads("2a2c30")
+    boots("1a1612", h=0.24, chunky=1.1)
+    bx((0, -0.33, 1.1), (0.2, 0.1, 0.14), "ch_armor", "2a2c30", "spine", bevel=0.012)  # field radio
+    bx((0.0, -0.382, 1.12), (0.08, 0.004, 0.05), "ch_glow", None, "spine", bevel=0, glow="green")
+    tube((0.07, -0.33, 1.17), (0.09, -0.33, 1.42), 0.005, 0.003, "ch_armor", "1a1a1a", "spine", seg=5)
+    return {"pose": "deck"}
 
 
 def C_patch():
@@ -907,7 +1000,8 @@ def C_blade():
 
 CAST = {
     # id: (builder, side, role in the design docs)
-    "prism": C_prism, "patch": C_patch, "cipher": C_cipher, "breaker": C_breaker,
+    "nova": C_nova, "relic": C_relic, "vector": C_vector, "static": C_static,
+    "patch": C_patch, "cipher": C_cipher, "breaker": C_breaker,
     "trooper": C_trooper, "bulwark": C_bulwark, "interceptor": C_interceptor, "agent": C_agent,
     "handler": C_handler, "grenadier": C_grenadier, "marksman": C_marksman, "blade": C_blade,
 }
