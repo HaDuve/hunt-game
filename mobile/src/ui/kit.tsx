@@ -6,7 +6,7 @@ import Animated from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, Path, Pattern, Polygon, Rect, Stop } from 'react-native-svg';
 import { Press } from './focus';
 import { Icon, splitLead } from './Icon';
-import { T, TOUCH, font, frost, grad, needTone, r, shadow, type } from './theme';
+import { font, frost, grad, needTone, r, RAW, shadow, T, TOUCH, type } from './theme';
 
 type St = PressableStateCallbackType & { hovered?: boolean };
 const WEB = Platform.OS === 'web';
@@ -68,13 +68,13 @@ function Chamfer({ w, h, lit, down }: { w: number; h: number; lit: boolean; down
     <Svg pointerEvents="none" width={w} height={h} style={{ position: 'absolute', left: 0, top: 0 }}>
       <Defs>
         <LinearGradient id="cta" x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor={lit ? '#ffe08a' : '#ffd66e'} />
-          <Stop offset="0.5" stopColor={lit ? '#ffd15a' : T.amber} />
-          <Stop offset="1" stopColor={down ? '#c98a0e' : T.amberDeep} />
+          <Stop offset="0" stopColor={lit ? RAW.xffe08a : RAW.xffd66e} />
+          <Stop offset="0.5" stopColor={lit ? RAW.xffd15a : T.amber} />
+          <Stop offset="1" stopColor={down ? RAW.xc98a0e : T.amberDeep} />
         </LinearGradient>
       </Defs>
       <Polygon points={pts} fill="url(#cta)" />
-      <Path d={`M${c + 1},1.2 H${w - 1}`} stroke="#fff" strokeOpacity={down ? 0.2 : 0.6} strokeWidth={1.2} />
+      <Path d={`M${c + 1},1.2 H${w - 1}`} stroke={RAW.white} strokeOpacity={down ? 0.2 : 0.6} strokeWidth={1.2} />
       <Path d={`M${w - 6},${h - c + 2} L${w - c + 2},${h - 6}`} stroke={T.amberInk} strokeOpacity={0.35} strokeWidth={1.5} />
     </Svg>
   );
@@ -161,7 +161,7 @@ export function Meter({ value, empty, timer, height = 8 }: { value: number; empt
     <View style={{ flex: 1, height, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.08)', overflow: 'hidden', boxShadow: 'inset 0 1px 2px rgba(0,0,0,0.5)' }}>
       <Animated.View style={[{ height: '100%', width: `${empty ? 100 : value}%`, backgroundColor: tone, transitionProperty: ['width', 'backgroundColor'], transitionDuration: 450 }, grad(`linear-gradient(180deg, ${tone}, ${tone}cc)`)]} />
       {[25, 50, 75].map((k) => <View key={k} pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: `${k}%`, width: 1, backgroundColor: 'rgba(5,7,10,0.55)' }} />)}
-      {empty && timer ? <Text style={[type.num(8.5, '900'), { position: 'absolute', right: 4, top: -1.5, textShadowColor: '#000', textShadowRadius: 2 }]} numberOfLines={1}>{timer}</Text> : null}
+      {empty && timer ? <Text style={[type.num(8.5, '900'), { position: 'absolute', right: 4, top: -1.5, textShadowColor: RAW.black, textShadowRadius: 2 }]} numberOfLines={1}>{timer}</Text> : null}
     </View>
   );
 }

@@ -16,7 +16,7 @@ import { Brief, Lineup, Result, Spoils, Title } from './Covers';
 import { Intro, ServerRoom } from './Intro';
 import { Icon } from './Icon';
 import { Press } from './focus';
-import { T, r } from './theme';
+import { r, T } from './theme';
 import { Finale, SlotPicker } from './Campaign';
 import { SettingsSheet } from './Settings';
 import { THUMB_ROW, THUMB_SIDE, Thumbs } from './Thumbs';

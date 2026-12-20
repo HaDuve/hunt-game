@@ -2,6 +2,7 @@
 import { useEffect, useRef } from 'react';
 import { drawPortrait, Look } from '../../../src/survival/render';
 import type { Appearance } from '../../../src/survival/meta';
+import { RAW } from './theme';
 
 export default function Portrait({ look, app, nemesis, w, h, radius = 12, ring, bare, full, fade, hood }: { look: Look; app?: Appearance; nemesis?: boolean; w: number; h: number; radius?: number; ring?: string; bare?: boolean; full?: boolean; fade?: boolean; hood?: string }) {
   const ref = useRef<HTMLCanvasElement | null>(null);
@@ -18,6 +19,6 @@ export default function Portrait({ look, app, nemesis, w, h, radius = 12, ring, 
 }
 /** Fades out to the left and bottom (the end screen's art, decision 92). */
 const FADE = {
-  maskImage: 'linear-gradient(90deg, transparent 5%, #000 55%), linear-gradient(0deg, transparent 0%, #000 40%)', maskComposite: 'intersect',
-  WebkitMaskImage: 'linear-gradient(90deg, transparent 5%, #000 55%), linear-gradient(0deg, transparent 0%, #000 40%)', WebkitMaskComposite: 'source-in',
+  maskImage: `linear-gradient(90deg, transparent 5%, ${RAW.black} 55%), linear-gradient(0deg, transparent 0%, ${RAW.black} 40%)`, maskComposite: 'intersect',
+  WebkitMaskImage: `linear-gradient(90deg, transparent 5%, ${RAW.black} 55%), linear-gradient(0deg, transparent 0%, ${RAW.black} 40%)`, WebkitMaskComposite: 'source-in',
 } as const;
