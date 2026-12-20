@@ -8,7 +8,7 @@ import { Appearance } from './meta';
 import { playing } from './pose';
 import { SHARD, roundRect, shade } from './paint';
 import { Bird, birds, flocksHere } from './pigeons';
-import { Anim, Look, RPS, animate, anims, faceTo, figure, partnerFor, partnerPose, runnerPose } from './figure';
+import { Anim, Look, RPS, animate, anims, faceTo, figure, headParts, partnerFor, partnerPose, runnerPose } from './figure';
 export { resetAnims, resetPoses } from './figure';
 export type { Anim, Look } from './figure';
 export { roundRect } from './paint';
@@ -1832,16 +1832,17 @@ function atlas3(v: View, all: Fig[]) {
   const dpr = R3!.sceneDpr(), tw = v.tw * dpr, cw = Math.ceil(tw * 0.8), ch = Math.ceil(tw * 0.55);
   const cols = 6, rows = Math.max(2, Math.ceil(figs.length / cols / 2) * 2);
   const at = figs.map((f) => ({ x: f.x, y: f.y }));
+  const heads = figs.map((f) => ({ parts: headParts(f.o.app, !!f.o.nemesis, f.look, f.o.hood), face: f.a.face }));
   // Same people in the same cells and the last sheet is recent: keep it (the host uploads nothing).
   const who = `${tw.toFixed(1)}|${figs.map((f) => `${f.seed}${f.look}${f.o.hood ?? ""}`).join(',')}`, now = performance.now();
-  if (atlas && who === atlasWho && now - atlasAt < R3!.figEveryMs) return { canvas: atlas, cols, rows, at, fresh: false };
+  if (atlas && who === atlasWho && now - atlasAt < R3!.figEveryMs) return { canvas: atlas, cols, rows, at, heads, fresh: false };
   atlasWho = who; atlasAt = now;
   atlas ??= makeLayer();
   if (atlas.width !== cols * cw || atlas.height !== rows * ch) { atlas.width = cols * cw; atlas.height = rows * ch; }
   const c = (atlas as HTMLCanvasElement).getContext('2d', { willReadFrequently: true })!;
   c.clearRect(0, 0, atlas.width, atlas.height);
   figs.forEach((f, i) => figure(c, { tw } as View, { x: ((i % cols) + 0.5) * cw, y: (Math.floor(i / cols) + 0.9) * ch }, f.look, f.a, f.seed, f.o));
-  return { canvas: atlas, cols, rows, at };
+  return { canvas: atlas, cols, rows, at, heads };
 }
 let fogBuf: Uint8Array | null = null, fogKey = '';
 /** Fog of war as a small texture: two samples per cell each way, smoothed on the GPU. */

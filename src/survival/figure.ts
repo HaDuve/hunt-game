@@ -366,3 +366,38 @@ function runArm(ctx: CanvasRenderingContext2D, s: number, x: number, phase: numb
   const elbow = 0.15 + run * 1.35;
   limb(ctx, x * s, -16 * s - bob, upper, 3.4 * s, upper + elbow, 3 * s);
 }
+
+// ---------- 3D heads (ticket #53) ----------
+/** The danger red of the nemesis' glowing earpiece. TODO(#50): point this at the shared neon palette's danger red. */
+export const NEMESIS_RED = '#ff3b3b';
+/** Most head parts one figure may carry: 8 meshes' worth of instances per person keeps 60 people to a few hundred, well inside the 60-120 fps budget. */
+export const MAX_HEAD_PARTS = 8;
+export type HeadPartKind = 'skull' | 'hair' | 'backHair' | 'beard' | 'shades' | 'earpiece' | 'nemesisEarpiece' | 'hat';
+/** One piece of a head, in head units (skull radius 1, +x forward, +y up). `box` parts are cuboids, the rest ellipsoids. */
+export type HeadPart = { kind: HeadPartKind; shape: 'sphere' | 'box'; at: [number, number, number]; size: [number, number, number]; color: string; glow?: boolean; alpha?: number };
+const part = (kind: HeadPartKind, shape: HeadPart['shape'], at: HeadPart['at'], size: HeadPart['size'], color: string, glow = false): HeadPart => ({ kind, shape, at, size, color, ...(glow ? { glow } : {}) });
+
+/** The parts of a head from who it belongs to: the same appearance fields the 2D portrait uses (skin, hair colour and length,
+ *  beard, and for hunters shades and an earpiece), so a person is recognised alike in the street and in a portrait. Pure. */
+export function headParts(app: Appearance | undefined, nemesis: boolean, look: Look = 'hunter', hood?: string): HeadPart[] {
+  const skin = SKIN[(app?.skin ?? 0) % SKIN.length], hair = HAIR[(app?.hair ?? 0) % HAIR.length], len = app?.len ?? 1;
+  const out: HeadPart[] = [part('skull', 'sphere', [0, 0, 0], [1, 1, 1], skin)];
+  if (look === 'hacker') {
+    out.push(part('hat', 'sphere', [-0.05, 0.12, 0], [1.2, 1.1, 1.2], shade(hood ?? '#d42bb8', 0.8)));
+  } else if (look === 'cleaner') {
+    out.push(part('hat', 'sphere', [0, 0.35, 0], [1.1, 0.8, 1.1], '#e0a21a'));
+  } else if (look === 'visitor') {
+    out.push(part('hat', 'box', [0, 0.6, 0], [1.6, 0.14, 1.6], '#f3e3b5'));
+  } else {
+    // Hair: a cap over the skull (shaved heads get a faint, skin-near stubble), with a fall behind for longer cuts.
+    out.push(part('hair', 'sphere', [-0.12, 0.2, 0], len === 0 ? [1.04, 1.0, 1.04] : [1.12, 1.0, 1.12], len === 0 ? shade(hair, 0.55) : hair));
+    if (len >= 2) out.push(part('backHair', 'sphere', [-0.55, len === 3 ? -0.95 : -0.35, 0], [0.62, len === 3 ? 1.9 : 1.25, 0.95], hair));
+    if (app?.beard) out.push(part('beard', 'sphere', [0.18, -0.38, 0], [0.82, 0.62, 0.9], shade(hair, 0.9)));
+    if (look === 'hunter') {
+      out.push(part('shades', 'box', [0.82, 0.12, 0], [0.34, 0.22, 1.05], '#0b0c0f'));
+      out.push(part('earpiece', 'sphere', [-0.1, -0.25, 0.98], [0.16, 0.16, 0.12], '#e8eef5'));
+      if (nemesis) out.push(part('nemesisEarpiece', 'sphere', [-0.1, -0.25, 1.02], [0.24, 0.24, 0.16], NEMESIS_RED, true));
+    }
+  }
+  return out;
+}
