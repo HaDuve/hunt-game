@@ -7,6 +7,7 @@ import { Post3D } from './post3d';
 import { DAY_LIGHT } from './grade';
 import { NIGHT_LOOK, dressDistrict, dressLights, neonLevel, signGlow, type DressLight } from './dressing';
 import { Fx3D, fxSceneFrom } from './fx3d';
+import { drawGlyph } from './icons';
 import { HeadPart, MAX_HEAD_PARTS } from './figure';
 import { Stage3D, StageFrame } from './stage3d';
 export type { StageFrame } from './stage3d';
@@ -509,8 +510,11 @@ export class Renderer3D {
     const c = host3D.surface(); c.width = c.height = 96;
     const x = c.getContext('2d')!;
     if (disc) { x.fillStyle = disc; x.beginPath(); x.arc(48, 48, 44, 0, 7); x.fill(); }
-    x.font = disc ? '700 58px system-ui' : '70px system-ui'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff';
-    x.fillText(text, 48, 52);
+    // A drawn game icon when `text` names one (never a system emoji, #63); plain letters ('M' on the metro disc) stay text.
+    if (!drawGlyph(x, text, 48, 48, disc ? 56 : 76, '#fff', disc ? 2.4 : 2.6)) {
+      x.font = disc ? '700 58px system-ui' : '70px system-ui'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff';
+      x.fillText(text, 48, 52);
+    }
     t = host3D.texture(c); t.colorSpace = THREE.SRGBColorSpace;
     this.texCache.set(k, t);
     return t;
@@ -832,7 +836,7 @@ export class Renderer3D {
     };
     mesh.customDepthMaterial = depth;
     this.district.add(mesh);
-    // Signs: emoji billboards, pulled a little toward the camera so their own wall never clips them.
+    // Signs: icon billboards, pulled a little toward the camera so their own wall never clips them.
     for (const s of signs) {
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glyph(s.text, s.disc), transparent: true }));
       const k = 0.35;

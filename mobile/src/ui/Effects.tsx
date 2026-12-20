@@ -15,6 +15,15 @@ import type { Beat } from '../game/game';
 
 const fill = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 } as const;
 
+/** The arrival card's neon crest: the district's icon inside a glowing hex-cut frame, in the district's colour (#63). */
+function Crest({ icon, color }: { icon: string; color: string }) {
+  return (
+    <View style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: color, borderRadius: r.sm, boxShadow: `0 0 14px ${color}` } as never}>
+      <Icon e={icon} size={24} color={color} weight={2} />
+    </View>
+  );
+}
+
 /** A hunter's radio line flashes in the toast style: the same slate and slide, danger-red edge, a signal flicker (#61). */
 function RadioFlash({ h }: { h: number }) {
   const r0 = useGame((g) => g.radio);
@@ -43,8 +52,11 @@ export function Effects({ h }: { h: number }) {
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: h * bars, backgroundColor: RAW.black, transitionProperty: 'height', transitionDuration: e.deploying ? 250 : 600 } as never} />
       {e.loc ? (
         <Animated.View key={e.loc.id} style={[{ position: 'absolute', left: 18, bottom: h * 0.11 + 16, gap: 2 }, loc]}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}><View style={{ width: 14, height: 2, backgroundColor: T.cyan }} /><Text style={type.tele(11, T.cyan)}>{e.loc.small}</Text></View>
-          <Text style={font(30, '900', { letterSpacing: 0.6, textShadowColor: RAW.black, textShadowRadius: 20, textShadowOffset: { width: 0, height: 4 } })}>{e.loc.title}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}><View style={{ width: 14, height: 2, backgroundColor: e.loc.color }} /><Text style={type.tele(11, e.loc.color)}>{e.loc.small}</Text></View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <Crest icon={e.loc.crest} color={e.loc.color} />
+            <Text style={font(30, '900', { letterSpacing: 0.6, color: e.loc.color, textShadowColor: e.loc.color, textShadowRadius: 14, textShadowOffset: { width: 0, height: 0 } })}>{e.loc.title}</Text>
+          </View>
           <Text style={font(12, '600', { color: RAW.xc9d0ea, textShadowColor: RAW.black, textShadowRadius: 8, textShadowOffset: { width: 0, height: 2 } })}>{e.loc.sub}</Text>
         </Animated.View>
       ) : null}

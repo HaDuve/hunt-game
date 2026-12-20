@@ -2,6 +2,7 @@
 // so they unit-test on their own (#61). Colours are theme token names, resolved in the components.
 import { RANKS, TRAITS, type Trait } from '../../../src/survival/meta';
 import type { Meaning } from './slam';
+import { sayParts } from '../../../src/survival/icons';
 
 export type DebriefKind = 'win' | 'caught' | 'collapsed';
 export type DebriefTone = {
@@ -62,6 +63,6 @@ export function starPoints(size: number, inner = 0.42): string {
 
 // ---------- radio ----------
 export const RADIO_MS = 2400;
-/** A hunter's radio line is a spoken line that starts with the radio icon. */
-export const isRadio = (say: string) => say.startsWith('📻');
+/** A hunter's radio line is a spoken line whose lead icon is the radio (a structured flag from `sayParts`, not a text prefix check). */
+export const isRadio = (say: string) => sayParts(say).radio;
 export type RadioFlash = { id: number; text: string };
