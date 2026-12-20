@@ -9,7 +9,9 @@ import { HIDEOUT_SEATS } from './story';
 export type RGB = [number, number, number];
 export type Part = { pos: number[]; col: number[]; idx: number[] };
 /** Everything the renderer needs of the set each frame. */
-export type StageFrame = { ox: number; oz: number; trace: number; alarm: boolean; sticks: boolean[]; door: number; sink: number; now: number };
+export type StageFrame = { ox: number; oz: number; trace: number; alarm: boolean; sticks: boolean[]; door: number; sink: number; now: number;
+  /** The intro's extras (decision 162): the screen shows this download instead of the trace, and this many key shards stand on the table. */
+  screen?: { title: string; pct: number; note: string } | null; shards?: number };
 /** Room extents (local cells), wall height and the big screen. */
 export const STAGE = { x0: -6, x1: 1, z0: -6, z1: 1, wall: 1.9, screen: { x0: -5.1, x1: -1.7, y0: 0.85, y1: 1.65 }, table: { x0: -5.3, x1: -1.5, z0: -3.95, z1: -3.25, h: 0.36 } };
 
@@ -28,7 +30,7 @@ function box(p: Part, x0: number, y0: number, z0: number, x1: number, y1: number
   q([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], shade[2]);
 }
 
-export type StageParts = { solid: Part; ledA: Part; ledB: Part; door: Part; beacon: Part; sticks: Part[]; floorGrid: Part };
+export type StageParts = { solid: Part; ledA: Part; ledB: Part; door: Part; beacon: Part; sticks: Part[]; floorGrid: Part; shards: Part[] };
 /** The whole set. Pure: same arrays every call. */
 export function stageParts(): StageParts {
   const S = STAGE, solid = part(), ledA = part(), ledB = part(), door = part(), beacon = part(), floorGrid = part();
@@ -61,13 +63,17 @@ export function stageParts(): StageParts {
   const stick = hex(NEON.amber), sticks = HIDEOUT_SEATS.map(([x]) => {
     const p = part(); box(p, x - 0.13, T.h, -3.7, x + 0.13, T.h + 0.05, -3.52, mul(stick, 1.6)); return p;
   });
+  // The intro's three key shards (decision 162): cyan crystals standing on the table, lit.
+  const shardCol = mul(hex(NEON.cyan), 2), shards = [0, 1, 2].map((k) => {
+    const p = part(), x = -4.5 + k * 1.1; box(p, x - 0.07, T.h, -3.72, x + 0.07, T.h + 0.34, -3.58, shardCol); box(p, x - 0.12, T.h, -3.67, x + 0.12, T.h + 0.1, -3.63, shardCol); return p;
+  });
   // The door out: a lit frame on the near right, opening wide once the alarm goes.
   const amber = mul(hex(NEON.amber), 1.8);
   box(door, S.x1 - 0.12, 0, -0.62, S.x1 - 0.04, 1.25, -0.5, amber); box(door, S.x1 - 0.12, 0, 0.5, S.x1 - 0.04, 1.25, 0.62, amber); box(door, S.x1 - 0.12, 1.25, -0.62, S.x1 - 0.04, 1.33, 0.62, amber);
   // Alarm beacons on the back wall corners.
   const red = mul(hex(NEON.danger), 2.4);
   box(beacon, S.x0 + 0.1, 1.55, S.z0 + 0.05, S.x0 + 0.34, 1.75, S.z0 + 0.3, red); box(beacon, S.x1 - 0.5, 1.55, S.z0 + 0.05, S.x1 - 0.26, 1.75, S.z0 + 0.3, red);
-  return { solid, ledA, ledB, door, beacon, sticks, floorGrid };
+  return { solid, ledA, ledB, door, beacon, sticks, floorGrid, shards };
 }
 
 const geo = (p: Part) => {
@@ -87,6 +93,7 @@ export class Stage3D {
   readonly group = new THREE.Group();
   private mats: Record<'ledA' | 'ledB' | 'door' | 'beacon', THREE.MeshBasicMaterial>;
   private sticks: THREE.Mesh[] = [];
+  private shards: THREE.Mesh[] = [];
   private screen: { c: { width: number; height: number; getContext(k: '2d'): CanvasRenderingContext2D | null }; tex: THREE.Texture; key: string } | null = null;
   private screenMat: THREE.MeshBasicMaterial;
   constructor(private tex: { surface: () => { width: number; height: number; getContext(k: '2d', o?: unknown): CanvasRenderingContext2D | null }; texture: (s: never) => THREE.Texture; refresh: (t: THREE.Texture, s: never) => void }) {
@@ -96,6 +103,7 @@ export class Stage3D {
     this.mats = { ledA: mk(), ledB: mk(), door: mk(), beacon: mk() };
     add(P.ledA, this.mats.ledA); add(P.ledB, this.mats.ledB); add(P.door, this.mats.door); add(P.beacon, this.mats.beacon);
     this.sticks = P.sticks.map((p) => add(p, mk()));
+    this.shards = P.shards.map((p) => add(p, mk()));
     // The big screen: a plane on the back wall carrying the corp trace.
     const S = STAGE.screen, plane = new THREE.PlaneGeometry(S.x1 - S.x0, S.y1 - S.y0);
     this.screenMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
@@ -103,9 +111,9 @@ export class Stage3D {
     this.group.visible = false;
   }
   /** Redraw the trace screen when it changed. */
-  private paint(trace: number, alarm: boolean) {
+  private paint(trace: number, alarm: boolean, dl?: StageFrame['screen']) {
     // The trace repaints in 4% steps (about 25 times in the climb, not on every percent).
-    const key = `${traceStep(trace)}|${alarm}`;
+    const key = dl ? `dl|${traceStep(dl.pct)}|${dl.note}` : `${traceStep(trace)}|${alarm}`;
     if (!this.screen) {
       const c = this.tex.surface(); c.width = 512; c.height = 160;
       const tex = this.tex.texture(c as never); tex.colorSpace = THREE.SRGBColorSpace;
@@ -114,6 +122,7 @@ export class Stage3D {
     if (this.screen.key === key) return;
     this.screen.key = key;
     const x = this.screen.c.getContext('2d')!, W = 512, H = 160, hot = alarm || trace > 85;
+    if (dl) { this.paintDownload(x, W, H, dl); this.tex.refresh(this.screen.tex, this.screen.c as never); return; }
     x.fillStyle = alarm ? '#2a0a10' : '#06170f'; x.fillRect(0, 0, W, H);
     x.strokeStyle = alarm ? NEON.danger : NEON.mint; x.lineWidth = 5; x.strokeRect(4, 4, W - 8, H - 8);
     x.font = '700 30px monospace'; x.textAlign = 'left'; x.textBaseline = 'alphabetic'; x.fillStyle = alarm ? NEON.danger : NEON.mint;
@@ -123,6 +132,15 @@ export class Stage3D {
     x.font = '700 40px monospace'; x.textAlign = 'right'; x.fillStyle = hot ? NEON.danger : NEON.amber; x.fillText(`${trace}%`, W - 28, 140);
     this.tex.refresh(this.screen.tex, this.screen.c as never);
   }
+  /** The intro's download on the big screen (decision 162). */
+  private paintDownload(x: CanvasRenderingContext2D, W: number, H: number, dl: NonNullable<StageFrame['screen']>) {
+    x.fillStyle = '#06170f'; x.fillRect(0, 0, W, H);
+    x.strokeStyle = NEON.mint; x.lineWidth = 5; x.strokeRect(4, 4, W - 8, H - 8);
+    x.font = '700 28px monospace'; x.textAlign = 'left'; x.textBaseline = 'alphabetic'; x.fillStyle = NEON.mint; x.fillText(`▸ ${dl.title}`, 28, 50);
+    x.fillStyle = '#123824'; x.fillRect(28, 66, W - 56, 28);
+    x.fillStyle = NEON.mint; x.fillRect(28, 66, Math.max(1, (W - 56) * dl.pct / 100), 28);
+    x.font = '700 30px monospace'; x.fillText(dl.note || `${dl.pct}%`, 28, 136);
+  }
   /** Move, blink and sink the set for this frame. Returns whether it is showing. */
   update(f: StageFrame | undefined): boolean {
     const g = this.group;
@@ -130,12 +148,13 @@ export class Stage3D {
     if (!f || !g.visible) return false;
     g.position.set(f.ox, 0, f.oz);
     g.scale.y = Math.max(0.001, 1 - f.sink);
-    this.paint(traceStep(f.trace), f.alarm);
+    this.paint(traceStep(f.trace), f.alarm, f.screen);
     const ph = Math.floor(f.now / 160) & 1, m = this.mats;
     m.ledA.color.setScalar(ph ? 0.25 : 1); m.ledB.color.setScalar(ph ? 1 : 0.25);
     m.door.color.setScalar(0.35 + 0.65 * f.door);
     m.beacon.color.setScalar(f.alarm ? 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(f.now / 90)) : 0.08);
     this.sticks.forEach((s, k) => { s.visible = f.sticks[k] !== false; });
+    this.shards.forEach((s, k) => { s.visible = (f.shards ?? 0) > k; });
     return true;
   }
   /** Free the set's geometries, materials and the trace screen's texture (the canvas is the host's). */

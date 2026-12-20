@@ -14,14 +14,16 @@ import { Anim, HeadPart, Look, RPS, animate, anims, faceTo, figure, headParts, h
 export { resetAnims, resetPoses } from './figure';
 export type { Anim, Look } from './figure';
 export { roundRect } from './paint';
-import type { HideoutFrame } from './story';
+import type { HideoutFrame, IntroFrame } from './story';
+/** What the stage needs of a frame: a hideout frame (decision 159) or an intro one (decision 162). */
+export type StageShot = Pick<HideoutFrame, 'cam' | 'trace' | 'alarm' | 'sticks' | 'leave' | 'seats' | 'sink'> & Partial<Pick<IntroFrame, 'screen' | 'shards'>> & { id: HideoutFrame['id'] | IntroFrame['id'] };
 import type { Ball, Bld, RecBox, Renderer3D, Scene3D, Sign } from './render3d';
 import { BODY, CLUES, DURATION, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, npcInBed, runnerHidden, CALL, nightK as nightOf, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH } from './sim';
 
 /** Camera: `cam` (cell units) is drawn at screen (w/2, cy). `top`/`bottom` are the HUD-free band of the screen. */
 export type View = { w: number; h: number; tw: number; cam: Pos; cy: number; top: number; bottom: number; /** false: no off-screen edge arrows (cover screens). */ marks?: boolean;
   /** The crew's hideout (decision 159): the world renders the server room set instead of the district. Cells, origin at the spot inside the door. */
-  stage?: { ox: number; oz: number; frame: HideoutFrame; door: number; crew: { name: string; col: string; x: number; z: number; face: 1 | -1 }[] } };
+  stage?: { ox: number; oz: number; frame: StageShot; door: number; crew: { name: string; col: string; x: number; z: number; face: 1 | -1 }[] } };
 export const th = (v: View) => v.tw / 2;
 
 /** Cell coordinates (floats) → screen pixels at ground level. */
@@ -1854,12 +1856,12 @@ function drawStage(ctx: CanvasRenderingContext2D, v: View, s: SimState, d: Distr
   R3!.frame(scene3D(d), {
     w: v.w, h: v.h, tw: v.tw, camX: v.cam.x, camY: v.cam.y, cy: v.cy, nightK: 0.4, blackout: false, now, dt: dtMs, figs: atlas3(v, people), fog: fogBuf, fogKey,
     walls: wallN, kind: d.kind, hour: (s.t / 60) % 24,
-    stage: { ox: st.ox, oz: st.oz, trace: f.trace, alarm: f.alarm, sticks: f.sticks, door: st.door, sink: f.sink, now },
+    stage: { ox: st.ox, oz: st.oz, trace: f.trace, alarm: f.alarm, sticks: f.sticks, door: st.door, sink: f.sink, now, screen: f.screen, shards: f.shards },
   });
   const scale = v.tw / 64;
   st.crew.forEach((c, k) => {
     const p = toScreen(v, people[k].x, people[k].y), fa = 1 - f.sink;
-    if (fa < 0.05) return;
+    if (fa < 0.05 || !c.name) return;
     ctx.save(); ctx.globalAlpha = fa; plate(ctx, p.x, p.y - 36 * scale, c.name, scale, c.col); ctx.restore();
   });
 }

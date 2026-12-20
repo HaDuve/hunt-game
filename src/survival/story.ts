@@ -173,6 +173,64 @@ export function hideoutFrame(ms: number, exits: [number, number][] = HIDEOUT_EXI
   };
 }
 
+// ---------- the intro as scripted shots (decision 162) ----------
+/** The five intro slides as shots in the world renderer: the server room, the download, camera 7 locking on, the split on
+ *  the map, the shards. Same five captions (`SLIDES[i].text`), same holds as the 2D slides. Pure data of the ms since the
+ *  shot began; tests step through it. Local units are map cells around the spot where the hideout stands. */
+export const INTRO_SHOTS: { id: 'room' | 'download' | 'cam7' | 'split' | 'shards'; ms: number }[] = [
+  { id: 'room', ms: 3800 }, { id: 'download', ms: 4400 }, { id: 'cam7', ms: 4400 }, { id: 'split', ms: 4200 }, { id: 'shards', ms: 5600 },
+];
+/** The four hoods of the comic: you (magenta), then Ice, Acid and Gold. */
+export const INTRO_CREW = [HACKER, '#2bb3d4', '#7fcf2b', '#d4a12b'];
+/** What the renderer needs of one intro frame: the camera, the four figures and the set's moving parts (a subset of `HideoutFrame`, plus the extras). */
+export type IntroFrame = Pick<HideoutFrame, 'cam' | 'trace' | 'alarm' | 'sticks' | 'leave' | 'seats' | 'sink'> & {
+  id: (typeof INTRO_SHOTS)[number]['id']; shot: number; ms: number; u: number;
+  /** The big screen's text when it is not the trace: the download. */
+  screen: { title: string; pct: number; note: string } | null;
+  /** Shards on the table (0..3) and how bright the door is. */
+  shards: number; door: number;
+  /** Camera 7: the lock box scale (1.6 → 1) and opacity, 0 outside that shot. */
+  lock: { k: number; op: number };
+};
+const ixy = (a: [number, number], b: [number, number], e: number): [number, number] => [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e];
+/** Intro shot `shot` at `ms` since it began (clamped to its hold). */
+export function introFrame(shot: number, ms: number): IntroFrame {
+  const k = Math.max(0, Math.min(INTRO_SHOTS.length - 1, shot)), sh = INTRO_SHOTS[k], t = Math.min(sh.ms, Math.max(0, ms)), u = clamp01(t / sh.ms), e = easeIO(u);
+  const seat = (i: number, face?: 1 | -1, moving = false) => ({ x: HIDEOUT_SEATS[i][0], z: HIDEOUT_SEATS[i][1], face: face ?? (i < 2 ? 1 : -1) as 1 | -1, moving });
+  let cam = { x: -3.4, z: -4.1, zoom: 1.6 }, seats = HIDEOUT_SEATS.map((_, i) => seat(i)), sink = 0, trace = 38, alarm = false, screen: IntroFrame['screen'] = null, shards = 0, door = 0, lock = { k: 1.6, op: 0 };
+  const sticks = [true, true, true, true];
+  const zoomTo = (a: number, b: number) => Math.exp(Math.log(a) + (Math.log(b) - Math.log(a)) * e);
+  if (sh.id === 'room') {
+    // The corp tower at 23:47: pulling in on the four of them at the desks.
+    const [x, z] = ixy([-3.1, -3.2], [-3.4, -3.9], e); cam = { x, z, zoom: zoomTo(1.2, 1.9) };
+    trace = 38 + Math.round(8 * u);
+  } else if (sh.id === 'download') {
+    // Straight to the big screen: the vault copies across, then four sticks (the same ones) appear on the table.
+    const [x, z] = ixy([-3.4, -4.6], [-3.4, -5], e); cam = { x, z, zoom: zoomTo(1.9, 2.3) };
+    const pct = Math.round(100 * easeIO(clamp01(t / 2400)));
+    screen = { title: 'vault/evidence.tar', pct, note: pct >= 100 ? '4.2 GB · COPIED' : '' };
+    sticks.forEach((_, i) => { sticks[i] = t > 2800 + i * 220; });
+  } else if (sh.id === 'cam7') {
+    // The lobby cam: the four hoods file out past the door, the lens locking on the one in front.
+    const w = easeIO(clamp01(t / 4000));
+    seats = [0, 1, 2, 3].map((i) => ({ x: -3.2 + w * 3.4 - [0.9, 0, 1.5, 0.5][i], z: -1.1 + 0.55 * i, face: 1 as const, moving: w < 1 }));
+    const lead = seats[1], lk = clamp01((t - 1000) / 500);
+    cam = { x: lead.x + 0.3, z: lead.z + 0.15, zoom: zoomTo(2.2, 3) };
+    lock = { k: 1.6 - 0.6 * lk, op: clamp01(lk / 0.6) }; alarm = t >= 1000;
+  } else if (sh.id === 'split') {
+    // The map: the camera climbs out and the four split from the middle to the four corners; hunters ping red.
+    sink = 1; const m = easeIO(clamp01((t - 300) / 1600)), to: [number, number][] = [[-3, -3.5], [3.5, -3], [3, 3.5], [-3.5, 3]];
+    seats = to.map(([x, z]) => ({ x: x * m, z: z * m, face: (x < 0 ? -1 : 1) as 1 | -1, moving: m > 0 && m < 1 }));
+    cam = { x: 0, z: 0, zoom: zoomTo(1.5, 0.8) };
+  } else {
+    // The plan: the room again, three key shards light up on the table and the door opens on the way out.
+    seats = HIDEOUT_SEATS.map((_, i) => seat(i)); sticks.fill(false);
+    shards = Math.min(3, Math.floor(Math.max(0, t - 200) / 350) + (t > 200 ? 1 : 0)); door = clamp01((t - 1300) / 400);
+    const [x, z] = ixy([-3.4, -3.6], [-2.2, -2.6], e); cam = { x, z, zoom: zoomTo(2.1, 1.7) };
+  }
+  return { id: sh.id, shot: k, ms: t, u, cam, trace, alarm, sticks, leave: door, seats, sink, screen, shards, door, lock };
+}
+
 // ---------- outro: the case file ----------
 const ICON: Record<LogEntry['kind'], string> = {
   spotted: '🚨', escaped: '😮‍💨', ping: '📡', called: '📞', questioned: '💬', tracked: '🛡️', clue: '💾', joker: '🃏', move: '📍', couch: '🛋️', empty: '⚠️', end: '🏁', rumour: '📶', rival: '🕶️',

@@ -7,7 +7,7 @@ import { MIN_PER_SEC, START, fenceHop, grid, newSim, queue } from '../../src/sur
 import { CITY, GATES, ROADS } from '../../src/survival/city';
 import { SCALE, centre, dist } from '../../src/survival/world';
 import { setWeather, toScreen } from '../../src/survival/render';
-import { HIDEOUT_MS, HIDEOUT_SHOTS, crewLines, hideoutFrame } from '../../src/survival/story';
+import { HIDEOUT_MS, HIDEOUT_SHOTS, INTRO_SHOTS, SLIDES, crewLines, hideoutFrame, introFrame } from '../../src/survival/story';
 import { gateAt, metroStations, planAt, planBox, pointAlong, roadCurve, roadHops, routeProgress, sideTo, spotAt, stationAt, transferRoute } from '../src/ui/mapGeom';
 import { PortraitCache, portraitModel, portraitRequest } from '../../src/survival/portrait3d';
 import { buildPortraitScene } from '../../src/survival/portraitGL';
@@ -1413,5 +1413,73 @@ describe('neon city map (#54)', () => {
     deployed();
     expect(() => { g.toggleMap(); drawMap(); expect(g.mapOpen).toBe(true); g.closeMap(); }).not.toThrow();
     expect(g.mapOpen).toBe(false);
+  });
+});
+
+describe('the intro as five shots (decision 162, #59)', () => {
+  it('advances through 5 shots, each with its slide caption, then the briefing', () => {
+    g.enter();
+    g.intro3d = true;
+    expect(g.screen).toBe('intro');
+    const ids: string[] = [];
+    for (let i = 0; i < INTRO_SHOTS.length; i++) {
+      const n = g.introNow()!;
+      expect(n.shot).toBe(i);
+      expect(n.caption).toBe(SLIDES[i].text);
+      expect(n.count).toBe(5);
+      ids.push(n.id);
+      // The renderer is handed the set with the four hoods while the shot plays.
+      expect(g.stageNow()!.crew).toHaveLength(4);
+      expect(g.stageNow()!.frame.cam.zoom).toBeGreaterThan(0);
+      g.introNext();
+    }
+    expect(ids).toEqual(['room', 'download', 'cam7', 'split', 'shards']);
+    expect(g.screen).toBe('deploy');
+    expect(g.introNow()).toBe(null);
+  });
+
+  it('each shot holds its slide time, then the next comes by itself', () => {
+    g.enter(); g.intro3d = true;
+    INTRO_SHOTS.forEach((sh, i) => {
+      expect(g.introNow()!.shot).toBe(i);
+      clk.advance(sh.ms - 100 - g.introNow()!.ms, g);
+      expect(g.introNow()!.shot).toBe(i);
+      clk.advance(150, g);
+    });
+    expect(g.screen).toBe('deploy');
+  });
+
+  it('skip ends the intro mid-shot and goes on to the briefing', () => {
+    g.enter(); g.intro3d = true;
+    g.introNext(); g.introNext();
+    expect(g.introNow()!.id).toBe('cam7');
+    g.introDone();
+    expect(g.screen).toBe('deploy');
+    expect(g.introNow()).toBe(null);
+  });
+
+  it('the shots are data: the download completes, camera 7 locks on, the four split, the shards light', () => {
+    expect(INTRO_SHOTS).toHaveLength(SLIDES.length);
+    expect(introFrame(1, 0).screen!.pct).toBe(0);
+    expect(introFrame(1, 3000).screen!.pct).toBe(100);
+    expect(introFrame(1, 4400).sticks.every(Boolean)).toBe(true);
+    expect(introFrame(2, 500).lock.op).toBe(0);
+    expect(introFrame(2, 2000).lock).toEqual({ k: 1, op: 1 });
+    const a = introFrame(3, 300).seats, b = introFrame(3, 4200).seats;
+    expect(Math.hypot(a[0].x - a[2].x, a[0].z - a[2].z)).toBeLessThan(0.1);
+    expect(Math.hypot(b[0].x - b[2].x, b[0].z - b[2].z)).toBeGreaterThan(5);
+    expect(introFrame(3, 4200).cam.zoom).toBeLessThan(introFrame(3, 0).cam.zoom);
+    expect(introFrame(4, 100).shards).toBe(0);
+    expect(introFrame(4, 4000).shards).toBe(3);
+    expect(introFrame(3, 100).sink).toBe(1);
+    expect(introFrame(0, 100).sink).toBe(0);
+  });
+
+  it('without the 3D renderer the 2D slides stay (the game does not drive the shots)', () => {
+    g.enter();
+    expect(g.intro3d).toBe(false);
+    clk.advance(60000, g);
+    expect(g.screen).toBe('intro');
+    expect(g.stageNow()).toBeUndefined();
   });
 });

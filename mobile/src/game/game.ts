@@ -12,6 +12,8 @@ import {
   colourRivals, rivalColour, dayOf, handSize, TIERS, torchOn, revealing, pickJoker, useJoker, cancel, clock, rumoured, catchLine, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcInBed, npcVerbs, queue, spotsNear, roomInReach, fenceHop, tick, inChase,
   gpsGoal, goalIcon, inputLocked, drive,
 } from '../../../src/survival/sim';
+import { INTRO_CREW, INTRO_SHOTS, IntroFrame, SLIDES, introFrame } from '../../../src/survival/story';
+import { has3D } from '../../../src/survival/render';
 import { Debrief, HIDEOUT_MS, HideoutFrame, crewLines, debriefData, hideoutFrame, mainCause, runTally } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
 import { nearFlock } from '../../../src/survival/pigeons';
@@ -858,7 +860,45 @@ export class Game {
     this.store.set(INTRO_KEY, '1');
     sfx.stopDrone(); sfx.lidRain(0);
     this.screen = 'intro';
+    this.intro3d = has3D();
+    this.introShow(0);
     this.emit();
+  }
+  // ---------- the intro as scripted shots (decision 162) ----------
+  /** Which of the five shots is up and when it began. Where the world renderer is on (`intro3d`) the shots are the picture
+   *  and the game owns the clock (a shot holds, then the next); else the 2D slides (Intro.tsx) are shown and drive themselves. */
+  introIdx = 0; introT0 = 0; intro3d = false;
+  private introCues: { ms: number; f: () => void }[] = [];
+  private introShow(k: number) {
+    this.introIdx = k; this.introT0 = this.clk.now(); this.introCues = [];
+    if (!this.intro3d) return;
+    sfx.glitch();
+    if (k === 1) [0, 1, 2, 3, 4, 5, 6, 7].forEach((j) => this.introCues.push({ ms: 300 + j * 260, f: () => sfx.tick(1.4) }));
+    if (k === 2) this.introCues.push({ ms: 1000, f: () => { sfx.alarm(); sfx.buzz([60, 60, 60]); } });
+    if (k === 3) { sfx.boom(1); sfx.buzz(60); }
+    if (k === 4) this.introCues.push({ ms: 1300, f: () => sfx.boom(0.5) });
+  }
+  /** Tap: the next shot, or the briefing after the last. */
+  introNext() {
+    if (this.screen !== 'intro') return;
+    if (this.introIdx + 1 >= INTRO_SHOTS.length) return this.introDone();
+    this.introShow(this.introIdx + 1); this.emit();
+  }
+  /** The intro shot now up, with its caption (the slide's), or null off the intro. */
+  introNow(): (IntroFrame & { caption: string; count: number }) | null {
+    if (this.screen !== 'intro') return null;
+    return { ...introFrame(this.introIdx, this.clk.now() - this.introT0), caption: SLIDES[this.introIdx].text, count: INTRO_SHOTS.length };
+  }
+  private runIntro(now: number) {
+    if (this.screen !== 'intro' || !this.intro3d) return;
+    const e = now - this.introT0;
+    this.introCues = this.introCues.filter((c) => { if (e < c.ms) return true; c.f(); return false; });
+    if (e >= INTRO_SHOTS[this.introIdx].ms) this.introNext();
+  }
+  /** The intro's set for the renderer: the same stage as the hideout, with the four hoods in the comic's colours. */
+  private introStage(): View['stage'] {
+    const f = this.introNow()!, o = tileToCell(this.s.hideout ? this.s.hideout.inside : this.s.runner.pos);
+    return { ox: o.x, oz: o.y, frame: f, door: f.door, crew: INTRO_CREW.map((c, k) => ({ name: '', col: c, x: f.seats[k].x, z: f.seats[k].z, face: f.seats[k].face })) };
   }
   introDone() { sfx.startDrone(); sfx.boom(0.7); this.toBrief(); this.emit(); }
   /** The briefing is two short screens (playtest feedback): your loadout (not on the first run: the starter perks are already on), then the threat with hold-to-deploy. */
@@ -957,6 +997,7 @@ export class Game {
   }
   /** The set for the renderer this frame, or undefined on the street. */
   stageNow(): View['stage'] {
+    if (this.screen === 'intro' && this.intro3d) return this.introStage();
     const f = this.hideoutNow();
     if (!f) return undefined;
     const H = this.hideoutSet, seats = this.crewSeats();
@@ -1470,6 +1511,7 @@ export class Game {
     if (this.arriveFx && now - this.arriveFx.t0 >= ARRIVE_MS) { this.arriveFx = null; this.emit(); }
     const riding = s.travel;
     this.runHideout(now);
+    this.runIntro(now);
     this.runBreakout(now);
     if (this.started && !s.result && !this.cine && !this.breakout && !this.overview && !this.departFx && !this.arriveFx) {
       const overlay = this.paused();
@@ -1536,6 +1578,14 @@ export class Game {
     if (this.screen === 'breakout') {
       const f = hideoutFrame(now - this.hideoutSet.t0, this.hideoutSet.exits), H = this.hideoutSet;
       view.cam = { x: H.ox + f.cam.x, y: H.oz + f.cam.z };
+      view.tw = baseTw(view.w, view.h) * ZOOMS[this.zoom % ZOOMS.length] * f.cam.zoom;
+      view.cy = b.cy; b.cam = { ...view.cam }; b.tw = view.tw;
+      return;
+    }
+    if (this.screen === 'intro' && this.intro3d) {
+      // The intro's shots (decision 162): scripted camera, in cells around where the hideout stands.
+      const f = introFrame(this.introIdx, now - this.introT0), o = this.introStage()!;
+      view.cam = { x: o.ox + f.cam.x, y: o.oz + f.cam.z };
       view.tw = baseTw(view.w, view.h) * ZOOMS[this.zoom % ZOOMS.length] * f.cam.zoom;
       view.cy = b.cy; b.cam = { ...view.cam }; b.tw = view.tw;
       return;
