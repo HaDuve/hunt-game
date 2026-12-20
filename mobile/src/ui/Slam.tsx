@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { displayFace, font, T } from './theme';
-import { glitchPlan, MEANING_TOKEN, splitTokens, type GlitchStep, type Meaning } from './slam';
+import { glitchPlan, MEANING_TOKEN, splitTokens, type GlitchStep, type Meaning } from './slamPlan';
 
 export function Slam({ text, meaning, size = 34, spacing = 1, maxWidthFit }: { text: string; meaning: Meaning; size?: number; spacing?: number; maxWidthFit?: boolean }) {
   const reduced = useReducedMotion();

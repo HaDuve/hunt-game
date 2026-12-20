@@ -1,7 +1,7 @@
 // Debrief tone, choose-your-edge flips, dossier, wanted stars and radio flashes (#61): the pure decisions.
 import { describe, expect, it } from 'vitest';
 import { DEBRIEF_TONE, FLIP_MS, GLOW_MS, debriefTone, dossierData, flipPlan, glowMs, isRadio, starPoints, starViews } from '../src/ui/debrief';
-import { beatMeaning } from '../src/ui/slam';
+import { beatMeaning } from '../src/ui/slamPlan';
 
 
 describe('debrief tone', () => {

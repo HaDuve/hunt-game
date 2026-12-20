@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { GLITCH_MS, MEANINGS, beatMeaning, glitchPlan, splitTokens } from '../src/ui/slam';
+import { GLITCH_MS, MEANINGS, beatMeaning, glitchPlan, splitTokens } from '../src/ui/slamPlan';
 
 const SRC = join(__dirname, '../src');
 const read = (p: string) => readFileSync(join(SRC, p), 'utf8');

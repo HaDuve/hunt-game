@@ -12,7 +12,7 @@ import { A, font, grad, r, RAW, T, type } from './theme';
 import { Icon } from './Icon';
 import { Badge, Btn, CloseBtn, IconBtn, Pips } from './kit';
 import { Slam } from './Slam';
-import { beatMeaning } from './slam';
+import { beatMeaning } from './slamPlan';
 import { bin, blink, dealIn, fadeIn, popChip, slam } from './anim';
 import Portrait from './Portrait';
 import { HoldButton } from './HoldButton';

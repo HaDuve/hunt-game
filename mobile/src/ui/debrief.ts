@@ -1,7 +1,7 @@
 // Debrief, choose-your-edge, dossier, wanted stars and radio flashes: the decisions behind them, pure (no React, no theme)
 // so they unit-test on their own (#61). Colours are theme token names, resolved in the components.
 import { RANKS, TRAITS, type Trait } from '../../../src/survival/meta';
-import type { Meaning } from './slam';
+import type { Meaning } from './slamPlan';
 import { sayParts } from '../../../src/survival/icons';
 
 export type DebriefKind = 'win' | 'caught' | 'collapsed';

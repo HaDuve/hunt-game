@@ -9,7 +9,7 @@ import { Icon } from './Icon';
 import { beat as beatAnim, radioBlink, beatStay, flash, fxPulse, fxRing, loc, pulseAlt, slideIn, spotted } from './anim';
 import Portrait from './Portrait';
 import { Slam } from './Slam';
-import { beatMeaning, MEANING_TOKEN } from './slam';
+import { beatMeaning, MEANING_TOKEN } from './slamPlan';
 import type { Appearance } from '../../../src/survival/meta';
 import type { Beat } from '../game/game';
 import type { LockBox } from '../../../src/survival/catch';
