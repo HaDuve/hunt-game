@@ -19,7 +19,8 @@ export function evaluate(r: Result, b: Budgets, timingOff = false): Check[] {
     const actual = r.metrics[key] ?? null;
     const ok = actual === null ? false
       : x.op === '<' ? actual < x.value : x.op === '<=' ? actual <= x.value : x.op === '>=' ? actual >= x.value : actual > x.value;
-    const status = (x.gpuOnly && (r.softwareGpu || timingOff)) || actual === null ? 'info' : ok ? 'pass' : 'fail';
+    // A metric that should have been measured but is missing fails: a broken tracker must not pass the gate.
+    const status = x.gpuOnly && (r.softwareGpu || timingOff) ? 'info' : ok ? 'pass' : 'fail';
     return { key, label: x.label, actual, op: x.op, limit: x.value, unit: x.unit, status };
   });
 }
