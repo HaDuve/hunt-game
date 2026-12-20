@@ -1,17 +1,16 @@
 // Bench page. Query params:
-//   scene=neon-block  tier=low|mid|high|auto  secs=10  warm=2  label=<device name>
+//   scene=neon-render  tier=low|mid|high|auto  secs=10  warm=2  label=<device name>
 //   report=<url>  POST the result JSON there (runners pass their collector), overlay=0 hides the on-page table.
 // Open it on any phone to measure that phone: the result table shows at the end with a "Copy JSON" button.
 import { GLTrack } from './gltrack';
 const track = new GLTrack(); // must patch WebGL2 before three.js creates its context
-import * as THREE from 'three';
 import { SCENES } from './scenes';
-import { AutoTier, TIER_CFG, type Tier } from './tiers';
+import type { Tier } from './tiers';
 import { evaluate, type Budgets, type Result } from './budget';
 import budgetsJson from '../budgets.json';
 
 const q = new URLSearchParams(location.search);
-const sceneName = q.get('scene') ?? 'neon-block';
+const sceneName = q.get('scene') ?? 'neon-render';
 const tierArg = (q.get('tier') ?? 'auto') as Tier | 'auto';
 const secs = +(q.get('secs') ?? 10);
 const warm = +(q.get('warm') ?? (tierArg === 'auto' ? 4 : 2));
@@ -38,18 +37,19 @@ async function main() {
   const canvas = document.createElement('canvas');
   document.body.prepend(canvas);
   if (!document.createElement('canvas').getContext('webgl2')) throw new Error('webgl2 unavailable');
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
+  const make = SCENES[sceneName];
+  if (!make) throw new Error(`unknown scene ${sceneName}; have ${Object.keys(SCENES).join(', ')}`);
+  // The scene owns its renderer and its auto-scaler (poc/render), so the harness measures what ships.
+  const scene = await make(canvas, tierArg);
+  const renderer = scene.renderer;
   const gl = renderer.getContext() as WebGL2RenderingContext;
   const dbg = gl.getExtension('WEBGL_debug_renderer_info');
   const gpu = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : String(gl.getParameter(gl.RENDERER));
   const software = /swiftshader|llvmpipe|software|basic render|microsoft basic/i.test(gpu);
   const timer = gl.getExtension('EXT_disjoint_timer_query_webgl2') as any;
 
-  const auto = tierArg === 'auto' ? new AutoTier('mid') : null;
-  let tier: Tier = auto ? auto.tier : tierArg as Tier;
-  const make = SCENES[sceneName];
-  if (!make) throw new Error(`unknown scene ${sceneName}; have ${Object.keys(SCENES).join(', ')}`);
-  const scene = await make(renderer, TIER_CFG[tier]);
+  const auto = tierArg === 'auto';
+  let tier: Tier = scene.tier;
   const fit = () => scene.resize(window.innerWidth, window.innerHeight);
   fit(); window.addEventListener('resize', fit);
 
@@ -81,7 +81,7 @@ async function main() {
       let qy: WebGLQuery | null = null;
       if (timer && pending.length < 8) { qy = gl.createQuery(); gl.beginQuery(timer.TIME_ELAPSED_EXT, qy!); }
       const c0 = performance.now();
-      scene.frame(t);
+      scene.frame(t, now - last);
       const cpu = performance.now() - c0;
       if (qy) { gl.endQuery(timer.TIME_ELAPSED_EXT); pending.push(qy); }
       if (timer) pollGpu();
@@ -89,12 +89,10 @@ async function main() {
       if (!frames++) { firstFrameMs = performance.now(); load = loadBytes(); }
       const dt = now - last; last = now;
       if (auto) {
+        // Frame-time scaling happens inside the scene (poc/render AutoScaler). The harness only guards measured memory.
         const memBudget = (budgetsJson as any).budgets.gpuMB.value * 1048576;
-        // The first 3 s are shader compile and the browser's cold-start hitches (Safari on iOS): judging them dropped
-        // auto to low on the iOS simulator, where fixed mid ran 4x faster. Memory is still guarded from frame 1.
-        let to = t < 3000 ? null : auto.push(t, cpu, dt);
-        if (!to && st.totalBytes > memBudget && tier !== 'low') to = auto.revert(t, `GPU memory ${mb(st.totalBytes)} MB over budget`);
-        if (to) { tier = to; scene.setTier(TIER_CFG[to]); }
+        if (st.totalBytes >= memBudget && scene.tier !== 'low') scene.forceDown(t, `GPU memory ${mb(st.totalBytes)} MB over budget`);
+        tier = scene.tier;
       }
       if (!measuring && t >= warm * 1000) { measuring = true; measureStart = now; }
       if (measuring) {
@@ -115,7 +113,7 @@ async function main() {
   const cpuP95 = pct(work, 0.95), gpuP95 = gpuMs.length ? pct(gpuMs, 0.95) : null;
   const heap = (performance as any).memory?.usedJSHeapSize as number | undefined;
   const result: Result = {
-    scene: sceneName, tierRequested: tierArg, tierFinal: tier, tierChanges: auto?.changes ?? [],
+    scene: sceneName, tierRequested: tierArg, tierFinal: tier, tierChanges: auto ? scene.changes : [],
     label, ua: navigator.userAgent, gpu, softwareGpu: software, gpuTimer: !!timer,
     viewport: `${window.innerWidth}x${window.innerHeight}@${r1(window.devicePixelRatio)}`, pixelRatio: renderer.getPixelRatio(),
     drawingBuffer: `${gl.drawingBufferWidth}x${gl.drawingBufferHeight}`,
