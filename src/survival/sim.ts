@@ -1,5 +1,6 @@
 // Real-time survival sim for a city of districts. Pure TS, no DOM: the UI calls tick(state, gameMinutes).
 // Only the district you're in is simulated in detail; the rest of the city waits for you.
+import { HUNTER_KITS } from './cast';
 import { Appearance, HOODS, PerkKey, RunSetup, Trait, hunterName, personName, randomLook, rngOf } from './meta';
 import { NIGHT, inBeam, lightAt, lightRange, nightK, sweepWant, torchOn } from './night';
 import { STARTER, buildCity } from './city';
@@ -568,7 +569,8 @@ function cafeStaff(s: SimState, d: number, first: number): Npc[] {
 const newHunter = (s: SimState, id: number, d: number, pos: Pos): Hunter => ({
   id, district: d, pos, path: [], progress: 0, mode: 'patrol', target: null, suspicion: 0,
   repathAt: 0, giveUpAt: 0, chaseStart: 0, chaseUntil: 0, blindUntil: 0,
-  ...((r) => ({ name: hunterName(r), app: randomLook(r) }))(rngOf(s.rng0 * 17 + id * 4567 + 99)),
+  // The kit (cast.ts) by id, so a lineup never shows two hunters in the same gear.
+  ...((r) => ({ name: hunterName(r), app: { ...randomLook(r), kit: id % HUNTER_KITS.length } }))(rngOf(s.rng0 * 17 + id * 4567 + 99)),
 });
 /** Default run (tests, bot): the four starter districts in their classic places, start in slot 0. */
 export const defaultSetup = (): RunSetup => ({ run: 1, keys: [...STARTER], mirror: false, start: 0, perks: [], nemesis: null, nemesisAt: 1, contacts: [] });
@@ -844,8 +846,8 @@ function runBodies(s: SimState, dt: number) {
     } else if (!b.path.length && eq(was, b.pos)) b.path = g.path(b.pos, b.exit);
   }
 }
-/** Hoodie colours, in the order the other hackers get them (Ash last: grey reads worst on the map). */
-const RIVAL_HOODS = [1, 2, 3, 4, 0, 5];
+/** The hackers, in the order the others get them (never yours, never twice). */
+const RIVAL_HOODS = [1, 2, 3, 0, 4, 5, 6];
 /** One hoodie colour per other hacker, none of them yours (`youHood`, an index into HOODS). */
 export function colourRivals(s: SimState, youHood: number) {
   const xs = s.rivals ?? [];

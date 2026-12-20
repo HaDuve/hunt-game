@@ -9,6 +9,296 @@ import { hash } from './props';
 import { HAIR, ROLE_COLOR, SHARD, SKIN, roundRect, shade } from './paint';
 import type { View } from './render';
 import { NEON } from './neon';
+import { Citizen, CitizenKey, HACKERS, HUNTER_KITS, Hacker, HunterKit, citizenOf, hackerOf, hunterKitOf } from './cast';
+
+// ---------- the cast on the street (owner moodboards): each hacker and hunter kit by silhouette, colour and glow ----------
+type Who = { h?: Hacker; k?: HunterKit; c?: Citizen };
+/** Who the figure being drawn is (set at the top of `figure`, read by torso and head). */
+let WHO: Who | null = null;
+const castCache = new Map<string, Who>();
+function castOf(look: Look, hood?: string, app?: Appearance): Who | null {
+  if (look !== 'hacker' && look !== 'hunter') { const c = citizenOf(look, app); return c ? (castCache.get(c.key) ?? (castCache.set(c.key, { c }), castCache.get(c.key)!)) : null; }
+  const key = look === 'hacker' ? `h${hackerOf(hood)}` : `k${hunterKitOf(app)}`;
+  let w = castCache.get(key);
+  if (!w) { w = look === 'hacker' ? { h: HACKERS[hackerOf(hood)] } : { k: HUNTER_KITS[hunterKitOf(app)] }; castCache.set(key, w); }
+  return w;
+}
+function glowOn(ctx: CanvasRenderingContext2D, c: string, draw: () => void) {
+  ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = c; ctx.strokeStyle = c; draw(); ctx.globalCompositeOperation = 'source-over';
+}
+function poly(ctx: CanvasRenderingContext2D, s: number, bob: number, pts: number[]) {
+  ctx.beginPath(); ctx.moveTo(pts[0] * s, pts[1] * s - bob);
+  for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i] * s, pts[i + 1] * s - bob);
+  ctx.closePath(); ctx.fill();
+}
+function line(ctx: CanvasRenderingContext2D, s: number, bob: number, w: number, x0: number, y0: number, x1: number, y1: number) {
+  ctx.lineWidth = w * s; ctx.beginPath(); ctx.moveTo(x0 * s, y0 * s - bob); ctx.lineTo(x1 * s, y1 * s - bob); ctx.stroke();
+}
+/** What hangs behind the body: packs, tanks, coat tails, capes. */
+function castBack(ctx: CanvasRenderingContext2D, s: number, bob: number, w: Who) {
+  const h = w.h, k = w.k;
+  if (h?.key === 'tinker') {
+    ctx.fillStyle = '#7a5a3a'; roundRect(ctx, -6 * s, -19.5 * s - bob, 3.6 * s, 9 * s, 0.8 * s); ctx.fill();
+    ctx.strokeStyle = '#59606a'; ctx.lineCap = 'round'; line(ctx, s, bob, 0.5, -5, -19.5, -5.4, -30); line(ctx, s, bob, 0.5, -3.6, -19.5, -6.6, -26);
+    ctx.fillStyle = '#c6ccd3'; ctx.beginPath(); ctx.ellipse(-6.9 * s, -26.6 * s - bob, 2 * s, 0.9 * s, -0.5, 0, 7); ctx.fill();
+    glowOn(ctx, '#ff4a3a', () => { ctx.beginPath(); ctx.arc(-5.4 * s, -30.2 * s - bob, 0.6 * s, 0, 7); ctx.fill(); });
+  } else if (h?.key === 'static') {
+    // A pack bristling with antennas.
+    ctx.fillStyle = '#2a2c30'; roundRect(ctx, -5.2 * s, -19 * s - bob, 2.8 * s, 7 * s, 0.6 * s); ctx.fill();
+    ctx.strokeStyle = '#2a2c30'; ctx.lineCap = 'round'; for (const [x, y] of [[-6.4, -29], [-4.6, -31], [-2.8, -28.5]]) line(ctx, s, bob, 0.4, -4, -19, x, y);
+    glowOn(ctx, h.glow2, () => { ctx.beginPath(); ctx.arc(-4.6 * s, -31.2 * s - bob, 0.5 * s, 0, 7); ctx.fill(); });
+  } else if (h?.key === 'riot') {
+    ctx.fillStyle = '#3a3f46'; roundRect(ctx, -5 * s, -18.5 * s - bob, 2.6 * s, 6.5 * s, 0.6 * s); ctx.fill();
+    ctx.strokeStyle = '#2a2d33'; line(ctx, s, bob, 0.4, -4.4, -18.5, -4.8, -27);
+  } else if (k?.key === 'flamer') {
+    ctx.fillStyle = '#5a5d64'; for (const x of [-6.2, -4.4]) { roundRect(ctx, x * s, -20 * s - bob, 2 * s, 9.5 * s, 1 * s); ctx.fill(); }
+    ctx.fillStyle = k.plate; ctx.fillRect(-6.2 * s, -17 * s - bob, 3.8 * s, 0.8 * s);
+  } else if (k?.key === 'runner') {
+    // The drone keeping pace over your shoulder.
+    ctx.fillStyle = '#3a3c42'; roundRect(ctx, -7 * s, -31 * s - bob, 3.4 * s, 1.2 * s, 0.4 * s); ctx.fill();
+    ctx.strokeStyle = '#55585f'; line(ctx, s, bob, 0.4, -8.4, -31.4, -2.2, -31.4);
+    glowOn(ctx, k.glow, () => { ctx.beginPath(); ctx.arc(-3.8 * s, -30.4 * s - bob, 0.55 * s, 0, 7); ctx.fill(); });
+  }
+  const c = w.c;
+  if (c) switch (c.key) {
+    case 'courier': ctx.fillStyle = '#e0662f'; roundRect(ctx, -7 * s, -20.5 * s - bob, 4.6 * s, 7.5 * s, 0.6 * s); ctx.fill(); ctx.fillStyle = '#ffd24a'; ctx.fillRect(-7 * s, -15.6 * s - bob, 4.6 * s, 0.8 * s); break;
+    case 'medic': ctx.fillStyle = '#d8dde3'; roundRect(ctx, -5.4 * s, -19 * s - bob, 2.8 * s, 8 * s, 0.6 * s); ctx.fill(); glowOn(ctx, c.glow, () => ctx.fillRect(-5 * s, -17.6 * s - bob, 0.9 * s, 5 * s)); break;
+    case 'welder': ctx.fillStyle = '#5a6a3a'; roundRect(ctx, -5.6 * s, -19 * s - bob, 3 * s, 8 * s, 0.6 * s); ctx.fill(); ctx.strokeStyle = '#3a3f46'; line(ctx, s, bob, 0.4, -4.6, -19, -5, -28); break;
+    case 'press': ctx.fillStyle = '#3a3f46'; roundRect(ctx, -5 * s, -18.5 * s - bob, 2.4 * s, 6 * s, 0.5 * s); ctx.fill(); ctx.strokeStyle = '#3a3f46'; line(ctx, s, bob, 0.4, -4.2, -18.5, -4.6, -27); break;
+    case 'fixer': case 'noble': case 'monk':
+      ctx.fillStyle = c.key === 'monk' ? c.top : c.key === 'noble' ? c.top : c.top; poly(ctx, s, bob, [-3.3, -11, 3.1, -11, c.key === 'noble' ? 3.6 : 4.4, c.key === 'noble' ? -5 : -1.5, c.key === 'noble' ? -4.2 : -5.2, c.key === 'noble' ? -5 : -1.5]);
+      ctx.fillStyle = c.trim; if (c.key === 'monk') poly(ctx, s, bob, [-1, -11, 1.5, -11, 2.4, -2, -1.6, -2]); else poly(ctx, s, bob, [2.2, -11, 3.1, -11, c.key === 'noble' ? 3.6 : 4.4, c.key === 'noble' ? -5 : -1.5, c.key === 'noble' ? 2.8 : 3.3, c.key === 'noble' ? -5 : -1.5]);
+      break;
+  }
+  if (h?.key === 'oracle' || h?.key === 'relic' || k?.key === 'trench') {
+    // The long coat: from the waist to the shins, lining showing at the front edge.
+    ctx.fillStyle = k ? k.armor : h!.top; poly(ctx, s, bob, [-3.3, -11, 3.1, -11, 4.2, -3, -5, -3]);
+    ctx.fillStyle = k ? k.plate : h!.key === 'relic' ? h!.trim : '#0f6f80'; poly(ctx, s, bob, [2.2, -11, 3.1, -11, 4.2, -3, 3.1, -3]);
+  }
+}
+/** What sits over the body: ponchos, panels, chevrons, guns, shields, blades, pets. */
+function castFront(ctx: CanvasRenderingContext2D, s: number, bob: number, w: Who) {
+  const h = w.h, k = w.k;
+  ctx.lineCap = 'round';
+  if (h) switch (h.key) {
+    case 'cipher':
+      // Purple tech jacket: a split collar, cyan traces; the holo-cube glowing over the raised hand.
+      ctx.fillStyle = shade(h.top, 0.7); poly(ctx, s, bob, [-2.4, -19.2, 2.6, -19.2, 1.6, -17.4, -1.6, -17.4]);
+      glowOn(ctx, h.trim, () => { line(ctx, s, bob, 0.35, 1.6, -17.4, 1.6, -11.5); line(ctx, s, bob, 0.35, -1.8, -16.6, -1.8, -12.6); line(ctx, s, bob, 0.3, -1.8, -12.6, 0, -12.6); });
+      glowOn(ctx, h.glow, () => { ctx.globalAlpha *= 0.85; ctx.strokeStyle = h.glow; ctx.lineWidth = 0.35 * s; ctx.strokeRect(3.4 * s, -24.2 * s - bob, 2.6 * s, 2.6 * s); ctx.strokeRect(4.4 * s, -22.6 * s - bob, 1.8 * s, 1.8 * s); ctx.globalAlpha /= 0.85; });
+      break;
+    case 'relic':
+      // The open coat's magenta edges and the beige keyboard held at the waist.
+      glowOn(ctx, h.trim, () => { line(ctx, s, bob, 0.35, 2.3, -18.4, 3.4, -4); line(ctx, s, bob, 0.35, -2.4, -18, -4.2, -4); });
+      ctx.fillStyle = '#8a7e66'; roundRect(ctx, 0.6 * s, -12.6 * s - bob, 6 * s, 1.6 * s, 0.4 * s); ctx.fill();
+      glowOn(ctx, h.glow, () => ctx.fillRect(4.6 * s, -12.2 * s - bob, 1.4 * s, 0.5 * s));
+      break;
+    case 'glitch':
+      // Cropped yellow jacket over a black top, bare midriff, a tablet throwing a screen.
+      ctx.fillStyle = h.skin; ctx.fillRect(-2.8 * s, -14 * s - bob, 5.6 * s, 2.2 * s);
+      ctx.fillStyle = h.top; poly(ctx, s, bob, [-3.3, -19, -0.6, -19, -1.2, -14, -3.3, -14]); poly(ctx, s, bob, [1, -19, 3.3, -19, 3.3, -14, 1.6, -14]);
+      glowOn(ctx, h.trim, () => line(ctx, s, bob, 0.4, -3.2, -14, 3.2, -14));
+      ctx.fillStyle = '#262a36'; roundRect(ctx, 3 * s, -14.6 * s - bob, 3 * s, 2 * s, 0.3 * s); ctx.fill();
+      glowOn(ctx, h.glow, () => { ctx.fillRect(3.3 * s, -14.3 * s - bob, 2.4 * s, 1.4 * s); ctx.globalAlpha *= 0.5; ctx.fillRect(4 * s, -19.5 * s - bob, 3 * s, 2.4 * s); ctx.globalAlpha /= 0.5; });
+      break;
+    case 'static':
+      // Lime jacket with pink glyphs to the hip, a strap; the dish and scanner on the hip, a radio in hand.
+      ctx.fillStyle = h.top; poly(ctx, s, bob, [-3.4, -19, 3.4, -19, 3.8, -9, -3.8, -9]);
+      ctx.fillStyle = '#1a1b20'; ctx.fillRect(-0.4 * s, -18.4 * s - bob, 1 * s, 9.4 * s);
+      ctx.fillStyle = h.trim; for (const [x, y] of [[-2.6, -17], [1.6, -15.6], [-2, -12.4], [2.2, -11]]) ctx.fillRect(x * s, y * s - bob, 0.9 * s, 0.9 * s);
+      ctx.fillStyle = '#c6ccd3'; ctx.beginPath(); ctx.ellipse(-5 * s, -10 * s - bob, 1.6 * s, 2 * s, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = '#8a929c'; ctx.fillRect(-4.4 * s, -10.6 * s - bob, 2.4 * s, 2 * s);
+      ctx.fillStyle = '#5a6068'; roundRect(ctx, 3.4 * s, -17.6 * s - bob, 1.6 * s, 2.6 * s, 0.3 * s); ctx.fill();
+      glowOn(ctx, h.glow, () => { ctx.fillRect(3.7 * s, -17.2 * s - bob, 1 * s, 0.9 * s); ctx.fillRect(-4.1 * s, -10.2 * s - bob, 1.6 * s, 1 * s); });
+      break;
+    case 'tinker':
+      ctx.fillStyle = h.trim; ctx.fillRect(-3.2 * s, -18 * s - bob, 6.4 * s, 1.8 * s);
+      ctx.fillStyle = '#5a3a24'; ctx.fillRect(-3.2 * s, -11.4 * s - bob, 6.4 * s, 0.9 * s);
+      ctx.fillStyle = '#9aa0a8'; roundRect(ctx, 1.6 * s, -13 * s - bob, 5 * s, 1.4 * s, 0.4 * s); ctx.fill();
+      glowOn(ctx, h.glow, () => ctx.fillRect(2.4 * s, -12.7 * s - bob, 3.2 * s, 0.4 * s));
+      break;
+    case 'oracle':
+      glowOn(ctx, h.trim, () => { line(ctx, s, bob, 0.4, 2.3, -17.6, 2.3, -9); line(ctx, s, bob, 0.35, -2.4, -17, -2.4, -11); });
+      ctx.fillStyle = '#aeb6c0'; ctx.fillRect(2.6 * s, -16 * s - bob, 3.2 * s, 0.6 * s);
+      ctx.save(); ctx.translate(2.8 * s, -16 * s - bob); ctx.rotate(-1.1); ctx.fillRect(0, -0.3 * s, 3 * s, 0.5 * s); ctx.restore();
+      glowOn(ctx, h.glow, () => { ctx.beginPath(); ctx.arc(4.2 * s, -17.6 * s - bob, 0.5 * s, 0, 7); ctx.fill(); });
+      break;
+    case 'riot':
+      ctx.fillStyle = '#141518'; ctx.fillRect(0.4 * s, -17.6 * s - bob, 1.6 * s, 8 * s);
+      glowOn(ctx, h.trim, () => { line(ctx, s, bob, 0.45, -2.8, -16.8, -1.6, -17.6); line(ctx, s, bob, 0.45, -2.8, -15.8, -1.6, -16.6); });
+      ctx.fillStyle = '#2e3238'; roundRect(ctx, 3.2 * s, -17 * s - bob, 1.6 * s, 2.6 * s, 0.3 * s); ctx.fill();
+      glowOn(ctx, h.glow, () => ctx.fillRect(3.5 * s, -16.6 * s, 1 * s, 1.6 * s));
+      // The spider drone at heel, off the bob.
+      ctx.fillStyle = '#7d848c'; roundRect(ctx, 4.2 * s, -2.6 * s, 2.6 * s, 1.4 * s, 0.6 * s); ctx.fill();
+      ctx.strokeStyle = '#4a5058'; for (const x of [4.4, 6.6]) { line(ctx, s, 0, 0.35, x, -1.8, x - 0.8 + (x > 5 ? 1.6 : 0), -0.2); }
+      glowOn(ctx, h.glow, () => { ctx.beginPath(); ctx.arc(6.6 * s, -2 * s, 0.45 * s, 0, 7); ctx.fill(); });
+      break;
+  }
+  const c = w.c;
+  if (c) switch (c.key) {
+    case 'office':
+      ctx.fillStyle = c.trim; poly(ctx, s, bob, [0.6, -18, 3.2, -18, 2, -13]); ctx.fillStyle = '#3a4a6a'; ctx.fillRect(1.5 * s, -17.6 * s - bob, 0.7 * s, 4.4 * s);
+      ctx.strokeStyle = '#e0662f'; ctx.lineWidth = 0.8 * s; ctx.beginPath(); ctx.arc(0.4 * s, -18.4 * s - bob, 2 * s, 0.1, Math.PI - 0.1); ctx.stroke();
+      ctx.fillStyle = '#3a3f48'; roundRect(ctx, -1 * s, -9.6 * s - bob, 4 * s, 3 * s, 0.4 * s); ctx.fill(); glowOn(ctx, c.glow, () => ctx.fillRect(0.2 * s, -8.4 * s - bob, 1.6 * s, 0.35 * s));
+      break;
+    case 'courier': ctx.fillStyle = c.trim; ctx.fillRect(-3.2 * s, -15.5 * s - bob, 6.4 * s, 1.2 * s); ctx.fillRect(-3.2 * s, -10 * s - bob, 6.4 * s, 1 * s); glowOn(ctx, c.glow, () => ctx.fillRect(3.4 * s, -16 * s - bob, 1.2 * s, 2 * s)); break;
+    case 'medic': ctx.fillStyle = c.legs; ctx.fillRect(-3.2 * s, -11.5 * s - bob, 6.4 * s, 3 * s); ctx.fillStyle = '#e0262a'; ctx.fillRect(0.3 * s, -16.8 * s - bob, 1.6 * s, 0.6 * s); ctx.fillRect(0.8 * s, -17.3 * s - bob, 0.6 * s, 1.6 * s); ctx.fillStyle = c.trim; ctx.fillRect(-3.2 * s, -13 * s - bob, 6.4 * s, 0.6 * s); break;
+    case 'cook': case 'ripper':
+      ctx.fillStyle = c.trim; roundRect(ctx, -1.6 * s, -16.5 * s - bob, 4.6 * s, 13 * s, 0.6 * s); ctx.fill();
+      if (c.key === 'ripper') { ctx.fillStyle = '#e8c22a'; ctx.beginPath(); ctx.arc(0.8 * s, -13 * s - bob, 1 * s, 0, 7); ctx.fill(); glowOn(ctx, c.glow, () => line(ctx, s, bob, 0.3, 3.6, -16, 4.4, -19)); }
+      else { ctx.fillStyle = '#f4f1ea'; roundRect(ctx, 3.4 * s, -18.4 * s - bob, 2 * s, 2.2 * s, 0.3 * s); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.beginPath(); ctx.arc(4.4 * s, -20 * s - bob, 0.9 * s, 0, 7); ctx.fill(); }
+      break;
+    case 'welder': ctx.fillStyle = '#5a7a9a'; ctx.fillRect(0.2 * s, -16 * s - bob, 1.8 * s, 1.8 * s); ctx.strokeStyle = '#5a3a22'; line(ctx, s, bob, 0.6, -2.6, -17.6, 2.4, -10); glowOn(ctx, c.glow, () => { ctx.beginPath(); ctx.arc(5.6 * s, -11 * s - bob, 0.9 * s, 0, 7); ctx.fill(); }); ctx.strokeStyle = '#5a6470'; line(ctx, s, bob, 0.7, 2.6, -12, 5.2, -11.2); break;
+    case 'press':
+      ctx.fillStyle = c.trim; ctx.fillRect(-3.2 * s, -17.6 * s - bob, 6.4 * s, 0.8 * s); ctx.fillRect(-3.2 * s, -12 * s - bob, 6.4 * s, 0.8 * s);
+      ctx.fillStyle = '#2a2c31'; roundRect(ctx, -3 * s, -24.5 * s - bob, 5.4 * s, 2.6 * s, 0.4 * s); ctx.fill(); glowOn(ctx, c.glow, () => { ctx.beginPath(); ctx.arc(2.8 * s, -23.2 * s - bob, 0.9 * s, 0, 7); ctx.fill(); });
+      break;
+    case 'fixer': ctx.fillStyle = '#9a9088'; ctx.beginPath(); ctx.ellipse(0, -17.6 * s - bob, 3.8 * s, 1.6 * s, 0, 0, 7); ctx.fill(); ctx.strokeStyle = '#d4a83a'; line(ctx, s, 0, 0.45, 4, -10 - bob / s, 4.6, -0.2); glowOn(ctx, c.glow, () => ctx.fillRect(3.4 * s, -15.6 * s - bob, 1.8 * s, 1.4 * s)); break;
+    case 'noble': ctx.fillStyle = c.trim; ctx.fillRect(1.6 * s, -17.6 * s - bob, 0.5 * s, 8 * s); ctx.strokeStyle = c.trim; line(ctx, s, 0, 0.45, 4, -10 - bob / s, 4.6, -0.2); ctx.fillStyle = c.trim; ctx.beginPath(); ctx.ellipse(-4.5 * s, -30 * s - bob, 1.2 * s, 0.8 * s, 0, 0, 7); ctx.fill(); glowOn(ctx, c.glow, () => { ctx.beginPath(); ctx.arc(-3.6 * s, -30 * s - bob, 0.4 * s, 0, 7); ctx.fill(); }); break;
+    case 'busker': ctx.fillStyle = '#3a3a3a'; ctx.fillRect(-1 * s, -17.6 * s - bob, 2.4 * s, 8 * s); ctx.fillStyle = '#8a5a2a'; ctx.beginPath(); ctx.ellipse(1.6 * s, -12 * s - bob, 2.4 * s, 1.8 * s, -0.4, 0, 7); ctx.fill(); ctx.strokeStyle = '#3a2a1a'; line(ctx, s, bob, 0.6, 2.6, -13, 7, -17.4); break;
+    case 'monk': ctx.fillStyle = '#6a3a1a'; for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.arc((-2 + i * 0.8) * s, (-17.6 + Math.sin((i / 5) * Math.PI) * 2.2) * s - bob, 0.4 * s, 0, 7); ctx.fill(); } ctx.strokeStyle = '#6a4a2a'; line(ctx, s, 0, 0.5, 4.2, -30 - bob / s, 4.2, 0); glowOn(ctx, c.glow, () => line(ctx, s, 0, 0.7, 4.2, -32 - bob / s, 4.2, -29.4 - bob / s)); break;
+    case 'brawler': ctx.fillStyle = c.top; ctx.beginPath(); ctx.ellipse(-2.6 * s, -17.4 * s - bob, 2 * s, 1.4 * s, 0, 0, 7); ctx.fill(); ctx.beginPath(); ctx.ellipse(2.6 * s, -17.4 * s - bob, 2 * s, 1.4 * s, 0, 0, 7); ctx.fill(); ctx.fillStyle = c.trim; ctx.fillRect(-3.4 * s, -10.8 * s - bob, 6.8 * s, 1.6 * s); ctx.fillStyle = '#5a6470'; roundRect(ctx, 2.4 * s, -15 * s - bob, 2.6 * s, 2.6 * s, 0.4 * s); ctx.fill(); glowOn(ctx, c.glow, () => ctx.fillRect(4.4 * s, -14.4 * s - bob, 0.5 * s, 1.4 * s)); break;
+  }
+  if (k) {
+    const g = k.glow;
+    switch (k.key) {
+      case 'rifle': case 'blade':
+        ctx.fillStyle = k.plate; for (const x of [-3.6, 2.2]) { ctx.beginPath(); ctx.ellipse((x + 0.7) * s, -17.4 * s - bob, 1.6 * s, 1.1 * s, 0, 0, 7); ctx.fill(); }
+        if (k.key === 'rifle') { ctx.strokeStyle = '#0d0e12'; line(ctx, s, bob, 1.1, -2.5, -11, 6.5, -16.5); glowOn(ctx, g, () => line(ctx, s, bob, 0.3, 0, -12.8, 3.5, -15)); }
+        else glowOn(ctx, g, () => { line(ctx, s, bob, 0.6, 3.2, -10.5, 9, -3.5); ctx.globalAlpha *= 0.35; line(ctx, s, bob, 1.6, 3.2, -10.5, 9, -3.5); ctx.globalAlpha /= 0.35; });
+        if (k.key === 'blade') { ctx.fillStyle = k.accent; ctx.fillRect(-3.2 * s, -11.2 * s - bob, 6.4 * s, 0.9 * s); }
+        break;
+      case 'heavy':
+        ctx.fillStyle = '#26282d'; roundRect(ctx, 2.6 * s, -19.5 * s - bob, 3.4 * s, 15 * s, 0.6 * s); ctx.fill();
+        glowOn(ctx, g, () => ctx.fillRect(3.2 * s, -17.6 * s - bob, 2.2 * s, 1.2 * s));
+        ctx.fillStyle = k.accent; ctx.fillRect(3.7 * s, -12.5 * s - bob, 1.3 * s, 1.3 * s);
+        break;
+      case 'runner':
+        ctx.fillStyle = k.plate; ctx.fillRect(-3.2 * s, -12.5 * s - bob, 6.4 * s, 4 * s);
+        glowOn(ctx, k.accent, () => line(ctx, s, bob, 0.35, 1.6, -17, 1.6, -13));
+        break;
+      case 'trench':
+        ctx.fillStyle = '#2a2c31'; ctx.fillRect(0.6 * s, -17.6 * s - bob, 1.4 * s, 7 * s);
+        ctx.strokeStyle = '#16171b'; line(ctx, s, bob, 0.9, 3.4, -10.4, 4.4, -6.8);
+        break;
+      case 'handler':
+        ctx.strokeStyle = k.plate; line(ctx, s, bob, 0.6, -2.6, -17.6, 2.4, -10); line(ctx, s, bob, 0.6, 2.4, -17.6, -2.6, -10);
+        // The robo-dog at heel and its leash.
+        ctx.strokeStyle = k.accent; ctx.lineWidth = 0.3 * s; ctx.beginPath(); ctx.moveTo(3 * s, -10 * s - bob); ctx.quadraticCurveTo(6 * s, -6 * s, 7.4 * s, -6.2 * s); ctx.stroke();
+        ctx.fillStyle = '#1d1e23'; roundRect(ctx, 4.2 * s, -5.6 * s, 4.4 * s, 2 * s, 0.6 * s); ctx.fill();
+        roundRect(ctx, 7.4 * s, -7.4 * s, 2 * s, 1.6 * s, 0.4 * s); ctx.fill(); poly(ctx, s, 0, [7.6, -7.2, 8.1, -8.8, 8.5, -7.2]);
+        ctx.fillStyle = k.accent; ctx.fillRect(5 * s, -5.6 * s, 2.4 * s, 0.7 * s);
+        ctx.strokeStyle = '#2a2c31'; for (const x of [4.6, 5.6, 7.2, 8.1]) line(ctx, s, 0, 0.55, x, -3.8, x, -0.4);
+        glowOn(ctx, g, () => { ctx.beginPath(); ctx.arc(9 * s, -6.8 * s, 0.35 * s, 0, 7); ctx.fill(); });
+        break;
+      case 'flamer':
+        ctx.fillStyle = k.plate; ctx.fillRect(-3.2 * s, -17.6 * s - bob, 6.4 * s, 5 * s);
+        ctx.strokeStyle = '#2a2c31'; line(ctx, s, bob, 1.5, -0.5, -12, 6.6, -12.4);
+        glowOn(ctx, g, () => { ctx.beginPath(); ctx.arc(7.2 * s, -12.4 * s - bob, 0.8 * s, 0, 7); ctx.fill(); });
+        break;
+      case 'sniper':
+        ctx.fillStyle = '#7e1f28'; poly(ctx, s, bob, [-3.2, -18.4, 3.2, -18.4, 5.4, -10, -5.4, -10]);
+        ctx.fillStyle = '#5a161d'; poly(ctx, s, bob, [0, -18, 5.4, -10, 1, -10]);
+        ctx.strokeStyle = k.accent; line(ctx, s, bob, 0.4, -5.4, -10, 5.4, -10);
+        ctx.strokeStyle = '#202126'; line(ctx, s, bob, 0.8, -1.5, -12.5, 9, -15.6);
+        glowOn(ctx, g, () => { ctx.beginPath(); ctx.arc(3.4 * s, -14.8 * s - bob, 0.4 * s, 0, 7); ctx.fill(); });
+        break;
+    }
+  }
+}
+/** Heads: hair, helmets, visors, masks, headphones; eyes and visors glow. */
+function castHead(ctx: CanvasRenderingContext2D, s: number, bob: number, w: Who, hair: string, len: number) {
+  const y = -21.5 * s - bob, h = w.h, k = w.k;
+  const cap = (c: string, r = 3.5) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(-0.3 * s, y - 0.9 * s, r * s, Math.PI * 0.92, Math.PI * 2.08); ctx.fill(); };
+  if (h) switch (h.key) {
+    case 'cipher':
+      ctx.fillStyle = h.hair; poly(ctx, s, bob, [-3.6, -22.4, -4.6, -25.4, -1.4, -25.6, 0.6, -27, 2.6, -25.4, 3.4, -23, 0, -23.4]);
+      cap(h.hair);
+      ctx.fillStyle = '#14151c'; ctx.fillRect(-0.2 * s, y - 1.3 * s, 4 * s, 1.5 * s);
+      glowOn(ctx, h.trim, () => ctx.fillRect(0.2 * s, y - 1 * s, 3.4 * s, 0.9 * s));
+      ctx.fillStyle = '#2a2c36'; ctx.beginPath(); ctx.arc(-1 * s, y, 1.2 * s, 0, 7); ctx.fill();
+      glowOn(ctx, h.glow2, () => { ctx.beginPath(); ctx.arc(-1 * s, y, 0.45 * s, 0, 7); ctx.fill(); });
+      break;
+    case 'relic':
+      cap(h.hair, 3.4); ctx.fillStyle = h.hair; ctx.fillRect(-3.6 * s, y - 1 * s, 1.6 * s, 3 * s);
+      ctx.fillStyle = shade(h.hair, 0.7); ctx.beginPath(); ctx.arc(1 * s, y + 1.6 * s, 2 * s, Math.PI * 0.05, Math.PI * 0.95); ctx.fill();
+      ctx.fillStyle = '#2a2a2e'; ctx.fillRect(0 * s, y - 1.2 * s, 3.8 * s, 1.5 * s);
+      glowOn(ctx, h.glow, () => { ctx.fillRect(0.4 * s, y - 0.9 * s, 1.4 * s, 0.9 * s); ctx.fillRect(2.1 * s, y - 0.9 * s, 1.4 * s, 0.9 * s); });
+      ctx.strokeStyle = '#2ab86a'; ctx.lineCap = 'round'; line(ctx, s, bob, 0.35, -2.4, -24, -4.2, -18);
+      break;
+    case 'glitch':
+      cap(shade(h.skin, 0.8), 3.4);
+      ctx.fillStyle = h.hair; poly(ctx, s, bob, [-3.8, -23.2, -2.2, -27.2, 0.2, -27.6, 2.8, -25.2, 2.4, -23.8, -1, -24.6]);
+      ctx.fillStyle = '#1a2a36'; ctx.fillRect(-0.2 * s, y - 1.2 * s, 3.9 * s, 1.3 * s);
+      glowOn(ctx, h.glow, () => ctx.fillRect(0.2 * s, y - 0.95 * s, 3.3 * s, 0.8 * s));
+      break;
+    case 'static':
+      ctx.fillStyle = '#2e3036'; ctx.beginPath(); ctx.arc(0, y - 0.2 * s, 3.8 * s, 0, 7); ctx.fill();
+      ctx.fillStyle = '#08090c'; roundRect(ctx, -0.2 * s, y - 2.6 * s, 3.8 * s, 4.6 * s, 1.4 * s); ctx.fill();
+      glowOn(ctx, h.glow, () => { for (let i = 0; i < 4; i++) ctx.fillRect((0.5 + i * 0.8) * s, y - (2 - (i % 2) * 0.6) * s, 0.35 * s, 2.4 * s); });
+      glowOn(ctx, h.glow2, () => { ctx.beginPath(); ctx.arc(-1.4 * s, y, 0.6 * s, 0, 7); ctx.fill(); });
+      break;
+    case 'tinker':
+      ctx.fillStyle = h.hair; ctx.beginPath(); ctx.arc(-0.2 * s, y - 1.2 * s, 3.6 * s, Math.PI, Math.PI * 2); ctx.fill(); ctx.fillRect(-3.8 * s, y - 1.6 * s, 7.2 * s, 1.1 * s);
+      ctx.fillStyle = '#191b20'; ctx.fillRect(-3.3 * s, y - 0.4 * s, 6.6 * s, 0.9 * s);
+      glowOn(ctx, h.glow, () => { ctx.beginPath(); ctx.arc(2.2 * s, y + 0.05 * s, 0.85 * s, 0, 7); ctx.fill(); });
+      break;
+    case 'oracle':
+      ctx.strokeStyle = h.hair; ctx.lineCap = 'round';
+      for (let i = 0; i < 5; i++) line(ctx, s, bob, 0.8, -3.2 + i * 0.7, -23, -4.2 + i * 0.5, -17.6 + (i % 2) * 0.8);
+      cap(h.hair); ctx.fillStyle = h.hair; ctx.beginPath(); ctx.arc(-1.6 * s, y - 3.6 * s, 1.3 * s, 0, 7); ctx.fill();
+      glowOn(ctx, h.glow, () => { ctx.beginPath(); ctx.arc(2.1 * s, y - 0.4 * s, 0.75 * s, 0, 7); ctx.fill(); });
+      break;
+    case 'riot':
+      cap(h.hair, 3.4);
+      ctx.fillStyle = '#3a3f44'; roundRect(ctx, 0.6 * s, y + 0.6 * s, 3.2 * s, 2.2 * s, 0.9 * s); ctx.fill();
+      glowOn(ctx, h.glow, () => { ctx.beginPath(); ctx.arc(3.4 * s, y + 2 * s, 0.55 * s, 0, 7); ctx.fill(); });
+      ctx.fillStyle = '#3a3f46'; ctx.beginPath(); ctx.arc(-1 * s, y, 1.3 * s, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#2a2d33'; ctx.lineWidth = 0.6 * s; ctx.beginPath(); ctx.arc(-0.4 * s, y - 0.4 * s, 3.6 * s, Math.PI * 1.05, Math.PI * 1.75); ctx.stroke();
+      break;
+  }
+  const c = w.c;
+  if (c) {
+    const bald = c.key === 'monk' || c.key === 'brawler' || c.key === 'ripper';
+    if (c.key === 'medic') { ctx.fillStyle = c.top; ctx.beginPath(); ctx.arc(0, y - 0.2 * s, 3.8 * s, 0, 7); ctx.fill(); ctx.fillStyle = '#2a2c31'; roundRect(ctx, 0.4 * s, y - 1.2 * s, 3.4 * s, 1.8 * s, 0.5 * s); ctx.fill(); glowOn(ctx, c.glow, () => ctx.fillRect(0.8 * s, y - 0.9 * s, 2.8 * s, 1 * s)); return; }
+    ctx.fillStyle = bald ? (c.key === 'ripper' ? '#8a8a8a' : 'rgba(0,0,0,0)') : c.key === 'busker' ? '#4a5a3a' : c.key === 'courier' ? c.top : c.key === 'noble' ? '#1a1418' : hair;
+    if (!bald || c.key === 'ripper') { if (len === 0 && c.key !== 'busker' && c.key !== 'courier') ctx.globalAlpha *= 0.55; ctx.beginPath(); ctx.arc(-0.4 * s, y - 1.1 * s, 3.5 * s, Math.PI * 0.92, Math.PI * 2.08); ctx.fill(); if (len === 0 && c.key !== 'busker' && c.key !== 'courier') ctx.globalAlpha /= 0.55; }
+    if (c.key === 'busker') { ctx.fillStyle = '#7a3ab8'; ctx.fillRect(-3.6 * s, y - 0.8 * s, 1.6 * s, 3.6 * s); }
+    if (c.key === 'courier') { ctx.fillStyle = c.trim; ctx.fillRect(-0.4 * s, y - 2.4 * s, 4.8 * s, 0.7 * s); ctx.fillStyle = '#2a2c31'; ctx.fillRect(0.2 * s, y - 1 * s, 3.4 * s, 1.2 * s); }
+    if (c.key === 'welder') { ctx.fillStyle = c.trim; roundRect(ctx, -3 * s, y - 5 * s, 6.4 * s, 1.8 * s, 0.4 * s); ctx.fill(); }
+    if (c.key === 'fixer' || c.key === 'press') { ctx.fillStyle = '#0d0e12'; ctx.fillRect(0.8 * s, y - 0.8 * s, 2.8 * s, 0.9 * s); }
+    if (c.key === 'press' || c.key === 'office') { ctx.fillStyle = c.key === 'office' ? '#e0662f' : '#2a2c31'; ctx.beginPath(); ctx.arc(-1 * s, y + (c.key === 'office' ? 3.2 : 0) * s, 1.1 * s, 0, 7); ctx.fill(); }
+    if (c.key === 'brawler') { ctx.fillStyle = shade(hair, 0.9); ctx.beginPath(); ctx.arc(0.8 * s, y + 1.2 * s, 2.2 * s, Math.PI * 0.05, Math.PI * 0.95); ctx.fill(); }
+    if (c.key === 'monk') glowOn(ctx, c.glow, () => ctx.fillRect(0.4 * s, y - 0.8 * s, 3 * s, 0.7 * s));
+    if (c.key === 'cook' || c.key === 'ripper') glowOn(ctx, c.key === 'cook' ? c.glow : '#4ff0ff', () => { ctx.beginPath(); ctx.arc(2.1 * s, y - 0.4 * s, 0.7 * s, 0, 7); ctx.fill(); });
+    if (c.key === 'noble') glowOn(ctx, c.trim, () => ctx.fillRect(-0.5 * s, y + 0.2 * s, 1.6 * s, 0.4 * s));
+    return;
+  }
+  if (k) {
+    const g = k.glow;
+    if (k.helmet) {
+      const shell = k.key === 'runner' ? k.armor : k.key === 'sniper' ? '#6a1a22' : k.key === 'heavy' ? '#2c2e33' : '#1a1b20';
+      ctx.fillStyle = shell; ctx.beginPath(); ctx.arc(0, y - 0.2 * s, 3.8 * s, 0, 7); ctx.fill();
+      ctx.fillStyle = '#0d0e12'; roundRect(ctx, 0.2 * s, y - 1.3 * s, 3.6 * s, 2 * s, 0.6 * s); ctx.fill();
+      glowOn(ctx, g, () => {
+        if (k.key === 'rifle' || k.key === 'sniper') for (const x of [1.4, 2.9]) { ctx.beginPath(); ctx.arc(x * s, y - 0.3 * s, 0.55 * s, 0, 7); ctx.fill(); }
+        else if (k.key === 'runner' || k.key === 'blade') { line(ctx, s, bob, 0.45, 0.8, -22.6, 2.2, -21.8); line(ctx, s, bob, 0.45, 2.2, -21.8, 3.5, -22.6); }
+        else ctx.fillRect(0.6 * s, y - 0.8 * s, 3 * s, 0.8 * s);
+      });
+      if (k.key === 'blade') { ctx.fillStyle = k.plate; ctx.fillRect(-2.6 * s, y - 4 * s, 4.4 * s, 0.6 * s); }
+    } else {
+      // Trench cyborg and handler: bare heads, a red cyber eye, the handler's mask and gold headphones.
+      ctx.fillStyle = hair; if (len === 0) ctx.globalAlpha *= 0.55;
+      ctx.beginPath(); ctx.arc(-0.4 * s, y - 1.1 * s, 3.5 * s, Math.PI * 0.92, Math.PI * 2.08); ctx.fill();
+      if (len === 0) ctx.globalAlpha /= 0.55;
+      if (k.key === 'handler') {
+        ctx.fillStyle = '#2e3138'; roundRect(ctx, 0.6 * s, y + 0.6 * s, 3.1 * s, 2.1 * s, 0.9 * s); ctx.fill();
+        ctx.fillStyle = k.accent; ctx.beginPath(); ctx.arc(-1 * s, y, 1.2 * s, 0, 7); ctx.fill();
+      }
+      glowOn(ctx, g, () => { ctx.beginPath(); ctx.arc(2 * s, y - 0.5 * s, 0.6 * s, 0, 7); ctx.fill(); });
+    }
+  }
+}
 
 /** `run` blends the walk into the run cycle (0..1), eased so starting and stopping a sprint never pops. */
 export type Anim = { x: number; y: number; phase: number; face: 1 | -1; moving: number; run?: number };
@@ -99,8 +389,9 @@ export function figure(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y
   const swing = Math.sin(a.phase) * mv * (1 - run);
   // Walk: a gentle double bob. Run: a bigger bounce with a flight phase between footfalls.
   const bob = mv * (Math.abs(Math.cos(a.phase)) * 0.8 * s * (1 - run) + (0.3 + Math.abs(Math.cos(a.phase)) * 1.7) * s * run);
-  const body = look === 'hunter' ? '#23262d' : look === 'hacker' && opts.hood ? opts.hood : ROLE_COLOR[look];
-  const legs = look === 'hunter' ? '#15171c' : look === 'worker' ? '#2a3442' : look === 'cleaner' ? '#3f5e8a' : '#394050';
+  WHO = castOf(look, opts.hood, opts.app);
+  const body = WHO ? (WHO.h ? WHO.h.top : WHO.k ? WHO.k.armor : WHO.c!.top) : ROLE_COLOR[look as Exclude<Look, 'hunter'>];
+  const legs = WHO ? (WHO.h ? WHO.h.legs : WHO.k ? WHO.k.legs : WHO.c!.legs) : look === 'worker' ? '#2a3442' : look === 'cleaner' ? '#3f5e8a' : '#394050';
   const app = opts.app;
   const skin = SKIN[app ? app.skin % SKIN.length : Math.floor(seed * SKIN.length)];
   const hair = HAIR[app ? app.hair % HAIR.length : Math.floor(seed * 7.3 * 6) % 6];
@@ -272,14 +563,18 @@ function fxPass(ctx: CanvasRenderingContext2D, s: number, id: number, k: number,
   ctx.globalAlpha = al; ctx.globalCompositeOperation = 'source-over';
 }
 function torso(ctx: CanvasRenderingContext2D, s: number, bob: number, look: Look, body: string) {
+  if (WHO) castBack(ctx, s, bob, WHO);
   // torso
   ctx.fillStyle = body;
+  if (WHO?.k?.key === 'heavy') { roundRect(ctx, -4.2 * s, -18.5 * s - bob, 8.4 * s, 10 * s, 1.6 * s); ctx.fill(); }
   roundRect(ctx, -3.2 * s, -18 * s - bob, 6.4 * s, 9.5 * s, 2.4 * s); ctx.fill();
+  if (WHO?.c) { castFront(ctx, s, bob, WHO); return; }
   if (look === 'worker') { ctx.fillStyle = '#c8303a'; ctx.fillRect(-0.5 * s, -17 * s - bob, 1 * s, 5 * s); }
   if (look === 'cleaner') { ctx.fillStyle = '#fff3'; ctx.fillRect(-3.2 * s, -13.5 * s - bob, 6.4 * s, 1.2 * s); }
   if (look === 'hunter') { ctx.fillStyle = NEON.danger; ctx.fillRect(-3.2 * s, -16 * s - bob, 1.6 * s, 2 * s); }
   if (look === 'visitor') { ctx.fillStyle = '#222'; roundRect(ctx, 0.5 * s, -14.5 * s - bob, 3 * s, 2.2 * s, 0.6 * s); ctx.fill(); }
   if (look === 'local') { ctx.fillStyle = '#e9dfc9'; roundRect(ctx, 2.6 * s, -13 * s - bob, 2.6 * s, 3.4 * s, 0.6 * s); ctx.fill(); }
+  if (WHO) castFront(ctx, s, bob, WHO);
 }
 function head(ctx: CanvasRenderingContext2D, s: number, bob: number, look: Look, opts: FigOpts, hair: string, len: number, skin: string, app: Appearance | undefined) {
   // long hair falls behind the head and over the shoulders
@@ -294,11 +589,8 @@ function head(ctx: CanvasRenderingContext2D, s: number, bob: number, look: Look,
   ctx.beginPath(); ctx.arc(0, -21.5 * s - bob, 3.3 * s, 0, 7); ctx.fill();
   if (app?.beard && look !== 'hacker') { ctx.fillStyle = shade(hair, 0.9); ctx.beginPath(); ctx.arc(0.6 * s, -20.6 * s - bob, 2.6 * s, Math.PI * 0.05, Math.PI * 0.95); ctx.fill(); }
   // hair / hats
-  if (look === 'hacker') {
-    ctx.fillStyle = shade(look === 'hacker' && opts.hood ? opts.hood : '#d42bb8', 0.8);
-    ctx.beginPath(); ctx.arc(0, -21.8 * s - bob, 3.9 * s, Math.PI * 0.9, Math.PI * 2.1); ctx.fill();
-    ctx.fillStyle = '#111'; roundRect(ctx, -0.5 * s, -22.6 * s - bob, 3.6 * s, 1.4 * s, 0.6 * s); ctx.fill();
-  } else if (look === 'hunter') {
+  if (WHO && (WHO.h || WHO.c || WHO.k!.helmet || WHO.k!.key === 'handler' || WHO.k!.key === 'trench')) castHead(ctx, s, bob, WHO, hair, len);
+  else if (look === 'hacker') { /* not reached: every hacker is in the cast */ } else if (look === 'hunter') {
     // Bare-headed so you can tell them apart: hair, shades and an earpiece (decision 80).
     ctx.fillStyle = hair;
     if (len === 0) { ctx.globalAlpha *= 0.55; ctx.beginPath(); ctx.arc(-0.3 * s, -22.2 * s - bob, 3.35 * s, Math.PI * 0.95, Math.PI * 2.05); ctx.fill(); ctx.globalAlpha /= 0.55; }
@@ -374,7 +666,7 @@ function runArm(ctx: CanvasRenderingContext2D, s: number, x: number, phase: numb
 export const NEMESIS_RED: string = NEON.danger;
 /** Most head parts one figure carries (hunter with long hair, beard, shades, earpiece and nemesis earpiece: 7): 7 instances per person keeps 60 people to a few hundred, well inside the 60-120 fps budget. */
 export const MAX_HEAD_PARTS = 7;
-export type HeadPartKind = 'skull' | 'hair' | 'backHair' | 'beard' | 'shades' | 'earpiece' | 'nemesisEarpiece' | 'hat';
+export type HeadPartKind = 'skull' | 'hair' | 'backHair' | 'beard' | 'shades' | 'earpiece' | 'nemesisEarpiece' | 'hat' | 'helmet' | 'visor' | 'mask' | 'phones' | 'eye';
 /** One piece of a head, in head units (skull radius 1, +x forward, +y up). `box` parts are cuboids, the rest ellipsoids. */
 export type HeadPart = { kind: HeadPartKind; shape: 'sphere' | 'box'; at: [number, number, number]; size: [number, number, number]; color: string; glow?: boolean; alpha?: number };
 const part = (kind: HeadPartKind, shape: HeadPart['shape'], at: HeadPart['at'], size: HeadPart['size'], color: string, glow = false): HeadPart => ({ kind, shape, at, size, color, ...(glow ? { glow } : {}) });
@@ -385,21 +677,78 @@ export function headParts(app: Appearance | undefined, nemesis: boolean, look: L
   const skin = SKIN[(app?.skin ?? 0) % SKIN.length], hair = HAIR[(app?.hair ?? 0) % HAIR.length], len = app?.len ?? 1;
   const out: HeadPart[] = [part('skull', 'sphere', [0, 0, 0], [1, 1, 1], skin)];
   if (look === 'hacker') {
-    // The hood sits back on the head, so the face (the skull's front, +x) shows.
-    out.push(part('hat', 'sphere', [-0.35, 0.1, 0], [1.1, 1.15, 1.2], shade(hood ?? '#d42bb8', 0.8)));
-  } else if (look === 'cleaner') {
-    out.push(part('hat', 'sphere', [0, 0.35, 0], [1.1, 0.8, 1.1], '#e0a21a'));
-  } else if (look === 'visitor') {
-    out.push(part('hat', 'box', [0, 0.6, 0], [1.6, 0.14, 1.6], '#f3e3b5'));
+    // The seven hackers (cast.ts): hair or beanie, visor, goggles, eyepiece or mask, in their own skin.
+    const h = HACKERS[hackerOf(hood)];
+    out[0] = part('skull', 'sphere', [0, 0, 0], [1, 1, 1], h.skin);
+    if (h.key === 'cipher') {
+      out.push(part('hair', 'sphere', [-0.12, 0.3, 0], [1.04, 0.85, 1.04], h.hair), part('hat', 'sphere', [-0.35, 0.8, 0], [0.82, 0.48, 0.72], h.hair));
+      out.push(part('visor', 'box', [0.84, 0.1, 0], [0.3, 0.38, 1.75], h.trim, true), part('phones', 'sphere', [-0.05, 0, 0], [0.42, 0.42, 1.25], '#2a2c36'));
+    } else if (h.key === 'relic') {
+      out.push(part('hair', 'sphere', [-0.2, 0.3, 0], [1.0, 0.82, 1.04], h.hair), part('beard', 'sphere', [0.35, -0.55, 0], [0.6, 0.42, 0.7], shade(h.hair, 0.7)));
+      out.push(part('visor', 'box', [0.84, 0.08, 0], [0.28, 0.32, 1.55], h.glow, true), part('phones', 'sphere', [-0.05, 0, 0.6], [0.34, 0.34, 0.6], '#3a3a3e'));
+    } else if (h.key === 'glitch') {
+      out.push(part('hair', 'sphere', [-0.3, 0.2, 0], [0.82, 0.88, 1.0], shade(h.skin, 0.8)), part('hat', 'box', [-0.1, 0.95, 0], [1.6, 0.6, 0.4], h.hair));
+      out.push(part('visor', 'box', [0.84, 0.1, 0], [0.28, 0.3, 1.7], h.glow, true));
+    } else if (h.key === 'static') {
+      out[0] = part('skull', 'sphere', [0, 0, 0], [1, 1, 1], '#2e3036');
+      out.push(part('helmet', 'sphere', [-0.05, 0.08, 0], [1.1, 1.14, 1.06], '#2e3036'), part('mask', 'sphere', [0.45, -0.1, 0], [0.72, 0.92, 0.88], '#08090c'));
+      out.push(part('visor', 'box', [1.08, 0.15, 0], [0.1, 0.7, 0.9], h.glow, true), part('phones', 'sphere', [-0.05, 0, 0], [0.4, 0.4, 1.25], '#3a3c42'));
+    } else if (h.key === 'tinker') {
+      out.push(part('hat', 'sphere', [-0.05, 0.42, 0], [1.1, 0.82, 1.1], h.hair), part('hair', 'sphere', [-0.2, -0.3, 0], [0.7, 0.5, 1.02], '#6a3a1e'));
+      out.push(part('visor', 'box', [0.84, 0.08, 0], [0.28, 0.34, 1.55], h.glow, true));
+    } else if (h.key === 'oracle') {
+      out.push(part('hair', 'sphere', [-0.15, 0.3, 0], [1.0, 0.85, 1.02], h.hair), part('backHair', 'sphere', [-0.6, -0.75, 0], [0.7, 1.5, 1.1], h.hair));
+      out.push(part('hat', 'sphere', [-0.5, 1.05, 0], [0.42, 0.4, 0.42], h.hair), part('eye', 'sphere', [0.86, 0.08, 0.36], [0.2, 0.26, 0.26], h.glow, true));
+    } else {
+      out.push(part('hair', 'sphere', [-0.1, 0.3, 0], [1.03, 0.8, 1.0], h.hair), part('mask', 'sphere', [0.62, -0.38, 0], [0.5, 0.45, 0.75], '#3a3f44'));
+      out.push(part('eye', 'box', [0.95, -0.48, 0], [0.12, 0.2, 0.95], h.glow, true), part('phones', 'sphere', [-0.05, 0, 0], [0.44, 0.44, 1.3], '#3a3f46'));
+    }
+  } else if (look === 'hunter') {
+    // The eight corp kits (cast.ts): helmets with glowing eyes or visors, or a bare head with a red cyber eye.
+    const k = HUNTER_KITS[hunterKitOf(app)];
+    if (k.helmet) {
+      const shell = k.key === 'runner' ? k.armor : k.key === 'sniper' ? '#6a1a22' : k.key === 'heavy' ? '#2c2e33' : '#1a1b20';
+      out.push(part('helmet', 'sphere', [-0.03, 0.1, 0], [1.1, 1.14, 1.07], shell));
+      out.push(part('visor', 'box', [0.88, 0.08, 0], [0.3, k.key === 'heavy' ? 0.18 : 0.26, k.key === 'rifle' || k.key === 'sniper' ? 0.95 : 1.3], k.glow, true));
+      if (k.key === 'flamer' || k.key === 'heavy') out.push(part('mask', 'sphere', [0.7, -0.45, 0], [0.45, 0.42, 0.65], '#3a3d44'));
+      if (k.key === 'blade') out.push(part('hat', 'box', [0.1, 1.05, 0], [1.4, 0.14, 0.16], k.plate));
+    } else {
+      out.push(part('hair', 'sphere', [-0.12, 0.2, 0], len === 0 ? [1.04, 1.0, 1.04] : [1.12, 1.0, 1.12], len === 0 ? shade(hair, 0.55) : hair));
+      if (len >= 2) out.push(part('backHair', 'sphere', [-0.55, len === 3 ? -0.95 : -0.35, 0], [0.62, len === 3 ? 1.9 : 1.25, 0.95], hair));
+      if (app?.beard && k.key === 'trench') out.push(part('beard', 'sphere', [0.18, -0.38, 0], [0.82, 0.62, 0.9], shade(hair, 0.9)));
+      out.push(part('eye', 'sphere', [0.86, 0.1, 0.36], [0.2, 0.22, 0.24], k.glow, true));
+      if (k.key === 'trench') out.push(part('shades', 'box', [0.7, 0.12, 0.62], [0.35, 0.5, 0.3], '#8a929c'));
+      else out.push(part('mask', 'sphere', [0.62, -0.4, 0], [0.48, 0.44, 0.72], '#2e3138'), part('phones', 'sphere', [-0.05, 0, 0], [0.4, 0.4, 1.2], k.accent));
+    }
+    if (nemesis) out.push(part('nemesisEarpiece', 'sphere', [-0.1, -0.25, 1.1], [0.24, 0.24, 0.16], NEMESIS_RED, true));
   } else {
     // Hair: a cap over the skull (shaved heads get a faint, skin-near stubble), with a fall behind for longer cuts.
     out.push(part('hair', 'sphere', [-0.12, 0.2, 0], len === 0 ? [1.04, 1.0, 1.04] : [1.12, 1.0, 1.12], len === 0 ? shade(hair, 0.55) : hair));
     if (len >= 2) out.push(part('backHair', 'sphere', [-0.55, len === 3 ? -0.95 : -0.35, 0], [0.62, len === 3 ? 1.9 : 1.25, 0.95], hair));
     if (app?.beard) out.push(part('beard', 'sphere', [0.18, -0.38, 0], [0.82, 0.62, 0.9], shade(hair, 0.9)));
-    if (look === 'hunter') {
-      out.push(part('shades', 'box', [0.82, 0.12, 0], [0.34, 0.22, 1.05], '#0b0c0f'));
-      out.push(part('earpiece', 'sphere', [-0.1, -0.25, 0.98], [0.16, 0.16, 0.12], '#e8eef5'));
-      if (nemesis) out.push(part('nemesisEarpiece', 'sphere', [-0.1, -0.25, 1.02], [0.24, 0.24, 0.16], NEMESIS_RED, true));
+    // The twelve citizens (cast.ts): each one's headgear and glow over the person's own hair.
+    const c = citizenOf(look, app);
+    if (c) {
+      const cap = out.findIndex((p) => p.kind === 'hair');
+      if (c.key === 'monk' || c.key === 'brawler') out[cap] = part('hair', 'sphere', [-0.1, 0.2, 0], [1.02, 0.98, 1.02], shade(out[0].color, 0.9));
+      if (c.key === 'ripper') out[cap] = part('hair', 'sphere', [-0.12, 0.2, 0], [1.06, 0.95, 1.06], '#8a8a8a');
+      if (c.key === 'noble') out[cap] = part('hair', 'sphere', [-0.12, 0.25, 0], [1.06, 0.92, 1.06], '#1a1418');
+      const add: Record<CitizenKey, HeadPart[]> = {
+        office: [part('phones', 'sphere', [0.1, -1.25, 0], [0.5, 0.3, 0.95], '#e0662f')],
+        courier: [part('hat', 'sphere', [-0.05, 0.45, 0], [1.1, 0.75, 1.1], c.top), part('visor', 'box', [0.85, 0.1, 0], [0.26, 0.34, 1.55], c.glow, true)],
+        medic: [part('helmet', 'sphere', [-0.03, 0.1, 0], [1.12, 1.14, 1.08], c.top), part('visor', 'box', [0.88, 0.08, 0], [0.3, 0.3, 1.35], c.glow, true)],
+        cook: [part('eye', 'sphere', [0.86, 0.08, 0.36], [0.2, 0.24, 0.24], c.glow, true)],
+        ripper: [part('eye', 'box', [0.9, 0.12, 0.35], [0.3, 0.2, 0.25], '#4ff0ff', true)],
+        welder: [part('hat', 'box', [0.15, 1.0, 0], [1.5, 0.35, 1.9], c.trim)],
+        press: [part('visor', 'box', [0.88, 0.1, 0], [0.2, 0.2, 1.2], c.glow, true), part('phones', 'sphere', [-0.05, 0, 0], [0.4, 0.4, 1.2], '#2a2c31')],
+        fixer: [part('shades', 'box', [0.86, 0.12, 0], [0.22, 0.26, 1.15], '#0d0e12')],
+        noble: [part('eye', 'box', [0.6, -0.1, 0.72], [0.35, 0.07, 0.25], c.trim, true)],
+        busker: [part('hat', 'sphere', [-0.05, 0.45, 0], [1.1, 0.8, 1.1], '#4a5a3a')],
+        monk: [part('visor', 'box', [0.85, 0.1, 0], [0.25, 0.2, 1.5], c.glow, true)],
+        brawler: [part('beard', 'sphere', [0.3, -0.55, 0], [0.7, 0.45, 0.85], shade(hair, 0.9))],
+      };
+      out.push(...add[c.key]);
+      while (out.length > MAX_HEAD_PARTS) out.splice(out.findIndex((p) => p.kind === 'backHair' || p.kind === 'beard'), 1);
     }
   }
   return out;

@@ -1,3 +1,5 @@
+import { HACKERS, HUNTER_KITS } from './cast';
+import { CAST_TOP } from './portraitGL';
 import { describe, expect, it } from 'vitest';
 import { flipRows, hasVisiblePixels, portraitWants3D, portraitRimGain, PORTRAIT_CACHE_MAX, PortraitCache, portraitKey, portraitModel, portraitRequest, portraitRim, portraitSource } from './portrait3d';
 import { NEON } from './neon';
@@ -127,7 +129,7 @@ describe('native snapshot outcome (#57 review)', () => {
 
 describe('the debrief figure (CCTV freeze)', () => {
   const box = (o: THREE.Object3D) => new THREE.Box3().setFromObject(o);
-  it('the hacker\'s hood sits back so the face shows', () => {
+  it('the hacker\'s hair sits back so the face shows', () => {
     const parts = headParts(undefined, false, 'hacker', '#d42bb8');
     const skull = parts.find((p) => p.kind === 'skull')!, hood = parts.find((p) => p.kind === 'hat')!;
     // The hood's front (+x, where the face looks) stays behind the skull's front.
@@ -143,42 +145,27 @@ describe('the debrief figure (CCTV freeze)', () => {
     expect(portraitModel('hacker', undefined, {}).rim).toBe(NEON.cyan);
     expect(portraitModel('hacker', undefined, { cctv: true }).cctv).toBe(true);
   });
-  it('is lit by a hemisphere fill, a key and a strong rim in the tone colour (no flat ambient)', () => {
-    const sc = buildPortraitScene(portraitModel('hacker', undefined, { full: true, bare: true, rim: NEON.mint }), 192, 400);
+  it('is lit by a hemisphere fill, a key and a neon rim in the tone colour from behind (no flat ambient)', () => {
+    const sc = buildPortraitScene(portraitModel('local', undefined, { full: true, bare: true, rim: NEON.mint }), 192, 400);
     const lights: THREE.Light[] = [];
     sc.scene.traverse((o) => { if ((o as THREE.Light).isLight) lights.push(o as THREE.Light); });
     expect(lights.some((l) => (l as THREE.AmbientLight).isAmbientLight)).toBe(false);
-    const hemi = lights.find((l) => (l as THREE.HemisphereLight).isHemisphereLight)!;
-    expect(hemi.intensity).toBeCloseTo(0.5);
+    expect(lights.some((l) => (l as THREE.HemisphereLight).isHemisphereLight)).toBe(true);
     const dirs = lights.filter((l) => (l as THREE.DirectionalLight).isDirectionalLight) as THREE.DirectionalLight[];
     const rim = dirs.find((l) => l.color.getHex() === new THREE.Color(NEON.mint).getHex())!;
     const key = dirs.find((l) => l !== rim)!;
-    expect(rim.intensity).toBeCloseTo(4.0); expect(key.intensity).toBeCloseTo(2.2);
+    expect(rim.intensity).toBeGreaterThan(key.intensity);
     expect(rim.position.x).toBeLessThan(0); // behind the figure (it faces +x)
-    expect(rim.position.z).toBeGreaterThan(0); // on the camera's side
     expect(key.position.y).toBeGreaterThan(key.position.z * 0.5); // from above
     sc.dispose();
   });
-  it('stands tall and slim (the specified body numbers): legs longer than the torso, arms hang away from the body, the head sits on a neck', () => {
-    const sc = buildPortraitScene(portraitModel('hacker', undefined, { full: true, bare: true }), 192, 400);
-    const meshes: THREE.Mesh[] = [];
-    sc.scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); });
+  it('stands on the ground, four to five heads tall, and the cctv view looks down from above', () => {
+    const sc = buildPortraitScene(portraitModel('local', undefined, { full: true, bare: true }), 192, 400);
     const whole = box(sc.scene);
-    // The figure stands on y = 0 (the ground disc is flat) and its head is the top.
-    expect(whole.min.y).toBeGreaterThanOrEqual(-0.01);
-    const m = portraitModel('hacker', undefined, { full: true, bare: true });
-    expect(whole.max.y).toBeLessThan(m.top); expect(whole.min.y).toBeGreaterThan(m.bottom);
-    const heightInHeads = (whole.max.y - whole.min.y) / 2;
-    expect(heightInHeads).toBeGreaterThan(4.2); expect(heightInHeads).toBeLessThan(5);
-    const sized = meshes.map((x) => box(x)).map((b) => ({ w: b.max.x - b.min.x, h: b.max.y - b.min.y, d: b.max.z - b.min.z, y: (b.max.y + b.min.y) / 2, z: (b.max.z + b.min.z) / 2 }));
-    const legs = sized.filter((s) => Math.abs(s.h - 3.2) < 0.01), torso = sized.find((s) => Math.abs(s.h - 2.8) < 0.01)!;
-    expect(legs.length).toBe(2); expect(legs[0].h).toBeGreaterThan(torso.h);
-    expect(torso.d).toBeCloseTo(2.2);
-    // Arms (2.6 tall, angled) hang beyond the torso's width and a little further out at the hand.
-    const arms = sized.filter((s) => s.h > 2.55 && s.h < 2.7 && s.d < 1);
-    expect(arms.length).toBe(2);
-    for (const a of arms) expect(Math.abs(a.z)).toBeGreaterThan(torso.d / 2);
-    // The cctv view looks down at the figure from above and the side.
+    const m = portraitModel('local', undefined, { full: true, bare: true });
+    expect(whole.min.y).toBeGreaterThan(-0.6); expect(whole.max.y).toBeLessThan(CAST_TOP);
+    const heightInHeads = (whole.max.y - Math.max(0, whole.min.y)) / 2;
+    expect(heightInHeads).toBeGreaterThan(4); expect(heightInHeads).toBeLessThan(5.2);
     const down = buildPortraitScene(portraitModel('hacker', undefined, { full: true, bare: true, cctv: true }), 192, 400);
     const flat = buildPortraitScene(m, 192, 400);
     expect(down.cam.position.y - (m.top + m.bottom) / 2).toBeGreaterThan(8);
@@ -186,3 +173,38 @@ describe('the debrief figure (CCTV freeze)', () => {
     for (const x of [sc, down, flat]) x.dispose();
   });
 });
+
+describe('the cast models (owner moodboards)', () => {
+  const box = (o: THREE.Object3D) => new THREE.Box3().setFromObject(o);
+  const models = [
+    ...HACKERS.map((h) => portraitModel('hacker', undefined, { full: true, hood: h.c })),
+    ...HUNTER_KITS.map((_, kit) => portraitModel('hunter', { skin: 1, hair: 2, len: 1, beard: false, kit }, { full: true, nemesis: kit === 0 })),
+    ...(['worker', 'cleaner', 'visitor', 'local'] as const).flatMap((look) => [0, 1, 2, 3, 4, 5].map((skin) => portraitModel(look, { skin, hair: 1, len: 1, beard: false }, { full: true }))),
+  ];
+  it('every hacker, hunter kit and citizen builds its own detailed figure, standing on the ground inside the frame', () => {
+    const sizes = new Set<number>();
+    for (const m of models) {
+      const sc = buildPortraitScene(m, 192, 400);
+      let meshes = 0;
+      sc.scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes++; });
+      // Detailed, but a snapshot is drawn once and cached: a few hundred draws at most, fine on a phone.
+      expect(meshes).toBeGreaterThan(60); expect(meshes).toBeLessThan(500);
+      sizes.add(meshes);
+      const b = box(sc.scene);
+      expect(b.min.y).toBeGreaterThan(-0.6); expect(b.max.y).toBeLessThan(CAST_TOP);
+      sc.dispose();
+    }
+    expect(sizes.size).toBeGreaterThan(12);
+    expect(new Set(models.map((m) => m.citizen?.key).filter(Boolean)).size).toBe(12);
+  });
+  it('the head-and-shoulders view uses the same model, moved down to the head', () => {
+    const sc = buildPortraitScene(portraitModel('hacker', undefined, { hood: HACKERS[1].c }), 192, 232);
+    const b = box(sc.scene);
+    expect(b.max.y).toBeGreaterThan(1); expect(b.min.y).toBeLessThan(-6);
+    sc.dispose();
+  });
+  it('a hunter\'s kit is part of the cache key', () => {
+    expect(portraitKey('hunter', { ...A, kit: 1 })).not.toBe(portraitKey('hunter', { ...A, kit: 2 }));
+  });
+});
+

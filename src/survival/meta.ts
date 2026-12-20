@@ -2,9 +2,11 @@
 // Pure data and rules, no DOM: the UI loads and saves the Meta object.
 import { CityLayout, DistrictKey, KINDS, MAX_DISTRICTS, MIN_DISTRICTS, Role, STARTER, planCity } from './city';
 
+import { HACKERS } from './cast';
+
 // ---------- looks ----------
 /** How a person looks: indices into the renderer's palettes, plus hair length. */
-export type Appearance = { skin: number; hair: number; len: 0 | 1 | 2 | 3; beard: boolean };
+export type Appearance = { skin: number; hair: number; len: 0 | 1 | 2 | 3; beard: boolean; /** Hunters: their kit (cast.ts HUNTER_KITS). */ kit?: number };
 export const SKIN_N = 6, HAIR_N = 8;
 export const HAIR_LEN = ['shaved', 'short', 'shoulder-length', 'long'] as const;
 export const HAIR_NAME = ['black', 'brown', 'blond', 'jet-black', 'grey', 'auburn', 'platinum', 'red'] as const;
@@ -19,10 +21,10 @@ export const hunterName = (r: () => number) => HUNTER[Math.floor(r() * HUNTER.le
 // ---------- you (decision 131) ----------
 /** Your street handle for the next run, and the colour of your hoodie: chosen on the first briefing screen. */
 export const ALIASES = ['Vanta', 'Static', 'Moth', 'Cipher', 'Nyx', 'Wren', 'Halo', 'Kestrel', 'Zero', 'Echo', 'Juno', 'Fennec', 'Onyx', 'Sable', 'Pixel', 'Drift', 'Jinx', 'Neon', 'Ghost', 'Corvid', 'Hex', 'Sparrow', 'Null', 'Velvet'] as const;
-/** Hoodie colours: the first is the classic hacker magenta. None is coral (the hunters' and the nemesis' colour). */
-export const HOODS = [
-  { name: 'Magenta', c: '#d42bb8' }, { name: 'Ice', c: '#2bb3d4' }, { name: 'Acid', c: '#7fcf2b' }, { name: 'Gold', c: '#d4a12b' }, { name: 'Violet', c: '#7a4be0' }, { name: 'Ash', c: '#8a93a6' },
-] as const;
+/** The seven hackers to pick from (cast.ts), by their signature colour. `hood` indices point in here. None is coral (the hunters' colour). */
+export const HOODS: readonly { name: string; role: string; c: string }[] = HACKERS.map((h) => ({ name: h.name, role: h.role, c: h.c }));
+/** Indices past the roster (old or broken saves) fold onto the first hacker. */
+const foldHood = (i: number) => (typeof i === 'number' && i >= 0 && i < HACKERS.length ? i : 0);
 export type You = { alias: string; hood: number };
 /** A new handle, never the one you have now. */
 export const newAlias = (r: () => number, not = '') => {
@@ -115,9 +117,11 @@ export function parseMeta(raw: string | null): Meta {
     if (m && m.v === 1 && Array.isArray(m.unlocked)) {
       const out = { ...newMeta(), ...m };
       if (!out.you || typeof out.you.alias !== 'string') out.you = { alias: '', hood: 0 };
+      out.you = { ...out.you, hood: foldHood(out.you.hood) };
       if (!out.best || typeof out.best.days !== 'number') out.best = { days: 0, shards: 0 };
       if (!Array.isArray(out.crew)) out.crew = [];
       if (!Array.isArray(out.lastCrew)) out.lastCrew = [];
+      out.crew = out.crew.map((c) => ({ ...c, hood: foldHood(c.hood) })); out.lastCrew = out.lastCrew.map((c) => ({ ...c, hood: foldHood(c.hood) }));
       if (typeof out.ng !== 'number') out.ng = 0;
       // Saves from before the safehouse was a perk: you own every starter perk.
       for (const k of STARTER_PERKS) if (!out.perks.includes(k)) out.perks.push(k);
