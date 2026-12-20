@@ -17,7 +17,7 @@ export type NeonOpts = {
 
 export type FrameStats = {
   tier: TierName; resScale: number; dpr: number; width: number; height: number; samples: number;
-  calls: number; sceneCalls: number; tris: number; frameMs: number; cpuMs: number; gpuMB: number; targetsMB: number; assetsMB: number;
+  calls: number; sceneCalls: number; shadow: number; fmt: string; tris: number; frameMs: number; cpuMs: number; gpuMB: number; targetsMB: number; assetsMB: number;
 };
 
 export class NeonRenderer {
@@ -31,7 +31,7 @@ export class NeonRenderer {
   plan!: Plan;
   stats!: FrameStats;
   private probeRT: THREE.WebGLCubeRenderTarget | null = null;
-  private probeCam: THREE.CubeCamera | null = null;
+  private probeSize = 0;
   private assetsMB = 0;
   private cssW = 0; private cssH = 0;
   /** Callbacks for tier changes (the HUD shows them). */
@@ -65,44 +65,50 @@ export class NeonRenderer {
   private applyTier(why: string) {
     if (!this.cssW || !this.block) return;
     const name = this.scaler.tier, t = TIER[name];
-    const p = plan(name, this.cssW, this.cssH, this.deviceDpr(), this.scaler.resScale, this.assetsMB + this.probeMB(t.probe), this.pipe.hdr);
+    const p = plan(name, this.cssW, this.cssH, this.deviceDpr(), this.scaler.resScale, this.assetsMB, this.pipe.fmt);
     this.plan = p;
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(p.width, p.height, false);
     this.pipe.configure(name, p.width, p.height, p.samples);
     // Shadows.
-    const sh = t.shadow > 0;
+    const sh = p.shadow > 0;
     this.renderer.shadowMap.enabled = sh;
     const moon = this.block.moon;
     moon.castShadow = sh;
-    if (sh && moon.shadow.mapSize.x !== t.shadow) { moon.shadow.map?.dispose(); moon.shadow.map = null; moon.shadow.mapSize.set(t.shadow, t.shadow); }
+    // Free the shadow map when it is off or resized (three.js would keep it allocated).
+    if (moon.shadow.map && (!sh || moon.shadow.mapSize.x !== p.shadow)) { moon.shadow.map.depthTexture?.dispose(); moon.shadow.map.dispose(); moon.shadow.map = null; }
+    if (sh) moon.shadow.mapSize.set(p.shadow, p.shadow);
     this.weather.setTier(t.rain, t.splashes, t.cones);
     this.block.U.uSSR.value = t.ssr ? 1 : 0;
     this.pipe.look.ssrStrength = t.ssr ? 1 : 0;
     // Probe: rebuilt when its size changes.
-    if (!this.probeRT || this.probeRT.width !== t.probe) this.buildProbe(t.probe);
+    if (!this.probeRT || this.probeSize !== t.probe) this.buildProbe(t.probe);
     this.onChange?.(p, why);
   }
 
-  private probeMB(size: number) { return (6 * size * size * (8 * 4 / 3 + 4) + 6 * 256 * 256 * 8 * 4 / 3) / (1024 * 1024); }
 
-  /** Render the box-projected reflection probe once (static: the signs' flicker is not worth 6 scene renders a frame). */
+  /**
+   * Render the box-projected reflection probe once (static: the signs' flicker is not worth 6 scene renders a frame),
+   * prefilter it into a PMREM cube, and free the capture target, so only the PMREM stays in GPU memory.
+   */
   buildProbe(size: number) {
     const b = this.block!;
-    this.probeRT?.dispose();
-    this.probeRT = new THREE.WebGLCubeRenderTarget(size, { type: this.pipe.hdr ? THREE.HalfFloatType : THREE.UnsignedByteType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
-    this.probeCam = new THREE.CubeCamera(0.1, 120, this.probeRT);
-    this.probeCam.position.copy(b.probePos);
-    this.probeCam.layers.set(0);
-    for (const c of this.probeCam.children) c.layers.set(0);
+    this.probeRT?.dispose(); this.probeRT = null;
     b.setEnv(null);
-    // Objects on layer 1 (rain, cones, the ground) are hidden from layer-0-only cameras by disabling layer 0 on them.
+    const capture = new THREE.WebGLCubeRenderTarget(size, { type: this.pipe.hdr ? THREE.HalfFloatType : THREE.UnsignedByteType });
+    const cam = new THREE.CubeCamera(0.1, 120, capture);
+    cam.position.copy(b.probePos);
+    // Rain, cones and the ground (layer 1) are hidden from the capture.
     const hidden: THREE.Object3D[] = [];
     this.scene.traverse((x) => { if (x.layers.isEnabled(1)) { hidden.push(x); x.layers.disable(0); } });
     const bg = this.scene.background; this.scene.background = new THREE.Color(0.03, 0.02, 0.06);
-    this.probeCam.update(this.renderer, this.scene);
+    cam.update(this.renderer, this.scene);
     this.scene.background = bg;
     for (const x of hidden) x.layers.enable(0);
+    const gen = new THREE.PMREMGenerator(this.renderer);
+    this.probeRT = gen.fromCubemap(capture.texture) as unknown as THREE.WebGLCubeRenderTarget;
+    gen.dispose(); capture.dispose();
+    this.probeSize = size;
     b.setEnv(this.probeRT.texture);
   }
 
@@ -123,9 +129,9 @@ export class NeonRenderer {
     const p = this.plan;
     this.stats = {
       tier: this.scaler.tier, resScale: this.scaler.resScale, dpr: p.dpr, width: p.width, height: p.height, samples: p.samples,
-      calls: this.pipe.stats.calls, sceneCalls: this.pipe.stats.sceneCalls, tris: this.pipe.stats.tris,
+      shadow: p.shadow, fmt: this.pipe.fmt, calls: this.pipe.stats.calls, sceneCalls: this.pipe.stats.sceneCalls, tris: this.pipe.stats.tris,
       frameMs: this.scaler.frameMs || dtMs, cpuMs, targetsMB: p.targetsMB, assetsMB: this.assetsMB,
-      gpuMB: p.targetsMB + this.assetsMB + this.probeMB(TIER[this.scaler.tier].probe) - (6 * TIER[this.scaler.tier].probe ** 2 * (8 * 4 / 3 + 4)) / (1024 * 1024),
+      gpuMB: p.targetsMB + this.assetsMB,
     };
   }
 

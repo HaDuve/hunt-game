@@ -9,7 +9,7 @@
 // Every target is sized by tiers.ts plan(), which keeps the total under the GPU memory budget.
 import * as THREE from 'three';
 import { NOISE, WET } from './glsl';
-import { TIER, type Tier, type TierName } from './tiers';
+import { TIER, type ColorFormat, type Tier, type TierName } from './tiers';
 
 export type Look = {
   exposure: number;
@@ -52,6 +52,8 @@ vec3 viewDirTo(vec3 p) { return uOrtho > 0.5 ? uCamDir : normalize(p - uCamPos);
 export class NeonPipeline {
   readonly look = defaultLook();
   readonly hdr: boolean;
+  /** Scene and bloom colour format: R11G11B10F where the GPU can render to it, else RGBA16F, else RGBA8. */
+  readonly fmt: ColorFormat;
   tier: Tier = TIER.mid;
   samples = 0;
   width = 0; height = 0;
@@ -74,6 +76,7 @@ export class NeonPipeline {
     this.r = renderer;
     const ext = renderer.extensions;
     this.hdr = ext.has('EXT_color_buffer_float') || ext.has('EXT_color_buffer_half_float');
+    this.fmt = ext.has('EXT_color_buffer_float') && probePacked(renderer) ? 'packed' : this.hdr ? 'half' : 'ldr';
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2));
@@ -230,12 +233,13 @@ export class NeonPipeline {
     if (t === this.tier && width === this.width && height === this.height && samples === this.samples && this.sceneRT) return;
     this.free();
     this.tier = t; this.width = width; this.height = height; this.samples = samples;
-    const type = this.hdr ? THREE.HalfFloatType : THREE.UnsignedByteType;
-    const small = { type, depthBuffer: false, stencilBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter };
+    const type = this.fmt === 'packed' ? THREE.UnsignedInt101111Type : this.hdr ? THREE.HalfFloatType : THREE.UnsignedByteType;
+    const format = this.fmt === 'packed' ? THREE.RGBFormat : THREE.RGBAFormat;
+    const small = { type, format, depthBuffer: false, stencilBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter };
     const depthTexture = new THREE.DepthTexture(width, height, THREE.UnsignedIntType);
     depthTexture.minFilter = depthTexture.magFilter = THREE.NearestFilter;
     this.sceneRT = new THREE.WebGLRenderTarget(width, height, { ...small, depthBuffer: true, samples, depthTexture });
-    if (t.ssr) this.ssrRT = new THREE.WebGLRenderTarget(Math.max(1, width >> 1), Math.max(1, height >> 1), small);
+    if (t.ssr) this.ssrRT = new THREE.WebGLRenderTarget(Math.max(1, width >> 1), Math.max(1, height >> 1), { ...small, type: this.hdr ? THREE.HalfFloatType : THREE.UnsignedByteType, format: THREE.RGBAFormat }); // needs alpha
     for (let i = 0; i < t.bloomLevels; i++) {
       const w = Math.max(1, Math.round(width / (4 << i))), h = Math.max(1, Math.round(height / (4 << i)));
       this.down.push(new THREE.WebGLRenderTarget(w, h, small));
@@ -330,4 +334,20 @@ export class NeonPipeline {
     this.free(); this.tri.geometry.dispose();
     for (const m of [this.mPre, this.mDown, this.mUp, this.mSSR, this.mOut]) m.dispose();
   }
+}
+
+/** true if this GPU can render to and sample an R11F_G11F_B10F target (checked once with a 4x4 framebuffer). */
+function probePacked(r: THREE.WebGLRenderer): boolean {
+  const gl = r.getContext();
+  if (!(gl instanceof WebGL2RenderingContext)) return false;
+  const tex = gl.createTexture(), fb = gl.createFramebuffer();
+  const prevTex = gl.getParameter(gl.TEXTURE_BINDING_2D), prevFb = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R11F_G11F_B10F, 4, 4);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, prevFb); gl.bindTexture(gl.TEXTURE_2D, prevTex);
+  gl.deleteFramebuffer(fb); gl.deleteTexture(tex);
+  return ok;
 }

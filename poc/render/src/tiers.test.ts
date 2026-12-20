@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AutoScaler, BUDGET, TIER, TIERS, guessTier, plan, targetsMB } from './tiers';
+import { AutoScaler, BUDGET, TIER, TIERS, guessTier, plan, targetParts, targetsMB } from './tiers';
 
 // Screens a player actually has: CSS size x device pixel ratio.
 const SCREENS = {
@@ -19,17 +19,31 @@ describe('memory plan', () => {
       expect(p.width * p.height).toBeLessThanOrEqual(TIER[t].maxPixels * 1.01);
     });
   }
+  it('leaves phones at least 25 MB for assets on every tier', () => {
+    for (const t of TIERS) expect(plan(t, 412, 915, 2.625).targetsMB).toBeLessThan(BUDGET.gpuMB - 25);
+  });
+  it('packed R11G11B10 targets cost half of RGBA16F for scene and bloom', () => {
+    const a = targetParts(TIER.mid, 1000, 1000, 0, 'packed'), b = targetParts(TIER.mid, 1000, 1000, 0, 'half');
+    expect(a.bloom).toBeCloseTo(b.bloom / 2);
+    expect(a.scene).toBeLessThan(b.scene);
+  });
+  it('gives up the shadow map before MSAA and pixels', () => {
+    const p = plan('high', 412, 915, 2.625);
+    expect(p.shadow).toBe(0);
+    expect(p.width * p.height).toBeGreaterThan(0.95e6);
+    expect(plan('high', 480, 270, 1).shadow).toBe(1024);
+  });
   it('drops MSAA before resolution', () => {
-    const roomy = plan('high', 800, 450, 1, 1, 0);
+    const roomy = plan('high', 480, 270, 1, 1, 0);
     expect(roomy.samples).toBe(4);
     const tight = plan('high', 1920, 1080, 1, 1, 0);
     expect(tight.samples).toBeLessThan(4);
     expect(tight.dpr).toBeGreaterThan(0.6);
   });
   it('shrinks the buffer when assets eat the budget', () => {
-    const a = plan('mid', 412, 915, 2.625, 1, 0), b = plan('mid', 412, 915, 2.625, 1, 30);
+    const a = plan('mid', 412, 915, 2.625, 1, 0), b = plan('mid', 412, 915, 2.625, 1, 35);
     expect(b.width * b.height).toBeLessThan(a.width * a.height);
-    expect(b.targetsMB + 30).toBeLessThan(BUDGET.gpuMB);
+    expect(b.targetsMB + 35).toBeLessThan(BUDGET.gpuMB);
   });
   it('dynamic resolution lowers the pixel count', () => {
     const a = plan('mid', 412, 915, 2.625, 1), b = plan('mid', 412, 915, 2.625, 0.7);
