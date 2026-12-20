@@ -11,7 +11,7 @@ import type { Debrief } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
 import { useGame, useGameObj } from './useGame';
 import { Press } from './focus';
-import { A, C, font, grad, r, RAW, sans, T, TOUCH, type } from './theme';
+import { A, C, displayFace, font, grad, r, RAW, sans, T, tint, TOUCH, type } from './theme';
 import { Icon, IconG, IconText } from './Icon';
 import { Badge, Brackets, Btn, IconBtn, MicroGrid, Pips, Section } from './kit';
 import { Slam } from './Slam';
@@ -30,12 +30,12 @@ export function Title({ insets }: { insets: { top: number; bottom: number } }) {
   const g = useGameObj();
   const t = useGame((x) => ({ runs: x.meta.runs, wins: x.meta.wins, leaks: x.meta.crew.length, ng: x.meta.ng, slot: x.slot, unl: x.meta.unlocked.length, nem: x.meta.nemesis?.name ?? null, intro: x.introSeen, tips: x.tipsSeen.size, mus: sfx.musicOn, snd: sfx.soundOn }));
   return (
-    <Press noFocus accessible={false} style={[fill, grad(`radial-gradient(120% 75% at 50% 42%, ${A.void(0.05)}, ${A.void(0.94)} 78%), linear-gradient(180deg, ${A.void(0.6)}, ${A.void(0.1)} 40%, ${A.void(0.85)})`)]} onPress={() => { if (g.screen === 'title') g.enter(); }}>
+    <Press noFocus accessible={false} style={[fill, grad(`radial-gradient(120% 75% at 50% 42%, ${A.void(0.0)}, ${A.void(0.8)} 80%), linear-gradient(180deg, ${A.void(0.5)}, ${A.void(0.0)} 36%, ${A.void(0.82)})`)]} onPress={() => { if (g.screen === 'title') g.enter(); }}>
       <Scanlines />
       <Animated.View pointerEvents="none" style={[fill, grad(`linear-gradient(180deg, transparent 62%, ${A.amber(0.06)})`), flicker]} />
       <View style={{ flex: 1, width: '100%', maxWidth: 400, alignSelf: 'center', justifyContent: 'flex-end', gap: 10, paddingHorizontal: 22, paddingBottom: 30 + insets.bottom }}>
-        <GlitchLogo text="SURVIVE" size={64} color={T.ink} glow={A.black(0.6)} spacing={-2.5} delay={0} />
-        <GlitchLogo text="THE CITY" size={40} color={T.amber} glow={A.amber(0.28)} spacing={2} delay={150} />
+        <GlitchLogo text="SURVIVE" size={66} color={T.ink} glow={A.cyan(0.32)} spacing={-1} delay={0} />
+        <GlitchLogo text="THE CITY" size={40} color={T.magenta} glow={tint(T.magenta, 0.4)} spacing={6} delay={150} />
         {t.runs || t.ng ? (
           <Animated.View style={[{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 }, tin(500)]}>
             {/* New Game+ cycle, then the leak (decision 151): copies of the evidence out, of the three that break the story */}
@@ -96,13 +96,13 @@ function GlitchLogo({ text, size, color, glow, spacing, delay }: { text: string;
   // iOS clips glyphs that rise above a line box shorter than the font (CSS and Android don't): give the
   // text room there and pull the box back in with negative margins, so the layout stays 0.92 × size.
   const pad = Platform.OS === 'ios' ? size * 0.1 : 0;
-  const st = font(size, '900', { color, letterSpacing: spacing, lineHeight: size * 0.92 + pad * 2, marginVertical: -pad, textShadowColor: glow, textShadowRadius: 40, textShadowOffset: { width: 0, height: 6 } });
+  const st = font(size, '700', { ...displayFace('700'), color, letterSpacing: spacing, textTransform: 'uppercase', lineHeight: size * 0.92 + pad * 2, marginVertical: -pad, textShadowColor: glow, textShadowRadius: 40, textShadowOffset: { width: 0, height: 6 } });
   return (
     <Animated.View style={tin(delay, 900)}>
       <Text style={st}>{text}</Text>
       {gl ? (
         <>
-          <View pointerEvents="none" style={{ position: 'absolute', left: gl.x, top: 0, right: 0, height: gl.top ? size * 0.45 : size, overflow: 'hidden', opacity: 0.8 }}><Text style={[st, { color: T.coral, textShadowRadius: 0 }]}>{text}</Text></View>
+          <View pointerEvents="none" style={{ position: 'absolute', left: gl.x, top: 0, right: 0, height: gl.top ? size * 0.45 : size, overflow: 'hidden', opacity: 0.8 }}><Text style={[st, { color: T.magenta, textShadowRadius: 0 }]}>{text}</Text></View>
           <View pointerEvents="none" style={{ position: 'absolute', left: -gl.x, top: size * 0.5, right: 0, height: size * 0.5, overflow: 'hidden', opacity: 0.8 }}><Text style={[st, { color: T.cyan, textShadowRadius: 0, marginTop: -size * 0.5 - pad }]}>{text}</Text></View>
         </>
       ) : null}

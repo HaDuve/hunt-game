@@ -6,7 +6,10 @@ import { fakePlatform } from '../../src/survival/fakeAudio';
 import { MIN_PER_SEC, START, fenceHop, grid, newSim, queue } from '../../src/survival/sim';
 import { CITY, GATES, ROADS } from '../../src/survival/city';
 import { SCALE, centre, dist } from '../../src/survival/world';
-import { setWeather, toScreen } from '../../src/survival/render';
+import { TITLE_SCENE } from '../../src/survival/titleScene';
+import { LEAKS } from '../../src/survival/meta';
+import { beatMeaning } from '../src/ui/slam';
+import { setLayerFactory, setWeather, toScreen } from '../../src/survival/render';
 import { HIDEOUT_MS, HIDEOUT_SHOTS, INTRO_SHOTS, SLIDES, crewLines, hideoutFrame, introFrame } from '../../src/survival/story';
 import { gateAt, metroStations, planAt, planBox, pointAlong, roadCurve, roadHops, routeProgress, sideTo, spotAt, stationAt, transferRoute } from '../src/ui/mapGeom';
 import { PortraitCache, portraitModel, portraitRequest } from '../../src/survival/portrait3d';
@@ -1370,6 +1373,51 @@ describe('save slots and starting over (decision 151)', () => {
     deployed();
     g.openSlots();
     expect(g.screen).toBe('none');
+  });
+});
+
+describe('title, slots and finale in neon noir (#62)', () => {
+  const ctx2D = () => new Proxy({}, {
+    get: (_t, k: string) => {
+      if (k === 'createRadialGradient' || k === 'createLinearGradient') return () => ({ addColorStop: () => undefined });
+      if (k === 'getTransform') return () => ({ a: 1 });
+      if (k === 'measureText') return () => ({ width: 10 });
+      return () => undefined;
+    },
+    set: () => true,
+  }) as unknown as CanvasRenderingContext2D;
+  beforeEach(() => { setLayerFactory(() => ({ width: 0, height: 0, getContext: () => ctx2D() }) as never); });
+  it('the title world view takes the rainy night scene; a run does not', () => {
+    expect(g.screen).toBe('title');
+    g.draw(ctx2D(), 1000);
+    expect(g.view.scene).toBe(TITLE_SCENE);
+    expect(g.view.scene!.rain).toBeGreaterThan(0);
+    deployed();
+    g.draw(ctx2D(), 2000);
+    expect(g.view.scene).toBeUndefined();
+  });
+  it('slot info exposes the leak count for the pips', () => {
+    const m = newGameMeta();
+    m.runs = 5; m.you = { alias: 'Moth', hood: 2 };
+    m.crew = [{ alias: 'Wren', hood: 4, run: 2 }, { alias: 'Moth', hood: 2, run: 5 }];
+    store = memStore({ 'survive.meta': JSON.stringify(m), 'survive.intro': '1' });
+    g = new Game(store, clk);
+    expect(g.slotList()[0]).toMatchObject({ leaks: 2, alias: 'Moth' });
+    expect(g.slotList()[1].empty).toBe(true);
+  });
+  it('a campaign reaches the finale and the broadcast draws without errors', () => {
+    const m = newGameMeta();
+    m.runs = 6; m.wins = 2; m.you = { alias: 'Moth', hood: 2 };
+    m.crew = [{ alias: 'Wren', hood: 4, run: 2 }, { alias: 'Moth', hood: 2, run: 5 }];
+    store = memStore({ 'survive.meta': JSON.stringify(m), 'survive.intro': '1' });
+    g = new Game(store, clk); g.setLayout(390, 844, 90, 700);
+    winRun();
+    g.afterResult();
+    expect(g.screen).toBe('finale');
+    expect(g.finale!.crew).toHaveLength(LEAKS);
+    expect(beatMeaning('finale')).toBe('good');
+    expect(() => { g.draw(ctx2D(), 3000); clk.advance(500, g); g.draw(ctx2D(), 3500); }).not.toThrow();
+    expect(g.screen).toBe('finale');
   });
 });
 
