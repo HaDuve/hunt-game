@@ -55,7 +55,7 @@ URL params: `scene`, `tier=low|mid|high|auto`, `secs`, `warm`, `label`, `report=
 | low | 1 | none | 1.5k | 2 | 512 |
 | mid | 1.5 | bloom at ½ res | 4k | 4 | 512 |
 | high | 2 | bloom at full res | 9k | 8 | 512 |
-| auto | starts at mid, drops on p90 cost > 13 ms or interval > 18.5 ms, rises after 3 s of headroom, reverts a raise that breaks the memory budget | | | | |
+| auto | starts at mid, ignores the first 3 s (shader compile, cold start), drops on p90 cost > 13 ms or interval > 18.5 ms, rises after 3 s of headroom, reverts a raise that breaks the memory budget | | | | |
 
 Gate: desktop/high, phone/mid, phone/auto, android-emulator/auto, ios-simulator/auto.
 

@@ -90,7 +90,9 @@ async function main() {
       const dt = now - last; last = now;
       if (auto) {
         const memBudget = (budgetsJson as any).budgets.gpuMB.value * 1048576;
-        let to = t < 1000 ? null : auto.push(t, cpu, dt); // first second is shader compile
+        // The first 3 s are shader compile and the browser's cold-start hitches (Safari on iOS): judging them dropped
+        // auto to low on the iOS simulator, where fixed mid ran 4x faster. Memory is still guarded from frame 1.
+        let to = t < 3000 ? null : auto.push(t, cpu, dt);
         if (!to && st.totalBytes > memBudget && tier !== 'low') to = auto.revert(t, `GPU memory ${mb(st.totalBytes)} MB over budget`);
         if (to) { tier = to; scene.setTier(TIER_CFG[to]); }
       }
