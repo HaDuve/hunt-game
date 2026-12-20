@@ -5,7 +5,7 @@
 import type { Appearance } from './meta';
 import { HeadPart, Look, headParts } from './figure';
 import { HAIR, ROLE_COLOR, shade } from './paint';
-import { hunterKitOf } from './cast';
+import { Citizen, citizenOf, hunterKitOf } from './cast';
 import { NEON } from './neon';
 
 export type PortraitOpts = {
@@ -57,7 +57,7 @@ export type PortraitModel = {
   cctv: boolean;
   parts: HeadPart[]; body: string; skin: string; full: boolean; rim: string; rimGain: number; look: Look;
   /** The cast model to build (castGL.ts): a hacker by colour, a hunter by kit. Bystanders have none and keep the plain body. */
-  hood?: string; kit?: number; hair?: string; nemesis?: boolean;
+  hood?: string; kit?: number; hair?: string; nemesis?: boolean; citizen?: Citizen; len?: number;
   /** World-space frame the camera looks at: the top and bottom of the picture on the y axis, in head units. */
   top: number; bottom: number;
 };
@@ -73,7 +73,8 @@ export function portraitModel(look: Look, app: Appearance | undefined, o: Portra
   const top = o.full ? BODY.frameTop : 1.7, bottom = o.full ? BODY.frameBottom : top - 17 / 3.3;
   return {
     parts, body: bodyColor(look, o.hood), skin: parts[0].color, full: !!o.full, cctv: !!o.cctv, rim: o.rim ?? portraitRim(look, o.nemesis), rimGain: portraitRimGain(look, o.nemesis), look, top, bottom,
-    ...(look === 'hacker' ? { hood: o.hood } : look === 'hunter' ? { kit: hunterKitOf(app), hair: HAIR[(app?.hair ?? 0) % HAIR.length], nemesis: !!o.nemesis } : {}),
+    ...(look === 'hacker' ? { hood: o.hood } : look === 'hunter' ? { kit: hunterKitOf(app), hair: HAIR[(app?.hair ?? 0) % HAIR.length], nemesis: !!o.nemesis }
+      : { citizen: citizenOf(look, app) ?? undefined, hair: HAIR[(app?.hair ?? 0) % HAIR.length], len: app?.len ?? 1 }),
   };
 }
 

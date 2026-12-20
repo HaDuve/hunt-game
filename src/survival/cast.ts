@@ -53,3 +53,37 @@ export function hunterKitOf(app?: Appearance): number {
   if (typeof app.kit === 'number' && app.kit >= 0) return app.kit % HUNTER_KITS.length;
   return (app.skin * 5 + app.hair * 3 + app.len * 7 + (app.beard ? 1 : 0)) % HUNTER_KITS.length;
 }
+
+/** The twelve citizens (owner moodboard): three per street role, so a role still reads by its colour family, each with its own
+ *  silhouette and props. Skin and hair still come from the person's appearance wherever they show. */
+export type CitizenKey = 'office' | 'courier' | 'medic' | 'cook' | 'ripper' | 'welder' | 'press' | 'fixer' | 'noble' | 'busker' | 'monk' | 'brawler';
+export type Citizen = { key: CitizenKey; role: string; top: string; trim: string; legs: string; boots: string; glow: string };
+export const CITIZENS: Record<'worker' | 'cleaner' | 'visitor' | 'local', readonly Citizen[]> = {
+  worker: [
+    { key: 'office', role: 'Office worker', top: '#2b3550', trim: '#f2efe8', legs: '#262f47', boots: '#4a2e22', glow: '#2ee6ff' },
+    { key: 'courier', role: 'Courier', top: '#d8f23a', trim: '#ff3fb4', legs: '#4a5a6e', boots: '#5a4a6a', glow: '#7ff5ff' },
+    { key: 'medic', role: 'Medic', top: '#e8ecf0', trim: '#f07a2a', legs: '#2f5fa8', boots: '#25282e', glow: '#4ff0ff' },
+  ],
+  cleaner: [
+    { key: 'cook', role: 'Noodle cook', top: '#e07a3a', trim: '#c9b99a', legs: '#2f4a5a', boots: '#4a5a48', glow: '#2ee6ff' },
+    { key: 'ripper', role: 'Ripperdoc', top: '#6a8a8a', trim: '#e8dcb0', legs: '#3a3a32', boots: '#4a3020', glow: '#ff3a4a' },
+    { key: 'welder', role: 'Welder', top: '#9a8a5a', trim: '#7a5030', legs: '#3a4a5a', boots: '#6a4a30', glow: '#ff9a2a' },
+  ],
+  visitor: [
+    { key: 'press', role: 'Press', top: '#2a3a5a', trim: '#e8c030', legs: '#2a3448', boots: '#4a3a2a', glow: '#4ff0ff' },
+    { key: 'fixer', role: 'Fixer', top: '#1f5a5a', trim: '#7a3aa8', legs: '#16181e', boots: '#121316', glow: '#2ee6ff' },
+    { key: 'noble', role: 'Noble', top: '#ece6d6', trim: '#d4a83a', legs: '#1c2440', boots: '#14161c', glow: '#4ff0ff' },
+  ],
+  local: [
+    { key: 'busker', role: 'Busker', top: '#4a6a8a', trim: '#3a3a3a', legs: '#5a5e40', boots: '#6a4030', glow: '#ff5a3a' },
+    { key: 'monk', role: 'Cyber monk', top: '#e0a030', trim: '#9a2a2a', legs: '#5a4030', boots: '#a0a6ae', glow: '#4ff0ff' },
+    { key: 'brawler', role: 'Brawler', top: '#8acc3a', trim: '#d4a83a', legs: '#3a4030', boots: '#2a2c30', glow: '#4ff0ff' },
+  ],
+};
+/** Which citizen a person is: their role, and one of its three by how they look (stable for a person). Pure. */
+export function citizenOf(look: string, app?: Appearance): Citizen | null {
+  const set = (CITIZENS as Record<string, readonly Citizen[]>)[look];
+  if (!set) return null;
+  const n = app ? app.skin * 7 + app.hair * 5 + app.len * 2 + (app.beard ? 1 : 0) : 0;
+  return set[n % set.length];
+}

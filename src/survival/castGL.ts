@@ -3,7 +3,7 @@
 // neon parts unlit so they glow, props in hand. Units are head units (skull radius 1), feet at y = 0, +x where the face looks,
 // +z towards the camera's side. A snapshot is drawn once per look and cached, so the mesh count costs nothing per frame.
 import * as THREE from 'three';
-import { HACKERS, HUNTER_KITS, Hacker, HunterKit } from './cast';
+import { Citizen, HACKERS, HUNTER_KITS, Hacker, HunterKit } from './cast';
 
 type V3 = [number, number, number];
 const INK = '#07080c';
@@ -438,13 +438,193 @@ function hunter(r: Rig, k: HunterKit, skin: string, hair: string, nemesis: boole
 }
 const NEMESIS_GLOW = '#ff3b5c';
 
+// ---------- the twelve citizens ----------
+function hairCap(r: Rig, hair: string, len: number) {
+  if (len === 0) { r.sph(shade(hair, 0.8), [-0.1, 7.55, 0], [0.97, 0.82, 0.95]); return; }
+  r.sph(hair, [-0.12, 7.62, 0], [1.02, 0.85, 1.0]); r.sph(hair, [0.45, 8.05, 0.15], [0.55, 0.3, 0.75]);
+  if (len >= 2) r.sph(hair, [-0.55, len === 3 ? 6.5 : 6.95, 0], [0.6, len === 3 ? 1.6 : 1.1, 0.95]);
+}
+function stripes(r: Rig, c: string, x: number, y: number, z: number, n: number) { for (let i = 0; i < n; i++) r.box(c, [x, y - i * 0.28, z], [0.03, 0.12, 0.7], { rot: [0.5, 0, 0], ink: false }); }
+function citizen(r: Rig, c: Citizen, skin: string, hair: string, len: number) {
+  const g = c.glow;
+  switch (c.key) {
+    case 'office': {
+      const near: Arm = { el: [0.1, 4.4, 1.45], hand: [0.25, 3.2, 1.55] }, far: Arm = { el: [0.6, 4.5, -1.3], hand: [1.2, 5.0, -0.6] };
+      body(r, { skin, top: c.top, glove: skin, thigh: c.legs, boot: c.boots, near, far });
+      r.box(c.trim, [0.56, 4.9, 0], [0.04, 1.8, 0.6]); r.box(c.top, [0.58, 4.6, 0], [0.04, 1.4, 0.14]); r.box('#3a4a6a', [0.6, 4.7, 0.38], [0.04, 0.8, 0.12], { ink: false });
+      for (const z of [-1, 1]) r.box(shade(c.top, 1.2), [0.56, 5.3, z * 0.42], [0.05, 0.9, 0.22], { rot: [z * 0.4, 0, 0] });
+      r.box('#e8eef5', [0.6, 4.4, 0.28], [0.03, 0.35, 0.22], { ink: false });
+      r.rod('#e0662f', [0.1, 6.2, -0.75], [0.1, 6.2, 0.75], 0.45, 0.45, { open: true, arc: Math.PI * 1.2, side: THREE.DoubleSide });
+      for (const z of [-1, 1]) r.sph('#e0662f', [0.2, 6.05, z * 0.75], [0.25, 0.3, 0.2]);
+      face(r, skin, hair, { mouth: 'line' }); hairCap(r, hair, Math.min(len, 1));
+      const bc = r.sub([0.25, 2.55, 1.7]); bc.box('#3a3f48', [0, 0, 0], [1.3, 1.0, 0.35]); bc.box(g, [0.1, 0.05, 0.19], [0.5, 0.08, 0.02], { glow: true }); bc.box('#2a2d33', [0, 0.6, 0], [0.5, 0.15, 0.12]);
+      r.rod('#f2efe8', [1.2, 5.1, -0.6], [1.2, 5.65, -0.6], 0.17, 0.2); r.rod('#3a7a4a', [1.2, 5.3, -0.6], [1.2, 5.45, -0.6], 0.2, 0.205, { ink: false });
+      break;
+    }
+    case 'courier': {
+      const near: Arm = { el: [0.55, 4.5, 1.45], hand: [1.3, 4.9, 0.9] };
+      r.box('#e0662f', [-1.2, 5.0, 0], [1.3, 1.9, 2.0]); r.box('#2a2c31', [-0.5, 4.2, 0], [0.12, 0.3, 2.0]);
+      stripes(r, '#ffd24a', -1.86, 4.7, 0.5, 3);
+      body(r, { skin, top: c.top, sleeve: c.top, glove: '#2a2c31', thigh: c.legs, shin: skin, boot: c.boots, near, bootSize: [1.3, 0.55, 0.7] });
+      r.box(c.trim, [0.05, 5.0, 0], [1.2, 0.5, 1.85]); r.box(c.trim, [0.05, 3.85, 0], [1.2, 0.25, 1.8]);
+      for (const z of [-1, 1]) { r.box(c.trim, [0.3, 3.8, z * 1.35], [0.35, 0.3, 0.35]); r.sph('#2a2c31', [0.35, 1.75, z * 0.58], [0.3, 0.32, 0.3]); r.box('#5a4a6a', [0.1, 5.0, z * 0.6], [1.2, 2.0, 0.2]); }
+      r.box('#2a2c31', [0.62, 4.5, -0.1], [0.35, 0.45, 0.8], { rot: [0.5, 0, 0] });
+      face(r, skin, hair, { eyes: false, mouth: 'line' });
+      r.sph(c.top, [-0.05, 7.7, 0], [1.04, 0.72, 1.02]); r.sph(c.trim, [0.0, 7.95, 0], [0.6, 0.45, 1.03]); r.box(c.top, [0.95, 7.62, 0], [0.9, 0.1, 1.2]);
+      r.box('#2a2c31', [0.6, 7.38, 0], [0.55, 0.42, 1.9]); r.box(g, [0.89, 7.4, 0], [0.04, 0.28, 1.6], { glass: true });
+      const ph = r.sub([1.45, 5.05, 0.75], [0, 0, -0.3]); ph.box('#16171b', [0, 0, 0], [0.12, 0.95, 0.55]); ph.box(g, [0.07, 0, 0], [0.02, 0.8, 0.45], { glow: true });
+      break;
+    }
+    case 'medic': {
+      const near: Arm = { el: [0.5, 4.4, 1.5], hand: [1.25, 4.2, 1.2] };
+      r.box('#d8dde3', [-1.0, 4.9, 0], [0.8, 2.2, 1.6]); r.rod(g, [-1.35, 4.2, 0.85], [-1.35, 6.0, 0.85], 0.25, 0.25, { glass: true }); r.rod(g, [-1.35, 4.4, 0.85], [-1.35, 5.7, 0.85], 0.15, 0.15, { glow: true });
+      r.tube('#e0262a', [[-1.2, 6.0, 0.6], [-0.5, 6.4, 1.4], [0.3, 4.5, 1.6]], 0.05);
+      body(r, { skin, top: c.legs, glove: '#25282e', thigh: c.legs, boot: c.boots, near, bootSize: [1.3, 0.6, 0.72] });
+      r.box(c.top, [0.08, 4.9, 0], [1.25, 1.6, 1.9]); r.box(c.trim, [0.72, 4.5, 0], [0.04, 0.15, 1.6]);
+      r.box('#e0262a', [0.72, 5.2, 0], [0.04, 0.45, 0.14], { ink: false }); r.box('#e0262a', [0.72, 5.2, 0], [0.04, 0.14, 0.45], { ink: false });
+      for (const z of [-1, 1]) { r.sph(c.top, [0, 5.75, z * 1.1], [0.6, 0.42, 0.6]); r.box(c.trim, [0.25, 5.55, z * 1.45], [0.4, 0.12, 0.3], { glow: true }); r.box(c.top, [0.35, 1.0, z * 0.6], [0.4, 1.1, 0.55]); r.box(c.trim, [0.3, 2.2, z * 0.6], [0.45, 0.5, 0.55]); }
+      face(r, skin, hair, { eyes: false, mouth: 'line' });
+      r.sph(c.top, [-0.03, 7.45, 0], [1.08, 1.1, 1.04]); r.box(c.trim, [0.0, 8.35, 0], [1.2, 0.12, 0.25]);
+      r.box('#2a2c31', [0.7, 7.45, 0], [0.5, 0.45, 1.6]); r.box(g, [0.96, 7.45, 0], [0.04, 0.32, 1.4], { glow: true });
+      const inj = r.sub([1.4, 4.15, 1.15], [0, 0, -0.25]); inj.box('#e8ecf0', [0, 0, 0], [0.9, 0.35, 0.3]); inj.box('#25282e', [-0.2, -0.35, 0], [0.22, 0.5, 0.22]); inj.rod('#b8c2cc', [0.45, 0, 0], [0.95, 0, 0], 0.05, 0.02); inj.box(g, [0.1, 0.18, 0.15], [0.4, 0.05, 0.02], { glow: true });
+      break;
+    }
+    case 'cook': {
+      const near: Arm = { el: [0.15, 4.4, 1.5], hand: [0.5, 3.4, 1.6] }, far: Arm = { el: [0.55, 4.6, -1.4], hand: [1.3, 5.1, -0.9] };
+      body(r, { skin, top: c.top, glove: '#3a3326', thigh: c.legs, boot: c.boots, near, far, nearArm: '#a8b0b8', bulk: 1.12, bootSize: [1.3, 1.1, 0.72] });
+      r.box(c.trim, [0.62, 3.9, 0], [0.06, 3.0, 1.5]); r.box(c.trim, [0.6, 5.5, 0], [0.05, 0.9, 1.0]); r.box(shade(c.trim, 0.8), [0.66, 4.4, 0.3], [0.03, 0.5, 0.5], { ink: false });
+      r.box('#e8e4dc', [0.1, 6.0, 0.7], [0.5, 0.2, 0.9], { rot: [0.6, 0, 0] }); r.box('#5a3a22', [0, 3.75, 0], [1.3, 0.22, 2.1]);
+      r.rod('#e0262a', [0.5, 3.0, 1.1], [0.5, 3.6, 1.1], 0.1); r.rod('#ffd02a', [0.5, 3.0, 1.35], [0.5, 3.55, 1.35], 0.1);
+      r.ring(g, near.el[1], 0.3, 0.035, [near.el[0], 0, near.el[2]], 12);
+      const sp = r.sub([0.75, 3.1, 1.75], [0, 0, -0.9]); sp.rod('#3a2a1a', [-0.5, 0, 0], [0.2, 0, 0], 0.05); sp.box('#b8c2cc', [0.45, 0, 0], [0.5, 0.05, 0.35]);
+      face(r, skin, hair, { mouth: 'grin' }); hairCap(r, hair, Math.min(len, 1));
+      r.box('#2a2c31', [0.5, 7.5, 0.6], [0.6, 0.12, 0.5], { rot: [0, -0.3, 0] }); r.rod('#5a6470', [0.8, 7.4, 0.36], [1.0, 7.4, 0.36], 0.22); r.rod(g, [0.99, 7.4, 0.36], [1.02, 7.4, 0.36], 0.16, 0.16, { glow: true });
+      const nb = r.sub([1.45, 5.45, -0.85]); nb.rod('#f4f1ea', [0, -0.35, 0], [0, 0.35, 0], 0.28, 0.4, { segs: 4 }); nb.box('#c8303a', [0.3, 0, 0], [0.02, 0.25, 0.25], { ink: false });
+      for (const z of [-0.1, 0.1]) nb.rod('#c89a5a', [0, 0.2, z], [0.15, 0.9, z + 0.05], 0.025);
+      r.sph('#ffffff', [1.5, 6.4, -0.85], [0.3, 0.25, 0.3], { glass: true }); r.sph('#ffffff', [1.4, 6.8, -0.75], [0.22, 0.2, 0.22], { glass: true });
+      break;
+    }
+    case 'ripper': {
+      const near: Arm = { el: [0.5, 4.9, 1.45], hand: [0.95, 6.0, 1.3] }, far: Arm = { el: [0.1, 4.4, -1.45], hand: [0.35, 3.2, -1.6] };
+      body(r, { skin, top: c.top, glove: '#3a2a1a', thigh: c.legs, boot: c.boots, near, far, nearArm: '#9aa4ae' });
+      r.box(c.trim, [0.6, 4.0, 0], [0.06, 3.2, 1.5]); r.sph('#e8c22a', [0.65, 4.4, 0], [0.04, 0.35, 0.35], { ink: false }); r.sph('#2a2a1a', [0.67, 4.4, 0], [0.03, 0.12, 0.12], { ink: false });
+      for (const z of [-1, 1]) r.box('#4a3020', [0.55, 4.9, z * 0.45], [0.05, 2.0, 0.15]);
+      r.box('#4a3020', [0, 3.6, 0], [1.25, 0.25, 2.0]);
+      for (let i = 0; i < 4; i++) { r.rod(['#ff5a8a', '#5aff9a', '#5ad8ff', '#ff9a3a'][i], [0.62, 3.45, -0.75 + i * 0.22], [0.62, 2.95, -0.75 + i * 0.22], 0.05, 0.05, { glow: true }); }
+      r.ring(g, near.el[1], 0.28, 0.035, [near.el[0], 0, near.el[2]], 12);
+      for (const dz of [-0.12, 0, 0.12]) r.rod('#9aa4ae', [0.95, 6.1, 1.3 + dz], [1.05, 6.65, 1.3 + dz * 1.5], 0.04);
+      r.box(g, [1.1, 6.6, 1.15], [0.03, 0.9, 0.03], { glow: true, rot: [0.3, 0, 0] });
+      const lt = r.sub([0.4, 2.5, -1.65]); lt.rod('#5a6470', [0, -0.55, 0], [0, 0.55, 0], 0.32); lt.rod(g === '#ff3a4a' ? '#4ff0ff' : g, [0, -0.4, 0], [0, 0.4, 0], 0.27, 0.27, { glow: true }); lt.rod('#3a3f46', [0, 0.55, 0], [0, 0.8, 0], 0.15);
+      face(r, skin, hair, { mouth: 'line' }); hairCap(r, '#8a8a8a', 0);
+      r.box('#2a2c31', [0.3, 7.7, 0], [1.6, 0.18, 2.0]);
+      for (const dz of [0.3, 0.55]) { r.rod('#5a6470', [0.85, 7.55 + (dz - 0.3), dz], [1.15, 7.55 + (dz - 0.3), dz], 0.13); r.rod('#4ff0ff', [1.14, 7.55 + (dz - 0.3), dz], [1.17, 7.55 + (dz - 0.3), dz], 0.09, 0.09, { glow: true }); }
+      break;
+    }
+    case 'welder': {
+      const near: Arm = { el: [0.5, 4.4, 1.5], hand: [1.2, 4.0, 1.1] };
+      r.box('#5a6a3a', [-1.05, 4.9, 0], [0.9, 2.3, 1.7]); r.rod('#3a3f46', [-1.2, 6.0, -0.5], [-1.3, 8.6, -0.55], 0.04); r.sph('#ff9a2a', [-1.3, 8.65, -0.55], [0.07, 0.07, 0.07], { glow: true });
+      r.tube('#2a2c31', [[-1.0, 4.0, 0.9], [-0.2, 3.0, 1.6], [0.9, 3.4, 1.5], [1.3, 3.9, 1.1]], 0.07);
+      body(r, { skin, top: c.top, glove: '#5a3a22', thigh: c.legs, shin: '#6a5a3a', boot: c.boots, near, bulk: 1.08, bootSize: [1.35, 1.0, 0.75] });
+      r.box(c.top, [0.05, 4.4, 0], [1.3, 2.4, 2.0]); r.box('#5a7a9a', [0.68, 4.8, 0.45], [0.04, 0.6, 0.5], { ink: false }); r.box('#8a4a3a', [0.68, 3.9, -0.4], [0.04, 0.5, 0.5], { ink: false });
+      for (const z of [-1, 1]) { r.box('#5a3a22', [0.4, 4.9, z * 0.5], [0.8, 2.2, 0.18], { rot: [z * 0.3, 0, 0] }); r.box('#8a929c', [0.35, 1.85, z * 0.62], [0.35, 0.7, 0.6]); r.sph('#6a6a5a', [0, 5.8, z * 1.15], [0.5, 0.4, 0.5]); }
+      r.box('#5a3a22', [0, 3.6, 0], [1.35, 0.25, 2.1]); r.rod('#6a3a2a', [0.2, 6.2, 0], [0.2, 6.6, 0], 0.75, 0.6);
+      face(r, skin, hair, { mouth: 'line' }); hairCap(r, hair, 0); r.box('#8a3a2a', [0.0, 7.85, 0], [2.05, 0.3, 2.05]);
+      const mk = r.sub([0.2, 8.35, 0], [0, 0, 0.7]); mk.box(c.trim, [0, 0, 0], [1.4, 0.35, 1.9]); mk.box('#1a1b20', [0.55, 0.1, 0], [0.3, 0.2, 1.2]);
+      const tc = r.sub([1.45, 3.9, 1.05], [0, 0, -0.5]); tc.box('#5a6470', [0, 0, 0], [0.9, 0.3, 0.25]); tc.rod('#8a929c', [0.45, 0, 0], [1.1, -0.2, 0], 0.06); tc.sph('#ff9a2a', [1.15, -0.22, 0], [0.12, 0.12, 0.12], { glow: true }); tc.sph('#fff0c0', [1.18, -0.22, 0], [0.06, 0.06, 0.06], { glow: true });
+      break;
+    }
+    case 'press': {
+      const near: Arm = { el: [0.55, 4.6, 1.45], hand: [1.25, 5.2, 1.0] }, far: Arm = { el: [0.3, 6.1, -1.5], hand: [0.6, 6.9, -1.25] };
+      r.box('#3a3f46', [-1.0, 4.9, 0], [0.75, 1.8, 1.5]); r.rod('#3a3f46', [-1.1, 5.8, 0.5], [-1.2, 8.0, 0.55], 0.04); r.sph(g, [-1.2, 8.05, 0.55], [0.08, 0.08, 0.08], { glow: true });
+      body(r, { skin, top: c.top, glove: '#1a1b20', thigh: c.legs, boot: c.boots, near, far });
+      r.box(c.trim, [0.05, 4.1, 0], [1.2, 0.25, 1.85]); for (const z of [-1, 1]) { r.box(c.trim, [0, 5.55, z * 1.0], [1.0, 0.2, 0.55]); r.sph('#3a3f46', [0.35, 1.8, z * 0.58], [0.32, 0.35, 0.32]); }
+      r.box('#16171b', [0.58, 4.8, 0], [0.04, 1.5, 0.55]); r.box('#f2efe8', [0.62, 4.85, 0.55], [0.03, 0.22, 0.5], { ink: false }); r.box('#e0262a', [0.62, 4.85, -0.55], [0.03, 0.22, 0.4], { ink: false });
+      face(r, skin, hair, { mouth: 'grin' }); hairCap(r, hair, Math.min(len, 1));
+      for (const z of [-1, 1]) r.rod('#2a2c31', [-0.05, 7.3, z * 0.88], [-0.05, 7.3, z * 1.12], 0.36, 0.34);
+      r.box('#1a1b20', [0.88, 7.4, 0], [0.06, 0.25, 1.2]); r.box(g, [0.92, 7.4, 0], [0.03, 0.16, 1.05], { glass: true });
+      const cam = r.sub([0.2, 7.25, -1.45]); cam.box('#2a2c31', [0, 0, 0], [1.6, 0.8, 0.65]); cam.rod('#1a1b20', [0.8, 0, 0], [1.4, 0, 0], 0.32, 0.36); cam.rod(g, [1.4, 0, 0], [1.44, 0, 0], 0.26, 0.26, { glow: true }); cam.box('#e0262a', [-0.3, 0.45, 0], [0.12, 0.1, 0.12], { glow: true });
+      const mic = r.sub([1.4, 5.4, 0.95], [0, 0, 0.3]); mic.rod('#1a1b20', [0, -0.4, 0], [0, 0.3, 0], 0.08); mic.sph('#1a1b20', [0, 0.45, 0], [0.2, 0.22, 0.2]); mic.box('#e0262a', [0, 0.05, 0], [0.22, 0.2, 0.22]);
+      break;
+    }
+    case 'fixer': {
+      const near: Arm = { el: [0.5, 4.3, 1.5], hand: [1.1, 3.8, 1.3] }, far: Arm = { el: [0.6, 4.7, -1.35], hand: [1.35, 5.2, -0.7] };
+      body(r, { skin, top: '#3a2a5a', glove: skin, thigh: c.legs, boot: c.boots, near, far });
+      r.rod(c.top, [0, 4.3, 0], [0, 0.55, 0], 1.05, 1.5, { open: true, side: THREE.DoubleSide, arc: Math.PI * 1.5, segs: 18 });
+      r.rod(c.trim, [0, 4.25, 0], [0, 0.6, 0], 1.02, 1.46, { open: true, side: THREE.BackSide, arc: Math.PI * 1.5, segs: 18 });
+      r.ring('#9a9088', 0.6, 1.5, 0.12, [0, 0, 0], 18); r.ring(g, 2.0, 1.3, 0.03, [0, 0, 0], 18);
+      for (const z of [-1, 1]) { r.sph('#9a9088', [0.15, 5.9, z * 0.85], [0.6, 0.55, 0.7]); r.sph('#9a9088', [0, 6.3, z * 0.4], [0.5, 0.55, 0.5]); r.sph('#9a9088', [near.el[0], 3.75, z * 1.4], [0.35, 0.3, 0.35]); }
+      r.box(c.trim, [0.6, 4.6, 0], [0.04, 1.6, 0.45]); r.box('#d4a83a', [0.64, 5.1, 0], [0.03, 0.05, 0.3], { ink: false });
+      face(r, skin, hair, { eyes: false, mouth: 'grin' }); hairCap(r, '#2a1a3a', 1);
+      r.box('#0d0e12', [0.85, 7.42, 0], [0.12, 0.28, 1.15]); r.sph('#d4a83a', [-0.05, 7.05, 0.95], [0.08, 0.08, 0.08]);
+      r.rod('#d4a83a', [1.15, 3.8, 1.3], [1.35, 0.05, 1.35], 0.07); r.sph('#d4a83a', [1.15, 3.9, 1.3], [0.2, 0.2, 0.2]);
+      const bk = r.sub([1.6, 5.4, -0.55], [0, 0, 0.5]); bk.box('#3a2a5a', [0, 0, 0], [0.08, 0.9, 1.2]); bk.box(g, [0.06, 0, 0], [0.02, 0.75, 1.05], { glow: true });
+      break;
+    }
+    case 'noble': {
+      const near: Arm = { el: [0.5, 4.3, 1.5], hand: [1.05, 3.8, 1.35] };
+      body(r, { skin, top: c.legs, glove: c.trim, thigh: c.legs, boot: c.boots, near, nearArm: c.trim });
+      r.rod(c.top, [0, 4.3, 0], [0, 1.4, 0], 1.0, 1.25, { open: true, side: THREE.DoubleSide, arc: Math.PI * 1.6, segs: 18 });
+      r.rod(c.trim, [0, 1.45, 0], [0, 1.4, 0], 1.26, 1.26, { open: true, side: THREE.DoubleSide, arc: Math.PI * 1.6, segs: 18 });
+      r.box(c.top, [0.08, 4.9, 0], [1.25, 1.9, 1.85]); r.box(c.trim, [0.7, 4.9, 0.2], [0.04, 1.8, 0.06]);
+      for (let i = 0; i < 4; i++) r.sph(c.trim, [0.72, 5.5 - i * 0.4, -0.15], [0.06, 0.06, 0.06]);
+      r.rod(c.top, [0, 5.9, 0], [0, 6.85, 0], 0.7, 0.85, { open: true, side: THREE.DoubleSide, arc: Math.PI * 1.4 }); r.ring(c.trim, 6.85, 0.85, 0.04, [0, 0, 0], 18);
+      for (const z of [-1, 1]) r.box(c.trim, [0, 5.75, z * 1.1], [0.9, 0.08, 0.6]);
+      face(r, skin, hair, { mouth: 'line' }); r.sph('#1a1418', [-0.12, 7.65, 0], [1.0, 0.78, 0.98]); r.sph('#e8e4dc', [-0.1, 7.75, 0.55], [0.7, 0.55, 0.5]);
+      r.box(c.trim, [0.55, 7.3, 0.75], [0.35, 0.06, 0.25], { glow: true });
+      r.rod(c.trim, [1.05, 3.8, 1.35], [1.25, 0.05, 1.4], 0.06); r.sph(c.trim, [1.05, 3.95, 1.35], [0.2, 0.2, 0.2]);
+      const d = r.sub([-0.3, 8.6, -1.6]); d.sph(c.trim, [0, 0, 0], [0.4, 0.3, 0.35]); d.sph(g, [0.35, 0, 0], [0.1, 0.1, 0.1], { glow: true });
+      for (const z of [-1, 1]) { d.box(c.trim, [-0.1, 0.25, z * 0.35], [0.5, 0.06, 0.3], { rot: [z * 0.5, 0, 0] }); d.rod(c.trim, [0, -0.2, z * 0.15], [0.1, -0.55, z * 0.25], 0.04); }
+      break;
+    }
+    case 'busker': {
+      const near: Arm = { el: [0.5, 4.5, 1.5], hand: [1.0, 4.2, 0.8] }, far: Arm = { el: [0.6, 5.0, -1.4], hand: [1.2, 5.25, -0.7] };
+      body(r, { skin, top: '#3a3a3a', sleeve: skin, glove: '#2a2c31', thigh: c.legs, boot: c.boots, near, far });
+      for (const z of [-1, 1]) r.box(c.top, [0.08, 4.9, z * 0.55], [1.25, 2.1, 0.7]);
+      for (const [y, z, col] of [[5.3, 0.6, '#e0262a'], [4.9, 0.75, '#ffd02a'], [5.1, -0.6, '#4ff0ff']] as [number, number, string][]) r.sph(col, [0.72, y, z], [0.04, 0.1, 0.1], { ink: false });
+      r.box('#5a3a22', [0.3, 5.0, 0], [0.9, 0.18, 2.0], { rot: [0.7, 0, 0] });
+      const gt = r.sub([1.05, 4.55, 0.2], [-0.75, 0, 0]); gt.sph('#8a5a2a', [0, -0.3, 0], [0.25, 0.75, 0.65]); gt.sph('#8a5a2a', [0, 0.35, 0], [0.22, 0.55, 0.5]); gt.sph('#2a1a10', [0.2, 0.05, 0], [0.04, 0.2, 0.2], { ink: false });
+      gt.box('#3a2a1a', [0.05, 1.6, 0], [0.12, 1.9, 0.18]); gt.box('#2a1a10', [0.05, 2.6, 0], [0.14, 0.3, 0.25]);
+      r.box('#3a3f46', [0.35, 3.0, -1.5], [0.6, 0.75, 0.5]); r.sph(c.glow, [0.66, 3.05, -1.5], [0.04, 0.12, 0.12], { glow: true }); r.tube('#1a1b20', [[0.35, 3.4, -1.5], [0.8, 3.2, -0.6], [1.0, 4.0, 0.2]], 0.03);
+      face(r, skin, hair, { mouth: 'line' }); hairCap(r, '#7a3ab8', 2); r.sph('#3ab87a', [-0.3, 7.2, 0.85], [0.35, 0.6, 0.2]);
+      r.sph('#4a5a3a', [-0.08, 7.75, 0], [1.06, 0.85, 1.05]); r.rod(shade('#4a5a3a', 0.85), [-0.02, 7.45, 0], [-0.02, 7.75, 0], 1.07, 1.06);
+      break;
+    }
+    case 'monk': {
+      const near: Arm = { el: [0.5, 4.5, 1.5], hand: [1.05, 5.0, 1.3] }, far: Arm = { el: [0.3, 4.6, -1.45], hand: [0.9, 4.2, -1.1] };
+      body(r, { skin, top: c.top, sleeve: c.top, glove: '#9aa4ae', thigh: '#5a4030', boot: c.boots, near, far, nearArm: c.top });
+      r.rod(c.top, [0, 4.0, 0], [0, 0.4, 0], 1.0, 1.4, { segs: 12 }); r.rod(c.trim, [0.05, 4.0, -0.3], [0.05, 0.7, -0.6], 0.75, 1.0, { open: true, side: THREE.DoubleSide, arc: Math.PI * 0.8, segs: 10 });
+      r.box(c.trim, [0.05, 4.9, -0.3], [1.22, 2.0, 0.9]); r.box('#5a3a22', [0, 3.85, 0], [1.25, 0.3, 2.0]);
+      for (let i = 0; i < 12; i++) { const a = (i / 11) * Math.PI; r.sph('#6a3a1a', [0.62 * Math.sin(a) + 0.05, 6.1 - Math.sin(a) * 1.0, Math.cos(a) * 0.7], [0.09, 0.09, 0.09], { ink: false }); }
+      for (let i = 0; i < 3; i++) r.box(g, [0.64, 4.2 + i * 0.45, -0.3], [0.03, 0.04, 0.6], { glow: true });
+      face(r, skin, hair, { eyes: false, mouth: 'line' }); r.sph(shade(skin, 0.95), [-0.05, 7.4, 0], [0.97, 1.02, 0.92]);
+      r.box('#1a1b20', [0.8, 7.42, 0], [0.25, 0.3, 1.6]); r.box(g, [0.93, 7.42, 0], [0.03, 0.12, 1.35], { glow: true });
+      for (let i = 0; i < 3; i++) r.sph(g, [-0.3 + i * 0.3, 8.25 - Math.abs(i - 1) * 0.1, 0], [0.05, 0.05, 0.05], { glow: true });
+      r.rod('#6a4a2a', [1.05, 0.05, 1.3], [1.05, 8.5, 1.3], 0.07); const tip = r.sub([1.05, 8.6, 1.3]); tip.box('#5a6470', [0, 0, -0.2], [0.12, 0.8, 0.1]); tip.box('#5a6470', [0, 0, 0.2], [0.12, 0.8, 0.1]); tip.box(g, [0, 0.05, 0], [0.06, 0.55, 0.12], { glow: true });
+      const cs = r.sub([0.95, 2.7, -1.1]); cs.sph('#b8902a', [0, 0, 0], [0.32, 0.3, 0.32]); cs.sph(g, [0.2, 0, 0], [0.06, 0.06, 0.06], { glow: true }); cs.rod(g, [0, 0.3, 0], [0, 1.45, 0], 0.015, 0.015, { glow: true });
+      break;
+    }
+    case 'brawler': {
+      const near: Arm = { el: [0.6, 4.6, 1.75], hand: [1.1, 5.6, 1.45] }, far: Arm = { el: [0.3, 4.4, -1.75], hand: [0.8, 3.6, -1.75] };
+      body(r, { skin, top: skin, sleeve: skin, glove: '#5a6470', thigh: c.legs, shin: skin, boot: c.boots, near, far, bulk: 1.35, bootSize: [1.3, 0.75, 0.75] });
+      r.box(shade(skin, 0.9), [0.72, 4.75, 0], [0.04, 1.3, 0.06], { ink: false }); for (const y of [4.3, 4.75]) r.box(shade(skin, 0.88), [0.72, y, 0], [0.04, 0.04, 1.0], { ink: false });
+      r.box(c.top, [0.05, 5.4, 0], [1.4, 0.9, 2.4]); for (const z of [-1, 1]) { r.sph(c.top, [0, 5.85, z * 1.5], [0.7, 0.55, 0.65]); for (const dx of [-0.25, 0.25]) r.rod('#8a929c', [dx, 6.25, z * 1.55], [dx, 6.7, z * 1.6], 0.12, 0.01, { segs: 6 }); }
+      r.box(c.trim, [0.05, 3.85, 0], [1.5, 0.6, 2.4]); r.box(shade(c.trim, 1.2), [0.82, 3.85, 0], [0.05, 0.45, 0.9]);
+      for (const [p, z] of [[near.hand, 1], [far.hand, -1]] as [V3, number][]) { r.box('#5a6470', [p[0], p[1], p[2]], [0.75, 0.75, 0.7]); r.box(g, [p[0] + 0.39, p[1], p[2]], [0.03, 0.4, 0.4], { glow: true }); r.rod('#3a3f46', [p[0] - 0.1, p[1] - 0.2 * z, p[2]], [near.el[0] * 0 + p[0] - 0.4, p[1] - 0.9, p[2]], 0.32); }
+      for (const z of [-1, 1]) r.box('#8a929c', [0.45, 1.8, z * 0.7], [0.45, 0.7, 0.7]);
+      face(r, skin, hair, { mouth: 'grin' }); hairCap(r, hair, 0); r.sph(shade(hair, 0.9), [0.55, 6.75, 0], [0.45, 0.35, 0.65]);
+      break;
+    }
+  }
+}
+
 /** The cast models, or null for anyone who isn't in the cast (bystanders keep the plain portrait body). */
-export type CastWho = { look: 'hacker'; hood?: string } | { look: 'hunter'; kit: number; skin: string; hair: string; nemesis: boolean };
+export type CastWho = { look: 'hacker'; hood?: string } | { look: 'hunter'; kit: number; skin: string; hair: string; nemesis: boolean } | { look: 'citizen'; c: Citizen; skin: string; hair: string; len: number };
 export function buildCast(who: CastWho, hackerIndex: (c?: string) => number) {
   const kit = new Kit(), group = new THREE.Group(), r = new Rig(kit, group);
   if (who.look === 'hacker') {
     const h = HACKERS[hackerIndex(who.hood)];
     ({ prism, tinker, oracle, riot } as const)[h.key](r, h);
-  } else hunter(r, HUNTER_KITS[who.kit % HUNTER_KITS.length], who.skin, who.hair, who.nemesis);
+  } else if (who.look === 'citizen') citizen(r, who.c, who.skin, who.hair, who.len);
+  else hunter(r, HUNTER_KITS[who.kit % HUNTER_KITS.length], who.skin, who.hair, who.nemesis);
   return { group, dispose: () => kit.dispose() };
 }

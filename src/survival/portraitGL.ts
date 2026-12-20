@@ -21,8 +21,9 @@ export function buildPortraitScene(m: PortraitModel, w: number, h: number) {
   };
   // The cast (hackers and hunters): the detailed model, the head-and-shoulders view the same model moved down to the head.
   let cast: ReturnType<typeof buildCast> | null = null;
-  if (m.look === 'hacker' || m.look === 'hunter') {
-    cast = buildCast(m.look === 'hacker' ? { look: 'hacker', hood: m.hood } : { look: 'hunter', kit: m.kit ?? 0, skin: m.skin, hair: m.hair ?? '#222', nemesis: !!m.nemesis }, hackerOf);
+  if (m.look === 'hacker' || m.look === 'hunter' || m.citizen) {
+    cast = buildCast(m.look === 'hacker' ? { look: 'hacker', hood: m.hood } : m.look === 'hunter' ? { look: 'hunter', kit: m.kit ?? 0, skin: m.skin, hair: m.hair ?? '#222', nemesis: !!m.nemesis }
+      : { look: 'citizen', c: m.citizen!, skin: m.skin, hair: m.hair ?? '#222', len: m.len ?? 1 }, hackerOf);
     if (!m.full) cast.group.position.y = -BODY.headY;
     scene.add(cast.group);
   }
