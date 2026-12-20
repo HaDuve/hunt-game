@@ -1,5 +1,5 @@
 // Headless Chrome runs: each profile x tier in a fresh context (cold cache, so first load is real).
-// node runners/chrome.mjs [--profiles desktop,phone] [--tiers low,mid,high,auto] [--secs 10] [--gpu] [--scene neon-render] [--out results/chrome]
+// node runners/chrome.mjs [--profiles desktop,phone] [--tiers low,mid,high,auto] [--secs 10] [--gpu] [--scene neon-render] [--query chars=0] [--out results/chrome]
 // Without --gpu, Chrome renders with SwiftShader (CPU): draw calls, memory and load are exact; fps is reported, not gated.
 import { chromium } from 'playwright';
 import fs from 'node:fs';
@@ -20,6 +20,7 @@ const secs = +arg('secs', 10);
 const scene = arg('scene', 'neon-render');
 const out = path.resolve(root, arg('out', 'results/chrome'));
 const gpu = !!arg('gpu', false);
+const extra = arg('query', '') ? `&${arg('query', '')}` : '';
 fs.mkdirSync(out, { recursive: true });
 
 if (!fs.existsSync(path.join(root, 'dist/index.html'))) throw new Error('run `npm run build` first');
@@ -37,7 +38,7 @@ for (const p of profiles) for (const tier of tiers) {
   await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
   if (cpu > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpu });
   const t0 = Date.now();
-  await page.goto(`${srv.url}?scene=${scene}&tier=${tier}&secs=${secs}&overlay=0`);
+  await page.goto(`${srv.url}?scene=${scene}&tier=${tier}&secs=${secs}&overlay=0${extra}`);
   await page.waitForFunction(() => window.__perf, null, { timeout: (secs + 120) * 1000 });
   const r = await page.evaluate(() => window.__perf);
   if (r.error) { console.error(`${p}/${tier}: ${r.error}`); failed = true; await ctx.close(); continue; }

@@ -34,11 +34,18 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run check
-      - run: cat report/budget.md >> "$GITHUB_STEP_SUMMARY"
+      # the cast viewer: draw calls, first load and load/runtime errors (GPU memory is gated in perf's cast-crowd run)
+      - run: npm run check:cast
+        if: always()
+      - run: cat report/budget.md report/characters.md >> "$GITHUB_STEP_SUMMARY"
         if: always()
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: assets-budget, path: poc/assets/report/budget.* }
+        with:
+          name: assets-budget
+          path: |
+            poc/assets/report/budget.*
+            poc/assets/report/characters.*
 
   render:
     name: Renderer (poc/render) typecheck and unit tests
@@ -90,9 +97,17 @@ jobs:
       - run: npm run typecheck && npm run build
       - run: node runners/chrome.mjs --secs "$SECS" --out results/chrome
       - run: node runners/report.mjs results/chrome
+      # The neon noir cast (poc/assets/dist/characters, PR 83): 30 skinned actors on the street block, same gates.
+      - run: node runners/chrome.mjs --scene cast-crowd --secs "$SECS" --out results/chrome-cast
+        if: always()
+      - run: node runners/report.mjs results/chrome-cast
+        if: always()
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: perf-chrome, path: perf/results/chrome }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: perf-chrome-cast, path: perf/results/chrome-cast }
 
   android:
     name: Android emulator (Chrome, API 34)

@@ -65,3 +65,8 @@ Gate: desktop/high, phone/mid, phone/auto, android-emulator/auto, ios-simulator/
 Implement `BenchScene` (`src/scenes/types.ts`) and register it in `src/scenes/index.ts`, then run with `?scene=<name>`.
 A scene owns its renderer and its tier (`createX(canvas, tier)`). `neon-render` is thread 4's `NeonRenderer` with its
 procedural street block; thread 3's GLB block plugs in through `NeonRenderer.setBlock()` once it is adapted.
+
+`cast-crowd` is the same renderer and block with the character cast from `poc/assets/dist/characters` on it:
+24 citizens walking the pavements, two hackers chased by two hunters, a K-9 handler, LODs by distance, one shared
+material library. `npm run build` copies the GLBs into `public/slice` (`runners/copy-slice.mjs`); `?chars=0` runs it
+without characters as a baseline: `node runners/chrome.mjs --scene cast-crowd [--query chars=0]`.

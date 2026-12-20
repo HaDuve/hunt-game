@@ -7,11 +7,14 @@
     "textures": ".venv/bin/python blender/textures.py build/tex",
     "blender": ".venv/bin/python blender/build.py --out build/raw --tex build/tex --lm 2048 --samples 96",
     "optimize": "node pipeline/optimize.mjs build/raw dist",
-    "build": "npm run textures && npm run scans && npm run blender && npm run optimize",
+    "build": "npm run textures && npm run scans && npm run blender && npm run optimize && npm run characters",
     "check": "node pipeline/check.mjs",
     "shots": "node pipeline/check.mjs --shots",
     "viewer": "node pipeline/serve.mjs 5180",
-    "scans": ".venv/bin/python -I pipeline/scans.py sources/scans.json build/tex"
+    "scans": ".venv/bin/python -I pipeline/scans.py sources/scans.json build/tex",
+    "characters": ".venv/bin/python blender/characters.py --out build/raw && node pipeline/optimize-characters.mjs build/raw/characters dist/characters",
+    "check:cast": "node pipeline/check-cast.mjs",
+    "shots:cast": "node pipeline/check-cast.mjs --shots"
   },
   "license": "CC0-1.0",
   "dependencies": {

@@ -4,7 +4,7 @@
   "type": "module",
   "description": "Performance budget harness for the neon noir PoC (thread 5). Budgets in budgets.json.",
   "scripts": {
-    "build": "vite build",
+    "build": "node runners/copy-slice.mjs && vite build",
     "dev": "vite",
     "bench": "node runners/chrome.mjs",
     "bench:android": "node runners/device.mjs android",

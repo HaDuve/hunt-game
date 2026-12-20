@@ -1,0 +1,214 @@
+{
+  "date": "2026-12-20T14:41:56.250Z",
+  "budget": {
+    "drawCalls": 150,
+    "firstLoadMB": 10
+  },
+  "firstLoad": {
+    "street_block.glb": 2332888,
+    "street_block_lm.ktx2": 566721,
+    "probe.hdr": 392778,
+    "runner.glb": 226076,
+    "characters/materials.glb": 108284,
+    "characters/nova.glb (player)": 319636,
+    "characters/agent.glb (hunter)": 332440,
+    "basis_transcoder (js+wasm)": 584862,
+    "meshopt_decoder": 24850
+  },
+  "firstLoadTotal": 4888535,
+  "files": {
+    "agent.glb": 332440,
+    "aristocrat.glb": 175824,
+    "blade.glb": 294964,
+    "breaker.glb": 332820,
+    "bulwark.glb": 284164,
+    "busker.glb": 155224,
+    "cipher.glb": 318116,
+    "cook.glb": 159444,
+    "courier.glb": 180276,
+    "fighter.glb": 157436,
+    "fixer.glb": 173740,
+    "grenadier.glb": 328160,
+    "handler.glb": 316668,
+    "interceptor.glb": 306424,
+    "k9.glb": 82536,
+    "marksman.glb": 306796,
+    "materials.glb": 108284,
+    "medic.glb": 196548,
+    "monk.glb": 149208,
+    "nova.glb": 319636,
+    "office.glb": 158016,
+    "patch.glb": 323196,
+    "relic.glb": 319136,
+    "reporter.glb": 184180,
+    "ripperdoc.glb": 175120,
+    "scavenger.glb": 180764,
+    "spider.glb": 42520,
+    "static.glb": 304444,
+    "trooper.glb": 314588,
+    "vector.glb": 301484
+  },
+  "rows": [
+    {
+      "shot": "crowd",
+      "tier": "low",
+      "actors": 30,
+      "lods": {
+        "lod0": 4,
+        "lod1": 14,
+        "lod2": 4,
+        "culled": 8
+      },
+      "drawCalls": 69,
+      "triangles": 63150,
+      "geoMB": 2.9,
+      "swiftshaderMs": 45.09,
+      "errors": 0
+    },
+    {
+      "shot": "crowd",
+      "tier": "mid",
+      "actors": 30,
+      "lods": {
+        "lod0": 4,
+        "lod1": 14,
+        "lod2": 4,
+        "culled": 8
+      },
+      "drawCalls": 82,
+      "triangles": 63163,
+      "geoMB": 3,
+      "swiftshaderMs": 55.85,
+      "errors": 0
+    },
+    {
+      "shot": "crowd",
+      "tier": "high",
+      "actors": 30,
+      "lods": {
+        "lod0": 4,
+        "lod1": 14,
+        "lod2": 4,
+        "culled": 8
+      },
+      "drawCalls": 82,
+      "triangles": 63163,
+      "geoMB": 3,
+      "swiftshaderMs": 60.31,
+      "errors": 0
+    },
+    {
+      "shot": "crowd",
+      "tier": "phone-mid",
+      "actors": 30,
+      "lods": {
+        "lod0": 0,
+        "lod1": 5,
+        "lod2": 7,
+        "culled": 18
+      },
+      "drawCalls": 53,
+      "triangles": 32539,
+      "geoMB": 1.8,
+      "swiftshaderMs": 53.31,
+      "errors": 0
+    },
+    {
+      "shot": "crowd",
+      "tier": "phone-high",
+      "actors": 30,
+      "lods": {
+        "lod0": 0,
+        "lod1": 5,
+        "lod2": 7,
+        "culled": 18
+      },
+      "drawCalls": 53,
+      "triangles": 32539,
+      "geoMB": 1.8,
+      "swiftshaderMs": 50.49,
+      "errors": 0
+    },
+    {
+      "shot": "hackers",
+      "tier": "high",
+      "actors": 8,
+      "lods": {
+        "lod0": 8,
+        "lod1": 0,
+        "lod2": 0,
+        "culled": 0
+      },
+      "drawCalls": 62,
+      "triangles": 94812,
+      "geoMB": 3.2,
+      "swiftshaderMs": 54.57,
+      "errors": 0
+    },
+    {
+      "shot": "hunters",
+      "tier": "high",
+      "actors": 9,
+      "lods": {
+        "lod0": 9,
+        "lod1": 0,
+        "lod2": 0,
+        "culled": 0
+      },
+      "drawCalls": 62,
+      "triangles": 106522,
+      "geoMB": 3.6,
+      "swiftshaderMs": 52.14,
+      "errors": 0
+    },
+    {
+      "shot": "citizens",
+      "tier": "high",
+      "actors": 12,
+      "lods": {
+        "lod0": 12,
+        "lod1": 0,
+        "lod2": 0,
+        "culled": 0
+      },
+      "drawCalls": 86,
+      "triangles": 70958,
+      "geoMB": 2.8,
+      "swiftshaderMs": 51.46,
+      "errors": 0
+    },
+    {
+      "shot": "hero",
+      "tier": "high",
+      "actors": 2,
+      "lods": {
+        "lod0": 2,
+        "lod1": 0,
+        "lod2": 0,
+        "culled": 0
+      },
+      "drawCalls": 36,
+      "triangles": 37644,
+      "geoMB": 1.4,
+      "swiftshaderMs": 54.17,
+      "errors": 0
+    }
+  ],
+  "checks": [
+    {
+      "budget": "Draw calls < 150",
+      "value": 86,
+      "pass": true
+    },
+    {
+      "budget": "First load < 10 MB",
+      "value": 4.66,
+      "pass": true
+    },
+    {
+      "budget": "No load or runtime errors",
+      "value": 0,
+      "pass": true
+    }
+  ]
+}

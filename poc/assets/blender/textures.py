@@ -374,6 +374,45 @@ def props_palette(out):
     return cols
 
 
+# ---------- characters (neutral greys: each character tints them with vertex colour) ----------
+
+def leather(out, n=256):
+    """Coat / boot / glove leather: grain + creases, light grey so COLOR_0 sets the hue (0.3 m per tile)."""
+    grain = fbm(n, 0.2, seed=61)
+    crease = np.clip(1 - np.abs(fbm(n, 1.6, seed=62) - 0.5) * 18, 0, 1)
+    tone = 0.78 + 0.12 * fbm(n, 2.2, seed=63) - 0.1 * crease
+    save_rgb(f"{out}/leather_color.png", np.stack([tone] * 3, -1))
+    save_orm(f"{out}/leather_orm.png", 1 - 0.25 * crease, np.clip(0.38 + 0.18 * grain + 0.2 * crease, 0, 1), np.zeros_like(grain))
+    Image.fromarray(normal_from_height(0.5 * grain - 0.8 * crease, 2.0)).save(f"{out}/leather_normal.png")
+
+
+def armor(out, n=512):
+    """Hard-surface plates: panel seams, bolts, edge wear and a carbon weave in the recesses (0.5 m per tile)."""
+    y, x = np.mgrid[0:n, 0:n] / n
+    cell = 8
+    gx, gy = (x * cell) % 1, (y * cell / 2) % 1
+    seam = ((gx < 0.02) | (gy < 0.02)).astype(float)
+    bolt = (((gx - 0.08) ** 2 + (gy - 0.08) ** 2) < 0.0012).astype(float)
+    weave = ((np.sin(x * np.pi * 2 * 96) * np.sin(y * np.pi * 2 * 96)) > 0).astype(float)
+    wear = np.clip((fbm(n, 1.2, seed=71) - 0.6) * 5, 0, 1)
+    fine = fbm(n, 0.3, seed=72)
+    tone = 0.82 + 0.08 * fine - 0.35 * seam + 0.1 * wear
+    save_rgb(f"{out}/armor_color.png", np.stack([np.clip(tone, 0, 1)] * 3, -1))
+    save_orm(f"{out}/armor_orm.png", 1 - 0.5 * seam, np.clip(0.32 + 0.12 * fine + 0.25 * seam - 0.12 * wear + 0.05 * weave, 0.08, 1),
+             np.clip(0.35 + 0.5 * wear + 0.4 * bolt, 0, 1))
+    Image.fromarray(normal_from_height(-1.2 * seam + 0.8 * bolt + 0.15 * fine + 0.05 * weave, 3)).save(f"{out}/armor_normal.png")
+
+
+def skin(out, n=256):
+    """Skin micro detail: pores and blotches; tone comes from vertex colour (0.12 m per tile)."""
+    pores = fbm(n, 0.1, seed=81)
+    blotch = fbm(n, 2.4, seed=82)
+    tone = 0.86 + 0.08 * blotch + 0.03 * pores
+    save_rgb(f"{out}/skin_color.png", np.stack([tone, tone * 0.97, tone * 0.95], -1))
+    save_orm(f"{out}/skin_orm.png", np.ones_like(pores), np.clip(0.5 + 0.12 * pores - 0.05 * blotch, 0, 1), np.zeros_like(pores))
+    Image.fromarray(normal_from_height(0.3 * pores + 0.05 * blotch, 1.0)).save(f"{out}/skin_normal.png")
+
+
 def main(out):
     os.makedirs(out, exist_ok=True)
     asphalt(out); pavers(out); concrete(out); brick(out)
@@ -381,6 +420,7 @@ def main(out):
     metal(out, "metal_dark", "2a2c30", metalness=0.6, rough0=0.35)
     fabric(out); windows(out); signs(out); shopfronts(out)
     neon_palette(out); props_palette(out)
+    leather(out); armor(out); skin(out)
     # CC0 scans (Poly Haven, ambientCG) override procedural maps slot by slot; log them in LICENSES.md
     src = os.path.join(HERE, "..", "sources")
     if os.path.isdir(src):
