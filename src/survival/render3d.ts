@@ -4,6 +4,8 @@
 // exactly, so taps, overlays and the HUD line up without any change.
 import * as THREE from 'three';
 import { Post3D } from './post3d';
+import { DAY_LIGHT } from './grade';
+import { dressDistrict } from './dressing';
 import { Fx3D, fxSceneFrom } from './fx3d';
 import { HeadPart, MAX_HEAD_PARTS } from './figure';
 
@@ -770,6 +772,13 @@ export class Renderer3D {
       g.box(l.x - 0.018, 0, l.y - 0.018, l.x + 0.018, LAMP_H, l.y + 0.018, col('#3a3f48'), col('#3a3f48'), { dark: 0.8 });
       g.ball(l.x, LAMP_H, l.y, 0.05, 0.05, 0.05, col('#d9dde3'), { glow: col('#ffe2a0') });
     }
+    // Neon noir dressing (dressing.ts): decorative boxes merged into this same mesh, so no extra draw call.
+    for (const d of dressDistrict(sc)) {
+      const o: QOpt = { cell: d.roof ? [(d.cell[0] + 0.5) / CW, (d.cell[1] + 0.5) / CH, 1] : [(d.cell[0] + 0.5) / CW, (d.cell[1] + 0.5) / CH, 0] };
+      if (d.glow) o.glow = col(d.glow);
+      const c = col(d.color);
+      g.box(d.x0, d.y0, d.z0, d.x1, d.y1, d.z1, c, c, o);
+    }
     this.bakeRefl(sc, wins);
     const geo = g.build();
     const mesh = new THREE.Mesh(geo, this.world('static'));
@@ -888,9 +897,9 @@ export class Renderer3D {
     // Sky light from above.
     const sky = this.cB.setRGB(0.58 + (0.14 - 0.58) * k, 0.64 + (0.17 - 0.64) * k, 0.78 + (0.38 - 0.78) * k);
     sky.r += (0.52 - sky.r) * dusk * 0.5; sky.g += (0.36 - sky.g) * dusk * 0.5; sky.b += (0.44 - sky.b) * dusk * 0.5;
-    const grey = (sky.r + sky.g + sky.b) / 3, ov = wet * 0.55 * (1 - k);
+    const grey = (sky.r + sky.g + sky.b) / 3, ov = Math.max(DAY_LIGHT.overcast, wet * 0.55) * (1 - k);
     sky.r += (grey * 0.95 - sky.r) * ov; sky.g += (grey * 0.97 - sky.g) * ov; sky.b += (grey - sky.b) * ov;
-    this.U.uSky.value.copy(sky).multiplyScalar(dark);
+    this.U.uSky.value.copy(sky).multiplyScalar(dark * (1 - (1 - DAY_LIGHT.skyScale) * (1 - k)));
     this.U.uSkyRefl.value.copy(sky).multiplyScalar(dark * (0.5 - 0.2 * k));
     // Ground light from below, and the bounce of the sun off the ground (it carries the ground's colour).
     this.U.uGnd.value.setRGB(0.55 + (0.12 - 0.55) * k, 0.55 + (0.13 - 0.55) * k, 0.58 + (0.29 - 0.58) * k).multiplyScalar(dark);
@@ -904,7 +913,7 @@ export class Renderer3D {
     // People's shadows: a capsule along the light's ground direction, longer when the light is low.
     const hl = Math.hypot(this.U.uSunDir.value.x, this.U.uSunDir.value.z) || 1;
     this.shU.uShDir.value.set(-this.U.uSunDir.value.x / hl, -this.U.uSunDir.value.z / hl, Math.min(1.1, 0.42 * hl / Math.max(0.2, this.U.uSunDir.value.y)));
-    this.shU.uShK.value = (0.42 * sunW * (1 - 0.6 * wet) + 0.2 * moonW) * dark;
+    this.shU.uShK.value = (DAY_LIGHT.personShadow * sunW * (1 - 0.6 * wet) + 0.2 * moonW) * dark;
     this.shU.uContact.value = 0.34 + 0.1 * wet;
     this.r.setClearColor(this.bg.setRGB(0.012 + (0.004 - 0.012) * k, 0.014 + (0.005 - 0.014) * k, 0.02 + (0.014 - 0.02) * k));
     if (this.halos) { const m = this.halos.material as THREE.PointsMaterial; m.opacity = 0.4 * k * (f.blackout ? 0 : 1); m.size = f.tw * 0.55 * this.sceneDpr(); this.halos.visible = m.opacity > 0.01; }
