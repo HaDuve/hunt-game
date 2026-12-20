@@ -1,7 +1,7 @@
 // Dressing the world (decision 157, neon noir): neon blade signs, lit shop fronts, rooftop billboards and cables slung
 // between buildings, laid over the districts WITHOUT touching a block's shape or material. Purely decorative: the renderer
 // reads this and nothing else does. The sim, the walkable grid (world.ts, props.ts footprints), sight, pathing and the bot
-// never import this file (asserted in props.test.ts), so a prop has no collision and blocks no line of sight.
+// never import this file (asserted in dressing.test.ts), so a prop has no collision and blocks no line of sight.
 //
 // Cost: every piece is a box merged into the district's one static mesh, so dressing adds NO draw calls and no
 // instances, only vertices, and each block (4x4 cells) is capped at `DRESS_CAPS.maxPiecesPerBlock` boxes.
@@ -13,7 +13,7 @@ export const STORY = 0.2 / 0.61237;
 /** A block is 4x4 cells (city.ts). */
 export const BLOCK = 4;
 
-/** Documented caps, asserted in props.test.ts. */
+/** Documented caps, asserted in dressing.test.ts. */
 export const DRESS_CAPS = {
   /** Every district layout gets at least this many neon signs (blade signs; billboards and shop fronts come on top). */
   minNeonSigns: 60,

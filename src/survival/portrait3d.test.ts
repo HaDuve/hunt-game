@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PORTRAIT_CACHE_MAX, PortraitCache, portraitKey, portraitModel, portraitRequest, portraitRim, portraitSource } from './portrait3d';
+import { flipRows, hasVisiblePixels, portraitWants3D, portraitRimGain, PORTRAIT_CACHE_MAX, PortraitCache, portraitKey, portraitModel, portraitRequest, portraitRim, portraitSource } from './portrait3d';
 import { NEON } from './neon';
 import { MAX_HEAD_PARTS } from './figure';
 import { Appearance } from './meta';
@@ -92,5 +92,32 @@ describe('portrait model and 2D fallback (#57)', () => {
     drawPortrait(ctx, 96, 118, 'hunter', A, { nemesis: true, bare: true });
     expect(shadows.has(NEON.danger)).toBe(true);
     expect(strokes.has(NEON.danger)).toBe(false); // bare art has no frame
+  });
+});
+
+describe('native snapshot outcome (#57 review)', () => {
+  const key = portraitKey('hunter', A);
+  it('a failed snapshot for this key flips the portrait to 2D; another key or a success does not', () => {
+    expect(portraitWants3D('3d', { key, failed: false }, key, false)).toBe(true);
+    expect(portraitWants3D('3d', { key, failed: true }, key, false)).toBe(false);
+    expect(portraitWants3D('3d', { key: 'old', failed: true }, key, false)).toBe(true);
+    expect(portraitWants3D('3d', { key, failed: false }, key, true)).toBe(false);
+    expect(portraitWants3D('2d', { key, failed: false }, key, false)).toBe(false);
+  });
+  it('a read-back with no visible pixel is blank, not a portrait', () => {
+    expect(hasVisiblePixels(new Uint8Array(16 * 4))).toBe(false);
+    const px = new Uint8Array(16 * 4); px[4 * 9 + 3] = 1;
+    expect(hasVisiblePixels(px)).toBe(true);
+    const rgbOnly = new Uint8Array(16 * 4); rgbOnly[0] = 255;
+    expect(hasVisiblePixels(rgbOnly)).toBe(false);
+  });
+  it('flips rows bottom-first to top-first', () => {
+    const px = Uint8Array.from([1, 1, 1, 1, 2, 2, 2, 2]);
+    expect([...flipRows(px, 1, 2)]).toEqual([2, 2, 2, 2, 1, 1, 1, 1]);
+  });
+  it('hunters rim in the one danger red, dimmer than the nemesis', () => {
+    expect(portraitRim('hunter')).toBe(NEON.danger);
+    expect(portraitModel('hunter', A).rimGain).toBeLessThan(portraitModel('hunter', A, { nemesis: true }).rimGain);
+    expect(portraitRimGain('worker')).toBe(1);
   });
 });

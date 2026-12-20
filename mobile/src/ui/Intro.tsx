@@ -264,7 +264,7 @@ export function ServerRoom({ crew, you, lines, next, skip, insets }: {
   next: () => void; skip: () => void; insets: { top: number; bottom: number };
 }) {
   const [t, setT] = useState(0);
-  const t0 = useRef(Date.now()), fin = useRef(false), rang = useRef(false);
+  const t0 = useRef(Date.now()), fin = useRef(false);
   const { width, height } = useWindowDimensions();
   const go = () => { if (fin.current) return; fin.current = true; next(); };
   useEffect(() => {
@@ -272,8 +272,7 @@ export function ServerRoom({ crew, you, lines, next, skip, insets }: {
     const f = () => {
       const e = Date.now() - t0.current;
       setT(e);
-      if (e > 2350 && !rang.current) { rang.current = true; sfx.alarm(); sfx.buzz([40, 40, 40]); }
-      if (e >= 3600) { go(); return; }
+      // The game owns the hideout clock (alarm sound, the move to the street): this only draws the room.
       raf = requestAnimationFrame(f);
     };
     raf = requestAnimationFrame(f);
@@ -338,8 +337,8 @@ export function ServerRoom({ crew, you, lines, next, skip, insets }: {
 
 /** The hideout in the world renderer (decision 159): the 3D server room is the picture, so all that is left on top is the line
  *  being said, in a bubble with the speaker's colour, and ⏭ to skip the whole opening. The game drives the shots and the end. */
-export function HideoutCaptions({ caption, skip, insets }: {
-  caption: () => { text: string; name: string; c: string; op: number } | null; skip: () => void; insets: { top: number; bottom: number };
+export function HideoutCaptions({ caption, next, skip, insets }: {
+  caption: () => { text: string; name: string; c: string; op: number } | null; next: () => void; skip: () => void; insets: { top: number; bottom: number };
 }) {
   const [c, setC] = useState<ReturnType<typeof caption>>(null);
   useEffect(() => {
@@ -350,6 +349,8 @@ export function HideoutCaptions({ caption, skip, insets }: {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
+      {/* Tap anywhere for the street, as before; the skip button sits above it. */}
+      <Press noFocus accessibilityLabel="Next" onPress={next} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} />
       {c ? (
         <View pointerEvents="none" style={{ position: 'absolute', left: 24, right: 24, bottom: 56 + insets.bottom, alignItems: 'center', opacity: c.op }}>
           <View style={{ maxWidth: 420, borderRadius: 12, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: RAW.white, borderBottomWidth: 3, borderBottomColor: c.c }}>

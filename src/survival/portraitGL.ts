@@ -31,8 +31,8 @@ export function buildPortraitScene(m: PortraitModel, w: number, h: number) {
   }
   scene.add(new THREE.AmbientLight(0xb8c6ff, 1.9));
   const key = new THREE.DirectionalLight(0xdbe8ff, 2.4); key.position.set(3, 4, 5); scene.add(key);
-  const rim = new THREE.DirectionalLight(new THREE.Color(m.rim), 3.2); rim.position.set(-4, 2, -5); scene.add(rim);
-  const rim2 = new THREE.DirectionalLight(new THREE.Color(m.rim), 1.6); rim2.position.set(5, 1, -3); scene.add(rim2);
+  const rim = new THREE.DirectionalLight(new THREE.Color(m.rim), 3.2 * m.rimGain); rim.position.set(-4, 2, -5); scene.add(rim);
+  const rim2 = new THREE.DirectionalLight(new THREE.Color(m.rim), 1.6 * m.rimGain); rim2.position.set(5, 1, -3); scene.add(rim2);
   // A three-quarter view: from the front and a little to the side the face looks to.
   const H = m.top - m.bottom, W = H * (w / h), mid = (m.top + m.bottom) / 2;
   const cam = new THREE.OrthographicCamera(-W / 2, W / 2, H / 2, -H / 2, 0.1, 100);

@@ -26,3 +26,9 @@ export function glitchPlan(reducedMotion: boolean): GlitchPlan | null {
   if (reducedMotion) return null;
   return { ms: GLITCH_MS, steps: [{ at: 0, dx: -6, top: true }, { at: 60, dx: 5, top: false }, { at: 120, dx: -3, top: true }, { at: 170, dx: 2, top: false }] };
 }
+
+/** The theme tokens of the two glitch split layers: red only when the headline itself means danger, else magenta over cyan
+ *  (cyan headlines get ink in place of the cyan layer so the layers still differ from the text). Pure. */
+export function splitTokens(meaning: Meaning): { top: 'danger' | 'magenta'; bottom: 'cyan' | 'ink' } {
+  return { top: meaning === 'danger' ? 'danger' : 'magenta', bottom: meaning === 'info' ? 'ink' : 'cyan' };
+}

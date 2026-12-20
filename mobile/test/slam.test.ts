@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { GLITCH_MS, MEANINGS, beatMeaning, glitchPlan } from '../src/ui/slam';
+import { GLITCH_MS, MEANINGS, beatMeaning, glitchPlan, splitTokens } from '../src/ui/slam';
 
 const SRC = join(__dirname, '../src');
 const read = (p: string) => readFileSync(join(SRC, p), 'utf8');
@@ -28,13 +28,14 @@ describe('reduced motion', () => {
   });
 });
 
-describe('every beat the game raises carries a headline meaning', () => {
-  it('each beatCard call site uses a kind with a meaning, and beats store it', async () => {
-    const game = read('game/game.ts');
-    const kinds = [...game.matchAll(/beatCard\('(\w+)'/g)].map((m) => m[1]);
-    expect(new Set(kinds)).toEqual(new Set(['day', 'clue', 'wanted', 'lost', 'rival', 'caughtby', 'win', 'collapse']));
-    for (const k of kinds) expect(MEANINGS).toContain(beatMeaning(k));
-    expect(game).toMatch(/meaning: beatMeaning\(kind\)/);
+describe('glitch split colours', () => {
+  it('use red only when the headline means danger, and always differ from each other', () => {
+    for (const m of MEANINGS) {
+      const t = splitTokens(m);
+      expect([t.top, t.bottom].includes('danger' as never)).toBe(m === 'danger');
+      expect(t.top).not.toBe(t.bottom);
+    }
+    expect(splitTokens('good')).toEqual({ top: 'magenta', bottom: 'cyan' });
   });
 });
 

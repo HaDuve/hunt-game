@@ -24,5 +24,5 @@ export function start3D(canvas: HTMLCanvasElement): (() => void) | null {
   // A lost GPU context (tab in the background on a low-memory phone) falls back to 2D for the rest of the session.
   const lost = (e: Event) => { e.preventDefault(); set3D(null); canvas.style.display = 'none'; };
   canvas.addEventListener('webglcontextlost', lost);
-  return () => { canvas.removeEventListener('webglcontextlost', lost); set3D(null); r.r.dispose(); };
+  return () => { canvas.removeEventListener('webglcontextlost', lost); set3D(null); r.dispose(); r.r.dispose(); };
 }

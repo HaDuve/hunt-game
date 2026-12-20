@@ -1,7 +1,7 @@
 // The hideout set (#58): plain geometry, no GL. The room has a big screen, racks, a table with four sticks and a door, and
 // the four of you stand inside it.
 import { describe, expect, it } from 'vitest';
-import { STAGE, stageParts } from './stage3d';
+import { STAGE, TRACE_STEP, stageParts, traceStep } from './stage3d';
 import { HIDEOUT_EXITS, HIDEOUT_SEATS } from './story';
 
 describe('hideout set', () => {
@@ -21,5 +21,16 @@ describe('hideout set', () => {
     for (const [, z] of HIDEOUT_SEATS) expect(z).toBeLessThan(STAGE.table.z0);
     expect(STAGE.screen.x0).toBeGreaterThan(STAGE.x0);
     expect(STAGE.screen.x1).toBeLessThan(STAGE.x1);
+  });
+});
+
+describe('trace repaint (#58 review)', () => {
+  it('is quantised to 2-5% steps, ending exactly on 100', () => {
+    expect(TRACE_STEP).toBeGreaterThanOrEqual(2); expect(TRACE_STEP).toBeLessThanOrEqual(5);
+    const seen = new Set<number>();
+    for (let t = 38; t <= 100; t++) seen.add(traceStep(t));
+    expect(seen.size).toBeLessThanOrEqual(Math.ceil(62 / TRACE_STEP) + 2);
+    expect(traceStep(100)).toBe(100);
+    expect(traceStep(99)).toBeLessThan(100);
   });
 });

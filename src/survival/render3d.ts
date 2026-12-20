@@ -577,6 +577,9 @@ export class Renderer3D {
     this.U.uRefl.value = t;
   }
 
+  /** Free what the renderer built that three.js doesn't own: the hideout set (geometry, materials, trace texture). */
+  dispose() { this.stage.dispose(); }
+
   /** Build one district as a handful of meshes. Called when you enter a district. */
   private build(sc: Scene3D) {
     this.cur = sc;

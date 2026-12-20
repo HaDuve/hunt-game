@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { AlphaType, Canvas, ColorType, Group, Image as SkImageView, LinearGradient, Mask, Picture, Rect, Skia, vec, type SkImage } from '@shopify/react-native-skia';
 import { Look, drawPortrait, portraitBackdrop, portraitFrame } from '../../../src/survival/render';
-import { PORTRAIT_PX, PortraitCache, portraitRequest } from '../../../src/survival/portrait3d';
+import { PORTRAIT_PX, PortraitCache, portraitKey, portraitRequest, portraitWants3D } from '../../../src/survival/portrait3d';
 import type { Appearance } from '../../../src/survival/meta';
 import { Skia2D, recordFrame } from '../canvas/skia2d';
 import { skiaEnv } from './GameCanvas';
@@ -32,17 +32,21 @@ function snapshot(req: ReturnType<typeof portraitRequest>, full: boolean): Promi
   return p;
 }
 
-export default function Portrait({ look, app, nemesis, w, h, radius = 12, ring, bare, full, fade, hood }: { look: Look; app?: Appearance; nemesis?: boolean; w: number; h: number; radius?: number; ring?: string; bare?: boolean; full?: boolean; fade?: boolean; hood?: string }) {
   const o = { nemesis, bare, full, hood };
-  const req = portraitRequest(look, app, o, has3D, snaps.failed);
-  const [img, setImg] = useState<SkImage | null>(() => (req.source === '3d' ? snaps.peek(req.key) ?? null : null));
+  // The request is memoised on what changes the figure; `st` records the snapshot (or its failure) for one key.
+  const o = useMemo(() => ({ nemesis, bare, full, hood }), [nemesis, bare, full, hood]);
+  const key = portraitKey(look, app, o);
+  const req = useMemo(() => portraitRequest(look, app, o, has3D, snaps.failed), [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [st, setSt] = useState<{ key: string; img: SkImage | null; failed: boolean }>(() => ({ key: req.key, img: req.source === '3d' ? snaps.peek(req.key) ?? null : null, failed: false }));
   useEffect(() => {
-    if (req.source !== '3d') { setImg(null); return; }
+    if (req.source !== '3d') return;
     let live = true;
-    snapshot(req, !!full).then((i) => { if (live) setImg(i); }).catch(() => { if (live) setImg(null); });
+    const done = (i: SkImage | null) => { if (live) setSt({ key: req.key, img: i, failed: !i }); };
+    snapshot(req, !!full).then(done, () => done(null));
     return () => { live = false; };
-  }, [req.key, req.source, full]);
-  const want3D = req.source === '3d' && !snaps.failed.has(req.key);
+  }, [req.key, req.source, full]); // eslint-disable-line react-hooks/exhaustive-deps
+  const img = st.key === req.key ? st.img : snaps.peek(req.key) ?? null;
+  const want3D = portraitWants3D(req.source, st, req.key, snaps.failed.has(req.key));
   const pic = useMemo(() => want3D ? null : recordFrame(skiaEnv, new Skia2D(skiaEnv), w, h, (c) => { try { drawPortrait(c, w, h, look, app, o); } catch { /* drawn above */ } }), [look, app, nemesis, w, h, bare, full, hood, want3D]);
   const back = useMemo(() => recordFrame(skiaEnv, new Skia2D(skiaEnv), w, h, (c) => portraitBackdrop(c, w, h, o)), [nemesis, w, h, bare]);
   const frame = useMemo(() => recordFrame(skiaEnv, new Skia2D(skiaEnv), w, h, (c) => portraitFrame(c, w, h, look, o)), [look, nemesis, w, h, bare]);

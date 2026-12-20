@@ -1,5 +1,5 @@
 // The day look (decision 157): cooler and overcast with harder shadows, so a day already reads as neon noir.
-// One place for the numbers, shared by post3d.ts (colour grade) and render3d.ts (light), and asserted in props.test.ts.
+// One place for the numbers, shared by post3d.ts (colour grade) and render3d.ts (light), and asserted in dressing.test.ts.
 
 /** The day end (k = 0) of the colour grade, as it was before the neon noir restyle (warm and clear). */
 export const PREV_DAY_GRADE = { temperature: 0.012, lift: [0.008, 0.004, 0], gain: [1.012, 1.0, 0.975] } as const;

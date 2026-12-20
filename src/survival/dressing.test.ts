@@ -27,13 +27,11 @@ describe('neon dressing', () => {
     expect(n).toBeGreaterThanOrEqual(KINDS.length);
   });
 
-  it('stays under the documented per-block piece cap and adds no draw calls or instances', () => {
+  it('stays under the documented per-block piece cap', () => {
     eachDistrict((d) => {
       const st = dressStats(dressDistrict(staticScene(d)));
       expect(st.maxPerBlock, d.key).toBeLessThanOrEqual(DRESS_CAPS.maxPiecesPerBlock);
     });
-    expect(DRESS_CAPS.drawCalls).toBe(0);
-    expect(DRESS_CAPS.instances).toBe(0);
     // The worst case the per-kind limits allow also fits the cap (3 signs, 1 billboard, 2 cables, up to 3 shop fronts per block).
     const { signs, billboards, cables } = DRESS_CAPS.perBlock;
     expect(signs * 2 + billboards * 4 + cables * 4 + 3 * 2).toBeLessThanOrEqual(DRESS_CAPS.maxPiecesPerBlock);

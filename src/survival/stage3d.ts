@@ -78,6 +78,10 @@ const geo = (p: Part) => {
   return g;
 };
 
+/** The trace as the screen shows it: quantised to 4% steps (100 stays 100), so the big canvas is not repainted and re-uploaded every percent. */
+export const TRACE_STEP = 4;
+export const traceStep = (t: number): number => (t >= 100 ? 100 : Math.floor(t / TRACE_STEP) * TRACE_STEP);
+
 /** The set as three.js objects; one group, moved to the door and sunk with `sink`. */
 export class Stage3D {
   readonly group = new THREE.Group();
@@ -100,7 +104,8 @@ export class Stage3D {
   }
   /** Redraw the trace screen when it changed. */
   private paint(trace: number, alarm: boolean) {
-    const key = `${trace}|${alarm}`;
+    // The trace repaints in 4% steps (about 25 times in the climb, not on every percent).
+    const key = `${traceStep(trace)}|${alarm}`;
     if (!this.screen) {
       const c = this.tex.surface(); c.width = 512; c.height = 160;
       const tex = this.tex.texture(c as never); tex.colorSpace = THREE.SRGBColorSpace;
@@ -125,12 +130,24 @@ export class Stage3D {
     if (!f || !g.visible) return false;
     g.position.set(f.ox, 0, f.oz);
     g.scale.y = Math.max(0.001, 1 - f.sink);
-    this.paint(f.trace, f.alarm);
+    this.paint(traceStep(f.trace), f.alarm);
     const ph = Math.floor(f.now / 160) & 1, m = this.mats;
     m.ledA.color.setScalar(ph ? 0.25 : 1); m.ledB.color.setScalar(ph ? 1 : 0.25);
     m.door.color.setScalar(0.35 + 0.65 * f.door);
     m.beacon.color.setScalar(f.alarm ? 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(f.now / 90)) : 0.08);
     this.sticks.forEach((s, k) => { s.visible = f.sticks[k] !== false; });
     return true;
+  }
+  /** Free the set's geometries, materials and the trace screen's texture (the canvas is the host's). */
+  dispose() {
+    this.group.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.geometry) m.geometry.dispose();
+      const mat = m.material as THREE.Material | undefined;
+      mat?.dispose();
+    });
+    this.screen?.tex.dispose();
+    this.screen = null;
+    this.group.clear();
   }
 }

@@ -12,7 +12,16 @@ let webgl: boolean | undefined;
 /** The browser can draw 3D portraits when it has WebGL 2 and the player hasn't forced the classic look (localStorage `stc_gfx` = `2d`). */
 function can3D(): boolean {
   if (webgl === undefined) {
-    try { webgl = localStorage.getItem('stc_gfx') !== '2d' && !!document.createElement('canvas').getContext('webgl2'); } catch { webgl = false; }
+    try {
+      let ok = false;
+      if (localStorage.getItem('stc_gfx') !== '2d') {
+        // Probe, then release the context at once so the page keeps its contexts for the world.
+        const gl = document.createElement('canvas').getContext('webgl2');
+        ok = !!gl;
+        gl?.getExtension('WEBGL_lose_context')?.loseContext();
+      }
+      webgl = ok;
+    } catch { webgl = false; }
   }
   return webgl;
 }

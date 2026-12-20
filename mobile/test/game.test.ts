@@ -9,7 +9,10 @@ import { SCALE, centre, dist } from '../../src/survival/world';
 import { setWeather, toScreen } from '../../src/survival/render';
 import { HIDEOUT_MS, HIDEOUT_SHOTS, crewLines, hideoutFrame } from '../../src/survival/story';
 import { gateAt, pointAlong, roadHops, routeProgress, sideTo, spotAt, stationAt, transferRoute } from '../src/ui/mapGeom';
-import { PortraitCache, portraitRequest } from '../../src/survival/portrait3d';
+import { PortraitCache, portraitModel, portraitRequest } from '../../src/survival/portrait3d';
+import { buildPortraitScene } from '../../src/survival/portraitGL';
+import { drawPortrait } from '../../src/survival/render';
+import { DAY } from '../../src/survival/sim';
 import { NONE, colorMatrix, cssFilter, filterTarget, isNone, stepFilter } from '../src/ui/canvasFilter';
 
 const buzzes: (number | number[])[] = [];
@@ -202,7 +205,8 @@ describe('entrance', () => {
     expect(g.goAt).toBeGreaterThan(0);
     // On the street outside the hideout door, where the run begins.
     const h = g.s.hideout;
-    if (h) expect(dist(g.s.runner.pos, h.out)).toBeLessThan(1);
+    expect(h).toBeTruthy();
+    expect(dist(g.s.runner.pos, h!.out)).toBeLessThan(1);
     expect(g.stageNow()).toBe(undefined);
     clk.advance(3000, g);
     expect(g.screen).toBe('none');
@@ -1296,20 +1300,33 @@ describe('save slots and starting over (decision 151)', () => {
 });
 
 describe('portraits (#57)', () => {
-  const build = (look: Parameters<typeof portraitRequest>[0], app: unknown, o: Parameters<typeof portraitRequest>[2]) =>
-    [true, false].map((gl) => portraitRequest(look, app as never, o, gl));
-  it('the threat screen builds a portrait for every hunter in the lineup, 3D or 2D, without errors', () => {
+  /** A 2D context that accepts every call (the proxy portrait3d.test.ts uses). */
+  const proxy2D = () => new Proxy({}, {
+    get: (_t, k: string) => {
+      if (k === 'createRadialGradient' || k === 'createLinearGradient') return () => ({ addColorStop: () => undefined });
+      if (k === 'getTransform') return () => ({ a: 1 });
+      if (k === 'measureText') return () => ({ width: 10 });
+      return () => undefined;
+    },
+    set: () => true,
+  }) as unknown as CanvasRenderingContext2D;
+  /** Both sources of a portrait: the 3D scene builds with meshes (no GL needed to build it) and the 2D drawing doesn't throw. */
+  const both = (look: Parameters<typeof portraitRequest>[0], app: unknown, o: Parameters<typeof portraitRequest>[2]) => {
+    const m = portraitModel(look, app as never, o);
+    const sc = buildPortraitScene(m, 192, 232);
+    let meshes = 0;
+    sc.scene.traverse((x) => { if ((x as { isMesh?: boolean }).isMesh) meshes++; });
+    sc.dispose();
+    expect(meshes).toBeGreaterThan(m.parts.length);
+    expect(() => drawPortrait(proxy2D(), 192, 232, look, app as never, o)).not.toThrow();
+  };
+  it('the threat screen builds a 3D scene and a 2D drawing for every hunter in the lineup', () => {
     g.enter(); g.introDone();
     const cast = g.lineup!.cast;
     expect(cast.length).toBeGreaterThan(0);
-    const cache = new PortraitCache<string>();
-    for (const h of cast) {
-      const [a, b] = build('hunter', h.app, { nemesis: h.nemesis });
-      expect(a.source).toBe('3d'); expect(b.source).toBe('2d'); expect(a.key).toBe(b.key);
-      expect(cache.get(a.key, () => 'snap')).toBe('snap');
-    }
+    for (const h of cast) both('hunter', h.app, { nemesis: h.nemesis });
   });
-  it('the debrief screen builds its portrait, 3D or 2D, without errors', () => {
+  it('the debrief screen builds a 3D scene and a 2D drawing for its art', () => {
     deployed();
     clk.advance(CINE.ms + 300, g);
     g.skipTips(); g.tip = null;
@@ -1320,10 +1337,42 @@ describe('portraits (#57)', () => {
     expect(g.screen).toBe('result');
     const a = g.endArt()!;
     expect(a).toBeTruthy();
-    const [x, y] = build(a.look, a.app, { nemesis: a.nemesis, bare: true, full: true });
-    expect(x.source).toBe('3d'); expect(y.source).toBe('2d');
-    expect(x.model.parts.length).toBeGreaterThan(0);
-    expect(new PortraitCache<string>().get(x.key, () => 'snap')).toBe('snap');
+    both(a.look, a.app, { nemesis: a.nemesis, bare: true, full: true });
+  });
+});
+
+describe('headline beats the game raises carry their meaning (#51)', () => {
+  /** In a run, past the cinematic and tips, with the director primed. */
+  const running = () => { deployed(); clk.advance(CINE.ms + 300, g); g.skipTips(); g.tip = null; g.beat = null; clk.advance(100, g); g.beat = null; };
+  it('day rollover is neutral', () => {
+    running();
+    g.s.t = (Math.floor(g.s.t / DAY) + 1) * DAY + 1;
+    clk.advance(100, g);
+    expect(g.beat?.kind).toBe('day'); expect(g.beat?.meaning).toBe('neutral');
+  });
+  it('a shard pickup is info', () => {
+    running();
+    g.s.runner.clues += 1;
+    clk.advance(100, g);
+    expect(g.beat?.kind).toBe('clue'); expect(g.beat?.meaning).toBe('info');
+  });
+  it('wanted rising is danger', () => {
+    running();
+    g.s.wanted += 1;
+    clk.advance(100, g);
+    expect(g.beat?.kind).toBe('wanted'); expect(g.beat?.meaning).toBe('danger');
+  });
+  it('losing them is good', () => {
+    running();
+    g.s.log.push({ t: g.s.t, d: g.s.d, kind: 'escaped', text: 'lost them', mins: 3 });
+    clk.advance(100, g);
+    expect(g.beat?.kind).toBe('lost'); expect(g.beat?.meaning).toBe('good');
+  });
+  it('a rival being caught is info', () => {
+    running();
+    g.s.log.push({ t: g.s.t, d: g.s.d, kind: 'rival', text: 'Kai got caught' });
+    clk.advance(100, g);
+    expect(g.beat?.kind).toBe('rival'); expect(g.beat?.meaning).toBe('info');
   });
 });
 

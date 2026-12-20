@@ -37,14 +37,17 @@ export function bodyColor(look: Look, hood?: string): string {
   return look === 'hunter' ? '#23262d' : look === 'hacker' && hood ? hood : ROLE_COLOR[look];
 }
 
+/** How strong the rim light is: hunters glow in the same red as the nemesis, but dimmer. */
+export const portraitRimGain = (look: Look, nemesis?: boolean): number => (look === 'hunter' && !nemesis ? 0.6 : 1);
+
 /** What the neon rim is: the nemesis and hunters glow in the one danger red, your own crew in cyan, everyone else magenta. */
 export function portraitRim(look: Look, nemesis?: boolean): string {
-  return nemesis ? NEON.danger : look === 'hunter' ? NEON.dangerDeep : look === 'hacker' ? NEON.cyan : NEON.magenta;
+  return nemesis || look === 'hunter' ? NEON.danger : look === 'hacker' ? NEON.cyan : NEON.magenta;
 }
 
 /** The scene's data, in head units (skull radius 1, +x forward, +y up): the head parts and a plain body. Pure. */
 export type PortraitModel = {
-  parts: HeadPart[]; body: string; skin: string; full: boolean; rim: string; look: Look;
+  parts: HeadPart[]; body: string; skin: string; full: boolean; rim: string; rimGain: number; look: Look;
   /** World-space frame the camera looks at: the top and bottom of the picture on the y axis, in head units. */
   top: number; bottom: number;
 };
@@ -53,7 +56,7 @@ export function portraitModel(look: Look, app: Appearance | undefined, o: Portra
   // The 2D portrait frames 17 model units (head and shoulders) with the head a third down, or the whole 27.5 with feet at the edge; a head is 3.3 units.
   const H = (o.full ? 27.5 : 17) / 3.3, headY = o.full ? 21.5 / 3.3 : 0;
   const top = o.full ? headY + 1.35 : 1.7;
-  return { parts, body: bodyColor(look, o.hood), skin: parts[0].color, full: !!o.full, rim: portraitRim(look, o.nemesis), look, top, bottom: top - H };
+  return { parts, body: bodyColor(look, o.hood), skin: parts[0].color, full: !!o.full, rim: portraitRim(look, o.nemesis), rimGain: portraitRimGain(look, o.nemesis), look, top, bottom: top - H };
 }
 
 /** One request for a portrait: the source it will come from, its cache key and (for 3D) the model. */
@@ -96,3 +99,22 @@ export class PortraitCache<T> {
 
 /** A colour for the 2D fallback's rim as a darker edge of the same hue (the inner line of the double rim). */
 export const rimInner = (rim: string) => shade(rim, 0.55);
+
+/** True when any pixel of an RGBA buffer has alpha > 0. A snapshot with none is blank (a failed read-back), not a portrait. Pure. */
+export function hasVisiblePixels(px: ArrayLike<number>): boolean {
+  for (let i = 3; i < px.length; i += 4) if (px[i] > 0) return true;
+  return false;
+}
+
+/** Flip an RGBA buffer's rows (GL reads bottom row first, Skia wants top row first). Pure. */
+export function flipRows(px: Uint8Array, w: number, h: number): Uint8Array {
+  const row = w * 4, out = new Uint8Array(px.length);
+  for (let y = 0; y < h; y++) out.set(px.subarray((h - 1 - y) * row, (h - y) * row), y * row);
+  return out;
+}
+
+/** Whether a native portrait shows the 3D snapshot. `st` is the component's own record of a null/thrown snapshot (for `st.key`);
+ *  `cacheFailed` is the shared cache saying this key failed. Any failure flips it to the 2D drawing. Pure. */
+export function portraitWants3D(source: PortraitSource, st: { key: string; failed: boolean }, key: string, cacheFailed: boolean): boolean {
+  return source === '3d' && !cacheFailed && !(st.failed && st.key === key);
+}
