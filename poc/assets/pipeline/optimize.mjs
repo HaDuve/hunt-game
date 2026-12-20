@@ -43,8 +43,10 @@ async function optimize(src, dst, group) {
     weld(),
     resample(),
     textureCompress({ encoder: sharp, targetFormat: 'png', resize: [max, max] }),
-    // normals carry fine detail only; half resolution costs little and they are the biggest maps
-    textureCompress({ encoder: sharp, targetFormat: 'png', resize: [max / 2, max / 2], slots: /^normalTexture$/ }),
+    // normals and ORM carry fine detail only; half resolution costs little download and GPU memory
+    textureCompress({ encoder: sharp, targetFormat: 'png', resize: [max / 2, max / 2], slots: /^(normalTexture|metallicRoughnessTexture|occlusionTexture)$/ }),
+    // sign faces by day: the emissive atlas carries the detail at night, the base colour can be half size
+    textureCompress({ encoder: sharp, targetFormat: 'png', resize: [max / 2, max / 2], pattern: /^signs_color/ }),
     // colour textures: ETC1S, perceptual (sRGB)
     ktx2({ isUASTC: false, qualityLevel: 160, compressionLevel: 2, generateMipmap: true, isPerceptual: true,
       slots: /^(baseColorTexture|emissiveTexture)$/, imageDecoder }),
