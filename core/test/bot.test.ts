@@ -1,0 +1,22 @@
+import { describe, expect, it } from 'vitest';
+import { playRun } from '../src/bot';
+
+describe('balance bot', () => {
+  it('plays deterministic runs that end and use the core loops', () => {
+    // Seed 43: a run long enough to copy a look (seeds moved when clue and joker shuffles became engine-independent, and
+    // again when districts got their ring of edge buildings and hunters learned to follow your heading, and 43 → 44 when
+    // blocks got more layouts and rooms got walls, decision 137).
+    const a = playRun(44), b = playRun(44);
+    expect(a.minutes).toBe(b.minutes);
+    expect(a.result).not.toBe('timeout');
+    expect(a.loops.copy).toBeGreaterThan(0);
+  });
+  it('keeps day 1 survival roughly even', () => {
+    const runs = Array.from({ length: 40 }, (_, i) => playRun(7 + i * 101, 1));
+    const through = runs.filter((r) => r.result === 'win' || r.day > 1).length / runs.length;
+    // Decision 129 (rumours) moved these 40 seeds from 0.35 to 0.25. Over 120 other seeds day 1 is 0.20 on main and
+    // 0.18 with rumours: noise, so the floor sits at 0.2 instead of 0.3 (which only held by seed luck).
+    expect(through).toBeGreaterThan(0.2);
+    expect(through).toBeLessThan(0.8);
+  }, 60_000);
+});
