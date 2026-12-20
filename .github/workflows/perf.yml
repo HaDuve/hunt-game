@@ -5,10 +5,10 @@
 name: perf-budgets
 on:
   pull_request:
-    paths: ['perf/**', 'poc/render/**', 'src/**', '.github/workflows/perf.yml']
+    paths: ['perf/**', 'poc/render/**', 'poc/slice/**', 'core/**', 'src/**', '.github/workflows/perf.yml']
   push:
     branches: [poc/neon-noir]
-    paths: ['perf/**', 'poc/render/**', 'src/**', '.github/workflows/perf.yml']
+    paths: ['perf/**', 'poc/render/**', 'poc/slice/**', 'core/**', 'src/**', '.github/workflows/perf.yml']
   workflow_dispatch:
     inputs:
       secs: { description: 'Seconds measured per run', default: '10' }
@@ -33,6 +33,27 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  slice:
+    name: Vertical slice (poc/slice) typecheck, tests, build and budgets
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults: { run: { working-directory: poc/slice } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: '**/package-lock.json' }
+      # perf/ provides GLTrack, budgets.json, report.mjs and the pinned Playwright the bench runs on.
+      - run: npm ci --prefix ../../perf && npx --prefix ../../perf playwright install --with-deps chromium
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      # Every profile x tier on a real run; exits 1 when a gated run breaks a budget in perf/budgets.json.
+      - run: node bench/bench.mjs --secs 6
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: perf-slice, path: poc/slice/results/chrome }
 
   chrome:
     name: Headless Chrome (desktop + mid-range phone profile)
