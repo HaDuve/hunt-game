@@ -191,6 +191,33 @@ export function routeAroundTable(a: [number, number], b: [number, number], q: Bo
   for (let i = 1; i >= 0; i = prev[i]) out.unshift(nodes[i]);
   return out;
 }
+/** How close two of the crew may stand, centre to centre, in cells: about a body's width plus a hand, so nobody clips. */
+export const CREW_GAP = 0.5;
+/** Keeps the crew apart (a few rounds of pushing every pair that is too close apart, half each way) and, when given, out
+ *  of a collision box. Pure and smooth in its inputs, so figures ease apart instead of jumping. Returns new points. */
+export function separate<T extends { x: number; z: number }>(pts: T[], gap = CREW_GAP, box: Box2 | null = null): T[] {
+  const out = pts.map((p) => ({ ...p }));
+  const outOfBox = (p: { x: number; z: number }) => {
+    if (!box || p.x <= box.x0 || p.x >= box.x1 || p.z <= box.z0 || p.z >= box.z1) return;
+    const d = [p.x - box.x0, box.x1 - p.x, p.z - box.z0, box.z1 - p.z], m = Math.min(...d);
+    if (m === d[0]) p.x = box.x0; else if (m === d[1]) p.x = box.x1; else if (m === d[2]) p.z = box.z0; else p.z = box.z1;
+  };
+  for (let round = 0; round < 24; round++) {
+    let moved = false;
+    for (let i = 0; i < out.length; i++) for (let j = i + 1; j < out.length; j++) {
+      const a = out[i], b = out[j];
+      let dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz);
+      if (d >= gap - 1e-9) continue;
+      // Standing on the same spot: split them along x by seat order, so it is the same every frame.
+      if (d < 1e-6) { dx = 1; dz = 0.37; d = Math.hypot(dx, dz); }
+      const push = (gap - d) / 2 + 1e-4, ux = dx / d, uz = dz / d;
+      a.x -= ux * push; a.z -= uz * push; b.x += ux * push; b.z += uz * push; moved = true;
+    }
+    out.forEach(outOfBox);
+    if (!moved) break;
+  }
+  return out;
+}
 /** Where a figure is `w` (0..1) of the way along a route, and which way it faces (1 right, -1 left) on that leg. */
 export function alongRoute(r: [number, number][], w: number): { x: number; z: number; dx: number } {
   const L = r.slice(1).reduce((s, p, i) => s + dist2(r[i], p), 0);
@@ -234,12 +261,13 @@ export function hideoutFrame(ms: number, exits: [number, number][] = HIDEOUT_EXI
     const w = clamp01(leave * 1.4 - k * 0.12), to = exits[k] ?? HIDEOUT_EXITS[k], p = alongRoute(routeAroundTable([x, z], to), w);
     return { x: p.x, z: p.z, face: (w > 0 ? (p.dx < 0 ? -1 : 1) : k < 2 ? 1 : -1) as 1 | -1, moving: w > 0 && w < 1 };
   });
+  const apart = separate(seats, CREW_GAP, tableBox());
   const say = t >= 300 && t < 1500 ? { line: 0 as const, seat: 0, op: clamp01((t - 300) / 200) * (1 - clamp01((t - 1350) / 150)) }
     : t >= 1450 && t < 2900 ? { line: 1 as const, seat: 2, op: clamp01((t - 1450) / 200) * (1 - clamp01((t - 2700) / 200)) } : null;
   return {
     ms: t, shot: t >= HIDEOUT_MS ? HIDEOUT_SHOTS.length - 1 : shot, id: sh.id, u, cam,
     trace: Math.min(100, Math.round(38 + 62 * easeIO(clamp01(t / 2300)))), alarm: t > 2350,
-    sticks: [0, 1, 2, 3].map((k) => !(t > 2450 + k * 120)), leave, seats, say,
+    sticks: [0, 1, 2, 3].map((k) => !(t > 2450 + k * 120)), leave, seats: apart, say,
     sink: sh.id === 'door' ? easeIO(clamp01((u - 0.4) / 0.55)) : 0, done: t >= HIDEOUT_MS,
   };
 }
@@ -320,7 +348,7 @@ export function introFrame(shot: number, ms: number, reducedMotion = false, plac
     door = clamp01((t - 1900) / 500);
     const lv = easeIO(clamp01((t - 2300) / 2000));
     seats = HIDEOUT_SEATS.map(([x, z], i) => {
-      const w = clamp01(lv * 1.4 - i * 0.12), to: [number, number] = [0.1 - i * 0.25, 0], p = alongRoute(routeAroundTable([x, z], to), w);
+      const w = clamp01(lv * 1.4 - i * 0.12), to: [number, number] = [0.1 - i * CREW_GAP * 1.1, 0], p = alongRoute(routeAroundTable([x, z], to), w);
       return { x: p.x, z: p.z, face: (w > 0 ? (p.dx < 0 ? -1 : 1) : i < 2 ? 1 : -1) as 1 | -1, moving: w > 0 && w < 1 };
     });
     sink = easeIO(clamp01((t - 3500) / 1200)); night = 0.4 + 0.5 * sink;
@@ -329,7 +357,7 @@ export function introFrame(shot: number, ms: number, reducedMotion = false, plac
     // Out on the street: from the door to their spots, one after the other.
     const T3 = T - introStart(3);
     seats = HIDEOUT_SEATS.map((_, i) => {
-      const w = easeIO(clamp01((T3 - i * 350) / 2600)), from: [number, number] = [0.1 - i * 0.25, 0], to = place.exits[i] ?? from;
+      const w = easeIO(clamp01((T3 - i * 350) / 2600)), from: [number, number] = [0.1 - i * CREW_GAP * 1.1, 0], to = place.exits[i] ?? from;
       return { x: from[0] + (to[0] - from[0]) * w, z: from[1] + (to[1] - from[1]) * w, face: 1 as const, moving: w > 0 && w < 1 };
     });
     night = 0.9;
@@ -344,6 +372,8 @@ export function introFrame(shot: number, ms: number, reducedMotion = false, plac
       if (sh.id === 'plan') plan = clamp01(t / 500);
     }
   }
+  // Nobody stands inside anybody, or (while the room stands) inside the table.
+  seats = separate(seats, CREW_GAP, sink < 1 ? tableBox() : null);
   return { id: sh.id, shot: k, ms: t, u, cam, trace, alarm, sticks, leave: door, seats, sink, screen, shards: 0, door, lock, crew, hunters, night, hour, plan };
 }
 /** The stage's late-night hour (render.ts STAGE_HOUR, kept here so the story needs no renderer). */

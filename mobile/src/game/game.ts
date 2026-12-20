@@ -17,7 +17,7 @@ import {
   gpsGoal, goalIcon, inputLocked, drive,
 } from '../../../src/survival/sim';
 import { has3D } from '../../../src/survival/render';
-import { Debrief, HIDEOUT_MS, HideoutFrame, INTRO_CREW, INTRO_SHOTS, IntroFrame, IntroPlace, crewLines, debriefData, hideoutFrame, introFrame, mainCause, runTally } from '../../../src/survival/story';
+import { CREW_GAP, Debrief, HIDEOUT_MS, HideoutFrame, INTRO_CREW, INTRO_SHOTS, IntroFrame, IntroPlace, crewLines, debriefData, hideoutFrame, introFrame, mainCause, runTally, separate } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
 import { nearFlock } from '../../../src/survival/pigeons';
 import { SPOT_TIP, TIPS, TipMemory, TIP_CALM_MS, URGENT, findTip, noteUsed, urgentTip } from './tips';
@@ -915,13 +915,14 @@ export class Game {
     if (f.shot < 3 || !this.introPaths.length) return f.seats;
     const s = this.s, o = tileToCell(s.hideout ? s.hideout.inside : s.runner.pos);
     const T3 = f.ms + (f.shot >= 4 ? INTRO_SHOTS[3].ms : 0) + (f.shot >= 5 ? INTRO_SHOTS[4].ms : 0);
-    return f.seats.map((st, k) => {
+    // Along the street too, nobody walks inside anybody (they share the door and the first stretch of road).
+    return separate(f.seats.map((st, k) => {
       const pth = this.introPaths[k];
       if (!pth) return st;
       const u = Math.max(0, (T3 - 250 - k * 380) / 1000 * INTRO_WALK), i = Math.min(pth.length - 1, Math.floor(u)), j = Math.min(pth.length - 1, i + 1), e = u - Math.floor(u);
       const c = tileToCell({ x: pth[i].x + (pth[j].x - pth[i].x) * e, y: pth[i].y + (pth[j].y - pth[i].y) * e });
       return { x: c.x - o.x, z: c.y - o.y, face: st.face, moving: u > 0 && u < pth.length - 1 };
-    });
+    }), CREW_GAP);
   }
   private introHunters: { id: number; app: import('../../../src/survival/sim').Hunter['app']; nemesis: boolean; path: Pos[] }[] = [];
   private introCues: { ms: number; f: () => void }[] = [];
