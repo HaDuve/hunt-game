@@ -12,7 +12,7 @@ import { JOKER_SHORT } from '../game/game';
 import { GPS } from '../../../src/survival/render';
 import { useGame, useGameObj } from './useGame';
 import { FocusLevel, Press } from './focus';
-import { C, T, font, grad, mono, panel, r, sans, type } from './theme';
+import { C, font, fonts, grad, panel, r, RAW, sans, T, type } from './theme';
 import { Icon, IconG, IconText, splitLead } from './Icon';
 import { Badge, Btn, CloseBtn, IconBtn, Kicker, MicroGrid, Paused, Section, SheetHead } from './kit';
 import { fadeIn, slideIn } from './anim';
@@ -172,7 +172,7 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
     <SheetBackdrop onClose={() => g.closeMap()} maxWidth={maxWidth}>
       <View style={[panel, { overflow: 'hidden' }]}>
         <Head title={title} icon={titleIcon} kicker={tr ? 'In transit' : 'Surveillance grid'} paused={!tr} right={tr ? <Badge tone="cyan" icon="hourglass">{`${tr.eta} min`}</Badge> : <RoundX onPress={() => g.closeMap()} />} />
-        <View style={[{ marginHorizontal: 8, borderRadius: r.sm, overflow: 'hidden', borderWidth: 1, borderColor: T.line }, grad('radial-gradient(90% 80% at 50% 40%, #18202b, #0c1016)')]}>
+        <View style={[{ marginHorizontal: 8, borderRadius: r.sm, overflow: 'hidden', borderWidth: 1, borderColor: T.line }, grad(`radial-gradient(90% 80% at 50% 40%, ${RAW.x18202b}, ${RAW.x0c1016})`)]}>
           <Svg viewBox={`0 0 ${W} ${H}`} width="100%" style={{ aspectRatio: W / H }}>
             <CityArt W={W} H={H} here={tr ? -1 : m.d} metro={metro} />
             {m.nodes.map((c) => {
@@ -184,16 +184,16 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
                     const w = planBox(c.id, W, H).w, h = planBox(c.id, W, H).h, R = Math.max(3, x.r * w);
                     return <Circle key={i} cx={(x.x - 0.5) * w} cy={(x.y - 0.5) * h} r={R} fill={T.cyan} fillOpacity={0.16} stroke={T.cyan} strokeWidth={1.4} strokeDasharray="3 2.5" />;
                   })}
-                  {c.rum ? <G transform={`translate(${planBox(c.id, W, H).w / 2 - 2},${-planBox(c.id, W, H).h / 2 + 2})`}><Circle r={12} fill={T.cyan} stroke="#0c1016" strokeWidth={2} /><IconG e="signal" x={0} y={0} size={13} color="#05070a" weight={2.2} /></G> : null}
-                  {c.exit ? <G transform={`translate(${-planBox(c.id, W, H).w / 2 + 2},${-planBox(c.id, W, H).h / 2 + 2})`}><Circle r={12} fill={T.mint} stroke="#0c1016" strokeWidth={2} /><IconG e="door" x={0} y={0} size={14} color="#05070a" weight={2.2} /></G> : null}
+                  {c.rum ? <G transform={`translate(${planBox(c.id, W, H).w / 2 - 2},${-planBox(c.id, W, H).h / 2 + 2})`}><Circle r={12} fill={T.cyan} stroke={RAW.x0c1016} strokeWidth={2} /><IconG e="signal" x={0} y={0} size={13} color={T.void} weight={2.2} /></G> : null}
+                  {c.exit ? <G transform={`translate(${-planBox(c.id, W, H).w / 2 + 2},${-planBox(c.id, W, H).h / 2 + 2})`}><Circle r={12} fill={T.mint} stroke={RAW.x0c1016} strokeWidth={2} /><IconG e="door" x={0} y={0} size={14} color={T.void} weight={2.2} /></G> : null}
                   {m.rivals.filter((x) => x.d === c.id).map((x) => {
                     const cx = (x.x - 0.5) * planBox(c.id, W, H).w, cy = (x.y - 0.5) * planBox(c.id, W, H).h;
                     return (
                       <G key={x.name} opacity={x.fade}>
                         <Circle cx={cx} cy={cy} r={9} fill={`${x.c}33`} stroke={x.c} strokeWidth={1.6} strokeDasharray="2 3" />
-                        <Circle cx={cx} cy={cy} r={2.4} fill={x.c} stroke="#05070a" strokeWidth={0.8} />
+                        <Circle cx={cx} cy={cy} r={2.4} fill={x.c} stroke={T.void} strokeWidth={0.8} />
                         {/* A solid tag in their hoodie colour, so the name reads over any district plan. */}
-                        <Rect x={cx - (x.name.length * 7.2 + 10) / 2} y={cy - 26} width={x.name.length * 7.2 + 10} height={14} rx={3} fill={x.c} stroke="#05070a" strokeWidth={1.2} />
+                        <Rect x={cx - (x.name.length * 7.2 + 10) / 2} y={cy - 26} width={x.name.length * 7.2 + 10} height={14} rx={3} fill={x.c} stroke={T.void} strokeWidth={1.2} />
                         <SvgText fontFamily={sans} x={cx} y={cy - 15.8} fontSize={10} fontWeight="800" fill={inkOn(x.c)} textAnchor="middle">{x.name.toUpperCase()}</SvgText>
                       </G>
                     );
@@ -201,8 +201,8 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
                   {m.goal && m.goal.d === c.id ? (
                     <G transform={`translate(${(m.goal.x - 0.5) * planBox(c.id, W, H).w},${(m.goal.y - 0.5) * planBox(c.id, W, H).h})`}>
                       <Circle r={13} fill="none" stroke={GPS} strokeOpacity={0.45} strokeWidth={1.5} />
-                      <Circle r={9} fill={GPS} stroke="#05070a" strokeWidth={2} />
-                      <IconG e={m.goal.icon} x={0} y={0} size={11} color="#05070a" weight={2.2} />
+                      <Circle r={9} fill={GPS} stroke={T.void} strokeWidth={2} />
+                      <IconG e={m.goal.icon} x={0} y={0} size={11} color={T.void} weight={2.2} />
                     </G>
                   ) : null}
                   {here ? <MapDot cx={(m.you.x - 0.5) * planBox(c.id, W, H).w} cy={(m.you.y - 0.5) * planBox(c.id, W, H).h} r={6} /> : null}
@@ -237,13 +237,13 @@ function TransitRoute({ tr, W, H }: { tr: { mode: TravelMode; from: number; to: 
   return (
     <G>
       {/* the whole route, dim and dashed: where you're going */}
-      <Path d={d} fill="none" stroke="#05070a" strokeOpacity={0.7} strokeWidth={4.5} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d={d} fill="none" stroke={T.void} strokeOpacity={0.7} strokeWidth={4.5} strokeLinecap="round" strokeLinejoin="round" />
       <Path d={d} fill="none" stroke={T.cyan} strokeOpacity={0.55} strokeWidth={1.6} strokeDasharray="3 3" strokeLinecap="round" strokeLinejoin="round" />
       {/* where you set off: a hollow ring on the exact spot */}
-      <Circle cx={a.x} cy={a.y} r={5} fill="#05070a" fillOpacity={0.6} stroke={T.mint} strokeWidth={1.6} />
+      <Circle cx={a.x} cy={a.y} r={5} fill={T.void} fillOpacity={0.6} stroke={T.mint} strokeWidth={1.6} />
       {/* where you'll step out: a lock-on reticle */}
       <G transform={`translate(${b.x},${b.y})`}>
-        <Circle r={7} fill="#05070a" fillOpacity={0.55} stroke={T.cyan} strokeWidth={1.4} />
+        <Circle r={7} fill={T.void} fillOpacity={0.55} stroke={T.cyan} strokeWidth={1.4} />
         <Path d="M-11,-6V-11H-6M6,-11H11V-6M11,6V11H6M-6,11H-11V6" fill="none" stroke={T.cyan} strokeWidth={1.6} />
       </G>
       <TransitMarker pts={pts} />
@@ -281,7 +281,7 @@ function MapDot({ cx, cy, r }: { cx: number; cy: number; r: number }) {
   return (
     <G>
       <Circle cx={cx} cy={cy} r={r + 4} fill="none" stroke={T.amber} strokeOpacity={0.4} strokeWidth={2} />
-      <Circle cx={cx} cy={cy} r={r} fill={T.amber} stroke="#05070a" strokeWidth={2.5} />
+      <Circle cx={cx} cy={cy} r={r} fill={T.amber} stroke={T.void} strokeWidth={2.5} />
     </G>
   );
 }

@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import { GestureResponderEvent, Pressable, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useGame, useGameObj } from './useGame';
-import { C, T, font, grad } from './theme';
+import { C, font, grad, RAW, T } from './theme';
 import { Icon } from './Icon';
 import { fadeIn, pop } from './anim';
 import { CloseBtn } from './kit';
@@ -73,7 +73,7 @@ export function Thumbs({ width, bottom, side }: { width: number; bottom: number;
         onResponderTerminate={end}>
         {stick ? (
           <View pointerEvents="none" style={{ position: 'absolute', left: stick.ox - R, top: stick.oy - R, width: R * 2, height: R * 2, borderRadius: R, backgroundColor: 'rgba(10,13,18,.35)', borderWidth: 2, borderColor: 'rgba(255,255,255,.35)' }}>
-            <View style={[{ position: 'absolute', left: R - 24 + stick.dx - 2, top: R - 24 + stick.dy - 2, width: 48, height: 48, borderRadius: 24, boxShadow: '0 4px 14px #0008' }, grad('radial-gradient(circle at 40% 35%, #f4f7fa, #9aa7b8)')]} />
+            <View style={[{ position: 'absolute', left: R - 24 + stick.dx - 2, top: R - 24 + stick.dy - 2, width: 48, height: 48, borderRadius: 24, boxShadow: `0 4px 14px ${RAW.x00000088}` }, grad(`radial-gradient(circle at 40% 35%, ${RAW.xf4f7fa}, ${RAW.x9aa7b8})`)]} />
           </View>
         ) : (
           <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: Math.max(8, Math.min(34, zoneW / 2 - R)), bottom: (Math.min(zoneH, THUMB_ROW) - R * 2) / 2, width: R * 2, height: R * 2, borderRadius: R, borderWidth: 2, borderColor: 'rgba(255,255,255,.18)', alignItems: 'center', justifyContent: 'center' }, fadeIn(300)]}>
@@ -90,11 +90,11 @@ export function Thumbs({ width, bottom, side }: { width: number; bottom: number;
           {/* More than one thing in reach: Act opens a chooser, the badge says how many more. */}
           {ui.t && ui.t.more > 0 ? (
             <View pointerEvents="none" style={{ position: 'absolute', top: -2, right: -2, minWidth: 26, height: 26, borderRadius: 13, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center', backgroundColor: T.amber, borderWidth: 2, borderColor: 'rgba(12,16,22,.94)' }}>
-              <Text style={font(12, '800', { color: '#14181f' })}>+{ui.t.more}</Text>
+              <Text style={font(12, '800', { color: RAW.x14181f })}>+{ui.t.more}</Text>
             </View>
           ) : null}
         </Pressable>
-        <Text numberOfLines={1} style={font(11.5, '700', { color: act ? C.ink : C.muted, maxWidth: 120, textShadowColor: '#000', textShadowRadius: 4 })}>{act?.label ?? 'Act'}</Text>
+        <Text numberOfLines={1} style={font(11.5, '700', { color: act ? C.ink : C.muted, maxWidth: 120, textShadowColor: RAW.black, textShadowRadius: 4 })}>{act?.label ?? 'Act'}</Text>
       </View>
       </View>}
     </>

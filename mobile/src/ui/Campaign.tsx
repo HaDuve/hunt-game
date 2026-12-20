@@ -8,7 +8,7 @@ import { KINDS } from '../../../src/survival/city';
 import type { SlotInfo } from '../game/game';
 import { useGame, useGameObj } from './useGame';
 import { Press } from './focus';
-import { T, font, grad, r, type } from './theme';
+import { font, grad, r, RAW, T, type } from './theme';
 import { Icon } from './Icon';
 import { Badge, Btn, CloseBtn, IconBtn, Pips } from './kit';
 import { bin, blink, dealIn, fadeIn, popChip, slam, stamp } from './anim';
@@ -78,7 +78,7 @@ function SlotCard({ s, erasing, onPick, onErase }: { s: SlotInfo; erasing: boole
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}><Icon e="news" size={13} color={T.mint} /><Pips n={s.leaks} of={LEAKS} size={6} gap={3} color={T.mint} /></View>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><Icon e="play" size={11} color={T.ink2} /><Text style={[type.num(12, '700'), { color: T.ink2 }]}>{s.runs}</Text></View>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}><Icon e="map" size={13} color={T.ink2} /><Pips n={s.unlocked} of={KINDS.length} size={4} gap={2} square color={T.ink2} /></View>
-            {s.nemesis ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: 120 }}><Icon e="skull" size={12} color={T.coral} /><Text numberOfLines={1} style={font(12, '700', { color: '#ffc2c9' })}>{s.nemesis}</Text></View> : null}
+            {s.nemesis ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: 120 }}><Icon e="skull" size={12} color={T.coral} /><Text numberOfLines={1} style={font(12, '700', { color: RAW.xffc2c9 })}>{s.nemesis}</Text></View> : null}
           </View>
         </View>
       </Press>
@@ -117,7 +117,7 @@ export function Finale({ insets }: Insets) {
           <Animated.View key={i} style={[{ width: pw, alignItems: 'center', gap: 4, opacity: 0 }, slam(500 + i * 350)]}>
             <View>
               <Portrait look="hacker" hood={hoodOf(c.hood)} w={pw} h={Math.round(pw * 1.2)} radius={12} ring={`0 0 0 2px ${hoodOf(c.hood)}, 0 0 22px ${hoodOf(c.hood)}55`} />
-              <View style={{ position: 'absolute', right: -5, bottom: -5, width: 22, height: 22, borderRadius: 11, backgroundColor: T.mint, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: T.bg }}><Icon e="check" size={12} color="#05070a" weight={3} /></View>
+              <View style={{ position: 'absolute', right: -5, bottom: -5, width: 22, height: 22, borderRadius: 11, backgroundColor: T.mint, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: T.bg }}><Icon e="check" size={12} color={T.void} weight={3} /></View>
             </View>
             <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={font(12, '900', { letterSpacing: 0.5, textTransform: 'uppercase', maxWidth: '100%' })}>{c.alias}</Text>
           </Animated.View>

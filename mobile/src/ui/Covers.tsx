@@ -10,7 +10,7 @@ import type { Debrief } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
 import { useGame, useGameObj } from './useGame';
 import { Press } from './focus';
-import { C, T, TOUCH, font, grad, r, sans, type } from './theme';
+import { C, font, grad, r, RAW, sans, T, TOUCH, type } from './theme';
 import { Icon, IconG, IconText } from './Icon';
 import { Badge, Brackets, Btn, IconBtn, MicroGrid, Pips, Section } from './kit';
 import { artIn, drift, lockOn, bin, binShort, blink, claim, dealIn, fadeIn, flicker, nemin, popChip, shake, slam, stamp, sweep, tin } from './anim';
@@ -62,7 +62,7 @@ const B = ({ children }: { children: React.ReactNode }) => <Text style={{ color:
 const Stat = ({ children, nem, icon, label }: { children: React.ReactNode; nem?: boolean; icon: string; label: string }) => (
   <View accessible accessibilityLabel={label}>
     <Badge tone={nem ? 'coral' : 'neutral'} icon={icon}>
-      {typeof children === 'object' && !nem ? children : <Text style={font(11.5, '600', { color: nem ? '#ffc2c9' : T.ink2 })}>{children}</Text>}
+      {typeof children === 'object' && !nem ? children : <Text style={font(11.5, '600', { color: nem ? RAW.xffc2c9 : T.ink2 })}>{children}</Text>}
     </Badge>
   </View>
 );
@@ -162,7 +162,7 @@ export function CoverScroll({ children, footer, insets, kind, backdrop, head }: 
   const sticky = box > 0 && body + 12 + 64 + 36 + headH + insets.top + insets.bottom > box;
   const foot = <View style={{ width: '100%', maxWidth: 400 }}>{footer}</View>;
   return (
-    <View style={[fill, grad('radial-gradient(120% 70% at 50% 0%, #1a2230 0%, #0a0d12 62%)')]} onLayout={(e) => setBox(e.nativeEvent.layout.height)}>
+    <View style={[fill, grad(`radial-gradient(120% 70% at 50% 0%, ${RAW.x1a2230} 0%, ${T.bg} 62%)`)]} onLayout={(e) => setBox(e.nativeEvent.layout.height)}>
       <MicroGrid opacity={0.4} />
       {backdrop}
       <ScrollView key={kind} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingTop: 18 + headH + insets.top, paddingHorizontal: 18, paddingBottom: (sticky ? 90 : 18) + insets.bottom, alignItems: 'center' }}
@@ -199,7 +199,7 @@ function BriefMap({ anim, fit }: { anim: boolean; fit?: boolean }) {
   const W = 340, H = 500, P = (id: number) => mapCentre(id, W, H);
   const metro = metroPath(W, H);
   return (
-    <View style={[{ borderRadius: r.sm, overflow: 'hidden', borderWidth: 1, borderColor: T.line, backgroundColor: '#0c1016' }, fit ? { flex: 1, minHeight: 0 } : null, anim ? fadeIn(500) : null]}>
+    <View style={[{ borderRadius: r.sm, overflow: 'hidden', borderWidth: 1, borderColor: T.line, backgroundColor: RAW.x0c1016 }, fit ? { flex: 1, minHeight: 0 } : null, anim ? fadeIn(500) : null]}>
       <Svg viewBox={`0 0 ${W} ${H}`} width="100%" height={fit ? '100%' : undefined} preserveAspectRatio="xMidYMid meet" style={fit ? undefined : { aspectRatio: W / H }}>
         <CityArt W={W} H={H} here={b.start} metro={metro} />
         {CITY.map((c) => {
@@ -207,9 +207,9 @@ function BriefMap({ anim, fit }: { anim: boolean; fit?: boolean }) {
           return (
             <G key={c.id} transform={`translate(${p.x},${p.y})`}>
               <DistrictLabel id={c.id} W={W} H={H} tone={start ? T.amber : undefined} ink={start ? T.amber : undefined} />
-              {fresh ? <G transform={`translate(0,${-sz.h / 2 - 4})`}><Rect x={-18} y={-9} width={36} height={16} rx={8} fill={T.cyan} /><SvgText fontFamily={sans} y={3} textAnchor="middle" fontSize={9.5} fontWeight="900" fill="#05070a">NEW</SvgText></G> : null}
-              {nem ? <G transform={`translate(${-sz.w / 2 + 2},${-sz.h / 2 + 2})`}><Circle r={12} fill={T.coralDeep} stroke={T.coral} strokeWidth={1.5} /><IconG e="skull" x={0} y={0} size={15} color="#fff" /></G> : null}
-              {friends ? <G transform={`translate(${sz.w / 2 - 2},${-sz.h / 2 + 2})`}><Circle r={11} fill="#0f3a28" stroke={T.mint} strokeWidth={1} /><IconG e="star" x={0} y={0} size={13} color={T.mint} /></G> : null}
+              {fresh ? <G transform={`translate(0,${-sz.h / 2 - 4})`}><Rect x={-18} y={-9} width={36} height={16} rx={8} fill={T.cyan} /><SvgText fontFamily={sans} y={3} textAnchor="middle" fontSize={9.5} fontWeight="900" fill={T.void}>NEW</SvgText></G> : null}
+              {nem ? <G transform={`translate(${-sz.w / 2 + 2},${-sz.h / 2 + 2})`}><Circle r={12} fill={T.coralDeep} stroke={T.coral} strokeWidth={1.5} /><IconG e="skull" x={0} y={0} size={15} color={RAW.white} /></G> : null}
+              {friends ? <G transform={`translate(${sz.w / 2 - 2},${-sz.h / 2 + 2})`}><Circle r={11} fill={RAW.x0f3a28} stroke={T.mint} strokeWidth={1} /><IconG e="star" x={0} y={0} size={13} color={T.mint} /></G> : null}
             </G>
           );
         })}
@@ -250,7 +250,7 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
             <Press key={h.name} accessibilityRole="radio" accessibilityState={{ checked: i === b.hoodI }} accessibilityLabel={`${h.name} hoodie`} onPress={() => g.setHood(i)} hitSlop={6}
               style={(ps) => [{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: h.c, borderWidth: 2, borderColor: i === b.hoodI ? T.ink : 'rgba(0,0,0,.35)' },
                 i === b.hoodI ? { boxShadow: `0 0 0 2px ${T.bg}, 0 0 16px ${h.c}` } : null, { transform: [{ scale: ps.pressed ? 0.92 : i === b.hoodI ? 1.08 : 1 }] }]}>
-              {i === b.hoodI ? <Icon e="check" size={16} color="#05070a" weight={3} /> : null}
+              {i === b.hoodI ? <Icon e="check" size={16} color={T.void} weight={3} /> : null}
             </Press>
           ))}
         </View>
@@ -272,7 +272,7 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
                     { transform: [{ translateY: ps.pressed ? 1.5 : (ps as { hovered?: boolean }).hovered ? -1 : 0 }] }]}>
                   <Icon e={PERKS[k].icon} size={28} color={on ? T.cyan : T.muted} />
                   <Text style={font(11.5, '700', { textAlign: 'center', color: on ? T.ink : T.ink2, marginTop: 6 })} numberOfLines={1}>{PERKS[k].name}</Text>
-                  {on ? <View style={{ position: 'absolute', top: 6, right: 6, width: 18, height: 18, borderRadius: 9, backgroundColor: T.cyan, alignItems: 'center', justifyContent: 'center' }}><Icon e="check" size={12} color="#05070a" weight={3} /></View> : null}
+                  {on ? <View style={{ position: 'absolute', top: 6, right: 6, width: 18, height: 18, borderRadius: 9, backgroundColor: T.cyan, alignItems: 'center', justifyContent: 'center' }}><Icon e="check" size={12} color={T.void} weight={3} /></View> : null}
                 </Press>
               </Animated.View>
             ))}
@@ -314,7 +314,7 @@ export function Lineup({ insets }: { insets: { top: number; bottom: number } }) 
   const more = l.total > l.cast.length ? 1 : 0, pw = Math.min(88, Math.floor((Math.min(width, 400) - 36 - 8 * (l.cast.length - 1 + more)) / Math.max(4, l.cast.length + more)));
   const nemAt = 700 + l.cast.length * 380;
   return (
-    <View style={[fill, grad('radial-gradient(110% 60% at 50% 30%, #18202c 0%, #0a0d12 58%), linear-gradient(180deg, transparent 55%, rgba(200,32,58,.22))')]}>
+    <View style={[fill, grad(`radial-gradient(110% 60% at 50% 30%, ${RAW.x18202c} 0%, ${T.bg} 58%), linear-gradient(180deg, transparent 55%, rgba(200,32,58,.22))`)]}>
       <MicroGrid opacity={0.35} />
       <View style={{ flex: 1, width: '100%', maxWidth: 400, alignSelf: 'center', paddingTop: 14 + insets.top, paddingBottom: 14 + insets.bottom, paddingHorizontal: 18, gap: 10 }}>
         <Animated.View style={bin(0)}>
@@ -330,7 +330,7 @@ export function Lineup({ insets }: { insets: { top: number; bottom: number } }) 
         <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'center' }}>
           {l.cast.map((h, i) => (
             <Animated.View key={i} style={[{ width: pw, alignItems: 'center', gap: 2, opacity: 0 }, slam(700 + i * 380)]}>
-              <Portrait look="hunter" app={h.app as Appearance} nemesis={h.nemesis} w={pw} h={Math.round(pw * 1.2)} radius={12} ring={h.nemesis ? `0 0 0 2px ${T.coral}, 0 0 24px ${T.coral}66` : '0 0 0 1px rgba(196,216,240,.22), 0 8px 20px #000'} />
+              <Portrait look="hunter" app={h.app as Appearance} nemesis={h.nemesis} w={pw} h={Math.round(pw * 1.2)} radius={12} ring={h.nemesis ? `0 0 0 2px ${T.coral}, 0 0 24px ${T.coral}66` : `0 0 0 1px rgba(196,216,240,.22), 0 8px 20px ${RAW.black}`} />
               {/* the name gets the whole width (long nemesis names were cut); the skull leads the trait row under it */}
               <Text style={font(12, '900', { letterSpacing: 0.5, textTransform: 'uppercase', color: h.nemesis ? T.coral : T.ink, maxWidth: '100%' })} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{h.name}</Text>
               {h.nemesis ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><Icon e="skull" size={12} color={T.coral} />{b.traits.map((t) => <Icon key={t} e={TRAITS[t].icon} size={12} color={T.coral} />)}</View> : null}
@@ -343,7 +343,7 @@ export function Lineup({ insets }: { insets: { top: number; bottom: number } }) 
             </Animated.View>
           ) : null}
         </View>
-        {b.quote ? <Animated.Text style={[font(12.5, '600', { color: '#ffc2c9', fontStyle: 'italic', textAlign: 'center', opacity: 0 }), dealIn(nemAt)]}>“{b.quote}”</Animated.Text> : null}
+        {b.quote ? <Animated.Text style={[font(12.5, '600', { color: RAW.xffc2c9, fontStyle: 'italic', textAlign: 'center', opacity: 0 }), dealIn(nemAt)]}>“{b.quote}”</Animated.Text> : null}
         <Animated.View style={[{ opacity: 0 }, dealIn(Math.min(nemAt, 1600))]}>
           <HoldButton onDone={() => g.skipLineup()} label="Hold to deploy" />
         </Animated.View>
@@ -389,7 +389,7 @@ export function Result({ insets }: { insets: { top: number; bottom: number } }) 
                 </View>
               )) : s.tips.map((t, k) => (
                 <View key={k} style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start', backgroundColor: `${T.mint}0f`, borderWidth: 1, borderColor: `${T.mint}33`, borderLeftWidth: 2, borderLeftColor: T.mint, borderRadius: r.sm, paddingVertical: 9, paddingHorizontal: 11 }}>
-                  <Icon e="bulb" size={16} color={T.mint} /><Text style={font(13, '400', { color: '#dffbee', flex: 1, lineHeight: 18 })}>{t}</Text>
+                  <Icon e="bulb" size={16} color={T.mint} /><Text style={font(13, '400', { color: RAW.xdffbee, flex: 1, lineHeight: 18 })}>{t}</Text>
                 </View>
               ))}
             </>
@@ -426,7 +426,7 @@ export function Result({ insets }: { insets: { top: number; bottom: number } }) 
   );
 }
 /** Behind the case file (decision 92): who caught you, or you, large and faded beside the text, lit in the outcome's colour. */
-const ART_TONE = { caught: '#ff3b4f', win: '#3ddc84', collapsed: '#8a93b8' } as const;
+const ART_TONE = { caught: T.danger, win: RAW.x3ddc84, collapsed: RAW.x8a93b8 } as const;
 function EndArt() {
   const a = useGame((x) => (x.screen === 'result' ? x.endArt() : null));
   const hood = useGame((x) => HOODS[x.meta.you.hood]?.c);
@@ -472,7 +472,7 @@ export function FigureArt({ look, app, nemesis, hood, tone, grey, tag }: { look:
         </Animated.View>
       </Animated.View>
       {/* fine scanlines over the whole screen: a surveillance feed, barely there */}
-      {web ? <View style={[fill, { opacity: 0.05 }, grad('repeating-linear-gradient(0deg, #ffffff 0px, #ffffff 1px, transparent 1px, transparent 4px)')]} /> : null}
+      {web ? <View style={[fill, { opacity: 0.05 }, grad(`repeating-linear-gradient(0deg, ${RAW.white} 0px, ${RAW.white} 1px, transparent 1px, transparent 4px)`)]} /> : null}
     </View>
   );
 }
@@ -518,7 +518,7 @@ function LeakRow({ leak, crew }: { leak: number; crew: string[] }) {
         {Array.from({ length: LEAKS }, (_, i) => (
           <Animated.View key={i} style={[{ width: 26, height: 26, borderRadius: 6, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5 },
             i < leak ? { backgroundColor: crew[i] ?? T.mint, borderColor: crew[i] ?? T.mint, boxShadow: `0 0 14px ${crew[i] ?? T.mint}66` } : { borderColor: T.lineHi, borderStyle: 'dashed' }, i === leak - 1 ? popChip : null]}>
-            {i < leak ? <Icon e="check" size={14} color="#05070a" weight={3} /> : null}
+            {i < leak ? <Icon e="check" size={14} color={T.void} weight={3} /> : null}
           </Animated.View>
         ))}
       </View>

@@ -8,7 +8,7 @@ import Animated from 'react-native-reanimated';
 import { useGame, useGameObj } from './useGame';
 import { TIPS } from '../game/game';
 import { jokerWait } from '../../../src/survival/sim';
-import { T, TOUCH, font, glass, r, type } from './theme';
+import { font, glass, r, RAW, T, TOUCH, type } from './theme';
 import { jglow, jtook, pop, rise, spin } from './anim';
 import Svg, { Circle } from 'react-native-svg';
 import { Icon } from './Icon';
@@ -75,14 +75,14 @@ function JokerButton() {
   // Ready to play (Burner phone jokers can be recharging).
   const j = useGame((x) => ({ n: x.s.jokers.filter((k) => !jokerWait(x.s, k)).length, draft: !!x.s.draft, took: x.jokerTook }));
   const glow = j.took > 0 && Date.now() - j.took < 1000;
-  const look = j.draft ? { backgroundColor: T.amber, borderColor: '#ffe08a' } : !j.n ? { backgroundColor: T.well, borderColor: T.line, opacity: 0.65 } : { backgroundColor: `${T.amber}1a`, borderColor: `${T.amber}88` };
+  const look = j.draft ? { backgroundColor: T.amber, borderColor: RAW.xffe08a } : !j.n ? { backgroundColor: T.well, borderColor: T.line, opacity: 0.65 } : { backgroundColor: `${T.amber}1a`, borderColor: `${T.amber}88` };
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`Jokers, ${j.n} in hand${j.draft ? ', a new one to pick' : ''}`} onPress={() => g.toggleJokers()}
       style={({ pressed }) => [{ transform: [{ translateY: pressed ? 1.5 : 0 }] }]}>
       <Animated.View key={glow ? `t${j.took}` : 'j'} style={[{ width: 58, height: 48, borderRadius: r.sm, borderWidth: 1, alignItems: 'center', justifyContent: 'center', boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.12)' }, look, j.draft ? jglow : glow ? jtook : null]}>
         <Icon e="joker" size={24} color={j.draft ? T.amberInk : j.n ? T.amber : T.muted} />
         <View style={{ position: 'absolute', top: -6, right: -6, minWidth: 20, height: 20, borderRadius: 10, backgroundColor: j.draft ? T.coral : T.ink, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: T.bg }}>
-          <Text style={[type.num(11, '900'), { color: j.draft ? '#fff' : T.bg }]}>{j.draft ? '!' : j.n}</Text>
+          <Text style={[type.num(11, '900'), { color: j.draft ? RAW.white : T.bg }]}>{j.draft ? '!' : j.n}</Text>
         </View>
       </Animated.View>
     </Pressable>

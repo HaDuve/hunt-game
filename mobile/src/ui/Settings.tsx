@@ -4,7 +4,7 @@ import { Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from
 import Animated from 'react-native-reanimated';
 import { useGame, useGameObj } from './useGame';
 import { FocusLevel, Press } from './focus';
-import { T, TOUCH, font, mono, panel, r, type } from './theme';
+import { font, fonts, panel, r, T, TOUCH, type } from './theme';
 import { Icon } from './Icon';
 import { Btn, CloseBtn, MicroGrid } from './kit';
 import { blink, fadeIn, rise } from './anim';
@@ -105,7 +105,7 @@ const Keys = ({ map }: { map: Bind[] }) => (
   <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 8 }}>
     {map.map(([b, icons, what]) => (
       <View key={b} accessible accessibilityLabel={`${b}: ${what}`} style={{ width: '50%', flexDirection: 'row', gap: 8, alignItems: 'center', paddingRight: 6 }}>
-        <View style={{ minWidth: 60, alignItems: 'flex-start' }}><Text style={font(10.5, '800', { color: T.ink, fontFamily: mono, paddingHorizontal: 5, paddingVertical: 2, borderRadius: r.xs, borderWidth: 1, borderColor: T.lineHi, backgroundColor: T.wellHi, overflow: 'hidden' })}>{b}</Text></View>
+        <View style={{ minWidth: 60, alignItems: 'flex-start' }}><Text style={font(10.5, '800', { color: T.ink, fontFamily: fonts.mono, paddingHorizontal: 5, paddingVertical: 2, borderRadius: r.xs, borderWidth: 1, borderColor: T.lineHi, backgroundColor: T.wellHi, overflow: 'hidden' })}>{b}</Text></View>
         <View style={{ flexDirection: 'row', gap: 4 }}>{icons.map((e, i) => <Icon key={i} e={e} size={17} color={T.ink} />)}</View>
         <Text style={[type.body(11.5), { flexShrink: 1 }]} numberOfLines={1}>{what}</Text>
       </View>
