@@ -14,7 +14,9 @@ import { serve } from './serve.mjs';
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const OUT = path.join(ROOT, 'report');
 const SHOTS = process.argv.includes('--shots');
-const BUDGET = { drawCalls: 150, gpuMB: 50, firstLoadMB: 10 };
+// GPU memory is gated in the perf harness (`perf`, scene cast-crowd) on the shipping renderer (poc/render, PR 73).
+// This viewer still runs the block viewer's older post stack, so its GPU column is informational only.
+const BUDGET = { drawCalls: 150, firstLoadMB: 10 };
 const MB = 1048576;
 const size = async (p) => (await fs.stat(path.join(ROOT, p))).size;
 
@@ -63,13 +65,13 @@ server.close();
 
 const checks = [
   { budget: 'Draw calls < 150', value: Math.max(...rows.map((r) => r.drawCalls)), pass: rows.every((r) => r.drawCalls < BUDGET.drawCalls) },
-  { budget: 'GPU memory < 50 MB (1280x720)', value: Math.max(...rows.map((r) => r.gpuMB)), pass: rows.every((r) => r.gpuMB < BUDGET.gpuMB) },
   { budget: 'First load < 10 MB', value: +(firstLoadTotal / MB).toFixed(2), pass: firstLoadTotal < BUDGET.firstLoadMB * MB },
   { budget: 'No load or runtime errors', value: rows.reduce((a, r) => a + r.errors, 0), pass: rows.every((r) => r.errors === 0) },
 ];
 await fs.writeFile(path.join(OUT, 'characters.json'), JSON.stringify({ date: new Date().toISOString(), budget: BUDGET, firstLoad, firstLoadTotal, files, rows, checks }, null, 2));
 const md = [
   '| Budget | Worst value | Result |', '|---|---|---|', ...checks.map((c) => `| ${c.budget} | ${c.value} | ${c.pass ? 'PASS' : 'FAIL'} |`), '',
+  'GPU memory < 50 MB is gated in the perf harness (`perf`: `node runners/chrome.mjs --scene cast-crowd`) on the shipping renderer; the GPU column below uses this viewer\'s older post stack and is for reference only.', '',
   '| Shot | Tier | Actors (LOD0/1/2/culled) | Draw calls | Triangles | GPU MB (tex / geo / RT) | SwiftShader ms* |', '|---|---|---|---|---|---|---|',
   ...rows.map((r) => `| ${r.shot} | ${r.tier} | ${r.actors} (${r.lods.lod0}/${r.lods.lod1}/${r.lods.lod2}/${r.lods.culled}) | ${r.drawCalls} | ${r.triangles.toLocaleString('en')} | ${r.gpuMB} (${r.texMB} / ${r.geoMB} / ${r.rtMB}) | ${r.swiftshaderMs} |`), '',
   '| First-load file | KB |', '|---|---|', ...Object.entries(firstLoad).map(([k, v]) => `| ${k} | ${(v / 1024).toFixed(0)} |`),

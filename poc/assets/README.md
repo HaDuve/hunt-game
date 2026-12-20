@@ -103,7 +103,7 @@ All pass. Characters add ~4.5 MB GPU and ~30-60 draws; they are kept out of the 
 
 ![harness desktop high](report/screenshots/harness-cast-desktop-high.jpg)
 
-The asset viewer check (`npm run check:cast`, [`report/characters.md`](report/characters.md)) still uses the block viewer's older post stack: there the phone high tier reads 50.1 MB (block alone 48.9 MB), which is the post-target memory the rendering thread (#73) cut.
+The asset viewer check (`npm run check:cast`, [`report/characters.md`](report/characters.md)) gates draw calls and first load; GPU memory is gated only in the perf harness above, because the viewer still uses the block viewer's older post stack (its GPU column is for reference).
 
 Rebuild: `npm run characters` (Blender ~15 s + optimise ~10 s), then `npm run shots:cast`.
 
