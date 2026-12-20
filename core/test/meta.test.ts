@@ -1,0 +1,285 @@
+import { describe, expect, it } from 'vitest';
+import { BARRIERS, CITY, KINDS, OPPOSITE, ROADS, Side, planCity } from '../src/city';
+import { claim, districtCount, finalePending, LEAKS, newGamePlus, newMeta, nextStep, parseMeta, planRun, rewards, rivalCrew, settle, rngOf, RunSummary } from '../src/meta';
+import { debriefData } from '../src/story';
+import { districtLight, newSim, pingEvery, PING, JAMMER, handSize, tick, useJoker, jokerWait, PERK_TUNING, npcInBed, hour, RIVALS, rivalsLeft } from '../src/sim';
+
+const sum = (o: Partial<RunSummary> = {}): RunSummary => ({ kind: 'caught', cause: 'ping', start: 'oldtown', catcher: { name: 'Vex', app: { skin: 1, hair: 2, len: 1, beard: false }, nemesis: false }, nemesisInPlay: false, loyal: [], days: 1, shards: 0, ...o });
+
+describe('end screens show, not tell', () => {
+  it('marks a new personal best by how much it beat the old one, from the second run on', () => {
+    const m = newMeta();
+    expect(settle(m, sum({ days: 1, shards: 1 }), 1).best).toEqual({});
+    expect(settle(m, sum({ days: 2, shards: 1 }), 2).best).toEqual({ days: 1 });
+    expect(settle(m, sum({ days: 1, shards: 3 }), 3).best).toEqual({ shards: 2 });
+    expect(settle(m, sum({ days: 2, shards: 3 }), 4).best).toEqual({});
+    expect(parseMeta(JSON.stringify(m)).best).toEqual({ days: 2, shards: 3 });
+  });
+  it('end buttons lead to the pick while one is open, otherwise straight into the next run', () => {
+    expect(nextStep([{ kind: 'perk', key: 'jammer' }, { kind: 'perk', key: 'transit' }], 1)).toBe('pick');
+    expect(nextStep([{ kind: 'slot' }], 0)).toBe('run');
+    expect(nextStep([], 0)).toBe('run');
+  });
+  it('gives every debrief number an icon and a word, and counts the mistakes behind a fair catch', () => {
+    const s = newSim(1, planRun(newMeta(), 1));
+    s.result = { kind: 'collapsed', text: '' };
+    const d = debriefData(s);
+    expect(d.stats.map((x) => x.icon)).toEqual(['calendar', 'shard', 'eye', 'hourglass']);
+    const scene = d.sections.find((x) => x.kind === 'scene');
+    expect(scene && scene.kind === 'scene' ? scene.verdict : null).toMatchObject({ tone: 'fair', mistakes: 1 });
+    s.result = { kind: 'win', text: '' };
+    // decision 153: the section headings are back, every list of facts or tips says what it is
+    expect(debriefData(s).sections.filter((x) => x.kind !== 'scene').every((x) => 'heading' in x && !!x.heading)).toBe(true);
+  });
+});
+
+describe('meta-progression', () => {
+  it('starts the first run at 08:00 and later runs at any time of day', () => {
+    const m = newMeta();
+    expect(planRun(m, 1).startAt).toBe(8 * 60);
+    expect(newSim(1, planRun(m, 1)).t).toBe(8 * 60);
+    m.runs = 1;
+    const hours = new Set<number>();
+    for (let i = 0; i < 60; i++) {
+      const p = planRun(m, 500 + i * 7), s = newSim(i, p);
+      expect(s.t).toBe(p.startAt);
+      expect(s.t).toBeGreaterThanOrEqual(0); expect(s.t).toBeLessThan(24 * 60);
+      expect(s.ping.next).toBe(s.t + PING.every + RIVALS.split * RIVALS.count);
+      hours.add(hour(s.t));
+    }
+    expect(hours.size).toBeGreaterThan(12);
+  });
+  it('never starts in one of the last three start districts', () => {
+    const m = { ...newMeta(), unlocked: KINDS.map((k) => k.key) };
+    for (let i = 0; i < 40; i++) {
+      const p = planRun(m, 1000 + i * 31);
+      const start = p.keys[p.start];
+      expect(m.starts.slice(0, 3)).not.toContain(start);
+      expect(new Set(p.keys).size).toBe(p.keys.length);
+      m.starts = [start, ...m.starts].slice(0, 3);
+    }
+  });
+  it('wires every run as one connected city on a street map, all twelve kinds playable', () => {
+    const m = { ...newMeta(), runs: 8, unlocked: KINDS.map((k) => k.key) };
+    const seen = new Set<string>();
+    const step: Record<Side, [number, number]> = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
+    for (let i = 0; i < 30; i++) {
+      const p = planRun(m, 77 + i * 13);
+      const s = newSim(5 + i, p);
+      p.keys.forEach((k) => seen.add(k));
+      expect(s.d).toBe(p.start);
+      expect(CITY.length).toBe(p.keys.length);
+      // A tree at least, never a road between every pair.
+      expect(ROADS.length).toBeGreaterThanOrEqual(CITY.length - 1);
+      expect(ROADS.length).toBeLessThan((CITY.length * (CITY.length - 1)) / 2);
+      // Everything reachable on foot.
+      const reach = new Set([0]);
+      for (let k = 0; k < CITY.length; k++) for (const d of CITY) if (reach.has(d.id)) for (const to of Object.values(d.gates)) reach.add(to!);
+      expect(reach.size).toBe(CITY.length);
+      for (const d of CITY) {
+        expect(d.key).toBe(p.keys[d.id]);
+        expect(d.grid.spots('F').length + d.grid.spots('i').length).toBeGreaterThan(0);
+        for (const [side, to] of Object.entries(d.gates) as [Side, number][]) {
+          // The road on a district's north side leads to the square drawn north of it, and comes back from the south.
+          const o = CITY[to].cell!, c = d.cell!;
+          expect([o.x - c.x, o.y - c.y]).toEqual(step[side]);
+          expect(CITY[to].gates[OPPOSITE[side]]).toBe(d.id);
+        }
+      }
+      for (const b of BARRIERS) expect(Object.values(CITY[b.a].gates)).not.toContain(b.b);
+    }
+    expect(seen.size).toBe(KINDS.length);
+  });
+  it('plans 3 to 9 districts, more on later runs, never more than unlocked', () => {
+    const avg = (runs: number, unl = 12) => { let t = 0; for (let i = 0; i < 400; i++) { const n = districtCount(runs, unl, rngOf(i * 7 + runs)); expect(n).toBeGreaterThanOrEqual(3); expect(n).toBeLessThanOrEqual(Math.min(9, unl)); t += n; } return t / 400; };
+    expect(avg(0)).toBeLessThan(4.2);
+    expect(avg(5)).toBeGreaterThan(avg(0) + 1.2);
+    expect(avg(12)).toBeGreaterThan(7);
+    expect(avg(12, 5)).toBeLessThanOrEqual(5);
+    const big = new Set<number>(); for (let i = 0; i < 300; i++) big.add(districtCount(20, 12, rngOf(i)));
+    expect(big.has(9)).toBe(true);
+  });
+  it('makes the new districts play differently: dark yards, a bright strip, an extra patrol in the civic quarter', () => {
+    const run = (key: (typeof KINDS)[number]['key']) => {
+      const s = newSim(9, { run: 2, keys: ['oldtown', key, 'harbor'], mirror: false, layout: planCity(3, rngOf(1)), start: 0, perks: [], nemesis: null, nemesisAt: 1, contacts: [] });
+      const lamps = districtLight(1).sources.filter((x) => x.kind === 'lamp').length;
+      return { lamps, hunters: s.hunters.filter((h) => h.district === 1).length };
+    };
+    const base = run('downtown'), yards = run('yards'), strip = run('strip'), civic = run('civic');
+    expect(yards.lamps).toBeLessThan(base.lamps * 0.7);
+    expect(strip.lamps).toBeGreaterThan(base.lamps * 1.5);
+    expect(civic.hunters).toBe(base.hunters + 1);
+  });
+  it('lays a city out on at most 3×3 squares, each square once', () => {
+    for (let n = 3; n <= 9; n++) for (let i = 0; i < 40; i++) {
+      const l = planCity(n, rngOf(n * 1000 + i));
+      expect(l.cells.length).toBe(n);
+      expect(new Set(l.cells.map((c) => `${c.x},${c.y}`)).size).toBe(n);
+      for (const c of l.cells) { expect(c.x).toBeGreaterThanOrEqual(0); expect(c.x).toBeLessThan(3); expect(c.y).toBeGreaterThanOrEqual(0); expect(c.y).toBeLessThan(3); }
+      for (const [a, b] of l.links) expect(Math.abs(l.cells[a].x - l.cells[b].x) + Math.abs(l.cells[a].y - l.cells[b].y)).toBe(1);
+    }
+  });
+  it('puts a new district into the next run', () => {
+    const m = newMeta();
+    claim(m, { kind: 'district', key: 'campus' });
+    for (let i = 0; i < 10; i++) expect(planRun(m, i).keys).toContain('campus');
+  });
+  it('turns your catcher into a nemesis, promotes them, and retires them when you escape', () => {
+    const m = newMeta();
+    const a = settle(m, sum(), 1);
+    expect(a.nemesis?.kind).toBe('new');
+    expect(m.nemesis?.traits).toEqual(['bloodhound']);
+    const b = settle(m, sum({ cause: 'outrun', catcher: { ...sum().catcher!, nemesis: true } }), 2);
+    expect(b.nemesis?.kind).toBe('promoted');
+    expect(m.nemesis?.rank).toBe(1);
+    expect(m.nemesis?.traits).toEqual(['bloodhound', 'sprinter']);
+    const c = settle(m, sum({ kind: 'win', cause: null, catcher: null, nemesisInPlay: true }), 3);
+    expect(c.nemesis?.kind).toBe('beaten');
+    expect(m.nemesis).toBeNull();
+    expect(m.offer?.picks).toBe(1);
+  });
+  it('offers one kind at a time: perks led by the one that answers your catch, then districts the next run', () => {
+    const m = newMeta();
+    m.runs = 1;
+    const cards = rewards(m, sum({ cause: 'hacker' }), () => 0.3);
+    expect(cards[0]).toMatchObject({ kind: 'perk', key: 'gobag' });
+    expect(cards.length).toBe(3);
+    expect(cards.every((c) => c.kind === 'perk')).toBe(true);
+    m.runs = 2;
+    const next = rewards(m, sum({ cause: 'hacker' }), () => 0.3);
+    expect(next.length).toBe(3);
+    expect(next.every((c) => c.kind === 'district')).toBe(true);
+    m.runs = 0;
+    settle(m, sum({ cause: 'hacker' }), 4);
+    claim(m, m.offer!.cards[0]);
+    expect(m.perks).toContain('gobag');
+    expect(m.offer).toBeNull();
+  });
+  it('the third perk slot opens by itself from run 3', () => {
+    const m = newMeta();
+    expect(settle(m, sum(), 1).slot).toBe(false);
+    settle(m, sum(), 2);
+    expect(settle(m, sum(), 3).slot).toBe(true);
+    expect(m.slots).toBe(3);
+  });
+  it('keeps loyal people as contacts who are loyal from the start next run', () => {
+    const m = newMeta();
+    settle(m, sum({ loyal: [{ name: 'Mara', role: 'local', app: { skin: 0, hair: 0, len: 2, beard: false }, key: 'oldtown', since: 1 }] }), 5);
+    const p = { ...planRun(m, 9), keys: ['oldtown', 'downtown', 'harbor', 'riverside'] as const };
+    const s = newSim(9, { ...p, keys: [...p.keys], contacts: m.contacts });
+    const mara = s.people[0].find((n) => n.contact)!;
+    expect(mara.name).toBe('Mara');
+    expect(mara.loyal).toBe(true);
+  });
+  it('applies perks at the start of a run', () => {
+    const base = newSim(3);
+    const s = newSim(3, { ...base.setup, perks: ['bottle', 'burner', 'gobag', 'jammer', 'pockets'] });
+    expect(s.runner.needs).toEqual({ thirst: 100, hunger: 100, energy: 100 });
+    expect(s.jokers.length).toBe(base.jokers.length + 1);
+    expect(s.runner.look).not.toBe('hacker');
+    expect(pingEvery(s)).toBe(PING.every + JAMMER + RIVALS.split * rivalsLeft(s).length);
+    expect(handSize(s)).toBe(4);
+  });
+  it('Packed lunch holds needs for 2h; Burner jokers recharge instead of running out; Safehouse key adds a safehouse', () => {
+    const base = newSim(3);
+    const s = newSim(3, { ...base.setup, perks: ['bottle', 'burner', 'safehouse'] });
+    expect(s.jokers[0]).toBe('safehouse');
+    expect(base.jokers).not.toContain('safehouse');
+    for (const h of s.hunters) h.district = (s.d + 1) % 4; // nobody about: this is about the perks, not a chase
+    for (let i = 0; i < 4 * 110; i++) tick(s, 0.25); // 110 min
+    expect(s.runner.needs.thirst).toBe(100);
+    for (let i = 0; i < 4 * 60; i++) tick(s, 0.25); // past 2h
+    expect(s.runner.needs.thirst).toBeLessThan(100);
+    const n = s.jokers.length, j = s.jokers[1];
+    useJoker(s, 1);
+    expect(s.jokers.length).toBe(n); // kept
+    expect(jokerWait(s, j)).toBe(PERK_TUNING.jokerRecharge);
+    useJoker(s, 1); // still recharging: nothing happens
+    expect(jokerWait(s, j)).toBe(PERK_TUNING.jokerRecharge);
+  });
+  it('places your nemesis in the planned district with their face', () => {
+    const m = newMeta();
+    settle(m, sum(), 1);
+    const p = planRun(m, 11);
+    const s = newSim(11, p);
+    const h = s.hunters.find((x) => x.nemesis)!;
+    expect(h.district).toBe(p.nemesisAt);
+    expect(h.name).toBe('Vex');
+    expect(p.nemesisAt).not.toBe(p.start);
+  });
+});
+
+describe('starter perks (decision 94)', () => {
+  it('own three, two equipped, safehouse not on by default; old saves get the new one and one pick', () => {
+    const m = newMeta();
+    expect(m.perks).toEqual(['bottle', 'burner', 'safehouse']);
+    expect(m.loadout).toEqual(['bottle', 'burner']);
+    const old = parseMeta(JSON.stringify({ ...newMeta(), perks: ['bottle', 'burner'], offer: { cards: [], picks: 2 } }));
+    expect(old.perks).toContain('safehouse');
+    expect(old.offer?.picks).toBe(1);
+  });
+  it('saves from before decision 131 get an empty handle and the classic hoodie', () => {
+    const { you: _, ...pre } = newMeta();
+    expect(parseMeta(JSON.stringify(pre)).you).toEqual({ alias: '', hood: 0 });
+  });
+});
+
+describe('bedtime (playtest feedback)', () => {
+  it('people walk to their own door and go inside; by 02:00 nobody is left out on the street', () => {
+    const s = newSim(7);
+    s.hunters = [];
+    for (let i = 0; i < 4 * 60 * 20 && hour(s.t) !== 2; i++) { s.runner.needs = { thirst: 100, hunger: 100, energy: 100 }; tick(s, 0.25); }
+    const here = s.npcs.filter((n) => n.district === s.d);
+    expect(here.every((n) => npcInBed(s, n))).toBe(true);
+    for (let i = 0; i < 4 * 60 * 6 && hour(s.t) !== 9; i++) { s.runner.needs = { thirst: 100, hunger: 100, energy: 100 }; tick(s, 0.25); }
+    expect(here.some((n) => npcInBed(s, n))).toBe(false); // up and out by 09:00
+  });
+});
+
+describe('the end of the campaign (decision 151)', () => {
+  const win = (o: Partial<RunSummary> = {}) => sum({ kind: 'win', cause: null, catcher: null, days: 4, shards: 3, ...o });
+  it('each escape gets one copy of the evidence out under your handle; the third breaks the story', () => {
+    const m = newMeta();
+    m.you = { alias: 'Moth', hood: 2 };
+    expect(settle(m, sum(), 1).leak).toBeUndefined();
+    expect(m.crew).toEqual([]);
+    expect(settle(m, win(), 2).leak).toBe(1);
+    expect(m.crew).toEqual([{ alias: 'Moth', hood: 2, run: 2 }]);
+    expect(finalePending(m)).toBe(false);
+    m.you = { alias: 'Wren', hood: 4 };
+    settle(m, win(), 3);
+    const third = settle(m, win(), 4);
+    expect(third.leak).toBe(LEAKS);
+    expect(third.finale).toBe(true);
+    expect(finalePending(m)).toBe(true);
+    // A reload keeps the ending waiting.
+    expect(finalePending(parseMeta(JSON.stringify(m)))).toBe(true);
+  });
+  it('New Game+ keeps what you earned, arrests the nemesis and lets the old crew run beside you', () => {
+    const m = newMeta();
+    m.unlocked.push('market'); m.perks.push('jammer'); m.slots = 3;
+    m.contacts = [{ name: 'Rosa', role: 'local', app: { skin: 1, hair: 1, len: 1, beard: false }, key: 'harbor', since: 2 }];
+    m.nemesis = { name: 'Vex', app: { skin: 1, hair: 1, len: 1, beard: false }, rank: 2, traits: ['eagle'], caught: 3, since: 1 };
+    m.crew = [{ alias: 'Moth', hood: 2, run: 3 }, { alias: 'Moth', hood: 2, run: 5 }, { alias: 'Wren', hood: 4, run: 9 }];
+    m.runs = 9; m.wins = 3;
+    const arrested = newGamePlus(m);
+    expect(arrested?.name).toBe('Vex');
+    expect(m).toMatchObject({ ng: 1, crew: [], nemesis: null, runs: 9, wins: 3, slots: 3 });
+    expect(m.unlocked).toContain('market');
+    expect(m.perks).toContain('jammer');
+    expect(m.contacts.map((c) => c.name)).toEqual(['Rosa']);
+    expect(m.lastCrew.map((c) => c.alias)).toEqual(['Moth', 'Moth', 'Wren']);
+    expect(finalePending(m)).toBe(false);
+    // The other hackers are your old crew (one each, never the handle you run as now).
+    m.you = { alias: 'Wren', hood: 0 };
+    expect(rivalCrew(m)).toEqual([{ alias: 'Moth', hood: 2 }]);
+    const plan = planRun(m, 7);
+    expect(plan.ng).toBe(1);
+    expect(plan.crew).toEqual([{ alias: 'Moth', hood: 2 }]);
+    expect(planRun(newMeta(), 7).ng).toBe(0);
+  });
+  it('old saves load with no leak yet and no New Game+', () => {
+    const old = JSON.stringify({ ...newMeta(), crew: undefined, lastCrew: undefined, ng: undefined });
+    expect(parseMeta(old)).toMatchObject({ crew: [], lastCrew: [], ng: 0 });
+  });
+});

@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest';
+import { CITY } from '../src/city';
+import { VIEW, type Grid, type Pos } from '../src/world';
+
+// The fast searches on Grid each keep a plain reference beside them; these pin them to it (decision 150).
+const rng = (seed: number) => () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+const samples = (g: Grid, n: number, seed: number): Pos[] => {
+  const r = rng(seed);
+  return Array.from({ length: n }, () => g.FLOOR[Math.floor(r() * g.FLOOR.length)]);
+};
+
+describe('grid searches match their references', () => {
+  it('fov answers has() exactly like fovPlain, including from doorways and fractional positions', () => {
+    for (const d of CITY) {
+      const g = d.grid;
+      const doors: Pos[] = [];
+      for (let y = 0; y < g.H && doors.length < 6; y++) for (let x = 0; x < g.W && doors.length < 6; x++) if (g.cellAt({ x, y }) === 'd' && g.walkable({ x, y })) doors.push({ x, y });
+      const from = [...samples(g, 25, d.id + 1), ...doors, { x: 3.4, y: 7.6 }, { x: 0, y: 0 }];
+      for (const p of from) {
+        const a = g.fov(p), b = g.fovPlain(p), px = Math.round(p.x), py = Math.round(p.y);
+        for (let y = py - VIEW - 1; y <= py + VIEW + 1; y++)
+          for (let x = px - VIEW - 1; x <= px + VIEW + 1; x++) {
+            const k = g.key({ x, y });
+            if (a.has(k) !== b.has(k)) throw new Error(`district ${d.id} from ${px},${py}: ${x},${y} fov=${a.has(k)} plain=${b.has(k)}`);
+          }
+      }
+    }
+  });
+
+  it('path returns exactly what pathPlain returns', () => {
+    for (const d of CITY) {
+      const g = d.grid, a = samples(g, 12, d.id + 7), b = samples(g, 12, d.id + 99);
+      for (let i = 0; i < a.length; i++) expect(g.path(a[i], b[i]), `district ${d.id}`).toEqual(g.pathPlain(a[i], b[i]));
+    }
+  });
+
+  it('nearestWalkable returns exactly what nearestWalkablePlain returns', () => {
+    for (const d of CITY) {
+      const g = d.grid, r = rng(d.id + 3);
+      for (let i = 0; i < 40; i++) {
+        const p = { x: r() * g.W, y: r() * g.H };
+        expect(g.nearestWalkable(p)).toEqual(g.nearestWalkablePlain(p));
+      }
+    }
+  });
+});
