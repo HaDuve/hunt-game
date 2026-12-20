@@ -17,7 +17,7 @@ import {
   gpsGoal, goalIcon, inputLocked, drive,
 } from '../../../src/survival/sim';
 import { has3D } from '../../../src/survival/render';
-import { Debrief, HIDEOUT_MS, HideoutFrame, INTRO_CREW, INTRO_SHOTS, IntroFrame, SLIDES, crewLines, debriefData, hideoutFrame, introFrame, mainCause, runTally } from '../../../src/survival/story';
+import { Debrief, HIDEOUT_MS, HideoutFrame, INTRO_CREW, INTRO_SHOTS, IntroFrame, IntroPlace, crewLines, debriefData, hideoutFrame, introFrame, mainCause, runTally } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
 import { nearFlock } from '../../../src/survival/pigeons';
 import { SPOT_TIP, TIPS, TipMemory, TIP_CALM_MS, URGENT, findTip, noteUsed, urgentTip } from './tips';
@@ -869,22 +869,55 @@ export class Game {
     sfx.stopDrone(); sfx.lidRain(0);
     this.screen = 'intro';
     this.intro3d = has3D();
+    this.introRoom = false;
+    // Your handle on your name plate from the first shot (it is the one the run will use).
+    this.ensureAlias();
+    this.introPlace = this.placeIntro();
     this.introShow(0);
     this.emit();
   }
-  // ---------- the intro as scripted shots (decision 162) ----------
-  /** Which of the five shots is up and when it began. Where the world renderer is on (`intro3d`) the shots are the picture
-   *  and the game owns the clock (a shot holds, then the next); else the 2D slides (Intro.tsx) are shown and drive themselves. */
+  // ---------- the intro as one take (decision 162, reworked) ----------
+  /** Which of the six beats is up and when it began. Where the world renderer is on (`intro3d`) the beats are the picture
+   *  and the game owns the clock (a beat holds, then the next); else the 2D slides (Intro.tsx) are shown and drive themselves. */
   introIdx = 0; introT0 = 0; intro3d = false;
+  /** The intro got as far as the street: it has shown the server room and the four of you leaving, so this run's opening
+   *  starts on the street (the room is not shown a second time). */
+  introRoom = false;
+  private introPlace: IntroPlace | undefined;
+  /** Where the intro's street beats play, in this run's district: the crew's street spots and where the hunters wait. */
+  private placeIntro(): IntroPlace | undefined {
+    const s = this.s, h = s.hideout, st = this.streetStarts();
+    if (!h || !st) return undefined;
+    const o = tileToCell(h.inside), rel = (p: Pos): [number, number] => { const c = tileToCell(p); return [c.x - o.x, c.y - o.y]; };
+    const who = this.crewSeats(), g = grid(s);
+    const exits = who.map((w, k) => {
+      const from = st.starts[w.you ? st.starts.length - 1 : st.crew.findIndex((x) => x.id === w.id)];
+      const end = w.you ? s.runner.pos : st.crew.find((x) => x.id === w.id)?.body?.pos;
+      return from ? rel(end ?? from) : ([[1.5, -1], [2, 0], [1.5, 1], [1, 0.5]][k] as [number, number]);
+    });
+    // The hunters come in from four sides towards where the four of you stood, each along a real street path.
+    const c = { x: h.inside.x + 10, y: h.inside.y + 6 }, R = 80;
+    this.introHunters = s.hunters.slice(0, 4).map((x, k) => {
+      const a = [[-1, -0.4], [1, -0.6], [0.7, 1], [-0.8, 0.9]][k];
+      const from = g.nearestWalkable({ x: c.x + a[0] * R, y: c.y + a[1] * R }), to = g.nearestWalkable({ x: c.x + a[0] * R * 0.38, y: c.y + a[1] * R * 0.38 });
+      const path = g.path(from, to);
+      return { id: x.id, app: x.app, nemesis: !!x.nemesis, path: path.length ? path : [from] };
+    });
+    return { exits, hunt: rel(c) };
+  }
+  private introHunters: { id: number; app: import('../../../src/survival/sim').Hunter['app']; nemesis: boolean; path: Pos[] }[] = [];
   private introCues: { ms: number; f: () => void }[] = [];
   private introShow(k: number) {
     this.introIdx = k; this.introT0 = this.clk.now(); this.introCues = [];
     if (!this.intro3d) return;
-    sfx.glitch();
-    if (k === 1) [0, 1, 2, 3, 4, 5, 6, 7].forEach((j) => this.introCues.push({ ms: 300 + j * 260, f: () => sfx.tick(1.4) }));
-    if (k === 2) this.introCues.push({ ms: 1000, f: () => { sfx.alarm(); sfx.buzz([60, 60, 60]); } });
-    if (k === 3) { sfx.boom(1); sfx.buzz(60); }
-    if (k === 4) this.introCues.push({ ms: 1300, f: () => sfx.boom(0.5) });
+    // One take: no glitch between beats, only sound for what happens on screen.
+    const id = INTRO_SHOTS[k].id;
+    if (id === 'room') [0, 1, 2, 3, 4, 5].forEach((j) => this.introCues.push({ ms: 600 + j * 600, f: () => sfx.tick(1.1) }));
+    if (id === 'download') { [0, 1, 2].forEach((j) => this.introCues.push({ ms: 300 + j * 600, f: () => sfx.tick(1.4) })); [0, 1, 2, 3].forEach((j) => this.introCues.push({ ms: 2650 + j * 220, f: () => sfx.tick(0.8) })); }
+    if (id === 'trace') { this.introCues.push({ ms: 1700, f: () => { sfx.alarm(); sfx.buzz([60, 60, 60]); } }); this.introCues.push({ ms: 3500, f: () => sfx.whoosh(1.4) }); }
+    if (id === 'cam7') this.introCues.push({ ms: 1400, f: () => { sfx.glitch(); sfx.buzz(40); } });
+    if (id === 'hunt') { this.introRoom = true; this.introCues.push({ ms: 1400, f: () => sfx.boom(0.8) }); }
+    if (id === 'plan') this.introCues.push({ ms: 400, f: () => sfx.boom(0.5) });
   }
   /** Tap: the next shot, or the briefing after the last. */
   introNext() {
@@ -893,9 +926,13 @@ export class Game {
     this.introShow(this.introIdx + 1); this.emit();
   }
   /** The intro shot now up, with its caption (the slide's), or null off the intro. */
-  introNow(): (IntroFrame & { caption: string; count: number }) | null {
+  introNow(): (IntroFrame & { caption: string; count: number; lockAt: { x: number; y: number } }) | null {
     if (this.screen !== 'intro') return null;
-    return { ...introFrame(this.introIdx, this.clk.now() - this.introT0, this.reducedMotion), caption: SLIDES[this.introIdx].text, count: INTRO_SHOTS.length };
+    const f = introFrame(this.introIdx, this.clk.now() - this.introT0, this.reducedMotion, this.introPlace);
+    // Camera 7 locks on you: where your figure stands on screen (seat order is crew, you, crew, crew).
+    const s = this.s, o = tileToCell(s.hideout ? s.hideout.inside : s.runner.pos), me = f.seats[Math.max(0, this.crewSeats().findIndex((w) => w.you))] ?? f.seats[1];
+    const lockAt = toScreen(this.view, o.x + me.x, o.y + me.z);
+    return { ...f, caption: INTRO_SHOTS[this.introIdx].caption, count: INTRO_SHOTS.length, lockAt };
   }
   private runIntro(now: number) {
     if (this.screen !== 'intro' || !this.intro3d) return;
@@ -903,10 +940,17 @@ export class Game {
     this.introCues = this.introCues.filter((c) => { if (e < c.ms) return true; c.f(); return false; });
     if (e >= INTRO_SHOTS[this.introIdx].ms) this.introNext();
   }
-  /** The intro's set for the renderer: the same stage as the hideout, with the four hoods in the comic's colours. */
+  /** The intro's set for the renderer: this run's hideout and street, with you and the crew in your own colours, and the
+   *  district's hunters once the camera is up over it. */
   private introStage(): View['stage'] {
-    const f = this.introNow()!, o = tileToCell(this.s.hideout ? this.s.hideout.inside : this.s.runner.pos);
-    return { ox: o.x, oz: o.y, frame: f, door: f.door, crew: INTRO_CREW.map((c, k) => ({ name: '', col: c, x: f.seats[k].x, z: f.seats[k].z, face: f.seats[k].face })) };
+    const f = this.introNow()!, s = this.s, o = tileToCell(s.hideout ? s.hideout.inside : s.runner.pos);
+    const who = this.crewSeats();
+    const crew = (who.length ? who.map((w) => ({ name: w.name, col: w.c })) : INTRO_CREW.map((c) => ({ name: '', col: c }))).slice(0, f.seats.length)
+      .map((w, k) => ({ ...w, x: f.seats[k].x, z: f.seats[k].z, face: f.seats[k].face }));
+    // Walking in from the moment they show, at a steady pace (hunt and plan are one stretch of their walk).
+    const walk = this.introIdx >= 4 ? (this.clk.now() - this.introT0 + (this.introIdx === 5 ? INTRO_SHOTS[4].ms : 0) - 1200) / 1000 * 8 : 0;
+    const hunters = f.hunters > 0 ? this.introHunters.map((h) => ({ id: h.id, pos: h.path[Math.max(0, Math.min(h.path.length - 1, Math.floor(walk)))], app: h.app, nemesis: h.nemesis, alpha: f.hunters })) : undefined;
+    return { ox: o.x, oz: o.y, frame: f, door: f.door, crew, crewAlpha: f.crew, hunters, light: { night: f.night, hour: f.hour } };
   }
   introDone() { sfx.startDrone(); sfx.boom(0.7); this.toBrief(); this.emit(); }
   /** The briefing is two short screens (playtest feedback): your loadout (not on the first run: the starter perks are already on), then the threat with hold-to-deploy. */
@@ -959,10 +1003,13 @@ export class Game {
     if (this.screen !== 'deploy') return;
     this.deployTimer = 0;
     this.lineup = null;
-    // Every run opens in the crew's hideout (decision 154): the server room, then out of the door together.
+    // Every run opens in the crew's hideout (decision 154): the server room, then out of the door together. Straight after
+    // an intro that has shown the room and the four of you leaving it, the run starts on the street instead: no scene twice.
     this.screen = 'breakout';
     this.startHideout();
-    sfx.whoosh(1.4); sfx.glitch();
+    sfx.whoosh(1.4);
+    if (this.introRoom) { this.introRoom = false; this.breakoutStreet(true); return; }
+    sfx.glitch();
     this.emit();
   }
   // ---------- the hideout as scripted shots (decision 159) ----------
@@ -1028,7 +1075,7 @@ export class Game {
   }
   /** Out of the server room and onto the street (decision 154): you and the crew walk out of the door together, one of them
    *  says the cams come back in three, the count runs down, and on GO everyone scatters. The clock holds till then. */
-  breakoutStreet() {
+  breakoutStreet(placed = false) {
     if (this.screen !== 'breakout') return;
     const now = this.clk.now(), s = this.s, g = grid(s), h = s.hideout;
     this.screen = 'none';
@@ -1040,8 +1087,9 @@ export class Game {
     const st = this.streetStarts(), crew = st?.crew ?? (s.rivals ?? []).filter((x) => x.body?.hold);
     const walkers: { path: Pos[]; delay: number; set: (p: Pos) => void }[] = [];
     if (h && st) {
-      crew.forEach((x, i) => { const b = x.body!, to = { ...b.pos }, from = st.starts[i]; b.pos = from; walkers.push({ path: g.path(from, to), delay: i * BREAKOUT.gap, set: (p) => { b.pos = p; x.at = { ...p }; } }); });
-      const to = { ...s.runner.pos }, from = st.starts[crew.length];
+      // `placed`: the intro already walked them out to their spots; they stand there for the count.
+      crew.forEach((x, i) => { const b = x.body!, to = { ...b.pos }, from = placed ? to : st.starts[i]; b.pos = from; walkers.push({ path: g.path(from, to), delay: i * BREAKOUT.gap, set: (p) => { b.pos = p; x.at = { ...p }; } }); });
+      const to = { ...s.runner.pos }, from = placed ? to : st.starts[crew.length];
       s.runner.pos = from;
       walkers.push({ path: g.path(from, to), delay: crew.length * BREAKOUT.gap, set: (p) => { s.runner.pos = p; } });
     }
@@ -1614,7 +1662,7 @@ export class Game {
     }
     if (this.screen === 'intro' && this.intro3d) {
       // The intro's shots (decision 162): scripted camera, in cells around where the hideout stands.
-      const f = introFrame(this.introIdx, now - this.introT0, this.reducedMotion), o = this.introStage()!;
+      const f = introFrame(this.introIdx, now - this.introT0, this.reducedMotion, this.introPlace), o = this.introStage()!;
       view.cam = { x: o.ox + f.cam.x, y: o.oz + f.cam.z };
       view.tw = baseTw(view.w, view.h) * ZOOMS[this.zoom % ZOOMS.length] * f.cam.zoom;
       view.cy = b.cy; b.cam = { ...view.cam }; b.tw = view.tw;
