@@ -36,6 +36,8 @@ import { nearFlock } from '../../../src/survival/pigeons';
 import { SPOT_TIP, TIPS, TipMemory, TIP_CALM_MS, URGENT, findTip, noteUsed, urgentTip } from './tips';
 import { rumble } from './pad';
 import { BusyQueue } from './busy';
+import { DAY_CARD_MS, dayCardText, type DayCard } from './dayGoal';
+export { DAY_CARD_MS, DAY_GOALS, dayCardText, dayGoals, type DayCard } from './dayGoal';
 export { TIPS, TIP_CALM_MS } from './tips';
 export type { Tip } from './tips';
 import { sceneFor } from '../../../src/survival/titleScene';
@@ -348,6 +350,12 @@ export class Game {
    *  (QA round, Dec 2026): what matters floats up off the runner as a world cue (cues.ts). */
   unread = 0;
   beat: Beat | null = null;
+  /** The new-day card (day x/x and the day's goal) and the day waiting to be shown. It waits its turn behind a chat, a
+   *  chase, sleep, a trip, a level-up or any menu, and while it is up the level-up and the headline beats wait behind it. */
+  dayCard: DayCard | null = null;
+  dayPending: number | null = null;
+  /** A headline beat raised while the day card was up: shown when it goes. */
+  private beatHeld: Beat | null = null;
   fx: { id: number; kind: string } | null = null;
   /** The arrival card: `color` is the district's neon colour (`city.ts`), `crest` the district's icon, drawn as a neon crest (#63). */
   loccard: { id: number; small: string; title: string; sub: string; color: string; crest: string } | null = null;
@@ -444,6 +452,7 @@ export class Game {
     b.register({ kind: 'chat', active: () => !!this.s.talk, calmMs: LEVEL_CALM_MS, yieldsTo: ['chase'] });
     b.register({ kind: 'sleep', active: () => !!this.s.runner.sleep, yieldsTo: ['chase'] });
     b.register({ kind: 'menu', active: () => this.settingsOpen || (!this.s.travel && (this.mapOpen || this.logOpen || this.jOpen)), calmMs: MENU_CALM_MS });
+    b.register({ kind: 'newday', active: () => !!this.dayCard, want: () => this.dayPending !== null, open: (now) => this.openDayCard(now), priority: BUSY_PRIORITY.newday });
     b.register({ kind: 'levelup', active: () => !!this.lvl, want: () => (this.s.rpg?.picks ?? 0) > 0, open: (now) => this.openLevelUp(now), priority: BUSY_PRIORITY.levelup });
     b.register({ kind: 'draft', active: () => false, want: () => !!this.s.draft && this.draftShown !== this.s.draft, open: () => { this.draftShown = this.s.draft; this.openJokers(); }, priority: BUSY_PRIORITY.draft });
   }
@@ -1469,7 +1478,7 @@ export class Game {
     this.spottedThisRun = false; this.spotFreezeUntil = 0; this.alert = null;
     this.pops = []; this.fxSeen = 0; this.ladder = 0; this.hitStopUntil = 0; this.slowUntil = 0; this.levelAt = 0; this.sprintTap = false; this.lvl = null; this.lvlQueue = [];
     this.flags = { chased: false, starving: false, deploying: false, ending: false, endKind: '', cinebars: false, catchPhase: '' };
-    this.beat = null; this.fx = null;
+    this.beat = null; this.fx = null; this.dayCard = null; this.dayPending = null; this.beatHeld = null;
     this.view.cam = tileToCell(this.s.runner.pos); this.base.cam = { ...this.view.cam }; this.overview = null; this.escortShown = this.s.escort;
   }
   /** The first tap on the title: sound on, then the intro (first time) or the briefing. */
@@ -1810,6 +1819,7 @@ export class Game {
     const d = district(this.s);
     this.loccard = { id: this.uid++, small: clock(this.s.t), title: d.name.toUpperCase(), color: d.color, crest: d.icon, sub: `${huntersHere(this.s).length} hunters here · ${d.edge}` };
     this.later(() => { this.flags.deploying = false; this.emit(); }, BREAKOUT.bars);
+    this.dayPending = dayOf(this.s.t);
     this.emit();
   }
   /** Close a run once: nemesis, contacts and the unlock cards (decision 83). */
@@ -1967,7 +1977,8 @@ export class Game {
     this.knowAction(r.current?.action); r.queue.forEach((a) => this.knowAction(a));
     if (s.jokers.length && this.jOpen) this.knowTip('joker');
     // Let the crew scatter first (decision 154): no tip freezes the street while they run.
-    if (this.breakout || now < this.tipsAfter) return;
+    // The day's goal goes first: no tip over the day card, nor while it waits only for the street to settle.
+    if (this.breakout || now < this.tipsAfter || this.dayCard || (this.dayPending !== null && !this.busy.current())) return;
     const chased = huntersHere(s).some((h) => h.mode === 'chase');
     // Your first hunter: shown at once, even over the calm wait and the cooldowns, but never mid-chase.
     if (!chased && this.started && !s.result && !s.travel && !this.tipsOff && !this.overview && (!this.tip || !URGENT.has(this.tip.key))) {
@@ -2114,7 +2125,27 @@ export class Game {
   }
 
   // ---------- the director (decision 88) ----------
-  private beatCard(kind: string, kicker: string, title: string, sub = '', hunter?: Beat['hunter'], pips?: Beat['pips']) { this.beat = { id: this.uid++, kind, meaning: beatMeaning(kind), kicker, title, sub, hunter, pips }; }
+  private beatCard(kind: string, kicker: string, title: string, sub = '', hunter?: Beat['hunter'], pips?: Beat['pips']) {
+    const b: Beat = { id: this.uid++, kind, meaning: beatMeaning(kind), kicker, title, sub, hunter, pips };
+    // The run's end always takes the screen; anything else waits for the day card to go (one big headline at a time).
+    if (this.dayCard && !this.s.result) this.beatHeld = b;
+    else { this.beat = b; if (this.s.result) this.dayCard = null; }
+  }
+  /** Shows the waiting day card (the newest day, if two rolled over while you were busy). */
+  private openDayCard(now: number) {
+    if (this.dayPending === null) return;
+    this.dayCard = { id: this.uid++, at: now, ...dayCardText(this.dayPending) };
+    this.dayPending = null;
+    sfx.heartbeat(); sfx.boom(0.5); sfx.buzz([30, 60, 30]);
+    this.emit();
+  }
+  private runDayCard(now: number) {
+    if (this.dayCard && now - this.dayCard.at >= DAY_CARD_MS) {
+      this.dayCard = null;
+      if (this.beatHeld) { this.beat = { ...this.beatHeld, id: this.uid++ }; this.beatHeld = null; }
+      this.emit();
+    }
+  }
   private pulseFx(kind: string) { this.fx = { id: this.uid++, kind }; }
   private director(now: number) {
     const s = this.s;
@@ -2132,11 +2163,7 @@ export class Game {
       this.loccard = { id: this.uid++, small: clock(s.t), title: d.name.toUpperCase(), color: d.color, crest: d.icon, sub: `${n} hunter${n === 1 ? '' : 's'} here${s.hunters.some((h) => h.nemesis && h.district === s.d) ? ' · your nemesis is here' : ''}` };
       sfx.whoosh(1); sfx.boom(0.35);
     }
-    if (day > o.day) {
-      const left = SURVIVE_DAYS + 1 - day;
-      this.beatCard('day', `Survived day ${day - 1}`, `DAY ${day}`, left > 0 ? '' : 'The backdoor is open', undefined, left > 0 ? { n: day - 1, of: SURVIVE_DAYS } : undefined);
-      sfx.heartbeat(); sfx.boom(0.5);
-    }
+    if (day > o.day) this.dayPending = day;
     if (p.clues > o.clues) {
       this.beatCard('clue', 'Key shard', p.clues >= CLUES ? 'KEY DECRYPTED' : 'SHARD RECOVERED', p.clues >= CLUES ? `Backdoor: ${CITY[s.exit.d].icon} ${CITY[s.exit.d].name}` : '', undefined, p.clues >= CLUES ? undefined : { n: p.clues, of: CLUES });
       this.pulseFx('data'); sfx.chime(p.clues >= CLUES ? [523, 659, 784, 1047, 1319] : undefined); sfx.buzz(50);
@@ -2377,6 +2404,7 @@ export class Game {
     this.camera(now, dtMs);
     this.checkPin();
     this.nightCues();
+    this.runDayCard(now);
     this.checkTips(now);
     if (this.lvl?.phase === 'burst' && now - this.lvl.at >= this.lvl.ms) this.startSpin(now);
     this.spinFrame(now);
@@ -2386,7 +2414,7 @@ export class Game {
     this.updateToasts(now);
     this.dt = dtMs;
     // The HUD follows the clock and needs at 15 Hz; anything event-like (a toast, tip, card, overlay) shows the same frame.
-    const sig = `${this.screen}|${this.tip?.key}|${this.pops.length ? this.pops[this.pops.length - 1].id : 0}|${this.beat?.id}|${this.radio?.id}|${this.fx?.id}|${this.loccard?.id}|${this.alertbar}|${this.flash}|${this.jOpen}|${this.lvl?.id}${this.lvl?.phase}|${this.mapOpen}|${this.logOpen}|${this.settingsOpen}|${this.menu ? 1 : 0}|${Object.values(this.flags).join()}|${s.runner.queue.length}`;
+    const sig = `${this.screen}|${this.tip?.key}|${this.pops.length ? this.pops[this.pops.length - 1].id : 0}|${this.beat?.id}|${this.dayCard?.id}|${this.radio?.id}|${this.fx?.id}|${this.loccard?.id}|${this.alertbar}|${this.flash}|${this.jOpen}|${this.lvl?.id}${this.lvl?.phase}|${this.mapOpen}|${this.logOpen}|${this.settingsOpen}|${this.menu ? 1 : 0}|${Object.values(this.flags).join()}|${s.runner.queue.length}`;
     if (sig !== this.uiSig || now - this.lastEmit >= 66) { this.uiSig = sig; this.lastEmit = now; this.emit(); }
     return true;
   }
