@@ -10,7 +10,7 @@ import type { Appearance } from '../../../src/survival/meta';
 import { Skia2D, recordFrame } from '../canvas/skia2d';
 import { skiaEnv } from './GameCanvas';
 import { has3D, renderPortraitNative } from './gl3d';
-import { RAW } from './theme';
+import { RAW, u } from './theme';
 
 /** One snapshot per look, however many screens show it. `pending` holds the ones being drawn so a look is never rendered twice at once. */
 const snaps = new PortraitCache<SkImage>();
@@ -32,7 +32,9 @@ function snapshot(req: ReturnType<typeof portraitRequest>, full: boolean): Promi
   return p;
 }
 
-export default function Portrait({ look, app, nemesis, w, h, radius = 12, ring, bare, full, fade, hood, rim, cctv }: { rim?: string; cctv?: boolean; look: Look; app?: Appearance; nemesis?: boolean; w: number; h: number; radius?: number; ring?: string; bare?: boolean; full?: boolean; fade?: boolean; hood?: string }) {
+/** `w` × `h` in design points: drawn at the Interface size's screen size, so it stays sharp. */
+export default function Portrait({ look, app, nemesis, w: dw, h: dh, radius = 12, ring, bare, full, fade, hood, rim, cctv }: { rim?: string; cctv?: boolean; look: Look; app?: Appearance; nemesis?: boolean; w: number; h: number; radius?: number; ring?: string; bare?: boolean; full?: boolean; fade?: boolean; hood?: string }) {
+  const w = Math.round(u(dw)), h = Math.round(u(dh));
   // The request is memoised on what changes the figure; `st` records the snapshot (or its failure) for one key.
   const o = useMemo(() => ({ nemesis, bare, full, hood, rim, cctv }), [nemesis, bare, full, hood, rim, cctv]);
   const key = portraitKey(look, app, o);
@@ -54,7 +56,7 @@ export default function Portrait({ look, app, nemesis, w, h, radius = 12, ring, 
     ? <Group><Picture picture={back} />{img ? <SkImageView image={img} x={0} y={0} width={w} height={h} fit="contain" /> : null}<Picture picture={frame} /></Group>
     : pic ? <Picture picture={pic} /> : null;
   return (
-    <View style={{ width: w, height: h, borderRadius: radius, overflow: 'hidden', boxShadow: ring }}>
+    <View style={{ width: w, height: h, borderRadius: u(radius), overflow: 'hidden', boxShadow: ring }}>
       <Canvas style={{ width: w, height: h }}>
         {fade ? (
           // Fades out to the left and bottom (the end screen's art, decision 92).

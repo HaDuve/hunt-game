@@ -19,7 +19,7 @@ function inBin(seed = 13) {
   return { s, g, bin };
 }
 
-describe('peeking out of a dumpster (decision 172)', () => {
+describe('peeking out of a dumpster (decision 173)', () => {
   it('a push maps to the edge it points at; a straight screen push picks the clockwise one', () => {
     expect(binSide({ x: 1, y: 0 })).toBe(0);
     expect(binSide({ x: 0, y: 1 })).toBe(1);

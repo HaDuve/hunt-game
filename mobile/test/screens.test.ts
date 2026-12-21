@@ -124,6 +124,48 @@ describe('the catch lock is a UI overlay in the danger red (#60)', () => {
   });
 });
 
+describe('contact lore cards', () => {
+  const app = { skin: 1, hair: 2, len: 1 as const, beard: false };
+  it('every contact on the briefing is a card stop (hover, tap, controller ring), the ones in the city and the ones away', async () => {
+    const { Brief } = await import('../src/ui/Covers');
+    g.meta.runs = 2;
+    g.meta.contacts = [{ name: 'Mo Reyes', role: 'cleaner', app, key: 'oldtown', since: 1, help: { runs: 2, tips: 1, food: 2 } }, { name: 'Ada Lind', role: 'worker', app, key: 'downtown', since: 2 }];
+    g.enter(); g.introDone();
+    g.setup.contacts = [g.meta.contacts[0]];
+    const html = render(h(Brief, { insets }));
+    expect(html).toContain('aria-label="Mo Reyes, contact in Old Town"');
+    expect(html).toContain('aria-label="Ada Lind, contact, away this run"');
+    expect(html.match(/data-accessibilityhint="Shows what this means"/g)?.length).toBeGreaterThanOrEqual(2);
+  });
+  it('a card holds lore, what they do in a run, and how they helped from the save; the end screen shows the run you met them', async () => {
+    const { contactHint } = await import('../src/ui/Covers');
+    const c = contactHint({ name: 'Mo Reyes', role: 'cleaner', app, key: 'oldtown', since: 1, help: { runs: 2, tips: 1, food: 2 } });
+    if (typeof c === 'string') throw new Error('expected a card');
+    expect(c.title).toBe('Mo Reyes'); expect(c.sub).toBe('Contact · Old Town');
+    expect(c.text).toContain('Invisible on every street');
+    expect(c.rows?.map((r) => r[1]).join(' ')).toContain('No car, so no lifts');
+    expect(c.rows?.at(-1)?.[1]).toBe('On your side since run 1, in 2 runs. 1 shard rumour and 2 meals.');
+    const fresh = contactHint({ name: 'Ada Lind', role: 'worker', app, key: 'downtown', since: 3, help: { runs: 1, water: 1 } }, 'new');
+    if (typeof fresh === 'string') throw new Error('expected a card');
+    expect(fresh.sub).toContain('Future ally');
+    expect(fresh.rows?.at(-1)?.[1]).toBe('On your side since run 3. 1 bottle of water.');
+  });
+  it('closing a run writes what each contact did into the save', () => {
+    deployed(); clk.advance(CINE.ms + 300, g); g.skipTips(); g.tip = null;
+    const people = g.s.people.flat();
+    const met = people.find((n) => !n.loyal)!, fresh = people.find((n) => n !== met && !n.loyal)!;
+    g.meta.contacts = [{ name: met.name, role: met.role, app: met.app, key: CITY[met.district].key, since: 1 }];
+    met.contact = true; met.loyal = true; met.favours = { tips: 1, lift: 1 };
+    fresh.loyal = true; fresh.favours = { food: 1 };
+    g.s.result = { kind: 'caught', by: g.s.hunters[0].id } as never;
+    clk.advance(150, g); clk.advance(CINE.ms + 1500, g);
+    expect(g.screen).toBe('result');
+    const old = g.meta.contacts.find((c) => c.name === met.name)!, made = g.meta.contacts.find((c) => c.name === fresh.name)!;
+    expect(old.help).toEqual({ runs: 1, tips: 1, lift: 1 });
+    expect(made.help).toEqual({ runs: 1, food: 1 });
+  });
+});
+
 describe('the threat screen and the city map render (#54)', () => {
   it('the briefing, the lineup and the map render without errors', async () => {
     const { Brief, Lineup } = await import('../src/ui/Covers');

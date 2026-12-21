@@ -1,6 +1,7 @@
 // Lore cards (interactability pass, Dec 2026): a few lines on each hacker and each kind of district, shown on hover, a long
 // press or the controller ring. Pure data: the hackers' looks live in cast.ts, the districts' stats in city.ts.
-import type { DistrictKey } from './city';
+import type { DistrictKey, Role } from './city';
+import type { ContactHelp } from './meta';
 import type { Hacker } from './cast';
 
 /** Each hacker's card: a one-line hook, then who they are and what they did before the job. */
@@ -29,3 +30,51 @@ export const DISTRICT_LORE: Record<DistrictKey, string> = {
   civic: 'Ministries and wide squares built to be watched. Fountains, libraries, and one more hunter.',
   underpass: 'Concrete under the overpasses. Shelters, clothes swaps, and alleys too tight for a patrol.',
 };
+
+/** Each kind of contact (by the role they had when you met): who they are, and what that means for you in a run. The `use`
+ *  line is true to the sim: every contact says yes to food, water and a couch at any hour, always has one rumour, never
+ *  talks to hunters; the role decides where and when you find them (sim.ts scheduleTarget) and whether they drive. */
+export const CONTACT_LORE: Record<Role, { tag: string; lore: string[]; use: string }> = {
+  worker: {
+    tag: 'Office hours, office gossip',
+    lore: ['Hates the corp more than you do: they sign the payslips. Hears every rumour that passes the coffee machine.', 'Badge on a lanyard, head down, owes the corp nothing. Lunch breaks are long and full of talk.'],
+    use: 'At their desk 8 to 17, at the café over lunch and until 19. Has a car: lifts until 23:00.',
+  },
+  cleaner: {
+    tag: 'Invisible on every street',
+    lore: ['Sweeps the same streets every day and sees everything. Nobody ever asks a cleaner what they saw. Until you did.', 'Knows which doors stay unlocked and which cameras are dead. Keeps it to themself, except for you.'],
+    use: 'Out on the streets 7 to 20, home after that. No car, so no lifts.',
+  },
+  visitor: {
+    tag: 'Just passing through',
+    lore: ['In town for a week that turned into a month. No one here knows them, which suits you both.', 'Carries a map they never read and a camera full of hunters. Thinks this is the best holiday ever.'],
+    use: 'At the café in the morning and evening, in the park 11 to 20. Rental car: lifts until 23:00.',
+  },
+  local: {
+    tag: 'Born on this block',
+    lore: ['Has lived here forty years and watched the corp buy every building but theirs. Their door is always open to you.', 'Knows every neighbour by name and every shortcut by heart. Tells the hunters nothing, with a smile.'],
+    use: 'Café in the morning, park 10 to 16, café again, home from 19. Has a car: lifts until 23:00.',
+  },
+};
+/** What every contact does for you, whatever their role (sim.ts: mood 'loyal'). */
+export const CONTACT_PERK = 'Never talks to hunters. Food, water and a couch at any hour while they have some, and one shard rumour a run.';
+/** A contact's lore line: always the same one for the same person. */
+export const contactLore = (c: { name: string; role: Role }) => {
+  const l = CONTACT_LORE[c.role] ?? CONTACT_LORE.local;
+  let h = 0;
+  for (const ch of c.name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return { tag: l.tag, lore: l.lore[h % l.lore.length], use: l.use };
+};
+const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
+/** How a contact helped you so far, from the save: real counts only. No record (older saves): says so. */
+export function contactHistory(c: { since: number; help?: ContactHelp }): string {
+  const h = c.help;
+  if (!h) return `On your side since run ${c.since}. Favours from before then weren't written down.`;
+  const did = [
+    h.tips ? n(h.tips, 'shard rumour') : '', h.food ? n(h.food, 'meal') : '', h.water ? n(h.water, 'bottle') + ' of water' : '',
+    h.couch ? n(h.couch, 'night') + ' on their couch' : '', h.lift ? n(h.lift, 'lift') : '',
+  ].filter(Boolean);
+  const runs = h.runs ?? 1;
+  const head = `On your side since run ${c.since}${runs > 1 ? `, in ${runs} runs` : ''}.`;
+  return did.length ? `${head} ${did.join(', ').replace(/, ([^,]*)$/, ' and $1')}.` : `${head} No favours yet: ask for one.`;
+}

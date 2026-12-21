@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react';
 import { Look, drawPortrait, portraitBackdrop, portraitFrame } from '../../../src/survival/render';
 import { PORTRAIT_PX, PortraitCache, portraitRequest } from '../../../src/survival/portrait3d';
 import type { Appearance } from '../../../src/survival/meta';
-import { RAW } from './theme';
+import { RAW, u } from './theme';
 
 /** One snapshot per look, however many screens show it. */
 const snaps = new PortraitCache<HTMLCanvasElement>();
@@ -50,7 +50,9 @@ export function paintPortrait(ctx: CanvasRenderingContext2D, W: number, H: numbe
   drawPortrait(ctx, W, H, look, app, o);
 }
 
-export default function Portrait({ look, app, nemesis, w, h, radius = 12, ring, bare, full, fade, hood, rim, cctv }: { rim?: string; cctv?: boolean; look: Look; app?: Appearance; nemesis?: boolean; w: number; h: number; radius?: number; ring?: string; bare?: boolean; full?: boolean; fade?: boolean; hood?: string }) {
+/** `w` × `h` in design points: drawn at the Interface size's screen size, so it stays sharp. */
+export default function Portrait({ look, app, nemesis, w: dw, h: dh, radius = 12, ring, bare, full, fade, hood, rim, cctv }: { rim?: string; cctv?: boolean; look: Look; app?: Appearance; nemesis?: boolean; w: number; h: number; radius?: number; ring?: string; bare?: boolean; full?: boolean; fade?: boolean; hood?: string }) {
+  const w = Math.round(u(dw)), h = Math.round(u(dh));
   const ref = useRef<HTMLCanvasElement | null>(null);
   useEffect(() => {
     const c = ref.current; if (!c) return;
@@ -61,7 +63,7 @@ export default function Portrait({ look, app, nemesis, w, h, radius = 12, ring, 
     ctx.clearRect(0, 0, w, h);
     paintPortrait(ctx, w, h, look, app, { nemesis, bare, full, hood, rim, cctv });
   }, [look, app, nemesis, w, h, bare, full, hood, rim, cctv]);
-  return <canvas ref={ref} style={{ width: w, height: h, borderRadius: radius, display: 'block', boxShadow: ring, flex: 'none', ...(fade ? FADE : null) }} />;
+  return <canvas ref={ref} style={{ width: w, height: h, borderRadius: u(radius), display: 'block', boxShadow: ring, flex: 'none', ...(fade ? FADE : null) }} />;
 }
 /** Fades out to the left and bottom (the end screen's art, decision 92). */
 const FADE = {

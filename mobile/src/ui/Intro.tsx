@@ -2,14 +2,14 @@
 // sound cues and the alarm beat. Captions come from src/survival/story.ts; the art is the same SVG,
 // drawn with react-native-svg and animated from one clock so it moves the same on every platform.
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, Rect, Stop, Text as SvgText } from 'react-native-svg';
 import { CITY, ROADS } from '../../../src/survival/city';
 import { SLIDES } from '../../../src/survival/story';
 import { SURVIVE_DAYS } from '../../../src/survival/sim';
 import * as sfx from '../../../src/survival/audio';
-import { A, font, fonts, grad, r, RAW, sans, T, monoFace, type } from './theme';
+import { A, font, fonts, grad, r, RAW, sans, T, monoFace, type, u, fsz, useViewport } from './theme';
 import { Icon, IconG } from './Icon';
 import { alarmShake, fadeIn, glitchCut, kb } from './anim';
 import { Press } from './focus';
@@ -184,7 +184,7 @@ export function Intro({ done, insets }: { done: () => void; insets: { top: numbe
   const [t, setT] = useState(0);
   const [alarm, setAlarm] = useState(false);
   const fin = useRef(false), shownAt = useRef(Date.now()), timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const { width, height } = useWindowDimensions();
+  const { width, height } = useViewport();
   // The art fills the stage (layout pass): as wide as the screen allows between the letterbox bars, and on portrait
   // phones a little wider than the screen, cropping only the panels' empty edges so each picture reads at a glance.
   const stageH = height - (70 + CAP + insets.bottom) - height * 0.14 - 8;
@@ -216,23 +216,23 @@ export function Intro({ done, insets }: { done: () => void; insets: { top: numbe
   const tap = () => show(i + 1);
   return (
     <Press noFocus accessibilityLabel="Next" onPress={tap} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: RAW.black, justifyContent: 'flex-end' }}>
-      <Animated.View key={`p${i}${alarm}`} style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 70 + CAP + insets.bottom, overflow: 'hidden', justifyContent: 'center', alignItems: 'center' }, grad(`radial-gradient(90% 60% at 50% 45%, ${RAW.x18223a} 0%, ${RAW.black} 75%)`), alarm ? [alarmShake, { boxShadow: `inset 0 0 120px 30px ${A.danger(0.55)}` }] : null]}>
-        <Animated.View key={i} style={[kb, { width: artW, height: Math.round(artW * 220 / 360), alignSelf: 'center' }]}>
+      <Animated.View key={`p${i}${alarm}`} style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: u(70 + CAP + insets.bottom), overflow: 'hidden', justifyContent: 'center', alignItems: 'center' }, grad(`radial-gradient(90% 60% at 50% 45%, ${RAW.x18223a} 0%, ${RAW.black} 75%)`), alarm ? [alarmShake, { boxShadow: `inset 0 0 120px 30px ${A.danger(0.55)}` }] : null]}>
+        <Animated.View key={i} style={[kb, { width: u(artW), height: u(Math.round(artW * 220 / 360)), alignSelf: 'center' }]}>
           <Animated.View style={[{ flex: 1 }, glitchCut]}>
             <Svg viewBox="0 0 360 220" width="100%" height="100%" preserveAspectRatio="xMidYMid meet"><Art i={i} t={t} /></Svg>
           </Animated.View>
         </Animated.View>
       </Animated.View>
-      <Animated.View key={`c${i}`} pointerEvents="none" style={[{ position: 'absolute', left: 0, right: 0, bottom: 64 + insets.bottom, height: CAP, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 22, zIndex: 2 }, fadeIn(250)]}>
-        <Text style={font(17, '500', { color: RAW.white, lineHeight: 24, textAlign: 'center', maxWidth: 480 })}>{sl.text}</Text>
+      <Animated.View key={`c${i}`} pointerEvents="none" style={[{ position: 'absolute', left: 0, right: 0, bottom: u(64 + insets.bottom), height: u(CAP), alignItems: 'center', justifyContent: 'center', paddingHorizontal: u(22), zIndex: 2 }, fadeIn(250)]}>
+        <Text style={font('lg', '500', { color: RAW.white, lineHeight: u(24), textAlign: 'center', maxWidth: u(480) })}>{sl.text}</Text>
       </Animated.View>
-      <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height: height * 0.07, backgroundColor: RAW.black }} />
-      <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: height * 0.07, backgroundColor: RAW.black }} />
-      <View pointerEvents="none" style={{ position: 'absolute', bottom: 26 + insets.bottom, left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: 6, zIndex: 2 }}>
-        {SLIDES.map((_, k) => <View key={k} style={{ width: 22, height: 3, borderRadius: 1, backgroundColor: k < i ? T.ink : k === i ? T.amber : A.white(0.22) }} />)}
+      <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height: u(height * 0.07), backgroundColor: RAW.black }} />
+      <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: u(height * 0.07), backgroundColor: RAW.black }} />
+      <View pointerEvents="none" style={{ position: 'absolute', bottom: u(26 + insets.bottom), left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: u(6), zIndex: 2 }}>
+        {SLIDES.map((_, k) => <View key={k} style={{ width: u(22), height: u(3), borderRadius: u(1), backgroundColor: k < i ? T.ink : k === i ? T.amber : A.white(0.22) }} />)}
       </View>
-      <Press accessibilityRole="button" accessibilityLabel="Next" onPress={tap} autoFocus tip="Next" style={{ position: 'absolute', bottom: 16 + insets.bottom, right: 16, borderRadius: r.sm, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: A.white(0.08), borderWidth: 1, borderColor: T.lineHi, zIndex: 3, minHeight: 44, minWidth: 44, justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-        <Icon e="chevR" size={16} color={T.ink} />
+      <Press accessibilityRole="button" accessibilityLabel="Next" onPress={tap} autoFocus tip="Next" style={{ position: 'absolute', bottom: u(16 + insets.bottom), right: u(16), borderRadius: u(r.sm), paddingVertical: u(8), paddingHorizontal: u(14), backgroundColor: A.white(0.08), borderWidth: 1, borderColor: T.lineHi, zIndex: 3, minHeight: u(44), minWidth: u(44), justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: u(6) }}>
+        <Icon e="chevR" size="md" color={T.ink} />
       </Press>
       <SkipBtn top={14 + insets.top} onSkip={end} run={last} />
     </Press>
@@ -244,21 +244,21 @@ export function Intro({ done, insets }: { done: () => void; insets: { top: numbe
 function PlanCard({ ms, op, top, big }: { ms: number; op: number; top: number; big: boolean }) {
   const on = (at: number) => Math.max(0, Math.min(1, (ms - at) / 350));
   const tile = (k: number, e: 'shard' | 'door', at: number, c: string) => (
-    <View key={k} style={{ width: 46, height: 46, borderRadius: 12, borderWidth: 2, borderColor: c, backgroundColor: A.black(0.55), alignItems: 'center', justifyContent: 'center', opacity: 0.25 + 0.75 * on(at), transform: [{ scale: 0.85 + 0.15 * on(at) }] }}>
-      <Icon e={e} size={24} color={c} />
+    <View key={k} style={{ width: u(46), height: u(46), borderRadius: u(12), borderWidth: 2, borderColor: c, backgroundColor: A.black(0.55), alignItems: 'center', justifyContent: 'center', opacity: 0.25 + 0.75 * on(at), transform: [{ scale: 0.85 + 0.15 * on(at) }] }}>
+      <Icon e={e} size="xl" color={c} />
     </View>
   );
   return (
-    <View pointerEvents="none" style={{ position: 'absolute', top, left: 0, right: 0, alignItems: 'center', opacity: op, zIndex: 2, transform: [{ scale: big ? 1.45 : 1 }, { translateY: big ? 14 : 0 }] }}>
-      <View style={{ alignItems: 'center', gap: 10, paddingVertical: 14, paddingHorizontal: 18, borderRadius: 16, backgroundColor: A.black(0.5), borderWidth: 1, borderColor: T.lineHi }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+    <View pointerEvents="none" style={{ position: 'absolute', top: u(top), left: 0, right: 0, alignItems: 'center', opacity: op, zIndex: 2, transform: [{ scale: big ? 1.45 : 1 }, { translateY: u(big ? 14 : 0) }] }}>
+      <View style={{ alignItems: 'center', gap: u(10), paddingVertical: u(14), paddingHorizontal: u(18), borderRadius: u(16), backgroundColor: A.black(0.5), borderWidth: 1, borderColor: T.lineHi }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8) }}>
           {[0, 1, 2].map((k) => tile(k, 'shard', 500 + k * 450, T.cyan))}
-          <Icon e="chevR" size={18} color={on(1900) > 0 ? T.ink : A.white(0.25)} />
+          <Icon e="chevR" size="lg" color={on(1900) > 0 ? T.ink : A.white(0.25)} />
           {tile(3, 'door', 1900, RAW.mintScene)}
         </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, opacity: 0.3 + 0.7 * on(2500) }}>
-          {Array.from({ length: SURVIVE_DAYS }, (_, k) => <Icon key={k} e="sun" size={16} color={ms > 2600 + k * 260 ? T.amber : RAW.x5a5f75} />)}
-          <Text style={font(13, '700', { color: RAW.white, marginLeft: 6 })}>{`Survive ${SURVIVE_DAYS} days`}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(6), opacity: 0.3 + 0.7 * on(2500) }}>
+          {Array.from({ length: SURVIVE_DAYS }, (_, k) => <Icon key={k} e="sun" size="md" color={ms > 2600 + k * 260 ? T.amber : RAW.x5a5f75} />)}
+          <Text style={font('md', '700', { color: RAW.white, marginLeft: u(6) })}>{`Survive ${SURVIVE_DAYS} days`}</Text>
         </View>
       </View>
     </View>
@@ -289,7 +289,7 @@ export function ServerRoom({ crew, you, lines, next, skip, insets }: {
 }) {
   const [t, setT] = useState(0);
   const t0 = useRef(Date.now()), fin = useRef(false);
-  const { width, height } = useWindowDimensions();
+  const { width, height } = useViewport();
   const go = () => { if (fin.current) return; fin.current = true; next(); };
   useEffect(() => {
     let raf = 0;
@@ -311,7 +311,7 @@ export function ServerRoom({ crew, you, lines, next, skip, insets }: {
   const blink = (k: number) => ((k * 7 + Math.floor(t / 160) * 3) % 5 === 0 ? 0.25 : 1);
   return (
     <Press noFocus accessibilityLabel="Next" onPress={go} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: RAW.black, justifyContent: 'center', alignItems: 'center', overflow: 'hidden' }}>
-      <Animated.View style={[{ width: artW, height: Math.round(artW * 220 / 360) }, alarm ? alarmShake : null]}>
+      <Animated.View style={[{ width: u(artW), height: u(Math.round(artW * 220 / 360)) }, alarm ? alarmShake : null]}>
         <Svg viewBox="0 0 360 220" width="100%" height="100%" preserveAspectRatio="xMidYMid meet">
           <Rect width={360} height={220} fill={RAW.x070b14} />
           {/* Floor grid and the racks either side, LEDs blinking. */}
@@ -374,10 +374,10 @@ export function HideoutCaptions({ caption, next, skip, insets }: {
       {/* Tap anywhere for the street, as before; the skip button sits above it. */}
       <Press noFocus accessibilityLabel="Next" onPress={next} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} />
       {c ? (
-        <View pointerEvents="none" style={{ position: 'absolute', left: 24, right: 24, bottom: 56 + insets.bottom, alignItems: 'center', opacity: c.op }}>
-          <View style={{ maxWidth: 420, borderRadius: 12, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: RAW.white, borderBottomWidth: 3, borderBottomColor: c.c }}>
-            <Text style={{ color: c.c, ...monoFace('800'), fontSize: 10 }}>{c.name.toUpperCase()}</Text>
-            <Text style={{ color: RAW.x0b0f1a, fontFamily: sans, fontSize: 15, fontWeight: '700' }}>{c.text}</Text>
+        <View pointerEvents="none" style={{ position: 'absolute', left: u(24), right: u(24), bottom: u(56 + insets.bottom), alignItems: 'center', opacity: c.op }}>
+          <View style={{ maxWidth: u(420), borderRadius: u(12), paddingVertical: u(8), paddingHorizontal: u(14), backgroundColor: RAW.white, borderBottomWidth: 3, borderBottomColor: c.c }}>
+            <Text style={{ color: c.c, ...monoFace('800'), fontSize: fsz('xs') }}>{c.name.toUpperCase()}</Text>
+            <Text style={{ color: RAW.x0b0f1a, fontFamily: sans, fontSize: fsz('lg'), fontWeight: '700' }}>{c.text}</Text>
           </View>
         </View>
       ) : null}
@@ -394,7 +394,7 @@ export function IntroShots({ now, next, skip, insets }: {
   next: () => void; skip: () => void; insets: { top: number; bottom: number };
 }) {
   const [f, setF] = useState<ReturnType<typeof now>>(null);
-  const { width, height } = useWindowDimensions();
+  const { width, height } = useViewport();
   const reduced = useReducedMotion();
   useEffect(() => {
     let raf = 0;
@@ -406,29 +406,29 @@ export function IntroShots({ now, next, skip, insets }: {
   const last = f.shot === f.count - 1, cam = f.id === 'cam7';
   return (
     <Press noFocus accessibilityLabel="Next" onPress={next} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
-      <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height: height * 0.07, backgroundColor: RAW.black }} />
-      <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: height * 0.07, backgroundColor: RAW.black }} />
+      <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height: u(height * 0.07), backgroundColor: RAW.black }} />
+      <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: u(height * 0.07), backgroundColor: RAW.black }} />
       {f.alarm ? <View pointerEvents="none" style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }, { boxShadow: `inset 0 0 120px 30px ${A.danger(0.55)}` }]} /> : null}
       {cam ? (
         <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
-          <Text style={{ position: 'absolute', left: 16, top: height * 0.07 + 12 + insets.top, color: RAW.xccffee, ...monoFace('700'), fontSize: 12 }}>CAM 07</Text>
-          <View style={{ position: 'absolute', right: 16, top: height * 0.07 + 70 + insets.top, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: T.danger, opacity: !reduced && Math.floor(f.ms / 500) % 2 ? 0 : 1 }} />
-            <Text style={{ color: T.dangerSoft, ...monoFace('700'), fontSize: 12 }}>REC</Text>
+          <Text style={{ position: 'absolute', left: u(16), top: u(height * 0.07 + 12 + insets.top), color: RAW.xccffee, ...monoFace('700'), fontSize: fsz('md') }}>CAM 07</Text>
+          <View style={{ position: 'absolute', right: u(16), top: u(height * 0.07 + 70 + insets.top), flexDirection: 'row', alignItems: 'center', gap: u(6) }}>
+            <View style={{ width: u(10), height: u(10), borderRadius: u(5), backgroundColor: T.danger, opacity: !reduced && Math.floor(f.ms / 500) % 2 ? 0 : 1 }} />
+            <Text style={{ color: T.dangerSoft, ...monoFace('700'), fontSize: fsz('md') }}>REC</Text>
           </View>
-          <Text style={{ position: 'absolute', right: 16, bottom: height * 0.07 + CAP + 70 + insets.bottom, color: RAW.xccffee, ...monoFace('700'), fontSize: 12 }}>03-12 23:58:14</Text>
+          <Text style={{ position: 'absolute', right: u(16), bottom: u(height * 0.07 + CAP + 70 + insets.bottom), color: RAW.xccffee, ...monoFace('700'), fontSize: fsz('md') }}>03-12 23:58:14</Text>
           <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, opacity: 0.1, ...grad(`repeating-linear-gradient(0deg, ${RAW.black} 0px, ${RAW.black} 2px, transparent 2px, transparent 5px)`) }} />
         </View>
       ) : null}
       {f.id === 'plan' ? <PlanCard ms={f.ms} op={f.plan} top={height * 0.07 + 24 + insets.top} big={width >= 700} /> : null}
-      <Animated.View key={`c${f.shot}`} pointerEvents="none" style={[{ position: 'absolute', left: 0, right: 0, bottom: 64 + insets.bottom, height: CAP, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 22, zIndex: 2 }, fadeIn(250)]}>
-        <Text style={font(17, '500', { color: RAW.white, lineHeight: 24, textAlign: 'center', maxWidth: 480, textShadowColor: RAW.black, textShadowRadius: 8 })}>{f.caption}</Text>
+      <Animated.View key={`c${f.shot}`} pointerEvents="none" style={[{ position: 'absolute', left: 0, right: 0, bottom: u(64 + insets.bottom), height: u(CAP), alignItems: 'center', justifyContent: 'center', paddingHorizontal: u(22), zIndex: 2 }, fadeIn(250)]}>
+        <Text style={font('lg', '500', { color: RAW.white, lineHeight: u(24), textAlign: 'center', maxWidth: u(480), textShadowColor: RAW.black, textShadowRadius: u(8) })}>{f.caption}</Text>
       </Animated.View>
-      <View pointerEvents="none" style={{ position: 'absolute', bottom: 26 + insets.bottom, left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: 6, zIndex: 2 }}>
-        {Array.from({ length: f.count }, (_, k) => <View key={k} style={{ width: 22, height: 3, borderRadius: 1, backgroundColor: k < f.shot ? T.ink : k === f.shot ? T.amber : A.white(0.22) }} />)}
+      <View pointerEvents="none" style={{ position: 'absolute', bottom: u(26 + insets.bottom), left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: u(6), zIndex: 2 }}>
+        {Array.from({ length: f.count }, (_, k) => <View key={k} style={{ width: u(22), height: u(3), borderRadius: u(1), backgroundColor: k < f.shot ? T.ink : k === f.shot ? T.amber : A.white(0.22) }} />)}
       </View>
-      <Press accessibilityRole="button" accessibilityLabel="Next" onPress={next} autoFocus style={{ position: 'absolute', bottom: 16 + insets.bottom, right: 16, borderRadius: r.sm, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: A.white(0.08), borderWidth: 1, borderColor: T.lineHi, zIndex: 3, minHeight: 44, minWidth: 44, justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-        <Icon e="chevR" size={16} color={T.ink} />
+      <Press accessibilityRole="button" accessibilityLabel="Next" onPress={next} autoFocus style={{ position: 'absolute', bottom: u(16 + insets.bottom), right: u(16), borderRadius: u(r.sm), paddingVertical: u(8), paddingHorizontal: u(14), backgroundColor: A.white(0.08), borderWidth: 1, borderColor: T.lineHi, zIndex: 3, minHeight: u(44), minWidth: u(44), justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: u(6) }}>
+        <Icon e="chevR" size="md" color={T.ink} />
       </Press>
       <SkipBtn top={14 + insets.top} onSkip={skip} run={last} />
     </Press>
@@ -450,9 +450,9 @@ function SkipBtn({ top, onSkip, run, autoFocus }: { top: number; onSkip: () => v
       onPressIn={() => { if (run) return; done.current = false; setHeld(true); t.current = setTimeout(() => { done.current = true; setHeld(false); sfx.sfx('open'); sfx.buzz(20); onSkip(); }, HOLD_SKIP); }}
       onPressOut={() => { if (!done.current) stop(); }}
       onPress={() => { if (run) onSkip(); }}
-      style={(st) => ({ position: 'absolute', top, right: 14, borderRadius: r.sm, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: (st as { hovered?: boolean }).hovered ? A.white(0.16) : A.white(0.08), borderWidth: 1, borderColor: (st as { hovered?: boolean }).hovered ? T.ink2 : T.lineHi, zIndex: 3, minHeight: 44, minWidth: 44, justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, overflow: 'hidden', cursor: 'pointer' }) as never}>
+      style={(st) => ({ position: 'absolute', top: u(top), right: u(14), borderRadius: u(r.sm), paddingVertical: u(8), paddingHorizontal: u(14), backgroundColor: (st as { hovered?: boolean }).hovered ? A.white(0.16) : A.white(0.08), borderWidth: 1, borderColor: (st as { hovered?: boolean }).hovered ? T.ink2 : T.lineHi, zIndex: 3, minHeight: u(44), minWidth: u(44), justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: u(6), overflow: 'hidden', cursor: 'pointer' }) as never}>
       {held ? <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: A.amber(0.35) }, fillBar]} /> : null}
-      <Icon e={run ? 'play' : 'skip'} size={16} color={T.ink} />
+      <Icon e={run ? 'play' : 'skip'} size="md" color={T.ink} />
     </Press>
   );
 }

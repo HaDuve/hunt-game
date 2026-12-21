@@ -40,7 +40,7 @@ describe('weather (cosmetic, from the game clock)', () => {
   });
 });
 
-describe('dumpster peek view (decision 172, replaces the slit of 104)', () => {
+describe('dumpster peek view (decision 173, replaces the slit of 104)', () => {
   it('opens fast, shuts faster, and the view from the edge is ±40° over 24 tiles', () => {
     expect(PEEK_ANIM.open).toBeLessThanOrEqual(250);
     expect(PEEK_ANIM.shut).toBeLessThan(PEEK_ANIM.open);

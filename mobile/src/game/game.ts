@@ -8,7 +8,8 @@ import { beatMeaning, type Meaning } from '../ui/slamPlan';
 import { RADIO_MS, isRadio, type RadioFlash } from '../ui/debrief';
 import { drawGlyph, sayParts } from '../../../src/survival/icons';
 import { CITY, KINDS, gateArrival } from '../../../src/survival/city';
-import { Appearance, Escapee, HOODS, Meta, NemesisRec, Reward, RunSetup, Settled, claim, cleanAlias, finalePending, newAlias, newGamePlus, newMeta, parseMeta, planRun, rivalCrew, settle, typingAlias } from '../../../src/survival/meta';
+import { type MapPin, pinFromMap } from '../../../src/survival/gpsPin';
+import { Appearance, Escapee, HOODS, Meta, NemesisRec, Reward, RunSetup, Settled, addHelp, claim, cleanAlias, finalePending, newAlias, newGamePlus, newMeta, parseMeta, planRun, rivalCrew, settle, typingAlias } from '../../../src/survival/meta';
 import { Cell, INDOOR, Pos, SCALE, cellOf, dist } from '../../../src/survival/world';
 import {
   CLUES, SLEEP_FF, IDLE_FF, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, EXIT_AT, TRAVEL_MIN, VERB_LABEL,
@@ -115,9 +116,15 @@ export type Ending = { crew: Escapee[]; nemesis: NemesisRec | null; runs: number
 
 /** Player settings (decision 116). Tap to move is the default; thumb sticks put a joystick under the left thumb and Act under the right. */
 export type Controls = 'tap' | 'thumbs';
-export type Settings = { controls: Controls };
-const parseSettings = (raw: string | null): Settings => {
-  try { const o = JSON.parse(raw ?? '{}') as Partial<Settings>; return { controls: o.controls === 'thumbs' ? 'thumbs' : 'tap' }; } catch { return { controls: 'tap' }; }
+/** Interface size (UI sizing pass, Dec 2026): one setting scales every font, icon and touch target, menus and in-game. */
+export type UiSize = 'small' | 'default' | 'large' | 'xl';
+const UI_SIZE_KEYS: readonly UiSize[] = ['small', 'default', 'large', 'xl'];
+export type Settings = { controls: Controls; ui: UiSize };
+export const parseSettings = (raw: string | null): Settings => {
+  try {
+    const o = JSON.parse(raw ?? '{}') as Partial<Settings>;
+    return { controls: o.controls === 'thumbs' ? 'thumbs' : 'tap', ui: UI_SIZE_KEYS.includes(o.ui as UiSize) ? o.ui as UiSize : 'default' };
+  } catch { return { controls: 'tap', ui: 'default' }; }
 };
 /** One frame of controller or keyboard input: stick in screen directions (x right, y down, -1..1) and the buttons held. */
 export type PadBtn = 'run' | 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'start' | 'select' | 'up' | 'down' | 'left' | 'right' | 'map' | 'log';
@@ -468,29 +475,31 @@ export class Game {
     }
     return out;
   }
-  /** A waypoint set by pressing the city map (owner, Dec 2026): a district and a point in it. In another district the
-   *  route leads to the road out toward it; it clears once you get there. */
-  gpsPin: { d: number; at: Pos } | null = null;
+  /** A waypoint set by pressing the city map (owner, Dec 2026): a district and the exact spot pressed in it (`at`), plus
+   *  the street tile nearest it where the walk ends (`walk`). In another district the route leads to the road out toward
+   *  it; once you're in its district the pin sits on that exact spot. It clears once you get there. */
+  gpsPin: MapPin | null = null;
   setPin(d: number, fx: number, fy: number) {
-    const g = CITY[d].grid;
-    const at = g.nearestWalkable({ x: Math.max(0, Math.min(g.W - 1, fx * g.W)), y: Math.max(0, Math.min(g.H - 1, fy * g.H)) });
-    this.gpsPin = { d, at };
+    this.gpsPin = pinFromMap(d, fx, fy);
     sfx.sfx('toast'); sfx.buzz(12);
     this.s.toasts.push({ t: this.s.t, text: `📍 Waypoint set${d === this.s.d ? '' : ` in ${CITY[d].name}`}` });
     this.emit();
   }
   clearPin() { if (this.gpsPin) { this.gpsPin = null; this.emit(); } }
-  /** Where the waypoint's route ends in the district you're in: the pin itself, or the road out toward it. */
-  pinHere(): Pos | null {
+  /** Where the waypoint's route ends in the district you're in: the street tile at the pin, or the road out toward it. */
+  pinHere(): Pos | null { return this.pinShown()?.walk ?? null; }
+  /** The waypoint as the street shows it: the exact spot (`at`, null on the way out of another district) and where the
+   *  route there ends (`walk`). */
+  pinShown(): { at: Pos | null; walk: Pos } | null {
     const p = this.gpsPin, s = this.s;
     if (!p || s.travel) return null;
-    if (p.d === s.d) return p.at;
+    if (p.d === s.d) return { at: p.at, walk: p.walk };
     const hop = nextHop(s.d, p.d);
-    return hop === null ? null : gateArrival(s.d, hop);
+    return hop === null ? null : { at: null, walk: gateArrival(s.d, hop) };
   }
   private checkPin() {
     const p = this.gpsPin, s = this.s;
-    if (p && p.d === s.d && !s.travel && dist(p.at, s.runner.pos) < 3) { this.gpsPin = null; sfx.sfx('toast'); this.emit(); }
+    if (p && p.d === s.d && !s.travel && dist(p.walk, s.runner.pos) < 3) { this.gpsPin = null; sfx.sfx('toast'); this.emit(); }
   }
   /** What the Nearby chooser lists, in its order (its highlight lights that thing in the city). */
   private nearbyList: ActTarget[] = [];
@@ -742,7 +751,7 @@ export class Game {
     const c = toCell(view, sx, sy);
     const p = { x: Math.floor(c.x * SCALE), y: Math.floor(c.y * SCALE) };
     if (!g.inBounds(p)) return;
-    // In a dumpster (decision 172): tap the dumpster for its menu (search from inside); tap anywhere else to peek over the
+    // In a dumpster (decision 173): tap the dumpster for its menu (search from inside); tap anywhere else to peek over the
     // edge facing it; tap that way again to climb out and go there.
     const rb = s.runner.hiding ? s.runner.bin : null;
     if (rb) {
@@ -786,7 +795,7 @@ export class Game {
             run: () => queue(s, { kind: 'spot', ...x } as Action),
           };
         });
-        // From inside (decision 172): climb out over the edge you peek over (or the street side).
+        // From inside (decision 173): climb out over the edge you peek over (or the street side).
         if (s.runner.hiding && s.runner.bin && cellOf(s.runner.bin).x === cellOf(at).x && cellOf(s.runner.bin).y === cellOf(at).y) items.push({ icon: '🚶', label: 'Climb out', keepOpen: false, run: () => climbOut(s) });
         const busyHere = s.runner.queue.some((q) => q.kind === 'spot' && dist(q.at, at) < 6);
         if (!items.some((i) => !i.locked) && !busyHere) return null;
@@ -802,6 +811,13 @@ export class Game {
   setControls(c: Controls) {
     if (this.settings.controls === c) return;
     this.settings = { ...this.settings, controls: c };
+    this.store.set(SETTINGS_KEY, JSON.stringify(this.settings));
+    sfx.tick(0.8); this.emit();
+  }
+  /** Interface size: applies at once (the settings sheet is its own live preview) and persists. */
+  setUiSize(k: UiSize) {
+    if (this.settings.ui === k || !UI_SIZE_KEYS.includes(k)) return;
+    this.settings = { ...this.settings, ui: k };
     this.store.set(SETTINGS_KEY, JSON.stringify(this.settings));
     sfx.tick(0.8); this.emit();
   }
@@ -833,7 +849,7 @@ export class Game {
     // angle in tiles. Mapped exactly, the hero walks along the line your thumb points on screen.
     const v = this.view, o = toCell(v, 0, 0), q = toCell(v, dx * 100, dy * 100);
     const wx = q.x - o.x, wy = q.y - o.y, wm = Math.hypot(wx, wy), k = Math.min(1, m);
-    // In a dumpster (decision 172) a push peeks over the edge it points at. Pushing on climbs out over it: a fresh push
+    // In a dumpster (decision 173) a push peeks over the edge it points at. Pushing on climbs out over it: a fresh push
     // over the edge you already peek over, or one held there for PEEK.holdMs (frame), if it leans past PEEK.light.
     const r = this.s.runner;
     if (r.hiding && !this.s.travel) {
@@ -853,7 +869,7 @@ export class Game {
   }
   /** The push you're holding while in a dumpster: which edge, since when, and whether it leans hard enough to climb out. */
   private peekPush: { side: BinSide; since: number; hard: boolean } | null = null;
-  /** A hard push held over the edge you peek over climbs out once it has lasted PEEK.holdMs (decision 172). */
+  /** A hard push held over the edge you peek over climbs out once it has lasted PEEK.holdMs (decision 173). */
   private peekHold() {
     const r = this.s.runner, pp = this.peekPush;
     if (!this.steering || !pp || !r.hiding) return;
@@ -1034,7 +1050,7 @@ export class Game {
     const m = this.curMenu();
     if (m) { const it = m.items[Math.min(this.menuSel, m.items.length - 1)]; if (it) this.pickItem(it); return; }
     const r = s.runner;
-    // In a dumpster Act opens its menu: search for scraps without climbing out, or climb out (decision 172).
+    // In a dumpster Act opens its menu: search for scraps without climbing out, or climb out (decision 173).
     if (r.hiding && r.bin) { this.spotMenu(r.bin, false); sfx.sfx('tap'); this.emit(); return; }
     const t = this.actTargets()[0];
     if (t && this.doPrimary(t)) { this.emit(); return; }
@@ -1552,7 +1568,8 @@ export class Game {
       kind: res.kind, cause: res.kind === 'caught' ? mainCause(s) : null, start: CITY[this.setup.start].key,
       catcher: h ? { name: h.name, app: h.app, nemesis: !!h.nemesis } : null,
       nemesisInPlay: !!this.setup.nemesis, ...runTally(s),
-      loyal: s.people.flat().filter((n) => n.loyal && !n.contact).map((n) => ({ name: n.name, role: n.role, app: n.app, key: CITY[n.district].key, since: this.meta.runs + 1 })),
+      loyal: s.people.flat().filter((n) => n.loyal && !n.contact).map((n) => ({ name: n.name, role: n.role, app: n.app, key: CITY[n.district].key, since: this.meta.runs + 1, help: addHelp(undefined, n.favours) })),
+      met: s.people.flat().filter((n) => n.contact).map((n) => ({ name: n.name, key: CITY[n.district].key, favours: n.favours })),
     }, this.runSeed);
     this.saveMeta();
     this.spoils = { settled, cards: [...(this.meta.offer?.cards ?? [])], got: [], result: res.kind };
@@ -2269,7 +2286,7 @@ export class Game {
     this.view.scene = sceneFor(this.screen, this.started);
     const cm = this.curMenu(), wc = this.worldClock(now, this.dt);
     setGlows(this.glowsNow(now));
-    setPin(this.pinHere());
+    setPin(this.pinShown());
     drawWorld(ctx, this.view, this.s, wc.now, wc.dt, this.bubbles, cm ? cm.at() : null, this.tip ? this.tip.at() : null, this.liveWaypoints(this.clk.now()));
     this.spotlight(ctx, now);
     this.reticle(ctx, now);

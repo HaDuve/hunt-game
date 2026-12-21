@@ -1,4 +1,4 @@
-// Dumpster peek proof shots (decision 172): climb into the nearest dumpster, then the lid-down view, a peek each way
+// Dumpster peek proof shots (decision 173): climb into the nearest dumpster, then the lid-down view, a peek each way
 // (keyboard nudge), a search from inside, and a long push that climbs out.
 // node peek.cjs <webDir> <outDir> [2d|3d] [w] [h] [day|night]
 const { chromium } = require('playwright');

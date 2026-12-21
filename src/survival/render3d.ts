@@ -14,7 +14,7 @@ export type { StageFrame } from './stage3d';
 
 /** A box a 2D prop function drew, recorded: cell units on the ground, heights in stories. */
 export type RecBox = { x0: number; y0: number; x1: number; y1: number; b: number; h: number; top: string; left: string; glow?: string; o?: number;
-  /** A dumpster's lid (decision 172): its cell. Lids are their own small mesh so the one you're in can lift. */ lid?: [number, number] };
+  /** A dumpster's lid (decision 173): its cell. Lids are their own small mesh so the one you're in can lift. */ lid?: [number, number] };
 export type Bld = {
   x: number; y: number; st: number; wall: string; roof: string; cut: string; shop: boolean; glass: boolean;
   per: number; seedL: number; seedR: number; doorL: boolean; doorR: boolean; stripe: string; sign: string;
@@ -80,7 +80,7 @@ export type Frame3D = {
   wet?: number; rain?: number; hour?: number;
   /** The crew's hideout set (decision 159): shown instead of the district until it has sunk into the street. */
   stage?: StageFrame;
-  /** The dumpster you peek out of (decision 172): its cell, how far its lid is up (0..1, `lift` stories at the edge) and the edge (0 +x, 1 +y, 2 -x, 3 -y). */
+  /** The dumpster you peek out of (decision 173): its cell, how far its lid is up (0..1, `lift` stories at the edge) and the edge (0 +x, 1 +y, 2 -x, 3 -y). */
   binLid?: { x: number; y: number; k: number; side: number; lift: number } | null;
 };
 
@@ -1005,7 +1005,7 @@ export class Renderer3D {
     for (; li < NEONS; li++) { this.U.uNeonP.value[li].set(0, -99, 0); this.U.uNeonC.value[li].setRGB(0, 0, 0); }
   }
 
-  /** Lift the lid of the dumpster you peek out of (decision 172): hinged on the far edge, the peek edge rises. */
+  /** Lift the lid of the dumpster you peek out of (decision 173): hinged on the far edge, the peek edge rises. */
   private liftLid(b: Frame3D['binLid'] | null) {
     const L = this.lids;
     if (!L) return;

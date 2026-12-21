@@ -3,6 +3,7 @@
 // Original art: flat-shaded boxes and simple vector figures, no sprites.
 import { CITY, District, EDGE, GATES, LOOKS, Look as BlockLook, OUTWARD, Side } from './city';
 import { Cell, Pos, SCALE, cellOf, doorFacing, openSides, roomAt } from './world';
+import { spotToCell } from './gpsPin';
 import { fenceLinks as fenceRuns, gatePosts, gateRunsNS, hash, isHedge as hedgeAt, junkCell, parkClutter, treesAt, wallJunk } from './props';
 import { Appearance } from './meta';
 import { drive, ease, playing, poseState, type PoseState, N as PN, WU as PWU, WL as PWL, LIFT as PLIFT, DROP as PDROP, SQ as PSQ, LEAN as PLEAN, LIE as PLIE, FX as PFX, FY as PFY, BX as PBX, BY as PBY, HX as PHX, HY as PHY } from './pose';
@@ -566,7 +567,7 @@ function cellSprites(ctx: CanvasRenderingContext2D, v: View, d: District, x: num
   if (t === 'b' && binOpen && binOpen.x === x && binOpen.y === y) {
     const o = binOpen;
     out.push({ depth: x + 0.6 + y + 0.6, draw: () => dumpster(ctx, v, x, y, 'body') });
-    // The raised lid before your head (decision 172): the head always reads, popping out from under it.
+    // The raised lid before your head (decision 173): the head always reads, popping out from under it.
     out.push({ depth: x + 0.6 + y + 0.6 + 0.005, draw: () => dumpster(ctx, v, x, y, 'lid', o.k, o.side) });
   } else if (t === 'b') out.push({ depth: x + 0.6 + y + 0.6, draw: () => still('b', (c, w) => dumpster(c, w, x, y)) });
   if (t === 'C') out.push({ depth: x + 0.5 + y + 0.5, draw: () => still('C', (c, w) => cafeTable(c, w, x, y, hash(x, y, 5))) });
@@ -653,7 +654,7 @@ function dumpster(ctx: CanvasRenderingContext2D, v: View, x: number, y: number, 
   ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = Math.max(1, v.tw / 60);
   ctx.beginPath(); ctx.moveTo(c.W.x + (c.S.x - c.W.x) * 0.15, c.W.y + (c.S.y - c.W.y) * 0.15 - sh * 0.5); ctx.lineTo(c.W.x + (c.S.x - c.W.x) * 0.85, c.W.y + (c.S.y - c.W.y) * 0.85 - sh * 0.5); ctx.stroke();
 }
-/** The lid of the dumpster you're in, lifted on the edge you peek over (decision 172): that edge rises, the far one stays. */
+/** The lid of the dumpster you're in, lifted on the edge you peek over (decision 173): that edge rises, the far one stays. */
 function binLid(ctx: CanvasRenderingContext2D, v: View, x: number, y: number, open: number, side: BinSide) {
   const sh = v.tw * 0.2, [x0, y0, x1, y1] = [x + 0.23, y + 0.36, x + 0.9, y + 0.84], base = sh * 1.05, up = sh * PEEK_ANIM.lift * open;
   // How high each corner is: the peek edge's two corners go up by `up`.
@@ -947,10 +948,13 @@ function gpsPath(s: SimState, from: Pos, to: Pos): Pos[] {
 /** The GPS goal on the ground (decision 138): a gold pin where it is and, while it waits for you, the street route there
  *  plus, with someone, the one block you may stray from them. The same gold ring marks it in every zoom-out. */
 /** A waypoint you set on the city map (interactability pass, Dec 2026): drawn like a goal when no goal is on your GPS. */
-let pin: Pos | null = null;
-export function setPin(p: Pos | null) { pin = p; }
+/** `at`: the exact spot pressed (continuous tile units), null while the route only leads out of this district;
+ *  `walk`: the street tile the route ends on. */
+let pin: { at: Pos | null; walk: Pos } | null = null;
+export function setPin(p: { at: Pos | null; walk: Pos } | null) { pin = p; }
 function gpsGround(ctx: CanvasRenderingContext2D, v: View, s: SimState, now: number) {
-  const e = gpsGoal(s) ?? (pin ? { npc: null, at: pin, since: 0, live: false } : null);
+  const g0 = gpsGoal(s), pinOnly = !g0 && pin;
+  const e = g0 ?? (pin ? { npc: null, at: pin.walk, since: 0, live: false } : null);
   if (!e) return;
   const r = s.runner, ring = (p: Pos, R: number) => ctx.ellipse(p.x, p.y, (R * v.tw) / Math.SQRT2 / SCALE, (R * th(v)) / Math.SQRT2 / SCALE, 0, 0, 7);
   ctx.save();
@@ -977,8 +981,17 @@ function gpsGround(ctx: CanvasRenderingContext2D, v: View, s: SimState, now: num
       ctx.strokeStyle = GPS; ctx.lineWidth = 2.5; ctx.stroke();
     }
   }
-  // The pin: a pulsing gold ring on the ground.
-  const gc = tileToCell(e.at), gp = toScreen(v, gc.x, gc.y), pulse = (Math.sin(now / 260) + 1) / 2;
+  // The pin: a pulsing gold ring on the ground, on the exact spot pressed on the map when it's a map waypoint.
+  const exact = pinOnly && pin!.at ? pin!.at : null;
+  const gc = exact ? spotToCell(exact) : tileToCell(e.at), gp = toScreen(v, gc.x, gc.y), pulse = (Math.sin(now / 260) + 1) / 2;
+  if (exact) {
+    // Pressed inside a building or a park: the route ends at the nearest street; a fine gold line goes the last bit.
+    const wc = tileToCell(e.at), wp = toScreen(v, wc.x, wc.y);
+    if (Math.hypot(wp.x - gp.x, wp.y - gp.y) > v.tw * 0.15) {
+      ctx.setLineDash([2, 4]); ctx.lineCap = 'round'; ctx.strokeStyle = GPS; ctx.lineWidth = 1.5; ctx.globalAlpha = 0.8;
+      ctx.beginPath(); ctx.moveTo(wp.x, wp.y); ctx.lineTo(gp.x, gp.y); ctx.stroke(); ctx.globalAlpha = 1;
+    }
+  }
   ctx.setLineDash([]);
   ctx.fillStyle = 'rgba(255,214,70,0.14)'; ctx.beginPath(); ring(gp, 5); ctx.fill();
   ctx.strokeStyle = GPS; ctx.lineWidth = 2.5; ctx.beginPath(); ring(gp, 5); ctx.stroke();
@@ -1118,8 +1131,12 @@ function crowdOutline(ctx: CanvasRenderingContext2D, x: number, y: number, scale
   ctx.restore();
 }
 // ---------- overlays above heads ----------
+/** How big the words drawn in the world (speech bubbles, name plates) are, on top of the zoom: the app's Interface size
+ *  setting sets it (1 = as designed), so text in the city grows with the menus. */
+export const worldText = { k: 1 };
 /** A name plate over someone who matters: your nemesis (red) or a contact (green). */
 function plate(ctx: CanvasRenderingContext2D, x: number, y: number, text: string, scale: number, bg: string, icon?: string) {
+  scale *= worldText.k;
   ctx.save();
   ctx.font = `800 ${Math.round(5.2 * scale)}px system-ui`;
   const ic = icon ? 6 * scale : 0, w = ctx.measureText(text).width + 7 * scale + ic, h = 8 * scale;
@@ -1170,6 +1187,7 @@ export function drawPortrait(ctx: CanvasRenderingContext2D, W: number, H: number
   portraitFrame(ctx, W, H, look, opts);
 }
 function bubble(ctx: CanvasRenderingContext2D, x: number, y: number, say: string, scale: number, alpha = 1, tone?: Bubble['tone']) {
+  scale *= worldText.k;
   // The lead emoji becomes the game's own sprite; no emoji is ever drawn as text in the world (#63).
   const { icon, text } = sayParts(say);
   ctx.save();
@@ -1371,7 +1389,7 @@ function drawBeam(ctx: CanvasRenderingContext2D, v: View, s: SimState, h: Hunter
 }
 /** Cells whose things you can't see from inside a dumpster unless they're in the slit: props, interactables. */
 const LID_HIDES = new Set<Cell>(['b', 'B', 'F', 'C', 'W', 'S', 'V', 'T', 'N', 'K']);
-/** Peeking (decision 172): the head pops up and the lid lifts in `open` ms, ducks back in `shut` ms; the lid's front edge
+/** Peeking (decision 173): the head pops up and the lid lifts in `open` ms, ducks back in `shut` ms; the lid's front edge
  *  rises up to `lift` story heights (a story is 0.2 tile widths of screen height) and the view grows with it. */
 export const PEEK_ANIM = { open: 220, shut: 160, lift: 0.8 };
 /** A dumpster's rim above its floor, in figure units of a big (hero) figure: 0.21 tile widths over 0.0155. */
@@ -1380,7 +1398,7 @@ const BIN_RIM = 13.5;
 let binOpen: { x: number; y: number; k: number; side: BinSide } | null = null;
 const peekAnim: Anim = { x: 0, y: 0, phase: 0, face: 1, moving: 0 };
 const PEEKP = new Float32Array(PN);
-/** Your pose peeking out (decision 172): sunk under the rim with the lid down, head and hands up over it at `k` = 1,
+/** Your pose peeking out (decision 173): sunk under the rim with the lid down, head and hands up over it at `k` = 1,
  *  with a slow look left and right. */
 function peekPose(rp: Float32Array | null, k: number, now: number) {
   const P = PEEKP;
@@ -1402,7 +1420,7 @@ export function peekOpen(s: SimState, now: number) {
   if (!r.hiding) peekA.k = 0;
   return { k: peekA.k, side: peekA.side };
 }
-/** The view from inside a dumpster (decision 172): with the lid down there is none, only footsteps; peeking, a cone
+/** The view from inside a dumpster (decision 173): with the lid down there is none, only footsteps; peeking, a cone
  *  from the middle of the edge you peek over, widening as the lid comes up. */
 function lidView(s: SimState, now: number) {
   const g = grid(s), r = s.runner, bin = r.bin ?? r.pos;
@@ -1835,7 +1853,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     const clip = playing(RPS);
     // The title shows you in your hood whatever you wore last (titleScene.figure): the hooded hacker look, only while the scene is up.
     const rlook: Look = v.scene?.figure === 'you-hooded' ? 'hacker' : r.look;
-    // In a dumpster (decision 172) you are drawn in it: your marker over it, and your head over the edge you peek over.
+    // In a dumpster (decision 173) you are drawn in it: your marker over it, and your head over the edge you peek over.
     const inBin = r.hiding && r.bin && clip !== 'hideIn' ? r.bin : null;
     const peekK = inBin ? ease(0, peekA.k) : 0, pe = inBin ? binEdge(inBin, peekA.side) : null;
     const cc = inBin && pe ? tileToCell({ x: inBin.x + (pe.o.x - inBin.x) * 0.85, y: inBin.y + (pe.o.y - inBin.y) * 0.85 }) : tileToCell(a);
@@ -1964,18 +1982,20 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   }
   // Edge arrows: things that matter but are off screen (hunters after you, rumoured clues, the exit).
   if (!s.travel && !lid && v.marks !== false) {
-    const marks: { p: Pos; icon: string; col: string }[] = [];
+    const marks: { p: Pos; cell?: { x: number; y: number }; icon: string; col: string }[] = [];
     if (pg && pg.d === s.d && s.t - pg.t < PING.shown) marks.push({ p: pg.at, icon: WORLD_SIGN.reveal, col: NEON.danger });
     if (rev) for (const h of huntersHere(s)) if (!seen(h.pos)) marks.push({ p: h.pos, icon: WORLD_SIGN.revealed, col: NEON.danger });
     for (const h of huntersHere(s)) if (h.mode !== 'patrol' && seen(h.pos)) marks.push({ p: h.pos, icon: h.mode === 'chase' ? WORLD_SIGN.chase : WORLD_SIGN.look, col: h.mode === 'chase' ? NEON.danger : '#ffd646' });
     for (const c of s.clues) if (c.d === s.d && c.known) marks.push({ p: c.hint, icon: WORLD_SIGN.clue, col: SHARD });
     if (r.clues >= CLUES && s.exit.d === s.d) marks.push({ p: s.exit.at, icon: WORLD_SIGN.exitOpen, col: '#3ddc84' });
     if (goal) marks.push({ p: goal.at, icon: goalIcon(goal), col: GPS });
+    // Your map waypoint off screen: the arrow points at the exact spot (or the road out toward its district).
+    else if (pin) marks.push({ p: pin.at ?? pin.walk, cell: pin.at ? spotToCell(pin.at) : undefined, icon: 'pin', col: GPS });
     // Another hacker with a hunter on their heels, off screen: look that way (decision 154).
     for (const x of s.rivals ?? []) if (x.body && x.d === s.d && x.body.chaser !== null && x.body.caughtAt === undefined) marks.push({ p: x.body.pos, icon: WORLD_SIGN.rival, col: rivalColour(x) });
     const cx = v.w / 2, cy = (v.top + v.bottom) / 2, hw = v.w / 2 - 22, hh = (v.bottom - v.top) / 2 - 22;
     for (const m of marks) {
-      const c = tileToCell(m.p), q = toScreen(v, c.x, c.y);
+      const c = m.cell ?? tileToCell(m.p), q = toScreen(v, c.x, c.y);
       const dx = q.x - cx, dy = q.y - cy;
       if (Math.abs(dx) < hw + 10 && Math.abs(dy) < hh + 10) continue;
       const k = Math.min(hw / Math.abs(dx || 1e-6), hh / Math.abs(dy || 1e-6));

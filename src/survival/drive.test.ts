@@ -117,7 +117,7 @@ describe('direct movement', () => {
     const s = newSim(3); calm(s);
     const p = openAt(s); place(s, p);
     queue(s, { kind: 'walk', to: { x: p.x - 10, y: p.y } });
-    // In a dumpster a push only peeks (decision 172); climbing out is its own step.
+    // In a dumpster a push only peeks (decision 173); climbing out is its own step.
     s.runner.hiding = true;
     drive(s, { x: 1, y: 0 });
     expect(s.runner.hiding).toBe(true);

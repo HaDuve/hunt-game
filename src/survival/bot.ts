@@ -179,7 +179,7 @@ function think(s: SimState, m: Mind, stats: RunStats) {
     return;
   }
   // Climb out of the dumpster once the coast is clear.
-  // Inside (decision 172): dig for scraps without climbing out when hungry; peek over the street side before leaving.
+  // Inside (decision 173): dig for scraps without climbing out when hungry; peek over the street side before leaving.
   if (r.hiding) {
     if (r.current) return;
     const dig = r.bin && r.needs.hunger < 60 ? spotsNear(s, r.bin).find((o) => o.verb === 'search' && !o.wait) : undefined;
