@@ -1387,6 +1387,9 @@ describe('the crew in the flesh (decision 154)', () => {
     const x = s.rivals!.find((r) => r.caught === null)!;
     x.d = s.d; x.at = { ...CITY[s.d].streets[3] }; x.next = s.t + 1; x.moveAt = 1e9; x.doomAt = s.t + 60;
     for (const h of huntersHere(s)) { h.mode = 'patrol'; h.target = null; h.prey = undefined; }
+    // A patrol a block away, so the chase plays out on screen whichever road they run for.
+    const near = huntersHere(s)[0];
+    near.pos = CITY[s.d].grid.nearestWalkable({ x: x.at.x + 10, y: x.at.y }); near.path = [];
     run(s, 2);
     expect(x.body?.chaser).not.toBeNull();
     expect(x.body?.doomed).toBe(true);
