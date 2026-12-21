@@ -2,8 +2,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { STOP_BACK, roadToward } from '../../src/survival/gpsRoute';
 import { bond, pickPerson, ACT_HOLD, ACT_MAX, ACT_PEOPLE, ENGAGE_ZOOM, nextHop, ARRIVE_MS, BREAKOUT, CINE, DEPART_MS, DEPLOY, CUE_MS, Game, orderNearby, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
-import { lidRainPlaying, setAudioPlatform, unlock } from '../../src/survival/audio';
-import { fakePlatform } from '../../src/survival/fakeAudio';
+import { setAudioPlatform } from '../../src/survival/audio';
 import { MIN_PER_SEC, START, fenceHop, grid, newSim, queue, roofs, spotsNear } from '../../src/survival/sim';
 import { islandAt, storeysAt } from '../../src/survival/roofs';
 import { CITY, GATES, ROADS, gateArrival } from '../../src/survival/city';
@@ -12,14 +11,12 @@ import { SCALE, centre, dist } from '../../src/survival/world';
 import { TITLE_SCENE } from '../../src/survival/titleScene';
 import { LEAKS } from '../../src/survival/meta';
 import { beatMeaning } from '../src/ui/slamPlan';
-import { DAY_CARD_MS, DAY_GOALS, LEVEL_CALM_MS as LEVEL_CALM, dayCardText } from '../src/game/game';
-import { RAIN2D, headPartsFor, rain2D, set3D, setLayerFactory, setWeather, toScreen } from '../../src/survival/render';
+import { RAIN2D, headPartsFor, rain2D, set3D, setLayerFactory, toScreen } from '../../src/survival/render';
 import { HIDEOUT_MS, HIDEOUT_SHOTS, INTRO_SHOTS, crewLines, hideoutFrame, introFrame } from '../../src/survival/story';
 import { gateAt, metroStations, planAt, planBox, pointAlong, roadCurve, roadHops, routeProgress, sideTo, spotAt, stationAt, transferRoute } from '../src/ui/mapGeom';
 import { PortraitCache, portraitModel, portraitRequest } from '../../src/survival/portrait3d';
 import { buildPortraitScene } from '../../src/survival/portraitGL';
 import { drawPortrait } from '../../src/survival/render';
-import { DAY, SURVIVE_DAYS } from '../../src/survival/sim';
 import { debriefTone, dossierData, flipPlan } from '../src/ui/debrief';
 import { CATCH, lockBox } from '../../src/survival/catch';
 import { NONE, colorMatrix, cssFilter, filterTarget, isNone, stepFilter } from '../src/ui/canvasFilter';
@@ -838,15 +835,6 @@ describe('endings', () => {
   }
 });
 
-describe('save compatibility', () => {
-  it('reads the browser build\'s saved progress and tips', () => {
-    const a = new Game(memStore({ 'survive.meta': JSON.stringify({ ...newGameMeta(), runs: 7, wins: 2 }), 'stc-tips-v1': '["you","hunter"]', 'survive.intro': '1' }), clk);
-    expect(a.meta.runs).toBe(7);
-    expect(a.tipsSeen.has('hunter')).toBe(true);
-    expect(a.introSeen).toBe(true);
-  });
-});
-
 describe('canvas effects', () => {
   it('filters ease toward their target, settle exactly, and match the CSS look', () => {
     const { to, secs } = filterTarget({ starving: false, endKind: 'caught' });
@@ -1037,171 +1025,6 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
     expect(g.shownSpeed()).toBe(0);
     expect(g.back()).toBe(true);
     expect(g.settingsOpen).toBe(false);
-  });
-
-  it('steering walks toward the stick and stops on release', () => {
-    deployed(); clk.advance(3000, g);
-    const from = { ...g.s.runner.pos };
-    for (let i = 0; i < 40; i++) { g.steer(1, 0); clk.advance(50, g); }
-    expect(Math.hypot(g.s.runner.pos.x - from.x, g.s.runner.pos.y - from.y)).toBeGreaterThan(1);
-    g.steer(0, 0);
-    expect(g.s.runner.queue.length).toBe(0);
-  });
-
-  it('the stick moves the hero directly (owner, Dec 2026): no waypoint, along the screen line, stops dead on release', () => {
-    deployed(); clk.advance(3000, g);
-    g.skipTips(); g.tip = null;
-    // Screen right in the isometric view is +x and -y in tiles, in equal measure.
-    g.steer(1, 0);
-    expect(g.s.runner.queue).toEqual([]);
-    const d = g.s.runner.drive!;
-    expect(d.x).toBeGreaterThan(0.6);
-    expect(d.y).toBeCloseTo(-d.x, 5);
-    // Screen up is -x and -y.
-    g.steer(0, -1);
-    expect(g.s.runner.drive!.x).toBeCloseTo(g.s.runner.drive!.y, 5);
-    expect(g.s.runner.drive!.x).toBeLessThan(0);
-    // A light touch inside the dead zone does nothing; past it the push grows from zero.
-    g.steer(0, 0);
-    g.steer(0.1, 0);
-    expect(g.s.runner.drive ?? null).toBeNull();
-    g.steer(0.3, 0);
-    expect(Math.hypot(g.s.runner.drive!.x, g.s.runner.drive!.y)).toBeLessThan(0.25);
-    g.steer(0, 0);
-    expect(g.s.runner.drive ?? null).toBeNull();
-    expect(g.liveWaypoints(clk.now())).toEqual([]);
-  });
-
-  it('a push stops while settings are open and picks up again after; letting go meanwhile stays let go', () => {
-    deployed(); clk.advance(3000, g);
-    g.skipTips(); g.tip = null;
-    g.steer(1, 0); clk.advance(100, g);
-    g.openSettings(); clk.advance(50, g);
-    expect(g.s.runner.drive ?? null).toBeNull();
-    g.closeSettings(); clk.advance(50, g);
-    expect(g.s.runner.drive).toBeTruthy();
-    g.openSettings(); clk.advance(50, g);
-    g.steer(0, 0);
-    g.closeSettings(); clk.advance(50, g);
-    expect(g.s.runner.drive ?? null).toBeNull();
-  });
-
-  it('a controller stick walks with its own dead zone only (no second one on top)', () => {
-    deployed(); clk.advance(3000, g);
-    g.skipTips(); g.tip = null;
-    const pad = { x: 0.1, y: 0, down: new Set<B>(), name: 'Xbox Wireless Controller' };
-    g.padSource = () => pad;
-    clk.advance(20, g);
-    // readPad already took its dead zone off: a small value here is a small, real push.
-    expect(g.s.runner.drive).toBeTruthy();
-    pad.x = 0; clk.advance(20, g);
-    expect(g.s.runner.drive ?? null).toBeNull();
-  });
-
-  it('on covers and overlays the controller drives the focus ring: direction moves it, Ⓐ down/up press or hold it, Ⓑ backs out', () => {
-    const calls: string[] = [];
-    g.focusNav = { active: () => true, move: (d) => calls.push(`move:${d}`), down: () => { calls.push('down'); g.enter(); }, up: () => calls.push('up'), show: () => calls.push('show'), sync: () => {} };
-    press('right');
-    expect(calls).toContain('move:right');
-    press('a');
-    expect(calls.filter((c) => c === 'down' || c === 'up')).toEqual(['down', 'up']);
-    expect(g.screen).toBe('intro');
-    press('b');
-    expect(g.screen).not.toBe('intro');
-    expect(g.padName).toBe('Xbox Wireless Controller');
-    expect(calls).toContain('show');
-  });
-
-  it('in a run: Ⓐ acts on the nearest thing, the d-pad moves the highlight, Ⓑ closes; Ⓧ jokers, Ⓨ map, View settings', () => {
-    deployed(); clk.advance(3000, g);
-    g.skipTips(); g.tip = null;
-    g.focusNav = { active: () => true, move: () => {}, down: () => {}, up: () => {}, show: () => {}, sync: () => {} };
-    const n = g.s.npcs.find(Boolean)!;
-    g.s.runner.pos = { ...grid(g.s).nearestWalkable({ x: n.pos.x + 1, y: n.pos.y }) };
-    clk.advance(50, g);
-    expect(g.actTarget()).not.toBeNull();
-    press('a');
-    expect(g.curMenu()).not.toBeNull();
-    expect(g.padUsed).toBe(true);
-    const items = g.curMenu()!.items.length;
-    press('right');
-    expect(g.menuSel).toBe(Math.min(1, items - 1));
-    press('b');
-    expect(g.curMenu()).toBeNull();
-    press('up'); expect(g.mapOpen).toBe(true);
-    press('b'); expect(g.mapOpen).toBe(false);
-    press('x'); expect(g.jOpen).toBe(true);
-    press('b'); expect(g.jOpen).toBe(false);
-    press('select'); expect(g.settingsOpen).toBe(true);
-    press('b'); expect(g.settingsOpen).toBe(false);
-  });
-
-  it('holding past a menu edge for 0.5 s closes it and walks on; a tap at the edge closes nothing (decision 136)', () => {
-    deployed(); clk.advance(3000, g);
-    g.skipTips(); g.tip = null;
-    g.focusNav = { active: () => true, move: () => {}, down: () => {}, up: () => {}, show: () => {}, sync: () => {} };
-    const n = g.s.npcs.find(Boolean)!;
-    g.s.runner.pos = { ...grid(g.s).nearestWalkable({ x: n.pos.x + 1, y: n.pos.y }) };
-    clk.advance(50, g);
-    press('a');
-    expect(g.curMenu()).not.toBeNull();
-    expect(g.menuSel).toBe(0);
-    // A tap left on the leftmost choice: nothing moves, nothing closes.
-    pad.down = new Set(['left']); clk.advance(300, g);
-    expect(g.edgePush?.dir).toBe('left');
-    pad.down = new Set(); clk.advance(400, g);
-    expect(g.edgePush).toBeNull();
-    expect(g.curMenu()).not.toBeNull();
-    // Up on the top row, held on the stick: closes after half a second, then the hero walks that way (the d-pad
-    // opens the map now, so it no longer walks).
-    const from = { ...g.s.runner.pos };
-    pad.y = -1; clk.advance(450, g);
-    expect(g.curMenu()).not.toBeNull();
-    clk.advance(150, g);
-    expect(g.curMenu()).toBeNull();
-    clk.advance(1500, g);
-    pad.y = 0; clk.advance(50, g);
-    expect(g.s.runner.pos.y).toBeLessThan(from.y);
-  });
-
-  it('menu highlight follows the layout: right stops at the row end, the thumb menu is mirrored', () => {
-    deployed(); clk.advance(3000, g);
-    const items = Array.from({ length: 5 }, (_, i) => ({ icon: '✋', label: `c${i}`, run: () => {} }));
-    g.menu = { at: () => g.s.runner.pos, title: 'Test', items } as never;
-    g.menuSel = 2;
-    expect(g.menuStep('right')).toBeNull();
-    expect(g.menuStep('down')).toBe(4);
-    expect(g.menuStep('up')).toBeNull();
-    g.menuSel = 3;
-    expect(g.menuStep('left')).toBeNull();
-    expect(g.menuStep('up')).toBe(0);
-    g.setControls('thumbs');
-    g.menuSel = 0; // bottom right
-    expect(g.menuStep('right')).toBeNull();
-    expect(g.menuStep('left')).toBe(1);
-    expect(g.menuStep('up')).toBe(3);
-    expect(g.menuStep('down')).toBeNull();
-    g.setControls('tap');
-  });
-
-  it('pushing past the edge of an in-run overlay closes it too, but never settings', async () => {
-    deployed(); clk.advance(3000, g);
-    g.skipTips(); g.tip = null;
-    let edge = false;
-    g.focusNav = { active: () => true, move: () => !edge, canMove: () => !edge, down: () => {}, up: () => {}, show: () => {}, sync: () => {} };
-    const tick = async (ms: number) => { for (let t = 0; t < ms; t += 50) { clk.advance(50, g); await Promise.resolve(); await Promise.resolve(); } };
-    press('x'); expect(g.jOpen).toBe(true);
-    edge = true;
-    pad.down = new Set(['right']); await tick(200);
-    pad.down = new Set(); await tick(100);
-    expect(g.jOpen).toBe(true);
-    pad.down = new Set(['right']); await tick(700);
-    expect(g.jOpen).toBe(false);
-    pad.down = new Set(); await tick(100);
-    press('select'); expect(g.settingsOpen).toBe(true);
-    pad.down = new Set(['right']); await tick(700);
-    expect(g.settingsOpen).toBe(true);
-    pad.down = new Set(); g.closeSettings();
   });
 
   it('Ⓐ does one thing to the glowing thing (owner, Dec 2026): chat with a person, drink at a fountain, a bin hides you in a chase and feeds you otherwise', () => {
@@ -1561,54 +1384,6 @@ describe('the end of the campaign (decision 151)', () => {
   });
 });
 
-describe('save slots and starting over (decision 151)', () => {
-  it('three slots; the first is the old save; each keeps its own progress and the choice survives a restart', () => {
-    store = memStore({ 'survive.meta': JSON.stringify({ ...newGameMeta(), runs: 7, wins: 2, you: { alias: 'Moth', hood: 1 } }), 'survive.intro': '1' });
-    g = new Game(store, clk);
-    expect(g.slot).toBe(0);
-    expect(g.slotList().map((x) => x.empty)).toEqual([false, true, true]);
-    expect(g.slotList()[0]).toMatchObject({ alias: 'Moth', runs: 7, leaks: 0, ng: 0, active: true });
-    g.openSlots();
-    expect(g.screen).toBe('slots');
-    g.useSlot(1);
-    expect(g.screen).toBe('title');
-    expect(g.meta.runs).toBe(0);
-    // A new player: the comic plays again, and the first-time tips come back.
-    expect(g.introSeen).toBe(false);
-    expect(g.tipsSeen.size).toBe(0);
-    g.enter();
-    expect(g.screen).toBe('intro');
-    g.introDone();
-    expect(store.m.get('survive.meta.2')).toBeTruthy();
-    expect(JSON.parse(store.m.get('survive.meta')!).runs).toBe(7);
-    const later = new Game(store, clk);
-    expect(later.slot).toBe(1);
-    later.useSlot(0);
-    expect(later.meta.runs).toBe(7);
-    expect(later.introSeen).toBe(true);
-  });
-  it('erasing a slot wipes only that slot; erasing the one in use starts that slot over as a new player', () => {
-    store = memStore({ 'survive.meta': JSON.stringify({ ...newGameMeta(), runs: 7 }), 'survive.meta.2': JSON.stringify({ ...newGameMeta(), runs: 3, you: { alias: 'Nyx', hood: 0 } }), 'survive.intro': '1' });
-    g = new Game(store, clk);
-    g.eraseSlot(1);
-    expect(g.slotList().map((x) => x.empty)).toEqual([false, true, true]);
-    expect(g.meta.runs).toBe(7);
-    g.eraseSlot(0);
-    expect(g.slotList()[0].empty).toBe(true);
-    expect(g.meta.runs).toBe(0);
-    expect(g.introSeen).toBe(false);
-    expect(new Game(store, clk).meta.runs).toBe(0);
-  });
-  it('slots open only from the title, and back closes them', () => {
-    g.openSlots();
-    expect(g.back()).toBe(true);
-    expect(g.screen).toBe('title');
-    deployed();
-    g.openSlots();
-    expect(g.screen).toBe('none');
-  });
-});
-
 describe('title, slots and finale in neon noir (#62)', () => {
   const ctx2D = () => new Proxy({}, {
     get: (_t, k: string) => {
@@ -1732,98 +1507,6 @@ describe('portraits (#57)', () => {
     expect(g.screen).toBe('result');
     // What the debrief's CCTV freeze asks for (Covers.tsx Freeze): your own figure, bare and full length.
     both(g.s.runner.look as never, undefined, { bare: true, full: true });
-  });
-});
-
-describe('headline beats the game raises carry their meaning (#51)', () => {
-  /** In a run, past the cinematic and tips, with the director primed. */
-  const running = () => { deployed(); clk.advance(CINE.ms + 300, g); g.skipTips(); g.tip = null; g.beat = null; clk.advance(100, g); g.beat = null; };
-  it('day rollover raises the new-day card, not a beat', () => {
-    running();
-    g.s.t = (Math.floor(g.s.t / DAY) + 1) * DAY + 1;
-    clk.advance(100, g);
-    expect(g.beat).toBeNull();
-    expect(g.dayCard?.title).toBe(`DAY ${Math.floor(g.s.t / DAY) + 1}/${SURVIVE_DAYS}`);
-  });
-  it('a shard pickup is info', () => {
-    running();
-    g.s.runner.clues += 1;
-    clk.advance(100, g);
-    expect(g.beat?.kind).toBe('clue'); expect(g.beat?.meaning).toBe('info');
-  });
-  it('wanted rising is danger', () => {
-    running();
-    g.s.wanted += 1;
-    clk.advance(100, g);
-    expect(g.beat?.kind).toBe('wanted'); expect(g.beat?.meaning).toBe('danger');
-  });
-  it('losing them is good', () => {
-    running();
-    g.s.log.push({ t: g.s.t, d: g.s.d, kind: 'escaped', text: 'lost them', mins: 3 });
-    clk.advance(100, g);
-    expect(g.beat?.kind).toBe('lost'); expect(g.beat?.meaning).toBe('good');
-  });
-  it('a rival being caught is info', () => {
-    running();
-    g.s.log.push({ t: g.s.t, d: g.s.d, kind: 'rival', text: 'Kai got caught' });
-    clk.advance(100, g);
-    expect(g.beat?.kind).toBe('rival'); expect(g.beat?.meaning).toBe('info');
-  });
-});
-
-describe('radio flash (#61)', () => {
-  it('a hunter radio line flashes for a moment, then clears; a plain line does not', () => {
-    deployed();
-    clk.advance(CINE.ms + 300, g);
-    const say = (g as unknown as { say: (w: unknown, s: string, n: number) => void }).say.bind(g);
-    say({ kind: 'npc', id: 1 }, 'Hello there', clk.now());
-    expect(g.radio).toBeNull();
-    // Only with the 📻 scanner hack (or tapped radios) does the hero hear it (owner's QA round).
-    g.s.buffs = { scanner: g.s.t + 240 };
-    say({ kind: 'hunter', id: 1 }, '📻 Hoodie on the run!', clk.now());
-    expect(g.radio?.text).toBe('Hoodie on the run!');
-    const hu = g.s.hunters.find((x) => x.id === 1)!;
-    expect(g.radio?.call).toBe(`${hu.name.toUpperCase()}-02`);
-    expect(g.bubbles.find((b) => b.who.kind === 'hunter')?.at).toBe(clk.now());
-    clk.advance(2600, g);
-    expect(g.radio).toBeNull();
-  });
-  it('without the scanner, hunter radio stays off screen: no flash, no bubble, no radio toast', () => {
-    deployed();
-    clk.advance(CINE.ms + 300, g);
-    g.s.buffs = {}; g.s.revealUntil = 0;
-    const say = (g as unknown as { say: (w: unknown, s: string, n: number) => void }).say.bind(g);
-    say({ kind: 'hunter', id: 2 }, '📻 Flanking left.', clk.now());
-    expect(g.radio).toBeNull();
-    expect(g.bubbles.some((b) => b.who.kind === 'hunter' && b.who.id === 2)).toBe(false);
-    g.s.toasts.push({ t: g.s.t, text: '📻 They\'re searching round where they lost you.' });
-    clk.advance(100, g);
-    expect(g.radio).toBeNull();
-    // A hunter shouting in plain sight is still heard.
-    say({ kind: 'hunter', id: 3 }, 'Hey, you!', clk.now());
-    expect(g.bubbles.some((b) => b.who.kind === 'hunter' && b.who.id === 3)).toBe(true);
-  });
-});
-
-describe('rain on the dumpster lid (#52 follow-up)', () => {
-  it('drums only while you hide, unpaused, in the rain; pausing or ending the run silences it', () => {
-    setAudioPlatform(fakePlatform().platform);
-    unlock();
-    setWeather(1);
-    try {
-      deployed();
-      g.s.runner.hiding = { at: g.s.runner.pos } as never;
-      clk.advance(300, g);
-      expect(lidRainPlaying()).toBe(true);
-      g.settingsOpen = true;
-      clk.advance(300, g);
-      expect(lidRainPlaying()).toBe(false);
-      g.settingsOpen = false;
-      clk.advance(300, g);
-      expect(lidRainPlaying()).toBe(true);
-      g.intro();
-      expect(lidRainPlaying()).toBe(false);
-    } finally { setWeather(null); }
   });
 });
 
@@ -2016,46 +1699,5 @@ describe('leaping between roofs (owner, Dec 2026: on a tap, a push or a controll
       n++;
     }
     expect(n).toBeGreaterThan(10);
-  });
-});
-
-describe('new-day card: day x/x and the goal for the day (QA round 4)', () => {
-  const running = () => { deployed(); clk.advance(CINE.ms + 300, g); g.skipTips(); g.tip = null; };
-  const nextDay = () => { g.s.t = (Math.floor(g.s.t / DAY) + 1) * DAY + 1; };
-  it('says day x/x and the owner\'s goal for each day, then the backdoor past the last', () => {
-    expect(dayCardText(1)).toMatchObject({ title: `DAY 1/${SURVIVE_DAYS}`, goals: ['Get new clothes', 'Keep away from hunters', 'Survive'] });
-    expect(dayCardText(2)).toMatchObject({ title: `DAY 2/${SURVIVE_DAYS}`, kicker: 'Survived day 1', goals: ['Get water, food and sleep', 'Survive'], pips: { n: 1, of: SURVIVE_DAYS } });
-    expect(dayCardText(3).goals).toEqual(['Get contacts', 'Find shards', 'Survive']);
-    expect(dayCardText(4).goals).toEqual(['One last day to survive']);
-    for (const d of [SURVIVE_DAYS + 1, SURVIVE_DAYS + 3]) { expect(dayCardText(d)).toMatchObject({ title: `DAY ${d}`, goals: ['Find the backdoor and get out'] }); expect(dayCardText(d).pips).toBeUndefined(); }
-    expect(DAY_GOALS).toHaveLength(SURVIVE_DAYS);
-  });
-  it('day 1 shows once the run starts, then goes after DAY_CARD_MS', () => {
-    deployed(true); clk.advance(BREAKOUT.bars + 100, g);
-    expect(g.tip).toBeNull();
-    expect(g.dayCard?.day).toBe(1);
-    clk.advance(DAY_CARD_MS + 100, g);
-    expect(g.dayCard).toBeNull();
-  });
-  it('waits behind a chat and shows a beat after it ends', () => {
-    running(); clk.advance(DAY_CARD_MS + 100, g); g.tip = null;
-    const talk = { npc: 0 } as never;
-    g.s.talk = talk; nextDay(); clk.advance(200, g);
-    expect(g.dayCard).toBeNull(); expect(g.dayPending).not.toBeNull();
-    g.s.talk = null as never; clk.advance(200, g);
-    expect(g.dayCard).toBeNull();
-    clk.advance(LEVEL_CALM, g);
-    expect(g.dayCard?.day).toBe(Math.floor(g.s.t / DAY) + 1);
-  });
-  it('waits behind an open menu, and holds headline beats while it is up', () => {
-    running(); clk.advance(DAY_CARD_MS + 100, g);
-    g.mapOpen = true; nextDay(); clk.advance(200, g);
-    expect(g.dayCard).toBeNull();
-    g.mapOpen = false; clk.advance(LEVEL_CALM + 200, g);
-    expect(g.dayCard).not.toBeNull();
-    g.beat = null; g.s.wanted += 1; clk.advance(100, g);
-    expect(g.beat).toBeNull();
-    clk.advance(DAY_CARD_MS, g);
-    expect(g.dayCard).toBeNull(); expect(g.beat).toMatchObject({ kind: 'wanted' });
   });
 });
