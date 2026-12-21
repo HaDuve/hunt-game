@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { Game, Store } from '../src/game/game';
 import { setAudioPlatform } from '../../src/survival/audio';
 import { gainXp, levelNeed, skillOffer } from '../../src/survival/rpg';
-import { DEPLOY, LEVEL_BURST_MS, LEVEL_CALM_MS, LEVEL_NEXT_MS, LEVEL_SPIN_MS, levelBusy } from '../src/game/game';
+import { DEPLOY, LEVEL_BURST_MS, LEVEL_CALM_MS, LEVEL_NEXT_MS, LEVEL_SPIN_MS, MENU_CALM_MS, NO_CHAT_IN_CHASE, levelBusy } from '../src/game/game';
 
 setAudioPlatform({ makeContext: () => null, load: () => null, save: () => {}, vibrate: () => {}, onHidden: () => {} });
 
@@ -195,6 +195,46 @@ describe('rewards on screen', () => {
     const { g } = deployed();
     g.s.runner.sleep = { quality: 'rough' };
     expect(levelBusy(g.s)).toBe('sleep');
+  });
+  it('a level-up waits for an open pause menu (the map) to close instead of slamming it shut', () => {
+    const { g, clk } = deployed();
+    g.toggleMap();
+    expect(g.busy.current()).toBe('menu');
+    gainXp(g.s, levelNeed(1) + 1, g.s.runner.pos);
+    clk.advance(2000, g);
+    expect(g.mapOpen).toBe(true);
+    expect(g.lvl).toBeNull();
+    g.closeMap();
+    clk.advance(MENU_CALM_MS + 100, g);
+    expect(g.lvl).toMatchObject({ level: 2 });
+  });
+  it('the joker draft waits for a chat to end, and never stacks on a level-up', () => {
+    const { g, clk } = deployed();
+    const n = g.s.npcs[0];
+    const chat = () => { n.pos = { ...g.s.runner.pos }; g.s.talk = { npc: n.id, patience: 3, last: g.s.t }; };
+    chat();
+    gainXp(g.s, levelNeed(1) + 1, g.s.runner.pos);
+    g.s.draft = ['coffee', 'smoke', 'pills'] as never;
+    holding(g, clk, 2000, chat);
+    expect(g.jOpen).toBe(false);
+    expect(g.lvl).toBeNull();
+    expect(g.busy.waiting()).toEqual(['levelup', 'draft']);
+    g.s.talk = null;
+    clk.advance(LEVEL_CALM_MS + 100, g);
+    expect(g.lvl).not.toBeNull();
+    expect(g.jOpen).toBe(false);
+    g.skipLevelBurst(); g.skipLevelBurst(); g.takeSkill(0);
+    expect(g.jOpen).toBe(false);
+    clk.advance(MENU_CALM_MS + 100, g);
+    expect(g.jOpen).toBe(true);
+  });
+  it('a chat or a nap cannot start mid-chase', () => {
+    const { g } = deployed();
+    expect(g.busy.blocker('chat')).toBeNull();
+    const h = g.s.hunters[0]; h.district = g.s.d; h.mode = 'chase';
+    expect(g.busy.blocker('chat')).toBe('chase');
+    expect(g.busy.blocker('sleep')).toBe('chase');
+    expect(g.uselessNow('nap')).toBe(NO_CHAT_IN_CHASE);
   });
   it('reduced motion goes straight to the three skills', () => {
     const { g, clk } = deployed();

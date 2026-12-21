@@ -34,6 +34,7 @@ import * as sfx from '../../../src/survival/audio';
 import { nearFlock } from '../../../src/survival/pigeons';
 import { SPOT_TIP, TIPS, TipMemory, TIP_CALM_MS, URGENT, findTip, noteUsed, urgentTip } from './tips';
 import { rumble } from './pad';
+import { BusyQueue } from './busy';
 export { TIPS, TIP_CALM_MS } from './tips';
 export type { Tip } from './tips';
 import { sceneFor } from '../../../src/survival/titleScene';
@@ -172,8 +173,14 @@ export const LEVEL_BURST_MS = 1400, LEVEL_NEXT_MS = 750;
 export const LEVEL_SPIN_MS = 2500, LEVEL_REEL_STOPS = [0.62, 0.81, 1] as const;
 /** How long a waiting level-up holds after a chat or a chase ends, so the screen doesn't slam in on the last line. */
 export const LEVEL_CALM_MS = 1200;
+/** The beat after a pause menu (map, log, jokers, settings) closes before the next busy state takes the screen. */
+export const MENU_CALM_MS = 400;
+/** Why a chat or sleep can't start: a chase is on (busy states take turns; the chase can't wait). */
+export const NO_CHAT_IN_CHASE = 'Not mid-chase';
+/** Turn order when several busy screens wait at once (lower first): the new-day card, the level-up, the joker draft. */
+export const BUSY_PRIORITY = { newday: 0, levelup: 10, draft: 20 } as const;
 /** What a level-up must not cut into (playtest: "levelups don't disrupt chats or chases"): a conversation, a chase or
- *  being spotted, sleep, a trip, the catch. The one rule the level-up screen waits on; the pick stays banked meanwhile. */
+ *  being spotted, sleep, a trip, the catch. The street's own busy states; the pick stays banked meanwhile. */
 export const levelBusy = (s: SimState): 'chat' | 'chase' | 'sleep' | 'travel' | 'end' | null =>
   s.result ? 'end' : s.travel ? 'travel' : inChase(s) ? 'chase' : s.talk ? 'chat' : s.runner.sleep ? 'sleep' : null;
 /** What Act reaches: people within this many tiles, spots in the cells (8 tiles each) up to two away (was 11 tiles and the
@@ -396,6 +403,9 @@ export class Game {
   lvlSel = 0;
   /** The level each banked pick came from, oldest first (a bonus pick from the crew's jobs says so). */
   private lvlQueue: { level: number; bonus: boolean }[] = [];
+  /** Busy states take turns (owner QA, Dec 2026): chase, chat, sleep, pause menus, the level-up and the joker draft
+   *  never stack; whatever the game wants to show next waits its turn. See busy.ts; register more with busy.register. */
+  readonly busy = new BusyQueue();
   /** The leaderboard (decision 170): how the last run stands, and the board sheet on the title. */
   board: Board;
   standing: Standing | null = null;
@@ -422,6 +432,18 @@ export class Game {
     this.tipsSeen = new Set<string>((() => { try { return JSON.parse(store.get(TIP_KEY) ?? '[]') as string[]; } catch { return []; } })());
     this.view.cam = tileToCell(this.s.runner.pos);
     this.last = this.clk.now();
+    this.registerBusy();
+  }
+
+  /** The busy states (busy.ts). Everything reads `this.s` live, so a new run needs no new registration. */
+  private registerBusy() {
+    const b = this.busy;
+    b.register({ kind: 'chase', active: () => levelBusy(this.s) === 'chase' || (!!this.alert && this.frameNow < this.alert.until), calmMs: LEVEL_CALM_MS });
+    b.register({ kind: 'chat', active: () => !!this.s.talk, calmMs: LEVEL_CALM_MS, yieldsTo: ['chase'] });
+    b.register({ kind: 'sleep', active: () => !!this.s.runner.sleep, yieldsTo: ['chase'] });
+    b.register({ kind: 'menu', active: () => this.settingsOpen || (!this.s.travel && (this.mapOpen || this.logOpen || this.jOpen)), calmMs: MENU_CALM_MS });
+    b.register({ kind: 'levelup', active: () => !!this.lvl, want: () => (this.s.rpg?.picks ?? 0) > 0, open: (now) => this.openLevelUp(now), priority: BUSY_PRIORITY.levelup });
+    b.register({ kind: 'draft', active: () => false, want: () => !!this.s.draft && this.draftShown !== this.s.draft, open: () => { this.draftShown = this.s.draft; this.openJokers(); }, priority: BUSY_PRIORITY.draft });
   }
 
   // ---------- plumbing ----------
@@ -646,25 +668,18 @@ export class Game {
     this.emit();
   }
   closeJokers() { if (!this.jOpen) return; this.jOpen = false; this.jSel = null; if (this.speed === 0) this.speed = 1; this.emit(); }
-  /** When the world calmed down last (see levelReady): a level-up waits LEVEL_CALM_MS after a chat or a chase ends. */
-  private lvlCalmAt = -1e9;
-  /** A level-up can take the screen now: in a run, on foot, nothing else mid-beat (a tip, a cutscene, a trip, settings),
-   *  and nothing going on in the street that it would cut into (levelBusy: a chat, a chase, sleep). Until then it waits
-   *  as a pick in the bank and a LEVEL pop. */
-  /** A chat or a chase (or being spotted) also holds a level-up a beat after it ends; a trip, sleep or the catch only
-   *  block it. Tracked every frame, so a level earned in the chase's last tick still waits. */
-  private trackCalm(now: number) {
-    const busy = levelBusy(this.s);
-    if (busy === 'chat' || busy === 'chase' || (this.alert && now < this.alert.until)) this.lvlCalmAt = now;
-  }
-  private levelReady() {
-    const s = this.s, now = this.frameNow;
-    const busy = levelBusy(s);
-    this.trackCalm(now);
-    if (busy) return false;
+  /** The screen has room for a busy screen (a level-up, the joker draft, the new-day card): in a run, on foot, nothing
+   *  else mid-beat (a tip, a cut-scene, a trip, the catch). What's going on in the street is the busy queue's part. */
+  stageFree() {
+    const s = this.s;
     return this.started && !s.result && !s.travel && !inputLocked(s) && this.screen === 'none' && !this.overview && !this.breakout && !this.cine
-      && !this.departFx && !this.arriveFx && !this.tip && !this.settingsOpen && !this.flags.ending && !this.flags.deploying
-      && now - this.lvlCalmAt >= LEVEL_CALM_MS;
+      && !this.departFx && !this.arriveFx && !this.tip && !this.flags.ending && !this.flags.deploying;
+  }
+  /** A level-up can take the screen now (decision 171): room on screen and its turn in the busy queue. Until then it
+   *  waits as a pick in the bank and a LEVEL pop. */
+  private levelReady() {
+    this.busy.track(this.frameNow);
+    return this.stageFree() && this.busy.next(this.frameNow) === 'levelup';
   }
   /** Opens the level-up screen for the oldest banked pick (decision 171): the run pauses and the burst plays; anything
    *  else open (jokers, map, log, a menu) gives way. `next` is a queued pick right after the last: a shorter burst. */
@@ -872,7 +887,7 @@ export class Game {
       const can = (verb: NpcVerb) => !(verb === 'copy' && s.runner.look === n.role) && !((verb === 'food' || verb === 'water' || verb === 'couch') && n.stock[verb] <= 0);
       const items: MenuItem[] = verbs.filter(can).map((verb: NpcVerb) => verb === 'lift'
         ? { icon: VERB_ICON.lift, label: VERB_LABEL.lift, keepOpen: true, run: () => this.liftMenu(id) }
-        : { icon: VERB_ICON[verb], label: verb === 'chat' && t > 0 ? 'Keep chatting' : `${VERB_LABEL[verb]}${verb === 'food' || verb === 'water' ? ` (${n.stock[verb]})` : ''}`, keepOpen: verb !== 'couch', progress: this.progressOf((a) => a.kind === 'npc' && a.npc === id && a.verb === verb), run: () => queue(s, { kind: 'npc', npc: id, verb }) });
+        : { icon: VERB_ICON[verb], label: (verb === 'chat' && t > 0 ? 'Keep chatting' : `${VERB_LABEL[verb]}${verb === 'food' || verb === 'water' ? ` (${n.stock[verb]})` : ''}`) + (verb === 'chat' && this.busy.blocker('chat') ? ` · ${NO_CHAT_IN_CHASE}` : ''), locked: verb === 'chat' && !!this.busy.blocker('chat'), keepOpen: verb !== 'couch', progress: this.progressOf((a) => a.kind === 'npc' && a.npc === id && a.verb === verb), run: () => queue(s, { kind: 'npc', npc: id, verb }) });
       const next = TIERS[t + 1];
       if (t === 0 && next && next.verbs.length && !n.fixer) items.push({ icon: '🔒', label: 'Chat first', locked: true, run: () => {} });
       if (t > 0) items.push({ icon: '👋', label: 'Say bye', run: () => endTalk(s) });
@@ -902,6 +917,7 @@ export class Game {
   if (['sit', 'relax', 'browse'].includes(verb) && r.idle) return 'Already resting';
     if (['search', 'leftovers', 'soup'].includes(verb) && r.needs.hunger >= 99) return 'Not hungry';
     if (['sleep', 'nap', 'bed'].includes(verb) && r.sleep) return 'Asleep';
+    if (['sleep', 'nap', 'bed'].includes(verb) && this.busy.blocker('sleep')) return NO_CHAT_IN_CHASE;
     if (verb === 'hide' && r.hiding) return 'Hiding';
     return null;
   }
@@ -1168,7 +1184,7 @@ export class Game {
     if (t.kind === 'npc') {
       const n = s.npcs[t.id];
       if (!n) return null;
-      return { verb: 'chat', text: tier(s, n) > 0 ? 'Keep chatting' : 'Chat', icon: VERB_ICON.chat, locked: null };
+      return { verb: 'chat', text: tier(s, n) > 0 ? 'Keep chatting' : 'Chat', icon: VERB_ICON.chat, locked: this.busy.blocker('chat') ? NO_CHAT_IN_CHASE : null };
     }
     if (t.kind === 'hunter') return { verb: 'pick', text: VERB_LABEL.pick, icon: VERB_ICON.pick, locked: outOfCharacter(s) ? 'Not while you stand out' : null };
     const opts = spotsNear(s, t.p).filter((x) => !t.ref || belongs(t.ref, x));
@@ -2284,7 +2300,7 @@ export class Game {
     // Skip only frames that come early for the target (a 120 Hz display at 60 fps shows every other one).
     if (now - this.last < 1000 / this.targetFps(now) - 2) return false;
     this.pollPad(now);
-    this.trackCalm(now);
+    this.busy.track(now);
     // A push only lasts while it may (a menu, a cover, a trip or the end took over): never walk on by itself.
     if (this.steering && !this.canSteer()) this.letGo();
     else if (this.held && !this.steering && this.canSteer()) this.steer(this.held.x, this.held.y, this.held.raw);
@@ -2361,8 +2377,8 @@ export class Game {
     this.checkTips(now);
     if (this.lvl?.phase === 'burst' && now - this.lvl.at >= this.lvl.ms) this.startSpin(now);
     this.spinFrame(now);
-    if (!this.lvl && (s.rpg?.picks ?? 0) > 0 && this.levelReady()) this.openLevelUp(now);
-    if (s.draft && this.draftShown !== s.draft && !this.tip && !this.jOpen && !this.lvl) { this.draftShown = s.draft; this.openJokers(); }
+    // Busy states take turns: the next waiting screen (level-up, joker draft, ...) opens once nothing is busy.
+    this.busy.pump(now, this.stageFree());
     if (this.screen === 'none' && s.result && this.endAt && now >= this.endAt) { this.settleRun(); this.screen = 'result'; this.later(() => { sfx.slam(); sfx.buzz(60); }, 150); if (s.result.kind === 'win') this.later(() => sfx.chime(), 400); }
     this.updateToasts(now);
     this.dt = dtMs;
