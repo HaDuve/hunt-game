@@ -506,6 +506,9 @@ export type SimState = {
   jokerLive?: Partial<Record<Joker, number>>;
   /** Timed jokers in play (jokers.ts): until when each lasts. Optional for older saves. */
   buffs?: Buffs;
+  /** What each hack you ran looks like on the street (hackFx.ts, owner QA Dec 2026): when it ran and until when its
+   *  effect shows. Drawn only; the rules never read it. Optional for older saves. */
+  hackFx?: Partial<Record<Joker, { at: number; until: number }>>;
   /** Packed lunch: needs hold still until then. */
   fedUntil: number;
   /** Three jokers to pick one from (after a clue), or null. */
@@ -998,6 +1001,7 @@ export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()
   s.chase = null;
   s.blackoutUntil = 0;
   s.smoke = [];
+  s.hackFx = {};
   s.torchNight = -1; s.callWarn = null; s.lastCall = {};
   const ed = pick(s, CITY.map((c) => c.id));
   const eg = CITY[ed].grid;
@@ -3927,6 +3931,7 @@ export function useJoker(s: SimState, i: number) {
     s.revealUntil = Math.max(s.revealUntil, s.t + JOKER_TIME.scanReveal * jokerDayK(s, 'scan'));
   }
   playNewJoker(s, j);
+  markHackFx(s, j);
   // Burner phone: you keep it, and it recharges once its effect is over (owner QA, Dec 2026).
   if (s.perks.includes('burner') || implant(s, 'compiler')) {
     const end = jokerEffectEnd(s, j);
@@ -3935,6 +3940,23 @@ export function useJoker(s: SimState, i: number) {
   }
   else if (s.rpg && rpgRand(s.rpg) < skill(s, 'mirror')) toast(s, `💽 Mirror RAM kept a copy of ${JOKER_INFO[j].name}.`);
   else s.jokers.splice(i, 1);
+}
+/** One-shot hacks (and the first moment of every other) flash on screen this long: 3 s at 1×. */
+export const HACK_FLASH = 3 * MIN_PER_SEC;
+/** Until when a hack's look stays on (hackFx.ts): as long as what it does, and at least HACK_FLASH for the untimed ones.
+ *  A decoy shows until a ping takes it and the safehouse until you get there (hackFx.ts checks those). */
+function markHackFx(s: SimState, j: Joker) {
+  const t = s.t, b = s.buffs?.[j];
+  const until = b !== undefined && b > t ? b
+    : j === 'reveal' ? s.revealUntil
+    : j === 'scan' ? t + JOKER_TIME.scanReveal * jokerDayK(s, 'scan')
+    : j === 'regen' ? s.offGridUntil ?? t
+    : j === 'blackout' ? s.blackoutUntil
+    : j === 'flashbang' ? t + Math.max(JOKER_FX.flashbang.blind, HACK_FLASH)
+    : j === 'decoy' || j === 'safehouse' ? t + 24 * 60
+    : t + HACK_FLASH;
+  // A timed hack shows exactly as long as it works; the rest at least for the flash.
+  (s.hackFx ??= {})[j] = { at: t, until: b !== undefined && b > t ? b : Math.max(until, t + HACK_FLASH) };
 }
 /** The jokers of the owner's QA round (Dec 2026): chases, supplies, social, hiding, parkour and level-ups. Timed ones start
  *  a buff (`s.buffs`) that the rules read through `buffOn`; the rest act at once. Numbers are in jokers.ts. */
