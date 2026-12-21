@@ -1,16 +1,16 @@
 // Interface size (UI sizing pass): every screen at every size, and a check that nothing runs off the screen.
-// node uisize.cjs <webDir> <outDir> [w] [h] [sizes=small,default,large,xl] [controls=tap]
+// node uisize.cjs <webDir> <outDir> [w] [h] [sizes=0.9,1,1.3,3.9] [controls=tap]   (sizes: scales; the old names still parse)
 // Saves <outDir>/<size>-<nn>-<screen>.png and prints, per shot, any element that pokes past the viewport edge.
 const { chromium } = require('playwright');
 const serve = require('./serve.cjs');
-const [dir, out, W = 390, H = 844, sizes = 'small,default,large,xl', controls = 'tap'] = process.argv.slice(2);
+const [dir, out, W = 390, H = 844, sizes = '0.9,1,1.3,3.9', controls = 'tap'] = process.argv.slice(2);
 (async () => {
   const srv = await serve(dir);
   const b = await chromium.launch();
   const report = [];
   for (const size of sizes.split(',')) {
     const ctx = await b.newContext({ viewport: { width: +W, height: +H }, deviceScaleFactor: 1, hasTouch: true, isMobile: +W < 600 });
-    await ctx.addInitScript(([ui, controls]) => { try { localStorage.setItem('survive.settings', JSON.stringify({ controls, ui })); localStorage.setItem('stc_gfx', '2d'); } catch {} }, [size, controls]);
+    await ctx.addInitScript(([ui, controls]) => { try { localStorage.setItem('survive.settings', JSON.stringify({ controls, ui })); localStorage.setItem('stc_gfx', '2d'); } catch {} }, [isNaN(+size) ? size : +size, controls]);
     const p = await ctx.newPage();
     const errs = [];
     p.on('pageerror', (e) => errs.push(e.message));

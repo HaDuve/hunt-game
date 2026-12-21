@@ -7,7 +7,7 @@ import { createContext, useContext } from 'react';
 import { Platform, TextStyle, ViewStyle, useWindowDimensions } from 'react-native';
 import { NEON } from '../../../src/survival/neon';
 import { fonts, SYSTEM_FONTS } from './fonts';
-import type { UiSize } from '../game/game';
+import { UI_MAX, UI_MIN, UI_STEP } from '../game/game';
 
 export { fonts };
 
@@ -182,21 +182,23 @@ export const sans = Platform.select({ ios: 'System', android: 'sans-serif', defa
 // picks a scale; `u()` turns design points into screen points at that scale. Components take design points in their props
 // (`<Icon size="md">`, `<IconBtn size={TOUCH}>`) and convert once, where the style is made.
 
-export type { UiSize };
-/** The four steps of the setting and the scale each asks for. */
-export const UI_SIZES: readonly { k: UiSize; name: string; scale: number }[] = [
-  { k: 'small', name: 'Small', scale: 0.9 }, { k: 'default', name: 'Default', scale: 1 }, { k: 'large', name: 'Large', scale: 1.15 }, { k: 'xl', name: 'XL', scale: 1.3 },
+/** The slider's range and step (game.ts owns them, the save parses with them). 1 is Default; UI_MAX is 3× the old XL. */
+export { UI_MAX, UI_MIN, UI_STEP };
+/** The old four steps, kept as labelled stops on the slider. */
+export const UI_MARKS: readonly { name: string; scale: number }[] = [
+  { name: 'Small', scale: 0.9 }, { name: 'Default', scale: 1 }, { name: 'Large', scale: 1.15 }, { name: 'XL', scale: 1.3 },
 ];
 /** The smallest layout the UI is built for, in design points (iPhone SE, first generation). A larger size never makes the
- *  layout narrower or shorter than this, so nothing can overflow or clip: on a small phone Large and XL stop where it fits. */
+ *  layout narrower or shorter than this, so nothing can overflow or clip: on a small screen a big size stops where it fits. */
 export const MIN_W = 320, MIN_H = 560;
-/** The scale a setting gets on a `w` × `h` screen: as asked, capped so the screen still holds MIN_W × MIN_H design points.
- *  The cap never takes the scale below 1 (a tiny screen keeps Default, as before the setting). */
-export const fitScale = (size: UiSize, w: number, h: number): number => {
-  const want = UI_SIZES.find((x) => x.k === size)?.scale ?? 1;
-  if (want <= 1) return want;
-  return Math.max(1, Math.min(want, w / MIN_W, h / MIN_H));
-};
+/** A landscape screen lays out wide (HUD in one row, sheets centred), which needs less height. Every screen fits at 600 ×
+ *  480 (test/e2e/uisize.cjs, decision 191); at about 450 tall the map's header is the first thing to clip. */
+export const LAND_W = 600, LAND_H = 480;
+/** The largest scale a `w` × `h` screen can take: the one where it still holds the floor above, never below 1. */
+export const maxFit = (w: number, h: number): number =>
+  Math.max(1, Math.min(w / MIN_W, h / MIN_H), w > h ? Math.min(w / LAND_W, h / LAND_H) : 0);
+/** The scale a setting gets on a `w` × `h` screen: as asked, capped at `maxFit`. Below 1 always applies (it only makes room). */
+export const fitScale = (want: number, w: number, h: number): number => (want <= 1 ? want : Math.min(want, maxFit(w, h)));
 
 let K = 1;
 /** The current scale (screen points per design point). */
