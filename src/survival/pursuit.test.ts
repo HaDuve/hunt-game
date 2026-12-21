@@ -112,6 +112,8 @@ describe('in the game: lose them, they hunt, then search (decision 176)', () => 
     const s = newSim(12), g = grid(s), st = longStreet(g);
     const [h, b] = huntersHere(s);
     s.hunters = [h, b];
+    // An elite on your heels gives the orders (owner QA, Dec 2026); the other is a rookie on their squad.
+    h.rank = 1; h.squad = h.id; b.rank = 0; b.squad = h.id;
     const seen = { x: st.x0 + 12, y: st.y };
     h.mode = 'chase'; h.chaseStart = s.t; h.chaseUntil = s.t + 90; h.giveUpAt = s.t + 60; h.saw = true;
     h.pos = { x: seen.x - 6, y: seen.y }; h.path = []; h.target = { ...seen };

@@ -1064,9 +1064,13 @@ describe('hunters on your trail (QA notes)', () => {
   it('a sighting is called out over the radio, and responders head off where you are running', () => {
     const s = newSim(5);
     const [spotter, ...rest] = huntersHere(s);
+    // An elite spots you, so the radio carries orders (owner QA, Dec 2026).
+    for (const h of s.hunters) if (h.rank === 1 && h !== spotter) h.rank = 0;
+    spotter.rank = 1;
     s.track = { d: s.d, at: { ...s.runner.pos }, t: s.t, vx: 1.2, vy: 0 };
     radioCall(s, spotter);
-    expect(s.toasts.some((t) => t.who?.kind === 'hunter' && t.who.id === spotter.id && /my location/.test(t.say ?? ''))).toBe(true);
+    expect(s.toasts.some((t) => t.who?.kind === 'hunter' && t.who.id === spotter.id && /📻/.test(t.say ?? ''))).toBe(true);
+    expect(s.toasts.some((t) => /gives the order/.test(t.text))).toBe(true);
     // Ahead of you, on average: further along your heading than where you were seen.
     const ahead = rest.reduce((a, h) => a + h.target!.x - s.runner.pos.x, 0) / rest.length;
     expect(ahead).toBeGreaterThan(0);
