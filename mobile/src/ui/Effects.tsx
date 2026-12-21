@@ -117,6 +117,7 @@ function Fx({ kind }: { kind: string }) {
   const bg = {
     spot: `radial-gradient(120% 90% at 50% 50%, transparent 45%, ${A.danger(0.55)})`,
     gold: `radial-gradient(80% 60% at 50% 45%, ${A.amber(0.45)}, transparent 70%)`,
+    good: `radial-gradient(120% 90% at 50% 50%, transparent 55%, ${A.mint(0.4)})`,
     data: `radial-gradient(80% 60% at 50% 45%, ${A.cyan(0.42)}, transparent 70%)`,
     joker: `radial-gradient(100% 80% at 50% 50%, transparent 40%, ${A.joker(0.5)})`,
   }[kind];

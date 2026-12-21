@@ -1,5 +1,6 @@
 // A bot that plays the survival sim like a decent but imperfect human, for balance runs.
 // It only uses what a player can see: tiles in view, its own needs, the clock, and the HUD.
+import { pickSkill, runSummary, skillOffer } from './rpg';
 import {
   Action, CLUES, Joker, Npc, revealing, districtLight, nightK, torchOn, SimState, rumoured, spotsNear, spotWait, fenceHop, SpotVerb, pickJoker, useJoker, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, outOfCharacter, queue, tick, START, DAY, SURVIVE_DAYS, outfitKnown,
   serving, MIN_PER_SEC, SLEEP_FF, IDLE_FF,
@@ -18,7 +19,7 @@ export type Loop =
 const LOOPS: Loop[] = ['copy', 'drink', 'bin', 'askFood', 'askWater', 'chat', 'loyal', 'couch', 'roughSleep', 'clue', 'escape', 'spotted', 'questioned',
   'calledIn', 'flee', 'refused', 'wokenByHunter', 'walkTravel', 'lift', 'subway', 'van', 'tracked',
   'hop', 'hide', 'fakeTip', 'notices', 'clothes', 'leftovers', 'shopTap', 'restroom', 'soup', 'shelterBed', 'dryer', 'browse', 'nap', 'ping', 'pingFired', 'joker', 'jReveal', 'jDecoy', 'jBlackout', 'jSmoke', 'jScan', 'jSafehouse', 'jRegen'];
-export type RunStats = {
+export type RunStats = { rpg?: ReturnType<typeof runSummary>;
   seed: number; result: 'win' | 'caught' | 'collapsed' | 'timeout'; cause: string; day: number; minutes: number;
   loops: Record<Loop, number>;
   /** Every loop event with its game time, to measure how often you survive the hours after it. */
@@ -130,6 +131,8 @@ function think(s: SimState, m: Mind, stats: RunStats) {
   // Jokers: draft the first offer, and use them when they obviously help.
   // Joker test: keep one of the forced joker in hand, refilled 4h after each use.
   if (m.force && m.force !== 'none' && !s.jokers.length && s.t - m.granted > 240) { s.jokers.push(m.force); m.granted = s.t; }
+  // Level-ups: take the first skill on offer, like a player who taps through.
+  while (s.rpg && s.rpg.picks > 0 && skillOffer(s)) pickSkill(s, 0);
   if (s.draft) {
     if (m.force === 'none') s.draft = null;
     else if (m.force) s.draft = null;
@@ -441,5 +444,6 @@ export function playRun(seed: number, maxDays = SURVIVE_DAYS + 1, onTick?: (s: S
   stats.cause = s.result?.text ?? '';
   stats.minutes = s.t - START;
   stats.day = Math.floor((s.t - START) / DAY) + 1;
+  stats.rpg = runSummary(s);
   return stats;
 }

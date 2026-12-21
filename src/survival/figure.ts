@@ -342,7 +342,7 @@ export function runnerPose(s: SimState, a: Anim, now: number): Float32Array | nu
   if (cur && cur.action.kind !== 'walk') {
     want = clipFor(cur.action.verb, cur.action.kind === 'spot' ? cur.action.spot : undefined);
     u = Math.max(0, Math.min(1, 1 - cur.left / (DURATION[cur.action.verb] || 1)));
-    faceTo(a, r.pos, cur.action.kind === 'npc' ? s.npcs[cur.action.npc]?.pos ?? r.pos : cur.action.at);
+    faceTo(a, r.pos, cur.action.kind === 'npc' ? s.npcs[cur.action.npc]?.pos ?? r.pos : cur.action.kind === 'lift' ? s.hunters[cur.action.hunter]?.pos ?? r.pos : cur.action.at);
   } else if (r.sleep) want = 'sleep';
   else if (r.hiding) want = 'hidden';
   else if (r.idle) { want = clipFor(r.idle.verb, r.idle.spot); }
