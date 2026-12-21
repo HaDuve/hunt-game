@@ -16,6 +16,11 @@ Object.assign(DRAIN, JSON.parse(process.env.DRAIN ?? '{}'));
 Object.assign(PING, JSON.parse(process.env.PING ?? '{}'));
 // BODY='{"notice":14}' overrides the other hackers on your streets (decision 154).
 Object.assign(BODY, JSON.parse(process.env.BODY ?? '{}'));
+// SEARCH='{"grow":0.3}' PURSUIT='{"horizon":4}' CARRY='{"runner":8}' override the hunt after losing sight (decision 176).
+import { CARRY, PURSUIT, SEARCH } from '../src/survival/pursuit';
+Object.assign(SEARCH, JSON.parse(process.env.SEARCH ?? '{}'));
+Object.assign(PURSUIT, JSON.parse(process.env.PURSUIT ?? '{}'));
+Object.assign(CARRY, JSON.parse(process.env.CARRY ?? '{}'));
 import { KINDS } from '../src/survival/city';
 import { PerkKey, newMeta, planRun } from '../src/survival/meta';
 

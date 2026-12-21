@@ -1,7 +1,7 @@
 import { debrief } from './story';
 import { ALIASES, HOODS } from './meta';
 import { describe, expect, it } from 'vitest';
-import { DRAIN, scheduleTarget, serving, FREE_FOOD, crowdCover, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, fenceHop, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT, GATE_GO_DEPTH, GUESS, chaseGuess, huntersHere, radioCall, REACT_GAP, CLUES, rumoured, catchLine, JOKER_TIME, CHILL, IDLE, WANTED_DECAY, layingLow, RIVALS, rivalsLeft, colourRivals, SIDES, gpsGoal, GOAL_LEASH, cancel, inputLocked, BODY, SPEED } from './sim';
+import { DRAIN, scheduleTarget, serving, FREE_FOOD, crowdCover, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, fenceHop, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT, GATE_GO_DEPTH, huntersHere, radioCall, REACT_GAP, CLUES, rumoured, catchLine, JOKER_TIME, CHILL, IDLE, WANTED_DECAY, layingLow, RIVALS, rivalsLeft, colourRivals, SIDES, gpsGoal, GOAL_LEASH, cancel, inputLocked, BODY, SPEED } from './sim';
 import { SCALE, VIEW, centre, dist } from './world';
 import { PIGEONS, flockKey, flockState, flocksHere, flocksOf } from './pigeons';
 import { CITY, GATE_CELL, GATES, OUTWARD, Side, gateDepth, gateStreet } from './city';
@@ -945,6 +945,8 @@ describe('pings: a lone figure is the obvious suspect (playtest feedback)', () =
   });
   it('alone in the pinged area by day: the hunter walks over, half sure at once', () => {
     const { s, h } = setup(12, 0);
+    // In a disguise: they tail you to make sure (decision 176); in hacker gear it's a chase at once.
+    s.runner.look = 'worker';
     expect(aloneInPing(s, h)).toBe(true);
     tick(s, 0.25);
     expect(h.mode).toBe('investigate');
@@ -1059,36 +1061,6 @@ describe('roads out (QA notes)', () => {
 });
 
 describe('hunters on your trail (QA notes)', () => {
-  /** A chase down a long street: the runner heads one way, then vanishes from sight. */
-  const setup = () => {
-    const s = newSim(12);
-    const g = grid(s);
-    s.hunters = s.hunters.filter((h) => h.district === s.d).slice(0, 1);
-    const h = s.hunters[0];
-    s.runner.pos = g.nearestWalkable({ x: g.W / 2, y: g.H / 2 });
-    h.mode = 'chase'; h.chaseStart = s.t; h.chaseUntil = s.t + 60; h.giveUpAt = s.t + 60; h.target = { ...s.runner.pos };
-    h.pos = g.nearestWalkable({ x: s.runner.pos.x - 20, y: s.runner.pos.y }); h.path = [];
-    return { s, g, h };
-  };
-  it('just after losing you they run on along your heading, not to where they last saw you', () => {
-    const { s, h } = setup();
-    s.track = { d: s.d, at: { ...s.runner.pos }, t: s.t, vx: 1.2, vy: 0 };
-    s.t += 3;
-    const gs = chaseGuess(s, h)!;
-    expect(gs.phase).toBe('line');
-    expect(gs.at.x - s.track.at.x).toBeGreaterThan(5);
-  });
-  it('gone for long, they search a circle that grows with the time and your speed', () => {
-    const { s, h } = setup();
-    s.track = { d: s.d, at: { ...s.runner.pos }, t: s.t, vx: 0, vy: 1.2 };
-    s.t += GUESS.line + 5;
-    const r1 = chaseGuess(s, h)!.r;
-    s.t += 10;
-    const r2 = chaseGuess(s, h)!.r;
-    expect(chaseGuess(s, h)!.phase).toBe('area');
-    expect(r2).toBeGreaterThan(r1);
-    expect(r2).toBeLessThanOrEqual(GUESS.maxR);
-  });
   it('a sighting is called out over the radio, and responders head off where you are running', () => {
     const s = newSim(5);
     const [spotter, ...rest] = huntersHere(s);
