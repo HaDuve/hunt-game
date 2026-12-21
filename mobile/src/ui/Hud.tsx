@@ -3,7 +3,7 @@
 import { Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { CITY } from '../../../src/survival/city';
-import { CLUES, LETHAL, Need, SURVIVE_DAYS, clock, exitOpen, hour, outfitKnown } from '../../../src/survival/sim';
+import { CLUES, Need, lethalFor, SURVIVE_DAYS, clock, exitOpen, hour, outfitKnown } from '../../../src/survival/sim';
 import { LOOK } from '../game/game';
 import { useGame } from './useGame';
 import { A, font, glass, needTone, r, RAW, T, tabular, type, u } from './theme';
@@ -77,7 +77,7 @@ export function Needs() {
     const s = g.s, r = s.runner;
     const one = (k: Need) => {
       const v = Math.round(Math.max(0, r.needs[k])), since = r.emptySince[k];
-      const left = since !== null ? Math.max(0, LETHAL[k] - (s.t - since)) : 0;
+      const left = since !== null ? Math.max(0, lethalFor(s, k) - (s.t - since)) : 0;
       return { v, empty: since !== null, timer: since !== null ? `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}` : '' };
     };
     return { look: r.look, known: outfitKnown(s), needs: [['water', 'Thirst', one('thirst')], ['food', 'Hunger', one('hunger')], ['zzz', 'Energy', one('energy')]] as const };

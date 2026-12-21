@@ -4,7 +4,7 @@ import { CAT } from '../../../src/survival/names';
 import { useEffect } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
-import { CONTRACTS, RARITY, ROMAN, SET_AT, SKILLS, SKILL_KEYS, TAGS, contractText, luck, offerRank, offerText, setTier, skillMax, skillOffer, skillRank, tagCount, type Rarity, type SkillKey, type Tag } from '../../../src/survival/rpg';
+import { CONTRACTS, RARITY, ROMAN, isUnique, SET_AT, SKILLS, SKILL_KEYS, TAGS, contractText, luck, offerRank, offerText, setTier, skillMax, skillOffer, skillRank, tagCount, type Rarity, type SkillKey, type Tag } from '../../../src/survival/rpg';
 import { useGame, useGameObj } from './useGame';
 import { JOKER_DEFS, activeBuffs } from '../../../src/survival/jokers';
 /** Minutes left on a timed hack, as the strip shows it: 3h, 45m. */
@@ -179,8 +179,9 @@ function Pick({ c, i, on }: { c: Card; i: number; on: boolean }) {
   const k = SKILLS[c.key], tone = RARITY_TONE[c.rarity], tag = TAGS[k.tag];
   const tier = setTier(c.lit), completes = !c.held && setTier(c.lit - 1) < tier;
   const rank = c.rank.to >= c.rank.max ? `max rank (${ROMAN[c.rank.max]})` : `rank ${ROMAN[c.rank.to]} of ${ROMAN[c.rank.max]}`;
-  const tip = { title: k.name, sub: RARITY[c.rarity].name, icon: k.icon, tone, text: c.text, rows: [
-    ['star', c.held ? `Up to ${rank}` : `New, ${rank}`],
+  const one = isUnique(c.key);
+  const tip = { title: k.name, sub: one ? `${RARITY[c.rarity].name} · one of a kind` : RARITY[c.rarity].name, icon: k.icon, tone, text: c.text, rows: [
+    one ? ['star', 'Changes a rule for the rest of the run'] : ['star', c.held ? `Up to ${rank}` : `New, ${rank}`],
     [tag.icon, completes ? `Lights ${tag.name} ${tier === 2 ? '★★' : '★'}: ${tier === 2 ? tag.four : tag.two}` : `${tag.name} ${Math.min(c.lit, SET_AT[1])} of ${SET_AT[1]}`],
   ] as [string, string][] };
   const h = useHint(tip);
@@ -236,11 +237,15 @@ export function Build({ preview }: { preview?: { key: SkillKey; rarity: Rarity }
             </Info>
           );
         })}
-        {b.held.map(({ k, rank, max, text }) => (
-          <Info key={k} hint={{ title: SKILLS[k].name, sub: `${TAGS[SKILLS[k].tag].name} · ${rank >= max ? 'max rank' : `rank ${ROMAN[rank]} of ${ROMAN[max]}`}`, icon: SKILLS[k].icon, tone: rank >= max ? T.amber : T.mint, text }} label={`${SKILLS[k].name}, rank ${rank} of ${max}`}>
-            <View style={{ width: u(26), height: u(26), borderRadius: u(13), alignItems: 'center', justifyContent: 'center', backgroundColor: T.well, borderWidth: 1, borderColor: rank >= max ? `${T.amber}99` : T.line }}><Icon e={SKILLS[k].icon} size="sm" color={rank >= max ? T.amber : T.mint} /></View>
+        {b.held.map(({ k, rank, max, text }) => {
+          const d = SKILLS[k], tier = d.tier, top = rank >= max;
+          const tone = tier ? RARITY_TONE[tier] : top ? T.amber : T.mint, where = tier ? `${RARITY[tier].name}, one of a kind` : top ? 'max rank' : `rank ${ROMAN[rank]} of ${ROMAN[max]}`;
+          return (
+          <Info key={k} hint={{ title: d.name, sub: `${TAGS[d.tag].name} · ${where}`, icon: d.icon, tone, text }} label={`${d.name}, ${where}`}>
+            <View style={{ width: u(26), height: u(26), borderRadius: u(13), alignItems: 'center', justifyContent: 'center', backgroundColor: T.well, borderWidth: 1, borderColor: tier ? `${tone}cc` : top ? `${T.amber}99` : T.line }}><Icon e={d.icon} size="sm" color={tone} /></View>
           </Info>
-        ))}
+          );
+        })}
         <View style={{ flex: 1 }} />
         <Info hint={{ title: `Luck ${b.luck}`, icon: '🍀', tone: T.amber, text: `Luck lifts the odds of rare, epic and legendary ${CAT.skill.many} and loot.`, rows: [['🍀', `${SKILLS.luck.name} adds up to ${SKILLS.luck.cap}`], ['📟', `${TAGS.tech.name} first star adds 1`], ['🫥', 'A full cover streak adds 1']] }} label={`Luck ${b.luck}`} style={{ flexDirection: 'row', alignItems: 'center', gap: u(4) }}>
           <Icon e="🍀" size="sm" color={b.luck ? T.amber : T.muted} />
