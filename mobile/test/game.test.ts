@@ -4,7 +4,7 @@ import { STOP_BACK, roadToward } from '../../src/survival/gpsRoute';
 import { ACT_HOLD, ACT_MAX, ACT_PEOPLE, ENGAGE_ZOOM, nextHop, ARRIVE_MS, BREAKOUT, CINE, DEPART_MS, DEPLOY, Game, orderNearby, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
 import { lidRainPlaying, setAudioPlatform, unlock } from '../../src/survival/audio';
 import { fakePlatform } from '../../src/survival/fakeAudio';
-import { MIN_PER_SEC, START, fenceHop, grid, newSim, queue } from '../../src/survival/sim';
+import { MIN_PER_SEC, START, fenceHop, grid, newSim, queue, spotsNear } from '../../src/survival/sim';
 import { CITY, GATES, ROADS, gateArrival } from '../../src/survival/city';
 import { DISTRICT_NEON } from '../../src/survival/neon';
 import { SCALE, centre, dist } from '../../src/survival/world';
@@ -1300,7 +1300,8 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
       if (!gr.walkable(p)) continue;
       g.s.runner.pos = p;
       const ts = g.actTargets();
-      if (ts.length >= 2 && ts.some((t) => t.kind === 'spot')) found = true;
+      // The second pick must be a thing with a menu (a ladder climbs at once, no menu).
+      if (ts.length >= 2 && ts[1].kind === 'spot' && ts[1].spot !== 'ladder') found = true;
     }
     expect(found).toBe(true);
     const ts = g.actTargets();
@@ -1374,7 +1375,14 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
   /** A fence with room on both sides in the district you're in, and where you'd stand to hop it. */
   const aFence = () => {
     const gr = grid(g.s);
-    const fc = gr.cells('f').find((c) => fenceHop(g.s, c))!;
+    // A fence with nothing else in reach: a ladder or phone booth there would open its own menu, and two things in reach
+    // turn a tap on yourself into the Nearby chooser.
+    const fc = gr.cells('f').find((c) => {
+      const h = fenceHop(g.s, c);
+      if (!h || spotsNear(g.s, centre(c)).length) return false;
+      g.s.runner.pos = { ...h.at };
+      return g.actTargets().length <= 1;
+    })!;
     return { fc, hop: fenceHop(g.s, fc)! };
   };
   /** The stick direction (screen x right, y down) from tile a toward tile b. */

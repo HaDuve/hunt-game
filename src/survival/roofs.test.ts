@@ -1,7 +1,7 @@
 // Roofs (decision 174): the layout rules, and the sim rules that ride on them.
 import { describe, expect, it } from 'vitest';
 import { CITY, EDGE } from './city';
-import { CABLE_HANG, CABLE_MAST, ROOF, cableAt, islandAt, roofsOf, storeysAt } from './roofs';
+import { CABLE_HANG, CABLE_MAST, LADDER_GAP, ROOF, cableAt, islandAt, roofsOf, storeysAt } from './roofs';
 import { DRONE, newSim, onRoof, queue, roofHeat, roofOptions, roofs, tick, grid, huntersHere, spotsNear, type SimState } from './sim';
 import { dist } from './world';
 
@@ -31,6 +31,30 @@ describe('roof layout (decision 174)', () => {
       expect(Math.max(...per.values())).toBeLessThanOrEqual(3);
       expect(R.ladders.length).toBeGreaterThan(5);
     }
+  });
+
+  it('keeps ladders sparse and spread out (decision 178): under one a block, feet apart, yet nearly every roof reachable', () => {
+    let ladders = 0, blocks = 0, close = 0, cells = 0, reach = 0;
+    for (const d of CITY) {
+      const R = roofsOf(d), seen = new Set<string>();
+      for (let y = 0; y < R.CH; y++) for (let x = 0; x < R.CW; x++) if (R.h[y * R.CW + x] && d.grid.rows[y][x] === '#')
+        seen.add(`${Math.floor((x - EDGE) / 4)},${Math.floor((y - EDGE) / 4)}`);
+      blocks += seen.size; ladders += R.ladders.length;
+      expect(R.ladders.length, `${d.key} still has ladders`).toBeGreaterThan(5);
+      for (const a of R.ladders) if (R.ladders.some((b) => b !== a && dist(a.foot, b.foot) < LADDER_GAP)) close++;
+      // Up by a ladder, then on by leaps and cables.
+      const up = new Uint8Array(R.islands);
+      for (const l of R.ladders) up[l.island] = 1;
+      for (let ch = true; ch;) {
+        ch = false;
+        for (const l of R.leaps) if (up[l.ia] !== up[l.ib]) { up[l.ia] = up[l.ib] = 1; ch = true; }
+        for (const c of R.cables) if (up[c.island] && c.toIsland >= 0 && !up[c.toIsland]) { up[c.toIsland] = 1; ch = true; }
+      }
+      for (let k = 0; k < R.h.length; k++) if (R.h[k]) { cells++; if (up[R.island[k]]) reach++; }
+    }
+    expect(ladders / blocks).toBeLessThan(1.05); // was 1.32 before decision 178
+    expect(close / ladders).toBeLessThan(0.05); // 46% stood within 2 cells of another before
+    expect(reach / cells).toBeGreaterThan(0.97);
   });
 
   it('never strands you: every island a ladder, leap or cable reaches has a way back down', () => {
