@@ -12,7 +12,8 @@ import { type MapPin, pinFromMap } from '../../../src/survival/gpsPin';
 import { STOP_BACK, roadToward, stopBefore } from '../../../src/survival/gpsRoute';
 import { Appearance, Escapee, HOODS, Meta, NemesisRec, Reward, RunSetup, Settled, addHelp, claim, cleanAlias, finalePending, newAlias, newGamePlus, newMeta, parseMeta, planRun, rivalCrew, settle, typingAlias } from '../../../src/survival/meta';
 import { Cell, INDOOR, Pos, SCALE, cellOf, dist } from '../../../src/survival/world';
-import { storeysAt } from '../../../src/survival/roofs';
+import { islandAt, storeysAt } from '../../../src/survival/roofs';
+import { type HitObj, type ObjRef, OBJECT_SPOTS, belongs, clueObject, findObject, objectAt, objectsFor, refOf, silhouette, staticObjects } from '../../../src/survival/hit';
 import {
   CLUES, SLEEP_FF, IDLE_FF, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, EXIT_AT, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Need, NpcVerb, SimState, SpotOption,
@@ -46,6 +47,7 @@ export const SPOT_TITLE: Record<string, string> = {
   fountain: '⛲ Fountain', bin: '🗑️ Dumpster', bench: '🪑 Bench', park: '🌳 Park', clue: '💾 Dead drop', exit: '🚪 Backdoor', gate: '🛣️ Road out', subway: '🚇 Subway', van: '🚚 Delivery van',
   fence: '🚧 Fence', phone: '☎️ Phone booth', board: '📌 Notice board', clothes: '👕 Clothes bin', cafe: '☕ Café', shop: '🏪 Corner shop',
   cafeIn: '☕ Café (inside)', laundry: '🧺 Laundromat', library: '📚 Library', shelter: '🛏️ Night shelter',
+  ladder: '🪜 Ladder', cable: '🧗 Cable', hatch: '🚪 Roof hatch', skylight: '🪟 Skylight', barrel: '🛢️ Rain barrel', garden: '🥬 Roof garden', leap: '🤸 Gap',
 };
 export const JOKER_SHORT: Record<Joker, string> = { safehouse: 'A bed for the night', reveal: 'See every hunter', decoy: 'Next ping hits a decoy', blackout: 'Kill the lights', smoke: 'Ends every chase', scan: 'Pinpoint a shard', regen: 'No pings for 10 h' };
 
@@ -159,6 +161,9 @@ export const levelBusy = (s: SimState): 'chat' | 'chase' | 'sleep' | 'travel' | 
 /** What Act reaches: people within this many tiles, spots in the cells (8 tiles each) up to two away (was 11 tiles and the
  *  ring of cells right around you; widened so standing between two things lets you pick either). */
 export const ACT_REACH = 16;
+/** How far (px at the base zoom, scaled with it) a pointer may miss an object's outline and still hit it: a fingertip is
+ *  wider than a ladder rail; a mouse is precise. */
+export const HIT_PAD = { tap: 12, hover: 3 };
 /** At most this many things in the "Nearby" chooser: two rows of the thumb menu's 3×3 grid, so it never pages. */
 export const ACT_MAX = 6;
 /** At most this many people in it, so a crowd doesn't push every place out of the chooser. */
@@ -221,7 +226,7 @@ export function orderNearby<T extends { key: string; d: number; rank: number }>(
   settle(!prev.length);
   return out;
 }
-export type ActTarget = ({ kind: 'npc'; id: number } | { kind: 'hunter'; id: number } | { kind: 'spot'; p: Pos; spot: string }) & { icon: string; label: string; d: number; rank: number };
+export type ActTarget = ({ kind: 'npc'; id: number } | { kind: 'hunter'; id: number } | { kind: 'spot'; p: Pos; spot: string; ref?: ObjRef }) & { icon: string; label: string; d: number; rank: number };
 /** What Ⓐ will do: a verb on the glowing thing; `locked` says why it can't right now. */
 export type Primary = { verb: string; text: string; icon: string; locked: string | null };
 
@@ -462,7 +467,7 @@ export class Game {
   }
   /** The mouse over the city (web): what's under it, and whether it can be acted on from here. */
   private hoverPt: { x: number; y: number } | null = null;
-  private hoverHit(): ({ kind: 'npc'; id: number } | { kind: 'hunter'; id: number } | { kind: 'rival'; id: number } | { kind: 'spot'; p: Pos; spot: string }) & { reach: boolean } | null {
+  private hoverHit(): ({ kind: 'npc'; id: number } | { kind: 'hunter'; id: number } | { kind: 'rival'; id: number } | { kind: 'spot'; p: Pos; spot: string; obj?: HitObj }) & { reach: boolean } | null {
     const pt = this.hoverPt, s = this.s;
     if (!pt || !this.started || this.screen !== 'none' || s.result || s.travel || inputLocked(s)) return null;
     const scale = this.view.tw / 64, near = (xs: { id: number; x: number; y: number }[]) => xs.map((x) => ({ id: x.id, d: Math.hypot(x.x - pt.x, x.y - 14 * scale - pt.y) })).filter((x) => x.d < 22 * scale).sort((a, b) => a.d - b.d)[0];
@@ -472,11 +477,33 @@ export class Game {
     if (x) { const b = s.rivals?.[x.id]?.body; return { kind: 'rival', id: x.id, reach: !!b && dist(b.pos, s.runner.pos) <= SHOUT_REACH }; }
     const n = onRoof(s) ? undefined : near(drawnNpcs);
     if (n && s.npcs[n.id]) return { kind: 'npc', id: n.id, reach: dist(s.npcs[n.id].pos, s.runner.pos) <= ACT_REACH };
+    // The object drawn under the pointer (its own model, not the cell it stands on), else the floor's own spot.
+    const o = this.objectUnder(pt, HIT_PAD.hover * scale);
+    if (o) {
+      const sp = spotsNear(s, o.p).filter((x) => belongs(o, x));
+      if (sp.length) return { kind: 'spot', p: o.p, spot: o.spot, obj: o, reach: Math.min(...sp.map((x) => dist(x.at, s.runner.pos))) <= ACT_REACH };
+    }
     const p = this.tileAt(pt.x, pt.y);
     if (!grid(s).inBounds(p)) return null;
-    const sp = spotsNear(s, p);
+    const sp = spotsNear(s, p).filter((x) => !OBJECT_SPOTS.has(x.spot));
     if (!sp.length) return null;
-    return { kind: 'spot', p: sp[0].at, spot: sp[0].spot, reach: Math.min(...sp.map((o) => dist(o.at, s.runner.pos))) <= ACT_REACH };
+    return { kind: 'spot', p: sp[0].at, spot: sp[0].spot, reach: Math.min(...sp.map((x) => dist(x.at, s.runner.pos))) <= ACT_REACH };
+  }
+  /** What you can point at from where you are (QA, Dec 2026: the object itself, not its tile): the street's props, ladders
+   *  and the dead drops in sight from the street; your own roof's gear (ladder tops, cables, hatches, barrels, gardens) up there. */
+  objectsHere(): HitObj[] {
+    const s = this.s, R = roofs(s), up = onRoof(s);
+    const list = objectsFor(staticObjects(district(s), R), up, up ? islandAt(R, s.runner.pos) : -1);
+    if (!up) { const g = grid(s); for (const c of s.clues) if (c.d === s.d && dist(c.at, s.runner.pos) < 60 && g.lineOfSight(s.runner.pos, c.at)) list.push(clueObject(c.at)); }
+    return list;
+  }
+  /** The object drawn under a screen point, within `pad` px of its outline. */
+  objectUnder(pt: { x: number; y: number }, pad: number): HitObj | null { return objectAt(this.view, this.objectsHere(), pt, pad); }
+  /** The outline a glowing spot gets: its object's own shape, or null for the floor (a cell outline). */
+  private shapeOf(ref: ObjRef | undefined): { x: number; y: number }[][] | undefined {
+    if (!ref) return undefined;
+    const o = findObject(this.objectsHere(), ref, this.s.clues.filter((c) => c.d === this.s.d).map((c) => c.at));
+    return o ? silhouette(this.view, o) : undefined;
   }
   /** The tile under a screen point on your own level (decision 174): roof tops while you're up there (the front-most roof
    *  drawn at that point), the street otherwise. Ladders are the only way between the two. */
@@ -506,7 +533,7 @@ export class Game {
       return { tip: `${tier(this.s, n) > 0 ? 'Keep chatting' : 'Chat'} · ${who}${h.reach ? '' : ' (walk over)'}`, pointer: true };
     }
     const title = (SPOT_TITLE[h.spot] ?? '✋ Here').split(' ').slice(1).join(' ');
-    const pr = this.primaryOf({ kind: 'spot', p: h.p, spot: h.spot, icon: '', label: title, d: 0, rank: 0 });
+    const pr = this.primaryOf({ kind: 'spot', p: h.p, spot: h.spot, ref: h.obj, icon: '', label: title, d: 0, rank: 0 });
     return { tip: pr ? `${pr.text} · ${title}${pr.locked ? ` (${pr.locked})` : h.reach ? '' : ' (walk over)'}` : title, pointer: true };
   }
   /** Everything that glows this frame. */
@@ -517,13 +544,13 @@ export class Game {
     const m = this.curMenu();
     // The Nearby chooser lights the thing the highlight is on; otherwise the nearest thing in reach glows.
     const t = m?.title === '✋ Nearby' ? this.nearbyList[Math.min(this.menuSel, this.nearbyList.length - 1)] ?? null : this.focusTarget(now);
-    if (t && t.kind !== 'hunter') out.push(t.kind === 'npc' ? { kind: 'npc', id: t.id, col: W, k: 0.9 } : { kind: 'spot', p: t.p, col: W, k: 0.9 });
+    if (t && t.kind !== 'hunter') out.push(t.kind === 'npc' ? { kind: 'npc', id: t.id, col: W, k: 0.9 } : { kind: 'spot', p: t.p, shape: this.shapeOf(t.ref), col: W, k: 0.9 });
     const h = this.hoverHit();
     if (h) {
       if (h.kind === 'hunter') out.push({ kind: 'hunter', id: h.id, col: NEON.danger, k: 1 });
       else if (h.kind === 'rival') { const x = s.rivals?.[h.id]; if (x) out.push({ kind: 'rival', id: h.id, col: rivalColour(x), k: h.reach ? 1 : 0.5 }); }
       else if (h.kind === 'npc') out.push({ kind: 'npc', id: h.id, col: W, k: h.reach ? 1 : 0.45 });
-      else out.push({ kind: 'spot', p: h.p, col: W, k: h.reach ? 1 : 0.45 });
+      else out.push({ kind: 'spot', p: h.p, shape: h.obj ? silhouette(this.view, h.obj) : undefined, col: W, k: h.reach ? 1 : 0.45 });
     }
     // The open backdoor has no menu (you walk through it): it glows green once you're close, so it reads as the way out.
     if (canEscape(s) && dist(s.runner.pos, s.exit.at) < 12) out.push({ kind: 'spot', p: s.exit.at, col: '#3ddc84', k: 1 });
@@ -828,19 +855,23 @@ export class Game {
       }
     }
     if (hit) { this.npcMenu(hit.n.id); this.emit(); return; }
+    // The object drawn where you tapped (QA, Dec 2026): a ladder's rails, a bin's body, a booth's glass, not the cell below.
+    const obj = this.objectUnder({ x: sx, y: sy }, HIT_PAD.tap * scale);
     const p = this.tileAt(sx, sy);
-    if (!g.inBounds(p)) return;
+    if (!g.inBounds(p) && !obj) return;
     // In a dumpster (decision 173): tap the dumpster for its menu (search from inside); tap anywhere else to peek over the
     // edge facing it; tap that way again to climb out and go there.
     const rb = s.runner.hiding ? s.runner.bin : null;
     if (rb) {
-      const bc = cellOf(rb);
-      if (cellOf(p).x === bc.x && cellOf(p).y === bc.y) { this.spotMenu(rb, false); sfx.sfx('tap'); this.emit(); return; }
+      const bc = cellOf(rb), oc = obj?.spot === 'bin' ? cellOf(obj.p) : null;
+      if (oc && oc.x === bc.x && oc.y === bc.y) { this.spotMenu(rb, false); sfx.sfx('tap'); this.emit(); return; }
       const side = binSide({ x: p.x - rb.x, y: p.y - rb.y });
       if (s.runner.peek !== side) { peek(s, side); sfx.sfx('tap'); this.emit(); return; }
       climbOut(s, side);
     }
-    if (this.spotMenu(p)) { this.emit(); return; }
+    if (obj && this.spotMenu(obj.p, true, obj)) { this.emit(); return; }
+    if (!g.inBounds(p)) return;
+    if (this.spotMenu(p, true, 'floor')) { this.emit(); return; }
     // A fence: run into it and hop over, no menu (owner, Dec 2026).
     const hop = onRoof(s) ? null : fenceHop(s, cellOf(p));
     if (hop) { queue(s, { kind: 'spot', ...hop }); this.mark(hop.land!); if (this.speed === 0) this.speed = 1; this.emit(); return; }
@@ -851,9 +882,12 @@ export class Game {
     this.emit();
   }
 
-  /** Opens the live menu for the spot at tile p and walks there (unless `walk` is false). False when nothing is there. */
-  spotMenu(p: Pos, walk = true): boolean {
-    const s = this.s, sp = spotsNear(s, p);
+  /** Opens the live menu for the spot at tile p and walks there (unless `walk` is false). False when nothing is there.
+   *  `only`: just that object's choices; 'floor': only what the floor itself offers (a tap on the ground never opens the
+   *  ladder or bin that stands on or next to it: you point at the object for that). */
+  spotMenu(p: Pos, walk = true, only?: ObjRef | 'floor'): boolean {
+    const s = this.s, keep = (x: SpotOption) => (!only ? true : only === 'floor' ? !OBJECT_SPOTS.has(x.spot) : belongs(only, x));
+    const sp = spotsNear(s, p).filter(keep);
     if (!sp.length) return false;
     this.menuSel = 0;
     {
@@ -863,7 +897,7 @@ export class Game {
       // A live menu (decision 77): stays open while anything here is still worth doing.
       this.menu = () => {
         if (s.d !== d0 || s.travel) return null;
-        const items: MenuItem[] = spotsNear(s, p).map((x) => {
+        const items: MenuItem[] = spotsNear(s, p).filter(keep).map((x) => {
           const useless = this.uselessNow(x.verb);
           return {
             icon: x.label ? x.label.split(' ')[0] : VERB_ICON[x.verb],
@@ -996,13 +1030,18 @@ export class Game {
       // A spot whose every choice is on cooldown opens nothing, so it isn't offered.
       const sp = spotsNear(s, p).filter((x) => !x.wait);
       if (!sp.length) continue;
-      const d = Math.min(...sp.map((x) => dist(x.at, r.pos)));
-      if (d > ACT_REACH) continue;
-      const kind = sp[0].spot;
-      const t = SPOT_TITLE[kind] ?? '✋ Here';
-      const label = t.split(' ').slice(1).join(' ');
-      const was = spots.get(kind);
-      if (!was || d < was.d) spots.set(kind, { kind: 'spot', p, spot: kind, icon: t.split(' ')[0], label, d, rank: ACT_RANK[kind] ?? 99 });
+      // Each object on its own (QA, Dec 2026): a ladder next to a bin is two things, and each glows as itself, not as the
+      // cell it was found from. The floor's own spots (park, room, roof) stay the cell's.
+      const things = new Map<string, { ref?: ObjRef; d: number }>();
+      for (const x of sp) {
+        const ref = OBJECT_SPOTS.has(x.spot) ? refOf(x, p) : undefined, k = ref ? `${x.spot}:${ref.dest ?? `${ref.p.x},${ref.p.y}`}` : x.spot, d = dist(x.at, r.pos), was = things.get(k);
+        if (!was || d < was.d) things.set(k, { ref, d });
+      }
+      for (const [k, { ref, d }] of things) {
+        if (d > ACT_REACH) continue;
+        const kind = k.split(':')[0], t = SPOT_TITLE[kind] ?? '✋ Here', label = t.split(' ').slice(1).join(' '), was = spots.get(kind);
+        if (!was || d < was.d) spots.set(kind, { kind: 'spot', p: ref?.p ?? p, spot: kind, ref, icon: t.split(' ')[0], label, d, rank: ACT_RANK[kind] ?? 99 });
+      }
     }
     out.push(...spots.values());
     const el = liftable(s);
@@ -1028,7 +1067,7 @@ export class Game {
       return { verb: 'chat', text: tier(s, n) > 0 ? 'Keep chatting' : 'Chat', icon: VERB_ICON.chat, locked: null };
     }
     if (t.kind === 'hunter') return { verb: 'pick', text: VERB_LABEL.pick, icon: VERB_ICON.pick, locked: outOfCharacter(s) ? 'Not while you stand out' : null };
-    const opts = spotsNear(s, t.p);
+    const opts = spotsNear(s, t.p).filter((x) => !t.ref || belongs(t.ref, x));
     if (!opts.length) return null;
     const want = t.spot === 'bin' ? (inChase(s) ? 'hide' : 'search') : PRIMARY[t.spot];
     const o = opts.find((x) => x.verb === want) ?? opts.find((x) => !x.wait && !this.uselessNow(x.verb)) ?? opts[0];
@@ -1086,7 +1125,7 @@ export class Game {
   private openTarget(t: ActTarget) {
     if (t.kind === 'npc') { this.npcMenu(t.id); return true; }
     if (t.kind === 'hunter') return this.liftMenuFor(t.id);
-    return this.spotMenu(t.p);
+    return this.spotMenu(t.p, true, t.ref);
   }
   /** The elite's keycard (decision 170): one choice, open only while they are busy and you are behind them. */
   private liftMenuFor(id: number): boolean {
