@@ -1,7 +1,7 @@
 // The owner's QA-round hacks (jokers.ts): the table is whole, drafts lean on rarity and Luck, and each new one does what its card says.
 import { describe, expect, it } from 'vitest';
 import { ALL_JOKERS, JOKERS, JOKER_DEFS, JOKER_FX, JOKER_GROUPS, START_JOKERS, activeBuffs, buffOn, drawJokers, type Joker } from './jokers';
-import { breathMax, dayOf, hearsRadio, huntersHere, newSim, noticeRange, outfitKnown, tick, useJoker } from './sim';
+import { queue, breathMax, dayOf, hearsRadio, huntersHere, newSim, noticeRange, outfitKnown, tick, useJoker } from './sim';
 import { luck } from './rpg';
 import { glyphOf } from './icons';
 import { CITY } from './city';
@@ -37,6 +37,22 @@ describe('the hack table', () => {
     expect(share(1)).toBeLessThan(0.15);
     expect(share(Math.pow(1.25, 5))).toBeGreaterThan(share(1) * 1.5);
     expect(drawJokers(['rations', 'implant'], 2, 1, seq([0]))).toEqual(['rations', 'implant']);
+  });
+});
+
+describe('a shard\'s draft', () => {
+  it('always offers one chase hack among three different ones', () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const s = newSim(seed); calm(s);
+      const c = s.clues[0];
+      s.d = c.d; s.npcs = s.people[c.d]; s.jokers = [];
+      s.runner.pos = CITY[c.d].grid.nearestWalkable(c.at);
+      queue(s, { kind: 'spot', at: c.at, spot: 'clue', verb: 'pickup' });
+      for (let i = 0; i < 40 && !s.draft; i++) tick(s, 0.25);
+      expect(s.draft?.length).toBe(3);
+      expect(new Set(s.draft).size).toBe(3);
+      expect(s.draft!.some((j) => JOKER_DEFS[j].group === 'chase')).toBe(true);
+    }
   });
 });
 

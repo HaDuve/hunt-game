@@ -2008,7 +2008,9 @@ function finishInner(s: SimState, a: Action) {
         gainXp(s, XP.shard); loot(s, 1);
         toast(s, r.clues >= CLUES ? `💾 Key decrypted! The backdoor is in ${CITY[s.exit.d].name}. It opens at ${EXIT_AT}.` : `💾 Key shard ${r.clues}/${CLUES} recovered. Decrypting… ${Math.round((r.clues / CLUES) * 100)}%`);
         if (s.jokers.length < handSize(s)) {
-          s.draft = drawJokers(JOKERS, 3, Math.pow(LUCK_STEP, luck(s)), () => rand(s));
+          // One chase hack is always on offer (chases are where runs end), then two from the whole pool (decision 181).
+          const k = Math.pow(LUCK_STEP, luck(s)), first = drawJokers(JOKERS.filter((j) => JOKER_DEFS[j].group === 'chase'), 1, k, () => rand(s));
+          s.draft = [...first, ...drawJokers(JOKERS.filter((j) => !first.includes(j)), 2, k, () => rand(s))];
           toast(s, `${CAT.joker.emoji} Pick a ${CAT.joker.one}!`);
         } else toast(s, `${CAT.joker.emoji} Your ${DECK.one} is full.`);
       }
