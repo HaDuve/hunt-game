@@ -417,10 +417,10 @@ export function mainCause(s: SimState): string {
 }
 
 /** One line in a list: icon, title, optional small text. */
-export type Row = { icon: string; title: string; sub?: string };
+export type Row = { icon: string; title: string; sub?: string; tip?: string };
 /** A debrief section (decision 76), as data so the browser and the React Native port render the same thing. */
 export type DebriefSection =
-  | { kind: 'scene'; icon: string; title: string; text: string; verdict?: { tone: 'fair' | 'luck'; text: string; mistakes: number } }
+  | { kind: 'scene'; icon: string; title: string; text: string; verdict?: { tone: 'fair' | 'luck'; text: string; mistakes: number; why?: string[] } }
   | { kind: 'facts'; heading?: string; rows: Row[] }
   | { kind: 'tips'; heading?: string; tips: string[] };
 export type DebriefDay = { day: number; spotted: number; clues: number; entries: { time: string; icon: string; text: string; where: string }[] };
@@ -448,10 +448,10 @@ export function debriefData(s: SimState): Debrief {
     const fs = factors(s, end), main = fs[0], also = fs.slice(1, 3);
     const mistakes = fs.filter((f) => f.avoidable);
     const verdict = mistakes.length
-      ? { tone: 'fair' as const, text: `⚖️ Fair catch · ${mistakes.length} avoidable mistake${mistakes.length > 1 ? 's' : ''}`, mistakes: mistakes.length }
+      ? { tone: 'fair' as const, text: `⚖️ Fair catch · ${mistakes.length} avoidable mistake${mistakes.length > 1 ? 's' : ''}`, mistakes: mistakes.length, why: mistakes.map((f) => f.title) }
       : { tone: 'luck' as const, text: '🎲 Tough luck · you played it clean', mistakes: 0 };
     sections.push({ kind: 'scene', icon: main.icon, title: main.title, text: main.text, verdict });
-    if (also.length) sections.push({ kind: 'facts', heading: 'Also against you', rows: also.map((f) => ({ icon: f.icon, title: f.title, sub: f.text })) });
+    if (also.length) sections.push({ kind: 'facts', heading: 'Also against you', rows: also.map((f) => ({ icon: f.icon, title: f.title, sub: f.text, tip: f.tip })) });
     const first = [...spots].reverse()[0];
     if (first) sections.push({ kind: 'facts', heading: 'The turning point', rows: [{ icon: '⏱️', title: `${clock(first.t)} · ${where(first)}`, sub: `A hunter${first.lead ? ` sent by ${first.lead}` : ' on patrol'} spotted you ${first.doing ?? ''}${extra(first)}.` }] });
     sections.push({ kind: 'tips', heading: 'Next run', tips: [main, ...also].map((f) => f.tip) });

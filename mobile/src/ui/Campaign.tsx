@@ -17,7 +17,7 @@ import { bin, blink, dealIn, fadeIn, popChip, slam } from './anim';
 import Portrait from './Portrait';
 import { HoldButton } from './HoldButton';
 import { CountStat, CoverScroll, FigureArt, NemesisCard, STAT_HINT, StepBar, fill } from './Covers';
-import { Info } from './hint';
+import { Info, type HintBody } from './hint';
 
 type Insets = { insets: { top: number; bottom: number } };
 const hoodOf = (i: number) => (HOODS[i] ?? HOODS[0]).c;
@@ -105,6 +105,12 @@ function SlotCard({ s, erasing, onPick, onErase }: { s: SlotInfo; erasing: boole
 }
 
 // ---------- the ending ----------
+/** New Game+'s three changes, one card each (end-screen overlays). */
+const NG_HINT: Record<'allies' | 'informers' | 'crew', HintBody> = {
+  allies: { title: 'Allies', sub: 'New Game+', icon: 'smile', tone: T.mint, text: 'About a quarter of the locals are fans: they start out friendly.' },
+  informers: { title: 'Informers', sub: 'New Game+', icon: 'phone', tone: T.coral, text: 'About one local in five informs for the corp: always wary, they call in anything odd and turn on you once you\'re wanted.' },
+  crew: { title: 'Your crew', sub: 'New Game+', icon: 'hacker', tone: T.cyan, text: 'The hackers who carried the leak out run in the city with you.' },
+};
 /** The story breaks (decision 151): a live broadcast of the leak, the crew who carried it out, the nemesis arrested,
  *  the playthrough in numbers, and what New Game+ changes. Only the headline and that change are words. */
 export function Finale({ insets }: Insets) {
@@ -136,14 +142,16 @@ export function Finale({ insets }: Insets) {
         </View>
         <View style={{ alignSelf: 'center', maxWidth: '100%' }}><Slam text="THE STORY BREAKS" meaning={beatMeaning('finale')} size={32} spacing={1} maxWidthFit /></View>
         {/* who carried a copy out, in the hoodie they escaped in */}
-        <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'center' }} accessible accessibilityLabel={`Carried out by ${e.crew.map((c) => c.alias).join(', ')}`}>
+        <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'center' }} accessibilityLabel={`Carried out by ${e.crew.map((c) => c.alias).join(', ')}`}>
           {e.crew.map((c, i) => (
-            <Animated.View key={i} style={[{ width: pw, alignItems: 'center', gap: 4, opacity: 0 }, slam(500 + i * 350)]}>
+            <Animated.View key={i} style={[{ width: pw, opacity: 0 }, slam(500 + i * 350)]}>
+             <Info pad hint={{ title: c.alias, sub: `Copy ${i + 1} of ${LEAKS}`, icon: 'news', tone: hoodOf(c.hood), text: 'Escaped the city with a copy of the evidence. Runs beside you in New Game+.' }} label={`${c.alias}, carried copy ${i + 1} out`} style={{ alignItems: 'center', gap: 4, borderRadius: 4 }}>
               <View>
                 <Portrait look="hacker" hood={hoodOf(c.hood)} w={pw} h={Math.round(pw * 1.2)} radius={4} ring={`0 0 0 2px ${hoodOf(c.hood)}, 0 0 22px ${hoodOf(c.hood)}55`} />
                 <View style={{ position: 'absolute', right: -5, bottom: -5, width: 22, height: 22, borderRadius: 11, backgroundColor: T.mint, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: T.bg }}><Icon e="check" size={12} color={T.void} weight={3} /></View>
               </View>
               <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={font(12, '900', { letterSpacing: 0.5, textTransform: 'uppercase', maxWidth: '100%' })}>{c.alias}</Text>
+             </Info>
             </Animated.View>
           ))}
         </View>
@@ -160,25 +168,26 @@ export function Finale({ insets }: Insets) {
       </Animated.View>
       {e.nemesis ? <NemesisCard n={e.nemesis} headline={`${e.nemesis.name} is arrested.`} beaten anim={fadeIn(400, 1600)} /> : null}
       <Animated.View style={[{ flexDirection: 'row', gap: 6, opacity: 0 }, dealIn(1900)]}>
-        <CountStat value={String(e.runs)} label="runs" icon="play" i={0} />
-        <CountStat value={String(e.wins)} label="escapes" icon="door" i={1} />
-        <CountStat value={String(e.districts)} label="districts" icon="map" i={2} />
-        <CountStat value={String(e.contacts)} label="contacts" icon="star" i={3} />
+        {/* the playthrough in numbers; each one's card says what it counts */}
+        {([[e.runs, 'runs', 'play', STAT_HINT.runs(e.runs, e.wins)], [e.wins, 'escapes', 'door', STAT_HINT.leaks(e.crew.length, e.wins)], [e.districts, 'districts', 'map', STAT_HINT.maps(e.districts)],
+          [e.contacts, 'contacts', 'star', { title: 'Contacts', sub: `${e.contacts} made`, icon: 'smile', tone: T.mint, text: 'Locals who turned friendly and remembered you in later runs.' }]] as [number, string, string, HintBody][]).map(([v, label, icon, hint], i) => (
+          <Info key={label} pad hint={hint} label={`${v} ${label}`} style={{ flex: 1 }}><CountStat value={String(v)} label={label} icon={icon} i={i} /></Info>
+        ))}
       </Animated.View>
       {/* New Game+: the one rule no picture carries, with its two sides and your crew beside you */}
-      <Animated.View accessible accessibilityLabel="New Game+: the city has picked sides. Some locals are on your side, some inform for the corp. Your crew runs with you."
+      <Animated.View accessibilityLabel="New Game+: the city has picked sides. Some locals are on your side, some inform for the corp. Your crew runs with you."
         style={[{ gap: 8, padding: 12, borderRadius: r.md, borderWidth: 1, borderColor: `${T.amber}55`, borderLeftWidth: 2, borderLeftColor: T.amber, opacity: 0 }, grad(`linear-gradient(135deg, ${A.amber(0.10)}, ${A.sheet(0.96)} 60%)`), dealIn(2200)]}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <Icon e="crown" size={18} color={T.amber} />
           <Text style={[type.label(13.5), { flex: 1 }]}>The city has picked sides.</Text>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingLeft: 28 }}>
-          <Badge tone="mint" icon="smile" />
-          <Badge tone="coral" icon="phone" />
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+          <Info pad hint={NG_HINT.allies} label="Some locals are on your side" style={{ borderRadius: r.pill }}><Badge tone="mint" icon="smile" /></Info>
+          <Info pad hint={NG_HINT.informers} label="Some locals inform for the corp" style={{ borderRadius: r.pill }}><Badge tone="coral" icon="phone" /></Info>
+          <Info pad hint={NG_HINT.crew} label="Your crew runs with you" style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4, paddingHorizontal: 4, borderRadius: r.pill }}>
             <Icon e="hacker" size={15} color={T.ink2} />
             {e.crew.map((c, i) => <Animated.View key={i} style={[{ width: 10, height: 10, borderRadius: 5, backgroundColor: hoodOf(c.hood) }, popChip]} />)}
-          </View>
+          </Info>
         </View>
       </Animated.View>
     </CoverScroll>
