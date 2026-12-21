@@ -21,7 +21,7 @@ import { type HitObj, type ObjRef, OBJECT_SPOTS, belongs, clueObject, findObject
 import {
   CLUES, SLEEP_FF, IDLE_FF, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, EXIT_AT, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Need, NpcVerb, SimState, SpotOption,
-  colourRivals, rivalColour, hearsRadio, dayOf, handSize, TIERS, torchOn, revealing, pickJoker, useJoker, cancel, clock, rumoured, catchLine, district, endTalk, tier, exitOpen, canEscape, grid, hour, huntersHere, mood, newSim, npcInBed, npcVerbs, queue, spotsNear, roomInReach, fenceHop, tick, inChase,
+  colourRivals, rivalColour, hearsRadio, dayOf, handSize, TIERS, torchOn, revealing, pickJoker, useJoker, cancel, clock, rumoured, catchLine, district, endTalk, tier, exitOpen, canEscape, grid, hour, huntersHere, mood, newSim, npcInBed, npcVerbs, queue, spotsNear, roomInReach, fenceHop, leapAt, LEAP_TAP, tick, inChase,
   gpsGoal, goalIcon, inputLocked, onRoof, roofs, rgrid, drive, PEEK, binSide, climbOut, peek, type BinSide, setSprint, sprinting, breathMax, liftable, liftHolds, outOfCharacter,
 } from '../../../src/survival/sim';
 import { RARITY, coverMult, levelNeed, pickSkill, runScore, runSummary, skillOffer, type RpgFx } from '../../../src/survival/rpg';
@@ -894,7 +894,12 @@ export class Game {
     }
     if (obj && this.spotMenu(obj.p, true, obj)) { this.emit(); return; }
     if (!g.inBounds(p)) return;
-    if (this.spotMenu(p, true, 'floor')) { this.emit(); return; }
+    // A gap between roofs: run at it and leap, no menu, like a fence (owner, Dec 2026). The roof itself only opens its
+    // floor menu (sleep up here) when you tap where you stand; anywhere else on the roofs you walk there, leaping the gaps
+    // on the way.
+    const leap = leapAt(s, p);
+    if (leap) { queue(s, { kind: 'spot', ...leap }); this.mark(leap.land!); if (this.speed === 0) this.speed = 1; this.emit(); return; }
+    if ((!onRoof(s) || dist(p, s.runner.pos) < LEAP_TAP) && this.spotMenu(p, true, 'floor')) { this.emit(); return; }
     // A fence: run into it and hop over, no menu (owner, Dec 2026).
     const hop = onRoof(s) ? null : fenceHop(s, cellOf(p));
     if (hop) { queue(s, { kind: 'spot', ...hop }); this.mark(hop.land!); if (this.speed === 0) this.speed = 1; this.emit(); return; }
@@ -909,7 +914,7 @@ export class Game {
    *  `only`: just that object's choices; 'floor': only what the floor itself offers (a tap on the ground never opens the
    *  ladder or bin that stands on or next to it: you point at the object for that). */
   spotMenu(p: Pos, walk = true, only?: ObjRef | 'floor'): boolean {
-    const s = this.s, keep = (x: SpotOption) => (!only ? true : only === 'floor' ? !OBJECT_SPOTS.has(x.spot) : belongs(only, x));
+    const s = this.s, keep = (x: SpotOption) => (!only ? true : only === 'floor' ? !OBJECT_SPOTS.has(x.spot) && x.verb !== 'leap' : belongs(only, x));
     const sp = spotsNear(s, p).filter(keep);
     if (!sp.length) return false;
     this.menuSel = 0;
@@ -1023,7 +1028,7 @@ export class Game {
     this.emit();
   }
   /** Everything within reach to act on, nearest first (held steady by orderNearby), at most ACT_MAX: people in sight, and
-   *  each kind of spot once (a café's many cells are one thing). Fences and roads out aren't here: you run into them. */
+   *  each kind of spot once (a café's many cells are one thing). Fences, roof gaps and roads out aren't here: you run into them. */
   actTargets(): ActTarget[] {
     const s = this.s, r = s.runner;
     if (!this.started || s.result || inputLocked(s)) return [];
@@ -1051,7 +1056,8 @@ export class Game {
       // A room's things only from inside it or at its door, and inside a room only its own: never through a wall (decision 137).
       if (INDOOR.has(g.rows[cy][cx] as Cell) ? !roomInReach(g, { x: cx, y: cy }, r.pos) : inRoom) continue;
       // A spot whose every choice is on cooldown opens nothing, so it isn't offered.
-      const sp = spotsNear(s, p).filter((x) => !x.wait);
+      // A gap between roofs isn't here either: like a fence, you run at it or tap it and leap (owner, Dec 2026).
+      const sp = spotsNear(s, p).filter((x) => !x.wait && x.verb !== 'leap');
       if (!sp.length) continue;
       // Each object on its own (QA, Dec 2026): a ladder next to a bin is two things, and each glows as itself, not as the
       // cell it was found from. The floor's own spots (park, room, roof) stay the cell's.

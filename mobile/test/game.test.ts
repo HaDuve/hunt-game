@@ -4,7 +4,8 @@ import { STOP_BACK, roadToward } from '../../src/survival/gpsRoute';
 import { ACT_HOLD, ACT_MAX, ACT_PEOPLE, ENGAGE_ZOOM, nextHop, ARRIVE_MS, BREAKOUT, CINE, DEPART_MS, DEPLOY, Game, orderNearby, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
 import { lidRainPlaying, setAudioPlatform, unlock } from '../../src/survival/audio';
 import { fakePlatform } from '../../src/survival/fakeAudio';
-import { MIN_PER_SEC, START, fenceHop, grid, newSim, queue, spotsNear } from '../../src/survival/sim';
+import { MIN_PER_SEC, START, fenceHop, grid, newSim, queue, roofs, spotsNear } from '../../src/survival/sim';
+import { islandAt, storeysAt } from '../../src/survival/roofs';
 import { CITY, GATES, ROADS, gateArrival } from '../../src/survival/city';
 import { DISTRICT_NEON } from '../../src/survival/neon';
 import { SCALE, centre, dist } from '../../src/survival/world';
@@ -1905,5 +1906,79 @@ describe('the intro as one take (decision 162, reworked)', () => {
     clk.advance(60000, g);
     expect(g.screen).toBe('intro');
     expect(g.stageNow()).toBeUndefined();
+  });
+});
+
+describe('leaping between roofs (owner, Dec 2026: on a tap, a push or a controller, like a fence)', () => {
+  /** Up on the roofs by a gap, with nothing to chase or zap you: `back` tiles behind its take-off edge. */
+  const onGap = (l: { a: { x: number; y: number }; b: { x: number; y: number } }, back = 4) => {
+    const R = roofs(g.s), r = g.s.runner, u = { x: (l.b.x - l.a.x) / dist(l.a, l.b), y: (l.b.y - l.a.y) / dist(l.a, l.b) };
+    g.s.hunters = []; g.s.roof = undefined as never; g.lvl = null; g.menu = null;
+    // No level-up card in the way (each leap earns a little XP).
+    if (g.s.rpg) { g.s.rpg.xp = 0; g.s.rpg.picks = 0; }
+    (g as unknown as { lvlQueue: unknown[] }).lvlQueue = [];
+    r.z = 1; r.pos = R.grid.nearestWalkable({ x: Math.round(l.a.x - u.x * back), y: Math.round(l.a.y - u.y * back) });
+    r.path = []; r.queue = []; r.current = null; r.breath = 999; r.winded = false;
+    clk.advance(100, g);
+  };
+  /** The stick direction (screen x right, y down) from tile a toward tile b. */
+  const stickTo = (a: { x: number; y: number }, b: { x: number; y: number }) => {
+    const p = toScreen(g.view, a.x / SCALE, a.y / SCALE), q = toScreen(g.view, b.x / SCALE, b.y / SCALE);
+    const dx = q.x - p.x, dy = q.y - p.y, m = Math.hypot(dx, dy);
+    return { x: dx / m, y: dy / m };
+  };
+  /** A screen point over tile p, lifted to the roof you stand on. */
+  const roofScreen = (p: { x: number; y: number }) => {
+    const q = toScreen(g.view, p.x / SCALE, p.y / SCALE);
+    return { x: q.x, y: q.y - storeysAt(roofs(g.s), g.s.runner.pos) * g.view.tw * 0.2 };
+  };
+
+  it('tapping a gap between roofs leaps it, no menu (owner, Dec 2026: like a fence); tapping the next roof walks and leaps on the way', () => {
+    deployed(); clk.advance(3000, g);
+    g.skipTips(); g.tip = null;
+    const R = roofs(g.s), r = g.s.runner;
+    // A gap with no ladder or cable by it (those are things you point at).
+    const l = R.leaps.find((l) => R.ladders.every((d) => dist(d.top, l.a) > 8) && R.cables.every((c) => dist(c.from, l.a) > 8))!;
+    // The gap itself, or the edge you'd take off from.
+    for (const at of [{ x: (l.a.x + l.b.x) / 2, y: (l.a.y + l.b.y) / 2 }, l.a]) {
+      onGap(l);
+      const sc = roofScreen(at);
+      g.tap(sc.x, sc.y);
+      expect(g.curMenu()).toBeNull();
+      expect(r.queue[0]).toMatchObject({ kind: 'spot', verb: 'leap' });
+      clk.advance(3000, g);
+      expect(islandAt(R, r.pos)).toBe(l.ib);
+    }
+    // Further onto the next roof: no "sleep up here" menu in the way, you walk there and leap the gap on the way.
+    onGap(l);
+    const far = R.grid.nearestWalkable({ x: l.b.x + (l.b.x - l.a.x) / 2, y: l.b.y + (l.b.y - l.a.y) / 2 });
+    expect(islandAt(R, far)).toBe(l.ib);
+    const sc = roofScreen(far);
+    g.tap(sc.x, sc.y);
+    expect(g.curMenu()).toBeNull();
+    clk.advance(5000, g);
+    expect(islandAt(R, r.pos)).toBe(l.ib);
+    // Gaps aren't in Act or the Nearby chooser: you run at them.
+    onGap(l, 1);
+    expect(g.actTargets().some((t) => t.kind === 'spot' && t.spot === 'leap')).toBe(false);
+  });
+
+  it('pushing the stick (or keys, or a controller) at any gap between roofs leaps it, even with a ladder down the same wall', () => {
+    deployed(); clk.advance(3000, g);
+    g.skipTips(); g.tip = null;
+    const R = roofs(g.s), r = g.s.runner;
+    let n = 0;
+    for (const l of R.leaps) for (const [a, b, from, to] of [[l.a, l.b, l.ia, l.ib], [l.b, l.a, l.ib, l.ia]] as const) {
+      onGap({ a, b });
+      expect(islandAt(R, r.pos)).toBe(from);
+      const d = stickTo(r.pos, b);
+      for (let i = 0; i < 60 && islandAt(R, r.pos) === from; i++) { g.steer(d.x, d.y); clk.advance(50, g); }
+      g.steer(0, 0); clk.advance(1500, g);
+      expect(r.z).toBe(1);
+      expect(islandAt(R, r.pos)).toBe(to);
+      expect(g.curMenu()).toBeNull();
+      n++;
+    }
+    expect(n).toBeGreaterThan(10);
   });
 });
