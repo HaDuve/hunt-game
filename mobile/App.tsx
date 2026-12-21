@@ -7,6 +7,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { Game } from './src/game/game';
 import { CITY } from '../src/survival/city';
+import { roofs } from '../src/survival/sim';
 import { GameContext } from './src/ui/useGame';
 import { GameScreen } from './src/ui/GameScreen';
 import { loadFonts } from './src/ui/fonts';
@@ -23,7 +24,7 @@ export default function App() {
       setupSound();
       const g = new Game(storage);
       // Test hook for headless checks (same shape as the browser build's window.__game).
-      if (Platform.OS === 'web') Object.assign(window, { __game: g, __city: CITY });
+      if (Platform.OS === 'web') Object.assign(window, { __game: g, __city: CITY, __roofs: roofs });
       setGame(g);
     })();
     // Phones play in portrait (one-handed); tablets turn freely.

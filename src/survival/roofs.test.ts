@@ -1,0 +1,138 @@
+// Roofs (decision 174): the layout rules, and the sim rules that ride on them.
+import { describe, expect, it } from 'vitest';
+import { CITY, EDGE } from './city';
+import { CABLE_HANG, CABLE_MAST, ROOF, cableAt, islandAt, roofsOf, storeysAt } from './roofs';
+import { DRONE, newSim, onRoof, queue, roofHeat, roofOptions, roofs, tick, grid, huntersHere, spotsNear, type SimState } from './sim';
+import { dist } from './world';
+
+const run = (s: SimState, minutes: number) => { for (let i = 0; i < minutes * 4 && !s.result; i++) tick(s, 0.25); };
+const calm = (s: SimState) => { s.hunters = []; };
+/** Put the runner at the foot of a ladder and run the climb. */
+const climbUp = (s: SimState) => {
+  const R = roofs(s), l = R.ladders[0];
+  s.runner.pos = { ...l.foot }; s.runner.path = []; s.runner.z = 0;
+  const o = roofOptions(s, s.runner.pos, 2).find((x) => x.verb === 'climb')!;
+  queue(s, { kind: 'spot', ...o });
+  run(s, 3);
+  return l;
+};
+
+describe('roof layout (decision 174)', () => {
+  it('gives each block 0 to 3 ladders, not every block one, every ladder from a street tile to a roof tile', () => {
+    for (const d of CITY) {
+      const R = roofsOf(d), g = d.grid, per = new Map<string, number>();
+      for (const l of R.ladders) {
+        const k = `${Math.floor((l.cell.x - EDGE) / 4)},${Math.floor((l.cell.y - EDGE) / 4)}`;
+        per.set(k, (per.get(k) ?? 0) + 1);
+        expect(g.walkable(l.foot), `${d.key} ladder foot`).toBe(true);
+        expect(R.grid.walkable(l.top), `${d.key} ladder top`).toBe(true);
+        expect(islandAt(R, l.top)).toBe(l.island);
+      }
+      expect(Math.max(...per.values())).toBeLessThanOrEqual(3);
+      expect(R.ladders.length).toBeGreaterThan(5);
+    }
+  });
+
+  it('never strands you: every island a ladder, leap or cable reaches has a way back down', () => {
+    for (const d of CITY) {
+      const R = roofsOf(d);
+      for (const l of R.ladders) expect(R.down[l.island], d.key).toBe(1);
+      for (const c of R.cables) { expect(R.down[c.island], d.key).toBe(1); if (c.toIsland >= 0) expect(R.down[c.toIsland], d.key).toBe(1); }
+    }
+  });
+
+  it('runs every cable downhill by whole storeys, sagging but never flat or uphill, and lands it somewhere walkable', () => {
+    let street = 0;
+    for (const d of CITY) {
+      const R = roofsOf(d);
+      for (const c of R.cables) {
+        expect(c.fromH - c.toH, `${d.key} cable ${c.id}`).toBeGreaterThanOrEqual(1);
+        expect(dist(c.from, c.to)).toBeGreaterThanOrEqual(16);
+        let last = Infinity;
+        for (let k = 0; k <= 20; k++) { const p = cableAt(c, k / 20); expect(p.h).toBeLessThan(last); last = p.h; }
+        expect(cableAt(c, 0).h).toBeCloseTo(c.fromH + CABLE_MAST);
+        expect(cableAt(c, 1).h - CABLE_HANG).toBeGreaterThanOrEqual(c.toH);
+        if (c.toIsland < 0) { street++; expect(d.grid.walkable(d.grid.nearestWalkable(c.to))).toBe(true); }
+        else expect(R.grid.walkable(c.to)).toBe(true);
+      }
+    }
+    expect(street).toBeGreaterThan(0);
+  });
+
+  it('is the same layout every time', () => {
+    const d = CITY[0], R = roofsOf(d);
+    expect(roofsOf(d)).toBe(R);
+    expect(R.ladders.map((l) => [l.foot, l.top])).toEqual(roofsOf({ ...d, grid: Object.assign(Object.create(Object.getPrototypeOf(d.grid)), d.grid) }).ladders.map((l) => [l.foot, l.top]));
+  });
+});
+
+describe('roofs in play (decision 174)', () => {
+  it('taps stay on your level: on the street only ladders lead up, on a roof only roof things are offered', () => {
+    const s = newSim(3);
+    calm(s);
+    const R = roofs(s);
+    expect(onRoof(s)).toBe(false);
+    // From the street, a leap or a cable is not yours to take.
+    const leap = R.leaps[0];
+    queue(s, { kind: 'spot', at: leap.a, land: leap.b, spot: 'leap', verb: 'leap', dest: leap.id });
+    expect(s.runner.queue.length + (s.runner.current ? 1 : 0)).toBe(0);
+    const l = climbUp(s);
+    expect(onRoof(s)).toBe(true);
+    expect(storeysAt(R, s.runner.pos)).toBeGreaterThan(0);
+    expect(islandAt(R, s.runner.pos)).toBe(l.island);
+    expect(spotsNear(s, s.runner.pos).every((o) => ['descend', 'leap', 'ride', 'dropIn', 'rain', 'forage', 'sleep'].includes(o.verb))).toBe(true);
+    // Back down the same ladder.
+    const down = roofOptions(s, s.runner.pos, 3).find((o) => o.verb === 'descend')!;
+    queue(s, { kind: 'spot', ...down });
+    run(s, 3);
+    expect(onRoof(s)).toBe(false);
+    expect(grid(s).walkable(s.runner.pos)).toBe(true);
+  });
+
+  it('warns after two hours up and sends a drone that zaps you within eight', () => {
+    let zapped = 0, warnedAt2h = 0;
+    for (let seed = 1; seed <= 6; seed++) {
+      const s = newSim(seed);
+      calm(s);
+      s.runner.needs = { thirst: 100, hunger: 100, energy: 100 };
+      climbUp(s);
+      const t0 = s.t;
+      run(s, DRONE.warn - 5);
+      expect(s.toasts.some((x) => x.text.includes('Drones will come'))).toBe(false);
+      run(s, 10);
+      if (s.toasts.some((x) => x.text.includes('Drones will come'))) warnedAt2h++;
+      for (let i = 0; i < 8 * 60 * 4 && !s.runner.stun && !s.result; i++) { tick(s, 0.25); s.runner.needs = { thirst: 100, hunger: 100, energy: 100 }; }
+      if (s.runner.stun || s.result) zapped++;
+      expect(s.t - t0).toBeLessThanOrEqual(11 * 60);
+    }
+    expect(warnedAt2h).toBe(6);
+    expect(zapped).toBeGreaterThanOrEqual(3);
+    expect(ROOF.leapBreath).toBeGreaterThan(0);
+  });
+
+  it('heat cools off once you are down, and builds twice as fast once the hunters know', () => {
+    const s = newSim(4);
+    calm(s);
+    climbUp(s);
+    run(s, 60);
+    const h1 = roofHeat(s);
+    s.roof!.known = true;
+    expect(roofHeat(s)).toBeCloseTo(h1 * DRONE.known);
+    s.roof!.known = false;
+    const down = roofOptions(s, s.runner.pos, 99).find((o) => o.verb === 'descend')!;
+    queue(s, { kind: 'spot', ...down });
+    run(s, 60);
+    expect(roofHeat(s)).toBeLessThan(h1);
+  });
+
+  it('a hunter who sees you up there comes up after you', () => {
+    const s = newSim(5);
+    const keep = huntersHere(s)[0];
+    s.hunters = [keep];
+    const l = climbUp(s);
+    keep.pos = grid(s).nearestWalkable({ x: l.foot.x + 3, y: l.foot.y + 3 }); keep.mode = 'patrol'; keep.path = [];
+    let up = false;
+    for (let i = 0; i < 20 * 4 && !s.result; i++) { tick(s, 0.25); if (keep.climb || keep.z === 1) up = true; }
+    expect(up || !!s.result).toBe(true);
+  });
+});

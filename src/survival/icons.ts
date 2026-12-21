@@ -150,6 +150,13 @@ export const GLYPHS: Record<string, Glyph> = {
   bolt: { f: 'M13 2L4 14h6.5L9 22l11-13h-6.5z' },
   more: { f: `${circ(5, 12, 1.9)}${circ(12, 12, 1.9)}${circ(19, 12, 1.9)}` },
   vibrate: { d: 'M8 3h8v18H8zM11 18h2M4 8v8M1.5 10v4M20 8v8M22.5 10v4' },
+  // roofs (decision 174)
+  ladder: { d: 'M7 3v18M17 3v18M7 7h10M7 12h10M7 17h10' },
+  drone: { d: `${circ(5, 7, 3)}${circ(19, 7, 3)}M7.5 9l2.5 2.5h4L16.5 9M10 11.5V15h4v-3.5M12 15v4M9 21l3-2l3 2` },
+  zip: { d: 'M2 4l20 8M9 7v5M9 12l-2.5 5M9 12l3 4.5', f: circ(9, 9.5, 1.6) },
+  skylight: { d: 'M3 14l9-5l9 5l-9 5zM12 9v10M7.5 11.5l9 5' },
+  barrel: { d: 'M6 4h12v16H6zM6 9h12M6 15h12' },
+  leaf: { d: 'M5 19C5 10 11 5 20 4C19 13 14 19 5 19zM5 19l9-9' },
 };
 
 /** Emoji (and a few symbols) the game data uses → glyph names. Keys have no variation selector. */
@@ -165,7 +172,7 @@ const EMOJI: Record<string, string> = {
   '🥐': 'box', '📦': 'box', '🚰': 'tapwater', '🛒': 'cart', '🚻': 'restroom', '🧺': 'washer', '📰': 'news', '🍲': 'soup', '🛏': 'bed', '☕': 'coffee', '🪑': 'bench', '🔦': 'torch',
   '🙂': 'smile', '🎁': 'gift', '🎭': 'mask', '🌑': 'blackout', '💨': 'smoke', '📶': 'signal', '🧴': 'lunch', '📱': 'burner', '🎒': 'bag', '👖': 'jeans', '🧠': 'chip',
   '👟': 'shoe', '🎫': 'ticket', '🦅': 'eye', '🦉': 'owl', '🐕': 'trail', '⚡': 'bolt', '🎯': 'pin',
-  '📻': 'radio', '😐': 'neutral', '😠': 'angry', '😍': 'love', '🤨': 'suspect', '❓': 'ask', '😤': 'angry', '🛌': 'bed', '🤢': 'neutral', '💥': 'bolt', '🕊': 'steps',
+  '🪜': 'ladder', '🛸': 'drone', '🧗': 'zip', '🪟': 'skylight', '🛢': 'barrel', '🥬': 'leaf', '🦎': 'hop', '📻': 'radio', '😐': 'neutral', '😠': 'angry', '😍': 'love', '🤨': 'suspect', '❓': 'ask', '😤': 'angry', '🛌': 'bed', '🤢': 'neutral', '💥': 'bolt', '🕊': 'steps',
 };
 const norm = (e: string) => e.replace(/\uFE0F/g, '').trim();
 /** The glyph for an emoji or glyph name, if one is drawn. */
