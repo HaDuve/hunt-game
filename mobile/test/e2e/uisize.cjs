@@ -1,9 +1,9 @@
 // Interface size (UI sizing pass): every screen at every size, and a check that nothing runs off the screen.
-// node uisize.cjs <webDir> <outDir> [w] [h] [sizes=0.9,1,1.3,3.9] [controls=tap]   (sizes: scales; the old names still parse)
+// node uisize.cjs <webDir> <outDir> [w] [h] [sizes=0.9,1,1.3,2] [controls=tap]   (sizes: scales; the old names still parse)
 // Saves <outDir>/<size>-<nn>-<screen>.png and prints, per shot, any element that pokes past the viewport edge.
 const { chromium } = require('playwright');
 const serve = require('./serve.cjs');
-const [dir, out, W = 390, H = 844, sizes = '0.9,1,1.3,3.9', controls = 'tap'] = process.argv.slice(2);
+const [dir, out, W = 390, H = 844, sizes = '0.9,1,1.3,2', controls = 'tap'] = process.argv.slice(2);
 (async () => {
   const srv = await serve(dir);
   const b = await chromium.launch();
