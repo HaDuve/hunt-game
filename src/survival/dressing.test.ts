@@ -32,12 +32,12 @@ describe('neon dressing', () => {
       const st = dressStats(dressDistrict(staticScene(d)));
       expect(st.maxPerBlock, d.key).toBeLessThanOrEqual(DRESS_CAPS.maxPiecesPerBlock);
     });
-    // The worst case the per-kind limits allow also fits the cap (3 signs, 1 billboard, 2 cables, up to 3 shop fronts per block).
-    const { signs, billboards, cables } = DRESS_CAPS.perBlock;
-    expect(signs * 2 + billboards * 4 + cables * 4 + 3 * 2).toBeLessThanOrEqual(DRESS_CAPS.maxPiecesPerBlock);
+    // The worst case the per-kind limits allow also fits the cap (3 signs, 1 billboard, up to 3 shop fronts per block).
+    const { signs, billboards } = DRESS_CAPS.perBlock;
+    expect(signs * 2 + billboards * 4 + 3 * 2).toBeLessThanOrEqual(DRESS_CAPS.maxPiecesPerBlock);
   });
 
-  it('dresses with all four prop kinds, coloured only from neon.ts, deterministically', () => {
+  it('dresses with all three prop kinds, coloured only from neon.ts, deterministically', () => {
     const kinds = new Set<string>();
     eachDistrict((d) => {
       const sc = staticScene(d), a = dressDistrict(sc), b = dressDistrict(sc);
@@ -48,7 +48,7 @@ describe('neon dressing', () => {
         if (p.glow) expect(Object.values(NEON) as string[]).toContain(p.glow);
       }
     });
-    expect([...kinds].sort()).toEqual(['billboard', 'cable', 'shopfront', 'sign']);
+    expect([...kinds].sort()).toEqual(['billboard', 'shopfront', 'sign']);
   });
 
   it('is decorative only: it never changes the scene or grid, and nothing in the sim reads it', () => {
@@ -62,16 +62,6 @@ describe('neon dressing', () => {
     expect(importers).toEqual(['render3d.ts']);
   });
 
-  it('keeps props off the building footprint (they hang on walls, roofs or span street gaps)', () => {
-    eachDistrict((d) => {
-      const sc = staticScene(d), occ = new Set(sc.blds.map((b) => `${b.x},${b.y}`));
-      for (const p of dressDistrict(sc)) {
-        if (p.kind !== 'cable') continue;
-        const mx = Math.floor((p.x0 + p.x1) / 2), mz = Math.floor((p.z0 + p.z1) / 2);
-        expect(occ.has(`${mx},${mz}`), `${d.key} cable over a building`).toBe(false);
-      }
-    });
-  });
 });
 
 describe('overcast cooler day grade', () => {

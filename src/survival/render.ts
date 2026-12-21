@@ -11,6 +11,8 @@ import { SHARD, roundRect, shade } from './paint';
 import { Bird, birds, flocksHere } from './pigeons';
 import { portraitRim } from './portrait3d';
 import { NEON } from './neon';
+import { storiesAt } from './heights';
+import { CABLE_HANG, cableAt, roofsOf, storeysAt as roofStoreys, seesAcross } from './roofs';
 import { drawGlyph, sayParts } from './icons';
 import { Anim, HeadPart, Look, RPS, animate, anims, faceTo, figure, headParts, headPlacement, partnerFor, partnerPose, runnerPose } from './figure';
 export { resetAnims, resetPoses } from './figure';
@@ -23,7 +25,7 @@ import type { Ball, Bld, RecBox, Renderer3D, Scene3D, Sign } from './render3d';
 import { pingRing } from './catch';
 import type { TitleScene } from './titleScene';
 import { edgeFade, walkerFade } from './transit';
-import { BinSide, PEEK, binEdge, peekSees, BODY, CLUES, DURATION, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, npcInBed, runnerHidden, CALL, nightK as nightOf, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH } from './sim';
+import { BinSide, PEEK, binEdge, peekSees, BODY, CLUES, DURATION, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, npcInBed, runnerHidden, CALL, nightK as nightOf, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH, roofs, sees, traversal, onRoof, roofHeat } from './sim';
 
 /** The 2D fallback's rain (the 3D renderer has its own particles): slanted streaks that scroll with the clock, `rain` 0..1 sets how many. */
 export const RAIN2D = { streaks: 90, len: 16, slant: 0.28, speed: 0.9, alpha: 0.35, color: NEON.cyan };
@@ -78,28 +80,28 @@ export function baseTw(w: number, h: number) {
 export const SPEED_MULT = [0, 1, 2];
 
 // ---------- palette ----------
-type Theme = { ground: string; walk: string; roofs: string[]; walls: string[]; stories: [number, number]; glass: boolean; corrugated: boolean };
+type Theme = { ground: string; walk: string; roofs: string[]; walls: string[]; glass: boolean; corrugated: boolean };
 export const THEMES: Theme[] = [
-  { ground: '#c9b89a', walk: '#d8ccb4', roofs: ['#b5553c', '#a04a3a', '#c46a45', '#8f5a44'], walls: ['#e8d3b0', '#dcc39a', '#efe0c4', '#d9b991'], stories: [2, 3], glass: false, corrugated: false },
-  { ground: '#aab3bf', walk: '#c3cad3', roofs: ['#5d6b7d', '#4d5a6b', '#6c7a8c', '#3f4a59'], walls: ['#8fb4d6', '#a7c4de', '#7ea4c8', '#b9cfe2'], stories: [3, 7], glass: true, corrugated: false },
-  { ground: '#a59a8a', walk: '#b8ae9e', roofs: ['#6f7f86', '#7d6a58', '#5e6f6a', '#8a7b66'], walls: ['#b0624a', '#5f8a8b', '#c18a52', '#7a8c6a'], stories: [1, 2], glass: false, corrugated: true },
-  { ground: '#b9c49c', walk: '#d3d7bd', roofs: ['#7a5c8a', '#4f7a5a', '#a0644a', '#5a6f8f'], walls: ['#f1e9d6', '#e6dcc6', '#efe4cf', '#dfe6d2'], stories: [1, 2], glass: false, corrugated: false },
+  { ground: '#c9b89a', walk: '#d8ccb4', roofs: ['#b5553c', '#a04a3a', '#c46a45', '#8f5a44'], walls: ['#e8d3b0', '#dcc39a', '#efe0c4', '#d9b991'], glass: false, corrugated: false },
+  { ground: '#aab3bf', walk: '#c3cad3', roofs: ['#5d6b7d', '#4d5a6b', '#6c7a8c', '#3f4a59'], walls: ['#8fb4d6', '#a7c4de', '#7ea4c8', '#b9cfe2'], glass: true, corrugated: false },
+  { ground: '#a59a8a', walk: '#b8ae9e', roofs: ['#6f7f86', '#7d6a58', '#5e6f6a', '#8a7b66'], walls: ['#b0624a', '#5f8a8b', '#c18a52', '#7a8c6a'], glass: false, corrugated: true },
+  { ground: '#b9c49c', walk: '#d3d7bd', roofs: ['#7a5c8a', '#4f7a5a', '#a0644a', '#5a6f8f'], walls: ['#f1e9d6', '#e6dcc6', '#efe4cf', '#dfe6d2'], glass: false, corrugated: false },
   // Market: lantern reds and saffron awnings over warm tiles.
-  { ground: '#c7a98a', walk: '#dcc3a3', roofs: ['#b8322e', '#d0702a', '#9b2b3a', '#c9a227'], walls: ['#f0d9b5', '#e9c49a', '#f4e2c4', '#e3b98f'], stories: [1, 3], glass: false, corrugated: false },
+  { ground: '#c7a98a', walk: '#dcc3a3', roofs: ['#b8322e', '#d0702a', '#9b2b3a', '#c9a227'], walls: ['#f0d9b5', '#e9c49a', '#f4e2c4', '#e3b98f'], glass: false, corrugated: false },
   // Campus: red brick, slate roofs, lawns.
-  { ground: '#a9bf8e', walk: '#cfd6bf', roofs: ['#4a5563', '#5b4b44', '#3e4a58', '#6a5a50'], walls: ['#b4573f', '#a24a36', '#c06a4f', '#9a5a46'], stories: [2, 4], glass: false, corrugated: false },
+  { ground: '#a9bf8e', walk: '#cfd6bf', roofs: ['#4a5563', '#5b4b44', '#3e4a58', '#6a5a50'], walls: ['#b4573f', '#a24a36', '#c06a4f', '#9a5a46'], glass: false, corrugated: false },
   // Central Station: concrete, steel and glass.
-  { ground: '#9ea3a8', walk: '#b9bdc1', roofs: ['#3f4650', '#56606b', '#2f353d', '#6b7480'], walls: ['#c9ced3', '#9fb7c7', '#d7dadd', '#8ea7b8'], stories: [2, 5], glass: true, corrugated: true },
+  { ground: '#9ea3a8', walk: '#b9bdc1', roofs: ['#3f4650', '#56606b', '#2f353d', '#6b7480'], walls: ['#c9ced3', '#9fb7c7', '#d7dadd', '#8ea7b8'], glass: true, corrugated: true },
   // Rail Yards (decision 130): rust, soot and oxide-red sheds on gravel.
-  { ground: '#8f8778', walk: '#a39b8b', roofs: ['#7a4a32', '#5c5048', '#8b5a3c', '#4e4842'], walls: ['#9c5a3e', '#6e6a62', '#a8774f', '#585c60'], stories: [1, 2], glass: false, corrugated: true },
+  { ground: '#8f8778', walk: '#a39b8b', roofs: ['#7a4a32', '#5c5048', '#8b5a3c', '#4e4842'], walls: ['#9c5a3e', '#6e6a62', '#a8774f', '#585c60'], glass: false, corrugated: true },
   // Suburbs: pastel siding, shingle roofs, green lawns.
-  { ground: '#a8c48e', walk: '#d9dcc8', roofs: ['#6a4e42', '#4f5a6a', '#8a5844', '#5a6b55'], walls: ['#f3e7d0', '#d6e4ec', '#f0d8d0', '#e4ecd4'], stories: [1, 2], glass: false, corrugated: false },
+  { ground: '#a8c48e', walk: '#d9dcc8', roofs: ['#6a4e42', '#4f5a6a', '#8a5844', '#5a6b55'], walls: ['#f3e7d0', '#d6e4ec', '#f0d8d0', '#e4ecd4'], glass: false, corrugated: false },
   // Neon Strip: dark asphalt, black roofs, hot pink and electric blue fronts.
-  { ground: '#6f6a78', walk: '#8c8697', roofs: ['#2a2433', '#3a2c44', '#22303f', '#40283a'], walls: ['#d8407a', '#3a7fd8', '#9b4fd0', '#e0a03a'], stories: [2, 4], glass: true, corrugated: false },
+  { ground: '#6f6a78', walk: '#8c8697', roofs: ['#2a2433', '#3a2c44', '#22303f', '#40283a'], walls: ['#d8407a', '#3a7fd8', '#9b4fd0', '#e0a03a'], glass: true, corrugated: false },
   // Civic Quarter: pale limestone, copper-green roofs, wide paving.
-  { ground: '#c8c3b6', walk: '#dedad0', roofs: ['#5f8a7a', '#4e7768', '#6c7b84', '#7a9a8a'], walls: ['#ece6d6', '#e0d8c4', '#f2eee2', '#d8d0bc'], stories: [3, 5], glass: false, corrugated: false },
+  { ground: '#c8c3b6', walk: '#dedad0', roofs: ['#5f8a7a', '#4e7768', '#6c7b84', '#7a9a8a'], walls: ['#ece6d6', '#e0d8c4', '#f2eee2', '#d8d0bc'], glass: false, corrugated: false },
   // Underpass: stained concrete, tarps and patched roofs under the overpasses.
-  { ground: '#8a8c86', walk: '#9fa19a', roofs: ['#4a5a6a', '#6a5a3a', '#3e4a40', '#7a4a3a'], walls: ['#8e928c', '#a49a82', '#7c8478', '#9a8070'], stories: [1, 3], glass: false, corrugated: true },
+  { ground: '#8a8c86', walk: '#9fa19a', roofs: ['#4a5a6a', '#6a5a3a', '#3e4a40', '#7a4a3a'], walls: ['#8e928c', '#a49a82', '#7c8478', '#9a8070'], glass: false, corrugated: true },
 ];
 /** Your hoodie colour this run (decision 131): set by the app when a run loads; the sim never needs it. */
 let runnerHood: string | undefined;
@@ -189,31 +191,8 @@ function facade2(ctx: CanvasRenderingContext2D, a: { x: number; y: number }, b: 
     poly(ctx, [p(0, h - sh * 0.1), p(1, h - sh * 0.1), p(1, h), p(0, h)], shade(wall, 0.8));
   }
 }
-/** Building height in stories for a '#' cell or a shop (0 = not a building). */
-const heightCache = new Map<string, number>();
-export function storiesAt(d: District, x: number, y: number): number {
-  const k = `${d.kind}:${x}:${y}`;
-  const hit = heightCache.get(k);
-  if (hit !== undefined) return hit;
-  let h = 0;
-  const t = THEMES[d.kind];
-  const bx = Math.floor(x / 4), by = Math.floor(y / 4);
-  const base = t.stories[0] + Math.floor(hash(bx, by, d.kind) * (t.stories[1] - t.stories[0] + 1));
-  if (d.grid.rows[y]?.[x] === '#') {
-    h = Math.max(1, base + (hash(x, y, 7) < 0.25 ? 1 : 0) - (hash(x, y, 9) < 0.15 ? 1 : 0));
-    // District blocks (decision 137) have their own skyline.
-    const look = LOOKS[d.looks?.[y * d.grid.CW + x] ?? 0];
-    if (look === 'tower') h = Math.max(5, base + 3 + (hash(x, y, 8) < 0.4 ? 1 : 0));
-    else if (look === 'container') h = hash(x, y, 8) < 0.45 ? 2 : 1;
-    else if (look === 'shed' || look === 'tent') h = 1;
-    else if (look === 'pillar') h = 2;
-    else if (look === 'stone') h = Math.max(3, base);
-    else if (look === 'timber') h = Math.max(2, Math.min(3, h));
-  }
-  else if (isShop(d, x, y)) h = Math.max(1, Math.min(2, base));
-  heightCache.set(k, h);
-  return h;
-}
+/** Building height in stories: moved to heights.ts (roofs read it in the sim). */
+export { storiesAt };
 
 // ---------- primitives ----------
 function poly(ctx: CanvasRenderingContext2D, pts: { x: number; y: number }[], fill: string, stroke?: string) {
@@ -345,6 +324,8 @@ function ground(ctx: CanvasRenderingContext2D, v: View, d: District, x: number, 
 type Sprite = { depth: number; draw: () => void };
 /** Points (cell units) that buildings must never hide: you, what you tapped, hunters after you. */
 let foci: Pos[] = [];
+/** Per focus: how high it stands (storeys, decision 174). Up on a roof only taller buildings in front of you sink. */
+let fociZ: number[] = [];
 /** How many of the first foci get your own clearance (you, then your waypoints): a wider cut and the soft sink ahead. */
 let heroFoci = 1;
 /** People drawn this frame and where (screen px): only these can be tapped. */
@@ -454,6 +435,14 @@ function wallFactor(v: View, d: District, x: number, y: number, shop: boolean, s
   const full = st * sh;
   const blocks = (shop && roofLifted(d, x, y, foci)) || foci.some((f, i) => {
     if (x + y + 1 <= f.x + f.y) return false; // it's behind the point
+    const fz = fociZ[i] ?? 0;
+    if (fz > 0) {
+      // Up on a roof: your own roofs and anything no taller stay up; only a taller building in front of you sinks.
+      if (st <= fz + 0.01 || (Math.floor(f.x) === x && Math.floor(f.y) === y)) return false;
+      const P = toScreen(v, f.x, f.y);
+      if (P.x < toScreen(v, x, y + 1).x - 6 || P.x > toScreen(v, x + 1, y).x + 6) return false;
+      return P.y - fz * sh > toScreen(v, x, y).y - full && P.y - fz * sh - v.tw * 0.55 < toScreen(v, x + 1, y + 1).y - fz * sh;
+    }
     const P = toScreen(v, f.x, f.y);
     // Around you, clear a little more: the whole patch of street in front of you stays readable.
     if (i < heroFoci) { const C = toScreen(v, x + 0.5, y + 0.5); if (Math.hypot(C.x - P.x, (C.y - P.y) * 1.6) < v.tw * 1.25) return true; }
@@ -464,6 +453,7 @@ function wallFactor(v: View, d: District, x: number, y: number, shop: boolean, s
   let soft = 1;
   for (let i = 0; i < Math.min(heroFoci, foci.length) && !shop; i++) {
     const f = foci[i];
+    if (fociZ[i]) continue;
     if (x + y + 1 <= f.x + f.y) continue;
     const P = toScreen(v, f.x, f.y), C = toScreen(v, x + 0.5, y + 0.5);
     const dy = C.y - P.y;
@@ -1238,7 +1228,7 @@ function ring(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, f:
 }
 
 /** What each action's progress ring shows: drawn glyph names (never emoji; the world has its own sprites, #63). */
-export const ACTION_ICON: Record<string, string> = { jack: 'phone', pick: 'hide', dealJoker: 'chat', dealMeal: 'food', dealShard: 'shard', chat: 'chat', food: 'food', water: 'water', couch: 'couch', copy: 'mirror', lift: 'car', drink: 'water', search: 'bin', sleep: 'zzz', pickup: 'shard', leave: 'door', go: 'compass', hop: 'hop', hide: 'hide', tip: 'phone', read: 'board', swap: 'shirt', leftovers: 'box', tap: 'tapwater' };
+export const ACTION_ICON: Record<string, string> = { jack: 'phone', pick: 'hide', dealJoker: 'chat', dealMeal: 'food', dealShard: 'shard', chat: 'chat', food: 'food', water: 'water', couch: 'couch', copy: 'mirror', lift: 'car', drink: 'water', search: 'bin', sleep: 'zzz', pickup: 'shard', leave: 'door', go: 'compass', hop: 'hop', hide: 'hide', tip: 'phone', read: 'board', swap: 'shirt', leftovers: 'box', tap: 'tapwater', climb: 'ladder', descend: 'ladder', leap: 'hop', ride: 'zip', dropIn: 'skylight', rain: 'barrel', forage: 'leaf' };
 /** The world's fixed signs and badges, as glyph names. */
 export const WORLD_SIGN = { phone: 'phone', clothes: 'shirt', shard: 'shard', exitOpen: 'door', exitShut: 'lock', lift: 'car', reveal: 'ping', revealed: 'shield', chase: 'bang', look: 'ask', clue: 'signal', rival: 'walk', call: 'phone', contact: 'star', fixer: 'chat', card: 'shard', nemesis: 'skull' } as const;
 
@@ -1523,6 +1513,87 @@ function sleepView(s: SimState, now: number) {
   return { has, draw, fan: ring };
 }
 /** `waypoints`: where you just sent the hero (tile units); buildings open up around them as they do around you. */
+/** The drone (decision 174): a dark quadcopter hanging high over the roofs, its searchlight sweeping below; red and
+ *  steady once it has you, then the zap. Drawn over the world (it flies above everything). */
+function drawDrone(ctx: CanvasRenderingContext2D, v: View, s: SimState, me: { pos: Pos; h: number }, now: number) {
+  const dr = s.drone!, scale = v.tw / 64, c = tileToCell(dr.pos), base = me.h, ground = lifted(v, c, base), air = { x: ground.x, y: ground.y - 7 * v.tw * 0.2 };
+  const lock = dr.phase === 'lock', leave = dr.phase === 'leave', R = (16 / SCALE) * v.tw * 0.5 * (lock ? 0.35 : 1);
+  ctx.save();
+  if (!leave) {
+    // The light: a cone down to a pool on the roofs.
+    const col = lock ? '255,59,79' : '190,235,255', pulse = lock ? 0.75 + 0.25 * Math.sin(now / 90) : 1;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = `rgba(${col},${(0.1 * pulse).toFixed(3)})`;
+    ctx.beginPath(); ctx.moveTo(air.x - 4 * scale, air.y); ctx.lineTo(ground.x - R, ground.y); ctx.lineTo(ground.x + R, ground.y); ctx.lineTo(air.x + 4 * scale, air.y); ctx.closePath(); ctx.fill();
+    const g = ctx.createRadialGradient(ground.x, ground.y, 0, ground.x, ground.y, R);
+    g.addColorStop(0, `rgba(${col},${(0.35 * pulse).toFixed(3)})`); g.addColorStop(1, `rgba(${col},0)`);
+    ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(ground.x, ground.y, R, R / 2, 0, 0, 7); ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  // The body: four rotors blurring, a lamp underneath.
+  const bob = Math.sin(now / 300) * 2 * scale;
+  ctx.translate(air.x, air.y + bob);
+  ctx.fillStyle = '#15121c'; ctx.strokeStyle = '#3a3448'; ctx.lineWidth = 2 * scale;
+  for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(dx * 9 * scale, dy * 4.5 * scale); ctx.stroke();
+    ctx.fillStyle = `rgba(200,210,230,${(0.25 + 0.15 * Math.sin(now / 25 + dx + dy)).toFixed(3)})`;
+    ctx.beginPath(); ctx.ellipse(dx * 9 * scale, dy * 4.5 * scale - 1.5 * scale, 6 * scale, 2 * scale, 0, 0, 7); ctx.fill();
+  }
+  ctx.fillStyle = '#15121c'; ctx.beginPath(); ctx.ellipse(0, 0, 6 * scale, 3.5 * scale, 0, 0, 7); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = lock ? NEON.danger : '#bfefff'; ctx.beginPath(); ctx.arc(0, 2.5 * scale, 1.8 * scale, 0, 7); ctx.fill();
+  ctx.restore();
+}
+/** Roof heat over your head (decision 174): a drone sign that fills amber after two hours up and red as a drone gets likely. */
+function heatMeter(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: number }, heat: number, now: number) {
+  if (heat < 0.25) return;
+  const scale = v.tw / 64, k = Math.min(1, heat / 4), x = p.x - 22 * scale, y = p.y - 46 * scale, R = 8 * scale;
+  const colr = heat >= 2.5 ? NEON.danger : heat >= 1 ? '#ffb02e' : 'rgba(255,255,255,0.75)';
+  ctx.save();
+  ctx.globalAlpha = heat >= 1 ? 0.8 + 0.2 * Math.sin(now / (heat >= 2.5 ? 140 : 400)) : 0.7;
+  ctx.fillStyle = 'rgba(8,10,18,0.7)'; ctx.beginPath(); ctx.arc(x, y, R + 2 * scale, 0, 7); ctx.fill();
+  ctx.strokeStyle = colr; ctx.lineWidth = 2.5 * scale; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(x, y, R, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2); ctx.stroke();
+  drawGlyph(ctx, 'drone', x, y, 11 * scale, colr, Math.max(1.1, 1.4 * scale));
+  ctx.restore();
+}
+/** Zapped: sparks crackle round you while you lie stunned. */
+function stunSparks(ctx: CanvasRenderingContext2D, p: { x: number; y: number }, scale: number, now: number) {
+  ctx.save(); ctx.strokeStyle = '#9fe8ff'; ctx.lineWidth = 1.6 * scale; ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 5; i++) {
+    const a = now / 120 + i * 1.26, r0 = 6 * scale, r1 = 14 * scale + 3 * scale * Math.sin(now / 50 + i);
+    ctx.beginPath(); ctx.moveTo(p.x + Math.cos(a) * r0, p.y - 12 * scale + Math.sin(a) * r0 * 0.6);
+    ctx.lineTo(p.x + Math.cos(a + 0.3) * (r0 + r1) / 2, p.y - 12 * scale + Math.sin(a - 0.3) * r1 * 0.4); ctx.lineTo(p.x + Math.cos(a) * r1, p.y - 12 * scale + Math.sin(a) * r1 * 0.6); ctx.stroke();
+  }
+  ctx.restore();
+}
+/** Screen point of cell point `c` standing `h` storeys up. */
+const lifted = (v: View, c: Pos, h: number) => { const p = toScreen(v, c.x, c.y); return h ? { x: p.x, y: p.y - h * v.tw * 0.2 } : p; };
+/** Draw order for someone `h` storeys up: after the building they stand on, before the ones in front of it. */
+const liftDepth = (c: Pos, h: number) => (h > 0.05 ? Math.max(c.x + c.y, Math.floor(c.x) + Math.floor(c.y) + 1.5) : c.x + c.y);
+/** Between two levels (decision 174): where someone is along a climb, leap, cable ride or drop, and how high (storeys). */
+function between(from: Pos, to: Pos, h0: number, h1: number, k: number, verb: string, cable?: Parameters<typeof cableAt>[0]): { pos: Pos; h: number } {
+  const at = (u: number) => ({ x: from.x + (to.x - from.x) * u, y: from.y + (to.y - from.y) * u });
+  if (verb === 'ride' && cable) { const c = cableAt(cable, k); return { pos: { x: c.x * SCALE, y: c.y * SCALE }, h: Math.max(h1, c.h - CABLE_HANG) }; }
+  if (verb === 'leap') return { pos: at(k), h: h0 + (h1 - h0) * k + 0.9 * Math.sin(Math.PI * k) };
+  if (verb === 'dropIn') return { pos: from, h: h0 * (1 - k * k) };
+  // Ladders: up the wall, then a step onto the roof; down: a step over the edge, then down the wall.
+  if (h1 >= h0) return { pos: k < 0.85 ? from : at((k - 0.85) / 0.15), h: h0 + (h1 - h0) * Math.min(1, k / 0.85) };
+  return { pos: k < 0.15 ? at(k / 0.15) : to, h: k < 0.15 ? h0 : h0 + (h1 - h0) * ((k - 0.15) / 0.85) };
+}
+/** Where you are and how high (storeys), between levels too: the camera follows this. */
+export function runnerLevel(s: SimState): { pos: Pos; h: number } {
+  const r = s.runner, R = roofs(s), t = traversal(s);
+  if (!t) return { pos: r.pos, h: r.z ? roofStoreys(R, r.pos) : 0 };
+  const a = r.current?.action, cable = t.verb === 'ride' && a?.kind === 'spot' ? R.cables[a.dest ?? -1] : undefined;
+  return between(t.from, t.to, t.fromZ, t.toZ, t.k, t.verb, cable);
+}
+function hunterLevel(s: SimState, h: Hunter): { pos: Pos; h: number } {
+  const R = roofs(s), c = h.climb;
+  if (!c) return { pos: h.pos, h: h.z ? roofStoreys(R, h.pos) : 0 };
+  const k = Math.min(1, Math.max(0, (s.t - c.t0) / Math.max(1e-6, c.until - c.t0)));
+  const h0 = h.z ? roofStoreys(R, c.from) : 0, h1 = c.z ? roofStoreys(R, c.to) : 0;
+  return between(c.from, c.to, h0, h1, k, h.via?.leap ? 'leap' : 'climb');
+}
 export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, now: number, dtMs: number, bubbles: Bubble[], target: Pos | null = null, spot: Pos | null = null, waypoints: Pos[] = []) {
   // Sprites only pay off at a steady zoom: while the camera zooms, buildings draw directly.
   twStable = Math.abs(v.tw - lastTw) < 1e-6; lastTw = v.tw;
@@ -1539,17 +1610,22 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   else { ctx.fillStyle = '#1b1f27'; ctx.fillRect(0, 0, v.w, v.h); }
   if (use3 && v.stage) { drawStage(ctx, v, s, d, now, dtMs); return; }
   const people: Fig[] = [];
-  const vis = g.fov(s.runner.pos);
+  const vis = sees(s);
   const seen = (p: Pos) => vis.has(g.key({ x: Math.round(p.x), y: Math.round(p.y) }));
+  // Someone up on a roof (decision 174): from the street you see them only along the roof's edge.
+  const R = roofs(s), up = onRoof(s);
+  const seenAt = (p: Pos, z: number) => (z > 0 && !up ? seesAcross(R, g, s.runner.pos, 0, p, 1, 40) : seen(p));
+  const me = runnerLevel(s);
   frameDt = dtMs;
   const wps = s.travel ? [] : waypoints.map(tileToCell);
   heroFoci = 1 + wps.length;
-  foci = s.travel ? [] : [tileToCell(s.runner.pos), ...wps, ...(target ? [tileToCell(target)] : []), ...(spot ? [tileToCell(spot)] : []),
+  foci = s.travel ? [] : [tileToCell(me.pos), ...wps, ...(target ? [tileToCell(target)] : []), ...(spot ? [tileToCell(spot)] : []),
     ...huntersHere(s).filter((h) => h.mode !== 'patrol' && seen(h.pos)).map((h) => tileToCell(h.pos)),
     // A night at a host's: their house opens up (decision 75).
     ...(s.stay ? [{ x: s.stay.house.x + 0.5, y: s.stay.house.y + 0.5 }] : []),
     // People around you stay visible too (decision 71).
     ...s.npcs.filter((n) => !npcInBed(s, n) && Math.hypot(n.pos.x - s.runner.pos.x, n.pos.y - s.runner.pos.y) < 24 && seen(n.pos)).map((n) => tileToCell(n.pos))];
+  fociZ = foci.map((_, i) => (i === 0 ? me.h : 0));
   // Visible cell range (generous margin for tall buildings).
   const inView = (x: number, y: number) => {
     const p = toScreen(v, x + 0.5, y + 0.5);
@@ -1568,6 +1644,34 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       else if (t === '#' || isShop(d, x, y)) wallFactor(v, d, x, y, t !== '#', storiesAt(d, x, y));
       else if (t === 'G') sprites.push({ depth: x + y + 1, draw: () => gateSign(ctx, v, d, x, y) });
     }
+  // Roof gear without 3D (decision 174): ladders as two rails up the wall, cables as a sagging line between masts.
+  if (!use3) {
+    for (const l of R.ladders) {
+      const c = tileToCell(l.foot), hgt = storiesAt(d, l.cell.x, l.cell.y);
+      if (!inView(Math.floor(c.x), Math.floor(c.y))) continue;
+      sprites.push({ depth: l.cell.x + l.cell.y + 1.45, draw: () => {
+        const sh = v.tw * 0.2, o = l.face === 'S' ? { x: 0.09, y: 0 } : { x: 0, y: 0.09 };
+        const a0 = toScreen(v, c.x - o.x, c.y - o.y), a1 = toScreen(v, c.x + o.x, c.y + o.y);
+        ctx.save(); ctx.strokeStyle = '#a9aeb7'; ctx.lineWidth = Math.max(1, v.tw / 48);
+        ctx.beginPath(); for (const q of [a0, a1]) { ctx.moveTo(q.x, q.y); ctx.lineTo(q.x, q.y - hgt * sh - 3); }
+        for (let k = 0.5; k < hgt; k += 0.5) { ctx.moveTo(a0.x, a0.y - k * sh); ctx.lineTo(a1.x, a1.y - k * sh); }
+        ctx.stroke(); ctx.restore();
+      } });
+    }
+    for (const cb of R.cables) {
+      const m = cableAt(cb, 0.5);
+      if (!inView(Math.floor(m.x), Math.floor(m.y))) continue;
+      sprites.push({ depth: cb.fromCell.x + cb.fromCell.y + 1.6, draw: () => {
+        const sh = v.tw * 0.2, at = (k: number) => { const q = cableAt(cb, k), p = toScreen(v, q.x, q.y); return { x: p.x, y: p.y - q.h * sh }; };
+        ctx.save(); ctx.strokeStyle = '#2a2633'; ctx.lineWidth = Math.max(1.5, v.tw / 40);
+        const a0 = at(0), a1 = at(1), f0 = toScreen(v, cableAt(cb, 0).x, cableAt(cb, 0).y), f1 = toScreen(v, cableAt(cb, 1).x, cableAt(cb, 1).y);
+        ctx.beginPath(); ctx.moveTo(a0.x, f0.y - cb.fromH * sh); ctx.lineTo(a0.x, a0.y); ctx.moveTo(a1.x, f1.y - cb.toH * sh); ctx.lineTo(a1.x, a1.y); ctx.stroke();
+        ctx.strokeStyle = '#120f1a'; ctx.lineWidth = Math.max(1, v.tw / 64); ctx.beginPath();
+        for (let i = 0; i <= 12; i++) { const q = at(i / 12); if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); }
+        ctx.stroke(); ctx.restore();
+      } });
+    }
+  }
   // Lamps, lit doorways and phone booths throw pools of light on the ground (the same sources the rules use, decision 99).
   const lights = nightK > 0 && !blackoutNow ? districtLight(s.d).sources : [];
   if (lights.length && !use3) {
@@ -1786,22 +1890,23 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   for (const h of huntersHere(s)) {
     if (!inLid(h.pos)) continue;
     // Coming in from next door: fading in as they walk up the road-out pocket (owner, Dec 2026).
-    const hfa = fadeOf(`h${h.id}`, seen(h.pos), now, dtMs) * edgeFade(s.d, h.pos);
+    const hl = hunterLevel(s, h);
+    const hfa = fadeOf(`h${h.id}`, seenAt(hl.pos, hl.h), now, dtMs) * edgeFade(s.d, h.pos);
     if (!seen(h.pos) && rev) {
       // Reveal joker: hunters out of sight show as red ghosts.
       const cc = tileToCell(h.pos);
       overlays.push(() => { const p = toScreen(v, cc.x, cc.y); figure(ctx, v, p, 'hunter', animate(`h${h.id}`, h.pos, 0), hash(h.id, 9, 2), { alpha: 0.55, app: h.app, nemesis: !!h.nemesis }); badge(ctx, p.x, p.y - 34 * scale, WORLD_SIGN.reveal, 6 * scale, NEON.danger); });
       continue;
     }
-    if (underRoof(d, h.pos)) { fades.delete(`h${h.id}`); continue; }
+    if (!hl.h && underRoof(d, h.pos)) { fades.delete(`h${h.id}`); continue; }
     if (hfa <= 0) continue;
-    const a = animate(`h${h.id}`, h.pos, dtMs, h.mode === 'chase' || h.prey !== undefined);
+    const a = animate(`h${h.id}`, hl.pos, dtMs, h.mode === 'chase' || h.prey !== undefined);
     const cc = tileToCell(a);
     sprites.push({
-      depth: cc.x + cc.y,
+      depth: liftDepth(cc, hl.h),
       draw: () => {
-        const p = toScreen(v, cc.x, cc.y);
-        if (use3) people.push({ x: cc.x, y: cc.y, look: 'hunter', a, seed: hash(h.id, 9, 2), o: { app: h.app, nemesis: !!h.nemesis, alpha: hfa } });
+        const p = lifted(v, cc, hl.h);
+        if (use3) people.push({ x: cc.x, y: cc.y, z: hl.h, look: 'hunter', a, seed: hash(h.id, 9, 2), o: { app: h.app, nemesis: !!h.nemesis, alpha: hfa } });
         else figure(ctx, v, p, 'hunter', a, hash(h.id, 9, 2), { app: h.app, nemesis: !!h.nemesis, alpha: hfa });
         if (!use3) overlays.push(() => figure(ctx, v, p, 'hunter', a, hash(h.id, 9, 2), { alpha: 0.4 * hfa, app: h.app, nemesis: !!h.nemesis }));
         if (hfa > 0.5) drawnHunters.push({ id: h.id, x: p.x, y: p.y });
@@ -1826,20 +1931,22 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   if (!s.travel) for (const x of s.rivals ?? []) {
     const b = x.body;
     if (!b || x.d !== s.d || !inLid(b.pos)) continue;
-    if (underRoof(d, b.pos)) { fades.delete(`x${x.id}`); continue; }
+    const bl = b.move ? between(b.move.from, b.move.to, b.move.h0, b.move.h1, Math.min(1, Math.max(0, (s.t - b.move.t0) / Math.max(1e-6, b.move.until - b.move.t0))), b.move.verb, b.move.cable !== undefined ? R.cables[b.move.cable] : undefined)
+      : { pos: b.pos, h: b.z ? roofStoreys(R, b.pos) : 0 };
+    if (!bl.h && underRoof(d, b.pos)) { fades.delete(`x${x.id}`); continue; }
     const held = b.caughtAt !== undefined ? Math.max(0, 1 - (s.t - b.caughtAt) / BODY.held) : 1;
-    const fa = fadeOf(`x${x.id}`, seen(b.pos), now, dtMs) * Math.min(1, held * 3) * edgeFade(s.d, b.pos);
+    const fa = fadeOf(`x${x.id}`, seenAt(bl.pos, bl.h), now, dtMs) * Math.min(1, held * 3) * edgeFade(s.d, b.pos);
     if (fa <= 0) continue;
-    const a = animate(`x${x.id}`, b.pos, dtMs, b.speed > BODY.walk && b.caughtAt === undefined && !b.hold);
+    const a = animate(`x${x.id}`, bl.pos, dtMs, (b.speed > BODY.walk || !!b.roof) && b.caughtAt === undefined && !b.hold);
     // Held: face the hunter who has them; waiting at the door: face the street like you.
     const ch = b.chaser !== null ? huntersHere(s).find((h) => h.id === b.chaser) : undefined;
     if (b.caughtAt !== undefined && ch) faceTo(a, b.pos, ch.pos);
     const cc = tileToCell(a), hood = rivalColour(x);
     sprites.push({
-      depth: cc.x + cc.y,
+      depth: liftDepth(cc, bl.h),
       draw: () => {
-        const p = toScreen(v, cc.x, cc.y);
-        if (use3) people.push({ x: cc.x, y: cc.y, look: 'hacker', a, seed: hash(x.id, 5, 3), o: { hood, alpha: fa } });
+        const p = lifted(v, cc, bl.h);
+        if (use3) people.push({ x: cc.x, y: cc.y, z: bl.h, look: 'hacker', a, seed: hash(x.id, 5, 3), o: { hood, alpha: fa } });
         else figure(ctx, v, p, 'hacker', a, hash(x.id, 5, 3), { hood, alpha: fa });
         if (!use3) overlays.push(() => figure(ctx, v, p, 'hacker', a, hash(x.id, 5, 3), { hood, alpha: 0.3 * fa }));
         if (fa > 0.5 && b.caughtAt === undefined) drawnRivals.push({ id: x.id, x: p.x, y: p.y });
@@ -1868,7 +1975,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     });
   }
   if (!s.travel) {
-    const a = animate('runner', r.pos, dtMs, inChase(s));
+    const a = animate('runner', me.pos, dtMs, inChase(s));
     const rp = runnerPose(s, a, now);
     const clip = playing(RPS);
     // The title shows you in your hood whatever you wore last (titleScene.figure): the hooded hacker look, only while the scene is up.
@@ -1894,9 +2001,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     }
     const ra = clip === 'hideIn' ? 1 - RPS.u : clip === 'emerge' ? Math.min(1, RPS.u / 0.15) : 1;
     sprites.push({
-      depth: cc.x + cc.y,
+      depth: liftDepth(cc, me.h),
       draw: () => {
-        const p = toScreen(v, cc.x, cc.y);
+        const p = lifted(v, cc, me.h);
         const susp0 = Math.max(0, ...huntersHere(s).map((h) => h.suspicion));
         if (!hidden) {
           // Selection disc under you, coloured like the plumbob.
@@ -1904,7 +2011,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
           const pulse = 1 + Math.sin(now / 350) * 0.06;
           ctx.fillStyle = `rgba(${col},0.22)`; ctx.strokeStyle = `rgba(${col},0.95)`; ctx.lineWidth = 2;
           ctx.beginPath(); ctx.ellipse(p.x, p.y, 11 * scale * pulse, 5.5 * scale * pulse, 0, 0, 7); ctx.fill(); ctx.stroke();
-          if (use3 && !s.stay) people.push({ x: cc.x, y: cc.y, look: rlook, a, seed: 0.31, o: { lying: !!r.sleep, big: true, hood: runnerHood, pose: rp, alpha: ra } });
+          if (use3 && !s.stay) people.push({ x: cc.x, y: cc.y, z: me.h, look: rlook, a, seed: 0.31, o: { lying: !!r.sleep, big: true, hood: runnerHood, pose: rp, alpha: ra } });
           else if (!use3) figure(ctx, v, p, rlook, a, 0.31, { lying: !!r.sleep, big: true, hood: runnerHood, pose: rp, alpha: ra });
         }
         const susp = Math.max(0, ...huntersHere(s).map((h) => h.suspicion));
@@ -1943,6 +2050,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   else if (blackoutNow && !use3) { ctx.fillStyle = 'rgba(4,6,18,0.45)'; ctx.fillRect(0, 0, v.w, v.h); }
   if (!use3) rain2D(ctx, v, v.scene ? v.scene.rain : weatherAt(s.t).rain, now);
   for (const b of beams) drawBeam(ctx, v, s, b.h, b.fan, inBeam(s, b.h, r.pos) && !runnerHidden(s), now);
+  if (s.drone && !s.travel) drawDrone(ctx, v, s, me, now);
+  if (up && !s.travel && !r.stun) heatMeter(ctx, v, lifted(v, tileToCell(me.pos), me.h), roofHeat(s), now);
+  if (r.stun && !s.travel) { const p = lifted(v, tileToCell(me.pos), me.h); stunSparks(ctx, p, v.tw / 64, now); }
   if (lid) lid.draw(ctx, v);
   // Vision: the world beyond what you can see fades into dusk.
   if (!s.travel) {
@@ -2124,7 +2234,7 @@ const wallN = new Map<number, number>();
 export const has3D = () => !!R3;
 export function set3D(r: Renderer3D | null) { R3 = r; gcache = null; atlas = null; scene3 = null; wallF.clear(); wallN.clear(); }
 /** A person to draw this frame: the original 2D figure, placed in the 3D world as a sprite. */
-type Fig = { x: number; y: number; look: Look; a: Anim; seed: number; o: NonNullable<Parameters<typeof figure>[6]> };
+type Fig = { x: number; y: number; /** Storeys up (roofs, ladders, cables). */ z?: number; look: Look; a: Anim; seed: number; o: NonNullable<Parameters<typeof figure>[6]> };
 let atlas: Layer | null = null, atlasWho = '', atlasAt = 0, atlasHeads: HeadEntry[] = [];
 type HeadEntry = { parts: HeadPart[]; face: 1 | -1 } & ReturnType<typeof headPlacement>;
 /** headParts, remembered per look: the same few dozen looks recur every frame, so nothing is rebuilt per figure per frame. */
@@ -2141,7 +2251,7 @@ function atlas3(v: View, all: Fig[]) {
     .sort((p, q) => p.x + p.y - (q.x + q.y)).slice(-60);
   const dpr = R3!.sceneDpr(), tw = v.tw * dpr, cw = Math.ceil(tw * 0.8), ch = Math.ceil(tw * 0.55);
   const cols = 6, rows = Math.max(2, Math.ceil(figs.length / cols / 2) * 2);
-  const at = figs.map((f) => ({ x: f.x, y: f.y }));
+  const at = figs.map((f) => ({ x: f.x, y: f.y, z: f.z ?? 0 }));
   // The head is drawn in 3D (lit, posed with the body) when the sprite is solid; fading or sinking people keep their sprite head.
   const place = figs.map((f) => headPlacement(f.a, f.o));
   const heads = figs.map((f, i) => ({ parts: headPartsFor(f.o.app, !!f.o.nemesis, f.look, f.o.hood), face: f.a.face, ...place[i] }));
@@ -2272,7 +2382,8 @@ function scene3D(d: District): Scene3D {
       for (let i = first; i < boxes.length; i++) boxes[i].o = i - first;
     }
   REC = null;
-  return (scene3 = { key, CW, CH, ground: c, glassy: th0.glass, boxes, blds, balls, signs, trees, lamps, neon, surf });
+  const rf = roofsOf(d);
+  return (scene3 = { key, CW, CH, ground: c, glassy: th0.glass, boxes, blds, balls, signs, trees, lamps, neon, surf, gear: { ladders: rf.ladders, cables: rf.cables, hatches: rf.hatches, spots: rf.spots } });
 }
 /**
  * 3D only: what each cell's surface is (0 street, 1 paved, 2 grass, 3 solid building, 4 room), and wear painted onto the

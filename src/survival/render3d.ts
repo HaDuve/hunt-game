@@ -10,6 +10,9 @@ import { Fx3D, fxSceneFrom } from './fx3d';
 import { drawGlyph } from './icons';
 import { HeadPart, MAX_HEAD_PARTS } from './figure';
 import { Stage3D, StageFrame } from './stage3d';
+import { NOIR } from './neon';
+import { cableAt, type Roofs } from './roofs';
+import { SCALE } from './world';
 export type { StageFrame } from './stage3d';
 
 /** A box a 2D prop function drew, recorded: cell units on the ground, heights in stories. */
@@ -65,9 +68,11 @@ export type Scene3D = {
   neon: { x: number; y: number; color: string }[];
   /** One byte per cell: 0 street, 1 paved, 2 grass, 3 solid building, 4 room you can look into. Drives baked AO and puddles. */
   surf?: Uint8Array;
+  /** Roof gear (decision 174): what the roofs.ts rules use, drawn as they are. */
+  gear?: Pick<Roofs, 'ladders' | 'cables' | 'hatches' | 'spots'>;
 };
 /** `fresh: false`: the sheet was not redrawn this frame (same people, poses kept), so it needn't be uploaded again. */
-export type Figs = { canvas: Surface2D; cols: number; rows: number; at: { x: number; y: number }[]; fresh?: boolean;
+export type Figs = { canvas: Surface2D; cols: number; rows: number; at: { x: number; y: number; /** Storeys up (roofs, decision 174). */ z?: number }[]; fresh?: boolean;
   /** Per figure (same order as `at`): the detailed 3D head parts (figure.ts headParts) and which way it faces. */
   heads?: { parts: HeadPart[]; face: 1 | -1;
     /** Pose from figure.ts headPlacement: offset from the resting head spot (model units, right/up), size factor, clockwise tilt (rad), alpha; `show` false: the sprite keeps its own head. */
@@ -603,6 +608,51 @@ export class Renderer3D {
   /** Free what the renderer built that three.js doesn't own: the hideout set (geometry, materials, trace texture). */
   dispose() { this.stage.dispose(); }
 
+  /** Roof gear (decision 174), merged into the static mesh: ladders up the walls, masts with cables slung downhill between
+   *  them (a smooth sagging line, never flat), hatches, skylights, rain barrels and roof gardens. Roof pieces hide with the
+   *  roof lift like the rest of the roof. */
+  private roofGear(g: Geo, gear: NonNullable<Scene3D['gear']>, CW: number, CH: number, st: (x: number, y: number) => number) {
+    const T = SCALE, rail = col('#8a8f99'), rung = col('#a9aeb7'), mast = col('#2a2633'), line = col(NOIR.cable), hot = col('#ff3bd4');
+    const roofOf = (c: { x: number; y: number }): QOpt => ({ cell: [(c.x + 0.5) / CW, (c.y + 0.5) / CH, 1] });
+    const wallOf = (c: { x: number; y: number }): QOpt => ({ cell: [(c.x + 0.5) / CW, (c.y + 0.5) / CH, 0] });
+    for (const l of gear.ladders) {
+      const h = st(l.cell.x, l.cell.y) * SH, o = wallOf(l.cell), u = (l.face === 'S' ? l.foot.x : l.foot.y) / T, w = 0.09, d = 0.035;
+      // Two rails and a rung every half storey, standing just off the wall.
+      const at = (a: number, b: number, y0: number, y1: number, c: THREE.Color) => l.face === 'S'
+        ? g.box(a, y0, l.cell.y + 1 + 0.005, b, y1, l.cell.y + 1 + d, c, c, o)
+        : g.box(l.cell.x + 1 + 0.005, y0, a, l.cell.x + 1 + d, y1, b, c, c, o);
+      at(u - w, u - w + 0.014, 0, h + 0.12, rail); at(u + w - 0.014, u + w, 0, h + 0.12, rail);
+      for (let y = 0.12; y < h; y += SH * 0.5) at(u - w, u + w, y, y + 0.012, rung);
+    }
+    for (const c of gear.cables) {
+      const a = cableAt(c, 0), b = cableAt(c, 1);
+      // Masts at both ends (on the roof, or a pole in the street), then the line as a thin ribbon of short straight runs.
+      g.box(a.x - 0.018, c.fromH * SH, a.y - 0.018, a.x + 0.018, a.h * SH + 0.02, a.y + 0.018, mast, mast, roofOf(c.fromCell));
+      g.box(b.x - 0.018, c.toH * SH, b.y - 0.018, b.x + 0.018, b.h * SH + 0.02, b.y + 0.018, mast, mast, c.toIsland >= 0 ? roofOf(c.toCell) : {});
+      g.ball(a.x, a.h * SH + 0.02, a.y, 0.018, 0.018, 0.018, hot, { ...roofOf(c.fromCell), glow: hot });
+      // The line itself never hides with a sinking roof: you ride it in front of the building you left.
+      const n = 16, o: QOpt = {};
+      for (let i = 0; i < n; i++) {
+        const p = cableAt(c, i / n), q = cableAt(c, (i + 1) / n), y0 = p.h * SH, y1 = q.h * SH, t = 0.014;
+        // A ribbon facing the camera (up and toward +x+z) and one lying flat, so it reads from any angle.
+        // Both windings: the static mesh culls back faces, and a cable can run any way.
+        g.quad([p.x, y0 - t, p.y], [q.x, y1 - t, q.y], [q.x, y1 + t, q.y], [p.x, y0 + t, p.y], line, o);
+        g.quad([q.x, y1 - t, q.y], [p.x, y0 - t, p.y], [p.x, y0 + t, p.y], [q.x, y1 + t, q.y], line, o);
+        g.quad([p.x - t, y0, p.y + t], [q.x - t, y1, q.y + t], [q.x + t, y1, q.y - t], [p.x + t, y0, p.y - t], line, o);
+        g.quad([q.x - t, y1, q.y + t], [p.x - t, y0, p.y + t], [p.x + t, y0, p.y - t], [q.x + t, y1, q.y - t], line, o);
+      }
+    }
+    for (const h of gear.hatches) {
+      const x = h.at.x / T, z = h.at.y / T, y = st(h.cell.x, h.cell.y) * SH, o = roofOf(h.cell);
+      if (h.kind === 'skylight') { g.box(x - 0.2, y, z - 0.2, x + 0.2, y + 0.03, z + 0.2, col('#3a4a5c'), mast, o); g.box(x - 0.17, y + 0.03, z - 0.17, x + 0.17, y + 0.04, z + 0.17, col('#9fd4ff'), col('#9fd4ff'), { ...o, glow: col('#1d3550'), gloss: 0.9 }); }
+      else { g.box(x - 0.12, y, z - 0.12, x + 0.12, y + 0.06, z + 0.12, col('#5c5f66'), mast, o); g.box(x - 0.1, y + 0.06, z - 0.1, x + 0.1, y + 0.07, z + 0.1, col('#7a7f88'), col('#7a7f88'), o); }
+    }
+    for (const sp of gear.spots) {
+      const x = sp.at.x / T, z = sp.at.y / T, y = st(sp.cell.x, sp.cell.y) * SH, o = roofOf(sp.cell);
+      if (sp.kind === 'barrel') { g.ball(x, y + 0.09, z, 0.07, 0.09, 0.07, col('#3d6f8a'), o); g.ball(x, y + 0.18, z, 0.07, 0.01, 0.07, col('#24485c'), o); }
+      else for (let i = 0; i < 3; i++) { g.box(x - 0.25 + i * 0.17, y, z - 0.12, x - 0.1 + i * 0.17, y + 0.05, z + 0.12, col('#5a3d26'), col('#4a3220'), o); g.ball(x - 0.175 + i * 0.17, y + 0.09, z, 0.06, 0.05, 0.1, col('#4f9a3a'), o); }
+    }
+  }
   /** Build one district as a handful of meshes. Called when you enter a district. */
   private build(sc: Scene3D) {
     this.cur = sc;
@@ -838,6 +888,7 @@ export class Renderer3D {
       g.box(d.x0, d.y0, d.z0, d.x1, d.y1, d.z1, c, c, o);
     }
     this.dressL = dressLights(dressed);
+    if (sc.gear) this.roofGear(g, sc.gear, CW, CH, st);
     this.bakeRefl(sc, wins);
     const geo = g.build();
     const mesh = new THREE.Mesh(geo, this.world('static'));
@@ -1047,7 +1098,7 @@ export class Renderer3D {
     m.uniforms.uRimOff.value.set(-0.011 / f.cols, 0.016 / f.rows);
     const n = Math.min(MAXP, f.at.length);
     for (let i = 0; i < n; i++) {
-      this.figPos[i * 3] = f.at[i].x; this.figPos[i * 3 + 1] = 0; this.figPos[i * 3 + 2] = f.at[i].y;
+      this.figPos[i * 3] = f.at[i].x; this.figPos[i * 3 + 1] = (f.at[i].z ?? 0) * SH; this.figPos[i * 3 + 2] = f.at[i].y;
       this.figUV[i * 2] = i % f.cols; this.figUV[i * 2 + 1] = f.rows - 1 - Math.floor(i / f.cols);
     }
     g.instanceCount = n; (this.figShadow.geometry as THREE.InstancedBufferGeometry).instanceCount = n;
@@ -1070,7 +1121,7 @@ export class Renderer3D {
         const fx = ox * ct + oy * st + (h.dx ?? 0) * 0.0135, up = (-ox * st + oy * ct) / KY + (h.dy ?? 0) * U, fz = p.at[2] * R * sc;
         // Forward (+x) is screen-right, depth (+z) toward the camera.
         M.makeRotationAxis(this.hAxis, -tilt).scale(this.hS.set(p.size[0] * R * sc, p.size[1] * R * sc, p.size[2] * R * sc));
-        M.setPosition(f.at[i].x + KY * 0.22 + 0.70711 * (fx + fz), UP + up, f.at[i].y + KY * 0.22 + 0.70711 * (fz - fx));
+        M.setPosition(f.at[i].x + KY * 0.22 + 0.70711 * (fx + fz), UP + up + (f.at[i].z ?? 0) * SH, f.at[i].y + KY * 0.22 + 0.70711 * (fz - fx));
         m.setMatrixAt(k, M); m.setColorAt(k, C.set(p.color).multiplyScalar(p.glow ? 2.6 : 1));
       }
     }

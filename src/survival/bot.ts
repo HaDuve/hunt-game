@@ -3,7 +3,7 @@
 import { pickSkill, runSummary, skillOffer } from './rpg';
 import {
   Action, CLUES, Joker, Npc, revealing, districtLight, nightK, torchOn, SimState, rumoured, spotsNear, spotWait, fenceHop, SpotVerb, pickJoker, useJoker, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, outOfCharacter, queue, tick, START, DAY, SURVIVE_DAYS, outfitKnown,
-  serving, MIN_PER_SEC, SLEEP_FF, IDLE_FF, peek, streetSide,
+  serving, MIN_PER_SEC, SLEEP_FF, IDLE_FF, onRoof, roofOptions, roofHeat, peek, streetSide,
 } from './sim';
 import { CITY, District, GATE_CELL, Side } from './city';
 import { RunSetup } from './meta';
@@ -157,6 +157,19 @@ function think(s: SimState, m: Mind, stats: RunStats) {
   if ((here || (r.clues < CLUES && !s.clues.some((c) => c.known) && s.t - m.arrivedAt > 120)) && !night) use('scan');
   // A ping coming and nowhere safe to be: go off the grid.
   if (s.ping.warned && !r.sleep) use('regen');
+  // Roofs (decision 174): up there only to break a chase. Leap away from a hunter who follows you up; come down by the
+  // nearest way once it's quiet, or before the drones come.
+  if (onRoof(s)) {
+    if (r.current || r.stun || busyWith('roof')) return;
+    const after = huntersHere(s).filter((h) => h.mode === 'chase' || h.climb || ((h.z ?? 0) === 1 && dist(h.pos, r.pos) < 16));
+    if (!after.length && roofHeat(s) < 0.15) return;
+    // Away from whoever is after you: leaps first (they can't follow), then the way down that lands furthest from them.
+    const ways = roofOptions(s, r.pos, Infinity).filter((o) => !o.wait && o.land && (o.verb === 'descend' || o.verb === 'ride' || o.verb === 'dropIn' || (o.verb === 'leap' && after.length)));
+    const cost = (o: (typeof ways)[number]) => dist(o.at, r.pos) * 0.5 - (after.length ? Math.min(...after.map((h) => dist(h.pos, o.land!))) * 1.5 : 0) - (o.verb === 'leap' ? 8 : 0);
+    const best = ways.sort((a, b) => cost(a) - cost(b))[0];
+    if (best) return set('roof', { kind: 'spot', ...best });
+    return;
+  }
   // 1. Danger: run and hide (players react to hunters on screen).
   const { close } = threat(s, m);
   if (close.length && !(r.sleep?.quality === 'couch') && !r.hiding) {
@@ -170,6 +183,9 @@ function think(s: SimState, m: Mind, stats: RunStats) {
       const opt = fenceHop(s, fence.c);
       if (opt) return set('trick', { kind: 'spot', ...opt });
     }
+    // Up a ladder: most hunters follow slower, and none can leap after you.
+    const up = roofOptions(s, r.pos, 10).filter((o) => o.verb === 'climb').sort((a, b) => dist(a.at, r.pos) - dist(b.at, r.pos))[0];
+    if (up && r01(m) < 0.35) return set('trick', { kind: 'spot', ...up });
     const phone = nearestPos(r.pos, PHONES[d]);
     if (!chased && phone && dist(phone, r.pos) < 20 && r01(m) < 0.4) return set('trick', { kind: 'spot', at: phone, spot: 'phone', verb: 'tip' });
     const bin = nearestPos(r.pos, BINS[d]);
