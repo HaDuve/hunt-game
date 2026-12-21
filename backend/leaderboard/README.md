@@ -26,7 +26,7 @@ Then give the game the address and release:
 EXPO_PUBLIC_BOARD_URL=https://survive-board.<you>.workers.dev
 ```
 
-Without that variable the game keeps a local board on the device and never calls the network.
+Without that variable the game never calls the network: the leaderboard says it is offline and runs are not posted. There is no board kept on the device.
 
 ## What is stored
 

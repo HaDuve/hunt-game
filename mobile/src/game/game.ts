@@ -1459,10 +1459,9 @@ export class Game {
     const sum = runSummary(s), tally = runTally(s);
     this.standing = this.board.record({ name: this.meta.you.alias || 'Runner', score: sum.score, level: sum.level, days: Math.min(SURVIVE_DAYS, tally.days), shards: tally.shards, won: res.kind === 'win', close: sum.close, grade: sum.best, seed: this.runSeed }, () => this.emit());
   }
-  /** The board sheet: this device's runs at once, the shared boards as they load. */
-  openBoard(kind: BoardKind = this.board.online ? 'day' : 'local') {
+  /** The board sheet: the shared boards as they load (rows stay null when offline or the backend did not answer). */
+  openBoard(kind: BoardKind = 'day') {
     sfx.sfx('open');
-    if (kind === 'local') { this.boardOpen = { kind, rows: this.board.localRows(), loading: false }; this.emit(); return; }
     const open = { kind, rows: null as BoardRow[] | null, loading: true };
     this.boardOpen = open; this.emit();
     void this.board.top(kind).then((rows) => { if (this.boardOpen !== open) return; open.rows = rows; open.loading = false; this.boardOpen = { ...open }; this.emit(); });
