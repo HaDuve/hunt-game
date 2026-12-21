@@ -3,8 +3,8 @@
 // pair (next door and several hops away) in the classic city, its mirror and many planned cities of 3 to 9 districts.
 import { afterAll, describe, expect, it } from 'vitest';
 import { CITY, GATES, KINDS, STARTER, Side, buildCity, gateArrival, planCity } from './city';
-import { roadToward, roadsOut, routeToward } from './gpsRoute';
-import { Pos } from './world';
+import { STOP_BACK, roadToward, roadsOut, routeToward, stopBefore } from './gpsRoute';
+import { Pos, SCALE } from './world';
 
 const walk = (a: Pos, b: Pos) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 const neighbours = (d: number) => Object.values(CITY[d].gates) as number[];
@@ -166,5 +166,31 @@ describe('GPS: the road sign toward a waypoint in another district', () => {
         expect(r.arrive).toEqual(gateArrival(r.to, c.id, r.lane));
       }
     }
+  });
+
+  it('the goal is marked a cell before the sign on your way there, never under it (every road, every start)', () => {
+    for (const build of [() => buildCity(STARTER), CITIES[CITIES.length - 1].build]) {
+      build();
+      for (const c of CITY) for (const r of roadsOut(c.id)) for (const pos of spots(c.id)) {
+        const path = c.grid.path(pos, r.at);
+        if (path.length <= STOP_BACK) continue;
+        const stop = stopBefore(path, pos);
+        // On the street, exactly one cell of walking short of the road out, on the side you come from.
+        expect(c.grid.walkable(stop)).toBe(true);
+        expect(path.indexOf(stop)).toBe(path.length - 1 - STOP_BACK);
+        expect(c.grid.path(stop, r.at).length).toBeLessThanOrEqual(STOP_BACK);
+        // Not in the pocket under the sign: the pole stands at the pocket's mouth, a cell out from here.
+        const cell = { x: Math.floor(stop.x / SCALE), y: Math.floor(stop.y / SCALE) };
+        expect(GATES[r.side].some((g) => g.x === cell.x && g.y === cell.y)).toBe(false);
+      }
+    }
+  });
+
+  it('closer than a cell to the sign: the goal is your next step (or where you stand)', () => {
+    const a = { x: 1, y: 1 }, b = { x: 2, y: 1 };
+    expect(stopBefore([b], a)).toEqual(b);
+    expect(stopBefore([], a)).toEqual(a);
+    const long = Array.from({ length: 20 }, (_, i) => ({ x: i, y: 0 }));
+    expect(stopBefore(long, a)).toEqual({ x: 19 - STOP_BACK, y: 0 });
   });
 });

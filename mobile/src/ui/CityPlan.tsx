@@ -108,10 +108,14 @@ function BarrierArt({ a, b, kind, W, H }: { a: number; b: number; kind: Barrier;
   );
 }
 
+/** Tags that get a glyph on the plan. "Crowded" (an eye) read as nothing on the map (owner, Dec 2026): it says so in words
+ *  on the district's card instead. */
+const MAP_TAGS = new Set(['blackout', 'bulb', 'shield', 'hide']);
+
 /** A district's name plate under its plan, with how it plays as a row of small glyphs (decision 130). `tone` colours
  *  the plate for "you are here" or "you start here". */
 export function DistrictLabel({ id, W, H, tone, ink }: { id: number; W: number; H: number; tone?: string; ink?: string }) {
-  const c = CITY[id], box = planBox(id, W, H), k = labelScale(W, H), tags = districtTags(c);
+  const c = CITY[id], box = planBox(id, W, H), k = labelScale(W, H), tags = districtTags(c).filter((t) => MAP_TAGS.has(t.icon));
   return (
     <G>
     {/* How it plays: small glyphs in the plan's lower right corner, clear of the roads and the plate. */}

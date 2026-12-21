@@ -1531,7 +1531,7 @@ export function spotsNear(s: SimState, p: Pos): SpotOption[] {
   if (c === 'S') for (const d of CITY) if (d.hasSubway && d.id !== s.d) out.push({ at, spot: 'subway', verb: 'go', dest: d.id, label: `🚇 Dodge fare to ${d.name}` });
   if (c === 'V') out.push({ at, spot: 'van', verb: 'go', label: '📦 Hide in a van' });
   for (const cl of s.clues) if (cl.d === s.d && dist(cl.at, p) < 6) out.push({ at: cl.at, spot: 'clue', verb: 'pickup' });
-  if (s.runner.clues >= CLUES && s.exit.d === s.d && dist(s.exit.at, p) < 6) out.push({ at: s.exit.at, spot: 'exit', verb: 'leave' });
+  // No menu for the backdoor (owner, Dec 2026): like a gate, you just walk through it (`walkThrough`).
   // What you see is what you get: a bench, a bin or a fountain is solid, so you use it from the nearest tile you can stand on.
   for (const o of out) if (!g.walkable(o.at)) o.at = g.nearestWalkable(o.at);
   for (const o of out) { const w = spotWait(s, o.verb, o.at); if (w.wait > 0) { o.wait = w.wait; o.why = w.why; } }
@@ -1958,7 +1958,7 @@ function finishInner(s: SimState, a: Action) {
       }
     }
     if (a.verb === 'leave') {
-      if (exitOpen(s)) { s.result = { kind: 'win', text: `You slipped out of the city after ${SURVIVE_DAYS} days.` }; note(s, 'end', 'Out through the backdoor'); }
+      if (canEscape(s)) escape(s);
       else toast(s, `🚪 Sealed until ${EXIT_AT}.`);
     }
     if (a.verb === 'hop' && a.land) {
@@ -3017,6 +3017,21 @@ function runHunters(s: SimState, dt: number) {
 /** Sitting, relaxing, browsing, feeding pigeons or waiting on a wash, calm for a while: the heat cools faster. */
 export const layingLow = (s: SimState) => !!s.runner.idle && s.t - s.runner.idle.since >= IDLE.calm && !inChase(s);
 /** Walking into a road-out pocket, up to or past its sign, sets you off for the next district (no menu). */
+/** How close (tiles) to the backdoor counts as stepping through it. */
+export const BACKDOOR_REACH = 1.5;
+/** Everything the backdoor asks for: the whole key, its district, and the hour it opens. */
+export const canEscape = (s: SimState) => s.runner.clues >= CLUES && s.exit.d === s.d && exitOpen(s);
+function escape(s: SimState) {
+  s.result = { kind: 'win', text: `You slipped out of the city after ${SURVIVE_DAYS} days.` };
+  note(s, 'end', 'Out through the backdoor');
+}
+/** The backdoor needs no action press (owner, Dec 2026): once it can let you out, walking into it is the escape (at street level). */
+function walkThrough(s: SimState) {
+  const r = s.runner;
+  if (s.escort || r.sleep || r.hiding || onRoof(s) || s.result || !canEscape(s) || dist(r.pos, s.exit.at) >= BACKDOOR_REACH) return;
+  r.queue = []; r.path = [];
+  escape(s);
+}
 function walkOut(s: SimState) {
   const r = s.runner;
   if (s.escort || r.sleep || r.current || r.hiding || s.result) return;
@@ -3043,6 +3058,8 @@ export function tick(s: SimState, dt: number) {
   }
   runGoal(s);
   runRunner(s, dt);
+  walkThrough(s);
+  if (s.result) return;
   if (!s.travel) walkOut(s);
   if (s.travel) return;
   runNpcs(s, dt);

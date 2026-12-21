@@ -7,7 +7,7 @@
 // goal district to the waypoint. When two roads out tie, the one nearer the goal wins. Walks inside a district are
 // measured block by block (streets run on a grid, so the Manhattan distance is the walk).
 import { CITY, District, GATES, Side, gateArrival } from './city';
-import { Pos } from './world';
+import { Pos, SCALE } from './world';
 
 export type RoadOut = {
   /** The district this road leads to. */
@@ -19,6 +19,16 @@ export type RoadOut = {
   /** Where you come in over there (the same lane). */
   arrive: Pos;
 };
+
+/** How far before the road sign the GPS marks the goal, in tiles along your walk there: one cell. */
+export const STOP_BACK = SCALE;
+/** Where the GPS marks the goal on the way out of a district (owner, Dec 2026: "shows the goal right underneath the
+ *  street sign, not before it"): a cell back along your street route to the road out, on the side you come from, so
+ *  the gold ring sits before the sign and not under its pole. `path` is the street route there (from the tile after
+ *  yours to the road out); closer than that, it's your next step, and `here` if you're already there. */
+export function stopBefore(path: Pos[], here: Pos): Pos {
+  return path.length > STOP_BACK ? path[path.length - 1 - STOP_BACK] : path.length ? path[0] : here;
+}
 
 /** One more district to cross always costs more than any walk inside one (fewest districts first, then the walk). */
 const HOP = 1e6;

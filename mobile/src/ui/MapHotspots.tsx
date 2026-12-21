@@ -3,7 +3,7 @@
 // the exact spot pressed. Laid over the map's SVG, box for box, so the art stays one drawing.
 import { useState } from 'react';
 import { GestureResponderEvent, Platform, View, ViewStyle } from 'react-native';
-import { CITY, kindOf } from '../../../src/survival/city';
+import { CITY, districtTags, kindOf } from '../../../src/survival/city';
 import { DISTRICT_LORE } from '../../../src/survival/lore';
 import { planRect, pressFraction } from './mapGeom';
 import { Press } from './focus';
@@ -14,7 +14,7 @@ import { u } from './theme';
 export type DistrictNow = { here?: boolean; hunters?: number; nemesis?: boolean; signal?: boolean; rumour?: boolean; exit?: boolean; friends?: boolean; fresh?: boolean; pin?: boolean };
 export function districtCard(id: number, now: DistrictNow, pick?: string): HintBody {
   const c = CITY[id], k = kindOf(c.key);
-  const rows: [string, string][] = [['star', c.edge]];
+  const rows: [string, string][] = [['star', c.edge], ...districtTags(c).map((t) => [t.icon, t.label] as [string, string])];
   if (now.here) rows.push(['pin', 'You are here']);
   if (now.hunters !== undefined) rows.push(['eye', now.hunters ? `${now.hunters} hunter${now.hunters > 1 ? 's' : ''} seen here` : 'No hunters seen here']);
   if (now.nemesis) rows.push(['skull', 'Your nemesis patrols here']);
