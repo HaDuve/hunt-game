@@ -1,7 +1,7 @@
 // The app's screen logic (src/game/game.ts) without React: the same flow the browser build's ui.ts runs.
 import { beforeEach, describe, expect, it } from 'vitest';
 import { STOP_BACK, roadToward } from '../../src/survival/gpsRoute';
-import { bond, pickPerson, ACT_HOLD, ACT_MAX, ACT_PEOPLE, ENGAGE_ZOOM, nextHop, ARRIVE_MS, BREAKOUT, CINE, DEPART_MS, DEPLOY, Game, orderNearby, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
+import { bond, pickPerson, ACT_HOLD, ACT_MAX, ACT_PEOPLE, ENGAGE_ZOOM, nextHop, ARRIVE_MS, BREAKOUT, CINE, DEPART_MS, DEPLOY, CUE_MS, Game, orderNearby, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
 import { lidRainPlaying, setAudioPlatform, unlock } from '../../src/survival/audio';
 import { fakePlatform } from '../../src/survival/fakeAudio';
 import { MIN_PER_SEC, START, fenceHop, grid, newSim, queue, roofs, spotsNear } from '../../src/survival/sim';
@@ -521,18 +521,24 @@ describe('waypoints', () => {
 });
 
 describe('hud', () => {
-  it('toasts: at most two, fade at 3.6 s, gone at 4 s, counted as unread', () => {
+  it('log lines never show over the street: they count as unread, and what matters floats up as a world cue (QA round, Dec 2026)', () => {
     deployed();
     g.skipTips(); g.tip = null;
+    const before = g.unread, pops = g.pops.length;
     const push = (text: string) => g.s.toasts.push({ text, t: g.s.t } as never);
-    push('💧 one'); push('🍔 two'); push('🧩 three');
+    push('🪑 You sit down for a while.'); push('🛏️ Beds open at 20:00.'); push('👣 Followed! A camera saw you. A hunter gets here in 4 min: move away now.');
     clk.advance(50, g);
-    expect(g.toasts.map((t) => t.text)).toEqual(['🧩 three', '🍔 two']);
-    expect(g.unread).toBeGreaterThanOrEqual(3);
-    clk.advance(3600, g);
-    expect(g.toasts.every((t) => t.out)).toBe(true);
-    clk.advance(500, g);
-    expect(g.toasts).toHaveLength(0);
+    expect(g.unread - before).toBe(3);
+    expect(g.pops.slice(pops).map((p) => [p.text, p.tone, p.ms])).toEqual([['OPENS 20:00', 'bad', CUE_MS.small], ['FOLLOWED', 'bad', CUE_MS.big]]);
+    expect('toasts' in g).toBe(false);
+  });
+  it('a radio relay you can hear comes in over the radio flash', () => {
+    deployed();
+    clk.advance(CINE.ms + 300, g);
+    g.radio = null; g.s.buffs = { scanner: g.s.t + 100 } as never;
+    g.s.toasts.push({ t: g.s.t, text: '📻 The crew splits up again.' });
+    clk.advance(50, g);
+    expect((g.radio as { text: string } | null)?.text).toBe('The crew splits up again.');
   });
 
   it('a clue draft opens the joker hand; taking one adds it and closes the menu with a glow (playtest feedback)', () => {
@@ -1787,7 +1793,7 @@ describe('radio flash (#61)', () => {
     expect(g.bubbles.some((b) => b.who.kind === 'hunter' && b.who.id === 2)).toBe(false);
     g.s.toasts.push({ t: g.s.t, text: '📻 They\'re searching round where they lost you.' });
     clk.advance(100, g);
-    expect(g.toasts.some((t) => t.text.startsWith('📻'))).toBe(false);
+    expect(g.radio).toBeNull();
     // A hunter shouting in plain sight is still heard.
     say({ kind: 'hunter', id: 3 }, 'Hey, you!', clk.now());
     expect(g.bubbles.some((b) => b.who.kind === 'hunter' && b.who.id === 3)).toBe(true);

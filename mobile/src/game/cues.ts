@@ -1,0 +1,116 @@
+// World cues (QA round, Dec 2026): the log toasts are gone from the screen, so what only a toast used to say is now said
+// on the street, as a short word that floats up off the runner (the same pop the rewards use). Everything still goes in
+// the event log. A line not listed here is either visible in the world already (bubbles, the drone, the HONK! plate, the
+// spotted banner, beat cards, need and XP pops, the HUD ping pill) or is flavour: it stays in the log only.
+import type { Pop } from './game';
+
+/** `big`: boxed and held longer, for warnings and wins you must not miss. */
+export type Cue = { word: string; tone: Pop['tone']; big?: boolean };
+type Rule = [RegExp, Cue | ((m: RegExpMatchArray) => Cue)];
+
+const no = (word: string): Cue => ({ word, tone: 'bad' });
+const warn = (word: string): Cue => ({ word, tone: 'bad', big: true });
+const good = (word: string, big = false): Cue => ({ word, tone: 'good', big });
+const lead = (word: string): Cue => ({ word, tone: 'rare', big: true });
+const hack = (word: string, big = false): Cue => ({ word, tone: 'gold', big });
+
+/** First match wins, so the narrow lines come before the broad ones. */
+const RULES: Rule[] = [
+  // ---- You tried, and it didn't happen: the reason, where you stand. ----
+  [/^Can’t get there/u, no('CAN’T REACH')],
+  [/Beds open at (\d\d:\d\d)/u, (m) => no(`OPENS ${m[1]}`)],
+  [/Sealed until (\d\d:\d\d)/u, (m) => no(`SEALED TILL ${m[1]}`)],
+  [/Not again yet: try in ([\dh]+(?: min)?)/u, (m) => no(`WAIT ${m[1].replace(' min', 'm')}`)],
+  [/line's dead\. Try again in (\d+h)/u, (m) => no(`WAIT ${m[1]}`)],
+  [/is closed|sign: closed|We're closing|Kitchen's closed|We hand out leftovers from/u, no('CLOSED')],
+  [/Still full|every bed is taken/u, no('FULL')],
+  [/One bowl each|You already asked|pot's empty|nothing left right now/u, no('COME BACK LATER')],
+  [/picked clean/u, no('PICKED CLEAN')],
+  [/wet cardboard|Just flyers for lost cats|Nothing in the papers|Nothing new: you already know/u, no('NOTHING')],
+  [/Bone dry/u, no('DRY')],
+  [/Nothing in the dryers fits/u, no('NO FIT')],
+  [/Missed it! The van/u, no('MISSED IT')],
+  [/^🚗 It drove off/u, no('GONE')],
+  [/No opening\. Wait until/u, no('NO OPENING')],
+  [/Too winded to jump/u, no('TOO WINDED')],
+  [/Start with a chat first/u, no('CHAT FIRST')],
+  [/No safehouse in this district/u, no('NO SAFEHOUSE HERE')],
+  [/No hunter here is free/u, no('NO TAKERS')],
+  [/No shard signals left/u, no('NO SIGNALS LEFT')],
+  [/is full\.$/u, no('DECK FULL')],
+  [/Nothing left to sell/u, no('SOLD OUT')],
+  [/still a hacker hoodie|still hacker gear|No wash makes a hacker hoodie/u, no('STILL A HACKER')],
+  [/Safe till morning\. You get up on your own/u, no('ASLEEP TILL MORNING')],
+  [/Nobody nearby to send credit|nobody is close enough to blind/u, no('NOBODY IN RANGE')],
+
+  // ---- Danger you have to act on. ----
+  [/called it in!|called the corp on you/u, warn('CALLED IN')],
+  [/^👣 Followed!/u, warn('FOLLOWED')],
+  [/^📡 Ping in|trips an alarm\. Ping in|call was logged: ping in/u, warn('PING SOON')],
+  [/^🛡️/u, warn('HUNTER INCOMING')],
+  [/^👀 .*A hunter comes to check/u, warn('HUNTER CHECKING')],
+  [/^👁 They know what you're wearing/u, warn('LOOK KNOWN')],
+  [/pigeons burst into the air/u, warn('SOMEONE COMING')],
+  [/hunter questioned someone you met/u, warn('WITNESS TALKED')],
+  [/^⚡ .* unlocked /u, warn('HUNTER UPGRADED')],
+  [/^🛸 A drone is up/u, warn('DRONE UP')],
+  [/^🛸 The drone has you/u, warn('DRONE LOCK')],
+  [/^⚡ Zapped/u, warn('ZAPPED')],
+  [/SCREECH!/u, no('SCREECH!')],
+  [/jacket snags and the fence rattles/u, warn('LOUD!')],
+  [/^⚠️ Parched/u, warn('PARCHED')],
+  [/^⚠️ Starving/u, warn('STARVING')],
+  [/^⚠️ Exhausted/u, warn('EXHAUSTED')],
+  [/scraps were off/u, no('FOOD POISONING')],
+  [/^😮‍💨 Out of breath/u, no('OUT OF BREATH')],
+  [/safehouse is burned/u, warn('SAFEHOUSE BURNED')],
+  [/couch is off|No time for the car|lift is off/u, no('PLAN’S OFF')],
+
+  // ---- Leads: something new to go for. ----
+  [/narrows the 📶 signal down/u, lead('SIGNAL NARROWED')],
+  [/📶 shard signal|^📶 Signal locked|A dead drop, marked/u, lead('SHARD LEAD')],
+  [/^📍 .* on your GPS/u, lead('ON YOUR GPS')],
+  [/contact texts an address/u, lead('SAFEHOUSE NEARBY')],
+
+  // ---- It worked. ----
+  [/No longer a match|looking for someone else now|description they have is useless/u, good('OFF THEIR LIST', true)],
+  [/you look like a \w+ now|You now look like a/u, good('NEW LOOK')],
+  [/Wanted level dropped|The heat is off/u, good('HEAT DOWN', true)],
+  [/trail goes cold/u, good('TRAIL COLD', true)],
+  [/They shrug and put the phone away|Just another customer now/u, good('IN THE CLEAR')],
+  [/Lost you\. The drone circles|drone loses its signal/u, good('DRONE LOST YOU')],
+  [/They really like you now/u, hack('LOYAL', true)],
+  [/keycard is yours/u, good('KEYCARD')],
+  [/grab the back of the van/u, good('HITCHED')],
+  [/twist out of the grip/u, hack('BROKE FREE', true)],
+  [/Lazarus loop/u, hack('LAZARUS', true)],
+  [/ping sweeps the city and finds nothing|Battery out\. Off the grid/u, good('OFF THE GRID', true)],
+  [/PING! It hits your 🎭 decoy/u, good('DECOY HIT', true)],
+
+  // ---- Hacks you ran, and what your implants did for you. ----
+  [/loaded on your /u, hack('LOADED')],
+  [/Cortex RAM compiled/u, hack('COMPILED OVERNIGHT', true)],
+  [/Mirror RAM kept a copy/u, hack('KEPT A COPY', true)],
+  [/(\w+)\.exe/u, (m) => hack(`${m[1].toUpperCase()}.EXE`)],
+  [/^🌑 Blackout/u, hack('BLACKOUT')],
+  [/^💨/u, hack('SMOKE')],
+  [/lamps? .*strobes?\. (\d+) hunters? blinded/u, (m) => hack(`${m[1]} BLINDED`)],
+  [/Decoy planted/u, hack('DECOY SET')],
+  [/Radios tapped/u, hack('RADIOS TAPPED')],
+  [/Scanner on/u, hack('SCANNER ON')],
+  [/ID now reads "press"/u, hack('PRESS PASS')],
+  [/coffee on the café's tab/u, hack('COFFEE ROUND')],
+  [/Free credit lands.*: (\d+) locals/u, (m) => hack(`${m[1]} LOCALS WON`)],
+  [/Drone jammer on/u, hack('SKY CLEAR')],
+  [/afterimage lingers/u, hack('AFTERIMAGE')],
+  [/prototype /u, hack('PROTOTYPE', true)],
+];
+
+/** The cue for a log line, or null when the world already shows it (or it is only flavour). */
+export function toastCue(text: string): Cue | null {
+  for (const [re, cue] of RULES) {
+    const m = text.match(re);
+    if (m) return typeof cue === 'function' ? cue(m) : cue;
+  }
+  return null;
+}
