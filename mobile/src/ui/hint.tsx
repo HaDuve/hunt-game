@@ -9,8 +9,9 @@ import { Icon } from './Icon';
 import { fadeIn } from './anim';
 import { A, font, r, T, type, u, uiScale, useViewport } from './theme';
 
-/** A tooltip is a plain string; a card has a title, a line of text, rows with icons, an optional accent colour. */
-export type HintBody = string | { title: string; sub?: string; text?: string; rows?: [string, string][]; tone?: string; icon?: string };
+/** A tooltip is a plain string; a card has a title, a line of text, rows with icons, an optional accent colour.
+ *  `lead` is the card's headline effect: a big star in the accent colour and bright, bold text, above the rows. */
+export type HintBody = string | { title: string; sub?: string; text?: string; lead?: string; rows?: [string, string][]; tone?: string; icon?: string };
 type Shown = { id: string; body: HintBody; rect: Rect };
 
 class Hints {
@@ -97,6 +98,12 @@ export function HintLayer() {
               </View>
             </View>
             {b.text ? <Text style={font('md', '500', { color: T.ink2, lineHeight: u(17) })}>{b.text}</Text> : null}
+            {b.lead ? (
+              <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: u(9), paddingVertical: u(8), paddingHorizontal: u(9), borderRadius: u(r.sm), backgroundColor: `${tone}1a`, borderWidth: 1, borderColor: `${tone}55` }}>
+                <Icon e="star" size="md" color={tone} weight={2.4} style={{ marginTop: u(1) }} />
+                <Text style={font('base', '800', { flex: 1, color: T.ink, lineHeight: u(20) })}>{b.lead}</Text>
+              </View>
+            ) : null}
             {b.rows?.map(([ic, tx], i) => (
               <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: u(7) }}>
                 <Icon e={ic} size="sm" color={tone} />

@@ -180,9 +180,10 @@ function Pick({ c, i, on }: { c: Card; i: number; on: boolean }) {
   const tier = setTier(c.lit), completes = !c.held && setTier(c.lit - 1) < tier;
   const rank = c.rank.to >= c.rank.max ? `max rank (${ROMAN[c.rank.max]})` : `rank ${ROMAN[c.rank.to]} of ${ROMAN[c.rank.max]}`;
   const one = isUnique(c.key);
-  const tip = { title: k.name, sub: one ? `${RARITY[c.rarity].name} · one of a kind` : RARITY[c.rarity].name, icon: k.icon, tone, text: c.text, rows: [
-    one ? ['star', 'Changes a rule for the rest of the run'] : ['star', c.held ? `Up to ${rank}` : `New, ${rank}`],
-    [tag.icon, completes ? `Lights ${tag.name} ${tier === 2 ? '★★' : '★'}: ${tier === 2 ? tag.four : tag.two}` : `${tag.name} ${Math.min(c.lit, SET_AT[1])} of ${SET_AT[1]}`],
+  // The effect is the card's star line; rank and set progress follow, quieter (the set's bonus text stays in Your build).
+  const tip = { title: k.name, sub: one ? `${RARITY[c.rarity].name} · one of a kind` : RARITY[c.rarity].name, icon: k.icon, tone, lead: c.text, rows: [
+    ...(one ? [] : [['rank', c.held ? `Up to ${rank}` : `New, ${rank}`]]),
+    [tag.icon, completes ? `Lights ${tag.name} ${tier === 2 ? '★★' : '★'}` : `${tag.name} ${Math.min(c.lit, SET_AT[1])} of ${SET_AT[1]}`],
   ] as [string, string][] };
   const h = useHint(tip);
   const mouse = () => nav.mode === 'mouse' && g.lastPointer !== 'touch';
