@@ -3,6 +3,7 @@
 import { CityLayout, DistrictKey, KINDS, MAX_DISTRICTS, MIN_DISTRICTS, Role, STARTER, planCity } from './city';
 
 import { HACKERS } from './cast';
+import { nextSkill, type CorpSkill } from './ranks';
 import { BOSS, Corps, ELITES, ELITE_RANK, KIT_BOSS, KIT_ELITE, Officer, Rank, RankChange, Reads, ROOKIE, kitFor, promote, rankIn, remember } from './ranks';
 import { CAT, JOKER_NAME, PERK_NAME } from './names';
 
@@ -283,6 +284,8 @@ export type Settled = {
   leak?: number;
   /** This escape broke the story: the ending plays next. */
   finale?: boolean;
+  /** What the corps learned from this catch (owner QA, Dec 2026): an officer skill they keep between runs. */
+  corpSkill?: CorpSkill;
 };
 
 /** Close a run: update nemesis and contacts, and put the unlock cards on the table. */
@@ -335,6 +338,12 @@ export function settle(m: Meta, sum: RunSummary, seed: number): Settled {
     nem = { kind: 'beaten', rec: n, successor };
     m.nemesis = null;
   } else if (m.nemesis) m.nemesis.reads = remember(m.nemesis.reads, sum.habits);
+  // Every catch teaches the corps one officer skill, by who made it (ranks.ts SKILLS).
+  let corpSkill: CorpSkill | undefined;
+  if (sum.kind === 'caught' && sum.catcher) {
+    const k = nextSkill(corps.skills ?? [], clampRank(sum.catcher.rank ?? ROOKIE));
+    if (k) { corps.skills = [...(corps.skills ?? []), k]; corpSkill = k; }
+  }
   // Contacts who were in the city this run add what they did to their record.
   for (const x of sum.met ?? []) {
     const c = m.contacts.find((o) => o.name === x.name && o.key === x.key);
@@ -349,7 +358,7 @@ export function settle(m: Meta, sum: RunSummary, seed: number): Settled {
   // From run 3 the third perk slot is yours, free (it used to take a pick).
   const slot = m.slots < 3 && m.runs >= 3;
   if (slot) m.slots = 3;
-  return { nemesis: nem, contacts: fresh, slot, best, ...(leak ? { leak, finale: leak >= LEAKS } : {}) };
+  return { nemesis: nem, contacts: fresh, slot, best, ...(leak ? { leak, finale: leak >= LEAKS } : {}), ...(corpSkill ? { corpSkill } : {}) };
 }
 
 // ---------- the end (decision 151) ----------
@@ -413,7 +422,7 @@ export function nextStep(cards: Reward[], picks: number): 'pick' | 'run' {
 
 // ---------- corps helpers ----------
 const clampRank = (n: number): Rank => (n >= 2 ? BOSS : n >= 1 ? ELITE_RANK : ROOKIE);
-const structuredCorps = (c: Corps): Corps => ({ boss: { ...c.boss, app: { ...c.boss.app } }, elites: c.elites.map((e) => ({ ...e, app: { ...e.app } })) });
+const structuredCorps = (c: Corps): Corps => ({ boss: { ...c.boss, app: { ...c.boss.app } }, elites: c.elites.map((e) => ({ ...e, app: { ...e.app } })), skills: [...(c.skills ?? [])] });
 /** Put a nemesis who holds an officer's rank into the corps (old saves): in the boss's seat or an elite's. */
 function corpsWith(c: Corps, n: NemesisRec | null): Corps {
   if (!n || n.rank < 1 || rankIn(c, n.name) === n.rank) return c;

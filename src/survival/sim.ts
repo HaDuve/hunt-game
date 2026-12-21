@@ -2,7 +2,7 @@
 // Only the district you're in is simulated in detail; the rest of the city waits for you.
 import { HUNTER_KITS } from './cast';
 import { Appearance, type Favours, HOODS, PerkKey, RunSetup, Trait, hunterName, newCorps, personName, randomLook, rngOf } from './meta';
-import { ALLOWED, BOSS, ELITE_RANK, HABITS, LINES, ROOKIE, rankName, type Habit, type Rank, type Reads, bossOrder, fill, kitFor, topHabit } from './ranks';
+import { ALLOWED, BOSS, ELITE_RANK, HABITS, LINES, ROOKIE, SKILLS, SKILL_K, type CorpSkill, rankName, type Habit, type Rank, type Reads, bossOrder, fill, kitFor, topHabit } from './ranks';
 import { NIGHT, faceOf, inBeam, lightAt, lightRange, nightK, sweepWant, torchOn } from './night';
 import { STARTER, buildCity } from './city';
 import { PIGEONS, fedFlock, scareFlock } from './pigeons';
@@ -442,6 +442,11 @@ export type SimState = {
   habits?: Reads;
   /** When the boss last moved a hunter between districts. */
   bossAt?: number;
+  /** Officer skills (owner QA, Dec 2026): the corps' between-run ones, and run ones unlocked so far, per hunter id
+   *  (-1: the boss's, wherever they are). */
+  corpSkills?: CorpSkill[]; runSkills?: { id: number; k: CorpSkill }[];
+  /** Times each hunter spotted you this run (for Marked). */
+  spots?: Record<number, number>;
   wanted: number; calmSince: number;
   /** Clue spots, with a rumoured area (hint, radius CLUE_HINT) shown on the map once `known` (a rumour reached you). */
   clues: Clue[];
@@ -869,6 +874,19 @@ function rankLine(s: SimState, h: Hunter, lines: readonly string[], to?: Hunter)
 }
 /** What the hunters could tell about how you run (pings and chases); your nemesis remembers it after the run. */
 function sawHabit(s: SimState, k: Habit) { (s.habits ??= {})[k] = (s.habits[k] ?? 0) + 1; }
+/** Does the corps know this skill (a between-run one), or has this hunter (or anyone, if none given) unlocked it this run? */
+export function corpHas(s: SimState, k: CorpSkill, h?: Hunter): boolean {
+  if (SKILLS[k].when === 'between') return !!s.corpSkills?.includes(k) && (!h || (SKILLS[k].who === 'boss' ? rankOf(h) === BOSS : rankOf(h) >= ELITE_RANK));
+  return !!s.runSkills?.some((x) => x.k === k && (!h || x.id === h.id || x.id === -1));
+}
+/** An officer unlocks a run skill: once, with a toast if you can hear it. */
+function unlockSkill(s: SimState, h: Hunter | null, k: CorpSkill) {
+  const id = h ? h.id : -1;
+  if ((s.runSkills ??= []).some((x) => x.k === k && x.id === id)) return;
+  s.runSkills.push({ id, k });
+  const sk = SKILLS[k], who = h ? `${rankName(rankOf(h))} ${h.name}` : `Boss ${bossOf(s)?.name ?? ''}`.trim();
+  toast(s, `⚡ ${who} unlocked ${sk.icon} ${sk.name}: ${sk.text}`, h && h.district === s.d ? h.pos : undefined, h && h.district === s.d ? { kind: 'hunter', id: h.id } : undefined, h && h.district === s.d ? '📻 New orders. I\'m stepping it up.' : undefined);
+}
 /** Default run (tests, bot): the four starter districts in their classic places, start in slot 0. */
 export const defaultSetup = (): RunSetup => ({ run: 1, keys: [...STARTER], mirror: false, start: 0, perks: [], nemesis: null, nemesisAt: 1, contacts: [] });
 
@@ -892,6 +910,7 @@ export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()
     h.nemesis = { rank: setup.nemesis.rank, traits: [...setup.nemesis.traits], read: topHabit(setup.nemesis.reads) };
   }
   assignRanks(s, setup);
+  s.corpSkills = [...(setup.corps?.skills ?? [])]; s.runSkills = []; s.spots = {};
   // Contacts from earlier runs are back where you met them, and still on your side.
   for (const c of setup.contacts) {
     const d = CITY.find((x) => x.key === c.key);
@@ -1830,7 +1849,7 @@ export function radioCall(s: SimState, spotter: Hunter) {
   const lead = leaderIn(s);
   free.forEach((h, i) => {
     h.mode = 'investigate'; h.target = (lead ? cutOff(s, h, i, free.length) : null) ?? at; h.role = undefined;
-    h.repathAt = 0; h.giveUpAt = s.t + RADIO.giveUp; h.lead = lead ? 'a radio call' : 'a sighting'; h.aimAt = s.t;
+    h.repathAt = 0; h.giveUpAt = s.t + RADIO.giveUp * (lead && corpHas(s, 'pincer', lead) ? SKILL_K.pincer : 1); h.lead = lead ? 'a radio call' : 'a sighting'; h.aimAt = s.t;
   });
   const say = lead ? rankLine(s, spotter, LINES.spot[rankOf(spotter)], free.find((h) => rankOf(h) < rankOf(spotter)) ?? free[0]) : rankLine(s, spotter, LINES.info);
   toast(s, !free.length ? '' : lead ? `📻 ${rankName(rankOf(lead))} ${lead.name} gives the order: ${free.length} more hunter${free.length === 1 ? '' : 's'} moving to cut you off.`
@@ -1838,7 +1857,7 @@ export function radioCall(s: SimState, spotter: Hunter) {
   if (free[0]) toast(s, '', free[0].pos, { kind: 'hunter', id: free[0].id }, lead ? rankLine(s, free[0], LINES.answer[rankOf(free[0])]) : rankLine(s, free[0], LINES.infoAnswer));
   // Sometimes the whole crew comes: hunters from next door drive over.
   if (s.mob && s.t < s.mob.until) return;
-  if (rand(s) >= MOB.chance + MOB.perStar * s.wanted) return;
+  if (rand(s) >= MOB.chance + MOB.perStar * s.wanted + (corpHas(s, 'reinforce') ? SKILL_K.reinforce : 0)) return;
   const d = s.d, gates = Object.entries(CITY[d].gates) as [Side, number][];
   const joiners = s.hunters.filter((h) => h.district !== d && h.mode === 'patrol')
     .sort((a, b) => (gates.some(([, to]) => to === a.district) ? 0 : 1) - (gates.some(([, to]) => to === b.district) ? 0 : 1) || headcount(s)[b.district] - headcount(s)[a.district])
@@ -1918,6 +1937,9 @@ export function startHunt(s: SimState, h: Hunter) {
 /** The pursuer got to the spot and you weren't there: the chase becomes a search. A second hunter holds the gap behind. */
 function startSearch(s: SimState, hunt: NonNullable<SimState['hunt']>, by: Hunter) {
   hunt.phase = 'search'; hunt.searchSince = s.t;
+  // An elite whose district lost you learns to sweep faster (owner QA, Dec 2026).
+  const el = huntersHere(s).find((o) => rankOf(o) === ELITE_RANK);
+  if (el) unlockSkill(s, el, 'sweep');
   const g = grid(s);
   hunt.cut = hunt.v ? cutoffPoint(g, hunt) : null;
   const cut = hunt.cut && leaderIn(s) && huntersHere(s).filter((o) => o !== by && o.mode !== 'chase' && o.prey === undefined && !hz(o) && !o.climb).sort((a, b) => dist(a.pos, hunt.cut!) - dist(b.pos, hunt.cut!))[0];
@@ -1935,7 +1957,8 @@ function runRole(s: SimState, h: Hunter) {
   if (!hunt) { h.role = undefined; h.giveUpAt = Math.min(h.giveUpAt, s.t); return; }
   if (hunt.phase === 'search' && (h.role === 'flank' || (h.role === 'block' && s.t >= hunt.searchSince + SEARCH.hold))) { h.role = 'search'; h.target = null; }
   if (h.role === 'search' && (!h.target || (dist(h.pos, h.target) < 2 && !h.path.length))) {
-    h.target = searchPoint(g, hunt, searchRadius(s.t - hunt.searchSince), () => rand(s)); h.tz = 0; h.repathAt = 0;
+    const lead = leaderIn(s);
+    h.target = searchPoint(g, hunt, searchRadius((s.t - hunt.searchSince) * (lead && corpHas(s, 'sweep', lead) ? SKILL_K.sweep : 1)), () => rand(s)); h.tz = 0; h.repathAt = 0;
   }
 }
 /** Your velocity, smoothed over a couple of game minutes, for the hunters' sense of where you're heading. */
@@ -1996,7 +2019,8 @@ export function bossIntel(s: SimState): { d: number; heat: number }[] {
 function bossMoves(s: SimState) {
   const boss = bossOf(s);
   if (!boss) return;
-  const o = bossOrder(headcount(s), bossIntel(s), BOSS_INTEL.cap);
+  if (dayOf(s.t) >= SKILL_K.dragnetDay) unlockSkill(s, null, 'dragnet');
+  const o = bossOrder(headcount(s), bossIntel(s), BOSS_INTEL.cap + (corpHas(s, 'dragnet') ? 1 : 0));
   if (!o) return;
   const g = CITY[o.from].grid;
   const h = s.hunters.find((x) => x.district === o.from && x.mode === 'patrol' && rankOf(x) === ROOKIE && !x.nemesis && !(o.from === s.d && !s.travel && g.lineOfSight(x.pos, s.runner.pos)));
@@ -2689,7 +2713,7 @@ function markRoofKnown(s: SimState) {
   st.known = true;
 }
 /** Climber nemesis, or the elite with the keycard from day 3: they leap roof gaps too (decision 174). */
-export const climber = (s: SimState, h: Hunter) => !!h.nemesis?.traits.includes('climber') || (!!h.card && dayOf(s.t) >= 3);
+export const climber = (s: SimState, h: Hunter) => !!h.nemesis?.traits.includes('climber') || (!!h.card && dayOf(s.t) >= 3) || (rankOf(h) === ELITE_RANK && corpHas(s, 'climber', h));
 /** Head for `to` on level `tz`: up a ladder that reaches it, down one when it's on the street, across a leap if they
  *  can, or along the street below when no ladder reaches that roof. */
 function hunterGo(s: SimState, h: Hunter, to: Pos, tz: 0 | 1) {
@@ -3051,7 +3075,7 @@ function runHunters(s: SimState, dt: number) {
     if (sees && onRoof(s)) markRoofKnown(s);
     // At night the dark hides you: notice range follows how lit you are (a beam on you counts as full light).
     const lit = nightK(s.t) > 0 ? (inBeam(s, h, r.pos) ? 1 : lightAt(s, r.pos)) : 1;
-    const range = noticeRange(s) * eye * (tr.includes('eagle') && !outOfCharacter(s) ? 1.33 : 1) * lightRange(lit) * (peeking ? PEEK.notice : 1) * (h.nemesis?.read === 'crowd' && crowdCover(s) < 1 ? READ_BONUS.crowd : 1);
+    const range = noticeRange(s) * eye * (tr.includes('eagle') && !outOfCharacter(s) ? 1.33 : 1) * lightRange(lit) * (peeking ? PEEK.notice : 1) * (h.nemesis?.read === 'crowd' && crowdCover(s) < 1 ? READ_BONUS.crowd : 1) * (corpHas(s, 'marked', h) ? SKILL_K.marked : 1);
     const lone = sees && s.t >= h.blindUntil && h.mode !== 'chase' && !h.role && h.tailedPing !== s.ping.last?.t && aloneInPing(s, h);
     if (lone) {
       const p = s.ping.last!;
@@ -3100,6 +3124,8 @@ function runHunters(s: SimState, dt: number) {
         loseGoal(s, 'spotted');
         if (s.escort) { toast(s, s.escort.lift !== undefined ? '🚨 Spotted on the way! No time for the car. Run!' : s.escort.npc === null ? '🚨 Spotted on the way! The safehouse is burned. Run!' : '🚨 Spotted on the way! The couch is off. Run!'); s.escort = null; r.path = []; }
         s.spotted = { hunter: h.id, t: s.t };
+        const n = ((s.spots ??= {})[h.id] = (s.spots[h.id] ?? 0) + 1);
+        if (rankOf(h) === ELITE_RANK && n >= SKILL_K.markedAfter) unlockSkill(s, h, 'marked');
         const why = spottedWhy(s), lead = h.lead ?? undefined, doing = doingNow(s);
         s.chase = { since: s.t, near: d, why, lead, doing };
         note(s, 'spotted', `Spotted by a hunter${lead ? ` sent by ${lead}` : ' on patrol'}`, { why, lead, near: Math.round(d), doing });
@@ -3349,7 +3375,7 @@ function runPing(s: SimState) {
   // On a trip the ping hits where you left from; under a roof or in a dumpster it's vaguer.
   const d = s.travel ? s.travel.from : s.d;
   const covered = r.sleep?.quality === 'couch' || r.hiding || (!s.travel && !onRoof(s) && INDOOR.has(grid(s).cellAt(r.pos)));
-  const R = Math.max(PING.minRadius, PING.radius * (1 - PING.shrinkPerStar * s.wanted)) * (covered ? PING.coveredMul : 1);
+  const R = Math.max(PING.minRadius, PING.radius * (1 - PING.shrinkPerStar * s.wanted)) * (covered ? PING.coveredMul : 1) * (corpHas(s, 'uplink') ? SKILL_K.uplink : 1);
   const truth = p.decoy && p.decoy.d === d ? p.decoy.at : r.pos;
   const decoyed = !!(p.decoy && p.decoy.d === d);
   p.decoy = null;
