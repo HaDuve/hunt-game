@@ -382,38 +382,31 @@ describe('the level-up screen shows ranks and your build as paths (decision 179)
     g.skipLevelBurst();
     expect(g.lvl!.phase).toBe('pick');
   };
-  it('cards carry rank badges and their tag path, never "At 2:" / "At 4:" strings or bare tag counts', async () => {
+  it('the three picks are just icons; name, effect, rank and set progress live in their labels and hover cards', async () => {
     const { LevelUp } = await import('../src/ui/Rewards');
     pick();
     const html = render(h(LevelUp, { maxWidth: 370, maxHeight: 800 }));
     const t = text(html);
-    expect(t).not.toMatch(/At [24]:/);
-    expect(t).not.toMatch(/(GHOST|RUNNER|TALKER|TECH) \d/);
-    expect(t).toContain('RANK I'); // camel, new
-    expect(t).toContain('RANK II'); // a rare cool head climbs 1.5 ranks
-    expect(t).toContain('MAX'); // an epic strong legs tops out
-    expect(t).toContain('★ SET LIT'); // cool head is the second ghost
+    // No text on the picks: no names, effects, rarity words, ranks or "At 2:" strings on screen.
+    for (const s of ['Hydro-recycler', 'Cortex coolant', 'Myomer legs', 'RARE', 'EPIC', 'RANK', 'At 2:', 'At 4:', 'slower']) expect(t, s).not.toContain(s);
+    // Each pick still names itself for screen readers.
+    const labels = attrs(html, 'div', 'aria-label').join(' | ');
+    expect(labels).toContain('Common');
+    expect(labels).toContain('Rare');
+    expect(labels).toContain('Epic');
     expect(html).not.toContain('NaN'); expect(html).not.toContain('undefined');
   });
-  it('your build shows every tag path (even an empty one), the lit bonus, the next one and Luck', async () => {
+  it('your build is one quiet row: tag icons with two stars, the implants held, Luck; no bonus text', async () => {
     const { Build } = await import('../src/ui/Rewards');
     pick();
-    const t = text(render(h(Build, {})));
-    expect(t).toContain('YOUR BUILD');
-    for (const name of ['GHOST', 'RUNNER', 'TALKER', 'TECH']) expect(t).toContain(name);
-    expect(t).toContain('+4% speed while chased'); // runner set lit
-    expect(t).toContain('Close calls pay half again'); // ghost's next star
     const html = render(h(Build, {}));
-    expect(html).toMatch(/aria-label="Luck 3 of 7"|Luck 3 of 7/);
-  });
-  it('the card under the cursor lights its tag row and previews where the pick lands', async () => {
-    const { Build } = await import('../src/ui/Rewards');
-    pick();
-    const plain = render(h(Build, {}));
-    const prev = render(h(Build, { preview: { key: 'cool', rarity: 1, held: false, to: 2 } }));
-    // The ghost path goes from 1 to 2, and a dashed chip for the new skill appears.
-    expect(prev).toContain('1 of 4, up to 2');
-    expect(plain).not.toContain('up to 2');
-    expect(prev).toContain('dashed');
+    const t = text(html);
+    expect(t).toContain('Your build');
+    expect(t).not.toContain('speed while chased');
+    expect(t).not.toContain('Close calls pay half again');
+    const labels = attrs(html, 'div', 'aria-label').join(' | ');
+    expect(labels).toContain('Runner: 2 of 2 stars');
+    expect(labels).toContain('Ghost: 0 of 2 stars');
+    expect(labels).toContain('Luck 3');
   });
 });
