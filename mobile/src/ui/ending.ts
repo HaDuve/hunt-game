@@ -1,5 +1,5 @@
 // The long-term goal and the ending's words, pure (no React, no theme) so they unit-test on their own (decision 182).
-// Until the third copy of the evidence is out, everything frames "break the story" as the end of the game. New Game+
+// Until the third copy of the evidence is out, everything frames "stop the corporation" as the end of the game. New Game+
 // is never named before the twist: it's the surprise after the credits start to roll.
 import { LEAKS } from '../../../src/survival/meta';
 
@@ -18,17 +18,17 @@ export function goalCopy(ng: number, copies: number) {
   const left = Math.max(0, LEAKS - copies);
   if (!ng) {
     return {
-      kicker: 'Break the story',
+      kicker: 'Stop the corporation',
       end: 'The end',
       text: `Every escape gets one copy of the evidence out of the city. One leak can be buried; ${LEAKS} can't. Get the last one out and the corp falls: the end of your story.`,
-      status: left ? `${left} cop${left === 1 ? 'y' : 'ies'} to go` : 'The story breaks',
+      status: left ? `${left} cop${left === 1 ? 'y' : 'ies'} to go` : 'The corp falls',
     };
   }
   return {
-    kicker: 'Break it again',
+    kicker: 'Stop them again',
     end: 'For good',
-    text: `The corp is back under a new name. ${LEAKS} more copies out and the story breaks again.`,
-    status: left ? `${left} cop${left === 1 ? 'y' : 'ies'} to go` : 'The story breaks',
+    text: `The corp is back under a new name. ${LEAKS} more copies out and the corp falls for good.`,
+    status: left ? `${left} cop${left === 1 ? 'y' : 'ies'} to go` : 'The corp falls',
   };
 }
 
