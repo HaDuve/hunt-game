@@ -85,7 +85,19 @@ export type NemesisRec = { name: string; app: Appearance; rank: number; traits: 
 
 // ---------- contacts ----------
 /** Someone who became loyal: they remember you in later runs (decision 82). */
-export type ContactRec = { name: string; role: Role; app: Appearance; key: DistrictKey; since: number };
+export type ContactRec = { name: string; role: Role; app: Appearance; key: DistrictKey; since: number; help?: ContactHelp };
+/** What a contact actually did for you, summed over every run they were in (their first run included). Saves from before
+ *  this was tracked have none: the card then says so instead of guessing. */
+export type ContactHelp = { runs?: number; tips?: number; food?: number; water?: number; couch?: number; lift?: number };
+/** Favours one person did for you in one run (sim side). */
+export type Favours = Omit<ContactHelp, 'runs'>;
+const FAVOURS = ['tips', 'food', 'water', 'couch', 'lift'] as const;
+/** Add one run's favours to a contact's record. */
+export function addHelp(h: ContactHelp | undefined, f: Favours | undefined): ContactHelp {
+  const out: ContactHelp = { ...h, runs: (h?.runs ?? 0) + 1 };
+  for (const k of FAVOURS) if (f?.[k]) out[k] = (out[k] ?? 0) + f[k]!;
+  return out;
+}
 export const MAX_CONTACTS = 4;
 
 // ---------- the save ----------
@@ -218,8 +230,10 @@ export type RunSummary = {
   nemesisInPlay: boolean;
   /** Days survived and shards found, for personal bests. */
   days: number; shards: number;
-  /** People who became loyal this run. */
+  /** People who became loyal this run (with what they did for you this run in `help`). */
   loyal: ContactRec[];
+  /** Contacts from earlier runs who were in this city, and what they did for you this time. */
+  met?: { name: string; key: DistrictKey; favours?: Favours }[];
 };
 export type Settled = {
   /** What happened to your nemesis. */
@@ -271,6 +285,11 @@ export function settle(m: Meta, sum: RunSummary, seed: number): Settled {
   } else if (sum.kind === 'win' && sum.nemesisInPlay && m.nemesis) {
     nem = { kind: 'beaten', rec: m.nemesis };
     m.nemesis = null;
+  }
+  // Contacts who were in the city this run add what they did to their record.
+  for (const x of sum.met ?? []) {
+    const c = m.contacts.find((o) => o.name === x.name && o.key === x.key);
+    if (c) c.help = addHelp(c.help, x.favours);
   }
   // Contacts: newest first, one per name and district.
   const fresh = sum.loyal.filter((c) => !m.contacts.some((o) => o.name === c.name && o.key === c.key));

@@ -6,9 +6,9 @@ import { Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimens
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import Svg, { Circle, G, Line, Rect, Text as SvgText } from 'react-native-svg';
 import { CITY, KINDS, kindOf, DistrictKey } from '../../../src/survival/city';
-import { ALIAS_MAX, Appearance, HOODS, LEAKS, PERKS, PerkKey, RANKS, SCAR, TRAITS, Trait, offerTitle, rewardInfo } from '../../../src/survival/meta';
+import { ALIAS_MAX, Appearance, ContactRec, HOODS, LEAKS, PERKS, PerkKey, RANKS, SCAR, TRAITS, Trait, offerTitle, rewardInfo } from '../../../src/survival/meta';
 import { HACKERS } from '../../../src/survival/cast';
-import { DISTRICT_LORE, HACKER_LORE } from '../../../src/survival/lore';
+import { CONTACT_PERK, DISTRICT_LORE, HACKER_LORE, contactHistory, contactLore } from '../../../src/survival/lore';
 import { PORTRAIT_PX } from '../../../src/survival/portrait3d';
 import type { Debrief } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
@@ -198,10 +198,13 @@ function ContactTile({ c, away }: { c: { name: string; role: string; app: Appear
     </View>
   );
 }
-/** A local who turned friendly this run: who they are and what they do for you next time. */
-const allyHint = (c: { name: string; key: string }): HintBody => {
-  const k = kindOf(c.key as DistrictKey);
-  return { title: c.name, sub: `Future ally · ${k.name}`, icon: 'smile', tone: T.mint, text: `They remember you. Run through ${k.name} again and they'll be on your side, always with a rumour for you.` };
+const ROLE_ICON: Record<string, string> = { worker: 'worker', cleaner: 'cleaner', visitor: 'tourist', local: 'local' };
+/** A contact's lore card (hover, tap or the controller ring): who they are, what they do for you in a run, and what they
+ *  already did, from the save. `when`: 'away' (not in tonight's city), 'new' (turned loyal this run), else in play. */
+export const contactHint = (c: ContactRec, when?: 'away' | 'new'): HintBody => {
+  const k = kindOf(c.key), l = contactLore(c);
+  const sub = when === 'new' ? `Future ally · ${k.name}` : when === 'away' ? `Contact · away this run` : `Contact · ${k.name}`;
+  return { title: c.name, sub, icon: ROLE_ICON[c.role] ?? 'smile', tone: T.mint, text: `${l.tag}. ${l.lore}`, rows: [['shield', CONTACT_PERK], [k.icon, `Lives in ${k.name}. ${l.use}`], ['love', contactHistory(c)]] };
 };
 /** A scrolling cover with a sticky call-to-action at the thumb. */
 /** A cover card centred on screen with its button right under it, like the browser build's `.cover .card`;
@@ -441,7 +444,10 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
       {b.anyContacts ? (
         <Animated.View style={bin(380)}>
           <View style={{ marginBottom: 8 }}><Section>Contacts</Section></View>
-          <ScrollView horizontal contentContainerStyle={{ gap: 8 }}>{b.contacts.map((c, i) => <ContactTile key={i} c={c} />)}{b.away.map((c, i) => <ContactTile key={`a${i}`} c={c} away />)}</ScrollView>
+          <ScrollView horizontal contentContainerStyle={{ gap: 8 }}>
+            {b.contacts.map((c, i) => <Info key={i} pad hint={contactHint(c)} label={`${c.name}, contact in ${kindOf(c.key).name}`} style={{ borderRadius: r.md }}><ContactTile c={c} /></Info>)}
+            {b.away.map((c, i) => <Info key={`a${i}`} pad hint={contactHint(c, 'away')} label={`${c.name}, contact, away this run`} style={{ borderRadius: r.md }}><ContactTile c={c} away /></Info>)}
+          </ScrollView>
         </Animated.View>
       ) : null}
     </CoverScroll>
@@ -819,7 +825,7 @@ export function Spoils({ insets }: { insets: { top: number; bottom: number } }) 
       {sp.contacts.length ? (
         <View style={{ gap: 8 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Icon e="smile" size={14} color={T.mint} /><Text style={type.tele(11, T.mint)}>FUTURE ALLIES</Text></View>
-          <ScrollView horizontal contentContainerStyle={{ gap: 8 }}>{sp.contacts.map((c, i) => <Info key={i} pad hint={allyHint(c)} label={`${c.name}, future ally in ${kindOf(c.key as DistrictKey).name}`} style={{ borderRadius: r.md }}><ContactTile c={c} /></Info>)}</ScrollView>
+          <ScrollView horizontal contentContainerStyle={{ gap: 8 }}>{sp.contacts.map((c, i) => <Info key={i} pad hint={contactHint(c, 'new')} label={`${c.name}, future ally in ${kindOf(c.key as DistrictKey).name}`} style={{ borderRadius: r.md }}><ContactTile c={c} /></Info>)}</ScrollView>
         </View>
       ) : null}
     </CoverScroll>
