@@ -5,8 +5,9 @@ describe('balance bot', () => {
   it('plays deterministic runs that end and use the core loops', () => {
     // Seed 43: a run long enough to copy a look (seeds moved when clue and joker shuffles became engine-independent, and
     // again when districts got their ring of edge buildings and hunters learned to follow your heading, and 43 → 44 when
-    // blocks got more layouts and rooms got walls, decision 137).
-    const a = playRun(44), b = playRun(44);
+    // blocks got more layouts and rooms got walls, decision 137, and 44 → 48 when people started crossing between
+    // districts on foot: the other hackers' own dice roll differently).
+    const a = playRun(48), b = playRun(48);
     expect(a.minutes).toBe(b.minutes);
     expect(a.result).not.toBe('timeout');
     expect(a.loops.copy).toBeGreaterThan(0);

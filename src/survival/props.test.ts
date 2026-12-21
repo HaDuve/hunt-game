@@ -4,6 +4,7 @@ import { SCALE } from './world';
 import { setLayerFactory, staticScene } from './render';
 import { newSim, spotsNear, defaultSetup, hopFrom } from './sim';
 import { centre } from './world';
+import { GATE_POLE, gatePole } from './props';
 
 // What you see is what you get (owner, Dec 2026): read the boxes the 3D scene really draws for every district kind and
 // hold the walkable grid to them, both ways: nothing drawn at ground level can be walked through, and nothing you can't
@@ -18,6 +19,8 @@ function drawn(d: (typeof CITY)[number]): Thing[] {
   for (const b of sc.boxes) out.push({ x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1, ground: b.b < 0.3 && b.h >= 0.1 });
   for (const b of sc.balls) out.push({ x0: b.x - b.rx, y0: b.y - b.rx, x1: b.x + b.rx, y1: b.y + b.rx, ground: b.z - b.ry < 0.1 && b.rx >= 0.03 });
   for (const t of sc.trees) out.push({ x0: t.x - 0.02, y0: t.y - 0.02, x1: t.x + 0.02, y1: t.y + 0.02, ground: true });
+  // The road-out signs are drawn flat over the scene (render.ts gateSign), so their poles are listed here.
+  for (let y = 0; y < d.grid.CH; y++) for (let x = 0; x < d.grid.CW; x++) { const p = gatePole(d.grid.rows, x, y); if (p) out.push({ x0: x + p[0] - GATE_POLE.r, y0: y + p[1] - GATE_POLE.r, x1: x + p[0] + GATE_POLE.r, y1: y + p[1] + GATE_POLE.r, ground: true }); }
   for (const l of sc.lamps) out.push({ x0: l.x - 0.035, y0: l.y - 0.035, x1: l.x + 0.035, y1: l.y + 0.035, ground: true });
   return out;
 }

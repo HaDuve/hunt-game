@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { Game, Store } from '../src/game/game';
 import { setAudioPlatform } from '../../src/survival/audio';
 import { gainXp, levelNeed, skillOffer } from '../../src/survival/rpg';
-import { DEPLOY, LEVEL_BURST_MS, LEVEL_NEXT_MS } from '../src/game/game';
+import { DEPLOY, LEVEL_BURST_MS, LEVEL_CALM_MS, LEVEL_NEXT_MS, levelBusy } from '../src/game/game';
 
 setAudioPlatform({ makeContext: () => null, load: () => null, save: () => {}, vibrate: () => {}, onHidden: () => {} });
 
@@ -24,6 +24,8 @@ class FakeClock {
   }
 }
 const memStore = (): Store => { const m = new Map<string, string>(); return { get: (k) => m.get(k) ?? null, set: (k, v) => { m.set(k, v); } }; };
+/** Runs frame by frame, re-applying `hold` before each so the sim can't end it on its own mid-test. */
+const holding = (g: Game, clk: FakeClock, ms: number, hold: () => void) => { for (let t = 0; t < ms; t += 1000 / 60) { hold(); clk.advance(1000 / 60, g); } };
 const deployed = () => {
   const clk = new FakeClock(), g = new Game(memStore(), clk);
   g.setLayout(390, 844, 90, 700);
@@ -124,6 +126,64 @@ describe('rewards on screen', () => {
     g.departFx = null; g.arriveFx = null;
     clk.advance(50, g);
     expect(g.lvl).toMatchObject({ level: 2 });
+  });
+  it('a level-up in a chat waits until the chat is over, then a calm beat, then opens', () => {
+    const { g, clk } = deployed();
+    const n = g.s.npcs[0];
+    const chat = () => { n.pos = { ...g.s.runner.pos }; g.s.talk = { npc: n.id, patience: 3, last: g.s.t }; };
+    chat();
+    expect(levelBusy(g.s)).toBe('chat');
+    gainXp(g.s, levelNeed(1) + 1, g.s.runner.pos);
+    holding(g, clk, 100, chat);
+    expect(g.pops.some((p) => p.text === 'LEVEL 2')).toBe(true);
+    holding(g, clk, 3000, chat);
+    expect(g.lvl).toBeNull();
+    expect(g.paused()).toBe(false);
+    expect(g.s.rpg!.picks).toBe(1);
+    g.s.talk = null;
+    clk.advance(LEVEL_CALM_MS / 2, g);
+    expect(g.lvl).toBeNull();
+    clk.advance(LEVEL_CALM_MS, g);
+    expect(g.lvl).toMatchObject({ level: 2, phase: 'burst' });
+  });
+  it('a level-up in a chase waits until the hunters lose you', () => {
+    const { g, clk } = deployed();
+    const h = g.s.hunters[0];
+    const chase = () => { h.district = g.s.d; h.mode = 'chase'; };
+    chase();
+    expect(levelBusy(g.s)).toBe('chase');
+    gainXp(g.s, levelNeed(1) + 1, g.s.runner.pos);
+    holding(g, clk, 3000, chase);
+    expect(g.lvl).toBeNull();
+    expect(g.s.rpg!.picks).toBe(1);
+    expect(g.s.result).toBeFalsy();
+    for (const x of g.s.hunters) x.mode = 'patrol';
+    expect(levelBusy(g.s)).toBeNull();
+    clk.advance(LEVEL_CALM_MS + 100, g);
+    expect(g.lvl).toMatchObject({ level: 2 });
+  });
+  it('several level-ups banked in a chat still show one after another once it ends', () => {
+    const { g, clk } = deployed();
+    const n = g.s.npcs[0];
+    const chat = () => { n.pos = { ...g.s.runner.pos }; g.s.talk = { npc: n.id, patience: 3, last: g.s.t }; };
+    chat();
+    gainXp(g.s, levelNeed(1) + levelNeed(2) + 1, g.s.runner.pos);
+    holding(g, clk, 500, chat);
+    expect(g.lvl).toBeNull();
+    expect(g.s.rpg!.picks).toBe(2);
+    g.s.talk = null;
+    clk.advance(LEVEL_CALM_MS + 100, g);
+    expect(g.lvl).toMatchObject({ level: 2, left: 1 });
+    g.skipLevelBurst(); g.takeSkill(0);
+    expect(g.lvl).toMatchObject({ level: 3, left: 0, ms: LEVEL_NEXT_MS });
+    g.skipLevelBurst(); g.takeSkill(0);
+    expect(g.lvl).toBeNull();
+    expect(g.s.rpg!.picks).toBe(0);
+  });
+  it('asleep counts as busy too', () => {
+    const { g } = deployed();
+    g.s.runner.sleep = { quality: 'rough' };
+    expect(levelBusy(g.s)).toBe('sleep');
   });
   it('reduced motion goes straight to the three skills', () => {
     const { g, clk } = deployed();

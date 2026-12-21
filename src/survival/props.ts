@@ -51,6 +51,15 @@ export const gateRunsNS = (rows: readonly string[], x: number, y: number) => at(
 /** The hedge posts either side of a garden gate's path. */
 export const gatePosts = (ns: boolean): Box[] => (ns ? [[0.04, 0.3, 0.26, 0.7], [0.74, 0.3, 0.96, 0.7]] : [[0.3, 0.04, 0.7, 0.26], [0.3, 0.74, 0.7, 0.96]]);
 
+/** A road-out pocket's street sign (render.ts `gateSign`): its pole stands this far from the cell's middle, back toward
+ *  the street, on the lane's middle line. People walk round it (owner, Dec 2026: nobody clips through the signs). */
+export const GATE_POLE = { back: 0.35, r: 0.035 };
+/** Where a pocket's sign pole stands in its cell (cell units), from which edge of the map the cell is on; null if none. */
+export function gatePole(rows: readonly string[], x: number, y: number): readonly [number, number] | null {
+  if (at(rows, x, y) !== 'G') return null;
+  const o = x === 0 ? [-1, 0] : y === 0 ? [0, -1] : x === (rows[0]?.length ?? 0) - 1 ? [1, 0] : y === rows.length - 1 ? [0, 1] : null;
+  return o && [0.5 - o[0] * GATE_POLE.back, 0.5 - o[1] * GATE_POLE.back];
+}
 /** Street furniture with one fixed footprint per cell kind (what the renderers draw at ground level). */
 export const FOOT = {
   bench: [0.25, 0.42, 0.75, 0.6],
@@ -158,6 +167,7 @@ export function cellFootprint(rows: readonly string[], x: number, y: number, lam
       }
       break;
     }
+    case 'G': { const p = gatePole(rows, x, y); if (p) disc(p[0], p[1], GATE_POLE.r); break; }
     case 'd': if (!roomDoor(rows, x, y)) for (const p of gatePosts(gateRunsNS(rows, x, y))) put(p); break;
     default: { const f = INTERIOR[t]; if (f) for (const b of f) put(b); }
   }

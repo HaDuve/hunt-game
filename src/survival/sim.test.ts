@@ -1328,8 +1328,10 @@ describe('the crew in the flesh (decision 154)', () => {
     const said = s.toasts.filter((t) => t.who?.kind === 'rival');
     expect(new Set(said.map((t) => t.who!.id)).size).toBe(RIVALS.count);
     expect(new Set(said.map((t) => t.t)).size).toBe(RIVALS.count);
-    run(s, 300);
-    expect(s.rivals!.filter((x) => x.caught === null).every((x) => !x.body && x.d !== s.d)).toBe(true);
+    // Each one gets out of your district (one may pass back through later: they roam, decision 154).
+    const left = new Set<number>();
+    for (let i = 0; i < 300 * 4; i++) { tick(s, 0.25); for (const x of s.rivals!) if (x.caught !== null || (!x.body && x.d !== s.d)) left.add(x.id); }
+    expect(left.size).toBe(RIVALS.count);
   });
   it('a hacker pinged in your district bolts for a road out with the nearest patrolling hunter on their heels, and gets away', () => {
     const s = newSim(62);
@@ -1357,6 +1359,9 @@ describe('the crew in the flesh (decision 154)', () => {
     const x = s.rivals!.find((r) => r.caught === null)!;
     x.d = s.d; x.at = { ...CITY[s.d].streets[3] }; x.next = s.t + 1; x.moveAt = 1e9; x.doomAt = s.t + 60;
     for (const h of huntersHere(s)) { h.mode = 'patrol'; h.target = null; h.prey = undefined; }
+    // A patrol a block away, so the chase plays out on screen whichever road they run for.
+    const near = huntersHere(s)[0];
+    near.pos = CITY[s.d].grid.nearestWalkable({ x: x.at.x + 10, y: x.at.y }); near.path = [];
     run(s, 2);
     expect(x.body?.chaser).not.toBeNull();
     expect(x.body?.doomed).toBe(true);

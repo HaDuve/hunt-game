@@ -7,8 +7,9 @@ import { CATCH, CatchPhase, catchGrade, catchPhase, lockBox } from '../../../src
 import { beatMeaning, type Meaning } from '../ui/slamPlan';
 import { RADIO_MS, isRadio, type RadioFlash } from '../ui/debrief';
 import { drawGlyph, sayParts } from '../../../src/survival/icons';
-import { CITY, KINDS, gateArrival } from '../../../src/survival/city';
+import { CITY, KINDS } from '../../../src/survival/city';
 import { type MapPin, pinFromMap } from '../../../src/survival/gpsPin';
+import { roadToward } from '../../../src/survival/gpsRoute';
 import { Appearance, Escapee, HOODS, Meta, NemesisRec, Reward, RunSetup, Settled, addHelp, claim, cleanAlias, finalePending, newAlias, newGamePlus, newMeta, parseMeta, planRun, rivalCrew, settle, typingAlias } from '../../../src/survival/meta';
 import { Cell, INDOOR, Pos, SCALE, cellOf, dist } from '../../../src/survival/world';
 import {
@@ -20,7 +21,7 @@ import {
 import { RARITY, coverMult, levelNeed, pickSkill, runScore, runSummary, skillOffer, type RpgFx } from '../../../src/survival/rpg';
 import { Board, type BoardKind, type BoardRow, type Standing } from './board';
 import { has3D } from '../../../src/survival/render';
-import { CREW_GAP, Debrief, HIDEOUT_MS, HideoutFrame, INTRO_CREW, INTRO_SHOTS, IntroFrame, IntroPlace, crewLines, debriefData, hideoutFrame, introFrame, mainCause, runTally, separate } from '../../../src/survival/story';
+import { CREW_GAP, Debrief, DoorSide, doorSide, HIDEOUT_MS, HideoutFrame, INTRO_CREW, INTRO_SHOTS, IntroFrame, IntroPlace, crewLines, debriefData, hideoutFrame, introFrame, mainCause, runTally, separate } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
 import { nearFlock } from '../../../src/survival/pigeons';
 import { SPOT_TIP, TIPS, TipMemory, TIP_CALM_MS, URGENT, findTip, noteUsed, urgentTip } from './tips';
@@ -140,6 +141,12 @@ export const STEER = { dead: 0.15, repeatMs: 380, repeatEveryMs: 150, holdMs: 70
 export const EDGE_CLOSE_MS = 500;
 /** The level-up screen: how long the burst plays before the three skills deal in; a queued pick's burst is shorter. */
 export const LEVEL_BURST_MS = 1400, LEVEL_NEXT_MS = 750;
+/** How long a waiting level-up holds after a chat or a chase ends, so the screen doesn't slam in on the last line. */
+export const LEVEL_CALM_MS = 1200;
+/** What a level-up must not cut into (playtest: "levelups don't disrupt chats or chases"): a conversation, a chase or
+ *  being spotted, sleep, a trip, the catch. The one rule the level-up screen waits on; the pick stays banked meanwhile. */
+export const levelBusy = (s: SimState): 'chat' | 'chase' | 'sleep' | 'travel' | 'end' | null =>
+  s.result ? 'end' : s.travel ? 'travel' : inChase(s) ? 'chase' : s.talk ? 'chat' : s.runner.sleep ? 'sleep' : null;
 /** What Act reaches: people within this many tiles, spots in the cells (8 tiles each) up to two away (was 11 tiles and the
  *  ring of cells right around you; widened so standing between two things lets you pick either). */
 export const ACT_REACH = 16;
@@ -494,8 +501,9 @@ export class Game {
     const p = this.gpsPin, s = this.s;
     if (!p || s.travel) return null;
     if (p.d === s.d) return { at: p.at, walk: p.walk };
-    const hop = nextHop(s.d, p.d);
-    return hop === null ? null : { at: null, walk: gateArrival(s.d, hop) };
+    // The road sign that gets you there soonest: fewest districts to cross, then the shortest walk (gpsRoute).
+    const road = roadToward(s.d, s.runner.pos, p.d, p.walk);
+    return road ? { at: null, walk: road.at } : null;
   }
   private checkPin() {
     const p = this.gpsPin, s = this.s;
@@ -523,11 +531,25 @@ export class Game {
     this.emit();
   }
   closeJokers() { if (!this.jOpen) return; this.jOpen = false; this.jSel = null; if (this.speed === 0) this.speed = 1; this.emit(); }
-  /** A level-up can take the screen now: in a run, on foot, nothing else mid-beat (a tip, a cutscene, a trip, settings). */
+  /** When the world calmed down last (see levelReady): a level-up waits LEVEL_CALM_MS after a chat or a chase ends. */
+  private lvlCalmAt = -1e9;
+  /** A level-up can take the screen now: in a run, on foot, nothing else mid-beat (a tip, a cutscene, a trip, settings),
+   *  and nothing going on in the street that it would cut into (levelBusy: a chat, a chase, sleep). Until then it waits
+   *  as a pick in the bank and a LEVEL pop. */
+  /** A chat or a chase (or being spotted) also holds a level-up a beat after it ends; a trip, sleep or the catch only
+   *  block it. Tracked every frame, so a level earned in the chase's last tick still waits. */
+  private trackCalm(now: number) {
+    const busy = levelBusy(this.s);
+    if (busy === 'chat' || busy === 'chase' || (this.alert && now < this.alert.until)) this.lvlCalmAt = now;
+  }
   private levelReady() {
-    const s = this.s;
+    const s = this.s, now = this.frameNow;
+    const busy = levelBusy(s);
+    this.trackCalm(now);
+    if (busy) return false;
     return this.started && !s.result && !s.travel && !inputLocked(s) && this.screen === 'none' && !this.overview && !this.breakout && !this.cine
-      && !this.departFx && !this.arriveFx && !this.tip && !this.settingsOpen && !this.flags.ending && !this.flags.deploying;
+      && !this.departFx && !this.arriveFx && !this.tip && !this.settingsOpen && !this.flags.ending && !this.flags.deploying
+      && now - this.lvlCalmAt >= LEVEL_CALM_MS;
   }
   /** Opens the level-up screen for the oldest banked pick (decision 171): the run pauses and the burst plays; anything
    *  else open (jokers, map, log, a menu) gives way. `next` is a queued pick right after the last: a shorter burst. */
@@ -1276,7 +1298,7 @@ export class Game {
     });
     // The four of you walk out of the real door to your spots along real street paths (the sim's own pathfinding).
     this.introPaths = who.map((w, k) => { const e = exits[k], to = { x: (o.x + e[0]) * SCALE - 0.5, y: (o.y + e[1]) * SCALE - 0.5 }; const pth = g.path(h.inside, g.nearestWalkable(to)); return pth.length ? pth : [h.inside]; });
-    return { exits, hunt: rel(c) };
+    return { exits, hunt: rel(c), side: this.hideoutSide() };
   }
   private introPaths: Pos[][] = [];
   /** Where the crew stand this intro frame, relative to the hideout: the scripted room, then their street paths. */
@@ -1339,7 +1361,7 @@ export class Game {
     const walk = this.introIdx >= 4 ? (this.clk.now() - this.introT0 + (this.introIdx === 5 ? INTRO_SHOTS[4].ms : 0) - 1200) / 1000 * 8 : 0;
     const hunters = f.hunters > 0 ? this.introHunters.map((h) => ({ id: h.id, pos: h.path[Math.max(0, Math.min(h.path.length - 1, Math.floor(walk)))], app: h.app, nemesis: h.nemesis, alpha: f.hunters })) : undefined;
     const lock = f.lock.op > 0 ? { who: Math.max(0, who.findIndex((w) => w.you)), k: f.lock.k, op: f.lock.op } : undefined;
-    return { ox: o.x, oz: o.y, frame: f, door: f.door, crew, crewAlpha: f.crew, hunters, light: { night: f.night, hour: f.hour }, lock };
+    return { ox: o.x, oz: o.y, frame: f, door: f.door, side: this.introPlace?.side, crew, crewAlpha: f.crew, hunters, light: { night: f.night, hour: f.hour }, lock };
   }
   introDone() { sfx.startDrone(); sfx.boom(0.7); this.toBrief(); this.emit(); }
   /** The briefing is two short screens (playtest feedback): your loadout (not on the first run: the starter perks are already on), then the threat with hold-to-deploy. */
@@ -1422,7 +1444,13 @@ export class Game {
   // ---------- the hideout as scripted shots (decision 159) ----------
   /** The server room set in the world renderer: where it stands (the spot inside the door), where the four of you end up
    *  (the street spots of the opening, relative to it) and when it began. `story.ts` `hideoutFrame` scripts the shots. */
-  private hideoutSet = { t0: 0, ox: 0, oz: 0, exits: [[0.5, -0.5], [0, 0], [0.5, 0.5], [-0.5, 0.5]] as [number, number][], rang: false };
+  private hideoutSet = { t0: 0, ox: 0, oz: 0, exits: [[0.5, -0.5], [0, 0], [0.5, 0.5], [-0.5, 0.5]] as [number, number][], side: 'e' as DoorSide, rang: false };
+  /** Which near wall of the set the door frame stands in: the way this run's real hideout door faces, so the crew walk out of
+   *  the frame and onto the street the same way. */
+  private hideoutSide(): DoorSide {
+    const h = this.s.hideout;
+    return h ? doorSide([Math.sign(h.door.x - h.inside.x), Math.sign(h.door.y - h.inside.y)]) : 'e';
+  }
   private startHideout() {
     const s = this.s, h = s.hideout, o = tileToCell(h ? h.inside : s.runner.pos), st = this.streetStarts();
     const who = this.crewSeats();
@@ -1431,7 +1459,7 @@ export class Game {
       const c = to ? tileToCell(to) : null;
       return (c ? [c.x - o.x, c.y - o.y] : [[0.5, -0.5], [0, 0], [0.5, 0.5], [-0.5, 0.5]][k]) as [number, number];
     });
-    this.hideoutSet = { t0: this.clk.now(), ox: o.x, oz: o.y, exits, rang: false };
+    this.hideoutSet = { t0: this.clk.now(), ox: o.x, oz: o.y, exits, side: this.hideoutSide(), rang: false };
     resetAnims();
   }
   /** Seat order in the room: crew, you, crew, crew. */
@@ -1442,7 +1470,7 @@ export class Game {
   }
   /** The hideout's current frame (null once you are on the street). */
   hideoutNow(): HideoutFrame | null {
-    return this.screen === 'breakout' ? hideoutFrame(this.clk.now() - this.hideoutSet.t0, this.hideoutSet.exits) : null;
+    return this.screen === 'breakout' ? hideoutFrame(this.clk.now() - this.hideoutSet.t0, this.hideoutSet.exits, this.hideoutSet.side) : null;
   }
   /** The line being said in the room (a caption over the world) and who says it. */
   hideoutCaption() {
@@ -1453,7 +1481,7 @@ export class Game {
   }
   private runHideout(now: number) {
     if (this.screen !== 'breakout') return;
-    const f = hideoutFrame(now - this.hideoutSet.t0, this.hideoutSet.exits), H = this.hideoutSet;
+    const f = hideoutFrame(now - this.hideoutSet.t0, this.hideoutSet.exits, this.hideoutSet.side), H = this.hideoutSet;
     if (f.alarm && !H.rang) { H.rang = true; sfx.alarm(); sfx.buzz([40, 40, 40]); }
     if (f.done) this.breakoutStreet();
   }
@@ -1465,7 +1493,7 @@ export class Game {
     const H = this.hideoutSet, seats = this.crewSeats();
     // As in a run: at their devices till the alarm, a start, then running for the door.
     const act = !f.alarm ? 'read' : f.ms < 2700 ? 'flinch' : null, run = f.leave > 0;
-    return { ox: H.ox, oz: H.oz, frame: f, door: f.leave, crew: seats.map((w, k) => ({ name: w.name, col: w.c, x: f.seats[k].x, z: f.seats[k].z, face: f.seats[k].face, act, run })) };
+    return { ox: H.ox, oz: H.oz, frame: f, door: f.leave, side: H.side, crew: seats.map((w, k) => ({ name: w.name, col: w.c, x: f.seats[k].x, z: f.seats[k].z, face: f.seats[k].face, act, run })) };
   }
   /** Who walks out of the door, in street order: the crew first, you last, each with the spot they start from. */
   private streetStarts() {
@@ -1928,7 +1956,7 @@ export class Game {
     if (e.kind === 'level') {
       this.levelAt = now;
       this.lvlQueue.push({ level: e.v ?? this.s.rpg?.level ?? 1, bonus: e.text === 'bonus' });
-      // The level-up screen takes it from here (decision 171). On a trip or behind a door it waits: a pop says so.
+      // The level-up screen takes it from here (decision 171). On a trip, behind a door, in a chat or a chase it waits: a pop says so.
       if (!this.levelReady()) { this.popAt(e, e.text === 'bonus' ? 'SKILL PICK' : `LEVEL ${e.v}`, 'gold', 'star', true); this.pulseFx('gold'); sfx.chime([523, 659, 784, 1047]); sfx.buzz([20, 30, 50]); }
     }
     if (e.kind === 'loot') {
@@ -2026,6 +2054,7 @@ export class Game {
     // Skip only frames that come early for the target (a 120 Hz display at 60 fps shows every other one).
     if (now - this.last < 1000 / this.targetFps(now) - 2) return false;
     this.pollPad(now);
+    this.trackCalm(now);
     // A push only lasts while it may (a menu, a cover, a trip or the end took over): never walk on by itself.
     if (this.steering && !this.canSteer()) this.letGo();
     else if (this.held && !this.steering && this.canSteer()) this.steer(this.held.x, this.held.y, this.held.raw);
@@ -2148,7 +2177,7 @@ export class Game {
     b.cam = { x: b.cam.x + (target.x - b.cam.x) * k, y: b.cam.y + (target.y - b.cam.y) * k };
     // The hideout's shots (decision 159): the camera is scripted, and the last shot ends on the street's opening frame.
     if (this.screen === 'breakout') {
-      const f = hideoutFrame(now - this.hideoutSet.t0, this.hideoutSet.exits), H = this.hideoutSet;
+      const f = hideoutFrame(now - this.hideoutSet.t0, this.hideoutSet.exits, this.hideoutSet.side), H = this.hideoutSet;
       view.cam = { x: H.ox + f.cam.x, y: H.oz + f.cam.z };
       view.tw = baseTw(view.w, view.h) * ZOOMS[this.zoom % ZOOMS.length] * f.cam.zoom;
       view.cy = b.cy; b.cam = { ...view.cam }; b.tw = view.tw;

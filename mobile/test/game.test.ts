@@ -1,5 +1,6 @@
 // The app's screen logic (src/game/game.ts) without React: the same flow the browser build's ui.ts runs.
 import { beforeEach, describe, expect, it } from 'vitest';
+import { roadToward } from '../../src/survival/gpsRoute';
 import { ACT_HOLD, ACT_MAX, ACT_PEOPLE, ENGAGE_ZOOM, nextHop, ARRIVE_MS, BREAKOUT, CINE, DEPART_MS, DEPLOY, Game, orderNearby, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
 import { lidRainPlaying, setAudioPlatform, unlock } from '../../src/survival/audio';
 import { fakePlatform } from '../../src/survival/fakeAudio';
@@ -1259,8 +1260,10 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
     // Another district: the street shows the road out (no spot yet), then the exact spot once you're there.
     const far = CITY.find((c) => c.id !== here && nextHop(here, c.id) !== null)!;
     g.setPin(far.id, 0.8123, 0.2047);
-    const hop = nextHop(here, far.id)!;
-    expect(g.pinShown()).toEqual({ at: null, walk: gateArrival(here, hop) });
+    const road = roadToward(here, g.s.runner.pos, far.id, g.gpsPin!.walk)!;
+    expect(Object.values(CITY[here].gates)).toContain(road.to);
+    expect(g.pinShown()).toEqual({ at: null, walk: road.at });
+    expect(road.at).toEqual(gateArrival(here, road.to, road.lane));
     g.s.d = far.id;
     expect(g.pinShown()!.at).toEqual({ x: 0.8123 * far.grid.W, y: 0.2047 * far.grid.H });
     expect(far.grid.walkable(g.pinShown()!.walk)).toBe(true);

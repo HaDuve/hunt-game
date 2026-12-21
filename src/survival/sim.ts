@@ -6,6 +6,8 @@ import { NIGHT, faceOf, inBeam, lightAt, lightRange, nightK, sweepWant, torchOn 
 import { STARTER, buildCity } from './city';
 import { PIGEONS, fedFlock, scareFlock } from './pigeons';
 import { CARRY, PURSUIT, SEARCH, type Prediction, type HuntRole, assignBackup, backupSlots, cutoffPoint, predict, searchPoint, searchRadius } from './pursuit';
+import { TRANSIT, Walker, pocketBehind, pocketEnd, stepWalker, wayIn, wayOut } from './transit';
+import { hash as hash3 } from './props';
 import { XP, bump, closeCall, dealContracts, fx as rfx, gainXp, gradeChase, hasSet, newRpg, rollRarity, rpgRand, runCover, skill, type Rarity, type Rpg } from './rpg';
 import { CITY, District, EDGE, GATES, SUBWAY, Side, gateArrival, gateAt, gateDepth, gateStreet } from './city';
 import { Cell, DIRS8, Grid, INDOOR, Pos, SCALE, SOLID, VIEW, cellOf, centre, dist, doorFacing, eq, roomDoorCell, stepLength } from './world';
@@ -429,6 +431,9 @@ export type SimState = {
   ping: { next: number; warned: boolean; last: { d: number; at: Pos; r: number; t: number; lone?: boolean } | null; decoy: { d: number; at: Pos } | null; skipped?: number };
   /** The other hackers the corp is hunting, and their own dice (so they never reshuffle your run). Absent in old saves. */
   rivals?: Rival[]; rivalRng?: number;
+  /** People crossing your district between roads out (owner, Dec 2026, transit.ts): passers-by and hunters heading off
+   *  elsewhere. Drawn only; cleared when you leave. When the next passer-by comes, and a running count for their ids. */
+  walkers?: Walker[]; walkerAt?: number; walkerSeq?: number;
   /** When another hacker was last on your streets (decision 154). */
   bodyAt?: number;
   /** The crew's hideout (decision 154): a room door near your start, a spot just inside it, and the street outside where you start. */
@@ -853,7 +858,9 @@ export function hideoutNear(g: Grid, near: Pos, safe: (p: Pos) => boolean): { do
     const door = centre({ x, y }), out = g.nearestWalkable({ x: door.x + f[0] * SCALE, y: door.y + f[1] * SCALE });
     const inside = centre({ x: x - f[0], y: y - f[1] });
     if (!g.walkable(inside) || !g.walkable(door) || g.cellAt(out) === 'G' || !safe(out)) continue;
-    const d = dist(out, near);
+    // The hideout set (stage3d.ts) has its door in a near wall, right (+x) or left (+y), the two the camera looks through;
+    // a door facing away is only taken when there is no other, so the crew walk out where the set's door frame stands.
+    const d = dist(out, near) + (f[0] < 0 || f[1] < 0 ? 1e6 : 0);
     if (d < bd) { bd = d; best = { door, inside, out }; }
   }
   return best;
@@ -901,19 +908,20 @@ function gatherCrew(s: SimState) {
     if (!e) return;
     used.add(e.key);
     x.d = s.d; x.at = { ...pos };
-    x.body = { pos, path: [], progress: 0, exit: e.at, to: e.to, speed: BODY.run, hold: true, chaser: null, why: 'crew' };
+    x.body = { pos, path: [], progress: 0, exit: e.far, to: e.to, speed: BODY.run, hold: true, chaser: null, why: 'crew' };
   });
 }
 /** Every way a hacker can leave your district on foot: each road out (into its pocket) and each metro entrance (to -1).
  *  `rank` 0 for a side's middle lane, 1 for its other lanes, 2 for the metro; `key` keeps a side to one hacker. */
-function exitsOf(s: SimState): { at: Pos; to: number; rank: number; key: string }[] {
-  const d = district(s), g = d.grid, out: { at: Pos; to: number; rank: number; key: string }[] = [];
+function exitsOf(s: SimState): { at: Pos; far: Pos; to: number; rank: number; key: string }[] {
+  const d = district(s), g = d.grid, out: { at: Pos; far: Pos; to: number; rank: number; key: string }[] = [];
   for (const side of Object.keys(d.gates) as Side[]) {
     const to = d.gates[side];
     if (typeof to !== 'number') continue;
-    GATES[side].forEach((c, lane) => out.push({ at: g.nearestWalkable(centre(c)), to, rank: lane === 1 ? 0 : 1, key: side }));
+    // `far`: on down the pocket, past the sign, fading out at the map's edge (owner, Dec 2026).
+    GATES[side].forEach((c, lane) => out.push({ at: g.nearestWalkable(centre(c)), far: pocketEnd(g, side, lane), to, rank: lane === 1 ? 0 : 1, key: side }));
   }
-  g.spots('S').forEach((p, i) => out.push({ at: g.nearestWalkable(p), to: -1, rank: 2, key: `S${i}` }));
+  g.spots('S').forEach((p, i) => { const at = g.nearestWalkable(p); out.push({ at, far: at, to: -1, rank: 2, key: `S${i}` }); });
   return out;
 }
 /** Distance from `p` to the segment a–b. */
@@ -924,7 +932,9 @@ const segDist = (p: Pos, a: Pos, b: Pos) => {
 const rshuffle = <T>(s: SimState, xs: readonly T[]) => { const a = [...xs]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rrand(s) * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 /** A hacker bolts for a road out of your district: the one furthest from whoever is after them. */
 function bolt(s: SimState, x: Rival, from: Pos, away: Pos | null, why: RivalBody['why']) {
-  const g = grid(s), all = exitsOf(s), roads = all.filter((e) => e.rank < 2), exits = roads.length ? roads : all;
+  // Never straight back out of the pocket they just ran in by.
+  const g = grid(s), inBy = gateAt(s.d, from)?.side, all0 = exitsOf(s), all = all0.some((e) => e.key !== inBy) ? all0.filter((e) => e.key !== inBy) : all0;
+  const roads = all.filter((e) => e.rank < 2), exits = roads.length ? roads : all;
   if (!exits.length) return null;
   // Away from the hunter, and past you if it can be: the route's closest pass to you counts against it (decision 154).
   const you = s.runner.pos, pass = (e: { at: Pos }) => segDist(you, from, e.at);
@@ -932,21 +942,25 @@ function bolt(s: SimState, x: Rival, from: Pos, away: Pos | null, why: RivalBody
   const e = exits.reduce((a, b) => (score(b) > score(a) ? b : a));
   const pos = g.nearestWalkable(from);
   x.d = s.d; x.at = { ...pos };
-  x.body = { pos, path: g.path(pos, e.at), progress: 0, exit: e.at, to: e.to, speed: x.doomAt !== null ? BODY.doomed : BODY.run, chaser: null, why, doomed: x.doomAt !== null };
+  // The doomed are cornered in the pocket, still in sight; the rest run on down it and fade out.
+  const exit = x.doomAt !== null ? e.at : e.far;
+  x.body = { pos, path: g.path(pos, exit), progress: 0, exit, to: e.to, speed: x.doomAt !== null ? BODY.doomed : BODY.run, chaser: null, why, doomed: x.doomAt !== null };
   return x.body;
 }
 /** A hacker leaving your district for `to` on foot: a walk to that road's middle lane, past you if you're in the way. */
 function leaveOnFoot(s: SimState, x: Rival, to: number) {
   const g = grid(s), d = district(s), side = (Object.keys(d.gates) as Side[]).find((k) => d.gates[k] === to);
   if (!side) { x.d = to; x.at = { ...rpick(s, CITY[to].streets) }; return; }
-  const exit = g.nearestWalkable(centre(GATES[side][1])), pos = g.nearestWalkable(x.at);
+  const exit = pocketEnd(g, side, 1), pos = g.nearestWalkable(x.at);
   x.body = { pos, path: g.path(pos, exit), progress: 0, exit, to, speed: BODY.walk, chaser: null, why: 'passing' };
 }
 /** A hacker passing through: in by the road from `from`, then into the crowd on some street. */
 function passThrough(s: SimState, x: Rival, from: number) {
-  const g = grid(s), pos = gateArrival(s.d, from), to = rpick(s, district(s).streets);
+  const g = grid(s), pos = inFrom(s, from), to = rpick(s, district(s).streets);
   x.body = { pos, path: g.path(pos, to), progress: 0, exit: to, to: s.d, speed: BODY.walk, chaser: null, why: 'passing' };
 }
+/** Where a hacker coming in from `from` first shows: fading in at the far end of the pocket on that road (owner, Dec 2026). */
+const inFrom = (s: SimState, from: number) => wayIn(s.d, from) ?? gateArrival(s.d, from);
 /** Where a hacker who left by `to` turns up: the road in from here, a metro station, or (no metro) any street. */
 function landRival(s: SimState, x: Rival, to: number) {
   if (to >= 0 && to !== s.d) { x.d = to; x.at = gateArrival(to, s.d); return; }
@@ -1019,7 +1033,11 @@ function runBodies(s: SimState, dt: number) {
       // Gone: down the road, into the metro, or lost in the crowd.
       x.body = null;
       if (ch) { ch.prey = undefined; ch.target = { ...b.pos }; }
-      if (b.to === s.d) x.at = { ...b.pos }; else landRival(s, x, b.to);
+      if (b.to === s.d) x.at = { ...b.pos }; else {
+        landRival(s, x, b.to);
+        // Just faded out down a road: not straight back in by the same one (owner, Dec 2026).
+        x.moveAt = Math.max(x.moveAt, s.t + RIVALS.move * 0.5);
+      }
     } else if (!b.path.length && eq(was, b.pos)) b.path = g.path(b.pos, b.exit);
   }
 }
@@ -1072,7 +1090,7 @@ function runRivals(s: SimState) {
     // Pinged next door, they may run your way (decision 154): in by the road between, hunted across your streets.
     let from = at;
     if (!here(x) && !s.travel && !x.body && Object.values(district(s).gates).includes(x.d) && rrand(s) < BODY.flee) {
-      from = gateArrival(s.d, x.d); x.d = s.d;
+      from = inFrom(s, x.d); x.d = s.d;
     }
     // In your district you see it happen (decision 154): the hacker bolts from the ping for a road out, and the nearest
     // patrolling hunter runs after them. One the dice doomed runs slower and is grabbed in front of you.
@@ -1085,7 +1103,7 @@ function runRivals(s: SimState) {
     const near = free.filter((x) => nb.includes(x.d));
     const x = near.length ? rpick(s, near) : free.length ? rpick(s, free) : null;
     s.bodyAt = s.t;
-    if (x && nb.length) { const by = nb.includes(x.d) ? x.d : rpick(s, nb); x.d = s.d; hunted(s, x, gateArrival(s.d, by), 'a hacker on the run'); }
+    if (x && nb.length) { const by = nb.includes(x.d) ? x.d : rpick(s, nb); x.d = s.d; hunted(s, x, inFrom(s, by), 'a hacker on the run'); }
   }
 }
 /** A hacker running across your district with the nearest patrolling hunter after them (decision 154). */
@@ -1093,7 +1111,12 @@ function hunted(s: SimState, x: Rival, from: Pos, lead: string) {
   const hs = huntersHere(s).filter((h) => h.mode === 'patrol').sort((p, q) => dist(p.pos, from) - dist(q.pos, from)).slice(0, RIVALS.hunters);
   // Already on your streets: that hacker is the one they run after.
   const b = x.body && x.body.caughtAt === undefined && !x.body.hold ? x.body : bolt(s, x, from, hs[0]?.pos ?? null, 'pinged');
-  if (b && x.doomAt !== null) { b.doomed = true; b.speed = BODY.doomed; }
+  if (b && x.doomAt !== null) {
+    b.doomed = true; b.speed = BODY.doomed;
+    // Cornered in the pocket where you can still see the grab, not faded out at its far end.
+    const ga = gateAt(s.d, b.exit);
+    if (ga) { b.exit = grid(s).nearestWalkable(centre(GATES[ga.side][ga.lane])); b.path = grid(s).path(b.pos, b.exit); }
+  }
   for (const h of hs) { h.mode = 'investigate'; h.target = b ? { ...b.pos } : grid(s).nearestWalkable({ x: from.x + (rrand(s) - 0.5) * PING.radius, y: from.y + (rrand(s) - 0.5) * PING.radius }); h.repathAt = 0; h.giveUpAt = s.t + RIVALS.search; h.lead = lead; if (b) { h.prey = x.id; b.chaser = h.id; } }
   if (b) toast(s, '', b.pos, { kind: 'rival', id: x.id }, rline(s, x.crew ? CHATTER.crew : lead === 'a hacker on the run' ? CHATTER.flushed : CHATTER.pinged));
 }
@@ -1568,6 +1591,7 @@ function depart(s: SimState, mode: TravelMode, to: number, driver?: Npc, lane = 
   r.sleep = null; r.queue = []; r.current = null; r.path = []; s.goal = null;
   s.talk = null;
   s.travel = { mode, from: s.d, to, depart: s.t, arrive, at };
+  s.walkers = [];
   const how = { walk: '🚶 You head out on foot', lift: '🚗 You ride along', subway: '🚇 You slip through the barrier', van: '📦 You hide between parcels' }[mode];
   toast(s, `${how} to ${dest.name}…`);
 }
@@ -1718,10 +1742,11 @@ function trackRunner(s: SimState, dt: number) {
 function mobArrives(s: SimState, l: Lead) {
   const h = s.mob?.members.map((id) => s.hunters[id]).find((x) => x && x.district !== l.d);
   if (!h) return;
+  seeOff(s, h, l.d);
   h.district = l.d;
-  h.pos = s.d === l.d && !clearOf(s, l.at) ? safeSpot(s, l.at) : { ...l.at };
+  h.pos = (s.d === l.d && stepIn(s, h, pocketBehind(l.d, l.at))) || (s.d === l.d && !clearOf(s, l.at) ? safeSpot(s, l.at) : { ...l.at });
   h.path = []; h.mode = 'investigate'; h.target = CITY[l.d].grid.nearestWalkable(l.target ?? l.at);
-  h.giveUpAt = s.t + 60; h.repathAt = 0; h.suspicion = 0; h.lead = 'a radio call';
+  h.giveUpAt = s.t + 60; h.repathAt = 0; h.suspicion = 0; h.lead = 'a radio call'; h.role = undefined; h.tail = undefined;
   if (s.d === l.d) toast(s, `🛡️ ${h.name} arrives from next door, answering the radio call.`, h.pos, { kind: 'hunter', id: h.id }, 'On my way!');
 }
 /** After a mob, and every couple of hours anyway, hunters spread back out so no district is left unwatched. */
@@ -1751,11 +1776,56 @@ function splitOne(s: SimState, from: number, to: number) {
   const r = s.runner, g = CITY[from].grid;
   const h = s.hunters.filter((x) => x.district === from && x.mode === 'patrol' && !(from === s.d && !s.travel && g.lineOfSight(x.pos, r.pos)))[0];
   if (!h) return false;
+  seeOff(s, h, to);
   h.district = to;
   const out = CITY[to].streets.filter((p) => to !== s.d || !!s.travel || clearOf(s, p));
   h.pos = { ...pick(s, out.length ? out : CITY[to].streets) };
-  h.path = []; h.target = null; h.suspicion = 0; h.lead = null;
+  // Into your district: in by the road from where they were, if that's far enough from you.
+  const walk = to === s.d && !s.travel && stepIn(s, h, wayIn(to, from, Math.floor(s.t + h.id) % 3));
+  if (walk) h.pos = walk;
+  h.path = []; h.target = null; h.suspicion = 0; h.lead = null; h.role = undefined; h.tail = undefined;
   return true;
+}
+
+/** A hunter leaving your district (owner, Dec 2026): you see them walk off to the road out toward `to` (the sign naming the
+ *  next district on the way, or the metro) and fade out down its pocket. They already count in `to`, as before, so the
+ *  walk is only drawn and nothing on it can change the run: hunter pressure stays exactly where it was. */
+function seeOff(s: SimState, h: Hunter, to: number) {
+  if (h.district !== s.d || s.travel) return;
+  const w = wayOut(s.d, h.pos, to);
+  if (!w) return;
+  const path = grid(s).path(h.pos, w.exit);
+  if (!path.length || path.length > TRANSIT.maxWalk) return;
+  (s.walkers ??= []).push({ kind: 'hunter', id: h.id, pos: { ...h.pos }, path, progress: 0, exit: w.exit, to, metro: w.metro, speed: TRANSIT.hunterSpeed, look: 'hunter', app: h.app, nemesis: !!h.nemesis, waited: 0 });
+}
+/** A hunter coming into your district through the pocket `pocket`: they start at its far end and walk in, fading in.
+ *  Null (place them the old way) when it's too close to you: never inside the range a hunter could see you from. */
+function stepIn(s: SimState, h: Hunter, pocket: Pos | null): Pos | null {
+  if (s.walkers) s.walkers = s.walkers.filter((w) => !(w.kind === 'hunter' && w.id === h.id));
+  return pocket && dist(pocket, s.runner.pos) >= VIEW * (1 + WANTED_BOOST.sight * s.wanted) + 4 ? { ...pocket } : null;
+}
+/** Passers-by (owner, Dec 2026): now and then someone from next door comes in by one road and leaves by another, and the
+ *  walkers keep their distance from everyone. Their own dice (hashed from the run and the clock), so they change nothing. */
+const PASSER_LOOKS: Walker['look'][] = ['worker', 'visitor', 'local', 'cleaner'];
+function runWalkers(s: SimState, dt: number) {
+  const d = district(s), g = d.grid, ws = (s.walkers ??= []);
+  if (s.walkerAt === undefined) s.walkerAt = s.t + TRANSIT.every[0];
+  if (s.t >= s.walkerAt) {
+    const k = (i: number) => hash3(s.rng0 % 100003, Math.floor(s.t), i);
+    s.walkerAt = s.t + TRANSIT.every[0] + k(1) * (TRANSIT.every[1] - TRANSIT.every[0]);
+    const sides = (Object.keys(d.gates) as Side[]).filter((x) => typeof d.gates[x] === 'number'), hr = hour(s.t);
+    if (sides.length && hr >= TRANSIT.hours[0] && hr < TRANSIT.hours[1] && ws.filter((w) => w.kind === 'npc').length < TRANSIT.max) {
+      const a = sides[Math.floor(k(2) * sides.length)], rest = sides.length > 1 ? sides.filter((x) => x !== a) : sides, b = rest[Math.floor(k(3) * rest.length)];
+      const la = Math.floor(k(4) * 3), lb = a === b ? (la + 1 + Math.floor(k(5) * 2)) % 3 : Math.floor(k(5) * 3);
+      const id = (s.walkerSeq = (s.walkerSeq ?? 0) + 1);
+      ws.push({ kind: 'npc', id, pos: pocketEnd(g, a, la), path: [], progress: 0, exit: pocketEnd(g, b, lb), to: d.gates[b]!, speed: TRANSIT.npcSpeed,
+        look: PASSER_LOOKS[Math.floor(k(6) * PASSER_LOOKS.length)], app: randomLook(rngOf(s.rng0 * 13 + id * 7717 + s.d * 101)), waited: 0 });
+    }
+  }
+  if (!ws.length) return;
+  const others: Pos[] = [s.runner.pos, ...s.npcs.filter((n) => !npcInBed(s, n)).map((n) => n.pos), ...huntersHere(s).map((h) => h.pos)];
+  for (const x of s.rivals ?? []) if (x.body && x.d === s.d) others.push(x.body.pos);
+  for (const w of [...ws]) if (stepWalker(g, w, dt, [...others, ...ws.filter((o) => o !== w).map((o) => o.pos)])) ws.splice(ws.indexOf(w), 1);
 }
 
 /** A trail goes live: the nearest free hunter heads to where you arrived. */
@@ -1765,9 +1835,11 @@ function runLeads(s: SimState) {
     if (l.mob) { mobArrives(s, l); continue; }
     const free = s.hunters.filter((h) => h.district !== l.d).sort((a, b) => (a.district === s.d ? 1 : 0) - (b.district === s.d ? 1 : 0))[0];
     if (!free) continue;
+    seeOff(s, free, l.d);
     free.district = l.d;
-    // They come in where you did, but never on top of you: if you're still close, they show up out of view.
-    free.pos = s.d === l.d && !clearOf(s, l.at) ? safeSpot(s, l.at) : { ...l.at };
+    // They come in where you did (walking in from the pocket's far end), but never on top of you: if you're still close,
+    // they show up out of view.
+    free.pos = (s.d === l.d && !s.travel && stepIn(s, free, pocketBehind(l.d, l.at))) || (s.d === l.d && !clearOf(s, l.at) ? safeSpot(s, l.at) : { ...l.at });
     free.path = [];
     free.mode = 'investigate';
     free.target = { ...l.at };
@@ -1775,6 +1847,7 @@ function runLeads(s: SimState) {
     free.repathAt = 0;
     free.suspicion = 0;
     free.lead = `a trace (${l.why})`;
+    free.role = undefined; free.tail = undefined;
     if (s.d === l.d) toast(s, `🛡️ A hunter tracked you here: ${l.why}.`);
   }
 }
@@ -2729,6 +2802,7 @@ export function tick(s: SimState, dt: number) {
   runNpcs(s, dt);
   runHunters(s, dt);
   runBodies(s, dt);
+  runWalkers(s, dt);
   runBreath(s, dt);
   runRewards(s, dt);
 }
