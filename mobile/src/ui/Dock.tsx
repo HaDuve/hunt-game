@@ -3,6 +3,7 @@
 // the 🃏 joker button on the far right (quickest for the thumb).
 // With thumb sticks (QA notes) the dock never changes height, so nothing under the thumbs moves: a slim "doing" line, then
 // a clear row for the stick and the right-thumb area (where action menus open, see Thumbs), then the tool row.
+import { CAT, DECK } from '../../../src/survival/names';
 import { Pressable, Text, View } from 'react-native';
 import { Press } from './focus';
 import { feel } from './feel';
@@ -16,6 +17,7 @@ import { jglow, jtook, pop, rise, spin } from './anim';
 import Svg, { Circle } from 'react-native-svg';
 import { Icon } from './Icon';
 import { Btn, CloseBtn, IconBtn, Kicker } from './kit';
+import { TalkStrip } from './TalkStrip';
 
 /** The fixed dock layout for thumb sticks: the stage's height, and the clear row for the sticks (0 when they sit beside
  *  the dock instead, on wide screens). */
@@ -79,11 +81,11 @@ function JokerButton() {
   const glow = j.took > 0 && Date.now() - j.took < 1000;
   const look = j.draft ? { backgroundColor: T.amber, borderColor: RAW.xffe08a } : !j.n ? { backgroundColor: T.well, borderColor: T.line, opacity: 0.65 } : { backgroundColor: `${T.amber}1a`, borderColor: `${T.amber}88` };
   return (
-    <Press noFocus accessibilityRole="button" accessibilityLabel={`Jokers, ${j.n} in hand${j.draft ? ', a new one to pick' : ''}`} onPress={() => g.toggleJokers()} sound="none" noScale
-      tip={j.draft ? 'Something new to pick' : j.n ? `Jokers: ${j.n} ready` : 'No jokers ready'}
+    <Press noFocus accessibilityRole="button" accessibilityLabel={`${CAT.joker.Many}, ${j.n} on your ${DECK.one}${j.draft ? ', a new one to pick' : ''}`} onPress={() => g.toggleJokers()} sound="none" noScale
+      tip={j.draft ? 'Something new to pick' : j.n ? `${CAT.joker.Many}: ${j.n} ready` : `No ${CAT.joker.many} ready`}
       style={(st) => [{ transform: [{ translateY: u(st.pressed ? 1.5 : (st as { hovered?: boolean }).hovered ? -1.5 : 0) }, { scale: st.pressed ? 0.95 : 1 }], cursor: 'pointer', filter: (st as { hovered?: boolean }).hovered ? 'brightness(1.2)' : undefined } as never]}>
       <Animated.View key={glow ? `t${j.took}` : 'j'} style={[{ width: u(58), height: u(48), borderRadius: u(r.sm), borderWidth: 1, alignItems: 'center', justifyContent: 'center', boxShadow: `inset 0 1px 0 ${A.white(0.12)}` }, look, j.draft ? jglow : glow ? jtook : null]}>
-        <Icon e="joker" size="xl" color={j.draft ? T.amberInk : j.n ? T.amber : T.muted} />
+        <Icon e={CAT.joker.glyph} size="xl" color={j.draft ? T.amberInk : j.n ? T.amber : T.muted} />
         <View style={{ position: 'absolute', top: u(-6), right: u(-6), minWidth: u(20), height: u(20), borderRadius: u(10), backgroundColor: j.draft ? T.coral : T.ink, paddingHorizontal: u(5), alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: T.bg }}>
           <Text style={[type.num('sm', '900'), { color: j.draft ? RAW.white : T.bg }]}>{j.draft ? '!' : j.n}</Text>
         </View>
@@ -96,7 +98,7 @@ function JokerButton() {
 /** The choice sheet: options for what you tapped, docked above the thumb row, never over the map. */
 function Sheet() {
   const g = useGameObj();
-  const m = useGame((x) => { const c = x.curMenu(); return c ? { sel: x.padUsed || x.thumbsOn ? Math.min(x.menuSel, c.items.length - 1) : -1, title: c.title, sub: c.sub, items: c.items.map((i) => ({ icon: i.icon, label: i.label, locked: !!i.locked, progress: i.progress ?? null })) } : null; });
+  const m = useGame((x) => { const c = x.curMenu(); return c ? { sel: x.padUsed || x.thumbsOn ? Math.min(x.menuSel, c.items.length - 1) : -1, title: c.title, sub: c.sub, talk: c.talk ?? null, items: c.items.map((i) => ({ icon: i.icon, label: i.label, locked: !!i.locked, progress: i.progress ?? null })) } : null; });
   // Same menu with only labels or locks changing (a cooldown ticking) keeps its buttons: no re-animation (decision 86).
   const shape = m ? `${m.title}|${m.items.map((i) => i.icon).join('')}` : '';
   if (!m) return null;
@@ -105,10 +107,12 @@ function Sheet() {
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: u(8), paddingLeft: u(4), paddingRight: u(2), paddingTop: u(2), paddingBottom: u(8) }}>
         <View style={{ flex: 1, gap: u(2) }}>
           <MenuTitle text={m.title} />
-          {m.sub ? <Text style={type.meta('sm')}>{m.sub}</Text> : null}
+          {!m.talk && m.sub ? <Text style={type.meta('sm')}>{m.sub}</Text> : null}
         </View>
         <CloseBtn onPress={() => g.closeMenu()} size={32} />
       </View>
+      {/* Talking to someone: the status meters get a full-width row of their own (QA notes, Dec 2026). */}
+      {m.talk ? <View style={{ paddingBottom: u(8) }}><TalkStrip npc={m.talk.npc} st={m.talk.status} /></View> : null}
       <View key={shape} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: u(6) }}>
         {m.items.map((it, i) => (
           <Animated.View key={i} style={[{ width: '31.9%' }, pop(i * 30)]}>

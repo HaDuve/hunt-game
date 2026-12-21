@@ -12,7 +12,7 @@ Single-player. You're a hacker on the run in a city of districts. **Survive 4 da
 | Hiding | 🛡️ AI hunters fill a suspicion meter when they see you. A disguise shrinks the range, acting out of character (bins, sleeping outside, hacker look) resets it to full. Wanted ★ rises when spotted |
 | Night | 21:00–05:00 (fading in from 19:00, out by 07:00) the city goes dark: out of the lamp pools, lit doorways and phone booths a hunter must come closer to make you out (HUD chip: 🌑 In the dark / 🌘 In shadow / 💡 Lit / 🔦 Spotlit). Most hunters (60%) carry a flashlight each night and use it where they lost you, into dumpsters and across a pinged block; hunters sweep their gaze while searching. A blackout kills lamps and windows too. From inside a dumpster you see only a grey slit of street and hear footsteps (decisions 99–104) |
 | Crew | Every run opens in the crew's hideout: four hackers, four identical sticks, one real. Out of the door together, 3 2 1 GO, everyone scatters. You see them again now and then, running from hunters across your streets; the corp has to hunt all four (decision 154) |
-| Campaign | Each escape gets one copy of the evidence out; the third breaks the story, ends the playthrough and opens New Game+ (the city picks sides, your old crew runs too). Three save slots, erase with a long hold (decision 151) |
+| Campaign | Each escape gets one copy of the evidence out; the third breaks the story and plays as the end of the game. Only after the credits start does the corp hijack the feed and reveal New Game+ (the city picks sides, your old crew runs too): a surprise, never named before (decision 182). Three save slots, erase with a long hold (decision 151) |
 | Time | Real time with pause, normal and one fast forward (2×); sleep skips ahead until you wake or a hunter finds you |
 | World | Three to nine of twelve districts per run, more on later runs (Old Town, Downtown, Harbor, Riverside, plus unlockable Market, Campus, Central Station, Rail Yards, Suburbs, Neon Strip, Civic Quarter, Underpass), laid out on a street map of up to 3×3 squares. Roads only join neighbours, and not every pair of neighbours (a canal, rails or an expressway in the way); the metro, lifts and delivery vans skip the map. Trips leave no trace unless a hunter sees you go, a lift driver talks, or wanted ★★+ shows up in metro logs |
 | Look | Isometric pseudo-3D in our own flat-shaded style, animated people, speech bubbles, see-through buildings in front of you, glass HUD and radial menu |
@@ -25,7 +25,8 @@ Single-player. You're a hacker on the run in a city of districts. **Survive 4 da
 |---|---|
 | `world.ts` | Grid geometry per district: pathing, line of sight, field of view |
 | `city.ts` | The twelve district kinds, block templates, per-run street map and wiring (gates, roads, barriers, metro, vans) |
-| `meta.ts` | Meta-progression: run planning, perks, nemesis, contacts, unlocks (decisions 79–84) |
+| `meta.ts` | Meta-progression: run planning, mods (code: perks), nemesis, contacts, unlocks (decisions 79–84) |
+| `names.ts` | The one strings table for the three item systems: hacks (code: jokers), mods (perks) and implants (skills), with every item's display name (decision 178, [docs/naming.md](docs/naming.md)) |
 | `sim.ts` | Rules: needs, NPC schedules and moods, hunters, travel and traces, the night light map, flashlights and warned calls. Pure TS, no DOM |
 | `render.ts` | Isometric canvas renderer, night shading, flashlight beams, the dumpster view |
 | `audio.ts` | WebAudio synth: music states, stings and effects (no sound files) |

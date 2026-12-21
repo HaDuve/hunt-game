@@ -9,6 +9,7 @@ import { PIGEONS, fedFlock, scareFlock } from './pigeons';
 import { CARRY, PURSUIT, SEARCH, type Prediction, type HuntRole, assignBackup, backupSlots, cutoffPoint, predict, searchPoint, searchRadius } from './pursuit';
 import { TRANSIT, Walker, pocketBehind, pocketEnd, stepWalker, wayIn, wayOut } from './transit';
 import { hash as hash3 } from './props';
+import { CAT, DECK, JOKER_NAME } from './names';
 import { XP, bump, closeCall, dealContracts, fx as rfx, gainXp, gradeChase, hasSet, newRpg, rollRarity, rpgRand, runCover, skill, type Rarity, type Rpg } from './rpg';
 import { CITY, District, EDGE, GATES, SUBWAY, Side, gateArrival, gateAt, gateDepth, gateStreet } from './city';
 import { Cell, DIRS8, Grid, INDOOR, Pos, SCALE, SOLID, VIEW, cellOf, centre, dist, doorFacing, eq, roomDoorCell, stepLength } from './world';
@@ -243,13 +244,13 @@ export type Joker = 'reveal' | 'decoy' | 'blackout' | 'smoke' | 'scan' | 'safeho
 /** The random pool for the starting joker and drafts. The safehouse only comes with its perk. */
 export const JOKERS: Joker[] = ['reveal', 'decoy', 'blackout', 'smoke', 'scan', 'regen'];
 export const JOKER_INFO: Record<Joker, { icon: string; name: string; text: string }> = {
-  reveal: { icon: '📡', name: 'Ping the hunters', text: 'See every hunter in this district for 90 min.' },
-  decoy: { icon: '🎭', name: 'Fake ping', text: 'The next ping points here, not at you.' },
-  blackout: { icon: '🌑', name: 'Blackout', text: 'Lamps and cams die for 45 min. Hunters see a third as far.' },
-  smoke: { icon: '💨', name: 'Smoke bomb', text: 'Every chase on you ends, and for a few seconds nobody sees into or through the cloud.' },
-  scan: { icon: '📶', name: 'Signal tracer', text: 'Pinpoint the nearest dead drop, and see hunters for 40 min.' },
-  regen: { icon: '🔋', name: 'Regeneration', text: 'Off the grid for 10 h: no ping finds you, and rest works twice as fast.' },
-  safehouse: { icon: '🏠', name: 'Safehouse', text: 'A safe bed nearby: hidden, fed and rested by morning.' },
+  reveal: { icon: '📡', name: JOKER_NAME.reveal, text: 'See every hunter in this district for 90 min.' },
+  decoy: { icon: '🎭', name: JOKER_NAME.decoy, text: 'The next ping points here, not at you.' },
+  blackout: { icon: '🌑', name: JOKER_NAME.blackout, text: 'Lamps and cams die for 45 min. Hunters see a third as far.' },
+  smoke: { icon: '💨', name: JOKER_NAME.smoke, text: 'A hijacked drone drops smoke: every chase on you ends, and for a few seconds nobody sees into or through the cloud.' },
+  scan: { icon: '📶', name: JOKER_NAME.scan, text: 'Pinpoint the nearest dead drop, and see hunters for 40 min.' },
+  regen: { icon: '🔋', name: JOKER_NAME.regen, text: 'Off the grid for 10 h: no ping finds you, and rest works twice as fast.' },
+  safehouse: { icon: '🏠', name: JOKER_NAME.safehouse, text: 'Books a hacked safe flat nearby: hidden, fed and rested by morning.' },
 };
 /** A safehouse is this many city blocks (3×3 cells) away. */
 export const SAFEHOUSE_BLOCKS = [1, 3] as const;
@@ -309,7 +310,7 @@ export const VERB_LABEL: Record<NpcVerb | SpotVerb, string> = {
   sink: 'Drink at the sink', order: 'Ask for water', sit: 'Sit down', relax: 'Relax',
   pigeons: 'Feed the pigeons', wash: 'Do a wash', jack: 'Jack in', pick: 'Lift the keycard',
   climb: 'Climb up', descend: 'Climb down', leap: 'Leap across', ride: 'Ride the cable', dropIn: 'Drop down', rain: 'Drink rainwater', forage: 'Pick vegetables',
-  dealJoker: 'A joker, for a wanted star', dealMeal: 'A hot meal, for your description', dealShard: 'A shard\'s location, for an early ping',
+  dealJoker: `A ${CAT.joker.one}, for a wanted star`, dealMeal: 'A hot meal, for your description', dealShard: 'A shard\'s location, for an early ping',
 };
 export const DURATION: Record<NpcVerb | SpotVerb, number> = {
   chat: 10, food: 8, water: 5, couch: 5, copy: 6, lift: 5, drink: 5, search: 12, sleep: 0, pickup: 3, leave: 1, go: 2,
@@ -319,7 +320,7 @@ export const DURATION: Record<NpcVerb | SpotVerb, number> = {
   climb: ROOF.climb, descend: ROOF.climb, leap: ROOF.leap, ride: 1, dropIn: ROOF.drop, rain: 4, forage: 8,
 };
 /** Chance an NPC in a given mood says yes. */
-const ODDS: Record<'chat' | 'food' | 'water' | 'couch' | 'lift', Record<Mood, number>> = {
+export const ODDS: Record<'chat' | 'food' | 'water' | 'couch' | 'lift', Record<Mood, number>> = {
   chat: { friendly: 0.85, neutral: 0.6, tired: 0.4, busy: 0, suspicious: 0.1, hostile: 0, loyal: 1 },
   food: { friendly: 0.7, neutral: 0.35, tired: 0.3, busy: 0, suspicious: 0, hostile: 0, loyal: 1 },
   water: { friendly: 0.8, neutral: 0.45, tired: 0.4, busy: 0, suspicious: 0, hostile: 0, loyal: 1 },
@@ -460,7 +461,7 @@ export type SimState = {
   /** Pigeon flocks by `flockKey` (pigeons.ts, decision 152): when you last fed them, when a hunter last put them up. */
   flocks?: Record<string, { fed?: number; scared?: number }>;
   /** The conversation you're in: that person stands still until you walk off, go quiet, or wear out their patience. */
-  talk: null | { npc: number; patience: number; last: number };
+  talk: null | { npc: number; patience: number; last: number; /** Patience they started with (the meter's length). */ max?: number };
   /** Next ping time, whether you've been warned, the last ping's circle and a decoy for the next one. */
   ping: { next: number; warned: boolean; last: { d: number; at: Pos; r: number; t: number; lone?: boolean } | null; decoy: { d: number; at: Pos } | null; skipped?: number };
   /** The other hackers the corp is hunting, and their own dice (so they never reshuffle your run). Absent in old saves. */
@@ -2141,8 +2142,8 @@ function finishInner(s: SimState, a: Action) {
         if (s.jokers.length < handSize(s)) {
           const pool = shuffled(s, JOKERS);
           s.draft = pool.slice(0, 3);
-          toast(s, '🃏 Pick a joker!');
-        } else toast(s, '🃏 Your joker hand is full.');
+          toast(s, `${CAT.joker.emoji} Pick a ${CAT.joker.one}!`);
+        } else toast(s, `${CAT.joker.emoji} Your ${DECK.one} is full.`);
       }
     }
     if (a.verb === 'leave') {
@@ -2326,7 +2327,7 @@ function finishInner(s: SimState, a: Action) {
       } else toast(s, `${icon} They look annoyed.`, n.pos, { kind: 'npc', id: n.id }, pick(s, ['Mm-hm…', 'You talk a lot, huh.', 'Right. Anyway…']));
       return;
     }
-    if (s.talk?.npc !== n.id) s.talk = { npc: n.id, patience: Math.max(1, PATIENCE[m]), last: s.t };
+    if (s.talk?.npc !== n.id) { const p = Math.max(1, PATIENCE[m]); s.talk = { npc: n.id, patience: p, max: p, last: s.t }; }
     n.affinity++;
     gainXp(s, XP.chat, n.pos); bump(s, 'chat');
     if (n.affinity === 2) { gainXp(s, XP.friend, n.pos); bump(s, 'friend'); }
@@ -3391,7 +3392,7 @@ export function pickJoker(s: SimState, j: Joker) {
   if (!s.draft?.includes(j)) return;
   s.draft = null;
   if (s.jokers.length < handSize(s)) s.jokers.push(j);
-  toast(s, `🃏 ${JOKER_INFO[j].icon} ${JOKER_INFO[j].name} added to your hand.`);
+  toast(s, `${CAT.joker.emoji} ${JOKER_INFO[j].icon} ${JOKER_INFO[j].name} loaded on your ${DECK.one}.`);
 }
 /** Burner phone: minutes until this joker can be played again (0 = ready). */
 export const jokerWait = (s: SimState, j: Joker) => Math.max(0, Math.ceil((s.jokerReady?.[j] ?? 0) - s.t));
@@ -3399,7 +3400,7 @@ export function useJoker(s: SimState, i: number) {
   const j = s.jokers[i];
   if (!j || inputLocked(s) || s.result || jokerWait(s, j) > 0) return;
   const r = s.runner;
-  note(s, 'joker', `Played ${JOKER_INFO[j].icon} ${JOKER_INFO[j].name}`);
+  note(s, 'joker', `Ran ${JOKER_INFO[j].icon} ${JOKER_INFO[j].name}`);
   if (j === 'reveal') {
     // You tap their radios: every hunter here shows on screen for a while. Nobody's orders change.
     const mins = Math.round(JOKER_TIME.reveal * jokerDayK(s, 'reveal'));
@@ -3478,7 +3479,7 @@ export const sees = (s: SimState) => (onRoof(s) ? roofFov(roofs(s), grid(s), s.r
 // ---------- the reward layer's rules that touch the world (decision 170) ----------
 /** Chance a search turns up a find on top of what it always gives. */
 export const LOOT = { bin: 0.25, clothes: 0.3 };
-const LOOT_TEXT = ['🥤', '🧥', '🃏', '💎'];
+const LOOT_TEXT = ['🥤', '🧥', CAT.joker.emoji, '💎'];
 /** Roll a find and hand it over: common tops up your lowest need, rare wipes the hunters' description of you, epic is a
  *  joker, legendary a skill pick that offers epic or better. `min` is the lowest tier it can be. */
 export function loot(s: SimState, min: Rarity = 0, at?: Pos): Rarity {
@@ -3495,12 +3496,12 @@ export function loot(s: SimState, min: Rarity = 0, at?: Pos): Rarity {
     if (s.knownLook && s.knownLook === r.look) { s.knownLook = null; text = '🧥 A clean jacket. The description they have is useless now.'; }
     else { gainXp(s, 40, at); text = '📼 A corp data tape. Worth knowing.'; }
   } else if (tier === 2) {
-    if (s.jokers.length < handSize(s)) { const j = JOKERS[Math.floor(rpgRand(rp) * JOKERS.length)]; s.jokers.push(j); text = `🃏 ${JOKER_INFO[j].icon} ${JOKER_INFO[j].name}, still in its wrapper.`; }
-    else { gainXp(s, 80, at); text = '🃏 A joker, but your hand is full. You sell it on.'; }
+    if (s.jokers.length < handSize(s)) { const j = JOKERS[Math.floor(rpgRand(rp) * JOKERS.length)]; s.jokers.push(j); text = `${CAT.joker.emoji} ${JOKER_INFO[j].icon} ${JOKER_INFO[j].name}, still on its stick.`; }
+    else { gainXp(s, 80, at); text = `${CAT.joker.emoji} A ${CAT.joker.one}, but your ${DECK.one} is full. You sell it on.`; }
   } else {
     rp.picks++; rp.boost = (rp.boost ?? 0) + 1;
     gainXp(s, 120, at);
-    text = '💎 A prototype implant. Pick a skill: epic or better.';
+    text = `💎 A prototype ${CAT.skill.one}. Your next pick is epic or better.`;
   }
   rfx(s, { kind: 'loot', tier, text: LOOT_TEXT[tier], at: { ...(at ?? r.pos) } });
   toast(s, text);

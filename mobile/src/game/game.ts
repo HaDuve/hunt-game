@@ -2,17 +2,21 @@
 // first-time tips, jokers, toasts, the director's beats and effects, the entrance and the endings.
 // React components read this state and call its methods; nothing here imports React Native, so it is
 // unit-tested in Node (test/game.test.ts). Rules live in ../../src/survival/sim, drawing in ./render.
+import { CAT } from '../../../src/survival/names';
 import { NEON } from '../../../src/survival/neon';
 import { CATCH, CatchPhase, catchGrade, catchPhase, lockBox } from '../../../src/survival/catch';
 import { beatMeaning, type Meaning } from '../ui/slamPlan';
-import { RADIO_MS, isRadio, type RadioFlash } from '../ui/debrief';
+import { RADIO_EARSHOT, RADIO_MS, isRadio, type RadioFlash } from '../ui/debrief';
+import { callsign } from '../../../src/survival/radioLook';
 import { drawGlyph, sayParts } from '../../../src/survival/icons';
 import { CITY, KINDS } from '../../../src/survival/city';
 import { type MapPin, pinFromMap } from '../../../src/survival/gpsPin';
 import { STOP_BACK, roadToward, stopBefore } from '../../../src/survival/gpsRoute';
+import { TWIST_MS } from '../ui/ending';
 import { Appearance, Escapee, HOODS, Meta, NemesisRec, Reward, RunSetup, Settled, addHelp, claim, cleanAlias, finalePending, newAlias, newGamePlus, newMeta, parseMeta, planRun, rivalCrew, settle, typingAlias } from '../../../src/survival/meta';
 import { Cell, INDOOR, Pos, SCALE, cellOf, dist } from '../../../src/survival/world';
-import { storeysAt } from '../../../src/survival/roofs';
+import { islandAt, storeysAt } from '../../../src/survival/roofs';
+import { type HitObj, type ObjRef, OBJECT_SPOTS, belongs, clueObject, findObject, objectAt, objectsFor, refOf, silhouette, staticObjects } from '../../../src/survival/hit';
 import {
   CLUES, SLEEP_FF, IDLE_FF, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, EXIT_AT, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Need, NpcVerb, SimState, SpotOption,
@@ -20,6 +24,7 @@ import {
   gpsGoal, goalIcon, inputLocked, onRoof, roofs, rgrid, drive, PEEK, binSide, climbOut, peek, type BinSide, setSprint, sprinting, breathMax, liftable, liftHolds, outOfCharacter,
 } from '../../../src/survival/sim';
 import { RARITY, coverMult, levelNeed, pickSkill, runScore, runSummary, skillOffer, type RpgFx } from '../../../src/survival/rpg';
+import { TALK_STATS, talkStatus, type TalkStat, type TalkStatus } from '../../../src/survival/talkStatus';
 import { ControlModeResolver, defaultMode, isControlMode, showsPrompts, type ControlMode, type InputNote, type PointerKind } from './controlMode';
 import { Board, type BoardKind, type BoardRow, type Standing } from './board';
 import { has3D } from '../../../src/survival/render';
@@ -38,7 +43,7 @@ export const LOOK = { worker: ['💼', 'Office worker'], cleaner: ['🧹', 'Stre
 export const VERB_ICON: Record<string, string> = {
   chat: '💬', food: '🍔', water: '💧', couch: '🛋️', copy: '🪞', lift: '🚗',
   drink: '⛲', search: '🗑️', sleep: '💤', pickup: '💾', leave: '🚪', go: '🧭', walk: '👣',
-  jack: '📟', pick: '🪪', dealJoker: '🃏', dealMeal: '🍲', dealShard: '💾',
+  jack: '📟', pick: '🪪', dealJoker: '💽', dealMeal: '🍲', dealShard: '💾',
   hop: '🤸', hide: '🫣', tip: '☎️', read: '📌', swap: '👕', leftovers: '🥐', tap: '🚰',
   browse: '🛒', restroom: '🚻', dryer: '🧺', nap: '💤', news: '📰', soup: '🍲', bed: '🛏️', sink: '🚰', order: '☕', sit: '🪑', relax: '🌳', pigeons: '🕊️', wash: '🫧',
 };
@@ -46,12 +51,13 @@ export const SPOT_TITLE: Record<string, string> = {
   fountain: '⛲ Fountain', bin: '🗑️ Dumpster', bench: '🪑 Bench', park: '🌳 Park', clue: '💾 Dead drop', exit: '🚪 Backdoor', gate: '🛣️ Road out', subway: '🚇 Subway', van: '🚚 Delivery van',
   fence: '🚧 Fence', phone: '☎️ Phone booth', board: '📌 Notice board', clothes: '👕 Clothes bin', cafe: '☕ Café', shop: '🏪 Corner shop',
   cafeIn: '☕ Café (inside)', laundry: '🧺 Laundromat', library: '📚 Library', shelter: '🛏️ Night shelter',
+  ladder: '🪜 Ladder', cable: '🧗 Cable', hatch: '🚪 Roof hatch', skylight: '🪟 Skylight', barrel: '🛢️ Rain barrel', garden: '🥬 Roof garden', leap: '🤸 Gap',
 };
 export const JOKER_SHORT: Record<Joker, string> = { safehouse: 'A bed for the night', reveal: 'See every hunter', decoy: 'Next ping hits a decoy', blackout: 'Kill the lights', smoke: 'Ends every chase', scan: 'Pinpoint a shard', regen: 'No pings for 10 h' };
 
 /** `progress`: this action is under way, 0 on the way there, then 0..1 done; it can't be re-picked until it finishes. */
 export type MenuItem = { icon: string; label: string; run: () => void; keepOpen?: boolean; locked?: boolean; progress?: number | null };
-export type Menu = { at: () => Pos; title: string; sub?: string; items: MenuItem[] };
+export type Menu = { at: () => Pos; title: string; sub?: string; items: MenuItem[]; /** Someone you can talk to: the status meters (QA notes, Dec 2026). */ talk?: { npc: number; status: TalkStatus } };
 export type Screen = 'title' | 'slots' | 'intro' | 'brief' | 'deploy' | 'breakout' | 'result' | 'finale' | 'spoils' | 'none';
 export type UiToast = { id: number; text: string; out: boolean };
 /** A reward pop (decision 170): a number or a word that floats up from where it was earned. */
@@ -67,7 +73,7 @@ export type Clock = { now: () => number; setTimeout: (f: () => void, ms: number)
 
 const TOAST_FX: Record<string, string> = {
   '💧': 'drink', '🚰': 'tap_water', '🚻': 'tap_water', '🗑️': 'rummage', '🍲': 'slurp', '🥐': 'eat', '☕': 'eat', '🍔': 'eat', '🛏️': 'sleep', '💤': 'sleep',
-  '🃏': 'joker', '🎭': 'joker', '🌑': 'joker', '💨': 'joker', '☎️': 'phone', '🧺': 'dryer', '🫣': 'hide', '🪞': 'mirror', '🤸': 'hop', '🤢': 'bad',
+  '🃏': 'joker', '💽': 'joker', '🎭': 'joker', '🌑': 'joker', '💨': 'joker', '☎️': 'phone', '🧺': 'dryer', '🫣': 'hide', '🪞': 'mirror', '🤸': 'hop', '🤢': 'bad',
   '🛒': 'shop', '🏪': 'shop', '🛋️': 'love', '😍': 'love', '🚪': 'door', '🚕': 'lift', '🙂': 'gift', '🎁': 'gift', '😤': 'no', '🙅': 'no', '🔍': 'paper', '📚': 'paper',
   '🕊️ The pigeons burst': 'flutter', '🕊️': 'coo', '📰': 'paper', '📌': 'paper', '👕': 'cloth', '👋': 'wake', '⏳': 'locked', '🧩': 'pickup', '💾': 'pickup',
 };
@@ -113,10 +119,15 @@ const SLOT_KEY = 'survive.slot';
 const slotKey = (i: number) => (i === 0 ? META_KEY : `${META_KEY}.${i + 1}`);
 /** What the slot picker shows of a save, without loading it. */
 export type SlotInfo = { i: number; active: boolean; empty: true } | {
-  i: number; active: boolean; empty: false; alias: string; hood: number; runs: number; wins: number; leaks: number; ng: number; unlocked: number; nemesis: string | null; nem: NemesisRec | null;
+  i: number; active: boolean; empty: false; alias: string; hood: number; runs: number; wins: number; leaks: number; crew: { hood: number }[]; ng: number; unlocked: number; nemesis: string | null; nem: NemesisRec | null;
 };
 /** The ending (decision 151): who got the evidence out, who got arrested, and the whole playthrough in numbers. */
-export type Ending = { crew: Escapee[]; nemesis: NemesisRec | null; runs: number; wins: number; districts: number; contacts: number; ng: number };
+export type Ending = {
+  crew: Escapee[]; nemesis: NemesisRec | null; runs: number; wins: number; districts: number; contacts: number; ng: number;
+  /** Decision 182: 'end' plays the ending as the end of the game; 'twist' rolls the credits, then the corp hijacks them
+   *  and New Game+ is revealed. Not saved: a restart on the ending plays it from the top. */
+  stage: 'end' | 'twist';
+};
 
 /** Player settings (decision 116). Tap to move is the default; thumb sticks put a joystick under the left thumb and Act under the right. */
 export type Controls = 'tap' | 'thumbs';
@@ -159,6 +170,9 @@ export const levelBusy = (s: SimState): 'chat' | 'chase' | 'sleep' | 'travel' | 
 /** What Act reaches: people within this many tiles, spots in the cells (8 tiles each) up to two away (was 11 tiles and the
  *  ring of cells right around you; widened so standing between two things lets you pick either). */
 export const ACT_REACH = 16;
+/** How far (px at the base zoom, scaled with it) a pointer may miss an object's outline and still hit it: a fingertip is
+ *  wider than a ladder rail; a mouse is precise. */
+export const HIT_PAD = { tap: 12, hover: 3 };
 /** At most this many things in the "Nearby" chooser: two rows of the thumb menu's 3×3 grid, so it never pages. */
 export const ACT_MAX = 6;
 /** At most this many people in it, so a crowd doesn't push every place out of the chooser. */
@@ -221,7 +235,7 @@ export function orderNearby<T extends { key: string; d: number; rank: number }>(
   settle(!prev.length);
   return out;
 }
-export type ActTarget = ({ kind: 'npc'; id: number } | { kind: 'hunter'; id: number } | { kind: 'spot'; p: Pos; spot: string }) & { icon: string; label: string; d: number; rank: number };
+export type ActTarget = ({ kind: 'npc'; id: number } | { kind: 'hunter'; id: number } | { kind: 'spot'; p: Pos; spot: string; ref?: ObjRef }) & { icon: string; label: string; d: number; rank: number };
 /** What Ⓐ will do: a verb on the glowing thing; `locked` says why it can't right now. */
 export type Primary = { verb: string; text: string; icon: string; locked: string | null };
 
@@ -462,7 +476,7 @@ export class Game {
   }
   /** The mouse over the city (web): what's under it, and whether it can be acted on from here. */
   private hoverPt: { x: number; y: number } | null = null;
-  private hoverHit(): ({ kind: 'npc'; id: number } | { kind: 'hunter'; id: number } | { kind: 'rival'; id: number } | { kind: 'spot'; p: Pos; spot: string }) & { reach: boolean } | null {
+  private hoverHit(): ({ kind: 'npc'; id: number } | { kind: 'hunter'; id: number } | { kind: 'rival'; id: number } | { kind: 'spot'; p: Pos; spot: string; obj?: HitObj }) & { reach: boolean } | null {
     const pt = this.hoverPt, s = this.s;
     if (!pt || !this.started || this.screen !== 'none' || s.result || s.travel || inputLocked(s)) return null;
     const scale = this.view.tw / 64, near = (xs: { id: number; x: number; y: number }[]) => xs.map((x) => ({ id: x.id, d: Math.hypot(x.x - pt.x, x.y - 14 * scale - pt.y) })).filter((x) => x.d < 22 * scale).sort((a, b) => a.d - b.d)[0];
@@ -472,11 +486,33 @@ export class Game {
     if (x) { const b = s.rivals?.[x.id]?.body; return { kind: 'rival', id: x.id, reach: !!b && dist(b.pos, s.runner.pos) <= SHOUT_REACH }; }
     const n = onRoof(s) ? undefined : near(drawnNpcs);
     if (n && s.npcs[n.id]) return { kind: 'npc', id: n.id, reach: dist(s.npcs[n.id].pos, s.runner.pos) <= ACT_REACH };
+    // The object drawn under the pointer (its own model, not the cell it stands on), else the floor's own spot.
+    const o = this.objectUnder(pt, HIT_PAD.hover * scale);
+    if (o) {
+      const sp = spotsNear(s, o.p).filter((x) => belongs(o, x));
+      if (sp.length) return { kind: 'spot', p: o.p, spot: o.spot, obj: o, reach: Math.min(...sp.map((x) => dist(x.at, s.runner.pos))) <= ACT_REACH };
+    }
     const p = this.tileAt(pt.x, pt.y);
     if (!grid(s).inBounds(p)) return null;
-    const sp = spotsNear(s, p);
+    const sp = spotsNear(s, p).filter((x) => !OBJECT_SPOTS.has(x.spot));
     if (!sp.length) return null;
-    return { kind: 'spot', p: sp[0].at, spot: sp[0].spot, reach: Math.min(...sp.map((o) => dist(o.at, s.runner.pos))) <= ACT_REACH };
+    return { kind: 'spot', p: sp[0].at, spot: sp[0].spot, reach: Math.min(...sp.map((x) => dist(x.at, s.runner.pos))) <= ACT_REACH };
+  }
+  /** What you can point at from where you are (QA, Dec 2026: the object itself, not its tile): the street's props, ladders
+   *  and the dead drops in sight from the street; your own roof's gear (ladder tops, cables, hatches, barrels, gardens) up there. */
+  objectsHere(): HitObj[] {
+    const s = this.s, R = roofs(s), up = onRoof(s);
+    const list = objectsFor(staticObjects(district(s), R), up, up ? islandAt(R, s.runner.pos) : -1);
+    if (!up) { const g = grid(s); for (const c of s.clues) if (c.d === s.d && dist(c.at, s.runner.pos) < 60 && g.lineOfSight(s.runner.pos, c.at)) list.push(clueObject(c.at)); }
+    return list;
+  }
+  /** The object drawn under a screen point, within `pad` px of its outline. */
+  objectUnder(pt: { x: number; y: number }, pad: number): HitObj | null { return objectAt(this.view, this.objectsHere(), pt, pad); }
+  /** The outline a glowing spot gets: its object's own shape, or null for the floor (a cell outline). */
+  private shapeOf(ref: ObjRef | undefined): { x: number; y: number }[][] | undefined {
+    if (!ref) return undefined;
+    const o = findObject(this.objectsHere(), ref, this.s.clues.filter((c) => c.d === this.s.d).map((c) => c.at));
+    return o ? silhouette(this.view, o) : undefined;
   }
   /** The tile under a screen point on your own level (decision 174): roof tops while you're up there (the front-most roof
    *  drawn at that point), the street otherwise. Ladders are the only way between the two. */
@@ -506,7 +542,7 @@ export class Game {
       return { tip: `${tier(this.s, n) > 0 ? 'Keep chatting' : 'Chat'} · ${who}${h.reach ? '' : ' (walk over)'}`, pointer: true };
     }
     const title = (SPOT_TITLE[h.spot] ?? '✋ Here').split(' ').slice(1).join(' ');
-    const pr = this.primaryOf({ kind: 'spot', p: h.p, spot: h.spot, icon: '', label: title, d: 0, rank: 0 });
+    const pr = this.primaryOf({ kind: 'spot', p: h.p, spot: h.spot, ref: h.obj, icon: '', label: title, d: 0, rank: 0 });
     return { tip: pr ? `${pr.text} · ${title}${pr.locked ? ` (${pr.locked})` : h.reach ? '' : ' (walk over)'}` : title, pointer: true };
   }
   /** Everything that glows this frame. */
@@ -517,13 +553,13 @@ export class Game {
     const m = this.curMenu();
     // The Nearby chooser lights the thing the highlight is on; otherwise the nearest thing in reach glows.
     const t = m?.title === '✋ Nearby' ? this.nearbyList[Math.min(this.menuSel, this.nearbyList.length - 1)] ?? null : this.focusTarget(now);
-    if (t && t.kind !== 'hunter') out.push(t.kind === 'npc' ? { kind: 'npc', id: t.id, col: W, k: 0.9 } : { kind: 'spot', p: t.p, col: W, k: 0.9 });
+    if (t && t.kind !== 'hunter') out.push(t.kind === 'npc' ? { kind: 'npc', id: t.id, col: W, k: 0.9 } : { kind: 'spot', p: t.p, shape: this.shapeOf(t.ref), col: W, k: 0.9 });
     const h = this.hoverHit();
     if (h) {
       if (h.kind === 'hunter') out.push({ kind: 'hunter', id: h.id, col: NEON.danger, k: 1 });
       else if (h.kind === 'rival') { const x = s.rivals?.[h.id]; if (x) out.push({ kind: 'rival', id: h.id, col: rivalColour(x), k: h.reach ? 1 : 0.5 }); }
       else if (h.kind === 'npc') out.push({ kind: 'npc', id: h.id, col: W, k: h.reach ? 1 : 0.45 });
-      else out.push({ kind: 'spot', p: h.p, col: W, k: h.reach ? 1 : 0.45 });
+      else out.push({ kind: 'spot', p: h.p, shape: h.obj ? silhouette(this.view, h.obj) : undefined, col: W, k: h.reach ? 1 : 0.45 });
     }
     // The open backdoor has no menu (you walk through it): it glows green once you're close, so it reads as the way out.
     if (canEscape(s) && dist(s.runner.pos, s.exit.at) < 12) out.push({ kind: 'spot', p: s.exit.at, col: '#3ddc84', k: 1 });
@@ -743,10 +779,19 @@ export class Game {
     return null;
   }
 
+  /** The status card a controller has up while you talk (LB / RB step through them; past either end puts it away). */
+  talkCard: TalkStat | null = null;
+  stepTalkCard(step: 1 | -1) {
+    const i = this.talkCard ? TALK_STATS.indexOf(this.talkCard) + step : step > 0 ? 0 : TALK_STATS.length - 1;
+    this.talkCard = TALK_STATS[i] ?? null;
+    sfx.sfx('tap'); this.emit();
+  }
+
   // ---------- input ----------
   npcMenu(id: number) {
     const s = this.s;
     this.menuSel = 0;
+    this.talkCard = null;
     this.knowTip('npc');
     this.approach(s.npcs[id].pos);
     this.menu = () => {
@@ -761,13 +806,15 @@ export class Game {
       const next = TIERS[t + 1];
       if (t === 0 && next && next.verbs.length && !n.fixer) items.push({ icon: '🔒', label: 'Chat first', locked: true, run: () => {} });
       if (t > 0) items.push({ icon: '👋', label: 'Say bye', run: () => endTalk(s) });
-      const pat = s.talk?.npc === id ? s.talk.patience : 0;
       // Their mood reads only after you've watched them for a moment (or you're already talking).
       const known = t > 0 || moodKnown(s.d, id, this.drawNow);
+      const status = talkStatus(s, n, known), pat = status.patience;
       return {
         at: () => s.npcs[id].pos,
         title: n.fixer ? '🕶️ Fixer' : `${known ? `${MOOD_ICON[m]} ` : ''}${n.staff ? (n.staff.job === 'barista' ? '☕ Barista' : '☕ Server') : LOOK[n.role][1]}`,
-        sub: `${TIERS[t].name}${n.affinity ? ` · ${'♥'.repeat(Math.min(3, n.affinity))}` : ''}${t > 0 && pat < 50 ? ` · patience ${'●'.repeat(pat)}` : ''}${known ? ` · ${m}` : ''}`,
+        // The plain line (screen readers, logs); the dock draws `talk` as meters instead.
+        sub: `${TIERS[t].name}${n.affinity ? ` · ♥ ${status.heart} of 3` : ''}${pat && !pat.endless ? ` · patience ${pat.left} of ${pat.max}` : ''}${known ? ` · ${m}` : ''}`,
+        talk: { npc: id, status },
         items,
       };
     };
@@ -828,19 +875,23 @@ export class Game {
       }
     }
     if (hit) { this.npcMenu(hit.n.id); this.emit(); return; }
+    // The object drawn where you tapped (QA, Dec 2026): a ladder's rails, a bin's body, a booth's glass, not the cell below.
+    const obj = this.objectUnder({ x: sx, y: sy }, HIT_PAD.tap * scale);
     const p = this.tileAt(sx, sy);
-    if (!g.inBounds(p)) return;
+    if (!g.inBounds(p) && !obj) return;
     // In a dumpster (decision 173): tap the dumpster for its menu (search from inside); tap anywhere else to peek over the
     // edge facing it; tap that way again to climb out and go there.
     const rb = s.runner.hiding ? s.runner.bin : null;
     if (rb) {
-      const bc = cellOf(rb);
-      if (cellOf(p).x === bc.x && cellOf(p).y === bc.y) { this.spotMenu(rb, false); sfx.sfx('tap'); this.emit(); return; }
+      const bc = cellOf(rb), oc = obj?.spot === 'bin' ? cellOf(obj.p) : null;
+      if (oc && oc.x === bc.x && oc.y === bc.y) { this.spotMenu(rb, false); sfx.sfx('tap'); this.emit(); return; }
       const side = binSide({ x: p.x - rb.x, y: p.y - rb.y });
       if (s.runner.peek !== side) { peek(s, side); sfx.sfx('tap'); this.emit(); return; }
       climbOut(s, side);
     }
-    if (this.spotMenu(p)) { this.emit(); return; }
+    if (obj && this.spotMenu(obj.p, true, obj)) { this.emit(); return; }
+    if (!g.inBounds(p)) return;
+    if (this.spotMenu(p, true, 'floor')) { this.emit(); return; }
     // A fence: run into it and hop over, no menu (owner, Dec 2026).
     const hop = onRoof(s) ? null : fenceHop(s, cellOf(p));
     if (hop) { queue(s, { kind: 'spot', ...hop }); this.mark(hop.land!); if (this.speed === 0) this.speed = 1; this.emit(); return; }
@@ -851,9 +902,12 @@ export class Game {
     this.emit();
   }
 
-  /** Opens the live menu for the spot at tile p and walks there (unless `walk` is false). False when nothing is there. */
-  spotMenu(p: Pos, walk = true): boolean {
-    const s = this.s, sp = spotsNear(s, p);
+  /** Opens the live menu for the spot at tile p and walks there (unless `walk` is false). False when nothing is there.
+   *  `only`: just that object's choices; 'floor': only what the floor itself offers (a tap on the ground never opens the
+   *  ladder or bin that stands on or next to it: you point at the object for that). */
+  spotMenu(p: Pos, walk = true, only?: ObjRef | 'floor'): boolean {
+    const s = this.s, keep = (x: SpotOption) => (!only ? true : only === 'floor' ? !OBJECT_SPOTS.has(x.spot) : belongs(only, x));
+    const sp = spotsNear(s, p).filter(keep);
     if (!sp.length) return false;
     this.menuSel = 0;
     {
@@ -863,7 +917,7 @@ export class Game {
       // A live menu (decision 77): stays open while anything here is still worth doing.
       this.menu = () => {
         if (s.d !== d0 || s.travel) return null;
-        const items: MenuItem[] = spotsNear(s, p).map((x) => {
+        const items: MenuItem[] = spotsNear(s, p).filter(keep).map((x) => {
           const useless = this.uselessNow(x.verb);
           return {
             icon: x.label ? x.label.split(' ')[0] : VERB_ICON[x.verb],
@@ -996,13 +1050,18 @@ export class Game {
       // A spot whose every choice is on cooldown opens nothing, so it isn't offered.
       const sp = spotsNear(s, p).filter((x) => !x.wait);
       if (!sp.length) continue;
-      const d = Math.min(...sp.map((x) => dist(x.at, r.pos)));
-      if (d > ACT_REACH) continue;
-      const kind = sp[0].spot;
-      const t = SPOT_TITLE[kind] ?? '✋ Here';
-      const label = t.split(' ').slice(1).join(' ');
-      const was = spots.get(kind);
-      if (!was || d < was.d) spots.set(kind, { kind: 'spot', p, spot: kind, icon: t.split(' ')[0], label, d, rank: ACT_RANK[kind] ?? 99 });
+      // Each object on its own (QA, Dec 2026): a ladder next to a bin is two things, and each glows as itself, not as the
+      // cell it was found from. The floor's own spots (park, room, roof) stay the cell's.
+      const things = new Map<string, { ref?: ObjRef; d: number }>();
+      for (const x of sp) {
+        const ref = OBJECT_SPOTS.has(x.spot) ? refOf(x, p) : undefined, k = ref ? `${x.spot}:${ref.dest ?? `${ref.p.x},${ref.p.y}`}` : x.spot, d = dist(x.at, r.pos), was = things.get(k);
+        if (!was || d < was.d) things.set(k, { ref, d });
+      }
+      for (const [k, { ref, d }] of things) {
+        if (d > ACT_REACH) continue;
+        const kind = k.split(':')[0], t = SPOT_TITLE[kind] ?? '✋ Here', label = t.split(' ').slice(1).join(' '), was = spots.get(kind);
+        if (!was || d < was.d) spots.set(kind, { kind: 'spot', p: ref?.p ?? p, spot: kind, ref, icon: t.split(' ')[0], label, d, rank: ACT_RANK[kind] ?? 99 });
+      }
     }
     out.push(...spots.values());
     const el = liftable(s);
@@ -1028,7 +1087,7 @@ export class Game {
       return { verb: 'chat', text: tier(s, n) > 0 ? 'Keep chatting' : 'Chat', icon: VERB_ICON.chat, locked: null };
     }
     if (t.kind === 'hunter') return { verb: 'pick', text: VERB_LABEL.pick, icon: VERB_ICON.pick, locked: outOfCharacter(s) ? 'Not while you stand out' : null };
-    const opts = spotsNear(s, t.p);
+    const opts = spotsNear(s, t.p).filter((x) => !t.ref || belongs(t.ref, x));
     if (!opts.length) return null;
     const want = t.spot === 'bin' ? (inChase(s) ? 'hide' : 'search') : PRIMARY[t.spot];
     const o = opts.find((x) => x.verb === want) ?? opts.find((x) => !x.wait && !this.uselessNow(x.verb)) ?? opts[0];
@@ -1086,7 +1145,7 @@ export class Game {
   private openTarget(t: ActTarget) {
     if (t.kind === 'npc') { this.npcMenu(t.id); return true; }
     if (t.kind === 'hunter') return this.liftMenuFor(t.id);
-    return this.spotMenu(t.p);
+    return this.spotMenu(t.p, true, t.ref);
   }
   /** The elite's keycard (decision 170): one choice, open only while they are busy and you are behind them. */
   private liftMenuFor(id: number): boolean {
@@ -1288,8 +1347,9 @@ export class Game {
         else if (!menuOpen && (hit('down') || hit('log'))) this.toggleLog();
         else if (hit('start')) this.setSpeed(this.speed ? 0 : 1);
         else if (hit('select')) this.openSettings();
-        else if (hit('lb')) this.setSpeed(Math.max(1, this.speed - 1));
-        else if (hit('rb')) this.setSpeed(Math.min(SPEED_MULT.length - 1, this.speed + 1));
+        // Talking to someone: the bumpers step through the status cards (stage, ♥, patience, mood) instead of the speed.
+        else if (hit('lb')) { if (menuOpen && this.curMenu()?.talk) this.stepTalkCard(-1); else this.setSpeed(Math.max(1, this.speed - 1)); }
+        else if (hit('rb')) { if (menuOpen && this.curMenu()?.talk) this.stepTalkCard(1); else this.setSpeed(Math.min(SPEED_MULT.length - 1, this.speed + 1)); }
       }
       // The stick (and WASD / arrows) walks while no menu is up; the d-pad no longer does (it opens the map and log).
       if (!menuOpen && !this.curMenu() && stick > 0) {
@@ -1705,9 +1765,18 @@ export class Game {
   toFinale() {
     const m = this.meta;
     const beaten = this.spoils?.settled.nemesis?.kind === 'beaten' ? this.spoils.settled.nemesis.rec : null;
-    this.finale = { crew: [...m.crew], nemesis: m.nemesis ?? beaten, runs: m.runs, wins: m.wins, districts: m.unlocked.length, contacts: m.contacts.length, ng: m.ng + 1 };
+    this.finale = { crew: [...m.crew], nemesis: m.nemesis ?? beaten, runs: m.runs, wins: m.wins, districts: m.unlocked.length, contacts: m.contacts.length, ng: m.ng + 1, stage: 'end' };
     this.screen = 'finale';
     sfx.stopDrone(); sfx.lidRain(0); sfx.triumph(); sfx.buzz([30, 60, 30, 60, 120]);
+    this.emit();
+  }
+  /** The ending's ▶ (decision 182): the credits start to roll, and the corp breaks into them. Only from here is New
+   *  Game+ named on screen. */
+  finaleTwist() {
+    if (this.screen !== 'finale' || !this.finale || this.finale.stage === 'twist') return;
+    this.finale = { ...this.finale, stage: 'twist' };
+    sfx.tick(0.6);
+    this.later(() => { if (this.screen === 'finale') { sfx.glitch(); sfx.boom(0.5); sfx.buzz([20, 40, 20]); } }, TWIST_MS);
     this.emit();
   }
   startNewGamePlus() {
@@ -1724,7 +1793,7 @@ export class Game {
       const m = raw ? parseMeta(raw) : null;
       const active = i === this.slot;
       if (!m || (m.runs === 0 && !m.you.alias)) return { i, active, empty: true };
-      return { i, active, empty: false, alias: m.you.alias, hood: m.you.hood, runs: m.runs, wins: m.wins, leaks: m.crew.length, ng: m.ng, unlocked: m.unlocked.length, nemesis: m.nemesis?.name ?? null, nem: m.nemesis ?? null };
+      return { i, active, empty: false, alias: m.you.alias, hood: m.you.hood, runs: m.runs, wins: m.wins, leaks: m.crew.length, crew: m.crew.map((c) => ({ hood: c.hood })), ng: m.ng, unlocked: m.unlocked.length, nemesis: m.nemesis?.name ?? null, nem: m.nemesis ?? null };
     });
   }
   /** Slots open from the title only: never with a run or its debrief in progress. */
@@ -1892,12 +1961,20 @@ export class Game {
   private saysLater = new Map<string, { who: Bubble['who']; say: string; at: number }>();
   /** One bubble over anyone's head at a time (QA notes): it shows for BUBBLE.show ms and fades over BUBBLE.fade; the same
    *  person speaks again at most every BUBBLE.gap ms. A line that comes sooner waits (only the newest), so nothing stacks. */
+  /** A hunter's radio line: the flash at the top (callsign and look from radioLook), and, only in earshot, a squelch and a
+   *  light tick on the phone (QA round, Dec 2026). */
+  private radioCall(hid: number, say: string) {
+    const s = this.s, h = s.hunters.find((x) => x.id === hid), id = ++this.radioId;
+    this.radio = { id, text: sayParts(say).text, call: h ? callsign(h.name, h.id) : undefined, look: 'default' };
+    this.later(() => { if (this.radio?.id === id) { this.radio = null; this.emit(); } }, RADIO_MS);
+    if (h && h.district === s.d && Math.hypot(h.pos.x - s.runner.pos.x, h.pos.y - s.runner.pos.y) <= RADIO_EARSHOT) { sfx.squelch(); sfx.buzz(8); }
+  }
   private say(who: Bubble['who'], say: string, now: number) {
     const k = `${who.kind}${who.id}`, last = this.saidAt.get(k) ?? -1e9;
     if (now - last < BUBBLE.gap) { this.saysLater.set(k, { who, say, at: last + BUBBLE.gap }); return; }
     this.saidAt.set(k, now);
-    if (who.kind === 'hunter' && isRadio(say)) { const id = ++this.radioId; this.radio = { id, text: sayParts(say).text }; this.later(() => { if (this.radio?.id === id) { this.radio = null; this.emit(); } }, RADIO_MS); }
-    this.bubbles = [...this.bubbles.filter((b) => b.who.kind !== who.kind || b.who.id !== who.id), { who, say, until: now + BUBBLE.show + BUBBLE.fade }];
+    if (who.kind === 'hunter' && isRadio(say)) this.radioCall(who.id, say);
+    this.bubbles = [...this.bubbles.filter((b) => b.who.kind !== who.kind || b.who.id !== who.id), { who, say, until: now + BUBBLE.show + BUBBLE.fade, at: now }];
   }
   private updateToasts(now: number) {
     for (const t of this.s.toasts) {
@@ -2021,7 +2098,7 @@ export class Game {
       this.levelAt = now;
       this.lvlQueue.push({ level: e.v ?? this.s.rpg?.level ?? 1, bonus: e.text === 'bonus' });
       // The level-up screen takes it from here (decision 171). On a trip, behind a door, in a chat or a chase it waits: a pop says so.
-      if (!this.levelReady()) { this.popAt(e, e.text === 'bonus' ? 'SKILL PICK' : `LEVEL ${e.v}`, 'gold', 'star', true); this.pulseFx('gold'); sfx.chime([523, 659, 784, 1047]); sfx.buzz([20, 30, 50]); }
+      if (!this.levelReady()) { this.popAt(e, e.text === 'bonus' ? `${CAT.skill.One.toUpperCase()} PICK` : `LEVEL ${e.v}`, 'gold', 'star', true); this.pulseFx('gold'); sfx.chime([523, 659, 784, 1047]); sfx.buzz([20, 30, 50]); }
     }
     if (e.kind === 'loot') {
       const tier = e.tier ?? 0;
@@ -2081,7 +2158,7 @@ export class Game {
       const h = res.by !== undefined ? s.hunters.find((x) => x.id === res.by) : undefined;
       // No everyday chatter over the arrest (playtest feedback): only the hunter's radio call, in corp colours.
       this.bubbles = []; this.saysLater.clear();
-      if (h) this.bubbles = [{ who: { kind: 'hunter', id: h.id }, say: catchLine(h, /dumpster/.test(res.text) ? 'dumpster' : 'grab'), until: now + CINE.ms + 2400, tone: 'catch' }];
+      if (h) this.bubbles = [{ who: { kind: 'hunter', id: h.id }, say: catchLine(h, /dumpster/.test(res.text) ? 'dumpster' : 'grab'), until: now + CINE.ms + 2400, tone: 'catch', at: now }];
       this.beatCard('caughtby', h?.nemesis ? '☠ Your nemesis' : 'Corp hunter', 'CAUGHT', h ? `by ${h.name}` : '', h ? { app: h.app, nemesis: !!h.nemesis, name: h.name } : undefined);
       this.catchAt = now;
       sfx.sting(); this.later(() => sfx.buzz([80, 50, 200]), 450); this.later(() => sfx.slam(), CATCH.freeze + CATCH.grade + CATCH.lock);

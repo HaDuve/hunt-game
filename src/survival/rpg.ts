@@ -3,6 +3,7 @@
 // calls in at the moments that pay. It keeps its own dice (`rpg.rng`), so none of this reshuffles a run's seed.
 import type { Hunter, Joker, Need, SimState } from './sim';
 import type { PerkKey } from './meta';
+import { SKILL_NAME } from './names';
 import type { Pos } from './world';
 
 export type Tag = 'ghost' | 'runner' | 'talker' | 'tech';
@@ -26,20 +27,20 @@ export const LUCK_STEP = 1.25;
 export type SkillKey = 'face' | 'cool' | 'crowd' | 'lungs' | 'camel' | 'charm' | 'luck' | 'noise' | 'quick' | 'scav' | 'slip' | 'gossip' | 'hands' | 'wind';
 /** Run-only skills: `per` is the effect of one common pick (rarer picks count for more), `cap` the most it can add up to. */
 export const SKILLS: Record<SkillKey, { icon: string; name: string; tag: Tag; per: number; cap: number; text: (v: number) => string }> = {
-  face: { icon: '🫥', name: 'Forgettable face', tag: 'ghost', per: 0.06, cap: 0.3, text: (v) => `Disguised, hunters notice you from ${pct(v)} less far` },
-  cool: { icon: '🧊', name: 'Cool head', tag: 'ghost', per: 0.3, cap: 1.5, text: (v) => `Suspicion fades ${pct(v)} faster` },
-  crowd: { icon: '🫂', name: 'Crowd surfer', tag: 'ghost', per: 1.5, cap: 6, text: (v) => `Crowd cover reaches ${num(v)} tiles further` },
-  lungs: { icon: '🫁', name: 'Strong legs', tag: 'runner', per: 0.03, cap: 0.12, text: (v) => `+${pct(v)} speed` },
-  camel: { icon: '🐪', name: 'Camel', tag: 'runner', per: 0.1, cap: 0.5, text: (v) => `Thirst and hunger drain ${pct(v)} slower` },
-  slip: { icon: '🧈', name: 'Slippery', tag: 'runner', per: 0.5, cap: 2, text: (v) => `A grab takes ${num(v)} min longer` },
-  wind: { icon: '💨', name: 'Second wind', tag: 'runner', per: 0.25, cap: 1, text: (v) => `+${pct(v)} breath for sprinting` },
-  charm: { icon: '😎', name: 'Easy charm', tag: 'talker', per: 0.08, cap: 0.32, text: (v) => `Chats and asks land ${pct(v)} more often` },
-  gossip: { icon: '👂', name: 'Good listener', tag: 'talker', per: 0.4, cap: 1.6, text: (v) => `Shard rumours ${pct(v)} more likely` },
-  quick: { icon: '🎭', name: 'Quick change', tag: 'talker', per: 0.15, cap: 0.6, text: (v) => `Odd behaviour is forgotten ${pct(v)} sooner` },
-  luck: { icon: '🍀', name: 'Lucky charm', tag: 'tech', per: 1, cap: 5, text: (v) => `+${num(v)} Luck` },
-  noise: { icon: '📶', name: 'Signal noise', tag: 'tech', per: 15, cap: 75, text: (v) => `Pings come ${Math.round(v)} min later` },
-  scav: { icon: '🧲', name: 'Scavenger', tag: 'tech', per: 0.4, cap: 1, text: (v) => `Bins come up empty or spoiled ${pct(v)} less often` },
-  hands: { icon: '🧤', name: 'Fast hands', tag: 'tech', per: 0.25, cap: 1, text: (v) => `Jack-ins and lifts are ${pct(v)} quicker` },
+  face: { icon: '🫥', name: SKILL_NAME.face, tag: 'ghost', per: 0.06, cap: 0.3, text: (v) => `Disguised, hunters notice you from ${pct(v)} less far` },
+  cool: { icon: '🧊', name: SKILL_NAME.cool, tag: 'ghost', per: 0.3, cap: 1.5, text: (v) => `Suspicion fades ${pct(v)} faster` },
+  crowd: { icon: '🫂', name: SKILL_NAME.crowd, tag: 'ghost', per: 1.5, cap: 6, text: (v) => `Crowd cover reaches ${num(v)} tiles further` },
+  lungs: { icon: '🫁', name: SKILL_NAME.lungs, tag: 'runner', per: 0.03, cap: 0.12, text: (v) => `+${pct(v)} speed` },
+  camel: { icon: '🐪', name: SKILL_NAME.camel, tag: 'runner', per: 0.1, cap: 0.5, text: (v) => `Thirst and hunger drain ${pct(v)} slower` },
+  slip: { icon: '🧈', name: SKILL_NAME.slip, tag: 'runner', per: 0.5, cap: 2, text: (v) => `A grab takes ${num(v)} min longer` },
+  wind: { icon: '💨', name: SKILL_NAME.wind, tag: 'runner', per: 0.25, cap: 1, text: (v) => `+${pct(v)} breath for sprinting` },
+  charm: { icon: '😎', name: SKILL_NAME.charm, tag: 'talker', per: 0.08, cap: 0.32, text: (v) => `Chats and asks land ${pct(v)} more often` },
+  gossip: { icon: '👂', name: SKILL_NAME.gossip, tag: 'talker', per: 0.4, cap: 1.6, text: (v) => `Shard rumours ${pct(v)} more likely` },
+  quick: { icon: '🎭', name: SKILL_NAME.quick, tag: 'talker', per: 0.15, cap: 0.6, text: (v) => `Odd behaviour is forgotten ${pct(v)} sooner` },
+  luck: { icon: '🍀', name: SKILL_NAME.luck, tag: 'tech', per: 1, cap: 5, text: (v) => `+${num(v)} Luck` },
+  noise: { icon: '📶', name: SKILL_NAME.noise, tag: 'tech', per: 15, cap: 75, text: (v) => `Pings come ${Math.round(v)} min later` },
+  scav: { icon: '🧲', name: SKILL_NAME.scav, tag: 'tech', per: 0.4, cap: 1, text: (v) => `Bins come up empty or spoiled ${pct(v)} less often` },
+  hands: { icon: '🧤', name: SKILL_NAME.hands, tag: 'tech', per: 0.25, cap: 1, text: (v) => `Jack-ins and lifts are ${pct(v)} quicker` },
 };
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 const num = (v: number) => (Math.round(v * 10) / 10).toString();
@@ -200,6 +201,24 @@ export function pickSkill(s: SimState, i: number): Offer | null {
   announceSets(s);
   return o;
 }
+/** Skill ranks (decision 179): one rank per common pick's worth, up to the skill's cap, so every skill has a visible
+ *  path with a top. A rarer pick climbs more than one rank. Rank `max` only once the cap is actually reached. */
+export const skillMax = (k: SkillKey) => Math.ceil(SKILLS[k].cap / SKILLS[k].per - 1e-9);
+export function skillRank(k: SkillKey, v: number): number {
+  const d = SKILLS[k], max = skillMax(k);
+  if (v <= 0) return 0;
+  if (v >= d.cap - 1e-9) return max;
+  return Math.min(max - 1, Math.max(1, Math.round(v / d.per)));
+}
+/** Where a card's pick takes its skill on the path: from, to, and the top. */
+export function offerRank(s: SimState, o: Offer) {
+  const k = SKILLS[o.key], cur = s.rpg?.skills[o.key] ?? 0;
+  return { from: skillRank(o.key, cur), to: skillRank(o.key, Math.min(k.cap, cur + k.per * RARITY[o.rarity].mult)), max: skillMax(o.key) };
+}
+/** A tag's path: set bonuses light at these counts; the last is the top. */
+export const SET_AT = [2, 4] as const;
+export const setTier = (n: number): 0 | 1 | 2 => (n >= SET_AT[1] ? 2 : n >= SET_AT[0] ? 1 : 0);
+export const ROMAN = ['0', 'I', 'II', 'III', 'IV', 'V', 'VI'] as const;
 /** What a skill card says it will add, and what you would then hold. */
 export const offerText = (s: SimState, o: Offer) => {
   const k = SKILLS[o.key], add = k.per * RARITY[o.rarity].mult;
