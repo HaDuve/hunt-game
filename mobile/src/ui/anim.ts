@@ -72,3 +72,19 @@ export const pickGlow = (ms: number, color: string) => run({ '0%': { boxShadow: 
 export const radioBlink = run({ '0%': { opacity: 0 }, '6%': { opacity: 1 }, '12%': { opacity: 0.35 }, '18%': { opacity: 1 }, '24%': { opacity: 0.6 }, '30%': { opacity: 1 }, '88%': { opacity: 1 }, '100%': { opacity: 0 } }, 2400, { ease: 'linear' });
 /** Escaped: the figure walks out of the frame to the right and fades into the city. */
 export const leaveCity = run({ '0%': { opacity: 1, transform: [{ translateX: 0 }] }, '70%': { opacity: 1 }, '100%': { opacity: 0.0, transform: [{ translateX: 90 }] } }, 3400, { delay: 900, ease: 'ease-in', fill: 'both' });
+
+// ---------- the level-up burst (decision 171) ----------
+/** The light rays behind the level number: open out, turn slowly, settle dim. */
+export const lvlRays = (ms: number) => run({ '0%': { opacity: 0, transform: [{ scale: 0.3 }, { rotate: '0deg' }] }, '25%': { opacity: 1, transform: [{ scale: 1.05 }, { rotate: '12deg' }] }, '100%': { opacity: 0.55, transform: [{ scale: 1 }, { rotate: '40deg' }] } }, ms, { ease: EASE_SNAP });
+/** The level number drops in big, overshoots and lands. */
+export const lvlNum = (delay = 0) => run({ '0%': { opacity: 0, transform: [{ scale: 2.8 }] }, '55%': { opacity: 1, transform: [{ scale: 0.88 }] }, '78%': { transform: [{ scale: 1.07 }] }, '100%': { opacity: 1, transform: [{ scale: 1 }] } }, 520, { delay, ease: 'ease-out' });
+/** A shock ring out from the number. */
+export const lvlRing = (delay = 0, ms = 900) => run({ '0%': { opacity: 0.95, transform: [{ scale: 0.2 }] }, '100%': { opacity: 0, transform: [{ scale: 3.2 }] } }, ms, { delay, ease: cubicBezier(0.1, 0.7, 0.3, 1) });
+/** One spark flung out from the centre. */
+export const spark = (dx: number, dy: number, delay: number, ms = 850) => run({ '0%': { opacity: 1, transform: [{ translateX: 0 }, { translateY: 0 }, { scale: 1.2 }, { rotate: '45deg' }] }, '100%': { opacity: 0, transform: [{ translateX: dx }, { translateY: dy }, { scale: 0.2 }, { rotate: '45deg' }] } }, ms, { delay, ease: cubicBezier(0.05, 0.8, 0.3, 1) });
+/** The XP bar runs from where it stood to full. */
+export const xpFill = (from: number, delay = 0, ms = 420) => run({ from: { width: `${Math.round(from * 100)}%` }, to: { width: '100%' } }, ms, { delay, ease: 'ease-in' });
+/** A white flash that lands once (on the full XP bar, the screen on impact). */
+export const flashAt = (delay: number, ms = 380, peak = 1) => run({ '0%': { opacity: 0 }, '18%': { opacity: peak }, '100%': { opacity: 0 } }, ms, { delay, ease: 'ease-out' });
+/** The impact's kick: two quick jolts. */
+export const kick = (delay = 0) => run({ '0%': { transform: [{ translateX: 0 }, { translateY: 0 }] }, '20%': { transform: [{ translateX: -5 }, { translateY: 3 }] }, '45%': { transform: [{ translateX: 4 }, { translateY: -2 }] }, '70%': { transform: [{ translateX: -2 }, { translateY: 1 }] }, '100%': { transform: [{ translateX: 0 }, { translateY: 0 }] } }, 260, { delay, ease: 'linear' });

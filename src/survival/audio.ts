@@ -262,6 +262,23 @@ export function fanfare() {
   [74, 78, 81, 86, 90, 93, 98].forEach((n, i) => { tone(o, end + 0.05 + i * 0.06, midi(n), 'triangle', 0.07, 0.003, 0.5); tone(o, end + 0.9 + i * 0.05, midi(n), 'sine', 0.04, 0.003, 0.6); });
   setTimeout(() => chime([1175, 1480, 1760, 2349]), (end - t + 0.4) * 1000);
 }
+/**
+ * Level up (decision 171): a quick riser sucks the air in, then a sub drop and a bright major stab land with the burst,
+ * a sparkle runs up the octave and a last chime rings out over the three skills. `v` scales it (a queued pick is smaller).
+ */
+export function levelUp(v = 1) {
+  const o = ready(0.4); if (!o) return;
+  duckMusic(0.25, 1.6);
+  const { t } = o, hit = t + 0.32 * v;
+  hiss(o, t, 'bandpass', 400, 1.5, 0.12 * v, 0.3 * v, 0.04, 5200);
+  tone(o, t, 220, 'sawtooth', 0.04 * v, 0.28 * v, 0.06, 880);
+  tone(o, hit, 98, 'sine', 0.8 * v, 0.006, 0.9, 41);
+  hiss(o, hit, 'lowpass', 3000, 0.7, 0.35 * v, 0.003, 0.45, 160);
+  for (const f of [523, 659, 784, 1047]) { tone(o, hit, f, 'sawtooth', 0.035 * v, 0.004, 0.55); tone(o, hit, f, 'triangle', 0.08 * v, 0.004, 0.9); }
+  [1047, 1319, 1568, 2093, 2637, 3136].forEach((f, i) => tone(o, hit + 0.12 + i * 0.045, f, 'sine', 0.05 * v, 0.003, 0.45));
+  hiss(o, hit, 'highpass', 6000, 0.5, 0.12 * v, 0.004, 1.2);
+  [1568, 2093].forEach((f, i) => tone(o, hit + 0.62 + i * 0.09, f, 'triangle', 0.07 * v, 0.004, 0.9));
+}
 export function chime(steps = [784, 988, 1175, 1568]) { const o = ready(0.45); if (o) steps.forEach((f, i) => { tone(o, o.t + i * 0.07, f, 'triangle', 0.14, 0.004, 0.7); tone(o, o.t + i * 0.07, f * 2, 'sine', 0.03, 0.004, 0.4); }); }
 /** The pickup blip (decision 170): `step` climbs a pentatonic ladder, so gains in a row sound like running up stairs. */
 const LADDER = [0, 2, 4, 7, 9];

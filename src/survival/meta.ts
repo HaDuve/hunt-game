@@ -32,6 +32,18 @@ export const newAlias = (r: () => number, not = '') => {
   return pool[Math.floor(r() * pool.length)];
 };
 
+/** A handle you type yourself follows the shared leaderboard's rules (backend/leaderboard cleanName): letters, digits,
+ *  space and `_ . -`, at most ALIAS_MAX characters, trimmed. Null when nothing is left. */
+export const ALIAS_MAX = 16;
+const ALIAS_BAD = /[^\p{L}\p{N} _.\-]/gu;
+export const cleanAlias = (x: unknown): string | null => {
+  if (typeof x !== 'string') return null;
+  const s = x.normalize('NFKC').replace(ALIAS_BAD, '').replace(/\s+/g, ' ').trim().slice(0, ALIAS_MAX);
+  return s.length ? s : null;
+};
+/** The same rules while typing: what can't go on the board never appears, but a trailing space may (the next word). */
+export const typingAlias = (x: string) => x.normalize('NFKC').replace(ALIAS_BAD, '').replace(/\s+/g, ' ').replace(/^ /, '').slice(0, ALIAS_MAX);
+
 // ---------- perks ----------
 export type PerkKey = 'bottle' | 'burner' | 'safehouse' | 'gobag' | 'pockets' | 'streetsmarts' | 'lightfeet' | 'jammer' | 'transit';
 export const PERKS: Record<PerkKey, { icon: string; name: string; text: string }> = {

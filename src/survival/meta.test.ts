@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { BARRIERS, CITY, KINDS, OPPOSITE, ROADS, Side, planCity } from './city';
-import { claim, districtCount, finalePending, LEAKS, newGamePlus, newMeta, nextStep, parseMeta, planRun, rewards, rivalCrew, settle, rngOf, RunSummary } from './meta';
+import { cleanAlias, typingAlias, ALIAS_MAX, claim, districtCount, finalePending, LEAKS, newGamePlus, newMeta, nextStep, parseMeta, planRun, rewards, rivalCrew, settle, rngOf, RunSummary } from './meta';
 import { debriefData } from './story';
+import { cleanName, LIMITS } from '../../backend/leaderboard/src/board';
 import { districtLight, newSim, pingEvery, PING, JAMMER, handSize, tick, useJoker, jokerWait, PERK_TUNING, npcInBed, hour, RIVALS, rivalsLeft } from './sim';
 
 const sum = (o: Partial<RunSummary> = {}): RunSummary => ({ kind: 'caught', cause: 'ping', start: 'oldtown', catcher: { name: 'Vex', app: { skin: 1, hair: 2, len: 1, beard: false }, nemesis: false }, nemesisInPlay: false, loyal: [], days: 1, shards: 0, ...o });
@@ -295,5 +296,17 @@ describe('the end of the campaign (decision 151)', () => {
   it('old saves load with no leak yet and no New Game+', () => {
     const old = JSON.stringify({ ...newMeta(), crew: undefined, lastCrew: undefined, ng: undefined });
     expect(parseMeta(old)).toMatchObject({ crew: [], lastCrew: [], ng: 0 });
+  });
+});
+
+describe('a typed alias', () => {
+  it('follows the shared leaderboard\'s name rules exactly, so the board never changes or refuses it', () => {
+    expect(ALIAS_MAX).toBe(LIMITS.name);
+    for (const x of ['  <b>Rook</b>  ', '🙂', 'x'.repeat(40), 'Zé_Ro.9 -x', 'a\t\tb', 'ｆｕｌｌ', '', 7, null, 'Night Owl ']) expect(cleanAlias(x)).toBe(cleanName(x));
+  });
+  it('while typing drops what the board would, but keeps a trailing space for the next word', () => {
+    expect(typingAlias(' Night ')).toBe('Night ');
+    expect(typingAlias('a  b<>!')).toBe('a b');
+    expect(typingAlias('x'.repeat(40))).toHaveLength(ALIAS_MAX);
   });
 });
