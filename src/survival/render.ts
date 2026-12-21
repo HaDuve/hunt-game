@@ -11,6 +11,7 @@ import { SHARD, roundRect, shade } from './paint';
 import { Bird, birds, flocksHere } from './pigeons';
 import { portraitRim } from './portrait3d';
 import { NEON } from './neon';
+import { LADDER, LADDER_NIGHT_GLOW } from './ladder';
 import { storiesAt } from './heights';
 import { CABLE_HANG, cableAt, roofsOf, storeysAt as roofStoreys, seesAcross } from './roofs';
 import { drawGlyph, sayParts } from './icons';
@@ -133,7 +134,7 @@ const FACADES: Facade[][] = [
 ];
 /** How one building cell is dressed, the same in 2D and 3D. */
 export type BldStyle = { wall: string; roof: string; face: Facade; glass: boolean; per: number; noWin: boolean; neon: boolean };
-const PAL: Partial<Record<BlockLook, { walls: string[]; roofs: string[]; face: Facade; glass?: boolean; per?: number; noWin?: boolean; neon?: boolean }>> = {
+export const BLOCK_PAL: Partial<Record<BlockLook, { walls: string[]; roofs: string[]; face: Facade; glass?: boolean; per?: number; noWin?: boolean; neon?: boolean }>> = {
   tower: { walls: ['#8fb4d6', '#7ea4c8', '#a7c4de', '#6f93b8'], roofs: ['#3f4a59', '#4d5a6b'], face: 4, glass: true, per: 3 },
   container: { walls: ['#c0392b', '#2f6fa8', '#d98c1f', '#3a8a5a', '#8a8f96', '#b5651d'], roofs: [], face: 2, noWin: true },
   shed: { walls: ['#7d8a80', '#8c7f6a', '#6f7c86'], roofs: ['#6b737b', '#5e666d'], face: 2, per: 1 },
@@ -151,7 +152,7 @@ export function bldStyle(d: District, x: number, y: number): BldStyle {
   const th = THEMES[d.kind], bx = Math.floor(x / 4), by = Math.floor(y / 4), ci = Math.floor(hash(bx, by, d.kind + 5) * 4);
   const shop = d.grid.rows[y]?.[x] !== '#';
   const look = shop ? '' : LOOKS[d.looks?.[y * d.grid.CW + x] ?? 0];
-  const pal = PAL[look];
+  const pal = BLOCK_PAL[look];
   let out: BldStyle;
   if (pal) {
     // Containers and tents differ cell by cell; other looks by block.
@@ -1290,6 +1291,28 @@ function drawGround(ctx: CanvasRenderingContext2D, v: View, d: District) {
 // ---------- night (decisions 99–104) ----------
 let shadeLayer: Layer | null = null;
 /** Dark over everything, with holes under every light and along every beam. Drawn at half resolution into its own layer. */
+/** Ladder stroke widths on screen (decision 177): a rail and its outline, both growing with the zoom. */
+export const ladderWidth = (tw: number) => { const fill = Math.max(1.6, tw / 34); return { fill, edge: fill + 2 * Math.max(1, tw / 90) }; };
+function strokeLadder(ctx: CanvasRenderingContext2D, pts: number[], w: number, color: string) {
+  ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = w; ctx.lineCap = 'butt'; ctx.beginPath();
+  for (let i = 0; i < pts.length; i += 4) { ctx.moveTo(pts[i], pts[i + 1]); ctx.lineTo(pts[i + 2], pts[i + 3]); }
+  ctx.stroke(); ctx.restore();
+}
+/** This frame's ladders (2D, night): their strokes and the outlines of the buildings drawn in front of them. */
+let ladderGlow: { pts: number[]; w: number; hulls: { x: number; y: number }[][] }[] = [];
+/** Screen outlines of the buildings near cell (x, y) that are drawn after it (in front), at their current walls-down height. */
+function frontHulls(v: View, d: District, x: number, y: number, sh: number) {
+  const out: { x: number; y: number }[][] = [], rows = d.grid.rows;
+  for (let j = 0; j <= 4; j++) for (let i = 0; i <= 4; i++) {
+    const X = x + i, Y = y + j;
+    if (i + j === 0 || !rows[Y] || X >= rows[Y].length) continue;
+    if (rows[Y][X] !== '#' && !isShop(d, X, Y)) continue;
+    const h = storiesAt(d, X, Y) * sh * (wallF.get(`${d.kind}:${X}:${Y}`) ?? 1);
+    const N = toScreen(v, X, Y), E = toScreen(v, X + 1, Y), S = toScreen(v, X + 1, Y + 1), W = toScreen(v, X, Y + 1);
+    out.push([W, S, E, lift(E, h), lift(N, h), lift(W, h)]);
+  }
+  return out;
+}
 function nightShade(ctx: CanvasRenderingContext2D, v: View, s: SimState, k: number, lights: { x: number; y: number; r: number; k: number }[], fans: { x: number; y: number }[][]) {
   const q = 0.34, w = Math.ceil(v.w * q), h = Math.ceil(v.h * q); // soft darkness needs few pixels (decision 74)
   const L = shadeLayer ?? (shadeLayer = makeLayer());
@@ -1297,7 +1320,7 @@ function nightShade(ctx: CanvasRenderingContext2D, v: View, s: SimState, k: numb
   if (L.width !== w || L.height !== h) { L.width = w; L.height = h; shadeSig = ''; }
   // Battery (decision 74): with no beam in view and the camera still, last frame's darkness is still right.
   const rc = tileToCell(s.runner.pos), rp = toScreen(v, rc.x, rc.y);
-  const sig = fans.length ? '' : [Math.round(toScreen(v, 0, 0).x), Math.round(toScreen(v, 0, 0).y), v.tw.toFixed(2), k.toFixed(2), blackout(s) ? 1 : 0, lights.length, Math.round(rp.x), Math.round(rp.y), v.w, v.h].join(',');
+  const sig = fans.length ? '' : [Math.round(toScreen(v, 0, 0).x), Math.round(toScreen(v, 0, 0).y), v.tw.toFixed(2), k.toFixed(2), blackout(s) ? 1 : 0, lights.length, ladderGlow.length, Math.round(rp.x), Math.round(rp.y), v.w, v.h].join(',');
   if (sig && sig === shadeSig) { ctx.drawImage(L as unknown as CanvasImageSource, 0, 0, v.w, v.h); return; }
   shadeSig = sig;
   const c = L.getContext('2d')!;
@@ -1316,6 +1339,14 @@ function nightShade(ctx: CanvasRenderingContext2D, v: View, s: SimState, k: numb
     c.fillStyle = grd;
     // Taller than the ground pool: the light also falls on walls and people standing in it.
     c.beginPath(); c.ellipse(p.x, p.y - R * 0.2, R, R * 0.7, 0, 0, 7); c.fill();
+  }
+  // Ladders glow through the veil (reflective paint, decision 177), except where a building in front covers them.
+  for (const lg of ladderGlow) {
+    c.save(); c.beginPath(); c.rect(-v.w, -v.h, v.w * 3, v.h * 3);
+    for (const hl of lg.hulls) { c.moveTo(hl[0].x, hl[0].y); for (const p of hl.slice(1)) c.lineTo(p.x, p.y); c.closePath(); }
+    c.clip('evenodd');
+    strokeLadder(c, lg.pts, lg.w, `rgba(0,0,0,${LADDER_NIGHT_GLOW})`);
+    c.restore();
   }
   for (const f of fans) {
     c.fillStyle = 'rgba(0,0,0,0.8)';
@@ -1649,19 +1680,29 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       else if (t === 'G') sprites.push({ depth: x + y + 1, draw: () => gateSign(ctx, v, d, x, y) });
     }
   // Roof gear without 3D (decision 174): ladders as two rails up the wall, cables as a sagging line between masts.
+  // Ladders (decision 177): safety yellow over a near-black outline, so they stand out on every wall; at night their
+  // strokes are also cut out of the night veil (nightShade), where no building in front covers them.
+  ladderGlow = [];
+  for (const l of R.ladders) {
+    const c = tileToCell(l.foot), hgt = storiesAt(d, l.cell.x, l.cell.y);
+    if (!inView(Math.floor(c.x), Math.floor(c.y))) continue;
+    const strokes = () => {
+      const sh = v.tw * 0.2, o = l.face === 'S' ? { x: 0.09, y: 0 } : { x: 0, y: 0.09 };
+      const a0 = toScreen(v, c.x - o.x, c.y - o.y), a1 = toScreen(v, c.x + o.x, c.y + o.y);
+      const pts: number[] = [];
+      for (const q of [a0, a1]) pts.push(q.x, q.y, q.x, q.y - hgt * sh - 3);
+      for (let k = 0.5; k < hgt; k += 0.5) pts.push(a0.x, a0.y - k * sh, a1.x, a1.y - k * sh);
+      return { pts, sh, w: ladderWidth(v.tw) };
+    };
+    // 3D draws the ladder itself; its glow still has to get through the veil laid over the 3D view.
+    if (use3) { if (nightK > 0) { const k = strokes(); ladderGlow.push({ pts: k.pts, w: k.w.edge, hulls: frontHulls(v, d, l.cell.x, l.cell.y, k.sh) }); } continue; }
+    sprites.push({ depth: l.cell.x + l.cell.y + 1.45, draw: () => {
+      const { pts, sh, w } = strokes();
+      strokeLadder(ctx, pts, w.edge, LADDER.edge); strokeLadder(ctx, pts, w.fill, LADDER.fill);
+      if (nightK > 0) ladderGlow.push({ pts, w: w.edge, hulls: frontHulls(v, d, l.cell.x, l.cell.y, sh) });
+    } });
+  }
   if (!use3) {
-    for (const l of R.ladders) {
-      const c = tileToCell(l.foot), hgt = storiesAt(d, l.cell.x, l.cell.y);
-      if (!inView(Math.floor(c.x), Math.floor(c.y))) continue;
-      sprites.push({ depth: l.cell.x + l.cell.y + 1.45, draw: () => {
-        const sh = v.tw * 0.2, o = l.face === 'S' ? { x: 0.09, y: 0 } : { x: 0, y: 0.09 };
-        const a0 = toScreen(v, c.x - o.x, c.y - o.y), a1 = toScreen(v, c.x + o.x, c.y + o.y);
-        ctx.save(); ctx.strokeStyle = '#a9aeb7'; ctx.lineWidth = Math.max(1, v.tw / 48);
-        ctx.beginPath(); for (const q of [a0, a1]) { ctx.moveTo(q.x, q.y); ctx.lineTo(q.x, q.y - hgt * sh - 3); }
-        for (let k = 0.5; k < hgt; k += 0.5) { ctx.moveTo(a0.x, a0.y - k * sh); ctx.lineTo(a1.x, a1.y - k * sh); }
-        ctx.stroke(); ctx.restore();
-      } });
-    }
     for (const cb of R.cables) {
       const m = cableAt(cb, 0.5);
       if (!inView(Math.floor(m.x), Math.floor(m.y))) continue;

@@ -12,6 +12,7 @@ import { drawGlyph } from './icons';
 import { HeadPart, MAX_HEAD_PARTS } from './figure';
 import { Stage3D, StageFrame } from './stage3d';
 import { NOIR } from './neon';
+import { LADDER, LADDER_NIGHT_GLOW } from './ladder';
 import { cableAt, type Roofs } from './roofs';
 import { SCALE } from './world';
 export type { StageFrame } from './stage3d';
@@ -615,17 +616,24 @@ export class Renderer3D {
    *  them (a smooth sagging line, never flat), hatches, skylights, rain barrels and roof gardens. Roof pieces hide with the
    *  roof lift like the rest of the roof. */
   private roofGear(g: Geo, gear: NonNullable<Scene3D['gear']>, CW: number, CH: number, st: (x: number, y: number) => number) {
-    const T = SCALE, rail = col('#8a8f99'), rung = col('#a9aeb7'), mast = col('#2a2633'), line = col(NOIR.cable), hot = col('#ff3bd4');
+    const T = SCALE, mast = col('#2a2633'), line = col(NOIR.cable), hot = col('#ff3bd4');
+    // Ladders (decision 177): safety-yellow rails and rungs on a near-black backing a little wider (the outline), and a
+    // glow of their own at night (reflective paint), so they stand out on every wall in every light.
+    const fill = col(LADDER.fill), edge = col(LADDER.edge), lit: QOpt = { glow: col(LADDER.glow).clone().multiplyScalar(LADDER_NIGHT_GLOW) };
     const roofOf = (c: { x: number; y: number }): QOpt => ({ cell: [(c.x + 0.5) / CW, (c.y + 0.5) / CH, 1] });
     const wallOf = (c: { x: number; y: number }): QOpt => ({ cell: [(c.x + 0.5) / CW, (c.y + 0.5) / CH, 0] });
     for (const l of gear.ladders) {
-      const h = st(l.cell.x, l.cell.y) * SH, o = wallOf(l.cell), u = (l.face === 'S' ? l.foot.x : l.foot.y) / T, w = 0.09, d = 0.035;
-      // Two rails and a rung every half storey, standing just off the wall.
-      const at = (a: number, b: number, y0: number, y1: number, c: THREE.Color) => l.face === 'S'
-        ? g.box(a, y0, l.cell.y + 1 + 0.005, b, y1, l.cell.y + 1 + d, c, c, o)
-        : g.box(l.cell.x + 1 + 0.005, y0, a, l.cell.x + 1 + d, y1, b, c, c, o);
-      at(u - w, u - w + 0.014, 0, h + 0.12, rail); at(u + w - 0.014, u + w, 0, h + 0.12, rail);
-      for (let y = 0.12; y < h; y += SH * 0.5) at(u - w, u + w, y, y + 0.012, rung);
+      const h = st(l.cell.x, l.cell.y) * SH, o = wallOf(l.cell), u = (l.face === 'S' ? l.foot.x : l.foot.y) / T, w = 0.09, d = 0.04, r = 0.02, b = 0.012;
+      // Two rails and a rung every half storey, standing just off the wall: the backing at the wall, the yellow in front.
+      const at = (a: number, b2: number, y0: number, y1: number, z0: number, z1: number, c: THREE.Color, q: QOpt) => l.face === 'S'
+        ? g.box(a, y0, l.cell.y + 1 + z0, b2, y1, l.cell.y + 1 + z1, c, c, q)
+        : g.box(l.cell.x + 1 + z0, y0, a, l.cell.x + 1 + z1, y1, b2, c, c, q);
+      const piece = (a: number, b2: number, y0: number, y1: number) => {
+        at(a - b, b2 + b, Math.max(0, y0 - b), y1 + b, 0.005, d - 0.008, edge, o);
+        at(a, b2, y0, y1, d - 0.008, d, fill, { ...o, ...lit });
+      };
+      piece(u - w, u - w + r, 0, h + 0.12); piece(u + w - r, u + w, 0, h + 0.12);
+      for (let y = 0.12; y < h; y += SH * 0.5) piece(u - w + r, u + w - r, y, y + 0.018);
     }
     for (const c of gear.cables) {
       const a = cableAt(c, 0), b = cableAt(c, 1);
