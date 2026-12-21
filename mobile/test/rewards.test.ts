@@ -1,7 +1,6 @@
-// The reward layer on screen (decision 170): pops, the skill draft and the device's leaderboard.
+// The reward layer on screen (decision 170): pops and the skill draft (the leaderboard is in board.test.ts).
 import { describe, expect, it } from 'vitest';
 import { Game, Store } from '../src/game/game';
-import { Board } from '../src/game/board';
 import { setAudioPlatform } from '../../src/survival/audio';
 import { gainXp, levelNeed, skillOffer } from '../../src/survival/rpg';
 import { DEPLOY, LEVEL_BURST_MS, LEVEL_NEXT_MS } from '../src/game/game';
@@ -132,19 +131,5 @@ describe('rewards on screen', () => {
     gainXp(g.s, levelNeed(1) + 1, g.s.runner.pos);
     clk.advance(50, g);
     expect(g.lvl!.phase).toBe('pick');
-  });
-});
-
-describe('the device leaderboard', () => {
-  const e = (score: number) => ({ name: 'Rook', score, level: 3, days: 2, shards: 1, won: false, close: 2, grade: 'A', seed: 1 });
-  it('keeps the best runs in order and says where a run stands, with no backend', () => {
-    const b = new Board(memStore(), '', null);
-    expect(b.online).toBe(false);
-    expect(b.record(e(500)).best).toBe(true);
-    const st = b.record(e(300));
-    expect(st.best).toBe(false);
-    expect(st.local).toBe(2);
-    expect(st.online).toBe('off');
-    expect(b.localRows().map((r) => r.score)).toEqual([500, 300]);
   });
 });

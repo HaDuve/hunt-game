@@ -226,10 +226,10 @@ const GRADE_TONE: Record<string, string> = { S: T.amber, A: T.mint, B: T.cyan, C
 /** The run's score on the debrief: the number, what made it, and where it stands. */
 export function ScoreCard() {
   const g = useGameObj();
-  const st = useGame((x) => x.standing && { ...x.standing.entry, local: x.standing.local, best: x.standing.best, online: x.standing.online });
+  const st = useGame((x) => x.standing && { ...x.standing.entry, best: x.standing.best, online: x.standing.online });
   if (!st) return null;
   const on = st.online;
-  const rank = on === 'off' ? `#${st.local} on this device` : on === 'sending' ? 'Posting…' : on === 'failed' ? `#${st.local} on this device · board unreachable` : `#${on.day} today · #${on.all} all time`;
+  const rank = on === 'off' ? 'Leaderboard offline' : on === 'sending' ? 'Posting…' : on === 'failed' ? 'Board unreachable, not posted' : `#${on.day} today · #${on.all} all time`;
   return (
     <View style={[{ borderWidth: 1, borderColor: st.best ? `${T.amber}88` : T.line, borderRadius: r.md, padding: 12, gap: 8, backgroundColor: T.well }]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -255,12 +255,12 @@ const Chip = ({ label, tone }: { label: string; tone: string }) => (
   <View style={{ height: 22, paddingHorizontal: 8, borderRadius: r.pill, justifyContent: 'center', borderWidth: 1, borderColor: `${tone}66`, backgroundColor: `${tone}14` }}><Text style={[type.num(11, '700'), { color: tone }]}>{label}</Text></View>
 );
 
-/** The leaderboard sheet: today, all time (when a backend is set) and this device. */
+/** The leaderboard sheet: the shared boards, today and all time. */
 export function BoardSheet({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: number }) {
   const g = useGameObj();
   const b = useGame((x) => x.boardOpen && { ...x.boardOpen, online: x.board.online });
   if (!b) return null;
-  const tabs: { k: 'day' | 'all' | 'local'; label: string }[] = [...(b.online ? [{ k: 'day' as const, label: 'Today' }, { k: 'all' as const, label: 'All time' }] : []), { k: 'local', label: 'This device' }];
+  const tabs: { k: 'day' | 'all'; label: string }[] = [{ k: 'day', label: 'Today' }, { k: 'all', label: 'All time' }];
   return (
     <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: A.void(0.78), justifyContent: 'center', alignItems: 'center', padding: 12 }, popFloatIn]}>
       <Press noFocus accessibilityLabel="Close leaderboard" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} onPress={() => g.closeBoard()} />
@@ -277,7 +277,7 @@ export function BoardSheet({ maxWidth, maxHeight }: { maxWidth: number; maxHeigh
           </View>
           <ScrollView style={{ flexGrow: 0 }}>
             {b.loading ? <Text style={[type.meta(12.5), { paddingVertical: 14, textAlign: 'center' }]}>Loading…</Text>
-              : !b.rows ? <Text style={[type.meta(12.5), { paddingVertical: 14, textAlign: 'center' }]}>The board did not answer. Try again in a moment.</Text>
+              : !b.rows ? <Text style={[type.meta(12.5), { paddingVertical: 14, textAlign: 'center' }]}>{b.online ? 'The board did not answer. Try again in a moment.' : 'The leaderboard is offline.'}</Text>
               : !b.rows.length ? <Text style={[type.meta(12.5), { paddingVertical: 14, textAlign: 'center' }]}>No runs yet. Be the first.</Text>
               : b.rows.map((row) => (
                 <View key={row.rank} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 7, paddingHorizontal: 6, borderBottomWidth: 1, borderBottomColor: T.edge, backgroundColor: row.you ? `${T.amber}14` : 'transparent', borderRadius: r.xs }}>
