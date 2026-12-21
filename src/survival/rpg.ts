@@ -200,6 +200,24 @@ export function pickSkill(s: SimState, i: number): Offer | null {
   announceSets(s);
   return o;
 }
+/** Skill ranks (decision 179): one rank per common pick's worth, up to the skill's cap, so every skill has a visible
+ *  path with a top. A rarer pick climbs more than one rank. Rank `max` only once the cap is actually reached. */
+export const skillMax = (k: SkillKey) => Math.ceil(SKILLS[k].cap / SKILLS[k].per - 1e-9);
+export function skillRank(k: SkillKey, v: number): number {
+  const d = SKILLS[k], max = skillMax(k);
+  if (v <= 0) return 0;
+  if (v >= d.cap - 1e-9) return max;
+  return Math.min(max - 1, Math.max(1, Math.round(v / d.per)));
+}
+/** Where a card's pick takes its skill on the path: from, to, and the top. */
+export function offerRank(s: SimState, o: Offer) {
+  const k = SKILLS[o.key], cur = s.rpg?.skills[o.key] ?? 0;
+  return { from: skillRank(o.key, cur), to: skillRank(o.key, Math.min(k.cap, cur + k.per * RARITY[o.rarity].mult)), max: skillMax(o.key) };
+}
+/** A tag's path: set bonuses light at these counts; the last is the top. */
+export const SET_AT = [2, 4] as const;
+export const setTier = (n: number): 0 | 1 | 2 => (n >= SET_AT[1] ? 2 : n >= SET_AT[0] ? 1 : 0);
+export const ROMAN = ['0', 'I', 'II', 'III', 'IV', 'V', 'VI'] as const;
 /** What a skill card says it will add, and what you would then hold. */
 export const offerText = (s: SimState, o: Offer) => {
   const k = SKILLS[o.key], add = k.per * RARITY[o.rarity].mult;
