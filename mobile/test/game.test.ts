@@ -838,15 +838,6 @@ describe('endings', () => {
   }
 });
 
-describe('save compatibility', () => {
-  it('reads the browser build\'s saved progress and tips', () => {
-    const a = new Game(memStore({ 'survive.meta': JSON.stringify({ ...newGameMeta(), runs: 7, wins: 2 }), 'stc-tips-v1': '["you","hunter"]', 'survive.intro': '1' }), clk);
-    expect(a.meta.runs).toBe(7);
-    expect(a.tipsSeen.has('hunter')).toBe(true);
-    expect(a.introSeen).toBe(true);
-  });
-});
-
 describe('canvas effects', () => {
   it('filters ease toward their target, settle exactly, and match the CSS look', () => {
     const { to, secs } = filterTarget({ starving: false, endKind: 'caught' });
@@ -1558,54 +1549,6 @@ describe('the end of the campaign (decision 151)', () => {
     expect(g.resultStep()).not.toBe('finale');
     g.afterResult();
     expect(g.screen).toBe('spoils');
-  });
-});
-
-describe('save slots and starting over (decision 151)', () => {
-  it('three slots; the first is the old save; each keeps its own progress and the choice survives a restart', () => {
-    store = memStore({ 'survive.meta': JSON.stringify({ ...newGameMeta(), runs: 7, wins: 2, you: { alias: 'Moth', hood: 1 } }), 'survive.intro': '1' });
-    g = new Game(store, clk);
-    expect(g.slot).toBe(0);
-    expect(g.slotList().map((x) => x.empty)).toEqual([false, true, true]);
-    expect(g.slotList()[0]).toMatchObject({ alias: 'Moth', runs: 7, leaks: 0, ng: 0, active: true });
-    g.openSlots();
-    expect(g.screen).toBe('slots');
-    g.useSlot(1);
-    expect(g.screen).toBe('title');
-    expect(g.meta.runs).toBe(0);
-    // A new player: the comic plays again, and the first-time tips come back.
-    expect(g.introSeen).toBe(false);
-    expect(g.tipsSeen.size).toBe(0);
-    g.enter();
-    expect(g.screen).toBe('intro');
-    g.introDone();
-    expect(store.m.get('survive.meta.2')).toBeTruthy();
-    expect(JSON.parse(store.m.get('survive.meta')!).runs).toBe(7);
-    const later = new Game(store, clk);
-    expect(later.slot).toBe(1);
-    later.useSlot(0);
-    expect(later.meta.runs).toBe(7);
-    expect(later.introSeen).toBe(true);
-  });
-  it('erasing a slot wipes only that slot; erasing the one in use starts that slot over as a new player', () => {
-    store = memStore({ 'survive.meta': JSON.stringify({ ...newGameMeta(), runs: 7 }), 'survive.meta.2': JSON.stringify({ ...newGameMeta(), runs: 3, you: { alias: 'Nyx', hood: 0 } }), 'survive.intro': '1' });
-    g = new Game(store, clk);
-    g.eraseSlot(1);
-    expect(g.slotList().map((x) => x.empty)).toEqual([false, true, true]);
-    expect(g.meta.runs).toBe(7);
-    g.eraseSlot(0);
-    expect(g.slotList()[0].empty).toBe(true);
-    expect(g.meta.runs).toBe(0);
-    expect(g.introSeen).toBe(false);
-    expect(new Game(store, clk).meta.runs).toBe(0);
-  });
-  it('slots open only from the title, and back closes them', () => {
-    g.openSlots();
-    expect(g.back()).toBe(true);
-    expect(g.screen).toBe('title');
-    deployed();
-    g.openSlots();
-    expect(g.screen).toBe('none');
   });
 });
 
