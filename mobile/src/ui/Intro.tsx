@@ -81,9 +81,9 @@ function Art({ i, t: tm }: { i: number; t: number }) {
     return (
       <>
         <Rect width={360} height={220} fill={RAW.x06170f} />
-        <G opacity={0.18}>{Array.from({ length: 22 }, (_, k) => <SvgText key={k} x={(k * 53) % 360} y={12 + ((k * 29) % 210)} fill={RAW.mintScene} fontFamily={fonts.mono} fontSize={10}>{['0x7f', 'SELECT *', t('ssh root'), '█▓▒░', 'decrypt', '/vault/'][k % 6]}</SvgText>)}</G>
+        <G opacity={0.18}>{Array.from({ length: 22 }, (_, k) => <SvgText key={k} x={(k * 53) % 360} y={12 + ((k * 29) % 210)} fill={RAW.mintScene} fontFamily={fonts.mono} fontSize={10}>{['0x7f', 'SELECT *', 'ssh root', '█▓▒░', 'decrypt', '/vault/'][k % 6]}</SvgText>)}</G>
         <Rect x={60} y={62} width={240} height={96} rx={10} fill={RAW.x0b2418} stroke={RAW.mintScene} strokeWidth={1.5} />
-        <SvgText x={80} y={92} fill={RAW.xbfffd9} fontFamily={fonts.mono} fontSize={13}>{t('▸ vault/evidence.tar')}</SvgText>
+        <SvgText x={80} y={92} fill={RAW.xbfffd9} fontFamily={fonts.mono} fontSize={13}>{'▸ vault/evidence.tar'}</SvgText>
         <Rect x={80} y={108} width={200} height={12} rx={6} fill={RAW.x123824} />
         <Rect x={80} y={108} width={Math.max(0.01, 200 * fillK)} height={12} rx={6} fill={RAW.mintScene} />
         <SvgText x={80} y={144} fill={RAW.mintScene} fontFamily={fonts.mono} fontSize={12} opacity={clamp((tm - 2400) / 300)}>{t('100% · 4.2 GB · COPIED')}</SvgText>
@@ -217,10 +217,10 @@ export function Intro({ done, insets }: { done: () => void; insets: { top: numbe
   const tap = () => show(i + 1);
   return (
     <Press noFocus accessibilityLabel={t('Next')} onPress={tap} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: RAW.black, justifyContent: 'flex-end' }}>
-      <Animated.View key={`p${i}${alarm}`} style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: u(70 + CAP + insets.bottom), overflow: 'hidden', justifyContent: 'center', alignItems: 'center' }, grad(t('radial-gradient(90% 60% at 50% 45%, {0} 0%, {1} 75%)', RAW.x18223a, RAW.black)), alarm ? [alarmShake, { boxShadow: `inset 0 0 120px 30px ${A.danger(0.55)}` }] : null]}>
+      <Animated.View key={`p${i}${alarm}`} style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: u(70 + CAP + insets.bottom), overflow: 'hidden', justifyContent: 'center', alignItems: 'center' }, grad(`radial-gradient(90% 60% at 50% 45%, ${RAW.x18223a} 0%, ${RAW.black} 75%)`), alarm ? [alarmShake, { boxShadow: `inset 0 0 120px 30px ${A.danger(0.55)}` }] : null]}>
         <Animated.View key={i} style={[kb, { width: u(artW), height: u(Math.round(artW * 220 / 360)), alignSelf: 'center' }]}>
           <Animated.View style={[{ flex: 1 }, glitchCut]}>
-            <Svg viewBox="0 0 360 220" width="100%" height="100%" preserveAspectRatio={t('xMidYMid meet')}><Art i={i} t={tm} /></Svg>
+            <Svg viewBox="0 0 360 220" width="100%" height="100%" preserveAspectRatio="xMidYMid meet"><Art i={i} t={tm} /></Svg>
           </Animated.View>
         </Animated.View>
       </Animated.View>
@@ -313,7 +313,7 @@ export function ServerRoom({ crew, you, lines, next, skip, insets }: {
   return (
     <Press noFocus accessibilityLabel={t('Next')} onPress={go} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: RAW.black, justifyContent: 'center', alignItems: 'center', overflow: 'hidden' }}>
       <Animated.View style={[{ width: u(artW), height: u(Math.round(artW * 220 / 360)) }, alarm ? alarmShake : null]}>
-        <Svg viewBox="0 0 360 220" width="100%" height="100%" preserveAspectRatio={t('xMidYMid meet')}>
+        <Svg viewBox="0 0 360 220" width="100%" height="100%" preserveAspectRatio="xMidYMid meet">
           <Rect width={360} height={220} fill={RAW.x070b14} />
           {/* Floor grid and the racks either side, LEDs blinking. */}
           <Rect y={150} width={360} height={70} fill={RAW.x0b1120} />

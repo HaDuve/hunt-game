@@ -109,18 +109,18 @@ export function LevelUp({ maxWidth, maxHeight }: { maxWidth: number; maxHeight?:
   if (l.phase === 'burst') {
     const big = l.ms === LEVEL_BURST_MS, hit = big ? 320 : 140;
     return (
-      <Animated.View key={`b${l.id}`} style={[fill, { alignItems: 'center', justifyContent: 'center', backgroundColor: A.void(0.62) }, grad(t('radial-gradient(60% 45% at 50% 46%, {0}, {1} 72%)', A.amber(0.26), A.void(0.6))), fadeIn(140)]}>
+      <Animated.View key={`b${l.id}`} style={[fill, { alignItems: 'center', justifyContent: 'center', backgroundColor: A.void(0.62) }, grad(`radial-gradient(60% 45% at 50% 46%, ${A.amber(0.26)}, ${A.void(0.6)} 72%)`), fadeIn(140)]}>
         <FocusLevel.Provider value={2}>
           <Press accessibilityRole="button" accessibilityLabel={t('{0}. Continue to pick an {1}', title, CAT.skill.one)} autoFocus noRing sound="none" onPress={() => g.skipLevelBurst()} style={[fill, { cursor: 'pointer' } as never]} />
         </FocusLevel.Provider>
         <Animated.View pointerEvents="none" style={[{ alignItems: 'center', justifyContent: 'center' }, kick(hit)]}>
-          <Animated.View style={[{ position: 'absolute', width: u(560), height: u(560), borderRadius: u(280) }, grad(t('repeating-conic-gradient(from 0deg, {0} 0deg 7deg, transparent 7deg 22deg)', A.amber(0.22))), { maskImage: t('radial-gradient(circle, black 18%, transparent 68%)'), WebkitMaskImage: t('radial-gradient(circle, black 18%, transparent 68%)') } as never, lvlRays(big ? 2400 : 1200)]} />
+          <Animated.View style={[{ position: 'absolute', width: u(560), height: u(560), borderRadius: u(280) }, grad(`repeating-conic-gradient(from 0deg, ${A.amber(0.22)} 0deg 7deg, transparent 7deg 22deg)`), { maskImage: 'radial-gradient(circle, black 18%, transparent 68%)', WebkitMaskImage: 'radial-gradient(circle, black 18%, transparent 68%)' } as never, lvlRays(big ? 2400 : 1200)]} />
           <Animated.View style={[{ position: 'absolute', width: u(150), height: u(150), borderRadius: u(75), borderWidth: 3, borderColor: T.amber }, lvlRing(hit)]} />
           {big ? <Animated.View style={[{ position: 'absolute', width: u(150), height: u(150), borderRadius: u(75), borderWidth: 2, borderColor: T.mint }, lvlRing(hit + 140, 1100)]} /> : null}
           {SPARKS.map((p, i) => (
             <Animated.View key={i} style={[{ position: 'absolute', width: u(p.size), height: u(p.size), backgroundColor: p.tone, borderRadius: u(1), boxShadow: `0 0 10px ${p.tone}` } as never, spark(p.dx * (big ? 1 : 0.7), p.dy * (big ? 1 : 0.7), p.delay - 320 + hit)]} />
           ))}
-          <View style={[{ position: 'absolute', width: u(340), height: u(340), borderRadius: u(170) }, grad(t('radial-gradient(circle, {0} 30%, transparent 70%)', A.void(0.82)))]} />
+          <View style={[{ position: 'absolute', width: u(340), height: u(340), borderRadius: u(170) }, grad(`radial-gradient(circle, ${A.void(0.82)} 30%, transparent 70%)`)]} />
           <Animated.View style={[{ alignItems: 'center', gap: u(2) }, lvlNum(Math.max(0, hit - 160))]}>
             <Text style={[type.tele('md', T.amber), { letterSpacing: u(6) }]}>{l.bonus ? t('CREW JOBS DONE') : t('LEVEL UP')}</Text>
             <Text style={[type.display(l.bonus ? 'big' : 'giant'), tabular, { color: T.amber, lineHeight: u(l.bonus ? 72 : 124), textShadowColor: A.amber(0.85), textShadowRadius: u(28), textShadowOffset: { width: 0, height: 0 } }]}>{l.bonus ? 'BONUS' : String(l.level)}</Text>
@@ -137,7 +137,7 @@ export function LevelUp({ maxWidth, maxHeight }: { maxWidth: number; maxHeight?:
   }
   const spin = l.phase === 'spin', sel = spin ? undefined : l.cards[l.sel];
   return (
-    <Animated.View key={`p${l.id}`} style={[fill, { justifyContent: 'center', alignItems: 'center', padding: u(12) }, grad(t('radial-gradient(90% 60% at 50% 35%, {0}, {1} 70%)', A.amber(0.14), A.void(0.88))), reduced ? fadeIn(160) : null]}>
+    <Animated.View key={`p${l.id}`} style={[fill, { justifyContent: 'center', alignItems: 'center', padding: u(12) }, grad(`radial-gradient(90% 60% at 50% 35%, ${A.amber(0.14)}, ${A.void(0.88)} 70%)`), reduced ? fadeIn(160) : null]}>
       <FocusLevel.Provider value={2}>
         <ScrollView style={{ width: '100%', maxWidth: u(maxWidth), maxHeight: maxHeight ? u(maxHeight) : undefined, flexGrow: 0 }} contentContainerStyle={{ flexGrow: 0 }} showsVerticalScrollIndicator={false}>
         <View style={[panel, { width: '100%', padding: u(14), gap: u(12), overflow: 'hidden', borderColor: `${T.amber}55` }]}>
@@ -252,7 +252,7 @@ function Pick({ c, i, on }: { c: Card; i: number; on: boolean }) {
         onFocusPad={() => g.selectSkill(i)}
         onHoverIn={() => { g.selectSkill(i); h.hoverIn(120); }} onHoverOut={() => h.hoverOut()}
         onPress={() => { if (on || mouse()) { h.hide(); g.takeSkill(i); } else g.selectSkill(i); }}
-        style={(st) => [{ cursor: 'pointer' } as never, { width: u(size), height: u(size), borderRadius: u(size / 2), alignItems: 'center', justifyContent: 'center', backgroundColor: on ? `${tone}2a` : `${tone}14`, borderWidth: on ? 2.5 : c.rarity ? 1.5 : 1, borderColor: on ? tone : `${tone}${c.rarity ? 'aa' : '66'}`, boxShadow: `0 0 ${on ? 28 : c.rarity >= 2 ? 20 : c.rarity ? 12 : 0}px ${tone}${on ? '99' : '66'}, 0 8px 18px ${A.black(0.4)}`, transform: [{ translateY: u(st.pressed ? 1 : on ? -4 : 0) }, { scale: on ? 1.08 : 1 }], transitionProperty: t('transform, box-shadow'), transitionDuration: 140 } as never]}>
+        style={(st) => [{ cursor: 'pointer' } as never, { width: u(size), height: u(size), borderRadius: u(size / 2), alignItems: 'center', justifyContent: 'center', backgroundColor: on ? `${tone}2a` : `${tone}14`, borderWidth: on ? 2.5 : c.rarity ? 1.5 : 1, borderColor: on ? tone : `${tone}${c.rarity ? 'aa' : '66'}`, boxShadow: `0 0 ${on ? 28 : c.rarity >= 2 ? 20 : c.rarity ? 12 : 0}px ${tone}${on ? '99' : '66'}, 0 8px 18px ${A.black(0.4)}`, transform: [{ translateY: u(st.pressed ? 1 : on ? -4 : 0) }, { scale: on ? 1.08 : 1 }], transitionProperty: 'transform, box-shadow', transitionDuration: 140 } as never]}>
         <Icon e={k.icon} size="hero" color={tone} />
       </Press>
       {completes ? <View pointerEvents="none" style={{ position: 'absolute', top: u(-2), right: u(-2), width: u(22), height: u(22), borderRadius: u(11), alignItems: 'center', justifyContent: 'center', backgroundColor: T.sheet, borderWidth: 1, borderColor: T.amber }}><Icon e="star" size="xs" color={T.amber} weight={2.4} /></View> : null}

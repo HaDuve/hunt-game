@@ -50,7 +50,7 @@ export const SLIDES: Slide[] = localize([
     text: 'Proof of everything the corp has buried, copied onto four sticks. One real, three fakes.',
     art: `
       <rect width="360" height="220" fill="#06170f"/>
-      <g fill="#3ddc84" opacity=".18">${Array.from({ length: 22 }, (_, i) => `<text x="${(i * 53) % 360}" y="${12 + ((i * 29) % 210)}" font-family="monospace" font-size="10">${['0x7f', 'SELECT *', t('ssh root'), '█▓▒░', 'decrypt', '/vault/'][i % 6]}</text>`).join('')}</g>
+      <g fill="#3ddc84" opacity=".18">${Array.from({ length: 22 }, (_, i) => `<text x="${(i * 53) % 360}" y="${12 + ((i * 29) % 210)}" font-family="monospace" font-size="10">${['0x7f', 'SELECT *', 'ssh root', '█▓▒░', 'decrypt', '/vault/'][i % 6]}</text>`).join('')}</g>
       <rect x="60" y="62" width="240" height="96" rx="10" fill="#0b2418" stroke="#3ddc84" stroke-width="1.5"/>
       <text x="80" y="92" fill="#bfffd9" font-family="monospace" font-size="13">▸ vault/evidence.tar</text>
       <rect x="80" y="108" width="200" height="12" rx="6" fill="#123824"/>

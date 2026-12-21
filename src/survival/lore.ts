@@ -66,16 +66,17 @@ export const contactLore = (c: { name: string; role: Role }) => {
   for (const ch of c.name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return { tag: l.tag, lore: l.lore[h % l.lore.length], use: l.use };
 };
-const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
+const n = (k: number, one: string, many: string) => (k === 1 ? one : many).replace('{0}', String(k));
 /** How a contact helped you so far, from the save: real counts only. No record (older saves): says so. */
 export function contactHistory(c: { since: number; help?: ContactHelp }): string {
   const h = c.help;
   if (!h) return t('On your side since run {0}. Favours from before then weren\'t written down.', c.since);
   const did = [
-    h.tips ? n(h.tips, t('shard rumour')) : '', h.food ? n(h.food, 'meal') : '', h.water ? n(h.water, 'bottle') + t(' of water') : '',
-    h.couch ? n(h.couch, 'night') + t(' on their couch') : '', h.lift ? n(h.lift, 'lift') : '',
+    h.tips ? n(h.tips, t('{0} shard rumour'), t('{0} shard rumours')) : '', h.food ? n(h.food, t('{0} meal'), t('{0} meals')) : '',
+    h.water ? n(h.water, t('{0} bottle of water'), t('{0} bottles of water')) : '',
+    h.couch ? n(h.couch, t('{0} night on their couch'), t('{0} nights on their couch')) : '', h.lift ? n(h.lift, t('{0} lift'), t('{0} lifts')) : '',
   ].filter(Boolean);
   const runs = h.runs ?? 1;
   const head = t('On your side since run {0}{1}.', c.since, runs > 1 ? t(', in {0} runs', runs) : '');
-  return did.length ? `${head} ${did.join(', ').replace(/, ([^,]*)$/, ' and $1')}.` : t('{0} No favours yet: ask for one.', head);
+  return did.length ? `${head} ${did.join(', ').replace(/, ([^,]*)$/, t(' and {0}', '$1'))}.` : t('{0} No favours yet: ask for one.', head);
 }

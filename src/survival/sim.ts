@@ -17,7 +17,7 @@ import { Cell, DIRS8, Grid, INDOOR, Pos, SCALE, SOLID, VIEW, cellOf, centre, dis
 import { ROOF, islandAt, leapRoute, nearestLadder, roofFov, roofsOf, seesAcross, type Roofs } from './roofs';
 import { SMOKE, type SmokeCloud, smokeBlocks, smokeGone } from './smoke';
 import { type Buffs, type Joker, JOKERS, JOKER_DEFS, JOKER_FX, JOKER_INFO, START_JOKERS, buffOn, drawJokers } from './jokers';
-import { t, N_, localize } from './i18n';
+import { t, N_, localize, lower } from './i18n';
 
 // ---------- tuning ----------
 export const START = 8 * 60; // day 1, 08:00
@@ -1786,7 +1786,7 @@ function spottedWhy(s: SimState): string[] {
   if (r.sleep) w.push(t('asleep out in the open'));
   if (s.wanted >= 1) w.push(t('already wanted {0}', '★'.repeat(s.wanted)));
   const empty = (Object.keys(r.needs) as Need[]).filter((k) => r.needs[k] <= 0);
-  if (empty.length) w.push(t('running on empty ({0})', empty.map((k) => ({ thirst: 'thirst', hunger: 'hunger', energy: 'sleep' }[k])).join(', ')));
+  if (empty.length) w.push(t('running on empty ({0})', empty.map((k) => ({ thirst: t('thirst'), hunger: t('hunger'), energy: t('sleep') }[k])).join(', ')));
   if (s.escort) w.push(s.escort.lift !== undefined ? t('walking to a car') : t('walking to a couch'));
   if (!w.length) w.push(t('just unlucky: they got close'));
   return w;
@@ -1798,7 +1798,7 @@ function doingNow(s: SimState): string {
   if (r.sleep) return r.sleep.quality === 'couch' ? t('asleep indoors') : t('asleep out in the open');
   if (r.hiding) return t('hiding in a dumpster');
   if (r.idle) return IDLE_DOING[r.idle.spot] ?? t('sitting down');
-  if (r.current && a && a.kind !== 'walk') return VERB_LABEL[a.verb].toLowerCase();
+  if (r.current && a && a.kind !== 'walk') return lower(VERB_LABEL[a.verb]);
   if (s.t < r.oocUntil && r.oocWhat) return r.oocWhat === 'sleeping rough' ? t('just after waking up outside') : t('right after {0}', t(r.oocWhat));
   return a?.kind === 'walk' || r.path.length ? t('walking') : t('standing around');
 }
@@ -1811,6 +1811,8 @@ function catchScene(s: SimState): CatchScene {
     empty: (Object.keys(r.needs) as Need[]).filter((k) => r.needs[k] <= 0), wanted: s.wanted, look: r.look, lead: s.chase?.lead, why: s.chase?.why ?? [],
   };
 }
+/** Who your outfit makes you look like, as a toast reads it. */
+const lookName = (l: string) => ({ worker: t('an office worker'), cleaner: t('a street cleaner'), visitor: t('a tourist'), local: t('a local'), hacker: t('a hacker') } as Record<string, string>)[l] ?? l;
 function witnessOOC(s: SimState, minutes = 30, what = N_('doing something odd')) {
   const r = s.runner, g = grid(s);
   if (s.perks.includes('streetsmarts')) minutes = Math.round(minutes * 0.67);
@@ -2077,8 +2079,8 @@ export function radioCall(s: SimState, spotter: Hunter) {
     const side = gates.find(([, to]) => to === h.district)?.[0] ?? gates[0][0];
     s.leads.push({ d, at: g.nearestWalkable(gateCell(side)), knownAt: s.t + MOB.delay, why: t('a mob from {0}', CITY[h.district].name), mob: true, target: at });
   }
-  note(s, 'called', t('Radio call: hunters from {0} are coming', [...new Set(joiners.map((h) => CITY[h.district].name))].join(' and ')));
-  toast(s, t('📻 The boss{0} calls "All units!" Hunters from {1} are on their way.', bossOf(s) ? `, ${bossOf(s)!.name},` : '', [...new Set(joiners.map((h) => CITY[h.district].name))].join(' and ')));
+  note(s, 'called', t('Radio call: hunters from {0} are coming', [...new Set(joiners.map((h) => CITY[h.district].name))].join(t(' and '))));
+  toast(s, t('📻 The boss{0} calls "All units!" Hunters from {1} are on their way.', bossOf(s) ? `, ${bossOf(s)!.name},` : '', [...new Set(joiners.map((h) => CITY[h.district].name))].join(t(' and '))));
 }
 const gateCell = (side: Side): Pos => centre(gateStreet(side, 1));
 /** A hunter's radio line, picked without touching the game's dice (bubbles must not change how a run plays out). */
@@ -2565,7 +2567,7 @@ function finishInner(s: SimState, a: Action) {
       const looks = (['worker', 'cleaner', 'visitor', 'local'] as Role[]).filter((l) => l !== r.look);
       newLook(s, pick(s, looks));
       witnessOOC(s, 30, N_('rummaging in a clothes bin'));
-      toast(s, t('👕 You rummage out a new outfit: you look like a {0} now.', r.look));
+      toast(s, t('👕 You rummage out a new outfit: you look like {0} now.', lookName(r.look)));
       maybeLoot(s, LOOT.clothes);
     }
     if (a.verb === 'leftovers') {
@@ -2601,7 +2603,7 @@ function finishInner(s: SimState, a: Action) {
     else if (a.verb === 'dryer') {
       const looks = (['worker', 'cleaner', 'visitor', 'local'] as Role[]).filter((l) => l !== r.look);
       newLook(s, pick(s, looks));
-      toast(s, t('🧺 Someone\'s forgotten laundry fits: you look like a {0} now.', r.look));
+      toast(s, t('🧺 Someone\'s forgotten laundry fits: you look like {0} now.', lookName(r.look)));
       maybeLoot(s, LOOT.clothes);
     }
     if (a.verb === 'soup') {
@@ -2614,7 +2616,7 @@ function finishInner(s: SimState, a: Action) {
           toast(s, on ? t('🍲 A hot bowl of soup.') : t('🍲 The cook ladles you a bowl from the back.'));
         } else {
           s.cooldown.soup = s.t + FREE_FOOD.retry;
-          toast(s, on ? t('🍲 "The pot\'s empty. Next batch soon."') : t('🍲 "Kitchen\'s closed. Soup is {0}."', ROOMS.shelter.soup.map(([a, b]) => `${fmtH(a)}–${fmtH(b)}`).join(' and ')));
+          toast(s, on ? t('🍲 "The pot\'s empty. Next batch soon."') : t('🍲 "Kitchen\'s closed. Soup is {0}."', ROOMS.shelter.soup.map(([a, b]) => `${fmtH(a)}–${fmtH(b)}`).join(t(' and '))));
         }
       }
     }
@@ -2661,7 +2663,7 @@ function finishInner(s: SimState, a: Action) {
       n.snubUntil = s.t + SNUB_MINUTES;
       return;
     }
-    toast(s, t('🪞 You now look like a {0}.', n.role));
+    toast(s, t('🪞 You now look like {0}.', lookName(n.role)));
     return;
   }
   const base = ODDS[a.verb][m];
@@ -3228,11 +3230,11 @@ function runNeeds(s: SimState, dt: number) {
     r.needs[k] = 0;
     if (r.emptySince[k] === null) {
       r.emptySince[k] = s.t;
-      note(s, 'empty', t('Out of {0}', ({ thirst: 'water', hunger: 'food', energy: 'sleep' })[k]));
+      note(s, 'empty', t('Out of {0}', ({ thirst: t('water'), hunger: t('food'), energy: t('sleep') })[k]));
       toast(s, { thirst: t('⚠️ Parched! You\'re slower. {0}h until you collapse.', LETHAL.thirst / 60), hunger: t('⚠️ Starving! You\'re slower. {0}h until you collapse.', LETHAL.hunger / 60), energy: t('⚠️ Exhausted! You\'re slower. {0}h until you collapse.', LETHAL.energy / 60) }[k]);
     } else if (s.t - r.emptySince[k]! >= lethalFor(s, k)) {
       s.result = { kind: 'collapsed', text: { thirst: t('You collapsed from thirst.'), hunger: t('You collapsed from hunger.'), energy: t('You collapsed from exhaustion.') }[k] };
-      note(s, 'end', t('Collapsed'), { scene: catchScene(s), why: [t('{0} empty for {1}h', ({ thirst: 'thirst', hunger: 'hunger', energy: 'sleep' })[k], Math.round(lethalFor(s, k) / 6) / 10)] });
+      note(s, 'end', t('Collapsed'), { scene: catchScene(s), why: [t('{0} empty for {1}h', ({ thirst: t('thirst'), hunger: t('hunger'), energy: t('sleep') })[k], Math.round(lethalFor(s, k) / 6) / 10)] });
     }
   }
 }
@@ -3763,7 +3765,7 @@ function nemesisRead(s: SimState, d: number, at: Pos, R: number, sent: Hunter[])
   // Nothing of the kind near the ping: nothing to say.
   if (d !== s.d || s.travel || (!spot && read !== 'sprint' && read !== 'crowd')) return;
   const tip = HABITS[read];
-  if (here) toast(s, '', n.pos, { kind: 'hunter', id: n.id }, rank === ROOKIE ? t('📻 Heads up: {0}', tip.read.toLowerCase()) : who && who !== n ? t('📻 {0}, {1}{2} I know this one.', who.name, tip.plan.charAt(0).toLowerCase(), tip.plan.slice(1)) : t('📻 {0} I know this one.', tip.plan));
+  if (here) toast(s, '', n.pos, { kind: 'hunter', id: n.id }, rank === ROOKIE ? t('📻 Heads up: {0}', lower(tip.read)) : who && who !== n ? t('📻 {0}, {1}{2} I know this one.', who.name, lower(tip.plan.charAt(0)), tip.plan.slice(1)) : t('📻 {0} I know this one.', tip.plan));
   if (who && who !== n) toast(s, rank === BOSS && !here ? t('📻 Boss {0}, your nemesis, radios in from {1}: "{2}"', n.name, CITY[n.district].name, tip.plan) : '', who.pos, { kind: 'hunter', id: who.id }, rank === BOSS ? t('📻 Copy, boss.') : t('📻 Copy, {0}.', n.name));
 }
 /** Where a habit takes the hunters, near the ping: null for habits with no place. */

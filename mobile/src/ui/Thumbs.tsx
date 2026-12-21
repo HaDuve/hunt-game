@@ -79,7 +79,7 @@ export function Thumbs({ width, bottom, side }: { width: number; bottom: number;
         onResponderTerminate={end}>
         {stick ? (
           <View pointerEvents="none" style={{ position: 'absolute', left: u(stick.ox - R), top: u(stick.oy - R), width: u(R * 2), height: u(R * 2), borderRadius: u(R), backgroundColor: A.bg(0.35), borderWidth: 2, borderColor: A.white(0.35) }}>
-            <View style={[{ position: 'absolute', left: u(R - 24 + stick.dx - 2), top: u(R - 24 + stick.dy - 2), width: u(48), height: u(48), borderRadius: u(24), boxShadow: `0 4px 14px ${RAW.shadowHalf}` }, grad(t('radial-gradient(circle at 40% 35%, {0}, {1})', RAW.xf4f7fa, RAW.x9aa7b8))]} />
+            <View style={[{ position: 'absolute', left: u(R - 24 + stick.dx - 2), top: u(R - 24 + stick.dy - 2), width: u(48), height: u(48), borderRadius: u(24), boxShadow: `0 4px 14px ${RAW.shadowHalf}` }, grad(`radial-gradient(circle at 40% 35%, ${RAW.xf4f7fa}, ${RAW.x9aa7b8})`)]} />
           </View>
         ) : (
           <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: u(Math.max(8, Math.min(34, zoneW / 2 - R))), bottom: u((Math.min(zoneH, THUMB_ROW) - R * 2) / 2), width: u(R * 2), height: u(R * 2), borderRadius: u(R), borderWidth: 2, borderColor: A.white(0.18), alignItems: 'center', justifyContent: 'center' }, fadeIn(300)]}>

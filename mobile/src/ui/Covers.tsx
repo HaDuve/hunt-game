@@ -32,7 +32,7 @@ import { HoldButton } from './HoldButton';
 import { MapHotspots, districtCard } from './MapHotspots';
 import { GoalTrack, goalHint } from './GoalTrack';
 import { clock, CLUES, SURVIVE_DAYS } from '../../../src/survival/sim';
-import { t, localize } from '../../../src/survival/i18n';
+import { t, localize, lower } from '../../../src/survival/i18n';
 
 export const fill = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 } as const;
 
@@ -171,7 +171,7 @@ export function NemesisCard({ n, old, headline, promoted, fresh, big, beaten, an
           ))}
           {/* what they remember of how you run (owner QA, Dec 2026) */}
           {(() => { const k = topHabit(n.reads); return k ? (
-            <Info pad hint={{ title: HABITS[k].name, sub: t('They know how you run'), icon: HABITS[k].icon, tone: T.coral, text: t('{0} On a ping they\'ll say so on the radio: {1} An elite orders it, a boss from anywhere in the city.', HABITS[k].read, HABITS[k].plan.toLowerCase()) }} label={t('Knows you: {0}', HABITS[k].name)} style={{ borderRadius: r.pill }}>
+            <Info pad hint={{ title: HABITS[k].name, sub: t('They know how you run'), icon: HABITS[k].icon, tone: T.coral, text: t('{0} On a ping they\'ll say so on the radio: {1} An elite orders it, a boss from anywhere in the city.', HABITS[k].read, lower(HABITS[k].plan)) }} label={t('Knows you: {0}', HABITS[k].name)} style={{ borderRadius: r.pill }}>
               <Badge tone="coral" icon={HABITS[k].icon}>{HABITS[k].name}</Badge>
             </Info>
           ) : null; })()}
@@ -230,7 +230,7 @@ export function CoverScroll({ children, footer, insets, kind, backdrop, head }: 
   const sticky = box > 0 && body + 12 + 64 + 36 + headH + insets.top + insets.bottom > box;
   const foot = <View style={{ width: '100%', maxWidth: u(400) }}>{footer}</View>;
   return (
-    <View style={[fill, grad(t('radial-gradient(120% 70% at 50% 0%, {0} 0%, {1} 62%)', RAW.x1a2230, T.bg))]} onLayout={(e) => setBox(e.nativeEvent.layout.height / uiScale())}>
+    <View style={[fill, grad(`radial-gradient(120% 70% at 50% 0%, ${RAW.x1a2230} 0%, ${T.bg} 62%)`)]} onLayout={(e) => setBox(e.nativeEvent.layout.height / uiScale())}>
       <MicroGrid opacity={0.4} />
       {backdrop}
       <ScrollView key={kind} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingTop: u(18 + headH + insets.top), paddingHorizontal: u(18), paddingBottom: u((sticky ? 90 : 18) + insets.bottom), alignItems: 'center' }}
@@ -281,7 +281,7 @@ function BriefMap({ anim, fit }: { anim: boolean; fit?: boolean }) {
   marks.push(...baseMarks(W, H, card, true));
   return (
     <View style={[{ borderRadius: u(r.sm), overflow: 'hidden', borderWidth: 1, borderColor: T.line, backgroundColor: T.void }, fit ? { flex: 1, minHeight: 0 } : null, anim ? fadeIn(500) : null]}>
-      <Svg viewBox={`0 0 ${W} ${H}`} width="100%" height={u(fit ? '100%' : undefined)} preserveAspectRatio={t('xMidYMid meet')} style={fit ? undefined : { aspectRatio: W / H }}>
+      <Svg viewBox={`0 0 ${W} ${H}`} width="100%" height={u(fit ? '100%' : undefined)} preserveAspectRatio="xMidYMid meet" style={fit ? undefined : { aspectRatio: W / H }}>
         <CityArt W={W} H={H} here={b.start} metro={metro} />
         {CITY.map((c) => {
           const p = P(c.id), sz = planBox(c.id, W, H), start = c.id === b.start, nem = c.id === b.nem, fresh = b.fresh === c.key, friends = b.contacts.includes(c.key);
@@ -311,7 +311,7 @@ const SCAR_WHY: Record<string, string> = localize({
 });
 function unlockHint(k: PerkKey) {
   const why = Object.entries(SCAR).filter(([, p]) => p === k).map(([c]) => SCAR_WHY[c] ?? c);
-  return why.length ? t('Learned the hard way: after being {0}.', why.slice(0, 2).join(' or ')) : t('Earned in a later run.');
+  return why.length ? t('Learned the hard way: after being {0}.', why.slice(0, 2).join(t(' or '))) : t('Earned in a later run.');
 }
 /** A new alias deciphers itself: random glyphs settle into the name, left to right (~300 ms). */
 function Scramble({ text }: { text: string }) {
@@ -420,7 +420,7 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
                 style={(ps) => { const hov = lit === i || !!(ps as { hovered?: boolean }).hovered; return [{ width: u(82), alignItems: 'center', paddingTop: u(6), paddingBottom: u(8), borderRadius: u(r.sm), borderWidth: on ? 2 : 1, borderColor: on ? h.c : hov ? `${h.c}aa` : T.line, backgroundColor: on ? `${h.c}1c` : hov ? `${h.c}12` : T.well, overflow: 'hidden', cursor: 'pointer' } as never,
                   on || hov ? { boxShadow: `0 0 ${on ? 18 : 12}px ${h.c}${on ? '66' : '44'}` } : null, { transform: [{ scale: ps.pressed ? 0.96 : hov ? 1.03 : 1 }, { translateY: u(hov && !ps.pressed ? -2 : 0) }], opacity: on || hov ? 1 : 0.82 }]; }}>
                 {/* Hover or focus: the portrait turns to you and lights up. */}
-                <View style={[{ transform: [{ perspective: 300 }, { rotateY: lit === i ? '-12deg' : '0deg' }] }, Platform.OS === 'web' ? { transitionProperty: t('transform, filter'), transitionDuration: '220ms', filter: lit === i || on ? t('brightness(1.18) saturate(1.15)') : 'brightness(0.92)' } as never : null]}>
+                <View style={[{ transform: [{ perspective: 300 }, { rotateY: lit === i ? '-12deg' : '0deg' }] }, Platform.OS === 'web' ? { transitionProperty: 'transform, filter', transitionDuration: '220ms', filter: lit === i || on ? 'brightness(1.18) saturate(1.15)' : 'brightness(0.92)' } as never : null]}>
                   <Portrait look="hacker" hood={h.c} w={62} h={74} radius={6} />
                 </View>
                 <Text style={font('md', '800', { color: on || lit === i ? T.ink : T.ink2, marginTop: u(4) })} numberOfLines={1}>{h.name}</Text>
@@ -487,7 +487,7 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
 /** An officer's skills as hint rows: the ones the corps learned, then the ones that can unlock during the run. */
 const skillRows = (who: 'boss' | 'elite', known: string[]): [string, string][] => (Object.keys(SKILLS) as CorpSkill[])
   .filter((k) => SKILLS[k].who === who && (SKILLS[k].when === 'run' || known.includes(k)))
-  .map((k) => { const x = SKILLS[k]; return [x.icon, `${x.name}: ${x.text}${x.when === 'run' ? ` (${x.unlock.replace(/\.$/, '').toLowerCase()})` : ''}`] as [string, string]; });
+  .map((k) => { const x = SKILLS[k]; return [x.icon, `${x.name}: ${x.text}${x.when === 'run' ? ` (${lower(x.unlock.replace(/\.$/, ''))})` : ''}`] as [string, string]; });
 const RANK_HINT = (h: { name: string; rank: number; squad: number; where: string; skills?: string[] }): HintBody => h.rank === 2
   ? { title: h.name, sub: t('Boss'), icon: 'crown', tone: T.coral, text: t('Runs the hunt city-wide. Moves rookies to wherever you were last pinged, and calls in other districts when you\'re spotted.'), rows: [['pin', t('Commands from {0}', h.where)], ...skillRows('boss', h.skills ?? [])] }
   : h.rank === 1
@@ -641,7 +641,7 @@ export function Freeze({ kind, heading, children }: { kind: 'win' | 'caught' | '
   const light = T[tone.light], h = FREEZE_H - 6, w = Math.round((h * PORTRAIT_PX.full.w) / PORTRAIT_PX.full.h);
   return (
     <View accessible accessibilityLabel={t('{0}. Security camera freeze frame', heading)} style={{ height: u(FREEZE_H), borderRadius: u(r.md), overflow: 'hidden', borderWidth: 1, borderColor: `${light}77`, backgroundColor: T.void, boxShadow: `0 0 0 1px ${light}22, 0 0 32px ${light}33, 0 10px 30px ${A.black(0.45)}` }}>
-      <View style={[fill, grad(t('radial-gradient(closest-side at 50% 55%, {0}44 0%, {1}14 55%, {2}00 100%)', light, light, light))]} />
+      <View style={[fill, grad(`radial-gradient(closest-side at 50% 55%, ${light}44 0%, ${light}14 55%, ${light}00 100%)`)]} />
       {/* escaped: the city's skyline and the way out; the figure walks into it */}
       {tone.leaving ? (
         <View style={{ position: 'absolute', right: 0, bottom: 0, flexDirection: 'row', alignItems: 'flex-end', gap: u(3), opacity: 0.5 }}>
@@ -649,7 +649,7 @@ export function Freeze({ kind, heading, children }: { kind: 'win' | 'caught' | '
         </View>
       ) : null}
       <View style={{ position: 'absolute', left: 0, right: 0, top: u(4), alignItems: 'center' }}>
-        <Animated.View style={[{ opacity: tone.grey ? 0.55 : 1, filter: tone.grey ? 'grayscale(1) contrast(1.1)' : t('saturate(0.75) contrast(1.1)') } as never, tone.leaving && !reduced ? leaveCity : null]}>
+        <Animated.View style={[{ opacity: tone.grey ? 0.55 : 1, filter: tone.grey ? 'grayscale(1) contrast(1.1)' : 'saturate(0.75) contrast(1.1)' } as never, tone.leaving && !reduced ? leaveCity : null]}>
           <Portrait bare full cctv rim={light} look={you.look} hood={you.hood} w={w} h={h} radius={0} />
         </Animated.View>
       </View>
@@ -684,7 +684,7 @@ export function FigureArt({ look, app, nemesis, hood, tone, grey, tag }: { look:
   return (
     <View pointerEvents="none" style={[fill, { overflow: 'hidden' }]}>
       {/* the outcome's light pools behind the figure */}
-      <View style={[{ position: 'absolute', left: u(left - w * 0.6), top: u(top - h * 0.25), width: u(w * 2.2), height: u(h * 1.4) }, grad(t('radial-gradient(closest-side at 50% 42%, {0}40 0%, {1}14 50%, {2}00 100%)', tone, tone, tone))]} />
+      <View style={[{ position: 'absolute', left: u(left - w * 0.6), top: u(top - h * 0.25), width: u(w * 2.2), height: u(h * 1.4) }, grad(`radial-gradient(closest-side at 50% 42%, ${tone}40 0%, ${tone}14 50%, ${tone}00 100%)`)]} />
       <Animated.View style={[{ position: 'absolute', left: u(left), top: u(top), width: u(w), height: u(h) }, artIn]}>
         <Animated.View style={drift}>
           <View style={[{ opacity: a.tone === 'collapsed' ? 0.3 : wide ? 0.42 : 0.34 }, web ? ({ filter: `${a.tone === 'collapsed' ? 'grayscale(1) ' : 'saturate(0.7) '}brightness(0.85) drop-shadow(0 0 1px ${tone}) drop-shadow(0 0 16px ${tone}88)` } as never) : null]}>

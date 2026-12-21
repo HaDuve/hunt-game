@@ -42,7 +42,7 @@ export { TIPS, TIP_CALM_MS } from './tips';
 export type { Tip } from './tips';
 import { sceneFor } from '../../../src/survival/titleScene';
 import { GPS, SPEED_MULT, baseTw, Bubble, BUBBLE_FADE, Look, View, drawnNpcs, drawnRivals, drawnHunters, moodKnown, drawWorld, setGlows, setPin, type Glow, weatherAt, resetAnims, setRunnerHood, runnerLevel, tileToCell, toCell, toScreen } from '../../../src/survival/render';
-import { LANGS, type Lang, N_, deviceLang, localize, setLang, t } from '../../../src/survival/i18n';
+import { LANGS, type Lang, N_, deviceLang, localize, setLang, t, untranslate } from '../../../src/survival/i18n';
 const eqPos = (a: Pos, b: Pos) => a.x === b.x && a.y === b.y;
 
 export const LOOK = localize({ worker: ['💼', 'Office worker'], cleaner: ['🧹', 'Street cleaner'], visitor: ['📷', 'Tourist'], local: ['🛍️', 'Local'], hacker: ['🕶️', 'Hacker'] } as const);
@@ -866,9 +866,9 @@ export class Game {
     const label = s.travel ? t('Travelling to {0}', CITY[s.travel.to].name)
       : s.escort && !a ? (s.escort.lift !== undefined ? t('Following them to the car') : s.escort.npc === null ? t('Heading to the safehouse') : t('Following them home'))
         : r.hiding && !a ? (r.peek != null ? t('Peeking out of a dumpster') : t('Hiding in a dumpster'))
-          : r.idle && !a ? `${(VERB_LABEL[r.idle.verb] ?? t('Resting')).replace(' for a while', '')}`
+          : r.idle && !a ? VERB_LABEL[r.idle.verb] ?? t('Resting')
           : r.sleep ? (r.sleep.quality === 'couch' ? t('Sleeping on a couch') : t('Sleeping rough'))
-            : !a && gl && !gl.live ? (gl.npc === null ? t('Safehouse on your GPS') : t('{0}{1} is waiting', s.npcs[gl.npc].name, gl.lift !== undefined ? t('\'s car') : ''))
+            : !a && gl && !gl.live ? (gl.npc === null ? t('Safehouse on your GPS') : (gl.lift !== undefined ? t('{0}\'s car is waiting', s.npcs[gl.npc].name) : t('{0} is waiting', s.npcs[gl.npc].name)))
             : !a ? this.hint()
               : a.kind === 'walk' ? t('Walking') : a.kind === 'lift' ? VERB_LABEL.pick : a.kind === 'npc' ? `${VERB_LABEL[a.verb]} (${s.npcs[a.npc] ? LOOK[s.npcs[a.npc].role][1].replace(/ \(.*\)/, '') : ''})` : (a as SpotOption).label ?? VERB_LABEL[a.verb];
     const icon = s.travel ? '🧭' : s.escort && !a ? (s.escort.lift !== undefined ? '🚗' : s.escort.npc === null ? '🏠' : '🛋️') : r.hiding && !a ? '🫣' : r.idle && !a ? VERB_ICON[r.idle.verb] : r.sleep ? '💤' : !a && gl && !gl.live ? '📍' : !a ? '👆' : a.kind === 'walk' ? '👣' : VERB_ICON[a.verb];
@@ -2123,7 +2123,7 @@ export class Game {
       // The log line itself stays in the log. A heard radio relay comes in over the radio flash; anything else that only
       // the line said floats up off the runner as a world cue.
       if (radioToast(tm.text)) { if (!this.radio) this.radioRelay(tm.text); continue; }
-      const c = this.s.result ? null : toastCue(tm.text);
+      const c = this.s.result ? null : toastCue(untranslate(tm.text));
       if (c) this.cue(c.word, c.tone, splitLead(tm.text).icon ?? undefined, c.big);
     }
     // Lines that waited for their speaker's last bubble to clear (one bubble a head, QA notes).
@@ -2569,7 +2569,7 @@ export class Game {
     const e = gpsGoal(s);
     if (e) {
       const ec = tileToCell(e.at), host = e.npc !== null ? s.npcs[e.npc] : null;
-      ring(toScreen(view, ec.x, ec.y), GPS, `${goalIcon(e)} ${e.lift !== undefined ? `→ ${CITY[e.lift].name}` : e.npc === null ? t('SAFEHOUSE') : t('{0}\'s place', host?.name ?? t('Their'))}`.toUpperCase(), 7);
+      ring(toScreen(view, ec.x, ec.y), GPS, `${goalIcon(e)} ${e.lift !== undefined ? `→ ${CITY[e.lift].name}` : e.npc === null ? t('SAFEHOUSE') : (host ? t('{0}\'s place', host.name) : t('Their place'))}`.toUpperCase(), 7);
       if (host && dist(host.pos, s.runner.pos) > 12) { const hc = tileToCell(host.pos); this.ring(ctx, toScreen(view, hc.x, hc.y), GPS, (host.name ?? '').toUpperCase(), 8, now, a * 0.8, 0.7); }
     }
     if (o.kind !== 'bed' || revealing(s)) huntersHere(s).forEach((h, i) => {

@@ -49,7 +49,7 @@ function Mark({ m, rect, W, H, onPick, level }: { m: MapMark; rect: ReturnType<t
       style={(st) => {
         const on = (st as { hovered?: boolean }).hovered;
         return [{ position: 'absolute', ...rect, borderRadius: 999, borderWidth: 1.5, borderColor: on ? tone : 'transparent', backgroundColor: on ? `${tone}22` : 'transparent' },
-          Platform.OS === 'web' ? ({ cursor: spot ? 'crosshair' : 'help', transitionProperty: t('border-color, background-color'), transitionDuration: '120ms' } as unknown as ViewStyle) : null, f.focused && RING];
+          Platform.OS === 'web' ? ({ cursor: spot ? 'crosshair' : 'help', transitionProperty: 'border-color, background-color', transitionDuration: '120ms' } as unknown as ViewStyle) : null, f.focused && RING];
       }} />
   );
 }

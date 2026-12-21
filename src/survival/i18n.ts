@@ -46,6 +46,36 @@ export function t(en: string, ...args: unknown[]): string {
   return args.length ? s.replace(/\{(\d+)\}/g, (m: string, i: string) => (+i < args.length ? String(args[+i]) : m)) : s;
 }
 
+/**
+ * The English a translated line was built from (the world cues in cues.ts read the English). Whole lines are looked up
+ * directly; built ones are matched against every German template, the one with the most fixed text winning, and their
+ * slots are carried over as they are. In English, or for a line nobody translated, the text comes back unchanged.
+ */
+export function untranslate(text: string): string {
+  if (lang === 'en') return text;
+  if (!back) {
+    back = new Map(Object.entries(DE).map(([en, de]) => [de, en]));
+    const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    templates = Object.entries(DE).filter(([, de]) => /\{\d+\}/.test(de)).map(([en, de]) => {
+      const slots: number[] = [];
+      const re = new RegExp(`^${de.split(/(\{\d+\})/).map((p) => { const m = p.match(/^\{(\d+)\}$/); if (m) { slots.push(+m[1]); return '([\\s\\S]*?)'; } return esc(p); }).join('')}$`, 'u');
+      return { en, re, slots, fixed: de.replace(/\{\d+\}/g, '').length };
+    }).sort((a, b) => b.fixed - a.fixed);
+  }
+  const whole = back.get(text);
+  if (whole !== undefined) return whole;
+  for (const x of templates!) {
+    const m = text.match(x.re);
+    if (!m) continue;
+    const args: string[] = [];
+    x.slots.forEach((slot, i) => { args[slot] = back!.get(m[i + 1]) ?? m[i + 1]; });
+    return x.en.replace(/\{(\d+)\}/g, (all, i: string) => args[+i] ?? '');
+  }
+  return text;
+}
+let back: Map<string, string> | null = null;
+let templates: { en: string; re: RegExp; slots: number[]; fixed: number }[] | null = null;
+
 /** Marks English kept as an id (a hunter's lead, what a local saw you doing) and shown later through `t(value)`. */
 export const N_ = (en: string) => en;
 
@@ -75,3 +105,6 @@ export function localize<T>(x: T, skip: readonly string[] = []): T {
   if (x && typeof x === 'object') walk(x as Record<string, unknown>);
   return x;
 }
+
+/** Lower-case for running text. English only: German nouns keep their capital. */
+export const lower = (s: string): string => (lang === 'en' ? s.toLowerCase() : s);

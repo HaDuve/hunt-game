@@ -99,9 +99,9 @@ export function Effects({ h }: { h: number }) {
   const bars = e.deploying ? 0.11 : e.endKind === 'caught' ? 0.09 : e.cinebars ? 0.08 : 0;
   return (
     <View pointerEvents="none" style={fill}>
-      {e.starving && !e.ending ? <Animated.View style={[fill, grad(t('radial-gradient(110% 80% at 50% 50%, transparent 50%, {0})', A.starve(0.6))), pulseAlt(1700)]} /> : null}
+      {e.starving && !e.ending ? <Animated.View style={[fill, grad(`radial-gradient(110% 80% at 50% 50%, transparent 50%, ${A.starve(0.6)})`), pulseAlt(1700)]} /> : null}
       {/* A gradient, not a 90 px inset shadow: the shadow re-rendered full screen every pulse frame on iOS (playtest: fps drop in a chase). */}
-      {e.chased ? <Animated.View style={[fill, grad(t('radial-gradient(130% 95% at 50% 50%, transparent 55%, {0})', A.danger(0.42))), pulseAlt(430)]} /> : null}
+      {e.chased ? <Animated.View style={[fill, grad(`radial-gradient(130% 95% at 50% 50%, transparent 55%, ${A.danger(0.42)})`), pulseAlt(430)]} /> : null}
       {e.fx ? <Fx key={e.fx.id} kind={e.fx.kind} /> : null}
       <View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: u(h * bars), backgroundColor: RAW.black, transitionProperty: 'height', transitionDuration: e.deploying ? 250 : 600 } as never} />
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: u(h * bars), backgroundColor: RAW.black, transitionProperty: 'height', transitionDuration: e.deploying ? 250 : 600 } as never} />
@@ -133,11 +133,11 @@ export function Effects({ h }: { h: number }) {
 function Fx({ kind }: { kind: string }) {
   if (kind === 'ping') return <Animated.View style={[fill, { alignItems: 'center', justifyContent: 'center', opacity: 0 }, fxRing]}><View style={{ width: '62%', aspectRatio: 1, borderRadius: 9999, borderWidth: 10, borderColor: A.danger(0.5) }} /></Animated.View>;
   const bg = {
-    spot: t('radial-gradient(120% 90% at 50% 50%, transparent 45%, {0})', A.danger(0.55)),
-    gold: t('radial-gradient(80% 60% at 50% 45%, {0}, transparent 70%)', A.amber(0.45)),
-    good: t('radial-gradient(120% 90% at 50% 50%, transparent 55%, {0})', A.mint(0.4)),
-    data: t('radial-gradient(80% 60% at 50% 45%, {0}, transparent 70%)', A.cyan(0.42)),
-    joker: t('radial-gradient(100% 80% at 50% 50%, transparent 40%, {0})', A.joker(0.5)),
+    spot: `radial-gradient(120% 90% at 50% 50%, transparent 45%, ${A.danger(0.55)})`,
+    gold: `radial-gradient(80% 60% at 50% 45%, ${A.amber(0.45)}, transparent 70%)`,
+    good: `radial-gradient(120% 90% at 50% 50%, transparent 55%, ${A.mint(0.4)})`,
+    data: `radial-gradient(80% 60% at 50% 45%, ${A.cyan(0.42)}, transparent 70%)`,
+    joker: `radial-gradient(100% 80% at 50% 50%, transparent 40%, ${A.joker(0.5)})`,
   }[kind];
   const ms = { spot: 900, gold: 1100, data: 1100, joker: 800, white: 1000 }[kind] ?? 900;
   return <Animated.View style={[fill, { opacity: 0 }, kind === 'white' ? { backgroundColor: RAW.white } : grad(bg ?? 'none'), fxPulse(ms)]} />;
