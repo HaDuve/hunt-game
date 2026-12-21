@@ -125,6 +125,8 @@ export const GLYPHS: Record<string, Glyph> = {
   smile: { d: `${circ(12, 12, 9)}M8.5 14.5c2 1.8 5 1.8 7 0`, f: 'M8.5 9h2v2h-2zM13.5 9h2v2h-2z' },
   gift: { d: 'M3 9h18v4H3zM5 13v8h14v-8M12 9v12M12 9c-2-4-6-4-6-1.5S10 9 12 9zM12 9c2-4 6-4 6-1.5S14 9 12 9z' },
   // jokers
+  pen: { d: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4' },
+  erase: { d: 'M9 5h11v14H9l-6-7zM12 9.5l5 5M17 9.5l-5 5' },
   mask: { d: 'M4 5h16v6a8 8 0 0 1-16 0zM7.5 10l2.5 1M16.5 10l-2.5 1M9 15.5c1.8 1.2 4.2 1.2 6 0' },
   blackout: { d: circ(12, 12, 9), f: 'M12 3a9 9 0 0 1 0 18z' },
   smoke: { d: 'M3 9h11a3 3 0 1 0-3-3M3 13h16a3 3 0 1 1-3 3M3 17h7' },

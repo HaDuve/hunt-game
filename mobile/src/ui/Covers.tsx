@@ -2,18 +2,18 @@
 // two-screen briefing (loadout, then the threat with hold-to-deploy), the debrief and the unlock cards.
 import { ScoreCard } from './Rewards';
 import { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import Svg, { Circle, G, Line, Rect, Text as SvgText } from 'react-native-svg';
 import { CITY, KINDS, kindOf, DistrictKey } from '../../../src/survival/city';
-import { Appearance, HOODS, LEAKS, PERKS, PerkKey, RANKS, SCAR, TRAITS, Trait, offerTitle, rewardInfo } from '../../../src/survival/meta';
+import { ALIAS_MAX, Appearance, HOODS, LEAKS, PERKS, PerkKey, RANKS, SCAR, TRAITS, Trait, offerTitle, rewardInfo } from '../../../src/survival/meta';
 import { HACKERS } from '../../../src/survival/cast';
 import { DISTRICT_LORE, HACKER_LORE } from '../../../src/survival/lore';
 import { PORTRAIT_PX } from '../../../src/survival/portrait3d';
 import type { Debrief } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
 import { useGame, useGameObj } from './useGame';
-import { Press } from './focus';
+import { nav, Press } from './focus';
 import { Info, type HintBody } from './hint';
 import { feel } from './feel';
 import { A, C, displayFace, font, grad, r, RAW, sans, T, tint, TOUCH, type } from './theme';
@@ -299,6 +299,46 @@ function Scramble({ text }: { text: string }) {
   }, [text]);
   return <>{shown}</>;
 }
+/** The on-screen keys for typing a handle with a controller (no keyboard to hand): letters, digits and the marks the board allows. */
+const PAD_KEYS = ['ABCDEFGHIJ', 'KLMNOPQRST', 'UVWXYZ_.-', '0123456789'];
+/** Editing your handle: a text field (keyboard and touch), Generate alias, Done; with a controller, keys to type with. */
+function AliasEdit({ draft, hood, pad }: { draft: string; hood: string; pad: boolean }) {
+  const g = useGameObj();
+  const left = ALIAS_MAX - draft.length;
+  // With a controller the ring starts on the first key; leaving puts it back on the screen's main button.
+  useEffect(() => { if (pad) nav.refocus(); return () => nav.refocus(); }, [pad]);
+  const key = (c: string, label = c, w = 30) => (
+    <Press key={label} accessibilityRole="button" accessibilityLabel={label} onPress={() => g.typeAlias(draft + c)} disabled={!left} autoFocus={c === 'A'} sound="tap" hitSlop={2}
+      style={(ps) => [{ minWidth: w, height: 34, paddingHorizontal: 6, borderRadius: r.sm, borderWidth: 1, borderColor: T.lineHi, backgroundColor: (ps as { hovered?: boolean }).hovered ? T.wellHi : T.well, alignItems: 'center', justifyContent: 'center', cursor: 'pointer' } as never]}>
+      <Text style={font(13, '800', { color: T.ink })}>{label}</Text>
+    </Press>
+  );
+  return (
+    <Animated.View style={[{ gap: 10 }, fadeIn(0)]}>
+      <TextInput value={draft} onChangeText={(t) => g.typeAlias(t)} onSubmitEditing={() => g.doneAlias()} maxLength={ALIAS_MAX} autoFocus={!pad} selectTextOnFocus
+        autoCapitalize="words" autoCorrect={false} autoComplete="off" spellCheck={false} returnKeyType="done" blurOnSubmit accessibilityLabel="Alias" placeholder="Your alias" placeholderTextColor={T.muted}
+        onKeyPress={(e) => { if (e.nativeEvent.key === 'Escape') g.cancelAlias(); }}
+        style={[type.display(32), { color: T.ink, paddingVertical: 6, paddingHorizontal: 10, borderRadius: r.sm, borderWidth: 2, borderColor: hood, backgroundColor: T.well, boxShadow: `0 0 18px ${hood}44`, outlineStyle: 'none' } as never]} />
+      <Text style={type.meta(11.5)}>{`${draft.length}/${ALIAS_MAX} · letters, digits, space, _ . - · shown on the leaderboard`}</Text>
+      {pad ? (
+        <View style={{ gap: 6 }}>
+          {PAD_KEYS.map((row) => <View key={row} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{row.split('').map((c) => key(c))}</View>)}
+          <View style={{ flexDirection: 'row', gap: 6 }}>
+            {key(' ', 'Space', 96)}
+            <Press accessibilityRole="button" accessibilityLabel="Delete" onPress={() => g.typeAlias(draft.slice(0, -1))} sound="back"
+              style={(ps) => [{ minWidth: 66, height: 34, borderRadius: r.sm, borderWidth: 1, borderColor: T.lineHi, backgroundColor: (ps as { hovered?: boolean }).hovered ? T.wellHi : T.well, alignItems: 'center', justifyContent: 'center', cursor: 'pointer' } as never]}>
+              <Icon e="erase" size={18} color={T.ink} />
+            </Press>
+          </View>
+        </View>
+      ) : null}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <Btn tier="ghost" size="sm" icon="mask" accessibilityLabel="Generate alias" onPress={() => g.generateAlias()} hitSlop={6}>Generate alias</Btn>
+        <Btn tier="secondary" size="sm" icon="check" accessibilityLabel="Done" onPress={() => g.doneAlias()} hitSlop={6}>Done</Btn>
+      </View>
+    </Animated.View>
+  );
+}
 /** Three to a row, flush with both edges (9 perks: the rows are always full). */
 const THIRD = { flexBasis: '30%', flexGrow: 1 } as const;
 /** Briefing 1 of 2, only once you have perks or contacts: pick what you carry. Icons first, one line of text for the perk in focus. */
@@ -311,7 +351,7 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
       contacts: x.setup.contacts, away: m.contacts.filter((c) => !x.setup.contacts.includes(c)), anyContacts: m.contacts.length,
       perks: (Object.keys(PERKS) as PerkKey[]).filter((k) => m.perks.includes(k)).map((k) => ({ k, on: m.loadout.includes(k) })),
       equipped: m.loadout.filter((p) => m.perks.includes(p)).length, slots: m.slots, locked: (Object.keys(PERKS) as PerkKey[]).filter((k) => !m.perks.includes(k)),
-      alias: m.you.alias, hoodI: HOODS[m.you.hood] ? m.you.hood : 0, hood: (HOODS[m.you.hood] ?? HOODS[0]).c,
+      alias: m.you.alias, draft: x.aliasDraft, pad: !!x.padName, hoodI: HOODS[m.you.hood] ? m.you.hood : 0, hood: (HOODS[m.you.hood] ?? HOODS[0]).c,
     };
   });
   const [focus, setFocus] = useState<PerkKey | null>(null);
@@ -325,10 +365,17 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
   return (
     <CoverScroll kind="brief" insets={insets} footer={next} head={<Animated.View style={bin(0)}><StepBar step={1} left={<IconBtn icon="chevL" label="Title" onPress={() => g.toTitle()} size={40} />} /></Animated.View>} backdrop={<FigureArt look="hacker" hood={b.hood} tone={b.hood} />}>
       <Animated.Text style={[type.tele(11, T.muted), { letterSpacing: 2.2, marginBottom: -6 }, bin(0)]}>TONIGHT YOU RUN AS</Animated.Text>
-      <Animated.View style={[{ flexDirection: 'row', alignItems: 'center', gap: 12 }, bin(0)]}>
-        <Animated.Text style={[type.display(36), { flexShrink: 1, textShadowColor: `${b.hood}aa`, textShadowRadius: 18, textShadowOffset: { width: 0, height: 0 } }, fadeIn(220)]} numberOfLines={1} adjustsFontSizeToFit><Scramble text={b.alias} /></Animated.Text>
-        <Btn tier="ghost" size="sm" icon="mask" accessibilityLabel="New alias" onPress={() => g.rerollAlias()} hitSlop={10}>New alias</Btn>
-      </Animated.View>
+      {b.draft === null ? (
+        <Animated.View style={[{ flexDirection: 'row', alignItems: 'center' }, bin(0)]}>
+          {/* Press your handle to type your own (it goes on the shared leaderboard). */}
+          <Press accessibilityRole="button" accessibilityLabel={`Alias ${b.alias}. Edit alias`} onPress={() => g.editAlias()} hitSlop={6}
+            tip={{ title: 'Edit alias', sub: 'Your name on the leaderboard', icon: 'pen', tone: b.hood, text: 'Type your own handle, or generate one.' }}
+            style={(ps) => [{ flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1, paddingVertical: 2, paddingRight: 8, borderRadius: r.sm, cursor: 'text' } as never, (ps as { hovered?: boolean }).hovered ? { backgroundColor: T.well } : null]}>
+            <Animated.Text style={[type.display(36), { flexShrink: 1, textShadowColor: `${b.hood}aa`, textShadowRadius: 18, textShadowOffset: { width: 0, height: 0 } }, fadeIn(220)]} numberOfLines={1} adjustsFontSizeToFit><Scramble text={b.alias} /></Animated.Text>
+            <Icon e="pen" size={18} color={T.muted} />
+          </Press>
+        </Animated.View>
+      ) : <AliasEdit draft={b.draft} hood={b.hood} pad={b.pad} />}
       <Animated.View style={bin(60)}>
         {/* The seven hackers (owner moodboards): a card each with their portrait, name and role, in their signature colour, in a strip that scrolls sideways. */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: 'row', gap: 8, paddingRight: 4 }} accessibilityRole="radiogroup">

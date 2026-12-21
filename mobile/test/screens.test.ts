@@ -235,3 +235,32 @@ describe('the arrival card keeps its name readable in every district colour (#63
     }
   });
 });
+
+describe('your alias on the first briefing screen', () => {
+  it('press the alias to edit it: a field to type in, Generate alias only while editing, and the typed handle goes on the leaderboard', async () => {
+    const { Brief } = await import('../src/ui/Covers');
+    g.meta.runs = 1; g.meta.perks = ['bottle']; g.meta.loadout = [];
+    g.enter(); g.introDone();
+    let html = render(h(Brief, { insets }));
+    expect(html).toContain('Edit alias');
+    expect(text(html)).not.toContain('Generate alias');
+    expect(text(html)).not.toContain('New alias');
+    g.editAlias();
+    html = render(h(Brief, { insets }));
+    expect(text(html)).toContain('Generate alias');
+    expect(html).toContain(`value="${g.meta.you.alias}"`);
+    expect(text(html)).not.toContain('Space');
+    g.typeAlias('Night <Owl>!');
+    expect(g.aliasDraft).toBe('Night Owl');
+    // A controller has no keyboard: on-screen keys appear, and they type.
+    g.padName = 'Xbox Wireless Controller';
+    html = render(h(Brief, { insets }));
+    expect(text(html)).toContain('Space');
+    expect(html).toContain('aria-label="Delete"');
+    expect(g.doneAlias()).toBe(true);
+    expect(g.meta.you.alias).toBe('Night Owl');
+    expect(text(render(h(Brief, { insets })))).not.toContain('Generate alias');
+    ended('caught');
+    expect(g.standing?.entry.name).toBe('Night Owl');
+  });
+});

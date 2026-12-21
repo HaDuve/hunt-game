@@ -97,6 +97,43 @@ describe('entrance', () => {
     expect(g.meta.you.hood).toBe(2);
   });
 
+  it('you can type your own handle: the board rules, Generate alias deals one, Ⓑ cancels, an empty one keeps the old, deploy keeps it', () => {
+    g.meta.runs = 1; g.meta.perks = ['bottle'];
+    g.enter(); g.introDone();
+    const first = g.meta.you.alias;
+    expect(g.aliasDraft).toBe(null);
+    g.typeAlias('ignored');
+    expect(g.aliasDraft).toBe(null);
+    g.editAlias();
+    expect(g.aliasDraft).toBe(first);
+    g.typeAlias('  Zé_Ro.9 -🙂<b>and a very long tail');
+    expect(g.aliasDraft).toBe('Zé_Ro.9 -band a ');
+    expect(g.aliasDraft!.length).toBe(16);
+    expect(g.doneAlias()).toBe(true);
+    expect(g.meta.you.alias).toBe('Zé_Ro.9 -band a');
+    expect(JSON.parse(store.m.get('survive.meta')!).you.alias).toBe('Zé_Ro.9 -band a');
+    // Generate alias deals a new one into the field; it's kept on Done.
+    g.editAlias(); g.generateAlias();
+    const dealt = g.aliasDraft!;
+    expect(dealt).not.toBe('Zé_Ro.9 -band a');
+    g.doneAlias();
+    expect(g.meta.you.alias).toBe(dealt);
+    // Ⓑ (or Escape) cancels without changing it.
+    g.editAlias(); g.typeAlias('Nope');
+    expect(g.back()).toBe(true);
+    expect(g.aliasDraft).toBe(null);
+    expect(g.meta.you.alias).toBe(dealt);
+    // Nothing valid typed keeps the old handle.
+    g.editAlias(); g.typeAlias('🙂🙂');
+    expect(g.doneAlias()).toBe(false);
+    expect(g.meta.you.alias).toBe(dealt);
+    // Deploying while editing keeps what was typed.
+    g.editAlias(); g.typeAlias('Kite');
+    g.deploy();
+    expect(g.aliasDraft).toBe(null);
+    expect(g.meta.you.alias).toBe('Kite');
+  });
+
   it('deploy shows the lineup with the nemesis last, waits for a tap, then drops you in with control', () => {
     g.enter(); g.introDone(); g.deploy();
     expect(g.screen).toBe('deploy');
