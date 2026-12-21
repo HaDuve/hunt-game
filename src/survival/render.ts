@@ -24,6 +24,8 @@ import type { DoorSide, HideoutFrame, IntroFrame } from './story';
 export type StageShot = Pick<HideoutFrame, 'cam' | 'trace' | 'alarm' | 'sticks' | 'leave' | 'seats' | 'sink'> & Partial<Pick<IntroFrame, 'screen' | 'shards'>> & { id: HideoutFrame['id'] | IntroFrame['id'] };
 import type { Ball, Bld, RecBox, Renderer3D, Scene3D, Sign } from './render3d';
 import { pingRing } from './catch';
+import { smokeFx } from './smoke';
+import { smokeSprites } from './smoke2d';
 import type { TitleScene } from './titleScene';
 import { edgeFade, walkerFade } from './transit';
 import { BinSide, PEEK, binEdge, peekSees, BODY, CLUES, DURATION, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, npcInBed, runnerHidden, CALL, nightK as nightOf, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH, roofs, sees, traversal, onRoof, roofHeat } from './sim';
@@ -46,6 +48,7 @@ export function rain2D(ctx: CanvasRenderingContext2D, v: View, rain: number, now
 
 /** Camera: `cam` (cell units) is drawn at screen (w/2, cy). `top`/`bottom` are the HUD-free band of the screen. */
 export type View = { /** The title's rainy night street (#62, titleScene.ts): rain, night and hour are forced, the sim clock is not. */ scene?: TitleScene; /** 0..1: the catch's cold grey grade (decision 163). */ caught?: number; w: number; h: number; tw: number; cam: Pos; cy: number; top: number; bottom: number; /** false: no off-screen edge arrows (cover screens). */ marks?: boolean;
+  /** Reduced motion is on: effects fade instead of moving (the smoke bomb's cloud keeps still, decision 176). */ calm?: boolean;
   /** The crew's hideout (decision 159): the world renders the server room set instead of the district. Cells, origin at the spot inside the door. */
   stage?: { ox: number; oz: number; frame: StageShot; door: number; /** Which near wall the door frame stands in (story.ts doorSide). */ side?: DoorSide;
     /** `act`: the action clip they play (pose.ts, as in a run), `run`: running, not walking. */
@@ -1287,7 +1290,7 @@ function drawGround(ctx: CanvasRenderingContext2D, v: View, d: District) {
 // ---------- night (decisions 99–104) ----------
 let shadeLayer: Layer | null = null;
 /** Dark over everything, with holes under every light and along every beam. Drawn at half resolution into its own layer. */
-/** Ladder stroke widths on screen (decision 175): a rail and its outline, both growing with the zoom. */
+/** Ladder stroke widths on screen (decision 176): a rail and its outline, both growing with the zoom. */
 export const ladderWidth = (tw: number) => { const fill = Math.max(1.6, tw / 34); return { fill, edge: fill + 2 * Math.max(1, tw / 90) }; };
 function strokeLadder(ctx: CanvasRenderingContext2D, pts: number[], w: number, color: string) {
   ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = w; ctx.lineCap = 'butt'; ctx.beginPath();
@@ -1336,7 +1339,7 @@ function nightShade(ctx: CanvasRenderingContext2D, v: View, s: SimState, k: numb
     // Taller than the ground pool: the light also falls on walls and people standing in it.
     c.beginPath(); c.ellipse(p.x, p.y - R * 0.2, R, R * 0.7, 0, 0, 7); c.fill();
   }
-  // Ladders glow through the veil (reflective paint, decision 175), except where a building in front covers them.
+  // Ladders glow through the veil (reflective paint, decision 176), except where a building in front covers them.
   for (const lg of ladderGlow) {
     c.save(); c.beginPath(); c.rect(-v.w, -v.h, v.w * 3, v.h * 3);
     for (const hl of lg.hulls) { c.moveTo(hl[0].x, hl[0].y); for (const p of hl.slice(1)) c.lineTo(p.x, p.y); c.closePath(); }
@@ -1676,7 +1679,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       else if (t === 'G') sprites.push({ depth: x + y + 1, draw: () => gateSign(ctx, v, d, x, y) });
     }
   // Roof gear without 3D (decision 174): ladders as two rails up the wall, cables as a sagging line between masts.
-  // Ladders (decision 175): safety yellow over a near-black outline, so they stand out on every wall; at night their
+  // Ladders (decision 176): safety yellow over a near-black outline, so they stand out on every wall; at night their
   // strokes are also cut out of the night veil (nightShade), where no building in front covers them.
   ladderGlow = [];
   for (const l of R.ladders) {
@@ -2074,6 +2077,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       },
     });
   }
+  // Smoke bomb clouds (decision 176): the GPU draws them in 3D; here (2D, or 3D with effects off) puffs sort with the people.
+  const smoke = s.travel ? [] : smokeFx(s.smoke, s.d, s.t);
+  if (smoke.length && !(use3 && R3!.fxOn)) smokeSprites(ctx, (x, y) => toScreen(v, x, y), v.tw, smoke, now, nightK, !!v.calm, sprites);
   sprites.sort((a, b) => a.depth - b.depth);
   for (const sp of sprites) sp.draw();
 
@@ -2083,7 +2089,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     R3!.frame(scene3D(d), {
       w: v.w, h: v.h, tw: v.tw, camX: v.cam.x, camY: v.cam.y, cy: v.cy, nightK, blackout: blackoutNow, caught: v.caught, now, dt: dtMs, figs: atlas3(v, people), fog: fogBuf, fogKey,
       binLid: binOpen ? { ...binOpen, lift: PEEK_ANIM.lift } : null,
-      walls: wallN, kind: d.kind, ...(v.scene ? { wet: v.scene.wet, rain: v.scene.rain } : weatherAt(s.t)), hour: v.scene ? v.scene.hour : (s.t / 60) % 24,
+      walls: wallN, kind: d.kind, smoke, calm: !!v.calm, ...(v.scene ? { wet: v.scene.wet, rain: v.scene.rain } : weatherAt(s.t)), hour: v.scene ? v.scene.hour : (s.t / 60) % 24,
     });
   }
   // 3D lights the night itself; a lighter veil of the same darkness keeps the rules' light and shadow readable (decision 99).

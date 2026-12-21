@@ -1,4 +1,4 @@
-// Ladder colour (decision 175): one safety-yellow ladder with a near-black outline, salient on every building in every district
+// Ladder colour (decision 176): one safety-yellow ladder with a near-black outline, salient on every building in every district
 // and light. Building walls run from near-black neon fronts to pale limestone, so no single fill can stand out by brightness
 // alone: the outline carries the luminance edge on pale walls, the yellow fill carries it on dark ones, and the yellow's hue
 // and saturation set it apart from every wall (which are all muted, or red, blue, purple or orange), also for colour-blind

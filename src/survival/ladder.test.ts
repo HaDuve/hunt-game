@@ -1,4 +1,4 @@
-// Ladder colour (decision 175): one ladder colour that stands out on every building wall of every district, in every
+// Ladder colour (decision 176): one ladder colour that stands out on every building wall of every district, in every
 // light, for normal, deuteranope and protanope vision.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -9,7 +9,7 @@ import { LADDER, LADDER_MIN, LIGHTS, VISIONS, contrast, deltaE, ladderSalience, 
 /** Every wall colour a ladder can stand on: the district themes and the block looks (towers, containers, sheds, ...). */
 const WALLS = [...new Set([...THEMES.flatMap((t) => t.walls), ...Object.values(BLOCK_PAL).flatMap((p) => p!.walls)])];
 
-describe('ladder colour (decision 175)', () => {
+describe('ladder colour (decision 176)', () => {
   it('covers every building palette', () => {
     expect(THEMES.length).toBe(12);
     expect(WALLS.length).toBeGreaterThan(60);

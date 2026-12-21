@@ -13,6 +13,9 @@ const MOVE: Record<string, [number, number]> = { KeyW: [0, -1], ArrowUp: [0, -1]
 const held = new Set<string>();
 /** Keys pressed since the last read: a tap shorter than one frame still counts. */
 const tapped = new Set<string>();
+/** Any key (not only the mapped ones) went down since the last read: the keyboard takes over the control mode. */
+let keyHit = false;
+const MODIFIERS = new Set(['ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight', 'CapsLock']);
 let listening = false;
 function listen() {
   if (listening || typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
@@ -20,6 +23,7 @@ function listen() {
   const typing = (e: KeyboardEvent) => { const t = e.target as HTMLElement | null; return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable); };
   window.addEventListener('keydown', (e) => {
     if (typing(e) || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (!e.repeat && !MODIFIERS.has(e.code)) keyHit = true;
     if (KEYS[e.code] || MOVE[e.code]) { held.add(e.code); tapped.add(e.code); if (e.code === 'Tab' || e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault(); }
   });
   window.addEventListener('keyup', (e) => { held.delete(e.code); });
@@ -38,21 +42,23 @@ function deadzone(x: number, y: number, d = 0.18) {
 export function readPad(): PadFrame | null {
   listen();
   const down = new Set<PadBtn>();
-  let x = 0, y = 0, name: string | null = null;
+  let x = 0, y = 0, name: string | null = null, fromPad = false;
   const nav = typeof navigator !== 'undefined' ? (navigator as Navigator & { getGamepads?: () => (Gamepad | null)[] }) : null;
   const pads = nav?.getGamepads ? Array.from(nav.getGamepads() ?? []) : [];
   for (const p of pads) {
     if (!p || !p.connected) continue;
     name ??= prettyName(p.id);
-    for (const [i, b] of STANDARD) if (p.buttons[i]?.pressed) down.add(b);
+    for (const [i, b] of STANDARD) if (p.buttons[i]?.pressed) { down.add(b); fromPad = true; }
     // Triggers act like the bumpers for the speed control.
-    if ((p.buttons[6]?.value ?? 0) > 0.5) down.add('lb');
-    if ((p.buttons[7]?.value ?? 0) > 0.5) down.add('rb');
+    if ((p.buttons[6]?.value ?? 0) > 0.5) { down.add('lb'); fromPad = true; }
+    if ((p.buttons[7]?.value ?? 0) > 0.5) { down.add('rb'); fromPad = true; }
     const s = deadzone(p.axes[0] ?? 0, p.axes[1] ?? 0);
+    if (Math.hypot(s.x, s.y) > 0.5) fromPad = true;
     if (Math.hypot(s.x, s.y) > Math.hypot(x, y)) { x = s.x; y = s.y; }
   }
   const keys = new Set([...held, ...tapped]);
-  tapped.clear();
+  const fromKeys = keys.size > 0 || keyHit, hitKey = keyHit;
+  tapped.clear(); keyHit = false;
   for (const k of keys) {
     if (KEYS[k]) down.add(KEYS[k]);
     if (MOVE[k]) { x += MOVE[k][0]; y += MOVE[k][1]; }
@@ -60,7 +66,8 @@ export function readPad(): PadFrame | null {
   const m = Math.hypot(x, y);
   if (m > 1) { x /= m; y /= m; }
   if (!listening && !pads.length) return null;
-  return { x, y, down, name };
+  // Which device drove this frame, for the control mode: the controller wins a frame both touched.
+  return { x, y, down, name, from: fromPad ? 'pad' : fromKeys ? 'keys' : null, keyHit: hitKey };
 }
 
 /** "Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)" → "Xbox Wireless Controller". */

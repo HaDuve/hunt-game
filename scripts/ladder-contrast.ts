@@ -1,4 +1,4 @@
-// Ladder contrast table (decision 175): `npx vite-node scripts/ladder-contrast.ts` prints, per district and block look, the
+// Ladder contrast table (decision 176): `npx vite-node scripts/ladder-contrast.ts` prints, per district and block look, the
 // worst case over its wall colours and all lights, for normal, deuteranope and protanope vision.
 import { BLOCK_PAL, THEMES } from '../src/survival/render';
 import { KINDS } from '../src/survival/city';

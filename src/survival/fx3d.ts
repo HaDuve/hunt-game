@@ -6,6 +6,7 @@
 // World: X = cell x, Z = cell y, Y up. The camera is the game's fixed orthographic isometric camera
 // (looking from +x,+y,+z at 30 degrees), which is why the billboards use constant axes.
 import * as THREE from 'three';
+import { SMOKE, type SmokeFx, smokePuffs } from './smoke';
 
 /** World height of one building storey (same constant as render3d.ts). */
 export const FX_STOREY = 0.2 / 0.61237;
@@ -35,6 +36,10 @@ export type FxFrame = {
   wind?: number;
   /** People near the camera, for footstep puffs. x, y in cells; speed in cells per second. Keep the order stable between frames. */
   movers?: { x: number; y: number; speed: number }[];
+  /** Smoke bomb clouds (decision 176): cells, density, spread. Up to SMOKE.max; leave out when there are none. */
+  smoke?: SmokeFx[];
+  /** Reduced motion: the cloud fades in and out but does not roll. */
+  calm?: boolean;
 };
 /** The parts of render3d's Scene3D that fxSceneFrom() reads (declared here so this file does not import render3d.ts). */
 export type FxSceneSource = {
@@ -391,6 +396,61 @@ const PUFF_F = /* glsl */ `
     gl_FragColor = vec4(outc(vCol.rgb) * a, a);
   }`;
 
+// Smoke bomb cloud (decision 176): billowing puffs in up to three clouds. Per instance: aPuff = offset in the
+// cloud (x, z in cloud radii), height (storeys-ish), size (cloud radii); aRoll = spin, phase, tone, slot.
+// Each cloud is drawn twice, the half away from the camera before the people (renderOrder 2.5) and the near half
+// after them (3.5), so someone standing in the smoke is wrapped in it rather than painted over.
+const SMOKE_V = /* glsl */ `
+  attribute vec4 aPuff; attribute vec4 aRoll; varying vec2 vUv; varying vec4 vCol; varying vec3 vP; varying vec3 vRim;
+  uniform vec4 uSmk[${SMOKE.max}]; uniform vec4 uSmkB[${SMOKE.max}]; uniform float uHalf; uniform float uCalm;
+  ${COMMON}
+  void main() {
+    int slot = int(aRoll.w + 0.5);
+    vec4 C = uSmk[0], B = uSmkB[0];
+    ${Array.from({ length: SMOKE.max - 1 }, (_, i) => `if (slot == ${i + 1}) { C = uSmk[${i + 1}]; B = uSmkB[${i + 1}]; }`).join(' ')}
+    vUv = position.xy * 2.0; vRim = vec3(0.0); vP = vec3(0.0);
+    float k = C.w, spread = B.x, age = B.y, thin = 1.0 - min(1.0, k * 1.25);
+    if (k < 0.003) { ${OFF} vCol = vec4(0.0); return; }
+    float move = 1.0 - uCalm;
+    // Turn the whole layout by the cloud's own angle so no two throws look alike.
+    float ca = cos(B.z), sa = sin(B.z);
+    vec2 off = mat2(ca, sa, -sa, ca) * aPuff.xy;
+    float late = step(${(SMOKE.minutes / 2).toFixed(1)}, age) * thin;
+    float expand = 1.0 + 0.35 * late;
+    float ang = aRoll.y + uTime * aRoll.x * 1.6 * move;
+    vec2 xz = C.xy + off * C.z * spread * expand + vec2(cos(ang), sin(ang)) * 0.1 * C.z * move;
+    // Back half or front half of the cloud, as seen from the camera.
+    float near = dot(xz - C.xy, FW);
+    if ((near > 0.0) != (uHalf > 0.5)) { ${OFF} vCol = vec4(0.0); return; }
+    float bob = sin(uTime * 0.9 + aRoll.y) * 0.035 * move;
+    float y = (aPuff.z * 0.42 + 0.3 * thin) + bob;
+    float size = aPuff.w * C.z * spread * (1.0 + 0.25 * thin) * 1.05;
+    vec3 p = vec3(xz.x, y + size * 0.55, xz.y) + RT3 * (position.x * size * 2.0) + UP3 * (position.y * size * 2.0);
+    gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+    // Neon noir: cool grey by day, blue-violet by night, lit from below by the lamps and signs it sits on.
+    vec3 base = mix(vec3(0.5, 0.52, 0.58), vec3(0.2, 0.21, 0.32), uNight);
+    vec3 lit = litAt(xz) * (0.9 - 0.4 * clamp(aPuff.z, 0.0, 1.0));
+    vCol = vec4(base + lit * 0.55, k * (0.62 + 0.25 * aRoll.z));
+    vRim = mix(vec3(0.0, 0.9, 1.0), vec3(1.0, 0.24, 0.94), step(0.5, aRoll.z)) * (0.1 + 0.35 * uNight);
+    vP = vec3(aRoll.z * 7.0 + uTime * 0.03 * move, aRoll.y, sign(aRoll.z - 0.5));
+  }`;
+const SMOKE_F = /* glsl */ `
+  varying vec2 vUv; varying vec4 vCol; varying vec3 vP; varying vec3 vRim;
+  ${FCOMMON}
+  void main() {
+    float r = length(vUv);
+    float n = texture2D(uNoise, vUv * 0.22 + vP.xy).r, n2 = texture2D(uNoise, vUv * 0.5 - vP.yx).g;
+    float edge = r + (n - 0.5) * 0.6 + (n2 - 0.5) * 0.25;
+    float s = smoothstep(1.0, 0.2, edge);
+    if (s < 0.004) discard;
+    // Volume: lit from above, darker underneath, a coloured rim on one flank.
+    float top = clamp(0.5 - vUv.y * 0.5, 0.0, 1.0);
+    vec3 c = vCol.rgb * (0.58 + 0.7 * (1.0 - top)) + vCol.rgb * 0.4 * (n2 - 0.5);
+    float rimK = smoothstep(0.35, 0.95, r) * smoothstep(0.0, 0.6, vUv.x * vP.z);
+    float a = s * vCol.a;
+    gl_FragColor = vec4(outc(c) * a + glow(vRim) * rimK * a, a);
+  }`;
+
 // Fountain: jet droplets (kind 0), ripples (1), foam ring where the water lands (2), shimmer on the basin (3).
 const FOUNT_V = /* glsl */ `
   attribute vec4 aSeed; attribute vec3 aPos; varying vec2 vUv; varying vec4 vP; varying vec3 vTint;
@@ -491,6 +551,8 @@ const STEP_F = /* glsl */ `
 // ---------------------------------------------------------------- module
 const RAIN_N = 1300, RING_N = 260, MOTE_N = 90, STEP_N = 64, MAX_MOVERS = 96;
 const PUFFS_PER = 5, DROPS_PER = 26;
+/** Smoke bomb puffs per cloud (SMOKE.puffs at quality 1), never fewer than this on a slow phone. */
+const SMOKE_MIN = 12;
 
 type U = { [k: string]: THREE.IUniform };
 
@@ -533,6 +595,8 @@ export class Fx3D {
   private nMotes = 0; private nPts = 0;
   private mats: THREE.ShaderMaterial[] = [];
   private mCone: THREE.ShaderMaterial; private mPts: THREE.ShaderMaterial; private mPuff: THREE.ShaderMaterial; private mFount: THREE.ShaderMaterial;
+  private smokeBack: THREE.Mesh; private smokeFront: THREE.Mesh;
+  private smk = Array.from({ length: SMOKE.max }, () => new THREE.Vector4()); private smkB = Array.from({ length: SMOKE.max }, () => new THREE.Vector4());
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
@@ -574,6 +638,26 @@ export class Fx3D {
     sg.setAttribute('aStep', this.stepAttr);
     this.steps = this.mesh(sg, this.mat(STEP_V, STEP_F), 2);
     this.steps.visible = false;
+    // Smoke bomb clouds: puffs interleaved by slot (i % max) and scattered in the layout, so a lower instance
+    // count thins every cloud evenly instead of dropping one.
+    {
+      const per = SMOKE.puffs, n = per * SMOKE.max, puff = new Float32Array(n * 4), roll = new Float32Array(n * 4);
+      for (let slot = 0; slot < SMOKE.max; slot++) {
+        const ps = smokePuffs(101 + slot * 37, per);
+        for (let j = 0; j < per; j++) {
+          const p = ps[(j * 11) % per], i = (j * SMOKE.max + slot) * 4;
+          puff[i] = p.dx / SMOKE.r; puff[i + 1] = p.dy / SMOKE.r; puff[i + 2] = p.h; puff[i + 3] = p.size / SMOKE.r;
+          roll[i] = p.spin; roll[i + 1] = p.phase; roll[i + 2] = p.tone; roll[i + 3] = slot;
+        }
+      }
+      const g = quad(n);
+      g.setAttribute('aPuff', new THREE.InstancedBufferAttribute(puff, 4));
+      g.setAttribute('aRoll', new THREE.InstancedBufferAttribute(roll, 4));
+      const own = { uSmk: { value: this.smk }, uSmkB: { value: this.smkB }, uCalm: { value: 0 } };
+      const mk = (half: number) => { const m = this.mat(SMOKE_V, SMOKE_F); m.uniforms = { ...m.uniforms, ...own, uHalf: { value: half } }; return m; };
+      this.smokeBack = this.mesh(g, mk(0), 2.5); this.smokeFront = this.mesh(g, mk(1), 3.5);
+      this.smokeBack.visible = this.smokeFront.visible = false;
+    }
     this.mCone = this.mat(CONE_V, CONE_F); this.mPts = this.mat(PTS_V, PTS_F); this.mPuff = this.mat(PUFF_V, PUFF_F); this.mFount = this.mat(FOUNT_V, FOUNT_F);
   }
 
@@ -815,6 +899,18 @@ export class Fx3D {
       if (wrote) { this.stepAttr.needsUpdate = true; this.stepAt = time; live = true; }
     }
     if (show(this.steps, live)) parts += STEP_N;
+    // Smoke bomb clouds.
+    const sm = f.smoke ?? [];
+    for (let i = 0; i < SMOKE.max; i++) { this.smk[i].set(0, 0, 0, 0); this.smkB[i].set(1, 0, 0, 0); }
+    for (const c of sm) { this.smk[c.slot].set(c.x, c.y, c.r, c.k); this.smkB[c.slot].set(c.spread, c.age, (c.seed % 628) / 100, 0); }
+    const smokeOn = sm.length > 0;
+    for (const m of [this.smokeBack, this.smokeFront]) (m.material as THREE.ShaderMaterial).uniforms.uCalm.value = f.calm ? 1 : 0;
+    if (smokeOn) {
+      const per = Math.max(SMOKE_MIN, Math.round(SMOKE.puffs * q));
+      (this.smokeBack.geometry as THREE.InstancedBufferGeometry).instanceCount = per * SMOKE.max;
+      parts += per * sm.length;
+    }
+    show(this.smokeBack, smokeOn); show(this.smokeFront, smokeOn);
     this.stats.calls = calls; this.stats.particles = parts;
   }
 
