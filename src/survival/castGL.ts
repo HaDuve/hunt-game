@@ -24,7 +24,9 @@ function rimLit(m: THREE.MeshToonMaterial) {
 class Kit {
   readonly box = new THREE.BoxGeometry(1, 1, 1);
   readonly sph = new THREE.SphereGeometry(1, 20, 14);
-  private geos: THREE.BufferGeometry[] = [this.box, this.sph];
+  /** The skull and jaw as one smooth form (headGeo): no seam or bulge where a separate jaw ball used to stick out under the face. */
+  readonly head = headGeo();
+  private geos: THREE.BufferGeometry[] = [this.box, this.sph, this.head];
   private mats = new Map<string, THREE.Material>();
   readonly ramp: THREE.DataTexture;
   /** A painted grain: soft blotches and fine speckle, multiplied into every cloth and skin colour (the moodboards are painted, not flat). */
@@ -118,6 +120,16 @@ class Rig {
   }
   box(c: string, pos: V3, s: V3, o: Opt = {}) { return this.put(this.k.box, c, this.m(pos), s, o, [s[0] + 2 * W, s[1] + 2 * W, s[2] + 2 * W], undefined, pos); }
   sph(c: string, pos: V3, s: V3, o: Opt = {}) { return this.put(this.k.sph, c, this.m(pos), s, o, [s[0] + W, s[1] + W, s[2] + W], undefined, pos); }
+  /** A ready-made geometry in unit space, placed and scaled like a sphere (the head, a beard shell). */
+  shape(g: THREE.BufferGeometry, c: string, pos: V3, s: V3, o: Opt = {}) { return this.put(g, c, this.m(pos), s, o, o.ink === false ? undefined : [s[0] + W, s[1] + W, s[2] + W], undefined, pos); }
+  /** A flat strip between two curves lying on the face (an open mouth, teeth): `top` and `bot` are point lists of equal length. */
+  ribbon(c: string, top: V3[], bot: V3[], o: Opt = {}) {
+    const pos: number[] = [], idx: number[] = [];
+    for (let i = 0; i < top.length; i++) pos.push(...this.m(top[i], top[0]), ...this.m(bot[i], top[0]));
+    for (let i = 0; i < top.length - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    const g = this.k.geo(new THREE.BufferGeometry()); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    return this.put(g, c, [0, 0, 0], [1, 1, 1], { ...o, ink: false, side: THREE.DoubleSide }, undefined, undefined, top[0]);
+  }
   /** A tapered rod from `a` to `b`: radius r0 at a, r1 at b. Open, partial (`arc` radians, the gap facing +x) for coats and capes. */
   rod(c: string, a0: V3, b0: V3, r0: number, r1 = r0, o: Opt & { segs?: number; open?: boolean; arc?: number; kx?: number } = {}) {
     const a = this.m(a0), b = this.m(b0, a0);
@@ -157,10 +169,11 @@ class Rig {
     h.scale.set(1 + W / Math.max(r0, r1), 1, 1 + W / Math.max(r0, r1)); this.at.add(h);
   }
   /** A cable or hose along points. */
-  tube(c: string, pts: V3[], r: number, o: Opt = {}) {
+  tube(c: string, pts: V3[], r: number, o: Opt & { head?: boolean } = {}) {
     const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...this.m(p))));
     const g = this.k.geo(new THREE.TubeGeometry(curve, 24, r, 6, false));
-    return this.put(g, c, [0, 0, 0], [1, 1, 1], { ...o, ink: false });
+    // `head`: a line drawn on the face (brows, lips) goes into the head group and shrinks with the head like every other head part.
+    return this.put(g, c, [0, 0, 0], [1, 1, 1], { ...o, ink: false }, undefined, undefined, o.head ? pts[0] : [0, 0, 0]);
   }
   /** A thin glowing ring lying flat (hems, collars). */
   ring(c: string, y: number, r: number, t = 0.045, at: V3 = [0, 0, 0], segs = 24) {
@@ -207,21 +220,117 @@ function body(r: Rig, o: BodyOpt) {
     r.sph(hc, arm.hand, [0.24, 0.26, 0.2]); r.sph(hc, tip, [0.2, 0.22, 0.17]); r.sph(hc, [arm.hand[0] + 0.15, arm.hand[1] + 0.02, arm.hand[2] - z * 0.12], [0.1, 0.1, 0.1]);
   }
   r.rod(o.neck ?? o.skin, [0, 5.95, 0], [0, 6.6, 0], 0.34, 0.32);
-  if (o.head !== false) { r.sph(o.skin, [0, HEAD_Y, 0], [0.95, 1.04, 0.9]); r.sph(o.skin, [0.28, 6.85, 0], [0.66, 0.52, 0.7]); }
+  if (o.head !== false) r.shape(r.k.head, o.skin, [0, HEAD_Y, 0], HEAD_S);
   return { near: near.hand, far: far.hand };
 }
-/** Eyes with an iris and a lid, brows, a nose, lips, ears, on the skull. */
-function face(r: Rig, skin: string, brow: string, o: { eyes?: boolean; mouth?: 'line' | 'grin' | 'none'; ears?: boolean; iris?: string } = {}) {
-  if (o.eyes !== false) for (const z of [-1, 1]) {
-    r.sph('#f6f2ea', [0.8, 7.36, z * 0.34], [0.1, 0.15, 0.19], { ink: false });
-    r.sph(o.iris ?? '#4a3020', [0.87, 7.35, z * 0.34], [0.06, 0.12, 0.11], { ink: false });
-    r.sph('#0d0a08', [0.9, 7.35, z * 0.34], [0.04, 0.06, 0.06], { ink: false });
-    r.box(shade(skin, 0.7), [0.86, 7.48, z * 0.34], [0.05, 0.04, 0.34], { ink: false });
-    r.box(brow, [0.86, 7.63, z * 0.36], [0.1, 0.1, 0.4], { ink: false, rot: [z * 0.15, 0, 0] });
+// ---------- the head and face ----------
+/** The skull's radii (head units) about [0, HEAD_Y, 0]. */
+const HEAD_S: V3 = [0.95, 1.04, 0.9];
+/** How the unit sphere becomes a head at height y (-1..1): below the middle the jaw is a little longer, narrower at the cheeks,
+ *  the back of the skull tucks in towards the neck, and the front comes forward into a chin. One closed form, so nothing bulges. */
+function headWarp(y: number) {
+  if (y >= 0) return { ky: 1, kz: 1, front: 1, back: 1 };
+  const t = -y;
+  return { ky: 1.08, kz: 1 - 0.22 * t * t, front: 1 - 0.06 * t + 0.24 * t * (1 - t), back: 1 - 0.3 * t };
+}
+function headGeo(phiStart = 0, phiLength = Math.PI * 2, thetaStart = 0, thetaLength = Math.PI) {
+  const g = new THREE.SphereGeometry(1, 32, 24, phiStart, phiLength, thetaStart, thetaLength), p = g.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), w = headWarp(y);
+    p.setXYZ(i, x * (x > 0 ? w.front : w.back), y * w.ky, z * w.kz);
   }
-  r.rod(shade(skin, 0.93), [0.88, 7.32, 0], [1.02, 7.02, 0], 0.07, 0.12, { ink: false, segs: 6 });
-  if (o.mouth === 'grin') { r.sph('#7a2626', [0.84, 6.84, 0], [0.12, 0.16, 0.38], { ink: false }); r.box('#fffaf2', [0.95, 6.92, 0], [0.04, 0.1, 0.46], { ink: false }); }
-  else if (o.mouth !== 'none') { r.box(shade(skin, 0.62), [0.89, 6.84, 0], [0.05, 0.05, 0.32], { ink: false }); r.box(shade(skin, 0.8), [0.86, 6.77, 0], [0.05, 0.05, 0.24], { ink: false }); }
+  g.computeVertexNormals();
+  return g;
+}
+/** The front of the head's surface (x) at height Y and depth Z, head units before the head shrinks: features sit exactly on it. */
+function faceX(Y: number, Z: number) {
+  const yd = (Y - HEAD_Y) / HEAD_S[1];
+  const y = yd < 0 ? yd / headWarp(-1e-6).ky : yd, w = headWarp(y), z = Z / HEAD_S[2] / w.kz;
+  return HEAD_S[0] * w.front * Math.sqrt(Math.max(0, 1 - y * y - z * z));
+}
+/** Points along the face from depth z0 to z1 at heights y(t) (t 0..1), `lift` in front of the skin. */
+function onFace(z0: number, z1: number, y: (t: number) => number, lift: number, n = 9): V3[] {
+  return Array.from({ length: n }, (_, i) => { const t = i / (n - 1), z = z0 + (z1 - z0) * t, Y = y(t); return [faceX(Y, z) + lift, Y, z] as V3; });
+}
+/** A shell on the head's own shape, cut along an edge: `edge(a)` is the polar angle (0 the crown, PI the chin) of the cut at angle
+ *  `a` round the head (0 the face, PI the nape). `above` keeps the part over the edge (hair), else the part under it (a beard).
+ *  Points past the edge are pulled onto it, so the edge is one clean line instead of a sphere poking through the skin. */
+function shellGeo(edge: (a: number) => number, above: boolean) {
+  const g = new THREE.SphereGeometry(1, 40, 28), p = g.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), st = Math.hypot(x, z);
+    if (st < 1e-6) { if (!above && y > 0) p.setXYZ(i, 0, -1, 0); continue; }
+    const th = Math.acos(Math.max(-1, Math.min(1, y))), e = edge(Math.atan2(Math.abs(z), x)), t = above ? Math.min(th, e) : Math.max(th, e);
+    if (t !== th) p.setXYZ(i, (x / st) * Math.sin(t), Math.cos(t), (z / st) * Math.sin(t));
+  }
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), w = headWarp(y);
+    p.setXYZ(i, x * (x > 0 ? w.front : w.back), y * w.ky, z * w.kz);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+const mixA = (f: number, b: number, a: number, k = 1) => f + (b - f) * ((1 - Math.cos(a)) / 2) ** k;
+/** A beard or stubble over the jaw: under the nose at the front, up to the ears at the sides (sideburns), none at the back. */
+const beardGeo = () => shellGeo((a) => (a > Math.PI * 0.62 ? Math.PI : mixA(Math.PI * 0.62, Math.PI * 0.5, Math.min(a * 1.6, Math.PI))), false);
+/** Hair on the skull: a hairline high on the forehead, over the temples, down to the nape. */
+const hairGeo = (front = 0.3, back = 0.66) => shellGeo((a) => mixA(Math.PI * front, Math.PI * back, a, 0.8), true);
+/** A cap of hair `t` head units thick over the skull (a short cut, the base of every longer style). */
+function hairShell(r: Rig, c: string, t = 0.07, front?: number, back?: number) {
+  r.shape(r.k.geo(hairGeo(front, back)), c, [0, HEAD_Y, 0], [HEAD_S[0] + t, HEAD_S[1] + t, HEAD_S[2] + t]);
+}
+const mix = (a: string, b: string, t: number) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), t).getHexString();
+type FaceOpt = {
+  eyes?: boolean; brows?: boolean; mouth?: 'line' | 'grin' | 'none'; ears?: boolean; iris?: string;
+  /** Off under a gas mask (the default when there is no mouth to draw). */
+  nose?: boolean;
+  /** Lip colour (painted lips); the default is a darker shade of the skin. */
+  lips?: string;
+  /** A beard or stubble in this colour over the jaw, `full` thick and bushy. */
+  beard?: string; full?: boolean;
+};
+/** Eyes (white, iris, pupil, a catch light and a lash line), arched brows, a nose, a mouth and ears, all lying on the skull's surface. */
+function face(r: Rig, skin: string, brow: string, o: FaceOpt = {}) {
+  const EY = 7.36, EZ = 0.33;
+  if (o.eyes !== false) for (const z of [-1, 1]) {
+    const ez = z * EZ, sx = faceX(EY, ez), cx = sx - 0.06;
+    r.sph('#f6f2ea', [cx, EY, ez], [0.09, 0.115, 0.15], { ink: false });
+    r.sph(o.iris ?? '#5a3a24', [cx + 0.075, EY - 0.005, ez], [0.03, 0.085, 0.08], { ink: false });
+    r.sph('#0d0a08', [cx + 0.093, EY - 0.005, ez], [0.02, 0.045, 0.042], { ink: false });
+    // A catch light, so the eyes look alive and not painted on.
+    r.sph('#ffffff', [cx + 0.106, EY + 0.03, ez + 0.03], [0.012, 0.024, 0.022], { glow: true });
+    // Upper lash line hugging the top of the eye, a fainter crease above it.
+    r.tube(shade(skin, 0.35), onFace(ez - z * 0.16, ez + z * 0.16, (t) => EY + 0.075 + 0.04 * Math.sin(Math.PI * t), 0.012, 7), 0.02, { head: true });
+    r.tube(shade(skin, 0.8), onFace(ez - z * 0.12, ez + z * 0.13, (t) => EY + 0.15 + 0.03 * Math.sin(Math.PI * t), 0.004, 7), 0.012, { head: true });
+  }
+  if (o.brows ?? o.eyes !== false) for (const z of [-1, 1]) {
+    // Arched, a little thicker on the inside, from above the inner corner out past the eye.
+    r.tube(brow, onFace(z * 0.12, z * 0.52, (t) => 7.6 + 0.06 * Math.sin(Math.PI * (0.25 + 0.75 * t)) - 0.04 * t, 0.025), 0.045, { head: true });
+    r.tube(brow, onFace(z * 0.12, z * 0.3, (t) => 7.61 + 0.045 * t, 0.03, 5), 0.055, { head: true });
+  }
+  // The nose: a bridge from between the eyes to a rounded tip, with soft wings.
+  const tipY = 7.04, tipX = faceX(tipY, 0) + 0.11;
+  if (o.nose ?? o.mouth !== 'none') {
+  r.rod(shade(skin, 0.95), [faceX(7.36, 0) - 0.03, 7.36, 0], [tipX - 0.03, tipY + 0.04, 0], 0.055, 0.085, { ink: false, segs: 10 });
+  r.sph(shade(skin, 0.95), [tipX - 0.03, tipY, 0], [0.085, 0.075, 0.095], { ink: false });
+  for (const z of [-1, 1]) r.sph(shade(skin, 0.9), [faceX(tipY, z * 0.1) + 0.02, tipY - 0.01, z * 0.1], [0.05, 0.05, 0.06], { ink: false });
+  }
+  const lift = o.beard ? (o.full ? 0.07 : 0.035) : 0;
+  if (o.beard) r.shape(r.k.geo(beardGeo()), o.beard, [0, HEAD_Y, 0], [HEAD_S[0] + lift, HEAD_S[1] + lift * 0.6, HEAD_S[2] + lift], { ink: false });
+  const MY = 6.84, lip = o.lips ?? shade(skin, 0.5);
+  if (o.mouth === 'grin') {
+    // An open smile: a dark mouth, a row of upper teeth, lips round it, all on the skin.
+    const W2 = 0.25, top = (t: number) => MY + 0.05 + 0.02 * (2 * t - 1) ** 2, bot = (t: number) => MY + 0.05 - 0.13 * Math.sin(Math.PI * t) ** 0.8;
+    const teeth = (t: number) => top(t) - 0.055 * Math.sin(Math.PI * t) ** 0.6;
+    r.ribbon('#3a1418', onFace(-W2, W2, top, lift + 0.006, 13), onFace(-W2, W2, bot, lift + 0.006, 13));
+    r.ribbon('#f4eee4', onFace(-W2 * 0.85, W2 * 0.85, (t) => top(0.075 + 0.85 * t), lift + 0.011, 13), onFace(-W2 * 0.85, W2 * 0.85, (t) => teeth(0.075 + 0.85 * t), lift + 0.011, 13));
+    r.tube(o.lips ?? shade(skin, 0.6), onFace(-W2, W2, top, lift + 0.012, 11), 0.018, { head: true });
+    r.tube(o.lips ?? shade(skin, 0.72), onFace(-W2 * 0.9, W2 * 0.9, (t) => bot(0.05 + 0.9 * t) - 0.012, lift + 0.012, 11), 0.026, { head: true });
+  } else if (o.mouth !== 'none') {
+    // A closed mouth: a thin line, corners turned up a touch, a soft lower lip below.
+    r.tube(lip, onFace(-0.22, 0.22, (t) => MY + 0.025 * (2 * t - 1) ** 2, lift + 0.01, 9), 0.018, { head: true });
+    r.tube(o.lips ?? shade(skin, 0.82), onFace(-0.12, 0.12, (t) => MY - 0.055 - 0.01 * Math.sin(Math.PI * t), lift + 0.005, 7), 0.03, { head: true });
+  }
   if (o.ears !== false) for (const z of [-1, 1]) r.sph(skin, [-0.05, 7.25, z * 0.9], [0.16, 0.26, 0.12]);
 }
 function shade(hex: string, k: number) {
@@ -303,9 +412,8 @@ function cipher(r: Rig, h: Hacker) {
   for (const a of [near, far]) r.rod('#2a2c36', [a.el[0] * 0.45 + a.hand[0] * 0.55, a.el[1] * 0.45 + a.hand[1] * 0.55, a.el[2] * 0.45 + a.hand[2] * 0.55], a.hand, 0.27, 0.25);
   r.box(h.trim, [far.hand[0] - 0.35, far.hand[1] + 0.2, far.hand[2] - 0.1], [0.4, 0.05, 0.3], { glow: true, rot: [0, 0, -0.25] });
   face(r, h.skin, '#2a1c14', { eyes: false, mouth: 'line' });
-  r.sph(shade(h.skin, 0.88), [0.3, 6.82, 0], [0.62, 0.45, 0.66]);
   // Swept-up brown hair with a fringe, a wide visor, headphones.
-  r.sph(h.hair, [-0.15, 7.7, 0], [0.97, 0.78, 0.98]);
+  hairShell(r, h.hair, 0.08);
   for (const [b, t, rad] of [[[0.3, 8.0, 0.2], [0.95, 8.55, 0.45], 0.32], [[0.0, 8.15, -0.2], [0.6, 8.75, -0.35], 0.34], [[-0.35, 8.1, 0.25], [-0.2, 8.8, 0.3], 0.3], [[-0.6, 7.9, -0.3], [-1.1, 8.3, -0.4], 0.3]] as [V3, V3, number][]) r.rod(h.hair, b, t, rad, 0.03, { segs: 6 });
   visor(r, '#14151c', h.trim, { w: 1.75, h: 0.46 });
   headphones(r, '#2a2c36', h.glow2);
@@ -332,13 +440,11 @@ function relic(r: Rig, h: Hacker) {
   r.box('#3a3a30', [0.45, 5.2, -0.25], [0.2, 0.4, 0.3]); r.sph(h.glow, [0.57, 5.25, -0.25], [0.05, 0.05, 0.05], { glow: true });
   // Knee pads, cyan rings round the boots.
   for (const z of [-1, 1]) { const L = legAt(z, 1, 0.35, 0.12); r.box('#3a3a3c', [L.knee[0] + 0.32, L.knee[1], L.knee[2]], [0.2, 0.55, 0.45], { rot: [0, 0, -0.15] }); r.ring(h.glow2, 0.8, 0.5, 0.05, [0.1, 0, L.ankle[2]], 14); }
-  face(r, h.skin, '#9a968e', { eyes: false, mouth: 'line' });
-  r.sph(shade(h.hair, 0.7), [0.4, 6.75, 0], [0.55, 0.38, 0.62]); // grey stubble beard
-  r.box('#6a4030', [0.92, 6.92, 0], [0.04, 0.04, 0.28], { ink: false }); // a hard mouth
-  for (const z of [-1, 1]) r.box(shade(h.skin, 0.75), [0.92, 7.05, z * 0.25], [0.04, 0.2, 0.03], { ink: false }); // lines
-  r.rod('#f2eee4', [0.95, 6.9, 0.12], [1.45, 6.85, 0.4], 0.045); r.sph('#ff7a2a', [1.47, 6.85, 0.41], [0.06, 0.06, 0.06], { glow: true });
+  // Grey stubble over the jaw, a hard mouth, the cigarette in its corner.
+  face(r, h.skin, '#9a968e', { eyes: false, mouth: 'line', beard: mix(h.skin, h.hair, 0.55), lips: '#6a4030' });
+  r.rod('#f2eee4', [0.9, 6.86, 0.14], [1.45, 6.85, 0.4], 0.045); r.sph('#ff7a2a', [1.47, 6.85, 0.41], [0.06, 0.06, 0.06], { glow: true });
   // Grey hair swept back, cables plugged in at the temple and running down behind.
-  r.sph(h.hair, [-0.2, 7.75, 0], [0.92, 0.72, 0.95]); r.sph(h.hair, [-0.55, 7.35, 0], [0.7, 0.7, 0.92]);
+  hairShell(r, h.hair, 0.06, 0.28); r.sph(h.hair, [-0.55, 7.35, 0], [0.7, 0.7, 0.92]);
   for (let i = 0; i < 4; i++) r.rod(h.hair, [0.45, 8.0, -0.45 + i * 0.3], [-0.6, 8.25, -0.55 + i * 0.36], 0.16, 0.06, { segs: 5 });
   r.tube('#2ab86a', [[-0.4, 7.9, 0.75], [-1.0, 7.0, 0.95], [-0.8, 5.6, 1.05], [-0.5, 4.2, 1.15]], 0.045);
   r.tube(h.glow2, [[-0.6, 7.7, -0.7], [-1.05, 6.8, -0.9], [-0.9, 5.4, -1.05]], 0.035, { glow: true });
@@ -517,10 +623,9 @@ function oracle(r: Rig, h: Hacker) {
   r.sph('#5a6470', [0, SH_Y, -1.2], [0.46, 0.43, 0.46]); r.sph(h.trim, [0.35, SH_Y, -1.35], [0.08, 0.08, 0.08], { glow: true });
   for (const [p, rr] of [[far.el, 0.3], [far.hand, 0.27]] as [V3, number][]) r.ring(h.glow, p[1], rr, 0.04, [p[0], 0, p[2]], 16);
   for (const dz of [-0.1, 0, 0.1]) r.rod('#b8c2cc', [far.hand[0] + 0.1, far.hand[1] - 0.1, far.hand[2] + dz], [far.hand[0] + 0.3, far.hand[1] - 0.5, far.hand[2] + dz * 1.4], 0.05);
-  face(r, h.skin, '#120c08', { mouth: 'line' });
-  r.box('#8a3a3a', [0.9, 6.82, 0], [0.04, 0.06, 0.3], { ink: false });
+  face(r, h.skin, '#120c08', { mouth: 'line', lips: '#8a3a3a' });
   // Short dreads tied back from the crown, thin, with cyan beads.
-  r.sph(h.hair, [-0.15, 7.6, 0], [0.95, 0.82, 0.97]); r.sph(h.hair, [-0.4, 8.3, 0], [0.4, 0.36, 0.42]);
+  hairShell(r, h.hair, 0.06); r.sph(h.hair, [-0.4, 8.3, 0], [0.4, 0.36, 0.42]);
   for (let i = 0; i < 14; i++) {
     const a = (-0.95 + (i / 13) * 1.9) * Math.PI * 0.5, z = Math.sin(a) * 0.95, x = -Math.cos(a) * 0.7 - 0.1, top: V3 = [x + 0.05, 7.95, z * 0.9];
     const end: V3 = [x - 0.25 + (i % 2) * 0.15, 6.75 + (i % 3) * 0.2, z * 1.2];
@@ -560,10 +665,9 @@ function riot(r: Rig, h: Hacker) {
     r.box('#5b5f66', [0.36, 1.0, z * 0.68], [0.3, 0.75, 0.56]); r.box(h.glow, [0.52, 0.95, z * 0.68], [0.02, 0.4, 0.05], { glow: true });
   }
   // The gas mask over the face (QA, Dec 2026; it used to hang at the throat): acid lenses and filters. Heavy brows above it.
-  face(r, h.skin, '#1d1a18', { mouth: 'none', eyes: false });
-  for (const z of [-1, 1]) r.box('#1d1a18', [0.86, 7.68, z * 0.36], [0.1, 0.1, 0.42], { ink: false, rot: [z * 0.2, 0, 0] });
+  face(r, h.skin, '#1d1a18', { mouth: 'none', eyes: false, brows: true });
   gasMask(r, hackerMask(h)!);
-  r.sph(h.hair, [-0.15, 7.75, 0], [0.92, 0.7, 0.82]); r.sph(h.hair, [0.2, 8.15, 0], [0.7, 0.32, 0.5]); r.sph(shade(h.skin, 0.75), [-0.1, 7.35, 0], [0.97, 0.9, 0.93]);
+  hairShell(r, shade(h.skin, 0.75), 0.02, 0.36, 0.64); hairShell(r, h.hair, 0.08, 0.3, 0.42); r.sph(h.hair, [0.2, 8.15, 0], [0.7, 0.32, 0.5]);
   for (const z of [-1, 1]) { r.rod('#3a3f46', [-0.05, 7.3, z * 0.88], [-0.05, 7.3, z * 1.2], 0.42, 0.4); r.ring(h.glow, 7.3, 0.25, 0.04, [-0.05, 0, z * 1.22]).rotation.set(0, 0, 0); }
   const band = new THREE.Mesh(r.k.geo(new THREE.TorusGeometry(1.1, 0.09, 6, 20, Math.PI)), r.k.mat('#2a2d33'));
   band.position.set(-0.05, 7.4, 0); band.rotation.set(0, Math.PI / 2, 0); r.place(band, [-0.05, 7.4, 0]);
@@ -678,7 +782,7 @@ function hunter(r: Rig, k: HunterKit, skin: string, hair: string, nemesis: boole
       r.ring(g, near.el[1], 0.27, 0.035, [near.el[0], 0, near.el[2]], 12);
       gun(r.sub([0.8, 3.0, -1.6], [0, 0, -1.2]), 1.6, '#16171b', g);
       face(r, skin, '#14110f', { mouth: 'none' });
-      r.sph('#14110f', [-0.12, 7.62, 0], [0.98, 0.78, 0.97]); r.sph('#14110f', [0.45, 8.0, 0.1], [0.55, 0.32, 0.7]);
+      hairShell(r, '#14110f', 0.07); r.sph('#14110f', [0.35, 8.05, 0.1], [0.55, 0.32, 0.7]);
       gasMask(r, M);
       r.box('#8a929c', [0.72, 7.45, 0.38], [0.3, 0.45, 0.42]); r.sph(g, [0.9, 7.42, 0.34], [0.11, 0.11, 0.11], { glow: true });
       break;
@@ -691,7 +795,7 @@ function hunter(r: Rig, k: HunterKit, skin: string, hair: string, nemesis: boole
       r.box('#3a3530', [0.6, 4.4, 0], [0.25, 0.7, 1.1]); r.box(k.plate, [0, 3.75, 0], [1.2, 0.25, 1.95]); r.box(k.accent, [0.62, 3.75, 0], [0.05, 0.2, 0.3]);
       for (const z of [-1, 1]) { const L = legAt(z, 1, 0.25, 0.15); r.sph('#4a4d55', [L.knee[0] + 0.18, L.knee[1], L.knee[2]], [0.3, 0.34, 0.32]); }
       face(r, skin, '#3a2616', { mouth: 'none' });
-      r.sph('#3a2616', [-0.12, 7.62, 0], [0.97, 0.75, 0.96]);
+      hairShell(r, '#3a2616', 0.06);
       gasMask(r, M);
       r.rod('#2e3138', [0.75, 7.4, 0.34], [0.98, 7.4, 0.34], 0.2); r.rod(g, [0.97, 7.4, 0.34], [1.0, 7.4, 0.34], 0.15, 0.15, { glow: true });
       for (const z of [-1, 1]) r.rod(k.accent, [-0.05, 7.3, z * 0.88], [-0.05, 7.3, z * 1.15], 0.36, 0.34);
@@ -760,8 +864,8 @@ const NEMESIS_GLOW = '#ff3b5c';
 
 // ---------- the twelve citizens ----------
 function hairCap(r: Rig, hair: string, len: number) {
-  if (len === 0) { r.sph(shade(hair, 0.8), [-0.1, 7.55, 0], [0.97, 0.82, 0.95]); return; }
-  r.sph(hair, [-0.12, 7.62, 0], [1.02, 0.85, 1.0]); r.sph(hair, [0.45, 8.05, 0.15], [0.55, 0.3, 0.75]);
+  if (len === 0) { hairShell(r, shade(hair, 0.8), 0.03, 0.32, 0.62); return; }
+  hairShell(r, hair, 0.08); r.sph(hair, [0.35, 8.05, 0.15], [0.55, 0.3, 0.75]);
   if (len >= 2) r.sph(hair, [-0.55, len === 3 ? 6.5 : 6.95, 0], [0.6, len === 3 ? 1.6 : 1.1, 0.95]);
 }
 function stripes(r: Rig, c: string, x: number, y: number, z: number, n: number) { for (let i = 0; i < n; i++) r.box(c, [x, y - i * 0.28, z], [0.03, 0.12, 0.7], { rot: [0.5, 0, 0], ink: false }); }
@@ -804,7 +908,7 @@ function citizen(r: Rig, c: Citizen, skin: string, hair: string, len: number) {
       r.box('#e0262a', [0.72, 5.2, 0], [0.04, 0.45, 0.14], { ink: false }); r.box('#e0262a', [0.72, 5.2, 0], [0.04, 0.14, 0.45], { ink: false });
       for (const z of [-1, 1]) { r.sph(c.top, [0, 5.75, z * 1.1], [0.6, 0.42, 0.6]); r.box(c.trim, [0.25, 5.55, z * 1.45], [0.4, 0.12, 0.3], { glow: true }); r.box(c.top, [0.35, 1.0, z * 0.6], [0.4, 1.1, 0.55]); r.box(c.trim, [0.3, 2.2, z * 0.6], [0.45, 0.5, 0.55]); }
       face(r, skin, hair, { eyes: false, mouth: 'line' });
-      r.sph(c.top, [-0.03, 7.45, 0], [1.08, 1.1, 1.04]); r.box(c.trim, [0.0, 8.35, 0], [1.2, 0.12, 0.25]);
+      hairShell(r, c.top, 0.12, 0.4, 0.7); r.box(c.trim, [0.0, 8.35, 0], [1.2, 0.12, 0.25]);
       r.box('#2a2c31', [0.7, 7.45, 0], [0.5, 0.45, 1.6]); r.box(g, [0.96, 7.45, 0], [0.04, 0.32, 1.4], { glow: true });
       const inj = r.sub([1.4, 4.15, 1.15], [0, 0, -0.25]); inj.box('#e8ecf0', [0, 0, 0], [0.9, 0.35, 0.3]); inj.box('#25282e', [-0.2, -0.35, 0], [0.22, 0.5, 0.22]); inj.rod('#b8c2cc', [0.45, 0, 0], [0.95, 0, 0], 0.05, 0.02); inj.box(g, [0.1, 0.18, 0.15], [0.4, 0.05, 0.02], { glow: true });
       break;
@@ -931,7 +1035,7 @@ function citizen(r: Rig, c: Citizen, skin: string, hair: string, len: number) {
       r.box(c.trim, [0.05, 3.85, 0], [1.5, 0.6, 2.4]); r.box(shade(c.trim, 1.2), [0.82, 3.85, 0], [0.05, 0.45, 0.9]);
       for (const [p, z] of [[near.hand, 1], [far.hand, -1]] as [V3, number][]) { r.box('#5a6470', [p[0], p[1], p[2]], [0.75, 0.75, 0.7]); r.box(g, [p[0] + 0.39, p[1], p[2]], [0.03, 0.4, 0.4], { glow: true }); r.rod('#3a3f46', [p[0] - 0.1, p[1] - 0.2 * z, p[2]], [near.el[0] * 0 + p[0] - 0.4, p[1] - 0.9, p[2]], 0.32); }
       for (const z of [-1, 1]) r.box('#8a929c', [0.45, 1.8, z * 0.7], [0.45, 0.7, 0.7]);
-      face(r, skin, hair, { mouth: 'grin' }); hairCap(r, hair, 0); r.sph(shade(hair, 0.9), [0.55, 6.75, 0], [0.45, 0.35, 0.65]);
+      face(r, skin, hair, { mouth: 'grin', beard: shade(hair, 0.9), full: true }); hairCap(r, hair, 0);
       break;
     }
   }
