@@ -133,3 +133,38 @@ export const routeProgress = (f: number) => {
   const t = Math.max(0, Math.min(1, (f - TRANSIT_HOLD) / (1 - 2 * TRANSIT_HOLD)));
   return t * t * (3 - 2 * t);
 };
+
+/** How an SVG with viewBox W×H sits in a box of boxW×boxH (preserveAspectRatio meet: scaled to fit, centred). */
+export const mapFit = (W: number, H: number, boxW: number, boxH: number) => {
+  const k = Math.min(boxW / W, boxH / H);
+  return { k, ox: (boxW - W * k) / 2, oy: (boxH - H * k) / 2 };
+};
+/** A district plan's rectangle in a boxW×boxH box showing the W×H map. */
+export const planRect = (id: number, W: number, H: number, boxW: number, boxH: number) => {
+  const { k, ox, oy } = mapFit(W, H, boxW, boxH), at = planAt(id, W, H), sz = planBox(id, W, H);
+  return { left: ox + at.x * k, top: oy + at.y * k, width: sz.w * k, height: sz.h * k };
+};
+/** A press at (x, y) inside a plan's rectangle (both in the same pixels) as 0..1 across the plan. */
+export const pressOnPlan = (x: number, y: number, w: number, h: number) =>
+  ({ x: w > 0 ? Math.max(0, Math.min(1, x / w)) : 0.5, y: h > 0 ? Math.max(0, Math.min(1, y / h)) : 0.5 });
+/** A 0..1 spot on a district's plan back to pixels in a boxW×boxH box showing the W×H map. */
+export const planToBox = (id: number, fx: number, fy: number, W: number, H: number, boxW: number, boxH: number) => {
+  const r = planRect(id, W, H, boxW, boxH);
+  return { x: r.left + fx * r.width, y: r.top + fy * r.height };
+};
+
+type Rect = { left: number; top: number; width: number; height: number };
+/** Where in a district a press landed, 0..1 across its plan: the exact spot (owner feedback: the GPS goes where you
+ *  pressed, not near it). On the web a press is a DOM click, whose event has no `locationX` (that read as "no spot" and
+ *  every waypoint fell on the district's centre): there the click and the district are measured against the same
+ *  on-screen rectangle, so any CSS scaling of the page cancels out. A controller press (no event) takes the centre. */
+export function pressFraction(e: unknown, rect: Rect, web: boolean): { x: number; y: number } {
+  const ev = e as { nativeEvent?: { locationX?: number; locationY?: number; clientX?: number; clientY?: number }; currentTarget?: { getBoundingClientRect?: () => Rect } } | undefined;
+  const ne = ev?.nativeEvent, el = ev?.currentTarget;
+  if (web && ne && typeof ne.clientX === 'number' && typeof ne.clientY === 'number' && el?.getBoundingClientRect) {
+    const br = el.getBoundingClientRect();
+    return pressOnPlan(ne.clientX - br.left, ne.clientY - br.top, br.width, br.height);
+  }
+  if (ne && typeof ne.locationX === 'number' && typeof ne.locationY === 'number') return pressOnPlan(ne.locationX, ne.locationY, rect.width, rect.height);
+  return { x: 0.5, y: 0.5 };
+}
