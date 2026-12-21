@@ -1,11 +1,12 @@
 // The campaign around the runs (decision 151): the save slots with a hard-to-trigger erase, and the ending when the
-// third copy of the evidence gets out of the city, which leads into New Game+.
-import { useState } from 'react';
+// third copy of the evidence gets out of the city. The ending plays as the end of the game; New Game+ is the twist
+// after the credits start to roll (decision 178).
+import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
-import Animated from 'react-native-reanimated';
+import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { HOODS, LEAKS } from '../../../src/survival/meta';
 import { KINDS } from '../../../src/survival/city';
-import type { SlotInfo } from '../game/game';
+import type { Ending, SlotInfo } from '../game/game';
 import { useGame, useGameObj } from './useGame';
 import { Press } from './focus';
 import { A, font, grad, r, RAW, T, type, u, useViewport } from './theme';
@@ -13,11 +14,13 @@ import { Icon } from './Icon';
 import { Badge, Btn, CloseBtn, IconBtn, Pips } from './kit';
 import { Slam } from './Slam';
 import { beatMeaning } from './slamPlan';
-import { bin, blink, dealIn, fadeIn, popChip, slam } from './anim';
+import { bin, blink, dealIn, fadeIn, glitchCut, popChip, slam } from './anim';
+import { TWIST_MS, credits, epilogue, hijack } from './ending';
 import Portrait from './Portrait';
 import { HoldButton } from './HoldButton';
 import { CountStat, CoverScroll, FigureArt, NemesisCard, STAT_HINT, StepBar, fill } from './Covers';
 import { Info, type HintBody } from './hint';
+import { GoalTrack } from './GoalTrack';
 
 type Insets = { insets: { top: number; bottom: number } };
 const hoodOf = (i: number) => (HOODS[i] ?? HOODS[0]).c;
@@ -84,10 +87,7 @@ function SlotCard({ s, erasing, onPick, onErase }: { s: SlotInfo; erasing: boole
           <View style={{ flex: 1, minWidth: 0, gap: u(7) }}>
             <Text numberOfLines={1} style={[type.title('xl'), erasing ? { textDecorationLine: 'line-through' } : null]}>{s.alias || '—'}</Text>
             {/* Each record explains itself: hover (or tap) for a mini card. */}
-            <Info hint={STAT_HINT.leaks(s.leaks, s.wins)} label={`${s.leaks} of ${LEAKS} copies out`} style={{ flexDirection: 'row', alignItems: 'center', gap: u(7), alignSelf: 'flex-start' }}>
-              <Icon e="news" size="sm" color={T.mint} />
-              <Pips n={s.leaks} of={LEAKS} size={9} gap={4} color={T.mint} />
-            </Info>
+            <GoalTrack crew={s.crew} ng={s.ng} wins={s.wins} size="sm" />
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: u(10) }}>
               <Info hint={STAT_HINT.runs(s.runs, s.wins)} label={`${s.runs} runs`} style={{ flexDirection: 'row', alignItems: 'center', gap: u(4) }}><Icon e="play" size="xs" color={T.ink2} /><Text style={[type.num('md', '700'), { color: T.ink2 }]}>{s.runs}</Text></Info>
               <Info hint={STAT_HINT.maps(s.unlocked)} label={`${s.unlocked} of ${KINDS.length} districts`} style={{ flexDirection: 'row', alignItems: 'center', gap: u(5) }}><Icon e="map" size="sm" color={T.ink2} /><Pips n={s.unlocked} of={KINDS.length} size={4} gap={2} square color={T.ink2} /></Info>
@@ -112,17 +112,19 @@ const NG_HINT: Record<'allies' | 'informers' | 'crew', HintBody> = {
   crew: { title: 'Your crew', sub: 'New Game+', icon: 'hacker', tone: T.cyan, text: 'The hackers who carried the leak out run in the city with you.' },
 };
 /** The story breaks (decision 151): a live broadcast of the leak, the crew who carried it out, the nemesis arrested,
- *  the playthrough in numbers, and what New Game+ changes. Only the headline and that change are words. */
+ *  the playthrough in numbers, and an epilogue that closes the game (decision 178). Its button is "the end"; the
+ *  twist (credits, then the corp's hijack and New Game+) comes after. */
 export function Finale({ insets }: Insets) {
   const g = useGameObj();
   const e = useGame((x) => (x.screen === 'finale' ? x.finale : null));
   const you = useGame((x) => hoodOf(x.meta.you.hood));
   const { width } = useViewport();
   if (!e) return null;
+  if (e.stage === 'twist') return <Twist insets={insets} e={e} />;
   const pw = Math.min(92, Math.floor((Math.min(width, 400) - 36 - 16) / 3));
   return (
     <CoverScroll kind="finale" insets={insets} backdrop={<FigureArt look="hacker" hood={you} tone={T.mint} />}
-      footer={<Animated.View style={[{ opacity: 0 }, dealIn(2400)]}><Btn tier="primary" size="lg" autoFocus icon="crown" label={`New Game+${e.ng > 1 ? ` ${e.ng}` : ''}`} onPress={() => g.startNewGamePlus()} /></Animated.View>}>
+      footer={<Animated.View style={[{ opacity: 0 }, dealIn(2600)]}><Btn tier="primary" size="lg" autoFocus icon="news" label="The end" onPress={() => g.finaleTwist()} /></Animated.View>}>
       {/* city screens (#62): one per copy out, each showing the leak in the crew's colour */}
       <Animated.View style={[{ flexDirection: 'row', gap: u(8), opacity: 0 }, fadeIn(150)]} accessible accessibilityLabel={`${e.crew.length} city screens show the leak`}>
         {e.crew.map((c, i) => (
@@ -145,7 +147,7 @@ export function Finale({ insets }: Insets) {
         <View style={{ flexDirection: 'row', gap: u(8), justifyContent: 'center' }} accessibilityLabel={`Carried out by ${e.crew.map((c) => c.alias).join(', ')}`}>
           {e.crew.map((c, i) => (
             <Animated.View key={i} style={[{ width: u(pw), opacity: 0 }, slam(500 + i * 350)]}>
-             <Info pad hint={{ title: c.alias, sub: `Copy ${i + 1} of ${LEAKS}`, icon: 'news', tone: hoodOf(c.hood), text: 'Escaped the city with a copy of the evidence. Runs beside you in New Game+.' }} label={`${c.alias}, carried copy ${i + 1} out`} style={{ alignItems: 'center', gap: u(4), borderRadius: u(4) }}>
+             <Info pad hint={{ title: c.alias, sub: `Copy ${i + 1} of ${LEAKS}`, icon: 'news', tone: hoodOf(c.hood), text: 'Escaped the city with a copy of the evidence.' }} label={`${c.alias}, carried copy ${i + 1} out`} style={{ alignItems: 'center', gap: u(4), borderRadius: u(4) }}>
               <View>
                 <Portrait look="hacker" hood={hoodOf(c.hood)} w={pw} h={Math.round(pw * 1.2)} radius={4} ring={`0 0 0 2px ${hoodOf(c.hood)}, 0 0 22px ${hoodOf(c.hood)}55`} />
                 <View style={{ position: 'absolute', right: u(-5), bottom: u(-5), width: u(22), height: u(22), borderRadius: u(11), backgroundColor: T.mint, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: T.bg }}><Icon e="check" size="xs" color={T.void} weight={3} /></View>
@@ -174,20 +176,83 @@ export function Finale({ insets }: Insets) {
           <Info key={label} pad hint={hint} label={`${v} ${label}`} style={{ flex: 1 }}><CountStat value={String(v)} label={label} icon={icon} i={i} /></Info>
         ))}
       </Animated.View>
-      {/* New Game+: the one rule no picture carries, with its two sides and your crew beside you */}
-      <Animated.View accessibilityLabel="New Game+: the city has picked sides. Some locals are on your side, some inform for the corp. Your crew runs with you."
-        style={[{ gap: u(8), padding: u(12), borderRadius: u(r.md), borderWidth: 1, borderColor: `${T.amber}55`, borderLeftWidth: 2, borderLeftColor: T.amber, opacity: 0 }, grad(`linear-gradient(135deg, ${A.amber(0.10)}, ${A.sheet(0.96)} 60%)`), dealIn(2200)]}>
+      {/* The epilogue: the last words of the game, as far as the player knows (decision 178). */}
+      <Animated.View accessible accessibilityLabel={`${epilogue(e.ng - 1, e.nemesis?.name ?? null).join(' ')} The end.`}
+        style={[{ gap: u(8), padding: u(14), borderRadius: u(r.md), borderWidth: 1, borderColor: T.lineHi, alignItems: 'center', opacity: 0 }, grad(`linear-gradient(180deg, ${A.mint(0.06)}, ${A.sheet(0.96)} 70%)`), dealIn(2200)]}>
+        {epilogue(e.ng - 1, e.nemesis?.name ?? null).map((l, i) => (
+          <Text key={i} style={[font('md', i === 2 ? '800' : '500', { color: i === 2 ? T.ink : T.ink2, textAlign: 'center' })]}>{l}</Text>
+        ))}
+        <Text style={[type.tele('md', T.amber), { marginTop: u(4), letterSpacing: u(6) }]}>The end</Text>
+      </Animated.View>
+    </CoverScroll>
+  );
+}
+
+// ---------- the twist (decision 178) ----------
+/** New Game+'s three changes, plus the leak starting over. */
+const NG_ROWS = (e: { crew: { hood: number }[] }) => [
+  { k: 'allies' as const, badge: <Badge tone="mint" icon="smile" />, text: 'Some locals are on your side' },
+  { k: 'informers' as const, badge: <Badge tone="coral" icon="phone" />, text: 'Some inform for the corp' },
+  { k: 'crew' as const, badge: <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(3) }}><Icon e="hacker" size="sm" color={T.ink2} />{e.crew.map((c, i) => <View key={i} style={{ width: u(9), height: u(9), borderRadius: u(5), backgroundColor: hoodOf(c.hood) }} />)}</View>, text: 'Your crew runs with you' },
+];
+/** The credits roll (THE END, who starred, who got arrested); then the corp hijacks the signal: their lines, IT'S NOT
+ *  OVER, and only then the words New Game+. Reduced motion skips the roll. */
+function Twist({ insets, e }: Insets & { e: Ending }) {
+  const g = useGameObj();
+  const reduced = useReducedMotion();
+  const [cut, setCut] = useState(reduced);
+  useEffect(() => { if (cut) return; const t = setTimeout(() => setCut(true), TWIST_MS); return () => clearTimeout(t); }, [cut]);
+  const nem = e.nemesis?.name ?? null;
+  if (!cut) {
+    return (
+      <View style={[fill, { backgroundColor: T.void, alignItems: 'center', justifyContent: 'center', paddingTop: insets.top, paddingBottom: insets.bottom }]} accessible accessibilityLabel="The end. Credits.">
+        <View style={{ alignItems: 'center', gap: u(18), maxWidth: u(360), paddingHorizontal: u(18) }}>
+          <Animated.Text style={[type.title('d1'), { color: T.ink, letterSpacing: u(8), textTransform: 'uppercase', opacity: 0 }, fadeIn(500)]}>The end</Animated.Text>
+          {credits(e.crew.map((c) => c.alias), nem).map(([k, v], i) => (
+            <Animated.View key={k} style={[{ alignItems: 'center', gap: u(3), opacity: 0 }, fadeIn(400, 500 + i * 450)]}>
+              <Text style={type.tele('xs', T.muted)}>{k}</Text>
+              <Text style={font('md', '700', { color: T.ink2, textAlign: 'center' })}>{v}</Text>
+            </Animated.View>
+          ))}
+        </View>
+      </View>
+    );
+  }
+  const h = hijack(e.ng - 1, nem);
+  return (
+    <CoverScroll kind="twist" insets={insets} backdrop={<FigureArt look="hunter" tone={T.danger} />}
+      footer={<Animated.View style={[{ opacity: 0 }, dealIn(2200)]}><Btn tier="primary" size="lg" autoFocus icon="crown" label={`New Game+${e.ng > 1 ? ` ${e.ng}` : ''}`} onPress={() => g.startNewGamePlus()} /></Animated.View>}>
+      {/* the hijacked feed: a red bar, scanlines, the corp's three lines */}
+      <Animated.View style={[{ borderRadius: u(4), borderWidth: 1.5, borderColor: `${T.danger}aa`, overflow: 'hidden', backgroundColor: A.black(0.72), boxShadow: `0 0 26px ${A.dangerDeep(0.5)}` }, glitchCut]}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8), backgroundColor: T.danger, paddingHorizontal: u(10), paddingVertical: u(6) }}>
+          <Animated.View style={[{ width: u(8), height: u(8), borderRadius: u(4), backgroundColor: T.ink }, blink(700, 0.15)]} />
+          <Text style={type.tele('sm', T.ink)}>Signal hijacked</Text>
+          <View style={{ flex: 1 }} />
+          <Text style={type.tele('xs', T.ink)}>{h.from}</Text>
+        </View>
+        <View style={{ gap: u(10), padding: u(14) }}>
+          {h.lines.map((l, i) => (
+            <Animated.Text key={i} style={[type.tele('sm', i === 2 ? T.dangerPale : T.ink), { textTransform: 'none', letterSpacing: u(0.6), lineHeight: u(20), opacity: 0 }, fadeIn(250, 350 + i * 550)]}>{`> ${l}`}</Animated.Text>
+          ))}
+        </View>
+        <View pointerEvents="none" style={[fill, grad(`repeating-linear-gradient(0deg, ${A.black(0.3)} 0px, ${A.black(0.3)} 1px, transparent 1px, transparent 3px)`)]} />
+      </Animated.View>
+      <Animated.View style={[{ alignSelf: 'center', maxWidth: '100%', opacity: 0 }, slam(2000)]}><Slam text={h.slam.toUpperCase()} meaning="danger" size={34} spacing={1} maxWidthFit /></Animated.View>
+      {/* the reveal: New Game+, named for the first time, with what changes */}
+      <Animated.View accessibilityLabel={`New Game+${e.ng > 1 ? ` ${e.ng}` : ''}: some locals are on your side, some inform for the corp, your crew runs with you, and the leak starts over.`}
+        style={[{ gap: u(10), padding: u(12), borderRadius: u(r.md), borderWidth: 1, borderColor: `${T.amber}55`, borderLeftWidth: 2, borderLeftColor: T.amber, opacity: 0 }, grad(`linear-gradient(135deg, ${A.amber(0.10)}, ${A.sheet(0.96)} 60%)`), dealIn(2100)]}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(10) }}>
           <Icon e="crown" size="lg" color={T.amber} />
-          <Text style={[type.label('base'), { flex: 1 }]}>The city has picked sides.</Text>
+          <Text style={[type.tele('md', T.amber), { flex: 1 }]}>{`New Game+${e.ng > 1 ? ` ${e.ng}` : ''}`}</Text>
         </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(14), paddingLeft: u(28) }}>
-          <Info pad hint={NG_HINT.allies} label="Some locals are on your side" style={{ borderRadius: r.pill }}><Badge tone="mint" icon="smile" /></Info>
-          <Info pad hint={NG_HINT.informers} label="Some locals inform for the corp" style={{ borderRadius: r.pill }}><Badge tone="coral" icon="phone" /></Info>
-          <Info pad hint={NG_HINT.crew} label="Your crew runs with you" style={{ flexDirection: 'row', alignItems: 'center', gap: u(4), paddingVertical: u(4), paddingHorizontal: u(4), borderRadius: r.pill }}>
-            <Icon e="hacker" size="sm" color={T.ink2} />
-            {e.crew.map((c, i) => <Animated.View key={i} style={[{ width: u(10), height: u(10), borderRadius: u(5), backgroundColor: hoodOf(c.hood) }, popChip]} />)}
+        {NG_ROWS(e).map((row) => (
+          <Info key={row.k} pad hint={NG_HINT[row.k]} label={row.text} style={{ flexDirection: 'row', alignItems: 'center', gap: u(10), borderRadius: u(r.sm), paddingLeft: u(28) }}>
+            {row.badge}<Text style={font('md', '600', { color: T.ink2 })}>{row.text}</Text>
           </Info>
+        ))}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(10), paddingLeft: u(28) }}>
+          <GoalTrack crew={[]} ng={e.ng} size="sm" />
+          <Text style={font('md', '600', { color: T.ink2 })}>The leak starts over</Text>
         </View>
       </Animated.View>
     </CoverScroll>

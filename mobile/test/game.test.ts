@@ -1450,6 +1450,12 @@ describe('the end of the campaign (decision 151)', () => {
     g.afterResult();
     expect(g.screen).toBe('finale');
     expect(g.finale?.crew.map((c) => c.alias)).toEqual(['Wren', 'Moth', 'Moth']);
+    // Decision 178: the ending plays as the end; its button rolls the credits and the twist, still on the ending.
+    expect(g.finale?.stage).toBe('end');
+    g.finaleTwist();
+    expect(g.finale?.stage).toBe('twist');
+    expect(g.screen).toBe('finale');
+    expect(g.meta.ng).toBe(0);
     // Closing the app on the ending doesn't skip it.
     const again = new Game(store, clk);
     again.enter();
@@ -1464,6 +1470,28 @@ describe('the end of the campaign (decision 151)', () => {
     // You run as Moth now, so only Wren joins the other hackers.
     expect(g.s.rivals!.map((x) => x.name)).toContain('Wren');
     expect(g.s.rivals!.map((x) => x.name)).not.toContain('Moth');
+  });
+  it('saves from before the surprise keep working: 2 of 3 plays the new ending, a New Game+ save keeps its cycle and crew', () => {
+    const m = newGameMeta();
+    m.runs = 6; m.wins = 2; m.you = { alias: 'Moth', hood: 2 };
+    m.crew = [{ alias: 'Wren', hood: 4, run: 2 }, { alias: 'Moth', hood: 2, run: 5 }];
+    store = memStore({ 'survive.meta': JSON.stringify(m), 'survive.intro': '1' });
+    g = new Game(store, clk); g.setLayout(390, 844, 90, 700);
+    expect(g.meta.crew).toHaveLength(2);
+    winRun(); g.afterResult();
+    expect(g.finale?.stage).toBe('end');
+    // A restart on the twist plays the ending again from the top; nothing is lost.
+    g.finaleTwist();
+    const again = new Game(store, clk); again.enter();
+    expect(again.screen).toBe('finale');
+    expect(again.finale?.stage).toBe('end');
+    // Already in New Game+: the cycle, the old crew and the leak so far load untouched, and the ending is not replayed.
+    const ng = newGameMeta();
+    ng.ng = 2; ng.runs = 30; ng.you = { alias: 'Nyx', hood: 1 }; ng.crew = [{ alias: 'Nyx', hood: 1, run: 29 }]; ng.lastCrew = [{ alias: 'Wren', hood: 4, run: 12 }];
+    const g2 = new Game(memStore({ 'survive.meta': JSON.stringify(ng), 'survive.intro': '1' }), clk);
+    expect(g2.meta).toMatchObject({ ng: 2, crew: [{ alias: 'Nyx' }], lastCrew: [{ alias: 'Wren' }] });
+    g2.enter();
+    expect(g2.screen).not.toBe('finale');
   });
   it('an escape short of the third goes on to the unlocks as before', () => {
     winRun();
