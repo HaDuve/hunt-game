@@ -33,6 +33,10 @@ import type { LightSource } from './night';
 import { VEH, partCorners, riderOf, vehFade, vehParts, type Vehicle } from './traffic';
 import { BinSide, PEEK, binEdge, peekSees, BODY, CLUES, DURATION, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, npcInBed, runnerHidden, CALL, nightK as nightOf, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH, roofs, sees, traversal, onRoof, roofHeat, huntHere, hunterRuns, runningOn } from './sim';
 import { searchRadius } from './pursuit';
+import { drawHacks } from './hackFx';
+import { JOKER_FX } from './jokers';
+/** The decoy's hologram stands still, facing the camera. */
+const DECOY_POSE: Anim = { x: 0, y: 0, phase: 0, face: 1, moving: 0 };
 
 /** The 2D fallback's rain (the 3D renderer has its own particles): slanted streaks that scroll with the clock, `rain` 0..1 sets how many. */
 export const RAIN2D = { streaks: 90, len: 16, slant: 0.28, speed: 0.9, alpha: 0.35, color: NEON.cyan };
@@ -2331,6 +2335,17 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     grd.addColorStop(0, `rgba(120,255,180,${0.22 * nightK})`); grd.addColorStop(1, 'rgba(120,255,180,0)');
     ctx.fillStyle = grd; ctx.beginPath(); ctx.arc(p.x, p.y - 10 * scale, R, 0, 7); ctx.fill();
     ctx.restore();
+  }
+  // Every hack you run shows while it runs (hackFx.ts, owner QA Dec 2026): on you, or on what it acts on.
+  if (!s.travel && !v.scene) {
+    const ra = anims.get('runner'), rc = tileToCell(ra ?? me.pos);
+    drawHacks({
+      ctx, now, calm: !!v.calm, w: v.w, h: v.h, tw: v.tw,
+      at: (x, y, h = 0) => lifted(v, { x, y }, h),
+      me: { x: rc.x, y: rc.y, h: me.h, hidden: runnerHidden(s) || !!r.sleep },
+      hunters: drawnHunters, npcs: drawnNpcs.filter((n) => { const q = s.npcs[n.id]; return !!q && Math.hypot(q.pos.x - r.pos.x, q.pos.y - r.pos.y) <= JOKER_FX.gift.range; }), seen,
+      ghost: (p, alpha) => figure(ctx, v, p, r.look, DECOY_POSE, 0.31, { alpha, big: true, hood: runnerHood }),
+    }, s);
   }
   // What you tapped: pulsing ring so you can see it while choosing.
   if (target) {
