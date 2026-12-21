@@ -832,7 +832,9 @@ export function hideoutNear(g: Grid, near: Pos, safe: (p: Pos) => boolean): { do
     const door = centre({ x, y }), out = g.nearestWalkable({ x: door.x + f[0] * SCALE, y: door.y + f[1] * SCALE });
     const inside = centre({ x: x - f[0], y: y - f[1] });
     if (!g.walkable(inside) || !g.walkable(door) || g.cellAt(out) === 'G' || !safe(out)) continue;
-    const d = dist(out, near);
+    // The hideout set (stage3d.ts) has its door in a near wall, right (+x) or left (+y), the two the camera looks through;
+    // a door facing away is only taken when there is no other, so the crew walk out where the set's door frame stands.
+    const d = dist(out, near) + (f[0] < 0 || f[1] < 0 ? 1e6 : 0);
     if (d < bd) { bd = d; best = { door, inside, out }; }
   }
   return best;

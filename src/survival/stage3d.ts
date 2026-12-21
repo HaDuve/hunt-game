@@ -4,14 +4,16 @@
 // the street so the camera walks out with no cut. Geometry is plain arrays so tests can read it without a GL context.
 import * as THREE from 'three';
 import { NEON } from './neon';
-import { HIDEOUT_SEATS, HIDEOUT_TABLE } from './story';
+import { DoorSide, HIDEOUT_SEATS, HIDEOUT_TABLE } from './story';
 
 export type RGB = [number, number, number];
 export type Part = { pos: number[]; col: number[]; idx: number[] };
 /** Everything the renderer needs of the set each frame. */
 export type StageFrame = { ox: number; oz: number; trace: number; alarm: boolean; sticks: boolean[]; door: number; sink: number; now: number;
   /** The intro's extras (decision 162): the screen shows this download instead of the trace, and this many key shards stand on the table. */
-  screen?: { title: string; pct: number; note: string } | null; shards?: number };
+  screen?: { title: string; pct: number; note: string } | null; shards?: number;
+  /** Which near wall the door is in: the side the hideout's real door faces, so the crew walk out where the frame stands. */
+  side?: DoorSide };
 /** Room extents (local cells), wall height and the big screen. */
 export const STAGE = { x0: -6, x1: 1, z0: -6, z1: 1, wall: 1.9, screen: { x0: -5.1, x1: -1.7, y0: 0.85, y1: 1.65 }, table: HIDEOUT_TABLE };
 
@@ -30,10 +32,10 @@ function box(p: Part, x0: number, y0: number, z0: number, x1: number, y1: number
   q([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], shade[2]);
 }
 
-export type StageParts = { solid: Part; ledA: Part; ledB: Part; door: Part; beacon: Part; sticks: Part[]; floorGrid: Part; shards: Part[] };
+export type StageParts = { solid: Part; ledA: Part; ledB: Part; door: Part; doorS: Part; beacon: Part; sticks: Part[]; floorGrid: Part; shards: Part[] };
 /** The whole set. Pure: same arrays every call. */
 export function stageParts(): StageParts {
-  const S = STAGE, solid = part(), ledA = part(), ledB = part(), door = part(), beacon = part(), floorGrid = part();
+  const S = STAGE, solid = part(), ledA = part(), ledB = part(), door = part(), doorS = part(), beacon = part(), floorGrid = part();
   const floor = hex('#0b1020'), wall = hex('#141c33'), rack = hex('#0e1426'), steel = hex('#26304f');
   // Floor and the two back walls (the near sides are cut away, the way the district's walls drop).
   box(solid, S.x0, -0.1, S.z0, S.x1, 0, S.z1, floor);
@@ -67,13 +69,15 @@ export function stageParts(): StageParts {
   const shardCol = mul(hex(NEON.cyan), 2), shards = [0, 1, 2].map((k) => {
     const p = part(), x = -4.5 + k * 1.1; box(p, x - 0.07, T.h, -3.72, x + 0.07, T.h + 0.34, -3.58, shardCol); box(p, x - 0.12, T.h, -3.67, x + 0.12, T.h + 0.1, -3.63, shardCol); return p;
   });
-  // The door out: a lit frame on the near right, opening wide once the alarm goes.
+  // The door out: a lit frame in one of the two near walls (the one the real door faces), opening wide once the alarm goes.
+  // `door` stands in the near right wall (+x), `doorS` in the near left wall (+z), both straight out from the origin.
   const amber = mul(hex(NEON.amber), 1.8);
   box(door, S.x1 - 0.12, 0, -0.62, S.x1 - 0.04, 1.25, -0.5, amber); box(door, S.x1 - 0.12, 0, 0.5, S.x1 - 0.04, 1.25, 0.62, amber); box(door, S.x1 - 0.12, 1.25, -0.62, S.x1 - 0.04, 1.33, 0.62, amber);
+  box(doorS, -0.62, 0, S.z1 - 0.12, -0.5, 1.25, S.z1 - 0.04, amber); box(doorS, 0.5, 0, S.z1 - 0.12, 0.62, 1.25, S.z1 - 0.04, amber); box(doorS, -0.62, 1.25, S.z1 - 0.12, 0.62, 1.33, S.z1 - 0.04, amber);
   // Alarm beacons on the back wall corners.
   const red = mul(hex(NEON.danger), 2.4);
   box(beacon, S.x0 + 0.1, 1.55, S.z0 + 0.05, S.x0 + 0.34, 1.75, S.z0 + 0.3, red); box(beacon, S.x1 - 0.5, 1.55, S.z0 + 0.05, S.x1 - 0.26, 1.75, S.z0 + 0.3, red);
-  return { solid, ledA, ledB, door, beacon, sticks, floorGrid, shards };
+  return { solid, ledA, ledB, door, doorS, beacon, sticks, floorGrid, shards };
 }
 
 const geo = (p: Part) => {
@@ -93,6 +97,7 @@ export class Stage3D {
   readonly group = new THREE.Group();
   private mats: Record<'ledA' | 'ledB' | 'door' | 'beacon', THREE.MeshBasicMaterial>;
   private sticks: THREE.Mesh[] = [];
+  private doors: { e: THREE.Mesh; s: THREE.Mesh } | null = null;
   private shards: THREE.Mesh[] = [];
   private screen: { c: { width: number; height: number; getContext(k: '2d'): CanvasRenderingContext2D | null }; tex: THREE.Texture; key: string } | null = null;
   private screenMat: THREE.MeshBasicMaterial;
@@ -101,7 +106,7 @@ export class Stage3D {
     const add = (p: Part, m: THREE.Material) => { const o = new THREE.Mesh(geo(p), m); o.frustumCulled = false; this.group.add(o); return o; };
     add(P.solid, mk()); add(P.floorGrid, mk());
     this.mats = { ledA: mk(), ledB: mk(), door: mk(), beacon: mk() };
-    add(P.ledA, this.mats.ledA); add(P.ledB, this.mats.ledB); add(P.door, this.mats.door); add(P.beacon, this.mats.beacon);
+    add(P.ledA, this.mats.ledA); add(P.ledB, this.mats.ledB); this.doors = { e: add(P.door, this.mats.door), s: add(P.doorS, this.mats.door) }; add(P.beacon, this.mats.beacon);
     this.sticks = P.sticks.map((p) => add(p, mk()));
     this.shards = P.shards.map((p) => add(p, mk()));
     // The big screen: a plane on the back wall carrying the corp trace.
@@ -152,6 +157,7 @@ export class Stage3D {
     const ph = Math.floor(f.now / 160) & 1, m = this.mats;
     m.ledA.color.setScalar(ph ? 0.25 : 1); m.ledB.color.setScalar(ph ? 1 : 0.25);
     m.door.color.setScalar(0.35 + 0.65 * f.door);
+    if (this.doors) { this.doors.e.visible = f.side !== 's'; this.doors.s.visible = f.side === 's'; }
     m.beacon.color.setScalar(f.alarm ? 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(f.now / 90)) : 0.08);
     this.sticks.forEach((s, k) => { s.visible = f.sticks[k] !== false; });
     this.shards.forEach((s, k) => { s.visible = (f.shards ?? 0) > k; });
