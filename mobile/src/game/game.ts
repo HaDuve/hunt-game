@@ -8,6 +8,7 @@ import { beatMeaning, type Meaning } from '../ui/slamPlan';
 import { RADIO_MS, isRadio, type RadioFlash } from '../ui/debrief';
 import { drawGlyph, sayParts } from '../../../src/survival/icons';
 import { CITY, KINDS, gateArrival } from '../../../src/survival/city';
+import { type MapPin, pinFromMap } from '../../../src/survival/gpsPin';
 import { Appearance, Escapee, HOODS, Meta, NemesisRec, Reward, RunSetup, Settled, addHelp, claim, cleanAlias, finalePending, newAlias, newGamePlus, newMeta, parseMeta, planRun, rivalCrew, settle, typingAlias } from '../../../src/survival/meta';
 import { Cell, INDOOR, Pos, SCALE, cellOf, dist } from '../../../src/survival/world';
 import {
@@ -468,29 +469,31 @@ export class Game {
     }
     return out;
   }
-  /** A waypoint set by pressing the city map (owner, Dec 2026): a district and a point in it. In another district the
-   *  route leads to the road out toward it; it clears once you get there. */
-  gpsPin: { d: number; at: Pos } | null = null;
+  /** A waypoint set by pressing the city map (owner, Dec 2026): a district and the exact spot pressed in it (`at`), plus
+   *  the street tile nearest it where the walk ends (`walk`). In another district the route leads to the road out toward
+   *  it; once you're in its district the pin sits on that exact spot. It clears once you get there. */
+  gpsPin: MapPin | null = null;
   setPin(d: number, fx: number, fy: number) {
-    const g = CITY[d].grid;
-    const at = g.nearestWalkable({ x: Math.max(0, Math.min(g.W - 1, fx * g.W)), y: Math.max(0, Math.min(g.H - 1, fy * g.H)) });
-    this.gpsPin = { d, at };
+    this.gpsPin = pinFromMap(d, fx, fy);
     sfx.sfx('toast'); sfx.buzz(12);
     this.s.toasts.push({ t: this.s.t, text: `📍 Waypoint set${d === this.s.d ? '' : ` in ${CITY[d].name}`}` });
     this.emit();
   }
   clearPin() { if (this.gpsPin) { this.gpsPin = null; this.emit(); } }
-  /** Where the waypoint's route ends in the district you're in: the pin itself, or the road out toward it. */
-  pinHere(): Pos | null {
+  /** Where the waypoint's route ends in the district you're in: the street tile at the pin, or the road out toward it. */
+  pinHere(): Pos | null { return this.pinShown()?.walk ?? null; }
+  /** The waypoint as the street shows it: the exact spot (`at`, null on the way out of another district) and where the
+   *  route there ends (`walk`). */
+  pinShown(): { at: Pos | null; walk: Pos } | null {
     const p = this.gpsPin, s = this.s;
     if (!p || s.travel) return null;
-    if (p.d === s.d) return p.at;
+    if (p.d === s.d) return { at: p.at, walk: p.walk };
     const hop = nextHop(s.d, p.d);
-    return hop === null ? null : gateArrival(s.d, hop);
+    return hop === null ? null : { at: null, walk: gateArrival(s.d, hop) };
   }
   private checkPin() {
     const p = this.gpsPin, s = this.s;
-    if (p && p.d === s.d && !s.travel && dist(p.at, s.runner.pos) < 3) { this.gpsPin = null; sfx.sfx('toast'); this.emit(); }
+    if (p && p.d === s.d && !s.travel && dist(p.walk, s.runner.pos) < 3) { this.gpsPin = null; sfx.sfx('toast'); this.emit(); }
   }
   /** What the Nearby chooser lists, in its order (its highlight lights that thing in the city). */
   private nearbyList: ActTarget[] = [];
@@ -2233,7 +2236,7 @@ export class Game {
     this.view.scene = sceneFor(this.screen, this.started);
     const cm = this.curMenu(), wc = this.worldClock(now, this.dt);
     setGlows(this.glowsNow(now));
-    setPin(this.pinHere());
+    setPin(this.pinShown());
     drawWorld(ctx, this.view, this.s, wc.now, wc.dt, this.bubbles, cm ? cm.at() : null, this.tip ? this.tip.at() : null, this.liveWaypoints(this.clk.now()));
     this.spotlight(ctx, now);
     this.reticle(ctx, now);

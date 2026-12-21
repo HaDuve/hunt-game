@@ -4,7 +4,7 @@ import { ACT_HOLD, ACT_MAX, ACT_PEOPLE, ENGAGE_ZOOM, nextHop, ARRIVE_MS, BREAKOU
 import { lidRainPlaying, setAudioPlatform, unlock } from '../../src/survival/audio';
 import { fakePlatform } from '../../src/survival/fakeAudio';
 import { MIN_PER_SEC, START, fenceHop, grid, newSim, queue } from '../../src/survival/sim';
-import { CITY, GATES, ROADS } from '../../src/survival/city';
+import { CITY, GATES, ROADS, gateArrival } from '../../src/survival/city';
 import { DISTRICT_NEON } from '../../src/survival/neon';
 import { SCALE, centre, dist } from '../../src/survival/world';
 import { TITLE_SCENE } from '../../src/survival/titleScene';
@@ -1236,7 +1236,7 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
   it('pressing the city map sets a waypoint: here it is the point, elsewhere the road out toward it; it clears on arrival', () => {
     deployed(); clk.advance(3000, g);
     g.setPin(g.s.d, 0.5, 0.5);
-    expect(g.pinHere()).toEqual(g.gpsPin!.at);
+    expect(g.pinHere()).toEqual(g.gpsPin!.walk);
     const far = CITY.find((c) => c.id !== g.s.d)!;
     g.setPin(far.id, 0.5, 0.5);
     const hop = nextHop(g.s.d, far.id);
@@ -1244,9 +1244,27 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
     expect(Object.values(CITY[g.s.d].gates)).toContain(hop);
     expect(g.pinHere()).not.toBeNull();
     g.setPin(g.s.d, 0.5, 0.5);
-    g.s.runner.pos = { ...g.gpsPin!.at };
+    g.s.runner.pos = { ...g.gpsPin!.walk };
     clk.advance(50, g);
     expect(g.gpsPin).toBeNull();
+  });
+
+  it('the map waypoint keeps the exact spot pressed: here it is drawn there, from another district once you arrive', () => {
+    deployed(); clk.advance(3000, g);
+    const here = g.s.d, gh = CITY[here].grid;
+    g.setPin(here, 0.3141, 0.7182);
+    expect(g.pinShown()!.at).toEqual({ x: 0.3141 * gh.W, y: 0.7182 * gh.H });
+    expect(g.pinHere()).toEqual(g.gpsPin!.walk);
+    expect(gh.walkable(g.pinHere()!)).toBe(true);
+    // Another district: the street shows the road out (no spot yet), then the exact spot once you're there.
+    const far = CITY.find((c) => c.id !== here && nextHop(here, c.id) !== null)!;
+    g.setPin(far.id, 0.8123, 0.2047);
+    const hop = nextHop(here, far.id)!;
+    expect(g.pinShown()).toEqual({ at: null, walk: gateArrival(here, hop) });
+    g.s.d = far.id;
+    expect(g.pinShown()!.at).toEqual({ x: 0.8123 * far.grid.W, y: 0.2047 * far.grid.H });
+    expect(far.grid.walkable(g.pinShown()!.walk)).toBe(true);
+    g.s.d = here;
   });
 
   it('the camera leans in the busier you are: standing, walking, something in reach, doing something', () => {

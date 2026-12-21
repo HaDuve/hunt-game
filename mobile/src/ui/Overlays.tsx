@@ -11,6 +11,7 @@ import { CLUES, JOKER_INFO, gpsGoal, goalIcon, RIVALS, clock, huntersHere, joker
 import * as sfx from '../../../src/survival/audio';
 import { JOKER_SHORT } from '../game/game';
 import { GPS } from '../../../src/survival/render';
+import { pinOnPlan } from '../../../src/survival/gpsPin';
 import { useGame, useGameObj } from './useGame';
 import { FocusLevel, Press } from './focus';
 import { A, C, font, grad, panel, r, RAW, sans, T, type } from './theme';
@@ -168,7 +169,8 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
       goal: (() => { const e = tr ? null : gpsGoal(s); return e ? { d: s.d, icon: goalIcon(e), x: Math.round(e.at.x / CITY[s.d].grid.W * 200) / 200, y: Math.round(e.at.y / CITY[s.d].grid.H * 200) / 200 } : null; })(),
       nodes: CITY.map((c) => ({ id: c.id, icon: c.icon, name: c.name, rum: !!rumoured(s, c.id), exit: s.runner.clues >= CLUES && s.exit.d === c.id, sub: c.hasSubway, van: c.hasVans, sig: s.clues.some((k) => k.known && k.d === c.id), seen: c.id === s.d ? huntersHere(s).length : undefined })),
       // Your waypoint (pressing the map sets it).
-      pin: x.gpsPin ? { d: x.gpsPin.d, x: Math.round(x.gpsPin.at.x / CITY[x.gpsPin.d].grid.W * 200) / 200, y: Math.round(x.gpsPin.at.y / CITY[x.gpsPin.d].grid.H * 200) / 200 } : null,
+      // Exactly where it was pressed (owner feedback: no rounding, no snapping to a street).
+      pin: x.gpsPin ? { d: x.gpsPin.d, ...pinOnPlan(x.gpsPin) } : null,
     };
   });
   if (!m) return null;
