@@ -434,31 +434,43 @@ function underRoof(d: District, p: Pos): boolean {
   const c = tileToCell(p), x = Math.floor(c.x), y = Math.floor(c.y);
   return isShop(d, x, y) && (wallF.get(`${d.kind}:${x}:${y}`) ?? 1) >= 0.5;
 }
-/** Walls down, as a height factor for one building cell (1 = full, 0 = flat), eased over time. */
-function wallFactor(v: View, d: District, x: number, y: number, shop: boolean, st: number) {
-  const sh = v.tw * 0.2;
-  const full = st * sh;
-  const blocks = (shop && roofLifted(d, x, y, foci)) || foci.some((f, i) => {
+/** What walls down works from: points buildings must not hide (cell units), how high each stands (storeys) and how
+ *  many of the first get your own clearance (you, then your waypoints). */
+export type Foci = { at: Pos[]; z: number[]; hero: number };
+/**
+ * Walls down, the target height factor for one building cell (1 = full, 0 = flat), before easing.
+ * On the street (decision 137): buildings hiding you, what you tapped or a hunter after you sink; a shop's roof lifts
+ * while someone is inside; houses just ahead of you sink softly so the street stays open.
+ * Up on a roof (decision 174; QA: the city vanished around you up there): only foci up on the roofs count, and only a
+ * building taller than the roof such a focus stands on, and in front of it, sinks. Your own roof, its neighbours, ladders,
+ * cables and the street below stay; nothing on the street (waypoints, people, a shop someone is in) lifts or sinks.
+ */
+export function wallTarget(v: View, d: District, x: number, y: number, shop: boolean, st: number, F: Foci): number {
+  const sh = v.tw * 0.2, full = st * sh, up = (F.z[0] ?? 0) > 0;
+  const blocks = (!up && shop && roofLifted(d, x, y, F.at.filter((_, i) => !((F.z[i] ?? 0) > 0)))) || F.at.some((f, i) => {
     if (x + y + 1 <= f.x + f.y) return false; // it's behind the point
-    const fz = fociZ[i] ?? 0;
+    const fz = F.z[i] ?? 0;
     if (fz > 0) {
-      // Up on a roof: your own roofs and anything no taller stay up; only a taller building in front of you sinks.
+      // Up on a roof: its own roof and anything no taller stay up; only a taller building in front of it sinks.
       if (st <= fz + 0.01 || (Math.floor(f.x) === x && Math.floor(f.y) === y)) return false;
       const P = toScreen(v, f.x, f.y);
       if (P.x < toScreen(v, x, y + 1).x - 6 || P.x > toScreen(v, x + 1, y).x + 6) return false;
       return P.y - fz * sh > toScreen(v, x, y).y - full && P.y - fz * sh - v.tw * 0.55 < toScreen(v, x + 1, y + 1).y - fz * sh;
     }
+    if (up) return false;
     const P = toScreen(v, f.x, f.y);
     // Around you, clear a little more: the whole patch of street in front of you stays readable.
-    if (i < heroFoci) { const C = toScreen(v, x + 0.5, y + 0.5); if (Math.hypot(C.x - P.x, (C.y - P.y) * 1.6) < v.tw * 1.25) return true; }
+    if (i < F.hero) { const C = toScreen(v, x + 0.5, y + 0.5); if (Math.hypot(C.x - P.x, (C.y - P.y) * 1.6) < v.tw * 1.25) return true; }
     if (P.x < toScreen(v, x, y + 1).x - 6 || P.x > toScreen(v, x + 1, y).x + 6) return false;
     return P.y > toScreen(v, x, y).y - full && P.y - v.tw * 0.55 < toScreen(v, x + 1, y + 1).y;
   });
+  if (blocks) return 0;
+  if (up || shop) return 1;
   // Houses below you on screen sink too, fading out with distance, so the street ahead of you stays open.
   let soft = 1;
-  for (let i = 0; i < Math.min(heroFoci, foci.length) && !shop; i++) {
-    const f = foci[i];
-    if (fociZ[i]) continue;
+  for (let i = 0; i < Math.min(F.hero, F.at.length); i++) {
+    const f = F.at[i];
+    if ((F.z[i] ?? 0) > 0) continue;
     if (x + y + 1 <= f.x + f.y) continue;
     const P = toScreen(v, f.x, f.y), C = toScreen(v, x + 0.5, y + 0.5);
     const dy = C.y - P.y;
@@ -467,9 +479,14 @@ function wallFactor(v: View, d: District, x: number, y: number, shop: boolean, s
       soft = Math.min(soft, e < 0.7 ? 0 : e < 1.2 ? (e - 0.7) / 0.5 : 1);
     }
   }
+  return soft;
+}
+/** Walls down, as a height factor for one building cell (1 = full, 0 = flat), eased over time. */
+function wallFactor(v: View, d: District, x: number, y: number, shop: boolean, st: number) {
+  const want = wallTarget(v, d, x, y, shop, st, { at: foci, z: fociZ, hero: heroFoci });
   const k = `${d.kind}:${x}:${y}`;
   const f0 = wallF.get(k) ?? 1;
-  const f1 = f0 + ((blocks ? 0 : soft) - f0) * Math.min(1, frameDt / 160);
+  const f1 = f0 + (want - f0) * Math.min(1, frameDt / 160);
   if (Math.abs(f1 - 1) < 0.01) wallF.delete(k); else wallF.set(k, f1);
   // 3D: the same factor as a number-keyed height ratio, so the GPU texture is updated without building strings per cell.
   if (R3) { const nk = d.kind * 4096 + y * 64 + x; if (Math.abs(f1 - 1) < 0.01) wallN.delete(nk); else wallN.set(nk, shop ? (f1 < 0.5 ? 0 : Math.max(0.2 / st, f1)) : Math.max(0.35 / st, f1)); }
@@ -1660,7 +1677,11 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     ...(s.stay ? [{ x: s.stay.house.x + 0.5, y: s.stay.house.y + 0.5 }] : []),
     // People around you stay visible too (decision 71).
     ...s.npcs.filter((n) => !npcInBed(s, n) && Math.hypot(n.pos.x - s.runner.pos.x, n.pos.y - s.runner.pos.y) < 24 && seen(n.pos)).map((n) => tileToCell(n.pos))];
-  fociZ = foci.map((_, i) => (i === 0 ? me.h : 0));
+  // How high each focus stands (decision 174). Up on a roof, what you tapped and your waypoints are up there too (the
+  // roof's height under them); hunters stand where they are; people and houses are on the street.
+  const upHere = (p: Pos | null | undefined) => (me.h > 0 && p ? roofStoreys(R, p) : 0);
+  fociZ = s.travel ? [] : [me.h, ...wps.map((w) => upHere({ x: w.x * SCALE, y: w.y * SCALE })), ...(target ? [upHere(target)] : []), ...(spot ? [upHere(spot)] : []),
+    ...huntersHere(s).filter((h) => h.mode !== 'patrol' && seen(h.pos)).map((h) => hunterLevel(s, h).h)];
   // Visible cell range (generous margin for tall buildings).
   const inView = (x: number, y: number) => {
     const p = toScreen(v, x + 0.5, y + 0.5);
@@ -2257,7 +2278,7 @@ function drawStage(ctx: CanvasRenderingContext2D, v: View, s: SimState, d: Distr
   // Out on the street the district behaves as in a run: the walls in front of the four of you go down, a shop's roof lifts
   // while someone is inside (the hideout as they walk out of it), and anyone under a roof that is still on stays hidden.
   if (f.sink > 0.12) {
-    foci = people.map((p) => ({ x: p.x, y: p.y })); heroFoci = foci.length;
+    foci = people.map((p) => ({ x: p.x, y: p.y })); fociZ = []; heroFoci = foci.length;
     for (let k = 0; k < g.CW + g.CH - 1; k++)
       for (let x = Math.max(0, k - g.CH + 1); x <= Math.min(g.CW - 1, k); x++) {
         const y = k - x, t = g.rows[y][x] as Cell, p = toScreen(v, x + 0.5, y + 0.5);
