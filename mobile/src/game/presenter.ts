@@ -1,0 +1,372 @@
+// The presenter (architecture review, Dec 2026): turns what changed in the sim into what you see and hear: reward pops,
+// world cues, speech bubbles, the radio flash, headline beats, the new-day and arrival cards, and every sound and buzz
+// that goes with them. Game runs it each frame and reads its state for the screen; it never changes a rule. Sound comes
+// in through `SoundPort` (the audio module in the game, a fake in tests), so all of it is unit-tested on a bare sim.
+import { CAT } from '../../../src/survival/names';
+import { beatMeaning, type Meaning } from '../ui/slamPlan';
+import { RADIO_EARSHOT, RADIO_MS, isRadio, type RadioFlash } from '../ui/debrief';
+import { callsign } from '../../../src/survival/radioLook';
+import { toastCue } from './cues';
+import { sayParts, splitLead } from '../../../src/survival/icons';
+import { CITY } from '../../../src/survival/city';
+import { Pos, dist } from '../../../src/survival/world';
+import { CLUES, Need, SimState, clock, dayOf, district, grid, hearsRadio, hour, huntersHere, torchOn } from '../../../src/survival/sim';
+import { RARITY, type RpgFx } from '../../../src/survival/rpg';
+import type * as Audio from '../../../src/survival/audio';
+import { nearFlock } from '../../../src/survival/pigeons';
+import { DAY_CARD_MS, dayCardText, type DayCard } from './dayGoal';
+import { BUBBLE_FADE, Bubble, View, tileToCell, toScreen, weatherAt } from '../../../src/survival/render';
+import { N_, t, untranslate } from '../../../src/survival/i18n';
+
+/** A toast that only relays the hunters' radio (it opens with 📻): unheard without the scanner. */
+export const radioToast = (text: string) => /^📻/u.test(text);
+/** A reward pop (decision 170): a number or a word that floats up from where it was earned. */
+export type Pop = { id: number; text: string; icon?: string; tone: 'xp' | 'good' | 'gold' | 'rare' | 'epic' | 'need' | 'bad'; x: number; y: number; big?: boolean; /** A world cue (cues.ts): always boxed so a word reads over the street, and held for `ms`. */ ms?: number };
+/** Gains inside this many ms of each other climb the chime's ladder. */
+export const LADDER_MS = 2600;
+/** How long a world cue floats (ms): long enough to read a word or three; warnings and wins hold longer. */
+export const CUE_MS = { small: 1800, big: 2400 } as const;
+export const HIT_STOP_MS = 200, CLOSE_SLOW_MS = 650;
+/** `pips`: progress drawn as marks under the title (n of `of` done, the newest one lit) instead of spelt out. */
+export type Beat = { id: number; kind: string; meaning: Meaning; kicker: string; title: string; sub: string; hunter?: { app: unknown; nemesis: boolean; name: string }; pips?: { n: number; of: number } };
+/** Speech bubbles (QA notes): on screen for `show` ms, then a `fade` ms fade; one person at most once every `gap` ms. */
+export const BUBBLE = { show: 2000, fade: BUBBLE_FADE, gap: 3000 };
+export type LocCard = { id: number; small: string; title: string; sub: string; color: string; crest: string };
+
+const TOAST_FX: Record<string, string> = {
+  '💧': 'drink', '🚰': 'tap_water', '🚻': 'tap_water', '🗑️': 'rummage', '🍲': 'slurp', '🥐': 'eat', '☕': 'eat', '🍔': 'eat', '🛏️': 'sleep', '💤': 'sleep',
+  '🃏': 'joker', '💽': 'joker', '🎭': 'joker', '🌑': 'joker', '💨': 'joker', '☎️': 'phone', '🧺': 'dryer', '🫣': 'hide', '🪞': 'mirror', '🤸': 'hop', '🤢': 'bad',
+  '🛒': 'shop', '🏪': 'shop', '🛋️': 'love', '😍': 'love', '🚪': 'door', '🚕': 'lift', '🙂': 'gift', '🎁': 'gift', '😤': 'no', '🙅': 'no', '🔍': 'paper', '📚': 'paper',
+  '🛻': 'hop', '🔊': 'alarm', [N_('🚗 SCREECH')]: 'screech', [N_('🚗 It drove off')]: 'lift',
+  [N_('🕊️ The pigeons burst')]: 'flutter', '🕊️': 'coo', '📰': 'paper', '📌': 'paper', '👕': 'cloth', '👋': 'wake', '⏳': 'locked', '🧩': 'pickup', '💾': 'pickup',
+};
+
+/** Every sound and buzz the presenter makes: the audio module in the game, a recorder in tests. */
+export type SoundPort = Pick<typeof Audio, 'sfx' | 'voice' | 'step' | 'music' | 'lidRain' | 'chase' | 'whoosh' | 'boom' | 'chime' | 'buzz' | 'slam' | 'radar' | 'glitch' | 'relief' | 'clock' | 'heartbeat' | 'pickup' | 'alarm' | 'squelch' | 'sting' | 'warnSting' | 'torchClick'>;
+export type MusicState = Audio.MusicState;
+
+/** What the presenter reads from the game around it (all live: a new run swaps `s` and `flags`). */
+export interface PresenterHost {
+  readonly s: SimState;
+  readonly started: boolean;
+  readonly cine: unknown;
+  readonly speed: number;
+  readonly logOpen: boolean;
+  readonly view: View;
+  readonly flags: { chased: boolean; starving: boolean };
+  paused(): boolean;
+  later(f: () => void, ms: number): void;
+  emit(): void;
+  /** The game's one id counter (pops, beats, cards and effects share it). */
+  nextId(): number;
+  /** A level was earned: bank it for the level-up screen; true when that screen can take it now. */
+  levelUp(level: number, bonus: boolean, now: number): boolean;
+}
+
+type Prev = { d: number; day: number; clues: number; wanted: number; ping: number; log: number; chase: boolean; tick: number; heart: number };
+
+export class Presenter {
+  constructor(private host: PresenterHost, private snd: SoundPort) {}
+
+  bubbles: Bubble[] = [];
+  /** The hunters' newest radio line, flashed in the toast style for RADIO_MS (#61). */
+  radio: RadioFlash | null = null;
+  private radioId = 0;
+  /** New lines in the event log since it was last opened (the log button's badge). Lines are never shown over the street
+   *  (QA round, Dec 2026): what matters floats up off the runner as a world cue (cues.ts). */
+  unread = 0;
+  beat: Beat | null = null;
+  /** The new-day card (day x/x and the day's goal) and the day waiting to be shown. It waits its turn behind a chat, a
+   *  chase, sleep, a trip, a level-up or any menu, and while it is up the level-up and the headline beats wait behind it. */
+  dayCard: DayCard | null = null;
+  dayPending: number | null = null;
+  /** A headline beat raised while the day card was up: shown when it goes. */
+  private beatHeld: Beat | null = null;
+  fx: { id: number; kind: string } | null = null;
+  /** The arrival card: `color` is the district's neon colour (`city.ts`), `crest` the district's icon, drawn as a neon crest (#63). */
+  loccard: LocCard | null = null;
+  alertbar = 0;
+  /** Reward pops on screen, the last reward the screen has answered, and the chime ladder's step. */
+  pops: Pop[] = [];
+  private fxSeen = 0; private ladder = 0; private ladderAt = 0;
+  /** A shard's hit-stop and a close call's slow beat (real ms): Game's time scale reads them. */
+  hitStopUntil = 0; slowUntil = 0;
+  private seenToast = new WeakSet<object>();
+  private prev: Prev | null = null;
+  private nextCooAt = 0; private flockSeen: { key: string; st: string } | null = null;
+  private stepAcc = 0; private lastStepAt = 0; private lastPos: Pos | null = null; private lastCell = ''; private lastTravel: unknown = null;
+  private honkHeard: number | undefined;
+  private torchesOn = new Set<number>();
+  private warned: unknown = null;
+
+  /** A new run: no bubbles, radio, pops, beats or cards left over, and the director starts fresh. */
+  reset() {
+    this.bubbles = []; this.radio = null; this.saidAt.clear(); this.saysLater.clear();
+    this.prev = null;
+    this.pops = []; this.fxSeen = 0; this.ladder = 0; this.hitStopUntil = 0; this.slowUntil = 0;
+    this.beat = null; this.fx = null; this.dayCard = null; this.dayPending = null; this.beatHeld = null;
+  }
+
+  /** A hunter just spotted you: the alert bar, a sting and a buzz. */
+  spotted() {
+    this.alertbar = this.host.nextId();
+    this.snd.sting(); this.snd.buzz([40, 30, 80]);
+    this.pulseFx('spot');
+  }
+  /** Traffic (decision 188): every honk in your district sounds, the ones at you and the ones at someone else. */
+  honk() {
+    const s = this.host.s;
+    if (s.honkAt !== undefined && s.honkAt !== this.honkHeard) { this.honkHeard = s.honkAt; this.snd.sfx('honk'); }
+  }
+  /** Night sounds: a click when a hunter you can see switches a flashlight on, a sting and buzz when a local is about to call. */
+  nightCues() {
+    const s = this.host.s, r = s.runner;
+    if (s.callWarn && s.callWarn !== this.warned) { this.warned = s.callWarn; this.snd.warnSting(); this.snd.buzz([30, 40, 30]); }
+    if (!s.callWarn) this.warned = null;
+    const g = grid(s);
+    const on = new Set<number>();
+    for (const h of huntersHere(s)) if (torchOn(s, h)) {
+      on.add(h.id);
+      if (!this.torchesOn.has(h.id) && !s.travel && g.lineOfSight(r.pos, h.pos) && dist(h.pos, r.pos) < 40) this.snd.torchClick(1 - dist(h.pos, r.pos) / 60);
+    }
+    this.torchesOn = on;
+  }
+
+  // ---------- sound for what happens (decision 89) ----------
+  private toastSound(tm: { text: string; who?: { kind: 'npc' | 'hunter' | 'rival'; id: number }; say?: string }) {
+    const key = Object.keys(TOAST_FX).find((k) => tm.text.startsWith(k) || tm.text.startsWith(t(k)));
+    if (key) this.snd.sfx(TOAST_FX[key]); else if (!tm.who) this.snd.sfx('toast');
+    if (tm.who && tm.say) {
+      const words = tm.say.split(/\s+/).length, syl = Math.max(2, Math.min(7, Math.round(words * 0.9)));
+      const grumpy = /😤|🙅|😠|no\b|leave me|go away|not/i.test(tm.text + tm.say), happy = /!|😍|🙂|♥|sure|of course|take/i.test(tm.say);
+      if (tm.who.kind === 'hunter') this.snd.voice(92, syl, 'grumpy');
+      else if (tm.who.kind === 'rival') this.host.later(() => this.snd.voice(185 + tm.who!.id * 23, syl, 'happy'), 40);
+      else { const n = this.host.s.npcs[tm.who.id]; const pitch = 150 + ((n?.id ?? 0) * 37 % 9) * 14 + (n?.role === 'worker' ? -20 : 0); this.host.later(() => this.snd.voice(pitch, syl, grumpy ? 'grumpy' : happy ? 'happy' : 'flat'), 60); }
+    }
+  }
+  private movementSound(now: number) {
+    const s = this.host.s, r = s.runner;
+    if (s.travel !== this.lastTravel) {
+      if (s.travel) this.snd.sfx(({ walk: 'gate', subway: 'subway', lift: 'lift', van: 'van' } as const)[s.travel.mode]);
+      this.lastTravel = s.travel;
+    }
+    if (s.travel || s.result || !this.host.started) { this.lastPos = null; return; }
+    if (this.lastPos) this.stepAcc += dist(this.lastPos, r.pos);
+    this.lastPos = { ...r.pos };
+    const cell = grid(s).cellAt(r.pos) as string;
+    if (cell === 'd' && this.lastCell !== 'd') this.snd.sfx('door', 0.15);
+    this.lastCell = cell;
+    if (this.stepAcc >= 3 && now - this.lastStepAt > 240 && !r.sleep && !r.hiding) {
+      this.stepAcc = 0; this.lastStepAt = now;
+      this.snd.step(['P', 'B', 'f'].includes(cell) ? 'grass' : ['i', 'c', 'l', 'y', 'z', 'd'].includes(cell) ? 'floor' : 'street');
+    }
+    if (this.stepAcc > 6) this.stepAcc = 3;
+    this.pigeonSound(now);
+  }
+  /** Pigeons you can hear (decision 152): soft coos near a flock on the ground or perched, wings when the nearest takes off or lands. */
+  private pigeonSound(now: number) {
+    const s = this.host.s, r = s.runner;
+    if (r.sleep || r.hiding) return;
+    const near = nearFlock(s, tileToCell(r.pos), 6);
+    if (!near) { this.flockSeen = null; return; }
+    const prev = this.flockSeen;
+    if (prev && prev.key === near.f.key && prev.st !== near.st && (prev.st === 'fly' || near.st === 'fly')) this.snd.sfx('flutter', 0.1);
+    this.flockSeen = { key: near.f.key, st: near.st };
+    if (near.st === 'fly' || now < this.nextCooAt) return;
+    const feeding = r.idle?.verb === 'pigeons';
+    this.nextCooAt = now + (feeding ? 2200 + Math.random() * 2600 : 4500 + Math.random() * 6000);
+    this.snd.sfx('coo', 0.12);
+  }
+  musicFor(): MusicState {
+    const s = this.host.s, r = s.runner, here = huntersHere(s);
+    if (s.result) return 'off';
+    if (here.some((h) => h.mode === 'chase')) return 'chase';
+    if (r.sleep) return 'sleep';
+    if (here.some((h) => h.mode === 'investigate' || h.suspicion >= 40) || s.ping.warned) return 'tension';
+    // Quiet moments sound quiet (QA feedback): sitting, relaxing or waiting on a wash softens the score.
+    if (r.hiding || r.idle || ['i', 'c', 'l', 'y', 'z'].includes(grid(s).cellAt(r.pos) as string)) return 'hidden';
+    const h = hour(s.t);
+    return h >= 21 || h < 6 ? 'night' : 'day';
+  }
+
+  // ---------- toasts ----------
+  /** Who last got a bubble, and when (ms). */
+  private saidAt = new Map<string, number>();
+  /** The newest line still waiting for its speaker's bubble gap, per speaker. */
+  readonly saysLater = new Map<string, { who: Bubble['who']; say: string; at: number }>();
+  /** One bubble over anyone's head at a time (QA notes): it shows for BUBBLE.show ms and fades over BUBBLE.fade; the same
+   *  person speaks again at most every BUBBLE.gap ms. A line that comes sooner waits (only the newest), so nothing stacks. */
+  /** A hunter's radio line: the flash at the top (callsign and look from radioLook), and, only in earshot, a squelch and a
+   *  light tick on the phone (QA round, Dec 2026). */
+  private radioCall(hid: number, say: string) {
+    const s = this.host.s, h = s.hunters.find((x) => x.id === hid), id = ++this.radioId;
+    this.radio = { id, text: sayParts(say).text, call: h ? callsign(h.name, h.id) : undefined, look: 'default' };
+    this.host.later(() => { if (this.radio?.id === id) { this.radio = null; this.host.emit(); } }, RADIO_MS);
+    if (h && h.district === s.d && Math.hypot(h.pos.x - s.runner.pos.x, h.pos.y - s.runner.pos.y) <= RADIO_EARSHOT) { this.snd.squelch(); this.snd.buzz(8); }
+  }
+  say(who: Bubble['who'], say: string, now: number) {
+    // The hunters' radio is theirs alone unless you can hear it (📻 Police scanner, tapped radios: owner's QA round).
+    if (who.kind === 'hunter' && isRadio(say) && !hearsRadio(this.host.s)) return;
+    const k = `${who.kind}${who.id}`, last = this.saidAt.get(k) ?? -1e9;
+    if (now - last < BUBBLE.gap) { this.saysLater.set(k, { who, say, at: last + BUBBLE.gap }); return; }
+    this.saidAt.set(k, now);
+    if (who.kind === 'hunter' && isRadio(say)) this.radioCall(who.id, say);
+    this.bubbles = [...this.bubbles.filter((b) => b.who.kind !== who.kind || b.who.id !== who.id), { who, say, until: now + BUBBLE.show + BUBBLE.fade, at: now }];
+  }
+  updateToasts(now: number) {
+    const heard = hearsRadio(this.host.s);
+    for (const tm of this.host.s.toasts) {
+      if (this.seenToast.has(tm)) continue;
+      this.seenToast.add(tm);
+      // Radio you can't hear (no 📻 scanner, radios not tapped): no line, no bubble, no voice.
+      if (!heard && (radioToast(tm.text) || (!tm.text && tm.who?.kind === 'hunter' && !!tm.say && isRadio(tm.say)))) continue;
+      if (tm.who && tm.say && !this.host.s.result) this.say(tm.who, tm.say, now);
+      this.toastSound(tm);
+      if (!tm.text) continue; // a reaction: bubble only
+      if (!this.host.logOpen) this.unread++;
+      // The log line itself stays in the log. A heard radio relay comes in over the radio flash; anything else that only
+      // the line said floats up off the runner as a world cue.
+      if (radioToast(tm.text)) { if (!this.radio) this.radioRelay(tm.text); continue; }
+      const c = this.host.s.result ? null : toastCue(untranslate(tm.text));
+      if (c) this.cue(c.word, c.tone, splitLead(tm.text).icon ?? undefined, c.big);
+    }
+    // Lines that waited for their speaker's last bubble to clear (one bubble a head, QA notes).
+    if (!this.host.s.result) for (const [k, q] of this.saysLater) if (now >= q.at) { this.saysLater.delete(k); this.say(q.who, q.say, now); }
+    this.bubbles = this.bubbles.filter((b) => b.until > now);
+  }
+  /** A radio relay you can hear (📻 lines from the sim, not a hunter's own words): the radio flash, without a callsign. */
+  private radioRelay(text: string) {
+    const id = ++this.radioId;
+    this.radio = { id, text: splitLead(text).text, look: 'default' };
+    this.host.later(() => { if (this.radio?.id === id) { this.radio = null; this.host.emit(); } }, RADIO_MS);
+  }
+  /** A world cue: a word that floats up off the runner, in place of the old toast over the street. */
+  cue(word: string, tone: Pop['tone'], icon?: string, big = false) {
+    if (!this.host.started) return;
+    this.popAt({ at: this.host.s.runner.pos }, word, tone, icon, true, big ? CUE_MS.big : CUE_MS.small);
+  }
+
+  // ---------- the director (decision 88) ----------
+  beatCard(kind: string, kicker: string, title: string, sub = '', hunter?: Beat['hunter'], pips?: Beat['pips']) {
+    const b: Beat = { id: this.host.nextId(), kind, meaning: beatMeaning(kind), kicker, title, sub, hunter, pips };
+    // The run's end always takes the screen; anything else waits for the day card to go (one big headline at a time).
+    if (this.dayCard && !this.host.s.result) this.beatHeld = b;
+    else { this.beat = b; if (this.host.s.result) this.dayCard = null; }
+  }
+  /** Shows the waiting day card (the newest day, if two rolled over while you were busy). */
+  openDayCard(now: number) {
+    if (this.dayPending === null) return;
+    this.dayCard = { id: this.host.nextId(), at: now, ...dayCardText(this.dayPending) };
+    this.dayPending = null;
+    this.snd.heartbeat(); this.snd.boom(0.5); this.snd.buzz([30, 60, 30]);
+    this.host.emit();
+  }
+  runDayCard(now: number) {
+    if (this.dayCard && now - this.dayCard.at >= DAY_CARD_MS) {
+      this.dayCard = null;
+      if (this.beatHeld) { this.beat = { ...this.beatHeld, id: this.host.nextId() }; this.beatHeld = null; }
+      this.host.emit();
+    }
+  }
+  pulseFx(kind: string) { this.fx = { id: this.host.nextId(), kind }; }
+  director(now: number) {
+    const s = this.host.s;
+    const day = dayOf(s.t), chasing = huntersHere(s).some((h) => h.mode === 'chase') && !s.result;
+    const p: Prev = { d: s.travel ? -1 : s.d, day, clues: s.runner.clues, wanted: s.wanted, ping: s.ping.last?.t ?? 0, log: s.log.length, chase: chasing, tick: this.prev?.tick ?? 0, heart: this.prev?.heart ?? 0 };
+    this.movementSound(now);
+    this.snd.lidRain(s.runner.hiding && !s.travel && !s.result && !this.host.paused() ? weatherAt(s.t).rain : 0);
+    if (!this.host.cine && !s.result) this.snd.music(this.musicFor(), s.wanted);
+    if (!this.prev) { this.prev = p; return; }
+    const o = this.prev;
+    if (chasing !== o.chase) this.snd.chase(chasing, 132 + s.wanted * 14);
+    this.host.flags.chased = chasing;
+    if ((p.d >= 0 && o.d >= 0 && p.d !== o.d) || (p.d >= 0 && o.d === -1)) {
+      const d = district(s), n = huntersHere(s).length;
+      this.loccard = { id: this.host.nextId(), small: clock(s.t), title: d.name.toUpperCase(), color: d.color, crest: d.icon, sub: t('{0} hunter{1} here{2}', n, n === 1 ? '' : 's', s.hunters.some((h) => h.nemesis && h.district === s.d) ? t(' · your nemesis is here') : '') };
+      this.snd.whoosh(1); this.snd.boom(0.35);
+    }
+    if (day > o.day) this.dayPending = day;
+    if (p.clues > o.clues) {
+      this.beatCard('clue', t('Key shard'), p.clues >= CLUES ? t('KEY DECRYPTED') : t('SHARD RECOVERED'), p.clues >= CLUES ? t('Backdoor: {0} {1}', CITY[s.exit.d].icon, CITY[s.exit.d].name) : '', undefined, p.clues >= CLUES ? undefined : { n: p.clues, of: CLUES });
+      this.pulseFx('data'); this.snd.chime(p.clues >= CLUES ? [523, 659, 784, 1047, 1319] : undefined); this.snd.buzz(50);
+      this.hitStopUntil = now + HIT_STOP_MS; this.snd.boom(0.6);
+    }
+    if (p.wanted > o.wanted) { this.beatCard('wanted', t('Heat rising'), t('WANTED {0}', '★'.repeat(p.wanted)), t('Sharper eyes, faster feet')); this.snd.slam(); this.pulseFx('spot'); this.snd.buzz([60, 40, 60]); }
+    if (p.ping !== o.ping && p.ping) { this.pulseFx('ping'); this.snd.radar(); this.snd.buzz(30); }
+    for (const e of s.log.slice(o.log)) {
+      if (e.kind === 'escaped') { const gr = e.grade === undefined ? '' : ['C', 'B', 'A', 'S'][e.grade]; this.beatCard('lost', gr ? t('Grade {0}', gr) : t('Out of sight'), t('LOST THEM'), `${e.mins ? t('{0} min on the run', e.mins) : ''}${e.near !== undefined ? t(' · {0} tiles at the closest', e.near) : ''}`); this.snd.chase(false); this.snd.relief(); if ((e.grade ?? 0) >= 2) this.snd.chime([659, 784, 988, 1319]); }
+      if (e.kind === 'rival') {
+        const left = (s.rivals ?? []).filter((x) => x.caught === null).length;
+        this.beatCard('rival', t('Another hacker down'), e.text.split(' ')[0].toUpperCase() + ' CAUGHT', left ? t('{0} still out there · fewer to split the hunt', left) : t('You are the last one they hunt'));
+        this.snd.boom(0.4); this.snd.buzz([40, 30, 40]);
+      }
+      if (e.kind === 'joker') { this.snd.glitch(); this.snd.whoosh(0.7); this.pulseFx('joker'); }
+    }
+    this.rewards(now);
+    if (s.ping.warned && !s.travel && this.host.speed > 0 && now - p.tick > 1000) { this.snd.clock(); p.tick = now; }
+    const empty = (Object.keys(s.runner.needs) as Need[]).some((k) => s.runner.needs[k] <= 0);
+    this.host.flags.starving = empty && !s.result;
+    if (empty && this.host.speed > 0 && now - p.heart > 1700) { this.snd.heartbeat(); p.heart = now; }
+    this.prev = p;
+  }
+  /** Answers every reward the rules queued since the last frame (decision 170): a pop where it was earned, a chime that
+   *  climbs with each gain in a row, a buzz. Nothing here changes a rule. */
+  private rewards(now: number) {
+    const rp = this.host.s.rpg;
+    if (!rp) return;
+    for (const e of rp.fx) {
+      if (e.n <= this.fxSeen) continue;
+      this.fxSeen = e.n;
+      this.reward(e, now);
+    }
+  }
+  private popAt(e: { at?: Pos }, text: string, tone: Pop['tone'], icon?: string, big = false, ms?: number) {
+    const c = tileToCell(e.at ?? this.host.s.runner.pos), sc = toScreen(this.host.view, c.x, c.y);
+    // Pops fan out a little so two at once stay readable (a boxed cue is ~26 pt tall, so they step 30).
+    const k = this.pops.length;
+    const pop: Pop = { id: this.host.nextId(), text, icon, tone, big, ms, x: sc.x + ((k % 3) - 1) * 26, y: sc.y - 64 - (k % 4) * 30 };
+    this.pops = [...this.pops, pop].slice(-8);
+    this.host.later(() => { this.pops = this.pops.filter((x) => x !== pop); this.host.emit(); }, ms ?? (big ? 1500 : 1100));
+  }
+  private climb(now: number) {
+    this.ladder = now - this.ladderAt < LADDER_MS ? Math.min(14, this.ladder + 1) : 0;
+    this.ladderAt = now;
+    return this.ladder;
+  }
+  /** A reward line the sim never logs (a contract, a set bonus): into the log, and a big gold cue on the street. */
+  private rewardLine(text: string, word: string) {
+    const tm = { t: this.host.s.t, text };
+    this.seenToast.add(tm); this.host.s.toasts.push(tm);
+    if (this.host.s.toasts.length > 30) this.host.s.toasts.shift();
+    if (!this.host.logOpen) this.unread++;
+    this.cue(word, 'gold', splitLead(text).icon ?? undefined, true);
+  }
+  private reward(e: RpgFx, now: number) {
+    if (e.kind === 'xp') { this.popAt(e, `+${e.v}`, 'xp'); this.snd.pickup(this.climb(now)); this.snd.buzz(8); }
+    if (e.kind === 'need') { this.popAt(e, `+${e.v}`, 'need', { thirst: 'water', hunger: 'food', energy: 'zzz' }[e.need!]); this.snd.pickup(this.climb(now), 0.7); this.snd.buzz(10); }
+    if (e.kind === 'close') {
+      this.popAt(e, `${e.text === 'perfect' ? 'GHOSTED' : t('CLOSE CALL')} +${e.v}`, e.text === 'perfect' ? 'gold' : 'good', 'hide', true);
+      this.slowUntil = now + CLOSE_SLOW_MS;
+      this.snd.heartbeat(1.2); this.snd.pickup(this.climb(now) + 4); this.snd.buzz([20, 70, 20]);
+      this.pulseFx(e.text === 'perfect' ? 'gold' : 'good');
+    }
+    if (e.kind === 'grade') { this.popAt(e, `${e.text} +${e.v}`, e.text === 'S' ? 'gold' : 'good', undefined, true); this.snd.buzz(e.text === 'S' ? [30, 40, 30, 40, 60] : 20); }
+    if (e.kind === 'level') {
+      const ready = this.host.levelUp(e.v ?? this.host.s.rpg?.level ?? 1, e.text === 'bonus', now);
+      // The level-up screen takes it from here (decision 171). On a trip, behind a door, in a chat or a chase it waits: a pop says so.
+      if (!ready) { this.popAt(e, e.text === 'bonus' ? t('{0} PICK', CAT.skill.One.toUpperCase()) : t('LEVEL {0}', e.v), 'gold', 'star', true); this.pulseFx('gold'); this.snd.chime([523, 659, 784, 1047]); this.snd.buzz([20, 30, 50]); }
+    }
+    if (e.kind === 'loot') {
+      const tier = e.tier ?? 0;
+      this.popAt(e, RARITY[tier].name.toUpperCase(), (['xp', 'rare', 'epic', 'gold'] as const)[tier], e.text, tier >= 1);
+      this.snd.pickup(4 + tier * 4); if (tier >= 2) { this.snd.chime(tier === 3 ? [523, 784, 1047, 1319, 1568] : [659, 988, 1319]); this.pulseFx(tier === 3 ? 'gold' : 'joker'); }
+      this.snd.buzz(tier >= 2 ? [30, 40, 80] : 14);
+    }
+    if (e.kind === 'cover') { this.popAt(e, t('COVER ×{0}', e.v), 'good'); this.snd.pickup(2 + (e.v ?? 1) * 2, 0.6); this.snd.buzz(6); }
+    if (e.kind === 'coverLost' && (e.v ?? 1) >= 3) { this.popAt(e, t('COVER LOST'), 'bad'); this.snd.sfx('locked'); }
+    if (e.kind === 'contract') { this.rewardLine(`✅ ${e.text}`, t('CONTRACT DONE')); this.snd.chime([784, 988, 1175]); this.snd.buzz([15, 30, 15]); }
+    if (e.kind === 'set') { this.rewardLine(e.text ?? '', t('SET ×{0}', e.v ?? 2)); this.snd.chime([523, 784, 1047]); }
+    if (e.kind === 'lockdown') { this.beatCard('wanted', t('The backdoor is open'), 'LOCKDOWN', t('Every hunter is coming')); this.snd.alarm(); this.snd.slam(); this.pulseFx('spot'); this.snd.buzz([80, 40, 80, 40, 120]); }
+    this.host.emit();
+  }
+}
