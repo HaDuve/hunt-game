@@ -122,7 +122,7 @@ describe('meta-progression', () => {
   });
   it('adds what a contact did this run to their record; new contacts keep what they did on the run you met them', () => {
     const m = newMeta();
-    const app = { skin: 1, hair: 2, len: 1, beard: false };
+    const app = { skin: 1, hair: 2, len: 1 as const, beard: false };
     settle(m, sum({ loyal: [{ name: 'Mo', role: 'cleaner', app, key: 'harbor', since: 1, help: { runs: 1, food: 1 } }] }), 1);
     expect(m.contacts[0].help).toEqual({ runs: 1, food: 1 });
     settle(m, sum({ met: [{ name: 'Mo', key: 'harbor', favours: { tips: 1, food: 2 } }] }), 2);
