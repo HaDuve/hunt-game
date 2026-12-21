@@ -486,7 +486,7 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
 /** An officer's skills as hint rows: the ones the corps learned, then the ones that can unlock during the run. */
 const skillRows = (who: 'boss' | 'elite', known: string[]): [string, string][] => (Object.keys(SKILLS) as CorpSkill[])
   .filter((k) => SKILLS[k].who === who && (SKILLS[k].when === 'run' || known.includes(k)))
-  .map((k) => [SKILLS[k].icon, `${SKILLS[k].name}: ${SKILLS[k].text}${SKILLS[k].when === 'run' ? ` (${SKILLS[k].unlock.replace(/\.$/, '').toLowerCase()})` : ''}`]);
+  .map((k) => { const x = SKILLS[k]; return [x.icon, `${x.name}: ${x.text}${x.when === 'run' ? ` (${x.unlock.replace(/\.$/, '').toLowerCase()})` : ''}`] as [string, string]; });
 const RANK_HINT = (h: { name: string; rank: number; squad: number; where: string; skills?: string[] }): HintBody => h.rank === 2
   ? { title: h.name, sub: 'Boss', icon: 'crown', tone: T.coral, text: 'Runs the hunt city-wide. Moves rookies to wherever you were last pinged, and calls in other districts when you\'re spotted.', rows: [['pin', `Commands from ${h.where}`], ...skillRows('boss', h.skills ?? [])] }
   : h.rank === 1
