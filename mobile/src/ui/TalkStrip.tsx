@@ -54,9 +54,12 @@ export function TalkStrip({ npc, st, compact }: { npc: number; st: TalkStatus; c
   const ch = useChanges(npc, st);
   // One row of four where the dock is wide enough; a 2×2 grid on a phone, so nothing wraps unevenly.
   const wide = useViewport().width >= 480;
-  const cell: ViewStyle | undefined = compact ? undefined : wide ? { flexGrow: 1 } : { width: '48.6%' };
-  const chip = (stat: TalkStat, body: React.ReactNode, extra?: ViewStyle) => (
-    <StatChip key={stat} stat={stat} label={statLabel(st, stat)} card={toHint(statCard(g.s, st, stat))} active={card === stat} compact={compact} style={{ ...cell, ...extra }}>{body}</StatChip>
+  // Readouts, not buttons (owner, Dec 2026): no boxes, only hairlines between them.
+  const cell = (i: number): ViewStyle | undefined => compact ? undefined : wide
+    ? { flexGrow: 1, borderLeftWidth: i ? 1 : 0, borderColor: T.line }
+    : { width: '50%', borderLeftWidth: i % 2 ? 1 : 0, borderTopWidth: i > 1 ? 1 : 0, borderColor: T.line };
+  const chip = (stat: TalkStat, body: React.ReactNode, danger = false) => (
+    <StatChip key={stat} stat={stat} label={statLabel(st, stat)} card={toHint(statCard(g.s, st, stat))} active={card === stat} compact={compact} danger={danger} style={cell(TALK_STATS.indexOf(stat))}>{body}</StatChip>
   );
   const p = st.patience, pTone = p?.endless ? T.magenta : DANGER_TONE[st.danger];
   const mTone = st.mood ? TONE[MOOD_TONE[st.mood]] : T.muted;
@@ -90,20 +93,20 @@ export function TalkStrip({ npc, st, compact }: { npc: number; st: TalkStatus; c
     return (
       <View accessibilityLabel={TALK_STATS.map((k) => statLabel(st, k)).join('. ')} style={{ flexDirection: 'row', alignItems: 'center', gap: u(4) }}>
         {chip('heart', hearts)}
-        {chip('patience', bar, last ? { borderColor: T.danger, backgroundColor: A.danger(0.14) } : undefined)}
+        {chip('patience', bar, last)}
         {chip('mood', mood)}
       </View>
     );
   }
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'stretch', justifyContent: 'space-between', rowGap: u(5), columnGap: u(5) }}>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'stretch', borderTopWidth: 1, borderBottomWidth: 1, borderColor: T.line }}>
       {chip('tier', <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(5) }}>
         <Text style={font('md', '800', { color: T.ink })}>{st.tierName}</Text>
         <View style={{ flexDirection: 'row', gap: u(2) }}>{[0, 1, 2, 3].map((i) => <View key={i} style={{ width: u(4), height: u(9), borderRadius: u(1), backgroundColor: i <= st.tier ? T.cyan : A.white(0.14) }} />)}</View>
       </View>)}
       {chip('heart', hearts)}
-      {chip('patience', bar, last ? { borderColor: T.danger, backgroundColor: A.danger(0.14) } : st.danger === 'low' ? { borderColor: `${T.warn}88` } : undefined)}
-      {chip('mood', mood, st.mood ? { borderColor: `${mTone}66` } : undefined)}
+      {chip('patience', bar, last)}
+      {chip('mood', mood)}
       {pad ? <View style={{ position: 'absolute', right: u(-4), top: u(-8), flexDirection: 'row', gap: u(2) }}><PadGlyph btn="lb" size={16} /><PadGlyph btn="rb" size={16} /></View> : null}
     </View>
   );
@@ -111,21 +114,21 @@ export function TalkStrip({ npc, st, compact }: { npc: number; st: TalkStatus; c
 
 const KICKER: Record<TalkStat, string> = { tier: 'Stage', heart: 'Like', patience: 'Patience', mood: 'Mood' };
 /** One meter: hover, tap or long-press shows its card; `active` (a controller's pick) shows it until it moves on. */
-function StatChip({ stat, label, card, active, compact, style, children }: { stat: TalkStat; label: string; card: HintBody; active: boolean; compact?: boolean; style?: ViewStyle; children: React.ReactNode }) {
+function StatChip({ stat, label, card, active, compact, danger, style, children }: { stat: TalkStat; label: string; card: HintBody; active: boolean; compact?: boolean; danger?: boolean; style?: ViewStyle; children: React.ReactNode }) {
   const h = useHint(card);
   const key = typeof card === 'string' ? card : `${card.title}|${card.sub}|${card.rows?.map((x) => x[1]).join('|')}`;
   useEffect(() => { if (active) void h.show(); else h.hide(); }, [active, key]); // eslint-disable-line react-hooks/exhaustive-deps
   const setRef = (n: unknown) => { h.ref.current = n; };
-  const dangerKicker = stat === 'patience' && (style?.borderColor === T.danger);
+  const dangerKicker = !!danger;
   return (
     <Pressable ref={setRef as never} accessibilityRole="button" accessibilityLabel={label} accessibilityHint="Shows what changes this"
       onHoverIn={() => h.hoverIn(HINT.infoHoverMs)} onHoverOut={h.hoverOut} onPress={h.toggle} onLongPress={h.touch}
-      style={(st) => [{ justifyContent: 'center', gap: u(2), borderRadius: u(r.sm), borderWidth: 1, borderColor: T.lineHi, backgroundColor: (st as { hovered?: boolean }).hovered ? A.white(0.1) : T.well },
-        compact ? { paddingHorizontal: u(4), height: u(22) } : { paddingHorizontal: u(7), paddingVertical: u(4), minHeight: u(40) },
+      style={(st) => [{ justifyContent: 'center', gap: u(2), borderRadius: compact ? u(r.xs) : 0, backgroundColor: (st as { hovered?: boolean }).hovered ? A.white(0.06) : danger ? A.danger(0.12) : 'transparent' },
+        compact ? { paddingHorizontal: u(3), height: u(22) } : { paddingHorizontal: u(8), paddingVertical: u(5), minHeight: u(40) },
         WEB ? ({ cursor: 'help' } as unknown as ViewStyle) : null, style, active ? RING : null]}>
       {compact ? null : <Text style={type.tele('micro', dangerKicker ? T.danger : T.muted)}>{dangerKicker ? 'Last one' : KICKER[stat]}</Text>}
       {children}
-      {dangerKicker && !compact ? <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, borderRadius: u(r.sm), backgroundColor: A.danger(0.35) }, flash]} /> : null}
+      {dangerKicker && !compact ? <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundColor: A.danger(0.35) }, flash]} /> : null}
     </Pressable>
   );
 }
