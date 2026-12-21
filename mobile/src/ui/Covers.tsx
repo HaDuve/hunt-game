@@ -29,6 +29,7 @@ import { CityArt, DistrictLabel, YouPin, mapCentre, metroPath, planBox, spotAt }
 import { MapMarks, MARK_CARD, baseMarks, type MapMark } from './MapMarks';
 import { HoldButton } from './HoldButton';
 import { MapHotspots, districtCard } from './MapHotspots';
+import { GoalTrack, goalHint } from './GoalTrack';
 import { clock, CLUES, SURVIVE_DAYS } from '../../../src/survival/sim';
 
 export const fill = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 } as const;
@@ -36,7 +37,7 @@ export const fill = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0
 /** Title: see-through over the live city, night grade, scanlines, glitching logo, one tap to enter. */
 export function Title({ insets }: { insets: { top: number; bottom: number } }) {
   const g = useGameObj();
-  const t = useGame((x) => ({ runs: x.meta.runs, wins: x.meta.wins, leaks: x.meta.crew.length, ng: x.meta.ng, slot: x.slot, unl: x.meta.unlocked.length, nem: x.meta.nemesis ?? null, tips: x.tipsSeen.size, mus: sfx.musicOn, snd: sfx.soundOn }));
+  const t = useGame((x) => ({ runs: x.meta.runs, wins: x.meta.wins, crew: x.meta.crew, ng: x.meta.ng, slot: x.slot, unl: x.meta.unlocked.length, nem: x.meta.nemesis ?? null, tips: x.tipsSeen.size, mus: sfx.musicOn, snd: sfx.soundOn }));
   // ▶: a flash and a whoosh, then in (T1). A mouse click on the backdrop doesn't start a run (T4); a finger anywhere still does.
   const [go, setGo] = useState(false);
   const start = () => { if (g.screen !== 'title' || go) return; setGo(true); sfx.whoosh(0.7); setTimeout(() => { if (g.screen === 'title') g.enter(); }, 170); };
@@ -47,17 +48,20 @@ export function Title({ insets }: { insets: { top: number; bottom: number } }) {
       <View style={{ flex: 1, width: '100%', maxWidth: u(400), alignSelf: 'center', justifyContent: 'flex-end', gap: u(10), paddingHorizontal: u(22), paddingBottom: u(30 + insets.bottom) }}>
         <GlitchLogo text="SURVIVE" size={66} color={T.ink} glow={A.cyan(0.32)} spacing={-1} delay={0} />
         <GlitchLogo text="THE CITY" size={40} color={T.magenta} glow={tint(T.magenta, 0.4)} spacing={6} delay={150} />
-        {t.runs || t.ng ? (
-          <Animated.View style={[{ flexDirection: 'row', flexWrap: 'wrap', gap: u(6), marginTop: u(10) }, tin(500)]}>
-            {/* New Game+ cycle, then the leak (decision 151): copies of the evidence out, of the three that break the story */}
-            {t.ng ? <View accessible accessibilityLabel={`New Game+ ${t.ng}`}><Badge tone="amber" icon="crown"><Text style={type.num('sm', '800')}>{`+${t.ng}`}</Text></Badge></View> : null}
-            <Stat icon="news" label={`${t.leaks} of ${LEAKS} copies out, ${t.wins} escaped`} hint={STAT_HINT.leaks(t.leaks, t.wins)}><View style={{ flexDirection: 'row', alignItems: 'center', gap: u(6) }}><Pips n={t.leaks} of={LEAKS} size={7} gap={3} color={T.mint} /><Text style={font('sm', '600', { color: T.ink2 })}>leaked</Text></View></Stat>
-            <Stat icon="map" label={`${t.unl} of ${KINDS.length} districts`} hint={STAT_HINT.maps(t.unl)}><Pips n={t.unl} of={KINDS.length} size={6} gap={3} square color={T.ink2} /></Stat>
-            {t.nem ? <Stat nem icon="skull" label={`${t.nem.name} is hunting you`} hint={STAT_HINT.nemesis(t.nem)}><B>{t.nem.name}</B> is hunting you</Stat> : null}
-          </Animated.View>
-        ) : null}
+        {/* The long-term goal (decision 182): three copies out and the story breaks. Shown from the first run on, so the
+            player knows where this ends; New Game+ only wears its crown once the twist has happened. */}
+        <Animated.View style={[{ gap: u(6), marginTop: u(10) }, tin(500)]}>
+          <GoalTrack crew={t.crew} ng={t.ng} wins={t.wins} />
+          {t.runs || t.ng ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: u(6) }}>
+              {t.ng ? <View accessible accessibilityLabel={`New Game+ ${t.ng}`}><Badge tone="amber" icon="crown"><Text style={type.num('sm', '800')}>{`+${t.ng}`}</Text></Badge></View> : null}
+              <Stat icon="map" label={`${t.unl} of ${KINDS.length} districts`} hint={STAT_HINT.maps(t.unl)}><Pips n={t.unl} of={KINDS.length} size={6} gap={3} square color={T.ink2} /></Stat>
+              {t.nem ? <Stat nem icon="skull" label={`${t.nem.name} is hunting you`} hint={STAT_HINT.nemesis(t.nem)}><B>{t.nem.name}</B> is hunting you</Stat> : null}
+            </View>
+          ) : null}
+        </Animated.View>
         {/* The one thing to do: the same solid amber plate as every other screen's ▶ (layout pass). */}
-        <Animated.View style={[{ marginTop: u(t.runs ? 8 : 18), boxShadow: `0 14px 40px ${A.amber(0.18)}` }, tin(700)]}>
+        <Animated.View style={[{ marginTop: u(8), boxShadow: `0 14px 40px ${A.amber(0.18)}` }, tin(700)]}>
           <Btn tier="primary" size="lg" autoFocus icon="play" accessibilityLabel={`Start run ${t.runs + 1}`} onPress={start} sound="big" tip={`Run ${t.runs + 1}`} style={{ minHeight: u(60) }} />
           <View pointerEvents="none" style={[fill, { overflow: 'hidden' }]}><Animated.View style={[fill, grad(`linear-gradient(100deg, transparent 30%, ${A.white(0.28)} 50%, transparent 70%)`), sweep]} /></View>
           {go ? <Animated.View pointerEvents="none" style={[fill, { backgroundColor: A.white(0.9) }, fadeIn(80)]} /> : null}
@@ -85,7 +89,7 @@ const Stat = ({ children, nem, icon, label, hint }: { children: React.ReactNode;
 };
 /** What each record on the title and the save slots means (mini cards). */
 export const STAT_HINT = {
-  leaks: (n: number, wins: number): HintBody => ({ title: 'Evidence leaked', sub: `${n} of ${LEAKS} copies out`, icon: 'news', tone: T.mint, text: `Every escape gets one copy of the evidence out. ${LEAKS} copies and the story breaks: the campaign's ending.`, rows: [['check', `${wins} escape${wins === 1 ? '' : 's'} so far`]] }),
+  leaks: (n: number, wins: number, ng = 0): HintBody => goalHint(ng, n, wins),
   maps: (n: number): HintBody => ({ title: 'Districts unlocked', sub: `${n} of ${KINDS.length}`, icon: 'map', tone: T.cyan, text: 'Kinds of district your runs can drop you into. Reach a new kind and it joins the pool for later runs.' }),
   runs: (n: number, wins: number): HintBody => ({ title: 'Runs', sub: `${n} played`, icon: 'play', tone: T.amber, text: 'Each run is one escape attempt: find the shards, reach the backdoor before the hunters close in.', rows: [['check', `${wins} escaped`], ['skull', `${Math.max(0, n - wins)} caught or collapsed`]] }),
   nemesis: (nm: { name: string; rank: number; traits: Trait[]; caught: number }): HintBody => ({ title: nm.name, sub: `Nemesis · ${RANKS[nm.rank]}`, icon: 'skull', tone: T.coral,
@@ -529,7 +533,7 @@ export function Lineup({ insets }: { insets: { top: number; bottom: number } }) 
 export function Result({ insets }: { insets: { top: number; bottom: number } }) {
   const g = useGameObj();
   const d = useGame((x) => (x.screen === 'result' ? x.debrief() : null)) as Debrief | null;
-  const next = useGame((x) => ({ step: x.resultStep(), best: x.spoils?.settled.best ?? {}, leak: x.spoils?.settled.leak ?? 0, crew: x.meta.crew.map((c) => HOODS[c.hood]?.c ?? T.mint) }));
+  const next = useGame((x) => ({ step: x.resultStep(), best: x.spoils?.settled.best ?? {}, leak: x.spoils?.settled.leak ?? 0, crew: x.meta.crew, ng: x.meta.ng }));
   const [open, setOpen] = useState<Record<string, boolean>>({});
   if (!d) return null;
   const { notes, tips } = debriefNotes(d);
@@ -567,7 +571,7 @@ export function Result({ insets }: { insets: { top: number; bottom: number } }) 
         </Animated.View>
       ) : null}
       <Animated.View style={binShort(delay())}><ScoreCard /></Animated.View>
-      {next.leak ? <Animated.View style={binShort(delay())}><LeakRow leak={next.leak} crew={next.crew} /></Animated.View> : null}
+      {next.leak ? <Animated.View style={binShort(delay())}><LeakRow crew={next.crew} ng={next.ng} /></Animated.View> : null}
       <Animated.View style={[{ flexDirection: 'row', gap: u(6), marginTop: u(4) }, binShort(delay())]}>
         {d.stats.map((x, i) => { const up = (next.best as Record<string, number | undefined>)[x.label]; return (
           <Info key={x.label} pad hint={RESULT_STAT_HINT(x.label, x.value, up)} label={`${x.value} ${x.label}${up ? `, ${up} over your best` : ''}`} style={{ flex: 1 }}>
@@ -712,28 +716,10 @@ export function CountStat({ value, label, icon, i, up }: { value: string; label:
 /** The end screens' button is its icon (decision 141): ▸ on to the pick, ▶ the next run. */
 const CTA_ICON = { pick: 'chevR', next: 'chevR', run: 'chevR', finale: 'news' } as const;
 const CTA_LABEL = { pick: 'To the unlocks', next: 'Continue', run: 'Back to the title', finale: 'The story breaks' } as const;
-/** An escape (decision 151): the copies of the evidence out so far, one hoodie-coloured slot each, the new one popping in.
+/** An escape (decision 151): the goal track (decision 182), the new copy popping in its escapee's hoodie colour.
  *  Why three is on its card (hover, tap or the controller ring). */
-function LeakRow({ leak, crew }: { leak: number; crew: string[] }) {
-  const done = leak >= LEAKS;
-  const hint: HintBody = { title: 'Evidence leaked', sub: `${leak} of ${LEAKS} copies out`, icon: 'news', tone: T.mint,
-    text: done ? 'Three copies out. They can\'t bury this: the story breaks.' : `Every escape gets one copy out. One leak can be buried. Three can't: at ${LEAKS} the story breaks.` };
-  return (
-    <Info pad hint={hint} label={`${leak} of ${LEAKS} copies of the evidence out`} style={{ borderRadius: u(r.md) }}>
-      <View style={[{ flexDirection: 'row', alignItems: 'center', gap: u(12), padding: u(12), borderRadius: u(r.md), borderWidth: 1, borderColor: `${T.mint}44`, borderLeftWidth: 2, borderLeftColor: T.mint }, grad(`linear-gradient(135deg, ${A.mint(0.10)}, ${A.sheet(0.96)} 60%)`)]}>
-        <Icon e="news" size="xl" color={T.mint} />
-        <View style={{ flexDirection: 'row', gap: u(6) }}>
-          {Array.from({ length: LEAKS }, (_, i) => (
-            <Animated.View key={i} style={[{ width: u(26), height: u(26), borderRadius: u(6), alignItems: 'center', justifyContent: 'center', borderWidth: 1.5 },
-              i < leak ? { backgroundColor: crew[i] ?? T.mint, borderColor: crew[i] ?? T.mint, boxShadow: `0 0 14px ${crew[i] ?? T.mint}66` } : { borderColor: T.lineHi, borderStyle: 'dashed' }, i === leak - 1 ? popChip : null]}>
-              {i < leak ? <Icon e="check" size="sm" color={T.void} weight={3} /> : null}
-            </Animated.View>
-          ))}
-        </View>
-        <Text style={[type.tele('sm', T.mint), { flex: 1 }]}>{`${leak}/${LEAKS} LEAKED`}</Text>
-      </View>
-    </Info>
-  );
+function LeakRow({ crew, ng }: { crew: { hood: number }[]; ng: number }) {
+  return <GoalTrack crew={crew} ng={ng} size="lg" fresh />;
 }
 export const Cta = ({ step, onPress, disabled }: { step: keyof typeof CTA_ICON; onPress: () => void; disabled?: boolean }) => (
   <Btn tier="primary" size="lg" disabled={disabled} onPress={onPress} autoFocus icon={CTA_ICON[step]} accessibilityLabel={CTA_LABEL[step]} />
@@ -779,6 +765,7 @@ const RESULT_STAT_HINT = (label: string, value: string, up?: number): HintBody =
 
 // ---------- what changed (decision 83) ----------
 export function Spoils({ insets }: { insets: { top: number; bottom: number } }) {
+  const goal = useGame((x) => ({ crew: x.meta.crew, ng: x.meta.ng, wins: x.meta.wins }));
   const g = useGameObj();
   const sp = useGame((x) => {
     const s = x.spoils, m = x.meta, cards = s ? s.cards : m.offer?.cards ?? [];
@@ -796,6 +783,8 @@ export function Spoils({ insets }: { insets: { top: number; bottom: number } }) 
   const pick = sp.hasOffer && sp.picks ? offerTitle(sp.cards.map((x) => x.c), sp.picks).title : '';
   return (
     <CoverScroll kind="spoils" insets={insets} footer={<Cta step="run" onPress={() => g.nextRun()} disabled={sp.hasOffer} />}>
+      {/* The long-term goal stays in view between runs (decision 182). */}
+      <Animated.View style={dealIn(0)}><GoalTrack crew={goal.crew} ng={goal.ng} wins={goal.wins} /></Animated.View>
       {sp.slot ? <Animated.View accessible accessibilityLabel={`New ${CAT.perk.one} slot: bring ${sp.slots} ${CAT.perk.many} into every run.`} style={[dealIn(0), { flexDirection: 'row', gap: u(12), alignItems: 'center', padding: u(12), borderRadius: u(r.sm), borderWidth: 1, borderColor: `${T.mint}55`, backgroundColor: `${T.mint}12` }]}><Icon e="plus" size="lg" color={T.mint} /><Animated.View style={popChip}><Pips n={sp.slots} of={sp.slots} color={T.mint} size={12} gap={6} pop /></Animated.View>{/* Owner request: the dots alone didn't say what was won. */}<Text style={font('md', '700', { color: T.mint, flex: 1 })}>{`New ${CAT.perk.one} slot: bring ${sp.slots} ${CAT.perk.many} into every run.`}</Text></Animated.View> : null}
       {nem ? <NemesisDossier n={nem.rec} old={nem.kind === 'replaced' ? nem.old?.name : undefined} headline={head} promoted={nem.kind === 'promoted'} fresh={nem.learned} big beaten={nem.kind === 'beaten'} anim={fadeIn(250)} /> : null}
       {sp.cards.length ? (

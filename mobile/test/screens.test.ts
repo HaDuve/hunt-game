@@ -15,6 +15,7 @@ import { CINE, DEPLOY, Game, type Store } from '../src/game/game';
 import { GameContext } from '../src/ui/useGame';
 import { T } from '../src/ui/theme';
 import { DEBRIEF_TONE, type DebriefKind } from '../src/ui/debrief';
+import { SPOILERS } from '../src/ui/ending';
 import { CITY, KINDS } from '../../src/survival/city';
 import { lockBox, CATCH } from '../../src/survival/catch';
 import { motion } from './rn-mock';
@@ -46,6 +47,8 @@ const ended = (kind: DebriefKind) => {
 };
 /** All the `attr="…"` values of one element kind in the markup. */
 const attrs = (html: string, tag: string, attr: string) => [...html.matchAll(new RegExp(`<${tag}\\b[^>]*?\\b${attr}="([^"]*)"`, 'g'))].map((m) => m[1]);
+/** Everything a player can read or hear: the text and the accessibility labels and hint cards in the markup. */
+const html2 = (html: string) => html.replace(/&quot;/g, '"').replace(/&amp;/g, '&');
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
 
 describe('the debrief renders for every ending (#61)', () => {
@@ -205,13 +208,13 @@ describe('the threat screen and the city map render (#54)', () => {
 
 describe('the title, save slots and finale render in neon noir (#62)', () => {
   const crew = (n: number) => Array.from({ length: n }, (_, i) => ({ alias: ['Wren', 'Moth', 'Vex'][i], hood: i + 1, run: i + 2 }));
-  it('the title renders the SURVIVE / THE CITY lockup, the leak pips and the play button', async () => {
+  it('the title renders the SURVIVE / THE CITY lockup, the goal track and the play button', async () => {
     const { Title } = await import('../src/ui/Covers');
     g.meta.runs = 4; g.meta.wins = 2; g.meta.crew = crew(2);
     const html = render(h(Title, { insets }));
     expect(text(html)).toContain('SURVIVE');
     expect(text(html)).toContain('THE CITY');
-    expect(html).toContain('2 of 3 copies out, 2 escaped');
+    expect(html).toContain('Break the story: 2 of 3 copies of the evidence out, 1 copy to go');
     expect(html).toContain('Start run 5');
     expect(html).toContain(T.magenta); // THE CITY is the magenta half of the lockup
   });
@@ -257,6 +260,63 @@ describe('the title, save slots and finale render in neon noir (#62)', () => {
     html = render(h(SlotPicker, { insets }));
     expect(html).toContain('3 of 3 copies out');
     expect(text(html)).toContain('Leaked');
+  });
+});
+
+describe('New Game+ is a surprise until the credits roll (decision 182)', () => {
+  const crew = (n: number) => Array.from({ length: n }, (_, i) => ({ alias: ['Wren', 'Moth', 'Kite'][i], hood: i + 1, run: i + 2 }));
+  // "Slot 2, empty: new game" is a fresh save, not the twist: only New Game+ (and its synonyms) spoils it.
+  const SPOIL = SPOILERS;
+  it('a first playthrough never names New Game+ on the title, the slots, the case file, the unlocks or the ending', async () => {
+    const { Title, Spoils } = await import('../src/ui/Covers');
+    const { SlotPicker, Finale } = await import('../src/ui/Campaign');
+    for (const n of [0, 1, 2, 3]) {
+      g = new Game(memStore(), clk); g.setLayout(390, 844, 90, 700);
+      g.meta.runs = 2 + n; g.meta.wins = n; g.meta.crew = crew(n); g.meta.you = { alias: 'Moth', hood: 2 };
+      expect(html2(render(h(Title, { insets })))).not.toMatch(SPOIL);
+      g.openSlots(); expect(html2(render(h(SlotPicker, { insets })))).not.toMatch(SPOIL); g.closeSlots();
+      g.meta.offer = { cards: [{ kind: 'district', key: KINDS[KINDS.length - 1].key, why: 'New turf' }], picks: 1 };
+      g.screen = 'spoils';
+      expect(html2(render(h(Spoils, { insets })))).not.toMatch(SPOIL);
+      g.meta.offer = null; g.screen = 'title';
+    }
+    g.toFinale();
+    expect(g.finale?.stage).toBe('end');
+    const end = render(h(Finale, { insets }));
+    expect(html2(end)).not.toMatch(SPOIL);
+    expect(text(end)).toContain('The end');
+    expect(text(end)).toContain('nobody is hunting you');
+  });
+  it('the case file of the third escape frames it as the end, not a new start', async () => {
+    const { Result } = await import('../src/ui/Covers');
+    g.meta.crew = crew(2); g.meta.you = { alias: 'Kite', hood: 3 };
+    ended('win');
+    const html = render(h(Result, { insets }));
+    expect(html2(html)).not.toMatch(SPOIL);
+    expect(html).toContain('Break the story: 3 of 3 copies of the evidence out');
+  });
+  it('the twist: the credits roll, then the corp hijacks them and New Game+ is named for the first time', async () => {
+    const { Finale } = await import('../src/ui/Campaign');
+    g.meta.crew = crew(3);
+    g.toFinale(); g.finaleTwist();
+    expect(g.finale?.stage).toBe('twist');
+    // Reduced motion cuts straight to the hijack; otherwise the credits roll first.
+    let html = render(h(Finale, { insets }));
+    expect(text(html)).toContain('Starring');
+    expect(html2(html)).not.toMatch(SPOIL);
+    motion.reduced = true;
+    html = render(h(Finale, { insets }));
+    expect(text(html)).toContain('Signal hijacked');
+    expect(text(html)).toContain('NOT OVER');
+    expect(text(html)).toMatch(/New Game\+/);
+    expect(text(html)).toContain('The leak starts over');
+  });
+  it('after the twist the title wears the crown and the goal becomes "break it again"', async () => {
+    const { Title } = await import('../src/ui/Covers');
+    g.meta.ng = 1; g.meta.runs = 12; g.meta.crew = crew(1);
+    const html = render(h(Title, { insets }));
+    expect(html).toContain('New Game+ 1');
+    expect(html).toContain('Break it again: 1 of 3 copies of the evidence out');
   });
 });
 
@@ -322,38 +382,31 @@ describe('the level-up screen shows ranks and your build as paths (decision 179)
     g.skipLevelBurst();
     expect(g.lvl!.phase).toBe('pick');
   };
-  it('cards carry rank badges and their tag path, never "At 2:" / "At 4:" strings or bare tag counts', async () => {
+  it('the three picks are just icons; name, effect, rank and set progress live in their labels and hover cards', async () => {
     const { LevelUp } = await import('../src/ui/Rewards');
     pick();
     const html = render(h(LevelUp, { maxWidth: 370, maxHeight: 800 }));
     const t = text(html);
-    expect(t).not.toMatch(/At [24]:/);
-    expect(t).not.toMatch(/(GHOST|RUNNER|TALKER|TECH) \d/);
-    expect(t).toContain('RANK I'); // camel, new
-    expect(t).toContain('RANK II'); // a rare cool head climbs 1.5 ranks
-    expect(t).toContain('MAX'); // an epic strong legs tops out
-    expect(t).toContain('★ SET LIT'); // cool head is the second ghost
+    // No text on the picks: no names, effects, rarity words, ranks or "At 2:" strings on screen.
+    for (const s of ['Hydro-recycler', 'Cortex coolant', 'Myomer legs', 'RARE', 'EPIC', 'RANK', 'At 2:', 'At 4:', 'slower']) expect(t, s).not.toContain(s);
+    // Each pick still names itself for screen readers.
+    const labels = attrs(html, 'div', 'aria-label').join(' | ');
+    expect(labels).toContain('Common');
+    expect(labels).toContain('Rare');
+    expect(labels).toContain('Epic');
     expect(html).not.toContain('NaN'); expect(html).not.toContain('undefined');
   });
-  it('your build shows every tag path (even an empty one), the lit bonus, the next one and Luck', async () => {
+  it('your build is one quiet row: tag icons with two stars, the implants held, Luck; no bonus text', async () => {
     const { Build } = await import('../src/ui/Rewards');
     pick();
-    const t = text(render(h(Build, {})));
-    expect(t).toContain('YOUR BUILD');
-    for (const name of ['GHOST', 'RUNNER', 'TALKER', 'TECH']) expect(t).toContain(name);
-    expect(t).toContain('+4% speed while chased'); // runner set lit
-    expect(t).toContain('Close calls pay half again'); // ghost's next star
     const html = render(h(Build, {}));
-    expect(html).toMatch(/aria-label="Luck 3 of 7"|Luck 3 of 7/);
-  });
-  it('the card under the cursor lights its tag row and previews where the pick lands', async () => {
-    const { Build } = await import('../src/ui/Rewards');
-    pick();
-    const plain = render(h(Build, {}));
-    const prev = render(h(Build, { preview: { key: 'cool', rarity: 1, held: false, to: 2 } }));
-    // The ghost path goes from 1 to 2, and a dashed chip for the new skill appears.
-    expect(prev).toContain('1 of 4, up to 2');
-    expect(plain).not.toContain('up to 2');
-    expect(prev).toContain('dashed');
+    const t = text(html);
+    expect(t).toContain('Your build');
+    expect(t).not.toContain('speed while chased');
+    expect(t).not.toContain('Close calls pay half again');
+    const labels = attrs(html, 'div', 'aria-label').join(' | ');
+    expect(labels).toContain('Runner: 2 of 2 stars');
+    expect(labels).toContain('Ghost: 0 of 2 stars');
+    expect(labels).toContain('Luck 3');
   });
 });

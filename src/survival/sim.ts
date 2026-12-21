@@ -310,7 +310,7 @@ export const DURATION: Record<NpcVerb | SpotVerb, number> = {
   climb: ROOF.climb, descend: ROOF.climb, leap: ROOF.leap, ride: 1, dropIn: ROOF.drop, rain: 4, forage: 8,
 };
 /** Chance an NPC in a given mood says yes. */
-const ODDS: Record<'chat' | 'food' | 'water' | 'couch' | 'lift', Record<Mood, number>> = {
+export const ODDS: Record<'chat' | 'food' | 'water' | 'couch' | 'lift', Record<Mood, number>> = {
   chat: { friendly: 0.85, neutral: 0.6, tired: 0.4, busy: 0, suspicious: 0.1, hostile: 0, loyal: 1 },
   food: { friendly: 0.7, neutral: 0.35, tired: 0.3, busy: 0, suspicious: 0, hostile: 0, loyal: 1 },
   water: { friendly: 0.8, neutral: 0.45, tired: 0.4, busy: 0, suspicious: 0, hostile: 0, loyal: 1 },
@@ -443,7 +443,7 @@ export type SimState = {
   /** Pigeon flocks by `flockKey` (pigeons.ts, decision 152): when you last fed them, when a hunter last put them up. */
   flocks?: Record<string, { fed?: number; scared?: number }>;
   /** The conversation you're in: that person stands still until you walk off, go quiet, or wear out their patience. */
-  talk: null | { npc: number; patience: number; last: number };
+  talk: null | { npc: number; patience: number; last: number; /** Patience they started with (the meter's length). */ max?: number };
   /** Next ping time, whether you've been warned, the last ping's circle and a decoy for the next one. */
   ping: { next: number; warned: boolean; last: { d: number; at: Pos; r: number; t: number; lone?: boolean } | null; decoy: { d: number; at: Pos } | null; skipped?: number };
   /** The other hackers the corp is hunting, and their own dice (so they never reshuffle your run). Absent in old saves. */
@@ -2008,7 +2008,7 @@ function finishInner(s: SimState, a: Action) {
         gainXp(s, XP.shard); loot(s, 1);
         toast(s, r.clues >= CLUES ? `💾 Key decrypted! The backdoor is in ${CITY[s.exit.d].name}. It opens at ${EXIT_AT}.` : `💾 Key shard ${r.clues}/${CLUES} recovered. Decrypting… ${Math.round((r.clues / CLUES) * 100)}%`);
         if (s.jokers.length < handSize(s)) {
-          // One chase hack is always on offer (chases are where runs end), then two from the whole pool (decision 181).
+          // One chase hack is always on offer (chases are where runs end), then two from the whole pool (decision 183).
           const k = Math.pow(LUCK_STEP, luck(s)), first = drawJokers(JOKERS.filter((j) => JOKER_DEFS[j].group === 'chase'), 1, k, () => rand(s));
           s.draft = [...first, ...drawJokers(JOKERS.filter((j) => !first.includes(j)), 2, k, () => rand(s))];
           toast(s, `${CAT.joker.emoji} Pick a ${CAT.joker.one}!`);
@@ -2196,7 +2196,7 @@ function finishInner(s: SimState, a: Action) {
       } else toast(s, `${icon} They look annoyed.`, n.pos, { kind: 'npc', id: n.id }, pick(s, ['Mm-hm…', 'You talk a lot, huh.', 'Right. Anyway…']));
       return;
     }
-    if (s.talk?.npc !== n.id) s.talk = { npc: n.id, patience: Math.max(1, PATIENCE[m]) + (buffOn(s, 'coffee') ? JOKER_FX.coffee.patience : 0), last: s.t };
+    if (s.talk?.npc !== n.id) { const p = Math.max(1, PATIENCE[m]) + (buffOn(s, 'coffee') ? JOKER_FX.coffee.patience : 0); s.talk = { npc: n.id, patience: p, max: p, last: s.t }; }
     n.affinity++;
     gainXp(s, XP.chat, n.pos); bump(s, 'chat');
     if (n.affinity === 2) { gainXp(s, XP.friend, n.pos); bump(s, 'friend'); }
@@ -3316,7 +3316,7 @@ function playNewJoker(s: SimState, j: Joker) {
       break;
     }
     case 'badge': s.callWarn = null; toast(s, '🎫 Your ID now reads "press". Locals leave you be.'); break;
-    case 'coffee': if (s.talk) s.talk.patience += JOKER_FX.coffee.patience; toast(s, '☕ A round of coffee on the café\'s tab. Everyone has time for you.'); break;
+    case 'coffee': if (s.talk) { s.talk.patience += JOKER_FX.coffee.patience; if (s.talk.max !== undefined) s.talk.max += JOKER_FX.coffee.patience; } toast(s, '☕ A round of coffee on the café\'s tab. Everyone has time for you.'); break;
     case 'jacket': if (r.look !== 'hacker') s.knownLook = null; toast(s, r.look === 'hacker' ? '🧥 The fabric shifts colour, but it\'s still hacker gear. Swap clothes first.' : '🧥 Your clothes shift colour: the description they have is useless.'); break;
     case 'mask': toast(s, '👁 facejam.exe on. Cameras and eyes slide off you.'); break;
     case 'coldtrail':

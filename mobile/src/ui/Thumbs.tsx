@@ -4,6 +4,8 @@
 // dock): in the clear row the dock keeps above its tool row, or in the screen margins beside the dock on wide screens.
 // An action menu (QA notes) takes over the right-thumb area itself: every choice in a grid that fits where the right thumb
 // reaches, always the same size, so nothing moves when a menu opens or closes.
+import { TalkStrip } from './TalkStrip';
+import type { TalkStatus } from '../../../src/survival/talkStatus';
 import { useEffect, useRef, useState } from 'react';
 import { GestureResponderEvent, Pressable, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
@@ -33,7 +35,7 @@ export function Thumbs({ width, bottom, side }: { width: number; bottom: number;
     if (!on) return null;
     const m = x.curMenu();
     const t = m ? null : x.actTarget();
-    const menu = m ? { title: m.title, sel: Math.min(x.menuSel, m.items.length - 1), items: m.items.map((i) => ({ icon: i.icon, label: i.label, locked: !!i.locked, busy: i.progress != null })) } : null;
+    const menu = m ? { title: m.title, talk: m.talk ?? null, sel: Math.min(x.menuSel, m.items.length - 1), items: m.items.map((i) => ({ icon: i.icon, label: i.label, locked: !!i.locked, busy: i.progress != null })) } : null;
     return { menu, t: t ? { icon: t.primary?.icon ?? t.icon, label: t.primary ? `${t.primary.text} · ${t.label.replace(/ [←↑→↓↖↗↘↙].*$/, '')}` : t.label, more: t.more, locked: t.primary?.locked ?? null, any: true } : null, busy: !!(x.s.runner.sleep || x.s.runner.hiding || x.s.runner.idle) };
   });
   const [stick, setStick] = useState<{ ox: number; oy: number; dx: number; dy: number } | null>(null);
@@ -110,7 +112,7 @@ export function Thumbs({ width, bottom, side }: { width: number; bottom: number;
 type ThumbItem = { icon: string; label: string; locked: boolean; busy: boolean };
 /** The action menu in the right-thumb area: a title line, then up to nine choices in a 3×3 grid inside a box that never
  *  changes size, first choice nearest the thumb (bottom right). More than nine: eight a page and a "more" cell. */
-function ThumbMenu({ menu, page, setPage, style }: { menu: { title: string; sel: number; items: ThumbItem[] }; page: number; setPage: (n: number) => void; style: object }) {
+function ThumbMenu({ menu, page, setPage, style }: { menu: { title: string; talk: { npc: number; status: TalkStatus } | null; sel: number; items: ThumbItem[] }; page: number; setPage: (n: number) => void; style: object }) {
   const g = useGameObj();
   const n = menu.items.length, paged = n > PAGE, per = paged ? PAGE - 1 : PAGE, pages = Math.ceil(n / per);
   // A controller's highlight turns the page with it.
@@ -123,6 +125,7 @@ function ThumbMenu({ menu, page, setPage, style }: { menu: { title: string; sel:
     <Animated.View key={menu.title} style={[style, { borderRadius: u(18), padding: u(8), backgroundColor: A.bg(0.9), borderWidth: 1, borderColor: T.lineHi, boxShadow: `0 10px 30px ${A.black(0.5)}` }, fadeIn(160)]}>
       <View style={{ height: u(head), flexDirection: 'row', alignItems: 'center', gap: u(6), paddingLeft: u(4) }}>
         <Text numberOfLines={1} style={font('md', '800', { flex: 1, color: T.ink })}>{menu.title}</Text>
+        {menu.talk ? <TalkStrip compact npc={menu.talk.npc} st={menu.talk.status} /> : null}
         {pages > 1 ? <Text style={font('xs', '700', { color: T.muted })}>{pg + 1}/{pages}</Text> : null}
         <CloseBtn onPress={() => { setPage(0); g.closeMenu(); }} size={26} />
       </View>

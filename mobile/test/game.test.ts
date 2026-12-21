@@ -4,7 +4,7 @@ import { STOP_BACK, roadToward } from '../../src/survival/gpsRoute';
 import { ACT_HOLD, ACT_MAX, ACT_PEOPLE, ENGAGE_ZOOM, nextHop, ARRIVE_MS, BREAKOUT, CINE, DEPART_MS, DEPLOY, Game, orderNearby, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
 import { lidRainPlaying, setAudioPlatform, unlock } from '../../src/survival/audio';
 import { fakePlatform } from '../../src/survival/fakeAudio';
-import { MIN_PER_SEC, START, fenceHop, grid, newSim, queue } from '../../src/survival/sim';
+import { MIN_PER_SEC, START, fenceHop, grid, newSim, queue, spotsNear } from '../../src/survival/sim';
 import { CITY, GATES, ROADS, gateArrival } from '../../src/survival/city';
 import { DISTRICT_NEON } from '../../src/survival/neon';
 import { SCALE, centre, dist } from '../../src/survival/world';
@@ -1300,7 +1300,8 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
       if (!gr.walkable(p)) continue;
       g.s.runner.pos = p;
       const ts = g.actTargets();
-      if (ts.length >= 2 && ts.some((t) => t.kind === 'spot')) found = true;
+      // The second pick must be a thing with a menu (a ladder climbs at once, no menu).
+      if (ts.length >= 2 && ts[1].kind === 'spot' && ts[1].spot !== 'ladder') found = true;
     }
     expect(found).toBe(true);
     const ts = g.actTargets();
@@ -1374,7 +1375,14 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
   /** A fence with room on both sides in the district you're in, and where you'd stand to hop it. */
   const aFence = () => {
     const gr = grid(g.s);
-    const fc = gr.cells('f').find((c) => fenceHop(g.s, c))!;
+    // A fence with nothing else in reach: a ladder or phone booth there would open its own menu, and two things in reach
+    // turn a tap on yourself into the Nearby chooser.
+    const fc = gr.cells('f').find((c) => {
+      const h = fenceHop(g.s, c);
+      if (!h || spotsNear(g.s, centre(c)).length) return false;
+      g.s.runner.pos = { ...h.at };
+      return g.actTargets().length <= 1;
+    })!;
     return { fc, hop: fenceHop(g.s, fc)! };
   };
   /** The stick direction (screen x right, y down) from tile a toward tile b. */
@@ -1461,6 +1469,12 @@ describe('the end of the campaign (decision 151)', () => {
     g.afterResult();
     expect(g.screen).toBe('finale');
     expect(g.finale?.crew.map((c) => c.alias)).toEqual(['Wren', 'Moth', 'Moth']);
+    // Decision 178: the ending plays as the end; its button rolls the credits and the twist, still on the ending.
+    expect(g.finale?.stage).toBe('end');
+    g.finaleTwist();
+    expect(g.finale?.stage).toBe('twist');
+    expect(g.screen).toBe('finale');
+    expect(g.meta.ng).toBe(0);
     // Closing the app on the ending doesn't skip it.
     const again = new Game(store, clk);
     again.enter();
@@ -1475,6 +1489,28 @@ describe('the end of the campaign (decision 151)', () => {
     // You run as Moth now, so only Wren joins the other hackers.
     expect(g.s.rivals!.map((x) => x.name)).toContain('Wren');
     expect(g.s.rivals!.map((x) => x.name)).not.toContain('Moth');
+  });
+  it('saves from before the surprise keep working: 2 of 3 plays the new ending, a New Game+ save keeps its cycle and crew', () => {
+    const m = newGameMeta();
+    m.runs = 6; m.wins = 2; m.you = { alias: 'Moth', hood: 2 };
+    m.crew = [{ alias: 'Wren', hood: 4, run: 2 }, { alias: 'Moth', hood: 2, run: 5 }];
+    store = memStore({ 'survive.meta': JSON.stringify(m), 'survive.intro': '1' });
+    g = new Game(store, clk); g.setLayout(390, 844, 90, 700);
+    expect(g.meta.crew).toHaveLength(2);
+    winRun(); g.afterResult();
+    expect(g.finale?.stage).toBe('end');
+    // A restart on the twist plays the ending again from the top; nothing is lost.
+    g.finaleTwist();
+    const again = new Game(store, clk); again.enter();
+    expect(again.screen).toBe('finale');
+    expect(again.finale?.stage).toBe('end');
+    // Already in New Game+: the cycle, the old crew and the leak so far load untouched, and the ending is not replayed.
+    const ng = newGameMeta();
+    ng.ng = 2; ng.runs = 30; ng.you = { alias: 'Nyx', hood: 1 }; ng.crew = [{ alias: 'Nyx', hood: 1, run: 29 }]; ng.lastCrew = [{ alias: 'Wren', hood: 4, run: 12 }];
+    const g2 = new Game(memStore({ 'survive.meta': JSON.stringify(ng), 'survive.intro': '1' }), clk);
+    expect(g2.meta).toMatchObject({ ng: 2, crew: [{ alias: 'Nyx' }], lastCrew: [{ alias: 'Wren' }] });
+    g2.enter();
+    expect(g2.screen).not.toBe('finale');
   });
   it('an escape short of the third goes on to the unlocks as before', () => {
     winRun();

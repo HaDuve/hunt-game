@@ -33,6 +33,9 @@ const [dir, out, W = 390, H = 844, name = 'levelup', ui = 'default'] = process.a
   await G(() => window.__game.skipLevelBurst());
   await p.waitForTimeout(400);
   await G(() => window.__game.selectSkill(1));
+  await p.waitForTimeout(600);
+  if (+W < 600) { await p.tap('[aria-label^="Common "]'); await p.waitForTimeout(300); await p.tap('[aria-label^="Rare "]'); }
+  else { const el = p.locator('[aria-label^="Rare "]').first(); const bx = await el.boundingBox(); if (bx) { await p.mouse.move(bx.x + bx.width / 2 - 20, bx.y + bx.height / 2); await p.mouse.move(bx.x + bx.width / 2, bx.y + bx.height / 2, { steps: 4 }); } }
   await p.waitForTimeout(900);
   await p.screenshot({ path: `${out}/${name}.png` });
   if (errs.length) console.log('page errors', errs);
