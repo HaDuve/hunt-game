@@ -79,7 +79,7 @@ export function toCell(v: View, sx: number, sy: number) {
   return { x: (a + b) / 2, y: (b - a) / 2 };
 }
 export const tileToCell = (p: Pos) => ({ x: (p.x + 0.5) / SCALE, y: (p.y + 0.5) / SCALE });
-/** Base cell width on screen (decisions 121, 192): sized by the short side, so a resized window or a rotated tablet adapts
+/** Base cell width on screen (decisions 121, 193): sized by the short side, so a resized window or a rotated tablet adapts
  *  by itself. A portrait phone (390) shows ~5.6 cells across (was 6.2); bigger screens show slightly *fewer* cells on their
  *  short side (cells × (short/390)^-0.05), so a 1440×900 browser sits ~31% closer and 1920×1080 ~35% closer than before
  *  (owner QA, Dec 2026: "zoom in more in-game, especially on web/desktop"). Cap 280 px (was 150: a 1440p screen hit it
