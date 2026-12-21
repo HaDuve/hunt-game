@@ -358,6 +358,8 @@ export type Runner = Mover & {
   idle?: { verb: SpotVerb; spot: SpotKind; at: Pos; since: number; heard?: boolean; scattered?: number[]; done?: boolean } | null;
   /** Curled up in a dumpster: out of sight until you do something else. */
   hiding: boolean;
+  /** The dumpster you're in (the middle of its cell, tiles), and the edge you're peeking over (decision 173), if any. */
+  bin?: Pos | null; peek?: BinSide | null;
   oocUntil: number; clues: number;
   /** What the odd thing you did was (for the debrief). */
   oocWhat?: string;
@@ -566,6 +568,74 @@ export const exitOpen = (s: SimState) => s.t >= START + SURVIVE_DAYS * DAY;
 /** When the exit opens, as players read it. */
 export const EXIT_AT = `08:00 on day ${SURVIVE_DAYS + 1}`;
 export const runnerHidden = (s: SimState) => s.runner.sleep?.quality === 'couch' || s.runner.hiding || !!s.travel;
+
+// ---------- peeking out of a dumpster (decision 173) ----------
+/** The four edges of a dumpster: 0 east (+x), 1 south (+y), 2 west (-x), 3 north (-y). */
+export type BinSide = 0 | 1 | 2 | 3;
+/** Peeking over a dumpster's edge. `half`/`reach`: the view (±40°, 24 tiles) from the edge's middle. `seen`: a hunter in
+ *  front of that edge spots your head within this share of their usual sight; `notice`: and takes it for you within this
+ *  share of their usual notice range. `holdMs`: a push held this long the same way (or pushed again once you're already
+ *  peeking that way) climbs out over that edge. `light`: how far a stick must lean before it can climb you out. */
+export const PEEK = { half: 0.7, reach: 24, seen: 0.45, notice: 0.6, holdMs: 450, light: 0.7 };
+/** The dumpster's footprint in its cell (props.ts FOOT.dumpster), in cell units. */
+const BIN_FOOT = [0.23, 0.36, 0.9, 0.84] as const;
+/** The edge a push `v` (tiles) points at. On screen each edge faces a diagonal, so a straight push (one key, a stick
+ *  straight up) sits between two: it takes the next one clockwise on screen, the same one every time. */
+export function binSide(v: Pos): BinSide {
+  const a = Math.atan2(v.y, v.x) + 0.05;
+  return (((Math.round(a / (Math.PI / 2)) % 4) + 4) % 4) as BinSide;
+}
+const SIDE_DIR: readonly Pos[] = [{ x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 0 }, { x: 0, y: -1 }];
+/** Where the view over edge `side` of the dumpster at `bin` (its cell's middle, tiles) starts, and which way it faces. */
+export function binEdge(bin: Pos, side: BinSide): { o: Pos; a: number; n: Pos } {
+  const c = cellOf(bin), [x0, y0, x1, y1] = BIN_FOOT, mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+  const u = side === 0 ? x1 : side === 2 ? x0 : mx, w = side === 1 ? y1 : side === 3 ? y0 : my;
+  const n = SIDE_DIR[side];
+  return { o: { x: (c.x + u) * SCALE, y: (c.y + w) * SCALE }, a: Math.atan2(n.y, n.x), n };
+}
+/** Is `p` inside the view over the edge you're peeking over? (Nothing while the lid is down.) */
+export function peekSees(s: SimState, p: Pos, reach: number = PEEK.reach): boolean {
+  const r = s.runner;
+  if (!r.hiding || r.peek == null || !r.bin || s.travel) return false;
+  const e = binEdge(r.bin, r.peek), dx = p.x - e.o.x, dy = p.y - e.o.y, d = Math.hypot(dx, dy);
+  if (d > reach || dx * e.n.x + dy * e.n.y <= 0) return false;
+  let a = Math.atan2(dy, dx) - e.a; a = Math.atan2(Math.sin(a), Math.cos(a));
+  if (Math.abs(a) > PEEK.half) return false;
+  // Sight runs from just outside the edge (the edge itself is the dumpster's solid footprint).
+  const g = grid(s), from = g.nearestWalkable({ x: Math.floor(e.o.x + e.n.x * 1.5), y: Math.floor(e.o.y + e.n.y * 1.5) });
+  return d < 2 || g.lineOfSight(from, { x: Math.round(p.x), y: Math.round(p.y) });
+}
+/** Peek over edge `side`, or duck back under the lid with null. */
+export function peek(s: SimState, side: BinSide | null) {
+  const r = s.runner;
+  if (!r.hiding || s.result || inputLocked(s)) return;
+  r.peek = side;
+}
+/** Climb out over edge `side` (or the one you're peeking over) and stand just outside it. */
+export function climbOut(s: SimState, side?: BinSide | null) {
+  const r = s.runner;
+  if (!r.hiding || inputLocked(s) || s.result) return;
+  const sd = side ?? r.peek ?? (r.bin ? streetSide(s, r.bin) : null);
+  if (r.bin && sd != null) {
+    const e = binEdge(r.bin, sd), g = grid(s);
+    r.pos = g.nearestWalkable({ x: Math.floor(e.o.x + e.n.x * 2.5), y: Math.floor(e.o.y + e.n.y * 2.5) });
+    r.path = [];
+  }
+  unhide(s);
+}
+/** The edge of the dumpster at `bin` that faces open street (the first one that does), else east. */
+export function streetSide(s: SimState, bin: Pos): BinSide {
+  const c = cellOf(bin), rows = grid(s).rows;
+  for (const sd of [1, 0, 2, 3] as BinSide[]) { const n = SIDE_DIR[sd]; if (rows[c.y + n.y]?.[c.x + n.x] === '.') return sd; }
+  return 0;
+}
+function unhide(s: SimState) {
+  const r = s.runner;
+  r.hiding = false; r.bin = null; r.peek = null;
+  // A search you started from inside stops when you get out.
+  if (r.current?.action.kind === 'spot' && r.current.action.verb === 'search') { r.current = null; r.queue = []; }
+  toast(s, 'You climb out of the dumpster.');
+}
 export const outOfCharacter = (s: SimState) => s.runner.look === 'hacker' || s.t < s.runner.oocUntil;
 /** Speed multiplier from needs at zero. */
 /** Light feet perk. */
@@ -1068,8 +1138,11 @@ export const inputLocked = (s: SimState) => !!s.travel || (!!s.stay && !!s.runne
 export function queue(s: SimState, a: Action) {
   const r = s.runner;
   if (inputLocked(s) || s.result) return;
+  // From inside the dumpster you can dig through it without climbing out (decision 173).
+  if (r.hiding && a.kind === 'spot' && a.verb === 'search' && r.bin && eq(cellOf(a.at), cellOf(r.bin))) { r.queue = [a]; r.current = null; r.path = []; return; }
+  if (r.hiding && a.kind === 'spot' && a.verb === 'hide' && r.bin && eq(cellOf(a.at), cellOf(r.bin))) return;
   if (r.sleep) wake(s, 'You got up.');
-  if (r.hiding) { r.hiding = false; toast(s, 'You climb out of the dumpster.'); }
+  if (r.hiding) unhide(s);
   if (r.idle) r.idle = null;
   // A stray tap doesn't throw the plan away (decision 138): it waits on your GPS.
   pauseEscort(s);
@@ -1091,12 +1164,14 @@ export function drive(s: SimState, v: Pos | null) {
   const r = s.runner, m = v ? Math.hypot(v.x, v.y) : 0;
   if (!v || m < 1e-3 || inputLocked(s) || s.result) { r.drive = null; return; }
   const u = { x: v.x / m, y: v.y / m }, k = Math.min(1, m);
+  // In a dumpster a push peeks over the edge it points at; only a longer push climbs out (decision 173, `climbOut`).
+  if (r.hiding && !s.travel) { r.drive = null; peek(s, binSide(u)); return; }
   if (!r.drive) {
     const a = r.queue[0];
     // Halfway over a fence: land first.
     if (!(a?.kind === 'spot' && a.verb === 'hop')) {
       if (r.sleep) wake(s, 'You got up.');
-      if (r.hiding) { r.hiding = false; toast(s, 'You climb out of the dumpster.'); }
+      if (r.hiding) unhide(s);
       if (r.idle) r.idle = null;
       pauseEscort(s);
       r.queue = []; r.current = null;
@@ -1156,7 +1231,14 @@ function runDrive(s: SimState, dt: number) {
 export function cancel(s: SimState, i: number) {
   const r = s.runner;
   if (inputLocked(s)) return;
-  if (i === 0) { r.current = null; r.path = []; if (r.sleep) wake(s, 'You got up.'); if (r.hiding) { r.hiding = false; toast(s, 'You climb out of the dumpster.'); } if (r.idle) r.idle = null; }
+  // In a dumpster, stop backs out one step at a time (decision 173): a search, then the peek, then the lid.
+  if (i === 0 && r.hiding) {
+    if (r.current || r.queue.length) { r.current = null; r.queue = []; }
+    else if (r.peek != null) r.peek = null;
+    else climbOut(s);
+    return;
+  }
+  if (i === 0) { r.current = null; r.path = []; if (r.sleep) wake(s, 'You got up.'); if (r.hiding) unhide(s); if (r.idle) r.idle = null; }
   r.queue.splice(i, 1);
 }
 function wake(s: SimState, why: string) {
@@ -1657,7 +1739,8 @@ function finishInner(s: SimState, a: Action) {
     markUsed(s, a.verb, a.at);
     if (a.verb === 'drink') { r.needs.thirst = 100; toast(s, '💧 You drink your fill from the fountain.'); }
     if (a.verb === 'search') {
-      witnessOOC(s, 30, 'digging through a bin');
+      // Under the lid nobody sees you dig (decision 173).
+      if (!r.hiding) witnessOOC(s, 30, 'digging through a bin');
       const scav = 1 - skill(s, 'scav'), roll = rand(s);
       bump(s, 'bin');
       if (roll < LIMIT.bin.empty * scav) toast(s, '🗑️ Nothing but wet cardboard.');
@@ -1707,7 +1790,7 @@ function finishInner(s: SimState, a: Action) {
       } else toast(s, '🤸 Over the fence.');
     }
     if (a.verb === 'hide') {
-      r.hiding = true;
+      r.hiding = true; r.bin = centre(cellOf(a.at)); r.peek = null;
       witnessOOC(s, 30, 'climbing into a dumpster');
       toast(s, '🫣 Lid down. Out of sight.');
     }
@@ -2355,10 +2438,13 @@ function runHunters(s: SimState, dt: number) {
     const d = dist(h.pos, r.pos);
     const tr = h.nemesis?.traits ?? [];
     const eye = tr.includes('nightowl') && (hour(s.t) >= 22 || hour(s.t) < 6) ? 1.4 : 1;
-    const sees = !runnerHidden(s) && d <= VIEW * eye * dark(s) * (1 + WANTED_BOOST.sight * s.wanted) && g.lineOfSight(h.pos, r.pos);
+    // Peeking out of a dumpster (decision 173): only your head shows, over one edge, to a hunter in front of it.
+    const peeking = r.hiding && r.peek != null && !s.travel;
+    const sees = peeking ? peekSees(s, h.pos, VIEW * PEEK.seen * eye * dark(s) * (1 + WANTED_BOOST.sight * s.wanted))
+      : !runnerHidden(s) && d <= VIEW * eye * dark(s) * (1 + WANTED_BOOST.sight * s.wanted) && g.lineOfSight(h.pos, r.pos);
     // At night the dark hides you: notice range follows how lit you are (a beam on you counts as full light).
     const lit = nightK(s.t) > 0 ? (inBeam(s, h, r.pos) ? 1 : lightAt(s, r.pos)) : 1;
-    const range = noticeRange(s) * eye * (tr.includes('eagle') && !outOfCharacter(s) ? 1.33 : 1) * lightRange(lit);
+    const range = noticeRange(s) * eye * (tr.includes('eagle') && !outOfCharacter(s) ? 1.33 : 1) * lightRange(lit) * (peeking ? PEEK.notice : 1);
     const lone = sees && s.t >= h.blindUntil && h.mode !== 'chase' && aloneInPing(s, h);
     if (lone) {
       const p = s.ping.last!;
@@ -2632,7 +2718,7 @@ export function useJoker(s: SimState, i: number) {
     if (!pool.length) { toast(s, '🏠 No safehouse in this district. Try another one.'); return; }
     // It replaces whatever you were doing, like any order you give.
     if (r.sleep) wake(s, 'You got up.');
-    if (r.hiding) { r.hiding = false; toast(s, 'You climb out of the dumpster.'); }
+    if (r.hiding) unhide(s);
     r.queue = []; r.current = null; s.talk = null;
     s.escort = { npc: null, at: g.nearestWalkable(pick(s, pool)), since: s.t }; s.goal = null;
     goTo(g, r, s.escort.at);

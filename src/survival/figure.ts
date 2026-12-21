@@ -379,7 +379,8 @@ export function figure(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y
   const shK = P ? Math.max(0.45, 1 - Math.max(0, P[LIFT]) / 12) : 1;
   ctx.fillStyle = 'rgba(0,0,0,0.25)';
   ctx.beginPath(); ctx.ellipse(0, 0, 5 * s * shK, 2.2 * s * shK, 0, 0, 7); ctx.fill();
-  if (P && P[LIFT] < 0) { ctx.beginPath(); ctx.rect(-30 * s, -60 * s, 60 * s, 52 * s); ctx.clip(); } // sinking into a bin: hidden below its rim
+  // Sinking into a bin, or peeking out of one: hidden below its rim (`rim` units above the feet, 8 by default).
+  if (P && (P[LIFT] < 0 || opts.rim)) { const rim = opts.rim ?? 8; ctx.beginPath(); ctx.rect(-30 * s, -70 * s, 60 * s, (70 - rim) * s); ctx.clip(); }
   if (P) ctx.translate(0, -P[LIFT] * s);
   const lie = P ? P[LIE] : opts.lying ? 1 : 0;
   if (lie > 0) { ctx.rotate((-Math.PI / 2.4) * lie); ctx.translate(4 * s * lie, -2 * s * lie); }
@@ -418,7 +419,7 @@ export function figure(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y
   ctx.restore();
 }
 
-type FigOpts = { /** The 3D renderer draws this person's head itself (headPlacement): leave the sprite's own head out. */ noHead?: boolean; lying?: boolean; alpha?: number; big?: boolean; app?: Appearance; nemesis?: boolean; hood?: string; /** Channels from pose.ts `drive`. */ pose?: Float32Array | null };
+type FigOpts = { /** The 3D renderer draws this person's head itself (headPlacement): leave the sprite's own head out. */ noHead?: boolean; lying?: boolean; alpha?: number; big?: boolean; app?: Appearance; nemesis?: boolean; hood?: string; /** Channels from pose.ts `drive`. */ pose?: Float32Array | null; /** Units above the feet below which nothing shows (a dumpster's rim). */ rim?: number };
 /** Two-bone IK: from a root towards a target, joint bent forward (`bend` 1, knees) or back (-1, elbows). Writes IKJ. */
 const IKJ = { jx: 0, jy: 0, x: 0, y: 0 };
 function ik(x0: number, y0: number, tx: number, ty: number, l1: number, l2: number, bend: number) {
