@@ -140,6 +140,12 @@ export const STEER = { dead: 0.15, repeatMs: 380, repeatEveryMs: 150, holdMs: 70
 export const EDGE_CLOSE_MS = 500;
 /** The level-up screen: how long the burst plays before the three skills deal in; a queued pick's burst is shorter. */
 export const LEVEL_BURST_MS = 1400, LEVEL_NEXT_MS = 750;
+/** How long a waiting level-up holds after a chat or a chase ends, so the screen doesn't slam in on the last line. */
+export const LEVEL_CALM_MS = 1200;
+/** What a level-up must not cut into (playtest: "levelups don't disrupt chats or chases"): a conversation, a chase or
+ *  being spotted, sleep, a trip, the catch. The one rule the level-up screen waits on; the pick stays banked meanwhile. */
+export const levelBusy = (s: SimState): 'chat' | 'chase' | 'sleep' | 'travel' | 'end' | null =>
+  s.result ? 'end' : s.travel ? 'travel' : inChase(s) ? 'chase' : s.talk ? 'chat' : s.runner.sleep ? 'sleep' : null;
 /** What Act reaches: people within this many tiles, spots in the cells (8 tiles each) up to two away (was 11 tiles and the
  *  ring of cells right around you; widened so standing between two things lets you pick either). */
 export const ACT_REACH = 16;
@@ -523,11 +529,25 @@ export class Game {
     this.emit();
   }
   closeJokers() { if (!this.jOpen) return; this.jOpen = false; this.jSel = null; if (this.speed === 0) this.speed = 1; this.emit(); }
-  /** A level-up can take the screen now: in a run, on foot, nothing else mid-beat (a tip, a cutscene, a trip, settings). */
+  /** When the world calmed down last (see levelReady): a level-up waits LEVEL_CALM_MS after a chat or a chase ends. */
+  private lvlCalmAt = -1e9;
+  /** A level-up can take the screen now: in a run, on foot, nothing else mid-beat (a tip, a cutscene, a trip, settings),
+   *  and nothing going on in the street that it would cut into (levelBusy: a chat, a chase, sleep). Until then it waits
+   *  as a pick in the bank and a LEVEL pop. */
+  /** A chat or a chase (or being spotted) also holds a level-up a beat after it ends; a trip, sleep or the catch only
+   *  block it. Tracked every frame, so a level earned in the chase's last tick still waits. */
+  private trackCalm(now: number) {
+    const busy = levelBusy(this.s);
+    if (busy === 'chat' || busy === 'chase' || (this.alert && now < this.alert.until)) this.lvlCalmAt = now;
+  }
   private levelReady() {
-    const s = this.s;
+    const s = this.s, now = this.frameNow;
+    const busy = levelBusy(s);
+    this.trackCalm(now);
+    if (busy) return false;
     return this.started && !s.result && !s.travel && !inputLocked(s) && this.screen === 'none' && !this.overview && !this.breakout && !this.cine
-      && !this.departFx && !this.arriveFx && !this.tip && !this.settingsOpen && !this.flags.ending && !this.flags.deploying;
+      && !this.departFx && !this.arriveFx && !this.tip && !this.settingsOpen && !this.flags.ending && !this.flags.deploying
+      && now - this.lvlCalmAt >= LEVEL_CALM_MS;
   }
   /** Opens the level-up screen for the oldest banked pick (decision 171): the run pauses and the burst plays; anything
    *  else open (jokers, map, log, a menu) gives way. `next` is a queued pick right after the last: a shorter burst. */
@@ -1934,7 +1954,7 @@ export class Game {
     if (e.kind === 'level') {
       this.levelAt = now;
       this.lvlQueue.push({ level: e.v ?? this.s.rpg?.level ?? 1, bonus: e.text === 'bonus' });
-      // The level-up screen takes it from here (decision 171). On a trip or behind a door it waits: a pop says so.
+      // The level-up screen takes it from here (decision 171). On a trip, behind a door, in a chat or a chase it waits: a pop says so.
       if (!this.levelReady()) { this.popAt(e, e.text === 'bonus' ? 'SKILL PICK' : `LEVEL ${e.v}`, 'gold', 'star', true); this.pulseFx('gold'); sfx.chime([523, 659, 784, 1047]); sfx.buzz([20, 30, 50]); }
     }
     if (e.kind === 'loot') {
@@ -2032,6 +2052,7 @@ export class Game {
     // Skip only frames that come early for the target (a 120 Hz display at 60 fps shows every other one).
     if (now - this.last < 1000 / this.targetFps(now) - 2) return false;
     this.pollPad(now);
+    this.trackCalm(now);
     // A push only lasts while it may (a menu, a cover, a trip or the end took over): never walk on by itself.
     if (this.steering && !this.canSteer()) this.letGo();
     else if (this.held && !this.steering && this.canSteer()) this.steer(this.held.x, this.held.y, this.held.raw);
