@@ -8,7 +8,7 @@ import { beatMeaning, type Meaning } from '../ui/slamPlan';
 import { RADIO_MS, isRadio, type RadioFlash } from '../ui/debrief';
 import { drawGlyph, sayParts } from '../../../src/survival/icons';
 import { CITY, KINDS, gateArrival } from '../../../src/survival/city';
-import { Appearance, Escapee, HOODS, Meta, NemesisRec, Reward, RunSetup, Settled, claim, finalePending, newAlias, newGamePlus, newMeta, parseMeta, planRun, rivalCrew, settle } from '../../../src/survival/meta';
+import { Appearance, Escapee, HOODS, Meta, NemesisRec, Reward, RunSetup, Settled, claim, cleanAlias, finalePending, newAlias, newGamePlus, newMeta, parseMeta, planRun, rivalCrew, settle, typingAlias } from '../../../src/survival/meta';
 import { Cell, INDOOR, Pos, SCALE, cellOf, dist } from '../../../src/survival/world';
 import {
   CLUES, SLEEP_FF, IDLE_FF, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, EXIT_AT, TRAVEL_MIN, VERB_LABEL,
@@ -557,6 +557,7 @@ export class Game {
   /** Android's back button (the browser build has none): closes the top overlay, then pauses the run.
    *  Returns false when there's nothing to close, so the system can leave the app. */
   back(): boolean {
+    if (this.aliasDraft !== null) { this.cancelAlias(); return true; }
     if (this.screen === 'intro') { this.introDone(); return true; }
     if (this.screen === 'breakout' || this.breakout) { this.breakoutSkip(); return true; }
     if (this.screen === 'slots') { this.closeSlots(); return true; }
@@ -1256,6 +1257,23 @@ export class Game {
   /** Your handle (decision 131): one is dealt the first time, and kept until you change it. */
   ensureAlias() { if (!this.meta.you.alias) { this.meta.you = { ...this.meta.you, alias: newAlias(Math.random) }; this.saveMeta(); } }
   rerollAlias() { this.meta.you = { ...this.meta.you, alias: newAlias(Math.random, this.meta.you.alias) }; this.saveMeta(); sfx.tick(0.8); this.emit(); }
+  /** Typing your own handle (pressing it on the first briefing screen): the text so far, null when not editing. It goes on
+   *  the shared leaderboard, so it follows the board's rules (cleanAlias). */
+  aliasDraft: string | null = null;
+  editAlias() { if (this.screen !== 'brief' || this.aliasDraft !== null) return; this.aliasDraft = this.meta.you.alias; this.emit(); }
+  typeAlias(raw: string) { if (this.aliasDraft === null) return; this.aliasDraft = typingAlias(raw); this.emit(); }
+  /** "Generate alias" while editing: a dealt handle in the field, kept on Done like a typed one. */
+  generateAlias() { if (this.aliasDraft === null) return; this.aliasDraft = newAlias(Math.random, cleanAlias(this.aliasDraft) ?? this.meta.you.alias); sfx.tick(0.8); this.emit(); }
+  /** Keeps the handle in the field; an empty one keeps the handle you had. False when nothing valid was typed. */
+  doneAlias(): boolean {
+    if (this.aliasDraft === null) return false;
+    const a = cleanAlias(this.aliasDraft);
+    this.aliasDraft = null;
+    if (a && a !== this.meta.you.alias) { this.meta.you = { ...this.meta.you, alias: a }; this.saveMeta(); }
+    this.emit();
+    return !!a;
+  }
+  cancelAlias() { if (this.aliasDraft === null) return; this.aliasDraft = null; this.emit(); }
   setHood(i: number) {
     if (!HOODS[i] || this.meta.you.hood === i) return;
     this.meta.you = { ...this.meta.you, hood: i }; setRunnerHood(HOODS[i].c); this.saveMeta(); sfx.tick(0.8); this.emit();
@@ -1270,6 +1288,7 @@ export class Game {
   }
   /** The threat screen (decision 87, 108): the run as you'll play it, the start on the map and who is hunting you; hold to deploy drops you in. */
   deploy() {
+    if (this.aliasDraft !== null) this.doneAlias();
     const m = this.meta;
     this.setup = { ...this.setup, perks: m.loadout.filter((p) => m.perks.includes(p)).slice(0, m.slots), crew: m.ng ? rivalCrew(m) : undefined };
     this.loadRun(this.runSeed, this.setup);
@@ -1522,7 +1541,7 @@ export class Game {
   /** Slots open from the title only: never with a run or its debrief in progress. */
   openSlots() { if (this.screen !== 'title') return; this.screen = 'slots'; sfx.tick(0.8); this.emit(); }
   closeSlots() { if (this.screen !== 'slots') return; this.screen = 'title'; this.emit(); }
-  toTitle() { if (this.screen !== 'brief' && this.screen !== 'deploy') return; this.deployTimer = 0; this.lineup = null; this.screen = 'title'; sfx.startDrone(); this.emit(); }
+  toTitle() { if (this.screen !== 'brief' && this.screen !== 'deploy') return; this.aliasDraft = null; this.deployTimer = 0; this.lineup = null; this.screen = 'title'; sfx.startDrone(); this.emit(); }
   useSlot(i: number) {
     if (i < 0 || i >= SAVE_SLOTS) return;
     if (i !== this.slot) {

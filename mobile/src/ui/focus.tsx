@@ -68,6 +68,8 @@ class FocusNav {
   }
   setDevice(d: PadFamily) { if (d !== this.device) { this.device = d; this.emit(); } }
   show() { if (!this.visible) { this.visible = true; this.ensure(); this.emit(); void this.place(); } }
+  /** Puts the ring on the layer's autoFocus button again (a panel of new buttons opened in place). */
+  refocus() { this.cur = null; if (this.visible) this.ensure(); this.emit(); }
   /** Keeps the ring on the top layer (an overlay opened or closed). */
   sync() { if (this.visible) this.ensure(); }
   hide() { if (this.visible) { this.visible = false; this.rect = null; if (hints.cur?.id.startsWith('ring:')) hints.hide(); this.emit(); } }
