@@ -1,4 +1,4 @@
-// Hunter pursuit after they lose sight of you (owner spec, Dec 2026, decision 175).
+// Hunter pursuit after they lose sight of you (owner spec, Dec 2026, decision 176).
 // Pure geometry, no dice of its own and no game state: sim.ts decides when, this file decides where.
 //   1. Prediction: from your last fix (where and how fast you were running) the pursuer estimates where you'll be and when.
 //   2. Backup: the other hunters box that spot in: flankers on either side, blockers on the street beyond it and on any

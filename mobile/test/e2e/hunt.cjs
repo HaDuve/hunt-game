@@ -1,4 +1,4 @@
-// Hunt proof shots (decision 175): mid-chase you slip into a side street; the chaser runs on to where it expects you and
+// Hunt proof shots (decision 176): mid-chase you slip into a side street; the chaser runs on to where it expects you and
 // radios for backup, then searches a widening circle while a second hunter holds the gap behind.
 // node hunt.cjs <webDir> <outDir> [2d|3d] [w] [h]
 const { chromium } = require('playwright');

@@ -7,6 +7,7 @@ import { Post3D } from './post3d';
 import { DAY_LIGHT } from './grade';
 import { NIGHT_LOOK, dressDistrict, dressLights, nearestNeons, pickNeons, signGlow, type DressLight, type NeonCand } from './dressing';
 import { Fx3D, fxSceneFrom } from './fx3d';
+import type { SmokeFx } from './smoke';
 import { drawGlyph } from './icons';
 import { HeadPart, MAX_HEAD_PARTS } from './figure';
 import { Stage3D, StageFrame } from './stage3d';
@@ -87,6 +88,8 @@ export type Frame3D = {
   stage?: StageFrame;
   /** The dumpster you peek out of (decision 173): its cell, how far its lid is up (0..1, `lift` stories at the edge) and the edge (0 +x, 1 +y, 2 -x, 3 -y). */
   binLid?: { x: number; y: number; k: number; side: number; lift: number } | null;
+  /** Smoke bomb clouds (decision 175, smoke.ts smokeFx) and whether reduced motion is on. */
+  smoke?: SmokeFx[]; calm?: boolean;
 };
 
 /** World height of one 2D "story" (0.2 tile widths of screen height at a 30° camera). */
@@ -978,7 +981,7 @@ export class Renderer3D {
     if (this.lightDirty) { this.lightDirty = false; this.r.setRenderTarget(this.lightRT); this.r.render(this.lightScene, this.maskCam); this.r.setRenderTarget(null); }
     this.figures(f.figs);
     this.fx.setEnabled(this.fxOn && !(f.stage && f.stage.sink <= 0.12));
-    if (this.fxOn) { this.fx.setWallsTexture(this.U.uFac.value); this.fx.update({ now: f.now, dt: f.dt, nightK: f.nightK, blackout: f.blackout, wet: f.rain ?? 0, camX: f.camX, camY: f.camY, tw: f.tw, w: f.w, h: f.h, dpr: this.sceneDpr(), cy: f.cy }); }
+    if (this.fxOn) { this.fx.setWallsTexture(this.U.uFac.value); this.fx.update({ now: f.now, dt: f.dt, nightK: f.nightK, blackout: f.blackout, wet: f.rain ?? 0, camX: f.camX, camY: f.camY, tw: f.tw, w: f.w, h: f.h, dpr: this.sceneDpr(), cy: f.cy, smoke: f.smoke, calm: f.calm }); }
     if (this.halos && this.fxOn) (this.halos.material as THREE.PointsMaterial).opacity *= 0.25;
     this.post.render(this.scene, c, { nightK: f.nightK, blackout: f.blackout, danger: this.danger, hour: f.hour, caught: f.caught, now: f.now, dt: f.dt, enabled: this.fxOn });
     this.stats.calls = this.fxOn ? this.post.stats.calls : this.r.info.render.calls; this.stats.tris = this.fxOn ? this.post.stats.tris : this.r.info.render.triangles;

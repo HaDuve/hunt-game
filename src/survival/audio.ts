@@ -221,6 +221,16 @@ export function warnSting() {
   tone(o, o.t + 0.16, 466, 'triangle', 0.14, 0.004, 0.32, 554);
   hiss(o, o.t + 0.16, 'bandpass', 1800, 3, 0.05, 0.003, 0.12);
 }
+/** Smoke bomb (decision 175): a dull pop, a fizzing fuse and the long hiss of the cloud rolling out (about 3 s). */
+export function smokeBomb() {
+  const o = ready(0.45); if (!o) return;
+  duckMusic(0.5, 1.4);
+  tone(o, o.t, 150, 'sine', 0.7, 0.004, 0.32, 45);
+  hiss(o, o.t, 'lowpass', 900, 0.8, 0.5, 0.004, 0.18, 200);
+  hiss(o, o.t + 0.02, 'highpass', 5200, 0.7, 0.07, 0.01, 0.35);
+  hiss(o, o.t + 0.05, 'bandpass', 2600, 0.9, 0.2, 0.25, 2.7, 380);
+  hiss(o, o.t + 0.25, 'lowpass', 600, 0.5, 0.14, 0.6, 2.2, 160);
+}
 export function whoosh(secs = 1.6) { const o = ready(0.3); if (o) hiss(o, o.t, 'bandpass', 200, 1.2, 0.3, secs * 0.6, secs * 0.4, 2600); }
 export function sting() {
   const o = ready(0.35); if (!o) return;

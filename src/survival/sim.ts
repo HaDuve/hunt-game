@@ -12,6 +12,7 @@ import { XP, bump, closeCall, dealContracts, fx as rfx, gainXp, gradeChase, hasS
 import { CITY, District, EDGE, GATES, SUBWAY, Side, gateArrival, gateAt, gateDepth, gateStreet } from './city';
 import { Cell, DIRS8, Grid, INDOOR, Pos, SCALE, SOLID, VIEW, cellOf, centre, dist, doorFacing, eq, roomDoorCell, stepLength } from './world';
 import { ROOF, islandAt, leapRoute, nearestLadder, roofFov, roofsOf, seesAcross, type Roofs } from './roofs';
+import { SMOKE, type SmokeCloud, smokeBlocks, smokeGone } from './smoke';
 
 // ---------- tuning ----------
 export const START = 8 * 60; // day 1, 08:00
@@ -69,7 +70,7 @@ export const CHASE_MINUTES = 60;
 // Tuned on 300 bot runs to keep each day's survival where it was before hunters talked (~47%).
 export const RADIO = { ring: 22, giveUp: 25 };
 /** Radio responders (QA notes) aim `lead` minutes ahead of you (at most `max` tiles) and re-aim every `reaim` minutes while
- *  someone has had eyes on you within `fresh` minutes. Losing sight is decision 175's hunt (pursuit.ts). */
+ *  someone has had eyes on you within `fresh` minutes. Losing sight is decision 176's hunt (pursuit.ts). */
 export const GUESS = { max: 45, lead: 3, reaim: 6, fresh: 2 };
 export const MOB = { chance: 0.1, perStar: 0.1, joiners: 2, delay: 12, lasts: 120, rebalanceEvery: 120 };
 /** Game minutes a chasing hunter keeps searching around where they last saw you. */
@@ -161,7 +162,7 @@ export const SNUB_MINUTES = 120;
  *  who sees you there with nobody else around walks over to check you out, is at least half sure at once, and grows sure
  *  `gain`× as fast. A crowd (any local in the area in its sight) hides you. */
 export const LONE = { window: 30, gain: 2.5, floor: 50, check: 30, nightWindow: 45, nightCrowd: 2 };
-/** The suspicion tail (owner spec, decision 175). The pinged area widens with the time since the ping at a hacker's walking
+/** The suspicion tail (owner spec, decision 176). The pinged area widens with the time since the ping at a hacker's walking
  *  pace (`SPEED.runner`), by at most `grow` tiles. A hunter who sees a lone figure in it tails them at `speed` (faster than a
  *  walk, not a run), following as closely as they can. Sprinting or anything odd in their sight starts the chase. Stay
  *  normal in their sight for `clear` minutes, or out of it for `lost` minutes, and they let you go and sweep the widened area
@@ -244,7 +245,7 @@ export const JOKER_INFO: Record<Joker, { icon: string; name: string; text: strin
   reveal: { icon: '📡', name: 'Ping the hunters', text: 'See every hunter in this district for 90 min.' },
   decoy: { icon: '🎭', name: 'Fake ping', text: 'The next ping points here, not at you.' },
   blackout: { icon: '🌑', name: 'Blackout', text: 'Lamps and cams die for 45 min. Hunters see a third as far.' },
-  smoke: { icon: '💨', name: 'Smoke bomb', text: 'Every chase on you ends at once.' },
+  smoke: { icon: '💨', name: 'Smoke bomb', text: 'Every chase on you ends, and for a few seconds nobody sees into or through the cloud.' },
   scan: { icon: '📶', name: 'Signal tracer', text: 'Pinpoint the nearest dead drop, and see hunters for 40 min.' },
   regen: { icon: '🔋', name: 'Regeneration', text: 'Off the grid for 10 h: no ping finds you, and rest works twice as fast.' },
   safehouse: { icon: '🏠', name: 'Safehouse', text: 'A safe bed nearby: hidden, fed and rested by morning.' },
@@ -368,13 +369,13 @@ export type Hunter = Mover & {
   prey?: number;
   /** Chase memory (QA notes): whether they saw you last tick, and when a radio responder last re-aimed. */
   saw?: boolean; aimAt?: number;
-  /** Tailing a lone figure in the pinged area (decision 175): since when, and when they last had them in sight. */
+  /** Tailing a lone figure in the pinged area (decision 176): since when, and when they last had them in sight. */
   tail?: { since: number; seenAt: number };
   /** The ping (its time) after which this hunter already tailed someone and let them go. */
   tailedPing?: number;
-  /** Their part in a hunt after losing you (decision 175): pursuer, flank, block, cutoff or search. */
+  /** Their part in a hunt after losing you (decision 176): pursuer, flank, block, cutoff or search. */
   role?: HuntRole;
-  /** Still running for a moment after the chase turned into a search (decision 175): until this game minute. */
+  /** Still running for a moment after the chase turned into a search (decision 176): until this game minute. */
   runUntil?: number;
   /** Today's elite (decision 170): a keycard on the belt, there to be lifted. */
   card?: boolean;
@@ -472,6 +473,8 @@ export type SimState = {
   /** Three jokers to pick one from (after a clue), or null. */
   draft: Joker[] | null;
   revealUntil: number;
+  /** Smoke bomb clouds on the streets (decision 175): hunters can't see into or through them while they're thick. Optional for older saves. */
+  smoke?: SmokeCloud[];
   /** The last time a hunter spotted you (starts a chase): the UI flashes an alert. */
   spotted: { hunter: number; t: number } | null;
   /** A night at a host's place: their door (tile) and the house cell you sleep in. */
@@ -492,10 +495,10 @@ export type SimState = {
   /** What the hunters last knew of you (QA notes): where and when a hunter last had eyes on you, and which way you were
    *  going (tiles per game minute). Shared over the radio. */
   track?: { d: number; at: Pos; t: number; vx: number; vy: number; z?: 0 | 1 } | null;
-  /** The hunt after they lost sight of you (decision 175): their prediction of where you'd be and when, the gap a cutoff
+  /** The hunt after they lost sight of you (decision 176): their prediction of where you'd be and when, the gap a cutoff
    *  holds, and whether they are still closing in on the spot or searching round it (since when, and until when). */
   hunt?: (Prediction & { d: number; since: number; phase: 'pursuit' | 'search'; searchSince: number; until: number; cut: Pos | null }) | null;
-  /** You keep running for a moment after the chase turns into a search (decision 175): until this game minute. */
+  /** You keep running for a moment after the chase turns into a search (decision 176): until this game minute. */
   runOnUntil?: number;
   /** Your walking velocity, smoothed (tiles per game minute), and where you were last tick. */
   rVel?: Pos; rPrev?: Pos | null;
@@ -710,7 +713,7 @@ export const outOfCharacter = (s: SimState) => s.runner.look === 'hacker' || s.t
 /** Speed multiplier from needs at zero. */
 /** Light feet perk. */
 export const inChase = (s: SimState) => s.hunters.some((h) => h.district === s.d && h.mode === 'chase');
-/** Running from hunters: in a chase, or for a moment after it turned into a search (decision 175). */
+/** Running from hunters: in a chase, or for a moment after it turned into a search (decision 176). */
 export const runningOn = (s: SimState) => inChase(s) || s.t < (s.runOnUntil ?? 0);
 /** A hunter running: chasing, after another hacker, or carrying on for a moment after losing you. */
 export const hunterRuns = (s: SimState, h: Hunter) => h.mode === 'chase' || h.prey !== undefined || s.t < (h.runUntil ?? 0);
@@ -865,6 +868,7 @@ export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()
   s.log = [];
   s.chase = null;
   s.blackoutUntil = 0;
+  s.smoke = [];
   s.torchNight = -1; s.callWarn = null; s.lastCall = {};
   const ed = pick(s, CITY.map((c) => c.id));
   const eg = CITY[ed].grid;
@@ -1695,7 +1699,7 @@ function depart(s: SimState, mode: TravelMode, to: number, driver?: Npc, lane = 
     : stop ? dest.grid.nearestWalkable(stop)
     : pick(s, dest.streets.filter((p) => dist(p, { x: dest.grid.W / 2, y: dest.grid.H / 2 }) < 60));
   // Traces (decision 34): seen boarding, transit logs when wanted, a lift driver who talks.
-  const seen = huntersHere(s).some((h) => s.t >= h.blindUntil && dist(h.pos, r.pos) <= VIEW * (1 + WANTED_BOOST.sight * s.wanted) && g.lineOfSight(h.pos, r.pos));
+  const seen = huntersHere(s).some((h) => s.t >= h.blindUntil && dist(h.pos, r.pos) <= VIEW * (1 + WANTED_BOOST.sight * s.wanted) && g.lineOfSight(h.pos, r.pos) && !smokedOut(s, h.pos, r.pos));
   const traces: { delay: number; why: string }[] = [];
   if (seen) traces.push({ delay: TRACE_DELAY.seen, why: 'a hunter saw you leave' });
   if (mode === 'subway' && s.wanted >= 2 && !s.perks.includes('transit')) traces.push({ delay: TRACE_DELAY.transitLog, why: 'transit logs flagged you' });
@@ -1796,7 +1800,7 @@ function cutOff(s: SimState, h: Hunter, i: number, n: number): Pos | null {
   const ahead = Math.min(GUESS.max, hd.v * Math.max(GUESS.lead, eta * 0.6) + (s.t - tk.t) * hd.v);
   return g.nearestWalkable({ x: tk.at.x + hd.ux * ahead - hd.uy * spread, y: tk.at.y + hd.uy * ahead + hd.ux * spread });
 }
-// ---------- the hunt after they lose sight of you (decision 175; geometry in pursuit.ts) ----------
+// ---------- the hunt after they lose sight of you (decision 176; geometry in pursuit.ts) ----------
 const chaseSpeed = (s: SimState, h: Hunter) => SPEED.chase * CHASE_RUN * (h.nemesis?.traits.includes('sprinter') ? 1.12 : 1) * (1 + WANTED_BOOST.speed * s.wanted);
 /** The hunt in your district, if one is on. */
 export const huntHere = (s: SimState) => (s.hunt && s.hunt.d === s.d && s.t < s.hunt.until ? s.hunt : null);
@@ -2848,6 +2852,8 @@ function runNight(s: SimState, h: Hunter, sees: boolean, oldPos: Pos, dt: number
 
 // ---------- hunters ----------
 const dark = (s: SimState) => (s.t < s.blackoutUntil ? BLACKOUT_SIGHT : 1);
+/** A thick smoke cloud in this district stands between a and b (decision 175). */
+export const smokedOut = (s: SimState, a: Pos, b: Pos) => smokeBlocks(s.smoke, s.d, a, b, s.t);
 export const BLACKOUT_SIGHT = 0.35;
 /** The hunters know what you're wearing: they've seen it, or heard it described. Hacker clothes are on every hunter's screen. */
 export const outfitKnown = (s: SimState) => s.runner.look === 'hacker' || s.knownLook === s.runner.look;
@@ -2888,7 +2894,7 @@ export const noticeRange = (s: SimState) => dark(s) * crowdCover(s) * (s.escort 
   (outOfCharacter(s) ? VIEW : DISGUISED_RANGE * (outfitKnown(s) ? OUTFIT.known : 1) * (1 + DAILY_SHARPEN * (dayOf(s.t) - 1)) * (1 + EMPTY_NOTICE * emptyCount(s)) * (1 - skill(s, 'face')) * (hasSet(s, 'ghost', 4) ? 0.9 : 1) * (sprinting(s) ? SPRINT.notice : 1)) * (1 + WANTED_BOOST.sight * s.wanted);
 
 /** Shortly after a ping, are you the only person this hunter can see inside the pinged area? */
-/** The last ping's area, widened by how far a hacker could have walked since (decision 175). */
+/** The last ping's area, widened by how far a hacker could have walked since (decision 176). */
 export const pingReach = (s: SimState) => { const p = s.ping.last; return p ? p.r + Math.min(TAIL.grow, SPEED.runner * Math.max(0, s.t - p.t)) : 0; };
 /** Something a hunter tailing you takes as proof (decision 174): sprinting, your hacker look, or anything out of character. */
 export const actsOdd = (s: SimState) => sprinting(s) || outOfCharacter(s);
@@ -2919,8 +2925,8 @@ function runHunters(s: SimState, dt: number) {
     const eye = tr.includes('nightowl') && (hour(s.t) >= 22 || hour(s.t) < 6) ? 1.4 : 1;
     // Peeking out of a dumpster (decision 173): only your head shows, over one edge, to a hunter in front of it.
     const peeking = r.hiding && r.peek != null && !s.travel;
-    const sees = peeking ? !hz(h) && !h.climb && peekSees(s, h.pos, VIEW * PEEK.seen * eye * dark(s) * (1 + WANTED_BOOST.sight * s.wanted))
-      : !runnerHidden(s) && !h.climb && eyesOn(s, h.pos, hz(h), VIEW * eye * dark(s) * (1 + WANTED_BOOST.sight * s.wanted));
+    const sees = !smokedOut(s, h.pos, r.pos) && (peeking ? !hz(h) && !h.climb && peekSees(s, h.pos, VIEW * PEEK.seen * eye * dark(s) * (1 + WANTED_BOOST.sight * s.wanted))
+      : !runnerHidden(s) && !h.climb && eyesOn(s, h.pos, hz(h), VIEW * eye * dark(s) * (1 + WANTED_BOOST.sight * s.wanted)));
     if (sees && onRoof(s)) markRoofKnown(s);
     // At night the dark hides you: notice range follows how lit you are (a beam on you counts as full light).
     const lit = nightK(s.t) > 0 ? (inBeam(s, h, r.pos) ? 1 : lightAt(s, r.pos)) : 1;
@@ -2942,7 +2948,7 @@ function runHunters(s: SimState, dt: number) {
       }
     }
     closeCall(s, h, d, sees);
-    // The tail (decision 175): keep them in sight, step in the moment they bolt or slip up, let them go if they're nobody.
+    // The tail (decision 176): keep them in sight, step in the moment they bolt or slip up, let them go if they're nobody.
     if (h.tail && h.mode !== 'investigate') h.tail = undefined;
     if (h.tail) {
       h.giveUpAt = s.t + TAIL.lost + 1;
@@ -3038,7 +3044,7 @@ function runHunters(s: SimState, dt: number) {
       s.result = { kind: 'caught', text: 'A hunter saw where you vanished and pulled you out of the dumpster.', by: h.id };
       note(s, 'end', 'Pulled out of the dumpster', { why: ['hid while a hunter watched'], scene: catchScene(s) });
     }
-    // Out of sight mid-chase (decision 175): they predict where you'll be and when, run for that spot and call backup to box
+    // Out of sight mid-chase (decision 176): they predict where you'll be and when, run for that spot and call backup to box
     // it in. Someone else's eyes on you count too: the radio keeps them on your heels. At the spot with no sign of you, or
     // once you'd have been and gone, the chase turns into a search.
     if (h.mode === 'chase' && !sees && s.t < h.chaseUntil) {
@@ -3090,7 +3096,7 @@ function runHunters(s: SimState, dt: number) {
       h.blindUntil = Math.max(h.blindUntil, s.t + (hunt ? SEARCH.blind : LOST_COOLDOWN));
       h.role = undefined; h.tail = undefined;
       if (hunt) {
-        // Into the search (decision 175): the first one there calls it, and a second hunter holds the gap behind.
+        // Into the search (decision 176): the first one there calls it, and a second hunter holds the gap behind.
         h.mode = 'investigate'; h.role = 'search'; h.lead = 'a search'; h.giveUpAt = hunt.until;
         if (hunt.phase === 'pursuit') startSearch(s, hunt, h);
         runRole(s, h);
@@ -3147,6 +3153,7 @@ export function tick(s: SimState, dt: number) {
   const day = Math.floor((s.t - RESTOCK_HOUR * 60) / DAY);
   if (day > s.restockDay) { s.restockDay = day; for (const ps of s.people) for (const n of ps) n.stock = { ...n.stockMax }; }
   runPing(s);
+  runSmoke(s);
   runRivals(s);
   if (s.travel) {
     if (s.t >= s.travel.arrive) arrive(s);
@@ -3204,7 +3211,7 @@ function runPing(s: SimState) {
   // A bloodhound nemesis always answers.
   const hound = s.hunters.find((h) => h.district === d && h.mode !== 'chase' && h.nemesis?.traits.includes('bloodhound'));
   if (hound && !hs.includes(hound)) hs.push(hound);
-  // The search ends at the next ping (decision 175): its hunters are free for the ping or back on patrol.
+  // The search ends at the next ping (decision 176): its hunters are free for the ping or back on patrol.
   if (s.hunt?.d === d) s.hunt = null;
   for (const h of hs) {
     h.mode = 'investigate'; h.role = undefined;
@@ -3264,7 +3271,9 @@ export function useJoker(s: SimState, i: number) {
     const chasing = huntersHere(s).filter((h) => h.mode === 'chase');
     // They lose you in the cloud, but keep looking around where you were.
     for (const h of chasing) { h.mode = 'investigate'; h.target = { ...r.pos }; h.repathAt = 0; h.giveUpAt = s.t + 30; h.suspicion = 0; h.blindUntil = s.t + JOKER_TIME.smokeBlind * jokerDayK(s, 'smoke'); }
-    toast(s, chasing.length ? '💨 Smoke! You vanish in the cloud.' : '💨 Smoke drifts away. Nobody was chasing you.');
+    // The cloud itself (decision 174): for a few seconds nobody sees into it or through it.
+    dropSmoke(s, r.pos);
+    toast(s, chasing.length ? '💨 Smoke! You vanish in the cloud.' : '💨 Smoke! Nobody sees through the cloud.');
   }
   if (j === 'scan') {
     const c = s.clues.slice().sort((a, b) => (a.d === s.d ? 0 : 1) - (b.d === s.d ? 0 : 1) || dist(a.at, r.pos) - dist(b.at, r.pos))[0];
@@ -3276,6 +3285,16 @@ export function useJoker(s: SimState, i: number) {
   // Burner phone: you keep it, and it recharges.
   if (s.perks.includes('burner')) s.jokerReady[j] = s.t + PERK_TUNING.jokerRecharge;
   else s.jokers.splice(i, 1);
+}
+/** Drop a smoke cloud at `at` in the current district (the oldest goes when there are too many). */
+export function dropSmoke(s: SimState, at: Pos) {
+  const list = (s.smoke ??= []);
+  list.push({ d: s.d, at: { ...at }, t: s.t, seed: (Math.floor(s.t * 977) + list.length * 7919) % 1000003 });
+  while (list.length > SMOKE.max) list.shift();
+}
+/** Clouds that have fully cleared are dropped, and so is every cloud once you leave its district. */
+function runSmoke(s: SimState) {
+  if (s.smoke?.length) s.smoke = s.smoke.filter((c) => c.d === s.d && !s.travel && !smokeGone(c, s.t));
 }
 export const revealing = (s: SimState) => s.t < s.revealUntil;
 export const blackout = (s: SimState) => s.t < s.blackoutUntil;

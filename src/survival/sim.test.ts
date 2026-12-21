@@ -945,7 +945,7 @@ describe('pings: a lone figure is the obvious suspect (playtest feedback)', () =
   });
   it('alone in the pinged area by day: the hunter walks over, half sure at once', () => {
     const { s, h } = setup(12, 0);
-    // In a disguise: they tail you to make sure (decision 175); in hacker gear it's a chase at once.
+    // In a disguise: they tail you to make sure (decision 176); in hacker gear it's a chase at once.
     s.runner.look = 'worker';
     expect(aloneInPing(s, h)).toBe(true);
     tick(s, 0.25);
