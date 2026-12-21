@@ -739,7 +739,7 @@ export function CountStat({ value, label, icon, i, up }: { value: string; label:
 }
 /** The end screens' button is its icon (decision 141): ▸ on to the pick, ▶ the next run. */
 const CTA_ICON = { pick: 'chevR', next: 'chevR', run: 'chevR', finale: 'news' } as const;
-const CTA_LABEL = { pick: 'To the unlocks', next: 'Continue', run: 'Back to the title', finale: 'The story breaks' } as const;
+const CTA_LABEL = { pick: 'To the unlocks', next: 'Continue', run: 'Back to the title', finale: 'The corp falls' } as const;
 /** An escape (decision 151): the goal track (decision 182), the new copy popping in its escapee's hoodie colour.
  *  Why three is on its card (hover, tap or the controller ring). */
 function LeakRow({ crew, ng }: { crew: { hood: number }[]; ng: number }) {
