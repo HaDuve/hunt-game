@@ -11,7 +11,7 @@ import { type MapPin, pinFromMap } from '../../../src/survival/gpsPin';
 import { STOP_BACK, roadToward, stopBefore } from '../../../src/survival/gpsRoute';
 import { TWIST_MS } from '../ui/ending';
 import { SKILLS } from '../../../src/survival/ranks';
-import { Appearance, Escapee, HOODS, Meta, NemesisRec, Reward, RunSetup, Settled, addHelp, claim, cleanAlias, finalePending, newAlias, newGamePlus, newMeta, parseMeta, planRun, rivalCrew, settle, typingAlias } from '../../../src/survival/meta';
+import { Appearance, Escapee, HOODS, Meta, NemesisRec, Reward, RunSetup, Settled, addHelp, claim, cleanAlias, finalePending, newAlias, newGamePlus, planRun, rivalCrew, settle, typingAlias } from '../../../src/survival/meta';
 import { Cell, INDOOR, Pos, SCALE, cellOf, dist } from '../../../src/survival/world';
 import { islandAt, storeysAt } from '../../../src/survival/roofs';
 import { type HitObj, type ObjRef, OBJECT_SPOTS, belongs, clueObject, findObject, objectAt, objectsFor, refOf, silhouette, staticObjects } from '../../../src/survival/hit';
@@ -23,22 +23,25 @@ import {
 } from '../../../src/survival/sim';
 import { RARITY, SKILLS as IMPLANTS, coverMult, levelNeed, pickSkill, runScore, runSummary, skillOffer } from '../../../src/survival/rpg';
 import { TALK_STATS, talkStatus, type TalkStat, type TalkStatus } from '../../../src/survival/talkStatus';
-import { ControlModeResolver, defaultMode, isControlMode, showsPrompts, type ControlMode, type InputNote, type PointerKind } from './controlMode';
+import { ControlModeResolver, showsPrompts, type ControlMode, type InputNote, type PointerKind } from './controlMode';
 import { Board, type BoardKind, type BoardRow, type Standing } from './board';
 import { has3D } from '../../../src/survival/render';
 import { CREW_GAP, Debrief, DoorSide, doorSide, HIDEOUT_MS, HideoutFrame, INTRO_CREW, INTRO_SHOTS, IntroFrame, IntroPlace, crewLines, debriefData, hideoutFrame, introFrame, mainCause, runTally, separate } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
 import { SPOT_TIP, TIPS, TipMemory, TIP_CALM_MS, URGENT, findTip, noteUsed, urgentTip } from './tips';
 import { rumble } from './pad';
+import { type Command, type Dir, type InputCtx, InputRouter, STEER, menuStep, type PadBtn, type PadFrame } from './inputRouter';
 import { BusyQueue } from './busy';
 import { Presenter, type PresenterHost } from './presenter';
 export { BUBBLE, CLOSE_SLOW_MS, CUE_MS, HIT_STOP_MS, LADDER_MS, radioToast, type Beat, type Pop } from './presenter';
+import { Profile, SAVE_SLOTS, type Controls, type Settings, type SlotInfo, type Store, snapUi } from './profile';
+export { Profile, SAVE_SLOTS, UI_MAX, UI_MIN, UI_STEP, parseSettings, snapUi, type Controls, type Settings, type SlotInfo, type Store } from './profile';
 export { DAY_CARD_MS, DAY_GOALS, dayCardText, dayGoals, type DayCard } from './dayGoal';
 export { TIPS, TIP_CALM_MS } from './tips';
 export type { Tip } from './tips';
 import { sceneFor } from '../../../src/survival/titleScene';
 import { GPS, SPEED_MULT, baseTw, Look, View, drawnNpcs, drawnRivals, drawnHunters, moodKnown, drawWorld, setGlows, setPin, type Glow, resetAnims, setRunnerHood, runnerLevel, tileToCell, toCell, toScreen } from '../../../src/survival/render';
-import { LANGS, type Lang, N_, deviceLang, localize, setLang, t } from '../../../src/survival/i18n';
+import { LANGS, type Lang, N_, localize, setLang, t } from '../../../src/survival/i18n';
 const eqPos = (a: Pos, b: Pos) => a.x === b.x && a.y === b.y;
 
 export const LOOK = localize({ worker: ['💼', 'Office worker'], cleaner: ['🧹', 'Street cleaner'], visitor: ['📷', 'Tourist'], local: ['🛍️', 'Local'], hacker: ['🕶️', 'Hacker'] } as const);
@@ -63,7 +66,6 @@ export { JOKER_SHORT } from '../../../src/survival/jokers';
 export type MenuItem = { icon: string; label: string; run: () => void; keepOpen?: boolean; locked?: boolean; progress?: number | null };
 export type Menu = { at: () => Pos; title: string; sub?: string; items: MenuItem[]; /** Someone you can talk to: the status meters (QA notes, Dec 2026). */ talk?: { npc: number; status: TalkStatus } };
 export type Screen = 'title' | 'slots' | 'intro' | 'brief' | 'deploy' | 'breakout' | 'result' | 'finale' | 'spoils' | 'none';
-export type Store = { get: (k: string) => string | null; set: (k: string, v: string) => void };
 /** `seed`: where a new run's seed comes from (the wall clock by default; tests pin it so every run plays the same city). */
 export type Clock = { now: () => number; setTimeout: (f: () => void, ms: number) => unknown; seed?: () => number };
 
@@ -102,15 +104,6 @@ const tripDir = (from: number, to: number) => {
   const sx = dir.x - dir.y, sy = (dir.x + dir.y) / 2, sl = Math.hypot(sx, sy) || 1;
   return { dir, screenDir: { x: sx / sl, y: sy / sl } };
 };
-const META_KEY = 'survive.meta', TIP_KEY = 'stc-tips-v1', INTRO_KEY = 'survive.intro', SETTINGS_KEY = 'survive.settings';
-/** Save slots (decision 151): three; the first is the original save key, so old progress is slot 1. */
-export const SAVE_SLOTS = 3;
-const SLOT_KEY = 'survive.slot';
-const slotKey = (i: number) => (i === 0 ? META_KEY : `${META_KEY}.${i + 1}`);
-/** What the slot picker shows of a save, without loading it. */
-export type SlotInfo = { i: number; active: boolean; empty: true } | {
-  i: number; active: boolean; empty: false; alias: string; hood: number; runs: number; wins: number; leaks: number; crew: { hood: number }[]; ng: number; unlocked: number; nemesis: string | null; nem: NemesisRec | null;
-};
 /** The ending (decision 151): who got the evidence out, who got arrested, and the whole playthrough in numbers. */
 export type Ending = {
   crew: Escapee[]; nemesis: NemesisRec | null; runs: number; wins: number; districts: number; contacts: number; ng: number;
@@ -119,40 +112,10 @@ export type Ending = {
   stage: 'end' | 'twist';
 };
 
-/** Player settings (decision 116). Tap to move is the default; thumb sticks put a joystick under the left thumb and Act under the right. */
-export type Controls = 'tap' | 'thumbs';
-/** Interface size (UI sizing pass, Dec 2026; slider, decision 191): one scale for every font, icon and touch target, menus
- *  and in-game. A free value on a slider from UI_MIN to UI_MAX (200%, decision 192) in UI_STEP steps. A save above it clamps down. */
-export const UI_MIN = 0.9, UI_MAX = 2, UI_STEP = 0.05;
-/** The four steps the setting had before the slider: a save that still holds one comes back at the same size. */
-const UI_LEGACY: Record<string, number> = { small: 0.9, default: 1, large: 1.15, xl: 1.3 };
-/** A scale on the slider: clamped to the range and snapped to a step (so 1.15 stays 1.15, not 1.1500000001). */
-export const snapUi = (v: number): number => +(Math.round(Math.min(UI_MAX, Math.max(UI_MIN, v)) / UI_STEP) * UI_STEP).toFixed(2);
-const parseUi = (v: unknown): number => typeof v === 'number' && Number.isFinite(v) ? snapUi(v) : typeof v === 'string' && Object.hasOwn(UI_LEGACY, v) ? UI_LEGACY[v] : 1;
-/** `ui`: the interface scale (1 = Default). `mode`: the control mode last used (see controlMode.ts), so the game opens the way you left it.
- *  `lang`: German or English (i18n.ts), the device's language until the player picks one. */
-export type Settings = { controls: Controls; ui: number; mode: ControlMode; lang: Lang };
-/** `finePointer`: the device has a mouse or trackpad, for the mode of a fresh install. */
-export const parseSettings = (raw: string | null, finePointer = false): Settings => {
-  let o: Partial<Settings> = {};
-  try { o = (JSON.parse(raw ?? '{}') ?? {}) as Partial<Settings>; } catch { /* a broken save: defaults */ }
-  const controls: Controls = o.controls === 'thumbs' ? 'thumbs' : 'tap';
-  return { controls, ui: parseUi(o.ui), mode: isControlMode(o.mode) ? o.mode : defaultMode(controls, finePointer), lang: LANGS.includes(o.lang as Lang) ? o.lang as Lang : deviceLang() };
-};
-/** One frame of controller or keyboard input: stick in screen directions (x right, y down, -1..1) and the buttons held. */
-export type PadBtn = 'run' | 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'start' | 'select' | 'up' | 'down' | 'left' | 'right' | 'map' | 'log';
-export type PadFrame = { x: number; y: number; down: Set<PadBtn>; name: string | null;
-  /** The device behind this frame's input (readPad sets it); absent, a named controller is assumed, else the keyboard. */
-  from?: 'pad' | 'keys' | null;
-  /** A key went down this frame (any key, not only the mapped ones). */
-  keyHit?: boolean };
+export type { PadBtn, PadFrame } from './inputRouter';
 /** How long time stands still the first time a hunter spots you in a run (ms). */
 export const SPOT_FREEZE_MS = 1600;
-/** Joystick and controller feel: dead zone, how far ahead the hero aims, re-aim rate, menu repeat, hold-to-deploy. */
-/** `dead`: the thumb stick's dead zone (share of its reach); menu repeat timings for a held direction. */
-export const STEER = { dead: 0.15, repeatMs: 380, repeatEveryMs: 150, holdMs: 700 };
-/** Holding a direction against a menu's edge this long closes it and walks on that way (decision 136). */
-export const EDGE_CLOSE_MS = 500;
+export { EDGE_CLOSE_MS, STEER } from './inputRouter';
 /** The level-up screen: how long the burst plays before the three skills deal in; a queued pick's burst is shorter. */
 export const LEVEL_BURST_MS = 1400, LEVEL_NEXT_MS = 750;
 /** Then the slot machine (QA: "keeps the player guessing"): the three slots spin through implants for this long and stop
@@ -255,9 +218,11 @@ export type ActTarget = ({ kind: 'npc'; id: number } | { kind: 'hunter'; id: num
 export type Primary = { verb: string; text: string; icon: string; locked: string | null };
 
 export class Game {
-  meta: Meta;
+  /** Progress, settings, tips, intro flag and save slots: everything that is saved (profile.ts). */
+  readonly profile: Profile;
+  get meta(): Meta { return this.profile.meta; }
   /** The save slot in use (decision 151). */
-  slot: number;
+  get slot(): number { return this.profile.slot; }
   /** The ending on screen, kept after New Game+ starts so it can finish drawing. */
   finale: Ending | null = null;
   runSeed: number;
@@ -276,7 +241,7 @@ export class Game {
   jSel: { kind: 'hand' | 'draft'; i: number } | null = null;
   menu: Menu | (() => Menu | null) | null = null;
   tip: { key: string; at: () => Pos } | null = null;
-  tipsSeen: Set<string>;
+  get tipsSeen(): Set<string> { return this.profile.tipsSeen; }
   tipsOff = false;
   /** Tip keys for things you've already used this run: no tip explains what you've just done (playtest feedback). */
   usedThisRun = new Set<string>();
@@ -284,8 +249,8 @@ export class Game {
   private actPrev: { at: Pos; keys: string[] } | null = null;
   /** Where you just sent the hero: buildings stay cut away around each for at least 3 s, or while you're still heading there. */
   waypoints: { pos: Pos; until: number }[] = [];
-  introSeen: boolean;
-  settings: Settings;
+  get introSeen(): boolean { return this.profile.introSeen; }
+  get settings(): Settings { return this.profile.settings; }
   settingsOpen = false;
   /** The connected controller's name, if any (browser Gamepad API). */
   padName: string | null = null;
@@ -307,13 +272,11 @@ export class Game {
     this.modeChanged();
   }
   private modeChanged() {
-    this.settings = { ...this.settings, mode: this.input.mode };
-    this.store.set(SETTINGS_KEY, JSON.stringify(this.settings));
+    this.profile.patchSettings({ mode: this.input.mode });
     if (this.padUsed) this.focusNav?.show(); else this.focusNav?.hide?.();
     if (this.input.mode !== 'mouse') this.hover(null);
     this.emit();
   }
-  private padStickWas = false;
   /** The highlighted choice in the open menu (or spoils card) for a controller. */
   menuSel = 0;
   /** Reads the controller and keyboard each frame (set by the screen; absent in tests). */
@@ -395,19 +358,14 @@ export class Game {
   private last = 0;
   private deployTimer = 0;
 
-  constructor(private store: Store, private clk: Clock = { now: () => performance.now(), setTimeout: (f, ms) => setTimeout(f, ms) }, finePointer = false) {
+  constructor(store: Store, private clk: Clock = { now: () => performance.now(), setTimeout: (f, ms) => setTimeout(f, ms) }, finePointer = false) {
     this.board = new Board(store);
-    const sl = Number(store.get(SLOT_KEY));
-    this.slot = Number.isInteger(sl) && sl >= 0 && sl < SAVE_SLOTS ? sl : 0;
-    this.meta = parseMeta(store.get(slotKey(this.slot)));
+    this.profile = new Profile(store, finePointer);
     this.runSeed = this.newSeed();
     this.setup = planRun(this.meta, this.runSeed);
     this.s = newSim(this.runSeed, this.setup);
-    this.introSeen = store.get(INTRO_KEY) === '1';
-    this.settings = parseSettings(store.get(SETTINGS_KEY), finePointer);
     setLang(this.settings.lang);
     this.input = new ControlModeResolver(this.settings.mode, this.settings.controls);
-    this.tipsSeen = new Set<string>((() => { try { return JSON.parse(store.get(TIP_KEY) ?? '[]') as string[]; } catch { return []; } })());
     this.view.cam = tileToCell(this.s.runner.pos);
     this.last = this.clk.now();
     this.registerBusy();
@@ -429,8 +387,8 @@ export class Game {
   subscribe = (f: () => void) => { this.listeners.add(f); return () => { this.listeners.delete(f); }; };
   getVersion = () => this.version;
   emit() { this.version++; for (const f of this.listeners) f(); }
-  saveMeta() { this.store.set(slotKey(this.slot), JSON.stringify(this.meta)); }
-  private saveTips() { this.store.set(TIP_KEY, JSON.stringify([...this.tipsSeen])); }
+  saveMeta() { this.profile.saveMeta(); }
+  private saveTips() { this.profile.saveTips(); }
   private later(f: () => void, ms: number) { this.clk.setTimeout(f, ms); }
   /** What the presenter reads of the game (live, so a new run needs nothing). */
   private presenterHost(): PresenterHost {
@@ -1024,16 +982,14 @@ export class Game {
   setControls(c: Controls) {
     if (this.settings.controls === c) return;
     this.input.setLayout(c);
-    this.settings = { ...this.settings, controls: c, mode: this.input.mode };
-    this.store.set(SETTINGS_KEY, JSON.stringify(this.settings));
+    this.profile.patchSettings({ controls: c, mode: this.input.mode });
     sfx.tick(0.8); this.emit();
   }
   /** German or English (i18n.ts): every screen, card and line switches at once, and the choice is remembered. */
   setLanguage(l: Lang) {
     if (this.settings.lang === l || !LANGS.includes(l)) return;
-    this.settings = { ...this.settings, lang: l };
+    this.profile.patchSettings({ lang: l });
     setLang(l);
-    this.store.set(SETTINGS_KEY, JSON.stringify(this.settings));
     sfx.tick(0.8); this.emit();
   }
   /** Interface size: applies at once (the settings sheet is its own live preview) and persists. */
@@ -1041,8 +997,7 @@ export class Game {
     if (!Number.isFinite(v)) return;
     const k = snapUi(v);
     if (this.settings.ui === k) return;
-    this.settings = { ...this.settings, ui: k };
-    this.store.set(SETTINGS_KEY, JSON.stringify(this.settings));
+    this.profile.patchSettings({ ui: k });
     sfx.tick(0.8); this.emit();
   }
 
@@ -1323,38 +1278,12 @@ export class Game {
     this.menuSel = to;
     sfx.tick(0.6); this.emit();
   }
-  /** Where each choice of the action menu sits on screen, as (row, column): the dock's sheet reads left to right, top
-   *  down; the thumb menu starts bottom right and fills leftwards, then upwards, eight a page once it pages. */
-  private menuCells(n: number) {
-    const thumbs = this.thumbsOn, per = n > 9 ? 8 : 9;
-    return Array.from({ length: n }, (_, i) => {
-      if (!thumbs) return { r: Math.floor(i / 3), c: i % 3 };
-      const k = i % per;
-      return { r: -(Math.floor(i / per) * 3 + Math.floor(k / 3)), c: 2 - (k % 3) };
-    });
-  }
   /** The choice next to the highlighted one in `dir` on screen, or null at the menu's edge. Left and right stay in the row. */
-  menuStep(dir: 'up' | 'down' | 'left' | 'right'): number | null {
-    const n = this.curMenu()?.items.length ?? 0;
-    if (!n) return null;
-    const cells = this.menuCells(n), from = Math.min(this.menuSel, n - 1), a = cells[from];
-    const across = dir === 'left' || dir === 'right';
-    let best: number | null = null, bestScore = Infinity;
-    cells.forEach((b, j) => {
-      const dr = b.r - a.r, dc = b.c - a.c;
-      const main = dir === 'left' ? -dc : dir === 'right' ? dc : dir === 'up' ? -dr : dr;
-      const side = across ? Math.abs(dr) : Math.abs(dc);
-      if (j === from || main <= 0 || (across && side)) return;
-      const score = main * 10 + side;
-      if (score < bestScore) { bestScore = score; best = j; }
-    });
-    return best;
+  menuStep(dir: Dir): number | null {
+    return menuStep(this.curMenu()?.items.length ?? 0, this.menuSel, this.thumbsOn, dir);
   }
-  private padPrev = new Set<PadBtn>();
-  private padDir: PadBtn | null = null;
-  private padDirAt = 0;
-  private padRepeat = 0;
-  private padSteer = false;
+  /** Turns each frame of controller and keyboard input into commands (inputRouter.ts); pollPad carries them out. */
+  private router = new InputRouter();
   /** A direction held against the edge of an in-run menu or overlay, and since when (decision 136): the screen edge
    *  glows while it lasts, and after EDGE_CLOSE_MS the menu closes and the hero walks on that way. */
   edgePush: { dir: 'up' | 'down' | 'left' | 'right'; since: number } | null = null;
@@ -1364,12 +1293,6 @@ export class Game {
     if (this.edgePush?.dir === dir) return;
     this.edgePush = { dir, since: now }; this.emit();
   }
-  /** In a run, the menus and overlays that pushing past their edge closes: not settings, cover screens or the overview. */
-  private edgeClosable() {
-    const s = this.s;
-    if (!this.started || s.result || s.travel || this.screen !== 'none' || this.settingsOpen || this.overview) return false;
-    return !!(this.tip || this.jOpen || this.logOpen || this.mapOpen || this.curMenu());
-  }
   private closeAtEdge() {
     if (this.tip) this.dismissTip();
     if (this.jOpen) this.closeJokers();
@@ -1378,85 +1301,79 @@ export class Game {
     if (this.curMenu()) this.closeMenu();
     this.edgePush = null; this.emit();
   }
-  /** One frame of controller and keyboard input, routed by what is on screen. */
+  /** What the input router sees, read live: each read reflects the commands already carried out this frame. */
+  private inputCtx(): InputCtx {
+    const g = this;
+    return {
+      get padName() { return g.padName; },
+      get padLit() { return g.padLit; },
+      get padUsed() { return g.padUsed; },
+      get screen() { return g.screen; },
+      get settingsOpen() { return g.settingsOpen; },
+      get levelUp() { return !!g.lvl; },
+      get jokersOpen() { return g.jOpen; },
+      get mapOpen() { return g.mapOpen; },
+      get logOpen() { return g.logOpen; },
+      get overview() { return !!g.overview; },
+      get tip() { return !!g.tip; },
+      get inRun() { return g.started && !g.s.result; },
+      get travel() { return !!g.s.travel; },
+      get menuOpen() { return !!g.curMenu(); },
+      get talkMenu() { return !!g.curMenu()?.talk; },
+      get edgePush() { return g.edgePush; },
+      get ringActive() { return !!g.focusNav && g.focusNav.active(); },
+    };
+  }
+  /** One frame of controller and keyboard input: the router decides, Game carries each command out in order. */
   private pollPad(now: number) {
-    const f = this.padSource?.() ?? null;
-    if (!f) { if (this.padName) { this.padName = null; this.emit(); } return; }
-    if (f.name !== this.padName) { this.padName = f.name; this.emit(); }
-    const hit = (b: PadBtn) => f.down.has(b) && !this.padPrev.has(b);
-    const fresh = [...f.down].find((b) => !this.padPrev.has(b)) ?? null;
-    if (fresh !== this.padLit && (fresh || !f.down.size)) { this.padLit = fresh ?? null; if (this.settingsOpen) this.emit(); }
-    this.sprintKey = f.down.has('run');
-    const stick = Math.hypot(f.x, f.y);
-    // The control mode: a new press (or the stick pushed out) from the keyboard or a controller takes over; held input only
-    // keeps the mouse from taking it back (controlMode.ts).
-    const stickOut = stick > 0.5, stickFresh = stickOut && !this.padStickWas;
-    this.padStickWas = stickOut;
-    const from = f.from !== undefined ? f.from : f.name ? 'pad' : 'keys';
-    if (from && (f.down.size || stickOut || f.keyHit)) this.noteInput({ kind: from === 'pad' ? 'pad' : 'key', fresh: !!fresh || stickFresh || !!f.keyHit }, now);
-    // A direction for menus: the d-pad, or the stick pushed well over; repeats while held.
-    const sdir: PadBtn | null = stick > 0.6 ? (Math.abs(f.x) > Math.abs(f.y) ? (f.x > 0 ? 'right' : 'left') : (f.y > 0 ? 'down' : 'up')) : null;
-    const dir = (['up', 'down', 'left', 'right'] as PadBtn[]).find((b) => f.down.has(b)) ?? sdir;
-    let dirHit: PadBtn | null = null;
-    if (dir !== this.padDir) { this.padDir = dir; this.padDirAt = now; this.padRepeat = now + STEER.repeatMs; dirHit = dir; }
-    else if (dir && now >= this.padRepeat) { this.padRepeat = now + STEER.repeatEveryMs; dirHit = dir; }
-    const s = this.s;
-    const menuDir = () => { if (dirHit) this.menuMove(dirHit as 'up'); };
-    // Cover screens and overlays: the stick or d-pad moves the gold focus ring between buttons; Ⓐ presses the ringed one
-    // (holding it on the hold-to-deploy button); Ⓑ backs out (decision 118).
+    const f = this.padSource?.() ?? null, ctx = this.inputCtx();
+    for (const c of f ? this.router.frame(f, now, ctx) : this.router.none(ctx)) this.runCommand(c, now);
+  }
+  private runCommand(c: Command, now: number) {
     const fn = this.focusNav;
-    if (this.padUsed) fn?.show();
-    const uiUp = this.screen !== 'none' || this.settingsOpen || !!this.lvl || this.jOpen || this.mapOpen || this.logOpen || !!this.overview || !!this.tip;
-    const aDown = f.down.has('a') || f.down.has('start'), aWas = this.padPrev.has('a') || this.padPrev.has('start');
-    // Pushing past the edge: a hold, never a tap, closes the menu (decision 136).
-    if (!dir || (this.edgePush && this.edgePush.dir !== dir) || !this.edgeClosable()) this.setEdge(null, now);
-    if (this.edgePush && now - this.edgePush.since >= EDGE_CLOSE_MS) this.closeAtEdge();
-    if (fn && uiUp && fn.active()) {
-      fn.sync();
-      if (dirHit) {
+    switch (c.t) {
+      case 'padName': this.padName = c.name; this.emit(); return;
+      case 'padLit': this.padLit = c.btn; if (this.settingsOpen) this.emit(); return;
+      case 'sprint': this.sprintKey = c.on; return;
+      case 'mode': this.noteInput(c.note, now); return;
+      case 'ringShow': fn?.show(); return;
+      case 'ringSync': fn?.sync(); return;
+      case 'ringMove': {
+        if (!fn) return;
         // The ring's move tells whether it hit the layer's edge; after a move, a look ahead says if it's at the edge now.
-        const d = dirHit as 'up', tok = ++this.edgeTok, closable = this.edgeClosable();
+        const d = c.dir, tok = ++this.edgeTok, closable = c.closable;
         void Promise.resolve(fn.move(d)).then(async (moved) => {
-          if (!closable || tok !== this.edgeTok || this.padDir !== d) return;
+          if (!closable || tok !== this.edgeTok || this.router.dir !== d) return;
           if (moved === false) { this.setEdge(d); return; }
           this.setEdge(null);
-          if (fn.canMove && (await fn.canMove(d)) === false && tok === this.edgeTok && this.padDir === d) this.setEdge(d);
+          if (fn.canMove && (await fn.canMove(d)) === false && tok === this.edgeTok && this.router.dir === d) this.setEdge(d);
         });
+        return;
       }
-      if (aDown && !aWas) fn.down();
-      if (!aDown && aWas) fn.up();
-      if (hit('b')) { if (this.screen === 'deploy' && this.hasLoadout()) this.backToLoadout(); else this.back(); }
-      else if (hit('select')) { if (this.settingsOpen) this.closeSettings(); else this.openSettings(); }
-      else if (hit('x') && this.jOpen) this.closeJokers();
-      else if ((hit('y') || ((hit('up') || hit('map')) && this.mapOpen) || ((hit('down') || hit('log')) && this.logOpen)) && (this.mapOpen || this.logOpen)) { this.mapOpen = false; this.logOpen = false; this.emit(); }
-    } else if (this.started && !s.result) {
-      const menuOpen = !!this.curMenu();
-      if (uiUp) { /* an overlay with nothing focusable yet: wait */ }
-      else {
-        if (menuOpen) {
-          menuDir();
-          if (hit('b')) this.closeMenu();
-          else if (dir) this.setEdge(this.menuStep(dir as 'up') === null ? dir as 'up' : null, now);
-        }
-        else if (hit('b')) this.stop();
-        // Ⓐ does the one glowing thing; Ⓨ opens everything else in reach; the d-pad opens the map (▲) and the log (▼).
-        if (hit('a')) this.act();
-        else if (hit('x')) this.openJokers();
-        else if (hit('y')) this.more();
-        else if (!menuOpen && (hit('up') || hit('map'))) this.toggleMap();
-        else if (!menuOpen && (hit('down') || hit('log'))) this.toggleLog();
-        else if (hit('start')) this.setSpeed(this.speed ? 0 : 1);
-        else if (hit('select')) this.openSettings();
-        // Talking to someone: the bumpers step through the status cards (stage, ♥, patience, mood) instead of the speed.
-        else if (hit('lb')) { if (menuOpen && this.curMenu()?.talk) this.stepTalkCard(-1); else this.setSpeed(Math.max(1, this.speed - 1)); }
-        else if (hit('rb')) { if (menuOpen && this.curMenu()?.talk) this.stepTalkCard(1); else this.setSpeed(Math.min(SPEED_MULT.length - 1, this.speed + 1)); }
-      }
-      // The stick (and WASD / arrows) walks while no menu is up; the d-pad no longer does (it opens the map and log).
-      if (!menuOpen && !this.curMenu() && stick > 0) {
-        this.padSteer = true; this.steer(f.x, f.y, false);
-      } else if (this.padSteer) { this.padSteer = false; this.steer(0, 0); }
+      case 'ringDown': fn?.down(); return;
+      case 'ringUp': fn?.up(); return;
+      case 'edge': this.setEdge(c.dir, now); return;
+      case 'closeAtEdge': this.closeAtEdge(); return;
+      case 'back': if (this.screen === 'deploy' && this.hasLoadout()) this.backToLoadout(); else this.back(); return;
+      case 'openSettings': this.openSettings(); return;
+      case 'closeSettings': this.closeSettings(); return;
+      case 'openJokers': this.openJokers(); return;
+      case 'closeJokers': this.closeJokers(); return;
+      case 'closeMapLog': this.mapOpen = false; this.logOpen = false; this.emit(); return;
+      case 'menuMove': this.menuMove(c.dir); return;
+      case 'menuEdge': this.setEdge(this.menuStep(c.dir) === null ? c.dir : null, now); return;
+      case 'closeMenu': this.closeMenu(); return;
+      case 'stop': this.stop(); return;
+      case 'act': this.act(); return;
+      case 'more': this.more(); return;
+      case 'toggleMap': this.toggleMap(); return;
+      case 'toggleLog': this.toggleLog(); return;
+      case 'pause': this.setSpeed(this.speed ? 0 : 1); return;
+      case 'speed': this.setSpeed(c.step < 0 ? Math.max(1, this.speed - 1) : Math.min(SPEED_MULT.length - 1, this.speed + 1)); return;
+      case 'talkCard': this.stepTalkCard(c.step); return;
+      case 'walk': this.steer(c.x, c.y, false); return;
+      case 'halt': this.steer(0, 0); return;
     }
-    this.padPrev = new Set(f.down);
   }
 
   // ---------- runs ----------
@@ -1480,8 +1397,7 @@ export class Game {
   }
   intro() {
     sfx.unlock();
-    this.introSeen = true;
-    this.store.set(INTRO_KEY, '1');
+    this.profile.markIntroSeen();
     sfx.stopDrone(); sfx.lidRain(0);
     this.screen = 'intro';
     this.intro3d = has3D();
@@ -1597,8 +1513,8 @@ export class Game {
     this.screen = 'brief';
   }
   /** Your handle (decision 131): one is dealt the first time, and kept until you change it. */
-  ensureAlias() { if (!this.meta.you.alias) { this.meta.you = { ...this.meta.you, alias: newAlias(Math.random) }; this.saveMeta(); } }
-  rerollAlias() { this.meta.you = { ...this.meta.you, alias: newAlias(Math.random, this.meta.you.alias) }; this.saveMeta(); sfx.tick(0.8); this.emit(); }
+  ensureAlias() { this.profile.ensureAlias(Math.random); }
+  rerollAlias() { this.profile.rerollAlias(Math.random); sfx.tick(0.8); this.emit(); }
   /** Typing your own handle (pressing it on the first briefing screen): the text so far, null when not editing. It goes on
    *  the shared leaderboard, so it follows the board's rules (cleanAlias). */
   aliasDraft: string | null = null;
@@ -1611,16 +1527,16 @@ export class Game {
     if (this.aliasDraft === null) return false;
     const a = cleanAlias(this.aliasDraft);
     this.aliasDraft = null;
-    if (a && a !== this.meta.you.alias) { this.meta.you = { ...this.meta.you, alias: a }; this.saveMeta(); }
+    if (a) this.profile.setAlias(a);
     this.emit();
     return !!a;
   }
   cancelAlias() { if (this.aliasDraft === null) return; this.aliasDraft = null; this.emit(); }
   setHood(i: number) {
     if (!HOODS[i] || this.meta.you.hood === i) return;
-    this.meta.you = { ...this.meta.you, hood: i }; setRunnerHood(HOODS[i].c); this.saveMeta(); sfx.tick(0.8); this.emit();
+    this.profile.setHood(i); setRunnerHood(HOODS[i].c); sfx.tick(0.8); this.emit();
   }
-  replayTips() { this.tipsSeen.clear(); this.tipsOff = false; this.saveTips(); this.emit(); }
+  replayTips() { this.profile.clearTips(); this.tipsOff = false; this.emit(); }
   togglePerk(k: Meta['perks'][number]) {
     const m = this.meta;
     m.loadout = m.loadout.filter((p) => m.perks.includes(p));
@@ -1888,44 +1804,29 @@ export class Game {
   }
 
   // ---------- save slots (decision 151) ----------
-  slotList(): SlotInfo[] {
-    return Array.from({ length: SAVE_SLOTS }, (_, i): SlotInfo => {
-      const raw = i === this.slot ? JSON.stringify(this.meta) : this.store.get(slotKey(i));
-      const m = raw ? parseMeta(raw) : null;
-      const active = i === this.slot;
-      if (!m || (m.runs === 0 && !m.you.alias)) return { i, active, empty: true };
-      return { i, active, empty: false, alias: m.you.alias, hood: m.you.hood, runs: m.runs, wins: m.wins, leaks: m.crew.length, crew: m.crew.map((c) => ({ hood: c.hood })), ng: m.ng, unlocked: m.unlocked.length, nemesis: m.nemesis?.name ?? null, nem: m.nemesis ?? null };
-    });
-  }
+  slotList(): SlotInfo[] { return this.profile.slotList(); }
   /** Slots open from the title only: never with a run or its debrief in progress. */
   openSlots() { if (this.screen !== 'title') return; this.screen = 'slots'; sfx.tick(0.8); this.emit(); }
   closeSlots() { if (this.screen !== 'slots') return; this.screen = 'title'; this.emit(); }
   toTitle() { if (this.screen !== 'brief' && this.screen !== 'deploy') return; this.aliasDraft = null; this.deployTimer = 0; this.lineup = null; this.screen = 'title'; sfx.startDrone(); this.emit(); }
   useSlot(i: number) {
     if (i < 0 || i >= SAVE_SLOTS) return;
-    if (i !== this.slot) {
-      this.slot = i;
-      this.store.set(SLOT_KEY, String(i));
-      const raw = this.store.get(slotKey(i));
-      this.meta = parseMeta(raw);
-      this.freshSlot(!raw || (this.meta.runs === 0 && !this.meta.you.alias));
-      sfx.chime();
-    }
+    const sw = this.profile.useSlot(i);
+    if (sw) { this.freshSlot(sw.newPlayer); sfx.chime(); }
     if (this.screen === 'slots') this.screen = 'title';
     this.emit();
   }
   /** Wipe a save for good (the picker asks for a long hold first). The slot in use starts over as a new player. */
   eraseSlot(i: number) {
     if (i < 0 || i >= SAVE_SLOTS) return;
-    this.store.set(slotKey(i), '');
-    if (i === this.slot) { this.meta = newMeta(); this.freshSlot(true); }
+    if (this.profile.eraseSlot(i)) this.freshSlot(true);
     sfx.boom(0.6); sfx.buzz([40, 30, 80]);
     this.emit();
   }
   /** A slot was switched or wiped: a new city behind the title, and for a new player the comic and the tips again. */
   private freshSlot(newPlayer: boolean) {
     this.spoils = null; this.finale = null; this.started = false;
-    if (newPlayer) { this.introSeen = false; this.tipsSeen.clear(); this.tipsOff = false; this.saveTips(); } else this.introSeen = this.store.get(INTRO_KEY) === '1';
+    if (newPlayer) this.tipsOff = false;
     this.runSeed = this.newSeed();
     this.setup = planRun(this.meta, this.runSeed);
     this.loadRun(this.runSeed, this.setup);
