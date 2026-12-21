@@ -29,8 +29,10 @@ export type Look = {
 
 export const defaultLook = (): Look => ({
   exposure: 1.0,
-  bloom: 0.9, bloomThreshold: 1.1, bloomKnee: 0.5, bloomRadius: 0.75,
-  fogColor: new THREE.Color(0.018, 0.02, 0.045), fogDensity: 0.022, fogHeight: 7, fogStart: 4, fogScatter: 0.3,
+  // Bloom is a tight glow on the neon, not a haze over the frame: only light well above white blooms, at 0.4 strength,
+  // and the upsample keeps more of each level's own (sharper) blur than the wide ones.
+  bloom: 0.4, bloomThreshold: 1.5, bloomKnee: 0.4, bloomRadius: 0.55,
+  fogColor: new THREE.Color(0.018, 0.02, 0.045), fogDensity: 0.022, fogHeight: 7, fogStart: 4, fogScatter: 0.15,
   skyTop: new THREE.Color(0.006, 0.006, 0.018), skyHorizon: new THREE.Color(0.06, 0.03, 0.09),
   lift: new THREE.Color(0.0, 0.012, 0.03), gain: new THREE.Color(1.04, 0.98, 1.05), saturation: 1.1, contrast: 1.06,
   vignette: 0.28, grain: 0.02, fringe: 0.8,
@@ -85,10 +87,12 @@ export class NeonPipeline {
       new THREE.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader, depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.NoBlending });
 
     // Prefilter at 1/4: four bilinear taps cover the 4x4 block; each is thresholded on its own so a 1 px neon tube survives.
+    // The taps are Karis-averaged (weighted by 1 / (1 + luma)), so a lone bright pixel (a rain glint, an SSR sparkle)
+    // cannot blow up into a blotchy square halo that crawls from frame to frame.
     this.mPre = mat({ tSrc: { value: null }, uPx: { value: new THREE.Vector2() }, uTh: { value: new THREE.Vector2(1, 0.5) } }, `
       uniform sampler2D tSrc; uniform vec2 uPx; uniform vec2 uTh; varying vec2 vUv;
       vec3 bright(vec3 c) {
-        c = min(c, vec3(32.0));
+        c = min(c, vec3(16.0));
         float m = max(c.r, max(c.g, c.b));
         float s = clamp(m - uTh.x + uTh.y, 0.0, 2.0 * uTh.y); s = s * s / (4.0 * uTh.y + 1e-4);
         return c * (max(s, m - uTh.x) / max(m, 1e-4));
@@ -96,7 +100,9 @@ export class NeonPipeline {
       void main() {
         vec3 a = texture2D(tSrc, vUv + uPx * vec2(-1.0, -1.0)).rgb, b = texture2D(tSrc, vUv + uPx * vec2(1.0, -1.0)).rgb;
         vec3 c = texture2D(tSrc, vUv + uPx * vec2(-1.0, 1.0)).rgb, d = texture2D(tSrc, vUv + uPx).rgb;
-        gl_FragColor = vec4((bright(a) + bright(b) + bright(c) + bright(d)) * 0.25, 1.0);
+        a = bright(a); b = bright(b); c = bright(c); d = bright(d);
+        vec4 w = 1.0 / (1.0 + vec4(max(a.r, max(a.g, a.b)), max(b.r, max(b.g, b.b)), max(c.r, max(c.g, c.b)), max(d.r, max(d.g, d.b))));
+        gl_FragColor = vec4((a * w.x + b * w.y + c * w.z + d * w.w) / (w.x + w.y + w.z + w.w), 1.0);
       }`);
     this.mDown = mat({ tSrc: { value: null }, uPx: { value: new THREE.Vector2() } }, `
       uniform sampler2D tSrc; uniform vec2 uPx; varying vec2 vUv;
