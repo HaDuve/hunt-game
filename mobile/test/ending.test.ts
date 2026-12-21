@@ -12,10 +12,10 @@ describe('the goal track', () => {
     expect(full.at(-1)).toEqual({ kind: 'end', state: 'done' });
   });
   it('before the first ending the goal is the end of the game; after it, the corp is back', () => {
-    expect(goalCopy(0, 1)).toMatchObject({ kicker: 'Break the story', end: 'The end', status: '2 copies to go' });
+    expect(goalCopy(0, 1)).toMatchObject({ kicker: 'Stop the corporation', end: 'The end', status: '2 copies to go' });
     expect(goalCopy(0, 2).status).toBe('1 copy to go');
     expect(goalCopy(0, 0).text).toMatch(/end of your story/);
-    expect(goalCopy(1, 0)).toMatchObject({ kicker: 'Break it again', end: 'For good' });
+    expect(goalCopy(1, 0)).toMatchObject({ kicker: 'Stop them again', end: 'For good' });
   });
 });
 
