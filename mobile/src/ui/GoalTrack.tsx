@@ -1,4 +1,4 @@
-// The long-term goal on screen (decision 181): three copies of the evidence, joined by a wire, ending at THE END.
+// The long-term goal on screen (decision 182): three copies of the evidence, joined by a wire, ending at THE END.
 // It reads as a finite track on purpose: until the twist, breaking the story is the end of the game.
 import { Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';

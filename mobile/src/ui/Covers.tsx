@@ -48,7 +48,7 @@ export function Title({ insets }: { insets: { top: number; bottom: number } }) {
       <View style={{ flex: 1, width: '100%', maxWidth: u(400), alignSelf: 'center', justifyContent: 'flex-end', gap: u(10), paddingHorizontal: u(22), paddingBottom: u(30 + insets.bottom) }}>
         <GlitchLogo text="SURVIVE" size={66} color={T.ink} glow={A.cyan(0.32)} spacing={-1} delay={0} />
         <GlitchLogo text="THE CITY" size={40} color={T.magenta} glow={tint(T.magenta, 0.4)} spacing={6} delay={150} />
-        {/* The long-term goal (decision 181): three copies out and the story breaks. Shown from the first run on, so the
+        {/* The long-term goal (decision 182): three copies out and the story breaks. Shown from the first run on, so the
             player knows where this ends; New Game+ only wears its crown once the twist has happened. */}
         <Animated.View style={[{ gap: u(6), marginTop: u(10) }, tin(500)]}>
           <GoalTrack crew={t.crew} ng={t.ng} wins={t.wins} />
@@ -716,7 +716,7 @@ export function CountStat({ value, label, icon, i, up }: { value: string; label:
 /** The end screens' button is its icon (decision 141): ▸ on to the pick, ▶ the next run. */
 const CTA_ICON = { pick: 'chevR', next: 'chevR', run: 'chevR', finale: 'news' } as const;
 const CTA_LABEL = { pick: 'To the unlocks', next: 'Continue', run: 'Back to the title', finale: 'The story breaks' } as const;
-/** An escape (decision 151): the goal track (decision 181), the new copy popping in its escapee's hoodie colour.
+/** An escape (decision 151): the goal track (decision 182), the new copy popping in its escapee's hoodie colour.
  *  Why three is on its card (hover, tap or the controller ring). */
 function LeakRow({ crew, ng }: { crew: { hood: number }[]; ng: number }) {
   return <GoalTrack crew={crew} ng={ng} size="lg" fresh />;
@@ -783,7 +783,7 @@ export function Spoils({ insets }: { insets: { top: number; bottom: number } }) 
   const pick = sp.hasOffer && sp.picks ? offerTitle(sp.cards.map((x) => x.c), sp.picks).title : '';
   return (
     <CoverScroll kind="spoils" insets={insets} footer={<Cta step="run" onPress={() => g.nextRun()} disabled={sp.hasOffer} />}>
-      {/* The long-term goal stays in view between runs (decision 181). */}
+      {/* The long-term goal stays in view between runs (decision 182). */}
       <Animated.View style={dealIn(0)}><GoalTrack crew={goal.crew} ng={goal.ng} wins={goal.wins} /></Animated.View>
       {sp.slot ? <Animated.View accessible accessibilityLabel={`New ${CAT.perk.one} slot: bring ${sp.slots} ${CAT.perk.many} into every run.`} style={[dealIn(0), { flexDirection: 'row', gap: u(12), alignItems: 'center', padding: u(12), borderRadius: u(r.sm), borderWidth: 1, borderColor: `${T.mint}55`, backgroundColor: `${T.mint}12` }]}><Icon e="plus" size="lg" color={T.mint} /><Animated.View style={popChip}><Pips n={sp.slots} of={sp.slots} color={T.mint} size={12} gap={6} pop /></Animated.View>{/* Owner request: the dots alone didn't say what was won. */}<Text style={font('md', '700', { color: T.mint, flex: 1 })}>{`New ${CAT.perk.one} slot: bring ${sp.slots} ${CAT.perk.many} into every run.`}</Text></Animated.View> : null}
       {nem ? <NemesisDossier n={nem.rec} old={nem.kind === 'replaced' ? nem.old?.name : undefined} headline={head} promoted={nem.kind === 'promoted'} fresh={nem.learned} big beaten={nem.kind === 'beaten'} anim={fadeIn(250)} /> : null}

@@ -263,7 +263,7 @@ describe('the title, save slots and finale render in neon noir (#62)', () => {
   });
 });
 
-describe('New Game+ is a surprise until the credits roll (decision 181)', () => {
+describe('New Game+ is a surprise until the credits roll (decision 182)', () => {
   const crew = (n: number) => Array.from({ length: n }, (_, i) => ({ alias: ['Wren', 'Moth', 'Kite'][i], hood: i + 1, run: i + 2 }));
   // "Slot 2, empty: new game" is a fresh save, not the twist: only New Game+ (and its synonyms) spoils it.
   const SPOIL = SPOILERS;

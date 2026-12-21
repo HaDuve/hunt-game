@@ -1,6 +1,6 @@
 // The campaign around the runs (decision 151): the save slots with a hard-to-trigger erase, and the ending when the
 // third copy of the evidence gets out of the city. The ending plays as the end of the game; New Game+ is the twist
-// after the credits start to roll (decision 181).
+// after the credits start to roll (decision 182).
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
@@ -112,7 +112,7 @@ const NG_HINT: Record<'allies' | 'informers' | 'crew', HintBody> = {
   crew: { title: 'Your crew', sub: 'New Game+', icon: 'hacker', tone: T.cyan, text: 'The hackers who carried the leak out run in the city with you.' },
 };
 /** The story breaks (decision 151): a live broadcast of the leak, the crew who carried it out, the nemesis arrested,
- *  the playthrough in numbers, and an epilogue that closes the game (decision 181). Its button is "the end"; the
+ *  the playthrough in numbers, and an epilogue that closes the game (decision 182). Its button is "the end"; the
  *  twist (credits, then the corp's hijack and New Game+) comes after. */
 export function Finale({ insets }: Insets) {
   const g = useGameObj();
@@ -176,7 +176,7 @@ export function Finale({ insets }: Insets) {
           <Info key={label} pad hint={hint} label={`${v} ${label}`} style={{ flex: 1 }}><CountStat value={String(v)} label={label} icon={icon} i={i} /></Info>
         ))}
       </Animated.View>
-      {/* The epilogue: the last words of the game, as far as the player knows (decision 181). */}
+      {/* The epilogue: the last words of the game, as far as the player knows (decision 182). */}
       <Animated.View accessible accessibilityLabel={`${epilogue(e.ng - 1, e.nemesis?.name ?? null).join(' ')} The end.`}
         style={[{ gap: u(8), padding: u(14), borderRadius: u(r.md), borderWidth: 1, borderColor: T.lineHi, alignItems: 'center', opacity: 0 }, grad(`linear-gradient(180deg, ${A.mint(0.06)}, ${A.sheet(0.96)} 70%)`), dealIn(2200)]}>
         {epilogue(e.ng - 1, e.nemesis?.name ?? null).map((l, i) => (
@@ -188,7 +188,7 @@ export function Finale({ insets }: Insets) {
   );
 }
 
-// ---------- the twist (decision 181) ----------
+// ---------- the twist (decision 182) ----------
 /** New Game+'s three changes, plus the leak starting over. */
 const NG_ROWS = (e: { crew: { hood: number }[] }) => [
   { k: 'allies' as const, badge: <Badge tone="mint" icon="smile" />, text: 'Some locals are on your side' },

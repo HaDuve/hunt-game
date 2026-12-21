@@ -1,4 +1,4 @@
-// The surprise New Game+ (decision 181): every screen that frames the leak as the goal, the apparent ending, and the
+// The surprise New Game+ (decision 182): every screen that frames the leak as the goal, the apparent ending, and the
 // twist. Runs on builds with or without the twist stage. node surprise.cjs <webDir> <outDir> [w] [h]
 const { chromium } = require('playwright');
 const serve = require('./serve.cjs');

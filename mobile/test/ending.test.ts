@@ -1,4 +1,4 @@
-// The long-term goal and the ending's words (decision 181): New Game+ stays a surprise until the corp hijacks the credits.
+// The long-term goal and the ending's words (decision 182): New Game+ stays a surprise until the corp hijacks the credits.
 import { describe, expect, it } from 'vitest';
 import { SPOILERS, credits, epilogue, goalCopy, goalNodes, hijack } from '../src/ui/ending';
 import { LEAKS } from '../../src/survival/meta';
@@ -19,7 +19,7 @@ describe('the goal track', () => {
   });
 });
 
-describe('New Game+ is a surprise (decision 181)', () => {
+describe('New Game+ is a surprise (decision 182)', () => {
   it('nothing a first playthrough reads before the twist names it', () => {
     for (let n = 0; n <= LEAKS; n++) for (const v of Object.values(goalCopy(0, n))) expect(v).not.toMatch(SPOILERS);
     for (const l of [...epilogue(0, 'Vex'), ...epilogue(0, null)]) expect(l).not.toMatch(SPOILERS);
