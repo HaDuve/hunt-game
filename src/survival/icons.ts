@@ -159,6 +159,14 @@ export const GLYPHS: Record<string, Glyph> = {
   skylight: { d: 'M3 14l9-5l9 5l-9 5zM12 9v10M7.5 11.5l9 5' },
   barrel: { d: 'M6 4h12v16H6zM6 9h12M6 15h12' },
   leaf: { d: 'M5 19C5 10 11 5 20 4C19 13 14 19 5 19zM5 19l9-9' },
+  // Hacks of the owner's QA round (jokers.ts).
+  syringe: { d: 'M18 3l3 3M19.5 4.5L16 8M17 7L8 16l-3 0l0-3l9-9zM11 7l2 2M9 9l2 2M5 19l-2 2' },
+  can: { d: 'M6 5h12v15H6zM6 8h12M6 17h12', f: 'M9 11h6v3H9z' },
+  pill: { d: 'M4.5 13.5l9-9a4.24 4.24 0 0 1 6 6l-9 9a4.24 4.24 0 0 1-6-6zM9 9l6 6' },
+  ice: { d: 'M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M9.5 3.5L12 6l2.5-2.5M9.5 20.5L12 18l2.5 2.5' },
+  tape: { d: `M3 6h18v12H3zM7 18l2-4h6l2 4${circ(8, 10, 1.8)}${circ(16, 10, 1.8)}M9.8 10h4.4` },
+  clover: { d: `${circ(9, 9, 3)}${circ(15, 9, 3)}${circ(9, 15, 3)}${circ(15, 15, 3)}M12 12l5 9` },
+  gem: { d: 'M12 2l9 10l-9 10L3 12zM3 12h18M12 2v20M7.5 7l9 10M16.5 7l-9 10' },
 };
 
 /** Emoji (and a few symbols) the game data uses → glyph names. Keys have no variation selector. */
@@ -174,7 +182,7 @@ const EMOJI: Record<string, string> = {
   '🥐': 'box', '📦': 'box', '🚰': 'tapwater', '🛒': 'cart', '🚻': 'restroom', '🧺': 'washer', '📰': 'news', '🍲': 'soup', '🛏': 'bed', '☕': 'coffee', '🪑': 'bench', '🔦': 'torch',
   '🙂': 'smile', '🎁': 'gift', '🎭': 'mask', '🌑': 'blackout', '💨': 'smoke', '📶': 'signal', '🧴': 'lunch', '📱': 'burner', '🎒': 'bag', '👖': 'jeans', '🧠': 'chip',
   '👟': 'shoe', '🎫': 'ticket', '🦅': 'eye', '🦉': 'owl', '🐕': 'trail', '⚡': 'bolt', '🎯': 'pin',
-  '🪜': 'ladder', '🛸': 'drone', '🧗': 'zip', '🪟': 'skylight', '🛢': 'barrel', '🥬': 'leaf', '🦎': 'hop', '📻': 'radio', '😐': 'neutral', '😠': 'angry', '😍': 'love', '🤨': 'suspect', '❓': 'ask', '😤': 'angry', '🛌': 'bed', '🤢': 'neutral', '💥': 'bolt', '🕊': 'steps',
+  '🪜': 'ladder', '🛸': 'drone', '🧗': 'zip', '🪟': 'skylight', '🛢': 'barrel', '🥬': 'leaf', '🦎': 'hop', '📻': 'radio', '😐': 'neutral', '😠': 'angry', '😍': 'love', '🤨': 'suspect', '❓': 'ask', '😤': 'angry', '🛌': 'bed', '🤢': 'neutral', '💥': 'bolt', '🕊': 'steps', '💉': 'syringe', '🥫': 'can', '💊': 'pill', '🧊': 'ice', '🧤': 'hand', '📼': 'tape', '🍀': 'clover', '💠': 'gem',
 };
 const norm = (e: string) => e.replace(/\uFE0F/g, '').trim();
 /** The glyph for an emoji or glyph name, if one is drawn. */

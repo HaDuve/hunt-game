@@ -136,7 +136,8 @@ function think(s: SimState, m: Mind, stats: RunStats) {
   if (s.draft) {
     if (m.force === 'none') s.draft = null;
     else if (m.force) s.draft = null;
-    else pickJoker(s, s.draft[0]);
+    // Like a player who reads the cards: chase-breakers first, then whatever comes first.
+    else pickJoker(s, DRAFT_PREF.find((k) => s.draft!.includes(k)) ?? s.draft[0]);
   }
   const use = (j: string) => {
     const i = s.jokers.indexOf(j as never);
@@ -144,12 +145,22 @@ function think(s: SimState, m: Mind, stats: RunStats) {
     useJoker(s, i);
     stats.loops.joker++;
     const k = ('j' + j[0].toUpperCase() + j.slice(1)) as Loop;
-    stats.loops[k]++;
-    stats.events.push({ loop: k, t: s.t });
+    if (k in stats.loops) { stats.loops[k]++; stats.events.push({ loop: k, t: s.t }); }
     return true;
   };
   const chasers = huntersHere(s).filter((h) => h.mode === 'chase');
-  if (chasers.some((h) => dist(h.pos, r.pos) < 12)) { if (!use('smoke')) use('blackout'); }
+  if (chasers.some((h) => dist(h.pos, r.pos) < 12)) { if (!use('smoke') && !use('flashbang') && !use('adrenaline') && !use('caltrops')) use('blackout'); }
+  // The owner's QA-round jokers (jokers.ts), played the way a player who reads the card would.
+  const nd = r.needs;
+  if (Math.min(nd.thirst, nd.hunger) < 30) use('rations');
+  if (nd.energy < 25 && !r.sleep) use('pills');
+  if (s.wanted >= 2) use('coldtrail');
+  if (s.wanted >= 1) use('badge');
+  if (outfitKnown(s) && r.look !== 'hacker') use('jacket');
+  if (huntersHere(s).some((h) => (h.mode === 'investigate' || h.suspicion > 30) && dist(h.pos, r.pos) < 30)) { use('mask'); use('scanner'); }
+  if (s.npcs.filter((n) => n && dist(n.pos, r.pos) < 20).length >= 3) use('gift');
+  if (onRoof(s)) { use('dronejam'); use('gloves'); use('zipclip'); }
+  for (const j of ['datatape', 'implant', 'focus', 'coin', 'stash', 'binmap', 'silver', 'coffee', 'springs'] as const) use(j);
   // Hunters searching for you nearby: tap their radios to see where they all are.
   if (huntersHere(s).some((h) => h.mode === 'investigate' && dist(h.pos, r.pos) < 40)) use('reveal');
   // The tracer pinpoints a known signal here, or finds one when no rumour has reached us yet.
@@ -433,6 +444,8 @@ function loop(s: SimState, m: Mind, stats: RunStats, end: number, onTick?: (s: S
   }
 }
 
+/** The order the bot takes hacks from a draft (the rest: first offered). */
+const DRAFT_PREF: Joker[] = ['smoke', 'flashbang', 'regen', 'coldtrail', 'adrenaline', 'decoy', 'blackout', 'caltrops', 'reveal', 'scan', 'mask', 'rations'];
 /** Joker-by-day lift (decision 105): play normally to the start of each day and keep a copy of the run there. */
 export type Snap = { s: SimState; m: Mind };
 export function snapshots(seed: number, days: number[]): Map<number, Snap> {

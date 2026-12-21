@@ -10,6 +10,10 @@ import type { Pos } from '../../../src/survival/world';
 import { CLUES, JOKER_INFO, gpsGoal, goalIcon, RIVALS, clock, huntersHere, jokerWait, inkOn, rivalColour, rumoured } from '../../../src/survival/sim';
 import * as sfx from '../../../src/survival/audio';
 import { JOKER_SHORT } from '../game/game';
+import { JOKER_DEFS, JOKER_GROUPS, type Joker } from '../../../src/survival/jokers';
+import { RARITY } from '../../../src/survival/rpg';
+/** A hack card's rarity line: common, rare, epic, legendary (same tones as the level-up cards). */
+const HACK_TONE = [T.ink2, T.cyan, T.magenta, T.amber] as const;
 import { GPS } from '../../../src/survival/render';
 import { pinOnPlan } from '../../../src/survival/gpsPin';
 import { useGame, useGameObj } from './useGame';
@@ -75,6 +79,7 @@ export function Jokers({ maxWidth }: { maxWidth: number }) {
             : { backgroundColor: (st as { hovered?: boolean }).hovered ? A.white(0.09) : T.wellHi, borderColor: (st as { hovered?: boolean }).hovered ? T.lineHi : T.line, boxShadow: `inset 0 1px 0 ${A.white(0.06)}, 0 6px 14px ${A.black(0.35)}`, transform: [{ translateY: u(st.pressed ? 1 : 0) }] }]}>
         <View style={{ width: u(44), height: u(44), borderRadius: r.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? `${T.amber}26` : `${T.amber}12`, borderWidth: 1, borderColor: `${T.amber}${on ? '99' : '44'}` }}><Icon e={inf.icon} size="xl" color={T.amber} /></View>
         <Text style={font('sm', '800', { textAlign: 'center', lineHeight: u(13.5) })}>{inf.name}</Text>
+        <Text style={[type.tele('micro', HACK_TONE[JOKER_DEFS[k].rarity]), { letterSpacing: u(1) }]}>{RARITY[JOKER_DEFS[k].rarity].name.toUpperCase()}</Text>
         <Text style={font('xs', '500', { textAlign: 'center', color: T.muted, lineHeight: u(12.5) })}>{JOKER_SHORT[k]}</Text>
         {wait ? <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: u(r.sm), backgroundColor: A.void(0.82), alignItems: 'center', justifyContent: 'center', gap: u(4) }}><Icon e="battery" size="lg" color={T.amber} /><Text style={type.num('md', '800')}>{fmtWait(wait)}</Text></View> : null}
       </Press>
@@ -105,7 +110,7 @@ export function Jokers({ maxWidth }: { maxWidth: number }) {
           <>
             <View style={{ flexDirection: 'row', gap: u(12), alignItems: 'center', backgroundColor: T.well, borderWidth: 1, borderColor: T.edge, borderRadius: u(r.sm), paddingVertical: u(11), paddingHorizontal: u(12) }}>
               <Icon e={info.icon} size="xxl" color={T.amber} />
-              <View style={{ flex: 1 }}><Text style={type.label('base')}>{info.name}</Text><Text style={[type.body('md'), { marginTop: u(3) }]}>{info.text} <Text style={{ color: T.muted }}>{j.burner ? 'Recharges 6h after you play it.' : 'One use.'}</Text></Text></View>
+              <View style={{ flex: 1 }}><Text style={type.label('base')}>{info.name}</Text><Text style={[type.tele('micro', T.muted), { marginTop: u(2) }]}>{`${JOKER_GROUPS[JOKER_DEFS[(pk || sel) as Joker].group].name} · ${RARITY[JOKER_DEFS[(pk || sel) as Joker].rarity].name}`}</Text><Text style={[type.body('md'), { marginTop: u(3) }]}>{info.text} <Text style={{ color: T.muted }}>{j.burner ? 'Recharges 6h after you play it.' : 'One use.'}</Text></Text></View>
             </View>
             {j.sel!.kind === 'hand' && j.wait[j.sel!.i] ? (
               <Btn tier="primary" size="lg" locked={`The burner recharges: ready in ${fmtWait(j.wait[j.sel!.i])}`} onPress={() => {}}>{`Recharging · ready in ${fmtWait(j.wait[j.sel!.i])}`}</Btn>

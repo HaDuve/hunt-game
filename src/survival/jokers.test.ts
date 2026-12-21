@@ -1,0 +1,130 @@
+// The owner's QA-round hacks (jokers.ts): the table is whole, drafts lean on rarity and Luck, and each new one does what its card says.
+import { describe, expect, it } from 'vitest';
+import { ALL_JOKERS, JOKERS, JOKER_DEFS, JOKER_FX, JOKER_GROUPS, START_JOKERS, activeBuffs, buffOn, drawJokers, type Joker } from './jokers';
+import { breathMax, dayOf, hearsRadio, huntersHere, newSim, noticeRange, outfitKnown, tick, useJoker } from './sim';
+import { luck } from './rpg';
+import { glyphOf } from './icons';
+import { CITY } from './city';
+import { dist } from './world';
+
+const calm = (s: ReturnType<typeof newSim>) => { s.hunters = []; s.wanted = 0; };
+const play = (s: ReturnType<typeof newSim>, j: Joker) => { s.jokers = [j]; useJoker(s, 0); };
+const seq = (xs: number[]) => { let i = 0; return () => xs[i++ % xs.length]; };
+
+describe('the hack table', () => {
+  it('has every group covered by at least 3 hacks, an icon that is drawn, a name, short line and text', () => {
+    for (const g of Object.keys(JOKER_GROUPS)) expect(JOKERS.filter((j) => JOKER_DEFS[j].group === g).length).toBeGreaterThanOrEqual(3);
+    for (const j of ALL_JOKERS) {
+      const d = JOKER_DEFS[j];
+      expect(glyphOf(d.icon), j).not.toBeNull();
+      expect(d.name.length).toBeGreaterThan(2);
+      expect(d.short.length).toBeLessThanOrEqual(24);
+      expect(d.text.length).toBeGreaterThan(10);
+    }
+    expect(JOKERS).not.toContain('safehouse');
+    expect(new Set(ALL_JOKERS.map((j) => JOKER_DEFS[j].name)).size).toBe(ALL_JOKERS.length);
+    // The opening hand stays the first six: a fresh run opens as it always has.
+    for (let seed = 1; seed < 30; seed++) expect(START_JOKERS).toContain(newSim(seed).jokers[0]);
+  });
+  it('drafts three different hacks, rarer ones less often, and Luck lifts the rare ones', () => {
+    expect(new Set(drawJokers(JOKERS, 3, 1, Math.random)).size).toBe(3);
+    const share = (k: number) => {
+      let x = 7, rare = 0;
+      const rand = () => ((x = (x * 16807) % 2147483647) / 2147483647);
+      for (let i = 0; i < 4000; i++) if (JOKER_DEFS[drawJokers(JOKERS, 1, k, rand)[0]].rarity >= 2) rare++;
+      return rare / 4000;
+    };
+    expect(share(1)).toBeLessThan(0.15);
+    expect(share(Math.pow(1.25, 5))).toBeGreaterThan(share(1) * 1.5);
+    expect(drawJokers(['rations', 'implant'], 2, 1, seq([0]))).toEqual(['rations', 'implant']);
+  });
+});
+
+describe('the hacks in play', () => {
+  it('scanner.exe lets you hear the radio for 4 h; so do tapped radios; otherwise you hear nothing', () => {
+    const s = newSim(3); calm(s);
+    expect(hearsRadio(s)).toBe(false);
+    play(s, 'scanner');
+    expect(hearsRadio(s)).toBe(true);
+    expect(activeBuffs(s)[0]).toEqual({ j: 'scanner', left: 240 });
+    s.t += 241;
+    expect(hearsRadio(s)).toBe(false);
+    play(s, 'reveal');
+    expect(hearsRadio(s)).toBe(true);
+  });
+  it('flash.exe blinds and drops the chase of hunters close by, not far ones', () => {
+    const s = newSim(4); calm(s);
+    const g = CITY[s.d].grid, base = newSim(4).hunters[0];
+    const near = { ...base, id: 0, district: s.d, mode: 'chase' as const, pos: g.nearestWalkable({ x: s.runner.pos.x + 6, y: s.runner.pos.y }), blindUntil: 0 };
+    const far = { ...base, id: 1, district: s.d, mode: 'chase' as const, pos: g.nearestWalkable({ x: s.runner.pos.x + 60, y: s.runner.pos.y }), blindUntil: 0 };
+    s.hunters = [near, far];
+    play(s, 'flashbang');
+    expect(dist(near.pos, s.runner.pos)).toBeLessThanOrEqual(JOKER_FX.flashbang.range);
+    expect(near.mode).toBe('investigate'); expect(near.blindUntil).toBeGreaterThan(s.t);
+    expect(far.mode).toBe('chase');
+  });
+  it('supplies: ration.exe fills food and water, wake.exe holds energy, stash.exe pays a rare find', () => {
+    const s = newSim(5); calm(s);
+    s.runner.needs = { thirst: 10, hunger: 10, energy: 10 };
+    play(s, 'rations');
+    expect(s.runner.needs.thirst).toBe(100); expect(s.runner.needs.hunger).toBe(100);
+    play(s, 'pills');
+    for (let i = 0; i < 400; i++) tick(s, 0.25);
+    expect(s.runner.needs.energy).toBe(100);
+    const before = s.rpg!.stats.loot.slice();
+    play(s, 'stash');
+    expect(s.rpg!.stats.loot.slice(1).reduce((a, b) => a + b, 0)).toBe(before.slice(1).reduce((a, b) => a + b, 0) + 1);
+  });
+  it('social: gift.exe warms locals near you and clears their grudges; presspass.exe stops calls', () => {
+    const s = newSim(6); calm(s);
+    const n = s.npcs.find(Boolean)!;
+    n.pos = { ...s.runner.pos }; n.affinity = 0; n.snubUntil = s.t + 100; n.suspiciousUntil = s.t + 100;
+    play(s, 'gift');
+    expect(n.affinity).toBe(1); expect(n.snubUntil).toBe(0); expect(n.suspiciousUntil).toBe(0);
+    s.callWarn = { npc: n.id, d: s.d, until: s.t + 5 };
+    play(s, 'badge');
+    expect(s.callWarn).toBeNull();
+    expect(buffOn(s, 'badge')).toBe(true);
+  });
+  it('hiding: recolor.exe makes your outfit unknown, facejam.exe shrinks how far they notice you, coldtrail.exe drops the stars', () => {
+    const s = newSim(7); calm(s);
+    s.runner.look = 'local'; s.knownLook = 'local';
+    expect(outfitKnown(s)).toBe(true);
+    play(s, 'jacket');
+    expect(outfitKnown(s)).toBe(false);
+    const r0 = noticeRange(s);
+    play(s, 'mask');
+    expect(noticeRange(s)).toBeCloseTo(r0 * JOKER_FX.mask.notice, 5);
+    s.wanted = 3;
+    play(s, 'coldtrail');
+    expect(s.wanted).toBe(0);
+  });
+  it('parkour: stride.exe adds breath, dronejam.exe keeps roof heat at zero', () => {
+    const s = newSim(8); calm(s);
+    const b0 = breathMax(s);
+    play(s, 'springs');
+    expect(breathMax(s)).toBeCloseTo(b0 * JOKER_FX.springs.breath, 5);
+    play(s, 'dronejam');
+    s.runner.z = 1;
+    for (let i = 0; i < 40; i++) tick(s, 0.25);
+    expect(s.roof?.time ?? 0).toBe(0);
+  });
+  it('level-ups: datadump.exe pays XP, focus.exe doubles it, rng.exe adds Luck, proto.exe banks an epic+ pick', () => {
+    const s = newSim(9); calm(s);
+    const e0 = s.rpg!.earned;
+    play(s, 'datatape');
+    expect(s.rpg!.earned).toBeGreaterThan(e0);
+    const l0 = luck(s);
+    play(s, 'coin');
+    expect(luck(s)).toBe(l0 + JOKER_FX.coin.luck);
+    const p0 = s.rpg!.picks;
+    play(s, 'implant');
+    expect(s.rpg!.picks).toBe(p0 + 1); expect(s.rpg!.boost).toBeGreaterThanOrEqual(1);
+    expect(dayOf(s.t)).toBe(1);
+  });
+  it('no hunter left on the street ever sees the hack play out on someone else\'s district', () => {
+    const s = newSim(10);
+    play(s, 'coldtrail');
+    expect(huntersHere(s).every((h) => h.suspicion === 0)).toBe(true);
+  });
+});

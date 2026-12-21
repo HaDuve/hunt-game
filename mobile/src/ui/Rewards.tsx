@@ -4,6 +4,9 @@ import { ScrollView, Text, View } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { CONTRACTS, RARITY, SKILLS, SKILL_KEYS, TAGS, contractText, offerText, skillOffer, tagCount, luck, type Tag } from '../../../src/survival/rpg';
 import { useGame, useGameObj } from './useGame';
+import { JOKER_DEFS, activeBuffs } from '../../../src/survival/jokers';
+/** Minutes left on a timed hack, as the strip shows it: 3h, 45m. */
+const fmtLeft = (m: number) => (m >= 60 ? `${Math.round(m / 60)}h` : `${m}m`);
 import { A, font, glass, grad, panel, r, RAW, T, tabular, type, u } from './theme';
 import { Icon, IconText } from './Icon';
 import { CloseBtn, Pips, Section, SheetHead } from './kit';
@@ -40,7 +43,7 @@ export function Pops() {
 
 /** One slim row: level, XP, the cover streak, breath while you sprint, the live score. */
 export function RewardStrip() {
-  const x = useGame((g) => { const i = g.rewardInfo(); return i && { ...i, k: Math.round(i.k * 50) / 50, breath: Math.round(i.breath * 20) / 20, score: i.score }; });
+  const x = useGame((g) => { const i = g.rewardInfo(); return i && { ...i, k: Math.round(i.k * 50) / 50, breath: Math.round(i.breath * 20) / 20, score: i.score, buffs: activeBuffs(g.s).map((b) => ({ j: b.j, left: Math.ceil(b.left / 5) * 5 })) }; });
   if (!x) return null;
   const breathing = x.sprint || x.breath < 1;
   return (
@@ -61,6 +64,12 @@ export function RewardStrip() {
           </View>
         </View>
       ) : null}
+      {x.buffs.map((b) => (
+        <Info key={b.j} hint={{ title: JOKER_DEFS[b.j].name, sub: `${fmtLeft(b.left)} left`, icon: JOKER_DEFS[b.j].icon, tone: T.amber, text: JOKER_DEFS[b.j].text }} label={`${JOKER_DEFS[b.j].name}, ${fmtLeft(b.left)} left`} style={{ flexDirection: 'row', alignItems: 'center', gap: u(2) }}>
+          <Icon e={JOKER_DEFS[b.j].icon} size="xs" color={T.amber} />
+          <Text style={[type.num('xs', '800'), tabular, { color: T.amber }]}>{fmtLeft(b.left)}</Text>
+        </Info>
+      ))}
       <Info hint={{ title: `Cover ×${x.cover}`, icon: 'hide', tone: T.mint, text: 'Stay in character and every XP gain is multiplied, up to ×5. Anything odd, or a chase, drops it to ×1.' }} label={`Cover streak times ${x.cover}`} style={{ flexDirection: 'row', alignItems: 'center', gap: u(5) }}>
         <Pips n={x.cover} of={5} color={x.cover >= 5 ? T.amber : T.mint} size={6} gap={3} />
         <Text style={[type.num('sm', '800'), { color: x.cover >= 5 ? T.amber : x.cover > 1 ? T.mint : T.muted }]}>{`×${x.cover}`}</Text>

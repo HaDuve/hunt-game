@@ -1,0 +1,122 @@
+// Jokers (shown as hacks since decision 178: one-shot programs you run) as pure data: every name, icon, line of text, group, build tag, rarity and timing in one
+// table, so a rebrand or a balance pass touches this file only (owner's QA round, Dec 2026). The rules that make each one
+// work live in sim.ts (`useJoker` and the hooks that read `buffOn`). No runtime imports from the sim: rpg.ts and the UI
+// read this table too.
+import type { Rarity, Tag } from './rpg';
+
+/** What a joker is good for, as the hand and the draft group them. */
+export type JokerGroup = 'chase' | 'gather' | 'social' | 'hide' | 'parkour' | 'level';
+export const JOKER_GROUPS: Record<JokerGroup, { icon: string; name: string }> = {
+  chase: { icon: '🚨', name: 'Chase' },
+  gather: { icon: '🛒', name: 'Supplies' },
+  social: { icon: '💬', name: 'Social' },
+  hide: { icon: '🫣', name: 'Hiding' },
+  parkour: { icon: '🪜', name: 'Parkour' },
+  level: { icon: '⭐', name: 'Level-ups' },
+};
+
+export type Joker =
+  // The first seven (decisions 71–175).
+  | 'reveal' | 'decoy' | 'blackout' | 'smoke' | 'scan' | 'safehouse' | 'regen'
+  // Chases.
+  | 'adrenaline' | 'flashbang' | 'caltrops' | 'scanner'
+  // Supplies.
+  | 'rations' | 'pills' | 'binmap' | 'stash'
+  // Social.
+  | 'silver' | 'gift' | 'badge' | 'coffee'
+  // Hiding.
+  | 'jacket' | 'mask' | 'coldtrail'
+  // Parkour.
+  | 'gloves' | 'zipclip' | 'dronejam' | 'springs'
+  // Level-ups.
+  | 'datatape' | 'focus' | 'coin' | 'implant';
+
+/** `short`: the card's one-liner. `mins`: how long a timed joker lasts (game minutes); timed ones show in the HUD. */
+export type JokerDef = { icon: string; name: string; short: string; text: string; group: JokerGroup; tag: Tag; rarity: Rarity; mins?: number };
+
+export const JOKER_DEFS: Record<Joker, JokerDef> = {
+  reveal: { icon: '📡', name: 'radar.exe', short: 'See every hunter', text: 'See every hunter in this district for 90 min, and hear their radio.', group: 'chase', tag: 'tech', rarity: 0 },
+  decoy: { icon: '🎭', name: 'spoof.exe', short: 'Next ping hits a decoy', text: 'The next ping points here, not at you.', group: 'hide', tag: 'tech', rarity: 1 },
+  blackout: { icon: '🌑', name: 'blackout.exe', short: 'Kill the lights', text: 'Lamps and cams die for 45 min. Hunters see a third as far.', group: 'hide', tag: 'ghost', rarity: 1 },
+  smoke: { icon: '💨', name: 'smoke.exe', short: 'Ends every chase', text: 'Every chase on you ends, and for a few seconds nobody sees into or through the cloud.', group: 'chase', tag: 'runner', rarity: 1 },
+  scan: { icon: '📶', name: 'trace.exe', short: 'Pinpoint a shard', text: 'Pinpoint the nearest dead drop, and see and hear hunters for 40 min.', group: 'gather', tag: 'tech', rarity: 1 },
+  regen: { icon: '🔋', name: 'offgrid.exe', short: 'No pings for 10 h', text: 'Off the grid for 10 h: no ping finds you, and rest works twice as fast.', group: 'hide', tag: 'ghost', rarity: 2 },
+  safehouse: { icon: '🏠', name: 'safehouse.exe', short: 'A bed for the night', text: 'A safe bed nearby: hidden, fed and rested by morning.', group: 'hide', tag: 'talker', rarity: 2 },
+
+  adrenaline: { icon: '💉', name: 'adrenal.exe', short: 'Sprint and never tire', text: 'For 20 min you run 10% faster and sprinting costs no breath.', group: 'chase', tag: 'runner', rarity: 1, mins: 20 },
+  flashbang: { icon: '💥', name: 'flash.exe', short: 'Blind hunters near you', text: 'Strobes every lamp and screen near you: hunters within 14 tiles are blinded for 5 min and lose you.', group: 'chase', tag: 'runner', rarity: 2 },
+  caltrops: { icon: '📍', name: 'snare.exe', short: 'Chasers run slower', text: 'For 30 min, hunters chasing you run 25% slower.', group: 'chase', tag: 'runner', rarity: 1, mins: 30 },
+  scanner: { icon: '📻', name: 'scanner.exe', short: 'Hear the hunters\' radio', text: 'For 4 h you hear the hunters\' radio: who saw you, who is cutting you off, where they search.', group: 'chase', tag: 'tech', rarity: 0, mins: 240 },
+
+  rations: { icon: '🥫', name: 'ration.exe', short: 'Food and water, full', text: 'A delivery drone drops a ration pack: thirst and hunger fill up at once.', group: 'gather', tag: 'runner', rarity: 0 },
+  pills: { icon: '💊', name: 'wake.exe', short: 'Wide awake for 4 h', text: 'Energy fills up, and it doesn\'t drain for 4 h.', group: 'gather', tag: 'runner', rarity: 0, mins: 240 },
+  binmap: { icon: '🗑', name: 'scrapmap.exe', short: 'Bins always pay', text: 'For 3 h bins are never empty or spoiled, and finds turn up twice as often.', group: 'gather', tag: 'tech', rarity: 1, mins: 180 },
+  stash: { icon: '📦', name: 'stash.exe', short: 'A find: rare or better', text: 'Cracks a crew stash nearby: a find, rare or better, right now.', group: 'gather', tag: 'tech', rarity: 1 },
+
+  silver: { icon: '💬', name: 'charm.exe', short: 'Asks land more often', text: 'For 2 h chats and asks land 30% more often.', group: 'social', tag: 'talker', rarity: 0, mins: 120 },
+  gift: { icon: '🎁', name: 'gift.exe', short: 'Locals warm to you', text: 'Everyone within 20 tiles likes you a bit more (+1 ♥) and forgets being cross or suspicious.', group: 'social', tag: 'talker', rarity: 1 },
+  badge: { icon: '🎫', name: 'presspass.exe', short: 'Nobody calls you in', text: 'For 3 h no local calls the corp on you or recognises you from the alerts.', group: 'social', tag: 'talker', rarity: 1, mins: 180 },
+  coffee: { icon: '☕', name: 'coffee.exe', short: 'Endless patience', text: 'For 2 h everyone you talk to has 2 more patience, and chatting on never annoys them.', group: 'social', tag: 'talker', rarity: 0, mins: 120 },
+
+  jacket: { icon: '🧥', name: 'recolor.exe', short: 'Your outfit is unknown', text: 'The hunters\' description of your outfit is useless, and for 3 h nothing you do gets it back (hacker gear still shows).', group: 'hide', tag: 'ghost', rarity: 1, mins: 180 },
+  mask: { icon: '👁', name: 'facejam.exe', short: 'Hard to pick out', text: 'For 1 h, while disguised, hunters notice you from 40% less far.', group: 'hide', tag: 'ghost', rarity: 1, mins: 60 },
+  coldtrail: { icon: '🧊', name: 'coldtrail.exe', short: 'Wanted stars gone', text: 'Every wanted star drops, and every hunter here forgets any suspicion of you.', group: 'hide', tag: 'ghost', rarity: 2 },
+
+  gloves: { icon: '🧤', name: 'grip.exe', short: 'Climb twice as fast', text: 'For 3 h climbs, drops and leaps take half the time.', group: 'parkour', tag: 'runner', rarity: 0, mins: 180 },
+  zipclip: { icon: '🧗', name: 'zipline.exe', short: 'Cables, no cooldown', text: 'For 3 h cables never need to cool down, and you ride them twice as fast.', group: 'parkour', tag: 'runner', rarity: 1, mins: 180 },
+  dronejam: { icon: '🛸', name: 'dronejam.exe', short: 'No drones on the roofs', text: 'For 3 h roof heat stays at zero: no drone comes for you up there.', group: 'parkour', tag: 'tech', rarity: 1, mins: 180 },
+  springs: { icon: '👟', name: 'stride.exe', short: 'More breath to sprint', text: 'Tunes your stride for 3 h: half again as much breath, and it comes back twice as fast.', group: 'parkour', tag: 'runner', rarity: 0, mins: 180 },
+
+  datatape: { icon: '📼', name: 'datadump.exe', short: 'XP, right now', text: 'Street XP worth most of a level, right now.', group: 'level', tag: 'tech', rarity: 0 },
+  focus: { icon: '🧠', name: 'focus.exe', short: 'Double XP for 2 h', text: 'For 2 h every XP gain counts double.', group: 'level', tag: 'tech', rarity: 1, mins: 120 },
+  coin: { icon: '🍀', name: 'rng.exe', short: '+3 Luck for 4 h', text: 'For 4 h you have 3 more Luck: rarer finds and rarer skills.', group: 'level', tag: 'tech', rarity: 1, mins: 240 },
+  implant: { icon: '💠', name: 'proto.exe', short: 'A skill pick, epic+', text: 'A skill pick right now, epic or better.', group: 'level', tag: 'tech', rarity: 3 },
+};
+
+/** Every joker, in table order. */
+export const ALL_JOKERS = Object.keys(JOKER_DEFS) as Joker[];
+/** The random pool for the starting joker, drafts and finds. The safehouse only comes with its perk. */
+export const JOKERS: Joker[] = ALL_JOKERS.filter((j) => j !== 'safehouse');
+/** The starting joker comes from the first seven only: a fresh run opens the way it always has. */
+export const START_JOKERS: Joker[] = ['reveal', 'decoy', 'blackout', 'smoke', 'scan', 'regen'];
+export const JOKER_INFO: Record<Joker, { icon: string; name: string; text: string }> = JOKER_DEFS;
+export const JOKER_SHORT = Object.fromEntries(ALL_JOKERS.map((j) => [j, JOKER_DEFS[j].short])) as Record<Joker, string>;
+
+/** How often each rarity turns up in a draft or a find, before Luck (each point of Luck lifts every tier above common). */
+export const JOKER_WEIGHT = [3, 2, 1, 0.5] as const;
+/** Pick `n` different jokers from `pool`, weighted by rarity and lifted by `luckK` (rpg.ts: LUCK_STEP ** Luck). */
+export function drawJokers(pool: readonly Joker[], n: number, luckK: number, rand: () => number): Joker[] {
+  const left = pool.slice(), out: Joker[] = [];
+  const w = (j: Joker) => { const r = JOKER_DEFS[j].rarity; return JOKER_WEIGHT[r] * (r ? luckK : 1); };
+  while (out.length < n && left.length) {
+    let x = rand() * left.reduce((a, j) => a + w(j), 0), i = 0;
+    for (; i < left.length - 1; i++) { x -= w(left[i]); if (x < 0) break; }
+    out.push(left.splice(i, 1)[0]);
+  }
+  return out;
+}
+
+/** Timed jokers in play: until when each one lasts (game minutes). */
+export type Buffs = Partial<Record<Joker, number>>;
+export const buffOn = (s: { t: number; buffs?: Buffs }, j: Joker) => s.t < (s.buffs?.[j] ?? 0);
+/** Timed jokers still running and their minutes left, soonest to end first. */
+export const activeBuffs = (s: { t: number; buffs?: Buffs }) =>
+  (Object.entries(s.buffs ?? {}) as [Joker, number][]).filter(([, u]) => u > s.t).map(([j, u]) => ({ j, left: Math.ceil(u - s.t) })).sort((a, b) => a.left - b.left);
+
+/** Numbers the rules read (the text above says the same). */
+export const JOKER_FX = {
+  adrenaline: { speed: 1.1 },
+  flashbang: { range: 14, blind: 5 },
+  caltrops: { slow: 0.75 },
+  binmap: { loot: 2 },
+  silver: { odds: 0.3 },
+  gift: { range: 20 },
+  coffee: { patience: 2 },
+  mask: { notice: 0.6 },
+  gloves: { k: 0.5 },
+  zipclip: { speed: 2 },
+  springs: { breath: 1.5, recover: 2 },
+  datatape: { level: 0.75 },
+  focus: { xp: 2 },
+  coin: { luck: 3 },
+};
