@@ -15,7 +15,7 @@ export const HACKERS: readonly Hacker[] = [
   { key: 'tinker', name: 'Tinker', role: 'Rig tinkerer', c: '#f2b632', skin: '#f0c49e', hair: '#e0682a', top: '#e6b422', trim: '#2f8f8a', legs: '#e0a91f', boots: '#7a4a2e', glow: '#8dffb0', glow2: '#ffcf5a' },
   // Dreadlocks with cyan beads, a cyber eyepiece, a long dark coat with cyan seams, a chrome arm and an open laptop.
   { key: 'oracle', name: 'Oracle', role: 'Netrunner', c: '#2ee6ff', skin: '#6e4630', hair: '#17110d', top: '#1c2b3d', trim: '#2ee6ff', legs: '#141c27', boots: '#232a33', glow: '#2ee6ff', glow2: '#9ff6ff' },
-  // Red jacket with acid chevrons, gas mask and headphones, cargo pants with knee armour, a handheld rig and a spider drone.
+  // Red jacket with acid chevrons, a gas mask over the face and headphones, cargo pants with knee armour, a handheld rig and a spider drone.
   { key: 'riot', name: 'Riot', role: 'Drone runner', c: '#8dff3a', skin: '#d9a07a', hair: '#1d1a18', top: '#b8282e', trim: '#b6ff3a', legs: '#4a4436', boots: '#3a2e24', glow: '#8dff3a', glow2: '#d4ff9a' },
   // Grey hair and stubble, green code goggles, cables in the hair, a worn black coat with magenta trim, a chunky old keyboard.
   { key: 'relic', name: 'Relic', role: 'Old-school coder', c: '#5a8cff', skin: '#d6a486', hair: '#c4c2bc', top: '#2c2a26', trim: '#ff3fb4', legs: '#3c3c2c', boots: '#2a2a2e', glow: '#3dff8a', glow2: '#2ee6ff' },
@@ -54,6 +54,31 @@ export const HUNTER_KITS: readonly HunterKit[] = [
   { key: 'sniper', role: 'Sniper', armor: '#3a3a2e', plate: '#7e1f28', accent: '#c79a3a', legs: '#3b3a2c', glow: '#ff2d3d', helmet: true },
   { key: 'blade', role: 'Blade', armor: '#17181c', plate: '#c9a03c', accent: '#b01e30', legs: '#17181c', glow: '#ff3b2a', helmet: true },
 ];
+/** A gas mask worn on the face (QA, Dec 2026): Riot's in acid green, every corp hunter's in danger red. One shared piece drawn the
+ *  same way by the 3D models (castGL.ts), the street heads and the 2D sprite (figure.ts). `lenses`: a full mask with glowing eye
+ *  lenses (else a half mask under the hunter's own visor or eyes); `filters`: twin side canisters, one snout filter, or both;
+ *  `trim`: an optional stripe across the faceplate, free for rank marks (boss, elite) to set without touching the models. */
+export type GasMask = { shell: string; glow: string; lenses: boolean; filters: 'twin' | 'snout' | 'both'; trim?: string };
+/** The red of every hunter's mask lights: the same family as their eyes, never a hacker's colour. */
+export const HUNTER_MASK_GLOW = '#ff2d3d';
+const HUNTER_MASKS: Record<HunterKit['key'], Omit<GasMask, 'glow'>> = {
+  rifle: { shell: '#2e3138', lenses: false, filters: 'twin' },
+  heavy: { shell: '#3a3c42', lenses: false, filters: 'both' },
+  runner: { shell: '#d4d7dc', lenses: false, filters: 'twin' },
+  trench: { shell: '#2a2c31', lenses: false, filters: 'both' },
+  handler: { shell: '#2e3138', lenses: false, filters: 'twin' },
+  flamer: { shell: '#3a3d44', lenses: false, filters: 'both' },
+  sniper: { shell: '#1f2025', lenses: false, filters: 'twin' },
+  blade: { shell: '#8a929c', lenses: false, filters: 'both' },
+};
+/** A hunter kit's mask: always two or three filters (owner: "2-3 nozzles, never just 1"), never the lone snout. `trim` marks a rank (left to the hunter hierarchy), the rest is the kit's. Pure. */
+export function hunterMask(k: HunterKit, trim?: string): GasMask {
+  return { ...HUNTER_MASKS[k.key], glow: HUNTER_MASK_GLOW, ...(trim ? { trim } : {}) };
+}
+/** A hacker's mask, if they wear one: only Riot, a full mask with acid lenses and filters. Pure. */
+export function hackerMask(h: Hacker): GasMask | null {
+  return h.key === 'riot' ? { shell: '#3a3f44', glow: h.glow, lenses: true, filters: 'twin' } : null;
+}
 /** A hunter's kit: the one set when the hunter was made, else (older saves) one picked from how they look. Pure. */
 export function hunterKitOf(app?: Appearance): number {
   if (!app) return 0;

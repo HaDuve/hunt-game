@@ -3,6 +3,7 @@
 import { CityLayout, DistrictKey, KINDS, MAX_DISTRICTS, MIN_DISTRICTS, Role, STARTER, planCity } from './city';
 
 import { HACKERS } from './cast';
+import { CAT, JOKER_NAME, PERK_NAME } from './names';
 
 // ---------- looks ----------
 /** How a person looks: indices into the renderer's palettes, plus hair length. */
@@ -47,15 +48,15 @@ export const typingAlias = (x: string) => x.normalize('NFKC').replace(ALIAS_BAD,
 // ---------- perks ----------
 export type PerkKey = 'bottle' | 'burner' | 'safehouse' | 'gobag' | 'pockets' | 'streetsmarts' | 'lightfeet' | 'jammer' | 'transit';
 export const PERKS: Record<PerkKey, { icon: string; name: string; text: string }> = {
-  bottle: { icon: '🧴', name: 'Packed lunch', text: 'Every need full, and nothing drains for 2 hours.' },
-  burner: { icon: '📱', name: 'Burner phone', text: 'One extra joker, and each recharges 6h after use.' },
-  safehouse: { icon: '🏠', name: 'Safehouse key', text: 'Start with a 🏠 Safehouse joker.' },
-  gobag: { icon: '🎒', name: 'Go-bag', text: "Start in a local's clothes." },
-  pockets: { icon: '👖', name: 'Deep pockets', text: 'Hold 4 jokers instead of 3.' },
-  streetsmarts: { icon: '🧠', name: 'Street smarts', text: 'Odd things you do stay odd for a third less time.' },
-  lightfeet: { icon: '👟', name: 'Light feet', text: 'Walk and run 6% faster.' },
-  jammer: { icon: '📶', name: 'Signal jammer', text: 'Pings come 90 minutes later.' },
-  transit: { icon: '🎫', name: 'Transit pass', text: 'Metro and vans never look odd, and leave no trace.' },
+  bottle: { icon: '🧴', name: PERK_NAME.bottle, text: 'Every need full, and nothing drains for 2 hours.' },
+  burner: { icon: '📱', name: PERK_NAME.burner, text: `One extra ${CAT.joker.one}, and each recompiles 6 h after you run it.` },
+  safehouse: { icon: '🏠', name: PERK_NAME.safehouse, text: `Start with 🏠 ${JOKER_NAME.safehouse} loaded.` },
+  gobag: { icon: '🎒', name: PERK_NAME.gobag, text: "Start in a local's clothes." },
+  pockets: { icon: '🧮', name: PERK_NAME.pockets, text: `Hold 4 ${CAT.joker.many} instead of 3.` },
+  streetsmarts: { icon: '🧠', name: PERK_NAME.streetsmarts, text: 'Odd things you do stay odd for a third less time.' },
+  lightfeet: { icon: '👟', name: PERK_NAME.lightfeet, text: 'Walk and run 6% faster.' },
+  jammer: { icon: '📶', name: PERK_NAME.jammer, text: 'Pings come 90 minutes later.' },
+  transit: { icon: '🎫', name: PERK_NAME.transit, text: 'Metro and vans never look odd, and leave no trace.' },
 };
 /** You own these from the first run: three to choose from, two slots (decision 94). */
 export const STARTER_PERKS: PerkKey[] = ['bottle', 'burner', 'safehouse'];
@@ -346,8 +347,8 @@ export function claim(m: Meta, c: Reward) {
 }
 export const rewardInfo = (c: Reward): { icon: string; name: string; text: string; tag: string } =>
   c.kind === 'district' ? { icon: KINDS.find((k) => k.key === c.key)!.icon, name: KINDS.find((k) => k.key === c.key)!.name, text: KINDS.find((k) => k.key === c.key)!.edge, tag: 'District' }
-    : c.kind === 'perk' ? { ...PERKS[c.key], tag: 'Perk' }
-      : { icon: '➕', name: 'Third perk slot', text: 'Bring three perks into every run.', tag: 'Upgrade' };
+    : c.kind === 'perk' ? { ...PERKS[c.key], tag: CAT.perk.One }
+      : { icon: '➕', name: `Third ${CAT.perk.one} slot`, text: `Bring three ${CAT.perk.many} into every run.`, tag: 'Upgrade' };
 /** The pick screen's hook, by what's on the table (decision 92). */
 export function offerTitle(cards: Reward[], picks: number): { title: string } {
   if (!cards.length) return { title: 'Debrief' };

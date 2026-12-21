@@ -3,6 +3,7 @@
 // the 🃏 joker button on the far right (quickest for the thumb).
 // With thumb sticks (QA notes) the dock never changes height, so nothing under the thumbs moves: a slim "doing" line, then
 // a clear row for the stick and the right-thumb area (where action menus open, see Thumbs), then the tool row.
+import { CAT, DECK } from '../../../src/survival/names';
 import { Pressable, Text, View } from 'react-native';
 import { Press } from './focus';
 import { feel } from './feel';
@@ -79,11 +80,11 @@ function JokerButton() {
   const glow = j.took > 0 && Date.now() - j.took < 1000;
   const look = j.draft ? { backgroundColor: T.amber, borderColor: RAW.xffe08a } : !j.n ? { backgroundColor: T.well, borderColor: T.line, opacity: 0.65 } : { backgroundColor: `${T.amber}1a`, borderColor: `${T.amber}88` };
   return (
-    <Press noFocus accessibilityRole="button" accessibilityLabel={`Jokers, ${j.n} in hand${j.draft ? ', a new one to pick' : ''}`} onPress={() => g.toggleJokers()} sound="none" noScale
-      tip={j.draft ? 'Something new to pick' : j.n ? `Jokers: ${j.n} ready` : 'No jokers ready'}
+    <Press noFocus accessibilityRole="button" accessibilityLabel={`${CAT.joker.Many}, ${j.n} on your ${DECK.one}${j.draft ? ', a new one to pick' : ''}`} onPress={() => g.toggleJokers()} sound="none" noScale
+      tip={j.draft ? 'Something new to pick' : j.n ? `${CAT.joker.Many}: ${j.n} ready` : `No ${CAT.joker.many} ready`}
       style={(st) => [{ transform: [{ translateY: u(st.pressed ? 1.5 : (st as { hovered?: boolean }).hovered ? -1.5 : 0) }, { scale: st.pressed ? 0.95 : 1 }], cursor: 'pointer', filter: (st as { hovered?: boolean }).hovered ? 'brightness(1.2)' : undefined } as never]}>
       <Animated.View key={glow ? `t${j.took}` : 'j'} style={[{ width: u(58), height: u(48), borderRadius: u(r.sm), borderWidth: 1, alignItems: 'center', justifyContent: 'center', boxShadow: `inset 0 1px 0 ${A.white(0.12)}` }, look, j.draft ? jglow : glow ? jtook : null]}>
-        <Icon e="joker" size="xl" color={j.draft ? T.amberInk : j.n ? T.amber : T.muted} />
+        <Icon e={CAT.joker.glyph} size="xl" color={j.draft ? T.amberInk : j.n ? T.amber : T.muted} />
         <View style={{ position: 'absolute', top: u(-6), right: u(-6), minWidth: u(20), height: u(20), borderRadius: u(10), backgroundColor: j.draft ? T.coral : T.ink, paddingHorizontal: u(5), alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: T.bg }}>
           <Text style={[type.num('sm', '900'), { color: j.draft ? RAW.white : T.bg }]}>{j.draft ? '!' : j.n}</Text>
         </View>
