@@ -926,8 +926,11 @@ function gpsPath(s: SimState, from: Pos, to: Pos): Pos[] {
 }
 /** The GPS goal on the ground (decision 138): a gold pin where it is and, while it waits for you, the street route there
  *  plus, with someone, the one block you may stray from them. The same gold ring marks it in every zoom-out. */
+/** A waypoint you set on the city map (interactability pass, Dec 2026): drawn like a goal when no goal is on your GPS. */
+let pin: Pos | null = null;
+export function setPin(p: Pos | null) { pin = p; }
 function gpsGround(ctx: CanvasRenderingContext2D, v: View, s: SimState, now: number) {
-  const e = gpsGoal(s);
+  const e = gpsGoal(s) ?? (pin ? { npc: null, at: pin, since: 0, live: false } : null);
   if (!e) return;
   const r = s.runner, ring = (p: Pos, R: number) => ctx.ellipse(p.x, p.y, (R * v.tw) / Math.SQRT2 / SCALE, (R * th(v)) / Math.SQRT2 / SCALE, 0, 0, 7);
   ctx.save();

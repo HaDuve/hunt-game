@@ -7,7 +7,7 @@ import { CATCH, CatchPhase, catchGrade, catchPhase, lockBox } from '../../../src
 import { beatMeaning, type Meaning } from '../ui/slamPlan';
 import { RADIO_MS, isRadio, type RadioFlash } from '../ui/debrief';
 import { drawGlyph, sayParts } from '../../../src/survival/icons';
-import { CITY, KINDS } from '../../../src/survival/city';
+import { CITY, KINDS, gateArrival } from '../../../src/survival/city';
 import { Appearance, Escapee, HOODS, Meta, NemesisRec, Reward, RunSetup, Settled, claim, finalePending, newAlias, newGamePlus, newMeta, parseMeta, planRun, rivalCrew, settle } from '../../../src/survival/meta';
 import { Cell, INDOOR, Pos, SCALE, cellOf, dist } from '../../../src/survival/world';
 import {
@@ -24,7 +24,7 @@ import { SPOT_TIP, TIPS, TipMemory, TIP_CALM_MS, URGENT, findTip, noteUsed, urge
 export { TIPS, TIP_CALM_MS } from './tips';
 export type { Tip } from './tips';
 import { sceneFor } from '../../../src/survival/titleScene';
-import { GPS, SPEED_MULT, baseTw, Bubble, BUBBLE_FADE, Look, View, drawnNpcs, drawnRivals, drawnHunters, moodKnown, drawWorld, setGlows, type Glow, weatherAt, resetAnims, setRunnerHood, tileToCell, toCell, toScreen } from '../../../src/survival/render';
+import { GPS, SPEED_MULT, baseTw, Bubble, BUBBLE_FADE, Look, View, drawnNpcs, drawnRivals, drawnHunters, moodKnown, drawWorld, setGlows, setPin, type Glow, weatherAt, resetAnims, setRunnerHood, tileToCell, toCell, toScreen } from '../../../src/survival/render';
 const eqPos = (a: Pos, b: Pos) => a.x === b.x && a.y === b.y;
 
 export const LOOK = { worker: ['💼', 'Office worker'], cleaner: ['🧹', 'Street cleaner'], visitor: ['📷', 'Tourist'], local: ['🛍️', 'Local'], hacker: ['🕶️', 'Hacker'] } as const;
@@ -100,7 +100,7 @@ const SLOT_KEY = 'survive.slot';
 const slotKey = (i: number) => (i === 0 ? META_KEY : `${META_KEY}.${i + 1}`);
 /** What the slot picker shows of a save, without loading it. */
 export type SlotInfo = { i: number; active: boolean; empty: true } | {
-  i: number; active: boolean; empty: false; alias: string; hood: number; runs: number; wins: number; leaks: number; ng: number; unlocked: number; nemesis: string | null;
+  i: number; active: boolean; empty: false; alias: string; hood: number; runs: number; wins: number; leaks: number; ng: number; unlocked: number; nemesis: string | null; nem: NemesisRec | null;
 };
 /** The ending (decision 151): who got the evidence out, who got arrested, and the whole playthrough in numbers. */
 export type Ending = { crew: Escapee[]; nemesis: NemesisRec | null; runs: number; wins: number; districts: number; contacts: number; ng: number };
@@ -139,6 +139,21 @@ export const PRIMARY: Record<string, string> = {
 };
 /** The camera leans in the busier you are (owner, Dec 2026): standing, walking, something glowing in reach, doing something. */
 export const ENGAGE_ZOOM = { stand: 1, walk: 1.06, glow: 1.1, busy: 1.2, inMs: 700, outMs: 1100 };
+/** The next district on the shortest walk from `from` to `to` (roads between districts), or null if none. */
+export function nextHop(from: number, to: number): number | null {
+  if (from === to) return null;
+  const prev = new Map<number, number>([[from, -1]]), q = [from];
+  while (q.length) {
+    const a = q.shift()!;
+    for (const b of Object.values(CITY[a].gates) as number[]) {
+      if (b === undefined || prev.has(b)) continue;
+      prev.set(b, a);
+      if (b === to) { let c = b; while (prev.get(c) !== from) c = prev.get(c)!; return c; }
+      q.push(b);
+    }
+  }
+  return null;
+}
 /** How far your voice carries to one of the crew on the street (tiles). */
 export const SHOUT_REACH = 40;
 /** Survival importance of a thing to act on: only breaks exact ties in the "Nearby" chooser, which is nearest first. */
@@ -422,6 +437,30 @@ export class Game {
       else out.push({ kind: 'spot', p: h.p, col: W, k: h.reach ? 1 : 0.45 });
     }
     return out;
+  }
+  /** A waypoint set by pressing the city map (owner, Dec 2026): a district and a point in it. In another district the
+   *  route leads to the road out toward it; it clears once you get there. */
+  gpsPin: { d: number; at: Pos } | null = null;
+  setPin(d: number, fx: number, fy: number) {
+    const g = CITY[d].grid;
+    const at = g.nearestWalkable({ x: Math.max(0, Math.min(g.W - 1, fx * g.W)), y: Math.max(0, Math.min(g.H - 1, fy * g.H)) });
+    this.gpsPin = { d, at };
+    sfx.sfx('toast'); sfx.buzz(12);
+    this.s.toasts.push({ t: this.s.t, text: `📍 Waypoint set${d === this.s.d ? '' : ` in ${CITY[d].name}`}` });
+    this.emit();
+  }
+  clearPin() { if (this.gpsPin) { this.gpsPin = null; this.emit(); } }
+  /** Where the waypoint's route ends in the district you're in: the pin itself, or the road out toward it. */
+  pinHere(): Pos | null {
+    const p = this.gpsPin, s = this.s;
+    if (!p || s.travel) return null;
+    if (p.d === s.d) return p.at;
+    const hop = nextHop(s.d, p.d);
+    return hop === null ? null : gateArrival(s.d, hop);
+  }
+  private checkPin() {
+    const p = this.gpsPin, s = this.s;
+    if (p && p.d === s.d && !s.travel && dist(p.at, s.runner.pos) < 3) { this.gpsPin = null; sfx.sfx('toast'); this.emit(); }
   }
   /** What the Nearby chooser lists, in its order (its highlight lights that thing in the city). */
   private nearbyList: ActTarget[] = [];
@@ -1022,7 +1061,7 @@ export class Game {
   loadRun(seed: number, plan: RunSetup) {
     this.breakout = null; this.goAt = 0; this.relax = null; this.tipsAfter = 0;
     this.s = newSim(seed, plan); colourRivals(this.s, this.meta.you.hood); this.speed = 0; resetAnims(); setRunnerHood(HOODS[this.meta.you.hood]?.c); this.bubbles = []; this.radio = null; this.saidAt.clear(); this.saysLater.clear(); this.menu = null; this.mapOpen = false; this.endAt = 0; this.catchAt = 0; this.catchSeen = [];
-    this.prev = null; this.usedThisRun = new Set(); this.waypoints = [];
+    this.prev = null; this.usedThisRun = new Set(); this.waypoints = []; this.gpsPin = null;
     this.spottedThisRun = false; this.spotFreezeUntil = 0; this.alert = null;
     this.flags = { chased: false, starving: false, deploying: false, ending: false, endKind: '', cinebars: false, catchPhase: '' };
     this.beat = null; this.fx = null;
@@ -1406,7 +1445,7 @@ export class Game {
       const m = raw ? parseMeta(raw) : null;
       const active = i === this.slot;
       if (!m || (m.runs === 0 && !m.you.alias)) return { i, active, empty: true };
-      return { i, active, empty: false, alias: m.you.alias, hood: m.you.hood, runs: m.runs, wins: m.wins, leaks: m.crew.length, ng: m.ng, unlocked: m.unlocked.length, nemesis: m.nemesis?.name ?? null };
+      return { i, active, empty: false, alias: m.you.alias, hood: m.you.hood, runs: m.runs, wins: m.wins, leaks: m.crew.length, ng: m.ng, unlocked: m.unlocked.length, nemesis: m.nemesis?.name ?? null, nem: m.nemesis ?? null };
     });
   }
   /** Slots open from the title only: never with a run or its debrief in progress. */
@@ -1798,6 +1837,7 @@ export class Game {
       if (riding && !s.travel && !s.result) { this.arriveFx = { t0: now, dir: tripDir(riding.from, riding.to).dir }; this.menu = null; sfx.whoosh(1.2); this.emit(); }
     }
     this.camera(now, dtMs);
+    this.checkPin();
     this.nightCues();
     this.checkTips(now);
     if (s.draft && this.draftShown !== s.draft && !this.tip && !this.jOpen) { this.draftShown = s.draft; this.openJokers(); }
@@ -1986,6 +2026,7 @@ export class Game {
     this.view.scene = sceneFor(this.screen, this.started);
     const cm = this.curMenu(), wc = this.worldClock(now, this.dt);
     setGlows(this.glowsNow(now));
+    setPin(this.pinHere());
     drawWorld(ctx, this.view, this.s, wc.now, wc.dt, this.bubbles, cm ? cm.at() : null, this.tip ? this.tip.at() : null, this.liveWaypoints(this.clk.now()));
     this.spotlight(ctx, now);
     this.reticle(ctx, now);

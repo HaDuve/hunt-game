@@ -5,22 +5,27 @@ import { Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import Svg, { Circle, G, Line, Rect, Text as SvgText } from 'react-native-svg';
 import { CITY, KINDS, kindOf, DistrictKey } from '../../../src/survival/city';
-import { Appearance, HOODS, LEAKS, PERKS, PerkKey, RANKS, TRAITS, Trait, offerTitle, rewardInfo } from '../../../src/survival/meta';
+import { Appearance, HOODS, LEAKS, PERKS, PerkKey, RANKS, SCAR, TRAITS, Trait, offerTitle, rewardInfo } from '../../../src/survival/meta';
+import { HACKERS } from '../../../src/survival/cast';
+import { DISTRICT_LORE, HACKER_LORE } from '../../../src/survival/lore';
 import { PORTRAIT_PX } from '../../../src/survival/portrait3d';
 import type { Debrief } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
 import { useGame, useGameObj } from './useGame';
 import { Press } from './focus';
+import { Info, type HintBody } from './hint';
+import { feel } from './feel';
 import { A, C, displayFace, font, grad, r, RAW, sans, T, tint, TOUCH, type } from './theme';
 import { Icon, IconG, IconText } from './Icon';
 import { Badge, Brackets, Btn, IconBtn, MicroGrid, Pips, Section } from './kit';
 import { Slam } from './Slam';
 import { debriefTone, dossierData, flipPlan, glowMs } from './debrief';
-import { artIn, drift, flipIn, leaveCity, lockOn, pickGlow, bin, binShort, blink, claim, dealIn, fadeIn, flicker, nemin, popChip, shake, slam, sweep, tin } from './anim';
+import { fxRing, artIn, drift, flipIn, leaveCity, lockOn, pickGlow, bin, binShort, blink, claim, dealIn, fadeIn, flicker, nemin, popChip, shake, slam, sweep, tin } from './anim';
 import Portrait from './Portrait';
 import type { Look } from '../../../src/survival/render';
 import { CityArt, DistrictLabel, mapCentre, metroPath, planBox } from './CityPlan';
 import { HoldButton } from './HoldButton';
+import { MapHotspots, districtCard } from './MapHotspots';
 import { clock } from '../../../src/survival/sim';
 
 export const fill = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 } as const;
@@ -28,9 +33,12 @@ export const fill = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0
 /** Title: see-through over the live city, night grade, scanlines, glitching logo, one tap to enter. */
 export function Title({ insets }: { insets: { top: number; bottom: number } }) {
   const g = useGameObj();
-  const t = useGame((x) => ({ runs: x.meta.runs, wins: x.meta.wins, leaks: x.meta.crew.length, ng: x.meta.ng, slot: x.slot, unl: x.meta.unlocked.length, nem: x.meta.nemesis?.name ?? null, intro: x.introSeen, tips: x.tipsSeen.size, mus: sfx.musicOn, snd: sfx.soundOn }));
+  const t = useGame((x) => ({ runs: x.meta.runs, wins: x.meta.wins, leaks: x.meta.crew.length, ng: x.meta.ng, slot: x.slot, unl: x.meta.unlocked.length, nem: x.meta.nemesis ?? null, intro: x.introSeen, tips: x.tipsSeen.size, mus: sfx.musicOn, snd: sfx.soundOn }));
+  // ▶: a flash and a whoosh, then in (T1). A mouse click on the backdrop doesn't start a run (T4); a finger anywhere still does.
+  const [go, setGo] = useState(false);
+  const start = () => { if (g.screen !== 'title' || go) return; setGo(true); sfx.whoosh(0.7); setTimeout(() => { if (g.screen === 'title') g.enter(); }, 170); };
   return (
-    <Press noFocus accessible={false} style={[fill, grad(`radial-gradient(120% 75% at 50% 42%, ${A.void(0.0)}, ${A.void(0.8)} 80%), linear-gradient(180deg, ${A.void(0.5)}, ${A.void(0.0)} 36%, ${A.void(0.82)})`)]} onPress={() => { if (g.screen === 'title') g.enter(); }}>
+    <Press noFocus accessible={false} sound="none" noScale style={[fill, grad(`radial-gradient(120% 75% at 50% 42%, ${A.void(0.0)}, ${A.void(0.8)} 80%), linear-gradient(180deg, ${A.void(0.5)}, ${A.void(0.0)} 36%, ${A.void(0.82)})`)]} onPress={() => { if (!finePointer()) start(); }}>
       <Scanlines />
       <Animated.View pointerEvents="none" style={[fill, grad(`linear-gradient(180deg, transparent 62%, ${A.amber(0.06)})`), flicker]} />
       <View style={{ flex: 1, width: '100%', maxWidth: 400, alignSelf: 'center', justifyContent: 'flex-end', gap: 10, paddingHorizontal: 22, paddingBottom: 30 + insets.bottom }}>
@@ -40,15 +48,16 @@ export function Title({ insets }: { insets: { top: number; bottom: number } }) {
           <Animated.View style={[{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 }, tin(500)]}>
             {/* New Game+ cycle, then the leak (decision 151): copies of the evidence out, of the three that break the story */}
             {t.ng ? <View accessible accessibilityLabel={`New Game+ ${t.ng}`}><Badge tone="amber" icon="crown"><Text style={type.num(11.5, '800')}>{`+${t.ng}`}</Text></Badge></View> : null}
-            <Stat icon="news" label={`${t.leaks} of ${LEAKS} copies out, ${t.wins} escaped`}><View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Pips n={t.leaks} of={LEAKS} size={7} gap={3} color={T.mint} /><Text style={font(11.5, '600', { color: T.ink2 })}>leaked</Text></View></Stat>
-            <Stat icon="map" label={`${t.unl} of ${KINDS.length} districts`}><Pips n={t.unl} of={KINDS.length} size={6} gap={3} square color={T.ink2} /></Stat>
-            {t.nem ? <Stat nem icon="skull" label={`${t.nem} is hunting you`}><B>{t.nem}</B> is hunting you</Stat> : null}
+            <Stat icon="news" label={`${t.leaks} of ${LEAKS} copies out, ${t.wins} escaped`} hint={STAT_HINT.leaks(t.leaks, t.wins)}><View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Pips n={t.leaks} of={LEAKS} size={7} gap={3} color={T.mint} /><Text style={font(11.5, '600', { color: T.ink2 })}>leaked</Text></View></Stat>
+            <Stat icon="map" label={`${t.unl} of ${KINDS.length} districts`} hint={STAT_HINT.maps(t.unl)}><Pips n={t.unl} of={KINDS.length} size={6} gap={3} square color={T.ink2} /></Stat>
+            {t.nem ? <Stat nem icon="skull" label={`${t.nem.name} is hunting you`} hint={STAT_HINT.nemesis(t.nem)}><B>{t.nem.name}</B> is hunting you</Stat> : null}
           </Animated.View>
         ) : null}
         {/* The one thing to do: the same solid amber plate as every other screen's ▶ (layout pass). */}
         <Animated.View style={[{ marginTop: t.runs ? 8 : 18, boxShadow: `0 14px 40px ${A.amber(0.18)}` }, tin(700)]}>
-          <Btn tier="primary" size="lg" autoFocus icon="play" accessibilityLabel={`Start run ${t.runs + 1}`} onPress={() => { if (g.screen === 'title') g.enter(); }} style={{ minHeight: 60 }} />
+          <Btn tier="primary" size="lg" autoFocus icon="play" accessibilityLabel={`Start run ${t.runs + 1}`} onPress={start} sound="big" tip={`Run ${t.runs + 1}`} style={{ minHeight: 60 }} />
           <View pointerEvents="none" style={[fill, { overflow: 'hidden' }]}><Animated.View style={[fill, grad(`linear-gradient(100deg, transparent 30%, ${A.white(0.28)} 50%, transparent 70%)`), sweep]} /></View>
+          {go ? <Animated.View pointerEvents="none" style={[fill, { backgroundColor: A.white(0.9) }, fadeIn(80)]} /> : null}
         </Animated.View>
         <Animated.View style={[{ flexDirection: 'row', gap: 4, justifyContent: 'center', flexWrap: 'wrap', marginTop: 2 }, tin(850)]}>
           <TBtn icon="slots" label={`Save slots, slot ${t.slot + 1} in use`} onPress={() => g.openSlots()} />
@@ -57,22 +66,35 @@ export function Title({ insets }: { insets: { top: number; bottom: number } }) {
           <TBtn icon={t.snd ? 'sound' : 'mute'} label={t.snd ? 'Sound on' : 'Sound off'} onPress={() => g.toggleSound()} />
         </Animated.View>
       </View>
+      {go ? <Animated.View pointerEvents="none" style={[fill, { backgroundColor: A.white(0.35) }, fadeIn(120)]} /> : null}
     </Press>
   );
 }
 const B = ({ children }: { children: React.ReactNode }) => <Text style={{ color: T.ink, fontWeight: '800', fontVariant: ['tabular-nums'] }}>{children}</Text>;
 /** A record on the title: its icon and its number (or pips), no word. */
-const Stat = ({ children, nem, icon, label }: { children: React.ReactNode; nem?: boolean; icon: string; label: string }) => (
-  <View accessible accessibilityLabel={label}>
+const Stat = ({ children, nem, icon, label, hint }: { children: React.ReactNode; nem?: boolean; icon: string; label: string; hint?: HintBody }) => {
+  const badge = (
     <Badge tone={nem ? 'coral' : 'neutral'} icon={icon}>
       {typeof children === 'object' && !nem ? children : <Text style={font(11.5, '600', { color: nem ? T.dangerPale : T.ink2 })}>{children}</Text>}
     </Badge>
-  </View>
-);
-/** Title's small buttons: the icon is the label (screen readers still hear it). */
+  );
+  return hint ? <Info hint={hint} label={label}>{badge}</Info> : <View accessible accessibilityLabel={label}>{badge}</View>;
+};
+/** Whether the pointer is a mouse or trackpad (a click on the title backdrop shouldn't start a run). */
+const finePointer = () => Platform.OS === 'web' && typeof window !== 'undefined' && !!window.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
+/** What each record on the title and the save slots means (mini cards). */
+export const STAT_HINT = {
+  leaks: (n: number, wins: number): HintBody => ({ title: 'Evidence leaked', sub: `${n} of ${LEAKS} copies out`, icon: 'news', tone: T.mint, text: `Every escape gets one copy of the evidence out. ${LEAKS} copies and the story breaks: the campaign's ending.`, rows: [['check', `${wins} escape${wins === 1 ? '' : 's'} so far`]] }),
+  maps: (n: number): HintBody => ({ title: 'Districts unlocked', sub: `${n} of ${KINDS.length}`, icon: 'map', tone: T.cyan, text: 'Kinds of district your runs can drop you into. Reach a new kind and it joins the pool for later runs.' }),
+  runs: (n: number, wins: number): HintBody => ({ title: 'Runs', sub: `${n} played`, icon: 'play', tone: T.amber, text: 'Each run is one escape attempt: find the shards, reach the backdoor before the hunters close in.', rows: [['check', `${wins} escaped`], ['skull', `${Math.max(0, n - wins)} caught or collapsed`]] }),
+  nemesis: (nm: { name: string; rank: number; traits: Trait[]; caught: number }): HintBody => ({ title: nm.name, sub: `Nemesis · ${RANKS[nm.rank]}`, icon: 'skull', tone: T.coral,
+    text: `The hunter who caught you, now on your case every run. Each catch teaches them a trick.${nm.caught ? ` Caught you ${nm.caught}×.` : ''}`,
+    rows: nm.traits.map((tr) => [TRAITS[tr].icon, `${TRAITS[tr].name}: ${TRAITS[tr].text}`] as [string, string]) }),
+};
+/** Title's small buttons: the icon is the label (screen readers still hear it; a mouse sees it as a tooltip). */
 const TBtn = ({ onPress, icon, label }: { onPress: () => void; icon: string; label: string }) => (
-  <Press accessibilityRole="button" accessibilityLabel={label} onPress={(e) => { e.stopPropagation?.(); onPress(); }}
-    style={(ps) => [{ alignItems: 'center', justifyContent: 'center', width: TOUCH + 4, minHeight: TOUCH, borderRadius: r.sm, backgroundColor: (ps as { hovered?: boolean }).hovered ? T.well : 'transparent' }]}>
+  <Press accessibilityRole="button" accessibilityLabel={label} tip={label} onPress={(e) => { e?.stopPropagation?.(); onPress(); }}
+    style={(ps) => [{ alignItems: 'center', justifyContent: 'center', width: TOUCH + 4, minHeight: TOUCH, borderRadius: r.sm, backgroundColor: (ps as { hovered?: boolean }).hovered ? T.well : 'transparent', cursor: 'pointer' } as never]}>
     <Icon e={icon} size={19} color={T.ink2} />
   </Press>
 );
@@ -214,7 +236,7 @@ export function StepBar({ step, of = 2, left, right }: { step: number; of?: numb
 }
 /** The city plan with where you start, the nemesis, contacts and a new district. `fit`: fill the space it gets. */
 function BriefMap({ anim, fit }: { anim: boolean; fit?: boolean }) {
-  const b = useGame((x) => ({ start: x.setup.start, nem: x.setup.nemesis ? x.setup.nemesisAt : -1, fresh: x.meta.fresh ?? null, contacts: x.setup.contacts.map((c) => c.key), keys: CITY.map((c) => c.key) }));
+  const b = useGame((x) => ({ start: x.setup.start, nem: x.setup.nemesis ? x.setup.nemesisAt : -1, fresh: x.meta.fresh ?? null, contacts: x.setup.contacts.map((c) => c.key), keys: CITY.map((c) => c.key), where: x.lineup?.cast.map((h) => h.where) ?? [] }));
   // The same city plan as the in-game map (decision 94), so the briefing shows the streets you'll walk.
   const W = 340, H = 500, P = (id: number) => mapCentre(id, W, H);
   const metro = metroPath(W, H);
@@ -234,8 +256,38 @@ function BriefMap({ anim, fit }: { anim: boolean; fit?: boolean }) {
           );
         })}
       </Svg>
+      {/* Hover a district (or long-press it): its lore and what waits there tonight. */}
+      <MapHotspots W={W} H={H} card={(id) => districtCard(id, { here: id === b.start, nemesis: id === b.nem, friends: b.contacts.includes(CITY[id].key), fresh: b.fresh === CITY[id].key, hunters: b.where.filter((w) => w === CITY[id].name).length || undefined })} />
     </View>
   );
+}
+/** How a locked perk is earned: each comes from surviving (or not) a kind of catch (SCAR). */
+const SCAR_WHY: Record<string, string> = {
+  hacker: 'caught in your hoodie', redhanded: 'caught doing something odd', dumpster: 'caught in a dumpster', ping: 'caught off a ping', wanted: 'caught while wanted',
+  outrun: 'run down in a chase', slow: 'caught too slow', surrounded: 'surrounded', asleep: 'caught asleep', ratted: 'ratted out by a local', traced: 'followed across districts',
+  luck: 'caught by bad luck', collapsed: 'collapsing on the street',
+};
+function unlockHint(k: PerkKey) {
+  const why = Object.entries(SCAR).filter(([, p]) => p === k).map(([c]) => SCAR_WHY[c] ?? c);
+  return why.length ? `Learned the hard way: after being ${why.slice(0, 2).join(' or ')}.` : 'Earned in a later run.';
+}
+/** A new alias deciphers itself: random glyphs settle into the name, left to right (~300 ms). */
+function Scramble({ text }: { text: string }) {
+  const [shown, setShown] = useState(text);
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) { first.current = false; setShown(text); return; }
+    const G = '#%&@$*+=?!<>/\\01';
+    let k = 0;
+    const id = setInterval(() => {
+      k++;
+      const done = Math.floor((k / 8) * text.length);
+      setShown(text.split('').map((c, i) => (i < done || c === ' ' ? c : G[(i * 7 + k * 3) % G.length])).join(''));
+      if (done >= text.length) clearInterval(id);
+    }, 38);
+    return () => clearInterval(id);
+  }, [text]);
+  return <>{shown}</>;
 }
 /** Three to a row, flush with both edges (9 perks: the rows are always full). */
 const THIRD = { flexBasis: '30%', flexGrow: 1 } as const;
@@ -253,7 +305,10 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
     };
   });
   const [focus, setFocus] = useState<PerkKey | null>(null);
-  const shown = focus ?? b.perks.find((p) => p.on)?.k ?? b.perks[0]?.k ?? null;
+  // Hovering a perk previews its line without changing the pick; the line falls back to the one picked last.
+  const [peek, setPeek] = useState<PerkKey | null>(null);
+  const [lit, setLit] = useState<number | null>(null);
+  const shown = peek ?? focus ?? b.perks.find((p) => p.on)?.k ?? b.perks[0]?.k ?? null;
   const next = (
     <Btn tier="primary" size="lg" autoFocus icon="chevR" accessibilityLabel={`Run as ${b.alias}`} onPress={() => g.deploy()} />
   );
@@ -261,7 +316,7 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
     <CoverScroll kind="brief" insets={insets} footer={next} head={<Animated.View style={bin(0)}><StepBar step={1} left={<IconBtn icon="chevL" label="Title" onPress={() => g.toTitle()} size={40} />} /></Animated.View>} backdrop={<FigureArt look="hacker" hood={b.hood} tone={b.hood} />}>
       <Animated.Text style={[type.tele(11, T.muted), { letterSpacing: 2.2, marginBottom: -6 }, bin(0)]}>TONIGHT YOU RUN AS</Animated.Text>
       <Animated.View style={[{ flexDirection: 'row', alignItems: 'center', gap: 12 }, bin(0)]}>
-        <Animated.Text key={b.alias} style={[type.display(36), { flexShrink: 1, textShadowColor: `${b.hood}aa`, textShadowRadius: 18, textShadowOffset: { width: 0, height: 0 } }, fadeIn(220)]} numberOfLines={1} adjustsFontSizeToFit>{b.alias}</Animated.Text>
+        <Animated.Text style={[type.display(36), { flexShrink: 1, textShadowColor: `${b.hood}aa`, textShadowRadius: 18, textShadowOffset: { width: 0, height: 0 } }, fadeIn(220)]} numberOfLines={1} adjustsFontSizeToFit><Scramble text={b.alias} /></Animated.Text>
         <Btn tier="ghost" size="sm" icon="mask" accessibilityLabel="New alias" onPress={() => g.rerollAlias()} hitSlop={10}>New alias</Btn>
       </Animated.View>
       <Animated.View style={bin(60)}>
@@ -270,12 +325,17 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
           {HOODS.map((h, i) => {
             const on = i === b.hoodI;
             return (
-              <Press key={h.name} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${h.name}, ${h.role}`} onPress={() => g.setHood(i)} hitSlop={4}
-                style={(ps) => [{ width: 82, alignItems: 'center', paddingTop: 6, paddingBottom: 8, borderRadius: r.sm, borderWidth: on ? 2 : 1, borderColor: on ? h.c : T.line, backgroundColor: on ? `${h.c}1c` : T.well, overflow: 'hidden' },
-                  on ? { boxShadow: `0 0 18px ${h.c}66` } : null, { transform: [{ scale: ps.pressed ? 0.96 : 1 }], opacity: on ? 1 : 0.82 }]}>
-                <Portrait look="hacker" hood={h.c} w={62} h={74} radius={6} />
-                <Text style={font(12.5, '800', { color: on ? T.ink : T.ink2, marginTop: 4 })} numberOfLines={1}>{h.name}</Text>
-                <Text style={type.tele(8.5, on ? h.c : T.muted)} numberOfLines={1}>{h.role.toUpperCase()}</Text>
+              <Press key={h.name} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${h.name}, ${h.role}`} onPress={() => g.setHood(i)} hitSlop={4} noScale sound="confirm"
+                onFocusPad={() => setLit(i)} onHoverIn={() => setLit(i)} onHoverOut={() => setLit((x) => (x === i ? null : x))}
+                tip={{ title: h.name, sub: h.role, icon: 'hacker', tone: h.c, text: HACKER_LORE[HACKERS[i].key].lore, rows: [['star', HACKER_LORE[HACKERS[i].key].tag]] }}
+                style={(ps) => { const hov = lit === i || !!(ps as { hovered?: boolean }).hovered; return [{ width: 82, alignItems: 'center', paddingTop: 6, paddingBottom: 8, borderRadius: r.sm, borderWidth: on ? 2 : 1, borderColor: on ? h.c : hov ? `${h.c}aa` : T.line, backgroundColor: on ? `${h.c}1c` : hov ? `${h.c}12` : T.well, overflow: 'hidden', cursor: 'pointer' } as never,
+                  on || hov ? { boxShadow: `0 0 ${on ? 18 : 12}px ${h.c}${on ? '66' : '44'}` } : null, { transform: [{ scale: ps.pressed ? 0.96 : hov ? 1.03 : 1 }, { translateY: hov && !ps.pressed ? -2 : 0 }], opacity: on || hov ? 1 : 0.82 }]; }}>
+                {/* Hover or focus: the portrait turns to you and lights up. */}
+                <View style={[{ transform: [{ perspective: 300 }, { rotateY: lit === i ? '-12deg' : '0deg' }] }, Platform.OS === 'web' ? { transitionProperty: 'transform, filter', transitionDuration: '220ms', filter: lit === i || on ? 'brightness(1.18) saturate(1.15)' : 'brightness(0.92)' } as never : null]}>
+                  <Portrait look="hacker" hood={h.c} w={62} h={74} radius={6} />
+                </View>
+                <Text style={font(12.5, '800', { color: on || lit === i ? T.ink : T.ink2, marginTop: 4 })} numberOfLines={1}>{h.name}</Text>
+                <Text style={type.tele(8.5, on || lit === i ? h.c : T.muted)} numberOfLines={1}>{h.role.toUpperCase()}</Text>
               </Press>
             );
           })}
@@ -292,8 +352,9 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {b.perks.map(({ k, on }, i) => (
               <Animated.View key={k} style={[THIRD, dealIn(180 + i * 50)]}>
-                <Press accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={PERKS[k].name} onPress={() => { setFocus(k); g.togglePerk(k); }} onFocusPad={() => setFocus(k)}
-                  style={(ps) => [{ alignItems: 'center', justifyContent: 'center', minHeight: 60, paddingTop: 12, paddingBottom: 12, paddingHorizontal: 4, borderRadius: r.sm, borderWidth: 1 },
+                <Press accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={PERKS[k].name} onPress={() => { setFocus(k); g.togglePerk(k); }} onFocusPad={() => setFocus(k)} sound={on ? 'back' : 'confirm'}
+                  onHoverIn={() => setPeek(k)} onHoverOut={() => setPeek((x) => (x === k ? null : x))}
+                  style={(ps) => [{ cursor: 'pointer' } as never, { alignItems: 'center', justifyContent: 'center', minHeight: 60, paddingTop: 12, paddingBottom: 12, paddingHorizontal: 4, borderRadius: r.sm, borderWidth: 1 },
                     on ? { backgroundColor: `${T.cyan}12`, borderColor: `${T.cyan}aa`, boxShadow: `inset 0 1px 0 ${A.white(0.06)}, 0 6px 18px ${A.black(0.35)}` } : { backgroundColor: (ps as { hovered?: boolean }).hovered ? T.wellHi : T.well, borderColor: T.line },
                     { transform: [{ translateY: ps.pressed ? 1.5 : (ps as { hovered?: boolean }).hovered ? -1 : 0 }] }]}>
                   <Icon e={PERKS[k].icon} size={28} color={on ? T.cyan : T.muted} />
@@ -302,9 +363,13 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
                 </Press>
               </Animated.View>
             ))}
+            {/* Locked perks answer a press: the "no" sound, and how this one is earned (from the catch that teaches it). */}
             {b.locked.map((k, i) => (
-              <Animated.View key={k} accessible accessibilityLabel="Locked perk" style={[THIRD, { minHeight: 60, alignItems: 'center', justifyContent: 'center', borderRadius: r.sm, borderWidth: 1, borderStyle: 'dashed', borderColor: T.edge, opacity: 0.55 }, dealIn(180 + (b.perks.length + i) * 50)]}>
-                <Icon e="lock" size={18} color={T.faint} />
+              <Animated.View key={k} style={[THIRD, dealIn(180 + (b.perks.length + i) * 50)]}>
+                <Press accessibilityRole="button" accessibilityLabel={`Locked perk: ${PERKS[k].name}`} onPress={() => {}} locked={{ title: PERKS[k].name, sub: 'Locked', icon: 'lock', tone: T.muted, text: PERKS[k].text, rows: [['bulb', unlockHint(k)]] }}
+                  style={(ps) => ({ minHeight: 60, alignItems: 'center', justifyContent: 'center', borderRadius: r.sm, borderWidth: 1, borderStyle: 'dashed', borderColor: (ps as { hovered?: boolean }).hovered ? T.lineHi : T.edge, opacity: (ps as { hovered?: boolean }).hovered ? 0.8 : 0.55 })}>
+                  <Icon e="lock" size={18} color={T.faint} />
+                </Press>
               </Animated.View>
             ))}
           </View>
@@ -333,7 +398,7 @@ export function Lineup({ insets }: { insets: { top: number; bottom: number } }) 
   const b = useGame((x) => {
     const st = CITY[x.setup.start], n = x.setup.nemesis;
     const hr = Math.floor(x.s.t / 60) % 24, time = clock(x.s.t).split(' · ')[1], night = hr >= 20 || hr < 6;
-    return { alias: x.meta.you.alias || 'you', start: st.name, time, night, back: x.hasLoadout(), traits: n ? n.traits : [], quote: n ? QUOTE[n.traits[n.traits.length - 1]] : null };
+    return { alias: x.meta.you.alias || 'you', start: st.name, time, night, back: x.hasLoadout(), traits: n ? n.traits : [], quote: n ? QUOTE[n.traits[n.traits.length - 1]] : null, nem: n ?? null };
   });
   const { width } = useWindowDimensions();
   if (!l) return null;
@@ -356,17 +421,19 @@ export function Lineup({ insets }: { insets: { top: number; bottom: number } }) 
         <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'center' }}>
           {l.cast.map((h, i) => (
             <Animated.View key={i} style={[{ width: pw, alignItems: 'center', gap: 2, opacity: 0 }, slam(700 + i * 380)]}>
+              <Info label={h.name} hint={h.nemesis && b.nem ? STAT_HINT.nemesis(b.nem) : { title: h.name, sub: 'Corp hunter', icon: 'eye', tone: T.coral, text: 'Patrols, answers every ping near them, and chases anyone in a hoodie they spot.', rows: [['pin', `Starts in ${h.where}`]] }} style={{ alignItems: 'center', gap: 2, width: '100%' }}>
               <Portrait look="hunter" app={h.app as Appearance} nemesis={h.nemesis} w={pw} h={Math.round(pw * 1.2)} radius={12} ring={h.nemesis ? `0 0 0 2px ${T.coral}, 0 0 24px ${T.coral}66` : `0 0 0 1px ${A.rime(0.22)}, 0 8px 20px ${RAW.black}`} />
               {/* the name gets the whole width (long nemesis names were cut); the skull leads the trait row under it */}
               <Text style={font(12, '900', { letterSpacing: 0.5, textTransform: 'uppercase', color: h.nemesis ? T.coral : T.ink, maxWidth: '100%' })} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{h.name}</Text>
               {h.nemesis ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><Icon e="skull" size={12} color={T.coral} />{b.traits.map((t) => <Icon key={t} e={TRAITS[t].icon} size={12} color={T.coral} />)}</View> : null}
+              </Info>
             </Animated.View>
           ))}
           {l.total > l.cast.length ? (
-            <Animated.View accessible accessibilityLabel={`${l.total - l.cast.length} more hunters across the city`} style={[{ width: Math.min(pw, 56), height: Math.round(pw * 1.2), alignItems: 'center', justifyContent: 'center', gap: 4, borderRadius: 12, borderWidth: 1, borderStyle: 'dashed', borderColor: `${T.coral}66`, opacity: 0 }, slam(700 + l.cast.length * 380)]}>
+            <Animated.View style={[{ opacity: 0 }, slam(700 + l.cast.length * 380)]}><Info label={`${l.total - l.cast.length} more hunters across the city`} hint={{ title: `${l.total - l.cast.length} more hunters`, sub: 'Across the city', icon: 'eye', tone: T.coral, text: 'Spread over the other districts. A ping pulls the nearest ones your way.' }}><Animated.View style={[{ width: Math.min(pw, 56), height: Math.round(pw * 1.2), alignItems: 'center', justifyContent: 'center', gap: 4, borderRadius: 12, borderWidth: 1, borderStyle: 'dashed', borderColor: `${T.coral}66`, opacity: 0 }, slam(700 + l.cast.length * 380)]}>
               <Icon e="eye" size={18} color={T.coral} />
               <Text style={type.num(14, '800')}>{`+${l.total - l.cast.length}`}</Text>
-            </Animated.View>
+            </Animated.View></Info></Animated.View>
           ) : null}
         </View>
         {b.quote ? <Animated.Text style={[font(12.5, '600', { color: T.dangerPale, fontStyle: 'italic', textAlign: 'center', opacity: 0 }), dealIn(nemAt)]}>“{b.quote}”</Animated.Text> : null}
@@ -426,12 +493,14 @@ export function Result({ insets }: { insets: { top: number; bottom: number } }) 
       </Animated.View>
       {d.days.length ? (
         <Animated.View style={binShort(delay())}>
-          <Press accessibilityRole="button" accessibilityLabel="Full case file" accessibilityState={{ expanded: !!open.all }} onPress={() => setOpen((o) => ({ ...o, all: !o.all }))} style={{ paddingVertical: 4, minHeight: TOUCH, justifyContent: 'center' }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}><Icon e={open.all ? 'chevD' : 'chevR'} size={13} color={T.muted} /><Icon e="folder" size={17} color={T.ink2} /><Text style={font(12.5, '700', { color: T.ink2 })}>Full case file</Text><Pips n={d.days.length} of={d.days.length} size={5} gap={3} color={T.ink2} /></View>
+          <Press accessibilityRole="button" accessibilityLabel="Full case file" accessibilityState={{ expanded: !!open.all }} onPress={() => setOpen((o) => ({ ...o, all: !o.all }))} sound={open.all ? 'back' : 'tap'} tip={open.all ? 'Fold the case file' : 'Every day of this run, hour by hour'}
+            style={(st) => ({ paddingVertical: 4, paddingHorizontal: 4, marginHorizontal: -4, borderRadius: r.sm, minHeight: TOUCH, justifyContent: 'center', backgroundColor: (st as { hovered?: boolean }).hovered ? T.well : 'transparent', cursor: 'pointer' }) as never}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}><Icon e={open.all ? 'chevD' : 'chevR'} size={13} color={open.all ? T.ink : T.muted} /><Icon e="folder" size={17} color={T.ink2} /><Text style={font(12.5, '700', { color: T.ink2 })}>Full case file</Text><Pips n={d.days.length} of={d.days.length} size={5} gap={3} color={T.ink2} /></View>
           </Press>
           {open.all ? d.days.map((day) => (
             <View key={day.day} style={{ backgroundColor: T.well, borderWidth: 1, borderColor: T.edge, borderRadius: r.sm, paddingVertical: 6, paddingHorizontal: 10, marginTop: 6 }}>
-              <Press onPress={() => setOpen((o) => ({ ...o, [day.day]: !o[day.day] }))} style={{ flexDirection: 'row', justifyContent: 'space-between', minHeight: 32, alignItems: 'center' }}>
+              <Press accessibilityRole="button" accessibilityState={{ expanded: !!open[day.day] }} onPress={() => setOpen((o) => ({ ...o, [day.day]: !o[day.day] }))} sound={open[day.day] ? 'back' : 'tap'}
+                style={(st) => ({ flexDirection: 'row', justifyContent: 'space-between', minHeight: 32, alignItems: 'center', borderRadius: r.xs, backgroundColor: (st as { hovered?: boolean }).hovered ? T.wellHi : 'transparent', cursor: 'pointer' }) as never}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}><Icon e={open[day.day] ? 'chevD' : 'chevR'} size={12} color={T.muted} /><Icon e="calendar" size={12} color={T.ink2} /><Text style={type.num(12.5, '700')}>{day.day}</Text></View>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}><Icon e="alert" size={12} color={T.coral} /><Text style={[type.num(12.5, '600'), { color: T.ink2 }]}>{day.spotted}</Text><Text style={{ color: T.faint }}>·</Text><Icon e="shard" size={12} color={T.cyan} /><Text style={[type.num(12.5, '600'), { color: T.ink2 }]}>{day.clues}</Text></View>
               </Press>
@@ -624,7 +693,7 @@ export function Spoils({ insets }: { insets: { top: number; bottom: number } }) 
           ) : null}
           {sp.cards.map(({ c, info, got, gone }, i) => { const open = !got && !gone && sp.hasOffer; return (
             <Animated.View key={i} style={[flips[i].flip ? flipIn(flips[i].delay, flips[i].ms) : null, got && !reduced ? claim : null]}>
-              <Press accessibilityRole="button" accessibilityState={{ disabled: got || gone, selected: got }} disabled={got || gone} onPress={() => g.claimCard(i)}
+              <Press accessibilityRole="button" accessibilityState={{ disabled: got || gone, selected: got }} disabled={got || gone} onPress={() => g.claimCard(i)} sound="big" noScale
                 style={(ps) => [{ flexDirection: 'row', gap: 12, paddingVertical: 13, paddingHorizontal: 12, borderRadius: r.sm, borderWidth: open ? 1.5 : 1, borderColor: got ? T.amber : open ? ((ps as { hovered?: boolean }).hovered ? T.mint : `${T.mint}aa`) : (ps as { hovered?: boolean }).hovered ? `${T.cyan}77` : T.lineHi, boxShadow: got ? `0 0 0 3px ${T.amber}26, 0 10px 30px ${A.black(0.45)}` : open ? `0 0 0 3px ${T.mint}1f, 0 8px 22px ${A.black(0.4)}` : `0 8px 22px ${A.black(0.4)}, inset 0 1px 0 ${A.white(0.06)}` },
                   got ? { backgroundColor: `${T.amber}14` } : grad(`linear-gradient(135deg, ${A.cardTop(0.96)}, ${A.sheet(0.96)})`), gone ? { opacity: 0.3, filter: 'grayscale(1)' } : null, { transform: [{ translateY: ps.pressed ? 1.5 : (ps as { hovered?: boolean }).hovered && !got && !gone ? -1.5 : 0 }] }] as never}>
                 <View style={{ width: 48, height: 48, borderRadius: r.md, alignSelf: 'center', alignItems: 'center', justifyContent: 'center', backgroundColor: got ? `${T.amber}22` : open ? `${T.mint}14` : `${T.cyan}12`, borderWidth: 1, borderColor: got ? `${T.amber}77` : open ? `${T.mint}55` : `${T.cyan}44` }}><Icon e={info.icon} size={26} color={got ? T.amber : open ? T.mint : T.cyan} /></View>
@@ -636,6 +705,8 @@ export function Spoils({ insets }: { insets: { top: number; bottom: number } }) 
                   <IconText style={type.body(12)}>{info.text}</IconText>
                 </View>
                 {got && glow ? <Animated.View pointerEvents="none" style={[fill, { borderRadius: r.sm }, pickGlow(glow, A.amber(0.6))]} /> : null}
+                {/* The claim bursts out of the icon: one amber ring (skipped with reduced motion). */}
+                {got && glow && !reduced ? <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 12, top: '50%', marginTop: -24, width: 48, height: 48, borderRadius: 24, borderWidth: 2, borderColor: T.amber, opacity: 0 }, fxRing]} /> : null}
                 {got ? <View accessible accessibilityLabel="Unlocked" style={{ position: 'absolute', right: 10, top: 10 }}><Badge tone="amber" solid icon="check" /></View> : null}
                 {open ? <View accessible accessibilityLabel="Take this bonus" style={{ position: 'absolute', right: 10, top: 10, width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: T.mint }}><Icon e="plus" size={14} color={T.mintInk} weight={3} /></View> : null}
               </Press>

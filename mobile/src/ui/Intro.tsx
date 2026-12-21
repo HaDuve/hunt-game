@@ -231,12 +231,10 @@ export function Intro({ done, insets }: { done: () => void; insets: { top: numbe
       <View pointerEvents="none" style={{ position: 'absolute', bottom: 26 + insets.bottom, left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: 6, zIndex: 2 }}>
         {SLIDES.map((_, k) => <View key={k} style={{ width: 22, height: 3, borderRadius: 1, backgroundColor: k < i ? T.ink : k === i ? T.amber : A.white(0.22) }} />)}
       </View>
-      <Press accessibilityRole="button" accessibilityLabel="Next" onPress={tap} autoFocus style={{ position: 'absolute', bottom: 16 + insets.bottom, right: 16, borderRadius: r.sm, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: A.white(0.08), borderWidth: 1, borderColor: T.lineHi, zIndex: 3, minHeight: 44, minWidth: 44, justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+      <Press accessibilityRole="button" accessibilityLabel="Next" onPress={tap} autoFocus tip="Next" style={{ position: 'absolute', bottom: 16 + insets.bottom, right: 16, borderRadius: r.sm, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: A.white(0.08), borderWidth: 1, borderColor: T.lineHi, zIndex: 3, minHeight: 44, minWidth: 44, justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         <Icon e="chevR" size={16} color={T.ink} />
       </Press>
-      <Press accessibilityRole="button" accessibilityLabel={last ? 'Run' : 'Skip'} onPress={end} style={{ position: 'absolute', top: 14 + insets.top, right: 14, borderRadius: r.sm, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: A.white(0.08), borderWidth: 1, borderColor: T.lineHi, zIndex: 3, minHeight: 44, minWidth: 44, justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-        <Icon e={last ? 'play' : 'skip'} size={16} color={T.ink} />
-      </Press>
+      <SkipBtn top={14 + insets.top} onSkip={end} run={last} />
     </Press>
   );
 }
@@ -354,9 +352,7 @@ export function ServerRoom({ crew, you, lines, next, skip, insets }: {
           {alarm ? <Rect width={360} height={220} fill={T.danger} opacity={0.12 + 0.1 * Math.sin(t / 90)} /> : null}
         </Svg>
       </Animated.View>
-      <Press accessibilityRole="button" accessibilityLabel="Skip" onPress={() => { fin.current = true; skip(); }} autoFocus style={{ position: 'absolute', top: 14 + insets.top, right: 14, borderRadius: r.sm, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: A.white(0.08), borderWidth: 1, borderColor: T.lineHi, zIndex: 3, minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center' }}>
-        <Icon e="skip" size={16} color={T.ink} />
-      </Press>
+      <SkipBtn top={14 + insets.top} onSkip={() => { fin.current = true; skip(); }} autoFocus />
     </Press>
   );
 }
@@ -385,9 +381,7 @@ export function HideoutCaptions({ caption, next, skip, insets }: {
           </View>
         </View>
       ) : null}
-      <Press accessibilityRole="button" accessibilityLabel="Skip" onPress={skip} autoFocus style={{ position: 'absolute', top: 14 + insets.top, right: 14, borderRadius: r.sm, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: A.white(0.08), borderWidth: 1, borderColor: T.lineHi, zIndex: 3, minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center' }}>
-        <Icon e="skip" size={16} color={T.ink} />
-      </Press>
+      <SkipBtn top={14 + insets.top} onSkip={skip} autoFocus />
     </View>
   );
 }
@@ -436,9 +430,30 @@ export function IntroShots({ now, next, skip, insets }: {
       <Press accessibilityRole="button" accessibilityLabel="Next" onPress={next} autoFocus style={{ position: 'absolute', bottom: 16 + insets.bottom, right: 16, borderRadius: r.sm, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: A.white(0.08), borderWidth: 1, borderColor: T.lineHi, zIndex: 3, minHeight: 44, minWidth: 44, justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         <Icon e="chevR" size={16} color={T.ink} />
       </Press>
-      <Press accessibilityRole="button" accessibilityLabel={last ? 'Run' : 'Skip'} onPress={skip} style={{ position: 'absolute', top: 14 + insets.top, right: 14, borderRadius: r.sm, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: A.white(0.08), borderWidth: 1, borderColor: T.lineHi, zIndex: 3, minHeight: 44, minWidth: 44, justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-        <Icon e={last ? 'play' : 'skip'} size={16} color={T.ink} />
-      </Press>
+      <SkipBtn top={14 + insets.top} onSkip={skip} run={last} />
     </Press>
   );
 }
+
+/** Skip the opening (I1): hold for half a second, so a stray tap never throws the story away; a quick tap says how.
+ *  The controller's Ⓐ skips at once (a deliberate press). On the last card it's the ▶ and a plain tap runs. */
+const HOLD_SKIP = 500;
+function SkipBtn({ top, onSkip, run, autoFocus }: { top: number; onSkip: () => void; run?: boolean; autoFocus?: boolean }) {
+  const [held, setHeld] = useState(false);
+  const t = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const done = useRef(false);
+  const stop = () => { if (t.current) clearTimeout(t.current); t.current = null; setHeld(false); };
+  useEffect(() => () => stop(), []);
+  return (
+    <Press accessibilityRole="button" accessibilityLabel={run ? 'Run' : 'Hold to skip'} autoFocus={autoFocus} tip={run ? 'Run' : 'Hold to skip'} sound={run ? 'confirm' : 'none'}
+      padPress={onSkip}
+      onPressIn={() => { if (run) return; done.current = false; setHeld(true); t.current = setTimeout(() => { done.current = true; setHeld(false); sfx.sfx('open'); sfx.buzz(20); onSkip(); }, HOLD_SKIP); }}
+      onPressOut={() => { if (!done.current) stop(); }}
+      onPress={() => { if (run) onSkip(); }}
+      style={(st) => ({ position: 'absolute', top, right: 14, borderRadius: r.sm, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: (st as { hovered?: boolean }).hovered ? A.white(0.16) : A.white(0.08), borderWidth: 1, borderColor: (st as { hovered?: boolean }).hovered ? T.ink2 : T.lineHi, zIndex: 3, minHeight: 44, minWidth: 44, justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, overflow: 'hidden', cursor: 'pointer' }) as never}>
+      {held ? <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: A.amber(0.35) }, fillBar]} /> : null}
+      <Icon e={run ? 'play' : 'skip'} size={16} color={T.ink} />
+    </Press>
+  );
+}
+const fillBar = { width: '100%', animationName: { from: { width: '0%' }, to: { width: '100%' } }, animationDuration: `${HOLD_SKIP}ms`, animationTimingFunction: 'linear' } as never;

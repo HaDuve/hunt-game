@@ -1,6 +1,6 @@
 // The app's screen logic (src/game/game.ts) without React: the same flow the browser build's ui.ts runs.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ACT_HOLD, ACT_MAX, ACT_PEOPLE, ENGAGE_ZOOM, ARRIVE_MS, BREAKOUT, CINE, DEPART_MS, DEPLOY, Game, orderNearby, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
+import { ACT_HOLD, ACT_MAX, ACT_PEOPLE, ENGAGE_ZOOM, nextHop, ARRIVE_MS, BREAKOUT, CINE, DEPART_MS, DEPLOY, Game, orderNearby, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
 import { lidRainPlaying, setAudioPlatform, unlock } from '../../src/survival/audio';
 import { fakePlatform } from '../../src/survival/fakeAudio';
 import { MIN_PER_SEC, START, fenceHop, grid, newSim, queue } from '../../src/survival/sim';
@@ -1194,6 +1194,22 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
     g.menu = null;
     press('y');
     expect(g.curMenu()).not.toBeNull();
+  });
+
+  it('pressing the city map sets a waypoint: here it is the point, elsewhere the road out toward it; it clears on arrival', () => {
+    deployed(); clk.advance(3000, g);
+    g.setPin(g.s.d, 0.5, 0.5);
+    expect(g.pinHere()).toEqual(g.gpsPin!.at);
+    const far = CITY.find((c) => c.id !== g.s.d)!;
+    g.setPin(far.id, 0.5, 0.5);
+    const hop = nextHop(g.s.d, far.id);
+    expect(hop).not.toBeNull();
+    expect(Object.values(CITY[g.s.d].gates)).toContain(hop);
+    expect(g.pinHere()).not.toBeNull();
+    g.setPin(g.s.d, 0.5, 0.5);
+    g.s.runner.pos = { ...g.gpsPin!.at };
+    clk.advance(50, g);
+    expect(g.gpsPin).toBeNull();
   });
 
   it('the camera leans in the busier you are: standing, walking, something in reach, doing something', () => {
