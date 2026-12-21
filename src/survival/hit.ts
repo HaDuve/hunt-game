@@ -1,0 +1,173 @@
+// Pointing at things (QA, Dec 2026: "make the ladders themselves interactable, not the tile on which they stand").
+// Every object you can use in the street or on a roof has a hit shape made from its own drawn model: the boxes its prop
+// function draws (props share them with the 3D scene, so 2D and 3D agree), a ladder's rails up the wall, a cable's mast
+// and line, a hatch or skylight on its roof. Hover, taps, the Act/controller glow and its rim all use that shape, not the
+// ground cell the object stands on. Places that are the floor itself (a park's grass, a room, a gap between roofs) keep
+// the tile.
+import type { Pos } from './world';
+import { SCALE, cellOf } from './world';
+import type { District } from './city';
+import { type Roofs, cableAt } from './roofs';
+import { type View, propBoxes, toScreen } from './render';
+
+/** A box in cell units on the ground, `b` and `h` its base and height in stories (the same as render.ts `box`). */
+export type HitBox = { x0: number; y0: number; x1: number; y1: number; b: number; h: number };
+/** A point in cell units, `z` in stories. */
+export type P3 = { x: number; y: number; z: number };
+/** Who the object is to the rules: `spot` and, for roof gear, its id (`dest`). `p` is the tile its menu is asked for. */
+export type ObjRef = { spot: string; p: Pos; dest?: number };
+export type HitObj = ObjRef & {
+  /** 'street': usable from the street; 'roof': only up there, on roof island `island`. */
+  level: 'street' | 'roof'; island: number;
+  /** One convex part each (a hull of its points on screen): a prop is one part, a cable its mast plus its line. */
+  parts: P3[][];
+  /** Draw order (bigger is in front), as the renderer sorts it. */
+  depth: number;
+};
+
+/** Street objects drawn as props in their cell, and the spot name the rules give them (sim.ts spotsNear). */
+export const PROP_SPOT: Record<string, string> = { F: 'fountain', b: 'bin', T: 'phone', N: 'board', K: 'clothes', B: 'bench', S: 'subway', V: 'van', C: 'cafe' };
+/** Spots that are an object with a shape: pointing at the ground they stand on does nothing. The rest (park grass, rooms,
+ *  a leap's roof edge, sleeping on a roof) are the floor itself, so the tile is the thing. */
+const PROP_SPOTS = new Set(Object.values(PROP_SPOT));
+export const OBJECT_SPOTS = new Set([...Object.values(PROP_SPOT), 'ladder', 'cable', 'hatch', 'skylight', 'barrel', 'garden', 'clue']);
+
+const corners = (b: HitBox): P3[] => {
+  const out: P3[] = [];
+  for (const z of [b.b, b.b + b.h]) for (const x of [b.x0, b.x1]) for (const y of [b.y0, b.y1]) out.push({ x, y, z });
+  return out;
+};
+/** The centre of cell (x, y) as a tile: what spotsNear is asked for a cell's prop. */
+export const cellTile = (x: number, y: number): Pos => ({ x: x * SCALE + SCALE / 2, y: y * SCALE + SCALE / 2 });
+
+/** Ladder rails as the renderers draw them (decision 177): two rails a little off the wall, from the street to the roof
+ *  edge and a little over it, 0.09 cell either side of the foot. */
+export function ladderBox(l: Roofs['ladders'][number], storeys: number): HitBox {
+  const u = (l.face === 'S' ? l.foot.x : l.foot.y) / SCALE, w = 0.11, wall = (l.face === 'S' ? l.cell.y : l.cell.x) + 1;
+  return l.face === 'S'
+    ? { x0: u - w, x1: u + w, y0: wall, y1: wall + 0.06, b: 0, h: storeys + 0.3 }
+    : { x0: wall, x1: wall + 0.06, y0: u - w, y1: u + w, b: 0, h: storeys + 0.3 };
+}
+
+const cache = new WeakMap<District, HitObj[]>();
+/** Every usable object of a district that never moves: street props, then roof gear (ladders count twice: climb from the
+ *  street, climb down from their roof). Built once per district. */
+export function staticObjects(d: District, R: Roofs): HitObj[] {
+  const hit = cache.get(d);
+  if (hit) return hit;
+  const out: HitObj[] = [], rows = d.grid.rows;
+  for (let y = 0; y < rows.length; y++) for (let x = 0; x < rows[y].length; x++) {
+    const spot = PROP_SPOT[rows[y][x]];
+    if (!spot) continue;
+    const boxes = propBoxes(d, x, y);
+    if (!boxes.length) continue;
+    out.push({ spot, p: cellTile(x, y), level: 'street', island: -1, parts: [boxes.flatMap(corners)], depth: x + y + 1 });
+  }
+  const st = (c: Pos) => R.h[c.y * R.CW + c.x] ?? 0;
+  for (const l of R.ladders) {
+    const part = corners(ladderBox(l, st(l.cell))), depth = l.cell.x + l.cell.y + 1.45;
+    out.push({ spot: 'ladder', dest: l.id, p: l.foot, level: 'street', island: -1, parts: [part], depth });
+    out.push({ spot: 'ladder', dest: l.id, p: l.top, level: 'roof', island: l.island, parts: [part], depth });
+  }
+  for (const c of R.cables) {
+    // The mast you set off from, and the line down from it (you grab it at the top; the low end is the landing).
+    const a = cableAt(c, 0), fc = { x: c.from.x / SCALE, y: c.from.y / SCALE }, m = 0.08;
+    const parts: P3[][] = [corners({ x0: fc.x - m, x1: fc.x + m, y0: fc.y - m, y1: fc.y + m, b: c.fromH, h: a.h - c.fromH + 0.25 })];
+    const n = 6;
+    for (let i = 0; i < n; i++) {
+      const p = cableAt(c, (i / n) * 0.6), q = cableAt(c, ((i + 1) / n) * 0.6), t = 0.12;
+      parts.push([{ x: p.x, y: p.y, z: p.h - t }, { x: p.x, y: p.y, z: p.h + t }, { x: q.x, y: q.y, z: q.h - t }, { x: q.x, y: q.y, z: q.h + t }]);
+    }
+    out.push({ spot: 'cable', dest: c.id, p: c.from, level: 'roof', island: c.island, parts, depth: c.fromCell.x + c.fromCell.y + 1.6 });
+  }
+  for (const h of R.hatches) {
+    const x = h.at.x / SCALE, y = h.at.y / SCALE, r = h.kind === 'skylight' ? 0.22 : 0.14, z = st(h.cell);
+    out.push({ spot: h.kind, dest: h.id, p: h.at, level: 'roof', island: h.island, parts: [corners({ x0: x - r, x1: x + r, y0: y - r, y1: y + r, b: z, h: 0.25 })], depth: h.cell.x + h.cell.y + 1 });
+  }
+  for (const sp of R.spots) {
+    const x = sp.at.x / SCALE, y = sp.at.y / SCALE, z = st(sp.cell);
+    const b: HitBox = sp.kind === 'barrel' ? { x0: x - 0.09, x1: x + 0.09, y0: y - 0.09, y1: y + 0.09, b: z, h: 0.65 } : { x0: x - 0.27, x1: x + 0.27, y0: y - 0.14, y1: y + 0.14, b: z, h: 0.45 };
+    out.push({ spot: sp.kind, p: sp.at, level: 'roof', island: sp.island, parts: [corners(b)], depth: sp.cell.x + sp.cell.y + 1 });
+  }
+  cache.set(d, out);
+  return out;
+}
+
+/** A clue's dead drop (render.ts deadDrop): a small case on the ground. */
+export function clueObject(at: Pos): HitObj {
+  const c = { x: (at.x + 0.5) / SCALE, y: (at.y + 0.5) / SCALE }, r = 0.14;
+  return { spot: 'clue', p: at, level: 'street', island: -1, parts: [corners({ x0: c.x - r, x1: c.x + r, y0: c.y - r, y1: c.y + r, b: 0, h: 0.5 })], depth: c.x + c.y };
+}
+
+/** The objects you can use from where you stand: street ones from the street, your own roof's gear up there. */
+export function objectsFor(all: HitObj[], onRoof: boolean, island: number): HitObj[] {
+  return all.filter((o) => (onRoof ? o.level === 'roof' && o.island === island : o.level === 'street'));
+}
+
+type XY = { x: number; y: number };
+/** Screen point of a model point (render.ts: a storey is 0.2 cell widths up). */
+export const project = (v: View, q: P3): XY => { const p = toScreen(v, q.x, q.y); return { x: p.x, y: p.y - q.z * v.tw * 0.2 }; };
+/** Convex hull (monotone chain), counter-clockwise on screen. */
+export function hull(pts: XY[]): XY[] {
+  const p = [...pts].sort((a, b) => a.x - b.x || a.y - b.y);
+  if (p.length < 3) return p;
+  const cross = (o: XY, a: XY, b: XY) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  const lo: XY[] = [], hi: XY[] = [];
+  for (const q of p) { while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+  for (let i = p.length - 1; i >= 0; i--) { const q = p[i]; while (hi.length >= 2 && cross(hi[hi.length - 2], hi[hi.length - 1], q) <= 0) hi.pop(); hi.push(q); }
+  return lo.slice(0, -1).concat(hi.slice(0, -1));
+}
+/** An object's outline on screen: one convex polygon per part. */
+export const silhouette = (v: View, o: HitObj): XY[][] => o.parts.map((part) => hull(part.map((q) => project(v, q))));
+
+/** How far (px) point `pt` is outside polygon `poly` (0 inside). */
+export function outside(poly: XY[], pt: XY): number {
+  if (poly.length < 3) return poly.reduce((m, q) => Math.min(m, Math.hypot(q.x - pt.x, q.y - pt.y)), Infinity);
+  let inside = false, best = Infinity;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i], b = poly[j];
+    if ((a.y > pt.y) !== (b.y > pt.y) && pt.x < ((b.x - a.x) * (pt.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+    const dx = b.x - a.x, dy = b.y - a.y, L = dx * dx + dy * dy || 1, k = Math.max(0, Math.min(1, ((pt.x - a.x) * dx + (pt.y - a.y) * dy) / L));
+    best = Math.min(best, Math.hypot(a.x + dx * k - pt.x, a.y + dy * k - pt.y));
+  }
+  return inside ? 0 : best;
+}
+
+/** The object drawn under screen point `pt`: the front-most one whose outline holds it, or failing that the closest
+ *  outline within `pad` px (a finger is wider than a ladder rail). Null over nothing usable. */
+export function objectAt(v: View, objs: HitObj[], pt: XY, pad: number): HitObj | null {
+  let inHit: HitObj | null = null, near: HitObj | null = null, nearD = pad;
+  const far = v.tw * 6;
+  for (const o of objs) {
+    // Far off screen: not worth outlining.
+    const q = project(v, o.parts[0][0]);
+    if (Math.abs(q.x - pt.x) > far || Math.abs(q.y - pt.y) > far) continue;
+    let d = Infinity;
+    for (const poly of silhouette(v, o)) d = Math.min(d, outside(poly, pt));
+    if (d === 0) { if (!inHit || o.depth > inHit.depth) inHit = o; }
+    else if (d <= nearD) { nearD = d; near = o; }
+  }
+  return inHit ?? near;
+}
+
+/** Does spot option `x` (sim.ts spotsNear) belong to object `ref`? Its menu lists only those. */
+export function belongs(ref: ObjRef, x: { spot: string; at: Pos; dest?: number }): boolean {
+  if (x.spot !== ref.spot) return false;
+  if (ref.dest !== undefined) return x.dest === ref.dest;
+  // Things without an id (dead drops, barrels, gardens) are told apart by where they are; a cell's prop is its cell's only one.
+  if (!PROP_SPOTS.has(ref.spot)) return Math.abs(x.at.x - ref.p.x) + Math.abs(x.at.y - ref.p.y) < 2;
+  return true;
+}
+
+/** The object a spot option is, given the tile it was found from (for Act and the controller). */
+export function refOf(x: { spot: string; at: Pos; dest?: number }, from: Pos): ObjRef {
+  if (!PROP_SPOTS.has(x.spot)) return { spot: x.spot, p: x.at, dest: x.dest };
+  const c = cellOf(from);
+  return { spot: x.spot, p: cellTile(c.x, c.y) };
+}
+/** The hit object a reference names. Barrels and gardens have no id: matched by where they are. */
+export function findObject(objs: HitObj[], ref: ObjRef, clues: Pos[] = []): HitObj | null {
+  const same = (a: Pos, b: Pos) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y) < 2;
+  if (ref.spot === 'clue') { const c = clues.find((q) => same(q, ref.p)); return c ? clueObject(c) : null; }
+  return objs.find((o) => o.spot === ref.spot && (ref.dest !== undefined && o.dest !== undefined ? o.dest === ref.dest : same(o.p, ref.p))) ?? null;
+}

@@ -9,7 +9,7 @@ import { hash } from './props';
 import { HAIR, ROLE_COLOR, SHARD, SKIN, roundRect, shade } from './paint';
 import type { View } from './render';
 import { NEON } from './neon';
-import { Citizen, CitizenKey, HACKERS, HUNTER_KITS, Hacker, HunterKit, citizenOf, hackerOf, hunterKitOf } from './cast';
+import { Citizen, CitizenKey, GasMask, HACKERS, HUNTER_KITS, Hacker, HunterKit, citizenOf, hackerMask, hackerOf, hunterKitOf, hunterMask } from './cast';
 
 // ---------- the cast on the street (owner moodboards): each hacker and hunter kit by silhouette, colour and glow ----------
 type Who = { h?: Hacker; k?: HunterKit; c?: Citizen };
@@ -206,6 +206,18 @@ function castFront(ctx: CanvasRenderingContext2D, s: number, bob: number, w: Who
     }
   }
 }
+/** The gas mask on the 2D head (cast.ts GasMask): a faceplate over the lower face, a glowing filter (snout or side canister),
+ *  and on a full mask two glowing lenses. `y` is the head centre. */
+function mask2d(ctx: CanvasRenderingContext2D, s: number, y: number, m: GasMask) {
+  ctx.fillStyle = m.shell; roundRect(ctx, 0.3 * s, y + (m.lenses ? -1.6 : 0.1) * s, 3.7 * s, (m.lenses ? 4.3 : 2.6) * s, 1 * s); ctx.fill();
+  const dk = shade(m.shell, 0.62), fx = m.filters === 'twin' ? 2.3 : 3.9, fy = m.filters === 'twin' ? 2.5 : 1.5;
+  ctx.fillStyle = dk; ctx.beginPath(); ctx.arc(fx * s, y + fy * s, 0.85 * s, 0, 7); ctx.fill();
+  if (m.lenses) for (const x of [1.5, 3.1]) { ctx.beginPath(); ctx.arc(x * s, y - 0.4 * s, 0.75 * s, 0, 7); ctx.fill(); }
+  glowOn(ctx, m.glow, () => {
+    ctx.beginPath(); ctx.arc(fx * s, y + fy * s, 0.48 * s, 0, 7); ctx.fill();
+    if (m.lenses) for (const x of [1.5, 3.1]) { ctx.beginPath(); ctx.arc(x * s, y - 0.4 * s, 0.5 * s, 0, 7); ctx.fill(); }
+  });
+}
 /** Heads: hair, helmets, visors, masks, headphones; eyes and visors glow. */
 function castHead(ctx: CanvasRenderingContext2D, s: number, bob: number, w: Who, hair: string, len: number) {
   const y = -21.5 * s - bob, h = w.h, k = w.k;
@@ -251,8 +263,7 @@ function castHead(ctx: CanvasRenderingContext2D, s: number, bob: number, w: Who,
       break;
     case 'riot':
       cap(h.hair, 3.4);
-      ctx.fillStyle = '#3a3f44'; roundRect(ctx, 0.6 * s, y + 0.6 * s, 3.2 * s, 2.2 * s, 0.9 * s); ctx.fill();
-      glowOn(ctx, h.glow, () => { ctx.beginPath(); ctx.arc(3.4 * s, y + 2 * s, 0.55 * s, 0, 7); ctx.fill(); });
+      mask2d(ctx, s, y, hackerMask(h)!);
       ctx.fillStyle = '#3a3f46'; ctx.beginPath(); ctx.arc(-1 * s, y, 1.3 * s, 0, 7); ctx.fill();
       ctx.strokeStyle = '#2a2d33'; ctx.lineWidth = 0.6 * s; ctx.beginPath(); ctx.arc(-0.4 * s, y - 0.4 * s, 3.6 * s, Math.PI * 1.05, Math.PI * 1.75); ctx.stroke();
       break;
@@ -286,15 +297,14 @@ function castHead(ctx: CanvasRenderingContext2D, s: number, bob: number, w: Who,
         else ctx.fillRect(0.6 * s, y - 0.8 * s, 3 * s, 0.8 * s);
       });
       if (k.key === 'blade') { ctx.fillStyle = k.plate; ctx.fillRect(-2.6 * s, y - 4 * s, 4.4 * s, 0.6 * s); }
+      mask2d(ctx, s, y, hunterMask(k));
     } else {
       // Trench cyborg and handler: bare heads, a red cyber eye, the handler's mask and gold headphones.
       ctx.fillStyle = hair; if (len === 0) ctx.globalAlpha *= 0.55;
       ctx.beginPath(); ctx.arc(-0.4 * s, y - 1.1 * s, 3.5 * s, Math.PI * 0.92, Math.PI * 2.08); ctx.fill();
       if (len === 0) ctx.globalAlpha /= 0.55;
-      if (k.key === 'handler') {
-        ctx.fillStyle = '#2e3138'; roundRect(ctx, 0.6 * s, y + 0.6 * s, 3.1 * s, 2.1 * s, 0.9 * s); ctx.fill();
-        ctx.fillStyle = k.accent; ctx.beginPath(); ctx.arc(-1 * s, y, 1.2 * s, 0, 7); ctx.fill();
-      }
+      if (k.key === 'handler') { ctx.fillStyle = k.accent; ctx.beginPath(); ctx.arc(-1 * s, y, 1.2 * s, 0, 7); ctx.fill(); }
+      mask2d(ctx, s, y, hunterMask(k));
       glowOn(ctx, g, () => { ctx.beginPath(); ctx.arc(2 * s, y - 0.5 * s, 0.6 * s, 0, 7); ctx.fill(); });
     }
   }
@@ -663,11 +673,18 @@ function runArm(ctx: CanvasRenderingContext2D, s: number, x: number, phase: numb
 }
 
 // ---------- 3D heads (ticket #53) ----------
+/** The gas mask (cast.ts GasMask) as street-head parts: the faceplate, the glowing filter(s), and on a full mask the lenses. */
+function maskParts(m: GasMask): HeadPart[] {
+  const out = [part('mask', 'sphere', [0.58, m.lenses ? -0.12 : -0.42, 0], m.lenses ? [0.56, 0.82, 0.9] : [0.52, 0.46, 0.84], m.shell)];
+  if (m.lenses) out.push(part('visor', 'box', [1.0, 0.1, 0], [0.12, 0.26, 0.98], m.glow, true));
+  out.push(part('filter', 'box', [1.06, -0.52, 0], [0.12, 0.2, m.filters === 'snout' ? 0.34 : 0.95], m.glow, true));
+  return out;
+}
 /** The danger red of the nemesis' glowing earpiece: the one danger red of the shared neon palette. */
 export const NEMESIS_RED: string = NEON.danger;
 /** Most head parts one figure carries (hunter with long hair, beard, shades, earpiece and nemesis earpiece: 7): 7 instances per person keeps 60 people to a few hundred, well inside the 60-120 fps budget. */
 export const MAX_HEAD_PARTS = 7;
-export type HeadPartKind = 'skull' | 'hair' | 'backHair' | 'beard' | 'shades' | 'earpiece' | 'nemesisEarpiece' | 'hat' | 'helmet' | 'visor' | 'mask' | 'phones' | 'eye';
+export type HeadPartKind = 'skull' | 'hair' | 'backHair' | 'beard' | 'shades' | 'earpiece' | 'nemesisEarpiece' | 'hat' | 'helmet' | 'visor' | 'mask' | 'filter' | 'phones' | 'eye';
 /** One piece of a head, in head units (skull radius 1, +x forward, +y up). `box` parts are cuboids, the rest ellipsoids. */
 export type HeadPart = { kind: HeadPartKind; shape: 'sphere' | 'box'; at: [number, number, number]; size: [number, number, number]; color: string; glow?: boolean; alpha?: number };
 const part = (kind: HeadPartKind, shape: HeadPart['shape'], at: HeadPart['at'], size: HeadPart['size'], color: string, glow = false): HeadPart => ({ kind, shape, at, size, color, ...(glow ? { glow } : {}) });
@@ -701,8 +718,9 @@ export function headParts(app: Appearance | undefined, nemesis: boolean, look: L
       out.push(part('hair', 'sphere', [-0.15, 0.3, 0], [1.0, 0.85, 1.02], h.hair), part('backHair', 'sphere', [-0.6, -0.75, 0], [0.7, 1.5, 1.1], h.hair));
       out.push(part('hat', 'sphere', [-0.5, 1.05, 0], [0.42, 0.4, 0.42], h.hair), part('eye', 'sphere', [0.86, 0.08, 0.36], [0.2, 0.26, 0.26], h.glow, true));
     } else {
-      out.push(part('hair', 'sphere', [-0.1, 0.3, 0], [1.03, 0.8, 1.0], h.hair), part('mask', 'sphere', [0.62, -0.38, 0], [0.5, 0.45, 0.75], '#3a3f44'));
-      out.push(part('eye', 'box', [0.95, -0.48, 0], [0.12, 0.2, 0.95], h.glow, true), part('phones', 'sphere', [-0.05, 0, 0], [0.44, 0.44, 1.3], '#3a3f46'));
+      // Riot: the gas mask over the whole face, acid lenses and filters (cast.ts hackerMask).
+      const m = hackerMask(h)!;
+      out.push(part('hair', 'sphere', [-0.1, 0.3, 0], [1.03, 0.8, 1.0], h.hair), ...maskParts(m), part('phones', 'sphere', [-0.05, 0, 0], [0.44, 0.44, 1.3], '#3a3f46'));
     }
   } else if (look === 'hunter') {
     // The eight corp kits (cast.ts): helmets with glowing eyes or visors, or a bare head with a red cyber eye.
@@ -711,17 +729,20 @@ export function headParts(app: Appearance | undefined, nemesis: boolean, look: L
       const shell = k.key === 'runner' ? k.armor : k.key === 'sniper' ? '#6a1a22' : k.key === 'heavy' ? '#2c2e33' : '#1a1b20';
       out.push(part('helmet', 'sphere', [-0.03, 0.1, 0], [1.1, 1.14, 1.07], shell));
       out.push(part('visor', 'box', [0.88, 0.08, 0], [0.3, k.key === 'heavy' ? 0.18 : 0.26, k.key === 'rifle' || k.key === 'sniper' ? 0.95 : 1.3], k.glow, true));
-      if (k.key === 'flamer' || k.key === 'heavy') out.push(part('mask', 'sphere', [0.7, -0.45, 0], [0.45, 0.42, 0.65], '#3a3d44'));
+      out.push(...maskParts(hunterMask(k)));
       if (k.key === 'blade') out.push(part('hat', 'box', [0.1, 1.05, 0], [1.4, 0.14, 0.16], k.plate));
     } else {
       out.push(part('hair', 'sphere', [-0.12, 0.2, 0], len === 0 ? [1.04, 1.0, 1.04] : [1.12, 1.0, 1.12], len === 0 ? shade(hair, 0.55) : hair));
       if (len >= 2) out.push(part('backHair', 'sphere', [-0.55, len === 3 ? -0.95 : -0.35, 0], [0.62, len === 3 ? 1.9 : 1.25, 0.95], hair));
-      if (app?.beard && k.key === 'trench') out.push(part('beard', 'sphere', [0.18, -0.38, 0], [0.82, 0.62, 0.9], shade(hair, 0.9)));
-      out.push(part('eye', 'sphere', [0.86, 0.1, 0.36], [0.2, 0.22, 0.24], k.glow, true));
+      // The gas mask covers the jaw, so a beard no longer shows.
+      out.push(part('eye', 'sphere', [0.86, 0.1, 0.36], [0.2, 0.22, 0.24], k.glow, true), ...maskParts(hunterMask(k)));
       if (k.key === 'trench') out.push(part('shades', 'box', [0.7, 0.12, 0.62], [0.35, 0.5, 0.3], '#8a929c'));
-      else out.push(part('mask', 'sphere', [0.62, -0.4, 0], [0.48, 0.44, 0.72], '#2e3138'), part('phones', 'sphere', [-0.05, 0, 0], [0.4, 0.4, 1.2], k.accent));
+      else out.push(part('phones', 'sphere', [-0.05, 0, 0], [0.4, 0.4, 1.2], k.accent));
     }
     if (nemesis) out.push(part('nemesisEarpiece', 'sphere', [-0.1, -0.25, 1.1], [0.24, 0.24, 0.16], NEMESIS_RED, true));
+    // Long hair behind gives way first (the nemesis' earpiece never does).
+    const bh = out.findIndex((p) => p.kind === 'backHair');
+    if (out.length > MAX_HEAD_PARTS && bh >= 0) out.splice(bh, 1);
   } else {
     // Hair: a cap over the skull (shaved heads get a faint, skin-near stubble), with a fall behind for longer cuts.
     out.push(part('hair', 'sphere', [-0.12, 0.2, 0], len === 0 ? [1.04, 1.0, 1.04] : [1.12, 1.0, 1.12], len === 0 ? shade(hair, 0.55) : hair));

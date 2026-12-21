@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HACKERS, HUNTER_KITS } from './cast';
+import { HACKERS, HUNTER_KITS, HUNTER_MASK_GLOW, hackerMask, hunterMask } from './cast';
 import { MAX_HEAD_PARTS, NEMESIS_RED, headParts, headPlacement, HEAD3D_MIN_ALPHA, Anim } from './figure';
 import { NEON } from './neon';
 import { headPartsFor } from './render';
@@ -18,7 +18,9 @@ describe('3D heads (#53)', () => {
     const sigs = new Set(HUNTER_KITS.map((_, kit) => sig(headParts({ ...A, kit }, false))));
     expect(sigs.size).toBe(HUNTER_KITS.length);
     const trench = HUNTER_KITS.findIndex((k) => k.key === 'trench');
-    expect(headParts({ ...B, kit: trench }, false).map((p) => p.kind)).toEqual(expect.arrayContaining(['beard', 'backHair']));
+    // The gas mask covers the jaw (QA, Dec 2026): long hair still shows behind, a beard no longer does.
+    expect(headParts({ ...B, kit: trench }, false).map((p) => p.kind)).toEqual(expect.arrayContaining(['backHair', 'mask']));
+    expect(headParts({ ...B, kit: trench }, false).map((p) => p.kind)).not.toContain('beard');
     expect(headParts({ ...A, kit: trench }, false).map((p) => p.kind)).not.toContain('beard');
     expect(headParts({ ...A, hair: 2, kit: trench }, false)[1].color).not.toBe(headParts({ ...A, kit: trench }, false)[1].color);
   });
@@ -28,6 +30,32 @@ describe('3D heads (#53)', () => {
       expect(p.some((x) => x.glow)).toBe(true);
       expect(p.some((x) => x.kind === 'helmet')).toBe(k.helmet);
     });
+  });
+  it('every hunter wears a gas mask with red filter lights; Riot wears his on the face with acid lenses', () => {
+    HUNTER_KITS.forEach((k, kit) => {
+      const p = headParts({ ...B, kit }, true);
+      expect(p.some((x) => x.kind === 'mask')).toBe(true);
+      const f = p.find((x) => x.kind === 'filter')!;
+      expect(f.glow).toBe(true); expect(f.color).toBe(HUNTER_MASK_GLOW);
+      expect(p.some((x) => x.kind === 'nemesisEarpiece')).toBe(true);
+      expect(hunterMask(k).glow).toBe(HUNTER_MASK_GLOW);
+      // Two or three filters on every hunter, never a lone snout.
+      expect(hunterMask(k).filters).not.toBe('snout');
+    });
+    const riot = HACKERS.find((h) => h.key === 'riot')!, m = hackerMask(riot)!;
+    expect(m.lenses).toBe(true); expect(m.glow).toBe(riot.glow);
+    const p = headParts(undefined, false, 'hacker', riot.c), mask = p.find((x) => x.kind === 'mask')!;
+    // On the face, not at the throat: the mask reaches up to the eyes, lenses glow at eye height in his acid green.
+    expect(mask.at[1] + mask.size[1]).toBeGreaterThan(0.5);
+    expect(p.some((x) => x.glow && x.color === riot.glow && x.at[1] > 0)).toBe(true);
+    expect(HACKERS.filter((h) => hackerMask(h)).map((h) => h.key)).toEqual(['riot']);
+    expect(hunterMask(HUNTER_KITS[0], '#ffd34a').trim).toBe('#ffd34a');
+  });
+  it('the 3D models wear the mask on the face, never at the throat', () => {
+    const gl = src('castGL.ts');
+    expect(gl).not.toMatch(/hangs at the throat/);
+    expect((gl.match(/gasMask\(r, M\)|helmet\([^)]*, M\)/g) ?? []).length).toBe(HUNTER_KITS.length);
+    expect(gl).toMatch(/gasMask\(r, hackerMask\(h\)!\)/);
   });
   it('the nemesis flag adds a glowing red earpiece part', () => {
     const plain = headParts(A, false), nem = headParts(A, true);

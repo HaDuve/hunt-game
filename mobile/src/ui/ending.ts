@@ -1,4 +1,4 @@
-// The long-term goal and the ending's words, pure (no React, no theme) so they unit-test on their own (decision 178).
+// The long-term goal and the ending's words, pure (no React, no theme) so they unit-test on their own (decision 181).
 // Until the third copy of the evidence is out, everything frames "break the story" as the end of the game. New Game+
 // is never named before the twist: it's the surprise after the credits start to roll.
 import { LEAKS } from '../../../src/survival/meta';
