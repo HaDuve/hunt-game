@@ -90,3 +90,10 @@ export const reelSpin = (dist: number, ms: number) => run({ '0%': { transform: [
 export const flashAt = (delay: number, ms = 380, peak = 1) => run({ '0%': { opacity: 0 }, '18%': { opacity: peak }, '100%': { opacity: 0 } }, ms, { delay, ease: 'ease-out' });
 /** The impact's kick: two quick jolts. */
 export const kick = (delay = 0) => run({ '0%': { transform: [{ translateX: 0 }, { translateY: 0 }] }, '20%': { transform: [{ translateX: -5 }, { translateY: 3 }] }, '45%': { transform: [{ translateX: 4 }, { translateY: -2 }] }, '70%': { transform: [{ translateX: -2 }, { translateY: 1 }] }, '100%': { transform: [{ translateX: 0 }, { translateY: 0 }] } }, 260, { delay, ease: 'linear' });
+/** An epic drop's neon tube (owner QA): the glow breathes between a hot inner rim and a wide halo, forever. */
+export const neonPulse = (color: string, ms = 1100) => run({
+  from: { boxShadow: `0 0 4px 1px ${color}, 0 0 14px 2px ${color}cc, 0 0 30px 4px ${color}66, inset 0 0 10px ${color}aa` },
+  to: { boxShadow: `0 0 6px 2px ${color}, 0 0 26px 6px ${color}ee, 0 0 60px 14px ${color}88, inset 0 0 18px ${color}cc` },
+}, ms, { ease: 'ease-in-out', count: 'infinite', dir: 'alternate', fill: 'none' });
+/** The neon switches on when the epic reel lands: two quick flickers, then lit for good. */
+export const neonOn = (delay: number) => run({ '0%': { opacity: 0 }, '12%': { opacity: 1 }, '20%': { opacity: 0.2 }, '30%': { opacity: 1 }, '40%': { opacity: 0.45 }, '100%': { opacity: 1 } }, 420, { delay, ease: 'linear' });

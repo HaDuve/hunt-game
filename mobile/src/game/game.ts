@@ -678,6 +678,8 @@ export class Game {
     this.lvlSel = 0;
     sfx.levelUp(next ? 0.6 : 1);
     sfx.buzz(next ? [20, 30, 40] : [25, 35, 25, 35, 40, 60, 110]);
+    // Reduced motion has no slot machine: the picks are just there, so an epic drop sounds with the level-up.
+    if (!ms) { const best = Math.max(0, ...(skillOffer(this.s) ?? []).map((c) => c.rarity)); if (best >= 2) sfx.epicDrop(best >= 3); }
     this.levelAt = now;
     this.emit();
   }
@@ -698,9 +700,11 @@ export class Game {
   /** Every reel down: the picks take touches. `skipped`: the rest landed at once, one heavier thunk for all of them. */
   private landSpin(skipped = false) {
     if (this.lvl?.phase !== 'spin') return;
-    const o = skillOffer(this.s) ?? [], best = Math.max(0, ...o.map((c) => c.rarity));
-    if (skipped) { sfx.slam(); sfx.buzz(30); }
-    if (best >= 2) { sfx.chime(best >= 3 ? [784, 988, 1175, 1568, 1976] : [784, 1175, 1568]); sfx.buzz([30, 40, 60]); }
+    const o = skillOffer(this.s) ?? [];
+    // Stopped early: the reels still spinning land at once, so the epic drop plays here if one of them carries it.
+    const rest = Math.max(0, ...o.slice(this.reelsDown).map((c) => c.rarity));
+    if (skipped) { sfx.slam(); sfx.buzz(30); if (rest >= 2) { sfx.epicDrop(rest >= 3); sfx.buzz([30, 40, 60]); } }
+    this.reelsDown = LEVEL_REEL_STOPS.length;
     this.lvl = { ...this.lvl, phase: 'pick' };
     this.emit();
   }
@@ -712,6 +716,8 @@ export class Game {
     while (this.reelsDown < LEVEL_REEL_STOPS.length && e >= LEVEL_REEL_STOPS[this.reelsDown] * LEVEL_SPIN_MS) {
       const r = o[this.reelsDown]?.rarity ?? 0;
       sfx.pickup(2 + r * 3, 0.9); sfx.tick(0.55, 0.07); sfx.buzz(r >= 2 ? [25, 20, 35] : 18);
+      // Owner QA: an epic or legendary drop gets its own sound the moment its reel lands (the glow is in Rewards.tsx).
+      if (r >= 2) { sfx.epicDrop(r >= 3); sfx.buzz([30, 40, 60]); }
       this.reelsDown++;
     }
     if (e >= LEVEL_SPIN_MS) { this.landSpin(); return; }
