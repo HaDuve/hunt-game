@@ -451,8 +451,11 @@ describe('survival sim', () => {
     const car = { ...s.escort!.at };
     expect(dist(car, s.runner.pos)).toBeGreaterThan(2);
     for (let i = 0; i < 160 && s.escort; i++) run(s, 1);
+    // At the car (a real one at the curb, owner QA Dec 2026): you both get in, then it drives you out of the district.
+    expect(s.onboard?.mode).toBe('lift');
+    expect(dist(s.runner.pos, car)).toBeLessThan(4);
+    for (let i = 0; i < 400 && !s.travel; i++) tick(s, 0.25);
     expect(s.travel?.mode).toBe('lift');
-    expect(dist(s.runner.pos, car)).toBeLessThan(2);
   });
   it('people only share what they have; a couch means walking home together, then a full reset by morning', () => {
     const s = newSim(21);
@@ -1292,6 +1295,9 @@ describe('sleep and transport lock (owner, Dec 2026): once in, nothing you press
     expect(s.runner.queue).toEqual([]);
     for (let i = 0; i < 200 && s.travel; i++) tick(s, 0.25);
     expect(s.d).toBe(to);
+    // Up the metro stairs first (owner QA, Dec 2026): still yours to wait out.
+    expect(inputLocked(s)).toBe(true);
+    for (let i = 0; i < 40 && s.onboard; i++) tick(s, 0.25);
     expect(inputLocked(s)).toBe(false);
   });
 });

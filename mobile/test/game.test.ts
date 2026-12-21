@@ -1,7 +1,7 @@
 // The app's screen logic (src/game/game.ts) without React: the same flow the browser build's ui.ts runs.
 import { beforeEach, describe, expect, it } from 'vitest';
 import { STOP_BACK, roadToward } from '../../src/survival/gpsRoute';
-import { bond, pickPerson, ACT_HOLD, ACT_MAX, ACT_PEOPLE, ENGAGE_ZOOM, nextHop, ARRIVE_MS, BREAKOUT, CINE, DEPART_MS, DEPLOY, Game, orderNearby, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
+import { bond, pickPerson, ACT_HOLD, ACT_MAX, ACT_PEOPLE, ENGAGE_ZOOM, nextHop, ARRIVE_MS, BREAKOUT, CINE, DEPART_MS, DEPLOY, CUE_MS, Game, orderNearby, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
 import { lidRainPlaying, setAudioPlatform, unlock } from '../../src/survival/audio';
 import { fakePlatform } from '../../src/survival/fakeAudio';
 import { MIN_PER_SEC, START, fenceHop, grid, newSim, queue, roofs, spotsNear } from '../../src/survival/sim';
@@ -12,13 +12,14 @@ import { SCALE, centre, dist } from '../../src/survival/world';
 import { TITLE_SCENE } from '../../src/survival/titleScene';
 import { LEAKS } from '../../src/survival/meta';
 import { beatMeaning } from '../src/ui/slamPlan';
+import { DAY_CARD_MS, DAY_GOALS, LEVEL_CALM_MS as LEVEL_CALM, dayCardText } from '../src/game/game';
 import { RAIN2D, headPartsFor, rain2D, set3D, setLayerFactory, setWeather, toScreen } from '../../src/survival/render';
 import { HIDEOUT_MS, HIDEOUT_SHOTS, INTRO_SHOTS, crewLines, hideoutFrame, introFrame } from '../../src/survival/story';
 import { gateAt, metroStations, planAt, planBox, pointAlong, roadCurve, roadHops, routeProgress, sideTo, spotAt, stationAt, transferRoute } from '../src/ui/mapGeom';
 import { PortraitCache, portraitModel, portraitRequest } from '../../src/survival/portrait3d';
 import { buildPortraitScene } from '../../src/survival/portraitGL';
 import { drawPortrait } from '../../src/survival/render';
-import { DAY } from '../../src/survival/sim';
+import { DAY, SURVIVE_DAYS } from '../../src/survival/sim';
 import { debriefTone, dossierData, flipPlan } from '../src/ui/debrief';
 import { CATCH, lockBox } from '../../src/survival/catch';
 import { NONE, colorMatrix, cssFilter, filterTarget, isNone, stepFilter } from '../src/ui/canvasFilter';
@@ -52,11 +53,14 @@ let g: Game;
 beforeEach(() => { clk = new FakeClock(); store = memStore(); g = new Game(store, clk); g.setLayout(390, 844, 90, 700); });
 
 /** Title → intro → briefing → lineup → the crew's opening (skipped) → GO, the way a first-time player goes through it. */
-const deployed = () => {
+/** Into a run, on the street. `dayCard`: keep the day-1 goal card waiting (else it is cleared, so the older tests' tips and
+ *  beats come as they did before the card existed). */
+const deployed = (dayCard = false) => {
   g.enter(); g.introDone(); g.deploy();
   clk.advance(200 + 4 * DEPLOY.step + 1000, g);
   g.skipLineup();
   g.breakoutSkip();
+  if (!dayCard) g.dayPending = null;
   return g;
 };
 
@@ -521,18 +525,24 @@ describe('waypoints', () => {
 });
 
 describe('hud', () => {
-  it('toasts: at most two, fade at 3.6 s, gone at 4 s, counted as unread', () => {
+  it('log lines never show over the street: they count as unread, and what matters floats up as a world cue (QA round, Dec 2026)', () => {
     deployed();
     g.skipTips(); g.tip = null;
+    const before = g.unread, pops = g.pops.length;
     const push = (text: string) => g.s.toasts.push({ text, t: g.s.t } as never);
-    push('💧 one'); push('🍔 two'); push('🧩 three');
+    push('🪑 You sit down for a while.'); push('🛏️ Beds open at 20:00.'); push('👣 Followed! A camera saw you. A hunter gets here in 4 min: move away now.');
     clk.advance(50, g);
-    expect(g.toasts.map((t) => t.text)).toEqual(['🧩 three', '🍔 two']);
-    expect(g.unread).toBeGreaterThanOrEqual(3);
-    clk.advance(3600, g);
-    expect(g.toasts.every((t) => t.out)).toBe(true);
-    clk.advance(500, g);
-    expect(g.toasts).toHaveLength(0);
+    expect(g.unread - before).toBe(3);
+    expect(g.pops.slice(pops).map((p) => [p.text, p.tone, p.ms])).toEqual([['OPENS 20:00', 'bad', CUE_MS.small], ['FOLLOWED', 'bad', CUE_MS.big]]);
+    expect('toasts' in g).toBe(false);
+  });
+  it('a radio relay you can hear comes in over the radio flash', () => {
+    deployed();
+    clk.advance(CINE.ms + 300, g);
+    g.radio = null; g.s.buffs = { scanner: g.s.t + 100 } as never;
+    g.s.toasts.push({ t: g.s.t, text: '📻 The crew splits up again.' });
+    clk.advance(50, g);
+    expect((g.radio as { text: string } | null)?.text).toBe('The crew splits up again.');
   });
 
   it('a clue draft opens the joker hand; taking one adds it and closes the menu with a glow (playtest feedback)', () => {
@@ -1728,11 +1738,12 @@ describe('portraits (#57)', () => {
 describe('headline beats the game raises carry their meaning (#51)', () => {
   /** In a run, past the cinematic and tips, with the director primed. */
   const running = () => { deployed(); clk.advance(CINE.ms + 300, g); g.skipTips(); g.tip = null; g.beat = null; clk.advance(100, g); g.beat = null; };
-  it('day rollover is neutral', () => {
+  it('day rollover raises the new-day card, not a beat', () => {
     running();
     g.s.t = (Math.floor(g.s.t / DAY) + 1) * DAY + 1;
     clk.advance(100, g);
-    expect(g.beat?.kind).toBe('day'); expect(g.beat?.meaning).toBe('neutral');
+    expect(g.beat).toBeNull();
+    expect(g.dayCard?.title).toBe(`DAY ${Math.floor(g.s.t / DAY) + 1}/${SURVIVE_DAYS}`);
   });
   it('a shard pickup is info', () => {
     running();
@@ -1787,7 +1798,7 @@ describe('radio flash (#61)', () => {
     expect(g.bubbles.some((b) => b.who.kind === 'hunter' && b.who.id === 2)).toBe(false);
     g.s.toasts.push({ t: g.s.t, text: '📻 They\'re searching round where they lost you.' });
     clk.advance(100, g);
-    expect(g.toasts.some((t) => t.text.startsWith('📻'))).toBe(false);
+    expect(g.radio).toBeNull();
     // A hunter shouting in plain sight is still heard.
     say({ kind: 'hunter', id: 3 }, 'Hey, you!', clk.now());
     expect(g.bubbles.some((b) => b.who.kind === 'hunter' && b.who.id === 3)).toBe(true);
@@ -2005,5 +2016,46 @@ describe('leaping between roofs (owner, Dec 2026: on a tap, a push or a controll
       n++;
     }
     expect(n).toBeGreaterThan(10);
+  });
+});
+
+describe('new-day card: day x/x and the goal for the day (QA round 4)', () => {
+  const running = () => { deployed(); clk.advance(CINE.ms + 300, g); g.skipTips(); g.tip = null; };
+  const nextDay = () => { g.s.t = (Math.floor(g.s.t / DAY) + 1) * DAY + 1; };
+  it('says day x/x and the owner\'s goal for each day, then the backdoor past the last', () => {
+    expect(dayCardText(1)).toMatchObject({ title: `DAY 1/${SURVIVE_DAYS}`, goals: ['Get new clothes', 'Keep away from hunters', 'Survive'] });
+    expect(dayCardText(2)).toMatchObject({ title: `DAY 2/${SURVIVE_DAYS}`, kicker: 'Survived day 1', goals: ['Get water, food and sleep', 'Survive'], pips: { n: 1, of: SURVIVE_DAYS } });
+    expect(dayCardText(3).goals).toEqual(['Get contacts', 'Find shards', 'Survive']);
+    expect(dayCardText(4).goals).toEqual(['One last day to survive']);
+    for (const d of [SURVIVE_DAYS + 1, SURVIVE_DAYS + 3]) { expect(dayCardText(d)).toMatchObject({ title: `DAY ${d}`, goals: ['Find the backdoor and get out'] }); expect(dayCardText(d).pips).toBeUndefined(); }
+    expect(DAY_GOALS).toHaveLength(SURVIVE_DAYS);
+  });
+  it('day 1 shows once the run starts, then goes after DAY_CARD_MS', () => {
+    deployed(true); clk.advance(BREAKOUT.bars + 100, g);
+    expect(g.tip).toBeNull();
+    expect(g.dayCard?.day).toBe(1);
+    clk.advance(DAY_CARD_MS + 100, g);
+    expect(g.dayCard).toBeNull();
+  });
+  it('waits behind a chat and shows a beat after it ends', () => {
+    running(); clk.advance(DAY_CARD_MS + 100, g); g.tip = null;
+    const talk = { npc: 0 } as never;
+    g.s.talk = talk; nextDay(); clk.advance(200, g);
+    expect(g.dayCard).toBeNull(); expect(g.dayPending).not.toBeNull();
+    g.s.talk = null as never; clk.advance(200, g);
+    expect(g.dayCard).toBeNull();
+    clk.advance(LEVEL_CALM, g);
+    expect(g.dayCard?.day).toBe(Math.floor(g.s.t / DAY) + 1);
+  });
+  it('waits behind an open menu, and holds headline beats while it is up', () => {
+    running(); clk.advance(DAY_CARD_MS + 100, g);
+    g.mapOpen = true; nextDay(); clk.advance(200, g);
+    expect(g.dayCard).toBeNull();
+    g.mapOpen = false; clk.advance(LEVEL_CALM + 200, g);
+    expect(g.dayCard).not.toBeNull();
+    g.beat = null; g.s.wanted += 1; clk.advance(100, g);
+    expect(g.beat).toBeNull();
+    clk.advance(DAY_CARD_MS, g);
+    expect(g.dayCard).toBeNull(); expect(g.beat).toMatchObject({ kind: 'wanted' });
   });
 });

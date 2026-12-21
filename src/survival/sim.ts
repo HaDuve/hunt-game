@@ -8,7 +8,7 @@ import { STARTER, buildCity } from './city';
 import { PIGEONS, fedFlock, scareFlock } from './pigeons';
 import { CARRY, PURSUIT, SEARCH, type Prediction, type HuntRole, assignBackup, backupSlots, cutoffPoint, predict, searchPoint, searchRadius } from './pursuit';
 import { TRANSIT, Walker, crowdFor, pocketBehind, pocketEnd, stepWalker, wayIn, wayOut } from './transit';
-import { TRAFFIC, type Person, type Traffic, type Vehicle, fillTraffic, rearStep, stepTraffic, under, vehicleAt, vehicleHides } from './traffic';
+import { RIDE, TRAFFIC, VEH, type Person, type Traffic, type Vehicle, bayCurb, curbBeside, doorOf as carDoor, fillTraffic, parkedAt, rearStep, rideIn, rideOut, stepTraffic, trafficDice, under, vehicleAt, vehicleHides } from './traffic';
 import { hash as hash3 } from './props';
 import { CAT, DECK } from './names';
 import { IMPLANT_FX, LUCK_STEP, XP, bump, closeCall, implant, spend, spent, dealContracts, fx as rfx, gainXp, gradeChase, hasSet, levelNeed, luck, newRpg, rollRarity, rpgRand, runCover, skill, type Rarity, type Rpg } from './rpg';
@@ -419,7 +419,16 @@ export type Runner = Mover & {
   /** Riding on the back step of a van in traffic (traffic.ts): its id. Any move hops you off. */
   ride?: number | null;
 };
-export type Travel = { mode: TravelMode; from: number; to: number; depart: number; arrive: number; at: Pos };
+export type Travel = { mode: TravelMode; from: number; to: number; depart: number; arrive: number; at: Pos; hitch?: boolean };
+/** Your ride on screen (owner QA, Dec 2026: "make vans, cars and metros actually animate drive their way to their goal,
+ *  with real pathfinding and enter and leave animations"; traffic.ts RIDE): stepping in (or down the metro stairs), being
+ *  driven along the streets in your vehicle, stepping out (or up the stairs). `to`: the district you're leaving for, null
+ *  on the way in. `from` → `door`: the walk in; `door` → `from`: the step out. The driver of a lift gets in with you. */
+export type Onboard = {
+  mode: 'lift' | 'van' | 'subway'; phase: 'in' | 'drive' | 'out'; since: number; started: number;
+  car?: number; to: number | null; from: Pos; door: Pos;
+  driver?: number; driverFrom?: Pos; driverDoor?: Pos;
+};
 /** The run's case file: what happened, for the outro debrief. */
 export type LogKind = 'spotted' | 'escaped' | 'ping' | 'called' | 'questioned' | 'tracked' | 'clue' | 'joker' | 'move' | 'couch' | 'empty' | 'end' | 'rumour' | 'rival';
 export type Clue = { d: number; at: Pos; hint: Pos; r: number; known: boolean };
@@ -481,6 +490,8 @@ export type SimState = {
   /** Cars, taxis, vans and bikes on your district's streets (owner QA, Dec 2026, traffic.ts): drawn and in the way, with
    *  their own dice. Cleared when you leave; filled again when you arrive. `honkAt`: the last honk near you (for sound). */
   traffic?: Traffic | null; honkAt?: number;
+  /** Your ride in or out of the district, while it's on screen (see Onboard). */
+  onboard?: Onboard | null;
   /** When another hacker was last on your streets (decision 154). */
   bodyAt?: number;
   /** The crew's hideout (decision 154): a room door near your start, a spot just inside it, and the street outside where you start. */
@@ -490,6 +501,9 @@ export type SimState = {
   jokers: Joker[];
   /** Burner phone: when each kind of joker is ready again (jokers aren't used up). */
   jokerReady: Partial<Record<Joker, number>>;
+  /** Burner phone: hacks whose effect still runs, and until when (game minutes). Their recharge only starts once it ends
+   *  (owner QA, Dec 2026): a safehouse holds while you walk there and sleep in it, a decoy until the ping hits it. */
+  jokerLive?: Partial<Record<Joker, number>>;
   /** Timed jokers in play (jokers.ts): until when each lasts. Optional for older saves. */
   buffs?: Buffs;
   /** What each hack you ran looks like on the street (hackFx.ts, owner QA Dec 2026): when it ran and until when its
@@ -677,7 +691,7 @@ const goTo = (g: Grid, m: Mover, to: Pos) => { m.path = g.path(m.pos, g.nearestW
 export const exitOpen = (s: SimState) => s.t >= START + SURVIVE_DAYS * DAY;
 /** When the exit opens, as players read it. */
 export const EXIT_AT = `08:00 on day ${SURVIVE_DAYS + 1}`;
-export const runnerHidden = (s: SimState) => s.runner.sleep?.quality === 'couch' || s.runner.hiding || !!s.travel;
+export const runnerHidden = (s: SimState) => s.runner.sleep?.quality === 'couch' || s.runner.hiding || !!s.travel || s.onboard?.phase === 'drive';
 
 // ---------- peeking out of a dumpster (decision 173) ----------
 /** The four edges of a dumpster: 0 east (+x), 1 south (+y), 2 west (-x), 3 north (-y). */
@@ -973,6 +987,7 @@ export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()
   s.ping = { next: s.t + PING.every, warned: false, last: null, decoy: null };
   s.jokers = [pick(s, START_JOKERS)];
   s.jokerReady = {};
+  s.jokerLive = {};
   s.fedUntil = 0;
   s.draft = null;
   s.revealUntil = 0;
@@ -1403,7 +1418,7 @@ export function mood(s: SimState, n: Npc): Mood {
 // ---------- runner actions ----------
 /** A ride to another district, or a night behind a door (a couch, a safehouse), runs to its end: no order, stop or
  *  joker cuts it short (owner, Dec 2026). The walk there, a shelter bed and sleeping rough stay yours to break off. */
-export const inputLocked = (s: SimState) => !!s.travel || (!!s.stay && !!s.runner.sleep) || !!s.runner.stun;
+export const inputLocked = (s: SimState) => !!s.travel || !!s.onboard || (!!s.stay && !!s.runner.sleep) || !!s.runner.stun;
 /** Do an action now: it replaces whatever you were doing (no queue). */
 export function queue(s: SimState, a: Action) {
   const r = s.runner;
@@ -1839,13 +1854,14 @@ function react(s: SimState, lines: string[], only?: Npc) {
 /** Leave the district. Hunters only follow if something gives you away. */
 function depart(s: SimState, mode: TravelMode, to: number, driver?: Npc, lane = 1, hitch = false) {
   const r = s.runner, g = grid(s);
-  const arrive = s.t + TRAVEL_MIN[mode];
   const dest = CITY[to];
   // A station or van bay to arrive at; any street near the middle if the district has none.
   const stop = mode === 'subway' ? dest.grid.spots('S')[0] : mode === 'van' && dest.hasVans ? dest.grid.spots('V')[0] : undefined;
   const at = mode === 'walk' || hitch ? gateArrival(to, s.d, lane)
     : stop ? dest.grid.nearestWalkable(stop)
     : pick(s, dest.streets.filter((p) => dist(p, { x: dest.grid.W / 2, y: dest.grid.H / 2 }) < 60));
+  // The trip takes TRAVEL_MIN door to door: the drive you see at either end comes off the time in between.
+  const arrive = s.t + Math.max(RIDE_GAP, TRAVEL_MIN[mode] - rideSoFar(s, mode, hitch) - rideInEst(to, s.d, mode, hitch, at));
   // Traces (decision 34): seen boarding, transit logs when wanted, a lift driver who talks.
   const seen = huntersHere(s).some((h) => s.t >= h.blindUntil && dist(h.pos, r.pos) <= VIEW * (1 + WANTED_BOOST.sight * s.wanted) && g.lineOfSight(h.pos, r.pos) && !smokedOut(s, h.pos, r.pos));
   const traces: { delay: number; why: string }[] = [];
@@ -1859,10 +1875,141 @@ function depart(s: SimState, mode: TravelMode, to: number, driver?: Npc, lane = 
   note(s, 'move', `${hitch ? 'Rode the back of a van' : ({ walk: 'Walked', lift: 'Got a lift', subway: 'Took the subway', van: 'Hid in a van' } as const)[mode]} to ${dest.name}`, { why: first ? [first.why] : undefined });
   r.sleep = null; r.queue = []; r.current = null; r.path = []; s.goal = null;
   s.talk = null;
-  s.travel = { mode, from: s.d, to, depart: s.t, arrive, at };
-  s.walkers = []; s.traffic = null; r.ride = null;
+  s.travel = { mode, from: s.d, to, depart: s.t, arrive, at, ...(hitch ? { hitch } : {}) };
+  s.walkers = []; s.traffic = null; r.ride = null; s.onboard = null;
   const how = hitch ? '🛻 You ride the van out' : { walk: '🚶 You head out on foot', lift: '🚗 You ride along', subway: '🚇 You slip through the barrier', van: '📦 You hide between parcels' }[mode];
   toast(s, `${how} to ${dest.name}…`);
+}
+
+// ---------- your rides on screen (owner QA, Dec 2026, traffic.ts RIDE) ----------
+/** The shortest trip between districts (game minutes): the drive you see at each end never eats all of it. */
+export const RIDE_GAP = 3;
+/** Minutes of this trip already spent on screen: getting in, and the drive to the road out. */
+const rideSoFar = (s: SimState, mode: TravelMode, hitch: boolean) => (!hitch && mode !== 'walk' && s.onboard && s.onboard.to !== null ? s.t - s.onboard.started : 0);
+/** Minutes the end of a trip will take on screen: the drive in from the road to the curb (by the blocks between), then
+ *  getting out; up the metro stairs. */
+function rideInEst(to: number, from: number, mode: TravelMode, hitch: boolean, at: Pos): number {
+  if (hitch || mode === 'walk') return 0;
+  if (mode === 'subway') return RIDE.alight;
+  const p = wayIn(to, from);
+  return RIDE.alight + (p ? (Math.abs(p.x - at.x) + Math.abs(p.y - at.y)) / (VEH[mode === 'van' ? 'van' : 'car'].speed * TRAFFIC.mine) : 0);
+}
+const mixPos = (a: Pos, b: Pos, k: number): Pos => { const e = k * k * (3 - 2 * k); return { x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e }; };
+/** How far through getting in (or out) you are, 0 to 1. */
+export const onboardK = (s: SimState, o: Onboard) => (o.phase === 'drive' ? 1 : Math.min(1, Math.max(0, (s.t - o.since) / (o.phase === 'in' ? RIDE.board : RIDE.alight))));
+/** The top of the metro stairs at the station nearest `p` in district `d` (tiles), or null if it has no metro. */
+export function stairsNear(d: number, p: Pos): Pos | null {
+  const cs = CITY[d].grid.cells('S');
+  if (!cs.length) return null;
+  const at = (c: Pos) => ({ x: (c.x + 0.5) * SCALE - 0.5, y: (c.y + 0.54) * SCALE - 0.5 });
+  return cs.map(at).reduce((a, b) => (dist(b, p) < dist(a, p) ? b : a));
+}
+const ensureTraffic = (s: SimState): Traffic => (s.traffic && s.traffic.d === s.d ? s.traffic : (s.traffic = fillTraffic(s.d, s.t, s.rng0)));
+/** Make room at a curb: anything standing within a car's length of it drives on. */
+const clearCurb = (tr: Traffic, at: Pos, keep?: Vehicle) => { tr.cars = tr.cars.filter((o) => o === keep || dist(o.pos, at) >= 7); };
+/** The courier van loading at the van bay by `at`: the one you hide in. If none is loading right now, one pulls up. */
+function bayVan(s: SimState, at: Pos): Vehicle | null {
+  const cs = grid(s).cells('V');
+  if (!cs.length) return null;
+  const c = cs.reduce((a, b) => (dist(centre(b), at) < dist(centre(a), at) ? b : a)), curb = bayCurb(s.d, c), tr = ensureTraffic(s);
+  const v = tr.cars.find((o) => o.kind === 'van' && o.stopUntil !== undefined && dist(o.pos, curb.pos) < 6);
+  if (v) return v;
+  clearCurb(tr, curb.pos);
+  const nv = parkedAt(s.d, 'van', curb, s.t, ++tr.seq, trafficDice(s.rng0, s.t, tr.seq), true, true);
+  tr.cars.push(nv);
+  return nv;
+}
+/** A friend's car waits at the curb by the lift's meeting point, a real car in the traffic (it fades in there, a block or
+ *  two off). Once no lift is planned it drives off. `at`: the meeting point now (getting in). */
+function liftCar(s: SimState, at?: Pos): Vehicle | null {
+  const tr = s.traffic;
+  if (!tr || tr.d !== s.d) return null;
+  const goal = at ?? (s.escort?.lift !== undefined ? s.escort.at : s.goal?.lift !== undefined && s.goal.d === s.d ? s.goal.at : null);
+  const waiting = tr.cars.filter((v) => v.lift && v.stopUntil === Infinity && s.onboard?.car !== v.id);
+  if (!goal) { for (const v of waiting) v.stopUntil = s.t + 2; return null; }
+  const curb = curbBeside(s.d, goal, 'car');
+  const v = waiting.find((x) => dist(x.pos, curb.pos) < 3);
+  if (v) return v;
+  clearCurb(tr, curb.pos);
+  const host = s.escort?.npc ?? s.goal?.npc ?? 0;
+  const nv = parkedAt(s.d, 'car', curb, s.t, ++tr.seq, trafficDice(s.rng0, host * 101 + s.d, 5), false, true);
+  nv.lift = true; nv.stopUntil = Infinity;
+  tr.cars.push(nv);
+  return nv;
+}
+/** Get in (a car's door, a van's back doors) or go down the metro stairs, for district `to`. Once you're in, it drives off
+ *  along the streets to the road out that way (runOnboard), and the trip starts as it turns out of the district. */
+function board(s: SimState, mode: Onboard['mode'], to: number, car: Vehicle | null, driver?: Npc) {
+  const r = s.runner, near = mode === 'subway' ? stairsNear(s.d, r.pos) : null;
+  // Down the stairs right by you (a station entrance takes up its cell); a ride from anywhere else just sinks you there.
+  const stairs = near && dist(near, r.pos) < SCALE ? near : mode === 'subway' ? { ...r.pos } : null;
+  r.queue = []; r.current = null; r.path = []; r.idle = null; r.drive = null; r.ride = null; s.goal = null; s.talk = null; s.escort = null;
+  if (mode === 'subway' ? !stairs : !car) { depart(s, mode, to, driver); return; }
+  if (car) { car.mine = true; car.stopUntil = Infinity; car.alarm = undefined; car.route = []; car.v = 0; }
+  const door = stairs ?? carDoor(car!, 1);
+  s.onboard = {
+    mode, phase: 'in', since: s.t, started: s.t, car: car?.id, to, from: { ...r.pos }, door,
+    ...(driver && car ? { driver: driver.id, driverFrom: { ...driver.pos }, driverDoor: carDoor(car, -1) } : {}),
+  };
+}
+/** Pulled up at the curb at the end of your ride in: out of the door onto the sidewalk. */
+function stepOut(s: SimState, v: Vehicle | null) {
+  const o = s.onboard!, r = s.runner, g = grid(s);
+  const door = v ? carDoor(v, 1) : { ...r.pos }, out = g.nearestWalkable(v ? carDoor(v, 1, 1.6) : r.pos);
+  o.phase = 'out'; o.since = s.t; o.door = door; o.from = out;
+  r.pos = { ...door };
+  if (v) v.stopUntil = Math.min(v.stopUntil ?? Infinity, s.t + RIDE.alight + 2);
+}
+/** Your ride in, on screen (see Onboard): a car or van in down the road from where you came, to the curb by `tr.at`
+ *  (a van to the van bay, if there is one); up the metro stairs. Walking (and riding a van's back step) needs neither. */
+function rideInto(s: SimState, tr: Travel) {
+  const r = s.runner, g = grid(s);
+  if (tr.hitch || tr.mode === 'walk') return;
+  if (tr.mode === 'subway') {
+    const st = stairsNear(s.d, tr.at);
+    if (!st) return;
+    s.onboard = { mode: 'subway', phase: 'out', since: s.t, started: s.t, to: null, from: { ...tr.at }, door: st };
+    r.pos = { ...st };
+    return;
+  }
+  const traffic = ensureTraffic(s), kind = tr.mode === 'van' ? 'van' : 'car', bays = tr.mode === 'van' ? g.cells('V') : [];
+  const curb = bays.length ? bayCurb(s.d, bays.reduce((a, b) => (dist(centre(b), tr.at) < dist(centre(a), tr.at) ? b : a))) : curbBeside(s.d, tr.at, kind);
+  clearCurb(traffic, curb.pos);
+  const v = rideIn(s.d, kind, tr.from, curb, traffic.seq + 1, s.t, trafficDice(s.rng0, s.t, 77));
+  if (!v) return;
+  traffic.seq++;
+  traffic.cars = traffic.cars.filter((o) => dist(o.pos, v.pos) >= 9);
+  traffic.cars.push(v);
+  s.onboard = { mode: tr.mode, phase: 'drive', since: s.t, started: s.t, car: v.id, to: null, from: { ...tr.at }, door: { ...v.pos } };
+  r.pos = { ...v.pos };
+}
+/** Getting in, riding, getting out (see Onboard). Your vehicle drives in the traffic (runTraffic moves it). */
+function runOnboard(s: SimState) {
+  const o = s.onboard!, r = s.runner, v = carOf(s, o.car), drv = o.driver !== undefined ? s.npcs[o.driver] : undefined;
+  r.path = []; r.queue = []; r.drive = null; r.current = null; r.idle = null;
+  const k = onboardK(s, o);
+  if (o.phase === 'in') {
+    r.pos = mixPos(o.from, o.door, k);
+    if (drv && o.driverFrom && o.driverDoor) { drv.pos = mixPos(o.driverFrom, o.driverDoor, k); drv.path = []; }
+    if (k < 1) return;
+    if (o.mode === 'subway' || !v || !rideOut(s.d, v, o.to!, trafficDice(s.rng0, s.t, v.id))) { if (drv && o.driverFrom) drv.pos = { ...o.driverFrom }; depart(s, o.mode, o.to!, drv); return; }
+    v.stopUntil = undefined; v.v = 0;
+    o.phase = 'drive'; o.since = s.t;
+    toast(s, o.mode === 'van' ? '📦 The doors slam. The van pulls out.' : '🚗 Doors shut. You pull away from the curb.');
+    return;
+  }
+  if (o.phase === 'drive') {
+    if (drv) drv.path = [];
+    if (!v || s.t - o.started > RIDE.limit) {
+      if (o.to !== null) { if (drv && o.driverFrom) drv.pos = { ...o.driverFrom }; depart(s, o.mode, o.to, drv); }
+      else stepOut(s, v);
+      return;
+    }
+    r.pos = { ...v.pos };
+    return;
+  }
+  r.pos = mixPos(o.door, o.from, k);
+  if (k >= 1) { r.pos = { ...o.from }; s.onboard = null; }
 }
 
 function arrive(s: SimState) {
@@ -1885,6 +2032,7 @@ function arrive(s: SimState) {
     toast(s, `👣 Followed! ${tail.why[0].toUpperCase()}${tail.why.slice(1)}. A hunter gets here in ${mins} min: move away now.`);
     note(s, 'tracked', `Followed to ${CITY[tr.to].name}: ${tail.why}`);
   } else toast(s, `📍 ${CITY[tr.to].icon} ${CITY[tr.to].name}`);
+  rideInto(s, tr);
 }
 
 /** Far enough from you and out of your sight to appear without landing on you. */
@@ -2155,7 +2303,7 @@ function runWalkers(s: SimState, dt: number) {
       const exit = down ? metros[Math.floor(ki(8) * metros.length)] : pocketEnd(g, b, lb);
       const id = (s.walkerSeq = (s.walkerSeq ?? 0) + 1);
       ws.push({ kind: 'npc', id, pos: from, path: [], progress: 0, exit, to: down ? -1 : d.gates[b]!, metro: down, speed: TRANSIT.npcSpeed * (0.9 + ki(9) * 0.25),
-        look: PASSER_LOOKS[Math.floor(ki(6) * PASSER_LOOKS.length)], app: randomLook(rngOf(s.rng0 * 13 + id * 7717 + s.d * 101)), waited: 0, ...(up ? { from: { ...from }, born: s.t } : {}) });
+        look: PASSER_LOOKS[Math.floor(ki(6) * PASSER_LOOKS.length)], app: randomLook(rngOf(s.rng0 * 13 + id * 7717 + s.d * 101)), waited: 0, ...(up ? { from: { ...from }, born: s.t, up: true } : {}) });
     }
   }
   if (!ws.length) return;
@@ -2219,7 +2367,7 @@ function onFoot(s: SimState): Person[] {
   const put = (pos: Pos, who: Person['who'], id: number) => { const p = FOOT[n] ?? (FOOT[n] = { pos, who, id }); p.pos = pos; p.who = who; p.id = id; n++; };
   const r = s.runner;
   if (!onRoof(s) && !runnerHidden(s)) put(r.pos, 'runner', 0);
-  for (const x of s.npcs) if (x && !npcInBed(s, x) && s.stay?.npc !== x.id) put(x.pos, 'npc', x.id);
+  for (const x of s.npcs) if (x && !npcInBed(s, x) && s.stay?.npc !== x.id && s.onboard?.driver !== x.id) put(x.pos, 'npc', x.id);
   for (const h of huntersHere(s)) if (!hz(h) && !h.climb) put(h.pos, 'hunter', h.id);
   for (const w of s.walkers ?? []) put(w.pos, 'walker', w.id);
   for (const x of s.rivals ?? []) if (x.body && x.d === s.d && !x.body.z) put(x.body.pos, 'rival', x.id);
@@ -2233,8 +2381,17 @@ function runTraffic(s: SimState, dt: number) {
   if (s.travel || s.result) return;
   if (!s.traffic || s.traffic.d !== s.d) s.traffic = fillTraffic(s.d, s.t, s.rng0);
   const r = s.runner, g = grid(s);
+  liftCar(s);
   const ev = stepTraffic(s.traffic, s.t, dt, s.rng0, onFoot(s), r.ride ?? null);
+  const o = s.onboard;
+  if (o?.phase === 'drive') { const v = carOf(s, o.car); if (v) r.pos = { ...v.pos }; }
   for (const e of ev) {
+    if (o && o.car === e.car && o.phase === 'drive') {
+      // Your ride: out down the road (on to the trip), or pulled up at the curb (you get out).
+      if (e.kind === 'gone' && o.to !== null) { const drv = o.driver !== undefined ? s.npcs[o.driver] : undefined; if (drv && o.driverFrom) drv.pos = { ...o.driverFrom }; depart(s, o.mode, o.to, drv); return; }
+      if (e.kind === 'stop' && o.to === null) { stepOut(s, carOf(s, o.car)); continue; }
+      if (e.kind === 'gone') { stepOut(s, null); continue; }
+    }
     if (e.kind === 'gone') {
       if (r.ride !== e.car) continue;
       if (e.to === null) { hopOff(s, null, '🛻 The van parks. You hop off.'); continue; }
@@ -2473,9 +2630,9 @@ function finishInner(s: SimState, a: Action) {
       else { r.needs.thirst = Math.min(100, r.needs.thirst + 50); if (r.idle?.spot === 'cafe') r.idle.since = s.t; toast(s, '☕ The server brings you a glass of tap water.', sv.pos, { kind: 'npc', id: sv.id }, pick(s, ['Here you go!', 'Tap water, on the house.', 'Anything else?'])); }
     }
     if (a.verb === 'go') {
-      if (a.spot === 'subway') { if (!s.perks.includes('transit')) witnessOOC(s, 30, 'jumping the subway barrier'); depart(s, 'subway', a.dest!); }
+      if (a.spot === 'subway') { if (!s.perks.includes('transit')) witnessOOC(s, 30, 'jumping the subway barrier'); board(s, 'subway', a.dest!, null); }
       if (a.spot === 'gate') depart(s, 'walk', a.dest!, undefined, gateAt(s.d, a.at)?.lane ?? 1);
-      if (a.spot === 'van') { if (!s.perks.includes('transit')) witnessOOC(s, 30, 'sneaking into a van'); depart(s, 'van', pick(s, CITY.filter((c) => c.id !== s.d)).id); }
+      if (a.spot === 'van') { if (!s.perks.includes('transit')) witnessOOC(s, 30, 'sneaking into a van'); board(s, 'van', pick(s, CITY.filter((c) => c.id !== s.d)).id, bayVan(s, a.at)); }
     }
     return;
   }
@@ -2568,8 +2725,11 @@ function finishInner(s: SimState, a: Action) {
     toast(s, `${icon} "Come on, it's this way."`, n.pos, { kind: 'npc', id: n.id }, "Come on, it's this way.");
   }
   if (a.verb === 'lift' && a.dest !== undefined) {
-    // Their car is parked a block or two away: walk there together, then drive off from it (playtest feedback).
-    const car = parkedCar(s, r.pos);
+    // Their car is parked a block or two away: walk there together, then drive off from it (playtest feedback). You meet
+    // at its door: it stands at the curb by their front door (liftCar keeps it there).
+    const g0 = grid(s), front = parkedCar(s, r.pos), curb = curbBeside(s.d, front, 'car');
+    const door = g0.nearestWalkable(carDoor({ pos: curb.pos, dir: curb.dir, kind: 'car' }, 1, 0.6));
+    const car = dist(door, curb.pos) < 4 && g0.path(r.pos, door).length > 0 ? door : front;
     s.escort = { npc: n.id, at: car, since: s.t, lift: a.dest }; s.goal = null;
     const g = grid(s);
     goTo(g, n, car);
@@ -2699,6 +2859,7 @@ function followHost(s: SimState, host: Npc, own: number, dt: number) {
 }
 function runRunner(s: SimState, dt: number) {
   const r = s.runner, g = rgrid(s);
+  if (s.onboard) { runOnboard(s); return; }
   if (r.sleep || r.stun) return;
   if (r.idle && !r.queue.length) { runIdle(s); return; }
   if (r.ride != null) { runRide(s); return; }
@@ -2713,7 +2874,7 @@ function runRunner(s: SimState, dt: number) {
       if (driver) { driver.pos = { ...e.at }; driver.path = []; }
       s.escort = null; r.path = []; r.queue = [];
       if (driver) toast(s, '🚗 "Hop in."', driver.pos, { kind: 'npc', id: driver.id }, 'Hop in!');
-      depart(s, 'lift', e.lift, driver);
+      board(s, 'lift', e.lift, (ensureTraffic(s), liftCar(s, e.at)), driver);
       return;
     }
     if (e.lift === undefined && dist(r.pos, e.at) <= 3) {
@@ -3091,6 +3252,7 @@ function runNpcs(s: SimState, dt: number) {
     const cur = s.runner.current?.action;
     if (s.talk?.npc === n.id || (cur?.kind === 'npc' && cur.npc === n.id)) { n.path = []; n.idleUntil = s.t + 5; continue; }
     if (s.stay?.npc === n.id) continue; // inside with you for the night
+    if (s.onboard?.driver === n.id) continue; // driving you (runOnboard moves them)
     if (s.callWarn?.npc === n.id) { n.path = []; continue; } // stops and stares, phone in hand
     if (gawking(s, n)) { n.path = []; continue; } // staring at the car alarm you set off
     // Walking you to their place or car, or waiting there for you (a goal on your GPS).
@@ -3530,13 +3692,13 @@ function escape(s: SimState) {
 /** The backdoor needs no action press (owner, Dec 2026): once it can let you out, walking into it is the escape (at street level). */
 function walkThrough(s: SimState) {
   const r = s.runner;
-  if (s.escort || r.sleep || r.hiding || onRoof(s) || s.result || !canEscape(s) || dist(r.pos, s.exit.at) >= BACKDOOR_REACH) return;
+  if (s.escort || s.onboard || r.sleep || r.hiding || onRoof(s) || s.result || !canEscape(s) || dist(r.pos, s.exit.at) >= BACKDOOR_REACH) return;
   r.queue = []; r.path = [];
   escape(s);
 }
 function walkOut(s: SimState) {
   const r = s.runner;
-  if (s.escort || r.sleep || r.current || r.hiding || s.result) return;
+  if (s.escort || s.onboard || r.sleep || r.current || r.hiding || s.result) return;
   const ga = gateAt(s.d, r.pos), to = ga && district(s).gates[ga.side];
   if (!ga || to === undefined || to === null || gateDepth(s.d, r.pos) < GATE_GO_DEPTH) return;
   r.queue = []; r.path = [];
@@ -3554,6 +3716,7 @@ export function tick(s: SimState, dt: number) {
   if (day > s.restockDay) { s.restockDay = day; for (const ps of s.people) for (const n of ps) n.stock = { ...n.stockMax }; }
   runPing(s);
   runSmoke(s);
+  runJokerLive(s);
   runRivals(s);
   if (s.travel) {
     if (s.t >= s.travel.arrive) arrive(s);
@@ -3671,6 +3834,8 @@ function runPing(s: SimState) {
     nemesisRead(s, d, at, R, hs);
   }
   note(s, 'ping', decoyed ? 'Ping hit your decoy' : `Ping${covered ? ' (under cover, vague)' : ''}: ${hs.length} hunter${hs.length === 1 ? '' : 's'} sent`, { d });
+  // The hunters stay calm a while after the decoy: the burner only starts recharging once that's over.
+  if (decoyed && s.jokerLive?.decoy !== undefined) s.jokerLive.decoy = s.t + JOKER_TIME.decoyCalm * jokerDayK(s, 'decoy');
   if (decoyed) for (const h of s.hunters.filter((x) => x.district === d)) { h.suspicion = 0; h.blindUntil = Math.max(h.blindUntil, s.t + JOKER_TIME.decoyCalm * jokerDayK(s, 'decoy')); }
   toast(s, decoyed ? '📡 PING! It hits your 🎭 decoy.'
     : r.sleep?.quality === 'couch' ? `📡 PING! The walls blur it. ${hs.length} hunter${hs.length === 1 ? '' : 's'} search outside; you're safe in here.`
@@ -3682,7 +3847,40 @@ export function pickJoker(s: SimState, j: Joker) {
   if (s.jokers.length < handSize(s)) s.jokers.push(j);
   toast(s, `${CAT.joker.emoji} ${JOKER_INFO[j].icon} ${JOKER_INFO[j].name} loaded on your ${DECK.one}.`);
 }
-/** Burner phone: minutes until this joker can be played again (0 = ready). */
+/** When a hack's effect ends, as known the moment you run it (game minutes; `s.t` or earlier for an instant one).
+ *  The open-ended ones (safehouse, decoy) run on as long as `jokerHolds` says so. */
+function jokerEffectEnd(s: SimState, j: Joker): number {
+  const def = JOKER_DEFS[j];
+  if (def.mins) return s.buffs?.[j] ?? s.t;
+  switch (j) {
+    case 'reveal': return s.revealUntil;
+    case 'scan': return s.t + JOKER_TIME.scanReveal * jokerDayK(s, 'scan');
+    case 'regen': return s.offGridUntil ?? s.t;
+    case 'blackout': return s.blackoutUntil;
+    case 'smoke': return s.t + Math.max(JOKER_TIME.smokeBlind * jokerDayK(s, 'smoke'), SMOKE.minutes + SMOKE.fade);
+    case 'flashbang': return s.t + JOKER_FX.flashbang.blind;
+    default: return s.t;
+  }
+}
+/** Open-ended hacks still at work: the safehouse while you walk to it or stay in it, the decoy until a ping hits it. */
+function jokerHolds(s: SimState, j: Joker): boolean {
+  if (j === 'safehouse') return s.escort?.npc === null || s.stay?.npc === null;
+  if (j === 'decoy') return !!s.ping.decoy;
+  return false;
+}
+/** Burner phone: hacks still running push their recharge on; a finished one starts its countdown from when it ended. */
+function runJokerLive(s: SimState) {
+  const live = s.jokerLive;
+  if (!live) return;
+  for (const j of Object.keys(live) as Joker[]) {
+    if (jokerHolds(s, j)) live[j] = Math.max(live[j]!, s.t);
+    s.jokerReady[j] = live[j]! + PERK_TUNING.jokerRecharge;
+    if (s.t >= live[j]! && !jokerHolds(s, j)) delete live[j];
+  }
+}
+/** Burner phone: is this hack's effect still running (its recharge hasn't started yet)? */
+export const jokerRunning = (s: SimState, j: Joker) => s.jokerLive?.[j] !== undefined;
+/** Burner phone: minutes until this joker can be played again (0 = ready). Counts the rest of a running effect too. */
 export const jokerWait = (s: SimState, j: Joker) => Math.max(0, Math.ceil((s.jokerReady?.[j] ?? 0) - s.t));
 export function useJoker(s: SimState, i: number) {
   const j = s.jokers[i];
@@ -3734,8 +3932,12 @@ export function useJoker(s: SimState, i: number) {
   }
   playNewJoker(s, j);
   markHackFx(s, j);
-  // Burner phone: you keep it, and it recharges.
-  if (s.perks.includes('burner') || implant(s, 'compiler')) s.jokerReady[j] = s.t + PERK_TUNING.jokerRecharge;
+  // Burner phone: you keep it, and it recharges once its effect is over (owner QA, Dec 2026).
+  if (s.perks.includes('burner') || implant(s, 'compiler')) {
+    const end = jokerEffectEnd(s, j);
+    if (end > s.t || jokerHolds(s, j)) (s.jokerLive ??= {})[j] = Math.max(end, s.t);
+    s.jokerReady[j] = Math.max(end, s.t) + PERK_TUNING.jokerRecharge;
+  }
   else if (s.rpg && rpgRand(s.rpg) < skill(s, 'mirror')) toast(s, `💽 Mirror RAM kept a copy of ${JOKER_INFO[j].name}.`);
   else s.jokers.splice(i, 1);
 }

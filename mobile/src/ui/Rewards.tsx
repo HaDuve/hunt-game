@@ -13,12 +13,12 @@ import { A, font, glass, grad, panel, r, RAW, T, tabular, type, u } from './them
 import { Icon, IconText } from './Icon';
 import { CloseBtn, Pips, Section, SheetHead } from './kit';
 import { FocusLevel, Press, nav } from './focus';
-import { blink, fadeIn, flashAt, flipIn, kick, lvlNum, lvlRays, lvlRing, popChip, popFloat, spark, xpFill } from './anim';
-import { LEVEL_BURST_MS, LEVEL_NEXT_MS } from '../game/game';
+import { blink, fadeIn, flashAt, flipIn, kick, lvlNum, lvlRays, lvlRing, neonOn, neonPulse, popChip, popFloat, reelSpin, spark, xpFill } from './anim';
+import { LEVEL_BURST_MS, LEVEL_NEXT_MS, LEVEL_REEL_STOPS, LEVEL_SPIN_MS } from '../game/game';
 
 const popFloatIn = fadeIn(160);
 import { Info, useHint } from './hint';
-import type { Pop } from '../game/game';
+import { CUE_MS, type Pop } from '../game/game';
 
 /** Common, rare, epic, legendary: the game's ink, cyan, magenta and amber. */
 export const RARITY_TONE = [T.ink2, T.cyan, T.magenta, T.amber] as const;
@@ -32,8 +32,8 @@ export function Pops() {
   return (
     <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
       {pops.map((p) => (
-        <Animated.View key={p.id} style={[{ position: 'absolute', left: u(p.x - 90), top: u(p.y), width: u(180), alignItems: 'center' }, reduced ? null : popFloat(p.big ? 1500 : 1100)]}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(4), paddingHorizontal: u(p.big ? 9 : 0), paddingVertical: u(p.big ? 3 : 0), borderRadius: u(r.sm), backgroundColor: p.big ? A.void(0.72) : 'transparent', borderWidth: p.big ? 1 : 0, borderColor: `${POP_TONE[p.tone]}88` }}>
+        <Animated.View key={p.id} style={[{ position: 'absolute', left: u(p.x - 90), top: u(p.y), width: u(180), alignItems: 'center' }, reduced ? null : popFloat(p.ms ?? (p.big ? 1500 : 1100))]}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(4), paddingHorizontal: u(p.big ? 9 : 0), paddingVertical: u(p.big ? 3 : 0), borderRadius: u(r.sm), backgroundColor: p.big ? A.void(0.72) : 'transparent', borderWidth: p.big ? 1 : 0, borderColor: `${POP_TONE[p.tone]}${p.ms === CUE_MS.big ? '' : '88'}`, boxShadow: p.ms === CUE_MS.big ? `0 0 12px ${POP_TONE[p.tone]}88` : undefined } as never}>
             {p.icon ? <Icon e={p.icon} size={p.big ? 'sm' : 'sm'} color={POP_TONE[p.tone]} /> : null}
             <Text style={[type.num(p.big ? 'base' : 'lg', '900'), { color: POP_TONE[p.tone], letterSpacing: u(p.big ? 1 : 0), textShadowColor: A.black(0.9), textShadowRadius: u(5), textShadowOffset: { width: 0, height: u(1) } }]}>{p.text}</Text>
           </View>
@@ -134,7 +134,7 @@ export function LevelUp({ maxWidth, maxHeight }: { maxWidth: number; maxHeight?:
       </Animated.View>
     );
   }
-  const sel = l.cards[l.sel];
+  const spin = l.phase === 'spin', sel = spin ? undefined : l.cards[l.sel];
   return (
     <Animated.View key={`p${l.id}`} style={[fill, { justifyContent: 'center', alignItems: 'center', padding: u(12) }, grad(`radial-gradient(90% 60% at 50% 35%, ${A.amber(0.14)}, ${A.void(0.88)} 70%)`), reduced ? fadeIn(160) : null]}>
       <FocusLevel.Provider value={2}>
@@ -156,17 +156,71 @@ export function LevelUp({ maxWidth, maxHeight }: { maxWidth: number; maxHeight?:
             ) : null}
           </View>
           <View style={{ flexDirection: 'row', justifyContent: 'center', gap: u(18), paddingVertical: u(6) }}>
-            {l.cards.map((c, i) => (
-              <Animated.View key={`${l.id}${c.key}`} style={reduced ? null : flipIn(i * 70, 420)}>
+            {l.cards.map((c, i) => spin ? (
+              <Reel key={`r${l.id}${i}`} c={c} i={i} seed={l.id} />
+            ) : (
+              // After the slot machine the picks are already on the table; only a level-up without a spin deals them in.
+              <Animated.View key={`${l.id}${c.key}`} style={reduced || l.ms ? null : flipIn(i * 70, 420)}>
                 <Pick c={c} i={i} on={i === l.sel} />
               </Animated.View>
             ))}
+            {spin ? (
+              <Press accessibilityRole="button" accessibilityLabel="Stop the reels" autoFocus noRing sound="none" onPress={() => g.skipLevelBurst()} style={[fill, { cursor: 'pointer' } as never]} />
+            ) : null}
           </View>
           <Build preview={sel ? { key: sel.key, rarity: sel.rarity } : undefined} />
         </View>
         </ScrollView>
       </FocusLevel.Provider>
     </Animated.View>
+  );
+}
+
+/** How many implants roll past in a slot before it lands on its own (the last one), and how tall one is. */
+const REEL_N = 16, PICK_SIZE = 76;
+/** A cheap fixed shuffle so every slot rolls a different, stable run of implants (no re-render reshuffles them). */
+const reelIcons = (seed: number, i: number, last: SkillKey) => Array.from({ length: REEL_N }, (_, k) =>
+  k === REEL_N - 1 ? last : SKILL_KEYS[(seed * 7 + i * 5 + k * 11 + ((k * k + seed) % 3)) % SKILL_KEYS.length]);
+
+/** One slot of the slot machine (QA: "keeps the player guessing"): implants roll past behind the pick's own round
+ *  window and it stops on the one you're offered, left first, right last. The rim, glow and icons are the slot's
+ *  rarity colour from the first frame: that is all you know until it lands. */
+function Reel({ c, i, seed }: { c: Card; i: number; seed: number }) {
+  const tone = RARITY_TONE[c.rarity], stop = LEVEL_REEL_STOPS[i] * LEVEL_SPIN_MS, size = PICK_SIZE;
+  const icons = reelIcons(seed, i, c.key), bw = c.rarity ? 1.5 : 1, cell = u(size) - bw * 2;
+  return (
+    <View>
+    {c.rarity >= 2 ? <Neon tone={tone} size={size} legendary={c.rarity >= 3} at={stop} /> : null}
+    <View accessible accessibilityLabel={`${RARITY[c.rarity].name} slot, spinning`} style={{ width: u(size), height: u(size), borderRadius: u(size / 2), overflow: 'hidden', backgroundColor: `${tone}14`, borderWidth: bw, borderColor: `${tone}${c.rarity ? 'cc' : '88'}`, boxShadow: `0 0 ${c.rarity >= 2 ? 24 : c.rarity ? 14 : 4}px ${tone}88, 0 8px 18px ${A.black(0.4)}` } as never}>
+      <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: 0 }, reelSpin(cell * (REEL_N - 1), stop)]}>
+        {icons.map((k, n) => (
+          <View key={n} style={{ height: cell, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon e={SKILLS[k].icon} size="hero" color={tone} />
+          </View>
+        ))}
+      </Animated.View>
+      {/* Glass over the window: the rolling icons dim at the top and bottom edge, like a real reel. */}
+      <View pointerEvents="none" style={[fill, grad(`linear-gradient(180deg, ${A.void(0.75)}, transparent 32%, transparent 68%, ${A.void(0.75)})`)]} />
+      <Animated.View pointerEvents="none" style={[fill, { backgroundColor: tone }, flashAt(stop - 40, 420, c.rarity >= 2 ? 0.9 : 0.55)]} />
+    </View>
+    </View>
+  );
+}
+
+/** Owner QA: an epic (magenta) or legendary (amber) implant drops with a stronger neon glow than the rest. A rim of
+ *  light around the round window that flickers on as the reel lands (`at`, ms; none once the picks are on the table)
+ *  and breathes from then on, with a shock ring out of it on the landing. */
+function Neon({ tone, size, legendary, at }: { tone: string; size: number; legendary: boolean; at?: number }) {
+  const reduced = useReducedMotion();
+  const pad = legendary ? 7 : 5, d = u(size) + u(pad) * 2;
+  const ring = { position: 'absolute', left: -u(pad), top: -u(pad), width: d, height: d, borderRadius: d / 2 } as const;
+  return (
+    <>
+      <Animated.View pointerEvents="none" style={[ring, at === undefined || reduced ? null : neonOn(at)]}>
+        <Animated.View style={[fill, { borderRadius: d / 2, borderWidth: legendary ? 2.5 : 2, borderColor: tone }, reduced ? { boxShadow: `0 0 6px 2px ${tone}, 0 0 26px 6px ${tone}ee, 0 0 60px 14px ${tone}88` } as never : neonPulse(tone, legendary ? 800 : 1100)]} />
+      </Animated.View>
+      {at !== undefined && !reduced ? <Animated.View pointerEvents="none" style={[ring, { borderWidth: 3, borderColor: tone }, lvlRing(at, 800)]} /> : null}
+    </>
   );
 }
 
@@ -180,9 +234,10 @@ function Pick({ c, i, on }: { c: Card; i: number; on: boolean }) {
   const tier = setTier(c.lit), completes = !c.held && setTier(c.lit - 1) < tier;
   const rank = c.rank.to >= c.rank.max ? `max rank (${ROMAN[c.rank.max]})` : `rank ${ROMAN[c.rank.to]} of ${ROMAN[c.rank.max]}`;
   const one = isUnique(c.key);
-  const tip = { title: k.name, sub: one ? `${RARITY[c.rarity].name} · one of a kind` : RARITY[c.rarity].name, icon: k.icon, tone, text: c.text, rows: [
-    one ? ['star', 'Changes a rule for the rest of the run'] : ['star', c.held ? `Up to ${rank}` : `New, ${rank}`],
-    [tag.icon, completes ? `Lights ${tag.name} ${tier === 2 ? '★★' : '★'}: ${tier === 2 ? tag.four : tag.two}` : `${tag.name} ${Math.min(c.lit, SET_AT[1])} of ${SET_AT[1]}`],
+  // The effect is the card's star line; rank and set progress follow, quieter (the set's bonus text stays in Your build).
+  const tip = { title: k.name, sub: one ? `${RARITY[c.rarity].name} · one of a kind` : RARITY[c.rarity].name, icon: k.icon, tone, lead: c.text, rows: [
+    ...(one ? [] : [['rank', c.held ? `Up to ${rank}` : `New, ${rank}`]]),
+    [tag.icon, completes ? `Lights ${tag.name} ${tier === 2 ? '★★' : '★'}` : `${tag.name} ${Math.min(c.lit, SET_AT[1])} of ${SET_AT[1]}`],
   ] as [string, string][] };
   const h = useHint(tip);
   const mouse = () => nav.mode === 'mouse' && g.lastPointer !== 'touch';
@@ -191,6 +246,7 @@ function Pick({ c, i, on }: { c: Card; i: number; on: boolean }) {
   const size = 76;
   return (
     <View ref={h.ref as never} collapsable={false}>
+      {c.rarity >= 2 ? <Neon tone={tone} size={size} legendary={c.rarity >= 3} /> : null}
       <Press accessibilityRole="button" accessibilityLabel={`${RARITY[c.rarity].name} ${k.name}: ${c.text}`} sound="none" autoFocus={on} noRing
         onFocusPad={() => g.selectSkill(i)}
         onHoverIn={() => { g.selectSkill(i); h.hoverIn(120); }} onHoverOut={() => h.hoverOut()}

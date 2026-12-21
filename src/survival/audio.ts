@@ -289,6 +289,25 @@ export function levelUp(v = 1) {
   hiss(o, hit, 'highpass', 6000, 0.5, 0.12 * v, 0.004, 1.2);
   [1568, 2093].forEach((f, i) => tone(o, hit + 0.62 + i * 0.09, f, 'triangle', 0.07 * v, 0.004, 0.9));
 }
+/**
+ * An epic (or legendary) implant drops on the level-up slot machine (owner QA, Dec 2026): a neon power-up. A bright
+ * shimmer sweeps up into a detuned stab with a sub hit under it, then a glassy arpeggio rings out and hums like a neon
+ * tube switching on. Legendary is a fifth higher, longer and louder.
+ */
+export function epicDrop(legendary = false) {
+  const o = ready(0.5); if (!o) return;
+  duckMusic(0.25, 1.4);
+  const { t } = o, k = legendary ? 1.5 : 1, v = legendary ? 1.2 : 1, hit = t + 0.14;
+  hiss(o, t, 'bandpass', 1200, 4, 0.1 * v, 0.13, 0.05, 9000);
+  tone(o, t, 440 * k, 'sawtooth', 0.03 * v, 0.12, 0.05, 1760 * k);
+  tone(o, hit, 73, 'sine', 0.7 * v, 0.005, 0.7, 36);
+  for (const f of [523, 659, 784]) for (const d of [0.996, 1.004]) tone(o, hit, f * k * d, 'sawtooth', 0.03 * v, 0.004, 0.6);
+  [1047, 1319, 1568, 2093, 2637].forEach((f, i) => { tone(o, hit + 0.08 + i * 0.06, f * k, 'triangle', 0.09 * v, 0.003, 0.8); tone(o, hit + 0.08 + i * 0.06, f * k * 2, 'sine', 0.025 * v, 0.003, 0.5); });
+  // The neon hum: a low square buzz with a flicker in its gain, under the ring-out.
+  tone(o, hit + 0.1, 120, 'square', 0.018 * v, 0.02, legendary ? 1.6 : 1.1);
+  tone(o, hit + 0.1, 240, 'square', 0.008 * v, 0.02, legendary ? 1.6 : 1.1);
+  hiss(o, hit, 'highpass', 7000, 0.5, 0.1 * v, 0.004, legendary ? 1.6 : 1.1);
+}
 export function chime(steps = [784, 988, 1175, 1568]) { const o = ready(0.45); if (o) steps.forEach((f, i) => { tone(o, o.t + i * 0.07, f, 'triangle', 0.14, 0.004, 0.7); tone(o, o.t + i * 0.07, f * 2, 'sine', 0.03, 0.004, 0.4); }); }
 /** The pickup blip (decision 170): `step` climbs a pentatonic ladder, so gains in a row sound like running up stairs. */
 const LADDER = [0, 2, 4, 7, 9];

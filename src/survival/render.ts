@@ -28,10 +28,10 @@ import { pingRing } from './catch';
 import { smokeFx } from './smoke';
 import { smokeSprites } from './smoke2d';
 import type { TitleScene } from './titleScene';
-import { edgeFade, walkerFade } from './transit';
+import { edgeFade, walkerFade, walkerSink } from './transit';
 import type { LightSource } from './night';
-import { VEH, partCorners, riderOf, vehFade, vehParts, type Vehicle } from './traffic';
-import { BinSide, PEEK, binEdge, peekSees, BODY, CLUES, DURATION, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, npcInBed, runnerHidden, CALL, nightK as nightOf, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH, roofs, sees, traversal, onRoof, roofHeat, huntHere, hunterRuns, runningOn } from './sim';
+import { RIDE, VEH, drawnAt, partCorners, riderOf, vehFade, vehParts, type Vehicle } from './traffic';
+import { BinSide, PEEK, binEdge, peekSees, BODY, CLUES, DURATION, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, npcInBed, runnerHidden, CALL, nightK as nightOf, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH, roofs, sees, traversal, onRoof, roofHeat, huntHere, hunterRuns, runningOn, onboardK, type Onboard } from './sim';
 import { searchRadius } from './pursuit';
 import { drawHacks } from './hackFx';
 import { JOKER_FX } from './jokers';
@@ -887,23 +887,32 @@ function van(ctx: CanvasRenderingContext2D, v: View, x: number, y: number, now: 
   for (const u of [0.15, 0.55]) { const p = toScreen(v, x + u, y + 0.35); ctx.beginPath(); ctx.ellipse(p.x, p.y, v.tw * 0.04, v.tw * 0.03, 0, 0, 7); ctx.fill(); }
   void now;
 }
-const CAR_PAINT: [string, string, string][] = [['#d9534f', '#b8403c', '#9c3431'], ['#3f7fd9', '#3369b5', '#285693'], ['#e9e9ec', '#cfcfd4', '#b4b4bb'], ['#2f3540', '#262b34', '#1d2128'], ['#e8b23a', '#c9962c', '#a87b22']];
-/** A small hatchback, 0.72 × 0.4 cells, headlights blinking while it waits for you. */
+/** How solid someone getting in or out of a ride looks (owner QA, Dec 2026): they fade into the door over the second half
+ *  of getting in, and out of it over the first half of getting out; going down the metro stairs they fade as they sink. */
+export function boardAlpha(s: SimState, o: Onboard): number {
+  const k = onboardK(s, o);
+  if (o.phase === 'drive') return 0;
+  const sm = (x: number) => { const c = Math.max(0, Math.min(1, x)); return c * c * (3 - 2 * c); };
+  return o.phase === 'in' ? 1 - sm((k - 0.45) / 0.55) : sm(k / 0.55);
+}
+/** How far down the metro stairs you are (storeys, ≤ 0). */
+export const stairsSink = (s: SimState, o: Onboard) => (o.mode !== 'subway' ? 0 : -RIDE.stairs * (o.phase === 'in' ? onboardK(s, o) : 1 - onboardK(s, o)));
 /** Traffic on screen (decision 188): how long a honk's label stays up (game minutes), headlight pools at night. */
 export const TRAFFIC_LOOK = { honk: 0.5, beam: 4, beamR: 6, beamK: 0.75, hazard: '#ffb020' } as const;
 /** A vehicle's boxes where it stands; at night head and tail lamps glow, and a hacked alarm blinks them amber. */
 function vehicleParts(veh: Vehicle, nightK: number, blink: boolean): VehBox[] {
-  const out: VehBox[] = [{ q: partCorners(veh.pos, veh.dir, { a0: -VEH[veh.kind].len / 2 - 0.15, a1: VEH[veh.kind].len / 2 + 0.15, c0: -VEH[veh.kind].wid / 2 - 0.15, c1: VEH[veh.kind].wid / 2 + 0.15, b: 0, h: 0, top: '', side: '' }), b: 0.004, h: 0, top: '#0b0d12', side: '#0b0d12' }];
+  const at = drawnAt(veh);
+  const out: VehBox[] = [{ q: partCorners(at, veh.dir, { a0: -VEH[veh.kind].len / 2 - 0.15, a1: VEH[veh.kind].len / 2 + 0.15, c0: -VEH[veh.kind].wid / 2 - 0.15, c1: VEH[veh.kind].wid / 2 + 0.15, b: 0, h: 0, top: '', side: '' }), b: 0.004, h: 0, top: '#0b0d12', side: '#0b0d12' }];
   for (const p of vehParts(veh.kind, veh.paint, veh.kind === 'bike' ? riderOf(veh.id) : undefined)) {
     const lit = p.light && (blink && p.light !== 'sign' ? TRAFFIC_LOOK.hazard : nightK > 0.3 ? (p.light === 'head' ? '#fff6d0' : p.light === 'tail' ? '#ff3030' : '#ffcf40') : undefined);
-    out.push({ q: partCorners(veh.pos, veh.dir, p), b: p.b, h: p.h, top: lit && p.light !== 'sign' ? lit : p.top, side: lit ?? p.side, glow: lit });
+    out.push({ q: partCorners(at, veh.dir, p), b: p.b, h: p.h, top: lit && p.light !== 'sign' ? lit : p.top, side: lit ?? p.side, glow: lit });
   }
   return out;
 }
 /** Headlight pools ahead of a vehicle, in the night shade's light format (tiles). */
 function headBeams(veh: Vehicle): LightSource[] {
-  const ux = Math.cos(veh.dir), uy = Math.sin(veh.dir), a = VEH[veh.kind].len / 2 + TRAFFIC_LOOK.beam;
-  return [{ x: veh.pos.x + ux * a, y: veh.pos.y + uy * a, r: veh.kind === 'bike' ? TRAFFIC_LOOK.beamR * 0.6 : TRAFFIC_LOOK.beamR, k: TRAFFIC_LOOK.beamK, kind: 'lamp' }];
+  const ux = Math.cos(veh.dir), uy = Math.sin(veh.dir), a = VEH[veh.kind].len / 2 + TRAFFIC_LOOK.beam, p = drawnAt(veh);
+  return [{ x: p.x + ux * a, y: p.y + uy * a, r: veh.kind === 'bike' ? TRAFFIC_LOOK.beamR * 0.6 : TRAFFIC_LOOK.beamR, k: TRAFFIC_LOOK.beamK, kind: 'lamp' }];
 }
 /** A vehicle in 2D: a shadow, then each box (sides facing the camera, then the top), lowest first. */
 function vehicle2D(ctx: CanvasRenderingContext2D, v: View, parts: VehBox[], alpha: number, nightK: number) {
@@ -936,20 +945,6 @@ function vehicle2D(ctx: CanvasRenderingContext2D, v: View, parts: VehBox[], alph
     }
   }
   ctx.restore();
-}
-function parkedCar(ctx: CanvasRenderingContext2D, v: View, x: number, y: number, paint: [string, string, string], now: number) {
-  const sh = v.tw * 0.2;
-  ctx.fillStyle = 'rgba(0,0,0,0.25)';
-  const s0 = toScreen(v, x - 0.04, y + 0.44), s1 = toScreen(v, x + 0.76, y + 0.44);
-  ctx.beginPath(); ctx.ellipse((s0.x + s1.x) / 2, (s0.y + s1.y) / 2 - v.tw * 0.02, Math.abs(s1.x - s0.x) / 2 + v.tw * 0.04, v.tw * 0.06, 0, 0, 7); ctx.fill();
-  box(ctx, v, x, y, x + 0.72, y + 0.4, sh * 0.42, paint[0], paint[1], paint[2], { base: sh * 0.1 });
-  box(ctx, v, x + 0.16, y + 0.03, x + 0.52, y + 0.37, sh * 0.32, paint[0], '#9fc7e8', '#7fb0d8', { base: sh * 0.52 });
-  ctx.fillStyle = '#16181d';
-  for (const u of [0.14, 0.58]) { const p = toScreen(v, x + u, y + 0.4); ctx.beginPath(); ctx.ellipse(p.x, p.y - sh * 0.1, v.tw * 0.045, v.tw * 0.035, 0, 0, 7); ctx.fill(); }
-  const on = Math.floor(now / 500) % 2 === 0;
-  ctx.fillStyle = on ? '#fff3b0' : '#8a8466';
-  const hl = toScreen(v, x + 0.72, y + 0.3);
-  ctx.beginPath(); ctx.arc(hl.x, hl.y - sh * 0.3, v.tw * 0.022, 0, 7); ctx.fill();
 }
 function lamp(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: number }, night: boolean) {
   const h = v.tw * 0.55;
@@ -993,12 +988,14 @@ function gateSign(ctx: CanvasRenderingContext2D, v: View, d: District, x: number
 
 // ---------- people ----------
 /**
- * People fade (playtest feedback): someone coming into view fades in over 0.3 s; someone who drops out
- * of view stays for 1 s, then fades out over 0.3 s. Keyed per person; entries not touched for a while are dropped.
+ * Fading at the edge of sight (playtest feedback, owner QA Dec 2026): someone or something coming into view fades in over 0.3 s.
+ * Once it drops out of view it stays for 0.5 s, still fading in if it had only just appeared, so even a glimpse ends up solid,
+ * then fades out over 0.5 s. Coming back into view picks up from the alpha it has, so walking along the edge of sight never
+ * makes a model blink. Keyed per person or thing; entries not touched for a while are dropped.
  */
-export const FADE = { in: 300, hold: 1000, out: 300 };
+export const FADE = { in: 300, hold: 500, out: 500 };
 const fades = new Map<string, { a: number; lastSeen: number; touched: number }>();
-function fadeOf(key: string, visible: boolean, now: number, dtMs: number): number {
+export function fadeOf(key: string, visible: boolean, now: number, dtMs: number): number {
   let f = fades.get(key);
   if (visible) {
     if (!f) { f = { a: 0, lastSeen: now, touched: now }; fades.set(key, f); }
@@ -1008,11 +1005,13 @@ function fadeOf(key: string, visible: boolean, now: number, dtMs: number): numbe
   }
   if (!f) return 0;
   f.touched = now;
-  if (now - f.lastSeen < FADE.hold) return f.a;
+  if (now - f.lastSeen < FADE.hold) { f.a = Math.min(1, f.a + dtMs / FADE.in); return f.a; }
   f.a -= dtMs / FADE.out;
   if (f.a <= 0) { fades.delete(key); return 0; }
   return f.a;
 }
+/** Forget every fade (tests). */
+export const clearFades = () => fades.clear();
 const sweepFades = (now: number) => { for (const [k, f] of fades) if (now - f.touched > 2000) fades.delete(k); };
 
 // ---------- dead drops (key shards) ----------
@@ -2017,15 +2016,19 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   // People.
   const scale = v.tw / 64;
   const exitShown = r.clues >= CLUES && s.exit.d === s.d;
-  for (const c of s.clues) if (c.d === s.d && seen(c.at) && inLid(c.at)) {
+  for (const c of s.clues) if (c.d === s.d && inLid(c.at)) {
+    const fa = fadeOf(`c${s.d}:${c.at.x},${c.at.y}`, seen(c.at), now, dtMs);
+    if (fa <= 0.01) continue;
     const cc = tileToCell(c.at);
-    sprites.push({ depth: cc.x + cc.y, draw: () => deadDrop(ctx, toScreen(v, cc.x, cc.y), scale, now, hash(c.at.x, c.at.y, 5)) });
+    sprites.push({ depth: cc.x + cc.y, draw: () => { ctx.save(); ctx.globalAlpha = fa; deadDrop(ctx, toScreen(v, cc.x, cc.y), scale, now, hash(c.at.x, c.at.y, 5)); ctx.restore(); } });
   }
   // Pigeons (decision 152): perched, circling or pecking; small grey birds with a green-violet neck so they read as pigeons.
   if (!lid && !s.travel) for (const f of flocksHere(s)) {
     const fc = { x: (f.cell.x + 0.5) * SCALE, y: (f.cell.y + 0.5) * SCALE };
-    if (!inView(f.cell.x, f.cell.y) || !seen(fc)) continue;
-    for (const b of birds(s, f, now)) sprites.push({ depth: b.x + b.y + (b.z > 0.3 ? 1 : 0), draw: () => pigeon(ctx, v, b, now) });
+    if (!inView(f.cell.x, f.cell.y)) continue;
+    const fa = fadeOf(`b${s.d}:${f.key}`, seen(fc), now, dtMs);
+    if (fa <= 0.01) continue;
+    for (const b of birds(s, f, now)) sprites.push({ depth: b.x + b.y + (b.z > 0.3 ? 1 : 0), draw: () => { ctx.save(); ctx.globalAlpha = fa; pigeon(ctx, v, b, now); ctx.restore(); } });
   }
   if (exitShown && inLid(s.exit.at)) {
     const cc = tileToCell(s.exit.at);
@@ -2041,15 +2044,12 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   drawnNpcs.length = 0; drawnHunters.length = 0; drawnRivals.length = 0;
   for (const gl of glows) if (gl.kind === 'spot' && inLid(gl.p)) overlays.push(() => (gl.shape?.length ? rimShape(ctx, v, gl.shape, gl, now) : rimCell(ctx, v, gl.p, gl, now)));
   const stillInView = new Set<string>();
-  // A friend's car, parked where you're both walking to (lift).
+  // A friend's car, waiting at the curb where you're both walking to (lift): a real car in the traffic (sim.ts liftCar),
+  // drawn with the rest; its pin's badge goes over the meeting point.
   const goal = s.travel ? null : gpsGoal(s);
   if (goal?.lift !== undefined && !lid) {
-    const cc = tileToCell(goal.at), host = goal.npc !== null ? s.npcs[goal.npc] : null;
-    sprites.push({ depth: cc.x + cc.y + 0.2, draw: () => {
-      parkedCar(ctx, v, cc.x - 0.36, cc.y - 0.2, CAR_PAINT[Math.floor(hash(host?.id ?? 0, s.d, 7) * CAR_PAINT.length)], now);
-      const p = toScreen(v, cc.x, cc.y);
-      overlays.push(() => badge(ctx, p.x, p.y - v.tw * 0.42, WORLD_SIGN.lift, 7 * scale, GPS));
-    } });
+    const cc = tileToCell(goal.at);
+    sprites.push({ depth: cc.x + cc.y + 0.2, draw: () => { const p = toScreen(v, cc.x, cc.y); overlays.push(() => badge(ctx, p.x, p.y - v.tw * 0.42, WORLD_SIGN.lift, 7 * scale, GPS)); } });
   } else if (goal && !lid) {
     // A couch or the safehouse: the pin's badge over the front door.
     const cc = tileToCell(goal.at);
@@ -2064,11 +2064,14 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   for (const n of s.npcs) {
     if (s.stay?.npc === n.id) continue;
     if (npcInBed(s, n)) continue; // gone in for the night
+    // Driving you (owner QA, Dec 2026): they get in with you, then they're in the car.
+    const drives = s.onboard?.driver === n.id ? s.onboard : null;
+    if (drives && drives.phase !== 'in') continue;
     if (!inLid(n.pos)) continue;
     // Indoors, people only show (and can be tapped) once the roof is off: near you, or in your room (decision 73).
     // The test is the roof as drawn, so a person never shows through it, and they go as soon as it closes (no fade-out hold).
     if (underRoof(d, n.pos)) { fades.delete(`n${s.d}:${n.id}`); continue; }
-    const fa = fadeOf(`n${s.d}:${n.id}`, seen(n.pos), now, dtMs);
+    const fa = fadeOf(`n${s.d}:${n.id}`, seen(n.pos), now, dtMs) * (drives ? boardAlpha(s, drives) : 1);
     if (fa <= 0) continue;
     const vk = `${s.d}:${n.id}`;
     stillInView.add(vk);
@@ -2198,12 +2201,12 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     const fa = fadeOf(key, seen(w.pos), now, dtMs) * walkerFade(s.d, w);
     if (fa <= 0.01) continue;
     const a = animate(key, w.pos, dtMs), cc = tileToCell(a), seed = w.kind === 'hunter' ? hash(w.id, 9, 2) : hash(w.id, 77, 4);
-    const o = { app: w.app, nemesis: !!w.nemesis, alpha: fa };
+    const o = { app: w.app, nemesis: !!w.nemesis, alpha: fa }, sink = walkerSink(w);
     sprites.push({
       depth: cc.x + cc.y,
       draw: () => {
-        const p = toScreen(v, cc.x, cc.y);
-        if (use3) people.push({ x: cc.x, y: cc.y, look: w.look, a, seed, o });
+        const p = lifted(v, cc, sink);
+        if (use3) people.push({ x: cc.x, y: cc.y, z: sink, look: w.look, a, seed, o });
         else { figure(ctx, v, p, w.look, a, seed, o); overlays.push(() => figure(ctx, v, p, w.look, a, seed, { ...o, alpha: 0.3 * fa })); }
       },
     });
@@ -2214,7 +2217,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     if (!inLid(veh.pos)) continue;
     const fa = fadeOf(`v${veh.id}`, seen(veh.pos), now, dtMs) * vehFade(s.d, veh, s.t);
     if (fa <= 0.01) continue;
-    const cc = tileToCell(veh.pos), alarm = veh.alarm !== undefined && s.t < veh.alarm, blink = alarm && Math.floor(now / 260) % 2 === 0;
+    const cc = tileToCell(drawnAt(veh)), alarm = veh.alarm !== undefined && s.t < veh.alarm, blink = alarm && Math.floor(now / 260) % 2 === 0;
     const parts = vehicleParts(veh, nightK, blink);
     if (nightK > 0.3) for (const l of headBeams(veh)) lights.push(l);
     sprites.push({
@@ -2253,11 +2256,13 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         },
       });
     }
-    const ra = clip === 'hideIn' ? 1 - RPS.u : clip === 'emerge' ? Math.min(1, RPS.u / 0.15) : 1;
+    // Getting in or out of your ride (owner QA, Dec 2026): you fade into the door, or down the metro stairs.
+    const ob = s.onboard, sink = ob ? stairsSink(s, ob) : 0;
+    const ra = (clip === 'hideIn' ? 1 - RPS.u : clip === 'emerge' ? Math.min(1, RPS.u / 0.15) : 1) * (ob ? boardAlpha(s, ob) : 1);
     sprites.push({
       depth: liftDepth(cc, me.h),
       draw: () => {
-        const p = lifted(v, cc, me.h);
+        const p = lifted(v, cc, me.h + sink);
         const susp0 = Math.max(0, ...huntersHere(s).map((h) => h.suspicion));
         if (!hidden) {
           // Selection disc under you, coloured like the plumbob.
@@ -2265,7 +2270,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
           const pulse = 1 + Math.sin(now / 350) * 0.06;
           ctx.fillStyle = `rgba(${col},0.22)`; ctx.strokeStyle = `rgba(${col},0.95)`; ctx.lineWidth = 2;
           ctx.beginPath(); ctx.ellipse(p.x, p.y, 11 * scale * pulse, 5.5 * scale * pulse, 0, 0, 7); ctx.fill(); ctx.stroke();
-          if (use3 && !s.stay) people.push({ x: cc.x, y: cc.y, z: me.h, look: rlook, a, seed: 0.31, o: { lying: !!r.sleep, big: true, hood: runnerHood, pose: rp, alpha: ra } });
+          if (use3 && !s.stay) people.push({ x: cc.x, y: cc.y, z: me.h + sink, look: rlook, a, seed: 0.31, o: { lying: !!r.sleep, big: true, hood: runnerHood, pose: rp, alpha: ra } });
           else if (!use3) figure(ctx, v, p, rlook, a, 0.31, { lying: !!r.sleep, big: true, hood: runnerHood, pose: rp, alpha: ra });
         }
         const susp = Math.max(0, ...huntersHere(s).map((h) => h.suspicion));

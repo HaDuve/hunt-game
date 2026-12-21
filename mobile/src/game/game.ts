@@ -8,7 +8,8 @@ import { CATCH, CatchPhase, catchGrade, catchPhase, lockBox } from '../../../src
 import { beatMeaning, type Meaning } from '../ui/slamPlan';
 import { RADIO_EARSHOT, RADIO_MS, isRadio, type RadioFlash } from '../ui/debrief';
 import { callsign } from '../../../src/survival/radioLook';
-import { drawGlyph, sayParts } from '../../../src/survival/icons';
+import { toastCue } from './cues';
+import { drawGlyph, sayParts, splitLead } from '../../../src/survival/icons';
 import { CITY, KINDS } from '../../../src/survival/city';
 import { type MapPin, pinFromMap } from '../../../src/survival/gpsPin';
 import { STOP_BACK, roadToward, stopBefore } from '../../../src/survival/gpsRoute';
@@ -34,6 +35,9 @@ import * as sfx from '../../../src/survival/audio';
 import { nearFlock } from '../../../src/survival/pigeons';
 import { SPOT_TIP, TIPS, TipMemory, TIP_CALM_MS, URGENT, findTip, noteUsed, urgentTip } from './tips';
 import { rumble } from './pad';
+import { BusyQueue } from './busy';
+import { DAY_CARD_MS, dayCardText, type DayCard } from './dayGoal';
+export { DAY_CARD_MS, DAY_GOALS, dayCardText, dayGoals, type DayCard } from './dayGoal';
 export { TIPS, TIP_CALM_MS } from './tips';
 export type { Tip } from './tips';
 import { sceneFor } from '../../../src/survival/titleScene';
@@ -64,11 +68,12 @@ export type Menu = { at: () => Pos; title: string; sub?: string; items: MenuItem
 /** A toast that only relays the hunters' radio (it opens with 📻): unheard without the scanner. */
 export const radioToast = (text: string) => /^📻/u.test(text);
 export type Screen = 'title' | 'slots' | 'intro' | 'brief' | 'deploy' | 'breakout' | 'result' | 'finale' | 'spoils' | 'none';
-export type UiToast = { id: number; text: string; out: boolean };
 /** A reward pop (decision 170): a number or a word that floats up from where it was earned. */
-export type Pop = { id: number; text: string; icon?: string; tone: 'xp' | 'good' | 'gold' | 'rare' | 'epic' | 'need' | 'bad'; x: number; y: number; big?: boolean };
+export type Pop = { id: number; text: string; icon?: string; tone: 'xp' | 'good' | 'gold' | 'rare' | 'epic' | 'need' | 'bad'; x: number; y: number; big?: boolean; /** A world cue (cues.ts): always boxed so a word reads over the street, and held for `ms`. */ ms?: number };
 /** Gains inside this many ms of each other climb the chime's ladder. */
 export const LADDER_MS = 2600;
+/** How long a world cue floats (ms): long enough to read a word or three; warnings and wins hold longer. */
+export const CUE_MS = { small: 1800, big: 2400 } as const;
 export const HIT_STOP_MS = 200, CLOSE_SLOW_MS = 650;
 /** `pips`: progress drawn as marks under the title (n of `of` done, the newest one lit) instead of spelt out. */
 export type Beat = { id: number; kind: string; meaning: Meaning; kicker: string; title: string; sub: string; hunter?: { app: unknown; nemesis: boolean; name: string }; pips?: { n: number; of: number } };
@@ -167,10 +172,19 @@ export const STEER = { dead: 0.15, repeatMs: 380, repeatEveryMs: 150, holdMs: 70
 export const EDGE_CLOSE_MS = 500;
 /** The level-up screen: how long the burst plays before the three skills deal in; a queued pick's burst is shorter. */
 export const LEVEL_BURST_MS = 1400, LEVEL_NEXT_MS = 750;
+/** Then the slot machine (QA: "keeps the player guessing"): the three slots spin through implants for this long and stop
+ *  one after another, left to right, at these shares of it. Only each slot's rarity colour shows while it spins. */
+export const LEVEL_SPIN_MS = 2500, LEVEL_REEL_STOPS = [0.62, 0.81, 1] as const;
 /** How long a waiting level-up holds after a chat or a chase ends, so the screen doesn't slam in on the last line. */
 export const LEVEL_CALM_MS = 1200;
+/** The beat after a pause menu (map, log, jokers, settings) closes before the next busy state takes the screen. */
+export const MENU_CALM_MS = 400;
+/** Why a chat or sleep can't start: a chase is on (busy states take turns; the chase can't wait). */
+export const NO_CHAT_IN_CHASE = 'Not mid-chase';
+/** Turn order when several busy screens wait at once (lower first): the new-day card, the level-up, the joker draft. */
+export const BUSY_PRIORITY = { newday: 0, levelup: 10, draft: 20 } as const;
 /** What a level-up must not cut into (playtest: "levelups don't disrupt chats or chases"): a conversation, a chase or
- *  being spotted, sleep, a trip, the catch. The one rule the level-up screen waits on; the pick stays banked meanwhile. */
+ *  being spotted, sleep, a trip, the catch. The street's own busy states; the pick stays banked meanwhile. */
 export const levelBusy = (s: SimState): 'chat' | 'chase' | 'sleep' | 'travel' | 'end' | null =>
   s.result ? 'end' : s.travel ? 'travel' : inChase(s) ? 'chase' : s.talk ? 'chat' : s.runner.sleep ? 'sleep' : null;
 /** What Act reaches: people within this many tiles, spots in the cells (8 tiles each) up to two away (was 11 tiles and the
@@ -332,10 +346,16 @@ export class Game {
   /** The hunters' newest radio line, flashed in the toast style for RADIO_MS (#61). */
   radio: RadioFlash | null = null;
   private radioId = 0;
-  toasts: UiToast[] = [];
-  toastSlot: 'top' | 'bottom' = 'top';
+  /** New lines in the event log since it was last opened (the log button's badge). Lines are never shown over the street
+   *  (QA round, Dec 2026): what matters floats up off the runner as a world cue (cues.ts). */
   unread = 0;
   beat: Beat | null = null;
+  /** The new-day card (day x/x and the day's goal) and the day waiting to be shown. It waits its turn behind a chat, a
+   *  chase, sleep, a trip, a level-up or any menu, and while it is up the level-up and the headline beats wait behind it. */
+  dayCard: DayCard | null = null;
+  dayPending: number | null = null;
+  /** A headline beat raised while the day card was up: shown when it goes. */
+  private beatHeld: Beat | null = null;
   fx: { id: number; kind: string } | null = null;
   /** The arrival card: `color` is the district's neon colour (`city.ts`), `crest` the district's icon, drawn as a neon crest (#63). */
   loccard: { id: number; small: string; title: string; sub: string; color: string; crest: string } | null = null;
@@ -386,11 +406,16 @@ export class Game {
   /** A level-up just landed: the joker button glows until you open it. */
   levelAt = 0;
   /** The level-up screen (decision 171): the run pauses, a burst plays, then three skills. One at a time; more wait in line. */
-  lvl: { id: number; level: number; bonus: boolean; at: number; ms: number; phase: 'burst' | 'pick'; left: number } | null = null;
+  lvl: { id: number; level: number; bonus: boolean; at: number; ms: number; phase: 'burst' | 'spin' | 'pick'; left: number; spinAt?: number } | null = null;
+  /** The slot machine's sound: when the next reel tick plays, and how many reels have landed. */
+  private spinTickAt = 0; private reelsDown = 0;
   /** The skill card a controller, keyboard or the thumb button would take. */
   lvlSel = 0;
   /** The level each banked pick came from, oldest first (a bonus pick from the crew's jobs says so). */
   private lvlQueue: { level: number; bonus: boolean }[] = [];
+  /** Busy states take turns (owner QA, Dec 2026): chase, chat, sleep, pause menus, the level-up and the joker draft
+   *  never stack; whatever the game wants to show next waits its turn. See busy.ts; register more with busy.register. */
+  readonly busy = new BusyQueue();
   /** The leaderboard (decision 170): how the last run stands, and the board sheet on the title. */
   board: Board;
   standing: Standing | null = null;
@@ -417,6 +442,19 @@ export class Game {
     this.tipsSeen = new Set<string>((() => { try { return JSON.parse(store.get(TIP_KEY) ?? '[]') as string[]; } catch { return []; } })());
     this.view.cam = tileToCell(this.s.runner.pos);
     this.last = this.clk.now();
+    this.registerBusy();
+  }
+
+  /** The busy states (busy.ts). Everything reads `this.s` live, so a new run needs no new registration. */
+  private registerBusy() {
+    const b = this.busy;
+    b.register({ kind: 'chase', active: () => levelBusy(this.s) === 'chase' || (!!this.alert && this.frameNow < this.alert.until), calmMs: LEVEL_CALM_MS });
+    b.register({ kind: 'chat', active: () => !!this.s.talk, calmMs: LEVEL_CALM_MS, yieldsTo: ['chase'] });
+    b.register({ kind: 'sleep', active: () => !!this.s.runner.sleep, yieldsTo: ['chase'] });
+    b.register({ kind: 'menu', active: () => this.settingsOpen || (!this.s.travel && (this.mapOpen || this.logOpen || this.jOpen)), calmMs: MENU_CALM_MS });
+    b.register({ kind: 'newday', active: () => !!this.dayCard, want: () => this.dayPending !== null, open: (now) => this.openDayCard(now), priority: BUSY_PRIORITY.newday });
+    b.register({ kind: 'levelup', active: () => !!this.lvl, want: () => (this.s.rpg?.picks ?? 0) > 0, open: (now) => this.openLevelUp(now), priority: BUSY_PRIORITY.levelup });
+    b.register({ kind: 'draft', active: () => false, want: () => !!this.s.draft && this.draftShown !== this.s.draft, open: () => { this.draftShown = this.s.draft; this.openJokers(); }, priority: BUSY_PRIORITY.draft });
   }
 
   // ---------- plumbing ----------
@@ -641,25 +679,18 @@ export class Game {
     this.emit();
   }
   closeJokers() { if (!this.jOpen) return; this.jOpen = false; this.jSel = null; if (this.speed === 0) this.speed = 1; this.emit(); }
-  /** When the world calmed down last (see levelReady): a level-up waits LEVEL_CALM_MS after a chat or a chase ends. */
-  private lvlCalmAt = -1e9;
-  /** A level-up can take the screen now: in a run, on foot, nothing else mid-beat (a tip, a cutscene, a trip, settings),
-   *  and nothing going on in the street that it would cut into (levelBusy: a chat, a chase, sleep). Until then it waits
-   *  as a pick in the bank and a LEVEL pop. */
-  /** A chat or a chase (or being spotted) also holds a level-up a beat after it ends; a trip, sleep or the catch only
-   *  block it. Tracked every frame, so a level earned in the chase's last tick still waits. */
-  private trackCalm(now: number) {
-    const busy = levelBusy(this.s);
-    if (busy === 'chat' || busy === 'chase' || (this.alert && now < this.alert.until)) this.lvlCalmAt = now;
-  }
-  private levelReady() {
-    const s = this.s, now = this.frameNow;
-    const busy = levelBusy(s);
-    this.trackCalm(now);
-    if (busy) return false;
+  /** The screen has room for a busy screen (a level-up, the joker draft, the new-day card): in a run, on foot, nothing
+   *  else mid-beat (a tip, a cut-scene, a trip, the catch). What's going on in the street is the busy queue's part. */
+  stageFree() {
+    const s = this.s;
     return this.started && !s.result && !s.travel && !inputLocked(s) && this.screen === 'none' && !this.overview && !this.breakout && !this.cine
-      && !this.departFx && !this.arriveFx && !this.tip && !this.settingsOpen && !this.flags.ending && !this.flags.deploying
-      && now - this.lvlCalmAt >= LEVEL_CALM_MS;
+      && !this.departFx && !this.arriveFx && !this.tip && !this.flags.ending && !this.flags.deploying;
+  }
+  /** A level-up can take the screen now (decision 171): room on screen and its turn in the busy queue. Until then it
+   *  waits as a pick in the bank and a LEVEL pop. */
+  private levelReady() {
+    this.busy.track(this.frameNow);
+    return this.stageFree() && this.busy.next(this.frameNow) === 'levelup';
   }
   /** Opens the level-up screen for the oldest banked pick (decision 171): the run pauses and the burst plays; anything
    *  else open (jokers, map, log, a menu) gives way. `next` is a queued pick right after the last: a shorter burst. */
@@ -673,16 +704,60 @@ export class Game {
     this.lvlSel = 0;
     sfx.levelUp(next ? 0.6 : 1);
     sfx.buzz(next ? [20, 30, 40] : [25, 35, 25, 35, 40, 60, 110]);
+    // Reduced motion has no slot machine: the picks are just there, so an epic drop sounds with the level-up.
+    if (!ms) { const best = Math.max(0, ...(skillOffer(this.s) ?? []).map((c) => c.rarity)); if (best >= 2) sfx.epicDrop(best >= 3); }
     this.levelAt = now;
     this.emit();
   }
-  /** Tap, Ⓐ or back during the burst: straight to the three skills. */
-  skipLevelBurst() { if (this.lvl?.phase === 'burst') { this.lvl = { ...this.lvl, phase: 'pick' }; this.emit(); } }
+  /** Tap, Ⓐ or back during the burst: on to the slot machine; during the spin: every reel stops at once. */
+  skipLevelBurst() {
+    if (this.lvl?.phase === 'burst') this.startSpin(this.frameNow);
+    else if (this.lvl?.phase === 'spin') this.landSpin(true);
+  }
+  /** The three slots start spinning (no spin with reduced motion: the skills are just there). */
+  private startSpin(now: number) {
+    if (!this.lvl) return;
+    if (this.reducedMotion) { this.lvl = { ...this.lvl, phase: 'pick' }; this.emit(); return; }
+    this.lvl = { ...this.lvl, phase: 'spin', spinAt: now };
+    this.spinTickAt = now; this.reelsDown = 0;
+    sfx.whoosh(0.5);
+    this.emit();
+  }
+  /** Every reel down: the picks take touches. `skipped`: the rest landed at once, one heavier thunk for all of them. */
+  private landSpin(skipped = false) {
+    if (this.lvl?.phase !== 'spin') return;
+    const o = skillOffer(this.s) ?? [];
+    // Stopped early: the reels still spinning land at once, so the epic drop plays here if one of them carries it.
+    const rest = Math.max(0, ...o.slice(this.reelsDown).map((c) => c.rarity));
+    if (skipped) { sfx.slam(); sfx.buzz(30); if (rest >= 2) { sfx.epicDrop(rest >= 3); sfx.buzz([30, 40, 60]); } }
+    this.reelsDown = LEVEL_REEL_STOPS.length;
+    this.lvl = { ...this.lvl, phase: 'pick' };
+    this.emit();
+  }
+  /** The slot machine's clock: ticks that slow down as the reels do, a thunk as each one lands (higher for rarer). */
+  private spinFrame(now: number) {
+    const l = this.lvl;
+    if (l?.phase !== 'spin' || l.spinAt === undefined) return;
+    const e = now - l.spinAt, o = skillOffer(this.s) ?? [];
+    while (this.reelsDown < LEVEL_REEL_STOPS.length && e >= LEVEL_REEL_STOPS[this.reelsDown] * LEVEL_SPIN_MS) {
+      const r = o[this.reelsDown]?.rarity ?? 0;
+      sfx.pickup(2 + r * 3, 0.9); sfx.tick(0.55, 0.07); sfx.buzz(r >= 2 ? [25, 20, 35] : 18);
+      // Owner QA: an epic or legendary drop gets its own sound the moment its reel lands (the glow is in Rewards.tsx).
+      if (r >= 2) { sfx.epicDrop(r >= 3); sfx.buzz([30, 40, 60]); }
+      this.reelsDown++;
+    }
+    if (e >= LEVEL_SPIN_MS) { this.landSpin(); return; }
+    if (now >= this.spinTickAt) {
+      sfx.tick(1.1 - 0.4 * (e / LEVEL_SPIN_MS), 0.03);
+      // Fast at the start, slowing to a crawl by the last reel.
+      this.spinTickAt = now + 45 + 190 * Math.pow(e / LEVEL_SPIN_MS, 2);
+    }
+  }
   selectSkill(i: number) { if (this.lvl && this.lvlSel !== i) { this.lvlSel = i; sfx.tick(0.8); this.emit(); } }
   /** Take one of the three skills a level-up offers (decision 170). The next banked pick follows at once; after the
    *  last, the run carries on. */
   takeSkill(i: number) {
-    if (this.lvl?.phase === 'burst') return;
+    if (this.lvl && this.lvl.phase !== 'pick') return;
     const o = pickSkill(this.s, i);
     if (!o) return;
     sfx.pickup(6 + o.rarity * 3); sfx.chime(o.rarity >= 2 ? [784, 988, 1175, 1568, 1976] : [784, 1175, 1568]); sfx.buzz(o.rarity >= 2 ? [30, 40, 60] : 20);
@@ -749,7 +824,7 @@ export class Game {
     if (this.screen !== 'none' || !this.started || this.s.result) return false;
     if (this.overview) { this.endOverview(); return true; }
     if (this.tip) { this.dismissTip(); return true; }
-    // The level-up waits for its pick: back only skips the burst.
+    // The level-up waits for its pick: back only skips the burst and the spin.
     if (this.lvl) { this.skipLevelBurst(); return true; }
     if (this.jOpen) { this.closeJokers(); return true; }
     if (this.curMenu()) { this.closeMenu(); return true; }
@@ -823,7 +898,7 @@ export class Game {
       const can = (verb: NpcVerb) => !(verb === 'copy' && s.runner.look === n.role) && !((verb === 'food' || verb === 'water' || verb === 'couch') && n.stock[verb] <= 0);
       const items: MenuItem[] = verbs.filter(can).map((verb: NpcVerb) => verb === 'lift'
         ? { icon: VERB_ICON.lift, label: VERB_LABEL.lift, keepOpen: true, run: () => this.liftMenu(id) }
-        : { icon: VERB_ICON[verb], label: verb === 'chat' && t > 0 ? 'Keep chatting' : `${VERB_LABEL[verb]}${verb === 'food' || verb === 'water' ? ` (${n.stock[verb]})` : ''}`, keepOpen: verb !== 'couch', progress: this.progressOf((a) => a.kind === 'npc' && a.npc === id && a.verb === verb), run: () => queue(s, { kind: 'npc', npc: id, verb }) });
+        : { icon: VERB_ICON[verb], label: (verb === 'chat' && t > 0 ? 'Keep chatting' : `${VERB_LABEL[verb]}${verb === 'food' || verb === 'water' ? ` (${n.stock[verb]})` : ''}`) + (verb === 'chat' && this.busy.blocker('chat') ? ` · ${NO_CHAT_IN_CHASE}` : ''), locked: verb === 'chat' && !!this.busy.blocker('chat'), keepOpen: verb !== 'couch', progress: this.progressOf((a) => a.kind === 'npc' && a.npc === id && a.verb === verb), run: () => queue(s, { kind: 'npc', npc: id, verb }) });
       const next = TIERS[t + 1];
       if (t === 0 && next && next.verbs.length && !n.fixer) items.push({ icon: '🔒', label: 'Chat first', locked: true, run: () => {} });
       if (t > 0) items.push({ icon: '👋', label: 'Say bye', run: () => endTalk(s) });
@@ -853,6 +928,7 @@ export class Game {
   if (['sit', 'relax', 'browse'].includes(verb) && r.idle) return 'Already resting';
     if (['search', 'leftovers', 'soup'].includes(verb) && r.needs.hunger >= 99) return 'Not hungry';
     if (['sleep', 'nap', 'bed'].includes(verb) && r.sleep) return 'Asleep';
+    if (['sleep', 'nap', 'bed'].includes(verb) && this.busy.blocker('sleep')) return NO_CHAT_IN_CHASE;
     if (verb === 'hide' && r.hiding) return 'Hiding';
     return null;
   }
@@ -1119,7 +1195,7 @@ export class Game {
     if (t.kind === 'npc') {
       const n = s.npcs[t.id];
       if (!n) return null;
-      return { verb: 'chat', text: tier(s, n) > 0 ? 'Keep chatting' : 'Chat', icon: VERB_ICON.chat, locked: null };
+      return { verb: 'chat', text: tier(s, n) > 0 ? 'Keep chatting' : 'Chat', icon: VERB_ICON.chat, locked: this.busy.blocker('chat') ? NO_CHAT_IN_CHASE : null };
     }
     if (t.kind === 'hunter') return { verb: 'pick', text: VERB_LABEL.pick, icon: VERB_ICON.pick, locked: outOfCharacter(s) ? 'Not while you stand out' : null };
     const opts = spotsNear(s, t.p).filter((x) => !t.ref || belongs(t.ref, x));
@@ -1135,7 +1211,7 @@ export class Game {
   private doPrimary(t: ActTarget): boolean {
     const pr = this.primaryOf(t);
     if (!pr) return this.openTarget(t);
-    if (pr.locked) { sfx.sfx('locked'); sfx.buzz([18, 40, 18]); this.s.toasts.push({ t: this.s.t, text: `${pr.icon} ${pr.text}: ${pr.locked}` }); this.emit(); return true; }
+    if (pr.locked) { sfx.sfx('locked'); sfx.buzz([18, 40, 18]); this.s.toasts.push({ t: this.s.t, text: `${pr.icon} ${pr.text}: ${pr.locked}` }); this.cue('LOCKED', 'bad', pr.icon); this.emit(); return true; }
     if (!this.openTarget(t)) return false;
     const m = this.curMenu();
     const it = m?.items.find((i) => (t.kind === 'hunter' ? true : t.kind === 'npc' ? i.icon === VERB_ICON.chat : i.label.startsWith(pr.text) && !i.locked)) ?? null;
@@ -1218,7 +1294,7 @@ export class Game {
     if (!this.started || s.result || s.travel || this.screen !== 'none') return;
     if (this.overview) { this.endOverview(); return; }
     if (this.tip) { this.dismissTip(); return; }
-    if (this.lvl) { if (this.lvl.phase === 'burst') this.skipLevelBurst(); else this.takeSkill(this.lvlSel); return; }
+    if (this.lvl) { if (this.lvl.phase !== 'pick') this.skipLevelBurst(); else this.takeSkill(this.lvlSel); return; }
     if (this.jOpen) { this.confirmJoker(); return; }
     if (inputLocked(s)) { sfx.sfx('locked'); return; }
     const m = this.curMenu();
@@ -1402,7 +1478,7 @@ export class Game {
     this.spottedThisRun = false; this.spotFreezeUntil = 0; this.alert = null;
     this.pops = []; this.fxSeen = 0; this.ladder = 0; this.hitStopUntil = 0; this.slowUntil = 0; this.levelAt = 0; this.sprintTap = false; this.lvl = null; this.lvlQueue = [];
     this.flags = { chased: false, starving: false, deploying: false, ending: false, endKind: '', cinebars: false, catchPhase: '' };
-    this.beat = null; this.fx = null;
+    this.beat = null; this.fx = null; this.dayCard = null; this.dayPending = null; this.beatHeld = null;
     this.view.cam = tileToCell(this.s.runner.pos); this.base.cam = { ...this.view.cam }; this.overview = null; this.escortShown = this.s.escort;
   }
   /** The first tap on the title: sound on, then the intro (first time) or the briefing. */
@@ -1743,6 +1819,7 @@ export class Game {
     const d = district(this.s);
     this.loccard = { id: this.uid++, small: clock(this.s.t), title: d.name.toUpperCase(), color: d.color, crest: d.icon, sub: `${huntersHere(this.s).length} hunters here · ${d.edge}` };
     this.later(() => { this.flags.deploying = false; this.emit(); }, BREAKOUT.bars);
+    this.dayPending = dayOf(this.s.t);
     this.emit();
   }
   /** Close a run once: nemesis, contacts and the unlock cards (decision 83). */
@@ -1900,7 +1977,8 @@ export class Game {
     this.knowAction(r.current?.action); r.queue.forEach((a) => this.knowAction(a));
     if (s.jokers.length && this.jOpen) this.knowTip('joker');
     // Let the crew scatter first (decision 154): no tip freezes the street while they run.
-    if (this.breakout || now < this.tipsAfter) return;
+    // The day's goal goes first: no tip over the day card, nor while it waits only for the street to settle.
+    if (this.breakout || now < this.tipsAfter || this.dayCard || (this.dayPending !== null && !this.busy.current())) return;
     const chased = huntersHere(s).some((h) => h.mode === 'chase');
     // Your first hunter: shown at once, even over the calm wait and the cooldowns, but never mid-chase.
     if (!chased && this.started && !s.result && !s.travel && !this.tipsOff && !this.overview && (!this.tip || !URGENT.has(this.tip.key))) {
@@ -2023,32 +2101,51 @@ export class Game {
       if (t.who && t.say && !this.s.result) this.say(t.who, t.say, now);
       this.toastSound(t);
       if (!t.text) continue; // a reaction: bubble only
-      const ui: UiToast = { id: this.uid++, text: t.text, out: false };
-      this.toasts = [ui, ...this.toasts].slice(0, 2);
-      this.later(() => { ui.out = true; this.emit(); }, 3600);
-      this.later(() => { this.toasts = this.toasts.filter((x) => x !== ui); this.emit(); }, 4000);
       if (!this.logOpen) this.unread++;
+      // The log line itself stays in the log. A heard radio relay comes in over the radio flash; anything else that only
+      // the line said floats up off the runner as a world cue.
+      if (radioToast(t.text)) { if (!this.radio) this.radioRelay(t.text); continue; }
+      const c = this.s.result ? null : toastCue(t.text);
+      if (c) this.cue(c.word, c.tone, splitLead(t.text).icon ?? undefined, c.big);
     }
     // Lines that waited for their speaker's last bubble to clear (one bubble a head, QA notes).
     if (!this.s.result) for (const [k, q] of this.saysLater) if (now >= q.at) { this.saysLater.delete(k); this.say(q.who, q.say, now); }
     this.bubbles = this.bubbles.filter((b) => b.until > now);
-    this.placeToasts();
   }
-  /** Toasts sit in the top or bottom slot of the map band, whichever covers none of you, people, hunters or your tap target. */
-  private placeToasts() {
-    if (!this.toasts.length) return;
-    const s = this.s, view = this.view, cm = this.curMenu();
-    const h = 34 * this.toasts.length + 8;
-    const hudB = this.layout.top, dockT = this.layout.bottom;
-    const pts = [s.runner.pos, ...s.npcs.map((n) => n.pos), ...huntersHere(s).map((x) => x.pos), ...(cm ? [cm.at()] : []), ...(s.runner.path.length ? [s.runner.path[s.runner.path.length - 1]] : [])]
-      .map((p) => { const c = tileToCell(p); return toScreen(view, c.x, c.y); });
-    const hits = (y0: number, y1: number) => pts.filter((p) => p.y - 46 < y1 && p.y + 6 > y0 && p.x > 0 && p.x < view.w).length;
-    const top = hits(hudB + 6, hudB + 6 + h) * 3 + (this.toastSlot === 'top' ? 0 : 1), bottom = hits(dockT - 6 - h, dockT - 6) * 3 + (this.toastSlot === 'bottom' ? 0 : 1);
-    this.toastSlot = bottom < top ? 'bottom' : 'top';
+  /** A radio relay you can hear (📻 lines from the sim, not a hunter's own words): the radio flash, without a callsign. */
+  private radioRelay(text: string) {
+    const id = ++this.radioId;
+    this.radio = { id, text: splitLead(text).text, look: 'default' };
+    this.later(() => { if (this.radio?.id === id) { this.radio = null; this.emit(); } }, RADIO_MS);
+  }
+  /** A world cue: a word that floats up off the runner, in place of the old toast over the street. */
+  private cue(word: string, tone: Pop['tone'], icon?: string, big = false) {
+    if (!this.started) return;
+    this.popAt({ at: this.s.runner.pos }, word, tone, icon, true, big ? CUE_MS.big : CUE_MS.small);
   }
 
   // ---------- the director (decision 88) ----------
-  private beatCard(kind: string, kicker: string, title: string, sub = '', hunter?: Beat['hunter'], pips?: Beat['pips']) { this.beat = { id: this.uid++, kind, meaning: beatMeaning(kind), kicker, title, sub, hunter, pips }; }
+  private beatCard(kind: string, kicker: string, title: string, sub = '', hunter?: Beat['hunter'], pips?: Beat['pips']) {
+    const b: Beat = { id: this.uid++, kind, meaning: beatMeaning(kind), kicker, title, sub, hunter, pips };
+    // The run's end always takes the screen; anything else waits for the day card to go (one big headline at a time).
+    if (this.dayCard && !this.s.result) this.beatHeld = b;
+    else { this.beat = b; if (this.s.result) this.dayCard = null; }
+  }
+  /** Shows the waiting day card (the newest day, if two rolled over while you were busy). */
+  private openDayCard(now: number) {
+    if (this.dayPending === null) return;
+    this.dayCard = { id: this.uid++, at: now, ...dayCardText(this.dayPending) };
+    this.dayPending = null;
+    sfx.heartbeat(); sfx.boom(0.5); sfx.buzz([30, 60, 30]);
+    this.emit();
+  }
+  private runDayCard(now: number) {
+    if (this.dayCard && now - this.dayCard.at >= DAY_CARD_MS) {
+      this.dayCard = null;
+      if (this.beatHeld) { this.beat = { ...this.beatHeld, id: this.uid++ }; this.beatHeld = null; }
+      this.emit();
+    }
+  }
   private pulseFx(kind: string) { this.fx = { id: this.uid++, kind }; }
   private director(now: number) {
     const s = this.s;
@@ -2066,11 +2163,7 @@ export class Game {
       this.loccard = { id: this.uid++, small: clock(s.t), title: d.name.toUpperCase(), color: d.color, crest: d.icon, sub: `${n} hunter${n === 1 ? '' : 's'} here${s.hunters.some((h) => h.nemesis && h.district === s.d) ? ' · your nemesis is here' : ''}` };
       sfx.whoosh(1); sfx.boom(0.35);
     }
-    if (day > o.day) {
-      const left = SURVIVE_DAYS + 1 - day;
-      this.beatCard('day', `Survived day ${day - 1}`, `DAY ${day}`, left > 0 ? '' : 'The backdoor is open', undefined, left > 0 ? { n: day - 1, of: SURVIVE_DAYS } : undefined);
-      sfx.heartbeat(); sfx.boom(0.5);
-    }
+    if (day > o.day) this.dayPending = day;
     if (p.clues > o.clues) {
       this.beatCard('clue', 'Key shard', p.clues >= CLUES ? 'KEY DECRYPTED' : 'SHARD RECOVERED', p.clues >= CLUES ? `Backdoor: ${CITY[s.exit.d].icon} ${CITY[s.exit.d].name}` : '', undefined, p.clues >= CLUES ? undefined : { n: p.clues, of: CLUES });
       this.pulseFx('data'); sfx.chime(p.clues >= CLUES ? [523, 659, 784, 1047, 1319] : undefined); sfx.buzz(50);
@@ -2105,24 +2198,26 @@ export class Game {
       this.reward(e, now);
     }
   }
-  private popAt(e: RpgFx, text: string, tone: Pop['tone'], icon?: string, big = false) {
+  private popAt(e: { at?: Pos }, text: string, tone: Pop['tone'], icon?: string, big = false, ms?: number) {
     const c = tileToCell(e.at ?? this.s.runner.pos), sc = toScreen(this.view, c.x, c.y);
-    // Pops fan out a little so two at once stay readable.
+    // Pops fan out a little so two at once stay readable (a boxed cue is ~26 pt tall, so they step 30).
     const k = this.pops.length;
-    const pop: Pop = { id: this.uid++, text, icon, tone, big, x: sc.x + ((k % 3) - 1) * 26, y: sc.y - 64 - (k % 4) * 20 };
+    const pop: Pop = { id: this.uid++, text, icon, tone, big, ms, x: sc.x + ((k % 3) - 1) * 26, y: sc.y - 64 - (k % 4) * 30 };
     this.pops = [...this.pops, pop].slice(-8);
-    this.later(() => { this.pops = this.pops.filter((x) => x !== pop); this.emit(); }, big ? 1500 : 1100);
+    this.later(() => { this.pops = this.pops.filter((x) => x !== pop); this.emit(); }, ms ?? (big ? 1500 : 1100));
   }
   private climb(now: number) {
     this.ladder = now - this.ladderAt < LADDER_MS ? Math.min(14, this.ladder + 1) : 0;
     this.ladderAt = now;
     return this.ladder;
   }
-  private uiToast(text: string) {
-    const ui: UiToast = { id: this.uid++, text, out: false };
-    this.toasts = [ui, ...this.toasts].slice(0, 2);
-    this.later(() => { ui.out = true; this.emit(); }, 3600);
-    this.later(() => { this.toasts = this.toasts.filter((x) => x !== ui); this.emit(); }, 4000);
+  /** A reward line the sim never logs (a contract, a set bonus): into the log, and a big gold cue on the street. */
+  private rewardLine(text: string, word: string) {
+    const t = { t: this.s.t, text };
+    this.seenToast.add(t); this.s.toasts.push(t);
+    if (this.s.toasts.length > 30) this.s.toasts.shift();
+    if (!this.logOpen) this.unread++;
+    this.cue(word, 'gold', splitLead(text).icon ?? undefined, true);
   }
   private reward(e: RpgFx, now: number) {
     if (e.kind === 'xp') { this.popAt(e, `+${e.v}`, 'xp'); sfx.pickup(this.climb(now)); sfx.buzz(8); }
@@ -2148,8 +2243,8 @@ export class Game {
     }
     if (e.kind === 'cover') { this.popAt(e, `COVER ×${e.v}`, 'good'); sfx.pickup(2 + (e.v ?? 1) * 2, 0.6); sfx.buzz(6); }
     if (e.kind === 'coverLost' && (e.v ?? 1) >= 3) { this.popAt(e, 'COVER LOST', 'bad'); sfx.sfx('locked'); }
-    if (e.kind === 'contract') { this.uiToast(`✅ ${e.text}`); sfx.chime([784, 988, 1175]); sfx.buzz([15, 30, 15]); }
-    if (e.kind === 'set') { this.uiToast(e.text ?? ''); sfx.chime([523, 784, 1047]); }
+    if (e.kind === 'contract') { this.rewardLine(`✅ ${e.text}`, 'CONTRACT DONE'); sfx.chime([784, 988, 1175]); sfx.buzz([15, 30, 15]); }
+    if (e.kind === 'set') { this.rewardLine(e.text ?? '', `SET ×${e.v ?? 2}`); sfx.chime([523, 784, 1047]); }
     if (e.kind === 'lockdown') { this.beatCard('wanted', 'The backdoor is open', 'LOCKDOWN', 'Every hunter is coming'); sfx.alarm(); sfx.slam(); this.pulseFx('spot'); sfx.buzz([80, 40, 80, 40, 120]); }
     this.emit();
   }
@@ -2235,7 +2330,7 @@ export class Game {
     // Skip only frames that come early for the target (a 120 Hz display at 60 fps shows every other one).
     if (now - this.last < 1000 / this.targetFps(now) - 2) return false;
     this.pollPad(now);
-    this.trackCalm(now);
+    this.busy.track(now);
     // A push only lasts while it may (a menu, a cover, a trip or the end took over): never walk on by itself.
     if (this.steering && !this.canSteer()) this.letGo();
     else if (this.held && !this.steering && this.canSteer()) this.steer(this.held.x, this.held.y, this.held.raw);
@@ -2294,7 +2389,7 @@ export class Game {
     this.runBreakout(now);
     if (this.started && !s.result && !this.cine && !this.breakout && !this.overview && !this.departFx && !this.arriveFx) {
       const overlay = this.paused();
-      const mult = overlay ? 0 : s.runner.sleep ? SLEEP_FF : s.runner.idle && !s.runner.queue.length ? Math.max(IDLE_FF, SPEED_MULT[this.speed]) : SPEED_MULT[this.speed];
+      const mult = overlay ? 0 : s.onboard ? 1 : s.runner.sleep ? SLEEP_FF : s.runner.idle && !s.runner.queue.length ? Math.max(IDLE_FF, SPEED_MULT[this.speed]) : SPEED_MULT[this.speed];
       let minutes = (s.travel ? (s.travel.arrive - s.travel.depart) * (dtMs / TRANSIT_MS) : (dtMs / 1000) * MIN_PER_SEC * mult) * this.timeScale;
       while (minutes > 0 && !s.result) {
         const slice = Math.min(0.25, minutes);
@@ -2309,15 +2404,17 @@ export class Game {
     this.camera(now, dtMs);
     this.checkPin();
     this.nightCues();
+    this.runDayCard(now);
     this.checkTips(now);
-    if (this.lvl?.phase === 'burst' && now - this.lvl.at >= this.lvl.ms) { this.lvl = { ...this.lvl, phase: 'pick' }; this.emit(); }
-    if (!this.lvl && (s.rpg?.picks ?? 0) > 0 && this.levelReady()) this.openLevelUp(now);
-    if (s.draft && this.draftShown !== s.draft && !this.tip && !this.jOpen && !this.lvl) { this.draftShown = s.draft; this.openJokers(); }
+    if (this.lvl?.phase === 'burst' && now - this.lvl.at >= this.lvl.ms) this.startSpin(now);
+    this.spinFrame(now);
+    // Busy states take turns: the next waiting screen (level-up, joker draft, ...) opens once nothing is busy.
+    this.busy.pump(now, this.stageFree());
     if (this.screen === 'none' && s.result && this.endAt && now >= this.endAt) { this.settleRun(); this.screen = 'result'; this.later(() => { sfx.slam(); sfx.buzz(60); }, 150); if (s.result.kind === 'win') this.later(() => sfx.chime(), 400); }
     this.updateToasts(now);
     this.dt = dtMs;
     // The HUD follows the clock and needs at 15 Hz; anything event-like (a toast, tip, card, overlay) shows the same frame.
-    const sig = `${this.screen}|${this.tip?.key}|${this.toasts.map((t) => t.id + (t.out ? 'o' : '')).join()}|${this.beat?.id}|${this.radio?.id}|${this.fx?.id}|${this.loccard?.id}|${this.alertbar}|${this.flash}|${this.jOpen}|${this.lvl?.id}${this.lvl?.phase}|${this.mapOpen}|${this.logOpen}|${this.settingsOpen}|${this.menu ? 1 : 0}|${Object.values(this.flags).join()}|${s.runner.queue.length}`;
+    const sig = `${this.screen}|${this.tip?.key}|${this.pops.length ? this.pops[this.pops.length - 1].id : 0}|${this.beat?.id}|${this.dayCard?.id}|${this.radio?.id}|${this.fx?.id}|${this.loccard?.id}|${this.alertbar}|${this.flash}|${this.jOpen}|${this.lvl?.id}${this.lvl?.phase}|${this.mapOpen}|${this.logOpen}|${this.settingsOpen}|${this.menu ? 1 : 0}|${Object.values(this.flags).join()}|${s.runner.queue.length}`;
     if (sig !== this.uiSig || now - this.lastEmit >= 66) { this.uiSig = sig; this.lastEmit = now; this.emit(); }
     return true;
   }

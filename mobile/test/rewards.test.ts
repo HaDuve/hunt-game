@@ -1,9 +1,9 @@
 // The reward layer on screen (decision 170): pops and the skill draft (the leaderboard is in board.test.ts).
 import { describe, expect, it } from 'vitest';
-import { Game, Store } from '../src/game/game';
+import { DAY_CARD_MS, Game, Store } from '../src/game/game';
 import { setAudioPlatform } from '../../src/survival/audio';
 import { gainXp, levelNeed, skillOffer } from '../../src/survival/rpg';
-import { DEPLOY, LEVEL_BURST_MS, LEVEL_CALM_MS, LEVEL_NEXT_MS, levelBusy } from '../src/game/game';
+import { DEPLOY, LEVEL_BURST_MS, LEVEL_CALM_MS, LEVEL_NEXT_MS, LEVEL_SPIN_MS, MENU_CALM_MS, NO_CHAT_IN_CHASE, levelBusy } from '../src/game/game';
 
 setAudioPlatform({ makeContext: () => null, load: () => null, save: () => {}, vibrate: () => {}, onHidden: () => {} });
 
@@ -26,12 +26,14 @@ class FakeClock {
 const memStore = (): Store => { const m = new Map<string, string>(); return { get: (k) => m.get(k) ?? null, set: (k, v) => { m.set(k, v); } }; };
 /** Runs frame by frame, re-applying `hold` before each so the sim can't end it on its own mid-test. */
 const holding = (g: Game, clk: FakeClock, ms: number, hold: () => void) => { for (let t = 0; t < ms; t += 1000 / 60) { hold(); clk.advance(1000 / 60, g); } };
-const deployed = () => {
+/** `dayCard`: keep the day-1 goal card (else it is cleared so these level-ups don't wait behind it). */
+const deployed = (dayCard = false) => {
   const clk = new FakeClock(), g = new Game(memStore(), clk);
   g.setLayout(390, 844, 90, 700);
   g.enter(); g.introDone(); g.deploy();
   clk.advance(200 + 4 * DEPLOY.step + 1000, g);
   g.skipLineup(); g.breakoutSkip();
+  if (!dayCard) g.dayPending = null;
   g.tipsOff = true;
   clk.advance(1000, g);
   if (g.tip) g.dismissTip();
@@ -39,6 +41,16 @@ const deployed = () => {
 };
 
 describe('rewards on screen', () => {
+  it('a level-up waits behind the new-day card, then takes its turn', () => {
+    const { g, clk } = deployed(true);
+    expect(g.dayCard?.day).toBe(1);
+    gainXp(g.s, 400, g.s.runner.pos);
+    clk.advance(300, g);
+    expect(g.lvl).toBeNull();
+    clk.advance(DAY_CARD_MS + 200, g);
+    expect(g.dayCard).toBeNull();
+    expect(g.lvl).not.toBeNull();
+  });
   it('XP floats up as a pop where it was earned, then clears', () => {
     const { g, clk } = deployed();
     gainXp(g.s, 10, g.s.runner.pos);
@@ -47,7 +59,7 @@ describe('rewards on screen', () => {
     clk.advance(2000, g);
     expect(g.pops.length).toBe(0);
   });
-  it('a level-up pauses the run, plays its burst, then offers three skills; taking one carries on', () => {
+  it('a level-up pauses the run, plays its burst, spins the slots, then offers three skills; taking one carries on', () => {
     const { g, clk } = deployed();
     gainXp(g.s, levelNeed(1) + 1, g.s.runner.pos);
     clk.advance(50, g);
@@ -57,6 +69,12 @@ describe('rewards on screen', () => {
     expect(g.paused()).toBe(true);
     expect(g.jOpen).toBe(false);
     clk.advance(LEVEL_BURST_MS + 50, g);
+    expect(g.lvl!.phase).toBe('spin');
+    g.takeSkill(0);
+    expect(g.s.rpg!.picks).toBe(1);
+    clk.advance(LEVEL_SPIN_MS - 200, g);
+    expect(g.lvl!.phase).toBe('spin');
+    clk.advance(300, g);
     expect(g.lvl!.phase).toBe('pick');
     expect(g.s.t).toBe(t0);
     expect(skillOffer(g.s)!.length).toBe(3);
@@ -68,14 +86,19 @@ describe('rewards on screen', () => {
     clk.advance(500, g);
     expect(g.s.t).toBeGreaterThan(t0);
   });
-  it('a tap, Ⓐ or back skips the burst; no card can be taken mid-burst, and back never dismisses the pick', () => {
+  it('a tap, Ⓐ or back skips the burst, then stops the spin; no card can be taken before, and back never dismisses the pick', () => {
     const { g, clk } = deployed();
     gainXp(g.s, levelNeed(1) + 1, g.s.runner.pos);
     clk.advance(50, g);
     g.takeSkill(1);
     expect(g.s.rpg!.picks).toBe(1);
     expect(g.back()).toBe(true);
+    expect(g.lvl!.phase).toBe('spin');
+    g.menuMove('right');
+    expect(g.lvlSel).toBe(0);
+    g.act();
     expect(g.lvl!.phase).toBe('pick');
+    expect(g.s.rpg!.picks).toBe(1);
     expect(g.back()).toBe(true);
     expect(g.lvl).not.toBeNull();
     g.menuMove('right'); g.menuMove('right');
@@ -95,7 +118,7 @@ describe('rewards on screen', () => {
     expect(g.lvl).toMatchObject({ level: 2, left: 2, ms: LEVEL_BURST_MS });
     const seen: number[] = [];
     for (let i = 0; i < 3; i++) {
-      g.skipLevelBurst();
+      g.skipLevelBurst(); g.skipLevelBurst();
       seen.push(g.lvl!.level);
       g.takeSkill(0);
       if (i < 2) expect(g.lvl).toMatchObject({ phase: 'burst', ms: LEVEL_NEXT_MS, left: 1 - i });
@@ -110,7 +133,7 @@ describe('rewards on screen', () => {
     clk.advance(50, g);
     g.openJokers();
     expect(g.jOpen).toBe(false);
-    g.skipLevelBurst(); g.takeSkill(0);
+    g.skipLevelBurst(); g.skipLevelBurst(); g.takeSkill(0);
     g.openJokers();
     expect(g.jOpen).toBe(true);
     expect(g.lvl).toBeNull();
@@ -174,9 +197,9 @@ describe('rewards on screen', () => {
     g.s.talk = null;
     clk.advance(LEVEL_CALM_MS + 100, g);
     expect(g.lvl).toMatchObject({ level: 2, left: 1 });
-    g.skipLevelBurst(); g.takeSkill(0);
+    g.skipLevelBurst(); g.skipLevelBurst(); g.takeSkill(0);
     expect(g.lvl).toMatchObject({ level: 3, left: 0, ms: LEVEL_NEXT_MS });
-    g.skipLevelBurst(); g.takeSkill(0);
+    g.skipLevelBurst(); g.skipLevelBurst(); g.takeSkill(0);
     expect(g.lvl).toBeNull();
     expect(g.s.rpg!.picks).toBe(0);
   });
@@ -184,6 +207,46 @@ describe('rewards on screen', () => {
     const { g } = deployed();
     g.s.runner.sleep = { quality: 'rough' };
     expect(levelBusy(g.s)).toBe('sleep');
+  });
+  it('a level-up waits for an open pause menu (the map) to close instead of slamming it shut', () => {
+    const { g, clk } = deployed();
+    g.toggleMap();
+    expect(g.busy.current()).toBe('menu');
+    gainXp(g.s, levelNeed(1) + 1, g.s.runner.pos);
+    clk.advance(2000, g);
+    expect(g.mapOpen).toBe(true);
+    expect(g.lvl).toBeNull();
+    g.closeMap();
+    clk.advance(MENU_CALM_MS + 100, g);
+    expect(g.lvl).toMatchObject({ level: 2 });
+  });
+  it('the joker draft waits for a chat to end, and never stacks on a level-up', () => {
+    const { g, clk } = deployed();
+    const n = g.s.npcs[0];
+    const chat = () => { n.pos = { ...g.s.runner.pos }; g.s.talk = { npc: n.id, patience: 3, last: g.s.t }; };
+    chat();
+    gainXp(g.s, levelNeed(1) + 1, g.s.runner.pos);
+    g.s.draft = ['coffee', 'smoke', 'pills'] as never;
+    holding(g, clk, 2000, chat);
+    expect(g.jOpen).toBe(false);
+    expect(g.lvl).toBeNull();
+    expect(g.busy.waiting()).toEqual(['levelup', 'draft']);
+    g.s.talk = null;
+    clk.advance(LEVEL_CALM_MS + 100, g);
+    expect(g.lvl).not.toBeNull();
+    expect(g.jOpen).toBe(false);
+    g.skipLevelBurst(); g.skipLevelBurst(); g.takeSkill(0);
+    expect(g.jOpen).toBe(false);
+    clk.advance(MENU_CALM_MS + 100, g);
+    expect(g.jOpen).toBe(true);
+  });
+  it('a chat or a nap cannot start mid-chase', () => {
+    const { g } = deployed();
+    expect(g.busy.blocker('chat')).toBeNull();
+    const h = g.s.hunters[0]; h.district = g.s.d; h.mode = 'chase';
+    expect(g.busy.blocker('chat')).toBe('chase');
+    expect(g.busy.blocker('sleep')).toBe('chase');
+    expect(g.uselessNow('nap')).toBe(NO_CHAT_IN_CHASE);
   });
   it('reduced motion goes straight to the three skills', () => {
     const { g, clk } = deployed();

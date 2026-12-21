@@ -36,6 +36,8 @@ export const shake = run({ '0%': { transform: [{ translateX: 0 }] }, '25%': { tr
 export const loc = run({ '0%': { opacity: 0, transform: [{ translateX: -14 }] }, '15%': { opacity: 1, transform: [{ translateX: 0 }] }, '80%': { opacity: 1, transform: [{ translateX: 0 }] }, '100%': { opacity: 0, transform: [{ translateX: 0 }] } }, 2800);
 export const beat = run({ '0%': { opacity: 0, transform: [{ scale: 1.35 }] }, '10%': { opacity: 1, transform: [{ scale: 1 }] }, '80%': { opacity: 1, transform: [{ scale: 1 }, { translateY: 0 }] }, '100%': { opacity: 0, transform: [{ scale: 1 }, { translateY: -10 }] } }, 2500, { ease: EASE_SNAP });
 export const beatStay = run({ '0%': { opacity: 0, transform: [{ scale: 1.5 }] }, '12%': { opacity: 1, transform: [{ scale: 1 }] }, '100%': { opacity: 1, transform: [{ scale: 1 }] } }, 3400, { ease: EASE_SNAP });
+/** The new-day card (DAY_CARD_MS long): slams in, holds while you read the day's goal, then lifts away. */
+export const dayIn = (ms: number) => run({ '0%': { opacity: 0, transform: [{ scale: 1.35 }, { translateY: 0 }] }, '7%': { opacity: 1, transform: [{ scale: 1 }, { translateY: 0 }] }, '88%': { opacity: 1, transform: [{ scale: 1 }, { translateY: 0 }] }, '100%': { opacity: 0, transform: [{ scale: 1 }, { translateY: -12 }] } }, ms, { ease: EASE_SNAP });
 export const fxPulse = (ms: number) => run({ '0%': { opacity: 1 }, '100%': { opacity: 0 } }, ms, { ease: 'ease-out' });
 export const fxRing = run({ '0%': { opacity: 1, transform: [{ scale: 0.3 }] }, '100%': { opacity: 0, transform: [{ scale: 2.2 }] } }, 1000, { ease: 'ease-out' });
 export const pulseAlt = (ms: number, from = 0.45) => run({ from: { opacity: from }, to: { opacity: 1 } }, ms, { ease: 'ease-in-out', count: 'infinite', dir: 'alternate', fill: 'none' });
@@ -84,7 +86,16 @@ export const lvlRing = (delay = 0, ms = 900) => run({ '0%': { opacity: 0.95, tra
 export const spark = (dx: number, dy: number, delay: number, ms = 850) => run({ '0%': { opacity: 1, transform: [{ translateX: 0 }, { translateY: 0 }, { scale: 1.2 }, { rotate: '45deg' }] }, '100%': { opacity: 0, transform: [{ translateX: dx }, { translateY: dy }, { scale: 0.2 }, { rotate: '45deg' }] } }, ms, { delay, ease: cubicBezier(0.05, 0.8, 0.3, 1) });
 /** The XP bar runs from where it stood to full. */
 export const xpFill = (from: number, delay = 0, ms = 420) => run({ from: { width: `${Math.round(from * 100)}%` }, to: { width: '100%' } }, ms, { delay, ease: 'ease-in' });
+/** A slot-machine reel (level-up spin): the strip rolls up `dist` and lands with a small kick past its stop and back. */
+export const reelSpin = (dist: number, ms: number) => run({ '0%': { transform: [{ translateY: 0 }] }, '90%': { transform: [{ translateY: -dist - 7 }] }, '100%': { transform: [{ translateY: -dist }] } }, ms, { ease: cubicBezier(0.3, 0.1, 0.25, 1) });
 /** A white flash that lands once (on the full XP bar, the screen on impact). */
 export const flashAt = (delay: number, ms = 380, peak = 1) => run({ '0%': { opacity: 0 }, '18%': { opacity: peak }, '100%': { opacity: 0 } }, ms, { delay, ease: 'ease-out' });
 /** The impact's kick: two quick jolts. */
 export const kick = (delay = 0) => run({ '0%': { transform: [{ translateX: 0 }, { translateY: 0 }] }, '20%': { transform: [{ translateX: -5 }, { translateY: 3 }] }, '45%': { transform: [{ translateX: 4 }, { translateY: -2 }] }, '70%': { transform: [{ translateX: -2 }, { translateY: 1 }] }, '100%': { transform: [{ translateX: 0 }, { translateY: 0 }] } }, 260, { delay, ease: 'linear' });
+/** An epic drop's neon tube (owner QA): the glow breathes between a hot inner rim and a wide halo, forever. */
+export const neonPulse = (color: string, ms = 1100) => run({
+  from: { boxShadow: `0 0 4px 1px ${color}, 0 0 14px 2px ${color}cc, 0 0 30px 4px ${color}66, inset 0 0 10px ${color}aa` },
+  to: { boxShadow: `0 0 6px 2px ${color}, 0 0 26px 6px ${color}ee, 0 0 60px 14px ${color}88, inset 0 0 18px ${color}cc` },
+}, ms, { ease: 'ease-in-out', count: 'infinite', dir: 'alternate', fill: 'none' });
+/** The neon switches on when the epic reel lands: two quick flickers, then lit for good. */
+export const neonOn = (delay: number) => run({ '0%': { opacity: 0 }, '12%': { opacity: 1 }, '20%': { opacity: 0.2 }, '30%': { opacity: 1 }, '40%': { opacity: 0.45 }, '100%': { opacity: 1 } }, 420, { delay, ease: 'linear' });
