@@ -1118,7 +1118,6 @@ export const DE: Record<string, string> = {
   "Sweeps the same streets every day and sees everything. Nobody ever asks a cleaner what they saw. Until you did.": "Fegt jeden Tag dieselben Straßen und sieht alles. Niemand fragt je einen Straßenkehrer, was er gesehen hat. Bis du kamst.",
   "Synth-gut": "Synth-Darm",
   "TARGET LOCKED": "ZIEL ERFASST",
-  "THE CITY": "DIE STADT",
   "THE CORP FALLS": "DER KONZERN FÄLLT",
   "TONIGHT YOU RUN AS": "HEUTE NACHT LÄUFST DU ALS",
   "TOO WINDED": "ZU AUSSER ATEM",

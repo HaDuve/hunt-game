@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Survive the City",
+    "name": "Manhunt",
     "slug": "survive-the-city",
     "version": "1.0.0",
     "orientation": "default",
@@ -13,7 +13,7 @@
       "infoPlist": {
         "UIBackgroundModes": [],
         "ITSAppUsesNonExemptEncryption": false,
-        "NSMicrophoneUsageDescription": "Survive the City doesn't record audio. This is only needed by the sound engine it uses to play game sound.",
+        "NSMicrophoneUsageDescription": "Manhunt doesn't record audio. This is only needed by the sound engine it uses to play game sound.",
         "CADisableMinimumFrameDurationOnPhone": true
       }
     },
@@ -32,7 +32,7 @@
     },
     "web": {
       "favicon": "./assets/favicon.png",
-      "name": "Survive the City",
+      "name": "Manhunt",
       "backgroundColor": "#0b0e15",
       "themeColor": "#0b0e15"
     },
