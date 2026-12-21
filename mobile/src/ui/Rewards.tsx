@@ -1,19 +1,20 @@
 // The reward layer on screen (decision 170): the XP strip under the needs, pops that float up from where something was
 // earned, the level-up screen with your build (decision 171), and the crew's jobs in the log.
 import { CAT } from '../../../src/survival/names';
+import { useEffect } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { CONTRACTS, RARITY, ROMAN, SET_AT, SKILLS, SKILL_KEYS, TAGS, contractText, luck, offerRank, offerText, setTier, skillMax, skillOffer, skillRank, tagCount, type Rarity, type SkillKey, type Tag } from '../../../src/survival/rpg';
 import { useGame, useGameObj } from './useGame';
 import { A, font, glass, grad, panel, r, RAW, T, tabular, type, u } from './theme';
 import { Icon, IconText } from './Icon';
-import { Brackets, CloseBtn, Pips, Section, SheetHead } from './kit';
-import { FocusLevel, Press } from './focus';
+import { CloseBtn, Pips, Section, SheetHead } from './kit';
+import { FocusLevel, Press, nav } from './focus';
 import { blink, fadeIn, flashAt, flipIn, kick, lvlNum, lvlRays, lvlRing, popChip, popFloat, spark, xpFill } from './anim';
 import { LEVEL_BURST_MS, LEVEL_NEXT_MS } from '../game/game';
 
 const popFloatIn = fadeIn(160);
-import { Info } from './hint';
+import { Info, useHint } from './hint';
 import type { Pop } from '../game/game';
 
 /** Common, rare, epic, legendary: the game's ink, cyan, magenta and amber. */
@@ -145,37 +146,14 @@ export function LevelUp({ maxWidth, maxHeight }: { maxWidth: number; maxHeight?:
               </View>
             ) : null}
           </View>
-          <View style={{ flexDirection: 'row', gap: u(8) }}>
-            {l.cards.map((c, i) => {
-              const k = SKILLS[c.key], tone = RARITY_TONE[c.rarity], tag = TAGS[k.tag], on = i === l.sel;
-              const tier = setTier(c.lit), completes = !c.held && setTier(c.lit - 1) < tier;
-              return (
-                <Animated.View key={`${l.id}${c.key}`} style={[{ flex: 1 }, reduced ? null : flipIn(i * 70, 420)]}>
-                  <Press accessibilityRole="button" accessibilityLabel={`${RARITY[c.rarity].name} ${k.name}, ${c.rank.to >= c.rank.max ? 'max rank' : `rank ${c.rank.to} of ${c.rank.max}`}: ${c.text}${completes ? `. Lights the ${tag.name} ${tier === 2 ? 'full set' : 'set'}` : ''}`} onPress={() => g.takeSkill(i)} sound="none" autoFocus={i === l.sel} onFocusPad={() => g.selectSkill(i)}
-                    onHoverIn={() => g.selectSkill(i)}
-                    style={(st) => [{ cursor: 'pointer' } as never, { flex: 1, alignItems: 'center', gap: u(6), paddingTop: u(10), paddingBottom: u(10), paddingHorizontal: u(6), borderRadius: u(r.sm), minHeight: u(196), borderWidth: on ? 2 : c.rarity ? 1.5 : 1, borderColor: on ? tone : `${tone}${c.rarity ? 'aa' : '55'}`, backgroundColor: on ? A.white(0.1) : T.wellHi, boxShadow: `${c.rarity >= 1 || on ? `0 0 ${on ? 26 : c.rarity >= 2 ? 22 : 12}px ${tone}${on ? '88' : c.rarity >= 2 ? '77' : '44'}, ` : ''}0 8px 18px ${A.black(0.4)}`, transform: [{ translateY: u(st.pressed ? 1 : on ? -4 : 0) }], transitionProperty: 'transform, box-shadow', transitionDuration: 140 } as never]}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(3) }}>
-                      <Chevrons n={c.rarity + 1} tone={tone} />
-                      <Text style={[type.tele('micro', tone), { letterSpacing: u(1.5) }]}>{RARITY[c.rarity].name.toUpperCase()}</Text>
-                    </View>
-                    <View style={{ width: u(46), height: u(46), borderRadius: r.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: `${tone}1c`, borderWidth: 1, borderColor: `${tone}88` }}><Icon e={k.icon} size="xl" color={tone} /></View>
-                    <Text style={font('md', '800', { textAlign: 'center', lineHeight: u(15) })}>{k.name}</Text>
-                    <RankBadge from={c.rank.from} to={c.rank.to} max={c.rank.max} tone={tone} held={c.held} />
-                    <Text style={font('xs', '500', { textAlign: 'center', color: T.ink2, lineHeight: u(13) })}>{c.text}</Text>
-                    <View style={{ alignItems: 'center', gap: u(3), marginTop: 'auto', paddingTop: u(6), borderTopWidth: 1, borderTopColor: T.edge, alignSelf: 'stretch' }}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(4) }}>
-                        <Icon e={tag.icon} size="xs" color={completes ? T.amber : T.muted} />
-                        <Text style={type.tele('micro', completes ? T.amber : T.muted)}>{tag.name.toUpperCase()}</Text>
-                      </View>
-                      <Track n={c.held ? c.lit : c.lit - 1} to={c.lit} max={SET_AT[1]} stars={SET_AT} tone={tone} size={7} />
-                      {completes ? <Text style={type.tele('micro', T.amber)}>{tier === 2 ? '★★ FULL SET' : '★ SET LIT'}</Text> : null}
-                    </View>
-                  </Press>
-                </Animated.View>
-              );
-            })}
+          <View style={{ flexDirection: 'row', justifyContent: 'center', gap: u(18), paddingVertical: u(6) }}>
+            {l.cards.map((c, i) => (
+              <Animated.View key={`${l.id}${c.key}`} style={reduced ? null : flipIn(i * 70, 420)}>
+                <Pick c={c} i={i} on={i === l.sel} />
+              </Animated.View>
+            ))}
           </View>
-          <Build preview={sel ? { key: sel.key, rarity: sel.rarity, held: sel.held, to: sel.rank.to } : undefined} />
+          <Build preview={sel ? { key: sel.key, rarity: sel.rarity } : undefined} />
         </View>
         </ScrollView>
       </FocusLevel.Provider>
@@ -183,133 +161,86 @@ export function LevelUp({ maxWidth, maxHeight }: { maxWidth: number; maxHeight?:
   );
 }
 
-/** Rarity as chevrons: one for common, up to four for legendary. */
-function Chevrons({ n, tone }: { n: number; tone: string }) {
+type Card = { key: SkillKey; rarity: Rarity; text: string; held: boolean; lit: number; rank: { from: number; to: number; max: number } };
+/** One of the three picks: just the implant's icon in its rarity's colour (a star badge if it lights a set bonus). The
+ *  name, effect, rank and set progress are its hover card. Mouse: hover selects and shows the card, click installs.
+ *  Touch: the first tap selects and shows the card, a tap on the selected one installs. Controller: focus selects, Ⓐ installs. */
+function Pick({ c, i, on }: { c: Card; i: number; on: boolean }) {
+  const g = useGameObj();
+  const k = SKILLS[c.key], tone = RARITY_TONE[c.rarity], tag = TAGS[k.tag];
+  const tier = setTier(c.lit), completes = !c.held && setTier(c.lit - 1) < tier;
+  const rank = c.rank.to >= c.rank.max ? `max rank (${ROMAN[c.rank.max]})` : `rank ${ROMAN[c.rank.to]} of ${ROMAN[c.rank.max]}`;
+  const tip = { title: k.name, sub: RARITY[c.rarity].name, icon: k.icon, tone, text: c.text, rows: [
+    ['star', c.held ? `Up to ${rank}` : `New, ${rank}`],
+    [tag.icon, completes ? `Lights ${tag.name} ${tier === 2 ? '★★' : '★'}: ${tier === 2 ? tag.four : tag.two}` : `${tag.name} ${Math.min(c.lit, SET_AT[1])} of ${SET_AT[1]}`],
+  ] as [string, string][] };
+  const h = useHint(tip);
+  const mouse = () => nav.mode === 'mouse' && g.lastPointer !== 'touch';
+  // Off the mouse (a finger, controller, keys) the selected pick always shows its card.
+  useEffect(() => { if (on && !mouse()) void h.show(); }, [on, c.key]);
+  const size = 76;
   return (
-    <View style={{ flexDirection: 'row' }}>
-      {Array.from({ length: n }, (_, i) => <Text key={i} style={[type.num('xs', '900'), { color: tone, marginLeft: i ? u(-2) : 0, lineHeight: u(12) }]}>›</Text>)}
-    </View>
-  );
-}
-
-/** A skill's rank on its path: Roman numeral (or MAX), with the ranks this pick would add drawn in its rarity's colour. */
-function RankBadge({ from, to, max, tone, held }: { from: number; to: number; max: number; tone: string; held: boolean }) {
-  const top = to >= max;
-  return (
-    <View style={{ alignItems: 'center', gap: u(3) }}>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', columnGap: u(4), rowGap: u(2) }}>
-        {held ? <Text style={type.tele('micro', T.muted)}>{ROMAN[from]}</Text> : <Text style={type.tele('micro', T.mint)}>NEW</Text>}
-        <Text style={type.tele('micro', T.muted)}>›</Text>
-        <View style={{ paddingHorizontal: u(5), height: u(16), borderRadius: u(r.xs), justifyContent: 'center', backgroundColor: top ? T.amber : `${tone}22`, borderWidth: 1, borderColor: top ? T.amber : `${tone}99` }}>
-          <Text style={[type.tele('micro', top ? T.amberInk : tone), { letterSpacing: u(1) }]}>{top ? 'MAX' : `RANK ${ROMAN[to]}`}</Text>
-        </View>
-      </View>
-      <Track n={from} to={to} max={max} tone={tone} size={6} />
-    </View>
-  );
-}
-
-/** A path of `max` nodes joined by a line: `n` lit, the nodes up to `to` about to light (in `tone`, pulsing), the rest
- *  dark. Nodes in `stars` (1-based) are drawn as stars: the set bonuses on a tag's path. */
-export function Track({ n, to = n, max, tone = T.mint, stars = [], size = 8, lit = T.mint }: { n: number; to?: number; max: number; tone?: string; stars?: readonly number[]; size?: number; lit?: string }) {
-  const reduced = useReducedMotion();
-  return (
-    <View accessible accessibilityLabel={`${Math.min(n, max)} of ${max}${to > n ? `, up to ${Math.min(to, max)}` : ''}`} style={{ flexDirection: 'row', alignItems: 'center' }}>
-      {Array.from({ length: max }, (_, i) => {
-        const at = i + 1, on = at <= n, gain = !on && at <= to, star = stars.includes(at);
-        const c = gain ? tone : on ? (star ? T.amber : lit) : T.faint;
-        const sz = u(star ? size + 5 : size);
-        return (
-          <View key={i} style={{ flexDirection: 'row', alignItems: 'center' }}>
-            {i ? <View style={{ width: u(size * 0.9), height: u(1.5), backgroundColor: at <= n ? lit : gain ? tone : T.line }} /> : null}
-            <Animated.View style={[gain && !reduced ? blink(900, 0.35) : null]}>
-              {star ? <Icon e="star" size={(star ? size + 5 : size)} color={c} weight={on || gain ? 2.4 : 1.4} style={on || gain ? ({ filter: `drop-shadow(0 0 4px ${c})` } as never) : undefined} />
-                : <View style={[{ width: sz, height: sz, transform: [{ rotate: '45deg' }], borderWidth: 1, borderColor: c, backgroundColor: on || gain ? c : 'transparent' }, on || gain ? ({ boxShadow: `0 0 6px ${c}` } as never) : null]} />}
-            </Animated.View>
-          </View>
-        );
-      })}
+    <View ref={h.ref as never} collapsable={false}>
+      <Press accessibilityRole="button" accessibilityLabel={`${RARITY[c.rarity].name} ${k.name}: ${c.text}`} sound="none" autoFocus={on} noRing
+        onFocusPad={() => g.selectSkill(i)}
+        onHoverIn={() => { g.selectSkill(i); h.hoverIn(120); }} onHoverOut={() => h.hoverOut()}
+        onPress={() => { if (on || mouse()) { h.hide(); g.takeSkill(i); } else g.selectSkill(i); }}
+        style={(st) => [{ cursor: 'pointer' } as never, { width: u(size), height: u(size), borderRadius: u(size / 2), alignItems: 'center', justifyContent: 'center', backgroundColor: on ? `${tone}2a` : `${tone}14`, borderWidth: on ? 2.5 : c.rarity ? 1.5 : 1, borderColor: on ? tone : `${tone}${c.rarity ? 'aa' : '66'}`, boxShadow: `0 0 ${on ? 28 : c.rarity >= 2 ? 20 : c.rarity ? 12 : 0}px ${tone}${on ? '99' : '66'}, 0 8px 18px ${A.black(0.4)}`, transform: [{ translateY: u(st.pressed ? 1 : on ? -4 : 0) }, { scale: on ? 1.08 : 1 }], transitionProperty: 'transform, box-shadow', transitionDuration: 140 } as never]}>
+        <Icon e={k.icon} size="hero" color={tone} />
+      </Press>
+      {completes ? <View pointerEvents="none" style={{ position: 'absolute', top: u(-2), right: u(-2), width: u(22), height: u(22), borderRadius: u(11), alignItems: 'center', justifyContent: 'center', backgroundColor: T.sheet, borderWidth: 1, borderColor: T.amber }}><Icon e="star" size="xs" color={T.amber} weight={2.4} /></View> : null}
     </View>
   );
 }
 
 const TAG_KEYS = Object.keys(TAGS) as Tag[];
-/** The most Luck a run can reach: the skill's top, the Tech set and a full cover streak. */
-const LUCK_MAX = SKILLS.luck.cap + 2;
 
-/** Your build (decision 179): one path per tag with its set stars, the skills you hold on it with their ranks, the bonus
- *  it lights and the next one, and Luck. `preview` is the card under the cursor: its tag's row lights up and shows where
- *  the pick lands. Shown on the level-up screen, never with the jokers. */
-export function Build({ preview }: { preview?: { key: SkillKey; rarity: Rarity; held: boolean; to: number } }) {
+/** Your build (decisions 171, 179): one quiet row. Each tag is its icon and two stars (its set bonuses, lit or not), then
+ *  the implants you hold, then Luck. Everything else (path, ranks, bonus text) is in the hover card. The tag of the card
+ *  under the cursor gets a ring in that card's rarity colour. Shown on the level-up screen, never with the hacks. */
+export function Build({ preview }: { preview?: { key: SkillKey; rarity: Rarity } }) {
   const b = useGame((x) => {
     const rp = x.s.rpg;
     if (!rp) return null;
     return {
       luck: luck(x.s),
-      tags: TAG_KEYS.map((t) => ({ t, n: tagCount(x.s, t), skills: SKILL_KEYS.filter((k) => rp.skills[k] && SKILLS[k].tag === t).map((k) => ({ k, rank: skillRank(k, rp.skills[k]!), max: skillMax(k), text: SKILLS[k].text(rp.skills[k]!) })) })),
+      tags: TAG_KEYS.map((t) => ({ t, n: tagCount(x.s, t) })),
+      held: SKILL_KEYS.filter((k) => rp.skills[k]).map((k) => ({ k, rank: skillRank(k, rp.skills[k]!), max: skillMax(k), text: SKILLS[k].text(rp.skills[k]!) })),
     };
   });
   if (!b) return null;
   const pTag = preview ? SKILLS[preview.key].tag : null;
   return (
-    <View style={{ borderRadius: u(r.sm), borderWidth: 1, borderColor: `${T.mint}44`, backgroundColor: A.mint(0.04), padding: u(10), gap: u(6) }}>
-      <Brackets color={T.mint} len={10} weight={2} />
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8) }}>
-        <Icon e="hacker" size="sm" color={T.mint} />
-        <Text style={[type.tele('xs', T.mint), { letterSpacing: u(2) }]}>YOUR BUILD</Text>
-        <View style={{ flex: 1, height: u(1), backgroundColor: `${T.mint}33` }} />
-        <Info hint={{ title: `Luck ${b.luck}`, icon: '🍀', tone: T.amber, text: `Luck lifts the odds of rare, epic and legendary ${CAT.skill.many} and loot.`, rows: [['🍀', `${SKILLS.luck.name} adds up to ${SKILLS.luck.cap}`], ['📟', `${TAGS.tech.name} set adds 1`], ['🫥', 'A full cover streak adds 1']] }} label={`Luck ${b.luck} of ${LUCK_MAX}`} style={{ flexDirection: 'row', alignItems: 'center', gap: u(5) }}>
+    <>
+      <Section>Your build</Section>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: u(6) }}>
+        {b.tags.map(({ t, n }) => {
+          const d = TAGS[t], tier = setTier(n), hot = pTag === t, ring = hot ? RARITY_TONE[preview!.rarity] : tier ? `${T.amber}88` : T.line;
+          const hint = { title: d.name, sub: `${Math.min(n, SET_AT[1])} of ${SET_AT[1]}`, icon: d.icon, tone: tier ? T.amber : T.muted, text: `Each ${CAT.skill.one} or ${CAT.perk.one} of this kind counts. Two light the first star, four the second.`, rows: [[tier >= 1 ? 'star' : 'lock', d.two], [tier >= 2 ? 'star' : 'lock', d.four]] as [string, string][] };
+          return (
+            <Info key={t} hint={hint} label={`${d.name}: ${tier} of 2 stars`}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(3), height: u(26), paddingHorizontal: u(7), borderRadius: r.pill, borderWidth: hot ? 1.5 : 1, borderColor: ring, backgroundColor: tier ? A.amber(0.08) : T.well, opacity: n || hot ? 1 : 0.55 }}>
+                <Icon e={d.icon} size="sm" color={tier ? T.amber : T.ink2} />
+                <Icon e="star" size="xs" color={tier >= 1 ? T.amber : T.faint} weight={tier >= 1 ? 2.4 : 1.4} />
+                <Icon e="star" size="xs" color={tier >= 2 ? T.amber : T.faint} weight={tier >= 2 ? 2.4 : 1.4} />
+              </View>
+            </Info>
+          );
+        })}
+        {b.held.map(({ k, rank, max, text }) => (
+          <Info key={k} hint={{ title: SKILLS[k].name, sub: `${TAGS[SKILLS[k].tag].name} · ${rank >= max ? 'max rank' : `rank ${ROMAN[rank]} of ${ROMAN[max]}`}`, icon: SKILLS[k].icon, tone: rank >= max ? T.amber : T.mint, text }} label={`${SKILLS[k].name}, rank ${rank} of ${max}`}>
+            <View style={{ width: u(26), height: u(26), borderRadius: u(13), alignItems: 'center', justifyContent: 'center', backgroundColor: T.well, borderWidth: 1, borderColor: rank >= max ? `${T.amber}99` : T.line }}><Icon e={SKILLS[k].icon} size="sm" color={rank >= max ? T.amber : T.mint} /></View>
+          </Info>
+        ))}
+        <View style={{ flex: 1 }} />
+        <Info hint={{ title: `Luck ${b.luck}`, icon: '🍀', tone: T.amber, text: `Luck lifts the odds of rare, epic and legendary ${CAT.skill.many} and loot.`, rows: [['🍀', `${SKILLS.luck.name} adds up to ${SKILLS.luck.cap}`], ['📟', `${TAGS.tech.name} first star adds 1`], ['🫥', 'A full cover streak adds 1']] }} label={`Luck ${b.luck}`} style={{ flexDirection: 'row', alignItems: 'center', gap: u(4) }}>
           <Icon e="🍀" size="sm" color={b.luck ? T.amber : T.muted} />
-          <Pips n={b.luck} of={LUCK_MAX} color={T.amber} size={6} gap={2} />
+          <Text style={[type.num('sm', '800'), { color: b.luck ? T.amber : T.muted }]}>{String(b.luck)}</Text>
         </Info>
       </View>
-      {b.tags.map(({ t, n, skills }) => {
-        const d = TAGS[t], tier = setTier(n), hot = pTag === t, gain = hot && !preview!.held ? 1 : 0;
-        const next = tier === 0 ? d.two : tier === 1 ? d.four : null;
-        const hint = { title: d.name, sub: `${Math.min(n, SET_AT[1])} of ${SET_AT[1]} on the path`, icon: d.icon, tone: tier ? T.amber : T.muted, text: `Every ${CAT.skill.one} and ${CAT.perk.one} of this kind moves you along. Stars are set bonuses.`, rows: [[tier >= 1 ? 'star' : 'lock', d.two], [tier >= 2 ? 'star' : 'lock', d.four]] as [string, string][] };
-        return (
-          <Info key={t} hint={hint} label={`${d.name}: ${n} of ${SET_AT[1]}`}>
-            <View style={[{ borderRadius: u(r.xs), paddingVertical: u(5), paddingHorizontal: u(7), gap: u(3), borderWidth: 1, borderColor: hot ? RARITY_TONE[preview!.rarity] : tier ? `${T.amber}33` : 'transparent', backgroundColor: hot ? A.white(0.06) : tier ? A.amber(0.05) : T.well }, { transitionProperty: 'border-color, background-color', transitionDuration: 140 } as never]}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(7) }}>
-                <Icon e={d.icon} size="sm" color={tier ? T.amber : n ? T.ink2 : T.faint} />
-                <Text style={[type.tele('micro', tier ? T.amber : n ? T.ink2 : T.muted), { width: u(52) }]}>{d.name.toUpperCase()}</Text>
-                <Track n={n} to={n + gain} max={SET_AT[1]} stars={SET_AT} tone={hot ? RARITY_TONE[preview!.rarity] : T.mint} size={7} />
-                {n > SET_AT[1] ? <Text style={type.tele('micro', T.amber)}>{`+${n - SET_AT[1]}`}</Text> : null}
-                <View style={{ flex: 1 }} />
-                {skills.map((x) => {
-                  const pv = hot && preview!.key === x.k, tone = pv ? RARITY_TONE[preview!.rarity] : x.rank >= x.max ? T.amber : T.mint;
-                  return (
-                    <View key={x.k} accessible accessibilityLabel={`${SKILLS[x.k].name} rank ${x.rank} of ${x.max}`} style={{ alignItems: 'center', gap: u(2) }}>
-                      <View style={{ width: u(22), height: u(22), borderRadius: u(11), alignItems: 'center', justifyContent: 'center', backgroundColor: pv ? `${tone}22` : T.well, borderWidth: 1, borderColor: pv ? tone : x.rank >= x.max ? `${T.amber}99` : T.line }}><Icon e={SKILLS[x.k].icon} size="xs" color={tone} /></View>
-                      <Track n={x.rank} to={pv ? preview!.to : x.rank} max={x.max} tone={tone} lit={x.rank >= x.max ? T.amber : T.mint} size={3} />
-                    </View>
-                  );
-                })}
-                {hot && !preview!.held ? (
-                  <View style={{ alignItems: 'center', gap: u(2), opacity: 0.9 }}>
-                    <View style={{ width: u(22), height: u(22), borderRadius: u(11), alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderStyle: 'dashed', borderColor: RARITY_TONE[preview!.rarity] }}><Icon e={SKILLS[preview!.key].icon} size="xs" color={RARITY_TONE[preview!.rarity]} /></View>
-                    <Track n={0} to={preview!.to} max={skillMax(preview!.key)} tone={RARITY_TONE[preview!.rarity]} size={3} />
-                  </View>
-                ) : null}
-              </View>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: u(10), rowGap: u(1) }}>
-                {tier ? <Bonus stars={tier} text={tier === 2 ? `${d.two} · ${d.four}` : d.two} on /> : null}
-                {next ? <Bonus stars={tier + 1} text={next} /> : null}
-              </View>
-            </View>
-          </Info>
-        );
-      })}
-    </View>
+    </>
   );
 }
-/** A set bonus line: lit ones in amber, the next one dim with outline stars. */
-const Bonus = ({ stars, text, on }: { stars: number; text: string; on?: boolean }) => (
-  <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(4), flexShrink: 1 }}>
-    {Array.from({ length: stars }, (_, i) => <Icon key={i} e="star" size="xxs" color={on ? T.amber : T.faint} weight={on ? 2.4 : 1.4} />)}
-    <Text style={font('xs', on ? '700' : '500', { color: on ? T.amber : T.muted, flexShrink: 1 })}>{text}</Text>
-  </View>
-);
 
 /** Today's crew jobs, at the top of the log. */
 export function Jobs() {
