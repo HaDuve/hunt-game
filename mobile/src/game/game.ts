@@ -35,6 +35,7 @@ import * as sfx from '../../../src/survival/audio';
 import { nearFlock } from '../../../src/survival/pigeons';
 import { SPOT_TIP, TIPS, TipMemory, TIP_CALM_MS, URGENT, findTip, noteUsed, urgentTip } from './tips';
 import { rumble } from './pad';
+import { type Command, type Dir, type InputCtx, InputRouter, STEER, menuStep, type PadBtn, type PadFrame } from './inputRouter';
 import { BusyQueue } from './busy';
 import { DAY_CARD_MS, dayCardText, type DayCard } from './dayGoal';
 export { DAY_CARD_MS, DAY_GOALS, dayCardText, dayGoals, type DayCard } from './dayGoal';
@@ -161,22 +162,12 @@ export const parseSettings = (raw: string | null, finePointer = false): Settings
   const controls: Controls = o.controls === 'thumbs' ? 'thumbs' : 'tap';
   return { controls, ui: parseUi(o.ui), mode: isControlMode(o.mode) ? o.mode : defaultMode(controls, finePointer), lang: LANGS.includes(o.lang as Lang) ? o.lang as Lang : deviceLang() };
 };
-/** One frame of controller or keyboard input: stick in screen directions (x right, y down, -1..1) and the buttons held. */
-export type PadBtn = 'run' | 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'start' | 'select' | 'up' | 'down' | 'left' | 'right' | 'map' | 'log';
-export type PadFrame = { x: number; y: number; down: Set<PadBtn>; name: string | null;
-  /** The device behind this frame's input (readPad sets it); absent, a named controller is assumed, else the keyboard. */
-  from?: 'pad' | 'keys' | null;
-  /** A key went down this frame (any key, not only the mapped ones). */
-  keyHit?: boolean };
+export type { PadBtn, PadFrame } from './inputRouter';
 /** Speech bubbles (QA notes): on screen for `show` ms, then a `fade` ms fade; one person at most once every `gap` ms. */
 export const BUBBLE = { show: 2000, fade: BUBBLE_FADE, gap: 3000 };
 /** How long time stands still the first time a hunter spots you in a run (ms). */
 export const SPOT_FREEZE_MS = 1600;
-/** Joystick and controller feel: dead zone, how far ahead the hero aims, re-aim rate, menu repeat, hold-to-deploy. */
-/** `dead`: the thumb stick's dead zone (share of its reach); menu repeat timings for a held direction. */
-export const STEER = { dead: 0.15, repeatMs: 380, repeatEveryMs: 150, holdMs: 700 };
-/** Holding a direction against a menu's edge this long closes it and walks on that way (decision 136). */
-export const EDGE_CLOSE_MS = 500;
+export { EDGE_CLOSE_MS, STEER } from './inputRouter';
 /** The level-up screen: how long the burst plays before the three skills deal in; a queued pick's burst is shorter. */
 export const LEVEL_BURST_MS = 1400, LEVEL_NEXT_MS = 750;
 /** Then the slot machine (QA: "keeps the player guessing"): the three slots spin through implants for this long and stop
@@ -339,7 +330,6 @@ export class Game {
     if (this.input.mode !== 'mouse') this.hover(null);
     this.emit();
   }
-  private padStickWas = false;
   /** The highlighted choice in the open menu (or spoils card) for a controller. */
   menuSel = 0;
   /** Reads the controller and keyboard each frame (set by the screen; absent in tests). */
@@ -1352,38 +1342,12 @@ export class Game {
     this.menuSel = to;
     sfx.tick(0.6); this.emit();
   }
-  /** Where each choice of the action menu sits on screen, as (row, column): the dock's sheet reads left to right, top
-   *  down; the thumb menu starts bottom right and fills leftwards, then upwards, eight a page once it pages. */
-  private menuCells(n: number) {
-    const thumbs = this.thumbsOn, per = n > 9 ? 8 : 9;
-    return Array.from({ length: n }, (_, i) => {
-      if (!thumbs) return { r: Math.floor(i / 3), c: i % 3 };
-      const k = i % per;
-      return { r: -(Math.floor(i / per) * 3 + Math.floor(k / 3)), c: 2 - (k % 3) };
-    });
-  }
   /** The choice next to the highlighted one in `dir` on screen, or null at the menu's edge. Left and right stay in the row. */
-  menuStep(dir: 'up' | 'down' | 'left' | 'right'): number | null {
-    const n = this.curMenu()?.items.length ?? 0;
-    if (!n) return null;
-    const cells = this.menuCells(n), from = Math.min(this.menuSel, n - 1), a = cells[from];
-    const across = dir === 'left' || dir === 'right';
-    let best: number | null = null, bestScore = Infinity;
-    cells.forEach((b, j) => {
-      const dr = b.r - a.r, dc = b.c - a.c;
-      const main = dir === 'left' ? -dc : dir === 'right' ? dc : dir === 'up' ? -dr : dr;
-      const side = across ? Math.abs(dr) : Math.abs(dc);
-      if (j === from || main <= 0 || (across && side)) return;
-      const score = main * 10 + side;
-      if (score < bestScore) { bestScore = score; best = j; }
-    });
-    return best;
+  menuStep(dir: Dir): number | null {
+    return menuStep(this.curMenu()?.items.length ?? 0, this.menuSel, this.thumbsOn, dir);
   }
-  private padPrev = new Set<PadBtn>();
-  private padDir: PadBtn | null = null;
-  private padDirAt = 0;
-  private padRepeat = 0;
-  private padSteer = false;
+  /** Turns each frame of controller and keyboard input into commands (inputRouter.ts); pollPad carries them out. */
+  private router = new InputRouter();
   /** A direction held against the edge of an in-run menu or overlay, and since when (decision 136): the screen edge
    *  glows while it lasts, and after EDGE_CLOSE_MS the menu closes and the hero walks on that way. */
   edgePush: { dir: 'up' | 'down' | 'left' | 'right'; since: number } | null = null;
@@ -1393,12 +1357,6 @@ export class Game {
     if (this.edgePush?.dir === dir) return;
     this.edgePush = { dir, since: now }; this.emit();
   }
-  /** In a run, the menus and overlays that pushing past their edge closes: not settings, cover screens or the overview. */
-  private edgeClosable() {
-    const s = this.s;
-    if (!this.started || s.result || s.travel || this.screen !== 'none' || this.settingsOpen || this.overview) return false;
-    return !!(this.tip || this.jOpen || this.logOpen || this.mapOpen || this.curMenu());
-  }
   private closeAtEdge() {
     if (this.tip) this.dismissTip();
     if (this.jOpen) this.closeJokers();
@@ -1407,85 +1365,79 @@ export class Game {
     if (this.curMenu()) this.closeMenu();
     this.edgePush = null; this.emit();
   }
-  /** One frame of controller and keyboard input, routed by what is on screen. */
+  /** What the input router sees, read live: each read reflects the commands already carried out this frame. */
+  private inputCtx(): InputCtx {
+    const g = this;
+    return {
+      get padName() { return g.padName; },
+      get padLit() { return g.padLit; },
+      get padUsed() { return g.padUsed; },
+      get screen() { return g.screen; },
+      get settingsOpen() { return g.settingsOpen; },
+      get levelUp() { return !!g.lvl; },
+      get jokersOpen() { return g.jOpen; },
+      get mapOpen() { return g.mapOpen; },
+      get logOpen() { return g.logOpen; },
+      get overview() { return !!g.overview; },
+      get tip() { return !!g.tip; },
+      get inRun() { return g.started && !g.s.result; },
+      get travel() { return !!g.s.travel; },
+      get menuOpen() { return !!g.curMenu(); },
+      get talkMenu() { return !!g.curMenu()?.talk; },
+      get edgePush() { return g.edgePush; },
+      get ringActive() { return !!g.focusNav && g.focusNav.active(); },
+    };
+  }
+  /** One frame of controller and keyboard input: the router decides, Game carries each command out in order. */
   private pollPad(now: number) {
-    const f = this.padSource?.() ?? null;
-    if (!f) { if (this.padName) { this.padName = null; this.emit(); } return; }
-    if (f.name !== this.padName) { this.padName = f.name; this.emit(); }
-    const hit = (b: PadBtn) => f.down.has(b) && !this.padPrev.has(b);
-    const fresh = [...f.down].find((b) => !this.padPrev.has(b)) ?? null;
-    if (fresh !== this.padLit && (fresh || !f.down.size)) { this.padLit = fresh ?? null; if (this.settingsOpen) this.emit(); }
-    this.sprintKey = f.down.has('run');
-    const stick = Math.hypot(f.x, f.y);
-    // The control mode: a new press (or the stick pushed out) from the keyboard or a controller takes over; held input only
-    // keeps the mouse from taking it back (controlMode.ts).
-    const stickOut = stick > 0.5, stickFresh = stickOut && !this.padStickWas;
-    this.padStickWas = stickOut;
-    const from = f.from !== undefined ? f.from : f.name ? 'pad' : 'keys';
-    if (from && (f.down.size || stickOut || f.keyHit)) this.noteInput({ kind: from === 'pad' ? 'pad' : 'key', fresh: !!fresh || stickFresh || !!f.keyHit }, now);
-    // A direction for menus: the d-pad, or the stick pushed well over; repeats while held.
-    const sdir: PadBtn | null = stick > 0.6 ? (Math.abs(f.x) > Math.abs(f.y) ? (f.x > 0 ? 'right' : 'left') : (f.y > 0 ? 'down' : 'up')) : null;
-    const dir = (['up', 'down', 'left', 'right'] as PadBtn[]).find((b) => f.down.has(b)) ?? sdir;
-    let dirHit: PadBtn | null = null;
-    if (dir !== this.padDir) { this.padDir = dir; this.padDirAt = now; this.padRepeat = now + STEER.repeatMs; dirHit = dir; }
-    else if (dir && now >= this.padRepeat) { this.padRepeat = now + STEER.repeatEveryMs; dirHit = dir; }
-    const s = this.s;
-    const menuDir = () => { if (dirHit) this.menuMove(dirHit as 'up'); };
-    // Cover screens and overlays: the stick or d-pad moves the gold focus ring between buttons; Ⓐ presses the ringed one
-    // (holding it on the hold-to-deploy button); Ⓑ backs out (decision 118).
+    const f = this.padSource?.() ?? null, ctx = this.inputCtx();
+    for (const c of f ? this.router.frame(f, now, ctx) : this.router.none(ctx)) this.runCommand(c, now);
+  }
+  private runCommand(c: Command, now: number) {
     const fn = this.focusNav;
-    if (this.padUsed) fn?.show();
-    const uiUp = this.screen !== 'none' || this.settingsOpen || !!this.lvl || this.jOpen || this.mapOpen || this.logOpen || !!this.overview || !!this.tip;
-    const aDown = f.down.has('a') || f.down.has('start'), aWas = this.padPrev.has('a') || this.padPrev.has('start');
-    // Pushing past the edge: a hold, never a tap, closes the menu (decision 136).
-    if (!dir || (this.edgePush && this.edgePush.dir !== dir) || !this.edgeClosable()) this.setEdge(null, now);
-    if (this.edgePush && now - this.edgePush.since >= EDGE_CLOSE_MS) this.closeAtEdge();
-    if (fn && uiUp && fn.active()) {
-      fn.sync();
-      if (dirHit) {
+    switch (c.t) {
+      case 'padName': this.padName = c.name; this.emit(); return;
+      case 'padLit': this.padLit = c.btn; if (this.settingsOpen) this.emit(); return;
+      case 'sprint': this.sprintKey = c.on; return;
+      case 'mode': this.noteInput(c.note, now); return;
+      case 'ringShow': fn?.show(); return;
+      case 'ringSync': fn?.sync(); return;
+      case 'ringMove': {
+        if (!fn) return;
         // The ring's move tells whether it hit the layer's edge; after a move, a look ahead says if it's at the edge now.
-        const d = dirHit as 'up', tok = ++this.edgeTok, closable = this.edgeClosable();
+        const d = c.dir, tok = ++this.edgeTok, closable = c.closable;
         void Promise.resolve(fn.move(d)).then(async (moved) => {
-          if (!closable || tok !== this.edgeTok || this.padDir !== d) return;
+          if (!closable || tok !== this.edgeTok || this.router.dir !== d) return;
           if (moved === false) { this.setEdge(d); return; }
           this.setEdge(null);
-          if (fn.canMove && (await fn.canMove(d)) === false && tok === this.edgeTok && this.padDir === d) this.setEdge(d);
+          if (fn.canMove && (await fn.canMove(d)) === false && tok === this.edgeTok && this.router.dir === d) this.setEdge(d);
         });
+        return;
       }
-      if (aDown && !aWas) fn.down();
-      if (!aDown && aWas) fn.up();
-      if (hit('b')) { if (this.screen === 'deploy' && this.hasLoadout()) this.backToLoadout(); else this.back(); }
-      else if (hit('select')) { if (this.settingsOpen) this.closeSettings(); else this.openSettings(); }
-      else if (hit('x') && this.jOpen) this.closeJokers();
-      else if ((hit('y') || ((hit('up') || hit('map')) && this.mapOpen) || ((hit('down') || hit('log')) && this.logOpen)) && (this.mapOpen || this.logOpen)) { this.mapOpen = false; this.logOpen = false; this.emit(); }
-    } else if (this.started && !s.result) {
-      const menuOpen = !!this.curMenu();
-      if (uiUp) { /* an overlay with nothing focusable yet: wait */ }
-      else {
-        if (menuOpen) {
-          menuDir();
-          if (hit('b')) this.closeMenu();
-          else if (dir) this.setEdge(this.menuStep(dir as 'up') === null ? dir as 'up' : null, now);
-        }
-        else if (hit('b')) this.stop();
-        // Ⓐ does the one glowing thing; Ⓨ opens everything else in reach; the d-pad opens the map (▲) and the log (▼).
-        if (hit('a')) this.act();
-        else if (hit('x')) this.openJokers();
-        else if (hit('y')) this.more();
-        else if (!menuOpen && (hit('up') || hit('map'))) this.toggleMap();
-        else if (!menuOpen && (hit('down') || hit('log'))) this.toggleLog();
-        else if (hit('start')) this.setSpeed(this.speed ? 0 : 1);
-        else if (hit('select')) this.openSettings();
-        // Talking to someone: the bumpers step through the status cards (stage, ♥, patience, mood) instead of the speed.
-        else if (hit('lb')) { if (menuOpen && this.curMenu()?.talk) this.stepTalkCard(-1); else this.setSpeed(Math.max(1, this.speed - 1)); }
-        else if (hit('rb')) { if (menuOpen && this.curMenu()?.talk) this.stepTalkCard(1); else this.setSpeed(Math.min(SPEED_MULT.length - 1, this.speed + 1)); }
-      }
-      // The stick (and WASD / arrows) walks while no menu is up; the d-pad no longer does (it opens the map and log).
-      if (!menuOpen && !this.curMenu() && stick > 0) {
-        this.padSteer = true; this.steer(f.x, f.y, false);
-      } else if (this.padSteer) { this.padSteer = false; this.steer(0, 0); }
+      case 'ringDown': fn?.down(); return;
+      case 'ringUp': fn?.up(); return;
+      case 'edge': this.setEdge(c.dir, now); return;
+      case 'closeAtEdge': this.closeAtEdge(); return;
+      case 'back': if (this.screen === 'deploy' && this.hasLoadout()) this.backToLoadout(); else this.back(); return;
+      case 'openSettings': this.openSettings(); return;
+      case 'closeSettings': this.closeSettings(); return;
+      case 'openJokers': this.openJokers(); return;
+      case 'closeJokers': this.closeJokers(); return;
+      case 'closeMapLog': this.mapOpen = false; this.logOpen = false; this.emit(); return;
+      case 'menuMove': this.menuMove(c.dir); return;
+      case 'menuEdge': this.setEdge(this.menuStep(c.dir) === null ? c.dir : null, now); return;
+      case 'closeMenu': this.closeMenu(); return;
+      case 'stop': this.stop(); return;
+      case 'act': this.act(); return;
+      case 'more': this.more(); return;
+      case 'toggleMap': this.toggleMap(); return;
+      case 'toggleLog': this.toggleLog(); return;
+      case 'pause': this.setSpeed(this.speed ? 0 : 1); return;
+      case 'speed': this.setSpeed(c.step < 0 ? Math.max(1, this.speed - 1) : Math.min(SPEED_MULT.length - 1, this.speed + 1)); return;
+      case 'talkCard': this.stepTalkCard(c.step); return;
+      case 'walk': this.steer(c.x, c.y, false); return;
+      case 'halt': this.steer(0, 0); return;
     }
-    this.padPrev = new Set(f.down);
   }
 
   // ---------- runs ----------
