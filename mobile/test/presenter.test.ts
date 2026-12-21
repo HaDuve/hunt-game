@@ -1,0 +1,222 @@
+// The presenter (presenter.ts) on a hand-built sim with a fake sound port, plus the new-day card's turn-taking in Game.
+import { beforeEach, describe, expect, it } from 'vitest';
+import { Presenter, type PresenterHost, type SoundPort } from '../src/game/presenter';
+import { BREAKOUT, CINE, DAY_CARD_MS, DAY_GOALS, DEPLOY, Game, LEVEL_CALM_MS as LEVEL_CALM, Store, dayCardText } from '../src/game/game';
+import { DAY, SURVIVE_DAYS, newSim, type SimState } from '../../src/survival/sim';
+import { setAudioPlatform } from '../../src/survival/audio';
+import { setWeather } from '../../src/survival/render';
+
+setAudioPlatform({ makeContext: () => null, load: () => null, save: () => {}, vibrate: () => {}, onHidden: () => {} });
+
+/** A sound port that only writes down what it was asked to play. */
+const recorder = () => {
+  const calls: { name: string; args: unknown[] }[] = [];
+  const port = new Proxy({}, { get: (_, name) => (...args: unknown[]) => { calls.push({ name: String(name), args }); } }) as SoundPort;
+  return { port, calls, names: () => calls.map((c) => c.name), last: (n: string) => [...calls].reverse().find((c) => c.name === n) };
+};
+
+/** A presenter on a fresh sim: the host is a plain object, timers wait in `timers` until `run(now)`. */
+const setup = (seed = 424242) => {
+  const s: SimState = newSim(seed);
+  const timers: { at: number; f: () => void }[] = [];
+  let now = 0, id = 1, paused = false;
+  const host: PresenterHost & { paused(): boolean } = {
+    s, started: true, cine: null, speed: 1, logOpen: false,
+    view: { w: 390, h: 844, tw: 64, cam: { x: 0, y: 0 }, cy: 0, top: 0, bottom: 1 },
+    flags: { chased: false, starving: false },
+    paused: () => paused, later: (f, ms) => { timers.push({ at: now + ms, f }); }, emit: () => {}, nextId: () => id++,
+    levelUp: () => true,
+  };
+  const snd = recorder();
+  const p = new Presenter(host, snd.port);
+  return {
+    s, p, snd, host,
+    pause: (v: boolean) => { paused = v; },
+    /** Moves the clock to `t`, firing timers on the way. */
+    at: (t: number) => { now = t; for (const x of timers.filter((x) => x.at <= t)) { timers.splice(timers.indexOf(x), 1); x.f(); } return t; },
+  };
+};
+
+describe('headline beats the game raises carry their meaning (#51)', () => {
+  /** Director primed on the sim as it is. */
+  const running = () => { const k = setup(); k.p.director(k.at(100)); return k; };
+  it('day rollover queues the new-day card, not a beat', () => {
+    const { s, p, at } = running();
+    s.t = (Math.floor(s.t / DAY) + 1) * DAY + 1;
+    p.director(at(200));
+    expect(p.beat).toBeNull();
+    expect(p.dayPending).toBe(Math.floor(s.t / DAY) + 1);
+    p.openDayCard(at(300));
+    expect(p.dayCard?.title).toBe(`DAY ${Math.floor(s.t / DAY) + 1}/${SURVIVE_DAYS}`);
+  });
+  it('a shard pickup is info, with a chime and a hit-stop', () => {
+    const { s, p, snd, at } = running();
+    s.runner.clues += 1;
+    p.director(at(200));
+    expect(p.beat?.kind).toBe('clue'); expect(p.beat?.meaning).toBe('info');
+    expect(snd.names()).toContain('chime');
+    expect(p.hitStopUntil).toBeGreaterThan(200);
+  });
+  it('wanted rising is danger, with a slam', () => {
+    const { s, p, snd, at } = running();
+    s.wanted += 1;
+    p.director(at(200));
+    expect(p.beat?.kind).toBe('wanted'); expect(p.beat?.meaning).toBe('danger');
+    expect(snd.names()).toContain('slam');
+  });
+  it('losing them is good', () => {
+    const { s, p, at } = running();
+    s.log.push({ t: s.t, d: s.d, kind: 'escaped', text: 'lost them', mins: 3 });
+    p.director(at(200));
+    expect(p.beat?.kind).toBe('lost'); expect(p.beat?.meaning).toBe('good');
+  });
+  it('a rival being caught is info', () => {
+    const { s, p, at } = running();
+    s.log.push({ t: s.t, d: s.d, kind: 'rival', text: 'Kai got caught' });
+    p.director(at(200));
+    expect(p.beat?.kind).toBe('rival'); expect(p.beat?.meaning).toBe('info');
+  });
+  it('a beat raised under the day card waits for it to go', () => {
+    const { s, p, at } = running();
+    s.t = (Math.floor(s.t / DAY) + 1) * DAY + 1;
+    p.director(at(200)); p.openDayCard(at(200));
+    s.wanted += 1; p.director(at(300));
+    expect(p.beat).toBeNull();
+    p.runDayCard(at(200 + DAY_CARD_MS));
+    expect(p.dayCard).toBeNull(); expect(p.beat).toMatchObject({ kind: 'wanted' });
+  });
+  it('a new run starts clean', () => {
+    const { s, p, at } = running();
+    s.wanted += 1; p.director(at(200));
+    p.say({ kind: 'npc', id: 1 }, 'Hi', 200);
+    p.reset();
+    expect([p.beat, p.dayCard, p.dayPending, p.radio, p.fx]).toEqual([null, null, null, null, null]);
+    expect(p.bubbles).toEqual([]); expect(p.pops).toEqual([]);
+  });
+});
+
+describe('radio flash (#61)', () => {
+  it('a hunter radio line flashes for a moment, then clears; a plain line does not', () => {
+    const { s, p, snd, at } = setup();
+    p.say({ kind: 'npc', id: 1 }, 'Hello there', at(1000));
+    expect(p.radio).toBeNull();
+    // Only with the 📻 scanner hack (or tapped radios) does the hero hear it (owner's QA round).
+    s.buffs = { scanner: s.t + 240 };
+    const hu = s.hunters.find((x) => x.id === 1)!;
+    hu.district = s.d; hu.pos = { ...s.runner.pos };
+    p.say({ kind: 'hunter', id: 1 }, '📻 Hoodie on the run!', 1000);
+    expect(p.radio?.text).toBe('Hoodie on the run!');
+    expect(p.radio?.call).toBe(`${hu.name.toUpperCase()}-02`);
+    expect(p.bubbles.find((b) => b.who.kind === 'hunter')?.at).toBe(1000);
+    // In earshot: a squelch and a light tick.
+    expect(snd.names()).toContain('squelch');
+    at(3600);
+    expect(p.radio).toBeNull();
+  });
+  it('without the scanner, hunter radio stays off screen: no flash, no bubble, no radio toast', () => {
+    const { s, p, at } = setup();
+    s.buffs = {}; s.revealUntil = 0;
+    p.say({ kind: 'hunter', id: 2 }, '📻 Flanking left.', at(1000));
+    expect(p.radio).toBeNull();
+    expect(p.bubbles.some((b) => b.who.kind === 'hunter' && b.who.id === 2)).toBe(false);
+    s.toasts.push({ t: s.t, text: '📻 They\'re searching round where they lost you.' });
+    p.updateToasts(at(1100));
+    expect(p.radio).toBeNull();
+    // A hunter shouting in plain sight is still heard.
+    p.say({ kind: 'hunter', id: 3 }, 'Hey, you!', 1100);
+    expect(p.bubbles.some((b) => b.who.kind === 'hunter' && b.who.id === 3)).toBe(true);
+  });
+});
+
+describe('rain on the dumpster lid (#52 follow-up)', () => {
+  it('drums only while you hide, unpaused, in the rain; pausing silences it', () => {
+    setWeather(1);
+    try {
+      const { s, p, snd, pause, at } = setup();
+      const rain = () => snd.last('lidRain')?.args[0];
+      p.director(at(100));
+      expect(rain()).toBe(0);
+      s.runner.hiding = { at: s.runner.pos } as never;
+      p.director(at(200));
+      expect(rain()).toBeGreaterThan(0);
+      pause(true); p.director(at(300));
+      expect(rain()).toBe(0);
+      pause(false); p.director(at(400));
+      expect(rain()).toBeGreaterThan(0);
+    } finally { setWeather(null); }
+  });
+});
+
+// ---- The new-day card's turn in the busy queue: Game wires the presenter into it. ----
+
+/** A clock you advance by hand; timers fire in order. */
+class FakeClock {
+  t = 1000;
+  private q: { at: number; f: () => void }[] = [];
+  now = () => this.t;
+  private seeds = 0;
+  seed = () => 424242 + 7919 * this.seeds++;
+  setTimeout = (f: () => void, ms: number) => { this.q.push({ at: this.t + ms, f }); this.q.sort((a, b) => a.at - b.at); };
+  advance(ms: number, g?: Game, fps = 60) {
+    const end = this.t + ms;
+    while (this.t < end) {
+      this.t = Math.min(end, this.t + 1000 / fps);
+      while (this.q.length && this.q[0].at <= this.t) this.q.shift()!.f();
+      g?.frame(this.t);
+    }
+  }
+}
+const memStore = (): Store => { const m = new Map<string, string>(); return { get: (k) => m.get(k) ?? null, set: (k, v) => { m.set(k, v); } }; };
+
+let clk: FakeClock;
+let g: Game;
+beforeEach(() => { clk = new FakeClock(); g = new Game(memStore(), clk); g.setLayout(390, 844, 90, 700); });
+const deployed = (dayCard = false) => {
+  g.enter(); g.introDone(); g.deploy();
+  clk.advance(200 + 4 * DEPLOY.step + 1000, g);
+  g.skipLineup();
+  g.breakoutSkip();
+  if (!dayCard) g.dayPending = null;
+  return g;
+};
+
+describe('new-day card: day x/x and the goal for the day (QA round 4)', () => {
+  const running = () => { deployed(); clk.advance(CINE.ms + 300, g); g.skipTips(); g.tip = null; };
+  const nextDay = () => { g.s.t = (Math.floor(g.s.t / DAY) + 1) * DAY + 1; };
+  it('says day x/x and the owner\'s goal for each day, then the backdoor past the last', () => {
+    expect(dayCardText(1)).toMatchObject({ title: `DAY 1/${SURVIVE_DAYS}`, goals: ['Get new clothes', 'Keep away from hunters', 'Survive'] });
+    expect(dayCardText(2)).toMatchObject({ title: `DAY 2/${SURVIVE_DAYS}`, kicker: 'Survived day 1', goals: ['Get water, food and sleep', 'Survive'], pips: { n: 1, of: SURVIVE_DAYS } });
+    expect(dayCardText(3).goals).toEqual(['Get contacts', 'Find shards', 'Survive']);
+    expect(dayCardText(4).goals).toEqual(['One last day to survive']);
+    for (const d of [SURVIVE_DAYS + 1, SURVIVE_DAYS + 3]) { expect(dayCardText(d)).toMatchObject({ title: `DAY ${d}`, goals: ['Find the backdoor and get out'] }); expect(dayCardText(d).pips).toBeUndefined(); }
+    expect(DAY_GOALS).toHaveLength(SURVIVE_DAYS);
+  });
+  it('day 1 shows once the run starts, then goes after DAY_CARD_MS', () => {
+    deployed(true); clk.advance(BREAKOUT.bars + 100, g);
+    expect(g.tip).toBeNull();
+    expect(g.dayCard?.day).toBe(1);
+    clk.advance(DAY_CARD_MS + 100, g);
+    expect(g.dayCard).toBeNull();
+  });
+  it('waits behind a chat and shows a beat after it ends', () => {
+    running(); clk.advance(DAY_CARD_MS + 100, g); g.tip = null;
+    const talk = { npc: 0 } as never;
+    g.s.talk = talk; nextDay(); clk.advance(200, g);
+    expect(g.dayCard).toBeNull(); expect(g.dayPending).not.toBeNull();
+    g.s.talk = null as never; clk.advance(200, g);
+    expect(g.dayCard).toBeNull();
+    clk.advance(LEVEL_CALM, g);
+    expect(g.dayCard?.day).toBe(Math.floor(g.s.t / DAY) + 1);
+  });
+  it('waits behind an open menu, and holds headline beats while it is up', () => {
+    running(); clk.advance(DAY_CARD_MS + 100, g);
+    g.mapOpen = true; nextDay(); clk.advance(200, g);
+    expect(g.dayCard).toBeNull();
+    g.mapOpen = false; clk.advance(LEVEL_CALM + 200, g);
+    expect(g.dayCard).not.toBeNull();
+    g.beat = null; g.s.wanted += 1; clk.advance(100, g);
+    expect(g.beat).toBeNull();
+    clk.advance(DAY_CARD_MS, g);
+    expect(g.dayCard).toBeNull(); expect(g.beat).toMatchObject({ kind: 'wanted' });
+  });
+});

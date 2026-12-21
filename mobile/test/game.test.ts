@@ -2,8 +2,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { STOP_BACK, roadToward } from '../../src/survival/gpsRoute';
 import { bond, pickPerson, ACT_HOLD, ACT_MAX, ACT_PEOPLE, ENGAGE_ZOOM, nextHop, ARRIVE_MS, BREAKOUT, CINE, DEPART_MS, DEPLOY, CUE_MS, Game, orderNearby, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
-import { lidRainPlaying, setAudioPlatform, unlock } from '../../src/survival/audio';
-import { fakePlatform } from '../../src/survival/fakeAudio';
+import { setAudioPlatform } from '../../src/survival/audio';
 import { MIN_PER_SEC, START, fenceHop, grid, newSim, queue, roofs, spotsNear } from '../../src/survival/sim';
 import { islandAt, storeysAt } from '../../src/survival/roofs';
 import { CITY, GATES, ROADS, gateArrival } from '../../src/survival/city';
@@ -12,14 +11,12 @@ import { SCALE, centre, dist } from '../../src/survival/world';
 import { TITLE_SCENE } from '../../src/survival/titleScene';
 import { LEAKS } from '../../src/survival/meta';
 import { beatMeaning } from '../src/ui/slamPlan';
-import { DAY_CARD_MS, DAY_GOALS, LEVEL_CALM_MS as LEVEL_CALM, dayCardText } from '../src/game/game';
-import { RAIN2D, headPartsFor, rain2D, set3D, setLayerFactory, setWeather, toScreen } from '../../src/survival/render';
+import { RAIN2D, headPartsFor, rain2D, set3D, setLayerFactory, toScreen } from '../../src/survival/render';
 import { HIDEOUT_MS, HIDEOUT_SHOTS, INTRO_SHOTS, crewLines, hideoutFrame, introFrame } from '../../src/survival/story';
 import { gateAt, metroStations, planAt, planBox, pointAlong, roadCurve, roadHops, routeProgress, sideTo, spotAt, stationAt, transferRoute } from '../src/ui/mapGeom';
 import { PortraitCache, portraitModel, portraitRequest } from '../../src/survival/portrait3d';
 import { buildPortraitScene } from '../../src/survival/portraitGL';
 import { drawPortrait } from '../../src/survival/render';
-import { DAY, SURVIVE_DAYS } from '../../src/survival/sim';
 import { debriefTone, dossierData, flipPlan } from '../src/ui/debrief';
 import { CATCH, lockBox } from '../../src/survival/catch';
 import { NONE, colorMatrix, cssFilter, filterTarget, isNone, stepFilter } from '../src/ui/canvasFilter';
@@ -1735,98 +1732,6 @@ describe('portraits (#57)', () => {
   });
 });
 
-describe('headline beats the game raises carry their meaning (#51)', () => {
-  /** In a run, past the cinematic and tips, with the director primed. */
-  const running = () => { deployed(); clk.advance(CINE.ms + 300, g); g.skipTips(); g.tip = null; g.beat = null; clk.advance(100, g); g.beat = null; };
-  it('day rollover raises the new-day card, not a beat', () => {
-    running();
-    g.s.t = (Math.floor(g.s.t / DAY) + 1) * DAY + 1;
-    clk.advance(100, g);
-    expect(g.beat).toBeNull();
-    expect(g.dayCard?.title).toBe(`DAY ${Math.floor(g.s.t / DAY) + 1}/${SURVIVE_DAYS}`);
-  });
-  it('a shard pickup is info', () => {
-    running();
-    g.s.runner.clues += 1;
-    clk.advance(100, g);
-    expect(g.beat?.kind).toBe('clue'); expect(g.beat?.meaning).toBe('info');
-  });
-  it('wanted rising is danger', () => {
-    running();
-    g.s.wanted += 1;
-    clk.advance(100, g);
-    expect(g.beat?.kind).toBe('wanted'); expect(g.beat?.meaning).toBe('danger');
-  });
-  it('losing them is good', () => {
-    running();
-    g.s.log.push({ t: g.s.t, d: g.s.d, kind: 'escaped', text: 'lost them', mins: 3 });
-    clk.advance(100, g);
-    expect(g.beat?.kind).toBe('lost'); expect(g.beat?.meaning).toBe('good');
-  });
-  it('a rival being caught is info', () => {
-    running();
-    g.s.log.push({ t: g.s.t, d: g.s.d, kind: 'rival', text: 'Kai got caught' });
-    clk.advance(100, g);
-    expect(g.beat?.kind).toBe('rival'); expect(g.beat?.meaning).toBe('info');
-  });
-});
-
-describe('radio flash (#61)', () => {
-  it('a hunter radio line flashes for a moment, then clears; a plain line does not', () => {
-    deployed();
-    clk.advance(CINE.ms + 300, g);
-    const say = (g as unknown as { say: (w: unknown, s: string, n: number) => void }).say.bind(g);
-    say({ kind: 'npc', id: 1 }, 'Hello there', clk.now());
-    expect(g.radio).toBeNull();
-    // Only with the 📻 scanner hack (or tapped radios) does the hero hear it (owner's QA round).
-    g.s.buffs = { scanner: g.s.t + 240 };
-    say({ kind: 'hunter', id: 1 }, '📻 Hoodie on the run!', clk.now());
-    expect(g.radio?.text).toBe('Hoodie on the run!');
-    const hu = g.s.hunters.find((x) => x.id === 1)!;
-    expect(g.radio?.call).toBe(`${hu.name.toUpperCase()}-02`);
-    expect(g.bubbles.find((b) => b.who.kind === 'hunter')?.at).toBe(clk.now());
-    clk.advance(2600, g);
-    expect(g.radio).toBeNull();
-  });
-  it('without the scanner, hunter radio stays off screen: no flash, no bubble, no radio toast', () => {
-    deployed();
-    clk.advance(CINE.ms + 300, g);
-    g.s.buffs = {}; g.s.revealUntil = 0;
-    const say = (g as unknown as { say: (w: unknown, s: string, n: number) => void }).say.bind(g);
-    say({ kind: 'hunter', id: 2 }, '📻 Flanking left.', clk.now());
-    expect(g.radio).toBeNull();
-    expect(g.bubbles.some((b) => b.who.kind === 'hunter' && b.who.id === 2)).toBe(false);
-    g.s.toasts.push({ t: g.s.t, text: '📻 They\'re searching round where they lost you.' });
-    clk.advance(100, g);
-    expect(g.radio).toBeNull();
-    // A hunter shouting in plain sight is still heard.
-    say({ kind: 'hunter', id: 3 }, 'Hey, you!', clk.now());
-    expect(g.bubbles.some((b) => b.who.kind === 'hunter' && b.who.id === 3)).toBe(true);
-  });
-});
-
-describe('rain on the dumpster lid (#52 follow-up)', () => {
-  it('drums only while you hide, unpaused, in the rain; pausing or ending the run silences it', () => {
-    setAudioPlatform(fakePlatform().platform);
-    unlock();
-    setWeather(1);
-    try {
-      deployed();
-      g.s.runner.hiding = { at: g.s.runner.pos } as never;
-      clk.advance(300, g);
-      expect(lidRainPlaying()).toBe(true);
-      g.settingsOpen = true;
-      clk.advance(300, g);
-      expect(lidRainPlaying()).toBe(false);
-      g.settingsOpen = false;
-      clk.advance(300, g);
-      expect(lidRainPlaying()).toBe(true);
-      g.intro();
-      expect(lidRainPlaying()).toBe(false);
-    } finally { setWeather(null); }
-  });
-});
-
 describe('neon city map (#54)', () => {
   /** What the map draws from the game's layout: every geometry call the plans, roads and metro make. */
   const drawMap = () => {
@@ -2016,46 +1921,5 @@ describe('leaping between roofs (owner, Dec 2026: on a tap, a push or a controll
       n++;
     }
     expect(n).toBeGreaterThan(10);
-  });
-});
-
-describe('new-day card: day x/x and the goal for the day (QA round 4)', () => {
-  const running = () => { deployed(); clk.advance(CINE.ms + 300, g); g.skipTips(); g.tip = null; };
-  const nextDay = () => { g.s.t = (Math.floor(g.s.t / DAY) + 1) * DAY + 1; };
-  it('says day x/x and the owner\'s goal for each day, then the backdoor past the last', () => {
-    expect(dayCardText(1)).toMatchObject({ title: `DAY 1/${SURVIVE_DAYS}`, goals: ['Get new clothes', 'Keep away from hunters', 'Survive'] });
-    expect(dayCardText(2)).toMatchObject({ title: `DAY 2/${SURVIVE_DAYS}`, kicker: 'Survived day 1', goals: ['Get water, food and sleep', 'Survive'], pips: { n: 1, of: SURVIVE_DAYS } });
-    expect(dayCardText(3).goals).toEqual(['Get contacts', 'Find shards', 'Survive']);
-    expect(dayCardText(4).goals).toEqual(['One last day to survive']);
-    for (const d of [SURVIVE_DAYS + 1, SURVIVE_DAYS + 3]) { expect(dayCardText(d)).toMatchObject({ title: `DAY ${d}`, goals: ['Find the backdoor and get out'] }); expect(dayCardText(d).pips).toBeUndefined(); }
-    expect(DAY_GOALS).toHaveLength(SURVIVE_DAYS);
-  });
-  it('day 1 shows once the run starts, then goes after DAY_CARD_MS', () => {
-    deployed(true); clk.advance(BREAKOUT.bars + 100, g);
-    expect(g.tip).toBeNull();
-    expect(g.dayCard?.day).toBe(1);
-    clk.advance(DAY_CARD_MS + 100, g);
-    expect(g.dayCard).toBeNull();
-  });
-  it('waits behind a chat and shows a beat after it ends', () => {
-    running(); clk.advance(DAY_CARD_MS + 100, g); g.tip = null;
-    const talk = { npc: 0 } as never;
-    g.s.talk = talk; nextDay(); clk.advance(200, g);
-    expect(g.dayCard).toBeNull(); expect(g.dayPending).not.toBeNull();
-    g.s.talk = null as never; clk.advance(200, g);
-    expect(g.dayCard).toBeNull();
-    clk.advance(LEVEL_CALM, g);
-    expect(g.dayCard?.day).toBe(Math.floor(g.s.t / DAY) + 1);
-  });
-  it('waits behind an open menu, and holds headline beats while it is up', () => {
-    running(); clk.advance(DAY_CARD_MS + 100, g);
-    g.mapOpen = true; nextDay(); clk.advance(200, g);
-    expect(g.dayCard).toBeNull();
-    g.mapOpen = false; clk.advance(LEVEL_CALM + 200, g);
-    expect(g.dayCard).not.toBeNull();
-    g.beat = null; g.s.wanted += 1; clk.advance(100, g);
-    expect(g.beat).toBeNull();
-    clk.advance(DAY_CARD_MS, g);
-    expect(g.dayCard).toBeNull(); expect(g.beat).toMatchObject({ kind: 'wanted' });
   });
 });
