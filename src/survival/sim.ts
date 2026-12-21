@@ -3114,7 +3114,9 @@ function runNpcs(s: SimState, dt: number) {
     const m = mood(s, n);
     const odd = s.t < r.oocUntil && !!r.oocWhat;
     if ((m === 'hostile' || (odd && m === 'suspicious')) && !unreported(s) && !s.callWarn && !runnerHidden(s) && s.t - n.calledAt > 180
-      && s.t - (s.lastCall[s.d] ?? -1e9) >= CALL.cooldown && dist(n.pos, r.pos) < 25 && eyesOn(s, n.pos)) {
+      // Only from where the call could go through: from further off (up to 25 tiles, as it was) the warning was taken back the
+      // very next tick, and a fast ride past them (decision 188) flashed it every tick.
+      && s.t - (s.lastCall[s.d] ?? -1e9) >= CALL.cooldown && dist(n.pos, r.pos) < CALL.escape && eyesOn(s, n.pos)) {
       s.callWarn = { npc: n.id, d: s.d, until: s.t + CALL.warn };
       n.memory = { at: { ...r.pos }, t: s.t }; // they saw you: a hunter can ask them later (decision 35)
       n.path = []; n.idleUntil = s.t + CALL.warn;

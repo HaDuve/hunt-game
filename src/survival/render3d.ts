@@ -79,6 +79,10 @@ export type Figs = { canvas: Surface2D; cols: number; rows: number; at: { x: num
   heads?: { parts: HeadPart[]; face: 1 | -1;
     /** Pose from figure.ts headPlacement: offset from the resting head spot (model units, right/up), size factor, clockwise tilt (rad), alpha; `show` false: the sprite keeps its own head. */
     dx?: number; dy?: number; scale?: number; tilt?: number; alpha?: number; show?: boolean }[] };
+/** One part of a vehicle (decision 186), ready to draw: its footprint (four corners, cell units), base and height
+ *  (stories), colours, and the colour it glows at night. The first part of a vehicle is its shadow (`h` 0). */
+export type VehBox = { q: { x: number; y: number }[]; b: number; h: number; top: string; side: string; glow?: string };
+export type VehFrame = { parts: VehBox[]; alpha: number };
 export type Frame3D = {
   w: number; h: number; tw: number; camX: number; camY: number; cy: number; nightK: number; blackout: boolean;
   /** 0..1: the catch's cold grey grade (decision 163). */ caught?: number;
@@ -91,6 +95,8 @@ export type Frame3D = {
   binLid?: { x: number; y: number; k: number; side: number; lift: number } | null;
   /** Smoke bomb clouds (decision 175, smoke.ts smokeFx) and whether reduced motion is on. */
   smoke?: SmokeFx[]; calm?: boolean;
+  /** Traffic (decision 186): rebuilt every frame, a few hundred quads at most. */
+  vehicles?: VehFrame[];
 };
 
 /** World height of one 2D "story" (0.2 tile widths of screen height at a 30° camera). */
@@ -978,6 +984,7 @@ export class Renderer3D {
     if (changed) { this.U.uFac.value!.needsUpdate = true; this.shadowDirty = true; }
     this.stage.update(f.stage);
     this.liftLid(f.binLid ?? null);
+    this.drawVehicles(f.vehicles ?? []);
     this.district.visible = !f.stage || f.stage.sink > 0.12;
     this.light(f, t);
     // Shadows are redrawn only when walls moved or the sun did, and at most about 8 times a second.
@@ -1065,6 +1072,34 @@ export class Renderer3D {
       this.U.uNeonP.value[li].set(e.x, e.z, e.y); this.U.uNeonC.value[li].copy(col(e.color)).multiplyScalar(on * levels[li] * (e.on === undefined ? 1 : 0.6));
     }
     for (; li < NEONS; li++) { this.U.uNeonP.value[li].set(0, -99, 0); this.U.uNeonC.value[li].setRGB(0, 0, 0); }
+  }
+
+  /** Traffic (decision 186): one dynamic mesh, in world coordinates (the static shader ignores the model matrix). It takes
+   *  the shadow map but casts none (that map is redrawn only when walls or the sun move); a dark footprint stands in. */
+  private vehMesh: THREE.Mesh | null = null;
+  private drawVehicles(vs: VehFrame[]) {
+    const old = this.vehMesh;
+    if (!vs.length) { if (old) old.visible = false; return; }
+    const g = new Geo();
+    for (const v of vs) {
+      if (v.alpha < 0.35) continue;
+      for (const p of v.parts) {
+        const y0 = p.b * SH, y1 = (p.b + p.h) * SH, top = col(p.top), side = col(p.side), o: QOpt = p.glow ? { glow: col(p.glow) } : {};
+        const at = (i: number, y: number): V3 => [p.q[i].x, y, p.q[i].y];
+        // Corners are rear-left, front-left, front-right, rear-right: flip the winding if the top would face down.
+        const ccw = (p.q[1].x - p.q[0].x) * (p.q[3].y - p.q[0].y) - (p.q[1].y - p.q[0].y) * (p.q[3].x - p.q[0].x) < 0;
+        const ord = ccw ? [0, 1, 2, 3] : [0, 3, 2, 1];
+        if (p.h <= 0) { g.quad(at(ord[0], y0), at(ord[1], y0), at(ord[2], y0), at(ord[3], y0), top, { n: [0, 1, 0] }); continue; }
+        g.quad(at(ord[0], y1), at(ord[1], y1), at(ord[2], y1), at(ord[3], y1), top, { ...o, n: [0, 1, 0] });
+        for (let k = 0; k < 4; k++) { const i = ord[k], j = ord[(k + 1) % 4]; g.quad(at(i, y0), at(j, y0), at(j, y1), at(i, y1), side, { ...o, dark: 0.8 }); }
+      }
+    }
+    const geo = g.build();
+    if (!old) {
+      const m = new THREE.Mesh(geo, this.world('static'));
+      m.receiveShadow = true; m.castShadow = false; m.frustumCulled = false;
+      this.scene.add(m); this.vehMesh = m;
+    } else { old.geometry.dispose(); old.geometry = geo; old.visible = true; }
   }
 
   /** Lift the lid of the dumpster you peek out of (decision 173): hinged on the far edge, the peek edge rises. */

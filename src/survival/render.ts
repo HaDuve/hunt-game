@@ -23,12 +23,14 @@ export { roundRect } from './paint';
 import type { DoorSide, HideoutFrame, IntroFrame } from './story';
 /** What the stage needs of a frame: a hideout frame (decision 159) or an intro one (decision 162). */
 export type StageShot = Pick<HideoutFrame, 'cam' | 'trace' | 'alarm' | 'sticks' | 'leave' | 'seats' | 'sink'> & Partial<Pick<IntroFrame, 'screen' | 'shards'>> & { id: HideoutFrame['id'] | IntroFrame['id'] };
-import type { Ball, Bld, RecBox, Renderer3D, Scene3D, Sign } from './render3d';
+import type { Ball, Bld, RecBox, Renderer3D, Scene3D, Sign, VehBox, VehFrame } from './render3d';
 import { pingRing } from './catch';
 import { smokeFx } from './smoke';
 import { smokeSprites } from './smoke2d';
 import type { TitleScene } from './titleScene';
 import { edgeFade, walkerFade } from './transit';
+import type { LightSource } from './night';
+import { VEH, partCorners, riderOf, vehFade, vehParts, type Vehicle } from './traffic';
 import { BinSide, PEEK, binEdge, peekSees, BODY, CLUES, DURATION, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, npcInBed, runnerHidden, CALL, nightK as nightOf, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH, roofs, sees, traversal, onRoof, roofHeat, huntHere, hunterRuns, runningOn } from './sim';
 import { searchRadius } from './pursuit';
 
@@ -883,6 +885,54 @@ function van(ctx: CanvasRenderingContext2D, v: View, x: number, y: number, now: 
 }
 const CAR_PAINT: [string, string, string][] = [['#d9534f', '#b8403c', '#9c3431'], ['#3f7fd9', '#3369b5', '#285693'], ['#e9e9ec', '#cfcfd4', '#b4b4bb'], ['#2f3540', '#262b34', '#1d2128'], ['#e8b23a', '#c9962c', '#a87b22']];
 /** A small hatchback, 0.72 × 0.4 cells, headlights blinking while it waits for you. */
+/** Traffic on screen (decision 186): how long a honk's label stays up (game minutes), headlight pools at night. */
+export const TRAFFIC_LOOK = { honk: 0.5, beam: 4, beamR: 6, beamK: 0.75, hazard: '#ffb020' } as const;
+/** A vehicle's boxes where it stands; at night head and tail lamps glow, and a hacked alarm blinks them amber. */
+function vehicleParts(veh: Vehicle, nightK: number, blink: boolean): VehBox[] {
+  const out: VehBox[] = [{ q: partCorners(veh.pos, veh.dir, { a0: -VEH[veh.kind].len / 2 - 0.15, a1: VEH[veh.kind].len / 2 + 0.15, c0: -VEH[veh.kind].wid / 2 - 0.15, c1: VEH[veh.kind].wid / 2 + 0.15, b: 0, h: 0, top: '', side: '' }), b: 0.004, h: 0, top: '#0b0d12', side: '#0b0d12' }];
+  for (const p of vehParts(veh.kind, veh.paint, veh.kind === 'bike' ? riderOf(veh.id) : undefined)) {
+    const lit = p.light && (blink && p.light !== 'sign' ? TRAFFIC_LOOK.hazard : nightK > 0.3 ? (p.light === 'head' ? '#fff6d0' : p.light === 'tail' ? '#ff3030' : '#ffcf40') : undefined);
+    out.push({ q: partCorners(veh.pos, veh.dir, p), b: p.b, h: p.h, top: lit && p.light !== 'sign' ? lit : p.top, side: lit ?? p.side, glow: lit });
+  }
+  return out;
+}
+/** Headlight pools ahead of a vehicle, in the night shade's light format (tiles). */
+function headBeams(veh: Vehicle): LightSource[] {
+  const ux = Math.cos(veh.dir), uy = Math.sin(veh.dir), a = VEH[veh.kind].len / 2 + TRAFFIC_LOOK.beam;
+  return [{ x: veh.pos.x + ux * a, y: veh.pos.y + uy * a, r: veh.kind === 'bike' ? TRAFFIC_LOOK.beamR * 0.6 : TRAFFIC_LOOK.beamR, k: TRAFFIC_LOOK.beamK, kind: 'lamp' }];
+}
+/** A vehicle in 2D: a shadow, then each box (sides facing the camera, then the top), lowest first. */
+function vehicle2D(ctx: CanvasRenderingContext2D, v: View, parts: VehBox[], alpha: number, nightK: number) {
+  const sh = v.tw * 0.2;
+  ctx.save(); ctx.globalAlpha = alpha;
+  const [shadow, ...rest] = parts;
+  ctx.globalAlpha = alpha * 0.3;
+  poly(ctx, shadow.q.map((c) => toScreen(v, c.x, c.y)), shadow.top);
+  ctx.globalAlpha = alpha;
+  const order = rest.map((p, i) => ({ p, i, d: p.q.reduce((s, c) => s + c.x + c.y, 0) })).sort((a, b) => a.p.b - b.p.b || a.d - b.d);
+  for (const { p } of order) {
+    const g = p.q.map((c) => toScreen(v, c.x, c.y)), lo = (i: number) => lift(g[i], p.b * sh), hi = (i: number) => lift(g[i], (p.b + p.h) * sh);
+    const cx = (p.q[0].x + p.q[2].x) / 2, cy = (p.q[0].y + p.q[2].y) / 2;
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4, mx = (p.q[i].x + p.q[j].x) / 2 - cx, my = (p.q[i].y + p.q[j].y) / 2 - cy;
+      if (mx + my <= 0) continue;
+      poly(ctx, [lo(i), lo(j), hi(j), hi(i)], p.glow ?? shade(p.side, mx > my ? 0.78 : 0.92));
+    }
+    poly(ctx, [hi(0), hi(1), hi(2), hi(3)], p.top);
+  }
+  // Lamps at night: a soft glow over each lit box.
+  if (nightK > 0.3) {
+    ctx.globalCompositeOperation = 'lighter';
+    for (const p of rest) {
+      if (!p.glow) continue;
+      const c = toScreen(v, (p.q[0].x + p.q[2].x) / 2, (p.q[0].y + p.q[2].y) / 2), r = v.tw * 0.09;
+      const grd = ctx.createRadialGradient(c.x, c.y - p.b * sh, 0, c.x, c.y - p.b * sh, r);
+      grd.addColorStop(0, p.glow); grd.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.globalAlpha = alpha * 0.6 * nightK; ctx.fillStyle = grd; ctx.fillRect(c.x - r, c.y - p.b * sh - r, 2 * r, 2 * r);
+    }
+  }
+  ctx.restore();
+}
 function parkedCar(ctx: CanvasRenderingContext2D, v: View, x: number, y: number, paint: [string, string, string], now: number) {
   const sh = v.tw * 0.2;
   ctx.fillStyle = 'rgba(0,0,0,0.25)';
@@ -1322,7 +1372,7 @@ function ring(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, f:
 }
 
 /** What each action's progress ring shows: drawn glyph names (never emoji; the world has its own sprites, #63). */
-export const ACTION_ICON: Record<string, string> = { jack: 'phone', pick: 'hide', dealJoker: 'chat', dealMeal: 'food', dealShard: 'shard', chat: 'chat', food: 'food', water: 'water', couch: 'couch', copy: 'mirror', lift: 'car', drink: 'water', search: 'bin', sleep: 'zzz', pickup: 'shard', leave: 'door', go: 'compass', hop: 'hop', hide: 'hide', tip: 'phone', read: 'board', swap: 'shirt', leftovers: 'box', tap: 'tapwater', climb: 'ladder', descend: 'ladder', leap: 'hop', ride: 'zip', dropIn: 'skylight', rain: 'barrel', forage: 'leaf' };
+export const ACTION_ICON: Record<string, string> = { jack: 'phone', pick: 'hide', dealJoker: 'chat', dealMeal: 'food', dealShard: 'shard', chat: 'chat', food: 'food', water: 'water', couch: 'couch', copy: 'mirror', lift: 'car', drink: 'water', search: 'bin', sleep: 'zzz', pickup: 'shard', leave: 'door', go: 'compass', hop: 'hop', hide: 'hide', tip: 'phone', read: 'board', swap: 'shirt', leftovers: 'box', tap: 'tapwater', climb: 'ladder', descend: 'ladder', leap: 'hop', ride: 'zip', dropIn: 'skylight', rain: 'barrel', forage: 'leaf', hitch: 'hop', alarm: 'signal' };
 /** The world's fixed signs and badges, as glyph names. */
 export const WORLD_SIGN = { phone: 'phone', clothes: 'shirt', shard: 'shard', exitOpen: 'door', exitShut: 'lock', lift: 'car', reveal: 'ping', revealed: 'shield', chase: 'bang', look: 'ask', clue: 'signal', rival: 'walk', call: 'phone', contact: 'star', fixer: 'chat', card: 'shard', nemesis: 'skull', boss: 'crown', elite: 'rank' } as const;
 
@@ -1417,7 +1467,7 @@ function nightShade(ctx: CanvasRenderingContext2D, v: View, s: SimState, k: numb
   if (L.width !== w || L.height !== h) { L.width = w; L.height = h; shadeSig = ''; }
   // Battery (decision 74): with no beam in view and the camera still, last frame's darkness is still right.
   const rc = tileToCell(s.runner.pos), rp = toScreen(v, rc.x, rc.y);
-  const sig = fans.length ? '' : [Math.round(toScreen(v, 0, 0).x), Math.round(toScreen(v, 0, 0).y), v.tw.toFixed(2), k.toFixed(2), blackout(s) ? 1 : 0, lights.length, ladderGlow.length, Math.round(rp.x), Math.round(rp.y), v.w, v.h].join(',');
+  const sig = fans.length ? '' : [Math.round(toScreen(v, 0, 0).x), Math.round(toScreen(v, 0, 0).y), v.tw.toFixed(2), k.toFixed(2), blackout(s) ? 1 : 0, lights.length, lights.reduce((a, l) => a + Math.round(l.x * 7 + l.y * 13), 0), ladderGlow.length, Math.round(rp.x), Math.round(rp.y), v.w, v.h].join(',');
   if (sig && sig === shadeSig) { ctx.drawImage(L as unknown as CanvasImageSource, 0, 0, v.w, v.h); return; }
   shadeSig = sig;
   const c = L.getContext('2d')!;
@@ -1819,7 +1869,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     }
   }
   // Lamps, lit doorways and phone booths throw pools of light on the ground (the same sources the rules use, decision 99).
-  const lights = nightK > 0 && !blackoutNow ? districtLight(s.d).sources : [];
+  // A copy: headlights (decision 186) join the district's lamps for this frame.
+  const lights = nightK > 0 && !blackoutNow ? [...districtLight(s.d).sources] : [];
   if (lights.length && !use3) {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
@@ -2153,6 +2204,26 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       },
     });
   }
+  // Traffic (decision 186): cars, taxis, vans and bikes on the streets, with their lights on at night.
+  const vehs3: VehFrame[] = [];
+  if (!s.travel && s.traffic?.d === s.d) for (const veh of s.traffic.cars) {
+    if (!inLid(veh.pos)) continue;
+    const fa = fadeOf(`v${veh.id}`, seen(veh.pos), now, dtMs) * vehFade(s.d, veh, s.t);
+    if (fa <= 0.01) continue;
+    const cc = tileToCell(veh.pos), alarm = veh.alarm !== undefined && s.t < veh.alarm, blink = alarm && Math.floor(now / 260) % 2 === 0;
+    const parts = vehicleParts(veh, nightK, blink);
+    if (nightK > 0.3) for (const l of headBeams(veh)) lights.push(l);
+    sprites.push({
+      depth: cc.x + cc.y,
+      draw: () => {
+        if (use3) vehs3.push({ parts, alpha: fa });
+        else vehicle2D(ctx, v, parts, fa, nightK);
+        const p = toScreen(v, cc.x, cc.y), top = (VEH[veh.kind].tall ? 1.4 : 0.9) * v.tw * 0.2;
+        if (alarm) overlays.push(() => { ctx.save(); ctx.globalAlpha = fa * (blink ? 1 : 0.55); plate(ctx, p.x, p.y - top - 10 * scale, 'ALARM', scale, NEON.danger, 'bang'); ctx.restore(); });
+        else if (s.t - veh.honkAt < TRAFFIC_LOOK.honk) overlays.push(() => { ctx.save(); ctx.globalAlpha = fa; plate(ctx, p.x, p.y - top - 10 * scale, 'HONK!', scale, '#c98a12'); ctx.restore(); });
+      },
+    });
+  }
   if (!s.travel) {
     const a = animate('runner', me.pos, dtMs, runningOn(s));
     const rp = runnerPose(s, a, now);
@@ -2224,7 +2295,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     R3!.frame(scene3D(d), {
       w: v.w, h: v.h, tw: v.tw, camX: v.cam.x, camY: v.cam.y, cy: v.cy, nightK, blackout: blackoutNow, caught: v.caught, now, dt: dtMs, figs: atlas3(v, people), fog: fogBuf, fogKey,
       binLid: binOpen ? { ...binOpen, lift: PEEK_ANIM.lift } : null,
-      walls: wallN, kind: d.kind, smoke, calm: !!v.calm, ...(v.scene ? { wet: v.scene.wet, rain: v.scene.rain } : weatherAt(s.t)), hour: v.scene ? v.scene.hour : (s.t / 60) % 24,
+      walls: wallN, kind: d.kind, smoke, calm: !!v.calm, vehicles: vehs3, ...(v.scene ? { wet: v.scene.wet, rain: v.scene.rain } : weatherAt(s.t)), hour: v.scene ? v.scene.hour : (s.t / 60) % 24,
     });
   }
   // 3D lights the night itself; a lighter veil of the same darkness keeps the rules' light and shadow readable (decision 99).

@@ -38,6 +38,8 @@ export const TRAFFIC = {
   stop: [3, 6] as const,
   /** A hacked car alarm (sim.ts): the car stands with its hazards on and its horn going this long. */
   alarm: 24,
+  /** The slowest a vehicle rolls up to what's ahead before it stops (tiles per game minute). */
+  crawl: 0.4,
   /** Fade in this long after pulling away from the curb (game minutes). */
   fadeIn: 1,
 } as const;
@@ -284,6 +286,13 @@ function driveOff(d: number, v: Vehicle, k: (i: number) => number): boolean {
 
 // ---------- geometry ----------
 const fwd = (v: Vehicle) => ({ x: Math.cos(v.dir), y: Math.sin(v.dir) });
+/** A part's footprint as both renderers draw it: four corners in cell units (rear-left, front-left, front-right, rear-right). */
+export function partCorners(pos: Pos, dir: number, p: VehPart): Pos[] {
+  const ux = Math.cos(dir), uy = Math.sin(dir), at = (a: number, c: number): Pos => ({ x: (pos.x + ux * a - uy * c + 0.5) / SCALE, y: (pos.y + uy * a + ux * c + 0.5) / SCALE });
+  return [at(p.a0, p.c0), at(p.a1, p.c0), at(p.a1, p.c1), at(p.a0, p.c1)];
+}
+/** A courier's jacket and skin, by vehicle id (bikes carry their rider). */
+export const riderOf = (id: number) => ({ jacket: ['#ff3fd0', '#22e6ff', '#f0b429', '#3dff9a', '#e2574c'][Math.floor(hash(id, 31, 7) * 5)], skin: ['#f1c9a5', '#c99a72', '#8d5a3b', '#5a3a28'][Math.floor(hash(id, 32, 7) * 4)] });
 /** Where p is relative to a vehicle: along its length (+ ahead of its middle) and across it (+ to its right). */
 export function local(v: Vehicle, p: Pos): { a: number; c: number } {
   const u = fwd(v), dx = p.x - v.pos.x, dy = p.y - v.pos.y;
@@ -421,7 +430,8 @@ export function stepTraffic(tr: Traffic, t: number, dt: number, seed: number, pe
     const next = v.route[0], dNext = dist(v.pos, next);
     if (v.route.length > 1 && dNext < 4) { const a2 = Math.atan2(v.route[1].y - next.y, v.route[1].x - next.x), a1 = Math.atan2(next.y - v.pos.y, next.x - v.pos.x); if (Math.abs(angDiff(a1, a2)) > 0.3) want = Math.min(want, TRAFFIC.turn); }
     const gap = Math.min(gapCar, gapPerson);
-    if (gap < TRAFFIC.look) want = Math.min(want, Math.max(0, S.speed * (gap - TRAFFIC.gap) / (TRAFFIC.look - TRAFFIC.gap)));
+    // Ease off toward what's ahead, but roll up to it (a crawl, not a slower and slower approach that never ends).
+    if (gap < TRAFFIC.look) want = Math.min(want, Math.max(TRAFFIC.crawl, S.speed * (gap - TRAFFIC.gap) / (TRAFFIC.look - TRAFFIC.gap)));
     // A person stepping out right in front of a moving vehicle: a hard brake (the sim has them react).
     if (person && gapPerson < 2.2 && v.v > 1.4 && t - v.brakeAt > 10) { v.brakeAt = t; ev.push({ kind: 'brake', car: v.id, at: { ...v.pos }, who: person.who, id: person.id }); }
     if (gap < TRAFFIC.gap + 0.4 || (v.alarm && t < v.alarm)) {
