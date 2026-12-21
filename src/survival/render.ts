@@ -368,14 +368,14 @@ function rimFigure(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: nu
   ca.clearRect(0, 0, rimA.width, rimA.height); cb.clearRect(0, 0, rimB.width, rimB.height);
   const ox = W / 2, oy = H - 16 * scale;
   figure(ca, v, { x: ox, y: oy }, look, a, seed, { ...o, alpha: 1 });
-  const t = Math.max(1.4, 1.8 * scale);
+  const t = Math.max(0.8, 0.9 * scale);
   for (let i = 0; i < 8; i++) cb.drawImage(rimA as never, Math.round(Math.cos(i * Math.PI / 4) * t), Math.round(Math.sin(i * Math.PI / 4) * t));
   cb.globalCompositeOperation = 'source-in'; cb.fillStyle = g.col; cb.fillRect(0, 0, W, H);
   cb.globalCompositeOperation = 'destination-out'; cb.drawImage(rimA as never, 0, 0);
   cb.globalCompositeOperation = 'source-over';
   ctx.save();
   ctx.globalAlpha = g.k * (0.85 + 0.15 * Math.sin(now / 260));
-  ctx.shadowColor = g.col; ctx.shadowBlur = 7 * scale;
+  ctx.shadowColor = g.col; ctx.shadowBlur = 3 * scale;
   ctx.drawImage(rimB as never, p.x - ox, p.y - oy);
   ctx.restore();
 }
@@ -387,7 +387,7 @@ function rimCell(ctx: CanvasRenderingContext2D, v: View, at: Pos, g: Glow, now: 
   ctx.globalAlpha = g.k * (0.8 + 0.2 * Math.sin(now / 260));
   ctx.beginPath(); pts.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y))); ctx.closePath();
   ctx.fillStyle = g.col; ctx.globalAlpha *= 0.12; ctx.fill(); ctx.globalAlpha /= 0.12;
-  ctx.strokeStyle = g.col; ctx.lineWidth = Math.max(1.5, 2 * scale); ctx.shadowColor = g.col; ctx.shadowBlur = 10 * scale; ctx.lineJoin = 'round';
+  ctx.strokeStyle = g.col; ctx.lineWidth = Math.max(1, 1.1 * scale); ctx.shadowColor = g.col; ctx.shadowBlur = 4 * scale; ctx.lineJoin = 'round';
   ctx.stroke();
   ctx.restore();
 }
