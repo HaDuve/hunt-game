@@ -208,15 +208,14 @@ describe('the threat screen and the city map render (#54)', () => {
 
 describe('the title, save slots and finale render in neon noir (#62)', () => {
   const crew = (n: number) => Array.from({ length: n }, (_, i) => ({ alias: ['Wren', 'Moth', 'Vex'][i], hood: i + 1, run: i + 2 }));
-  it('the title renders the SURVIVE / THE CITY lockup, the goal track and the play button', async () => {
+  it('the title renders the MANHUNT logo, the goal track and the play button', async () => {
     const { Title } = await import('../src/ui/Covers');
     g.meta.runs = 4; g.meta.wins = 2; g.meta.crew = crew(2);
     const html = render(h(Title, { insets }));
-    expect(text(html)).toContain('SURVIVE');
-    expect(text(html)).toContain('THE CITY');
+    expect(text(html)).toContain('MANHUNT');
+    expect(text(html)).not.toContain('SURVIVE');
     expect(html).toContain('Stop the corporation: 2 of 3 copies of the evidence out, 1 copy to go');
     expect(html).toContain('Start run 5');
-    expect(html).toContain(T.magenta); // THE CITY is the magenta half of the lockup
   });
   it('the finale after a won campaign: the broadcast, one city screen per crew member, the herald and the danger-red chyron', async () => {
     const { Finale } = await import('../src/ui/Campaign');
