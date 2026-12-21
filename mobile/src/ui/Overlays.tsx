@@ -8,7 +8,7 @@ import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-
 import { CITY } from '../../../src/survival/city';
 import type { TravelMode } from '../../../src/survival/sim';
 import type { Pos } from '../../../src/survival/world';
-import { CLUES, JOKER_INFO, gpsGoal, goalIcon, RIVALS, clock, huntersHere, jokerWait, inkOn, rivalColour, rumoured } from '../../../src/survival/sim';
+import { CLUES, JOKER_INFO, gpsGoal, goalIcon, RIVALS, clock, huntersHere, jokerRunning, jokerWait, inkOn, rivalColour, rumoured } from '../../../src/survival/sim';
 import * as sfx from '../../../src/survival/audio';
 import { JOKER_SHORT, type Game } from '../game/game';
 import { JOKER_DEFS, JOKER_GROUPS, type Joker } from '../../../src/survival/jokers';
@@ -64,7 +64,7 @@ const RoundX = ({ onPress, label = 'Close' }: { onPress: () => void; label?: str
 /** Joker overlay (decision 71): pauses the game and lays out your hand; tap a card to read it, confirm to play. */
 export function Jokers({ maxWidth }: { maxWidth: number }) {
   const g = useGameObj();
-  const j = useGame((x) => x.jOpen ? { hand: x.s.jokers, draft: x.s.draft, size: x.handInfo().size, sel: x.jSel, burner: x.s.perks.includes('burner'), wait: x.s.jokers.map((k) => jokerWait(x.s, k)) } : null);
+  const j = useGame((x) => x.jOpen ? { hand: x.s.jokers, draft: x.s.draft, size: x.handInfo().size, sel: x.jSel, burner: x.s.perks.includes('burner'), wait: x.s.jokers.map((k) => jokerWait(x.s, k)), live: x.s.jokers.map((k) => jokerRunning(x.s, k)) } : null);
   // A mouse over a card previews its text without picking it (W1 "jokers hover preview").
   const [peek, setPeek] = useState<{ kind: 'hand' | 'draft'; i: number } | null>(null);
   if (!j) return null;
@@ -83,7 +83,7 @@ export function Jokers({ maxWidth }: { maxWidth: number }) {
         <Text style={font('sm', '800', { textAlign: 'center', lineHeight: u(13.5) })}>{inf.name}</Text>
         <Text style={[type.tele('micro', HACK_TONE[JOKER_DEFS[k].rarity]), { letterSpacing: u(1) }]}>{RARITY[JOKER_DEFS[k].rarity].name.toUpperCase()}</Text>
         <Text style={font('xs', '500', { textAlign: 'center', color: T.muted, lineHeight: u(12.5) })}>{JOKER_SHORT[k]}</Text>
-        {wait ? <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: u(r.sm), backgroundColor: A.void(0.82), alignItems: 'center', justifyContent: 'center', gap: u(4) }}><Icon e="battery" size="lg" color={T.amber} /><Text style={type.num('md', '800')}>{fmtWait(wait)}</Text></View> : null}
+        {wait ? <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: u(r.sm), backgroundColor: A.void(0.82), alignItems: 'center', justifyContent: 'center', gap: u(4) }}><Icon e={kind === 'hand' && j.live[i] ? inf.icon : 'battery'} size="lg" color={T.amber} /><Text style={type.num('md', '800')}>{kind === 'hand' && j.live[i] ? 'RUNNING' : fmtWait(wait)}</Text></View> : null}
       </Press>
     );
   };
@@ -112,10 +112,12 @@ export function Jokers({ maxWidth }: { maxWidth: number }) {
           <>
             <View style={{ flexDirection: 'row', gap: u(12), alignItems: 'center', backgroundColor: T.well, borderWidth: 1, borderColor: T.edge, borderRadius: u(r.sm), paddingVertical: u(11), paddingHorizontal: u(12) }}>
               <Icon e={info.icon} size="xxl" color={T.amber} />
-              <View style={{ flex: 1 }}><Text style={type.label('base')}>{info.name}</Text><Text style={[type.tele('micro', T.muted), { marginTop: u(2) }]}>{`${JOKER_GROUPS[JOKER_DEFS[(pk || sel) as Joker].group].name} · ${RARITY[JOKER_DEFS[(pk || sel) as Joker].rarity].name}`}</Text><Text style={[type.body('md'), { marginTop: u(3) }]}>{info.text} <Text style={{ color: T.muted }}>{j.burner ? 'Recompiles 6 h after you run it.' : 'Burned when you run it.'}</Text></Text></View>
+              <View style={{ flex: 1 }}><Text style={type.label('base')}>{info.name}</Text><Text style={[type.tele('micro', T.muted), { marginTop: u(2) }]}>{`${JOKER_GROUPS[JOKER_DEFS[(pk || sel) as Joker].group].name} · ${RARITY[JOKER_DEFS[(pk || sel) as Joker].rarity].name}`}</Text><Text style={[type.body('md'), { marginTop: u(3) }]}>{info.text} <Text style={{ color: T.muted }}>{j.burner ? 'Recompiles 6 h after its effect ends.' : 'Burned when you run it.'}</Text></Text></View>
             </View>
             {j.sel!.kind === 'hand' && j.wait[j.sel!.i] ? (
-              <Btn tier="primary" size="lg" locked={`The burner recharges: ready in ${fmtWait(j.wait[j.sel!.i])}`} onPress={() => {}}>{`Recharging · ready in ${fmtWait(j.wait[j.sel!.i])}`}</Btn>
+              j.live[j.sel!.i]
+                ? <Btn tier="primary" size="lg" locked="Still running: the burner recharges once it ends" onPress={() => {}}>{'Running · recharges after it ends'}</Btn>
+                : <Btn tier="primary" size="lg" locked={`The burner recharges: ready in ${fmtWait(j.wait[j.sel!.i])}`} onPress={() => {}}>{`Recharging · ready in ${fmtWait(j.wait[j.sel!.i])}`}</Btn>
             ) : (
               <Btn tier="primary" size="lg" sound="none" glyph="a" onPress={() => g.confirmJoker()}>{j.sel!.kind === 'draft' ? `Load ${JOKER_INFO[sel].name}` : `Run ${JOKER_INFO[sel].name}`}</Btn>
             )}

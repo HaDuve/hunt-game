@@ -3,7 +3,7 @@ import { BARRIERS, CITY, KINDS, OPPOSITE, ROADS, Side, planCity } from './city';
 import { cleanAlias, typingAlias, ALIAS_MAX, claim, districtCount, finalePending, LEAKS, newGamePlus, newMeta, nextStep, parseMeta, planRun, rewards, rivalCrew, settle, rngOf, RunSummary } from './meta';
 import { debriefData } from './story';
 import { cleanName, LIMITS } from '../../backend/leaderboard/src/board';
-import { districtLight, newSim, pingEvery, PING, JAMMER, handSize, tick, useJoker, jokerWait, PERK_TUNING, npcInBed, hour, RIVALS, rivalsLeft } from './sim';
+import { districtLight, newSim, pingEvery, PING, JAMMER, handSize, tick, useJoker, jokerWait, jokerRunning, JOKER_TIME, PERK_TUNING, npcInBed, hour, RIVALS, rivalsLeft } from './sim';
 
 const sum = (o: Partial<RunSummary> = {}): RunSummary => ({ kind: 'caught', cause: 'ping', start: 'oldtown', catcher: { name: 'Vex', app: { skin: 1, hair: 2, len: 1, beard: false }, nemesis: false }, nemesisInPlay: false, loyal: [], days: 1, shards: 0, ...o });
 
@@ -207,12 +207,60 @@ describe('meta-progression', () => {
     expect(s.runner.needs.thirst).toBe(100);
     for (let i = 0; i < 4 * 60; i++) tick(s, 0.25); // past 2h
     expect(s.runner.needs.thirst).toBeLessThan(100);
+    s.jokers[1] = 'rations'; // an instant hack: its recharge starts right away
     const n = s.jokers.length, j = s.jokers[1];
     useJoker(s, 1);
     expect(s.jokers.length).toBe(n); // kept
     expect(jokerWait(s, j)).toBe(PERK_TUNING.jokerRecharge);
     useJoker(s, 1); // still recharging: nothing happens
     expect(jokerWait(s, j)).toBe(PERK_TUNING.jokerRecharge);
+  });
+  it('Burner hacks start recharging only once their effect ends (owner QA, Dec 2026)', () => {
+    const base = newSim(3);
+    const s = newSim(3, { ...base.setup, perks: ['burner'] });
+    for (const h of s.hunters) h.district = (s.d + 1) % 4;
+    // A timed hack: 10 h off the grid, then the 6 h recharge.
+    s.jokers = ['regen', 'decoy'];
+    useJoker(s, 0);
+    expect(jokerRunning(s, 'regen')).toBe(true);
+    expect(jokerWait(s, 'regen')).toBe(JOKER_TIME.regen + PERK_TUNING.jokerRecharge);
+    for (let i = 0; i < 4 * 60; i++) tick(s, 0.25);
+    expect(jokerWait(s, 'regen')).toBe(JOKER_TIME.regen - 60 + PERK_TUNING.jokerRecharge);
+    // An open-ended one: the decoy holds until a ping hits it, then the hunters' calm runs out, then it recharges.
+    s.offGridUntil = 0;
+    useJoker(s, 1);
+    expect(jokerRunning(s, 'decoy')).toBe(true);
+    tick(s, 0.25);
+    expect(jokerRunning(s, 'decoy')).toBe(true); // planted, waiting for the ping
+    s.ping.next = s.t + 2;
+    let t = 0;
+    while (s.ping.decoy && t++ < 4 * 60 * 24) tick(s, 0.25);
+    expect(s.ping.decoy).toBeNull();
+    const hit = s.t;
+    expect(jokerRunning(s, 'decoy')).toBe(true);
+    const calm = s.jokerLive!.decoy! - hit;
+    expect(calm).toBeGreaterThan(0);
+    while (jokerRunning(s, 'decoy') && t++ < 4 * 60 * 24) tick(s, 0.25);
+    expect(s.result).toBeFalsy();
+    expect(jokerWait(s, 'decoy')).toBeGreaterThan(PERK_TUNING.jokerRecharge - 1);
+    expect(jokerWait(s, 'decoy')).toBeLessThanOrEqual(PERK_TUNING.jokerRecharge);
+  });
+  it('Burner safehouse recharges only after you leave it', () => {
+    const base = newSim(3);
+    const s = newSim(3, { ...base.setup, perks: ['burner', 'safehouse'] });
+    for (const h of s.hunters) h.district = (s.d + 1) % 4;
+    useJoker(s, 0);
+    expect(s.escort).toBeTruthy();
+    expect(jokerRunning(s, 'safehouse')).toBe(true);
+    let t = 0;
+    while (!s.stay && t++ < 4 * 60 * 6) tick(s, 0.25);
+    expect(s.stay?.npc).toBeNull();
+    expect(jokerRunning(s, 'safehouse')).toBe(true);
+    while (s.stay && t++ < 4 * 60 * 30) tick(s, 0.25);
+    expect(s.stay).toBeNull();
+    tick(s, 0.25);
+    expect(jokerRunning(s, 'safehouse')).toBe(false);
+    expect(jokerWait(s, 'safehouse')).toBe(PERK_TUNING.jokerRecharge);
   });
   it('places your nemesis in the planned district with their face', () => {
     const m = newMeta();

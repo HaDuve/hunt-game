@@ -490,6 +490,9 @@ export type SimState = {
   jokers: Joker[];
   /** Burner phone: when each kind of joker is ready again (jokers aren't used up). */
   jokerReady: Partial<Record<Joker, number>>;
+  /** Burner phone: hacks whose effect still runs, and until when (game minutes). Their recharge only starts once it ends
+   *  (owner QA, Dec 2026): a safehouse holds while you walk there and sleep in it, a decoy until the ping hits it. */
+  jokerLive?: Partial<Record<Joker, number>>;
   /** Timed jokers in play (jokers.ts): until when each lasts. Optional for older saves. */
   buffs?: Buffs;
   /** Packed lunch: needs hold still until then. */
@@ -970,6 +973,7 @@ export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()
   s.ping = { next: s.t + PING.every, warned: false, last: null, decoy: null };
   s.jokers = [pick(s, START_JOKERS)];
   s.jokerReady = {};
+  s.jokerLive = {};
   s.fedUntil = 0;
   s.draft = null;
   s.revealUntil = 0;
@@ -3550,6 +3554,7 @@ export function tick(s: SimState, dt: number) {
   if (day > s.restockDay) { s.restockDay = day; for (const ps of s.people) for (const n of ps) n.stock = { ...n.stockMax }; }
   runPing(s);
   runSmoke(s);
+  runJokerLive(s);
   runRivals(s);
   if (s.travel) {
     if (s.t >= s.travel.arrive) arrive(s);
@@ -3667,6 +3672,8 @@ function runPing(s: SimState) {
     nemesisRead(s, d, at, R, hs);
   }
   note(s, 'ping', decoyed ? 'Ping hit your decoy' : `Ping${covered ? ' (under cover, vague)' : ''}: ${hs.length} hunter${hs.length === 1 ? '' : 's'} sent`, { d });
+  // The hunters stay calm a while after the decoy: the burner only starts recharging once that's over.
+  if (decoyed && s.jokerLive?.decoy !== undefined) s.jokerLive.decoy = s.t + JOKER_TIME.decoyCalm * jokerDayK(s, 'decoy');
   if (decoyed) for (const h of s.hunters.filter((x) => x.district === d)) { h.suspicion = 0; h.blindUntil = Math.max(h.blindUntil, s.t + JOKER_TIME.decoyCalm * jokerDayK(s, 'decoy')); }
   toast(s, decoyed ? '📡 PING! It hits your 🎭 decoy.'
     : r.sleep?.quality === 'couch' ? `📡 PING! The walls blur it. ${hs.length} hunter${hs.length === 1 ? '' : 's'} search outside; you're safe in here.`
@@ -3678,7 +3685,40 @@ export function pickJoker(s: SimState, j: Joker) {
   if (s.jokers.length < handSize(s)) s.jokers.push(j);
   toast(s, `${CAT.joker.emoji} ${JOKER_INFO[j].icon} ${JOKER_INFO[j].name} loaded on your ${DECK.one}.`);
 }
-/** Burner phone: minutes until this joker can be played again (0 = ready). */
+/** When a hack's effect ends, as known the moment you run it (game minutes; `s.t` or earlier for an instant one).
+ *  The open-ended ones (safehouse, decoy) run on as long as `jokerHolds` says so. */
+function jokerEffectEnd(s: SimState, j: Joker): number {
+  const def = JOKER_DEFS[j];
+  if (def.mins) return s.buffs?.[j] ?? s.t;
+  switch (j) {
+    case 'reveal': return s.revealUntil;
+    case 'scan': return s.t + JOKER_TIME.scanReveal * jokerDayK(s, 'scan');
+    case 'regen': return s.offGridUntil ?? s.t;
+    case 'blackout': return s.blackoutUntil;
+    case 'smoke': return s.t + Math.max(JOKER_TIME.smokeBlind * jokerDayK(s, 'smoke'), SMOKE.minutes + SMOKE.fade);
+    case 'flashbang': return s.t + JOKER_FX.flashbang.blind;
+    default: return s.t;
+  }
+}
+/** Open-ended hacks still at work: the safehouse while you walk to it or stay in it, the decoy until a ping hits it. */
+function jokerHolds(s: SimState, j: Joker): boolean {
+  if (j === 'safehouse') return s.escort?.npc === null || s.stay?.npc === null;
+  if (j === 'decoy') return !!s.ping.decoy;
+  return false;
+}
+/** Burner phone: hacks still running push their recharge on; a finished one starts its countdown from when it ended. */
+function runJokerLive(s: SimState) {
+  const live = s.jokerLive;
+  if (!live) return;
+  for (const j of Object.keys(live) as Joker[]) {
+    if (jokerHolds(s, j)) live[j] = Math.max(live[j]!, s.t);
+    s.jokerReady[j] = live[j]! + PERK_TUNING.jokerRecharge;
+    if (s.t >= live[j]! && !jokerHolds(s, j)) delete live[j];
+  }
+}
+/** Burner phone: is this hack's effect still running (its recharge hasn't started yet)? */
+export const jokerRunning = (s: SimState, j: Joker) => s.jokerLive?.[j] !== undefined;
+/** Burner phone: minutes until this joker can be played again (0 = ready). Counts the rest of a running effect too. */
 export const jokerWait = (s: SimState, j: Joker) => Math.max(0, Math.ceil((s.jokerReady?.[j] ?? 0) - s.t));
 export function useJoker(s: SimState, i: number) {
   const j = s.jokers[i];
@@ -3729,8 +3769,12 @@ export function useJoker(s: SimState, i: number) {
     s.revealUntil = Math.max(s.revealUntil, s.t + JOKER_TIME.scanReveal * jokerDayK(s, 'scan'));
   }
   playNewJoker(s, j);
-  // Burner phone: you keep it, and it recharges.
-  if (s.perks.includes('burner') || implant(s, 'compiler')) s.jokerReady[j] = s.t + PERK_TUNING.jokerRecharge;
+  // Burner phone: you keep it, and it recharges once its effect is over (owner QA, Dec 2026).
+  if (s.perks.includes('burner') || implant(s, 'compiler')) {
+    const end = jokerEffectEnd(s, j);
+    if (end > s.t || jokerHolds(s, j)) (s.jokerLive ??= {})[j] = Math.max(end, s.t);
+    s.jokerReady[j] = Math.max(end, s.t) + PERK_TUNING.jokerRecharge;
+  }
   else if (s.rpg && rpgRand(s.rpg) < skill(s, 'mirror')) toast(s, `💽 Mirror RAM kept a copy of ${JOKER_INFO[j].name}.`);
   else s.jokers.splice(i, 1);
 }
