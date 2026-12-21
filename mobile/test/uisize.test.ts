@@ -12,8 +12,8 @@ vi.mock('react-native-reanimated', async () => (await import('./rn-mock')).reani
 vi.mock('react-native-svg', async () => (await import('./rn-mock')).svg());
 vi.mock('../src/ui/Portrait', async () => (await import('./rn-mock')).portrait());
 
-import { Game, parseSettings, type Store } from '../src/game/game';
-import { FS, IC, MIN_H, MIN_W, TOUCH, UI_SIZES, fitScale, font, setUiScale, type, u, ut } from '../src/ui/theme';
+import { Game, parseSettings, snapUi, type Store } from '../src/game/game';
+import { FS, IC, LAND_H, MIN_H, MIN_W, TOUCH, UI_MARKS, UI_MAX, UI_MIN, fitScale, font, maxFit, setUiScale, type, u, ut } from '../src/ui/theme';
 import { GameContext } from '../src/ui/useGame';
 import { setAudioPlatform } from '../../src/survival/audio';
 
@@ -59,52 +59,79 @@ describe('the tokens', () => {
 });
 
 describe('fitting the screen', () => {
-  it('desktop gets every size as asked', () => {
-    for (const s of UI_SIZES) expect(fitScale(s.k, 1440, 900)).toBe(s.scale);
+  it('the slider goes to 3× the old largest step (XL)', () => {
+    expect(UI_MAX).toBeCloseTo(3 * UI_MARKS[UI_MARKS.length - 1].scale, 5);
+    expect(UI_MIN).toBe(UI_MARKS[0].scale);
   });
-  it('a larger size stops where the layout still has the smallest phone\'s room, and never goes under Default', () => {
-    expect(fitScale('xl', 390, 844)).toBeCloseTo(390 / MIN_W, 5);
-    expect(390 / fitScale('xl', 390, 844)).toBeGreaterThanOrEqual(MIN_W - 1e-9);
-    expect(fitScale('large', 390, 844)).toBe(1.15);
-    expect(fitScale('xl', 320, 568)).toBe(1);
-    expect(fitScale('large', 320, 568)).toBe(1);
-    expect(fitScale('xl', 1024, 600)).toBeCloseTo(600 / MIN_H, 5); // short landscape window: the height caps it
+  it('a big screen gets the whole range as asked', () => {
+    expect(fitScale(UI_MAX, 3840, 2160)).toBe(UI_MAX);
+    for (const s of UI_MARKS) expect(fitScale(s.scale, 1440, 900)).toBe(s.scale);
   });
-  it('Small always applies (it only makes room)', () => {
-    expect(fitScale('small', 320, 568)).toBe(0.9);
+  it('a portrait screen stops where the layout still has the smallest phone\'s room, and never goes under Default', () => {
+    expect(fitScale(1.3, 390, 844)).toBeCloseTo(390 / MIN_W, 5);
+    expect(390 / fitScale(UI_MAX, 390, 844)).toBeGreaterThanOrEqual(MIN_W - 1e-9);
+    expect(844 / fitScale(UI_MAX, 390, 844)).toBeGreaterThanOrEqual(MIN_H - 1e-9);
+    expect(fitScale(1.15, 390, 844)).toBe(1.15);
+    expect(fitScale(UI_MAX, 320, 568)).toBe(1);
+  });
+  it('a landscape screen lays out wide, so it may go further: down to the landscape floor, never below the old cap', () => {
+    expect(fitScale(UI_MAX, 1440, 900)).toBeCloseTo(900 / LAND_H, 5); // 188%, was 161%
+    expect(fitScale(UI_MAX, 1920, 1080)).toBeCloseTo(1080 / LAND_H, 5);
+    expect(fitScale(UI_MAX, 2560, 1440)).toBeCloseTo(3, 5);
+    for (const [w, h] of [[1024, 600], [700, 690], [1280, 800], [844, 390]]) expect(maxFit(w, h)).toBeGreaterThanOrEqual(Math.max(1, Math.min(w / MIN_W, h / MIN_H)) - 1e-9);
+  });
+  it('below Default always applies (it only makes room)', () => {
+    expect(fitScale(0.9, 320, 568)).toBe(0.9);
   });
 });
 
 describe('the setting', () => {
-  it('defaults to Default, ignores junk, and keeps the controls choice', () => {
-    expect(parseSettings(null)).toEqual({ controls: 'tap', ui: 'default', mode: 'mouse' });
-    expect(parseSettings('{"controls":"thumbs"}')).toEqual({ controls: 'thumbs', ui: 'default', mode: 'twinstick' });
-    expect(parseSettings('{"ui":"huge"}').ui).toBe('default');
-    expect(parseSettings('{"ui":"xl"}').ui).toBe('xl');
-    expect(parseSettings('not json')).toEqual({ controls: 'tap', ui: 'default', mode: 'mouse' });
+  it('defaults to 1, takes a scale, snaps it to the slider\'s steps and range, and keeps the controls choice', () => {
+    expect(parseSettings(null)).toEqual({ controls: 'tap', ui: 1, mode: 'mouse' });
+    expect(parseSettings('{"controls":"thumbs"}')).toEqual({ controls: 'thumbs', ui: 1, mode: 'twinstick' });
+    expect(parseSettings('{"ui":"huge"}').ui).toBe(1);
+    expect(parseSettings('{"ui":2.5}').ui).toBe(2.5);
+    expect(parseSettings('{"ui":2.53}').ui).toBe(2.55);
+    expect(parseSettings('{"ui":99}').ui).toBe(UI_MAX);
+    expect(parseSettings('{"ui":0.1}').ui).toBe(UI_MIN);
+    expect(parseSettings('{"ui":"constructor"}').ui).toBe(1);
+    expect(parseSettings('not json')).toEqual({ controls: 'tap', ui: 1, mode: 'mouse' });
+    expect(snapUi(1.15)).toBe(1.15); expect(snapUi(3.9)).toBe(3.9);
+  });
+  it('a save from before the slider keeps its size', () => {
+    expect(parseSettings('{"ui":"small"}').ui).toBe(0.9);
+    expect(parseSettings('{"ui":"default"}').ui).toBe(1);
+    expect(parseSettings('{"ui":"large"}').ui).toBe(1.15);
+    expect(parseSettings('{"ui":"xl"}').ui).toBe(1.3);
   });
   it('picking a size applies at once, persists, and comes back on the next launch', () => {
     const store = memStore();
     const g = new Game(store);
     let emits = 0; g.subscribe(() => emits++);
-    g.setUiSize('large');
-    expect(g.settings.ui).toBe('large');
+    g.setUiSize(2.4);
+    expect(g.settings.ui).toBe(2.4);
     expect(emits).toBe(1);
-    expect(JSON.parse(store.m.get('survive.settings')!)).toEqual({ controls: 'tap', ui: 'large', mode: 'mouse' });
-    expect(new Game(store).settings.ui).toBe('large');
-    g.setUiSize('large'); expect(emits).toBe(1); // same size: nothing to do
+    expect(JSON.parse(store.m.get('survive.settings')!)).toEqual({ controls: 'tap', ui: 2.4, mode: 'mouse' });
+    expect(new Game(store).settings.ui).toBe(2.4);
+    g.setUiSize(2.4); expect(emits).toBe(1); // same size: nothing to do
+    g.setUiSize(Number.NaN); expect(g.settings.ui).toBe(2.4);
+    g.setUiSize(10); expect(g.settings.ui).toBe(UI_MAX);
   });
 });
 
 describe('the settings sheet', () => {
   const render = (g: Game, el: ReturnType<typeof h>) => renderToStaticMarkup(h(GameContext.Provider, { value: g }, el));
   const sizes = (html: string) => [...html.matchAll(/&quot;fontSize&quot;:([\d.]+)/g)].map((m) => +m[1]);
-  it('offers the four sizes as a radio group, the current one checked, with a preview', async () => {
+  it('offers a slider from 90% to 390% with − and + steps, the old four sizes as quick picks, and a preview', async () => {
     const { SettingsSheet } = await import('../src/ui/Settings');
-    const g = new Game(memStore()); g.setUiSize('large'); g.openSettings();
+    const g = new Game(memStore()); g.setUiSize(1.15); g.openSettings();
     const html = render(g, h(SettingsSheet, { insets: { top: 0, bottom: 0 } }));
-    for (const s of UI_SIZES) expect(html).toContain(`aria-label="Interface size ${s.name}"`);
-    expect(html).toMatch(/aria-label="Interface size Large" data-accessibilityrole="radio"|data-accessibilityrole="radio"[^>]*aria-label="Interface size Large"/);
+    expect(html).toMatch(/aria-label="Interface size"[^>]*data-accessibilityrole="adjustable"|data-accessibilityrole="adjustable"[^>]*aria-label="Interface size"/);
+    expect(html).toMatch(/aria-valuenow="115"/);
+    expect(html).toMatch(/aria-valuemax="390"/);
+    expect(html).toContain('aria-label="Smaller interface"');
+    expect(html).toContain('aria-label="Larger interface"');
+    for (const s of UI_MARKS) expect(html).toContain(`aria-label="Interface size ${s.name}"`);
     expect(html).toContain('Preview of the interface at this size');
   });
   it('every font in the sheet grows by the scale: nothing is left at a fixed size', async () => {

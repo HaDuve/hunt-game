@@ -142,17 +142,22 @@ export type Ending = {
 
 /** Player settings (decision 116). Tap to move is the default; thumb sticks put a joystick under the left thumb and Act under the right. */
 export type Controls = 'tap' | 'thumbs';
-/** Interface size (UI sizing pass, Dec 2026): one setting scales every font, icon and touch target, menus and in-game. */
-export type UiSize = 'small' | 'default' | 'large' | 'xl';
-const UI_SIZE_KEYS: readonly UiSize[] = ['small', 'default', 'large', 'xl'];
-/** `mode`: the control mode last used (see controlMode.ts), so the game opens the way you left it. */
-export type Settings = { controls: Controls; ui: UiSize; mode: ControlMode };
+/** Interface size (UI sizing pass, Dec 2026; slider, decision 191): one scale for every font, icon and touch target, menus
+ *  and in-game. A free value on a slider from UI_MIN to UI_MAX (3× the old largest step, XL = 1.3) in UI_STEP steps. */
+export const UI_MIN = 0.9, UI_MAX = 3.9, UI_STEP = 0.05;
+/** The four steps the setting had before the slider: a save that still holds one comes back at the same size. */
+const UI_LEGACY: Record<string, number> = { small: 0.9, default: 1, large: 1.15, xl: 1.3 };
+/** A scale on the slider: clamped to the range and snapped to a step (so 1.15 stays 1.15, not 1.1500000001). */
+export const snapUi = (v: number): number => +(Math.round(Math.min(UI_MAX, Math.max(UI_MIN, v)) / UI_STEP) * UI_STEP).toFixed(2);
+const parseUi = (v: unknown): number => typeof v === 'number' && Number.isFinite(v) ? snapUi(v) : typeof v === 'string' && Object.hasOwn(UI_LEGACY, v) ? UI_LEGACY[v] : 1;
+/** `ui`: the interface scale (1 = Default). `mode`: the control mode last used (see controlMode.ts), so the game opens the way you left it. */
+export type Settings = { controls: Controls; ui: number; mode: ControlMode };
 /** `finePointer`: the device has a mouse or trackpad, for the mode of a fresh install. */
 export const parseSettings = (raw: string | null, finePointer = false): Settings => {
   let o: Partial<Settings> = {};
   try { o = (JSON.parse(raw ?? '{}') ?? {}) as Partial<Settings>; } catch { /* a broken save: defaults */ }
   const controls: Controls = o.controls === 'thumbs' ? 'thumbs' : 'tap';
-  return { controls, ui: UI_SIZE_KEYS.includes(o.ui as UiSize) ? o.ui as UiSize : 'default', mode: isControlMode(o.mode) ? o.mode : defaultMode(controls, finePointer) };
+  return { controls, ui: parseUi(o.ui), mode: isControlMode(o.mode) ? o.mode : defaultMode(controls, finePointer) };
 };
 /** One frame of controller or keyboard input: stick in screen directions (x right, y down, -1..1) and the buttons held. */
 export type PadBtn = 'run' | 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'start' | 'select' | 'up' | 'down' | 'left' | 'right' | 'map' | 'log';
@@ -1050,8 +1055,10 @@ export class Game {
     sfx.tick(0.8); this.emit();
   }
   /** Interface size: applies at once (the settings sheet is its own live preview) and persists. */
-  setUiSize(k: UiSize) {
-    if (this.settings.ui === k || !UI_SIZE_KEYS.includes(k)) return;
+  setUiSize(v: number) {
+    if (!Number.isFinite(v)) return;
+    const k = snapUi(v);
+    if (this.settings.ui === k) return;
     this.settings = { ...this.settings, ui: k };
     this.store.set(SETTINGS_KEY, JSON.stringify(this.settings));
     sfx.tick(0.8); this.emit();

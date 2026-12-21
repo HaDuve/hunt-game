@@ -2,16 +2,17 @@
 // button map, sound, tips.
 // Opens from the title, the 📜 log during a run, or the controller's View/Select button; the run pauses while it is open.
 import { CAT } from '../../../src/survival/names';
-import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { Platform, Pressable, ScrollView, Text, View, type GestureResponderEvent } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useGame, useGameObj } from './useGame';
-import { FocusLevel, Press } from './focus';
-import { A, fitScale, font, glass, panel, r, T, TOUCH, monoFace, type, u, uiScale, UI_SIZES, ut, useViewport, type UiSize } from './theme';
+import { FocusLevel, measure, Press } from './focus';
+import { A, font, glass, maxFit, panel, r, T, TOUCH, monoFace, type, u, uiScale, UI_MARKS, UI_MAX, UI_MIN, ut, useViewport } from './theme';
 import { Icon } from './Icon';
 import { Badge, Btn, CloseBtn, Meter, MicroGrid } from './kit';
 import { blink, fadeIn, rise } from './anim';
 import * as sfx from '../../../src/survival/audio';
-import type { Controls, PadBtn } from '../game/game';
+import { snapUi, type Controls, type PadBtn } from '../game/game';
 import type { ControlMode } from '../game/controlMode';
 
 // Each control scheme is its picture plus one line on how it plays, and each button or key sits beside the icon and the name
@@ -153,32 +154,76 @@ const Toggle = ({ label, on, onPress, icon }: { label: string; on: boolean; onPr
   </Press>
 );
 
-/** Interface size (UI sizing pass): four steps that scale every font, icon and touch target, menus and in-game. The whole
- *  sheet re-lays out at the new size the moment one is picked, and the sample below is the HUD, a choice and a button as
- *  they will look in a run. On a screen too small for the size asked for, it stops where everything still fits, and says so. */
-function UiSizePicker({ size, onPick }: { size: UiSize; onPick: (k: UiSize) => void }) {
+/** Interface size (UI sizing pass; slider, decision 191): one scale for every font, icon and touch target, menus and in-game,
+ *  from 90% to 390% (3× the old XL). Drag or tap the track, or step with − and + (a controller or keyboard reaches those).
+ *  The value follows the finger while dragging and applies on release, so the track doesn't grow under the finger; the steps
+ *  apply at once. The part of the track this screen can't hold is dimmed: past it the size stops where everything still fits. */
+function UiSizePicker({ size, onPick }: { size: number; onPick: (v: number) => void }) {
   const { width, height } = useViewport();
-  const k = uiScale(), W = width * k, H = height * k;
-  const want = UI_SIZES.find((x) => x.k === size)!;
-  const capped = fitScale(size, W, H) < want.scale - 0.001;
+  const k = uiScale(), cap = Math.min(UI_MAX, maxFit(width * k, height * k));
+  const [drag, setDrag] = useState<number | null>(null);
+  const v = drag ?? size;
+  const capped = v > cap + 0.001;
+  const pct = (x: number) => `${((x - UI_MIN) / (UI_MAX - UI_MIN)) * 100}%` as const;
+  // the − and + buttons move to the next tenth, so they land on round sizes
+  const step = (dir: 1 | -1) => onPick(dir > 0 ? Math.floor(size * 10 + 1e-6) / 10 + 0.1 : Math.ceil(size * 10 - 1e-6) / 10 - 0.1);
+  // a drag: the track is measured once on touch-down; the finger's last x is kept so a quick tap still lands if it lifts first
+  const track = useRef<unknown>(null), box = useRef<{ x: number; w: number } | null>(null), finger = useRef({ x: 0, up: false });
+  const at = (px: number, b: { x: number; w: number }) => snapUi(UI_MIN + ((px - b.x) / b.w) * (UI_MAX - UI_MIN));
+  const grant = (e: GestureResponderEvent) => {
+    finger.current = { x: e.nativeEvent.pageX, up: false };
+    box.current = null;
+    void measure(track.current).then((m) => {
+      if (!m) return;
+      box.current = { x: m.x, w: Math.max(1, m.w) };
+      if (finger.current.up) onPick(at(finger.current.x, box.current)); else setDrag(at(finger.current.x, box.current));
+    });
+  };
+  const move = (e: GestureResponderEvent) => { finger.current.x = e.nativeEvent.pageX; if (box.current) setDrag(at(finger.current.x, box.current)); };
+  const release = () => { finger.current.up = true; setDrag(null); if (box.current) onPick(at(finger.current.x, box.current)); };
+  const label = `${Math.round(v * 100)}%`;
   return (
     <View style={{ gap: u(10) }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8) }}>
         <Icon e="eye" size="md" color={T.ink2} />
-        <Text style={type.label('base')}>Interface size</Text>
+        <Text style={[type.label('base'), { flexShrink: 1 }]} numberOfLines={1}>Interface size</Text>
         <View style={{ flex: 1 }} />
-        <Text style={type.tele('xs', capped ? T.amber : T.muted)}>{`${Math.round(k * 100)}%${capped ? ' · max here' : ''}`}</Text>
+        <Text style={type.tele('xs', capped ? T.amber : T.muted)} numberOfLines={1}>{capped ? `${label} · max ${Math.round(k * 100)}%` : label}</Text>
       </View>
-      <View accessibilityRole="radiogroup" accessibilityLabel="Interface size" style={{ flexDirection: 'row', gap: u(4), padding: u(3), borderRadius: u(r.sm), backgroundColor: T.well, borderWidth: 1, borderColor: T.line }}>
-        {UI_SIZES.map((x) => {
-          const on = x.k === size;
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(6) }}>
+        <SizeStep e="minus" label="Smaller interface" disabled={size <= UI_MIN + 0.001} onPress={() => step(-1)} />
+        <View accessible accessibilityRole="adjustable" accessibilityLabel="Interface size"
+          accessibilityValue={{ min: Math.round(UI_MIN * 100), max: Math.round(UI_MAX * 100), now: Math.round(v * 100), text: label }}
+          {...(Platform.OS === 'web' ? { 'aria-valuemin': Math.round(UI_MIN * 100), 'aria-valuemax': Math.round(UI_MAX * 100), 'aria-valuenow': Math.round(v * 100), 'aria-valuetext': label } : null)}
+          accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+          onAccessibilityAction={(e) => step(e.nativeEvent.actionName === 'increment' ? 1 : -1)}
+          onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true} onResponderTerminationRequest={() => false}
+          onResponderGrant={grant} onResponderMove={move} onResponderRelease={release} onResponderTerminate={release}
+          style={{ flex: 1, height: ut(TOUCH), justifyContent: 'center', paddingHorizontal: u(11), cursor: 'pointer' } as never}>
+          <View ref={track as never} collapsable={false} style={{ height: u(22), justifyContent: 'center' }}>
+          {/* the rail: filled to the value, the stretch past what fits here dimmed and hatched amber */}
+          <View style={{ height: u(8), borderRadius: u(4), backgroundColor: T.well, borderWidth: 1, borderColor: T.line, overflow: 'hidden' }}>
+            {cap < UI_MAX ? <View style={{ position: 'absolute', top: 0, bottom: 0, left: pct(cap), right: 0, backgroundColor: A.amber(0.12) }} /> : null}
+            <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: pct(Math.min(v, cap)), backgroundColor: T.cyan }} />
+          </View>
+          {/* 1×, 2×, 3× ticks */}
+          {[1, 2, 3].map((x) => <View key={x} pointerEvents="none" style={{ position: 'absolute', left: pct(x), top: '50%', width: 1, height: u(14), marginTop: -u(7), backgroundColor: T.lineHi }} />)}
+          <View pointerEvents="none" style={{ position: 'absolute', left: pct(v), top: '50%', width: u(22), height: u(22), marginLeft: -u(11), marginTop: -u(11), borderRadius: u(11),
+            backgroundColor: drag !== null ? T.ink : T.cyan, borderWidth: 2, borderColor: capped ? T.amber : T.bg }} />
+          </View>
+        </View>
+        <SizeStep e="plus" label="Larger interface" disabled={size >= UI_MAX - 0.001} onPress={() => step(1)} />
+      </View>
+      {/* the old four steps as quick picks */}
+      <View style={{ flexDirection: 'row', gap: u(4) }}>
+        {UI_MARKS.map((x) => {
+          const on = Math.abs(size - x.scale) < 0.001;
           return (
-            <Press key={x.k} accessibilityRole="radio" accessibilityLabel={`Interface size ${x.name}`} accessibilityState={{ checked: on }} onPress={() => onPick(x.k)}
+            <Press key={x.name} accessibilityRole="button" accessibilityLabel={`Interface size ${x.name}`} accessibilityState={{ selected: on }} onPress={() => onPick(x.scale)}
               style={(ps) => [{ flex: 1, minHeight: ut(TOUCH), borderRadius: u(r.xs), alignItems: 'center', justifyContent: 'center', gap: u(1), borderWidth: 1,
-                backgroundColor: on ? `${T.cyan}22` : (ps as { hovered?: boolean }).hovered ? A.white(0.08) : 'transparent', borderColor: on ? `${T.cyan}88` : 'transparent' }, { transform: [{ translateY: ps.pressed ? 1 : 0 }] }]}>
-              {/* "Aa" drawn at the step's own proportion, so the four read as a ramp */}
-              <Text style={font(Math.round(13 * x.scale), '800', { color: on ? T.cyan : T.ink2, lineHeight: u(Math.round(15 * x.scale)) })}>Aa</Text>
+                backgroundColor: on ? `${T.cyan}22` : (ps as { hovered?: boolean }).hovered ? A.white(0.08) : T.well, borderColor: on ? `${T.cyan}88` : T.line }, { transform: [{ translateY: ps.pressed ? 1 : 0 }] }]}>
               <Text style={type.tele('micro', on ? T.cyan : T.muted)}>{x.name}</Text>
+              <Text style={type.num('xs', on ? '800' : '600')}>{`${Math.round(x.scale * 100)}%`}</Text>
             </Press>
           );
         })}
@@ -187,6 +232,13 @@ function UiSizePicker({ size, onPick }: { size: UiSize; onPick: (k: UiSize) => v
     </View>
   );
 }
+const SizeStep = ({ e, label, disabled, onPress }: { e: string; label: string; disabled: boolean; onPress: () => void }) => (
+  <Press accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress} tip={label}
+    style={(ps) => [{ width: ut(TOUCH), height: ut(TOUCH), borderRadius: u(r.sm), alignItems: 'center', justifyContent: 'center', borderWidth: 1, opacity: disabled ? 0.4 : 1,
+      backgroundColor: (ps as { hovered?: boolean }).hovered ? T.wellHi : T.well, borderColor: T.line }, { transform: [{ translateY: ps.pressed ? 1 : 0 }] }]}>
+    <Icon e={e} size="md" color={T.ink} weight={2.4} />
+  </Press>
+);
 
 /** The preview: a slice of the in-game HUD, a choice tile and a body line, built from the same tokens as the real thing. */
 function UiSizeSample() {
