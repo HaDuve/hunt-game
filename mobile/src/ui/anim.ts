@@ -84,6 +84,8 @@ export const lvlRing = (delay = 0, ms = 900) => run({ '0%': { opacity: 0.95, tra
 export const spark = (dx: number, dy: number, delay: number, ms = 850) => run({ '0%': { opacity: 1, transform: [{ translateX: 0 }, { translateY: 0 }, { scale: 1.2 }, { rotate: '45deg' }] }, '100%': { opacity: 0, transform: [{ translateX: dx }, { translateY: dy }, { scale: 0.2 }, { rotate: '45deg' }] } }, ms, { delay, ease: cubicBezier(0.05, 0.8, 0.3, 1) });
 /** The XP bar runs from where it stood to full. */
 export const xpFill = (from: number, delay = 0, ms = 420) => run({ from: { width: `${Math.round(from * 100)}%` }, to: { width: '100%' } }, ms, { delay, ease: 'ease-in' });
+/** A slot-machine reel (level-up spin): the strip rolls up `dist` and lands with a small kick past its stop and back. */
+export const reelSpin = (dist: number, ms: number) => run({ '0%': { transform: [{ translateY: 0 }] }, '90%': { transform: [{ translateY: -dist - 7 }] }, '100%': { transform: [{ translateY: -dist }] } }, ms, { ease: cubicBezier(0.3, 0.1, 0.25, 1) });
 /** A white flash that lands once (on the full XP bar, the screen on impact). */
 export const flashAt = (delay: number, ms = 380, peak = 1) => run({ '0%': { opacity: 0 }, '18%': { opacity: peak }, '100%': { opacity: 0 } }, ms, { delay, ease: 'ease-out' });
 /** The impact's kick: two quick jolts. */

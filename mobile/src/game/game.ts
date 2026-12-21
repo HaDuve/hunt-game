@@ -167,6 +167,9 @@ export const STEER = { dead: 0.15, repeatMs: 380, repeatEveryMs: 150, holdMs: 70
 export const EDGE_CLOSE_MS = 500;
 /** The level-up screen: how long the burst plays before the three skills deal in; a queued pick's burst is shorter. */
 export const LEVEL_BURST_MS = 1400, LEVEL_NEXT_MS = 750;
+/** Then the slot machine (QA: "keeps the player guessing"): the three slots spin through implants for this long and stop
+ *  one after another, left to right, at these shares of it. Only each slot's rarity colour shows while it spins. */
+export const LEVEL_SPIN_MS = 2500, LEVEL_REEL_STOPS = [0.62, 0.81, 1] as const;
 /** How long a waiting level-up holds after a chat or a chase ends, so the screen doesn't slam in on the last line. */
 export const LEVEL_CALM_MS = 1200;
 /** What a level-up must not cut into (playtest: "levelups don't disrupt chats or chases"): a conversation, a chase or
@@ -386,7 +389,9 @@ export class Game {
   /** A level-up just landed: the joker button glows until you open it. */
   levelAt = 0;
   /** The level-up screen (decision 171): the run pauses, a burst plays, then three skills. One at a time; more wait in line. */
-  lvl: { id: number; level: number; bonus: boolean; at: number; ms: number; phase: 'burst' | 'pick'; left: number } | null = null;
+  lvl: { id: number; level: number; bonus: boolean; at: number; ms: number; phase: 'burst' | 'spin' | 'pick'; left: number; spinAt?: number } | null = null;
+  /** The slot machine's sound: when the next reel tick plays, and how many reels have landed. */
+  private spinTickAt = 0; private reelsDown = 0;
   /** The skill card a controller, keyboard or the thumb button would take. */
   lvlSel = 0;
   /** The level each banked pick came from, oldest first (a bonus pick from the crew's jobs says so). */
@@ -676,13 +681,51 @@ export class Game {
     this.levelAt = now;
     this.emit();
   }
-  /** Tap, Ⓐ or back during the burst: straight to the three skills. */
-  skipLevelBurst() { if (this.lvl?.phase === 'burst') { this.lvl = { ...this.lvl, phase: 'pick' }; this.emit(); } }
+  /** Tap, Ⓐ or back during the burst: on to the slot machine; during the spin: every reel stops at once. */
+  skipLevelBurst() {
+    if (this.lvl?.phase === 'burst') this.startSpin(this.frameNow);
+    else if (this.lvl?.phase === 'spin') this.landSpin(true);
+  }
+  /** The three slots start spinning (no spin with reduced motion: the skills are just there). */
+  private startSpin(now: number) {
+    if (!this.lvl) return;
+    if (this.reducedMotion) { this.lvl = { ...this.lvl, phase: 'pick' }; this.emit(); return; }
+    this.lvl = { ...this.lvl, phase: 'spin', spinAt: now };
+    this.spinTickAt = now; this.reelsDown = 0;
+    sfx.whoosh(0.5);
+    this.emit();
+  }
+  /** Every reel down: the picks take touches. `skipped`: the rest landed at once, one heavier thunk for all of them. */
+  private landSpin(skipped = false) {
+    if (this.lvl?.phase !== 'spin') return;
+    const o = skillOffer(this.s) ?? [], best = Math.max(0, ...o.map((c) => c.rarity));
+    if (skipped) { sfx.slam(); sfx.buzz(30); }
+    if (best >= 2) { sfx.chime(best >= 3 ? [784, 988, 1175, 1568, 1976] : [784, 1175, 1568]); sfx.buzz([30, 40, 60]); }
+    this.lvl = { ...this.lvl, phase: 'pick' };
+    this.emit();
+  }
+  /** The slot machine's clock: ticks that slow down as the reels do, a thunk as each one lands (higher for rarer). */
+  private spinFrame(now: number) {
+    const l = this.lvl;
+    if (l?.phase !== 'spin' || l.spinAt === undefined) return;
+    const e = now - l.spinAt, o = skillOffer(this.s) ?? [];
+    while (this.reelsDown < LEVEL_REEL_STOPS.length && e >= LEVEL_REEL_STOPS[this.reelsDown] * LEVEL_SPIN_MS) {
+      const r = o[this.reelsDown]?.rarity ?? 0;
+      sfx.pickup(2 + r * 3, 0.9); sfx.tick(0.55, 0.07); sfx.buzz(r >= 2 ? [25, 20, 35] : 18);
+      this.reelsDown++;
+    }
+    if (e >= LEVEL_SPIN_MS) { this.landSpin(); return; }
+    if (now >= this.spinTickAt) {
+      sfx.tick(1.1 - 0.4 * (e / LEVEL_SPIN_MS), 0.03);
+      // Fast at the start, slowing to a crawl by the last reel.
+      this.spinTickAt = now + 45 + 190 * Math.pow(e / LEVEL_SPIN_MS, 2);
+    }
+  }
   selectSkill(i: number) { if (this.lvl && this.lvlSel !== i) { this.lvlSel = i; sfx.tick(0.8); this.emit(); } }
   /** Take one of the three skills a level-up offers (decision 170). The next banked pick follows at once; after the
    *  last, the run carries on. */
   takeSkill(i: number) {
-    if (this.lvl?.phase === 'burst') return;
+    if (this.lvl && this.lvl.phase !== 'pick') return;
     const o = pickSkill(this.s, i);
     if (!o) return;
     sfx.pickup(6 + o.rarity * 3); sfx.chime(o.rarity >= 2 ? [784, 988, 1175, 1568, 1976] : [784, 1175, 1568]); sfx.buzz(o.rarity >= 2 ? [30, 40, 60] : 20);
@@ -749,7 +792,7 @@ export class Game {
     if (this.screen !== 'none' || !this.started || this.s.result) return false;
     if (this.overview) { this.endOverview(); return true; }
     if (this.tip) { this.dismissTip(); return true; }
-    // The level-up waits for its pick: back only skips the burst.
+    // The level-up waits for its pick: back only skips the burst and the spin.
     if (this.lvl) { this.skipLevelBurst(); return true; }
     if (this.jOpen) { this.closeJokers(); return true; }
     if (this.curMenu()) { this.closeMenu(); return true; }
@@ -1218,7 +1261,7 @@ export class Game {
     if (!this.started || s.result || s.travel || this.screen !== 'none') return;
     if (this.overview) { this.endOverview(); return; }
     if (this.tip) { this.dismissTip(); return; }
-    if (this.lvl) { if (this.lvl.phase === 'burst') this.skipLevelBurst(); else this.takeSkill(this.lvlSel); return; }
+    if (this.lvl) { if (this.lvl.phase !== 'pick') this.skipLevelBurst(); else this.takeSkill(this.lvlSel); return; }
     if (this.jOpen) { this.confirmJoker(); return; }
     if (inputLocked(s)) { sfx.sfx('locked'); return; }
     const m = this.curMenu();
@@ -2310,7 +2353,8 @@ export class Game {
     this.checkPin();
     this.nightCues();
     this.checkTips(now);
-    if (this.lvl?.phase === 'burst' && now - this.lvl.at >= this.lvl.ms) { this.lvl = { ...this.lvl, phase: 'pick' }; this.emit(); }
+    if (this.lvl?.phase === 'burst' && now - this.lvl.at >= this.lvl.ms) this.startSpin(now);
+    this.spinFrame(now);
     if (!this.lvl && (s.rpg?.picks ?? 0) > 0 && this.levelReady()) this.openLevelUp(now);
     if (s.draft && this.draftShown !== s.draft && !this.tip && !this.jOpen && !this.lvl) { this.draftShown = s.draft; this.openJokers(); }
     if (this.screen === 'none' && s.result && this.endAt && now >= this.endAt) { this.settleRun(); this.screen = 'result'; this.later(() => { sfx.slam(); sfx.buzz(60); }, 150); if (s.result.kind === 'win') this.later(() => sfx.chime(), 400); }

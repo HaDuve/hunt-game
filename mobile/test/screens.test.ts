@@ -379,7 +379,7 @@ describe('the level-up screen shows ranks and your build as paths (decision 179)
     rp.offer = [{ key: 'camel', rarity: 0 }, { key: 'cool', rarity: 1 }, { key: 'lungs', rarity: 2 }];
     for (let i = 0; i < 40 && !g.lvl; i++) clk.advance(100, g);
     expect(g.lvl).toBeTruthy();
-    g.skipLevelBurst();
+    g.skipLevelBurst(); g.skipLevelBurst();
     expect(g.lvl!.phase).toBe('pick');
   };
   it('the three picks are just icons; name, effect, rank and set progress live in their labels and hover cards', async () => {

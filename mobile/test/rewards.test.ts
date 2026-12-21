@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { Game, Store } from '../src/game/game';
 import { setAudioPlatform } from '../../src/survival/audio';
 import { gainXp, levelNeed, skillOffer } from '../../src/survival/rpg';
-import { DEPLOY, LEVEL_BURST_MS, LEVEL_CALM_MS, LEVEL_NEXT_MS, levelBusy } from '../src/game/game';
+import { DEPLOY, LEVEL_BURST_MS, LEVEL_CALM_MS, LEVEL_NEXT_MS, LEVEL_SPIN_MS, levelBusy } from '../src/game/game';
 
 setAudioPlatform({ makeContext: () => null, load: () => null, save: () => {}, vibrate: () => {}, onHidden: () => {} });
 
@@ -47,7 +47,7 @@ describe('rewards on screen', () => {
     clk.advance(2000, g);
     expect(g.pops.length).toBe(0);
   });
-  it('a level-up pauses the run, plays its burst, then offers three skills; taking one carries on', () => {
+  it('a level-up pauses the run, plays its burst, spins the slots, then offers three skills; taking one carries on', () => {
     const { g, clk } = deployed();
     gainXp(g.s, levelNeed(1) + 1, g.s.runner.pos);
     clk.advance(50, g);
@@ -57,6 +57,12 @@ describe('rewards on screen', () => {
     expect(g.paused()).toBe(true);
     expect(g.jOpen).toBe(false);
     clk.advance(LEVEL_BURST_MS + 50, g);
+    expect(g.lvl!.phase).toBe('spin');
+    g.takeSkill(0);
+    expect(g.s.rpg!.picks).toBe(1);
+    clk.advance(LEVEL_SPIN_MS - 200, g);
+    expect(g.lvl!.phase).toBe('spin');
+    clk.advance(300, g);
     expect(g.lvl!.phase).toBe('pick');
     expect(g.s.t).toBe(t0);
     expect(skillOffer(g.s)!.length).toBe(3);
@@ -68,14 +74,19 @@ describe('rewards on screen', () => {
     clk.advance(500, g);
     expect(g.s.t).toBeGreaterThan(t0);
   });
-  it('a tap, Ⓐ or back skips the burst; no card can be taken mid-burst, and back never dismisses the pick', () => {
+  it('a tap, Ⓐ or back skips the burst, then stops the spin; no card can be taken before, and back never dismisses the pick', () => {
     const { g, clk } = deployed();
     gainXp(g.s, levelNeed(1) + 1, g.s.runner.pos);
     clk.advance(50, g);
     g.takeSkill(1);
     expect(g.s.rpg!.picks).toBe(1);
     expect(g.back()).toBe(true);
+    expect(g.lvl!.phase).toBe('spin');
+    g.menuMove('right');
+    expect(g.lvlSel).toBe(0);
+    g.act();
     expect(g.lvl!.phase).toBe('pick');
+    expect(g.s.rpg!.picks).toBe(1);
     expect(g.back()).toBe(true);
     expect(g.lvl).not.toBeNull();
     g.menuMove('right'); g.menuMove('right');
@@ -95,7 +106,7 @@ describe('rewards on screen', () => {
     expect(g.lvl).toMatchObject({ level: 2, left: 2, ms: LEVEL_BURST_MS });
     const seen: number[] = [];
     for (let i = 0; i < 3; i++) {
-      g.skipLevelBurst();
+      g.skipLevelBurst(); g.skipLevelBurst();
       seen.push(g.lvl!.level);
       g.takeSkill(0);
       if (i < 2) expect(g.lvl).toMatchObject({ phase: 'burst', ms: LEVEL_NEXT_MS, left: 1 - i });
@@ -110,7 +121,7 @@ describe('rewards on screen', () => {
     clk.advance(50, g);
     g.openJokers();
     expect(g.jOpen).toBe(false);
-    g.skipLevelBurst(); g.takeSkill(0);
+    g.skipLevelBurst(); g.skipLevelBurst(); g.takeSkill(0);
     g.openJokers();
     expect(g.jOpen).toBe(true);
     expect(g.lvl).toBeNull();
@@ -174,9 +185,9 @@ describe('rewards on screen', () => {
     g.s.talk = null;
     clk.advance(LEVEL_CALM_MS + 100, g);
     expect(g.lvl).toMatchObject({ level: 2, left: 1 });
-    g.skipLevelBurst(); g.takeSkill(0);
+    g.skipLevelBurst(); g.skipLevelBurst(); g.takeSkill(0);
     expect(g.lvl).toMatchObject({ level: 3, left: 0, ms: LEVEL_NEXT_MS });
-    g.skipLevelBurst(); g.takeSkill(0);
+    g.skipLevelBurst(); g.skipLevelBurst(); g.takeSkill(0);
     expect(g.lvl).toBeNull();
     expect(g.s.rpg!.picks).toBe(0);
   });

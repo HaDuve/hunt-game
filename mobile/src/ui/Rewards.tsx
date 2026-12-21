@@ -13,8 +13,8 @@ import { A, font, glass, grad, panel, r, RAW, T, tabular, type, u } from './them
 import { Icon, IconText } from './Icon';
 import { CloseBtn, Pips, Section, SheetHead } from './kit';
 import { FocusLevel, Press, nav } from './focus';
-import { blink, fadeIn, flashAt, flipIn, kick, lvlNum, lvlRays, lvlRing, popChip, popFloat, spark, xpFill } from './anim';
-import { LEVEL_BURST_MS, LEVEL_NEXT_MS } from '../game/game';
+import { blink, fadeIn, flashAt, flipIn, kick, lvlNum, lvlRays, lvlRing, popChip, popFloat, reelSpin, spark, xpFill } from './anim';
+import { LEVEL_BURST_MS, LEVEL_NEXT_MS, LEVEL_REEL_STOPS, LEVEL_SPIN_MS } from '../game/game';
 
 const popFloatIn = fadeIn(160);
 import { Info, useHint } from './hint';
@@ -134,7 +134,7 @@ export function LevelUp({ maxWidth, maxHeight }: { maxWidth: number; maxHeight?:
       </Animated.View>
     );
   }
-  const sel = l.cards[l.sel];
+  const spin = l.phase === 'spin', sel = spin ? undefined : l.cards[l.sel];
   return (
     <Animated.View key={`p${l.id}`} style={[fill, { justifyContent: 'center', alignItems: 'center', padding: u(12) }, grad(`radial-gradient(90% 60% at 50% 35%, ${A.amber(0.14)}, ${A.void(0.88)} 70%)`), reduced ? fadeIn(160) : null]}>
       <FocusLevel.Provider value={2}>
@@ -156,17 +156,51 @@ export function LevelUp({ maxWidth, maxHeight }: { maxWidth: number; maxHeight?:
             ) : null}
           </View>
           <View style={{ flexDirection: 'row', justifyContent: 'center', gap: u(18), paddingVertical: u(6) }}>
-            {l.cards.map((c, i) => (
-              <Animated.View key={`${l.id}${c.key}`} style={reduced ? null : flipIn(i * 70, 420)}>
+            {l.cards.map((c, i) => spin ? (
+              <Reel key={`r${l.id}${i}`} c={c} i={i} seed={l.id} />
+            ) : (
+              // After the slot machine the picks are already on the table; only a level-up without a spin deals them in.
+              <Animated.View key={`${l.id}${c.key}`} style={reduced || l.ms ? null : flipIn(i * 70, 420)}>
                 <Pick c={c} i={i} on={i === l.sel} />
               </Animated.View>
             ))}
+            {spin ? (
+              <Press accessibilityRole="button" accessibilityLabel="Stop the reels" autoFocus noRing sound="none" onPress={() => g.skipLevelBurst()} style={[fill, { cursor: 'pointer' } as never]} />
+            ) : null}
           </View>
           <Build preview={sel ? { key: sel.key, rarity: sel.rarity } : undefined} />
         </View>
         </ScrollView>
       </FocusLevel.Provider>
     </Animated.View>
+  );
+}
+
+/** How many implants roll past in a slot before it lands on its own (the last one), and how tall one is. */
+const REEL_N = 16, PICK_SIZE = 76;
+/** A cheap fixed shuffle so every slot rolls a different, stable run of implants (no re-render reshuffles them). */
+const reelIcons = (seed: number, i: number, last: SkillKey) => Array.from({ length: REEL_N }, (_, k) =>
+  k === REEL_N - 1 ? last : SKILL_KEYS[(seed * 7 + i * 5 + k * 11 + ((k * k + seed) % 3)) % SKILL_KEYS.length]);
+
+/** One slot of the slot machine (QA: "keeps the player guessing"): implants roll past behind the pick's own round
+ *  window and it stops on the one you're offered, left first, right last. The rim, glow and icons are the slot's
+ *  rarity colour from the first frame: that is all you know until it lands. */
+function Reel({ c, i, seed }: { c: Card; i: number; seed: number }) {
+  const tone = RARITY_TONE[c.rarity], stop = LEVEL_REEL_STOPS[i] * LEVEL_SPIN_MS, size = PICK_SIZE;
+  const icons = reelIcons(seed, i, c.key), bw = c.rarity ? 1.5 : 1, cell = u(size) - bw * 2;
+  return (
+    <View accessible accessibilityLabel={`${RARITY[c.rarity].name} slot, spinning`} style={{ width: u(size), height: u(size), borderRadius: u(size / 2), overflow: 'hidden', backgroundColor: `${tone}14`, borderWidth: bw, borderColor: `${tone}${c.rarity ? 'cc' : '88'}`, boxShadow: `0 0 ${c.rarity >= 2 ? 24 : c.rarity ? 14 : 4}px ${tone}88, 0 8px 18px ${A.black(0.4)}` } as never}>
+      <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: 0 }, reelSpin(cell * (REEL_N - 1), stop)]}>
+        {icons.map((k, n) => (
+          <View key={n} style={{ height: cell, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon e={SKILLS[k].icon} size="hero" color={tone} />
+          </View>
+        ))}
+      </Animated.View>
+      {/* Glass over the window: the rolling icons dim at the top and bottom edge, like a real reel. */}
+      <View pointerEvents="none" style={[fill, grad(`linear-gradient(180deg, ${A.void(0.75)}, transparent 32%, transparent 68%, ${A.void(0.75)})`)]} />
+      <Animated.View pointerEvents="none" style={[fill, { backgroundColor: tone }, flashAt(stop - 40, 420, 0.55)]} />
+    </View>
   );
 }
 
