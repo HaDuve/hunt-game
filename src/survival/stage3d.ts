@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { NEON } from './neon';
 import { DoorSide, HIDEOUT_SEATS, HIDEOUT_TABLE } from './story';
+import { t } from './i18n';
 
 export type RGB = [number, number, number];
 export type Part = { pos: number[]; col: number[]; idx: number[] };
@@ -90,7 +91,7 @@ const geo = (p: Part) => {
 
 /** The trace as the screen shows it: quantised to 4% steps (100 stays 100), so the big canvas is not repainted and re-uploaded every percent. */
 export const TRACE_STEP = 4;
-export const traceStep = (t: number): number => (t >= 100 ? 100 : Math.floor(t / TRACE_STEP) * TRACE_STEP);
+export const traceStep = (tm: number): number => (tm >= 100 ? 100 : Math.floor(tm / TRACE_STEP) * TRACE_STEP);
 
 /** The set as three.js objects; one group, moved to the door and sunk with `sink`. */
 export class Stage3D {
@@ -101,7 +102,7 @@ export class Stage3D {
   private shards: THREE.Mesh[] = [];
   private screen: { c: { width: number; height: number; getContext(k: '2d'): CanvasRenderingContext2D | null }; tex: THREE.Texture; key: string } | null = null;
   private screenMat: THREE.MeshBasicMaterial;
-  constructor(private tex: { surface: () => { width: number; height: number; getContext(k: '2d', o?: unknown): CanvasRenderingContext2D | null }; texture: (s: never) => THREE.Texture; refresh: (t: THREE.Texture, s: never) => void }) {
+  constructor(private tex: { surface: () => { width: number; height: number; getContext(k: '2d', o?: unknown): CanvasRenderingContext2D | null }; texture: (s: never) => THREE.Texture; refresh: (tm: THREE.Texture, s: never) => void }) {
     const P = stageParts(), mk = () => new THREE.MeshBasicMaterial({ vertexColors: true });
     const add = (p: Part, m: THREE.Material) => { const o = new THREE.Mesh(geo(p), m); o.frustumCulled = false; this.group.add(o); return o; };
     add(P.solid, mk()); add(P.floorGrid, mk());
@@ -131,7 +132,7 @@ export class Stage3D {
     x.fillStyle = alarm ? '#2a0a10' : '#06170f'; x.fillRect(0, 0, W, H);
     x.strokeStyle = alarm ? NEON.danger : NEON.mint; x.lineWidth = 5; x.strokeRect(4, 4, W - 8, H - 8);
     x.font = '700 30px monospace'; x.textAlign = 'left'; x.textBaseline = 'alphabetic'; x.fillStyle = alarm ? NEON.danger : NEON.mint;
-    x.fillText('CORP TRACE', 28, 50);
+    x.fillText(t('CORP TRACE'), 28, 50);
     x.fillStyle = '#123824'; x.fillRect(28, 70, W - 56, 28);
     x.fillStyle = hot ? NEON.danger : NEON.amber; x.fillRect(28, 70, Math.max(1, (W - 56) * trace / 100), 28);
     x.font = '700 40px monospace'; x.textAlign = 'right'; x.fillStyle = hot ? NEON.danger : NEON.amber; x.fillText(`${trace}%`, W - 28, 140);

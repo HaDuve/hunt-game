@@ -53,7 +53,7 @@ describe('no other headline style remains in the screens', () => {
     expect(read('ui/Effects.tsx')).toMatch(/<Slam[^>]*b\.title/);
     expect(read('ui/Effects.tsx')).toMatch(/Spotted/);
     expect(read('ui/Covers.tsx')).toMatch(/<Slam text=\{d\.heading\}/);
-    expect(read('ui/Campaign.tsx')).toMatch(/<Slam text="THE CORP FALLS"/);
+    expect(read('ui/Campaign.tsx')).toMatch(/<Slam text=\{t\('THE CORP FALLS'\)\}/);
     expect(read('ui/Slam.tsx')).toMatch(/displayFace\(|fonts\.display/);
   });
 });

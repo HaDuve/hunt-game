@@ -18,6 +18,7 @@ import Svg, { Circle } from 'react-native-svg';
 import { Icon } from './Icon';
 import { Btn, CloseBtn, IconBtn, Kicker } from './kit';
 import { TalkStrip } from './TalkStrip';
+import { t, localize } from '../../../src/survival/i18n';
 
 /** The fixed dock layout for thumb sticks: the stage's height, and the clear row for the sticks (0 when they sit beside
  *  the dock instead, on wide screens). */
@@ -31,7 +32,7 @@ export function Dock({ frame }: { frame: DockFrame | null }) {
     <View style={{ flexDirection: 'row', gap: u(6), alignItems: 'center', justifyContent: 'space-between' }}>
       <View style={{ flexDirection: 'row', gap: u(6) }}>
         <LogTool />
-        <IconBtn noFocus icon="map" label="City map" tip="City map: districts, signals, your route" onPress={() => g.toggleMap()} size={TOUCH} pad="map" sound="none" />
+        <IconBtn noFocus icon="map" label={t('City map')} tip={t('City map: districts, signals, your route')} onPress={() => g.toggleMap()} size={TOUCH} pad="map" sound="none" />
       </View>
       <Speeds />
       <JokerButton />
@@ -52,10 +53,10 @@ export function Dock({ frame }: { frame: DockFrame | null }) {
 function LogTool() {
   const g = useGameObj();
   const unread = useGame((x) => x.unread);
-  return <IconBtn noFocus icon="log" label="What happened" tip={unread ? `Log: ${unread} new` : 'Log: what happened'} onPress={() => g.toggleLog()} badge={unread ? Math.min(9, unread) : null} size={TOUCH} pad="log" sound="none" />;
+  return <IconBtn noFocus icon="log" label={t('What happened')} tip={unread ? t('Log: {0} new', unread) : t('Log: what happened')} onPress={() => g.toggleLog()} badge={unread ? Math.min(9, unread) : null} size={TOUCH} pad="log" sound="none" />;
 }
 
-const SPEEDS = ['pause', 'play', 'fast'], SPEED_NAMES = ['Pause', 'Normal speed', 'Fast forward'];
+const SPEEDS = ['pause', 'play', 'fast'], SPEED_NAMES = localize(['Pause', 'Normal speed', 'Fast forward']);
 /** A segmented control: the lit segment is the speed you're at. */
 function Speeds() {
   const g = useGameObj();
@@ -81,8 +82,8 @@ function JokerButton() {
   const glow = j.took > 0 && Date.now() - j.took < 1000;
   const look = j.draft ? { backgroundColor: T.amber, borderColor: RAW.xffe08a } : !j.n ? { backgroundColor: T.well, borderColor: T.line, opacity: 0.65 } : { backgroundColor: `${T.amber}1a`, borderColor: `${T.amber}88` };
   return (
-    <Press noFocus accessibilityRole="button" accessibilityLabel={`${CAT.joker.Many}, ${j.n} on your ${DECK.one}${j.draft ? ', a new one to pick' : ''}`} onPress={() => g.toggleJokers()} sound="none" noScale
-      tip={j.draft ? 'Something new to pick' : j.n ? `${CAT.joker.Many}: ${j.n} ready` : `No ${CAT.joker.many} ready`}
+    <Press noFocus accessibilityRole="button" accessibilityLabel={t('{0}, {1} on your {2}{3}', CAT.joker.Many, j.n, DECK.one, j.draft ? t(', a new one to pick') : '')} onPress={() => g.toggleJokers()} sound="none" noScale
+      tip={j.draft ? t('Something new to pick') : j.n ? t('{0}: {1} ready', CAT.joker.Many, j.n) : t('No {0} ready', CAT.joker.many)}
       style={(st) => [{ transform: [{ translateY: u(st.pressed ? 1.5 : (st as { hovered?: boolean }).hovered ? -1.5 : 0) }, { scale: st.pressed ? 0.95 : 1 }], cursor: 'pointer', filter: (st as { hovered?: boolean }).hovered ? 'brightness(1.2)' : undefined } as never]}>
       <Animated.View key={glow ? `t${j.took}` : 'j'} style={[{ width: u(58), height: u(48), borderRadius: u(r.sm), borderWidth: 1, alignItems: 'center', justifyContent: 'center', boxShadow: `inset 0 1px 0 ${A.white(0.12)}` }, look, j.draft ? jglow : glow ? jtook : null]}>
         <Icon e={CAT.joker.glyph} size="xl" color={j.draft ? T.amberInk : j.n ? T.amber : T.muted} />
@@ -165,23 +166,23 @@ function ActionRing({ p }: { p: number }) {
 function TipCard() {
   const g = useGameObj();
   const key = useGame((x) => x.tip?.key ?? '');
-  const t = TIPS[key];
-  if (!t) return null;
+  const tm = TIPS[key];
+  if (!tm) return null;
   return (
     <Animated.View key={key} style={[rise(250), { borderRadius: u(r.md), paddingVertical: u(12), paddingHorizontal: u(12), borderWidth: 1, borderColor: `${T.amber}44`, backgroundColor: A.amber(0.05) }]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(11) }}>
         <View style={{ width: u(42), height: u(42), borderRadius: u(r.md), alignItems: 'center', justifyContent: 'center', backgroundColor: `${T.amber}1f`, borderWidth: 1, borderColor: `${T.amber}66` }}>
-          <Icon e={t.icon} size="xl" color={T.amber} />
+          <Icon e={tm.icon} size="xl" color={T.amber} />
         </View>
         <View style={{ gap: u(3), flex: 1 }}>
-          <Kicker color={T.amber}>New</Kicker>
-          <Text style={type.title('lg')}>{t.title}</Text>
+          <Kicker color={T.amber}>{t('New')}</Kicker>
+          <Text style={type.title('lg')}>{tm.title}</Text>
         </View>
       </View>
-      <Text style={[type.body('md'), { color: T.ink, marginTop: u(9), marginBottom: u(11), marginHorizontal: u(2) }]}>{t.text}</Text>
+      <Text style={[type.body('md'), { color: T.ink, marginTop: u(9), marginBottom: u(11), marginHorizontal: u(2) }]}>{tm.text}</Text>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: u(8) }}>
-        <Btn tier="ghost" size="sm" onPress={() => g.dismissTip(true)} hitSlop={6}>Skip all tips</Btn>
-        <Btn tier="primary" size="md" autoFocus onPress={() => g.dismissTip()} style={{ paddingHorizontal: u(26) }}>Got it</Btn>
+        <Btn tier="ghost" size="sm" onPress={() => g.dismissTip(true)} hitSlop={6}>{t('Skip all tips')}</Btn>
+        <Btn tier="primary" size="md" autoFocus onPress={() => g.dismissTip()} style={{ paddingHorizontal: u(26) }}>{t('Got it')}</Btn>
       </View>
     </Animated.View>
   );

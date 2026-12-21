@@ -3,6 +3,7 @@
 // the event log. A line not listed here is either visible in the world already (bubbles, the drone, the HONK! plate, the
 // spotted banner, beat cards, need and XP pops, the HUD ping pill) or is flavour: it stays in the log only.
 import type { Pop } from './game';
+import { t, localize } from '../../../src/survival/i18n';
 
 /** `big`: boxed and held longer, for warnings and wins you must not miss. */
 export type Cue = { word: string; tone: Pop['tone']; big?: boolean };
@@ -15,13 +16,13 @@ const lead = (word: string): Cue => ({ word, tone: 'rare', big: true });
 const hack = (word: string, big = false): Cue => ({ word, tone: 'gold', big });
 
 /** First match wins, so the narrow lines come before the broad ones. */
-const RULES: Rule[] = [
+const RULES: Rule[] = localize([
   // ---- You tried, and it didn't happen: the reason, where you stand. ----
   [/^Can’t get there/u, no('CAN’T REACH')],
-  [/Beds open at (\d\d:\d\d)/u, (m) => no(`OPENS ${m[1]}`)],
-  [/Sealed until (\d\d:\d\d)/u, (m) => no(`SEALED TILL ${m[1]}`)],
-  [/Not again yet: try in ([\dh]+(?: min)?)/u, (m) => no(`WAIT ${m[1].replace(' min', 'm')}`)],
-  [/line's dead\. Try again in (\d+h)/u, (m) => no(`WAIT ${m[1]}`)],
+  [/Beds open at (\d\d:\d\d)/u, (m) => no(t('OPENS {0}', m[1]))],
+  [/Sealed until (\d\d:\d\d)/u, (m) => no(t('SEALED TILL {0}', m[1]))],
+  [/Not again yet: try in ([\dh]+(?: min)?)/u, (m) => no(t('WAIT {0}', m[1].replace(' min', 'm')))],
+  [/line's dead\. Try again in (\d+h)/u, (m) => no(t('WAIT {0}', m[1]))],
   [/is closed|sign: closed|We're closing|Kitchen's closed|We hand out leftovers from/u, no('CLOSED')],
   [/Still full|every bed is taken/u, no('FULL')],
   [/One bowl each|You already asked|pot's empty|nothing left right now/u, no('COME BACK LATER')],
@@ -94,17 +95,17 @@ const RULES: Rule[] = [
   [/(\w+)\.exe/u, (m) => hack(`${m[1].toUpperCase()}.EXE`)],
   [/^🌑 Blackout/u, hack('BLACKOUT')],
   [/^💨/u, hack('SMOKE')],
-  [/lamps? .*strobes?\. (\d+) hunters? blinded/u, (m) => hack(`${m[1]} BLINDED`)],
+  [/lamps? .*strobes?\. (\d+) hunters? blinded/u, (m) => hack(t('{0} BLINDED', m[1]))],
   [/Decoy planted/u, hack('DECOY SET')],
   [/Radios tapped/u, hack('RADIOS TAPPED')],
   [/Scanner on/u, hack('SCANNER ON')],
   [/ID now reads "press"/u, hack('PRESS PASS')],
   [/coffee on the café's tab/u, hack('COFFEE ROUND')],
-  [/Free credit lands.*: (\d+) locals/u, (m) => hack(`${m[1]} LOCALS WON`)],
+  [/Free credit lands.*: (\d+) locals/u, (m) => hack(t('{0} LOCALS WON', m[1]))],
   [/Drone jammer on/u, hack('SKY CLEAR')],
   [/afterimage lingers/u, hack('AFTERIMAGE')],
   [/prototype /u, hack('PROTOTYPE', true)],
-];
+]);
 
 /** The cue for a log line, or null when the world already shows it (or it is only flavour). */
 export function toastCue(text: string): Cue | null {

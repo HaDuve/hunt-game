@@ -35,6 +35,7 @@ import { BinSide, PEEK, binEdge, peekSees, BODY, CLUES, DURATION, MOOD_ICON, PIN
 import { searchRadius } from './pursuit';
 import { drawHacks } from './hackFx';
 import { JOKER_FX } from './jokers';
+import { t } from './i18n';
 /** The decoy's hologram stands still, facing the camera. */
 const DECOY_POSE: Anim = { x: 0, y: 0, phase: 0, face: 1, moving: 0 };
 
@@ -47,7 +48,7 @@ export function rain2D(ctx: CanvasRenderingContext2D, v: View, rain: number, now
   ctx.globalAlpha = RAIN2D.alpha * Math.min(1, rain + 0.2); ctx.strokeStyle = RAIN2D.color; ctx.lineWidth = 1; ctx.lineCap = 'round';
   ctx.beginPath();
   for (let i = 0; i < n; i++) {
-    const x0 = hash(i, 3, 91) * (v.w + 60), t = hash(i, 5, 92) + now * RAIN2D.speed / 1000, y = ((t % 1) + 1) % 1 * (v.h + RAIN2D.len) - RAIN2D.len;
+    const x0 = hash(i, 3, 91) * (v.w + 60), tm = hash(i, 5, 92) + now * RAIN2D.speed / 1000, y = ((tm % 1) + 1) % 1 * (v.h + RAIN2D.len) - RAIN2D.len;
     ctx.moveTo(x0 - y * RAIN2D.slant, y); ctx.lineTo(x0 - (y + RAIN2D.len) * RAIN2D.slant, y + RAIN2D.len);
   }
   ctx.stroke();
@@ -257,13 +258,13 @@ function windows(ctx: CanvasRenderingContext2D, a: { x: number; y: number }, b: 
 }
 
 // ---------- ground ----------
-function ground(ctx: CanvasRenderingContext2D, v: View, d: District, x: number, y: number, t: Cell) {
+function ground(ctx: CanvasRenderingContext2D, v: View, d: District, x: number, y: number, tm: Cell) {
   const th0 = THEMES[d.kind];
   const rows = d.grid.rows;
   const at = (xx: number, yy: number) => rows[yy]?.[xx] ?? '#';
   const street = (c: string) => c === '.' || c === 'G';
   const D = diamond(v, x, y);
-  if (street(t)) {
+  if (street(tm)) {
     poly(ctx, D, '#4b505c');
     // Sidewalk curbs along edges that meet blocks.
     const curb = (ax: number, ay: number, bx: number, by: number, nx: number, ny: number) => {
@@ -295,7 +296,7 @@ function ground(ctx: CanvasRenderingContext2D, v: View, d: District, x: number, 
     }
     return;
   }
-  if (t === 'P' || t === 'F' || t === 'B') {
+  if (tm === 'P' || tm === 'F' || tm === 'B') {
     poly(ctx, D, hash(x, y, 3) < 0.5 ? '#6fae5a' : '#66a653');
     ctx.fillStyle = 'rgba(255,255,255,0.08)';
     for (let i = 0; i < 4; i++) {
@@ -304,27 +305,27 @@ function ground(ctx: CanvasRenderingContext2D, v: View, d: District, x: number, 
     }
     return;
   }
-  if ((t === 'f' && isHedge(d, x, y)) || (t === 'd' && !isShop(d, x, y))) {
+  if ((tm === 'f' && isHedge(d, x, y)) || (tm === 'd' && !isShop(d, x, y))) {
     poly(ctx, D, hash(x, y, 3) < 0.5 ? '#6fae5a' : '#66a653');
     return;
   }
   const room = roomAt(d.grid.rows, x, y);
   if (room) {
-    poly(ctx, D, t === 'd' ? '#8d6b4b' : ROOM[room].floor);
-    if (t !== 'd') {
+    poly(ctx, D, tm === 'd' ? '#8d6b4b' : ROOM[room].floor);
+    if (tm !== 'd') {
       ctx.strokeStyle = 'rgba(90,55,25,0.25)'; ctx.lineWidth = 1;
       for (let i = 1; i < 5; i++) { const a = toScreen(v, x + i / 5, y), b = toScreen(v, x + i / 5, y + 1); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
     }
     return;
   }
   const paving: Partial<Record<Cell, string>> = { H: '#d9c3a0', C: '#d7b48e', O: '#c7d0da', W: '#a8a49c', S: '#c2c6cc', V: '#9c9a94', b: th0.walk, T: th0.walk, N: th0.walk, K: th0.walk, f: th0.walk, '#': shade(th0.ground, 0.8) };
-  poly(ctx, D, paving[t] ?? th0.ground);
-  if (t === 'C') {
+  poly(ctx, D, paving[tm] ?? th0.ground);
+  if (tm === 'C') {
     // checker tiles
     ctx.fillStyle = 'rgba(120,70,40,0.18)';
     for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) if ((i + j) % 2 === 0) poly(ctx, [toScreen(v, x + i / 2, y + j / 2), toScreen(v, x + (i + 1) / 2, y + j / 2), toScreen(v, x + (i + 1) / 2, y + (j + 1) / 2), toScreen(v, x + i / 2, y + (j + 1) / 2)], 'rgba(120,70,40,0.14)');
   }
-  if (t === 'W' || t === 'V') {
+  if (tm === 'W' || tm === 'V') {
     ctx.strokeStyle = 'rgba(255,210,0,0.5)';
     ctx.lineWidth = 1;
     const a = toScreen(v, x + 0.1, y + 0.1), b = toScreen(v, x + 0.9, y + 0.1), c = toScreen(v, x + 0.9, y + 0.9), e = toScreen(v, x + 0.1, y + 0.9);
@@ -363,8 +364,8 @@ function rimFigure(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: nu
   ca.clearRect(0, 0, rimA.width, rimA.height); cb.clearRect(0, 0, rimB.width, rimB.height);
   const ox = W / 2, oy = H - 16 * scale;
   figure(ca, v, { x: ox, y: oy }, look, a, seed, { ...o, alpha: 1 });
-  const t = Math.max(0.8, 0.9 * scale);
-  for (let i = 0; i < 8; i++) cb.drawImage(rimA as never, Math.round(Math.cos(i * Math.PI / 4) * t), Math.round(Math.sin(i * Math.PI / 4) * t));
+  const tm = Math.max(0.8, 0.9 * scale);
+  for (let i = 0; i < 8; i++) cb.drawImage(rimA as never, Math.round(Math.cos(i * Math.PI / 4) * tm), Math.round(Math.sin(i * Math.PI / 4) * tm));
   cb.globalCompositeOperation = 'source-in'; cb.fillStyle = g.col; cb.fillRect(0, 0, W, H);
   cb.globalCompositeOperation = 'destination-out'; cb.drawImage(rimA as never, 0, 0);
   cb.globalCompositeOperation = 'source-over';
@@ -513,12 +514,12 @@ function wallFactor(v: View, d: District, x: number, y: number, shop: boolean, s
   return f1;
 }
 
-function cellSprites(ctx: CanvasRenderingContext2D, v: View, d: District, x: number, y: number, t: Cell, night: boolean, now: number, out: Sprite[]) {
+function cellSprites(ctx: CanvasRenderingContext2D, v: View, d: District, x: number, y: number, tm: Cell, night: boolean, now: number, out: Sprite[]) {
   const th0 = THEMES[d.kind];
   const depth = x + y + 1;
   const sh = v.tw * 0.2; // pixels per story
-  const shop = t !== '#' && isShop(d, x, y);
-  if (t === '#' || shop) {
+  const shop = tm !== '#' && isShop(d, x, y);
+  if (tm === '#' || shop) {
     const st = storiesAt(d, x, y);
     out.push({
       depth: depth + 0.4,
@@ -531,7 +532,7 @@ function cellSprites(ctx: CanvasRenderingContext2D, v: View, d: District, x: num
         if (shop && f1 < 0.5) {
           // Roof off: you see the shop floor, its shelves and the counter, inside low walls open only at the door.
           roomWalls(ctx, v, d, x, y, sh, true);
-          if (t !== 'd') interior(ctx, v, x, y, t, sh);
+          if (tm !== 'd') interior(ctx, v, x, y, tm, sh);
           roomWalls(ctx, v, d, x, y, sh, false);
           return;
         }
@@ -558,7 +559,7 @@ function cellSprites(ctx: CanvasRenderingContext2D, v: View, d: District, x: num
             if (!hideRight) ctx.lineTo(E2.x, E2.y);
             ctx.stroke();
           }
-          if (shop && t === 'd' && f1 > 0.5) {
+          if (shop && tm === 'd' && f1 > 0.5) {
             // Shop front: a glass door and a striped awning on the street side.
             const door = (a: { x: number; y: number }, b: { x: number; y: number }) => {
               const p = (u: number, vv: number) => ({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u - vv });
@@ -594,29 +595,29 @@ function cellSprites(ctx: CanvasRenderingContext2D, v: View, d: District, x: num
   const still = (k: string, paint: (c: CanvasRenderingContext2D, w: View) => void) =>
     cachedSprite(ctx, v, `${d.id}|${d.kind}:${x}:${y}|${k}`, x, y, sh * 3.4, paint);
   const P = (u: number, w: number) => toScreen(v, x + u, y + w);
-  if (t === 'P') for (const { u, w, seed } of treesAt(x, y)) out.push({ depth: x + u + y + w, draw: () => tree(ctx, v, P(u, w), seed, now) });
-  if (t === 'F') out.push({ depth: depth, draw: () => fountain(ctx, v, x, y, now) });
-  if (t === 'B') out.push({ depth: depth - 0.2, draw: () => still('B', (c, w) => bench(c, w, x, y)) });
-  if (t === 'b' && binOpen && binOpen.x === x && binOpen.y === y) {
+  if (tm === 'P') for (const { u, w, seed } of treesAt(x, y)) out.push({ depth: x + u + y + w, draw: () => tree(ctx, v, P(u, w), seed, now) });
+  if (tm === 'F') out.push({ depth: depth, draw: () => fountain(ctx, v, x, y, now) });
+  if (tm === 'B') out.push({ depth: depth - 0.2, draw: () => still('B', (c, w) => bench(c, w, x, y)) });
+  if (tm === 'b' && binOpen && binOpen.x === x && binOpen.y === y) {
     const o = binOpen;
     out.push({ depth: x + 0.6 + y + 0.6, draw: () => dumpster(ctx, v, x, y, 'body') });
     // The raised lid before your head (decision 173): the head always reads, popping out from under it.
     out.push({ depth: x + 0.6 + y + 0.6 + 0.005, draw: () => dumpster(ctx, v, x, y, 'lid', o.k, o.side) });
-  } else if (t === 'b') out.push({ depth: x + 0.6 + y + 0.6, draw: () => still('b', (c, w) => dumpster(c, w, x, y)) });
-  if (t === 'C') out.push({ depth: x + 0.5 + y + 0.5, draw: () => still('C', (c, w) => cafeTable(c, w, x, y, hash(x, y, 5))) });
-  if (t === 'H') out.push({ depth: x + 0.3 + y + 0.3, draw: () => still('H', (c, w) => planter(c, w, x + 0.2, y + 0.2)) });
-  if (t === 'O') out.push({ depth: x + 0.5 + y + 0.5, draw: () => still('O', (c, w) => { planter(c, w, x + 0.15, y + 0.6); planter(c, w, x + 0.6, y + 0.15); }) });
-  if (t === 'W') out.push({ depth: x + 0.6 + y + 0.6, draw: () => still('W', (c, w) => crates(c, w, x, y)) });
-  if (t === 'S') out.push({ depth: depth, draw: () => still('S', (c, w) => subway(c, w, x, y)) });
-  if (t === 'V') out.push({ depth: depth, draw: () => van(ctx, v, x + 0.15, y + 0.3, now) });
-  if (t === 'G') out.push({ depth: depth, draw: () => gateSign(ctx, v, d, x, y) });
-  if (t === 'f') out.push({ depth: depth, draw: () => still('f', (c, w) => fence(c, w, d, x, y)) });
-  if (t === 'd') out.push({ depth: depth, draw: () => still('d', (c, w) => gardenGate(c, w, d, x, y)) });
-  if (t === 'T') out.push({ depth: x + 0.5 + y + 0.5, draw: () => still('T' + +night, (c, w) => phoneBooth(c, w, x, y, night)) });
-  if (t === 'N') out.push({ depth: x + 0.5 + y + 0.5, draw: () => still('N', (c, w) => noticeBoard(c, w, x, y)) });
-  if (t === 'K') out.push({ depth: x + 0.6 + y + 0.6, draw: () => still('K', (c, w) => clothesBin(c, w, x, y)) });
+  } else if (tm === 'b') out.push({ depth: x + 0.6 + y + 0.6, draw: () => still('b', (c, w) => dumpster(c, w, x, y)) });
+  if (tm === 'C') out.push({ depth: x + 0.5 + y + 0.5, draw: () => still('C', (c, w) => cafeTable(c, w, x, y, hash(x, y, 5))) });
+  if (tm === 'H') out.push({ depth: x + 0.3 + y + 0.3, draw: () => still('H', (c, w) => planter(c, w, x + 0.2, y + 0.2)) });
+  if (tm === 'O') out.push({ depth: x + 0.5 + y + 0.5, draw: () => still('O', (c, w) => { planter(c, w, x + 0.15, y + 0.6); planter(c, w, x + 0.6, y + 0.15); }) });
+  if (tm === 'W') out.push({ depth: x + 0.6 + y + 0.6, draw: () => still('W', (c, w) => crates(c, w, x, y)) });
+  if (tm === 'S') out.push({ depth: depth, draw: () => still('S', (c, w) => subway(c, w, x, y)) });
+  if (tm === 'V') out.push({ depth: depth, draw: () => van(ctx, v, x + 0.15, y + 0.3, now) });
+  if (tm === 'G') out.push({ depth: depth, draw: () => gateSign(ctx, v, d, x, y) });
+  if (tm === 'f') out.push({ depth: depth, draw: () => still('f', (c, w) => fence(c, w, d, x, y)) });
+  if (tm === 'd') out.push({ depth: depth, draw: () => still('d', (c, w) => gardenGate(c, w, d, x, y)) });
+  if (tm === 'T') out.push({ depth: x + 0.5 + y + 0.5, draw: () => still('T' + +night, (c, w) => phoneBooth(c, w, x, y, night)) });
+  if (tm === 'N') out.push({ depth: x + 0.5 + y + 0.5, draw: () => still('N', (c, w) => noticeBoard(c, w, x, y)) });
+  if (tm === 'K') out.push({ depth: x + 0.6 + y + 0.6, draw: () => still('K', (c, w) => clothesBin(c, w, x, y)) });
   // Street lamps on block corners.
-  if (t === '.' && lampAt(x, y, d.lamps)) out.push({ depth: x + 0.15 + y + 0.15, draw: () => lamp(ctx, v, P(0.15, 0.15), night) });
+  if (tm === '.' && lampAt(x, y, d.lamps)) out.push({ depth: x + 0.15 + y + 0.15, draw: () => lamp(ctx, v, P(0.15, 0.15), night) });
 }
 
 /** A room's low walls once its roof lifts (decision 137): every side but the open ones (toward the door, and the door's
@@ -634,30 +635,30 @@ function roomWalls(ctx: CanvasRenderingContext2D, v: View, d: District, x: numbe
   }
 }
 /** What you see inside a room once its roof lifts. */
-function interior(ctx: CanvasRenderingContext2D, v: View, x: number, y: number, t: Cell, sh: number) {
+function interior(ctx: CanvasRenderingContext2D, v: View, x: number, y: number, tm: Cell, sh: number) {
   const P = (u: number, w: number) => toScreen(v, x + u, y + w);
-  if (t === 'i') {
+  if (tm === 'i') {
     box(ctx, v, x + 0.08, y + 0.08, x + 0.92, y + 0.22, sh * 0.9, '#e7d6b8', '#b98b5e', '#a0764f');
     for (let i = 0; i < 4; i++) box(ctx, v, x + 0.1 + i * 0.2, y + 0.09, x + 0.24 + i * 0.2, y + 0.2, sh * 0.2, ['#e2574c', '#2f8fce', '#f0b429', '#3aa76d'][i], '#ccc', '#bbb', { base: sh * 0.9 });
     box(ctx, v, x + 0.55, y + 0.5, x + 0.85, y + 0.65, sh * 0.55, '#f2f2f2', '#9a7a5a', '#86684b');
     const tap = P(0.15, 0.75);
     ctx.fillStyle = '#7fc6ff'; ctx.beginPath(); ctx.ellipse(tap.x, tap.y, v.tw * 0.06, v.tw * 0.03, 0, 0, 7); ctx.fill();
   }
-  if (t === 'c') {
+  if (tm === 'c') {
     box(ctx, v, x + 0.08, y + 0.1, x + 0.2, y + 0.9, sh * 0.6, '#5a3d26', '#6d4a2e', '#5a3d26');
     for (const [u, w] of [[0.45, 0.3], [0.75, 0.3], [0.45, 0.7], [0.75, 0.7]]) {
       box(ctx, v, x + u - 0.08, y + w - 0.08, x + u + 0.08, y + w + 0.08, sh * 0.45, '#f2e6d0', '#c9b79a', '#b3a184');
       const c = P(u, w); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(c.x, c.y - sh * 0.5, v.tw * 0.02, 0, 7); ctx.fill();
     }
   }
-  if (t === 'l') {
+  if (tm === 'l') {
     for (let i = 0; i < 4; i++) {
       box(ctx, v, x + 0.1 + i * 0.2, y + 0.08, x + 0.27 + i * 0.2, y + 0.25, sh * 0.8, '#f4f6f8', '#dde3ea', '#c6ced8');
       const c = P(0.185 + i * 0.2, 0.25); ctx.fillStyle = '#5b8fd0'; ctx.beginPath(); ctx.ellipse(c.x, c.y - sh * 0.4, v.tw * 0.04, v.tw * 0.04, 0, 0, 7); ctx.fill();
     }
     box(ctx, v, x + 0.3, y + 0.6, x + 0.85, y + 0.7, sh * 0.3, '#8a6a4a', '#6d5238', '#5a4430');
   }
-  if (t === 'y') {
+  if (tm === 'y') {
     for (let i = 0; i < 3; i++) {
       box(ctx, v, x + 0.1, y + 0.12 + i * 0.28, x + 0.22, y + 0.3 + i * 0.28, sh * 1.0, '#6d4a2e', '#7b5434', '#5a3d26');
       for (let k = 0; k < 3; k++) box(ctx, v, x + 0.11, y + 0.14 + i * 0.28 + k * 0.05, x + 0.21, y + 0.17 + i * 0.28 + k * 0.05, sh * 0.15, ['#c0392b', '#2f8fce', '#f0b429'][k], '#888', '#777', { base: sh * (0.2 + k * 0.3) });
@@ -665,7 +666,7 @@ function interior(ctx: CanvasRenderingContext2D, v: View, x: number, y: number, 
     box(ctx, v, x + 0.45, y + 0.4, x + 0.85, y + 0.62, sh * 0.45, '#a07040', '#8a6038', '#74502e');
     const l = P(0.65, 0.5); ctx.fillStyle = '#7fc46b'; ctx.beginPath(); ctx.arc(l.x, l.y - sh * 0.7, v.tw * 0.03, 0, 7); ctx.fill();
   }
-  if (t === 'z') {
+  if (tm === 'z') {
     for (const w of [0.12, 0.42, 0.72]) {
       box(ctx, v, x + 0.1, y + w, x + 0.45, y + w + 0.18, sh * 0.3, '#e8eef5', '#9aa8b8', '#8494a6');
       box(ctx, v, x + 0.1, y + w, x + 0.18, y + w + 0.18, sh * 0.12, '#ffffff', '#ddd', '#ccc', { base: sh * 0.3 });
@@ -694,10 +695,10 @@ function binLid(ctx: CanvasRenderingContext2D, v: View, x: number, y: number, op
   const n = [[1, 0], [0, 1], [-1, 0], [0, -1]][side];
   const hOf = (u: number, w: number) => base + up * Math.max(0, n[0] * (u === x1 ? 1 : -1) + n[1] * (w === y1 ? 1 : -1));
   const corner = (u: number, w: number, extra = 0) => lift(toScreen(v, u, w), hOf(u, w) + extra);
-  const N = corner(x0, y0), E = corner(x1, y0), S = corner(x1, y1), W = corner(x0, y1), t = sh * 0.12;
-  poly(ctx, [W, S, lift(S, t), lift(W, t)], '#33393f');
-  poly(ctx, [S, E, lift(E, t), lift(S, t)], '#2a3035');
-  poly(ctx, [lift(N, t), lift(E, t), lift(S, t), lift(W, t)], '#24292e');
+  const N = corner(x0, y0), E = corner(x1, y0), S = corner(x1, y1), W = corner(x0, y1), tm = sh * 0.12;
+  poly(ctx, [W, S, lift(S, tm), lift(W, tm)], '#33393f');
+  poly(ctx, [S, E, lift(E, tm), lift(S, tm)], '#2a3035');
+  poly(ctx, [lift(N, tm), lift(E, tm), lift(S, tm), lift(W, tm)], '#24292e');
 }
 /** Inside a host's home (or your safehouse) for the night: floor, rug, lamp, couch with you on it, your host nearby. */
 function livingRoom(ctx: CanvasRenderingContext2D, v: View, s: SimState, x: number, y: number, host: Npc | null, now: number) {
@@ -724,7 +725,7 @@ function livingRoom(ctx: CanvasRenderingContext2D, v: View, s: SimState, x: numb
   // Walking in from the door for the first few minutes, then you lie down.
   const k = Math.min(1, (s.t - st.since) / 4);
   const door = toScreen(v, st.door.x / SCALE, st.door.y / SCALE), seat = toScreen(v, x + 0.58, y + 0.57), stand = toScreen(v, x + 0.75, y + 0.9);
-  const lerp = (a: { x: number; y: number }, b: { x: number; y: number }, t: number) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+  const lerp = (a: { x: number; y: number }, b: { x: number; y: number }, tm: number) => ({ x: a.x + (b.x - a.x) * tm, y: a.y + (b.y - a.y) * tm });
   const still: Anim = { x: 0, y: 0, phase: 0, face: 1, moving: 0 };
   const walking: Anim = { ...still, phase: now / 120, moving: 1 };
   if (host) figure(ctx, v, k < 1 ? lerp(door, stand, k) : stand, host.role, k < 1 ? walking : still, hash(host.id, s.d, 1), { app: host.app });
@@ -732,7 +733,7 @@ function livingRoom(ctx: CanvasRenderingContext2D, v: View, s: SimState, x: numb
   figure(ctx, v, me, s.runner.look, k < 1 ? walking : still, 0.31, { lying: k >= 1, big: true });
   if (k >= 1) {
     ctx.font = `700 ${Math.round(11 * scale)}px system-ui`; ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
-    for (let i = 0; i < 3; i++) { const t = ((now / 900 + i / 3) % 1); ctx.globalAlpha = 1 - t; ctx.fillText('z', me.x + 8 * scale + t * 10 * scale, me.y - 14 * scale - t * 22 * scale); }
+    for (let i = 0; i < 3; i++) { const tm = ((now / 900 + i / 3) % 1); ctx.globalAlpha = 1 - tm; ctx.fillText('z', me.x + 8 * scale + tm * 10 * scale, me.y - 14 * scale - tm * 22 * scale); }
     ctx.globalAlpha = 1;
   }
 }
@@ -749,7 +750,7 @@ function fence(ctx: CanvasRenderingContext2D, v: View, d: District, x: number, y
       // Leafy bumps along the top so it reads as a hedge.
       const [x0, y0, x1, y1] = sg;
       for (let i = 0; i <= 4; i++) {
-        const t = i / 4, p = toScreen(v, x + x0 + (x1 - x0) * t, y + y0 + (y1 - y0) * t);
+        const tm = i / 4, p = toScreen(v, x + x0 + (x1 - x0) * tm, y + y0 + (y1 - y0) * tm);
         ctx.fillStyle = hash(x + i, y, 4) < 0.5 ? '#5aa04e' : '#529648';
         ctx.beginPath(); ctx.ellipse(p.x, p.y - H, v.tw * 0.07, v.tw * 0.04, 0, 0, 7); ctx.fill();
       }
@@ -765,7 +766,7 @@ function fence(ctx: CanvasRenderingContext2D, v: View, d: District, x: number, y
     box(ctx, v, a, b, c2, e, H * 0.18, '#a77b4f', '#8c6440', '#76543a', { base: H * 0.7 });
     const n = Math.max(2, Math.round(Math.hypot(x1 - x0, y1 - y0) * 6));
     for (let i = 0; i <= n; i++) {
-      const t = i / n, px = x + x0 + (x1 - x0) * t, py = y + y0 + (y1 - y0) * t, post = i === 0 || i === n;
+      const tm = i / n, px = x + x0 + (x1 - x0) * tm, py = y + y0 + (y1 - y0) * tm, post = i === 0 || i === n;
       const w = post ? 0.045 : 0.025;
       box(ctx, v, px - w, py - w, px + w, py + w, post ? H * 1.05 : H * 0.92, '#c29a6a', '#9c7347', '#86613c');
     }
@@ -781,7 +782,7 @@ function gardenGate(ctx: CanvasRenderingContext2D, v: View, d: District, x: numb
   ctx.strokeStyle = '#7a5530'; ctx.lineWidth = Math.max(2, v.tw / 30);
   ctx.beginPath(); ctx.moveTo(a.x, a.y - sh * 1.5); ctx.quadraticCurveTo((a.x + b.x) / 2, (a.y + b.y) / 2 - sh * 2.4, b.x, b.y - sh * 1.5); ctx.stroke();
   ctx.fillStyle = '#e46b8f';
-  for (let i = 0; i < 5; i++) { const t = i / 4; ctx.beginPath(); ctx.arc(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t - sh * (1.5 + Math.sin(t * Math.PI) * 0.45), v.tw * 0.025, 0, 7); ctx.fill(); }
+  for (let i = 0; i < 5; i++) { const tm = i / 4; ctx.beginPath(); ctx.arc(a.x + (b.x - a.x) * tm, a.y + (b.y - a.y) * tm - sh * (1.5 + Math.sin(tm * Math.PI) * 0.45), v.tw * 0.025, 0, 7); ctx.fill(); }
 }
 function phoneBooth(ctx: CanvasRenderingContext2D, v: View, x: number, y: number, night: boolean) {
   const sh = v.tw * 0.2;
@@ -789,8 +790,8 @@ function phoneBooth(ctx: CanvasRenderingContext2D, v: View, x: number, y: number
   const c = toScreen(v, x + 0.62, y + 0.62), w = toScreen(v, x + 0.38, y + 0.62);
   ctx.fillStyle = night ? 'rgba(255,230,150,0.9)' : 'rgba(210,235,255,0.85)';
   ctx.fillRect(Math.min(w.x, c.x) + 2, Math.min(w.y, c.y) - sh * 1.9, Math.abs(c.x - w.x) - 4, sh * 1.3);
-  const t = toScreen(v, x + 0.5, y + 0.5);
-  drawGlyph(ctx, WORLD_SIGN.phone, t.x, t.y - sh * 2.6, v.tw * 0.15, '#ffffff', Math.max(1.2, v.tw * 0.01));
+  const tm = toScreen(v, x + 0.5, y + 0.5);
+  drawGlyph(ctx, WORLD_SIGN.phone, tm.x, tm.y - sh * 2.6, v.tw * 0.15, '#ffffff', Math.max(1.2, v.tw * 0.01));
 }
 function noticeBoard(ctx: CanvasRenderingContext2D, v: View, x: number, y: number) {
   const sh = v.tw * 0.2;
@@ -1114,8 +1115,8 @@ function pigeon(ctx: CanvasRenderingContext2D, v: View, b: Bird, now: number) {
   ctx.fillRect(hx + f * 0.9 * k - (f < 0 ? 0.9 * k : 0), hy - 0.2 * k, 0.9 * k, 0.5 * k);
 }
 function deadDrop(ctx: CanvasRenderingContext2D, p: { x: number; y: number }, scale: number, now: number, seed: number) {
-  const s = scale, t = now + seed * 4000;
-  const pulse = 0.5 + 0.5 * Math.sin(t / 420);
+  const s = scale, tm = now + seed * 4000;
+  const pulse = 0.5 + 0.5 * Math.sin(tm / 420);
   ctx.save();
   // Ground glow.
   const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, 16 * s);
@@ -1130,19 +1131,19 @@ function deadDrop(ctx: CanvasRenderingContext2D, p: { x: number; y: number }, sc
   ctx.strokeStyle = 'rgba(46,230,255,.55)'; ctx.lineWidth = 0.6 * s;
   ctx.beginPath(); ctx.moveTo(p.x - w, y0 - z); ctx.lineTo(p.x, y0 - h - z); ctx.lineTo(p.x + w, y0 - z); ctx.stroke();
   // Status LED: a double blink every 1.6 s.
-  const ph = (t % 1600) / 1600, on = ph < 0.08 || (ph > 0.16 && ph < 0.24);
+  const ph = (tm % 1600) / 1600, on = ph < 0.08 || (ph > 0.16 && ph < 0.24);
   ctx.fillStyle = on ? '#7ff6ff' : '#0f5560';
   ctx.beginPath(); ctx.arc(p.x + w * 0.45, y0 - z * 0.45, 0.8 * s, 0, 7); ctx.fill();
   if (on) { ctx.fillStyle = 'rgba(127,246,255,.35)'; ctx.beginPath(); ctx.arc(p.x + w * 0.45, y0 - z * 0.45, 2.2 * s, 0, 7); ctx.fill(); }
   // Signal arcs rising and fading.
   ctx.lineWidth = 1.2 * s; ctx.lineCap = 'round';
   for (let k = 0; k < 3; k++) {
-    const u = ((t / 1300) + k / 3) % 1;
+    const u = ((tm / 1300) + k / 3) % 1;
     ctx.strokeStyle = `rgba(46,230,255,${(0.7 * (1 - u)).toFixed(3)})`;
     ctx.beginPath(); ctx.arc(p.x, y0 - z - 2 * s, (3 + u * 9) * s, Math.PI * 1.25, Math.PI * 1.75); ctx.stroke();
   }
   // Holo tag: a chip outline with the shard icon, bobbing.
-  const ty = p.y - 24 * s - Math.sin(t / 300) * 2.5 * s, r = 9 * s;
+  const ty = p.y - 24 * s - Math.sin(tm / 300) * 2.5 * s, r = 9 * s;
   ctx.fillStyle = 'rgba(8,22,30,.85)'; ctx.strokeStyle = SHARD; ctx.lineWidth = 1.4 * s;
   roundRect(ctx, p.x - r, ty - r, r * 2, r * 2, 3 * s); ctx.fill(); ctx.stroke();
   // Chip pins.
@@ -1518,8 +1519,8 @@ function beamFan(s: SimState, h: Hunter): { x: number; y: number }[] {
     const cx = Math.cos(a), cy = Math.sin(a);
     let d = 1;
     for (; d < NIGHT.beam.reach; d += 1.5) {
-      const t = { x: Math.floor(h.pos.x + cx * d), y: Math.floor(h.pos.y + cy * d) };
-      if (g.blocksSight(t)) break;
+      const tm = { x: Math.floor(h.pos.x + cx * d), y: Math.floor(h.pos.y + cy * d) };
+      if (g.blocksSight(tm)) break;
     }
     pts.push({ x: h.pos.x + cx * d, y: h.pos.y + cy * d });
   }
@@ -1613,7 +1614,7 @@ function lidView(s: SimState, now: number) {
     for (let i = 0; i <= 12; i++) {
       const a = e.a - half + (2 * half * i) / 12, cx = Math.cos(a), cy = Math.sin(a);
       let d = 1;
-      for (; d < reach; d += 1) { const t = { x: Math.floor(o.x + cx * d), y: Math.floor(o.y + cy * d) }; if (d > 2 && g.blocksSight(t)) break; }
+      for (; d < reach; d += 1) { const tm = { x: Math.floor(o.x + cx * d), y: Math.floor(o.y + cy * d) }; if (d > 2 && g.blocksSight(tm)) break; }
       d = Math.min(d, Math.max(reach, 0.01));
       fan.push({ x: o.x + cx * d, y: o.y + cy * d });
     }
@@ -1767,10 +1768,10 @@ function between(from: Pos, to: Pos, h0: number, h1: number, k: number, verb: st
 }
 /** Where you are and how high (storeys), between levels too: the camera follows this. */
 export function runnerLevel(s: SimState): { pos: Pos; h: number } {
-  const r = s.runner, R = roofs(s), t = traversal(s);
-  if (!t) return { pos: r.pos, h: r.z ? roofStoreys(R, r.pos) : 0 };
-  const a = r.current?.action, cable = t.verb === 'ride' && a?.kind === 'spot' ? R.cables[a.dest ?? -1] : undefined;
-  return between(t.from, t.to, t.fromZ, t.toZ, t.k, t.verb, cable);
+  const r = s.runner, R = roofs(s), tm = traversal(s);
+  if (!tm) return { pos: r.pos, h: r.z ? roofStoreys(R, r.pos) : 0 };
+  const a = r.current?.action, cable = tm.verb === 'ride' && a?.kind === 'spot' ? R.cables[a.dest ?? -1] : undefined;
+  return between(tm.from, tm.to, tm.fromZ, tm.toZ, tm.k, tm.verb, cable);
 }
 function hunterLevel(s: SimState, h: Hunter): { pos: Pos; h: number } {
   const R = roofs(s), c = h.climb;
@@ -1826,12 +1827,12 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     for (let x = Math.max(0, k - g.CH + 1); x <= Math.min(g.CW - 1, k); x++) {
       const y = k - x;
       if (!inView(x, y)) continue;
-      const t = g.rows[y][x] as Cell;
-      if (lid && LID_HIDES.has(t) && !lid.has({ x: (x + 0.5) * SCALE, y: (y + 0.5) * SCALE })) continue;
-      if (!use3) cellSprites(ctx, v, d, x, y, t, night, now, sprites);
+      const tm = g.rows[y][x] as Cell;
+      if (lid && LID_HIDES.has(tm) && !lid.has({ x: (x + 0.5) * SCALE, y: (y + 0.5) * SCALE })) continue;
+      if (!use3) cellSprites(ctx, v, d, x, y, tm, night, now, sprites);
       // 3D: the geometry is already on the GPU; only the walls-down factors and the gate signs are worked out here.
-      else if (t === '#' || isShop(d, x, y)) wallFactor(v, d, x, y, t !== '#', storiesAt(d, x, y));
-      else if (t === 'G') sprites.push({ depth: x + y + 1, draw: () => gateSign(ctx, v, d, x, y) });
+      else if (tm === '#' || isShop(d, x, y)) wallFactor(v, d, x, y, tm !== '#', storiesAt(d, x, y));
+      else if (tm === 'G') sprites.push({ depth: x + y + 1, draw: () => gateSign(ctx, v, d, x, y) });
     }
   // Roof gear without 3D (decision 174): ladders as two rails up the wall, cables as a sagging line between masts.
   // Ladders (decision 177): safety yellow over a near-black outline, so they stand out on every wall; at night their
@@ -2094,7 +2095,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         const faded = (f: () => void) => overlays.push(() => { ctx.save(); ctx.globalAlpha = fa; f(); ctx.restore(); });
         if (outlined.has(n.id)) faded(() => crowdOutline(ctx, p.x, p.y, scale));
         if (n.contact) faded(() => plate(ctx, p.x, p.y - 36 * scale, n.name, scale, '#1f7a4d', WORLD_SIGN.contact));
-        if (n.fixer && !n.contact) faded(() => plate(ctx, p.x, p.y - 36 * scale, 'Fixer', scale, NEON.magentaDeep, WORLD_SIGN.fixer));
+        if (n.fixer && !n.contact) faded(() => plate(ctx, p.x, p.y - 36 * scale, t('Fixer'), scale, NEON.magentaDeep, WORLD_SIGN.fixer));
         if (Math.hypot(n.pos.x - r.pos.x, n.pos.y - r.pos.y) < 30 && moodKnown(s.d, n.id, now)) faded(() => badge(ctx, p.x + 8 * scale, p.y - 31 * scale, MOOD_ICON[mood(s, n)], 6 * scale, 'rgba(255,255,255,0.92)'));
       },
     });
@@ -2148,10 +2149,10 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         // with their rank's mark. Rookies carry none, so an officer reads at a glance.
         const rk = h.rank ?? 0, plates: [string, string, string][] = [];
         if (h.nemesis) plates.push([h.name, '#a3141c', rk === 2 ? WORLD_SIGN.boss : rk === 1 ? WORLD_SIGN.elite : WORLD_SIGN.nemesis]);
-        else if (rk === 2) plates.push([`Boss ${h.name}`, RANK_PLATE.boss, WORLD_SIGN.boss]);
-        else if (rk === 1) plates.push([`Elite ${h.name}`, RANK_PLATE.elite, WORLD_SIGN.elite]);
-        if (h.card) plates.push(['Keycard', NEON.amberDeep, WORLD_SIGN.card]);
-        plates.forEach(([t, bg, ic], i) => faded(() => plate(ctx, p.x, p.y - (40 + 18 * i) * scale, t, scale, bg, ic)));
+        else if (rk === 2) plates.push([t('Boss {0}', h.name), RANK_PLATE.boss, WORLD_SIGN.boss]);
+        else if (rk === 1) plates.push([t('Elite {0}', h.name), RANK_PLATE.elite, WORLD_SIGN.elite]);
+        if (h.card) plates.push([t('Keycard'), NEON.amberDeep, WORLD_SIGN.card]);
+        plates.forEach(([tm, bg, ic], i) => faded(() => plate(ctx, p.x, p.y - (40 + 18 * i) * scale, tm, scale, bg, ic)));
         // Vision cone hint when alert.
         // After another hacker (decision 154): their alarm in that hacker's colour, so you can tell it isn't you they want.
         const prey = h.prey !== undefined ? s.rivals?.[h.prey] : undefined;
@@ -2226,8 +2227,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         if (use3) vehs3.push({ parts, alpha: fa });
         else vehicle2D(ctx, v, parts, fa, nightK);
         const p = toScreen(v, cc.x, cc.y), top = (VEH[veh.kind].tall ? 1.4 : 0.9) * v.tw * 0.2;
-        if (alarm) overlays.push(() => { ctx.save(); ctx.globalAlpha = fa * (blink ? 1 : 0.55); plate(ctx, p.x, p.y - top - 10 * scale, 'ALARM', scale, NEON.danger, 'bang'); ctx.restore(); });
-        else if (s.t - veh.honkAt < TRAFFIC_LOOK.honk) overlays.push(() => { ctx.save(); ctx.globalAlpha = fa; plate(ctx, p.x, p.y - top - 10 * scale, 'HONK!', scale, '#c98a12'); ctx.restore(); });
+        if (alarm) overlays.push(() => { ctx.save(); ctx.globalAlpha = fa * (blink ? 1 : 0.55); plate(ctx, p.x, p.y - top - 10 * scale, t('ALARM'), scale, NEON.danger, 'bang'); ctx.restore(); });
+        else if (s.t - veh.honkAt < TRAFFIC_LOOK.honk) overlays.push(() => { ctx.save(); ctx.globalAlpha = fa; plate(ctx, p.x, p.y - top - 10 * scale, t('HONK!'), scale, '#c98a12'); ctx.restore(); });
       },
     });
   }
@@ -2280,7 +2281,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
           if (!s.stay) plumbob(ctx, p.x, p.y - (r.sleep ? 20 : inBin ? 30 + 6 * peekK : 33) * scale, 7 * scale, susp >= 100 ? NEON.danger : susp >= 50 ? '#ffb02e' : '#3ddc84', now);
           if (r.sleep && !s.stay) {
             ctx.font = `700 ${Math.round(11 * scale)}px system-ui`; ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
-            for (let i = 0; i < 3; i++) { const t = ((now / 900 + i / 3) % 1); ctx.globalAlpha = 1 - t; ctx.fillText('z', p.x + 8 * scale + t * 10 * scale, p.y - 20 * scale - t * 22 * scale); }
+            for (let i = 0; i < 3; i++) { const tm = ((now / 900 + i / 3) % 1); ctx.globalAlpha = 1 - tm; ctx.fillText('z', p.x + 8 * scale + tm * 10 * scale, p.y - 20 * scale - tm * 22 * scale); }
             ctx.globalAlpha = 1;
           }
           const cur = r.current;
@@ -2462,9 +2463,9 @@ function drawStage(ctx: CanvasRenderingContext2D, v: View, s: SimState, d: Distr
     foci = people.map((p) => ({ x: p.x, y: p.y })); fociZ = []; heroFoci = foci.length;
     for (let k = 0; k < g.CW + g.CH - 1; k++)
       for (let x = Math.max(0, k - g.CH + 1); x <= Math.min(g.CW - 1, k); x++) {
-        const y = k - x, t = g.rows[y][x] as Cell, p = toScreen(v, x + 0.5, y + 0.5);
+        const y = k - x, tm = g.rows[y][x] as Cell, p = toScreen(v, x + 0.5, y + 0.5);
         if (p.x < -v.tw * 2 || p.x > v.w + v.tw * 2 || p.y < -v.tw || p.y > v.h + v.tw * 4) continue;
-        if (t === '#' || isShop(d, x, y)) wallFactor(v, d, x, y, t !== '#', storiesAt(d, x, y));
+        if (tm === '#' || isShop(d, x, y)) wallFactor(v, d, x, y, tm !== '#', storiesAt(d, x, y));
       }
     for (let i = people.length - 1; i >= 0; i--) if (underRoof(d, { x: people[i].x * SCALE - 0.5, y: people[i].y * SCALE - 0.5 })) people[i] = { ...people[i], o: { ...people[i].o, alpha: 0 } };
   }
@@ -2496,7 +2497,7 @@ function drawStage(ctx: CanvasRenderingContext2D, v: View, s: SimState, d: Distr
     ctx.save(); ctx.globalAlpha = lk.op; ctx.strokeStyle = NEON.danger; ctx.lineWidth = 2;
     ctx.strokeRect(q.x - w / 2, cy - bh / 2, w, bh);
     ctx.fillStyle = NEON.danger; ctx.font = '700 11px monospace'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
-    ctx.fillText('MATCH 97%', q.x - w / 2, cy - bh / 2 - 3);
+    ctx.fillText(t('MATCH {0}%', 97), q.x - w / 2, cy - bh / 2 - 3);
     ctx.restore();
   }
 }
@@ -2567,49 +2568,49 @@ export const staticScene = (d: District): Scene3D => scene3D(d);
 /** The boxes, balls and signs a street object you can use is built from (fountain, bench, bin, café table, metro, van,
  *  phone booth, notice board, clothes bin). The 3D scene builds them from this, and so do the hit shapes (`propBoxes`):
  *  what you see is what you point at. */
-function useProps(fake: CanvasRenderingContext2D, rv: View, x: number, y: number, t: Cell, boxes: RecBox[], balls: Ball[], signs: Sign[]) {
+function useProps(fake: CanvasRenderingContext2D, rv: View, x: number, y: number, tm: Cell, boxes: RecBox[], balls: Ball[], signs: Sign[]) {
   const SHW = 0.2 / 0.61237, KX = 0.70711;
-  if (t === 'F') { fountain(fake, rv, x, y, 0); balls.push({ x: x + 0.5, y: y + 0.5, z: 1.25 * SHW, rx: 0.07, ry: 0.4 * SHW, color: '#bee6ff' }); }
-  if (t === 'B') bench(fake, rv, x, y);
-  if (t === 'b') { dumpster(fake, rv, x, y); boxes[boxes.length - 1].lid = [x, y]; }
-  if (t === 'C') {
+  if (tm === 'F') { fountain(fake, rv, x, y, 0); balls.push({ x: x + 0.5, y: y + 0.5, z: 1.25 * SHW, rx: 0.07, ry: 0.4 * SHW, color: '#bee6ff' }); }
+  if (tm === 'B') bench(fake, rv, x, y);
+  if (tm === 'b') { dumpster(fake, rv, x, y); boxes[boxes.length - 1].lid = [x, y]; }
+  if (tm === 'C') {
     cafeTable(fake, rv, x, y, 0);
     const cc = ['#e2574c', '#2f8fce', '#f0b429', '#3aa76d'][Math.floor(hash(x, y, 5) * 4)];
     boxes.push({ x0: x + 0.49, y0: y + 0.49, x1: x + 0.51, y1: y + 0.51, b: 0.5, h: 0.75, top: '#555555', left: '#555555' });
     balls.push({ x: x + 0.5, y: y + 0.5, z: 1.25 * SHW, rx: 0.2 / KX, ry: 0.05, color: cc }, { x: x + 0.5, y: y + 0.5, z: 1.36 * SHW, rx: 0.045, ry: 0.035, color: '#f4f4f4' });
   }
-  if (t === 'S') {
+  if (tm === 'S') {
     subway(fake, rv, x, y);
     boxes.push({ x0: x + 0.2, y0: y + 0.27, x1: x + 0.8, y1: y + 0.8, b: 0, h: 0.04, top: '#2c3440', left: '#2c3440' }, { x0: x + 0.84, y0: y + 0.84, x1: x + 0.87, y1: y + 0.87, b: 0, h: 2.2, top: '#666677', left: '#666677' });
     signs.push({ x: x + 0.855, y: y + 0.855, z: 2.4 * SHW, text: 'M', size: 0.17, disc: '#1f6fff' });
   }
-  if (t === 'V') {
+  if (tm === 'V') {
     const vx = x + 0.15, vy = y + 0.3;
     van(fake, rv, vx, vy, 0);
     boxes.push({ x0: vx + 0.1, y0: vy + 0.35, x1: vx + 0.5, y1: vy + 0.358, b: 0.55, h: 0.15, top: '#e2574c', left: '#e2574c' });
     for (const u of [0.15, 0.55]) balls.push({ x: vx + u, y: vy + 0.35, z: 0.045, rx: 0.055, ry: 0.055, color: '#222222' });
   }
-  if (t === 'T') {
+  if (tm === 'T') {
     phoneBooth(fake, rv, x, y, false);
     boxes.push({ x0: x + 0.41, y0: y + 0.62, x1: x + 0.59, y1: y + 0.628, b: 0.55, h: 1.3, top: '#d2ebff', left: '#d2ebff', glow: '#ffe696' }, { x0: x + 0.62, y0: y + 0.41, x1: x + 0.628, y1: y + 0.59, b: 0.55, h: 1.3, top: '#d2ebff', left: '#d2ebff', glow: '#ffe696' });
     signs.push({ x: x + 0.5, y: y + 0.5, z: 2.65 * SHW, text: WORLD_SIGN.phone, size: 0.14 });
   }
-  if (t === 'N') {
+  if (tm === 'N') {
     noticeBoard(fake, rv, x, y);
     ['#fff6c2', '#ffd0d0', '#d6f0ff', '#ffffff'].forEach((col, i) => boxes.push({ x0: x + 0.3 + i * 0.1, y0: y + 0.55, x1: x + 0.37 + i * 0.1, y1: y + 0.556, b: 1.25 + (i % 2) * 0.18, h: 0.3, top: col, left: col }));
   }
-  if (t === 'K') { clothesBin(fake, rv, x, y); signs.push({ x: x + 0.57, y: y + 0.55, z: 1.85 * SHW, text: WORLD_SIGN.clothes, size: 0.13 }); }
+  if (tm === 'K') { clothesBin(fake, rv, x, y); signs.push({ x: x + 0.57, y: y + 0.55, z: 1.85 * SHW, text: WORLD_SIGN.clothes, size: 0.13 }); }
 }
 /** A blank 2D context: prop functions draw into nothing while `box` records what they draw. */
 const blankCtx = () => new Proxy({}, { get: (_t, k) => (k === 'measureText' ? () => ({ width: 0 }) : k === 'createRadialGradient' ? () => ({ addColorStop() {} }) : () => undefined), set: () => true }) as unknown as CanvasRenderingContext2D;
 /** The boxes a usable street object at cell (x, y) is drawn with, cell units and stories (balls and signs as their
  *  bounding boxes): the object's own visible shape, for pointing at it (hit.ts). Empty for a cell with nothing to use. */
 export function propBoxes(d: District, x: number, y: number): RecBox[] {
-  const t = d.grid.rows[y]?.[x] as Cell, boxes: RecBox[] = [], balls: Ball[] = [], signs: Sign[] = [];
-  if (!t || isShop(d, x, y)) return boxes;
+  const tm = d.grid.rows[y]?.[x] as Cell, boxes: RecBox[] = [], balls: Ball[] = [], signs: Sign[] = [];
+  if (!tm || isShop(d, x, y)) return boxes;
   const SHW = 0.2 / 0.61237, rv: View = { w: 0, h: 0, tw: 5, cam: { x: 0, y: 0 }, cy: 0, top: 0, bottom: 0 };
   REC = boxes;
-  try { useProps(blankCtx(), rv, x, y, t, boxes, balls, signs); } finally { REC = null; }
+  try { useProps(blankCtx(), rv, x, y, tm, boxes, balls, signs); } finally { REC = null; }
   for (const b of balls) boxes.push({ x0: b.x - b.rx, y0: b.y - b.rx, x1: b.x + b.rx, y1: b.y + b.rx, b: (b.z - b.ry) / SHW, h: (2 * b.ry) / SHW, top: b.color, left: b.color });
   for (const g of signs) boxes.push({ x0: g.x - g.size / 2, y0: g.y - g.size / 2, x1: g.x + g.size / 2, y1: g.y + g.size / 2, b: (g.z - g.size / 2) / SHW, h: g.size / SHW, top: '', left: '' });
   return boxes;
@@ -2634,10 +2635,10 @@ function scene3D(d: District): Scene3D {
   REC = boxes;
   for (let y = 0; y < CH; y++)
     for (let x = 0; x < CW; x++) {
-      const t = rows[y][x] as Cell, shop = t !== '#' && isShop(d, x, y), first = boxes.length;
-      if (t === '#' || shop) {
+      const tm = rows[y][x] as Cell, shop = tm !== '#' && isShop(d, x, y), first = boxes.length;
+      if (tm === '#' || shop) {
         const bx = Math.floor(x / 4), by = Math.floor(y / 4), bs = bldStyle(d, x, y), wall = bs.wall;
-        const rm = ROOM[roomAt(rows, x, y)] ?? ROOM.i, f = shop && t === 'd' ? doorFacing(rows, x, y) : null;
+        const rm = ROOM[roomAt(rows, x, y)] ?? ROOM.i, f = shop && tm === 'd' ? doorFacing(rows, x, y) : null;
         // The door only on the side it faces (decision 137).
         const doorL = !!f && f[1] === 1, doorR = !!f && f[0] === 1;
         blds.push({
@@ -2650,22 +2651,22 @@ function scene3D(d: District): Scene3D {
         if (doorL) neon.push({ x: x + 0.5, y: y + 1.3, color: rm.stripe });
         if (doorR) neon.push({ x: x + 1.3, y: y + 0.5, color: rm.stripe });
         if (shop) { roomWalls(fake, rv, d, x, y, 1, true); roomWalls(fake, rv, d, x, y, 1, false); }
-        if (shop && t !== 'd') interior(fake, rv, x, y, t, 1);
+        if (shop && tm !== 'd') interior(fake, rv, x, y, tm, 1);
         for (let i = first; i < boxes.length; i++) boxes[i].o = i - first;
         continue;
       }
-      if (t === 'P') for (const { u, w, seed } of treesAt(x, y)) trees.push({ x: x + u, y: y + w, seed });
-      scatter3(d, x, y, t, boxes, balls);
-      useProps(fake, rv, x, y, t, boxes, balls, signs);
+      if (tm === 'P') for (const { u, w, seed } of treesAt(x, y)) trees.push({ x: x + u, y: y + w, seed });
+      scatter3(d, x, y, tm, boxes, balls);
+      useProps(fake, rv, x, y, tm, boxes, balls, signs);
       const bush = (px: number, py: number) => { planter(fake, rv, px, py); balls.push({ x: px + 0.11, y: py + 0.11, z: 0.45 * SHW, rx: 0.06 / KX, ry: 0.06 / KX, color: '#4c9a4a', sway: 0.25 }); };
-      if (t === 'H') bush(x + 0.2, y + 0.2);
-      if (t === 'O') { bush(x + 0.15, y + 0.6); bush(x + 0.6, y + 0.15); }
-      if (t === 'W') crates(fake, rv, x, y);
-      if (t === 'f') {
+      if (tm === 'H') bush(x + 0.2, y + 0.2);
+      if (tm === 'O') { bush(x + 0.15, y + 0.6); bush(x + 0.6, y + 0.15); }
+      if (tm === 'W') crates(fake, rv, x, y);
+      if (tm === 'f') {
         fence(fake, rv, d, x, y);
         if (isHedge(d, x, y)) for (const [x0, y0, x1, y1] of fenceLinks(d, x, y)) for (let i = 0; i <= 4; i++) balls.push({ x: x + x0 + (x1 - x0) * (i / 4), y: y + y0 + (y1 - y0) * (i / 4), z: 1.05 * SHW, rx: 0.1, ry: 0.07, color: hash(x + i, y, 4) < 0.5 ? '#5aa04e' : '#529648', sway: 0.2 });
       }
-      if (t === 'd') {
+      if (tm === 'd') {
         gardenGate(fake, rv, d, x, y);
         const ns = rows[y]?.[x - 1] === 'f' || rows[y]?.[x + 1] === 'f';
         const at = (k: number) => ns ? { x: x + 0.15 + 0.7 * k, y: y + 0.5 } : { x: x + 0.5, y: y + 0.15 + 0.7 * k };
@@ -2676,7 +2677,7 @@ function scene3D(d: District): Scene3D {
         }
         for (let i = 0; i < 5; i++) { const p = at(i / 4); balls.push({ x: p.x, y: p.y, z: (hi(i / 4) + 0.08) * SHW, rx: 0.04, ry: 0.04, color: '#e46b8f' }); }
       }
-      if (t === '.' && lampAt(x, y, d.lamps)) lamps.push({ x: x + 0.15, y: y + 0.15 });
+      if (tm === '.' && lampAt(x, y, d.lamps)) lamps.push({ x: x + 0.15, y: y + 0.15 });
       for (let i = first; i < boxes.length; i++) boxes[i].o = i - first;
     }
   REC = null;
@@ -2690,11 +2691,11 @@ function scene3D(d: District): Scene3D {
  */
 function decals3(gx: CanvasRenderingContext2D, d: District, R: number) {
   const rows = d.grid.rows, CW = d.grid.CW, CH = d.grid.CH, surf = new Uint8Array(CW * CH);
-  const grass = (t: string, x: number, y: number) => t === 'P' || t === 'F' || t === 'B' || (t === 'f' && isHedge(d, x, y)) || (t === 'd' && !isShop(d, x, y));
+  const grass = (tm: string, x: number, y: number) => tm === 'P' || tm === 'F' || tm === 'B' || (tm === 'f' && isHedge(d, x, y)) || (tm === 'd' && !isShop(d, x, y));
   for (let y = 0; y < CH; y++)
     for (let x = 0; x < CW; x++) {
-      const t = rows[y][x];
-      surf[y * CW + x] = isShop(d, x, y) ? 4 : t === '#' ? 3 : t === '.' || t === 'G' ? 0 : grass(t, x, y) ? 2 : 1;
+      const tm = rows[y][x];
+      surf[y * CW + x] = isShop(d, x, y) ? 4 : tm === '#' ? 3 : tm === '.' || tm === 'G' ? 0 : grass(tm, x, y) ? 2 : 1;
     }
   const at = (x: number, y: number) => (x < 0 || y < 0 || x >= CW || y >= CH ? 3 : surf[y * CW + x]);
   gx.save();
@@ -2769,9 +2770,9 @@ function decals3(gx: CanvasRenderingContext2D, d: District, R: number) {
 }
 /** 3D only: small set dressing: rocks, bushes and flower heads in parks; bins, boxes, hydrants and sacks hard against walls.
  *  The rocks, bushes and wall junk are solid (props.ts places them for both this and the walkable grid); flowers aren't. */
-function scatter3(d: District, x: number, y: number, t: string, boxes: RecBox[], balls: Ball[]) {
+function scatter3(d: District, x: number, y: number, tm: string, boxes: RecBox[], balls: Ball[]) {
   const SHW = 0.2 / 0.61237, rows = d.grid.rows;
-  if (t === 'P') {
+  if (tm === 'P') {
     // Where they stand comes from props.ts, which the walkable grid also reads (what you see is what you get).
     const h = (i: number) => hash(x, y, 300 + i), k = parkClutter(x, y);
     if (k.rock) balls.push({ x: x + k.rock.u, y: y + k.rock.w, z: k.rock.r * 0.35, rx: k.rock.r, ry: k.rock.r * 0.6, color: h(4) < 0.5 ? '#8c8f94' : '#9a968c', lo: true });
@@ -2823,18 +2824,18 @@ const nightWet = (hour: number) => WEATHER.nightWet * Math.max(0, Math.min(1, ho
  * 07:00 and 17:00 and is over by midnight. Rain builds over 20 minutes; the ground dries over 2 hours after it stops, and
  * every night is wet whatever the day did. Looks only.
  */
-export function weatherAt(t: number) {
+export function weatherAt(tm: number) {
   if (weatherForce !== null) { weatherNow.wet = weatherForce; weatherNow.rain = weatherForce > 0.5 ? weatherForce : 0; return weatherNow; }
-  let wet = nightWet(((t / 60) % 24 + 24) % 24), rain = 0;
-  const day = Math.floor(t / 1440);
+  let wet = nightWet(((tm / 60) % 24 + 24) % 24), rain = 0;
+  const day = Math.floor(tm / 1440);
   for (let dd = day - 1; dd <= day; dd++) {
     if (dd < 1 || hash(dd, 7, 401) >= WEATHER.rainyDays) continue; // day 0 opens dry: the opening hideout scene (08:00) is never in a shower
     const start = dd * 1440 + (WEATHER.from + hash(dd, 7, 403) * WEATHER.startSpan) * 60;
     const end = Math.min(start + (WEATHER.minHours + hash(dd, 7, 404) * WEATHER.maxExtra) * 60, (dd + 1) * 1440);
-    if (t < start || t > end + WEATHER.dry) continue;
-    const r = t > end ? 0 : Math.min(1, (t - start) / WEATHER.build, (end - t) / WEATHER.build + 0.3);
+    if (tm < start || tm > end + WEATHER.dry) continue;
+    const r = tm > end ? 0 : Math.min(1, (tm - start) / WEATHER.build, (end - tm) / WEATHER.build + 0.3);
     rain = Math.max(rain, r);
-    wet = Math.max(wet, t > end ? 1 - (t - end) / WEATHER.dry : Math.min(1, (t - start) / 30));
+    wet = Math.max(wet, tm > end ? 1 - (tm - end) / WEATHER.dry : Math.min(1, (tm - start) / 30));
   }
   weatherNow.wet = wet; weatherNow.rain = rain;
   return weatherNow;

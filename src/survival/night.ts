@@ -4,11 +4,12 @@ import { CITY } from './city';
 import { lampAt } from './props';
 import { Cell, Pos, SCALE, doorFacing } from './world';
 import type { Hunter, SimState } from './sim';
+import { localize } from './i18n';
 
 /** The hunters in the district you're in (the same filter as sim's huntersHere, without importing it back). */
 const hereNow = (s: SimState) => s.hunters.filter((h) => h.district === s.d);
 /** How night it is, 0 (day) to 1 (21:00–05:00), fading 19–21 and 05–07. The renderer uses the same curve. */
-export const nightK = (t: number) => { const hr = (t / 60) % 24; return hr >= 21 || hr < 5 ? 1 : hr >= 19 ? (hr - 19) / 2 : hr < 7 ? (7 - hr) / 2 : 0; };
+export const nightK = (tm: number) => { const hr = (tm / 60) % 24; return hr >= 21 || hr < 5 ? 1 : hr >= 19 ? (hr - 19) / 2 : hr < 7 ? (7 - hr) / 2 : 0; };
 export const NIGHT = {
   /** Notice range in full darkness at full night, as a share of the normal range. */
   darkRange: 0.85,
@@ -106,6 +107,6 @@ export const lightLevel = (s: SimState, p: Pos = s.runner.pos): LightLevel => {
   const a = ambientLight(s, p);
   return a < 0.3 ? 'dark' : a < 0.6 ? 'shadow' : a < 0.9 ? 'lit' : 'spotlit';
 };
-export const LIGHT_LABEL: Record<LightLevel, string> = { dark: 'In the dark', shadow: 'In shadow', lit: 'Lit', spotlit: 'Spotlit' };
+export const LIGHT_LABEL: Record<LightLevel, string> = localize({ dark: 'In the dark', shadow: 'In shadow', lit: 'Lit', spotlit: 'Spotlit' });
 /** Darkness shrinks a hunter's notice range: full range lit, NIGHT.darkRange in full darkness at full night. */
 export const lightRange = (light: number) => NIGHT.darkRange + (1 - NIGHT.darkRange) * light;

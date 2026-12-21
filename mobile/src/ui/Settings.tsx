@@ -14,42 +14,43 @@ import { blink, fadeIn, rise } from './anim';
 import * as sfx from '../../../src/survival/audio';
 import { snapUi, type Controls, type PadBtn } from '../game/game';
 import type { ControlMode } from '../game/controlMode';
+import { LANGS, LANG_NAME, t, localize, type Lang } from '../../../src/survival/i18n';
 
 // Each control scheme is its picture plus one line on how it plays, and each button or key sits beside the icon and the name
 // of what it does (decision 153 brings back the words decision 141 cut: the icons alone were guesses).
-const CONTROLS: { k: Controls; icons: string[]; name: string; text: string }[] = [
+const CONTROLS: { k: Controls; icons: string[]; name: string; text: string }[] = localize([
   { k: 'tap', icons: ['tap'], name: 'Tap to move', text: '1 finger · tap to go, tap to use' },
   { k: 'thumbs', icons: ['stick', 'stick'], name: 'Thumb sticks', text: '2 thumbs · left steers, right acts' },
-];
+]);
 /** The four control modes (controlMode.ts): the one in use is lit. Not buttons: the last control you touch picks the mode. */
-const MODES: { k: ControlMode; icon: string; name: string }[] = [
+const MODES: { k: ControlMode; icon: string; name: string }[] = localize([
   { k: 'mouse', icon: 'mouse', name: 'Mouse · tap' }, { k: 'keyboard', icon: 'keys', name: 'Keyboard' },
   { k: 'controller', icon: 'pad', name: 'Controller' }, { k: 'twinstick', icon: 'stick', name: 'Twin stick' },
-];
+]);
 type Bind = [string, string[], string, PadBtn?];
 // Interactability pass (Dec 2026): Ⓐ does the one glowing thing, Ⓨ opens everything else nearby; the map and log moved to the d-pad.
-const PAD_MAP: Bind[] = [
+const PAD_MAP: Bind[] = localize([
   ['L stick', ['walk'], 'Move'], ['Ⓐ', ['hand'], 'Act', 'a'], ['Ⓨ', ['more'], 'More nearby', 'y'], ['Ⓑ', ['chevL'], 'Back', 'b'], ['Ⓧ', [CAT.joker.glyph], CAT.joker.Many, 'x'],
   ['D-pad ▲', ['map'], 'City map', 'up'], ['D-pad ▼', ['log'], 'Log', 'down'], ['LB · RB', ['fast'], 'Speed', 'rb'], ['Start', ['pause'], 'Pause', 'start'], ['View', ['gear'], 'Settings', 'select'],
-];
-const KEY_MAP: Bind[] = [
+]);
+const KEY_MAP: Bind[] = localize([
   ['WASD · ←↑↓→', ['walk'], 'Move'], ['E', ['hand'], 'Act', 'a'], ['F', ['more'], 'More nearby', 'y'], ['Esc', ['chevL'], 'Back', 'b'], ['J', [CAT.joker.glyph], CAT.joker.Many, 'x'], ['M', ['map'], 'City map', 'map'], ['L', ['log'], 'Log', 'log'], ['P', ['pause'], 'Pause', 'start'], ['Tab', ['gear'], 'Settings', 'select'],
-];
+]);
 
 export function SettingsSheet({ insets }: { insets: { top: number; bottom: number } }) {
   const g = useGameObj();
   const { width, height } = useViewport();
-  const st = useGame((x) => (x.settingsOpen ? { controls: x.settings.controls, ui: x.settings.ui, pad: x.padName, mus: sfx.musicOn, snd: sfx.soundOn, vib: sfx.vibrateOn, lit: x.padLit, mode: x.controlMode, tips: x.tipsSeen.size, run: x.started && !x.s.result } : null));
+  const st = useGame((x) => (x.settingsOpen ? { controls: x.settings.controls, ui: x.settings.ui, pad: x.padName, mus: sfx.musicOn, snd: sfx.soundOn, vib: sfx.vibrateOn, lit: x.padLit, mode: x.controlMode, tips: x.tipsSeen.size, run: x.started && !x.s.result, lang: x.settings.lang } : null));
   if (!st) return null;
   const web = Platform.OS === 'web';
   return (
     <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: A.void(0.8), alignItems: 'center', justifyContent: 'center', paddingTop: u(insets.top + 10), paddingBottom: u(insets.bottom + 10), paddingHorizontal: u(10) }, fadeIn(180)]}>
-      <Press noFocus accessibilityLabel="Close settings" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} onPress={() => g.closeSettings()} />
+      <Press noFocus accessibilityLabel={t('Close settings')} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} onPress={() => g.closeSettings()} />
       <FocusLevel.Provider value={3}>
       <Animated.View style={[panel, rise(220), { width: u(Math.min(width - 20, 460)), maxHeight: u(height - insets.top - insets.bottom - 20), overflow: 'hidden' }]}>
         <MicroGrid opacity={0.3} />
         <View style={{ paddingTop: u(16), paddingHorizontal: u(16), paddingBottom: u(6) }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(10) }} accessible accessibilityLabel={st.run ? 'Settings, game paused' : 'Settings'}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(10) }} accessible accessibilityLabel={st.run ? t('Settings, game paused') : t('Settings')}>
             <Icon e="gear" size="xl" color={T.cyan} />
             {st.run ? <Icon e="pause" size="md" color={T.amber} /> : null}
             <View style={{ flex: 1 }} />
@@ -83,10 +84,10 @@ export function SettingsSheet({ insets }: { insets: { top: number; bottom: numbe
           {/* Controllers work on the web only for now: the app shows no controller section until they do. */}
           {web || st.pad ? (<>
             <Rule />
-            <View accessible accessibilityLabel={st.pad ? `${st.pad} connected` : 'No controller: connect one and press any button'} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: st.pad ? 'flex-start' : 'center', gap: u(11), minHeight: u(TOUCH + 8), paddingHorizontal: u(12), borderRadius: u(r.sm), backgroundColor: st.pad ? `${T.mint}14` : 'transparent', borderWidth: 1, borderStyle: st.pad ? 'solid' : 'dashed', borderColor: st.pad ? `${T.mint}55` : T.lineHi }}>
+            <View accessible accessibilityLabel={st.pad ? t('{0} connected', st.pad) : t('No controller: connect one and press any button')} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: st.pad ? 'flex-start' : 'center', gap: u(11), minHeight: u(TOUCH + 8), paddingHorizontal: u(12), borderRadius: u(r.sm), backgroundColor: st.pad ? `${T.mint}14` : 'transparent', borderWidth: 1, borderStyle: st.pad ? 'solid' : 'dashed', borderColor: st.pad ? `${T.mint}55` : T.lineHi }}>
               {st.pad ? <Icon e="pad" size="xl" color={T.mint} /> : <Animated.View style={blink(1400, 0.45)}><Icon e="pad" size="xl" color={T.ink2} /></Animated.View>}
               {st.pad ? <Text style={font('md', '700', { flex: 1, color: T.mint })} numberOfLines={1}>{st.pad}</Text>
-                : <Text style={[type.body('md'), { flexShrink: 1 }]}>Connect a controller and press any button.</Text>}
+                : <Text style={[type.body('md'), { flexShrink: 1 }]}>{t('Connect a controller and press any button.')}</Text>}
               {st.pad ? <Icon e="check" size="md" color={T.mint} weight={3} /> : null}
             </View>
             <Keys map={PAD_MAP} lit={st.lit} />
@@ -97,14 +98,16 @@ export function SettingsSheet({ insets }: { insets: { top: number; bottom: numbe
           </>) : null}
 
           <Rule />
+          <LangPicker lang={st.lang} onPick={(l) => g.setLanguage(l)} />
+          <Rule />
           <View style={{ flexDirection: 'row', gap: u(8) }}>
-            <Toggle icon="music" label="Music" on={st.mus} onPress={() => g.toggleMusic()} />
-            <Toggle icon={st.snd ? 'sound' : 'mute'} label="Sound" on={st.snd} onPress={() => g.toggleSound()} />
-            <Toggle icon="vibrate" label="Vibration" on={st.vib} onPress={() => g.toggleVibrate()} />
+            <Toggle icon="music" label={t('Music')} on={st.mus} onPress={() => g.toggleMusic()} />
+            <Toggle icon={st.snd ? 'sound' : 'mute'} label={t('Sound')} on={st.snd} onPress={() => g.toggleSound()} />
+            <Toggle icon="vibrate" label={t('Vibration')} on={st.vib} onPress={() => g.toggleVibrate()} />
           </View>
           {st.tips ? (<>
             <Rule />
-            <Btn tier="secondary" icon="bulb" onPress={() => g.replayTips()}>Show first-time tips again</Btn>
+            <Btn tier="secondary" icon="bulb" onPress={() => g.replayTips()}>{t('Show first-time tips again')}</Btn>
           </>) : null}
         </ScrollView>
       </Animated.View>
@@ -115,7 +118,7 @@ export function SettingsSheet({ insets }: { insets: { top: number; bottom: numbe
 
 /** Which control mode is on: the last control used wins, so this only shows it (use a control to switch). */
 const ModeRow = ({ mode }: { mode: ControlMode }) => (
-  <View accessible accessibilityLabel={`Control mode: ${MODES.find((m) => m.k === mode)?.name}. The last control you use wins.`} style={{ flexDirection: 'row', gap: u(6) }}>
+  <View accessible accessibilityLabel={t('Control mode: {0}. The last control you use wins.', MODES.find((m) => m.k === mode)?.name)} style={{ flexDirection: 'row', gap: u(6) }}>
     {MODES.map((m) => {
       const on = m.k === mode;
       return (
@@ -125,6 +128,26 @@ const ModeRow = ({ mode }: { mode: ControlMode }) => (
         </View>
       );
     })}
+  </View>
+);
+/** German or English: each language named in itself, so a player who can't read the current one still finds theirs. */
+const LangPicker = ({ lang, onPick }: { lang: Lang; onPick: (l: Lang) => void }) => (
+  <View accessibilityRole="radiogroup" accessibilityLabel={t('Language')} style={{ flexDirection: 'row', alignItems: 'center', gap: u(8) }}>
+    <Icon e="chat" size="md" color={T.ink2} />
+    <Text style={[type.label('base'), { flexShrink: 1 }]} numberOfLines={1}>{t('Language')}</Text>
+    <View style={{ flex: 1 }} />
+    <View style={{ flexDirection: 'row', gap: u(4), padding: u(3), borderRadius: u(r.sm), backgroundColor: T.well, borderWidth: 1, borderColor: T.line }}>
+      {LANGS.map((l) => {
+        const on = l === lang;
+        return (
+          <Press key={l} accessibilityRole="radio" accessibilityLabel={LANG_NAME[l]} accessibilityState={{ checked: on }} onPress={() => onPick(l)}
+            style={(ps) => [{ minHeight: ut(TOUCH), paddingHorizontal: u(12), borderRadius: u(r.xs), alignItems: 'center', justifyContent: 'center', borderWidth: 1,
+              backgroundColor: on ? `${T.cyan}22` : (ps as { hovered?: boolean }).hovered ? A.white(0.08) : 'transparent', borderColor: on ? `${T.cyan}88` : 'transparent' }, { transform: [{ translateY: ps.pressed ? 1 : 0 }] }]}>
+            <Text style={font('sm', '800', { color: on ? T.cyan : T.ink2 })}>{LANG_NAME[l]}</Text>
+          </Press>
+        );
+      })}
+    </View>
   </View>
 );
 /** A hairline between groups: the groups are their contents, no headings. */
@@ -186,13 +209,13 @@ function UiSizePicker({ size, onPick }: { size: number; onPick: (v: number) => v
     <View style={{ gap: u(10) }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8) }}>
         <Icon e="eye" size="md" color={T.ink2} />
-        <Text style={[type.label('base'), { flexShrink: 1 }]} numberOfLines={1}>Interface size</Text>
+        <Text style={[type.label('base'), { flexShrink: 1 }]} numberOfLines={1}>{t('Interface size')}</Text>
         <View style={{ flex: 1 }} />
-        <Text style={type.tele('xs', capped ? T.amber : T.muted)} numberOfLines={1}>{capped ? `${label} · max ${Math.round(k * 100)}%` : label}</Text>
+        <Text style={type.tele('xs', capped ? T.amber : T.muted)} numberOfLines={1}>{capped ? t('{0} · max {1}%', label, Math.round(k * 100)) : label}</Text>
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(6) }}>
-        <SizeStep e="minus" label="Smaller interface" disabled={size <= UI_MIN + 0.001} onPress={() => step(-1)} />
-        <View accessible accessibilityRole="adjustable" accessibilityLabel="Interface size"
+        <SizeStep e="minus" label={t('Smaller interface')} disabled={size <= UI_MIN + 0.001} onPress={() => step(-1)} />
+        <View accessible accessibilityRole="adjustable" accessibilityLabel={t('Interface size')}
           accessibilityValue={{ min: Math.round(UI_MIN * 100), max: Math.round(UI_MAX * 100), now: Math.round(v * 100), text: label }}
           {...(Platform.OS === 'web' ? { 'aria-valuemin': Math.round(UI_MIN * 100), 'aria-valuemax': Math.round(UI_MAX * 100), 'aria-valuenow': Math.round(v * 100), 'aria-valuetext': label } : null)}
           accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
@@ -212,14 +235,14 @@ function UiSizePicker({ size, onPick }: { size: number; onPick: (v: number) => v
             backgroundColor: drag !== null ? T.ink : T.cyan, borderWidth: 2, borderColor: capped ? T.amber : T.bg }} />
           </View>
         </View>
-        <SizeStep e="plus" label="Larger interface" disabled={size >= UI_MAX - 0.001} onPress={() => step(1)} />
+        <SizeStep e="plus" label={t('Larger interface')} disabled={size >= UI_MAX - 0.001} onPress={() => step(1)} />
       </View>
       {/* the old four steps as quick picks */}
       <View style={{ flexDirection: 'row', gap: u(4) }}>
         {UI_MARKS.map((x) => {
           const on = Math.abs(size - x.scale) < 0.001;
           return (
-            <Press key={x.name} accessibilityRole="button" accessibilityLabel={`Interface size ${x.name}`} accessibilityState={{ selected: on }} onPress={() => onPick(x.scale)}
+            <Press key={x.name} accessibilityRole="button" accessibilityLabel={t('Interface size {0}', x.name)} accessibilityState={{ selected: on }} onPress={() => onPick(x.scale)}
               style={(ps) => [{ flex: 1, minHeight: ut(TOUCH), borderRadius: u(r.xs), alignItems: 'center', justifyContent: 'center', gap: u(1), borderWidth: 1,
                 backgroundColor: on ? `${T.cyan}22` : (ps as { hovered?: boolean }).hovered ? A.white(0.08) : T.well, borderColor: on ? `${T.cyan}88` : T.line }, { transform: [{ translateY: ps.pressed ? 1 : 0 }] }]}>
               <Text style={type.tele('micro', on ? T.cyan : T.muted)}>{x.name}</Text>
@@ -243,14 +266,14 @@ const SizeStep = ({ e, label, disabled, onPress }: { e: string; label: string; d
 /** The preview: a slice of the in-game HUD, a choice tile and a body line, built from the same tokens as the real thing. */
 function UiSizeSample() {
   return (
-    <View accessible accessibilityLabel="Preview of the interface at this size" style={{ gap: u(8), padding: u(10), borderRadius: u(r.md), borderWidth: 1, borderColor: T.edge, borderStyle: 'dashed', backgroundColor: A.black(0.25) }}>
+    <View accessible accessibilityLabel={t('Preview of the interface at this size')} style={{ gap: u(8), padding: u(10), borderRadius: u(r.md), borderWidth: 1, borderColor: T.edge, borderStyle: 'dashed', backgroundColor: A.black(0.25) }}>
       <View style={[glass, { flexDirection: 'row', alignItems: 'center', gap: u(6), paddingHorizontal: u(8), height: u(40) }]}>
         <Icon e="sun" size="sm" color={T.amber} />
         <Text style={type.num('lg', '800')}>13:40</Text>
         <Text style={[type.tele('micro', T.muted), { letterSpacing: u(0.2) }]}>D1/3</Text>
         <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: u(5), minWidth: 0, paddingLeft: u(6), borderLeftWidth: 1, borderLeftColor: T.line }}>
           <Icon e="oldtown" size="sm" color={T.cyan} />
-          <Text numberOfLines={1} style={font('md', '700', { flexShrink: 1 })}>Old Town</Text>
+          <Text numberOfLines={1} style={font('md', '700', { flexShrink: 1 })}>{t('Old Town')}</Text>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(2), height: u(27), paddingHorizontal: u(6), borderRadius: r.pill, backgroundColor: T.well, borderWidth: 1, borderColor: T.edge }}>
           <Icon e="shard" size="xs" color={T.cyan} /><Text style={type.num('md')}>1<Text style={{ color: T.muted }}>/3</Text></Text>
@@ -261,13 +284,13 @@ function UiSizeSample() {
           <View style={{ width: u(30), height: u(30), borderRadius: r.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: `${T.cyan}1a`, borderWidth: 1, borderColor: `${T.cyan}44` }}>
             <Icon e="bin" size="md" color={T.cyan} />
           </View>
-          <Text numberOfLines={1} style={font('sm', '600', { textAlign: 'center' })}>Search bin</Text>
+          <Text numberOfLines={1} style={font('sm', '600', { textAlign: 'center' })}>{t('Search bin')}</Text>
         </View>
         <View style={{ flex: 1, gap: u(6), minWidth: 0 }}>
-          <Text numberOfLines={2} style={type.body('md')}>Stay ordinary and you're just another face.</Text>
+          <Text numberOfLines={2} style={type.body('md')}>{t('Stay ordinary and you\'re just another face.')}</Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(6) }}>
             <Icon e="water" size="sm" color={T.mint} /><Meter value={70} height={10} />
-            <Badge tone="amber" icon="pause">Paused</Badge>
+            <Badge tone="amber" icon="pause">{t('Paused')}</Badge>
           </View>
         </View>
       </View>

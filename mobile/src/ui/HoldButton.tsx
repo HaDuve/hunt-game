@@ -10,6 +10,7 @@ import { Icon } from './Icon';
 import { Brackets } from './kit';
 import { shake } from './anim';
 import { RING, useFocusable } from './focus';
+import { t } from '../../../src/survival/i18n';
 
 const HOLD_MS = 750;
 /** No selection, no iOS callout, no browser gesture handling on the button (web only). */
@@ -73,7 +74,7 @@ export function HoldButton({ onDone, label, danger, ms = danger ? 2000 : HOLD_MS
   const setHost = (el: unknown) => { host.current = el; pad.ref.current = el; };
   return (
     <View
-      accessible accessibilityRole="button" accessibilityLabel={label} accessibilityHint="Press and hold"
+      accessible accessibilityRole="button" accessibilityLabel={label} accessibilityHint={t('Press and hold')}
       accessibilityActions={[{ name: 'activate' }]} onAccessibilityAction={() => { if (!doneRef.current) { doneRef.current = true; setState('done'); onDone(); } }}
       ref={setHost as never}
       {...(Platform.OS === 'web' ? {} : {

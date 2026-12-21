@@ -8,13 +8,14 @@ import { Icon } from './Icon';
 import { Info, type HintBody } from './hint';
 import { blink, popChip } from './anim';
 import { goalCopy, goalNodes } from './ending';
+import { t } from '../../../src/survival/i18n';
 
 const hoodC = (i?: number) => (HOODS[i ?? 0] ?? HOODS[0]).c;
 
 /** The goal's mini card: what it is, and how far along you are. */
 export const goalHint = (ng: number, copies: number, wins: number): HintBody => {
   const c = goalCopy(ng, copies);
-  return { title: c.kicker, sub: `${Math.min(copies, LEAKS)} of ${LEAKS} copies out`, icon: 'news', tone: T.mint, text: c.text, rows: [['check', `${wins} escape${wins === 1 ? '' : 's'} so far`], ['star', c.status]] };
+  return { title: c.kicker, sub: t('{0} of {1} copies out', Math.min(copies, LEAKS), LEAKS), icon: 'news', tone: T.mint, text: c.text, rows: [['check', t('{0} escape{1} so far', wins, wins === 1 ? '' : 's')], ['star', c.status]] };
 };
 
 /** `size`: sm for the slot cards, md for the title and the unlocks, lg for the case file. `fresh`: the newest copy pops. */
@@ -53,7 +54,7 @@ export function GoalTrack({ crew, ng, wins = 0, size = 'md', fresh, label = true
       })}
     </View>
   );
-  const a11y = `${c.kicker}: ${copies} of ${LEAKS} copies of the evidence out${done ? '' : `, ${c.status}`}`;
+  const a11y = t('{0}: {1} of {2} copies of the evidence out{3}', c.kicker, copies, LEAKS, done ? '' : `, ${c.status}`);
   if (size === 'sm') return <Info hint={goalHint(ng, copies, wins)} label={a11y} style={{ alignSelf: 'flex-start' }}>{track}</Info>;
   return (
     <Info pad hint={goalHint(ng, copies, wins)} label={a11y} style={{ borderRadius: u(r.md), alignSelf: size === 'md' ? 'flex-start' : 'stretch' }}>

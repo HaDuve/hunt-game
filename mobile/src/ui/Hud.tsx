@@ -13,6 +13,7 @@ import { Brackets, Meter } from './kit';
 import { blink } from './anim';
 import { Info, type HintBody } from './hint';
 import { districtCard } from './MapHotspots';
+import { t, localize } from '../../../src/survival/i18n';
 
 const mmss = (m: number) => `${Math.floor(m)}:${String(Math.floor((m % 1) * 60)).padStart(2, '0')}`;
 
@@ -29,7 +30,7 @@ export function Hud() {
     const d = CITY[s.d];
     return {
       sun: hr >= 21 || hr < 6 ? 'moon' : hr >= 18 ? 'dusk' : hr < 8 ? 'dawn' : 'sun', time, exit: exitOpen(s),
-      day: `${day.replace('Day ', 'D')}/${SURVIVE_DAYS}`,
+      day: `${t('D{0}', day.replace(/\D+/g, ''))}/${SURVIVE_DAYS}`,
       place: s.travel ? { icon: { walk: '🚶', lift: '🚗', subway: '🚇', van: '🚚' }[s.travel.mode], name: CITY[s.travel.to].name } : { icon: d.icon, name: d.name },
       wanted: s.wanted, clues: s.runner.clues, ping,
       card: districtCard(s.travel ? s.travel.to : s.d, { here: !s.travel, signal: s.clues.some((c) => c.known && c.d === s.d), exit: s.runner.clues >= CLUES && s.exit.d === s.d }),
@@ -48,11 +49,11 @@ export function Hud() {
         <Icon e={h.place.icon} size="sm" color={T.cyan} />
         <Text numberOfLines={1} style={font('md', '700', { flexShrink: 1, letterSpacing: u(0.1) })}>{h.place.name}</Text>
       </Info>
-      <Pill hot={h.wanted > 0} label={`Wanted level ${h.wanted} of 3`} hint={{ title: 'Wanted', sub: `${h.wanted} of 3 stars`, icon: 'star', tone: T.coral, text: 'How hard the corp is looking. Stars rise when hunters see you do something odd or chase you, and fade while nobody does.' }}>
+      <Pill hot={h.wanted > 0} label={t('Wanted level {0} of 3', h.wanted)} hint={{ title: t('Wanted'), sub: t('{0} of 3 stars', h.wanted), icon: 'star', tone: T.coral, text: t('How hard the corp is looking. Stars rise when hunters see you do something odd or chase you, and fade while nobody does.') }}>
         <WantedStars wanted={h.wanted} />
       </Pill>
-      <Pill label={`${h.clues} of ${CLUES} shards`} hint={{ title: 'Shards', sub: `${h.clues} of ${CLUES} recovered`, icon: 'shard', tone: T.cyan, text: `Find all ${CLUES} to open the backdoor out. Leads come from boards, chats and café gossip; a signal circle on the map narrows one down.` }}><Icon e="shard" size="xs" color={T.cyan} /><Text style={type.num('md')}>{h.clues}<Text style={{ color: T.muted }}>/{CLUES}</Text></Text></Pill>
-      <Pill kind={h.ping.cls} label={h.ping.cls === 'calm' ? 'Off the grid' : 'Next ping'} hint={h.ping.cls === 'calm' ? { title: 'Off the grid', icon: 'battery', tone: T.mint, text: 'No pings can find you until this runs out.' } : { title: 'Next ping', sub: h.ping.text, icon: 'ping', tone: T.amber, text: 'Every so often the corp pings your phone. Hunters rush to where you were. Move before it lands.' }}><Icon e={h.ping.icon} size="xs" color={h.ping.cls === 'soon' ? T.amberInk : h.ping.cls === 'fired' ? RAW.white : h.ping.cls === 'calm' ? T.mint : T.ink2} /><Text style={[type.num('md'), { color: h.ping.cls === 'soon' ? T.amberInk : h.ping.cls === 'fired' ? RAW.white : T.ink }]}>{h.ping.text}</Text></Pill>
+      <Pill label={t('{0} of {1} shards', h.clues, CLUES)} hint={{ title: t('Shards'), sub: t('{0} of {1} recovered', h.clues, CLUES), icon: 'shard', tone: T.cyan, text: t('Find all {0} to open the backdoor out. Leads come from boards, chats and café gossip; a signal circle on the map narrows one down.', CLUES) }}><Icon e="shard" size="xs" color={T.cyan} /><Text style={type.num('md')}>{h.clues}<Text style={{ color: T.muted }}>/{CLUES}</Text></Text></Pill>
+      <Pill kind={h.ping.cls} label={h.ping.cls === 'calm' ? t('Off the grid') : t('Next ping')} hint={h.ping.cls === 'calm' ? { title: t('Off the grid'), icon: 'battery', tone: T.mint, text: t('No pings can find you until this runs out.') } : { title: t('Next ping'), sub: h.ping.text, icon: 'ping', tone: T.amber, text: t('Every so often the corp pings your phone. Hunters rush to where you were. Move before it lands.') }}><Icon e={h.ping.icon} size="xs" color={h.ping.cls === 'soon' ? T.amberInk : h.ping.cls === 'fired' ? RAW.white : h.ping.cls === 'calm' ? T.mint : T.ink2} /><Text style={[type.num('md'), { color: h.ping.cls === 'soon' ? T.amberInk : h.ping.cls === 'fired' ? RAW.white : T.ink }]}>{h.ping.text}</Text></Pill>
     </View>
   );
 }
@@ -67,11 +68,11 @@ function Pill({ children, hot, kind, label, hint }: { children: React.ReactNode;
   );
 }
 
-const NEED_HINT: Record<string, string> = {
+const NEED_HINT: Record<string, string> = localize({
   water: 'Drink at a fountain, a tap or a café, or ask a friendly local. Empty too long and you collapse.',
   food: 'Search a bin, ask a local, get soup at a shelter or leftovers at a café. Empty too long and you collapse.',
   zzz: 'Sleep on a bench, in a shelter or on a friend\'s couch. Night is the time; sleeping rough is a risk.',
-};
+});
 export function Needs() {
   const n = useGame((g) => {
     const s = g.s, r = s.runner;
@@ -80,23 +81,23 @@ export function Needs() {
       const left = since !== null ? Math.max(0, lethalFor(s, k) - (s.t - since)) : 0;
       return { v, empty: since !== null, timer: since !== null ? `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}` : '' };
     };
-    return { look: r.look, known: outfitKnown(s), needs: [['water', 'Thirst', one('thirst')], ['food', 'Hunger', one('hunger')], ['zzz', 'Energy', one('energy')]] as const };
+    return { look: r.look, known: outfitKnown(s), needs: [['water', t('Thirst'), one('thirst')], ['food', t('Hunger'), one('hunger')], ['zzz', t('Energy'), one('energy')]] as const };
   });
   // Mint ring: nobody has your outfit. Coral: every hunter does (they saw it, a local described it, or it's your hacker gear).
   const hot = n.known;
   return (
     <View style={[glass, { flexDirection: 'row', alignItems: 'center', gap: u(10), paddingLeft: u(5), paddingRight: u(10), height: u(34) }]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(6), paddingRight: u(8), borderRightWidth: 1, borderRightColor: T.line, maxWidth: '36%' }}>
-        <Info hint={hot ? { title: 'Outfit known', icon: LOOK[n.look][0], tone: T.coral, text: 'Every hunter knows this look. Swap clothes (a clothes bin, a laundromat, or copy a local) to go unseen.' } : { title: 'Outfit unknown', icon: LOOK[n.look][0], tone: T.mint, text: "No hunter knows this look yet. Stay ordinary and you're just another face." }} label={hot ? 'Hunters know this outfit' : "Hunters don't know this outfit"}>
+        <Info hint={hot ? { title: t('Outfit known'), icon: LOOK[n.look][0], tone: T.coral, text: t('Every hunter knows this look. Swap clothes (a clothes bin, a laundromat, or copy a local) to go unseen.') } : { title: t('Outfit unknown'), icon: LOOK[n.look][0], tone: T.mint, text: t('No hunter knows this look yet. Stay ordinary and you\'re just another face.') }} label={hot ? t('Hunters know this outfit') : t('Hunters don\'t know this outfit')}>
         <Animated.View style={[{ width: u(24), height: u(24), borderRadius: u(12), alignItems: 'center', justifyContent: 'center', backgroundColor: hot ? `${T.coral}26` : `${T.mint}1f`, borderWidth: 1.5, borderColor: hot ? T.coral : T.mint }, hot ? { boxShadow: `0 0 10px ${T.coral}99` } : null]}>
           <Icon e={LOOK[n.look][0]} size="sm" color={hot ? T.coral : T.mint} />
         </Animated.View>
         </Info>
-        <Text style={font('sm', '700', { color: hot ? T.dangerSoft : T.ink, flexShrink: 1 })} numberOfLines={1}>{LOOK[n.look][1].replace(' (stands out!)', '')}</Text>
+        <Text style={font('sm', '700', { color: hot ? T.dangerSoft : T.ink, flexShrink: 1 })} numberOfLines={1}>{LOOK[n.look][1].replace(/ \(.*\)/, '')}</Text>
       </View>
       <View style={{ flex: 1, flexDirection: 'row', gap: u(10), minWidth: 0 }}>
         {n.needs.map(([icon, name, x]) => (
-          <Info key={icon} hint={{ title: name, sub: x.empty ? `Empty · ${x.timer} left` : `${x.v}%`, icon, tone: x.empty ? T.coral : needTone(x.v), text: NEED_HINT[icon] }} label={`${name} ${x.empty ? `empty, ${x.timer} left` : `${x.v} percent`}`} style={{ flex: 1, minWidth: 0 }}>
+          <Info key={icon} hint={{ title: name, sub: x.empty ? t('Empty · {0} left', x.timer) : `${x.v}%`, icon, tone: x.empty ? T.coral : needTone(x.v), text: NEED_HINT[icon] }} label={`${name} ${x.empty ? t('empty, {0} left', x.timer) : t('{0} percent', x.v)}`} style={{ flex: 1, minWidth: 0 }}>
           <Animated.View style={[{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: u(5), minWidth: 0 }, x.empty ? blink(900, 0.35) : null]}>
             <Icon e={icon} size="sm" color={x.empty ? T.coral : needTone(x.v)} />
             <Meter value={x.v} empty={x.empty} timer={x.timer} height={10} />

@@ -2,6 +2,7 @@
 // A catch is a freeze frame, a cold grey grade, a red target lock, then the slam headline (meaning danger).
 // The old pink wash is gone. Times are milliseconds since the catch; the run still ends at the same moment as before.
 import { NEON } from './neon';
+import { t } from './i18n';
 
 export type CatchPhase = 'freeze' | 'grade' | 'lock' | 'headline';
 /** Length of each phase before the headline, which then stays up until the end card. */
@@ -44,5 +45,5 @@ export function lockBox(ms: number, at: { x: number; y: number }, w: number, h: 
   if (ms < CATCH.freeze + CATCH.grade) return null;
   const k = reducedMotion ? 1 : lockProgress(ms), e = 1 - Math.pow(1 - k, 3);
   const R = 30 + (1 - e) * Math.max(w, h) * 0.4;
-  return { x: at.x, y: at.y - 14, R, k, arm: R * 0.35, label: k >= 1 ? 'TARGET LOCKED' : `LOCKING ${Math.round(e * 100)}%` };
+  return { x: at.x, y: at.y - 14, R, k, arm: R * 0.35, label: k >= 1 ? t('TARGET LOCKED') : t('LOCKING {0}%', Math.round(e * 100)) };
 }
