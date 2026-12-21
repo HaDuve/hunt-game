@@ -1385,7 +1385,8 @@ describe('the crew in the flesh (decision 154)', () => {
     expect(x.body ?? null).toBeNull();
     expect(x.d).not.toBe(s.d);
     expect(x.caught).toBeNull();
-    expect(h.prey).toBeUndefined();
+    // Off this one's heels (another of the crew roaming through later may be next).
+    expect(h.prey).not.toBe(x.id);
   });
   it('one the dice doomed runs slower and is grabbed in front of you: the radio says the stick was a fake', () => {
     const s = newSim(64);

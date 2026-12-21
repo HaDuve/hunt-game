@@ -1,7 +1,7 @@
 // Crossing between districts on foot (owner, Dec 2026): hunters, the other hackers and passers-by walk to the road out
 // that leads where they are going, past its street sign, and fade out down the pocket. Someone coming in fades in at the
 // far end of a pocket and walks out onto the street. Pure TS: the sim moves the walkers, the renderer reads `edgeFade`.
-import { CITY, GATES, OUTWARD, Side, gateAt, gateDepth, gateStreet } from './city';
+import { CITY, District, GATES, OUTWARD, Side, gateAt, gateDepth, gateStreet } from './city';
 import { Grid, Pos, SCALE, cellOf, dist, stepLength } from './world';
 import type { Appearance } from './meta';
 
@@ -16,9 +16,20 @@ export const TRANSIT = {
   gap: 1.5, wait: 1,
   /** A walk out this long or longer isn't worth showing: the hunter just goes, as before (tiles of path). */
   maxWalk: 140,
-  /** Fade over the last few tiles into a metro entrance. */
+  /** Fade over the last few tiles into a metro entrance (and the first few out of one). */
   metroFade: 4,
 } as const;
+/** Crowds (owner QA, Dec 2026: "crowds (more npcs)"): how many passers-by a district's streets carry at an hour, and how
+ *  often a new one comes (game minutes, a range). Busier districts (a bigger cast) and rush hours fill the sidewalks; at
+ *  night they empty, except on the Neon Strip. Commuters also come up out of the metro, in twos and threes at rush hour. */
+export function crowdFor(d: Pick<District, 'key' | 'roles'>, hour: number): { max: number; every: readonly [number, number]; burst: number } {
+  const h = ((hour % 24) + 24) % 24, strip = d.key === 'strip';
+  const rush = (h >= 7 && h < 10) || (h >= 16 && h < 19);
+  const k = h < 6 ? (strip ? 0.9 : 0.1) : h < 7 ? 0.5 : rush ? 1.4 : h < 20 ? 1 : h < 23 ? (strip ? 1.3 : 0.5) : strip ? 1.1 : 0.2;
+  const max = Math.max(1, Math.round((d.roles.length / 3.2) * k));
+  const every = [Math.max(2, 8 / Math.max(k, 0.2)), Math.max(5, 20 / Math.max(k, 0.2))] as const;
+  return { max, every, burst: rush ? 3 : 1 };
+}
 
 /** Someone walking across your district between roads out, drawn but out of play: a passer-by from next door, or a
  *  hunter heading off to another district (already counted there, so nothing they pass can change how the run goes). */
@@ -30,6 +41,8 @@ export type Walker = {
   speed: number; look: 'worker' | 'cleaner' | 'visitor' | 'local' | 'hunter'; app: Appearance; nemesis?: boolean;
   /** Game minutes spent waiting for someone in the way. */
   waited: number;
+  /** Where they came into view out of nowhere (up a metro exit, out of a car), and when: they fade in there. */
+  from?: Pos; born?: number;
 };
 
 /** The next district on the road map from `from` toward `to` (shortest hops over the roads), or null if no road leads there. */
@@ -96,20 +109,22 @@ export function edgeFade(d: number, p: Pos): number {
 }
 /** How solid a walker looks: the pocket fade, or into a metro entrance the last few tiles. */
 export function walkerFade(d: number, w: Walker): number {
-  if (w.metro) return Math.max(0, Math.min(1, dist(w.pos, w.exit) / TRANSIT.metroFade));
-  return edgeFade(d, w.pos);
+  const appear = w.from ? Math.min(1, 0.25 + dist(w.pos, w.from) / TRANSIT.metroFade) : 1;
+  if (w.metro) return Math.min(appear, Math.max(0, Math.min(1, dist(w.pos, w.exit) / TRANSIT.metroFade)));
+  return Math.min(appear, edgeFade(d, w.pos));
 }
 
 /** One step of a walker's walk; true once they're gone. They keep their distance (`TRANSIT.gap`) from everyone in
  *  `others`: wait a moment for the way to clear, then step round. Signs and street furniture are solid in the grid. */
-export function stepWalker(g: Grid, w: Walker, dt: number, others: readonly Pos[]): boolean {
+export function stepWalker(g: Grid, w: Walker, dt: number, others: readonly Pos[], blocked?: (p: Pos) => boolean): boolean {
   if (!w.path.length) {
     if (dist(w.pos, w.exit) < 1) return true;
     w.path = g.path(w.pos, w.exit);
     if (!w.path.length) return true; // no way there: give up quietly
   }
   const next = w.path[0];
-  const crowded = (p: Pos) => others.some((o) => dist(o, p) < TRANSIT.gap && dist(o, w.pos) > 0.01 && dist(o, p) < dist(o, w.pos) + 0.01);
+  // Someone in the way, or a car going past (they wait at the curb).
+  const crowded = (p: Pos) => !!blocked?.(p) || others.some((o) => dist(o, p) < TRANSIT.gap && dist(o, w.pos) > 0.01 && dist(o, p) < dist(o, w.pos) + 0.01);
   if (crowded(next)) {
     w.waited += dt;
     if (w.waited < TRANSIT.wait) return false;
