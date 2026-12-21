@@ -989,12 +989,14 @@ function gateSign(ctx: CanvasRenderingContext2D, v: View, d: District, x: number
 
 // ---------- people ----------
 /**
- * People fade (playtest feedback): someone coming into view fades in over 0.3 s; someone who drops out
- * of view stays for 1 s, then fades out over 0.3 s. Keyed per person; entries not touched for a while are dropped.
+ * Fading at the edge of sight (playtest feedback, owner QA Dec 2026): someone or something coming into view fades in over 0.3 s.
+ * Once it drops out of view it stays for 0.5 s, still fading in if it had only just appeared, so even a glimpse ends up solid,
+ * then fades out over 0.5 s. Coming back into view picks up from the alpha it has, so walking along the edge of sight never
+ * makes a model blink. Keyed per person or thing; entries not touched for a while are dropped.
  */
-export const FADE = { in: 300, hold: 1000, out: 300 };
+export const FADE = { in: 300, hold: 500, out: 500 };
 const fades = new Map<string, { a: number; lastSeen: number; touched: number }>();
-function fadeOf(key: string, visible: boolean, now: number, dtMs: number): number {
+export function fadeOf(key: string, visible: boolean, now: number, dtMs: number): number {
   let f = fades.get(key);
   if (visible) {
     if (!f) { f = { a: 0, lastSeen: now, touched: now }; fades.set(key, f); }
@@ -1004,11 +1006,13 @@ function fadeOf(key: string, visible: boolean, now: number, dtMs: number): numbe
   }
   if (!f) return 0;
   f.touched = now;
-  if (now - f.lastSeen < FADE.hold) return f.a;
+  if (now - f.lastSeen < FADE.hold) { f.a = Math.min(1, f.a + dtMs / FADE.in); return f.a; }
   f.a -= dtMs / FADE.out;
   if (f.a <= 0) { fades.delete(key); return 0; }
   return f.a;
 }
+/** Forget every fade (tests). */
+export const clearFades = () => fades.clear();
 const sweepFades = (now: number) => { for (const [k, f] of fades) if (now - f.touched > 2000) fades.delete(k); };
 
 // ---------- dead drops (key shards) ----------
@@ -2013,15 +2017,19 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   // People.
   const scale = v.tw / 64;
   const exitShown = r.clues >= CLUES && s.exit.d === s.d;
-  for (const c of s.clues) if (c.d === s.d && seen(c.at) && inLid(c.at)) {
+  for (const c of s.clues) if (c.d === s.d && inLid(c.at)) {
+    const fa = fadeOf(`c${s.d}:${c.at.x},${c.at.y}`, seen(c.at), now, dtMs);
+    if (fa <= 0.01) continue;
     const cc = tileToCell(c.at);
-    sprites.push({ depth: cc.x + cc.y, draw: () => deadDrop(ctx, toScreen(v, cc.x, cc.y), scale, now, hash(c.at.x, c.at.y, 5)) });
+    sprites.push({ depth: cc.x + cc.y, draw: () => { ctx.save(); ctx.globalAlpha = fa; deadDrop(ctx, toScreen(v, cc.x, cc.y), scale, now, hash(c.at.x, c.at.y, 5)); ctx.restore(); } });
   }
   // Pigeons (decision 152): perched, circling or pecking; small grey birds with a green-violet neck so they read as pigeons.
   if (!lid && !s.travel) for (const f of flocksHere(s)) {
     const fc = { x: (f.cell.x + 0.5) * SCALE, y: (f.cell.y + 0.5) * SCALE };
-    if (!inView(f.cell.x, f.cell.y) || !seen(fc)) continue;
-    for (const b of birds(s, f, now)) sprites.push({ depth: b.x + b.y + (b.z > 0.3 ? 1 : 0), draw: () => pigeon(ctx, v, b, now) });
+    if (!inView(f.cell.x, f.cell.y)) continue;
+    const fa = fadeOf(`b${s.d}:${f.key}`, seen(fc), now, dtMs);
+    if (fa <= 0.01) continue;
+    for (const b of birds(s, f, now)) sprites.push({ depth: b.x + b.y + (b.z > 0.3 ? 1 : 0), draw: () => { ctx.save(); ctx.globalAlpha = fa; pigeon(ctx, v, b, now); ctx.restore(); } });
   }
   if (exitShown && inLid(s.exit.at)) {
     const cc = tileToCell(s.exit.at);
