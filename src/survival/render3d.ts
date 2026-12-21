@@ -630,12 +630,16 @@ export class Renderer3D {
       g.box(a.x - 0.018, c.fromH * SH, a.y - 0.018, a.x + 0.018, a.h * SH + 0.02, a.y + 0.018, mast, mast, roofOf(c.fromCell));
       g.box(b.x - 0.018, c.toH * SH, b.y - 0.018, b.x + 0.018, b.h * SH + 0.02, b.y + 0.018, mast, mast, c.toIsland >= 0 ? roofOf(c.toCell) : {});
       g.ball(a.x, a.h * SH + 0.02, a.y, 0.018, 0.018, 0.018, hot, { ...roofOf(c.fromCell), glow: hot });
-      const n = 16, o = roofOf(c.fromCell);
+      // The line itself never hides with a sinking roof: you ride it in front of the building you left.
+      const n = 16, o: QOpt = {};
       for (let i = 0; i < n; i++) {
-        const p = cableAt(c, i / n), q = cableAt(c, (i + 1) / n), y0 = p.h * SH, y1 = q.h * SH, t = 0.011;
+        const p = cableAt(c, i / n), q = cableAt(c, (i + 1) / n), y0 = p.h * SH, y1 = q.h * SH, t = 0.014;
         // A ribbon facing the camera (up and toward +x+z) and one lying flat, so it reads from any angle.
+        // Both windings: the static mesh culls back faces, and a cable can run any way.
         g.quad([p.x, y0 - t, p.y], [q.x, y1 - t, q.y], [q.x, y1 + t, q.y], [p.x, y0 + t, p.y], line, o);
+        g.quad([q.x, y1 - t, q.y], [p.x, y0 - t, p.y], [p.x, y0 + t, p.y], [q.x, y1 + t, q.y], line, o);
         g.quad([p.x - t, y0, p.y + t], [q.x - t, y1, q.y + t], [q.x + t, y1, q.y - t], [p.x + t, y0, p.y - t], line, o);
+        g.quad([q.x - t, y1, q.y + t], [p.x - t, y0, p.y + t], [p.x + t, y0, p.y - t], [q.x + t, y1, q.y - t], line, o);
       }
     }
     for (const h of gear.hatches) {

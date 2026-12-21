@@ -1579,7 +1579,8 @@ function between(from: Pos, to: Pos, h0: number, h1: number, k: number, verb: st
   if (h1 >= h0) return { pos: k < 0.85 ? from : at((k - 0.85) / 0.15), h: h0 + (h1 - h0) * Math.min(1, k / 0.85) };
   return { pos: k < 0.15 ? at(k / 0.15) : to, h: k < 0.15 ? h0 : h0 + (h1 - h0) * ((k - 0.15) / 0.85) };
 }
-function runnerLevel(s: SimState): { pos: Pos; h: number } {
+/** Where you are and how high (storeys), between levels too: the camera follows this. */
+export function runnerLevel(s: SimState): { pos: Pos; h: number } {
   const r = s.runner, R = roofs(s), t = traversal(s);
   if (!t) return { pos: r.pos, h: r.z ? roofStoreys(R, r.pos) : 0 };
   const a = r.current?.action, cable = t.verb === 'ride' && a?.kind === 'spot' ? R.cables[a.dest ?? -1] : undefined;
