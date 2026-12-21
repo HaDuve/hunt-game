@@ -63,22 +63,23 @@ export const STARTER_PERKS: PerkKey[] = ['bottle', 'burner', 'safehouse'];
 export const SCAR: Record<string, PerkKey> = {
   hacker: 'gobag', redhanded: 'streetsmarts', dumpster: 'streetsmarts', ping: 'jammer', wanted: 'jammer',
   outrun: 'lightfeet', slow: 'lightfeet', surrounded: 'lightfeet', asleep: 'bottle', ratted: 'transit', traced: 'transit',
-  luck: 'pockets', collapsed: 'bottle',
+  luck: 'pockets', collapsed: 'bottle', zapped: 'lightfeet', roof: 'lightfeet',
 };
 
 // ---------- nemesis ----------
-export type Trait = 'eagle' | 'nightowl' | 'bloodhound' | 'sprinter';
+export type Trait = 'eagle' | 'nightowl' | 'bloodhound' | 'sprinter' | 'climber';
 export const TRAITS: Record<Trait, { icon: string; name: string; text: string }> = {
   eagle: { icon: '🦅', name: 'Eagle eye', text: 'Sees through disguises from a third further away.' },
   nightowl: { icon: '🦉', name: 'Night owl', text: 'Sees 40% further between 22:00 and 06:00.' },
   bloodhound: { icon: '🐕', name: 'Bloodhound', text: 'Always answers pings, and searches 25% faster.' },
   sprinter: { icon: '⚡', name: 'Sprinter', text: 'Runs 12% faster in a chase.' },
+  climber: { icon: '🦎', name: 'Climber', text: 'Follows you over roof gaps, not just up ladders.' },
 };
 /** The trait a hunter learns from how they caught you: they get better at exactly that (decision 80). */
 export const LEARNS: Record<string, Trait> = {
   hacker: 'eagle', redhanded: 'eagle', dumpster: 'eagle', luck: 'eagle', asleep: 'nightowl',
   ping: 'bloodhound', ratted: 'bloodhound', traced: 'bloodhound', wanted: 'bloodhound',
-  outrun: 'sprinter', slow: 'sprinter', surrounded: 'sprinter',
+  outrun: 'sprinter', slow: 'sprinter', surrounded: 'sprinter', zapped: 'climber', roof: 'climber',
 };
 export const RANKS = ['Rookie', 'Agent', 'Veteran', 'Legend'] as const;
 export type NemesisRec = { name: string; app: Appearance; rank: number; traits: Trait[]; caught: number; since: number };

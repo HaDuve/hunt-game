@@ -12,11 +12,12 @@ import { type MapPin, pinFromMap } from '../../../src/survival/gpsPin';
 import { roadToward } from '../../../src/survival/gpsRoute';
 import { Appearance, Escapee, HOODS, Meta, NemesisRec, Reward, RunSetup, Settled, addHelp, claim, cleanAlias, finalePending, newAlias, newGamePlus, newMeta, parseMeta, planRun, rivalCrew, settle, typingAlias } from '../../../src/survival/meta';
 import { Cell, INDOOR, Pos, SCALE, cellOf, dist } from '../../../src/survival/world';
+import { storeysAt } from '../../../src/survival/roofs';
 import {
   CLUES, SLEEP_FF, IDLE_FF, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, EXIT_AT, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Need, NpcVerb, SimState, SpotOption,
   colourRivals, rivalColour, dayOf, handSize, TIERS, torchOn, revealing, pickJoker, useJoker, cancel, clock, rumoured, catchLine, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcInBed, npcVerbs, queue, spotsNear, roomInReach, fenceHop, tick, inChase,
-  gpsGoal, goalIcon, inputLocked, drive, PEEK, binSide, climbOut, peek, type BinSide, setSprint, sprinting, breathMax, liftable, liftHolds, outOfCharacter,
+  gpsGoal, goalIcon, inputLocked, onRoof, roofs, rgrid, drive, PEEK, binSide, climbOut, peek, type BinSide, setSprint, sprinting, breathMax, liftable, liftHolds, outOfCharacter,
 } from '../../../src/survival/sim';
 import { RARITY, coverMult, levelNeed, pickSkill, runScore, runSummary, skillOffer, type RpgFx } from '../../../src/survival/rpg';
 import { Board, type BoardKind, type BoardRow, type Standing } from './board';
@@ -28,7 +29,7 @@ import { SPOT_TIP, TIPS, TipMemory, TIP_CALM_MS, URGENT, findTip, noteUsed, urge
 export { TIPS, TIP_CALM_MS } from './tips';
 export type { Tip } from './tips';
 import { sceneFor } from '../../../src/survival/titleScene';
-import { GPS, SPEED_MULT, baseTw, Bubble, BUBBLE_FADE, Look, View, drawnNpcs, drawnRivals, drawnHunters, moodKnown, drawWorld, setGlows, setPin, type Glow, weatherAt, resetAnims, setRunnerHood, tileToCell, toCell, toScreen } from '../../../src/survival/render';
+import { GPS, SPEED_MULT, baseTw, Bubble, BUBBLE_FADE, Look, View, drawnNpcs, drawnRivals, drawnHunters, moodKnown, drawWorld, setGlows, setPin, type Glow, weatherAt, resetAnims, setRunnerHood, runnerLevel, tileToCell, toCell, toScreen } from '../../../src/survival/render';
 const eqPos = (a: Pos, b: Pos) => a.x === b.x && a.y === b.y;
 
 export const LOOK = { worker: ['💼', 'Office worker'], cleaner: ['🧹', 'Street cleaner'], visitor: ['📷', 'Tourist'], local: ['🛍️', 'Local'], hacker: ['🕶️', 'Hacker'] } as const;
@@ -439,13 +440,27 @@ export class Game {
     if (h) return { kind: 'hunter', id: h.id, reach: false };
     const x = near(drawnRivals);
     if (x) { const b = s.rivals?.[x.id]?.body; return { kind: 'rival', id: x.id, reach: !!b && dist(b.pos, s.runner.pos) <= SHOUT_REACH }; }
-    const n = near(drawnNpcs);
+    const n = onRoof(s) ? undefined : near(drawnNpcs);
     if (n && s.npcs[n.id]) return { kind: 'npc', id: n.id, reach: dist(s.npcs[n.id].pos, s.runner.pos) <= ACT_REACH };
-    const c = toCell(this.view, pt.x, pt.y), p = { x: Math.floor(c.x * SCALE), y: Math.floor(c.y * SCALE) };
+    const p = this.tileAt(pt.x, pt.y);
     if (!grid(s).inBounds(p)) return null;
     const sp = spotsNear(s, p);
     if (!sp.length) return null;
     return { kind: 'spot', p: sp[0].at, spot: sp[0].spot, reach: Math.min(...sp.map((o) => dist(o.at, s.runner.pos))) <= ACT_REACH };
+  }
+  /** The tile under a screen point on your own level (decision 174): roof tops while you're up there (the front-most roof
+   *  drawn at that point), the street otherwise. Ladders are the only way between the two. */
+  tileAt(sx: number, sy: number): Pos {
+    const s = this.s, v = this.view, at = (h: number) => { const c = toCell(v, sx, sy + h * v.tw * 0.2); return { x: Math.floor(c.x * SCALE), y: Math.floor(c.y * SCALE) }; };
+    if (!onRoof(s)) return at(0);
+    const R = roofs(s);
+    for (let h = 9; h >= 1; h--) { const p = at(h); if (storeysAt(R, p) === h) return p; }
+    return at(Math.max(1, storeysAt(R, s.runner.pos)));
+  }
+  /** Where the runner stands on screen, lifted onto the roof while up there. */
+  private meOnScreen() {
+    const s = this.s, me = tileToCell(s.runner.pos), ms = toScreen(this.view, me.x, me.y);
+    return onRoof(s) ? { x: ms.x, y: ms.y - storeysAt(roofs(s), s.runner.pos) * this.view.tw * 0.2 } : ms;
   }
   /** The pointer moved over the city (null: it left). Returns the tooltip for what's under it, and whether it's pressable. */
   hover(pt: { x: number; y: number } | null): { tip: string | null; pointer: boolean } {
@@ -747,16 +762,16 @@ export class Game {
       return;
     }
     this.menu = null;
-    const g = grid(s), view = this.view;
+    const g = rgrid(s), view = this.view;
     const scale = view.tw / 64;
     // Your own hero: everything within reach (the same as Act), when there's more than one thing to pick from.
-    const me = tileToCell(s.runner.pos), ms = toScreen(view, me.x, me.y);
+    const ms = this.meOnScreen();
     if (Math.hypot(ms.x - sx, ms.y - 14 * scale - sy) < 18 * scale && this.actTargets().length > 1 && this.actNearby()) { sfx.sfx('tap'); this.emit(); return; }
     // One of the crew: a shout, if they're in earshot (no menu, no walk).
     const crew = drawnRivals.map((x) => ({ id: x.id, d: Math.hypot(x.x - sx, x.y - 14 * scale - sy) })).filter((x) => x.d < 22 * scale).sort((a, b) => a.d - b.d)[0];
     if (crew && this.shout(crew.id)) return;
     // People first: tap near their body where they are drawn this frame (decision 73).
-    const hit = drawnNpcs
+    const hit = (onRoof(s) ? [] : drawnNpcs)
       .map((x) => ({ n: s.npcs[x.id], d: Math.hypot(x.x - sx, x.y - 14 * scale - sy) }))
       .filter((x) => x.n && x.d < 22 * scale)
       .sort((a, b) => a.d - b.d)[0];
@@ -770,22 +785,21 @@ export class Game {
       }
     }
     if (hit) { this.npcMenu(hit.n.id); this.emit(); return; }
-    const c = toCell(view, sx, sy);
-    const p = { x: Math.floor(c.x * SCALE), y: Math.floor(c.y * SCALE) };
+    const p = this.tileAt(sx, sy);
     if (!g.inBounds(p)) return;
     // In a dumpster (decision 173): tap the dumpster for its menu (search from inside); tap anywhere else to peek over the
     // edge facing it; tap that way again to climb out and go there.
     const rb = s.runner.hiding ? s.runner.bin : null;
     if (rb) {
       const bc = cellOf(rb);
-      if (Math.floor(c.x) === bc.x && Math.floor(c.y) === bc.y) { this.spotMenu(rb, false); sfx.sfx('tap'); this.emit(); return; }
+      if (cellOf(p).x === bc.x && cellOf(p).y === bc.y) { this.spotMenu(rb, false); sfx.sfx('tap'); this.emit(); return; }
       const side = binSide({ x: p.x - rb.x, y: p.y - rb.y });
       if (s.runner.peek !== side) { peek(s, side); sfx.sfx('tap'); this.emit(); return; }
       climbOut(s, side);
     }
     if (this.spotMenu(p)) { this.emit(); return; }
     // A fence: run into it and hop over, no menu (owner, Dec 2026).
-    const hop = fenceHop(s, cellOf(p));
+    const hop = onRoof(s) ? null : fenceHop(s, cellOf(p));
     if (hop) { queue(s, { kind: 'spot', ...hop }); this.mark(hop.land!); if (this.speed === 0) this.speed = 1; this.emit(); return; }
     if (g.walkable(p)) {
       queue(s, { kind: 'walk', to: p }); this.mark(p);
@@ -914,7 +928,7 @@ export class Game {
     if (!this.started || s.result || inputLocked(s)) return [];
     const out: ActTarget[] = [];
     const g = grid(s);
-    for (const n of s.npcs) {
+    for (const n of onRoof(s) ? [] : s.npcs) {
       if (!n || npcInBed(s, n)) continue;
       const d = dist(n.pos, r.pos);
       if (d > ACT_REACH || !g.lineOfSight(r.pos, n.pos)) continue;
@@ -922,7 +936,7 @@ export class Game {
     }
     // Nearest people only, each with the way to them on screen and a ♥ for friends, so two "Local"s can be told apart.
     out.sort((a, b) => a.d - b.d).splice(ACT_PEOPLE);
-    const me = toScreen(this.view, tileToCell(r.pos).x, tileToCell(r.pos).y);
+    const me = this.meOnScreen();
     for (const t of out) {
       const n = s.npcs[(t as { id: number }).id], c = tileToCell(n.pos), sc = toScreen(this.view, c.x, c.y);
       const k = Math.round(Math.atan2(sc.y - me.y, sc.x - me.x) / (Math.PI / 4));
@@ -2166,7 +2180,10 @@ export class Game {
     b.cy = b.cy ? b.cy + (want - b.cy) * Math.min(1, dtMs / 200) : want;
     // While leaving, the camera stays where you set off: the departure shot pulls back from there, not from where you'll arrive.
     const leaving = s.travel && (this.departFx || this.departSeen !== s.travel);
-    const target = tileToCell(s.travel && !leaving ? s.travel.at : s.runner.pos);
+    const lv = s.travel ? null : runnerLevel(s);
+    const target = tileToCell(s.travel && !leaving ? s.travel.at : lv ? lv.pos : s.runner.pos);
+    // Up on the roofs (decision 174) the camera rises with you: a storey is 0.2 tiles up the screen, 0.4 cells back on both axes.
+    if (lv?.h) { target.x -= 0.4 * lv.h; target.y -= 0.4 * lv.h; }
     if (!this.started) {
       target.x += Math.sin(now / 9000) * 4.5; target.y += Math.cos(now / 11000) * 3.5;
       if (!this.cine) this.cineVal += (0.5 - this.cineVal) * Math.min(1, dtMs / 900);

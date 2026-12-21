@@ -195,6 +195,18 @@ const DEFS: Record<string, ClipDef> = {
       { u: 0.88, e: 'out', lift: 0, drop: 2.2, ff: 0, sq: 0.18, lean: 0.25, fx: 3, fy: 3, bx: 1.6, by: 3 },
       { u: 1, e: 'io', ...REST, drop: 0, sq: 0, lean: 0 }],
   },
+  /** Up or down a ladder (decision 174): hands high, reaching rung over rung, a small heave each time. */
+  climb: {
+    mode: 'sim', ms: 2400,
+    keys: [{ u: 0 }, { u: 0.25, e: 'io', lean: -0.05, fx: 0.6, fy: -5, bx: 0.4, by: -4 }, { u: 0.7 }, { u: 1, e: 'io', ...REST, lean: 0 }],
+    osc: [['fy', 1.2, 900], ['by', 1.2, 900, 1], ['lift', 0.5, 900]], oscIn: [0.25, 0.7],
+  },
+  /** Down a cable: both hands up on the line, legs swinging. */
+  ride: {
+    mode: 'sim', ms: 1600,
+    keys: [{ u: 0 }, { u: 0.3, e: 'io', fx: 0.4, fy: -6, bx: 0.2, by: -6, lift: 2, ff: 1.2 }, { u: 0.72 }, { u: 1, e: 'io', ...REST, lift: 0, ff: 0 }],
+    osc: [['ff', 0.6, 700]], oscIn: [0.3, 0.72],
+  },
   /** Into a dumpster: grab the rim, swing a leg in, drop out of sight (the sink happens in `hideIn`, while you're already hidden). */
   hide: {
     mode: 'sim', ms: 450, exit: 'hideIn',
@@ -318,6 +330,7 @@ const ALIAS: Record<string, string> = {
   food: 'askFood', water: 'askBottle', couch: 'ask', lift: 'ask', order: 'askCup', leftovers: 'askFood',
   tap: 'drink', sink: 'drink', dryer: 'search', nap: 'sleep', bed: 'sleep', restroom: 'wait',
   jack: 'tip', pick: 'search', dealJoker: 'ask', dealMeal: 'askFood', dealShard: 'ask',
+  descend: 'climb', leap: 'hop', dropIn: 'hop', rain: 'drink', forage: 'search',
 };
 /** Spot variants (`sit:cafe`), looked up without building a string each frame. */
 const VARIANT: Record<string, Record<string, string>> = {};

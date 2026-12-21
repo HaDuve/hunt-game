@@ -1,5 +1,4 @@
-// Dressing the world (decision 157, neon noir): neon blade signs, lit shop fronts, rooftop billboards and cables slung
-// between buildings, laid over the districts WITHOUT touching a block's shape or material. Purely decorative: the renderer
+// Dressing the world (decision 157, neon noir): neon blade signs, lit shop fronts and rooftop billboards, laid over the districts WITHOUT touching a block's shape or material. Purely decorative: the renderer
 // reads this and nothing else does. The sim, the walkable grid (world.ts, props.ts footprints), sight, pathing and the bot
 // never import this file (asserted in dressing.test.ts), so a prop has no collision and blocks no line of sight.
 //
@@ -23,11 +22,12 @@ export const DRESS_CAPS = {
   drawCalls: 0,
   /** Extra instances dressing adds: none (merged geometry, not instanced). */
   instances: 0,
-  /** Per block: at most this many blade signs, billboards and cables (shop fronts: one per shop door). */
-  perBlock: { signs: 3, billboards: 1, cables: 2 },
+  /** Per block: at most this many blade signs and billboards (shop fronts: one per shop door). Cables are real now: the
+   *  ones you ride (roofs.ts, decision 174), drawn by render3d.ts from the same rules. */
+  perBlock: { signs: 3, billboards: 1 },
 } as const;
 
-export type DressKind = 'sign' | 'shopfront' | 'billboard' | 'cable';
+export type DressKind = 'sign' | 'shopfront' | 'billboard';
 /** One box in world units (x east, y up, z south, as the renderer's Geo.box). `glow`: emissive neon colour. `roof`: sits above
  *  a building's roof (hidden with the roof lift); otherwise it hangs on a wall or between walls. */
 export type Piece = {
@@ -48,21 +48,13 @@ export function dressDistrict(sc: DressInput, salt = 0): Piece[] {
   for (const b of sc.blds) at.set(b.y * sc.CW + b.x, b);
   const get = (x: number, y: number) => at.get(y * sc.CW + x);
   const out: Piece[] = [];
-  const cands = new Map<number, { signs: DressBld[]; boards: DressBld[]; cables: { b: DressBld; ew: boolean; gap: number }[] }>();
-  const slot = (k: number) => cands.get(k) ?? (cands.set(k, { signs: [], boards: [], cables: [] }), cands.get(k)!);
+  const cands = new Map<number, { signs: DressBld[]; boards: DressBld[] }>();
+  const slot = (k: number) => cands.get(k) ?? (cands.set(k, { signs: [], boards: [] }), cands.get(k)!);
   for (const b of sc.blds) {
     const k = blockOf(b.x, b.y, sc.CW), c = slot(k);
     if (b.shop) { shopfront(out, b, k); continue; }
     if (!get(b.x, b.y + 1) || !get(b.x + 1, b.y)) c.signs.push(b);
     if (b.st >= 3) c.boards.push(b);
-    for (const ew of [true, false]) {
-      let gap = 0;
-      for (let d = 1; d <= 3; d++) {
-        const o = ew ? get(b.x + d, b.y) : get(b.x, b.y + d);
-        if (o) { if (gap > 0 && !o.shop) c.cables.push({ b, ew, gap }); break; }
-        gap++;
-      }
-    }
   }
   for (const [k, c] of [...cands].sort((a, b) => a[0] - b[0])) {
     const h = (b: DressBld, n: number) => hash(b.x + salt, b.y, 700 + n);
@@ -77,8 +69,6 @@ export function dressDistrict(sc: DressInput, salt = 0): Piece[] {
     }
     for (const b of [...c.boards].sort((a, b) => h(b, 4) - h(a, 4) || a.x - b.x || a.y - b.y).slice(0, DRESS_CAPS.perBlock.billboards))
       if (h(b, 5) < 0.7) billboard(out, b, k, pick(SIGN_NEONS, h(b, 6)));
-    for (const cb of [...c.cables].sort((a, b) => h(a.b, 7) - h(b.b, 7) || a.b.x - b.b.x || a.b.y - b.b.y).slice(0, DRESS_CAPS.perBlock.cables))
-      if (h(cb.b, 8) < 0.8) cable(out, cb.b, k, cb.ew, cb.gap);
   }
   // Every glowing piece switches on at its cell's own time inside the 19:00-21:00 window (render-only, decision 161).
   for (const p of out) if (p.glow) p.on = signOnHour(p.cell[0], p.cell[1], salt);
@@ -115,28 +105,15 @@ function billboard(out: Piece[], b: DressBld, k: number, neon: string) {
   out.push(piece('billboard', k, b, x + 0.18, h + 0.5 * STORY, y + 0.53, x + 0.2 + w, h + 0.5 * STORY + ph + 0.02, y + 0.62, NOIR.housing, true));
   out.push(piece('billboard', k, b, x + 0.2, h + 0.5 * STORY + 0.01, y + 0.62, x + 0.18 + w, h + 0.5 * STORY + ph + 0.01, y + 0.64, neon, true, neon));
 }
-/** A cable slung across the street gap east (`ew`) or south of the building: four steps sagging towards the middle. */
-function cable(out: Piece[], b: DressBld, k: number, ew: boolean, gap: number) {
-  const hh = Math.min(b.st, 3) * STORY * 0.8, len = gap + 0.0, n = 4, t = 0.008;
-  const a = ew ? b.x + 1 : b.y + 1, fixed = (ew ? b.y : b.x) + 0.3 + 0.4 * hash(b.x, b.y, 720);
-  for (let i = 0; i < n; i++) {
-    const s0 = a + (len * i) / n, s1 = a + (len * (i + 1)) / n, m = (i + 0.5) / n, y = hh - 0.07 * 4 * m * (1 - m);
-    out.push(ew
-      ? piece('cable', k, b, s0, y, fixed, s1, y + t, fixed + t, NOIR.cable, false)
-      : piece('cable', k, b, fixed, y, s0, fixed + t, y + t, s1, NOIR.cable, false));
-  }
-}
-
 /** Counts for tests: the busiest block's pieces, and how many glowing signs, shop fronts and billboards there are. */
 export const dressStats = (pieces: readonly Piece[]) => {
   const perBlock = new Map<number, number>();
-  let signs = 0, shopfronts = 0, billboards = 0, cablePieces = 0;
+  let signs = 0, shopfronts = 0, billboards = 0;
   for (const p of pieces) {
     perBlock.set(p.block, (perBlock.get(p.block) ?? 0) + 1);
-    if (p.kind === 'cable') cablePieces++;
-    else if (p.glow) { if (p.kind === 'sign') signs++; else if (p.kind === 'shopfront') shopfronts++; else billboards++; }
+    if (p.glow) { if (p.kind === 'sign') signs++; else if (p.kind === 'shopfront') shopfronts++; else billboards++; }
   }
-  return { maxPerBlock: Math.max(0, ...perBlock.values()), signs, shopfronts, billboards, cablePieces };
+  return { maxPerBlock: Math.max(0, ...perBlock.values()), signs, shopfronts, billboards };
 };
 
 // ---- Neon at dusk and night (decision 161): switch-on times, flicker, caps. Pure and render-only. ----
