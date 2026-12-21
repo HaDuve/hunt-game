@@ -5,6 +5,7 @@ import { Appearance, type Favours, HOODS, PerkKey, RunSetup, Trait, hunterName, 
 import { NIGHT, faceOf, inBeam, lightAt, lightRange, nightK, sweepWant, torchOn } from './night';
 import { STARTER, buildCity } from './city';
 import { PIGEONS, fedFlock, scareFlock } from './pigeons';
+import { CARRY, PURSUIT, SEARCH, type Prediction, type HuntRole, assignBackup, backupSlots, cutoffPoint, predict, searchPoint, searchRadius } from './pursuit';
 import { XP, bump, closeCall, dealContracts, fx as rfx, gainXp, gradeChase, hasSet, newRpg, rollRarity, rpgRand, runCover, skill, type Rarity, type Rpg } from './rpg';
 import { CITY, District, EDGE, GATES, SUBWAY, Side, gateArrival, gateAt, gateDepth, gateStreet } from './city';
 import { Cell, DIRS8, Grid, INDOOR, Pos, SCALE, SOLID, VIEW, cellOf, centre, dist, doorFacing, eq, roomDoorCell, stepLength } from './world';
@@ -64,11 +65,9 @@ export const CHASE_MINUTES = 60;
  *  sometimes hunters from other districts drive over (a mob), and once it's over they split up again. */
 // Tuned on 300 bot runs to keep each day's survival where it was before hunters talked (~47%).
 export const RADIO = { ring: 22, giveUp: 25 };
-/** Where hunters expect you once you're out of sight (QA notes). For `line` minutes after losing you they run on along your
- *  last heading, `ahead` tiles beyond where you'd have got by now (at most `max`). After that they search an area round where
- *  they lost you whose radius grows with the time since and your speed (at most `maxR`), leaning toward your heading.
- *  Radio responders aim `lead` minutes ahead of you and re-aim every `reaim` minutes while someone has eyes on you. */
-export const GUESS = { line: 4, ahead: 6, max: 45, maxR: 40, lead: 3, reaim: 6, fresh: 2 };
+/** Radio responders (QA notes) aim `lead` minutes ahead of you (at most `max` tiles) and re-aim every `reaim` minutes while
+ *  someone has had eyes on you within `fresh` minutes. Losing sight is decision 174's hunt (pursuit.ts). */
+export const GUESS = { max: 45, lead: 3, reaim: 6, fresh: 2 };
 export const MOB = { chance: 0.1, perStar: 0.1, joiners: 2, delay: 12, lasts: 120, rebalanceEvery: 120 };
 /** Game minutes a chasing hunter keeps searching around where they last saw you. */
 export const CHASE_SEARCH = 60;
@@ -159,6 +158,13 @@ export const SNUB_MINUTES = 120;
  *  who sees you there with nobody else around walks over to check you out, is at least half sure at once, and grows sure
  *  `gain`× as fast. A crowd (any local in the area in its sight) hides you. */
 export const LONE = { window: 30, gain: 2.5, floor: 50, check: 30, nightWindow: 45, nightCrowd: 2 };
+/** The suspicion tail (owner spec, decision 174). The pinged area widens with the time since the ping at a hacker's walking
+ *  pace (`SPEED.runner`), by at most `grow` tiles. A hunter who sees a lone figure in it tails them at `speed` (faster than a
+ *  walk, not a run), following as closely as they can. Sprinting or anything odd in their sight starts the chase. Stay
+ *  normal in their sight for `clear` minutes, or out of it for `lost` minutes, and they let you go and sweep the widened area
+ *  for `back` minutes; that hunter won't tail anyone again until the next ping. While tailing they never get sure enough to
+ *  chase on looks alone (`cap`). */
+export const TAIL = { grow: 30, speed: 1.15, clear: 10, lost: 4, back: 20, cap: 90 };
 /** Empty streets at night (playtest feedback): hunters grow sure of anyone they see up to this much faster at full dark;
  *  near a fresh ping it takes two locals in sight, not one, to hide you, and the ping stays fresh for `LONE.nightWindow` min. */
 export const NIGHT_SUSPICION = 0.4;
@@ -345,8 +351,14 @@ export type Hunter = Mover & {
   prey?: number;
   /** Chase memory (QA notes): whether they saw you last tick, and when a radio responder last re-aimed. */
   saw?: boolean; aimAt?: number;
-  /** Searching the area round where they lost you, rather than running on along your heading. */
-  sweeping?: boolean;
+  /** Tailing a lone figure in the pinged area (decision 174): since when, and when they last had them in sight. */
+  tail?: { since: number; seenAt: number };
+  /** The ping (its time) after which this hunter already tailed someone and let them go. */
+  tailedPing?: number;
+  /** Their part in a hunt after losing you (decision 174): pursuer, flank, block, cutoff or search. */
+  role?: HuntRole;
+  /** Still running for a moment after the chase turned into a search (decision 174): until this game minute. */
+  runUntil?: number;
   /** Today's elite (decision 170): a keycard on the belt, there to be lifted. */
   card?: boolean;
 };
@@ -451,6 +463,11 @@ export type SimState = {
   /** What the hunters last knew of you (QA notes): where and when a hunter last had eyes on you, and which way you were
    *  going (tiles per game minute). Shared over the radio. */
   track?: { d: number; at: Pos; t: number; vx: number; vy: number } | null;
+  /** The hunt after they lost sight of you (decision 174): their prediction of where you'd be and when, the gap a cutoff
+   *  holds, and whether they are still closing in on the spot or searching round it (since when, and until when). */
+  hunt?: (Prediction & { d: number; since: number; phase: 'pursuit' | 'search'; searchSince: number; until: number; cut: Pos | null }) | null;
+  /** You keep running for a moment after the chase turns into a search (decision 174): until this game minute. */
+  runOnUntil?: number;
   /** Your walking velocity, smoothed (tiles per game minute), and where you were last tick. */
   rVel?: Pos; rPrev?: Pos | null;
   blackoutUntil: number;
@@ -640,7 +657,11 @@ export const outOfCharacter = (s: SimState) => s.runner.look === 'hacker' || s.t
 /** Speed multiplier from needs at zero. */
 /** Light feet perk. */
 export const inChase = (s: SimState) => s.hunters.some((h) => h.district === s.d && h.mode === 'chase');
-const feet = (s: SimState) => (s.perks.includes('lightfeet') ? 1.06 : 1) * (inChase(s) ? CHASE_RUN * (hasSet(s, 'runner', 2) ? 1.04 : 1) : 1) * (1 + skill(s, 'lungs')) * (sprinting(s) ? SPRINT.speed : 1);
+/** Running from hunters: in a chase, or for a moment after it turned into a search (decision 174). */
+export const runningOn = (s: SimState) => inChase(s) || s.t < (s.runOnUntil ?? 0);
+/** A hunter running: chasing, after another hacker, or carrying on for a moment after losing you. */
+export const hunterRuns = (s: SimState, h: Hunter) => h.mode === 'chase' || h.prey !== undefined || s.t < (h.runUntil ?? 0);
+const feet = (s: SimState) => (s.perks.includes('lightfeet') ? 1.06 : 1) * (runningOn(s) ? CHASE_RUN * (hasSet(s, 'runner', 2) ? 1.04 : 1) : 1) * (1 + skill(s, 'lungs')) * (sprinting(s) ? SPRINT.speed : 1);
 /** Sprint (decision 170): 30% faster while your breath lasts. A runner draws eyes, and it costs energy. */
 export const SPRINT = { speed: 1.3, lasts: 48, recover: 110, back: 30, notice: 1.25, energy: 2 };
 export const breathMax = (s: SimState) => 100 * (1 + skill(s, 'wind'));
@@ -1590,7 +1611,7 @@ export function radioCall(s: SimState, spotter: Hunter) {
   if (!s.track || s.track.d !== s.d || s.track.t < s.t) s.track = { d: s.d, at, t: s.t, vx: s.rVel?.x ?? 0, vy: s.rVel?.y ?? 0 };
   const free = huntersHere(s).filter((h) => h !== spotter && h.mode !== 'chase');
   free.forEach((h, i) => {
-    h.mode = 'investigate'; h.target = cutOff(s, h, i, free.length) ?? at;
+    h.mode = 'investigate'; h.target = cutOff(s, h, i, free.length) ?? at; h.role = undefined;
     h.repathAt = 0; h.giveUpAt = s.t + RADIO.giveUp; h.lead = 'a radio call'; h.aimAt = s.t;
   });
   toast(s, free.length ? `📻 "Everyone to my location!" ${free.length} more hunter${free.length === 1 ? '' : 's'} moving to cut you off.` : '', spotter.pos, { kind: 'hunter', id: spotter.id }, '📻 Everyone to my location!');
@@ -1634,20 +1655,56 @@ function cutOff(s: SimState, h: Hunter, i: number, n: number): Pos | null {
   const ahead = Math.min(GUESS.max, hd.v * Math.max(GUESS.lead, eta * 0.6) + (s.t - tk.t) * hd.v);
   return g.nearestWalkable({ x: tk.at.x + hd.ux * ahead - hd.uy * spread, y: tk.at.y + hd.uy * ahead + hd.ux * spread });
 }
-/** Where a chasing hunter who lost sight of you looks next (QA notes): first straight on along your last heading, then
- *  anywhere in a circle that grows with how long you've been gone, leaning toward that heading. */
-export function chaseGuess(s: SimState, h: Hunter): { at: Pos; phase: 'line' | 'area'; r: number } | null {
+// ---------- the hunt after they lose sight of you (decision 174; geometry in pursuit.ts) ----------
+const chaseSpeed = (s: SimState, h: Hunter) => SPEED.chase * CHASE_RUN * (h.nemesis?.traits.includes('sprinter') ? 1.12 : 1) * (1 + WANTED_BOOST.speed * s.wanted);
+/** The hunt in your district, if one is on. */
+export const huntHere = (s: SimState) => (s.hunt && s.hunt.d === s.d && s.t < s.hunt.until ? s.hunt : null);
+/** A chaser lost sight of you: predict where you'll be and when, head there, and call backup to box the spot in. */
+export function startHunt(s: SimState, h: Hunter) {
   const tk = s.track, g = grid(s);
   if (!tk || tk.d !== s.d) return null;
-  const gone = s.t - tk.t, hd = heading(tk);
-  if (hd && gone <= GUESS.line) {
-    const k = Math.min(GUESS.max, hd.v * gone + GUESS.ahead);
-    return { at: g.nearestWalkable({ x: tk.at.x + hd.ux * k, y: tk.at.y + hd.uy * k }), phase: 'line', r: 0 };
+  const p = predict(g, tk, h.pos, chaseSpeed(s, h), s.t);
+  const hunt = s.hunt = { ...p, d: s.d, since: s.t, phase: 'pursuit' as const, searchSince: 0, until: Math.min(s.ping.next, s.t + SEARCH.lasts), cut: null };
+  h.role = 'pursuer';
+  // Everyone here not on your heels right now answers.
+  const exits = exitsOf(s).filter((e) => e.rank < 2).map((e) => e.at);
+  const backup = huntersHere(s).filter((o) => o !== h && o.mode !== 'chase' && o.prey === undefined);
+  const roles = assignBackup(backupSlots(g, p, exits), backup);
+  for (const o of backup) {
+    const sl = roles.get(o.id);
+    if (!sl) continue;
+    o.mode = 'investigate'; o.role = sl.role; o.target = sl.at; o.repathAt = 0; o.path = [];
+    o.giveUpAt = hunt.until; o.lead = 'a radio call';
+    toast(s, '', o.pos, { kind: 'hunter', id: o.id }, sl.side === 'exit' ? line(s, o, ['📻 Covering the way out.', '📻 I\'ve got the exit.'])
+      : sl.side === 'ahead' ? line(s, o, ['📻 Blocking the street ahead.', '📻 I\'ll come at them head-on.'])
+      : sl.side ? `📻 Flanking ${sl.side}.` : line(s, o, ['📻 Closing in.', '📻 Boxing them in.']));
   }
-  const r = Math.max(8, Math.min(GUESS.maxR, SPEED.runner * gone));
-  const base = hd ? Math.atan2(hd.uy, hd.ux) : rand(s) * Math.PI * 2;
-  const a = base + (rand(s) - 0.5) * (hd ? Math.PI * 1.2 : Math.PI * 2), k = r * (0.4 + 0.6 * rand(s));
-  return { at: g.nearestWalkable({ x: tk.at.x + Math.cos(a) * k, y: tk.at.y + Math.sin(a) * k }), phase: 'area', r };
+  toast(s, roles.size ? '📻 Lost you. Backup is boxing in where you\'re headed.' : '', h.pos, { kind: 'hunter', id: h.id },
+    p.v ? line(s, h, ['📻 Lost visual! They\'ll be at the next corner. Backup!', '📻 Lost them! Heading them off. Need backup!']) : '📻 Lost visual! They\'re close. Backup!');
+  return hunt;
+}
+/** The pursuer got to the spot and you weren't there: the chase becomes a search. A second hunter holds the gap behind. */
+function startSearch(s: SimState, hunt: NonNullable<SimState['hunt']>, by: Hunter) {
+  hunt.phase = 'search'; hunt.searchSince = s.t;
+  const g = grid(s);
+  hunt.cut = hunt.v ? cutoffPoint(g, hunt) : null;
+  const cut = hunt.cut && huntersHere(s).filter((o) => o !== by && o.mode !== 'chase' && o.prey === undefined).sort((a, b) => dist(a.pos, hunt.cut!) - dist(b.pos, hunt.cut!))[0];
+  if (cut) {
+    cut.mode = 'investigate'; cut.role = 'cutoff'; cut.target = hunt.cut; cut.repathAt = 0; cut.path = [];
+    cut.giveUpAt = hunt.until; cut.lead = 'a radio call';
+  }
+  toast(s, cut ? '📻 They\'re searching. One holds the street behind you.' : '📻 They\'re searching round where they lost you.', by.pos, { kind: 'hunter', id: by.id },
+    cut ? '📻 Not here. Widening the search. Hold the gap behind!' : '📻 Not here. Widening the search.');
+  if (cut) toast(s, '', cut.pos, { kind: 'hunter', id: cut.id }, line(s, cut, ['📻 Copy. Holding the gap.', '📻 Holding between. Nobody gets past.']));
+}
+/** A hunter with a part in the hunt: head for the slot, hold it, or search the widening circle. */
+function runRole(s: SimState, h: Hunter) {
+  const hunt = huntHere(s), g = grid(s);
+  if (!hunt) { h.role = undefined; h.giveUpAt = Math.min(h.giveUpAt, s.t); return; }
+  if (hunt.phase === 'search' && (h.role === 'flank' || (h.role === 'block' && s.t >= hunt.searchSince + SEARCH.hold))) { h.role = 'search'; h.target = null; }
+  if (h.role === 'search' && (!h.target || (dist(h.pos, h.target) < 2 && !h.path.length))) {
+    h.target = searchPoint(g, hunt, searchRadius(s.t - hunt.searchSince), () => rand(s)); h.repathAt = 0;
+  }
 }
 /** Your velocity, smoothed over a couple of game minutes, for the hunters' sense of where you're heading. */
 function trackRunner(s: SimState, dt: number) {
@@ -2423,10 +2480,24 @@ export const noticeRange = (s: SimState) => dark(s) * crowdCover(s) * (s.escort 
   (outOfCharacter(s) ? VIEW : DISGUISED_RANGE * (outfitKnown(s) ? OUTFIT.known : 1) * (1 + DAILY_SHARPEN * (dayOf(s.t) - 1)) * (1 + EMPTY_NOTICE * emptyCount(s)) * (1 - skill(s, 'face')) * (hasSet(s, 'ghost', 4) ? 0.9 : 1) * (sprinting(s) ? SPRINT.notice : 1)) * (1 + WANTED_BOOST.sight * s.wanted);
 
 /** Shortly after a ping, are you the only person this hunter can see inside the pinged area? */
+/** The last ping's area, widened by how far a hacker could have walked since (decision 174). */
+export const pingReach = (s: SimState) => { const p = s.ping.last; return p ? p.r + Math.min(TAIL.grow, SPEED.runner * Math.max(0, s.t - p.t)) : 0; };
+/** Something a hunter tailing you takes as proof (decision 174): sprinting, your hacker look, or anything out of character. */
+export const actsOdd = (s: SimState) => sprinting(s) || outOfCharacter(s);
+/** A tailing hunter lets you go: back to sweeping the widened ping area for a while. */
+function dropTail(s: SimState, h: Hunter, say: string) {
+  const p = s.ping.last, g = grid(s);
+  h.tail = undefined; h.tailedPing = p?.t;
+  h.suspicion = Math.min(h.suspicion, 30);
+  const R = pingReach(s), a = rand(s) * Math.PI * 2, k = rand(s) * R;
+  h.target = p && p.d === s.d ? g.nearestWalkable({ x: p.at.x + Math.cos(a) * k, y: p.at.y + Math.sin(a) * k }) : null;
+  h.mode = h.target ? 'investigate' : 'patrol'; h.lead = h.target ? 'a ping' : null; h.repathAt = 0; h.giveUpAt = s.t + TAIL.back;
+  toast(s, '', h.pos, { kind: 'hunter', id: h.id }, say);
+}
 export function aloneInPing(s: SimState, h: Hunter): boolean {
   const p = s.ping.last, r = s.runner;
   const night = nightK(s.t) > 0.5;
-  if (!p || p.d !== s.d || s.t - p.t > (night ? LONE.nightWindow : LONE.window) || dist(r.pos, p.at) > p.r) return false;
+  if (!p || p.d !== s.d || s.t - p.t > (night ? LONE.nightWindow : LONE.window) || dist(r.pos, p.at) > pingReach(s)) return false;
   const g = grid(s);
   const others = s.npcs.filter((n) => n && !npcInBed(s, n) && dist(n.pos, p.at) <= p.r && dist(n.pos, h.pos) <= VIEW && g.lineOfSight(h.pos, n.pos)).length;
   return others < (night ? LONE.nightCrowd : 1);
@@ -2445,14 +2516,16 @@ function runHunters(s: SimState, dt: number) {
     // At night the dark hides you: notice range follows how lit you are (a beam on you counts as full light).
     const lit = nightK(s.t) > 0 ? (inBeam(s, h, r.pos) ? 1 : lightAt(s, r.pos)) : 1;
     const range = noticeRange(s) * eye * (tr.includes('eagle') && !outOfCharacter(s) ? 1.33 : 1) * lightRange(lit) * (peeking ? PEEK.notice : 1);
-    const lone = sees && s.t >= h.blindUntil && h.mode !== 'chase' && aloneInPing(s, h);
+    const lone = sees && s.t >= h.blindUntil && h.mode !== 'chase' && !h.role && h.tailedPing !== s.ping.last?.t && aloneInPing(s, h);
     if (lone) {
       const p = s.ping.last!;
       h.suspicion = Math.max(h.suspicion, LONE.floor);
-      if (h.mode === 'patrol' || !h.lead?.startsWith('a lone')) {
-        h.mode = 'investigate'; h.lead = 'a lone figure in the pinged area'; h.repathAt = 0; h.giveUpAt = s.t + LONE.check;
+      if (!h.tail) {
+        // Decision 174: they tail you to make sure. Not a chase yet.
+        h.mode = 'investigate'; h.lead = 'a lone figure in the pinged area'; h.repathAt = 0; h.path = [];
+        h.tail = { since: s.t, seenAt: s.t };
+        toast(s, '', h.pos, { kind: 'hunter', id: h.id }, line(s, h, ['Hm. Just you, huh?', 'Where are you off to?', 'Easy now. Let\'s see.']));
       }
-      h.target = { ...r.pos };
       if (!p.lone) {
         p.lone = true;
         toast(s, nightK(s.t) > 0.5 ? '👀 Empty streets, fresh ping. A hunter comes to check.' : "👀 You're the only one in the pinged area. A hunter comes to check.", h.pos, { kind: 'hunter', id: h.id }, 'Just you, huh?');
@@ -2460,14 +2533,29 @@ function runHunters(s: SimState, dt: number) {
       }
     }
     closeCall(s, h, d, sees);
+    // The tail (decision 174): keep them in sight, step in the moment they bolt or slip up, let them go if they're nobody.
+    if (h.tail && h.mode !== 'investigate') h.tail = undefined;
+    if (h.tail) {
+      h.giveUpAt = s.t + TAIL.lost + 1;
+      if (sees) {
+        h.tail.seenAt = s.t; h.target = { ...r.pos };
+        if (s.t >= h.repathAt) { h.path = []; h.repathAt = s.t + 1; }
+        if (actsOdd(s) && s.t >= h.blindUntil) h.suspicion = 100;
+        else if (s.t - h.tail.since >= TAIL.clear) dropTail(s, h, line(s, h, ['Just a local. Moving on.', 'Nah. Not them.']));
+      } else if (s.t - h.tail.seenAt >= TAIL.lost) dropTail(s, h, line(s, h, ['📻 Lost the one I was tailing. Back to the sweep.', '📻 They\'re gone. Sweeping the area.']));
+    }
     if (sees && d <= range && s.t >= h.blindUntil && !behindElite(s, h)) {
       const k = outOfCharacter(s) ? SUSPICION.ooc : SUSPICION.disguised;
-      h.suspicion = Math.min(100, h.suspicion + (k.base + k.close * (1 - d / range)) * dt * (lone ? LONE.gain : 1) * (1 + NIGHT_SUSPICION * nightK(s.t)));
+      h.suspicion = Math.min(h.tail && h.suspicion < 100 ? TAIL.cap : 100, h.suspicion + (k.base + k.close * (1 - d / range)) * dt * (lone ? LONE.gain : 1) * (1 + NIGHT_SUSPICION * nightK(s.t)));
       if (r.sleep && d < 25) wake(s, '⚠️ A hunter woke you up!');
     } else h.suspicion = Math.max(0, h.suspicion - SUSPICION.decay * (1 + skill(s, 'cool')) * dt);
 
     if (h.suspicion >= 100 && sees) {
       s.track = { d: s.d, at: { ...r.pos }, t: s.t, vx: s.rVel?.x ?? 0, vy: s.rVel?.y ?? 0 };
+      // Eyes on you again: whatever hunt was on is over, everyone back on the radio's live fix.
+      if (s.hunt) { s.hunt = null; for (const o of huntersHere(s)) if (o.role) { o.role = undefined; if (o.mode === 'investigate') { o.target = { ...r.pos }; o.repathAt = 0; o.giveUpAt = Math.max(o.giveUpAt, s.t + RADIO.giveUp); } } }
+      h.role = undefined;
+      if (h.tail) { h.tail = undefined; toast(s, '', h.pos, { kind: 'hunter', id: h.id }, '📻 It\'s them! In pursuit!'); }
       if (h.mode !== 'chase') {
         s.wanted = Math.min(3, s.wanted + 1);
         toast(s, `🚨 You've been spotted! Wanted ${'★'.repeat(s.wanted)}`, h.pos, { kind: 'hunter', id: h.id }, r.look === 'hacker' ? '📻 Hacker spotted!' : '📻 Eyes on target!');
@@ -2526,7 +2614,7 @@ function runHunters(s: SimState, dt: number) {
       h.repathAt = s.t + (h.mode === 'chase' || h.prey !== undefined ? 1 : 5);
     }
     const was = { ...h.pos };
-    const spd = (h.mode === 'chase' || h.prey !== undefined ? SPEED.chase * CHASE_RUN * (tr.includes('sprinter') ? 1.12 : 1) : h.mode === 'investigate' ? SPEED.investigate * (tr.includes('bloodhound') ? 1.25 : 1) : SPEED.patrol) * (1 + WANTED_BOOST.speed * s.wanted);
+    const spd = (h.tail ? TAIL.speed : hunterRuns(s, h) ? SPEED.chase * CHASE_RUN * (tr.includes('sprinter') ? 1.12 : 1) : h.mode === 'investigate' ? SPEED.investigate * (tr.includes('bloodhound') ? 1.25 : 1) : SPEED.patrol) * (1 + WANTED_BOOST.speed * s.wanted);
     step(h, spd, dt);
     runNight(s, h, sees, was, dt);
     if (h.mode === 'chase' && s.chase) s.chase.near = Math.min(s.chase.near, dist(h.pos, r.pos));
@@ -2535,28 +2623,25 @@ function runHunters(s: SimState, dt: number) {
       s.result = { kind: 'caught', text: 'A hunter saw where you vanished and pulled you out of the dumpster.', by: h.id };
       note(s, 'end', 'Pulled out of the dumpster', { why: ['hid while a hunter watched'], scene: catchScene(s) });
     }
-    // Out of sight mid-chase (QA notes): they keep running the way you were going, then search an area that grows with
-    // the time you've been gone. Someone else's eyes on you count too: the radio keeps them on your heels.
-    if (h.mode === 'chase' && !sees && s.t < h.giveUpAt && s.t < h.chaseUntil) {
+    // Out of sight mid-chase (decision 174): they predict where you'll be and when, run for that spot and call backup to box
+    // it in. Someone else's eyes on you count too: the radio keeps them on your heels. At the spot with no sign of you, or
+    // once you'd have been and gone, the chase turns into a search.
+    if (h.mode === 'chase' && !sees && s.t < h.chaseUntil) {
       // Fresh: another hunter has eyes on you this very moment.
       const tk = s.track, fresh = tk && tk.d === s.d && s.t - tk.t <= dt * 1.01;
-      if (h.saw) toast(s, '', h.pos, { kind: 'hunter', id: h.id }, line(s, h, ['📻 Lost visual! Heading their way.', '📻 They turned the corner!', '📻 Lost them. Keep going that way!']));
       if (fresh) h.target = { ...tk!.at };
       else {
-        const gs = h.sweeping || s.t >= h.repathAt || !h.saw ? chaseGuess(s, h) : null;
-        if (gs?.phase === 'line') h.target = gs.at;
-        else if (gs && (!h.target || dist(h.pos, h.target) < 2 || !h.sweeping)) {
-          if (!h.sweeping && !h.saw) toast(s, '', h.pos, { kind: 'hunter', id: h.id }, line(s, h, ['📻 Spread out, they can\'t be far.', '📻 Checking the side streets.']));
-          h.target = gs.at; h.repathAt = 0; h.sweeping = true;
-        } else if (!gs && h.target && dist(h.pos, h.target) < 2) {
-          h.target = g.nearestWalkable({ x: h.target.x + (rand(s) - 0.5) * 30, y: h.target.y + (rand(s) - 0.5) * 30 });
-          h.repathAt = 0;
+        const hunt = huntHere(s) ?? startHunt(s, h);
+        if (hunt) {
+          h.role = 'pursuer';
+          if (!h.target || dist(h.target, hunt.at) > 0.5) { h.target = { ...hunt.at }; h.repathAt = 0; }
+          if (dist(h.pos, hunt.at) < 2 || s.t >= hunt.eta + PURSUIT.slack) h.giveUpAt = s.t;
         }
       }
     }
-    if (sees || h.mode !== 'chase') h.sweeping = false;
+    if (h.role && h.mode === 'investigate') runRole(s, h);
     // Radio responders keep re-aiming ahead of you while someone has eyes on you.
-    if (h.mode === 'investigate' && h.lead === 'a radio call' && s.track && s.track.d === s.d && s.t - s.track.t < GUESS.fresh && s.t >= (h.aimAt ?? 0) + GUESS.reaim) {
+    if (h.mode === 'investigate' && !h.role && h.lead === 'a radio call' && s.track && s.track.d === s.d && s.t - s.track.t < GUESS.fresh && s.t >= (h.aimAt ?? 0) + GUESS.reaim) {
       const hs = huntersHere(s).filter((x) => x.lead === 'a radio call'), to = cutOff(s, h, hs.indexOf(h), hs.length);
       if (to) { h.target = to; h.repathAt = 0; h.giveUpAt = Math.max(h.giveUpAt, s.t + RADIO.giveUp * 0.5); }
       h.aimAt = s.t;
@@ -2564,11 +2649,14 @@ function runHunters(s: SimState, dt: number) {
     h.saw = sees && h.mode === 'chase';
     const lost = h.mode === 'chase'
       ? !sees && (s.t >= h.giveUpAt || s.t >= h.chaseUntil)
-      : !sees && (s.t >= h.giveUpAt || (h.target && dist(h.pos, h.target) < 2 && !h.path.length));
+      : !sees && (s.t >= h.giveUpAt || (!h.role && !h.tail && h.target && dist(h.pos, h.target) < 2 && !h.path.length));
     if (h.mode !== 'patrol' && lost) {
-      // Lost you: they calm down, so breaking line of sight is a real escape.
+      // Lost you: they calm down, so breaking line of sight is a real escape. Both of you keep running for a moment.
+      const hunt = h.mode === 'chase' ? huntHere(s) : null;
       if (h.mode === 'chase') {
-        toast(s, '😮‍💨 You lost them.');
+        h.runUntil = s.t + CARRY.hunter;
+        s.runOnUntil = Math.max(s.runOnUntil ?? 0, s.t + CARRY.runner);
+        toast(s, hunt ? '😮‍💨 Out of sight. They\'re searching.' : '😮‍💨 You lost them.');
         if (s.chase && !huntersHere(s).some((o) => o !== h && o.mode === 'chase')) {
           note(s, 'escaped', 'You lost them', { near: Math.round(s.chase.near), mins: Math.round(s.t - s.chase.since) });
           const grade = gradeChase(s, s.chase.near, s.t - s.chase.since);
@@ -2584,8 +2672,14 @@ function runHunters(s: SimState, dt: number) {
       h.prey = undefined;
       h.path = [];
       h.suspicion = Math.min(h.suspicion, LOST_SUSPICION);
-      h.blindUntil = Math.max(h.blindUntil, s.t + LOST_COOLDOWN);
-      goTo(g, h, pick(s, patrol));
+      h.blindUntil = Math.max(h.blindUntil, s.t + (hunt ? SEARCH.blind : LOST_COOLDOWN));
+      h.role = undefined; h.tail = undefined;
+      if (hunt) {
+        // Into the search (decision 174): the first one there calls it, and a second hunter holds the gap behind.
+        h.mode = 'investigate'; h.role = 'search'; h.lead = 'a search'; h.giveUpAt = hunt.until;
+        if (hunt.phase === 'pursuit') startSearch(s, hunt, h);
+        runRole(s, h);
+      } else goTo(g, h, pick(s, patrol));
     }
 
     if (d <= GRAB_RANGE && !runnerHidden(s) && ((h.mode === 'chase' && s.t >= h.chaseStart + GRAB_AFTER + skill(s, 'slip')) || r.look === 'hacker')) {
@@ -2676,8 +2770,10 @@ function runPing(s: SimState) {
   // A bloodhound nemesis always answers.
   const hound = s.hunters.find((h) => h.district === d && h.mode !== 'chase' && h.nemesis?.traits.includes('bloodhound'));
   if (hound && !hs.includes(hound)) hs.push(hound);
+  // The search ends at the next ping (decision 174): its hunters are free for the ping or back on patrol.
+  if (s.hunt?.d === d) s.hunt = null;
   for (const h of hs) {
-    h.mode = 'investigate';
+    h.mode = 'investigate'; h.role = undefined;
     h.target = CITY[d].grid.nearestWalkable({ x: at.x + (rand(s) - 0.5) * R, y: at.y + (rand(s) - 0.5) * R });
     h.repathAt = 0;
     h.giveUpAt = s.t + PING.search;

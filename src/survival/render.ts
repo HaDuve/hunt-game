@@ -22,7 +22,8 @@ export type StageShot = Pick<HideoutFrame, 'cam' | 'trace' | 'alarm' | 'sticks' 
 import type { Ball, Bld, RecBox, Renderer3D, Scene3D, Sign } from './render3d';
 import { pingRing } from './catch';
 import type { TitleScene } from './titleScene';
-import { BinSide, PEEK, binEdge, peekSees, BODY, CLUES, DURATION, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, npcInBed, runnerHidden, CALL, nightK as nightOf, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH } from './sim';
+import { BinSide, PEEK, binEdge, peekSees, BODY, CLUES, DURATION, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, npcInBed, runnerHidden, CALL, nightK as nightOf, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH, huntHere, hunterRuns, runningOn } from './sim';
+import { searchRadius } from './pursuit';
 
 /** The 2D fallback's rain (the 3D renderer has its own particles): slanted streaks that scroll with the clock, `rain` 0..1 sets how many. */
 export const RAIN2D = { streaks: 90, len: 16, slant: 0.28, speed: 0.9, alpha: 0.35, color: NEON.cyan };
@@ -1650,6 +1651,33 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     ctx.globalAlpha = ring.alpha; ctx.lineWidth = ring.lineWidth; ctx.stroke();
     ctx.restore();
   }
+  // The hunt after they lost you (decision 174), as you'd hear it on their radio: amber, quieter than the ping.
+  // Closing in: a dashed line from where they last saw you to where they expect you, and a mark on that spot.
+  // Searching: a dashed circle that widens round the spot, and a bar where a hunter holds the gap behind you.
+  const hu = huntHere(s);
+  if (hu && !lid) {
+    const at = tileToCell(hu.at), p = toScreen(v, at.x, at.y);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,214,70,0.8)'; ctx.fillStyle = 'rgba(255,214,70,0.08)'; ctx.lineWidth = 1.5;
+    if (hu.phase === 'pursuit') {
+      const sc = tileToCell(hu.seen), q = toScreen(v, sc.x, sc.y);
+      ctx.setLineDash([3, 5]); ctx.lineDashOffset = -now / 50;
+      ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.lineTo(p.x, p.y); ctx.stroke();
+      ctx.setLineDash([]);
+      const k = v.tw * 0.18;
+      ctx.beginPath(); ctx.moveTo(p.x, p.y - k); ctx.lineTo(p.x + k * 1.6, p.y); ctx.lineTo(p.x, p.y + k); ctx.lineTo(p.x - k * 1.6, p.y); ctx.closePath(); ctx.fill(); ctx.stroke();
+    } else {
+      const R = searchRadius(s.t - hu.searchSince) / SCALE;
+      ctx.setLineDash([4, 7]); ctx.lineDashOffset = now / 70;
+      ctx.beginPath(); ctx.ellipse(p.x, p.y, (R * v.tw) / Math.SQRT2, (R * th(v)) / Math.SQRT2, 0, 0, 7); ctx.fill(); ctx.stroke();
+      if (hu.cut && huntersHere(s).some((h) => h.role === 'cutoff')) {
+        const cc = tileToCell(hu.cut), c = toScreen(v, cc.x, cc.y), w = v.tw * 0.3;
+        ctx.setLineDash([]); ctx.lineWidth = 3; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(c.x - w, c.y); ctx.lineTo(c.x + w, c.y); ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
   const r = s.runner;
   // Steering by stick or keys (direct movement) has no goal to mark: only a walk you tapped shows its way.
   if (r.path.length && !r.drive) {
@@ -1793,7 +1821,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     }
     if (underRoof(d, h.pos)) { fades.delete(`h${h.id}`); continue; }
     if (hfa <= 0) continue;
-    const a = animate(`h${h.id}`, h.pos, dtMs, h.mode === 'chase' || h.prey !== undefined);
+    const a = animate(`h${h.id}`, h.pos, dtMs, hunterRuns(s, h));
     const cc = tileToCell(a);
     sprites.push({
       depth: cc.x + cc.y,
@@ -1848,7 +1876,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     });
   }
   if (!s.travel) {
-    const a = animate('runner', r.pos, dtMs, inChase(s));
+    const a = animate('runner', r.pos, dtMs, runningOn(s));
     const rp = runnerPose(s, a, now);
     const clip = playing(RPS);
     // The title shows you in your hood whatever you wore last (titleScene.figure): the hooded hacker look, only while the scene is up.
