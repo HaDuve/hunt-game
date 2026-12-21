@@ -19,7 +19,7 @@ import { Icon, IconG, IconText, splitLead } from './Icon';
 import { Badge, Btn, CloseBtn, IconBtn, Kicker, MicroGrid, Paused, Section, SheetHead } from './kit';
 import { fadeIn, slideIn } from './anim';
 import { CityArt, DistrictLabel, mapCentre, metroPath, planBox } from './CityPlan';
-import { pointAlong, routeProgress, transferRoute } from './mapGeom';
+import { exitOnPlan, pointAlong, routeProgress, transferRoute } from './mapGeom';
 import { MapHotspots, districtCard } from './MapHotspots';
 
 export function Toasts({ top, bottom }: { top: number; bottom: number }) {
@@ -167,7 +167,7 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
       signals: s.clues.filter((c) => c.known).map((c) => ({ d: c.d, x: Math.round(c.hint.x / CITY[c.d].grid.W * 400) / 400, y: Math.round(c.hint.y / CITY[c.d].grid.H * 400) / 400, r: Math.round(c.r / CITY[c.d].grid.W * 400) / 400 })),
       // Where you're headed (decision 138): the same gold pin as on the street.
       goal: (() => { const e = tr ? null : gpsGoal(s); return e ? { d: s.d, icon: goalIcon(e), x: Math.round(e.at.x / CITY[s.d].grid.W * 200) / 200, y: Math.round(e.at.y / CITY[s.d].grid.H * 200) / 200 } : null; })(),
-      nodes: CITY.map((c) => ({ id: c.id, icon: c.icon, name: c.name, rum: !!rumoured(s, c.id), exit: s.runner.clues >= CLUES && s.exit.d === c.id, sub: c.hasSubway, van: c.hasVans, sig: s.clues.some((k) => k.known && k.d === c.id), seen: c.id === s.d ? huntersHere(s).length : undefined })),
+      nodes: CITY.map((c) => ({ id: c.id, icon: c.icon, name: c.name, rum: !!rumoured(s, c.id), exit: s.runner.clues >= CLUES && s.exit.d === c.id ? { x: s.exit.at.x, y: s.exit.at.y } : null, sub: c.hasSubway, van: c.hasVans, sig: s.clues.some((k) => k.known && k.d === c.id), seen: c.id === s.d ? huntersHere(s).length : undefined })),
       // Your waypoint (pressing the map sets it).
       // Exactly where it was pressed (owner feedback: no rounding, no snapping to a street).
       pin: x.gpsPin ? { d: x.gpsPin.d, ...pinOnPlan(x.gpsPin) } : null,
@@ -196,7 +196,7 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
                     return <Circle key={i} cx={(x.x - 0.5) * w} cy={(x.y - 0.5) * h} r={R} fill={T.cyan} fillOpacity={0.16} stroke={T.cyan} strokeWidth={1.4} strokeDasharray="3 2.5" />;
                   })}
                   {c.rum ? <G transform={`translate(${planBox(c.id, W, H).w / 2 - 2},${-planBox(c.id, W, H).h / 2 + 2})`}><Circle r={12} fill={T.cyan} stroke={T.void} strokeWidth={2} /><IconG e="signal" x={0} y={0} size={13} color={T.void} weight={2.2} /></G> : null}
-                  {c.exit ? <G transform={`translate(${-planBox(c.id, W, H).w / 2 + 2},${-planBox(c.id, W, H).h / 2 + 2})`}><Circle r={12} fill={T.mint} stroke={T.void} strokeWidth={2} /><IconG e="door" x={0} y={0} size={14} color={T.void} weight={2.2} /></G> : null}
+                  {c.exit ? <G transform={`translate(${exitOnPlan(c.id, c.exit, W, H).x},${exitOnPlan(c.id, c.exit, W, H).y})`}><Circle r={12} fill={T.mint} stroke={T.void} strokeWidth={2} /><IconG e="door" x={0} y={0} size={14} color={T.void} weight={2.2} /></G> : null}
                   {m.rivals.filter((x) => x.d === c.id).map((x) => {
                     const cx = (x.x - 0.5) * planBox(c.id, W, H).w, cy = (x.y - 0.5) * planBox(c.id, W, H).h;
                     return (
@@ -231,7 +231,7 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
           </Svg>
           {/* Hover a district for its card; press anywhere in one to put a waypoint there (O1 + D3). */}
           {tr ? null : <MapHotspots W={W} H={H} level={2} onPick={(id, fx, fy) => g.setPin(id, fx, fy)}
-            card={(id) => { const n = m.nodes[id]; return districtCard(id, { here: id === m.d, hunters: n.seen, signal: n.sig, rumour: n.rum, exit: n.exit, pin: m.pin?.d === id }, id === m.d ? 'Press to set a waypoint here' : 'Press to route there'); }} />}
+            card={(id) => { const n = m.nodes[id]; return districtCard(id, { here: id === m.d, hunters: n.seen, signal: n.sig, rumour: n.rum, exit: !!n.exit, pin: m.pin?.d === id }, id === m.d ? 'Press to set a waypoint here' : 'Press to route there'); }} />}
         </View>
         {m.pin && !tr ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8), paddingTop: u(10), paddingHorizontal: u(14) }}>

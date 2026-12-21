@@ -16,7 +16,7 @@ import { storeysAt } from '../../../src/survival/roofs';
 import {
   CLUES, SLEEP_FF, IDLE_FF, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, EXIT_AT, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Need, NpcVerb, SimState, SpotOption,
-  colourRivals, rivalColour, dayOf, handSize, TIERS, torchOn, revealing, pickJoker, useJoker, cancel, clock, rumoured, catchLine, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcInBed, npcVerbs, queue, spotsNear, roomInReach, fenceHop, tick, inChase,
+  colourRivals, rivalColour, dayOf, handSize, TIERS, torchOn, revealing, pickJoker, useJoker, cancel, clock, rumoured, catchLine, district, endTalk, tier, exitOpen, canEscape, grid, hour, huntersHere, mood, newSim, npcInBed, npcVerbs, queue, spotsNear, roomInReach, fenceHop, tick, inChase,
   gpsGoal, goalIcon, inputLocked, onRoof, roofs, rgrid, drive, PEEK, binSide, climbOut, peek, type BinSide, setSprint, sprinting, breathMax, liftable, liftHolds, outOfCharacter,
 } from '../../../src/survival/sim';
 import { RARITY, coverMult, levelNeed, pickSkill, runScore, runSummary, skillOffer, type RpgFx } from '../../../src/survival/rpg';
@@ -160,7 +160,7 @@ const ARROWS = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'];
  *  place while you're chased and a meal otherwise; everything else in the spot's menu is under Ⓨ / the small "+" button. */
 export const PRIMARY: Record<string, string> = {
   fountain: 'drink', phone: 'tip', board: 'read', clothes: 'swap', cafe: 'order', shop: 'tap', cafeIn: 'restroom', laundry: 'sink',
-  library: 'news', shelter: 'soup', bench: 'sit', park: 'relax', subway: 'go', van: 'go', clue: 'pickup', exit: 'leave',
+  library: 'news', shelter: 'soup', bench: 'sit', park: 'relax', subway: 'go', van: 'go', clue: 'pickup',
 };
 /** The camera leans in the busier you are (owner, Dec 2026): standing, walking, something glowing in reach, doing something. */
 export const ENGAGE_ZOOM = { stand: 1, walk: 1.06, glow: 1.1, busy: 1.2, inMs: 700, outMs: 1100 };
@@ -495,6 +495,8 @@ export class Game {
       else if (h.kind === 'npc') out.push({ kind: 'npc', id: h.id, col: W, k: h.reach ? 1 : 0.45 });
       else out.push({ kind: 'spot', p: h.p, col: W, k: h.reach ? 1 : 0.45 });
     }
+    // The open backdoor has no menu (you walk through it): it glows green once you're close, so it reads as the way out.
+    if (canEscape(s) && dist(s.runner.pos, s.exit.at) < 12) out.push({ kind: 'spot', p: s.exit.at, col: '#3ddc84', k: 1 });
     return out;
   }
   /** A waypoint set by pressing the city map (owner, Dec 2026): a district and the exact spot pressed in it (`at`), plus
@@ -675,7 +677,7 @@ export class Game {
     if (r.clues < CLUES && s.clues.some((c) => c.known)) return 'No signal here. Check the 🗺️ map';
     if (r.clues < CLUES) return 'Find a lead: a 📌 board, a chat, ☕ café gossip';
     if (s.exit.d !== s.d) return `Get to ${CITY[s.exit.d].name} by ${EXIT_AT}`;
-    return exitOpen(s) ? 'The backdoor is open. Go 🚪' : `Hold out till ${EXIT_AT} 🚪`;
+    return exitOpen(s) ? 'The backdoor is open. Walk through 🚪' : `Hold out till ${EXIT_AT} 🚪`;
   }
   /** What you're doing right now, for the dock line. */
   doing(): { icon: string; label: string; idle: boolean; stoppable: boolean } {
