@@ -1,0 +1,77 @@
+// German / English (owner request, Dec 2026: "add a german / english toggle, localize all user-facing strings of the
+// entire app"). English stays the source text in the code: every string a player reads goes through `t()` (built at
+// the moment it is shown) or sits in a table wrapped in `localize()` (built once at load, rewritten in place when the
+// language changes). The German for each English string lives in i18n.de.ts, keyed by the English text itself, so a
+// missing entry falls back to English and i18n.test.ts names it.
+//
+//   t('Day {0}', n)          the English text with {0}, {1}… slots; German may put the slots in another order.
+//   localize({ … })          a data table (names, card texts, story lines): its string leaves follow the language.
+import { DE } from './i18n.de';
+
+export type Lang = 'en' | 'de';
+export const LANGS: readonly Lang[] = ['en', 'de'];
+/** What the toggle shows for each language, in that language. */
+export const LANG_NAME: Record<Lang, string> = { en: 'English', de: 'Deutsch' };
+
+let lang: Lang = 'en';
+const subs = new Set<(l: Lang) => void>();
+
+export const getLang = (): Lang => lang;
+
+/** The device's language, when we can read it: German devices start in German, every other one in English. */
+export function deviceLang(): Lang {
+  try {
+    const nav = (globalThis as { navigator?: { language?: string; languages?: readonly string[] } }).navigator;
+    const tags = [...(nav?.languages ?? []), nav?.language, Intl.DateTimeFormat().resolvedOptions().locale];
+    const first = tags.find((x): x is string => typeof x === 'string' && x.length > 0);
+    return first && /^de\b/i.test(first) ? 'de' : 'en';
+  } catch { return 'en'; }
+}
+
+/** Switch the language: every localized table is rewritten, then every listener hears it (the UI re-renders). */
+export function setLang(l: Lang) {
+  if (l !== 'en' && l !== 'de') return;
+  if (l === lang) return;
+  lang = l;
+  for (const leaf of leaves) leaf.o[leaf.k] = tr(leaf.en);
+  for (const f of subs) f(l);
+}
+export function onLang(f: (l: Lang) => void) { subs.add(f); return () => { subs.delete(f); }; }
+
+const tr = (en: string) => (lang === 'de' ? DE[en] ?? en : en);
+
+/** The text a player reads, in the current language. `{0}`, `{1}`… take the arguments, in any order the language needs. */
+export function t(en: string, ...args: unknown[]): string {
+  const s = tr(en);
+  return args.length ? s.replace(/\{(\d+)\}/g, (m: string, i: string) => (+i < args.length ? String(args[+i]) : m)) : s;
+}
+
+/** Marks English kept as an id (a hunter's lead, what a local saw you doing) and shown later through `t(value)`. */
+export const N_ = (en: string) => en;
+
+/** Keys whose values are ids, icons or colours, never text: localize() leaves them alone. */
+const SKIP = new Set(['id', 'key', 'icon', 'emoji', 'glyph', 'group', 'tag', 'kind', 'color', 'colour', 'tone', 'sfx', 'sound', 'cue', 'mood', 'look', 'on', 'type', 'at', 'path']);
+type Leaf = { o: Record<string | number, unknown>; k: string | number; en: string };
+const leaves: Leaf[] = [];
+/** Every English string the localized tables hold (i18n.test.ts checks each one has its German). */
+export const localizedStrings = () => [...new Set(leaves.map((l) => l.en))];
+
+/**
+ * A data table whose strings follow the language: every string leaf (in objects and arrays, however deep) is noted
+ * with its English, and rewritten in place on each `setLang`. Keys in SKIP (ids, icons, colours) are left alone.
+ */
+export function localize<T>(x: T, skip: readonly string[] = []): T {
+  const seen = new Set<unknown>();
+  const walk = (o: Record<string | number, unknown>) => {
+    if (seen.has(o)) return;
+    seen.add(o);
+    for (const k of Object.keys(o)) {
+      if (!Array.isArray(o) && (SKIP.has(k) || skip.includes(k))) continue;
+      const v = o[k];
+      if (typeof v === 'string') { leaves.push({ o, k, en: v }); if (lang !== 'en') o[k] = tr(v); }
+      else if (v && typeof v === 'object' && !(v instanceof Map) && !(v instanceof Set)) walk(v as Record<string, unknown>);
+    }
+  };
+  if (x && typeof x === 'object') walk(x as Record<string, unknown>);
+  return x;
+}

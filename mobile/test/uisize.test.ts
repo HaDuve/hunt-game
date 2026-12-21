@@ -87,15 +87,15 @@ describe('fitting the screen', () => {
 
 describe('the setting', () => {
   it('defaults to 1, takes a scale, snaps it to the slider\'s steps and range, and keeps the controls choice', () => {
-    expect(parseSettings(null)).toEqual({ controls: 'tap', ui: 1, mode: 'mouse' });
-    expect(parseSettings('{"controls":"thumbs"}')).toEqual({ controls: 'thumbs', ui: 1, mode: 'twinstick' });
+    expect(parseSettings(null)).toEqual({ controls: 'tap', ui: 1, mode: 'mouse', lang: 'en' });
+    expect(parseSettings('{"controls":"thumbs"}')).toEqual({ controls: 'thumbs', ui: 1, mode: 'twinstick', lang: 'en' });
     expect(parseSettings('{"ui":"huge"}').ui).toBe(1);
     expect(parseSettings('{"ui":2.5}').ui).toBe(2.5);
     expect(parseSettings('{"ui":2.53}').ui).toBe(2.55);
     expect(parseSettings('{"ui":99}').ui).toBe(UI_MAX);
     expect(parseSettings('{"ui":0.1}').ui).toBe(UI_MIN);
     expect(parseSettings('{"ui":"constructor"}').ui).toBe(1);
-    expect(parseSettings('not json')).toEqual({ controls: 'tap', ui: 1, mode: 'mouse' });
+    expect(parseSettings('not json')).toEqual({ controls: 'tap', ui: 1, mode: 'mouse', lang: 'en' });
     expect(snapUi(1.15)).toBe(1.15); expect(snapUi(3.9)).toBe(3.9);
   });
   it('a save from before the slider keeps its size', () => {
@@ -111,7 +111,7 @@ describe('the setting', () => {
     g.setUiSize(2.4);
     expect(g.settings.ui).toBe(2.4);
     expect(emits).toBe(1);
-    expect(JSON.parse(store.m.get('survive.settings')!)).toEqual({ controls: 'tap', ui: 2.4, mode: 'mouse' });
+    expect(JSON.parse(store.m.get('survive.settings')!)).toEqual({ controls: 'tap', ui: 2.4, mode: 'mouse', lang: 'en' });
     expect(new Game(store).settings.ui).toBe(2.4);
     g.setUiSize(2.4); expect(emits).toBe(1); // same size: nothing to do
     g.setUiSize(Number.NaN); expect(g.settings.ui).toBe(2.4);

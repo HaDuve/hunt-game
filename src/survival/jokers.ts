@@ -4,17 +4,18 @@
 // read this table too.
 import type { Rarity, Tag } from './rpg';
 import { JOKER_NAME } from './names';
+import { localize } from './i18n';
 
 /** What a joker is good for, as the hand and the draft group them. */
 export type JokerGroup = 'chase' | 'gather' | 'social' | 'hide' | 'parkour' | 'level';
-export const JOKER_GROUPS: Record<JokerGroup, { icon: string; name: string }> = {
+export const JOKER_GROUPS: Record<JokerGroup, { icon: string; name: string }> = localize({
   chase: { icon: '🚨', name: 'Chase' },
   gather: { icon: '🛒', name: 'Supplies' },
   social: { icon: '💬', name: 'Social' },
   hide: { icon: '🫣', name: 'Hiding' },
   parkour: { icon: '🪜', name: 'Parkour' },
   level: { icon: '⭐', name: 'Level-ups' },
-};
+});
 
 export type Joker =
   // The first seven (decisions 71–175).
@@ -35,7 +36,7 @@ export type Joker =
 /** `short`: the card's one-liner. `mins`: how long a timed joker lasts (game minutes); timed ones show in the HUD. */
 export type JokerDef = { icon: string; name: string; short: string; text: string; group: JokerGroup; tag: Tag; rarity: Rarity; mins?: number };
 
-export const JOKER_DEFS: Record<Joker, JokerDef> = {
+export const JOKER_DEFS: Record<Joker, JokerDef> = localize({
   reveal: { icon: '📡', name: JOKER_NAME.reveal, short: 'See every hunter', text: 'See every hunter in this district for 90 min, and hear their radio.', group: 'chase', tag: 'tech', rarity: 0 },
   decoy: { icon: '🎭', name: JOKER_NAME.decoy, short: 'Next ping hits a decoy', text: 'The next ping points here, not at you.', group: 'hide', tag: 'tech', rarity: 1 },
   blackout: { icon: '🌑', name: JOKER_NAME.blackout, short: 'Kill the lights', text: 'Lamps and cams die for 45 min. Hunters see a third as far.', group: 'hide', tag: 'ghost', rarity: 1 },
@@ -72,7 +73,7 @@ export const JOKER_DEFS: Record<Joker, JokerDef> = {
   focus: { icon: '🧠', name: JOKER_NAME.focus, short: 'Double XP for 2 h', text: 'For 2 h every XP gain counts double.', group: 'level', tag: 'tech', rarity: 1, mins: 120 },
   coin: { icon: '🍀', name: JOKER_NAME.coin, short: '+3 Luck for 4 h', text: 'For 4 h you have 3 more Luck: rarer finds and rarer implants.', group: 'level', tag: 'tech', rarity: 1, mins: 240 },
   implant: { icon: '💠', name: JOKER_NAME.implant, short: 'An implant pick, epic+', text: 'An implant pick right now, epic or better.', group: 'level', tag: 'tech', rarity: 3 },
-};
+});
 
 /** Every joker, in table order (names live in names.ts, decision 178). */
 export const ALL_JOKERS = Object.keys(JOKER_DEFS) as Joker[];

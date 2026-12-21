@@ -6,23 +6,24 @@ import { type Joker, JOKER_DEFS, JOKER_FX, buffOn } from './jokers';
 import type { PerkKey } from './meta';
 import { SKILL_NAME } from './names';
 import type { Pos } from './world';
+import { t, localize } from './i18n';
 
 export type Tag = 'ghost' | 'runner' | 'talker' | 'tech';
-export const TAGS: Record<Tag, { icon: string; name: string; two: string; four: string }> = {
+export const TAGS: Record<Tag, { icon: string; name: string; two: string; four: string }> = localize({
   ghost: { icon: '👻', name: 'Ghost', two: 'Close calls pay half again', four: 'Disguised, hunters notice you from 10% less far' },
   runner: { icon: '👟', name: 'Runner', two: '+4% speed while chased', four: 'Losing a chase drops a wanted star' },
   talker: { icon: '💬', name: 'Talker', two: '+1 patience in every chat', four: 'Friendly and neutral locals never refuse a chat' },
   tech: { icon: '📟', name: 'Tech', two: '+1 Luck', four: 'Pings come 30 min later; a jack-in calls no ping' },
-};
+});
 /** Tiers of anything rolled: skills on a level-up, loot from bins, drops and terminals. `mult` scales a stat implant's
  *  strength; from Rare up a card is more often a one-of-a-kind implant that changes a rule (owner QA, Dec 2026:
  *  "picking an epic skill should feel like being overpowered, playing another game"). */
-export const RARITY = [
+export const RARITY = localize([
   { name: 'Common', mult: 1, weight: 70 },
   { name: 'Rare', mult: 2, weight: 22 },
   { name: 'Epic', mult: 3, weight: 6.5 },
   { name: 'Legendary', mult: 5, weight: 1.5 },
-] as const;
+] as const);
 export type Rarity = 0 | 1 | 2 | 3;
 /** Level-up offers roll on their own, stingier odds than loot (owner QA, Dec 2026: "make epic levelup skills more
  *  rare"): an epic or legendary card turns up about half as often as on the loot table, and an offer holds at most one
@@ -69,30 +70,30 @@ export type SkillKey = StatKey | UniqueKey;
 /** Run-only implants: `per` is the effect of one common pick (rarer picks count for more), `cap` the most it can add up to.
  *  `tier` marks a one-of-a-kind implant (per = cap = 1): it only turns up on a card of that rarity. */
 export type SkillDef = { icon: string; name: string; tag: Tag; per: number; cap: number; tier?: Rarity; text: (v: number) => string };
-export const SKILLS: Record<SkillKey, SkillDef> = {
-  face: { icon: '🫥', name: SKILL_NAME.face, tag: 'ghost', per: 0.06, cap: 0.3, text: (v) => `Disguised, hunters notice you from ${pct(v)} less far` },
-  cool: { icon: '🧊', name: SKILL_NAME.cool, tag: 'ghost', per: 0.3, cap: 1.5, text: (v) => `Suspicion fades ${pct(v)} faster` },
-  crowd: { icon: '🫂', name: SKILL_NAME.crowd, tag: 'ghost', per: 1.5, cap: 6, text: (v) => `Crowd cover reaches ${num(v)} tiles further` },
-  heat: { icon: '🌡', name: SKILL_NAME.heat, tag: 'ghost', per: 0.2, cap: 1, text: (v) => `Wanted stars cool off ${pct(v)} faster` },
-  lungs: { icon: '🫁', name: SKILL_NAME.lungs, tag: 'runner', per: 0.03, cap: 0.12, text: (v) => `+${pct(v)} speed` },
-  camel: { icon: '🐪', name: SKILL_NAME.camel, tag: 'runner', per: 0.1, cap: 0.5, text: (v) => `Thirst and hunger drain ${pct(v)} slower` },
-  slip: { icon: '🧈', name: SKILL_NAME.slip, tag: 'runner', per: 0.5, cap: 2, text: (v) => `A grab takes ${num(v)} min longer` },
-  wind: { icon: '💨', name: SKILL_NAME.wind, tag: 'runner', per: 0.25, cap: 1, text: (v) => `+${pct(v)} breath for sprinting` },
-  nap: { icon: '😴', name: SKILL_NAME.nap, tag: 'runner', per: 0.25, cap: 1, text: (v) => `Sleep and rest refill energy ${pct(v)} faster` },
-  grip: { icon: '🦎', name: SKILL_NAME.grip, tag: 'runner', per: 0.12, cap: 0.48, text: (v) => `Climbs, drops and leaps are ${pct(v)} quicker` },
-  grit: { icon: '🩸', name: SKILL_NAME.grit, tag: 'runner', per: 0.25, cap: 1, text: (v) => `Running on empty, you hold out ${pct(v)} longer before you collapse` },
-  charm: { icon: '😎', name: SKILL_NAME.charm, tag: 'talker', per: 0.08, cap: 0.32, text: (v) => `Chats and asks land ${pct(v)} more often` },
-  gossip: { icon: '👂', name: SKILL_NAME.gossip, tag: 'talker', per: 0.4, cap: 1.6, text: (v) => `Shard rumours ${pct(v)} more likely` },
-  quick: { icon: '🎭', name: SKILL_NAME.quick, tag: 'talker', per: 0.15, cap: 0.6, text: (v) => `Odd behaviour is forgotten ${pct(v)} sooner` },
-  warm: { icon: '🫶', name: SKILL_NAME.warm, tag: 'talker', per: 0.5, cap: 2, text: (v) => `+${num(v)} patience in every chat` },
-  luck: { icon: '🍀', name: SKILL_NAME.luck, tag: 'tech', per: 1, cap: 5, text: (v) => `+${num(v)} Luck` },
-  noise: { icon: '📶', name: SKILL_NAME.noise, tag: 'tech', per: 15, cap: 75, text: (v) => `Pings come ${Math.round(v)} min later` },
-  scav: { icon: '🧲', name: SKILL_NAME.scav, tag: 'tech', per: 0.4, cap: 1, text: (v) => `Bins come up empty or spoiled ${pct(v)} less often` },
-  hands: { icon: '🧤', name: SKILL_NAME.hands, tag: 'tech', per: 0.25, cap: 1, text: (v) => `Jack-ins and lifts are ${pct(v)} quicker` },
-  cache: { icon: '🧠', name: SKILL_NAME.cache, tag: 'tech', per: 0.08, cap: 0.4, text: (v) => `+${pct(v)} XP from everything` },
-  smear: { icon: '📡', name: SKILL_NAME.smear, tag: 'tech', per: 0.15, cap: 0.6, text: (v) => `Pings land ${pct(v)} vaguer` },
-  mirror: { icon: '💽', name: SKILL_NAME.mirror, tag: 'tech', per: 0.1, cap: 0.4, text: (v) => `${pct(v)} chance a hack you run isn't burned` },
-  thermal: { icon: '🛸', name: SKILL_NAME.thermal, tag: 'tech', per: 0.15, cap: 0.6, text: (v) => `Roof heat builds ${pct(v)} slower: drones come later` },
+export const SKILLS: Record<SkillKey, SkillDef> = localize({
+  face: { icon: '🫥', name: SKILL_NAME.face, tag: 'ghost', per: 0.06, cap: 0.3, text: (v) => t('Disguised, hunters notice you from {0} less far', pct(v)) },
+  cool: { icon: '🧊', name: SKILL_NAME.cool, tag: 'ghost', per: 0.3, cap: 1.5, text: (v) => t('Suspicion fades {0} faster', pct(v)) },
+  crowd: { icon: '🫂', name: SKILL_NAME.crowd, tag: 'ghost', per: 1.5, cap: 6, text: (v) => t('Crowd cover reaches {0} tiles further', num(v)) },
+  heat: { icon: '🌡', name: SKILL_NAME.heat, tag: 'ghost', per: 0.2, cap: 1, text: (v) => t('Wanted stars cool off {0} faster', pct(v)) },
+  lungs: { icon: '🫁', name: SKILL_NAME.lungs, tag: 'runner', per: 0.03, cap: 0.12, text: (v) => t('+{0} speed', pct(v)) },
+  camel: { icon: '🐪', name: SKILL_NAME.camel, tag: 'runner', per: 0.1, cap: 0.5, text: (v) => t('Thirst and hunger drain {0} slower', pct(v)) },
+  slip: { icon: '🧈', name: SKILL_NAME.slip, tag: 'runner', per: 0.5, cap: 2, text: (v) => t('A grab takes {0} min longer', num(v)) },
+  wind: { icon: '💨', name: SKILL_NAME.wind, tag: 'runner', per: 0.25, cap: 1, text: (v) => t('+{0} breath for sprinting', pct(v)) },
+  nap: { icon: '😴', name: SKILL_NAME.nap, tag: 'runner', per: 0.25, cap: 1, text: (v) => t('Sleep and rest refill energy {0} faster', pct(v)) },
+  grip: { icon: '🦎', name: SKILL_NAME.grip, tag: 'runner', per: 0.12, cap: 0.48, text: (v) => t('Climbs, drops and leaps are {0} quicker', pct(v)) },
+  grit: { icon: '🩸', name: SKILL_NAME.grit, tag: 'runner', per: 0.25, cap: 1, text: (v) => t('Running on empty, you hold out {0} longer before you collapse', pct(v)) },
+  charm: { icon: '😎', name: SKILL_NAME.charm, tag: 'talker', per: 0.08, cap: 0.32, text: (v) => t('Chats and asks land {0} more often', pct(v)) },
+  gossip: { icon: '👂', name: SKILL_NAME.gossip, tag: 'talker', per: 0.4, cap: 1.6, text: (v) => t('Shard rumours {0} more likely', pct(v)) },
+  quick: { icon: '🎭', name: SKILL_NAME.quick, tag: 'talker', per: 0.15, cap: 0.6, text: (v) => t('Odd behaviour is forgotten {0} sooner', pct(v)) },
+  warm: { icon: '🫶', name: SKILL_NAME.warm, tag: 'talker', per: 0.5, cap: 2, text: (v) => t('+{0} patience in every chat', num(v)) },
+  luck: { icon: '🍀', name: SKILL_NAME.luck, tag: 'tech', per: 1, cap: 5, text: (v) => t('+{0} Luck', num(v)) },
+  noise: { icon: '📶', name: SKILL_NAME.noise, tag: 'tech', per: 15, cap: 75, text: (v) => t('Pings come {0} min later', Math.round(v)) },
+  scav: { icon: '🧲', name: SKILL_NAME.scav, tag: 'tech', per: 0.4, cap: 1, text: (v) => t('Bins come up empty or spoiled {0} less often', pct(v)) },
+  hands: { icon: '🧤', name: SKILL_NAME.hands, tag: 'tech', per: 0.25, cap: 1, text: (v) => t('Jack-ins and lifts are {0} quicker', pct(v)) },
+  cache: { icon: '🧠', name: SKILL_NAME.cache, tag: 'tech', per: 0.08, cap: 0.4, text: (v) => t('+{0} XP from everything', pct(v)) },
+  smear: { icon: '📡', name: SKILL_NAME.smear, tag: 'tech', per: 0.15, cap: 0.6, text: (v) => t('Pings land {0} vaguer', pct(v)) },
+  mirror: { icon: '💽', name: SKILL_NAME.mirror, tag: 'tech', per: 0.1, cap: 0.4, text: (v) => t('{0} chance a hack you run isn\'t burned', pct(v)) },
+  thermal: { icon: '🛸', name: SKILL_NAME.thermal, tag: 'tech', per: 0.15, cap: 0.6, text: (v) => t('Roof heat builds {0} slower: drones come later', pct(v)) },
 
   // ----- Rare: a rule of yours, bent -----
   afterimage: uniq('👻', 'afterimage', 'ghost', 1, `Lose a chase and every hunter here stays blind to you for ${IMPLANT_FX.afterimage.blind} min`),
@@ -119,7 +120,7 @@ export const SKILLS: Record<SkillKey, SkillDef> = {
   overclock: uniq('🔥', 'overclock', 'runner', 3, `+${pct(IMPLANT_FX.overclock.speed - 1)} speed, and sprinting never costs breath`),
   midas: uniq('🪙', 'midas', 'talker', 3, 'Double XP, and every find is rare or better'),
   hypno: uniq('🌀', 'hypno', 'talker', 3, 'Every chat and ask lands, and nobody you talk to ever runs out of patience'),
-};
+});
 export const SKILL_KEYS = Object.keys(SKILLS) as SkillKey[];
 /** The stacking implants, and the one-of-a-kind ones by tier. */
 export const STAT_KEYS = SKILL_KEYS.filter((k) => !SKILLS[k].tier) as StatKey[];
@@ -141,17 +142,17 @@ export type RpgFx = {
 };
 export type ContractKey = 'close' | 'chat' | 'friend' | 'look' | 'bin' | 'travel' | 'lose' | 'jack' | 'cover' | 'feed' | 'rumour';
 export const CONTRACTS: Record<ContractKey, { icon: string; need: number[]; text: (n: number) => string }> = {
-  close: { icon: '👻', need: [2, 3, 4], text: (n) => `Slip past ${n} hunters unnoticed` },
-  chat: { icon: '💬', need: [3, 4, 6], text: (n) => `Land ${n} chats` },
-  friend: { icon: '🤝', need: [1, 1, 2], text: (n) => (n === 1 ? 'Make a friend' : `Make ${n} friends`) },
-  look: { icon: '🧥', need: [1, 2, 2], text: (n) => (n === 1 ? 'Change your look' : `Change your look ${n} times`) },
-  bin: { icon: '🗑️', need: [2, 3, 4], text: (n) => `Search ${n} bins` },
-  travel: { icon: '🚇', need: [1, 2, 2], text: (n) => (n === 1 ? 'Reach another district' : `Cross ${n} district lines`) },
-  lose: { icon: '💨', need: [1, 1, 2], text: (n) => (n === 1 ? 'Lose a chase' : `Lose ${n} chases`) },
-  jack: { icon: '📟', need: [1, 1, 2], text: (n) => (n === 1 ? 'Jack in at a terminal' : `Jack in ${n} times`) },
-  cover: { icon: '🎭', need: [3, 4, 5], text: (n) => `Hold cover ×${n}` },
-  feed: { icon: '🕊️', need: [1, 2, 2], text: (n) => (n === 1 ? 'Feed the pigeons' : `Feed the pigeons ${n} times`) },
-  rumour: { icon: '📶', need: [1, 1, 2], text: (n) => (n === 1 ? 'Hear a shard rumour' : `Hear ${n} shard rumours`) },
+  close: { icon: '👻', need: [2, 3, 4], text: (n) => t('Slip past {0} hunters unnoticed', n) },
+  chat: { icon: '💬', need: [3, 4, 6], text: (n) => t('Land {0} chats', n) },
+  friend: { icon: '🤝', need: [1, 1, 2], text: (n) => (n === 1 ? t('Make a friend') : t('Make {0} friends', n)) },
+  look: { icon: '🧥', need: [1, 2, 2], text: (n) => (n === 1 ? t('Change your look') : t('Change your look {0} times', n)) },
+  bin: { icon: '🗑️', need: [2, 3, 4], text: (n) => t('Search {0} bins', n) },
+  travel: { icon: '🚇', need: [1, 2, 2], text: (n) => (n === 1 ? t('Reach another district') : t('Cross {0} district lines', n)) },
+  lose: { icon: '💨', need: [1, 1, 2], text: (n) => (n === 1 ? t('Lose a chase') : t('Lose {0} chases', n)) },
+  jack: { icon: '📟', need: [1, 1, 2], text: (n) => (n === 1 ? t('Jack in at a terminal') : t('Jack in {0} times', n)) },
+  cover: { icon: '🎭', need: [3, 4, 5], text: (n) => t('Hold cover ×{0}', n) },
+  feed: { icon: '🕊️', need: [1, 2, 2], text: (n) => (n === 1 ? t('Feed the pigeons') : t('Feed the pigeons {0} times', n)) },
+  rumour: { icon: '📶', need: [1, 1, 2], text: (n) => (n === 1 ? t('Hear a shard rumour') : t('Hear {0} shard rumours', n)) },
 };
 export type Contract = { key: ContractKey; need: number; have: number; done: boolean };
 
@@ -202,10 +203,10 @@ export function newRpg(seed: number): Rpg {
 /** The reward layer's own dice. */
 export function rpgRand(rp: Rpg): number {
   rp.rng = (rp.rng + 0x9e3779b9) >>> 0;
-  let t = rp.rng;
-  t = Math.imul(t ^ (t >>> 16), 0x21f0aaad);
-  t = Math.imul(t ^ (t >>> 15), 0x735a2d97);
-  return ((t ^ (t >>> 15)) >>> 0) / 4294967296;
+  let tm = rp.rng;
+  tm = Math.imul(tm ^ (tm >>> 16), 0x21f0aaad);
+  tm = Math.imul(tm ^ (tm >>> 15), 0x735a2d97);
+  return ((tm ^ (tm >>> 15)) >>> 0) / 4294967296;
 }
 export function fx(s: SimState, e: Omit<RpgFx, 'n'>) {
   const rp = s.rpg;
@@ -410,7 +411,7 @@ export function bump(s: SimState, key: ContractKey, v = 1, absolute = false) {
     c.done = true; rp.stats.contracts++;
     fx(s, { kind: 'contract', text: `${CONTRACTS[key].icon} ${CONTRACTS[key].text(c.need)}` });
     gainXp(s, XP.contract);
-    if (!rp.bonusPaid && rp.contracts.every((x) => x.done)) { rp.bonusPaid = true; gainXp(s, XP.allContracts, undefined, 'all jobs done'); rp.picks++; fx(s, { kind: 'level', v: rp.level, text: 'bonus' }); }
+    if (!rp.bonusPaid && rp.contracts.every((x) => x.done)) { rp.bonusPaid = true; gainXp(s, XP.allContracts, undefined, t('all jobs done')); rp.picks++; fx(s, { kind: 'level', v: rp.level, text: 'bonus' }); }
   }
 }
 export const contractText = (c: Contract) => CONTRACTS[c.key].text(c.need);

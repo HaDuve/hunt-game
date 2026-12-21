@@ -3,8 +3,9 @@
 // "seen" set, and asks here which tip fits right now. No React Native, unit-tested through Game (test/game.test.ts).
 import { CAT } from '../../../src/survival/names';
 import { Cell, Pos, SCALE, centre, dist, roomAt } from '../../../src/survival/world';
-import { CLUES, EXIT_AT, PING, SimState, SpotKind, SpotOption, grid, huntersHere, nightK, npcInBed, outfitKnown, torchOn } from '../../../src/survival/sim';
+import { CLUES, exitAt, PING, SimState, SpotKind, SpotOption, grid, huntersHere, nightK, npcInBed, outfitKnown, torchOn } from '../../../src/survival/sim';
 import { View, tileToCell, toScreen } from '../../../src/survival/render';
+import { localize } from '../../../src/survival/i18n';
 
 export type Tip = { icon: string; title: string; text: string };
 /** A tip to show, and where on the map it points. */
@@ -12,7 +13,7 @@ export type TipPick = { key: string; at: () => Pos };
 /** What the player already knows: tips seen (saved), things used this run, and when the last tip closed (ms). */
 export type TipMemory = { seen: Set<string>; used: Set<string>; lastAt: number };
 
-export const TIPS: Record<string, Tip> = {
+export const TIPS: Record<string, Tip> = localize({
   you: { icon: '🕶️', title: 'This is you', text: "The city is the corp's search grid now. Tap to move; tap people and places to use them." },
   hunter: { icon: '🛡️', title: 'Corp hunter', text: 'The longer one watches, the surer they get. Break line of sight, or dress like a local.' },
   npc: { icon: '🙂', title: 'Locals', text: 'Your only allies. Chat first; friends share food, water, a couch, a ride.' },
@@ -40,11 +41,11 @@ export const TIPS: Record<string, Tip> = {
   known: { icon: '👁', title: 'They know your outfit', text: 'Every hunter now spots those clothes from further off. Change them.' },
   joker: { icon: CAT.joker.emoji, title: CAT.joker.Many, text: CAT.joker.blurb },
   clue: { icon: '💾', title: 'Dead drop', text: `Recover all ${CLUES} and the key shows you the backdoor.` },
-  exit: { icon: '🚪', title: 'The backdoor', text: `Your way out. It opens at ${EXIT_AT}: be here, then just walk through.` },
+  exit: { icon: '🚪', title: 'The backdoor', text: `Your way out. It opens at ${exitAt()}: be here, then just walk through.` },
   dark: { icon: '🌑', title: 'The dark', text: 'Out of the light, a hunter has to get close to make you out.' },
   torch: { icon: '🔦', title: 'Flashlight', text: 'In the beam, the dark hides nothing. They sweep it where they lost you.' },
   lid: { icon: '🗑️', title: 'Under the lid', text: "Lid down: you only hear footsteps. Nudge a way to peek over that edge; keep going to climb out. Act searches it from inside." },
-};
+});
 const CELL_TIP: Partial<Record<Cell, string>> = { P: 'park', B: 'bench', b: 'bin', F: 'fountain', C: 'cafe', i: 'shop', c: 'cafeIn', l: 'laundry', y: 'library', z: 'shelter', f: 'fence', T: 'phone', N: 'board', K: 'clothes', G: 'gate', S: 'subway', V: 'van' };
 /** Tip priority: 1 what can end your run, 2 what keeps you alive, 3 tricks and shortcuts. */
 const TIP_TIER: Record<string, 1 | 2 | 3> = {
@@ -102,10 +103,10 @@ const r = s.runner, g = grid(s);
   let best: { key: string; at: Pos; d: number; tier: number } | null = null;
   for (let y = rc.y - 4; y <= rc.y + 4; y++)
     for (let x = rc.x - 4; x <= rc.x + 4; x++) {
-      const t = g.rows[y]?.[x] as Cell | undefined;
-      if (!t) continue;
-      let key = CELL_TIP[t];
-      if (t === 'd') { const rm = roomAt(g.rows, x, y); key = rm ? CELL_TIP[rm] : 'door'; }
+      const tm = g.rows[y]?.[x] as Cell | undefined;
+      if (!tm) continue;
+      let key = CELL_TIP[tm];
+      if (tm === 'd') { const rm = roomAt(g.rows, x, y); key = rm ? CELL_TIP[rm] : 'door'; }
       if (!key || !want(key)) continue;
       const c = centre({ x, y });
       const pts = [c, { x: x * SCALE + 1, y: c.y }, { x: x * SCALE + SCALE - 2, y: c.y }, { x: c.x, y: y * SCALE + 1 }, { x: c.x, y: y * SCALE + SCALE - 2 }];

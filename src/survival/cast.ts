@@ -1,6 +1,7 @@
 // The cast (owner moodboards, Dec 2026): four hackers to pick from and eight corp hunter kits. Pure data shared by the street
 // sprite (figure.ts), the 3D heads, the 3D portrait models (castGL.ts) and the pick screen, so every view shows the same person.
 import type { Appearance } from './meta';
+import { localize } from './i18n';
 
 /** One of the seven hackers. `c` is their signature colour: name plates, map pings, the pick screen. Never the danger red. */
 export type Hacker = {
@@ -8,7 +9,7 @@ export type Hacker = {
   skin: string; hair: string; top: string; trim: string; legs: string; boots: string; glow: string; glow2: string;
 };
 /** Saves keep the index, so the order only grows at the end (Cipher took over slot 0 from Prism, Dec 2026). */
-export const HACKERS: readonly Hacker[] = [
+export const HACKERS: readonly Hacker[] = localize([
   // Swept brown hair, a wide visor, a purple tech jacket with cyan circuits, a glowing holo-cube spinning over one hand.
   { key: 'cipher', name: 'Cipher', role: 'Holo-coder', c: '#b77bff', skin: '#e8b894', hair: '#3a2a22', top: '#4a2c7e', trim: '#2ee6ff', legs: '#1b1c26', boots: '#1b1c26', glow: '#4dffc8', glow2: '#ff4fd8' },
   // Yellow jumpsuit with teal panels, orange beanie, goggles, a rig of antennas and a dish on the back, a keyboard on a strap.
@@ -23,7 +24,7 @@ export const HACKERS: readonly Hacker[] = [
   { key: 'glitch', name: 'Glitch', role: 'Data thief', c: '#ff4fd8', skin: '#e9b08e', hair: '#b03cff', top: '#f5c21b', trim: '#ff4fd8', legs: '#1e1d2a', boots: '#1e1d2a', glow: '#2ee6ff', glow2: '#ff4fd8' },
   // A helmet with a screen for a face, antennas, a lime jacket with pink glyphs, a dish and a scanner on the hip, a radio in hand.
   { key: 'static', name: 'Static', role: 'Signal jammer', c: '#e8eef8', skin: '#c89a78', hair: '#1a1b20', top: '#c2e02a', trim: '#ff3fa0', legs: '#1e2024', boots: '#2a2a2e', glow: '#3dff7a', glow2: '#ff3fa0' },
-];
+]);
 /** The hoodie colours the six-colour picker used before (saves and old crews still carry them): each maps to the nearest hacker. */
 const LEGACY: Record<string, number> = { '#d42bb8': 0, '#7a4be0': 0, '#d4a12b': 1, '#2bb3d4': 2, '#7fcf2b': 3, '#8a93a6': 3 };
 /** Which hacker a colour stands for (the game passes hackers around by their signature colour). Unknown colours still land on one. Pure. */
@@ -44,7 +45,7 @@ export type HunterKit = {
   key: 'rifle' | 'heavy' | 'runner' | 'trench' | 'handler' | 'flamer' | 'sniper' | 'blade'; role: string;
   armor: string; plate: string; accent: string; legs: string; glow: string; helmet: boolean;
 };
-export const HUNTER_KITS: readonly HunterKit[] = [
+export const HUNTER_KITS: readonly HunterKit[] = localize([
   { key: 'rifle', role: 'Rifleman', armor: '#2b2e35', plate: '#c49a3c', accent: '#c8203a', legs: '#2c2f36', glow: '#ff2d3d', helmet: true },
   { key: 'heavy', role: 'Heavy', armor: '#2a2c31', plate: '#3a3c42', accent: '#ffa526', legs: '#25272c', glow: '#ffa526', helmet: true },
   { key: 'runner', role: 'Runner', armor: '#e4e6ea', plate: '#1a1b20', accent: '#e0263a', legs: '#1a1b20', glow: '#ff2d3d', helmet: true },
@@ -53,7 +54,7 @@ export const HUNTER_KITS: readonly HunterKit[] = [
   { key: 'flamer', role: 'Flamer', armor: '#24252a', plate: '#7a1d26', accent: '#e0a028', legs: '#2a2226', glow: '#ffa526', helmet: true },
   { key: 'sniper', role: 'Sniper', armor: '#3a3a2e', plate: '#7e1f28', accent: '#c79a3a', legs: '#3b3a2c', glow: '#ff2d3d', helmet: true },
   { key: 'blade', role: 'Blade', armor: '#17181c', plate: '#c9a03c', accent: '#b01e30', legs: '#17181c', glow: '#ff3b2a', helmet: true },
-];
+]);
 /** A gas mask worn on the face (QA, Dec 2026): Riot's in acid green, every corp hunter's in danger red. One shared piece drawn the
  *  same way by the 3D models (castGL.ts), the street heads and the 2D sprite (figure.ts). `lenses`: a full mask with glowing eye
  *  lenses (else a half mask under the hunter's own visor or eyes); `filters`: twin side canisters, one snout filter, or both;
@@ -90,7 +91,7 @@ export function hunterKitOf(app?: Appearance): number {
  *  silhouette and props. Skin and hair still come from the person's appearance wherever they show. */
 export type CitizenKey = 'office' | 'courier' | 'medic' | 'cook' | 'ripper' | 'welder' | 'press' | 'fixer' | 'noble' | 'busker' | 'monk' | 'brawler';
 export type Citizen = { key: CitizenKey; role: string; top: string; trim: string; legs: string; boots: string; glow: string };
-export const CITIZENS: Record<'worker' | 'cleaner' | 'visitor' | 'local', readonly Citizen[]> = {
+export const CITIZENS: Record<'worker' | 'cleaner' | 'visitor' | 'local', readonly Citizen[]> = localize({
   worker: [
     { key: 'office', role: 'Office worker', top: '#2b3550', trim: '#f2efe8', legs: '#262f47', boots: '#4a2e22', glow: '#2ee6ff' },
     { key: 'courier', role: 'Courier', top: '#d8f23a', trim: '#ff3fb4', legs: '#4a5a6e', boots: '#5a4a6a', glow: '#7ff5ff' },
@@ -111,7 +112,7 @@ export const CITIZENS: Record<'worker' | 'cleaner' | 'visitor' | 'local', readon
     { key: 'monk', role: 'Cyber monk', top: '#e0a030', trim: '#9a2a2a', legs: '#5a4030', boots: '#a0a6ae', glow: '#4ff0ff' },
     { key: 'brawler', role: 'Brawler', top: '#8acc3a', trim: '#d4a83a', legs: '#3a4030', boots: '#2a2c30', glow: '#4ff0ff' },
   ],
-};
+});
 /** Which citizen a person is: their role, and one of its three by how they look (stable for a person). Pure. */
 export function citizenOf(look: string, app?: Appearance): Citizen | null {
   const set = (CITIZENS as Record<string, readonly Citizen[]>)[look];

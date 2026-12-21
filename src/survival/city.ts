@@ -5,6 +5,7 @@
 // a rail cut or an expressway is in the way); only the metro and the vans skip the map.
 import { DISTRICT_NEON } from './neon';
 import { Cell, Grid, Pos, RoadAxis, SCALE, centre } from './world';
+import { t, localize } from './i18n';
 
 /** Cells per district side: streets every 4th row/column, 3×3 cell blocks between them, and a one-cell ring of buildings
  *  round the edge that the road-out pockets cut into (QA notes). */
@@ -143,7 +144,7 @@ export type DistrictDef = {
   watch?: number;
 };
 
-export const KINDS: DistrictDef[] = [
+export const KINDS: DistrictDef[] = localize<DistrictDef[]>([
   {
     key: 'oldtown', kind: 0, color: DISTRICT_NEON.oldtown, name: 'Old Town', icon: '🏘️', blurb: 'Homes, cafés, friendly locals', edge: 'Friendly faces: couches and food',
     mix: { homes: 5, rowHomes: 1, courtyard: 1, timberRow: 2, bakery: 1, cafe: 3, park: 1, pocketPark: 1, fountainPark: 1, plaza: 1, churchSquare: 1, alley: 1, backAlley: 1, station: 1, office: 1, shop: 1, cornerShop: 1, garden: 1, walledGarden: 1, alleyFence: 2, plaza2: 1, cafeIn: 1, laundromat: 1, library: 1, shelter: 1, busStop: 1 },
@@ -214,16 +215,16 @@ export const KINDS: DistrictDef[] = [
     roles: ['local', 'local', 'local', 'local', 'local', 'cleaner', 'cleaner', 'cleaner', 'worker', 'worker', 'visitor'],
     lamps: 0.5,
   },
-];
+], ['mix', 'roles']);
 export const kindOf = (k: DistrictKey) => KINDS.find((d) => d.key === k)!;
 /** How a district plays, as short tags for the maps and the unlock card (decision 130). Glyph names from the UI's icon set. */
 export function districtTags(d: DistrictDef): { icon: string; label: string }[] {
   const out: { icon: string; label: string }[] = [];
-  if ((d.lamps ?? 1) < 1) out.push({ icon: 'blackout', label: 'Dark at night' });
-  if ((d.lamps ?? 1) > 1) out.push({ icon: 'bulb', label: 'Lit all night' });
-  if (d.watch) out.push({ icon: 'shield', label: 'Extra patrol' });
-  if (d.roles.length >= 20) out.push({ icon: 'eye', label: 'Crowded' });
-  if (d.roles.length <= 12) out.push({ icon: 'hide', label: 'Deserted' });
+  if ((d.lamps ?? 1) < 1) out.push({ icon: 'blackout', label: t('Dark at night') });
+  if ((d.lamps ?? 1) > 1) out.push({ icon: 'bulb', label: t('Lit all night') });
+  if (d.watch) out.push({ icon: 'shield', label: t('Extra patrol') });
+  if (d.roles.length >= 20) out.push({ icon: 'eye', label: t('Crowded') });
+  if (d.roles.length <= 12) out.push({ icon: 'hide', label: t('Deserted') });
   return out;
 }
 /** The four you start with; the rest are unlocked between runs. */
@@ -405,12 +406,15 @@ export function buildCity(keys: DistrictKey[], mirror = false, layout?: CityLayo
     const { grid, looks } = built;
     // Spots people are put down on directly: on a tile they can stand on, beside a tree or a lamp post standing there.
     const streets = grid.spots('.').map((p) => grid.nearestWalkable(p));
-    CITY.push({
+    const entry: District = {
       ...def, id, gates, grid, looks, streets, map, cell,
       patrol: [...streets, ...grid.spots('P').map((p) => grid.nearestWalkable(p))],
       hasSubway: grid.cells('S').length > 0,
       hasVans: grid.cells('V').length > 0,
-    });
+    };
+    // The words follow the language (i18n.ts): read through to the district's localized definition.
+    for (const k of ['name', 'blurb', 'edge'] as const) Object.defineProperty(entry, k, { get: () => def[k], enumerable: true });
+    CITY.push(entry);
   });
   for (const d of CITY) for (const to of Object.values(d.gates)) if (to! > d.id) ROADS.push([d.id, to!]);
   for (const d of CITY) if (d.hasSubway) SUBWAY.push(d.id);

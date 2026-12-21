@@ -12,6 +12,7 @@ import { CITY } from './city';
 import { storiesAt } from './heights';
 import { cableAt } from './roofs';
 import { type SimState, buffOn, grid, roofs, districtLight, blackout } from './sim';
+import { t } from './i18n';
 
 /** Where a hack's look sits and what it is: one line each, so the set can be checked for clashes (hackFx.test.ts). */
 export type HackLook = { on: 'you' | 'world' | 'hunters' | 'locals'; mark: string; color: string };
@@ -248,7 +249,7 @@ export function drawHacks(v: HackView, s: SimState) {
           const u = ((now / 1500) + i / 3) % 1, x0 = head.x + 5 * sc + u * 14 * sc, y0 = head.y + 2 * sc - u * 10 * sc;
           ctx.globalAlpha = k * Math.sin(u * Math.PI);
           ctx.beginPath();
-          for (let t = 0; t <= 1.001; t += 0.1) { const x = x0 + t * 9 * sc, y = y0 + Math.sin(t * Math.PI * 2 + u * 6) * 2.2 * sc; if (t) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
+          for (let tm = 0; tm <= 1.001; tm += 0.1) { const x = x0 + tm * 9 * sc, y = y0 + Math.sin(tm * Math.PI * 2 + u * 6) * 2.2 * sc; if (tm) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
           ctx.stroke();
         }
         break;
@@ -261,7 +262,7 @@ export function drawHacks(v: HackView, s: SimState) {
         ctx.fillStyle = c; ctx.strokeStyle = '#1a1400'; ctx.lineWidth = 1 * sc;
         ctx.fillRect(x - w / 2, y - hh / 2, w, hh); ctx.strokeRect(x - w / 2, y - hh / 2, w, hh);
         ctx.fillStyle = '#1a1400'; ctx.font = `900 ${Math.max(5, 4.6 * sc)}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText('PRESS', x, y + 0.3 * sc);
+        ctx.fillText(t('PRESS'), x, y + 0.3 * sc);
         break;
       }
       case 'coffee': { // Steam rises off you.
@@ -270,7 +271,7 @@ export function drawHacks(v: HackView, s: SimState) {
           const u = ((now / 1800) + i / 3) % 1, x0 = head.x + (i - 1) * 5 * sc, y0 = head.y - 6 * sc - u * 16 * sc;
           ctx.globalAlpha = k * 0.75 * Math.sin(u * Math.PI);
           ctx.beginPath();
-          for (let t = 0; t <= 1.001; t += 0.125) { const x = x0 + Math.sin(t * Math.PI * 2 + u * 5 + i) * 2.5 * sc, y = y0 - t * 9 * sc; if (t) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
+          for (let tm = 0; tm <= 1.001; tm += 0.125) { const x = x0 + Math.sin(tm * Math.PI * 2 + u * 5 + i) * 2.5 * sc, y = y0 - tm * 9 * sc; if (tm) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
           ctx.stroke();
         }
         break;

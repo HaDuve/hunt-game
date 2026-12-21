@@ -6,6 +6,7 @@ import { HACKERS } from './cast';
 import { nextSkill, type CorpSkill } from './ranks';
 import { BOSS, Corps, ELITES, ELITE_RANK, KIT_BOSS, KIT_ELITE, Officer, Rank, RankChange, Reads, ROOKIE, kitFor, promote, rankIn, remember } from './ranks';
 import { CAT, JOKER_NAME, PERK_NAME } from './names';
+import { t, N_, localize } from './i18n';
 
 // ---------- looks ----------
 /** How a person looks: indices into the renderer's palettes, plus hair length. */
@@ -49,7 +50,7 @@ export const typingAlias = (x: string) => x.normalize('NFKC').replace(ALIAS_BAD,
 
 // ---------- perks ----------
 export type PerkKey = 'bottle' | 'burner' | 'safehouse' | 'gobag' | 'pockets' | 'streetsmarts' | 'lightfeet' | 'jammer' | 'transit';
-export const PERKS: Record<PerkKey, { icon: string; name: string; text: string }> = {
+export const PERKS: Record<PerkKey, { icon: string; name: string; text: string }> = localize({
   bottle: { icon: '🧴', name: PERK_NAME.bottle, text: 'Every need full, and nothing drains for 2 hours.' },
   burner: { icon: '📱', name: PERK_NAME.burner, text: `One extra ${CAT.joker.one}, and each recompiles 6 h after you run it.` },
   safehouse: { icon: '🏠', name: PERK_NAME.safehouse, text: `Start with 🏠 ${JOKER_NAME.safehouse} loaded.` },
@@ -59,7 +60,7 @@ export const PERKS: Record<PerkKey, { icon: string; name: string; text: string }
   lightfeet: { icon: '👟', name: PERK_NAME.lightfeet, text: 'Walk and run 6% faster.' },
   jammer: { icon: '📶', name: PERK_NAME.jammer, text: 'Pings come 90 minutes later.' },
   transit: { icon: '🎫', name: PERK_NAME.transit, text: 'Metro and vans never look odd, and leave no trace.' },
-};
+});
 /** You own these from the first run: three to choose from, two slots (decision 94). */
 export const STARTER_PERKS: PerkKey[] = ['bottle', 'burner', 'safehouse'];
 /** What a catch teaches you: the perk that answers it (decision 81). */
@@ -71,13 +72,13 @@ export const SCAR: Record<string, PerkKey> = {
 
 // ---------- nemesis ----------
 export type Trait = 'eagle' | 'nightowl' | 'bloodhound' | 'sprinter' | 'climber';
-export const TRAITS: Record<Trait, { icon: string; name: string; text: string }> = {
+export const TRAITS: Record<Trait, { icon: string; name: string; text: string }> = localize({
   eagle: { icon: '🦅', name: 'Eagle eye', text: 'Sees through disguises from a third further away.' },
   nightowl: { icon: '🦉', name: 'Night owl', text: 'Sees 40% further between 22:00 and 06:00.' },
   bloodhound: { icon: '🐕', name: 'Bloodhound', text: 'Always answers pings, and searches 25% faster.' },
   sprinter: { icon: '⚡', name: 'Sprinter', text: 'Runs 12% faster in a chase.' },
   climber: { icon: '🦎', name: 'Climber', text: 'Follows you over roof gaps, not just up ladders.' },
-};
+});
 /** The trait a hunter learns from how they caught you: they get better at exactly that (decision 80). */
 export const LEARNS: Record<string, Trait> = {
   hacker: 'eagle', redhanded: 'eagle', dumpster: 'eagle', luck: 'eagle', asleep: 'nightowl',
@@ -218,7 +219,7 @@ export type RunSetup = {
 };
 export const rngOf = (seed: number) => {
   let s = seed >>> 0;
-  return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  return () => { s = (s + 0x6d2b79f5) >>> 0; let tm = s; tm = Math.imul(tm ^ (tm >>> 15), tm | 1); tm ^= tm + Math.imul(tm ^ (tm >>> 7), tm | 61); return ((tm ^ (tm >>> 14)) >>> 0) / 4294967296; };
 };
 const shuffle = <T>(xs: T[], r: () => number) => { const a = [...xs]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
@@ -313,13 +314,13 @@ export function settle(m: Meta, sum: RunSummary, seed: number): Settled {
     if (sum.catcher.nemesis && m.nemesis) {
       const n = m.nemesis;
       n.caught += 1;
-      const t = learned && !n.traits.includes(learned) ? learned : (Object.keys(TRAITS) as Trait[]).find((k) => !n.traits.includes(k));
-      if (t) n.traits.push(t);
+      const tm = learned && !n.traits.includes(learned) ? learned : (Object.keys(TRAITS) as Trait[]).find((k) => !n.traits.includes(k));
+      if (tm) n.traits.push(tm);
       // A nemesis who catches you again goes up a rank; whoever held it steps down (owner QA, Dec 2026).
       const change = promote(corps, n, clampRank(n.rank), r);
       n.rank = change.to; n.app = { ...n.app, kit: change.to === ROOKIE ? n.app.kit : kitFor(change.to, 0) };
       n.reads = remember(n.reads, sum.habits);
-      nem = { kind: 'promoted', rec: n, learned: t, change };
+      nem = { kind: 'promoted', rec: n, learned: tm, change };
     } else {
       // A new nemesis: catching you is their ticket up a rank too.
       const was = clampRank(sum.catcher.rank ?? ROOKIE);
@@ -389,9 +390,9 @@ export function rewards(m: Meta, sum: RunSummary, r: () => number = Math.random)
   // whichever kind still has three; at the very end, whichever has more.
   const D = lockedD.length, P = perkCount;
   const districts = D > 0 && ((m.runs % 2 === 0 && D >= 3) || (P < 3 && D >= 3) || (P < 3 && D > P));
-  if (districts) return lockedD.slice(0, 3).map((key) => ({ kind: 'district', key, why: 'New turf' }));
-  const cards: Reward[] = learned ? [{ kind: 'perk', key: scar, why: 'Learned the hard way' }] : [];
-  while (cards.length < 3 && lockedP.length) cards.push({ kind: 'perk', key: lockedP.shift()!, why: 'New perk' });
+  if (districts) return lockedD.slice(0, 3).map((key) => ({ kind: 'district', key, why: t('New turf') }));
+  const cards: Reward[] = learned ? [{ kind: 'perk', key: scar, why: N_('Learned the hard way') }] : [];
+  while (cards.length < 3 && lockedP.length) cards.push({ kind: 'perk', key: lockedP.shift()!, why: t('New perk') });
   return cards;
 }
 export function claim(m: Meta, c: Reward) {
@@ -404,16 +405,16 @@ export function claim(m: Meta, c: Reward) {
   if (m.offer.picks <= 0 || !m.offer.cards.length) m.offer = null;
 }
 export const rewardInfo = (c: Reward): { icon: string; name: string; text: string; tag: string } =>
-  c.kind === 'district' ? { icon: KINDS.find((k) => k.key === c.key)!.icon, name: KINDS.find((k) => k.key === c.key)!.name, text: KINDS.find((k) => k.key === c.key)!.edge, tag: 'District' }
+  c.kind === 'district' ? { icon: KINDS.find((k) => k.key === c.key)!.icon, name: KINDS.find((k) => k.key === c.key)!.name, text: KINDS.find((k) => k.key === c.key)!.edge, tag: t('District') }
     : c.kind === 'perk' ? { ...PERKS[c.key], tag: CAT.perk.One }
-      : { icon: '➕', name: `Third ${CAT.perk.one} slot`, text: `Bring three ${CAT.perk.many} into every run.`, tag: 'Upgrade' };
+      : { icon: '➕', name: t('Third {0} slot', CAT.perk.one), text: t('Bring three {0} into every run.', CAT.perk.many), tag: t('Upgrade') };
 /** The pick screen's hook, by what's on the table (decision 92). */
 export function offerTitle(cards: Reward[], picks: number): { title: string } {
-  if (!cards.length) return { title: 'Debrief' };
-  if (!picks) return { title: 'Unlocked' };
+  if (!cards.length) return { title: t('Debrief') };
+  if (!picks) return { title: t('Unlocked') };
   return cards[0].kind === 'district'
-    ? { title: picks > 1 ? 'Claim two turfs' : 'Claim new turf' }
-    : { title: picks > 1 ? 'Choose two edges' : 'Choose your edge' };
+    ? { title: picks > 1 ? t('Claim two turfs') : t('Claim new turf') }
+    : { title: picks > 1 ? t('Choose two edges') : t('Choose your edge') };
 }
 /** Where the end screens' button leads: the pick while one is open, otherwise the next run (its icon, not a sentence). */
 export function nextStep(cards: Reward[], picks: number): 'pick' | 'run' {

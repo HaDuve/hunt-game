@@ -14,6 +14,7 @@ import type { Appearance } from '../../../src/survival/meta';
 import { DAY_CARD_MS, type Beat, type DayCard } from '../game/game';
 import type { LockBox } from '../../../src/survival/catch';
 import { RADIO_LOOKS } from '../../../src/survival/radioLook';
+import { t } from '../../../src/survival/i18n';
 
 const fill = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 } as const;
 
@@ -36,10 +37,10 @@ export function RadioFlash({ h }: { h: number }) {
   const L = RADIO_LOOKS[r0.look ?? 'default'] ?? RADIO_LOOKS.default;
   return (
     <Animated.View key={r0.id} style={[{ position: 'absolute', left: 0, right: 0, top: u(h * 0.2), alignItems: 'center' }, reduced ? null : slideIn]}>
-      <Animated.View accessible accessibilityLabel={`Radio${r0.call ? `, ${r0.call}` : ''}: ${r0.text}`} style={[{ maxWidth: '92%', width: u(360), flexDirection: 'row', alignItems: 'center', gap: u(10), backgroundColor: L.bg, borderWidth: 1, borderColor: L.edge, borderTopLeftRadius: 0, borderBottomRightRadius: 0, borderTopRightRadius: u(r.sm), borderBottomLeftRadius: u(r.sm), paddingVertical: u(6), paddingLeft: u(11), paddingRight: u(13), boxShadow: `0 6px 24px ${A.black(0.45)}, 0 0 16px ${A.danger(0.4)}` }, reduced ? null : radioBlink]}>
+      <Animated.View accessible accessibilityLabel={t('Radio{0}: {1}', r0.call ? `, ${r0.call}` : '', r0.text)} style={[{ maxWidth: '92%', width: u(360), flexDirection: 'row', alignItems: 'center', gap: u(10), backgroundColor: L.bg, borderWidth: 1, borderColor: L.edge, borderTopLeftRadius: 0, borderBottomRightRadius: 0, borderTopRightRadius: u(r.sm), borderBottomLeftRadius: u(r.sm), paddingVertical: u(6), paddingLeft: u(11), paddingRight: u(13), boxShadow: `0 6px 24px ${A.black(0.45)}, 0 0 16px ${A.danger(0.4)}` }, reduced ? null : radioBlink]}>
         <SignalBars n={L.bars} color={L.edge} />
         <View style={{ flex: 1 }}>
-          {r0.call ? <Text style={type.tele('xs', L.edge)}>{r0.call} · on air</Text> : null}
+          {r0.call ? <Text style={type.tele('xs', L.edge)}>{t('{0} · on air', r0.call)}</Text> : null}
           <Text style={font('md', '600', { color: L.ink, ...monoFace('600') })}>{r0.text}</Text>
         </View>
       </Animated.View>
@@ -98,9 +99,9 @@ export function Effects({ h }: { h: number }) {
   const bars = e.deploying ? 0.11 : e.endKind === 'caught' ? 0.09 : e.cinebars ? 0.08 : 0;
   return (
     <View pointerEvents="none" style={fill}>
-      {e.starving && !e.ending ? <Animated.View style={[fill, grad(`radial-gradient(110% 80% at 50% 50%, transparent 50%, ${A.starve(0.6)})`), pulseAlt(1700)]} /> : null}
+      {e.starving && !e.ending ? <Animated.View style={[fill, grad(t('radial-gradient(110% 80% at 50% 50%, transparent 50%, {0})', A.starve(0.6))), pulseAlt(1700)]} /> : null}
       {/* A gradient, not a 90 px inset shadow: the shadow re-rendered full screen every pulse frame on iOS (playtest: fps drop in a chase). */}
-      {e.chased ? <Animated.View style={[fill, grad(`radial-gradient(130% 95% at 50% 50%, transparent 55%, ${A.danger(0.42)})`), pulseAlt(430)]} /> : null}
+      {e.chased ? <Animated.View style={[fill, grad(t('radial-gradient(130% 95% at 50% 50%, transparent 55%, {0})', A.danger(0.42))), pulseAlt(430)]} /> : null}
       {e.fx ? <Fx key={e.fx.id} kind={e.fx.kind} /> : null}
       <View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: u(h * bars), backgroundColor: RAW.black, transitionProperty: 'height', transitionDuration: e.deploying ? 250 : 600 } as never} />
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: u(h * bars), backgroundColor: RAW.black, transitionProperty: 'height', transitionDuration: e.deploying ? 250 : 600 } as never} />
@@ -121,7 +122,7 @@ export function Effects({ h }: { h: number }) {
       {e.alertbar ? (
         <Animated.View key={e.alertbar} style={[{ position: 'absolute', top: u(h * 0.34 - 28), alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: u(12), opacity: 0 }, spotted]}>
           <Icon e="alert" size="xxl" color={T.danger} weight={2.2} />
-          <Slam text="Spotted! Run!" meaning={beatMeaning('spotted')} size={30} spacing={2} />
+          <Slam text={t('Spotted! Run!')} meaning={beatMeaning('spotted')} size={30} spacing={2} />
         </Animated.View>
       ) : null}
       {e.flash ? <Animated.View key={e.flash} style={[fill, { backgroundColor: RAW.white, opacity: 0 }, flash]} /> : null}
@@ -132,11 +133,11 @@ export function Effects({ h }: { h: number }) {
 function Fx({ kind }: { kind: string }) {
   if (kind === 'ping') return <Animated.View style={[fill, { alignItems: 'center', justifyContent: 'center', opacity: 0 }, fxRing]}><View style={{ width: '62%', aspectRatio: 1, borderRadius: 9999, borderWidth: 10, borderColor: A.danger(0.5) }} /></Animated.View>;
   const bg = {
-    spot: `radial-gradient(120% 90% at 50% 50%, transparent 45%, ${A.danger(0.55)})`,
-    gold: `radial-gradient(80% 60% at 50% 45%, ${A.amber(0.45)}, transparent 70%)`,
-    good: `radial-gradient(120% 90% at 50% 50%, transparent 55%, ${A.mint(0.4)})`,
-    data: `radial-gradient(80% 60% at 50% 45%, ${A.cyan(0.42)}, transparent 70%)`,
-    joker: `radial-gradient(100% 80% at 50% 50%, transparent 40%, ${A.joker(0.5)})`,
+    spot: t('radial-gradient(120% 90% at 50% 50%, transparent 45%, {0})', A.danger(0.55)),
+    gold: t('radial-gradient(80% 60% at 50% 45%, {0}, transparent 70%)', A.amber(0.45)),
+    good: t('radial-gradient(120% 90% at 50% 50%, transparent 55%, {0})', A.mint(0.4)),
+    data: t('radial-gradient(80% 60% at 50% 45%, {0}, transparent 70%)', A.cyan(0.42)),
+    joker: t('radial-gradient(100% 80% at 50% 50%, transparent 40%, {0})', A.joker(0.5)),
   }[kind];
   const ms = { spot: 900, gold: 1100, data: 1100, joker: 800, white: 1000 }[kind] ?? 900;
   return <Animated.View style={[fill, { opacity: 0 }, kind === 'white' ? { backgroundColor: RAW.white } : grad(bg ?? 'none'), fxPulse(ms)]} />;
@@ -187,7 +188,7 @@ function DayCardView({ d, h }: { d: DayCard; h: number }) {
       <Slam text={d.title} meaning={meaning} size={46} spacing={5.5} />
       {d.pips ? <Pips n={d.pips.n} of={d.pips.of} color={color} /> : null}
       <View style={[{ marginTop: u(12), paddingVertical: u(10), paddingHorizontal: u(16), gap: u(6), borderRadius: u(r.md), borderWidth: 1, borderColor: last ? `${T.mint}66` : A.white(0.18), borderLeftWidth: 3, borderLeftColor: last ? T.mint : T.cyan, maxWidth: '90%' }, grad(`linear-gradient(135deg, ${last ? A.mint(0.16) : A.cyan(0.12)}, ${A.sheet(0.92)} 60%)`)]}>
-        <Text style={type.tele('xs', last ? T.mint : T.cyan)}>{last ? 'The way out' : 'Today'}</Text>
+        <Text style={type.tele('xs', last ? T.mint : T.cyan)}>{last ? t('The way out') : t('Today')}</Text>
         {d.goals.map((g, i) => (
           <Animated.View key={i} style={[{ flexDirection: 'row', alignItems: 'center', gap: u(10), opacity: 0 }, binShort(350 + i * 260)]}>
             <View style={{ width: u(7), height: u(7), borderRadius: u(2), backgroundColor: last ? T.mint : T.cyan, transform: [{ rotate: '45deg' }] }} />

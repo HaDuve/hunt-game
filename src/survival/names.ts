@@ -8,16 +8,17 @@
 import type { Joker } from './sim';
 import type { PerkKey } from './meta';
 import type { SkillKey } from './rpg';
+import { localize } from './i18n';
 
 export type ItemCat = 'joker' | 'perk' | 'skill';
 /** Each system's words: singular, plural, and the drawn glyph and lead emoji that mark it (icons.ts). */
-export const CAT: Record<ItemCat, { one: string; many: string; One: string; Many: string; emoji: string; glyph: string; blurb: string }> = {
+export const CAT: Record<ItemCat, { one: string; many: string; One: string; Many: string; emoji: string; glyph: string; blurb: string }> = localize({
   joker: { one: 'hack', many: 'hacks', One: 'Hack', Many: 'Hacks', emoji: '💽', glyph: 'hack', blurb: 'One-shot exploits on your deck, burned when you run them. Every shard loads a new one.' },
   perk: { one: 'mod', many: 'mods', One: 'Mod', Many: 'Mods', emoji: '🔩', glyph: 'mod', blurb: 'Gear, stims and chips you slot before a run. Swap them between runs.' },
   skill: { one: 'implant', many: 'implants', One: 'Implant', Many: 'Implants', emoji: '🦾', glyph: 'implant', blurb: 'Chrome installed at each level-up. Yours for the rest of the run.' },
-};
+});
 /** Where hacks sit while you hold them (was "hand"). */
-export const DECK = { one: 'deck', One: 'Deck' };
+export const DECK = localize({ one: 'deck', One: 'Deck' });
 
 /** Hack names (was joker names): programs you run. */
 export const JOKER_NAME: Record<Joker, string> = {
@@ -54,7 +55,7 @@ export const JOKER_NAME: Record<Joker, string> = {
   implant: 'proto.exe',
 };
 /** Mod names (was perk names): hardware and stims. */
-export const PERK_NAME: Record<PerkKey, string> = {
+export const PERK_NAME: Record<PerkKey, string> = localize({
   bottle: 'Nutri-stims',
   burner: 'Burner deck',
   safehouse: 'Squat keycard',
@@ -64,9 +65,9 @@ export const PERK_NAME: Record<PerkKey, string> = {
   lightfeet: 'Spring soles',
   jammer: 'Signal jammer',
   transit: 'Cloned pass',
-};
+});
 /** Implant names (was skill names): chrome in your body. */
-export const SKILL_NAME: Record<SkillKey, string> = {
+export const SKILL_NAME: Record<SkillKey, string> = localize({
   face: 'Face-blur mesh',
   cool: 'Cortex coolant',
   crowd: 'Crowd sync',
@@ -116,4 +117,4 @@ export const SKILL_NAME: Record<SkillKey, string> = {
   overclock: 'Overclocked heart',
   midas: 'Midas protocol',
   hypno: 'Hypno-voice',
-};
+});

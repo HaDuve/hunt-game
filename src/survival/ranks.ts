@@ -2,11 +2,12 @@
 // hold any rank. Pure data and rules, no DOM and no SimState: sim.ts places the ranks in a run, meta.ts keeps them between runs.
 import { HUNTER_KITS } from './cast';
 import type { Appearance } from './meta';
+import { localize } from './i18n';
 
 // ---------- ranks ----------
 export type Rank = 0 | 1 | 2;
 /** Rookie, Elite, Boss: what a hunter may do on the radio, and what the deploy screen shows. */
-export const RANKS = ['Rookie', 'Elite', 'Boss'] as const;
+export const RANKS = localize(['Rookie', 'Elite', 'Boss'] as const);
 export const ROOKIE: Rank = 0, ELITE_RANK: Rank = 1, BOSS: Rank = 2;
 /** How many elites the corp keeps. Each leads a squad of rookies. */
 export const ELITES = 3;
@@ -34,14 +35,14 @@ export type Corps = { boss: Officer; elites: Officer[]; skills?: CorpSkill[] };
 // ---------- what your nemesis remembers ----------
 /** Habits hunters can tell from pings and chases. */
 export type Habit = 'roofs' | 'hiding' | 'indoors' | 'transit' | 'sprint' | 'crowd';
-export const HABITS: Record<Habit, { icon: string; name: string; read: string; plan: string }> = {
+export const HABITS: Record<Habit, { icon: string; name: string; read: string; plan: string }> = localize({
   roofs: { icon: '🪜', name: 'Roof runner', read: 'They go up the ladders.', plan: 'Watch the ladders.' },
   hiding: { icon: '🗑️', name: 'Dumpster diver', read: 'They hide in dumpsters.', plan: 'Check the dumpsters.' },
   indoors: { icon: '🚪', name: 'Indoor rat', read: 'They hole up indoors.', plan: 'Cover the doors.' },
   transit: { icon: '🚇', name: 'Commuter', read: 'They skip town when it gets hot.', plan: 'Cover the ways out.' },
   sprint: { icon: '🏃', name: 'Sprinter', read: 'They outrun us.', plan: 'Cut them off, don\'t chase.' },
   crowd: { icon: '🛍', name: 'Crowd blender', read: 'They hide in crowds.', plan: 'Check every face in a crowd.' },
-};
+});
 export type Reads = Partial<Record<Habit, number>>;
 /** A habit counts once it showed up this many times (one run's pings and chases, older runs fade). */
 export const READ_MIN = 2;
@@ -94,7 +95,7 @@ export const rankIn = (corps: Corps | undefined, name: string): Rank => (corps?.
 // ---------- the radio, by rank ----------
 /** What each rank says when they spot you, by who they are. Rookies report; elites and the boss give orders. `{to}` is a
  *  name on their squad, `{lead}` their elite, `{d}` a district. Picked by the caller without the game's dice. */
-export const LINES = {
+export const LINES = localize({
   spot: {
     0: ['📻 {lead}, eyes on the target!', '📻 Target spotted. Reporting in.', '📻 It\'s them! Telling {lead}.'],
     1: ['📻 Got them! {to}, cut them off!', '📻 Target in sight. Squad, on me!', '📻 Eyes on! {to}, head them off!'],
@@ -112,7 +113,7 @@ export const LINES = {
   order: ['📻 Boss: {to}, move to {d}. The target\'s soft there.', '📻 Boss: {to}, you\'re on {d} now.', '📻 Boss: {to}, {d}. Go.'],
   /** A rookie leaving on the boss's orders. */
   orderAnswer: ['📻 Copy, boss. Heading to {d}.', '📻 On my way to {d}.'],
-} as const;
+} as const);
 export const fill = (s: string, v: { to?: string; lead?: string; d?: string }) => s.replace('{to}', v.to ?? 'you').replace('{lead}', v.lead ?? 'boss').replace('{d}', v.d ?? 'there');
 
 // ---------- the boss's picture of the city ----------
@@ -131,7 +132,7 @@ export function bossOrder(count: number[], intel: { d: number; heat: number }[],
 /** What the boss and the elites can learn. `when`: 'between' skills the corps keeps between runs (learned from a catch,
  *  like your perks); 'run' skills unlock during a run when something happens, and last until it ends. */
 export type CorpSkill = 'uplink' | 'reinforce' | 'dragnet' | 'pincer' | 'climber' | 'sweep' | 'marked';
-export const SKILLS: Record<CorpSkill, { icon: string; name: string; who: 'boss' | 'elite'; when: 'between' | 'run'; text: string; unlock: string }> = {
+export const SKILLS: Record<CorpSkill, { icon: string; name: string; who: 'boss' | 'elite'; when: 'between' | 'run'; text: string; unlock: string }> = localize({
   uplink: { icon: '📡', name: 'Satellite uplink', who: 'boss', when: 'between', text: 'Pings land 15% tighter.', unlock: 'Learned from a catch.' },
   reinforce: { icon: '📻', name: 'Reinforcements', who: 'boss', when: 'between', text: '"All units" brings hunters from next door more often (+5 points).', unlock: 'Learned from a catch.' },
   dragnet: { icon: '🚨', name: 'Dragnet', who: 'boss', when: 'run', text: 'The boss may send one more hunter where you were pinged (3 instead of 2).', unlock: 'Unlocks on day 4 of a run.' },
@@ -139,7 +140,7 @@ export const SKILLS: Record<CorpSkill, { icon: string; name: string; who: 'boss'
   climber: { icon: '🦎', name: 'Roof drills', who: 'elite', when: 'between', text: 'Elites leap roof gaps after you, not just climb ladders.', unlock: 'Learned from a catch.' },
   sweep: { icon: '🔦', name: 'Grid sweep', who: 'elite', when: 'run', text: 'Searches in this elite\'s district widen 15% faster.', unlock: 'Unlocks for an elite whose district loses you in a chase.' },
   marked: { icon: '🎯', name: 'Marked', who: 'elite', when: 'run', text: 'This elite notices you 10% further away.', unlock: 'Unlocks for an elite who spots you twice in a run.' },
-};
+});
 /** How strong each skill is (tests and balance read them here). */
 export const SKILL_K = { uplink: 0.85, reinforce: 0.05, dragnetDay: 4, pincer: 1.4, sweep: 1.15, marked: 1.1, markedAfter: 2 };
 /** The skills the corps can still learn between runs, in the order a catch teaches them: a boss catch teaches a boss skill

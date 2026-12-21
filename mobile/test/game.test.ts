@@ -1026,7 +1026,7 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
   it('controls default to tap, the choice is saved, and settings pause the run', () => {
     expect(g.settings.controls).toBe('tap');
     g.setControls('thumbs');
-    expect(JSON.parse(store.m.get('survive.settings')!)).toEqual({ controls: 'thumbs', ui: 1, mode: 'twinstick' });
+    expect(JSON.parse(store.m.get('survive.settings')!)).toEqual({ controls: 'thumbs', ui: 1, mode: 'twinstick', lang: 'en' });
     // Read back by a fresh Game before the run starts: a Game builds its own city into the shared CITY, so one made
     // mid-run would swap the running game's districts out from under it (the flaky "threw inside Game.director").
     expect(new Game(store, clk).settings.controls).toBe('thumbs');

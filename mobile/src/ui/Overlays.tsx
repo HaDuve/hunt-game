@@ -27,12 +27,13 @@ import { CityArt, DistrictLabel, YouPin, mapCentre, metroPath, planBox } from '.
 import { MapMarks, MARK_CARD, baseMarks, type MapMark } from './MapMarks';
 import { exitOnPlan, pointAlong, routeProgress, transferRoute } from './mapGeom';
 import { MapHotspots, districtCard } from './MapHotspots';
+import { t } from '../../../src/survival/i18n';
 
 /** A dimmed backdrop with a bottom sheet; tapping outside closes it. */
 function SheetBackdrop({ onClose, children, maxWidth }: { onClose: () => void; children: React.ReactNode; maxWidth: number }) {
   return (
     <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: A.void(0.72), justifyContent: 'flex-end', alignItems: 'center', padding: u(10) }, fadeIn(200)]}>
-      <Press noFocus accessibilityLabel="Close" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} onPress={onClose} />
+      <Press noFocus accessibilityLabel={t('Close')} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} onPress={onClose} />
       <FocusLevel.Provider value={2}><View style={{ width: '100%', maxWidth: u(maxWidth) }}>{children}</View></FocusLevel.Provider>
     </Animated.View>
   );
@@ -42,7 +43,7 @@ const Head = ({ title, icon, kicker, paused, right }: { title: string; icon?: st
     <SheetHead title={title} icon={icon} kicker={kicker} paused={paused} right={right} />
   </View>
 );
-const RoundX = ({ onPress, label = 'Close' }: { onPress: () => void; label?: string }) => <CloseBtn onPress={onPress} label={label} />;
+const RoundX = ({ onPress, label = t('Close') }: { onPress: () => void; label?: string }) => <CloseBtn onPress={onPress} label={label} />;
 
 /** Joker overlay (decision 71): pauses the game and lays out your hand; tap a card to read it, confirm to play. */
 export function Jokers({ maxWidth }: { maxWidth: number }) {
@@ -73,7 +74,7 @@ export function Jokers({ maxWidth }: { maxWidth: number }) {
   const empty = Array.from({ length: Math.max(0, j.size - j.hand.length) }, (_, i) => (
     <View key={`e${i}`} style={{ flex: 1, alignItems: 'center', gap: u(5), paddingTop: u(12), paddingBottom: u(10), paddingHorizontal: u(6), borderRadius: u(r.sm), minHeight: u(116), borderWidth: 1, borderColor: T.line, borderStyle: 'dashed' }}>
       <View style={{ width: u(44), height: u(44), borderRadius: r.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: T.well }}><Icon e="plus" size="lg" color={T.faint} /></View>
-      {i === 0 ? <Text style={font('xs', '500', { color: T.muted, textAlign: 'center', lineHeight: u(12.5) })}>Next shard loads one</Text> : null}
+      {i === 0 ? <Text style={font('xs', '500', { color: T.muted, textAlign: 'center', lineHeight: u(12.5) })}>{t('Next shard loads one')}</Text> : null}
     </View>
   ));
   const rows = (items: React.ReactNode[]) => {
@@ -82,27 +83,27 @@ export function Jokers({ maxWidth }: { maxWidth: number }) {
     return out.map((r, i) => <View key={i} style={{ flexDirection: 'row', gap: u(8) }}>{r}{r.length < 3 ? Array.from({ length: 3 - r.length }, (_, k) => <View key={`f${k}`} style={{ flex: 1 }} />) : null}</View>);
   };
   return (
-    <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, justifyContent: 'flex-end', alignItems: 'center', padding: u(10) }, grad(`radial-gradient(120% 70% at 50% 100%, ${A.amber(0.10)}, ${A.void(0.82)} 70%)`), fadeIn(200)]}>
-      <Press noFocus accessibilityLabel={`Close ${CAT.joker.many}`} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} onPress={() => g.closeJokers()} />
+    <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, justifyContent: 'flex-end', alignItems: 'center', padding: u(10) }, grad(t('radial-gradient(120% 70% at 50% 100%, {0}, {1} 70%)', A.amber(0.10), A.void(0.82))), fadeIn(200)]}>
+      <Press noFocus accessibilityLabel={t('Close {0}', CAT.joker.many)} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} onPress={() => g.closeJokers()} />
       <FocusLevel.Provider value={2}>
       <View style={[panel, { width: '100%', maxWidth: u(maxWidth), padding: u(14), gap: u(10), overflow: 'hidden' }]}>
         <MicroGrid opacity={0.35} />
-        <SheetHead title={CAT.joker.Many} icon={CAT.joker.glyph} kicker="One-shot exploits" paused right={<RoundX onPress={() => g.closeJokers()} />} />
-        {j.draft ? <><H4>{`New ${CAT.joker.one}: pick one`}</H4>{rows(j.draft.map((k, i) => card(k, 'draft', i)))}</> : null}
-        <H4>{`Your ${DECK.one} · ${j.hand.length}/${j.size}`}</H4>
+        <SheetHead title={CAT.joker.Many} icon={CAT.joker.glyph} kicker={t('One-shot exploits')} paused right={<RoundX onPress={() => g.closeJokers()} />} />
+        {j.draft ? <><H4>{t('New {0}: pick one', CAT.joker.one)}</H4>{rows(j.draft.map((k, i) => card(k, 'draft', i)))}</> : null}
+        <H4>{t('Your {0} · {1}/{2}', DECK.one, j.hand.length, j.size)}</H4>
         {rows([...j.hand.map((k, i) => card(k, 'hand', i)), ...empty])}
         {info && sel ? (
           <>
             <View style={{ flexDirection: 'row', gap: u(12), alignItems: 'center', backgroundColor: T.well, borderWidth: 1, borderColor: T.edge, borderRadius: u(r.sm), paddingVertical: u(11), paddingHorizontal: u(12) }}>
               <Icon e={info.icon} size="xxl" color={T.amber} />
-              <View style={{ flex: 1 }}><Text style={type.label('base')}>{info.name}</Text><Text style={[type.tele('micro', T.muted), { marginTop: u(2) }]}>{`${JOKER_GROUPS[JOKER_DEFS[(pk || sel) as Joker].group].name} · ${RARITY[JOKER_DEFS[(pk || sel) as Joker].rarity].name}`}</Text><Text style={[type.body('md'), { marginTop: u(3) }]}>{info.text} <Text style={{ color: T.muted }}>{j.burner ? 'Recompiles 6 h after its effect ends.' : 'Burned when you run it.'}</Text></Text></View>
+              <View style={{ flex: 1 }}><Text style={type.label('base')}>{info.name}</Text><Text style={[type.tele('micro', T.muted), { marginTop: u(2) }]}>{`${JOKER_GROUPS[JOKER_DEFS[(pk || sel) as Joker].group].name} · ${RARITY[JOKER_DEFS[(pk || sel) as Joker].rarity].name}`}</Text><Text style={[type.body('md'), { marginTop: u(3) }]}>{info.text} <Text style={{ color: T.muted }}>{j.burner ? t('Recompiles 6 h after its effect ends.') : t('Burned when you run it.')}</Text></Text></View>
             </View>
             {j.sel!.kind === 'hand' && j.wait[j.sel!.i] ? (
               j.live[j.sel!.i]
-                ? <Btn tier="primary" size="lg" locked="Still running: the burner recharges once it ends" onPress={() => {}}>{'Running · recharges after it ends'}</Btn>
-                : <Btn tier="primary" size="lg" locked={`The burner recharges: ready in ${fmtWait(j.wait[j.sel!.i])}`} onPress={() => {}}>{`Recharging · ready in ${fmtWait(j.wait[j.sel!.i])}`}</Btn>
+                ? <Btn tier="primary" size="lg" locked={t('Still running: the burner recharges once it ends')} onPress={() => {}}>{t('Running · recharges after it ends')}</Btn>
+                : <Btn tier="primary" size="lg" locked={t('The burner recharges: ready in {0}', fmtWait(j.wait[j.sel!.i]))} onPress={() => {}}>{t('Recharging · ready in {0}', fmtWait(j.wait[j.sel!.i]))}</Btn>
             ) : (
-              <Btn tier="primary" size="lg" sound="none" glyph="a" onPress={() => g.confirmJoker()}>{j.sel!.kind === 'draft' ? `Load ${JOKER_INFO[sel].name}` : `Run ${JOKER_INFO[sel].name}`}</Btn>
+              <Btn tier="primary" size="lg" sound="none" glyph="a" onPress={() => g.confirmJoker()}>{j.sel!.kind === 'draft' ? t('Load {0}', JOKER_INFO[sel].name) : t('Run {0}', JOKER_INFO[sel].name)}</Btn>
             )}
           </>
         ) : null}
@@ -117,16 +118,16 @@ const H4 = ({ children }: { children: string }) => <Section>{children}</Section>
 /** The event log; music and sound toggles live here during a run (decision 89). */
 export function Log({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: number }) {
   const g = useGameObj();
-  const l = useGame((x) => x.logOpen ? { rows: x.s.toasts.slice().reverse().map((t) => ({ time: clock(t.t).split(' · ')[1], text: t.text || `💬 “${t.say}”` })), mus: sfx.musicOn, snd: sfx.soundOn } : null);
+  const l = useGame((x) => x.logOpen ? { rows: x.s.toasts.slice().reverse().map((tm) => ({ time: clock(tm.t).split(' · ')[1], text: tm.text || `💬 “${tm.say}”` })), mus: sfx.musicOn, snd: sfx.soundOn } : null);
   if (!l) return null;
   return (
     <SheetBackdrop onClose={() => g.closeLog()} maxWidth={maxWidth}>
       <View style={[panel, { maxHeight: u(maxHeight * 0.72), overflow: 'hidden' }]}>
-        <Head title="What happened" icon="log" kicker="Event log" paused right={
+        <Head title={t('What happened')} icon="log" kicker={t('Event log')} paused right={
           <View style={{ flexDirection: 'row', gap: u(6), alignItems: 'center' }}>
-            <IconBtn icon="music" label={l.mus ? 'Music on' : 'Music off'} on={l.mus} onPress={() => g.toggleMusic()} size={34} />
-            <IconBtn icon={l.snd ? 'sound' : 'mute'} label={l.snd ? 'Sound on' : 'Sound off'} on={l.snd} onPress={() => g.toggleSound()} size={34} />
-            <IconBtn icon="gear" label="Settings" onPress={() => { g.closeLog(); g.openSettings(); }} size={34} />
+            <IconBtn icon="music" label={l.mus ? t('Music on') : t('Music off')} on={l.mus} onPress={() => g.toggleMusic()} size={34} />
+            <IconBtn icon={l.snd ? 'sound' : 'mute'} label={l.snd ? t('Sound on') : t('Sound off')} on={l.snd} onPress={() => g.toggleSound()} size={34} />
+            <IconBtn icon="gear" label={t('Settings')} onPress={() => { g.closeLog(); g.openSettings(); }} size={34} />
             <RoundX onPress={() => g.closeLog()} />
           </View>} />
         <Jobs />
@@ -136,7 +137,7 @@ export function Log({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: numb
               <Text style={[type.tele('xs', T.cyan), { paddingTop: u(2), letterSpacing: u(0.5) }]}>{r.time}</Text>
               <View style={{ flex: 1 }}><IconText style={type.body('md')} color={T.ink2} size={15}>{r.text}</IconText></View>
             </View>
-          )) : <Text style={[type.meta('md'), { paddingVertical: u(8) }]}>Nothing yet.</Text>}
+          )) : <Text style={[type.meta('md'), { paddingVertical: u(8) }]}>{t('Nothing yet.')}</Text>}
         </ScrollView>
       </View>
     </SheetBackdrop>
@@ -171,16 +172,16 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
   const W = 340, H = 500, P = (id: number) => mapCentre(id, W, H);
   const metro = metroPath(W, H);
   const tr = m.tr;
-  const title = tr ? `${{ walk: 'Walking', lift: 'Riding', subway: 'Riding the metro', van: 'Hiding in a van' }[tr.mode]} to ${CITY[tr.to].name}` : 'City map';
+  const title = tr ? t('{0} to {1}', { walk: t('Walking'), lift: t('Riding'), subway: t('Riding the metro'), van: t('Hiding in a van') }[tr.mode], CITY[tr.to].name) : t('City map');
   const titleIcon = tr ? { walk: 'walk', lift: 'car', subway: 'metro', van: 'van' }[tr.mode] : 'map';
   const pick = (id: number, fx: number, fy: number) => g.setPin(id, fx, fy);
-  const card = (id: number) => { const n = m.nodes[id]; return districtCard(id, { here: id === m.d, hunters: n.seen, signal: n.sig, rumour: n.rum, exit: !!n.exit, pin: m.pin?.d === id }, id === m.d ? 'Press to set a waypoint here' : 'Press to route there'); };
+  const card = (id: number) => { const n = m.nodes[id]; return districtCard(id, { here: id === m.d, hunters: n.seen, signal: n.sig, rumour: n.rum, exit: !!n.exit, pin: m.pin?.d === id }, id === m.d ? t('Press to set a waypoint here') : t('Press to route there')); };
   const marks = cityMarks(m, W, H, card);
   return (
     <SheetBackdrop onClose={() => g.closeMap()} maxWidth={maxWidth}>
       <View style={[panel, { overflow: 'hidden' }]}>
-        <Head title={title} icon={titleIcon} kicker={tr ? 'In transit' : 'Surveillance grid'} paused={!tr} right={tr ? <Badge tone="cyan" icon="hourglass">{`${tr.eta} min`}</Badge> : <RoundX onPress={() => g.closeMap()} />} />
-        <View style={[{ marginHorizontal: u(8), borderRadius: u(r.sm), overflow: 'hidden', borderWidth: 1, borderColor: T.line }, grad(`radial-gradient(90% 80% at 50% 40%, ${T.sheet}, ${T.void})`)]}>
+        <Head title={title} icon={titleIcon} kicker={tr ? t('In transit') : t('Surveillance grid')} paused={!tr} right={tr ? <Badge tone="cyan" icon="hourglass">{t('{0} min', tr.eta)}</Badge> : <RoundX onPress={() => g.closeMap()} />} />
+        <View style={[{ marginHorizontal: u(8), borderRadius: u(r.sm), overflow: 'hidden', borderWidth: 1, borderColor: T.line }, grad(t('radial-gradient(90% 80% at 50% 40%, {0}, {1})', T.sheet, T.void))]}>
           <Svg viewBox={`0 0 ${W} ${H}`} width="100%" style={{ aspectRatio: W / H }}>
             <CityArt W={W} H={H} here={tr ? -1 : m.d} metro={metro} />
             {m.nodes.map((c) => {
@@ -234,8 +235,8 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
         {m.pin && !tr ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8), paddingTop: u(10), paddingHorizontal: u(14) }}>
             <Icon e="pin" size="sm" color={GPS} />
-            <Text style={font('md', '700', { flex: 1, color: T.ink })}>{`Waypoint: ${CITY[m.pin.d].name}`}</Text>
-            <Btn tier="ghost" size="sm" icon="close" onPress={() => g.clearPin()} sound="back">Clear</Btn>
+            <Text style={font('md', '700', { flex: 1, color: T.ink })}>{t('Waypoint: {0}', CITY[m.pin.d].name)}</Text>
+            <Btn tier="ghost" size="sm" icon="close" onPress={() => g.clearPin()} sound="back">{t('Clear')}</Btn>
           </View>
         ) : null}
         {/* The other hackers: a chip each in their hoodie colour, struck through once the corp has them. */}
@@ -261,21 +262,21 @@ export function cityMarks(m: CityMapData, W: number, H: number, card: (id: numbe
   const tr = m.tr;
   if (tr) {
     const pts = transferRoute(tr, tr.start, W, H), a = pts[0], b = pts[pts.length - 1];
-    out.push({ key: 'from', ...a, r: 6, label: `Set off from ${CITY[tr.from].name}`, card: MARK_CARD.from(CITY[tr.from].name) });
-    out.push({ key: 'to', ...b, r: 11, label: `Arrival: ${CITY[tr.to].name}`, card: MARK_CARD.to(CITY[tr.to].name) });
+    out.push({ key: 'from', ...a, r: 6, label: t('Set off from {0}', CITY[tr.from].name), card: MARK_CARD.from(CITY[tr.from].name) });
+    out.push({ key: 'to', ...b, r: 11, label: t('Arrival: {0}', CITY[tr.to].name), card: MARK_CARD.to(CITY[tr.to].name) });
   } else {
     const y = at(m.d, m.you.x, m.you.y);
-    out.push({ key: 'you', x: y.x, y: y.y - 12, w: 26, h: 36, label: `You: ${CITY[m.d].name}`, card: MARK_CARD.you(CITY[m.d].name), d: m.d, pad: true });
+    out.push({ key: 'you', x: y.x, y: y.y - 12, w: 26, h: 36, label: t('You: {0}', CITY[m.d].name), card: MARK_CARD.you(CITY[m.d].name), d: m.d, pad: true });
   }
   for (const c of m.nodes) {
     const p = mapCentre(c.id, W, H), sz = planBox(c.id, W, H);
-    m.signals.filter((x) => x.d === c.id).forEach((x, i) => { const q = at(c.id, x.x, x.y); out.push({ key: `sg${c.id}-${i}`, ...q, r: Math.max(3, x.r * sz.w), label: `Shard signal in ${c.name}`, card: MARK_CARD.signal(c.name), d: c.id, pad: true }); });
-    if (c.rum) out.push({ key: `rm${c.id}`, x: p.x + sz.w / 2 - 2, y: p.y - sz.h / 2 + 2, r: 12, label: `Shard rumour in ${c.name}`, card: MARK_CARD.rumour(c.name), pad: true });
-    if (c.exit) { const q = exitOnPlan(c.id, c.exit, W, H); out.push({ key: `ex${c.id}`, x: p.x + q.x, y: p.y + q.y, r: 12, label: `Backdoor in ${c.name}`, card: MARK_CARD.exit(c.name), d: c.id, pad: true }); }
+    m.signals.filter((x) => x.d === c.id).forEach((x, i) => { const q = at(c.id, x.x, x.y); out.push({ key: `sg${c.id}-${i}`, ...q, r: Math.max(3, x.r * sz.w), label: t('Shard signal in {0}', c.name), card: MARK_CARD.signal(c.name), d: c.id, pad: true }); });
+    if (c.rum) out.push({ key: `rm${c.id}`, x: p.x + sz.w / 2 - 2, y: p.y - sz.h / 2 + 2, r: 12, label: t('Shard rumour in {0}', c.name), card: MARK_CARD.rumour(c.name), pad: true });
+    if (c.exit) { const q = exitOnPlan(c.id, c.exit, W, H); out.push({ key: `ex${c.id}`, x: p.x + q.x, y: p.y + q.y, r: 12, label: t('Backdoor in {0}', c.name), card: MARK_CARD.exit(c.name), d: c.id, pad: true }); }
   }
-  for (const x of m.rivals) { const q = at(x.d, x.x, x.y); out.push({ key: `rv${x.name}`, ...q, r: 9, label: `${x.name}, last ping`, card: MARK_CARD.rival(x.name, x.c), d: x.d, pad: true }); }
-  if (m.goal) { const q = at(m.goal.d, m.goal.x, m.goal.y); out.push({ key: 'goal', ...q, r: 13, label: 'GPS goal', card: MARK_CARD.goal(m.goal.icon), d: m.goal.d, pad: true }); }
-  else if (m.pin) { const q = at(m.pin.d, m.pin.x, m.pin.y); out.push({ key: 'pin', ...q, r: 12, label: `Waypoint in ${CITY[m.pin.d].name}`, card: MARK_CARD.pin(CITY[m.pin.d].name), d: m.pin.d, pad: true }); }
+  for (const x of m.rivals) { const q = at(x.d, x.x, x.y); out.push({ key: `rv${x.name}`, ...q, r: 9, label: t('{0}, last ping', x.name), card: MARK_CARD.rival(x.name, x.c), d: x.d, pad: true }); }
+  if (m.goal) { const q = at(m.goal.d, m.goal.x, m.goal.y); out.push({ key: 'goal', ...q, r: 13, label: t('GPS goal'), card: MARK_CARD.goal(m.goal.icon), d: m.goal.d, pad: true }); }
+  else if (m.pin) { const q = at(m.pin.d, m.pin.x, m.pin.y); out.push({ key: 'pin', ...q, r: 12, label: t('Waypoint in {0}', CITY[m.pin.d].name), card: MARK_CARD.pin(CITY[m.pin.d].name), d: m.pin.d, pad: true }); }
   out.push(...baseMarks(W, H, card, true));
   return out;
 }
@@ -337,16 +338,16 @@ export function Overview({ maxWidth, bottom }: { maxWidth: number; bottom: numbe
     if (x.overview.kind === 'bed' && e) {
       const blocks = Math.max(1, Math.round((Math.abs(e.at.x - s.runner.pos.x) + Math.abs(e.at.y - s.runner.pos.y)) / 24));
       const host = e.npc === null ? null : s.npcs[e.npc];
-      if (e.lift !== undefined) return { kicker: '🚗 A LIFT · GAME PAUSED', title: `${host?.name ?? 'Their'}'s car, ${blocks} block${blocks === 1 ? '' : 's'} away`, sub: `Ride to ${CITY[e.lift].icon} ${CITY[e.lift].name}. Get spotted on the way and it's off.` };
+      if (e.lift !== undefined) return { kicker: t('🚗 A LIFT · GAME PAUSED'), title: t('{0}\'s car, {1} block{2} away', host?.name ?? t('Their'), blocks, blocks === 1 ? '' : 's'), sub: t('Ride to {0} {1}. Get spotted on the way and it\'s off.', CITY[e.lift].icon, CITY[e.lift].name) };
       return e.npc === null
-        ? { kicker: '🏠 SAFEHOUSE · GAME PAUSED', title: `${blocks} block${blocks === 1 ? '' : 's'} from here`, sub: "Get there unseen. Spotted, it's burned." }
-        : { kicker: '🛋️ A COUCH FOR THE NIGHT · GAME PAUSED', title: `${host?.name ?? 'Their'}'s place, ${blocks} block${blocks === 1 ? '' : 's'} away`, sub: "Stay with them. Get spotted and the offer's off." };
+        ? { kicker: t('🏠 SAFEHOUSE · GAME PAUSED'), title: t('{0} block{1} from here', blocks, blocks === 1 ? '' : 's'), sub: t('Get there unseen. Spotted, it\'s burned.') }
+        : { kicker: t('🛋️ A COUCH FOR THE NIGHT · GAME PAUSED'), title: t('{0}\'s place, {1} block{2} away', host?.name ?? t('Their'), blocks, blocks === 1 ? '' : 's'), sub: t('Stay with them. Get spotted and the offer\'s off.') };
     }
     const hs = huntersHere(s);
     const chasing = hs.filter((h) => h.mode === 'chase').length, searching = hs.filter((h) => h.mode === 'investigate').length;
     return {
-      kicker: '📡 RADIOS TAPPED · GAME PAUSED', title: `${hs.length} hunter${hs.length === 1 ? '' : 's'} in ${CITY[s.d].icon} ${CITY[s.d].name}`,
-      sub: [chasing ? `${chasing} chasing you` : '', searching ? `${searching} searching` : '', `tracked for ${Math.max(0, Math.round(s.revealUntil - s.t))} min`].filter(Boolean).join(' · '),
+      kicker: t('📡 RADIOS TAPPED · GAME PAUSED'), title: t('{0} hunter{1} in {2} {3}', hs.length, hs.length === 1 ? '' : 's', CITY[s.d].icon, CITY[s.d].name),
+      sub: [chasing ? t('{0} chasing you', chasing) : '', searching ? t('{0} searching', searching) : '', t('tracked for {0} min', Math.max(0, Math.round(s.revealUntil - s.t)))].filter(Boolean).join(' · '),
     };
   });
   if (!o) return null;
@@ -359,7 +360,7 @@ export function Overview({ maxWidth, bottom }: { maxWidth: number; bottom: numbe
           <IconText style={type.title('xl')} color={T.cyan} size={20}>{o.title}</IconText>
           <Text style={type.meta('md')}>{o.sub}</Text>
         </View>
-        <Btn tier="primary" size="lg" icon="play" onPress={() => g.endOverview()} autoFocus level={2} accessibilityLabel="Continue">Continue</Btn>
+        <Btn tier="primary" size="lg" icon="play" onPress={() => g.endOverview()} autoFocus level={2} accessibilityLabel={t('Continue')}>{t('Continue')}</Btn>
       </View>
     </Animated.View>
   );

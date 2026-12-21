@@ -15,6 +15,7 @@ import { Icon } from './Icon';
 import { RING } from './focus';
 import { A, font, r, T, type, u, useViewport } from './theme';
 import { useGame, useGameObj } from './useGame';
+import { t, localize } from '../../../src/survival/i18n';
 
 export const TONE: Record<Tone, string> = { good: T.mint, warn: T.warn, danger: T.danger, calm: T.cyan, love: T.magenta };
 const DANGER_TONE = { ok: T.mint, low: T.warn, last: T.danger } as const;
@@ -25,10 +26,10 @@ const toHint = (c: StatCard): HintBody => ({ ...c, tone: c.tone ? TONE[c.tone] :
 /** What a screen reader says for each meter. */
 export function statLabel(st: TalkStatus, stat: TalkStat): string {
   const p = st.patience;
-  if (stat === 'tier') return `Stage: ${st.tierName}`;
-  if (stat === 'heart') return `Likes you: ${st.heart} of 3 hearts`;
-  if (stat === 'patience') return !p ? 'Patience: starts when a chat lands' : p.endless ? 'Patience: endless' : `Patience: ${p.left} of ${p.max}${st.danger === 'last' ? ', one more no and they leave' : ''}`;
-  return st.mood ? `Mood: ${MOOD_NAME[st.mood]}${st.chat != null ? `, chat lands ${Math.round(st.chat * 100)} percent` : ''}` : 'Mood unknown';
+  if (stat === 'tier') return t('Stage: {0}', st.tierName);
+  if (stat === 'heart') return t('Likes you: {0} of 3 hearts', st.heart);
+  if (stat === 'patience') return !p ? t('Patience: starts when a chat lands') : p.endless ? t('Patience: endless') : t('Patience: {0} of {1}{2}', p.left, p.max, st.danger === 'last' ? t(', one more no and they leave') : '');
+  return st.mood ? t('Mood: {0}{1}', MOOD_NAME[st.mood], st.chat != null ? t(', chat lands {0} percent', Math.round(st.chat * 100)) : '') : t('Mood unknown');
 }
 
 /** Remembers the last values per person, so a change replays its animation (and a new person doesn't). React's
@@ -85,7 +86,7 @@ export function TalkStrip({ npc, st, compact }: { npc: number; st: TalkStatus; c
   const mood = (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(4) }}>
       <Icon e={st.mood ? MOOD_ICON[st.mood] : '❓'} size={compact ? 'sm' : 'md'} color={mTone} />
-      {compact ? null : <Text numberOfLines={1} style={font('md', '800', { color: mTone })}>{st.mood ? MOOD_NAME[st.mood] : 'Unknown'}</Text>}
+      {compact ? null : <Text numberOfLines={1} style={font('md', '800', { color: mTone })}>{st.mood ? MOOD_NAME[st.mood] : t('Unknown')}</Text>}
       {!compact && st.chat != null ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(1) }}><Icon e="chat" size="xs" color={T.ink2} /><Text style={[type.num('xs', '700'), { color: T.ink2 }]}>{Math.round(st.chat * 100)}%</Text></View> : null}
     </View>
   );
@@ -112,7 +113,7 @@ export function TalkStrip({ npc, st, compact }: { npc: number; st: TalkStatus; c
   );
 }
 
-const KICKER: Record<TalkStat, string> = { tier: 'Stage', heart: 'Like', patience: 'Patience', mood: 'Mood' };
+const KICKER: Record<TalkStat, string> = localize({ tier: 'Stage', heart: 'Like', patience: 'Patience', mood: 'Mood' });
 /** One meter: hover, tap or long-press shows its card; `active` (a controller's pick) shows it until it moves on. */
 function StatChip({ stat, label, card, active, compact, danger, style, children }: { stat: TalkStat; label: string; card: HintBody; active: boolean; compact?: boolean; danger?: boolean; style?: ViewStyle; children: React.ReactNode }) {
   const h = useHint(card);
@@ -121,12 +122,12 @@ function StatChip({ stat, label, card, active, compact, danger, style, children 
   const setRef = (n: unknown) => { h.ref.current = n; };
   const dangerKicker = !!danger;
   return (
-    <Pressable ref={setRef as never} accessibilityRole="button" accessibilityLabel={label} accessibilityHint="Shows what changes this"
+    <Pressable ref={setRef as never} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={t('Shows what changes this')}
       onHoverIn={() => h.hoverIn(HINT.infoHoverMs)} onHoverOut={h.hoverOut} onPress={h.toggle} onLongPress={h.touch}
       style={(st) => [{ justifyContent: 'center', gap: u(2), borderRadius: compact ? u(r.xs) : 0, backgroundColor: (st as { hovered?: boolean }).hovered ? A.white(0.06) : danger ? A.danger(0.12) : 'transparent' },
         compact ? { paddingHorizontal: u(3), height: u(22) } : { paddingHorizontal: u(8), paddingVertical: u(5), minHeight: u(40) },
         WEB ? ({ cursor: 'help' } as unknown as ViewStyle) : null, style, active ? RING : null]}>
-      {compact ? null : <Text style={type.tele('micro', dangerKicker ? T.danger : T.muted)}>{dangerKicker ? 'Last one' : KICKER[stat]}</Text>}
+      {compact ? null : <Text style={type.tele('micro', dangerKicker ? T.danger : T.muted)}>{dangerKicker ? t('Last one') : KICKER[stat]}</Text>}
       {children}
       {dangerKicker && !compact ? <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundColor: A.danger(0.35) }, flash]} /> : null}
     </Pressable>

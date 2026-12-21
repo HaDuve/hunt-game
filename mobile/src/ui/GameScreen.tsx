@@ -1,7 +1,7 @@
 // One screen: the city canvas, the HUD and dock in the thumb zone, overlays, the director's effects
 // and the cover screens. Phones use the whole screen in portrait; tablets and desktops keep the map
 // full-bleed and centre the HUD, dock and sheets in a comfortable column.
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { BackHandler, Platform, View, useWindowDimensions } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { EASE_SNAP, edgeRamp } from './anim';
@@ -32,6 +32,7 @@ import { nav } from './focus';
 import { useGame, useGameObj } from './useGame';
 import { EDGE_CLOSE_MS } from '../game/game';
 import { C } from './theme';
+import { t } from '../../../src/survival/i18n';
 
 /** Screen stays on during a run. Browsers may refuse a wake lock (no user gesture, hidden tab): that's fine. */
 function KeepAwake() {
@@ -79,6 +80,8 @@ export function GameScreen() {
   }, [mode, padName]);
   useEffect(() => () => setCursorHidden(false), []);
   useEffect(() => { const sub = BackHandler.addEventListener('hardwareBackPress', () => g.back()); return () => sub.remove(); }, [g]);
+  // German / English (i18n.ts): a new language re-mounts everything drawn over the city, so every word is rebuilt in it.
+  const lang = useGame((x) => x.settings.lang);
   const ui = useGame((x) => ({ screen: x.screen, started: x.started, street: !!x.breakout, hide: x.flags.deploying || x.flags.ending || !!x.overview || !!x.departFx || !!x.arriveFx, thumbs: x.thumbsOn }));
   // Thumb sticks (QA notes): a dock of fixed height, so the sticks never move. The stage fits two rows of choices (less on
   // short screens, where they scroll). Wide screens put the sticks in the margins beside the dock; others give them a row.
@@ -93,6 +96,7 @@ export function GameScreen() {
     <ScaleContext.Provider value={k}>
     <View style={{ flex: 1, backgroundColor: C.board, overflow: 'hidden' }} onTouchStart={Platform.OS === 'web' ? undefined : () => g.noteInput({ kind: 'touch' })}>
       <GameCanvas width={W} height={H} />
+      <Fragment key={lang}>
       <Effects h={height} />
       <Pops />
       <Animated.View pointerEvents={hudOut ? 'none' : 'box-none'} style={[{ position: 'absolute', top: u(ins.top + 8), alignSelf: 'center', width: u(col), gap: u(5) }, slide(true)]}
@@ -128,6 +132,7 @@ export function GameScreen() {
       <SettingsSheet insets={ins2} />
       <RingPrompt />
       <HintLayer />
+      </Fragment>
     </View>
     </ScaleContext.Provider>
   );
@@ -137,7 +142,7 @@ export function GameScreen() {
 function SkipOpening({ top }: { top: number }) {
   const g = useGameObj();
   return (
-    <Press accessibilityRole="button" accessibilityLabel="Skip" onPress={() => g.breakoutSkip()} autoFocus tip="Skip to GO"
+    <Press accessibilityRole="button" accessibilityLabel={t('Skip')} onPress={() => g.breakoutSkip()} autoFocus tip={t('Skip to GO')}
       style={(s) => ({ position: 'absolute', top: u(14 + top), right: u(14), borderRadius: u(r.sm), paddingVertical: u(8), paddingHorizontal: u(14), backgroundColor: (s as { hovered?: boolean }).hovered ? A.white(0.16) : A.white(0.08), borderWidth: 1, borderColor: (s as { hovered?: boolean }).hovered ? T.ink2 : T.lineHi, minHeight: ut(44), minWidth: ut(44), justifyContent: 'center', alignItems: 'center', cursor: 'pointer' }) as never}>
       <Icon e="skip" size="md" color={T.ink} />
     </Press>

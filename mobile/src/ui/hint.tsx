@@ -8,6 +8,7 @@ import { measure, nav, RING, useFocusable, type Rect } from './focus';
 import { Icon } from './Icon';
 import { fadeIn } from './anim';
 import { A, font, r, T, type, u, uiScale, useViewport } from './theme';
+import { t } from '../../../src/survival/i18n';
 
 /** A tooltip is a plain string; a card has a title, a line of text, rows with icons, an optional accent colour.
  *  `lead` is the card's headline effect: a big star in the accent colour and bright, bold text, above the rows. */
@@ -36,16 +37,16 @@ export const HINT = { hoverMs: 350, infoHoverMs: 200, touchMs: 3500 };
 export function useHint(body: HintBody | undefined | null) {
   const id = useId();
   const ref = useRef<unknown>(null);
-  const t = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const tm = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef(body);
   latest.current = body;
-  const clear = () => { if (t.current) clearTimeout(t.current); t.current = null; };
+  const clear = () => { if (tm.current) clearTimeout(tm.current); tm.current = null; };
   const show = async (ms = 0) => { const b = latest.current; if (!b) return; const rect = await measure(ref.current); if (rect) hints.show(id, b, rect, ms); };
   const hide = () => { clear(); hints.hide(id); };
   useEffect(() => () => { clear(); hints.hide(id); }, [id]);
   return {
     ref, show, hide,
-    hoverIn: (delay = HINT.hoverMs) => { if (!latest.current || nav.mode !== 'mouse') return; clear(); t.current = setTimeout(() => { void show(); }, delay); },
+    hoverIn: (delay = HINT.hoverMs) => { if (!latest.current || nav.mode !== 'mouse') return; clear(); tm.current = setTimeout(() => { void show(); }, delay); },
     hoverOut: hide,
     /** A finger: the card stays a few seconds, then goes by itself. */
     touch: () => { void show(HINT.touchMs); },
@@ -60,7 +61,7 @@ export function Info({ hint, children, style, label, pad }: { hint: HintBody; ch
   const f = useFocusable({ press: () => h.toggle(), disabled: !pad, tip: hint });
   const setRef = (n: unknown) => { h.ref.current = n; f.ref.current = n; };
   return (
-    <Pressable ref={setRef as never} accessibilityLabel={label} accessibilityHint="Shows what this means" onHoverIn={() => h.hoverIn(HINT.infoHoverMs)} onHoverOut={h.hoverOut}
+    <Pressable ref={setRef as never} accessibilityLabel={label} accessibilityHint={t('Shows what this means')} onHoverIn={() => h.hoverIn(HINT.infoHoverMs)} onHoverOut={h.hoverOut}
       onPress={h.toggle} style={[style, WEB ? ({ cursor: 'help' } as unknown as ViewStyle) : null, f.focused && RING]}>
       {children}
     </Pressable>

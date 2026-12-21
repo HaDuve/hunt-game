@@ -4,6 +4,7 @@ import { RANKS, TRAITS, type Trait } from '../../../src/survival/meta';
 import type { Meaning } from './slamPlan';
 import { sayParts } from '../../../src/survival/icons';
 import type { Debrief } from '../../../src/survival/story';
+import { t } from '../../../src/survival/i18n';
 
 export type DebriefKind = 'win' | 'caught' | 'collapsed';
 export type DebriefTone = {
@@ -44,7 +45,7 @@ export type DossierData = { file: string; rank: string; rankN: number; of: numbe
 /** The dossier's lines: a file number from the name, the rank, how often they got you, and every trait by name. */
 export function dossierData(n: { name: string; rank: number; traits: Trait[]; caught: number }): DossierData {
   let h = 0; for (const c of n.name) h = (h * 31 + c.charCodeAt(0)) % 9000;
-  return { file: `FILE ${String(1000 + h)}`, rank: RANKS[n.rank], rankN: n.rank + 1, of: RANKS.length, caught: n.caught, traits: n.traits.map((key) => ({ key, name: TRAITS[key].name, icon: TRAITS[key].icon })) };
+  return { file: t('FILE {0}', String(1000 + h)), rank: RANKS[n.rank], rankN: n.rank + 1, of: RANKS.length, caught: n.caught, traits: n.traits.map((key) => ({ key, name: TRAITS[key].name, icon: TRAITS[key].icon })) };
 }
 
 // ---------- wanted stars ----------
@@ -80,6 +81,6 @@ export function debriefNotes(d: Pick<Debrief, 'sections'>): { notes: DebriefNote
   const notes: DebriefNote[] = [];
   for (const s of d.sections) if (s.kind === 'facts') for (const r of s.rows) notes.push({ icon: r.icon, label: r.tip ? r.title : s.heading ?? r.title, heading: s.heading, title: r.title, text: r.sub, tip: r.tip, against: !!r.tip });
   const carried = new Set(notes.map((x) => x.tip).filter(Boolean));
-  const tips = d.sections.flatMap((s) => (s.kind === 'tips' ? s.tips : [])).filter((t) => !carried.has(t));
+  const tips = d.sections.flatMap((s) => (s.kind === 'tips' ? s.tips : [])).filter((tm) => !carried.has(tm));
   return { notes, tips };
 }
