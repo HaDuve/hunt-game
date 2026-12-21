@@ -2,12 +2,12 @@
 // a mouse shows it on hover, a finger on a long press (or a tap on something that only informs), a controller when its
 // ring rests on a button that has one. Cards explain; they never act.
 import { useEffect, useId, useRef, useSyncExternalStore } from 'react';
-import { Platform, Pressable, StyleProp, Text, View, ViewStyle, useWindowDimensions } from 'react-native';
+import { Platform, Pressable, StyleProp, Text, View, ViewStyle } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { measure, RING, useFocusable, type Rect } from './focus';
 import { Icon } from './Icon';
 import { fadeIn } from './anim';
-import { A, font, r, T, type } from './theme';
+import { A, font, r, T, type, u, uiScale, useViewport } from './theme';
 
 /** A tooltip is a plain string; a card has a title, a line of text, rows with icons, an optional accent colour. */
 export type HintBody = string | { title: string; sub?: string; text?: string; rows?: [string, string][]; tone?: string; icon?: string };
@@ -69,36 +69,38 @@ export function Info({ hint, children, style, label, pad }: { hint: HintBody; ch
 /** The one card on screen, placed above the element when there's room, else below; never off the screen. */
 export function HintLayer() {
   const h = useSyncExternalStore(hints.subscribe, () => hints.cur, () => null);
-  const { width, height } = useWindowDimensions();
+  const { width, height } = useViewport();
   if (!h) return null;
   const b = h.body, card = typeof b !== 'string';
+  // Placed in design points: the measured rect is in screen points.
+  const k = uiScale(), rect = { x: h.rect.x / k, y: h.rect.y / k, w: h.rect.w / k, h: h.rect.h / k };
   const W = card ? Math.min(280, width - 16) : Math.min(220, width - 16);
-  const cx = h.rect.x + h.rect.w / 2;
+  const cx = rect.x + rect.w / 2;
   const left = Math.max(8, Math.min(width - W - 8, cx - W / 2));
-  const above = h.rect.y > (card ? 170 : 60);
-  const pos = above ? { bottom: height - h.rect.y + 8 } : { top: h.rect.y + h.rect.h + 8 };
+  const above = rect.y > (card ? 170 : 60);
+  const pos = above ? { bottom: u(height - rect.y + 8) } : { top: u(rect.y + rect.h + 8) };
   const tone = card && b.tone ? b.tone : T.cyan;
   return (
     <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, zIndex: 50 }}>
-      <Animated.View key={h.id} style={[{ position: 'absolute', left, width: W, alignItems: card ? 'stretch' : 'center', ...pos }, fadeIn(120)]}>
+      <Animated.View key={h.id} style={[{ position: 'absolute', left: u(left), width: u(W), alignItems: card ? 'stretch' : 'center', ...pos }, fadeIn(120)]}>
         {typeof b === 'string' ? (
-          <View style={{ alignSelf: 'center', paddingVertical: 6, paddingHorizontal: 10, borderRadius: r.sm, backgroundColor: A.bg(0.96), borderWidth: 1, borderColor: T.lineHi, boxShadow: `0 6px 18px ${A.black(0.5)}` } as ViewStyle}>
-            <Text style={font(12, '700', { color: T.ink })}>{b}</Text>
+          <View style={{ alignSelf: 'center', paddingVertical: u(6), paddingHorizontal: u(10), borderRadius: u(r.sm), backgroundColor: A.bg(0.96), borderWidth: 1, borderColor: T.lineHi, boxShadow: `0 6px 18px ${A.black(0.5)}` } as ViewStyle}>
+            <Text style={font('md', '700', { color: T.ink })}>{b}</Text>
           </View>
         ) : (
-          <View style={{ padding: 12, gap: 6, borderRadius: r.md, backgroundColor: A.bg(0.97), borderWidth: 1, borderColor: T.lineHi, borderTopWidth: 2, borderTopColor: tone, boxShadow: `0 10px 28px ${A.black(0.55)}` } as ViewStyle}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              {b.icon ? <Icon e={b.icon} size={16} color={tone} /> : null}
+          <View style={{ padding: u(12), gap: u(6), borderRadius: u(r.md), backgroundColor: A.bg(0.97), borderWidth: 1, borderColor: T.lineHi, borderTopWidth: 2, borderTopColor: tone, boxShadow: `0 10px 28px ${A.black(0.55)}` } as ViewStyle}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8) }}>
+              {b.icon ? <Icon e={b.icon} size="md" color={tone} /> : null}
               <View style={{ flex: 1 }}>
-                <Text style={font(14, '800', { color: T.ink })}>{b.title}</Text>
-                {b.sub ? <Text style={type.tele(9.5, tone)}>{b.sub.toUpperCase()}</Text> : null}
+                <Text style={font('base', '800', { color: T.ink })}>{b.title}</Text>
+                {b.sub ? <Text style={type.tele('micro', tone)}>{b.sub.toUpperCase()}</Text> : null}
               </View>
             </View>
-            {b.text ? <Text style={font(12.5, '500', { color: T.ink2, lineHeight: 17 })}>{b.text}</Text> : null}
+            {b.text ? <Text style={font('md', '500', { color: T.ink2, lineHeight: u(17) })}>{b.text}</Text> : null}
             {b.rows?.map(([ic, tx], i) => (
-              <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
-                <Icon e={ic} size={13} color={tone} />
-                <Text style={font(12, '600', { flex: 1, color: T.ink })}>{tx}</Text>
+              <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: u(7) }}>
+                <Icon e={ic} size="sm" color={tone} />
+                <Text style={font('md', '600', { flex: 1, color: T.ink })}>{tx}</Text>
               </View>
             ))}
           </View>

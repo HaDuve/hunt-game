@@ -229,6 +229,13 @@ export function alongRoute(r: [number, number][], w: number): { x: number; z: nu
   }
   return { x: r[0][0], z: r[0][1], dx: 0 };
 }
+/** Which near wall of the set the door is in: 'e' the near right (+x), 's' the near left (+z). The set's back walls are -x
+ *  and -z, so a hideout whose real door faces either of those still gets the near right (sim.ts prefers 'e' and 's'). */
+export type DoorSide = 'e' | 's';
+/** The side for a door facing (door cell minus the cell inside it). */
+export const doorSide = (f: [number, number] | null | undefined): DoorSide => (f && f[0] === 0 && f[1] > 0 ? 's' : 'e');
+/** Where seat k lines up at the door before stepping out: just inside it, one behind the other along the way out. */
+export const doorSpot = (side: DoorSide, k: number): [number, number] => { const d = 0.1 - k * CREW_GAP * 1.1; return side === 's' ? [0, d] : [d, 0]; };
 /** Where they end up when the shot is over: just inside the door (the game swaps in the real street spots). */
 export const HIDEOUT_EXITS: [number, number][] = [[0.5, -0.5], [0, 0], [0.5, 0.5], [-0.5, 0.5]];
 export type HideoutFrame = {
@@ -251,14 +258,15 @@ export type HideoutFrame = {
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 const easeIO = (x: number) => (x < 0.5 ? 2 * x * x : 1 - 2 * (1 - x) * (1 - x));
 /** The hideout at `ms`. `exits`: the four spots they leave to (seat order), relative to the origin. */
-export function hideoutFrame(ms: number, exits: [number, number][] = HIDEOUT_EXITS): HideoutFrame {
+export function hideoutFrame(ms: number, exits: [number, number][] = HIDEOUT_EXITS, side: DoorSide = 'e'): HideoutFrame {
   const t = Math.min(HIDEOUT_MS, Math.max(0, ms));
   const shot = Math.max(0, HIDEOUT_SHOTS.findIndex((x) => t < x.to));
   const sh = HIDEOUT_SHOTS[t >= HIDEOUT_MS ? HIDEOUT_SHOTS.length - 1 : shot], u = clamp01((t - sh.from) / (sh.to - sh.from));
   const cam = camAlong(HIDEOUT_CAM, t);
   const leave = easeIO(clamp01((t - 2700) / 900));
   const seats = HIDEOUT_SEATS.map(([x, z], k) => {
-    const w = clamp01(leave * 1.4 - k * 0.12), to = exits[k] ?? HIDEOUT_EXITS[k], p = alongRoute(routeAroundTable([x, z], to), w);
+    // Round the table to the door, then out of it to their spot.
+    const w = clamp01(leave * 1.4 - k * 0.12), to = exits[k] ?? HIDEOUT_EXITS[k], p = alongRoute([...routeAroundTable([x, z], doorSpot(side, k)), to], w);
     return { x: p.x, z: p.z, face: (w > 0 ? (p.dx < 0 ? -1 : 1) : k < 2 ? 1 : -1) as 1 | -1, moving: w > 0 && w < 1 };
   });
   const apart = separate(seats, CREW_GAP, tableBox());
@@ -293,8 +301,8 @@ export const INTRO_MS = introStart(INTRO_SHOTS.length);
 /** The four hoods of the comic when no run is set up: you (magenta), then Ice, Acid and Gold. */
 export const INTRO_CREW = [HACKER, '#2bb3d4', '#7fcf2b', '#d4a12b'];
 /** Where the street beats play: the four street spots (seat order) and where the hunters are, both relative to the origin. */
-export type IntroPlace = { exits: [number, number][]; hunt: [number, number] };
-const INTRO_PLACE: IntroPlace = { exits: [[1.5, -1], [2, 0], [1.5, 1], [1, 0.5]], hunt: [4, 2] };
+export type IntroPlace = { exits: [number, number][]; hunt: [number, number]; side?: DoorSide };
+const INTRO_PLACE: IntroPlace = { exits: [[1.5, -1], [2, 0], [1.5, 1], [1, 0.5]], hunt: [4, 2], side: 'e' };
 export type IntroFrame = Pick<HideoutFrame, 'cam' | 'trace' | 'alarm' | 'sticks' | 'leave' | 'seats' | 'sink'> & {
   id: IntroBeat['id']; shot: number; ms: number; u: number;
   /** The big screen's text when it is not the trace: the download. */
@@ -346,9 +354,9 @@ export function introFrame(shot: number, ms: number, reducedMotion = false, plac
     trace = Math.min(100, Math.round(40 + 60 * easeIO(clamp01(t / 1700)))); alarm = t >= 1700 && t < 4000;
     sticks.forEach((_, i) => { sticks[i] = !(t > 1950 + i * 140); });
     door = clamp01((t - 1900) / 500);
-    const lv = easeIO(clamp01((t - 2300) / 2000));
+    const lv = easeIO(clamp01((t - 2300) / 1500));
     seats = HIDEOUT_SEATS.map(([x, z], i) => {
-      const w = clamp01(lv * 1.4 - i * 0.12), to: [number, number] = [0.1 - i * CREW_GAP * 1.1, 0], p = alongRoute(routeAroundTable([x, z], to), w);
+      const w = clamp01(lv * 1.4 - i * 0.12), to = doorSpot(place.side ?? 'e', i), p = alongRoute(routeAroundTable([x, z], to), w);
       return { x: p.x, z: p.z, face: (w > 0 ? (p.dx < 0 ? -1 : 1) : i < 2 ? 1 : -1) as 1 | -1, moving: w > 0 && w < 1 };
     });
     sink = easeIO(clamp01((t - 3500) / 1200)); night = 0.4 + 0.5 * sink;
@@ -357,7 +365,7 @@ export function introFrame(shot: number, ms: number, reducedMotion = false, plac
     // Out on the street: from the door to their spots, one after the other.
     const T3 = T - introStart(3);
     seats = HIDEOUT_SEATS.map((_, i) => {
-      const w = easeIO(clamp01((T3 - i * 350) / 2600)), from: [number, number] = [0.1 - i * CREW_GAP * 1.1, 0], to = place.exits[i] ?? from;
+      const w = easeIO(clamp01((T3 - i * 350) / 2600)), from = doorSpot(place.side ?? 'e', i), to = place.exits[i] ?? from;
       return { x: from[0] + (to[0] - from[0]) * w, z: from[1] + (to[1] - from[1]) * w, face: 1 as const, moving: w > 0 && w < 1 };
     });
     night = 0.9;

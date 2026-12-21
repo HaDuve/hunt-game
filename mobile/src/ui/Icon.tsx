@@ -4,14 +4,17 @@
 import { memo } from 'react';
 import { Text, TextStyle, View } from 'react-native';
 import Svg, { G, Path } from 'react-native-svg';
-import { T } from './theme';
+import { IC, Ic, T, icz, u, uiScale, useUiScale } from './theme';
 import { GLYPHS, glyphOf, splitLead } from '../../../src/survival/icons';
 
-export { GLYPHS, glyphOf, splitLead };
+export { GLYPHS, glyphOf, splitLead, IC };
 
-/** One icon. `e` is an emoji the game uses or a glyph name. */
-export const Icon = memo(function Icon({ e, size = 18, color = T.ink, weight = 1.8, style }: { e: string; size?: number; color?: string; weight?: number; style?: TextStyle }) {
+/** One icon. `e` is an emoji the game uses or a glyph name. `size`: an icon token (IC), or a size worked out in design points;
+ *  either way it scales with the Interface size setting. */
+export const Icon = memo(function Icon({ e, size: token = 'lg', color = T.ink, weight = 1.8, style }: { e: string; size?: Ic | number; color?: string; weight?: number; style?: TextStyle }) {
+  useUiScale(); // redraw when the setting changes (memo alone would keep the old size)
   const g = glyphOf(e);
+  const size = u(icz(token));
   if (!g) return <Text style={[{ fontSize: size * 0.86, lineHeight: size, width: size, textAlign: 'center' }, style]}>{e}</Text>;
   return (
     <View style={[{ width: size, height: size }, style as never]} pointerEvents="none">
@@ -36,12 +39,13 @@ export function IconG({ e, x, y, size, color = T.ink, weight = 1.8 }: { e: strin
   );
 }
 
-/** Text that may start with an icon ("🚪 Backdoor"): draws the icon, then the words. */
-export function IconText({ children, style, size, color, gap = 6 }: { children: string; style?: TextStyle; size?: number; color?: string; gap?: number }) {
+/** Text that may start with an icon ("🚪 Backdoor"): draws the icon, then the words. The icon is 1.25× the text. */
+export function IconText({ children, style, size, color, gap = 6 }: { children: string; style?: TextStyle; size?: Ic | number; color?: string; gap?: number }) {
   const { icon, text } = splitLead(children);
-  const fs = (style?.fontSize as number | undefined) ?? 13;
+  // style.fontSize is in screen points already: back to design points for the icon.
+  const fs = ((style?.fontSize as number | undefined) ?? u(13)) / uiScale();
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap, flexShrink: 1, minWidth: 0 }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(gap), flexShrink: 1, minWidth: 0 }}>
       {icon ? <Icon e={icon} size={size ?? Math.round(fs * 1.25)} color={color ?? (style?.color as string | undefined) ?? T.ink} /> : null}
       <Text style={[style, { flexShrink: 1 }]}>{text}</Text>
     </View>

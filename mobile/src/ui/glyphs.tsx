@@ -6,7 +6,7 @@ import { Text, View, ViewStyle } from 'react-native';
 import type { PadBtn } from '../game/game';
 import type { PadFamily } from '../game/pad';
 import { nav } from './focus';
-import { A, font, RAW, T } from './theme';
+import { A, font, RAW, T, u } from './theme';
 
 const FACE: Record<'a' | 'b' | 'x' | 'y', Record<Exclude<PadFamily, 'keys'>, [string, string]>> = {
   // [label, colour]
@@ -38,15 +38,15 @@ export function PadGlyph({ btn, size = 18, family, style }: { btn: PadBtn; size?
   if (fam === 'keys' || !face) {
     const t = fam === 'keys' ? KEYCAP[btn] ?? btn : SHOULDER[btn]?.[fam] ?? btn.toUpperCase();
     return (
-      <View pointerEvents="none" style={[{ minWidth: size, height: size, paddingHorizontal: 4, borderRadius: 4, borderWidth: 1, borderBottomWidth: 2, borderColor: T.lineHi, backgroundColor: A.bg(0.92), alignItems: 'center', justifyContent: 'center' }, style]}>
-        <Text style={font(size * 0.56, '800', { color: T.ink, lineHeight: size * 0.7 })}>{t}</Text>
+      <View pointerEvents="none" style={[{ minWidth: u(size), height: u(size), paddingHorizontal: u(4), borderRadius: u(4), borderWidth: 1, borderBottomWidth: 2, borderColor: T.lineHi, backgroundColor: A.bg(0.92), alignItems: 'center', justifyContent: 'center' }, style]}>
+        <Text style={font(size * 0.56, '800', { color: T.ink, lineHeight: u(size * 0.7) })}>{t}</Text>
       </View>
     );
   }
   const [t, c] = face[fam];
   return (
-    <View pointerEvents="none" style={[{ width: size, height: size, borderRadius: size / 2, backgroundColor: A.bg(0.95), borderWidth: 1.5, borderColor: c, alignItems: 'center', justifyContent: 'center' }, style]}>
-      <Text style={font(size * 0.6, '900', { color: c, lineHeight: size * 0.75 })}>{t}</Text>
+    <View pointerEvents="none" style={[{ width: u(size), height: u(size), borderRadius: u(size / 2), backgroundColor: A.bg(0.95), borderWidth: 1.5, borderColor: c, alignItems: 'center', justifyContent: 'center' }, style]}>
+      <Text style={font(size * 0.6, '900', { color: c, lineHeight: u(size * 0.75) })}>{t}</Text>
     </View>
   );
 }
@@ -55,5 +55,5 @@ export function PadGlyph({ btn, size = 18, family, style }: { btn: PadBtn; size?
 export function RingPrompt() {
   const rect = useSyncExternalStore(nav.subscribe, () => (nav.visible ? nav.rect : null), () => null);
   if (!rect) return null;
-  return <PadGlyph btn="a" size={18} style={{ position: 'absolute', left: rect.x + rect.w - 11, top: rect.y - 9, zIndex: 49 }} />;
+  return <PadGlyph btn="a" size={18} style={{ position: 'absolute', left: rect.x + rect.w - u(11), top: rect.y - u(9), zIndex: 49 }} />;
 }

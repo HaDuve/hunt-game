@@ -16,12 +16,12 @@ import {
   CLUES, SLEEP_FF, IDLE_FF, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, EXIT_AT, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Need, NpcVerb, SimState, SpotOption,
   colourRivals, rivalColour, dayOf, handSize, TIERS, torchOn, revealing, pickJoker, useJoker, cancel, clock, rumoured, catchLine, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcInBed, npcVerbs, queue, spotsNear, roomInReach, fenceHop, tick, inChase,
-  gpsGoal, goalIcon, inputLocked, onRoof, roofs, rgrid, drive, setSprint, sprinting, breathMax, liftable, liftHolds, outOfCharacter,
+  gpsGoal, goalIcon, inputLocked, onRoof, roofs, rgrid, drive, PEEK, binSide, climbOut, peek, type BinSide, setSprint, sprinting, breathMax, liftable, liftHolds, outOfCharacter,
 } from '../../../src/survival/sim';
 import { RARITY, coverMult, levelNeed, pickSkill, runScore, runSummary, skillOffer, type RpgFx } from '../../../src/survival/rpg';
 import { Board, type BoardKind, type BoardRow, type Standing } from './board';
 import { has3D } from '../../../src/survival/render';
-import { CREW_GAP, Debrief, HIDEOUT_MS, HideoutFrame, INTRO_CREW, INTRO_SHOTS, IntroFrame, IntroPlace, crewLines, debriefData, hideoutFrame, introFrame, mainCause, runTally, separate } from '../../../src/survival/story';
+import { CREW_GAP, Debrief, DoorSide, doorSide, HIDEOUT_MS, HideoutFrame, INTRO_CREW, INTRO_SHOTS, IntroFrame, IntroPlace, crewLines, debriefData, hideoutFrame, introFrame, mainCause, runTally, separate } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
 import { nearFlock } from '../../../src/survival/pigeons';
 import { SPOT_TIP, TIPS, TipMemory, TIP_CALM_MS, URGENT, findTip, noteUsed, urgentTip } from './tips';
@@ -117,9 +117,15 @@ export type Ending = { crew: Escapee[]; nemesis: NemesisRec | null; runs: number
 
 /** Player settings (decision 116). Tap to move is the default; thumb sticks put a joystick under the left thumb and Act under the right. */
 export type Controls = 'tap' | 'thumbs';
-export type Settings = { controls: Controls };
-const parseSettings = (raw: string | null): Settings => {
-  try { const o = JSON.parse(raw ?? '{}') as Partial<Settings>; return { controls: o.controls === 'thumbs' ? 'thumbs' : 'tap' }; } catch { return { controls: 'tap' }; }
+/** Interface size (UI sizing pass, Dec 2026): one setting scales every font, icon and touch target, menus and in-game. */
+export type UiSize = 'small' | 'default' | 'large' | 'xl';
+const UI_SIZE_KEYS: readonly UiSize[] = ['small', 'default', 'large', 'xl'];
+export type Settings = { controls: Controls; ui: UiSize };
+export const parseSettings = (raw: string | null): Settings => {
+  try {
+    const o = JSON.parse(raw ?? '{}') as Partial<Settings>;
+    return { controls: o.controls === 'thumbs' ? 'thumbs' : 'tap', ui: UI_SIZE_KEYS.includes(o.ui as UiSize) ? o.ui as UiSize : 'default' };
+  } catch { return { controls: 'tap', ui: 'default' }; }
 };
 /** One frame of controller or keyboard input: stick in screen directions (x right, y down, -1..1) and the buttons held. */
 export type PadBtn = 'run' | 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'start' | 'select' | 'up' | 'down' | 'left' | 'right' | 'map' | 'log';
@@ -654,7 +660,7 @@ export class Game {
     const s = this.s, r = s.runner, a = r.queue[0], gl = gpsGoal(s);
     const label = s.travel ? `Travelling to ${CITY[s.travel.to].name}`
       : s.escort && !a ? (s.escort.lift !== undefined ? 'Following them to the car' : s.escort.npc === null ? 'Heading to the safehouse' : 'Following them home')
-        : r.hiding && !a ? 'Hiding in a dumpster'
+        : r.hiding && !a ? (r.peek != null ? 'Peeking out of a dumpster' : 'Hiding in a dumpster')
           : r.idle && !a ? `${(VERB_LABEL[r.idle.verb] ?? 'Resting').replace(' for a while', '')}`
           : r.sleep ? (r.sleep.quality === 'couch' ? 'Sleeping on a couch' : 'Sleeping rough')
             : !a && gl && !gl.live ? (gl.npc === null ? 'Safehouse on your GPS' : `${s.npcs[gl.npc].name}${gl.lift !== undefined ? "'s car" : ''} is waiting`)
@@ -759,6 +765,16 @@ export class Game {
     if (hit) { this.npcMenu(hit.n.id); this.emit(); return; }
     const p = this.tileAt(sx, sy);
     if (!g.inBounds(p)) return;
+    // In a dumpster (decision 173): tap the dumpster for its menu (search from inside); tap anywhere else to peek over the
+    // edge facing it; tap that way again to climb out and go there.
+    const rb = s.runner.hiding ? s.runner.bin : null;
+    if (rb) {
+      const bc = cellOf(rb);
+      if (cellOf(p).x === bc.x && cellOf(p).y === bc.y) { this.spotMenu(rb, false); sfx.sfx('tap'); this.emit(); return; }
+      const side = binSide({ x: p.x - rb.x, y: p.y - rb.y });
+      if (s.runner.peek !== side) { peek(s, side); sfx.sfx('tap'); this.emit(); return; }
+      climbOut(s, side);
+    }
     if (this.spotMenu(p)) { this.emit(); return; }
     // A fence: run into it and hop over, no menu (owner, Dec 2026).
     const hop = onRoof(s) ? null : fenceHop(s, cellOf(p));
@@ -778,7 +794,7 @@ export class Game {
     {
       const at = sp[0].at, title = SPOT_TITLE[sp[0].spot], d0 = s.d;
       sp.forEach((x) => this.knowTip(SPOT_TIP[x.spot]));
-      if (walk) this.approach(at);
+      if (walk && !s.runner.hiding) this.approach(at);
       // A live menu (decision 77): stays open while anything here is still worth doing.
       this.menu = () => {
         if (s.d !== d0 || s.travel) return null;
@@ -793,6 +809,8 @@ export class Game {
             run: () => queue(s, { kind: 'spot', ...x } as Action),
           };
         });
+        // From inside (decision 173): climb out over the edge you peek over (or the street side).
+        if (s.runner.hiding && s.runner.bin && cellOf(s.runner.bin).x === cellOf(at).x && cellOf(s.runner.bin).y === cellOf(at).y) items.push({ icon: '🚶', label: 'Climb out', keepOpen: false, run: () => climbOut(s) });
         const busyHere = s.runner.queue.some((q) => q.kind === 'spot' && dist(q.at, at) < 6);
         if (!items.some((i) => !i.locked) && !busyHere) return null;
         return { at: () => at, title, items };
@@ -807,6 +825,13 @@ export class Game {
   setControls(c: Controls) {
     if (this.settings.controls === c) return;
     this.settings = { ...this.settings, controls: c };
+    this.store.set(SETTINGS_KEY, JSON.stringify(this.settings));
+    sfx.tick(0.8); this.emit();
+  }
+  /** Interface size: applies at once (the settings sheet is its own live preview) and persists. */
+  setUiSize(k: UiSize) {
+    if (this.settings.ui === k || !UI_SIZE_KEYS.includes(k)) return;
+    this.settings = { ...this.settings, ui: k };
     this.store.set(SETTINGS_KEY, JSON.stringify(this.settings));
     sfx.tick(0.8); this.emit();
   }
@@ -838,6 +863,16 @@ export class Game {
     // angle in tiles. Mapped exactly, the hero walks along the line your thumb points on screen.
     const v = this.view, o = toCell(v, 0, 0), q = toCell(v, dx * 100, dy * 100);
     const wx = q.x - o.x, wy = q.y - o.y, wm = Math.hypot(wx, wy), k = Math.min(1, m);
+    // In a dumpster (decision 173) a push peeks over the edge it points at. Pushing on climbs out over it: a fresh push
+    // over the edge you already peek over, or one held there for PEEK.holdMs (frame), if it leans past PEEK.light.
+    const r = this.s.runner;
+    if (r.hiding && !this.s.travel) {
+      const side = binSide({ x: wx, y: wy }), now = this.clk.now(), hard = k >= PEEK.light;
+      const again = !this.steering && r.peek === side;
+      if (!this.peekPush || this.peekPush.side !== side) this.peekPush = { side, since: now, hard };
+      this.peekPush.hard = hard;
+      if (again && hard) { climbOut(this.s, side); this.peekPush = null; }
+    }
     drive(this.s, { x: (wx / wm) * k, y: (wy / wm) * k });
     if (!this.steering) {
       this.steering = true;
@@ -846,7 +881,19 @@ export class Game {
       this.emit();
     }
   }
+  /** The push you're holding while in a dumpster: which edge, since when, and whether it leans hard enough to climb out. */
+  private peekPush: { side: BinSide; since: number; hard: boolean } | null = null;
+  /** A hard push held over the edge you peek over climbs out once it has lasted PEEK.holdMs (decision 173). */
+  private peekHold() {
+    const r = this.s.runner, pp = this.peekPush;
+    if (!this.steering || !pp || !r.hiding) return;
+    if (pp.hard && r.peek === pp.side && this.clk.now() - pp.since >= PEEK.holdMs) {
+      climbOut(this.s, pp.side); this.peekPush = null;
+      if (this.held) { this.steering = false; this.steer(this.held.x, this.held.y, this.held.raw); }
+    }
+  }
   private letGo() {
+    this.peekPush = null;
     if (!this.steering) return;
     this.steering = false;
     drive(this.s, null);
@@ -1016,9 +1063,11 @@ export class Game {
     if (inputLocked(s)) { sfx.sfx('locked'); return; }
     const m = this.curMenu();
     if (m) { const it = m.items[Math.min(this.menuSel, m.items.length - 1)]; if (it) this.pickItem(it); return; }
+    const r = s.runner;
+    // In a dumpster Act opens its menu: search for scraps without climbing out, or climb out (decision 173).
+    if (r.hiding && r.bin) { this.spotMenu(r.bin, false); sfx.sfx('tap'); this.emit(); return; }
     const t = this.actTargets()[0];
     if (t && this.doPrimary(t)) { this.emit(); return; }
-    const r = s.runner;
     if (r.sleep || r.hiding || r.idle) { this.stop(); return; }
     sfx.sfx('locked');
   }
@@ -1241,7 +1290,7 @@ export class Game {
     });
     // The four of you walk out of the real door to your spots along real street paths (the sim's own pathfinding).
     this.introPaths = who.map((w, k) => { const e = exits[k], to = { x: (o.x + e[0]) * SCALE - 0.5, y: (o.y + e[1]) * SCALE - 0.5 }; const pth = g.path(h.inside, g.nearestWalkable(to)); return pth.length ? pth : [h.inside]; });
-    return { exits, hunt: rel(c) };
+    return { exits, hunt: rel(c), side: this.hideoutSide() };
   }
   private introPaths: Pos[][] = [];
   /** Where the crew stand this intro frame, relative to the hideout: the scripted room, then their street paths. */
@@ -1304,7 +1353,7 @@ export class Game {
     const walk = this.introIdx >= 4 ? (this.clk.now() - this.introT0 + (this.introIdx === 5 ? INTRO_SHOTS[4].ms : 0) - 1200) / 1000 * 8 : 0;
     const hunters = f.hunters > 0 ? this.introHunters.map((h) => ({ id: h.id, pos: h.path[Math.max(0, Math.min(h.path.length - 1, Math.floor(walk)))], app: h.app, nemesis: h.nemesis, alpha: f.hunters })) : undefined;
     const lock = f.lock.op > 0 ? { who: Math.max(0, who.findIndex((w) => w.you)), k: f.lock.k, op: f.lock.op } : undefined;
-    return { ox: o.x, oz: o.y, frame: f, door: f.door, crew, crewAlpha: f.crew, hunters, light: { night: f.night, hour: f.hour }, lock };
+    return { ox: o.x, oz: o.y, frame: f, door: f.door, side: this.introPlace?.side, crew, crewAlpha: f.crew, hunters, light: { night: f.night, hour: f.hour }, lock };
   }
   introDone() { sfx.startDrone(); sfx.boom(0.7); this.toBrief(); this.emit(); }
   /** The briefing is two short screens (playtest feedback): your loadout (not on the first run: the starter perks are already on), then the threat with hold-to-deploy. */
@@ -1387,7 +1436,13 @@ export class Game {
   // ---------- the hideout as scripted shots (decision 159) ----------
   /** The server room set in the world renderer: where it stands (the spot inside the door), where the four of you end up
    *  (the street spots of the opening, relative to it) and when it began. `story.ts` `hideoutFrame` scripts the shots. */
-  private hideoutSet = { t0: 0, ox: 0, oz: 0, exits: [[0.5, -0.5], [0, 0], [0.5, 0.5], [-0.5, 0.5]] as [number, number][], rang: false };
+  private hideoutSet = { t0: 0, ox: 0, oz: 0, exits: [[0.5, -0.5], [0, 0], [0.5, 0.5], [-0.5, 0.5]] as [number, number][], side: 'e' as DoorSide, rang: false };
+  /** Which near wall of the set the door frame stands in: the way this run's real hideout door faces, so the crew walk out of
+   *  the frame and onto the street the same way. */
+  private hideoutSide(): DoorSide {
+    const h = this.s.hideout;
+    return h ? doorSide([Math.sign(h.door.x - h.inside.x), Math.sign(h.door.y - h.inside.y)]) : 'e';
+  }
   private startHideout() {
     const s = this.s, h = s.hideout, o = tileToCell(h ? h.inside : s.runner.pos), st = this.streetStarts();
     const who = this.crewSeats();
@@ -1396,7 +1451,7 @@ export class Game {
       const c = to ? tileToCell(to) : null;
       return (c ? [c.x - o.x, c.y - o.y] : [[0.5, -0.5], [0, 0], [0.5, 0.5], [-0.5, 0.5]][k]) as [number, number];
     });
-    this.hideoutSet = { t0: this.clk.now(), ox: o.x, oz: o.y, exits, rang: false };
+    this.hideoutSet = { t0: this.clk.now(), ox: o.x, oz: o.y, exits, side: this.hideoutSide(), rang: false };
     resetAnims();
   }
   /** Seat order in the room: crew, you, crew, crew. */
@@ -1407,7 +1462,7 @@ export class Game {
   }
   /** The hideout's current frame (null once you are on the street). */
   hideoutNow(): HideoutFrame | null {
-    return this.screen === 'breakout' ? hideoutFrame(this.clk.now() - this.hideoutSet.t0, this.hideoutSet.exits) : null;
+    return this.screen === 'breakout' ? hideoutFrame(this.clk.now() - this.hideoutSet.t0, this.hideoutSet.exits, this.hideoutSet.side) : null;
   }
   /** The line being said in the room (a caption over the world) and who says it. */
   hideoutCaption() {
@@ -1418,7 +1473,7 @@ export class Game {
   }
   private runHideout(now: number) {
     if (this.screen !== 'breakout') return;
-    const f = hideoutFrame(now - this.hideoutSet.t0, this.hideoutSet.exits), H = this.hideoutSet;
+    const f = hideoutFrame(now - this.hideoutSet.t0, this.hideoutSet.exits, this.hideoutSet.side), H = this.hideoutSet;
     if (f.alarm && !H.rang) { H.rang = true; sfx.alarm(); sfx.buzz([40, 40, 40]); }
     if (f.done) this.breakoutStreet();
   }
@@ -1430,7 +1485,7 @@ export class Game {
     const H = this.hideoutSet, seats = this.crewSeats();
     // As in a run: at their devices till the alarm, a start, then running for the door.
     const act = !f.alarm ? 'read' : f.ms < 2700 ? 'flinch' : null, run = f.leave > 0;
-    return { ox: H.ox, oz: H.oz, frame: f, door: f.leave, crew: seats.map((w, k) => ({ name: w.name, col: w.c, x: f.seats[k].x, z: f.seats[k].z, face: f.seats[k].face, act, run })) };
+    return { ox: H.ox, oz: H.oz, frame: f, door: f.leave, side: H.side, crew: seats.map((w, k) => ({ name: w.name, col: w.c, x: f.seats[k].x, z: f.seats[k].z, face: f.seats[k].face, act, run })) };
   }
   /** Who walks out of the door, in street order: the crew first, you last, each with the spot they start from. */
   private streetStarts() {
@@ -1994,6 +2049,7 @@ export class Game {
     // A push only lasts while it may (a menu, a cover, a trip or the end took over): never walk on by itself.
     if (this.steering && !this.canSteer()) this.letGo();
     else if (this.held && !this.steering && this.canSteer()) this.steer(this.held.x, this.held.y, this.held.raw);
+    this.peekHold();
     const dtMs = Math.min(100, now - this.last);
     this.last = now;
     const s = this.s;
@@ -2112,7 +2168,7 @@ export class Game {
     b.cam = { x: b.cam.x + (target.x - b.cam.x) * k, y: b.cam.y + (target.y - b.cam.y) * k };
     // The hideout's shots (decision 159): the camera is scripted, and the last shot ends on the street's opening frame.
     if (this.screen === 'breakout') {
-      const f = hideoutFrame(now - this.hideoutSet.t0, this.hideoutSet.exits), H = this.hideoutSet;
+      const f = hideoutFrame(now - this.hideoutSet.t0, this.hideoutSet.exits, this.hideoutSet.side), H = this.hideoutSet;
       view.cam = { x: H.ox + f.cam.x, y: H.oz + f.cam.z };
       view.tw = baseTw(view.w, view.h) * ZOOMS[this.zoom % ZOOMS.length] * f.cam.zoom;
       view.cy = b.cy; b.cam = { ...view.cam }; b.tw = view.tw;

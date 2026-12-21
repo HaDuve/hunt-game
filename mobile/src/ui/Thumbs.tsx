@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import { GestureResponderEvent, Pressable, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useGame, useGameObj } from './useGame';
-import { A, C, font, grad, RAW, T } from './theme';
+import { A, C, font, grad, RAW, T, u, uiScale } from './theme';
 import { Icon } from './Icon';
 import { fadeIn, pop } from './anim';
 import { CloseBtn } from './kit';
@@ -47,7 +47,8 @@ export function Thumbs({ width, bottom, side }: { width: number; bottom: number;
   const zoneH = THUMB_ROW, zoneW = side ? width : Math.max(120, Math.min(width - THUMB_AREA - 16, 300));
   const move = (e: GestureResponderEvent) => {
     const o = origin.current;
-    let dx = e.nativeEvent.pageX - o.px, dy = e.nativeEvent.pageY - o.py;
+    const k = uiScale(); // touches come in screen points; the stick works in design points
+    let dx = e.nativeEvent.pageX / k - o.px, dy = e.nativeEvent.pageY / k - o.py;
     const m = Math.hypot(dx, dy);
     // Past the rim the stick's base follows your thumb (owner, Dec 2026: direct movement), so turning round is instant
     // instead of dragging the thumb all the way back across a fixed base.
@@ -61,45 +62,45 @@ export function Thumbs({ width, bottom, side }: { width: number; bottom: number;
   };
   const end = () => { setStick(null); g.steer(0, 0); };
   const act = ui.t ?? (ui.busy ? { icon: '✋', label: 'Get up' } : null);
-  const area = { position: 'absolute', right: side ? Math.max(8, (width - THUMB_AREA) / 2) : 8, bottom: bottom + 4, width: THUMB_AREA, height: THUMB_ROW - 8 } as const;
+  const area = { position: 'absolute', right: u(side ? Math.max(8, (width - THUMB_AREA) / 2) : 8), bottom: u(bottom + 4), width: u(THUMB_AREA), height: u(THUMB_ROW - 8) } as const;
   return (
     <>
       <View
-        style={{ position: 'absolute', left: 0, bottom, width: zoneW, height: zoneH }}
+        style={{ position: 'absolute', left: 0, bottom: u(bottom), width: u(zoneW), height: u(zoneH) }}
         onStartShouldSetResponder={() => true}
         onMoveShouldSetResponder={() => true}
         onResponderTerminationRequest={() => false}
-        onResponderGrant={(e) => { origin.current = { x: e.nativeEvent.locationX, y: e.nativeEvent.locationY, px: e.nativeEvent.pageX, py: e.nativeEvent.pageY }; setStick({ ox: origin.current.x, oy: origin.current.y, dx: 0, dy: 0 }); }}
+        onResponderGrant={(e) => { const k = uiScale(); origin.current = { x: e.nativeEvent.locationX / k, y: e.nativeEvent.locationY / k, px: e.nativeEvent.pageX / k, py: e.nativeEvent.pageY / k }; setStick({ ox: origin.current.x, oy: origin.current.y, dx: 0, dy: 0 }); }}
         onResponderMove={move}
         onResponderRelease={end}
         onResponderTerminate={end}>
         {stick ? (
-          <View pointerEvents="none" style={{ position: 'absolute', left: stick.ox - R, top: stick.oy - R, width: R * 2, height: R * 2, borderRadius: R, backgroundColor: A.bg(0.35), borderWidth: 2, borderColor: A.white(0.35) }}>
-            <View style={[{ position: 'absolute', left: R - 24 + stick.dx - 2, top: R - 24 + stick.dy - 2, width: 48, height: 48, borderRadius: 24, boxShadow: `0 4px 14px ${RAW.shadowHalf}` }, grad(`radial-gradient(circle at 40% 35%, ${RAW.xf4f7fa}, ${RAW.x9aa7b8})`)]} />
+          <View pointerEvents="none" style={{ position: 'absolute', left: u(stick.ox - R), top: u(stick.oy - R), width: u(R * 2), height: u(R * 2), borderRadius: u(R), backgroundColor: A.bg(0.35), borderWidth: 2, borderColor: A.white(0.35) }}>
+            <View style={[{ position: 'absolute', left: u(R - 24 + stick.dx - 2), top: u(R - 24 + stick.dy - 2), width: u(48), height: u(48), borderRadius: u(24), boxShadow: `0 4px 14px ${RAW.shadowHalf}` }, grad(`radial-gradient(circle at 40% 35%, ${RAW.xf4f7fa}, ${RAW.x9aa7b8})`)]} />
           </View>
         ) : (
-          <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: Math.max(8, Math.min(34, zoneW / 2 - R)), bottom: (Math.min(zoneH, THUMB_ROW) - R * 2) / 2, width: R * 2, height: R * 2, borderRadius: R, borderWidth: 2, borderColor: A.white(0.18), alignItems: 'center', justifyContent: 'center' }, fadeIn(300)]}>
-            <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: A.white(0.16) }} />
+          <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: u(Math.max(8, Math.min(34, zoneW / 2 - R))), bottom: u((Math.min(zoneH, THUMB_ROW) - R * 2) / 2), width: u(R * 2), height: u(R * 2), borderRadius: u(R), borderWidth: 2, borderColor: A.white(0.18), alignItems: 'center', justifyContent: 'center' }, fadeIn(300)]}>
+            <View style={{ width: u(40), height: u(40), borderRadius: u(20), backgroundColor: A.white(0.16) }} />
           </Animated.View>
         )}
       </View>
-      {ui.menu ? <ThumbMenu menu={ui.menu} page={page} setPage={setPage} style={area} /> : <View pointerEvents="box-none" style={[area, { alignItems: 'flex-end', justifyContent: 'flex-end', paddingRight: 14, paddingBottom: 10 }]}>
-      <View pointerEvents="box-none" style={{ width: 150, alignItems: 'center', gap: 6 }}>
+      {ui.menu ? <ThumbMenu menu={ui.menu} page={page} setPage={setPage} style={area} /> : <View pointerEvents="box-none" style={[area, { alignItems: 'flex-end', justifyContent: 'flex-end', paddingRight: u(14), paddingBottom: u(10) }]}>
+      <View pointerEvents="box-none" style={{ width: u(150), alignItems: 'center', gap: u(6) }}>
         <Pressable accessibilityRole="button" accessibilityLabel={act ? act.label : 'Nothing in reach'} onPress={() => { if (act) feel.haptic(14); g.act(); }}
-          style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [{ width: 84, height: 84, borderRadius: 42, alignItems: 'center', justifyContent: 'center', boxShadow: act ? `0 8px 22px ${A.black(0.5)}, 0 0 0 1px ${T.cyan}55, inset 0 1px 0 ${A.white(0.12)}${hovered ? `, 0 0 18px ${T.cyan}66` : ''}` : undefined, borderWidth: act ? 1.5 : 2, borderColor: act ? (ui.t?.locked ? T.muted : T.cyan) : A.white(0.2), outlineStyle: 'none', cursor: 'pointer' } as never,
+          style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [{ width: u(84), height: u(84), borderRadius: u(42), alignItems: 'center', justifyContent: 'center', boxShadow: act ? `0 8px 22px ${A.black(0.5)}, 0 0 0 1px ${T.cyan}55, inset 0 1px 0 ${A.white(0.12)}${hovered ? `, 0 0 18px ${T.cyan}66` : ''}` : undefined, borderWidth: act ? 1.5 : 2, borderColor: act ? (ui.t?.locked ? T.muted : T.cyan) : A.white(0.2), outlineStyle: 'none', cursor: 'pointer' } as never,
             act ? grad(`linear-gradient(180deg, ${A.raisedTop(0.92)}, ${A.wellDeep(0.94)})`) : { backgroundColor: A.bg(0.4) }, pressed && { transform: [{ scale: 0.93 }] }]}>
-          <Icon e={act?.icon ?? 'hand'} size={32} color={act ? (ui.t?.locked ? T.muted : T.cyan) : A.ink(0.5)} />
-          <PadGlyph btn="a" size={20} style={{ position: 'absolute', bottom: -4, right: -4 }} />
+          <Icon e={act?.icon ?? 'hand'} size="xxl" color={act ? (ui.t?.locked ? T.muted : T.cyan) : A.ink(0.5)} />
+          <PadGlyph btn="a" size={20} style={{ position: 'absolute', bottom: u(-4), right: u(-4) }} />
         </Pressable>
         {/* Everything else in reach (Ⓨ): a small button on the big one's shoulder, with how many more there are. */}
         {ui.t ? (
           <Pressable accessibilityRole="button" accessibilityLabel={ui.t.more ? `${ui.t.more} more nearby` : 'More options'} onPress={() => { feel.haptic(8); g.more(); }} hitSlop={8}
-            style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [{ position: 'absolute', top: -12, right: 4, minWidth: 34, height: 34, borderRadius: 17, paddingHorizontal: 6, flexDirection: 'row', gap: 2, alignItems: 'center', justifyContent: 'center', backgroundColor: hovered ? RAW.xffe08a : T.amber, borderWidth: 2, borderColor: A.wellDeep(0.94), cursor: 'pointer' } as never, pressed && { transform: [{ scale: 0.9 }] }]}>
-            {ui.t.more ? <Text style={font(12, '800', { color: RAW.x14181f })}>+{ui.t.more}</Text> : <Icon e="more" size={16} color={RAW.x14181f} />}
-            <PadGlyph btn="y" size={16} style={{ position: 'absolute', top: -8, right: -8 }} />
+            style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [{ position: 'absolute', top: u(-12), right: u(4), minWidth: u(34), height: u(34), borderRadius: u(17), paddingHorizontal: u(6), flexDirection: 'row', gap: u(2), alignItems: 'center', justifyContent: 'center', backgroundColor: hovered ? RAW.xffe08a : T.amber, borderWidth: 2, borderColor: A.wellDeep(0.94), cursor: 'pointer' } as never, pressed && { transform: [{ scale: 0.9 }] }]}>
+            {ui.t.more ? <Text style={font('md', '800', { color: RAW.x14181f })}>+{ui.t.more}</Text> : <Icon e="more" size="md" color={RAW.x14181f} />}
+            <PadGlyph btn="y" size={16} style={{ position: 'absolute', top: u(-8), right: u(-8) }} />
           </Pressable>
         ) : null}
-        <Text numberOfLines={1} style={font(11.5, '700', { color: act ? C.ink : C.muted, maxWidth: 150, textShadowColor: RAW.black, textShadowRadius: 4 })}>{act?.label ?? 'Act'}</Text>
+        <Text numberOfLines={1} style={font('sm', '700', { color: act ? C.ink : C.muted, maxWidth: u(150), textShadowColor: RAW.black, textShadowRadius: u(4) })}>{act?.label ?? 'Act'}</Text>
       </View>
       </View>}
     </>
@@ -119,36 +120,36 @@ function ThumbMenu({ menu, page, setPage, style }: { menu: { title: string; sel:
   const head = 30, gap = 5, cellH = (THUMB_ROW - 8 - 16 - head - gap * (rows - 1)) / rows;
   const shape = `${menu.title}|${pg}`;
   return (
-    <Animated.View key={menu.title} style={[style, { borderRadius: 18, padding: 8, backgroundColor: A.bg(0.9), borderWidth: 1, borderColor: T.lineHi, boxShadow: `0 10px 30px ${A.black(0.5)}` }, fadeIn(160)]}>
-      <View style={{ height: head, flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 4 }}>
-        <Text numberOfLines={1} style={font(12.5, '800', { flex: 1, color: T.ink })}>{menu.title}</Text>
-        {pages > 1 ? <Text style={font(10.5, '700', { color: T.muted })}>{pg + 1}/{pages}</Text> : null}
+    <Animated.View key={menu.title} style={[style, { borderRadius: u(18), padding: u(8), backgroundColor: A.bg(0.9), borderWidth: 1, borderColor: T.lineHi, boxShadow: `0 10px 30px ${A.black(0.5)}` }, fadeIn(160)]}>
+      <View style={{ height: u(head), flexDirection: 'row', alignItems: 'center', gap: u(6), paddingLeft: u(4) }}>
+        <Text numberOfLines={1} style={font('md', '800', { flex: 1, color: T.ink })}>{menu.title}</Text>
+        {pages > 1 ? <Text style={font('xs', '700', { color: T.muted })}>{pg + 1}/{pages}</Text> : null}
         <CloseBtn onPress={() => { setPage(0); g.closeMenu(); }} size={26} />
       </View>
       {/* The first choice sits bottom right, under the thumb; the rest fill leftwards, then upwards. */}
-      <View key={shape} style={{ flex: 1, flexDirection: 'row-reverse', flexWrap: 'wrap-reverse', gap, alignContent: 'flex-start' }}>
+      <View key={shape} style={{ flex: 1, flexDirection: 'row-reverse', flexWrap: 'wrap-reverse', gap: u(gap), alignContent: 'flex-start' }}>
         {shown.map(({ it, i }, k) => (
-          <Animated.View key={i} style={[{ width: (THUMB_AREA - 16 - gap * 2) / 3, height: cellH }, pop(k * 25)]}>
+          <Animated.View key={i} style={[{ width: u((THUMB_AREA - 16 - gap * 2) / 3), height: u(cellH) }, pop(k * 25)]}>
             <Pressable accessibilityRole="button" accessibilityLabel={it.label} accessibilityState={{ disabled: it.locked }}
               onHoverIn={() => feel.hover()}
               onPress={() => { const c = g.curMenu(), item = c?.items[i]; if (item) { if (item.locked) feel.locked(); else feel.haptic(8); setPage(0); g.pickItem(item); } }}
-              style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [{ cursor: it.locked ? 'not-allowed' : 'pointer' } as never, { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3, borderRadius: 12, paddingHorizontal: 3, borderWidth: 1 },
+              style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [{ cursor: it.locked ? 'not-allowed' : 'pointer' } as never, { flex: 1, alignItems: 'center', justifyContent: 'center', gap: u(3), borderRadius: u(12), paddingHorizontal: u(3), borderWidth: 1 },
                 it.busy ? { backgroundColor: `${T.cyan}18`, borderColor: `${T.cyan}99` }
                   : it.locked ? { backgroundColor: A.white(0.03), borderColor: T.edge, borderStyle: 'dashed' }
                     : { backgroundColor: pressed ? A.white(0.05) : hovered ? A.white(0.12) : T.wellHi, borderColor: hovered ? `${T.cyan}88` : T.lineHi },
-                menu.sel === i && g.padUsed && { outlineWidth: 2, outlineColor: T.amber, outlineStyle: 'solid', outlineOffset: 1 } as never,
+                menu.sel === i && g.padUsed && { outlineWidth: 2, outlineColor: T.amber, outlineStyle: 'solid', outlineOffset: u(1) } as never,
                 pressed && !it.locked && { transform: [{ scale: 0.95 }] }]}>
-              <Icon e={it.icon} size={cellH > 60 ? 22 : 18} color={it.locked ? T.faint : T.cyan} />
-              <Text numberOfLines={2} style={font(10, '600', { textAlign: 'center', lineHeight: 11.5, color: it.locked ? T.muted : T.ink })}>{it.label}</Text>
+              <Icon e={it.icon} size={cellH > 60 ? 'xl' : 'lg'} color={it.locked ? T.faint : T.cyan} />
+              <Text numberOfLines={2} style={font('xs', '600', { textAlign: 'center', lineHeight: u(11.5), color: it.locked ? T.muted : T.ink })}>{it.label}</Text>
             </Pressable>
           </Animated.View>
         ))}
         {paged ? (
-          <View style={{ width: (THUMB_AREA - 16 - gap * 2) / 3, height: cellH }}>
+          <View style={{ width: u((THUMB_AREA - 16 - gap * 2) / 3), height: u(cellH) }}>
             <Pressable accessibilityRole="button" accessibilityLabel="More choices" onPress={() => setPage((pg + 1) % pages)}
-              style={({ pressed }) => [{ flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 12, borderWidth: 1, borderColor: `${T.amber}88`, backgroundColor: `${T.amber}14` }, pressed && { transform: [{ scale: 0.95 }] }]}>
-              <Text style={font(18, '800', { color: T.amber })}>›</Text>
-              <Text style={font(10, '700', { color: T.amber })}>More</Text>
+              style={({ pressed }) => [{ flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: u(12), borderWidth: 1, borderColor: `${T.amber}88`, backgroundColor: `${T.amber}14` }, pressed && { transform: [{ scale: 0.95 }] }]}>
+              <Text style={font('xl', '800', { color: T.amber })}>›</Text>
+              <Text style={font('xs', '700', { color: T.amber })}>More</Text>
             </Pressable>
           </View>
         ) : null}
