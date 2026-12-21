@@ -5,7 +5,8 @@
 import { NEON } from '../../../src/survival/neon';
 import { CATCH, CatchPhase, catchGrade, catchPhase, lockBox } from '../../../src/survival/catch';
 import { beatMeaning, type Meaning } from '../ui/slamPlan';
-import { RADIO_MS, isRadio, type RadioFlash } from '../ui/debrief';
+import { RADIO_EARSHOT, RADIO_MS, isRadio, type RadioFlash } from '../ui/debrief';
+import { callsign } from '../../../src/survival/radioLook';
 import { drawGlyph, sayParts } from '../../../src/survival/icons';
 import { CITY, KINDS } from '../../../src/survival/city';
 import { type MapPin, pinFromMap } from '../../../src/survival/gpsPin';
@@ -1891,12 +1892,20 @@ export class Game {
   private saysLater = new Map<string, { who: Bubble['who']; say: string; at: number }>();
   /** One bubble over anyone's head at a time (QA notes): it shows for BUBBLE.show ms and fades over BUBBLE.fade; the same
    *  person speaks again at most every BUBBLE.gap ms. A line that comes sooner waits (only the newest), so nothing stacks. */
+  /** A hunter's radio line: the flash at the top (callsign and look from radioLook), and, only in earshot, a squelch and a
+   *  light tick on the phone (QA round, Dec 2026). */
+  private radioCall(hid: number, say: string) {
+    const s = this.s, h = s.hunters.find((x) => x.id === hid), id = ++this.radioId;
+    this.radio = { id, text: sayParts(say).text, call: h ? callsign(h.name, h.id) : undefined, look: 'default' };
+    this.later(() => { if (this.radio?.id === id) { this.radio = null; this.emit(); } }, RADIO_MS);
+    if (h && h.district === s.d && Math.hypot(h.pos.x - s.runner.pos.x, h.pos.y - s.runner.pos.y) <= RADIO_EARSHOT) { sfx.squelch(); sfx.buzz(8); }
+  }
   private say(who: Bubble['who'], say: string, now: number) {
     const k = `${who.kind}${who.id}`, last = this.saidAt.get(k) ?? -1e9;
     if (now - last < BUBBLE.gap) { this.saysLater.set(k, { who, say, at: last + BUBBLE.gap }); return; }
     this.saidAt.set(k, now);
-    if (who.kind === 'hunter' && isRadio(say)) { const id = ++this.radioId; this.radio = { id, text: sayParts(say).text }; this.later(() => { if (this.radio?.id === id) { this.radio = null; this.emit(); } }, RADIO_MS); }
-    this.bubbles = [...this.bubbles.filter((b) => b.who.kind !== who.kind || b.who.id !== who.id), { who, say, until: now + BUBBLE.show + BUBBLE.fade }];
+    if (who.kind === 'hunter' && isRadio(say)) this.radioCall(who.id, say);
+    this.bubbles = [...this.bubbles.filter((b) => b.who.kind !== who.kind || b.who.id !== who.id), { who, say, until: now + BUBBLE.show + BUBBLE.fade, at: now }];
   }
   private updateToasts(now: number) {
     for (const t of this.s.toasts) {
@@ -2080,7 +2089,7 @@ export class Game {
       const h = res.by !== undefined ? s.hunters.find((x) => x.id === res.by) : undefined;
       // No everyday chatter over the arrest (playtest feedback): only the hunter's radio call, in corp colours.
       this.bubbles = []; this.saysLater.clear();
-      if (h) this.bubbles = [{ who: { kind: 'hunter', id: h.id }, say: catchLine(h, /dumpster/.test(res.text) ? 'dumpster' : 'grab'), until: now + CINE.ms + 2400, tone: 'catch' }];
+      if (h) this.bubbles = [{ who: { kind: 'hunter', id: h.id }, say: catchLine(h, /dumpster/.test(res.text) ? 'dumpster' : 'grab'), until: now + CINE.ms + 2400, tone: 'catch', at: now }];
       this.beatCard('caughtby', h?.nemesis ? '☠ Your nemesis' : 'Corp hunter', 'CAUGHT', h ? `by ${h.name}` : '', h ? { app: h.app, nemesis: !!h.nemesis, name: h.name } : undefined);
       this.catchAt = now;
       sfx.sting(); this.later(() => sfx.buzz([80, 50, 200]), 450); this.later(() => sfx.slam(), CATCH.freeze + CATCH.grade + CATCH.lock);

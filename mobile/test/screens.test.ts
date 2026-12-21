@@ -97,9 +97,12 @@ describe('wanted stars (#61)', () => {
 describe('the radio flash (#61)', () => {
   it('slides in like a toast with a danger-red edge, and holds still under reduced motion', async () => {
     const { RadioFlash } = await import('../src/ui/Effects');
-    g.radio = { id: 1, text: 'Hoodie on the run!' };
+    g.radio = { id: 1, text: 'Hoodie on the run!', call: 'VEX-03', look: 'default' };
     const html = render(h(RadioFlash, { h: 800 }));
     expect(text(html)).toContain('Hoodie on the run!');
+    // A transmission, not a toast with an icon (QA round, Dec 2026): the callsign, no radio glyph.
+    expect(text(html)).toContain('VEX-03');
+    expect(html).not.toMatch(/📻|data-icon="radio"/);
     expect(html).toContain(T.danger);
     expect(html).toContain('animationName');
     motion.reduced = true;
