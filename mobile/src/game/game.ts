@@ -15,7 +15,7 @@ import { type MapPin, pinFromMap } from '../../../src/survival/gpsPin';
 import { STOP_BACK, roadToward, stopBefore } from '../../../src/survival/gpsRoute';
 import { TWIST_MS } from '../ui/ending';
 import { SKILLS } from '../../../src/survival/ranks';
-import { Appearance, Escapee, HOODS, Meta, NemesisRec, Reward, RunSetup, Settled, addHelp, claim, cleanAlias, finalePending, newAlias, newGamePlus, newMeta, parseMeta, planRun, rivalCrew, settle, typingAlias } from '../../../src/survival/meta';
+import { Appearance, Escapee, HOODS, Meta, NemesisRec, Reward, RunSetup, Settled, addHelp, claim, cleanAlias, finalePending, newAlias, newGamePlus, planRun, rivalCrew, settle, typingAlias } from '../../../src/survival/meta';
 import { Cell, INDOOR, Pos, SCALE, cellOf, dist } from '../../../src/survival/world';
 import { islandAt, storeysAt } from '../../../src/survival/roofs';
 import { type HitObj, type ObjRef, OBJECT_SPOTS, belongs, clueObject, findObject, objectAt, objectsFor, refOf, silhouette, staticObjects } from '../../../src/survival/hit';
@@ -27,7 +27,7 @@ import {
 } from '../../../src/survival/sim';
 import { RARITY, SKILLS as IMPLANTS, coverMult, levelNeed, pickSkill, runScore, runSummary, skillOffer, type RpgFx } from '../../../src/survival/rpg';
 import { TALK_STATS, talkStatus, type TalkStat, type TalkStatus } from '../../../src/survival/talkStatus';
-import { ControlModeResolver, defaultMode, isControlMode, showsPrompts, type ControlMode, type InputNote, type PointerKind } from './controlMode';
+import { ControlModeResolver, showsPrompts, type ControlMode, type InputNote, type PointerKind } from './controlMode';
 import { Board, type BoardKind, type BoardRow, type Standing } from './board';
 import { has3D } from '../../../src/survival/render';
 import { CREW_GAP, Debrief, DoorSide, doorSide, HIDEOUT_MS, HideoutFrame, INTRO_CREW, INTRO_SHOTS, IntroFrame, IntroPlace, crewLines, debriefData, hideoutFrame, introFrame, mainCause, runTally, separate } from '../../../src/survival/story';
@@ -37,13 +37,15 @@ import { SPOT_TIP, TIPS, TipMemory, TIP_CALM_MS, URGENT, findTip, noteUsed, urge
 import { rumble } from './pad';
 import { type Command, type Dir, type InputCtx, InputRouter, STEER, menuStep, type PadBtn, type PadFrame } from './inputRouter';
 import { BusyQueue } from './busy';
+import { Profile, SAVE_SLOTS, type Controls, type Settings, type SlotInfo, type Store, snapUi } from './profile';
+export { Profile, SAVE_SLOTS, UI_MAX, UI_MIN, UI_STEP, parseSettings, snapUi, type Controls, type Settings, type SlotInfo, type Store } from './profile';
 import { DAY_CARD_MS, dayCardText, type DayCard } from './dayGoal';
 export { DAY_CARD_MS, DAY_GOALS, dayCardText, dayGoals, type DayCard } from './dayGoal';
 export { TIPS, TIP_CALM_MS } from './tips';
 export type { Tip } from './tips';
 import { sceneFor } from '../../../src/survival/titleScene';
 import { GPS, SPEED_MULT, baseTw, Bubble, BUBBLE_FADE, Look, View, drawnNpcs, drawnRivals, drawnHunters, moodKnown, drawWorld, setGlows, setPin, type Glow, weatherAt, resetAnims, setRunnerHood, runnerLevel, tileToCell, toCell, toScreen } from '../../../src/survival/render';
-import { LANGS, type Lang, N_, deviceLang, localize, setLang, t, untranslate } from '../../../src/survival/i18n';
+import { LANGS, type Lang, N_, localize, setLang, t, untranslate } from '../../../src/survival/i18n';
 const eqPos = (a: Pos, b: Pos) => a.x === b.x && a.y === b.y;
 
 export const LOOK = localize({ worker: ['💼', 'Office worker'], cleaner: ['🧹', 'Street cleaner'], visitor: ['📷', 'Tourist'], local: ['🛍️', 'Local'], hacker: ['🕶️', 'Hacker'] } as const);
@@ -79,7 +81,6 @@ export const CUE_MS = { small: 1800, big: 2400 } as const;
 export const HIT_STOP_MS = 200, CLOSE_SLOW_MS = 650;
 /** `pips`: progress drawn as marks under the title (n of `of` done, the newest one lit) instead of spelt out. */
 export type Beat = { id: number; kind: string; meaning: Meaning; kicker: string; title: string; sub: string; hunter?: { app: unknown; nemesis: boolean; name: string }; pips?: { n: number; of: number } };
-export type Store = { get: (k: string) => string | null; set: (k: string, v: string) => void };
 /** `seed`: where a new run's seed comes from (the wall clock by default; tests pin it so every run plays the same city). */
 export type Clock = { now: () => number; setTimeout: (f: () => void, ms: number) => unknown; seed?: () => number };
 
@@ -125,15 +126,6 @@ const tripDir = (from: number, to: number) => {
   const sx = dir.x - dir.y, sy = (dir.x + dir.y) / 2, sl = Math.hypot(sx, sy) || 1;
   return { dir, screenDir: { x: sx / sl, y: sy / sl } };
 };
-const META_KEY = 'survive.meta', TIP_KEY = 'stc-tips-v1', INTRO_KEY = 'survive.intro', SETTINGS_KEY = 'survive.settings';
-/** Save slots (decision 151): three; the first is the original save key, so old progress is slot 1. */
-export const SAVE_SLOTS = 3;
-const SLOT_KEY = 'survive.slot';
-const slotKey = (i: number) => (i === 0 ? META_KEY : `${META_KEY}.${i + 1}`);
-/** What the slot picker shows of a save, without loading it. */
-export type SlotInfo = { i: number; active: boolean; empty: true } | {
-  i: number; active: boolean; empty: false; alias: string; hood: number; runs: number; wins: number; leaks: number; crew: { hood: number }[]; ng: number; unlocked: number; nemesis: string | null; nem: NemesisRec | null;
-};
 /** The ending (decision 151): who got the evidence out, who got arrested, and the whole playthrough in numbers. */
 export type Ending = {
   crew: Escapee[]; nemesis: NemesisRec | null; runs: number; wins: number; districts: number; contacts: number; ng: number;
@@ -142,26 +134,6 @@ export type Ending = {
   stage: 'end' | 'twist';
 };
 
-/** Player settings (decision 116). Tap to move is the default; thumb sticks put a joystick under the left thumb and Act under the right. */
-export type Controls = 'tap' | 'thumbs';
-/** Interface size (UI sizing pass, Dec 2026; slider, decision 191): one scale for every font, icon and touch target, menus
- *  and in-game. A free value on a slider from UI_MIN to UI_MAX (200%, decision 192) in UI_STEP steps. A save above it clamps down. */
-export const UI_MIN = 0.9, UI_MAX = 2, UI_STEP = 0.05;
-/** The four steps the setting had before the slider: a save that still holds one comes back at the same size. */
-const UI_LEGACY: Record<string, number> = { small: 0.9, default: 1, large: 1.15, xl: 1.3 };
-/** A scale on the slider: clamped to the range and snapped to a step (so 1.15 stays 1.15, not 1.1500000001). */
-export const snapUi = (v: number): number => +(Math.round(Math.min(UI_MAX, Math.max(UI_MIN, v)) / UI_STEP) * UI_STEP).toFixed(2);
-const parseUi = (v: unknown): number => typeof v === 'number' && Number.isFinite(v) ? snapUi(v) : typeof v === 'string' && Object.hasOwn(UI_LEGACY, v) ? UI_LEGACY[v] : 1;
-/** `ui`: the interface scale (1 = Default). `mode`: the control mode last used (see controlMode.ts), so the game opens the way you left it.
- *  `lang`: German or English (i18n.ts), the device's language until the player picks one. */
-export type Settings = { controls: Controls; ui: number; mode: ControlMode; lang: Lang };
-/** `finePointer`: the device has a mouse or trackpad, for the mode of a fresh install. */
-export const parseSettings = (raw: string | null, finePointer = false): Settings => {
-  let o: Partial<Settings> = {};
-  try { o = (JSON.parse(raw ?? '{}') ?? {}) as Partial<Settings>; } catch { /* a broken save: defaults */ }
-  const controls: Controls = o.controls === 'thumbs' ? 'thumbs' : 'tap';
-  return { controls, ui: parseUi(o.ui), mode: isControlMode(o.mode) ? o.mode : defaultMode(controls, finePointer), lang: LANGS.includes(o.lang as Lang) ? o.lang as Lang : deviceLang() };
-};
 export type { PadBtn, PadFrame } from './inputRouter';
 /** Speech bubbles (QA notes): on screen for `show` ms, then a `fade` ms fade; one person at most once every `gap` ms. */
 export const BUBBLE = { show: 2000, fade: BUBBLE_FADE, gap: 3000 };
@@ -272,9 +244,11 @@ export type Primary = { verb: string; text: string; icon: string; locked: string
 type Prev = { d: number; day: number; clues: number; wanted: number; ping: number; log: number; chase: boolean; tick: number; heart: number };
 
 export class Game {
-  meta: Meta;
+  /** Progress, settings, tips, intro flag and save slots: everything that is saved (profile.ts). */
+  readonly profile: Profile;
+  get meta(): Meta { return this.profile.meta; }
   /** The save slot in use (decision 151). */
-  slot: number;
+  get slot(): number { return this.profile.slot; }
   /** The ending on screen, kept after New Game+ starts so it can finish drawing. */
   finale: Ending | null = null;
   runSeed: number;
@@ -293,7 +267,7 @@ export class Game {
   jSel: { kind: 'hand' | 'draft'; i: number } | null = null;
   menu: Menu | (() => Menu | null) | null = null;
   tip: { key: string; at: () => Pos } | null = null;
-  tipsSeen: Set<string>;
+  get tipsSeen(): Set<string> { return this.profile.tipsSeen; }
   tipsOff = false;
   /** Tip keys for things you've already used this run: no tip explains what you've just done (playtest feedback). */
   usedThisRun = new Set<string>();
@@ -301,8 +275,8 @@ export class Game {
   private actPrev: { at: Pos; keys: string[] } | null = null;
   /** Where you just sent the hero: buildings stay cut away around each for at least 3 s, or while you're still heading there. */
   waypoints: { pos: Pos; until: number }[] = [];
-  introSeen: boolean;
-  settings: Settings;
+  get introSeen(): boolean { return this.profile.introSeen; }
+  get settings(): Settings { return this.profile.settings; }
   settingsOpen = false;
   /** The connected controller's name, if any (browser Gamepad API). */
   padName: string | null = null;
@@ -324,8 +298,7 @@ export class Game {
     this.modeChanged();
   }
   private modeChanged() {
-    this.settings = { ...this.settings, mode: this.input.mode };
-    this.store.set(SETTINGS_KEY, JSON.stringify(this.settings));
+    this.profile.patchSettings({ mode: this.input.mode });
     if (this.padUsed) this.focusNav?.show(); else this.focusNav?.hide?.();
     if (this.input.mode !== 'mouse') this.hover(null);
     this.emit();
@@ -425,19 +398,14 @@ export class Game {
   private stepAcc = 0; private lastStepAt = 0; private lastPos: Pos | null = null; private lastCell = ''; private lastTravel: unknown = null;
   private deployTimer = 0;
 
-  constructor(private store: Store, private clk: Clock = { now: () => performance.now(), setTimeout: (f, ms) => setTimeout(f, ms) }, finePointer = false) {
+  constructor(store: Store, private clk: Clock = { now: () => performance.now(), setTimeout: (f, ms) => setTimeout(f, ms) }, finePointer = false) {
     this.board = new Board(store);
-    const sl = Number(store.get(SLOT_KEY));
-    this.slot = Number.isInteger(sl) && sl >= 0 && sl < SAVE_SLOTS ? sl : 0;
-    this.meta = parseMeta(store.get(slotKey(this.slot)));
+    this.profile = new Profile(store, finePointer);
     this.runSeed = this.newSeed();
     this.setup = planRun(this.meta, this.runSeed);
     this.s = newSim(this.runSeed, this.setup);
-    this.introSeen = store.get(INTRO_KEY) === '1';
-    this.settings = parseSettings(store.get(SETTINGS_KEY), finePointer);
     setLang(this.settings.lang);
     this.input = new ControlModeResolver(this.settings.mode, this.settings.controls);
-    this.tipsSeen = new Set<string>((() => { try { return JSON.parse(store.get(TIP_KEY) ?? '[]') as string[]; } catch { return []; } })());
     this.view.cam = tileToCell(this.s.runner.pos);
     this.last = this.clk.now();
     this.registerBusy();
@@ -459,8 +427,8 @@ export class Game {
   subscribe = (f: () => void) => { this.listeners.add(f); return () => { this.listeners.delete(f); }; };
   getVersion = () => this.version;
   emit() { this.version++; for (const f of this.listeners) f(); }
-  saveMeta() { this.store.set(slotKey(this.slot), JSON.stringify(this.meta)); }
-  private saveTips() { this.store.set(TIP_KEY, JSON.stringify([...this.tipsSeen])); }
+  saveMeta() { this.profile.saveMeta(); }
+  private saveTips() { this.profile.saveTips(); }
   private later(f: () => void, ms: number) { this.clk.setTimeout(f, ms); }
   /** No menu while a ride or a night behind a door runs (its items would cut it short). */
   curMenu(): Menu | null { return inputLocked(this.s) ? null : typeof this.menu === 'function' ? this.menu() : this.menu; }
@@ -1043,16 +1011,14 @@ export class Game {
   setControls(c: Controls) {
     if (this.settings.controls === c) return;
     this.input.setLayout(c);
-    this.settings = { ...this.settings, controls: c, mode: this.input.mode };
-    this.store.set(SETTINGS_KEY, JSON.stringify(this.settings));
+    this.profile.patchSettings({ controls: c, mode: this.input.mode });
     sfx.tick(0.8); this.emit();
   }
   /** German or English (i18n.ts): every screen, card and line switches at once, and the choice is remembered. */
   setLanguage(l: Lang) {
     if (this.settings.lang === l || !LANGS.includes(l)) return;
-    this.settings = { ...this.settings, lang: l };
+    this.profile.patchSettings({ lang: l });
     setLang(l);
-    this.store.set(SETTINGS_KEY, JSON.stringify(this.settings));
     sfx.tick(0.8); this.emit();
   }
   /** Interface size: applies at once (the settings sheet is its own live preview) and persists. */
@@ -1060,8 +1026,7 @@ export class Game {
     if (!Number.isFinite(v)) return;
     const k = snapUi(v);
     if (this.settings.ui === k) return;
-    this.settings = { ...this.settings, ui: k };
-    this.store.set(SETTINGS_KEY, JSON.stringify(this.settings));
+    this.profile.patchSettings({ ui: k });
     sfx.tick(0.8); this.emit();
   }
 
@@ -1461,8 +1426,7 @@ export class Game {
   }
   intro() {
     sfx.unlock();
-    this.introSeen = true;
-    this.store.set(INTRO_KEY, '1');
+    this.profile.markIntroSeen();
     sfx.stopDrone(); sfx.lidRain(0);
     this.screen = 'intro';
     this.intro3d = has3D();
@@ -1578,8 +1542,8 @@ export class Game {
     this.screen = 'brief';
   }
   /** Your handle (decision 131): one is dealt the first time, and kept until you change it. */
-  ensureAlias() { if (!this.meta.you.alias) { this.meta.you = { ...this.meta.you, alias: newAlias(Math.random) }; this.saveMeta(); } }
-  rerollAlias() { this.meta.you = { ...this.meta.you, alias: newAlias(Math.random, this.meta.you.alias) }; this.saveMeta(); sfx.tick(0.8); this.emit(); }
+  ensureAlias() { this.profile.ensureAlias(Math.random); }
+  rerollAlias() { this.profile.rerollAlias(Math.random); sfx.tick(0.8); this.emit(); }
   /** Typing your own handle (pressing it on the first briefing screen): the text so far, null when not editing. It goes on
    *  the shared leaderboard, so it follows the board's rules (cleanAlias). */
   aliasDraft: string | null = null;
@@ -1592,16 +1556,16 @@ export class Game {
     if (this.aliasDraft === null) return false;
     const a = cleanAlias(this.aliasDraft);
     this.aliasDraft = null;
-    if (a && a !== this.meta.you.alias) { this.meta.you = { ...this.meta.you, alias: a }; this.saveMeta(); }
+    if (a) this.profile.setAlias(a);
     this.emit();
     return !!a;
   }
   cancelAlias() { if (this.aliasDraft === null) return; this.aliasDraft = null; this.emit(); }
   setHood(i: number) {
     if (!HOODS[i] || this.meta.you.hood === i) return;
-    this.meta.you = { ...this.meta.you, hood: i }; setRunnerHood(HOODS[i].c); this.saveMeta(); sfx.tick(0.8); this.emit();
+    this.profile.setHood(i); setRunnerHood(HOODS[i].c); sfx.tick(0.8); this.emit();
   }
-  replayTips() { this.tipsSeen.clear(); this.tipsOff = false; this.saveTips(); this.emit(); }
+  replayTips() { this.profile.clearTips(); this.tipsOff = false; this.emit(); }
   togglePerk(k: Meta['perks'][number]) {
     const m = this.meta;
     m.loadout = m.loadout.filter((p) => m.perks.includes(p));
@@ -1869,44 +1833,29 @@ export class Game {
   }
 
   // ---------- save slots (decision 151) ----------
-  slotList(): SlotInfo[] {
-    return Array.from({ length: SAVE_SLOTS }, (_, i): SlotInfo => {
-      const raw = i === this.slot ? JSON.stringify(this.meta) : this.store.get(slotKey(i));
-      const m = raw ? parseMeta(raw) : null;
-      const active = i === this.slot;
-      if (!m || (m.runs === 0 && !m.you.alias)) return { i, active, empty: true };
-      return { i, active, empty: false, alias: m.you.alias, hood: m.you.hood, runs: m.runs, wins: m.wins, leaks: m.crew.length, crew: m.crew.map((c) => ({ hood: c.hood })), ng: m.ng, unlocked: m.unlocked.length, nemesis: m.nemesis?.name ?? null, nem: m.nemesis ?? null };
-    });
-  }
+  slotList(): SlotInfo[] { return this.profile.slotList(); }
   /** Slots open from the title only: never with a run or its debrief in progress. */
   openSlots() { if (this.screen !== 'title') return; this.screen = 'slots'; sfx.tick(0.8); this.emit(); }
   closeSlots() { if (this.screen !== 'slots') return; this.screen = 'title'; this.emit(); }
   toTitle() { if (this.screen !== 'brief' && this.screen !== 'deploy') return; this.aliasDraft = null; this.deployTimer = 0; this.lineup = null; this.screen = 'title'; sfx.startDrone(); this.emit(); }
   useSlot(i: number) {
     if (i < 0 || i >= SAVE_SLOTS) return;
-    if (i !== this.slot) {
-      this.slot = i;
-      this.store.set(SLOT_KEY, String(i));
-      const raw = this.store.get(slotKey(i));
-      this.meta = parseMeta(raw);
-      this.freshSlot(!raw || (this.meta.runs === 0 && !this.meta.you.alias));
-      sfx.chime();
-    }
+    const sw = this.profile.useSlot(i);
+    if (sw) { this.freshSlot(sw.newPlayer); sfx.chime(); }
     if (this.screen === 'slots') this.screen = 'title';
     this.emit();
   }
   /** Wipe a save for good (the picker asks for a long hold first). The slot in use starts over as a new player. */
   eraseSlot(i: number) {
     if (i < 0 || i >= SAVE_SLOTS) return;
-    this.store.set(slotKey(i), '');
-    if (i === this.slot) { this.meta = newMeta(); this.freshSlot(true); }
+    if (this.profile.eraseSlot(i)) this.freshSlot(true);
     sfx.boom(0.6); sfx.buzz([40, 30, 80]);
     this.emit();
   }
   /** A slot was switched or wiped: a new city behind the title, and for a new player the comic and the tips again. */
   private freshSlot(newPlayer: boolean) {
     this.spoils = null; this.finale = null; this.started = false;
-    if (newPlayer) { this.introSeen = false; this.tipsSeen.clear(); this.tipsOff = false; this.saveTips(); } else this.introSeen = this.store.get(INTRO_KEY) === '1';
+    if (newPlayer) this.tipsOff = false;
     this.runSeed = this.newSeed();
     this.setup = planRun(this.meta, this.runSeed);
     this.loadRun(this.runSeed, this.setup);
