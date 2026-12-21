@@ -142,7 +142,7 @@ describe('walking behind your host', () => {
         expect(minGap).toBeGreaterThanOrEqual(1);
         expect(maxGap).toBeLessThanOrEqual(FOLLOW.wait + 2);
         if (verb === 'couch') expect(s.runner.sleep?.quality).toBe('couch');
-        else expect(s.travel?.mode).toBe('lift');
+        else expect(s.onboard?.mode ?? s.travel?.mode).toBe('lift');
       }
     });
   }
