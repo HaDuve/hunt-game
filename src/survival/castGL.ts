@@ -3,7 +3,7 @@
 // neon parts unlit so they glow, props in hand. Units are head units (skull radius 1), feet at y = 0, +x where the face looks,
 // +z towards the camera's side. A snapshot is drawn once per look and cached, so the mesh count costs nothing per frame.
 import * as THREE from 'three';
-import { Citizen, HACKERS, HUNTER_KITS, Hacker, HunterKit } from './cast';
+import { Citizen, GasMask, HACKERS, HUNTER_KITS, Hacker, HunterKit, hackerMask, hunterMask } from './cast';
 
 type V3 = [number, number, number];
 const INK = '#07080c';
@@ -250,6 +250,32 @@ function headphones(r: Rig, c: string, glow: string) {
   for (const z of [-1, 1]) { r.rod(c, [-0.05, 7.3, z * 0.88], [-0.05, 7.3, z * 1.18], 0.4, 0.38); r.ring(glow, 7.3, 0.24, 0.04, [-0.05, 0, z * 1.2]).rotation.set(0, 0, 0); }
   const band = new THREE.Mesh(r.k.geo(new THREE.TorusGeometry(1.12, 0.08, 6, 20, Math.PI)), r.k.mat(c));
   band.position.set(-0.1, 7.35, 0); band.rotation.set(0, 0, 0.05); r.place(band, [-0.1, 7.35, 0]);
+}
+/** The gas mask (cast.ts GasMask), one piece for every wearer: a faceplate over nose, mouth and jaw with straps to the ears, a snout
+ *  filter and/or twin side canisters capped in glowing rings, and (full mask) two round glowing lenses over the eyes. Everything
+ *  sits at y >= 6.6 so it shrinks with the head. */
+function gasMask(r: Rig, m: GasMask) {
+  const sh = m.shell, dk = shade(sh, 0.62), g = m.glow;
+  r.sph(sh, [0.5, 6.95, 0], [0.6, 0.55, 0.84]);
+  for (const z of [-1, 1]) r.rod(dk, [0.45, 7.05, z * 0.72], [-0.05, 7.35, z * 0.93], 0.07, 0.07, { ink: false });
+  if (m.lenses) {
+    r.sph(sh, [0.42, 7.32, 0], [0.62, 0.42, 0.92]);
+    for (const z of [-1, 1]) {
+      r.rod(dk, [0.78, 7.38, z * 0.36], [1.0, 7.38, z * 0.38], 0.22, 0.21);
+      r.rod(g, [0.99, 7.38, z * 0.38], [1.03, 7.38, z * 0.38], 0.16, 0.16, { glow: true });
+    }
+  }
+  if (m.filters !== 'twin') {
+    r.rod(dk, [0.82, 6.86, 0], [1.16, 6.78, 0], 0.26, 0.22);
+    r.rod(g, [1.15, 6.78, 0], [1.19, 6.78, 0], 0.17, 0.17, { glow: true });
+    r.rod(dk, [1.18, 6.78, 0], [1.22, 6.78, 0], 0.08, 0.08, { ink: false });
+  }
+  if (m.filters !== 'snout') for (const z of [-1, 1]) {
+    r.rod(dk, [0.72, 6.84, z * 0.46], [1.0, 6.68, z * 0.8], 0.19, 0.22);
+    r.rod(g, [0.99, 6.68, z * 0.79], [1.03, 6.66, z * 0.84], 0.15, 0.15, { glow: true });
+  }
+  if (m.filters === 'twin') r.box(g, [1.01, 6.86, 0], [0.04, 0.06, 0.28], { glow: true });
+  if (m.trim) r.box(m.trim, [0.98, 7.08, 0], [0.05, 0.07, 0.7], { glow: true });
 }
 function cipher(r: Rig, h: Hacker) {
   // One hand up, a cluster of holo-cubes spinning over it; the other forward, a wrist screen lit.
@@ -533,12 +559,10 @@ function riot(r: Rig, h: Hacker) {
     r.box('#5b5f66', [0.42, 1.8, z * 0.66], [0.42, 0.85, 0.66], { rot: [0, 0, -0.08] }); r.sph(h.glow, [0.65, 1.95, z * 0.66], [0.06, 0.06, 0.06], { glow: true });
     r.box('#5b5f66', [0.36, 1.0, z * 0.68], [0.3, 0.75, 0.56]); r.box(h.glow, [0.52, 0.95, z * 0.68], [0.02, 0.4, 0.05], { glow: true });
   }
-  // The gas mask hangs at the throat: acid filters either side.
-  r.sph('#3a3f44', [0.62, 6.1, 0], [0.38, 0.34, 0.55]); r.box('#25282d', [0.95, 6.05, 0], [0.12, 0.22, 0.26]);
-  for (const z of [-1, 1]) { r.rod('#4a5058', [0.65, 6.05, z * 0.4], [0.9, 5.95, z * 0.7], 0.18, 0.2); r.rod(h.glow, [0.89, 5.95, z * 0.69], [0.93, 5.94, z * 0.74], 0.14, 0.14, { glow: true }); }
-  // Face: stern, heavy brows, stubble; an undercut; headphones with acid rings.
-  face(r, h.skin, '#1d1a18', { mouth: 'line', iris: '#3a2a1a' });
-  r.sph(shade(h.skin, 0.82), [0.32, 6.82, 0], [0.62, 0.46, 0.66]);
+  // The gas mask over the face (QA, Dec 2026; it used to hang at the throat): acid lenses and filters. Heavy brows above it.
+  face(r, h.skin, '#1d1a18', { mouth: 'none', eyes: false });
+  for (const z of [-1, 1]) r.box('#1d1a18', [0.86, 7.68, z * 0.36], [0.1, 0.1, 0.42], { ink: false, rot: [z * 0.2, 0, 0] });
+  gasMask(r, hackerMask(h)!);
   r.sph(h.hair, [-0.15, 7.75, 0], [0.92, 0.7, 0.82]); r.sph(h.hair, [0.2, 8.15, 0], [0.7, 0.32, 0.5]); r.sph(shade(h.skin, 0.75), [-0.1, 7.35, 0], [0.97, 0.9, 0.93]);
   for (const z of [-1, 1]) { r.rod('#3a3f46', [-0.05, 7.3, z * 0.88], [-0.05, 7.3, z * 1.2], 0.42, 0.4); r.ring(h.glow, 7.3, 0.25, 0.04, [-0.05, 0, z * 1.22]).rotation.set(0, 0, 0); }
   const band = new THREE.Mesh(r.k.geo(new THREE.TorusGeometry(1.1, 0.09, 6, 20, Math.PI)), r.k.mat('#2a2d33'));
@@ -565,14 +589,17 @@ function gun(r: Rig, len: number, c: string, glow: string, o: { scope?: boolean;
   if (o.scope) { r.rod('#0d0e12', [-0.15, 0.32, 0], [0.45, 0.32, 0], 0.09); r.rod(glow, [0.45, 0.32, 0], [0.48, 0.32, 0], 0.06, 0.06, { glow: true }); }
 }
 /** A helmet over the skull: shell, a faceplate, glowing eyes or a visor. */
-function helmet(r: Rig, shell: string, glow: string, kind: 'eyes' | 'visor' | 'slit' | 'vee') {
+function helmet(r: Rig, shell: string, glow: string, kind: 'eyes' | 'visor' | 'slit' | 'vee', mask?: GasMask) {
   // Gorget over the neck, the shell with a brow ridge and a crest, ear cups, and a rounded faceplate down over the jaw.
   r.rod(shade(shell, 0.85), [0, 5.9, 0], [0, 6.75, 0], 0.55, 0.45);
   r.sph(shell, [-0.03, 7.45, 0], [1.08, 1.1, 1.03]); r.box(shade(shell, 1.25), [0.1, 8.35, 0], [1.3, 0.14, 0.32]);
   r.box(shade(shell, 0.9), [0.78, 7.78, 0], [0.32, 0.16, 1.7]);
   for (const z of [-1, 1]) { r.rod(shade(shell, 0.8), [-0.05, 7.25, z * 0.9], [-0.05, 7.25, z * 1.12], 0.42, 0.38); r.sph(glow, [-0.05, 7.25, z * 1.13], [0.06, 0.06, 0.06], { glow: true }); }
-  r.sph(shade(shell, 0.78), [0.55, 6.95, 0], [0.55, 0.62, 0.78]);
-  for (const z of [-1, 1]) r.box('#0d0e12', [1.0, 6.85, z * 0.2], [0.06, 0.25, 0.06], { ink: false });
+  if (mask) gasMask(r, mask);
+  else {
+    r.sph(shade(shell, 0.78), [0.55, 6.95, 0], [0.55, 0.62, 0.78]);
+    for (const z of [-1, 1]) r.box('#0d0e12', [1.0, 6.85, z * 0.2], [0.06, 0.25, 0.06], { ink: false });
+  }
   if (kind === 'eyes') for (const z of [-1, 1]) { r.rod('#0d0e12', [0.85, 7.4, z * 0.35], [1.05, 7.4, z * 0.35], 0.2); r.sph(glow, [1.06, 7.4, z * 0.35], [0.1, 0.13, 0.13], { glow: true }); }
   if (kind === 'visor') { r.box('#0d0e12', [0.85, 7.42, 0], [0.4, 0.45, 1.5]); r.box(glow, [1.04, 7.42, 0], [0.04, 0.3, 1.3], { glow: true }); }
   if (kind === 'slit') { r.box('#0d0e12', [0.95, 7.4, 0], [0.3, 0.3, 1.25]); r.box(glow, [1.08, 7.4, 0], [0.04, 0.12, 1.05], { glow: true }); }
@@ -592,7 +619,8 @@ function shoulderPad(r: Rig, c: string, bulk: number, size = 1) {
   for (const z of [-1, 1]) r.sph(c, [0, 5.75, z * 1.15 * bulk], [0.62 * size, 0.42 * size, 0.6 * size]);
 }
 function hunter(r: Rig, k: HunterKit, skin: string, hair: string, nemesis: boolean) {
-  const g = k.glow;
+  // Every hunter wears the gas mask on the face, lit red (cast.ts hunterMask).
+  const g = k.glow, M = hunterMask(k);
   switch (k.key) {
     case 'rifle': {
       const near: Arm = { el: [0.6, 4.4, 1.4], hand: [1.3, 4.5, 0.6] }, far: Arm = { el: [0.5, 4.9, -1.35], hand: [1.2, 5.25, -0.5] };
@@ -603,7 +631,7 @@ function hunter(r: Rig, k: HunterKit, skin: string, hair: string, nemesis: boole
       r.box('#121317', [0, 3.75, 0], [1.3, 0.3, 2.1]); for (const z of [-0.6, 0, 0.6]) r.box('#2a2c31', [0.62, 3.6, z], [0.25, 0.45, 0.35]);
       for (const a of [near, far]) r.rod(k.plate, [a.el[0] * 0.75 + a.hand[0] * 0.25, a.el[1] * 0.75 + a.hand[1] * 0.25, a.el[2] * 0.75 + a.hand[2] * 0.25], [a.el[0] * 0.15 + a.hand[0] * 0.85, a.el[1] * 0.15 + a.hand[1] * 0.85, a.el[2] * 0.15 + a.hand[2] * 0.85], 0.27, 0.25);
       r.box(k.plate, [0.78, 5.35, 0], [0.04, 0.35, 0.7]); r.box('#3a3c42', [0.75, 4.3, 0], [0.06, 0.6, 1.4]);
-      helmet(r, '#2a2c33', g, 'eyes'); r.rod('#2a2c31', [-0.3, 7.8, 0.85], [-0.4, 9.0, 0.9], 0.04);
+      helmet(r, '#2a2c33', g, 'eyes', M); r.rod('#2a2c31', [-0.3, 7.8, 0.85], [-0.4, 9.0, 0.9], 0.04);
       gun(r.sub([1.35, 4.75, 0], [0.5, -Math.PI / 2, 0]), 2.8, '#16171b', g);
       break;
     }
@@ -615,7 +643,7 @@ function hunter(r: Rig, k: HunterKit, skin: string, hair: string, nemesis: boole
       for (const z of [-1, 1]) {
         r.box(k.plate, [0, 5.85, z * 1.65], [1.3, 0.8, 1.0], { rot: [z * 0.25, 0, 0] }); r.box(k.accent, [0.66, 5.95, z * 1.65], [0.03, 0.12, 0.6], { rot: [z * 0.25, 0, 0] });
       }
-      helmet(r, '#2c2e33', g, 'slit'); r.box(k.plate, [-0.1, 6.6, 0], [1.4, 0.5, 2.0]);
+      helmet(r, '#2c2e33', g, 'slit', M); r.box(k.plate, [-0.1, 6.6, 0], [1.4, 0.5, 2.0]);
       // A riot shield on the near side, a cannon in the far hand.
       const sh = r.sub([1.55, 3.6, 1.55], [0, -0.35, 0]);
       sh.box('#26282d', [0, 0, 0], [0.28, 4.4, 2.1]); sh.box(g, [0.16, 1.3, 0], [0.04, 0.5, 1.2], { glow: true }); sh.box(k.accent, [0.16, -0.2, 0], [0.04, 0.6, 0.6]);
@@ -632,7 +660,7 @@ function hunter(r: Rig, k: HunterKit, skin: string, hair: string, nemesis: boole
         r.box(k.armor, [0.35, 3.9, z * 1.45], [0.35, 0.8, 0.35]);
       }
       r.sph('#ff8a2a', [-0.8, 4.6, 0.6], [0.18, 0.25, 0.18], { glow: true });
-      helmet(r, k.armor, g, 'vee'); r.box(k.accent, [0.1, 8.3, 0], [1.0, 0.08, 0.1], { glow: true });
+      helmet(r, k.armor, g, 'vee', M); r.box(k.accent, [0.1, 8.3, 0], [1.0, 0.08, 0.1], { glow: true });
       const d = r.sub([-0.4, 8.7, -1.75], [0, 0.6, 0.1]);
       d.box('#3a3c42', [0, 0, 0], [0.55, 0.25, 0.55]); d.sph(g, [0.3, 0, 0], [0.09, 0.09, 0.09], { glow: true });
       for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { d.rod('#2a2c31', [0, 0, 0], [x * 0.5, 0.1, z * 0.5], 0.04); d.rod('#55585f', [x * 0.5, 0.12, z * 0.5], [x * 0.5, 0.16, z * 0.5], 0.25, 0.25); }
@@ -649,8 +677,9 @@ function hunter(r: Rig, k: HunterKit, skin: string, hair: string, nemesis: boole
       for (const p of [near.el, near.hand]) r.sph('#3a3d44', p, [0.22, 0.22, 0.22]);
       r.ring(g, near.el[1], 0.27, 0.035, [near.el[0], 0, near.el[2]], 12);
       gun(r.sub([0.8, 3.0, -1.6], [0, 0, -1.2]), 1.6, '#16171b', g);
-      face(r, skin, '#14110f', { mouth: 'line' });
+      face(r, skin, '#14110f', { mouth: 'none' });
       r.sph('#14110f', [-0.12, 7.62, 0], [0.98, 0.78, 0.97]); r.sph('#14110f', [0.45, 8.0, 0.1], [0.55, 0.32, 0.7]);
+      gasMask(r, M);
       r.box('#8a929c', [0.72, 7.45, 0.38], [0.3, 0.45, 0.42]); r.sph(g, [0.9, 7.42, 0.34], [0.11, 0.11, 0.11], { glow: true });
       break;
     }
@@ -663,7 +692,7 @@ function hunter(r: Rig, k: HunterKit, skin: string, hair: string, nemesis: boole
       for (const z of [-1, 1]) { const L = legAt(z, 1, 0.25, 0.15); r.sph('#4a4d55', [L.knee[0] + 0.18, L.knee[1], L.knee[2]], [0.3, 0.34, 0.32]); }
       face(r, skin, '#3a2616', { mouth: 'none' });
       r.sph('#3a2616', [-0.12, 7.62, 0], [0.97, 0.75, 0.96]);
-      r.sph('#2e3138', [0.68, 6.95, 0], [0.45, 0.42, 0.66]); for (const z of [-1, 1]) r.rod('#3a3d44', [0.7, 6.85, z * 0.42], [0.92, 6.7, z * 0.78], 0.2, 0.22);
+      gasMask(r, M);
       r.rod('#2e3138', [0.75, 7.4, 0.34], [0.98, 7.4, 0.34], 0.2); r.rod(g, [0.97, 7.4, 0.34], [1.0, 7.4, 0.34], 0.15, 0.15, { glow: true });
       for (const z of [-1, 1]) r.rod(k.accent, [-0.05, 7.3, z * 0.88], [-0.05, 7.3, z * 1.15], 0.36, 0.34);
       // The robo-dog and its leash.
@@ -685,7 +714,7 @@ function hunter(r: Rig, k: HunterKit, skin: string, hair: string, nemesis: boole
       r.rod(k.plate, [0, 3.85, 0], [0, 5.75, 0], 1.08, 1.18, { kx: 0.72, segs: 10 }); r.box('#55585f', [0.87, 5.1, 0], [0.05, 0.8, 1.0]);
       shoulderPad(r, '#3a3c42', 1.2);
       for (const z of [-1, 1]) { r.box(k.plate, [0.1, 4.0, z * 1.55], [0.6, 0.9, 0.5]); }
-      helmet(r, '#2a2c31', g, 'visor'); r.sph('#3a3d44', [0.85, 6.8, 0], [0.35, 0.32, 0.45]); r.rod('#2a2c31', [0.95, 6.7, 0], [1.15, 6.55, 0], 0.14);
+      helmet(r, '#2a2c31', g, 'visor', M);
       const fl = r.sub([1.4, 3.95, -0.3], [-0.15, 0.9, 0]);
       fl.rod('#2a2c31', [-0.9, 0, 0], [0.9, 0, 0], 0.26); fl.rod('#0d0e12', [0.9, 0, 0], [1.5, 0, 0], 0.22, 0.28);
       for (const x of [-0.2, 0.3]) fl.ring(g, x, 0.28, 0.05).rotation.set(0, 0, Math.PI / 2);
@@ -700,7 +729,8 @@ function hunter(r: Rig, k: HunterKit, skin: string, hair: string, nemesis: boole
       r.facets(camo, [0, 6.45, 0], [0, 5.7, 0], 0.75, 1.85, 14, 2, 3.1);
       r.facets(camo, [0, 5.72, 0], [0, 3.1, 0], 1.85, 2.05, 14, 4, 2.3, Math.PI * 1.7);
       r.ring(k.accent, 3.1, 2.05, 0.05, [0, 0, 0], 14); r.rod('#7e1f28', [0, 6.0, 0], [0, 6.7, 0], 0.95, 0.7);
-      face(r, skin, '#2a1c12', { mouth: 'line' });
+      face(r, skin, '#2a1c12', { mouth: 'none' });
+      gasMask(r, M);
       r.sph('#6a1a22', [-0.03, 7.65, 0], [1.05, 0.78, 1.02]); r.box('#5a161d', [0.6, 7.95, 0], [0.7, 0.12, 1.6]);
       r.box('#1a1b20', [0.8, 7.75, 0], [0.3, 0.3, 1.0]);
       for (const z of [-1, 1]) { r.rod('#1a1b20', [0.9, 7.55, z * 0.3], [1.25, 7.55, z * 0.3], 0.14); r.rod(g, [1.24, 7.55, z * 0.3], [1.28, 7.55, z * 0.3], 0.1, 0.1, { glow: true }); }
@@ -715,7 +745,7 @@ function hunter(r: Rig, k: HunterKit, skin: string, hair: string, nemesis: boole
       for (const z of [-1, 1]) { r.box(k.plate, [0, 5.95, z * 1.2], [1.1, 0.35, 0.75], { rot: [z * 0.4, 0, 0] }); r.box(k.plate, [0.2, 4.0, z * 1.45], [0.4, 0.7, 0.35]); }
       r.box(k.accent, [0, 3.75, 0], [1.2, 0.28, 1.9]); r.box(k.plate, [0.62, 3.75, 0], [0.05, 0.24, 0.3]);
       r.box(k.accent, [-0.6, 3.6, 1.2], [0.08, 0.9, 0.15], { rot: [0.5, 0, 0.3] }); r.box(k.accent, [-0.6, 3.5, 1.0], [0.08, 0.8, 0.15], { rot: [0.3, 0, 0.4] });
-      helmet(r, '#2a2c33', g, 'vee'); r.box('#8a929c', [0.8, 7.2, 0], [0.35, 0.9, 0.9]); r.box(k.plate, [0.2, 8.25, 0], [1.4, 0.12, 0.15]);
+      helmet(r, '#2a2c33', g, 'vee', M); r.box(k.plate, [0.2, 8.25, 0], [1.4, 0.12, 0.15]);
       for (const dy of [0, 0.25]) r.box(k.accent, [-1.0, 7.3 - dy, 0.2], [1.0, 0.1, 0.06], { rot: [0, 0.3, -0.5 - dy] });
       // Katana in the near hand, a second sheathed at the hip.
       const kt = r.sub([1.2, 3.85, 1.7], [0, 0, -0.75]);
