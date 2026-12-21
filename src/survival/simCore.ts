@@ -1,0 +1,145 @@
+// The sim's kernel (architecture review #4): the dice, the clock, the grid you're on, toasts and the log, and how people
+// step and walk among solid bodies. Shared by sim.ts and rivals.ts; sim.ts re-exports what was public before the split.
+// Cycles back to sim.ts are `import type` only, so loading order never matters.
+import type { Hunter, LogEntry, LogKind, Mover, Npc, SimState, Toast } from './sim';
+import { CITY, District, EDGE } from './city';
+import { DIRS8, Grid, Pos, SCALE, dist, stepLength } from './world';
+import { ROOF, roofsOf, seesAcross, type Roofs } from './roofs';
+import { vehicleAt, vehicleHides } from './traffic';
+import { t } from './i18n';
+
+// ---------- tuning the kernel and rivals.ts share ----------
+export const DAY = 24 * 60;
+/** Hunters patrolling each district at the start (Old Town, where you start, gets one more). */
+export const HUNTERS_PER_DISTRICT = 2;
+export const GRAB_RANGE = 2;
+/** Pings (decision 149): every `every` min on day 1, `perDay` min sooner each day after (8h, 7h, 6h, 5h), `perStar` sooner per
+ *  wanted ★, warned `warn` min ahead. At 1× that is about 70 real seconds between day-1 pings, about 45 by day 4 (was 30–40 all run). */
+export const PING = { every: 480, perDay: 60, perStar: 30, warn: 60, radius: 14, search: 30, shrinkPerStar: 0.2, minRadius: 8, hunters: 2, coveredMul: 2, shown: 60 };
+
+// ---------- helpers ----------
+export function rand(s: SimState): number {
+  s.rng = (s.rng + 0x6d2b79f5) >>> 0;
+  let tm = s.rng;
+  tm = Math.imul(tm ^ (tm >>> 15), tm | 1);
+  tm ^= tm + Math.imul(tm ^ (tm >>> 7), tm | 61);
+  return ((tm ^ (tm >>> 14)) >>> 0) / 4294967296;
+}
+/** Tiles from the map's edge to its first street (the ring of edge buildings). */
+export const IN = EDGE * SCALE;
+export const pick = <T>(s: SimState, a: T[]) => a[Math.floor(rand(s) * a.length)];
+/** Fisher-Yates. A random sort comparator would depend on the engine's sort algorithm (V8, JavaScriptCore and Hermes differ), so runs would not replay the same everywhere. */
+export const shuffled = <T>(s: SimState, xs: readonly T[]) => { const a = [...xs]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand(s) * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+export const hour = (tm: number) => Math.floor(tm / 60) % 24;
+export const dayOf = (tm: number) => Math.floor(tm / DAY) + 1;
+export const clock = (tm: number) => t('Day {0} · {1}:{2}', dayOf(tm), String(hour(tm)).padStart(2, '0'), String(Math.floor(tm % 60)).padStart(2, '0'));
+export const toast = (s: SimState, text: string, at?: Pos, who?: Toast['who'], say?: string) => {
+  s.toasts.push({ t: s.t, text, at: at && { ...at }, who, say });
+  if (s.toasts.length > 30) s.toasts.shift();
+};
+export const district = (s: SimState): District => CITY[s.d];
+export const grid = (s: SimState): Grid => CITY[s.d].grid;
+export const huntersHere = (s: SimState) => s.hunters.filter((h) => h.district === s.d);
+/** This district's roofs (decision 174). */
+export const roofs = (s: SimState): Roofs => roofsOf(district(s));
+/** Up on a roof. */
+export const onRoof = (s: SimState) => (s.runner.z ?? 0) === 1;
+/** The grid you walk on now: the roofs while you're up there. */
+export const rgrid = (s: SimState): Grid => (onRoof(s) ? roofs(s).grid : grid(s));
+export const hz = (h: Hunter): 0 | 1 => h.z ?? 0;
+/** Whether someone at `p` (on level `pz`) has you in sight within `range` (from a roof a little further). */
+export function eyesOn(s: SimState, p: Pos, pz: 0 | 1 = 0, range = Infinity): boolean {
+  const r = s.runner, rz = r.z ?? 0;
+  if (!pz && !rz) return dist(p, r.pos) <= range && grid(s).lineOfSight(p, r.pos) && !vehicleHides(s.traffic ?? undefined, p, r.pos);
+  return seesAcross(roofs(s), grid(s), p, pz, r.pos, rz, pz ? range * ROOF.overlook : range);
+}
+/** Random walkable tile inside a cell, near its middle. */
+// ±2 tiles, so a spot in a walled room (decision 137) never rounds onto its wall and snaps outside.
+export const inCell = (s: SimState, g: Grid, c: Pos): Pos => g.nearestWalkable({ x: c.x + (rand(s) - 0.5) * 4, y: c.y + (rand(s) - 0.5) * 4 });
+
+export function step(m: Mover, speed: number, dt: number) {
+  if (!m.path.length) { m.progress = 0; return; }
+  m.progress += speed * dt;
+  // A diagonal step is √2 long, so walking speed is the same in every direction.
+  while (m.path.length && m.progress >= stepLength(m.pos, m.path[0])) {
+    m.progress -= stepLength(m.pos, m.path[0]);
+    m.pos = m.path.shift()!;
+  }
+}
+/** Solid people (owner, Dec 2026): locals and the other hackers each stand on their own tile. You can't walk through or
+ *  shove them, and bumping into one is not an event (no reaction, no mood): you slide round them, and they wait for you or
+ *  for each other. Held up `side` minutes, a walker steps round; after `pass` minutes (a dead end, two people face to face
+ *  in a doorway) they squeeze past, so nobody is ever stuck. Hunters aren't solid: a grab has to land. `car`: a vehicle
+ *  in traffic is solid this far round its outline (tiles). `jam`: minutes of stepping round each other before someone
+ *  squeezes past anyway, draining at `jamDrain` a minute while they walk freely. */
+export const BODIES = { side: 0.6, pass: 4, car: 0.35, jam: 3, jamDrain: 0.1 };
+const onTile = (a: Pos, b: Pos) => Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5;
+/** The people who block a step here: awake locals out on the street (not the one you spend the night with) and the
+ *  other hackers' bodies in this district. */
+function solidPeople(s: SimState): Mover[] {
+  const out: Mover[] = s.npcs.filter((n) => n && s.stay?.npc !== n.id && !npcInBed(s, n));
+  for (const x of s.rivals ?? []) if (x.d === s.d && x.body) out.push(x.body);
+  return out;
+}
+/** Someone other than `self` stands on tile `p` (you count too, unless you're `self`). */
+export function solidAt(s: SimState, p: Pos, self?: Mover): boolean {
+  const r = s.runner;
+  // Up on a roof nobody stands in your way, and you're in nobody's.
+  if (self === r && onRoof(s)) return false;
+  if (self !== r && !onRoof(s) && !runnerHidden(s) && !r.sleep && onTile(r.pos, p)) return true;
+  // Traffic (owner QA, Dec 2026): nobody walks through a car; people wait at the curb while it passes.
+  if (s.traffic && vehicleAt(s.traffic, p, BODIES.car)) return true;
+  return solidPeople(s).some((m) => m !== self && onTile(m.pos, p));
+}
+/** A free neighbouring tile that still heads for `to`, for stepping round someone in the way. */
+function sidestep(s: SimState, g: Grid, m: Mover, to: Pos): Pos | null {
+  let best: Pos | null = null, bd = Infinity;
+  for (const d of DIRS8) {
+    const n = { x: m.pos.x + d.x, y: m.pos.y + d.y };
+    if (!g.canStep(m.pos, n) || solidAt(s, n, m)) continue;
+    const k = dist(n, to);
+    if (k < dist(m.pos, to) + 1 && k < bd) { bd = k; best = n; }
+  }
+  return best;
+}
+/** `step`, for someone solid among solid people: held up by whoever stands on the next tile, they step round, and squeeze
+ *  past only once they've waited BODIES.pass. Someone on the last tile of the walk: they're there (as close as it gets). */
+export function walk(s: SimState, m: Mover, speed: number, dt: number) {
+  if (m.path.length && solidAt(s, m.path[0], m)) {
+    if (m.path.length === 1) { m.path = []; m.progress = 0; m.blocked = 0; return; }
+    m.blocked = (m.blocked ?? 0) + dt;
+    // Two who keep stepping round each other in a narrow spot (each wants where the other stands) build up `jam`,
+    // which only drains slowly, so one of them squeezes past in the end instead of dancing all night.
+    m.jam = (m.jam ?? 0) + dt;
+    if (m.blocked < BODIES.pass && m.jam < BODIES.jam) {
+      m.progress = 0;
+      if (m.blocked >= BODIES.side) {
+        const g = m === s.runner ? rgrid(s) : grid(s), end = m.path[m.path.length - 1], side = sidestep(s, g, m, m.path[1]);
+        if (side) { m.path = [side, ...g.path(side, end)]; m.blocked = 0; step(m, speed, dt); }
+      }
+      return;
+    }
+  }
+  m.blocked = 0;
+  if (m.jam) m.jam = Math.max(0, m.jam - dt * BODIES.jamDrain);
+  step(m, speed, dt);
+}
+// Progress carries over a re-plan (hunters re-plan every game minute mid-chase), so no partial step is lost.
+export const goTo = (g: Grid, m: Mover, to: Pos) => { m.path = g.path(m.pos, g.nearestWalkable(to)); if (!m.path.length) m.progress = 0; };
+export const runnerHidden = (s: SimState) => s.runner.sleep?.quality === 'couch' || s.runner.hiding || !!s.travel || s.onboard?.phase === 'drive';
+export const inChase = (s: SimState) => s.hunters.some((h) => h.district === s.d && h.mode === 'chase');
+/** Bedtime (22:00–07:00): people walk to their own door and go in. Inside they can't be seen, met, or questioned. */
+export const bedtime = (tm: number) => { const h = hour(tm); return h >= 22 || h < 7; };
+/** The street tile at a person's front door (home is the house cell itself). */
+const doors = new WeakMap<Npc, { home: Pos; door: Pos }>();
+export const doorOf = (n: Npc) => {
+  const c = doors.get(n);
+  if (c && c.home === n.home) return c.door;
+  const door = CITY[n.district].grid.nearestWalkable(n.home);
+  doors.set(n, { home: n.home, door });
+  return door;
+};
+export const npcInBed = (s: SimState, n: Npc) => bedtime(s.t) && dist(n.pos, doorOf(n)) < 1.5 && s.escort?.npc !== n.id && s.goal?.npc !== n.id && s.stay?.npc !== n.id && s.talk?.npc !== n.id;
+export function note(s: SimState, kind: LogKind, text: string, extra: Partial<LogEntry> = {}) {
+  s.log.push({ t: s.t, d: s.d, kind, text, ...extra });
+}
