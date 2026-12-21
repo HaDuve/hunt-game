@@ -9,7 +9,7 @@ import Svg, { Circle, G, Line, Rect, Text as SvgText } from 'react-native-svg';
 import { CITY, KINDS, kindOf, DistrictKey } from '../../../src/survival/city';
 import { ALIAS_MAX, Appearance, ContactRec, HOODS, LEAKS, PERKS, PerkKey, RANKS, SCAR, TRAITS, Trait, offerTitle, rewardInfo } from '../../../src/survival/meta';
 import { HACKERS } from '../../../src/survival/cast';
-import { HABITS, topHabit, type Reads } from '../../../src/survival/ranks';
+import { HABITS, SKILLS, topHabit, type CorpSkill, type Reads } from '../../../src/survival/ranks';
 import { CONTACT_PERK, DISTRICT_LORE, HACKER_LORE, contactHistory, contactLore } from '../../../src/survival/lore';
 import { PORTRAIT_PX } from '../../../src/survival/portrait3d';
 import type { Debrief } from '../../../src/survival/story';
@@ -483,10 +483,14 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
 }
 
 /** What each rank does, for the lineup's cards (owner QA, Dec 2026). */
-const RANK_HINT = (h: { name: string; rank: number; squad: number; where: string }): HintBody => h.rank === 2
-  ? { title: h.name, sub: 'Boss', icon: 'crown', tone: T.coral, text: 'Runs the hunt city-wide. Moves rookies to wherever you were last pinged, and calls in other districts when you\'re spotted.', rows: [['pin', `Commands from ${h.where}`]] }
+/** An officer's skills as hint rows: the ones the corps learned, then the ones that can unlock during the run. */
+const skillRows = (who: 'boss' | 'elite', known: string[]): [string, string][] => (Object.keys(SKILLS) as CorpSkill[])
+  .filter((k) => SKILLS[k].who === who && (SKILLS[k].when === 'run' || known.includes(k)))
+  .map((k) => { const x = SKILLS[k]; return [x.icon, `${x.name}: ${x.text}${x.when === 'run' ? ` (${x.unlock.replace(/\.$/, '').toLowerCase()})` : ''}`] as [string, string]; });
+const RANK_HINT = (h: { name: string; rank: number; squad: number; where: string; skills?: string[] }): HintBody => h.rank === 2
+  ? { title: h.name, sub: 'Boss', icon: 'crown', tone: T.coral, text: 'Runs the hunt city-wide. Moves rookies to wherever you were last pinged, and calls in other districts when you\'re spotted.', rows: [['pin', `Commands from ${h.where}`], ...skillRows('boss', h.skills ?? [])] }
   : h.rank === 1
-    ? { title: h.name, sub: `Elite · squad of ${h.squad}`, icon: 'rank', tone: T.coral, text: 'Gives the orders in their district: when you\'re spotted or lost, their hunters flank, block and hold the gap.', rows: [['pin', `Starts in ${h.where}`]] }
+    ? { title: h.name, sub: `Elite · squad of ${h.squad}`, icon: 'rank', tone: T.coral, text: 'Gives the orders in their district: when you\'re spotted or lost, their hunters flank, block and hold the gap.', rows: [['pin', `Starts in ${h.where}`], ...skillRows('elite', h.skills ?? [])] }
     : { title: h.name, sub: 'Rookie', icon: 'eye', tone: T.coral, text: 'Patrols and passes on what they see. Takes orders, never gives them.', rows: [['pin', `Starts in ${h.where}`]] };
 /** Briefing 2 of 2, the threat (decision 87, 108): where you drop on the city plan, who hunts you, then hold to deploy. No scrolling. */
 export function Lineup({ insets }: { insets: { top: number; bottom: number } }) {
@@ -527,6 +531,8 @@ export function Lineup({ insets }: { insets: { top: number; bottom: number } }) 
                 {h.rank > 0 ? <Icon e={h.rank === 2 ? 'crown' : 'rank'} size="xs" color={h.rank === 2 ? T.ink : T.amber} /> : null}
                 <Text style={type.tele('xs', h.nemesis ? T.coral : h.rank === 2 ? T.ink : T.amber)} numberOfLines={1}>{h.rank === 1 && h.squad ? `${RANKS[h.rank]} +${h.squad}` : RANKS[h.rank]}</Text>
               </View>
+              {/* skills the corps learned between runs (owner QA, Dec 2026) */}
+              {h.skills.length ? <View style={{ flexDirection: 'row', gap: u(3) }}>{h.skills.map((k) => <Icon key={k} e={SKILLS[k as CorpSkill].icon} size="xs" color={T.coral} />)}</View> : null}
               {h.nemesis ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(4) }}><Icon e="skull" size="xs" color={T.coral} />{b.traits.map((t) => <Icon key={t} e={TRAITS[t].icon} size="xs" color={T.coral} />)}</View> : null}
               </Info>
             </Animated.View>
@@ -789,7 +795,7 @@ export function Spoils({ insets }: { insets: { top: number; bottom: number } }) 
     const s = x.spoils, m = x.meta, cards = s ? s.cards : m.offer?.cards ?? [];
     return {
       slot: !!s?.settled.slot, slots: m.slots, hasOffer: !!m.offer, picks: m.offer?.picks ?? 0,
-      nem: s?.settled.nemesis ?? null, contacts: s?.settled.contacts ?? [],
+      nem: s?.settled.nemesis ?? null, contacts: s?.settled.contacts ?? [], corpSkill: s?.settled.corpSkill ?? null,
       cards: cards.map((c) => ({ c, info: rewardInfo(c), got: !!s?.got.includes(c), gone: !s?.got.includes(c) && (!m.offer || !m.offer.cards.includes(c)) })),
     };
   });
@@ -807,6 +813,16 @@ export function Spoils({ insets }: { insets: { top: number; bottom: number } }) 
       {/* The long-term goal stays in view between runs (decision 182). */}
       <Animated.View style={dealIn(0)}><GoalTrack crew={goal.crew} ng={goal.ng} wins={goal.wins} /></Animated.View>
       {sp.slot ? <Animated.View accessible accessibilityLabel={`New ${CAT.perk.one} slot: bring ${sp.slots} ${CAT.perk.many} into every run.`} style={[dealIn(0), { flexDirection: 'row', gap: u(12), alignItems: 'center', padding: u(12), borderRadius: u(r.sm), borderWidth: 1, borderColor: `${T.mint}55`, backgroundColor: `${T.mint}12` }]}><Icon e="plus" size="lg" color={T.mint} /><Animated.View style={popChip}><Pips n={sp.slots} of={sp.slots} color={T.mint} size={12} gap={6} pop /></Animated.View>{/* Owner request: the dots alone didn't say what was won. */}<Text style={font('md', '700', { color: T.mint, flex: 1 })}>{`New ${CAT.perk.one} slot: bring ${sp.slots} ${CAT.perk.many} into every run.`}</Text></Animated.View> : null}
+      {sp.corpSkill ? (
+        <Animated.View accessible accessibilityLabel={`The corps learned ${SKILLS[sp.corpSkill].name}: ${SKILLS[sp.corpSkill].text}`} style={[fadeIn(400), { flexDirection: 'row', gap: u(12), alignItems: 'center', padding: u(12), borderRadius: u(r.sm), borderWidth: 1, borderColor: `${T.coral}55`, backgroundColor: A.danger(0.1) }]}>
+          <View style={{ width: u(44), height: u(44), borderRadius: u(r.md), alignItems: 'center', justifyContent: 'center', backgroundColor: `${T.coral}1c`, borderWidth: 1, borderColor: `${T.coral}55` }}><Icon e={SKILLS[sp.corpSkill].icon} size="xl" color={T.coral} /></View>
+          <View style={{ flex: 1, gap: u(2) }}>
+            <Text style={type.tele('xs', T.coral)}>{`The corps learned · ${SKILLS[sp.corpSkill].who === 'boss' ? 'Boss' : 'Elites'}`}</Text>
+            <Text style={type.title('lg')}>{SKILLS[sp.corpSkill].name}</Text>
+            <Text style={type.body('sm')}>{SKILLS[sp.corpSkill].text}</Text>
+          </View>
+        </Animated.View>
+      ) : null}
       {nem ? <NemesisDossier n={nem.rec} old={nem.kind === 'replaced' ? nem.old?.name : undefined} headline={head} promoted={nem.kind === 'promoted'} fresh={nem.learned} big beaten={nem.kind === 'beaten'} anim={fadeIn(250)} /> : null}
       {sp.cards.length ? (
         <View style={{ gap: u(8) }}>

@@ -185,3 +185,50 @@ describe('orders flow down, information flows up', () => {
     expect(bossIntel(s).length).toBe(0);
   });
 });
+
+describe('officer skills (owner QA, Dec 2026)', () => {
+  it('a catch teaches the corps a skill for the catcher\'s rank; it carries into the next run', async () => {
+    const { nextSkill, SKILLS } = await import('./ranks');
+    expect(SKILLS[nextSkill([], BOSS)!].who).toBe('boss');
+    expect(SKILLS[nextSkill([], ROOKIE)!].who).toBe('elite');
+    const all = Object.keys(SKILLS).filter((k) => SKILLS[k as keyof typeof SKILLS].when === 'between');
+    expect(nextSkill(all as never, BOSS)).toBeNull();
+    const m = newMeta();
+    m.corps = corps();
+    const a = settle(m, sum({ catcher: { ...sum().catcher!, rank: BOSS } }), 1);
+    expect(a.corpSkill).toBe('uplink');
+    expect(m.corps!.skills).toEqual(['uplink']);
+    const s = newSim(2, planRun(m, 2));
+    expect(s.corpSkills).toEqual(['uplink']);
+  });
+  it('uplink: pings land tighter', async () => {
+    const { corpHas } = await import('./sim');
+    const a = newSim(3), b = newSim(3);
+    b.corpSkills = ['uplink'];
+    expect(corpHas(b, 'uplink')).toBe(true);
+    a.ping.next = a.t; b.ping.next = b.t;
+    tick(a, 0.25); tick(b, 0.25);
+    expect(b.ping.last!.r).toBeCloseTo(a.ping.last!.r * 0.85);
+  });
+  it('run skills unlock mid-run: Dragnet on day 4, Marked for an elite who spots you twice', async () => {
+    const { corpHas } = await import('./sim');
+    const s = newSim(4);
+    expect(corpHas(s, 'dragnet')).toBe(false);
+    s.t += 3 * 1440; s.nextSpread = s.t;
+    tick(s, 0.25);
+    expect(corpHas(s, 'dragnet')).toBe(true);
+    expect(s.toasts.some((t) => /unlocked .*Dragnet/.test(t.text))).toBe(true);
+    const e = newSim(5), el = huntersHere(e).find((h) => rankOf(h) === ELITE_RANK)!;
+    expect(corpHas(e, 'marked', el)).toBe(false);
+    for (let i = 0; i < 2; i++) {
+      el.mode = 'patrol'; el.suspicion = 100; el.blindUntil = 0;
+      el.pos = { ...e.runner.pos }; el.path = [];
+      // Force a fresh sighting: the elite stands on you and is sure.
+      tick(e, 0.05);
+      e.result = null;
+    }
+    expect(e.spots![el.id]).toBe(2);
+    expect(corpHas(e, 'marked', el)).toBe(true);
+    expect(corpHas(e, 'marked', huntersHere(e).find((h) => h !== el)!)).toBe(false);
+  });
+});

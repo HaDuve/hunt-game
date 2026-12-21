@@ -28,7 +28,8 @@ export const rankOfKit = (kit?: number): Rank => (kit === KIT_BOSS ? BOSS : kit 
 /** A named officer: the boss or one of the elites. */
 export type Officer = { name: string; app: Appearance };
 /** The corp's officers. Rookies are new faces every run. */
-export type Corps = { boss: Officer; elites: Officer[] };
+/** The corps' officers, and what they learned between runs (SKILLS). */
+export type Corps = { boss: Officer; elites: Officer[]; skills?: CorpSkill[] };
 
 // ---------- what your nemesis remembers ----------
 /** Habits hunters can tell from pings and chases. */
@@ -124,4 +125,27 @@ export function bossOrder(count: number[], intel: { d: number; heat: number }[],
   const heat = (d: number) => intel.filter((x) => x.d === d).reduce((a, x) => a + x.heat, 0);
   const from = count.map((n, d) => ({ n, d })).filter((x) => x.d !== hot.d && x.n >= 2).sort((a, b) => heat(a.d) - heat(b.d) || b.n - a.n)[0];
   return from ? { from: from.d, to: hot.d } : null;
+}
+
+// ---------- officer skills (owner QA, Dec 2026) ----------
+/** What the boss and the elites can learn. `when`: 'between' skills the corps keeps between runs (learned from a catch,
+ *  like your perks); 'run' skills unlock during a run when something happens, and last until it ends. */
+export type CorpSkill = 'uplink' | 'reinforce' | 'dragnet' | 'pincer' | 'climber' | 'sweep' | 'marked';
+export const SKILLS: Record<CorpSkill, { icon: string; name: string; who: 'boss' | 'elite'; when: 'between' | 'run'; text: string; unlock: string }> = {
+  uplink: { icon: '📡', name: 'Satellite uplink', who: 'boss', when: 'between', text: 'Pings land 15% tighter.', unlock: 'Learned from a catch.' },
+  reinforce: { icon: '📻', name: 'Reinforcements', who: 'boss', when: 'between', text: '"All units" brings hunters from next door more often (+5 points).', unlock: 'Learned from a catch.' },
+  dragnet: { icon: '🚨', name: 'Dragnet', who: 'boss', when: 'run', text: 'The boss may send one more hunter where you were pinged (3 instead of 2).', unlock: 'Unlocks on day 4 of a run.' },
+  pincer: { icon: '🛡', name: 'Pincer', who: 'elite', when: 'between', text: 'An elite\'s squad holds its cut-off 40% longer after a sighting.', unlock: 'Learned from a catch.' },
+  climber: { icon: '🦎', name: 'Roof drills', who: 'elite', when: 'between', text: 'Elites leap roof gaps after you, not just climb ladders.', unlock: 'Learned from a catch.' },
+  sweep: { icon: '🔦', name: 'Grid sweep', who: 'elite', when: 'run', text: 'Searches in this elite\'s district widen 15% faster.', unlock: 'Unlocks for an elite whose district loses you in a chase.' },
+  marked: { icon: '🎯', name: 'Marked', who: 'elite', when: 'run', text: 'This elite notices you 10% further away.', unlock: 'Unlocks for an elite who spots you twice in a run.' },
+};
+/** How strong each skill is (tests and balance read them here). */
+export const SKILL_K = { uplink: 0.85, reinforce: 0.05, dragnetDay: 4, pincer: 1.4, sweep: 1.15, marked: 1.1, markedAfter: 2 };
+/** The skills the corps can still learn between runs, in the order a catch teaches them: a boss catch teaches a boss skill
+ *  first, any other catch an elite skill first, then whatever is left. Pure. */
+export function nextSkill(known: readonly CorpSkill[], catcherRank: Rank): CorpSkill | null {
+  const open = (Object.keys(SKILLS) as CorpSkill[]).filter((k) => SKILLS[k].when === 'between' && !known.includes(k));
+  const want = catcherRank === BOSS ? 'boss' : 'elite';
+  return open.find((k) => SKILLS[k].who === want) ?? open[0] ?? null;
 }

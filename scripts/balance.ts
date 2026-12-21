@@ -25,6 +25,9 @@ Object.assign(CARRY, JSON.parse(process.env.CARRY ?? '{}'));
 import { BOSS_INTEL, READ_BONUS } from '../src/survival/sim';
 Object.assign(BOSS_INTEL, JSON.parse(process.env.BOSS ?? '{}'));
 Object.assign(READ_BONUS, JSON.parse(process.env.READ ?? '{}'));
+// SKILL='{"dragnetDay":9}' overrides the officer skills.
+import { SKILL_K } from '../src/survival/ranks';
+Object.assign(SKILL_K, JSON.parse(process.env.SKILL ?? '{}'));
 import { KINDS } from '../src/survival/city';
 import { PerkKey, newMeta, planRun } from '../src/survival/meta';
 
