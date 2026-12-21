@@ -48,8 +48,8 @@ export function Title({ insets }: { insets: { top: number; bottom: number } }) {
       <Scanlines />
       <Animated.View pointerEvents="none" style={[fill, grad(`linear-gradient(180deg, transparent 62%, ${A.amber(0.06)})`), flicker]} />
       <View style={{ flex: 1, width: '100%', maxWidth: u(400), alignSelf: 'center', justifyContent: 'flex-end', gap: u(10), paddingHorizontal: u(22), paddingBottom: u(30 + insets.bottom) }}>
-        <GlitchLogo text="SURVIVE" size={66} color={T.ink} glow={A.cyan(0.32)} spacing={-1} delay={0} />
-        <GlitchLogo text={t('THE CITY')} size={40} color={T.magenta} glow={tint(T.magenta, 0.4)} spacing={6} delay={150} />
+        {/* The game's name, the same in every language (QA: "Überlebe die Stadt" read oddly in German). */}
+        <GlitchLogo text="MANHUNT" size={66} color={T.ink} glow={tint(T.magenta, 0.4)} spacing={-1} delay={0} />
         {/* The long-term goal (decision 182): three copies out and the story breaks. Shown from the first run on, so the
             player knows where this ends; New Game+ only wears its crown once the twist has happened. */}
         <Animated.View style={[{ gap: u(6), marginTop: u(10) }, tin(500)]}>
