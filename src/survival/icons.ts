@@ -76,7 +76,7 @@ export const GLYPHS: Record<string, Glyph> = {
   log: { d: 'M5 3h11l3 3v15H5zM8 9h8M8 13h8M8 17h5' },
   map: { d: 'M3 6l6-2.5l6 2.5l6-2.5v15l-6 2.5l-6-2.5l-6 2.5zM9 3.5v15M15 6v15' },
   joker: { d: 'M8 3h11v15H8zM5 6v15h11', f: 'M13.5 6.8l2 3.7l-2 3.7l-2-3.7z' },
-  // the three item systems (decision 181): a terminal for hacks, a slot cartridge for mods, a bionic eye for implants
+  // the three item systems (decision 178): a terminal for hacks, a slot cartridge for mods, a bionic eye for implants
   hack: { d: 'M3 4h18v16H3zM3 8h18M6.5 11.5l3 2.5l-3 2.5M11.5 17h5' },
   mod: { d: 'M4 4h16v10H4zM7 14v5M10.3 14v5M13.7 14v5M17 14v5M7 7.5h5v3H7z' },
   implant: { d: `${circ(12, 12, 8.5)}M2 12h3M19 12h3M12 2v3M12 19v3`, f: circ(12, 12, 3) },

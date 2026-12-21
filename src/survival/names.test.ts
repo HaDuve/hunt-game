@@ -9,7 +9,7 @@ import { GLYPHS, glyphOf } from './icons';
 
 const OLD = /\b(jokers?|perks?|skills?)\b/i;
 
-describe('the cyberpunk rebrand: hacks, mods, implants (decision 181)', () => {
+describe('the cyberpunk rebrand: hacks, mods, implants (decision 178)', () => {
   it('every item takes its name from the one strings table', () => {
     for (const [k, v] of Object.entries(JOKER_INFO)) expect(v.name, k).toBe(JOKER_NAME[k as keyof typeof JOKER_NAME]);
     for (const [k, v] of Object.entries(PERKS)) expect(v.name, k).toBe(PERK_NAME[k as keyof typeof PERK_NAME]);
