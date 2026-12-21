@@ -8,6 +8,7 @@ import { DISTRICT_LORE } from '../../../src/survival/lore';
 import { planAt, planBox } from './mapGeom';
 import { Press } from './focus';
 import type { HintBody } from './hint';
+import { u } from './theme';
 
 /** What the card says about one district right now. */
 export type DistrictNow = { here?: boolean; hunters?: number; nemesis?: boolean; signal?: boolean; rumour?: boolean; exit?: boolean; friends?: boolean; fresh?: boolean; pin?: boolean };
@@ -44,7 +45,7 @@ export function MapHotspots({ W, H, card, onPick, level }: { W: number; H: numbe
         return (
           <Press key={c.id} accessibilityRole={onPick ? 'button' : 'text'} accessibilityLabel={onPick ? `${c.name}: set a waypoint` : c.name} tip={card(c.id)} level={level} noFocus={!onPick} noScale
             sound={onPick ? 'confirm' : 'none'} onPress={(e) => pick(e)} padPress={() => pick()}
-            style={(st) => [{ position: 'absolute', ...rect, borderRadius: 4, borderWidth: 1.5, borderColor: (st as { hovered?: boolean }).hovered ? c.color : 'transparent', backgroundColor: (st as { hovered?: boolean }).hovered ? `${c.color}18` : 'transparent' },
+            style={(st) => [{ position: 'absolute', ...rect, borderRadius: u(4), borderWidth: 1.5, borderColor: (st as { hovered?: boolean }).hovered ? c.color : 'transparent', backgroundColor: (st as { hovered?: boolean }).hovered ? `${c.color}18` : 'transparent' },
               Platform.OS === 'web' ? ({ cursor: onPick ? 'crosshair' : 'help', transitionProperty: 'border-color, background-color', transitionDuration: '140ms' } as unknown as ViewStyle) : null, { boxShadow: (st as { hovered?: boolean }).hovered ? `0 0 14px ${c.color}55` : undefined } as ViewStyle]} />
         );
       }) : null}
