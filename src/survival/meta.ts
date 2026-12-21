@@ -3,6 +3,7 @@
 import { CityLayout, DistrictKey, KINDS, MAX_DISTRICTS, MIN_DISTRICTS, Role, STARTER, planCity } from './city';
 
 import { HACKERS } from './cast';
+import { BOSS, Corps, ELITES, ELITE_RANK, KIT_BOSS, KIT_ELITE, Officer, Rank, RankChange, Reads, ROOKIE, kitFor, promote, rankIn, remember } from './ranks';
 import { CAT, JOKER_NAME, PERK_NAME } from './names';
 
 // ---------- looks ----------
@@ -82,8 +83,30 @@ export const LEARNS: Record<string, Trait> = {
   ping: 'bloodhound', ratted: 'bloodhound', traced: 'bloodhound', wanted: 'bloodhound',
   outrun: 'sprinter', slow: 'sprinter', surrounded: 'sprinter', zapped: 'climber', roof: 'climber',
 };
-export const RANKS = ['Rookie', 'Agent', 'Veteran', 'Legend'] as const;
-export type NemesisRec = { name: string; app: Appearance; rank: number; traits: Trait[]; caught: number; since: number };
+/** The ranks (owner QA, Dec 2026): Rookie, Elite, Boss. A nemesis holds one of them like any hunter (ranks.ts). */
+export { RANKS } from './ranks';
+/** `rank`: 0 rookie, 1 elite, 2 boss. `reads`: what they remember of how you run (ranks.ts HABITS). */
+export type NemesisRec = { name: string; app: Appearance; rank: number; traits: Trait[]; caught: number; since: number; reads?: Reads };
+
+// ---------- the corps (owner QA, Dec 2026) ----------
+/** A fresh boss and three elites, named and dressed for their rank. Pure (given `r`). */
+export function newCorps(r: () => number): Corps {
+  const used = new Set<string>();
+  const officer = (rank: Rank): Officer => {
+    let name = hunterName(r);
+    for (let k = 0; used.has(name) && k < 40; k++) name = hunterName(r);
+    used.add(name);
+    return { name, app: { ...randomLook(r), kit: kitFor(rank, 0) } };
+  };
+  return { boss: officer(BOSS), elites: Array.from({ length: ELITES }, () => officer(ELITE_RANK)) };
+}
+/** One new officer for a slot that opened up, never a name already in the corps. */
+function freshOfficer(c: Corps, rank: Rank, r: () => number): Officer {
+  const taken = new Set([c.boss.name, ...c.elites.map((e) => e.name)]);
+  let name = hunterName(r);
+  for (let k = 0; taken.has(name) && k < 40; k++) name = hunterName(r);
+  return { name, app: { ...randomLook(r), kit: kitFor(rank, 0) } };
+}
 
 // ---------- contacts ----------
 /** Someone who became loyal: they remember you in later runs (decision 82). */
@@ -115,6 +138,8 @@ export type Meta = {
   /** A district unlocked last time is guaranteed in the next run. */
   fresh: DistrictKey | null;
   nemesis: NemesisRec | null; contacts: ContactRec[];
+  /** The corp's boss and elites, kept between runs (owner QA, Dec 2026). Your nemesis may be one of them. */
+  corps?: Corps;
   /** Rewards on offer and how many to pick (survives a reload between runs). */
   offer: { cards: Reward[]; picks: number } | null;
   /** Who you are next run (decision 131): handle and hoodie colour. Empty alias: not picked yet. */
@@ -151,6 +176,11 @@ export function parseMeta(raw: string | null): Meta {
       if (typeof out.ng !== 'number') out.ng = 0;
       // Saves from before the safehouse was a perk: you own every starter perk.
       for (const k of STARTER_PERKS) if (!out.perks.includes(k)) out.perks.push(k);
+      // Saves from before the chain of command: the old four nemesis ranks fold onto three, and the corps is drawn.
+      if (!out.corps) {
+        if (out.nemesis) out.nemesis = { ...out.nemesis, rank: [0, 1, 1, 2][Math.max(0, Math.min(3, out.nemesis.rank | 0))] };
+        out.corps = corpsWith(newCorps(rngOf(out.runs * 7919 + 17)), out.nemesis);
+      }
       // Older saves could owe two picks: it's one now.
       if (out.offer) out.offer.picks = 1;
       return out;
@@ -173,6 +203,8 @@ export type RunSetup = {
   /** Slot (index into keys) you start in. */
   start: number;
   perks: PerkKey[]; nemesis: NemesisRec | null;
+  /** The boss and elites this run (owner QA, Dec 2026). None: drawn from the run's seed. */
+  corps?: Corps;
   /** Slot the nemesis patrols. */
   nemesisAt: number;
   contacts: ContactRec[];
@@ -206,7 +238,7 @@ export function planRun(m: Meta, seed: number): RunSetup {
   return {
     run: m.runs + 1, keys, mirror: r() < 0.5, layout, start,
     perks: m.loadout.filter((p) => m.perks.includes(p)).slice(0, m.slots),
-    nemesis: m.nemesis, nemesisAt: others[Math.floor(r() * others.length)],
+    nemesis: m.nemesis, nemesisAt: others[Math.floor(r() * others.length)], corps: m.corps ? structuredCorps(m.corps) : undefined,
     contacts: m.contacts.filter((c) => keys.includes(c.key)),
     // Playtest feedback: after the first run, you drop in at a random time of day (in quarter hours).
     startAt: m.runs >= 1 ? Math.floor(r() * 96) * 15 : 8 * 60,
@@ -227,7 +259,9 @@ export type RunSummary = {
   cause: string | null;
   start: DistrictKey;
   /** The hunter who caught you, if any. */
-  catcher: { name: string; app: Appearance; nemesis: boolean } | null;
+  catcher: { name: string; app: Appearance; nemesis: boolean; rank?: number } | null;
+  /** What the hunters could tell about how you run this run (pings and chases): your nemesis remembers it. */
+  habits?: Reads;
   /** Your nemesis was in the city this run. */
   nemesisInPlay: boolean;
   /** Days survived and shards found, for personal bests. */
@@ -239,7 +273,7 @@ export type RunSummary = {
 };
 export type Settled = {
   /** What happened to your nemesis. */
-  nemesis: { kind: 'new' | 'promoted' | 'replaced' | 'beaten'; rec: NemesisRec; old?: NemesisRec; learned?: Trait } | null;
+  nemesis: { kind: 'new' | 'promoted' | 'replaced' | 'beaten'; rec: NemesisRec; old?: NemesisRec; learned?: Trait; change?: RankChange; successor?: Officer } | null;
   contacts: ContactRec[];
   /** The third perk slot opened this run. */
   slot?: boolean;
@@ -271,23 +305,36 @@ export function settle(m: Meta, sum: RunSummary, seed: number): Settled {
   m.fresh = null;
   let nem: Settled['nemesis'] = null;
   const learned = sum.cause ? LEARNS[sum.cause] : undefined;
+  const corps = m.corps ??= newCorps(rngOf(seed ^ 0x2c1b3c6d));
   if (sum.kind === 'caught' && sum.catcher) {
     if (sum.catcher.nemesis && m.nemesis) {
       const n = m.nemesis;
       n.caught += 1;
-      n.rank = Math.min(RANKS.length - 1, n.rank + 1);
       const t = learned && !n.traits.includes(learned) ? learned : (Object.keys(TRAITS) as Trait[]).find((k) => !n.traits.includes(k));
       if (t) n.traits.push(t);
-      nem = { kind: 'promoted', rec: n, learned: t };
+      // A nemesis who catches you again goes up a rank; whoever held it steps down (owner QA, Dec 2026).
+      const change = promote(corps, n, clampRank(n.rank), r);
+      n.rank = change.to; n.app = { ...n.app, kit: change.to === ROOKIE ? n.app.kit : kitFor(change.to, 0) };
+      n.reads = remember(n.reads, sum.habits);
+      nem = { kind: 'promoted', rec: n, learned: t, change };
     } else {
-      const rec: NemesisRec = { name: sum.catcher.name, app: sum.catcher.app, rank: 0, traits: [learned ?? 'eagle'], caught: 1, since: m.runs };
-      nem = { kind: m.nemesis ? 'replaced' : 'new', rec, old: m.nemesis ?? undefined, learned: rec.traits[0] };
+      // A new nemesis: catching you is their ticket up a rank too.
+      const was = clampRank(sum.catcher.rank ?? ROOKIE);
+      const rec: NemesisRec = { name: sum.catcher.name, app: sum.catcher.app, rank: was, traits: [learned ?? 'eagle'], caught: 1, since: m.runs, reads: remember(undefined, sum.habits) };
+      const change = promote(corps, rec, was, r);
+      rec.rank = change.to; rec.app = { ...rec.app, kit: change.to === ROOKIE ? rec.app.kit : kitFor(change.to, 0) };
+      nem = { kind: m.nemesis ? 'replaced' : 'new', rec, old: m.nemesis ?? undefined, learned: rec.traits[0], change };
       m.nemesis = rec;
     }
   } else if (sum.kind === 'win' && sum.nemesisInPlay && m.nemesis) {
-    nem = { kind: 'beaten', rec: m.nemesis };
+    // Off the case: an officer's seat goes to someone new.
+    const n = m.nemesis, rank = rankIn(corps, n.name);
+    let successor: Officer | undefined;
+    if (rank === BOSS) corps.boss = successor = freshOfficer(corps, BOSS, r);
+    else if (rank === ELITE_RANK) { const i = corps.elites.findIndex((e) => e.name === n.name); corps.elites[i] = successor = freshOfficer(corps, ELITE_RANK, r); }
+    nem = { kind: 'beaten', rec: n, successor };
     m.nemesis = null;
-  }
+  } else if (m.nemesis) m.nemesis.reads = remember(m.nemesis.reads, sum.habits);
   // Contacts who were in the city this run add what they did to their record.
   for (const x of sum.met ?? []) {
     const c = m.contacts.find((o) => o.name === x.name && o.key === x.key);
@@ -316,6 +363,8 @@ export function newGamePlus(m: Meta): NemesisRec | null {
   m.lastCrew = m.crew;
   m.crew = [];
   m.nemesis = null;
+  // A new playthrough, a new chain of command.
+  m.corps = newCorps(rngOf(m.runs * 104729 + m.ng));
   return arrested;
 }
 
@@ -360,4 +409,15 @@ export function offerTitle(cards: Reward[], picks: number): { title: string } {
 /** Where the end screens' button leads: the pick while one is open, otherwise the next run (its icon, not a sentence). */
 export function nextStep(cards: Reward[], picks: number): 'pick' | 'run' {
   return cards.length && picks ? 'pick' : 'run';
+}
+
+// ---------- corps helpers ----------
+const clampRank = (n: number): Rank => (n >= 2 ? BOSS : n >= 1 ? ELITE_RANK : ROOKIE);
+const structuredCorps = (c: Corps): Corps => ({ boss: { ...c.boss, app: { ...c.boss.app } }, elites: c.elites.map((e) => ({ ...e, app: { ...e.app } })) });
+/** Put a nemesis who holds an officer's rank into the corps (old saves): in the boss's seat or an elite's. */
+function corpsWith(c: Corps, n: NemesisRec | null): Corps {
+  if (!n || n.rank < 1 || rankIn(c, n.name) === n.rank) return c;
+  if (n.rank >= 2) c.boss = { name: n.name, app: { ...n.app, kit: KIT_BOSS } };
+  else c.elites[c.elites.length - 1] = { name: n.name, app: { ...n.app, kit: KIT_ELITE } };
+  return c;
 }

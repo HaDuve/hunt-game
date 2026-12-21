@@ -21,6 +21,10 @@ import { CARRY, PURSUIT, SEARCH } from '../src/survival/pursuit';
 Object.assign(SEARCH, JSON.parse(process.env.SEARCH ?? '{}'));
 Object.assign(PURSUIT, JSON.parse(process.env.PURSUIT ?? '{}'));
 Object.assign(CARRY, JSON.parse(process.env.CARRY ?? '{}'));
+// BOSS='{"cap":2}' overrides the boss's moves (owner QA, Dec 2026: chain of command).
+import { BOSS_INTEL, READ_BONUS } from '../src/survival/sim';
+Object.assign(BOSS_INTEL, JSON.parse(process.env.BOSS ?? '{}'));
+Object.assign(READ_BONUS, JSON.parse(process.env.READ ?? '{}'));
 import { KINDS } from '../src/survival/city';
 import { PerkKey, newMeta, planRun } from '../src/survival/meta';
 

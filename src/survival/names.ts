@@ -28,7 +28,7 @@ export const JOKER_NAME: Record<Joker, string> = {
   scan: 'trace.exe',
   regen: 'offgrid.exe',
   safehouse: 'safehouse.exe',
-  // The owner's QA-round hacks (jokers.ts, decision 183).
+  // The owner's QA-round hacks (jokers.ts, decision 184).
   adrenaline: 'adrenal.exe',
   flashbang: 'flash.exe',
   caltrops: 'snare.exe',
