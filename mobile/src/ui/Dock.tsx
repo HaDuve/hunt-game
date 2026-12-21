@@ -20,7 +20,8 @@ export type DockFrame = { stage: number; row: number };
 export function Dock({ frame }: { frame: DockFrame | null }) {
   const g = useGameObj();
   const mode = useGame((x) => (x.tip ? 'tip' : x.curMenu() ? 'sheet' : 'doing'));
-  const body = mode === 'tip' ? <TipCard /> : mode === 'sheet' ? <Sheet /> : <Doing />;
+  // No "doing" line (owner, Dec 2026: the space matters more): the dock shows a tip, the choice sheet, or just its tools.
+  const body = mode === 'tip' ? <TipCard /> : mode === 'sheet' ? <Sheet /> : null;
   const tools = (
     <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'space-between' }}>
       <View style={{ flexDirection: 'row', gap: 6 }}>
@@ -32,14 +33,11 @@ export function Dock({ frame }: { frame: DockFrame | null }) {
     </View>
   );
   if (!frame) return <View style={[glass, { padding: 8, gap: 8, borderRadius: r.lg }]}>{body}{tools}</View>;
-  // Thumb sticks: the action menu lives in the right-thumb area (Thumbs), the doing line in a slim stage of fixed height,
-  // and a first-time tip floats above the dock without changing its height.
+  // Thumb sticks: the action menu lives in the right-thumb area (Thumbs), and a first-time tip floats above the dock
+  // without changing its height.
   return (
     <View pointerEvents="box-none">
       {mode === 'tip' ? <View style={[glass, { position: 'absolute', left: 0, right: 0, bottom: '100%', marginBottom: 8, padding: 8, borderRadius: r.lg }]}><TipCard /></View> : null}
-      <View pointerEvents="box-none" style={{ height: frame.stage, justifyContent: 'flex-end' }}>
-        <View style={[glass, { padding: 6, borderRadius: r.lg }]}><Doing /></View>
-      </View>
       {frame.row ? <View pointerEvents="none" style={{ height: frame.row }} /> : <View pointerEvents="none" style={{ height: 7 }} />}
       <View style={[glass, { padding: 8, borderRadius: r.lg }]}>{tools}</View>
     </View>
@@ -86,19 +84,6 @@ function JokerButton() {
         </View>
       </Animated.View>
     </Pressable>
-  );
-}
-
-/** What you're doing right now (tap ✕ to stop), or one hint for what matters most. */
-function Doing() {
-  const g = useGameObj();
-  const d = useGame((x) => x.doing());
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 9, borderRadius: r.sm, paddingVertical: 6, paddingLeft: 10, paddingRight: 5, minHeight: 36, backgroundColor: d.idle ? 'transparent' : T.well, borderWidth: 1, borderColor: d.idle ? 'transparent' : T.edge }}>
-      <Icon e={d.icon} size={16} color={d.idle ? T.muted : T.cyan} />
-      <Text style={d.idle ? font(11.5, '500', { flex: 1, color: T.muted }) : font(12.5, '600', { flex: 1 })}>{d.label}</Text>
-      {d.stoppable ? <CloseBtn label="Stop" onPress={() => g.stop()} size={28} /> : null}
-    </View>
   );
 }
 
