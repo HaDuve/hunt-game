@@ -7,8 +7,9 @@ import { CATCH, CatchPhase, catchGrade, catchPhase, lockBox } from '../../../src
 import { beatMeaning, type Meaning } from '../ui/slamPlan';
 import { RADIO_MS, isRadio, type RadioFlash } from '../ui/debrief';
 import { drawGlyph, sayParts } from '../../../src/survival/icons';
-import { CITY, KINDS, gateArrival } from '../../../src/survival/city';
+import { CITY, KINDS } from '../../../src/survival/city';
 import { type MapPin, pinFromMap } from '../../../src/survival/gpsPin';
+import { roadToward } from '../../../src/survival/gpsRoute';
 import { Appearance, Escapee, HOODS, Meta, NemesisRec, Reward, RunSetup, Settled, addHelp, claim, cleanAlias, finalePending, newAlias, newGamePlus, newMeta, parseMeta, planRun, rivalCrew, settle, typingAlias } from '../../../src/survival/meta';
 import { Cell, INDOOR, Pos, SCALE, cellOf, dist } from '../../../src/survival/world';
 import {
@@ -494,8 +495,9 @@ export class Game {
     const p = this.gpsPin, s = this.s;
     if (!p || s.travel) return null;
     if (p.d === s.d) return { at: p.at, walk: p.walk };
-    const hop = nextHop(s.d, p.d);
-    return hop === null ? null : { at: null, walk: gateArrival(s.d, hop) };
+    // The road sign that gets you there soonest: fewest districts to cross, then the shortest walk (gpsRoute).
+    const road = roadToward(s.d, s.runner.pos, p.d, p.walk);
+    return road ? { at: null, walk: road.at } : null;
   }
   private checkPin() {
     const p = this.gpsPin, s = this.s;
