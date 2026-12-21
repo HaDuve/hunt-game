@@ -47,12 +47,14 @@ export const VERB_ICON: Record<string, string> = {
   jack: '📟', pick: '🪪', dealJoker: '💽', dealMeal: '🍲', dealShard: '💾',
   hop: '🤸', hide: '🫣', tip: '☎️', read: '📌', swap: '👕', leftovers: '🥐', tap: '🚰',
   browse: '🛒', restroom: '🚻', dryer: '🧺', nap: '💤', news: '📰', soup: '🍲', bed: '🛏️', sink: '🚰', order: '☕', sit: '🪑', relax: '🌳', pigeons: '🕊️', wash: '🫧',
+  hitch: '🛻', alarm: '📡',
 };
 export const SPOT_TITLE: Record<string, string> = {
   fountain: '⛲ Fountain', bin: '🗑️ Dumpster', bench: '🪑 Bench', park: '🌳 Park', clue: '💾 Dead drop', exit: '🚪 Backdoor', gate: '🛣️ Road out', subway: '🚇 Subway', van: '🚚 Delivery van',
   fence: '🚧 Fence', phone: '☎️ Phone booth', board: '📌 Notice board', clothes: '👕 Clothes bin', cafe: '☕ Café', shop: '🏪 Corner shop',
   cafeIn: '☕ Café (inside)', laundry: '🧺 Laundromat', library: '📚 Library', shelter: '🛏️ Night shelter',
   ladder: '🪜 Ladder', cable: '🧗 Cable', hatch: '🚪 Roof hatch', skylight: '🪟 Skylight', barrel: '🛢️ Rain barrel', garden: '🥬 Roof garden', leap: '🤸 Gap',
+  traffic: '🚦 Traffic',
 };
 export { JOKER_SHORT } from '../../../src/survival/jokers';
 
@@ -78,6 +80,7 @@ const TOAST_FX: Record<string, string> = {
   '💧': 'drink', '🚰': 'tap_water', '🚻': 'tap_water', '🗑️': 'rummage', '🍲': 'slurp', '🥐': 'eat', '☕': 'eat', '🍔': 'eat', '🛏️': 'sleep', '💤': 'sleep',
   '🃏': 'joker', '💽': 'joker', '🎭': 'joker', '🌑': 'joker', '💨': 'joker', '☎️': 'phone', '🧺': 'dryer', '🫣': 'hide', '🪞': 'mirror', '🤸': 'hop', '🤢': 'bad',
   '🛒': 'shop', '🏪': 'shop', '🛋️': 'love', '😍': 'love', '🚪': 'door', '🚕': 'lift', '🙂': 'gift', '🎁': 'gift', '😤': 'no', '🙅': 'no', '🔍': 'paper', '📚': 'paper',
+  '🛻': 'hop', '🔊': 'alarm', '🚗 SCREECH': 'screech', '🚗 It drove off': 'lift',
   '🕊️ The pigeons burst': 'flutter', '🕊️': 'coo', '📰': 'paper', '📌': 'paper', '👕': 'cloth', '👋': 'wake', '⏳': 'locked', '🧩': 'pickup', '💾': 'pickup',
 };
 /** Zoom steps: each one 1.3× closer, then back out (decision 72). */
@@ -185,7 +188,7 @@ const ARROWS = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'];
  *  place while you're chased and a meal otherwise; everything else in the spot's menu is under Ⓨ / the small "+" button. */
 export const PRIMARY: Record<string, string> = {
   fountain: 'drink', phone: 'tip', board: 'read', clothes: 'swap', cafe: 'order', shop: 'tap', cafeIn: 'restroom', laundry: 'sink',
-  library: 'news', shelter: 'soup', bench: 'sit', park: 'relax', subway: 'go', van: 'go', clue: 'pickup',
+  library: 'news', shelter: 'soup', bench: 'sit', park: 'relax', subway: 'go', van: 'go', clue: 'pickup', traffic: 'hitch',
 };
 /** The camera leans in the busier you are (owner, Dec 2026): standing, walking, something glowing in reach, doing something. */
 export const ENGAGE_ZOOM = { stand: 1, walk: 1.06, glow: 1.1, busy: 1.2, inMs: 700, outMs: 1100 };
@@ -208,7 +211,7 @@ export function nextHop(from: number, to: number): number | null {
 export const SHOUT_REACH = 40;
 /** Survival importance of a thing to act on: only breaks exact ties in the "Nearby" chooser, which is nearest first. */
 export const ACT_RANK: Record<string, number> = {
-  exit: 0, clue: 1, bin: 2, fence: 3, subway: 4, van: 5, gate: 6, fountain: 7, npc: 8, shelter: 9, cafe: 10, cafeIn: 10, shop: 11,
+  exit: 0, clue: 1, bin: 2, fence: 3, subway: 4, van: 5, traffic: 5, gate: 6, fountain: 7, npc: 8, shelter: 9, cafe: 10, cafeIn: 10, shop: 11,
   laundry: 12, clothes: 13, bench: 14, park: 15, library: 16, phone: 17, board: 18,
 };
 /** The "Nearby" chooser is nearest first (owner, Dec 2026; was fixed importance, decision 128). To keep slots from
@@ -2301,6 +2304,8 @@ export class Game {
       // Stepped out in the new district: fly back in (the departure shot in reverse).
       if (riding && !s.travel && !s.result) { this.arriveFx = { t0: now, dir: tripDir(riding.from, riding.to).dir }; this.menu = null; sfx.whoosh(1.2); this.emit(); }
     }
+    // Traffic (decision 188): every honk in your district sounds, the ones at you and the ones at someone else.
+    if (s.honkAt !== undefined && s.honkAt !== this.honkHeard) { this.honkHeard = s.honkAt; sfx.sfx('honk'); }
     this.camera(now, dtMs);
     this.checkPin();
     this.nightCues();
@@ -2317,6 +2322,7 @@ export class Game {
     return true;
   }
   private dt = 16;
+  private honkHeard: number | undefined;
   private torchesOn = new Set<number>();
   private warned: unknown = null;
   /** Night sounds: a click when a hunter you can see switches a flashlight on, a sting and buzz when a local is about to call. */

@@ -4,7 +4,7 @@
 // district's north side always leads to the district drawn north of it. Not every pair that touches has a road (a canal,
 // a rail cut or an expressway is in the way); only the metro and the vans skip the map.
 import { DISTRICT_NEON } from './neon';
-import { Cell, Grid, Pos, SCALE, centre } from './world';
+import { Cell, Grid, Pos, RoadAxis, SCALE, centre } from './world';
 
 /** Cells per district side: streets every 4th row/column, 3×3 cell blocks between them, and a one-cell ring of buildings
  *  round the edge that the road-out pockets cut into (QA notes). */
@@ -344,6 +344,14 @@ function layout_(def: DistrictDef, gates: Partial<Record<Side, number>>): { rows
   return { rows: g.map((row) => row.join('')), looks };
 }
 
+/** The street grid (owner QA, Dec 2026: traffic): a column or row of cells every 4th one, inside the edge ring. */
+export const onStreetLine = (x: number, y: number) => x >= EDGE && y >= EDGE && x < CW - EDGE && y < CH - EDGE && ((x - EDGE) % 4 === 0 || (y - EDGE) % 4 === 0);
+/** Which way a street cell runs (world.ts ROAD): 1 north-south, 2 east-west; 0 at a crossing (people cross there) or off the street. */
+export const roadAxis: RoadAxis = (x, y) => {
+  if (!onStreetLine(x, y)) return 0;
+  const col = (x - EDGE) % 4 === 0, row = (y - EDGE) % 4 === 0;
+  return col && row ? 0 : col ? 1 : 2;
+};
 export type District = DistrictDef & {
   /** Index in CITY this run (0 to n-1). */
   id: number;
@@ -393,7 +401,7 @@ export function buildCity(keys: DistrictKey[], mirror = false, layout?: CityLayo
     }
     const sig = `${key}|${Object.keys(gates).sort().join('')}`;
     let built = grids.get(sig);
-    if (!built) { const l = layout_(def, gates); built = { grid: new Grid(l.rows, def.lamps), looks: l.looks }; grids.set(sig, built); }
+    if (!built) { const l = layout_(def, gates); built = { grid: new Grid(l.rows, def.lamps, roadAxis), looks: l.looks }; grids.set(sig, built); }
     const { grid, looks } = built;
     // Spots people are put down on directly: on a tile they can stand on, beside a tree or a lamp post standing there.
     const streets = grid.spots('.').map((p) => grid.nearestWalkable(p));

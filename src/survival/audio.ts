@@ -367,6 +367,10 @@ const FX: Record<string, Fx> = {
     tone(o, o.t + 0.62, 295 * k, 'sine', 0.03, 0.04, 0.2, 262 * k);
   },
   flutter: (o) => { for (let i = 0; i < 10; i++) hiss(o, o.t + i * 0.055 + rnd(0, 0.02), 'bandpass', rnd(1100, 2400), 1.4, 0.09 * (1 - i / 14), 0.003, 0.04); },
+  // Traffic (decision 188): a two-note car horn, a tyre screech, and a car alarm's rising whoop.
+  honk: (o) => { const k = rnd(0.94, 1.06); for (const f of [392, 494]) tone(o, o.t, f * k, 'sawtooth', 0.045, 0.01, 0.38); hiss(o, o.t, 'bandpass', 900, 2, 0.03, 0.01, 0.36); },
+  screech: (o) => { tone(o, o.t, 2300, 'sawtooth', 0.025, 0.02, 0.5, 1700); hiss(o, o.t, 'bandpass', 3200, 3, 0.12, 0.02, 0.5, 2200); },
+  alarm: (o) => { for (let i = 0; i < 4; i++) tone(o, o.t + i * 0.3, 700, 'square', 0.04, 0.01, 0.28, 1500); },
   van: (o) => { tone(o, o.t, 95, 'square', 0.16, 0.002, 0.2, 60); hiss(o, o.t, 'lowpass', 800, 1, 0.3, 0.002, 0.2); tone(o, o.t + 0.4, 45, 'sawtooth', 0.12, 0.4, 1.4, 70); },
 };
 function chimeAt(o: Out) { [784, 988, 1175, 1568].forEach((f, i) => tone(o, o.t + i * 0.07, f, 'triangle', 0.13, 0.004, 0.7)); }

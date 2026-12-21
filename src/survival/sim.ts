@@ -7,7 +7,8 @@ import { NIGHT, faceOf, inBeam, lightAt, lightRange, nightK, sweepWant, torchOn 
 import { STARTER, buildCity } from './city';
 import { PIGEONS, fedFlock, scareFlock } from './pigeons';
 import { CARRY, PURSUIT, SEARCH, type Prediction, type HuntRole, assignBackup, backupSlots, cutoffPoint, predict, searchPoint, searchRadius } from './pursuit';
-import { TRANSIT, Walker, pocketBehind, pocketEnd, stepWalker, wayIn, wayOut } from './transit';
+import { TRANSIT, Walker, crowdFor, pocketBehind, pocketEnd, stepWalker, wayIn, wayOut } from './transit';
+import { TRAFFIC, type Person, type Traffic, type Vehicle, fillTraffic, rearStep, stepTraffic, under, vehicleAt, vehicleHides } from './traffic';
 import { hash as hash3 } from './props';
 import { CAT, DECK } from './names';
 import { IMPLANT_FX, LUCK_STEP, XP, bump, closeCall, implant, spend, spent, dealContracts, fx as rfx, gainXp, gradeChase, hasSet, levelNeed, luck, newRpg, rollRarity, rpgRand, runCover, skill, type Rarity, type Rpg } from './rpg';
@@ -275,11 +276,15 @@ export type TravelMode = 'walk' | 'lift' | 'subway' | 'van';
 
 export type NpcVerb = 'chat' | 'food' | 'water' | 'couch' | 'copy' | 'lift' | 'dealJoker' | 'dealMeal' | 'dealShard';
 export type SpotKind = 'fountain' | 'bin' | 'bench' | 'park' | 'clue' | 'exit' | 'gate' | 'subway' | 'van' | 'fence' | 'phone' | 'board' | 'clothes' | 'cafe' | 'shop' | 'cafeIn' | 'laundry' | 'library' | 'shelter'
+  /** A vehicle in traffic (traffic.ts): the action names it by `veh`. */
+  | 'traffic'
   /** Roofs (decision 174). */
   | 'ladder' | 'leap' | 'cable' | 'skylight' | 'hatch' | 'roof' | 'barrel' | 'garden';
 export type SpotVerb = 'drink' | 'search' | 'sleep' | 'pickup' | 'leave' | 'go' | 'hop' | 'hide' | 'tip' | 'read' | 'swap' | 'leftovers' | 'tap'
   | 'browse' | 'restroom' | 'dryer' | 'nap' | 'news' | 'soup' | 'bed' | 'sink' | 'order' | 'sit' | 'relax' | 'pigeons' | 'wash' | 'jack' | 'pick'
-  | 'climb' | 'descend' | 'leap' | 'ride' | 'dropIn' | 'rain' | 'forage';
+  | 'climb' | 'descend' | 'leap' | 'ride' | 'dropIn' | 'rain' | 'forage'
+  /** Traffic (owner QA, Dec 2026): ride on a van's back step; set off a car's alarm. */
+  | 'hitch' | 'alarm';
 /** What you can do up on a roof (decision 174); everything else waits until you climb down. */
 export const ROOF_VERBS = new Set<SpotVerb>(['descend', 'leap', 'ride', 'dropIn', 'rain', 'forage', 'sleep']);
 /** Moves between levels or across roofs: you travel from the action's spot to its landing while it runs. */
@@ -289,7 +294,7 @@ export const IDLE_VERBS = new Set<SpotVerb>(['sit', 'relax', 'browse', 'pigeons'
 export type Action =
   | { kind: 'walk'; to: Pos }
   | { kind: 'npc'; npc: number; verb: NpcVerb; dest?: number }
-  | { kind: 'spot'; at: Pos; spot: SpotKind; verb: SpotVerb; dest?: number; land?: Pos }
+  | { kind: 'spot'; at: Pos; spot: SpotKind; verb: SpotVerb; dest?: number; land?: Pos; veh?: number }
   /** Lift the keycard off an elite hunter's belt (decision 170). */
   | { kind: 'lift'; hunter: number; verb: 'pick' };
 
@@ -301,6 +306,7 @@ export const VERB_LABEL: Record<NpcVerb | SpotVerb, string> = {
   sink: 'Drink at the sink', order: 'Ask for water', sit: 'Sit down', relax: 'Relax',
   pigeons: 'Feed the pigeons', wash: 'Do a wash', jack: 'Jack in', pick: 'Lift the keycard',
   climb: 'Climb up', descend: 'Climb down', leap: 'Leap across', ride: 'Ride the cable', dropIn: 'Drop down', rain: 'Drink rainwater', forage: 'Pick vegetables',
+  hitch: 'Hitch a ride on the back', alarm: 'Hack the car alarm',
   dealJoker: `A ${CAT.joker.one}, for a wanted star`, dealMeal: 'A hot meal, for your description', dealShard: 'A shard\'s location, for an early ping',
 };
 export const DURATION: Record<NpcVerb | SpotVerb, number> = {
@@ -309,6 +315,7 @@ export const DURATION: Record<NpcVerb | SpotVerb, number> = {
   browse: 0, restroom: 5, dryer: 8, nap: 0, news: 10, soup: 10, bed: 0, sink: 4, order: 6, sit: 0, relax: 0, pigeons: 0, wash: 0,
   jack: 40, pick: 24, dealJoker: 4, dealMeal: 4, dealShard: 4,
   climb: ROOF.climb, descend: ROOF.climb, leap: ROOF.leap, ride: 1, dropIn: ROOF.drop, rain: 4, forage: 8,
+  hitch: 0.3, alarm: 1,
 };
 /** Chance an NPC in a given mood says yes. */
 export const ODDS: Record<'chat' | 'food' | 'water' | 'couch' | 'lift', Record<Mood, number>> = {
@@ -320,7 +327,7 @@ export const ODDS: Record<'chat' | 'food' | 'water' | 'couch' | 'lift', Record<M
 };
 
 /** `blocked`: game minutes stood in front of someone in the way (solid people, see BODIES). */
-type Mover = { pos: Pos; path: Pos[]; progress: number; blocked?: number };
+type Mover = { pos: Pos; path: Pos[]; progress: number; blocked?: number; jam?: number };
 export type Npc = Mover & {
   id: number; district: number; role: Role; home: Pos; work: Pos; cafe: Pos; park: Pos;
   idleUntil: number; affinity: number; loyal: boolean;
@@ -344,6 +351,8 @@ export type Npc = Mover & {
   informant?: boolean;
   /** The district's fixer (decision 170): sells favours for heat. */
   fixer?: boolean;
+  /** Staring at a car alarm you set off (traffic): until when, and where. They see nothing else meanwhile. */
+  gawk?: { at: Pos; until: number };
 };
 export type Hunter = Mover & {
   id: number; district: number; mode: 'patrol' | 'investigate' | 'chase'; target: Pos | null; suspicion: number;
@@ -407,6 +416,8 @@ export type Runner = Mover & {
   sprint?: boolean; breath?: number; winded?: boolean;
   /** Roofs (decision 174): 1 while you're up on a roof. `stun`: zapped by a drone, you can't move. */
   z?: 0 | 1; stun?: boolean;
+  /** Riding on the back step of a van in traffic (traffic.ts): its id. Any move hops you off. */
+  ride?: number | null;
 };
 export type Travel = { mode: TravelMode; from: number; to: number; depart: number; arrive: number; at: Pos };
 /** The run's case file: what happened, for the outro debrief. */
@@ -467,6 +478,9 @@ export type SimState = {
   /** People crossing your district between roads out (owner, Dec 2026, transit.ts): passers-by and hunters heading off
    *  elsewhere. Drawn only; cleared when you leave. When the next passer-by comes, and a running count for their ids. */
   walkers?: Walker[]; walkerAt?: number; walkerSeq?: number;
+  /** Cars, taxis, vans and bikes on your district's streets (owner QA, Dec 2026, traffic.ts): drawn and in the way, with
+   *  their own dice. Cleared when you leave; filled again when you arrive. `honkAt`: the last honk near you (for sound). */
+  traffic?: Traffic | null; honkAt?: number;
   /** When another hacker was last on your streets (decision 154). */
   bodyAt?: number;
   /** The crew's hideout (decision 154): a room door near your start, a spot just inside it, and the street outside where you start. */
@@ -580,7 +594,7 @@ const hz = (h: Hunter): 0 | 1 => h.z ?? 0;
 /** Whether someone at `p` (on level `pz`) has you in sight within `range` (from a roof a little further). */
 export function eyesOn(s: SimState, p: Pos, pz: 0 | 1 = 0, range = Infinity): boolean {
   const r = s.runner, rz = r.z ?? 0;
-  if (!pz && !rz) return dist(p, r.pos) <= range && grid(s).lineOfSight(p, r.pos);
+  if (!pz && !rz) return dist(p, r.pos) <= range && grid(s).lineOfSight(p, r.pos) && !vehicleHides(s.traffic ?? undefined, p, r.pos);
   return seesAcross(roofs(s), grid(s), p, pz, r.pos, rz, pz ? range * ROOF.overlook : range);
 }
 /** Random walkable tile inside a cell, near its middle. */
@@ -599,8 +613,10 @@ function step(m: Mover, speed: number, dt: number) {
 /** Solid people (owner, Dec 2026): locals and the other hackers each stand on their own tile. You can't walk through or
  *  shove them, and bumping into one is not an event (no reaction, no mood): you slide round them, and they wait for you or
  *  for each other. Held up `side` minutes, a walker steps round; after `pass` minutes (a dead end, two people face to face
- *  in a doorway) they squeeze past, so nobody is ever stuck. Hunters aren't solid: a grab has to land. */
-export const BODIES = { side: 0.6, pass: 4 };
+ *  in a doorway) they squeeze past, so nobody is ever stuck. Hunters aren't solid: a grab has to land. `car`: a vehicle
+ *  in traffic is solid this far round its outline (tiles). `jam`: minutes of stepping round each other before someone
+ *  squeezes past anyway, draining at `jamDrain` a minute while they walk freely. */
+export const BODIES = { side: 0.6, pass: 4, car: 0.35, jam: 3, jamDrain: 0.1 };
 const onTile = (a: Pos, b: Pos) => Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5;
 /** The people who block a step here: awake locals out on the street (not the one you spend the night with) and the
  *  other hackers' bodies in this district. */
@@ -615,6 +631,8 @@ export function solidAt(s: SimState, p: Pos, self?: Mover): boolean {
   // Up on a roof nobody stands in your way, and you're in nobody's.
   if (self === r && onRoof(s)) return false;
   if (self !== r && !onRoof(s) && !runnerHidden(s) && !r.sleep && onTile(r.pos, p)) return true;
+  // Traffic (owner QA, Dec 2026): nobody walks through a car; people wait at the curb while it passes.
+  if (s.traffic && vehicleAt(s.traffic, p, BODIES.car)) return true;
   return solidPeople(s).some((m) => m !== self && onTile(m.pos, p));
 }
 /** A free neighbouring tile that still heads for `to`, for stepping round someone in the way. */
@@ -634,7 +652,10 @@ function walk(s: SimState, m: Mover, speed: number, dt: number) {
   if (m.path.length && solidAt(s, m.path[0], m)) {
     if (m.path.length === 1) { m.path = []; m.progress = 0; m.blocked = 0; return; }
     m.blocked = (m.blocked ?? 0) + dt;
-    if (m.blocked < BODIES.pass) {
+    // Two who keep stepping round each other in a narrow spot (each wants where the other stands) build up `jam`,
+    // which only drains slowly, so one of them squeezes past in the end instead of dancing all night.
+    m.jam = (m.jam ?? 0) + dt;
+    if (m.blocked < BODIES.pass && m.jam < BODIES.jam) {
       m.progress = 0;
       if (m.blocked >= BODIES.side) {
         const g = m === s.runner ? rgrid(s) : grid(s), end = m.path[m.path.length - 1], side = sidestep(s, g, m, m.path[1]);
@@ -644,6 +665,7 @@ function walk(s: SimState, m: Mover, speed: number, dt: number) {
     }
   }
   m.blocked = 0;
+  if (m.jam) m.jam = Math.max(0, m.jam - dt * BODIES.jamDrain);
   step(m, speed, dt);
 }
 // Progress carries over a re-plan (hunters re-plan every game minute mid-chase), so no partial step is lost.
@@ -1547,14 +1569,19 @@ function runGoal(s: SimState) {
   }
 }
 const targetPos = (s: SimState, a: Action): Pos =>
-  a.kind === 'walk' ? a.to : a.kind === 'spot' ? a.at : a.kind === 'lift' ? s.hunters[a.hunter].pos : s.npcs[a.npc].pos;
+  a.kind === 'walk' ? a.to : a.kind === 'spot' ? (a.veh !== undefined ? carTarget(s, a) ?? a.at : a.at) : a.kind === 'lift' ? s.hunters[a.hunter].pos : s.npcs[a.npc].pos;
+/** Where a traffic action goes (the vehicle keeps driving): a van's back step, or the car itself for its alarm. */
+const carTarget = (s: SimState, a: Extract<Action, { kind: 'spot' }>): Pos | null => {
+  const v = carOf(s, a.veh);
+  return v ? (a.verb === 'hitch' ? grid(s).nearestWalkable(rearStep(v)) : v.pos) : null;
+};
 
-export type SpotOption = { at: Pos; spot: SpotKind; verb: SpotVerb; dest?: number; land?: Pos; label?: string; wait?: number; why?: string };
+export type SpotOption = { at: Pos; spot: SpotKind; verb: SpotVerb; dest?: number; land?: Pos; label?: string; wait?: number; why?: string; veh?: number };
 const useKey = (s: SimState, verb: SpotVerb, at: Pos) => { const c = cellOf(at); return `${verb}@${s.d}:${c.x},${c.y}`; };
 /** Minutes until this place lets you do that again (0 = now), or a reason it's shut. */
 export function spotWait(s: SimState, verb: SpotVerb, at: Pos): { wait: number; why?: string } {
   // Global cooldowns count too, so the button shows them.
-  const global = verb === 'tip' ? s.cooldown.tip : verb === 'leftovers' ? s.cooldown.leftovers : verb === 'soup' ? s.cooldown.soup : 0;
+  const global = verb === 'tip' ? s.cooldown.tip : verb === 'leftovers' ? s.cooldown.leftovers : verb === 'soup' ? s.cooldown.soup : verb === 'alarm' ? s.used.alarm ?? 0 : 0;
   const until = Math.max(s.used[useKey(s, verb, at)] ?? 0, global);
   return { wait: Math.max(0, until - s.t) };
 }
@@ -1648,10 +1675,34 @@ export function spotsNear(s: SimState, p: Pos): SpotOption[] {
   if (c === 'S') for (const d of CITY) if (d.hasSubway && d.id !== s.d) out.push({ at, spot: 'subway', verb: 'go', dest: d.id, label: `🚇 Dodge fare to ${d.name}` });
   if (c === 'V') out.push({ at, spot: 'van', verb: 'go', label: '📦 Hide in a van' });
   for (const cl of s.clues) if (cl.d === s.d && dist(cl.at, p) < 6) out.push({ at: cl.at, spot: 'clue', verb: 'pickup' });
+  out.push(...trafficOptions(s, p));
   // No menu for the backdoor (owner, Dec 2026): like a gate, you just walk through it (`walkThrough`).
   // What you see is what you get: a bench, a bin or a fountain is solid, so you use it from the nearest tile you can stand on.
   for (const o of out) if (!g.walkable(o.at)) o.at = g.nearestWalkable(o.at);
   for (const o of out) { const w = spotWait(s, o.verb, o.at); if (w.wait > 0) { o.wait = w.wait; o.why = w.why; } }
+  return out;
+}
+// ---------- traffic (owner QA, Dec 2026) ----------
+/** Hacker tricks with traffic. `reach`: a vehicle counts as pointed at within this many tiles of its outline. `hitch`:
+ *  how close to a van's back step you grab on; you ride at the van's speed, out of character the whole way, and a van that
+ *  drives off down a road out takes you along. `alarm`: set off any car's alarm from `range` tiles (`cool` minutes between
+ *  two); hunters within `pull` tiles who aren't chasing anyone go to look, and locals within `gawk` tiles stare at it
+ *  for `stare` minutes instead of at you. `honk`: a driver honking at you in the road turns heads: hunters within `hear`
+ *  tiles who see you get `heat` suspicion (never past `cap` on its own). `hunterWait`: a hunter waits this long for a car
+ *  in their way before walking round it. */
+export const CARS = { reach: 1.5, hitch: 4.5, range: 14, cool: 90, pull: 70, gawk: 30, stare: 14, honk: { hear: 35, heat: 30, cap: 90 }, hunterWait: 2 };
+/** The vehicle a traffic action names, if it's still on your streets. */
+export const carOf = (s: SimState, id: number | undefined): Vehicle | null => (id === undefined ? null : s.traffic?.cars.find((v) => v.id === id) ?? null);
+/** What you can do with the traffic at `p`: the vehicle drawn there (its outline, `CARS.reach` to spare). */
+export function trafficOptions(s: SimState, p: Pos): SpotOption[] {
+  const out: SpotOption[] = [];
+  if (!s.traffic || onRoof(s) || s.travel || s.runner.ride != null) return out;
+  for (const v of s.traffic.cars) {
+    if (!under(v, p, CARS.reach)) continue;
+    const at = grid(s).nearestWalkable(v.kind === 'van' ? rearStep(v) : v.pos);
+    if (v.kind === 'van') out.push({ at, spot: 'traffic', verb: 'hitch', veh: v.id, label: '🛻 Hitch a ride on the back' });
+    if (v.kind !== 'bike' && !(v.alarm && s.t < v.alarm)) out.push({ at, spot: 'traffic', verb: 'alarm', veh: v.id, label: '📡 Hack the car alarm' });
+  }
   return out;
 }
 /** Conversation tier with someone: 0 stranger, 1 talking, 2 friends, 3 loyal. */
@@ -1746,7 +1797,7 @@ function witnessOOC(s: SimState, minutes = 30, what = 'doing something odd') {
   minutes = Math.round(minutes * (1 - skill(s, 'quick')));
   r.oocUntil = Math.max(r.oocUntil, s.t + minutes);
   r.oocWhat = what;
-  for (const n of s.npcs) if (!npcInBed(s, n) && dist(n.pos, r.pos) < 20 && eyesOn(s, n.pos)) n.suspiciousUntil = s.t + 180;
+  for (const n of s.npcs) if (!npcInBed(s, n) && !gawking(s, n) && dist(n.pos, r.pos) < 20 && eyesOn(s, n.pos)) n.suspiciousUntil = s.t + 180;
   react(s, REACT[what] ?? REACT.odd);
 }
 /** What a local blurts out when they catch you at something odd (playtest feedback: a bubble, no toast). */
@@ -1764,6 +1815,7 @@ const REACT: Record<string, string[]> = {
   'riding a cable': ['😱 Is that… a person on the wire?!', '😳 Whoa!'],
   'dropping through a skylight': ['😱 Where did you come from?!', '😠 Hey! The door is over there!'],
   'coming out of a roof hatch': ['🤨 Were you on the roof?', '😳 Staff only!'],
+  'hitching a ride': ['😳 Hey! Get off the back of that!', '🤨 Free ride, huh?'],
   odd: ['🤨 Weird…'],
   wanted: ['😨 It\'s you… from the screens!', '😠 I know that face!'],
 };
@@ -1773,7 +1825,7 @@ export const REACT_GAP = MIN_PER_SEC;
 function react(s: SimState, lines: string[], only?: Npc) {
   if (s.t - (s.reactAt ?? -1e9) < REACT_GAP) return;
   const r = s.runner, g = grid(s);
-  const w = only ?? s.npcs.filter((n) => !npcInBed(s, n) && !n.loyal && s.talk?.npc !== n.id && dist(n.pos, r.pos) < 20 && eyesOn(s, n.pos))
+  const w = only ?? s.npcs.filter((n) => !npcInBed(s, n) && !gawking(s, n) && !n.loyal && s.talk?.npc !== n.id && dist(n.pos, r.pos) < 20 && eyesOn(s, n.pos))
     .sort((a, b) => dist(a.pos, r.pos) - dist(b.pos, r.pos))[0];
   if (!w) return;
   s.reactAt = s.t;
@@ -1781,13 +1833,13 @@ function react(s: SimState, lines: string[], only?: Npc) {
 }
 
 /** Leave the district. Hunters only follow if something gives you away. */
-function depart(s: SimState, mode: TravelMode, to: number, driver?: Npc, lane = 1) {
+function depart(s: SimState, mode: TravelMode, to: number, driver?: Npc, lane = 1, hitch = false) {
   const r = s.runner, g = grid(s);
   const arrive = s.t + TRAVEL_MIN[mode];
   const dest = CITY[to];
   // A station or van bay to arrive at; any street near the middle if the district has none.
   const stop = mode === 'subway' ? dest.grid.spots('S')[0] : mode === 'van' && dest.hasVans ? dest.grid.spots('V')[0] : undefined;
-  const at = mode === 'walk' ? gateArrival(to, s.d, lane)
+  const at = mode === 'walk' || hitch ? gateArrival(to, s.d, lane)
     : stop ? dest.grid.nearestWalkable(stop)
     : pick(s, dest.streets.filter((p) => dist(p, { x: dest.grid.W / 2, y: dest.grid.H / 2 }) < 60));
   // Traces (decision 34): seen boarding, transit logs when wanted, a lift driver who talks.
@@ -1800,12 +1852,12 @@ function depart(s: SimState, mode: TravelMode, to: number, driver?: Npc, lane = 
   if (first) s.leads.push({ d: to, at, knownAt: arrive + first.delay, why: first.why });
   if (first || s.chase) sawHabit(s, 'transit');
   if (s.chase) { note(s, 'escaped', `Left ${CITY[s.d].name} mid-chase`, { near: Math.round(s.chase.near), mins: Math.round(s.t - s.chase.since) }); s.chase = null; }
-  note(s, 'move', `${({ walk: 'Walked', lift: 'Got a lift', subway: 'Took the subway', van: 'Hid in a van' } as const)[mode]} to ${dest.name}`, { why: first ? [first.why] : undefined });
+  note(s, 'move', `${hitch ? 'Rode the back of a van' : ({ walk: 'Walked', lift: 'Got a lift', subway: 'Took the subway', van: 'Hid in a van' } as const)[mode]} to ${dest.name}`, { why: first ? [first.why] : undefined });
   r.sleep = null; r.queue = []; r.current = null; r.path = []; s.goal = null;
   s.talk = null;
   s.travel = { mode, from: s.d, to, depart: s.t, arrive, at };
-  s.walkers = [];
-  const how = { walk: '🚶 You head out on foot', lift: '🚗 You ride along', subway: '🚇 You slip through the barrier', van: '📦 You hide between parcels' }[mode];
+  s.walkers = []; s.traffic = null; r.ride = null;
+  const how = hitch ? '🛻 You ride the van out' : { walk: '🚶 You head out on foot', lift: '🚗 You ride along', subway: '🚇 You slip through the barrier', van: '📦 You hide between parcels' }[mode];
   toast(s, `${how} to ${dest.name}…`);
 }
 
@@ -2076,27 +2128,155 @@ function stepIn(s: SimState, h: Hunter, pocket: Pos | null): Pos | null {
 /** Passers-by (owner, Dec 2026): now and then someone from next door comes in by one road and leaves by another, and the
  *  walkers keep their distance from everyone. Their own dice (hashed from the run and the clock), so they change nothing. */
 const PASSER_LOOKS: Walker['look'][] = ['worker', 'visitor', 'local', 'cleaner'];
+/** Crowds (owner QA, Dec 2026, transit.ts crowdFor): how many and how often follow the district and the hour; some come
+ *  in by a road, some up out of the metro (in twos and threes at rush hour), and leave by a road out or the metro. */
 function runWalkers(s: SimState, dt: number) {
   const d = district(s), g = d.grid, ws = (s.walkers ??= []);
   if (s.walkerAt === undefined) s.walkerAt = s.t + TRANSIT.every[0];
   if (s.t >= s.walkerAt) {
-    const k = (i: number) => hash3(s.rng0 % 100003, Math.floor(s.t), i);
-    s.walkerAt = s.t + TRANSIT.every[0] + k(1) * (TRANSIT.every[1] - TRANSIT.every[0]);
-    const sides = (Object.keys(d.gates) as Side[]).filter((x) => typeof d.gates[x] === 'number'), hr = hour(s.t);
-    if (sides.length && hr >= TRANSIT.hours[0] && hr < TRANSIT.hours[1] && ws.filter((w) => w.kind === 'npc').length < TRANSIT.max) {
-      const a = sides[Math.floor(k(2) * sides.length)], rest = sides.length > 1 ? sides.filter((x) => x !== a) : sides, b = rest[Math.floor(k(3) * rest.length)];
-      const la = Math.floor(k(4) * 3), lb = a === b ? (la + 1 + Math.floor(k(5) * 2)) % 3 : Math.floor(k(5) * 3);
+    const k = (i: number) => hash3(s.rng0 % 100003, Math.floor(s.t), i), hr = hour(s.t), crowd = crowdFor(d, hr);
+    s.walkerAt = s.t + crowd.every[0] + k(1) * (crowd.every[1] - crowd.every[0]);
+    const sides = (Object.keys(d.gates) as Side[]).filter((x) => typeof d.gates[x] === 'number');
+    const metros = g.spots('S').map((p) => g.nearestWalkable(p));
+    const passers = ws.filter((w) => w.kind === 'npc').length;
+    const up = metros.length > 0 && k(7) < 0.35;
+    const n = Math.min(crowd.max - passers, up ? crowd.burst : 1);
+    for (let i = 0; i < n && sides.length; i++) {
+      const ki = (j: number) => k(10 + i * 10 + j);
+      const a = sides[Math.floor(ki(2) * sides.length)], rest = sides.length > 1 ? sides.filter((x) => x !== a) : sides, b = rest[Math.floor(ki(3) * rest.length)];
+      const la = Math.floor(ki(4) * 3), lb = a === b ? (la + 1 + Math.floor(ki(5) * 2)) % 3 : Math.floor(ki(5) * 3);
+      // Up out of the metro (a step apart), or in from a road; out by a road, or down into the metro.
+      const from = up ? g.nearestWalkable({ x: metros[0].x + (i % 2 ? 1 : -1) * i, y: metros[0].y + 1 }) : pocketEnd(g, a, la);
+      const down = !up && metros.length > 0 && ki(6) < 0.25;
+      const exit = down ? metros[Math.floor(ki(8) * metros.length)] : pocketEnd(g, b, lb);
       const id = (s.walkerSeq = (s.walkerSeq ?? 0) + 1);
-      ws.push({ kind: 'npc', id, pos: pocketEnd(g, a, la), path: [], progress: 0, exit: pocketEnd(g, b, lb), to: d.gates[b]!, speed: TRANSIT.npcSpeed,
-        look: PASSER_LOOKS[Math.floor(k(6) * PASSER_LOOKS.length)], app: randomLook(rngOf(s.rng0 * 13 + id * 7717 + s.d * 101)), waited: 0 });
+      ws.push({ kind: 'npc', id, pos: from, path: [], progress: 0, exit, to: down ? -1 : d.gates[b]!, metro: down, speed: TRANSIT.npcSpeed * (0.9 + ki(9) * 0.25),
+        look: PASSER_LOOKS[Math.floor(ki(6) * PASSER_LOOKS.length)], app: randomLook(rngOf(s.rng0 * 13 + id * 7717 + s.d * 101)), waited: 0, ...(up ? { from: { ...from }, born: s.t } : {}) });
     }
   }
   if (!ws.length) return;
   const others: Pos[] = [s.runner.pos, ...s.npcs.filter((n) => !npcInBed(s, n)).map((n) => n.pos), ...huntersHere(s).map((h) => h.pos)];
   for (const x of s.rivals ?? []) if (x.body && x.d === s.d) others.push(x.body.pos);
-  for (const w of [...ws]) if (stepWalker(g, w, dt, [...others, ...ws.filter((o) => o !== w).map((o) => o.pos)])) ws.splice(ws.indexOf(w), 1);
+  const cars = s.traffic, blocked = cars && cars.cars.length ? (p: Pos) => !!vehicleAt(cars, p, BODIES.car) : undefined;
+  for (const w of [...ws]) if (stepWalker(g, w, dt, [...others, ...ws.filter((o) => o !== w).map((o) => o.pos)], blocked)) ws.splice(ws.indexOf(w), 1);
 }
 
+/** Grab a van's back step, or set off a car's alarm (traffic, owner QA, Dec 2026). */
+function finishCar(s: SimState, a: Extract<Action, { kind: 'spot' }>) {
+  const r = s.runner, v = carOf(s, a.veh), g = grid(s);
+  if (!v) { toast(s, '🚗 It drove off.'); return; }
+  if (a.verb === 'hitch') {
+    if (dist(r.pos, rearStep(v)) > CARS.hitch + 1.5) { toast(s, '🛻 Missed it! The van pulls away.'); return; }
+    r.ride = v.id; r.path = []; r.queue = []; r.idle = null; r.drive = null;
+    r.pos = g.nearestWalkable(rearStep(v));
+    witnessOOC(s, 20, 'hitching a ride');
+    toast(s, '🛻 You grab the back of the van and ride along. Move to hop off.');
+    return;
+  }
+  s.used.alarm = s.t + CARS.cool;
+  v.alarm = s.t + TRAFFIC.alarm; v.v = 0;
+  // Every head turns to the noise: locals stare at it, and the nearest hunters not after anyone go to look.
+  const starers = s.npcs.filter((n) => n && !npcInBed(s, n) && s.talk?.npc !== n.id && s.stay?.npc !== n.id && dist(n.pos, v.pos) < CARS.gawk);
+  for (const n of starers) { n.gawk = { at: { ...v.pos }, until: s.t + CARS.stare }; n.path = []; n.idleUntil = s.t + CARS.stare; }
+  const sent = huntersHere(s).filter((h) => h.mode !== 'chase' && !h.role && !h.tail && !hz(h) && !h.climb && dist(h.pos, v.pos) < CARS.pull)
+    .sort((x, y) => dist(x.pos, v.pos) - dist(y.pos, v.pos)).slice(0, 2);
+  for (const h of sent) { h.mode = 'investigate'; h.target = g.nearestWalkable(v.pos); h.tz = 0; h.lead = 'a car alarm'; h.repathAt = 0; h.path = []; h.giveUpAt = s.t + TRAFFIC.alarm; h.suspicion = Math.min(h.suspicion, 30); }
+  toast(s, `🔊 WEE-OO! The car alarm screams. ${sent.length ? 'Heads turn, and a hunter comes to look.' : 'Every head on the street turns to it.'}`);
+  const w = starers.sort((x, y) => dist(x.pos, r.pos) - dist(y.pos, r.pos))[0];
+  if (w) toast(s, '', w.pos, { kind: 'npc', id: w.id }, ['😳 Whose car is that?', '🙉 Somebody turn that off!', '🤨 Again?!'][(w.id + Math.floor(s.t)) % 3]);
+  if (sent[0]) toast(s, '', sent[0].pos, { kind: 'hunter', id: sent[0].id }, line(s, sent[0], ['📻 Car alarm. Checking it.', 'What now…', '📻 Could be our hacker. On it.']));
+}
+/** Off the van's back step, beside the road. */
+function hopOff(s: SimState, v: Vehicle | null, say = '🛻 You hop off.') {
+  const r = s.runner;
+  r.ride = null; r.path = []; r.progress = 0;
+  if (v) r.pos = grid(s).nearestWalkable(rearStep(v));
+  if (say) toast(s, say);
+}
+/** Riding a van's back step: you go where it goes. Any push, tap or action hops you off. */
+function runRide(s: SimState) {
+  const r = s.runner, v = carOf(s, r.ride!);
+  if (!v || r.drive || r.queue.length || r.sleep || r.stun) { hopOff(s, v); return; }
+  r.pos = grid(s).nearestWalkable(rearStep(v)); r.path = []; r.progress = 0;
+  r.oocUntil = Math.max(r.oocUntil, s.t + 2); r.oocWhat = 'hitching a ride';
+}
+/** Whether a local is staring at a car alarm (they see nothing else). */
+export const gawking = (s: SimState, n: Npc) => !!n.gawk && s.t < n.gawk.until;
+/** What locals and hunters say when a car honks or brakes for them. */
+const TRAFFIC_LINES = {
+  honk: ['😤 Alright, alright!', '🙄 I\'m going, I\'m going!', '😠 Easy on the horn!'],
+  brake: ['😱 Whoa!', '😠 Watch it!', '😳 That was close!'],
+  hunter: ['😠 Corp business. Wait.', '📻 Nearly got run over here.'],
+};
+/** Who's on foot at street level, for the traffic to mind (reused, so a busy tick allocates nothing new). */
+const FOOT: Person[] = [];
+function onFoot(s: SimState): Person[] {
+  let n = 0;
+  const put = (pos: Pos, who: Person['who'], id: number) => { const p = FOOT[n] ?? (FOOT[n] = { pos, who, id }); p.pos = pos; p.who = who; p.id = id; n++; };
+  const r = s.runner;
+  if (!onRoof(s) && !runnerHidden(s)) put(r.pos, 'runner', 0);
+  for (const x of s.npcs) if (x && !npcInBed(s, x) && s.stay?.npc !== x.id) put(x.pos, 'npc', x.id);
+  for (const h of huntersHere(s)) if (!hz(h) && !h.climb) put(h.pos, 'hunter', h.id);
+  for (const w of s.walkers ?? []) put(w.pos, 'walker', w.id);
+  for (const x of s.rivals ?? []) if (x.body && x.d === s.d && !x.body.z) put(x.body.pos, 'rival', x.id);
+  FOOT.length = n;
+  return FOOT;
+}
+/** Traffic (owner QA, Dec 2026, traffic.ts): moves the cars and reacts to what they did. Drivers honk at people in the
+ *  road (at you, it turns heads: hunters who see you grow suspicious); people jump at a near miss; a passenger gets out at
+ *  a stop and walks off; a van you ride that leaves down a road out takes you to the next district. */
+function runTraffic(s: SimState, dt: number) {
+  if (s.travel || s.result) return;
+  if (!s.traffic || s.traffic.d !== s.d) s.traffic = fillTraffic(s.d, s.t, s.rng0);
+  const r = s.runner, g = grid(s);
+  const ev = stepTraffic(s.traffic, s.t, dt, s.rng0, onFoot(s), r.ride ?? null);
+  for (const e of ev) {
+    if (e.kind === 'gone') {
+      if (r.ride !== e.car) continue;
+      if (e.to === null) { hopOff(s, null, '🛻 The van parks. You hop off.'); continue; }
+      r.ride = null;
+      const side = (Object.keys(district(s).gates) as Side[]).find((k) => district(s).gates[k] === e.to);
+      toast(s, `🛻 You hang on as the van turns out of ${district(s).name}…`);
+      // You step off on the street just in from the road in, the lane the van came down.
+      const lane = side ? Math.max(0, GATES[side].findIndex((c) => Math.abs(centre(c).x - r.pos.x) <= SCALE && Math.abs(centre(c).y - r.pos.y) <= SCALE)) : 1;
+      depart(s, 'lift', e.to, undefined, lane, true);
+      return;
+    }
+    if (e.kind === 'stop') {
+      // A passenger gets out on the sidewalk and walks off (a taxi's fare, someone dropped off).
+      const ws = (s.walkers ??= []), at = g.nearestWalkable(e.side);
+      if (ws.filter((w) => w.kind === 'npc').length >= crowdFor(district(s), hour(s.t)).max + 2) continue;
+      // Not straight into someone standing there.
+      if (dist(at, r.pos) < 1.5 || ws.some((w) => dist(w.pos, at) < 1.5) || solidAt(s, at)) continue;
+      const k = (i: number) => hash3(s.rng0 % 100003, Math.floor(s.t) + e.car * 31, i);
+      const ds = Object.values(district(s).gates).filter((x): x is number => typeof x === 'number');
+      const out = wayOut(s.d, at, ds.length ? ds[Math.floor(k(1) * ds.length)] : -1);
+      if (!out) continue;
+      const id = (s.walkerSeq = (s.walkerSeq ?? 0) + 1);
+      ws.push({ kind: 'npc', id, pos: at, path: [], progress: 0, exit: out.exit, to: -1, metro: out.metro, speed: TRANSIT.npcSpeed,
+        look: PASSER_LOOKS[Math.floor(k(2) * PASSER_LOOKS.length)], app: randomLook(rngOf(s.rng0 * 13 + id * 7717 + s.d * 101)), waited: 0, from: at, born: s.t });
+      continue;
+    }
+    // A honk or a hard brake: only heard and seen near you.
+    const near = dist(e.at, r.pos) < 45;
+    if (e.who === 'runner') {
+      if (e.kind === 'brake') toast(s, '🚗 SCREECH! A car stops a hand\'s width from you.');
+      else {
+        s.honkAt = s.t;
+        toast(s, '📯 HONK! A driver leans on the horn at you. Heads turn.');
+        for (const h of huntersHere(s)) if (h.mode !== 'chase' && s.t >= h.blindUntil && dist(h.pos, r.pos) <= CARS.honk.hear && eyesOn(s, h.pos, hz(h))) h.suspicion = Math.max(h.suspicion, Math.min(CARS.honk.cap, h.suspicion + CARS.honk.heat));
+      }
+      continue;
+    }
+    if (!near) continue;
+    if (e.kind === 'honk') s.honkAt = s.t;
+    if (s.t - (s.reactAt ?? -1e9) < REACT_GAP) continue;
+    const lines = e.who === 'hunter' ? TRAFFIC_LINES.hunter : TRAFFIC_LINES[e.kind];
+    const say = lines[(e.id + Math.floor(s.t)) % lines.length];
+    if (e.who === 'npc' && s.npcs[e.id]) { s.reactAt = s.t; toast(s, '', s.npcs[e.id].pos, { kind: 'npc', id: e.id }, say); }
+    else if (e.who === 'hunter' && s.hunters[e.id]) { s.reactAt = s.t; toast(s, '', s.hunters[e.id].pos, { kind: 'hunter', id: e.id }, say); }
+  }
+}
 /** A trail goes live: the nearest free hunter heads to where you arrived. */
 function runLeads(s: SimState) {
   for (const l of s.leads.filter((x) => s.t >= x.knownAt)) {
@@ -2136,6 +2316,7 @@ function finishInner(s: SimState, a: Action) {
       return;
     }
     markUsed(s, a.verb, a.at);
+    if (a.spot === 'traffic') { finishCar(s, a); return; }
     if (MOVE_VERBS.has(a.verb) || a.verb === 'rain' || a.verb === 'forage') { finishRoof(s, a); return; }
     if (a.verb === 'drink') { r.needs.thirst = 100; toast(s, '💧 You drink your fill from the fountain.'); }
     if (a.verb === 'search') {
@@ -2516,6 +2697,7 @@ function runRunner(s: SimState, dt: number) {
   const r = s.runner, g = rgrid(s);
   if (r.sleep || r.stun) return;
   if (r.idle && !r.queue.length) { runIdle(s); return; }
+  if (r.ride != null) { runRide(s); return; }
   if (s.escort && !r.current) {
     const e = s.escort;
     const cab = s.t - e.since >= ESCORT_MAX;
@@ -2567,8 +2749,10 @@ function runRunner(s: SimState, dt: number) {
     else if (r.path.length === 1) walk(s, r, SPEED.runner * runnerSlow(s) * feet(s), dt);
     return;
   }
+  // A vehicle that's gone calls the plan off; a car alarm is hacked from across the street.
+  if (a.kind === 'spot' && a.veh !== undefined && !carOf(s, a.veh)) { r.queue.shift(); r.path = []; toast(s, '🚗 It drove off.'); return; }
   const tp = targetPos(s, a);
-  const near = a.kind === 'spot' && MOVE_VERBS.has(a.verb) ? 1.2 : a.kind === 'spot' && ['park', 'fence', 'cafe', 'shop', 'cafeIn', 'laundry', 'library', 'shelter'].includes(a.spot) ? 1.5 : a.kind === 'lift' ? ELITE.reach : REACH;
+  const near = a.kind === 'spot' && a.verb === 'alarm' ? CARS.range : a.kind === 'spot' && a.verb === 'hitch' ? CARS.hitch : a.kind === 'spot' && MOVE_VERBS.has(a.verb) ? 1.2 : a.kind === 'spot' && ['park', 'fence', 'cafe', 'shop', 'cafeIn', 'laundry', 'library', 'shelter'].includes(a.spot) ? 1.5 : a.kind === 'lift' ? ELITE.reach : REACH;
   // A walk to where someone stands ends next to them (people are solid).
   const close = a.kind === 'walk' ? eq(r.pos, g.nearestWalkable(tp)) || (dist(r.pos, g.nearestWalkable(tp)) < 1.5 && solidAt(s, g.nearestWalkable(tp), r)) : dist(r.pos, tp) <= near;
   if (!close) {
@@ -2904,6 +3088,7 @@ function runNpcs(s: SimState, dt: number) {
     if (s.talk?.npc === n.id || (cur?.kind === 'npc' && cur.npc === n.id)) { n.path = []; n.idleUntil = s.t + 5; continue; }
     if (s.stay?.npc === n.id) continue; // inside with you for the night
     if (s.callWarn?.npc === n.id) { n.path = []; continue; } // stops and stares, phone in hand
+    if (gawking(s, n)) { n.path = []; continue; } // staring at the car alarm you set off
     // Walking you to their place or car, or waiting there for you (a goal on your GPS).
     const e = s.escort?.npc === n.id ? s.escort : s.goal?.npc === n.id ? s.goal : null;
     if (e) { if (!n.path.length && dist(n.pos, e.at) > 2) goTo(g, n, e.at); if (!hostWaits(s, n)) walk(s, n, SPEED.npc, dt); continue; }
@@ -2929,7 +3114,9 @@ function runNpcs(s: SimState, dt: number) {
     const m = mood(s, n);
     const odd = s.t < r.oocUntil && !!r.oocWhat;
     if ((m === 'hostile' || (odd && m === 'suspicious')) && !unreported(s) && !s.callWarn && !runnerHidden(s) && s.t - n.calledAt > 180
-      && s.t - (s.lastCall[s.d] ?? -1e9) >= CALL.cooldown && dist(n.pos, r.pos) < 25 && eyesOn(s, n.pos)) {
+      // Only from where the call could go through: from further off (up to 25 tiles, as it was) the warning was taken back the
+      // very next tick, and a fast ride past them (decision 188) flashed it every tick.
+      && s.t - (s.lastCall[s.d] ?? -1e9) >= CALL.cooldown && dist(n.pos, r.pos) < CALL.escape && eyesOn(s, n.pos)) {
       s.callWarn = { npc: n.id, d: s.d, until: s.t + CALL.warn };
       n.memory = { at: { ...r.pos }, t: s.t }; // they saw you: a hunter can ask them later (decision 35)
       n.path = []; n.idleUntil = s.t + CALL.warn;
@@ -3090,7 +3277,9 @@ export function aloneInPing(s: SimState, h: Hunter): boolean {
   const night = nightK(s.t) > 0.5;
   if (!p || p.d !== s.d || s.t - p.t > (night ? LONE.nightWindow : LONE.window) || dist(r.pos, p.at) > pingReach(s)) return false;
   const g = grid(s);
-  const others = s.npcs.filter((n) => n && !npcInBed(s, n) && dist(n.pos, p.at) <= p.r && dist(n.pos, h.pos) <= VIEW && g.lineOfSight(h.pos, n.pos)).length;
+  const seenThere = (q: Pos) => dist(q, p.at) <= p.r && dist(q, h.pos) <= VIEW && g.lineOfSight(h.pos, q);
+  // Passers-by count too (owner QA, Dec 2026: crowds): a busy street hides you.
+  const others = s.npcs.filter((n) => n && !npcInBed(s, n) && seenThere(n.pos)).length + (s.walkers ?? []).filter((w) => w.kind === 'npc' && seenThere(w.pos)).length;
   return others < (night ? LONE.nightCrowd : 1);
 }
 function runHunters(s: SimState, dt: number) {
@@ -3216,7 +3405,12 @@ function runHunters(s: SimState, dt: number) {
     }
     const was = { ...h.pos };
     const spd = (h.tail ? TAIL.speed : hunterRuns(s, h) ? SPEED.chase * CHASE_RUN * (tr.includes('sprinter') ? 1.12 : 1) * readK(h, 'sprint') * (h.mode === 'chase' && buffOn(s, 'caltrops') ? JOKER_FX.caltrops.slow : 1) * (h.mode === 'chase' && implant(s, 'reflex') ? IMPLANT_FX.reflex.slow : 1) : h.mode === 'investigate' ? SPEED.investigate * (tr.includes('bloodhound') ? 1.25 : 1) : SPEED.patrol) * (1 + WANTED_BOOST.speed * s.wanted);
-    if (!h.climb) step(h, spd, dt);
+    if (!h.climb) {
+      // Traffic: a hunter waits for a car crossing their way, then walks round it (CARS.hunterWait).
+      const inWay = !hz(h) && h.path.length > 0 && !!s.traffic && !!vehicleAt(s.traffic, h.path[0], BODIES.car);
+      if (inWay && (h.blocked ?? 0) < CARS.hunterWait) { h.blocked = (h.blocked ?? 0) + dt; h.progress = 0; }
+      else { if (!inWay) h.blocked = 0; step(h, spd, dt); }
+    }
     runNight(s, h, sees, was, dt);
     if (h.mode === 'chase' && s.chase) s.chase.near = Math.min(s.chase.near, dist(h.pos, r.pos));
     // Hiding in a dumpster only works out of sight: a hunter chasing you checks where you vanished.
@@ -3374,6 +3568,7 @@ export function tick(s: SimState, dt: number) {
   runRoofHeat(s, dt);
   runBodies(s, dt);
   runWalkers(s, dt);
+  runTraffic(s, dt);
   runBreath(s, dt);
   runRewards(s, dt);
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CITY, GATES, Side, gateArrival, gateAt, gateDepth } from './city';
 import { SimState, huntersHere, newSim, tick } from './sim';
-import { TRANSIT, Walker, edgeFade, nextHop, pocketBehind, pocketEnd, sideTo, stepWalker, walkerFade, wayIn, wayOut } from './transit';
+import { TRANSIT, Walker, crowdFor, edgeFade, nextHop, pocketBehind, pocketEnd, sideTo, stepWalker, walkerFade, wayIn, wayOut } from './transit';
 import { gatePole } from './props';
 import { SCALE, VIEW, dist } from './world';
 
@@ -116,12 +116,13 @@ describe('hunters crossing districts', () => {
     expect(dist(n.pos, pocket)).toBeGreaterThan(0);
     expect(dist(n.pos, s.runner.pos)).toBeGreaterThanOrEqual(VIEW);
   });
-  it('the walk is only drawn: a run plays out the same with or without the people crossing', () => {
+  it('crowds and traffic are part of the run now (decision 188), and still deterministic: the same seed plays out the same', () => {
     for (const seed of [11, 12]) {
       const a = newSim(seed), b = newSim(seed);
-      b.walkerAt = Infinity;
       run(a, 600); run(b, 600);
       expect(a.rng).toBe(b.rng);
+      expect((a.walkers ?? []).map((w) => `${w.id}:${w.pos.x},${w.pos.y}`)).toEqual((b.walkers ?? []).map((w) => `${w.id}:${w.pos.x},${w.pos.y}`));
+      expect((a.traffic?.cars ?? []).map((v) => `${v.id}:${v.pos.x.toFixed(3)},${v.pos.y.toFixed(3)}`)).toEqual((b.traffic?.cars ?? []).map((v) => `${v.id}:${v.pos.x.toFixed(3)},${v.pos.y.toFixed(3)}`));
       expect(a.hunters.map((h) => `${h.district}:${h.pos.x},${h.pos.y}`)).toEqual(b.hunters.map((h) => `${h.district}:${h.pos.x},${h.pos.y}`));
       expect(a.result?.kind ?? null).toBe(b.result?.kind ?? null);
     }
@@ -129,23 +130,38 @@ describe('hunters crossing districts', () => {
 });
 
 describe('passers-by', () => {
-  it('come in at the far end of one pocket and leave by another, keeping their distance from everyone', () => {
+  it('come in at the far end of one pocket (or up out of the metro, or out of a car) and leave by another (or the metro), keeping their distance from everyone', () => {
     const s = newSim(4);
     quiet(s);
-    let seen = 0, closest = Infinity;
+    let seen = 0, closest = Infinity, fromMetro = 0, toMetro = 0;
     const ids = new Set<number>();
+    // Walkers outlive an hour, so the cap is the busiest hour's (plus the ones stepping out of cars).
+    const cap = Math.max(...Array.from({ length: 24 }, (_, h) => crowdFor(CITY[s.d], h).max)) + 2;
     run(s, 8 * 60, () => {
-      const g = CITY[s.d].grid;
+      const g = CITY[s.d].grid, metros = g.spots('S');
       for (const w of s.walkers ?? []) {
         if (w.kind !== 'npc') continue;
-        if (!ids.has(w.id)) { ids.add(w.id); seen++; expect(gateDepth(s.d, w.pos)).toBe(1); expect(gateDepth(s.d, w.exit)).toBe(1); expect(sideTo(s.d, w.to)).toBe(gateAt(s.d, w.exit)!.side); }
+        if (!ids.has(w.id)) {
+          ids.add(w.id); seen++;
+          // In by a road, or appearing where they step out (a metro exit, a car door) and fading in there.
+          if (w.from) { expect(w.born).toBeDefined(); if (metros.some((m) => dist(m, w.pos) < 6)) fromMetro++; } else expect(gateDepth(s.d, w.pos)).toBe(1);
+          if (w.metro) { toMetro++; expect(metros.some((m) => dist(m, w.exit) < 6)).toBe(true); } else { expect(gateDepth(s.d, w.exit)).toBe(1); if (w.to >= 0) expect(sideTo(s.d, w.to)).toBe(gateAt(s.d, w.exit)!.side); }
+        }
         expect(g.walkable(w.pos)).toBe(true);
         for (const o of [...(s.walkers ?? []).filter((x) => x !== w).map((x) => x.pos), s.runner.pos]) closest = Math.min(closest, dist(o, w.pos));
       }
-      expect((s.walkers ?? []).filter((w) => w.kind === 'npc').length).toBeLessThanOrEqual(TRANSIT.max);
+      expect((s.walkers ?? []).filter((w) => w.kind === 'npc').length).toBeLessThanOrEqual(cap);
     });
-    expect(seen).toBeGreaterThan(3);
+    expect(seen).toBeGreaterThan(10);
+    if (CITY[s.d].hasSubway) expect(fromMetro + toMetro).toBeGreaterThan(0);
     expect(closest).toBeGreaterThanOrEqual(1);
+  });
+  it('crowds follow the hour: rush hour fills the sidewalks, the small hours empty them (not on the Neon Strip)', () => {
+    const d = CITY[0];
+    expect(crowdFor(d, 8).max).toBeGreaterThan(crowdFor(d, 13).max);
+    expect(crowdFor(d, 13).max).toBeGreaterThan(crowdFor(d, 3).max);
+    expect(crowdFor(d, 8).max).toBeGreaterThan(TRANSIT.max);
+    expect(crowdFor({ key: 'strip', roles: d.roles }, 2).max).toBeGreaterThan(crowdFor(d, 2).max);
   });
   it('someone in the way: they wait, then step round instead of walking through', () => {
     newSim(1);

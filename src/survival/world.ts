@@ -69,6 +69,13 @@ export const cellOf = (p: Pos): Pos => ({ x: Math.floor(p.x / SCALE), y: Math.fl
 export const eq = (a: Pos, b: Pos) => a.x === b.x && a.y === b.y;
 export const dist = (a: Pos, b: Pos) => Math.hypot(a.x - b.x, a.y - b.y);
 export const VIEW = 40;
+/** Sidewalks (owner QA, Dec 2026: traffic): the middle of a street, away from crossings, is the road. Walking a tile of it
+ *  costs this much more (on 10 a step), so people keep to the sidewalks and cross at the crossings, and cars mostly
+ *  meet them where people look before they cross. `half`: how far either side of the street's middle line the road runs
+ *  (tiles); the rest of the cell is sidewalk. */
+export const ROAD = { cost: 5, half: 2.5 };
+/** Which way a cell's street runs, for `ROAD`: 1 north-south, 2 east-west, 0 not a street (or a crossing). */
+export type RoadAxis = (cx: number, cy: number) => 0 | 1 | 2;
 
 /** Eight directions with their step cost (×10): straight 10, diagonal 14 (≈ 10√2). */
 export const DIRS8 = [
@@ -144,9 +151,12 @@ export class Grid {
   /** Per fine tile, the steps you may take from it: bit i set when DIRS8[i] is allowed (in bounds, not solid, no corner
    *  cut). Worked out once with the collision boxes, so a path search tests one bit per neighbour. */
   private steps: Uint8Array;
+  /** Per fine tile, what stepping onto it costs on top of the step itself: the road's middle (see ROAD), else 0. */
+  private extra: Uint8Array;
 
-  /** `lamps`: the district's street lamp density (lamp posts are solid). */
-  constructor(readonly rows: string[], lamps = 1) {
+  /** `lamps`: the district's street lamp density (lamp posts are solid). `roads`: which cells are streets and which way
+   *  they run, so their middles cost more to walk (ROAD); none for roof grids and tests. */
+  constructor(readonly rows: string[], lamps = 1, roads?: RoadAxis) {
     this.CW = rows[0].length;
     this.CH = rows.length;
     this.W = this.CW * SCALE;
@@ -212,7 +222,20 @@ export class Grid {
         this.steps[y * W + x] = m;
       }
     for (let y = 0; y < this.H; y++) for (let x = 0; x < this.W; x++) if (this.walkable({ x, y })) this.FLOOR.push({ x, y });
+    this.extra = new Uint8Array(n);
+    if (roads)
+      for (let cy = 0; cy < this.CH; cy++)
+        for (let cx = 0; cx < this.CW; cx++) {
+          const ax = roads(cx, cy);
+          if (!ax) continue;
+          for (let i = 0; i < SCALE; i++) {
+            if (Math.abs(i + 0.5 - SCALE / 2) >= ROAD.half) continue;
+            for (let j = 0; j < SCALE; j++) this.extra[ax === 1 ? (cy * SCALE + j) * W + cx * SCALE + i : (cy * SCALE + i) * W + cx * SCALE + j] = ROAD.cost;
+          }
+        }
   }
+  /** Whether tile p is the road's middle (ROAD): people keep off it but for crossing. */
+  onRoad = (p: Pos) => this.inBounds(p) && this.extra[Math.floor(p.y) * this.W + Math.floor(p.x)] > 0;
 
   key = (p: Pos) => p.y * this.W + p.x;
   fromKey = (k: number): Pos => ({ x: k % this.W, y: Math.floor(k / this.W) });
@@ -243,7 +266,7 @@ export class Grid {
     // Integer costs (10 straight, 14 diagonal) keep equal paths exactly equal on every JS engine.
     // Same search as pathPlain, on typed arrays and without allocating (phones hitched on the garbage).
     const W = this.W, fx = from.x, fy = from.y, start = fy * W + fx, goal = to.y * W + to.x;
-    const steps = this.steps, gs = this.gs, stamp = this.stamp;
+    const steps = this.steps, gs = this.gs, stamp = this.stamp, ex = this.extra;
     if (++this.search > 0xfffffff0) { this.search = 1; stamp.fill(0); }
     const id = this.search;
     const h = (k: number) => { const dx = Math.abs(k % W - fx), dy = Math.abs(((k / W) | 0) - fy); return 10 * Math.max(dx, dy) + 4 * Math.min(dx, dy); };
@@ -261,10 +284,11 @@ export class Grid {
       const gk = gs[k];
       if (f > gk + h(k)) continue; // stale entry
       if (k === start) { best = gk; continue; }
-      const m = steps[k];
+      const m = steps[k], ek = ex[k];
       for (let i = 0; i < 8; i++) {
         if (!(m & (1 << i))) continue;
-        const nk = k + DK[i] * W + DX[i], ng = gk + DC[i];
+        // The step from nk onto k: its length, and k's road cost.
+        const nk = k + DK[i] * W + DX[i], ng = gk + DC[i] + ek;
         if (stamp[nk] === id && gs[nk] <= ng) continue;
         gs[nk] = ng; stamp[nk] = id;
         heap.push(nk, ng + h(nk));
@@ -281,10 +305,10 @@ export class Grid {
       for (let i = 0; i < 8; i++) {
         if (!(m & (1 << i))) continue;
         const d = DIRS8[i], nx = cx + d.x, ny = cy + d.y;
-        const nk = ny * W + nx;
-        if (stamp[nk] !== id || gs[nk] + d.c !== gc) continue;
+        const nk = ny * W + nx, c = d.c + ex[nk];
+        if (stamp[nk] !== id || gs[nk] + c !== gc) continue;
         const o = Math.abs((nx - fx) * ly - (ny - fy) * lx) / len;
-        if (o < pickOff - 1e-9) { px = nx; py = ny; found = true; pickOff = o; pickC = d.c; }
+        if (o < pickOff - 1e-9) { px = nx; py = ny; found = true; pickOff = o; pickC = c; }
       }
       if (!found) return []; // cannot happen with exact g; guards against a loop
       out.push({ x: px, y: py });
@@ -312,7 +336,7 @@ export class Grid {
       for (const d of DIRS8) {
         const n = { x: x + d.x, y: y + d.y };
         if (!this.canStep({ x, y }, n)) continue;
-        const nk = this.key(n), ng = gk + d.c;
+        const nk = this.key(n), ng = gk + d.c + this.extra[k];
         const old = g.get(nk);
         if (old !== undefined && old <= ng) continue;
         g.set(nk, ng);
@@ -328,10 +352,10 @@ export class Grid {
       let pick: Pos | null = null, pickOff = Infinity, pickC = 0;
       for (const d of DIRS8) {
         const n = { x: cur.x + d.x, y: cur.y + d.y };
-        const gn = g.get(this.key(n));
-        if (gn === undefined || gn + d.c !== gc || !this.canStep(cur, n)) continue;
+        const gn = g.get(this.key(n)), c = d.c + this.extra[this.key(n)];
+        if (gn === undefined || gn + c !== gc || !this.canStep(cur, n)) continue;
         const o = off(n);
-        if (o < pickOff - 1e-9) { pick = n; pickOff = o; pickC = d.c; }
+        if (o < pickOff - 1e-9) { pick = n; pickOff = o; pickC = c; }
       }
       if (!pick) return [];
       out.push(pick);

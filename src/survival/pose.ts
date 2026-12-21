@@ -331,6 +331,8 @@ const ALIAS: Record<string, string> = {
   tap: 'drink', sink: 'drink', dryer: 'search', nap: 'sleep', bed: 'sleep', restroom: 'wait',
   jack: 'tip', pick: 'search', dealJoker: 'ask', dealMeal: 'askFood', dealShard: 'ask',
   descend: 'climb', leap: 'hop', dropIn: 'hop', rain: 'drink', forage: 'search',
+  // Traffic: grab a van's back (a hop up), and the phone out to hack a car (the fake-tip clip).
+  hitch: 'hop', alarm: 'tip',
 };
 /** Spot variants (`sit:cafe`), looked up without building a string each frame. */
 const VARIANT: Record<string, Record<string, string>> = {};
