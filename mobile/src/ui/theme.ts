@@ -8,7 +8,6 @@ import { Platform, TextStyle, ViewStyle, useWindowDimensions } from 'react-nativ
 import { NEON } from '../../../src/survival/neon';
 import { fonts, SYSTEM_FONTS } from './fonts';
 import { UI_MAX, UI_MIN, UI_STEP } from '../game/game';
-import { localize } from '../../../src/survival/i18n';
 
 export { fonts };
 
@@ -183,12 +182,8 @@ export const sans = Platform.select({ ios: 'System', android: 'sans-serif', defa
 // picks a scale; `u()` turns design points into screen points at that scale. Components take design points in their props
 // (`<Icon size="md">`, `<IconBtn size={TOUCH}>`) and convert once, where the style is made.
 
-/** The slider's range and step (game.ts owns them, the save parses with them). 1 is Default; UI_MAX is 3× the old XL. */
+/** The slider's range and step (game.ts owns them, the save parses with them). 1 is Default; UI_MAX is 200%. */
 export { UI_MAX, UI_MIN, UI_STEP };
-/** The old four steps, kept as labelled stops on the slider. */
-export const UI_MARKS: readonly { name: string; scale: number }[] = localize([
-  { name: 'Small', scale: 0.9 }, { name: 'Default', scale: 1 }, { name: 'Large', scale: 1.15 }, { name: 'XL', scale: 1.3 },
-]);
 /** The smallest layout the UI is built for, in design points (iPhone SE, first generation). A larger size never makes the
  *  layout narrower or shorter than this, so nothing can overflow or clip: on a small screen a big size stops where it fits. */
 export const MIN_W = 320, MIN_H = 560;

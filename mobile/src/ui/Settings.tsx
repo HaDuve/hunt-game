@@ -7,7 +7,7 @@ import { Platform, Pressable, ScrollView, Text, View, type GestureResponderEvent
 import Animated from 'react-native-reanimated';
 import { useGame, useGameObj } from './useGame';
 import { FocusLevel, measure, Press } from './focus';
-import { A, font, glass, maxFit, panel, r, T, TOUCH, monoFace, type, u, uiScale, UI_MARKS, UI_MAX, UI_MIN, ut, useViewport } from './theme';
+import { A, font, glass, maxFit, panel, r, T, TOUCH, monoFace, type, u, uiScale, UI_MAX, UI_MIN, ut, useViewport } from './theme';
 import { Icon } from './Icon';
 import { Badge, Btn, CloseBtn, Meter, MicroGrid } from './kit';
 import { blink, fadeIn, rise } from './anim';
@@ -178,7 +178,7 @@ const Toggle = ({ label, on, onPress, icon }: { label: string; on: boolean; onPr
 );
 
 /** Interface size (UI sizing pass; slider, decision 191): one scale for every font, icon and touch target, menus and in-game,
- *  from 90% to 390% (3× the old XL). Drag or tap the track, or step with − and + (a controller or keyboard reaches those).
+ *  from 90% to 200% (decision 192; no preset buttons). Drag or tap the track, or step with − and + (a controller or keyboard reaches those).
  *  The value follows the finger while dragging and applies on release, so the track doesn't grow under the finger; the steps
  *  apply at once. The part of the track this screen can't hold is dimmed: past it the size stops where everything still fits. */
 function UiSizePicker({ size, onPick }: { size: number; onPick: (v: number) => void }) {
@@ -229,27 +229,13 @@ function UiSizePicker({ size, onPick }: { size: number; onPick: (v: number) => v
             {cap < UI_MAX ? <View style={{ position: 'absolute', top: 0, bottom: 0, left: pct(cap), right: 0, backgroundColor: A.amber(0.12) }} /> : null}
             <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: pct(Math.min(v, cap)), backgroundColor: T.cyan }} />
           </View>
-          {/* 1×, 2×, 3× ticks */}
-          {[1, 2, 3].map((x) => <View key={x} pointerEvents="none" style={{ position: 'absolute', left: pct(x), top: '50%', width: 1, height: u(14), marginTop: -u(7), backgroundColor: T.lineHi }} />)}
+          {/* 100% and 150% ticks */}
+          {[1, 1.5].map((x) => <View key={x} pointerEvents="none" style={{ position: 'absolute', left: pct(x), top: '50%', width: 1, height: u(14), marginTop: -u(7), backgroundColor: T.lineHi }} />)}
           <View pointerEvents="none" style={{ position: 'absolute', left: pct(v), top: '50%', width: u(22), height: u(22), marginLeft: -u(11), marginTop: -u(11), borderRadius: u(11),
             backgroundColor: drag !== null ? T.ink : T.cyan, borderWidth: 2, borderColor: capped ? T.amber : T.bg }} />
           </View>
         </View>
         <SizeStep e="plus" label={t('Larger interface')} disabled={size >= UI_MAX - 0.001} onPress={() => step(1)} />
-      </View>
-      {/* the old four steps as quick picks */}
-      <View style={{ flexDirection: 'row', gap: u(4) }}>
-        {UI_MARKS.map((x) => {
-          const on = Math.abs(size - x.scale) < 0.001;
-          return (
-            <Press key={x.name} accessibilityRole="button" accessibilityLabel={t('Interface size {0}', x.name)} accessibilityState={{ selected: on }} onPress={() => onPick(x.scale)}
-              style={(ps) => [{ flex: 1, minHeight: ut(TOUCH), borderRadius: u(r.xs), alignItems: 'center', justifyContent: 'center', gap: u(1), borderWidth: 1,
-                backgroundColor: on ? `${T.cyan}22` : (ps as { hovered?: boolean }).hovered ? A.white(0.08) : T.well, borderColor: on ? `${T.cyan}88` : T.line }, { transform: [{ translateY: ps.pressed ? 1 : 0 }] }]}>
-              <Text style={type.tele('micro', on ? T.cyan : T.muted)}>{x.name}</Text>
-              <Text style={type.num('xs', on ? '800' : '600')}>{`${Math.round(x.scale * 100)}%`}</Text>
-            </Press>
-          );
-        })}
       </View>
       <UiSizeSample />
     </View>

@@ -23,8 +23,8 @@ const unplayed = (m: Meta) => m.runs === 0 && !m.you.alias;
 /** Player settings (decision 116). Tap to move is the default; thumb sticks put a joystick under the left thumb and Act under the right. */
 export type Controls = 'tap' | 'thumbs';
 /** Interface size (UI sizing pass, Dec 2026; slider, decision 191): one scale for every font, icon and touch target, menus
- *  and in-game. A free value on a slider from UI_MIN to UI_MAX (3× the old largest step, XL = 1.3) in UI_STEP steps. */
-export const UI_MIN = 0.9, UI_MAX = 3.9, UI_STEP = 0.05;
+ *  and in-game. A free value on a slider from UI_MIN to UI_MAX (200%, decision 192) in UI_STEP steps. A save above it clamps down. */
+export const UI_MIN = 0.9, UI_MAX = 2, UI_STEP = 0.05;
 /** The four steps the setting had before the slider: a save that still holds one comes back at the same size. */
 const UI_LEGACY: Record<string, number> = { small: 0.9, default: 1, large: 1.15, xl: 1.3 };
 /** A scale on the slider: clamped to the range and snapped to a step (so 1.15 stays 1.15, not 1.1500000001). */
