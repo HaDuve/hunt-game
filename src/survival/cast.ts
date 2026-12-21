@@ -64,14 +64,14 @@ export const HUNTER_MASK_GLOW = '#ff2d3d';
 const HUNTER_MASKS: Record<HunterKit['key'], Omit<GasMask, 'glow'>> = {
   rifle: { shell: '#2e3138', lenses: false, filters: 'twin' },
   heavy: { shell: '#3a3c42', lenses: false, filters: 'both' },
-  runner: { shell: '#d4d7dc', lenses: false, filters: 'snout' },
-  trench: { shell: '#2a2c31', lenses: false, filters: 'snout' },
+  runner: { shell: '#d4d7dc', lenses: false, filters: 'twin' },
+  trench: { shell: '#2a2c31', lenses: false, filters: 'both' },
   handler: { shell: '#2e3138', lenses: false, filters: 'twin' },
   flamer: { shell: '#3a3d44', lenses: false, filters: 'both' },
   sniper: { shell: '#1f2025', lenses: false, filters: 'twin' },
-  blade: { shell: '#8a929c', lenses: false, filters: 'snout' },
+  blade: { shell: '#8a929c', lenses: false, filters: 'both' },
 };
-/** A hunter kit's mask. `trim` marks a rank (left to the hunter hierarchy), the rest is the kit's. Pure. */
+/** A hunter kit's mask: always two or three filters (owner: "2-3 nozzles, never just 1"), never the lone snout. `trim` marks a rank (left to the hunter hierarchy), the rest is the kit's. Pure. */
 export function hunterMask(k: HunterKit, trim?: string): GasMask {
   return { ...HUNTER_MASKS[k.key], glow: HUNTER_MASK_GLOW, ...(trim ? { trim } : {}) };
 }

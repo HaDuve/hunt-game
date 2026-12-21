@@ -39,6 +39,8 @@ describe('3D heads (#53)', () => {
       expect(f.glow).toBe(true); expect(f.color).toBe(HUNTER_MASK_GLOW);
       expect(p.some((x) => x.kind === 'nemesisEarpiece')).toBe(true);
       expect(hunterMask(k).glow).toBe(HUNTER_MASK_GLOW);
+      // Two or three filters on every hunter, never a lone snout.
+      expect(hunterMask(k).filters).not.toBe('snout');
     });
     const riot = HACKERS.find((h) => h.key === 'riot')!, m = hackerMask(riot)!;
     expect(m.lenses).toBe(true); expect(m.glow).toBe(riot.glow);
