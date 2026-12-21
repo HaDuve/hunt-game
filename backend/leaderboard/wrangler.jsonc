@@ -6,6 +6,6 @@
   "compatibility_date": "2026-11-01",
   "observability": { "enabled": true },
   "d1_databases": [
-    { "binding": "DB", "database_name": "survive-board", "database_id": "REPLACE_WITH_D1_ID" }
+    { "binding": "DB", "database_name": "survive-board", "database_id": "aa410e0d-224b-4a08-bb04-80de0e7bcb3e" }
   ]
 }
