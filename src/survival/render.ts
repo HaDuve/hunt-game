@@ -885,7 +885,7 @@ function van(ctx: CanvasRenderingContext2D, v: View, x: number, y: number, now: 
 }
 const CAR_PAINT: [string, string, string][] = [['#d9534f', '#b8403c', '#9c3431'], ['#3f7fd9', '#3369b5', '#285693'], ['#e9e9ec', '#cfcfd4', '#b4b4bb'], ['#2f3540', '#262b34', '#1d2128'], ['#e8b23a', '#c9962c', '#a87b22']];
 /** A small hatchback, 0.72 × 0.4 cells, headlights blinking while it waits for you. */
-/** Traffic on screen (decision 186): how long a honk's label stays up (game minutes), headlight pools at night. */
+/** Traffic on screen (decision 188): how long a honk's label stays up (game minutes), headlight pools at night. */
 export const TRAFFIC_LOOK = { honk: 0.5, beam: 4, beamR: 6, beamK: 0.75, hazard: '#ffb020' } as const;
 /** A vehicle's boxes where it stands; at night head and tail lamps glow, and a hacked alarm blinks them amber. */
 function vehicleParts(veh: Vehicle, nightK: number, blink: boolean): VehBox[] {
@@ -1869,7 +1869,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     }
   }
   // Lamps, lit doorways and phone booths throw pools of light on the ground (the same sources the rules use, decision 99).
-  // A copy: headlights (decision 186) join the district's lamps for this frame.
+  // A copy: headlights (decision 188) join the district's lamps for this frame.
   const lights = nightK > 0 && !blackoutNow ? [...districtLight(s.d).sources] : [];
   if (lights.length && !use3) {
     ctx.save();
@@ -2204,7 +2204,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       },
     });
   }
-  // Traffic (decision 186): cars, taxis, vans and bikes on the streets, with their lights on at night.
+  // Traffic (decision 188): cars, taxis, vans and bikes on the streets, with their lights on at night.
   const vehs3: VehFrame[] = [];
   if (!s.travel && s.traffic?.d === s.d) for (const veh of s.traffic.cars) {
     if (!inLid(veh.pos)) continue;

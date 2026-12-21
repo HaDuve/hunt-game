@@ -79,7 +79,7 @@ export type Figs = { canvas: Surface2D; cols: number; rows: number; at: { x: num
   heads?: { parts: HeadPart[]; face: 1 | -1;
     /** Pose from figure.ts headPlacement: offset from the resting head spot (model units, right/up), size factor, clockwise tilt (rad), alpha; `show` false: the sprite keeps its own head. */
     dx?: number; dy?: number; scale?: number; tilt?: number; alpha?: number; show?: boolean }[] };
-/** One part of a vehicle (decision 186), ready to draw: its footprint (four corners, cell units), base and height
+/** One part of a vehicle (decision 188), ready to draw: its footprint (four corners, cell units), base and height
  *  (stories), colours, and the colour it glows at night. The first part of a vehicle is its shadow (`h` 0). */
 export type VehBox = { q: { x: number; y: number }[]; b: number; h: number; top: string; side: string; glow?: string };
 export type VehFrame = { parts: VehBox[]; alpha: number };
@@ -95,7 +95,7 @@ export type Frame3D = {
   binLid?: { x: number; y: number; k: number; side: number; lift: number } | null;
   /** Smoke bomb clouds (decision 175, smoke.ts smokeFx) and whether reduced motion is on. */
   smoke?: SmokeFx[]; calm?: boolean;
-  /** Traffic (decision 186): rebuilt every frame, a few hundred quads at most. */
+  /** Traffic (decision 188): rebuilt every frame, a few hundred quads at most. */
   vehicles?: VehFrame[];
 };
 
@@ -1074,7 +1074,7 @@ export class Renderer3D {
     for (; li < NEONS; li++) { this.U.uNeonP.value[li].set(0, -99, 0); this.U.uNeonC.value[li].setRGB(0, 0, 0); }
   }
 
-  /** Traffic (decision 186): one dynamic mesh, in world coordinates (the static shader ignores the model matrix). It takes
+  /** Traffic (decision 188): one dynamic mesh, in world coordinates (the static shader ignores the model matrix). It takes
    *  the shadow map but casts none (that map is redrawn only when walls or the sun move); a dark footprint stands in. */
   private vehMesh: THREE.Mesh | null = null;
   private drawVehicles(vs: VehFrame[]) {

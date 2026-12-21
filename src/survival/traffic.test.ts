@@ -1,4 +1,4 @@
-// Traffic and crowds (decision 186): cars, taxis, vans and bikes drive A to B and across districts, people keep to the
+// Traffic and crowds (decision 188): cars, taxis, vans and bikes drive A to B and across districts, people keep to the
 // sidewalks, drivers brake and honk, vans block sight, and you can ride a van out or set a car alarm off.
 import { describe, expect, it } from 'vitest';
 import { CITY, onStreetLine } from './city';
@@ -16,7 +16,7 @@ const step = (tr: Traffic, t0: number, minutes: number, people: { x: number; y: 
   return ev;
 };
 
-describe('traffic (decision 186)', () => {
+describe('traffic (decision 188)', () => {
   it('fills the streets by the hour and keeps every vehicle on the road, on its own side', () => {
     newSim(1);
     const rush = fillTraffic(0, 8 * 60, 3), night = fillTraffic(0, 3 * 60, 3);
@@ -84,7 +84,7 @@ describe('traffic (decision 186)', () => {
   });
 });
 
-describe('people and traffic (decision 186)', () => {
+describe('people and traffic (decision 188)', () => {
   it('people keep to the sidewalk: a walk along a block barely touches the road', () => {
     const g = CITY[0].grid;
     // Along the first street line, from one end of a block to the other.

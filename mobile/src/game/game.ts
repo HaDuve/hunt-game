@@ -2304,7 +2304,7 @@ export class Game {
       // Stepped out in the new district: fly back in (the departure shot in reverse).
       if (riding && !s.travel && !s.result) { this.arriveFx = { t0: now, dir: tripDir(riding.from, riding.to).dir }; this.menu = null; sfx.whoosh(1.2); this.emit(); }
     }
-    // Traffic (decision 186): every honk in your district sounds, the ones at you and the ones at someone else.
+    // Traffic (decision 188): every honk in your district sounds, the ones at you and the ones at someone else.
     if (s.honkAt !== undefined && s.honkAt !== this.honkHeard) { this.honkHeard = s.honkAt; sfx.sfx('honk'); }
     this.camera(now, dtMs);
     this.checkPin();

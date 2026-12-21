@@ -116,7 +116,7 @@ describe('hunters crossing districts', () => {
     expect(dist(n.pos, pocket)).toBeGreaterThan(0);
     expect(dist(n.pos, s.runner.pos)).toBeGreaterThanOrEqual(VIEW);
   });
-  it('crowds and traffic are part of the run now (decision 186), and still deterministic: the same seed plays out the same', () => {
+  it('crowds and traffic are part of the run now (decision 188), and still deterministic: the same seed plays out the same', () => {
     for (const seed of [11, 12]) {
       const a = newSim(seed), b = newSim(seed);
       run(a, 600); run(b, 600);
