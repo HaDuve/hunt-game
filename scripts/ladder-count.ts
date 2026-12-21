@@ -1,6 +1,6 @@
 // Ladder census: npx vite-node scripts/ladder-count.ts [cities] [seedBase]
 // Over many generated cities: ladders per district and per block, how much roof you can get onto from the street, and how
-// close ladders stand to each other (decision 178).
+// close ladders stand to each other (decision 181).
 import { CITY, EDGE, KINDS, buildCity } from '../src/survival/city';
 import { newMeta, planRun } from '../src/survival/meta';
 import { roofsOf } from '../src/survival/roofs';

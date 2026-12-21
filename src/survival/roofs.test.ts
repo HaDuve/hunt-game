@@ -33,7 +33,7 @@ describe('roof layout (decision 174)', () => {
     }
   });
 
-  it('keeps ladders sparse and spread out (decision 178): under one a block, feet apart, yet nearly every roof reachable', () => {
+  it('keeps ladders sparse and spread out (decision 181): under one a block, feet apart, yet nearly every roof reachable', () => {
     let ladders = 0, blocks = 0, close = 0, cells = 0, reach = 0;
     for (const d of CITY) {
       const R = roofsOf(d), seen = new Set<string>();
@@ -52,7 +52,7 @@ describe('roof layout (decision 174)', () => {
       }
       for (let k = 0; k < R.h.length; k++) if (R.h[k]) { cells++; if (up[R.island[k]]) reach++; }
     }
-    expect(ladders / blocks).toBeLessThan(1.05); // was 1.32 before decision 178
+    expect(ladders / blocks).toBeLessThan(1.05); // was 1.32 before decision 181
     expect(close / ladders).toBeLessThan(0.05); // 46% stood within 2 cells of another before
     expect(reach / cells).toBeGreaterThan(0.97);
   });

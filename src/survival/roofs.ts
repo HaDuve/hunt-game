@@ -119,7 +119,7 @@ export function roofsOf(d: Src): Roofs {
     leaps.push({ id: leaps.length, a, b, ia, ib });
   }
 
-  // Ladders (decision 178): 0 to 3 a block, on a south or east wall above open street (the two walls the camera sees).
+  // Ladders (decision 181): 0 to 3 a block, on a south or east wall above open street (the two walls the camera sees).
   // 30% fewer than before, so each one goes where it opens up new roof: first onto roofs no other ladder reaches (by
   // ladder or leaps), never within LADDER_GAP of another ladder's foot; then one more onto any roof group still left out.
   const ladders: Ladder[] = [];
