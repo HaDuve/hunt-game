@@ -275,7 +275,7 @@ export type Action =
   | { kind: 'walk'; to: Pos }
   | { kind: 'npc'; npc: number; verb: NpcVerb; dest?: number }
   | { kind: 'spot'; at: Pos; spot: SpotKind; verb: SpotVerb; dest?: number; land?: Pos }
-  /** Lift the keycard off an elite hunter's belt (decision 169). */
+  /** Lift the keycard off an elite hunter's belt (decision 170). */
   | { kind: 'lift'; hunter: number; verb: 'pick' };
 
 export const VERB_LABEL: Record<NpcVerb | SpotVerb, string> = {
@@ -322,7 +322,7 @@ export type Npc = Mover & {
   tipped?: boolean;
   /** New Game+ (decision 151): sided with the corp. Wary of you for good, unless you win them over. */
   informant?: boolean;
-  /** The district's fixer (decision 169): sells favours for heat. */
+  /** The district's fixer (decision 170): sells favours for heat. */
   fixer?: boolean;
 };
 export type Hunter = Mover & {
@@ -344,7 +344,7 @@ export type Hunter = Mover & {
   saw?: boolean; aimAt?: number;
   /** Searching the area round where they lost you, rather than running on along your heading. */
   sweeping?: boolean;
-  /** Today's elite (decision 169): a keycard on the belt, there to be lifted. */
+  /** Today's elite (decision 170): a keycard on the belt, there to be lifted. */
   card?: boolean;
 };
 export type Runner = Mover & {
@@ -364,7 +364,7 @@ export type Runner = Mover & {
   drive?: Pos | null;
   /** How far off the pushed line the last steps put you, across it (tiles): keeps an angle true on the 8-way grid. */
   driveOff?: number;
-  /** Sprint (decision 169): held by the player, the breath left (0..100) and out of breath until it recovers. */
+  /** Sprint (decision 170): held by the player, the breath left (0..100) and out of breath until it recovers. */
   sprint?: boolean; breath?: number; winded?: boolean;
 };
 export type Travel = { mode: TravelMode; from: number; to: number; depart: number; arrive: number; at: Pos };
@@ -468,7 +468,7 @@ export type SimState = {
   /** The run plan (districts, start, nemesis, contacts) and the perks you brought. */
   setup: RunSetup;
   perks: PerkKey[];
-  /** The reward layer (decision 169): XP, skills, streak, contracts, score. Absent in old saves. */
+  /** The reward layer (decision 170): XP, skills, streak, contracts, score. Absent in old saves. */
   rpg?: Rpg;
 };
 
@@ -520,7 +520,7 @@ export const outOfCharacter = (s: SimState) => s.runner.look === 'hacker' || s.t
 /** Light feet perk. */
 export const inChase = (s: SimState) => s.hunters.some((h) => h.district === s.d && h.mode === 'chase');
 const feet = (s: SimState) => (s.perks.includes('lightfeet') ? 1.06 : 1) * (inChase(s) ? CHASE_RUN * (hasSet(s, 'runner', 2) ? 1.04 : 1) : 1) * (1 + skill(s, 'lungs')) * (sprinting(s) ? SPRINT.speed : 1);
-/** Sprint (decision 169): 30% faster while your breath lasts. A runner draws eyes, and it costs energy. */
+/** Sprint (decision 170): 30% faster while your breath lasts. A runner draws eyes, and it costs energy. */
 export const SPRINT = { speed: 1.3, lasts: 48, recover: 110, back: 30, notice: 1.25, energy: 2 };
 export const breathMax = (s: SimState) => 100 * (1 + skill(s, 'wind'));
 export const sprinting = (s: SimState) => { const r = s.runner; return !!r.sprint && !r.winded && (r.breath ?? 100) > 0 && !r.sleep && !r.current && !r.idle && !r.hiding && !s.travel && !(s.escort && s.escort.npc !== null); };
@@ -1592,7 +1592,7 @@ function runLeads(s: SimState) {
 function finish(s: SimState, a: Action) {
   const before = { ...s.runner.needs };
   finishInner(s, a);
-  // Juice (decision 169): every need that just jumped gets its own pop.
+  // Juice (decision 170): every need that just jumped gets its own pop.
   for (const k of Object.keys(before) as Need[]) { const up = s.runner.needs[k] - before[k]; if (up >= 5) rfx(s, { kind: 'need', need: k, v: Math.round(up), at: { ...s.runner.pos } }); }
 }
 function finishInner(s: SimState, a: Action) {
@@ -1642,7 +1642,7 @@ function finishInner(s: SimState, a: Action) {
       r.path = [];
       const vault = sprinting(s);
       if (vault) {
-        // A sprinting vault (decision 169): clean over, no snag.
+        // A sprinting vault (decision 170): clean over, no snag.
         if (s.rpg) s.rpg.stats.vaults++;
         gainXp(s, XP.vault, r.pos);
       }
@@ -2600,7 +2600,7 @@ export const cluesIn = (s: SimState, d: number) => s.clues.filter((c) => c.d ===
 export const rumoured = (s: SimState, d: number) => s.clues.filter((c) => c.known && c.d === d).length;
 export const sees = (s: SimState) => grid(s).fov(s.runner.pos);
 
-// ---------- the reward layer's rules that touch the world (decision 169) ----------
+// ---------- the reward layer's rules that touch the world (decision 170) ----------
 /** Chance a search turns up a find on top of what it always gives. */
 export const LOOT = { bin: 0.25, clothes: 0.3 };
 const LOOT_TEXT = ['🥤', '🧥', '🃏', '💎'];

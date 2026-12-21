@@ -1,4 +1,4 @@
-// The run's reward layer (decision 169): street XP and level-ups, run-only skills with rarities and tag sets, the cover
+// The run's reward layer (decision 170): street XP and level-ups, run-only skills with rarities and tag sets, the cover
 // streak, close calls, chase grades, Luck, crew contracts and the live score. Pure data and rules, no DOM; `sim.ts`
 // calls in at the moments that pay. It keeps its own dice (`rpg.rng`), so none of this reshuffles a run's seed.
 import type { Hunter, Joker, Need, SimState } from './sim';

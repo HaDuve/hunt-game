@@ -1,4 +1,4 @@
-// The reward layer (decision 169): XP and levels, skills and sets, the cover streak, close calls, chase grades, loot,
+// The reward layer (decision 170): XP and levels, skills and sets, the cover streak, close calls, chase grades, loot,
 // terminals, the fixer, the elite's keycard, lockdown and sprint.
 import { describe, expect, it } from 'vitest';
 import { DAY, ELITE, JACK, SPRINT, START, SURVIVE_DAYS, behind, breathMax, dealt, eliteBusy, fenceHop, huntersHere, liftHolds, loot, newSim, noticeRange, npcVerbs, pingEvery, queue, setSprint, spotsNear, sprinting, tick, type SimState } from './sim';

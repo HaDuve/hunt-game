@@ -1,4 +1,4 @@
--- Survive the City leaderboard (decision 169). One row per finished run.
+-- Survive the City leaderboard (decision 170). One row per finished run.
 CREATE TABLE IF NOT EXISTS scores (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   player TEXT NOT NULL,          -- random id made on the device, never an account

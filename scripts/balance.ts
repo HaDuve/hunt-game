@@ -73,7 +73,7 @@ for (const k of keys) {
   console.log(`${k.padEnd(14)} ${avg.toFixed(1).padStart(5)}  ${pct(used / runs).padStart(8)}  ${surv.padStart(8)}`);
 }
 
-// The reward layer (decision 169): how much a run pays, so levels and close calls can be tuned against real length.
+// The reward layer (decision 170): how much a run pays, so levels and close calls can be tuned against real length.
 const rp = all.map((r) => r.rpg!).filter(Boolean);
 const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
 console.log(`rewards: level median ${med(rp.map((x) => x.level))} · wins ${med(all.filter((r) => r.result === 'win').map((r) => r.rpg!.level))} · close calls ${avg(rp.map((x) => x.close)).toFixed(1)}/run · contracts ${avg(rp.map((x) => x.contracts)).toFixed(1)}/run · score median ${med(rp.map((x) => x.score))} · best ${Math.max(...rp.map((x) => x.score))}`);

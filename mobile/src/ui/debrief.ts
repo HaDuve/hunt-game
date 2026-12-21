@@ -3,6 +3,7 @@
 import { RANKS, TRAITS, type Trait } from '../../../src/survival/meta';
 import type { Meaning } from './slamPlan';
 import { sayParts } from '../../../src/survival/icons';
+import type { Debrief } from '../../../src/survival/story';
 
 export type DebriefKind = 'win' | 'caught' | 'collapsed';
 export type DebriefTone = {
@@ -66,3 +67,16 @@ export const RADIO_MS = 2400;
 /** A hunter's radio line is a spoken line whose lead icon is the radio (a structured flag from `sayParts`, not a text prefix check). */
 export const isRadio = (say: string) => sayParts(say).radio;
 export type RadioFlash = { id: number; text: string };
+
+// ---------- the case file's notes (end-screen overlays, Dec 2026) ----------
+/** One chip under the scene: its short label, and the card it opens (what happened, and for a mistake what to try instead). */
+export type DebriefNote = { icon: string; label: string; heading?: string; title: string; text?: string; tip?: string; against: boolean };
+/** Splits a debrief's fact sections into chips (the detail moves into each chip's card) and the tips still shown in full:
+ *  a tip a chip's card already carries is not repeated. A factor (a row with a tip) is named by its title, any other row by its section. */
+export function debriefNotes(d: Pick<Debrief, 'sections'>): { notes: DebriefNote[]; tips: string[] } {
+  const notes: DebriefNote[] = [];
+  for (const s of d.sections) if (s.kind === 'facts') for (const r of s.rows) notes.push({ icon: r.icon, label: r.tip ? r.title : s.heading ?? r.title, heading: s.heading, title: r.title, text: r.sub, tip: r.tip, against: !!r.tip });
+  const carried = new Set(notes.map((x) => x.tip).filter(Boolean));
+  const tips = d.sections.flatMap((s) => (s.kind === 'tips' ? s.tips : [])).filter((t) => !carried.has(t));
+  return { notes, tips };
+}

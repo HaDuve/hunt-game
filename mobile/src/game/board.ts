@@ -1,4 +1,4 @@
-// The leaderboard as the game sees it (decision 169): every finished run goes on a board kept on the device, and, when a
+// The leaderboard as the game sees it (decision 170): every finished run goes on a board kept on the device, and, when a
 // backend address is configured (EXPO_PUBLIC_BOARD_URL, see backend/leaderboard), to the shared boards too. No React
 // Native here; the network call is passed in, so this runs under the unit tests.
 import type { Store } from './game';

@@ -49,7 +49,7 @@ export type MenuItem = { icon: string; label: string; run: () => void; keepOpen?
 export type Menu = { at: () => Pos; title: string; sub?: string; items: MenuItem[] };
 export type Screen = 'title' | 'slots' | 'intro' | 'brief' | 'deploy' | 'breakout' | 'result' | 'finale' | 'spoils' | 'none';
 export type UiToast = { id: number; text: string; out: boolean };
-/** A reward pop (decision 169): a number or a word that floats up from where it was earned. */
+/** A reward pop (decision 170): a number or a word that floats up from where it was earned. */
 export type Pop = { id: number; text: string; icon?: string; tone: 'xp' | 'good' | 'gold' | 'rare' | 'epic' | 'need' | 'bad'; x: number; y: number; big?: boolean };
 /** Gains inside this many ms of each other climb the chime's ladder. */
 export const LADDER_MS = 2600;
@@ -307,7 +307,7 @@ export class Game {
   private sprintKey = false; private sprintStick = false; private sprintTap = false; private lastTapAt = 0;
   /** A level-up just landed: the joker button glows until you open it. */
   levelAt = 0;
-  /** The leaderboard (decision 169): how the last run stands, and the board sheet on the title. */
+  /** The leaderboard (decision 170): how the last run stands, and the board sheet on the title. */
   board: Board;
   standing: Standing | null = null;
   boardOpen: { kind: BoardKind; rows: BoardRow[] | null; loading: boolean } | null = null;
@@ -507,7 +507,7 @@ export class Game {
     this.emit();
   }
   closeJokers() { if (!this.jOpen) return; this.jOpen = false; this.jSel = null; if (this.speed === 0) this.speed = 1; this.emit(); }
-  /** Take one of the three skills a level-up offers (decision 169). The menu stays open while more picks wait. */
+  /** Take one of the three skills a level-up offers (decision 170). The menu stays open while more picks wait. */
   takeSkill(i: number) {
     const o = pickSkill(this.s, i);
     if (!o) return;
@@ -663,7 +663,7 @@ export class Game {
   tap(sx: number, sy: number) {
     const s = this.s;
     if (s.result || s.travel || !this.started) return;
-    // A double tap runs there (decision 169).
+    // A double tap runs there (decision 170).
     const tapNow = this.clk.now();
     this.sprintTap = tapNow - this.lastTapAt < 340;
     this.lastTapAt = tapNow;
@@ -918,7 +918,7 @@ export class Game {
     if (t.kind === 'hunter') return this.liftMenuFor(t.id);
     return this.spotMenu(t.p);
   }
-  /** The elite's keycard (decision 169): one choice, open only while they are busy and you are behind them. */
+  /** The elite's keycard (decision 170): one choice, open only while they are busy and you are behind them. */
   private liftMenuFor(id: number): boolean {
     const s = this.s;
     if (!s.hunters[id]?.card) return false;
@@ -1769,7 +1769,7 @@ export class Game {
     if (empty && this.speed > 0 && now - p.heart > 1700) { sfx.heartbeat(); p.heart = now; }
     this.prev = p;
   }
-  /** Answers every reward the rules queued since the last frame (decision 169): a pop where it was earned, a chime that
+  /** Answers every reward the rules queued since the last frame (decision 170): a pop where it was earned, a chime that
    *  climbs with each gain in a row, a buzz. Nothing here changes a rule. */
   private rewards(now: number) {
     const rp = this.s.rpg;

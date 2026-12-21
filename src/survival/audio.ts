@@ -263,7 +263,7 @@ export function fanfare() {
   setTimeout(() => chime([1175, 1480, 1760, 2349]), (end - t + 0.4) * 1000);
 }
 export function chime(steps = [784, 988, 1175, 1568]) { const o = ready(0.45); if (o) steps.forEach((f, i) => { tone(o, o.t + i * 0.07, f, 'triangle', 0.14, 0.004, 0.7); tone(o, o.t + i * 0.07, f * 2, 'sine', 0.03, 0.004, 0.4); }); }
-/** The pickup blip (decision 169): `step` climbs a pentatonic ladder, so gains in a row sound like running up stairs. */
+/** The pickup blip (decision 170): `step` climbs a pentatonic ladder, so gains in a row sound like running up stairs. */
 const LADDER = [0, 2, 4, 7, 9];
 export function pickup(step = 0, vol = 1) {
   const o = ready(0.12);

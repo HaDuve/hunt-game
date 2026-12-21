@@ -4,7 +4,7 @@
 import { useEffect, useId, useRef, useSyncExternalStore } from 'react';
 import { Platform, Pressable, StyleProp, Text, View, ViewStyle, useWindowDimensions } from 'react-native';
 import Animated from 'react-native-reanimated';
-import { measure, type Rect } from './focus';
+import { measure, RING, useFocusable, type Rect } from './focus';
 import { Icon } from './Icon';
 import { fadeIn } from './anim';
 import { A, font, r, T, type } from './theme';
@@ -52,12 +52,15 @@ export function useHint(body: HintBody | undefined | null) {
   };
 }
 
-/** Something that only informs (a HUD chip, a stat): hover or tap shows its card. No controller stop (decision: the ring stays on actions). */
-export function Info({ hint, children, style, label }: { hint: HintBody; children: React.ReactNode; style?: StyleProp<ViewStyle>; label?: string }) {
+/** Something that only informs (a HUD chip, a stat): hover or tap shows its card. No controller stop by default (decision: the ring
+ *  stays on actions); `pad` gives it one where the card holds what a screen moved off it (the end screens), so a controller can read it. */
+export function Info({ hint, children, style, label, pad }: { hint: HintBody; children: React.ReactNode; style?: StyleProp<ViewStyle>; label?: string; pad?: boolean }) {
   const h = useHint(hint);
+  const f = useFocusable({ press: () => h.toggle(), disabled: !pad, tip: hint });
+  const setRef = (n: unknown) => { h.ref.current = n; f.ref.current = n; };
   return (
-    <Pressable ref={h.ref as never} accessibilityLabel={label} accessibilityHint="Shows what this means" onHoverIn={() => h.hoverIn(HINT.infoHoverMs)} onHoverOut={h.hoverOut}
-      onPress={h.toggle} style={[style, WEB ? ({ cursor: 'help' } as unknown as ViewStyle) : null]}>
+    <Pressable ref={setRef as never} accessibilityLabel={label} accessibilityHint="Shows what this means" onHoverIn={() => h.hoverIn(HINT.infoHoverMs)} onHoverOut={h.hoverOut}
+      onPress={h.toggle} style={[style, WEB ? ({ cursor: 'help' } as unknown as ViewStyle) : null, f.focused && RING]}>
       {children}
     </Pressable>
   );

@@ -1,6 +1,6 @@
 // Debrief tone, choose-your-edge flips, dossier, wanted stars and radio flashes (#61): the pure decisions.
 import { describe, expect, it } from 'vitest';
-import { DEBRIEF_TONE, FLIP_MS, GLOW_MS, debriefTone, dossierData, flipPlan, glowMs, isRadio, starPoints, starViews } from '../src/ui/debrief';
+import { DEBRIEF_TONE, FLIP_MS, GLOW_MS, debriefNotes, debriefTone, dossierData, flipPlan, glowMs, isRadio, starPoints, starViews } from '../src/ui/debrief';
 import { beatMeaning } from '../src/ui/slamPlan';
 
 
@@ -65,5 +65,23 @@ describe('radio lines', () => {
   it('recognises a hunter radio line', () => {
     expect(isRadio('📻 Hoodie on the run!')).toBe(true);
     expect(isRadio('Coming through!')).toBe(false);
+  });
+});
+
+describe('case file notes (end-screen overlays)', () => {
+  const sections = [
+    { kind: 'scene' as const, icon: 'eye', title: 'Caught red-handed', text: 'They surprised you.' },
+    { kind: 'facts' as const, heading: 'Also against you', rows: [{ icon: 'run', title: 'Run down', sub: 'On your heels for 29 min', tip: 'Break line of sight.' }] },
+    { kind: 'facts' as const, heading: 'The turning point', rows: [{ icon: '⏱️', title: 'Day 2 · 23:59 · Riverside', sub: 'A hunter spotted you.' }] },
+    { kind: 'tips' as const, heading: 'Next run', tips: ['Check for hunters first.', 'Break line of sight.'] },
+  ];
+  it('turns every fact row into a chip: a mistake by its name, anything else by its section', () => {
+    const { notes } = debriefNotes({ sections });
+    expect(notes.map((n) => [n.label, n.against])).toEqual([['Run down', true], ['The turning point', false]]);
+    expect(notes[0]).toMatchObject({ title: 'Run down', text: 'On your heels for 29 min', tip: 'Break line of sight.' });
+  });
+  it('shows in full only the tips no chip card carries', () => {
+    expect(debriefNotes({ sections }).tips).toEqual(['Check for hunters first.']);
+    expect(debriefNotes({ sections: [sections[3]] }).tips).toHaveLength(2);
   });
 });

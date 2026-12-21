@@ -1,4 +1,4 @@
-// The reward layer on screen (decision 169): pops, the skill draft and the device's leaderboard.
+// The reward layer on screen (decision 170): pops, the skill draft and the device's leaderboard.
 import { describe, expect, it } from 'vitest';
 import { Game, Store } from '../src/game/game';
 import { Board } from '../src/game/board';

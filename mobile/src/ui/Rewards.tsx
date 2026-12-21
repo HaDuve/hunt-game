@@ -1,4 +1,4 @@
-// The reward layer on screen (decision 169): the XP strip under the needs, pops that float up from where something was
+// The reward layer on screen (decision 170): the XP strip under the needs, pops that float up from where something was
 // earned, the level-up skill draft and your build inside the joker sheet, and the crew's jobs in the log.
 import { ScrollView, Text, View } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
