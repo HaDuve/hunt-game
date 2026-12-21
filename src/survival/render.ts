@@ -3,7 +3,7 @@
 // Original art: flat-shaded boxes and simple vector figures, no sprites.
 import { CITY, District, EDGE, GATES, LOOKS, Look as BlockLook, OUTWARD, Side } from './city';
 import { Cell, Pos, SCALE, cellOf, doorFacing, openSides, roomAt } from './world';
-import { fenceLinks as fenceRuns, gatePosts, gateRunsNS, hash, isHedge as hedgeAt, junkCell, parkClutter, treesAt, wallJunk } from './props';
+import { fenceLinks as fenceRuns, GATE_POLE, gatePosts, gateRunsNS, hash, isHedge as hedgeAt, junkCell, parkClutter, treesAt, wallJunk } from './props';
 import { Appearance } from './meta';
 import { drive, playing, poseState, type PoseState } from './pose';
 import { SHARD, roundRect, shade } from './paint';
@@ -21,6 +21,7 @@ export type StageShot = Pick<HideoutFrame, 'cam' | 'trace' | 'alarm' | 'sticks' 
 import type { Ball, Bld, RecBox, Renderer3D, Scene3D, Sign } from './render3d';
 import { pingRing } from './catch';
 import type { TitleScene } from './titleScene';
+import { edgeFade, walkerFade } from './transit';
 import { BODY, CLUES, DURATION, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, npcInBed, runnerHidden, CALL, nightK as nightOf, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH } from './sim';
 
 /** The 2D fallback's rain (the 3D renderer has its own particles): slanted streaks that scroll with the clock, `rain` 0..1 sets how many. */
@@ -863,7 +864,7 @@ function gateSign(ctx: CanvasRenderingContext2D, v: View, d: District, x: number
   if (!side) return;
   const to = CITY[d.gates[side]!];
   const o = OUTWARD[side];
-  const p = toScreen(v, x + 0.5 - o.x * 0.35, y + 0.5 - o.y * 0.35), q = toScreen(v, x + 0.5 + o.x * 0.65, y + 0.5 + o.y * 0.65);
+  const p = toScreen(v, x + 0.5 - o.x * GATE_POLE.back, y + 0.5 - o.y * GATE_POLE.back), q = toScreen(v, x + 0.5 + o.x * 0.65, y + 0.5 + o.y * 0.65);
   const ang = Math.atan2(q.y - p.y, q.x - p.x);
   const h = v.tw * 0.55, ph = v.tw * 0.2, fs = Math.round(v.tw * 0.12);
   ctx.save();
@@ -1716,7 +1717,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   const rev = revealing(s);
   for (const h of huntersHere(s)) {
     if (!inLid(h.pos)) continue;
-    const hfa = fadeOf(`h${h.id}`, seen(h.pos), now, dtMs);
+    // Coming in from next door: fading in as they walk up the road-out pocket (owner, Dec 2026).
+    const hfa = fadeOf(`h${h.id}`, seen(h.pos), now, dtMs) * edgeFade(s.d, h.pos);
     if (!seen(h.pos) && rev) {
       // Reveal joker: hunters out of sight show as red ghosts.
       const cc = tileToCell(h.pos);
@@ -1758,7 +1760,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     if (!b || x.d !== s.d || !inLid(b.pos)) continue;
     if (underRoof(d, b.pos)) { fades.delete(`x${x.id}`); continue; }
     const held = b.caughtAt !== undefined ? Math.max(0, 1 - (s.t - b.caughtAt) / BODY.held) : 1;
-    const fa = fadeOf(`x${x.id}`, seen(b.pos), now, dtMs) * Math.min(1, held * 3);
+    const fa = fadeOf(`x${x.id}`, seen(b.pos), now, dtMs) * Math.min(1, held * 3) * edgeFade(s.d, b.pos);
     if (fa <= 0) continue;
     const a = animate(`x${x.id}`, b.pos, dtMs, b.speed > BODY.walk && b.caughtAt === undefined && !b.hold);
     // Held: face the hunter who has them; waiting at the door: face the street like you.
@@ -1776,6 +1778,24 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         const gl = glowFor('rival', x.id);
         if (gl) overlays.push(() => rimFigure(ctx, v, p, 'hacker', a, hash(x.id, 5, 3), { hood }, { ...gl, k: gl.k * fa }, now));
         overlays.push(() => { ctx.save(); ctx.globalAlpha = fa; plate(ctx, p.x, p.y - 36 * scale, x.name, scale, hood); ctx.restore(); });
+      },
+    });
+  }
+  // People crossing between districts (owner, Dec 2026): passers-by, and hunters walking off to another district, fading
+  // out down the road-out pocket under its sign (or into the metro). A hunter keeps their own key, so the hand-off is seamless.
+  if (!s.travel) for (const w of s.walkers ?? []) {
+    if (!inLid(w.pos) || underRoof(d, w.pos)) continue;
+    const key = w.kind === 'hunter' ? `h${w.id}` : `p${w.id}`;
+    const fa = fadeOf(key, seen(w.pos), now, dtMs) * walkerFade(s.d, w);
+    if (fa <= 0.01) continue;
+    const a = animate(key, w.pos, dtMs), cc = tileToCell(a), seed = w.kind === 'hunter' ? hash(w.id, 9, 2) : hash(w.id, 77, 4);
+    const o = { app: w.app, nemesis: !!w.nemesis, alpha: fa };
+    sprites.push({
+      depth: cc.x + cc.y,
+      draw: () => {
+        const p = toScreen(v, cc.x, cc.y);
+        if (use3) people.push({ x: cc.x, y: cc.y, look: w.look, a, seed, o });
+        else { figure(ctx, v, p, w.look, a, seed, o); overlays.push(() => figure(ctx, v, p, w.look, a, seed, { ...o, alpha: 0.3 * fa })); }
       },
     });
   }
