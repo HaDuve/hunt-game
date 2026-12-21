@@ -1,6 +1,6 @@
 // The reward layer on screen (decision 170): pops and the skill draft (the leaderboard is in board.test.ts).
 import { describe, expect, it } from 'vitest';
-import { Game, Store } from '../src/game/game';
+import { DAY_CARD_MS, Game, Store } from '../src/game/game';
 import { setAudioPlatform } from '../../src/survival/audio';
 import { gainXp, levelNeed, skillOffer } from '../../src/survival/rpg';
 import { DEPLOY, LEVEL_BURST_MS, LEVEL_CALM_MS, LEVEL_NEXT_MS, LEVEL_SPIN_MS, MENU_CALM_MS, NO_CHAT_IN_CHASE, levelBusy } from '../src/game/game';
@@ -26,12 +26,14 @@ class FakeClock {
 const memStore = (): Store => { const m = new Map<string, string>(); return { get: (k) => m.get(k) ?? null, set: (k, v) => { m.set(k, v); } }; };
 /** Runs frame by frame, re-applying `hold` before each so the sim can't end it on its own mid-test. */
 const holding = (g: Game, clk: FakeClock, ms: number, hold: () => void) => { for (let t = 0; t < ms; t += 1000 / 60) { hold(); clk.advance(1000 / 60, g); } };
-const deployed = () => {
+/** `dayCard`: keep the day-1 goal card (else it is cleared so these level-ups don't wait behind it). */
+const deployed = (dayCard = false) => {
   const clk = new FakeClock(), g = new Game(memStore(), clk);
   g.setLayout(390, 844, 90, 700);
   g.enter(); g.introDone(); g.deploy();
   clk.advance(200 + 4 * DEPLOY.step + 1000, g);
   g.skipLineup(); g.breakoutSkip();
+  if (!dayCard) g.dayPending = null;
   g.tipsOff = true;
   clk.advance(1000, g);
   if (g.tip) g.dismissTip();
@@ -39,6 +41,16 @@ const deployed = () => {
 };
 
 describe('rewards on screen', () => {
+  it('a level-up waits behind the new-day card, then takes its turn', () => {
+    const { g, clk } = deployed(true);
+    expect(g.dayCard?.day).toBe(1);
+    gainXp(g.s, 400, g.s.runner.pos);
+    clk.advance(300, g);
+    expect(g.lvl).toBeNull();
+    clk.advance(DAY_CARD_MS + 200, g);
+    expect(g.dayCard).toBeNull();
+    expect(g.lvl).not.toBeNull();
+  });
   it('XP floats up as a pop where it was earned, then clears', () => {
     const { g, clk } = deployed();
     gainXp(g.s, 10, g.s.runner.pos);

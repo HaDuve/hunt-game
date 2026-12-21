@@ -6,12 +6,12 @@ import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { useGame, useGameObj } from './useGame';
 import { A, font, grad, r, RAW, T, monoFace, type, u, fsz } from './theme';
 import { Icon } from './Icon';
-import { beat as beatAnim, radioBlink, beatStay, flash, fxPulse, fxRing, loc, pulseAlt, slideIn, spotted } from './anim';
+import { beat as beatAnim, binShort, dayIn, radioBlink, beatStay, flash, fxPulse, fxRing, loc, pulseAlt, slideIn, spotted } from './anim';
 import Portrait from './Portrait';
 import { Slam } from './Slam';
 import { beatMeaning, MEANING_TOKEN } from './slamPlan';
 import type { Appearance } from '../../../src/survival/meta';
-import type { Beat } from '../game/game';
+import { DAY_CARD_MS, type Beat, type DayCard } from '../game/game';
 import type { LockBox } from '../../../src/survival/catch';
 import { RADIO_LOOKS } from '../../../src/survival/radioLook';
 
@@ -94,7 +94,7 @@ export function LockBoxView({ b }: { b: LockBox }) {
 export const LOC_CARD = { text: T.ink, bg: T.base, pad: 10, radius: 10 };
 
 export function Effects({ h }: { h: number }) {
-  const e = useGame((g) => ({ ...g.flags, fx: g.fx, loc: g.loccard, beat: g.beat, alertbar: g.alertbar, flash: g.flash }));
+  const e = useGame((g) => ({ ...g.flags, fx: g.fx, loc: g.loccard, beat: g.beat, day: g.dayCard, alertbar: g.alertbar, flash: g.flash }));
   const bars = e.deploying ? 0.11 : e.endKind === 'caught' ? 0.09 : e.cinebars ? 0.08 : 0;
   return (
     <View pointerEvents="none" style={fill}>
@@ -116,6 +116,7 @@ export function Effects({ h }: { h: number }) {
       ) : null}
       <RadioFlash h={h} />
       <CatchLock />
+      {e.day ? <DayCardView key={e.day.id} d={e.day} h={h} /> : null}
       {e.beat && !(e.beat.kind === 'caughtby' && e.catchPhase !== 'headline') ? <BeatCard key={e.beat.id} b={e.beat} h={h} /> : null}
       {e.alertbar ? (
         <Animated.View key={e.alertbar} style={[{ position: 'absolute', top: u(h * 0.34 - 28), alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: u(12), opacity: 0 }, spotted]}>
@@ -171,6 +172,29 @@ function BeatCard({ b, h }: { b: Beat; h: number }) {
       {kicker}{title}
       {b.pips ? <Pips n={b.pips.n} of={b.pips.of} color={color} /> : null}
       {b.sub ? <Text style={font('md', '600', { color: RAW.xe3e8ff, paddingHorizontal: u(20), textAlign: 'center', textShadowColor: RAW.black, textShadowRadius: u(10) })}>{b.sub}</Text> : null}
+    </Animated.View>
+  );
+}
+
+/** The new-day card (QA round 4): DAY x/x as the big headline, the days survived as pips, and the day's goal underneath on
+ *  a dark plate so it reads over any street. The goals land one after another. */
+function DayCardView({ d, h }: { d: DayCard; h: number }) {
+  const meaning = beatMeaning('day'), color = T[MEANING_TOKEN[meaning]];
+  const last = !d.pips;
+  return (
+    <Animated.View accessibilityLabel={`${d.title.replace('/', ' of ')}. ${d.goals.join('. ')}`} style={[{ position: 'absolute', left: 0, right: 0, top: u(h * 0.2), alignItems: 'center', gap: u(2), opacity: 0 }, dayIn(DAY_CARD_MS)]}>
+      <Text style={font('sm', '800', { color: T.ink2, ...monoFace('800'), letterSpacing: u(2.75), textTransform: 'uppercase', textShadowColor: RAW.black, textShadowRadius: u(8) })}>{d.kicker}</Text>
+      <Slam text={d.title} meaning={meaning} size={46} spacing={5.5} />
+      {d.pips ? <Pips n={d.pips.n} of={d.pips.of} color={color} /> : null}
+      <View style={[{ marginTop: u(12), paddingVertical: u(10), paddingHorizontal: u(16), gap: u(6), borderRadius: u(r.md), borderWidth: 1, borderColor: last ? `${T.mint}66` : A.white(0.18), borderLeftWidth: 3, borderLeftColor: last ? T.mint : T.cyan, maxWidth: '90%' }, grad(`linear-gradient(135deg, ${last ? A.mint(0.16) : A.cyan(0.12)}, ${A.sheet(0.92)} 60%)`)]}>
+        <Text style={type.tele('xs', last ? T.mint : T.cyan)}>{last ? 'The way out' : 'Today'}</Text>
+        {d.goals.map((g, i) => (
+          <Animated.View key={i} style={[{ flexDirection: 'row', alignItems: 'center', gap: u(10), opacity: 0 }, binShort(350 + i * 260)]}>
+            <View style={{ width: u(7), height: u(7), borderRadius: u(2), backgroundColor: last ? T.mint : T.cyan, transform: [{ rotate: '45deg' }] }} />
+            <Text style={font('lg', '700', { color: RAW.xe3e8ff })}>{g}</Text>
+          </Animated.View>
+        ))}
+      </View>
     </Animated.View>
   );
 }
