@@ -5,6 +5,10 @@ import { Platform, PressableStateCallbackType, StyleProp, Text, TextStyle, View,
 import Animated from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, Path, Pattern, Polygon, Rect, Stop } from 'react-native-svg';
 import { Press } from './focus';
+import type { PressFeel } from './feel';
+import { PadGlyph } from './glyphs';
+import type { HintBody } from './hint';
+import type { PadBtn } from '../game/game';
 import { Icon, splitLead } from './Icon';
 import { A, font, frost, grad, needTone, r, RAW, shadow, T, TOUCH, type } from './theme';
 
@@ -18,6 +22,7 @@ export type Tier = 'primary' | 'secondary' | 'ghost' | 'danger';
 type BtnProps = {
   children?: React.ReactNode; label?: string; icon?: string; tier?: Tier; onPress: () => void; disabled?: boolean; autoFocus?: boolean; level?: number;
   size?: 'lg' | 'md' | 'sm'; style?: StyleProp<ViewStyle>; textStyle?: TextStyle; accessibilityLabel?: string; padPress?: () => void; onFocusPad?: () => void; hitSlop?: number; stretch?: boolean;
+  sound?: PressFeel; tip?: HintBody | null; locked?: HintBody | null; glyph?: PadBtn;
 };
 
 /**
@@ -25,7 +30,7 @@ type BtnProps = {
  * hairlined. Ghost: quiet until hovered. Danger: coral outline. All lift on hover, travel down on press,
  * go flat when disabled, and take the gold focus ring from a controller or keyboard.
  */
-export function Btn({ children, label, icon, tier = 'secondary', onPress, disabled, autoFocus, level, size = 'md', style, textStyle, accessibilityLabel, padPress, onFocusPad, hitSlop, stretch }: BtnProps) {
+export function Btn({ children, label, icon, tier = 'secondary', onPress, disabled, autoFocus, level, size = 'md', style, textStyle, accessibilityLabel, padPress, onFocusPad, hitSlop, stretch, sound, tip, locked, glyph }: BtnProps) {
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
   const h = size === 'lg' ? 56 : size === 'md' ? TOUCH : 36;
   const fs = size === 'lg' ? 16 : size === 'md' ? 13.5 : 12;
@@ -38,7 +43,7 @@ export function Btn({ children, label, icon, tier = 'secondary', onPress, disabl
   };
   const look = (s: St): StyleProp<ViewStyle> => {
     const hov = !!s.hovered && !disabled, down = s.pressed && !disabled;
-    const move: ViewStyle = { transform: [{ translateY: down ? 1.5 : hov ? -1.5 : 0 }] };
+    const move: ViewStyle = { transform: [{ translateY: down ? 1.5 : hov ? -1.5 : 0 }, { scale: down ? 0.97 : 1 }] };
     if (disabled) return [base, { backgroundColor: T.well, borderWidth: 1, borderStyle: 'dashed', borderColor: T.lineHi, borderRadius: r.sm, opacity: 0.75 }];
     if (primary) return [base, move, box ? null : { backgroundColor: T.amber, borderRadius: r.sm }];
     if (tier === 'ghost') return [base, move, { backgroundColor: hov || down ? T.well : 'transparent' }];
@@ -47,13 +52,16 @@ export function Btn({ children, label, icon, tier = 'secondary', onPress, disabl
   };
   return (
     <Press accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? text ?? undefined} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress}
-      autoFocus={autoFocus} level={level} padPress={padPress} onFocusPad={onFocusPad} hitSlop={hitSlop} style={(s) => [look(s as St), style]}
+      autoFocus={autoFocus} level={level} padPress={padPress} onFocusPad={onFocusPad} hitSlop={hitSlop} style={(s) => [look(s as St), locked ? { opacity: 0.6 } : null, style]}
+      sound={sound ?? (primary ? 'confirm' : 'tap')} tip={tip} locked={locked} noScale
       onLayout={primary ? (e) => { const { width: w, height: hh } = e.nativeEvent.layout; if (!box || Math.abs(box.w - w) > 0.5 || Math.abs(box.h - hh) > 0.5) setBox({ w, h: hh }); } : undefined}>
       {(s) => (
         <>
           {primary && box && !disabled ? <Chamfer w={box.w} h={box.h} lit={!!(s as St).hovered} down={s.pressed} /> : null}
           {icon ? <Icon e={icon} size={Math.round(fs * 1.3)} color={ink} /> : null}
+          {locked ? <Icon e="🔒" size={Math.round(fs * 1.1)} color={ink} /> : null}
           {text !== null ? <Text numberOfLines={1} style={[font(fs, primary ? '900' : '700', { color: ink, letterSpacing: primary ? 1.4 : 0.2, textTransform: primary ? 'uppercase' : 'none' }), textStyle]}>{text}</Text> : children}
+          {glyph ? <PadGlyph btn={glyph} size={18} /> : null}
         </>
       )}
     </Press>
@@ -81,14 +89,14 @@ function Chamfer({ w, h, lit, down }: { w: number; h: number; lit: boolean; down
 }
 
 /** A square icon button (dock tools, close, sound toggles). `on`: the active/selected state in cyan. */
-export function IconBtn({ icon, label, onPress, size = TOUCH, on, dim, badge, glyph = 0.46, noFocus, style }: { icon: string; label: string; onPress: () => void; size?: number; on?: boolean; dim?: boolean; badge?: number | string | null; glyph?: number; noFocus?: boolean; style?: StyleProp<ViewStyle> }) {
+export function IconBtn({ icon, label, onPress, size = TOUCH, on, dim, badge, glyph = 0.46, noFocus, style, sound, tip, pad }: { icon: string; label: string; onPress: () => void; size?: number; on?: boolean; dim?: boolean; badge?: number | string | null; glyph?: number; noFocus?: boolean; style?: StyleProp<ViewStyle>; sound?: PressFeel; tip?: HintBody | null; pad?: PadBtn }) {
   return (
-    <Press accessibilityRole="button" accessibilityLabel={label} accessibilityState={on !== undefined ? { selected: on } : undefined} onPress={onPress} hitSlop={4} noFocus={noFocus}
+    <Press accessibilityRole="button" accessibilityLabel={label} accessibilityState={on !== undefined ? { selected: on } : undefined} onPress={onPress} hitSlop={4} noFocus={noFocus} sound={sound} tip={tip === undefined ? label : tip} noScale
       style={(s) => {
         const hov = !!(s as St).hovered;
         return [{ width: size, height: size, borderRadius: r.sm, alignItems: 'center', justifyContent: 'center', borderWidth: 1, ...EASE, ...CURSOR },
           on ? { backgroundColor: `${T.cyan}1f`, borderColor: `${T.cyan}77` } : { backgroundColor: hov ? A.white(0.1) : T.wellHi, borderColor: hov ? T.lineHi : T.line },
-          { boxShadow: s.pressed ? `inset 0 1px 2px ${A.black(0.45)}` : `inset 0 1px 0 ${A.white(0.06)}`, transform: [{ translateY: s.pressed ? 1 : hov ? -1 : 0 }], opacity: dim ? 0.5 : 1 }, style];
+          { boxShadow: s.pressed ? `inset 0 1px 2px ${A.black(0.45)}` : `inset 0 1px 0 ${A.white(0.06)}`, transform: [{ translateY: s.pressed ? 1 : hov ? -1 : 0 }, { scale: s.pressed ? 0.94 : 1 }], opacity: dim ? 0.5 : 1 }, style];
       }}>
       <Icon e={icon} size={Math.round(size * glyph)} color={on ? T.cyan : T.ink} />
       {badge ? (
@@ -96,11 +104,12 @@ export function IconBtn({ icon, label, onPress, size = TOUCH, on, dim, badge, gl
           <Text style={type.num(9.5, '900')}>{badge}</Text>
         </View>
       ) : null}
+      {pad ? <PadGlyph btn={pad} size={16} style={{ position: 'absolute', bottom: -6, right: -6 }} /> : null}
     </Press>
   );
 }
 export const CloseBtn = ({ onPress, label = 'Close', size = 34 }: { onPress: () => void; label?: string; size?: number }) => (
-  <IconBtn icon="close" label={label} onPress={onPress} size={size} glyph={0.44} />
+  <IconBtn icon="close" label={label} onPress={onPress} size={size} glyph={0.44} sound="back" pad="b" />
 );
 
 export type Tone = 'neutral' | 'mint' | 'amber' | 'coral' | 'cyan';

@@ -12,6 +12,8 @@ import { A, C, font, grad, RAW, T } from './theme';
 import { Icon } from './Icon';
 import { fadeIn, pop } from './anim';
 import { CloseBtn } from './kit';
+import { feel } from './feel';
+import { PadGlyph } from './glyphs';
 
 const R = 52;
 /** The clear row the dock keeps for the stick and the right-thumb area (Act button, or the action menu). */
@@ -32,7 +34,7 @@ export function Thumbs({ width, bottom, side }: { width: number; bottom: number;
     const m = x.curMenu();
     const t = m ? null : x.actTarget();
     const menu = m ? { title: m.title, sel: Math.min(x.menuSel, m.items.length - 1), items: m.items.map((i) => ({ icon: i.icon, label: i.label, locked: !!i.locked, busy: i.progress != null })) } : null;
-    return { menu, t: t ? { icon: t.icon, label: t.label, more: t.more } : null, busy: !!(x.s.runner.sleep || x.s.runner.hiding || x.s.runner.idle) };
+    return { menu, t: t ? { icon: t.primary?.icon ?? t.icon, label: t.primary ? `${t.primary.text} · ${t.label.replace(/ [←↑→↓↖↗↘↙].*$/, '')}` : t.label, more: t.more, locked: t.primary?.locked ?? null, any: true } : null, busy: !!(x.s.runner.sleep || x.s.runner.hiding || x.s.runner.idle) };
   });
   const [stick, setStick] = useState<{ ox: number; oy: number; dx: number; dy: number } | null>(null);
   const [page, setPage] = useState(0);
@@ -82,19 +84,22 @@ export function Thumbs({ width, bottom, side }: { width: number; bottom: number;
         )}
       </View>
       {ui.menu ? <ThumbMenu menu={ui.menu} page={page} setPage={setPage} style={area} /> : <View pointerEvents="box-none" style={[area, { alignItems: 'flex-end', justifyContent: 'flex-end', paddingRight: 14, paddingBottom: 10 }]}>
-      <View pointerEvents="box-none" style={{ width: 120, alignItems: 'center', gap: 6 }}>
-        <Pressable accessibilityRole="button" accessibilityLabel={act ? act.label : 'Nothing in reach'} onPress={() => g.act()}
-          style={({ pressed }) => [{ width: 84, height: 84, borderRadius: 42, alignItems: 'center', justifyContent: 'center', boxShadow: act ? `0 8px 22px ${A.black(0.5)}, 0 0 0 1px ${T.cyan}55, inset 0 1px 0 ${A.white(0.12)}` : undefined, borderWidth: act ? 1.5 : 2, borderColor: act ? T.cyan : A.white(0.2), outlineStyle: 'none' } as never,
+      <View pointerEvents="box-none" style={{ width: 150, alignItems: 'center', gap: 6 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel={act ? act.label : 'Nothing in reach'} onPress={() => { if (act) feel.haptic(14); g.act(); }}
+          style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [{ width: 84, height: 84, borderRadius: 42, alignItems: 'center', justifyContent: 'center', boxShadow: act ? `0 8px 22px ${A.black(0.5)}, 0 0 0 1px ${T.cyan}55, inset 0 1px 0 ${A.white(0.12)}${hovered ? `, 0 0 18px ${T.cyan}66` : ''}` : undefined, borderWidth: act ? 1.5 : 2, borderColor: act ? (ui.t?.locked ? T.muted : T.cyan) : A.white(0.2), outlineStyle: 'none', cursor: 'pointer' } as never,
             act ? grad(`linear-gradient(180deg, ${A.raisedTop(0.92)}, ${A.wellDeep(0.94)})`) : { backgroundColor: A.bg(0.4) }, pressed && { transform: [{ scale: 0.93 }] }]}>
-          <Icon e={act?.icon ?? 'hand'} size={32} color={act ? T.cyan : A.ink(0.5)} />
-          {/* More than one thing in reach: Act opens a chooser, the badge says how many more. */}
-          {ui.t && ui.t.more > 0 ? (
-            <View pointerEvents="none" style={{ position: 'absolute', top: -2, right: -2, minWidth: 26, height: 26, borderRadius: 13, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center', backgroundColor: T.amber, borderWidth: 2, borderColor: A.wellDeep(0.94) }}>
-              <Text style={font(12, '800', { color: RAW.x14181f })}>+{ui.t.more}</Text>
-            </View>
-          ) : null}
+          <Icon e={act?.icon ?? 'hand'} size={32} color={act ? (ui.t?.locked ? T.muted : T.cyan) : A.ink(0.5)} />
+          <PadGlyph btn="a" size={20} style={{ position: 'absolute', bottom: -4, right: -4 }} />
         </Pressable>
-        <Text numberOfLines={1} style={font(11.5, '700', { color: act ? C.ink : C.muted, maxWidth: 120, textShadowColor: RAW.black, textShadowRadius: 4 })}>{act?.label ?? 'Act'}</Text>
+        {/* Everything else in reach (Ⓨ): a small button on the big one's shoulder, with how many more there are. */}
+        {ui.t ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={ui.t.more ? `${ui.t.more} more nearby` : 'More options'} onPress={() => { feel.haptic(8); g.more(); }} hitSlop={8}
+            style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [{ position: 'absolute', top: -12, right: 4, minWidth: 34, height: 34, borderRadius: 17, paddingHorizontal: 6, flexDirection: 'row', gap: 2, alignItems: 'center', justifyContent: 'center', backgroundColor: hovered ? RAW.xffe08a : T.amber, borderWidth: 2, borderColor: A.wellDeep(0.94), cursor: 'pointer' } as never, pressed && { transform: [{ scale: 0.9 }] }]}>
+            {ui.t.more ? <Text style={font(12, '800', { color: RAW.x14181f })}>+{ui.t.more}</Text> : <Icon e="more" size={16} color={RAW.x14181f} />}
+            <PadGlyph btn="y" size={16} style={{ position: 'absolute', top: -8, right: -8 }} />
+          </Pressable>
+        ) : null}
+        <Text numberOfLines={1} style={font(11.5, '700', { color: act ? C.ink : C.muted, maxWidth: 150, textShadowColor: RAW.black, textShadowRadius: 4 })}>{act?.label ?? 'Act'}</Text>
       </View>
       </View>}
     </>
@@ -125,11 +130,12 @@ function ThumbMenu({ menu, page, setPage, style }: { menu: { title: string; sel:
         {shown.map(({ it, i }, k) => (
           <Animated.View key={i} style={[{ width: (THUMB_AREA - 16 - gap * 2) / 3, height: cellH }, pop(k * 25)]}>
             <Pressable accessibilityRole="button" accessibilityLabel={it.label} accessibilityState={{ disabled: it.locked }}
-              onPress={() => { const c = g.curMenu(), item = c?.items[i]; if (item) { setPage(0); g.pickItem(item); } }}
-              style={({ pressed }) => [{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3, borderRadius: 12, paddingHorizontal: 3, borderWidth: 1 },
+              onHoverIn={() => feel.hover()}
+              onPress={() => { const c = g.curMenu(), item = c?.items[i]; if (item) { if (item.locked) feel.locked(); else feel.haptic(8); setPage(0); g.pickItem(item); } }}
+              style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [{ cursor: it.locked ? 'not-allowed' : 'pointer' } as never, { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3, borderRadius: 12, paddingHorizontal: 3, borderWidth: 1 },
                 it.busy ? { backgroundColor: `${T.cyan}18`, borderColor: `${T.cyan}99` }
                   : it.locked ? { backgroundColor: A.white(0.03), borderColor: T.edge, borderStyle: 'dashed' }
-                    : { backgroundColor: pressed ? A.white(0.05) : T.wellHi, borderColor: T.lineHi },
+                    : { backgroundColor: pressed ? A.white(0.05) : hovered ? A.white(0.12) : T.wellHi, borderColor: hovered ? `${T.cyan}88` : T.lineHi },
                 menu.sel === i && g.padUsed && { outlineWidth: 2, outlineColor: T.amber, outlineStyle: 'solid', outlineOffset: 1 } as never,
                 pressed && !it.locked && { transform: [{ scale: 0.95 }] }]}>
               <Icon e={it.icon} size={cellH > 60 ? 22 : 18} color={it.locked ? T.faint : T.cyan} />

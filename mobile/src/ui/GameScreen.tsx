@@ -21,7 +21,10 @@ import { A, r, T } from './theme';
 import { Finale, SlotPicker } from './Campaign';
 import { SettingsSheet } from './Settings';
 import { THUMB_ROW, THUMB_SIDE, Thumbs } from './Thumbs';
-import { readPad } from '../game/pad';
+import { padFamily, readPad } from '../game/pad';
+import { HintLayer } from './hint';
+import { RingPrompt } from './glyphs';
+import { feelState } from './feel';
 import { nav } from './focus';
 import { useGame, useGameObj } from './useGame';
 import { EDGE_CLOSE_MS } from '../game/game';
@@ -39,8 +42,6 @@ function KeepAwake() {
   return null;
 }
 
-/** The thumb-stick dock's slim stage: one "doing" line. */
-const DOING_H = 50;
 export function GameScreen() {
   const g = useGameObj();
   const reducedMotion = useReducedMotion();
@@ -53,12 +54,14 @@ export function GameScreen() {
   const [dockT, setDockT] = useState(height - 150);
   useEffect(() => { g.setLayout(width, height, hudB, dockT); g.insetTop = ins.top; }, [g, width, height, hudB, dockT, ins.top]);
   useEffect(() => { g.padSource = readPad; g.focusNav = nav; return () => { g.padSource = null; g.focusNav = null; }; }, [g]);
+  const padName = useGame((x) => x.padName);
+  useEffect(() => { nav.setDevice(padFamily(padName)); feelState.pad = !!padName; }, [padName]);
   useEffect(() => { const sub = BackHandler.addEventListener('hardwareBackPress', () => g.back()); return () => sub.remove(); }, [g]);
   const ui = useGame((x) => ({ screen: x.screen, started: x.started, street: !!x.breakout, hide: x.flags.deploying || x.flags.ending || !!x.overview || !!x.departFx || !!x.arriveFx, thumbs: x.settings.controls === 'thumbs' }));
   // Thumb sticks (QA notes): a dock of fixed height, so the sticks never move. The stage fits two rows of choices (less on
   // short screens, where they scroll). Wide screens put the sticks in the margins beside the dock; others give them a row.
   const side = (width - col) / 2 >= THUMB_SIDE;
-  const frame: DockFrame | null = ui.thumbs ? { stage: DOING_H, row: side ? 0 : THUMB_ROW } : null;
+  const frame: DockFrame | null = ui.thumbs ? { stage: 0, row: side ? 0 : THUMB_ROW } : null;
   const [toolsH, setToolsH] = useState(64);
   const thumbsBottom = side ? ins.bottom + 8 : ins.bottom + 8 + toolsH + 6;
   const hudOut = !ui.started || ui.hide;
@@ -97,6 +100,8 @@ export function GameScreen() {
       {ui.screen === 'spoils' ? <Spoils insets={ins2} /> : null}
       <EdgeGlow />
       <SettingsSheet insets={ins2} />
+      <RingPrompt />
+      <HintLayer />
     </View>
   );
 }
@@ -105,7 +110,8 @@ export function GameScreen() {
 function SkipOpening({ top }: { top: number }) {
   const g = useGameObj();
   return (
-    <Press accessibilityRole="button" accessibilityLabel="Skip" onPress={() => g.breakoutSkip()} autoFocus style={{ position: 'absolute', top: 14 + top, right: 14, borderRadius: r.sm, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: A.white(0.08), borderWidth: 1, borderColor: T.lineHi, minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center' }}>
+    <Press accessibilityRole="button" accessibilityLabel="Skip" onPress={() => g.breakoutSkip()} autoFocus tip="Skip to GO"
+      style={(s) => ({ position: 'absolute', top: 14 + top, right: 14, borderRadius: r.sm, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: (s as { hovered?: boolean }).hovered ? A.white(0.16) : A.white(0.08), borderWidth: 1, borderColor: (s as { hovered?: boolean }).hovered ? T.ink2 : T.lineHi, minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center', cursor: 'pointer' }) as never}>
       <Icon e="skip" size={16} color={T.ink} />
     </Press>
   );

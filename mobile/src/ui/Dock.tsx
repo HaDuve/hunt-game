@@ -4,6 +4,9 @@
 // With thumb sticks (QA notes) the dock never changes height, so nothing under the thumbs moves: a slim "doing" line, then
 // a clear row for the stick and the right-thumb area (where action menus open, see Thumbs), then the tool row.
 import { Pressable, Text, View } from 'react-native';
+import { Press } from './focus';
+import { feel } from './feel';
+import { PadGlyph } from './glyphs';
 import Animated from 'react-native-reanimated';
 import { useGame, useGameObj } from './useGame';
 import { TIPS } from '../game/game';
@@ -20,26 +23,24 @@ export type DockFrame = { stage: number; row: number };
 export function Dock({ frame }: { frame: DockFrame | null }) {
   const g = useGameObj();
   const mode = useGame((x) => (x.tip ? 'tip' : x.curMenu() ? 'sheet' : 'doing'));
-  const body = mode === 'tip' ? <TipCard /> : mode === 'sheet' ? <Sheet /> : <Doing />;
+  // No "doing" line (owner, Dec 2026: the space matters more): the dock shows a tip, the choice sheet, or just its tools.
+  const body = mode === 'tip' ? <TipCard /> : mode === 'sheet' ? <Sheet /> : null;
   const tools = (
     <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'space-between' }}>
       <View style={{ flexDirection: 'row', gap: 6 }}>
         <LogTool />
-        <IconBtn noFocus icon="map" label="City map" onPress={() => g.toggleMap()} size={TOUCH} />
+        <IconBtn noFocus icon="map" label="City map" tip="City map: districts, signals, your route" onPress={() => g.toggleMap()} size={TOUCH} pad="map" sound="none" />
       </View>
       <Speeds />
       <JokerButton />
     </View>
   );
   if (!frame) return <View style={[glass, { padding: 8, gap: 8, borderRadius: r.lg }]}>{body}{tools}</View>;
-  // Thumb sticks: the action menu lives in the right-thumb area (Thumbs), the doing line in a slim stage of fixed height,
-  // and a first-time tip floats above the dock without changing its height.
+  // Thumb sticks: the action menu lives in the right-thumb area (Thumbs), and a first-time tip floats above the dock
+  // without changing its height.
   return (
     <View pointerEvents="box-none">
       {mode === 'tip' ? <View style={[glass, { position: 'absolute', left: 0, right: 0, bottom: '100%', marginBottom: 8, padding: 8, borderRadius: r.lg }]}><TipCard /></View> : null}
-      <View pointerEvents="box-none" style={{ height: frame.stage, justifyContent: 'flex-end' }}>
-        <View style={[glass, { padding: 6, borderRadius: r.lg }]}><Doing /></View>
-      </View>
       {frame.row ? <View pointerEvents="none" style={{ height: frame.row }} /> : <View pointerEvents="none" style={{ height: 7 }} />}
       <View style={[glass, { padding: 8, borderRadius: r.lg }]}>{tools}</View>
     </View>
@@ -49,7 +50,7 @@ export function Dock({ frame }: { frame: DockFrame | null }) {
 function LogTool() {
   const g = useGameObj();
   const unread = useGame((x) => x.unread);
-  return <IconBtn noFocus icon="log" label="What happened" onPress={() => g.toggleLog()} badge={unread ? Math.min(9, unread) : null} size={TOUCH} />;
+  return <IconBtn noFocus icon="log" label="What happened" tip={unread ? `Log: ${unread} new` : 'Log: what happened'} onPress={() => g.toggleLog()} badge={unread ? Math.min(9, unread) : null} size={TOUCH} pad="log" sound="none" />;
 }
 
 const SPEEDS = ['pause', 'play', 'fast'], SPEED_NAMES = ['Pause', 'Normal speed', 'Fast forward'];
@@ -60,12 +61,13 @@ function Speeds() {
   return (
     <View style={{ flexDirection: 'row', gap: 2, padding: 3, alignItems: 'center', backgroundColor: T.well, borderWidth: 1, borderColor: T.line, borderRadius: r.sm }}>
       {SPEEDS.map((l, i) => (
-        <Pressable key={l} accessibilityRole="button" accessibilityLabel={SPEED_NAMES[i]} accessibilityState={{ selected: on === i }} onPress={() => g.setSpeed(i)}
-          style={({ pressed }) => ({ minWidth: 36, height: TOUCH - 8, paddingHorizontal: 6, borderRadius: r.xs, alignItems: 'center', justifyContent: 'center', borderWidth: 1,
-            backgroundColor: on === i ? `${T.cyan}22` : 'transparent', borderColor: on === i ? `${T.cyan}88` : 'transparent', transform: [{ translateY: pressed ? 1 : 0 }] })}>
+        <Press noFocus key={l} accessibilityRole="button" accessibilityLabel={SPEED_NAMES[i]} accessibilityState={{ selected: on === i }} onPress={() => g.setSpeed(i)} sound="none" tip={SPEED_NAMES[i]} noScale
+          style={(st) => { const hov = !!(st as { hovered?: boolean }).hovered && on !== i; return { minWidth: 36, height: TOUCH - 8, paddingHorizontal: 6, borderRadius: r.xs, alignItems: 'center', justifyContent: 'center', borderWidth: 1, cursor: 'pointer',
+            backgroundColor: on === i ? `${T.cyan}22` : hov ? A.white(0.08) : 'transparent', borderColor: on === i ? `${T.cyan}88` : hov ? T.lineHi : 'transparent', transform: [{ translateY: st.pressed ? 1 : 0 }, { scale: st.pressed ? 0.94 : 1 }] } as never; }}>
           <Icon e={l} size={13} color={on === i ? T.cyan : T.muted} />
-        </Pressable>
+        </Press>
       ))}
+      <PadGlyph btn="rb" size={16} style={{ position: 'absolute', bottom: -8, right: -6 }} />
     </View>
   );
 }
@@ -77,28 +79,17 @@ function JokerButton() {
   const glow = j.took > 0 && Date.now() - j.took < 1000;
   const look = j.draft ? { backgroundColor: T.amber, borderColor: RAW.xffe08a } : !j.n ? { backgroundColor: T.well, borderColor: T.line, opacity: 0.65 } : { backgroundColor: `${T.amber}1a`, borderColor: `${T.amber}88` };
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`Jokers, ${j.n} in hand${j.draft ? ', a new one to pick' : ''}`} onPress={() => g.toggleJokers()}
-      style={({ pressed }) => [{ transform: [{ translateY: pressed ? 1.5 : 0 }] }]}>
+    <Press noFocus accessibilityRole="button" accessibilityLabel={`Jokers, ${j.n} in hand${j.draft ? ', a new one to pick' : ''}`} onPress={() => g.toggleJokers()} sound="none" noScale
+      tip={j.draft ? 'A new joker to pick' : j.n ? `Jokers: ${j.n} ready` : 'No jokers ready'}
+      style={(st) => [{ transform: [{ translateY: st.pressed ? 1.5 : (st as { hovered?: boolean }).hovered ? -1.5 : 0 }, { scale: st.pressed ? 0.95 : 1 }], cursor: 'pointer', filter: (st as { hovered?: boolean }).hovered ? 'brightness(1.2)' : undefined } as never]}>
       <Animated.View key={glow ? `t${j.took}` : 'j'} style={[{ width: 58, height: 48, borderRadius: r.sm, borderWidth: 1, alignItems: 'center', justifyContent: 'center', boxShadow: `inset 0 1px 0 ${A.white(0.12)}` }, look, j.draft ? jglow : glow ? jtook : null]}>
         <Icon e="joker" size={24} color={j.draft ? T.amberInk : j.n ? T.amber : T.muted} />
         <View style={{ position: 'absolute', top: -6, right: -6, minWidth: 20, height: 20, borderRadius: 10, backgroundColor: j.draft ? T.coral : T.ink, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: T.bg }}>
           <Text style={[type.num(11, '900'), { color: j.draft ? RAW.white : T.bg }]}>{j.draft ? '!' : j.n}</Text>
         </View>
       </Animated.View>
-    </Pressable>
-  );
-}
-
-/** What you're doing right now (tap ✕ to stop), or one hint for what matters most. */
-function Doing() {
-  const g = useGameObj();
-  const d = useGame((x) => x.doing());
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 9, borderRadius: r.sm, paddingVertical: 6, paddingLeft: 10, paddingRight: 5, minHeight: 36, backgroundColor: d.idle ? 'transparent' : T.well, borderWidth: 1, borderColor: d.idle ? 'transparent' : T.edge }}>
-      <Icon e={d.icon} size={16} color={d.idle ? T.muted : T.cyan} />
-      <Text style={d.idle ? font(11.5, '500', { flex: 1, color: T.muted }) : font(12.5, '600', { flex: 1 })}>{d.label}</Text>
-      {d.stoppable ? <CloseBtn label="Stop" onPress={() => g.stop()} size={28} /> : null}
-    </View>
+      <PadGlyph btn="x" size={16} style={{ position: 'absolute', bottom: -6, left: -6 }} />
+    </Press>
   );
 }
 
@@ -122,10 +113,11 @@ function Sheet() {
         {m.items.map((it, i) => (
           <Animated.View key={i} style={[{ width: '31.9%' }, pop(i * 30)]}>
             <Pressable accessibilityRole="button" accessibilityLabel={it.label} accessibilityState={{ disabled: it.locked }}
-              onPress={() => { const c = g.curMenu(); const item = c?.items[i]; if (item) g.pickItem(item); }}
+              onHoverIn={() => { if (!it.locked) feel.hover(); }}
+              onPress={() => { const c = g.curMenu(); const item = c?.items[i]; if (item) { if (item.locked) feel.locked(); else feel.haptic(8); g.pickItem(item); } }}
               style={(st) => {
                 const hov = !!(st as { hovered?: boolean }).hovered && !it.locked, down = st.pressed && !it.locked;
-                return [{ alignItems: 'center', gap: 5, borderRadius: r.sm, paddingTop: 9, paddingBottom: 8, paddingHorizontal: 4, minHeight: 66, borderWidth: 1 },
+                return [{ cursor: it.locked ? 'not-allowed' : 'pointer' } as never, { alignItems: 'center', gap: 5, borderRadius: r.sm, paddingTop: 9, paddingBottom: 8, paddingHorizontal: 4, minHeight: 66, borderWidth: 1 },
                   it.progress != null ? { backgroundColor: `${T.cyan}18`, borderColor: `${T.cyan}99` }
                     : it.locked ? { backgroundColor: A.white(0.03), borderColor: T.edge, borderStyle: 'dashed' }
                       : { backgroundColor: down ? A.white(0.05) : hov ? A.white(0.11) : T.wellHi, borderColor: hov ? `${T.cyan}66` : T.lineHi, boxShadow: down ? `inset 0 1px 2px ${A.black(0.45)}` : `inset 0 1px 0 ${A.white(0.07)}, 0 4px 10px ${A.black(0.25)}` },
@@ -137,6 +129,7 @@ function Sheet() {
                 {it.progress != null ? <ActionRing p={it.progress} /> : null}
               </View>
               <Text style={font(11.5, '600', { textAlign: 'center', lineHeight: 13.5, color: it.locked ? T.muted : T.ink })}>{it.label}</Text>
+              {m.sel === i ? <PadGlyph btn="a" size={16} style={{ position: 'absolute', top: -6, right: -6 }} /> : null}
             </Pressable>
           </Animated.View>
         ))}

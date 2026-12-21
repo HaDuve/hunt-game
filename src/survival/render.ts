@@ -2,7 +2,7 @@
 // ground tiles, extruded buildings, props, animated people, bubbles, fog and night light.
 // Original art: flat-shaded boxes and simple vector figures, no sprites.
 import { CITY, District, EDGE, GATES, LOOKS, Look as BlockLook, OUTWARD, Side } from './city';
-import { Cell, Pos, SCALE, doorFacing, openSides, roomAt } from './world';
+import { Cell, Pos, SCALE, cellOf, doorFacing, openSides, roomAt } from './world';
 import { fenceLinks as fenceRuns, gatePosts, gateRunsNS, hash, isHedge as hedgeAt, junkCell, parkClutter, treesAt, wallJunk } from './props';
 import { Appearance } from './meta';
 import { drive, playing, poseState, type PoseState } from './pose';
@@ -347,6 +347,50 @@ let foci: Pos[] = [];
 let heroFoci = 1;
 /** People drawn this frame and where (screen px): only these can be tapped. */
 export const drawnNpcs: { id: number; x: number; y: number }[] = [];
+/** Hunters and the other hackers drawn this frame, where on screen (for hovering and taps). */
+export const drawnHunters: { id: number; x: number; y: number }[] = [];
+export const drawnRivals: { id: number; x: number; y: number }[] = [];
+/** What glows this frame (interactability pass, Dec 2026): a thin rim around a person's drawn body, or a lit outline on
+ *  the ground around a spot. White for what Ⓐ would act on, red on a hovered hunter, a hacker's own colour on the crew.
+ *  `k` 0..1 is its strength (a thing out of reach only outlines faintly). */
+export type Glow = ({ kind: 'npc' | 'hunter' | 'rival'; id: number } | { kind: 'spot'; p: Pos }) & { col: string; k: number };
+let glows: Glow[] = [];
+export function setGlows(g: Glow[]) { glows = g; }
+const glowFor = (kind: 'npc' | 'hunter' | 'rival', id: number) => glows.find((g) => g.kind === kind && g.id === id) ?? null;
+let rimA: Layer | null = null, rimB: Layer | null = null;
+/** A rim light around a figure: the figure drawn off screen, grown by a pixel or two all round, the figure cut out of it,
+ *  and what's left (the outline) laid over the scene with a soft bloom. */
+function rimFigure(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: number }, look: Look, a: Anim, seed: number, o: Parameters<typeof figure>[6], g: Glow, now: number) {
+  const scale = v.tw / 64, W = Math.ceil(110 * scale), H = Math.ceil(140 * scale);
+  if (!rimA || !rimB || rimA.width < W || rimA.height < H) { rimA = makeLayer(); rimA.width = W; rimA.height = H; rimB = makeLayer(); rimB.width = W; rimB.height = H; }
+  const ca = rimA.getContext('2d'), cb = rimB.getContext('2d');
+  if (!ca || !cb) return;
+  ca.clearRect(0, 0, rimA.width, rimA.height); cb.clearRect(0, 0, rimB.width, rimB.height);
+  const ox = W / 2, oy = H - 16 * scale;
+  figure(ca, v, { x: ox, y: oy }, look, a, seed, { ...o, alpha: 1 });
+  const t = Math.max(0.8, 0.9 * scale);
+  for (let i = 0; i < 8; i++) cb.drawImage(rimA as never, Math.round(Math.cos(i * Math.PI / 4) * t), Math.round(Math.sin(i * Math.PI / 4) * t));
+  cb.globalCompositeOperation = 'source-in'; cb.fillStyle = g.col; cb.fillRect(0, 0, W, H);
+  cb.globalCompositeOperation = 'destination-out'; cb.drawImage(rimA as never, 0, 0);
+  cb.globalCompositeOperation = 'source-over';
+  ctx.save();
+  ctx.globalAlpha = g.k * (0.85 + 0.15 * Math.sin(now / 260));
+  ctx.shadowColor = g.col; ctx.shadowBlur = 3 * scale;
+  ctx.drawImage(rimB as never, p.x - ox, p.y - oy);
+  ctx.restore();
+}
+/** A spot's glow: its cell's outline on the ground, lit, with a faint wash inside. */
+function rimCell(ctx: CanvasRenderingContext2D, v: View, at: Pos, g: Glow, now: number) {
+  const c = cellOf(at), scale = v.tw / 64;
+  const pts = [toScreen(v, c.x, c.y), toScreen(v, c.x + 1, c.y), toScreen(v, c.x + 1, c.y + 1), toScreen(v, c.x, c.y + 1)];
+  ctx.save();
+  ctx.globalAlpha = g.k * (0.8 + 0.2 * Math.sin(now / 260));
+  ctx.beginPath(); pts.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y))); ctx.closePath();
+  ctx.fillStyle = g.col; ctx.globalAlpha *= 0.12; ctx.fill(); ctx.globalAlpha /= 0.12;
+  ctx.strokeStyle = g.col; ctx.lineWidth = Math.max(1, 1.1 * scale); ctx.shadowColor = g.col; ctx.shadowBlur = 4 * scale; ctx.lineJoin = 'round';
+  ctx.stroke();
+  ctx.restore();
+}
 /** When each person came into view (wall clock ms). Their mood only shows once you've watched them a moment. */
 const inViewSince = new Map<string, number>();
 export const MOOD_AFTER_MS = 2000;
@@ -882,8 +926,11 @@ function gpsPath(s: SimState, from: Pos, to: Pos): Pos[] {
 }
 /** The GPS goal on the ground (decision 138): a gold pin where it is and, while it waits for you, the street route there
  *  plus, with someone, the one block you may stray from them. The same gold ring marks it in every zoom-out. */
+/** A waypoint you set on the city map (interactability pass, Dec 2026): drawn like a goal when no goal is on your GPS. */
+let pin: Pos | null = null;
+export function setPin(p: Pos | null) { pin = p; }
 function gpsGround(ctx: CanvasRenderingContext2D, v: View, s: SimState, now: number) {
-  const e = gpsGoal(s);
+  const e = gpsGoal(s) ?? (pin ? { npc: null, at: pin, since: 0, live: false } : null);
   if (!e) return;
   const r = s.runner, ring = (p: Pos, R: number) => ctx.ellipse(p.x, p.y, (R * v.tw) / Math.SQRT2 / SCALE, (R * th(v)) / Math.SQRT2 / SCALE, 0, 0, 7);
   ctx.save();
@@ -1159,7 +1206,7 @@ export const WORLD_SIGN = { phone: 'phone', clothes: 'shirt', shard: 'shard', ex
 /** How long a speech bubble takes to fade out at the end of its time (ms). */
 export const BUBBLE_FADE = 400;
 /** `catch`: the hunter's radio call when they grab you, in corp colours instead of a plain chat bubble. */
-export type Bubble = { who: { kind: 'npc' | 'hunter' | 'rival'; id: number }; say: string; until: number; tone?: 'catch' };
+export type Bubble = { who: { kind: 'npc' | 'hunter' | 'rival' | 'runner'; id: number }; say: string; until: number; tone?: 'catch' };
 
 // ---------- frame ----------
 /**
@@ -1590,7 +1637,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     const known = s.runner.look === 'hacker' ? 'hacker' : s.knownLook ?? null;
     overlays.push(() => pingGhost(ctx, v, gp, known, gf, now));
   }
-  drawnNpcs.length = 0;
+  drawnNpcs.length = 0; drawnHunters.length = 0; drawnRivals.length = 0;
+  for (const gl of glows) if (gl.kind === 'spot' && inLid(gl.p)) overlays.push(() => rimCell(ctx, v, gl.p, gl, now));
   const stillInView = new Set<string>();
   // A friend's car, parked where you're both walking to (lift).
   const goal = s.travel ? null : gpsGoal(s);
@@ -1636,6 +1684,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         if (use3) people.push({ x: cc.x, y: cc.y, look: n.role, a, seed: hash(n.id, s.d, 1), o: { app: n.app, alpha: fa, pose: np } });
         else figure(ctx, v, p, n.role, a, hash(n.id, s.d, 1), { app: n.app, alpha: fa, pose: np });
         if (fa > 0.5) drawnNpcs.push({ id: n.id, x: p.x, y: p.y });
+        const gl = glowFor('npc', n.id);
+        if (gl) overlays.push(() => rimFigure(ctx, v, p, n.role, a, hash(n.id, s.d, 1), { app: n.app, pose: np }, { ...gl, k: gl.k * fa }, now));
         if (!use3) overlays.push(() => figure(ctx, v, p, n.role, a, hash(n.id, s.d, 1), { alpha: 0.3 * fa, app: n.app, pose: np }));
         const faded = (f: () => void) => overlays.push(() => { ctx.save(); ctx.globalAlpha = fa; f(); ctx.restore(); });
         if (outlined.has(n.id)) faded(() => crowdOutline(ctx, p.x, p.y, scale));
@@ -1683,6 +1733,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         if (use3) people.push({ x: cc.x, y: cc.y, look: 'hunter', a, seed: hash(h.id, 9, 2), o: { app: h.app, nemesis: !!h.nemesis, alpha: hfa } });
         else figure(ctx, v, p, 'hunter', a, hash(h.id, 9, 2), { app: h.app, nemesis: !!h.nemesis, alpha: hfa });
         if (!use3) overlays.push(() => figure(ctx, v, p, 'hunter', a, hash(h.id, 9, 2), { alpha: 0.4 * hfa, app: h.app, nemesis: !!h.nemesis }));
+        if (hfa > 0.5) drawnHunters.push({ id: h.id, x: p.x, y: p.y });
+        const gl = glowFor('hunter', h.id);
+        if (gl) overlays.push(() => rimFigure(ctx, v, p, 'hunter', a, hash(h.id, 9, 2), { app: h.app, nemesis: !!h.nemesis }, { ...gl, k: gl.k * hfa }, now));
         const faded = (f: () => void) => overlays.push(() => { ctx.save(); ctx.globalAlpha = hfa; f(); ctx.restore(); });
         if (h.nemesis) faded(() => plate(ctx, p.x, p.y - 40 * scale, h.name, scale, '#a3141c', WORLD_SIGN.nemesis));
         // Vision cone hint when alert.
@@ -1717,6 +1770,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         if (use3) people.push({ x: cc.x, y: cc.y, look: 'hacker', a, seed: hash(x.id, 5, 3), o: { hood, alpha: fa } });
         else figure(ctx, v, p, 'hacker', a, hash(x.id, 5, 3), { hood, alpha: fa });
         if (!use3) overlays.push(() => figure(ctx, v, p, 'hacker', a, hash(x.id, 5, 3), { hood, alpha: 0.3 * fa }));
+        if (fa > 0.5 && b.caughtAt === undefined) drawnRivals.push({ id: x.id, x: p.x, y: p.y });
+        const gl = glowFor('rival', x.id);
+        if (gl) overlays.push(() => rimFigure(ctx, v, p, 'hacker', a, hash(x.id, 5, 3), { hood }, { ...gl, k: gl.k * fa }, now));
         overlays.push(() => { ctx.save(); ctx.globalAlpha = fa; plate(ctx, p.x, p.y - 36 * scale, x.name, scale, hood); ctx.restore(); });
       },
     });
@@ -1830,9 +1886,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   for (const b of bubbles) {
     if (now > b.until) continue;
     const rv = b.who.kind === 'rival' ? s.rivals?.[b.who.id] : undefined;
-    const who = b.who.kind === 'npc' ? s.npcs[b.who.id] : b.who.kind === 'rival' ? (rv?.d === s.d ? rv.body : null) : s.hunters.find((h) => h.id === b.who.id && h.district === s.d);
-    if (!who || !seen(who.pos) || !inLid(who.pos)) continue;
-    const a = anims.get(b.who.kind === 'npc' ? `n${s.d}:${b.who.id}` : b.who.kind === 'rival' ? `x${b.who.id}` : `h${b.who.id}`) ?? who.pos;
+    const who = b.who.kind === 'runner' ? r : b.who.kind === 'npc' ? s.npcs[b.who.id] : b.who.kind === 'rival' ? (rv?.d === s.d ? rv.body : null) : s.hunters.find((h) => h.id === b.who.id && h.district === s.d);
+    if (!who || (b.who.kind !== 'runner' && !seen(who.pos)) || !inLid(who.pos)) continue;
+    const a = anims.get(b.who.kind === 'runner' ? 'runner' : b.who.kind === 'npc' ? `n${s.d}:${b.who.id}` : b.who.kind === 'rival' ? `x${b.who.id}` : `h${b.who.id}`) ?? who.pos;
     const cc = tileToCell(a), p = toScreen(v, cc.x, cc.y);
     // The catch call plays under the end zoom: keep it readable, not blown up with the camera.
     bubble(ctx, p.x, p.y - 36 * scale, b.say, b.tone === 'catch' ? Math.min(1.25, Math.max(0.85, scale)) : Math.max(0.85, scale), Math.min(1, (b.until - now) / BUBBLE_FADE), b.tone);

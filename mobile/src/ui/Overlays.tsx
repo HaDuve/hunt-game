@@ -18,6 +18,7 @@ import { Badge, Btn, CloseBtn, IconBtn, Kicker, MicroGrid, Paused, Section, Shee
 import { fadeIn, slideIn } from './anim';
 import { CityArt, DistrictLabel, mapCentre, metroPath, planBox } from './CityPlan';
 import { pointAlong, routeProgress, transferRoute } from './mapGeom';
+import { MapHotspots, districtCard } from './MapHotspots';
 
 export function Toasts({ top, bottom }: { top: number; bottom: number }) {
   const t = useGame((g) => ({ list: g.toasts.map((x) => ({ id: x.id, text: x.text, out: x.out })), slot: g.toastSlot, hidden: g.flags.deploying || g.flags.ending || !g.started || !!g.overview }));
@@ -56,14 +57,18 @@ const RoundX = ({ onPress, label = 'Close' }: { onPress: () => void; label?: str
 export function Jokers({ maxWidth }: { maxWidth: number }) {
   const g = useGameObj();
   const j = useGame((x) => x.jOpen ? { hand: x.s.jokers, draft: x.s.draft, size: x.handInfo().size, sel: x.jSel, burner: x.s.perks.includes('burner'), wait: x.s.jokers.map((k) => jokerWait(x.s, k)) } : null);
+  // A mouse over a card previews its text without picking it (W1 "jokers hover preview").
+  const [peek, setPeek] = useState<{ kind: 'hand' | 'draft'; i: number } | null>(null);
   if (!j) return null;
   const sel = j.sel && (j.sel.kind === 'draft' ? j.draft?.[j.sel.i] : j.hand[j.sel.i]);
-  const info = sel ? JOKER_INFO[sel] : null;
+  const pk = peek && (peek.kind === 'draft' ? j.draft?.[peek.i] : j.hand[peek.i]);
+  const info = pk ? JOKER_INFO[pk] : sel ? JOKER_INFO[sel] : null;
   const card = (k: (typeof j.hand)[number], kind: 'hand' | 'draft', i: number) => {
     const on = j.sel?.kind === kind && j.sel.i === i, inf = JOKER_INFO[k], wait = kind === 'hand' ? j.wait[i] : 0;
     return (
-      <Press key={`${kind}${i}`} accessibilityRole="button" accessibilityLabel={inf.name} accessibilityState={{ selected: on }} onPress={() => g.selectJoker(kind, i)} autoFocus={on} onFocusPad={() => g.selectJoker(kind, i)} padPress={() => { if (!wait) { g.selectJoker(kind, i); g.confirmJoker(); } }}
-        style={(st) => [{ flex: 1, alignItems: 'center', gap: 5, paddingTop: 12, paddingBottom: 10, paddingHorizontal: 6, borderRadius: r.sm, minHeight: 116, borderWidth: 1, transitionProperty: 'transform', transitionDuration: 150 } as never,
+      <Press key={`${kind}${i}`} accessibilityRole="button" accessibilityLabel={inf.name} accessibilityState={{ selected: on }} onPress={() => g.selectJoker(kind, i)} autoFocus={on} onFocusPad={() => g.selectJoker(kind, i)} padPress={() => { if (!wait) { g.selectJoker(kind, i); g.confirmJoker(); } }} sound="none"
+        onHoverIn={() => setPeek({ kind, i })} onHoverOut={() => setPeek((p) => (p && p.kind === kind && p.i === i ? null : p))}
+        style={(st) => [{ cursor: 'pointer' } as never, { flex: 1, alignItems: 'center', gap: 5, paddingTop: 12, paddingBottom: 10, paddingHorizontal: 6, borderRadius: r.sm, minHeight: 116, borderWidth: 1, transitionProperty: 'transform', transitionDuration: 150 } as never,
           on ? { backgroundColor: `${T.amber}14`, borderColor: T.amber, transform: [{ translateY: -4 }], boxShadow: `0 10px 24px ${A.black(0.45)}, 0 0 0 1px ${T.amber}33` }
             : { backgroundColor: (st as { hovered?: boolean }).hovered ? A.white(0.09) : T.wellHi, borderColor: (st as { hovered?: boolean }).hovered ? T.lineHi : T.line, boxShadow: `inset 0 1px 0 ${A.white(0.06)}, 0 6px 14px ${A.black(0.35)}`, transform: [{ translateY: st.pressed ? 1 : 0 }] }]}>
         <View style={{ width: 44, height: 44, borderRadius: r.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? `${T.amber}26` : `${T.amber}12`, borderWidth: 1, borderColor: `${T.amber}${on ? '99' : '44'}` }}><Icon e={inf.icon} size={22} color={T.amber} /></View>
@@ -101,9 +106,9 @@ export function Jokers({ maxWidth }: { maxWidth: number }) {
               <View style={{ flex: 1 }}><Text style={type.label(14)}>{info.name}</Text><Text style={[type.body(12.5), { marginTop: 3 }]}>{info.text} <Text style={{ color: T.muted }}>{j.burner ? 'Recharges 6h after you play it.' : 'One use.'}</Text></Text></View>
             </View>
             {j.sel!.kind === 'hand' && j.wait[j.sel!.i] ? (
-              <Btn tier="primary" size="lg" disabled onPress={() => {}}>{`Recharging · ready in ${fmtWait(j.wait[j.sel!.i])}`}</Btn>
+              <Btn tier="primary" size="lg" locked={`The burner recharges: ready in ${fmtWait(j.wait[j.sel!.i])}`} onPress={() => {}}>{`Recharging · ready in ${fmtWait(j.wait[j.sel!.i])}`}</Btn>
             ) : (
-              <Btn tier="primary" size="lg" onPress={() => g.confirmJoker()}>{j.sel!.kind === 'draft' ? `Take ${info.name}` : `Play ${info.name}`}</Btn>
+              <Btn tier="primary" size="lg" sound="none" glyph="a" onPress={() => g.confirmJoker()}>{j.sel!.kind === 'draft' ? `Take ${JOKER_INFO[sel].name}` : `Play ${JOKER_INFO[sel].name}`}</Btn>
             )}
           </>
         ) : null}
@@ -159,7 +164,9 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
       signals: s.clues.filter((c) => c.known).map((c) => ({ d: c.d, x: Math.round(c.hint.x / CITY[c.d].grid.W * 400) / 400, y: Math.round(c.hint.y / CITY[c.d].grid.H * 400) / 400, r: Math.round(c.r / CITY[c.d].grid.W * 400) / 400 })),
       // Where you're headed (decision 138): the same gold pin as on the street.
       goal: (() => { const e = tr ? null : gpsGoal(s); return e ? { d: s.d, icon: goalIcon(e), x: Math.round(e.at.x / CITY[s.d].grid.W * 200) / 200, y: Math.round(e.at.y / CITY[s.d].grid.H * 200) / 200 } : null; })(),
-      nodes: CITY.map((c) => ({ id: c.id, icon: c.icon, name: c.name, rum: !!rumoured(s, c.id), exit: s.runner.clues >= CLUES && s.exit.d === c.id, sub: c.hasSubway, van: c.hasVans })),
+      nodes: CITY.map((c) => ({ id: c.id, icon: c.icon, name: c.name, rum: !!rumoured(s, c.id), exit: s.runner.clues >= CLUES && s.exit.d === c.id, sub: c.hasSubway, van: c.hasVans, sig: s.clues.some((k) => k.known && k.d === c.id), seen: c.id === s.d ? huntersHere(s).length : undefined })),
+      // Your waypoint (pressing the map sets it).
+      pin: x.gpsPin ? { d: x.gpsPin.d, x: Math.round(x.gpsPin.at.x / CITY[x.gpsPin.d].grid.W * 200) / 200, y: Math.round(x.gpsPin.at.y / CITY[x.gpsPin.d].grid.H * 200) / 200 } : null,
     };
   });
   if (!m) return null;
@@ -205,13 +212,30 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
                       <IconG e={m.goal.icon} x={0} y={0} size={11} color={T.void} weight={2.2} />
                     </G>
                   ) : null}
+                  {m.pin && m.pin.d === c.id && !m.goal ? (
+                    <G transform={`translate(${(m.pin.x - 0.5) * planBox(c.id, W, H).w},${(m.pin.y - 0.5) * planBox(c.id, W, H).h})`}>
+                      <Circle r={12} fill="none" stroke={GPS} strokeOpacity={0.45} strokeWidth={1.5} />
+                      <Circle r={8} fill={GPS} stroke={T.void} strokeWidth={2} />
+                      <IconG e="pin" x={0} y={0} size={10} color={T.void} weight={2.2} />
+                    </G>
+                  ) : null}
                   {here ? <MapDot cx={(m.you.x - 0.5) * planBox(c.id, W, H).w} cy={(m.you.y - 0.5) * planBox(c.id, W, H).h} r={6} /> : null}
                 </G>
               );
             })}
             {tr ? <TransitRoute tr={tr} W={W} H={H} /> : null}
           </Svg>
+          {/* Hover a district for its card; press anywhere in one to put a waypoint there (O1 + D3). */}
+          {tr ? null : <MapHotspots W={W} H={H} level={2} onPick={(id, fx, fy) => g.setPin(id, fx, fy)}
+            card={(id) => { const n = m.nodes[id]; return districtCard(id, { here: id === m.d, hunters: n.seen, signal: n.sig, rumour: n.rum, exit: n.exit, pin: m.pin?.d === id }, id === m.d ? 'Press to set a waypoint here' : 'Press to route there'); }} />}
         </View>
+        {m.pin && !tr ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 10, paddingHorizontal: 14 }}>
+            <Icon e="pin" size={14} color={GPS} />
+            <Text style={font(12, '700', { flex: 1, color: T.ink })}>{`Waypoint: ${CITY[m.pin.d].name}`}</Text>
+            <Btn tier="ghost" size="sm" icon="close" onPress={() => g.clearPin()} sound="back">Clear</Btn>
+          </View>
+        ) : null}
         {/* The other hackers: a chip each in their hoodie colour, struck through once the corp has them. */}
         {m.crew.length ? (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingTop: 10, paddingHorizontal: 14, paddingBottom: 14 }}>

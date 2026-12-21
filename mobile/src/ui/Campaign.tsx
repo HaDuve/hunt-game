@@ -16,7 +16,8 @@ import { beatMeaning } from './slamPlan';
 import { bin, blink, dealIn, fadeIn, popChip, slam } from './anim';
 import Portrait from './Portrait';
 import { HoldButton } from './HoldButton';
-import { CountStat, CoverScroll, FigureArt, NemesisCard, StepBar, fill } from './Covers';
+import { CountStat, CoverScroll, FigureArt, NemesisCard, STAT_HINT, StepBar, fill } from './Covers';
+import { Info } from './hint';
 
 type Insets = { insets: { top: number; bottom: number } };
 const hoodOf = (i: number) => (HOODS[i] ?? HOODS[0]).c;
@@ -82,14 +83,15 @@ function SlotCard({ s, erasing, onPick, onErase }: { s: SlotInfo; erasing: boole
           <Portrait look="hacker" hood={hood} w={52} h={64} radius={4} ring={`0 0 0 1.5px ${hood}88`} />
           <View style={{ flex: 1, minWidth: 0, gap: 7 }}>
             <Text numberOfLines={1} style={[type.title(19), erasing ? { textDecorationLine: 'line-through' } : null]}>{s.alias || '—'}</Text>
-            <View accessible accessibilityLabel={`${s.leaks} of ${LEAKS} copies out`} style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+            {/* Each record explains itself: hover (or tap) for a mini card. */}
+            <Info hint={STAT_HINT.leaks(s.leaks, s.wins)} label={`${s.leaks} of ${LEAKS} copies out`} style={{ flexDirection: 'row', alignItems: 'center', gap: 7, alignSelf: 'flex-start' }}>
               <Icon e="news" size={13} color={T.mint} />
               <Pips n={s.leaks} of={LEAKS} size={9} gap={4} color={T.mint} />
-            </View>
+            </Info>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><Icon e="play" size={11} color={T.ink2} /><Text style={[type.num(12, '700'), { color: T.ink2 }]}>{s.runs}</Text></View>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}><Icon e="map" size={13} color={T.ink2} /><Pips n={s.unlocked} of={KINDS.length} size={4} gap={2} square color={T.ink2} /></View>
-              {s.nemesis ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: 120 }}><Icon e="skull" size={12} color={T.danger} /><Text numberOfLines={1} style={font(12, '700', { color: T.dangerPale })}>{s.nemesis}</Text></View> : null}
+              <Info hint={STAT_HINT.runs(s.runs, s.wins)} label={`${s.runs} runs`} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><Icon e="play" size={11} color={T.ink2} /><Text style={[type.num(12, '700'), { color: T.ink2 }]}>{s.runs}</Text></Info>
+              <Info hint={STAT_HINT.maps(s.unlocked)} label={`${s.unlocked} of ${KINDS.length} districts`} style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}><Icon e="map" size={13} color={T.ink2} /><Pips n={s.unlocked} of={KINDS.length} size={4} gap={2} square color={T.ink2} /></Info>
+              {s.nem ? <Info hint={STAT_HINT.nemesis(s.nem)} label={`Hunted by ${s.nem.name}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: 120 }}><Icon e="skull" size={12} color={T.danger} /><Text numberOfLines={1} style={font(12, '700', { color: T.dangerPale })}>{s.nem.name}</Text></Info> : null}
             </View>
           </View>
         </View>

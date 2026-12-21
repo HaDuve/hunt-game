@@ -43,6 +43,8 @@ export const T = {
 
 /** Raw scene and illustration colours (intro art, city plan, effects). Screens reference these by name, never as literals. */
 export const RAW = {
+  // Controller face buttons (glyphs.tsx): Xbox greens/reds/blues/yellows, PlayStation shapes, Nintendo greys.
+  padGreen: '#6fd26f', padBlue: '#5aa8ff', padYellow: '#ffd23a', psBlue: '#7aa7ff', psPink: '#ff8adf', psTeal: '#5ee0c0', padGrey: '#e8e8e8',
   black: '#000000',
   white: '#ffffff',
   clear: '#00000000',

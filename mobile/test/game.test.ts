@@ -1,6 +1,6 @@
 // The app's screen logic (src/game/game.ts) without React: the same flow the browser build's ui.ts runs.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ACT_HOLD, ACT_MAX, ACT_PEOPLE, ARRIVE_MS, BREAKOUT, CINE, DEPART_MS, DEPLOY, Game, orderNearby, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
+import { ACT_HOLD, ACT_MAX, ACT_PEOPLE, ENGAGE_ZOOM, nextHop, ARRIVE_MS, BREAKOUT, CINE, DEPART_MS, DEPLOY, Game, orderNearby, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
 import { lidRainPlaying, setAudioPlatform, unlock } from '../../src/survival/audio';
 import { fakePlatform } from '../../src/survival/fakeAudio';
 import { MIN_PER_SEC, START, fenceHop, grid, newSim, queue } from '../../src/survival/sim';
@@ -1075,7 +1075,7 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
     expect(g.menuSel).toBe(Math.min(1, items - 1));
     press('b');
     expect(g.curMenu()).toBeNull();
-    press('y'); expect(g.mapOpen).toBe(true);
+    press('up'); expect(g.mapOpen).toBe(true);
     press('b'); expect(g.mapOpen).toBe(false);
     press('x'); expect(g.jOpen).toBe(true);
     press('b'); expect(g.jOpen).toBe(false);
@@ -1099,14 +1099,15 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
     pad.down = new Set(); clk.advance(400, g);
     expect(g.edgePush).toBeNull();
     expect(g.curMenu()).not.toBeNull();
-    // Up on the top row, held: closes after half a second, then the hero walks that way.
+    // Up on the top row, held on the stick: closes after half a second, then the hero walks that way (the d-pad
+    // opens the map now, so it no longer walks).
     const from = { ...g.s.runner.pos };
-    pad.down = new Set(['up']); clk.advance(450, g);
+    pad.y = -1; clk.advance(450, g);
     expect(g.curMenu()).not.toBeNull();
     clk.advance(150, g);
     expect(g.curMenu()).toBeNull();
     clk.advance(1500, g);
-    pad.down = new Set(); clk.advance(50, g);
+    pad.y = 0; clk.advance(50, g);
     expect(g.s.runner.pos.y).toBeLessThan(from.y);
   });
 
@@ -1150,6 +1151,82 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
     pad.down = new Set(); g.closeSettings();
   });
 
+  it('Ⓐ does one thing to the glowing thing (owner, Dec 2026): chat with a person, drink at a fountain, a bin hides you in a chase and feeds you otherwise', () => {
+    deployed(); clk.advance(3000, g);
+    g.skipTips(); g.tip = null;
+    const gr = grid(g.s);
+    const at = (c: string) => { for (let y = 0; y < gr.rows.length; y++) for (let x = 0; x < gr.rows[y].length; x++) if (gr.rows[y][x] === c) return { x: x * SCALE + SCALE / 2, y: y * SCALE + SCALE / 2 }; return null; };
+    for (const n of g.s.npcs) if (n) n.pos = { x: -999, y: -999 };
+    const f = at('F');
+    if (f) {
+      g.s.runner.pos = { ...gr.nearestWalkable(f) }; g.s.runner.needs.thirst = 20;
+      const t = g.actTarget()!;
+      expect(t.primary?.verb).toBe('drink');
+      g.act();
+      expect([g.s.runner.current?.action, ...g.s.runner.queue].some((a) => a && a.kind === 'spot' && a.verb === 'drink')).toBe(true);
+    }
+    const b = at('b');
+    if (b) {
+      g.s.runner.queue = []; g.s.runner.current = null; g.menu = null;
+      g.s.runner.pos = { ...gr.nearestWalkable(b) };
+      const t = g.actTargets().find((x) => x.kind === 'spot' && x.spot === 'bin')!;
+      expect(g.primaryOf(t)?.verb).toBe('search');
+      const h = g.s.hunters.find((x) => x.district === g.s.d)!;
+      h.mode = 'chase'; h.pos = { ...g.s.runner.pos };
+      expect(g.primaryOf(t)?.verb).toBe('hide');
+      h.mode = 'patrol'; h.pos = { x: -999, y: -999 };
+    }
+  });
+
+  it('a person in reach: Ⓐ starts a chat, Ⓨ opens everything else nearby', () => {
+    deployed(); clk.advance(3000, g);
+    g.skipTips(); g.tip = null;
+    g.focusNav = { active: () => true, move: () => {}, down: () => {}, up: () => {}, show: () => {}, sync: () => {} };
+    const n = g.s.npcs.find(Boolean)!;
+    g.s.runner.pos = { ...grid(g.s).nearestWalkable({ x: n.pos.x + 1, y: n.pos.y }) };
+    clk.advance(50, g);
+    const t = g.actTarget()!;
+    if (t.kind === 'npc') {
+      expect(t.primary?.verb).toBe('chat');
+      press('a');
+      expect([g.s.runner.current?.action, ...g.s.runner.queue].some((a) => a && a.kind === 'npc' && a.verb === 'chat')).toBe(true);
+    }
+    g.menu = null;
+    press('y');
+    expect(g.curMenu()).not.toBeNull();
+  });
+
+  it('pressing the city map sets a waypoint: here it is the point, elsewhere the road out toward it; it clears on arrival', () => {
+    deployed(); clk.advance(3000, g);
+    g.setPin(g.s.d, 0.5, 0.5);
+    expect(g.pinHere()).toEqual(g.gpsPin!.at);
+    const far = CITY.find((c) => c.id !== g.s.d)!;
+    g.setPin(far.id, 0.5, 0.5);
+    const hop = nextHop(g.s.d, far.id);
+    expect(hop).not.toBeNull();
+    expect(Object.values(CITY[g.s.d].gates)).toContain(hop);
+    expect(g.pinHere()).not.toBeNull();
+    g.setPin(g.s.d, 0.5, 0.5);
+    g.s.runner.pos = { ...g.gpsPin!.at };
+    clk.advance(50, g);
+    expect(g.gpsPin).toBeNull();
+  });
+
+  it('the camera leans in the busier you are: standing, walking, something in reach, doing something', () => {
+    deployed(); clk.advance(3000, g);
+    g.skipTips(); g.tip = null;
+    for (const n of g.s.npcs) if (n) n.pos = { x: -999, y: -999 };
+    g.menu = null; g.s.runner.queue = []; g.s.runner.current = null;
+    const want = g.engageWant(g['frameNow']);
+    expect([ENGAGE_ZOOM.stand, ENGAGE_ZOOM.glow]).toContain(want);
+    g.menu = { at: () => g.s.runner.pos, title: 'x', items: [{ icon: '✋', label: 'x', run: () => {} }] };
+    expect(g.engageWant(g['frameNow'])).toBe(ENGAGE_ZOOM.busy);
+    g.menu = null;
+    expect(ENGAGE_ZOOM.stand).toBeLessThan(ENGAGE_ZOOM.walk);
+    expect(ENGAGE_ZOOM.walk).toBeLessThan(ENGAGE_ZOOM.glow);
+    expect(ENGAGE_ZOOM.glow).toBeLessThan(ENGAGE_ZOOM.busy);
+  });
+
   it('standing between things: Act opens a "Nearby" chooser, nearest first, at most six, and a pick opens that thing', () => {
     deployed(); clk.advance(3000, g);
     g.skipTips(); g.tip = null;
@@ -1168,7 +1245,7 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
     expect(ts.length).toBeLessThanOrEqual(ACT_MAX);
     for (let i = 1; i < ts.length; i++) expect(ts[i - 1].d).toBeLessThanOrEqual(ts[i].d);
     expect(g.actTarget()!.more).toBe(ts.length - 1);
-    g.act();
+    g.more();
     const m = g.curMenu()!;
     expect(m.title).toBe('✋ Nearby');
     expect(m.sub).toBe('Nearest first');

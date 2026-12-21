@@ -34,12 +34,14 @@ const webPlatform: AudioPlatform = {
 };
 let plat: AudioPlatform = webPlatform;
 /** Use another platform (React Native). Call before unlock(); re-reads the saved toggles. */
-export function setAudioPlatform(p: AudioPlatform) { plat = p; soundOn = read(KEY); musicOn = read(MKEY); }
+export function setAudioPlatform(p: AudioPlatform) { plat = p; soundOn = read(KEY); musicOn = read(MKEY); vibrateOn = read(VKEY); }
 let master: GainNode, musicBus: GainNode, musicTone: BiquadFilterNode, duck: GainNode, sfxBus: GainNode, verb: ConvolverNode, verbIn: GainNode;
-const KEY = 'survive.sound', MKEY = 'survive.music';
+const KEY = 'survive.sound', MKEY = 'survive.music', VKEY = 'survive.vibrate';
 const read = (k: string) => plat.load(k) !== '0';
 export let soundOn = read(KEY);
 export let musicOn = read(MKEY);
+/** Vibration has its own switch (interactability pass, Dec 2026): it used to follow the sound switch. */
+export let vibrateOn = read(VKEY);
 const MUSIC_VOL = 0.3, SFX_VOL = 0.85;
 
 /** A dark hall: exponentially decaying stereo noise, rendered once. */
@@ -99,6 +101,12 @@ export function toggleSound() {
   if (ctx) sfxBus.gain.setTargetAtTime(soundOn ? SFX_VOL : 0, ctx.currentTime, 0.05);
   return soundOn;
 }
+export function toggleVibrate() {
+  vibrateOn = !vibrateOn;
+  plat.save(VKEY, vibrateOn ? '1' : '0');
+  if (vibrateOn) plat.vibrate(18);
+  return vibrateOn;
+}
 export function toggleMusic() {
   musicOn = !musicOn;
   plat.save(MKEY, musicOn ? '1' : '0');
@@ -141,7 +149,7 @@ export function boom(size = 1) {
   tone(o, o.t, 110, 'sine', 0.9 * size, 0.008, 1.1, 30);
   hiss(o, o.t, 'lowpass', 2400, 0.7, 0.45 * size, 0.004, 0.5, 120);
 }
-export function tick(pitch = 1) { const o = ready(0.05); if (o) tone(o, o.t, 1400 * pitch + rnd(0, 300), 'square', 0.045, 0.002, 0.03); }
+export function tick(pitch = 1, vol = 0.045) { const o = ready(0.05); if (o) tone(o, o.t, 1400 * pitch + rnd(0, 300), 'square', vol, 0.002, 0.03); }
 export function glitch() {
   const o = ready(0.15); if (!o) return;
   for (let i = 0; i < 5; i++) hiss(o, o.t + i * 0.035, 'bandpass', rnd(700, 3500), 4, 0.3, 0.002, 0.025);
@@ -264,7 +272,7 @@ export function flatline() {
   [0, 0.9, 2.1, 3.8].forEach((d, i) => setTimeout(() => heartbeat(1 - i * 0.22), d * 1000));
   setTimeout(() => { const o = ready(0.4); if (o) tone(o, o.t, 880, 'sine', 0.05, 0.05, 1.6); }, 4600);
 }
-export const buzz = (ms: number | number[]) => { if (soundOn) plat.vibrate(ms); };
+export const buzz = (ms: number | number[]) => { if (vibrateOn) plat.vibrate(ms); };
 
 // ---------- effects for everything you do (decision 89) ----------
 type Fx = (o: Out) => void;
@@ -321,7 +329,13 @@ const FX: Record<string, Fx> = {
 };
 function chimeAt(o: Out) { [784, 988, 1175, 1568].forEach((f, i) => tone(o, o.t + i * 0.07, f, 'triangle', 0.13, 0.004, 0.7)); }
 /** Play a named effect, with a little random variation so repeats never sound identical. */
-export function sfx(name: string, wet = 0.2) { const f = FX[name] as Fx | undefined; if (!f) return; const o = ready(wet); if (o) f(o); }
+const lastFx = new Map<string, number>();
+/** One effect. The same one twice within 60 ms plays once (a button's own sound and the action's). */
+export function sfx(name: string, wet = 0.2) {
+  const f = FX[name] as Fx | undefined; if (!f) return;
+  const now = Date.now(); if (now - (lastFx.get(name) ?? 0) < 60) return; lastFx.set(name, now);
+  const o = ready(wet); if (o) f(o);
+}
 
 /** Footsteps: a soft click whose colour follows the ground (street, grass, indoors). */
 export function step(ground: 'street' | 'grass' | 'floor') {
