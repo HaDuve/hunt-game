@@ -8,7 +8,8 @@ import { CATCH, CatchPhase, catchGrade, catchPhase, lockBox } from '../../../src
 import { beatMeaning, type Meaning } from '../ui/slamPlan';
 import { RADIO_EARSHOT, RADIO_MS, isRadio, type RadioFlash } from '../ui/debrief';
 import { callsign } from '../../../src/survival/radioLook';
-import { drawGlyph, sayParts } from '../../../src/survival/icons';
+import { toastCue } from './cues';
+import { drawGlyph, sayParts, splitLead } from '../../../src/survival/icons';
 import { CITY, KINDS } from '../../../src/survival/city';
 import { type MapPin, pinFromMap } from '../../../src/survival/gpsPin';
 import { STOP_BACK, roadToward, stopBefore } from '../../../src/survival/gpsRoute';
@@ -67,11 +68,12 @@ export type Menu = { at: () => Pos; title: string; sub?: string; items: MenuItem
 /** A toast that only relays the hunters' radio (it opens with 📻): unheard without the scanner. */
 export const radioToast = (text: string) => /^📻/u.test(text);
 export type Screen = 'title' | 'slots' | 'intro' | 'brief' | 'deploy' | 'breakout' | 'result' | 'finale' | 'spoils' | 'none';
-export type UiToast = { id: number; text: string; out: boolean };
 /** A reward pop (decision 170): a number or a word that floats up from where it was earned. */
-export type Pop = { id: number; text: string; icon?: string; tone: 'xp' | 'good' | 'gold' | 'rare' | 'epic' | 'need' | 'bad'; x: number; y: number; big?: boolean };
+export type Pop = { id: number; text: string; icon?: string; tone: 'xp' | 'good' | 'gold' | 'rare' | 'epic' | 'need' | 'bad'; x: number; y: number; big?: boolean; /** A world cue (cues.ts): always boxed so a word reads over the street, and held for `ms`. */ ms?: number };
 /** Gains inside this many ms of each other climb the chime's ladder. */
 export const LADDER_MS = 2600;
+/** How long a world cue floats (ms): long enough to read a word or three; warnings and wins hold longer. */
+export const CUE_MS = { small: 1800, big: 2400 } as const;
 export const HIT_STOP_MS = 200, CLOSE_SLOW_MS = 650;
 /** `pips`: progress drawn as marks under the title (n of `of` done, the newest one lit) instead of spelt out. */
 export type Beat = { id: number; kind: string; meaning: Meaning; kicker: string; title: string; sub: string; hunter?: { app: unknown; nemesis: boolean; name: string }; pips?: { n: number; of: number } };
@@ -344,8 +346,8 @@ export class Game {
   /** The hunters' newest radio line, flashed in the toast style for RADIO_MS (#61). */
   radio: RadioFlash | null = null;
   private radioId = 0;
-  toasts: UiToast[] = [];
-  toastSlot: 'top' | 'bottom' = 'top';
+  /** New lines in the event log since it was last opened (the log button's badge). Lines are never shown over the street
+   *  (QA round, Dec 2026): what matters floats up off the runner as a world cue (cues.ts). */
   unread = 0;
   beat: Beat | null = null;
   /** The new-day card (day x/x and the day's goal) and the day waiting to be shown. It waits its turn behind a chat, a
@@ -1209,7 +1211,7 @@ export class Game {
   private doPrimary(t: ActTarget): boolean {
     const pr = this.primaryOf(t);
     if (!pr) return this.openTarget(t);
-    if (pr.locked) { sfx.sfx('locked'); sfx.buzz([18, 40, 18]); this.s.toasts.push({ t: this.s.t, text: `${pr.icon} ${pr.text}: ${pr.locked}` }); this.emit(); return true; }
+    if (pr.locked) { sfx.sfx('locked'); sfx.buzz([18, 40, 18]); this.s.toasts.push({ t: this.s.t, text: `${pr.icon} ${pr.text}: ${pr.locked}` }); this.cue('LOCKED', 'bad', pr.icon); this.emit(); return true; }
     if (!this.openTarget(t)) return false;
     const m = this.curMenu();
     const it = m?.items.find((i) => (t.kind === 'hunter' ? true : t.kind === 'npc' ? i.icon === VERB_ICON.chat : i.label.startsWith(pr.text) && !i.locked)) ?? null;
@@ -2099,28 +2101,27 @@ export class Game {
       if (t.who && t.say && !this.s.result) this.say(t.who, t.say, now);
       this.toastSound(t);
       if (!t.text) continue; // a reaction: bubble only
-      const ui: UiToast = { id: this.uid++, text: t.text, out: false };
-      this.toasts = [ui, ...this.toasts].slice(0, 2);
-      this.later(() => { ui.out = true; this.emit(); }, 3600);
-      this.later(() => { this.toasts = this.toasts.filter((x) => x !== ui); this.emit(); }, 4000);
       if (!this.logOpen) this.unread++;
+      // The log line itself stays in the log. A heard radio relay comes in over the radio flash; anything else that only
+      // the line said floats up off the runner as a world cue.
+      if (radioToast(t.text)) { if (!this.radio) this.radioRelay(t.text); continue; }
+      const c = this.s.result ? null : toastCue(t.text);
+      if (c) this.cue(c.word, c.tone, splitLead(t.text).icon ?? undefined, c.big);
     }
     // Lines that waited for their speaker's last bubble to clear (one bubble a head, QA notes).
     if (!this.s.result) for (const [k, q] of this.saysLater) if (now >= q.at) { this.saysLater.delete(k); this.say(q.who, q.say, now); }
     this.bubbles = this.bubbles.filter((b) => b.until > now);
-    this.placeToasts();
   }
-  /** Toasts sit in the top or bottom slot of the map band, whichever covers none of you, people, hunters or your tap target. */
-  private placeToasts() {
-    if (!this.toasts.length) return;
-    const s = this.s, view = this.view, cm = this.curMenu();
-    const h = 34 * this.toasts.length + 8;
-    const hudB = this.layout.top, dockT = this.layout.bottom;
-    const pts = [s.runner.pos, ...s.npcs.map((n) => n.pos), ...huntersHere(s).map((x) => x.pos), ...(cm ? [cm.at()] : []), ...(s.runner.path.length ? [s.runner.path[s.runner.path.length - 1]] : [])]
-      .map((p) => { const c = tileToCell(p); return toScreen(view, c.x, c.y); });
-    const hits = (y0: number, y1: number) => pts.filter((p) => p.y - 46 < y1 && p.y + 6 > y0 && p.x > 0 && p.x < view.w).length;
-    const top = hits(hudB + 6, hudB + 6 + h) * 3 + (this.toastSlot === 'top' ? 0 : 1), bottom = hits(dockT - 6 - h, dockT - 6) * 3 + (this.toastSlot === 'bottom' ? 0 : 1);
-    this.toastSlot = bottom < top ? 'bottom' : 'top';
+  /** A radio relay you can hear (📻 lines from the sim, not a hunter's own words): the radio flash, without a callsign. */
+  private radioRelay(text: string) {
+    const id = ++this.radioId;
+    this.radio = { id, text: splitLead(text).text, look: 'default' };
+    this.later(() => { if (this.radio?.id === id) { this.radio = null; this.emit(); } }, RADIO_MS);
+  }
+  /** A world cue: a word that floats up off the runner, in place of the old toast over the street. */
+  private cue(word: string, tone: Pop['tone'], icon?: string, big = false) {
+    if (!this.started) return;
+    this.popAt({ at: this.s.runner.pos }, word, tone, icon, true, big ? CUE_MS.big : CUE_MS.small);
   }
 
   // ---------- the director (decision 88) ----------
@@ -2197,24 +2198,26 @@ export class Game {
       this.reward(e, now);
     }
   }
-  private popAt(e: RpgFx, text: string, tone: Pop['tone'], icon?: string, big = false) {
+  private popAt(e: { at?: Pos }, text: string, tone: Pop['tone'], icon?: string, big = false, ms?: number) {
     const c = tileToCell(e.at ?? this.s.runner.pos), sc = toScreen(this.view, c.x, c.y);
-    // Pops fan out a little so two at once stay readable.
+    // Pops fan out a little so two at once stay readable (a boxed cue is ~26 pt tall, so they step 30).
     const k = this.pops.length;
-    const pop: Pop = { id: this.uid++, text, icon, tone, big, x: sc.x + ((k % 3) - 1) * 26, y: sc.y - 64 - (k % 4) * 20 };
+    const pop: Pop = { id: this.uid++, text, icon, tone, big, ms, x: sc.x + ((k % 3) - 1) * 26, y: sc.y - 64 - (k % 4) * 30 };
     this.pops = [...this.pops, pop].slice(-8);
-    this.later(() => { this.pops = this.pops.filter((x) => x !== pop); this.emit(); }, big ? 1500 : 1100);
+    this.later(() => { this.pops = this.pops.filter((x) => x !== pop); this.emit(); }, ms ?? (big ? 1500 : 1100));
   }
   private climb(now: number) {
     this.ladder = now - this.ladderAt < LADDER_MS ? Math.min(14, this.ladder + 1) : 0;
     this.ladderAt = now;
     return this.ladder;
   }
-  private uiToast(text: string) {
-    const ui: UiToast = { id: this.uid++, text, out: false };
-    this.toasts = [ui, ...this.toasts].slice(0, 2);
-    this.later(() => { ui.out = true; this.emit(); }, 3600);
-    this.later(() => { this.toasts = this.toasts.filter((x) => x !== ui); this.emit(); }, 4000);
+  /** A reward line the sim never logs (a contract, a set bonus): into the log, and a big gold cue on the street. */
+  private rewardLine(text: string, word: string) {
+    const t = { t: this.s.t, text };
+    this.seenToast.add(t); this.s.toasts.push(t);
+    if (this.s.toasts.length > 30) this.s.toasts.shift();
+    if (!this.logOpen) this.unread++;
+    this.cue(word, 'gold', splitLead(text).icon ?? undefined, true);
   }
   private reward(e: RpgFx, now: number) {
     if (e.kind === 'xp') { this.popAt(e, `+${e.v}`, 'xp'); sfx.pickup(this.climb(now)); sfx.buzz(8); }
@@ -2240,8 +2243,8 @@ export class Game {
     }
     if (e.kind === 'cover') { this.popAt(e, `COVER ×${e.v}`, 'good'); sfx.pickup(2 + (e.v ?? 1) * 2, 0.6); sfx.buzz(6); }
     if (e.kind === 'coverLost' && (e.v ?? 1) >= 3) { this.popAt(e, 'COVER LOST', 'bad'); sfx.sfx('locked'); }
-    if (e.kind === 'contract') { this.uiToast(`✅ ${e.text}`); sfx.chime([784, 988, 1175]); sfx.buzz([15, 30, 15]); }
-    if (e.kind === 'set') { this.uiToast(e.text ?? ''); sfx.chime([523, 784, 1047]); }
+    if (e.kind === 'contract') { this.rewardLine(`✅ ${e.text}`, 'CONTRACT DONE'); sfx.chime([784, 988, 1175]); sfx.buzz([15, 30, 15]); }
+    if (e.kind === 'set') { this.rewardLine(e.text ?? '', `SET ×${e.v ?? 2}`); sfx.chime([523, 784, 1047]); }
     if (e.kind === 'lockdown') { this.beatCard('wanted', 'The backdoor is open', 'LOCKDOWN', 'Every hunter is coming'); sfx.alarm(); sfx.slam(); this.pulseFx('spot'); sfx.buzz([80, 40, 80, 40, 120]); }
     this.emit();
   }
@@ -2411,7 +2414,7 @@ export class Game {
     this.updateToasts(now);
     this.dt = dtMs;
     // The HUD follows the clock and needs at 15 Hz; anything event-like (a toast, tip, card, overlay) shows the same frame.
-    const sig = `${this.screen}|${this.tip?.key}|${this.toasts.map((t) => t.id + (t.out ? 'o' : '')).join()}|${this.beat?.id}|${this.dayCard?.id}|${this.radio?.id}|${this.fx?.id}|${this.loccard?.id}|${this.alertbar}|${this.flash}|${this.jOpen}|${this.lvl?.id}${this.lvl?.phase}|${this.mapOpen}|${this.logOpen}|${this.settingsOpen}|${this.menu ? 1 : 0}|${Object.values(this.flags).join()}|${s.runner.queue.length}`;
+    const sig = `${this.screen}|${this.tip?.key}|${this.pops.length ? this.pops[this.pops.length - 1].id : 0}|${this.beat?.id}|${this.dayCard?.id}|${this.radio?.id}|${this.fx?.id}|${this.loccard?.id}|${this.alertbar}|${this.flash}|${this.jOpen}|${this.lvl?.id}${this.lvl?.phase}|${this.mapOpen}|${this.logOpen}|${this.settingsOpen}|${this.menu ? 1 : 0}|${Object.values(this.flags).join()}|${s.runner.queue.length}`;
     if (sig !== this.uiSig || now - this.lastEmit >= 66) { this.uiSig = sig; this.lastEmit = now; this.emit(); }
     return true;
   }
