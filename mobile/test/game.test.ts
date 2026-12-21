@@ -1400,11 +1400,22 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
   it('tapping a fence runs into it and hops, no menu; fences and roads out are not in Act or the Nearby chooser', () => {
     deployed(); clk.advance(3000, g);
     g.skipTips(); g.tip = null;
-    const { fc, hop } = aFence();
-    g.s.runner.pos = { ...hop.at }; g.s.runner.path = [];
+    // A fence with nothing drawn in front of it (a booth or a ladder in front takes the tap: you point at what you see)
+    // and nothing else in reach (a tap by your hero with two things near opens the Nearby chooser).
+    const pick = () => {
+      for (const fc of grid(g.s).cells('f')) {
+        const hop = fenceHop(g.s, fc);
+        if (!hop) continue;
+        g.s.runner.pos = { ...hop.at }; g.s.runner.path = [];
+        const c = centre(fc), sc = toScreen(g.view, c.x / SCALE, c.y / SCALE);
+        if (!g.objectUnder(sc, 12 * g.view.tw / 64) && g.actTargets().length <= 1) return { fc, hop, sc };
+      }
+      throw new Error('no clear fence');
+    };
+    const { hop, sc } = pick();
     expect(g.actTargets().some((t) => t.kind === 'spot' && (t.label === 'Fence' || t.label === 'Road out' || /[↗↘↙↖]$/.test(t.label)))).toBe(false);
-    const c = centre(fc), sc = toScreen(g.view, c.x / SCALE, c.y / SCALE);
     g.tap(sc.x, sc.y);
+    console.log("DBG", JSON.stringify(g.actTargets().map((t) => [t.label, t.kind === "spot" && t.p, t.d])), JSON.stringify(g.s.runner.pos));
     expect(g.curMenu()).toBeNull();
     expect(g.s.runner.queue[0]).toMatchObject({ kind: 'spot', verb: 'hop' });
     clk.advance(3000, g);
