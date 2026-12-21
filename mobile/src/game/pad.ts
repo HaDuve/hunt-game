@@ -6,7 +6,7 @@ import type { PadBtn, PadFrame } from './game';
 /** Standard Gamepad API layout: button index to our names. */
 const STANDARD: [number, PadBtn][] = [[0, 'a'], [1, 'b'], [2, 'x'], [3, 'y'], [4, 'lb'], [5, 'rb'], [8, 'select'], [9, 'start'], [12, 'up'], [13, 'down'], [14, 'left'], [15, 'right']];
 const KEYS: Record<string, PadBtn> = {
-  KeyE: 'a', Space: 'a', Enter: 'a', Escape: 'b', Backspace: 'b', KeyQ: 'b', KeyJ: 'x', KeyM: 'y', KeyP: 'start', Tab: 'select', Comma: 'lb', Period: 'rb',
+  KeyE: 'a', Space: 'a', Enter: 'a', Escape: 'b', Backspace: 'b', KeyQ: 'b', KeyJ: 'x', KeyF: 'y', KeyM: 'map', KeyL: 'log', KeyP: 'start', Tab: 'select', Comma: 'lb', Period: 'rb',
 };
 const MOVE: Record<string, [number, number]> = { KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
 
@@ -67,4 +67,22 @@ export function readPad(): PadFrame | null {
 export function prettyName(id: string) {
   const n = id.replace(/\(.*?\)/g, '').replace(/^[0-9a-f]{4}-[0-9a-f]{4}-/i, '').replace(/\s+/g, ' ').trim();
   return n || 'Controller';
+}
+
+/** A short rumble on every controller that can (Chrome and Edge: `vibrationActuator`); silent elsewhere. */
+export function rumble(ms: number, strength = 0.5) {
+  const nav = typeof navigator !== 'undefined' ? (navigator as Navigator & { getGamepads?: () => (Gamepad | null)[] }) : null;
+  for (const p of nav?.getGamepads ? Array.from(nav.getGamepads() ?? []) : []) {
+    const a = (p as (Gamepad & { vibrationActuator?: { playEffect?: (t: string, o: object) => Promise<unknown> } }) | null)?.vibrationActuator;
+    try { void a?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: strength, weakMagnitude: Math.min(1, strength * 1.2) })?.catch?.(() => {}); } catch { /* no rumble */ }
+  }
+}
+
+/** The face-button family of a controller, from its name: the glyphs on screen follow it. */
+export type PadFamily = 'xbox' | 'ps' | 'nintendo' | 'keys';
+export function padFamily(name: string | null): PadFamily {
+  if (!name) return 'keys';
+  if (/playstation|dualsense|dualshock|054c|sony/i.test(name)) return 'ps';
+  if (/nintendo|switch|joy-?con|057e/i.test(name)) return 'nintendo';
+  return 'xbox';
 }

@@ -1,0 +1,59 @@
+// Controller and keyboard prompts (interactability pass, Dec 2026): the button to press, drawn the way the player's
+// own controller labels it (Xbox letters, PlayStation shapes, Nintendo letters, or keycaps). They show only while a
+// controller or keyboard is in use, so touch and mouse players never see them.
+import { useSyncExternalStore } from 'react';
+import { Text, View, ViewStyle } from 'react-native';
+import type { PadBtn } from '../game/game';
+import type { PadFamily } from '../game/pad';
+import { nav } from './focus';
+import { A, font, RAW, T } from './theme';
+
+const FACE: Record<'a' | 'b' | 'x' | 'y', Record<Exclude<PadFamily, 'keys'>, [string, string]>> = {
+  // [label, colour]
+  a: { xbox: ['A', RAW.padGreen], ps: ['✕', RAW.psBlue], nintendo: ['B', RAW.padGrey] },
+  b: { xbox: ['B', T.coral], ps: ['○', T.coral], nintendo: ['A', RAW.padGrey] },
+  x: { xbox: ['X', RAW.padBlue], ps: ['□', RAW.psPink], nintendo: ['Y', RAW.padGrey] },
+  y: { xbox: ['Y', RAW.padYellow], ps: ['△', RAW.psTeal], nintendo: ['X', RAW.padGrey] },
+};
+/** The keyboard key each button sits on (pad.ts KEYS). */
+export const KEYCAP: Partial<Record<PadBtn, string>> = { a: 'E', b: 'Esc', x: 'J', y: 'F', start: 'P', select: 'Tab', lb: ',', rb: '.', up: 'M', down: 'L', map: 'M', log: 'L' };
+const SHOULDER: Partial<Record<PadBtn, Record<Exclude<PadFamily, 'keys'>, string>>> = {
+  lb: { xbox: 'LB', ps: 'L1', nintendo: 'L' }, rb: { xbox: 'RB', ps: 'R1', nintendo: 'R' },
+  start: { xbox: '≡', ps: 'OPT', nintendo: '+' }, select: { xbox: '⧉', ps: 'SHR', nintendo: '−' },
+  up: { xbox: '▲', ps: '▲', nintendo: '▲' }, down: { xbox: '▼', ps: '▼', nintendo: '▼' },
+  map: { xbox: '▲', ps: '▲', nintendo: '▲' }, log: { xbox: '▼', ps: '▼', nintendo: '▼' },
+};
+
+/** Whether the prompts show (a controller or keyboard drove the last input) and for which family. */
+export function usePadPrompts(): PadFamily | null {
+  return useSyncExternalStore(nav.subscribe, () => (nav.visible ? nav.device : null), () => null);
+}
+
+/** One button prompt. `family` defaults to the live one; nothing renders while prompts are hidden. */
+export function PadGlyph({ btn, size = 18, family, style }: { btn: PadBtn; size?: number; family?: PadFamily; style?: ViewStyle }) {
+  const live = usePadPrompts();
+  const fam = family ?? live;
+  if (!fam) return null;
+  const face = (FACE as Record<string, Record<string, [string, string]>>)[btn];
+  if (fam === 'keys' || !face) {
+    const t = fam === 'keys' ? KEYCAP[btn] ?? btn : SHOULDER[btn]?.[fam] ?? btn.toUpperCase();
+    return (
+      <View pointerEvents="none" style={[{ minWidth: size, height: size, paddingHorizontal: 4, borderRadius: 4, borderWidth: 1, borderBottomWidth: 2, borderColor: T.lineHi, backgroundColor: A.bg(0.92), alignItems: 'center', justifyContent: 'center' }, style]}>
+        <Text style={font(size * 0.56, '800', { color: T.ink, lineHeight: size * 0.7 })}>{t}</Text>
+      </View>
+    );
+  }
+  const [t, c] = face[fam];
+  return (
+    <View pointerEvents="none" style={[{ width: size, height: size, borderRadius: size / 2, backgroundColor: A.bg(0.95), borderWidth: 1.5, borderColor: c, alignItems: 'center', justifyContent: 'center' }, style]}>
+      <Text style={font(size * 0.6, '900', { color: c, lineHeight: size * 0.75 })}>{t}</Text>
+    </View>
+  );
+}
+
+/** Ⓐ on the corner of whatever the gold ring is on: what pressing will press. */
+export function RingPrompt() {
+  const rect = useSyncExternalStore(nav.subscribe, () => (nav.visible ? nav.rect : null), () => null);
+  if (!rect) return null;
+  return <PadGlyph btn="a" size={18} style={{ position: 'absolute', left: rect.x + rect.w - 11, top: rect.y - 9, zIndex: 49 }} />;
+}

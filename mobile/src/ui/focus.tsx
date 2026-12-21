@@ -3,11 +3,14 @@
 // layer's buttons take focus. The stick or d-pad moves the ring to the nearest button in that direction.
 import { createContext, useContext, useEffect, useId, useRef, useSyncExternalStore } from 'react';
 import { Platform, Pressable, PressableProps, PressableStateCallbackType, StyleProp, View, ViewStyle } from 'react-native';
+import type { PadFamily } from '../game/pad';
+import { feel, type PressFeel } from './feel';
+import { hints, useHint, type HintBody } from './hint';
 import { T, RAW } from './theme';
 
 export type Dir = 'up' | 'down' | 'left' | 'right';
-type Item = { id: string; level: number; seq: number; auto: boolean; node: () => unknown; press: () => void; hold?: { down: () => void; up: () => void }; onFocus?: () => void };
-type Rect = { x: number; y: number; w: number; h: number };
+type Item = { id: string; level: number; seq: number; auto: boolean; node: () => unknown; press: () => void; hold?: { down: () => void; up: () => void }; onFocus?: () => void; tip?: () => HintBody | null | undefined };
+export type Rect = { x: number; y: number; w: number; h: number };
 
 /** Layers: 1 cover screens and in-run cards, 2 overlays (jokers, map, log, overview), 3 settings. */
 export const FocusLevel = createContext(1);
@@ -17,6 +20,10 @@ class FocusNav {
   cur: string | null = null;
   /** The ring shows only after a controller or keyboard was used. */
   visible = false;
+  /** Which glyphs to draw: the controller's family, or keycaps for a keyboard. */
+  device: PadFamily = 'keys';
+  /** Where the ringed button is on screen (for its glyph and its label underneath), measured after each move. */
+  rect: Rect | null = null;
   private seq = 0;
   private subs = new Set<() => void>();
   private held: Item | null = null;
@@ -41,15 +48,29 @@ class FocusNav {
   }
   private focus(it: Item) {
     if (this.cur === it.id) return;
+    const moved = this.cur !== null;
     this.cur = it.id;
     it.onFocus?.();
     this.reveal(it);
+    if (this.visible && moved) feel.focus();
     this.emit();
+    void this.place();
   }
-  show() { if (!this.visible) { this.visible = true; this.ensure(); this.emit(); } }
+  /** Re-measures the ringed button; its tooltip, if it has one, shows under it while the ring rests there. */
+  async place() {
+    const it = this.cur ? this.items.get(this.cur) : null;
+    const rect = it && this.visible ? await measure(it.node()) : null;
+    const same = (a: Rect | null, b: Rect | null) => a === b || (!!a && !!b && Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5 && Math.abs(a.w - b.w) < 0.5 && Math.abs(a.h - b.h) < 0.5);
+    if (!same(rect, this.rect)) { this.rect = rect; this.emit(); }
+    const tip = it?.tip?.();
+    if (rect && tip && it) hints.show(`ring:${it.id}`, tip, rect);
+    else if (hints.cur?.id.startsWith('ring:')) hints.hide();
+  }
+  setDevice(d: PadFamily) { if (d !== this.device) { this.device = d; this.emit(); } }
+  show() { if (!this.visible) { this.visible = true; this.ensure(); this.emit(); void this.place(); } }
   /** Keeps the ring on the top layer (an overlay opened or closed). */
   sync() { if (this.visible) this.ensure(); }
-  hide() { if (this.visible) { this.visible = false; this.emit(); } }
+  hide() { if (this.visible) { this.visible = false; this.rect = null; if (hints.cur?.id.startsWith('ring:')) hints.hide(); this.emit(); } }
   /** Moves the ring one button in `dir`. True if it moved, false at the layer's edge (nothing further that way). */
   async move(dir: Dir): Promise<boolean> {
     if (!this.visible) { this.show(); return true; }
@@ -98,7 +119,7 @@ class FocusNav {
     el?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   }
 }
-function measure(node: unknown): Promise<Rect | null> {
+export function measure(node: unknown): Promise<Rect | null> {
   return new Promise((res) => {
     const n = node as { measureInWindow?: (f: (x: number, y: number, w: number, h: number) => void) => void; getBoundingClientRect?: () => DOMRect } | null;
     if (!n) return res(null);
@@ -110,7 +131,7 @@ function measure(node: unknown): Promise<Rect | null> {
 export const nav = new FocusNav();
 
 /** Registers a focusable thing; returns its ref and whether the ring is on it. */
-export function useFocusable(opts: { press: () => void; hold?: { down: () => void; up: () => void }; autoFocus?: boolean; onFocus?: () => void; disabled?: boolean; level?: number }) {
+export function useFocusable(opts: { press: () => void; hold?: { down: () => void; up: () => void }; autoFocus?: boolean; onFocus?: () => void; disabled?: boolean; level?: number; tip?: HintBody | null }) {
   const id = useId();
   const ctx = useContext(FocusLevel);
   const ref = useRef<unknown>(null);
@@ -120,7 +141,7 @@ export function useFocusable(opts: { press: () => void; hold?: { down: () => voi
   const off = !!opts.disabled;
   useEffect(() => {
     if (off) return;
-    nav.add({ id, level, auto: !!latest.current.autoFocus, node: () => ref.current, press: () => latest.current.press(), hold: latest.current.hold ? { down: () => latest.current.hold!.down(), up: () => latest.current.hold!.up() } : undefined, onFocus: () => latest.current.onFocus?.() });
+    nav.add({ id, level, auto: !!latest.current.autoFocus, node: () => ref.current, press: () => latest.current.press(), hold: latest.current.hold ? { down: () => latest.current.hold!.down(), up: () => latest.current.hold!.up() } : undefined, onFocus: () => latest.current.onFocus?.(), tip: () => latest.current.tip });
     return () => nav.remove(id);
   }, [id, level, off]);
   const focused = useSyncExternalStore(nav.subscribe, () => nav.visible && nav.cur === id, () => false);
@@ -130,12 +151,36 @@ export function useFocusable(opts: { press: () => void; hold?: { down: () => voi
 /** The ring: a gold outline that follows the button's corners, plus a soft glow. */
 export const RING: ViewStyle = { outlineWidth: 3, outlineColor: T.amber, outlineStyle: 'solid', outlineOffset: 2, boxShadow: `0 0 0 1px ${T.void}, 0 0 18px ${RAW.amberFocus}` } as ViewStyle;
 
-type PressProps = PressableProps & { autoFocus?: boolean; onFocusPad?: () => void; padPress?: () => void; noFocus?: boolean; noRing?: boolean; level?: number };
-/** A Pressable a controller can reach: shows the ring when focused, Ⓐ presses it (or runs `padPress`). */
-export function Press({ autoFocus, onFocusPad, padPress, noFocus, noRing, level, style, onPress, disabled, ...rest }: PressProps) {
-  const { ref, focused } = useFocusable({ press: () => (padPress ? padPress() : onPress?.({} as never)), autoFocus, onFocus: onFocusPad, disabled: noFocus || !!disabled, level });
-  const st = (s: PressableStateCallbackType): StyleProp<ViewStyle> => [typeof style === 'function' ? style(s) : style, focused && !noRing && RING];
-  return <Pressable ref={ref as never} {...rest} disabled={disabled} onPress={onPress} style={st} />;
+type PressProps = PressableProps & {
+  autoFocus?: boolean; onFocusPad?: () => void; padPress?: () => void; noFocus?: boolean; noRing?: boolean; level?: number;
+  /** How the press sounds and feels (default a tap); 'none' when the action makes its own sound. */
+  sound?: PressFeel;
+  /** A tooltip or info card: after a hover, on a long press, or under the controller ring. */
+  tip?: HintBody | null;
+  /** Locked: a press answers with the "no" sound, a buzz and this reason instead of acting. */
+  locked?: HintBody | null;
+  /** No shrink on press (the button moves itself). */
+  noScale?: boolean;
+};
+const WEBP = Platform.OS === 'web';
+/** A Pressable a controller can reach: shows the ring when focused, Ⓐ presses it (or runs `padPress`). Every press
+ *  sounds and buzzes, a hover ticks, a touch shrinks it a little, and a tip shows on hover, long press or focus. */
+export function Press({ autoFocus, onFocusPad, padPress, noFocus, noRing, level, style, onPress, disabled, sound = 'tap', tip, locked, noScale, onHoverIn, onHoverOut, onLongPress, ...rest }: PressProps) {
+  const h = useHint(locked ?? tip);
+  const run = (e?: unknown) => {
+    if (locked) { feel.locked(); void h.show(2600); return; }
+    feel.press(sound);
+    if (padPress && !e) padPress(); else onPress?.((e ?? {}) as never);
+  };
+  const { ref, focused } = useFocusable({ press: () => run(), autoFocus, onFocus: onFocusPad, disabled: noFocus || !!disabled, level, tip: locked ?? tip });
+  const st = (s: PressableStateCallbackType): StyleProp<ViewStyle> => [!noScale && s.pressed && !disabled && !WEBP ? { transform: [{ scale: 0.96 }] } : null, typeof style === 'function' ? style(s) : style, focused && !noRing && RING, locked && WEBP ? ({ cursor: 'not-allowed' } as unknown as ViewStyle) : null];
+  const setRef = (n: unknown) => { ref.current = n; h.ref.current = n; };
+  return (
+    <Pressable ref={setRef as never} {...rest} disabled={disabled} onPress={(e) => run(e)} style={st}
+      onHoverIn={(e) => { if (!disabled) feel.hover(); if (tip || locked) h.hoverIn(); onHoverIn?.(e); }}
+      onHoverOut={(e) => { h.hoverOut(); onHoverOut?.(e); }}
+      onLongPress={onLongPress ?? (tip || locked ? () => h.touch() : undefined)} />
+  );
 }
 
 /** Wraps a non-pressable (a hold button) so it gets the ring. */

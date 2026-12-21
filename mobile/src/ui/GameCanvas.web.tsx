@@ -8,6 +8,7 @@ import { setLayerFactory } from '../../../src/survival/render';
 import { start3D } from '../../../src/survival/host3d';
 import { NONE, cssFilter, filterTarget, stepFilter } from './canvasFilter';
 import { useTapAndPinch } from './gestures';
+import { hints } from './hint';
 
 export default function GameCanvas({ width, height }: { width: number; height: number }) {
   const g = useGameObj();
@@ -36,10 +37,26 @@ export default function GameCanvas({ width, height }: { width: number; height: n
     raf = requestAnimationFrame(loop);
     return () => { cancelAnimationFrame(raf); stop3D?.(); };
   }, [g, width, height]);
+  // A mouse over the city (interactability pass, Dec 2026): what's under it glows, a pointer over anything usable, and a
+  // tooltip naming what a click would do. Hunters glow red and the crew in their colour, with no tooltip.
+  const lastTip = useRef<{ tip: string | null; x: number; y: number }>({ tip: null, x: 0, y: 0 });
+  const onMove = (e: { nativeEvent: MouseEvent } | MouseEvent) => {
+    const ev = ('nativeEvent' in e ? e.nativeEvent : e) as MouseEvent, c = ref.current;
+    if (!c) return;
+    const r = c.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top;
+    const h = g.hover({ x, y });
+    c.style.cursor = h.pointer ? 'pointer' : '';
+    const l = lastTip.current;
+    if (h.tip !== l.tip || (h.tip && Math.hypot(x - l.x, y - l.y) > 28)) {
+      lastTip.current = { tip: h.tip, x, y };
+      if (h.tip) hints.show('city', h.tip, { x: ev.clientX - 1, y: ev.clientY - 18, w: 2, h: 2 }); else hints.hide('city');
+    }
+  };
+  const onLeave = () => { g.hover(null); lastTip.current = { tip: null, x: 0, y: 0 }; hints.hide('city'); if (ref.current) ref.current.style.cursor = ''; };
   return (
     <View style={{ position: 'absolute', left: 0, top: 0, width, height }} {...handlers}>
       <canvas ref={ref3} style={{ position: 'absolute', left: 0, top: 0, width, height, display: 'none', touchAction: 'none' }} />
-      <canvas ref={ref} style={{ position: 'absolute', left: 0, top: 0, width, height, display: 'block', touchAction: 'none' }} />
+      <canvas ref={ref} onMouseMove={onMove as never} onMouseLeave={onLeave} onMouseDown={() => hints.hide('city')} style={{ position: 'absolute', left: 0, top: 0, width, height, display: 'block', touchAction: 'none' }} />
     </View>
   );
 }

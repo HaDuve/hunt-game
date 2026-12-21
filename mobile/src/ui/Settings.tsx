@@ -9,7 +9,7 @@ import { Icon } from './Icon';
 import { Btn, CloseBtn, MicroGrid } from './kit';
 import { blink, fadeIn, rise } from './anim';
 import * as sfx from '../../../src/survival/audio';
-import type { Controls } from '../game/game';
+import type { Controls, PadBtn } from '../game/game';
 
 // Each control scheme is its picture plus one line on how it plays, and each button or key sits beside the icon and the name
 // of what it does (decision 153 brings back the words decision 141 cut: the icons alone were guesses).
@@ -17,19 +17,20 @@ const CONTROLS: { k: Controls; icons: string[]; name: string; text: string }[] =
   { k: 'tap', icons: ['tap'], name: 'Tap to move', text: '1 finger · tap to go, tap to use' },
   { k: 'thumbs', icons: ['stick', 'stick'], name: 'Thumb sticks', text: '2 thumbs · left steers, right acts' },
 ];
-type Bind = [string, string[], string];
+type Bind = [string, string[], string, PadBtn?];
+// Interactability pass (Dec 2026): Ⓐ does the one glowing thing, Ⓨ opens everything else nearby; the map and log moved to the d-pad.
 const PAD_MAP: Bind[] = [
-  ['L stick', ['walk'], 'Move'], ['Ⓐ', ['hand'], 'Act'], ['Ⓑ', ['chevL'], 'Back'], ['Ⓧ', ['joker'], 'Jokers'],
-  ['Ⓨ', ['map'], 'City map'], ['LB · RB', ['fast'], 'Speed'], ['Start', ['pause'], 'Pause'], ['View', ['gear'], 'Settings'],
+  ['L stick', ['walk'], 'Move'], ['Ⓐ', ['hand'], 'Act', 'a'], ['Ⓨ', ['more'], 'More nearby', 'y'], ['Ⓑ', ['chevL'], 'Back', 'b'], ['Ⓧ', ['joker'], 'Jokers', 'x'],
+  ['D-pad ▲', ['map'], 'City map', 'up'], ['D-pad ▼', ['log'], 'Log', 'down'], ['LB · RB', ['fast'], 'Speed', 'rb'], ['Start', ['pause'], 'Pause', 'start'], ['View', ['gear'], 'Settings', 'select'],
 ];
 const KEY_MAP: Bind[] = [
-  ['WASD · ←↑↓→', ['walk'], 'Move'], ['E', ['hand'], 'Act'], ['Esc', ['chevL'], 'Back'], ['J', ['joker'], 'Jokers'], ['M', ['map'], 'City map'], ['P', ['pause'], 'Pause'], ['Tab', ['gear'], 'Settings'],
+  ['WASD · ←↑↓→', ['walk'], 'Move'], ['E', ['hand'], 'Act', 'a'], ['F', ['more'], 'More nearby', 'y'], ['Esc', ['chevL'], 'Back', 'b'], ['J', ['joker'], 'Jokers', 'x'], ['M', ['map'], 'City map', 'map'], ['L', ['log'], 'Log', 'log'], ['P', ['pause'], 'Pause', 'start'], ['Tab', ['gear'], 'Settings', 'select'],
 ];
 
 export function SettingsSheet({ insets }: { insets: { top: number; bottom: number } }) {
   const g = useGameObj();
   const { width, height } = useWindowDimensions();
-  const st = useGame((x) => (x.settingsOpen ? { controls: x.settings.controls, pad: x.padName, mus: sfx.musicOn, snd: sfx.soundOn, tips: x.tipsSeen.size, run: x.started && !x.s.result } : null));
+  const st = useGame((x) => (x.settingsOpen ? { controls: x.settings.controls, pad: x.padName, mus: sfx.musicOn, snd: sfx.soundOn, vib: sfx.vibrateOn, lit: x.padLit, tips: x.tipsSeen.size, run: x.started && !x.s.result } : null));
   if (!st) return null;
   const web = Platform.OS === 'web';
   return (
@@ -75,17 +76,18 @@ export function SettingsSheet({ insets }: { insets: { top: number; bottom: numbe
                 : <Text style={[type.body(12), { flexShrink: 1 }]}>Connect a controller and press any button.</Text>}
               {st.pad ? <Icon e="check" size={16} color={T.mint} weight={3} /> : null}
             </View>
-            <Keys map={PAD_MAP} />
+            <Keys map={PAD_MAP} lit={st.lit} />
           </>) : null}
           {web ? (<>
             <Rule />
-            <Keys map={KEY_MAP} />
+            <Keys map={KEY_MAP} lit={st.lit} />
           </>) : null}
 
           <Rule />
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <Toggle icon="music" label="Music" on={st.mus} onPress={() => g.toggleMusic()} />
             <Toggle icon={st.snd ? 'sound' : 'mute'} label="Sound" on={st.snd} onPress={() => g.toggleSound()} />
+            <Toggle icon="vibrate" label="Vibration" on={st.vib} onPress={() => g.toggleVibrate()} />
           </View>
           {st.tips ? (<>
             <Rule />
@@ -101,11 +103,12 @@ export function SettingsSheet({ insets }: { insets: { top: number; bottom: numbe
 /** A hairline between groups: the groups are their contents, no headings. */
 const Rule = () => <View style={{ height: 1, backgroundColor: T.line, marginVertical: 4 }} />;
 /** Buttons or keys as keycaps beside the icon of what they do, two to a row. */
-const Keys = ({ map }: { map: Bind[] }) => (
+/** Live: the row of the button being pressed lights up, so a player can try each one. */
+const Keys = ({ map, lit }: { map: Bind[]; lit?: PadBtn | null }) => (
   <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 8 }}>
-    {map.map(([b, icons, what]) => (
+    {map.map(([b, icons, what, btn]) => (
       <View key={b} accessible accessibilityLabel={`${b}: ${what}`} style={{ width: '50%', flexDirection: 'row', gap: 8, alignItems: 'center', paddingRight: 6 }}>
-        <View style={{ minWidth: 60, alignItems: 'flex-start' }}><Text style={font(10.5, '800', { color: T.ink, ...monoFace('800'), paddingHorizontal: 5, paddingVertical: 2, borderRadius: r.xs, borderWidth: 1, borderColor: T.lineHi, backgroundColor: T.wellHi, overflow: 'hidden' })}>{b}</Text></View>
+        <View style={{ minWidth: 60, alignItems: 'flex-start' }}><Text style={font(10.5, '800', { color: btn && (lit === btn || (btn === 'rb' && lit === 'lb')) ? T.amberInk : T.ink, ...monoFace('800'), paddingHorizontal: 5, paddingVertical: 2, borderRadius: r.xs, borderWidth: 1, borderColor: T.lineHi, backgroundColor: btn && (lit === btn || (btn === 'rb' && lit === 'lb')) ? T.amber : T.wellHi, overflow: 'hidden' })}>{b}</Text></View>
         <View style={{ flexDirection: 'row', gap: 4 }}>{icons.map((e, i) => <Icon key={i} e={e} size={17} color={T.ink} />)}</View>
         <Text style={[type.body(11.5), { flexShrink: 1 }]} numberOfLines={1}>{what}</Text>
       </View>

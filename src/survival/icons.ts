@@ -146,6 +146,8 @@ export const GLYPHS: Record<string, Glyph> = {
   suspect: { d: `${circ(12, 12, 9)}M8 16h8M7.5 8.5l3-1M13.5 7l3.5 1.5`, f: 'M8.5 10h2v2h-2zM13.5 10h2v2h-2z' },
   ask: { d: 'M8.5 8.5a3.5 3.5 0 1 1 5.3 3c-1.3.8-1.8 1.6-1.8 3', f: 'M10.7 17.5h2.6v2.6h-2.6z' },
   bolt: { f: 'M13 2L4 14h6.5L9 22l11-13h-6.5z' },
+  more: { f: `${circ(5, 12, 1.9)}${circ(12, 12, 1.9)}${circ(19, 12, 1.9)}` },
+  vibrate: { d: 'M8 3h8v18H8zM11 18h2M4 8v8M1.5 10v4M20 8v8M22.5 10v4' },
 };
 
 /** Emoji (and a few symbols) the game data uses → glyph names. Keys have no variation selector. */

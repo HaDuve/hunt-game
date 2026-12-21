@@ -3,6 +3,8 @@
 // Amber = actions + focus ring; ONE danger red; magenta and cyan = world, telemetry, crew.
 
 export const NEON = {
+  /** The rim light on whatever Ⓐ would act on (interactability pass, Dec 2026): a warm white. */
+  rim: '#fff3dc',
   /** Actions and the focus ring. The only "do it" colour. */
   amber: '#ffc847',
   amberDeep: '#e8a317',
