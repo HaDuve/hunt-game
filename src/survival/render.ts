@@ -79,11 +79,12 @@ export function toCell(v: View, sx: number, sy: number) {
   return { x: (a + b) / 2, y: (b - a) / 2 };
 }
 export const tileToCell = (p: Pos) => ({ x: (p.x + 0.5) / SCALE, y: (p.y + 0.5) / SCALE });
-/** Base cell width on screen (decision 121): a phone in portrait shows ~6.2 cells across its short side, as before; bigger
- *  screens (tablets, desktop browsers) show only a little more (cells grow with the short side to the power 0.15), so they
- *  sit closer in than they used to (was a hard 96 px cap: ~15 cells across a laptop). Sized by the short side, so a resized
- *  window or a rotated tablet adapts by itself. */
-export const ZOOM_BASE = { phone: 390, cells: 6.2, grow: 0.15, min: 46, max: 150 };
+/** Base cell width on screen (decisions 121, 192): sized by the short side, so a resized window or a rotated tablet adapts
+ *  by itself. A portrait phone (390) shows ~5.6 cells across (was 6.2); bigger screens show slightly *fewer* cells on their
+ *  short side (cells × (short/390)^-0.05), so a 1440×900 browser sits ~31% closer and 1920×1080 ~35% closer than before
+ *  (owner QA, Dec 2026: "zoom in more in-game, especially on web/desktop"). Cap 280 px (was 150: a 1440p screen hit it
+ *  and showed ~17 cells across). */
+export const ZOOM_BASE = { phone: 390, cells: 5.6, grow: -0.05, min: 46, max: 280 };
 export function baseTw(w: number, h: number) {
   const short = Math.min(w, h), z = ZOOM_BASE;
   const cells = z.cells * Math.pow(Math.max(1, short / z.phone), z.grow);
