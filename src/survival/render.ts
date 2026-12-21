@@ -23,6 +23,8 @@ import type { DoorSide, HideoutFrame, IntroFrame } from './story';
 export type StageShot = Pick<HideoutFrame, 'cam' | 'trace' | 'alarm' | 'sticks' | 'leave' | 'seats' | 'sink'> & Partial<Pick<IntroFrame, 'screen' | 'shards'>> & { id: HideoutFrame['id'] | IntroFrame['id'] };
 import type { Ball, Bld, RecBox, Renderer3D, Scene3D, Sign } from './render3d';
 import { pingRing } from './catch';
+import { smokeFx } from './smoke';
+import { smokeSprites } from './smoke2d';
 import type { TitleScene } from './titleScene';
 import { edgeFade, walkerFade } from './transit';
 import { BinSide, PEEK, binEdge, peekSees, BODY, CLUES, DURATION, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, npcInBed, runnerHidden, CALL, nightK as nightOf, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH, roofs, sees, traversal, onRoof, roofHeat } from './sim';
@@ -45,6 +47,7 @@ export function rain2D(ctx: CanvasRenderingContext2D, v: View, rain: number, now
 
 /** Camera: `cam` (cell units) is drawn at screen (w/2, cy). `top`/`bottom` are the HUD-free band of the screen. */
 export type View = { /** The title's rainy night street (#62, titleScene.ts): rain, night and hour are forced, the sim clock is not. */ scene?: TitleScene; /** 0..1: the catch's cold grey grade (decision 163). */ caught?: number; w: number; h: number; tw: number; cam: Pos; cy: number; top: number; bottom: number; /** false: no off-screen edge arrows (cover screens). */ marks?: boolean;
+  /** Reduced motion is on: effects fade instead of moving (the smoke bomb's cloud keeps still, decision 175). */ calm?: boolean;
   /** The crew's hideout (decision 159): the world renders the server room set instead of the district. Cells, origin at the spot inside the door. */
   stage?: { ox: number; oz: number; frame: StageShot; door: number; /** Which near wall the door frame stands in (story.ts doorSide). */ side?: DoorSide;
     /** `act`: the action clip they play (pose.ts, as in a run), `run`: running, not walking. */
@@ -2033,6 +2036,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       },
     });
   }
+  // Smoke bomb clouds (decision 175): the GPU draws them in 3D; here (2D, or 3D with effects off) puffs sort with the people.
+  const smoke = s.travel ? [] : smokeFx(s.smoke, s.d, s.t);
+  if (smoke.length && !(use3 && R3!.fxOn)) smokeSprites(ctx, (x, y) => toScreen(v, x, y), v.tw, smoke, now, nightK, !!v.calm, sprites);
   sprites.sort((a, b) => a.depth - b.depth);
   for (const sp of sprites) sp.draw();
 
@@ -2042,7 +2048,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     R3!.frame(scene3D(d), {
       w: v.w, h: v.h, tw: v.tw, camX: v.cam.x, camY: v.cam.y, cy: v.cy, nightK, blackout: blackoutNow, caught: v.caught, now, dt: dtMs, figs: atlas3(v, people), fog: fogBuf, fogKey,
       binLid: binOpen ? { ...binOpen, lift: PEEK_ANIM.lift } : null,
-      walls: wallN, kind: d.kind, ...(v.scene ? { wet: v.scene.wet, rain: v.scene.rain } : weatherAt(s.t)), hour: v.scene ? v.scene.hour : (s.t / 60) % 24,
+      walls: wallN, kind: d.kind, smoke, calm: !!v.calm, ...(v.scene ? { wet: v.scene.wet, rain: v.scene.rain } : weatherAt(s.t)), hour: v.scene ? v.scene.hour : (s.t / 60) % 24,
     });
   }
   // 3D lights the night itself; a lighter veil of the same darkness keeps the rules' light and shadow readable (decision 99).

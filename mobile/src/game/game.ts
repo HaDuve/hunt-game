@@ -27,6 +27,7 @@ import { CREW_GAP, Debrief, DoorSide, doorSide, HIDEOUT_MS, HideoutFrame, INTRO_
 import * as sfx from '../../../src/survival/audio';
 import { nearFlock } from '../../../src/survival/pigeons';
 import { SPOT_TIP, TIPS, TipMemory, TIP_CALM_MS, URGENT, findTip, noteUsed, urgentTip } from './tips';
+import { rumble } from './pad';
 export { TIPS, TIP_CALM_MS } from './tips';
 export type { Tip } from './tips';
 import { sceneFor } from '../../../src/survival/titleScene';
@@ -654,6 +655,8 @@ export class Game {
     const j = s.jokers[sel.i];
     useJoker(s, sel.i);
     this.closeJokers();
+    // The smoke bomb goes off on the street (decision 175): its pop and hiss, a hit in the hand and the pad.
+    if (j === 'smoke' && s.smoke?.at(-1)?.t === s.t) { sfx.smokeBomb(); sfx.buzz([45, 30, 18]); rumble(260, 0.8); }
     if (j === 'reveal' && revealing(s)) { this.overview = { phase: 'out', t0: this.frameNow, kind: 'radio' }; this.menu = null; sfx.whoosh(1.2); this.emit(); }
   }
   /** Continue from the 📡 overview: fly back in, then the clock runs again. */
@@ -2374,6 +2377,7 @@ export class Game {
     this.drawNow = now;
     // Edge arrows only once the run is on: over the title and briefing they sat on top of the logo.
     this.view.marks = this.started && !this.breakout;
+    this.view.calm = this.reducedMotion;
     this.view.stage = this.stageNow();
     this.view.scene = sceneFor(this.screen, this.started);
     const cm = this.curMenu(), wc = this.worldClock(now, this.dt);

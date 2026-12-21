@@ -11,6 +11,7 @@ import { XP, bump, closeCall, dealContracts, fx as rfx, gainXp, gradeChase, hasS
 import { CITY, District, EDGE, GATES, SUBWAY, Side, gateArrival, gateAt, gateDepth, gateStreet } from './city';
 import { Cell, DIRS8, Grid, INDOOR, Pos, SCALE, SOLID, VIEW, cellOf, centre, dist, doorFacing, eq, roomDoorCell, stepLength } from './world';
 import { ROOF, islandAt, leapRoute, nearestLadder, roofFov, roofsOf, seesAcross, type Roofs } from './roofs';
+import { SMOKE, type SmokeCloud, smokeBlocks, smokeGone } from './smoke';
 
 // ---------- tuning ----------
 export const START = 8 * 60; // day 1, 08:00
@@ -238,7 +239,7 @@ export const JOKER_INFO: Record<Joker, { icon: string; name: string; text: strin
   reveal: { icon: '📡', name: 'Ping the hunters', text: 'See every hunter in this district for 90 min.' },
   decoy: { icon: '🎭', name: 'Fake ping', text: 'The next ping points here, not at you.' },
   blackout: { icon: '🌑', name: 'Blackout', text: 'Lamps and cams die for 45 min. Hunters see a third as far.' },
-  smoke: { icon: '💨', name: 'Smoke bomb', text: 'Every chase on you ends at once.' },
+  smoke: { icon: '💨', name: 'Smoke bomb', text: 'Every chase on you ends, and for a few seconds nobody sees into or through the cloud.' },
   scan: { icon: '📶', name: 'Signal tracer', text: 'Pinpoint the nearest dead drop, and see hunters for 40 min.' },
   regen: { icon: '🔋', name: 'Regeneration', text: 'Off the grid for 10 h: no ping finds you, and rest works twice as fast.' },
   safehouse: { icon: '🏠', name: 'Safehouse', text: 'A safe bed nearby: hidden, fed and rested by morning.' },
@@ -460,6 +461,8 @@ export type SimState = {
   /** Three jokers to pick one from (after a clue), or null. */
   draft: Joker[] | null;
   revealUntil: number;
+  /** Smoke bomb clouds on the streets (decision 175): hunters can't see into or through them while they're thick. Optional for older saves. */
+  smoke?: SmokeCloud[];
   /** The last time a hunter spotted you (starts a chase): the UI flashes an alert. */
   spotted: { hunter: number; t: number } | null;
   /** A night at a host's place: their door (tile) and the house cell you sleep in. */
@@ -844,6 +847,7 @@ export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()
   s.log = [];
   s.chase = null;
   s.blackoutUntil = 0;
+  s.smoke = [];
   s.torchNight = -1; s.callWarn = null; s.lastCall = {};
   const ed = pick(s, CITY.map((c) => c.id));
   const eg = CITY[ed].grid;
@@ -1674,7 +1678,7 @@ function depart(s: SimState, mode: TravelMode, to: number, driver?: Npc, lane = 
     : stop ? dest.grid.nearestWalkable(stop)
     : pick(s, dest.streets.filter((p) => dist(p, { x: dest.grid.W / 2, y: dest.grid.H / 2 }) < 60));
   // Traces (decision 34): seen boarding, transit logs when wanted, a lift driver who talks.
-  const seen = huntersHere(s).some((h) => s.t >= h.blindUntil && dist(h.pos, r.pos) <= VIEW * (1 + WANTED_BOOST.sight * s.wanted) && g.lineOfSight(h.pos, r.pos));
+  const seen = huntersHere(s).some((h) => s.t >= h.blindUntil && dist(h.pos, r.pos) <= VIEW * (1 + WANTED_BOOST.sight * s.wanted) && g.lineOfSight(h.pos, r.pos) && !smokedOut(s, h.pos, r.pos));
   const traces: { delay: number; why: string }[] = [];
   if (seen) traces.push({ delay: TRACE_DELAY.seen, why: 'a hunter saw you leave' });
   if (mode === 'subway' && s.wanted >= 2 && !s.perks.includes('transit')) traces.push({ delay: TRACE_DELAY.transitLog, why: 'transit logs flagged you' });
@@ -2789,6 +2793,8 @@ function runNight(s: SimState, h: Hunter, sees: boolean, oldPos: Pos, dt: number
 
 // ---------- hunters ----------
 const dark = (s: SimState) => (s.t < s.blackoutUntil ? BLACKOUT_SIGHT : 1);
+/** A thick smoke cloud in this district stands between a and b (decision 175). */
+export const smokedOut = (s: SimState, a: Pos, b: Pos) => smokeBlocks(s.smoke, s.d, a, b, s.t);
 export const BLACKOUT_SIGHT = 0.35;
 /** The hunters know what you're wearing: they've seen it, or heard it described. Hacker clothes are on every hunter's screen. */
 export const outfitKnown = (s: SimState) => s.runner.look === 'hacker' || s.knownLook === s.runner.look;
@@ -2846,8 +2852,8 @@ function runHunters(s: SimState, dt: number) {
     const eye = tr.includes('nightowl') && (hour(s.t) >= 22 || hour(s.t) < 6) ? 1.4 : 1;
     // Peeking out of a dumpster (decision 173): only your head shows, over one edge, to a hunter in front of it.
     const peeking = r.hiding && r.peek != null && !s.travel;
-    const sees = peeking ? !hz(h) && !h.climb && peekSees(s, h.pos, VIEW * PEEK.seen * eye * dark(s) * (1 + WANTED_BOOST.sight * s.wanted))
-      : !runnerHidden(s) && !h.climb && eyesOn(s, h.pos, hz(h), VIEW * eye * dark(s) * (1 + WANTED_BOOST.sight * s.wanted));
+    const sees = !smokedOut(s, h.pos, r.pos) && (peeking ? !hz(h) && !h.climb && peekSees(s, h.pos, VIEW * PEEK.seen * eye * dark(s) * (1 + WANTED_BOOST.sight * s.wanted))
+      : !runnerHidden(s) && !h.climb && eyesOn(s, h.pos, hz(h), VIEW * eye * dark(s) * (1 + WANTED_BOOST.sight * s.wanted)));
     if (sees && onRoof(s)) markRoofKnown(s);
     // At night the dark hides you: notice range follows how lit you are (a beam on you counts as full light).
     const lit = nightK(s.t) > 0 ? (inBeam(s, h, r.pos) ? 1 : lightAt(s, r.pos)) : 1;
@@ -3051,6 +3057,7 @@ export function tick(s: SimState, dt: number) {
   const day = Math.floor((s.t - RESTOCK_HOUR * 60) / DAY);
   if (day > s.restockDay) { s.restockDay = day; for (const ps of s.people) for (const n of ps) n.stock = { ...n.stockMax }; }
   runPing(s);
+  runSmoke(s);
   runRivals(s);
   if (s.travel) {
     if (s.t >= s.travel.arrive) arrive(s);
@@ -3166,7 +3173,9 @@ export function useJoker(s: SimState, i: number) {
     const chasing = huntersHere(s).filter((h) => h.mode === 'chase');
     // They lose you in the cloud, but keep looking around where you were.
     for (const h of chasing) { h.mode = 'investigate'; h.target = { ...r.pos }; h.repathAt = 0; h.giveUpAt = s.t + 30; h.suspicion = 0; h.blindUntil = s.t + JOKER_TIME.smokeBlind * jokerDayK(s, 'smoke'); }
-    toast(s, chasing.length ? '💨 Smoke! You vanish in the cloud.' : '💨 Smoke drifts away. Nobody was chasing you.');
+    // The cloud itself (decision 174): for a few seconds nobody sees into it or through it.
+    dropSmoke(s, r.pos);
+    toast(s, chasing.length ? '💨 Smoke! You vanish in the cloud.' : '💨 Smoke! Nobody sees through the cloud.');
   }
   if (j === 'scan') {
     const c = s.clues.slice().sort((a, b) => (a.d === s.d ? 0 : 1) - (b.d === s.d ? 0 : 1) || dist(a.at, r.pos) - dist(b.at, r.pos))[0];
@@ -3178,6 +3187,16 @@ export function useJoker(s: SimState, i: number) {
   // Burner phone: you keep it, and it recharges.
   if (s.perks.includes('burner')) s.jokerReady[j] = s.t + PERK_TUNING.jokerRecharge;
   else s.jokers.splice(i, 1);
+}
+/** Drop a smoke cloud at `at` in the current district (the oldest goes when there are too many). */
+export function dropSmoke(s: SimState, at: Pos) {
+  const list = (s.smoke ??= []);
+  list.push({ d: s.d, at: { ...at }, t: s.t, seed: (Math.floor(s.t * 977) + list.length * 7919) % 1000003 });
+  while (list.length > SMOKE.max) list.shift();
+}
+/** Clouds that have fully cleared are dropped, and so is every cloud once you leave its district. */
+function runSmoke(s: SimState) {
+  if (s.smoke?.length) s.smoke = s.smoke.filter((c) => c.d === s.d && !s.travel && !smokeGone(c, s.t));
 }
 export const revealing = (s: SimState) => s.t < s.revealUntil;
 export const blackout = (s: SimState) => s.t < s.blackoutUntil;
