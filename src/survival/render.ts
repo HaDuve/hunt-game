@@ -1111,8 +1111,12 @@ function crowdOutline(ctx: CanvasRenderingContext2D, x: number, y: number, scale
   ctx.restore();
 }
 // ---------- overlays above heads ----------
+/** How big the words drawn in the world (speech bubbles, name plates) are, on top of the zoom: the app's Interface size
+ *  setting sets it (1 = as designed), so text in the city grows with the menus. */
+export const worldText = { k: 1 };
 /** A name plate over someone who matters: your nemesis (red) or a contact (green). */
 function plate(ctx: CanvasRenderingContext2D, x: number, y: number, text: string, scale: number, bg: string, icon?: string) {
+  scale *= worldText.k;
   ctx.save();
   ctx.font = `800 ${Math.round(5.2 * scale)}px system-ui`;
   const ic = icon ? 6 * scale : 0, w = ctx.measureText(text).width + 7 * scale + ic, h = 8 * scale;
@@ -1163,6 +1167,7 @@ export function drawPortrait(ctx: CanvasRenderingContext2D, W: number, H: number
   portraitFrame(ctx, W, H, look, opts);
 }
 function bubble(ctx: CanvasRenderingContext2D, x: number, y: number, say: string, scale: number, alpha = 1, tone?: Bubble['tone']) {
+  scale *= worldText.k;
   // The lead emoji becomes the game's own sprite; no emoji is ever drawn as text in the world (#63).
   const { icon, text } = sayParts(say);
   ctx.save();

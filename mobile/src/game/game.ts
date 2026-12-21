@@ -116,9 +116,15 @@ export type Ending = { crew: Escapee[]; nemesis: NemesisRec | null; runs: number
 
 /** Player settings (decision 116). Tap to move is the default; thumb sticks put a joystick under the left thumb and Act under the right. */
 export type Controls = 'tap' | 'thumbs';
-export type Settings = { controls: Controls };
-const parseSettings = (raw: string | null): Settings => {
-  try { const o = JSON.parse(raw ?? '{}') as Partial<Settings>; return { controls: o.controls === 'thumbs' ? 'thumbs' : 'tap' }; } catch { return { controls: 'tap' }; }
+/** Interface size (UI sizing pass, Dec 2026): one setting scales every font, icon and touch target, menus and in-game. */
+export type UiSize = 'small' | 'default' | 'large' | 'xl';
+const UI_SIZE_KEYS: readonly UiSize[] = ['small', 'default', 'large', 'xl'];
+export type Settings = { controls: Controls; ui: UiSize };
+export const parseSettings = (raw: string | null): Settings => {
+  try {
+    const o = JSON.parse(raw ?? '{}') as Partial<Settings>;
+    return { controls: o.controls === 'thumbs' ? 'thumbs' : 'tap', ui: UI_SIZE_KEYS.includes(o.ui as UiSize) ? o.ui as UiSize : 'default' };
+  } catch { return { controls: 'tap', ui: 'default' }; }
 };
 /** One frame of controller or keyboard input: stick in screen directions (x right, y down, -1..1) and the buttons held. */
 export type PadBtn = 'run' | 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'start' | 'select' | 'up' | 'down' | 'left' | 'right' | 'map' | 'log';
@@ -793,6 +799,13 @@ export class Game {
   setControls(c: Controls) {
     if (this.settings.controls === c) return;
     this.settings = { ...this.settings, controls: c };
+    this.store.set(SETTINGS_KEY, JSON.stringify(this.settings));
+    sfx.tick(0.8); this.emit();
+  }
+  /** Interface size: applies at once (the settings sheet is its own live preview) and persists. */
+  setUiSize(k: UiSize) {
+    if (this.settings.ui === k || !UI_SIZE_KEYS.includes(k)) return;
+    this.settings = { ...this.settings, ui: k };
     this.store.set(SETTINGS_KEY, JSON.stringify(this.settings));
     sfx.tick(0.8); this.emit();
   }
