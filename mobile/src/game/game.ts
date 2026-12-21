@@ -2,6 +2,7 @@
 // first-time tips, jokers, toasts, the director's beats and effects, the entrance and the endings.
 // React components read this state and call its methods; nothing here imports React Native, so it is
 // unit-tested in Node (test/game.test.ts). Rules live in ../../src/survival/sim, drawing in ./render.
+import { CAT } from '../../../src/survival/names';
 import { NEON } from '../../../src/survival/neon';
 import { CATCH, CatchPhase, catchGrade, catchPhase, lockBox } from '../../../src/survival/catch';
 import { beatMeaning, type Meaning } from '../ui/slamPlan';
@@ -38,7 +39,7 @@ export const LOOK = { worker: ['💼', 'Office worker'], cleaner: ['🧹', 'Stre
 export const VERB_ICON: Record<string, string> = {
   chat: '💬', food: '🍔', water: '💧', couch: '🛋️', copy: '🪞', lift: '🚗',
   drink: '⛲', search: '🗑️', sleep: '💤', pickup: '💾', leave: '🚪', go: '🧭', walk: '👣',
-  jack: '📟', pick: '🪪', dealJoker: '🃏', dealMeal: '🍲', dealShard: '💾',
+  jack: '📟', pick: '🪪', dealJoker: '💽', dealMeal: '🍲', dealShard: '💾',
   hop: '🤸', hide: '🫣', tip: '☎️', read: '📌', swap: '👕', leftovers: '🥐', tap: '🚰',
   browse: '🛒', restroom: '🚻', dryer: '🧺', nap: '💤', news: '📰', soup: '🍲', bed: '🛏️', sink: '🚰', order: '☕', sit: '🪑', relax: '🌳', pigeons: '🕊️', wash: '🫧',
 };
@@ -67,7 +68,7 @@ export type Clock = { now: () => number; setTimeout: (f: () => void, ms: number)
 
 const TOAST_FX: Record<string, string> = {
   '💧': 'drink', '🚰': 'tap_water', '🚻': 'tap_water', '🗑️': 'rummage', '🍲': 'slurp', '🥐': 'eat', '☕': 'eat', '🍔': 'eat', '🛏️': 'sleep', '💤': 'sleep',
-  '🃏': 'joker', '🎭': 'joker', '🌑': 'joker', '💨': 'joker', '☎️': 'phone', '🧺': 'dryer', '🫣': 'hide', '🪞': 'mirror', '🤸': 'hop', '🤢': 'bad',
+  '🃏': 'joker', '💽': 'joker', '🎭': 'joker', '🌑': 'joker', '💨': 'joker', '☎️': 'phone', '🧺': 'dryer', '🫣': 'hide', '🪞': 'mirror', '🤸': 'hop', '🤢': 'bad',
   '🛒': 'shop', '🏪': 'shop', '🛋️': 'love', '😍': 'love', '🚪': 'door', '🚕': 'lift', '🙂': 'gift', '🎁': 'gift', '😤': 'no', '🙅': 'no', '🔍': 'paper', '📚': 'paper',
   '🕊️ The pigeons burst': 'flutter', '🕊️': 'coo', '📰': 'paper', '📌': 'paper', '👕': 'cloth', '👋': 'wake', '⏳': 'locked', '🧩': 'pickup', '💾': 'pickup',
 };
@@ -2020,7 +2021,7 @@ export class Game {
       this.levelAt = now;
       this.lvlQueue.push({ level: e.v ?? this.s.rpg?.level ?? 1, bonus: e.text === 'bonus' });
       // The level-up screen takes it from here (decision 171). On a trip, behind a door, in a chat or a chase it waits: a pop says so.
-      if (!this.levelReady()) { this.popAt(e, e.text === 'bonus' ? 'SKILL PICK' : `LEVEL ${e.v}`, 'gold', 'star', true); this.pulseFx('gold'); sfx.chime([523, 659, 784, 1047]); sfx.buzz([20, 30, 50]); }
+      if (!this.levelReady()) { this.popAt(e, e.text === 'bonus' ? `${CAT.skill.One.toUpperCase()} PICK` : `LEVEL ${e.v}`, 'gold', 'star', true); this.pulseFx('gold'); sfx.chime([523, 659, 784, 1047]); sfx.buzz([20, 30, 50]); }
     }
     if (e.kind === 'loot') {
       const tier = e.tier ?? 0;

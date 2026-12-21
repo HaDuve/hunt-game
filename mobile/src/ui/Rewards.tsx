@@ -1,5 +1,6 @@
 // The reward layer on screen (decision 170): the XP strip under the needs, pops that float up from where something was
 // earned, the level-up screen with your build (decision 171), and the crew's jobs in the log.
+import { CAT } from '../../../src/survival/names';
 import { ScrollView, Text, View } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { CONTRACTS, RARITY, SKILLS, SKILL_KEYS, TAGS, contractText, offerText, skillOffer, tagCount, luck, type Tag } from '../../../src/survival/rpg';
@@ -45,7 +46,7 @@ export function RewardStrip() {
   const breathing = x.sprint || x.breath < 1;
   return (
     <View style={[glass, { flexDirection: 'row', alignItems: 'center', gap: u(8), paddingHorizontal: u(8), height: u(24) }]}>
-      <Info hint={{ title: `Level ${x.level}`, icon: 'star', tone: T.mint, text: 'Street XP: slipping past hunters, good chats, new looks, lost chases and shards all pay. Each level is a skill for this run.' }} label={`Level ${x.level}`} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: u(6), minWidth: 0 }}>
+      <Info hint={{ title: `Level ${x.level}`, icon: 'star', tone: T.mint, text: 'Street XP: slipping past hunters, good chats, new looks, lost chases and shards all pay. Each level installs an implant for this run.' }} label={`Level ${x.level}`} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: u(6), minWidth: 0 }}>
         <Animated.View key={x.level} style={[{ paddingHorizontal: u(5), height: u(16), borderRadius: u(r.xs), justifyContent: 'center', backgroundColor: x.picks ? T.amber : `${T.mint}22`, borderWidth: 1, borderColor: x.picks ? T.amber : `${T.mint}88` }, popChip, x.picks ? blink(900, 0.55) : null]}>
           <Text style={[type.num('xs', '900'), { color: x.picks ? T.amberInk : T.mint }]}>{`LV ${x.level}`}</Text>
         </Animated.View>
@@ -99,7 +100,7 @@ export function LevelUp({ maxWidth }: { maxWidth: number }) {
     return (
       <Animated.View key={`b${l.id}`} style={[fill, { alignItems: 'center', justifyContent: 'center', backgroundColor: A.void(0.62) }, grad(`radial-gradient(60% 45% at 50% 46%, ${A.amber(0.26)}, ${A.void(0.6)} 72%)`), fadeIn(140)]}>
         <FocusLevel.Provider value={2}>
-          <Press accessibilityRole="button" accessibilityLabel={`${title}. Continue to pick a skill`} autoFocus noRing sound="none" onPress={() => g.skipLevelBurst()} style={[fill, { cursor: 'pointer' } as never]} />
+          <Press accessibilityRole="button" accessibilityLabel={`${title}. Continue to pick an ${CAT.skill.one}`} autoFocus noRing sound="none" onPress={() => g.skipLevelBurst()} style={[fill, { cursor: 'pointer' } as never]} />
         </FocusLevel.Provider>
         <Animated.View pointerEvents="none" style={[{ alignItems: 'center', justifyContent: 'center' }, kick(hit)]}>
           <Animated.View style={[{ position: 'absolute', width: u(560), height: u(560), borderRadius: u(280) }, grad(`repeating-conic-gradient(from 0deg, ${A.amber(0.22)} 0deg 7deg, transparent 7deg 22deg)`), { maskImage: 'radial-gradient(circle, black 18%, transparent 68%)', WebkitMaskImage: 'radial-gradient(circle, black 18%, transparent 68%)' } as never, lvlRays(big ? 2400 : 1200)]} />
@@ -133,7 +134,7 @@ export function LevelUp({ maxWidth }: { maxWidth: number }) {
             </Animated.View>
             <View style={{ flex: 1, gap: u(3), minWidth: 0 }}>
               <Text style={[type.tele('xs', T.amber), { letterSpacing: u(2) }]}>{l.bonus ? 'CREW JOBS DONE' : 'LEVEL UP'}</Text>
-              <Text numberOfLines={1} style={type.title('xl')}>{`${title}: pick a skill`}</Text>
+              <Text numberOfLines={1} style={type.title('xl')}>{`${title}: pick an ${CAT.skill.one}`}</Text>
             </View>
             {l.left ? (
               <View style={{ height: u(24), paddingHorizontal: u(9), borderRadius: r.pill, justifyContent: 'center', backgroundColor: `${T.coral}22`, borderWidth: 1, borderColor: `${T.coral}88` }}>
@@ -162,7 +163,7 @@ export function LevelUp({ maxWidth }: { maxWidth: number }) {
               );
             })}
           </View>
-          <Build empty="Your first skill starts your build. Two of a tag light a set bonus, four light a bigger one." />
+          <Build empty={`Your first ${CAT.skill.one} starts your build. Two of a tag light a set bonus, four light a bigger one.`} />
         </View>
       </FocusLevel.Provider>
     </Animated.View>

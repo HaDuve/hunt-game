@@ -389,7 +389,7 @@ const STAGE_HOUR_ = 23.8;
 
 // ---------- outro: the case file ----------
 const ICON: Record<LogEntry['kind'], string> = {
-  spotted: '🚨', escaped: '😮‍💨', ping: '📡', called: '📞', questioned: '💬', tracked: '🛡️', clue: '💾', joker: '🃏', move: '📍', couch: '🛋️', empty: '⚠️', end: '🏁', rumour: '📶', rival: '🕶️',
+  spotted: '🚨', escaped: '😮‍💨', ping: '📡', called: '📞', questioned: '💬', tracked: '🛡️', clue: '💾', joker: '💽', move: '📍', couch: '🛋️', empty: '⚠️', end: '🏁', rumour: '📶', rival: '🕶️',
 };
 const time = (t: number) => `${String(hour(t)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 const where = (e: LogEntry) => CITY[e.d]?.name ?? '';
@@ -420,7 +420,7 @@ export function factors(s: SimState, end: LogEntry | undefined): Factor[] {
   return out;
 }
 
-/** The main reason for a catch (factor key), for the nemesis trait and the perk it teaches. */
+/** The main reason for a catch (factor key), for the nemesis trait and the mod (perk) it teaches. */
 export function mainCause(s: SimState): string {
   const end = [...s.log].reverse().find((e) => e.kind === 'end');
   return factors(s, end)[0].key;
