@@ -62,8 +62,8 @@ describe('Profile on its own', () => {
     const st = memStore();
     const p = new Profile(st);
     p.patchSettings({ controls: 'thumbs', mode: 'twinstick', lang: 'en' });
-    p.patchSettings({ ui: 2.4 });
-    expect(JSON.parse(st.m.get('survive.settings')!)).toEqual({ controls: 'thumbs', ui: 2.4, mode: 'twinstick', lang: 'en' });
+    p.patchSettings({ ui: 1.4 });
+    expect(JSON.parse(st.m.get('survive.settings')!)).toEqual({ controls: 'thumbs', ui: 1.4, mode: 'twinstick', lang: 'en' });
     expect(new Profile(st).settings).toEqual(p.settings);
   });
   it('the intro flag and tips round-trip through the store', () => {
