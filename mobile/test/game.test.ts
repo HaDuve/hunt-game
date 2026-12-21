@@ -135,13 +135,17 @@ describe('entrance', () => {
     expect(g.meta.you.alias).toBe('Kite');
   });
 
-  it('deploy shows the lineup with the nemesis last, waits for a tap, then drops you in with control', () => {
+  it('deploy shows the boss and the elites, waits for a tap, then drops you in with control', () => {
     g.enter(); g.introDone(); g.deploy();
     expect(g.screen).toBe('deploy');
     const cast = g.lineup!.cast;
-    expect(cast.length).toBeGreaterThan(0);
-    expect(cast.length).toBeLessThanOrEqual(4);
-    if (cast.some((c) => c.nemesis)) expect(cast[cast.length - 1].nemesis).toBe(true);
+    // Only officers stand in the lineup (owner QA, Dec 2026): the boss first, then the three elites with their squads.
+    expect(cast.length).toBeGreaterThanOrEqual(4);
+    expect(cast.length).toBeLessThanOrEqual(5);
+    expect(cast[0].rank).toBe(2);
+    expect(cast.filter((c) => c.rank === 1).length).toBe(3);
+    expect(cast.every((c) => c.rank > 0 || c.nemesis)).toBe(true);
+    expect(cast.filter((c) => c.rank === 1).reduce((a, c) => a + c.squad, 0)).toBeGreaterThan(0);
     clk.advance(DEPLOY.first + cast.length * DEPLOY.step + 10000, g);
     expect(g.screen).toBe('deploy');
     g.skipLineup();

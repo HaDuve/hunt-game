@@ -144,9 +144,11 @@ describe('meta-progression', () => {
     const a = settle(m, sum(), 1);
     expect(a.nemesis?.kind).toBe('new');
     expect(m.nemesis?.traits).toEqual(['bloodhound']);
+    // Catching you made them your nemesis and an elite (owner QA, Dec 2026).
+    expect(m.nemesis?.rank).toBe(1);
     const b = settle(m, sum({ cause: 'outrun', catcher: { ...sum().catcher!, nemesis: true } }), 2);
     expect(b.nemesis?.kind).toBe('promoted');
-    expect(m.nemesis?.rank).toBe(1);
+    expect(m.nemesis?.rank).toBe(2);
     expect(m.nemesis?.traits).toEqual(['bloodhound', 'sprinter']);
     const c = settle(m, sum({ kind: 'win', cause: null, catcher: null, nemesisInPlay: true }), 3);
     expect(c.nemesis?.kind).toBe('beaten');
