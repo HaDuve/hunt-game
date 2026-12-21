@@ -1,6 +1,6 @@
 // Controller and keyboard prompts (interactability pass, Dec 2026): the button to press, drawn the way the player's
-// own controller labels it (Xbox letters, PlayStation shapes, Nintendo letters, or keycaps). They show only while a
-// controller or keyboard is in use, so touch and mouse players never see them.
+// own controller labels it (Xbox letters, PlayStation shapes, Nintendo letters, or keycaps). They show only in the keyboard
+// and controller control modes (controlMode.ts), so mouse, tap and thumb-stick players never see them.
 import { useSyncExternalStore } from 'react';
 import { Text, View, ViewStyle } from 'react-native';
 import type { PadBtn } from '../game/game';

@@ -2,7 +2,7 @@
 // and the cover screens. Phones use the whole screen in portrait; tablets and desktops keep the map
 // full-bleed and centre the HUD, dock and sheets in a comfortable column.
 import { useEffect, useState } from 'react';
-import { BackHandler, View, useWindowDimensions } from 'react-native';
+import { BackHandler, Platform, View, useWindowDimensions } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { EASE_SNAP, edgeRamp } from './anim';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
@@ -23,7 +23,9 @@ import { Finale, SlotPicker } from './Campaign';
 import { SettingsSheet } from './Settings';
 import { THUMB_ROW, THUMB_SIDE, Thumbs } from './Thumbs';
 import { padFamily, readPad } from '../game/pad';
-import { HintLayer } from './hint';
+import { HintLayer, hints } from './hint';
+import { setCursorHidden, watchPointer } from './pointerMode';
+import { showsCursor, showsPrompts } from '../game/controlMode';
 import { RingPrompt } from './glyphs';
 import { feelState } from './feel';
 import { nav } from './focus';
@@ -62,10 +64,22 @@ export function GameScreen() {
   // The game lays the camera out in screen points (measured HUD bottom and dock top).
   useEffect(() => { g.setLayout(W, H, hudB, dockT); g.insetTop = ins.top * k; }, [g, W, H, hudB, dockT, ins.top, k]);
   useEffect(() => { g.padSource = readPad; g.focusNav = nav; return () => { g.padSource = null; g.focusNav = null; }; }, [g]);
+  // The control mode (controlMode.ts) is the one switch for prompts, the focus ring, the cursor, hover and the thumb sticks.
+  useEffect(() => watchPointer((n) => g.noteInput(n), () => g.controlMode), [g]);
   const padName = useGame((x) => x.padName);
-  useEffect(() => { nav.setDevice(padFamily(padName)); feelState.pad = !!padName; }, [padName]);
+  const mode = useGame((x) => x.controlMode);
+  useEffect(() => {
+    // A controller whose name we don't know yet (the mode was saved, the pad not pressed since) shows Xbox letters.
+    nav.setDevice(mode === 'controller' ? padFamily(padName ?? 'controller') : 'keys');
+    nav.mode = mode;
+    feelState.pad = mode === 'controller';
+    if (showsPrompts(mode)) nav.show(); else nav.hide();
+    setCursorHidden(!showsCursor(mode));
+    if (!showsCursor(mode) && hints.cur && !hints.cur.id.startsWith('ring:')) hints.hide();
+  }, [mode, padName]);
+  useEffect(() => () => setCursorHidden(false), []);
   useEffect(() => { const sub = BackHandler.addEventListener('hardwareBackPress', () => g.back()); return () => sub.remove(); }, [g]);
-  const ui = useGame((x) => ({ screen: x.screen, started: x.started, street: !!x.breakout, hide: x.flags.deploying || x.flags.ending || !!x.overview || !!x.departFx || !!x.arriveFx, thumbs: x.settings.controls === 'thumbs' }));
+  const ui = useGame((x) => ({ screen: x.screen, started: x.started, street: !!x.breakout, hide: x.flags.deploying || x.flags.ending || !!x.overview || !!x.departFx || !!x.arriveFx, thumbs: x.thumbsOn }));
   // Thumb sticks (QA notes): a dock of fixed height, so the sticks never move. The stage fits two rows of choices (less on
   // short screens, where they scroll). Wide screens put the sticks in the margins beside the dock; others give them a row.
   const side = (width - col) / 2 >= THUMB_SIDE;
@@ -77,7 +91,7 @@ export function GameScreen() {
   const ins2 = { top: ins.top, bottom: ins.bottom };
   return (
     <ScaleContext.Provider value={k}>
-    <View style={{ flex: 1, backgroundColor: C.board, overflow: 'hidden' }}>
+    <View style={{ flex: 1, backgroundColor: C.board, overflow: 'hidden' }} onTouchStart={Platform.OS === 'web' ? undefined : () => g.noteInput({ kind: 'touch' })}>
       <GameCanvas width={W} height={H} />
       <Effects h={height} />
       <Pops />

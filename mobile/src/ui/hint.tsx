@@ -4,7 +4,7 @@
 import { useEffect, useId, useRef, useSyncExternalStore } from 'react';
 import { Platform, Pressable, StyleProp, Text, View, ViewStyle } from 'react-native';
 import Animated from 'react-native-reanimated';
-import { measure, RING, useFocusable, type Rect } from './focus';
+import { measure, nav, RING, useFocusable, type Rect } from './focus';
 import { Icon } from './Icon';
 import { fadeIn } from './anim';
 import { A, font, r, T, type, u, uiScale, useViewport } from './theme';
@@ -44,7 +44,7 @@ export function useHint(body: HintBody | undefined | null) {
   useEffect(() => () => { clear(); hints.hide(id); }, [id]);
   return {
     ref, show, hide,
-    hoverIn: (delay = HINT.hoverMs) => { if (!latest.current) return; clear(); t.current = setTimeout(() => { void show(); }, delay); },
+    hoverIn: (delay = HINT.hoverMs) => { if (!latest.current || nav.mode !== 'mouse') return; clear(); t.current = setTimeout(() => { void show(); }, delay); },
     hoverOut: hide,
     /** A finger: the card stays a few seconds, then goes by itself. */
     touch: () => { void show(HINT.touchMs); },

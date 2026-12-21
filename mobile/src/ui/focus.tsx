@@ -1,9 +1,11 @@
-// Controller focus (decision 118): every button a controller can reach shows a gold ring before Ⓐ presses it.
+// Controller focus (decision 118): every button a controller can reach shows a gold ring before Ⓐ presses it. The ring
+// shows in keyboard and controller modes only (controlMode.ts): never for a mouse or a finger.
 // Buttons register through `Press` (a Pressable) or `useFocusable`; overlays raise the layer, and only the top
 // layer's buttons take focus. The stick or d-pad moves the ring to the nearest button in that direction.
 import { createContext, useContext, useEffect, useId, useRef, useSyncExternalStore } from 'react';
 import { Platform, Pressable, PressableProps, PressableStateCallbackType, StyleProp, View, ViewStyle } from 'react-native';
 import type { PadFamily } from '../game/pad';
+import type { ControlMode } from '../game/controlMode';
 import { feel, type PressFeel } from './feel';
 import { hints, useHint, type HintBody } from './hint';
 import { T, RAW, u } from './theme';
@@ -22,6 +24,8 @@ class FocusNav {
   visible = false;
   /** Which glyphs to draw: the controller's family, or keycaps for a keyboard. */
   device: PadFamily = 'keys';
+  /** The control mode, mirrored from the game (GameScreen): hover answers only in mouse mode. */
+  mode: ControlMode = 'mouse';
   /** Where the ringed button is on screen (for its glyph and its label underneath), measured after each move. */
   rect: Rect | null = null;
   private seq = 0;
@@ -179,7 +183,7 @@ export function Press({ autoFocus, onFocusPad, padPress, noFocus, noRing, level,
   const setRef = (n: unknown) => { ref.current = n; h.ref.current = n; };
   return (
     <Pressable ref={setRef as never} {...rest} disabled={disabled} onPress={(e) => run(e)} style={st}
-      onHoverIn={(e) => { if (!disabled) feel.hover(); if (tip || locked) h.hoverIn(); onHoverIn?.(e); }}
+      onHoverIn={(e) => { if (nav.mode !== 'mouse') return; if (!disabled) feel.hover(); if (tip || locked) h.hoverIn(); onHoverIn?.(e); }}
       onHoverOut={(e) => { h.hoverOut(); onHoverOut?.(e); }}
       onLongPress={onLongPress ?? (tip || locked ? () => h.touch() : undefined)} />
   );
