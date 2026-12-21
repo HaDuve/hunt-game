@@ -2644,15 +2644,34 @@ export function roofOptions(s: SimState, p: Pos, reach: number): SpotOption[] {
   for (const o of out) { const w = spotWait(s, o.verb, o.at); if (w.wait > 0) { o.wait = w.wait; o.why = w.why; } }
   return out;
 }
-/** Pushing `u` into a ladder, a ladder's top, a gap you can leap or a cable's anchor close by: take it. */
+/** Pushing `u` into a ladder, a ladder's top, a gap you can leap or a cable's anchor close by: take it. Of several, the
+ *  one most in line with the push; a gap wins a near tie (a ladder down the same wall is still a tap away). */
 function runInto(s: SimState, u: Pos): SpotOption | null {
   const r = s.runner;
+  let best: SpotOption | null = null, bk = 0.6;
   for (const o of roofOptions(s, r.pos, 2.5)) {
     if (!o.land || !MOVE_VERBS.has(o.verb) || o.verb === 'dropIn' || o.wait) continue;
     const dx = o.land.x - o.at.x, dy = o.land.y - o.at.y, m = Math.hypot(dx, dy) || 1;
-    if ((dx * u.x + dy * u.y) / m >= 0.6) return o;
+    const k = (dx * u.x + dy * u.y) / m + (o.verb === 'leap' ? 0.15 : 0);
+    if (k >= bk) { best = o; bk = k; }
   }
-  return null;
+  return best;
+}
+/** How close to a gap's middle a tap or click still means "leap it": its own cell, give or take. */
+export const LEAP_TAP = 0.75 * SCALE;
+/** The leap a tap at `p` points at, as an action to queue (owner, Dec 2026: leaping onto a roof happens on a click, like a
+ *  fence hop; no menu). A tap in the gap between your roof and the next one; null off the roofs or when no gap is near. */
+export function leapAt(s: SimState, p: Pos): SpotOption | null {
+  if (!onRoof(s)) return null;
+  const R = roofs(s), isl = islandAt(R, s.runner.pos);
+  let best: SpotOption | null = null, bd = LEAP_TAP;
+  for (const l of R.leaps) {
+    const mid = { x: (l.a.x + l.b.x) / 2, y: (l.a.y + l.b.y) / 2 }, d = dist(mid, p);
+    if (d > bd) continue;
+    if (l.ia === isl) { best = { at: l.a, land: l.b, spot: 'leap', verb: 'leap', dest: l.id, label: '🤸 Leap across' }; bd = d; }
+    else if (l.ib === isl) { best = { at: l.b, land: l.a, spot: 'leap', verb: 'leap', dest: l.id, label: '🤸 Leap across' }; bd = d; }
+  }
+  return best;
 }
 /** Starting a move between levels: a leap needs breath (no failed jumps: winded, the edge just stops you); a climb is odd
  *  for anyone watching. False to drop it. */

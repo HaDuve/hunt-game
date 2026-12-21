@@ -142,7 +142,7 @@ export function Finale({ insets }: Insets) {
           <View style={{ flex: 1 }} />
           <Icon e="news" size="sm" color={T.muted} />
         </View>
-        <View style={{ alignSelf: 'center', maxWidth: '100%' }}><Slam text="THE STORY BREAKS" meaning={beatMeaning('finale')} size={32} spacing={1} maxWidthFit /></View>
+        <View style={{ alignSelf: 'center', maxWidth: '100%' }}><Slam text="THE CORP FALLS" meaning={beatMeaning('finale')} size={32} spacing={1} maxWidthFit /></View>
         {/* who carried a copy out, in the hoodie they escaped in */}
         <View style={{ flexDirection: 'row', gap: u(8), justifyContent: 'center' }} accessibilityLabel={`Carried out by ${e.crew.map((c) => c.alias).join(', ')}`}>
           {e.crew.map((c, i) => (
