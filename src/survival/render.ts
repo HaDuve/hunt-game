@@ -15,6 +15,7 @@ import { LADDER, LADDER_NIGHT_GLOW } from './ladder';
 import { storiesAt } from './heights';
 import { CABLE_HANG, cableAt, roofsOf, storeysAt as roofStoreys, seesAcross } from './roofs';
 import { drawGlyph, sayParts } from './icons';
+import { RadioLook, callsign, radioCrackle, radioLookFor, signalBars } from './radioLook';
 import { Anim, HeadPart, Look, RPS, animate, anims, faceTo, figure, headParts, headPlacement, partnerFor, partnerPose, runnerPose } from './figure';
 export { resetAnims, resetPoses } from './figure';
 export type { Anim, Look } from './figure';
@@ -434,31 +435,43 @@ function underRoof(d: District, p: Pos): boolean {
   const c = tileToCell(p), x = Math.floor(c.x), y = Math.floor(c.y);
   return isShop(d, x, y) && (wallF.get(`${d.kind}:${x}:${y}`) ?? 1) >= 0.5;
 }
-/** Walls down, as a height factor for one building cell (1 = full, 0 = flat), eased over time. */
-function wallFactor(v: View, d: District, x: number, y: number, shop: boolean, st: number) {
-  const sh = v.tw * 0.2;
-  const full = st * sh;
-  const blocks = (shop && roofLifted(d, x, y, foci)) || foci.some((f, i) => {
+/** What walls down works from: points buildings must not hide (cell units), how high each stands (storeys) and how
+ *  many of the first get your own clearance (you, then your waypoints). */
+export type Foci = { at: Pos[]; z: number[]; hero: number };
+/**
+ * Walls down, the target height factor for one building cell (1 = full, 0 = flat), before easing.
+ * On the street (decision 137): buildings hiding you, what you tapped or a hunter after you sink; a shop's roof lifts
+ * while someone is inside; houses just ahead of you sink softly so the street stays open.
+ * Up on a roof (decision 174; QA: the city vanished around you up there): only foci up on the roofs count, and only a
+ * building taller than the roof such a focus stands on, and in front of it, sinks. Your own roof, its neighbours, ladders,
+ * cables and the street below stay; nothing on the street (waypoints, people, a shop someone is in) lifts or sinks.
+ */
+export function wallTarget(v: View, d: District, x: number, y: number, shop: boolean, st: number, F: Foci): number {
+  const sh = v.tw * 0.2, full = st * sh, up = (F.z[0] ?? 0) > 0;
+  const blocks = (!up && shop && roofLifted(d, x, y, F.at.filter((_, i) => !((F.z[i] ?? 0) > 0)))) || F.at.some((f, i) => {
     if (x + y + 1 <= f.x + f.y) return false; // it's behind the point
-    const fz = fociZ[i] ?? 0;
+    const fz = F.z[i] ?? 0;
     if (fz > 0) {
-      // Up on a roof: your own roofs and anything no taller stay up; only a taller building in front of you sinks.
+      // Up on a roof: its own roof and anything no taller stay up; only a taller building in front of it sinks.
       if (st <= fz + 0.01 || (Math.floor(f.x) === x && Math.floor(f.y) === y)) return false;
       const P = toScreen(v, f.x, f.y);
       if (P.x < toScreen(v, x, y + 1).x - 6 || P.x > toScreen(v, x + 1, y).x + 6) return false;
       return P.y - fz * sh > toScreen(v, x, y).y - full && P.y - fz * sh - v.tw * 0.55 < toScreen(v, x + 1, y + 1).y - fz * sh;
     }
+    if (up) return false;
     const P = toScreen(v, f.x, f.y);
     // Around you, clear a little more: the whole patch of street in front of you stays readable.
-    if (i < heroFoci) { const C = toScreen(v, x + 0.5, y + 0.5); if (Math.hypot(C.x - P.x, (C.y - P.y) * 1.6) < v.tw * 1.25) return true; }
+    if (i < F.hero) { const C = toScreen(v, x + 0.5, y + 0.5); if (Math.hypot(C.x - P.x, (C.y - P.y) * 1.6) < v.tw * 1.25) return true; }
     if (P.x < toScreen(v, x, y + 1).x - 6 || P.x > toScreen(v, x + 1, y).x + 6) return false;
     return P.y > toScreen(v, x, y).y - full && P.y - v.tw * 0.55 < toScreen(v, x + 1, y + 1).y;
   });
+  if (blocks) return 0;
+  if (up || shop) return 1;
   // Houses below you on screen sink too, fading out with distance, so the street ahead of you stays open.
   let soft = 1;
-  for (let i = 0; i < Math.min(heroFoci, foci.length) && !shop; i++) {
-    const f = foci[i];
-    if (fociZ[i]) continue;
+  for (let i = 0; i < Math.min(F.hero, F.at.length); i++) {
+    const f = F.at[i];
+    if ((F.z[i] ?? 0) > 0) continue;
     if (x + y + 1 <= f.x + f.y) continue;
     const P = toScreen(v, f.x, f.y), C = toScreen(v, x + 0.5, y + 0.5);
     const dy = C.y - P.y;
@@ -467,9 +480,14 @@ function wallFactor(v: View, d: District, x: number, y: number, shop: boolean, s
       soft = Math.min(soft, e < 0.7 ? 0 : e < 1.2 ? (e - 0.7) / 0.5 : 1);
     }
   }
+  return soft;
+}
+/** Walls down, as a height factor for one building cell (1 = full, 0 = flat), eased over time. */
+function wallFactor(v: View, d: District, x: number, y: number, shop: boolean, st: number) {
+  const want = wallTarget(v, d, x, y, shop, st, { at: foci, z: fociZ, hero: heroFoci });
   const k = `${d.kind}:${x}:${y}`;
   const f0 = wallF.get(k) ?? 1;
-  const f1 = f0 + ((blocks ? 0 : soft) - f0) * Math.min(1, frameDt / 160);
+  const f1 = f0 + (want - f0) * Math.min(1, frameDt / 160);
   if (Math.abs(f1 - 1) < 0.01) wallF.delete(k); else wallF.set(k, f1);
   // 3D: the same factor as a number-keyed height ratio, so the GPU texture is updated without building strings per cell.
   if (R3) { const nk = d.kind * 4096 + y * 64 + x; if (Math.abs(f1 - 1) < 0.01) wallN.delete(nk); else wallN.set(nk, shop ? (f1 < 0.5 ? 0 : Math.max(0.2 / st, f1)) : Math.max(0.35 / st, f1)); }
@@ -1182,27 +1200,80 @@ export function drawPortrait(ctx: CanvasRenderingContext2D, W: number, H: number
   ctx.restore();
   portraitFrame(ctx, W, H, look, opts);
 }
-function bubble(ctx: CanvasRenderingContext2D, x: number, y: number, say: string, scale: number, alpha = 1, tone?: Bubble['tone']) {
+function bubble(ctx: CanvasRenderingContext2D, x: number, y: number, say: string, scale: number, alpha = 1) {
   scale *= worldText.k;
   // The lead emoji becomes the game's own sprite; no emoji is ever drawn as text in the world (#63).
   const { icon, text } = sayParts(say);
   ctx.save();
   ctx.globalAlpha = alpha;
-  const corp = tone === 'catch';
-  ctx.font = `${corp ? 800 : 600} ${Math.round((corp ? 13 : 12) * scale)}px system-ui, sans-serif`;
-  const ic = icon ? (corp ? 15 : 13) * scale : 0;
-  const w = Math.min((corp ? 240 : 200) * scale, ctx.measureText(text).width + 16 * scale + ic), h = (corp ? 26 : 22) * scale;
+  ctx.font = `600 ${Math.round(12 * scale)}px system-ui, sans-serif`;
+  const ic = icon ? 13 * scale : 0;
+  const w = Math.min(200 * scale, ctx.measureText(text).width + 16 * scale + ic), h = 22 * scale;
   // A hard drop shadow, not a blurred one: canvas blur is costly every frame and bubbles come in bursts (QA notes).
   ctx.fillStyle = 'rgba(0,0,0,0.22)';
-  roundRect(ctx, x - w / 2, y - h - 7 * scale + 2, w, h, (corp ? 4 : 10) * scale); ctx.fill();
-  // The hunter's win: a hard-edged corp radio card (dark, red rule) rather than a friendly white chat bubble.
-  ctx.fillStyle = corp ? '#1a0b0e' : '#fff';
-  roundRect(ctx, x - w / 2, y - h - 7 * scale, w, h, (corp ? 4 : 10) * scale); ctx.fill();
+  roundRect(ctx, x - w / 2, y - h - 7 * scale + 2, w, h, 10 * scale); ctx.fill();
+  ctx.fillStyle = '#fff';
+  roundRect(ctx, x - w / 2, y - h - 7 * scale, w, h, 10 * scale); ctx.fill();
   ctx.beginPath(); ctx.moveTo(x - 5 * scale, y - 7.5 * scale); ctx.lineTo(x, y); ctx.lineTo(x + 4 * scale, y - 7.5 * scale); ctx.fill();
-  if (corp) { ctx.strokeStyle = NEON.danger; ctx.lineWidth = 1.5 * scale; roundRect(ctx, x - w / 2, y - h - 7 * scale, w, h, 4 * scale); ctx.stroke(); }
-  ctx.fillStyle = corp ? '#ffd9d6' : '#1d2330'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  if (icon) drawGlyph(ctx, icon, x - w / 2 + 5 * scale + ic / 2, y - h / 2 - 7 * scale, ic * 0.95, corp ? NEON.danger : '#1d2330', Math.max(1.2, 1.7 * scale));
+  ctx.fillStyle = '#1d2330'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  if (icon) drawGlyph(ctx, icon, x - w / 2 + 5 * scale + ic / 2, y - h / 2 - 7 * scale, ic * 0.95, '#1d2330', Math.max(1.2, 1.7 * scale));
   ctx.fillText(text, x + ic / 2, y - h / 2 - 7 * scale, w - 10 * scale - ic);
+  ctx.restore();
+}
+/** A card with its top-left and bottom-right corners cut: the radio's shape, unlike the round chat bubble. */
+function chamfer(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, c: number) {
+  ctx.beginPath(); ctx.moveTo(x + c, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + h - c); ctx.lineTo(x + w - c, y + h); ctx.lineTo(x, y + h); ctx.lineTo(x, y + c); ctx.closePath();
+}
+/** What a radio call needs beyond its words: the look (rank hook), the callsign, when it started and the clock. */
+export type RadioDraw = { look: RadioLook; call: string | null; at: number; now: number; calm: boolean; seed: number };
+/**
+ * A hunter's radio call (QA round, Dec 2026): a transmission, not a chat bubble. No icon: cut corners, a neon edge,
+ * signal bars, the callsign on a tab, mono words, faint scanlines and a jagged stem down to the speaker. It crackles in
+ * (alpha flicker, a sideways jitter) unless reduced motion is on. Every size goes through `scale`, so the Interface
+ * size setting grows it with the rest of the world text.
+ */
+export function radioCard(ctx: CanvasRenderingContext2D, x: number, y: number, say: string, scale: number, alpha: number, r: RadioDraw) {
+  scale *= worldText.k;
+  const L = r.look, { text } = sayParts(say), cr = radioCrackle(r.now - r.at, r.calm);
+  const big = L.weight === 800, fs = (big ? 13 : 12) * scale;
+  ctx.save();
+  ctx.globalAlpha = alpha * cr.alpha;
+  x += cr.dx * scale;
+  ctx.font = `${L.weight} ${Math.round(fs)}px ui-monospace, Menlo, Consolas, monospace`;
+  const bw = 2.4 * scale, bg = 1.4 * scale, barsW = L.bars * bw + (L.bars - 1) * bg, padL = 7 * scale, gap = 6 * scale, padR = 9 * scale;
+  const w = Math.min((big ? 250 : 220) * scale, ctx.measureText(text).width + padL + barsW + gap + padR), h = (big ? 26 : 22) * scale;
+  const x0 = x - w / 2, bottom = y - 7 * scale, y0 = bottom - h, c = 5 * scale, cy = y0 + h / 2;
+  // Hard shadow, then the card, then a wide faint edge under the sharp one for a cheap neon glow (no canvas blur).
+  ctx.fillStyle = 'rgba(0,0,0,0.3)'; chamfer(ctx, x0, y0 + 2, w, h, c); ctx.fill();
+  ctx.fillStyle = L.bg; chamfer(ctx, x0, y0, w, h, c); ctx.fill();
+  ctx.strokeStyle = L.edge; ctx.lineJoin = 'miter';
+  ctx.globalAlpha = alpha * cr.alpha * 0.25; ctx.lineWidth = 3.5 * scale; ctx.stroke();
+  ctx.globalAlpha = alpha * cr.alpha; ctx.lineWidth = Math.max(1, 1.3 * scale); ctx.stroke();
+  // Scanlines across the card.
+  ctx.fillStyle = 'rgba(255,255,255,0.05)';
+  for (let sy = y0 + 3 * scale; sy < bottom - 2 * scale; sy += 3 * scale) ctx.fillRect(x0 + c, sy, w - 2 * c, Math.max(0.6, 0.6 * scale));
+  // The stem: a jagged signal line down to the speaker, not a speech tail.
+  ctx.beginPath(); ctx.moveTo(x - 1.5 * scale, bottom); ctx.lineTo(x + 2 * scale, bottom + 2.6 * scale); ctx.lineTo(x - 1.6 * scale, bottom + 4.6 * scale); ctx.lineTo(x, y);
+  ctx.lineWidth = Math.max(1, 1.4 * scale); ctx.stroke();
+  // Signal bars, rising, bottoms on a line; an unlit bar is a dim outline of the edge colour.
+  const lit = signalBars(L, r.now, r.seed, r.calm), bx = x0 + padL, bb = cy + 4 * scale;
+  for (let i = 0; i < L.bars; i++) {
+    const bh = (3 + (5.5 * i) / Math.max(1, L.bars - 1)) * scale;
+    ctx.globalAlpha = alpha * cr.alpha * (i < lit ? 1 : 0.25);
+    ctx.fillStyle = L.edge; ctx.fillRect(bx + i * (bw + bg), bb - bh, bw, bh);
+  }
+  ctx.globalAlpha = alpha * cr.alpha;
+  // The callsign on a tab above the card's top edge.
+  if (r.call) {
+    ctx.font = `800 ${Math.round(6.5 * scale)}px ui-monospace, Menlo, Consolas, monospace`;
+    const tw = ctx.measureText(r.call).width + 6 * scale, th = 8.5 * scale, tx = x0 + c, ty = y0 - th + 1;
+    ctx.fillStyle = L.tag; ctx.fillRect(tx, ty, tw, th);
+    ctx.fillStyle = L.tagInk; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(r.call, tx + 3 * scale, ty + th / 2 + 0.5);
+    ctx.font = `${L.weight} ${Math.round(fs)}px ui-monospace, Menlo, Consolas, monospace`;
+  }
+  ctx.fillStyle = L.ink; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  const tx = bx + barsW + gap;
+  ctx.fillText(text, tx, cy + 0.5, x0 + w - padR - tx);
   ctx.restore();
 }
 function badge(ctx: CanvasRenderingContext2D, x: number, y: number, text: string, r: number, bg: string) {
@@ -1239,8 +1310,9 @@ export const WORLD_SIGN = { phone: 'phone', clothes: 'shirt', shard: 'shard', ex
 
 /** How long a speech bubble takes to fade out at the end of its time (ms). */
 export const BUBBLE_FADE = 400;
-/** `catch`: the hunter's radio call when they grab you, in corp colours instead of a plain chat bubble. */
-export type Bubble = { who: { kind: 'npc' | 'hunter' | 'rival' | 'runner'; id: number }; say: string; until: number; tone?: 'catch' };
+/** `catch`: the hunter's radio call when they grab you, louder than their other calls. `at`: when it was said (ms, the
+ *  radio crackles in from then). A hunter's 📻 line and every `catch` are drawn as a radio card, not a chat bubble. */
+export type Bubble = { who: { kind: 'npc' | 'hunter' | 'rival' | 'runner'; id: number }; say: string; until: number; tone?: 'catch'; at?: number };
 
 // ---------- frame ----------
 /**
@@ -1660,7 +1732,11 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     ...(s.stay ? [{ x: s.stay.house.x + 0.5, y: s.stay.house.y + 0.5 }] : []),
     // People around you stay visible too (decision 71).
     ...s.npcs.filter((n) => !npcInBed(s, n) && Math.hypot(n.pos.x - s.runner.pos.x, n.pos.y - s.runner.pos.y) < 24 && seen(n.pos)).map((n) => tileToCell(n.pos))];
-  fociZ = foci.map((_, i) => (i === 0 ? me.h : 0));
+  // How high each focus stands (decision 174). Up on a roof, what you tapped and your waypoints are up there too (the
+  // roof's height under them); hunters stand where they are; people and houses are on the street.
+  const upHere = (p: Pos | null | undefined) => (me.h > 0 && p ? roofStoreys(R, p) : 0);
+  fociZ = s.travel ? [] : [me.h, ...wps.map((w) => upHere({ x: w.x * SCALE, y: w.y * SCALE })), ...(target ? [upHere(target)] : []), ...(spot ? [upHere(spot)] : []),
+    ...huntersHere(s).filter((h) => h.mode !== 'patrol' && seen(h.pos)).map((h) => hunterLevel(s, h).h)];
   // Visible cell range (generous margin for tall buildings).
   const inView = (x: number, y: number) => {
     const p = toScreen(v, x + 0.5, y + 0.5);
@@ -2183,7 +2259,11 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     const a = anims.get(b.who.kind === 'runner' ? 'runner' : b.who.kind === 'npc' ? `n${s.d}:${b.who.id}` : b.who.kind === 'rival' ? `x${b.who.id}` : `h${b.who.id}`) ?? who.pos;
     const cc = tileToCell(a), p = toScreen(v, cc.x, cc.y);
     // The catch call plays under the end zoom: keep it readable, not blown up with the camera.
-    bubble(ctx, p.x, p.y - 36 * scale, b.say, b.tone === 'catch' ? Math.min(1.25, Math.max(0.85, scale)) : Math.max(0.85, scale), Math.min(1, (b.until - now) / BUBBLE_FADE), b.tone);
+    const sc = b.tone === 'catch' ? Math.min(1.25, Math.max(0.85, scale)) : Math.max(0.85, scale), fade = Math.min(1, (b.until - now) / BUBBLE_FADE);
+    const hu = b.who.kind === 'hunter' ? (who as Hunter) : null;
+    if (hu && (b.tone === 'catch' || sayParts(b.say).radio)) {
+      radioCard(ctx, p.x, p.y - 36 * scale, b.say, sc, fade, { look: radioLookFor(hu, b.tone), call: hu.name ? callsign(hu.name, hu.id) : null, at: b.at ?? -1e9, now, calm: !!v.calm, seed: hu.id });
+    } else bubble(ctx, p.x, p.y - 36 * scale, b.say, sc, fade);
   }
   // Edge arrows: things that matter but are off screen (hunters after you, rumoured clues, the exit).
   if (!s.travel && !lid && v.marks !== false) {
@@ -2257,7 +2337,7 @@ function drawStage(ctx: CanvasRenderingContext2D, v: View, s: SimState, d: Distr
   // Out on the street the district behaves as in a run: the walls in front of the four of you go down, a shop's roof lifts
   // while someone is inside (the hideout as they walk out of it), and anyone under a roof that is still on stays hidden.
   if (f.sink > 0.12) {
-    foci = people.map((p) => ({ x: p.x, y: p.y })); heroFoci = foci.length;
+    foci = people.map((p) => ({ x: p.x, y: p.y })); fociZ = []; heroFoci = foci.length;
     for (let k = 0; k < g.CW + g.CH - 1; k++)
       for (let x = Math.max(0, k - g.CH + 1); x <= Math.min(g.CW - 1, k); x++) {
         const y = k - x, t = g.rows[y][x] as Cell, p = toScreen(v, x + 0.5, y + 0.5);

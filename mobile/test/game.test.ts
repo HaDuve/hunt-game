@@ -1692,6 +1692,9 @@ describe('radio flash (#61)', () => {
     expect(g.radio).toBeNull();
     say({ kind: 'hunter', id: 1 }, '📻 Hoodie on the run!', clk.now());
     expect(g.radio?.text).toBe('Hoodie on the run!');
+    const hu = g.s.hunters.find((x) => x.id === 1)!;
+    expect(g.radio?.call).toBe(`${hu.name.toUpperCase()}-02`);
+    expect(g.bubbles.find((b) => b.who.kind === 'hunter')?.at).toBe(clk.now());
     clk.advance(2600, g);
     expect(g.radio).toBeNull();
   });

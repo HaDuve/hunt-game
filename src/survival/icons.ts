@@ -76,6 +76,11 @@ export const GLYPHS: Record<string, Glyph> = {
   log: { d: 'M5 3h11l3 3v15H5zM8 9h8M8 13h8M8 17h5' },
   map: { d: 'M3 6l6-2.5l6 2.5l6-2.5v15l-6 2.5l-6-2.5l-6 2.5zM9 3.5v15M15 6v15' },
   joker: { d: 'M8 3h11v15H8zM5 6v15h11', f: 'M13.5 6.8l2 3.7l-2 3.7l-2-3.7z' },
+  // the three item systems (decision 178): a terminal for hacks, a slot cartridge for mods, a bionic eye for implants
+  hack: { d: 'M3 4h18v16H3zM3 8h18M6.5 11.5l3 2.5l-3 2.5M11.5 17h5' },
+  mod: { d: 'M4 4h16v10H4zM7 14v5M10.3 14v5M13.7 14v5M17 14v5M7 7.5h5v3H7z' },
+  implant: { d: `${circ(12, 12, 8.5)}M2 12h3M19 12h3M12 2v3M12 19v3`, f: circ(12, 12, 3) },
+  ram: { d: 'M2.5 7h19v8h-19zM5 15v2.5M8.5 15v2.5M12 15v2.5M15.5 15v2.5M19 15v2.5', f: 'M5 9.5h3v3H5zM10.5 9.5h3v3h-3zM16 9.5h3v3h-3z' },
   close: { d: 'M6 6l12 12M18 6L6 18' },
   pause: { f: 'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z' },
   play: { f: 'M7 4.5l12 7.5l-12 7.5z' },
@@ -126,14 +131,14 @@ export const GLYPHS: Record<string, Glyph> = {
   torch: { d: 'M3 10h8l3-3v10l-3-3H3zM17 9l4-2M17 12h4.5M17 15l4 2' },
   smile: { d: `${circ(12, 12, 9)}M8.5 14.5c2 1.8 5 1.8 7 0`, f: 'M8.5 9h2v2h-2zM13.5 9h2v2h-2z' },
   gift: { d: 'M3 9h18v4H3zM5 13v8h14v-8M12 9v12M12 9c-2-4-6-4-6-1.5S10 9 12 9zM12 9c2-4 6-4 6-1.5S14 9 12 9z' },
-  // jokers
+  // hacks (jokers)
   pen: { d: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4' },
   erase: { d: 'M9 5h11v14H9l-6-7zM12 9.5l5 5M17 9.5l-5 5' },
   mask: { d: 'M4 5h16v6a8 8 0 0 1-16 0zM7.5 10l2.5 1M16.5 10l-2.5 1M9 15.5c1.8 1.2 4.2 1.2 6 0' },
   blackout: { d: circ(12, 12, 9), f: 'M12 3a9 9 0 0 1 0 18z' },
   smoke: { d: 'M3 9h11a3 3 0 1 0-3-3M3 13h16a3 3 0 1 1-3 3M3 17h7' },
   signal: { f: 'M2.5 17h3v4h-3zM8 13h3v8H8zM13.5 9h3v12h-3zM19 4.5h3V21h-3z' },
-  // perks and traits
+  // mods (perks) and traits
   lunch: { d: 'M3 9h18v11H3zM8 9V6h8v3M3 13h18' },
   burner: { d: 'M7 2.5h10v19H7zM7 6h10M7 17.5h10M11 19.5h2' },
   bag: { d: 'M6 8a6 6 0 0 1 12 0v13H6zM9.5 4.5V3h5v1.5M6 13h12M9.5 13v3h5v-3' },
@@ -168,7 +173,7 @@ const EMOJI: Record<string, string> = {
   '📚': 'library', '📖': 'library', '🏠': 'house', '📍': 'pin', '★': 'star', '⭐': 'star', '💾': 'shard', '📡': 'ping', '👣': 'steps', '🚨': 'alert', '☠': 'skull',
   '🛡': 'shield', '👁': 'eye', '👀': 'eye', '🫣': 'hide', '🔒': 'lock', '🔋': 'battery', '⏳': 'hourglass', '⏱': 'hourglass', '🗓': 'calendar', '📁': 'folder', '❗': 'bang', '⚠': 'bang',
   '💧': 'water', '🍔': 'food', '😴': 'zzz', '💤': 'zzz', '💼': 'worker', '🧹': 'cleaner', '📷': 'tourist', '🛍': 'local', '🕶': 'hacker',
-  '📜': 'log', '🗺': 'map', '🃏': 'joker', '✕': 'close', '❚❚': 'pause', '⏸': 'pause', '▶': 'play', '▶▶': 'fast', '⏭': 'skip', '◀': 'chevL', '▸': 'chevR', '▾': 'chevD',
+  '📜': 'log', '🗺': 'map', '🃏': 'hack', '💽': 'hack', '🔩': 'mod', '🦾': 'implant', '🧮': 'ram', '✕': 'close', '❚❚': 'pause', '⏸': 'pause', '▶': 'play', '▶▶': 'fast', '⏭': 'skip', '◀': 'chevL', '▸': 'chevR', '▾': 'chevD',
   '✓': 'check', '➕': 'plus', '＋': 'plus', '⚙': 'gear', '🔊': 'sound', '🔇': 'mute', '🎵': 'music', '💡': 'bulb', '🎮': 'pad', '👆': 'tap', '🕹': 'stick', '✋': 'hand', '👋': 'bye',
   '💬': 'chat', '🛋': 'couch', '🪞': 'mirror', '⛲': 'fountain', '🗑': 'bin', '🧭': 'compass', '🤸': 'hop', '☎': 'phone', '📞': 'phone', '📌': 'board', '👕': 'shirt', '🧥': 'shirt',
   '🥐': 'box', '📦': 'box', '🚰': 'tapwater', '🛒': 'cart', '🚻': 'restroom', '🧺': 'washer', '📰': 'news', '🍲': 'soup', '🛏': 'bed', '☕': 'coffee', '🪑': 'bench', '🔦': 'torch',

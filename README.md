@@ -25,7 +25,8 @@ Single-player. You're a hacker on the run in a city of districts. **Survive 4 da
 |---|---|
 | `world.ts` | Grid geometry per district: pathing, line of sight, field of view |
 | `city.ts` | The twelve district kinds, block templates, per-run street map and wiring (gates, roads, barriers, metro, vans) |
-| `meta.ts` | Meta-progression: run planning, perks, nemesis, contacts, unlocks (decisions 79–84) |
+| `meta.ts` | Meta-progression: run planning, mods (code: perks), nemesis, contacts, unlocks (decisions 79–84) |
+| `names.ts` | The one strings table for the three item systems: hacks (code: jokers), mods (perks) and implants (skills), with every item's display name (decision 178, [docs/naming.md](docs/naming.md)) |
 | `sim.ts` | Rules: needs, NPC schedules and moods, hunters, travel and traces, the night light map, flashlights and warned calls. Pure TS, no DOM |
 | `render.ts` | Isometric canvas renderer, night shading, flashlight beams, the dumpster view |
 | `audio.ts` | WebAudio synth: music states, stings and effects (no sound files) |
