@@ -24,6 +24,11 @@ export const RARITY = [
   { name: 'Legendary', mult: 5, weight: 1.5 },
 ] as const;
 export type Rarity = 0 | 1 | 2 | 3;
+/** Level-up offers roll on their own, stingier odds than loot (owner QA, Dec 2026: "make epic levelup skills more
+ *  rare"): an epic or legendary card turns up about half as often as on the loot table, and an offer holds at most one
+ *  of them unless a prototype boost asked for epic or better. Before Luck about one offer in nine shows one (was one in
+ *  four and a half); at Luck 5 about one in four (was two in five). */
+export const OFFER_WEIGHT = [76, 20, 3.2, 0.8] as const;
 /** Each point of Luck multiplies the odds of every tier above common. */
 export const LUCK_STEP = 1.25;
 /** How often a card of each tier is a one-of-a-kind implant of that tier (else a stat implant at that tier's strength). */
@@ -226,12 +231,13 @@ export function tagCount(s: SimState, tag: Tag): number {
 export const hasSet = (s: SimState, tag: Tag, n: 2 | 4) => tagCount(s, tag) >= n;
 export const coverMult = (s: SimState) => 1 + Math.min(COVER.max - 1, Math.floor((s.rpg?.cover ?? 0) / COVER.step));
 export const luck = (s: SimState) => skill(s, 'luck') + (hasSet(s, 'tech', 2) ? 1 : 0) + (coverMult(s) >= COVER.luckAt ? 1 : 0) + (buffOn(s, 'coin') ? JOKER_FX.coin.luck : 0);
-/** Roll a tier: Luck lifts everything above common; `min` is a floor (dead drops and terminals pay better). */
-export function rollRarity(s: SimState, min: Rarity = 0): Rarity {
+/** Roll a tier: Luck lifts everything above common; `min` is a floor (dead drops and terminals pay better). `weights`
+ *  defaults to the loot table; level-up offers pass `OFFER_WEIGHT`. */
+export function rollRarity(s: SimState, min: Rarity = 0, weights: readonly number[] = RARITY.map((r) => r.weight)): Rarity {
   const rp = s.rpg;
   if (!rp) return min;
   const k = Math.pow(LUCK_STEP, luck(s));
-  const w = RARITY.map((r, i) => (i < min ? 0 : r.weight * (i ? k : 1)));
+  const w = weights.map((wt, i) => (i < min ? 0 : wt * (i ? k : 1)));
   let x = rpgRand(rp) * w.reduce((a, b) => a + b, 0);
   for (let i = 0; i < w.length; i++) { x -= w[i]; if (x < 0) return i as Rarity; }
   return 3;
@@ -260,8 +266,8 @@ export function gainXp(s: SimState, base: number, at?: Pos, text?: string, kind:
   return v;
 }
 /** The three implants on offer for the next banked level-up (rolled once, kept until you pick). Each card rolls a tier
- *  first; from Rare up it is often a one-of-a-kind implant of that tier you don't hold yet, else a stat implant at that
- *  tier's strength. No implant shows twice in one offer. */
+ *  first (on `OFFER_WEIGHT`); from Rare up it is often a one-of-a-kind implant of that tier you don't hold yet, else a
+ *  stat implant at that tier's strength. No implant shows twice in one offer, nor more than one epic-or-better card. */
 export function skillOffer(s: SimState): Offer[] | null {
   const rp = s.rpg;
   if (!rp || rp.picks <= 0) return null;
@@ -271,7 +277,9 @@ export function skillOffer(s: SimState): Offer[] | null {
   const draw = <K extends SkillKey>(pool: K[]): K | null => (pool.length ? pool[Math.floor(rpgRand(rp) * pool.length)] : null);
   const free = (k: SkillKey) => !out.some((o) => o.key === k);
   while (out.length < 3) {
-    const rarity = rollRarity(s, floor);
+    let rarity = rollRarity(s, floor, OFFER_WEIGHT);
+    // At most one epic-or-better card per ordinary offer: a second one comes down to rare.
+    if (!floor && rarity >= 2 && out.some((o) => o.rarity >= 2)) rarity = 1;
     let key: SkillKey | null = null;
     if (rarity > 0 && rpgRand(rp) < UNIQUE_CHANCE[rarity]) key = draw(UNIQUE_KEYS.filter((k) => SKILLS[k].tier === rarity && !rp.skills[k] && free(k)));
     if (!key) {

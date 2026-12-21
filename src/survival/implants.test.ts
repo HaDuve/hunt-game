@@ -47,8 +47,24 @@ describe('the offer', () => {
       // Every 20 hands, install the one-of-a-kind ones on offer: they must not show again.
       if (i % 20 === 19) for (const c of o) if (isUnique(c.key)) s.rpg!.skills[c.key] = 1;
     }
-    // About one card in six is one of a kind before Luck (rare 22% × 0.5, epic 6.5% × 0.8, legendary 1.5%).
-    expect(uniques).toBeGreaterThan(150);
+    // About one card in eight is one of a kind before Luck (rare 20% × 0.5, epic 3.2% × 0.8, legendary 0.8%).
+    expect(uniques).toBeGreaterThan(120);
+  });
+  it('epic and legendary cards are rare on a level-up, and never two in one offer', () => {
+    const share = (lk: number) => {
+      const s = newSim(24); calm(s); s.rpg!.skills.luck = lk;
+      let hit = 0;
+      for (let i = 0; i < 3000; i++) {
+        s.rpg!.picks = 1; s.rpg!.offer = null;
+        const top = skillOffer(s)!.filter((c) => c.rarity >= 2).length;
+        expect(top).toBeLessThanOrEqual(1);
+        if (top) hit++;
+      }
+      return hit / 3000;
+    };
+    // Before Luck about one offer in nine (was one in four and a half); Luck 5 at most about one in four (was 2 in 5).
+    expect(share(0)).toBeGreaterThan(0.07); expect(share(0)).toBeLessThan(0.15);
+    expect(share(5)).toBeLessThan(0.27);
   });
   it('a prototype boost (legendary loot, proto.exe) deals epic or better, and those are mostly one of a kind', () => {
     const s = newSim(22); calm(s);
