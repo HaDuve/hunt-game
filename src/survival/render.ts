@@ -36,6 +36,100 @@ import { searchRadius } from './pursuit';
 import { drawHacks } from './hackFx';
 import { JOKER_FX } from './jokers';
 import { t } from './i18n';
+// ---------- render state: everything the renderer remembers, in one place with one reset ----------
+const freshState = () => ({
+  // Set up by the app (or a test): survives every reset.
+  makeLayer: (() => document.createElement('canvas')) as () => Layer,
+  R3: null as Renderer3D | null,
+  /** Debug only: draw the hunters' plan after they lose you (decision 176's amber line, search circle and gap bar). */
+  huntDebug: false,
+  /** Forced wetness (tests and debug, `setWeather`): like huntDebug, a run doesn't undo it. */
+  weatherForce: null as number | null,
+  // This run: what the app hands over and what eases from frame to frame.
+  /** Your hoodie colour this run (decision 131): set by the app when a run loads; the sim never needs it. */
+  runnerHood: undefined as string | undefined,
+  glows: [] as Glow[],
+  /** The GPS goal on the ground (decision 138): a gold pin where it is and, while it waits for you, the street route there
+   *  plus, with someone, the one block you may stray from them. The same gold ring marks it in every zoom-out. */
+  /** A waypoint you set on the city map (interactability pass, Dec 2026): drawn like a goal when no goal is on your GPS. */
+  /** `at`: the exact spot pressed (continuous tile units), null while the route only leads out of this district;
+   *  `walk`: the street tile the route ends on. */
+  pin: null as { at: Pos | null; walk: Pos } | null,
+  weatherNow: { wet: 0, rain: 0 },
+  fades: new Map<string, { a: number; lastSeen: number; touched: number }>(),
+  /** When each person came into view (wall clock ms). Their mood only shows once you've watched them a moment. */
+  inViewSince: new Map<string, number>(),
+  gpsCache: null as { key: string; at: Pos; path: Pos[] } | null,
+  sleepAlpha: 0,
+  sleepAt: 0,
+  /** How far the lid is up (0..1) and over which edge; eased per frame. One dumpster at a time: yours. */
+  peekA: { k: 0, side: 0 as BinSide, at: 0 },
+  peekAnim: { x: 0, y: 0, phase: 0, face: 1, moving: 0 } as Anim,
+  /** The dumpster you're peeking out of this frame (cell, how far its lid is up, over which edge), else null. */
+  binOpen: null as { x: number; y: number; k: number; side: BinSide } | null,
+  /** Per building cell: current height factor (1 = full, small = walls down), animated. */
+  wallF: new Map<string, number>(),
+  wallN: new Map<number, number>(),
+  // This frame: rebuilt by every draw.
+  /** While set, `box` also records what it draws (in cell units and stories) for the 3D renderer. */
+  REC: null as RecBox[] | null,
+  /** Set each frame: most windows go dark in a blackout (decision 102). */
+  blackoutNow: false,
+  /** Points (cell units) that buildings must never hide: you, what you tapped, hunters after you. */
+  foci: [] as Pos[],
+  /** Per focus: how high it stands (storeys, decision 174). Up on a roof only taller buildings in front of you sink. */
+  fociZ: [] as number[],
+  /** How many of the first foci get your own clearance (you, then your waypoints): a wider cut and the soft sink ahead. */
+  heroFoci: 1,
+  frameDt: 16,
+  /** This frame's ladders (2D, night): their strokes and the outlines of the buildings drawn in front of them. */
+  ladderGlow: [] as { pts: number[]; w: number; hulls: { x: number; y: number }[][] }[],
+  beamView: null as View | null,
+  // Offscreen layers (made by `makeLayer`) and their keys.
+  rimA: null as Layer | null,
+  rimB: null as Layer | null,
+  /** Building sprites (frame rate on phones): keyed per cell and look, dropped whenever the zoom or resolution changes. */
+  bcache: new Map<string, { L: Layer; ox: number; oy: number; w: number; h: number }>(),
+  bcacheKey: '',
+  bcacheTw: 0,
+  lastTw: 0,
+  twStable: false,
+  /** What the hunters think you look like, drawn once per zoom: your known outfit tinted red, or a dark "?" silhouette while they have no description. */
+  ghostCache: null as { key: string; L: Layer; w: number; h: number } | null,
+  gcache: null as { c: Layer; key: string; base: string; tw: number; w: number; cam: Pos; cy: number } | null,
+  shadeLayer: null as Layer | null,
+  lidLayer: null as Layer | null,
+  shadeSig: '',
+  atlas: null as Layer | null,
+  atlasWho: '',
+  atlasAt: 0,
+  atlasHeads: [] as HeadEntry[],
+  scene3: null as Scene3D | null,
+  fogBuf: null as Uint8Array | null,
+  fogKey: '',
+  // Plain data caches.
+  styleCache: new Map<string, BldStyle>(),
+  /** headParts, remembered per look: the same few dozen looks recur every frame, so nothing is rebuilt per figure per frame. */
+  headCache: new Map<string, HeadPart[]>(),
+});
+type RenderState = ReturnType<typeof freshState>;
+const RS: RenderState = freshState();
+/** Read-only view of the renderer's memory (tests check what a reset clears). */
+export const renderState: Readonly<RenderState> = RS;
+const CONFIG: readonly (keyof RenderState)[] = ['makeLayer', 'R3', 'huntDebug', 'weatherForce'];
+const RESETS: Record<'run' | 'layer' | '3d', readonly (keyof RenderState)[]> = {
+  /** A new run: forget everything but how the app set the renderer up. */
+  run: (Object.keys(RS) as (keyof RenderState)[]).filter((k) => !CONFIG.includes(k)),
+  /** A new layer factory: every layer made by the old one goes. */
+  layer: ['rimA', 'rimB', 'bcache', 'bcacheKey', 'bcacheTw', 'lastTw', 'twStable', 'ghostCache', 'gcache', 'shadeLayer', 'lidLayer', 'shadeSig', 'atlas', 'atlasWho', 'atlasAt', 'atlasHeads', 'scene3', 'fogBuf', 'fogKey'],
+  /** Switching 2D/3D: the ground, the figure atlas, the scene and the wall fades. */
+  '3d': ['gcache', 'atlas', 'scene3', 'wallF', 'wallN'],
+};
+/** Put part of the renderer's memory back to how it starts: 'run' (a new run), 'layer' (new layer factory), '3d' (renderer switch). */
+export function resetRender(scope: 'run' | 'layer' | '3d') {
+  const f = freshState();
+  for (const k of RESETS[scope]) (RS as Record<keyof RenderState, unknown>)[k] = f[k];
+}
 /** The decoy's hologram stands still, facing the camera. */
 const DECOY_POSE: Anim = { x: 0, y: 0, phase: 0, face: 1, moving: 0 };
 
@@ -117,9 +211,7 @@ export const THEMES: Theme[] = [
   // Underpass: stained concrete, tarps and patched roofs under the overpasses.
   { ground: '#8a8c86', walk: '#9fa19a', roofs: ['#4a5a6a', '#6a5a3a', '#3e4a40', '#7a4a3a'], walls: ['#8e928c', '#a49a82', '#7c8478', '#9a8070'], glass: false, corrugated: true },
 ];
-/** Your hoodie colour this run (decision 131): set by the app when a run loads; the sim never needs it. */
-let runnerHood: string | undefined;
-export const setRunnerHood = (c: string | undefined) => { runnerHood = c; };
+export const setRunnerHood = (c: string | undefined) => { RS.runnerHood = c; };
 
 /** An indoor room (shop, café, laundromat, library, shelter), or the door into one. */
 export function isShop(d: District, x: number, y: number) { return roomAt(d.grid.rows, x, y) !== ''; }
@@ -153,10 +245,9 @@ export const BLOCK_PAL: Partial<Record<BlockLook, { walls: string[]; roofs: stri
   neon: { walls: ['#2a2433', '#3a2c44', '#22303f'], roofs: ['#1c1824', '#241c2c'], face: 4, glass: true, neon: true },
   timber: { walls: ['#f1e6cf', '#efe0c4', '#f4ead8'], roofs: ['#8f3a2a', '#a04a3a', '#7a3a2e'], face: 6 },
 };
-const styleCache = new Map<string, BldStyle>();
 export function bldStyle(d: District, x: number, y: number): BldStyle {
   const k = `${d.kind}:${x}:${y}`;
-  const hit = styleCache.get(k);
+  const hit = RS.styleCache.get(k);
   if (hit) return hit;
   const th = THEMES[d.kind], bx = Math.floor(x / 4), by = Math.floor(y / 4), ci = Math.floor(hash(bx, by, d.kind + 5) * 4);
   const shop = d.grid.rows[y]?.[x] !== '#';
@@ -174,7 +265,7 @@ export function bldStyle(d: District, x: number, y: number): BldStyle {
     const face = shop ? 0 : hash(x, y, d.kind + 32) < 0.2 ? list[Math.floor(hash(x, y, d.kind + 33) * 4)] : list[Math.floor(hash(bx, by, d.kind + 31) * 4)];
     out = { wall: th.walls[ci], roof: th.roofs[ci], face, glass: th.glass, per: th.glass ? 3 : 2, noWin: false, neon: false };
   }
-  styleCache.set(k, out);
+  RS.styleCache.set(k, out);
   return out;
 }
 /** Wall finish lines on one face, ground corners a→b, `h` pixels tall (2D; drawn once into the building's sprite). */
@@ -223,12 +314,10 @@ function diamond(v: View, x: number, y: number, inset = 0) {
 }
 const lift = (p: { x: number; y: number }, h: number) => ({ x: p.x, y: p.y - h });
 
-/** While set, `box` also records what it draws (in cell units and stories) for the 3D renderer. */
-let REC: RecBox[] | null = null;
 /** A box on part of a cell: [x0,x1]×[y0,y1] in cell units, `h` pixels tall. */
 function box(ctx: CanvasRenderingContext2D, v: View, x0: number, y0: number, x1: number, y1: number, h: number, top: string, left: string, right: string, opts: { hideLeft?: boolean; hideRight?: boolean; base?: number } = {}) {
   const b = opts.base ?? 0;
-  if (REC) REC.push({ x0, y0, x1, y1, b: b / (v.tw * 0.2), h: h / (v.tw * 0.2), top, left });
+  if (RS.REC) RS.REC.push({ x0, y0, x1, y1, b: b / (v.tw * 0.2), h: h / (v.tw * 0.2), top, left });
   const N = lift(toScreen(v, x0, y0), b), E = lift(toScreen(v, x1, y0), b), S = lift(toScreen(v, x1, y1), b), W = lift(toScreen(v, x0, y1), b);
   if (!opts.hideLeft) poly(ctx, [W, S, lift(S, h), lift(W, h)], left);
   if (!opts.hideRight) poly(ctx, [S, E, lift(E, h), lift(S, h)], right);
@@ -237,8 +326,6 @@ function box(ctx: CanvasRenderingContext2D, v: View, x0: number, y0: number, x1:
 }
 
 /** Windows on a building face between ground corners a→b, `stories` high. */
-/** Set each frame: most windows go dark in a blackout (decision 102). */
-let blackoutNow = false;
 function windows(ctx: CanvasRenderingContext2D, a: { x: number; y: number }, b: { x: number; y: number }, h: number, stories: number, seed: number, night: boolean, glass: boolean, per = 2) {
   const sh = h / stories;
   for (let s = 0; s < stories; s++)
@@ -246,7 +333,7 @@ function windows(ctx: CanvasRenderingContext2D, a: { x: number; y: number }, b: 
       const u0 = (i + 0.25) / per, u1 = (i + 0.75) / per;
       const v0 = s * sh + sh * 0.3, v1 = s * sh + sh * (glass ? 0.85 : 0.75);
       const p = (u: number, vv: number) => ({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u - vv });
-      const lit = night && hash(seed, s, i) < (blackoutNow ? 0.06 : 0.45);
+      const lit = night && hash(seed, s, i) < (RS.blackoutNow ? 0.06 : 0.45);
       ctx.beginPath();
       ctx.moveTo(p(u0, v0).x, p(u0, v0).y);
       ctx.lineTo(p(u1, v0).x, p(u1, v0).y);
@@ -336,12 +423,6 @@ function ground(ctx: CanvasRenderingContext2D, v: View, d: District, x: number, 
 
 // ---------- tall things: buildings and props ----------
 type Sprite = { depth: number; draw: () => void };
-/** Points (cell units) that buildings must never hide: you, what you tapped, hunters after you. */
-let foci: Pos[] = [];
-/** Per focus: how high it stands (storeys, decision 174). Up on a roof only taller buildings in front of you sink. */
-let fociZ: number[] = [];
-/** How many of the first foci get your own clearance (you, then your waypoints): a wider cut and the soft sink ahead. */
-let heroFoci = 1;
 /** People drawn this frame and where (screen px): only these can be tapped. */
 export const drawnNpcs: { id: number; x: number; y: number }[] = [];
 /** Hunters and the other hackers drawn this frame, where on screen (for hovering and taps). */
@@ -351,29 +432,27 @@ export const drawnRivals: { id: number; x: number; y: number }[] = [];
  *  the ground around a spot. White for what Ⓐ would act on, red on a hovered hunter, a hacker's own colour on the crew.
  *  `k` 0..1 is its strength (a thing out of reach only outlines faintly). */
 export type Glow = ({ kind: 'npc' | 'hunter' | 'rival'; id: number } | { kind: 'spot'; p: Pos; shape?: { x: number; y: number }[][] }) & { col: string; k: number };
-let glows: Glow[] = [];
-export function setGlows(g: Glow[]) { glows = g; }
-const glowFor = (kind: 'npc' | 'hunter' | 'rival', id: number) => glows.find((g) => g.kind === kind && g.id === id) ?? null;
-let rimA: Layer | null = null, rimB: Layer | null = null;
+export function setGlows(g: Glow[]) { RS.glows = g; }
+const glowFor = (kind: 'npc' | 'hunter' | 'rival', id: number) => RS.glows.find((g) => g.kind === kind && g.id === id) ?? null;
 /** A rim light around a figure: the figure drawn off screen, grown by a pixel or two all round, the figure cut out of it,
  *  and what's left (the outline) laid over the scene with a soft bloom. */
 function rimFigure(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: number }, look: Look, a: Anim, seed: number, o: Parameters<typeof figure>[6], g: Glow, now: number) {
   const scale = v.tw / 64, W = Math.ceil(110 * scale), H = Math.ceil(140 * scale);
-  if (!rimA || !rimB || rimA.width < W || rimA.height < H) { rimA = makeLayer(); rimA.width = W; rimA.height = H; rimB = makeLayer(); rimB.width = W; rimB.height = H; }
-  const ca = rimA.getContext('2d'), cb = rimB.getContext('2d');
+  if (!RS.rimA || !RS.rimB || RS.rimA.width < W || RS.rimA.height < H) { RS.rimA = RS.makeLayer(); RS.rimA.width = W; RS.rimA.height = H; RS.rimB = RS.makeLayer(); RS.rimB.width = W; RS.rimB.height = H; }
+  const ca = RS.rimA.getContext('2d'), cb = RS.rimB.getContext('2d');
   if (!ca || !cb) return;
-  ca.clearRect(0, 0, rimA.width, rimA.height); cb.clearRect(0, 0, rimB.width, rimB.height);
+  ca.clearRect(0, 0, RS.rimA.width, RS.rimA.height); cb.clearRect(0, 0, RS.rimB.width, RS.rimB.height);
   const ox = W / 2, oy = H - 16 * scale;
   figure(ca, v, { x: ox, y: oy }, look, a, seed, { ...o, alpha: 1 });
   const tm = Math.max(0.8, 0.9 * scale);
-  for (let i = 0; i < 8; i++) cb.drawImage(rimA as never, Math.round(Math.cos(i * Math.PI / 4) * tm), Math.round(Math.sin(i * Math.PI / 4) * tm));
+  for (let i = 0; i < 8; i++) cb.drawImage(RS.rimA as never, Math.round(Math.cos(i * Math.PI / 4) * tm), Math.round(Math.sin(i * Math.PI / 4) * tm));
   cb.globalCompositeOperation = 'source-in'; cb.fillStyle = g.col; cb.fillRect(0, 0, W, H);
-  cb.globalCompositeOperation = 'destination-out'; cb.drawImage(rimA as never, 0, 0);
+  cb.globalCompositeOperation = 'destination-out'; cb.drawImage(RS.rimA as never, 0, 0);
   cb.globalCompositeOperation = 'source-over';
   ctx.save();
   ctx.globalAlpha = g.k * (0.85 + 0.15 * Math.sin(now / 260));
   ctx.shadowColor = g.col; ctx.shadowBlur = 3 * scale;
-  ctx.drawImage(rimB as never, p.x - ox, p.y - oy);
+  ctx.drawImage(RS.rimB as never, p.x - ox, p.y - oy);
   ctx.restore();
 }
 /** A spot's glow: its cell's outline on the ground, lit, with a faint wash inside. */
@@ -401,43 +480,35 @@ function rimShape(ctx: CanvasRenderingContext2D, v: View, shape: { x: number; y:
   ctx.stroke();
   ctx.restore();
 }
-/** When each person came into view (wall clock ms). Their mood only shows once you've watched them a moment. */
-const inViewSince = new Map<string, number>();
 export const MOOD_AFTER_MS = 2000;
 /** True once this person has been on screen for MOOD_AFTER_MS. */
-export const moodKnown = (d: number, id: number, now: number) => { const t0 = inViewSince.get(`${d}:${id}`); return t0 !== undefined && now - t0 >= MOOD_AFTER_MS; };
-/** Per building cell: current height factor (1 = full, small = walls down), animated. */
-const wallF = new Map<string, number>();
-let frameDt = 16;
+export const moodKnown = (d: number, id: number, now: number) => { const t0 = RS.inViewSince.get(`${d}:${id}`); return t0 !== undefined && now - t0 >= MOOD_AFTER_MS; };
 
-/** Building sprites (frame rate on phones): keyed per cell and look, dropped whenever the zoom or resolution changes. */
-const bcache = new Map<string, { L: Layer; ox: number; oy: number; w: number; h: number }>();
-let bcacheKey = '', bcacheTw = 0, lastTw = 0, twStable = false;
 /** Stamps a cell's static drawing from its cached sprite. `up` is how far (px) the drawing reaches above the cell. */
 function cachedSprite(ctx: CanvasRenderingContext2D, v: View, key: string, x: number, y: number, up: number, paint: (c: CanvasRenderingContext2D, v: View) => void) {
   const dpr = ctx.getTransform().a || 1;
   const gk = `${v.tw.toFixed(3)}|${dpr}`;
-  if (gk !== bcacheKey && !twStable) {
+  if (gk !== RS.bcacheKey && !RS.twStable) {
     // Zooming: stretch the sprite cut at the last settled zoom (or draw live if there is none) instead of re-cutting every frame.
-    const old = bcacheKey.endsWith(`|${dpr}`) ? bcache.get(key) : undefined;
+    const old = RS.bcacheKey.endsWith(`|${dpr}`) ? RS.bcache.get(key) : undefined;
     if (!old) { paint(ctx, v); return; }
-    const k = v.tw / bcacheTw, O = toScreen(v, x, y);
+    const k = v.tw / RS.bcacheTw, O = toScreen(v, x, y);
     ctx.drawImage(old.L as unknown as CanvasImageSource, O.x + old.ox * k, O.y + old.oy * k, old.w * k, old.h * k);
     return;
   }
-  if (gk !== bcacheKey) { bcache.clear(); bcacheKey = gk; bcacheTw = v.tw; }
-  let e = bcache.get(key);
+  if (gk !== RS.bcacheKey) { RS.bcache.clear(); RS.bcacheKey = gk; RS.bcacheTw = v.tw; }
+  let e = RS.bcache.get(key);
   if (!e) {
-    if (bcache.size > 1200) bcache.clear();
+    if (RS.bcache.size > 1200) RS.bcache.clear();
     const m = v.tw * 0.12 + 3;
     const left = -v.tw / 2 - m, top = -up - m, w = v.tw + 2 * m, h = up + th(v) + 2 * m;
-    const L = makeLayer();
+    const L = RS.makeLayer();
     L.width = Math.ceil(w * dpr); L.height = Math.ceil(h * dpr);
     const c = L.getContext('2d')!;
     c.setTransform(dpr, 0, 0, dpr, -left * dpr, -top * dpr);
     paint(c, { ...v, w: 0, cy: 0, cam: { x, y } });
     e = { L, ox: left, oy: top, w, h };
-    bcache.set(key, e);
+    RS.bcache.set(key, e);
   }
   const O = toScreen(v, x, y);
   ctx.drawImage(e.L as unknown as CanvasImageSource, O.x + e.ox, O.y + e.oy, e.w, e.h);
@@ -454,7 +525,7 @@ export function roofLifted(d: District, x: number, y: number, at: Pos[]): boolea
 /** True while the shop cell under `p` (tile units) still has its roof on: people in there stay hidden until it lifts. */
 function underRoof(d: District, p: Pos): boolean {
   const c = tileToCell(p), x = Math.floor(c.x), y = Math.floor(c.y);
-  return isShop(d, x, y) && (wallF.get(`${d.kind}:${x}:${y}`) ?? 1) >= 0.5;
+  return isShop(d, x, y) && (RS.wallF.get(`${d.kind}:${x}:${y}`) ?? 1) >= 0.5;
 }
 /** What walls down works from: points buildings must not hide (cell units), how high each stands (storeys) and how
  *  many of the first get your own clearance (you, then your waypoints). */
@@ -505,13 +576,13 @@ export function wallTarget(v: View, d: District, x: number, y: number, shop: boo
 }
 /** Walls down, as a height factor for one building cell (1 = full, 0 = flat), eased over time. */
 function wallFactor(v: View, d: District, x: number, y: number, shop: boolean, st: number) {
-  const want = wallTarget(v, d, x, y, shop, st, { at: foci, z: fociZ, hero: heroFoci });
+  const want = wallTarget(v, d, x, y, shop, st, { at: RS.foci, z: RS.fociZ, hero: RS.heroFoci });
   const k = `${d.kind}:${x}:${y}`;
-  const f0 = wallF.get(k) ?? 1;
-  const f1 = f0 + (want - f0) * Math.min(1, frameDt / 160);
-  if (Math.abs(f1 - 1) < 0.01) wallF.delete(k); else wallF.set(k, f1);
+  const f0 = RS.wallF.get(k) ?? 1;
+  const f1 = f0 + (want - f0) * Math.min(1, RS.frameDt / 160);
+  if (Math.abs(f1 - 1) < 0.01) RS.wallF.delete(k); else RS.wallF.set(k, f1);
   // 3D: the same factor as a number-keyed height ratio, so the GPU texture is updated without building strings per cell.
-  if (R3) { const nk = d.kind * 4096 + y * 64 + x; if (Math.abs(f1 - 1) < 0.01) wallN.delete(nk); else wallN.set(nk, shop ? (f1 < 0.5 ? 0 : Math.max(0.2 / st, f1)) : Math.max(0.35 / st, f1)); }
+  if (RS.R3) { const nk = d.kind * 4096 + y * 64 + x; if (Math.abs(f1 - 1) < 0.01) RS.wallN.delete(nk); else RS.wallN.set(nk, shop ? (f1 < 0.5 ? 0 : Math.max(0.2 / st, f1)) : Math.max(0.35 / st, f1)); }
   return f1;
 }
 
@@ -529,7 +600,7 @@ function cellSprites(ctx: CanvasRenderingContext2D, v: View, d: District, x: num
         // A shop's roof lifts off while you (or what you tapped) are inside.
         const full = st * sh;
         const f1 = wallFactor(v, d, x, y, shop, st);
-        const eff = (xx: number, yy: number) => storiesAt(d, xx, yy) * sh * (wallF.get(`${d.kind}:${xx}:${yy}`) ?? 1);
+        const eff = (xx: number, yy: number) => storiesAt(d, xx, yy) * sh * (RS.wallF.get(`${d.kind}:${xx}:${yy}`) ?? 1);
         if (shop && f1 < 0.5) {
           // Roof off: you see the shop floor, its shelves and the counter, inside low walls open only at the door.
           roomWalls(ctx, v, d, x, y, sh, true);
@@ -586,7 +657,7 @@ function cellSprites(ctx: CanvasRenderingContext2D, v: View, d: District, x: num
           ctx.lineWidth = 1;
           ctx.beginPath(); ctx.moveTo(N.x, N.y); ctx.lineTo(E.x, E.y); ctx.lineTo(S.x, S.y); ctx.lineTo(W.x, W.y); ctx.closePath(); ctx.stroke();
         };
-        if (!cutDown) cachedSprite(ctx, v, `${d.id}|${d.kind}:${x}:${y}|${+hideLeft}${+hideRight}|${+night}${+blackoutNow}`, x, y, h + sh * 0.9, paint);
+        if (!cutDown) cachedSprite(ctx, v, `${d.id}|${d.kind}:${x}:${y}|${+hideLeft}${+hideRight}|${+night}${+RS.blackoutNow}`, x, y, h + sh * 0.9, paint);
         else paint(ctx, v);
       },
     });
@@ -599,8 +670,8 @@ function cellSprites(ctx: CanvasRenderingContext2D, v: View, d: District, x: num
   if (tm === 'P') for (const { u, w, seed } of treesAt(x, y)) out.push({ depth: x + u + y + w, draw: () => tree(ctx, v, P(u, w), seed, now) });
   if (tm === 'F') out.push({ depth: depth, draw: () => fountain(ctx, v, x, y, now) });
   if (tm === 'B') out.push({ depth: depth - 0.2, draw: () => still('B', (c, w) => bench(c, w, x, y)) });
-  if (tm === 'b' && binOpen && binOpen.x === x && binOpen.y === y) {
-    const o = binOpen;
+  if (tm === 'b' && RS.binOpen && RS.binOpen.x === x && RS.binOpen.y === y) {
+    const o = RS.binOpen;
     out.push({ depth: x + 0.6 + y + 0.6, draw: () => dumpster(ctx, v, x, y, 'body') });
     // The raised lid before your head (decision 173): the head always reads, popping out from under it.
     out.push({ depth: x + 0.6 + y + 0.6 + 0.005, draw: () => dumpster(ctx, v, x, y, 'lid', o.k, o.side) });
@@ -996,11 +1067,10 @@ function gateSign(ctx: CanvasRenderingContext2D, v: View, d: District, x: number
  * makes a model blink. Keyed per person or thing; entries not touched for a while are dropped.
  */
 export const FADE = { in: 300, hold: 500, out: 500 };
-const fades = new Map<string, { a: number; lastSeen: number; touched: number }>();
 export function fadeOf(key: string, visible: boolean, now: number, dtMs: number): number {
-  let f = fades.get(key);
+  let f = RS.fades.get(key);
   if (visible) {
-    if (!f) { f = { a: 0, lastSeen: now, touched: now }; fades.set(key, f); }
+    if (!f) { f = { a: 0, lastSeen: now, touched: now }; RS.fades.set(key, f); }
     f.lastSeen = now; f.touched = now;
     f.a = Math.min(1, f.a + dtMs / FADE.in);
     return f.a;
@@ -1009,37 +1079,28 @@ export function fadeOf(key: string, visible: boolean, now: number, dtMs: number)
   f.touched = now;
   if (now - f.lastSeen < FADE.hold) { f.a = Math.min(1, f.a + dtMs / FADE.in); return f.a; }
   f.a -= dtMs / FADE.out;
-  if (f.a <= 0) { fades.delete(key); return 0; }
+  if (f.a <= 0) { RS.fades.delete(key); return 0; }
   return f.a;
 }
 /** Forget every fade (tests). */
-export const clearFades = () => fades.clear();
-const sweepFades = (now: number) => { for (const [k, f] of fades) if (now - f.touched > 2000) fades.delete(k); };
+export const clearFades = () => RS.fades.clear();
+const sweepFades = (now: number) => { for (const [k, f] of RS.fades) if (now - f.touched > 2000) RS.fades.delete(k); };
 
 // ---------- dead drops (key shards) ----------
 /** Where you're headed (a couch, the safehouse, a friend's car): its pin, route and rings share one gold (decision 138). */
 export const GPS = '#ffd646';
-let gpsCache: { key: string; at: Pos; path: Pos[] } | null = null;
 /** The street route from `from` to the goal, re-planned only once you've moved off the last plan's start. */
 function gpsPath(s: SimState, from: Pos, to: Pos): Pos[] {
   const key = `${s.d}|${to.x},${to.y}`;
-  if (gpsCache && gpsCache.key === key && Math.hypot(gpsCache.at.x - from.x, gpsCache.at.y - from.y) < 2) return gpsCache.path;
-  gpsCache = { key, at: { ...from }, path: grid(s).path(from, to) };
-  return gpsCache.path;
+  if (RS.gpsCache && RS.gpsCache.key === key && Math.hypot(RS.gpsCache.at.x - from.x, RS.gpsCache.at.y - from.y) < 2) return RS.gpsCache.path;
+  RS.gpsCache = { key, at: { ...from }, path: grid(s).path(from, to) };
+  return RS.gpsCache.path;
 }
-/** The GPS goal on the ground (decision 138): a gold pin where it is and, while it waits for you, the street route there
- *  plus, with someone, the one block you may stray from them. The same gold ring marks it in every zoom-out. */
-/** A waypoint you set on the city map (interactability pass, Dec 2026): drawn like a goal when no goal is on your GPS. */
-/** `at`: the exact spot pressed (continuous tile units), null while the route only leads out of this district;
- *  `walk`: the street tile the route ends on. */
-let pin: { at: Pos | null; walk: Pos } | null = null;
-/** Debug only: draw the hunters' plan after they lose you (decision 176's amber line, search circle and gap bar). */
-let huntDebug = false;
-export function setHuntDebug(on: boolean) { huntDebug = on; }
-export function setPin(p: { at: Pos | null; walk: Pos } | null) { pin = p; }
+export function setHuntDebug(on: boolean) { RS.huntDebug = on; }
+export function setPin(p: { at: Pos | null; walk: Pos } | null) { RS.pin = p; }
 function gpsGround(ctx: CanvasRenderingContext2D, v: View, s: SimState, now: number) {
-  const g0 = gpsGoal(s), pinOnly = !g0 && pin;
-  const e = g0 ?? (pin ? { npc: null, at: pin.walk, since: 0, live: false } : null);
+  const g0 = gpsGoal(s), pinOnly = !g0 && RS.pin;
+  const e = g0 ?? (RS.pin ? { npc: null, at: RS.pin.walk, since: 0, live: false } : null);
   if (!e) return;
   const r = s.runner, ring = (p: Pos, R: number) => ctx.ellipse(p.x, p.y, (R * v.tw) / Math.SQRT2 / SCALE, (R * th(v)) / Math.SQRT2 / SCALE, 0, 0, 7);
   ctx.save();
@@ -1067,7 +1128,7 @@ function gpsGround(ctx: CanvasRenderingContext2D, v: View, s: SimState, now: num
     }
   }
   // The pin: a pulsing gold ring on the ground, on the exact spot pressed on the map when it's a map waypoint.
-  const exact = pinOnly && pin!.at ? pin!.at : null;
+  const exact = pinOnly && RS.pin!.at ? RS.pin!.at : null;
   const gc = exact ? spotToCell(exact) : tileToCell(e.at), gp = toScreen(v, gc.x, gc.y), pulse = (Math.sin(now / 260) + 1) / 2;
   if (exact) {
     // Pressed inside a building or a park: the route ends at the nearest street; a fine gold line goes the last bit.
@@ -1158,14 +1219,12 @@ function deadDrop(ctx: CanvasRenderingContext2D, p: { x: number; y: number }, sc
 }
 
 // ---------- the ping's suspect picture (playtest feedback) ----------
-/** What the hunters think you look like, drawn once per zoom: your known outfit tinted red, or a dark "?" silhouette while they have no description. */
-let ghostCache: { key: string; L: Layer; w: number; h: number } | null = null;
 function ghostLayer(v: View, dpr: number, look: Look | null) {
   const K = 1.7; // larger than life, so it reads as a projection, not a person
   const w = v.tw * 0.5 * K, h = v.tw * 0.62 * K;
   const key = `${v.tw.toFixed(2)}|${dpr}|${look ?? '?'}`;
-  if (ghostCache?.key === key) return ghostCache;
-  const L = ghostCache?.L ?? makeLayer();
+  if (RS.ghostCache?.key === key) return RS.ghostCache;
+  const L = RS.ghostCache?.L ?? RS.makeLayer();
   (L as { isolate?: boolean }).isolate = true;
   L.width = Math.ceil(w * dpr); L.height = Math.ceil(h * dpr);
   const c = L.getContext('2d')!;
@@ -1181,8 +1240,8 @@ function ghostLayer(v: View, dpr: number, look: Look | null) {
     c.font = `800 ${Math.round(v.tw * 0.16 * K)}px system-ui`; c.textAlign = 'center'; c.textBaseline = 'middle';
     c.fillStyle = `rgba(${dangerRGB},0.95)`; c.fillText('?', w / 2, h * 0.32);
   }
-  ghostCache = { key, L, w, h };
-  return ghostCache;
+  RS.ghostCache = { key, L, w, h };
+  return RS.ghostCache;
 }
 /** A glitching hologram of the suspect over the ping's centre: sliced, jittered and flickering, like a bad signal. */
 function pingGhost(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y: number }, look: Look | null, fade: number, now: number) {
@@ -1403,10 +1462,8 @@ export type Bubble = { who: { kind: 'npc' | 'hunter' | 'rival' | 'runner'; id: n
 const GM = 220;
 /** An offscreen 2D layer: a canvas in the browser, a recorded Skia picture in the React Native port. */
 export type Layer = { width: number; height: number; getContext(kind: '2d'): CanvasRenderingContext2D | null };
-let makeLayer: () => Layer = () => document.createElement('canvas');
 /** Swap how offscreen layers are made (the React Native port draws them with Skia). */
-export function setLayerFactory(f: () => Layer) { makeLayer = f; gcache = null; bcache.clear(); atlas = null; scene3 = null; }
-let gcache: { c: Layer; key: string; base: string; tw: number; w: number; cam: Pos; cy: number } | null = null;
+export function setLayerFactory(f: () => Layer) { RS.makeLayer = f; resetRender('layer'); }
 function drawGround(ctx: CanvasRenderingContext2D, v: View, d: District) {
   const dpr = ctx.getTransform().a || 1;
   const base = `${d.id}|${d.key}|${Object.keys(d.gates).join("")}|${v.w}|${v.h}|${dpr}`;
@@ -1414,15 +1471,15 @@ function drawGround(ctx: CanvasRenderingContext2D, v: View, d: District) {
   // While the zoom is moving (the chase zoom when you're spotted, a cutscene), stretch the cached ground instead of
   // redrawing the whole district into a new layer every frame (playtest feedback: a call that started a chase dropped
   // the frame rate). It is redrawn sharp once the zoom settles, or if the stretched layer no longer covers the screen.
-  if (gcache && gcache.base === base && gcache.key !== key && !twStable) {
-    const k = v.tw / gcache.tw, S = toScreen(v, gcache.cam.x, gcache.cam.y);
-    const x0 = S.x - k * (gcache.w / 2 + GM), y0 = S.y - k * (gcache.cy + GM), W = k * (v.w + 2 * GM), H = k * (v.h + 2 * GM);
-    if (x0 <= 0 && y0 <= 0 && x0 + W >= v.w && y0 + H >= v.h) { ctx.drawImage(gcache.c as unknown as CanvasImageSource, x0, y0, W, H); return; }
+  if (RS.gcache && RS.gcache.base === base && RS.gcache.key !== key && !RS.twStable) {
+    const k = v.tw / RS.gcache.tw, S = toScreen(v, RS.gcache.cam.x, RS.gcache.cam.y);
+    const x0 = S.x - k * (RS.gcache.w / 2 + GM), y0 = S.y - k * (RS.gcache.cy + GM), W = k * (v.w + 2 * GM), H = k * (v.h + 2 * GM);
+    if (x0 <= 0 && y0 <= 0 && x0 + W >= v.w && y0 + H >= v.h) { ctx.drawImage(RS.gcache.c as unknown as CanvasImageSource, x0, y0, W, H); return; }
   }
-  const S = gcache ? toScreen(v, gcache.cam.x, gcache.cam.y) : null;
-  const dx = S ? S.x - v.w / 2 : 0, dy = S && gcache ? S.y - gcache.cy : 0;
-  if (!gcache || gcache.key !== key || Math.abs(dx) > GM - 8 || Math.abs(dy) > GM - 8) {
-    const c = gcache?.key === key ? gcache.c : makeLayer();
+  const S = RS.gcache ? toScreen(v, RS.gcache.cam.x, RS.gcache.cam.y) : null;
+  const dx = S ? S.x - v.w / 2 : 0, dy = S && RS.gcache ? S.y - RS.gcache.cy : 0;
+  if (!RS.gcache || RS.gcache.key !== key || Math.abs(dx) > GM - 8 || Math.abs(dy) > GM - 8) {
+    const c = RS.gcache?.key === key ? RS.gcache.c : RS.makeLayer();
     c.width = Math.ceil((v.w + 2 * GM) * dpr); c.height = Math.ceil((v.h + 2 * GM) * dpr);
     const gx = c.getContext('2d')!;
     gx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1435,13 +1492,12 @@ function drawGround(ctx: CanvasRenderingContext2D, v: View, d: District) {
         if (p.x < -vc.tw || p.x > vc.w + vc.tw || p.y < -vc.tw || p.y > vc.h + vc.tw) continue;
         ground(gx, vc, d, x, y, g.rows[y][x] as Cell);
       }
-    gcache = { c, key, base, tw: v.tw, w: v.w, cam: { ...v.cam }, cy: v.cy };
+    RS.gcache = { c, key, base, tw: v.tw, w: v.w, cam: { ...v.cam }, cy: v.cy };
   }
-  const S2 = toScreen(v, gcache.cam.x, gcache.cam.y);
-  ctx.drawImage(gcache.c as unknown as CanvasImageSource, S2.x - v.w / 2 - GM, S2.y - gcache.cy - GM, v.w + 2 * GM, v.h + 2 * GM);
+  const S2 = toScreen(v, RS.gcache.cam.x, RS.gcache.cam.y);
+  ctx.drawImage(RS.gcache.c as unknown as CanvasImageSource, S2.x - v.w / 2 - GM, S2.y - RS.gcache.cy - GM, v.w + 2 * GM, v.h + 2 * GM);
 }
 // ---------- night (decisions 99–104) ----------
-let shadeLayer: Layer | null = null;
 /** Dark over everything, with holes under every light and along every beam. Drawn at half resolution into its own layer. */
 /** Ladder stroke widths on screen (decision 177): a rail and its outline, both growing with the zoom. */
 export const ladderWidth = (tw: number) => { const fill = Math.max(1.6, tw / 34); return { fill, edge: fill + 2 * Math.max(1, tw / 90) }; };
@@ -1450,8 +1506,6 @@ function strokeLadder(ctx: CanvasRenderingContext2D, pts: number[], w: number, c
   for (let i = 0; i < pts.length; i += 4) { ctx.moveTo(pts[i], pts[i + 1]); ctx.lineTo(pts[i + 2], pts[i + 3]); }
   ctx.stroke(); ctx.restore();
 }
-/** This frame's ladders (2D, night): their strokes and the outlines of the buildings drawn in front of them. */
-let ladderGlow: { pts: number[]; w: number; hulls: { x: number; y: number }[][] }[] = [];
 /** Screen outlines of the buildings near cell (x, y) that are drawn after it (in front), at their current walls-down height. */
 function frontHulls(v: View, d: District, x: number, y: number, sh: number) {
   const out: { x: number; y: number }[][] = [], rows = d.grid.rows;
@@ -1459,7 +1513,7 @@ function frontHulls(v: View, d: District, x: number, y: number, sh: number) {
     const X = x + i, Y = y + j;
     if (i + j === 0 || !rows[Y] || X >= rows[Y].length) continue;
     if (rows[Y][X] !== '#' && !isShop(d, X, Y)) continue;
-    const h = storiesAt(d, X, Y) * sh * (wallF.get(`${d.kind}:${X}:${Y}`) ?? 1);
+    const h = storiesAt(d, X, Y) * sh * (RS.wallF.get(`${d.kind}:${X}:${Y}`) ?? 1);
     const N = toScreen(v, X, Y), E = toScreen(v, X + 1, Y), S = toScreen(v, X + 1, Y + 1), W = toScreen(v, X, Y + 1);
     out.push([W, S, E, lift(E, h), lift(N, h), lift(W, h)]);
   }
@@ -1467,14 +1521,14 @@ function frontHulls(v: View, d: District, x: number, y: number, sh: number) {
 }
 function nightShade(ctx: CanvasRenderingContext2D, v: View, s: SimState, k: number, lights: { x: number; y: number; r: number; k: number }[], fans: { x: number; y: number }[][]) {
   const q = 0.34, w = Math.ceil(v.w * q), h = Math.ceil(v.h * q); // soft darkness needs few pixels (decision 74)
-  const L = shadeLayer ?? (shadeLayer = makeLayer());
+  const L = RS.shadeLayer ?? (RS.shadeLayer = RS.makeLayer());
   (L as { isolate?: boolean }).isolate = true;
-  if (L.width !== w || L.height !== h) { L.width = w; L.height = h; shadeSig = ''; }
+  if (L.width !== w || L.height !== h) { L.width = w; L.height = h; RS.shadeSig = ''; }
   // Battery (decision 74): with no beam in view and the camera still, last frame's darkness is still right.
   const rc = tileToCell(s.runner.pos), rp = toScreen(v, rc.x, rc.y);
-  const sig = fans.length ? '' : [Math.round(toScreen(v, 0, 0).x), Math.round(toScreen(v, 0, 0).y), v.tw.toFixed(2), k.toFixed(2), blackout(s) ? 1 : 0, lights.length, lights.reduce((a, l) => a + Math.round(l.x * 7 + l.y * 13), 0), ladderGlow.length, Math.round(rp.x), Math.round(rp.y), v.w, v.h].join(',');
-  if (sig && sig === shadeSig) { ctx.drawImage(L as unknown as CanvasImageSource, 0, 0, v.w, v.h); return; }
-  shadeSig = sig;
+  const sig = fans.length ? '' : [Math.round(toScreen(v, 0, 0).x), Math.round(toScreen(v, 0, 0).y), v.tw.toFixed(2), k.toFixed(2), blackout(s) ? 1 : 0, lights.length, lights.reduce((a, l) => a + Math.round(l.x * 7 + l.y * 13), 0), RS.ladderGlow.length, Math.round(rp.x), Math.round(rp.y), v.w, v.h].join(',');
+  if (sig && sig === RS.shadeSig) { ctx.drawImage(L as unknown as CanvasImageSource, 0, 0, v.w, v.h); return; }
+  RS.shadeSig = sig;
   const c = L.getContext('2d')!;
   c.setTransform(q, 0, 0, q, 0, 0);
   c.globalCompositeOperation = 'source-over';
@@ -1493,7 +1547,7 @@ function nightShade(ctx: CanvasRenderingContext2D, v: View, s: SimState, k: numb
     c.beginPath(); c.ellipse(p.x, p.y - R * 0.2, R, R * 0.7, 0, 0, 7); c.fill();
   }
   // Ladders glow through the veil (reflective paint, decision 177), except where a building in front covers them.
-  for (const lg of ladderGlow) {
+  for (const lg of RS.ladderGlow) {
     c.save(); c.beginPath(); c.rect(-v.w, -v.h, v.w * 3, v.h * 3);
     for (const hl of lg.hulls) { c.moveTo(hl[0].x, hl[0].y); for (const p of hl.slice(1)) c.lineTo(p.x, p.y); c.closePath(); }
     c.clip('evenodd');
@@ -1527,9 +1581,6 @@ function beamFan(s: SimState, h: Hunter): { x: number; y: number }[] {
   }
   return pts.map((p) => p); // tile space; converted per view in drawBeam / nightShade
 }
-let beamView: View | null = null;
-let lidLayer: Layer | null = null;
-let shadeSig = '';
 const fanToScreen = (v: View, f: Pos[]) => f.map((p) => { const c = tileToCell(p); return toScreen(v, c.x, c.y); });
 /** The beam itself: a cool white cone over the dark, brightest at the lamp, and a glare when it's on you. */
 function drawBeam(ctx: CanvasRenderingContext2D, v: View, s: SimState, h: Hunter, fan: Pos[], onYou: boolean, now: number) {
@@ -1563,7 +1614,7 @@ function drawBeam(ctx: CanvasRenderingContext2D, v: View, s: SimState, h: Hunter
     ctx.beginPath(); ctx.moveTo(o.x - R * 1.6, o.y - lift0); ctx.lineTo(o.x + R * 1.6, o.y - lift0); ctx.stroke();
   }
   ctx.restore();
-  void s; void beamView;
+  void s; void RS.beamView;
 }
 /** Cells whose things you can't see from inside a dumpster unless they're in the slit: props, interactables. */
 const LID_HIDES = new Set<Cell>(['b', 'B', 'F', 'C', 'W', 'S', 'V', 'T', 'N', 'K']);
@@ -1572,9 +1623,6 @@ const LID_HIDES = new Set<Cell>(['b', 'B', 'F', 'C', 'W', 'S', 'V', 'T', 'N', 'K
 export const PEEK_ANIM = { open: 220, shut: 160, lift: 0.8 };
 /** A dumpster's rim above its floor, in figure units of a big (hero) figure: 0.21 tile widths over 0.0155. */
 const BIN_RIM = 13.5;
-/** The dumpster you're peeking out of this frame (cell, how far its lid is up, over which edge), else null. */
-let binOpen: { x: number; y: number; k: number; side: BinSide } | null = null;
-const peekAnim: Anim = { x: 0, y: 0, phase: 0, face: 1, moving: 0 };
 const PEEKP = new Float32Array(PN);
 /** Your pose peeking out (decision 173): sunk under the rim with the lid down, head and hands up over it at `k` = 1,
  *  with a slow look left and right. */
@@ -1587,16 +1635,14 @@ function peekPose(rp: Float32Array | null, k: number, now: number) {
   P[PHX] = 0.25 * Math.sin(now / 900) * k; P[PHY] = 0;
   return P;
 }
-/** How far the lid is up (0..1) and over which edge; eased per frame. One dumpster at a time: yours. */
-const peekA = { k: 0, side: 0 as BinSide, at: 0 };
 export function peekOpen(s: SimState, now: number) {
-  const r = s.runner, want = r.hiding && r.peek != null && !s.travel ? 1 : 0, dt = Math.max(0, Math.min(100, now - peekA.at));
-  peekA.at = now;
-  if (r.peek != null && (peekA.k < 0.05 || r.peek === peekA.side)) peekA.side = r.peek;
-  else if (r.peek != null && r.peek !== peekA.side) { peekA.k = Math.max(0, peekA.k - dt / PEEK_ANIM.shut); if (peekA.k <= 0) peekA.side = r.peek; return { k: peekA.k, side: peekA.side }; }
-  peekA.k = want ? Math.min(1, peekA.k + dt / PEEK_ANIM.open) : Math.max(0, peekA.k - dt / PEEK_ANIM.shut);
-  if (!r.hiding) peekA.k = 0;
-  return { k: peekA.k, side: peekA.side };
+  const r = s.runner, want = r.hiding && r.peek != null && !s.travel ? 1 : 0, dt = Math.max(0, Math.min(100, now - RS.peekA.at));
+  RS.peekA.at = now;
+  if (r.peek != null && (RS.peekA.k < 0.05 || r.peek === RS.peekA.side)) RS.peekA.side = r.peek;
+  else if (r.peek != null && r.peek !== RS.peekA.side) { RS.peekA.k = Math.max(0, RS.peekA.k - dt / PEEK_ANIM.shut); if (RS.peekA.k <= 0) RS.peekA.side = r.peek; return { k: RS.peekA.k, side: RS.peekA.side }; }
+  RS.peekA.k = want ? Math.min(1, RS.peekA.k + dt / PEEK_ANIM.open) : Math.max(0, RS.peekA.k - dt / PEEK_ANIM.shut);
+  if (!r.hiding) RS.peekA.k = 0;
+  return { k: RS.peekA.k, side: RS.peekA.side };
 }
 /** The view from inside a dumpster (decision 173): with the lid down there is none, only footsteps; peeking, a cone
  *  from the middle of the edge you peek over, widening as the lid comes up. */
@@ -1627,7 +1673,7 @@ function lidView(s: SimState, now: number) {
     const pts = fanScreen(v);
     // Grey wash over everything outside the view: the map stays readable, nothing alive shows.
     const q = 0.5, w = Math.ceil(v.w * q), hh = Math.ceil(v.h * q);
-    const L = lidLayer ?? (lidLayer = makeLayer());
+    const L = RS.lidLayer ?? (RS.lidLayer = RS.makeLayer());
     (L as { isolate?: boolean }).isolate = true;
     if (L.width !== w || L.height !== hh) { L.width = w; L.height = hh; }
     const c = L.getContext('2d')!;
@@ -1673,26 +1719,25 @@ function lidView(s: SimState, now: number) {
 }
 /** Asleep (playtest feedback): eyes shut. The street goes dark around you; nobody alive shows, only the red pulse of
  *  footsteps you half hear when a hunter comes within 12 tiles. */
-let sleepAlpha = 0, sleepAt = 0;
 function sleepView(s: SimState, now: number) {
   const r = s.runner;
-  if (now - sleepAt > 500) sleepAlpha = 0; // a fresh sleep fades in
-  sleepAt = now;
-  sleepAlpha = Math.min(1, sleepAlpha + frameDt / 900);
+  if (now - RS.sleepAt > 500) RS.sleepAlpha = 0; // a fresh sleep fades in
+  RS.sleepAt = now;
+  RS.sleepAlpha = Math.min(1, RS.sleepAlpha + RS.frameDt / 900);
   const has = (p: Pos) => Math.hypot(p.x - r.pos.x, p.y - r.pos.y) < 1.5;
   const ring = (v: View) => { const c = tileToCell(r.pos), p = toScreen(v, c.x, c.y), R = v.tw * 0.55; return Array.from({ length: 12 }, (_, i) => ({ x: p.x + Math.cos((i / 12) * Math.PI * 2) * R, y: p.y + Math.sin((i / 12) * Math.PI * 2) * R * 0.5 })); };
   const draw = (ctx: CanvasRenderingContext2D, v: View) => {
     const c = tileToCell(r.pos), p = toScreen(v, c.x, c.y);
     ctx.save();
     const grd = ctx.createRadialGradient(p.x, p.y - 8 * (v.tw / 64), v.tw * 0.25, p.x, p.y - 8 * (v.tw / 64), v.tw * 1.4);
-    grd.addColorStop(0, `rgba(2,3,8,${0.55 * sleepAlpha})`); grd.addColorStop(1, `rgba(2,3,8,${0.96 * sleepAlpha})`);
+    grd.addColorStop(0, `rgba(2,3,8,${0.55 * RS.sleepAlpha})`); grd.addColorStop(1, `rgba(2,3,8,${0.96 * RS.sleepAlpha})`);
     ctx.fillStyle = grd; ctx.fillRect(0, 0, v.w, v.h);
     for (const h of huntersHere(s)) {
       const d = Math.hypot(h.pos.x - r.pos.x, h.pos.y - r.pos.y);
       if (d > 12) continue;
       const hc = tileToCell(h.pos), hp = toScreen(v, hc.x, hc.y);
       const ang = Math.atan2(hp.y - p.y, hp.x - p.x), R = v.tw * 0.9, k = (now / 700 + h.id * 0.3) % 1;
-      ctx.strokeStyle = `rgba(${dangerRGB},${(1 - k) * (1 - d / 14) * 0.9 * sleepAlpha})`; ctx.lineWidth = 2.5;
+      ctx.strokeStyle = `rgba(${dangerRGB},${(1 - k) * (1 - d / 14) * 0.9 * RS.sleepAlpha})`; ctx.lineWidth = 2.5;
       ctx.beginPath(); ctx.arc(p.x + Math.cos(ang) * R, p.y + Math.sin(ang) * R * 0.6, 6 + k * 16, ang - 0.9, ang + 0.9); ctx.stroke();
     }
     ctx.restore();
@@ -1783,16 +1828,16 @@ function hunterLevel(s: SimState, h: Hunter): { pos: Pos; h: number } {
 }
 export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, now: number, dtMs: number, bubbles: Bubble[], target: Pos | null = null, spot: Pos | null = null, waypoints: Pos[] = []) {
   // Sprites only pay off at a steady zoom: while the camera zooms, buildings draw directly.
-  twStable = Math.abs(v.tw - lastTw) < 1e-6; lastTw = v.tw;
+  RS.twStable = Math.abs(v.tw - RS.lastTw) < 1e-6; RS.lastTw = v.tw;
   const d = CITY[s.d], g = grid(s);
   const nightK = v.scene ? Math.max(nightOf(s.t), v.scene.night) : nightOf(s.t);
   const night = nightK > 0.5;
-  blackoutNow = blackout(s);
+  RS.blackoutNow = blackout(s);
   // Hiding in a dumpster (decision 104): only a slit of view from under the lid; the rest is a grey, still map.
   const lid = s.runner.hiding && !s.travel ? lidView(s, now) : s.runner.sleep && !s.travel ? sleepView(s, now) : null;
   const inLid = (p: Pos) => !lid || lid.has(p);
-  { const r0 = s.runner, c0 = r0.bin && lid && r0.hiding ? cellOf(r0.bin) : null; binOpen = c0 && peekA.k > 0.01 ? { x: c0.x, y: c0.y, k: ease(0, peekA.k), side: peekA.side } : null; }
-  const use3 = !!R3;
+  { const r0 = s.runner, c0 = r0.bin && lid && r0.hiding ? cellOf(r0.bin) : null; RS.binOpen = c0 && RS.peekA.k > 0.01 ? { x: c0.x, y: c0.y, k: ease(0, RS.peekA.k), side: RS.peekA.side } : null; }
+  const use3 = !!RS.R3;
   if (use3) ctx.clearRect(0, 0, v.w, v.h);
   else { ctx.fillStyle = '#1b1f27'; ctx.fillRect(0, 0, v.w, v.h); }
   if (use3 && v.stage) { drawStage(ctx, v, s, d, now, dtMs); return; }
@@ -1803,10 +1848,10 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   const R = roofs(s), up = onRoof(s);
   const seenAt = (p: Pos, z: number) => (z > 0 && !up ? seesAcross(R, g, s.runner.pos, 0, p, 1, 40) : seen(p));
   const me = runnerLevel(s);
-  frameDt = dtMs;
+  RS.frameDt = dtMs;
   const wps = s.travel ? [] : waypoints.map(tileToCell);
-  heroFoci = 1 + wps.length;
-  foci = s.travel ? [] : [tileToCell(me.pos), ...wps, ...(target ? [tileToCell(target)] : []), ...(spot ? [tileToCell(spot)] : []),
+  RS.heroFoci = 1 + wps.length;
+  RS.foci = s.travel ? [] : [tileToCell(me.pos), ...wps, ...(target ? [tileToCell(target)] : []), ...(spot ? [tileToCell(spot)] : []),
     ...huntersHere(s).filter((h) => h.mode !== 'patrol' && seen(h.pos)).map((h) => tileToCell(h.pos)),
     // A night at a host's: their house opens up (decision 75).
     ...(s.stay ? [{ x: s.stay.house.x + 0.5, y: s.stay.house.y + 0.5 }] : []),
@@ -1815,7 +1860,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   // How high each focus stands (decision 174). Up on a roof, what you tapped and your waypoints are up there too (the
   // roof's height under them); hunters stand where they are; people and houses are on the street.
   const upHere = (p: Pos | null | undefined) => (me.h > 0 && p ? roofStoreys(R, p) : 0);
-  fociZ = s.travel ? [] : [me.h, ...wps.map((w) => upHere({ x: w.x * SCALE, y: w.y * SCALE })), ...(target ? [upHere(target)] : []), ...(spot ? [upHere(spot)] : []),
+  RS.fociZ = s.travel ? [] : [me.h, ...wps.map((w) => upHere({ x: w.x * SCALE, y: w.y * SCALE })), ...(target ? [upHere(target)] : []), ...(spot ? [upHere(spot)] : []),
     ...huntersHere(s).filter((h) => h.mode !== 'patrol' && seen(h.pos)).map((h) => hunterLevel(s, h).h)];
   // Visible cell range (generous margin for tall buildings).
   const inView = (x: number, y: number) => {
@@ -1838,7 +1883,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   // Roof gear without 3D (decision 174): ladders as two rails up the wall, cables as a sagging line between masts.
   // Ladders (decision 177): safety yellow over a near-black outline, so they stand out on every wall; at night their
   // strokes are also cut out of the night veil (nightShade), where no building in front covers them.
-  ladderGlow = [];
+  RS.ladderGlow = [];
   for (const l of R.ladders) {
     const c = tileToCell(l.foot), hgt = storiesAt(d, l.cell.x, l.cell.y);
     if (!inView(Math.floor(c.x), Math.floor(c.y))) continue;
@@ -1851,11 +1896,11 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       return { pts, sh, w: ladderWidth(v.tw) };
     };
     // 3D draws the ladder itself; its glow still has to get through the veil laid over the 3D view.
-    if (use3) { if (nightK > 0) { const k = strokes(); ladderGlow.push({ pts: k.pts, w: k.w.edge, hulls: frontHulls(v, d, l.cell.x, l.cell.y, k.sh) }); } continue; }
+    if (use3) { if (nightK > 0) { const k = strokes(); RS.ladderGlow.push({ pts: k.pts, w: k.w.edge, hulls: frontHulls(v, d, l.cell.x, l.cell.y, k.sh) }); } continue; }
     sprites.push({ depth: l.cell.x + l.cell.y + 1.45, draw: () => {
       const { pts, sh, w } = strokes();
       strokeLadder(ctx, pts, w.edge, LADDER.edge); strokeLadder(ctx, pts, w.fill, LADDER.fill);
-      if (nightK > 0) ladderGlow.push({ pts, w: w.edge, hulls: frontHulls(v, d, l.cell.x, l.cell.y, sh) });
+      if (nightK > 0) RS.ladderGlow.push({ pts, w: w.edge, hulls: frontHulls(v, d, l.cell.x, l.cell.y, sh) });
     } });
   }
   if (!use3) {
@@ -1875,7 +1920,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   }
   // Lamps, lit doorways and phone booths throw pools of light on the ground (the same sources the rules use, decision 99).
   // A copy: headlights (decision 188) join the district's lamps for this frame.
-  const lights = nightK > 0 && !blackoutNow ? [...districtLight(s.d).sources] : [];
+  const lights = nightK > 0 && !RS.blackoutNow ? [...districtLight(s.d).sources] : [];
   if (lights.length && !use3) {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
@@ -1960,7 +2005,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   // The hunt after they lost you (decision 176), in amber: a debug view only since the owner's QA round (the hero can't
   // see the hunters' plan). Closing in: a dashed line from where they last saw you to where they expect you, and a mark
   // on that spot. Searching: a dashed circle that widens round the spot, and a bar where a hunter holds the gap behind you.
-  const hu = huntDebug ? huntHere(s) : null;
+  const hu = RS.huntDebug ? huntHere(s) : null;
   if (hu && !lid) {
     const at = tileToCell(hu.at), p = toScreen(v, at.x, at.y);
     ctx.save();
@@ -2044,7 +2089,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     overlays.push(() => pingGhost(ctx, v, gp, known, gf, now));
   }
   drawnNpcs.length = 0; drawnHunters.length = 0; drawnRivals.length = 0;
-  for (const gl of glows) if (gl.kind === 'spot' && inLid(gl.p)) overlays.push(() => (gl.shape?.length ? rimShape(ctx, v, gl.shape, gl, now) : rimCell(ctx, v, gl.p, gl, now)));
+  for (const gl of RS.glows) if (gl.kind === 'spot' && inLid(gl.p)) overlays.push(() => (gl.shape?.length ? rimShape(ctx, v, gl.shape, gl, now) : rimCell(ctx, v, gl.p, gl, now)));
   const stillInView = new Set<string>();
   // A friend's car, waiting at the curb where you're both walking to (lift): a real car in the traffic (sim.ts liftCar),
   // drawn with the rest; its pin's badge goes over the meeting point.
@@ -2072,12 +2117,12 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     if (!inLid(n.pos)) continue;
     // Indoors, people only show (and can be tapped) once the roof is off: near you, or in your room (decision 73).
     // The test is the roof as drawn, so a person never shows through it, and they go as soon as it closes (no fade-out hold).
-    if (underRoof(d, n.pos)) { fades.delete(`n${s.d}:${n.id}`); continue; }
+    if (underRoof(d, n.pos)) { RS.fades.delete(`n${s.d}:${n.id}`); continue; }
     const fa = fadeOf(`n${s.d}:${n.id}`, seen(n.pos), now, dtMs) * (drives ? boardAlpha(s, drives) : 1);
     if (fa <= 0) continue;
     const vk = `${s.d}:${n.id}`;
     stillInView.add(vk);
-    if (!inViewSince.has(vk)) inViewSince.set(vk, now);
+    if (!RS.inViewSince.has(vk)) RS.inViewSince.set(vk, now);
     const a = animate(`n${s.d}:${n.id}`, n.pos, dtMs);
     const cc = tileToCell(a);
     // The one you're talking to turns to you and listens.
@@ -2101,7 +2146,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       },
     });
   }
-  for (const k of [...inViewSince.keys()]) if (!stillInView.has(k)) inViewSince.delete(k);
+  for (const k of [...RS.inViewSince.keys()]) if (!stillInView.has(k)) RS.inViewSince.delete(k);
   sweepFades(now);
   // A local about to call you in (decision 103): a phone over their head and a ring running out.
   const cw = s.callWarn;
@@ -2131,7 +2176,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       overlays.push(() => { const p = toScreen(v, cc.x, cc.y); figure(ctx, v, p, 'hunter', animate(`h${h.id}`, h.pos, 0), hash(h.id, 9, 2), { alpha: 0.55, app: h.app, nemesis: !!h.nemesis }); badge(ctx, p.x, p.y - 34 * scale, WORLD_SIGN.reveal, 6 * scale, NEON.danger); });
       continue;
     }
-    if (!hl.h && underRoof(d, h.pos)) { fades.delete(`h${h.id}`); continue; }
+    if (!hl.h && underRoof(d, h.pos)) { RS.fades.delete(`h${h.id}`); continue; }
     if (hfa <= 0) continue;
     const a = animate(`h${h.id}`, hl.pos, dtMs, hunterRuns(s, h));
     const cc = tileToCell(a);
@@ -2172,7 +2217,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     if (!b || x.d !== s.d || !inLid(b.pos)) continue;
     const bl = b.move ? between(b.move.from, b.move.to, b.move.h0, b.move.h1, Math.min(1, Math.max(0, (s.t - b.move.t0) / Math.max(1e-6, b.move.until - b.move.t0))), b.move.verb, b.move.cable !== undefined ? R.cables[b.move.cable] : undefined)
       : { pos: b.pos, h: b.z ? roofStoreys(R, b.pos) : 0 };
-    if (!bl.h && underRoof(d, b.pos)) { fades.delete(`x${x.id}`); continue; }
+    if (!bl.h && underRoof(d, b.pos)) { RS.fades.delete(`x${x.id}`); continue; }
     const held = b.caughtAt !== undefined ? Math.max(0, 1 - (s.t - b.caughtAt) / BODY.held) : 1;
     const fa = fadeOf(`x${x.id}`, seenAt(bl.pos, bl.h), now, dtMs) * Math.min(1, held * 3) * edgeFade(s.d, b.pos);
     if (fa <= 0) continue;
@@ -2241,18 +2286,18 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     const rlook: Look = v.scene?.figure === 'you-hooded' ? 'hacker' : r.look;
     // In a dumpster (decision 173) you are drawn in it: your marker over it, and your head over the edge you peek over.
     const inBin = r.hiding && r.bin && clip !== 'hideIn' ? r.bin : null;
-    const peekK = inBin ? ease(0, peekA.k) : 0, pe = inBin ? binEdge(inBin, peekA.side) : null;
+    const peekK = inBin ? ease(0, RS.peekA.k) : 0, pe = inBin ? binEdge(inBin, RS.peekA.side) : null;
     const cc = inBin && pe ? tileToCell({ x: inBin.x + (pe.o.x - inBin.x) * 0.85, y: inBin.y + (pe.o.y - inBin.y) * 0.85 }) : tileToCell(a);
     // Climbing into a bin you're already hidden, but we still see you sink in; popping out fades you back in.
     const hidden = runnerHidden(s) && clip !== 'hideIn';
     if (inBin && pe && peekK > 0.01) {
-      const pa = peekAnim, P = peekPose(rp, peekK, now);
+      const pa = RS.peekAnim, P = peekPose(rp, peekK, now);
       pa.x = cc.x; pa.y = cc.y; faceTo(pa, inBin, { x: pe.o.x + pe.n.x * 4, y: pe.o.y + pe.n.y * 4 });
       const bc = cellOf(inBin);
       sprites.push({
         depth: bc.x + 0.6 + bc.y + 0.6 + 0.01,
         draw: () => {
-          const p = toScreen(v, cc.x, cc.y), o = { big: true, hood: runnerHood, pose: P, rim: BIN_RIM };
+          const p = toScreen(v, cc.x, cc.y), o = { big: true, hood: RS.runnerHood, pose: P, rim: BIN_RIM };
           if (use3) people.push({ x: cc.x, y: cc.y, look: rlook, a: pa, seed: 0.31, o });
           else figure(ctx, v, p, rlook, pa, 0.31, o);
         },
@@ -2272,13 +2317,13 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
           const pulse = 1 + Math.sin(now / 350) * 0.06;
           ctx.fillStyle = `rgba(${col},0.22)`; ctx.strokeStyle = `rgba(${col},0.95)`; ctx.lineWidth = 2;
           ctx.beginPath(); ctx.ellipse(p.x, p.y, 11 * scale * pulse, 5.5 * scale * pulse, 0, 0, 7); ctx.fill(); ctx.stroke();
-          if (use3 && !s.stay) people.push({ x: cc.x, y: cc.y, z: me.h + sink, look: rlook, a, seed: 0.31, o: { lying: !!r.sleep, big: true, hood: runnerHood, pose: rp, alpha: ra } });
-          else if (!use3) figure(ctx, v, p, rlook, a, 0.31, { lying: !!r.sleep, big: true, hood: runnerHood, pose: rp, alpha: ra });
+          if (use3 && !s.stay) people.push({ x: cc.x, y: cc.y, z: me.h + sink, look: rlook, a, seed: 0.31, o: { lying: !!r.sleep, big: true, hood: RS.runnerHood, pose: rp, alpha: ra } });
+          else if (!use3) figure(ctx, v, p, rlook, a, 0.31, { lying: !!r.sleep, big: true, hood: RS.runnerHood, pose: rp, alpha: ra });
         }
         const susp = Math.max(0, ...huntersHere(s).map((h) => h.suspicion));
         overlays.push(() => {
           // X-ray outline so you never lose yourself behind buildings.
-          if (!hidden && !use3) figure(ctx, v, p, rlook, a, 0.31, { lying: !!r.sleep, alpha: 0.45 * ra, big: true, hood: runnerHood, pose: rp });
+          if (!hidden && !use3) figure(ctx, v, p, rlook, a, 0.31, { lying: !!r.sleep, alpha: 0.45 * ra, big: true, hood: RS.runnerHood, pose: rp });
           if (!s.stay) plumbob(ctx, p.x, p.y - (r.sleep ? 20 : inBin ? 30 + 6 * peekK : 33) * scale, 7 * scale, susp >= 100 ? NEON.danger : susp >= 50 ? '#ffb02e' : '#3ddc84', now);
           if (r.sleep && !s.stay) {
             ctx.font = `700 ${Math.round(11 * scale)}px system-ui`; ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
@@ -2296,22 +2341,22 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   }
   // Smoke bomb clouds (decision 175): the GPU draws them in 3D; here (2D, or 3D with effects off) puffs sort with the people.
   const smoke = s.travel ? [] : smokeFx(s.smoke, s.d, s.t);
-  if (smoke.length && !(use3 && R3!.fxOn)) smokeSprites(ctx, (x, y) => toScreen(v, x, y), v.tw, smoke, now, nightK, !!v.calm, sprites);
+  if (smoke.length && !(use3 && RS.R3!.fxOn)) smokeSprites(ctx, (x, y) => toScreen(v, x, y), v.tw, smoke, now, nightK, !!v.calm, sprites);
   sprites.sort((a, b) => a.depth - b.depth);
   for (const sp of sprites) sp.draw();
 
   // Night: darkness everywhere except under the lights and in flashlight beams (decisions 99, 100).
   const beams = nightK > 0 ? huntersHere(s).filter((h) => torchOn(s, h) && (seen(h.pos) || Math.hypot(h.pos.x - r.pos.x, h.pos.y - r.pos.y) < 70)).map((h) => ({ h, fan: beamFan(s, h) })) : [];
   if (use3) {
-    R3!.frame(scene3D(d), {
-      w: v.w, h: v.h, tw: v.tw, camX: v.cam.x, camY: v.cam.y, cy: v.cy, nightK, blackout: blackoutNow, caught: v.caught, now, dt: dtMs, figs: atlas3(v, people), fog: fogBuf, fogKey,
-      binLid: binOpen ? { ...binOpen, lift: PEEK_ANIM.lift } : null,
-      walls: wallN, kind: d.kind, smoke, calm: !!v.calm, vehicles: vehs3, ...(v.scene ? { wet: v.scene.wet, rain: v.scene.rain } : weatherAt(s.t)), hour: v.scene ? v.scene.hour : (s.t / 60) % 24,
+    RS.R3!.frame(scene3D(d), {
+      w: v.w, h: v.h, tw: v.tw, camX: v.cam.x, camY: v.cam.y, cy: v.cy, nightK, blackout: RS.blackoutNow, caught: v.caught, now, dt: dtMs, figs: atlas3(v, people), fog: RS.fogBuf, fogKey: RS.fogKey,
+      binLid: RS.binOpen ? { ...RS.binOpen, lift: PEEK_ANIM.lift } : null,
+      walls: RS.wallN, kind: d.kind, smoke, calm: !!v.calm, vehicles: vehs3, ...(v.scene ? { wet: v.scene.wet, rain: v.scene.rain } : weatherAt(s.t)), hour: v.scene ? v.scene.hour : (s.t / 60) % 24,
     });
   }
   // 3D lights the night itself; a lighter veil of the same darkness keeps the rules' light and shadow readable (decision 99).
   if (nightK > 0) nightShade(ctx, v, s, use3 ? nightK * NIGHT3D : nightK, lights, [...beams.map((b) => fanToScreen(v, b.fan)), ...(lid ? [lid.fan(v)] : [])]);
-  else if (blackoutNow && !use3) { ctx.fillStyle = 'rgba(4,6,18,0.45)'; ctx.fillRect(0, 0, v.w, v.h); }
+  else if (RS.blackoutNow && !use3) { ctx.fillStyle = 'rgba(4,6,18,0.45)'; ctx.fillRect(0, 0, v.w, v.h); }
   if (!use3) rain2D(ctx, v, v.scene ? v.scene.rain : weatherAt(s.t).rain, now);
   for (const b of beams) drawBeam(ctx, v, s, b.h, b.fan, inBeam(s, b.h, r.pos) && !runnerHidden(s), now);
   if (s.drone && !s.travel) drawDrone(ctx, v, s, me, now);
@@ -2351,7 +2396,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       at: (x, y, h = 0) => lifted(v, { x, y }, h),
       me: { x: rc.x, y: rc.y, h: me.h, hidden: runnerHidden(s) || !!r.sleep },
       hunters: drawnHunters, npcs: drawnNpcs.filter((n) => { const q = s.npcs[n.id]; return !!q && Math.hypot(q.pos.x - r.pos.x, q.pos.y - r.pos.y) <= JOKER_FX.gift.range; }), seen,
-      ghost: (p, alpha) => figure(ctx, v, p, r.look, DECOY_POSE, 0.31, { alpha, big: true, hood: runnerHood }),
+      ghost: (p, alpha) => figure(ctx, v, p, r.look, DECOY_POSE, 0.31, { alpha, big: true, hood: RS.runnerHood }),
     }, s);
   }
   // What you tapped: pulsing ring so you can see it while choosing.
@@ -2399,7 +2444,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     if (r.clues >= CLUES && s.exit.d === s.d) marks.push({ p: s.exit.at, icon: WORLD_SIGN.exitOpen, col: '#3ddc84' });
     if (goal) marks.push({ p: goal.at, icon: goalIcon(goal), col: GPS });
     // Your map waypoint off screen: the arrow points at the exact spot (or the road out toward its district).
-    else if (pin) marks.push({ p: pin.at ?? pin.walk, cell: pin.at ? spotToCell(pin.at) : undefined, icon: 'pin', col: GPS });
+    else if (RS.pin) marks.push({ p: RS.pin.at ?? RS.pin.walk, cell: RS.pin.at ? spotToCell(RS.pin.at) : undefined, icon: 'pin', col: GPS });
     // Another hacker with a hunter on their heels, off screen: look that way (decision 154).
     for (const x of s.rivals ?? []) if (x.body && x.d === s.d && x.body.chaser !== null && x.body.caughtAt === undefined) marks.push({ p: x.body.pos, icon: WORLD_SIGN.rival, col: rivalColour(x) });
     const cx = v.w / 2, cy = (v.top + v.bottom) / 2, hw = v.w / 2 - 22, hh = (v.bottom - v.top) / 2 - 22;
@@ -2434,7 +2479,6 @@ export function poseFrame(ctx: CanvasRenderingContext2D, x: number, y: number, t
 /** A dead drop on its own (previews). */
 export const deadDropFrame = (ctx: CanvasRenderingContext2D, x: number, y: number, scale: number, now: number) => deadDrop(ctx, { x, y }, scale, now, 0);
 // ---------- 3D (decision 93, proof): the same district handed to the Three.js renderer ----------
-let R3: Renderer3D | null = null;
 /** The intro and the hideout are the same night (23:47 in the corp tower): their stage is pinned to a late-night hour, so the
  *  dusk grade of the run's clock (golden to violet, 17:00-21:30) never reaches them. */
 export const STAGE_HOUR = 23.8;
@@ -2442,7 +2486,7 @@ export const STAGE_HOUR = 23.8;
 function drawStage(ctx: CanvasRenderingContext2D, v: View, s: SimState, d: District, now: number, dtMs: number) {
   const st = v.stage!, f = st.frame, g = d.grid;
   fog3(s, g, g.fov(s.runner.pos));
-  frameDt = dtMs;
+  RS.frameDt = dtMs;
   // The crew move and act like people in a run: the same walk and run cycles (animate) and the same action clips (pose.ts).
   const ca = st.crewAlpha ?? 1;
   const people: Fig[] = ca <= 0.02 ? [] : st.crew.map((c, k) => {
@@ -2461,7 +2505,7 @@ function drawStage(ctx: CanvasRenderingContext2D, v: View, s: SimState, d: Distr
   // Out on the street the district behaves as in a run: the walls in front of the four of you go down, a shop's roof lifts
   // while someone is inside (the hideout as they walk out of it), and anyone under a roof that is still on stays hidden.
   if (f.sink > 0.12) {
-    foci = people.map((p) => ({ x: p.x, y: p.y })); fociZ = []; heroFoci = foci.length;
+    RS.foci = people.map((p) => ({ x: p.x, y: p.y })); RS.fociZ = []; RS.heroFoci = RS.foci.length;
     for (let k = 0; k < g.CW + g.CH - 1; k++)
       for (let x = Math.max(0, k - g.CH + 1); x <= Math.min(g.CW - 1, k); x++) {
         const y = k - x, tm = g.rows[y][x] as Cell, p = toScreen(v, x + 0.5, y + 0.5);
@@ -2470,9 +2514,9 @@ function drawStage(ctx: CanvasRenderingContext2D, v: View, s: SimState, d: Distr
       }
     for (let i = people.length - 1; i >= 0; i--) if (underRoof(d, { x: people[i].x * SCALE - 0.5, y: people[i].y * SCALE - 0.5 })) people[i] = { ...people[i], o: { ...people[i].o, alpha: 0 } };
   }
-  R3!.frame(scene3D(d), {
-    w: v.w, h: v.h, tw: v.tw, camX: v.cam.x, camY: v.cam.y, cy: v.cy, nightK: st.light?.night ?? 0.4, blackout: false, now, dt: dtMs, figs: atlas3(v, people), fog: fogBuf, fogKey,
-    walls: wallN, kind: d.kind, hour: st.light?.hour ?? STAGE_HOUR,
+  RS.R3!.frame(scene3D(d), {
+    w: v.w, h: v.h, tw: v.tw, camX: v.cam.x, camY: v.cam.y, cy: v.cy, nightK: st.light?.night ?? 0.4, blackout: false, now, dt: dtMs, figs: atlas3(v, people), fog: RS.fogBuf, fogKey: RS.fogKey,
+    walls: RS.wallN, kind: d.kind, hour: st.light?.hour ?? STAGE_HOUR,
     stage: { ox: st.ox, oz: st.oz, trace: f.trace, alarm: f.alarm, sticks: f.sticks, door: st.door, side: st.side, sink: f.sink, now, screen: f.screen, shards: f.shards },
   });
   const scale = v.tw / 64;
@@ -2507,28 +2551,24 @@ function drawStage(ctx: CanvasRenderingContext2D, v: View, s: SimState, d: Distr
 const FIGURE_RISE = 0.54 * 0.6124;
 /** The crew's action clips on the stage, one per seat. */
 const STAGE_PS: PoseState[] = [];
-/** Switch the world drawing to the Three.js renderer (or back to 2D with `null`). Overlays stay on the 2D canvas. */
-const wallN = new Map<number, number>();
 /** Is the world drawn by the 3D renderer (else the 2D fallback and its 2D server room)? */
-export const has3D = () => !!R3;
-export function set3D(r: Renderer3D | null) { R3 = r; gcache = null; atlas = null; scene3 = null; wallF.clear(); wallN.clear(); }
+export const has3D = () => !!RS.R3;
+/** Switch the world drawing to the Three.js renderer (or back to 2D with `null`). Overlays stay on the 2D canvas. */
+export function set3D(r: Renderer3D | null) { RS.R3 = r; resetRender('3d'); }
 /** A person to draw this frame: the original 2D figure, placed in the 3D world as a sprite. */
 type Fig = { x: number; y: number; /** Storeys up (roofs, ladders, cables). */ z?: number; look: Look; a: Anim; seed: number; o: NonNullable<Parameters<typeof figure>[6]> };
-let atlas: Layer | null = null, atlasWho = '', atlasAt = 0, atlasHeads: HeadEntry[] = [];
 type HeadEntry = { parts: HeadPart[]; face: 1 | -1 } & ReturnType<typeof headPlacement>;
-/** headParts, remembered per look: the same few dozen looks recur every frame, so nothing is rebuilt per figure per frame. */
-const headCache = new Map<string, HeadPart[]>();
 export function headPartsFor(app: Appearance | undefined, nemesis: boolean, look: Look, hood?: string): HeadPart[] {
   const k = `${app ? `${app.skin},${app.hair},${app.len},${app.beard ? 1 : 0}` : '-'}|${nemesis ? 1 : 0}|${look}|${hood ?? ''}`;
-  let p = headCache.get(k);
-  if (!p) { p = headParts(app, nemesis, look, hood); if (headCache.size > 500) headCache.clear(); headCache.set(k, p); }
+  let p = RS.headCache.get(k);
+  if (!p) { p = headParts(app, nemesis, look, hood); if (RS.headCache.size > 500) RS.headCache.clear(); RS.headCache.set(k, p); }
   return p;
 }
 /** Draw every visible person with the 2D `figure` into one sheet; the 3D renderer shows each cell as a lit, camera-facing sprite. */
 function atlas3(v: View, all: Fig[]) {
   const figs = all.filter((f) => { const p = toScreen(v, f.x, f.y); return p.x > -v.tw && p.x < v.w + v.tw && p.y > -v.tw && p.y < v.h + v.tw; })
     .sort((p, q) => p.x + p.y - (q.x + q.y)).slice(-60);
-  const dpr = R3!.sceneDpr(), tw = v.tw * dpr, cw = Math.ceil(tw * 0.8), ch = Math.ceil(tw * 0.55);
+  const dpr = RS.R3!.sceneDpr(), tw = v.tw * dpr, cw = Math.ceil(tw * 0.8), ch = Math.ceil(tw * 0.55);
   const cols = 6, rows = Math.max(2, Math.ceil(figs.length / cols / 2) * 2);
   const at = figs.map((f) => ({ x: f.x, y: f.y, z: f.z ?? 0 }));
   // The head is drawn in 3D (lit, posed with the body) when the sprite is solid; fading or sinking people keep their sprite head.
@@ -2537,33 +2577,31 @@ function atlas3(v: View, all: Fig[]) {
   // Same people in the same cells and the last sheet is recent: keep it (the host uploads nothing). Its heads stay too: the sprite
   // under them was not redrawn, so the head keeps the pose that sprite has.
   const who = `${tw.toFixed(1)}|${figs.map((f, i) => `${f.seed}${f.look}${f.o.hood ?? ""}${place[i].show ? 1 : 0}`).join(',')}`, now = performance.now();
-  if (atlas && who === atlasWho && now - atlasAt < R3!.figEveryMs && atlasHeads.length === heads.length) return { canvas: atlas, cols, rows, at, heads: atlasHeads, fresh: false };
-  atlasHeads = heads;
-  atlasWho = who; atlasAt = now;
-  atlas ??= makeLayer();
-  if (atlas.width !== cols * cw || atlas.height !== rows * ch) { atlas.width = cols * cw; atlas.height = rows * ch; }
-  const c = (atlas as HTMLCanvasElement).getContext('2d', { willReadFrequently: true })!;
-  c.clearRect(0, 0, atlas.width, atlas.height);
+  if (RS.atlas && who === RS.atlasWho && now - RS.atlasAt < RS.R3!.figEveryMs && RS.atlasHeads.length === heads.length) return { canvas: RS.atlas, cols, rows, at, heads: RS.atlasHeads, fresh: false };
+  RS.atlasHeads = heads;
+  RS.atlasWho = who; RS.atlasAt = now;
+  RS.atlas ??= RS.makeLayer();
+  if (RS.atlas.width !== cols * cw || RS.atlas.height !== rows * ch) { RS.atlas.width = cols * cw; RS.atlas.height = rows * ch; }
+  const c = (RS.atlas as HTMLCanvasElement).getContext('2d', { willReadFrequently: true })!;
+  c.clearRect(0, 0, RS.atlas.width, RS.atlas.height);
   figs.forEach((f, i) => figure(c, { tw } as View, { x: ((i % cols) + 0.5) * cw, y: (Math.floor(i / cols) + 0.9) * ch }, f.look, f.a, f.seed, place[i].show ? { ...f.o, noHead: true } : f.o));
-  return { canvas: atlas, cols, rows, at, heads };
+  return { canvas: RS.atlas, cols, rows, at, heads };
 }
-let fogBuf: Uint8Array | null = null, fogKey = '';
 /** Fog of war as a small texture: two samples per cell each way, smoothed on the GPU. */
 function fog3(s: SimState, g: ReturnType<typeof grid>, vis: { has(k: number): boolean }) {
   const k = `${s.d}|${Math.round(s.runner.pos.x)},${Math.round(s.runner.pos.y)}`, W = g.CW * 2, H = g.CH * 2;
-  if (k === fogKey && fogBuf?.length === W * H) return;
-  fogKey = k;
-  if (fogBuf?.length !== W * H) fogBuf = new Uint8Array(W * H);
+  if (k === RS.fogKey && RS.fogBuf?.length === W * H) return;
+  RS.fogKey = k;
+  if (RS.fogBuf?.length !== W * H) RS.fogBuf = new Uint8Array(W * H);
   for (let j = 0; j < H; j++)
     for (let i = 0; i < W; i++) {
       const x = i >> 1, y = j >> 1, c = g.rows[y][x];
-      fogBuf[j * W + i] = c === '#' || c === 'f' || vis.has(g.key({ x: Math.floor((x + (i & 1 ? 0.75 : 0.25)) * SCALE), y: Math.floor((y + (j & 1 ? 0.75 : 0.25)) * SCALE) })) ? 255 : 0;
+      RS.fogBuf[j * W + i] = c === '#' || c === 'f' || vis.has(g.key({ x: Math.floor((x + (i & 1 ? 0.75 : 0.25)) * SCALE), y: Math.floor((y + (j & 1 ? 0.75 : 0.25)) * SCALE) })) ? 255 : 0;
     }
 }
 /** The danger red as `r,g,b` for rgba() strings. */
 const dangerRGB = [1, 3, 5].map((i) => parseInt(NEON.danger.slice(i, i + 2), 16)).join(',');
 const NEON_CYCLE = ['#22e6ff', '#ff3fd0', '#ffb02e', '#3dff9a'];
-let scene3: Scene3D | null = null;
 /** A district's static scene as the 3D renderer builds it (tests read the boxes props draw: what you see is what you get). */
 export const staticScene = (d: District): Scene3D => scene3D(d);
 /** The boxes, balls and signs a street object you can use is built from (fountain, bench, bin, café table, metro, van,
@@ -2610,8 +2648,8 @@ export function propBoxes(d: District, x: number, y: number): RecBox[] {
   const tm = d.grid.rows[y]?.[x] as Cell, boxes: RecBox[] = [], balls: Ball[] = [], signs: Sign[] = [];
   if (!tm || isShop(d, x, y)) return boxes;
   const SHW = 0.2 / 0.61237, rv: View = { w: 0, h: 0, tw: 5, cam: { x: 0, y: 0 }, cy: 0, top: 0, bottom: 0 };
-  REC = boxes;
-  try { useProps(blankCtx(), rv, x, y, tm, boxes, balls, signs); } finally { REC = null; }
+  RS.REC = boxes;
+  try { useProps(blankCtx(), rv, x, y, tm, boxes, balls, signs); } finally { RS.REC = null; }
   for (const b of balls) boxes.push({ x0: b.x - b.rx, y0: b.y - b.rx, x1: b.x + b.rx, y1: b.y + b.rx, b: (b.z - b.ry) / SHW, h: (2 * b.ry) / SHW, top: b.color, left: b.color });
   for (const g of signs) boxes.push({ x0: g.x - g.size / 2, y0: g.y - g.size / 2, x1: g.x + g.size / 2, y1: g.y + g.size / 2, b: (g.z - g.size / 2) / SHW, h: g.size / SHW, top: '', left: '' });
   return boxes;
@@ -2619,10 +2657,10 @@ export function propBoxes(d: District, x: number, y: number): RecBox[] {
 /** Everything static in a district, described once: ground texture, buildings, and every box the prop functions draw. */
 function scene3D(d: District): Scene3D {
   const key = `${d.id}|${d.key}|${Object.keys(d.gates).join('')}`;
-  if (scene3?.key === key) return scene3;
+  if (RS.scene3?.key === key) return RS.scene3;
   const g = d.grid, rows = g.rows, th0 = THEMES[d.kind], CW = g.CW, CH = g.CH;
   // Ground: the 2D ground painter, un-projected so it lands top-down in a texture.
-  const R = R3?.groundRes ?? 64, c = makeLayer();
+  const R = RS.R3?.groundRes ?? 64, c = RS.makeLayer();
   c.width = CW * R; c.height = CH * R;
   const gx = c.getContext('2d')!, fv: View = { w: 0, h: 0, tw: 64, cam: { x: 0, y: 0 }, cy: 0, top: 0, bottom: 0 };
   gx.setTransform(R / 64, -R / 64, (2 * R) / 64, (2 * R) / 64, 0, 0);
@@ -2633,7 +2671,7 @@ function scene3D(d: District): Scene3D {
   const rv: View = { ...fv, tw: 5 };
   const SHW = 0.2 / 0.61237, KX = 0.70711;
   const boxes: RecBox[] = [], blds: Bld[] = [], balls: Ball[] = [], signs: Sign[] = [], trees: Scene3D['trees'] = [], lamps: Scene3D['lamps'] = [], neon: Scene3D['neon'] = [];
-  REC = boxes;
+  RS.REC = boxes;
   for (let y = 0; y < CH; y++)
     for (let x = 0; x < CW; x++) {
       const tm = rows[y][x] as Cell, shop = tm !== '#' && isShop(d, x, y), first = boxes.length;
@@ -2681,9 +2719,9 @@ function scene3D(d: District): Scene3D {
       if (tm === '.' && lampAt(x, y, d.lamps)) lamps.push({ x: x + 0.15, y: y + 0.15 });
       for (let i = first; i < boxes.length; i++) boxes[i].o = i - first;
     }
-  REC = null;
+  RS.REC = null;
   const rf = roofsOf(d);
-  return (scene3 = { key, CW, CH, ground: c, glassy: th0.glass, boxes, blds, balls, signs, trees, lamps, neon, surf, gear: { ladders: rf.ladders, cables: rf.cables, hatches: rf.hatches, spots: rf.spots } });
+  return (RS.scene3 = { key, CW, CH, ground: c, glassy: th0.glass, boxes, blds, balls, signs, trees, lamps, neon, surf, gear: { ladders: rf.ladders, cables: rf.cables, hatches: rf.hatches, spots: rf.spots } });
 }
 /**
  * 3D only: what each cell's surface is (0 street, 1 paved, 2 grass, 3 solid building, 4 room), and wear painted onto the
@@ -2810,12 +2848,10 @@ function scatter3(d: District, x: number, y: number, tm: string, boxes: RecBox[]
   }
 }
 // ---------- weather (3D): rain comes and goes with the day number; the 3D world shows wet ground, the rain itself is drawn elsewhere ----------
-let weatherForce: number | null = null;
-const weatherNow = { wet: 0, rain: 0 };
 /** Force how wet the world is (0 dry .. 1 soaked, raining); `null` follows the game's own weather. */
-export function setWeather(v: number | null) { weatherForce = v; }
+export function setWeather(v: number | null) { RS.weatherForce = v; }
 /** The weather last shown: `wet` 0..1 (puddles, reflections), `rain` 0..1 (falling right now). */
-export function getWeather() { return weatherNow; }
+export function getWeather() { return RS.weatherNow; }
 /** Share of days with a shower, and the shape of one (cosmetic only: no rule reads the weather). */
 export const WEATHER = { rainyDays: 0.8, from: 7, startSpan: 10, minHours: 3, maxExtra: 4, build: 20, dry: 120, nightWet: 0.7, nightFrom: 21, nightTo: 5 };
 /** Streets stay wet from dusk to dawn: 0 by 19:00, `nightWet` from 21:00 to 05:00 (so reflections always have something), dry again by 08:00. */
@@ -2826,7 +2862,7 @@ const nightWet = (hour: number) => WEATHER.nightWet * Math.max(0, Math.min(1, ho
  * every night is wet whatever the day did. Looks only.
  */
 export function weatherAt(tm: number) {
-  if (weatherForce !== null) { weatherNow.wet = weatherForce; weatherNow.rain = weatherForce > 0.5 ? weatherForce : 0; return weatherNow; }
+  if (RS.weatherForce !== null) { RS.weatherNow.wet = RS.weatherForce; RS.weatherNow.rain = RS.weatherForce > 0.5 ? RS.weatherForce : 0; return RS.weatherNow; }
   let wet = nightWet(((tm / 60) % 24 + 24) % 24), rain = 0;
   const day = Math.floor(tm / 1440);
   for (let dd = day - 1; dd <= day; dd++) {
@@ -2838,8 +2874,8 @@ export function weatherAt(tm: number) {
     rain = Math.max(rain, r);
     wet = Math.max(wet, tm > end ? 1 - (tm - end) / WEATHER.dry : Math.min(1, (tm - start) / 30));
   }
-  weatherNow.wet = wet; weatherNow.rain = rain;
-  return weatherNow;
+  RS.weatherNow.wet = wet; RS.weatherNow.rain = rain;
+  return RS.weatherNow;
 }
 /** How much of the 2D night darkness is laid over the 3D world (which is already lit for night). */
 const NIGHT3D = 0.45;
