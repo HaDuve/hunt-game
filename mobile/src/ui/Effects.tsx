@@ -13,6 +13,7 @@ import { beatMeaning, MEANING_TOKEN } from './slamPlan';
 import type { Appearance } from '../../../src/survival/meta';
 import type { Beat } from '../game/game';
 import type { LockBox } from '../../../src/survival/catch';
+import { RADIO_LOOKS } from '../../../src/survival/radioLook';
 
 const fill = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 } as const;
 
@@ -25,18 +26,32 @@ function Crest({ icon, color }: { icon: string; color: string }) {
   );
 }
 
-/** A hunter's radio line flashes in the toast style: the same slate and slide, danger-red edge, a signal flicker (#61). */
+/** A hunter's radio line flashes in at the top (#61), as a transmission rather than a toast with a radio icon (QA round,
+ *  Dec 2026): the radio look's dark card and neon edge, signal bars, the callsign as a mono kicker and the words in mono.
+ *  It flickers in like a bad signal; reduced motion: it simply appears. Colours come from RADIO_LOOKS (the rank hook). */
 export function RadioFlash({ h }: { h: number }) {
   const r0 = useGame((g) => g.radio);
   const reduced = useReducedMotion();
   if (!r0) return null;
+  const L = RADIO_LOOKS[r0.look ?? 'default'] ?? RADIO_LOOKS.default;
   return (
     <Animated.View key={r0.id} style={[{ position: 'absolute', left: 0, right: 0, top: u(h * 0.2), alignItems: 'center' }, reduced ? null : slideIn]}>
-      <Animated.View accessible accessibilityLabel={`Radio: ${r0.text}`} style={[{ maxWidth: '92%', width: u(360), flexDirection: 'row', alignItems: 'center', gap: u(8), backgroundColor: T.base, borderWidth: 1, borderColor: T.line, borderLeftWidth: 2, borderLeftColor: T.danger, paddingVertical: u(7), paddingLeft: u(11), paddingRight: u(13), borderRadius: u(r.sm), boxShadow: `0 6px 24px ${A.black(0.45)}, 0 0 18px ${A.danger(0.35)}` }, reduced ? null : radioBlink]}>
-        <Icon e="📻" size="sm" color={T.danger} />
-        <Text style={font('md', '600', { color: T.ink, flex: 1 })}>{r0.text}</Text>
+      <Animated.View accessible accessibilityLabel={`Radio${r0.call ? `, ${r0.call}` : ''}: ${r0.text}`} style={[{ maxWidth: '92%', width: u(360), flexDirection: 'row', alignItems: 'center', gap: u(10), backgroundColor: L.bg, borderWidth: 1, borderColor: L.edge, borderTopLeftRadius: 0, borderBottomRightRadius: 0, borderTopRightRadius: u(r.sm), borderBottomLeftRadius: u(r.sm), paddingVertical: u(6), paddingLeft: u(11), paddingRight: u(13), boxShadow: `0 6px 24px ${A.black(0.45)}, 0 0 16px ${A.danger(0.4)}` }, reduced ? null : radioBlink]}>
+        <SignalBars n={L.bars} color={L.edge} />
+        <View style={{ flex: 1 }}>
+          {r0.call ? <Text style={type.tele('xs', L.edge)}>{r0.call} · on air</Text> : null}
+          <Text style={font('md', '600', { color: L.ink, ...monoFace('600') })}>{r0.text}</Text>
+        </View>
       </Animated.View>
     </Animated.View>
+  );
+}
+/** Rising signal bars in the radio's edge colour: the radio, drawn rather than an icon. */
+function SignalBars({ n, color }: { n: number; color: string }) {
+  return (
+    <View accessible={false} style={{ flexDirection: 'row', alignItems: 'flex-end', gap: u(2), height: u(12) }}>
+      {Array.from({ length: n }, (_, i) => <View key={i} style={{ width: u(3), height: u(4 + (8 * i) / Math.max(1, n - 1)), backgroundColor: color }} />)}
+    </View>
   );
 }
 

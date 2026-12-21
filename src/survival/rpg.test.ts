@@ -2,13 +2,43 @@
 // terminals, the fixer, the elite's keycard, lockdown and sprint.
 import { describe, expect, it } from 'vitest';
 import { DAY, ELITE, JACK, SPRINT, START, SURVIVE_DAYS, behind, breathMax, dealt, eliteBusy, fenceHop, huntersHere, liftHolds, loot, newSim, noticeRange, npcVerbs, pingEvery, queue, setSprint, spotsNear, sprinting, tick, type SimState } from './sim';
-import { CLOSE, COVER, CONTRACTS_PER_DAY, GRADE_XP, RARITY, SKILLS, XP, bump, chaseGrade, coverMult, gainXp, hasSet, levelNeed, luck, newRpg, pickSkill, rollRarity, runScore, skill, skillOffer, tagCount } from './rpg';
+import { CLOSE, COVER, CONTRACTS_PER_DAY, GRADE_XP, RARITY, SKILLS, XP, bump, chaseGrade, coverMult, gainXp, hasSet, levelNeed, luck, newRpg, pickSkill, rollRarity, runScore, skill, skillOffer, tagCount, SKILL_KEYS, skillMax, skillRank, offerRank, setTier, SET_AT } from './rpg';
 import { CITY } from './city';
 import { dist } from './world';
 
 const run = (s: SimState, minutes: number) => { for (let i = 0; i < minutes * 4 && !s.result; i++) tick(s, 0.25); };
 const calm = (s: SimState) => { s.hunters.forEach((h) => { h.pos = { x: 4, y: 4 + h.id * 30 }; h.path = []; }); s.hunters = []; };
 const disguised = (s: SimState) => { s.runner.look = 'local'; s.runner.oocUntil = 0; };
+
+describe('skill ranks and tag paths (decision 179)', () => {
+  it('every skill has a path of 2 to 5 ranks; one common pick is rank I, the top only at the cap', () => {
+    for (const k of SKILL_KEYS) {
+      const d = SKILLS[k], max = skillMax(k);
+      expect(max, k).toBeGreaterThanOrEqual(2);
+      expect(max, k).toBeLessThanOrEqual(5);
+      expect(skillRank(k, 0)).toBe(0);
+      expect(skillRank(k, d.per), k).toBe(1);
+      expect(skillRank(k, d.cap), k).toBe(max);
+      expect(skillRank(k, d.cap - d.per / 4), k).toBeLessThan(max);
+      // Ranks climb with every common pick until the cap.
+      let v = 0, last = 0;
+      while (v < d.cap) { v = Math.min(d.cap, v + d.per); const r = skillRank(k, v); expect(r, k).toBeGreaterThan(last); last = r; }
+    }
+  });
+  it('a card says where its pick lands: rarer picks climb more ranks, never past the top', () => {
+    const s = newSim(3);
+    const c = offerRank(s, { key: 'face', rarity: 0 }), e = offerRank(s, { key: 'face', rarity: 2 }), l = offerRank(s, { key: 'lungs', rarity: 3 });
+    expect(c).toEqual({ from: 0, to: 1, max: skillMax('face') });
+    expect(e.to).toBe(2);
+    expect(l.to).toBe(3);
+    s.rpg!.skills.lungs = SKILLS.lungs.per * 3;
+    expect(offerRank(s, { key: 'lungs', rarity: 3 })).toEqual({ from: 3, to: 4, max: 4 });
+  });
+  it('a tag\'s path lights a star at 2 and its top star at 4', () => {
+    expect(SET_AT).toEqual([2, 4]);
+    expect([0, 1, 2, 3, 4, 6].map(setTier)).toEqual([0, 0, 1, 1, 2, 2]);
+  });
+});
 
 describe('street XP and level-ups', () => {
   it('XP fills levels, each level banks a pick of three skills', () => {

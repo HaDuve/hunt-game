@@ -1,4 +1,5 @@
 // Toasts, the joker hand, the event log and the city map (decisions 71–73, 86).
+import { CAT, DECK } from '../../../src/survival/names';
 import { Jobs } from './Rewards';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
@@ -9,7 +10,7 @@ import type { TravelMode } from '../../../src/survival/sim';
 import type { Pos } from '../../../src/survival/world';
 import { CLUES, JOKER_INFO, gpsGoal, goalIcon, RIVALS, clock, huntersHere, jokerWait, inkOn, rivalColour, rumoured } from '../../../src/survival/sim';
 import * as sfx from '../../../src/survival/audio';
-import { JOKER_SHORT } from '../game/game';
+import { JOKER_SHORT, type Game } from '../game/game';
 import { JOKER_DEFS, JOKER_GROUPS, type Joker } from '../../../src/survival/jokers';
 import { RARITY } from '../../../src/survival/rpg';
 /** A hack card's rarity line: common, rare, epic, legendary (same tones as the level-up cards). */
@@ -22,7 +23,8 @@ import { A, C, font, grad, panel, r, RAW, sans, T, type, u } from './theme';
 import { Icon, IconG, IconText, splitLead } from './Icon';
 import { Badge, Btn, CloseBtn, IconBtn, Kicker, MicroGrid, Paused, Section, SheetHead } from './kit';
 import { fadeIn, slideIn } from './anim';
-import { CityArt, DistrictLabel, mapCentre, metroPath, planBox } from './CityPlan';
+import { CityArt, DistrictLabel, YouPin, mapCentre, metroPath, planBox } from './CityPlan';
+import { MapMarks, MARK_CARD, baseMarks, type MapMark } from './MapMarks';
 import { exitOnPlan, pointAlong, routeProgress, transferRoute } from './mapGeom';
 import { MapHotspots, districtCard } from './MapHotspots';
 
@@ -88,7 +90,7 @@ export function Jokers({ maxWidth }: { maxWidth: number }) {
   const empty = Array.from({ length: Math.max(0, j.size - j.hand.length) }, (_, i) => (
     <View key={`e${i}`} style={{ flex: 1, alignItems: 'center', gap: u(5), paddingTop: u(12), paddingBottom: u(10), paddingHorizontal: u(6), borderRadius: u(r.sm), minHeight: u(116), borderWidth: 1, borderColor: T.line, borderStyle: 'dashed' }}>
       <View style={{ width: u(44), height: u(44), borderRadius: r.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: T.well }}><Icon e="plus" size="lg" color={T.faint} /></View>
-      {i === 0 ? <Text style={font('xs', '500', { color: T.muted, textAlign: 'center', lineHeight: u(12.5) })}>Next shard deals one</Text> : null}
+      {i === 0 ? <Text style={font('xs', '500', { color: T.muted, textAlign: 'center', lineHeight: u(12.5) })}>Next shard loads one</Text> : null}
     </View>
   ));
   const rows = (items: React.ReactNode[]) => {
@@ -98,24 +100,24 @@ export function Jokers({ maxWidth }: { maxWidth: number }) {
   };
   return (
     <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, justifyContent: 'flex-end', alignItems: 'center', padding: u(10) }, grad(`radial-gradient(120% 70% at 50% 100%, ${A.amber(0.10)}, ${A.void(0.82)} 70%)`), fadeIn(200)]}>
-      <Press noFocus accessibilityLabel="Close jokers" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} onPress={() => g.closeJokers()} />
+      <Press noFocus accessibilityLabel={`Close ${CAT.joker.many}`} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} onPress={() => g.closeJokers()} />
       <FocusLevel.Provider value={2}>
       <View style={[panel, { width: '100%', maxWidth: u(maxWidth), padding: u(14), gap: u(10), overflow: 'hidden' }]}>
         <MicroGrid opacity={0.35} />
-        <SheetHead title="Jokers" icon="joker" kicker="Crew tricks" paused right={<RoundX onPress={() => g.closeJokers()} />} />
-        {j.draft ? <><H4>New joker: pick one</H4>{rows(j.draft.map((k, i) => card(k, 'draft', i)))}</> : null}
-        <H4>{`Your hand · ${j.hand.length}/${j.size}`}</H4>
+        <SheetHead title={CAT.joker.Many} icon={CAT.joker.glyph} kicker="One-shot exploits" paused right={<RoundX onPress={() => g.closeJokers()} />} />
+        {j.draft ? <><H4>{`New ${CAT.joker.one}: pick one`}</H4>{rows(j.draft.map((k, i) => card(k, 'draft', i)))}</> : null}
+        <H4>{`Your ${DECK.one} · ${j.hand.length}/${j.size}`}</H4>
         {rows([...j.hand.map((k, i) => card(k, 'hand', i)), ...empty])}
         {info && sel ? (
           <>
             <View style={{ flexDirection: 'row', gap: u(12), alignItems: 'center', backgroundColor: T.well, borderWidth: 1, borderColor: T.edge, borderRadius: u(r.sm), paddingVertical: u(11), paddingHorizontal: u(12) }}>
               <Icon e={info.icon} size="xxl" color={T.amber} />
-              <View style={{ flex: 1 }}><Text style={type.label('base')}>{info.name}</Text><Text style={[type.tele('micro', T.muted), { marginTop: u(2) }]}>{`${JOKER_GROUPS[JOKER_DEFS[(pk || sel) as Joker].group].name} · ${RARITY[JOKER_DEFS[(pk || sel) as Joker].rarity].name}`}</Text><Text style={[type.body('md'), { marginTop: u(3) }]}>{info.text} <Text style={{ color: T.muted }}>{j.burner ? 'Recharges 6h after you play it.' : 'One use.'}</Text></Text></View>
+              <View style={{ flex: 1 }}><Text style={type.label('base')}>{info.name}</Text><Text style={[type.tele('micro', T.muted), { marginTop: u(2) }]}>{`${JOKER_GROUPS[JOKER_DEFS[(pk || sel) as Joker].group].name} · ${RARITY[JOKER_DEFS[(pk || sel) as Joker].rarity].name}`}</Text><Text style={[type.body('md'), { marginTop: u(3) }]}>{info.text} <Text style={{ color: T.muted }}>{j.burner ? 'Recompiles 6 h after you run it.' : 'Burned when you run it.'}</Text></Text></View>
             </View>
             {j.sel!.kind === 'hand' && j.wait[j.sel!.i] ? (
               <Btn tier="primary" size="lg" locked={`The burner recharges: ready in ${fmtWait(j.wait[j.sel!.i])}`} onPress={() => {}}>{`Recharging · ready in ${fmtWait(j.wait[j.sel!.i])}`}</Btn>
             ) : (
-              <Btn tier="primary" size="lg" sound="none" glyph="a" onPress={() => g.confirmJoker()}>{j.sel!.kind === 'draft' ? `Take ${JOKER_INFO[sel].name}` : `Play ${JOKER_INFO[sel].name}`}</Btn>
+              <Btn tier="primary" size="lg" sound="none" glyph="a" onPress={() => g.confirmJoker()}>{j.sel!.kind === 'draft' ? `Load ${JOKER_INFO[sel].name}` : `Run ${JOKER_INFO[sel].name}`}</Btn>
             )}
           </>
         ) : null}
@@ -155,10 +157,8 @@ export function Log({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: numb
     </SheetBackdrop>
   );
 }
-/** The city map: roads, metro, the shard signals you've heard of (their search area to scale), the exit; during a trip a dot glides along the road. */
-export function CityMap({ maxWidth }: { maxWidth: number }) {
-  const g = useGameObj();
-  const m = useGame((x) => {
+/** What the city map shows, read from the game (redrawn only when it changes). */
+export const cityMapData = (x: Game) => {
     const s = x.s, tr = s.travel;
     if (!(x.mapOpen || tr) || x.departFx) return null;
     return {
@@ -177,13 +177,20 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
       // Exactly where it was pressed (owner feedback: no rounding, no snapping to a street).
       pin: x.gpsPin ? { d: x.gpsPin.d, ...pinOnPlan(x.gpsPin) } : null,
     };
-  });
+};
+/** The city map: roads, metro, the shard signals you've heard of (their search area to scale), the exit; during a trip your pin glides along the road. Every icon explains itself on hover (MapMarks). */
+export function CityMap({ maxWidth }: { maxWidth: number }) {
+  const g = useGameObj();
+  const m = useGame(cityMapData);
   if (!m) return null;
   const W = 340, H = 500, P = (id: number) => mapCentre(id, W, H);
   const metro = metroPath(W, H);
   const tr = m.tr;
   const title = tr ? `${{ walk: 'Walking', lift: 'Riding', subway: 'Riding the metro', van: 'Hiding in a van' }[tr.mode]} to ${CITY[tr.to].name}` : 'City map';
   const titleIcon = tr ? { walk: 'walk', lift: 'car', subway: 'metro', van: 'van' }[tr.mode] : 'map';
+  const pick = (id: number, fx: number, fy: number) => g.setPin(id, fx, fy);
+  const card = (id: number) => { const n = m.nodes[id]; return districtCard(id, { here: id === m.d, hunters: n.seen, signal: n.sig, rumour: n.rum, exit: !!n.exit, pin: m.pin?.d === id }, id === m.d ? 'Press to set a waypoint here' : 'Press to route there'); };
+  const marks = cityMarks(m, W, H, card);
   return (
     <SheetBackdrop onClose={() => g.closeMap()} maxWidth={maxWidth}>
       <View style={[panel, { overflow: 'hidden' }]}>
@@ -228,15 +235,16 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
                       <IconG e="pin" x={0} y={0} size={10} color={T.void} weight={2.2} />
                     </G>
                   ) : null}
-                  {here ? <MapDot cx={(m.you.x - 0.5) * planBox(c.id, W, H).w} cy={(m.you.y - 0.5) * planBox(c.id, W, H).h} r={6} /> : null}
+                  {here ? <YouPin x={(m.you.x - 0.5) * planBox(c.id, W, H).w} y={(m.you.y - 0.5) * planBox(c.id, W, H).h} /> : null}
                 </G>
               );
             })}
             {tr ? <TransitRoute tr={tr} W={W} H={H} /> : null}
           </Svg>
           {/* Hover a district for its card; press anywhere in one to put a waypoint there (O1 + D3). */}
-          {tr ? null : <MapHotspots W={W} H={H} level={2} onPick={(id, fx, fy) => g.setPin(id, fx, fy)}
-            card={(id) => { const n = m.nodes[id]; return districtCard(id, { here: id === m.d, hunters: n.seen, signal: n.sig, rumour: n.rum, exit: !!n.exit, pin: m.pin?.d === id }, id === m.d ? 'Press to set a waypoint here' : 'Press to route there'); }} />}
+          {tr ? null : <MapHotspots W={W} H={H} level={2} onPick={pick} card={card} />}
+          {/* Every icon explains itself: hover, long-press or the ring. A press on one still sets a waypoint there. */}
+          <MapMarks W={W} H={H} level={2} marks={marks} onPick={tr ? undefined : pick} />
         </View>
         {m.pin && !tr ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8), paddingTop: u(10), paddingHorizontal: u(14) }}>
@@ -259,6 +267,32 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
       </View>
     </SheetBackdrop>
   );
+}
+type CityMapData = NonNullable<ReturnType<typeof cityMapData>>;
+/** The in-run map's icons as marks (QA, Dec 2026): what each one is, on hover, long press or the controller ring. */
+export function cityMarks(m: CityMapData, W: number, H: number, card: (id: number) => ReturnType<typeof districtCard>): MapMark[] {
+  const at = (d: number, fx: number, fy: number) => { const p = mapCentre(d, W, H), b = planBox(d, W, H); return { x: p.x + (fx - 0.5) * b.w, y: p.y + (fy - 0.5) * b.h }; };
+  const out: MapMark[] = [];
+  const tr = m.tr;
+  if (tr) {
+    const pts = transferRoute(tr, tr.start, W, H), a = pts[0], b = pts[pts.length - 1];
+    out.push({ key: 'from', ...a, r: 6, label: `Set off from ${CITY[tr.from].name}`, card: MARK_CARD.from(CITY[tr.from].name) });
+    out.push({ key: 'to', ...b, r: 11, label: `Arrival: ${CITY[tr.to].name}`, card: MARK_CARD.to(CITY[tr.to].name) });
+  } else {
+    const y = at(m.d, m.you.x, m.you.y);
+    out.push({ key: 'you', x: y.x, y: y.y - 12, w: 26, h: 36, label: `You: ${CITY[m.d].name}`, card: MARK_CARD.you(CITY[m.d].name), d: m.d, pad: true });
+  }
+  for (const c of m.nodes) {
+    const p = mapCentre(c.id, W, H), sz = planBox(c.id, W, H);
+    m.signals.filter((x) => x.d === c.id).forEach((x, i) => { const q = at(c.id, x.x, x.y); out.push({ key: `sg${c.id}-${i}`, ...q, r: Math.max(3, x.r * sz.w), label: `Shard signal in ${c.name}`, card: MARK_CARD.signal(c.name), d: c.id, pad: true }); });
+    if (c.rum) out.push({ key: `rm${c.id}`, x: p.x + sz.w / 2 - 2, y: p.y - sz.h / 2 + 2, r: 12, label: `Shard rumour in ${c.name}`, card: MARK_CARD.rumour(c.name), pad: true });
+    if (c.exit) { const q = exitOnPlan(c.id, c.exit, W, H); out.push({ key: `ex${c.id}`, x: p.x + q.x, y: p.y + q.y, r: 12, label: `Backdoor in ${c.name}`, card: MARK_CARD.exit(c.name), d: c.id, pad: true }); }
+  }
+  for (const x of m.rivals) { const q = at(x.d, x.x, x.y); out.push({ key: `rv${x.name}`, ...q, r: 9, label: `${x.name}, last ping`, card: MARK_CARD.rival(x.name, x.c), d: x.d, pad: true }); }
+  if (m.goal) { const q = at(m.goal.d, m.goal.x, m.goal.y); out.push({ key: 'goal', ...q, r: 13, label: 'GPS goal', card: MARK_CARD.goal(m.goal.icon), d: m.goal.d, pad: true }); }
+  else if (m.pin) { const q = at(m.pin.d, m.pin.x, m.pin.y); out.push({ key: 'pin', ...q, r: 12, label: `Waypoint in ${CITY[m.pin.d].name}`, card: MARK_CARD.pin(CITY[m.pin.d].name), d: m.pin.d, pad: true }); }
+  out.push(...baseMarks(W, H, card, true));
+  return out;
 }
 /** A trip on the map (owner feedback): the exact route from the spot you set off from to the spot you'll step out
  *  on. You sit on the start, glide the road, line or straight run, then sit on the end. The route is fixed per trip;
@@ -305,16 +339,7 @@ function TransitMarker({ pts }: { pts: { x: number; y: number }[] }) {
   return (
     <G>
       {f > 0 ? <Path d={lit.map((q, i) => `${i ? 'L' : 'M'}${q.x},${q.y}`).join(' ')} fill="none" stroke={T.cyan} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" /> : null}
-      <MapDot cx={p.x} cy={p.y} r={6} />
-    </G>
-  );
-}
-/** The pulsing "you" marker (its own animation: decision 86's fix for the jumping dot). */
-function MapDot({ cx, cy, r }: { cx: number; cy: number; r: number }) {
-  return (
-    <G>
-      <Circle cx={cx} cy={cy} r={r + 4} fill="none" stroke={T.amber} strokeOpacity={0.4} strokeWidth={2} />
-      <Circle cx={cx} cy={cy} r={r} fill={T.amber} stroke={T.void} strokeWidth={2.5} />
+      <YouPin x={p.x} y={p.y} />
     </G>
   );
 }

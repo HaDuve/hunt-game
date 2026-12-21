@@ -3,6 +3,7 @@
 // work live in sim.ts (`useJoker` and the hooks that read `buffOn`). No runtime imports from the sim: rpg.ts and the UI
 // read this table too.
 import type { Rarity, Tag } from './rpg';
+import { JOKER_NAME } from './names';
 
 /** What a joker is good for, as the hand and the draft group them. */
 export type JokerGroup = 'chase' | 'gather' | 'social' | 'hide' | 'parkour' | 'level';
@@ -35,45 +36,45 @@ export type Joker =
 export type JokerDef = { icon: string; name: string; short: string; text: string; group: JokerGroup; tag: Tag; rarity: Rarity; mins?: number };
 
 export const JOKER_DEFS: Record<Joker, JokerDef> = {
-  reveal: { icon: '📡', name: 'radar.exe', short: 'See every hunter', text: 'See every hunter in this district for 90 min, and hear their radio.', group: 'chase', tag: 'tech', rarity: 0 },
-  decoy: { icon: '🎭', name: 'spoof.exe', short: 'Next ping hits a decoy', text: 'The next ping points here, not at you.', group: 'hide', tag: 'tech', rarity: 1 },
-  blackout: { icon: '🌑', name: 'blackout.exe', short: 'Kill the lights', text: 'Lamps and cams die for 45 min. Hunters see a third as far.', group: 'hide', tag: 'ghost', rarity: 1 },
-  smoke: { icon: '💨', name: 'smoke.exe', short: 'Ends every chase', text: 'Every chase on you ends, and for a few seconds nobody sees into or through the cloud.', group: 'chase', tag: 'runner', rarity: 1 },
-  scan: { icon: '📶', name: 'trace.exe', short: 'Pinpoint a shard', text: 'Pinpoint the nearest dead drop, and see and hear hunters for 40 min.', group: 'gather', tag: 'tech', rarity: 1 },
-  regen: { icon: '🔋', name: 'offgrid.exe', short: 'No pings for 10 h', text: 'Off the grid for 10 h: no ping finds you, and rest works twice as fast.', group: 'hide', tag: 'ghost', rarity: 2 },
-  safehouse: { icon: '🏠', name: 'safehouse.exe', short: 'A bed for the night', text: 'A safe bed nearby: hidden, fed and rested by morning.', group: 'hide', tag: 'talker', rarity: 2 },
+  reveal: { icon: '📡', name: JOKER_NAME.reveal, short: 'See every hunter', text: 'See every hunter in this district for 90 min, and hear their radio.', group: 'chase', tag: 'tech', rarity: 0 },
+  decoy: { icon: '🎭', name: JOKER_NAME.decoy, short: 'Next ping hits a decoy', text: 'The next ping points here, not at you.', group: 'hide', tag: 'tech', rarity: 1 },
+  blackout: { icon: '🌑', name: JOKER_NAME.blackout, short: 'Kill the lights', text: 'Lamps and cams die for 45 min. Hunters see a third as far.', group: 'hide', tag: 'ghost', rarity: 1 },
+  smoke: { icon: '💨', name: JOKER_NAME.smoke, short: 'Ends every chase', text: 'A hijacked drone drops smoke: every chase on you ends, and for a few seconds nobody sees into or through the cloud.', group: 'chase', tag: 'runner', rarity: 1 },
+  scan: { icon: '📶', name: JOKER_NAME.scan, short: 'Pinpoint a shard', text: 'Pinpoint the nearest dead drop, and see and hear hunters for 40 min.', group: 'gather', tag: 'tech', rarity: 1 },
+  regen: { icon: '🔋', name: JOKER_NAME.regen, short: 'No pings for 10 h', text: 'Off the grid for 10 h: no ping finds you, and rest works twice as fast.', group: 'hide', tag: 'ghost', rarity: 2 },
+  safehouse: { icon: '🏠', name: JOKER_NAME.safehouse, short: 'A bed for the night', text: 'Books a hacked safe flat nearby: hidden, fed and rested by morning.', group: 'hide', tag: 'talker', rarity: 2 },
 
-  adrenaline: { icon: '💉', name: 'adrenal.exe', short: 'Sprint and never tire', text: 'For 20 min you run 10% faster and sprinting costs no breath.', group: 'chase', tag: 'runner', rarity: 1, mins: 20 },
-  flashbang: { icon: '💥', name: 'flash.exe', short: 'Blind hunters near you', text: 'Strobes every lamp and screen near you: hunters within 14 tiles are blinded for 5 min and lose you.', group: 'chase', tag: 'runner', rarity: 2 },
-  caltrops: { icon: '📍', name: 'snare.exe', short: 'Chasers run slower', text: 'For 30 min, hunters chasing you run 25% slower.', group: 'chase', tag: 'runner', rarity: 1, mins: 30 },
-  scanner: { icon: '📻', name: 'scanner.exe', short: 'Hear the hunters\' radio', text: 'For 4 h you hear the hunters\' radio: who saw you, who is cutting you off, where they search.', group: 'chase', tag: 'tech', rarity: 0, mins: 240 },
+  adrenaline: { icon: '💉', name: JOKER_NAME.adrenaline, short: 'Sprint and never tire', text: 'For 20 min you run 10% faster and sprinting costs no breath.', group: 'chase', tag: 'runner', rarity: 1, mins: 20 },
+  flashbang: { icon: '💥', name: JOKER_NAME.flashbang, short: 'Blind hunters near you', text: 'Strobes every lamp and screen near you: hunters within 14 tiles are blinded for 5 min and lose you.', group: 'chase', tag: 'runner', rarity: 2 },
+  caltrops: { icon: '📍', name: JOKER_NAME.caltrops, short: 'Chasers run slower', text: 'For 30 min, hunters chasing you run 25% slower.', group: 'chase', tag: 'runner', rarity: 1, mins: 30 },
+  scanner: { icon: '📻', name: JOKER_NAME.scanner, short: 'Hear the hunters\' radio', text: 'For 4 h you hear the hunters\' radio: who saw you, who is cutting you off, where they search.', group: 'chase', tag: 'tech', rarity: 0, mins: 240 },
 
-  rations: { icon: '🥫', name: 'ration.exe', short: 'Food and water, full', text: 'A delivery drone drops a ration pack: thirst and hunger fill up at once.', group: 'gather', tag: 'runner', rarity: 0 },
-  pills: { icon: '💊', name: 'wake.exe', short: 'Wide awake for 4 h', text: 'Energy fills up, and it doesn\'t drain for 4 h.', group: 'gather', tag: 'runner', rarity: 0, mins: 240 },
-  binmap: { icon: '🗑', name: 'scrapmap.exe', short: 'Bins always pay', text: 'For 3 h bins are never empty or spoiled, and finds turn up twice as often.', group: 'gather', tag: 'tech', rarity: 1, mins: 180 },
-  stash: { icon: '📦', name: 'stash.exe', short: 'A find: rare or better', text: 'Cracks a crew stash nearby: a find, rare or better, right now.', group: 'gather', tag: 'tech', rarity: 1 },
+  rations: { icon: '🥫', name: JOKER_NAME.rations, short: 'Food and water, full', text: 'A delivery drone drops a ration pack: thirst and hunger fill up at once.', group: 'gather', tag: 'runner', rarity: 0 },
+  pills: { icon: '💊', name: JOKER_NAME.pills, short: 'Wide awake for 4 h', text: 'Energy fills up, and it doesn\'t drain for 4 h.', group: 'gather', tag: 'runner', rarity: 0, mins: 240 },
+  binmap: { icon: '🗑', name: JOKER_NAME.binmap, short: 'Bins always pay', text: 'For 3 h bins are never empty or spoiled, and finds turn up twice as often.', group: 'gather', tag: 'tech', rarity: 1, mins: 180 },
+  stash: { icon: '📦', name: JOKER_NAME.stash, short: 'A find: rare or better', text: 'Cracks a crew stash nearby: a find, rare or better, right now.', group: 'gather', tag: 'tech', rarity: 1 },
 
-  silver: { icon: '💬', name: 'charm.exe', short: 'Asks land more often', text: 'For 2 h chats and asks land 30% more often.', group: 'social', tag: 'talker', rarity: 0, mins: 120 },
-  gift: { icon: '🎁', name: 'gift.exe', short: 'Locals warm to you', text: 'Everyone within 20 tiles likes you a bit more (+1 ♥) and forgets being cross or suspicious.', group: 'social', tag: 'talker', rarity: 1 },
-  badge: { icon: '🎫', name: 'presspass.exe', short: 'Nobody calls you in', text: 'For 3 h no local calls the corp on you or recognises you from the alerts.', group: 'social', tag: 'talker', rarity: 1, mins: 180 },
-  coffee: { icon: '☕', name: 'coffee.exe', short: 'Endless patience', text: 'For 2 h everyone you talk to has 2 more patience, and chatting on never annoys them.', group: 'social', tag: 'talker', rarity: 0, mins: 120 },
+  silver: { icon: '💬', name: JOKER_NAME.silver, short: 'Asks land more often', text: 'For 2 h chats and asks land 30% more often.', group: 'social', tag: 'talker', rarity: 0, mins: 120 },
+  gift: { icon: '🎁', name: JOKER_NAME.gift, short: 'Locals warm to you', text: 'Everyone within 20 tiles likes you a bit more (+1 ♥) and forgets being cross or suspicious.', group: 'social', tag: 'talker', rarity: 1 },
+  badge: { icon: '🎫', name: JOKER_NAME.badge, short: 'Nobody calls you in', text: 'For 3 h no local calls the corp on you or recognises you from the alerts.', group: 'social', tag: 'talker', rarity: 1, mins: 180 },
+  coffee: { icon: '☕', name: JOKER_NAME.coffee, short: 'Endless patience', text: 'For 2 h everyone you talk to has 2 more patience, and chatting on never annoys them.', group: 'social', tag: 'talker', rarity: 0, mins: 120 },
 
-  jacket: { icon: '🧥', name: 'recolor.exe', short: 'Your outfit is unknown', text: 'The hunters\' description of your outfit is useless, and for 3 h nothing you do gets it back (hacker gear still shows).', group: 'hide', tag: 'ghost', rarity: 1, mins: 180 },
-  mask: { icon: '👁', name: 'facejam.exe', short: 'Hard to pick out', text: 'For 1 h, while disguised, hunters notice you from 40% less far.', group: 'hide', tag: 'ghost', rarity: 1, mins: 60 },
-  coldtrail: { icon: '🧊', name: 'coldtrail.exe', short: 'Wanted stars gone', text: 'Every wanted star drops, and every hunter here forgets any suspicion of you.', group: 'hide', tag: 'ghost', rarity: 2 },
+  jacket: { icon: '🧥', name: JOKER_NAME.jacket, short: 'Your outfit is unknown', text: 'The hunters\' description of your outfit is useless, and for 3 h nothing you do gets it back (hacker gear still shows).', group: 'hide', tag: 'ghost', rarity: 1, mins: 180 },
+  mask: { icon: '👁', name: JOKER_NAME.mask, short: 'Hard to pick out', text: 'For 1 h, while disguised, hunters notice you from 40% less far.', group: 'hide', tag: 'ghost', rarity: 1, mins: 60 },
+  coldtrail: { icon: '🧊', name: JOKER_NAME.coldtrail, short: 'Wanted stars gone', text: 'Every wanted star drops, and every hunter here forgets any suspicion of you.', group: 'hide', tag: 'ghost', rarity: 2 },
 
-  gloves: { icon: '🧤', name: 'grip.exe', short: 'Climb twice as fast', text: 'For 3 h climbs, drops and leaps take half the time.', group: 'parkour', tag: 'runner', rarity: 0, mins: 180 },
-  zipclip: { icon: '🧗', name: 'zipline.exe', short: 'Cables, no cooldown', text: 'For 3 h cables never need to cool down, and you ride them twice as fast.', group: 'parkour', tag: 'runner', rarity: 1, mins: 180 },
-  dronejam: { icon: '🛸', name: 'dronejam.exe', short: 'No drones on the roofs', text: 'For 3 h roof heat stays at zero: no drone comes for you up there.', group: 'parkour', tag: 'tech', rarity: 1, mins: 180 },
-  springs: { icon: '👟', name: 'stride.exe', short: 'More breath to sprint', text: 'Tunes your stride for 3 h: half again as much breath, and it comes back twice as fast.', group: 'parkour', tag: 'runner', rarity: 0, mins: 180 },
+  gloves: { icon: '🧤', name: JOKER_NAME.gloves, short: 'Climb twice as fast', text: 'For 3 h climbs, drops and leaps take half the time.', group: 'parkour', tag: 'runner', rarity: 0, mins: 180 },
+  zipclip: { icon: '🧗', name: JOKER_NAME.zipclip, short: 'Cables, no cooldown', text: 'For 3 h cables never need to cool down, and you ride them twice as fast.', group: 'parkour', tag: 'runner', rarity: 1, mins: 180 },
+  dronejam: { icon: '🛸', name: JOKER_NAME.dronejam, short: 'No drones on the roofs', text: 'For 3 h roof heat stays at zero: no drone comes for you up there.', group: 'parkour', tag: 'tech', rarity: 1, mins: 180 },
+  springs: { icon: '👟', name: JOKER_NAME.springs, short: 'More breath to sprint', text: 'Tunes your stride for 3 h: half again as much breath, and it comes back twice as fast.', group: 'parkour', tag: 'runner', rarity: 0, mins: 180 },
 
-  datatape: { icon: '📼', name: 'datadump.exe', short: 'XP, right now', text: 'Street XP worth most of a level, right now.', group: 'level', tag: 'tech', rarity: 0 },
-  focus: { icon: '🧠', name: 'focus.exe', short: 'Double XP for 2 h', text: 'For 2 h every XP gain counts double.', group: 'level', tag: 'tech', rarity: 1, mins: 120 },
-  coin: { icon: '🍀', name: 'rng.exe', short: '+3 Luck for 4 h', text: 'For 4 h you have 3 more Luck: rarer finds and rarer skills.', group: 'level', tag: 'tech', rarity: 1, mins: 240 },
-  implant: { icon: '💠', name: 'proto.exe', short: 'A skill pick, epic+', text: 'A skill pick right now, epic or better.', group: 'level', tag: 'tech', rarity: 3 },
+  datatape: { icon: '📼', name: JOKER_NAME.datatape, short: 'XP, right now', text: 'Street XP worth most of a level, right now.', group: 'level', tag: 'tech', rarity: 0 },
+  focus: { icon: '🧠', name: JOKER_NAME.focus, short: 'Double XP for 2 h', text: 'For 2 h every XP gain counts double.', group: 'level', tag: 'tech', rarity: 1, mins: 120 },
+  coin: { icon: '🍀', name: JOKER_NAME.coin, short: '+3 Luck for 4 h', text: 'For 4 h you have 3 more Luck: rarer finds and rarer implants.', group: 'level', tag: 'tech', rarity: 1, mins: 240 },
+  implant: { icon: '💠', name: JOKER_NAME.implant, short: 'An implant pick, epic+', text: 'An implant pick right now, epic or better.', group: 'level', tag: 'tech', rarity: 3 },
 };
 
-/** Every joker, in table order. */
+/** Every joker, in table order (names live in names.ts, decision 178). */
 export const ALL_JOKERS = Object.keys(JOKER_DEFS) as Joker[];
 /** The random pool for the starting joker, drafts and finds. The safehouse only comes with its perk. */
 export const JOKERS: Joker[] = ALL_JOKERS.filter((j) => j !== 'safehouse');

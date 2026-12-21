@@ -8,6 +8,7 @@ import { PIGEONS, fedFlock, scareFlock } from './pigeons';
 import { CARRY, PURSUIT, SEARCH, type Prediction, type HuntRole, assignBackup, backupSlots, cutoffPoint, predict, searchPoint, searchRadius } from './pursuit';
 import { TRANSIT, Walker, pocketBehind, pocketEnd, stepWalker, wayIn, wayOut } from './transit';
 import { hash as hash3 } from './props';
+import { CAT, DECK } from './names';
 import { LUCK_STEP, XP, bump, closeCall, dealContracts, fx as rfx, gainXp, gradeChase, hasSet, levelNeed, luck, newRpg, rollRarity, rpgRand, runCover, skill, type Rarity, type Rpg } from './rpg';
 import { CITY, District, EDGE, GATES, SUBWAY, Side, gateArrival, gateAt, gateDepth, gateStreet } from './city';
 import { Cell, DIRS8, Grid, INDOOR, Pos, SCALE, SOLID, VIEW, cellOf, centre, dist, doorFacing, eq, roomDoorCell, stepLength } from './world';
@@ -299,7 +300,7 @@ export const VERB_LABEL: Record<NpcVerb | SpotVerb, string> = {
   sink: 'Drink at the sink', order: 'Ask for water', sit: 'Sit down', relax: 'Relax',
   pigeons: 'Feed the pigeons', wash: 'Do a wash', jack: 'Jack in', pick: 'Lift the keycard',
   climb: 'Climb up', descend: 'Climb down', leap: 'Leap across', ride: 'Ride the cable', dropIn: 'Drop down', rain: 'Drink rainwater', forage: 'Pick vegetables',
-  dealJoker: 'A joker, for a wanted star', dealMeal: 'A hot meal, for your description', dealShard: 'A shard\'s location, for an early ping',
+  dealJoker: `A ${CAT.joker.one}, for a wanted star`, dealMeal: 'A hot meal, for your description', dealShard: 'A shard\'s location, for an early ping',
 };
 export const DURATION: Record<NpcVerb | SpotVerb, number> = {
   chat: 10, food: 8, water: 5, couch: 5, copy: 6, lift: 5, drink: 5, search: 12, sleep: 0, pickup: 3, leave: 1, go: 2,
@@ -2008,8 +2009,8 @@ function finishInner(s: SimState, a: Action) {
         toast(s, r.clues >= CLUES ? `💾 Key decrypted! The backdoor is in ${CITY[s.exit.d].name}. It opens at ${EXIT_AT}.` : `💾 Key shard ${r.clues}/${CLUES} recovered. Decrypting… ${Math.round((r.clues / CLUES) * 100)}%`);
         if (s.jokers.length < handSize(s)) {
           s.draft = drawJokers(JOKERS, 3, Math.pow(LUCK_STEP, luck(s)), () => rand(s));
-          toast(s, '🃏 Pick a joker!');
-        } else toast(s, '🃏 Your joker hand is full.');
+          toast(s, `${CAT.joker.emoji} Pick a ${CAT.joker.one}!`);
+        } else toast(s, `${CAT.joker.emoji} Your ${DECK.one} is full.`);
       }
     }
     if (a.verb === 'leave') {
@@ -3223,7 +3224,7 @@ export function pickJoker(s: SimState, j: Joker) {
   if (!s.draft?.includes(j)) return;
   s.draft = null;
   if (s.jokers.length < handSize(s)) s.jokers.push(j);
-  toast(s, `🃏 ${JOKER_INFO[j].icon} ${JOKER_INFO[j].name} added to your hand.`);
+  toast(s, `${CAT.joker.emoji} ${JOKER_INFO[j].icon} ${JOKER_INFO[j].name} loaded on your ${DECK.one}.`);
 }
 /** Burner phone: minutes until this joker can be played again (0 = ready). */
 export const jokerWait = (s: SimState, j: Joker) => Math.max(0, Math.ceil((s.jokerReady?.[j] ?? 0) - s.t));
@@ -3231,7 +3232,7 @@ export function useJoker(s: SimState, i: number) {
   const j = s.jokers[i];
   if (!j || inputLocked(s) || s.result || jokerWait(s, j) > 0) return;
   const r = s.runner;
-  note(s, 'joker', `Played ${JOKER_INFO[j].icon} ${JOKER_INFO[j].name}`);
+  note(s, 'joker', `Ran ${JOKER_INFO[j].icon} ${JOKER_INFO[j].name}`);
   if (j === 'reveal') {
     // You tap their radios: every hunter here shows on screen for a while. Nobody's orders change.
     const mins = Math.round(JOKER_TIME.reveal * jokerDayK(s, 'reveal'));
@@ -3363,7 +3364,7 @@ export const sees = (s: SimState) => (onRoof(s) ? roofFov(roofs(s), grid(s), s.r
 // ---------- the reward layer's rules that touch the world (decision 170) ----------
 /** Chance a search turns up a find on top of what it always gives. */
 export const LOOT = { bin: 0.25, clothes: 0.3 };
-const LOOT_TEXT = ['🥤', '🧥', '🃏', '💎'];
+const LOOT_TEXT = ['🥤', '🧥', CAT.joker.emoji, '💎'];
 /** Roll a find and hand it over: common tops up your lowest need, rare wipes the hunters' description of you, epic is a
  *  joker, legendary a skill pick that offers epic or better. `min` is the lowest tier it can be. */
 export function loot(s: SimState, min: Rarity = 0, at?: Pos): Rarity {
@@ -3380,12 +3381,12 @@ export function loot(s: SimState, min: Rarity = 0, at?: Pos): Rarity {
     if (s.knownLook && s.knownLook === r.look) { s.knownLook = null; text = '🧥 A clean jacket. The description they have is useless now.'; }
     else { gainXp(s, 40, at); text = '📼 A corp data tape. Worth knowing.'; }
   } else if (tier === 2) {
-    if (s.jokers.length < handSize(s)) { const j = drawJokers(JOKERS, 1, Math.pow(LUCK_STEP, luck(s)), () => rpgRand(rp))[0]; s.jokers.push(j); text = `🃏 ${JOKER_INFO[j].icon} ${JOKER_INFO[j].name}, still in its wrapper.`; }
-    else { gainXp(s, 80, at); text = '🃏 A joker, but your hand is full. You sell it on.'; }
+    if (s.jokers.length < handSize(s)) { const j = drawJokers(JOKERS, 1, Math.pow(LUCK_STEP, luck(s)), () => rpgRand(rp))[0]; s.jokers.push(j); text = `${CAT.joker.emoji} ${JOKER_INFO[j].icon} ${JOKER_INFO[j].name}, still on its stick.`; }
+    else { gainXp(s, 80, at); text = `${CAT.joker.emoji} A ${CAT.joker.one}, but your ${DECK.one} is full. You sell it on.`; }
   } else {
     rp.picks++; rp.boost = (rp.boost ?? 0) + 1;
     gainXp(s, 120, at);
-    text = '💎 A prototype implant. Pick a skill: epic or better.';
+    text = `💎 A prototype ${CAT.skill.one}. Your next pick is epic or better.`;
   }
   rfx(s, { kind: 'loot', tier, text: LOOT_TEXT[tier], at: { ...(at ?? r.pos) } });
   toast(s, text);
