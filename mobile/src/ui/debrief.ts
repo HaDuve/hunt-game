@@ -66,7 +66,10 @@ export function starPoints(size: number, inner = 0.42): string {
 export const RADIO_MS = 2400;
 /** A hunter's radio line is a spoken line whose lead icon is the radio (a structured flag from `sayParts`, not a text prefix check). */
 export const isRadio = (say: string) => sayParts(say).radio;
-export type RadioFlash = { id: number; text: string };
+/** `call`: the speaker's callsign ("VEX-03"); `look`: a RADIO_LOOKS key, so the hunter's rank can change the flash later. */
+export type RadioFlash = { id: number; text: string; call?: string; look?: string };
+/** A hunter this close (world units, 12 tiles) is in earshot: their radio squelches and the phone ticks. */
+export const RADIO_EARSHOT = 96;
 
 // ---------- the case file's notes (end-screen overlays, Dec 2026) ----------
 /** One chip under the scene: its short label, and the card it opens (what happened, and for a mistake what to try instead). */

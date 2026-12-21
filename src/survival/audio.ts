@@ -300,6 +300,12 @@ export function pickup(step = 0, vol = 1) {
   tone(o, o.t + 0.045, f * 1.5, 'sine', 0.05 * vol, 0.002, 0.2);
 }
 export function relief() { const o = ready(0.4); if (o) { tone(o, o.t, 440, 'triangle', 0.1, 0.03, 1.1, 294); tone(o, o.t + 0.1, 330, 'triangle', 0.08, 0.03, 1.1, 220); } }
+/** A hunter's radio keying up nearby: a crackle of static and a short roger beep (QA round, Dec 2026). */
+export function squelch() {
+  const o = ready(0.08); if (!o) return;
+  hiss(o, o.t, 'bandpass', 2200, 1.4, 0.16, 0.004, 0.09, 1400);
+  tone(o, o.t + 0.05, 1320, 'square', 0.035, 0.003, 0.06);
+}
 export function radar() { const o = ready(0.5); if (o) for (let i = 0; i < 3; i++) tone(o, o.t + i * 0.32, 1250 - i * 120, 'sine', 0.15 - i * 0.04, 0.003, 0.3); }
 export function clock() { const o = ready(0); if (o) tone(o, o.t, 2100, 'square', 0.022, 0.001, 0.02); }
 export function slam() { const o = ready(0.3); if (!o) return; for (const f of [180, 271, 397]) tone(o, o.t, f, 'square', 0.045, 0.002, 0.35); boom(0.5); }
