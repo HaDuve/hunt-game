@@ -20,6 +20,7 @@ import {
   gpsGoal, goalIcon, inputLocked, onRoof, roofs, rgrid, drive, PEEK, binSide, climbOut, peek, type BinSide, setSprint, sprinting, breathMax, liftable, liftHolds, outOfCharacter,
 } from '../../../src/survival/sim';
 import { RARITY, coverMult, levelNeed, pickSkill, runScore, runSummary, skillOffer, type RpgFx } from '../../../src/survival/rpg';
+import { ControlModeResolver, defaultMode, isControlMode, showsPrompts, type ControlMode, type InputNote, type PointerKind } from './controlMode';
 import { Board, type BoardKind, type BoardRow, type Standing } from './board';
 import { has3D } from '../../../src/survival/render';
 import { CREW_GAP, Debrief, DoorSide, doorSide, HIDEOUT_MS, HideoutFrame, INTRO_CREW, INTRO_SHOTS, IntroFrame, IntroPlace, crewLines, debriefData, hideoutFrame, introFrame, mainCause, runTally, separate } from '../../../src/survival/story';
@@ -121,16 +122,22 @@ export type Controls = 'tap' | 'thumbs';
 /** Interface size (UI sizing pass, Dec 2026): one setting scales every font, icon and touch target, menus and in-game. */
 export type UiSize = 'small' | 'default' | 'large' | 'xl';
 const UI_SIZE_KEYS: readonly UiSize[] = ['small', 'default', 'large', 'xl'];
-export type Settings = { controls: Controls; ui: UiSize };
-export const parseSettings = (raw: string | null): Settings => {
-  try {
-    const o = JSON.parse(raw ?? '{}') as Partial<Settings>;
-    return { controls: o.controls === 'thumbs' ? 'thumbs' : 'tap', ui: UI_SIZE_KEYS.includes(o.ui as UiSize) ? o.ui as UiSize : 'default' };
-  } catch { return { controls: 'tap', ui: 'default' }; }
+/** `mode`: the control mode last used (see controlMode.ts), so the game opens the way you left it. */
+export type Settings = { controls: Controls; ui: UiSize; mode: ControlMode };
+/** `finePointer`: the device has a mouse or trackpad, for the mode of a fresh install. */
+export const parseSettings = (raw: string | null, finePointer = false): Settings => {
+  let o: Partial<Settings> = {};
+  try { o = (JSON.parse(raw ?? '{}') ?? {}) as Partial<Settings>; } catch { /* a broken save: defaults */ }
+  const controls: Controls = o.controls === 'thumbs' ? 'thumbs' : 'tap';
+  return { controls, ui: UI_SIZE_KEYS.includes(o.ui as UiSize) ? o.ui as UiSize : 'default', mode: isControlMode(o.mode) ? o.mode : defaultMode(controls, finePointer) };
 };
 /** One frame of controller or keyboard input: stick in screen directions (x right, y down, -1..1) and the buttons held. */
 export type PadBtn = 'run' | 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'start' | 'select' | 'up' | 'down' | 'left' | 'right' | 'map' | 'log';
-export type PadFrame = { x: number; y: number; down: Set<PadBtn>; name: string | null };
+export type PadFrame = { x: number; y: number; down: Set<PadBtn>; name: string | null;
+  /** The device behind this frame's input (readPad sets it); absent, a named controller is assumed, else the keyboard. */
+  from?: 'pad' | 'keys' | null;
+  /** A key went down this frame (any key, not only the mapped ones). */
+  keyHit?: boolean };
 /** Speech bubbles (QA notes): on screen for `show` ms, then a `fade` ms fade; one person at most once every `gap` ms. */
 export const BUBBLE = { show: 2000, fade: BUBBLE_FADE, gap: 3000 };
 /** How long time stands still the first time a hunter spots you in a run (ms). */
@@ -256,14 +263,35 @@ export class Game {
   padName: string | null = null;
   /** The controller button just pressed, for the live legend in settings. */
   padLit: PadBtn | null = null;
-  /** A controller or keyboard has been used: menus show a highlighted choice. */
-  padUsed = false;
+  /** How the player plays right now (mouse, keyboard, controller or twin stick): the last control used wins (owner, Dec 2026).
+   *  Every prompt, the focus ring, the cursor, hover effects and the thumb sticks read this. */
+  input!: ControlModeResolver;
+  get controlMode(): ControlMode { return this.input.mode; }
+  /** The last pointer that pressed something: a mouse click, or a finger. */
+  get lastPointer(): PointerKind | null { return this.input.pointer; }
+  /** A controller or keyboard drives the game: menus show a highlighted choice, prompts and the ring show. */
+  get padUsed() { return showsPrompts(this.input.mode); }
+  /** Thumb sticks are on screen (twin-stick mode). */
+  get thumbsOn() { return this.input.mode === 'twinstick'; }
+  /** Feeds one input to the control mode; a change is saved and shown. */
+  noteInput(n: InputNote, now = this.clk.now()) {
+    if (!this.input.note(n, now)) return;
+    this.modeChanged();
+  }
+  private modeChanged() {
+    this.settings = { ...this.settings, mode: this.input.mode };
+    this.store.set(SETTINGS_KEY, JSON.stringify(this.settings));
+    if (this.padUsed) this.focusNav?.show(); else this.focusNav?.hide?.();
+    if (this.input.mode !== 'mouse') this.hover(null);
+    this.emit();
+  }
+  private padStickWas = false;
   /** The highlighted choice in the open menu (or spoils card) for a controller. */
   menuSel = 0;
   /** Reads the controller and keyboard each frame (set by the screen; absent in tests). */
   padSource: (() => PadFrame | null) | null = null;
   /** The UI's focus ring for controllers (set by the screen; absent in tests unless given). */
-  focusNav: { active(): boolean; move(d: 'up' | 'down' | 'left' | 'right'): unknown; canMove?(d: 'up' | 'down' | 'left' | 'right'): unknown; down(): void; up(): void; show(): void; sync(): void } | null = null;
+  focusNav: { active(): boolean; move(d: 'up' | 'down' | 'left' | 'right'): unknown; canMove?(d: 'up' | 'down' | 'left' | 'right'): unknown; down(): void; up(): void; show(): void; hide?(): void; sync(): void } | null = null;
   view: View = { w: 1, h: 1, tw: 64, cam: { x: 0, y: 0 }, cy: 0, top: 0, bottom: 1 };
   /** Where the HUD ends and the dock starts, from the UI layout. */
   layout = { top: 90, bottom: 600 };
@@ -342,7 +370,7 @@ export class Game {
   private stepAcc = 0; private lastStepAt = 0; private lastPos: Pos | null = null; private lastCell = ''; private lastTravel: unknown = null;
   private deployTimer = 0;
 
-  constructor(private store: Store, private clk: Clock = { now: () => performance.now(), setTimeout: (f, ms) => setTimeout(f, ms) }) {
+  constructor(private store: Store, private clk: Clock = { now: () => performance.now(), setTimeout: (f, ms) => setTimeout(f, ms) }, finePointer = false) {
     this.board = new Board(store);
     const sl = Number(store.get(SLOT_KEY));
     this.slot = Number.isInteger(sl) && sl >= 0 && sl < SAVE_SLOTS ? sl : 0;
@@ -351,7 +379,8 @@ export class Game {
     this.setup = planRun(this.meta, this.runSeed);
     this.s = newSim(this.runSeed, this.setup);
     this.introSeen = store.get(INTRO_KEY) === '1';
-    this.settings = parseSettings(store.get(SETTINGS_KEY));
+    this.settings = parseSettings(store.get(SETTINGS_KEY), finePointer);
+    this.input = new ControlModeResolver(this.settings.mode, this.settings.controls);
     this.tipsSeen = new Set<string>((() => { try { return JSON.parse(store.get(TIP_KEY) ?? '[]') as string[]; } catch { return []; } })());
     this.view.cam = tileToCell(this.s.runner.pos);
     this.last = this.clk.now();
@@ -857,7 +886,8 @@ export class Game {
   closeSettings() { if (!this.settingsOpen) return; sfx.sfx('close'); this.settingsOpen = false; this.emit(); }
   setControls(c: Controls) {
     if (this.settings.controls === c) return;
-    this.settings = { ...this.settings, controls: c };
+    this.input.setLayout(c);
+    this.settings = { ...this.settings, controls: c, mode: this.input.mode };
     this.store.set(SETTINGS_KEY, JSON.stringify(this.settings));
     sfx.tick(0.8); this.emit();
   }
@@ -1134,7 +1164,7 @@ export class Game {
   /** Where each choice of the action menu sits on screen, as (row, column): the dock's sheet reads left to right, top
    *  down; the thumb menu starts bottom right and fills leftwards, then upwards, eight a page once it pages. */
   private menuCells(n: number) {
-    const thumbs = this.settings.controls === 'thumbs', per = n > 9 ? 8 : 9;
+    const thumbs = this.thumbsOn, per = n > 9 ? 8 : 9;
     return Array.from({ length: n }, (_, i) => {
       if (!thumbs) return { r: Math.floor(i / 3), c: i % 3 };
       const k = i % per;
@@ -1196,7 +1226,12 @@ export class Game {
     if (fresh !== this.padLit && (fresh || !f.down.size)) { this.padLit = fresh ?? null; if (this.settingsOpen) this.emit(); }
     this.sprintKey = f.down.has('run');
     const stick = Math.hypot(f.x, f.y);
-    if (!this.padUsed && (f.down.size || stick > 0.5)) { this.padUsed = true; this.emit(); }
+    // The control mode: a new press (or the stick pushed out) from the keyboard or a controller takes over; held input only
+    // keeps the mouse from taking it back (controlMode.ts).
+    const stickOut = stick > 0.5, stickFresh = stickOut && !this.padStickWas;
+    this.padStickWas = stickOut;
+    const from = f.from !== undefined ? f.from : f.name ? 'pad' : 'keys';
+    if (from && (f.down.size || stickOut || f.keyHit)) this.noteInput({ kind: from === 'pad' ? 'pad' : 'key', fresh: !!fresh || stickFresh || !!f.keyHit }, now);
     // A direction for menus: the d-pad, or the stick pushed well over; repeats while held.
     const sdir: PadBtn | null = stick > 0.6 ? (Math.abs(f.x) > Math.abs(f.y) ? (f.x > 0 ? 'right' : 'left') : (f.y > 0 ? 'down' : 'up')) : null;
     const dir = (['up', 'down', 'left', 'right'] as PadBtn[]).find((b) => f.down.has(b)) ?? sdir;
@@ -1208,7 +1243,7 @@ export class Game {
     // Cover screens and overlays: the stick or d-pad moves the gold focus ring between buttons; Ⓐ presses the ringed one
     // (holding it on the hold-to-deploy button); Ⓑ backs out (decision 118).
     const fn = this.focusNav;
-    if (f.name) fn?.show();
+    if (this.padUsed) fn?.show();
     const uiUp = this.screen !== 'none' || this.settingsOpen || !!this.lvl || this.jOpen || this.mapOpen || this.logOpen || !!this.overview || !!this.tip;
     const aDown = f.down.has('a') || f.down.has('start'), aWas = this.padPrev.has('a') || this.padPrev.has('start');
     // Pushing past the edge: a hold, never a tap, closes the menu (decision 136).
