@@ -138,7 +138,7 @@ type NemRec = { name: string; app: Appearance; rank: number; traits: Trait[]; ca
 /** The nemesis without sentences (decision 141): skull and rank pips (a promotion pops the new pip), the name, trait icons
  *  (the new one solid, with its effect, the one thing no picture says), a struck-through predecessor, or a mint check when beaten. */
 /** The nemesis's line, from their newest trait (decision 153 brings it back on the threat screen). */
-const QUOTE: Record<Trait, string> = { eagle: 'I never forget a face.', nightowl: 'Sleep tight. I won\'t.', bloodhound: 'Every ping is a breadcrumb.', sprinter: 'Run. It\'s more fun for me.' };
+const QUOTE: Record<Trait, string> = { eagle: 'I never forget a face.', nightowl: 'Sleep tight. I won\'t.', bloodhound: 'Every ping is a breadcrumb.', sprinter: 'Run. It\'s more fun for me.', climber: 'Roofs end. Ladders end. So do you.' };
 export function NemesisCard({ n, old, headline, promoted, fresh, big, beaten, anim }: { n: NemRec; old?: string; headline?: string; promoted?: boolean; fresh?: Trait; big?: boolean; beaten?: boolean; anim?: object }) {
   return (
     <Animated.View accessibilityLabel={`Nemesis ${n.name}, ${RANKS[n.rank]}${beaten ? ', off the case' : ''}`} style={[{ flexDirection: 'row', gap: 12, padding: 12, borderRadius: r.md, borderWidth: 1, borderColor: beaten ? `${T.mint}66` : `${T.coral}55`, borderLeftWidth: 3, borderLeftColor: beaten ? T.mint : T.coral, overflow: 'hidden', boxShadow: `0 10px 30px ${A.black(0.45)}` }, grad(`linear-gradient(135deg, ${A.danger(0.14)}, ${A.sheet(0.96)} 55%)`), beaten ? { filter: 'grayscale(0.85)' } : null, anim]}>

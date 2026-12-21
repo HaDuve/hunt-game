@@ -395,6 +395,8 @@ export function factors(s: SimState, end: LogEntry | undefined): Factor[] {
   const out: Factor[] = [];
   const doing = sc.doing ?? '';
   const odd = doing && !['walking', 'standing around', 'walking to a couch', 'asleep indoors'].includes(doing);
+  if (sc.drone) out.push({ key: 'zapped', icon: '🛸', title: 'Zapped on the roof', text: 'You stayed up too long. A drone found you and a hunter climbed up.', tip: 'Roofs are a route, not a home. Get down before the drones come.', avoidable: true });
+  else if (sc.roof) out.push({ key: 'roof', icon: '🪜', title: 'Cornered on a roof', text: 'A hunter climbed up after you and you ran out of roof.', tip: 'Up top, keep a ladder, a gap or a cable between you and them.', avoidable: true });
   if (end?.text.includes('dumpster')) out.push({ key: 'dumpster', icon: '🗑️', title: 'Trapped in a dumpster', text: 'A hunter watched you climb in, then simply opened the lid.', tip: 'Break line of sight first. In view, a dumpster is a cage.', avoidable: true });
   if (sc.look === 'hacker' || end?.why?.[0]?.includes('hacker look')) out.push({ key: 'hacker', icon: '🕶️', title: 'Recognised on sight', text: 'You were still in your hacker clothes: every hunter has your photo.', tip: 'Copy a local\'s look in the first minutes. Disguised, hunters only notice you up close.', avoidable: true });
   if (sc.hunters >= 2 && sc.sides >= 2) out.push({ key: 'surrounded', icon: '🎯', title: 'Surrounded', text: `${sc.hunters} hunters closed in from ${sc.sides} sides. Every way out was covered.`, tip: 'When a second hunter shows up, break off: a corner, a door, or 💨 smoke.', avoidable: false });
