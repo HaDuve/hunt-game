@@ -74,18 +74,18 @@ export type WorldUniforms = Block['U'] & { uFocus: THREE.IUniform<THREE.Vector3>
 
 const CUT = /* glsl */ `
 uniform vec3 uFocus, uCam; uniform float uCut;
-// Dithered cut-away: fragments nearer the camera than the runner and close to the camera-runner line are discarded,
-// with a screen-door pattern at the rim so the cut reads soft without blending (no sorting, no extra pass).
-void cutAway(vec3 p) {
-  if (uCut < 0.5) return;
+// Cut-away: fragments nearer the camera than the runner and close to the camera-runner line are discarded with a
+// clean edge, and a thin cyan scan line marks the cut (no blending, no sorting, no extra pass). Returns the rim
+// strength (0..1) for the caller to add as emissive. A screen-door dither here read as cheap stippling from above.
+float cutAway(vec3 p) {
+  if (uCut < 0.5) return 0.0;
   vec3 a = uCam, b = uFocus + vec3(0.0, 1.0, 0.0), ab = b - a;
   float t = clamp(dot(p - a, ab) / dot(ab, ab), 0.0, 1.0);
-  if (t > 0.94 || p.y < 0.6) return;
+  if (t > 0.94 || p.y < 0.6) return 0.0;
   float d = length(p - (a + ab * t));
-  float r = 6.5 + 3.0 * t;
-  float edge = smoothstep(r, r - 2.5, d);
-  float bayer = fract(dot(floor(gl_FragCoord.xy), vec2(0.5, 0.25)) + 0.125 * mod(floor(gl_FragCoord.y), 2.0));
-  if (edge > bayer + 0.01) discard;
+  float r = 5.5 + 3.0 * t;
+  if (d < r) discard;
+  return 1.0 - smoothstep(0.0, 0.06, d - r);
 }`;
 
 /** Build one district. `seed` only varies signs and window lights (looks), never anything the rules read. */
@@ -387,8 +387,8 @@ export function buildDistrict(d: DeepReadonly<District>, seed = 7): Block & {
         varying vec3 vWPos; varying vec3 vWN; varying float vK; uniform float uTime, uWet, uDay;
         ${NOISE}
         ${CUT}
-        vec3 winEmit;`)
-      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\ncutAway(vWPos);')
+        vec3 winEmit; float cutRim;`)
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\ncutRim = cutAway(vWPos);')
       .replace('#include <color_fragment>', `#include <color_fragment>
         {
           winEmit = vec3(0.0);
@@ -407,7 +407,7 @@ export function buildDistrict(d: DeepReadonly<District>, seed = 7): Block & {
           if (vWN.y > 0.5) diffuseColor.rgb = vec3(0.07, 0.065, 0.08) * (0.8 + 0.4 * h12(floor(vWPos.xz * 3.0))) * (1.0 + uDay * 1.4);
         }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.3, uWet * 0.5);')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += winEmit;');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += winEmit + cutRim * vec3(0.1, 0.55, 0.7) * 0.6;');
   };
   const buildings = new THREE.Mesh(bGeo, bMat); buildings.castShadow = true; buildings.receiveShadow = true; buildings.name = 'buildings';
   root.add(buildings);

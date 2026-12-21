@@ -146,11 +146,16 @@ export class NeonPipeline {
         if (isFlat < 0.5) { gl_FragColor = vec4(0.0); return; }
         float onWalk = step(0.1, P.y), pud = puddle(P.xz + onWalk * 13.0, uWet) * (1.0 - 0.6 * onWalk), wetK = uWet * (0.35 + 0.65 * pud);
         if (wetK < 0.02) { gl_FragColor = vec4(0.0); return; }
-        vec2 tilt = ripples(P.xz, uTime, uRain) * pud + (vec2(vnoise(P.xz * 9.0), vnoise(P.xz * 9.0 + 5.0)) - 0.5) * (1.0 - pud) * 0.05;
+        // Fade normal detail finer than a pixel (ripple rings ~0.12 m, asphalt grain ~0.1 m): from a high camera it
+        // aliased into scattered reflection samples, i.e. speckle. fp = ground metres per SSR pixel.
+        float fp = length(fwidth(P.xz));
+        vec2 tilt = ripples(P.xz, uTime, uRain) * pud * (1.0 - smoothstep(0.03, 0.09, fp))
+          + (vec2(vnoise(P.xz * 9.0), vnoise(P.xz * 9.0 + 5.0)) - 0.5) * (1.0 - pud) * 0.05 * (1.0 - smoothstep(0.04, 0.12, fp));
         vec3 N = normalize(vec3(tilt.x, 1.0, tilt.y));
         vec3 V = viewDirTo(P), R = reflect(V, N);
         if (R.y <= 0.0) { gl_FragColor = vec4(0.0); return; }
-        float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+        // No per-pixel jitter: without a temporal filter it showed as noise. The bisection below hides the step banding.
+        const float jit = 0.5;
         float tPrev = 0.0, tHit = -1.0;
         for (int i = 0; i < MAX_STEPS; i++) {
           if (float(i) >= uSteps) break;
