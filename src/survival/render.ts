@@ -3,6 +3,7 @@
 // Original art: flat-shaded boxes and simple vector figures, no sprites.
 import { CITY, District, EDGE, GATES, LOOKS, Look as BlockLook, OUTWARD, Side } from './city';
 import { Cell, Pos, SCALE, cellOf, doorFacing, openSides, roomAt } from './world';
+import { spotToCell } from './gpsPin';
 import { fenceLinks as fenceRuns, gatePosts, gateRunsNS, hash, isHedge as hedgeAt, junkCell, parkClutter, treesAt, wallJunk } from './props';
 import { Appearance } from './meta';
 import { drive, playing, poseState, type PoseState } from './pose';
@@ -927,10 +928,13 @@ function gpsPath(s: SimState, from: Pos, to: Pos): Pos[] {
 /** The GPS goal on the ground (decision 138): a gold pin where it is and, while it waits for you, the street route there
  *  plus, with someone, the one block you may stray from them. The same gold ring marks it in every zoom-out. */
 /** A waypoint you set on the city map (interactability pass, Dec 2026): drawn like a goal when no goal is on your GPS. */
-let pin: Pos | null = null;
-export function setPin(p: Pos | null) { pin = p; }
+/** `at`: the exact spot pressed (continuous tile units), null while the route only leads out of this district;
+ *  `walk`: the street tile the route ends on. */
+let pin: { at: Pos | null; walk: Pos } | null = null;
+export function setPin(p: { at: Pos | null; walk: Pos } | null) { pin = p; }
 function gpsGround(ctx: CanvasRenderingContext2D, v: View, s: SimState, now: number) {
-  const e = gpsGoal(s) ?? (pin ? { npc: null, at: pin, since: 0, live: false } : null);
+  const g0 = gpsGoal(s), pinOnly = !g0 && pin;
+  const e = g0 ?? (pin ? { npc: null, at: pin.walk, since: 0, live: false } : null);
   if (!e) return;
   const r = s.runner, ring = (p: Pos, R: number) => ctx.ellipse(p.x, p.y, (R * v.tw) / Math.SQRT2 / SCALE, (R * th(v)) / Math.SQRT2 / SCALE, 0, 0, 7);
   ctx.save();
@@ -957,8 +961,17 @@ function gpsGround(ctx: CanvasRenderingContext2D, v: View, s: SimState, now: num
       ctx.strokeStyle = GPS; ctx.lineWidth = 2.5; ctx.stroke();
     }
   }
-  // The pin: a pulsing gold ring on the ground.
-  const gc = tileToCell(e.at), gp = toScreen(v, gc.x, gc.y), pulse = (Math.sin(now / 260) + 1) / 2;
+  // The pin: a pulsing gold ring on the ground, on the exact spot pressed on the map when it's a map waypoint.
+  const exact = pinOnly && pin!.at ? pin!.at : null;
+  const gc = exact ? spotToCell(exact) : tileToCell(e.at), gp = toScreen(v, gc.x, gc.y), pulse = (Math.sin(now / 260) + 1) / 2;
+  if (exact) {
+    // Pressed inside a building or a park: the route ends at the nearest street; a fine gold line goes the last bit.
+    const wc = tileToCell(e.at), wp = toScreen(v, wc.x, wc.y);
+    if (Math.hypot(wp.x - gp.x, wp.y - gp.y) > v.tw * 0.15) {
+      ctx.setLineDash([2, 4]); ctx.lineCap = 'round'; ctx.strokeStyle = GPS; ctx.lineWidth = 1.5; ctx.globalAlpha = 0.8;
+      ctx.beginPath(); ctx.moveTo(wp.x, wp.y); ctx.lineTo(gp.x, gp.y); ctx.stroke(); ctx.globalAlpha = 1;
+    }
+  }
   ctx.setLineDash([]);
   ctx.fillStyle = 'rgba(255,214,70,0.14)'; ctx.beginPath(); ring(gp, 5); ctx.fill();
   ctx.strokeStyle = GPS; ctx.lineWidth = 2.5; ctx.beginPath(); ring(gp, 5); ctx.stroke();
@@ -1897,18 +1910,20 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   }
   // Edge arrows: things that matter but are off screen (hunters after you, rumoured clues, the exit).
   if (!s.travel && !lid && v.marks !== false) {
-    const marks: { p: Pos; icon: string; col: string }[] = [];
+    const marks: { p: Pos; cell?: { x: number; y: number }; icon: string; col: string }[] = [];
     if (pg && pg.d === s.d && s.t - pg.t < PING.shown) marks.push({ p: pg.at, icon: WORLD_SIGN.reveal, col: NEON.danger });
     if (rev) for (const h of huntersHere(s)) if (!seen(h.pos)) marks.push({ p: h.pos, icon: WORLD_SIGN.revealed, col: NEON.danger });
     for (const h of huntersHere(s)) if (h.mode !== 'patrol' && seen(h.pos)) marks.push({ p: h.pos, icon: h.mode === 'chase' ? WORLD_SIGN.chase : WORLD_SIGN.look, col: h.mode === 'chase' ? NEON.danger : '#ffd646' });
     for (const c of s.clues) if (c.d === s.d && c.known) marks.push({ p: c.hint, icon: WORLD_SIGN.clue, col: SHARD });
     if (r.clues >= CLUES && s.exit.d === s.d) marks.push({ p: s.exit.at, icon: WORLD_SIGN.exitOpen, col: '#3ddc84' });
     if (goal) marks.push({ p: goal.at, icon: goalIcon(goal), col: GPS });
+    // Your map waypoint off screen: the arrow points at the exact spot (or the road out toward its district).
+    else if (pin) marks.push({ p: pin.at ?? pin.walk, cell: pin.at ? spotToCell(pin.at) : undefined, icon: 'pin', col: GPS });
     // Another hacker with a hunter on their heels, off screen: look that way (decision 154).
     for (const x of s.rivals ?? []) if (x.body && x.d === s.d && x.body.chaser !== null && x.body.caughtAt === undefined) marks.push({ p: x.body.pos, icon: WORLD_SIGN.rival, col: rivalColour(x) });
     const cx = v.w / 2, cy = (v.top + v.bottom) / 2, hw = v.w / 2 - 22, hh = (v.bottom - v.top) / 2 - 22;
     for (const m of marks) {
-      const c = tileToCell(m.p), q = toScreen(v, c.x, c.y);
+      const c = m.cell ?? tileToCell(m.p), q = toScreen(v, c.x, c.y);
       const dx = q.x - cx, dy = q.y - cy;
       if (Math.abs(dx) < hw + 10 && Math.abs(dy) < hh + 10) continue;
       const k = Math.min(hw / Math.abs(dx || 1e-6), hh / Math.abs(dy || 1e-6));
