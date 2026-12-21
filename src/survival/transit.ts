@@ -18,6 +18,8 @@ export const TRANSIT = {
   maxWalk: 140,
   /** Fade over the last few tiles into a metro entrance (and the first few out of one). */
   metroFade: 4,
+  /** How far down the metro stairs someone sinks out of sight (storeys): going down, and coming up. */
+  stairs: 0.9,
 } as const;
 /** Crowds (owner QA, Dec 2026: "crowds (more npcs)"): how many passers-by a district's streets carry at an hour, and how
  *  often a new one comes (game minutes, a range). Busier districts (a bigger cast) and rush hours fill the sidewalks; at
@@ -43,6 +45,8 @@ export type Walker = {
   waited: number;
   /** Where they came into view out of nowhere (up a metro exit, out of a car), and when: they fade in there. */
   from?: Pos; born?: number;
+  /** Came up the metro stairs (they rise out of them as they fade in). */
+  up?: boolean;
 };
 
 /** The next district on the road map from `from` toward `to` (shortest hops over the roads), or null if no road leads there. */
@@ -114,6 +118,13 @@ export function walkerFade(d: number, w: Walker): number {
   return Math.min(appear, edgeFade(d, w.pos));
 }
 
+/** How far down the metro stairs a walker is (storeys, ≤ 0): sinking the last few tiles into the entrance, rising the
+ *  first few out of it (owner QA, Dec 2026: enter and leave animations). */
+export function walkerSink(w: Walker): number {
+  if (w.metro) return -TRANSIT.stairs * Math.max(0, 1 - dist(w.pos, w.exit) / TRANSIT.metroFade);
+  if (w.up && w.from) return -TRANSIT.stairs * Math.max(0, 1 - dist(w.pos, w.from) / TRANSIT.metroFade);
+  return 0;
+}
 /** One step of a walker's walk; true once they're gone. They keep their distance (`TRANSIT.gap`) from everyone in
  *  `others`: wait a moment for the way to clear, then step round. Signs and street furniture are solid in the grid. */
 export function stepWalker(g: Grid, w: Walker, dt: number, others: readonly Pos[], blocked?: (p: Pos) => boolean): boolean {
