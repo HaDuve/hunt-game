@@ -1161,6 +1161,8 @@ function crowdOutline(ctx: CanvasRenderingContext2D, x: number, y: number, scale
 /** How big the words drawn in the world (speech bubbles, name plates) are, on top of the zoom: the app's Interface size
  *  setting sets it (1 = as designed), so text in the city grows with the menus. */
 export const worldText = { k: 1 };
+/** Plate colours for the ranks: steel for the boss (the white kit's shadow side), bronze for elites. */
+export const RANK_PLATE = { boss: '#4c5566', elite: '#8a5a14' };
 /** A name plate over someone who matters: your nemesis (red) or a contact (green). */
 function plate(ctx: CanvasRenderingContext2D, x: number, y: number, text: string, scale: number, bg: string, icon?: string) {
   scale *= worldText.k;
@@ -1319,7 +1321,7 @@ function ring(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, f:
 /** What each action's progress ring shows: drawn glyph names (never emoji; the world has its own sprites, #63). */
 export const ACTION_ICON: Record<string, string> = { jack: 'phone', pick: 'hide', dealJoker: 'chat', dealMeal: 'food', dealShard: 'shard', chat: 'chat', food: 'food', water: 'water', couch: 'couch', copy: 'mirror', lift: 'car', drink: 'water', search: 'bin', sleep: 'zzz', pickup: 'shard', leave: 'door', go: 'compass', hop: 'hop', hide: 'hide', tip: 'phone', read: 'board', swap: 'shirt', leftovers: 'box', tap: 'tapwater', climb: 'ladder', descend: 'ladder', leap: 'hop', ride: 'zip', dropIn: 'skylight', rain: 'barrel', forage: 'leaf' };
 /** The world's fixed signs and badges, as glyph names. */
-export const WORLD_SIGN = { phone: 'phone', clothes: 'shirt', shard: 'shard', exitOpen: 'door', exitShut: 'lock', lift: 'car', reveal: 'ping', revealed: 'shield', chase: 'bang', look: 'ask', clue: 'signal', rival: 'walk', call: 'phone', contact: 'star', fixer: 'chat', card: 'shard', nemesis: 'skull' } as const;
+export const WORLD_SIGN = { phone: 'phone', clothes: 'shirt', shard: 'shard', exitOpen: 'door', exitShut: 'lock', lift: 'car', reveal: 'ping', revealed: 'shield', chase: 'bang', look: 'ask', clue: 'signal', rival: 'walk', call: 'phone', contact: 'star', fixer: 'chat', card: 'shard', nemesis: 'skull', boss: 'crown', elite: 'rank' } as const;
 
 /** How long a speech bubble takes to fade out at the end of its time (ms). */
 export const BUBBLE_FADE = 400;
@@ -2074,8 +2076,14 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         const gl = glowFor('hunter', h.id);
         if (gl) overlays.push(() => rimFigure(ctx, v, p, 'hunter', a, hash(h.id, 9, 2), { app: h.app, nemesis: !!h.nemesis }, { ...gl, k: gl.k * hfa }, now));
         const faded = (f: () => void) => overlays.push(() => { ctx.save(); ctx.globalAlpha = hfa; f(); ctx.restore(); });
-        if (h.nemesis) faded(() => plate(ctx, p.x, p.y - 40 * scale, h.name, scale, '#a3141c', WORLD_SIGN.nemesis));
-        if (h.card) faded(() => plate(ctx, p.x, p.y - (h.nemesis ? 58 : 40) * scale, 'Keycard', scale, NEON.amberDeep, WORLD_SIGN.card));
+        // Rank on the street (owner QA, Dec 2026): the boss under a crown, elites under two chevrons, your nemesis in red
+        // with their rank's mark. Rookies carry none, so an officer reads at a glance.
+        const rk = h.rank ?? 0, plates: [string, string, string][] = [];
+        if (h.nemesis) plates.push([h.name, '#a3141c', rk === 2 ? WORLD_SIGN.boss : rk === 1 ? WORLD_SIGN.elite : WORLD_SIGN.nemesis]);
+        else if (rk === 2) plates.push([`Boss ${h.name}`, RANK_PLATE.boss, WORLD_SIGN.boss]);
+        else if (rk === 1) plates.push([`Elite ${h.name}`, RANK_PLATE.elite, WORLD_SIGN.elite]);
+        if (h.card) plates.push(['Keycard', NEON.amberDeep, WORLD_SIGN.card]);
+        plates.forEach(([t, bg, ic], i) => faded(() => plate(ctx, p.x, p.y - (40 + 18 * i) * scale, t, scale, bg, ic)));
         // Vision cone hint when alert.
         // After another hacker (decision 154): their alarm in that hacker's colour, so you can tell it isn't you they want.
         const prey = h.prey !== undefined ? s.rivals?.[h.prey] : undefined;

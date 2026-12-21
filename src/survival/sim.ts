@@ -1,7 +1,8 @@
 // Real-time survival sim for a city of districts. Pure TS, no DOM: the UI calls tick(state, gameMinutes).
 // Only the district you're in is simulated in detail; the rest of the city waits for you.
 import { HUNTER_KITS } from './cast';
-import { Appearance, type Favours, HOODS, PerkKey, RunSetup, Trait, hunterName, personName, randomLook, rngOf } from './meta';
+import { Appearance, type Favours, HOODS, PerkKey, RunSetup, Trait, hunterName, newCorps, personName, randomLook, rngOf } from './meta';
+import { ALLOWED, BOSS, ELITE_RANK, HABITS, LINES, ROOKIE, rankName, type Habit, type Rank, type Reads, bossOrder, fill, kitFor, topHabit } from './ranks';
 import { NIGHT, faceOf, inBeam, lightAt, lightRange, nightK, sweepWant, torchOn } from './night';
 import { STARTER, buildCity } from './city';
 import { PIGEONS, fedFlock, scareFlock } from './pigeons';
@@ -360,7 +361,11 @@ export type Hunter = Mover & {
   lead?: string | null;
   name: string; app: Appearance;
   /** Your nemesis (decision 80): named, ranked, and better at what caught you before. */
-  nemesis?: { rank: number; traits: Trait[] };
+  nemesis?: { rank: number; traits: Trait[]; read?: Habit | null };
+  /** Their rank (owner QA, Dec 2026): 0 rookie, 1 elite, 2 boss. Older saved runs have none: rookie. */
+  rank?: Rank;
+  /** A rookie's elite (their id); an elite's own id. The boss answers to nobody. */
+  squad?: number;
   /** Night (decisions 99–101): the way they're walking (radians, tile space), whether they carry a flashlight tonight,
    *  until when it's switched on, and the last hiding spot they shone it at. */
   heading?: number; torch?: boolean; torchUntil?: number; checked?: number;
@@ -442,6 +447,10 @@ export type SimState = {
   people: Npc[][];
   /** Every hunter in the city; only those in district d act. */
   hunters: Hunter[];
+  /** How you ran, as far as the hunters could tell (owner QA, Dec 2026): counts per habit, for your nemesis's memory. */
+  habits?: Reads;
+  /** When the boss last moved a hunter between districts. */
+  bossAt?: number;
   wanted: number; calmSince: number;
   /** Clue spots, with a rumoured area (hint, radius CLUE_HINT) shown on the map once `known` (a rumour reached you). */
   clues: Clue[];
@@ -802,6 +811,71 @@ const newHunter = (s: SimState, id: number, d: number, pos: Pos): Hunter => ({
   // The kit (cast.ts) by id, so a lineup never shows two hunters in the same gear.
   ...((r) => ({ name: hunterName(r), app: { ...randomLook(r), kit: id % HUNTER_KITS.length } }))(rngOf(s.rng0 * 17 + id * 4567 + 99)),
 });
+// ---------- the chain of command (owner QA, Dec 2026; ranks.ts) ----------
+export const rankOf = (h: Hunter): Rank => h.rank ?? ROOKIE;
+/** Give every hunter a rank: the boss and three elites from the corps (your nemesis in their own seat), the rest rookies
+ *  in squads under the elites. An elite always starts where you do; the boss and the others spread over other districts.
+ *  Its own dice (from the seed), so the run's dice are untouched. */
+function assignRanks(s: SimState, setup: RunSetup) {
+  const r = rngOf(s.rng0 * 13 + 7), st = setup.start;
+  const corps = setup.corps ?? newCorps(rngOf(s.rng0 ^ 0x2c1b3c6d));
+  const nem = s.hunters.find((h) => h.nemesis), nr = (nem?.nemesis?.rank ?? 0) as number;
+  for (const h of s.hunters) { h.rank = ROOKIE; h.squad = undefined; }
+  const take = (pool: Hunter[]) => pool.length ? pool[Math.floor(r() * pool.length)] : undefined;
+  const free = (h: Hunter) => h !== nem && h.rank === ROOKIE;
+  const officers = new Set<number>();
+  const seat = (h: Hunter | undefined, rank: Rank, o?: { name: string; app: Appearance }) => {
+    if (!h) return;
+    h.rank = rank; officers.add(h.district);
+    if (o) { h.name = o.name; h.app = { ...o.app, kit: kitFor(rank, h.id) }; } else h.app = { ...h.app, kit: kitFor(rank, h.id) };
+  };
+  // The nemesis keeps their rank: an officer's seat if they hold one.
+  if (nem && nr >= BOSS) seat(nem, BOSS);
+  else if (nem && nr >= ELITE_RANK) seat(nem, ELITE_RANK);
+  // The boss: away from where you start, wherever no officer sits yet.
+  if (!(nem && nr >= BOSS)) seat(take(s.hunters.filter((h) => free(h) && h.district !== st && !officers.has(h.district))) ?? take(s.hunters.filter(free)), BOSS, corps.boss);
+  // Elites (not the nemesis's own name twice): one where you start, then one each in districts with no officer.
+  const elites = corps.elites.filter((e) => e.name !== nem?.name).slice(0, nem && nr === ELITE_RANK ? 2 : 3);
+  elites.forEach((e, i) => {
+    const pool = i === 0 && !s.hunters.some((h) => h.district === st && h.rank === ELITE_RANK) ? s.hunters.filter((h) => free(h) && h.district === st)
+      : s.hunters.filter((h) => free(h) && !officers.has(h.district));
+    seat(take(pool) ?? take(s.hunters.filter(free)), ELITE_RANK, e);
+  });
+  // Rookies: kits that are neither white nor heavy, names no officer has, each under the elite in their district, or
+  // the elite with the smallest squad.
+  // One name per hunter in the city: officers and your nemesis keep theirs, rookies reroll.
+  const names = new Set(s.hunters.filter((h) => h.rank !== ROOKIE || h.nemesis).map((h) => h.name));
+  const leads = s.hunters.filter((h) => h.rank === ELITE_RANK);
+  for (const h of leads) h.squad = h.id;
+  for (const h of s.hunters) {
+    if (h.rank !== ROOKIE) continue;
+    if (!h.nemesis || rankOfKitIsOfficer(h.app.kit)) {
+      h.app = { ...h.app, kit: kitFor(ROOKIE, h.id) };
+      for (let k = 0; names.has(h.name) && k < 40; k++) h.name = hunterName(r);
+      names.add(h.name);
+    }
+    const size = (l: Hunter) => s.hunters.filter((x) => x.squad === l.id && x !== l).length;
+    const lead = [...leads].sort((a, b) => (a.district === h.district ? 0 : 1) - (b.district === h.district ? 0 : 1) || size(a) - size(b))[0];
+    h.squad = lead?.id;
+  }
+}
+const rankOfKitIsOfficer = (kit?: number) => kit === kitFor(BOSS, 0) || kit === kitFor(ELITE_RANK, 0);
+/** Who gives orders in district `d`: the highest-ranked hunter there, if they're an elite or the boss. */
+export function leaderIn(s: SimState, d = s.d): Hunter | null {
+  let best: Hunter | null = null;
+  for (const h of s.hunters) if (h.district === d && ALLOWED[rankOf(h)].orders && (!best || rankOf(h) > rankOf(best))) best = h;
+  return best;
+}
+/** A rookie's elite (by squad), for their radio lines. */
+const leadOf = (s: SimState, h: Hunter) => (h.squad !== undefined && h.squad !== h.id ? s.hunters[h.squad] : undefined);
+/** The boss, wherever they are. */
+export const bossOf = (s: SimState) => s.hunters.find((h) => rankOf(h) === BOSS) ?? null;
+/** A rank's radio line, picked without the game's dice, with names filled in. */
+function rankLine(s: SimState, h: Hunter, lines: readonly string[], to?: Hunter) {
+  return fill(line(s, h, lines as string[]), { to: to?.name, lead: rankOf(h) === ROOKIE ? leadOf(s, h)?.name ?? bossOf(s)?.name : bossOf(s)?.name, d: CITY[h.district]?.name });
+}
+/** What the hunters could tell about how you run (pings and chases); your nemesis remembers it after the run. */
+function sawHabit(s: SimState, k: Habit) { (s.habits ??= {})[k] = (s.habits[k] ?? 0) + 1; }
 /** Default run (tests, bot): the four starter districts in their classic places, start in slot 0. */
 export const defaultSetup = (): RunSetup => ({ run: 1, keys: [...STARTER], mirror: false, start: 0, perks: [], nemesis: null, nemesisAt: 1, contacts: [] });
 
@@ -822,8 +896,9 @@ export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()
   if (setup.nemesis) {
     const h = s.hunters.find((x) => x.district === setup.nemesisAt) ?? s.hunters[s.hunters.length - 1];
     h.name = setup.nemesis.name; h.app = setup.nemesis.app;
-    h.nemesis = { rank: setup.nemesis.rank, traits: [...setup.nemesis.traits] };
+    h.nemesis = { rank: setup.nemesis.rank, traits: [...setup.nemesis.traits], read: topHabit(setup.nemesis.reads) };
   }
+  assignRanks(s, setup);
   // Contacts from earlier runs are back where you met them, and still on your side.
   for (const c of setup.contacts) {
     const d = CITY.find((x) => x.key === c.key);
@@ -1707,6 +1782,7 @@ function depart(s: SimState, mode: TravelMode, to: number, driver?: Npc, lane = 
   if (mode === 'lift' && driver && !['friendly', 'loyal'].includes(mood(s, driver))) traces.push({ delay: TRACE_DELAY.driverTalks, why: 'your driver talked' });
   const first = traces.sort((a, b) => a.delay - b.delay)[0];
   if (first) s.leads.push({ d: to, at, knownAt: arrive + first.delay, why: first.why });
+  if (first || s.chase) sawHabit(s, 'transit');
   if (s.chase) { note(s, 'escaped', `Left ${CITY[s.d].name} mid-chase`, { near: Math.round(s.chase.near), mins: Math.round(s.t - s.chase.since) }); s.chase = null; }
   note(s, 'move', `${({ walk: 'Walked', lift: 'Got a lift', subway: 'Took the subway', van: 'Hid in a van' } as const)[mode]} to ${dest.name}`, { why: first ? [first.why] : undefined });
   r.sleep = null; r.queue = []; r.current = null; r.path = []; s.goal = null;
@@ -1756,12 +1832,17 @@ export function radioCall(s: SimState, spotter: Hunter) {
   const g = grid(s), at = { ...s.runner.pos };
   if (!s.track || s.track.d !== s.d || s.track.t < s.t) s.track = { d: s.d, at, t: s.t, vx: s.rVel?.x ?? 0, vy: s.rVel?.y ?? 0 };
   const free = huntersHere(s).filter((h) => h !== spotter && h.mode !== 'chase');
+  // Chain of command (owner QA, Dec 2026): with an elite or the boss here, the radio carries orders and the others spread
+  // out ahead of you. Rookies alone only pass the sighting on: each comes over to where you were seen, on their own.
+  const lead = leaderIn(s);
   free.forEach((h, i) => {
-    h.mode = 'investigate'; h.target = cutOff(s, h, i, free.length) ?? at; h.role = undefined;
-    h.repathAt = 0; h.giveUpAt = s.t + RADIO.giveUp; h.lead = 'a radio call'; h.aimAt = s.t;
+    h.mode = 'investigate'; h.target = (lead ? cutOff(s, h, i, free.length) : null) ?? at; h.role = undefined;
+    h.repathAt = 0; h.giveUpAt = s.t + RADIO.giveUp; h.lead = lead ? 'a radio call' : 'a sighting'; h.aimAt = s.t;
   });
-  toast(s, free.length ? `📻 "Everyone to my location!" ${free.length} more hunter${free.length === 1 ? '' : 's'} moving to cut you off.` : '', spotter.pos, { kind: 'hunter', id: spotter.id }, '📻 Everyone to my location!');
-  if (free[0]) toast(s, '', free[0].pos, { kind: 'hunter', id: free[0].id }, line(s, free[0], ['📻 Copy, cutting them off!', '📻 On it. Heading them off!', '📻 Copy that, moving!']));
+  const say = lead ? rankLine(s, spotter, LINES.spot[rankOf(spotter)], free.find((h) => rankOf(h) < rankOf(spotter)) ?? free[0]) : rankLine(s, spotter, LINES.info);
+  toast(s, !free.length ? '' : lead ? `📻 ${rankName(rankOf(lead))} ${lead.name} gives the order: ${free.length} more hunter${free.length === 1 ? '' : 's'} moving to cut you off.`
+    : `📻 A rookie calls it in. ${free.length} more hunter${free.length === 1 ? '' : 's'} heading to where you were seen.`, spotter.pos, { kind: 'hunter', id: spotter.id }, say);
+  if (free[0]) toast(s, '', free[0].pos, { kind: 'hunter', id: free[0].id }, lead ? rankLine(s, free[0], LINES.answer[rankOf(free[0])]) : rankLine(s, free[0], LINES.infoAnswer));
   // Sometimes the whole crew comes: hunters from next door drive over.
   if (s.mob && s.t < s.mob.until) return;
   if (rand(s) >= MOB.chance + MOB.perStar * s.wanted) return;
@@ -1776,7 +1857,7 @@ export function radioCall(s: SimState, spotter: Hunter) {
     s.leads.push({ d, at: g.nearestWalkable(gateCell(side)), knownAt: s.t + MOB.delay, why: `a mob from ${CITY[h.district].name}`, mob: true, target: at });
   }
   note(s, 'called', `Radio call: hunters from ${[...new Set(joiners.map((h) => CITY[h.district].name))].join(' and ')} are coming`);
-  toast(s, `📻 "All units!" Hunters from ${[...new Set(joiners.map((h) => CITY[h.district].name))].join(' and ')} are on their way.`);
+  toast(s, `📻 The boss${bossOf(s) ? `, ${bossOf(s)!.name},` : ''} calls "All units!" Hunters from ${[...new Set(joiners.map((h) => CITY[h.district].name))].join(' and ')} are on their way.`);
 }
 const gateCell = (side: Side): Pos => centre(gateStreet(side, 1));
 /** A hunter's radio line, picked without touching the game's dice (bubbles must not change how a run plays out). */
@@ -1802,7 +1883,10 @@ function cutOff(s: SimState, h: Hunter, i: number, n: number): Pos | null {
   return g.nearestWalkable({ x: tk.at.x + hd.ux * ahead - hd.uy * spread, y: tk.at.y + hd.uy * ahead + hd.ux * spread });
 }
 // ---------- the hunt after they lose sight of you (decision 176; geometry in pursuit.ts) ----------
-const chaseSpeed = (s: SimState, h: Hunter) => SPEED.chase * CHASE_RUN * (h.nemesis?.traits.includes('sprinter') ? 1.12 : 1) * (1 + WANTED_BOOST.speed * s.wanted);
+const chaseSpeed = (s: SimState, h: Hunter) => SPEED.chase * CHASE_RUN * (h.nemesis?.traits.includes('sprinter') ? 1.12 : 1) * readK(h, 'sprint') * (1 + WANTED_BOOST.speed * s.wanted);
+/** A nemesis who knows your habit is a little better at it (owner QA, Dec 2026): sprint +5% chase speed, crowd +20% notice in a crowd. */
+export const READ_BONUS = { sprint: 1.05, crowd: 1.2 };
+const readK = (h: Hunter, k: 'sprint' | 'crowd') => (h.nemesis?.read === k ? READ_BONUS[k] : 1);
 /** The hunt in your district, if one is on. */
 export const huntHere = (s: SimState) => (s.hunt && s.hunt.d === s.d && s.t < s.hunt.until ? s.hunt : null);
 /** A chaser lost sight of you: predict where you'll be and when, head there, and call backup to box the spot in. */
@@ -1815,19 +1899,27 @@ export function startHunt(s: SimState, h: Hunter) {
   h.role = 'pursuer';
   // Everyone here not on your heels right now answers.
   const exits = exitsOf(s).filter((e) => e.rank < 2).map((e) => e.at);
-  const backup = huntersHere(s).filter((o) => o !== h && o.mode !== 'chase' && o.prey === undefined && !hz(o) && !o.climb);
-  const roles = assignBackup(backupSlots(g, p, exits), backup);
+  const all = huntersHere(s).filter((o) => o !== h && o.mode !== 'chase' && o.prey === undefined && !hz(o) && !o.climb);
+  // Only an elite or the boss boxes the spot in (owner QA, Dec 2026). Rookies on their own pass it on: the nearest comes over.
+  const lead = leaderIn(s);
+  const backup = lead ? all : all.sort((a, b) => dist(a.pos, p.at) - dist(b.pos, p.at)).slice(0, 1);
+  const roles = lead ? assignBackup(backupSlots(g, p, exits), backup) : new Map(backup.map((o) => [o.id, { role: 'flank' as HuntRole, at: p.at, side: undefined as string | undefined }]));
+  if (lead && roles.size) {
+    const [a, b] = backup.filter((o) => roles.has(o.id));
+    toast(s, '', lead.pos, { kind: 'hunter', id: lead.id }, b ? `📻 ${a.name}, ${b.name}: box them in!` : `📻 ${a.name}, head them off!`);
+  }
   for (const o of backup) {
     const sl = roles.get(o.id);
     if (!sl) continue;
     o.mode = 'investigate'; o.role = sl.role; o.target = sl.at; o.tz = 0; o.repathAt = 0; o.path = [];
     o.giveUpAt = hunt.until; o.lead = 'a radio call';
+    if (!lead) { toast(s, '', o.pos, { kind: 'hunter', id: o.id }, rankLine(s, o, LINES.infoAnswer)); continue; }
     toast(s, '', o.pos, { kind: 'hunter', id: o.id }, sl.side === 'exit' ? line(s, o, ['📻 Covering the way out.', '📻 I\'ve got the exit.'])
       : sl.side === 'ahead' ? line(s, o, ['📻 Blocking the street ahead.', '📻 I\'ll come at them head-on.'])
       : sl.side ? `📻 Flanking ${sl.side}.` : line(s, o, ['📻 Closing in.', '📻 Boxing them in.']));
   }
-  toast(s, roles.size ? '📻 Lost you. Backup is boxing in where you\'re headed.' : '', h.pos, { kind: 'hunter', id: h.id },
-    p.v ? line(s, h, ['📻 Lost visual! They\'ll be at the next corner. Backup!', '📻 Lost them! Heading them off. Need backup!']) : '📻 Lost visual! They\'re close. Backup!');
+  toast(s, roles.size ? lead ? '📻 Lost you. Backup is boxing in where you\'re headed.' : '📻 Lost you. No officer here: one rookie heads your way.' : '', h.pos, { kind: 'hunter', id: h.id },
+    !lead ? '📻 Lost visual. They went that way. Anyone near?' : p.v ? line(s, h, ['📻 Lost visual! They\'ll be at the next corner. Backup!', '📻 Lost them! Heading them off. Need backup!']) : '📻 Lost visual! They\'re close. Backup!');
   return hunt;
 }
 /** The pursuer got to the spot and you weren't there: the chase becomes a search. A second hunter holds the gap behind. */
@@ -1835,7 +1927,7 @@ function startSearch(s: SimState, hunt: NonNullable<SimState['hunt']>, by: Hunte
   hunt.phase = 'search'; hunt.searchSince = s.t;
   const g = grid(s);
   hunt.cut = hunt.v ? cutoffPoint(g, hunt) : null;
-  const cut = hunt.cut && huntersHere(s).filter((o) => o !== by && o.mode !== 'chase' && o.prey === undefined && !hz(o) && !o.climb).sort((a, b) => dist(a.pos, hunt.cut!) - dist(b.pos, hunt.cut!))[0];
+  const cut = hunt.cut && leaderIn(s) && huntersHere(s).filter((o) => o !== by && o.mode !== 'chase' && o.prey === undefined && !hz(o) && !o.climb).sort((a, b) => dist(a.pos, hunt.cut!) - dist(b.pos, hunt.cut!))[0];
   if (cut) {
     cut.mode = 'investigate'; cut.role = 'cutoff'; cut.target = hunt.cut; cut.tz = 0; cut.repathAt = 0; cut.path = [];
     cut.giveUpAt = hunt.until; cut.lead = 'a radio call';
@@ -1892,12 +1984,45 @@ function runSpread(s: SimState) {
     s.nextSpread = s.t + MOB.rebalanceEvery;
     const n = headcount(s), most = n.indexOf(Math.max(...n)), fewest = n.indexOf(Math.min(...n));
     if (n[fewest] === 0 && n[most] >= 2) splitOne(s, most, fewest);
+    else bossMoves(s);
   }
 }
+/** The boss's picture of where the easiest target is (owner QA, Dec 2026): your last ping and sighting, fading over
+ *  BOSS_INTEL.fade minutes, and the other hackers' pings at a discount. */
+export const BOSS_INTEL = { fade: 240, rival: 0.6, cap: 2 };
+export function bossIntel(s: SimState): { d: number; heat: number }[] {
+  const out: { d: number; heat: number }[] = [];
+  const k = (t: number) => Math.max(0, 1 - (s.t - t) / BOSS_INTEL.fade);
+  if (s.ping.last) out.push({ d: s.ping.last.d, heat: k(s.ping.last.t) });
+  if (s.track) out.push({ d: s.track.d, heat: k(s.track.t) });
+  for (const x of s.rivals ?? []) if (x.last && x.caught === null) out.push({ d: x.last.d, heat: k(x.last.t) * BOSS_INTEL.rival });
+  return out.filter((x) => x.heat > 0);
+}
+/** The boss moves one hunter toward the easiest target, never past BOSS_INTEL.cap hunters there, never leaving a district
+ *  empty. Only the boss does this: no boss, no moves. */
+function bossMoves(s: SimState) {
+  const boss = bossOf(s);
+  if (!boss) return;
+  const o = bossOrder(headcount(s), bossIntel(s), BOSS_INTEL.cap);
+  if (!o) return;
+  const g = CITY[o.from].grid;
+  const h = s.hunters.find((x) => x.district === o.from && x.mode === 'patrol' && rankOf(x) === ROOKIE && !x.nemesis && !(o.from === s.d && !s.travel && g.lineOfSight(x.pos, s.runner.pos)));
+  if (!h) return;
+  const was = h.district, here = !s.travel && (was === s.d || o.to === s.d);
+  if (here) {
+    const where = CITY[o.to].name;
+    if (boss.district === s.d) toast(s, '', boss.pos, { kind: 'hunter', id: boss.id }, fill(line(s, boss, LINES.order as unknown as string[]), { to: h.name, d: where }));
+    if (was === s.d) toast(s, `📻 Boss ${boss.name} sends ${h.name} to ${where}.`, h.pos, { kind: 'hunter', id: h.id }, fill(line(s, h, LINES.orderAnswer as unknown as string[]), { d: where }));
+  }
+  s.bossAt = s.t;
+  const into = splitOne(s, o.from, o.to, h);
+  if (into && o.to === s.d && !s.travel) toast(s, `📻 Boss ${boss.name} sent ${h.name} here. They think you're an easy mark.`, h.pos, { kind: 'hunter', id: h.id }, '📻 Boss sent me. Where are they?');
+}
 /** One calm hunter leaves `from` (out of your sight if you're there) and starts patrolling `to`. */
-function splitOne(s: SimState, from: number, to: number) {
+function splitOne(s: SimState, from: number, to: number, who?: Hunter) {
   const r = s.runner, g = CITY[from].grid;
-  const h = s.hunters.filter((x) => x.district === from && x.mode === 'patrol' && !(from === s.d && !s.travel && g.lineOfSight(x.pos, r.pos)))[0];
+  // Officers hold their district; rookies are the ones who get moved.
+  const h = who ?? [...s.hunters.filter((x) => x.district === from && x.mode === 'patrol' && !(from === s.d && !s.travel && g.lineOfSight(x.pos, r.pos)))].sort((a, b) => rankOf(a) - rankOf(b))[0];
   if (!h) return false;
   seeOff(s, h, to);
   h.district = to;
@@ -2931,7 +3056,7 @@ function runHunters(s: SimState, dt: number) {
     if (sees && onRoof(s)) markRoofKnown(s);
     // At night the dark hides you: notice range follows how lit you are (a beam on you counts as full light).
     const lit = nightK(s.t) > 0 ? (inBeam(s, h, r.pos) ? 1 : lightAt(s, r.pos)) : 1;
-    const range = noticeRange(s) * eye * (tr.includes('eagle') && !outOfCharacter(s) ? 1.33 : 1) * lightRange(lit) * (peeking ? PEEK.notice : 1);
+    const range = noticeRange(s) * eye * (tr.includes('eagle') && !outOfCharacter(s) ? 1.33 : 1) * lightRange(lit) * (peeking ? PEEK.notice : 1) * (h.nemesis?.read === 'crowd' && crowdCover(s) < 1 ? READ_BONUS.crowd : 1);
     const lone = sees && s.t >= h.blindUntil && h.mode !== 'chase' && !h.role && h.tailedPing !== s.ping.last?.t && aloneInPing(s, h);
     if (lone) {
       const p = s.ping.last!;
@@ -2974,7 +3099,7 @@ function runHunters(s: SimState, dt: number) {
       if (h.tail) { h.tail = undefined; toast(s, '', h.pos, { kind: 'hunter', id: h.id }, '📻 It\'s them! In pursuit!'); }
       if (h.mode !== 'chase') {
         s.wanted = Math.min(3, s.wanted + 1);
-        toast(s, `🚨 You've been spotted! Wanted ${'★'.repeat(s.wanted)}`, h.pos, { kind: 'hunter', id: h.id }, r.look === 'hacker' ? '📻 Hacker spotted!' : '📻 Eyes on target!');
+        toast(s, `🚨 You've been spotted! Wanted ${'★'.repeat(s.wanted)}`, h.pos, { kind: 'hunter', id: h.id }, rankOf(h) === ROOKIE ? rankLine(s, h, LINES.spot[0]) : r.look === 'hacker' ? '📻 Hacker spotted!' : '📻 Eyes on target!');
         // Whatever you were doing is over: chats end, you're on the run.
         if (s.talk) endTalk(s);
         loseGoal(s, 'spotted');
@@ -3036,7 +3161,7 @@ function runHunters(s: SimState, dt: number) {
       h.repathAt = s.t + (h.mode === 'chase' || h.prey !== undefined ? 1 : 5);
     }
     const was = { ...h.pos };
-    const spd = (h.tail ? TAIL.speed : hunterRuns(s, h) ? SPEED.chase * CHASE_RUN * (tr.includes('sprinter') ? 1.12 : 1) : h.mode === 'investigate' ? SPEED.investigate * (tr.includes('bloodhound') ? 1.25 : 1) : SPEED.patrol) * (1 + WANTED_BOOST.speed * s.wanted);
+    const spd = (h.tail ? TAIL.speed : hunterRuns(s, h) ? SPEED.chase * CHASE_RUN * (tr.includes('sprinter') ? 1.12 : 1) * readK(h, 'sprint') : h.mode === 'investigate' ? SPEED.investigate * (tr.includes('bloodhound') ? 1.25 : 1) : SPEED.patrol) * (1 + WANTED_BOOST.speed * s.wanted);
     if (!h.climb) step(h, spd, dt);
     runNight(s, h, sees, was, dt);
     if (h.mode === 'chase' && s.chase) s.chase.near = Math.min(s.chase.near, dist(h.pos, r.pos));
@@ -3080,6 +3205,7 @@ function runHunters(s: SimState, dt: number) {
         s.runOnUntil = Math.max(s.runOnUntil ?? 0, s.t + CARRY.runner);
         toast(s, hunt ? '😮‍💨 Out of sight. They\'re searching.' : '😮‍💨 You lost them.');
         if (s.chase && !huntersHere(s).some((o) => o !== h && o.mode === 'chase')) {
+          sawHabit(s, onRoof(s) ? 'roofs' : r.hiding ? 'hiding' : INDOOR.has(g.cellAt(r.pos)) ? 'indoors' : crowdLocals(s).length >= 2 ? 'crowd' : 'sprint');
           note(s, 'escaped', 'You lost them', { near: Math.round(s.chase.near), mins: Math.round(s.t - s.chase.since) });
           const grade = gradeChase(s, s.chase.near, s.t - s.chase.since);
           s.log[s.log.length - 1].grade = grade;
@@ -3181,6 +3307,35 @@ export const pingEvery = (s: SimState) => PING.every - PING.perDay * (dayOf(s.t)
 export const JAMMER = 90;
 /** Regeneration joker: is a ping at time `t` blocked? */
 export const offGridAt = (s: SimState, t: number) => t < (s.offGridUntil ?? 0);
+/** Your nemesis knows how you run (owner QA, Dec 2026) and says so on the radio, as far as their rank allows: a rookie
+ *  only tells the others (and checks it themselves), an elite sends one of the hunters on the ping to cover it, the boss
+ *  does so from anywhere in the city. Roofs: the nearest ladder; hiding: the nearest dumpster; indoors: the nearest
+ *  door; transit: the nearest way out. Sprint and crowd make the nemesis themself quicker or sharper (chaseSpeed, notice). */
+function nemesisRead(s: SimState, d: number, at: Pos, R: number, sent: Hunter[]) {
+  const n = s.hunters.find((h) => h.nemesis?.read);
+  const read = n?.nemesis?.read;
+  if (!n || !read) return;
+  const rank = rankOf(n), here = n.district === d;
+  if (!here && !ALLOWED[rank].city) return;
+  const spot = habitSpot(d, read, at, R);
+  const who = here && (rank === ROOKIE || sent.includes(n)) ? (sent.includes(n) ? n : null) : sent.filter((h) => h !== n).sort((a, b) => dist(a.pos, at) - dist(b.pos, at))[0] ?? null;
+  if (spot && who) { who.target = spot; who.repathAt = 0; who.path = []; }
+  // Nothing of the kind near the ping: nothing to say.
+  if (d !== s.d || s.travel || (!spot && read !== 'sprint' && read !== 'crowd')) return;
+  const tip = HABITS[read];
+  if (here) toast(s, '', n.pos, { kind: 'hunter', id: n.id }, rank === ROOKIE ? `📻 Heads up: ${tip.read.toLowerCase()}` : who && who !== n ? `📻 ${who.name}, ${tip.plan.charAt(0).toLowerCase()}${tip.plan.slice(1)} I know this one.` : `📻 ${tip.plan} I know this one.`);
+  if (who && who !== n) toast(s, rank === BOSS && !here ? `📻 Boss ${n.name}, your nemesis, radios in from ${CITY[n.district].name}: "${tip.plan}"` : '', who.pos, { kind: 'hunter', id: who.id }, rank === BOSS ? '📻 Copy, boss.' : `📻 Copy, ${n.name}.`);
+}
+/** Where a habit takes the hunters, near the ping: null for habits with no place. */
+function habitSpot(d: number, k: Habit, at: Pos, R: number): Pos | null {
+  const g = CITY[d].grid, near = (ps: Pos[]) => ps.filter((p) => dist(p, at) <= Math.max(R * 2, 30)).sort((a, b) => dist(a, at) - dist(b, at))[0];
+  const p = k === 'roofs' ? near(roofsOf(CITY[d]).ladders.map((l) => l.foot))
+    : k === 'hiding' ? near(g.spots('b'))
+    : k === 'indoors' ? near(g.spots('d'))
+    : k === 'transit' ? near([...g.spots('S'), ...Object.keys(CITY[d].gates).map((side) => gateCell(side as Side))])
+    : undefined;
+  return p ? g.nearestWalkable(p) : null;
+}
 function runPing(s: SimState) {
   const p = s.ping;
   // A new wanted star brings the next ping closer.
@@ -3220,6 +3375,12 @@ function runPing(s: SimState) {
     h.repathAt = 0;
     h.giveUpAt = s.t + PING.search;
     h.lead = decoyed ? null : 'a ping';
+  }
+  if (!decoyed) {
+    // What the ping tells them about how you hide (owner QA, Dec 2026).
+    if (!s.travel) sawHabit(s, onRoof(s) ? 'roofs' : r.hiding ? 'hiding' : covered ? 'indoors' : crowdLocals(s).length >= 2 ? 'crowd' : 'sprint');
+    else sawHabit(s, 'transit');
+    nemesisRead(s, d, at, R, hs);
   }
   note(s, 'ping', decoyed ? 'Ping hit your decoy' : `Ping${covered ? ' (under cover, vague)' : ''}: ${hs.length} hunter${hs.length === 1 ? '' : 's'} sent`, { d });
   if (decoyed) for (const h of s.hunters.filter((x) => x.district === d)) { h.suspicion = 0; h.blindUntil = Math.max(h.blindUntil, s.t + JOKER_TIME.decoyCalm * jokerDayK(s, 'decoy')); }
@@ -3303,6 +3464,8 @@ export const blackout = (s: SimState) => s.t < s.blackoutUntil;
 /** What a hunter radios in when they've got you: a corp win, not small talk (playtest feedback). */
 export function catchLine(h: Hunter, how: 'grab' | 'dumpster' = 'grab'): string {
   const lines = h.nemesis ? ['📻 Told you I\'d find you. Package secured.', '📻 Again? Target in custody. Closing the file.']
+    : rankOf(h) === BOSS ? ['📻 Boss here. I\'ll take this one in myself.', '📻 Boss to all units: target secured. Stand down.']
+    : rankOf(h) === ELITE_RANK ? ['📻 Elite team: target secured. Squad, stand down.', '📻 Got them. Squad, good work.']
     : how === 'dumpster' ? ['📻 Found them in the trash. Target secured.', '📻 Dumpster checked. Hacker in custody.']
     : ['📻 Target secured. Bring the van round.', '📻 Got the hacker. Tell the corp: case closed.', '📻 Suspect in custody. Bounty is mine.'];
   return lines[h.id % lines.length];
@@ -3413,7 +3576,10 @@ function pickElite(s: SimState) {
   const rp = s.rpg;
   if (!rp || !s.hunters.length) return;
   for (const h of s.hunters) h.card = false;
-  (s.hunters.find((h) => h.nemesis) ?? s.hunters[Math.floor(rpgRand(rp) * s.hunters.length)]).card = true;
+  // An elite carries it (owner QA, Dec 2026): your nemesis if they hold the rank, else one of the elites.
+  const elites = s.hunters.filter((h) => rankOf(h) === ELITE_RANK);
+  const pool = elites.length ? elites : s.hunters;
+  (elites.find((h) => h.nemesis) ?? s.hunters.find((h) => h.nemesis && !elites.length) ?? pool[Math.floor(rpgRand(rp) * pool.length)]).card = true;
 }
 /** Busy: questioning, searching a ping or a call, or peering at a hiding spot. */
 export const eliteBusy = (s: SimState, h: Hunter) => !!h.card && h.mode !== 'chase' && (h.mode === 'investigate' || (!!h.peek && s.t < h.peek.until) || torchOn(s, h));

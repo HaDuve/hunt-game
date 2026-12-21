@@ -349,7 +349,7 @@ export class Game {
   endAt = 0;
   deployAt = 0;
   /** The lineup before the drop (decision 87). */
-  lineup: { id: number; cast: { name: string; app: unknown; nemesis: boolean; where: string }[]; total: number } | null = null;
+  lineup: { id: number; cast: { name: string; app: unknown; nemesis: boolean; rank: number; squad: number; where: string }[]; total: number } | null = null;
   /** Bumped whenever something the UI shows may have changed. */
   version = 0;
   private listeners = new Set<() => void>();
@@ -1536,12 +1536,13 @@ export class Game {
     this.loadRun(this.runSeed, this.setup);
     sfx.stopDrone(); sfx.lidRain(0);
     const s = this.s;
-    const here = s.hunters.filter((h) => h.district === s.d);
-    const nem = s.hunters.find((h) => h.nemesis);
-    const cast = [...here.filter((h) => !h.nemesis), ...(nem ? [nem] : [])].slice(0, 4);
+    // Only the officers stand in the lineup (owner QA, Dec 2026): the boss, then the elites, nearest first; your nemesis
+    // too if they're still a rookie. The rookies are the "+N" tile.
+    const officers = s.hunters.filter((h) => (h.rank ?? 0) > 0 || h.nemesis).sort((a, b) => (b.rank ?? 0) - (a.rank ?? 0) || (a.district === s.d ? 0 : 1) - (b.district === s.d ? 0 : 1) || a.id - b.id);
+    const cast = officers.slice(0, 5);
     this.screen = 'deploy';
     const id = this.uid++;
-    this.lineup = { id, total: s.hunters.length, cast: cast.map((h) => ({ name: h.name, app: h.app, nemesis: !!h.nemesis, where: h.nemesis ? `Nemesis · ${CITY[h.district].name}` : `Waiting in ${CITY[s.d].name}` })) };
+    this.lineup = { id, total: s.hunters.length, cast: cast.map((h) => ({ name: h.name, app: h.app, nemesis: !!h.nemesis, rank: h.rank ?? 0, squad: s.hunters.filter((x) => x.squad === h.id && x !== h).length, where: CITY[h.district].name })) };
     cast.forEach((h, i) => this.later(() => { if (this.lineup?.id === id) { sfx.boom(h.nemesis ? 1 : 0.55); if (h.nemesis) sfx.glitch(); sfx.buzz(h.nemesis ? [30, 40, 60] : 25); } }, DEPLOY.first + i * DEPLOY.step));
     // It stays until you hold to deploy: the threat you are about to face, read at your pace.
     this.deployTimer = id;
@@ -1717,7 +1718,7 @@ export class Game {
     const h = res.by !== undefined ? s.hunters.find((x) => x.id === res.by) : undefined;
     const settled = settle(this.meta, {
       kind: res.kind, cause: res.kind === 'caught' ? mainCause(s) : null, start: CITY[this.setup.start].key,
-      catcher: h ? { name: h.name, app: h.app, nemesis: !!h.nemesis } : null,
+      catcher: h ? { name: h.name, app: h.app, nemesis: !!h.nemesis, rank: h.rank ?? 0 } : null, habits: s.habits,
       nemesisInPlay: !!this.setup.nemesis, ...runTally(s),
       loyal: s.people.flat().filter((n) => n.loyal && !n.contact).map((n) => ({ name: n.name, role: n.role, app: n.app, key: CITY[n.district].key, since: this.meta.runs + 1, help: addHelp(undefined, n.favours) })),
       met: s.people.flat().filter((n) => n.contact).map((n) => ({ name: n.name, key: CITY[n.district].key, favours: n.favours })),

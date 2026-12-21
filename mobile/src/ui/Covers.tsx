@@ -9,6 +9,7 @@ import Svg, { Circle, G, Line, Rect, Text as SvgText } from 'react-native-svg';
 import { CITY, KINDS, kindOf, DistrictKey } from '../../../src/survival/city';
 import { ALIAS_MAX, Appearance, ContactRec, HOODS, LEAKS, PERKS, PerkKey, RANKS, SCAR, TRAITS, Trait, offerTitle, rewardInfo } from '../../../src/survival/meta';
 import { HACKERS } from '../../../src/survival/cast';
+import { HABITS, topHabit, type Reads } from '../../../src/survival/ranks';
 import { CONTACT_PERK, DISTRICT_LORE, HACKER_LORE, contactHistory, contactLore } from '../../../src/survival/lore';
 import { PORTRAIT_PX } from '../../../src/survival/portrait3d';
 import type { Debrief } from '../../../src/survival/story';
@@ -138,7 +139,7 @@ function GlitchLogo({ text, size, color, glow, spacing, delay }: { text: string;
 }
 
 // ---------- shared cards ----------
-type NemRec = { name: string; app: Appearance; rank: number; traits: Trait[]; caught: number };
+type NemRec = { name: string; app: Appearance; rank: number; traits: Trait[]; caught: number; reads?: Reads };
 /** The nemesis without sentences (decision 141): skull and rank pips (a promotion pops the new pip), the name, trait icons
  *  (the new one solid, with its effect, the one thing no picture says), a struck-through predecessor, or a mint check when beaten. */
 /** The nemesis's line, from their newest trait (decision 153 brings it back on the threat screen). */
@@ -167,6 +168,12 @@ export function NemesisCard({ n, old, headline, promoted, fresh, big, beaten, an
               </Info>
             </Animated.View>
           ))}
+          {/* what they remember of how you run (owner QA, Dec 2026) */}
+          {(() => { const k = topHabit(n.reads); return k ? (
+            <Info pad hint={{ title: HABITS[k].name, sub: 'They know how you run', icon: HABITS[k].icon, tone: T.coral, text: `${HABITS[k].read} On a ping they'll say so on the radio: ${HABITS[k].plan.toLowerCase()} An elite orders it, a boss from anywhere in the city.` }} label={`Knows you: ${HABITS[k].name}`} style={{ borderRadius: r.pill }}>
+              <Badge tone="coral" icon={HABITS[k].icon}>{HABITS[k].name}</Badge>
+            </Info>
+          ) : null; })()}
         </View>
       </View>
       {beaten ? <View style={{ position: 'absolute', top: u(14), right: u(-30), transform: [{ rotate: '24deg' }], backgroundColor: T.mint, paddingVertical: u(4), paddingHorizontal: u(40) }}><Icon e="check" size="sm" color={T.mintInk} weight={3} /></View> : null}
@@ -475,6 +482,12 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
   );
 }
 
+/** What each rank does, for the lineup's cards (owner QA, Dec 2026). */
+const RANK_HINT = (h: { name: string; rank: number; squad: number; where: string }): HintBody => h.rank === 2
+  ? { title: h.name, sub: 'Boss', icon: 'crown', tone: T.coral, text: 'Runs the hunt city-wide. Moves rookies to wherever you were last pinged, and calls in other districts when you\'re spotted.', rows: [['pin', `Commands from ${h.where}`]] }
+  : h.rank === 1
+    ? { title: h.name, sub: `Elite · squad of ${h.squad}`, icon: 'rank', tone: T.coral, text: 'Gives the orders in their district: when you\'re spotted or lost, their hunters flank, block and hold the gap.', rows: [['pin', `Starts in ${h.where}`]] }
+    : { title: h.name, sub: 'Rookie', icon: 'eye', tone: T.coral, text: 'Patrols and passes on what they see. Takes orders, never gives them.', rows: [['pin', `Starts in ${h.where}`]] };
 /** Briefing 2 of 2, the threat (decision 87, 108): where you drop on the city plan, who hunts you, then hold to deploy. No scrolling. */
 export function Lineup({ insets }: { insets: { top: number; bottom: number } }) {
   const g = useGameObj();
@@ -505,16 +518,21 @@ export function Lineup({ insets }: { insets: { top: number; bottom: number } }) 
         <View style={{ flexDirection: 'row', gap: u(8), justifyContent: 'center' }}>
           {l.cast.map((h, i) => (
             <Animated.View key={i} style={[{ width: u(pw), alignItems: 'center', gap: u(2), opacity: 0 }, slam(700 + i * 380)]}>
-              <Info label={h.name} hint={h.nemesis && b.nem ? STAT_HINT.nemesis(b.nem) : { title: h.name, sub: 'Corp hunter', icon: 'eye', tone: T.coral, text: 'Patrols, answers every ping near them, and chases anyone in a hoodie they spot.', rows: [['pin', `Starts in ${h.where}`]] }} style={{ alignItems: 'center', gap: u(2), width: '100%' }}>
+              <Info label={`${RANKS[h.rank]} ${h.name}`} hint={h.nemesis && b.nem ? STAT_HINT.nemesis(b.nem) : RANK_HINT(h)} style={{ alignItems: 'center', gap: u(2), width: '100%' }}>
               <Portrait look="hunter" app={h.app as Appearance} nemesis={h.nemesis} w={pw} h={Math.round(pw * 1.2)} radius={12} ring={h.nemesis ? `0 0 0 2px ${T.coral}, 0 0 24px ${T.coral}66` : `0 0 0 1px ${A.rime(0.22)}, 0 8px 20px ${RAW.black}`} />
               {/* the name gets the whole width (long nemesis names were cut); the skull leads the trait row under it */}
               <Text style={font('md', '900', { letterSpacing: u(0.5), textTransform: 'uppercase', color: h.nemesis ? T.coral : T.ink, maxWidth: '100%' })} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{h.name}</Text>
+              {/* rank under the name (owner QA, Dec 2026): crown for the boss, chevrons and squad size for an elite */}
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(3) }}>
+                {h.rank > 0 ? <Icon e={h.rank === 2 ? 'crown' : 'rank'} size="xs" color={h.rank === 2 ? T.ink : T.amber} /> : null}
+                <Text style={type.tele('xs', h.nemesis ? T.coral : h.rank === 2 ? T.ink : T.amber)} numberOfLines={1}>{h.rank === 1 && h.squad ? `${RANKS[h.rank]} +${h.squad}` : RANKS[h.rank]}</Text>
+              </View>
               {h.nemesis ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(4) }}><Icon e="skull" size="xs" color={T.coral} />{b.traits.map((t) => <Icon key={t} e={TRAITS[t].icon} size="xs" color={T.coral} />)}</View> : null}
               </Info>
             </Animated.View>
           ))}
           {l.total > l.cast.length ? (
-            <Animated.View style={[{ opacity: 0 }, slam(700 + l.cast.length * 380)]}><Info label={`${l.total - l.cast.length} more hunters across the city`} hint={{ title: `${l.total - l.cast.length} more hunters`, sub: 'Across the city', icon: 'eye', tone: T.coral, text: 'Spread over the other districts. A ping pulls the nearest ones your way.' }}><Animated.View style={[{ width: u(Math.min(pw, 56)), height: u(Math.round(pw * 1.2)), alignItems: 'center', justifyContent: 'center', gap: u(4), borderRadius: u(12), borderWidth: 1, borderStyle: 'dashed', borderColor: `${T.coral}66`, opacity: 0 }, slam(700 + l.cast.length * 380)]}>
+            <Animated.View style={[{ opacity: 0 }, slam(700 + l.cast.length * 380)]}><Info label={`${l.total - l.cast.length} rookies across the city`} hint={{ title: `${l.total - l.cast.length} rookies`, sub: 'In the elites\' squads', icon: 'eye', tone: T.coral, text: 'Spread over the districts. They patrol, answer pings and pass on what they see, but take orders: alone, they never box you in.' }}><Animated.View style={[{ width: u(Math.min(pw, 56)), height: u(Math.round(pw * 1.2)), alignItems: 'center', justifyContent: 'center', gap: u(4), borderRadius: u(12), borderWidth: 1, borderStyle: 'dashed', borderColor: `${T.coral}66`, opacity: 0 }, slam(700 + l.cast.length * 380)]}>
               <Icon e="eye" size="lg" color={T.coral} />
               <Text style={type.num('base', '800')}>{`+${l.total - l.cast.length}`}</Text>
             </Animated.View></Info></Animated.View>
@@ -778,8 +796,11 @@ export function Spoils({ insets }: { insets: { top: number; bottom: number } }) 
   const nem = sp.nem;
   const reduced = useReducedMotion(), flips = flipPlan(reduced, sp.cards.length, 250), glow = glowMs(reduced);
   // Decision 147: the two sentences the pictures could not carry. What the nemesis change means, and how many cards to take.
-  const head = !nem ? '' : nem.kind === 'new' ? `${nem.rec.name} caught you. Now it's personal.` : nem.kind === 'replaced' ? `${nem.rec.name} caught you, and takes over from ${nem.old?.name}.`
-    : nem.kind === 'promoted' ? `${nem.rec.name} caught you again. Promoted to ${RANKS[nem.rec.rank]}.` : `You slipped past ${nem.rec.name}. They're off the case.`;
+  // Chain of command (owner QA, Dec 2026): a catch is a promotion, and someone else steps down.
+  const ch = nem?.change, rankUp = ch && ch.to > ch.from ? ` Up to ${RANKS[ch.to]}.` : '', down = ch?.demoted ? ` ${ch.demoted.name} drops to ${RANKS[ch.demoted.to]}.` : '';
+  const head = !nem ? '' : nem.kind === 'new' ? `${nem.rec.name} caught you. Now it's personal.${rankUp}${down}` : nem.kind === 'replaced' ? `${nem.rec.name} caught you, and takes over from ${nem.old?.name}.${rankUp}${down}`
+    : nem.kind === 'promoted' ? (ch && ch.to > ch.from ? `${nem.rec.name} caught you again. Promoted to ${RANKS[nem.rec.rank]}.${down}` : `${nem.rec.name} caught you again. Still the boss, and sharper.`)
+    : `You slipped past ${nem.rec.name}. They're off the case.${nem.successor ? ` ${nem.successor.name} takes their seat.` : ''}`;
   const pick = sp.hasOffer && sp.picks ? offerTitle(sp.cards.map((x) => x.c), sp.picks).title : '';
   return (
     <CoverScroll kind="spoils" insets={insets} footer={<Cta step="run" onPress={() => g.nextRun()} disabled={sp.hasOffer} />}>
