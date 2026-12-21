@@ -1,4 +1,4 @@
-// Toasts, the joker hand, the event log and the city map (decisions 71–73, 86).
+// The joker hand, the event log and the city map (decisions 71–73, 86).
 import { CAT, DECK } from '../../../src/survival/names';
 import { Jobs } from './Rewards';
 import { useEffect, useMemo, useState } from 'react';
@@ -27,23 +27,6 @@ import { CityArt, DistrictLabel, YouPin, mapCentre, metroPath, planBox } from '.
 import { MapMarks, MARK_CARD, baseMarks, type MapMark } from './MapMarks';
 import { exitOnPlan, pointAlong, routeProgress, transferRoute } from './mapGeom';
 import { MapHotspots, districtCard } from './MapHotspots';
-
-export function Toasts({ top, bottom }: { top: number; bottom: number }) {
-  const t = useGame((g) => ({ list: g.toasts.map((x) => ({ id: x.id, text: x.text, out: x.out })), slot: g.toastSlot, hidden: g.flags.deploying || g.flags.ending || !g.started || !!g.overview }));
-  if (!t.list.length || t.hidden) return null;
-  const list = t.slot === 'bottom' ? [...t.list].reverse() : t.list;
-  return (
-    <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, alignItems: 'center', gap: u(6), ...(t.slot === 'top' ? { top: u(top + 6) } : { bottom: u(bottom + 6) }) }}>
-      {list.map((x) => (
-        <Animated.View key={x.id} style={[slideIn, { maxWidth: '92%', width: u(360), alignItems: 'center' }]}>
-          <View style={{ backgroundColor: T.base, borderWidth: 1, borderColor: T.line, borderLeftWidth: 2, borderLeftColor: T.cyan, paddingVertical: u(7), paddingLeft: u(11), paddingRight: u(13), borderRadius: u(r.sm), boxShadow: `0 6px 24px ${A.black(0.45)}`, opacity: x.out ? 0 : 1, transform: [{ translateY: u(x.out ? -6 : 0) }], transitionProperty: ['opacity', 'transform'], transitionDuration: 400 } as never}>
-            <IconText style={font('md', '500', { color: T.ink })} color={T.cyan} size={15}>{x.text}</IconText>
-          </View>
-        </Animated.View>
-      ))}
-    </View>
-  );
-}
 
 /** A dimmed backdrop with a bottom sheet; tapping outside closes it. */
 function SheetBackdrop({ onClose, children, maxWidth }: { onClose: () => void; children: React.ReactNode; maxWidth: number }) {

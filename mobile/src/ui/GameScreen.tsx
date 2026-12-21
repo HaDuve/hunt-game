@@ -9,7 +9,7 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import GameCanvas from './GameCanvas';
 import { Hud, Needs } from './Hud';
 import { Dock, DockFrame } from './Dock';
-import { CityMap, Jokers, Log, Overview, Toasts } from './Overlays';
+import { CityMap, Jokers, Log, Overview } from './Overlays';
 import { Effects } from './Effects';
 import { BoardSheet, LevelUp, Pops, RewardStrip } from './Rewards';
 import { Brief, Lineup, Result, Spoils, Title } from './Covers';
@@ -95,7 +95,6 @@ export function GameScreen() {
       <GameCanvas width={W} height={H} />
       <Effects h={height} />
       <Pops />
-      <Toasts top={hudB / k} bottom={height - dockT / k} />
       <Animated.View pointerEvents={hudOut ? 'none' : 'box-none'} style={[{ position: 'absolute', top: u(ins.top + 8), alignSelf: 'center', width: u(col), gap: u(5) }, slide(true)]}
         onLayout={(e) => setHudB(e.nativeEvent.layout.y + e.nativeEvent.layout.height)}>
         <Hud /><Needs /><RewardStrip />
