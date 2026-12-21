@@ -60,6 +60,13 @@ export const spotAt = (id: number, at: Pos, W: number, H: number): Pt => {
   return { x: o.x + (at.x / g.W) * b.w, y: o.y + (at.y / g.H) * b.h };
 };
 
+/** Where the backdoor's sign goes on a district's plan, from the plan's centre: on the backdoor's own tile (its centre, as
+ *  the street draws it), not a fixed corner. `at` is the exit's tile in the district's grid. */
+export const exitOnPlan = (id: number, at: Pos, W: number, H: number): Pt => {
+  const b = planBox(id, W, H), g = CITY[id].grid;
+  return { x: ((at.x + 0.5) / g.W - 0.5) * b.w, y: ((at.y + 0.5) / g.H - 0.5) * b.h };
+};
+
 /** The metro line's corners between two stations (the same straight runs and 45° bends as `metroPath`). */
 function metroLeg(W: number, H: number, from: number, to: number): Pt[] {
   const ids = CITY.filter((c) => c.hasSubway).map((c) => c.id), st = metroStations(W, H);

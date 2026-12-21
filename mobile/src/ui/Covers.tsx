@@ -39,7 +39,7 @@ export function Title({ insets }: { insets: { top: number; bottom: number } }) {
   const [go, setGo] = useState(false);
   const start = () => { if (g.screen !== 'title' || go) return; setGo(true); sfx.whoosh(0.7); setTimeout(() => { if (g.screen === 'title') g.enter(); }, 170); };
   return (
-    <Press noFocus accessible={false} sound="none" noScale style={[fill, grad(`radial-gradient(120% 75% at 50% 42%, ${A.void(0.0)}, ${A.void(0.8)} 80%), linear-gradient(180deg, ${A.void(0.5)}, ${A.void(0.0)} 36%, ${A.void(0.82)})`)]} onPress={() => { if (!finePointer()) start(); }}>
+    <Press noFocus accessible={false} sound="none" noScale style={[fill, grad(`radial-gradient(120% 75% at 50% 42%, ${A.void(0.0)}, ${A.void(0.8)} 80%), linear-gradient(180deg, ${A.void(0.5)}, ${A.void(0.0)} 36%, ${A.void(0.82)})`)]} onPress={() => { if (g.lastPointer !== 'mouse') start(); }}>
       <Scanlines />
       <Animated.View pointerEvents="none" style={[fill, grad(`linear-gradient(180deg, transparent 62%, ${A.amber(0.06)})`), flicker]} />
       <View style={{ flex: 1, width: '100%', maxWidth: u(400), alignSelf: 'center', justifyContent: 'flex-end', gap: u(10), paddingHorizontal: u(22), paddingBottom: u(30 + insets.bottom) }}>
@@ -81,8 +81,6 @@ const Stat = ({ children, nem, icon, label, hint }: { children: React.ReactNode;
   );
   return hint ? <Info hint={hint} label={label}>{badge}</Info> : <View accessible accessibilityLabel={label}>{badge}</View>;
 };
-/** Whether the pointer is a mouse or trackpad (a click on the title backdrop shouldn't start a run). */
-const finePointer = () => Platform.OS === 'web' && typeof window !== 'undefined' && !!window.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
 /** What each record on the title and the save slots means (mini cards). */
 export const STAT_HINT = {
   leaks: (n: number, wins: number): HintBody => ({ title: 'Evidence leaked', sub: `${n} of ${LEAKS} copies out`, icon: 'news', tone: T.mint, text: `Every escape gets one copy of the evidence out. ${LEAKS} copies and the story breaks: the campaign's ending.`, rows: [['check', `${wins} escape${wins === 1 ? '' : 's'} so far`]] }),
@@ -138,7 +136,7 @@ type NemRec = { name: string; app: Appearance; rank: number; traits: Trait[]; ca
 /** The nemesis without sentences (decision 141): skull and rank pips (a promotion pops the new pip), the name, trait icons
  *  (the new one solid, with its effect, the one thing no picture says), a struck-through predecessor, or a mint check when beaten. */
 /** The nemesis's line, from their newest trait (decision 153 brings it back on the threat screen). */
-const QUOTE: Record<Trait, string> = { eagle: 'I never forget a face.', nightowl: 'Sleep tight. I won\'t.', bloodhound: 'Every ping is a breadcrumb.', sprinter: 'Run. It\'s more fun for me.' };
+const QUOTE: Record<Trait, string> = { eagle: 'I never forget a face.', nightowl: 'Sleep tight. I won\'t.', bloodhound: 'Every ping is a breadcrumb.', sprinter: 'Run. It\'s more fun for me.', climber: 'Roofs end. Ladders end. So do you.' };
 export function NemesisCard({ n, old, headline, promoted, fresh, big, beaten, anim }: { n: NemRec; old?: string; headline?: string; promoted?: boolean; fresh?: Trait; big?: boolean; beaten?: boolean; anim?: object }) {
   return (
     <Animated.View accessibilityLabel={`Nemesis ${n.name}, ${RANKS[n.rank]}${beaten ? ', off the case' : ''}`} style={[{ flexDirection: 'row', gap: u(12), padding: u(12), borderRadius: u(r.md), borderWidth: 1, borderColor: beaten ? `${T.mint}66` : `${T.coral}55`, borderLeftWidth: 3, borderLeftColor: beaten ? T.mint : T.coral, overflow: 'hidden', boxShadow: `0 10px 30px ${A.black(0.45)}` }, grad(`linear-gradient(135deg, ${A.danger(0.14)}, ${A.sheet(0.96)} 55%)`), beaten ? { filter: 'grayscale(0.85)' } : null, anim]}>

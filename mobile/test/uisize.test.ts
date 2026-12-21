@@ -77,11 +77,11 @@ describe('fitting the screen', () => {
 
 describe('the setting', () => {
   it('defaults to Default, ignores junk, and keeps the controls choice', () => {
-    expect(parseSettings(null)).toEqual({ controls: 'tap', ui: 'default' });
-    expect(parseSettings('{"controls":"thumbs"}')).toEqual({ controls: 'thumbs', ui: 'default' });
+    expect(parseSettings(null)).toEqual({ controls: 'tap', ui: 'default', mode: 'mouse' });
+    expect(parseSettings('{"controls":"thumbs"}')).toEqual({ controls: 'thumbs', ui: 'default', mode: 'twinstick' });
     expect(parseSettings('{"ui":"huge"}').ui).toBe('default');
     expect(parseSettings('{"ui":"xl"}').ui).toBe('xl');
-    expect(parseSettings('not json')).toEqual({ controls: 'tap', ui: 'default' });
+    expect(parseSettings('not json')).toEqual({ controls: 'tap', ui: 'default', mode: 'mouse' });
   });
   it('picking a size applies at once, persists, and comes back on the next launch', () => {
     const store = memStore();
@@ -90,7 +90,7 @@ describe('the setting', () => {
     g.setUiSize('large');
     expect(g.settings.ui).toBe('large');
     expect(emits).toBe(1);
-    expect(JSON.parse(store.m.get('survive.settings')!)).toEqual({ controls: 'tap', ui: 'large' });
+    expect(JSON.parse(store.m.get('survive.settings')!)).toEqual({ controls: 'tap', ui: 'large', mode: 'mouse' });
     expect(new Game(store).settings.ui).toBe('large');
     g.setUiSize('large'); expect(emits).toBe(1); // same size: nothing to do
   });

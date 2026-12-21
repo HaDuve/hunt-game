@@ -42,7 +42,7 @@ export default function GameCanvas({ width, height }: { width: number; height: n
   const lastTip = useRef<{ tip: string | null; x: number; y: number }>({ tip: null, x: 0, y: 0 });
   const onMove = (e: { nativeEvent: MouseEvent } | MouseEvent) => {
     const ev = ('nativeEvent' in e ? e.nativeEvent : e) as MouseEvent, c = ref.current;
-    if (!c) return;
+    if (!c || g.controlMode !== 'mouse') return;
     const r = c.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top;
     const h = g.hover({ x, y });
     c.style.cursor = h.pointer ? 'pointer' : '';

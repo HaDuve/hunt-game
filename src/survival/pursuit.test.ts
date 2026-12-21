@@ -19,7 +19,7 @@ function longStreet(g: Grid): { y: number; x0: number; x1: number } {
 }
 const g0 = () => grid(newSim(1));
 
-describe('prediction: where and when they expect you (decision 174)', () => {
+describe('prediction: where and when they expect you (decision 175)', () => {
   it('running east down a street, they expect you further east, a little later, on the street', () => {
     const g = g0(), st = longStreet(g), seen = { x: st.x0 + 10, y: st.y };
     const p = predict(g, { at: seen, t: 100, vx: 1.5, vy: 0 }, { x: seen.x - 8, y: seen.y }, 1.25, 101);
@@ -52,7 +52,7 @@ describe('prediction: where and when they expect you (decision 174)', () => {
   });
 });
 
-describe('backup: boxing in the predicted spot (decision 174)', () => {
+describe('backup: boxing in the predicted spot (decision 175)', () => {
   const g = g0(), st = longStreet(g), seen = { x: st.x0 + 10, y: st.y };
   const p = predict(g, { at: seen, t: 0, vx: 1.5, vy: 0 }, seen, 1.25, 0);
   it('slots: the street beyond the spot first, then both flanks', () => {
@@ -86,7 +86,7 @@ describe('backup: boxing in the predicted spot (decision 174)', () => {
   });
 });
 
-describe('search: a circle that widens until the next ping (decision 174)', () => {
+describe('search: a circle that widens until the next ping (decision 175)', () => {
   it('the radius grows with time and stops at the cap', () => {
     expect(searchRadius(0)).toBe(SEARCH.r0);
     expect(searchRadius(10)).toBeGreaterThan(searchRadius(5));
@@ -106,7 +106,7 @@ describe('search: a circle that widens until the next ping (decision 174)', () =
   });
 });
 
-describe('in the game: lose them, they hunt, then search (decision 174)', () => {
+describe('in the game: lose them, they hunt, then search (decision 175)', () => {
   /** Two hunters here; one is on your heels going east down a long street, then you vanish far away. */
   const setup = () => {
     const s = newSim(12), g = grid(s), st = longStreet(g);
@@ -188,7 +188,7 @@ describe('in the game: lose them, they hunt, then search (decision 174)', () => 
   });
 });
 
-describe('the suspicion tail: a lone figure in the widened ping area (decision 174)', () => {
+describe('the suspicion tail: a lone figure in the widened ping area (decision 175)', () => {
   /** A hunter in plain sight 7 tiles off, nobody else around, a ping on you `ago` minutes back. You're in a local's clothes. */
   const setup = (ago = 5, off = 0) => {
     const s = newSim(21), g = grid(s), r = s.runner;

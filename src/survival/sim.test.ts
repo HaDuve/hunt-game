@@ -86,14 +86,45 @@ describe('survival sim', () => {
     s.d = s.exit.d;
     s.npcs = s.people[s.d];
     s.runner.pos = { ...s.exit.at };
-    queue(s, { kind: 'spot', at: s.exit.at, spot: 'exit', verb: 'leave' });
     run(s, 5);
     expect(s.result).toBeNull();
     s.t = START + SURVIVE_DAYS * DAY;
     s.runner.needs = { thirst: 100, hunger: 100, energy: 100 };
-    queue(s, { kind: 'spot', at: s.exit.at, spot: 'exit', verb: 'leave' });
     run(s, 5);
     expect(s.result?.kind).toBe('win');
+  });
+
+  it('the backdoor needs no action: walking into it once it opens is the escape', () => {
+    const s = newSim(7);
+    calm(s);
+    s.runner.clues = 3;
+    s.d = s.exit.d;
+    s.npcs = s.people[s.d];
+    s.t = START + SURVIVE_DAYS * DAY;
+    s.runner.needs = { thirst: 100, hunger: 100, energy: 100 };
+    // No menu entry for it, even standing on it.
+    expect(spotsNear(s, s.exit.at).some((x) => x.spot === 'exit')).toBe(false);
+    // A few tiles off: nothing yet. Then just walk there.
+    const g = CITY[s.d].grid;
+    s.runner.pos = g.nearestWalkable({ x: s.exit.at.x + 6, y: s.exit.at.y });
+    run(s, 0.5);
+    expect(s.result).toBeNull();
+    queue(s, { kind: 'walk', to: s.exit.at });
+    run(s, 20);
+    expect(s.result?.kind).toBe('win');
+  });
+
+  it('without the whole key the backdoor does nothing, even when open', () => {
+    const s = newSim(7);
+    calm(s);
+    s.runner.clues = 2;
+    s.d = s.exit.d;
+    s.npcs = s.people[s.d];
+    s.t = START + SURVIVE_DAYS * DAY;
+    s.runner.needs = { thirst: 100, hunger: 100, energy: 100 };
+    s.runner.pos = { ...s.exit.at };
+    run(s, 5);
+    expect(s.result).toBeNull();
   });
 
   it('walking out of a gate takes you to the neighbouring district', () => {
@@ -914,7 +945,7 @@ describe('pings: a lone figure is the obvious suspect (playtest feedback)', () =
   });
   it('alone in the pinged area by day: the hunter walks over, half sure at once', () => {
     const { s, h } = setup(12, 0);
-    // In a disguise: they tail you to make sure (decision 174); in hacker gear it's a chase at once.
+    // In a disguise: they tail you to make sure (decision 175); in hacker gear it's a chase at once.
     s.runner.look = 'worker';
     expect(aloneInPing(s, h)).toBe(true);
     tick(s, 0.25);

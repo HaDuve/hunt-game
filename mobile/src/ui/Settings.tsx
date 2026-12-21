@@ -11,12 +11,18 @@ import { Badge, Btn, CloseBtn, Meter, MicroGrid } from './kit';
 import { blink, fadeIn, rise } from './anim';
 import * as sfx from '../../../src/survival/audio';
 import type { Controls, PadBtn } from '../game/game';
+import type { ControlMode } from '../game/controlMode';
 
 // Each control scheme is its picture plus one line on how it plays, and each button or key sits beside the icon and the name
 // of what it does (decision 153 brings back the words decision 141 cut: the icons alone were guesses).
 const CONTROLS: { k: Controls; icons: string[]; name: string; text: string }[] = [
   { k: 'tap', icons: ['tap'], name: 'Tap to move', text: '1 finger · tap to go, tap to use' },
   { k: 'thumbs', icons: ['stick', 'stick'], name: 'Thumb sticks', text: '2 thumbs · left steers, right acts' },
+];
+/** The four control modes (controlMode.ts): the one in use is lit. Not buttons: the last control you touch picks the mode. */
+const MODES: { k: ControlMode; icon: string; name: string }[] = [
+  { k: 'mouse', icon: 'mouse', name: 'Mouse · tap' }, { k: 'keyboard', icon: 'keys', name: 'Keyboard' },
+  { k: 'controller', icon: 'pad', name: 'Controller' }, { k: 'twinstick', icon: 'stick', name: 'Twin stick' },
 ];
 type Bind = [string, string[], string, PadBtn?];
 // Interactability pass (Dec 2026): Ⓐ does the one glowing thing, Ⓨ opens everything else nearby; the map and log moved to the d-pad.
@@ -31,7 +37,7 @@ const KEY_MAP: Bind[] = [
 export function SettingsSheet({ insets }: { insets: { top: number; bottom: number } }) {
   const g = useGameObj();
   const { width, height } = useViewport();
-  const st = useGame((x) => (x.settingsOpen ? { controls: x.settings.controls, ui: x.settings.ui, pad: x.padName, mus: sfx.musicOn, snd: sfx.soundOn, vib: sfx.vibrateOn, lit: x.padLit, tips: x.tipsSeen.size, run: x.started && !x.s.result } : null));
+  const st = useGame((x) => (x.settingsOpen ? { controls: x.settings.controls, ui: x.settings.ui, pad: x.padName, mus: sfx.musicOn, snd: sfx.soundOn, vib: sfx.vibrateOn, lit: x.padLit, mode: x.controlMode, tips: x.tipsSeen.size, run: x.started && !x.s.result } : null));
   if (!st) return null;
   const web = Platform.OS === 'web';
   return (
@@ -49,6 +55,7 @@ export function SettingsSheet({ insets }: { insets: { top: number; bottom: numbe
           </View>
         </View>
         <ScrollView contentContainerStyle={{ padding: u(16), paddingTop: u(8), gap: u(10) }}>
+          <ModeRow mode={st.mode} />
           <View style={{ flexDirection: 'row', gap: u(8) }} accessibilityRole="radiogroup">
           {CONTROLS.map((c) => {
             const on = st.controls === c.k;
@@ -104,6 +111,20 @@ export function SettingsSheet({ insets }: { insets: { top: number; bottom: numbe
   );
 }
 
+/** Which control mode is on: the last control used wins, so this only shows it (use a control to switch). */
+const ModeRow = ({ mode }: { mode: ControlMode }) => (
+  <View accessible accessibilityLabel={`Control mode: ${MODES.find((m) => m.k === mode)?.name}. The last control you use wins.`} style={{ flexDirection: 'row', gap: u(6) }}>
+    {MODES.map((m) => {
+      const on = m.k === mode;
+      return (
+        <View key={m.k} style={{ flex: 1, alignItems: 'center', gap: u(4), paddingVertical: u(8), borderRadius: u(r.sm), borderWidth: 1, borderColor: on ? `${T.amber}99` : T.line, backgroundColor: on ? `${T.amber}14` : 'transparent' }}>
+          <Icon e={m.icon} size="lg" color={on ? T.amber : T.muted} />
+          <Text style={font('xs', '700', { color: on ? T.amber : T.muted, textAlign: 'center' })} numberOfLines={1}>{m.name}</Text>
+        </View>
+      );
+    })}
+  </View>
+);
 /** A hairline between groups: the groups are their contents, no headings. */
 const Rule = () => <View style={{ height: u(1), backgroundColor: T.line, marginVertical: u(4) }} />;
 /** Buttons or keys as keycaps beside the icon of what they do, two to a row. */

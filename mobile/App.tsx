@@ -7,12 +7,14 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { Game } from './src/game/game';
 import { CITY } from '../src/survival/city';
+import { roofs } from '../src/survival/sim';
 import { GameContext } from './src/ui/useGame';
 import { GameScreen } from './src/ui/GameScreen';
 import { loadFonts } from './src/ui/fonts';
 import { T } from './src/ui/theme';
 import { loadStorage, storage } from './src/platform/storage';
 import { setupSound } from './src/platform/sound';
+import { finePointerNow } from './src/ui/pointerMode';
 
 export default function App() {
   const [game, setGame] = useState<Game | null>(null);
@@ -21,9 +23,9 @@ export default function App() {
       // Chakra Petch + IBM Plex Mono; never rejects: on failure or timeout the system fonts stay (decision 155).
       await Promise.all([loadStorage(), loadFonts()]);
       setupSound();
-      const g = new Game(storage);
+      const g = new Game(storage, undefined, finePointerNow());
       // Test hook for headless checks (same shape as the browser build's window.__game).
-      if (Platform.OS === 'web') Object.assign(window, { __game: g, __city: CITY });
+      if (Platform.OS === 'web') Object.assign(window, { __game: g, __city: CITY, __roofs: roofs });
       setGame(g);
     })();
     // Phones play in portrait (one-handed); tablets turn freely.

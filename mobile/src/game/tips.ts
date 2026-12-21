@@ -39,7 +39,7 @@ export const TIPS: Record<string, Tip> = {
   known: { icon: '👁', title: 'They know your outfit', text: 'Every hunter now spots those clothes from further off. Change them.' },
   joker: { icon: '🃏', title: 'Jokers', text: 'One-shot tricks from your old crew. Every shard deals a new one.' },
   clue: { icon: '💾', title: 'Dead drop', text: `Recover all ${CLUES} and the key shows you the backdoor.` },
-  exit: { icon: '🚪', title: 'The backdoor', text: `Your way out. It opens at ${EXIT_AT}. Be here.` },
+  exit: { icon: '🚪', title: 'The backdoor', text: `Your way out. It opens at ${EXIT_AT}: be here, then just walk through.` },
   dark: { icon: '🌑', title: 'The dark', text: 'Out of the light, a hunter has to get close to make you out.' },
   torch: { icon: '🔦', title: 'Flashlight', text: 'In the beam, the dark hides nothing. They sweep it where they lost you.' },
   lid: { icon: '🗑️', title: 'Under the lid', text: "Lid down: you only hear footsteps. Nudge a way to peek over that edge; keep going to climb out. Act searches it from inside." },

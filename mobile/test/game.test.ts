@@ -1,6 +1,6 @@
 // The app's screen logic (src/game/game.ts) without React: the same flow the browser build's ui.ts runs.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { roadToward } from '../../src/survival/gpsRoute';
+import { STOP_BACK, roadToward } from '../../src/survival/gpsRoute';
 import { ACT_HOLD, ACT_MAX, ACT_PEOPLE, ENGAGE_ZOOM, nextHop, ARRIVE_MS, BREAKOUT, CINE, DEPART_MS, DEPLOY, Game, orderNearby, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
 import { lidRainPlaying, setAudioPlatform, unlock } from '../../src/survival/audio';
 import { fakePlatform } from '../../src/survival/fakeAudio';
@@ -1011,7 +1011,7 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
   it('controls default to tap, the choice is saved, and settings pause the run', () => {
     expect(g.settings.controls).toBe('tap');
     g.setControls('thumbs');
-    expect(JSON.parse(store.m.get('survive.settings')!)).toEqual({ controls: 'thumbs', ui: 'default' });
+    expect(JSON.parse(store.m.get('survive.settings')!)).toEqual({ controls: 'thumbs', ui: 'default', mode: 'twinstick' });
     // Read back by a fresh Game before the run starts: a Game builds its own city into the shared CITY, so one made
     // mid-run would swap the running game's districts out from under it (the flaky "threw inside Game.director").
     expect(new Game(store, clk).settings.controls).toBe('thumbs');
@@ -1262,7 +1262,11 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
     g.setPin(far.id, 0.8123, 0.2047);
     const road = roadToward(here, g.s.runner.pos, far.id, g.gpsPin!.walk)!;
     expect(Object.values(CITY[here].gates)).toContain(road.to);
-    expect(g.pinShown()).toEqual({ at: null, walk: road.at });
+    // The goal sits a cell before the sign on your street route there, not under it.
+    const path = CITY[here].grid.path(g.s.runner.pos, road.at);
+    expect(path.length).toBeGreaterThan(STOP_BACK);
+    expect(g.pinShown()).toEqual({ at: null, walk: path[path.length - 1 - STOP_BACK] });
+    expect(dist(g.pinShown()!.walk, road.at)).toBeGreaterThan(STOP_BACK / 2);
     expect(road.at).toEqual(gateArrival(here, road.to, road.lane));
     g.s.d = far.id;
     expect(g.pinShown()!.at).toEqual({ x: 0.8123 * far.grid.W, y: 0.2047 * far.grid.H });
