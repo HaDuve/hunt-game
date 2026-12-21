@@ -20,7 +20,7 @@ import { type HitObj, type ObjRef, OBJECT_SPOTS, belongs, clueObject, findObject
 import {
   CLUES, SLEEP_FF, IDLE_FF, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, EXIT_AT, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Need, NpcVerb, SimState, SpotOption,
-  colourRivals, rivalColour, dayOf, handSize, TIERS, torchOn, revealing, pickJoker, useJoker, cancel, clock, rumoured, catchLine, district, endTalk, tier, exitOpen, canEscape, grid, hour, huntersHere, mood, newSim, npcInBed, npcVerbs, queue, spotsNear, roomInReach, fenceHop, tick, inChase,
+  colourRivals, rivalColour, hearsRadio, dayOf, handSize, TIERS, torchOn, revealing, pickJoker, useJoker, cancel, clock, rumoured, catchLine, district, endTalk, tier, exitOpen, canEscape, grid, hour, huntersHere, mood, newSim, npcInBed, npcVerbs, queue, spotsNear, roomInReach, fenceHop, tick, inChase,
   gpsGoal, goalIcon, inputLocked, onRoof, roofs, rgrid, drive, PEEK, binSide, climbOut, peek, type BinSide, setSprint, sprinting, breathMax, liftable, liftHolds, outOfCharacter,
 } from '../../../src/survival/sim';
 import { RARITY, coverMult, levelNeed, pickSkill, runScore, runSummary, skillOffer, type RpgFx } from '../../../src/survival/rpg';
@@ -53,11 +53,13 @@ export const SPOT_TITLE: Record<string, string> = {
   cafeIn: '☕ Café (inside)', laundry: '🧺 Laundromat', library: '📚 Library', shelter: '🛏️ Night shelter',
   ladder: '🪜 Ladder', cable: '🧗 Cable', hatch: '🚪 Roof hatch', skylight: '🪟 Skylight', barrel: '🛢️ Rain barrel', garden: '🥬 Roof garden', leap: '🤸 Gap',
 };
-export const JOKER_SHORT: Record<Joker, string> = { safehouse: 'A bed for the night', reveal: 'See every hunter', decoy: 'Next ping hits a decoy', blackout: 'Kill the lights', smoke: 'Ends every chase', scan: 'Pinpoint a shard', regen: 'No pings for 10 h' };
+export { JOKER_SHORT } from '../../../src/survival/jokers';
 
 /** `progress`: this action is under way, 0 on the way there, then 0..1 done; it can't be re-picked until it finishes. */
 export type MenuItem = { icon: string; label: string; run: () => void; keepOpen?: boolean; locked?: boolean; progress?: number | null };
 export type Menu = { at: () => Pos; title: string; sub?: string; items: MenuItem[]; /** Someone you can talk to: the status meters (QA notes, Dec 2026). */ talk?: { npc: number; status: TalkStatus } };
+/** A toast that only relays the hunters' radio (it opens with 📻): unheard without the scanner. */
+export const radioToast = (text: string) => /^📻/u.test(text);
 export type Screen = 'title' | 'slots' | 'intro' | 'brief' | 'deploy' | 'breakout' | 'result' | 'finale' | 'spoils' | 'none';
 export type UiToast = { id: number; text: string; out: boolean };
 /** A reward pop (decision 170): a number or a word that floats up from where it was earned. */
@@ -1970,6 +1972,8 @@ export class Game {
     if (h && h.district === s.d && Math.hypot(h.pos.x - s.runner.pos.x, h.pos.y - s.runner.pos.y) <= RADIO_EARSHOT) { sfx.squelch(); sfx.buzz(8); }
   }
   private say(who: Bubble['who'], say: string, now: number) {
+    // The hunters' radio is theirs alone unless you can hear it (📻 Police scanner, tapped radios: owner's QA round).
+    if (who.kind === 'hunter' && isRadio(say) && !hearsRadio(this.s)) return;
     const k = `${who.kind}${who.id}`, last = this.saidAt.get(k) ?? -1e9;
     if (now - last < BUBBLE.gap) { this.saysLater.set(k, { who, say, at: last + BUBBLE.gap }); return; }
     this.saidAt.set(k, now);
@@ -1977,9 +1981,12 @@ export class Game {
     this.bubbles = [...this.bubbles.filter((b) => b.who.kind !== who.kind || b.who.id !== who.id), { who, say, until: now + BUBBLE.show + BUBBLE.fade, at: now }];
   }
   private updateToasts(now: number) {
+    const heard = hearsRadio(this.s);
     for (const t of this.s.toasts) {
       if (this.seenToast.has(t)) continue;
       this.seenToast.add(t);
+      // Radio you can't hear (no 📻 scanner, radios not tapped): no line, no bubble, no voice.
+      if (!heard && (radioToast(t.text) || (!t.text && t.who?.kind === 'hunter' && !!t.say && isRadio(t.say)))) continue;
       if (t.who && t.say && !this.s.result) this.say(t.who, t.say, now);
       this.toastSound(t);
       if (!t.text) continue; // a reaction: bubble only

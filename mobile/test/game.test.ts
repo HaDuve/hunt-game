@@ -1741,6 +1741,8 @@ describe('radio flash (#61)', () => {
     const say = (g as unknown as { say: (w: unknown, s: string, n: number) => void }).say.bind(g);
     say({ kind: 'npc', id: 1 }, 'Hello there', clk.now());
     expect(g.radio).toBeNull();
+    // Only with the 📻 scanner hack (or tapped radios) does the hero hear it (owner's QA round).
+    g.s.buffs = { scanner: g.s.t + 240 };
     say({ kind: 'hunter', id: 1 }, '📻 Hoodie on the run!', clk.now());
     expect(g.radio?.text).toBe('Hoodie on the run!');
     const hu = g.s.hunters.find((x) => x.id === 1)!;
@@ -1748,6 +1750,21 @@ describe('radio flash (#61)', () => {
     expect(g.bubbles.find((b) => b.who.kind === 'hunter')?.at).toBe(clk.now());
     clk.advance(2600, g);
     expect(g.radio).toBeNull();
+  });
+  it('without the scanner, hunter radio stays off screen: no flash, no bubble, no radio toast', () => {
+    deployed();
+    clk.advance(CINE.ms + 300, g);
+    g.s.buffs = {}; g.s.revealUntil = 0;
+    const say = (g as unknown as { say: (w: unknown, s: string, n: number) => void }).say.bind(g);
+    say({ kind: 'hunter', id: 2 }, '📻 Flanking left.', clk.now());
+    expect(g.radio).toBeNull();
+    expect(g.bubbles.some((b) => b.who.kind === 'hunter' && b.who.id === 2)).toBe(false);
+    g.s.toasts.push({ t: g.s.t, text: '📻 They\'re searching round where they lost you.' });
+    clk.advance(100, g);
+    expect(g.toasts.some((t) => t.text.startsWith('📻'))).toBe(false);
+    // A hunter shouting in plain sight is still heard.
+    say({ kind: 'hunter', id: 3 }, 'Hey, you!', clk.now());
+    expect(g.bubbles.some((b) => b.who.kind === 'hunter' && b.who.id === 3)).toBe(true);
   });
 });
 

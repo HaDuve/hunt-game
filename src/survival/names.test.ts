@@ -16,7 +16,8 @@ describe('the cyberpunk rebrand: hacks, mods, implants (decision 178)', () => {
     for (const [k, v] of Object.entries(SKILLS)) expect(v.name, k).toBe(SKILL_NAME[k as keyof typeof SKILL_NAME]);
   });
   it('ids stay as they were, so old saves keep working', () => {
-    expect(Object.keys(JOKER_NAME).sort()).toEqual(['blackout', 'decoy', 'regen', 'reveal', 'safehouse', 'scan', 'smoke']);
+    // The first seven ids stay; the QA round's new hacks (decision 184) only add to them.
+    expect(Object.keys(JOKER_NAME)).toEqual(expect.arrayContaining(['blackout', 'decoy', 'regen', 'reveal', 'safehouse', 'scan', 'smoke']));
     expect(Object.keys(PERK_NAME).sort()).toEqual(['bottle', 'burner', 'gobag', 'jammer', 'lightfeet', 'pockets', 'safehouse', 'streetsmarts', 'transit']);
     expect(Object.keys(SKILL_NAME).sort()).toEqual(['camel', 'charm', 'cool', 'crowd', 'face', 'gossip', 'hands', 'luck', 'lungs', 'noise', 'quick', 'scav', 'slip', 'wind']);
     const old = { ...newMeta(), runs: 3, perks: ['bottle', 'burner', 'safehouse', 'pockets'], loadout: ['pockets', 'burner'], offer: { cards: [{ kind: 'perk', key: 'jammer', why: 'New perk' }], picks: 1 } };

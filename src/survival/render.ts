@@ -978,6 +978,9 @@ function gpsPath(s: SimState, from: Pos, to: Pos): Pos[] {
 /** `at`: the exact spot pressed (continuous tile units), null while the route only leads out of this district;
  *  `walk`: the street tile the route ends on. */
 let pin: { at: Pos | null; walk: Pos } | null = null;
+/** Debug only: draw the hunters' plan after they lose you (decision 176's amber line, search circle and gap bar). */
+let huntDebug = false;
+export function setHuntDebug(on: boolean) { huntDebug = on; }
 export function setPin(p: { at: Pos | null; walk: Pos } | null) { pin = p; }
 function gpsGround(ctx: CanvasRenderingContext2D, v: View, s: SimState, now: number) {
   const g0 = gpsGoal(s), pinOnly = !g0 && pin;
@@ -1891,10 +1894,10 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     ctx.globalAlpha = ring.alpha; ctx.lineWidth = ring.lineWidth; ctx.stroke();
     ctx.restore();
   }
-  // The hunt after they lost you (decision 176), as you'd hear it on their radio: amber, quieter than the ping.
-  // Closing in: a dashed line from where they last saw you to where they expect you, and a mark on that spot.
-  // Searching: a dashed circle that widens round the spot, and a bar where a hunter holds the gap behind you.
-  const hu = huntHere(s);
+  // The hunt after they lost you (decision 176), in amber: a debug view only since the owner's QA round (the hero can't
+  // see the hunters' plan). Closing in: a dashed line from where they last saw you to where they expect you, and a mark
+  // on that spot. Searching: a dashed circle that widens round the spot, and a bar where a hunter holds the gap behind you.
+  const hu = huntDebug ? huntHere(s) : null;
   if (hu && !lid) {
     const at = tileToCell(hu.at), p = toScreen(v, at.x, at.y);
     ctx.save();

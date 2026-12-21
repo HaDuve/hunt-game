@@ -1,7 +1,8 @@
 // The run's reward layer (decision 170): street XP and level-ups, run-only skills with rarities and tag sets, the cover
 // streak, close calls, chase grades, Luck, crew contracts and the live score. Pure data and rules, no DOM; `sim.ts`
 // calls in at the moments that pay. It keeps its own dice (`rpg.rng`), so none of this reshuffles a run's seed.
-import type { Hunter, Joker, Need, SimState } from './sim';
+import type { Hunter, Need, SimState } from './sim';
+import { type Joker, JOKER_DEFS, JOKER_FX, buffOn } from './jokers';
 import type { PerkKey } from './meta';
 import { SKILL_NAME } from './names';
 import type { Pos } from './world';
@@ -47,7 +48,7 @@ const num = (v: number) => (Math.round(v * 10) / 10).toString();
 export const SKILL_KEYS = Object.keys(SKILLS) as SkillKey[];
 /** What tag each perk and joker counts toward. */
 export const PERK_TAG: Partial<Record<PerkKey, Tag>> = { bottle: 'runner', burner: 'tech', safehouse: 'talker', gobag: 'ghost', pockets: 'tech', streetsmarts: 'talker', lightfeet: 'runner', jammer: 'tech', transit: 'ghost' };
-export const JOKER_TAG: Record<Joker, Tag> = { reveal: 'tech', decoy: 'tech', blackout: 'ghost', smoke: 'runner', scan: 'tech', safehouse: 'talker', regen: 'ghost' };
+export const JOKER_TAG = Object.fromEntries(Object.entries(JOKER_DEFS).map(([j, d]) => [j, d.tag])) as Record<Joker, Tag>;
 
 export type Offer = { key: SkillKey; rarity: Rarity };
 /** One thing for the screen to celebrate: a pop, a sound, a buzz. The sim only queues them. */
@@ -141,7 +142,7 @@ export function tagCount(s: SimState, tag: Tag): number {
 /** Is a tag set lit: `n` is 2 or 4. */
 export const hasSet = (s: SimState, tag: Tag, n: 2 | 4) => tagCount(s, tag) >= n;
 export const coverMult = (s: SimState) => 1 + Math.min(COVER.max - 1, Math.floor((s.rpg?.cover ?? 0) / COVER.step));
-export const luck = (s: SimState) => skill(s, 'luck') + (hasSet(s, 'tech', 2) ? 1 : 0) + (coverMult(s) >= COVER.luckAt ? 1 : 0);
+export const luck = (s: SimState) => skill(s, 'luck') + (hasSet(s, 'tech', 2) ? 1 : 0) + (coverMult(s) >= COVER.luckAt ? 1 : 0) + (buffOn(s, 'coin') ? JOKER_FX.coin.luck : 0);
 /** Roll a tier: Luck lifts everything above common; `min` is a floor (dead drops and terminals pay better). */
 export function rollRarity(s: SimState, min: Rarity = 0): Rarity {
   const rp = s.rpg;
@@ -165,7 +166,7 @@ function announceSets(s: SimState) {
 export function gainXp(s: SimState, base: number, at?: Pos, text?: string, kind: RpgFx['kind'] = 'xp', extra: Partial<RpgFx> = {}): number {
   const rp = s.rpg;
   if (!rp || s.result) return 0;
-  const v = Math.round(base * coverMult(s));
+  const v = Math.round(base * coverMult(s) * (buffOn(s, 'focus') ? JOKER_FX.focus.xp : 1));
   rp.xp += v; rp.earned += v;
   fx(s, { kind, v, at: { ...(at ?? s.runner.pos) }, text, ...extra });
   while (rp.xp >= levelNeed(rp.level)) {

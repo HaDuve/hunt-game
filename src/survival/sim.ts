@@ -9,12 +9,13 @@ import { PIGEONS, fedFlock, scareFlock } from './pigeons';
 import { CARRY, PURSUIT, SEARCH, type Prediction, type HuntRole, assignBackup, backupSlots, cutoffPoint, predict, searchPoint, searchRadius } from './pursuit';
 import { TRANSIT, Walker, pocketBehind, pocketEnd, stepWalker, wayIn, wayOut } from './transit';
 import { hash as hash3 } from './props';
-import { CAT, DECK, JOKER_NAME } from './names';
-import { XP, bump, closeCall, dealContracts, fx as rfx, gainXp, gradeChase, hasSet, newRpg, rollRarity, rpgRand, runCover, skill, type Rarity, type Rpg } from './rpg';
+import { CAT, DECK } from './names';
+import { LUCK_STEP, XP, bump, closeCall, dealContracts, fx as rfx, gainXp, gradeChase, hasSet, levelNeed, luck, newRpg, rollRarity, rpgRand, runCover, skill, type Rarity, type Rpg } from './rpg';
 import { CITY, District, EDGE, GATES, SUBWAY, Side, gateArrival, gateAt, gateDepth, gateStreet } from './city';
 import { Cell, DIRS8, Grid, INDOOR, Pos, SCALE, SOLID, VIEW, cellOf, centre, dist, doorFacing, eq, roomDoorCell, stepLength } from './world';
 import { ROOF, islandAt, leapRoute, nearestLadder, roofFov, roofsOf, seesAcross, type Roofs } from './roofs';
 import { SMOKE, type SmokeCloud, smokeBlocks, smokeGone } from './smoke';
+import { type Buffs, type Joker, JOKERS, JOKER_DEFS, JOKER_FX, JOKER_INFO, START_JOKERS, buffOn, drawJokers } from './jokers';
 
 // ---------- tuning ----------
 export const START = 8 * 60; // day 1, 08:00
@@ -239,19 +240,9 @@ export type Escort = { npc: number | null; at: Pos; since: number; lift?: number
 export const GOAL_LEASH = 3 * SCALE;
 /** This close to a remembered goal and the walk picks up again (tiles). */
 export const GOAL_REACH = 3;
-/** One-time skills. You start with one random joker (plus a safehouse with the Safehouse key perk), and draft one of three after each clue; hold at most three. */
-export type Joker = 'reveal' | 'decoy' | 'blackout' | 'smoke' | 'scan' | 'safehouse' | 'regen';
-/** The random pool for the starting joker and drafts. The safehouse only comes with its perk. */
-export const JOKERS: Joker[] = ['reveal', 'decoy', 'blackout', 'smoke', 'scan', 'regen'];
-export const JOKER_INFO: Record<Joker, { icon: string; name: string; text: string }> = {
-  reveal: { icon: '📡', name: JOKER_NAME.reveal, text: 'See every hunter in this district for 90 min.' },
-  decoy: { icon: '🎭', name: JOKER_NAME.decoy, text: 'The next ping points here, not at you.' },
-  blackout: { icon: '🌑', name: JOKER_NAME.blackout, text: 'Lamps and cams die for 45 min. Hunters see a third as far.' },
-  smoke: { icon: '💨', name: JOKER_NAME.smoke, text: 'A hijacked drone drops smoke: every chase on you ends, and for a few seconds nobody sees into or through the cloud.' },
-  scan: { icon: '📶', name: JOKER_NAME.scan, text: 'Pinpoint the nearest dead drop, and see hunters for 40 min.' },
-  regen: { icon: '🔋', name: JOKER_NAME.regen, text: 'Off the grid for 10 h: no ping finds you, and rest works twice as fast.' },
-  safehouse: { icon: '🏠', name: JOKER_NAME.safehouse, text: 'Books a hacked safe flat nearby: hidden, fed and rested by morning.' },
-};
+/** One-time skills (jokers.ts holds the table). You start with one random joker (plus a safehouse with the Safehouse key
+ *  perk), and draft one of three after each clue; hold at most three. */
+export { type Joker, JOKERS, JOKER_INFO, buffOn, activeBuffs } from './jokers';
 /** A safehouse is this many city blocks (3×3 cells) away. */
 export const SAFEHOUSE_BLOCKS = [1, 3] as const;
 export const HAND = 3;
@@ -478,6 +469,8 @@ export type SimState = {
   jokers: Joker[];
   /** Burner phone: when each kind of joker is ready again (jokers aren't used up). */
   jokerReady: Partial<Record<Joker, number>>;
+  /** Timed jokers in play (jokers.ts): until when each lasts. Optional for older saves. */
+  buffs?: Buffs;
   /** Packed lunch: needs hold still until then. */
   fedUntil: number;
   /** Three jokers to pick one from (after a clue), or null. */
@@ -727,10 +720,10 @@ export const inChase = (s: SimState) => s.hunters.some((h) => h.district === s.d
 export const runningOn = (s: SimState) => inChase(s) || s.t < (s.runOnUntil ?? 0);
 /** A hunter running: chasing, after another hacker, or carrying on for a moment after losing you. */
 export const hunterRuns = (s: SimState, h: Hunter) => h.mode === 'chase' || h.prey !== undefined || s.t < (h.runUntil ?? 0);
-const feet = (s: SimState) => (s.perks.includes('lightfeet') ? 1.06 : 1) * (runningOn(s) ? CHASE_RUN * (hasSet(s, 'runner', 2) ? 1.04 : 1) : 1) * (1 + skill(s, 'lungs')) * (sprinting(s) ? SPRINT.speed : 1);
+const feet = (s: SimState) => (buffOn(s, 'adrenaline') ? JOKER_FX.adrenaline.speed : 1) * (s.perks.includes('lightfeet') ? 1.06 : 1) * (runningOn(s) ? CHASE_RUN * (hasSet(s, 'runner', 2) ? 1.04 : 1) : 1) * (1 + skill(s, 'lungs')) * (sprinting(s) ? SPRINT.speed : 1);
 /** Sprint (decision 170): 30% faster while your breath lasts. A runner draws eyes, and it costs energy. */
 export const SPRINT = { speed: 1.3, lasts: 48, recover: 110, back: 30, notice: 1.25, energy: 2 };
-export const breathMax = (s: SimState) => 100 * (1 + skill(s, 'wind'));
+export const breathMax = (s: SimState) => 100 * (1 + skill(s, 'wind')) * (buffOn(s, 'springs') ? JOKER_FX.springs.breath : 1);
 export const sprinting = (s: SimState) => { const r = s.runner; return !!r.sprint && !r.winded && (r.breath ?? 100) > 0 && !r.sleep && !r.current && !r.idle && !r.hiding && !s.travel && !(s.escort && s.escort.npc !== null); };
 /** Hold or let go of sprint. */
 export function setSprint(s: SimState, on: boolean) { s.runner.sprint = on; }
@@ -738,11 +731,11 @@ function runBreath(s: SimState, dt: number) {
   const r = s.runner, max = breathMax(s), moving = !!r.path.length || !!r.drive;
   if (r.breath === undefined) r.breath = max;
   if (sprinting(s) && moving) {
-    r.breath = Math.max(0, r.breath - (100 / SPRINT.lasts) * dt);
+    if (!buffOn(s, 'adrenaline')) r.breath = Math.max(0, r.breath - (100 / SPRINT.lasts) * dt);
     r.needs.energy -= (100 / DRAIN.energy) * dt * (SPRINT.energy - 1);
     if (r.breath <= 0) { r.winded = true; toast(s, '😮‍💨 Out of breath.'); }
   } else {
-    r.breath = Math.min(max, r.breath + (100 / SPRINT.recover) * dt);
+    r.breath = Math.min(max, r.breath + (100 / SPRINT.recover) * dt * (buffOn(s, 'springs') ? JOKER_FX.springs.recover : 1));
     if (r.winded && r.breath >= SPRINT.back) r.winded = false;
   }
 }
@@ -930,7 +923,7 @@ export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()
   s.used = {};
   s.talk = null;
   s.ping = { next: s.t + PING.every, warned: false, last: null, decoy: null };
-  s.jokers = [pick(s, JOKERS)];
+  s.jokers = [pick(s, START_JOKERS)];
   s.jokerReady = {};
   s.fedUntil = 0;
   s.draft = null;
@@ -1310,7 +1303,7 @@ function applyPerks(s: SimState, perks: PerkKey[]) {
   const r = s.runner;
   if (perks.includes('bottle')) { r.needs = { thirst: 100, hunger: 100, energy: 100 }; s.fedUntil = s.t + PERK_TUNING.fedMinutes; }
   if (perks.includes('safehouse')) s.jokers.unshift('safehouse');
-  if (perks.includes('burner')) s.jokers.push(pick(s, JOKERS.filter((j) => !s.jokers.includes(j))));
+  if (perks.includes('burner')) s.jokers.push(pick(s, START_JOKERS.filter((j) => !s.jokers.includes(j))));
   if (perks.includes('gobag')) r.look = pick(s, s.npcs).role;
   if (perks.includes('jammer')) s.ping.next += JAMMER;
 }
@@ -1543,7 +1536,7 @@ export function spotWait(s: SimState, verb: SpotVerb, at: Pos): { wait: number; 
   return { wait: Math.max(0, until - s.t) };
 }
 const markUsed = (s: SimState, verb: SpotVerb, at: Pos) => {
-  const k = useKey(s, verb, at), c = LIMIT.cool[verb];
+  const k = useKey(s, verb, at), c = verb === 'ride' && buffOn(s, 'zipclip') ? 0 : LIMIT.cool[verb];
   if (c) s.used[k] = s.t + c;
   // A bin takes 3 searches, then it's picked clean until the next refill.
   if (verb === 'search') {
@@ -2120,7 +2113,7 @@ function finishInner(s: SimState, a: Action) {
     if (a.verb === 'search') {
       // Under the lid nobody sees you dig (decision 173).
       if (!r.hiding) witnessOOC(s, 30, 'digging through a bin');
-      const scav = 1 - skill(s, 'scav'), roll = rand(s);
+      const scav = buffOn(s, 'binmap') ? 0 : 1 - skill(s, 'scav'), roll = rand(s);
       bump(s, 'bin');
       if (roll < LIMIT.bin.empty * scav) toast(s, '🗑️ Nothing but wet cardboard.');
       else if (roll < (LIMIT.bin.empty + LIMIT.bin.spoiled) * scav) {
@@ -2128,7 +2121,7 @@ function finishInner(s: SimState, a: Action) {
         r.needs.thirst = Math.max(0, r.needs.thirst - LIMIT.bin.spoiledThirst);
         toast(s, '🤢 The scraps were off. You feel sick and parched.');
       } else { r.needs.hunger = Math.min(100, r.needs.hunger + 25); toast(s, '🗑️ Scraps. Better than nothing.'); }
-      if (roll >= (LIMIT.bin.empty + LIMIT.bin.spoiled) * scav) maybeLoot(s, LOOT.bin);
+      if (roll >= (LIMIT.bin.empty + LIMIT.bin.spoiled) * scav) maybeLoot(s, LOOT.bin * (buffOn(s, 'binmap') ? JOKER_FX.binmap.loot : 1));
       if (spotWait(s, 'search', a.at).wait > 0) toast(s, '🗑️ This bin is picked clean. Give it a few hours.');
     }
     if (a.verb === 'pickup') {
@@ -2140,8 +2133,9 @@ function finishInner(s: SimState, a: Action) {
         gainXp(s, XP.shard); loot(s, 1);
         toast(s, r.clues >= CLUES ? `💾 Key decrypted! The backdoor is in ${CITY[s.exit.d].name}. It opens at ${EXIT_AT}.` : `💾 Key shard ${r.clues}/${CLUES} recovered. Decrypting… ${Math.round((r.clues / CLUES) * 100)}%`);
         if (s.jokers.length < handSize(s)) {
-          const pool = shuffled(s, JOKERS);
-          s.draft = pool.slice(0, 3);
+          // One chase hack is always on offer (chases are where runs end), then two from the whole pool (decision 184).
+          const k = Math.pow(LUCK_STEP, luck(s)), first = drawJokers(JOKERS.filter((j) => JOKER_DEFS[j].group === 'chase'), 1, k, () => rand(s));
+          s.draft = [...first, ...drawJokers(JOKERS.filter((j) => !first.includes(j)), 2, k, () => rand(s))];
           toast(s, `${CAT.joker.emoji} Pick a ${CAT.joker.one}!`);
         } else toast(s, `${CAT.joker.emoji} Your ${DECK.one} is full.`);
       }
@@ -2300,7 +2294,7 @@ function finishInner(s: SimState, a: Action) {
     return;
   }
   const base = ODDS[a.verb][m];
-  const yes = rand(s) < (base > 0 ? base + skill(s, 'charm') : 0) || (a.verb === 'chat' && hasSet(s, 'talker', 4) && (m === 'friendly' || m === 'neutral'));
+  const yes = rand(s) < (base > 0 ? base + skill(s, 'charm') + (buffOn(s, 'silver') ? JOKER_FX.silver.odds : 0) : 0) || (a.verb === 'chat' && hasSet(s, 'talker', 4) && (m === 'friendly' || m === 'neutral'));
   const icon = MOOD_ICON[m];
   if (!yes && s.talk?.npc === n.id && --s.talk.patience <= 0) {
     // Pushed too far: they walk off and stay cold for a while.
@@ -2320,14 +2314,14 @@ function finishInner(s: SimState, a: Action) {
   }
   if (a.verb === 'chat') {
     // Small talk can grate: going on chatting may annoy them, even when they're in the mood (decision 77).
-    if (s.talk?.npc === n.id && rand(s) < CHAT_ANNOY[m]) {
+    if (s.talk?.npc === n.id && !buffOn(s, 'coffee') && rand(s) < CHAT_ANNOY[m]) {
       if (--s.talk.patience <= 0) {
         n.affinity = Math.max(0, n.affinity - 1); n.snubUntil = s.t + SNUB_MINUTES;
         endTalk(s, `${icon} "You really don't stop, do you? Bye."`, 'Enough talk.');
       } else toast(s, `${icon} They look annoyed.`, n.pos, { kind: 'npc', id: n.id }, pick(s, ['Mm-hm…', 'You talk a lot, huh.', 'Right. Anyway…']));
       return;
     }
-    if (s.talk?.npc !== n.id) { const p = Math.max(1, PATIENCE[m]); s.talk = { npc: n.id, patience: p, max: p, last: s.t }; }
+    if (s.talk?.npc !== n.id) { const p = Math.max(1, PATIENCE[m]) + (buffOn(s, 'coffee') ? JOKER_FX.coffee.patience : 0); s.talk = { npc: n.id, patience: p, max: p, last: s.t }; }
     n.affinity++;
     gainXp(s, XP.chat, n.pos); bump(s, 'chat');
     if (n.affinity === 2) { gainXp(s, XP.friend, n.pos); bump(s, 'friend'); }
@@ -2589,7 +2583,8 @@ function runRunner(s: SimState, dt: number) {
     return;
   }
   if (a.kind === 'spot' && MOVE_VERBS.has(a.verb) && !startMove(s, a)) { r.queue.shift(); return; }
-  const left = a.kind === 'lift' ? ELITE.hold / (1 + skill(s, 'hands')) : a.kind === 'spot' && a.verb === 'ride' && a.land ? dist(a.at, a.land) / ROOF.cableSpeed : DURATION[a.verb] / (a.verb === 'jack' ? 1 + skill(s, 'hands') : 1);
+  const left = (a.kind === 'lift' ? ELITE.hold / (1 + skill(s, 'hands')) : a.kind === 'spot' && a.verb === 'ride' && a.land ? dist(a.at, a.land) / ROOF.cableSpeed / (buffOn(s, 'zipclip') ? JOKER_FX.zipclip.speed : 1) : DURATION[a.verb] / (a.verb === 'jack' ? 1 + skill(s, 'hands') : 1))
+    * (a.kind === 'spot' && buffOn(s, 'gloves') && (a.verb === 'climb' || a.verb === 'descend' || a.verb === 'leap' || a.verb === 'dropIn') ? JOKER_FX.gloves.k : 1);
   r.current = { action: a, left, of: left };
   if (a.kind === 'spot' && a.verb === 'jack') witnessOOC(s, DURATION.jack + 10, 'jacked into a corp box');
 }
@@ -2731,7 +2726,7 @@ export const roofHeat = (s: SimState) => { const st = s.roof; return st ? (st.ti
 function runRoofHeat(s: SimState, dt: number) {
   const up = onRoof(s) && !s.travel;
   const st = s.roof ?? (s.roof = { time: 0, known: false, warned: false });
-  if (up) st.time += dt;
+  if (up && !buffOn(s, 'dronejam')) st.time += dt;
   else { st.time = Math.max(0, st.time - dt * DRONE.decay); if (st.time === 0) { st.known = false; st.warned = false; } }
   const rate = st.known ? DRONE.known : 1, eff = st.time * rate;
   if (up && !st.warned && eff >= DRONE.warn) { st.warned = true; toast(s, '🛸 Too long up here. Drones will come looking.'); note(s, 'tracked', 'Too long on the roofs: drones on the way'); }
@@ -2826,7 +2821,7 @@ function runNeeds(s: SimState, dt: number) {
       if (long && (!night || (h >= COUCH_WAKE && h < 19))) wake(s, '☀️ Morning.');
     }
     else if (r.needs.energy >= 99) wake(s, '☀️ You woke up rested.');
-  } else if (!fed) r.needs.energy -= (100 / DRAIN.energy) * dt;
+  } else if (!fed && !buffOn(s, 'pills')) r.needs.energy -= (100 / DRAIN.energy) * dt;
   for (const k of Object.keys(r.needs) as Need[]) {
     if (r.needs[k] > 0) { r.emptySince[k] = null; continue; }
     r.needs[k] = 0;
@@ -2872,7 +2867,7 @@ function runNpcs(s: SimState, dt: number) {
     if (n.memory && s.t - n.memory.t > MEMORY) n.memory = null;
     const r = s.runner;
     // Suspicious people who spot you while you're wanted recognise you from the alerts.
-    if (s.wanted >= 1 && (n.suspiciousUntil > s.t || n.informant) && !n.loyal && n.hostileUntil <= s.t && !runnerHidden(s) && dist(n.pos, r.pos) < 20 && eyesOn(s, n.pos)) {
+    if (s.wanted >= 1 && !buffOn(s, 'badge') && (n.suspiciousUntil > s.t || n.informant) && !n.loyal && n.hostileUntil <= s.t && !runnerHidden(s) && dist(n.pos, r.pos) < 20 && eyesOn(s, n.pos)) {
       n.hostileUntil = s.t + 60;
       react(s, REACT.wanted, n);
     }
@@ -2880,7 +2875,7 @@ function runNpcs(s: SimState, dt: number) {
     // doing something odd (decision 103). They warn you first: get out of sight in time and they don't dial.
     const m = mood(s, n);
     const odd = s.t < r.oocUntil && !!r.oocWhat;
-    if ((m === 'hostile' || (odd && m === 'suspicious')) && !s.callWarn && !runnerHidden(s) && s.t - n.calledAt > 180
+    if ((m === 'hostile' || (odd && m === 'suspicious')) && !buffOn(s, 'badge') && !s.callWarn && !runnerHidden(s) && s.t - n.calledAt > 180
       && s.t - (s.lastCall[s.d] ?? -1e9) >= CALL.cooldown && dist(n.pos, r.pos) < 25 && eyesOn(s, n.pos)) {
       s.callWarn = { npc: n.id, d: s.d, until: s.t + CALL.warn };
       n.memory = { at: { ...r.pos }, t: s.t }; // they saw you: a hunter can ask them later (decision 35)
@@ -2982,10 +2977,10 @@ const dark = (s: SimState) => (s.t < s.blackoutUntil ? BLACKOUT_SIGHT : 1);
 export const smokedOut = (s: SimState, a: Pos, b: Pos) => smokeBlocks(s.smoke, s.d, a, b, s.t);
 export const BLACKOUT_SIGHT = 0.35;
 /** The hunters know what you're wearing: they've seen it, or heard it described. Hacker clothes are on every hunter's screen. */
-export const outfitKnown = (s: SimState) => s.runner.look === 'hacker' || s.knownLook === s.runner.look;
+export const outfitKnown = (s: SimState) => s.runner.look === 'hacker' || (s.knownLook === s.runner.look && !buffOn(s, 'jacket'));
 /** A hunter got a look at you, or a local described you: your outfit goes out to every hunter. */
 function burnOutfit(s: SimState, how: string) {
-  if (outfitKnown(s)) return;
+  if (outfitKnown(s) || (buffOn(s, 'jacket') && s.runner.look !== 'hacker')) return;
   s.knownLook = s.runner.look;
   note(s, 'called', `Your outfit was ${how}`);
   toast(s, `👁 They know what you're wearing now. Change clothes to lose them.`);
@@ -3017,7 +3012,7 @@ export function crowdOutlined(s: SimState): Npc[] {
   return crowdTier(l.length) < 1 ? l : [];
 }
 export const noticeRange = (s: SimState) => dark(s) * crowdCover(s) * (s.escort && s.escort.npc !== null ? ESCORT_NOTICE : 1) *
-  (outOfCharacter(s) ? VIEW : DISGUISED_RANGE * (outfitKnown(s) ? OUTFIT.known : 1) * (1 + DAILY_SHARPEN * (dayOf(s.t) - 1)) * (1 + EMPTY_NOTICE * emptyCount(s)) * (1 - skill(s, 'face')) * (hasSet(s, 'ghost', 4) ? 0.9 : 1) * (sprinting(s) ? SPRINT.notice : 1)) * (1 + WANTED_BOOST.sight * s.wanted);
+  (outOfCharacter(s) ? VIEW : DISGUISED_RANGE * (outfitKnown(s) ? OUTFIT.known : 1) * (1 + DAILY_SHARPEN * (dayOf(s.t) - 1)) * (1 + EMPTY_NOTICE * emptyCount(s)) * (1 - skill(s, 'face')) * (buffOn(s, 'mask') ? JOKER_FX.mask.notice : 1) * (hasSet(s, 'ghost', 4) ? 0.9 : 1) * (sprinting(s) ? SPRINT.notice : 1)) * (1 + WANTED_BOOST.sight * s.wanted);
 
 /** Shortly after a ping, are you the only person this hunter can see inside the pinged area? */
 /** The last ping's area, widened by how far a hacker could have walked since (decision 176). */
@@ -3161,7 +3156,7 @@ function runHunters(s: SimState, dt: number) {
       h.repathAt = s.t + (h.mode === 'chase' || h.prey !== undefined ? 1 : 5);
     }
     const was = { ...h.pos };
-    const spd = (h.tail ? TAIL.speed : hunterRuns(s, h) ? SPEED.chase * CHASE_RUN * (tr.includes('sprinter') ? 1.12 : 1) * readK(h, 'sprint') : h.mode === 'investigate' ? SPEED.investigate * (tr.includes('bloodhound') ? 1.25 : 1) : SPEED.patrol) * (1 + WANTED_BOOST.speed * s.wanted);
+    const spd = (h.tail ? TAIL.speed : hunterRuns(s, h) ? SPEED.chase * CHASE_RUN * (tr.includes('sprinter') ? 1.12 : 1) * readK(h, 'sprint') * (h.mode === 'chase' && buffOn(s, 'caltrops') ? JOKER_FX.caltrops.slow : 1) : h.mode === 'investigate' ? SPEED.investigate * (tr.includes('bloodhound') ? 1.25 : 1) : SPEED.patrol) * (1 + WANTED_BOOST.speed * s.wanted);
     if (!h.climb) step(h, spd, dt);
     runNight(s, h, sees, was, dt);
     if (h.mode === 'chase' && s.chase) s.chase.near = Math.min(s.chase.near, dist(h.pos, r.pos));
@@ -3444,10 +3439,65 @@ export function useJoker(s: SimState, i: number) {
     // The sweep also picks up hunters' radios for a while.
     s.revealUntil = Math.max(s.revealUntil, s.t + JOKER_TIME.scanReveal * jokerDayK(s, 'scan'));
   }
+  playNewJoker(s, j);
   // Burner phone: you keep it, and it recharges.
   if (s.perks.includes('burner')) s.jokerReady[j] = s.t + PERK_TUNING.jokerRecharge;
   else s.jokers.splice(i, 1);
 }
+/** The jokers of the owner's QA round (Dec 2026): chases, supplies, social, hiding, parkour and level-ups. Timed ones start
+ *  a buff (`s.buffs`) that the rules read through `buffOn`; the rest act at once. Numbers are in jokers.ts. */
+function playNewJoker(s: SimState, j: Joker) {
+  const r = s.runner, def = JOKER_DEFS[j];
+  if (def.mins) (s.buffs ??= {})[j] = Math.max(s.buffs[j] ?? 0, s.t + def.mins);
+  switch (j) {
+    case 'adrenaline': r.winded = false; r.breath = breathMax(s); toast(s, '💉 adrenal.exe fires your implant. Run, and don\'t stop.'); break;
+    case 'flashbang': {
+      const near = huntersHere(s).filter((h) => dist(h.pos, r.pos) <= JOKER_FX.flashbang.range && hz(h) === (r.z ?? 0));
+      for (const h of near) {
+        if (h.mode === 'chase') { h.mode = 'investigate'; h.target = { ...h.pos }; h.repathAt = 0; h.giveUpAt = s.t + 20; }
+        h.suspicion = 0; h.tail = undefined; h.blindUntil = Math.max(h.blindUntil, s.t + JOKER_FX.flashbang.blind);
+      }
+      toast(s, near.length ? `💥 Every lamp near you strobes. ${near.length} hunter${near.length === 1 ? '' : 's'} blinded.` : '💥 The lamps strobe, but nobody is close enough to blind.');
+      break;
+    }
+    case 'caltrops': toast(s, '📍 snare.exe: doors, bollards and crossings jam in front of anyone chasing you.'); break;
+    case 'scanner': toast(s, '📻 Scanner on. You can hear the hunters\' radio.'); break;
+    case 'rations': r.needs.thirst = 100; r.needs.hunger = 100; toast(s, '🥫 A delivery drone drops a ration pack. You wolf it down.'); break;
+    case 'pills': r.needs.energy = 100; toast(s, '💊 wake.exe floods your implant. Wide awake.'); break;
+    case 'binmap': toast(s, '🗑 scrapmap.exe: you know which bins the restaurants just filled.'); break;
+    case 'stash': loot(s, 1); break;
+    case 'silver': toast(s, '💬 charm.exe whispers the right words in your ear.'); break;
+    case 'gift': {
+      const near = s.npcs.filter((n) => n && dist(n.pos, r.pos) <= JOKER_FX.gift.range);
+      for (const n of near) {
+        n.snubUntil = 0; n.suspiciousUntil = 0; n.hostileUntil = 0;
+        if (!n.loyal && !n.informant) n.affinity = Math.min(2, n.affinity + 1);
+      }
+      toast(s, near.length ? `🎁 Free credit lands on every phone near you: ${near.length} locals warm to you.` : '🎁 Nobody nearby to send credit to.');
+      break;
+    }
+    case 'badge': s.callWarn = null; toast(s, '🎫 Your ID now reads "press". Locals leave you be.'); break;
+    case 'coffee': if (s.talk) { s.talk.patience += JOKER_FX.coffee.patience; if (s.talk.max !== undefined) s.talk.max += JOKER_FX.coffee.patience; } toast(s, '☕ A round of coffee on the café\'s tab. Everyone has time for you.'); break;
+    case 'jacket': if (r.look !== 'hacker') s.knownLook = null; toast(s, r.look === 'hacker' ? '🧥 The fabric shifts colour, but it\'s still hacker gear. Swap clothes first.' : '🧥 Your clothes shift colour: the description they have is useless.'); break;
+    case 'mask': toast(s, '👁 facejam.exe on. Cameras and eyes slide off you.'); break;
+    case 'coldtrail':
+      s.wanted = 0; s.calmSince = s.t;
+      for (const h of huntersHere(s)) { h.suspicion = 0; h.tail = undefined; }
+      toast(s, '🧊 The trail goes cold. Nobody is looking for you in particular.');
+      break;
+    case 'gloves': toast(s, '🧤 grip.exe: your hands find every hold.'); break;
+    case 'zipclip': for (const k of Object.keys(s.used)) if (k.startsWith('ride@')) delete s.used[k]; toast(s, '🧗 zipline.exe: every cable is yours.'); break;
+    case 'dronejam': if (s.roof) { s.roof.time = 0; s.roof.warned = false; } toast(s, '🛸 Drone jammer on. The sky is clear.'); break;
+    case 'springs': r.winded = false; toast(s, '👟 stride.exe tunes your breathing.'); break;
+    case 'datatape': if (s.rpg) gainXp(s, Math.round(levelNeed(s.rpg.level) * JOKER_FX.datatape.level)); toast(s, '📼 A corp data dump. You learn a lot.'); break;
+    case 'focus': toast(s, '🧠 focus.exe: everything you do teaches you twice as much.'); break;
+    case 'coin': toast(s, '🍀 rng.exe rigs the dice in your favour.'); break;
+    case 'implant': if (s.rpg) { s.rpg.picks++; s.rpg.boost = (s.rpg.boost ?? 0) + 1; } toast(s, '💠 proto.exe unlocks a prototype implant. Pick one: epic or better.'); break;
+  }
+}
+/** Hunters' radio (owner's QA round): you hear it with the 📻 Police scanner, or while their radios are tapped (📡 Ping the
+ *  hunters, 📶 Signal tracer). Otherwise their chatter is theirs alone. */
+export const hearsRadio = (s: SimState) => buffOn(s, 'scanner') || revealing(s);
 /** Drop a smoke cloud at `at` in the current district (the oldest goes when there are too many). */
 export function dropSmoke(s: SimState, at: Pos) {
   const list = (s.smoke ??= []);
@@ -3496,7 +3546,7 @@ export function loot(s: SimState, min: Rarity = 0, at?: Pos): Rarity {
     if (s.knownLook && s.knownLook === r.look) { s.knownLook = null; text = '🧥 A clean jacket. The description they have is useless now.'; }
     else { gainXp(s, 40, at); text = '📼 A corp data tape. Worth knowing.'; }
   } else if (tier === 2) {
-    if (s.jokers.length < handSize(s)) { const j = JOKERS[Math.floor(rpgRand(rp) * JOKERS.length)]; s.jokers.push(j); text = `${CAT.joker.emoji} ${JOKER_INFO[j].icon} ${JOKER_INFO[j].name}, still on its stick.`; }
+    if (s.jokers.length < handSize(s)) { const j = drawJokers(JOKERS, 1, Math.pow(LUCK_STEP, luck(s)), () => rpgRand(rp))[0]; s.jokers.push(j); text = `${CAT.joker.emoji} ${JOKER_INFO[j].icon} ${JOKER_INFO[j].name}, still on its stick.`; }
     else { gainXp(s, 80, at); text = `${CAT.joker.emoji} A ${CAT.joker.one}, but your ${DECK.one} is full. You sell it on.`; }
   } else {
     rp.picks++; rp.boost = (rp.boost ?? 0) + 1;
