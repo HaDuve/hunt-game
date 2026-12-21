@@ -453,7 +453,7 @@ export class Renderer3D {
    * wind on foliage, cloud shadows, glass sheen. Per pixel: a 4-tap soft shadow on walls; on the ground three texture reads
    * (colour, mask, fog) plus the light map at night and the reflection map when wet at night. No loops per pixel.
    */
-  private world(kind: 'static' | 'ground', map?: THREE.Texture) {
+  private world(kind: 'static' | 'ground', map?: THREE.Texture, fade = false) {
     const S = kind === 'static';
     return new THREE.ShaderMaterial({
       uniforms: { ...this.U, map: { value: map ?? null } },
@@ -461,8 +461,9 @@ export class Renderer3D {
         ${S ? 'attribute vec3 color; attribute vec3 aAlt; attribute vec3 aGlow; attribute vec3 aCell; attribute vec2 aMat; attribute float aOn; uniform float uHour; uniform float uSignGlow; uniform sampler2D uFac; uniform vec3 uSky; uniform vec3 uGnd; uniform vec3 uBounce; uniform vec3 uSkyRefl; uniform float uGlow; uniform float uWet; uniform float uWind; varying vec3 vColor; varying vec3 vEmis; varying vec3 vAmb; varying float vSpec;' : 'varying vec2 vUv;'}
         uniform mat4 uShadowM; uniform vec3 uSunDir;
         varying vec4 vSC; varying float vNL; ${S ? CITY + NEON_ON : ''} ${CLOUD}
+        ${fade ? 'attribute float aFade; varying float vFade;' : ''}
         void main() {
-          vec3 transformed = position;
+          vec3 transformed = position;${fade ? ' vFade = aFade;' : ''}
           ${S ? `${VERT_FAC}
           // Wind: foliage leans and shivers; the weight is baked per vertex (0 for everything that is not a leaf).
           float sw = aMat.y;
@@ -486,6 +487,10 @@ export class Renderer3D {
         ${S ? 'varying vec3 vColor; varying vec3 vEmis; varying vec3 vAmb; varying float vSpec;' : 'uniform sampler2D map; uniform sampler2D uFog; uniform sampler2D uLightMap; uniform sampler2D uRefl; uniform sampler2D uMask; uniform vec3 uSky; uniform vec3 uSkyRefl; uniform float uCity; uniform float uWet; varying vec2 vUv;'}
         uniform sampler2D uShadowMap; uniform float uSMSize; uniform vec3 uSun;
         varying vec4 vSC; varying float vNL;
+        ${fade ? `varying float vFade;
+        // A 4x4 ordered dither: a fading model drops whole pixels instead of blending, so its boxes need no sorting.
+        float bayer2(vec2 a) { a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }
+        float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }` : ''}
         ${S ? `float lit1(vec2 uv, float z) { return step(z, unpackRGBAToDepth(texture2D(uShadowMap, uv))); }
         // Walls and props: four reads of the shadow map, blended, so shadow edges on them are smooth too.
         float soft(vec3 c) {
@@ -493,6 +498,7 @@ export class Renderer3D {
           return mix(mix(lit1(b, z), lit1(b + vec2(t, 0.0), z), f.x), mix(lit1(b + vec2(0.0, t), z), lit1(b + vec2(t, t), z), f.x), f.y);
         }
         void main() {
+          ${fade ? 'if (vFade <= bayer4(gl_FragCoord.xy)) discard;' : ''}
           float sh = soft(vSC.xyz / vSC.w);
           vec3 c = vColor * (vAmb + uSun * (vNL * sh)) + vEmis + uSun * (vSpec * sh);` : `
         void main() {
@@ -1080,9 +1086,11 @@ export class Renderer3D {
   private drawVehicles(vs: VehFrame[]) {
     const old = this.vehMesh;
     if (!vs.length) { if (old) old.visible = false; return; }
-    const g = new Geo();
+    // Each vehicle fades as a whole (dithered in the shader), so one driving in and out of sight never pops (owner QA, Dec 2026).
+    const g = new Geo(), fade: number[] = [];
     for (const v of vs) {
-      if (v.alpha < 0.35) continue;
+      if (v.alpha <= 0.01) continue;
+      const n0 = g.pos.length / 3;
       for (const p of v.parts) {
         const y0 = p.b * SH, y1 = (p.b + p.h) * SH, top = col(p.top), side = col(p.side), o: QOpt = p.glow ? { glow: col(p.glow) } : {};
         const at = (i: number, y: number): V3 => [p.q[i].x, y, p.q[i].y];
@@ -1093,10 +1101,12 @@ export class Renderer3D {
         g.quad(at(ord[0], y1), at(ord[1], y1), at(ord[2], y1), at(ord[3], y1), top, { ...o, n: [0, 1, 0] });
         for (let k = 0; k < 4; k++) { const i = ord[k], j = ord[(k + 1) % 4]; g.quad(at(i, y0), at(j, y0), at(j, y1), at(i, y1), side, { ...o, dark: 0.8 }); }
       }
+      for (let k = g.pos.length / 3 - n0; k > 0; k--) fade.push(Math.min(1, v.alpha));
     }
     const geo = g.build();
+    geo.setAttribute('aFade', new THREE.Float32BufferAttribute(fade, 1));
     if (!old) {
-      const m = new THREE.Mesh(geo, this.world('static'));
+      const m = new THREE.Mesh(geo, this.world('static', undefined, true));
       m.receiveShadow = true; m.castShadow = false; m.frustumCulled = false;
       this.scene.add(m); this.vehMesh = m;
     } else { old.geometry.dispose(); old.geometry = geo; old.visible = true; }
