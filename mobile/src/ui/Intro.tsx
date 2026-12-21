@@ -393,10 +393,10 @@ export function HideoutCaptions({ caption, next, skip, insets }: {
 }
 
 /** The intro in the world renderer (decision 162): the five shots are the picture (the game drives them), so what is left on top is
- *  the caption, the letterbox bars, the progress ticks, camera 7's lens (CAM 07, REC, the lock box, scan lines) and the two buttons.
+ *  the caption, the letterbox bars, the progress ticks, camera 7's lens (CAM 07, REC, scan lines; the lock box is drawn with the world, render.ts `drawStage`) and the two buttons.
  *  Tap or ▸ for the next shot, ⏭ to leave. */
 export function IntroShots({ now, next, skip, insets }: {
-  now: () => { id: string; shot: number; ms: number; count: number; caption: string; alarm: boolean; lock: { k: number; op: number }; plan: number; lockAt: { x: number; y: number } } | null;
+  now: () => { id: string; shot: number; ms: number; count: number; caption: string; alarm: boolean; plan: number } | null;
   next: () => void; skip: () => void; insets: { top: number; bottom: number };
 }) {
   const [f, setF] = useState<ReturnType<typeof now>>(null);
@@ -417,9 +417,6 @@ export function IntroShots({ now, next, skip, insets }: {
       {f.alarm ? <View pointerEvents="none" style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }, { boxShadow: `inset 0 0 120px 30px ${A.danger(0.55)}` }]} /> : null}
       {cam ? (
         <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
-          <View style={{ position: 'absolute', left: f.lockAt.x - 32, top: f.lockAt.y - 88, width: 64, height: 98, borderWidth: 2, borderColor: T.danger, opacity: f.lock.op, transform: [{ scale: f.lock.k }] }}>
-            <Text style={{ position: 'absolute', top: -16, left: 0, width: 120, color: T.danger, ...monoFace('700'), fontSize: 11 }}>MATCH 97%</Text>
-          </View>
           <Text style={{ position: 'absolute', left: 16, top: height * 0.07 + 12 + insets.top, color: RAW.xccffee, ...monoFace('700'), fontSize: 12 }}>CAM 07</Text>
           <View style={{ position: 'absolute', right: 16, top: height * 0.07 + 70 + insets.top, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: T.danger, opacity: !reduced && Math.floor(f.ms / 500) % 2 ? 0 : 1 }} />

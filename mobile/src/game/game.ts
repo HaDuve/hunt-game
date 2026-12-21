@@ -945,13 +945,10 @@ export class Game {
     this.introShow(this.introIdx + 1); this.emit();
   }
   /** The intro shot now up, with its caption (the slide's), or null off the intro. */
-  introNow(): (IntroFrame & { caption: string; count: number; lockAt: { x: number; y: number } }) | null {
+  introNow(): (IntroFrame & { caption: string; count: number }) | null {
     if (this.screen !== 'intro') return null;
     const f = introFrame(this.introIdx, this.clk.now() - this.introT0, this.reducedMotion, this.introPlace);
-    // Camera 7 locks on you: where your figure stands on screen (seat order is crew, you, crew, crew).
-    const s = this.s, o = tileToCell(s.hideout ? s.hideout.inside : s.runner.pos), seats = this.introSeats(f), me = seats[Math.max(0, this.crewSeats().findIndex((w) => w.you))] ?? seats[1];
-    const lockAt = toScreen(this.view, o.x + me.x, o.y + me.z);
-    return { ...f, caption: INTRO_SHOTS[this.introIdx].caption, count: INTRO_SHOTS.length, lockAt };
+    return { ...f, caption: INTRO_SHOTS[this.introIdx].caption, count: INTRO_SHOTS.length };
   }
   private runIntro(now: number) {
     if (this.screen !== 'intro' || !this.intro3d) return;
@@ -972,7 +969,8 @@ export class Game {
     // Walking in from the moment they show, at a steady pace (hunt and plan are one stretch of their walk).
     const walk = this.introIdx >= 4 ? (this.clk.now() - this.introT0 + (this.introIdx === 5 ? INTRO_SHOTS[4].ms : 0) - 1200) / 1000 * 8 : 0;
     const hunters = f.hunters > 0 ? this.introHunters.map((h) => ({ id: h.id, pos: h.path[Math.max(0, Math.min(h.path.length - 1, Math.floor(walk)))], app: h.app, nemesis: h.nemesis, alpha: f.hunters })) : undefined;
-    return { ox: o.x, oz: o.y, frame: f, door: f.door, crew, crewAlpha: f.crew, hunters, light: { night: f.night, hour: f.hour } };
+    const lock = f.lock.op > 0 ? { who: Math.max(0, who.findIndex((w) => w.you)), k: f.lock.k, op: f.lock.op } : undefined;
+    return { ox: o.x, oz: o.y, frame: f, door: f.door, crew, crewAlpha: f.crew, hunters, light: { night: f.night, hour: f.hour }, lock };
   }
   introDone() { sfx.startDrone(); sfx.boom(0.7); this.toBrief(); this.emit(); }
   /** The briefing is two short screens (playtest feedback): your loadout (not on the first run: the starter perks are already on), then the threat with hold-to-deploy. */
