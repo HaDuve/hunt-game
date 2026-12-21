@@ -1,4 +1,4 @@
-// What the player reads for the three item systems (decision 178, the cyberpunk rebrand). The one strings table:
+// What the player reads for the three item systems (decision 181, the cyberpunk rebrand). The one strings table:
 // every screen, toast, tip and card takes its category words and item names from here. Ids never change (save keys,
 // code names `joker`, `perk`, `skill`, `jokers`, `perks`, `skills`), so saves from before the rebrand load as they were.
 //
