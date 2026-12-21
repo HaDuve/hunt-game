@@ -23,6 +23,7 @@ import {
   gpsGoal, goalIcon, inputLocked, onRoof, roofs, rgrid, drive, PEEK, binSide, climbOut, peek, type BinSide, setSprint, sprinting, breathMax, liftable, liftHolds, outOfCharacter,
 } from '../../../src/survival/sim';
 import { RARITY, coverMult, levelNeed, pickSkill, runScore, runSummary, skillOffer, type RpgFx } from '../../../src/survival/rpg';
+import { TALK_STATS, talkStatus, type TalkStat, type TalkStatus } from '../../../src/survival/talkStatus';
 import { ControlModeResolver, defaultMode, isControlMode, showsPrompts, type ControlMode, type InputNote, type PointerKind } from './controlMode';
 import { Board, type BoardKind, type BoardRow, type Standing } from './board';
 import { has3D } from '../../../src/survival/render';
@@ -55,7 +56,7 @@ export const JOKER_SHORT: Record<Joker, string> = { safehouse: 'A bed for the ni
 
 /** `progress`: this action is under way, 0 on the way there, then 0..1 done; it can't be re-picked until it finishes. */
 export type MenuItem = { icon: string; label: string; run: () => void; keepOpen?: boolean; locked?: boolean; progress?: number | null };
-export type Menu = { at: () => Pos; title: string; sub?: string; items: MenuItem[] };
+export type Menu = { at: () => Pos; title: string; sub?: string; items: MenuItem[]; /** Someone you can talk to: the status meters (QA notes, Dec 2026). */ talk?: { npc: number; status: TalkStatus } };
 export type Screen = 'title' | 'slots' | 'intro' | 'brief' | 'deploy' | 'breakout' | 'result' | 'finale' | 'spoils' | 'none';
 export type UiToast = { id: number; text: string; out: boolean };
 /** A reward pop (decision 170): a number or a word that floats up from where it was earned. */
@@ -772,10 +773,19 @@ export class Game {
     return null;
   }
 
+  /** The status card a controller has up while you talk (LB / RB step through them; past either end puts it away). */
+  talkCard: TalkStat | null = null;
+  stepTalkCard(step: 1 | -1) {
+    const i = this.talkCard ? TALK_STATS.indexOf(this.talkCard) + step : step > 0 ? 0 : TALK_STATS.length - 1;
+    this.talkCard = TALK_STATS[i] ?? null;
+    sfx.sfx('tap'); this.emit();
+  }
+
   // ---------- input ----------
   npcMenu(id: number) {
     const s = this.s;
     this.menuSel = 0;
+    this.talkCard = null;
     this.knowTip('npc');
     this.approach(s.npcs[id].pos);
     this.menu = () => {
@@ -790,13 +800,15 @@ export class Game {
       const next = TIERS[t + 1];
       if (t === 0 && next && next.verbs.length && !n.fixer) items.push({ icon: '🔒', label: 'Chat first', locked: true, run: () => {} });
       if (t > 0) items.push({ icon: '👋', label: 'Say bye', run: () => endTalk(s) });
-      const pat = s.talk?.npc === id ? s.talk.patience : 0;
       // Their mood reads only after you've watched them for a moment (or you're already talking).
       const known = t > 0 || moodKnown(s.d, id, this.drawNow);
+      const status = talkStatus(s, n, known), pat = status.patience;
       return {
         at: () => s.npcs[id].pos,
         title: n.fixer ? '🕶️ Fixer' : `${known ? `${MOOD_ICON[m]} ` : ''}${n.staff ? (n.staff.job === 'barista' ? '☕ Barista' : '☕ Server') : LOOK[n.role][1]}`,
-        sub: `${TIERS[t].name}${n.affinity ? ` · ${'♥'.repeat(Math.min(3, n.affinity))}` : ''}${t > 0 && pat < 50 ? ` · patience ${'●'.repeat(pat)}` : ''}${known ? ` · ${m}` : ''}`,
+        // The plain line (screen readers, logs); the dock draws `talk` as meters instead.
+        sub: `${TIERS[t].name}${n.affinity ? ` · ♥ ${status.heart} of 3` : ''}${pat && !pat.endless ? ` · patience ${pat.left} of ${pat.max}` : ''}${known ? ` · ${m}` : ''}`,
+        talk: { npc: id, status },
         items,
       };
     };
@@ -1329,8 +1341,9 @@ export class Game {
         else if (!menuOpen && (hit('down') || hit('log'))) this.toggleLog();
         else if (hit('start')) this.setSpeed(this.speed ? 0 : 1);
         else if (hit('select')) this.openSettings();
-        else if (hit('lb')) this.setSpeed(Math.max(1, this.speed - 1));
-        else if (hit('rb')) this.setSpeed(Math.min(SPEED_MULT.length - 1, this.speed + 1));
+        // Talking to someone: the bumpers step through the status cards (stage, ♥, patience, mood) instead of the speed.
+        else if (hit('lb')) { if (menuOpen && this.curMenu()?.talk) this.stepTalkCard(-1); else this.setSpeed(Math.max(1, this.speed - 1)); }
+        else if (hit('rb')) { if (menuOpen && this.curMenu()?.talk) this.stepTalkCard(1); else this.setSpeed(Math.min(SPEED_MULT.length - 1, this.speed + 1)); }
       }
       // The stick (and WASD / arrows) walks while no menu is up; the d-pad no longer does (it opens the map and log).
       if (!menuOpen && !this.curMenu() && stick > 0) {

@@ -319,7 +319,7 @@ export const DURATION: Record<NpcVerb | SpotVerb, number> = {
   climb: ROOF.climb, descend: ROOF.climb, leap: ROOF.leap, ride: 1, dropIn: ROOF.drop, rain: 4, forage: 8,
 };
 /** Chance an NPC in a given mood says yes. */
-const ODDS: Record<'chat' | 'food' | 'water' | 'couch' | 'lift', Record<Mood, number>> = {
+export const ODDS: Record<'chat' | 'food' | 'water' | 'couch' | 'lift', Record<Mood, number>> = {
   chat: { friendly: 0.85, neutral: 0.6, tired: 0.4, busy: 0, suspicious: 0.1, hostile: 0, loyal: 1 },
   food: { friendly: 0.7, neutral: 0.35, tired: 0.3, busy: 0, suspicious: 0, hostile: 0, loyal: 1 },
   water: { friendly: 0.8, neutral: 0.45, tired: 0.4, busy: 0, suspicious: 0, hostile: 0, loyal: 1 },
@@ -452,7 +452,7 @@ export type SimState = {
   /** Pigeon flocks by `flockKey` (pigeons.ts, decision 152): when you last fed them, when a hunter last put them up. */
   flocks?: Record<string, { fed?: number; scared?: number }>;
   /** The conversation you're in: that person stands still until you walk off, go quiet, or wear out their patience. */
-  talk: null | { npc: number; patience: number; last: number };
+  talk: null | { npc: number; patience: number; last: number; /** Patience they started with (the meter's length). */ max?: number };
   /** Next ping time, whether you've been warned, the last ping's circle and a decoy for the next one. */
   ping: { next: number; warned: boolean; last: { d: number; at: Pos; r: number; t: number; lone?: boolean } | null; decoy: { d: number; at: Pos } | null; skipped?: number };
   /** The other hackers the corp is hunting, and their own dice (so they never reshuffle your run). Absent in old saves. */
@@ -2202,7 +2202,7 @@ function finishInner(s: SimState, a: Action) {
       } else toast(s, `${icon} They look annoyed.`, n.pos, { kind: 'npc', id: n.id }, pick(s, ['Mm-hm…', 'You talk a lot, huh.', 'Right. Anyway…']));
       return;
     }
-    if (s.talk?.npc !== n.id) s.talk = { npc: n.id, patience: Math.max(1, PATIENCE[m]), last: s.t };
+    if (s.talk?.npc !== n.id) { const p = Math.max(1, PATIENCE[m]); s.talk = { npc: n.id, patience: p, max: p, last: s.t }; }
     n.affinity++;
     gainXp(s, XP.chat, n.pos); bump(s, 'chat');
     if (n.affinity === 2) { gainXp(s, XP.friend, n.pos); bump(s, 'friend'); }

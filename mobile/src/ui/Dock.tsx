@@ -17,6 +17,7 @@ import { jglow, jtook, pop, rise, spin } from './anim';
 import Svg, { Circle } from 'react-native-svg';
 import { Icon } from './Icon';
 import { Btn, CloseBtn, IconBtn, Kicker } from './kit';
+import { TalkStrip } from './TalkStrip';
 
 /** The fixed dock layout for thumb sticks: the stage's height, and the clear row for the sticks (0 when they sit beside
  *  the dock instead, on wide screens). */
@@ -97,7 +98,7 @@ function JokerButton() {
 /** The choice sheet: options for what you tapped, docked above the thumb row, never over the map. */
 function Sheet() {
   const g = useGameObj();
-  const m = useGame((x) => { const c = x.curMenu(); return c ? { sel: x.padUsed || x.thumbsOn ? Math.min(x.menuSel, c.items.length - 1) : -1, title: c.title, sub: c.sub, items: c.items.map((i) => ({ icon: i.icon, label: i.label, locked: !!i.locked, progress: i.progress ?? null })) } : null; });
+  const m = useGame((x) => { const c = x.curMenu(); return c ? { sel: x.padUsed || x.thumbsOn ? Math.min(x.menuSel, c.items.length - 1) : -1, title: c.title, sub: c.sub, talk: c.talk ?? null, items: c.items.map((i) => ({ icon: i.icon, label: i.label, locked: !!i.locked, progress: i.progress ?? null })) } : null; });
   // Same menu with only labels or locks changing (a cooldown ticking) keeps its buttons: no re-animation (decision 86).
   const shape = m ? `${m.title}|${m.items.map((i) => i.icon).join('')}` : '';
   if (!m) return null;
@@ -106,10 +107,12 @@ function Sheet() {
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: u(8), paddingLeft: u(4), paddingRight: u(2), paddingTop: u(2), paddingBottom: u(8) }}>
         <View style={{ flex: 1, gap: u(2) }}>
           <MenuTitle text={m.title} />
-          {m.sub ? <Text style={type.meta('sm')}>{m.sub}</Text> : null}
+          {!m.talk && m.sub ? <Text style={type.meta('sm')}>{m.sub}</Text> : null}
         </View>
         <CloseBtn onPress={() => g.closeMenu()} size={32} />
       </View>
+      {/* Talking to someone: the status meters get a full-width row of their own (QA notes, Dec 2026). */}
+      {m.talk ? <View style={{ paddingBottom: u(8) }}><TalkStrip npc={m.talk.npc} st={m.talk.status} /></View> : null}
       <View key={shape} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: u(6) }}>
         {m.items.map((it, i) => (
           <Animated.View key={i} style={[{ width: '31.9%' }, pop(i * 30)]}>
