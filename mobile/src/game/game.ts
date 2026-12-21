@@ -9,7 +9,7 @@ import { RADIO_MS, isRadio, type RadioFlash } from '../ui/debrief';
 import { drawGlyph, sayParts } from '../../../src/survival/icons';
 import { CITY, KINDS } from '../../../src/survival/city';
 import { type MapPin, pinFromMap } from '../../../src/survival/gpsPin';
-import { roadToward } from '../../../src/survival/gpsRoute';
+import { STOP_BACK, roadToward, stopBefore } from '../../../src/survival/gpsRoute';
 import { Appearance, Escapee, HOODS, Meta, NemesisRec, Reward, RunSetup, Settled, addHelp, claim, cleanAlias, finalePending, newAlias, newGamePlus, newMeta, parseMeta, planRun, rivalCrew, settle, typingAlias } from '../../../src/survival/meta';
 import { Cell, INDOOR, Pos, SCALE, cellOf, dist } from '../../../src/survival/world';
 import { storeysAt } from '../../../src/survival/roofs';
@@ -518,8 +518,17 @@ export class Game {
     if (p.d === s.d) return { at: p.at, walk: p.walk };
     // The road sign that gets you there soonest: fewest districts to cross, then the shortest walk (gpsRoute).
     const road = roadToward(s.d, s.runner.pos, p.d, p.walk);
-    return road ? { at: null, walk: road.at } : null;
+    if (!road) return null;
+    // The goal sits a cell before the sign on your way there, not under it (owner, Dec 2026). Re-planned as you move,
+    // and held once you're within a cell of the road out so it doesn't slide along with you.
+    const key = `${s.d}|${road.side}${road.lane}`, pos = s.runner.pos, c = this.outStop;
+    if (!c || c.key !== key || (dist(pos, c.from) >= 4 && dist(pos, road.at) > STOP_BACK + 2)) {
+      this.outStop = { key, from: { ...pos }, stop: stopBefore(grid(s).path(pos, road.at), road.at) };
+    }
+    return { at: null, walk: this.outStop!.stop };
   }
+  /** The GPS stop before the road sign on the way out, and where you stood when it was planned. */
+  private outStop: { key: string; from: Pos; stop: Pos } | null = null;
   private checkPin() {
     const p = this.gpsPin, s = this.s;
     if (p && p.d === s.d && !s.travel && dist(p.walk, s.runner.pos) < 3) { this.gpsPin = null; sfx.sfx('toast'); this.emit(); }
