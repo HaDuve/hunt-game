@@ -75,12 +75,12 @@ function Speeds() {
 function JokerButton() {
   const g = useGameObj();
   // Ready to play (Burner phone jokers can be recharging).
-  const j = useGame((x) => ({ n: x.s.jokers.filter((k) => !jokerWait(x.s, k)).length, draft: !!x.s.draft, took: x.jokerTook }));
+  const j = useGame((x) => ({ n: x.s.jokers.filter((k) => !jokerWait(x.s, k)).length, draft: !!x.s.draft || (x.s.rpg?.picks ?? 0) > 0, took: x.jokerTook }));
   const glow = j.took > 0 && Date.now() - j.took < 1000;
   const look = j.draft ? { backgroundColor: T.amber, borderColor: RAW.xffe08a } : !j.n ? { backgroundColor: T.well, borderColor: T.line, opacity: 0.65 } : { backgroundColor: `${T.amber}1a`, borderColor: `${T.amber}88` };
   return (
     <Press noFocus accessibilityRole="button" accessibilityLabel={`Jokers, ${j.n} in hand${j.draft ? ', a new one to pick' : ''}`} onPress={() => g.toggleJokers()} sound="none" noScale
-      tip={j.draft ? 'A new joker to pick' : j.n ? `Jokers: ${j.n} ready` : 'No jokers ready'}
+      tip={j.draft ? 'Something new to pick' : j.n ? `Jokers: ${j.n} ready` : 'No jokers ready'}
       style={(st) => [{ transform: [{ translateY: st.pressed ? 1.5 : (st as { hovered?: boolean }).hovered ? -1.5 : 0 }, { scale: st.pressed ? 0.95 : 1 }], cursor: 'pointer', filter: (st as { hovered?: boolean }).hovered ? 'brightness(1.2)' : undefined } as never]}>
       <Animated.View key={glow ? `t${j.took}` : 'j'} style={[{ width: 58, height: 48, borderRadius: r.sm, borderWidth: 1, alignItems: 'center', justifyContent: 'center', boxShadow: `inset 0 1px 0 ${A.white(0.12)}` }, look, j.draft ? jglow : glow ? jtook : null]}>
         <Icon e="joker" size={24} color={j.draft ? T.amberInk : j.n ? T.amber : T.muted} />

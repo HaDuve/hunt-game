@@ -317,6 +317,7 @@ export const CLIPS: Record<string, Clip> = Object.fromEntries(Object.entries(DEF
 const ALIAS: Record<string, string> = {
   food: 'askFood', water: 'askBottle', couch: 'ask', lift: 'ask', order: 'askCup', leftovers: 'askFood',
   tap: 'drink', sink: 'drink', dryer: 'search', nap: 'sleep', bed: 'sleep', restroom: 'wait',
+  jack: 'tip', pick: 'search', dealJoker: 'ask', dealMeal: 'askFood', dealShard: 'ask',
 };
 /** Spot variants (`sit:cafe`), looked up without building a string each frame. */
 const VARIANT: Record<string, Record<string, string>> = {};

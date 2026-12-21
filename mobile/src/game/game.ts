@@ -14,8 +14,10 @@ import {
   CLUES, SLEEP_FF, IDLE_FF, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, EXIT_AT, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Need, NpcVerb, SimState, SpotOption,
   colourRivals, rivalColour, dayOf, handSize, TIERS, torchOn, revealing, pickJoker, useJoker, cancel, clock, rumoured, catchLine, district, endTalk, tier, exitOpen, grid, hour, huntersHere, mood, newSim, npcInBed, npcVerbs, queue, spotsNear, roomInReach, fenceHop, tick, inChase,
-  gpsGoal, goalIcon, inputLocked, drive,
+  gpsGoal, goalIcon, inputLocked, drive, setSprint, sprinting, breathMax, liftable, liftHolds, outOfCharacter,
 } from '../../../src/survival/sim';
+import { RARITY, coverMult, levelNeed, pickSkill, runScore, runSummary, skillOffer, type RpgFx } from '../../../src/survival/rpg';
+import { Board, type BoardKind, type BoardRow, type Standing } from './board';
 import { has3D } from '../../../src/survival/render';
 import { CREW_GAP, Debrief, HIDEOUT_MS, HideoutFrame, INTRO_CREW, INTRO_SHOTS, IntroFrame, IntroPlace, crewLines, debriefData, hideoutFrame, introFrame, mainCause, runTally, separate } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
@@ -31,6 +33,7 @@ export const LOOK = { worker: ['💼', 'Office worker'], cleaner: ['🧹', 'Stre
 export const VERB_ICON: Record<string, string> = {
   chat: '💬', food: '🍔', water: '💧', couch: '🛋️', copy: '🪞', lift: '🚗',
   drink: '⛲', search: '🗑️', sleep: '💤', pickup: '💾', leave: '🚪', go: '🧭', walk: '👣',
+  jack: '📟', pick: '🪪', dealJoker: '🃏', dealMeal: '🍲', dealShard: '💾',
   hop: '🤸', hide: '🫣', tip: '☎️', read: '📌', swap: '👕', leftovers: '🥐', tap: '🚰',
   browse: '🛒', restroom: '🚻', dryer: '🧺', nap: '💤', news: '📰', soup: '🍲', bed: '🛏️', sink: '🚰', order: '☕', sit: '🪑', relax: '🌳', pigeons: '🕊️', wash: '🫧',
 };
@@ -46,6 +49,11 @@ export type MenuItem = { icon: string; label: string; run: () => void; keepOpen?
 export type Menu = { at: () => Pos; title: string; sub?: string; items: MenuItem[] };
 export type Screen = 'title' | 'slots' | 'intro' | 'brief' | 'deploy' | 'breakout' | 'result' | 'finale' | 'spoils' | 'none';
 export type UiToast = { id: number; text: string; out: boolean };
+/** A reward pop (decision 169): a number or a word that floats up from where it was earned. */
+export type Pop = { id: number; text: string; icon?: string; tone: 'xp' | 'good' | 'gold' | 'rare' | 'epic' | 'need' | 'bad'; x: number; y: number; big?: boolean };
+/** Gains inside this many ms of each other climb the chime's ladder. */
+export const LADDER_MS = 2600;
+export const HIT_STOP_MS = 200, CLOSE_SLOW_MS = 650;
 /** `pips`: progress drawn as marks under the title (n of `of` done, the newest one lit) instead of spelt out. */
 export type Beat = { id: number; kind: string; meaning: Meaning; kicker: string; title: string; sub: string; hunter?: { app: unknown; nemesis: boolean; name: string }; pips?: { n: number; of: number } };
 export type Store = { get: (k: string) => string | null; set: (k: string, v: string) => void };
@@ -112,7 +120,7 @@ const parseSettings = (raw: string | null): Settings => {
   try { const o = JSON.parse(raw ?? '{}') as Partial<Settings>; return { controls: o.controls === 'thumbs' ? 'thumbs' : 'tap' }; } catch { return { controls: 'tap' }; }
 };
 /** One frame of controller or keyboard input: stick in screen directions (x right, y down, -1..1) and the buttons held. */
-export type PadBtn = 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'start' | 'select' | 'up' | 'down' | 'left' | 'right' | 'map' | 'log';
+export type PadBtn = 'run' | 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'start' | 'select' | 'up' | 'down' | 'left' | 'right' | 'map' | 'log';
 export type PadFrame = { x: number; y: number; down: Set<PadBtn>; name: string | null };
 /** Speech bubbles (QA notes): on screen for `show` ms, then a `fade` ms fade; one person at most once every `gap` ms. */
 export const BUBBLE = { show: 2000, fade: BUBBLE_FADE, gap: 3000 };
@@ -188,7 +196,7 @@ export function orderNearby<T extends { key: string; d: number; rank: number }>(
   settle(!prev.length);
   return out;
 }
-export type ActTarget = ({ kind: 'npc'; id: number } | { kind: 'spot'; p: Pos; spot: string }) & { icon: string; label: string; d: number; rank: number };
+export type ActTarget = ({ kind: 'npc'; id: number } | { kind: 'hunter'; id: number } | { kind: 'spot'; p: Pos; spot: string }) & { icon: string; label: string; d: number; rank: number };
 /** What Ⓐ will do: a verb on the glowing thing; `locked` says why it can't right now. */
 export type Primary = { verb: string; text: string; icon: string; locked: string | null };
 
@@ -290,6 +298,19 @@ export class Game {
   private draftShown: unknown = null;
   private alertFor: unknown = null;
   private prev: Prev | null = null;
+  /** Reward pops on screen, the last reward the screen has answered, and the chime ladder's step. */
+  pops: Pop[] = [];
+  private fxSeen = 0; private ladder = 0; private ladderAt = 0;
+  /** A shard's hit-stop and a close call's slow beat (real ms). */
+  private hitStopUntil = 0; private slowUntil = 0;
+  /** Sprint wanted by: Shift or L3, the thumb stick at its rim, a double tap. */
+  private sprintKey = false; private sprintStick = false; private sprintTap = false; private lastTapAt = 0;
+  /** A level-up just landed: the joker button glows until you open it. */
+  levelAt = 0;
+  /** The leaderboard (decision 169): how the last run stands, and the board sheet on the title. */
+  board: Board;
+  standing: Standing | null = null;
+  boardOpen: { kind: BoardKind; rows: BoardRow[] | null; loading: boolean } | null = null;
   private lastTipAt = -1e9;
   private nextTipCheck = 0;
   private calmSince = -1e9;
@@ -299,6 +320,7 @@ export class Game {
   private deployTimer = 0;
 
   constructor(private store: Store, private clk: Clock = { now: () => performance.now(), setTimeout: (f, ms) => setTimeout(f, ms) }) {
+    this.board = new Board(store);
     const sl = Number(store.get(SLOT_KEY));
     this.slot = Number.isInteger(sl) && sl >= 0 && sl < SAVE_SLOTS ? sl : 0;
     this.meta = parseMeta(store.get(slotKey(this.slot)));
@@ -428,7 +450,7 @@ export class Game {
     const m = this.curMenu();
     // The Nearby chooser lights the thing the highlight is on; otherwise the nearest thing in reach glows.
     const t = m?.title === '✋ Nearby' ? this.nearbyList[Math.min(this.menuSel, this.nearbyList.length - 1)] ?? null : this.focusTarget(now);
-    if (t) out.push(t.kind === 'npc' ? { kind: 'npc', id: t.id, col: W, k: 0.9 } : { kind: 'spot', p: t.p, col: W, k: 0.9 });
+    if (t && t.kind !== 'hunter') out.push(t.kind === 'npc' ? { kind: 'npc', id: t.id, col: W, k: 0.9 } : { kind: 'spot', p: t.p, col: W, k: 0.9 });
     const h = this.hoverHit();
     if (h) {
       if (h.kind === 'hunter') out.push({ kind: 'hunter', id: h.id, col: NEON.danger, k: 1 });
@@ -480,10 +502,20 @@ export class Game {
     sfx.sfx('cards');
     if (this.jOpen || inputLocked(this.s) || this.s.result) return;
     this.jOpen = true; this.menu = null;
+    this.levelAt = 0;
     this.jSel = this.s.draft ? { kind: 'draft', i: 0 } : this.s.jokers.length ? { kind: 'hand', i: 0 } : null;
     this.emit();
   }
   closeJokers() { if (!this.jOpen) return; this.jOpen = false; this.jSel = null; if (this.speed === 0) this.speed = 1; this.emit(); }
+  /** Take one of the three skills a level-up offers (decision 169). The menu stays open while more picks wait. */
+  takeSkill(i: number) {
+    const o = pickSkill(this.s, i);
+    if (!o) return;
+    sfx.pickup(6 + o.rarity * 3); sfx.buzz(o.rarity >= 2 ? [30, 40, 60] : 20);
+    this.jokerTook = Date.now();
+    if (!skillOffer(this.s) && !this.s.draft) this.closeJokers();
+    this.emit();
+  }
   toggleJokers() { if (this.jOpen) this.closeJokers(); else this.openJokers(); }
   selectJoker(kind: 'hand' | 'draft', i: number) { this.jSel = { kind, i }; sfx.tick(0.8); this.emit(); }
   confirmJoker() {
@@ -528,6 +560,7 @@ export class Game {
     if (this.screen === 'intro') { this.introDone(); return true; }
     if (this.screen === 'breakout' || this.breakout) { this.breakoutSkip(); return true; }
     if (this.screen === 'slots') { this.closeSlots(); return true; }
+    if (this.boardOpen) { this.closeBoard(); return true; }
     if (this.settingsOpen) { this.closeSettings(); return true; }
     if (this.screen !== 'none' || !this.started || this.s.result) return false;
     if (this.overview) { this.endOverview(); return true; }
@@ -568,7 +601,7 @@ export class Game {
           : r.sleep ? (r.sleep.quality === 'couch' ? 'Sleeping on a couch' : 'Sleeping rough')
             : !a && gl && !gl.live ? (gl.npc === null ? 'Safehouse on your GPS' : `${s.npcs[gl.npc].name}${gl.lift !== undefined ? "'s car" : ''} is waiting`)
             : !a ? this.hint()
-              : a.kind === 'walk' ? 'Walking' : a.kind === 'npc' ? `${VERB_LABEL[a.verb]} (${s.npcs[a.npc]?.role ?? ''})` : (a as SpotOption).label ?? VERB_LABEL[a.verb];
+              : a.kind === 'walk' ? 'Walking' : a.kind === 'lift' ? VERB_LABEL.pick : a.kind === 'npc' ? `${VERB_LABEL[a.verb]} (${s.npcs[a.npc]?.role ?? ''})` : (a as SpotOption).label ?? VERB_LABEL[a.verb];
     const icon = s.travel ? '🧭' : s.escort && !a ? (s.escort.lift !== undefined ? '🚗' : s.escort.npc === null ? '🏠' : '🛋️') : r.hiding && !a ? '🫣' : r.idle && !a ? VERB_ICON[r.idle.verb] : r.sleep ? '💤' : !a && gl && !gl.live ? '📍' : !a ? '👆' : a.kind === 'walk' ? '👣' : VERB_ICON[a.verb];
     return { icon, label, idle: !a && !r.sleep && !r.hiding && !r.idle && !s.travel, stoppable: !!(a || r.sleep || r.hiding || r.idle) && !inputLocked(s) };
   }
@@ -597,14 +630,14 @@ export class Game {
         ? { icon: VERB_ICON.lift, label: VERB_LABEL.lift, keepOpen: true, run: () => this.liftMenu(id) }
         : { icon: VERB_ICON[verb], label: verb === 'chat' && t > 0 ? 'Keep chatting' : `${VERB_LABEL[verb]}${verb === 'food' || verb === 'water' ? ` (${n.stock[verb]})` : ''}`, keepOpen: verb !== 'couch', progress: this.progressOf((a) => a.kind === 'npc' && a.npc === id && a.verb === verb), run: () => queue(s, { kind: 'npc', npc: id, verb }) });
       const next = TIERS[t + 1];
-      if (t === 0 && next && next.verbs.length) items.push({ icon: '🔒', label: 'Chat first', locked: true, run: () => {} });
+      if (t === 0 && next && next.verbs.length && !n.fixer) items.push({ icon: '🔒', label: 'Chat first', locked: true, run: () => {} });
       if (t > 0) items.push({ icon: '👋', label: 'Say bye', run: () => endTalk(s) });
       const pat = s.talk?.npc === id ? s.talk.patience : 0;
       // Their mood reads only after you've watched them for a moment (or you're already talking).
       const known = t > 0 || moodKnown(s.d, id, this.drawNow);
       return {
         at: () => s.npcs[id].pos,
-        title: `${known ? `${MOOD_ICON[m]} ` : ''}${n.staff ? (n.staff.job === 'barista' ? '☕ Barista' : '☕ Server') : LOOK[n.role][1]}`,
+        title: n.fixer ? '🕶️ Fixer' : `${known ? `${MOOD_ICON[m]} ` : ''}${n.staff ? (n.staff.job === 'barista' ? '☕ Barista' : '☕ Server') : LOOK[n.role][1]}`,
         sub: `${TIERS[t].name}${n.affinity ? ` · ${'♥'.repeat(Math.min(3, n.affinity))}` : ''}${t > 0 && pat < 50 ? ` · patience ${'●'.repeat(pat)}` : ''}${known ? ` · ${m}` : ''}`,
         items,
       };
@@ -630,6 +663,10 @@ export class Game {
   tap(sx: number, sy: number) {
     const s = this.s;
     if (s.result || s.travel || !this.started) return;
+    // A double tap runs there (decision 169).
+    const tapNow = this.clk.now();
+    this.sprintTap = tapNow - this.lastTapAt < 340;
+    this.lastTapAt = tapNow;
     if (this.overview) { this.endOverview(); return; }
     if (this.tip) { this.dismissTip(); return; }
     // A night behind a door runs till morning (owner, Dec 2026): a tap only reminds you.
@@ -732,6 +769,7 @@ export class Game {
   steer(dx: number, dy: number, raw = true) {
     this.held = dx || dy ? { x: dx, y: dy, raw } : null;
     let m = Math.hypot(dx, dy);
+    if (raw) this.sprintStick = m >= 0.97;
     if (raw && m > 0) {
       // Radial dead zone, rescaled so the push grows smoothly from zero at its edge.
       const k = m < STEER.dead ? 0 : Math.min(1, (m - STEER.dead) / (1 - STEER.dead));
@@ -797,7 +835,9 @@ export class Game {
       if (!was || d < was.d) spots.set(kind, { kind: 'spot', p, spot: kind, icon: t.split(' ')[0], label, d, rank: ACT_RANK[kind] ?? 99 });
     }
     out.push(...spots.values());
-    const key = (t: ActTarget) => (t.kind === 'npc' ? `npc:${t.id}` : `spot:${t.label}`);
+    const el = liftable(s);
+    if (el && g.lineOfSight(r.pos, el.pos)) out.push({ kind: 'hunter', id: el.id, icon: '🪪', label: `${el.name}'s keycard`, d: dist(el.pos, r.pos), rank: 0 });
+    const key = (t: ActTarget) => (t.kind === 'npc' ? `npc:${t.id}` : t.kind === 'hunter' ? `hunter:${t.id}` : `spot:${t.label}`);
     const prev = this.actPrev && dist(this.actPrev.at, r.pos) <= 3 ? this.actPrev.keys : [];
     const ts = orderNearby(out.map((t) => ({ t, key: key(t), d: t.d, rank: t.rank })), prev).slice(0, ACT_MAX);
     this.actPrev = { at: { ...r.pos }, keys: ts.map((x) => x.key) };
@@ -817,6 +857,7 @@ export class Game {
       if (!n) return null;
       return { verb: 'chat', text: tier(s, n) > 0 ? 'Keep chatting' : 'Chat', icon: VERB_ICON.chat, locked: null };
     }
+    if (t.kind === 'hunter') return { verb: 'pick', text: VERB_LABEL.pick, icon: VERB_ICON.pick, locked: outOfCharacter(s) ? 'Not while you stand out' : null };
     const opts = spotsNear(s, t.p);
     if (!opts.length) return null;
     const want = t.spot === 'bin' ? (inChase(s) ? 'hide' : 'search') : PRIMARY[t.spot];
@@ -833,7 +874,7 @@ export class Game {
     if (pr.locked) { sfx.sfx('locked'); sfx.buzz([18, 40, 18]); this.s.toasts.push({ t: this.s.t, text: `${pr.icon} ${pr.text}: ${pr.locked}` }); this.emit(); return true; }
     if (!this.openTarget(t)) return false;
     const m = this.curMenu();
-    const it = m?.items.find((i) => (t.kind === 'npc' ? i.icon === VERB_ICON.chat : i.label.startsWith(pr.text) && !i.locked)) ?? null;
+    const it = m?.items.find((i) => (t.kind === 'hunter' ? true : t.kind === 'npc' ? i.icon === VERB_ICON.chat : i.label.startsWith(pr.text) && !i.locked)) ?? null;
     if (it) this.pickItem(it);
     return true;
   }
@@ -874,7 +915,24 @@ export class Game {
   /** Open the menu of one thing within reach. */
   private openTarget(t: ActTarget) {
     if (t.kind === 'npc') { this.npcMenu(t.id); return true; }
+    if (t.kind === 'hunter') return this.liftMenuFor(t.id);
     return this.spotMenu(t.p);
+  }
+  /** The elite's keycard (decision 169): one choice, open only while they are busy and you are behind them. */
+  private liftMenuFor(id: number): boolean {
+    const s = this.s;
+    if (!s.hunters[id]?.card) return false;
+    this.menuSel = 0;
+    this.menu = () => {
+      const h = s.hunters[id];
+      if (!h?.card || h.district !== s.d || h.mode === 'chase') return null;
+      const ok = liftHolds(s, id), far = dist(h.pos, s.runner.pos) > 4.5;
+      return {
+        at: () => s.hunters[id].pos, title: `🪪 ${h.name}`, sub: ok ? 'Their back is turned' : far ? 'Get close, from behind' : 'They would see you',
+        items: [{ icon: VERB_ICON.pick, label: VERB_LABEL.pick, keepOpen: true, progress: this.progressOf((a) => a.kind === 'lift' && a.hunter === id), run: () => queue(s, { kind: 'lift', hunter: id, verb: 'pick' }) }],
+      };
+    };
+    return true;
   }
   /** Act on what's in reach: one thing opens its menu straight away; two or more open a "Nearby" chooser first. */
   actNearby(): boolean {
@@ -991,6 +1049,7 @@ export class Game {
     const hit = (b: PadBtn) => f.down.has(b) && !this.padPrev.has(b);
     const fresh = [...f.down].find((b) => !this.padPrev.has(b)) ?? null;
     if (fresh !== this.padLit && (fresh || !f.down.size)) { this.padLit = fresh ?? null; if (this.settingsOpen) this.emit(); }
+    this.sprintKey = f.down.has('run');
     const stick = Math.hypot(f.x, f.y);
     if (!this.padUsed && (f.down.size || stick > 0.5)) { this.padUsed = true; this.emit(); }
     // A direction for menus: the d-pad, or the stick pushed well over; repeats while held.
@@ -1063,6 +1122,7 @@ export class Game {
     this.s = newSim(seed, plan); colourRivals(this.s, this.meta.you.hood); this.speed = 0; resetAnims(); setRunnerHood(HOODS[this.meta.you.hood]?.c); this.bubbles = []; this.radio = null; this.saidAt.clear(); this.saysLater.clear(); this.menu = null; this.mapOpen = false; this.endAt = 0; this.catchAt = 0; this.catchSeen = [];
     this.prev = null; this.usedThisRun = new Set(); this.waypoints = []; this.gpsPin = null;
     this.spottedThisRun = false; this.spotFreezeUntil = 0; this.alert = null;
+    this.pops = []; this.fxSeen = 0; this.ladder = 0; this.hitStopUntil = 0; this.slowUntil = 0; this.levelAt = 0; this.sprintTap = false;
     this.flags = { chased: false, starving: false, deploying: false, ending: false, endKind: '', cinebars: false, catchPhase: '' };
     this.beat = null; this.fx = null;
     this.view.cam = tileToCell(this.s.runner.pos); this.base.cam = { ...this.view.cam }; this.overview = null; this.escortShown = this.s.escort;
@@ -1396,7 +1456,18 @@ export class Game {
     }, this.runSeed);
     this.saveMeta();
     this.spoils = { settled, cards: [...(this.meta.offer?.cards ?? [])], got: [], result: res.kind };
+    const sum = runSummary(s), tally = runTally(s);
+    this.standing = this.board.record({ name: this.meta.you.alias || 'Runner', score: sum.score, level: sum.level, days: Math.min(SURVIVE_DAYS, tally.days), shards: tally.shards, won: res.kind === 'win', close: sum.close, grade: sum.best, seed: this.runSeed }, () => this.emit());
   }
+  /** The board sheet: this device's runs at once, the shared boards as they load. */
+  openBoard(kind: BoardKind = this.board.online ? 'day' : 'local') {
+    sfx.sfx('open');
+    if (kind === 'local') { this.boardOpen = { kind, rows: this.board.localRows(), loading: false }; this.emit(); return; }
+    const open = { kind, rows: null as BoardRow[] | null, loading: true };
+    this.boardOpen = open; this.emit();
+    void this.board.top(kind).then((rows) => { if (this.boardOpen !== open) return; open.rows = rows; open.loading = false; this.boardOpen = { ...open }; this.emit(); });
+  }
+  closeBoard() { if (!this.boardOpen) return; this.boardOpen = null; sfx.sfx('close'); this.emit(); }
   debrief(): Debrief | null { return this.s.result ? debriefData(this.s) : null; }
   toSpoils() {
     this.screen = 'spoils';
@@ -1678,11 +1749,12 @@ export class Game {
     if (p.clues > o.clues) {
       this.beatCard('clue', 'Key shard', p.clues >= CLUES ? 'KEY DECRYPTED' : 'SHARD RECOVERED', p.clues >= CLUES ? `Backdoor: ${CITY[s.exit.d].icon} ${CITY[s.exit.d].name}` : '', undefined, p.clues >= CLUES ? undefined : { n: p.clues, of: CLUES });
       this.pulseFx('data'); sfx.chime(p.clues >= CLUES ? [523, 659, 784, 1047, 1319] : undefined); sfx.buzz(50);
+      this.hitStopUntil = now + HIT_STOP_MS; sfx.boom(0.6);
     }
     if (p.wanted > o.wanted) { this.beatCard('wanted', 'Heat rising', `WANTED ${'★'.repeat(p.wanted)}`, 'Sharper eyes, faster feet'); sfx.slam(); this.pulseFx('spot'); sfx.buzz([60, 40, 60]); }
     if (p.ping !== o.ping && p.ping) { this.pulseFx('ping'); sfx.radar(); sfx.buzz(30); }
     for (const e of s.log.slice(o.log)) {
-      if (e.kind === 'escaped') { this.beatCard('lost', 'Out of sight', 'LOST THEM', e.mins ? `${e.mins} min on the run` : ''); sfx.chase(false); sfx.relief(); }
+      if (e.kind === 'escaped') { const gr = e.grade === undefined ? '' : ['C', 'B', 'A', 'S'][e.grade]; this.beatCard('lost', gr ? `Grade ${gr}` : 'Out of sight', 'LOST THEM', `${e.mins ? `${e.mins} min on the run` : ''}${e.near !== undefined ? ` · ${e.near} tiles at the closest` : ''}`); sfx.chase(false); sfx.relief(); if ((e.grade ?? 0) >= 2) sfx.chime([659, 784, 988, 1319]); }
       if (e.kind === 'rival') {
         const left = (s.rivals ?? []).filter((x) => x.caught === null).length;
         this.beatCard('rival', 'Another hacker down', e.text.split(' ')[0].toUpperCase() + ' CAUGHT', left ? `${left} still out there · fewer to split the hunt` : 'You are the last one they hunt');
@@ -1690,11 +1762,78 @@ export class Game {
       }
       if (e.kind === 'joker') { sfx.glitch(); sfx.whoosh(0.7); this.pulseFx('joker'); }
     }
+    this.rewards(now);
     if (s.ping.warned && !s.travel && this.speed > 0 && now - p.tick > 1000) { sfx.clock(); p.tick = now; }
     const empty = (Object.keys(s.runner.needs) as Need[]).some((k) => s.runner.needs[k] <= 0);
     this.flags.starving = empty && !s.result;
     if (empty && this.speed > 0 && now - p.heart > 1700) { sfx.heartbeat(); p.heart = now; }
     this.prev = p;
+  }
+  /** Answers every reward the rules queued since the last frame (decision 169): a pop where it was earned, a chime that
+   *  climbs with each gain in a row, a buzz. Nothing here changes a rule. */
+  private rewards(now: number) {
+    const rp = this.s.rpg;
+    if (!rp) return;
+    for (const e of rp.fx) {
+      if (e.n <= this.fxSeen) continue;
+      this.fxSeen = e.n;
+      this.reward(e, now);
+    }
+  }
+  private popAt(e: RpgFx, text: string, tone: Pop['tone'], icon?: string, big = false) {
+    const c = tileToCell(e.at ?? this.s.runner.pos), sc = toScreen(this.view, c.x, c.y);
+    // Pops fan out a little so two at once stay readable.
+    const k = this.pops.length;
+    const pop: Pop = { id: this.uid++, text, icon, tone, big, x: sc.x + ((k % 3) - 1) * 26, y: sc.y - 64 - (k % 4) * 20 };
+    this.pops = [...this.pops, pop].slice(-8);
+    this.later(() => { this.pops = this.pops.filter((x) => x !== pop); this.emit(); }, big ? 1500 : 1100);
+  }
+  private climb(now: number) {
+    this.ladder = now - this.ladderAt < LADDER_MS ? Math.min(14, this.ladder + 1) : 0;
+    this.ladderAt = now;
+    return this.ladder;
+  }
+  private uiToast(text: string) {
+    const ui: UiToast = { id: this.uid++, text, out: false };
+    this.toasts = [ui, ...this.toasts].slice(0, 2);
+    this.later(() => { ui.out = true; this.emit(); }, 3600);
+    this.later(() => { this.toasts = this.toasts.filter((x) => x !== ui); this.emit(); }, 4000);
+  }
+  private reward(e: RpgFx, now: number) {
+    if (e.kind === 'xp') { this.popAt(e, `+${e.v}`, 'xp'); sfx.pickup(this.climb(now)); sfx.buzz(8); }
+    if (e.kind === 'need') { this.popAt(e, `+${e.v}`, 'need', { thirst: 'water', hunger: 'food', energy: 'zzz' }[e.need!]); sfx.pickup(this.climb(now), 0.7); sfx.buzz(10); }
+    if (e.kind === 'close') {
+      this.popAt(e, `${e.text === 'perfect' ? 'GHOSTED' : 'CLOSE CALL'} +${e.v}`, e.text === 'perfect' ? 'gold' : 'good', 'hide', true);
+      this.slowUntil = now + CLOSE_SLOW_MS;
+      sfx.heartbeat(1.2); sfx.pickup(this.climb(now) + 4); sfx.buzz([20, 70, 20]);
+      this.pulseFx(e.text === 'perfect' ? 'gold' : 'good');
+    }
+    if (e.kind === 'grade') { this.popAt(e, `${e.text} +${e.v}`, e.text === 'S' ? 'gold' : 'good', undefined, true); sfx.buzz(e.text === 'S' ? [30, 40, 30, 40, 60] : 20); }
+    if (e.kind === 'level') {
+      this.levelAt = now;
+      // A pop, never a card: a level-up must not cover the street or another beat (decision 88).
+      this.popAt(e, e.text === 'bonus' ? 'SKILL PICK' : `LEVEL ${e.v}`, 'gold', 'star', true);
+      this.pulseFx('gold'); sfx.chime([523, 659, 784, 1047]); sfx.buzz([20, 30, 50]);
+    }
+    if (e.kind === 'loot') {
+      const tier = e.tier ?? 0;
+      this.popAt(e, RARITY[tier].name.toUpperCase(), (['xp', 'rare', 'epic', 'gold'] as const)[tier], e.text, tier >= 1);
+      sfx.pickup(4 + tier * 4); if (tier >= 2) { sfx.chime(tier === 3 ? [523, 784, 1047, 1319, 1568] : [659, 988, 1319]); this.pulseFx(tier === 3 ? 'gold' : 'joker'); }
+      sfx.buzz(tier >= 2 ? [30, 40, 80] : 14);
+    }
+    if (e.kind === 'cover') { this.popAt(e, `COVER ×${e.v}`, 'good'); sfx.pickup(2 + (e.v ?? 1) * 2, 0.6); sfx.buzz(6); }
+    if (e.kind === 'coverLost' && (e.v ?? 1) >= 3) { this.popAt(e, 'COVER LOST', 'bad'); sfx.sfx('locked'); }
+    if (e.kind === 'contract') { this.uiToast(`✅ ${e.text}`); sfx.chime([784, 988, 1175]); sfx.buzz([15, 30, 15]); }
+    if (e.kind === 'set') { this.uiToast(e.text ?? ''); sfx.chime([523, 784, 1047]); }
+    if (e.kind === 'lockdown') { this.beatCard('wanted', 'The backdoor is open', 'LOCKDOWN', 'Every hunter is coming'); sfx.alarm(); sfx.slam(); this.pulseFx('spot'); sfx.buzz([80, 40, 80, 40, 120]); }
+    this.emit();
+  }
+  /** What the reward strip under the needs shows. */
+  rewardInfo() {
+    const s = this.s, rp = s.rpg;
+    if (!rp) return null;
+    const need = levelNeed(rp.level);
+    return { level: rp.level, k: Math.min(1, rp.xp / need), cover: coverMult(s), picks: rp.picks, score: runScore(s), breath: s.runner.breath === undefined ? 1 : s.runner.breath / breathMax(s), sprint: sprinting(s), winded: !!s.runner.winded };
   }
   /** The OS reduced-motion setting, pushed in by the UI: no intro dolly, a catch lock that just appears. */
   reducedMotion = false;
@@ -1789,8 +1928,10 @@ export class Game {
       this.pulseFx('spot');
     }
     if (this.started) this.director(now);
-    this.timeScale += ((this.tip ? 0 : 1) - this.timeScale) * Math.min(1, dtMs / 120);
-    if (this.timeScale < 0.01 || now < this.spotFreezeUntil) this.timeScale = 0;
+    if (this.sprintTap && !s.runner.path.length && !s.runner.queue.length) this.sprintTap = false;
+    if (this.started && !s.result) setSprint(s, this.sprintKey || (this.sprintStick && this.steering) || this.sprintTap);
+    this.timeScale += ((this.tip ? 0 : now < this.slowUntil ? 0.35 : 1) - this.timeScale) * Math.min(1, dtMs / 120);
+    if (this.timeScale < 0.01 || now < this.spotFreezeUntil || now < this.hitStopUntil) this.timeScale = 0;
     if (s.result && !this.endAt) {
       this.menu = null; this.mapOpen = this.logOpen = false; this.jOpen = false;
       this.endAt = now + (s.result.kind === 'collapsed' ? 4800 : CINE.ms + 900);

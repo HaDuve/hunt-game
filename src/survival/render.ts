@@ -1199,9 +1199,9 @@ function ring(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, f:
 }
 
 /** What each action's progress ring shows: drawn glyph names (never emoji; the world has its own sprites, #63). */
-export const ACTION_ICON: Record<string, string> = { chat: 'chat', food: 'food', water: 'water', couch: 'couch', copy: 'mirror', lift: 'car', drink: 'water', search: 'bin', sleep: 'zzz', pickup: 'shard', leave: 'door', go: 'compass', hop: 'hop', hide: 'hide', tip: 'phone', read: 'board', swap: 'shirt', leftovers: 'box', tap: 'tapwater' };
+export const ACTION_ICON: Record<string, string> = { jack: 'phone', pick: 'hide', dealJoker: 'chat', dealMeal: 'food', dealShard: 'shard', chat: 'chat', food: 'food', water: 'water', couch: 'couch', copy: 'mirror', lift: 'car', drink: 'water', search: 'bin', sleep: 'zzz', pickup: 'shard', leave: 'door', go: 'compass', hop: 'hop', hide: 'hide', tip: 'phone', read: 'board', swap: 'shirt', leftovers: 'box', tap: 'tapwater' };
 /** The world's fixed signs and badges, as glyph names. */
-export const WORLD_SIGN = { phone: 'phone', clothes: 'shirt', shard: 'shard', exitOpen: 'door', exitShut: 'lock', lift: 'car', reveal: 'ping', revealed: 'shield', chase: 'bang', look: 'ask', clue: 'signal', rival: 'walk', call: 'phone', contact: 'star', nemesis: 'skull' } as const;
+export const WORLD_SIGN = { phone: 'phone', clothes: 'shirt', shard: 'shard', exitOpen: 'door', exitShut: 'lock', lift: 'car', reveal: 'ping', revealed: 'shield', chase: 'bang', look: 'ask', clue: 'signal', rival: 'walk', call: 'phone', contact: 'star', fixer: 'chat', card: 'shard', nemesis: 'skull' } as const;
 
 /** How long a speech bubble takes to fade out at the end of its time (ms). */
 export const BUBBLE_FADE = 400;
@@ -1690,6 +1690,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         const faded = (f: () => void) => overlays.push(() => { ctx.save(); ctx.globalAlpha = fa; f(); ctx.restore(); });
         if (outlined.has(n.id)) faded(() => crowdOutline(ctx, p.x, p.y, scale));
         if (n.contact) faded(() => plate(ctx, p.x, p.y - 36 * scale, n.name, scale, '#1f7a4d', WORLD_SIGN.contact));
+        if (n.fixer && !n.contact) faded(() => plate(ctx, p.x, p.y - 36 * scale, 'Fixer', scale, NEON.magentaDeep, WORLD_SIGN.fixer));
         if (Math.hypot(n.pos.x - r.pos.x, n.pos.y - r.pos.y) < 30 && moodKnown(s.d, n.id, now)) faded(() => badge(ctx, p.x + 8 * scale, p.y - 31 * scale, MOOD_ICON[mood(s, n)], 6 * scale, 'rgba(255,255,255,0.92)'));
       },
     });
@@ -1738,6 +1739,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         if (gl) overlays.push(() => rimFigure(ctx, v, p, 'hunter', a, hash(h.id, 9, 2), { app: h.app, nemesis: !!h.nemesis }, { ...gl, k: gl.k * hfa }, now));
         const faded = (f: () => void) => overlays.push(() => { ctx.save(); ctx.globalAlpha = hfa; f(); ctx.restore(); });
         if (h.nemesis) faded(() => plate(ctx, p.x, p.y - 40 * scale, h.name, scale, '#a3141c', WORLD_SIGN.nemesis));
+        if (h.card) faded(() => plate(ctx, p.x, p.y - (h.nemesis ? 58 : 40) * scale, 'Keycard', scale, NEON.amberDeep, WORLD_SIGN.card));
         // Vision cone hint when alert.
         // After another hacker (decision 154): their alarm in that hacker's colour, so you can tell it isn't you they want.
         const prey = h.prey !== undefined ? s.rivals?.[h.prey] : undefined;

@@ -1,5 +1,6 @@
 // Screens outside a run (decisions 66, 76, 79–84, 87): the cold-open title over the live city, the
 // two-screen briefing (loadout, then the threat with hold-to-deploy), the debrief and the unlock cards.
+import { ScoreCard } from './Rewards';
 import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
@@ -62,6 +63,7 @@ export function Title({ insets }: { insets: { top: number; bottom: number } }) {
         <Animated.View style={[{ flexDirection: 'row', gap: 4, justifyContent: 'center', flexWrap: 'wrap', marginTop: 2 }, tin(850)]}>
           <TBtn icon="slots" label={`Save slots, slot ${t.slot + 1} in use`} onPress={() => g.openSlots()} />
           {t.intro ? <TBtn icon="log" label="Intro" onPress={() => g.intro()} /> : null}
+          <TBtn icon="crown" label="Leaderboard" onPress={() => g.openBoard()} />
           <TBtn icon="gear" label="Settings" onPress={() => g.openSettings()} />
           <TBtn icon={t.snd ? 'sound' : 'mute'} label={t.snd ? 'Sound on' : 'Sound off'} onPress={() => g.toggleSound()} />
         </Animated.View>
@@ -487,6 +489,7 @@ export function Result({ insets }: { insets: { top: number; bottom: number } }) 
           )}
         </Animated.View>
       ))}
+      <Animated.View style={binShort(delay())}><ScoreCard /></Animated.View>
       {next.leak ? <Animated.View style={binShort(delay())}><LeakRow leak={next.leak} crew={next.crew} /></Animated.View> : null}
       <Animated.View style={[{ flexDirection: 'row', gap: 6, marginTop: 4 }, binShort(delay())]}>
         {d.stats.map((x, i) => <CountStat key={x.label} value={x.value} label={x.label} icon={x.icon} i={i} up={(next.best as Record<string, number | undefined>)[x.label]} />)}

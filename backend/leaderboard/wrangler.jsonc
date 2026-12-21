@@ -1,0 +1,11 @@
+// Deploy: see README.md. `database_id` is filled in by `npx wrangler d1 create survive-board`.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "survive-board",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "observability": { "enabled": true },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "survive-board", "database_id": "REPLACE_WITH_D1_ID" }
+  ]
+}

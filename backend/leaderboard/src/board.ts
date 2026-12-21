@@ -1,0 +1,74 @@
+// The leaderboard's rules, apart from Cloudflare: what a score may look like, and the three requests. `Db` is the small
+// slice of D1 this needs, so the same code runs against a fake in the unit tests.
+export type Entry = { player: string; name: string; score: number; level: number; days: number; shards: number; won: boolean; close: number; grade: string | null; seed: number; v: number };
+export type Row = { rank: number; name: string; score: number; level: number; days: number; won: boolean; close: number; grade: string | null; you?: boolean };
+export type Db = {
+  all: <T>(sql: string, ...args: unknown[]) => Promise<T[]>;
+  first: <T>(sql: string, ...args: unknown[]) => Promise<T | null>;
+  run: (sql: string, ...args: unknown[]) => Promise<void>;
+};
+/** One score per address every `gap` seconds, at most `perDay` a day; boards show `top` rows. */
+export const LIMITS = { gap: 20, perDay: 300, top: 50, name: 16, body: 2048 };
+/** The most a run can score: generous, but a made-up billion is refused. Mirrors SCORE in src/survival/rpg.ts. */
+export const MAX = { score: 60000, level: 60, days: 4, shards: 3, close: 500 };
+const GRADES = ['C', 'B', 'A', 'S'];
+
+const int = (x: unknown, lo: number, hi: number): number | null => (typeof x === 'number' && Number.isInteger(x) && x >= lo && x <= hi ? x : null);
+/** Letters, digits, space and a few marks; trimmed, at most 16 characters. Null if nothing is left. */
+export function cleanName(x: unknown): string | null {
+  if (typeof x !== 'string') return null;
+  const s = x.normalize('NFKC').replace(/[^\p{L}\p{N} _.\-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, LIMITS.name);
+  return s.length ? s : null;
+}
+/** A posted body as an entry, or why not. */
+export function parseEntry(b: unknown): Entry | string {
+  if (!b || typeof b !== 'object') return 'not an object';
+  const o = b as Record<string, unknown>;
+  const name = cleanName(o.name);
+  if (!name) return 'name';
+  if (typeof o.player !== 'string' || !/^[a-z0-9-]{8,40}$/i.test(o.player)) return 'player';
+  const score = int(o.score, 0, MAX.score), level = int(o.level, 1, MAX.level), days = int(o.days, 0, MAX.days), shards = int(o.shards, 0, MAX.shards);
+  const close = int(o.close, 0, MAX.close), seed = int(o.seed, 0, 1e9), v = int(o.v, 1, 9999);
+  if (score === null) return 'score';
+  if (level === null || days === null || shards === null || close === null || seed === null || v === null) return 'fields';
+  const won = o.won === true;
+  if (won && (days < MAX.days || shards < MAX.shards)) return 'won';
+  // The score can't be more than its parts allow: XP (bounded by level) plus the fixed bonuses.
+  const xpCap = 45 * level + 20 * level * (level + 1) + 2000;
+  if (score > xpCap + days * 400 + shards * 600 + level * 50 + (won ? 3000 : 0)) return 'implausible';
+  const grade = typeof o.grade === 'string' && GRADES.includes(o.grade) ? o.grade : null;
+  return { player: o.player, name, score, level, days, shards, won, close, grade, seed, v };
+}
+export const utcDay = (now: number) => new Date(now * 1000).toISOString().slice(0, 10);
+
+type Raw = { name: string; score: number; level: number; days: number; won: number; close: number; grade: string | null; player: string };
+const rows = (xs: Raw[], player?: string): Row[] => xs.map((x, i) => ({ rank: i + 1, name: x.name, score: x.score, level: x.level, days: x.days, won: !!x.won, close: x.close, grade: x.grade, ...(player && x.player === player ? { you: true } : {}) }));
+
+/** The top of a board: every player's best run only. */
+export async function top(db: Db, v: number, board: 'all' | 'day', now: number, player?: string): Promise<Row[]> {
+  const where = board === 'day' ? 'v = ? AND day = ?' : 'v = ?';
+  const args = board === 'day' ? [v, utcDay(now)] : [v];
+  const xs = await db.all<Raw>(
+    `SELECT name, MAX(score) AS score, level, days, won, close, grade, player FROM scores WHERE ${where} GROUP BY player ORDER BY score DESC, MIN(at) ASC LIMIT ${LIMITS.top}`, ...args);
+  return rows(xs, player);
+}
+/** Where a score stands on a board (1 = best), counting each other player once. */
+export async function rankOf(db: Db, v: number, board: 'all' | 'day', score: number, now: number, player: string): Promise<number> {
+  const where = board === 'day' ? 'v = ? AND day = ? AND player != ?' : 'v = ? AND player != ?';
+  const args = board === 'day' ? [v, utcDay(now), player] : [v, player];
+  const r = await db.first<{ n: number }>(`SELECT COUNT(*) AS n FROM (SELECT player FROM scores WHERE ${where} GROUP BY player HAVING MAX(score) > ?)`, ...args, score);
+  return (r?.n ?? 0) + 1;
+}
+export type Posted = { ok: true; rank: { day: number; all: number }; best: number } | { ok: false; error: string; status: number };
+/** Store a finished run. `ip` is already a salted hash. */
+export async function submit(db: Db, body: unknown, ip: string, now: number): Promise<Posted> {
+  const e = parseEntry(body);
+  if (typeof e === 'string') return { ok: false, error: `bad ${e}`, status: 400 };
+  const last = await db.first<{ at: number; n: number }>('SELECT MAX(at) AS at, COUNT(*) AS n FROM scores WHERE ip = ? AND at > ?', ip, now - 86400);
+  if (last && last.at && now - last.at < LIMITS.gap) return { ok: false, error: 'slow down', status: 429 };
+  if (last && last.n >= LIMITS.perDay) return { ok: false, error: 'daily limit', status: 429 };
+  await db.run('INSERT INTO scores (player, name, score, level, days, shards, won, close, grade, seed, v, day, at, ip) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    e.player, e.name, e.score, e.level, e.days, e.shards, e.won ? 1 : 0, e.close, e.grade, e.seed, e.v, utcDay(now), now, ip);
+  const best = await db.first<{ s: number }>('SELECT MAX(score) AS s FROM scores WHERE player = ? AND v = ?', e.player, e.v);
+  return { ok: true, rank: { day: await rankOf(db, e.v, 'day', e.score, now, e.player), all: await rankOf(db, e.v, 'all', best?.s ?? e.score, now, e.player) }, best: best?.s ?? e.score };
+}

@@ -1,0 +1,313 @@
+// The run's reward layer (decision 169): street XP and level-ups, run-only skills with rarities and tag sets, the cover
+// streak, close calls, chase grades, Luck, crew contracts and the live score. Pure data and rules, no DOM; `sim.ts`
+// calls in at the moments that pay. It keeps its own dice (`rpg.rng`), so none of this reshuffles a run's seed.
+import type { Hunter, Joker, Need, SimState } from './sim';
+import type { PerkKey } from './meta';
+import type { Pos } from './world';
+
+export type Tag = 'ghost' | 'runner' | 'talker' | 'tech';
+export const TAGS: Record<Tag, { icon: string; name: string; two: string; four: string }> = {
+  ghost: { icon: '👻', name: 'Ghost', two: 'Close calls pay half again', four: 'Disguised, hunters notice you from 10% less far' },
+  runner: { icon: '👟', name: 'Runner', two: '+4% speed while chased', four: 'Losing a chase drops a wanted star' },
+  talker: { icon: '💬', name: 'Talker', two: '+1 patience in every chat', four: 'Friendly and neutral locals never refuse a chat' },
+  tech: { icon: '📟', name: 'Tech', two: '+1 Luck', four: 'Pings come 30 min later; a jack-in calls no ping' },
+};
+/** Tiers of anything rolled: skills on a level-up, loot from bins, drops and terminals. `mult` scales a skill's strength. */
+export const RARITY = [
+  { name: 'Common', mult: 1, weight: 70 },
+  { name: 'Rare', mult: 1.5, weight: 22 },
+  { name: 'Epic', mult: 2, weight: 6.5 },
+  { name: 'Legendary', mult: 3, weight: 1.5 },
+] as const;
+export type Rarity = 0 | 1 | 2 | 3;
+/** Each point of Luck multiplies the odds of every tier above common. */
+export const LUCK_STEP = 1.25;
+
+export type SkillKey = 'face' | 'cool' | 'crowd' | 'lungs' | 'camel' | 'charm' | 'luck' | 'noise' | 'quick' | 'scav' | 'slip' | 'gossip' | 'hands' | 'wind';
+/** Run-only skills: `per` is the effect of one common pick (rarer picks count for more), `cap` the most it can add up to. */
+export const SKILLS: Record<SkillKey, { icon: string; name: string; tag: Tag; per: number; cap: number; text: (v: number) => string }> = {
+  face: { icon: '🫥', name: 'Forgettable face', tag: 'ghost', per: 0.06, cap: 0.3, text: (v) => `Disguised, hunters notice you from ${pct(v)} less far` },
+  cool: { icon: '🧊', name: 'Cool head', tag: 'ghost', per: 0.3, cap: 1.5, text: (v) => `Suspicion fades ${pct(v)} faster` },
+  crowd: { icon: '🫂', name: 'Crowd surfer', tag: 'ghost', per: 1.5, cap: 6, text: (v) => `Crowd cover reaches ${num(v)} tiles further` },
+  lungs: { icon: '🫁', name: 'Strong legs', tag: 'runner', per: 0.03, cap: 0.12, text: (v) => `+${pct(v)} speed` },
+  camel: { icon: '🐪', name: 'Camel', tag: 'runner', per: 0.1, cap: 0.5, text: (v) => `Thirst and hunger drain ${pct(v)} slower` },
+  slip: { icon: '🧈', name: 'Slippery', tag: 'runner', per: 0.5, cap: 2, text: (v) => `A grab takes ${num(v)} min longer` },
+  wind: { icon: '💨', name: 'Second wind', tag: 'runner', per: 0.25, cap: 1, text: (v) => `+${pct(v)} breath for sprinting` },
+  charm: { icon: '😎', name: 'Easy charm', tag: 'talker', per: 0.08, cap: 0.32, text: (v) => `Chats and asks land ${pct(v)} more often` },
+  gossip: { icon: '👂', name: 'Good listener', tag: 'talker', per: 0.4, cap: 1.6, text: (v) => `Shard rumours ${pct(v)} more likely` },
+  quick: { icon: '🎭', name: 'Quick change', tag: 'talker', per: 0.15, cap: 0.6, text: (v) => `Odd behaviour is forgotten ${pct(v)} sooner` },
+  luck: { icon: '🍀', name: 'Lucky charm', tag: 'tech', per: 1, cap: 5, text: (v) => `+${num(v)} Luck` },
+  noise: { icon: '📶', name: 'Signal noise', tag: 'tech', per: 15, cap: 75, text: (v) => `Pings come ${Math.round(v)} min later` },
+  scav: { icon: '🧲', name: 'Scavenger', tag: 'tech', per: 0.4, cap: 1, text: (v) => `Bins come up empty or spoiled ${pct(v)} less often` },
+  hands: { icon: '🧤', name: 'Fast hands', tag: 'tech', per: 0.25, cap: 1, text: (v) => `Jack-ins and lifts are ${pct(v)} quicker` },
+};
+const pct = (v: number) => `${Math.round(v * 100)}%`;
+const num = (v: number) => (Math.round(v * 10) / 10).toString();
+export const SKILL_KEYS = Object.keys(SKILLS) as SkillKey[];
+/** What tag each perk and joker counts toward. */
+export const PERK_TAG: Partial<Record<PerkKey, Tag>> = { bottle: 'runner', burner: 'tech', safehouse: 'talker', gobag: 'ghost', pockets: 'tech', streetsmarts: 'talker', lightfeet: 'runner', jammer: 'tech', transit: 'ghost' };
+export const JOKER_TAG: Record<Joker, Tag> = { reveal: 'tech', decoy: 'tech', blackout: 'ghost', smoke: 'runner', scan: 'tech', safehouse: 'talker', regen: 'ghost' };
+
+export type Offer = { key: SkillKey; rarity: Rarity };
+/** One thing for the screen to celebrate: a pop, a sound, a buzz. The sim only queues them. */
+export type RpgFx = {
+  n: number;
+  kind: 'xp' | 'close' | 'grade' | 'level' | 'loot' | 'cover' | 'coverLost' | 'contract' | 'set' | 'need' | 'lockdown';
+  /** XP gained, a need's gain, tiles (close call), the new level or pips. */
+  v?: number; at?: Pos; text?: string; tier?: Rarity; need?: Need;
+  /** A close call: how near the hunter came (tiles). */
+  near?: number;
+};
+export type ContractKey = 'close' | 'chat' | 'friend' | 'look' | 'bin' | 'travel' | 'lose' | 'jack' | 'cover' | 'feed' | 'rumour';
+export const CONTRACTS: Record<ContractKey, { icon: string; need: number[]; text: (n: number) => string }> = {
+  close: { icon: '👻', need: [2, 3, 4], text: (n) => `Slip past ${n} hunters unnoticed` },
+  chat: { icon: '💬', need: [3, 4, 6], text: (n) => `Land ${n} chats` },
+  friend: { icon: '🤝', need: [1, 1, 2], text: (n) => (n === 1 ? 'Make a friend' : `Make ${n} friends`) },
+  look: { icon: '🧥', need: [1, 2, 2], text: (n) => (n === 1 ? 'Change your look' : `Change your look ${n} times`) },
+  bin: { icon: '🗑️', need: [2, 3, 4], text: (n) => `Search ${n} bins` },
+  travel: { icon: '🚇', need: [1, 2, 2], text: (n) => (n === 1 ? 'Reach another district' : `Cross ${n} district lines`) },
+  lose: { icon: '💨', need: [1, 1, 2], text: (n) => (n === 1 ? 'Lose a chase' : `Lose ${n} chases`) },
+  jack: { icon: '📟', need: [1, 1, 2], text: (n) => (n === 1 ? 'Jack in at a terminal' : `Jack in ${n} times`) },
+  cover: { icon: '🎭', need: [3, 4, 5], text: (n) => `Hold cover ×${n}` },
+  feed: { icon: '🕊️', need: [1, 2, 2], text: (n) => (n === 1 ? 'Feed the pigeons' : `Feed the pigeons ${n} times`) },
+  rumour: { icon: '📶', need: [1, 1, 2], text: (n) => (n === 1 ? 'Hear a shard rumour' : `Hear ${n} shard rumours`) },
+};
+export type Contract = { key: ContractKey; need: number; have: number; done: boolean };
+
+export type Rpg = {
+  rng: number;
+  /** XP toward the next level, the level, and every point ever earned this run. */
+  xp: number; level: number; earned: number;
+  /** Level-ups not yet spent, the three skills on offer for the next one, and what you hold (summed strength). */
+  picks: number; offer: Offer[] | null; skills: Partial<Record<SkillKey, number>>;
+  /** Legendary loot can make the next offer epic or better. */
+  boost?: number;
+  /** In-character game minutes banked toward the cover streak. */
+  cover: number;
+  /** Close calls in the making per hunter (nearest they got, last seen), and when each hunter can pay again. */
+  near: Record<number, { min: number; t: number }>; closeAt: Record<number, number>;
+  /** Tag sets already announced (`ghost2`, `tech4`…). */
+  sets: string[];
+  /** Today's crew contracts, the day they are for, and whether the all-three bonus was paid. */
+  contracts: Contract[]; contractDay: number; bonusPaid?: boolean;
+  /** Tallies for the debrief and the board. */
+  stats: { close: number; nearest: number; grades: string[]; loot: number[]; jacks: number; contracts: number; deals: number; vaults: number };
+  fx: RpgFx[]; fxN: number;
+  /** The lockdown finale has begun. */
+  lockdown?: boolean;
+  /** Fixers per district (npc id), and deals taken today as `d:key`. */
+  fixers?: Record<number, number>; deals?: Record<string, number>;
+};
+
+export const XP = { chat: 6, friend: 20, loyal: 40, look: 12, rumour: 15, shard: 80, dawn: 60, feed: 5, jack: 60, contract: 45, allContracts: 90, deal: 10, vault: 4, lift: 120 };
+/** XP a level takes: a quick first few, then a steady climb. */
+export const levelNeed = (level: number) => 45 + 40 * (level - 1);
+export const COVER = { step: 90, max: 5, luckAt: 5 };
+export const CLOSE = { range: 9, clear: 13, lost: 4, cool: 90, xp: [14, 45] as const, perfect: 3 };
+export const GRADES = ['C', 'B', 'A', 'S'] as const;
+export const GRADE_XP = [15, 30, 55, 90];
+export const SCORE = { day: 400, shard: 600, win: 3000, level: 50 };
+
+export function newRpg(seed: number): Rpg {
+  return {
+    rng: (seed ^ 0x5eed1e55) >>> 0, xp: 0, level: 1, earned: 0, picks: 0, offer: null, skills: {}, cover: 0, near: {}, closeAt: {}, sets: [],
+    contracts: [], contractDay: 0, stats: { close: 0, nearest: 99, grades: [], loot: [0, 0, 0, 0], jacks: 0, contracts: 0, deals: 0, vaults: 0 }, fx: [], fxN: 0,
+  };
+}
+/** The reward layer's own dice. */
+export function rpgRand(rp: Rpg): number {
+  rp.rng = (rp.rng + 0x9e3779b9) >>> 0;
+  let t = rp.rng;
+  t = Math.imul(t ^ (t >>> 16), 0x21f0aaad);
+  t = Math.imul(t ^ (t >>> 15), 0x735a2d97);
+  return ((t ^ (t >>> 15)) >>> 0) / 4294967296;
+}
+export function fx(s: SimState, e: Omit<RpgFx, 'n'>) {
+  const rp = s.rpg;
+  if (!rp) return;
+  rp.fx.push({ ...e, n: ++rp.fxN });
+  if (rp.fx.length > 40) rp.fx.splice(0, rp.fx.length - 40);
+}
+
+// ---------- skills, tags, luck ----------
+/** How strong a skill is right now (0 without it). */
+export const skill = (s: SimState, k: SkillKey): number => Math.min(SKILLS[k].cap, s.rpg?.skills[k] ?? 0);
+export function tagCount(s: SimState, tag: Tag): number {
+  const rp = s.rpg;
+  if (!rp) return 0;
+  return SKILL_KEYS.filter((k) => rp.skills[k] && SKILLS[k].tag === tag).length + (s.perks ?? []).filter((p) => PERK_TAG[p] === tag).length;
+}
+/** Is a tag set lit: `n` is 2 or 4. */
+export const hasSet = (s: SimState, tag: Tag, n: 2 | 4) => tagCount(s, tag) >= n;
+export const coverMult = (s: SimState) => 1 + Math.min(COVER.max - 1, Math.floor((s.rpg?.cover ?? 0) / COVER.step));
+export const luck = (s: SimState) => skill(s, 'luck') + (hasSet(s, 'tech', 2) ? 1 : 0) + (coverMult(s) >= COVER.luckAt ? 1 : 0);
+/** Roll a tier: Luck lifts everything above common; `min` is a floor (dead drops and terminals pay better). */
+export function rollRarity(s: SimState, min: Rarity = 0): Rarity {
+  const rp = s.rpg;
+  if (!rp) return min;
+  const k = Math.pow(LUCK_STEP, luck(s));
+  const w = RARITY.map((r, i) => (i < min ? 0 : r.weight * (i ? k : 1)));
+  let x = rpgRand(rp) * w.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < w.length; i++) { x -= w[i]; if (x < 0) return i as Rarity; }
+  return 3;
+}
+function announceSets(s: SimState) {
+  const rp = s.rpg!;
+  for (const tag of Object.keys(TAGS) as Tag[]) for (const n of [2, 4] as const) {
+    const id = `${tag}${n}`;
+    if (hasSet(s, tag, n) && !rp.sets.includes(id)) { rp.sets.push(id); fx(s, { kind: 'set', text: `${TAGS[tag].icon} ${TAGS[tag].name} ×${n}: ${n === 2 ? TAGS[tag].two : TAGS[tag].four}`, v: n }); }
+  }
+}
+
+// ---------- XP and level-ups ----------
+/** Pay XP for something done at `at`: the cover streak multiplies it. Returns what was paid. */
+export function gainXp(s: SimState, base: number, at?: Pos, text?: string, kind: RpgFx['kind'] = 'xp', extra: Partial<RpgFx> = {}): number {
+  const rp = s.rpg;
+  if (!rp || s.result) return 0;
+  const v = Math.round(base * coverMult(s));
+  rp.xp += v; rp.earned += v;
+  fx(s, { kind, v, at: { ...(at ?? s.runner.pos) }, text, ...extra });
+  while (rp.xp >= levelNeed(rp.level)) {
+    rp.xp -= levelNeed(rp.level);
+    rp.level++; rp.picks++;
+    fx(s, { kind: 'level', v: rp.level });
+  }
+  return v;
+}
+/** The three skills on offer for the next banked level-up (rolled once, kept until you pick). */
+export function skillOffer(s: SimState): Offer[] | null {
+  const rp = s.rpg;
+  if (!rp || rp.picks <= 0) return null;
+  if (rp.offer) return rp.offer;
+  const open = SKILL_KEYS.filter((k) => (rp.skills[k] ?? 0) < SKILLS[k].cap);
+  const pool = open.length >= 3 ? open : SKILL_KEYS.slice();
+  const out: Offer[] = [];
+  const floor: Rarity = rp.boost ? 2 : 0;
+  while (out.length < 3 && pool.length) {
+    const key = pool.splice(Math.floor(rpgRand(rp) * pool.length), 1)[0];
+    out.push({ key, rarity: rollRarity(s, floor) });
+  }
+  if (rp.boost) rp.boost--;
+  rp.offer = out;
+  return out;
+}
+export function pickSkill(s: SimState, i: number): Offer | null {
+  const rp = s.rpg, o = skillOffer(s)?.[i];
+  if (!rp || !o) return null;
+  const k = SKILLS[o.key];
+  rp.skills[o.key] = Math.min(k.cap, (rp.skills[o.key] ?? 0) + k.per * RARITY[o.rarity].mult);
+  rp.picks--; rp.offer = null;
+  announceSets(s);
+  return o;
+}
+/** What a skill card says it will add, and what you would then hold. */
+export const offerText = (s: SimState, o: Offer) => {
+  const k = SKILLS[o.key], add = k.per * RARITY[o.rarity].mult;
+  return k.text(Math.min(k.cap, (s.rpg?.skills[o.key] ?? 0) + add));
+};
+
+// ---------- cover streak ----------
+/** Staying in character banks minutes toward the streak; anything odd, or a chase, drops it to ×1. */
+export function runCover(s: SimState, dt: number, ctx: { ooc: boolean; chased: boolean; paused: boolean }) {
+  const rp = s.rpg;
+  if (!rp) return;
+  const before = coverMult(s);
+  if (ctx.ooc || ctx.chased) {
+    if (before > 1) fx(s, { kind: 'coverLost', v: before });
+    rp.cover = 0;
+    return;
+  }
+  if (ctx.paused) return;
+  rp.cover = Math.min(COVER.step * COVER.max, rp.cover + dt);
+  const now = coverMult(s);
+  if (now > before) { fx(s, { kind: 'cover', v: now }); bump(s, 'cover', now, true); }
+}
+
+// ---------- close calls ----------
+/** A hunter who could see you came close and walked on without making you. Called once per hunter per tick. */
+export function closeCall(s: SimState, h: Hunter, d: number, sees: boolean) {
+  const rp = s.rpg;
+  if (!rp) return;
+  const e = rp.near[h.id];
+  if (h.mode === 'chase' || h.suspicion >= 100) { delete rp.near[h.id]; return; }
+  if (sees && d <= CLOSE.range) {
+    if (s.t >= (rp.closeAt[h.id] ?? 0)) rp.near[h.id] = { min: Math.min(e?.min ?? 99, d), t: s.t };
+    return;
+  }
+  if (!e) return;
+  if (d < CLOSE.clear && s.t - e.t < CLOSE.lost) return;
+  delete rp.near[h.id];
+  rp.closeAt[h.id] = s.t + CLOSE.cool;
+  const k = 1 - Math.min(1, e.min / CLOSE.range);
+  const base = (CLOSE.xp[0] + (CLOSE.xp[1] - CLOSE.xp[0]) * k) * (hasSet(s, 'ghost', 2) ? 1.5 : 1);
+  rp.stats.close++; rp.stats.nearest = Math.min(rp.stats.nearest, e.min);
+  gainXp(s, base, s.runner.pos, e.min <= CLOSE.perfect ? 'perfect' : undefined, 'close', { near: Math.round(e.min * 10) / 10 });
+  bump(s, 'close');
+}
+
+// ---------- chase grades ----------
+/** Grade a chase you lost: how near they got and how long it ran. 0 = C … 3 = S. */
+export function chaseGrade(near: number, mins: number): number {
+  const close = near <= 3 ? 3 : near <= 6 ? 2 : near <= 12 ? 1 : 0;
+  const long = mins >= 40 ? 2 : mins >= 15 ? 1 : 0;
+  return Math.max(0, Math.min(3, close + long - 1));
+}
+export function gradeChase(s: SimState, near: number, mins: number): number {
+  const rp = s.rpg;
+  if (!rp) return 0;
+  const g = chaseGrade(near, mins);
+  rp.stats.grades.push(GRADES[g]);
+  gainXp(s, GRADE_XP[g], s.runner.pos, GRADES[g], 'grade');
+  bump(s, 'lose');
+  return g;
+}
+
+// ---------- crew contracts ----------
+export const CONTRACTS_PER_DAY = 3;
+/** Deal the day's three jobs (the crew radios them at the start and at every dawn). */
+export function dealContracts(s: SimState, day: number) {
+  const rp = s.rpg;
+  if (!rp || rp.contractDay === day) return;
+  rp.contractDay = day; rp.bonusPaid = false;
+  const pool = (Object.keys(CONTRACTS) as ContractKey[]);
+  rp.contracts = [];
+  const tierOf = Math.min(2, day - 1);
+  while (rp.contracts.length < CONTRACTS_PER_DAY && pool.length) {
+    const key = pool.splice(Math.floor(rpgRand(rp) * pool.length), 1)[0];
+    rp.contracts.push({ key, need: CONTRACTS[key].need[tierOf], have: 0, done: false });
+  }
+}
+/** Something a contract counts just happened. `absolute` sets the tally (cover pips) instead of adding one. */
+export function bump(s: SimState, key: ContractKey, v = 1, absolute = false) {
+  const rp = s.rpg;
+  if (!rp) return;
+  for (const c of rp.contracts) {
+    if (c.key !== key || c.done) continue;
+    c.have = absolute ? Math.max(c.have, v) : c.have + v;
+    if (c.have < c.need) continue;
+    c.done = true; rp.stats.contracts++;
+    fx(s, { kind: 'contract', text: `${CONTRACTS[key].icon} ${CONTRACTS[key].text(c.need)}` });
+    gainXp(s, XP.contract);
+    if (!rp.bonusPaid && rp.contracts.every((x) => x.done)) { rp.bonusPaid = true; gainXp(s, XP.allContracts, undefined, 'all jobs done'); rp.picks++; fx(s, { kind: 'level', v: rp.level, text: 'bonus' }); }
+  }
+}
+export const contractText = (c: Contract) => CONTRACTS[c.key].text(c.need);
+
+// ---------- score ----------
+/** The run's score, live: every XP point, plus days survived, shards, levels and the escape. */
+export function runScore(s: SimState): number {
+  const rp = s.rpg;
+  if (!rp) return 0;
+  const start = s.setup?.startAt ?? 8 * 60;
+  const days = Math.max(0, Math.floor((s.t - start) / (24 * 60)));
+  return rp.earned + days * SCORE.day + s.runner.clues * SCORE.shard + (rp.level - 1) * SCORE.level + (s.result?.kind === 'win' ? SCORE.win : 0);
+}
+/** What the board and the debrief show of a run. */
+export function runSummary(s: SimState) {
+  const rp = s.rpg;
+  return {
+    score: runScore(s), level: rp?.level ?? 1, close: rp?.stats.close ?? 0, nearest: rp && rp.stats.nearest < 99 ? rp.stats.nearest : null,
+    best: rp?.stats.grades.slice().sort((a, b) => GRADES.indexOf(b as never) - GRADES.indexOf(a as never))[0] ?? null,
+    contracts: rp?.stats.contracts ?? 0, jacks: rp?.stats.jacks ?? 0, won: s.result?.kind === 'win',
+  };
+}

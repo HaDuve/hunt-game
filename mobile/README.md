@@ -26,6 +26,10 @@ It typechecks and runs the tests. Then it deploys the web build to https://survi
 
 A native change still needs new store builds: `npx eas-cli@latest build -p all --profile production`. Native changes are new native packages, permissions, icons, or a version bump in app.json. Each store build serves its own `runtimeVersion` (the app version).
 
+## Leaderboard
+
+Finished runs go on a board kept on the device. Shared daily and all-time boards switch on when `EXPO_PUBLIC_BOARD_URL` points at the Worker in `../backend/leaderboard` (deploy steps in its README).
+
 ## How it is built
 
 | Layer | Browser build (PR 2) | This app |

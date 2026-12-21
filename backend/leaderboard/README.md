@@ -1,0 +1,43 @@
+# Leaderboard backend
+
+A Cloudflare Worker with a D1 database. The game posts a finished run and reads the top 50 of two boards: today (UTC) and all time. Each player shows once per board, with their best run.
+
+| Request | What it does |
+|---|---|
+| `GET /scores?board=day\|all&v=1&player=<id>` | The top 50; `player` marks your own row |
+| `POST /scores` | Stores a run, answers `{ rank: { day, all }, best }` |
+
+## Deploy (once, needs your Cloudflare account)
+
+```bash
+cd backend/leaderboard
+npm install
+npx wrangler login
+npx wrangler d1 create survive-board        # copy the database_id into wrangler.jsonc
+npm run schema:remote
+npx wrangler secret put IP_SALT             # any long random string
+npm run deploy                              # prints https://survive-board.<you>.workers.dev
+```
+
+Then give the game the address and release:
+
+```bash
+# mobile/.env
+EXPO_PUBLIC_BOARD_URL=https://survive-board.<you>.workers.dev
+```
+
+Without that variable the game keeps a local board on the device and never calls the network.
+
+## What is stored
+
+| Field | Why |
+|---|---|
+| Street handle, score, level, days, shards, close calls, best grade, seed | The board row |
+| A random device id | So a player shows once per board. Not an account |
+| A salted hash of the IP address | Only to slow floods: one post per 20 s, 300 a day |
+
+## Limits
+
+Scores are checked for plausibility (a score cannot exceed what its level, days and shards allow), not replayed, so a determined cheater can still post a high but possible score. Replaying the seed on the server is the next step if that ever matters. `v` is the rules version (`BOARD_V` in `mobile/src/game/board.ts`): raise it after a balance change and the boards start fresh.
+
+Local run: `npm run schema:local && npm run dev`. Unit tests: `npx vitest run backend` from the repo root.

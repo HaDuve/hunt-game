@@ -263,6 +263,15 @@ export function fanfare() {
   setTimeout(() => chime([1175, 1480, 1760, 2349]), (end - t + 0.4) * 1000);
 }
 export function chime(steps = [784, 988, 1175, 1568]) { const o = ready(0.45); if (o) steps.forEach((f, i) => { tone(o, o.t + i * 0.07, f, 'triangle', 0.14, 0.004, 0.7); tone(o, o.t + i * 0.07, f * 2, 'sine', 0.03, 0.004, 0.4); }); }
+/** The pickup blip (decision 169): `step` climbs a pentatonic ladder, so gains in a row sound like running up stairs. */
+const LADDER = [0, 2, 4, 7, 9];
+export function pickup(step = 0, vol = 1) {
+  const o = ready(0.12);
+  if (!o) return;
+  const semis = 12 * Math.floor(step / LADDER.length) + LADDER[step % LADDER.length], f = 587 * Math.pow(2, semis / 12);
+  tone(o, o.t, f, 'triangle', 0.1 * vol, 0.002, 0.16);
+  tone(o, o.t + 0.045, f * 1.5, 'sine', 0.05 * vol, 0.002, 0.2);
+}
 export function relief() { const o = ready(0.4); if (o) { tone(o, o.t, 440, 'triangle', 0.1, 0.03, 1.1, 294); tone(o, o.t + 0.1, 330, 'triangle', 0.08, 0.03, 1.1, 220); } }
 export function radar() { const o = ready(0.5); if (o) for (let i = 0; i < 3; i++) tone(o, o.t + i * 0.32, 1250 - i * 120, 'sine', 0.15 - i * 0.04, 0.003, 0.3); }
 export function clock() { const o = ready(0); if (o) tone(o, o.t, 2100, 'square', 0.022, 0.001, 0.02); }

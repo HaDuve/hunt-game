@@ -12,6 +12,7 @@ import { Hud, Needs } from './Hud';
 import { Dock, DockFrame } from './Dock';
 import { CityMap, Jokers, Log, Overview, Toasts } from './Overlays';
 import { Effects } from './Effects';
+import { BoardSheet, Pops, RewardStrip } from './Rewards';
 import { Brief, Lineup, Result, Spoils, Title } from './Covers';
 import { HideoutCaptions, Intro, IntroShots, ServerRoom } from './Intro';
 import { has3D } from '../../../src/survival/render';
@@ -71,10 +72,11 @@ export function GameScreen() {
     <View style={{ flex: 1, backgroundColor: C.board, overflow: 'hidden' }}>
       <GameCanvas width={width} height={height} />
       <Effects h={height} />
+      <Pops />
       <Toasts top={hudB} bottom={height - dockT} />
       <Animated.View pointerEvents={hudOut ? 'none' : 'box-none'} style={[{ position: 'absolute', top: ins.top + 8, alignSelf: 'center', width: col, gap: 5 }, slide(true)]}
         onLayout={(e) => setHudB(e.nativeEvent.layout.y + e.nativeEvent.layout.height)}>
-        <Hud /><Needs />
+        <Hud /><Needs /><RewardStrip />
       </Animated.View>
       <Animated.View pointerEvents={hudOut ? 'none' : 'box-none'} style={[{ position: 'absolute', bottom: ins.bottom + 8, alignSelf: 'center', width: col }, slide(false)]}
         onLayout={(e) => { setDockT(e.nativeEvent.layout.y); if (frame) setToolsH(e.nativeEvent.layout.height - frame.stage - (frame.row || 7)); }}>
@@ -99,6 +101,7 @@ export function GameScreen() {
       {ui.screen === 'finale' ? <Finale insets={ins2} /> : null}
       {ui.screen === 'spoils' ? <Spoils insets={ins2} /> : null}
       <EdgeGlow />
+      <BoardSheet maxWidth={Math.min(sheetW, 460)} maxHeight={height} />
       <SettingsSheet insets={ins2} />
       <RingPrompt />
       <HintLayer />

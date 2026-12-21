@@ -1,4 +1,5 @@
 // Toasts, the joker hand, the event log and the city map (decisions 71–73, 86).
+import { Build, Jobs, SkillDraft } from './Rewards';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
@@ -96,6 +97,7 @@ export function Jokers({ maxWidth }: { maxWidth: number }) {
       <View style={[panel, { width: '100%', maxWidth, padding: 14, gap: 10, overflow: 'hidden' }]}>
         <MicroGrid opacity={0.35} />
         <SheetHead title="Jokers" icon="joker" kicker="Crew tricks" paused right={<RoundX onPress={() => g.closeJokers()} />} />
+        <SkillDraft />
         {j.draft ? <><H4>New joker: pick one</H4>{rows(j.draft.map((k, i) => card(k, 'draft', i)))}</> : null}
         <H4>{`Your hand · ${j.hand.length}/${j.size}`}</H4>
         {rows([...j.hand.map((k, i) => card(k, 'hand', i)), ...empty])}
@@ -112,6 +114,7 @@ export function Jokers({ maxWidth }: { maxWidth: number }) {
             )}
           </>
         ) : null}
+        <Build />
       </View>
       </FocusLevel.Provider>
     </Animated.View>
@@ -135,6 +138,7 @@ export function Log({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: numb
             <IconBtn icon="gear" label="Settings" onPress={() => { g.closeLog(); g.openSettings(); }} size={34} />
             <RoundX onPress={() => g.closeLog()} />
           </View>} />
+        <Jobs />
         <ScrollView style={{ paddingHorizontal: 14 }} contentContainerStyle={{ paddingTop: 4, paddingBottom: 14 }}>
           {l.rows.length ? l.rows.map((r, i) => (
             <View key={i} style={{ flexDirection: 'row', gap: 10, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: T.edge, alignItems: 'flex-start' }}>
