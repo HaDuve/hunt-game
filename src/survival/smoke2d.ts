@@ -1,4 +1,4 @@
-// The smoke bomb's cloud on a 2D canvas (decision 176): soft billowing puffs that sort with the people around them.
+// The smoke bomb's cloud on a 2D canvas (decision 175): soft billowing puffs that sort with the people around them.
 // Used by the 2D renderer and as the 3D renderer's fallback when its GPU effects are off. Allocation per frame is a
 // few gradients per puff; the puff layouts are cached per seed.
 import { type Puff, SMOKE, type SmokeFx, smokePuffs } from './smoke';

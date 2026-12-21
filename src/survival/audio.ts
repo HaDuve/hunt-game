@@ -221,7 +221,7 @@ export function warnSting() {
   tone(o, o.t + 0.16, 466, 'triangle', 0.14, 0.004, 0.32, 554);
   hiss(o, o.t + 0.16, 'bandpass', 1800, 3, 0.05, 0.003, 0.12);
 }
-/** Smoke bomb (decision 176): a dull pop, a fizzing fuse and the long hiss of the cloud rolling out (about 3 s). */
+/** Smoke bomb (decision 175): a dull pop, a fizzing fuse and the long hiss of the cloud rolling out (about 3 s). */
 export function smokeBomb() {
   const o = ready(0.45); if (!o) return;
   duckMusic(0.5, 1.4);

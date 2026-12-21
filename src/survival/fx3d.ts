@@ -36,7 +36,7 @@ export type FxFrame = {
   wind?: number;
   /** People near the camera, for footstep puffs. x, y in cells; speed in cells per second. Keep the order stable between frames. */
   movers?: { x: number; y: number; speed: number }[];
-  /** Smoke bomb clouds (decision 176): cells, density, spread. Up to SMOKE.max; leave out when there are none. */
+  /** Smoke bomb clouds (decision 175): cells, density, spread. Up to SMOKE.max; leave out when there are none. */
   smoke?: SmokeFx[];
   /** Reduced motion: the cloud fades in and out but does not roll. */
   calm?: boolean;
@@ -396,7 +396,7 @@ const PUFF_F = /* glsl */ `
     gl_FragColor = vec4(outc(vCol.rgb) * a, a);
   }`;
 
-// Smoke bomb cloud (decision 176): billowing puffs in up to three clouds. Per instance: aPuff = offset in the
+// Smoke bomb cloud (decision 175): billowing puffs in up to three clouds. Per instance: aPuff = offset in the
 // cloud (x, z in cloud radii), height (storeys-ish), size (cloud radii); aRoll = spin, phase, tone, slot.
 // Each cloud is drawn twice, the half away from the camera before the people (renderOrder 2.5) and the near half
 // after them (3.5), so someone standing in the smoke is wrapped in it rather than painted over.

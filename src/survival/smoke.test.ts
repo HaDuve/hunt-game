@@ -24,7 +24,7 @@ function faceOff(far = 12) {
   return { s, h, place, spot, there };
 }
 
-describe('smoke bomb cloud (decision 176)', () => {
+describe('smoke bomb cloud (decision 175)', () => {
   it('the geometry: a line through, into or out of the disc is blocked; one that passes by is not', () => {
     const o = { x: 0, y: 0 };
     expect(segmentHitsDisc({ x: -10, y: 0 }, { x: 10, y: 0 }, o, 3)).toBe(true); // straight through

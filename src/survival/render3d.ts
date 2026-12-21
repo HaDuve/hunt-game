@@ -89,7 +89,7 @@ export type Frame3D = {
   stage?: StageFrame;
   /** The dumpster you peek out of (decision 173): its cell, how far its lid is up (0..1, `lift` stories at the edge) and the edge (0 +x, 1 +y, 2 -x, 3 -y). */
   binLid?: { x: number; y: number; k: number; side: number; lift: number } | null;
-  /** Smoke bomb clouds (decision 176, smoke.ts smokeFx) and whether reduced motion is on. */
+  /** Smoke bomb clouds (decision 175, smoke.ts smokeFx) and whether reduced motion is on. */
   smoke?: SmokeFx[]; calm?: boolean;
 };
 

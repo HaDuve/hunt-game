@@ -461,7 +461,7 @@ export type SimState = {
   /** Three jokers to pick one from (after a clue), or null. */
   draft: Joker[] | null;
   revealUntil: number;
-  /** Smoke bomb clouds on the streets (decision 176): hunters can't see into or through them while they're thick. Optional for older saves. */
+  /** Smoke bomb clouds on the streets (decision 175): hunters can't see into or through them while they're thick. Optional for older saves. */
   smoke?: SmokeCloud[];
   /** The last time a hunter spotted you (starts a chase): the UI flashes an alert. */
   spotted: { hunter: number; t: number } | null;
@@ -2793,7 +2793,7 @@ function runNight(s: SimState, h: Hunter, sees: boolean, oldPos: Pos, dt: number
 
 // ---------- hunters ----------
 const dark = (s: SimState) => (s.t < s.blackoutUntil ? BLACKOUT_SIGHT : 1);
-/** A thick smoke cloud in this district stands between a and b (decision 176). */
+/** A thick smoke cloud in this district stands between a and b (decision 175). */
 export const smokedOut = (s: SimState, a: Pos, b: Pos) => smokeBlocks(s.smoke, s.d, a, b, s.t);
 export const BLACKOUT_SIGHT = 0.35;
 /** The hunters know what you're wearing: they've seen it, or heard it described. Hacker clothes are on every hunter's screen. */

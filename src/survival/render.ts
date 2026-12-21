@@ -48,7 +48,7 @@ export function rain2D(ctx: CanvasRenderingContext2D, v: View, rain: number, now
 
 /** Camera: `cam` (cell units) is drawn at screen (w/2, cy). `top`/`bottom` are the HUD-free band of the screen. */
 export type View = { /** The title's rainy night street (#62, titleScene.ts): rain, night and hour are forced, the sim clock is not. */ scene?: TitleScene; /** 0..1: the catch's cold grey grade (decision 163). */ caught?: number; w: number; h: number; tw: number; cam: Pos; cy: number; top: number; bottom: number; /** false: no off-screen edge arrows (cover screens). */ marks?: boolean;
-  /** Reduced motion is on: effects fade instead of moving (the smoke bomb's cloud keeps still, decision 176). */ calm?: boolean;
+  /** Reduced motion is on: effects fade instead of moving (the smoke bomb's cloud keeps still, decision 175). */ calm?: boolean;
   /** The crew's hideout (decision 159): the world renders the server room set instead of the district. Cells, origin at the spot inside the door. */
   stage?: { ox: number; oz: number; frame: StageShot; door: number; /** Which near wall the door frame stands in (story.ts doorSide). */ side?: DoorSide;
     /** `act`: the action clip they play (pose.ts, as in a run), `run`: running, not walking. */
@@ -2077,7 +2077,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       },
     });
   }
-  // Smoke bomb clouds (decision 176): the GPU draws them in 3D; here (2D, or 3D with effects off) puffs sort with the people.
+  // Smoke bomb clouds (decision 175): the GPU draws them in 3D; here (2D, or 3D with effects off) puffs sort with the people.
   const smoke = s.travel ? [] : smokeFx(s.smoke, s.d, s.t);
   if (smoke.length && !(use3 && R3!.fxOn)) smokeSprites(ctx, (x, y) => toScreen(v, x, y), v.tw, smoke, now, nightK, !!v.calm, sprites);
   sprites.sort((a, b) => a.depth - b.depth);

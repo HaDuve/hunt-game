@@ -1,4 +1,4 @@
-// The smoke bomb's cloud (decision 176): pure data and geometry, shared by the rules (sim.ts), the 2D painter
+// The smoke bomb's cloud (decision 175): pure data and geometry, shared by the rules (sim.ts), the 2D painter
 // (render.ts) and the GPU puffs (fx3d.ts). Positions are sim tiles; time is sim minutes.
 import { SCALE, type Pos } from './world';
 
