@@ -13,9 +13,9 @@ import { Grid, Pos, dist } from './world';
  *  the spot; a way out of the district within `exitReach` tiles of it gets a blocker. */
 export const PURSUIT = { horizon: 3, maxAhead: 36, slack: 3, ring: 12, exitReach: 30, still: 0.15 };
 /** Search. Radius `r0` tiles at the start, growing by `grow` tiles a game minute up to `maxR`. Lasts until the next ping,
- *  at most `lasts` game minutes. Blockers hold their street for `hold` minutes, then join in. A searcher can't pick you out
+ *  at most `lasts` game minutes (a safety cap longer than any ping gap). Blockers hold their street for `hold` minutes, then join in. A searcher can't pick you out
  *  for `blind` minutes after the chase ends, so breaking line of sight still gets you a head start. */
-export const SEARCH = { r0: 6, grow: 0.5, maxR: 30, lasts: 120, hold: 30, blind: 6 };
+export const SEARCH = { r0: 6, grow: 0.5, maxR: 30, lasts: 600, hold: 30, blind: 6 };
 /** Sprint carry-over: game minutes hunters and you keep running after the chase turns into a search. */
 export const CARRY = { hunter: 5, runner: 5 };
 

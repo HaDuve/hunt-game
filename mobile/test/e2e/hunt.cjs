@@ -1,4 +1,4 @@
-// Hunt proof shots (decision 174): you duck into a dumpster mid-chase; the chaser runs on to where it expects you and
+// Hunt proof shots (decision 174): mid-chase you slip into a side street; the chaser runs on to where it expects you and
 // radios for backup, then searches a widening circle while a second hunter holds the gap behind.
 // node hunt.cjs <webDir> <outDir> [2d|3d] [w] [h]
 const { chromium } = require('playwright');
@@ -23,7 +23,7 @@ const [dir, out, gfx = '3d', W = 390, H = 844] = process.argv.slice(2);
   await p.waitForFunction(() => { const g = window.__game; return g.screen === 'none' && !g.breakout && g.started; }, null, { timeout: 30000 });
   await wait(1500);
   await G(() => window.__game.skipTips());
-  // The dumpster nearest you with the longest open street running past it; climb in.
+  // A long open street near you (found from its dumpsters); the chase runs down it.
   const plan = await G(() => {
     const g = window.__game, s = g.s, grid = window.__city[s.d].grid, rows = grid.rows, r = s.runner;
     s.ping.next = 1e9; s.leads = [];
@@ -44,12 +44,17 @@ const [dir, out, gfx = '3d', W = 390, H = 844] = process.argv.slice(2);
         if (fw >= 30 && bw >= 16 && (!best || score > best.score)) best = { at, side, ux, uy, score };
       }
     }
-    r.pos = { ...best.side }; r.path = []; r.queue = [{ kind: 'spot', spot: 'bin', verb: 'hide', at: best.at }];
+    // Where you slipped off to: a side street well off the line of the chase, out of sight of it.
+    const ahead = { x: best.side.x + best.ux * 20, y: best.side.y + best.uy * 20 }, back = { x: best.side.x - best.ux * 13, y: best.side.y - best.uy * 13 };
+    const off = grid.FLOOR.filter((q) => { const d = Math.hypot(q.x - best.side.x, q.y - best.side.y); return d > 12 && d < 22 && !grid.lineOfSight(q, best.side) && !grid.lineOfSight(q, ahead) && !grid.lineOfSight(q, back); })
+      .sort((a, b) => Math.hypot(a.x - best.side.x, a.y - best.side.y) - Math.hypot(b.x - best.side.x, b.y - best.side.y))[0];
+    const any = off ?? grid.FLOOR.filter((q) => { const d = Math.hypot(q.x - best.side.x, q.y - best.side.y); return d > 10 && d < 30 && !grid.lineOfSight(q, best.side); })[0];
+    r.pos = { ...any }; r.path = []; r.queue = []; r.look = 'worker'; s.knownLook = null;
     for (const h of s.hunters) { h.pos = { x: 2, y: 2 }; h.path = []; h.mode = 'patrol'; h.target = null; h.blindUntil = 1e9; }
     g.zoom = 0; g.setSpeed(1);
     return best;
   });
-  await p.waitForFunction(() => window.__game.s.runner.hiding, null, { timeout: 20000 });
+  await wait(300);
   // Mid-chase: one hunter on your heels down the street, you were running on along it; another walks a beat nearby.
   await G((pl) => {
     const s = window.__game.s, grid = window.__city[s.d].grid, here = s.hunters.filter((x) => x.district === s.d);
@@ -64,16 +69,18 @@ const [dir, out, gfx = '3d', W = 390, H = 844] = process.argv.slice(2);
     s.track = { d: s.d, at: { ...pl.side }, t: s.t, vx: pl.ux * 1.5, vy: pl.uy * 1.5 };
     s.rVel = { x: pl.ux * 1.5, y: pl.uy * 1.5 };
     s.chase = { since: s.t - 4, near: 10, why: [] };
-    s.wanted = 1;
+    s.calmSince = s.t;
     window.__game.zoom = 0;
   }, plan);
-  const info = () => G(() => { const s = window.__game.s; return { t: s.t, hunt: s.hunt ? { phase: s.hunt.phase } : null, hunters: s.hunters.filter((h) => h.district === s.d).map((h) => ({ id: h.id, mode: h.mode, role: h.role ?? null, run: s.t < (h.runUntil ?? 0) || h.mode === 'chase' })), say: s.toasts.slice(-4).map((t) => t.say || t.text) }; });
+  // Level-up cards (the escape pays XP) would cover the street: keep them closed for these shots.
+  await G(() => { setInterval(() => { window.__game.lvl = null; }, 30); });
+  const info = () => G(() => { const s = window.__game.s, g = window.__game; return { res: s.result?.text ?? null, rpos: s.runner.pos, hpos: s.hunters.filter((h) => h.district === s.d).map((h) => h.pos), paused: g.paused(), screen: g.screen, speed: g.speed, beat: !!g.beat, t: s.t, hunt: s.hunt ? { phase: s.hunt.phase } : null, hunters: s.hunters.filter((h) => h.district === s.d).map((h) => ({ id: h.id, mode: h.mode, role: h.role ?? null, run: s.t < (h.runUntil ?? 0) || h.mode === 'chase' })), say: s.toasts.slice(-4).map((t) => t.say || t.text) }; });
   const shot = async (name) => { await p.screenshot({ path: `${out}/${gfx}-${name}.png` }); console.log('shot', name, JSON.stringify(await info())); };
-  await wait(500); await shot('1-lost-sight');
-  await wait(900); await shot('2-closing-in');
+  await wait(150); await shot('1-lost-sight');
+  await wait(250); await shot('2-closing-in');
   await p.waitForFunction(() => { const s = window.__game.s; return !s.hunters.some((h) => h.district === s.d && h.mode === 'chase'); }, null, { timeout: 20000 }).catch(() => {});
-  await wait(1200); await shot('3-search');
-  await wait(3000); await shot('4-search-wider');
+  await wait(700); await shot('3-search');
+  await wait(2500); await shot('4-search-wider');
   if (errs.length) console.log('errors', errs);
   await b.close(); srv.close();
 })();
