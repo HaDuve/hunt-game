@@ -1,4 +1,5 @@
 // Toasts, the joker hand, the event log and the city map (decisions 71–73, 86).
+import { CAT, DECK } from '../../../src/survival/names';
 import { Jobs } from './Rewards';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
@@ -84,7 +85,7 @@ export function Jokers({ maxWidth }: { maxWidth: number }) {
   const empty = Array.from({ length: Math.max(0, j.size - j.hand.length) }, (_, i) => (
     <View key={`e${i}`} style={{ flex: 1, alignItems: 'center', gap: u(5), paddingTop: u(12), paddingBottom: u(10), paddingHorizontal: u(6), borderRadius: u(r.sm), minHeight: u(116), borderWidth: 1, borderColor: T.line, borderStyle: 'dashed' }}>
       <View style={{ width: u(44), height: u(44), borderRadius: r.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: T.well }}><Icon e="plus" size="lg" color={T.faint} /></View>
-      {i === 0 ? <Text style={font('xs', '500', { color: T.muted, textAlign: 'center', lineHeight: u(12.5) })}>Next shard deals one</Text> : null}
+      {i === 0 ? <Text style={font('xs', '500', { color: T.muted, textAlign: 'center', lineHeight: u(12.5) })}>Next shard loads one</Text> : null}
     </View>
   ));
   const rows = (items: React.ReactNode[]) => {
@@ -94,24 +95,24 @@ export function Jokers({ maxWidth }: { maxWidth: number }) {
   };
   return (
     <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, justifyContent: 'flex-end', alignItems: 'center', padding: u(10) }, grad(`radial-gradient(120% 70% at 50% 100%, ${A.amber(0.10)}, ${A.void(0.82)} 70%)`), fadeIn(200)]}>
-      <Press noFocus accessibilityLabel="Close jokers" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} onPress={() => g.closeJokers()} />
+      <Press noFocus accessibilityLabel={`Close ${CAT.joker.many}`} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} onPress={() => g.closeJokers()} />
       <FocusLevel.Provider value={2}>
       <View style={[panel, { width: '100%', maxWidth: u(maxWidth), padding: u(14), gap: u(10), overflow: 'hidden' }]}>
         <MicroGrid opacity={0.35} />
-        <SheetHead title="Jokers" icon="joker" kicker="Crew tricks" paused right={<RoundX onPress={() => g.closeJokers()} />} />
-        {j.draft ? <><H4>New joker: pick one</H4>{rows(j.draft.map((k, i) => card(k, 'draft', i)))}</> : null}
-        <H4>{`Your hand · ${j.hand.length}/${j.size}`}</H4>
+        <SheetHead title={CAT.joker.Many} icon={CAT.joker.glyph} kicker="One-shot exploits" paused right={<RoundX onPress={() => g.closeJokers()} />} />
+        {j.draft ? <><H4>{`New ${CAT.joker.one}: pick one`}</H4>{rows(j.draft.map((k, i) => card(k, 'draft', i)))}</> : null}
+        <H4>{`Your ${DECK.one} · ${j.hand.length}/${j.size}`}</H4>
         {rows([...j.hand.map((k, i) => card(k, 'hand', i)), ...empty])}
         {info && sel ? (
           <>
             <View style={{ flexDirection: 'row', gap: u(12), alignItems: 'center', backgroundColor: T.well, borderWidth: 1, borderColor: T.edge, borderRadius: u(r.sm), paddingVertical: u(11), paddingHorizontal: u(12) }}>
               <Icon e={info.icon} size="xxl" color={T.amber} />
-              <View style={{ flex: 1 }}><Text style={type.label('base')}>{info.name}</Text><Text style={[type.body('md'), { marginTop: u(3) }]}>{info.text} <Text style={{ color: T.muted }}>{j.burner ? 'Recharges 6h after you play it.' : 'One use.'}</Text></Text></View>
+              <View style={{ flex: 1 }}><Text style={type.label('base')}>{info.name}</Text><Text style={[type.body('md'), { marginTop: u(3) }]}>{info.text} <Text style={{ color: T.muted }}>{j.burner ? 'Recompiles 6 h after you run it.' : 'Burned when you run it.'}</Text></Text></View>
             </View>
             {j.sel!.kind === 'hand' && j.wait[j.sel!.i] ? (
               <Btn tier="primary" size="lg" locked={`The burner recharges: ready in ${fmtWait(j.wait[j.sel!.i])}`} onPress={() => {}}>{`Recharging · ready in ${fmtWait(j.wait[j.sel!.i])}`}</Btn>
             ) : (
-              <Btn tier="primary" size="lg" sound="none" glyph="a" onPress={() => g.confirmJoker()}>{j.sel!.kind === 'draft' ? `Take ${JOKER_INFO[sel].name}` : `Play ${JOKER_INFO[sel].name}`}</Btn>
+              <Btn tier="primary" size="lg" sound="none" glyph="a" onPress={() => g.confirmJoker()}>{j.sel!.kind === 'draft' ? `Load ${JOKER_INFO[sel].name}` : `Run ${JOKER_INFO[sel].name}`}</Btn>
             )}
           </>
         ) : null}

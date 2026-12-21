@@ -1,5 +1,6 @@
 // Screens outside a run (decisions 66, 76, 79–84, 87): the cold-open title over the live city, the
 // two-screen briefing (loadout, then the threat with hold-to-deploy), the debrief and the unlock cards.
+import { CAT } from '../../../src/survival/names';
 import { ScoreCard } from './Rewards';
 import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
@@ -185,7 +186,7 @@ export function NemesisDossier(props: React.ComponentProps<typeof NemesisCard>) 
 }
 /** A nemesis trick's card: its name, what it does, and whether they just learned it. */
 /** The skull on a bonus card: why it is on offer. */
-const SCAR_HINT: HintBody = { title: 'Learned the hard way', sub: 'Offered because of your catch', icon: 'skull', tone: T.coral, text: 'This perk counters what got you caught. Take it and the same trick works less well next time.' };
+const SCAR_HINT: HintBody = { title: 'Learned the hard way', sub: 'Offered because of your catch', icon: 'skull', tone: T.coral, text: `This ${CAT.perk.one} counters what got you caught. Take it and the same trick works less well next time.` };
 const traitHint = (t: Trait, fresh: boolean): HintBody => ({ title: TRAITS[t].name, sub: fresh ? 'Just learned' : 'Nemesis trick', icon: TRAITS[t].icon, tone: T.coral, text: TRAITS[t].text });
 function ContactTile({ c, away }: { c: { name: string; role: string; app: Appearance; key: string }; away?: boolean }) {
   const k = kindOf(c.key as DistrictKey);
@@ -420,7 +421,7 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
       {b.perks.length ? (
         <Animated.View style={bin(120)}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(10), marginTop: u(6), marginBottom: u(10) }}>
-            <Text style={type.tele('xs', T.muted)}>PERKS</Text>
+            <Icon e={CAT.perk.glyph} size="sm" color={T.cyan} /><Text style={type.tele('xs', T.cyan)}>{CAT.perk.Many.toUpperCase()}</Text>
             <Pips n={b.equipped} of={b.slots} size={9} gap={5} />
             <View style={{ flex: 1, height: u(1), backgroundColor: T.lineHi }} />
             <Text style={type.meta('sm')}>{`${b.equipped}/${b.slots} equipped${b.locked.length ? ` · ${b.locked.length} locked` : ''}`}</Text>
@@ -442,7 +443,7 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
             {/* Locked perks answer a press: the "no" sound, and how this one is earned (from the catch that teaches it). */}
             {b.locked.map((k, i) => (
               <Animated.View key={k} style={[THIRD, dealIn(180 + (b.perks.length + i) * 50)]}>
-                <Press accessibilityRole="button" accessibilityLabel={`Locked perk: ${PERKS[k].name}`} onPress={() => {}} locked={{ title: PERKS[k].name, sub: 'Locked', icon: 'lock', tone: T.muted, text: PERKS[k].text, rows: [['bulb', unlockHint(k)]] }}
+                <Press accessibilityRole="button" accessibilityLabel={`Locked ${CAT.perk.one}: ${PERKS[k].name}`} onPress={() => {}} locked={{ title: PERKS[k].name, sub: 'Locked', icon: 'lock', tone: T.muted, text: PERKS[k].text, rows: [['bulb', unlockHint(k)]] }}
                   style={(ps) => ({ minHeight: u(60), alignItems: 'center', justifyContent: 'center', borderRadius: u(r.sm), borderWidth: 1, borderStyle: 'dashed', borderColor: (ps as { hovered?: boolean }).hovered ? T.lineHi : T.edge, opacity: (ps as { hovered?: boolean }).hovered ? 0.8 : 0.55 })}>
                   <Icon e="lock" size="lg" color={T.faint} />
                 </Press>
@@ -795,7 +796,7 @@ export function Spoils({ insets }: { insets: { top: number; bottom: number } }) 
   const pick = sp.hasOffer && sp.picks ? offerTitle(sp.cards.map((x) => x.c), sp.picks).title : '';
   return (
     <CoverScroll kind="spoils" insets={insets} footer={<Cta step="run" onPress={() => g.nextRun()} disabled={sp.hasOffer} />}>
-      {sp.slot ? <Animated.View accessible accessibilityLabel={`New perk slot: bring ${sp.slots} perks into every run.`} style={[dealIn(0), { flexDirection: 'row', gap: u(12), alignItems: 'center', padding: u(12), borderRadius: u(r.sm), borderWidth: 1, borderColor: `${T.mint}55`, backgroundColor: `${T.mint}12` }]}><Icon e="plus" size="lg" color={T.mint} /><Animated.View style={popChip}><Pips n={sp.slots} of={sp.slots} color={T.mint} size={12} gap={6} pop /></Animated.View>{/* Owner request: the dots alone didn't say what was won. */}<Text style={font('md', '700', { color: T.mint, flex: 1 })}>{`New perk slot: bring ${sp.slots} perks into every run.`}</Text></Animated.View> : null}
+      {sp.slot ? <Animated.View accessible accessibilityLabel={`New ${CAT.perk.one} slot: bring ${sp.slots} ${CAT.perk.many} into every run.`} style={[dealIn(0), { flexDirection: 'row', gap: u(12), alignItems: 'center', padding: u(12), borderRadius: u(r.sm), borderWidth: 1, borderColor: `${T.mint}55`, backgroundColor: `${T.mint}12` }]}><Icon e="plus" size="lg" color={T.mint} /><Animated.View style={popChip}><Pips n={sp.slots} of={sp.slots} color={T.mint} size={12} gap={6} pop /></Animated.View>{/* Owner request: the dots alone didn't say what was won. */}<Text style={font('md', '700', { color: T.mint, flex: 1 })}>{`New ${CAT.perk.one} slot: bring ${sp.slots} ${CAT.perk.many} into every run.`}</Text></Animated.View> : null}
       {nem ? <NemesisDossier n={nem.rec} old={nem.kind === 'replaced' ? nem.old?.name : undefined} headline={head} promoted={nem.kind === 'promoted'} fresh={nem.learned} big beaten={nem.kind === 'beaten'} anim={fadeIn(250)} /> : null}
       {sp.cards.length ? (
         <View style={{ gap: u(8) }}>
@@ -832,7 +833,7 @@ export function Spoils({ insets }: { insets: { top: number; bottom: number } }) 
           ); })}
         </View>
       ) : (
-        <View accessible accessibilityLabel="Every district and perk unlocked" style={{ gap: u(8) }}>
+        <View accessible accessibilityLabel={`Every district and ${CAT.perk.one} unlocked`} style={{ gap: u(8) }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8) }}><Icon e="map" size="sm" color={T.amber} /><Pips n={KINDS.length} of={KINDS.length} color={T.amber} size={7} gap={3} square /></View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8) }}><Icon e="star" size="sm" color={T.amber} /><Pips n={Object.keys(PERKS).length} of={Object.keys(PERKS).length} color={T.amber} size={7} gap={3} square /></View>
         </View>

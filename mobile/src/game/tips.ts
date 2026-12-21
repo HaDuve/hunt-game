@@ -1,6 +1,7 @@
 // First-time tips (decisions 48, 56): what each tip says, and which one the screen should show next.
 // Pure reads of the sim and the camera: the Game owns the timing (calm waits, cooldown clock) and the saved
 // "seen" set, and asks here which tip fits right now. No React Native, unit-tested through Game (test/game.test.ts).
+import { CAT } from '../../../src/survival/names';
 import { Cell, Pos, SCALE, centre, dist, roomAt } from '../../../src/survival/world';
 import { CLUES, EXIT_AT, PING, SimState, SpotKind, SpotOption, grid, huntersHere, nightK, npcInBed, outfitKnown, torchOn } from '../../../src/survival/sim';
 import { View, tileToCell, toScreen } from '../../../src/survival/render';
@@ -37,7 +38,7 @@ export const TIPS: Record<string, Tip> = {
   ping: { icon: '📡', title: "You've been pinged", text: `Every ${PING.every / 60}h the corp traces you. Get clear or get under a roof, and never be alone on the street.` },
   pingSleep: { icon: '😴', title: 'Pinged in your sleep', text: "They're on their way. Wake up and move, or only sleep behind a door." },
   known: { icon: '👁', title: 'They know your outfit', text: 'Every hunter now spots those clothes from further off. Change them.' },
-  joker: { icon: '🃏', title: 'Jokers', text: 'One-shot tricks from your old crew. Every shard deals a new one.' },
+  joker: { icon: CAT.joker.emoji, title: CAT.joker.Many, text: CAT.joker.blurb },
   clue: { icon: '💾', title: 'Dead drop', text: `Recover all ${CLUES} and the key shows you the backdoor.` },
   exit: { icon: '🚪', title: 'The backdoor', text: `Your way out. It opens at ${EXIT_AT}: be here, then just walk through.` },
   dark: { icon: '🌑', title: 'The dark', text: 'Out of the light, a hunter has to get close to make you out.' },

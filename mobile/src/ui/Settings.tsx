@@ -1,6 +1,7 @@
 // Settings (decision 116): controls (tap to move, or thumb sticks), interface size with a live preview, controller status and
 // button map, sound, tips.
 // Opens from the title, the 📜 log during a run, or the controller's View/Select button; the run pauses while it is open.
+import { CAT } from '../../../src/survival/names';
 import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useGame, useGameObj } from './useGame';
@@ -27,11 +28,11 @@ const MODES: { k: ControlMode; icon: string; name: string }[] = [
 type Bind = [string, string[], string, PadBtn?];
 // Interactability pass (Dec 2026): Ⓐ does the one glowing thing, Ⓨ opens everything else nearby; the map and log moved to the d-pad.
 const PAD_MAP: Bind[] = [
-  ['L stick', ['walk'], 'Move'], ['Ⓐ', ['hand'], 'Act', 'a'], ['Ⓨ', ['more'], 'More nearby', 'y'], ['Ⓑ', ['chevL'], 'Back', 'b'], ['Ⓧ', ['joker'], 'Jokers', 'x'],
+  ['L stick', ['walk'], 'Move'], ['Ⓐ', ['hand'], 'Act', 'a'], ['Ⓨ', ['more'], 'More nearby', 'y'], ['Ⓑ', ['chevL'], 'Back', 'b'], ['Ⓧ', [CAT.joker.glyph], CAT.joker.Many, 'x'],
   ['D-pad ▲', ['map'], 'City map', 'up'], ['D-pad ▼', ['log'], 'Log', 'down'], ['LB · RB', ['fast'], 'Speed', 'rb'], ['Start', ['pause'], 'Pause', 'start'], ['View', ['gear'], 'Settings', 'select'],
 ];
 const KEY_MAP: Bind[] = [
-  ['WASD · ←↑↓→', ['walk'], 'Move'], ['E', ['hand'], 'Act', 'a'], ['F', ['more'], 'More nearby', 'y'], ['Esc', ['chevL'], 'Back', 'b'], ['J', ['joker'], 'Jokers', 'x'], ['M', ['map'], 'City map', 'map'], ['L', ['log'], 'Log', 'log'], ['P', ['pause'], 'Pause', 'start'], ['Tab', ['gear'], 'Settings', 'select'],
+  ['WASD · ←↑↓→', ['walk'], 'Move'], ['E', ['hand'], 'Act', 'a'], ['F', ['more'], 'More nearby', 'y'], ['Esc', ['chevL'], 'Back', 'b'], ['J', [CAT.joker.glyph], CAT.joker.Many, 'x'], ['M', ['map'], 'City map', 'map'], ['L', ['log'], 'Log', 'log'], ['P', ['pause'], 'Pause', 'start'], ['Tab', ['gear'], 'Settings', 'select'],
 ];
 
 export function SettingsSheet({ insets }: { insets: { top: number; bottom: number } }) {

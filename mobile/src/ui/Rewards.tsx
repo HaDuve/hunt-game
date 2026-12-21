@@ -1,5 +1,6 @@
 // The reward layer on screen (decision 170): the XP strip under the needs, pops that float up from where something was
 // earned, the level-up screen with your build (decision 171), and the crew's jobs in the log.
+import { CAT } from '../../../src/survival/names';
 import { ScrollView, Text, View } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { CONTRACTS, RARITY, ROMAN, SET_AT, SKILLS, SKILL_KEYS, TAGS, contractText, luck, offerRank, offerText, setTier, skillMax, skillOffer, skillRank, tagCount, type Rarity, type SkillKey, type Tag } from '../../../src/survival/rpg';
@@ -45,7 +46,7 @@ export function RewardStrip() {
   const breathing = x.sprint || x.breath < 1;
   return (
     <View style={[glass, { flexDirection: 'row', alignItems: 'center', gap: u(8), paddingHorizontal: u(8), height: u(24) }]}>
-      <Info hint={{ title: `Level ${x.level}`, icon: 'star', tone: T.mint, text: 'Street XP: slipping past hunters, good chats, new looks, lost chases and shards all pay. Each level is a skill for this run.' }} label={`Level ${x.level}`} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: u(6), minWidth: 0 }}>
+      <Info hint={{ title: `Level ${x.level}`, icon: 'star', tone: T.mint, text: 'Street XP: slipping past hunters, good chats, new looks, lost chases and shards all pay. Each level installs an implant for this run.' }} label={`Level ${x.level}`} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: u(6), minWidth: 0 }}>
         <Animated.View key={x.level} style={[{ paddingHorizontal: u(5), height: u(16), borderRadius: u(r.xs), justifyContent: 'center', backgroundColor: x.picks ? T.amber : `${T.mint}22`, borderWidth: 1, borderColor: x.picks ? T.amber : `${T.mint}88` }, popChip, x.picks ? blink(900, 0.55) : null]}>
           <Text style={[type.num('xs', '900'), { color: x.picks ? T.amberInk : T.mint }]}>{`LV ${x.level}`}</Text>
         </Animated.View>
@@ -99,7 +100,7 @@ export function LevelUp({ maxWidth, maxHeight }: { maxWidth: number; maxHeight?:
     return (
       <Animated.View key={`b${l.id}`} style={[fill, { alignItems: 'center', justifyContent: 'center', backgroundColor: A.void(0.62) }, grad(`radial-gradient(60% 45% at 50% 46%, ${A.amber(0.26)}, ${A.void(0.6)} 72%)`), fadeIn(140)]}>
         <FocusLevel.Provider value={2}>
-          <Press accessibilityRole="button" accessibilityLabel={`${title}. Continue to pick a skill`} autoFocus noRing sound="none" onPress={() => g.skipLevelBurst()} style={[fill, { cursor: 'pointer' } as never]} />
+          <Press accessibilityRole="button" accessibilityLabel={`${title}. Continue to pick an ${CAT.skill.one}`} autoFocus noRing sound="none" onPress={() => g.skipLevelBurst()} style={[fill, { cursor: 'pointer' } as never]} />
         </FocusLevel.Provider>
         <Animated.View pointerEvents="none" style={[{ alignItems: 'center', justifyContent: 'center' }, kick(hit)]}>
           <Animated.View style={[{ position: 'absolute', width: u(560), height: u(560), borderRadius: u(280) }, grad(`repeating-conic-gradient(from 0deg, ${A.amber(0.22)} 0deg 7deg, transparent 7deg 22deg)`), { maskImage: 'radial-gradient(circle, black 18%, transparent 68%)', WebkitMaskImage: 'radial-gradient(circle, black 18%, transparent 68%)' } as never, lvlRays(big ? 2400 : 1200)]} />
@@ -135,7 +136,7 @@ export function LevelUp({ maxWidth, maxHeight }: { maxWidth: number; maxHeight?:
             </Animated.View>
             <View style={{ flex: 1, gap: u(3), minWidth: 0 }}>
               <Text style={[type.tele('xs', T.amber), { letterSpacing: u(2) }]}>{l.bonus ? 'CREW JOBS DONE' : 'LEVEL UP'}</Text>
-              <Text numberOfLines={1} style={type.title('xl')}>{`${title}: pick a skill`}</Text>
+              <Text numberOfLines={1} style={type.title('xl')}>{`${title}: pick an ${CAT.skill.one}`}</Text>
             </View>
             {l.left ? (
               <View accessible accessibilityLabel={`${l.left} more level-up${l.left === 1 ? '' : 's'} waiting`} style={{ height: u(26), paddingHorizontal: u(9), borderRadius: r.pill, flexDirection: 'row', alignItems: 'center', gap: u(5), backgroundColor: `${T.coral}22`, borderWidth: 1, borderColor: `${T.coral}88` }}>
@@ -257,7 +258,7 @@ export function Build({ preview }: { preview?: { key: SkillKey; rarity: Rarity; 
         <Icon e="hacker" size="sm" color={T.mint} />
         <Text style={[type.tele('xs', T.mint), { letterSpacing: u(2) }]}>YOUR BUILD</Text>
         <View style={{ flex: 1, height: u(1), backgroundColor: `${T.mint}33` }} />
-        <Info hint={{ title: `Luck ${b.luck}`, icon: '🍀', tone: T.amber, text: 'Luck lifts the odds of rare, epic and legendary skills and loot.', rows: [['🍀', `${SKILLS.luck.name} adds up to ${SKILLS.luck.cap}`], ['📟', `${TAGS.tech.name} set adds 1`], ['🫥', 'A full cover streak adds 1']] }} label={`Luck ${b.luck} of ${LUCK_MAX}`} style={{ flexDirection: 'row', alignItems: 'center', gap: u(5) }}>
+        <Info hint={{ title: `Luck ${b.luck}`, icon: '🍀', tone: T.amber, text: `Luck lifts the odds of rare, epic and legendary ${CAT.skill.many} and loot.`, rows: [['🍀', `${SKILLS.luck.name} adds up to ${SKILLS.luck.cap}`], ['📟', `${TAGS.tech.name} set adds 1`], ['🫥', 'A full cover streak adds 1']] }} label={`Luck ${b.luck} of ${LUCK_MAX}`} style={{ flexDirection: 'row', alignItems: 'center', gap: u(5) }}>
           <Icon e="🍀" size="sm" color={b.luck ? T.amber : T.muted} />
           <Pips n={b.luck} of={LUCK_MAX} color={T.amber} size={6} gap={2} />
         </Info>
@@ -265,7 +266,7 @@ export function Build({ preview }: { preview?: { key: SkillKey; rarity: Rarity; 
       {b.tags.map(({ t, n, skills }) => {
         const d = TAGS[t], tier = setTier(n), hot = pTag === t, gain = hot && !preview!.held ? 1 : 0;
         const next = tier === 0 ? d.two : tier === 1 ? d.four : null;
-        const hint = { title: d.name, sub: `${Math.min(n, SET_AT[1])} of ${SET_AT[1]} on the path`, icon: d.icon, tone: tier ? T.amber : T.muted, text: 'Every skill and perk of this kind moves you along. Stars are set bonuses.', rows: [[tier >= 1 ? 'star' : 'lock', d.two], [tier >= 2 ? 'star' : 'lock', d.four]] as [string, string][] };
+        const hint = { title: d.name, sub: `${Math.min(n, SET_AT[1])} of ${SET_AT[1]} on the path`, icon: d.icon, tone: tier ? T.amber : T.muted, text: `Every ${CAT.skill.one} and ${CAT.perk.one} of this kind moves you along. Stars are set bonuses.`, rows: [[tier >= 1 ? 'star' : 'lock', d.two], [tier >= 2 ? 'star' : 'lock', d.four]] as [string, string][] };
         return (
           <Info key={t} hint={hint} label={`${d.name}: ${n} of ${SET_AT[1]}`}>
             <View style={[{ borderRadius: u(r.xs), paddingVertical: u(5), paddingHorizontal: u(7), gap: u(3), borderWidth: 1, borderColor: hot ? RARITY_TONE[preview!.rarity] : tier ? `${T.amber}33` : 'transparent', backgroundColor: hot ? A.white(0.06) : tier ? A.amber(0.05) : T.well }, { transitionProperty: 'border-color, background-color', transitionDuration: 140 } as never]}>
