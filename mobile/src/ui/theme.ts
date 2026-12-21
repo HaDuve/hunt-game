@@ -3,9 +3,11 @@
 // neon magenta and cyan are world, telemetry and crew, mint is good, and ONE red (T.danger) is danger.
 // The neon colours come from the shared palette (src/survival/neon.ts), which the world renderer imports too.
 // No other file under src/ui may contain a hex colour literal: scene art colours live in `RAW` below.
-import { Platform, TextStyle, ViewStyle } from 'react-native';
+import { createContext, useContext } from 'react';
+import { Platform, TextStyle, ViewStyle, useWindowDimensions } from 'react-native';
 import { NEON } from '../../../src/survival/neon';
 import { fonts, SYSTEM_FONTS } from './fonts';
+import type { UiSize } from '../game/game';
 
 export { fonts };
 
@@ -175,14 +177,71 @@ export const C = {
 };
 
 export const sans = Platform.select({ ios: 'System', android: 'sans-serif', default: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' });
-/** System text at a CSS weight. */
-export const font = (size: number, weight: TextStyle['fontWeight'] = '400', extra: TextStyle = {}): TextStyle => ({ fontSize: size, fontWeight: weight, color: T.ink, ...extra });
+// ---------- Interface size (one setting scales every font, icon, target and gap, menus and in-game alike) ----------
+// Every length in src/ui is written in design points: what it measures at the Default size. The Interface size setting
+// picks a scale; `u()` turns design points into screen points at that scale. Components take design points in their props
+// (`<Icon size="md">`, `<IconBtn size={TOUCH}>`) and convert once, where the style is made.
+
+export type { UiSize };
+/** The four steps of the setting and the scale each asks for. */
+export const UI_SIZES: readonly { k: UiSize; name: string; scale: number }[] = [
+  { k: 'small', name: 'Small', scale: 0.9 }, { k: 'default', name: 'Default', scale: 1 }, { k: 'large', name: 'Large', scale: 1.15 }, { k: 'xl', name: 'XL', scale: 1.3 },
+];
+/** The smallest layout the UI is built for, in design points (iPhone SE, first generation). A larger size never makes the
+ *  layout narrower or shorter than this, so nothing can overflow or clip: on a small phone Large and XL stop where it fits. */
+export const MIN_W = 320, MIN_H = 560;
+/** The scale a setting gets on a `w` × `h` screen: as asked, capped so the screen still holds MIN_W × MIN_H design points.
+ *  The cap never takes the scale below 1 (a tiny screen keeps Default, as before the setting). */
+export const fitScale = (size: UiSize, w: number, h: number): number => {
+  const want = UI_SIZES.find((x) => x.k === size)?.scale ?? 1;
+  if (want <= 1) return want;
+  return Math.max(1, Math.min(want, w / MIN_W, h / MIN_H));
+};
+
+let K = 1;
+/** The current scale (screen points per design point). */
+export const uiScale = () => K;
+/** Set by the game screen before it renders anything else. */
+export const setUiScale = (k: number) => { K = k; };
+/** The scale as React context, for memoised components (Icon) that must redraw when it changes. */
+export const ScaleContext = createContext(1);
+export const useUiScale = () => useContext(ScaleContext);
+
+/** Design points to screen points, on a half-point grid. Hairlines (1 pt or less) stay hairlines; strings ('50%', 'auto')
+ *  and undefined pass through. */
+export function u<V extends number | string | undefined>(v: V): V {
+  return (typeof v === 'number' && Math.abs(v) > 1 ? Math.round(v * K * 2) / 2 : v) as V;
+}
+/** A touch target: scales up with the setting, never below its design size (Small shrinks text, not thumbs). */
+export const ut = (n: number) => Math.max(n, u(n));
+/** The screen in design points: breakpoints and column widths are decided in these, then `u()`'d into styles. */
+export function useViewport() {
+  const { width, height } = useWindowDimensions();
+  return { width: width / K, height: height / K };
+}
+
+/** The type scale, in design points: a short ladder and nothing in between.
+ *  micro: counts on badges and meters. xs: keycaps, mono kickers. sm: meta lines, small labels. md: HUD text, card body.
+ *  base: buttons, body. lg: card titles, CTAs, the clock. xl: sheet titles. xxl: headlines. d1, d2: screen titles.
+ *  big, giant: the level-up spectacle only. */
+export const FS = { micro: 9, xs: 10, sm: 11, md: 12.5, base: 14, lg: 16, xl: 19, xxl: 24, d1: 30, d2: 36, big: 64, giant: 120 } as const;
+export type Fs = keyof typeof FS;
+/** The icon scale, in design points. Beside text an icon is about 1.25× the text (md text → sm/md icon). */
+export const IC = { xxs: 8, xs: 12, sm: 14, md: 16, lg: 20, xl: 24, xxl: 32, hero: 44 } as const;
+export type Ic = keyof typeof IC;
+/** A type token (or a size derived in design points, e.g. from the screen) to screen points. */
+export const fsz = (size: Fs | number): number => u(typeof size === 'number' ? size : FS[size]);
+/** An icon token (or a derived design size) to design points. */
+export const icz = (size: Ic | number): number => (typeof size === 'number' ? size : IC[size]);
+
+/** System text at a CSS weight. `size` is a type token (or a derived design size). */
+export const font = (size: Fs | number, weight: TextStyle['fontWeight'] = '400', extra: TextStyle = {}): TextStyle => ({ fontSize: fsz(size), fontWeight: weight, color: T.ink, ...extra });
 export const tabular: TextStyle = { fontVariant: ['tabular-nums'] };
 
 /** A custom family has its weight baked into the file: ask for 'normal' and pick the weight through the family (a CSS or native
  *  bold on top would synthesise a second, fatter face). System fonts keep the CSS weight. */
 const loaded = (family: string, system: string) => family !== system;
-const face = (size: number, weight: TextStyle['fontWeight'], family: string, system: string, extra: TextStyle): TextStyle =>
+const face = (size: Fs | number, weight: TextStyle['fontWeight'], family: string, system: string, extra: TextStyle): TextStyle =>
   font(size, loaded(family, system) ? 'normal' : weight, { fontFamily: family, ...extra });
 
 /** Family and weight for text set outside the scale below (SVG text, one-offs): custom families get weight 'normal' and the weight comes from the family. */
@@ -191,19 +250,21 @@ export const monoFace = (weight: TextStyle['fontWeight'] = '700'): Pick<TextStyl
 export const displayFace = (weight: TextStyle['fontWeight'] = '900'): Pick<TextStyle, 'fontFamily' | 'fontWeight'> =>
   loaded(fonts.display, SYSTEM_FONTS.display) ? { fontFamily: fonts.display, fontWeight: 'normal' } : { fontFamily: fonts.display, fontWeight: weight };
 
-/** The type scale. Display: heavy, tight. Telemetry: mono caps, wide. Body: plain. Numbers: always tabular. */
+/** The type styles. Display: heavy, tight. Telemetry: mono caps, wide. Body: plain. Numbers: always tabular.
+ *  Sizes are FS tokens; line height and tracking follow the size, so they scale with it. */
 export const type = {
-  display: (size = 30): TextStyle => face(size, '900', fonts.display, SYSTEM_FONTS.display, { letterSpacing: -0.4, lineHeight: Math.round(size * 1.06) }),
-  title: (size = 18): TextStyle => face(size, '800', fonts.displaySemi, SYSTEM_FONTS.displaySemi, { letterSpacing: -0.1, lineHeight: Math.round(size * 1.2) }),
-  label: (size = 13): TextStyle => font(size, '700', { lineHeight: Math.round(size * 1.25) }),
-  body: (size = 13): TextStyle => font(size, '400', { color: T.ink2, lineHeight: Math.round(size * 1.38) }),
-  meta: (size = 11.5): TextStyle => font(size, '500', { color: T.muted, lineHeight: Math.round(size * 1.35) }),
+  display: (size: Fs | number = 'd1'): TextStyle => face(size, '900', fonts.display, SYSTEM_FONTS.display, { letterSpacing: u(-0.4), lineHeight: Math.round(fsz(size) * 1.06) }),
+  title: (size: Fs | number = 'lg'): TextStyle => face(size, '800', fonts.displaySemi, SYSTEM_FONTS.displaySemi, { letterSpacing: u(-0.1), lineHeight: Math.round(fsz(size) * 1.2) }),
+  label: (size: Fs | number = 'md'): TextStyle => font(size, '700', { lineHeight: Math.round(fsz(size) * 1.25) }),
+  body: (size: Fs | number = 'md'): TextStyle => font(size, '400', { color: T.ink2, lineHeight: Math.round(fsz(size) * 1.38) }),
+  meta: (size: Fs | number = 'sm'): TextStyle => font(size, '500', { color: T.muted, lineHeight: Math.round(fsz(size) * 1.35) }),
   /** Mono caps for kickers, tags and readouts: the "telemetry" voice. */
-  tele: (size = 10.5, color: string = T.cyan): TextStyle => face(size, '700', fonts.monoMedium, SYSTEM_FONTS.monoMedium, { color, letterSpacing: size * 0.16, textTransform: 'uppercase' }),
-  num: (size = 14, weight: TextStyle['fontWeight'] = '800'): TextStyle => font(size, weight, { fontVariant: ['tabular-nums'], letterSpacing: 0 }),
+  tele: (size: Fs | number = 'xs', color: string = T.cyan): TextStyle => face(size, '700', fonts.monoMedium, SYSTEM_FONTS.monoMedium, { color, letterSpacing: fsz(size) * 0.16, textTransform: 'uppercase' }),
+  num: (size: Fs | number = 'base', weight: TextStyle['fontWeight'] = '800'): TextStyle => font(size, weight, { fontVariant: ['tabular-nums'], letterSpacing: 0 }),
 };
 
-/** Spacing and radii. Containers are crisp (r.sm / r.md); status badges are friendly pills (r.pill). */
+/** Spacing and radii, in design points (read through `u()` like every length). Containers are crisp (r.sm / r.md);
+ *  status badges are friendly pills (r.pill). */
 export const sp = { xs: 4, sm: 6, md: 10, lg: 14, xl: 18, xxl: 24 } as const;
 export const r = { xs: 3, sm: 5, md: 8, lg: 12, pill: 999 } as const;
 
@@ -232,15 +293,10 @@ export const panel: ViewStyle = {
 /** A card inside a sheet or cover. */
 export const card: ViewStyle = { backgroundColor: T.well, borderWidth: 1, borderColor: T.edge, borderRadius: r.md };
 
-/** Primary call to action: amber, dark ink, a hard top highlight. */
-export const cta: ViewStyle = {
-  borderRadius: r.sm, padding: 15, alignItems: 'center', justifyContent: 'center',
-  ...grad(`linear-gradient(180deg, #ffd66e 0%, ${T.amber} 45%, ${T.amberDeep} 100%)`),
-  boxShadow: `0 8px 22px rgba(255,190,50,0.22), inset 0 1px 0 rgba(255,255,255,0.55), inset 0 -2px 0 rgba(0,0,0,0.18)`,
-};
-export const ctaText: TextStyle = { fontSize: 16, fontWeight: '900', color: T.amberInk, letterSpacing: 1.4, textTransform: 'uppercase' };
-/** Thumb targets never go below 44 pt (Apple HIG) / 48 dp (Material) where there is room. */
+/** Thumb targets never go below 44 pt (Apple HIG) / 48 dp (Material) where there is room, at any interface size (`ut`). */
 export const TOUCH = 44;
+/** The compact target for dense rows (close buttons, segmented controls); pair it with hitSlop to reach 44. */
+export const TOUCH_SM = 36;
 
 /** Need meters: the colour says how urgent, never which need (the icon says that). */
 export const needTone = (v: number) => (v > 55 ? T.mint : v > 25 ? T.warn : T.danger);

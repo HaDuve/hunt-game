@@ -5,9 +5,10 @@ import { useState } from 'react';
 import { GestureResponderEvent, Platform, View, ViewStyle } from 'react-native';
 import { CITY, kindOf } from '../../../src/survival/city';
 import { DISTRICT_LORE } from '../../../src/survival/lore';
-import { planAt, planBox } from './mapGeom';
+import { planRect, pressFraction } from './mapGeom';
 import { Press } from './focus';
 import type { HintBody } from './hint';
+import { u } from './theme';
 
 /** What the card says about one district right now. */
 export type DistrictNow = { here?: boolean; hunters?: number; nemesis?: boolean; signal?: boolean; rumour?: boolean; exit?: boolean; friends?: boolean; fresh?: boolean; pin?: boolean };
@@ -29,22 +30,19 @@ export function districtCard(id: number, now: DistrictNow, pick?: string): HintB
 /** `W`×`H`: the map's viewBox; `fit`: the SVG letterboxes inside its box (preserveAspectRatio meet). */
 export function MapHotspots({ W, H, card, onPick, level }: { W: number; H: number; card: (id: number) => HintBody; onPick?: (id: number, fx: number, fy: number) => void; level?: number }) {
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
-  const k = box ? Math.min(box.w / W, box.h / H) : 0, ox = box ? (box.w - W * k) / 2 : 0, oy = box ? (box.h - H * k) / 2 : 0;
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }} onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
       {box ? CITY.map((c) => {
-        const at = planAt(c.id, W, H), sz = planBox(c.id, W, H);
-        const rect = { left: ox + at.x * k, top: oy + at.y * k, width: sz.w * k, height: sz.h * k };
+        const rect = planRect(c.id, W, H, box.w, box.h);
         const pick = (e?: GestureResponderEvent) => {
           if (!onPick) return;
-          const ne = e?.nativeEvent as { locationX?: number; locationY?: number } | undefined;
-          const fx = ne?.locationX !== undefined ? ne.locationX / rect.width : 0.5, fy = ne?.locationY !== undefined ? ne.locationY / rect.height : 0.5;
-          onPick(c.id, Math.max(0, Math.min(1, fx)), Math.max(0, Math.min(1, fy)));
+          const f = pressFraction(e, rect, Platform.OS === 'web');
+          onPick(c.id, f.x, f.y);
         };
         return (
           <Press key={c.id} accessibilityRole={onPick ? 'button' : 'text'} accessibilityLabel={onPick ? `${c.name}: set a waypoint` : c.name} tip={card(c.id)} level={level} noFocus={!onPick} noScale
             sound={onPick ? 'confirm' : 'none'} onPress={(e) => pick(e)} padPress={() => pick()}
-            style={(st) => [{ position: 'absolute', ...rect, borderRadius: 4, borderWidth: 1.5, borderColor: (st as { hovered?: boolean }).hovered ? c.color : 'transparent', backgroundColor: (st as { hovered?: boolean }).hovered ? `${c.color}18` : 'transparent' },
+            style={(st) => [{ position: 'absolute', ...rect, borderRadius: u(4), borderWidth: 1.5, borderColor: (st as { hovered?: boolean }).hovered ? c.color : 'transparent', backgroundColor: (st as { hovered?: boolean }).hovered ? `${c.color}18` : 'transparent' },
               Platform.OS === 'web' ? ({ cursor: onPick ? 'crosshair' : 'help', transitionProperty: 'border-color, background-color', transitionDuration: '140ms' } as unknown as ViewStyle) : null, { boxShadow: (st as { hovered?: boolean }).hovered ? `0 0 14px ${c.color}55` : undefined } as ViewStyle]} />
         );
       }) : null}

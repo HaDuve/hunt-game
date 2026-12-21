@@ -42,7 +42,7 @@ export const TIPS: Record<string, Tip> = {
   exit: { icon: '🚪', title: 'The backdoor', text: `Your way out. It opens at ${EXIT_AT}. Be here.` },
   dark: { icon: '🌑', title: 'The dark', text: 'Out of the light, a hunter has to get close to make you out.' },
   torch: { icon: '🔦', title: 'Flashlight', text: 'In the beam, the dark hides nothing. They sweep it where they lost you.' },
-  lid: { icon: '🗑️', title: 'Under the lid', text: "A slit of street, nothing more. Tap to climb out." },
+  lid: { icon: '🗑️', title: 'Under the lid', text: "Lid down: you only hear footsteps. Nudge a way to peek over that edge; keep going to climb out. Act searches it from inside." },
 };
 const CELL_TIP: Partial<Record<Cell, string>> = { P: 'park', B: 'bench', b: 'bin', F: 'fountain', C: 'cafe', i: 'shop', c: 'cafeIn', l: 'laundry', y: 'library', z: 'shelter', f: 'fence', T: 'phone', N: 'board', K: 'clothes', G: 'gate', S: 'subway', V: 'van' };
 /** Tip priority: 1 what can end your run, 2 what keeps you alive, 3 tricks and shortcuts. */

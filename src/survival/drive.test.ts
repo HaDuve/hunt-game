@@ -1,7 +1,7 @@
 // Direct movement (owner, Dec 2026): the stick, the thumb stick and the keyboard move the hero in the direction you push,
 // step by step, for as long as you push. No waypoint is queued; letting go stops at once.
 import { describe, expect, it } from 'vitest';
-import { DRIVE, drive, fenceHop, grid, inputLocked, newSim, queue, tick } from './sim';
+import { climbOut, DRIVE, drive, fenceHop, grid, inputLocked, newSim, queue, tick } from './sim';
 import { Pos, centre, dist } from './world';
 
 type S = ReturnType<typeof newSim>;
@@ -117,9 +117,14 @@ describe('direct movement', () => {
     const s = newSim(3); calm(s);
     const p = openAt(s); place(s, p);
     queue(s, { kind: 'walk', to: { x: p.x - 10, y: p.y } });
+    // In a dumpster a push only peeks (decision 173); climbing out is its own step.
     s.runner.hiding = true;
     drive(s, { x: 1, y: 0 });
+    expect(s.runner.hiding).toBe(true);
+    expect(s.runner.peek).toBe(0);
+    climbOut(s);
     expect(s.runner.hiding).toBe(false);
+    drive(s, null); drive(s, { x: 1, y: 0 });
     expect(s.runner.queue).toEqual([]);
     run(s, 2);
     expect(s.runner.pos.x).toBeGreaterThan(p.x);

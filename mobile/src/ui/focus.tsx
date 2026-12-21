@@ -6,7 +6,7 @@ import { Platform, Pressable, PressableProps, PressableStateCallbackType, StyleP
 import type { PadFamily } from '../game/pad';
 import { feel, type PressFeel } from './feel';
 import { hints, useHint, type HintBody } from './hint';
-import { T, RAW } from './theme';
+import { T, RAW, u } from './theme';
 
 export type Dir = 'up' | 'down' | 'left' | 'right';
 type Item = { id: string; level: number; seq: number; auto: boolean; node: () => unknown; press: () => void; hold?: { down: () => void; up: () => void }; onFocus?: () => void; tip?: () => HintBody | null | undefined };
@@ -187,5 +187,5 @@ export function Press({ autoFocus, onFocusPad, padPress, noFocus, noRing, level,
 
 /** Wraps a non-pressable (a hold button) so it gets the ring. */
 export function FocusRing({ focused, children, radius = 14 }: { focused: boolean; children: React.ReactNode; radius?: number }) {
-  return <View style={[{ borderRadius: radius }, focused && RING]}>{children}</View>;
+  return <View style={[{ borderRadius: u(radius) }, focused && RING]}>{children}</View>;
 }

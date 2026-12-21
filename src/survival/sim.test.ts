@@ -442,6 +442,8 @@ describe('survival sim', () => {
     run(s, 8);
     expect(s.escort?.npc).toBe(n.id);
     expect(n.stock.couch).toBe(0);
+    // Only favours they actually did count (a contact's card shows them later): the couch yes, the food they didn't have no.
+    expect(n.favours).toEqual({ couch: 1 });
     // Their place is 3–5 blocks away.
     const from = { ...s.runner.pos };
     const homeBlocks = (Math.abs(Math.floor(n.home.x / 8) - Math.floor(from.x / 8)) + Math.abs(Math.floor(n.home.y / 8) - Math.floor(from.y / 8))) / 3;

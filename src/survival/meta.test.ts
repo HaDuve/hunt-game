@@ -120,6 +120,20 @@ describe('meta-progression', () => {
       for (const [a, b] of l.links) expect(Math.abs(l.cells[a].x - l.cells[b].x) + Math.abs(l.cells[a].y - l.cells[b].y)).toBe(1);
     }
   });
+  it('adds what a contact did this run to their record; new contacts keep what they did on the run you met them', () => {
+    const m = newMeta();
+    const app = { skin: 1, hair: 2, len: 1 as const, beard: false };
+    settle(m, sum({ loyal: [{ name: 'Mo', role: 'cleaner', app, key: 'harbor', since: 1, help: { runs: 1, food: 1 } }] }), 1);
+    expect(m.contacts[0].help).toEqual({ runs: 1, food: 1 });
+    settle(m, sum({ met: [{ name: 'Mo', key: 'harbor', favours: { tips: 1, food: 2 } }] }), 2);
+    expect(m.contacts[0].help).toEqual({ runs: 2, food: 3, tips: 1 });
+    // Met but asked for nothing: one more run on record, no made-up favours.
+    settle(m, sum({ met: [{ name: 'Mo', key: 'harbor' }] }), 3);
+    expect(m.contacts[0].help).toEqual({ runs: 3, food: 3, tips: 1 });
+    // A namesake in another district is someone else.
+    settle(m, sum({ met: [{ name: 'Mo', key: 'market', favours: { lift: 1 } }] }), 4);
+    expect(m.contacts[0].help?.lift).toBeUndefined();
+  });
   it('puts a new district into the next run', () => {
     const m = newMeta();
     claim(m, { kind: 'district', key: 'campus' });
