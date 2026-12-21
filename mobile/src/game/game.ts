@@ -40,7 +40,7 @@ export { DAY_CARD_MS, DAY_GOALS, dayCardText, dayGoals, type DayCard } from './d
 export { TIPS, TIP_CALM_MS } from './tips';
 export type { Tip } from './tips';
 import { sceneFor } from '../../../src/survival/titleScene';
-import { GPS, SPEED_MULT, baseTw, Look, View, drawnNpcs, drawnRivals, drawnHunters, moodKnown, drawWorld, setGlows, setPin, type Glow, resetAnims, setRunnerHood, runnerLevel, tileToCell, toCell, toScreen } from '../../../src/survival/render';
+import { GPS, SPEED_MULT, baseTw, Look, View, drawnNpcs, drawnRivals, drawnHunters, moodKnown, drawWorld, setGlows, setPin, type Glow, resetAnims, resetRender, setRunnerHood, runnerLevel, tileToCell, toCell, toScreen } from '../../../src/survival/render';
 import { LANGS, type Lang, N_, localize, setLang, t } from '../../../src/survival/i18n';
 const eqPos = (a: Pos, b: Pos) => a.x === b.x && a.y === b.y;
 
@@ -1379,7 +1379,7 @@ export class Game {
   // ---------- runs ----------
   loadRun(seed: number, plan: RunSetup) {
     this.breakout = null; this.goAt = 0; this.relax = null; this.tipsAfter = 0;
-    this.s = newSim(seed, plan); colourRivals(this.s, this.meta.you.hood); this.speed = 0; resetAnims(); setRunnerHood(HOODS[this.meta.you.hood]?.c); this.menu = null; this.mapOpen = false; this.endAt = 0; this.catchAt = 0; this.catchSeen = [];
+    this.s = newSim(seed, plan); colourRivals(this.s, this.meta.you.hood); this.speed = 0; resetAnims(); resetRender('run'); setRunnerHood(HOODS[this.meta.you.hood]?.c); this.menu = null; this.mapOpen = false; this.endAt = 0; this.catchAt = 0; this.catchSeen = [];
     this.usedThisRun = new Set(); this.waypoints = []; this.gpsPin = null;
     this.spottedThisRun = false; this.spotFreezeUntil = 0; this.alert = null;
     this.levelAt = 0; this.sprintTap = false; this.lvl = null; this.lvlQueue = [];
