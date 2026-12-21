@@ -302,7 +302,8 @@ const ODDS: Record<'chat' | 'food' | 'water' | 'couch' | 'lift', Record<Mood, nu
   lift: { friendly: 0.6, neutral: 0.25, tired: 0.2, busy: 0, suspicious: 0, hostile: 0, loyal: 1 },
 };
 
-type Mover = { pos: Pos; path: Pos[]; progress: number };
+/** `blocked`: game minutes stood in front of someone in the way (solid people, see BODIES). */
+type Mover = { pos: Pos; path: Pos[]; progress: number; blocked?: number };
 export type Npc = Mover & {
   id: number; district: number; role: Role; home: Pos; work: Pos; cafe: Pos; park: Pos;
   idleUntil: number; affinity: number; loyal: boolean;
@@ -507,6 +508,54 @@ function step(m: Mover, speed: number, dt: number) {
     m.progress -= stepLength(m.pos, m.path[0]);
     m.pos = m.path.shift()!;
   }
+}
+/** Solid people (owner, Dec 2026): locals and the other hackers each stand on their own tile. You can't walk through or
+ *  shove them, and bumping into one is not an event (no reaction, no mood): you slide round them, and they wait for you or
+ *  for each other. Held up `side` minutes, a walker steps round; after `pass` minutes (a dead end, two people face to face
+ *  in a doorway) they squeeze past, so nobody is ever stuck. Hunters aren't solid: a grab has to land. */
+export const BODIES = { side: 0.6, pass: 4 };
+const onTile = (a: Pos, b: Pos) => Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5;
+/** The people who block a step here: awake locals out on the street (not the one you spend the night with) and the
+ *  other hackers' bodies in this district. */
+function solidPeople(s: SimState): Mover[] {
+  const out: Mover[] = s.npcs.filter((n) => n && s.stay?.npc !== n.id && !npcInBed(s, n));
+  for (const x of s.rivals ?? []) if (x.d === s.d && x.body) out.push(x.body);
+  return out;
+}
+/** Someone other than `self` stands on tile `p` (you count too, unless you're `self`). */
+export function solidAt(s: SimState, p: Pos, self?: Mover): boolean {
+  const r = s.runner;
+  if (self !== r && !runnerHidden(s) && !r.sleep && onTile(r.pos, p)) return true;
+  return solidPeople(s).some((m) => m !== self && onTile(m.pos, p));
+}
+/** A free neighbouring tile that still heads for `to`, for stepping round someone in the way. */
+function sidestep(s: SimState, g: Grid, m: Mover, to: Pos): Pos | null {
+  let best: Pos | null = null, bd = Infinity;
+  for (const d of DIRS8) {
+    const n = { x: m.pos.x + d.x, y: m.pos.y + d.y };
+    if (!g.canStep(m.pos, n) || solidAt(s, n, m)) continue;
+    const k = dist(n, to);
+    if (k < dist(m.pos, to) + 1 && k < bd) { bd = k; best = n; }
+  }
+  return best;
+}
+/** `step`, for someone solid among solid people: held up by whoever stands on the next tile, they step round, and squeeze
+ *  past only once they've waited BODIES.pass. Someone on the last tile of the walk: they're there (as close as it gets). */
+function walk(s: SimState, m: Mover, speed: number, dt: number) {
+  if (m.path.length && solidAt(s, m.path[0], m)) {
+    if (m.path.length === 1) { m.path = []; m.progress = 0; m.blocked = 0; return; }
+    m.blocked = (m.blocked ?? 0) + dt;
+    if (m.blocked < BODIES.pass) {
+      m.progress = 0;
+      if (m.blocked >= BODIES.side) {
+        const g = grid(s), end = m.path[m.path.length - 1], side = sidestep(s, g, m, m.path[1]);
+        if (side) { m.path = [side, ...g.path(side, end)]; m.blocked = 0; step(m, speed, dt); }
+      }
+      return;
+    }
+  }
+  m.blocked = 0;
+  step(m, speed, dt);
 }
 // Progress carries over a re-plan (hunters re-plan every game minute mid-chase), so no partial step is lost.
 const goTo = (g: Grid, m: Mover, to: Pos) => { m.path = g.path(m.pos, g.nearestWalkable(to)); if (!m.path.length) m.progress = 0; };
@@ -857,7 +906,7 @@ function runBodies(s: SimState, dt: number) {
       b.sayAt = undefined;
     }
     const was = { ...b.pos };
-    step(b, b.speed, dt);
+    walk(s, b, b.speed, dt);
     x.at = { ...b.pos };
     if (b.chaser === null && b.why !== 'passing') {
       const h = hs.filter((h) => h.mode === 'patrol' && h.prey === undefined && s.t >= h.blindUntil && dist(h.pos, b.pos) <= BODY.notice && g.lineOfSight(h.pos, b.pos)).sort((p, q) => dist(p.pos, b.pos) - dist(q.pos, b.pos))[0];
@@ -1064,7 +1113,7 @@ export function drive(s: SimState, v: Pos | null) {
  *  open direction nearest to `u` (sliding along it). */
 function driveStep(s: SimState, u: Pos): Pos | null {
   const r = s.runner, g = grid(s), off = r.driveOff ?? 0;
-  const opts = DIRS8.map((d) => ({ d, cos: (d.x * u.x + d.y * u.y) / Math.hypot(d.x, d.y), open: g.canStep(r.pos, { x: r.pos.x + d.x, y: r.pos.y + d.y }) }))
+  const opts = DIRS8.map((d) => ({ d, cos: (d.x * u.x + d.y * u.y) / Math.hypot(d.x, d.y), open: g.canStep(r.pos, { x: r.pos.x + d.x, y: r.pos.y + d.y }) && !solidAt(s, { x: r.pos.x + d.x, y: r.pos.y + d.y }, r) }))
     .sort((a, b) => b.cos - a.cos);
   const cross = (d: Pos) => u.x * d.y - u.y * d.x;
   const near = opts.slice(0, 2).filter((o) => o.open);
@@ -1638,7 +1687,9 @@ function finishInner(s: SimState, a: Action) {
       else toast(s, `🚪 Sealed until ${EXIT_AT}.`);
     }
     if (a.verb === 'hop' && a.land) {
-      r.pos = grid(s).nearestWalkable(a.land);
+      const g = grid(s), land = g.nearestWalkable(a.land);
+      // Someone standing where you'd land: you come down on the free tile beside them (people are solid).
+      r.pos = solidAt(s, land, r) ? DIRS8.map((d) => ({ x: land.x + d.x, y: land.y + d.y })).find((p) => g.walkable(p) && !solidAt(s, p, r)) ?? land : land;
       r.path = [];
       const vault = sprinting(s);
       if (vault) {
@@ -1951,6 +2002,26 @@ function runChill(s: SimState, i: NonNullable<Runner['idle']>) {
     else toast(s, '🫧 Fresh laundry.');
   }
 }
+/** Walking with a host to their couch or car (owner, Dec 2026: running ahead of the one showing you the way looked off):
+ *  you follow `gap` tiles behind them at their pace, and only hurry when you've dropped more than `catchUp` behind. They
+ *  stop and wait for you once you're `wait` tiles back. Once they're standing at the place, you walk right up beside them. */
+export const FOLLOW = { gap: 2, catchUp: 4, wait: 6 };
+/** The host waits for you when you've fallen behind (and you're not just taking a moment to finish something). */
+const hostWaits = (s: SimState, n: Npc) => s.escort?.npc === n.id && dist(n.pos, s.runner.pos) > FOLLOW.wait;
+function followHost(s: SimState, host: Npc, own: number, dt: number) {
+  const r = s.runner, g = grid(s), d = dist(r.pos, host.pos);
+  const there = !host.path.length && !!s.escort && dist(host.pos, s.escort.at) <= 2;
+  // Where they're headed, a few steps on: you're in front of them when you're past them that way (at the start, when
+  // the way leads back past you). Then you let them go by.
+  const h = host.path[Math.min(3, host.path.length - 1)], hl = h ? dist(h, host.pos) : 0;
+  const inFront = !!h && hl > 0 && ((r.pos.x - host.pos.x) * (h.x - host.pos.x) + (r.pos.y - host.pos.y) * (h.y - host.pos.y)) / hl > 0.5;
+  // Right behind them, or in their way: stand (finish a step under way) till they move on.
+  if (inFront || d <= (there ? 1.5 : FOLLOW.gap)) { if (r.path.length > 1) r.path = r.path.slice(0, 1); if (r.path.length) walk(s, r, Math.min(own, SPEED.npc), dt); else r.progress = 0; return; }
+  // Follow their footsteps: a walk to where they stand, re-planned when they've moved on.
+  const end = r.path[r.path.length - 1];
+  if (!end || dist(end, host.pos) > 1) goTo(g, r, host.pos);
+  walk(s, r, d > FOLLOW.catchUp ? own : Math.min(own, SPEED.npc), dt);
+}
 function runRunner(s: SimState, dt: number) {
   const r = s.runner, g = grid(s);
   if (r.sleep) return;
@@ -1983,9 +2054,9 @@ function runRunner(s: SimState, dt: number) {
       toast(s, e.npc === null ? '🏠 You slip into the safehouse. Safe till morning.' : '🛋️ You crash on their couch. Safe till morning.');
       return;
     }
-    if (!r.path.length) goTo(g, r, e.at);
-    // Keep pace with your host; alone you walk at your own speed.
-    step(r, (e.npc === null ? SPEED.runner : Math.min(SPEED.runner, SPEED.npc * 1.1)) * runnerSlow(s) * feet(s), dt);
+    const own = SPEED.runner * runnerSlow(s) * feet(s);
+    if (e.npc === null) { if (!r.path.length) goTo(g, r, e.at); walk(s, r, own, dt); return; }
+    followHost(s, s.npcs[e.npc], own, dt);
     return;
   }
   if (r.current) {
@@ -2003,17 +2074,18 @@ function runRunner(s: SimState, dt: number) {
   if (!a) {
     if (r.drive) runDrive(s, dt);
     // Let go mid-step: finish that one small step, then stand.
-    else if (r.path.length === 1) step(r, SPEED.runner * runnerSlow(s) * feet(s), dt);
+    else if (r.path.length === 1) walk(s, r, SPEED.runner * runnerSlow(s) * feet(s), dt);
     return;
   }
   const tp = targetPos(s, a);
   const near = a.kind === 'spot' && ['park', 'fence', 'cafe', 'shop', 'cafeIn', 'laundry', 'library', 'shelter'].includes(a.spot) ? 1.5 : a.kind === 'lift' ? ELITE.reach : REACH;
-  const close = a.kind === 'walk' ? eq(r.pos, g.nearestWalkable(tp)) : dist(r.pos, tp) <= near;
+  // A walk to where someone stands ends next to them (people are solid).
+  const close = a.kind === 'walk' ? eq(r.pos, g.nearestWalkable(tp)) || (dist(r.pos, g.nearestWalkable(tp)) < 1.5 && solidAt(s, g.nearestWalkable(tp), r)) : dist(r.pos, tp) <= near;
   if (!close) {
     const goal = r.path[r.path.length - 1];
     if (!goal || dist(goal, tp) > (a.kind === 'npc' ? REACH : 2)) goTo(g, r, tp);
     if (!r.path.length) { r.queue.shift(); toast(s, 'Can’t get there.'); return; }
-    step(r, SPEED.runner * runnerSlow(s) * feet(s), dt);
+    walk(s, r, SPEED.runner * runnerSlow(s) * feet(s), dt);
     return;
   }
   r.path = [];
@@ -2103,17 +2175,17 @@ function runNpcs(s: SimState, dt: number) {
     if (s.callWarn?.npc === n.id) { n.path = []; continue; } // stops and stares, phone in hand
     // Walking you to their place or car, or waiting there for you (a goal on your GPS).
     const e = s.escort?.npc === n.id ? s.escort : s.goal?.npc === n.id ? s.goal : null;
-    if (e) { if (!n.path.length && dist(n.pos, e.at) > 2) goTo(g, n, e.at); step(n, SPEED.npc, dt); continue; }
+    if (e) { if (!n.path.length && dist(n.pos, e.at) > 2) goTo(g, n, e.at); if (!hostWaits(s, n)) walk(s, n, SPEED.npc, dt); continue; }
     // Night: straight to the front door, then inside till morning (no crowd dozing on the street).
     if (npcInBed(s, n)) { n.path = []; continue; }
-    if (bedtime(s.t)) { if (!n.path.length) goTo(g, n, doorOf(n)); step(n, SPEED.npc, dt); continue; }
+    if (bedtime(s.t)) { if (!n.path.length) goTo(g, n, doorOf(n)); walk(s, n, SPEED.npc, dt); continue; }
     const goal = scheduleTarget(n, s.t);
     const there = dist(n.pos, goal) < 6;
     if (!n.path.length && (!there || s.t >= n.idleUntil)) {
       goTo(g, n, there ? inCell(s, g, goal) : goal);
       n.idleUntil = s.t + 15 + rand(s) * 30;
     }
-    step(n, SPEED.npc, dt);
+    walk(s, n, SPEED.npc, dt);
     if (n.memory && s.t - n.memory.t > MEMORY) n.memory = null;
     const r = s.runner;
     // Suspicious people who spot you while you're wanted recognise you from the alerts.
