@@ -29,8 +29,10 @@ export type Look = {
 
 export const defaultLook = (): Look => ({
   exposure: 1.0,
-  bloom: 0.9, bloomThreshold: 1.1, bloomKnee: 0.5, bloomRadius: 0.75,
-  fogColor: new THREE.Color(0.018, 0.02, 0.045), fogDensity: 0.022, fogHeight: 7, fogStart: 4, fogScatter: 0.3,
+  // Bloom is a tight glow on the neon, not a haze over the frame: only light well above white blooms, at 0.4 strength,
+  // and the upsample keeps more of each level's own (sharper) blur than the wide ones.
+  bloom: 0.4, bloomThreshold: 1.5, bloomKnee: 0.4, bloomRadius: 0.55,
+  fogColor: new THREE.Color(0.018, 0.02, 0.045), fogDensity: 0.022, fogHeight: 7, fogStart: 4, fogScatter: 0.15,
   skyTop: new THREE.Color(0.006, 0.006, 0.018), skyHorizon: new THREE.Color(0.06, 0.03, 0.09),
   lift: new THREE.Color(0.0, 0.012, 0.03), gain: new THREE.Color(1.04, 0.98, 1.05), saturation: 1.1, contrast: 1.06,
   vignette: 0.28, grain: 0.02, fringe: 0.8,
@@ -85,10 +87,12 @@ export class NeonPipeline {
       new THREE.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader, depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.NoBlending });
 
     // Prefilter at 1/4: four bilinear taps cover the 4x4 block; each is thresholded on its own so a 1 px neon tube survives.
+    // The taps are Karis-averaged (weighted by 1 / (1 + luma)), so a lone bright pixel (a rain glint, an SSR sparkle)
+    // cannot blow up into a blotchy square halo that crawls from frame to frame.
     this.mPre = mat({ tSrc: { value: null }, uPx: { value: new THREE.Vector2() }, uTh: { value: new THREE.Vector2(1, 0.5) } }, `
       uniform sampler2D tSrc; uniform vec2 uPx; uniform vec2 uTh; varying vec2 vUv;
       vec3 bright(vec3 c) {
-        c = min(c, vec3(32.0));
+        c = min(c, vec3(16.0));
         float m = max(c.r, max(c.g, c.b));
         float s = clamp(m - uTh.x + uTh.y, 0.0, 2.0 * uTh.y); s = s * s / (4.0 * uTh.y + 1e-4);
         return c * (max(s, m - uTh.x) / max(m, 1e-4));
@@ -96,7 +100,9 @@ export class NeonPipeline {
       void main() {
         vec3 a = texture2D(tSrc, vUv + uPx * vec2(-1.0, -1.0)).rgb, b = texture2D(tSrc, vUv + uPx * vec2(1.0, -1.0)).rgb;
         vec3 c = texture2D(tSrc, vUv + uPx * vec2(-1.0, 1.0)).rgb, d = texture2D(tSrc, vUv + uPx).rgb;
-        gl_FragColor = vec4((bright(a) + bright(b) + bright(c) + bright(d)) * 0.25, 1.0);
+        a = bright(a); b = bright(b); c = bright(c); d = bright(d);
+        vec4 w = 1.0 / (1.0 + vec4(max(a.r, max(a.g, a.b)), max(b.r, max(b.g, b.b)), max(c.r, max(c.g, c.b)), max(d.r, max(d.g, d.b))));
+        gl_FragColor = vec4((a * w.x + b * w.y + c * w.z + d * w.w) / (w.x + w.y + w.z + w.w), 1.0);
       }`);
     this.mDown = mat({ tSrc: { value: null }, uPx: { value: new THREE.Vector2() } }, `
       uniform sampler2D tSrc; uniform vec2 uPx; varying vec2 vUv;
@@ -140,11 +146,16 @@ export class NeonPipeline {
         if (isFlat < 0.5) { gl_FragColor = vec4(0.0); return; }
         float onWalk = step(0.1, P.y), pud = puddle(P.xz + onWalk * 13.0, uWet) * (1.0 - 0.6 * onWalk), wetK = uWet * (0.35 + 0.65 * pud);
         if (wetK < 0.02) { gl_FragColor = vec4(0.0); return; }
-        vec2 tilt = ripples(P.xz, uTime, uRain) * pud + (vec2(vnoise(P.xz * 9.0), vnoise(P.xz * 9.0 + 5.0)) - 0.5) * (1.0 - pud) * 0.05;
+        // Fade normal detail finer than a pixel (ripple rings ~0.12 m, asphalt grain ~0.1 m): from a high camera it
+        // aliased into scattered reflection samples, i.e. speckle. fp = ground metres per SSR pixel.
+        float fp = length(fwidth(P.xz));
+        vec2 tilt = ripples(P.xz, uTime, uRain) * pud * (1.0 - smoothstep(0.03, 0.09, fp))
+          + (vec2(vnoise(P.xz * 9.0), vnoise(P.xz * 9.0 + 5.0)) - 0.5) * (1.0 - pud) * 0.05 * (1.0 - smoothstep(0.04, 0.12, fp));
         vec3 N = normalize(vec3(tilt.x, 1.0, tilt.y));
         vec3 V = viewDirTo(P), R = reflect(V, N);
         if (R.y <= 0.0) { gl_FragColor = vec4(0.0); return; }
-        float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+        // No per-pixel jitter: without a temporal filter it showed as noise. The bisection below hides the step banding.
+        const float jit = 0.5;
         float tPrev = 0.0, tHit = -1.0;
         for (int i = 0; i < MAX_STEPS; i++) {
           if (float(i) >= uSteps) break;
