@@ -75,7 +75,7 @@ function Speeds() {
 function JokerButton() {
   const g = useGameObj();
   // Ready to play (Burner phone jokers can be recharging).
-  const j = useGame((x) => ({ n: x.s.jokers.filter((k) => !jokerWait(x.s, k)).length, draft: !!x.s.draft || (x.s.rpg?.picks ?? 0) > 0, took: x.jokerTook }));
+  const j = useGame((x) => ({ n: x.s.jokers.filter((k) => !jokerWait(x.s, k)).length, draft: !!x.s.draft, took: x.jokerTook }));
   const glow = j.took > 0 && Date.now() - j.took < 1000;
   const look = j.draft ? { backgroundColor: T.amber, borderColor: RAW.xffe08a } : !j.n ? { backgroundColor: T.well, borderColor: T.line, opacity: 0.65 } : { backgroundColor: `${T.amber}1a`, borderColor: `${T.amber}88` };
   return (

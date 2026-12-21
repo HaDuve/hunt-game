@@ -12,7 +12,7 @@ import { Hud, Needs } from './Hud';
 import { Dock, DockFrame } from './Dock';
 import { CityMap, Jokers, Log, Overview, Toasts } from './Overlays';
 import { Effects } from './Effects';
-import { BoardSheet, Pops, RewardStrip } from './Rewards';
+import { BoardSheet, LevelUp, Pops, RewardStrip } from './Rewards';
 import { Brief, Lineup, Result, Spoils, Title } from './Covers';
 import { HideoutCaptions, Intro, IntroShots, ServerRoom } from './Intro';
 import { has3D } from '../../../src/survival/render';
@@ -85,6 +85,7 @@ export function GameScreen() {
       <Thumbs width={side ? (width - col) / 2 : width} bottom={thumbsBottom} side={side} />
       <Overview maxWidth={Math.min(sheetW, 460)} bottom={ins.bottom} />
       <Jokers maxWidth={sheetW} />
+      <LevelUp maxWidth={sheetW} />
       <CityMap maxWidth={Math.min(sheetW, 460)} />
       <Log maxWidth={sheetW} maxHeight={height} />
       {ui.started && ui.screen === 'none' ? <KeepAwake /> : null}

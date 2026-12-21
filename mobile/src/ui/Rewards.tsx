@@ -1,14 +1,15 @@
 // The reward layer on screen (decision 170): the XP strip under the needs, pops that float up from where something was
-// earned, the level-up skill draft and your build inside the joker sheet, and the crew's jobs in the log.
+// earned, the level-up screen with your build (decision 171), and the crew's jobs in the log.
 import { ScrollView, Text, View } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { CONTRACTS, RARITY, SKILLS, SKILL_KEYS, TAGS, contractText, offerText, skillOffer, tagCount, luck, type Tag } from '../../../src/survival/rpg';
 import { useGame, useGameObj } from './useGame';
-import { A, font, glass, panel, r, T, tabular, type } from './theme';
+import { A, font, glass, grad, panel, r, RAW, T, tabular, type } from './theme';
 import { Icon, IconText } from './Icon';
 import { CloseBtn, Pips, Section, SheetHead } from './kit';
 import { FocusLevel, Press } from './focus';
-import { blink, fadeIn, popChip, popFloat } from './anim';
+import { blink, fadeIn, flashAt, flipIn, kick, lvlNum, lvlRays, lvlRing, popChip, popFloat, spark, xpFill } from './anim';
+import { LEVEL_BURST_MS, LEVEL_NEXT_MS } from '../game/game';
 
 const popFloatIn = fadeIn(160);
 import { Info } from './hint';
@@ -69,40 +70,107 @@ export function RewardStrip() {
   );
 }
 
-/** The level-up draft inside the joker sheet: three skills, each with a rarity; tap one to take it. */
-export function SkillDraft() {
+/** Sparks flung out on a level-up: even angles, a little jitter, two sizes (fixed, so every burst looks the same). */
+const SPARKS = Array.from({ length: 18 }, (_, i) => {
+  const a = (i / 18) * Math.PI * 2 + (i % 3) * 0.11, d = 120 + ((i * 37) % 5) * 26;
+  return { dx: Math.cos(a) * d, dy: Math.sin(a) * d, size: i % 3 ? 6 : 10, tone: i % 4 === 0 ? T.ink : i % 4 === 2 ? T.mint : T.amber, delay: 300 + (i % 4) * 18 };
+});
+const fill = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 } as const;
+
+/** The level-up screen (decision 171): the run is paused under it. First the burst (rays, a shock ring, sparks, the
+ *  number slamming in, the XP bar filling to a flash), then three skills to pick from beside your build. Never the jokers. */
+export function LevelUp({ maxWidth }: { maxWidth: number }) {
   const g = useGameObj();
-  const d = useGame((x) => {
-    const o = skillOffer(x.s);
-    return o && { picks: x.s.rpg!.picks, cards: o.map((c) => ({ key: c.key, rarity: c.rarity, text: offerText(x.s, c), lit: tagCount(x.s, SKILLS[c.key].tag) + (x.s.rpg!.skills[c.key] ? 0 : 1) })) };
+  const reduced = useReducedMotion();
+  const l = useGame((x) => {
+    if (!x.lvl) return null;
+    const o = skillOffer(x.s), rp = x.s.rpg!;
+    return {
+      id: x.lvl.id, level: x.lvl.level, bonus: x.lvl.bonus, phase: x.lvl.phase, ms: x.lvl.ms, left: x.lvl.left, sel: x.lvlSel,
+      // Where the XP bar stood before it filled: a queued pick starts from full.
+      from: x.lvl.ms === LEVEL_NEXT_MS ? 1 : 0.35,
+      cards: (o ?? []).map((c) => ({ key: c.key, rarity: c.rarity, text: offerText(x.s, c), held: !!rp.skills[c.key], lit: tagCount(x.s, SKILLS[c.key].tag) + (rp.skills[c.key] ? 0 : 1) })),
+    };
   });
-  if (!d) return null;
+  if (!l) return null;
+  const title = l.bonus ? 'Bonus pick' : `Level ${l.level}`;
+  if (l.phase === 'burst') {
+    const big = l.ms === LEVEL_BURST_MS, hit = big ? 320 : 140;
+    return (
+      <Animated.View key={`b${l.id}`} style={[fill, { alignItems: 'center', justifyContent: 'center', backgroundColor: A.void(0.62) }, grad(`radial-gradient(60% 45% at 50% 46%, ${A.amber(0.26)}, ${A.void(0.6)} 72%)`), fadeIn(140)]}>
+        <FocusLevel.Provider value={2}>
+          <Press accessibilityRole="button" accessibilityLabel={`${title}. Continue to pick a skill`} autoFocus noRing sound="none" onPress={() => g.skipLevelBurst()} style={[fill, { cursor: 'pointer' } as never]} />
+        </FocusLevel.Provider>
+        <Animated.View pointerEvents="none" style={[{ alignItems: 'center', justifyContent: 'center' }, kick(hit)]}>
+          <Animated.View style={[{ position: 'absolute', width: 560, height: 560, borderRadius: 280 }, grad(`repeating-conic-gradient(from 0deg, ${A.amber(0.22)} 0deg 7deg, transparent 7deg 22deg)`), { maskImage: 'radial-gradient(circle, black 18%, transparent 68%)', WebkitMaskImage: 'radial-gradient(circle, black 18%, transparent 68%)' } as never, lvlRays(big ? 2400 : 1200)]} />
+          <Animated.View style={[{ position: 'absolute', width: 150, height: 150, borderRadius: 75, borderWidth: 3, borderColor: T.amber }, lvlRing(hit)]} />
+          {big ? <Animated.View style={[{ position: 'absolute', width: 150, height: 150, borderRadius: 75, borderWidth: 2, borderColor: T.mint }, lvlRing(hit + 140, 1100)]} /> : null}
+          {SPARKS.map((p, i) => (
+            <Animated.View key={i} style={[{ position: 'absolute', width: p.size, height: p.size, backgroundColor: p.tone, borderRadius: 1, boxShadow: `0 0 10px ${p.tone}` } as never, spark(p.dx * (big ? 1 : 0.7), p.dy * (big ? 1 : 0.7), p.delay - 320 + hit)]} />
+          ))}
+          <View style={[{ position: 'absolute', width: 340, height: 340, borderRadius: 170 }, grad(`radial-gradient(circle, ${A.void(0.82)} 30%, transparent 70%)`)]} />
+          <Animated.View style={[{ alignItems: 'center', gap: 2 }, lvlNum(Math.max(0, hit - 160))]}>
+            <Text style={[type.tele(13, T.amber), { letterSpacing: 6 }]}>{l.bonus ? 'CREW JOBS DONE' : 'LEVEL UP'}</Text>
+            <Text style={[type.display(l.bonus ? 64 : 120), tabular, { color: T.amber, lineHeight: l.bonus ? 72 : 124, textShadowColor: A.amber(0.85), textShadowRadius: 28, textShadowOffset: { width: 0, height: 0 } }]}>{l.bonus ? 'BONUS' : String(l.level)}</Text>
+          </Animated.View>
+          <View style={{ width: 220, height: 8, marginTop: 14, borderRadius: 4, backgroundColor: T.well, overflow: 'hidden', borderWidth: 1, borderColor: `${T.amber}55` }}>
+            <Animated.View style={[{ height: '100%', backgroundColor: T.mint, borderRadius: 4 }, xpFill(l.from, 60, big ? 300 : 120)]} />
+            <Animated.View style={[fill, { backgroundColor: RAW.white }, flashAt(hit - 20, 420)]} />
+          </View>
+          {l.left ? <Text style={[type.tele(10.5, T.ink2), { marginTop: 12 }]}>{`+${l.left} MORE WAITING`}</Text> : null}
+        </Animated.View>
+        <Animated.View pointerEvents="none" style={[fill, { backgroundColor: A.amber(0.5) }, flashAt(hit, 360, big ? 0.55 : 0.3)]} />
+      </Animated.View>
+    );
+  }
   return (
-    <>
-      <Section>{d.picks > 1 ? `Level up: pick a skill · ${d.picks} waiting` : 'Level up: pick a skill'}</Section>
-      <View style={{ flexDirection: 'row', gap: 8 }}>
-        {d.cards.map((c, i) => {
-          const k = SKILLS[c.key], tone = RARITY_TONE[c.rarity], tag = TAGS[k.tag], completes = c.lit === 2 || c.lit === 4;
-          return (
-            <Press key={c.key} accessibilityRole="button" accessibilityLabel={`${RARITY[c.rarity].name} ${k.name}: ${c.text}`} onPress={() => g.takeSkill(i)} sound="none"
-              style={(st) => [{ cursor: 'pointer' } as never, { flex: 1, alignItems: 'center', gap: 4, paddingTop: 10, paddingBottom: 9, paddingHorizontal: 6, borderRadius: r.sm, minHeight: 128, borderWidth: 1, borderColor: `${tone}${c.rarity ? 'cc' : '55'}`, backgroundColor: (st as { hovered?: boolean }).hovered ? A.white(0.09) : T.wellHi, boxShadow: c.rarity >= 2 ? `0 0 16px ${tone}66` : `0 6px 14px ${A.black(0.35)}`, transform: [{ translateY: st.pressed ? 1 : 0 }] } as never]}>
-              <Text style={[type.tele(8.5, tone), { letterSpacing: 1 }]}>{RARITY[c.rarity].name.toUpperCase()}</Text>
-              <View style={{ width: 40, height: 40, borderRadius: r.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: `${tone}1c`, borderWidth: 1, borderColor: `${tone}77` }}><Icon e={k.icon} size={20} color={tone} /></View>
-              <Text style={font(11.5, '800', { textAlign: 'center', lineHeight: 13.5 })}>{k.name}</Text>
-              <Text style={font(10, '500', { textAlign: 'center', color: T.ink2, lineHeight: 12.5 })}>{c.text}</Text>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 'auto' }}>
-                <Text style={[type.tele(8.5, completes ? T.amber : T.muted)]}>{`${tag.name.toUpperCase()} ${c.lit}`}</Text>
+    <Animated.View key={`p${l.id}`} style={[fill, { justifyContent: 'center', alignItems: 'center', padding: 12 }, grad(`radial-gradient(90% 60% at 50% 35%, ${A.amber(0.14)}, ${A.void(0.88)} 70%)`), reduced ? fadeIn(160) : null]}>
+      <FocusLevel.Provider value={2}>
+        <View style={[panel, { width: '100%', maxWidth, padding: 14, gap: 12, overflow: 'hidden', borderColor: `${T.amber}55` }]}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <Animated.View style={[{ width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: `${T.amber}1f`, borderWidth: 2, borderColor: T.amber, boxShadow: `0 0 22px ${A.amber(0.45)}` } as never, reduced ? null : lvlNum(0)]}>
+              {l.bonus ? <Icon e="star" size={24} color={T.amber} /> : <Text style={[type.display(24), tabular, { color: T.amber }]}>{String(l.level)}</Text>}
+            </Animated.View>
+            <View style={{ flex: 1, gap: 3, minWidth: 0 }}>
+              <Text style={[type.tele(10, T.amber), { letterSpacing: 2 }]}>{l.bonus ? 'CREW JOBS DONE' : 'LEVEL UP'}</Text>
+              <Text numberOfLines={1} style={type.title(19)}>{`${title}: pick a skill`}</Text>
+            </View>
+            {l.left ? (
+              <View style={{ height: 24, paddingHorizontal: 9, borderRadius: r.pill, justifyContent: 'center', backgroundColor: `${T.coral}22`, borderWidth: 1, borderColor: `${T.coral}88` }}>
+                <Text style={[type.num(11, '800'), { color: T.coral }]}>{`+${l.left} next`}</Text>
               </View>
-            </Press>
-          );
-        })}
-      </View>
-    </>
+            ) : null}
+          </View>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            {l.cards.map((c, i) => {
+              const k = SKILLS[c.key], tone = RARITY_TONE[c.rarity], tag = TAGS[k.tag], completes = c.lit === 2 || c.lit === 4;
+              return (
+                <Animated.View key={`${l.id}${c.key}`} style={[{ flex: 1 }, reduced ? null : flipIn(i * 70, 420)]}>
+                  <Press accessibilityRole="button" accessibilityLabel={`${RARITY[c.rarity].name} ${k.name}: ${c.text}`} onPress={() => g.takeSkill(i)} sound="none" autoFocus={i === l.sel} onFocusPad={() => g.selectSkill(i)}
+                    onHoverIn={() => g.selectSkill(i)}
+                    style={(st) => { const hov = !!(st as { hovered?: boolean }).hovered; return [{ cursor: 'pointer' } as never, { flex: 1, alignItems: 'center', gap: 5, paddingTop: 12, paddingBottom: 10, paddingHorizontal: 6, borderRadius: r.sm, minHeight: 168, borderWidth: c.rarity ? 1.5 : 1, borderColor: hov ? tone : `${tone}${c.rarity ? 'cc' : '55'}`, backgroundColor: hov ? A.white(0.09) : T.wellHi, boxShadow: c.rarity >= 1 ? `0 0 ${c.rarity >= 2 ? 22 : 12}px ${tone}${c.rarity >= 2 ? '77' : '44'}, 0 8px 18px ${A.black(0.4)}` : `0 8px 18px ${A.black(0.4)}`, transform: [{ translateY: st.pressed ? 1 : hov ? -3 : 0 }], transitionProperty: 'transform', transitionDuration: 140 } as never]; }}>
+                    <Text style={[type.tele(9, tone), { letterSpacing: 1.5 }]}>{RARITY[c.rarity].name.toUpperCase()}</Text>
+                    <View style={{ width: 48, height: 48, borderRadius: r.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: `${tone}1c`, borderWidth: 1, borderColor: `${tone}88` }}><Icon e={k.icon} size={24} color={tone} /></View>
+                    <Text style={font(12.5, '800', { textAlign: 'center', lineHeight: 15 })}>{k.name}</Text>
+                    <Text style={font(10.5, '500', { textAlign: 'center', color: T.ink2, lineHeight: 13 })}>{c.text}</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 'auto' }}>
+                      <Text style={type.tele(8.5, completes ? T.amber : T.muted)}>{`${tag.name.toUpperCase()} ${c.lit}`}</Text>
+                      <Text style={type.tele(8.5, c.held ? T.cyan : T.mint)}>{c.held ? '· UP' : '· NEW'}</Text>
+                    </View>
+                  </Press>
+                </Animated.View>
+              );
+            })}
+          </View>
+          <Build empty="Your first skill starts your build. Two of a tag light a set bonus, four light a bigger one." />
+        </View>
+      </FocusLevel.Provider>
+    </Animated.View>
   );
 }
 
-/** What you hold this run: skills by tag, lit sets, Luck. */
-export function Build() {
+/** What you hold this run: skills by tag, lit sets, Luck. Shown on the level-up screen, never with the jokers. */
+export function Build({ empty }: { empty?: string }) {
   const b = useGame((x) => {
     const rp = x.s.rpg;
     if (!rp) return null;
@@ -110,7 +178,7 @@ export function Build() {
     const tags = (Object.keys(TAGS) as Tag[]).map((t) => ({ t, n: tagCount(x.s, t) })).filter((y) => y.n > 0);
     return held.length || tags.length ? { held, tags, luck: luck(x.s) } : null;
   });
-  if (!b) return null;
+  if (!b) return empty ? <><Section>Your build</Section><Text style={type.meta(12)}>{empty}</Text></> : null;
   return (
     <>
       <Section right={<Text style={type.tele(9.5, b.luck ? T.amber : T.muted)}>{`LUCK ${b.luck}`}</Text>}>Your build</Section>

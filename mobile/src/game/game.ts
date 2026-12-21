@@ -131,6 +131,8 @@ export const SPOT_FREEZE_MS = 1600;
 export const STEER = { dead: 0.15, repeatMs: 380, repeatEveryMs: 150, holdMs: 700 };
 /** Holding a direction against a menu's edge this long closes it and walks on that way (decision 136). */
 export const EDGE_CLOSE_MS = 500;
+/** The level-up screen: how long the burst plays before the three skills deal in; a queued pick's burst is shorter. */
+export const LEVEL_BURST_MS = 1400, LEVEL_NEXT_MS = 750;
 /** What Act reaches: people within this many tiles, spots in the cells (8 tiles each) up to two away (was 11 tiles and the
  *  ring of cells right around you; widened so standing between two things lets you pick either). */
 export const ACT_REACH = 16;
@@ -307,6 +309,12 @@ export class Game {
   private sprintKey = false; private sprintStick = false; private sprintTap = false; private lastTapAt = 0;
   /** A level-up just landed: the joker button glows until you open it. */
   levelAt = 0;
+  /** The level-up screen (decision 171): the run pauses, a burst plays, then three skills. One at a time; more wait in line. */
+  lvl: { id: number; level: number; bonus: boolean; at: number; ms: number; phase: 'burst' | 'pick'; left: number } | null = null;
+  /** The skill card a controller, keyboard or the thumb button would take. */
+  lvlSel = 0;
+  /** The level each banked pick came from, oldest first (a bonus pick from the crew's jobs says so). */
+  private lvlQueue: { level: number; bonus: boolean }[] = [];
   /** The leaderboard (decision 170): how the last run stands, and the board sheet on the title. */
   board: Board;
   standing: Standing | null = null;
@@ -346,7 +354,7 @@ export class Game {
   /** Overlays from the dock pause the game; the speed buttons show ❚❚ while they're open. */
   shownSpeed() { return this.tip || this.paused() ? 0 : this.speed; }
   /** An overlay holds the clock: map, log, jokers or settings (not while travelling). */
-  paused() { return this.settingsOpen || (!this.s.travel && (this.mapOpen || this.logOpen || this.jOpen)); }
+  paused() { return this.settingsOpen || !!this.lvl || (!this.s.travel && (this.mapOpen || this.logOpen || this.jOpen)); }
   setLayout(w: number, h: number, top: number, bottom: number) {
     this.view.w = w; this.view.h = h; this.layout = { top, bottom };
   }
@@ -500,20 +508,49 @@ export class Game {
   }
   openJokers() {
     sfx.sfx('cards');
-    if (this.jOpen || inputLocked(this.s) || this.s.result) return;
+    if (this.jOpen || this.lvl || inputLocked(this.s) || this.s.result) return;
     this.jOpen = true; this.menu = null;
-    this.levelAt = 0;
     this.jSel = this.s.draft ? { kind: 'draft', i: 0 } : this.s.jokers.length ? { kind: 'hand', i: 0 } : null;
     this.emit();
   }
   closeJokers() { if (!this.jOpen) return; this.jOpen = false; this.jSel = null; if (this.speed === 0) this.speed = 1; this.emit(); }
-  /** Take one of the three skills a level-up offers (decision 170). The menu stays open while more picks wait. */
+  /** A level-up can take the screen now: in a run, on foot, nothing else mid-beat (a tip, a cutscene, a trip, settings). */
+  private levelReady() {
+    const s = this.s;
+    return this.started && !s.result && !s.travel && !inputLocked(s) && this.screen === 'none' && !this.overview && !this.breakout && !this.cine
+      && !this.departFx && !this.arriveFx && !this.tip && !this.settingsOpen && !this.flags.ending && !this.flags.deploying;
+  }
+  /** Opens the level-up screen for the oldest banked pick (decision 171): the run pauses and the burst plays; anything
+   *  else open (jokers, map, log, a menu) gives way. `next` is a queued pick right after the last: a shorter burst. */
+  private openLevelUp(now: number, next = false) {
+    const rp = this.s.rpg;
+    if (!rp || rp.picks <= 0) return;
+    const q = this.lvlQueue.shift() ?? { level: rp.level, bonus: false };
+    this.jOpen = false; this.jSel = null; this.mapOpen = false; this.logOpen = false; this.menu = null;
+    const ms = this.reducedMotion ? 0 : next ? LEVEL_NEXT_MS : LEVEL_BURST_MS;
+    this.lvl = { id: this.uid++, ...q, at: now, ms, phase: ms ? 'burst' : 'pick', left: rp.picks - 1 };
+    this.lvlSel = 0;
+    sfx.levelUp(next ? 0.6 : 1);
+    sfx.buzz(next ? [20, 30, 40] : [25, 35, 25, 35, 40, 60, 110]);
+    this.levelAt = now;
+    this.emit();
+  }
+  /** Tap, Ⓐ or back during the burst: straight to the three skills. */
+  skipLevelBurst() { if (this.lvl?.phase === 'burst') { this.lvl = { ...this.lvl, phase: 'pick' }; this.emit(); } }
+  selectSkill(i: number) { if (this.lvl && this.lvlSel !== i) { this.lvlSel = i; sfx.tick(0.8); this.emit(); } }
+  /** Take one of the three skills a level-up offers (decision 170). The next banked pick follows at once; after the
+   *  last, the run carries on. */
   takeSkill(i: number) {
+    if (this.lvl?.phase === 'burst') return;
     const o = pickSkill(this.s, i);
     if (!o) return;
-    sfx.pickup(6 + o.rarity * 3); sfx.buzz(o.rarity >= 2 ? [30, 40, 60] : 20);
-    this.jokerTook = Date.now();
-    if (!skillOffer(this.s) && !this.s.draft) this.closeJokers();
+    sfx.pickup(6 + o.rarity * 3); sfx.chime(o.rarity >= 2 ? [784, 988, 1175, 1568, 1976] : [784, 1175, 1568]); sfx.buzz(o.rarity >= 2 ? [30, 40, 60] : 20);
+    this.pulseFx(o.rarity >= 3 ? 'gold' : o.rarity >= 1 ? 'joker' : 'good');
+    if (this.lvl) {
+      this.lvl = null;
+      if (skillOffer(this.s) && this.levelReady()) this.openLevelUp(this.frameNow, true);
+      else if (this.speed === 0) this.speed = 1;
+    }
     this.emit();
   }
   toggleJokers() { if (this.jOpen) this.closeJokers(); else this.openJokers(); }
@@ -540,9 +577,9 @@ export class Game {
     sfx.sfx('tap'); sfx.whoosh(0.8);
     this.emit();
   }
-  toggleLog() { sfx.sfx('paper'); this.logOpen = !this.logOpen; this.unread = 0; this.mapOpen = false; this.emit(); }
+  toggleLog() { if (this.lvl) return; sfx.sfx('paper'); this.logOpen = !this.logOpen; this.unread = 0; this.mapOpen = false; this.emit(); }
   closeLog() { this.logOpen = false; this.emit(); }
-  toggleMap() { sfx.sfx('paper'); this.mapOpen = !this.mapOpen; this.logOpen = false; this.emit(); }
+  toggleMap() { if (this.lvl) return; sfx.sfx('paper'); this.mapOpen = !this.mapOpen; this.logOpen = false; this.emit(); }
   closeMap() { if (!this.s.travel) { this.mapOpen = false; this.emit(); } }
   closeMenu() { this.menu = null; sfx.sfx('close'); this.emit(); }
   pickItem(it: MenuItem) {
@@ -565,6 +602,8 @@ export class Game {
     if (this.screen !== 'none' || !this.started || this.s.result) return false;
     if (this.overview) { this.endOverview(); return true; }
     if (this.tip) { this.dismissTip(); return true; }
+    // The level-up waits for its pick: back only skips the burst.
+    if (this.lvl) { this.skipLevelBurst(); return true; }
     if (this.jOpen) { this.closeJokers(); return true; }
     if (this.curMenu()) { this.closeMenu(); return true; }
     if (this.logOpen) { this.closeLog(); return true; }
@@ -954,6 +993,7 @@ export class Game {
     if (!this.started || s.result || s.travel || this.screen !== 'none') return;
     if (this.overview) { this.endOverview(); return; }
     if (this.tip) { this.dismissTip(); return; }
+    if (this.lvl) { if (this.lvl.phase === 'burst') this.skipLevelBurst(); else this.takeSkill(this.lvlSel); return; }
     if (this.jOpen) { this.confirmJoker(); return; }
     if (inputLocked(s)) { sfx.sfx('locked'); return; }
     const m = this.curMenu();
@@ -967,6 +1007,11 @@ export class Game {
   /** Moves the controller highlight: the menu is a 3-wide grid, joker cards and spoils cards a row. */
   menuMove(dir: 'up' | 'down' | 'left' | 'right') {
     const step = { up: -3, down: 3, left: -1, right: 1 }[dir];
+    if (this.lvl) {
+      const n = skillOffer(this.s)?.length ?? 0;
+      if (n && this.lvl.phase === 'pick' && (dir === 'left' || dir === 'right')) this.selectSkill((this.lvlSel + Math.sign(step) + n) % n);
+      return;
+    }
     if (this.jOpen && this.jSel) {
       const list = this.jSel.kind === 'draft' ? this.s.draft ?? [] : this.s.jokers;
       if (list.length) this.selectJoker(this.jSel.kind, (this.jSel.i + Math.sign(step) + list.length) % list.length);
@@ -1064,7 +1109,7 @@ export class Game {
     // (holding it on the hold-to-deploy button); Ⓑ backs out (decision 118).
     const fn = this.focusNav;
     if (f.name) fn?.show();
-    const uiUp = this.screen !== 'none' || this.settingsOpen || this.jOpen || this.mapOpen || this.logOpen || !!this.overview || !!this.tip;
+    const uiUp = this.screen !== 'none' || this.settingsOpen || !!this.lvl || this.jOpen || this.mapOpen || this.logOpen || !!this.overview || !!this.tip;
     const aDown = f.down.has('a') || f.down.has('start'), aWas = this.padPrev.has('a') || this.padPrev.has('start');
     // Pushing past the edge: a hold, never a tap, closes the menu (decision 136).
     if (!dir || (this.edgePush && this.edgePush.dir !== dir) || !this.edgeClosable()) this.setEdge(null, now);
@@ -1122,7 +1167,7 @@ export class Game {
     this.s = newSim(seed, plan); colourRivals(this.s, this.meta.you.hood); this.speed = 0; resetAnims(); setRunnerHood(HOODS[this.meta.you.hood]?.c); this.bubbles = []; this.radio = null; this.saidAt.clear(); this.saysLater.clear(); this.menu = null; this.mapOpen = false; this.endAt = 0; this.catchAt = 0; this.catchSeen = [];
     this.prev = null; this.usedThisRun = new Set(); this.waypoints = []; this.gpsPin = null;
     this.spottedThisRun = false; this.spotFreezeUntil = 0; this.alert = null;
-    this.pops = []; this.fxSeen = 0; this.ladder = 0; this.hitStopUntil = 0; this.slowUntil = 0; this.levelAt = 0; this.sprintTap = false;
+    this.pops = []; this.fxSeen = 0; this.ladder = 0; this.hitStopUntil = 0; this.slowUntil = 0; this.levelAt = 0; this.sprintTap = false; this.lvl = null; this.lvlQueue = [];
     this.flags = { chased: false, starving: false, deploying: false, ending: false, endKind: '', cinebars: false, catchPhase: '' };
     this.beat = null; this.fx = null;
     this.view.cam = tileToCell(this.s.runner.pos); this.base.cam = { ...this.view.cam }; this.overview = null; this.escortShown = this.s.escort;
@@ -1811,9 +1856,9 @@ export class Game {
     if (e.kind === 'grade') { this.popAt(e, `${e.text} +${e.v}`, e.text === 'S' ? 'gold' : 'good', undefined, true); sfx.buzz(e.text === 'S' ? [30, 40, 30, 40, 60] : 20); }
     if (e.kind === 'level') {
       this.levelAt = now;
-      // A pop, never a card: a level-up must not cover the street or another beat (decision 88).
-      this.popAt(e, e.text === 'bonus' ? 'SKILL PICK' : `LEVEL ${e.v}`, 'gold', 'star', true);
-      this.pulseFx('gold'); sfx.chime([523, 659, 784, 1047]); sfx.buzz([20, 30, 50]);
+      this.lvlQueue.push({ level: e.v ?? this.s.rpg?.level ?? 1, bonus: e.text === 'bonus' });
+      // The level-up screen takes it from here (decision 171). On a trip or behind a door it waits: a pop says so.
+      if (!this.levelReady()) { this.popAt(e, e.text === 'bonus' ? 'SKILL PICK' : `LEVEL ${e.v}`, 'gold', 'star', true); this.pulseFx('gold'); sfx.chime([523, 659, 784, 1047]); sfx.buzz([20, 30, 50]); }
     }
     if (e.kind === 'loot') {
       const tier = e.tier ?? 0;
@@ -1933,7 +1978,7 @@ export class Game {
     this.timeScale += ((this.tip ? 0 : now < this.slowUntil ? 0.35 : 1) - this.timeScale) * Math.min(1, dtMs / 120);
     if (this.timeScale < 0.01 || now < this.spotFreezeUntil || now < this.hitStopUntil) this.timeScale = 0;
     if (s.result && !this.endAt) {
-      this.menu = null; this.mapOpen = this.logOpen = false; this.jOpen = false;
+      this.menu = null; this.mapOpen = this.logOpen = false; this.jOpen = false; this.lvl = null;
       this.endAt = now + (s.result.kind === 'collapsed' ? 4800 : CINE.ms + 900);
       this.ending(now);
     }
@@ -1981,12 +2026,14 @@ export class Game {
     this.checkPin();
     this.nightCues();
     this.checkTips(now);
-    if (s.draft && this.draftShown !== s.draft && !this.tip && !this.jOpen) { this.draftShown = s.draft; this.openJokers(); }
+    if (this.lvl?.phase === 'burst' && now - this.lvl.at >= this.lvl.ms) { this.lvl = { ...this.lvl, phase: 'pick' }; this.emit(); }
+    if (!this.lvl && (s.rpg?.picks ?? 0) > 0 && this.levelReady()) this.openLevelUp(now);
+    if (s.draft && this.draftShown !== s.draft && !this.tip && !this.jOpen && !this.lvl) { this.draftShown = s.draft; this.openJokers(); }
     if (this.screen === 'none' && s.result && this.endAt && now >= this.endAt) { this.settleRun(); this.screen = 'result'; this.later(() => { sfx.slam(); sfx.buzz(60); }, 150); if (s.result.kind === 'win') this.later(() => sfx.chime(), 400); }
     this.updateToasts(now);
     this.dt = dtMs;
     // The HUD follows the clock and needs at 15 Hz; anything event-like (a toast, tip, card, overlay) shows the same frame.
-    const sig = `${this.screen}|${this.tip?.key}|${this.toasts.map((t) => t.id + (t.out ? 'o' : '')).join()}|${this.beat?.id}|${this.radio?.id}|${this.fx?.id}|${this.loccard?.id}|${this.alertbar}|${this.flash}|${this.jOpen}|${this.mapOpen}|${this.logOpen}|${this.settingsOpen}|${this.menu ? 1 : 0}|${Object.values(this.flags).join()}|${s.runner.queue.length}`;
+    const sig = `${this.screen}|${this.tip?.key}|${this.toasts.map((t) => t.id + (t.out ? 'o' : '')).join()}|${this.beat?.id}|${this.radio?.id}|${this.fx?.id}|${this.loccard?.id}|${this.alertbar}|${this.flash}|${this.jOpen}|${this.lvl?.id}${this.lvl?.phase}|${this.mapOpen}|${this.logOpen}|${this.settingsOpen}|${this.menu ? 1 : 0}|${Object.values(this.flags).join()}|${s.runner.queue.length}`;
     if (sig !== this.uiSig || now - this.lastEmit >= 66) { this.uiSig = sig; this.lastEmit = now; this.emit(); }
     return true;
   }
