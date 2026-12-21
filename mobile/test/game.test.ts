@@ -1,7 +1,7 @@
 // The app's screen logic (src/game/game.ts) without React: the same flow the browser build's ui.ts runs.
 import { beforeEach, describe, expect, it } from 'vitest';
 import { STOP_BACK, roadToward } from '../../src/survival/gpsRoute';
-import { ACT_HOLD, ACT_MAX, ACT_PEOPLE, ENGAGE_ZOOM, nextHop, ARRIVE_MS, BREAKOUT, CINE, DEPART_MS, DEPLOY, Game, orderNearby, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
+import { bond, pickPerson, ACT_HOLD, ACT_MAX, ACT_PEOPLE, ENGAGE_ZOOM, nextHop, ARRIVE_MS, BREAKOUT, CINE, DEPART_MS, DEPLOY, Game, orderNearby, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
 import { lidRainPlaying, setAudioPlatform, unlock } from '../../src/survival/audio';
 import { fakePlatform } from '../../src/survival/fakeAudio';
 import { MIN_PER_SEC, START, fenceHop, grid, newSim, queue, roofs, spotsNear } from '../../src/survival/sim';
@@ -1323,6 +1323,31 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
     const opened = g.curMenu();
     expect(opened?.title).not.toBe('✋ Nearby');
     expect(opened?.title).toContain(pick.label.replace(/ [←↑→↓↖↗↘↙].*$/, ''));
+  });
+
+  it('a loyal friend in a crowd comes first, in the Nearby list and under a tap or the mouse (owner QA, Dec 2026)', () => {
+    deployed(); clk.advance(3000, g);
+    g.skipTips(); g.tip = null;
+    const people = g.s.npcs.filter(Boolean);
+    const n0 = people[0];
+    people.forEach((n, i) => { n.pos = { x: n0.pos.x + (i % 5) * 0.2, y: n0.pos.y }; n.loyal = false; n.affinity = 0; n.informant = false; });
+    g.s.runner.pos = { ...grid(g.s).nearestWalkable({ x: n0.pos.x - 1, y: n0.pos.y }) };
+    const strangers = g.actTargets().filter((t) => t.kind === 'npc');
+    expect(strangers.length).toBeGreaterThan(1);
+    // The farthest person in reach (not even among the three nearest) is the friend.
+    const far = [...people].filter((n) => dist(n.pos, g.s.runner.pos) <= 3).sort((a, b) => dist(b.pos, g.s.runner.pos) - dist(a.pos, g.s.runner.pos))[0];
+    far.loyal = true; far.affinity = 3;
+    const ts = g.actTargets();
+    expect(ts[0]).toMatchObject({ kind: 'npc', id: far.id });
+    expect(g.actTarget()!.primary!.verb).toBe('chat');
+    // Of the people under the pointer, the most loyal; strangers by distance.
+    const a = people.find((n) => n !== far)!, b = people.find((n) => n !== far && n !== a)!;
+    expect(pickPerson(g.s, [{ n: a, d: 1 }, { n: far, d: 9 }, { n: b, d: 4 }])!.n).toBe(far);
+    b.affinity = 1;
+    expect(pickPerson(g.s, [{ n: a, d: 1 }, { n: b, d: 4 }])!.n).toBe(b);
+    b.informant = true;
+    expect(pickPerson(g.s, [{ n: a, d: 1 }, { n: b, d: 4 }])!.n).toBe(a);
+    expect(bond(g.s, far)).toBeGreaterThan(bond(g.s, a));
   });
 
   it('a crowd in reach offers at most three people (told apart by direction), all ordered by distance', () => {

@@ -214,7 +214,7 @@ describe('the title, save slots and finale render in neon noir (#62)', () => {
     const html = render(h(Title, { insets }));
     expect(text(html)).toContain('SURVIVE');
     expect(text(html)).toContain('THE CITY');
-    expect(html).toContain('Break the story: 2 of 3 copies of the evidence out, 1 copy to go');
+    expect(html).toContain('Stop the corporation: 2 of 3 copies of the evidence out, 1 copy to go');
     expect(html).toContain('Start run 5');
     expect(html).toContain(T.magenta); // THE CITY is the magenta half of the lockup
   });
@@ -228,7 +228,7 @@ describe('the title, save slots and finale render in neon noir (#62)', () => {
     const t = text(html);
     expect(t).toContain('3 of 3 copies out');
     expect(t).toContain('City Herald');
-    expect(t).toContain('THE STORY BREAKS');
+    expect(t).toContain('THE CORP FALLS');
     for (const c of g.meta.crew) expect(t.toUpperCase()).toContain(c.alias.toUpperCase());
     // One city screen per copy out: the strip's label names the count and holds one 54 px screen per crew member.
     expect(html).toContain('3 city screens show the leak');
@@ -293,7 +293,7 @@ describe('New Game+ is a surprise until the credits roll (decision 182)', () => 
     ended('win');
     const html = render(h(Result, { insets }));
     expect(html2(html)).not.toMatch(SPOIL);
-    expect(html).toContain('Break the story: 3 of 3 copies of the evidence out');
+    expect(html).toContain('Stop the corporation: 3 of 3 copies of the evidence out');
   });
   it('the twist: the credits roll, then the corp hijacks them and New Game+ is named for the first time', async () => {
     const { Finale } = await import('../src/ui/Campaign');
@@ -311,12 +311,12 @@ describe('New Game+ is a surprise until the credits roll (decision 182)', () => 
     expect(text(html)).toMatch(/New Game\+/);
     expect(text(html)).toContain('The leak starts over');
   });
-  it('after the twist the title wears the crown and the goal becomes "break it again"', async () => {
+  it('after the twist the title wears the crown and the goal becomes "stop them again"', async () => {
     const { Title } = await import('../src/ui/Covers');
     g.meta.ng = 1; g.meta.runs = 12; g.meta.crew = crew(1);
     const html = render(h(Title, { insets }));
     expect(html).toContain('New Game+ 1');
-    expect(html).toContain('Break it again: 1 of 3 copies of the evidence out');
+    expect(html).toContain('Stop them again: 1 of 3 copies of the evidence out');
   });
 });
 

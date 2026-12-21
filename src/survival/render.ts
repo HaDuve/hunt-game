@@ -1326,6 +1326,13 @@ export const ACTION_ICON: Record<string, string> = { jack: 'phone', pick: 'hide'
 /** The world's fixed signs and badges, as glyph names. */
 export const WORLD_SIGN = { phone: 'phone', clothes: 'shirt', shard: 'shard', exitOpen: 'door', exitShut: 'lock', lift: 'car', reveal: 'ping', revealed: 'shield', chase: 'bang', look: 'ask', clue: 'signal', rival: 'walk', call: 'phone', contact: 'star', fixer: 'chat', card: 'shard', nemesis: 'skull', boss: 'crown', elite: 'rank' } as const;
 
+/** The size range of chat bubbles and radio cards, as a multiple of their design size (12 px words). They no longer grow
+ *  with the camera zoom past `max` (QA, Dec 2026): a desktop window zooms cells to ~2.5x and the words reached ~30 px,
+ *  twice the HUD's. Capped, they read like the rest of the interface on every screen; the Interface size setting still
+ *  grows them. */
+export const BUBBLE_SCALE = { min: 0.85, max: 1.1 };
+/** A bubble's scale for a camera `scale` (cell width / 64). */
+export const bubbleScale = (scale: number) => Math.min(BUBBLE_SCALE.max, Math.max(BUBBLE_SCALE.min, scale));
 /** How long a speech bubble takes to fade out at the end of its time (ms). */
 export const BUBBLE_FADE = 400;
 /** `catch`: the hunter's radio call when they grab you, louder than their other calls. `at`: when it was said (ms, the
@@ -2282,8 +2289,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     if (!who || (b.who.kind !== 'runner' && !seen(who.pos)) || !inLid(who.pos)) continue;
     const a = anims.get(b.who.kind === 'runner' ? 'runner' : b.who.kind === 'npc' ? `n${s.d}:${b.who.id}` : b.who.kind === 'rival' ? `x${b.who.id}` : `h${b.who.id}`) ?? who.pos;
     const cc = tileToCell(a), p = toScreen(v, cc.x, cc.y);
-    // The catch call plays under the end zoom: keep it readable, not blown up with the camera.
-    const sc = b.tone === 'catch' ? Math.min(1.25, Math.max(0.85, scale)) : Math.max(0.85, scale), fade = Math.min(1, (b.until - now) / BUBBLE_FADE);
+    // Sized like the interface, not the camera: the catch call under the end zoom and every line on a desktop window.
+    const sc = bubbleScale(scale), fade = Math.min(1, (b.until - now) / BUBBLE_FADE);
     const hu = b.who.kind === 'hunter' ? (who as Hunter) : null;
     if (hu && (b.tone === 'catch' || sayParts(b.say).radio)) {
       radioCard(ctx, p.x, p.y - 36 * scale, b.say, sc, fade, { look: radioLookFor(hu, b.tone), call: hu.name ? callsign(hu.name, hu.id) : null, at: b.at ?? -1e9, now, calm: !!v.calm, seed: hu.id });
