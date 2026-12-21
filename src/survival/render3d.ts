@@ -13,7 +13,8 @@ import { Stage3D, StageFrame } from './stage3d';
 export type { StageFrame } from './stage3d';
 
 /** A box a 2D prop function drew, recorded: cell units on the ground, heights in stories. */
-export type RecBox = { x0: number; y0: number; x1: number; y1: number; b: number; h: number; top: string; left: string; glow?: string; o?: number };
+export type RecBox = { x0: number; y0: number; x1: number; y1: number; b: number; h: number; top: string; left: string; glow?: string; o?: number;
+  /** A dumpster's lid (decision 172): its cell. Lids are their own small mesh so the one you're in can lift. */ lid?: [number, number] };
 export type Bld = {
   x: number; y: number; st: number; wall: string; roof: string; cut: string; shop: boolean; glass: boolean;
   per: number; seedL: number; seedR: number; doorL: boolean; doorR: boolean; stripe: string; sign: string;
@@ -79,6 +80,8 @@ export type Frame3D = {
   wet?: number; rain?: number; hour?: number;
   /** The crew's hideout set (decision 159): shown instead of the district until it has sunk into the street. */
   stage?: StageFrame;
+  /** The dumpster you peek out of (decision 172): its cell, how far its lid is up (0..1, `lift` stories at the edge) and the edge (0 +x, 1 +y, 2 -x, 3 -y). */
+  binLid?: { x: number; y: number; k: number; side: number; lift: number } | null;
 };
 
 /** World height of one 2D "story" (0.2 tile widths of screen height at a 30° camera). */
@@ -268,6 +271,8 @@ export class Renderer3D {
   private fogKey = '';
   private signs: { s: THREE.Sprite; cell?: [number, number]; size: number }[] = [];
   private halos: THREE.Points | null = null;
+  /** Every dumpster lid in one mesh; per lid its first vertex, vertex count and footprint, and its resting positions. */
+  private lids: { mesh: THREE.Mesh; at: Map<number, { v0: number; n: number; x0: number; z0: number; x1: number; z1: number }>; base: Float32Array; lifted: number; key: string } | null = null;
   private figMesh: THREE.Mesh; private figTex: THREE.Texture | null = null; private figPos = new Float32Array(MAXP * 3); private figUV = new Float32Array(MAXP * 2);
   private figShadow: THREE.Mesh;
   /** Detailed heads (#53): every part of every head shares one unit sphere and one unit box, drawn as two instanced meshes. */
@@ -796,7 +801,14 @@ export class Renderer3D {
       if (b.doorR) door(1);
     }
     // Props: every box the 2D prop functions draw, at the same place, size and colour; those standing on the ground get a darker foot.
+    const lg = new Geo(), lidAt = new Map<number, { v0: number; n: number; x0: number; z0: number; x1: number; z1: number }>();
     for (const b of sc.boxes) {
+      if (b.lid) {
+        const v0 = lg.pos.length / 3;
+        lg.box(b.x0, b.b * SH, b.y0, b.x1, (b.b + b.h) * SH, b.y1, col(b.top), col(b.left));
+        lidAt.set(b.lid[1] * 4096 + b.lid[0], { v0, n: lg.pos.length / 3 - v0, x0: b.x0, z0: b.y0, x1: b.x1, z1: b.y1 });
+        continue;
+      }
       // Boxes drawn later in the same cell sit a hair outside earlier ones, so shared faces never flicker.
       const e = (b.o ?? 0) * 0.0015, o: QOpt = { dark: b.b < 0.05 && b.h > 0.12 ? 0.82 : 1 };
       if (b.glow) o.glow = col(b.glow);
@@ -837,6 +849,14 @@ export class Renderer3D {
     };
     mesh.customDepthMaterial = depth;
     this.district.add(mesh);
+    this.lids = null;
+    if (lidAt.size) {
+      const lm = new THREE.Mesh(lg.build(), this.world('static'));
+      lm.castShadow = lm.receiveShadow = true; lm.frustumCulled = false;
+      lm.customDepthMaterial = depth;
+      this.district.add(lm);
+      this.lids = { mesh: lm, at: lidAt, base: Float32Array.from(lg.pos), lifted: -1, key: '' };
+    }
     // Signs: icon billboards, pulled a little toward the camera so their own wall never clips them.
     for (const s of signs) {
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glyph(s.text, s.disc), transparent: true }));
@@ -895,6 +915,7 @@ export class Renderer3D {
     this.facTmp = this.facSet; this.facSet = seen;
     if (changed) { this.U.uFac.value!.needsUpdate = true; this.shadowDirty = true; }
     this.stage.update(f.stage);
+    this.liftLid(f.binLid ?? null);
     this.district.visible = !f.stage || f.stage.sink > 0.12;
     this.light(f, t);
     // Shadows are redrawn only when walls moved or the sun did, and at most about 8 times a second.
@@ -982,6 +1003,32 @@ export class Renderer3D {
       this.U.uNeonP.value[li].set(e.x, e.z, e.y); this.U.uNeonC.value[li].copy(col(e.color)).multiplyScalar(on * levels[li] * (e.on === undefined ? 1 : 0.6));
     }
     for (; li < NEONS; li++) { this.U.uNeonP.value[li].set(0, -99, 0); this.U.uNeonC.value[li].setRGB(0, 0, 0); }
+  }
+
+  /** Lift the lid of the dumpster you peek out of (decision 172): hinged on the far edge, the peek edge rises. */
+  private liftLid(b: Frame3D['binLid'] | null) {
+    const L = this.lids;
+    if (!L) return;
+    const key = b && b.k > 0.001 ? `${b.x},${b.y},${b.side},${b.k.toFixed(3)}` : '';
+    if (key === L.key) return;
+    L.key = key;
+    const pos = L.mesh.geometry.getAttribute('position') as THREE.BufferAttribute, arr = pos.array as Float32Array;
+    const reset = (i: number) => { const e = L.at.get(i); if (e) arr.set(L.base.subarray(e.v0 * 3, (e.v0 + e.n) * 3), e.v0 * 3); };
+    if (L.lifted >= 0) reset(L.lifted);
+    L.lifted = -1;
+    const e = b && b.k > 0.001 ? L.at.get(b.y * 4096 + b.x) : undefined;
+    if (b && e) {
+      const up = b.lift * SH * b.k, w = e.x1 - e.x0, d = e.z1 - e.z0;
+      for (let i = e.v0; i < e.v0 + e.n; i++) {
+        const x = L.base[i * 3], z = L.base[i * 3 + 2];
+        const t = b.side === 0 ? (x - e.x0) / w : b.side === 2 ? (e.x1 - x) / w : b.side === 1 ? (z - e.z0) / d : (e.z1 - z) / d;
+        arr[i * 3 + 1] = L.base[i * 3 + 1] + up * Math.max(0, Math.min(1, t));
+      }
+      L.lifted = b.y * 4096 + b.x;
+    }
+    pos.needsUpdate = true;
+    L.mesh.geometry.computeVertexNormals();
+    this.shadowDirty = true;
   }
 
   private figures(f: Figs) {

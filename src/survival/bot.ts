@@ -3,7 +3,7 @@
 import { pickSkill, runSummary, skillOffer } from './rpg';
 import {
   Action, CLUES, Joker, Npc, revealing, districtLight, nightK, torchOn, SimState, rumoured, spotsNear, spotWait, fenceHop, SpotVerb, pickJoker, useJoker, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, outOfCharacter, queue, tick, START, DAY, SURVIVE_DAYS, outfitKnown,
-  serving, MIN_PER_SEC, SLEEP_FF, IDLE_FF,
+  serving, MIN_PER_SEC, SLEEP_FF, IDLE_FF, peek, streetSide,
 } from './sim';
 import { CITY, District, GATE_CELL, Side } from './city';
 import { RunSetup } from './meta';
@@ -179,7 +179,17 @@ function think(s: SimState, m: Mind, stats: RunStats) {
     return;
   }
   // Climb out of the dumpster once the coast is clear.
-  if (r.hiding) { if ((!close.length && r01(m) < 0.3) || (!close.length && huntersHere(s).some((h) => torchOn(s, h) && dist(h.pos, r.pos) < 14)))  set('out', { kind: 'walk', to: r.pos }); return; }
+  // Inside (decision 172): dig for scraps without climbing out when hungry; peek over the street side before leaving.
+  if (r.hiding) {
+    if (r.current) return;
+    const dig = r.bin && r.needs.hunger < 60 ? spotsNear(s, r.bin).find((o) => o.verb === 'search' && !o.wait) : undefined;
+    if (dig && !close.length) { set('dig', { kind: 'spot', ...dig }); return; }
+    if ((!close.length && r01(m) < 0.3) || (!close.length && huntersHere(s).some((h) => torchOn(s, h) && dist(h.pos, r.pos) < 14))) {
+      if (r.peek == null && r.bin) { peek(s, streetSide(s, r.bin)); return; }
+      set('out', { kind: 'walk', to: r.pos });
+    }
+    return;
+  }
   // Pings: plant a decoy and move off when warned; steer clear of the red circle after.
   if (s.ping.warned && m.pingSeen !== s.ping.next) {
     m.pingSeen = s.ping.next;

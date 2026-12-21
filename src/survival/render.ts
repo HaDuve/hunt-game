@@ -5,7 +5,7 @@ import { CITY, District, EDGE, GATES, LOOKS, Look as BlockLook, OUTWARD, Side } 
 import { Cell, Pos, SCALE, cellOf, doorFacing, openSides, roomAt } from './world';
 import { fenceLinks as fenceRuns, gatePosts, gateRunsNS, hash, isHedge as hedgeAt, junkCell, parkClutter, treesAt, wallJunk } from './props';
 import { Appearance } from './meta';
-import { drive, playing, poseState, type PoseState } from './pose';
+import { drive, ease, playing, poseState, type PoseState, N as PN, WU as PWU, WL as PWL, LIFT as PLIFT, DROP as PDROP, SQ as PSQ, LEAN as PLEAN, LIE as PLIE, FX as PFX, FY as PFY, BX as PBX, BY as PBY, HX as PHX, HY as PHY } from './pose';
 import { SHARD, roundRect, shade } from './paint';
 import { Bird, birds, flocksHere } from './pigeons';
 import { portraitRim } from './portrait3d';
@@ -21,7 +21,7 @@ export type StageShot = Pick<HideoutFrame, 'cam' | 'trace' | 'alarm' | 'sticks' 
 import type { Ball, Bld, RecBox, Renderer3D, Scene3D, Sign } from './render3d';
 import { pingRing } from './catch';
 import type { TitleScene } from './titleScene';
-import { BODY, CLUES, DURATION, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, npcInBed, runnerHidden, CALL, nightK as nightOf, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH } from './sim';
+import { BinSide, PEEK, binEdge, peekSees, BODY, CLUES, DURATION, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, npcInBed, runnerHidden, CALL, nightK as nightOf, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH } from './sim';
 
 /** The 2D fallback's rain (the 3D renderer has its own particles): slanted streaks that scroll with the clock, `rain` 0..1 sets how many. */
 export const RAIN2D = { streaks: 90, len: 16, slant: 0.28, speed: 0.9, alpha: 0.35, color: NEON.cyan };
@@ -563,7 +563,12 @@ function cellSprites(ctx: CanvasRenderingContext2D, v: View, d: District, x: num
   if (t === 'P') for (const { u, w, seed } of treesAt(x, y)) out.push({ depth: x + u + y + w, draw: () => tree(ctx, v, P(u, w), seed, now) });
   if (t === 'F') out.push({ depth: depth, draw: () => fountain(ctx, v, x, y, now) });
   if (t === 'B') out.push({ depth: depth - 0.2, draw: () => still('B', (c, w) => bench(c, w, x, y)) });
-  if (t === 'b') out.push({ depth: x + 0.6 + y + 0.6, draw: () => still('b', (c, w) => dumpster(c, w, x, y)) });
+  if (t === 'b' && binOpen && binOpen.x === x && binOpen.y === y) {
+    const o = binOpen;
+    out.push({ depth: x + 0.6 + y + 0.6, draw: () => dumpster(ctx, v, x, y, 'body') });
+    // The raised lid before your head (decision 172): the head always reads, popping out from under it.
+    out.push({ depth: x + 0.6 + y + 0.6 + 0.005, draw: () => dumpster(ctx, v, x, y, 'lid', o.k, o.side) });
+  } else if (t === 'b') out.push({ depth: x + 0.6 + y + 0.6, draw: () => still('b', (c, w) => dumpster(c, w, x, y)) });
   if (t === 'C') out.push({ depth: x + 0.5 + y + 0.5, draw: () => still('C', (c, w) => cafeTable(c, w, x, y, hash(x, y, 5))) });
   if (t === 'H') out.push({ depth: x + 0.3 + y + 0.3, draw: () => still('H', (c, w) => planter(c, w, x + 0.2, y + 0.2)) });
   if (t === 'O') out.push({ depth: x + 0.5 + y + 0.5, draw: () => still('O', (c, w) => { planter(c, w, x + 0.15, y + 0.6); planter(c, w, x + 0.6, y + 0.15); }) });
@@ -637,13 +642,28 @@ function interior(ctx: CanvasRenderingContext2D, v: View, x: number, y: number, 
 }
 /** Fences are thin runs through the cell centre, joining neighbouring fences, gates and walls (decision 67). */
 /** A proper street dumpster: green body, dark lid, wheels and a side bar. */
-function dumpster(ctx: CanvasRenderingContext2D, v: View, x: number, y: number) {
+/** `part`: the body only (its inside dark: the lid is up), the lid only (raised by `open` 0..1 on the side away from
+ *  edge `side`, as if hinged there), or both (the still sprite). */
+function dumpster(ctx: CanvasRenderingContext2D, v: View, x: number, y: number, part: 'all' | 'body' | 'lid' = 'all', open = 0, side: BinSide = 0) {
   const sh = v.tw * 0.2;
+  if (part === 'lid') { binLid(ctx, v, x, y, open, side); return; }
   for (const [u, w] of [[0.32, 0.86], [0.82, 0.86]]) { const p = toScreen(v, x + u, y + w); ctx.fillStyle = '#1d1f22'; ctx.beginPath(); ctx.ellipse(p.x, p.y, v.tw * 0.025, v.tw * 0.015, 0, 0, 7); ctx.fill(); }
-  const c = box(ctx, v, x + 0.25, y + 0.38, x + 0.88, y + 0.82, sh * 0.95, '#2f6b45', '#3f8a5a', '#2f7049', { base: sh * 0.1 });
-  box(ctx, v, x + 0.23, y + 0.36, x + 0.9, y + 0.84, sh * 0.12, '#24292e', '#33393f', '#2a3035', { base: sh * 1.05 });
+  const c = box(ctx, v, x + 0.25, y + 0.38, x + 0.88, y + 0.82, sh * 0.95, part === 'body' ? '#0d1411' : '#2f6b45', '#3f8a5a', '#2f7049', { base: sh * 0.1 });
+  if (part === 'all') box(ctx, v, x + 0.23, y + 0.36, x + 0.9, y + 0.84, sh * 0.12, '#24292e', '#33393f', '#2a3035', { base: sh * 1.05 });
   ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = Math.max(1, v.tw / 60);
   ctx.beginPath(); ctx.moveTo(c.W.x + (c.S.x - c.W.x) * 0.15, c.W.y + (c.S.y - c.W.y) * 0.15 - sh * 0.5); ctx.lineTo(c.W.x + (c.S.x - c.W.x) * 0.85, c.W.y + (c.S.y - c.W.y) * 0.85 - sh * 0.5); ctx.stroke();
+}
+/** The lid of the dumpster you're in, lifted on the edge you peek over (decision 172): that edge rises, the far one stays. */
+function binLid(ctx: CanvasRenderingContext2D, v: View, x: number, y: number, open: number, side: BinSide) {
+  const sh = v.tw * 0.2, [x0, y0, x1, y1] = [x + 0.23, y + 0.36, x + 0.9, y + 0.84], base = sh * 1.05, up = sh * PEEK_ANIM.lift * open;
+  // How high each corner is: the peek edge's two corners go up by `up`.
+  const n = [[1, 0], [0, 1], [-1, 0], [0, -1]][side];
+  const hOf = (u: number, w: number) => base + up * Math.max(0, n[0] * (u === x1 ? 1 : -1) + n[1] * (w === y1 ? 1 : -1));
+  const corner = (u: number, w: number, extra = 0) => lift(toScreen(v, u, w), hOf(u, w) + extra);
+  const N = corner(x0, y0), E = corner(x1, y0), S = corner(x1, y1), W = corner(x0, y1), t = sh * 0.12;
+  poly(ctx, [W, S, lift(S, t), lift(W, t)], '#33393f');
+  poly(ctx, [S, E, lift(E, t), lift(S, t)], '#2a3035');
+  poly(ctx, [lift(N, t), lift(E, t), lift(S, t), lift(W, t)], '#24292e');
 }
 /** Inside a host's home (or your safehouse) for the night: floor, rug, lamp, couch with you on it, your host nearby. */
 function livingRoom(ctx: CanvasRenderingContext2D, v: View, s: SimState, x: number, y: number, host: Npc | null, now: number) {
@@ -1351,39 +1371,65 @@ function drawBeam(ctx: CanvasRenderingContext2D, v: View, s: SimState, h: Hunter
 }
 /** Cells whose things you can't see from inside a dumpster unless they're in the slit: props, interactables. */
 const LID_HIDES = new Set<Cell>(['b', 'B', 'F', 'C', 'W', 'S', 'V', 'T', 'N', 'K']);
-/** Decision 104: the slit is ±24° wide and reaches 22 tiles, and sweeps ±35° around the side that faces the street. */
-export const LID = { half: 0.42, reach: 22, sweep: 0.61, period: 2600 };
-/** Where the slit points at `now` (ms), given the angle of the street side. */
-export const lidGeometry = (base: number, now: number) => ({ face: base + LID.sweep * Math.sin(now / LID.period), half: LID.half, reach: LID.reach });
-/** The view from under a dumpster lid: a narrow cone toward the street that slowly drifts ±35°. */
+/** Peeking (decision 172): the head pops up and the lid lifts in `open` ms, ducks back in `shut` ms; the lid's front edge
+ *  rises up to `lift` story heights (a story is 0.2 tile widths of screen height) and the view grows with it. */
+export const PEEK_ANIM = { open: 220, shut: 160, lift: 0.8 };
+/** A dumpster's rim above its floor, in figure units of a big (hero) figure: 0.21 tile widths over 0.0155. */
+const BIN_RIM = 13.5;
+/** The dumpster you're peeking out of this frame (cell, how far its lid is up, over which edge), else null. */
+let binOpen: { x: number; y: number; k: number; side: BinSide } | null = null;
+const peekAnim: Anim = { x: 0, y: 0, phase: 0, face: 1, moving: 0 };
+const PEEKP = new Float32Array(PN);
+/** Your pose peeking out (decision 172): sunk under the rim with the lid down, head and hands up over it at `k` = 1,
+ *  with a slow look left and right. */
+function peekPose(rp: Float32Array | null, k: number, now: number) {
+  const P = PEEKP;
+  if (rp) P.set(rp); else P.fill(0);
+  P[PWU] = 1; P[PWL] = 1;
+  P[PLIFT] = -14 + 10 * k; P[PDROP] = 0; P[PSQ] = 0; P[PLEAN] = 0.15 * k; P[PLIE] = 0;
+  P[PFX] = 2.4; P[PFY] = 1.2 - 3 * k; P[PBX] = 1.8; P[PBY] = 1.4 - 3 * k;
+  P[PHX] = 0.25 * Math.sin(now / 900) * k; P[PHY] = 0;
+  return P;
+}
+/** How far the lid is up (0..1) and over which edge; eased per frame. One dumpster at a time: yours. */
+const peekA = { k: 0, side: 0 as BinSide, at: 0 };
+export function peekOpen(s: SimState, now: number) {
+  const r = s.runner, want = r.hiding && r.peek != null && !s.travel ? 1 : 0, dt = Math.max(0, Math.min(100, now - peekA.at));
+  peekA.at = now;
+  if (r.peek != null && (peekA.k < 0.05 || r.peek === peekA.side)) peekA.side = r.peek;
+  else if (r.peek != null && r.peek !== peekA.side) { peekA.k = Math.max(0, peekA.k - dt / PEEK_ANIM.shut); if (peekA.k <= 0) peekA.side = r.peek; return { k: peekA.k, side: peekA.side }; }
+  peekA.k = want ? Math.min(1, peekA.k + dt / PEEK_ANIM.open) : Math.max(0, peekA.k - dt / PEEK_ANIM.shut);
+  if (!r.hiding) peekA.k = 0;
+  return { k: peekA.k, side: peekA.side };
+}
+/** The view from inside a dumpster (decision 172): with the lid down there is none, only footsteps; peeking, a cone
+ *  from the middle of the edge you peek over, widening as the lid comes up. */
 function lidView(s: SimState, now: number) {
-  const g = grid(s), r = s.runner, c = { x: Math.floor(r.pos.x / SCALE), y: Math.floor(r.pos.y / SCALE) };
-  // It faces the open street next to it.
-  let base = Math.PI / 4;
-  for (const [dx, dy] of [[0, 1], [1, 0], [-1, 0], [0, -1]]) if (g.rows[c.y + dy]?.[c.x + dx] === '.') { base = Math.atan2(dy, dx); break; }
-  const { face, half, reach } = lidGeometry(base, now);
+  const g = grid(s), r = s.runner, bin = r.bin ?? r.pos;
+  const pk = peekOpen(s, now), open = ease(2, pk.k), e = binEdge(bin, pk.side);
+  const reach = PEEK.reach * open, half = PEEK.half * (0.35 + 0.65 * open);
   const has = (p: Pos) => {
-    const dx = p.x - r.pos.x, dy = p.y - r.pos.y, d = Math.hypot(dx, dy);
-    if (d < 2) return true;
-    if (d > reach) return false;
-    let a = Math.atan2(dy, dx) - face; a = Math.atan2(Math.sin(a), Math.cos(a));
-    return Math.abs(a) <= half && g.lineOfSight(r.pos, p);
+    if (Math.hypot(p.x - bin.x, p.y - bin.y) < 2) return true;
+    return open > 0.05 && peekSees(s, p, reach);
   };
   let fanTiles: Pos[] | null = null;
   const fanOf = () => {
     if (fanTiles) return fanTiles;
-    const fan: Pos[] = [{ ...r.pos }];
-    for (let i = 0; i <= 10; i++) {
-      const a = face - half + (2 * half * i) / 10, cx = Math.cos(a), cy = Math.sin(a);
+    const o = e.o, fan: Pos[] = [{ ...o }];
+    for (let i = 0; i <= 12; i++) {
+      const a = e.a - half + (2 * half * i) / 12, cx = Math.cos(a), cy = Math.sin(a);
       let d = 1;
-      for (; d < reach; d += 1) { const t = { x: Math.floor(r.pos.x + cx * d), y: Math.floor(r.pos.y + cy * d) }; if (g.blocksSight(t)) break; }
-      fan.push({ x: r.pos.x + cx * d, y: r.pos.y + cy * d });
+      for (; d < reach; d += 1) { const t = { x: Math.floor(o.x + cx * d), y: Math.floor(o.y + cy * d) }; if (d > 2 && g.blocksSight(t)) break; }
+      d = Math.min(d, Math.max(reach, 0.01));
+      fan.push({ x: o.x + cx * d, y: o.y + cy * d });
     }
     return (fanTiles = fan);
   };
+  // On screen the view starts at the rim of that edge, where your eyes are, not on the ground under it.
+  const fanScreen = (v: View) => { const pts = fanToScreen(v, fanOf()); pts[0] = { x: pts[0].x, y: pts[0].y - v.tw * 0.2 * (1.17 + PEEK_ANIM.lift * open) }; return pts; };
   const draw = (ctx: CanvasRenderingContext2D, v: View) => {
-    const pts = fanToScreen(v, fanOf());
-    // Grey wash over everything outside the slit: the map stays readable, nothing alive shows.
+    const pts = fanScreen(v);
+    // Grey wash over everything outside the view: the map stays readable, nothing alive shows.
     const q = 0.5, w = Math.ceil(v.w * q), hh = Math.ceil(v.h * q);
     const L = lidLayer ?? (lidLayer = makeLayer());
     (L as { isolate?: boolean }).isolate = true;
@@ -1392,14 +1438,15 @@ function lidView(s: SimState, now: number) {
     c.setTransform(q, 0, 0, q, 0, 0);
     c.globalCompositeOperation = 'source-over';
     c.clearRect(0, 0, v.w, v.h);
-    // Grey and still: buildings and streets stay readable, washed of colour; nothing alive shows.
-    c.fillStyle = 'rgba(58,60,68,0.62)'; c.fillRect(0, 0, v.w, v.h);
+    // Grey and still: buildings and streets stay readable, washed of colour; nothing alive shows. Darker with the lid down.
+    c.fillStyle = `rgba(30,32,40,${0.84 - 0.22 * open})`; c.fillRect(0, 0, v.w, v.h);
     c.globalCompositeOperation = 'destination-out';
     c.fillStyle = '#000';
-    c.beginPath(); c.moveTo(pts[0].x, pts[0].y); for (let i = 1; i < pts.length; i++) c.lineTo(pts[i].x, pts[i].y); c.closePath(); c.fill();
+    if (open > 0.02) { c.beginPath(); c.moveTo(pts[0].x, pts[0].y); for (let i = 1; i < pts.length; i++) c.lineTo(pts[i].x, pts[i].y); c.closePath(); c.fill(); }
     c.globalCompositeOperation = 'source-over';
     ctx.save();
     ctx.drawImage(L as unknown as CanvasImageSource, 0, 0, v.w, v.h);
+    if (open > 0.02) {
     // Soft light through the lid: a warm glow fading with distance from the crack, a few slat shadows and a thin bright edge.
     const o = pts[0], far = pts[Math.floor(pts.length / 2)], reachPx = Math.max(Math.hypot(far.x - o.x, far.y - o.y), 1);
     ctx.save();
@@ -1412,19 +1459,21 @@ function lidView(s: SimState, now: number) {
     for (let i = 2; i < pts.length - 1; i += 3) { ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(pts[i].x, pts[i].y); ctx.stroke(); }
     ctx.strokeStyle = 'rgba(255,240,200,0.3)'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(pts[1].x, pts[1].y); ctx.moveTo(o.x, o.y); ctx.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y); ctx.stroke();
-    // Footsteps you can only hear: a faint red pulse at the edge of the slit, toward each hunter within 12 tiles.
+    }
+    // Footsteps you can only hear: a faint red pulse around the dumpster, toward each hunter within 12 tiles you can't see.
+    const bc = tileToCell(bin), bo = toScreen(v, bc.x, bc.y);
     for (const h of huntersHere(s)) {
-      const d = Math.hypot(h.pos.x - r.pos.x, h.pos.y - r.pos.y);
+      const d = Math.hypot(h.pos.x - bin.x, h.pos.y - bin.y);
       if (d > 12 || has(h.pos)) continue;
       const hc = tileToCell(h.pos), hp = toScreen(v, hc.x, hc.y);
-      const ang = Math.atan2(hp.y - o.y, hp.x - o.x), R = v.tw * 0.9, k = (performance.now() / 700 + h.id * 0.3) % 1;
-      const px = o.x + Math.cos(ang) * R, py = o.y + Math.sin(ang) * R * 0.6;
+      const ang = Math.atan2(hp.y - bo.y, hp.x - bo.x), R = v.tw * 0.9, k = (performance.now() / 700 + h.id * 0.3) % 1;
+      const px = bo.x + Math.cos(ang) * R, py = bo.y + Math.sin(ang) * R * 0.6;
       ctx.strokeStyle = `rgba(${dangerRGB},${(1 - k) * (1 - d / 14) * 0.9})`; ctx.lineWidth = 2.5;
       ctx.beginPath(); ctx.arc(px, py, 6 + k * 16, ang - 0.9, ang + 0.9); ctx.stroke();
     }
     ctx.restore();
   };
-  return { has, draw, fan: (v: View) => fanToScreen(v, fanOf()) };
+  return { has, draw, fan: fanScreen };
 }
 /** Asleep (playtest feedback): eyes shut. The street goes dark around you; nobody alive shows, only the red pulse of
  *  footsteps you half hear when a hunter comes within 12 tiles. */
@@ -1465,6 +1514,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   // Hiding in a dumpster (decision 104): only a slit of view from under the lid; the rest is a grey, still map.
   const lid = s.runner.hiding && !s.travel ? lidView(s, now) : s.runner.sleep && !s.travel ? sleepView(s, now) : null;
   const inLid = (p: Pos) => !lid || lid.has(p);
+  { const r0 = s.runner, c0 = r0.bin && lid && r0.hiding ? cellOf(r0.bin) : null; binOpen = c0 && peekA.k > 0.01 ? { x: c0.x, y: c0.y, k: ease(0, peekA.k), side: peekA.side } : null; }
   const use3 = !!R3;
   if (use3) ctx.clearRect(0, 0, v.w, v.h);
   else { ctx.fillStyle = '#1b1f27'; ctx.fillRect(0, 0, v.w, v.h); }
@@ -1785,9 +1835,25 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     const clip = playing(RPS);
     // The title shows you in your hood whatever you wore last (titleScene.figure): the hooded hacker look, only while the scene is up.
     const rlook: Look = v.scene?.figure === 'you-hooded' ? 'hacker' : r.look;
-    const cc = tileToCell(a);
+    // In a dumpster (decision 172) you are drawn in it: your marker over it, and your head over the edge you peek over.
+    const inBin = r.hiding && r.bin && clip !== 'hideIn' ? r.bin : null;
+    const peekK = inBin ? ease(0, peekA.k) : 0, pe = inBin ? binEdge(inBin, peekA.side) : null;
+    const cc = inBin && pe ? tileToCell({ x: inBin.x + (pe.o.x - inBin.x) * 0.85, y: inBin.y + (pe.o.y - inBin.y) * 0.85 }) : tileToCell(a);
     // Climbing into a bin you're already hidden, but we still see you sink in; popping out fades you back in.
     const hidden = runnerHidden(s) && clip !== 'hideIn';
+    if (inBin && pe && peekK > 0.01) {
+      const pa = peekAnim, P = peekPose(rp, peekK, now);
+      pa.x = cc.x; pa.y = cc.y; faceTo(pa, inBin, { x: pe.o.x + pe.n.x * 4, y: pe.o.y + pe.n.y * 4 });
+      const bc = cellOf(inBin);
+      sprites.push({
+        depth: bc.x + 0.6 + bc.y + 0.6 + 0.01,
+        draw: () => {
+          const p = toScreen(v, cc.x, cc.y), o = { big: true, hood: runnerHood, pose: P, rim: BIN_RIM };
+          if (use3) people.push({ x: cc.x, y: cc.y, look: rlook, a: pa, seed: 0.31, o });
+          else figure(ctx, v, p, rlook, pa, 0.31, o);
+        },
+      });
+    }
     const ra = clip === 'hideIn' ? 1 - RPS.u : clip === 'emerge' ? Math.min(1, RPS.u / 0.15) : 1;
     sprites.push({
       depth: cc.x + cc.y,
@@ -1807,7 +1873,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         overlays.push(() => {
           // X-ray outline so you never lose yourself behind buildings.
           if (!hidden && !use3) figure(ctx, v, p, rlook, a, 0.31, { lying: !!r.sleep, alpha: 0.45 * ra, big: true, hood: runnerHood, pose: rp });
-          if (!s.stay) plumbob(ctx, p.x, p.y - (r.sleep ? 20 : 33) * scale, 7 * scale, susp >= 100 ? NEON.danger : susp >= 50 ? '#ffb02e' : '#3ddc84', now);
+          if (!s.stay) plumbob(ctx, p.x, p.y - (r.sleep ? 20 : inBin ? 30 + 6 * peekK : 33) * scale, 7 * scale, susp >= 100 ? NEON.danger : susp >= 50 ? '#ffb02e' : '#3ddc84', now);
           if (r.sleep && !s.stay) {
             ctx.font = `700 ${Math.round(11 * scale)}px system-ui`; ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
             for (let i = 0; i < 3; i++) { const t = ((now / 900 + i / 3) % 1); ctx.globalAlpha = 1 - t; ctx.fillText('z', p.x + 8 * scale + t * 10 * scale, p.y - 20 * scale - t * 22 * scale); }
@@ -1830,6 +1896,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   if (use3) {
     R3!.frame(scene3D(d), {
       w: v.w, h: v.h, tw: v.tw, camX: v.cam.x, camY: v.cam.y, cy: v.cy, nightK, blackout: blackoutNow, caught: v.caught, now, dt: dtMs, figs: atlas3(v, people), fog: fogBuf, fogKey,
+      binLid: binOpen ? { ...binOpen, lift: PEEK_ANIM.lift } : null,
       walls: wallN, kind: d.kind, ...(v.scene ? { wet: v.scene.wet, rain: v.scene.rain } : weatherAt(s.t)), hour: v.scene ? v.scene.hour : (s.t / 60) % 24,
     });
   }
@@ -2114,7 +2181,7 @@ function scene3D(d: District): Scene3D {
       scatter3(d, x, y, t, boxes, balls);
       if (t === 'F') { fountain(fake, rv, x, y, 0); balls.push({ x: x + 0.5, y: y + 0.5, z: 1.25 * SHW, rx: 0.07, ry: 0.4 * SHW, color: '#bee6ff' }); }
       if (t === 'B') bench(fake, rv, x, y);
-      if (t === 'b') dumpster(fake, rv, x, y);
+      if (t === 'b') { dumpster(fake, rv, x, y); boxes[boxes.length - 1].lid = [x, y]; }
       if (t === 'C') {
         cafeTable(fake, rv, x, y, 0);
         const cc = ['#e2574c', '#2f8fce', '#f0b429', '#3aa76d'][Math.floor(hash(x, y, 5) * 4)];

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { LID, lidGeometry, setWeather, weatherAt } from './render';
+import { PEEK_ANIM, setWeather, weatherAt } from './render';
+import { PEEK } from './sim';
 import { START } from './sim';
 import { fakePlatform } from './fakeAudio';
 import { lidRain, lidRainPlaying, music, setAudioPlatform, unlock } from './audio';
@@ -39,16 +40,12 @@ describe('weather (cosmetic, from the game clock)', () => {
   });
 });
 
-describe('dumpster slit (decision 104)', () => {
-  it('keeps ±24° and 22 tiles reach, sweeping ±35° around the street side', () => {
-    expect(LID.half * 180 / Math.PI).toBeCloseTo(24, 0);
-    expect(LID.reach).toBe(22);
-    expect(LID.sweep * 180 / Math.PI).toBeCloseTo(35, 0);
-    const base = 0.3;
-    let lo = Infinity, hi = -Infinity;
-    for (let t = 0; t < 20000; t += 50) { const g = lidGeometry(base, t); expect(g.half).toBe(LID.half); expect(g.reach).toBe(22); lo = Math.min(lo, g.face - base); hi = Math.max(hi, g.face - base); }
-    expect(hi * 180 / Math.PI).toBeCloseTo(35, 0);
-    expect(lo * 180 / Math.PI).toBeCloseTo(-35, 0);
+describe('dumpster peek view (decision 172, replaces the slit of 104)', () => {
+  it('opens fast, shuts faster, and the view from the edge is ±40° over 24 tiles', () => {
+    expect(PEEK_ANIM.open).toBeLessThanOrEqual(250);
+    expect(PEEK_ANIM.shut).toBeLessThan(PEEK_ANIM.open);
+    expect(PEEK.half * 180 / Math.PI).toBeCloseTo(40, 0);
+    expect(PEEK.reach).toBe(24);
   });
 });
 
