@@ -8,7 +8,7 @@ export const MEANINGS: readonly Meaning[] = ['good', 'danger', 'info', 'neutral'
 const KIND_MEANING: Record<string, Meaning> = {
   clue: 'info', rival: 'info',
   wanted: 'danger', caughtby: 'danger', spotted: 'danger', caught: 'danger',
-  win: 'good', lost: 'good', escaped: 'good', finale: 'good',
+  win: 'good', lost: 'good', escaped: 'good', finale: 'good', implant: 'good',
   day: 'neutral', collapse: 'neutral', collapsed: 'neutral',
 };
 export const beatMeaning = (kind: string): Meaning => KIND_MEANING[kind] ?? 'neutral';

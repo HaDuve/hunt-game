@@ -24,7 +24,7 @@ import {
   colourRivals, rivalColour, hearsRadio, dayOf, handSize, TIERS, torchOn, revealing, pickJoker, useJoker, cancel, clock, rumoured, catchLine, district, endTalk, tier, exitOpen, canEscape, grid, hour, huntersHere, mood, newSim, npcInBed, npcVerbs, queue, spotsNear, roomInReach, fenceHop, leapAt, LEAP_TAP, tick, inChase,
   gpsGoal, goalIcon, inputLocked, onRoof, roofs, rgrid, drive, PEEK, binSide, climbOut, peek, type BinSide, setSprint, sprinting, breathMax, liftable, liftHolds, outOfCharacter,
 } from '../../../src/survival/sim';
-import { RARITY, coverMult, levelNeed, pickSkill, runScore, runSummary, skillOffer, type RpgFx } from '../../../src/survival/rpg';
+import { RARITY, SKILLS as IMPLANTS, coverMult, levelNeed, pickSkill, runScore, runSummary, skillOffer, type RpgFx } from '../../../src/survival/rpg';
 import { TALK_STATS, talkStatus, type TalkStat, type TalkStatus } from '../../../src/survival/talkStatus';
 import { ControlModeResolver, defaultMode, isControlMode, showsPrompts, type ControlMode, type InputNote, type PointerKind } from './controlMode';
 import { Board, type BoardKind, type BoardRow, type Standing } from './board';
@@ -684,6 +684,9 @@ export class Game {
     if (!o) return;
     sfx.pickup(6 + o.rarity * 3); sfx.chime(o.rarity >= 2 ? [784, 988, 1175, 1568, 1976] : [784, 1175, 1568]); sfx.buzz(o.rarity >= 2 ? [30, 40, 60] : 20);
     this.pulseFx(o.rarity >= 3 ? 'gold' : o.rarity >= 1 ? 'joker' : 'good');
+    // An epic or legendary one-of-a-kind implant changes the game: it gets the big headline once the screen closes.
+    const k = IMPLANTS[o.key];
+    if (k.tier && o.rarity >= 2) { this.beatCard('implant', `${RARITY[o.rarity].name} ${CAT.skill.one} online`, k.name.toUpperCase(), k.text(1)); sfx.slam(); sfx.buzz([40, 30, 80]); }
     if (this.lvl) {
       this.lvl = null;
       if (skillOffer(this.s) && this.levelReady()) this.openLevelUp(this.frameNow, true);

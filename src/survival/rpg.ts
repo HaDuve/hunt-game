@@ -14,38 +14,112 @@ export const TAGS: Record<Tag, { icon: string; name: string; two: string; four: 
   talker: { icon: '💬', name: 'Talker', two: '+1 patience in every chat', four: 'Friendly and neutral locals never refuse a chat' },
   tech: { icon: '📟', name: 'Tech', two: '+1 Luck', four: 'Pings come 30 min later; a jack-in calls no ping' },
 };
-/** Tiers of anything rolled: skills on a level-up, loot from bins, drops and terminals. `mult` scales a skill's strength. */
+/** Tiers of anything rolled: skills on a level-up, loot from bins, drops and terminals. `mult` scales a stat implant's
+ *  strength; from Rare up a card is more often a one-of-a-kind implant that changes a rule (owner QA, Dec 2026:
+ *  "picking an epic skill should feel like being overpowered, playing another game"). */
 export const RARITY = [
   { name: 'Common', mult: 1, weight: 70 },
-  { name: 'Rare', mult: 1.5, weight: 22 },
-  { name: 'Epic', mult: 2, weight: 6.5 },
-  { name: 'Legendary', mult: 3, weight: 1.5 },
+  { name: 'Rare', mult: 2, weight: 22 },
+  { name: 'Epic', mult: 3, weight: 6.5 },
+  { name: 'Legendary', mult: 5, weight: 1.5 },
 ] as const;
 export type Rarity = 0 | 1 | 2 | 3;
 /** Each point of Luck multiplies the odds of every tier above common. */
 export const LUCK_STEP = 1.25;
+/** How often a card of each tier is a one-of-a-kind implant of that tier (else a stat implant at that tier's strength). */
+export const UNIQUE_CHANCE = [0, 0.5, 0.8, 1] as const;
 
-export type SkillKey = 'face' | 'cool' | 'crowd' | 'lungs' | 'camel' | 'charm' | 'luck' | 'noise' | 'quick' | 'scav' | 'slip' | 'gossip' | 'hands' | 'wind';
-/** Run-only skills: `per` is the effect of one common pick (rarer picks count for more), `cap` the most it can add up to. */
-export const SKILLS: Record<SkillKey, { icon: string; name: string; tag: Tag; per: number; cap: number; text: (v: number) => string }> = {
+const pct = (v: number) => `${Math.round(v * 100)}%`;
+const num = (v: number) => (Math.round(v * 10) / 10).toString();
+/** The numbers the one-of-a-kind implants' rules read (their card text says the same). */
+export const IMPLANT_FX = {
+  afterimage: { blind: 5 },
+  shadow: { notice: 0.35 },
+  synthgut: { floor: 30 },
+  forager: { loot: 2 },
+  reflex: { slow: 0.7 },
+  breaker: { blind: 3 },
+  kingpin: { odds: 0.3 },
+  camo: { still: 0.5 },
+  phantom: { notice: 0.6, close: 3 },
+  lazarus: { blind: 10 },
+  overclock: { speed: 1.25 },
+  midas: { xp: 2 },
+};
+function uniq(icon: string, key: UniqueKey, tag: Tag, tier: Rarity, line: string): SkillDef {
+  return { icon, name: SKILL_NAME[key], tag, per: 1, cap: 1, tier, text: () => line };
+}
+/** Stat implants: stack up to a cap, any tier. */
+export type StatKey = 'face' | 'cool' | 'crowd' | 'lungs' | 'camel' | 'charm' | 'luck' | 'noise' | 'quick' | 'scav' | 'slip' | 'gossip' | 'hands' | 'wind'
+  | 'nap' | 'cache' | 'grip' | 'heat' | 'smear' | 'mirror' | 'grit' | 'warm' | 'thermal';
+/** One-of-a-kind implants: offered only at their tier, held once, each bends one rule of the game. */
+export type UniqueKey =
+  // Rare: a rule of yours, bent.
+  | 'afterimage' | 'smokegland' | 'forager' | 'shadow' | 'cortex' | 'synthgut' | 'mirrorn' | 'policeband'
+  // Epic: a rule of theirs, broken.
+  | 'camo' | 'reflex' | 'breaker' | 'compiler' | 'chameleon' | 'kingpin' | 'echo'
+  // Legendary: another game.
+  | 'nullsig' | 'phantom' | 'lazarus' | 'godeye' | 'overclock' | 'midas' | 'hypno';
+export type SkillKey = StatKey | UniqueKey;
+/** Run-only implants: `per` is the effect of one common pick (rarer picks count for more), `cap` the most it can add up to.
+ *  `tier` marks a one-of-a-kind implant (per = cap = 1): it only turns up on a card of that rarity. */
+export type SkillDef = { icon: string; name: string; tag: Tag; per: number; cap: number; tier?: Rarity; text: (v: number) => string };
+export const SKILLS: Record<SkillKey, SkillDef> = {
   face: { icon: '🫥', name: SKILL_NAME.face, tag: 'ghost', per: 0.06, cap: 0.3, text: (v) => `Disguised, hunters notice you from ${pct(v)} less far` },
   cool: { icon: '🧊', name: SKILL_NAME.cool, tag: 'ghost', per: 0.3, cap: 1.5, text: (v) => `Suspicion fades ${pct(v)} faster` },
   crowd: { icon: '🫂', name: SKILL_NAME.crowd, tag: 'ghost', per: 1.5, cap: 6, text: (v) => `Crowd cover reaches ${num(v)} tiles further` },
+  heat: { icon: '🌡', name: SKILL_NAME.heat, tag: 'ghost', per: 0.2, cap: 1, text: (v) => `Wanted stars cool off ${pct(v)} faster` },
   lungs: { icon: '🫁', name: SKILL_NAME.lungs, tag: 'runner', per: 0.03, cap: 0.12, text: (v) => `+${pct(v)} speed` },
   camel: { icon: '🐪', name: SKILL_NAME.camel, tag: 'runner', per: 0.1, cap: 0.5, text: (v) => `Thirst and hunger drain ${pct(v)} slower` },
   slip: { icon: '🧈', name: SKILL_NAME.slip, tag: 'runner', per: 0.5, cap: 2, text: (v) => `A grab takes ${num(v)} min longer` },
   wind: { icon: '💨', name: SKILL_NAME.wind, tag: 'runner', per: 0.25, cap: 1, text: (v) => `+${pct(v)} breath for sprinting` },
+  nap: { icon: '😴', name: SKILL_NAME.nap, tag: 'runner', per: 0.25, cap: 1, text: (v) => `Sleep and rest refill energy ${pct(v)} faster` },
+  grip: { icon: '🦎', name: SKILL_NAME.grip, tag: 'runner', per: 0.12, cap: 0.48, text: (v) => `Climbs, drops and leaps are ${pct(v)} quicker` },
+  grit: { icon: '🩸', name: SKILL_NAME.grit, tag: 'runner', per: 0.25, cap: 1, text: (v) => `Running on empty, you hold out ${pct(v)} longer before you collapse` },
   charm: { icon: '😎', name: SKILL_NAME.charm, tag: 'talker', per: 0.08, cap: 0.32, text: (v) => `Chats and asks land ${pct(v)} more often` },
   gossip: { icon: '👂', name: SKILL_NAME.gossip, tag: 'talker', per: 0.4, cap: 1.6, text: (v) => `Shard rumours ${pct(v)} more likely` },
   quick: { icon: '🎭', name: SKILL_NAME.quick, tag: 'talker', per: 0.15, cap: 0.6, text: (v) => `Odd behaviour is forgotten ${pct(v)} sooner` },
+  warm: { icon: '🫶', name: SKILL_NAME.warm, tag: 'talker', per: 0.5, cap: 2, text: (v) => `+${num(v)} patience in every chat` },
   luck: { icon: '🍀', name: SKILL_NAME.luck, tag: 'tech', per: 1, cap: 5, text: (v) => `+${num(v)} Luck` },
   noise: { icon: '📶', name: SKILL_NAME.noise, tag: 'tech', per: 15, cap: 75, text: (v) => `Pings come ${Math.round(v)} min later` },
   scav: { icon: '🧲', name: SKILL_NAME.scav, tag: 'tech', per: 0.4, cap: 1, text: (v) => `Bins come up empty or spoiled ${pct(v)} less often` },
   hands: { icon: '🧤', name: SKILL_NAME.hands, tag: 'tech', per: 0.25, cap: 1, text: (v) => `Jack-ins and lifts are ${pct(v)} quicker` },
+  cache: { icon: '🧠', name: SKILL_NAME.cache, tag: 'tech', per: 0.08, cap: 0.4, text: (v) => `+${pct(v)} XP from everything` },
+  smear: { icon: '📡', name: SKILL_NAME.smear, tag: 'tech', per: 0.15, cap: 0.6, text: (v) => `Pings land ${pct(v)} vaguer` },
+  mirror: { icon: '💽', name: SKILL_NAME.mirror, tag: 'tech', per: 0.1, cap: 0.4, text: (v) => `${pct(v)} chance a hack you run isn't burned` },
+  thermal: { icon: '🛸', name: SKILL_NAME.thermal, tag: 'tech', per: 0.15, cap: 0.6, text: (v) => `Roof heat builds ${pct(v)} slower: drones come later` },
+
+  // ----- Rare: a rule of yours, bent -----
+  afterimage: uniq('👻', 'afterimage', 'ghost', 1, `Lose a chase and every hunter here stays blind to you for ${IMPLANT_FX.afterimage.blind} min`),
+  smokegland: uniq('💨', 'smokegland', 'runner', 1, 'The first time each day you\'re spotted, a smoke cloud bursts at your feet'),
+  forager: uniq('🗑', 'forager', 'tech', 1, 'Bins are never empty or spoiled, and finds turn up twice as often'),
+  shadow: uniq('🌑', 'shadow', 'ghost', 1, `At night, hunters notice you from ${pct(IMPLANT_FX.shadow.notice)} less far`),
+  cortex: uniq('🧮', 'cortex', 'tech', 1, '+1 hack slot, and a fresh hack loads on your deck every dawn'),
+  synthgut: uniq('🥫', 'synthgut', 'runner', 1, `Thirst and hunger never drop below ${IMPLANT_FX.synthgut.floor}%`),
+  mirrorn: uniq('🪞', 'mirrorn', 'talker', 1, 'Every chat you land warms them twice as much: friends in one, loyal in two'),
+  policeband: uniq('📻', 'policeband', 'tech', 1, 'You always hear the hunters\' radio'),
+  // ----- Epic: a rule of theirs, broken -----
+  camo: uniq('🫣', 'camo', 'ghost', 2, 'Disguised and standing still, no hunter can notice you at all'),
+  reflex: uniq('⚡', 'reflex', 'runner', 2, `Hunters chasing you run ${pct(1 - IMPLANT_FX.reflex.slow)} slower`),
+  breaker: uniq('💥', 'breaker', 'runner', 2, `Once a day a grab fails: you twist free, they reel for ${IMPLANT_FX.breaker.blind} min and the chase is over`),
+  compiler: uniq('💠', 'compiler', 'tech', 2, 'Hacks you run recompile 6 h later instead of burning'),
+  chameleon: uniq('🧥', 'chameleon', 'ghost', 2, 'Hunters can never hold a description of your outfit (hacker gear still shows)'),
+  kingpin: uniq('👑', 'kingpin', 'talker', 2, `No local ever calls the corp on you, and chats and asks land ${pct(IMPLANT_FX.kingpin.odds)} more often`),
+  echo: uniq('🎭', 'echo', 'tech', 2, 'Every other ping hits a ghost echo of you somewhere else in the district'),
+  // ----- Legendary: another game -----
+  nullsig: uniq('🔋', 'nullsig', 'tech', 3, 'No ping ever finds you again'),
+  phantom: uniq('👁', 'phantom', 'ghost', 3, `Disguised, hunters notice you from ${pct(IMPLANT_FX.phantom.notice)} less far, and close calls pay triple`),
+  lazarus: uniq('☠', 'lazarus', 'runner', 3, `The first time you're grabbed, you aren't: every hunter here is blinded for ${IMPLANT_FX.lazarus.blind} min and your stars drop`),
+  godeye: uniq('🦅', 'godeye', 'tech', 3, 'You see every hunter in the district, always, and hear their radio'),
+  overclock: uniq('🔥', 'overclock', 'runner', 3, `+${pct(IMPLANT_FX.overclock.speed - 1)} speed, and sprinting never costs breath`),
+  midas: uniq('🪙', 'midas', 'talker', 3, 'Double XP, and every find is rare or better'),
+  hypno: uniq('🌀', 'hypno', 'talker', 3, 'Every chat and ask lands, and nobody you talk to ever runs out of patience'),
 };
-const pct = (v: number) => `${Math.round(v * 100)}%`;
-const num = (v: number) => (Math.round(v * 10) / 10).toString();
 export const SKILL_KEYS = Object.keys(SKILLS) as SkillKey[];
+/** The stacking implants, and the one-of-a-kind ones by tier. */
+export const STAT_KEYS = SKILL_KEYS.filter((k) => !SKILLS[k].tier) as StatKey[];
+export const UNIQUE_KEYS = SKILL_KEYS.filter((k) => SKILLS[k].tier) as UniqueKey[];
+export const isUnique = (k: SkillKey): k is UniqueKey => !!SKILLS[k].tier;
 /** What tag each perk and joker counts toward. */
 export const PERK_TAG: Partial<Record<PerkKey, Tag>> = { bottle: 'runner', burner: 'tech', safehouse: 'talker', gobag: 'ghost', pockets: 'tech', streetsmarts: 'talker', lightfeet: 'runner', jammer: 'tech', transit: 'ghost' };
 export const JOKER_TAG = Object.fromEntries(Object.entries(JOKER_DEFS).map(([j, d]) => [j, d.tag])) as Record<Joker, Tag>;
@@ -84,6 +158,10 @@ export type Rpg = {
   picks: number; offer: Offer[] | null; skills: Partial<Record<SkillKey, number>>;
   /** Legendary loot can make the next offer epic or better. */
   boost?: number;
+  /** Once-a-day and once-a-run implants that already fired: the day they fired (0: the run's one use). */
+  spent?: Partial<Record<UniqueKey, number>>;
+  /** Pings so far, for the 🎭 echo implant's every other one. */
+  pings?: number;
   /** In-character game minutes banked toward the cover streak. */
   cover: number;
   /** Close calls in the making per hunter (nearest they got, last seen), and when each hunter can pay again. */
@@ -134,6 +212,11 @@ export function fx(s: SimState, e: Omit<RpgFx, 'n'>) {
 // ---------- skills, tags, luck ----------
 /** How strong a skill is right now (0 without it). */
 export const skill = (s: SimState, k: SkillKey): number => Math.min(SKILLS[k].cap, s.rpg?.skills[k] ?? 0);
+/** Do you hold this one-of-a-kind implant. */
+export const implant = (s: { rpg?: Rpg }, k: UniqueKey): boolean => !!s.rpg?.skills[k];
+/** The once-a-day and once-a-run implants: has it fired already (`day` for once a day, 0 for once a run). */
+export const spent = (s: SimState, k: UniqueKey, day: number) => (s.rpg?.spent?.[k] ?? -1) >= day;
+export function spend(s: SimState, k: UniqueKey, day: number) { const rp = s.rpg; if (rp) (rp.spent ??= {})[k] = day; }
 export function tagCount(s: SimState, tag: Tag): number {
   const rp = s.rpg;
   if (!rp) return 0;
@@ -166,7 +249,7 @@ function announceSets(s: SimState) {
 export function gainXp(s: SimState, base: number, at?: Pos, text?: string, kind: RpgFx['kind'] = 'xp', extra: Partial<RpgFx> = {}): number {
   const rp = s.rpg;
   if (!rp || s.result) return 0;
-  const v = Math.round(base * coverMult(s) * (buffOn(s, 'focus') ? JOKER_FX.focus.xp : 1));
+  const v = Math.round(base * coverMult(s) * (buffOn(s, 'focus') ? JOKER_FX.focus.xp : 1) * (1 + skill(s, 'cache')) * (implant(s, 'midas') ? IMPLANT_FX.midas.xp : 1));
   rp.xp += v; rp.earned += v;
   fx(s, { kind, v, at: { ...(at ?? s.runner.pos) }, text, ...extra });
   while (rp.xp >= levelNeed(rp.level)) {
@@ -176,28 +259,39 @@ export function gainXp(s: SimState, base: number, at?: Pos, text?: string, kind:
   }
   return v;
 }
-/** The three skills on offer for the next banked level-up (rolled once, kept until you pick). */
+/** The three implants on offer for the next banked level-up (rolled once, kept until you pick). Each card rolls a tier
+ *  first; from Rare up it is often a one-of-a-kind implant of that tier you don't hold yet, else a stat implant at that
+ *  tier's strength. No implant shows twice in one offer. */
 export function skillOffer(s: SimState): Offer[] | null {
   const rp = s.rpg;
   if (!rp || rp.picks <= 0) return null;
   if (rp.offer) return rp.offer;
-  const open = SKILL_KEYS.filter((k) => (rp.skills[k] ?? 0) < SKILLS[k].cap);
-  const pool = open.length >= 3 ? open : SKILL_KEYS.slice();
   const out: Offer[] = [];
   const floor: Rarity = rp.boost ? 2 : 0;
-  while (out.length < 3 && pool.length) {
-    const key = pool.splice(Math.floor(rpgRand(rp) * pool.length), 1)[0];
-    out.push({ key, rarity: rollRarity(s, floor) });
+  const draw = <K extends SkillKey>(pool: K[]): K | null => (pool.length ? pool[Math.floor(rpgRand(rp) * pool.length)] : null);
+  const free = (k: SkillKey) => !out.some((o) => o.key === k);
+  while (out.length < 3) {
+    const rarity = rollRarity(s, floor);
+    let key: SkillKey | null = null;
+    if (rarity > 0 && rpgRand(rp) < UNIQUE_CHANCE[rarity]) key = draw(UNIQUE_KEYS.filter((k) => SKILLS[k].tier === rarity && !rp.skills[k] && free(k)));
+    if (!key) {
+      const open = STAT_KEYS.filter((k) => free(k) && (rp.skills[k] ?? 0) < SKILLS[k].cap - 1e-9);
+      key = draw(open.length ? open : STAT_KEYS.filter(free));
+    }
+    if (!key) break;
+    out.push({ key, rarity: isUnique(key) ? SKILLS[key].tier! : rarity });
   }
   if (rp.boost) rp.boost--;
   rp.offer = out;
   return out;
 }
+/** What a pick adds: a stat implant's step at its tier's strength, a one-of-a-kind implant all of itself. */
+const pickAdds = (o: Offer) => (isUnique(o.key) ? 1 : SKILLS[o.key].per * RARITY[o.rarity].mult);
 export function pickSkill(s: SimState, i: number): Offer | null {
   const rp = s.rpg, o = skillOffer(s)?.[i];
   if (!rp || !o) return null;
   const k = SKILLS[o.key];
-  rp.skills[o.key] = Math.min(k.cap, (rp.skills[o.key] ?? 0) + k.per * RARITY[o.rarity].mult);
+  rp.skills[o.key] = Math.min(k.cap, (rp.skills[o.key] ?? 0) + pickAdds(o));
   rp.picks--; rp.offer = null;
   announceSets(s);
   return o;
@@ -214,7 +308,7 @@ export function skillRank(k: SkillKey, v: number): number {
 /** Where a card's pick takes its skill on the path: from, to, and the top. */
 export function offerRank(s: SimState, o: Offer) {
   const k = SKILLS[o.key], cur = s.rpg?.skills[o.key] ?? 0;
-  return { from: skillRank(o.key, cur), to: skillRank(o.key, Math.min(k.cap, cur + k.per * RARITY[o.rarity].mult)), max: skillMax(o.key) };
+  return { from: skillRank(o.key, cur), to: skillRank(o.key, Math.min(k.cap, cur + pickAdds(o))), max: skillMax(o.key) };
 }
 /** A tag's path: set bonuses light at these counts; the last is the top. */
 export const SET_AT = [2, 4] as const;
@@ -222,8 +316,8 @@ export const setTier = (n: number): 0 | 1 | 2 => (n >= SET_AT[1] ? 2 : n >= SET_
 export const ROMAN = ['0', 'I', 'II', 'III', 'IV', 'V', 'VI'] as const;
 /** What a skill card says it will add, and what you would then hold. */
 export const offerText = (s: SimState, o: Offer) => {
-  const k = SKILLS[o.key], add = k.per * RARITY[o.rarity].mult;
-  return k.text(Math.min(k.cap, (s.rpg?.skills[o.key] ?? 0) + add));
+  const k = SKILLS[o.key];
+  return k.text(Math.min(k.cap, (s.rpg?.skills[o.key] ?? 0) + pickAdds(o)));
 };
 
 // ---------- cover streak ----------
@@ -259,7 +353,7 @@ export function closeCall(s: SimState, h: Hunter, d: number, sees: boolean) {
   delete rp.near[h.id];
   rp.closeAt[h.id] = s.t + CLOSE.cool;
   const k = 1 - Math.min(1, e.min / CLOSE.range);
-  const base = (CLOSE.xp[0] + (CLOSE.xp[1] - CLOSE.xp[0]) * k) * (hasSet(s, 'ghost', 2) ? 1.5 : 1);
+  const base = (CLOSE.xp[0] + (CLOSE.xp[1] - CLOSE.xp[0]) * k) * (hasSet(s, 'ghost', 2) ? 1.5 : 1) * (implant(s, 'phantom') ? IMPLANT_FX.phantom.close : 1);
   rp.stats.close++; rp.stats.nearest = Math.min(rp.stats.nearest, e.min);
   gainXp(s, base, s.runner.pos, e.min <= CLOSE.perfect ? 'perfect' : undefined, 'close', { near: Math.round(e.min * 10) / 10 });
   bump(s, 'close');
