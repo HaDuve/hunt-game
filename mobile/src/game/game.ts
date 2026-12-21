@@ -20,7 +20,7 @@ import { islandAt, storeysAt } from '../../../src/survival/roofs';
 import { type HitObj, type ObjRef, OBJECT_SPOTS, belongs, clueObject, findObject, objectAt, objectsFor, refOf, silhouette, staticObjects } from '../../../src/survival/hit';
 import {
   CLUES, SLEEP_FF, IDLE_FF, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, EXIT_AT, TRAVEL_MIN, VERB_LABEL,
-  Action, Joker, Need, NpcVerb, SimState, SpotOption,
+  Action, Joker, Need, Npc, NpcVerb, SimState, SpotOption,
   colourRivals, rivalColour, hearsRadio, dayOf, handSize, TIERS, torchOn, revealing, pickJoker, useJoker, cancel, clock, rumoured, catchLine, district, endTalk, tier, exitOpen, canEscape, grid, hour, huntersHere, mood, newSim, npcInBed, npcVerbs, queue, spotsNear, roomInReach, fenceHop, tick, inChase,
   gpsGoal, goalIcon, inputLocked, onRoof, roofs, rgrid, drive, PEEK, binSide, climbOut, peek, type BinSide, setSprint, sprinting, breathMax, liftable, liftHolds, outOfCharacter,
 } from '../../../src/survival/sim';
@@ -214,6 +214,18 @@ export const ACT_RANK: Record<string, number> = {
 /** The "Nearby" chooser is nearest first (owner, Dec 2026; was fixed importance, decision 128). To keep slots from
  *  swapping with every step, two things trade places only once the one behind is this many tiles nearer. */
 export const ACT_HOLD = 2;
+/** How close someone is to you, for putting friends first (owner QA, Dec 2026): loyal 4, else their ♥ (0-3); informants
+ *  and anyone hostile or suspicious count as strangers. */
+export function bond(s: SimState, n: Npc): number {
+  if (n.loyal) return 4;
+  const m = mood(s, n);
+  return m === 'hostile' || m === 'suspicious' ? 0 : Math.max(0, n.affinity);
+}
+/** Of the people drawn under a tap or the mouse (`d`: screen distance, already within the hit radius), the one to pick:
+ *  the most loyal, then the nearest the pointer, so clicking into a knot of overlapping people finds your friend. */
+export function pickPerson<T extends { n: Npc; d: number }>(s: SimState, xs: T[]): T | undefined {
+  return [...xs].sort((a, b) => bond(s, b.n) - bond(s, a.n) || a.d - b.d)[0];
+}
 /** Order things nearest first, keeping the order given in `prev` (keys) until something is ACT_HOLD tiles nearer than
  *  the thing ahead of it. New things slot in by distance; importance (rank) breaks exact ties. */
 export function orderNearby<T extends { key: string; d: number; rank: number }>(xs: T[], prev: string[], hold = ACT_HOLD): T[] {
@@ -487,8 +499,8 @@ export class Game {
     if (h) return { kind: 'hunter', id: h.id, reach: false };
     const x = near(drawnRivals);
     if (x) { const b = s.rivals?.[x.id]?.body; return { kind: 'rival', id: x.id, reach: !!b && dist(b.pos, s.runner.pos) <= SHOUT_REACH }; }
-    const n = onRoof(s) ? undefined : near(drawnNpcs);
-    if (n && s.npcs[n.id]) return { kind: 'npc', id: n.id, reach: dist(s.npcs[n.id].pos, s.runner.pos) <= ACT_REACH };
+    const n = onRoof(s) ? undefined : pickPerson(s, drawnNpcs.map((x) => ({ n: s.npcs[x.id], d: Math.hypot(x.x - pt.x, x.y - 14 * scale - pt.y) })).filter((x) => x.n && x.d < 22 * scale))?.n;
+    if (n) return { kind: 'npc', id: n.id, reach: dist(n.pos, s.runner.pos) <= ACT_REACH };
     // The object drawn under the pointer (its own model, not the cell it stands on), else the floor's own spot.
     const o = this.objectUnder(pt, HIT_PAD.hover * scale);
     if (o) {
@@ -863,11 +875,10 @@ export class Game {
     // One of the crew: a shout, if they're in earshot (no menu, no walk).
     const crew = drawnRivals.map((x) => ({ id: x.id, d: Math.hypot(x.x - sx, x.y - 14 * scale - sy) })).filter((x) => x.d < 22 * scale).sort((a, b) => a.d - b.d)[0];
     if (crew && this.shout(crew.id)) return;
-    // People first: tap near their body where they are drawn this frame (decision 73).
-    const hit = (onRoof(s) ? [] : drawnNpcs)
+    // People first: tap near their body where they are drawn this frame (decision 73). In a knot of people, the most loyal.
+    const hit = pickPerson(s, (onRoof(s) ? [] : drawnNpcs)
       .map((x) => ({ n: s.npcs[x.id], d: Math.hypot(x.x - sx, x.y - 14 * scale - sy) }))
-      .filter((x) => x.n && x.d < 22 * scale)
-      .sort((a, b) => a.d - b.d)[0];
+      .filter((x) => x.n && x.d < 22 * scale));
     // A goal waiting on your GPS (decision 138): tap its pin, or the friend waiting there, and you walk on together.
     const goal = gpsGoal(s);
     if (goal && !goal.live) {
@@ -1036,7 +1047,12 @@ export class Game {
       out.push({ kind: 'npc', id: n.id, icon: n.staff ? '☕' : LOOK[n.role][0], label: n.staff ? (n.staff.job === 'barista' ? 'Barista' : 'Server') : LOOK[n.role][1].replace(/ \(.*\)/, ''), d, rank: ACT_RANK.npc });
     }
     // Nearest people only, each with the way to them on screen and a ♥ for friends, so two "Local"s can be told apart.
-    out.sort((a, b) => a.d - b.d).splice(ACT_PEOPLE);
+    // Your closest friend in reach always makes the cut, even behind three strangers.
+    const tie = (t: ActTarget) => bond(s, s.npcs[(t as { id: number }).id]);
+    out.sort((a, b) => a.d - b.d);
+    const pal = out.reduce<ActTarget | null>((b, t) => (tie(t) > (b ? tie(b) : 0) ? t : b), null);
+    out.splice(ACT_PEOPLE);
+    if (pal && !out.includes(pal)) out.splice(ACT_PEOPLE - 1, 1, pal);
     const me = this.meOnScreen();
     for (const t of out) {
       const n = s.npcs[(t as { id: number }).id], c = tileToCell(n.pos), sc = toScreen(this.view, c.x, c.y);
@@ -1071,7 +1087,11 @@ export class Game {
     if (el && g.lineOfSight(r.pos, el.pos)) out.push({ kind: 'hunter', id: el.id, icon: '🪪', label: `${el.name}'s keycard`, d: dist(el.pos, r.pos), rank: 0 });
     const key = (t: ActTarget) => (t.kind === 'npc' ? `npc:${t.id}` : t.kind === 'hunter' ? `hunter:${t.id}` : `spot:${t.label}`);
     const prev = this.actPrev && dist(this.actPrev.at, r.pos) <= 3 ? this.actPrev.keys : [];
-    const ts = orderNearby(out.map((t) => ({ t, key: key(t), d: t.d, rank: t.rank })), prev).slice(0, ACT_MAX);
+    const ts = orderNearby(out.map((t) => ({ t, key: key(t), d: t.d, rank: t.rank })), prev);
+    // Your most loyal friend in reach comes first (owner QA, Dec 2026): Ⓐ talks to them, not the stranger beside them.
+    // Not in a chase, where the nearest bin or fence is what saves you.
+    if (pal && !inChase(s)) { const i = ts.findIndex((x) => x.t === pal); if (i > 0) ts.unshift(...ts.splice(i, 1)); }
+    ts.splice(ACT_MAX);
     this.actPrev = { at: { ...r.pos }, keys: ts.map((x) => x.key) };
     return ts.map((x) => x.t);
   }
@@ -1175,7 +1195,7 @@ export class Game {
     const s = this.s, d0 = s.d;
     this.nearbyList = ts;
     this.menu = {
-      at: () => s.runner.pos, title: '✋ Nearby', sub: 'Nearest first',
+      at: () => s.runner.pos, title: '✋ Nearby', sub: ts[0].kind === 'npc' && ts.length > 1 && bond(s, s.npcs[ts[0].id]) > 0 && ts[0].d > ts[1].d ? 'Friends first' : 'Nearest first',
       items: ts.map((t) => ({ icon: t.icon, label: t.label, keepOpen: true, run: () => { if (s.d === d0 && !this.openTarget(t)) this.menu = null; } })),
     };
     return true;
