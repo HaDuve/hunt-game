@@ -1,0 +1,115 @@
+// The city maps' icons (QA, Dec 2026): the deploy map shows where the run starts with the "you" pin (which replaced the
+// glowing dot on the in-run map too), and every icon on every map has a card that says what it is.
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createElement as h, type ReactElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+
+vi.mock('react-native', async () => (await import('./rn-mock')).rn());
+vi.mock('react-native-reanimated', async () => (await import('./rn-mock')).reanimated());
+vi.mock('react-native-svg', async () => (await import('./rn-mock')).svg());
+vi.mock('../src/ui/Portrait', async () => (await import('./rn-mock')).portrait());
+
+import { CINE, DEPLOY, Game, type Store } from '../src/game/game';
+import { GameContext } from '../src/ui/useGame';
+import { BARRIERS, CITY } from '../../src/survival/city';
+import { setAudioPlatform } from '../../src/survival/audio';
+import { MARK_CARD, MARK_MIN, baseMarks, markOnPlan, markRect, type MapMark } from '../src/ui/MapMarks';
+import { mapCentre, planRect, spotAt } from '../src/ui/mapGeom';
+import { T } from '../src/ui/theme';
+
+setAudioPlatform({ makeContext: () => null, load: () => null, save: () => {}, vibrate: () => {}, onHidden: () => {} });
+class FakeClock {
+  t = 1000; private q: { at: number; f: () => void }[] = []; private seeds = 0;
+  now = () => this.t;
+  seed = () => 424242 + 7919 * this.seeds++;
+  setTimeout = (f: () => void, ms: number) => { this.q.push({ at: this.t + ms, f }); this.q.sort((a, b) => a.at - b.at); };
+  advance(ms: number, g?: Game) { const end = this.t + ms; while (this.t < end) { this.t = Math.min(end, this.t + 1000 / 60); while (this.q.length && this.q[0].at <= this.t) this.q.shift()!.f(); g?.frame(this.t); } }
+}
+const memStore = (): Store => { const m = new Map<string, string>(); return { get: (k) => m.get(k) ?? null, set: (k, v) => { m.set(k, v); } }; };
+let clk: FakeClock, g: Game;
+beforeEach(() => { clk = new FakeClock(); g = new Game(memStore(), clk); g.setLayout(390, 844, 90, 700); });
+const render = (el: ReactElement) => renderToStaticMarkup(h(GameContext.Provider, { value: g }, el));
+const W = 340, H = 500;
+const toLineup = () => { g.enter(); g.introDone(); g.deploy(); clk.advance(200 + 4 * DEPLOY.step + 1000, g); };
+const cardOk = (m: MapMark) => {
+  expect(typeof m.card, m.key).toBe('object');
+  const c = m.card as { title: string; text?: string; rows?: unknown[] };
+  expect(c.title.length, m.key).toBeGreaterThan(2);
+  expect((c.text ?? '').length + (c.rows?.length ?? 0), m.key).toBeGreaterThan(0);
+  expect(m.label.length, m.key).toBeGreaterThan(2);
+};
+
+describe('the start point on the deploy map', () => {
+  it('a pin stands on the exact street the run drops you onto, and says so on hover', async () => {
+    const { Lineup } = await import('../src/ui/Covers');
+    toLineup();
+    expect(g.screen).toBe('deploy');
+    const html = render(h(Lineup, { insets: { top: 0, bottom: 0 } }));
+    const p = spotAt(g.setup.start, g.s.runner.pos, W, H);
+    expect(html).toContain(`translate(${p.x},${p.y}) scale(1.3)`);
+    // Not the district's centre: the drop spot itself.
+    const c = mapCentre(g.setup.start, W, H);
+    expect(Math.hypot(p.x - c.x, p.y - c.y)).toBeGreaterThan(0.5);
+    const card = MARK_CARD.start(CITY[g.setup.start].name, '08:00') as { title: string; sub: string; tone: string };
+    expect(card.title).toBe('Start point');
+    expect(card.sub).toContain(CITY[g.setup.start].name);
+    expect(card.tone).toBe(T.amber);
+  });
+});
+
+describe('the in-run map', () => {
+  it('shows you as the same pin, not the old glowing dot', async () => {
+    const { CityMap } = await import('../src/ui/Overlays');
+    toLineup(); g.skipLineup(); g.breakoutSkip(); clk.advance(CINE.ms + 300, g); g.skipTips(); g.tip = null;
+    g.toggleMap();
+    const html = render(h(CityMap, { maxWidth: 390 }));
+    expect(html).toMatch(/translate\([-\d.]+,[-\d.]+\) scale\(1\)/);
+    // The dot was an amber disc with a faint amber ring round it.
+    expect(html).not.toMatch(/strokeOpacity="0.4"[^>]*stroke="#[0-9a-f]+"[^>]*r="10"/i);
+  });
+  it('has a card for you, your waypoint and every shared icon', async () => {
+    const { cityMapData, cityMarks } = await import('../src/ui/Overlays');
+    const { districtCard } = await import('../src/ui/MapHotspots');
+    toLineup(); g.skipLineup(); g.breakoutSkip(); clk.advance(CINE.ms + 300, g); g.skipTips(); g.tip = null;
+    g.toggleMap();
+    const other = CITY.find((c) => c.id !== g.s.d)!.id;
+    g.setPin(other, 0.3, 0.6);
+    const m = cityMapData(g)!;
+    const marks = cityMarks(m, W, H, (id) => districtCard(id, {}));
+    const keys = marks.map((x) => x.key);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(keys).toContain('you');
+    if (m.pin) expect(keys).toContain('pin');
+    marks.forEach(cardOk);
+    // The waypoint mark sits on the waypoint, and a press on it sets the waypoint there again.
+    const pin = marks.find((x) => x.key === 'pin');
+    if (pin) { const f = markOnPlan(pin, W, H)!; expect(f.x).toBeCloseTo(m.pin!.x, 2); expect(f.y).toBeCloseTo(m.pin!.y, 2); }
+  });
+});
+
+describe('every map icon explains itself', () => {
+  it('one mark per metro station, barrier and name plate, plus the glyphs, each with a card', () => {
+    const marks = baseMarks(W, H, (id) => ({ title: CITY[id].name, text: 'x' }));
+    expect(marks.filter((m) => m.key.startsWith('st'))).toHaveLength(CITY.filter((c) => c.hasSubway).length);
+    expect(marks.filter((m) => m.key.startsWith('ba'))).toHaveLength(BARRIERS.length);
+    expect(marks.filter((m) => m.key.startsWith('pl'))).toHaveLength(CITY.length);
+    marks.forEach(cardOk);
+    // A station's press lands inside its own district's plan.
+    for (const m of marks.filter((x) => x.key.startsWith('st'))) { const f = markOnPlan(m, W, H)!; expect(f.x).toBeGreaterThan(0); expect(f.x).toBeLessThan(1); expect(f.y).toBeGreaterThan(0); expect(f.y).toBeLessThan(1); }
+  });
+  it('a mark covers its icon on screen, never smaller than a fingertip spot', () => {
+    const box = { w: 390, h: 600 };
+    const r = markRect({ x: 170, y: 250, r: 1 }, W, H, box.w, box.h);
+    expect(r.width).toBe(MARK_MIN); expect(r.height).toBe(MARK_MIN);
+    const k = Math.min(box.w / W, box.h / H), ox = (box.w - W * k) / 2, oy = (box.h - H * k) / 2;
+    expect(r.left + r.width / 2).toBeCloseTo(ox + 170 * k, 5); expect(r.top + r.height / 2).toBeCloseTo(oy + 250 * k, 5);
+    const big = markRect({ x: 170, y: 250, r: 20 }, W, H, box.w, box.h);
+    expect(big.width).toBeCloseTo(40 * k, 5);
+    // Same frame as the districts' own hotspots.
+    const pr = planRect(0, W, H, box.w, box.h);
+    expect(pr.width).toBeGreaterThan(0);
+  });
+  it('the barrier cards name each kind of barrier', () => {
+    for (const k of ['canal', 'rail', 'highway'] as const) expect((MARK_CARD.barrier(k, 'A', 'B') as { title: string }).title.length).toBeGreaterThan(3);
+  });
+});

@@ -24,7 +24,8 @@ import { debriefNotes, debriefTone, dossierData, flipPlan, glowMs, type DebriefN
 import { fxRing, artIn, drift, flipIn, leaveCity, lockOn, pickGlow, bin, binShort, blink, claim, dealIn, fadeIn, flicker, nemin, popChip, shake, slam, sweep, tin } from './anim';
 import Portrait from './Portrait';
 import type { Look } from '../../../src/survival/render';
-import { CityArt, DistrictLabel, mapCentre, metroPath, planBox } from './CityPlan';
+import { CityArt, DistrictLabel, YouPin, mapCentre, metroPath, planBox, spotAt } from './CityPlan';
+import { MapMarks, MARK_CARD, baseMarks, type MapMark } from './MapMarks';
 import { HoldButton } from './HoldButton';
 import { MapHotspots, districtCard } from './MapHotspots';
 import { clock, CLUES, SURVIVE_DAYS } from '../../../src/survival/sim';
@@ -248,10 +249,23 @@ export function StepBar({ step, of = 2, left, right }: { step: number; of?: numb
 }
 /** The city plan with where you start, the nemesis, contacts and a new district. `fit`: fill the space it gets. */
 function BriefMap({ anim, fit }: { anim: boolean; fit?: boolean }) {
-  const b = useGame((x) => ({ start: x.setup.start, nem: x.setup.nemesis ? x.setup.nemesisAt : -1, fresh: x.meta.fresh ?? null, contacts: x.setup.contacts.map((c) => c.key), keys: CITY.map((c) => c.key), where: x.lineup?.cast.map((h) => h.where) ?? [] }));
+  const b = useGame((x) => ({ start: x.setup.start, nem: x.setup.nemesis ? x.setup.nemesisAt : -1, fresh: x.meta.fresh ?? null, contacts: x.setup.contacts.map((c) => c.key), keys: CITY.map((c) => c.key), where: x.lineup?.cast.map((h) => h.where) ?? [],
+    // The exact street you drop onto (QA, Dec 2026): the run is already built, so the runner stands there now.
+    drop: x.s && x.s.d === x.setup.start ? { x: x.s.runner.pos.x, y: x.s.runner.pos.y } : null, time: x.s ? clock(x.s.t).split(' · ')[1] : undefined }));
   // The same city plan as the in-game map (decision 94), so the briefing shows the streets you'll walk.
   const W = 340, H = 500, P = (id: number) => mapCentre(id, W, H);
   const metro = metroPath(W, H);
+  const card = (id: number) => districtCard(id, { here: id === b.start, nemesis: id === b.nem, friends: b.contacts.includes(CITY[id].key), fresh: b.fresh === CITY[id].key, hunters: b.where.filter((w) => w === CITY[id].name).length || undefined });
+  // Where the start pin goes: the drop spot, else the start district's centre.
+  const drop = b.drop ? spotAt(b.start, b.drop, W, H) : P(b.start);
+  const marks: MapMark[] = [{ key: 'start', x: drop.x, y: drop.y - 16, w: 34, h: 46, label: `Start point: ${CITY[b.start].name}`, card: MARK_CARD.start(CITY[b.start].name, b.time), pad: true }];
+  for (const c of CITY) {
+    const p = P(c.id), sz = planBox(c.id, W, H);
+    if (c.id === b.nem) marks.push({ key: 'nem', x: p.x - sz.w / 2 + 2, y: p.y - sz.h / 2 + 2, r: 12, label: `Your nemesis patrols ${c.name}`, card: MARK_CARD.nemesis(c.name), pad: true });
+    if (b.contacts.includes(c.key)) marks.push({ key: `fr${c.id}`, x: p.x + sz.w / 2 - 2, y: p.y - sz.h / 2 + 2, r: 11, label: `Friends live in ${c.name}`, card: MARK_CARD.friends(c.name), pad: true });
+    if (b.fresh === c.key) marks.push({ key: 'new', x: p.x, y: p.y - sz.h / 2 - 5, w: 36, h: 16, label: `New district: ${c.name}`, card: MARK_CARD.fresh(c.name), pad: true });
+  }
+  marks.push(...baseMarks(W, H, card, true));
   return (
     <View style={[{ borderRadius: u(r.sm), overflow: 'hidden', borderWidth: 1, borderColor: T.line, backgroundColor: T.void }, fit ? { flex: 1, minHeight: 0 } : null, anim ? fadeIn(500) : null]}>
       <Svg viewBox={`0 0 ${W} ${H}`} width="100%" height={u(fit ? '100%' : undefined)} preserveAspectRatio="xMidYMid meet" style={fit ? undefined : { aspectRatio: W / H }}>
@@ -267,9 +281,12 @@ function BriefMap({ anim, fit }: { anim: boolean; fit?: boolean }) {
             </G>
           );
         })}
+        {/* Where the run starts: the same pin as "you" on the in-run map, its tip on the drop spot. */}
+        <YouPin x={drop.x} y={drop.y} s={1.3} />
       </Svg>
-      {/* Hover a district (or long-press it): its lore and what waits there tonight. */}
-      <MapHotspots W={W} H={H} card={(id) => districtCard(id, { here: id === b.start, nemesis: id === b.nem, friends: b.contacts.includes(CITY[id].key), fresh: b.fresh === CITY[id].key, hunters: b.where.filter((w) => w === CITY[id].name).length || undefined })} />
+      {/* Hover a district (or long-press it): its lore and what waits there tonight. Hover any icon: what it is. */}
+      <MapHotspots W={W} H={H} card={card} />
+      <MapMarks W={W} H={H} marks={marks} />
     </View>
   );
 }

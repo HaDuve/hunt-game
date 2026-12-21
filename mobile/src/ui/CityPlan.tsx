@@ -8,7 +8,7 @@ import { Circle, Defs, G, LinearGradient, Path, Pattern, Rect, Stop, Text as Svg
 import { BARRIERS, Barrier, CITY, EDGE, ROADS, districtTags } from '../../../src/survival/city';
 import { CELL, labelScale, mapCentre, mapScale, metroStations, planAt, planBox, roadCurve } from './mapGeom';
 
-export { CELL, gateAt, labelScale, mapCentre, mapScale, metroStations, planAt, planBox, planSize, stationAt } from './mapGeom';
+export { CELL, gateAt, labelScale, mapCentre, mapScale, metroStations, planAt, planBox, planSize, spotAt, stationAt } from './mapGeom';
 import { IconG } from './Icon';
 import { MAP_INK as K } from './mapInk';
 import { sans, T } from './theme';
@@ -79,14 +79,22 @@ export function roadPath(a: number, b: number, W: number, H: number) {
   return c ? `M${c.p.x},${c.p.y} C${c.c1.x},${c.c1.y} ${c.c2.x},${c.c2.y} ${c.q.x},${c.q.y}` : '';
 }
 
+/** The middle of a barrier between two neighbours, where its no-crossing mark sits. Side by side: halfway between
+ *  them. Above and below: in the open gap between the upper district's name plate and the lower one's plan. */
+export function barrierMid(a: number, b: number, W: number, H: number) {
+  const pa = mapCentre(a, W, H), pb = mapCentre(b, W, H), box = planBox(a, W, H);
+  const across = Math.abs(pa.x - pb.x) > Math.abs(pa.y - pb.y);
+  const lk = labelScale(W, H), top = pa.y < pb.y ? pa : pb, bot = pa.y < pb.y ? pb : pa;
+  return { x: (pa.x + pb.x) / 2, y: across ? (pa.y + pb.y) / 2 : (top.y + box.h / 2 + 22 * lk + bot.y - box.h / 2) / 2 };
+}
+
 /** What keeps two neighbours apart, drawn across the gap between their plans: a canal, a rail cut or an expressway,
  *  with a no-crossing mark in the middle (decision 130). */
 function BarrierArt({ a, b, kind, W, H }: { a: number; b: number; kind: Barrier; W: number; H: number }) {
   const pa = mapCentre(a, W, H), pb = mapCentre(b, W, H), box = planBox(a, W, H), k = mapScale(W, H);
   const across = Math.abs(pa.x - pb.x) > Math.abs(pa.y - pb.y); // side by side: the barrier runs north–south
   // Above and below: in the open gap between the upper district's name plate and the lower one's plan.
-  const lk = labelScale(W, H), top = pa.y < pb.y ? pa : pb, bot = pa.y < pb.y ? pb : pa;
-  const mx = (pa.x + pb.x) / 2, my = across ? (pa.y + pb.y) / 2 : (top.y + box.h / 2 + 22 * lk + bot.y - box.h / 2) / 2, len = (across ? box.h : box.w) * 0.92, wide = Math.max(6, 11 * k);
+  const { x: mx, y: my } = barrierMid(a, b, W, H), len = (across ? box.h : box.w) * 0.92, wide = Math.max(6, 11 * k);
   const r = (x0: number, y0: number, w: number, h: number) => (across ? { x: mx + y0 - h / 2, y: my + x0 - w / 2, width: h, height: w } : { x: mx + x0 - w / 2, y: my + y0 - h / 2, width: w, height: h });
   const parts: React.ReactNode[] = [];
   if (kind === 'canal') {
@@ -111,6 +119,36 @@ function BarrierArt({ a, b, kind, W, H }: { a: number; b: number; kind: Barrier;
 /** Tags that get a glyph on the plan. "Crowded" (an eye) read as nothing on the map (owner, Dec 2026): it says so in words
  *  on the district's card instead. */
 const MAP_TAGS = new Set(['blackout', 'bulb', 'shield', 'hide']);
+
+/** Where each "how it plays" glyph sits, from the plan's centre (the plan's lower right corner, right to left). */
+export const tagSpots = (id: number, W: number, H: number) => {
+  const box = planBox(id, W, H), k = labelScale(W, H);
+  return districtTags(CITY[id]).filter((t) => MAP_TAGS.has(t.icon)).map((t, i) => ({ ...t, x: box.w / 2 - 7 * k - i * 14 * k, y: box.h / 2 - 7 * k, r: 6.4 * k }));
+};
+/** Where a district's name plate sits, from the plan's centre, and its size. */
+export const plateAt = (id: number, W: number, H: number) => {
+  const box = planBox(id, W, H), k = labelScale(W, H);
+  return { x: 0, y: box.h / 2 + 10 * k, w: 104 * k, h: 22 * k };
+};
+
+/** "You" on a city map (QA, Dec 2026): a drop pin whose tip sits on the exact spot, a hex head with the hacker's visor
+ *  in it, and lock-on brackets round the spot. The same mark for where a run starts (the deploy map) and where you are
+ *  (the in-run map, and riding between districts); it replaced the glowing dot. Its words come from the card on hover. */
+export function YouPin({ x, y, tone = T.amber, s = 1 }: { x: number; y: number; tone?: string; s?: number }) {
+  const hex = (r: number, cy: number) => [0, 1, 2, 3, 4, 5].map((i) => { const a = Math.PI / 3 * i; return `${i ? 'L' : 'M'}${(r * Math.cos(a)).toFixed(2)},${(cy + r * Math.sin(a)).toFixed(2)}`; }).join('') + 'Z';
+  return (
+    <G transform={`translate(${x},${y}) scale(${s})`}>
+      {/* lock-on brackets on the spot itself */}
+      <Path d="M-7,-3.5V-7H-3.5M3.5,-7H7V-3.5M7,3.5V7H3.5M-3.5,7H-7V3.5" fill="none" stroke={tone} strokeWidth={1.4} />
+      {/* the point down to the spot, with a dark rim so it reads over any plan */}
+      <Path d="M-5.5,-12L0,-1.5L5.5,-12Z" fill={tone} stroke={K.shadow} strokeWidth={1.6} strokeLinejoin="round" />
+      {/* the head: a soft halo, a dark rim, the hex, the visor */}
+      <Path d={hex(13.5, -19)} fill={tone} opacity={0.22} />
+      <Path d={hex(10.5, -19)} fill={tone} stroke={K.shadow} strokeWidth={2} strokeLinejoin="round" />
+      <IconG e="hacker" x={0} y={-19} size={14} color={K.shadow} weight={2.2} />
+    </G>
+  );
+}
 
 /** A district's name plate under its plan, with how it plays as a row of small glyphs (decision 130). `tone` colours
  *  the plate for "you are here" or "you start here". */
