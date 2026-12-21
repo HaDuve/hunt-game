@@ -8,7 +8,7 @@ import { beatMeaning, type Meaning } from '../ui/slamPlan';
 import { RADIO_MS, isRadio, type RadioFlash } from '../ui/debrief';
 import { drawGlyph, sayParts } from '../../../src/survival/icons';
 import { CITY, KINDS, gateArrival } from '../../../src/survival/city';
-import { Appearance, Escapee, HOODS, Meta, NemesisRec, Reward, RunSetup, Settled, claim, finalePending, newAlias, newGamePlus, newMeta, parseMeta, planRun, rivalCrew, settle } from '../../../src/survival/meta';
+import { Appearance, Escapee, HOODS, Meta, NemesisRec, Reward, RunSetup, Settled, addHelp, claim, finalePending, newAlias, newGamePlus, newMeta, parseMeta, planRun, rivalCrew, settle } from '../../../src/survival/meta';
 import { Cell, INDOOR, Pos, SCALE, cellOf, dist } from '../../../src/survival/world';
 import {
   CLUES, SLEEP_FF, IDLE_FF, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, EXIT_AT, TRAVEL_MIN, VERB_LABEL,
@@ -1452,7 +1452,8 @@ export class Game {
       kind: res.kind, cause: res.kind === 'caught' ? mainCause(s) : null, start: CITY[this.setup.start].key,
       catcher: h ? { name: h.name, app: h.app, nemesis: !!h.nemesis } : null,
       nemesisInPlay: !!this.setup.nemesis, ...runTally(s),
-      loyal: s.people.flat().filter((n) => n.loyal && !n.contact).map((n) => ({ name: n.name, role: n.role, app: n.app, key: CITY[n.district].key, since: this.meta.runs + 1 })),
+      loyal: s.people.flat().filter((n) => n.loyal && !n.contact).map((n) => ({ name: n.name, role: n.role, app: n.app, key: CITY[n.district].key, since: this.meta.runs + 1, help: addHelp(undefined, n.favours) })),
+      met: s.people.flat().filter((n) => n.contact).map((n) => ({ name: n.name, key: CITY[n.district].key, favours: n.favours })),
     }, this.runSeed);
     this.saveMeta();
     this.spoils = { settled, cards: [...(this.meta.offer?.cards ?? [])], got: [], result: res.kind };

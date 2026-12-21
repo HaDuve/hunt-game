@@ -1,7 +1,7 @@
 // Real-time survival sim for a city of districts. Pure TS, no DOM: the UI calls tick(state, gameMinutes).
 // Only the district you're in is simulated in detail; the rest of the city waits for you.
 import { HUNTER_KITS } from './cast';
-import { Appearance, HOODS, PerkKey, RunSetup, Trait, hunterName, personName, randomLook, rngOf } from './meta';
+import { Appearance, type Favours, HOODS, PerkKey, RunSetup, Trait, hunterName, personName, randomLook, rngOf } from './meta';
 import { NIGHT, faceOf, inBeam, lightAt, lightRange, nightK, sweepWant, torchOn } from './night';
 import { STARTER, buildCity } from './city';
 import { PIGEONS, fedFlock, scareFlock } from './pigeons';
@@ -320,6 +320,8 @@ export type Npc = Mover & {
   staff?: { job: 'barista' | 'server'; post: Pos };
   /** Already passed you a shard rumour this run. */
   tipped?: boolean;
+  /** What they did for you this run (rumours, food, water, a couch, a lift): a contact's card remembers it. */
+  favours?: Favours;
   /** New Game+ (decision 151): sided with the corp. Wary of you for good, unless you win them over. */
   informant?: boolean;
   /** The district's fixer (decision 170): sells favours for heat. */
@@ -1821,11 +1823,12 @@ function finishInner(s: SimState, a: Action) {
     else {
       // Small talk turns up gossip now and then: once per person, and a contact from an earlier run always has some.
       const c = !n.tipped && s.clues.some((x) => !x.known) && (n.contact || rand(s) < (n.affinity >= 2 ? RUMOUR.friend : RUMOUR.chat) * (1 + skill(s, 'gossip'))) ? hearRumour(s) : null;
-      if (c) { n.tipped = true; toast(s, `💬 A rumour: a 📶 shard signal ${whereRumour(s, c)}.`, n.pos, { kind: 'npc', id: n.id }, rumourLine(s, c)); }
+      if (c) { n.tipped = true; favour(n, 'tips'); toast(s, `💬 A rumour: a 📶 shard signal ${whereRumour(s, c)}.`, n.pos, { kind: 'npc', id: n.id }, rumourLine(s, c)); }
       else toast(s, `${icon} Nice chat.`, n.pos, { kind: 'npc', id: n.id }, pick(s, ['Ha, good one!', 'Nice talking to you.', 'Lovely day, huh?', 'So, what brings you here?']));
     }
   }
   if (kind) n.stock[kind]--;
+  if (a.verb === 'food' || a.verb === 'water' || a.verb === 'couch' || (a.verb === 'lift' && a.dest !== undefined)) favour(n, a.verb);
   if (a.verb === 'food') { r.needs.hunger = Math.min(100, r.needs.hunger + 45); toast(s, `${icon} They shared some food.`, n.pos, { kind: 'npc', id: n.id }, 'Here, have half.'); }
   if (a.verb === 'water') { r.needs.thirst = 100; toast(s, `${icon} They gave you water.`, n.pos, { kind: 'npc', id: n.id }, 'Take my bottle.'); }
   if (a.verb === 'couch' || a.verb === 'lift') s.talk = null;
@@ -1854,6 +1857,8 @@ function finishInner(s: SimState, a: Action) {
   }
 }
 
+/** Count a favour someone did for you (a contact's card shows the running total). */
+const favour = (n: Npc, k: keyof Favours) => { n.favours = { ...n.favours, [k]: (n.favours?.[k] ?? 0) + 1 }; };
 /** A street spot one or two blocks away where a friend left their car. */
 export function parkedCar(s: SimState, from: Pos): Pos {
   const g = grid(s), here = cellOf(from);
