@@ -306,3 +306,51 @@ describe('your alias on the first briefing screen', () => {
     expect(g.standing?.entry.name).toBe('Night Owl');
   });
 });
+
+describe('the level-up screen shows ranks and your build as paths (decision 179)', () => {
+  const pick = () => {
+    deployed(); clk.advance(CINE.ms + 300, g); g.skipTips(); g.tip = null;
+    const rp = g.s.rpg!;
+    rp.skills = { lungs: 0.06, wind: 0.5, slip: 0.5, face: 0.06, luck: 2 };
+    rp.level = 6; rp.picks = 1;
+    rp.offer = [{ key: 'camel', rarity: 0 }, { key: 'cool', rarity: 1 }, { key: 'lungs', rarity: 2 }];
+    for (let i = 0; i < 40 && !g.lvl; i++) clk.advance(100, g);
+    expect(g.lvl).toBeTruthy();
+    g.skipLevelBurst();
+    expect(g.lvl!.phase).toBe('pick');
+  };
+  it('cards carry rank badges and their tag path, never "At 2:" / "At 4:" strings or bare tag counts', async () => {
+    const { LevelUp } = await import('../src/ui/Rewards');
+    pick();
+    const html = render(h(LevelUp, { maxWidth: 370, maxHeight: 800 }));
+    const t = text(html);
+    expect(t).not.toMatch(/At [24]:/);
+    expect(t).not.toMatch(/(GHOST|RUNNER|TALKER|TECH) \d/);
+    expect(t).toContain('RANK I'); // camel, new
+    expect(t).toContain('RANK II'); // a rare cool head climbs 1.5 ranks
+    expect(t).toContain('MAX'); // an epic strong legs tops out
+    expect(t).toContain('★ SET LIT'); // cool head is the second ghost
+    expect(html).not.toContain('NaN'); expect(html).not.toContain('undefined');
+  });
+  it('your build shows every tag path (even an empty one), the lit bonus, the next one and Luck', async () => {
+    const { Build } = await import('../src/ui/Rewards');
+    pick();
+    const t = text(render(h(Build, {})));
+    expect(t).toContain('YOUR BUILD');
+    for (const name of ['GHOST', 'RUNNER', 'TALKER', 'TECH']) expect(t).toContain(name);
+    expect(t).toContain('+4% speed while chased'); // runner set lit
+    expect(t).toContain('Close calls pay half again'); // ghost's next star
+    const html = render(h(Build, {}));
+    expect(html).toMatch(/aria-label="Luck 3 of 7"|Luck 3 of 7/);
+  });
+  it('the card under the cursor lights its tag row and previews where the pick lands', async () => {
+    const { Build } = await import('../src/ui/Rewards');
+    pick();
+    const plain = render(h(Build, {}));
+    const prev = render(h(Build, { preview: { key: 'cool', rarity: 1, held: false, to: 2 } }));
+    // The ghost path goes from 1 to 2, and a dashed chip for the new skill appears.
+    expect(prev).toContain('1 of 4, up to 2');
+    expect(plain).not.toContain('up to 2');
+    expect(prev).toContain('dashed');
+  });
+});
