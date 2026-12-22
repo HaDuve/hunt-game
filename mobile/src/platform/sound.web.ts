@@ -1,6 +1,7 @@
 // Browser: the synth runs on the real Web Audio API with its default platform hooks.
 import { setAudioPlatform } from '../../../src/survival/audio';
 import { storage } from './storage';
+import { onAway } from './away';
 
 export function setupSound() {
   setAudioPlatform({
@@ -8,6 +9,6 @@ export function setupSound() {
     load: (k) => storage.get(k),
     save: (k, v) => storage.set(k, v),
     vibrate: (ms) => { try { navigator.vibrate?.(ms); } catch { /* no haptics */ } },
-    onHidden: (cb) => document.addEventListener('visibilitychange', () => cb(document.hidden)),
+    onHidden: onAway,
   });
 }

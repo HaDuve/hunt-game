@@ -1,10 +1,11 @@
 // iOS/Android sound: the game's own synth (src/survival/audio.ts) runs unchanged on react-native-audio-api,
 // which implements the Web Audio API natively. Haptics replace navigator.vibrate.
-import { AppState, Platform, Vibration } from 'react-native';
+import { Platform, Vibration } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { AudioContext, AudioManager } from 'react-native-audio-api';
 import { setAudioPlatform } from '../../../src/survival/audio';
 import { storage } from './storage';
+import { onAway } from './away';
 
 /** iOS has no vibration durations: each "on" step of a pattern becomes an impact, stronger for longer pulses. */
 function haptic(ms: number | number[]) {
@@ -41,7 +42,7 @@ export function setupSound() {
     load: (k) => storage.get(k),
     save: (k, v) => storage.set(k, v),
     vibrate: haptic,
-    onHidden: (cb) => { AppState.addEventListener('change', (st) => cb(st !== 'active')); },
+    onHidden: onAway,
     makeMaster: limiter,
   });
 }

@@ -1021,6 +1021,20 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
     expect(g.settingsOpen).toBe(false);
   });
 
+  it('losing window focus pauses the run behind settings and leaves it paused on return; a pause the player set stays theirs (QA round 7)', () => {
+    g.away(); expect(g.settingsOpen).toBe(false); // nothing to pause before the run
+    deployed(); clk.advance(3000, g);
+    g.away();
+    expect(g.settingsOpen).toBe(true);
+    const t0 = g.s.t; clk.advance(1000, g);
+    expect(g.s.t).toBe(t0);
+    clk.advance(1000, g); expect(g.settingsOpen).toBe(true); // coming back doesn't resume by itself
+    g.closeSettings();
+    g.toggleMap(); g.away();
+    expect(g.settingsOpen).toBe(false);
+    expect(g.mapOpen).toBe(true);
+  });
+
   it('Ⓐ does one thing to the glowing thing (owner, Dec 2026): chat with a person, drink at a fountain, a bin hides you in a chase and feeds you otherwise', () => {
     deployed(); clk.advance(3000, g);
     g.skipTips(); g.tip = null;
