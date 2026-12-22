@@ -3,6 +3,7 @@
 // following them (car, couch)".
 import { describe, expect, it } from 'vitest';
 import { BODIES, FOLLOW, SPEED, START, drive, grid, mood, newSim, queue, setSprint, solidAt, sprinting, tick, type Npc } from './sim';
+import { runnerAt } from './simCore';
 import { CITY } from './city';
 import { Pos, dist } from './world';
 
@@ -155,5 +156,84 @@ describe('walking behind your host', () => {
     tick(t, 0.25);
     expect(sprinting(t)).toBe(true);
     expect(s.runner.sleep).toBeTruthy();
+  });
+});
+
+// Owner QA, Dec 2026: "hunter models have collision with runners". Hunters and runners (you, the other hackers) no
+// longer walk through each other; a grab still lands from the tile next to you, and nobody is stuck in an alley.
+describe('hunters and runners are solid to each other', () => {
+  const hunter = (s: S, at: Pos) => {
+    const h = newSim(13).hunters[0];
+    h.district = s.d; h.pos = { ...at }; h.path = []; h.progress = 0; h.z = 0; h.climb = null;
+    s.hunters = [h];
+    s.runner.look = 'local'; // in disguise: walking up to them isn't a grab by itself
+    return h;
+  };
+
+  it('you slide round a hunter standing in your way, never through them', () => {
+    const s = newSim(3); calm(s); s.t = START + 4 * 60;
+    const p = openAt(s); place(s, p);
+    const at = { x: p.x + 4, y: p.y }, h = hunter(s, at);
+    h.blindUntil = 1e9;
+    drive(s, { x: 1, y: 0 });
+    for (let i = 0; i < 4 * 8; i++) {
+      h.pos = { ...at }; h.path = []; h.mode = 'patrol'; // they stand still
+      tick(s, 0.25);
+      expect(same(s.runner.pos, at)).toBe(false);
+    }
+    expect(s.runner.pos.x).toBeGreaterThan(at.x + 1);
+  });
+
+  it('a hunter chasing you stops at your side, not on top of you, and the grab still lands', () => {
+    const s = newSim(3); calm(s); s.t = START + 4 * 60;
+    const p = openAt(s); place(s, p);
+    const h = hunter(s, { x: p.x + 6, y: p.y });
+    h.mode = 'chase'; h.chaseStart = s.t - 10; h.chaseUntil = s.t + 60; h.giveUpAt = s.t + 60; h.target = { ...p };
+    for (let i = 0; i < 4 * 10 && !s.result; i++) {
+      tick(s, 0.25);
+      expect(same(s.runner.pos, h.pos)).toBe(false);
+    }
+    expect(s.result?.kind).toBe('caught');
+  });
+
+  it('a hunter walking towards you stops beside you instead of stepping onto you', () => {
+    const s = newSim(3); calm(s); s.t = START + 4 * 60;
+    const p = openAt(s); place(s, p);
+    const h = hunter(s, { x: p.x + 6, y: p.y });
+    h.blindUntil = 1e9; h.mode = 'investigate'; h.target = { ...p }; h.giveUpAt = 1e9; h.repathAt = 0;
+    let closest = Infinity;
+    for (let i = 0; i < 4 * 10; i++) {
+      tick(s, 0.25);
+      expect(same(s.runner.pos, h.pos)).toBe(false);
+      closest = Math.min(closest, dist(h.pos, s.runner.pos));
+    }
+    expect(closest).toBeLessThan(1.5);
+  });
+
+  it('hunters block runners only: locals still walk as before', () => {
+    const s = newSim(3); calm(s); s.t = START + 4 * 60;
+    const p = openAt(s); place(s, p);
+    const at = { x: p.x + 3, y: p.y }, h = hunter(s, at);
+    const n = onlyLocal(s, { x: p.x - 3, y: p.y });
+    expect(solidAt(s, at, s.runner)).toBe(true);
+    expect(solidAt(s, at, n)).toBe(false);
+    expect(runnerAt(s, s.runner.pos)).toBe(true);
+    expect(runnerAt(s, h.pos)).toBe(false);
+  });
+
+  it('you standing in a one-tile alley never strand a hunter walking through it', () => {
+    const s = newSim(3); calm(s); s.t = START + 4 * 60;
+    const g = grid(s);
+    const open = (x: number, y: number) => g.walkable({ x, y });
+    // A straight east-west alley five tiles long, walls above and below.
+    const p = g.FLOOR.find((q) => [-2, -1, 0, 1, 2].every((k) => open(q.x + k, q.y) && !open(q.x + k, q.y - 1) && !open(q.x + k, q.y + 1)) && open(q.x - 4, q.y) && open(q.x + 4, q.y));
+    expect(p).toBeTruthy();
+    place(s, p!);
+    const goal = { x: p!.x + 4, y: p!.y };
+    const h = hunter(s, { x: p!.x - 4, y: p!.y });
+    h.blindUntil = 1e9; h.mode = 'investigate'; h.target = goal; h.giveUpAt = 1e9; h.repathAt = 0; h.role = 'search';
+    let through = false;
+    for (let i = 0; i < 4 * 30 && !through; i++) { tick(s, 0.25); through = h.pos.x > p!.x; }
+    expect(through).toBe(true);
   });
 });

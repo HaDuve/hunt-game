@@ -30,7 +30,13 @@ const webPlatform: AudioPlatform = {
   load: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
   save: (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
   vibrate: (ms) => { try { navigator.vibrate?.(ms); } catch { /* no haptics */ } },
-  onHidden: (cb) => document.addEventListener('visibilitychange', () => cb(document.hidden)),
+  onHidden: (cb) => {
+    // Hidden tab or a window without focus: both silence the game.
+    const away = () => document.hidden || !document.hasFocus();
+    let was = away();
+    const check = () => { const now = away(); if (now !== was) { was = now; cb(now); } };
+    window.addEventListener('blur', check); window.addEventListener('focus', check); document.addEventListener('visibilitychange', check);
+  },
 };
 let plat: AudioPlatform = webPlatform;
 /** Use another platform (React Native). Call before unlock(); re-reads the saved toggles. */
