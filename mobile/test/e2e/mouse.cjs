@@ -20,7 +20,7 @@ const [dir, out] = process.argv.slice(2);
   await G(() => { const g = window.__game; g.enter(); g.introDone(); }); await wait(2000);
   await G(() => window.__game.deploy()); await wait(4200);
   await G(() => { const g = window.__game; if (g.screen === 'deploy') g.skipLineup(); }); await wait(600);
-  await G(() => { const g = window.__game; if (g.breakout || g.screen === 'breakout') g.breakoutSkip(); }); await wait(2500);
+  await G(() => { const g = window.__game; if (g.breakout || g.screen === 'breakout') g.breakoutSkip(); g.closeControls(); }); await wait(2500);
   await G(() => { const g = window.__game; g.skipTips(); g.tip = null; g.s.hunters = []; }); await wait(1200);
   const box = await p.evaluate(() => { const c = [...document.querySelectorAll('canvas')].pop().getBoundingClientRect(); return { x: c.left, y: c.top, w: c.width, h: c.height }; });
   const pos = () => G(() => ({ ...window.__game.s.runner.pos }));
