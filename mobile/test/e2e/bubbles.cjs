@@ -10,6 +10,8 @@ const [dir, out, look = 'dollhouse', W = 390, H = 844, hour = 13, scenes = 'talk
   const ctx = await b.newContext({ viewport: { width: +W, height: +H }, deviceScaleFactor: +dpr, hasTouch: +W < 600, isMobile: +W < 600, locale: lang });
   const p = await ctx.newPage(), errs = [];
   p.on('pageerror', (e) => errs.push(e.message));
+  // An export carries the live leaderboard address: nothing leaves this machine.
+  await ctx.route((u) => /^https?:$/.test(u.protocol) && u.hostname !== 'localhost', (r) => { errs.push(`blocked ${r.request().method()} ${r.request().url()}`); return r.abort(); });
   // The same city every time, so two looks can be compared.
   await p.addInitScript(() => { let a = 20261222; Math.random = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; Date.now = () => 1.8e12; });
   await p.addInitScript(([look, lang]) => { try { if (look === 'dollhouse') localStorage.setItem('stc_look', look); localStorage.setItem('survive.settings', JSON.stringify({ ui: 'default', lang })); } catch {} }, [look, lang]);
