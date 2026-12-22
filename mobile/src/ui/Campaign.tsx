@@ -9,7 +9,7 @@ import { KINDS } from '../../../src/survival/city';
 import type { Ending, SlotInfo } from '../game/game';
 import { useGame, useGameObj } from './useGame';
 import { Press } from './focus';
-import { A, font, grad, r, RAW, T, type, u, useViewport } from './theme';
+import { mix, A, DOLL, DP, font, grad, keycap, leftEdge, r, RAW, shadow, T, type, u, useViewport, word } from './theme';
 import { Icon } from './Icon';
 import { Badge, Btn, CloseBtn, IconBtn, Pips } from './kit';
 import { Slam } from './Slam';
@@ -23,6 +23,8 @@ import { Info, type HintBody } from './hint';
 import { GoalTrack } from './GoalTrack';
 import { t, localize } from '../../../src/survival/i18n';
 
+/** Dollhouse: the front page is real newsprint, warm paper with dark ink. */
+const PAPER = { ...grad(`linear-gradient(180deg, ${T.ink}, ${DP.cream} 60%, ${DP.creamShade})`), borderColor: DP.creamShade, borderRadius: 8, boxShadow: `0 10px 22px ${A.black(0.45)}` } as const;
 type Insets = { insets: { top: number; bottom: number } };
 const hoodOf = (i: number) => (HOODS[i] ?? HOODS[0]).c;
 
@@ -35,7 +37,7 @@ export function SlotPicker({ insets }: Insets) {
   const active = slots.find((s) => s.active);
   return (
     <CoverScroll kind="slots" insets={insets}
-      head={<Animated.View style={bin(0)}><StepBar step={0} of={0} left={<IconBtn icon="chevL" label={t('Title')} onPress={() => g.closeSlots()} size={40} />} right={<Icon e="slots" size="lg" color={T.ink2} />} /></Animated.View>}
+      head={<Animated.View style={bin(0)}><StepBar step={0} of={0} left={<IconBtn icon="chevL" label={t('Title')} onPress={() => g.closeSlots()} size={40} />} right={DOLL ? undefined : <Icon e="slots" size="lg" color={T.ink2} />} /></Animated.View>}
       footer={<Btn tier="primary" size="lg" autoFocus={erasing === null} icon="play" accessibilityLabel={active && !active.empty ? t('Play as {0}', active.alias) : t('Start a new game')} onPress={() => g.enter()} />}>
       {slots.map((s, i) => (
         <Animated.View key={s.i} style={[{ gap: u(8) }, dealIn(i * 80)]}>
@@ -57,7 +59,7 @@ function SlotCard({ s, erasing, onPick, onErase }: { s: SlotInfo; erasing: boole
   if (s.empty) {
     return (
       <Press accessibilityRole="button" accessibilityLabel={t('Slot {0}, empty: new game', s.i + 1)} accessibilityState={{ selected: s.active }} onPress={onPick}
-        style={(ps) => [{ flexDirection: 'row', alignItems: 'center', gap: u(12), minHeight: u(84), paddingHorizontal: u(14), borderRadius: u(r.md), borderWidth: 1.5, borderStyle: 'dashed', borderColor: s.active ? T.amber : (ps as { hovered?: boolean }).hovered ? `${T.cyan}88` : T.lineHi, backgroundColor: s.active ? `${T.amber}0d` : 'transparent' }]}>
+        style={(ps) => [{ flexDirection: 'row', alignItems: 'center', gap: u(12), minHeight: u(84), paddingHorizontal: u(14), borderRadius: u(r.md), borderWidth: 1.5, borderStyle: 'dashed', borderColor: s.active ? T.amber : (ps as { hovered?: boolean }).hovered ? `${T.cyan}88` : T.lineHi, backgroundColor: s.active ? `${T.amber}0d` : 'transparent' }, DOLL ? { backgroundColor: A.sheet((ps as { hovered?: boolean }).hovered ? 1 : 0.93), borderWidth: 2 } : null]}>
         {num}
         <View style={{ width: u(44), height: u(44), borderRadius: u(22), alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: s.active ? `${T.amber}88` : T.line }}>
           <Icon e="plus" size="lg" color={s.active ? T.amber : T.ink2} />
@@ -72,16 +74,16 @@ function SlotCard({ s, erasing, onPick, onErase }: { s: SlotInfo; erasing: boole
   return (
     <View>
       <Press accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: s.active }} onPress={onPick} disabled={erasing}
-        style={(ps) => [{ minHeight: u(104), paddingRight: u(56), borderRadius: u(r.sm), borderWidth: 1, borderLeftWidth: 3, overflow: 'hidden',
+        style={(ps) => [{ minHeight: u(104), paddingRight: u(56), borderRadius: u(r.sm), borderWidth: 1, borderLeftWidth: DOLL ? 1 : 3, overflow: 'hidden',
           borderColor: erasing ? T.danger : s.active ? T.amber : (ps as { hovered?: boolean }).hovered ? `${T.cyan}77` : T.lineHi, borderLeftColor: erasing ? T.danger : hood,
           boxShadow: s.active && !erasing ? `0 0 0 3px ${T.amber}22, 0 10px 30px ${A.black(0.45)}` : `0 8px 22px ${A.black(0.4)}` },
-          grad(`linear-gradient(120deg, ${hood}1f, ${A.sheet(0.96)} 45%)`), erasing ? { opacity: 0.5, filter: 'grayscale(1)' } : null,
+          grad(`linear-gradient(120deg, ${hood}1f, ${A.sheet(0.96)} 45%)`), DOLL ? { backgroundColor: DP.plum, borderWidth: 2, borderColor: erasing ? T.danger : s.active ? T.amber : DP.ink, borderLeftColor: undefined, borderRadius: u(r.md), boxShadow: shadow.lift, ...grad(`linear-gradient(120deg, ${hood}55, ${DP.plumMid} 38%, ${DP.plum})`) } : null, erasing ? { opacity: 0.5, filter: 'grayscale(1)' } : null,
           { transform: [{ translateY: u(ps.pressed ? 1.5 : 0) }] }] as never}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8), paddingHorizontal: u(12), paddingVertical: u(5), borderBottomWidth: 1, borderBottomColor: T.line, backgroundColor: A.black(0.3) }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8), paddingHorizontal: u(12), paddingVertical: u(5), borderBottomWidth: 1, borderBottomColor: T.line, backgroundColor: A.black(0.3), ...(DOLL ? { marginRight: u(-56), paddingRight: u(16) } : null) }}>
           <Text style={type.tele('micro', s.active ? T.amber : T.muted)}>{t('File 0{0}', s.i + 1)}</Text>
           <View style={{ flex: 1 }} />
           {s.ng ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(3) }}><Icon e="crown" size="xs" color={T.amber} /><Text style={type.num('sm', '800')}>{`+${s.ng}`}</Text></View> : null}
-          <Text style={type.tele('micro', s.leaks >= LEAKS ? T.mint : T.magenta)}>{s.leaks >= LEAKS ? t('Leaked') : t('Classified')}</Text>
+          <Text style={type.tele('micro', s.leaks >= LEAKS ? T.mint : DOLL ? mix(T.magenta, DP.cream, 0.55) : T.magenta)}>{s.leaks >= LEAKS ? t('Leaked') : t('Classified')}</Text>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(12), paddingVertical: u(10), paddingLeft: u(12) }}>
           <Portrait look="hacker" hood={hood} w={52} h={64} radius={4} ring={`0 0 0 1.5px ${hood}88`} />
@@ -129,7 +131,7 @@ export function Finale({ insets }: Insets) {
       {/* city screens (#62): one per copy out, each showing the leak in the crew's colour */}
       <Animated.View style={[{ flexDirection: 'row', gap: u(8), opacity: 0 }, fadeIn(150)]} accessible accessibilityLabel={t('{0} city screens show the leak', e.crew.length)}>
         {e.crew.map((c, i) => (
-          <View key={i} style={{ flex: 1, height: u(54), borderRadius: u(4), borderWidth: 1.5, borderColor: `${hoodOf(c.hood)}aa`, backgroundColor: A.black(0.7), overflow: 'hidden', alignItems: 'center', justifyContent: 'center', boxShadow: `0 0 16px ${hoodOf(c.hood)}44` }}>
+          <View key={i} style={{ flex: 1, height: u(54), borderRadius: u(DOLL ? 14 : 4), borderWidth: DOLL ? 3 : 1.5, borderColor: `${hoodOf(c.hood)}aa`, backgroundColor: DOLL ? T.void : A.black(0.7), overflow: 'hidden', alignItems: 'center', justifyContent: 'center', boxShadow: `0 0 16px ${hoodOf(c.hood)}44` }}>
             <Icon e="news" size="xl" color={hoodOf(c.hood)} />
             <View pointerEvents="none" style={[fill, grad(`repeating-linear-gradient(0deg, ${A.black(0.35)} 0px, ${A.black(0.35)} 1px, transparent 1px, transparent 3px)`)]} />
             <Animated.View style={[{ position: 'absolute', left: u(4), top: u(4), width: u(5), height: u(5), borderRadius: u(3), backgroundColor: T.danger }, blink(1000, 0.2)]} />
@@ -137,13 +139,13 @@ export function Finale({ insets }: Insets) {
         ))}
       </Animated.View>
       {/* the front page: the one headline, the crew who carried it out */}
-      <Animated.View style={[{ gap: u(10), padding: u(12), borderRadius: u(4), borderWidth: 1, borderColor: T.lineHi, opacity: 0 }, grad(`linear-gradient(180deg, ${A.ink(0.08)}, ${A.sheet(0.96)} 70%)`), fadeIn(100)]}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8), borderBottomWidth: 1, borderBottomColor: T.lineHi, paddingBottom: u(6) }}>
-          <Text style={type.tele('xs', T.muted)}>{t('City Herald')}</Text>
+      <Animated.View style={[{ gap: u(10), padding: u(12), borderRadius: u(4), borderWidth: 1, borderColor: T.lineHi, opacity: 0 }, grad(`linear-gradient(180deg, ${A.ink(0.08)}, ${A.sheet(0.96)} 70%)`), DOLL ? PAPER : null, fadeIn(100)]}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8), borderBottomWidth: 1, borderBottomColor: DOLL ? DP.creamShade : T.lineHi, paddingBottom: u(6) }}>
+          <Text style={type.tele('xs', DOLL ? DP.woodDark : T.muted)}>{t('City Herald')}</Text>
           <View style={{ flex: 1 }} />
-          <Icon e="news" size="sm" color={T.muted} />
+          <Icon e="news" size="sm" color={DOLL ? DP.woodDark : T.muted} />
         </View>
-        <View style={{ alignSelf: 'center', maxWidth: '100%' }}><Slam text={t('THE CORP FALLS')} meaning={beatMeaning('finale')} size={32} spacing={1} maxWidthFit /></View>
+        <View style={{ alignSelf: 'center', maxWidth: '100%' }}><Slam text={t('THE CORP FALLS')} meaning={beatMeaning('finale')} size={DOLL && t('THE CORP FALLS').length > 15 ? 26 : 32} spacing={DOLL ? 0 : 1} maxWidthFit color={DOLL ? DP.ink : undefined} /></View>
         {/* who carried a copy out, in the hoodie they escaped in */}
         <View style={{ flexDirection: 'row', gap: u(8), justifyContent: 'center' }} accessibilityLabel={t('Carried out by {0}', e.crew.map((c) => c.alias).join(', '))}>
           {e.crew.map((c, i) => (
@@ -153,14 +155,14 @@ export function Finale({ insets }: Insets) {
                 <Portrait look="hacker" hood={hoodOf(c.hood)} w={pw} h={Math.round(pw * 1.2)} radius={4} ring={`0 0 0 2px ${hoodOf(c.hood)}, 0 0 22px ${hoodOf(c.hood)}55`} />
                 <View style={{ position: 'absolute', right: u(-5), bottom: u(-5), width: u(22), height: u(22), borderRadius: u(11), backgroundColor: T.mint, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: T.bg }}><Icon e="check" size="xs" color={T.void} weight={3} /></View>
               </View>
-              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={font('md', '900', { letterSpacing: u(0.5), textTransform: 'uppercase', maxWidth: '100%' })}>{c.alias}</Text>
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={word('md', '900', { letterSpacing: u(0.5), textTransform: 'uppercase', maxWidth: '100%', ...(DOLL ? { color: DP.ink } : null) })}>{c.alias}</Text>
              </Info>
             </Animated.View>
           ))}
         </View>
       </Animated.View>
       {/* the red chyron */}
-      <Animated.View style={[{ flexDirection: 'row', alignItems: 'stretch', borderRadius: u(3), overflow: 'hidden', opacity: 0 }, fadeIn(300)]} accessible accessibilityLabel={t('Breaking news: the evidence is out')}>
+      <Animated.View style={[{ flexDirection: 'row', alignItems: 'stretch', borderRadius: u(DOLL ? 12 : 3), overflow: 'hidden', opacity: 0 }, fadeIn(300)]} accessible accessibilityLabel={t('Breaking news: the evidence is out')}>
         <View style={{ backgroundColor: T.danger, paddingHorizontal: u(10), justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: u(6) }}>
           <Animated.View style={[{ width: u(8), height: u(8), borderRadius: u(4), backgroundColor: T.ink }, blink(1000, 0.2)]} />
           <Text style={type.tele('sm', T.ink)}>{t('Breaking')}</Text>
@@ -179,7 +181,7 @@ export function Finale({ insets }: Insets) {
       </Animated.View>
       {/* The epilogue: the last words of the game, as far as the player knows (decision 182). */}
       <Animated.View accessible accessibilityLabel={t('{0} The end.', epilogue(e.ng - 1, e.nemesis?.name ?? null).join(' '))}
-        style={[{ gap: u(8), padding: u(14), borderRadius: u(r.md), borderWidth: 1, borderColor: T.lineHi, alignItems: 'center', opacity: 0 }, grad(`linear-gradient(180deg, ${A.mint(0.06)}, ${A.sheet(0.96)} 70%)`), dealIn(2200)]}>
+        style={[{ gap: u(8), padding: u(14), borderRadius: u(r.md), borderWidth: 1, borderColor: T.lineHi, alignItems: 'center', opacity: 0 }, grad(`linear-gradient(180deg, ${A.mint(0.06)}, ${A.sheet(0.96)} 70%)`), DOLL ? { borderWidth: 2, borderColor: DP.ink, boxShadow: shadow.lift, ...grad(`linear-gradient(180deg, ${DP.plumMid}, ${DP.plum})`) } : null, dealIn(2200)]}>
         {epilogue(e.ng - 1, e.nemesis?.name ?? null).map((l, i) => (
           <Text key={i} style={[font('md', i === 2 ? '800' : '500', { color: i === 2 ? T.ink : T.ink2, textAlign: 'center' })]}>{l}</Text>
         ))}
@@ -224,7 +226,7 @@ function Twist({ insets, e }: Insets & { e: Ending }) {
     <CoverScroll kind="twist" insets={insets} backdrop={<FigureArt look="hunter" tone={T.danger} />}
       footer={<Animated.View style={[{ opacity: 0 }, dealIn(2200)]}><Btn tier="primary" size="lg" autoFocus icon="crown" label={t('New Game+{0}', e.ng > 1 ? ` ${e.ng}` : '')} onPress={() => g.startNewGamePlus()} /></Animated.View>}>
       {/* the hijacked feed: a red bar, scanlines, the corp's three lines */}
-      <Animated.View style={[{ borderRadius: u(4), borderWidth: 1.5, borderColor: `${T.danger}aa`, overflow: 'hidden', backgroundColor: A.black(0.72), boxShadow: `0 0 26px ${A.dangerDeep(0.5)}` }, glitchCut]}>
+      <Animated.View style={[{ borderRadius: u(DOLL ? r.md : 4), borderWidth: DOLL ? 3 : 1.5, borderColor: `${T.danger}aa`, overflow: 'hidden', backgroundColor: A.black(0.72), boxShadow: `0 0 26px ${A.dangerDeep(0.5)}` }, glitchCut]}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8), backgroundColor: T.danger, paddingHorizontal: u(10), paddingVertical: u(6) }}>
           <Animated.View style={[{ width: u(8), height: u(8), borderRadius: u(4), backgroundColor: T.ink }, blink(700, 0.15)]} />
           <Text style={type.tele('sm', T.ink)}>{t('Signal hijacked')}</Text>
@@ -241,7 +243,7 @@ function Twist({ insets, e }: Insets & { e: Ending }) {
       <Animated.View style={[{ alignSelf: 'center', maxWidth: '100%', opacity: 0 }, slam(2000)]}><Slam text={h.slam.toUpperCase()} meaning="danger" size={34} spacing={1} maxWidthFit /></Animated.View>
       {/* the reveal: New Game+, named for the first time, with what changes */}
       <Animated.View accessibilityLabel={t('New Game+{0}: some locals are on your side, some inform for the corp, your crew runs with you, and the leak starts over.', e.ng > 1 ? ` ${e.ng}` : '')}
-        style={[{ gap: u(10), padding: u(12), borderRadius: u(r.md), borderWidth: 1, borderColor: `${T.amber}55`, borderLeftWidth: 2, borderLeftColor: T.amber, opacity: 0 }, grad(`linear-gradient(135deg, ${A.amber(0.10)}, ${A.sheet(0.96)} 60%)`), dealIn(2100)]}>
+        style={[{ gap: u(10), padding: u(12), borderRadius: u(r.md), borderWidth: 1, borderColor: `${T.amber}55`, ...leftEdge(T.amber), opacity: 0 }, grad(`linear-gradient(135deg, ${A.amber(0.10)}, ${A.sheet(0.96)} 60%)`), dealIn(2100)]}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(10) }}>
           <Icon e="crown" size="lg" color={T.amber} />
           <Text style={[type.tele('md', T.amber), { flex: 1 }]}>{t('New Game+{0}', e.ng > 1 ? ` ${e.ng}` : '')}</Text>

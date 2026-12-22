@@ -9,7 +9,7 @@ import { CITY, ROADS } from '../../../src/survival/city';
 import { SLIDES } from '../../../src/survival/story';
 import { SURVIVE_DAYS } from '../../../src/survival/sim';
 import * as sfx from '../../../src/survival/audio';
-import { A, font, fonts, grad, r, RAW, sans, T, monoFace, type, u, fsz, useViewport } from './theme';
+import { A, DOLL, keycap, font, fonts, grad, r, RAW, sans, T, monoFace, type, u, fsz, useViewport } from './theme';
 import { Icon, IconG } from './Icon';
 import { alarmShake, fadeIn, glitchCut, kb } from './anim';
 import { Press } from './focus';
@@ -232,7 +232,7 @@ export function Intro({ done, insets }: { done: () => void; insets: { top: numbe
       <View pointerEvents="none" style={{ position: 'absolute', bottom: u(26 + insets.bottom), left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: u(6), zIndex: 2 }}>
         {SLIDES.map((_, k) => <View key={k} style={{ width: u(22), height: u(3), borderRadius: u(1), backgroundColor: k < i ? T.ink : k === i ? T.amber : A.white(0.22) }} />)}
       </View>
-      <Press accessibilityRole="button" accessibilityLabel={t('Next')} onPress={tap} autoFocus tip={t('Next')} style={{ position: 'absolute', bottom: u(16 + insets.bottom), right: u(16), borderRadius: u(r.sm), paddingVertical: u(8), paddingHorizontal: u(14), backgroundColor: A.white(0.08), borderWidth: 1, borderColor: T.lineHi, zIndex: 3, minHeight: u(44), minWidth: u(44), justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: u(6) }}>
+      <Press accessibilityRole="button" accessibilityLabel={t('Next')} onPress={tap} autoFocus tip={t('Next')} style={{ position: 'absolute', bottom: u(16 + insets.bottom), right: u(16), borderRadius: u(r.sm), paddingVertical: u(8), paddingHorizontal: u(14), backgroundColor: A.white(0.08), borderWidth: 1, borderColor: T.lineHi, ...(DOLL ? keycap() : null), zIndex: 3, minHeight: u(44), minWidth: u(44), justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: u(6) }}>
         <Icon e="chevR" size="md" color={T.ink} />
       </Press>
       <SkipBtn top={14 + insets.top} onSkip={end} run={last} />
@@ -376,7 +376,7 @@ export function HideoutCaptions({ caption, next, skip, insets }: {
       <Press noFocus accessibilityLabel={t('Next')} onPress={next} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} />
       {c ? (
         <View pointerEvents="none" style={{ position: 'absolute', left: u(24), right: u(24), bottom: u(56 + insets.bottom), alignItems: 'center', opacity: c.op }}>
-          <View style={{ maxWidth: u(420), borderRadius: u(12), paddingVertical: u(8), paddingHorizontal: u(14), backgroundColor: RAW.white, borderBottomWidth: 3, borderBottomColor: c.c }}>
+          <View style={{ maxWidth: u(420), borderRadius: u(12), paddingVertical: u(8), paddingHorizontal: u(14), backgroundColor: DOLL ? T.ink : RAW.white, borderBottomWidth: DOLL ? 5 : 3, borderBottomColor: c.c, ...(DOLL ? { borderRadius: 18, boxShadow: `0 6px 14px ${A.black(0.4)}` } : null) }}>
             <Text style={{ color: c.c, ...monoFace('800'), fontSize: fsz('xs') }}>{c.name.toUpperCase()}</Text>
             <Text style={{ color: RAW.x0b0f1a, fontFamily: sans, fontSize: fsz('lg'), fontWeight: '700' }}>{c.text}</Text>
           </View>
@@ -428,7 +428,7 @@ export function IntroShots({ now, next, skip, insets }: {
       <View pointerEvents="none" style={{ position: 'absolute', bottom: u(26 + insets.bottom), left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: u(6), zIndex: 2 }}>
         {Array.from({ length: f.count }, (_, k) => <View key={k} style={{ width: u(22), height: u(3), borderRadius: u(1), backgroundColor: k < f.shot ? T.ink : k === f.shot ? T.amber : A.white(0.22) }} />)}
       </View>
-      <Press accessibilityRole="button" accessibilityLabel={t('Next')} onPress={next} autoFocus style={{ position: 'absolute', bottom: u(16 + insets.bottom), right: u(16), borderRadius: u(r.sm), paddingVertical: u(8), paddingHorizontal: u(14), backgroundColor: A.white(0.08), borderWidth: 1, borderColor: T.lineHi, zIndex: 3, minHeight: u(44), minWidth: u(44), justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: u(6) }}>
+      <Press accessibilityRole="button" accessibilityLabel={t('Next')} onPress={next} autoFocus style={{ position: 'absolute', bottom: u(16 + insets.bottom), right: u(16), borderRadius: u(r.sm), paddingVertical: u(8), paddingHorizontal: u(14), backgroundColor: A.white(0.08), borderWidth: 1, borderColor: T.lineHi, ...(DOLL ? keycap() : null), zIndex: 3, minHeight: u(44), minWidth: u(44), justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: u(6) }}>
         <Icon e="chevR" size="md" color={T.ink} />
       </Press>
       <SkipBtn top={14 + insets.top} onSkip={skip} run={last} />
@@ -451,7 +451,7 @@ function SkipBtn({ top, onSkip, run, autoFocus }: { top: number; onSkip: () => v
       onPressIn={() => { if (run) return; done.current = false; setHeld(true); tm.current = setTimeout(() => { done.current = true; setHeld(false); sfx.sfx('open'); sfx.buzz(20); onSkip(); }, HOLD_SKIP); }}
       onPressOut={() => { if (!done.current) stop(); }}
       onPress={() => { if (run) onSkip(); }}
-      style={(st) => ({ position: 'absolute', top: u(top), right: u(14), borderRadius: u(r.sm), paddingVertical: u(8), paddingHorizontal: u(14), backgroundColor: (st as { hovered?: boolean }).hovered ? A.white(0.16) : A.white(0.08), borderWidth: 1, borderColor: (st as { hovered?: boolean }).hovered ? T.ink2 : T.lineHi, zIndex: 3, minHeight: u(44), minWidth: u(44), justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: u(6), overflow: 'hidden', cursor: 'pointer' }) as never}>
+      style={(st) => ({ position: 'absolute', top: u(top), right: u(14), borderRadius: u(r.sm), paddingVertical: u(8), paddingHorizontal: u(14), backgroundColor: (st as { hovered?: boolean }).hovered ? A.white(0.16) : A.white(0.08), borderWidth: 1, borderColor: (st as { hovered?: boolean }).hovered ? T.ink2 : T.lineHi, ...(DOLL ? keycap({ hovered: (st as { hovered?: boolean }).hovered, pressed: st.pressed }) : null), zIndex: 3, minHeight: u(44), minWidth: u(44), justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: u(6), overflow: 'hidden', cursor: 'pointer' }) as never}>
       {held ? <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: A.amber(0.35) }, fillBar]} /> : null}
       <Icon e={run ? 'play' : 'skip'} size="md" color={T.ink} />
     </Press>
