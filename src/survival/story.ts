@@ -1,4 +1,4 @@
-// Intro slideshow and the end-of-run debrief (decision 66).
+// The opening (intro and hideout, played in the 3D world) and the end-of-run debrief (decision 66).
 import { CITY } from './city';
 import * as sfx from './audio';
 import { CLUES, CatchScene, exitAt, LogEntry, SURVIVE_DAYS, SimState, clock, dayOf, hour } from './sim';
@@ -6,96 +6,6 @@ import { t, localize } from './i18n';
 
 export const esc = (tm: string) => tm.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const HACKER = '#d42bb8';
-
-// ---------- intro: five illustrated panels with typed captions ----------
-export type Slide = { tag: string; text: string; art: string };
-const shade = (hex: string, k: number) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
-/** A person drawn like the in-game figure (render.ts), so the intro's hacker is the one you play: hood up, visor, dark legs. */
-const person = (x: number, y: number, s = 1, col = HACKER, back = false) => {
-  const hacker = col === HACKER, hood = shade(HACKER, 0.8);
-  const head = back && hacker ? `<circle cx="0" cy="-21.8" r="3.9" fill="${hood}"/>`
-    : `<circle cx="0" cy="-21.5" r="3.3" fill="#e9b48f"/>` + (hacker
-      ? `<path d="M-3.71 -20.6 A3.9 3.9 0 1 1 3.71 -20.6 Z" fill="${hood}"/><rect x="-0.5" y="-22.6" width="3.6" height="1.4" rx=".6" fill="#111"/>`
-      : `<path d="M-3.78 -22.07 A3.4 3.4 0 1 1 2.98 -22.07 Z" fill="#3a2a20"/>`);
-  return `
-  <g transform="translate(${x} ${y + 40}) scale(${s * 2.35})">
-    <ellipse cx="0" cy="0" rx="5.6" ry="1.6" fill="#000" opacity=".35"/>
-    <path d="M-1.2 -9 L-1.2 -1 M1.2 -9 L1.2 -1" stroke="#394050" stroke-width="2.2" stroke-linecap="round"/>
-    <path d="M-2.6 -16 L-3 -10 M2.6 -16 L3 -10" stroke="${shade(col, 0.75)}" stroke-width="1.8" stroke-linecap="round"/>
-    <rect x="-3.2" y="-18" width="6.4" height="9.5" rx="2.4" fill="${col}"/>
-    ${back ? '' : `<path d="M2.6 -16 L3 -10" stroke="${shade(col, 0.9)}" stroke-width="1.8" stroke-linecap="round"/>`}
-    ${head}
-  </g>`;
-};
-export const SLIDES: Slide[] = localize([
-  {
-    tag: '23:47 · The hideout',
-    text: "23:47. Behind a shop that closed hours ago, your crew is inside the corp's servers.",
-    art: `
-      <rect width="360" height="220" fill="#0a0f1c"/>
-      <g opacity=".5">${[0, 1, 2, 3, 4, 5].map((i) => `<rect x="${12 + i * 58}" y="14" width="44" height="64" fill="#13203a"/><rect x="${12 + i * 58}" y="14" width="44" height="64" fill="url(#skyglow)"/>`).join('')}</g>
-      <rect x="0" y="150" width="360" height="70" fill="#0d1424"/>
-      <rect x="70" y="128" width="220" height="10" rx="2" fill="#24314f"/>
-      <g class="glow">
-        <rect x="110" y="70" width="70" height="52" rx="3" fill="#06170f" stroke="#1f6" stroke-width="1.5"/>
-        <rect x="186" y="70" width="70" height="52" rx="3" fill="#06170f" stroke="#1f6" stroke-width="1.5"/>
-        <g class="code" fill="#3ddc84">${Array.from({ length: 14 }, (_, i) => `<rect x="${116 + (i % 2) * 76}" y="${76 + Math.floor(i / 2) * 6}" width="${18 + ((i * 37) % 40)}" height="2.5" rx="1"/>`).join('')}</g>
-      </g>
-      <ellipse cx="183" cy="100" rx="120" ry="60" fill="#3ddc84" opacity=".08"/>
-      ${person(183, 112, 1.25, HACKER, true)}
-      <defs><linearGradient id="skyglow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b4a8a" stop-opacity=".6"/><stop offset="1" stop-color="#0a0f1c" stop-opacity="0"/></linearGradient></defs>`,
-  },
-  {
-    tag: 'Download complete',
-    text: 'Proof of everything the corp has buried, copied onto four sticks. One real, three fakes.',
-    art: `
-      <rect width="360" height="220" fill="#06170f"/>
-      <g fill="#3ddc84" opacity=".18">${Array.from({ length: 22 }, (_, i) => `<text x="${(i * 53) % 360}" y="${12 + ((i * 29) % 210)}" font-family="monospace" font-size="10">${['0x7f', 'SELECT *', 'ssh root', '█▓▒░', 'decrypt', '/vault/'][i % 6]}</text>`).join('')}</g>
-      <rect x="60" y="62" width="240" height="96" rx="10" fill="#0b2418" stroke="#3ddc84" stroke-width="1.5"/>
-      <text x="80" y="92" fill="#bfffd9" font-family="monospace" font-size="13">▸ vault/evidence.tar</text>
-      <rect x="80" y="108" width="200" height="12" rx="6" fill="#123824"/>
-      <rect class="bar" x="80" y="108" width="200" height="12" rx="6" fill="#3ddc84"/>
-      <text class="done" x="80" y="144" fill="#3ddc84" font-family="monospace" font-size="12">100% · 4.2 GB · COPIED</text>
-      <g transform="translate(276 150) rotate(-18)"><rect width="34" height="14" rx="3" fill="${HACKER}"/><rect x="34" y="3" width="10" height="8" fill="#ccc"/></g>`,
-  },
-  {
-    tag: 'CAM 07 · Lobby',
-    text: 'Then the corp traces the leak. Camera 7 catches four hoods running. By morning, your faces are on every screen.',
-    art: `
-      <rect width="360" height="220" fill="#1c2420"/>
-      <g filter="url(#grain)" opacity=".9">
-        <path d="M0 220 L120 120 L240 120 L360 220 Z" fill="#2a332e"/>
-        <rect x="120" y="40" width="120" height="80" fill="#222b27"/>
-        <rect x="160" y="62" width="40" height="58" fill="#33403a"/>
-        ${person(178, 128, 1.1, '#6c7a72')}
-      </g>
-      <rect class="lock" x="150" y="96" width="56" height="84" fill="none" stroke="#ff4d4d" stroke-width="2"/>
-      <text class="lock" x="150" y="92" fill="#ff4d4d" font-family="monospace" font-size="10">MATCH 97%</text>
-      <g fill="#cfe" font-family="monospace" font-size="11"><text x="14" y="22">CAM 07</text><text x="250" y="210">03-12 23:58:14</text></g>
-      <circle class="rec" cx="330" cy="18" r="6" fill="#ff3b3b"/><text x="292" y="22" fill="#ff8080" font-family="monospace" font-size="11">REC</text>
-      <g opacity=".12">${Array.from({ length: 55 }, (_, i) => `<rect y="${i * 4}" width="360" height="1.5" fill="#000"/>`).join('')}</g>
-      <defs><filter id="grain"><feTurbulence baseFrequency=".9" numOctaves="1" result="n"/><feColorMatrix type="saturate" values="0"/><feBlend in="SourceGraphic" mode="multiply"/></filter></defs>`,
-  },
-  {
-    tag: 'Day 1 · 08:00',
-    text: "Nobody knows whose stick is real. So the corp's hunters come for all four of you.",
-    art: `
-      <rect width="360" height="220" fill="#0f1626"/>
-      <g stroke="#2d3d63" stroke-width="5" stroke-linecap="round"><path d="M115 110 L209 40 L281 121 L151 185 Z M115 110 L281 121"/></g>
-      ${CITY.map((c) => `<g transform="translate(${c.map.x * 360} ${c.map.y * 220})"><circle r="26" fill="#1c2742" stroke="#3a4f80" stroke-width="2"/><text y="7" text-anchor="middle" font-size="20">${c.icon}</text><text y="42" text-anchor="middle" fill="#a9b3cc" font-size="10" font-family="system-ui">${c.name}</text></g>`).join('')}
-      ${[[100, 90], [135, 125], [200, 30], [225, 52], [270, 105], [300, 132], [140, 175], [168, 196]].map(([x, y], i) => `<g class="hunt" style="animation-delay:${i * 0.18}s" transform="translate(${x} ${y})"><circle r="9" fill="#ff4d4d" opacity=".25"/><circle r="4" fill="#ff4d4d"/></g>`).join('')}`,
-  },
-  {
-    tag: 'The plan',
-    text: `Recover ${CLUES} key shards. Survive ${SURVIVE_DAYS} days. The backdoor opens at ${exitAt()}.`,
-    art: `
-      <rect width="360" height="220" fill="#101a2c"/>
-      ${[0, 1, 2].map((i) => `<g class="pop" style="animation-delay:${0.2 + i * 0.35}s" transform="translate(${70 + i * 60} 90)"><rect x="-24" y="-24" width="48" height="48" rx="12" fill="#0f2430" stroke="#2ee6ff" stroke-width="2"/><text y="9" text-anchor="middle" font-size="24">💾</text></g>`).join('')}
-      <g class="pop" style="animation-delay:1.3s" transform="translate(268 90)"><rect x="-30" y="-24" width="60" height="48" rx="12" fill="#1f2c4a" stroke="#3ddc84" stroke-width="2"/><text y="9" text-anchor="middle" font-size="24">🚪</text></g>
-      <text x="230" y="96" fill="#a9b3cc" font-size="22" text-anchor="middle">→</text>
-      <g class="pop" style="animation-delay:1.7s"><rect x="90" y="150" width="180" height="34" rx="17" fill="#2a1630" stroke="${HACKER}"/><text x="180" y="172" text-anchor="middle" fill="#fff" font-size="13" font-family="system-ui" font-weight="700">🗓️ Survive ${SURVIVE_DAYS} days</text></g>`,
-  },
-]);
 
 // ---------- the crew (decision 154) ----------
 /** Every run starts in the crew's hideout, a server room behind a shop front: four hackers, four identical sticks, one of

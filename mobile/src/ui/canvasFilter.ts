@@ -1,13 +1,11 @@
-// The browser build greys and darkens the canvas with CSS filters for three moments (decision 88):
-// running on empty, being caught, collapsing. Both hosts ease toward the same targets.
+// The browser build greys and darkens the canvas with CSS filters for two moments (decision 88): running on empty and
+// collapsing (being caught is graded by the 3D post pass). Both hosts ease toward the same targets.
 export type Filter = { saturate: number; contrast: number; brightness: number; blur: number };
 export const NONE: Filter = { saturate: 1, contrast: 1, brightness: 1, blur: 0 };
-/** `has3D`: the 3D world has its own colour grade (post3d.ts, which does the catch's cold drain), so the caught CSS/Skia
- *  filter would grey it twice and grey every overlay drawn into the 2D canvas; it stays off then. */
-export function filterTarget(f: { starving: boolean; endKind: string; catchPhase?: string }, has3D = false): { to: Filter; secs: number } {
-  // The caught grade comes in after the freeze frame (decision 163).
-  if (f.endKind === 'caught' && has3D) return { to: NONE, secs: 0.2 };
-  if (f.endKind === 'caught') return f.catchPhase === 'freeze' ? { to: NONE, secs: 0.2 } : { to: { saturate: 0.25, contrast: 1.15, brightness: 0.85, blur: 0 }, secs: 0.6 };
+/** Being caught has no filter: the 3D world has its own colour grade (post3d.ts, which does the catch's cold drain), so a
+ *  CSS/Skia filter would grey it twice and grey every overlay drawn into the 2D canvas. */
+export function filterTarget(f: { starving: boolean; endKind: string; catchPhase?: string }): { to: Filter; secs: number } {
+  if (f.endKind === 'caught') return { to: NONE, secs: 0.2 };
   if (f.endKind === 'collapsed') return { to: { saturate: 0, contrast: 1, brightness: 0.25, blur: 1.5 }, secs: 4.2 };
   if (f.starving) return { to: { saturate: 0.35, contrast: 1.05, brightness: 1, blur: 0 }, secs: 1.5 };
   return { to: NONE, secs: 1.5 };

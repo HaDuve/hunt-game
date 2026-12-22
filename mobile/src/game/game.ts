@@ -27,7 +27,6 @@ import { RARITY, SKILLS as IMPLANTS, coverMult, levelNeed, pickSkill, runScore, 
 import { TALK_STATS, talkStatus, type TalkStat, type TalkStatus } from '../../../src/survival/talkStatus';
 import { ControlModeResolver, showsPrompts, type ControlMode, type InputNote, type PointerKind } from './controlMode';
 import { Board, type BoardKind, type BoardRow, type Standing } from './board';
-import { has3D } from '../../../src/survival/render';
 import { chooseLook } from '../../../src/survival/dollhouse/look';
 import * as shots from '../../../src/survival/dollhouse/shots';
 import { CREW_GAP, Debrief, DoorSide, doorSide, HIDEOUT_MS, HideoutFrame, INTRO_CREW, INTRO_SHOTS, IntroFrame, IntroPlace, crewLines, debriefData, hideoutFrame, introFrame, mainCause, runTally, separate } from '../../../src/survival/story';
@@ -1411,7 +1410,6 @@ export class Game {
     this.profile.markIntroSeen();
     sfx.stopDrone(); sfx.lidRain(0);
     this.screen = 'intro';
-    this.intro3d = has3D();
     this.introRoom = false;
     // Your handle on your name plate from the first shot (it is the one the run will use).
     this.ensureAlias();
@@ -1420,9 +1418,8 @@ export class Game {
     this.emit();
   }
   // ---------- the intro as one take (decision 162, reworked) ----------
-  /** Which of the six beats is up and when it began. Where the world renderer is on (`intro3d`) the beats are the picture
-   *  and the game owns the clock (a beat holds, then the next); else the 2D slides (Intro.tsx) are shown and drive themselves. */
-  introIdx = 0; introT0 = 0; intro3d = false;
+  /** Which of the six beats is up and when it began. The beats are the picture and the game owns the clock (a beat holds, then the next). */
+  introIdx = 0; introT0 = 0;
   /** The intro got as far as the street: it has shown the server room and the four of you leaving, so this run's opening
    *  starts on the street (the room is not shown a second time). */
   introRoom = false;
@@ -1469,7 +1466,6 @@ export class Game {
   private introCues: { ms: number; f: () => void }[] = [];
   private introShow(k: number) {
     this.introIdx = k; this.introT0 = this.clk.now(); this.introCues = [];
-    if (!this.intro3d) return;
     // One take: no glitch between beats, only sound for what happens on screen.
     const id = INTRO_SHOTS[k].id;
     if (id === 'room') [0, 1, 2, 3, 4, 5].forEach((j) => this.introCues.push({ ms: 600 + j * 600, f: () => sfx.tick(1.1) }));
@@ -1492,7 +1488,7 @@ export class Game {
     return { ...f, caption: INTRO_SHOTS[this.introIdx].caption, count: INTRO_SHOTS.length };
   }
   private runIntro(now: number) {
-    if (this.screen !== 'intro' || !this.intro3d) return;
+    if (this.screen !== 'intro') return;
     const e = now - this.introT0;
     this.introCues = this.introCues.filter((c) => { if (e < c.ms) return true; c.f(); return false; });
     if (e >= INTRO_SHOTS[this.introIdx].ms) this.introNext();
@@ -1638,7 +1634,7 @@ export class Game {
   }
   /** The set for the renderer this frame, or undefined on the street. */
   stageNow(): View['stage'] {
-    if (this.screen === 'intro' && this.intro3d) return this.introStage();
+    if (this.screen === 'intro') return this.introStage();
     const f = this.hideoutNow();
     if (!f) return undefined;
     const H = this.hideoutSet, seats = this.crewSeats();
@@ -2111,7 +2107,7 @@ export class Game {
       view.cy = b.cy; b.cam = { ...view.cam }; b.tw = view.tw;
       return;
     }
-    if (this.screen === 'intro' && this.intro3d) {
+    if (this.screen === 'intro') {
       // The intro's shots (decision 162): scripted camera, in cells around where the hideout stands.
       const f = introFrame(this.introIdx, now - this.introT0, this.reducedMotion, this.introPlace), o = this.introStage()!;
       view.cam = { x: o.ox + f.cam.x, y: o.oz + f.cam.z };

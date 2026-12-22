@@ -15,6 +15,7 @@ import { T } from './src/ui/theme';
 import { storage } from './src/platform/storage';
 import { setupSound } from './src/platform/sound';
 import { finePointerNow } from './src/ui/pointerMode';
+import { No3D } from './src/ui/No3D';
 
 export default function App() {
   const [game, setGame] = useState<Game | null>(null);
@@ -37,6 +38,7 @@ export default function App() {
       <StatusBar style="light" hidden />
       <View style={{ flex: 1, backgroundColor: T.bg }}>
         {game ? <GameContext.Provider value={game}><GameScreen /></GameContext.Provider> : null}
+        {game ? <No3D /> : null}
       </View>
     </SafeAreaProvider>
   );

@@ -1,5 +1,5 @@
 // The app's screen logic (src/game/game.ts) without React: the same flow the browser build's ui.ts runs.
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { STOP_BACK, roadToward } from '../../src/survival/gpsRoute';
 import { bond, pickPerson, ACT_HOLD, ACT_MAX, ACT_PEOPLE, ENGAGE_ZOOM, nextHop, ARRIVE_MS, BREAKOUT, CINE, DEPART_MS, DEPLOY, CUE_MS, Game, orderNearby, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
 import { setAudioPlatform } from '../../src/survival/audio';
@@ -11,12 +11,11 @@ import { SCALE, centre, dist } from '../../src/survival/world';
 import { TITLE_SCENE } from '../../src/survival/titleScene';
 import { LEAKS } from '../../src/survival/meta';
 import { beatMeaning } from '../src/ui/slamPlan';
-import { RAIN2D, headPartsFor, rain2D, set3D, setLayerFactory, toScreen } from '../../src/survival/render';
+import { headPartsFor, set3D, setLayerFactory, toScreen } from '../../src/survival/render';
 import { HIDEOUT_MS, HIDEOUT_SHOTS, INTRO_SHOTS, crewLines, hideoutFrame, introFrame } from '../../src/survival/story';
 import { gateAt, metroStations, planAt, planBox, pointAlong, roadCurve, roadHops, routeProgress, sideTo, spotAt, stationAt, transferRoute } from '../src/ui/mapGeom';
 import { PortraitCache, portraitModel, portraitRequest } from '../../src/survival/portrait3d';
 import { buildPortraitScene } from '../../src/survival/portraitGL';
-import { drawPortrait } from '../../src/survival/render';
 import { debriefTone, dossierData, flipPlan } from '../src/ui/debrief';
 import { CATCH, lockBox } from '../../src/survival/catch';
 import { NONE, colorMatrix, cssFilter, filterTarget, isNone, stepFilter } from '../src/ui/canvasFilter';
@@ -758,14 +757,9 @@ describe('the catch sequence (decision 163)', () => {
     deployed();
     expect(g.catchLockBox()).toBeNull();
   });
-  it('with the 3D post pass on, the caught CSS/Skia filter stays off (post3d grades the world; the lock and overlays stay red)', () => {
-    for (const phase of ['freeze', 'grade', 'lock', 'headline']) expect(filterTarget({ starving: false, endKind: 'caught', catchPhase: phase }, true).to).toEqual(NONE);
-    expect(filterTarget({ starving: false, endKind: 'caught', catchPhase: 'lock' }, false).to.saturate).toBeLessThan(0.5);
-    expect(filterTarget({ starving: false, endKind: 'collapsed' }, true).to.brightness).toBeLessThan(0.5); // other endings unchanged
-  });
-  it('the caught filter waits out the freeze frame', () => {
-    expect(filterTarget({ starving: false, endKind: 'caught', catchPhase: 'freeze' }).to).toEqual(NONE);
-    expect(filterTarget({ starving: false, endKind: 'caught', catchPhase: 'grade' }).to.saturate).toBeLessThan(0.5);
+  it('the caught CSS/Skia filter stays off (post3d grades the world; the lock and overlays stay red)', () => {
+    for (const phase of ['freeze', 'grade', 'lock', 'headline']) expect(filterTarget({ starving: false, endKind: 'caught', catchPhase: phase }).to).toEqual(NONE);
+    expect(filterTarget({ starving: false, endKind: 'collapsed' }).to.brightness).toBeLessThan(0.5); // other endings unchanged
   });
 });
 
@@ -810,7 +804,7 @@ describe('endings', () => {
       expect(debriefTone(d.kind).leaving).toBe(kind === 'win');
       for (const gl of [true, false]) {
         const req = portraitRequest(g.s.runner.look as never, undefined, { full: true, hood: '#fff' }, gl);
-        expect(req.source).toBe(gl ? '3d' : '2d');
+        expect(req.source).toBe(gl ? '3d' : 'none');
         expect(req.model.parts.length).toBeGreaterThan(0);
       }
       const meta = JSON.parse(store.m.get('survive.meta')!);
@@ -837,14 +831,14 @@ describe('endings', () => {
 
 describe('canvas effects', () => {
   it('filters ease toward their target, settle exactly, and match the CSS look', () => {
-    const { to, secs } = filterTarget({ starving: false, endKind: 'caught' });
+    const { to, secs } = filterTarget({ starving: false, endKind: 'collapsed' });
     let f = { ...NONE };
-    for (let i = 0; i < 400; i++) f = stepFilter(f, to, secs, 16);
+    for (let i = 0; i < 2000; i++) f = stepFilter(f, to, secs, 16);
     expect(f).toEqual(to);
     expect(cssFilter(f)).toMatch(/saturate\(/);
     expect(colorMatrix(NONE)).toEqual([1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0]);
     let back = f;
-    for (let i = 0; i < 400; i++) back = stepFilter(back, NONE, secs, 16);
+    for (let i = 0; i < 2000; i++) back = stepFilter(back, NONE, secs, 16);
     expect(isNone(back)).toBe(true);
   });
 });
@@ -1395,6 +1389,15 @@ describe('title, slots and finale in neon noir (#62)', () => {
     set: () => true,
   }) as unknown as CanvasRenderingContext2D;
   beforeEach(() => { setLayerFactory(() => ({ width: 0, height: 0, getContext: () => ctx2D() }) as never); });
+  /** A stand-in 3D renderer that records every frame the world hands it (what the title actually asks the GPU to draw). */
+  const spy3D = () => {
+    const frames: { rain?: number; wet?: number; hour: number; nightK: number; figs: { heads: { parts: unknown }[] } }[] = [];
+    set3D({ frame: (_sc: unknown, f: never) => { frames.push(f); }, sceneDpr: () => 1, figEveryMs: 0, groundRes: 8 } as never);
+    return frames;
+  };
+  // The world is always drawn in 3D: every test here gets the stand-in renderer.
+  beforeEach(() => { spy3D(); });
+  afterEach(() => { set3D(null); });
   it('the title world view takes the rainy night scene; a run does not', () => {
     expect(g.screen).toBe('title');
     g.draw(ctx2D(), 1000);
@@ -1404,12 +1407,6 @@ describe('title, slots and finale in neon noir (#62)', () => {
     g.draw(ctx2D(), 2000);
     expect(g.view.scene).toBeUndefined();
   });
-  /** A stand-in 3D renderer that records every frame the world hands it (what the title actually asks the GPU to draw). */
-  const spy3D = () => {
-    const frames: { rain?: number; wet?: number; hour: number; nightK: number; figs: { heads: { parts: unknown }[] } }[] = [];
-    set3D({ frame: (_sc: unknown, f: never) => { frames.push(f); }, sceneDpr: () => 1, figEveryMs: 0, groundRes: 8 } as never);
-    return frames;
-  };
   it('on the title the renderer is handed rain, a wet night street and the hour 23; a run gets its own weather', () => {
     const frames = spy3D();
     try {
@@ -1434,15 +1431,6 @@ describe('title, slots and finale in neon noir (#62)', () => {
       expect(heads).toContainEqual(hooded);
       expect(heads).not.toContainEqual(headPartsFor(undefined, false, 'worker', undefined));
     } finally { set3D(null); }
-  });
-  it('the 2D fallback draws the title\'s rain as streaks; a dry scene draws none', () => {
-    const calls: string[] = [];
-    const ctx = new Proxy({}, { get: (_t, k: string) => (k === 'createRadialGradient' || k === 'createLinearGradient' ? () => ({ addColorStop: () => undefined }) : k === 'measureText' ? () => ({ width: 10 }) : k === 'getTransform' ? () => ({ a: 1 }) : (..._a: unknown[]) => { calls.push(k); }), set: () => true }) as unknown as CanvasRenderingContext2D;
-    rain2D(ctx, g.view, 0.85, 1000);
-    expect(calls.filter((c) => c === 'lineTo').length).toBe(Math.round(RAIN2D.streaks * 0.85));
-    calls.length = 0;
-    rain2D(ctx, g.view, 0, 1000);
-    expect(calls).toEqual([]);
   });
   it('slot info exposes the leak count for the pips', () => {
     const m = newGameMeta();
@@ -1470,17 +1458,7 @@ describe('title, slots and finale in neon noir (#62)', () => {
 });
 
 describe('portraits (#57)', () => {
-  /** A 2D context that accepts every call (the proxy portrait3d.test.ts uses). */
-  const proxy2D = () => new Proxy({}, {
-    get: (_t, k: string) => {
-      if (k === 'createRadialGradient' || k === 'createLinearGradient') return () => ({ addColorStop: () => undefined });
-      if (k === 'getTransform') return () => ({ a: 1 });
-      if (k === 'measureText') return () => ({ width: 10 });
-      return () => undefined;
-    },
-    set: () => true,
-  }) as unknown as CanvasRenderingContext2D;
-  /** Both sources of a portrait: the 3D scene builds with meshes (no GL needed to build it) and the 2D drawing doesn't throw. */
+  /** A portrait's 3D scene builds with meshes (no GL needed to build it). */
   const both = (look: Parameters<typeof portraitRequest>[0], app: unknown, o: Parameters<typeof portraitRequest>[2]) => {
     const m = portraitModel(look, app as never, o);
     const sc = buildPortraitScene(m, 192, 232);
@@ -1488,15 +1466,14 @@ describe('portraits (#57)', () => {
     sc.scene.traverse((x) => { if ((x as { isMesh?: boolean }).isMesh) meshes++; });
     sc.dispose();
     expect(meshes).toBeGreaterThan(m.parts.length);
-    expect(() => drawPortrait(proxy2D(), 192, 232, look, app as never, o)).not.toThrow();
   };
-  it('the threat screen builds a 3D scene and a 2D drawing for every hunter in the lineup', () => {
+  it('the threat screen builds a 3D scene for every hunter in the lineup', () => {
     g.enter(); g.introDone();
     const cast = g.lineup!.cast;
     expect(cast.length).toBeGreaterThan(0);
     for (const h of cast) both('hunter', h.app, { nemesis: h.nemesis });
   });
-  it('the debrief screen builds a 3D scene and a 2D drawing for its art', () => {
+  it('the debrief screen builds a 3D scene for its art', () => {
     deployed();
     clk.advance(CINE.ms + 300, g);
     g.skipTips(); g.tip = null;
@@ -1531,7 +1508,6 @@ describe('neon city map (#54)', () => {
 describe('the intro as one take (decision 162, reworked)', () => {
   it('advances through 6 beats, each with its caption, then the briefing', () => {
     g.enter();
-    g.intro3d = true;
     expect(g.screen).toBe('intro');
     const ids: string[] = [];
     for (let i = 0; i < INTRO_SHOTS.length; i++) {
@@ -1552,7 +1528,7 @@ describe('the intro as one take (decision 162, reworked)', () => {
   });
 
   it('each beat holds its time, then the next comes by itself', () => {
-    g.enter(); g.intro3d = true;
+    g.enter();
     INTRO_SHOTS.forEach((sh, i) => {
       expect(g.introNow()!.shot).toBe(i);
       clk.advance(sh.ms - 100 - g.introNow()!.ms, g);
@@ -1563,7 +1539,7 @@ describe('the intro as one take (decision 162, reworked)', () => {
   });
 
   it('a played intro has shown the room: the run then opens on the street, the room is not shown twice', () => {
-    g.enter(); g.intro3d = true;
+    g.enter();
     for (let i = 0; i < 4; i++) g.introNext();
     expect(g.introNow()!.id).toBe('hunt');
     g.introDone();
@@ -1578,7 +1554,7 @@ describe('the intro as one take (decision 162, reworked)', () => {
   });
 
   it('skipped before the street, the run still opens in the hideout', () => {
-    g.enter(); g.intro3d = true;
+    g.enter();
     g.introNext(); g.introNext();
     expect(g.introNow()!.id).toBe('trace');
     g.introDone();
@@ -1619,13 +1595,7 @@ describe('the intro as one take (decision 162, reworked)', () => {
     expect(introFrame(0, 100).sink).toBe(0);
   });
 
-  it('without the 3D renderer the 2D slides stay (the game does not drive the shots)', () => {
-    g.enter();
-    expect(g.intro3d).toBe(false);
-    clk.advance(60000, g);
-    expect(g.screen).toBe('intro');
-    expect(g.stageNow()).toBeUndefined();
-  });
+
 });
 
 describe('leaping between roofs (owner, Dec 2026: on a tap, a push or a controller, like a fence)', () => {

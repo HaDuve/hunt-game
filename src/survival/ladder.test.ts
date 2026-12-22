@@ -44,8 +44,8 @@ describe('ladder colour (decision 177)', () => {
     expect(deltaE(rgbOf('#ffffff'), rgbOf('#000000'))).toBeCloseTo(100, 0);
   });
 
-  it('both renderers draw ladders in the shared colours', () => {
-    for (const f of ['render.ts', 'render3d.ts']) {
+  it('the renderer draws ladders in the shared colours', () => {
+    for (const f of ['render3d.ts']) {
       const src = readFileSync(join(__dirname, f), 'utf8');
       expect(src).toContain('LADDER.fill');
       expect(src).toContain('LADDER.edge');

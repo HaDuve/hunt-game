@@ -1,7 +1,7 @@
-// A portrait of the figure (decisions 80, 82; #57): a cached off-screen snapshot of the real 3D figure on the spotlight backdrop,
-// or, when 3D is not available (or anything about it failed), the 2D drawing with its neon rim.
+// A portrait of the figure (decisions 80, 82; #57): a cached off-screen snapshot of the real 3D figure on the spotlight backdrop.
+// There is no 2D figure any more: if a snapshot fails, the backdrop and frame show on their own.
 import { useEffect, useRef } from 'react';
-import { Look, drawPortrait, portraitBackdrop, portraitFrame } from '../../../src/survival/render';
+import { Look, portraitBackdrop, portraitFrame } from '../../../src/survival/render';
 import { PORTRAIT_PX, PortraitCache, portraitRequest } from '../../../src/survival/portrait3d';
 import type { Appearance } from '../../../src/survival/meta';
 import { RAW, u } from './theme';
@@ -9,24 +9,20 @@ import { RAW, u } from './theme';
 /** One snapshot per look, however many screens show it. */
 const snaps = new PortraitCache<HTMLCanvasElement>();
 let webgl: boolean | undefined;
-/** The browser can draw 3D portraits when it has WebGL 2 and the player hasn't forced the classic look (localStorage `stc_gfx` = `2d`). */
+/** The browser can draw 3D portraits when it has WebGL 2. */
 function can3D(): boolean {
   if (webgl === undefined) {
     try {
-      let ok = false;
-      if (localStorage.getItem('stc_gfx') !== '2d') {
-        // Probe, then release the context at once so the page keeps its contexts for the world.
-        const gl = document.createElement('canvas').getContext('webgl2');
-        ok = !!gl;
-        gl?.getExtension('WEBGL_lose_context')?.loseContext();
-      }
-      webgl = ok;
+      // Probe, then release the context at once so the page keeps its contexts for the world.
+      const gl = document.createElement('canvas').getContext('webgl2');
+      webgl = !!gl;
+      gl?.getExtension('WEBGL_lose_context')?.loseContext();
     } catch { webgl = false; }
   }
   return webgl;
 }
 
-/** Draw the portrait on `ctx` (W×H css px): the 3D snapshot if it can be had, else the 2D drawing. Never throws. */
+/** Draw the portrait on `ctx` (W×H css px): the 3D snapshot on its backdrop and frame; without one, backdrop and frame only. Never throws. */
 export function paintPortrait(ctx: CanvasRenderingContext2D, W: number, H: number, look: Look, app: Appearance | undefined, o: { nemesis?: boolean; bare?: boolean; full?: boolean; hood?: string; rim?: string; cctv?: boolean }) {
   try {
     const req = portraitRequest(look, app, o, can3D(), snaps.failed);
@@ -45,9 +41,9 @@ export function paintPortrait(ctx: CanvasRenderingContext2D, W: number, H: numbe
         return;
       }
     }
-  } catch { /* any 3D failure: the 2D drawing below */ }
+  } catch { /* any 3D failure: the empty frame below */ }
   ctx.clearRect(0, 0, W, H);
-  drawPortrait(ctx, W, H, look, app, o);
+  try { portraitBackdrop(ctx, W, H, o); portraitFrame(ctx, W, H, look, o); } catch { /* nothing to show */ }
 }
 
 /** `w` × `h` in design points: drawn at the Interface size's screen size, so it stays sharp. */

@@ -1,6 +1,6 @@
 // Chain of command proof shots (owner QA, Dec 2026): the deploy screen shows the boss and the elites; on the street the
 // boss (white kit, crown plate) and an elite (heavy kit, chevron plate) stand near you among rookies.
-// node ranks.cjs <webDir> <outDir> [2d|3d] [w] [h]
+// node ranks.cjs <webDir> <outDir> [label] [w] [h]
 const { chromium } = require('playwright');
 const serve = require('./serve.cjs');
 const [dir, out, gfx = '3d', W = 390, H = 844] = process.argv.slice(2);
@@ -11,7 +11,6 @@ const [dir, out, gfx = '3d', W = 390, H = 844] = process.argv.slice(2);
   const p = await ctx.newPage();
   const errs = [];
   p.on('pageerror', (e) => errs.push(e.message));
-  await p.addInitScript((g) => { try { if (g === '2d') localStorage.setItem('stc_gfx', '2d'); } catch {} }, gfx);
   const G = (f, a) => p.evaluate(f, a);
   const wait = (ms) => p.waitForTimeout(ms);
   await p.goto(srv.url);

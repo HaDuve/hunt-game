@@ -1,6 +1,6 @@
 // Radio bubble proof shots (QA: hunter radio bubbles look like radio): a hunter's radio call beside a passer-by's plain
 // line, the toast-style radio flash at the top, and the catch call.
-// node radio.cjs <webDir> <outDir> [2d|3d] [w] [h] [ui=default]
+// node radio.cjs <webDir> <outDir> [label] [w] [h] [ui=default]
 const { chromium } = require('playwright');
 const serve = require('./serve.cjs');
 const [dir, out, gfx = '3d', W = 390, H = 844, ui = 'default'] = process.argv.slice(2);
@@ -11,7 +11,7 @@ const [dir, out, gfx = '3d', W = 390, H = 844, ui = 'default'] = process.argv.sl
   const p = await ctx.newPage();
   const errs = [];
   p.on('pageerror', (e) => errs.push(e.message));
-  await p.addInitScript(([g, ui]) => { try { if (g === '2d') localStorage.setItem('stc_gfx', '2d'); localStorage.setItem('survive.settings', JSON.stringify({ ui })); } catch {} }, [gfx, ui]);
+  await p.addInitScript(([g, ui]) => { try { void g; localStorage.setItem('survive.settings', JSON.stringify({ ui })); } catch {} }, [gfx, ui]);
   const G = (f, a) => p.evaluate(f, a);
   const wait = (ms) => p.waitForTimeout(ms);
   await p.goto(srv.url);

@@ -1,11 +1,10 @@
 // A portrait of the figure (decisions 80, 82; #57): a cached off-screen snapshot of the real 3D figure on the spotlight backdrop,
-// or, when 3D is not available (or anything about it failed), the 2D drawing with its neon rim. The snapshot is made on a headless
-// expo-gl context (gl3d.ts); until it arrives the backdrop and rim show.
+// made on a headless expo-gl context (gl3d.ts). Until it arrives, or if it fails, the backdrop and frame show on their own.
 import { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { AlphaType, Canvas, ColorType, Group, Image as SkImageView, LinearGradient, Mask, Picture, Rect, Skia, vec, type SkImage } from '@shopify/react-native-skia';
-import { Look, drawPortrait, portraitBackdrop, portraitFrame } from '../../../src/survival/render';
-import { PORTRAIT_PX, PortraitCache, portraitKey, portraitRequest, portraitWants3D } from '../../../src/survival/portrait3d';
+import { Look, portraitBackdrop, portraitFrame } from '../../../src/survival/render';
+import { PORTRAIT_PX, PortraitCache, portraitKey, portraitRequest } from '../../../src/survival/portrait3d';
 import type { Appearance } from '../../../src/survival/meta';
 import { Skia2D, recordFrame } from '../canvas/skia2d';
 import { skiaEnv } from './GameCanvas';
@@ -48,13 +47,9 @@ export default function Portrait({ look, app, nemesis, w: dw, h: dh, radius = 12
     return () => { live = false; };
   }, [req.key, req.source, full]); // eslint-disable-line react-hooks/exhaustive-deps
   const img = st.key === req.key ? st.img : snaps.peek(req.key) ?? null;
-  const want3D = portraitWants3D(req.source, st, req.key, snaps.failed.has(req.key));
-  const pic = useMemo(() => want3D ? null : recordFrame(skiaEnv, new Skia2D(skiaEnv), w, h, (c) => { try { drawPortrait(c, w, h, look, app, o); } catch { /* drawn above */ } }), [look, app, nemesis, w, h, bare, full, hood, want3D]);
   const back = useMemo(() => recordFrame(skiaEnv, new Skia2D(skiaEnv), w, h, (c) => portraitBackdrop(c, w, h, o)), [nemesis, w, h, bare]);
   const frame = useMemo(() => recordFrame(skiaEnv, new Skia2D(skiaEnv), w, h, (c) => portraitFrame(c, w, h, look, o)), [look, nemesis, w, h, bare]);
-  const body = want3D
-    ? <Group><Picture picture={back} />{img ? <SkImageView image={img} x={0} y={0} width={w} height={h} fit="contain" /> : null}<Picture picture={frame} /></Group>
-    : pic ? <Picture picture={pic} /> : null;
+  const body = <Group><Picture picture={back} />{img ? <SkImageView image={img} x={0} y={0} width={w} height={h} fit="contain" /> : null}<Picture picture={frame} /></Group>;
   return (
     <View style={{ width: w, height: h, borderRadius: u(radius), overflow: 'hidden', boxShadow: ring }}>
       <Canvas style={{ width: w, height: h }}>

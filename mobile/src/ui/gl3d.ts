@@ -1,4 +1,4 @@
-// iOS/Android host for the 3D world (decisions 124–125). On by default wherever the build has expo-gl; any failure falls back to 2D.
+// iOS/Android host for the 3D world (decisions 124–125). On wherever the build has expo-gl; without it, or if it fails, No3D.tsx explains.
 // The Three.js renderer from the web build draws into an expo-gl view under the Skia canvas. expo-gl only takes
 // raw pixel buffers, so every 2D drawing the renderer uses as a texture (ground, signs, glows, the figure sheet)
 // is a recorded Skia picture that is rasterised here and uploaded as bytes.
