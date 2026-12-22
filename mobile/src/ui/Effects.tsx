@@ -17,11 +17,20 @@ import { RADIO_LOOKS, type RadioLook } from '../../../src/survival/radioLook';
 import { dollhouse, PAL } from '../../../src/survival/dollhouse/look';
 import { RADIO_BODY } from '../../../src/survival/dollhouse/bubbles';
 import { t } from '../../../src/survival/i18n';
+import { AlarmSign, barStyle, director, DOLL_FX, board, DollFlash, Medal, stud } from './dollhouseFx';
+
+/** True for `ms` after `id` changes to something: the spotted sign has the screen to itself while it shows. */
+function useWhile(id: number, ms: number): boolean {
+  const [over, setOver] = useState(id);
+  useEffect(() => { if (!id) return; const h = setTimeout(() => setOver(id), ms); return () => clearTimeout(h); }, [id, ms]);
+  return id !== 0 && over !== id;
+}
 
 const fill = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 } as const;
 
 /** The arrival card's neon crest: the district's icon inside a glowing hex-cut frame, in the district's colour (#63). */
 function Crest({ icon, color }: { icon: string; color: string }) {
+  if (DOLL_FX) return <Medal icon={icon} tone={color} />;
   return (
     <View style={{ width: u(38), height: u(38), alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: color, borderRadius: u(r.sm), boxShadow: `0 0 14px ${color}` } as never}>
       <Icon e={icon} size="xl" color={color} weight={2} />
@@ -94,7 +103,7 @@ function CatchLock() {
  *  screen points already (only the label scales with the Interface size). */
 export function LockBoxView({ b }: { b: LockBox }) {
   const line = { position: 'absolute', backgroundColor: T.danger } as const;
-  const corner = (sx: number, sy: number) => ({ position: 'absolute', width: b.arm, height: b.arm, [sx < 0 ? 'left' : 'right']: 0, [sy < 0 ? 'top' : 'bottom']: 0, borderColor: T.danger, [sx < 0 ? 'borderLeftWidth' : 'borderRightWidth']: 2, [sy < 0 ? 'borderTopWidth' : 'borderBottomWidth']: 2 }) as const;
+  const corner = (sx: number, sy: number) => ({ position: 'absolute', width: b.arm, height: b.arm, [sx < 0 ? 'left' : 'right']: 0, [sy < 0 ? 'top' : 'bottom']: 0, borderColor: T.danger, [sx < 0 ? 'borderLeftWidth' : 'borderRightWidth']: 2, [sy < 0 ? 'borderTopWidth' : 'borderBottomWidth']: 2, ...(DOLL_FX ? { borderWidth: 0, [sx < 0 ? 'borderLeftWidth' : 'borderRightWidth']: 5, [sy < 0 ? 'borderTopWidth' : 'borderBottomWidth']: 5, borderRadius: 9 } : null) }) as const;
   return (
     <View pointerEvents="none" accessible accessibilityLabel={b.label} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
       <View style={{ position: 'absolute', left: b.x - b.R, top: b.y - b.R, width: b.R * 2, height: b.R * 2 }}>
@@ -115,6 +124,7 @@ export const LOC_CARD = { text: T.ink, bg: T.base, pad: 10, radius: 10 };
 
 export function Effects({ h }: { h: number }) {
   const e = useGame((g) => ({ ...g.flags, fx: g.fx, loc: g.loccard, beat: g.beat, day: g.dayCard, alertbar: g.alertbar, flash: g.flash }));
+  const alarm = useWhile(DOLL_FX ? e.alertbar : 0, 2600);
   const bars = e.deploying ? 0.11 : e.endKind === 'caught' ? 0.09 : e.cinebars ? 0.08 : 0;
   return (
     <View pointerEvents="none" style={fill}>
@@ -122,10 +132,10 @@ export function Effects({ h }: { h: number }) {
       {/* A gradient, not a 90 px inset shadow: the shadow re-rendered full screen every pulse frame on iOS (playtest: fps drop in a chase). */}
       {e.chased ? <Animated.View style={[fill, grad(`radial-gradient(130% 95% at 50% 50%, transparent 55%, ${A.danger(0.42)})`), pulseAlt(430)]} /> : null}
       {e.fx ? <Fx key={e.fx.id} kind={e.fx.kind} /> : null}
-      <View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: u(h * bars), backgroundColor: RAW.black, transitionProperty: 'height', transitionDuration: e.deploying ? 250 : 600 } as never} />
-      <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: u(h * bars), backgroundColor: RAW.black, transitionProperty: 'height', transitionDuration: e.deploying ? 250 : 600 } as never} />
+      <View style={[{ position: 'absolute', left: 0, right: 0, top: 0, height: u(h * bars), backgroundColor: RAW.black, transitionProperty: 'height', transitionDuration: e.deploying ? 250 : 600 } as never, DOLL_FX ? barStyle(bars, true) : null]} />
+      <View style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, height: u(h * bars), backgroundColor: RAW.black, transitionProperty: 'height', transitionDuration: e.deploying ? 250 : 600 } as never, DOLL_FX ? barStyle(bars, false) : null]} />
       {e.loc ? (
-        <Animated.View key={e.loc.id} style={[{ position: 'absolute', left: u(18), bottom: u(h * 0.11 + 16), gap: u(2), padding: u(LOC_CARD.pad), borderRadius: u(LOC_CARD.radius), backgroundColor: LOC_CARD.bg }, loc]}>
+        <Animated.View key={e.loc.id} style={[{ position: 'absolute', left: u(18), bottom: u(h * 0.11 + 16), gap: u(2), padding: u(LOC_CARD.pad), borderRadius: u(LOC_CARD.radius), backgroundColor: LOC_CARD.bg }, DOLL_FX ? { ...director(e.loc.color), paddingHorizontal: u(14) } : null, loc]}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(7) }}><View style={{ width: u(14), height: u(2), backgroundColor: e.loc.color }} /><Text style={type.tele('sm', e.loc.color)}>{e.loc.small}</Text></View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(10) }}>
             <Crest icon={e.loc.crest} color={e.loc.color} />
@@ -136,12 +146,14 @@ export function Effects({ h }: { h: number }) {
       ) : null}
       <RadioFlash h={h} />
       <CatchLock />
-      {e.day ? <DayCardView key={e.day.id} d={e.day} h={h} /> : null}
-      {e.beat && !(e.beat.kind === 'caughtby' && e.catchPhase !== 'headline') ? <BeatCard key={e.beat.id} b={e.beat} h={h} /> : null}
+      {e.day && !alarm ? <DayCardView key={e.day.id} d={e.day} h={h} /> : null}
+      {e.beat && !alarm && !(e.beat.kind === 'caughtby' && e.catchPhase !== 'headline') ? <BeatCard key={e.beat.id} b={e.beat} h={h} /> : null}
       {e.alertbar ? (
         <Animated.View key={e.alertbar} style={[{ position: 'absolute', top: u(h * 0.34 - 28), alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: u(12), opacity: 0 }, spotted]}>
-          <Icon e="alert" size="xxl" color={T.danger} weight={2.2} />
-          <Slam text={t('Spotted! Run!')} meaning={beatMeaning('spotted')} size={30} spacing={2} />
+          {DOLL_FX ? <AlarmSign><Slam text={t('Spotted! Run!')} meaning="neutral" size={26} spacing={1} /></AlarmSign> : <>
+            <Icon e="alert" size="xxl" color={T.danger} weight={2.2} />
+            <Slam text={t('Spotted! Run!')} meaning={beatMeaning('spotted')} size={30} spacing={2} />
+          </>}
         </Animated.View>
       ) : null}
       {e.flash ? <Animated.View key={e.flash} style={[fill, { backgroundColor: RAW.white, opacity: 0 }, flash]} /> : null}
@@ -149,7 +161,9 @@ export function Effects({ h }: { h: number }) {
   );
 }
 
+const FX_MS: Record<string, number> = { spot: 900, gold: 1100, data: 1100, joker: 800, white: 1000 };
 function Fx({ kind }: { kind: string }) {
+  if (DOLL_FX) return <DollFlash kind={kind} ms={FX_MS[kind] ?? 900} />;
   if (kind === 'ping') return <Animated.View style={[fill, { alignItems: 'center', justifyContent: 'center', opacity: 0 }, fxRing]}><View style={{ width: '62%', aspectRatio: 1, borderRadius: 9999, borderWidth: 10, borderColor: A.danger(0.5) }} /></Animated.View>;
   const bg = {
     spot: `radial-gradient(120% 90% at 50% 50%, transparent 45%, ${A.danger(0.55)})`,
@@ -158,7 +172,7 @@ function Fx({ kind }: { kind: string }) {
     data: `radial-gradient(80% 60% at 50% 45%, ${A.cyan(0.42)}, transparent 70%)`,
     joker: `radial-gradient(100% 80% at 50% 50%, transparent 40%, ${A.joker(0.5)})`,
   }[kind];
-  const ms = { spot: 900, gold: 1100, data: 1100, joker: 800, white: 1000 }[kind] ?? 900;
+  const ms = FX_MS[kind] ?? 900;
   return <Animated.View style={[fill, { opacity: 0 }, kind === 'white' ? { backgroundColor: RAW.white } : grad(bg ?? 'none'), fxPulse(ms)]} />;
 }
 
@@ -168,7 +182,7 @@ function Pips({ n, of, color }: { n: number; of: number; color: string }) {
   return (
     <View style={{ flexDirection: 'row', gap: u(8), marginTop: u(6) }}>
       {Array.from({ length: of }, (_, i) => (
-        <View key={i} style={[{ width: u(22), height: u(6), borderRadius: u(3), borderWidth: 1, borderColor: i < n ? color : A.white(0.6), backgroundColor: i < n ? color : A.void(0.65) }, i === n - 1 ? { boxShadow: `0 0 12px ${color}` } : null]} />
+        <View key={i} style={[{ width: u(22), height: u(6), borderRadius: u(3), borderWidth: 1, borderColor: i < n ? color : A.white(0.6), backgroundColor: i < n ? color : A.void(0.65) }, i === n - 1 ? { boxShadow: `0 0 12px ${color}` } : null, DOLL_FX ? stud(i < n, i === n - 1, color) : null]} />
       ))}
     </View>
   );
@@ -189,9 +203,11 @@ function BeatCard({ b, h }: { b: Beat; h: number }) {
   }
   return (
     <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: u(h * 0.24), alignItems: 'center', gap: u(2), opacity: 0 }, stay ? beatStay : beatAnim]}>
-      {kicker}{title}
-      {b.pips ? <Pips n={b.pips.n} of={b.pips.of} color={color} /> : null}
-      {b.sub ? <Text style={font('md', '600', { color: RAW.xe3e8ff, paddingHorizontal: u(20), textAlign: 'center', textShadowColor: RAW.black, textShadowRadius: u(10) })}>{b.sub}</Text> : null}
+      <View style={DOLL_FX ? board(color) : { alignItems: 'center', gap: u(2) }}>
+        {kicker}{title}
+        {b.pips ? <Pips n={b.pips.n} of={b.pips.of} color={color} /> : null}
+      {b.sub ? <Text style={[font('md', '600', { color: RAW.xe3e8ff, paddingHorizontal: u(20), textAlign: 'center', textShadowColor: RAW.black, textShadowRadius: u(10) }), DOLL_FX ? { paddingHorizontal: 0, marginTop: u(6) } : null]}>{b.sub}</Text> : null}
+      </View>
     </Animated.View>
   );
 }
@@ -203,10 +219,12 @@ function DayCardView({ d, h }: { d: DayCard; h: number }) {
   const last = !d.pips;
   return (
     <Animated.View accessibilityLabel={`${d.title.replace('/', ' of ')}. ${d.goals.join('. ')}`} style={[{ position: 'absolute', left: 0, right: 0, top: u(h * 0.2), alignItems: 'center', gap: u(2), opacity: 0 }, dayIn(DAY_CARD_MS)]}>
-      <Text style={font('sm', '800', { color: T.ink2, ...monoFace('800'), letterSpacing: u(2.75), textTransform: 'uppercase', textShadowColor: RAW.black, textShadowRadius: u(8) })}>{d.kicker}</Text>
-      <Slam text={d.title} meaning={meaning} size={46} spacing={5.5} />
-      {d.pips ? <Pips n={d.pips.n} of={d.pips.of} color={color} /> : null}
-      <View style={[{ marginTop: u(12), paddingVertical: u(10), paddingHorizontal: u(16), gap: u(6), borderRadius: u(r.md), borderWidth: 1, borderColor: last ? `${T.mint}66` : A.white(0.18), borderLeftWidth: 3, borderLeftColor: last ? T.mint : T.cyan, maxWidth: '90%' }, grad(`linear-gradient(135deg, ${last ? A.mint(0.16) : A.cyan(0.12)}, ${A.sheet(0.92)} 60%)`)]}>
+      <View style={DOLL_FX ? board(color) : { alignItems: 'center', gap: u(2) }}>
+        <Text style={font('sm', '800', { color: T.ink2, ...monoFace('800'), letterSpacing: u(2.75), textTransform: 'uppercase', textShadowColor: RAW.black, textShadowRadius: u(8) })}>{d.kicker}</Text>
+        <Slam text={d.title} meaning={meaning} size={46} spacing={5.5} />
+        {d.pips ? <Pips n={d.pips.n} of={d.pips.of} color={color} /> : null}
+      </View>
+      <View style={[{ marginTop: u(12), paddingVertical: u(10), paddingHorizontal: u(16), gap: u(6), borderRadius: u(r.md), borderWidth: 1, borderColor: last ? `${T.mint}66` : A.white(0.18), borderLeftWidth: 3, borderLeftColor: last ? T.mint : T.cyan, maxWidth: '90%' }, grad(`linear-gradient(135deg, ${last ? A.mint(0.16) : A.cyan(0.12)}, ${A.sheet(0.92)} 60%)`), DOLL_FX ? director(last ? T.mint : T.cyan) : null]}>
         <Text style={type.tele('xs', last ? T.mint : T.cyan)}>{last ? t('The way out') : t('Today')}</Text>
         {d.goals.map((g, i) => (
           <Animated.View key={i} style={[{ flexDirection: 'row', alignItems: 'center', gap: u(10), opacity: 0 }, binShort(350 + i * 260)]}>

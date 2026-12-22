@@ -246,3 +246,33 @@ The bars, dock, choice sheet, thumb controls, log, hack hand, tips and hover car
 | Glow means "now" | Lit stars, a ping landing, an outfit the hunters know. A key that is merely ready gets a coloured edge, no glow |
 | Fits at 200 % and in German | Below 350 points wide the sun icon goes and the board tightens; long district names step down in size |
 | Free places in the thumb menu show as empty sockets; up to six choices take two wide columns, up to four also grow taller, so words fit | The box never changes size, so it should not look unfinished |
+
+## 20. Effects
+
+Hacks, signals, weather and the big moments. Street effects are things in the 3D scene (`marks.ts` draws them, `toys.ts` holds the models, `hacks.ts` and `signals.ts` say what goes where); the interface's are in `mobile/src/ui/dollhouseFx.tsx`, the camera's in `shots.ts`.
+
+| Rule | How |
+|---|---|
+| An effect is an object, not a filter | Prefer a clay toy (coin, cage, pin, crate) or enamel paint on the ground. Loose light is only for what is light: lamps, sparks, the flashlight |
+| Every running hack is told apart by its shape | One toy or motion per hack. Toys float in fixed places round you (`HOLD` in `hacks.ts`); a second hack takes the next free one, so they never overlap. Colour comes second: it must still read in greyscale |
+| Paint lies on the street | Ground marks go under people and dim behind walls. Nothing is drawn over a face |
+| Ink edge, one bevel, one light | Every mark has an ink edge and is lit from the upper left, like the props. Toys are about as wide as your shoulders, so they read on a phone |
+| Your marker is ours | A turned clay arrow with a cream collar, never a crystal. Mint: safe, amber: watched, red: hunted |
+| Red means a hunter knows something | The ping, a chase, a hunter's sign. A hack may use its own red only on its toy, never on a ring in the street |
+| People who are not there are projections | Decoy, ping suspect, traced hunters: one colour, scan lines, no shadow |
+| Air is made of balls | Smoke, steam and dust are solid billows that swell and shrink. Rain is fat drops. The front of a cloud stays see-through so you find yourself |
+| Big moments are signs and toys | Sticker letters with an ink edge, enamel plates, clay confetti, marquee lamps for epic finds. Reduced motion keeps the sign and drops the throw |
+| Cheap | Everything is instanced: a handful of draws in all, none while nothing runs |
+
+Scores by a fresh reviewer each round who saw only still pictures (8 = would ship). It stops short of 8: the reviewer still wants the blackout to switch lights off instead of dimming, smoke that covers you more, and denser GPS arrows.
+
+| Round | Cohesion | Silhouette | Colour | Craft | Cyberpunk meets Sims | Readability | Average |
+|---|---|---|---|---|---|---|---|
+| 1 | 7 | 6 | 7 | 6.5 | 7 | 6 | 6.6 |
+| 2 | 7.5 | 7 | 7.5 | 7 | 8 | 6.5 | 7.25 |
+| 3 | 7.5 | 7 | 7.5 | 7 | 7.5 | 7 | 7.25 |
+| 4 | 7.5 | 7.5 | 7.5 | 7 | 7.5 | 7 | 7.3 |
+| 5 | 8 | 7.5 | 7.5 | 7 | 8 | 7.5 | 7.6 |
+| 6 | 7.5 | 7.5 | 7.5 | 7.5 | 8 | 7 | 7.5 |
+
+Cost at 390 × 844 @2x against the look before this section: 5 more draw calls and 0.3 % more triangles in a quiet street, 20 more draws and 2 % with seven hacks on, 6 to 9 % more time per frame in a software renderer. Not measured on a phone.

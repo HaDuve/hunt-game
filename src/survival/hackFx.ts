@@ -92,10 +92,10 @@ export type HackView = {
 
 // Where you have walked lately (cells, with the time), for streaks, footprints and dropped spikes.
 type Step = { x: number; y: number; h: number; t: number; side: 1 | -1 };
-const trail: Step[] = [];
-const TRAIL = { gap: 0.32, keep: 4000 };
+export const trail: Step[] = [];
+export const TRAIL = { gap: 0.32, keep: 4000 };
 let lastNow = 0;
-function track(me: HackView['me'], now: number) {
+export function track(me: { x: number; y: number; h: number }, now: number) {
   if (now < lastNow - 1000) trail.length = 0; // a new page clock (tests, a new game)
   lastNow = now;
   const l = trail[trail.length - 1];
@@ -111,7 +111,7 @@ const rgba = (hex: string, a: number) => {
   return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${Math.max(0, Math.min(1, a)).toFixed(3)})`;
 };
 /** A steady pseudo-random number for particle `i` of effect `seed`. */
-const rnd = (i: number, seed: number) => { const x = Math.sin(i * 127.1 + seed * 311.7) * 43758.5453; return x - Math.floor(x); };
+export const rnd = (i: number, seed: number) => { const x = Math.sin(i * 127.1 + seed * 311.7) * 43758.5453; return x - Math.floor(x); };
 
 /** Draw every running hack's look. Called once a frame after the world and before the labels. */
 export function drawHacks(v: HackView, s: SimState) {

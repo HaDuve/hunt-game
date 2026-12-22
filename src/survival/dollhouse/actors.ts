@@ -14,7 +14,9 @@ import type { Anim, Look } from '../figure';
 import type { Appearance } from '../meta';
 
 /** One person this frame, as render.ts places them (the same options the 2D figure takes). */
-export type Person = { x: number; y: number; z?: number; look: Look; a: Anim; seed: number; o: { app?: Appearance; hood?: string; nemesis?: boolean; alpha?: number; big?: boolean; /** You: what stands in front of you shows you through it. */ me?: boolean; lying?: boolean; pose?: Float32Array | null; rim?: number } };
+export type Person = { x: number; y: number; z?: number; look: Look; a: Anim; seed: number; o: { app?: Appearance; hood?: string; nemesis?: boolean; alpha?: number; big?: boolean; /** You: what stands in front of you shows you through it. */ me?: boolean; lying?: boolean; pose?: Float32Array | null; rim?: number;
+  /** A projection of them in this colour, not the person: scan lines, no shadow (the decoy, the ping's suspect, tapped radios). `x`: shows through walls. */ holo?: { c: string; x?: boolean };
+  /** A lit contour in this colour: whatever the action button would talk to, or who counts as your crowd. */ pick?: { c: string; k: number } } };
 /** One van: centre and heading in cells, its paint, how solid it is, how far it has rolled, and its lamps. */
 export type Van = { x: number; y: number; dir: number; body: string; stripe: string; alpha: number; lamp: number; hazard: boolean; seed: number };
 
@@ -40,7 +42,7 @@ const turn = (from: number, to: number, k: number) => { const d = Math.atan2(Mat
 const V = `
   attribute vec3 color; attribute vec3 aGlow; attribute vec2 aMat; attribute float aBone; attribute float aSlot; attribute float aRow;
   uniform sampler2D uBones; uniform vec3 uSky; uniform vec3 uGnd; uniform vec3 uSun; uniform vec3 uBounce; uniform vec3 uSunDir; uniform sampler2D uMask;
-  varying vec3 vCol; varying vec3 vEmis; varying vec3 vN; varying vec3 vAmb; varying vec3 vRim; varying vec3 vSun; varying float vGloss; varying float vFade; varying float vClip;`;
+  varying vec3 vCol; varying vec3 vEmis; varying vec3 vN; varying vec3 vAmb; varying vec3 vRim; varying vec3 vSun; varying float vGloss; varying float vFade; varying float vClip; varying float vHolo; varying vec3 vTone;`;
 
 export class Actors {
   readonly group = new THREE.Group();
@@ -49,6 +51,8 @@ export class Actors {
   private meshes: Record<Kind, THREE.Mesh>;
   private rows: Record<Kind, THREE.InstancedBufferAttribute>;
   private lines: THREE.Mesh[] = [];
+  /** The lit contour of whoever is picked out, per kind. */
+  private picks = {} as Record<Exclude<Kind, 'van'>, { mesh: THREE.Mesh; rows: THREE.InstancedBufferAttribute; n: number }>;
   private xray: { mesh: THREE.Mesh; rows: THREE.InstancedBufferAttribute }[] = [];
   /** Soft discs on the ground: red light at each hunter's feet, plum shade under each van (negative strength). x, y, z, strength; cos, sin, half length, half width. */
   private pool: THREE.Mesh; private pools = new THREE.InstancedBufferAttribute(new Float32Array(48 * 4), 4); private dims = new THREE.InstancedBufferAttribute(new Float32Array(48 * 4), 4);
@@ -61,7 +65,7 @@ export class Actors {
   constructor(uniforms: Record<string, THREE.IUniform>, city: string) {
     this.tex.magFilter = this.tex.minFilter = THREE.NearestFilter; this.tex.generateMipmaps = false; this.tex.needsUpdate = true;
     // `uGrow` pushes the body out along its normals: 0 for the body itself, a little for the contour.
-    const vert = `${V} ${city} uniform float uGrow;
+    const vert = `${V} ${city} uniform float uGrow; ${city.includes('uTime') ? '' : 'uniform float uTime;'}
         vec4 row(float i) { return texelFetch(uBones, ivec2(int(i + 0.5), int(aRow + 0.5)), 0); }
         void main() {
           float b = aBone * 3.0; vec4 r0 = row(b), r1 = row(b + 1.0), r2 = row(b + 2.0), p = vec4(position, 1.0);
@@ -77,7 +81,9 @@ export class Actors {
           vec3 city = min(cityLight(wp, vN), vec3(0.9)) * (1.0 - 0.6 * min(misc.w, 1.0));
           vAmb = mix(uGnd, uSky, vN.y * 0.5 + 0.5) + uBounce * ((1.0 - abs(vN.y)) / (1.0 + (wp.y - foot.y) * 1.4)) + city + vec3(0.36, 0.33, 0.42) * (uNight * (1.0 + 0.7 * misc.w));
           vSun = uSun * (0.35 + 0.65 * sh);
-          wp += vN * uGrow * (0.7 + 0.5 * uNight);
+          wp += vN * uGrow * (0.7 + 0.5 * uNight); vHolo = foot.w; vTone = rimC;
+          // A projection slips sideways in bands, like a bad signal.
+          if (foot.w > 0.5) { float b2 = floor(wp.y * 14.0), t2 = floor(uTime * 9.0), h2 = fract(sin(b2 * 12.99 + t2 * 78.23) * 43758.5); wp += vec3(0.70711, 0.0, -0.70711) * (h2 > 0.88 ? (h2 - 0.94) * 0.9 : 0.0); }
           vRim = rimC * (0.12 + 0.5 * uNight) + uSky * 0.22 + city * 0.4;
           vEmis = aGlow * tint * (0.6 + 0.75 * uNight) * misc.y;
           vGloss = aMat.x; vFade = misc.x; vClip = wp.y - misc.z;
@@ -87,7 +93,7 @@ export class Actors {
       uniforms: { ...uniforms, uBones: { value: this.tex }, uGrow: { value: 0 } },
       vertexShader: vert,
       // Soft clay: wrapped key light, sky and ground fill, a coloured rim on the edges turned from the camera, one broad highlight.
-      fragmentShader: `uniform vec3 uSunDir; varying vec3 vCol; varying vec3 vEmis; varying vec3 vN; varying vec3 vAmb; varying vec3 vRim; varying vec3 vSun; varying float vGloss; varying float vFade; varying float vClip;
+      fragmentShader: `uniform vec3 uSunDir; uniform float uTime; varying float vHolo; varying vec3 vTone; varying vec3 vCol; varying vec3 vEmis; varying vec3 vN; varying vec3 vAmb; varying vec3 vRim; varying vec3 vSun; varying float vGloss; varying float vFade; varying float vClip;
         float bayer2(vec2 a) { a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }
         float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
         void main() {
@@ -97,6 +103,7 @@ export class Actors {
           float f = 1.0 - max(dot(n, E), 0.0), rim = smoothstep(0.55, 0.95, f) * (0.45 + 0.55 * smoothstep(-0.2, 0.6, n.y));
           float spec = pow(max(dot(reflect(-E, n), uSunDir), 0.0), 12.0) * (0.12 + vGloss);
           vec3 c = vCol * (vAmb + vSun * key) + vRim * rim + vSun * spec + vec3(0.12, 0.14, 0.2) * (vGloss * f * 0.5) + vEmis;
+          if (vHolo > 0.5) { float l = fract(vClip * 9.0 - uTime * 0.7), lum = dot(vCol, vec3(0.3, 0.55, 0.15)); c = vTone * (0.1 + 0.75 * lum * (0.6 + key) + 1.25 * smoothstep(0.45, 0.95, f)) * (0.82 + 0.4 * smoothstep(0.75, 1.0, l)) + vTone * vEmis.g; }
           gl_FragColor = vec4(c, 1.0);
           #include <colorspace_fragment>
         }`,
@@ -141,6 +148,18 @@ export class Actors {
       const m = rimMat.clone(); m.uniforms = { ...rimMat.uniforms, uTone: { value: new THREE.Color(i ? NEON.danger : '#2ee6ff') } };
       const mesh = new THREE.Mesh(this.xray[i].mesh.geometry, m); mesh.frustumCulled = false; mesh.visible = false; mesh.renderOrder = 4; this.group.add(mesh); this.lines.push(mesh);
     }
+    const pickMat = new THREE.ShaderMaterial({
+      uniforms: { ...mat.uniforms, uGrow: { value: 0.017 } }, side: THREE.BackSide, depthWrite: false, vertexShader: vert,
+      fragmentShader: `varying float vClip; varying vec3 vTone; void main() { if (vClip < 0.0) discard; gl_FragColor = vec4(vTone, 1.0);
+          #include <colorspace_fragment>
+        }`,
+    });
+    for (const k of KINDS) if (k !== 'van') {
+      const g = new THREE.InstancedBufferGeometry(), from = this.meshes[k].geometry; g.setIndex(from.index);
+      for (const n of Object.keys(from.attributes)) if (n !== 'aRow') g.setAttribute(n, from.attributes[n]);
+      const rows = new THREE.InstancedBufferAttribute(new Float32Array(ROWS), 1); rows.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aRow', rows); g.instanceCount = 0;
+      const mesh = new THREE.Mesh(g, pickMat); mesh.frustumCulled = false; mesh.visible = false; mesh.renderOrder = 4; this.group.add(mesh); this.picks[k] = { mesh, rows, n: 0 };
+    }
     const q = new THREE.InstancedBufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, -1, -1, 0, 1, 1, 0, 1, 1, 0, -1], 3)); q.setIndex([0, 1, 2, 0, 2, 3]); q.setAttribute('aAt', this.pools); q.setAttribute('aDim', this.dims); q.instanceCount = 0;
     this.pool = new THREE.Mesh(q, new THREE.ShaderMaterial({
       uniforms: { ...uniforms, uC: { value: new THREE.Color(NEON.danger) } }, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
@@ -156,24 +175,26 @@ export class Actors {
     }));
     this.pool.frustumCulled = false; this.pool.renderOrder = 2; this.pool.visible = false; this.group.add(this.pool);
   }
-  dispose() { for (const k of KINDS) this.meshes[k].geometry.dispose(); for (const x of [...this.xray.map((g) => g.mesh), ...this.lines, this.pool]) { x.geometry.dispose(); (x.material as THREE.Material).dispose(); } (this.meshes.hacker.material as THREE.Material).dispose(); this.tex.dispose(); }
+  dispose() { for (const k of KINDS) this.meshes[k].geometry.dispose(); for (const x of [...this.xray.map((g) => g.mesh), ...Object.values(this.picks).map((g) => g.mesh), ...this.lines, this.pool]) { x.geometry.dispose(); (x.material as THREE.Material).dispose(); } (this.meshes.hacker.material as THREE.Material).dispose(); this.tex.dispose(); }
   hide() { for (const m of this.group.children) m.visible = false; }
 
   /** Pose and upload everyone for this frame. `now` in ms drives breathing, blinking light and turning. */
   update(people: readonly Person[], vans: readonly Van[], now: number, calm = false) {
     const n: Record<Kind, number> = { hacker: 0, hunter: 0, citizen: 0, jacket: 0, skirt: 0, van: 0 };
-    let row = 0, reds = 0; const ghosts = [0, 0];
+    let row = 0, reds = 0; const ghosts = [0, 0]; for (const p of Object.values(this.picks)) p.n = 0;
     const put = (k: Kind) => { this.rows[k].setX(n[k]++, row); row++; };
     for (const p of people) {
       if (row >= ROWS) break;
       if ((p.o.alpha ?? 1) <= 0.02) continue;
       const k: Kind = p.look === 'hacker' ? 'hacker' : p.look === 'hunter' ? 'hunter' : (['citizen', 'jacket', 'skirt'] as const)[Math.floor(p.seed * 91.7) % 3];
       this.pose(p, now, calm); this.write(row, BONES); this.dress(row, p, k);
-      if (k === 'hunter') { ghosts[1] = this.shine(1, ghosts[1], row); if (reds < 32) { this.dims.setXYZW(reds, 1, 0, 0.42, 0.42); this.pools.setXYZW(reds++, p.x, (p.z ?? 0) * SH, p.y, p.o.alpha ?? 1); } } else if (p.o.me) ghosts[0] = this.shine(0, ghosts[0], row);
+      if (p.o.pick) { const w = this.picks[k as Exclude<Kind, 'van'>]; w.rows.setX(w.n++, row); }
+      if (p.o.holo) { if (p.o.holo.x && k === 'hunter') ghosts[1] = this.shine(1, ghosts[1], row); } else if (k === 'hunter') { ghosts[1] = this.shine(1, ghosts[1], row); if (reds < 32) { this.dims.setXYZW(reds, 1, 0, 0.42, 0.42); this.pools.setXYZW(reds++, p.x, (p.z ?? 0) * SH, p.y, p.o.alpha ?? 1); } } else if (p.o.me) ghosts[0] = this.shine(0, ghosts[0], row);
       put(k);
     }
     for (const v of vans) { if (row >= ROWS) break; if (v.alpha <= 0.02) continue; this.van(row, v, now); if (reds < 48) { this.dims.setXYZW(reds, Math.cos(v.dir), Math.sin(v.dir), 0.56, 0.36); this.pools.setXYZW(reds++, v.x + 0.02, 0, v.y + 0.02, -v.alpha); } put('van'); }
     this.tex.needsUpdate = true;
+    for (const p of Object.values(this.picks)) { (p.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = p.n; p.mesh.visible = p.n > 0; p.rows.needsUpdate = p.n > 0; }
     this.xray.forEach((x, i) => { (x.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = ghosts[i]; x.mesh.visible = this.lines[i].visible = ghosts[i] > 0; x.rows.needsUpdate = true; });
     (this.pool.geometry as THREE.InstancedBufferGeometry).instanceCount = reds; this.pool.visible = reds > 0; this.pools.needsUpdate = this.dims.needsUpdate = true;
     for (const k of KINDS) { const m = this.meshes[k], g = m.geometry as THREE.InstancedBufferGeometry; g.instanceCount = n[k]; m.visible = n[k] > 0; this.rows[k].needsUpdate = true; }
@@ -187,8 +208,8 @@ export class Actors {
     }
   }
   private slot(row: number, i: number, hex: string, k = 1) { const c = this.c.set(hex), o = (row * TEX_W + BONES * 3 + i) * 4; this.data[o] = c.r * k; this.data[o + 1] = c.g * k; this.data[o + 2] = c.b * k; }
-  private misc(row: number, alpha: number, glow: number, clip: number, x: number, y: number, z: number, lift = 0) {
-    const o = (row * TEX_W + BONES * 3 + SLOTS) * 4; this.data.set([alpha >= 0.98 ? 2 : alpha, glow, clip, lift, x, y, z, 0], o);
+  private misc(row: number, alpha: number, glow: number, clip: number, x: number, y: number, z: number, lift = 0, holo = 0) {
+    const o = (row * TEX_W + BONES * 3 + SLOTS) * 4; this.data.set([alpha >= 0.98 ? 2 : alpha, glow, clip, lift, x, y, z, holo], o);
   }
   private dress(row: number, p: Person, k: Kind) {
     const app = p.o.app, s = (i: number, h: string, m = 1) => this.slot(row, i, h, m);
@@ -203,8 +224,10 @@ export class Actors {
       const c = citizenOf(p.look, app);
       s(SLOT.top, calm(c?.top ?? PAL.teal), 1.15); s(SLOT.legs, calm(c?.legs ?? PAL.plumMid), 1.3); s(SLOT.trim, c?.key === 'office' ? WARM[0] : WARM[Math.floor(p.seed * 57.3) % WARM.length]); s(SLOT.glow, c?.glow ?? PAL.cyan); s(SLOT.boots, c?.boots ?? PAL.woodDark, 1.4); s(SLOT.rim, '#ffd08a', 1.5);
     }
+    if (p.o.holo) { for (const i of [SLOT.skin, SLOT.hair, SLOT.top, SLOT.legs, SLOT.trim, SLOT.glow, SLOT.boots]) s(i, i === SLOT.skin ? PAL.cream : i === SLOT.top || i === SLOT.trim ? '#a99fc4' : PAL.plum); s(SLOT.rim, p.o.holo.c, 1.2); }
+    else if (p.o.pick) s(SLOT.rim, p.o.pick.c, 0.35 + 0.85 * p.o.pick.k);
     const P = p.o.pose, y = (p.z ?? 0) * SH;
-    this.misc(row, p.o.alpha ?? 1, k === 'hunter' ? 0.62 : 1, P && p.o.rim ? y + p.o.rim * U : y - 0.004, p.x, y, p.y, p.o.me ? 1 : k === 'hunter' ? 0.5 : 0.65);
+    this.misc(row, p.o.alpha ?? 1, k === 'hunter' ? 0.62 : 1, P && p.o.rim ? y + p.o.rim * U : y - 0.004, p.x, y, p.y, p.o.me ? 1 : k === 'hunter' ? 0.5 : 0.65, p.o.holo ? 1 : 0);
   }
 
   /** Two-bone reach from a root to a target in the body's side plane (x forward, y up); `bend` 1 for knees, -1 for elbows. */

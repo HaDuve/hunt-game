@@ -28,6 +28,7 @@ import { TALK_STATS, talkStatus, type TalkStat, type TalkStatus } from '../../..
 import { ControlModeResolver, showsPrompts, type ControlMode, type InputNote, type PointerKind } from './controlMode';
 import { Board, type BoardKind, type BoardRow, type Standing } from './board';
 import { has3D } from '../../../src/survival/render';
+import * as shots from '../../../src/survival/dollhouse/shots';
 import { CREW_GAP, Debrief, DoorSide, doorSide, HIDEOUT_MS, HideoutFrame, INTRO_CREW, INTRO_SHOTS, IntroFrame, IntroPlace, crewLines, debriefData, hideoutFrame, introFrame, mainCause, runTally, separate } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
 import { SPOT_TIP, TIPS, TipMemory, TIP_CALM_MS, URGENT, findTip, noteUsed, urgentTip } from './tips';
@@ -2200,6 +2201,7 @@ export class Game {
   /** A pulsing highlight ring with a label (zoom-outs). */
   private ring(ctx: CanvasRenderingContext2D, p: { x: number; y: number }, color: string, label: string, i: number, now: number, a: number, size = 1) {
     const pulse = (Math.sin(now / 260 + i) + 1) / 2, R = (15 + pulse * 5) * size, y = p.y - 6;
+    if (dollhouse()) { shots.markRing(ctx, p.x, y, R, pulse, a, color, label); return; }
     ctx.globalAlpha = a; ctx.lineWidth = 3; ctx.strokeStyle = color;
     ctx.beginPath(); ctx.arc(p.x, y, R, 0, Math.PI * 2); ctx.stroke();
     ctx.globalAlpha = a * 0.35; ctx.lineWidth = 1.5;
@@ -2259,6 +2261,7 @@ export class Game {
     if (!label || label === '0') return;
     const go = label === 'GO', size = Math.min(view.w, view.h) * (go ? 0.2 : 0.26) * (1.25 - 0.25 * ease(Math.min(1, u * 3)));
     const cy = view.h * 0.66;
+    if (dollhouse()) { shots.count(ctx, view.w, view.h, label, u, this.reducedMotion); return; }
     ctx.save();
     ctx.globalAlpha = Math.min(1, u * 6) * (1 - Math.max(0, (u - 0.7) / 0.3));
     ctx.font = `900 ${Math.round(size)}px system-ui, -apple-system, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -2298,7 +2301,10 @@ export class Game {
       this.ring(ctx, toScreen(view, at.x, at.y), '#3ddc84', 'YOU', 99, now, marks);
       ctx.globalAlpha = 1;
     }
-    if (show > 0) {
+    if (show > 0 && dollhouse()) {
+      const want = Math.atan2(d.screenDir.y, d.screenDir.x), swing = ease(Math.min(1, Math.max(0, (k - 0.25) / 0.35)));
+      shots.compass(ctx, cx, cy, R + 4, -Math.PI / 2 + (want + Math.PI / 2) * swing + (this.reducedMotion ? 0 : Math.sin(now / 90) * 0.06 * (1 - swing)), show, ['N', 'E', 'S', 'W'], d.label);
+    } else if (show > 0) {
       ctx.globalAlpha = show;
       ctx.fillStyle = 'rgba(10,8,24,0.72)'; ctx.beginPath(); ctx.arc(cx, cy, R + 10, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = 'rgba(255,214,70,0.9)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, cy, R + 10, 0, Math.PI * 2); ctx.stroke();
@@ -2327,6 +2333,7 @@ export class Game {
     const e = 1 - Math.pow(1 - Math.min(1, k), 3);
     const R = 30 + (1 - e) * Math.max(view.w, view.h) * 0.6, y = p.y - 14;
     const a = k > 1 ? Math.max(0, 1 - (k - 1) / 0.15) : Math.min(1, k * 4);
+    if (dollhouse()) { shots.lockOn(ctx, p.x, y, R, a, k > 0.92, [k > 0.92 ? t('TARGET LOCKED') : t('ACQUIRING {0}%', Math.round(e * 100)), `${(c.x * 7.31).toFixed(2)}N ${(c.y * 3.17).toFixed(2)}E`], view.w); return; }
     ctx.save();
     ctx.globalAlpha = a;
     ctx.strokeStyle = k > 0.92 ? '#ff3b4f' : '#3ddc84'; ctx.lineWidth = 2;
@@ -2352,6 +2359,8 @@ export class Game {
         const c = tileToCell(h.pos), p = toScreen(view, c.x, c.y);
         const k = Math.min(1, (alert.until - now) / alert.ms);
         const R = Math.max(54, view.tw * 0.9) * (1.3 - k * 0.3);
+        if (dollhouse()) shots.spotlight(ctx, view.w, view.h, p.x, p.y, R, k, now, true);
+        else {
         ctx.save();
         const grd = ctx.createRadialGradient(p.x, p.y - 12, R * 0.6, p.x, p.y - 12, R * 1.8);
         grd.addColorStop(0, 'rgba(60,0,0,0)');
@@ -2360,12 +2369,14 @@ export class Game {
         ctx.strokeStyle = `rgba(255,60,60,${k})`; ctx.lineWidth = 3;
         ctx.beginPath(); ctx.ellipse(p.x, p.y - 6, R * 0.55, R * 0.32, 0, 0, 7); ctx.stroke();
         ctx.restore();
+        }
       }
     }
     if (!this.tip) return;
     const c = tileToCell(this.tip.at()), p = toScreen(view, c.x, c.y);
     const k = 1 - this.timeScale;
     const R = Math.max(54, view.tw * 0.9) * (1 + Math.sin(now / 400) * 0.04);
+    if (dollhouse()) { shots.spotlight(ctx, view.w, view.h, p.x, p.y, R, k, now, false); return; }
     ctx.save();
     const grd = ctx.createRadialGradient(p.x, p.y - 12, R * 0.7, p.x, p.y - 12, R * 1.6);
     grd.addColorStop(0, 'rgba(6,10,22,0)');
