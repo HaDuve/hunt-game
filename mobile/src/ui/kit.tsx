@@ -45,6 +45,7 @@ export function Btn({ children, label, icon, tier = 'secondary', onPress, disabl
   const look = (s: St): StyleProp<ViewStyle> => {
     const hov = !!s.hovered && !disabled, down = s.pressed && !disabled;
     const move: ViewStyle = { transform: [{ translateY: down ? 1.5 : hov ? -1.5 : 0 }, { scale: down ? 0.97 : 1 }] };
+    if (disabled && DOLL) return [base, keycap({ locked: true }), { borderRadius: u(size === 'lg' ? 18 : r.sm) }];
     if (disabled) return [base, { backgroundColor: T.well, borderWidth: 1, borderStyle: 'dashed', borderColor: T.lineHi, borderRadius: u(r.sm), opacity: 0.75 }];
     if (DOLL && primary) return [base, move, clayPlate(T.amber, hov, down), { borderRadius: u(size === 'lg' ? 18 : r.sm) }];
     if (DOLL && tier === 'secondary') return [base, move, keycap({ hovered: hov, pressed: down }), { borderRadius: u(r.sm) }];

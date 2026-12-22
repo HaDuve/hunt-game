@@ -169,7 +169,25 @@ Not tested on a real phone. People need float textures read in the vertex shader
 | Title scene, portraits and crew pictures in the same look | medium |
 | A setting in the native apps (today the switch exists on web only) | small |
 
-## HUD
+## 16. Menus and full screens
+
+Title, save slots, settings, leaderboard, loadout, deploy map, city map, level-up, debrief, spoils, finale, intro frame. Tokens in `mobile/src/ui/theme.ts` switch by themselves; `DOLL` is only for shape and layout.
+
+| Piece | Rule |
+|---|---|
+| Surfaces | Plum plastic, lit from above, dark rim (`panel`, `card`, `keycap`). Opaque: a backdrop never shows through behind text |
+| Selected | Amber key, pressed in. Cyan is for technology and the character's own light, mint for a bonus or a way out, danger red for hunters only |
+| Main button | One amber key per screen, always the lowest thing on it |
+| Results | A quiet plum column behind the stack; the street stays lively only at the sides |
+| Backdrops | `DollScene`: `street` for results and saves, `room` for the loadout, `office` for the deploy map. Dimmed about 40%, furniture only where a wide screen has empty walls |
+| Frames | Maps sit in wood (`FRAME`), camera pictures in a plum television, news on cream paper with ink type |
+| Type | Fredoka for titles, names and buttons; the system face for sentences and numbers; mono capitals only for readouts. Nothing under 10 pt except a character's role line. Small red print uses `dangerSoft` |
+| City map | A board game: painted districts, cream street signs. Paints are mixed in `mapInk.ts`, never in the drawing |
+| Width | One 400 pt column. The loadout widens to 636 from 1200 pt so nothing scrolls |
+
+Pictures of every screen: `mobile/test/e2e/menus.cjs`.
+
+## 17. HUD
 
 The bars, dock, choice sheet, thumb controls, log, hack hand, tips and hover cards. Parts live in `mobile/src/ui/hudLook.tsx`, on top of the shared surfaces and keys in `theme.ts` and `kit.tsx`.
 
@@ -181,4 +199,4 @@ The bars, dock, choice sheet, thumb controls, log, hack hand, tips and hover car
 | Needs are glass tubes growing out of their icon | Colour says how urgent. Empty: the tube fills with danger red and counts down |
 | Glow means "now" | Lit stars, a ping landing, an outfit the hunters know. A key that is merely ready gets a coloured edge, no glow |
 | Fits at 200 % and in German | Below 350 points wide the sun icon goes and the board tightens; long district names step down in size |
-| Free places in the thumb menu show as empty sockets | The box never changes size, so it should not look unfinished |
+| Free places in the thumb menu show as empty sockets; up to six choices take two wide columns, up to four also grow taller, so words fit | The box never changes size, so it should not look unfinished |

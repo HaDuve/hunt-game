@@ -57,10 +57,11 @@ describe('every colour the map draws comes from the tokens or the district colou
   it('the map’s drawing code names no colour of its own: no literals, no scene-art RAW colours, no brick or green tiles', () => {
     const src = strip(readFileSync(join(UI, 'CityPlan.tsx'), 'utf8'));
     expect(src).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|\bRAW\b|\bTHEMES\b|\bA\.\w+/);
-    // Every fill/stroke/stopColor is a map ink (K.*), a district colour, a token (T.*) or none.
+    expect(src).not.toMatch(/\bDP\b|\bmix\(/); // the dollhouse map's paints are mixed in mapInk.ts too
+    // Every fill/stroke/stopColor is a map ink (K.*, or a local picked from them), a district's paint (P.*), a district colour, a token (T.*) or none.
     const used = [...src.matchAll(/\b(?:fill|stroke|stopColor|color)=\{([^}]*)\}/g)].map((m) => m[1].trim());
     expect(used.length).toBeGreaterThan(20);
-    for (const u of used) expect(u, u).toMatch(/^(K\.\w+|T\.\w+|col|c\.color|tone|ink \?\? T\.ink|tone \?\? c\.color|t\.icon === 'shield' \? T\.danger : T\.ink)$/);
+    for (const u of used) expect(u, u).toMatch(/^(K\.\w+|T\.\w+|P\.\w+|leaf|plate|iconInk|nameInk|col|c\.color|tone|ink \?\? T\.ink|tone \?\? c\.color|t\.icon === 'shield' \? T\.danger : T\.ink)$/);
   });
   it('the threat screen and the in-run map use the same art and tokens only', () => {
     for (const f of ['Overlays.tsx', 'Covers.tsx']) expect(strip(readFileSync(join(UI, f), 'utf8'))).not.toMatch(/x0c1016|x18202b/);

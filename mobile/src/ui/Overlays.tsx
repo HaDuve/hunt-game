@@ -19,6 +19,7 @@ import { GPS } from '../../../src/survival/render';
 import { pinOnPlan } from '../../../src/survival/gpsPin';
 import { useGame, useGameObj } from './useGame';
 import { FocusLevel, Press } from './focus';
+import { FRAME } from './DollScene';
 import { A, C, DOLL, font, grad, panel, r, RAW, sans, T, type, u, word } from './theme';
 import { Icon, IconG, IconText, splitLead } from './Icon';
 import { HR, hudKey, token, well } from './hudLook';
@@ -184,7 +185,7 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
     <SheetBackdrop onClose={() => g.closeMap()} maxWidth={maxWidth}>
       <View style={[panel, { overflow: 'hidden' }]}>
         <Head title={title} icon={titleIcon} kicker={tr ? t('In transit') : t('Surveillance grid')} paused={!tr} right={tr ? <Badge tone="cyan" icon="hourglass">{t('{0} min', tr.eta)}</Badge> : <RoundX onPress={() => g.closeMap()} />} />
-        <View style={[{ marginHorizontal: u(8), borderRadius: u(r.sm), overflow: 'hidden', borderWidth: 1, borderColor: T.line }, grad(`radial-gradient(90% 80% at 50% 40%, ${T.sheet}, ${T.void})`)]}>
+        <View style={[{ marginHorizontal: u(8), borderRadius: u(r.sm), overflow: 'hidden', borderWidth: 1, borderColor: T.line }, grad(`radial-gradient(90% 80% at 50% 40%, ${T.sheet}, ${T.void})`), DOLL ? FRAME : null]}>
           <Svg viewBox={`0 0 ${W} ${H}`} width="100%" style={{ aspectRatio: W / H }}>
             <CityArt W={W} H={H} here={tr ? -1 : m.d} metro={metro} />
             {m.nodes.map((c) => {

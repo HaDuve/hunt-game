@@ -120,11 +120,12 @@ function ThumbMenu({ menu, page, setPage, style }: { menu: { title: string; talk
   // A controller's highlight turns the page with it.
   const pg = Math.min(pages - 1, menu.sel >= 0 && Math.floor(menu.sel / per) !== page && g.padUsed ? Math.floor(menu.sel / per) : page);
   const shown = menu.items.slice(pg * per, pg * per + per).map((it, k) => ({ it, i: pg * per + k }));
-  const rows = 3;
+  const rows = DOLL && n <= 4 ? 2 : 3;
   const head = 30, gap = 5, cellH = (THUMB_ROW - 8 - 16 - head - gap * (rows - 1)) / rows;
   const shape = `${menu.title}|${pg}`;
-  // Dollhouse: the box's own border counts too, so three columns really fit side by side.
-  const cellW = DOLL ? Math.floor((THUMB_AREA - 20 - gap * 2) / 3) : (THUMB_AREA - 16 - gap * 2) / 3;
+  // Dollhouse: up to six choices share two wide columns (up to four, tall ones too), so their words fit; the box's own border counts too.
+  const cols = DOLL && n <= 6 ? 2 : 3;
+  const cellW = DOLL ? Math.floor((THUMB_AREA - 20 - gap * (cols - 1)) / cols) : (THUMB_AREA - 16 - gap * 2) / 3;
   return (
     <Animated.View key={menu.title} style={[style, { borderRadius: u(18), padding: u(8), backgroundColor: A.bg(0.9), borderWidth: 1, borderColor: T.lineHi, boxShadow: `0 10px 30px ${A.black(0.5)}` }, DOLL ? plate() : null, fadeIn(160)]}>
       <View style={{ height: u(head), flexDirection: 'row', alignItems: 'center', gap: u(6), paddingLeft: u(4) }}>
@@ -148,12 +149,12 @@ function ThumbMenu({ menu, page, setPage, style }: { menu: { title: string; talk
                 menu.sel === i && g.padUsed && { outlineWidth: 2, outlineColor: T.amber, outlineStyle: 'solid', outlineOffset: u(1) } as never,
                 !DOLL && pressed && !it.locked && { transform: [{ scale: 0.95 }] }]}>
               <Icon e={it.icon} size={cellH > 60 ? 'xl' : 'lg'} color={it.locked ? T.faint : T.cyan} />
-              <Text numberOfLines={2} style={font('xs', '600', { textAlign: 'center', lineHeight: u(11.5), color: it.locked ? T.muted : T.ink })}>{it.label}</Text>
+              <Text numberOfLines={rows === 2 ? 4 : 2} style={font(DOLL ? 'micro' : 'xs', DOLL ? '700' : '600', { textAlign: 'center', lineHeight: u(11.5), color: it.locked ? T.muted : T.ink })}>{it.label}</Text>
             </Pressable>
           </Animated.View>
         ))}
         {/* Dollhouse: the box keeps its size, so free places show as empty sockets instead of a blank panel. */}
-        {DOLL && !paged ? Array.from({ length: PAGE - shown.length }, (_, i) => <View key={`e${i}`} pointerEvents="none" style={[well(HR.key), { width: u(cellW), height: u(cellH - 3), marginBottom: u(3), opacity: 0.35 }]} />) : null}
+        {DOLL && !paged ? Array.from({ length: cols * rows - shown.length }, (_, i) => <View key={`e${i}`} pointerEvents="none" style={[well(HR.key), { width: u(cellW), height: u(cellH - 3), marginBottom: u(3), opacity: 0.35 }]} />) : null}
         {paged ? (
           <View style={{ width: u(cellW), height: u(cellH) }}>
             <Pressable accessibilityRole="button" accessibilityLabel={t('More choices')} onPress={() => setPage((pg + 1) % pages)}
