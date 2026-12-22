@@ -166,6 +166,8 @@ export const cityMapData = (x: Game) => {
       // Your waypoint (pressing the map sets it).
       // Exactly where it was pressed (owner feedback: no rounding, no snapping to a street).
       pin: x.gpsPin ? { d: x.gpsPin.d, ...pinOnPlan(x.gpsPin) } : null,
+      // Picking where the metro or a ride takes you (QA round 7): the districts you can go to.
+      trip: x.trip && !tr ? { mode: x.trip.mode, ok: [...x.trip.dests.keys()].sort((a, b) => a - b) } : null,
     };
 };
 /** The city map: roads, metro, the shard signals you've heard of (their search area to scale), the exit; during a trip your pin glides along the road. Every icon explains itself on hover (MapMarks). */
@@ -176,15 +178,17 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
   const W = 340, H = 500, P = (id: number) => mapCentre(id, W, H);
   const metro = metroPath(W, H);
   const tr = m.tr;
-  const title = tr ? t('{0} to {1}', { walk: t('Walking'), lift: t('Riding'), subway: t('Riding the metro'), van: t('Hiding in a van') }[tr.mode], CITY[tr.to].name) : t('City map');
-  const titleIcon = tr ? { walk: 'walk', lift: 'car', subway: 'metro', van: 'van' }[tr.mode] : 'map';
-  const pick = (id: number, fx: number, fy: number) => g.setPin(id, fx, fy);
-  const card = (id: number) => { const n = m.nodes[id]; return districtCard(id, { here: id === m.d, hunters: n.seen, signal: n.sig, rumour: n.rum, exit: !!n.exit, pin: m.pin?.d === id }, id === m.d ? t('Press to set a waypoint here') : t('Press to route there')); };
+  const trip = m.trip;
+  const title = tr ? t('{0} to {1}', { walk: t('Walking'), lift: t('Riding'), subway: t('Riding the metro'), van: t('Hiding in a van') }[tr.mode], CITY[tr.to].name) : trip ? (trip.mode === 'subway' ? t('Metro: where to?') : t('Ride: where to?')) : t('City map');
+  const titleIcon = tr ? { walk: 'walk', lift: 'car', subway: 'metro', van: 'van' }[tr.mode] : trip ? (trip.mode === 'subway' ? 'metro' : 'car') : 'map';
+  const pick = (id: number, fx: number, fy: number) => (trip ? g.pickTrip(id) : g.setPin(id, fx, fy));
+  const tripHint = (id: number) => (trip!.ok.includes(id) ? (trip!.mode === 'subway' ? t('Press to take the metro there') : t('Press to ride there')) : id === m.d ? t('You are here') : trip!.mode === 'subway' ? t('No metro line there') : t('They won\'t drive you there'));
+  const card = (id: number) => { const n = m.nodes[id]; return districtCard(id, { here: id === m.d, hunters: n.seen, signal: n.sig, rumour: n.rum, exit: !!n.exit, pin: m.pin?.d === id }, trip ? tripHint(id) : id === m.d ? t('Press to set a waypoint here') : t('Press to route there')); };
   const marks = cityMarks(m, W, H, card);
   return (
     <SheetBackdrop onClose={() => g.closeMap()} maxWidth={maxWidth}>
       <View style={[panel, { overflow: 'hidden' }]}>
-        <Head title={title} icon={titleIcon} kicker={tr ? t('In transit') : t('Surveillance grid')} paused={!tr} right={tr ? <Badge tone="cyan" icon="hourglass">{t('{0} min', tr.eta)}</Badge> : <RoundX onPress={() => g.closeMap()} />} />
+        <Head title={title} icon={titleIcon} kicker={tr ? t('In transit') : trip ? t('Press a lit district') : t('Surveillance grid')} paused={!tr} right={tr ? <Badge tone="cyan" icon="hourglass">{t('{0} min', tr.eta)}</Badge> : <RoundX onPress={() => g.closeMap()} />} />
         <View style={[{ marginHorizontal: u(8), borderRadius: u(r.sm), overflow: 'hidden', borderWidth: 1, borderColor: T.line }, grad(`radial-gradient(90% 80% at 50% 40%, ${T.sheet}, ${T.void})`), DOLL ? FRAME : null]}>
           <Svg viewBox={`0 0 ${W} ${H}`} width="100%" style={{ aspectRatio: W / H }}>
             <CityArt W={W} H={H} here={tr ? -1 : m.d} metro={metro} />
@@ -232,11 +236,11 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
             {tr ? <TransitRoute tr={tr} W={W} H={H} /> : null}
           </Svg>
           {/* Hover a district for its card; press anywhere in one to put a waypoint there (O1 + D3). */}
-          {tr ? null : <MapHotspots W={W} H={H} level={2} onPick={pick} card={card} />}
+          {tr ? null : <MapHotspots W={W} H={H} level={2} onPick={pick} card={card} lit={trip?.ok} />}
           {/* Every icon explains itself: hover, long-press or the ring. A press on one still sets a waypoint there. */}
           <MapMarks W={W} H={H} level={2} marks={marks} onPick={tr ? undefined : pick} />
         </View>
-        {m.pin && !tr ? (
+        {m.pin && !tr && !trip ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8), paddingTop: u(10), paddingHorizontal: u(14) }}>
             <Icon e="pin" size="sm" color={GPS} />
             <Text style={font('md', '700', { flex: 1, color: T.ink })}>{t('Waypoint: {0}', CITY[m.pin.d].name)}</Text>
