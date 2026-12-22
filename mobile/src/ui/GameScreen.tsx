@@ -9,7 +9,7 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import GameCanvas from './GameCanvas';
 import { Hud, Needs } from './Hud';
 import { Dock, DockFrame } from './Dock';
-import { CityMap, Jokers, Log, Overview } from './Overlays';
+import { CityMap, Jokers, Log, Overview, ShotPause } from './Overlays';
 import { Effects } from './Effects';
 import { BoardSheet, LevelUp, Pops, RewardStrip } from './Rewards';
 import { Brief, Lineup, Result, Spoils, Title } from './Covers';
@@ -111,6 +111,7 @@ export function GameScreen() {
         <Dock frame={frame} />
       </Animated.View>
       <Thumbs width={side ? (width - col) / 2 : width} bottom={thumbsBottom} side={side} />
+      <ShotPause bottom={ins.bottom} />
       <Overview maxWidth={Math.min(sheetW, 460)} bottom={ins.bottom} />
       <Jokers maxWidth={sheetW} />
       <LevelUp maxWidth={sheetW} maxHeight={height - ins.top - ins.bottom - 24} />

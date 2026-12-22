@@ -397,7 +397,7 @@ export class Game {
     b.register({ kind: 'chase', active: () => levelBusy(this.s) === 'chase' || (!!this.alert && this.frameNow < this.alert.until), calmMs: LEVEL_CALM_MS });
     b.register({ kind: 'chat', active: () => !!this.s.talk, calmMs: LEVEL_CALM_MS, yieldsTo: ['chase'] });
     b.register({ kind: 'sleep', active: () => !!this.s.runner.sleep, yieldsTo: ['chase'] });
-    b.register({ kind: 'menu', active: () => this.settingsOpen || (!this.s.travel && (this.mapOpen || this.logOpen || this.jOpen)), calmMs: MENU_CALM_MS });
+    b.register({ kind: 'menu', active: () => this.settingsOpen || this.logOpen || this.jOpen || (this.mapOpen && !this.s.travel), calmMs: MENU_CALM_MS });
     b.register({ kind: 'newday', active: () => !!this.dayCard, want: () => this.dayPending !== null, open: (now) => this.cues.openDayCard(now), priority: BUSY_PRIORITY.newday });
     b.register({ kind: 'levelup', active: () => !!this.lvl, want: () => (this.s.rpg?.picks ?? 0) > 0, open: (now) => this.openLevelUp(now), priority: BUSY_PRIORITY.levelup });
     b.register({ kind: 'draft', active: () => false, want: () => !!this.s.draft && this.draftShown !== this.s.draft, open: () => { this.draftShown = this.s.draft; this.openJokers(); }, priority: BUSY_PRIORITY.draft });
@@ -425,8 +425,10 @@ export class Game {
   curMenu(): Menu | null { return inputLocked(this.s) ? null : typeof this.menu === 'function' ? this.menu() : this.menu; }
   /** Overlays from the dock pause the game; the speed buttons show ❚❚ while they're open. */
   shownSpeed() { return this.tip || this.paused() ? 0 : this.speed; }
-  /** An overlay holds the clock: map, log, jokers or settings (not while travelling). */
-  paused() { return this.settingsOpen || !!this.lvl || (!this.s.travel && (this.mapOpen || this.logOpen || this.jOpen)); }
+  /** An overlay holds the clock: map, log, jokers or settings (a trip draws the map itself, so that one doesn't count then). */
+  paused() { return this.settingsOpen || !!this.lvl || this.logOpen || this.jOpen || (this.mapOpen && !this.s.travel); }
+  /** The run stands still: an overlay is open or the player pressed ❚❚. Holds everywhere, rides and nights included. */
+  onHold() { return this.speed === 0 || this.paused(); }
   setLayout(w: number, h: number, top: number, bottom: number) {
     this.view.w = w; this.view.h = h; this.layout = { top, bottom };
   }
@@ -619,6 +621,7 @@ export class Game {
 
   // ---------- actions from the HUD ----------
   setSpeed(i: number) { this.speed = i; sfx.sfx('speed'); this.emit(); }
+  togglePause() { this.setSpeed(this.speed ? 0 : 1); }
   stop() { if (inputLocked(this.s)) return; cancel(this.s, 0); this.emit(); }
   approach(to: Pos) { const p = grid(this.s).nearestWalkable(to); queue(this.s, { kind: 'walk', to: p }); this.mark(p); if (this.speed === 0) this.speed = 1; }
   private mark(p: Pos) { this.waypoints = [...this.waypoints.filter((w) => w.pos.x !== p.x || w.pos.y !== p.y), { pos: p, until: this.clk.now() + WAYPOINT_MS }].slice(-4); }
@@ -757,7 +760,7 @@ export class Game {
   }
   toggleLog() { if (this.lvl) return; sfx.sfx('paper'); this.logOpen = !this.logOpen; this.unread = 0; this.mapOpen = false; this.emit(); }
   closeLog() { this.logOpen = false; this.emit(); }
-  toggleMap() { if (this.lvl) return; sfx.sfx('paper'); this.mapOpen = !this.mapOpen; this.trip = null; this.logOpen = false; this.emit(); }
+  toggleMap() { if (this.lvl || this.s.travel) return; sfx.sfx('paper'); this.mapOpen = !this.mapOpen; this.trip = null; this.logOpen = false; this.emit(); }
   closeMap() { if (!this.s.travel) { this.mapOpen = false; this.trip = null; this.emit(); } }
   /** The metro or a ride (QA round 7): opens the city map with every place it can take you lit. Nothing to pick: a buzz. */
   openTrip(mode: 'subway' | 'lift', dests: { id: number; run: () => void }[]) {
@@ -1454,7 +1457,7 @@ export class Game {
       case 'more': this.more(); return;
       case 'toggleMap': this.toggleMap(); return;
       case 'toggleLog': this.toggleLog(); return;
-      case 'pause': this.setSpeed(this.speed ? 0 : 1); return;
+      case 'pause': this.togglePause(); return;
       case 'speed': this.setSpeed(c.step < 0 ? Math.max(1, this.speed - 1) : Math.min(SPEED_MULT.length - 1, this.speed + 1)); return;
       case 'talkCard': this.stepTalkCard(c.step); return;
       case 'walk': this.steer(c.x, c.y, false); return;
@@ -2056,7 +2059,7 @@ export class Game {
     const s = this.s;
     if (this.cine || this.overview || this.departFx || this.arriveFx || (s.result && now < this.endAt)) return 120;
     if (!this.started || s.result) return 60;
-    const still = !this.tip && (this.paused() || (!s.travel && this.speed === 0));
+    const still = !this.tip && this.onHold();
     return still ? 60 : 120;
   }
   /** Advances the game. Returns false when this display frame should be skipped (frame pacing). */
@@ -2070,8 +2073,10 @@ export class Game {
     if (this.steering && !this.canSteer()) this.letGo();
     else if (this.held && !this.steering && this.canSteer()) this.steer(this.held.x, this.held.y, this.held.raw);
     this.peekHold();
-    const dtMs = Math.min(100, now - this.last);
+    const gap = now - this.last, dtMs = Math.min(100, gap);
     this.last = now;
+    // Paused mid-shot (setting off, arriving): the shot waits where it is.
+    if (this.onHold()) { if (this.departFx) this.departFx.t0 += gap; if (this.arriveFx) this.arriveFx.t0 += gap; }
     const s = this.s;
     if (s.spotted && s.spotted !== this.alertFor) {
       this.alertFor = s.spotted;
@@ -2123,9 +2128,9 @@ export class Game {
     this.runIntro(now);
     this.runBreakout(now);
     if (this.started && !s.result && !this.cine && !this.breakout && !this.overview && !this.departFx && !this.arriveFx) {
-      const overlay = this.paused();
-      const mult = overlay ? 0 : s.onboard ? 1 : s.runner.sleep ? SLEEP_FF : s.runner.idle && !s.runner.queue.length ? Math.max(IDLE_FF, SPEED_MULT[this.speed]) : SPEED_MULT[this.speed];
-      let minutes = (s.travel ? (s.travel.arrive - s.travel.depart) * (dtMs / TRANSIT_MS) : (dtMs / 1000) * MIN_PER_SEC * mult) * this.timeScale;
+      const held = this.onHold();
+      const mult = held ? 0 : s.onboard ? 1 : s.runner.sleep ? SLEEP_FF : s.runner.idle && !s.runner.queue.length ? Math.max(IDLE_FF, SPEED_MULT[this.speed]) : SPEED_MULT[this.speed];
+      let minutes = (held ? 0 : s.travel ? (s.travel.arrive - s.travel.depart) * (dtMs / TRANSIT_MS) : (dtMs / 1000) * MIN_PER_SEC * mult) * this.timeScale;
       while (minutes > 0 && !s.result) {
         const slice = Math.min(0.25, minutes);
         tick(s, slice);

@@ -20,7 +20,7 @@ import { pinOnPlan } from '../../../src/survival/gpsPin';
 import { useGame, useGameObj } from './useGame';
 import { FocusLevel, Press } from './focus';
 import { FRAME } from './DollScene';
-import { A, C, DOLL, font, grad, panel, r, RAW, sans, T, type, u, word } from './theme';
+import { A, C, DOLL, font, grad, panel, r, RAW, sans, T, TOUCH, type, u, word } from './theme';
 import { Icon, IconG, IconText, splitLead } from './Icon';
 import { HR, hudKey, token, well } from './hudLook';
 import { Badge, Btn, CloseBtn, IconBtn, Kicker, MicroGrid, Paused, Section, SheetHead } from './kit';
@@ -147,11 +147,28 @@ export function Log({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: numb
     </SheetBackdrop>
   );
 }
+/** ❚❚ / ▶ for the moments the dock is out of reach: on the trip's map and during its two camera shots. */
+function PauseBtn({ held }: { held: boolean }) {
+  const g = useGameObj();
+  return <IconBtn noFocus icon={held ? 'play' : 'pause'} label={held ? t('Continue') : t('Pause')} onPress={() => g.togglePause()} on={held} size={TOUCH} pad="start" sound="none" />;
+}
+/** Setting off and arriving: the dock is away, so the pause button floats where it was. */
+export function ShotPause({ bottom }: { bottom: number }) {
+  const m = useGame((x) => ((x.departFx || x.arriveFx) && !x.s.result ? { held: x.onHold() } : null));
+  if (!m) return null;
+  return (
+    <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: u(bottom + 16), alignItems: 'center', gap: u(8) }}>
+      {m.held ? <View><Paused /></View> : null}
+      <PauseBtn held={m.held} />
+    </View>
+  );
+}
 /** What the city map shows, read from the game (redrawn only when it changes). */
 export const cityMapData = (x: Game) => {
     const s = x.s, tr = s.travel;
     if (!(x.mapOpen || tr) || x.departFx) return null;
     return {
+      held: x.onHold(),
       // During a trip you're still where you set off (the sim moves you on arrival): the route starts there.
       d: s.d, you: { x: Math.round(s.runner.pos.x / CITY[s.d].grid.W * 200) / 200, y: Math.round(s.runner.pos.y / CITY[s.d].grid.H * 200) / 200 },
       tr: tr ? { mode: tr.mode, from: tr.from, to: tr.to, at: tr.at, start: s.runner.pos, eta: Math.max(0, Math.ceil(tr.arrive - s.t)) } : null,
@@ -188,7 +205,7 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
   return (
     <SheetBackdrop onClose={() => g.closeMap()} maxWidth={maxWidth}>
       <View style={[panel, { overflow: 'hidden' }]}>
-        <Head title={title} icon={titleIcon} kicker={tr ? t('In transit') : trip ? t('Press a lit district') : t('Surveillance grid')} paused={!tr} right={tr ? <Badge tone="cyan" icon="hourglass">{t('{0} min', tr.eta)}</Badge> : <RoundX onPress={() => g.closeMap()} />} />
+        <Head title={title} icon={titleIcon} kicker={tr ? `${t('In transit')} · ${t('{0} min', tr.eta)}` : trip ? t('Press a lit district') : t('Surveillance grid')} paused={!tr || m.held} right={tr ? <PauseBtn held={m.held} /> : <RoundX onPress={() => g.closeMap()} />} />
         <View style={[{ marginHorizontal: u(8), borderRadius: u(r.sm), overflow: 'hidden', borderWidth: 1, borderColor: T.line }, grad(`radial-gradient(90% 80% at 50% 40%, ${T.sheet}, ${T.void})`), DOLL ? FRAME : null]}>
           <Svg viewBox={`0 0 ${W} ${H}`} width="100%" style={{ aspectRatio: W / H }}>
             <CityArt W={W} H={H} here={tr ? -1 : m.d} metro={metro} />

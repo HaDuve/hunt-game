@@ -920,6 +920,62 @@ describe('district transfer (owner feedback: precise map, 66% of the time, arriv
     expect(clk.t - t0).toBeLessThan(DEPART_MS + TRANSIT_MS + 150);
   });
 
+  it('pausing holds every part of a ride: setting off, the map, arriving; by ❚❚, settings or losing focus (owner feedback)', () => {
+    settle(); g.skipTips(); g.tip = null;
+    const s = g.s;
+    /** Pauses with `on`, checks nothing moves for longer than the whole trip, then resumes with `off`. */
+    const holds = (on: () => void, off: () => void) => {
+      on();
+      expect(g.shownSpeed()).toBe(0);
+      const was = { t: s.t, travel: s.travel, depart: !!g.departFx, arrive: !!g.arriveFx };
+      clk.advance(4000, g);
+      expect({ t: s.t, travel: s.travel, depart: !!g.departFx, arrive: !!g.arriveFx }).toEqual(was);
+      off();
+      expect(g.shownSpeed()).toBe(1);
+    };
+    const ways: [() => void, () => void][] = [
+      [() => g.togglePause(), () => g.togglePause()],
+      [() => g.openSettings(), () => g.closeSettings()],
+      [() => g.away(), () => g.closeSettings()],
+      [() => g.toggleLog(), () => g.closeLog()],
+    ];
+    board();
+    clk.advance(200, g);
+    expect(g.departFx).not.toBeNull();
+    for (const [on, off] of ways) holds(on, off);
+    while (g.departFx) clk.advance(1000 / 60, g);
+    clk.advance(200, g);
+    expect(s.travel).not.toBeNull();
+    for (const [on, off] of ways) holds(on, off);
+    g.toggleMap(); expect(g.mapOpen).toBe(false); // the trip draws the map itself
+    while (s.travel) clk.advance(1000 / 60, g);
+    clk.advance(200, g);
+    expect(g.arriveFx).not.toBeNull();
+    for (const [on, off] of ways) holds(on, off);
+    const t = s.t;
+    clk.advance(ARRIVE_MS + 500, g);
+    expect(g.arriveFx).toBeNull();
+    expect(s.t).toBeGreaterThan(t);
+  });
+
+  it('pausing holds the clock aboard a car, asleep and resting too', () => {
+    settle();
+    const s = g.s, r = s.runner;
+    const holds = () => {
+      g.setSpeed(0);
+      const t = s.t; clk.advance(1000, g); expect(s.t).toBe(t);
+      g.setSpeed(1); clk.advance(100, g); expect(s.t).toBeGreaterThan(t);
+    };
+    s.onboard = { mode: 'subway', phase: 'in', since: s.t, started: s.t, to: null, from: { ...r.pos }, door: { ...r.pos } };
+    holds();
+    s.onboard = null;
+    r.sleep = { quality: 'rough' } as never;
+    holds();
+    r.sleep = null;
+    r.idle = { verb: 'rest' } as never;
+    holds();
+  });
+
   it('on arrival the camera starts pulled back on the side you came from, then flies in onto you, the clock held', () => {
     settle();
     const s = g.s, from = s.d, to = board();
