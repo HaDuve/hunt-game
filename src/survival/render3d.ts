@@ -18,6 +18,7 @@ import { SCALE } from './world';
 import { TownBuilder, type Town } from './dollhouse/town';
 import { PAL } from './dollhouse/look';
 import { Actors, type Person, type Van } from './dollhouse/actors';
+import { Marks3D, type FxList } from './dollhouse/marks';
 export type { StageFrame } from './stage3d';
 
 /** A box a 2D prop function drew, recorded: cell units on the ground, heights in stories. */
@@ -636,11 +637,18 @@ export class Renderer3D {
   }
 
   /** Free what the renderer built that three.js doesn't own: the hideout set (geometry, materials, trace texture). */
-  dispose() { this.stage.dispose(); this.actors?.dispose(); }
+  dispose() { this.stage.dispose(); this.actors?.dispose(); this.marks3?.dispose(); }
   /** The dollhouse look's people and vans, made the first time they are asked for. */
   private actors: Actors | null = null;
   /** Where people stand this frame (cells): thin props fade in front of them. */
   private who = Array.from({ length: WHO }, () => new THREE.Vector2(-99, -99));
+  /** The dollhouse look's effects (dollhouse/marks.ts): this frame's list, emptied. Null while effects are off. */
+  marks(): FxList | null {
+    if (!this.fxOn) return null;
+    if (!this.marks3) { this.marks3 = new Marks3D(this.U); this.scene.add(this.marks3.group); }
+    this.marked = true; this.marks3.list.clear(); return this.marks3.list;
+  }
+  private marks3: Marks3D | null = null; private marked = false;
   private makeActors() { const a = new Actors(this.U, CITY); this.scene.add(a.group); return a; }
 
   /** Roof gear (decision 174), merged into the static mesh: ladders up the walls, masts with cables slung downhill between
@@ -1044,6 +1052,7 @@ export class Renderer3D {
     this.figures(f.figs); this.figMesh.visible = !f.figs.hidden;
     if (this.cur?.town) { const near = (f.people ?? []).filter((p) => !p.o.lying).sort((a, b) => Math.hypot(a.x - f.camX, a.y - f.camY) - Math.hypot(b.x - f.camX, b.y - f.camY)); this.who.forEach((w, i) => { const p = near[i]; if (p) w.set(p.x, p.y); else w.set(-99, -99); }); }
     if (f.people) { this.actors ??= this.makeActors(); this.actors.update(f.people, f.vans ?? [], f.now, f.calm); } else this.actors?.hide();
+    if (this.marked) { this.marks3!.update(); this.marked = false; } else this.marks3?.hide();
     this.fx.setEnabled(this.fxOn && !(f.stage && f.stage.sink <= 0.12));
     if (this.fxOn) { this.fx.setWallsTexture(this.U.uFac.value); this.fx.update({ now: f.now, dt: f.dt, nightK: f.nightK, blackout: f.blackout, wet: f.rain ?? 0, camX: f.camX, camY: f.camY, tw: f.tw, w: f.w, h: f.h, dpr: this.sceneDpr(), cy: f.cy, smoke: f.smoke, calm: f.calm, clear: !!this.cur?.town }); }
     if (this.halos && this.fxOn) (this.halos.material as THREE.PointsMaterial).opacity *= 0.25;

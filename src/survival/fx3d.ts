@@ -91,7 +91,7 @@ function lcg(seed: number) { let s = seed >>> 0; return () => ((s = (Math.imul(s
 const COMMON = /* glsl */ `
   uniform float uTime; uniform vec2 uCam; uniform vec4 uBox; uniform vec2 uPx; uniform float uPt;
   uniform float uNight; uniform float uWet; uniform float uLampK; uniform float uHaze; uniform float uDay;
-  uniform vec2 uWind; uniform vec2 uDrift; uniform vec2 uGrid; uniform float uGain;
+  uniform vec2 uWind; uniform vec2 uDrift; uniform vec2 uGrid; uniform float uGain; uniform float uDoll;
   uniform sampler2D uLit; uniform sampler2D uHgt; uniform sampler2D uNoise;
   const vec2 RT = vec2(0.70711, -0.70711);
   const vec2 FW = vec2(0.70711, 0.70711);
@@ -114,7 +114,9 @@ const COMMON = /* glsl */ `
 `;
 const FCOMMON = /* glsl */ `
   uniform float uTime; uniform float uNight; uniform float uWet; uniform float uLampK; uniform float uHaze; uniform float uDay;
-  uniform vec2 uDrift; uniform vec2 uGrid; uniform float uGain; uniform sampler2D uNoise;
+  uniform vec2 uDrift; uniform vec2 uGrid; uniform float uGain; uniform float uDoll; uniform sampler2D uNoise;
+  /* Dollhouse look: a billow of clay. Returns how lit this point of a ball is, from the upper left, in soft steps. */
+  float clay(vec2 q) { vec3 n = vec3(q, sqrt(max(0.0, 1.0 - dot(q, q)))); float l = dot(n, normalize(vec3(-0.45, 0.75, 0.5))); return 0.62 + 0.24 * smoothstep(-0.35, 0.1, l) + 0.24 * smoothstep(0.25, 0.75, l); }
   /* Colours are authored linear; this writes them for whatever the target is (linear HDR target or the sRGB screen). */
   vec3 outc(vec3 c) { return linearToOutputTexel(vec4(c, 1.0)).rgb; }
   /* A glow: hue converted for the target, strength kept linear so faint light stays faint on both paths. */
@@ -123,7 +125,7 @@ const FCOMMON = /* glsl */ `
 const OFF = 'gl_Position = vec4(3.0, 3.0, 3.0, 1.0);';
 
 const RAIN_V = /* glsl */ `
-  attribute vec4 aSeed; varying float vV; varying vec3 vLit; varying float vA;
+  attribute vec4 aSeed; varying float vV; varying vec3 vLit; varying float vA; varying float vX;
   ${COMMON}
   void main() {
     const float H = 7.0;
@@ -135,21 +137,30 @@ const RAIN_V = /* glsl */ `
     float y = H * (1.0 - ph);
     vec3 vel = vec3(uWind.x * 2.4, -spd, uWind.y * 2.4);
     vec3 p0 = vec3(g.x, 0.0, g.y) - vel * (y / spd);
-    vec3 p1 = p0 - normalize(vel) * (0.3 + 0.45 * aSeed.w);
+    vec3 p1 = p0 - normalize(vel) * mix(0.3 + 0.45 * aSeed.w, 0.17 + 0.13 * aSeed.w, uDoll);
     vec4 c0 = projectionMatrix * viewMatrix * vec4(p0, 1.0);
     vec4 c1 = projectionMatrix * viewMatrix * vec4(p1, 1.0);
     vec2 d = normalize((c1.xy - c0.xy) / uPx);
     vec4 c = mix(c0, c1, uv.y);
-    c.xy += vec2(-d.y, d.x) * position.x * (1.1 + 0.6 * aSeed.z) * uPx;
+    c.xy += vec2(-d.y, d.x) * position.x * mix(1.1 + 0.6 * aSeed.z, 3.0 + 1.6 * aSeed.z, uDoll) * uPx;
     gl_Position = c;
     vV = uv.y;
     vLit = litAt(p0.xz) * smoothstep(3.2, 0.4, y);
-    vA = step(roofAt(g), y) * (0.5 + 0.5 * aSeed.x) * smoothstep(0.0, 0.15, uWet);
+    vA = step(roofAt(g), y) * (0.5 + 0.5 * aSeed.x) * smoothstep(0.0, 0.15, uWet) * mix(1.0, step(aSeed.x, 0.5) * 1.35, uDoll);
+    vX = position.x * 2.0;
+    if (vA < 0.004) { ${OFF} }
   }`;
 const RAIN_F = /* glsl */ `
-  varying float vV; varying vec3 vLit; varying float vA;
+  varying float vV; varying vec3 vLit; varying float vA; varying float vX;
   ${FCOMMON}
   void main() {
+    if (uDoll > 0.5) {
+      /* A fat drop: round at the bottom, a tapering tail, brighter down its left side. */
+      float w = vV < 0.22 ? sqrt(max(0.0, 1.0 - pow(1.0 - vV / 0.22, 2.0))) : 1.0 - 0.85 * (vV - 0.22) / 0.78;
+      float s = smoothstep(w, w * 0.55, abs(vX)) * (1.0 - 0.7 * vV) * vA;
+      vec3 c = mix(vec3(0.42, 0.66, 0.86), vec3(0.17, 0.27, 0.52), uNight) * (1.0 + 0.6 * step(vX, 0.0));
+      float a2 = s * mix(0.62, 0.55, uNight); gl_FragColor = vec4(outc(c) * a2 + glow(vLit) * (s * 0.35), a2); return;
+    }
     float a = vA * (1.0 - vV) * mix(0.34, 0.26, uNight);
     vec3 base = mix(vec3(0.62, 0.68, 0.78), vec3(0.20, 0.25, 0.42), uNight);
     gl_FragColor = vec4(outc(base) * a + glow(vLit) * (vA * (1.0 - vV) * 0.3), a);
@@ -179,11 +190,11 @@ const RING_F = /* glsl */ `
   ${FCOMMON}
   void main() {
     float r = length(vUv);
-    float w = mix(0.16, 0.09, vP.y);
+    float w = mix(0.16, 0.09, vP.y) * (1.0 + 0.9 * uDoll);
     float ring = smoothstep(w, 0.0, abs(r - 0.82));
     ring += vP.y * 0.6 * smoothstep(w, 0.0, abs(r - 0.45));
     ring += (1.0 - vP.y) * smoothstep(0.35, 0.0, r) * smoothstep(0.35, 0.0, vP.x) * 1.5;
-    float a = clamp(ring, 0.0, 1.0) * vP.z * mix(0.42, 0.2, uNight);
+    float a = clamp(ring, 0.0, 1.0) * vP.z * mix(0.42, 0.2, uNight) * (1.0 + 0.5 * uDoll);
     vec3 base = mix(vec3(0.9, 0.94, 1.0), vec3(0.4, 0.48, 0.7), uNight);
     gl_FragColor = vec4(outc(base) * a + glow(vLit) * (ring * vP.z * 0.5), a);
   }`;
@@ -371,10 +382,12 @@ const PUFF_V = /* glsl */ `
     p.xz += uWind * (ph * ph * mix(1.3, 2.2, smoke)) + (aSeed.zw - 0.5) * 0.3 * ph;
     p.x += 0.06 * sin(uTime * 1.3 + aSeed.w * 20.0 + ph * 5.0);
     float size = (0.06 + 0.3 * ph) * mix(1.0, 0.9, smoke);
+    /* Dollhouse look: little solid balls of steam that swell, then shrink away instead of thinning out. */
+    if (uDoll > 0.5) size = 0.115 * smoothstep(0.0, 0.25, ph) * (1.0 - smoothstep(0.5, 1.0, ph)) * (0.7 + 0.5 * aSeed.z) * mix(uSteam, 1.0, smoke);
     p += RT3 * (position.x * size * 2.0) + UP3 * (position.y * size * 2.0);
     gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
     float a = smoothstep(0.0, 0.12, ph) * pow(1.0 - ph, 1.4);
-    a *= mix(uSteam * 0.34, 0.15, smoke);
+    a = mix(a * mix(uSteam * 0.34, 0.15, smoke), 0.86 * step(0.012, size), uDoll);
     if (up < 0.97 || a < 0.004) { ${OFF} }
     vec3 lit = litAt(c.xz) * (c.y < 0.05 ? 1.0 : 0.25);
     vec3 base = mix(vec3(0.82, 0.86, 0.92), vec3(0.5, 0.49, 0.49), smoke) * mix(1.0, 0.3, uNight) * mix(vec3(1.0), vec3(0.8, 0.86, 1.25), uNight);
@@ -392,6 +405,7 @@ const PUFF_F = /* glsl */ `
       return;
     }
     float r = length(vUv);
+    if (uDoll > 0.5) { float d2 = 1.0 - smoothstep(0.9, 1.0, r), a2 = d2 * vCol.a; if (a2 < 0.01) discard; gl_FragColor = vec4(outc(vCol.rgb * mix(1.0, 0.8, uNight) * clay(vUv)) * a2, a2); return; }
     float n = texture2D(uNoise, vUv * 0.16 + vec2(vP.x, vP.z)).r;
     float s = smoothstep(1.0, 0.15, r + (n - 0.5) * 0.7);
     float a = s * vCol.a;
@@ -427,6 +441,7 @@ const SMOKE_V = /* glsl */ `
     float bob = sin(uTime * 0.9 + aRoll.y) * 0.035 * move;
     float y = (aPuff.z * 0.42 + 0.3 * thin) + bob;
     float size = aPuff.w * C.z * spread * (1.0 + 0.25 * thin) * 1.05;
+    if (uDoll > 0.5) size *= 0.78 * smoothstep(0.0, 0.5, k);
     vec3 p = vec3(xz.x, y + size * 0.55, xz.y) + RT3 * (position.x * size * 2.0) + UP3 * (position.y * size * 2.0);
     gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
     // Neon noir: cool grey by day, blue-violet by night, lit from below by the lamps and signs it sits on.
@@ -434,6 +449,10 @@ const SMOKE_V = /* glsl */ `
     vec3 lit = litAt(xz) * (0.9 - 0.4 * clamp(aPuff.z, 0.0, 1.0));
     vCol = vec4(base + lit * 0.55, k * (0.62 + 0.25 * aRoll.z));
     vRim = mix(vec3(0.0, 0.9, 1.0), vec3(1.0, 0.24, 0.94), step(0.5, aRoll.z)) * (0.1 + 0.35 * uNight);
+    if (uDoll > 0.5) {
+      /* Clay billows: solid behind you, see-through in front, so you always find yourself in there. */
+      vCol = vec4(mix(vec3(0.44, 0.41, 0.53), vec3(0.2, 0.17, 0.36), uNight) * (0.9 + 0.2 * aRoll.z) + lit * 0.4, k * mix(0.97, 0.15, uHalf));
+    }
     vP = vec3(aRoll.z * 7.0 + uTime * 0.03 * move, aRoll.y, sign(aRoll.z - 0.5));
   }`;
 const SMOKE_F = /* glsl */ `
@@ -441,6 +460,11 @@ const SMOKE_F = /* glsl */ `
   ${FCOMMON}
   void main() {
     float r = length(vUv);
+    if (uDoll > 0.5) {
+      float d2 = 1.0 - smoothstep(0.93, 1.0, r), a2 = d2 * vCol.a; if (a2 < 0.01) discard;
+      vec3 c2 = vCol.rgb * clay(vUv) + vRim * 0.22 * smoothstep(0.72, 0.98, r) * smoothstep(0.0, 0.7, vUv.x * vP.z);
+      gl_FragColor = vec4(outc(c2) * a2, a2); return;
+    }
     float n = texture2D(uNoise, vUv * 0.22 + vP.xy).r, n2 = texture2D(uNoise, vUv * 0.5 - vP.yx).g;
     float edge = r + (n - 0.5) * 0.6 + (n2 - 0.5) * 0.25;
     float s = smoothstep(1.0, 0.2, edge);
@@ -526,7 +550,7 @@ const STEP_V = /* glsl */ `
       float size = 0.05 + 0.15 * age;
       p = vec3(aStep.x + position.x * size * 2.0, 0.014, aStep.y + position.y * size * 2.0);
     } else {
-      float size = 0.045 + 0.1 * age;
+      float size = 0.045 + 0.1 * age; if (uDoll > 0.5) size = 0.075 * sin(sqrt(age) * 3.1416);
       p = vec3(aStep.x + (seed - 0.5) * 0.08, 0.04 + 0.12 * age, aStep.y) + RT3 * (position.x * size * 2.0) + UP3 * (position.y * size * 2.0);
     }
     gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
@@ -544,6 +568,7 @@ const STEP_F = /* glsl */ `
       float a = clamp(s, 0.0, 1.0) * k * 0.6;
       gl_FragColor = vec4(outc(vec3(0.9, 0.95, 1.0) * amb) * a, a);
     } else {
+      if (uDoll > 0.5) { float a2 = (1.0 - smoothstep(0.88, 1.0, r)) * 0.9; if (a2 < 0.01) discard; gl_FragColor = vec4(outc(vec3(0.72, 0.64, 0.6) * amb * clay(vUv)) * a2, a2); return; }
       float s = smoothstep(1.0, 0.1, r);
       float a = s * k * k * 0.42;
       gl_FragColor = vec4(outc(vec3(0.74, 0.68, 0.56) * amb) * a, a);
@@ -610,7 +635,7 @@ export class Fx3D {
     const black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); black.needsUpdate = true;
     this.u = {
       uTime: { value: 0 }, uCam: { value: new THREE.Vector2() }, uBox: { value: new THREE.Vector4(8, 16, 0, 0) }, uPx: { value: new THREE.Vector2(0.005, 0.0025) }, uPt: { value: 1 },
-      uNight: { value: 0 }, uWet: { value: 0 }, uLampK: { value: 0 }, uHaze: { value: 0 }, uDay: { value: 1 }, uGain: { value: 1 }, uRing: { value: 1 },
+      uNight: { value: 0 }, uWet: { value: 0 }, uLampK: { value: 0 }, uHaze: { value: 0 }, uDay: { value: 1 }, uGain: { value: 1 }, uRing: { value: 1 }, uDoll: { value: 0 },
       uWind: { value: new THREE.Vector2() }, uDrift: { value: new THREE.Vector2() }, uGrid: { value: new THREE.Vector2(1, 1) },
       uLit: { value: black }, uHgt: { value: black }, uNoise: { value: this.noise },
     };
@@ -853,7 +878,7 @@ export class Fx3D {
     u.uNight.value = k; u.uWet.value = wet; u.uLampK.value = lampK; u.uDay.value = day; u.uGain.value = this.gain;
     // Haze: thin at night and dusk, thicker in rain, none on a clear day.
     const haze = Math.min(1, 0.5 * k + 0.3 * dusk + 0.75 * wet);
-    u.uHaze.value = f.clear ? haze * 0.12 : haze; u.uRing.value = f.clear ? 0.55 : 1;
+    u.uHaze.value = f.clear ? haze * 0.12 : haze; u.uRing.value = f.clear ? 0.8 : 1; u.uDoll.value = f.clear ? 1 : 0;
     const fc = this.fog.setRGB(0.5, 0.54, 0.6).lerp(TMP.setRGB(0.1, 0.12, 0.3), k).lerp(TMP.setRGB(0.5, 0.3, 0.3), dusk * 0.5);
     (o.uFogCol.value as THREE.Vector3).set(fc.r, fc.g, fc.b);
     o.uCloud.value = 0.0 * day * (1 - wet); // the world shader already draws cloud shadows; this layer stays off to avoid doubling

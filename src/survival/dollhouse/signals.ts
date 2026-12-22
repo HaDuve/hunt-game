@@ -1,0 +1,118 @@
+// What the game tells you about the street, in the dollhouse look: your marker, where you tapped, the way there, the ping, the
+// shard cases, the drone, a stun. render.ts calls these in place of its canvas versions; the meaning, place and timing are the same.
+import type { Drone } from '../sim';
+import { SCALE, type Pos } from '../world';
+import { rnd } from '../hackFx';
+import { NEON } from '../neon';
+import { type FxList, STATE, STOREY } from './marks';
+import { PAL } from './look';
+
+type XY = { x: number; y: number };
+const cell = (p: Pos): XY => ({ x: (p.x + 0.5) / SCALE, y: (p.y + 0.5) / SCALE });
+const RX = 0.70711, RY = -0.70711;
+/** The gold of everything on your GPS. */
+export const GOLD = '#ffd646';
+
+/** You: a disc under your shoes and the marker over your head, both in the colour of your cover (safe, watched, hunted). */
+export function youDisc(L: FxList, at: XY, h: number, susp: number, now: number) {
+  const c = susp >= 100 ? STATE.hunted : susp >= 50 ? STATE.watched : STATE.safe;
+  L.floor('ring', at.x, at.y, h * STOREY, 0.265 + 0.012 * Math.sin(now / 350), c, 1, 2.3, 0.42);
+}
+export function youMarker(L: FxList, at: XY, up: number, susp: number, now: number, calm: boolean) {
+  const hot = susp >= 100, c = hot ? STATE.hunted : susp >= 50 ? STATE.watched : STATE.safe;
+  // Calm it bobs and swings a little; hunted it hops.
+  const bob = calm ? 0 : hot ? 0.05 * Math.abs(Math.sin(now / 150)) : 0.018 * Math.sin(now / 420);
+  L.toy('marker', at.x, at.y, up + bob, c, 1, calm ? 0 : 0.5 * Math.sin(now / 900), 1.12);
+}
+/** What you tapped, while you choose. */
+export function target(L: FxList, p: Pos, h: number, now: number) {
+  const c = cell(p), k = (now / 1100) % 1;
+  L.floor('corners', c.x, c.y, h * STOREY, 0.33 + 0.02 * Math.sin(now / 240), NEON.cyan, 1, 3, 0, Math.PI / 4); L.floor('ring', c.x, c.y, h * STOREY, 0.28 + k * 0.3, NEON.cyan, 1 - k, 1.6, 0.2);
+}
+/** The walk you tapped: cream stepping stones and a ring where it ends. */
+export function walkPath(L: FxList, path: readonly Pos[], h: number) {
+  for (let i = 3; i < path.length - 2; i += 4) { const c = cell(path[i]); L.floor('dot', c.x, c.y, h * STOREY, 0.045, PAL.cream, 0.95); }
+  const e = cell(path[path.length - 1]); L.floor('ring', e.x, e.y, h * STOREY, 0.17, PAL.cream, 1, 2.2, 0.3);
+}
+/** The GPS route: gold arrows along the streets, rolling toward the goal. `room`: how many may still be drawn. */
+export function goldRoute(L: FxList, path: readonly Pos[], near: (x: number, y: number) => boolean, now: number, room = 60) {
+  const gap = 0.44, off = (now / 900) % 1; let run = -(off * gap), n = 0;
+  for (let i = 1; i < path.length && n < room; i++) {
+    const a = cell(path[i - 1]), b = cell(path[i]), d = Math.hypot(b.x - a.x, b.y - a.y);
+    run += d; if (run < gap || i < 4) { if (i < 4) run = Math.min(run, gap - off * gap); continue; }
+    run -= gap; if (!near(b.x, b.y)) continue;
+    // Look a few tiles ahead, so an arrow on a corner leans into the turn.
+    const q = cell(path[Math.min(path.length - 1, i + 2)]), p = cell(path[Math.max(0, i - 2)]), end = Math.min(1, (path.length - i) / 5);
+    L.floor('arrow', b.x, b.y, 0, 0.17, GOLD, end, 0, 0, Math.atan2(q.y - p.y, q.x - p.x)); n++;
+  }
+}
+/** The goal itself: a ring, a slow ripple, and a gold pin standing on it. */
+export function goalPin(L: FxList, c: XY, now: number, pin: boolean) {
+  const u = (now / 1700) % 1; L.floor('ring', c.x, c.y, 0, 0.6, GOLD, 1, 3, 0.35); L.floor('shock', c.x, c.y, 0, 0.6 + 0.75 * u, GOLD, 0.7 * (1 - u), 1.6, 0.12);
+  if (pin) L.toy('pin', c.x, c.y, 0.05 + 0.05 * Math.abs(Math.sin(now / 380)), GOLD, 1, 0, 1.5);
+}
+/** Stay with them: the leash round your host, from gold to red as you near its edge. */
+export function leash(L: FxList, c: XY, r: number, k: number, now: number) { L.floor('dashes', c.x, c.y, 0, r, k > 0.5 ? NEON.danger : GOLD, 0.7 + 0.3 * k, Math.max(12, Math.round(r * 14)), now / 9000); }
+/** The ping: a wide dashed red ring where the hunters think you are. */
+export function pingRing3(L: FxList, c: XY, r: number, fade: number, now: number, col: string = NEON.danger) { L.floor('dashes', c.x, c.y, 0, r, col, 0.35 + 0.65 * fade, Math.max(12, Math.round(r * 13)), now / 11000); }
+/** A rumoured shard: the search area with a radar arm turning in it. */
+export function signalArea(L: FxList, c: XY, r: number, now: number) { L.floor('wedge', c.x, c.y, 0, r, NEON.cyan, 0.75, 1.1, 0, now / 1400); }
+/** A shard in its case at the kerb. */
+export function shardCase(L: FxList, c: XY, k: number, now: number, seed: number) {
+  const u = (now / 1600 + seed) % 1, bob = 0.03 * Math.sin(now / 420 + seed * 9);
+  L.floor('pool', c.x, c.y, 0, 0.55, NEON.cyan, k); L.floor('ring', c.x, c.y, 0, 0.2 + 0.26 * u, NEON.cyan, k * (1 - u), 1.6, 0.2);
+  L.toy('case', c.x, c.y, 0, NEON.cyan, k, 0.35, 1); L.toy('shard', c.x, c.y, 0.42 + bob, NEON.cyan, k, now / 900 + seed * 6, 1.25); L.bit('glow', c.x, c.y, 0.42 + bob, 0.3, NEON.cyan, 0.45 * k);
+}
+/** The corp's drone over the roofs, its lamp cone and the pool it searches with: cream while it looks, red once it has you. */
+export function drone3(L: FxList, dr: Drone, base: number, now: number) {
+  const c = cell(dr.pos), y = base * STOREY, lock = dr.phase === 'lock', col = lock ? NEON.danger : PAL.bulb, up = y + 7 * STOREY + 0.05 * Math.sin(now / 330), R = (16 / SCALE) * 0.70711 * (lock ? 0.35 : 1), k = lock ? 0.75 + 0.25 * Math.sin(now / 90) : 0.85;
+  L.toy('drone', c.x, c.y, up, lock ? NEON.danger : NEON.cyan, 1, now / 2600, 1.25, 0.08 * Math.sin(now / 410));
+  if (dr.phase === 'leave') return;
+  L.floor('pool', c.x, c.y, y, R * 1.15, col, k); L.floor(lock ? 'corners' : 'ring', c.x, c.y, y, R, col, k, lock ? 3 : 1.6, 0.12, now / 1500);
+  // The cone: soft slices of light, wider toward the ground.
+  for (let i = 1; i < 7; i++) { const u = i / 7; L.bit('glow', c.x, c.y, up + (y - up) * u, 0.12 + R * 0.75 * u, col, 0.2 * k * (1 - 0.6 * u)); }
+}
+/** Zapped: fat blue bolts crackle round you while you lie stunned. */
+export function stun3(L: FxList, at: XY, h: number, now: number) {
+  const g = h * STOREY, f = Math.floor(now / 110);
+  for (let i = 0; i < 3; i++) { const a = now / 330 + i * 2.094; L.toy('bolt', at.x + Math.cos(a) * 0.27, at.y + Math.sin(a) * 0.27, g + 0.3 + 0.05 * Math.sin(now / 90 + i * 2), '#ffe14d', 1, 0, 0.72, Math.sin(now / 80 + i) * 0.35); }
+  for (let i = 0; i < 6; i++) { const r = (rnd(i, f) - 0.5) * 0.7; L.bit('spark', at.x + RX * r, at.y + RY * r, g + rnd(i, f + 4) * 0.5, 0.06, '#c9f2ff', 1, rnd(i, f + 2) * 3, 1, 1); }
+}
+
+// ---------- on the canvas: signs over a hunter's head ----------
+const INK = '#1a1128';
+/** The alarm over a hunter: a fat enamel sign, red "!" in a chase, amber "?" while they look. It pops in once and then breathes. */
+export function alertSign(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, kind: 'chase' | 'look', col: string, now: number, calm: boolean) {
+  const hop = calm ? 0 : kind === 'chase' ? Math.abs(Math.sin(now / 140)) * 2.4 : Math.sin(now / 420) * 0.7, R = 8.2 * s;
+  ctx.save(); ctx.translate(x, y - hop * s); if (!calm) ctx.rotate(kind === 'chase' ? Math.sin(now / 70) * 0.05 : Math.sin(now / 500) * 0.09);
+  const plate = (r: number, dy = 0) => { ctx.beginPath(); if (kind === 'chase') { for (let i = 0; i < 3; i++) { const a = -Math.PI / 2 + (i * Math.PI * 2) / 3, b = a + (Math.PI * 2) / 3; ctx.lineTo(Math.cos(a) * r * 0.86 + Math.cos(b) * r * 0.3, dy + 1.4 * s + Math.sin(a) * r * 0.86 + Math.sin(b) * r * 0.3); ctx.quadraticCurveTo(Math.cos(b) * r * 1.5, dy + 1.4 * s + Math.sin(b) * r * 1.5, Math.cos(b) * r * 0.86 + Math.cos(a) * r * 0.3 + Math.cos(b + 2.0944) * 0, dy + 1.4 * s + Math.sin(b) * r * 0.86 + Math.sin(a) * r * 0.3); } } else ctx.arc(0, dy, r, 0, 7); ctx.closePath(); };
+  ctx.lineJoin = 'round'; ctx.fillStyle = INK; ctx.strokeStyle = INK; ctx.lineWidth = 3 * s; plate(R, 1.4 * s); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = PAL.cream; plate(R); ctx.fill(); ctx.fillStyle = col; plate(R * 0.84); ctx.fill();
+  // The mark itself, drawn (never a font): stem and dot, or hook and dot.
+  ctx.strokeStyle = kind === 'chase' ? '#fff4e2' : INK; ctx.fillStyle = ctx.strokeStyle; ctx.lineCap = 'round'; ctx.lineWidth = 2.5 * s;
+  ctx.beginPath(); if (kind === 'chase') { ctx.moveTo(0, -3.4 * s); ctx.lineTo(0, 1 * s); } else { ctx.arc(0, -1.9 * s, 2.3 * s, Math.PI, Math.PI * 2.35); ctx.lineTo(0, 1.3 * s); } ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, 4.7 * s, 1.45 * s, 0, 7); ctx.fill(); ctx.restore();
+}
+/** How sure a patrolling hunter is getting (0..100): an eye that opens as it fills, yellow then amber. */
+export function eyeMeter(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, susp: number) {
+  const k = Math.min(1, susp / 100), W = 9.5 * s, H = (2 + 4.2 * Math.min(1, k * 1.5)) * s, c = susp >= 50 ? PAL.amber : '#ffe98a';
+  const lid = (w: number, h: number) => { ctx.beginPath(); ctx.moveTo(-w, 0); ctx.quadraticCurveTo(0, -h * 1.9, w, 0); ctx.quadraticCurveTo(0, h * 1.9, -w, 0); ctx.closePath(); };
+  ctx.save(); ctx.translate(x, y); ctx.lineJoin = 'round';
+  ctx.fillStyle = INK; ctx.strokeStyle = INK; ctx.lineWidth = 4.4 * s; lid(W, H); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#4c3f68'; ctx.strokeStyle = PAL.cream; ctx.lineWidth = 1.3 * s; lid(W, H); ctx.fill(); ctx.stroke();
+  // Fills from the left like a gauge, so the number still reads.
+  ctx.save(); lid(W, H); ctx.clip(); ctx.fillStyle = c; ctx.fillRect(-W, -H * 2, W * 2 * k, H * 4); ctx.restore();
+  ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(0, 0, Math.min(2.7 * s, H * 0.85), 0, 7); ctx.fill(); ctx.fillStyle = '#fff4e2'; ctx.beginPath(); ctx.arc(-0.9 * s, -0.8 * s, 0.75 * s, 0, 7); ctx.fill();
+  ctx.restore();
+}
+/** Roof heat: a small round gauge with a clay rim that fills amber, then red. */
+export function heatGauge(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, k: number, col: string, glyph: (x: number, y: number, size: number, c: string) => void) {
+  const R = 8.6 * s; ctx.save(); ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(x, y + 1.2 * s, R + 2.6 * s, 0, 7); ctx.fill(); ctx.fillStyle = PAL.cream; ctx.beginPath(); ctx.arc(x, y, R + 1.2 * s, 0, 7); ctx.fill(); ctx.fillStyle = PAL.plum; ctx.beginPath(); ctx.arc(x, y, R, 0, 7); ctx.fill();
+  ctx.fillStyle = col; ctx.globalAlpha = 0.85; ctx.beginPath(); ctx.moveTo(x, y); ctx.arc(x, y, R, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2); ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1; glyph(x, y, 11 * s, '#fff4e2'); ctx.restore();
+}
+/** The thing in reach: a cream rim with an ink edge round its outline, no blur. */
+export function rimOutline(ctx: CanvasRenderingContext2D, shape: XY[][], col: string, k: number, s: number, now: number) {
+  ctx.save(); ctx.globalAlpha = k * (0.85 + 0.15 * Math.sin(now / 260)); ctx.lineJoin = 'round';
+  ctx.beginPath(); for (const pts of shape) { pts.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y))); ctx.closePath(); }
+  ctx.strokeStyle = INK; ctx.lineWidth = 4.4 * s; ctx.stroke(); ctx.strokeStyle = col; ctx.lineWidth = 2.3 * s; ctx.stroke(); ctx.restore();
+}

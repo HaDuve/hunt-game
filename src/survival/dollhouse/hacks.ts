@@ -1,0 +1,207 @@
+// Every hack's look in the dollhouse style: the same mark, colour and place as HACK_LOOK (hackFx.ts) says, made of clay toys,
+// chunky particles and paint on the ground instead of thin lines. The owner's rule holds: whoever knows them can tell which hacks
+// run just by looking, so no two share both a colour and a shape, and the ones that sit on you each have their own spot:
+//   over the head  focus, dronejam      left shoulder  coffee       at your feet  springs, caltrops, coldtrail
+//   round the head scanner, mask        right shoulder coin         round you     regen, jacket, pills
+import { HACK_LOOK, TRAIL, hacksOn, rnd, trail } from '../hackFx';
+import { CITY } from '../city';
+import { storiesAt } from '../heights';
+import { cableAt } from '../roofs';
+import { type SimState, districtLight, grid, roofs } from '../sim';
+import { JOKER_FX } from '../jokers';
+import { type Pos, SCALE } from '../world';
+import { type FxList, STOREY } from './marks';
+import { PAL } from './look';
+
+export type HackStage = {
+  now: number; calm: boolean;
+  /** You: cells, storeys up, and whether you are out of sight. */
+  me: { x: number; y: number; h: number; hidden: boolean };
+  hunters: readonly { id: number; x: number; y: number }[]; npcs: readonly { id: number; x: number; y: number }[];
+  /** Is this point (cells) on screen, give or take a cell? */
+  near: (x: number, y: number) => boolean;
+};
+/** Screen right and toward the camera, in cells. */
+const RX = 0.70711, RY = -0.70711, FX = 0.70711, FY = 0.70711;
+const TAU = Math.PI * 2;
+const RAINBOW = ['#ff5a6e', '#ffb347', '#ffe14d', '#5fe08a', '#4ad0ff', '#a77bff'];
+
+/** Fill the list with every running hack. Returns how dark the city should go (0..1, the blackout) and the white-out (flashbang). */
+export function hackToys(L: FxList, v: HackStage, s: SimState): { dim: number; white: number } {
+  const out = { dim: 0, white: 0 }, on = hacksOn(s);
+  if (!on.length) return out;
+  const now = v.calm ? v.now * 0.35 : v.now, { x, y } = v.me, g0 = v.me.h * STOREY, meK = v.me.hidden ? 0.4 : 1;
+  /** Beside you: `r` cells to the screen's right, `f` toward the camera. */
+  const side = (r: number, f = 0): [number, number] => [x + RX * r + FX * f, y + RY * r + FY * f];
+  const loop = (ms: number, off = 0) => (now / ms + off) % 1;
+  for (const h of on) {
+    const look = HACK_LOOK[h.j], c = look.color, k = h.k * (look.on === 'you' ? meK : 1), burst = Math.min(1, h.age / 24);
+    switch (h.j) {
+      case 'reveal': // Fat red radar rings roll out from you.
+        for (let i = 0; i < 3; i++) { const u = loop(2100, i / 3); L.floor('shock', x, y, g0, 0.35 + u * 4.2, c, k * (1 - u) ** 1.3, 3.2, 0.16); }
+        break;
+      case 'scan': { // A cyan sonar dish on the ground, and stepping stones to the traced shard.
+        L.floor('wedge', x, y, g0, 1.5, c, k, 1.5, 0, now / 620);
+        const cl = s.clues.find((q) => q.d === s.d && q.known && q.r <= 4);
+        if (cl) route(L, x, y, (cl.hint.x + 0.5) / SCALE, (cl.hint.y + 0.5) / SCALE, g0, c, k, now, 'arrow');
+        break;
+      }
+      case 'regen': L.toy('cage', x, y, g0, c, k, now / 2600, 1); break;
+      case 'adrenaline': { // Red wind behind you, and a ring that beats like a heart.
+        const u = loop(900), beat = Math.max(Math.exp(-((u - 0.05) ** 2) / 0.003), 0.8 * Math.exp(-((u - 0.26) ** 2) / 0.003));
+        L.floor('ring', x, y, g0, 0.3 + 0.07 * beat, c, k, 2.4 + 2.4 * beat, 0.35 + 0.3 * beat);
+        for (let i = 1; i < trail.length; i++) {
+          const a = trail[i - 1], b = trail[i], age = (v.now - b.t) / 900;
+          if (age > 1) continue;
+          const dx = b.x - a.x, dy = b.y - a.y, sx = (dx - dy) * 0.70711, sy = (dx + dy) * 0.35355, rot = Math.atan2(sy, sx);
+          for (const hh of [0.14, 0.27, 0.4]) L.bit('streak', (a.x + b.x) / 2, (a.y + b.y) / 2, a.h * STOREY + hh, 0.03, c, k * (1 - age), rot, 7, 0.7);
+        }
+        // Standing: the same wind rises off your shoulders.
+        for (let i = 0; i < 6; i++) { const w = loop(700, i / 6), [px, py] = side((i % 2 ? 1 : -1) * (0.17 + 0.09 * rnd(i, 3)), -0.04); L.bit('streak', px, py, g0 + 0.16 + w * 0.5, 0.028, c, k * Math.sin(w * Math.PI), Math.PI / 2, 4.5, 0.7); }
+        break;
+      }
+      case 'caltrops': // Spikes ring your feet, more lie where you ran; every chaser drags a hazard ring.
+        for (const st of trail) L.toy('spike', st.x + st.side * 0.07 * RX, st.y + st.side * 0.07 * RY, st.h * STOREY + 0.012, c, k * (1 - (v.now - st.t) / TRAIL.keep), st.t, 0.85);
+        for (let i = 0; i < 5; i++) { const a = (i / 5) * TAU + 0.4; L.toy('spike', x + Math.cos(a) * 0.32, y + Math.sin(a) * 0.32, g0 + 0.012, c, k, i * 2.1, 0.95); }
+        for (const hu of v.hunters) if (s.hunters[hu.id]?.mode === 'chase') L.floor('hazard', hu.x, hu.y, 0, 0.36, c, k, 0, now / 1400);
+        break;
+      case 'scanner': // Green radio waves off both sides of your head.
+        for (let i = 0; i < 3; i++) for (const d of [-1, 1]) { const u = loop(1300, i / 3), [px, py] = side(d * (0.19 + u * 0.24)); L.bit('arc', px, py, g0 + 0.46, 0.075 + u * 0.095, c, k * Math.sin(Math.min(1, u * 1.15) * Math.PI), d < 0 ? Math.PI : 0, 1, 0.6); }
+        break;
+      case 'pills': { // A fat blue bolt circles your waist and sheds sparks.
+        const a = now / 300; L.toy('bolt', x + Math.cos(a) * 0.27, y + Math.sin(a) * 0.27, g0 + 0.27, c, k, 0, 1.3, Math.sin(now / 200) * 0.25);
+        for (let i = 1; i < 9; i++) { const b = a - i * 0.2; L.bit('spark', x + Math.cos(b) * 0.27, y + Math.sin(b) * 0.27, g0 + 0.27 + (rnd(i, 4) - 0.5) * 0.05, 0.085 - i * 0.007, c, k * (1 - i / 9), i + now / 240, 1, 0.9); }
+        break;
+      }
+      case 'focus': L.toy('halo', x, y, g0 + 0.665 + 0.01 * Math.sin(now / 380), c, k, now / 900, 1.05, 0.12); break;
+      case 'coin': { // A lucky clover coin flips over your right shoulder.
+        const u = loop(1500), [px, py] = side(0.31), hop = Math.abs(Math.sin(u * Math.PI)); L.toy('coin', px, py, g0 + 0.44 + 0.17 * hop, c, k, now / 210, 1.4);
+        for (let i = 0; i < 3; i++) { const w = loop(1300, i / 3), [qx, qy] = side(0.29 + (rnd(i, 3) - 0.5) * 0.26); L.bit('clover', qx, qy, g0 + 0.36 + w * 0.34, 0.06, c, k * Math.sin(w * Math.PI), rnd(i, 9) - 0.5, 1, 0.3); }
+        break;
+      }
+      case 'silver': // Pink whispers curl away from your mouth.
+        for (let i = 0; i < 3; i++) { const u = loop(1700, i / 3), [px, py] = side(0.2 + u * 0.34, 0.05); L.bit('curl', px, py, g0 + 0.42 + u * 0.12, 0.09 + 0.06 * u, c, k * Math.sin(u * Math.PI), Math.PI / 2 - 0.3 + 0.25 * Math.sin(now / 300 + i), 1.1, 0.5); }
+        break;
+      case 'badge': { const [px, py] = side(0.02, 0.2); L.toy('card', px, py, g0 + 0.3 + 0.004 * Math.sin(now / 300), c, k, 0, 1.1, 0.06 * Math.sin(now / 420)); break; }
+      case 'coffee': { // A cup to go at your left shoulder, steaming.
+        const [px, py] = side(-0.29), hh = g0 + 0.4 + 0.015 * Math.sin(now / 420); L.toy('cup', px, py, hh, c, k, now / 1600, 1.25, 0.08 * Math.sin(now / 500));
+        for (let i = 0; i < 3; i++) { const u = loop(1900, i / 3); L.bit('curl', px + (rnd(i, 2) - 0.5) * 0.06, py, hh + 0.13 + u * 0.24, 0.05 + 0.03 * u, c, k * 0.85 * Math.sin(u * Math.PI), 0.3 * Math.sin(now / 400 + i * 2), 0.8, 0.15); }
+        break;
+      }
+      case 'jacket': { // Hoops of every colour run up and down your clothes.
+        const u = 0.5 + 0.5 * Math.sin(now / 520); for (const i of [0, 1, 2]) L.toy('hoop', x, y, g0 + 0.07 + u * 0.27 + i * 0.045, RAINBOW[(Math.floor(now / 260) + i * 2) % 6], k, 0, 0.92 - 0.04 * i);
+        break;
+      }
+      case 'mask': { // Red and cyan glitch blocks jump round your face.
+        const f = Math.floor(now / 110);
+        for (let i = 0; i < 8; i++) { if (rnd(i, f) < 0.3) continue; const [px, py] = side((rnd(i, f + 1) - 0.5) * 0.42, 0.18); L.bit('block', px, py, g0 + 0.45 + (rnd(i, f + 2) - 0.5) * 0.24, 0.02 + rnd(i, f + 4) * 0.018, i % 2 ? '#2ee6ff' : c, k, 0, 2.2 + rnd(i, f + 3) * 2.6, 0.55); }
+        break;
+      }
+      case 'dronejam': // Violet waves beat upward against the sky, in static.
+        for (let i = 0; i < 3; i++) { const u = loop(1100, i / 3); L.bit('arc', x, y, g0 + 0.98 + u * 0.26, 0.09 + u * 0.13, c, k * Math.sin(Math.min(1, u * 1.15) * Math.PI), -Math.PI / 2, 1, 0.7); }
+        for (let i = 0; i < 5; i++) { const f = Math.floor(now / 90), [px, py] = side((rnd(i, f) - 0.5) * 0.6); L.bit('spark', px, py, g0 + 0.95 + rnd(i, f + 5) * 0.3, 0.06, c, k, rnd(i, f + 2) * 3, 1, 0.9); }
+        break;
+      case 'springs': { // A lime coil works under your shoes, and every step leaves a glowing print.
+        const b = Math.abs(Math.sin(now / 230)); for (const i of [0, 1, 2]) L.toy('hoop', x, y, g0 + 0.02 + i * (0.025 + 0.035 * b), c, k, 0, 0.78 - 0.07 * i);
+        prints(L, v.now, c, k); break;
+      }
+      case 'gloves': { // Every ladder in sight lights up rung by rung; chalk falls off your hands.
+        for (const l of roofs(s).ladders) {
+          const fx = (l.foot.x + 0.5) / SCALE, fy = (l.foot.y + 0.5) / SCALE; if (!v.near(fx, fy)) continue;
+          // On the wall itself, a finger's width out.
+          const wx = l.face === 'S' ? l.foot.x / SCALE : l.cell.x + 1.05, wy = l.face === 'S' ? l.cell.y + 1.05 : l.foot.y / SCALE, H = storiesAt(CITY[s.d], l.cell.x, l.cell.y) * STOREY, n = Math.max(2, Math.round(H / 0.2)), sweep = loop(1500);
+          for (let i = 0; i <= n; i++) { const u = i / n, hot = Math.max(0, 1 - Math.abs(u - sweep * 1.3) * 5); L.bit('block', wx, wy, 0.05 + u * H, 0.022 + 0.01 * hot, c, k * (0.75 + 0.25 * hot), l.face === 'S' ? 0.46 : -0.46, 3.6, 0.35 + 0.65 * hot); }
+          L.floor('ring', fx, fy, 0, 0.26, c, k, 2.2, 0.3);
+        }
+        for (let i = 0; i < 6; i++) { const u = loop(1300, i / 6), [px, py] = side((i % 2 ? 1 : -1) * (0.17 + rnd(i, 7) * 0.06), 0.05); L.bit('crumb', px, py, g0 + 0.26 - u * 0.2, 0.02, c, k * (1 - u), i, 1, 0.4); }
+        break;
+      }
+      case 'zipclip': { // Beads of blue light run down every cable; your grips spark.
+        for (const cb of roofs(s).cables) for (let i = 0; i < 14; i++) {
+          const u = (i / 14 + now / 9000) % 1, q = cableAt(cb, u), run = Math.max(0, 1 - Math.abs(((u - now / 1300) % 1 + 1) % 1 - 0.5) * 6); if (!v.near(q.x, q.y)) continue;
+          L.bit('crumb', q.x, q.y, q.h * STOREY, 0.034 + 0.03 * run, c, k * (0.7 + 0.3 * run), 0.6, 1, 0.5 + run * 0.5); if (run > 0.4) L.bit('glow', q.x, q.y, q.h * STOREY, 0.2, c, k * run * 0.6);
+        }
+        const f = Math.floor(now / 100); for (const d of [-1, 1]) for (let i = 0; i < 2; i++) { const [px, py] = side(d * (0.19 + rnd(i, f + d) * 0.09), 0.06); L.bit('spark', px, py, g0 + 0.24 + (rnd(i, f) - 0.5) * 0.12, 0.085, c, k, rnd(i, f + 3) * 3, 1, 0.9); }
+        break;
+      }
+      case 'binmap': { // A green pin bobs over every bin in sight, steps lead to the nearest.
+        const g = grid(s); let best: { x: number; y: number; d: number } | null = null;
+        for (let j = 0; j < g.CH; j++) for (let i = 0; i < g.CW; i++) {
+          if (g.rows[j][i] !== 'b' || !v.near(i, j)) continue;
+          const d = Math.hypot(i + 0.5 - x, j + 0.5 - y); if (!best || d < best.d) best = { x: i + 0.5, y: j + 0.5, d };
+          L.toy('pin', i + 0.5, j + 0.5, 0.42 + 0.04 * Math.sin(now / 260 + i), c, k, 0, 1.05); L.floor('corners', i + 0.5, j + 0.5, 0, 0.5, c, k, 2.6);
+        }
+        if (best && best.d > 0.8) route(L, x, y, best.x, best.y, g0, c, k, now, 'dot');
+        break;
+      }
+      case 'gift': // Pink hearts pop over every local near you.
+        for (const n of v.npcs) for (let i = 0; i < 2; i++) { const u = loop(1500, rnd(n.id, 5) + i / 2), o = (rnd(n.id + i, 6) - 0.5) * 0.24; L.bit('heart', n.x + RX * o, n.y + RY * o, 0.6 + u * 0.24, 0.05 + 0.04 * Math.sin(u * Math.PI), c, k * Math.min(1, 2.4 * Math.sin(u * Math.PI)), 0.25 * Math.sin(now / 260 + n.id), 1, 0.35); }
+        break;
+      case 'flashbang': // A white burst; hunters it blinded see stars.
+        out.white = Math.max(0, 1 - burst * 4);
+        if (burst < 1) { L.floor('shock', x, y, g0, 0.4 + burst * 5, PAL.cream, k * (1 - burst), 5, 0.35); for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU, r = 0.2 + burst * 1.6; L.bit('spark', x + Math.cos(a) * r, y + Math.sin(a) * r, g0 + 0.3, 0.09 * (1 - burst), '#fff6df', k, a, 1, 1); } }
+        for (const hu of v.hunters) {
+          const H = s.hunters[hu.id]; if (!H || Math.hypot(H.pos.x - s.runner.pos.x, H.pos.y - s.runner.pos.y) > JOKER_FX.flashbang.range * 1.5) continue;
+          for (let i = 0; i < 4; i++) { const a = now / 320 + (i * TAU) / 4; L.bit('spark', hu.x + Math.cos(a) * 0.2, hu.y + Math.sin(a) * 0.2, 0.7, 0.065, '#ffe14d', k, now / 400 + i, 1, 0.8); }
+        }
+        break;
+      case 'blackout': { // The city dims; dead lamps drop sparks.
+        out.dim = 0.5 * k; const f = Math.floor(now / 160);
+        for (const l of districtLight(s.d).sources) {
+          const lx = (l.x + 0.5) / SCALE, ly = (l.y + 0.5) / SCALE; if (l.kind !== 'lamp' || !v.near(lx, ly)) continue;
+          const seed = Math.round(l.x * 7 + l.y * 13), u = loop(900, rnd(seed, 3)), hot = rnd(seed, f) > 0.45 ? 1 : 0;
+          if (hot) { L.bit('glow', lx, ly, 0.88, 0.34, c, k * 0.8); L.bit('spark', lx, ly, 0.88, 0.1, c, k, rnd(seed, f) * 3, 1, 1); }
+          for (let i = 0; i < 4; i++) { const a = rnd(seed + i, 5) * TAU, r = u * 0.24; L.bit('crumb', lx + Math.cos(a) * r, ly + Math.sin(a) * r, 0.88 + 0.1 * u - 0.9 * u * u, 0.017, c, k * (1 - u), i, 1, 1); }
+        }
+        break;
+      }
+      case 'smoke': // A grey ring rolls out along the ground as it lands (the cloud draws itself, fx3d.ts).
+        if (burst >= 1) break;
+        L.floor('shock', x, y, g0, 0.5 + 1.7 * Math.sqrt(burst), c, k * (1 - burst), 4, 0.4);
+        break;
+      case 'decoy': { // Your magenta double (drawn as a hologram by the actors), on a projector's target.
+        const dc = s.ping.decoy; if (!dc || dc.d !== s.d) break;
+        const qx = (dc.at.x + 0.5) / SCALE, qy = (dc.at.y + 0.5) / SCALE; L.floor('corners', qx, qy, 0, 0.38, c, k, 2.6, 0, now / 1800); L.floor('pool', qx, qy, 0, 0.7, c, k);
+        for (let i = 0; i < 5; i++) { const u = loop(1500, i / 5), a = rnd(i, 8) * TAU; L.bit('block', qx + Math.cos(a) * 0.2, qy + Math.sin(a) * 0.2, u * 0.7, 0.02, c, k * (1 - u), 0, 1, 0.9); }
+        break;
+      }
+      case 'safehouse': { // A gold shaft of light on the safe flat, and a pin on its doorstep.
+        const e: Pos | null = s.escort && s.escort.npc === null ? s.escort.at : null; if (!e) break;
+        const qx = (e.x + 0.5) / SCALE, qy = (e.y + 0.5) / SCALE; L.bit('glow', qx, qy, 1.1, 1.7, c, k * 0.8, 0, 0.2); L.floor('ring', qx, qy, 0, 0.4, c, k, 3, 0.4); L.floor('pool', qx, qy, 0, 0.9, c, k); L.toy('pin', qx, qy, 0.12 + 0.05 * Math.sin(now / 300), c, k, 0, 1.35);
+        for (let i = 0; i < 6; i++) { const u = loop(2200, i / 6), a = i * 2.4 + u * 3; L.bit('spark', qx + Math.cos(a) * 0.28, qy + Math.sin(a) * 0.28, u * 1.5, 0.045, c, k * Math.sin(u * Math.PI), a, 1, 0.8); }
+        break;
+      }
+      case 'rations': { // A crate comes down on a parachute, then bursts into crumbs.
+        const u = Math.min(1, burst / 0.6), [px, py] = side(0.26, 0.16), hh = g0 + 0.01 + (1 - u) * 1.1, sway = 0.14 * Math.sin(now / 330) * (1 - u);
+        L.toy('crate', px, py, hh, PAL.clay, k, 0.3, 1.15, sway); if (u < 1) L.toy('chute', px, py, hh, c, k, now / 2400, 1.15, sway);
+        else for (let i = 0; i < 8; i++) { const w = (burst - 0.6) / 0.4, a = rnd(i, 9) * TAU; L.bit('crumb', px + Math.cos(a) * 0.32 * w, py + Math.sin(a) * 0.32 * w, g0 + 0.14 + 0.5 * w - 0.6 * w * w, 0.026, c, k * (1 - w), i, 1); }
+        break;
+      }
+      case 'stash': // A fountain of gold.
+        for (let i = 0; i < 18; i++) { const u = loop(1150, rnd(i, 2)), a = rnd(i, 4) * TAU, r = u * 0.46; L.bit(i % 3 ? 'spark' : 'crumb', x + Math.cos(a) * r, y + Math.sin(a) * r, g0 + 0.2 + 1.5 * u - 1.55 * u * u, i % 3 ? 0.06 : 0.032, c, k * Math.min(1, 3 * (1 - u)), i + now / 300, 1, 0.75); }
+        L.floor('pool', x, y, g0, 0.7, c, k); break;
+      case 'coldtrail': // Frost blooms under you and snow comes down.
+        L.floor('frost', x, y, g0, 0.35 + 0.65 * Math.sqrt(burst), c, k, 2.6, 0, 0.2);
+        for (let i = 0; i < 9; i++) { const u = loop(2300, rnd(i, 1)), [px, py] = side((rnd(i, 2) - 0.5) * 0.9 + 0.05 * Math.sin(now / 400 + i), (rnd(i, 6) - 0.5) * 0.7); L.bit('flake', px, py, g0 + 0.85 * (1 - u), 0.05 + 0.02 * rnd(i, 5), i % 2 ? c : '#ffffff', k * Math.min(1, 4 * u, 4 * (1 - u)), u * 2 + i, 1, 0.4); }
+        break;
+      case 'datatape': // Green ones and zeroes rain into you.
+        for (let i = 0; i < 15; i++) { const col = i % 5, u = loop(1000 + 160 * rnd(col, 3), rnd(i, 7)), [px, py] = side((col - 2) * 0.095, (rnd(i, 4) - 0.5) * 0.2); L.bit((i * 7 + Math.floor(now / 300)) % 3 ? 'one' : 'zero', px, py, g0 + 1.05 - u * 0.75, 0.044, c, k * Math.min(1, 5 * u, 3 * (1 - u)), 0, 0.8, 0.8); }
+        break;
+      case 'implant': { // A cyan chip spins down into your chest.
+        const u = Math.min(1, burst / 0.75), [px, py] = side(0, 0.12 + 0.05 * (1 - u)), hh = g0 + 0.28 + (1 - u) * 0.6; L.toy('chip', px, py, hh, c, k * (burst < 0.85 ? 1 : (1 - burst) / 0.15), now / 220 * (1 - u) + 0.78, 1.15 - 0.25 * u, 0.9 * u);
+        L.bit('glow', px, py, hh, 0.26, c, k * 0.6); if (u >= 1) L.floor('shock', x, y, g0, 0.2 + (burst - 0.75) * 3, c, k * (1 - burst) * 4, 2.4, 0.3);
+        break;
+      }
+    }
+  }
+  return out;
+}
+/** Marks marching from you to a place: `dot` stepping stones or `arrow` chevrons. */
+export function route(L: FxList, x0: number, y0: number, x1: number, y1: number, h: number, c: string, k: number, now: number, kind: 'dot' | 'arrow') {
+  const d = Math.hypot(x1 - x0, y1 - y0), gap = 0.42, n = Math.min(24, Math.floor((d - 0.5) / gap)), a = Math.atan2(y1 - y0, x1 - x0), o = (now / 700) % 1;
+  for (let i = 0; i < n; i++) { const t = 0.45 + (i + o) * gap, e = Math.min(1, (t - 0.45) * 4, (d - t) * 4); L.floor(kind, x0 + Math.cos(a) * t, y0 + Math.sin(a) * t, h, kind === 'dot' ? 0.085 : 0.15, c, k * e, 0, 0, a); }
+}
+/** Shoe prints glowing where you walked. */
+function prints(L: FxList, now: number, c: string, k: number) {
+  for (let i = 1; i < trail.length; i++) { const p = trail[i], q = trail[i - 1], a = Math.atan2(p.y - q.y, p.x - q.x), o = 0.06 * p.side; L.floor('foot', p.x - Math.sin(a) * o, p.y + Math.cos(a) * o, p.h * STOREY, 0.1, c, k * (1 - (now - p.t) / TRAIL.keep), 0, 0, a); }
+}
