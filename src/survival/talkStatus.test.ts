@@ -1,6 +1,6 @@
 // The conversation status strip and its cards (QA notes, Dec 2026): read from the real conversation rules.
 import { describe, expect, it } from 'vitest';
-import { CHAT_ANNOY, ODDS, PATIENCE, SNUB_MINUTES, START, TALK_IDLE, grid, newSim, queue, tick } from './sim';
+import { CHAT_ANNOY, ODDS, PATIENCE, SNUB_MINUTES, START, TALK_IDLE, grid, mood, moodShown, newSim, queue, tick } from './sim';
 import { CITY } from './city';
 import { askOdds, dangerOf, statCard, talkStatus } from './talkStatus';
 
@@ -13,6 +13,26 @@ const setup = (seed = 31) => {
   n.pos = CITY[s.d].grid.nearestWalkable({ x: s.runner.pos.x + 3, y: s.runner.pos.y }); n.path = [];
   return { s, n };
 };
+
+describe('mood over the head (owner QA, Dec 2026)', () => {
+  it('neutral and busy people show no icon until they stop to talk with you', () => {
+    const { s, n } = setup();
+    expect(mood(s, n)).toBe('neutral');
+    expect(moodShown(s, n)).toBe(false);
+    n.snubUntil = s.t + 30;
+    expect(mood(s, n)).toBe('busy');
+    expect(moodShown(s, n)).toBe(false);
+    n.snubUntil = 0; s.talk = { npc: n.id, patience: 3, last: s.t };
+    expect(moodShown(s, n)).toBe(true);
+  });
+  it('every other mood still shows', () => {
+    const { s, n } = setup();
+    n.affinity = 1; expect(moodShown(s, n)).toBe(true);
+    n.affinity = 0; n.suspiciousUntil = s.t + 30; expect(moodShown(s, n)).toBe(true);
+    n.hostileUntil = s.t + 30; expect(moodShown(s, n)).toBe(true);
+    n.loyal = true; expect(moodShown(s, n)).toBe(true);
+  });
+});
 
 describe('talk status', () => {
   it('a stranger has no patience yet, and their mood stays hidden until you have watched them', () => {
