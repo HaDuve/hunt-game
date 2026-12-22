@@ -28,6 +28,8 @@ class FocusNav {
   mode: ControlMode = 'mouse';
   /** Where the ringed button is on screen (for its glyph and its label underneath), measured after each move. */
   rect: Rect | null = null;
+  /** The hack sheet with controller letters: no ring and no Ⓐ, each card has its own button (decision 205). */
+  muted = false;
   private seq = 0;
   private subs = new Set<() => void>();
   private held: Item | null = null;
@@ -63,13 +65,14 @@ class FocusNav {
   /** Re-measures the ringed button; its tooltip, if it has one, shows under it while the ring rests there. */
   async place() {
     const it = this.cur ? this.items.get(this.cur) : null;
-    const rect = it && this.visible ? await measure(it.node()) : null;
+    const rect = it && this.visible && !this.muted ? await measure(it.node()) : null;
     const same = (a: Rect | null, b: Rect | null) => a === b || (!!a && !!b && Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5 && Math.abs(a.w - b.w) < 0.5 && Math.abs(a.h - b.h) < 0.5);
     if (!same(rect, this.rect)) { this.rect = rect; this.emit(); }
     const tip = it?.tip?.();
     if (rect && tip && it) hints.show(`ring:${it.id}`, tip, rect);
     else if (hints.cur?.id.startsWith('ring:')) hints.hide();
   }
+  setMuted(v: boolean) { if (v !== this.muted) { this.muted = v; this.emit(); void this.place(); } }
   setDevice(d: PadFamily) { if (d !== this.device) { this.device = d; this.emit(); } }
   show() { if (!this.visible) { this.visible = true; this.ensure(); this.emit(); void this.place(); } }
   /** Puts the ring on the layer's autoFocus button again (a panel of new buttons opened in place). */
@@ -150,7 +153,7 @@ export function useFocusable(opts: { press: () => void; hold?: { down: () => voi
     nav.add({ id, level, auto: !!latest.current.autoFocus, node: () => ref.current, press: () => latest.current.press(), hold: latest.current.hold ? { down: () => latest.current.hold!.down(), up: () => latest.current.hold!.up() } : undefined, onFocus: () => latest.current.onFocus?.(), tip: () => latest.current.tip });
     return () => nav.remove(id);
   }, [id, level, off]);
-  const focused = useSyncExternalStore(nav.subscribe, () => nav.visible && nav.cur === id, () => false);
+  const focused = useSyncExternalStore(nav.subscribe, () => nav.visible && !nav.muted && nav.cur === id, () => false);
   return { ref, focused };
 }
 

@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { DEPLOY, Game, Store } from '../src/game/game';
 import { setAudioPlatform } from '../../src/survival/audio';
-import { grid, queue } from '../../src/survival/sim';
+import { grid, queue, jokerWait } from '../../src/survival/sim';
 
 setAudioPlatform({ makeContext: () => null, load: () => null, save: () => {}, vibrate: () => {}, onHidden: () => {} });
 
@@ -139,7 +139,8 @@ describe('thumb sticks and controllers (decision 116)', () => {
     expect(calls).toContain('show');
   });
 
-  it('in a run: Ⓐ acts on the nearest thing, the d-pad moves the highlight, Ⓑ closes; Ⓧ jokers, Ⓨ map, View settings', () => {
+  it('in a run on a keyboard: Ⓐ (E) acts on the nearest thing, the d-pad moves the highlight, Ⓑ closes; Ⓧ jokers, Ⓨ map, View settings', () => {
+    pad.name = null; // a keyboard: a controller's buttons are letters (decision 205)
     deployed(); clk.advance(3000, g);
     g.skipTips(); g.tip = null;
     g.focusNav = { active: () => true, move: () => {}, down: () => {}, up: () => {}, show: () => {}, sync: () => {} };
@@ -164,6 +165,7 @@ describe('thumb sticks and controllers (decision 116)', () => {
   });
 
   it('holding past a menu edge for 0.5 s closes it and walks on; a tap at the edge closes nothing (decision 136)', () => {
+    pad.name = null; // a keyboard: a controller's buttons are letters (decision 205)
     deployed(); clk.advance(3000, g);
     g.skipTips(); g.tip = null;
     g.focusNav = { active: () => true, move: () => {}, down: () => {}, up: () => {}, show: () => {}, sync: () => {} };
@@ -191,6 +193,51 @@ describe('thumb sticks and controllers (decision 116)', () => {
     expect(g.s.runner.pos.y).toBeLessThan(from.y);
   });
 
+  it('controller letters: Ⓐ uses the nearest, each thing in reach its own, menu choices and hacks too (decision 205)', () => {
+    deployed(); clk.advance(3000, g);
+    g.skipTips(); g.tip = null;
+    const n = g.s.npcs.find(Boolean)!;
+    g.s.runner.pos = { ...grid(g.s).nearestWalkable({ x: n.pos.x + 1, y: n.pos.y }) };
+    press('lt'); clk.advance(200, g);
+    expect(g.lettersOn).toBe(true);
+    const things = g.letteredThings();
+    expect(things[0]).not.toBeNull();
+    const near = g.actTargets()[0];
+    expect(things[0]!.kind).toBe(near.kind);
+    press('a');
+    expect(g.curMenu()).not.toBeNull();
+    press('lb'); expect(g.curMenu()).toBeNull();
+    // Choices: the letter's own row runs, a letter with no row does nothing.
+    const ran: number[] = [];
+    g.menu = { at: () => g.s.runner.pos, title: 'Test', items: Array.from({ length: 6 }, (_, i) => ({ icon: '✋', label: `c${i}`, keepOpen: true, run: () => ran.push(i) })) } as never;
+    press('x');
+    pad.down = new Set(['lt']); clk.advance(20, g); expect(g.letterPage).toBe(1);
+    pad.down = new Set(['lt', 'b']); clk.advance(20, g);
+    pad.down = new Set(['lt', 'y']); clk.advance(20, g);
+    pad.down = new Set(); clk.advance(20, g);
+    expect(ran).toEqual([2, 5]);
+    expect(g.letterPage).toBe(0);
+    g.closeMenu();
+    // Hacks: the second card is Ⓑ.
+    g.s.draft = null; g.s.jokers = ['smoke', 'reveal', 'smoke'] as never;
+    press('rb'); expect(g.jOpen).toBe(true);
+    press('y'); expect(g.jOpen).toBe(true); expect(g.s.jokers).toHaveLength(3);
+    press('b'); expect(g.jOpen).toBe(false);
+    // Run: gone from the deck, or recharging with the burner mod.
+    expect(g.s.jokers.filter((k) => k === 'reveal' && !jokerWait(g.s, k))).toEqual([]);
+    expect(jokerWait(g.s, 'smoke')).toBe(0);
+  });
+
+  it('a thumb held after swiping up sprints until it lifts (decision 205)', () => {
+    deployed(); clk.advance(3000, g);
+    g.skipTips(); g.tip = null;
+    g.thumbSprint(true); g.steer(1, 0); clk.advance(50, g);
+    expect(g.s.runner.sprint).toBe(true);
+    g.thumbSprint(false); clk.advance(50, g);
+    expect(g.s.runner.sprint).toBe(false);
+    g.steer(0, 0);
+  });
+
   it('menu highlight follows the layout: right stops at the row end, the thumb menu is mirrored', () => {
     deployed(); clk.advance(3000, g);
     const items = Array.from({ length: 5 }, (_, i) => ({ icon: '✋', label: `c${i}`, run: () => {} }));
@@ -212,6 +259,7 @@ describe('thumb sticks and controllers (decision 116)', () => {
   });
 
   it('pushing past the edge of an in-run overlay closes it too, but never settings', async () => {
+    pad.name = null; // a keyboard: a controller's buttons are letters (decision 205)
     deployed(); clk.advance(3000, g);
     g.skipTips(); g.tip = null;
     let edge = false;

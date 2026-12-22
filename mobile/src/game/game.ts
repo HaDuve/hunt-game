@@ -21,7 +21,7 @@ import {
   CLUES, SLEEP_FF, IDLE_FF, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, exitAt, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Npc, NpcVerb, SimState, SpotOption,
   colourRivals, rivalColour, dayOf, handSize, TIERS, revealing, pickJoker, useJoker, cancel, clock, rumoured, catchLine, district, endTalk, tier, exitOpen, canEscape, grid, hour, huntersHere, mood, newSim, npcInBed, npcVerbs, queue, spotsNear, roomInReach, fenceHop, leapAt, LEAP_TAP, tick, inChase,
-  gpsGoal, goalIcon, inputLocked, onRoof, roofs, rgrid, drive, PEEK, binSide, climbOut, peek, type BinSide, setSprint, sprinting, breathMax, liftable, liftHolds, outOfCharacter,
+  gpsGoal, goalIcon, inputLocked, onRoof, roofs, rgrid, drive, PEEK, binSide, climbOut, peek, type BinSide, setSprint, sprinting, jokerWait, breathMax, liftable, liftHolds, outOfCharacter,
 } from '../../../src/survival/sim';
 import { glide } from '../../../src/survival/simCore';
 import { RARITY, SKILLS as IMPLANTS, coverMult, levelNeed, pickSkill, runScore, runSummary, skillOffer } from '../../../src/survival/rpg';
@@ -34,6 +34,7 @@ import { CREW_GAP, Debrief, DoorSide, doorSide, HIDEOUT_MS, HideoutFrame, INTRO_
 import * as sfx from '../../../src/survival/audio';
 import { SPOT_TIP, TIPS, TipMemory, TIP_CALM_MS, URGENT, findTip, noteUsed, urgentTip } from './tips';
 import { rumble } from './pad';
+import { assignLetters } from './letters';
 import { type Command, type Dir, type InputCtx, InputRouter, STEER, menuStep, type PadBtn, type PadFrame } from './inputRouter';
 import { BusyQueue } from './busy';
 import { Presenter, type PresenterHost } from './presenter';
@@ -234,6 +235,8 @@ export function orderNearby<T extends { key: string; d: number; rank: number }>(
   return out;
 }
 export type ActTarget = ({ kind: 'npc'; id: number } | { kind: 'hunter'; id: number } | { kind: 'spot'; p: Pos; spot: string; ref?: ObjRef }) & { icon: string; label: string; d: number; rank: number };
+/** What a controller letter can sit on: a thing in reach, one of the crew to shout to, or the goal on your GPS. */
+export type Lettered = ActTarget | { kind: 'rival'; id: number } | { kind: 'goal'; at: Pos };
 /** What Ⓐ will do: a verb on the glowing thing; `locked` says why it can't right now. */
 export type Primary = { verb: string; text: string; icon: string; locked: string | null };
 
@@ -293,6 +296,8 @@ export class Game {
   get lastPointer(): PointerKind | null { return this.input.pointer; }
   /** A controller or keyboard drives the game: menus show a highlighted choice, prompts and the ring show. */
   get padUsed() { return showsPrompts(this.input.mode); }
+  /** A controller plays: things and choices carry its letters (decision 205). */
+  get lettersOn() { return this.input.mode === 'controller'; }
   /** Thumb sticks are on screen (twin-stick mode). */
   get thumbsOn() { return this.input.mode === 'twinstick'; }
   /** Feeds one input to the control mode; a change is saved and shown. */
@@ -362,8 +367,8 @@ export class Game {
   private uid = 1;
   private draftShown: unknown = null;
   private alertFor: unknown = null;
-  /** Sprint wanted by: Shift or a controller's right trigger, a double tap. Never by how far a stick is pushed (decision 204). */
-  private sprintKey = false; private sprintTap = false; private lastTapAt = 0;
+  /** Sprint wanted by: Shift or a controller's right trigger, a thumb held after swiping up, a double tap. Never by how far a stick is pushed (decision 204). */
+  private sprintKey = false; private sprintThumb = false; private sprintTap = false; private lastTapAt = 0;
   /** A level-up just landed: the joker button glows until you open it. */
   levelAt = 0;
   /** The level-up screen (decision 171): the run pauses, a burst plays, then three skills. One at a time; more wait in line. */
@@ -980,8 +985,7 @@ export class Game {
     if (goal && !goal.live) {
       const gc = tileToCell(goal.at), gp = toScreen(view, gc.x, gc.y);
       if ((hit && hit.n.id === goal.npc) || Math.hypot(gp.x - sx, gp.y - view.tw * 0.3 - sy) < Math.max(26, 30 * scale)) {
-        queue(s, { kind: 'walk', to: goal.at }); this.mark(goal.at); if (this.speed === 0) this.speed = 1;
-        sfx.sfx('tap'); this.emit(); return;
+        this.walkToGoal(goal.at); return;
       }
     }
     if (hit && use) {
@@ -1144,6 +1148,8 @@ export class Game {
   }
 
   // ---------- thumb sticks and controllers ----------
+  /** The right thumb swiped up and stays down (true), or let go (false). */
+  thumbSprint(on: boolean) { this.sprintThumb = on; }
   private steering = false;
   /** The push you're holding, kept while something stops it for a moment (a tip, a trip), so the hero walks on after. */
   private held: { x: number; y: number; raw: boolean } | null = null;
@@ -1267,6 +1273,83 @@ export class Game {
     ts.splice(ACT_MAX);
     this.actPrev = { at: { ...r.pos }, keys: ts.map((x) => x.key) };
     return ts.map((x) => x.t);
+  }
+  // ---------- letters (decision 205) ----------
+  /** Which four the letters are on: 0, or 1 while the left trigger is held (2 with the right one too, in a long menu). */
+  letterPage = 0;
+  private letterCache: { at: number; keys: (string | null)[]; things: (Lettered | null)[] } = { at: -1e9, keys: [], things: [] };
+  /** The things in reach by letter, a few times a second. A press uses what was last shown, never a newer list. */
+  letteredThings(now = this.frameNow): (Lettered | null)[] {
+    const c = this.letterCache, s = this.s, r = s.runner;
+    if (now - c.at < 150 && now >= c.at) return c.things;
+    const list: { key: string; x: Lettered }[] = [];
+    if (this.lettersOn && this.started && !s.result && !s.travel && this.screen === 'none' && !inputLocked(s) && !r.hiding && !r.sleep) {
+      for (const x of this.actTargets()) list.push({ key: x.kind === 'spot' ? `spot:${x.spot}:${x.ref ? `${x.ref.p.x},${x.ref.p.y}` : ''}` : `${x.kind}:${x.id}`, x });
+      // The crew and your GPS goal had no controller button before: a shout, and the walk there. Only while you see them.
+      const v = this.view, seen = (p: { x: number; y: number }) => p.x > 0 && p.x < v.w && p.y > v.top && p.y < v.bottom;
+      const goal = gpsGoal(s);
+      if (goal && !goal.live && seen(this.cellOnScreen(goal.at))) list.push({ key: 'goal', x: { kind: 'goal', at: goal.at } });
+      for (const d of drawnRivals) {
+        const b = s.rivals?.[d.id]?.body;
+        if (b && b.caughtAt === undefined && s.rivals![d.id].d === s.d && dist(b.pos, r.pos) <= SHOUT_REACH && seen(d)) list.push({ key: `rival:${d.id}`, x: { kind: 'rival', id: d.id } });
+      }
+    }
+    c.at = now;
+    c.keys = assignLetters(c.keys, list.map((x) => x.key));
+    c.things = c.keys.map((k) => list.find((x) => x.key === k)?.x ?? null);
+    return c.things;
+  }
+  private cellOnScreen(p: Pos) { const c = tileToCell(p), q = toScreen(this.view, c.x, c.y); return onRoof(this.s) ? { x: q.x, y: q.y - storeysAt(roofs(this.s), p) * this.view.tw * 0.2 } : q; }
+  /** The letters to draw over the city this frame: where, what pressing does (an icon), and whether it can right now. */
+  letterMarks(): { i: number; x: number; y: number; icon: string; locked: boolean }[] {
+    if (!this.lettersOn || this.curMenu() || this.paused() || this.overview || this.tip) return [];
+    const scale = this.view.tw / 64, out: { i: number; x: number; y: number; icon: string; locked: boolean }[] = [];
+    const body = (xs: { id: number; x: number; y: number }[], id: number) => { const d = xs.find((x) => x.id === id); return d ? { x: d.x + 5 * scale, y: d.y - 26 * scale } : null; };
+    this.letteredThings().forEach((x, i) => {
+      if (!x) return;
+      let at: { x: number; y: number } | null, icon: string, locked = false;
+      if (x.kind === 'rival') { at = body(drawnRivals, x.id); icon = '💬'; }
+      else if (x.kind === 'goal') { const p = this.cellOnScreen(x.at); at = { x: p.x, y: p.y - this.view.tw * 0.3 }; icon = '📍'; }
+      else {
+        const pr = this.primaryOf(x);
+        icon = pr?.icon ?? x.icon; locked = !!pr?.locked;
+        if (x.kind === 'npc') at = body(drawnNpcs, x.id);
+        else if (x.kind === 'hunter') at = body(drawnHunters, x.id);
+        else {
+          const pts = this.shapeOf(x.ref)?.flat();
+          at = pts?.length ? { x: (Math.min(...pts.map((p) => p.x)) + Math.max(...pts.map((p) => p.x))) / 2, y: Math.min(...pts.map((p) => p.y)) } : this.cellOnScreen(x.p);
+        }
+      }
+      // A tall ladder's top may be off the city view: its letter waits at the edge, so every button that works is seen.
+      const v = this.view;
+      if (at) out.push({ i, x: Math.max(40, Math.min(v.w - 40, at.x)), y: Math.max(v.top + 36, Math.min(v.bottom, at.y)), icon, locked });
+    });
+    return out;
+  }
+  /** The hacks a letter can press, as the sheet shows them: new ones to pick from first, then your deck. */
+  hackLetters(): { kind: 'hand' | 'draft'; i: number }[] {
+    return [...(this.s.draft ?? []).map((_, i) => ({ kind: 'draft' as const, i })), ...this.s.jokers.map((_, i) => ({ kind: 'hand' as const, i }))];
+  }
+  /** A letter pressed: the hack, menu choice or thing in the city that carries it. */
+  pressLetter(i: number) {
+    const s = this.s, no = () => { sfx.sfx('locked'); sfx.buzz([18, 40, 18]); };
+    if (this.jOpen) {
+      const h = this.hackLetters()[i];
+      if (!h || (h.kind === 'hand' && jokerWait(s, s.jokers[h.i]))) { no(); return; }
+      this.selectJoker(h.kind, h.i); this.confirmJoker();
+      return;
+    }
+    const m = this.curMenu();
+    if (m) { const it = m.items[i]; if (it) { this.menuSel = i; this.pickItem(it); } else no(); return; }
+    const x = this.letteredThings()[i];
+    if (!x) { if (i === 0) this.act(); else no(); return; }
+    if (x.kind === 'rival') { if (!this.shout(x.id)) no(); return; }
+    if (x.kind === 'goal') { this.walkToGoal(x.at); return; }
+    if (this.doPrimary(x)) this.emit(); else no();
+  }
+  private walkToGoal(at: Pos) {
+    queue(this.s, { kind: 'walk', to: at }); this.mark(at); if (this.speed === 0) this.speed = 1;
+    sfx.sfx('tap'); this.emit();
   }
   /** What the Act button names: the glowing thing (nearest in reach) and what Ⓐ does to it; `more` counts the rest. */
   actTarget(): (ActTarget & { more: number; primary: Primary | null }) | null {
@@ -1452,6 +1535,8 @@ export class Game {
       get padName() { return g.padName; },
       get padLit() { return g.padLit; },
       get padUsed() { return g.padUsed; },
+      get letters() { return g.lettersOn; },
+      get letterPage() { return g.letterPage; },
       get screen() { return g.screen; },
       get settingsOpen() { return g.settingsOpen; },
       get controlsOpen() { return g.controlsOpen; },
@@ -1502,6 +1587,8 @@ export class Game {
       case 'back': if (this.screen === 'deploy' && this.hasLoadout()) this.backToLoadout(); else this.back(); return;
       case 'openSettings': this.openSettings(); return;
       case 'closeSettings': this.closeSettings(); return;
+      case 'letterPage': this.letterPage = c.page; this.emit(); return;
+      case 'letter': this.pressLetter(c.i); return;
       case 'openJokers': this.openJokers(); return;
       case 'closeJokers': this.closeJokers(); return;
       case 'closeMapLog': this.mapOpen = false; this.trip = null; this.logOpen = false; this.emit(); return;
@@ -2161,7 +2248,7 @@ export class Game {
     }
     if (this.started) this.cues.director(now);
     if (this.sprintTap && !s.runner.path.length && !s.runner.queue.length) this.sprintTap = false;
-    if (this.started && !s.result) setSprint(s, this.sprintKey || this.sprintTap);
+    if (this.started && !s.result) setSprint(s, this.sprintKey || this.sprintThumb || this.sprintTap);
     this.timeScale += ((this.tip ? 0 : now < this.cues.slowUntil ? 0.35 : 1) - this.timeScale) * Math.min(1, dtMs / 120);
     if (this.timeScale < 0.01 || now < this.spotFreezeUntil || now < this.cues.hitStopUntil) this.timeScale = 0;
     if (s.result && !this.endAt) {

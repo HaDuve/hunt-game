@@ -120,8 +120,8 @@ export function IconBtn({ icon, label, onPress, size = TOUCH, on, dim, badge, gl
     </Press>
   );
 }
-export const CloseBtn = ({ onPress, label = t('Close'), size = TOUCH_SM }: { onPress: () => void; label?: string; size?: number }) => (
-  <IconBtn icon="close" label={label} onPress={onPress} size={size} glyph={0.44} sound="back" pad="b" />
+export const CloseBtn = ({ onPress, label = t('Close'), size = TOUCH_SM, pad = 'b' }: { onPress: () => void; label?: string; size?: number; pad?: PadBtn }) => (
+  <IconBtn icon="close" label={label} onPress={onPress} size={size} glyph={0.44} sound="back" pad={pad} />
 );
 
 export type Tone = 'neutral' | 'mint' | 'amber' | 'coral' | 'cyan';

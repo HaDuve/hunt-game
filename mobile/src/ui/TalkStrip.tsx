@@ -1,7 +1,7 @@
 // The conversation status (QA notes, Dec 2026): stage, ♥, patience and mood as meters you read at a glance, under the
 // name of whoever you're talking to. A ♥ won pops, a ♥ or patience lost kicks and flashes red, and the last point of
 // patience blinks. Each meter has a card that says what moves it (src/survival/talkStatus.ts): hover it with a mouse,
-// tap or long-press it with a finger, or step through them with LB / RB on a controller.
+// tap or long-press it with a finger, or step through them with ◀ ▶ on a controller's d-pad.
 import { useEffect, useState } from 'react';
 import { Platform, Pressable, Text, View, type ViewStyle } from 'react-native';
 import Animated from 'react-native-reanimated';
@@ -9,7 +9,7 @@ import Svg, { Path } from 'react-native-svg';
 import { MOOD_ICON } from '../../../src/survival/sim';
 import { MOOD_NAME, MOOD_TONE, TALK_STATS, statCard, type StatCard, type TalkStat, type TalkStatus, type Tone } from '../../../src/survival/talkStatus';
 import { blink, flash, kick, popChip } from './anim';
-import { PadGlyph } from './glyphs';
+import { ToolGlyph } from './glyphs';
 import { HINT, useHint, type HintBody } from './hint';
 import { Icon } from './Icon';
 import { RING } from './focus';
@@ -113,7 +113,7 @@ export function TalkStrip({ npc, st, compact }: { npc: number; st: TalkStatus; c
       {chip('heart', hearts)}
       {chip('patience', bar, last)}
       {chip('mood', mood)}
-      {pad ? <View style={{ position: 'absolute', right: u(-4), top: u(-8), flexDirection: 'row', gap: u(2) }}><PadGlyph btn="lb" size={16} /><PadGlyph btn="rb" size={16} /></View> : null}
+      {pad ? <View style={{ position: 'absolute', left: u(-4), top: u(-8), flexDirection: 'row', gap: u(2) }}><ToolGlyph keys="lb" pad="left" /><ToolGlyph keys="rb" pad="right" /></View> : null}
     </View>
   );
 }

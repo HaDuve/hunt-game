@@ -15,9 +15,9 @@ describe('controller buttons', () => {
     expect(f.x).toBe(1);
     expect([...f.down]).toEqual([]);
   });
-  it('the right trigger sprints; the left one and the bumpers keep the speed', () => {
+  it('the right trigger sprints; the left one is its own button', () => {
     plug([0, 0], [7]); expect([...readPad()!.down]).toEqual(['run']);
-    plug([0, 0], [6]); expect([...readPad()!.down]).toEqual(['lb']);
+    plug([0, 0], [6]); expect([...readPad()!.down]).toEqual(['lt']);
     plug([0, 0], [5]); expect([...readPad()!.down]).toEqual(['rb']);
   });
 });

@@ -92,20 +92,20 @@ describe('a controller steps through the cards', () => {
   let pad: { x: number; y: number; down: Set<PadBtn>; name: string | null };
   const press = (...b: PadBtn[]) => { pad.down = new Set(b); clk.advance(20, g); pad.down = new Set(); clk.advance(20, g); };
   beforeEach(() => { pad = { x: 0, y: 0, down: new Set(), name: 'Xbox Wireless Controller' }; g.padSource = () => pad; });
-  it('RB walks stage → ♥ → patience → mood → away; LB goes back; outside a talk they keep the speed', () => {
+  it('▶ walks stage → ♥ → patience → mood → away; ◀ goes back; outside a talk they change the speed', () => {
     deployed();
-    press('rb'); // a controller press makes it the input first
+    press('right'); // a controller press makes it the input first
     g.setSpeed(1);
     talking(3, 3);
     expect(g.talkCard).toBeNull();
     const seen: (string | null)[] = [];
-    for (let i = 0; i < 5; i++) { press('rb'); g.s.talk!.last = g.s.t; seen.push(g.talkCard); }
+    for (let i = 0; i < 5; i++) { press('right'); g.s.talk!.last = g.s.t; seen.push(g.talkCard); }
     expect(seen).toEqual(['tier', 'heart', 'patience', 'mood', null]);
-    press('lb');
+    press('left');
     expect(g.talkCard).toBe('mood');
     expect(g.speed).toBe(1);
     g.closeMenu();
-    press('rb');
+    press('right');
     expect(g.speed).toBe(2);
   });
 });

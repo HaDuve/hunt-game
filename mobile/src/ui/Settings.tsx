@@ -21,7 +21,7 @@ import { LANGS, LANG_NAME, t, localize, type Lang } from '../../../src/survival/
 // of what it does (decision 153 brings back the words decision 141 cut: the icons alone were guesses).
 const CONTROLS: { k: Controls; icons: string[]; name: string; text: string }[] = localize([
   { k: 'tap', icons: ['tap'], name: 'Tap to move', text: '1 finger · tap to go, tap to use' },
-  { k: 'thumbs', icons: ['stick', 'stick'], name: 'Thumb sticks', text: '2 thumbs · left steers, right acts' },
+  { k: 'thumbs', icons: ['stick', 'stick'], name: 'Thumb sticks', text: '2 thumbs · left steers, right swipes' },
 ]);
 /** The four control modes (controlMode.ts): the one in use is lit. Not buttons: the last control you touch picks the mode. */
 const MODES: { k: ControlMode; icon: string; name: string }[] = localize([

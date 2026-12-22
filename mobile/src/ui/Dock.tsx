@@ -7,7 +7,8 @@ import { CAT, DECK } from '../../../src/survival/names';
 import { Pressable, Text, View } from 'react-native';
 import { Press } from './focus';
 import { feel } from './feel';
-import { PadGlyph } from './glyphs';
+import { PadGlyph, ToolGlyph } from './glyphs';
+import { Letter } from './Letters';
 import Animated from 'react-native-reanimated';
 import { useGame, useGameObj } from './useGame';
 import { TIPS } from '../game/game';
@@ -74,7 +75,7 @@ function Speeds() {
           <Icon e={l} size="md" color={on === i ? T.bg : T.ink2} />
         </Press>
       ))}
-      <PadGlyph btn="rb" size={16} style={{ position: 'absolute', bottom: u(-8), right: u(-6) }} />
+      <ToolGlyph keys="rb" pad="right" style={{ position: 'absolute', bottom: u(-8), right: u(-6) }} />
     </View>
   );
   return (
@@ -86,7 +87,7 @@ function Speeds() {
           <Icon e={l} size="sm" color={on === i ? T.cyan : T.muted} />
         </Press>
       ))}
-      <PadGlyph btn="rb" size={16} style={{ position: 'absolute', bottom: u(-8), right: u(-6) }} />
+      <ToolGlyph keys="rb" pad="right" style={{ position: 'absolute', bottom: u(-8), right: u(-6) }} />
     </View>
   );
 }
@@ -107,7 +108,7 @@ function JokerButton() {
           <Text style={[type.num('sm', '900'), { color: j.draft ? RAW.white : T.bg }]}>{j.draft ? '!' : j.n}</Text>
         </View>
       </Animated.View>
-      <PadGlyph btn="x" size={16} style={{ position: 'absolute', bottom: u(-6), left: u(-6) }} />
+      <ToolGlyph keys="x" pad="rb" style={{ position: 'absolute', bottom: u(-6), left: u(-6) }} />
     </Press>
   );
 }
@@ -115,7 +116,7 @@ function JokerButton() {
 /** The choice sheet: options for what you tapped, docked above the thumb row, never over the map. */
 function Sheet() {
   const g = useGameObj();
-  const m = useGame((x) => { const c = x.curMenu(); return c ? { sel: x.padUsed || x.thumbsOn ? Math.min(x.menuSel, c.items.length - 1) : -1, title: c.title, sub: c.sub, talk: c.talk ?? null, items: c.items.map((i) => ({ icon: i.icon, label: i.label, locked: !!i.locked, progress: i.progress ?? null })) } : null; });
+  const m = useGame((x) => { const c = x.curMenu(); return c ? { letters: x.lettersOn, sel: !x.lettersOn && (x.padUsed || x.thumbsOn) ? Math.min(x.menuSel, c.items.length - 1) : -1, title: c.title, sub: c.sub, talk: c.talk ?? null, items: c.items.map((i) => ({ icon: i.icon, label: i.label, locked: !!i.locked, progress: i.progress ?? null })) } : null; });
   // Same menu with only labels or locks changing (a cooldown ticking) keeps its buttons: no re-animation (decision 86).
   const shape = m ? `${m.title}|${m.items.map((i) => i.icon).join('')}` : '';
   if (!m) return null;
@@ -126,7 +127,7 @@ function Sheet() {
           <MenuTitle text={m.title} />
           {!m.talk && m.sub ? <Text style={type.meta('sm')}>{m.sub}</Text> : null}
         </View>
-        <CloseBtn onPress={() => g.closeMenu()} size={32} />
+        <CloseBtn onPress={() => g.closeMenu()} size={32} pad={m.letters ? 'lb' : 'b'} />
       </View>
       {/* Talking to someone: the status meters get a full-width row of their own (QA notes, Dec 2026). */}
       {m.talk ? <View style={{ paddingBottom: u(8) }}><TalkStrip npc={m.talk.npc} st={m.talk.status} /></View> : null}
@@ -153,6 +154,7 @@ function Sheet() {
                 {it.progress != null ? <ActionRing p={it.progress} /> : null}
               </View>
               <Text style={word('sm', DOLL ? '700' : '600', { textAlign: 'center', lineHeight: u(13.5), color: it.locked ? T.muted : T.ink })}>{it.label}</Text>
+              {m.letters ? <View style={{ position: 'absolute', top: u(-7), right: u(-5) }}><Letter i={i} size={18} /></View> : null}
               {m.sel === i ? <PadGlyph btn="a" size={16} style={{ position: 'absolute', top: u(-6), right: u(-6) }} /> : null}
             </Pressable>
           </Animated.View>

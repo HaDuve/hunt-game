@@ -20,7 +20,8 @@ const FACE: Record<'a' | 'b' | 'x' | 'y', Record<Exclude<PadFamily, 'keys'>, [st
 export const KEYCAP: Partial<Record<PadBtn, string>> = { a: 'E', b: 'Esc', x: 'J', y: 'F', start: 'P', select: 'Tab', lb: ',', rb: '.', up: 'M', down: 'L', map: 'M', log: 'L' };
 const SHOULDER: Partial<Record<PadBtn, Record<Exclude<PadFamily, 'keys'>, string>>> = {
   lb: { xbox: 'LB', ps: 'L1', nintendo: 'L' }, rb: { xbox: 'RB', ps: 'R1', nintendo: 'R' },
-  run: { xbox: 'RT', ps: 'R2', nintendo: 'ZR' },
+  run: { xbox: 'RT', ps: 'R2', nintendo: 'ZR' }, lt: { xbox: 'LT', ps: 'L2', nintendo: 'ZL' },
+  left: { xbox: '◀', ps: '◀', nintendo: '◀' }, right: { xbox: '▶', ps: '▶', nintendo: '▶' },
   start: { xbox: '≡', ps: 'OPT', nintendo: '+' }, select: { xbox: '⧉', ps: 'SHR', nintendo: '−' },
   up: { xbox: '▲', ps: '▲', nintendo: '▲' }, down: { xbox: '▼', ps: '▼', nintendo: '▼' },
   map: { xbox: '▲', ps: '▲', nintendo: '▲' }, log: { xbox: '▼', ps: '▼', nintendo: '▼' },
@@ -55,6 +56,12 @@ export function PadGlyph({ btn, size = 18, family, style }: { btn: PadBtn; size?
       <Text style={font(size * 0.6, '900', { color: doll ? PAL.ink : c, lineHeight: u(size * 0.75) })}>{t}</Text>
     </View>
   );
+}
+
+/** A tool's prompt where the keyboard and a controller differ (decision 205: the letters are for things and choices, so a
+ *  controller keeps its tools on the bumpers and the d-pad). */
+export function ToolGlyph({ keys, pad, size = 16, style }: { keys: PadBtn; pad: PadBtn; size?: number; style?: ViewStyle }) {
+  return <PadGlyph btn={usePadPrompts() === 'keys' ? keys : pad} size={size} style={style} />;
 }
 
 /** Ⓐ on the corner of whatever the gold ring is on: what pressing will press. */
