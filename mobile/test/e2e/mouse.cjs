@@ -1,5 +1,5 @@
 // Mouse controls (QA round 7) in a real browser: left click walks, holding the left button steers toward the cursor and
-// stops on release, right click opens what's under the cursor (and no browser menu), a right click on bare ground stays put.
+// stops on release, right click uses what's under the cursor (its only action, else its menu; no browser menu), a right click on bare ground stays put.
 // node mouse.cjs <webDir> <outDir>
 const { chromium } = require('playwright');
 const serve = require('./serve.cjs');
@@ -36,7 +36,7 @@ const [dir, out] = process.argv.slice(2);
     return null;
   }, [box, want]);
   const freeze = (on) => G((on) => { const g = window.__game; if (on) { g.__sp = g.speed; g.speed = 0; } else g.speed = g.__sp || 1; }, on);
-  // A person on screen: left click walks to them (no chat), right click opens the chat.
+  // A person on screen: left click walks to them (no chat), right click chats (a stranger's only action).
   await freeze(true);
   let hit = await scan('npc') || await scan('thing');
   res.hoverTip = hit?.tip;
@@ -51,7 +51,7 @@ const [dir, out] = process.argv.slice(2);
   await G(() => { window.__ctx = null; window.addEventListener('contextmenu', (e) => { setTimeout(() => { window.__ctx = e.defaultPrevented; }); }, { once: true }); });
   await p.mouse.click(box.x + hit.x, box.y + hit.y, { button: 'right' }); await wait(100);
   res.rightClickMenu = await menu();
-  res.rightClickDbg = await G(() => { const g = window.__game; return { hasMenu: !!g.menu, q: g.s.runner.queue.map((q) => q.kind).join(), mode: g.controlMode, ptr: g.lastPointer }; });
+  res.rightClickDbg = await G(() => { const g = window.__game; return { hasMenu: !!g.menu, q: g.s.runner.queue.map((q) => q.verb ?? q.kind).join(), mode: g.controlMode, ptr: g.lastPointer }; });
   res.contextMenuPrevented = await G(() => window.__ctx);
   await freeze(false); await wait(600);
   await p.screenshot({ path: `${out}/1-right-click-menu.png` });
