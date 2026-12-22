@@ -17,7 +17,8 @@ import { blink, fadeIn, flashAt, flipIn, kick, lvlNum, lvlRays, lvlRing, neonOn,
 import { LEVEL_BURST_MS, LEVEL_NEXT_MS, LEVEL_REEL_STOPS, LEVEL_SPIN_MS } from '../game/game';
 
 const popFloatIn = fadeIn(160);
-import { Info, useHint } from './hint';
+import { Info, useHint, type HintBody } from './hint';
+import { Fill, well } from './hudLook';
 import { CUE_MS, type Pop } from '../game/game';
 import { t } from '../../../src/survival/i18n';
 
@@ -49,9 +50,41 @@ export function RewardStrip() {
   const x = useGame((g) => { const i = g.rewardInfo(); return i && { ...i, k: Math.round(i.k * 50) / 50, breath: Math.round(i.breath * 20) / 20, score: i.score, buffs: activeBuffs(g.s).map((b) => ({ j: b.j, left: Math.ceil(b.left / 5) * 5 })) }; });
   if (!x) return null;
   const breathing = x.sprint || x.breath < 1;
+  const levelHint: HintBody = { title: t('Level {0}', x.level), icon: 'star', tone: T.mint, text: t('Street XP: slipping past hunters, good chats, new looks, lost chases and shards all pay. Each level installs an implant for this run.') };
+  const coverHint: HintBody = { title: t('Cover ×{0}', x.cover), icon: 'hide', tone: T.mint, text: t('Stay in character and every XP gain is multiplied, up to ×5. Anything odd, or a chase, drops it to ×1.') };
+  const buffs = x.buffs.map((b) => (
+    <Info key={b.j} hint={{ title: JOKER_DEFS[b.j].name, sub: t('{0} left', fmtLeft(b.left)), icon: JOKER_DEFS[b.j].icon, tone: T.amber, text: JOKER_DEFS[b.j].text }} label={t('{0}, {1} left', JOKER_DEFS[b.j].name, fmtLeft(b.left))} style={{ flexDirection: 'row', alignItems: 'center', gap: u(2) }}>
+      <Icon e={JOKER_DEFS[b.j].icon} size="xs" color={T.amber} />
+      <Text style={[type.num('xs', '800'), tabular, { color: T.amber }]}>{fmtLeft(b.left)}</Text>
+    </Info>
+  ));
+  if (DOLL) return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8), height: u(20) }}>
+      <Info hint={levelHint} label={t('Level {0}', x.level)} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', minWidth: 0 }}>
+        <Animated.View key={x.level} style={[{ zIndex: 1, height: u(19), paddingHorizontal: u(7), justifyContent: 'center', borderRadius: u(7), borderWidth: 1.5, borderColor: T.bg, backgroundColor: x.picks ? T.amber : T.mint, boxShadow: `inset 0 1.5px 0 ${A.white(0.5)}, inset 0 -2px 0 ${A.black(0.2)}` }, popChip, x.picks ? blink(900, 0.55) : null]}>
+          <Text style={[type.num('xs', '900'), { color: x.picks ? T.amberInk : T.mintInk }]}>{t('LV {0}', x.level)}</Text>
+        </Animated.View>
+        <View style={[well(6), { flex: 1, height: u(11), marginLeft: u(-4), padding: u(2), paddingLeft: u(5) }]}><Fill k={x.k} tone={T.mint} /></View>
+      </Info>
+      {breathing ? (
+        <View accessible accessibilityLabel={t('Breath {0} percent', Math.round(x.breath * 100))} style={{ flexDirection: 'row', alignItems: 'center', gap: u(3) }}>
+          <Icon e="hop" size="xs" color={x.winded ? T.danger : T.cyan} />
+          <View style={[well(6), { width: u(44), height: u(11), padding: u(2) }]}><Fill k={x.breath} tone={x.winded ? T.danger : T.cyan} /></View>
+        </View>
+      ) : null}
+      {buffs}
+      <Info hint={coverHint} label={t('Cover streak times {0}', x.cover)} style={{ flexDirection: 'row', alignItems: 'center', gap: u(4) }}>
+        <View style={[well(6), { flexDirection: 'row', gap: u(2), padding: u(2.5) }]}>
+          {[1, 2, 3, 4, 5].map((i) => <View key={i} style={{ width: u(7), height: u(6), borderRadius: u(2), backgroundColor: i <= x.cover ? (x.cover >= 5 ? T.amber : T.mint) : T.line }} />)}
+        </View>
+        <Text style={[type.num('sm', '900'), { color: x.cover >= 5 ? T.amber : x.cover > 1 ? T.mint : T.ink2 }]}>{`×${x.cover}`}</Text>
+      </Info>
+      <Text accessibilityLabel={t('Score {0}', x.score)} style={[type.num('base', '900'), tabular, { minWidth: u(38), textAlign: 'right' }]}>{x.score.toLocaleString('en-US')}</Text>
+    </View>
+  );
   return (
     <View style={[glass, { flexDirection: 'row', alignItems: 'center', gap: u(8), paddingHorizontal: u(8), height: u(24) }]}>
-      <Info hint={{ title: t('Level {0}', x.level), icon: 'star', tone: T.mint, text: t('Street XP: slipping past hunters, good chats, new looks, lost chases and shards all pay. Each level installs an implant for this run.') }} label={t('Level {0}', x.level)} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: u(6), minWidth: 0 }}>
+      <Info hint={levelHint} label={t('Level {0}', x.level)} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: u(6), minWidth: 0 }}>
         <Animated.View key={x.level} style={[{ paddingHorizontal: u(5), height: u(16), borderRadius: u(r.xs), justifyContent: 'center', backgroundColor: x.picks ? T.amber : `${T.mint}22`, borderWidth: 1, borderColor: x.picks ? T.amber : `${T.mint}88` }, popChip, x.picks ? blink(900, 0.55) : null]}>
           <Text style={[type.num('xs', '900'), { color: x.picks ? T.amberInk : T.mint }]}>{t('LV {0}', x.level)}</Text>
         </Animated.View>
@@ -67,13 +100,8 @@ export function RewardStrip() {
           </View>
         </View>
       ) : null}
-      {x.buffs.map((b) => (
-        <Info key={b.j} hint={{ title: JOKER_DEFS[b.j].name, sub: t('{0} left', fmtLeft(b.left)), icon: JOKER_DEFS[b.j].icon, tone: T.amber, text: JOKER_DEFS[b.j].text }} label={t('{0}, {1} left', JOKER_DEFS[b.j].name, fmtLeft(b.left))} style={{ flexDirection: 'row', alignItems: 'center', gap: u(2) }}>
-          <Icon e={JOKER_DEFS[b.j].icon} size="xs" color={T.amber} />
-          <Text style={[type.num('xs', '800'), tabular, { color: T.amber }]}>{fmtLeft(b.left)}</Text>
-        </Info>
-      ))}
-      <Info hint={{ title: t('Cover ×{0}', x.cover), icon: 'hide', tone: T.mint, text: t('Stay in character and every XP gain is multiplied, up to ×5. Anything odd, or a chase, drops it to ×1.') }} label={t('Cover streak times {0}', x.cover)} style={{ flexDirection: 'row', alignItems: 'center', gap: u(5) }}>
+      {buffs}
+      <Info hint={coverHint} label={t('Cover streak times {0}', x.cover)} style={{ flexDirection: 'row', alignItems: 'center', gap: u(5) }}>
         <Pips n={x.cover} of={5} color={x.cover >= 5 ? T.amber : T.mint} size={6} gap={3} />
         <Text style={[type.num('sm', '800'), { color: x.cover >= 5 ? T.amber : x.cover > 1 ? T.mint : T.muted }]}>{`×${x.cover}`}</Text>
       </Info>

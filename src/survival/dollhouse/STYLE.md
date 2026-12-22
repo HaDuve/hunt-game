@@ -232,3 +232,17 @@ Title, save slots, settings, leaderboard, loadout, deploy map, city map, level-u
 | Width | One 400 pt column. The loadout widens to 636 from 1200 pt so nothing scrolls |
 
 Pictures of every screen: `mobile/test/e2e/menus.cjs`.
+
+## 19. HUD
+
+The bars, dock, choice sheet, thumb controls, log, hack hand, tips and hover cards. Parts live in `mobile/src/ui/hudLook.tsx`, on top of the shared surfaces and keys in `theme.ts` and `kit.tsx`.
+
+| Rule | How |
+|---|---|
+| One console, not three strips | Clock and place, needs, and level share one plum plate; the city never shows between rows |
+| Three depths, one meaning each | Raised key: press it. Sunk well: read it, or it is locked. Flat plate: neither |
+| Warm for hands, neon for the corp | The parts you hold (speed switch, stick cap) are cream. Stars, shards and ping sit on a dark sign board and light up only when something is on |
+| Needs are glass tubes growing out of their icon | Colour says how urgent. Empty: the tube fills with danger red and counts down |
+| Glow means "now" | Lit stars, a ping landing, an outfit the hunters know. A key that is merely ready gets a coloured edge, no glow |
+| Fits at 200 % and in German | Below 350 points wide the sun icon goes and the board tightens; long district names step down in size |
+| Free places in the thumb menu show as empty sockets; up to six choices take two wide columns, up to four also grow taller, so words fit | The box never changes size, so it should not look unfinished |
