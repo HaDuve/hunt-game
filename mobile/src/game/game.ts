@@ -26,7 +26,7 @@ import {
 import { glide } from '../../../src/survival/simCore';
 import { RARITY, SKILLS as IMPLANTS, coverMult, levelNeed, pickSkill, runScore, runSummary, skillOffer } from '../../../src/survival/rpg';
 import { TALK_STATS, talkStatus, type TalkStat, type TalkStatus } from '../../../src/survival/talkStatus';
-import { ControlModeResolver, showsPrompts, type ControlMode, type InputNote, type PointerKind } from './controlMode';
+import { ControlModeResolver, schemeOf, showsPrompts, type ControlMode, type ControlScheme, type InputNote, type PointerKind } from './controlMode';
 import { Board, type BoardKind, type BoardRow, type Standing } from './board';
 import { chooseLook } from '../../../src/survival/dollhouse/look';
 import * as shots from '../../../src/survival/dollhouse/shots';
@@ -127,6 +127,8 @@ export const LEVEL_BURST_MS = 1400, LEVEL_NEXT_MS = 750;
 export const LEVEL_SPIN_MS = 2500, LEVEL_REEL_STOPS = [0.62, 0.81, 1] as const;
 /** How long a waiting level-up holds after a chat or a chase ends, so the screen doesn't slam in on the last line. */
 export const LEVEL_CALM_MS = 1200;
+/** The controls card's key among the tips already seen. */
+const CONTROLS_SEEN = 'controls';
 /** The beat after a pause menu (map, log, jokers, settings) closes before the next busy state takes the screen. */
 export const MENU_CALM_MS = 400;
 /** Why a chat or sleep can't start: a chase is on (busy states take turns; the chase can't wait). */
@@ -271,6 +273,8 @@ export class Game {
   get introSeen(): boolean { return this.profile.introSeen; }
   get settings(): Settings { return this.profile.settings; }
   settingsOpen = false;
+  /** The controls card (decision 200): the first run holds just before GO until Continue. */
+  controlsOpen = false;
   /** The connected controller's name, if any (browser Gamepad API). */
   padName: string | null = null;
   /** The controller button just pressed, for the live legend in settings. */
@@ -279,6 +283,10 @@ export class Game {
    *  Every prompt, the focus ring, the cursor, hover effects and the thumb sticks read this. */
   input!: ControlModeResolver;
   get controlMode(): ControlMode { return this.input.mode; }
+  /** What the controls legend explains: the mode, with a mouse and a tapping finger told apart. */
+  get controlScheme(): ControlScheme { return schemeOf(this.input.mode, this.input.pointer, this.finePointer); }
+  /** A finger plays here, or could: the tap / thumb sticks choice shows in settings. On a computer it hides (owner, Dec 2026). */
+  get touchLayouts() { return !this.finePointer || this.input.pointer === 'touch' || this.thumbsOn; }
   /** The last pointer that pressed something: a mouse click, or a finger. */
   get lastPointer(): PointerKind | null { return this.input.pointer; }
   /** A controller or keyboard drives the game: menus show a highlighted choice, prompts and the ring show. */
@@ -377,7 +385,7 @@ export class Game {
   private last = 0;
   private deployTimer = 0;
 
-  constructor(store: Store, private clk: Clock = { now: () => performance.now(), setTimeout: (f, ms) => setTimeout(f, ms) }, finePointer = false) {
+  constructor(store: Store, private clk: Clock = { now: () => performance.now(), setTimeout: (f, ms) => setTimeout(f, ms) }, private finePointer = false) {
     this.board = new Board(store);
     this.profile = new Profile(store, finePointer);
     this.runSeed = this.newSeed();
@@ -426,7 +434,7 @@ export class Game {
   /** Overlays from the dock pause the game; the speed buttons show ❚❚ while they're open. */
   shownSpeed() { return this.tip || this.paused() ? 0 : this.speed; }
   /** An overlay holds the clock: map, log, jokers or settings (not while travelling). */
-  paused() { return this.settingsOpen || !!this.lvl || (!this.s.travel && (this.mapOpen || this.logOpen || this.jOpen)); }
+  paused() { return this.settingsOpen || this.controlsOpen || !!this.lvl || (!this.s.travel && (this.mapOpen || this.logOpen || this.jOpen)); }
   setLayout(w: number, h: number, top: number, bottom: number) {
     this.view.w = w; this.view.h = h; this.layout = { top, bottom };
   }
@@ -793,6 +801,7 @@ export class Game {
   back(): boolean {
     if (this.aliasDraft !== null) { this.cancelAlias(); return true; }
     if (this.screen === 'intro') { this.introDone(); return true; }
+    if (this.controlsOpen) { if (this.settingsOpen) this.closeSettings(); else this.closeControls(); return true; }
     if (this.screen === 'breakout' || this.breakout) { this.breakoutSkip(); return true; }
     if (this.screen === 'slots') { this.closeSlots(); return true; }
     if (this.boardOpen) { this.closeBoard(); return true; }
@@ -1396,6 +1405,7 @@ export class Game {
       get padUsed() { return g.padUsed; },
       get screen() { return g.screen; },
       get settingsOpen() { return g.settingsOpen; },
+      get controlsOpen() { return g.controlsOpen; },
       get levelUp() { return !!g.lvl; },
       get jokersOpen() { return g.jOpen; },
       get mapOpen() { return g.mapOpen; },
@@ -1419,7 +1429,7 @@ export class Game {
     const fn = this.focusNav;
     switch (c.t) {
       case 'padName': this.padName = c.name; this.emit(); return;
-      case 'padLit': this.padLit = c.btn; if (this.settingsOpen) this.emit(); return;
+      case 'padLit': this.padLit = c.btn; if (this.settingsOpen || this.controlsOpen) this.emit(); return;
       case 'sprint': this.sprintKey = c.on; return;
       case 'mode': this.noteInput(c.note, now); return;
       case 'ringShow': fn?.show(); return;
@@ -1464,7 +1474,7 @@ export class Game {
 
   // ---------- runs ----------
   loadRun(seed: number, plan: RunSetup) {
-    this.breakout = null; this.goAt = 0; this.relax = null; this.tipsAfter = 0;
+    this.breakout = null; this.controlsOpen = false; this.goAt = 0; this.relax = null; this.tipsAfter = 0;
     this.s = newSim(seed, plan); colourRivals(this.s, this.meta.you.hood); this.speed = 0; resetAnims(); resetRender('run'); setRunnerHood(HOODS[this.meta.you.hood]?.c); this.menu = null; this.mapOpen = false; this.trip = null; this.endAt = 0; this.catchAt = 0; this.catchSeen = [];
     this.usedThisRun = new Set(); this.waypoints = []; this.gpsPin = null;
     this.spottedThisRun = false; this.spotFreezeUntil = 0; this.alert = null;
@@ -1765,7 +1775,7 @@ export class Game {
   private tipsAfter = 0;
   private runBreakout(now: number) {
     const b = this.breakout;
-    if (!b) return;
+    if (!b || this.controlsOpen) return;
     const e = now - b.t0;
     for (const w of b.walkers) {
       const k = Math.floor(Math.max(0, e - w.delay) * BREAKOUT.walk / 1000);
@@ -1781,21 +1791,35 @@ export class Game {
   breakoutSkip() {
     if (this.screen === 'breakout') this.breakoutStreet();
     const b = this.breakout;
-    if (!b) return;
+    if (!b || this.controlsOpen) return;
     for (const w of b.walkers) if (w.path.length) w.set({ ...w.path[w.path.length - 1] });
-    this.breakoutGo();
-    this.tipsAfter = 0;
+    this.breakoutGo(true);
   }
   /** GO: the clock starts, the crew scatters (their first tick lets them go), and you have control. */
-  private breakoutGo() {
+  private breakoutGo(skipped = false) {
     const b = this.breakout;
     if (!b) return;
     for (const w of b.walkers) if (w.path.length) w.set({ ...w.path[w.path.length - 1] });
+    // A new player's first run holds here for the controls (decision 200): nothing has moved yet, and GO comes on Continue.
+    if (this.meta.runs === 0 && !this.tipsOff && !this.tipsSeen.has(CONTROLS_SEEN)) {
+      this.controlsOpen = true; this.controlsSkipped = skipped;
+      sfx.sfx('open'); this.emit();
+      return;
+    }
     this.breakout = null;
     this.goAt = this.clk.now();
-    this.tipsAfter = this.goAt + BREAKOUT.tips;
+    this.tipsAfter = skipped ? 0 : this.goAt + BREAKOUT.tips;
     sfx.boom(0.9); sfx.whoosh(2); sfx.buzz([30, 40, 80]);
     this.land();
+  }
+  /** The opening was skipped, not played through, when the controls card came up. */
+  private controlsSkipped = false;
+  /** Continue on the controls card: remembered with the tips (so "show tips again" and a new player bring it back), then GO. */
+  closeControls() {
+    if (!this.controlsOpen) return;
+    this.controlsOpen = false;
+    this.tipsSeen.add(CONTROLS_SEEN); this.saveTips();
+    this.breakoutGo(this.controlsSkipped);
   }
   /** The run is on: back to the normal zoom, location card, control. */
   land() {
@@ -1981,7 +2005,7 @@ export class Game {
     if (this.speed === 0) this.speed = 1;
     this.emit();
   }
-  skipTips() { this.tipsOff = true; this.tip = null; }
+  skipTips() { this.tipsOff = true; this.tip = null; this.closeControls(); }
 
   /** What the reward strip under the needs shows. */
   rewardInfo() {
@@ -2148,7 +2172,7 @@ export class Game {
     this.cues.updateToasts(now);
     this.dt = dtMs;
     // The HUD follows the clock and needs at 15 Hz; anything event-like (a toast, tip, card, overlay) shows the same frame.
-    const sig = `${this.screen}|${this.tip?.key}|${this.pops.length ? this.pops[this.pops.length - 1].id : 0}|${this.beat?.id}|${this.dayCard?.id}|${this.radio?.id}|${this.fx?.id}|${this.loccard?.id}|${this.alertbar}|${this.flash}|${this.jOpen}|${this.lvl?.id}${this.lvl?.phase}|${this.mapOpen}|${this.logOpen}|${this.settingsOpen}|${this.menu ? 1 : 0}|${Object.values(this.flags).join()}|${s.runner.queue.length}`;
+    const sig = `${this.screen}|${this.tip?.key}|${this.pops.length ? this.pops[this.pops.length - 1].id : 0}|${this.beat?.id}|${this.dayCard?.id}|${this.radio?.id}|${this.fx?.id}|${this.loccard?.id}|${this.alertbar}|${this.flash}|${this.jOpen}|${this.lvl?.id}${this.lvl?.phase}|${this.mapOpen}|${this.logOpen}|${this.settingsOpen}|${this.controlsOpen}|${this.menu ? 1 : 0}|${Object.values(this.flags).join()}|${s.runner.queue.length}`;
     if (sig !== this.uiSig || now - this.lastEmit >= 66) { this.uiSig = sig; this.lastEmit = now; this.emit(); }
     return true;
   }
@@ -2333,6 +2357,7 @@ export class Game {
   /** The opening's count (decision 154): 3, 2, 1 in big numbers on the beat, then GO as the crew scatters. No other words. */
   private countdown(ctx: CanvasRenderingContext2D, now: number) {
     const b = this.breakout, view = this.view;
+    if (this.controlsOpen) return;
     let label = '', u = 0;
     if (b) {
       const e = now - b.t0 - BREAKOUT.count;

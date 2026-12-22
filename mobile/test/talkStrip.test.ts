@@ -31,7 +31,7 @@ let clk: FakeClock, g: Game;
 beforeEach(() => { clk = new FakeClock(); g = new Game(memStore(), clk); g.setLayout(390, 844, 90, 700); });
 const render = (el: ReactElement) => renderToStaticMarkup(h(GameContext.Provider, { value: g }, el));
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
-const deployed = () => { g.enter(); g.introDone(); g.deploy(); clk.advance(200 + 4 * DEPLOY.step + 1000, g); g.skipLineup(); g.breakoutSkip(); clk.advance(CINE.ms + 300, g); g.skipTips(); g.tip = null; };
+const deployed = () => { g.enter(); g.introDone(); g.deploy(); clk.advance(200 + 4 * DEPLOY.step + 1000, g); g.skipLineup(); g.breakoutSkip(); g.closeControls(); clk.advance(CINE.ms + 300, g); g.skipTips(); g.tip = null; };
 /** Someone beside you, already talking, with `left` of `max` patience. */
 const talking = (left: number, max: number, affinity = 1) => {
   const s = g.s, n = s.npcs.find((x) => x.district === s.d && !x.staff && !x.fixer)!;

@@ -29,6 +29,8 @@ export interface InputCtx {
   /** 'none' on the street; any other value is a cover screen. */
   readonly screen: string;
   readonly settingsOpen: boolean;
+  /** The controls card before the first run's GO. */
+  readonly controlsOpen: boolean;
   readonly levelUp: boolean;
   readonly jokersOpen: boolean;
   readonly mapOpen: boolean;
@@ -154,7 +156,7 @@ export class InputRouter {
     // Cover screens and overlays: the stick or d-pad moves the gold focus ring between buttons; Ⓐ presses the ringed one
     // (holding it on the hold-to-deploy button); Ⓑ backs out (decision 118).
     if (c.padUsed) yield { t: 'ringShow' };
-    const uiUp = c.screen !== 'none' || c.settingsOpen || c.levelUp || c.jokersOpen || c.mapOpen || c.logOpen || c.overview || c.tip;
+    const uiUp = c.screen !== 'none' || c.settingsOpen || c.controlsOpen || c.levelUp || c.jokersOpen || c.mapOpen || c.logOpen || c.overview || c.tip;
     const aDown = f.down.has('a') || f.down.has('start'), aWas = prev.has('a') || prev.has('start');
     // Pushing past the edge: a hold, never a tap, closes the menu (decision 136).
     if (!dir || (c.edgePush && c.edgePush.dir !== dir) || !edgeClosable(c)) yield { t: 'edge', dir: null };

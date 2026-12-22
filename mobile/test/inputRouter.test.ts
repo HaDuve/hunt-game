@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { EDGE_CLOSE_MS, InputRouter, STEER, edgeClosable, menuStep, type Command, type InputCtx, type PadBtn, type PadFrame } from '../src/game/inputRouter';
 
 const street: InputCtx = {
-  padName: 'Pad', padLit: null, padUsed: true, screen: 'none', settingsOpen: false, levelUp: false, jokersOpen: false,
+  padName: 'Pad', padLit: null, padUsed: true, screen: 'none', settingsOpen: false, controlsOpen: false, levelUp: false, jokersOpen: false,
   mapOpen: false, logOpen: false, overview: false, tip: false, inRun: true, travel: false, menuOpen: false, talkMenu: false,
   edgePush: null, ringActive: false,
 };

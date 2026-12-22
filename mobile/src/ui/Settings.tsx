@@ -1,18 +1,18 @@
-// Settings (decision 116): controls (tap to move, or thumb sticks), interface size with a live preview, controller status and
-// button map, sound, tips.
+// Settings (decision 116): controls (tap to move, or thumb sticks), interface size with a live preview, controller status, the
+// legend of the control in use (Controls.tsx), sound, tips.
 // Opens from the title, the 📜 log during a run, or the controller's View/Select button; the run pauses while it is open.
-import { CAT } from '../../../src/survival/names';
-import { useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, Text, View, type GestureResponderEvent } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Platform, Pressable, ScrollView, Text, View, type GestureResponderEvent, type ViewStyle } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useGame, useGameObj } from './useGame';
 import { FocusLevel, measure, Press } from './focus';
-import { A, DOLL, DP, font, glass, keycap, maxFit, mix, panel, r, T, TOUCH, monoFace, type, u, uiScale, UI_MAX, UI_MIN, ut, useViewport, wellBox, word } from './theme';
+import { A, DOLL, DP, font, glass, keycap, maxFit, mix, panel, r, T, TOUCH, type, u, uiScale, UI_MAX, UI_MIN, ut, useViewport, wellBox, word } from './theme';
 import { Icon } from './Icon';
 import { Badge, Btn, CloseBtn, Meter, MicroGrid } from './kit';
 import { blink, fadeIn, rise } from './anim';
 import * as sfx from '../../../src/survival/audio';
-import { snapUi, type Controls, type PadBtn } from '../game/game';
+import { snapUi, type Controls } from '../game/game';
+import { ControlsLegend } from './Controls';
 import type { ControlMode } from '../game/controlMode';
 import { dollhouse, lookOffered } from '../../../src/survival/dollhouse/look';
 import { LANGS, LANG_NAME, t, localize, type Lang } from '../../../src/survival/i18n';
@@ -30,20 +30,14 @@ const MODES: { k: ControlMode; icon: string; name: string }[] = localize([
 ]);
 /** The colour of what is switched on: neon cyan in the noir look, lamp amber in the dollhouse. */
 const ON = DOLL ? T.amber : T.cyan;
-type Bind = [string, string[], string, PadBtn?];
-// Interactability pass (Dec 2026): Ⓐ does the one glowing thing, Ⓨ opens everything else nearby; the map and log moved to the d-pad.
-const PAD_MAP: Bind[] = localize([
-  ['L stick', ['walk'], 'Move'], ['Ⓐ', ['hand'], 'Act', 'a'], ['Ⓨ', ['more'], 'More nearby', 'y'], ['Ⓑ', ['chevL'], 'Back', 'b'], ['Ⓧ', [CAT.joker.glyph], CAT.joker.Many, 'x'],
-  ['D-pad ▲', ['map'], 'City map', 'up'], ['D-pad ▼', ['log'], 'Log', 'down'], ['LB · RB', ['fast'], 'Speed', 'rb'], ['Start', ['pause'], 'Pause', 'start'], ['View', ['gear'], 'Settings', 'select'],
-]);
-const KEY_MAP: Bind[] = localize([
-  ['WASD · ←↑↓→', ['walk'], 'Move'], ['E', ['hand'], 'Act', 'a'], ['F', ['more'], 'More nearby', 'y'], ['Esc', ['chevL'], 'Back', 'b'], ['J', [CAT.joker.glyph], CAT.joker.Many, 'x'], ['M', ['map'], 'City map', 'map'], ['L', ['log'], 'Log', 'log'], ['P', ['pause'], 'Pause', 'start'], ['Tab', ['gear'], 'Settings', 'select'],
-]);
-
 export function SettingsSheet({ insets }: { insets: { top: number; bottom: number } }) {
   const g = useGameObj();
   const { width, height } = useViewport();
-  const st = useGame((x) => (x.settingsOpen ? { controls: x.settings.controls, ui: x.settings.ui, look: lookOffered() ? dollhouse() : null, pad: x.padName, mus: sfx.musicOn, snd: sfx.soundOn, vib: sfx.vibrateOn, lit: x.padLit, mode: x.controlMode, tips: x.tipsSeen.size, run: x.started && !x.s.result, lang: x.settings.lang } : null));
+  const st = useGame((x) => (x.settingsOpen ? { controls: x.settings.controls, ui: x.settings.ui, look: lookOffered() ? dollhouse() : null, pad: x.padName, mus: sfx.musicOn, snd: sfx.soundOn, vib: sfx.vibrateOn, touch: x.touchLayouts, mode: x.controlMode, tips: x.tipsSeen.size, run: x.started && !x.s.result, lang: x.settings.lang } : null));
+  // On a computer the tap / thumb sticks choice stays out of the way until Twin stick is pressed (owner, Dec 2026).
+  const [sticks, setSticks] = useState(false);
+  const open = !!st;
+  useEffect(() => { if (!open) setSticks(false); }, [open]);
   if (!st) return null;
   const web = Platform.OS === 'web';
   return (
@@ -61,8 +55,8 @@ export function SettingsSheet({ insets }: { insets: { top: number; bottom: numbe
           </View>
         </View>
         <ScrollView contentContainerStyle={{ padding: u(16), paddingTop: u(8), gap: u(10) }}>
-          <ModeRow mode={st.mode} />
-          <View style={{ flexDirection: 'row', gap: u(8) }} accessibilityRole="radiogroup">
+          <ModeRow mode={st.mode} onSticks={st.touch ? undefined : () => setSticks((v) => !v)} />
+          {st.touch || sticks ? <View style={{ flexDirection: 'row', gap: u(8) }} accessibilityRole="radiogroup">
           {CONTROLS.map((c) => {
             const on = st.controls === c.k;
             return (
@@ -79,7 +73,9 @@ export function SettingsSheet({ insets }: { insets: { top: number; bottom: numbe
               </Press>
             );
           })}
-          </View>
+          </View> : null}
+          <ControlsLegend />
+          {web ? <Text style={type.body('sm')}>{t('Use another control and this list follows.')}</Text> : null}
 
           <Rule />
           <UiSizePicker size={st.ui} onPick={(k) => g.setUiSize(k)} />
@@ -93,11 +89,6 @@ export function SettingsSheet({ insets }: { insets: { top: number; bottom: numbe
                 : <Text style={[type.body('md'), { flexShrink: 1 }]}>{t('Connect a controller and press any button.')}</Text>}
               {st.pad ? <Icon e="check" size="md" color={T.mint} weight={3} /> : null}
             </View>
-            <Keys map={PAD_MAP} lit={st.lit} />
-          </>) : null}
-          {web ? (<>
-            <Rule />
-            <Keys map={KEY_MAP} lit={st.lit} />
           </>) : null}
 
           {st.look !== null ? (<>
@@ -129,17 +120,21 @@ export function SettingsSheet({ insets }: { insets: { top: number; bottom: numbe
   );
 }
 
-/** Which control mode is on: the last control used wins, so this only shows it (use a control to switch). */
-const ModeRow = ({ mode }: { mode: ControlMode }) => (
-  <View accessible accessibilityLabel={t('Control mode: {0}. The last control you use wins.', MODES.find((m) => m.k === mode)?.name)} style={{ flexDirection: 'row', gap: u(6) }}>
+/** Which control mode is on: the last control used wins, so this only shows it (use a control to switch). `onSticks`: the
+ *  Twin stick tile is a button that shows or hides the touch layouts, where they are hidden. */
+const ModeRow = ({ mode, onSticks }: { mode: ControlMode; onSticks?: () => void }) => (
+  <View accessible={!onSticks} accessibilityLabel={t('Control mode: {0}. The last control you use wins.', MODES.find((m) => m.k === mode)?.name)} style={{ flexDirection: 'row', gap: u(6) }}>
     {MODES.map((m) => {
       const on = m.k === mode;
-      return (
-        <View key={m.k} style={{ flex: 1, alignItems: 'center', gap: u(4), paddingVertical: u(8), borderRadius: u(r.sm), borderWidth: 1, borderColor: on ? `${T.amber}99` : T.line, backgroundColor: on ? `${T.amber}14` : 'transparent', ...(DOLL ? { ...wellBox, borderWidth: 1.5, ...(on ? { backgroundColor: mix(DP.plum, T.amber, 0.2) } : { opacity: 0.75, borderColor: 'transparent' }) } : null) }}>
+      const press = m.k === 'twinstick' ? onSticks : undefined;
+      const box: ViewStyle = { flex: 1, alignItems: 'center', gap: u(4), paddingVertical: u(8), borderRadius: u(r.sm), borderWidth: 1, borderColor: on ? `${T.amber}99` : T.line, backgroundColor: on ? `${T.amber}14` : 'transparent', ...(DOLL ? { ...wellBox, borderWidth: 1.5, ...(on ? { backgroundColor: mix(DP.plum, T.amber, 0.2) } : { opacity: 0.75, borderColor: 'transparent' }) } : null) };
+      const face = (<>
           <Icon e={m.icon} size="lg" color={on ? T.amber : T.muted} />
           <Text style={font('xs', '700', { color: on ? T.amber : T.muted, textAlign: 'center' })} numberOfLines={1}>{m.name}</Text>
-        </View>
-      );
+      </>);
+      return press
+        ? <Press key={m.k} accessibilityRole="button" accessibilityLabel={t('Touch controls: tap or thumb sticks')} onPress={press} style={[box, { cursor: 'pointer' } as never]}>{face}</Press>
+        : <View key={m.k} style={box}>{face}</View>;
     })}
   </View>
 );
@@ -165,19 +160,6 @@ const LangPicker = ({ lang, onPick }: { lang: Lang; onPick: (l: Lang) => void })
 );
 /** A hairline between groups: the groups are their contents, no headings. */
 const Rule = () => <View style={{ height: u(1), backgroundColor: T.line, marginVertical: u(4) }} />;
-/** Buttons or keys as keycaps beside the icon of what they do, two to a row. */
-/** Live: the row of the button being pressed lights up, so a player can try each one. */
-const Keys = ({ map, lit }: { map: Bind[]; lit?: PadBtn | null }) => (
-  <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: u(8) }}>
-    {map.map(([b, icons, what, btn]) => (
-      <View key={b} accessible accessibilityLabel={`${b}: ${what}`} style={{ width: '50%', flexDirection: 'row', gap: u(8), alignItems: 'center', paddingRight: u(6) }}>
-        <View style={{ minWidth: u(60), alignItems: 'flex-start' }}><Text style={font('xs', '800', { color: btn && (lit === btn || (btn === 'rb' && lit === 'lb')) ? T.amberInk : T.ink, ...monoFace('800'), paddingHorizontal: u(5), paddingVertical: u(2), borderRadius: u(r.xs), borderWidth: 1, borderColor: DOLL ? DP.ink : T.lineHi, ...(DOLL ? { boxShadow: `inset 0 1px 0 ${A.cream(0.3)}, 0 2px 0 ${DP.ink}` } as object : null), backgroundColor: btn && (lit === btn || (btn === 'rb' && lit === 'lb')) ? T.amber : T.wellHi, overflow: 'hidden' })}>{b}</Text></View>
-        <View style={{ flexDirection: 'row', gap: u(4) }}>{icons.map((e, i) => <Icon key={i} e={e} size="md" color={T.ink} />)}</View>
-        <Text style={[type.body('sm'), { flexShrink: 1 }]} numberOfLines={2}>{what}</Text>
-      </View>
-    ))}
-  </View>
-);
 /** An on/off switch row: cyan when on, quiet when off. */
 const Toggle = ({ label, on, onPress, icon }: { label: string; on: boolean; onPress: () => void; icon: string }) => (
   <Press accessibilityRole="switch" accessibilityLabel={label} accessibilityState={{ checked: on }} onPress={onPress} style={(ps) => [{ flex: 1, minHeight: u(TOUCH), borderRadius: u(r.sm), flexDirection: 'row', alignItems: 'center', gap: u(9), paddingHorizontal: u(12), borderWidth: 1,

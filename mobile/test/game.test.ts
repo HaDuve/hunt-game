@@ -55,7 +55,7 @@ const deployed = (dayCard = false) => {
   g.enter(); g.introDone(); g.deploy();
   clk.advance(200 + 4 * DEPLOY.step + 1000, g);
   g.skipLineup();
-  g.breakoutSkip();
+  g.breakoutSkip(); g.closeControls();
   if (!dayCard) g.dayPending = null;
   return g;
 };
@@ -158,6 +158,7 @@ describe('entrance', () => {
     expect(g.speed).toBe(0);
     expect(g.flags.deploying).toBe(true);
     clk.advance(BREAKOUT.count + 3 * BREAKOUT.beat + 50, g);
+    g.closeControls(); // the first run's controls card (decision 200)
     expect(g.breakout).toBe(null);
     expect(g.speed).toBe(1);
     expect(g.loccard?.title).toMatch(/[A-Z]/);
@@ -174,13 +175,13 @@ describe('entrance', () => {
   it('skipping the opening goes straight to GO, once', () => {
     g.enter(); g.introDone(); g.deploy();
     g.skipLineup();
-    g.breakoutSkip();
+    g.breakoutSkip(); g.closeControls();
     const flash = g.flash, go = g.goAt;
     expect(g.screen).toBe('none');
     expect(g.breakout).toBe(null);
     expect(g.speed).toBe(1);
     clk.advance(3000, g);
-    g.breakoutSkip();
+    g.breakoutSkip(); g.closeControls();
     expect(g.flash).toBe(flash);
     expect(g.goAt).toBe(go);
   });
@@ -218,6 +219,7 @@ describe('entrance', () => {
     expect(g.breakout).not.toBe(null);
     expect(g.speed).toBe(0);
     clk.advance(BREAKOUT.count + 3 * BREAKOUT.beat + 50, g);
+    g.closeControls(); // the first run's controls card (decision 200)
     expect(g.breakout).toBe(null);
     expect(g.speed).toBe(1);
   });
@@ -251,7 +253,7 @@ describe('entrance', () => {
     g.enter(); g.introDone(); g.deploy(); g.skipLineup();
     clk.advance(1000, g);
     expect(g.hideoutNow()?.id).toBe('table');
-    g.breakoutSkip();
+    g.breakoutSkip(); g.closeControls();
     expect(g.screen).toBe('none');
     expect(g.hideoutNow()).toBe(null);
     expect(g.breakout).toBe(null);
@@ -393,7 +395,7 @@ describe('tips', () => {
     clk.advance(400, g);
     g.dismissTip(true);
     expect(g.tipsOff).toBe(true);
-    expect(JSON.parse(store.m.get('stc-tips-v1')!).sort()).toEqual(Object.keys(TIPS).sort());
+    expect(JSON.parse(store.m.get('stc-tips-v1')!).sort()).toEqual([...Object.keys(TIPS), 'controls'].sort());
     g.replayTips();
     expect(g.tipsOff).toBe(false);
     expect(JSON.parse(store.m.get('stc-tips-v1')!)).toEqual([]);
@@ -1573,6 +1575,7 @@ describe('the intro as one take (decision 162, reworked)', () => {
     expect(g.hideoutNow()).toBe(null);
     expect(g.breakout).not.toBe(null);
     clk.advance(BREAKOUT.count + 3 * BREAKOUT.beat + 50, g);
+    g.closeControls(); // the first run's controls card (decision 200)
     expect(g.breakout).toBe(null);
     expect(g.speed).toBe(1);
   });
