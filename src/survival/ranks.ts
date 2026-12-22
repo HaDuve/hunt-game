@@ -136,7 +136,7 @@ export const SKILLS: Record<CorpSkill, { icon: string; name: string; who: 'boss'
   uplink: { icon: '📡', name: 'Satellite uplink', who: 'boss', when: 'between', text: 'Pings land 15% tighter.', unlock: 'Learned from a catch.' },
   reinforce: { icon: '📻', name: 'Reinforcements', who: 'boss', when: 'between', text: '"All units" brings hunters from next door more often (+5 points).', unlock: 'Learned from a catch.' },
   dragnet: { icon: '🚨', name: 'Dragnet', who: 'boss', when: 'run', text: 'The boss may send one more hunter where you were pinged (3 instead of 2).', unlock: 'Unlocks on day 4 of a run.' },
-  pincer: { icon: '🛡', name: 'Pincer', who: 'elite', when: 'between', text: 'An elite\'s squad holds its cut-off 40% longer after a sighting.', unlock: 'Learned from a catch.' },
+  pincer: { icon: 'jaws', name: 'Pincer', who: 'elite', when: 'between', text: 'An elite\'s squad holds its cut-off 40% longer after a sighting.', unlock: 'Learned from a catch.' },
   climber: { icon: '🦎', name: 'Roof drills', who: 'elite', when: 'between', text: 'Elites leap roof gaps after you, not just climb ladders.', unlock: 'Learned from a catch.' },
   sweep: { icon: '🔦', name: 'Grid sweep', who: 'elite', when: 'run', text: 'Searches in this elite\'s district widen 15% faster.', unlock: 'Unlocks for an elite whose district loses you in a chase.' },
   marked: { icon: '🎯', name: 'Marked', who: 'elite', when: 'run', text: 'This elite notices you 10% further away.', unlock: 'Unlocks for an elite who spots you twice in a run.' },
