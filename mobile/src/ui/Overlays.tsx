@@ -19,8 +19,9 @@ import { GPS } from '../../../src/survival/render';
 import { pinOnPlan } from '../../../src/survival/gpsPin';
 import { useGame, useGameObj } from './useGame';
 import { FocusLevel, Press } from './focus';
-import { A, C, font, grad, panel, r, RAW, sans, T, type, u } from './theme';
+import { A, C, DOLL, font, grad, panel, r, RAW, sans, T, type, u } from './theme';
 import { Icon, IconG, IconText, splitLead } from './Icon';
+import { HR, hudKey, token, well } from './hudLook';
 import { Badge, Btn, CloseBtn, IconBtn, Kicker, MicroGrid, Paused, Section, SheetHead } from './kit';
 import { fadeIn, slideIn } from './anim';
 import { CityArt, DistrictLabel, YouPin, mapCentre, metroPath, planBox } from './CityPlan';
@@ -62,17 +63,19 @@ export function Jokers({ maxWidth }: { maxWidth: number }) {
         onHoverIn={() => setPeek({ kind, i })} onHoverOut={() => setPeek((p) => (p && p.kind === kind && p.i === i ? null : p))}
         style={(st) => [{ cursor: 'pointer' } as never, { flex: 1, alignItems: 'center', gap: u(5), paddingTop: u(12), paddingBottom: u(10), paddingHorizontal: u(6), borderRadius: u(r.sm), minHeight: u(116), borderWidth: 1, transitionProperty: 'transform', transitionDuration: 150 } as never,
           on ? { backgroundColor: `${T.amber}14`, borderColor: T.amber, transform: [{ translateY: u(-4) }], boxShadow: `0 10px 24px ${A.black(0.45)}, 0 0 0 1px ${T.amber}33` }
-            : { backgroundColor: (st as { hovered?: boolean }).hovered ? A.white(0.09) : T.wellHi, borderColor: (st as { hovered?: boolean }).hovered ? T.lineHi : T.line, boxShadow: `inset 0 1px 0 ${A.white(0.06)}, 0 6px 14px ${A.black(0.35)}`, transform: [{ translateY: u(st.pressed ? 1 : 0) }] }]}>
-        <View style={{ width: u(44), height: u(44), borderRadius: r.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? `${T.amber}26` : `${T.amber}12`, borderWidth: 1, borderColor: `${T.amber}${on ? '99' : '44'}` }}><Icon e={inf.icon} size="xl" color={T.amber} /></View>
+            : { backgroundColor: (st as { hovered?: boolean }).hovered ? A.white(0.09) : T.wellHi, borderColor: (st as { hovered?: boolean }).hovered ? T.lineHi : T.line, boxShadow: `inset 0 1px 0 ${A.white(0.06)}, 0 6px 14px ${A.black(0.35)}`, transform: [{ translateY: u(st.pressed ? 1 : 0) }] },
+          DOLL ? { ...hudKey({ hov: !!(st as { hovered?: boolean }).hovered, down: st.pressed, tone: on ? T.amber : undefined }), ...(on ? { transform: [{ translateY: u(-4) }] } : null) } : null]}>
+        {DOLL ? <View pointerEvents="none" style={{ position: 'absolute', left: u(14), right: u(14), top: 0, height: u(4), borderBottomLeftRadius: u(4), borderBottomRightRadius: u(4), backgroundColor: HACK_TONE[JOKER_DEFS[k].rarity] }} /> : null}
+        <View style={DOLL ? token(46, on ? T.amber : undefined) : { width: u(44), height: u(44), borderRadius: r.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? `${T.amber}26` : `${T.amber}12`, borderWidth: 1, borderColor: `${T.amber}${on ? '99' : '44'}` }}><Icon e={inf.icon} size="xl" color={T.amber} /></View>
         <Text style={font('sm', '800', { textAlign: 'center', lineHeight: u(13.5) })}>{inf.name}</Text>
         <Text style={[type.tele('micro', HACK_TONE[JOKER_DEFS[k].rarity]), { letterSpacing: u(1) }]}>{RARITY[JOKER_DEFS[k].rarity].name.toUpperCase()}</Text>
-        <Text style={font('xs', '500', { textAlign: 'center', color: T.muted, lineHeight: u(12.5) })}>{JOKER_SHORT[k]}</Text>
+        <Text style={font('xs', '500', { textAlign: 'center', color: DOLL ? T.ink2 : T.muted, lineHeight: u(12.5) })}>{JOKER_SHORT[k]}</Text>
         {wait ? <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: u(r.sm), backgroundColor: A.void(0.82), alignItems: 'center', justifyContent: 'center', gap: u(4) }}><Icon e={kind === 'hand' && j.live[i] ? inf.icon : 'battery'} size="lg" color={T.amber} /><Text style={type.num('md', '800')}>{kind === 'hand' && j.live[i] ? 'RUNNING' : fmtWait(wait)}</Text></View> : null}
       </Press>
     );
   };
   const empty = Array.from({ length: Math.max(0, j.size - j.hand.length) }, (_, i) => (
-    <View key={`e${i}`} style={{ flex: 1, alignItems: 'center', gap: u(5), paddingTop: u(12), paddingBottom: u(10), paddingHorizontal: u(6), borderRadius: u(r.sm), minHeight: u(116), borderWidth: 1, borderColor: T.line, borderStyle: 'dashed' }}>
+    <View key={`e${i}`} style={{ flex: 1, alignItems: 'center', gap: u(5), paddingTop: u(12), paddingBottom: u(10), paddingHorizontal: u(6), borderRadius: u(r.sm), minHeight: u(116), borderWidth: 1, borderColor: T.line, borderStyle: 'dashed', ...(DOLL ? { ...well(HR.key), borderWidth: 0 } : null) }}>
       <View style={{ width: u(44), height: u(44), borderRadius: r.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: T.well }}><Icon e="plus" size="lg" color={T.faint} /></View>
       {i === 0 ? <Text style={font('xs', '500', { color: T.muted, textAlign: 'center', lineHeight: u(12.5) })}>{t('Next shard loads one')}</Text> : null}
     </View>
@@ -94,7 +97,7 @@ export function Jokers({ maxWidth }: { maxWidth: number }) {
         {rows([...j.hand.map((k, i) => card(k, 'hand', i)), ...empty])}
         {info && sel ? (
           <>
-            <View style={{ flexDirection: 'row', gap: u(12), alignItems: 'center', backgroundColor: T.well, borderWidth: 1, borderColor: T.edge, borderRadius: u(r.sm), paddingVertical: u(11), paddingHorizontal: u(12) }}>
+            <View style={{ flexDirection: 'row', gap: u(12), alignItems: 'center', backgroundColor: T.well, borderWidth: 1, borderColor: T.edge, borderRadius: u(r.sm), paddingVertical: u(11), paddingHorizontal: u(12), ...(DOLL ? { ...well(HR.key), borderWidth: 0 } : null) }}>
               <Icon e={info.icon} size="xxl" color={T.amber} />
               <View style={{ flex: 1 }}><Text style={type.label('base')}>{info.name}</Text><Text style={[type.tele('micro', T.muted), { marginTop: u(2) }]}>{`${JOKER_GROUPS[JOKER_DEFS[(pk || sel) as Joker].group].name} · ${RARITY[JOKER_DEFS[(pk || sel) as Joker].rarity].name}`}</Text><Text style={[type.body('md'), { marginTop: u(3) }]}>{info.text} <Text style={{ color: T.muted }}>{j.burner ? t('Recompiles 6 h after its effect ends.') : t('Burned when you run it.')}</Text></Text></View>
             </View>
@@ -133,7 +136,7 @@ export function Log({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: numb
         <Jobs />
         <ScrollView style={{ paddingHorizontal: u(14) }} contentContainerStyle={{ paddingTop: u(4), paddingBottom: u(14) }}>
           {l.rows.length ? l.rows.map((r, i) => (
-            <View key={i} style={{ flexDirection: 'row', gap: u(10), paddingVertical: u(9), borderBottomWidth: 1, borderBottomColor: T.edge, alignItems: 'flex-start' }}>
+            <View key={i} style={[{ flexDirection: 'row', gap: u(10), paddingVertical: u(9), borderBottomWidth: 1, borderBottomColor: T.edge, alignItems: 'flex-start' }, DOLL ? { ...well(), borderBottomWidth: 0, marginBottom: u(6), paddingHorizontal: u(10), ...(i ? null : { borderLeftWidth: 3, borderLeftColor: T.cyan }) } : null]}>
               <Text style={[type.tele('xs', T.cyan), { paddingTop: u(2), letterSpacing: u(0.5) }]}>{r.time}</Text>
               <View style={{ flex: 1 }}><IconText style={type.body('md')} color={T.ink2} size={15}>{r.text}</IconText></View>
             </View>

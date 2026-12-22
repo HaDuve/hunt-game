@@ -5,7 +5,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import * as sfx from '../../../src/survival/audio';
-import { A, font, grad, r, RAW, T, u } from './theme';
+import { A, DOLL, font, grad, r, RAW, T, u } from './theme';
+import { HR, well } from './hudLook';
 import { Icon } from './Icon';
 import { Brackets } from './kit';
 import { shake } from './anim';
@@ -82,9 +83,9 @@ export function HoldButton({ onDone, label, danger, ms = danger ? 2000 : HOLD_MS
         onResponderGrant: down, onResponderRelease: up, onResponderTerminate: up,
       })}
       style={NO_SELECT}>
-      <Animated.View style={[{ borderRadius: u(r.xs), minHeight: u(60), paddingHorizontal: u(16), overflow: 'hidden', alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: u(8), backgroundColor: `${tone}24`, borderWidth: 1.5, borderColor: tone, boxShadow: state === 'done' ? `0 0 0 4px ${tone}55, 0 0 40px ${tone}88` : `0 10px 30px ${A.black(0.6)}, 0 0 24px ${tone}22, inset 0 1px 0 ${A.white(0.12)}` }, state === 'down' ? shake : null, pad.focused && state !== 'done' && RING]}>
+      <Animated.View style={[{ borderRadius: u(r.xs), minHeight: u(60), paddingHorizontal: u(16), overflow: 'hidden', alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: u(8), backgroundColor: `${tone}24`, borderWidth: 1.5, borderColor: tone, boxShadow: state === 'done' ? `0 0 0 4px ${tone}55, 0 0 40px ${tone}88` : `0 10px 30px ${A.black(0.6)}, 0 0 24px ${tone}22, inset 0 1px 0 ${A.white(0.12)}` }, DOLL ? { ...well(HR.key + 2), borderColor: tone, borderWidth: 2, boxShadow: state === 'done' ? `0 0 0 4px ${tone}55, 0 0 32px ${tone}88` : `0 ${u(3)}px 0 ${deep}, 0 ${u(9)}px ${u(20)}px ${A.black(0.4)}` } : null, state === 'down' ? shake : null, pad.focused && state !== 'done' && RING]}>
         <View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${p * 100}%` }, grad(`linear-gradient(90deg, ${deep}, ${tone} 85%, ${danger ? T.dangerPale : RAW.xffe08a})`)]} />
-        <Brackets color={tone} len={9} weight={2} />
+        {DOLL ? null : <Brackets color={tone} len={9} weight={2} />}
         {/* No words (decision 141): a finger pressing, and the bar filling under it is the "hold". */}
         <Icon e="tap" size="xl" color={lit ? ink : tone} />
         <Icon e={danger ? 'trash' : 'play'} size={danger ? 'md' : 'sm'} color={lit ? ink : tone} />

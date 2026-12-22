@@ -10,8 +10,9 @@ import { useEffect, useRef, useState } from 'react';
 import { GestureResponderEvent, Pressable, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useGame, useGameObj } from './useGame';
-import { A, C, font, grad, RAW, T, u, uiScale } from './theme';
+import { A, C, DOLL, font, grad, RAW, T, u, uiScale } from './theme';
 import { Icon } from './Icon';
+import { HR, hudKey, plate, stickBase, stickCap, token, well } from './hudLook';
 import { fadeIn, pop } from './anim';
 import { CloseBtn } from './kit';
 import { feel } from './feel';
@@ -78,12 +79,12 @@ export function Thumbs({ width, bottom, side }: { width: number; bottom: number;
         onResponderRelease={end}
         onResponderTerminate={end}>
         {stick ? (
-          <View pointerEvents="none" style={{ position: 'absolute', left: u(stick.ox - R), top: u(stick.oy - R), width: u(R * 2), height: u(R * 2), borderRadius: u(R), backgroundColor: A.bg(0.35), borderWidth: 2, borderColor: A.white(0.35) }}>
-            <View style={[{ position: 'absolute', left: u(R - 24 + stick.dx - 2), top: u(R - 24 + stick.dy - 2), width: u(48), height: u(48), borderRadius: u(24), boxShadow: `0 4px 14px ${RAW.shadowHalf}` }, grad(`radial-gradient(circle at 40% 35%, ${RAW.xf4f7fa}, ${RAW.x9aa7b8})`)]} />
+          <View pointerEvents="none" style={{ position: 'absolute', left: u(stick.ox - R), top: u(stick.oy - R), width: u(R * 2), height: u(R * 2), borderRadius: u(R), backgroundColor: A.bg(0.35), borderWidth: 2, borderColor: A.white(0.35), ...(DOLL ? stickBase(true) : null) }}>
+            <View style={[{ position: 'absolute', left: u(R - 24 + stick.dx - 2), top: u(R - 24 + stick.dy - 2), width: u(48), height: u(48), borderRadius: u(24), boxShadow: `0 4px 14px ${RAW.shadowHalf}` }, DOLL ? stickCap() : grad(`radial-gradient(circle at 40% 35%, ${RAW.xf4f7fa}, ${RAW.x9aa7b8})`)]} />
           </View>
         ) : (
-          <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: u(Math.max(8, Math.min(34, zoneW / 2 - R))), bottom: u((Math.min(zoneH, THUMB_ROW) - R * 2) / 2), width: u(R * 2), height: u(R * 2), borderRadius: u(R), borderWidth: 2, borderColor: A.white(0.18), alignItems: 'center', justifyContent: 'center' }, fadeIn(300)]}>
-            <View style={{ width: u(40), height: u(40), borderRadius: u(20), backgroundColor: A.white(0.16) }} />
+          <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: u(Math.max(8, Math.min(34, zoneW / 2 - R))), bottom: u((Math.min(zoneH, THUMB_ROW) - R * 2) / 2), width: u(R * 2), height: u(R * 2), borderRadius: u(R), borderWidth: 2, borderColor: A.white(0.18), alignItems: 'center', justifyContent: 'center' }, DOLL ? stickBase(false) : null, fadeIn(300)]}>
+            <View style={[{ width: u(40), height: u(40), borderRadius: u(20), backgroundColor: A.white(0.16) }, DOLL ? { ...stickCap(), opacity: 0.8 } : null]} />
           </Animated.View>
         )}
       </View>
@@ -91,14 +92,14 @@ export function Thumbs({ width, bottom, side }: { width: number; bottom: number;
       <View pointerEvents="box-none" style={{ width: u(150), alignItems: 'center', gap: u(6) }}>
         <Pressable accessibilityRole="button" accessibilityLabel={act ? act.label : t('Nothing in reach')} onPress={() => { if (act) feel.haptic(14); g.act(); }}
           style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [{ width: u(84), height: u(84), borderRadius: u(42), alignItems: 'center', justifyContent: 'center', boxShadow: act ? `0 8px 22px ${A.black(0.5)}, 0 0 0 1px ${T.cyan}55, inset 0 1px 0 ${A.white(0.12)}${hovered ? `, 0 0 18px ${T.cyan}66` : ''}` : undefined, borderWidth: act ? 1.5 : 2, borderColor: act ? (ui.t?.locked ? T.muted : T.cyan) : A.white(0.2), outlineStyle: 'none', cursor: 'pointer' } as never,
-            act ? grad(`linear-gradient(180deg, ${A.raisedTop(0.92)}, ${A.wellDeep(0.94)})`) : { backgroundColor: A.bg(0.4) }, pressed && { transform: [{ scale: 0.93 }] }]}>
+            act ? grad(`linear-gradient(180deg, ${A.raisedTop(0.92)}, ${A.wellDeep(0.94)})`) : { backgroundColor: A.bg(0.4) }, DOLL ? { ...hudKey({ hov: hovered, down: pressed, tone: act && !ui.t?.locked ? T.cyan : undefined }, 42), ...(act ? null : { opacity: 0.75 }) } : pressed && { transform: [{ scale: 0.93 }] }]}>
           <Icon e={act?.icon ?? 'hand'} size="xxl" color={act ? (ui.t?.locked ? T.muted : T.cyan) : A.ink(0.5)} />
           <PadGlyph btn="a" size={20} style={{ position: 'absolute', bottom: u(-4), right: u(-4) }} />
         </Pressable>
         {/* Everything else in reach (Ⓨ): a small button on the big one's shoulder, with how many more there are. */}
         {ui.t ? (
           <Pressable accessibilityRole="button" accessibilityLabel={ui.t.more ? t('{0} more nearby', ui.t.more) : t('More options')} onPress={() => { feel.haptic(8); g.more(); }} hitSlop={8}
-            style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [{ position: 'absolute', top: u(-12), right: u(4), minWidth: u(34), height: u(34), borderRadius: u(17), paddingHorizontal: u(6), flexDirection: 'row', gap: u(2), alignItems: 'center', justifyContent: 'center', backgroundColor: hovered ? RAW.xffe08a : T.amber, borderWidth: 2, borderColor: A.wellDeep(0.94), cursor: 'pointer' } as never, pressed && { transform: [{ scale: 0.9 }] }]}>
+            style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [{ position: 'absolute', top: u(-12), right: u(4), minWidth: u(34), height: u(34), borderRadius: u(17), paddingHorizontal: u(6), flexDirection: 'row', gap: u(2), alignItems: 'center', justifyContent: 'center', backgroundColor: hovered ? RAW.xffe08a : T.amber, borderWidth: 2, borderColor: A.wellDeep(0.94), cursor: 'pointer' } as never, DOLL ? hudKey({ tone: T.amber, lit: true, hov: hovered, down: pressed }, 17) : null, pressed && { transform: [{ scale: 0.9 }] }]}>
             {ui.t.more ? <Text style={font('md', '800', { color: RAW.x14181f })}>+{ui.t.more}</Text> : <Icon e="more" size="md" color={RAW.x14181f} />}
             <PadGlyph btn="y" size={16} style={{ position: 'absolute', top: u(-8), right: u(-8) }} />
           </Pressable>
@@ -122,8 +123,10 @@ function ThumbMenu({ menu, page, setPage, style }: { menu: { title: string; talk
   const rows = 3;
   const head = 30, gap = 5, cellH = (THUMB_ROW - 8 - 16 - head - gap * (rows - 1)) / rows;
   const shape = `${menu.title}|${pg}`;
+  // Dollhouse: the box's own border counts too, so three columns really fit side by side.
+  const cellW = DOLL ? Math.floor((THUMB_AREA - 20 - gap * 2) / 3) : (THUMB_AREA - 16 - gap * 2) / 3;
   return (
-    <Animated.View key={menu.title} style={[style, { borderRadius: u(18), padding: u(8), backgroundColor: A.bg(0.9), borderWidth: 1, borderColor: T.lineHi, boxShadow: `0 10px 30px ${A.black(0.5)}` }, fadeIn(160)]}>
+    <Animated.View key={menu.title} style={[style, { borderRadius: u(18), padding: u(8), backgroundColor: A.bg(0.9), borderWidth: 1, borderColor: T.lineHi, boxShadow: `0 10px 30px ${A.black(0.5)}` }, DOLL ? plate() : null, fadeIn(160)]}>
       <View style={{ height: u(head), flexDirection: 'row', alignItems: 'center', gap: u(6), paddingLeft: u(4) }}>
         <Text numberOfLines={1} style={font('md', '800', { flex: 1, color: T.ink })}>{menu.title}</Text>
         {menu.talk ? <TalkStrip compact npc={menu.talk.npc} st={menu.talk.status} /> : null}
@@ -133,7 +136,7 @@ function ThumbMenu({ menu, page, setPage, style }: { menu: { title: string; talk
       {/* The first choice sits bottom right, under the thumb; the rest fill leftwards, then upwards. */}
       <View key={shape} style={{ flex: 1, flexDirection: 'row-reverse', flexWrap: 'wrap-reverse', gap: u(gap), alignContent: 'flex-start' }}>
         {shown.map(({ it, i }, k) => (
-          <Animated.View key={i} style={[{ width: u((THUMB_AREA - 16 - gap * 2) / 3), height: u(cellH) }, pop(k * 25)]}>
+          <Animated.View key={i} style={[{ width: u(cellW), height: u(cellH) }, pop(k * 25)]}>
             <Pressable accessibilityRole="button" accessibilityLabel={it.label} accessibilityState={{ disabled: it.locked }}
               onHoverIn={() => feel.hover()}
               onPress={() => { const c = g.curMenu(), item = c?.items[i]; if (item) { if (item.locked) feel.locked(); else feel.haptic(8); setPage(0); g.pickItem(item); } }}
@@ -141,17 +144,20 @@ function ThumbMenu({ menu, page, setPage, style }: { menu: { title: string; talk
                 it.busy ? { backgroundColor: `${T.cyan}18`, borderColor: `${T.cyan}99` }
                   : it.locked ? { backgroundColor: A.white(0.03), borderColor: T.edge, borderStyle: 'dashed' }
                     : { backgroundColor: pressed ? A.white(0.05) : hovered ? A.white(0.12) : T.wellHi, borderColor: hovered ? `${T.cyan}88` : T.lineHi },
+                DOLL ? (it.locked ? { ...well(HR.key), borderColor: 'transparent' } : { ...hudKey({ hov: hovered, down: pressed, tone: it.busy ? T.cyan : undefined }), marginBottom: u(3) }) : null,
                 menu.sel === i && g.padUsed && { outlineWidth: 2, outlineColor: T.amber, outlineStyle: 'solid', outlineOffset: u(1) } as never,
-                pressed && !it.locked && { transform: [{ scale: 0.95 }] }]}>
+                !DOLL && pressed && !it.locked && { transform: [{ scale: 0.95 }] }]}>
               <Icon e={it.icon} size={cellH > 60 ? 'xl' : 'lg'} color={it.locked ? T.faint : T.cyan} />
               <Text numberOfLines={2} style={font('xs', '600', { textAlign: 'center', lineHeight: u(11.5), color: it.locked ? T.muted : T.ink })}>{it.label}</Text>
             </Pressable>
           </Animated.View>
         ))}
+        {/* Dollhouse: the box keeps its size, so free places show as empty sockets instead of a blank panel. */}
+        {DOLL && !paged ? Array.from({ length: PAGE - shown.length }, (_, i) => <View key={`e${i}`} pointerEvents="none" style={[well(HR.key), { width: u(cellW), height: u(cellH - 3), marginBottom: u(3), opacity: 0.35 }]} />) : null}
         {paged ? (
-          <View style={{ width: u((THUMB_AREA - 16 - gap * 2) / 3), height: u(cellH) }}>
+          <View style={{ width: u(cellW), height: u(cellH) }}>
             <Pressable accessibilityRole="button" accessibilityLabel={t('More choices')} onPress={() => setPage((pg + 1) % pages)}
-              style={({ pressed }) => [{ flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: u(12), borderWidth: 1, borderColor: `${T.amber}88`, backgroundColor: `${T.amber}14` }, pressed && { transform: [{ scale: 0.95 }] }]}>
+              style={({ pressed }) => [{ flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: u(12), borderWidth: 1, borderColor: `${T.amber}88`, backgroundColor: `${T.amber}14` }, DOLL ? { ...hudKey({ tone: T.amber, down: pressed }), marginBottom: u(3) } : pressed && { transform: [{ scale: 0.95 }] }]}>
               <Text style={font('xl', '800', { color: T.amber })}>›</Text>
               <Text style={font('xs', '700', { color: T.amber })}>{t('More')}</Text>
             </Pressable>

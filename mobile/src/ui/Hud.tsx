@@ -6,13 +6,14 @@ import { CITY } from '../../../src/survival/city';
 import { CLUES, Need, lethalFor, SURVIVE_DAYS, clock, exitOpen, hour, outfitKnown } from '../../../src/survival/sim';
 import { LOOK } from '../game/game';
 import { useGame } from './useGame';
-import { A, font, glass, needTone, r, RAW, T, tabular, type, u } from './theme';
+import { A, DOLL, font, glass, needTone, r, RAW, T, tabular, type, u, useViewport } from './theme';
 import { Icon } from './Icon';
 import { WantedStars } from './WantedStars';
 import { Brackets, Meter } from './kit';
 import { blink } from './anim';
 import { Info, type HintBody } from './hint';
 import { districtCard } from './MapHotspots';
+import { Cell, NeedTube, StarLamps, token, well } from './hudLook';
 import { t, localize } from '../../../src/survival/i18n';
 
 const mmss = (m: number) => `${Math.floor(m)}:${String(Math.floor((m % 1) * 60)).padStart(2, '0')}`;
@@ -36,6 +37,33 @@ export function Hud() {
       card: districtCard(s.travel ? s.travel.to : s.d, { here: !s.travel, signal: s.clues.some((c) => c.known && c.d === s.d), exit: s.runner.clues >= CLUES && s.exit.d === s.d }),
     };
   });
+  const pingInk = h.ping.cls === 'soon' ? T.amberInk : h.ping.cls === 'fired' ? RAW.white : h.ping.cls === 'calm' ? T.mint : T.ink;
+  const wantedHint: HintBody = { title: t('Wanted'), sub: t('{0} of 3 stars', h.wanted), icon: 'star', tone: T.coral, text: t('How hard the corp is looking. Stars rise when hunters see you do something odd or chase you, and fade while nobody does.') };
+  const shardHint: HintBody = { title: t('Shards'), sub: t('{0} of {1} recovered', h.clues, CLUES), icon: 'shard', tone: T.cyan, text: t('Find all {0} to open the backdoor out. Leads come from boards, chats and café gossip; a signal circle on the map narrows one down.', CLUES) };
+  const pingHint: HintBody = h.ping.cls === 'calm' ? { title: t('Off the grid'), icon: 'battery', tone: T.mint, text: t('No pings can find you until this runs out.') } : { title: t('Next ping'), sub: h.ping.text, icon: 'ping', tone: T.amber, text: t('Every so often the corp pings your phone. Hunters rush to where you were. Move before it lands.') };
+  const wantedLabel = t('Wanted level {0} of 3', h.wanted), shardLabel = t('{0} of {1} shards', h.clues, CLUES), pingLabel = h.ping.cls === 'calm' ? t('Off the grid') : t('Next ping');
+  const slim = useViewport().width < 350;
+  // Dollhouse: the clock and the place sit on the console, what the corp is up to on a dark sign board beside them.
+  if (DOLL) return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(slim ? 5 : 7), minHeight: u(32) }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(4) }}>
+        {slim ? null : <Icon e={h.sun} size="lg" color={T.amber} />}
+        <Text style={type.num(slim ? 'lg' : 'xl', '900')}>{h.time}</Text>
+        {h.exit ? <Icon e="door" size="md" color={T.mint} /> : null}
+      </View>
+      <Info hint={h.card} label={h.place.name} style={{ flex: 1, minWidth: 0 }}>
+        <Text numberOfLines={1} style={font(slim || h.place.name.length > 11 ? 'sm' : 'md', '800', { letterSpacing: 0 })}>{h.place.name}</Text>
+        <Text numberOfLines={1} style={[font('xs', '700', { color: T.ink2 }), tabular]}>{h.day}</Text>
+      </Info>
+      <View style={[well(), { flexDirection: 'row', alignItems: 'center' }]}>
+        <Info hint={wantedHint} label={wantedLabel}><Cell slim={slim}><StarLamps wanted={h.wanted} size={slim ? 12 : 14} /></Cell></Info>
+        <Info hint={shardHint} label={shardLabel}><Cell slim={slim}><Icon e="shard" size="sm" color={T.cyan} /><Text style={type.num('md')}>{h.clues}<Text style={{ color: T.muted }}>/{CLUES}</Text></Text></Cell></Info>
+        <Info hint={pingHint} label={pingLabel}><Animated.View style={h.ping.cls === 'soon' ? blink(1000) : null}><Cell last slim={slim} glow={h.ping.cls === 'fired' ? T.danger : h.ping.cls === 'soon' ? T.amber : undefined}>
+          <Icon e={h.ping.icon} size="sm" color={pingInk} /><Text style={[type.num('md'), { color: pingInk, minWidth: u(26), textAlign: 'center' }]}>{h.ping.text}</Text>
+        </Cell></Animated.View></Info>
+      </View>
+    </View>
+  );
   return (
     <View style={[glass, { flexDirection: 'row', alignItems: 'center', gap: u(3), paddingLeft: u(8), paddingRight: u(4), height: u(40) }]}>
       <Brackets color={T.lineHi} len={6} />
@@ -49,11 +77,11 @@ export function Hud() {
         <Icon e={h.place.icon} size="sm" color={T.cyan} />
         <Text numberOfLines={1} style={font('md', '700', { flexShrink: 1, letterSpacing: u(0.1) })}>{h.place.name}</Text>
       </Info>
-      <Pill hot={h.wanted > 0} label={t('Wanted level {0} of 3', h.wanted)} hint={{ title: t('Wanted'), sub: t('{0} of 3 stars', h.wanted), icon: 'star', tone: T.coral, text: t('How hard the corp is looking. Stars rise when hunters see you do something odd or chase you, and fade while nobody does.') }}>
+      <Pill hot={h.wanted > 0} label={wantedLabel} hint={wantedHint}>
         <WantedStars wanted={h.wanted} />
       </Pill>
-      <Pill label={t('{0} of {1} shards', h.clues, CLUES)} hint={{ title: t('Shards'), sub: t('{0} of {1} recovered', h.clues, CLUES), icon: 'shard', tone: T.cyan, text: t('Find all {0} to open the backdoor out. Leads come from boards, chats and café gossip; a signal circle on the map narrows one down.', CLUES) }}><Icon e="shard" size="xs" color={T.cyan} /><Text style={type.num('md')}>{h.clues}<Text style={{ color: T.muted }}>/{CLUES}</Text></Text></Pill>
-      <Pill kind={h.ping.cls} label={h.ping.cls === 'calm' ? t('Off the grid') : t('Next ping')} hint={h.ping.cls === 'calm' ? { title: t('Off the grid'), icon: 'battery', tone: T.mint, text: t('No pings can find you until this runs out.') } : { title: t('Next ping'), sub: h.ping.text, icon: 'ping', tone: T.amber, text: t('Every so often the corp pings your phone. Hunters rush to where you were. Move before it lands.') }}><Icon e={h.ping.icon} size="xs" color={h.ping.cls === 'soon' ? T.amberInk : h.ping.cls === 'fired' ? RAW.white : h.ping.cls === 'calm' ? T.mint : T.ink2} /><Text style={[type.num('md'), { color: h.ping.cls === 'soon' ? T.amberInk : h.ping.cls === 'fired' ? RAW.white : T.ink }]}>{h.ping.text}</Text></Pill>
+      <Pill label={shardLabel} hint={shardHint}><Icon e="shard" size="xs" color={T.cyan} /><Text style={type.num('md')}>{h.clues}<Text style={{ color: T.muted }}>/{CLUES}</Text></Text></Pill>
+      <Pill kind={h.ping.cls} label={pingLabel} hint={pingHint}><Icon e={h.ping.icon} size="xs" color={h.ping.cls === 'soon' ? T.amberInk : h.ping.cls === 'fired' ? RAW.white : h.ping.cls === 'calm' ? T.mint : T.ink2} /><Text style={[type.num('md'), { color: h.ping.cls === 'soon' ? T.amberInk : h.ping.cls === 'fired' ? RAW.white : T.ink }]}>{h.ping.text}</Text></Pill>
     </View>
   );
 }
@@ -85,19 +113,36 @@ export function Needs() {
   });
   // Mint ring: nobody has your outfit. Coral: every hunter does (they saw it, a local described it, or it's your hacker gear).
   const hot = n.known;
+  const lookHint: HintBody = hot ? { title: t('Outfit known'), icon: LOOK[n.look][0], tone: T.coral, text: t('Every hunter knows this look. Swap clothes (a clothes bin, a laundromat, or copy a local) to go unseen.') } : { title: t('Outfit unknown'), icon: LOOK[n.look][0], tone: T.mint, text: t('No hunter knows this look yet. Stay ordinary and you\'re just another face.') };
+  const lookLabel = hot ? t('Hunters know this outfit') : t('Hunters don\'t know this outfit'), lookName = LOOK[n.look][1].replace(/ \(.*\)/, '');
+  const needHint = (icon: string, name: string, x: { v: number; empty: boolean; timer: string }): HintBody => ({ title: name, sub: x.empty ? t('Empty · {0} left', x.timer) : `${x.v}%`, icon, tone: x.empty ? T.coral : needTone(x.v), text: NEED_HINT[icon] });
+  const needLabel = (name: string, x: { v: number; empty: boolean; timer: string }) => `${name} ${x.empty ? t('empty, {0} left', x.timer) : t('{0} percent', x.v)}`;
+  if (DOLL) return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8), height: u(28) }}>
+      <Info hint={lookHint} label={lookLabel} style={{ flexDirection: 'row', alignItems: 'center', gap: u(5), maxWidth: '30%' }}>
+        <View style={[token(28, hot ? T.danger : T.mint), hot ? { boxShadow: `0 0 ${u(8)}px ${A.danger(0.6)}` } : null]}><Icon e={LOOK[n.look][0]} size="md" color={hot ? T.danger : T.mint} /></View>
+        <Text style={font('sm', '800', { color: hot ? T.dangerSoft : T.ink, flexShrink: 1 })} numberOfLines={1}>{lookName}</Text>
+      </Info>
+      {n.needs.map(([icon, name, x]) => (
+        <Info key={icon} hint={needHint(icon, name, x)} label={needLabel(name, x)} style={{ flex: 1, minWidth: 0 }}>
+          <Animated.View style={x.empty ? blink(900, 0.35) : null}><NeedTube icon={icon} value={x.v} empty={x.empty} timer={x.timer} /></Animated.View>
+        </Info>
+      ))}
+    </View>
+  );
   return (
     <View style={[glass, { flexDirection: 'row', alignItems: 'center', gap: u(10), paddingLeft: u(5), paddingRight: u(10), height: u(34) }]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(6), paddingRight: u(8), borderRightWidth: 1, borderRightColor: T.line, maxWidth: '36%' }}>
-        <Info hint={hot ? { title: t('Outfit known'), icon: LOOK[n.look][0], tone: T.coral, text: t('Every hunter knows this look. Swap clothes (a clothes bin, a laundromat, or copy a local) to go unseen.') } : { title: t('Outfit unknown'), icon: LOOK[n.look][0], tone: T.mint, text: t('No hunter knows this look yet. Stay ordinary and you\'re just another face.') }} label={hot ? t('Hunters know this outfit') : t('Hunters don\'t know this outfit')}>
+        <Info hint={lookHint} label={lookLabel}>
         <Animated.View style={[{ width: u(24), height: u(24), borderRadius: u(12), alignItems: 'center', justifyContent: 'center', backgroundColor: hot ? `${T.coral}26` : `${T.mint}1f`, borderWidth: 1.5, borderColor: hot ? T.coral : T.mint }, hot ? { boxShadow: `0 0 10px ${T.coral}99` } : null]}>
           <Icon e={LOOK[n.look][0]} size="sm" color={hot ? T.coral : T.mint} />
         </Animated.View>
         </Info>
-        <Text style={font('sm', '700', { color: hot ? T.dangerSoft : T.ink, flexShrink: 1 })} numberOfLines={1}>{LOOK[n.look][1].replace(/ \(.*\)/, '')}</Text>
+        <Text style={font('sm', '700', { color: hot ? T.dangerSoft : T.ink, flexShrink: 1 })} numberOfLines={1}>{lookName}</Text>
       </View>
       <View style={{ flex: 1, flexDirection: 'row', gap: u(10), minWidth: 0 }}>
         {n.needs.map(([icon, name, x]) => (
-          <Info key={icon} hint={{ title: name, sub: x.empty ? t('Empty · {0} left', x.timer) : `${x.v}%`, icon, tone: x.empty ? T.coral : needTone(x.v), text: NEED_HINT[icon] }} label={`${name} ${x.empty ? t('empty, {0} left', x.timer) : t('{0} percent', x.v)}`} style={{ flex: 1, minWidth: 0 }}>
+          <Info key={icon} hint={needHint(icon, name, x)} label={needLabel(name, x)} style={{ flex: 1, minWidth: 0 }}>
           <Animated.View style={[{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: u(5), minWidth: 0 }, x.empty ? blink(900, 0.35) : null]}>
             <Icon e={icon} size="sm" color={x.empty ? T.coral : needTone(x.v)} />
             <Meter value={x.v} empty={x.empty} timer={x.timer} height={10} />

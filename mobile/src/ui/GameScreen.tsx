@@ -17,7 +17,8 @@ import { HideoutCaptions, Intro, IntroShots, ServerRoom } from './Intro';
 import { has3D, worldText } from '../../../src/survival/render';
 import { Icon } from './Icon';
 import { Press } from './focus';
-import { A, fitScale, r, ScaleContext, setUiScale, T, u, ut } from './theme';
+import { A, DOLL, fitScale, r, ScaleContext, setUiScale, T, u, ut } from './theme';
+import { plate } from './hudLook';
 import { useInsets } from './insets';
 import { Finale, SlotPicker } from './Campaign';
 import { SettingsSheet } from './Settings';
@@ -101,7 +102,9 @@ export function GameScreen() {
       <Pops />
       <Animated.View pointerEvents={hudOut ? 'none' : 'box-none'} style={[{ position: 'absolute', top: u(ins.top + 8), alignSelf: 'center', width: u(col), gap: u(5) }, slide(true)]}
         onLayout={(e) => setHudB(e.nativeEvent.layout.y + e.nativeEvent.layout.height)}>
-        <Hud /><Needs /><RewardStrip />
+        {DOLL
+          ? <View style={[plate(), { paddingTop: u(7), paddingBottom: u(8), paddingHorizontal: u(9), gap: u(6) }]}><Hud /><Needs /><RewardStrip /></View>
+          : <><Hud /><Needs /><RewardStrip /></>}
       </Animated.View>
       <Animated.View pointerEvents={hudOut ? 'none' : 'box-none'} style={[{ position: 'absolute', bottom: u(ins.bottom + 8), alignSelf: 'center', width: u(col) }, slide(false)]}
         onLayout={(e) => { setDockT(e.nativeEvent.layout.y); if (frame) setToolsH(e.nativeEvent.layout.height / k - frame.stage - (frame.row || 7)); }}>
