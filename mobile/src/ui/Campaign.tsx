@@ -9,7 +9,7 @@ import { KINDS } from '../../../src/survival/city';
 import type { Ending, SlotInfo } from '../game/game';
 import { useGame, useGameObj } from './useGame';
 import { Press } from './focus';
-import { A, DOLL, DP, font, grad, keycap, leftEdge, r, RAW, shadow, T, type, u, useViewport, word } from './theme';
+import { mix, A, DOLL, DP, font, grad, keycap, leftEdge, r, RAW, shadow, T, type, u, useViewport, word } from './theme';
 import { Icon } from './Icon';
 import { Badge, Btn, CloseBtn, IconBtn, Pips } from './kit';
 import { Slam } from './Slam';
@@ -37,7 +37,7 @@ export function SlotPicker({ insets }: Insets) {
   const active = slots.find((s) => s.active);
   return (
     <CoverScroll kind="slots" insets={insets}
-      head={<Animated.View style={bin(0)}><StepBar step={0} of={0} left={<IconBtn icon="chevL" label={t('Title')} onPress={() => g.closeSlots()} size={40} />} right={<Icon e="slots" size="lg" color={T.ink2} />} /></Animated.View>}
+      head={<Animated.View style={bin(0)}><StepBar step={0} of={0} left={<IconBtn icon="chevL" label={t('Title')} onPress={() => g.closeSlots()} size={40} />} right={DOLL ? undefined : <Icon e="slots" size="lg" color={T.ink2} />} /></Animated.View>}
       footer={<Btn tier="primary" size="lg" autoFocus={erasing === null} icon="play" accessibilityLabel={active && !active.empty ? t('Play as {0}', active.alias) : t('Start a new game')} onPress={() => g.enter()} />}>
       {slots.map((s, i) => (
         <Animated.View key={s.i} style={[{ gap: u(8) }, dealIn(i * 80)]}>
@@ -83,7 +83,7 @@ function SlotCard({ s, erasing, onPick, onErase }: { s: SlotInfo; erasing: boole
           <Text style={type.tele('micro', s.active ? T.amber : T.muted)}>{t('File 0{0}', s.i + 1)}</Text>
           <View style={{ flex: 1 }} />
           {s.ng ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(3) }}><Icon e="crown" size="xs" color={T.amber} /><Text style={type.num('sm', '800')}>{`+${s.ng}`}</Text></View> : null}
-          <Text style={type.tele('micro', s.leaks >= LEAKS ? T.mint : T.magenta)}>{s.leaks >= LEAKS ? t('Leaked') : t('Classified')}</Text>
+          <Text style={type.tele('micro', s.leaks >= LEAKS ? T.mint : DOLL ? mix(T.magenta, DP.cream, 0.55) : T.magenta)}>{s.leaks >= LEAKS ? t('Leaked') : t('Classified')}</Text>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(12), paddingVertical: u(10), paddingLeft: u(12) }}>
           <Portrait look="hacker" hood={hood} w={52} h={64} radius={4} ring={`0 0 0 1.5px ${hood}88`} />
@@ -131,7 +131,7 @@ export function Finale({ insets }: Insets) {
       {/* city screens (#62): one per copy out, each showing the leak in the crew's colour */}
       <Animated.View style={[{ flexDirection: 'row', gap: u(8), opacity: 0 }, fadeIn(150)]} accessible accessibilityLabel={t('{0} city screens show the leak', e.crew.length)}>
         {e.crew.map((c, i) => (
-          <View key={i} style={{ flex: 1, height: u(54), borderRadius: u(DOLL ? 14 : 4), borderWidth: DOLL ? 3 : 1.5, borderColor: `${hoodOf(c.hood)}aa`, backgroundColor: A.black(0.7), overflow: 'hidden', alignItems: 'center', justifyContent: 'center', boxShadow: `0 0 16px ${hoodOf(c.hood)}44` }}>
+          <View key={i} style={{ flex: 1, height: u(54), borderRadius: u(DOLL ? 14 : 4), borderWidth: DOLL ? 3 : 1.5, borderColor: `${hoodOf(c.hood)}aa`, backgroundColor: DOLL ? T.void : A.black(0.7), overflow: 'hidden', alignItems: 'center', justifyContent: 'center', boxShadow: `0 0 16px ${hoodOf(c.hood)}44` }}>
             <Icon e="news" size="xl" color={hoodOf(c.hood)} />
             <View pointerEvents="none" style={[fill, grad(`repeating-linear-gradient(0deg, ${A.black(0.35)} 0px, ${A.black(0.35)} 1px, transparent 1px, transparent 3px)`)]} />
             <Animated.View style={[{ position: 'absolute', left: u(4), top: u(4), width: u(5), height: u(5), borderRadius: u(3), backgroundColor: T.danger }, blink(1000, 0.2)]} />

@@ -158,7 +158,7 @@ export function NemesisCard({ n, old, headline, promoted, fresh, big, beaten, an
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(7) }}>
           <Icon e="skull" size="sm" color={T.coral} />
           <Pips n={n.rank + 1} of={RANKS.length} color={T.coral} size={8} pop={promoted} />
-          <Text style={type.tele('xs', T.coral)} numberOfLines={1}>{t('Nemesis · {0}', RANKS[n.rank])}</Text>
+          <Text style={type.tele('xs', RED)} numberOfLines={1}>{t('Nemesis · {0}', RANKS[n.rank])}</Text>
         </View>
         <Text style={type.display(big ? 'd1' : 'xxl')}>{n.name}</Text>
         {old ? <Text style={font('md', '700', { color: T.muted, textDecorationLine: 'line-through' })}>{old}</Text> : null}
@@ -225,14 +225,14 @@ export const contactHint = (c: ContactRec, when?: 'away' | 'new'): HintBody => {
 /** A scrolling cover with a sticky call-to-action at the thumb. */
 /** A cover card centred on screen with its button right under it, like the browser build's `.cover .card`;
  *  when the card is taller than the screen the button sticks to the bottom (its `.cta.sticky`). */
-export function CoverScroll({ children, footer, insets, kind, backdrop, head }: { children: React.ReactNode; footer: React.ReactNode; insets: { top: number; bottom: number }; kind: string; backdrop?: React.ReactNode; head?: React.ReactNode }) {
+export function CoverScroll({ children, footer, insets, kind, backdrop, head, col = 400 }: { /** Width of the column, in design points. */ col?: number; children: React.ReactNode; footer: React.ReactNode; insets: { top: number; bottom: number }; kind: string; backdrop?: React.ReactNode; head?: React.ReactNode }) {
   // Measured heights, kept in design points like the paddings they're compared with.
   const [box, setBox] = useState(0);
   const [body, setBody] = useState(0);
   // The card alone plus the button row and paddings; measured without the button so it can't flip-flop.
   const headH = head ? HEAD_H + 14 : 0;
   const sticky = box > 0 && body + 12 + 64 + 36 + headH + insets.top + insets.bottom > box;
-  const foot = <View style={{ width: '100%', maxWidth: u(400) }}>{footer}</View>;
+  const foot = <View style={{ width: '100%', maxWidth: u(400), alignSelf: 'center' }}>{footer}</View>;
   const den = kind === 'brief', still = kind === 'twist';
   return (
     <View style={[fill, grad(`radial-gradient(120% 70% at 50% 0%, ${RAW.x1a2230} 0%, ${T.bg} 62%)`)]} onLayout={(e) => setBox(e.nativeEvent.layout.height / uiScale())}>
@@ -240,14 +240,14 @@ export function CoverScroll({ children, footer, insets, kind, backdrop, head }: 
       {backdrop}
       <ScrollView key={kind} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingTop: u(18 + headH + insets.top), paddingHorizontal: u(18), paddingBottom: u((sticky ? 90 : 18) + insets.bottom), alignItems: 'center' }}
 >
-        <View style={{ width: '100%', maxWidth: u(400), gap: u(12) }}>
+        <View style={{ width: '100%', maxWidth: u(col), gap: u(12) }}>
           <View style={{ gap: u(12) }} onLayout={(e) => setBody(e.nativeEvent.layout.height / uiScale())}>{children}</View>
           {sticky ? null : foot}
         </View>
       </ScrollView>
-      {head ? <View style={{ position: 'absolute', left: 0, right: 0, top: u(14 + insets.top), paddingHorizontal: u(18), alignItems: 'center' }}><View style={{ width: '100%', maxWidth: u(400) }}>{head}</View></View> : null}
+      {head ? <View style={{ position: 'absolute', left: 0, right: 0, top: u(14 + insets.top), paddingHorizontal: u(18), alignItems: 'center' }}><View style={{ width: '100%', maxWidth: u(col) }}>{head}</View></View> : null}
       {sticky ? (
-        <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: u(18), paddingBottom: u(12 + insets.bottom), paddingTop: u(10), alignItems: 'center' }}>{foot}</View>
+        <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: u(18), paddingBottom: u(12 + insets.bottom), paddingTop: u(DOLL ? 34 : 10), alignItems: 'center', ...(DOLL ? grad(`linear-gradient(180deg, transparent, ${T.bg} 55%)`) : null) }}>{foot}</View>
       ) : null}
     </View>
   );
@@ -260,7 +260,7 @@ export function StepBar({ step, of = 2, left, right }: { step: number; of?: numb
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: u(HEAD_H) }}>
       <View style={{ flex: 1, flexDirection: 'row' }}>{left}</View>
-      {of ? <Pips n={step} of={of} size={DOLL ? 9 : 8} gap={7} color={DOLL ? T.amber : T.cyan} /> : null}
+      {of ? <View style={DOLL ? { paddingVertical: u(6), paddingHorizontal: u(12), borderRadius: u(r.pill), backgroundColor: DP.plum, borderWidth: 2, borderColor: DP.ink } : null}><Pips n={step} of={of} size={DOLL ? 9 : 8} gap={7} color={DOLL ? T.amber : T.cyan} /></View> : null}
       <View style={{ flex: 1, flexDirection: 'row', justifyContent: 'flex-end' }}>{right}</View>
     </View>
   );
@@ -377,7 +377,9 @@ function AliasEdit({ draft, hood, pad }: { draft: string; hood: string; pad: boo
   );
 }
 /** Three to a row, flush with both edges (9 perks: the rows are always full). */
-const THIRD = { flexBasis: '30%', flexGrow: 1 } as const;
+const THIRD = { flexBasis: '30%', flexGrow: 1 } as const, FIFTH = { flexBasis: '18%', flexGrow: 1 } as const;
+/** Small print in danger's colour: a paler tint on plum, where the full red is hard to read. */
+const RED = DOLL ? T.dangerSoft : T.coral;
 /** Briefing 1 of 2, only once you have perks or contacts: pick what you carry. Icons first, one line of text for the perk in focus. */
 export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
   const g = useGameObj();
@@ -395,12 +397,14 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
   // Hovering a perk previews its line without changing the pick; the line falls back to the one picked last.
   const [peek, setPeek] = useState<PerkKey | null>(null);
   const [lit, setLit] = useState<number | null>(null);
+  // Dollhouse on a wide screen: a wider column, so every hacker, mod and contact shows without scrolling.
+  const { width: vw } = useViewport(), roomy = DOLL && vw >= 1200, col = roomy ? 620 : 400, cell = roomy ? FIFTH : THIRD;
   const shown = peek ?? focus ?? b.perks.find((p) => p.on)?.k ?? b.perks[0]?.k ?? null;
   const next = (
     <Btn tier="primary" size="lg" autoFocus icon="chevR" accessibilityLabel={t('Run as {0}', b.alias)} onPress={() => g.deploy()} />
   );
   return (
-    <CoverScroll kind="brief" insets={insets} footer={next} head={<Animated.View style={bin(0)}><StepBar step={1} left={<IconBtn icon="chevL" label={t('Title')} onPress={() => g.toTitle()} size={40} />} /></Animated.View>} backdrop={<FigureArt look="hacker" hood={b.hood} tone={b.hood} />}>
+    <CoverScroll kind="brief" col={col} insets={insets} footer={next} head={<Animated.View style={bin(0)}><StepBar step={1} left={<IconBtn icon="chevL" label={t('Title')} onPress={() => g.toTitle()} size={40} />} /></Animated.View>} backdrop={<FigureArt look="hacker" hood={b.hood} tone={b.hood} col={col} />}>
       <Animated.Text style={[type.tele('sm', T.muted), { letterSpacing: u(2.2), marginBottom: u(-6) }, bin(0)]}>{t('TONIGHT YOU RUN AS')}</Animated.Text>
       {b.draft === null ? (
         <Animated.View style={[{ flexDirection: 'row', alignItems: 'center' }, bin(0)]}>
@@ -429,7 +433,7 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
                   <Portrait look="hacker" hood={h.c} w={62} h={74} radius={6} />
                 </View>
                 <Text style={word('md', '800', { color: on || lit === i ? T.ink : T.ink2, marginTop: u(4) })} numberOfLines={1}>{h.name}</Text>
-                <Text style={[type.tele('micro', on || lit === i ? (DOLL ? T.ink : h.c) : T.muted), DOLL ? { letterSpacing: 0, paddingHorizontal: u(2) } : null]} numberOfLines={1}>{h.role.toUpperCase()}</Text>
+                <Text style={[type.tele('micro', on || lit === i ? (DOLL ? T.ink : h.c) : T.muted), DOLL ? { letterSpacing: 0, paddingHorizontal: u(2), ...(h.role.length > 12 ? { fontSize: u(8.5) } : null) } : null]} numberOfLines={1}>{h.role.toUpperCase()}</Text>
               </Press>
             );
           })}
@@ -445,12 +449,12 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
           </View>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: u(8) }}>
             {b.perks.map(({ k, on }, i) => (
-              <Animated.View key={k} style={[THIRD, dealIn(180 + i * 50)]}>
+              <Animated.View key={k} style={[cell, dealIn(180 + i * 50)]}>
                 <Press accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={PERKS[k].name} onPress={() => { setFocus(k); g.togglePerk(k); }} onFocusPad={() => setFocus(k)} sound={on ? 'back' : 'confirm'}
                   onHoverIn={() => setPeek(k)} onHoverOut={() => setPeek((x) => (x === k ? null : x))}
                   style={(ps) => [{ cursor: 'pointer' } as never, { alignItems: 'center', justifyContent: 'center', minHeight: u(60), paddingTop: u(12), paddingBottom: u(12), paddingHorizontal: u(4), borderRadius: u(r.sm), borderWidth: 1 },
                     on ? { backgroundColor: `${T.cyan}12`, borderColor: `${T.cyan}aa`, boxShadow: `inset 0 1px 0 ${A.white(0.06)}, 0 6px 18px ${A.black(0.35)}` } : { backgroundColor: (ps as { hovered?: boolean }).hovered ? T.wellHi : T.well, borderColor: T.line },
-                    DOLL ? keycap({ hovered: (ps as { hovered?: boolean }).hovered, pressed: ps.pressed, on }, T.amber) : null,
+                    DOLL ? { ...keycap({ hovered: (ps as { hovered?: boolean }).hovered, pressed: ps.pressed, on }, T.amber), minHeight: u(80) } : null,
                     { transform: [{ translateY: u(ps.pressed ? 1.5 : (ps as { hovered?: boolean }).hovered ? -1 : 0) }] }]}>
                   <Icon e={PERKS[k].icon} size="xxl" color={DOLL ? (on ? T.amber : T.ink2) : on ? T.cyan : T.muted} />
                   <Text style={word('sm', '700', { textAlign: 'center', color: on ? T.ink : T.ink2, marginTop: u(6) })} numberOfLines={1}>{PERKS[k].name}</Text>
@@ -460,9 +464,9 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
             ))}
             {/* Locked perks answer a press: the "no" sound, and how this one is earned (from the catch that teaches it). */}
             {b.locked.map((k, i) => (
-              <Animated.View key={k} style={[THIRD, dealIn(180 + (b.perks.length + i) * 50)]}>
+              <Animated.View key={k} style={[cell, dealIn(180 + (b.perks.length + i) * 50)]}>
                 <Press accessibilityRole="button" accessibilityLabel={t('Locked {0}: {1}', CAT.perk.one, PERKS[k].name)} onPress={() => {}} locked={{ title: PERKS[k].name, sub: t('Locked'), icon: 'lock', tone: T.muted, text: PERKS[k].text, rows: [['bulb', unlockHint(k)]] }}
-                  style={(ps) => ({ minHeight: u(60), alignItems: 'center', justifyContent: 'center', borderRadius: u(r.sm), borderWidth: 1, borderStyle: 'dashed', borderColor: (ps as { hovered?: boolean }).hovered ? T.lineHi : T.edge, opacity: (ps as { hovered?: boolean }).hovered ? 0.8 : 0.55, ...(DOLL ? { ...keycap({ locked: true }), borderStyle: 'solid', opacity: 0.9 } : null) })}>
+                  style={(ps) => ({ minHeight: u(60), alignItems: 'center', justifyContent: 'center', borderRadius: u(r.sm), borderWidth: 1, borderStyle: 'dashed', borderColor: (ps as { hovered?: boolean }).hovered ? T.lineHi : T.edge, opacity: (ps as { hovered?: boolean }).hovered ? 0.8 : 0.55, ...(DOLL ? { ...keycap({ locked: true }), borderStyle: 'solid', opacity: 0.9, minHeight: u(80) } : null) })}>
                   <Icon e="lock" size="lg" color={T.faint} />
                 </Press>
               </Animated.View>
@@ -525,7 +529,7 @@ export function Lineup({ insets }: { insets: { top: number; bottom: number } }) 
           })()}
         </Animated.View>
         <BriefMap anim fit />
-        <Animated.Text style={[type.tele('sm', T.coral), { letterSpacing: u(2.2), textAlign: 'center' }, tin(500)]}>{t('{0} hunters · {1} districts · target: {2}', l.total, CITY.length, b.alias)}</Animated.Text>
+        <Animated.Text style={[type.tele('sm', RED), { letterSpacing: u(DOLL ? 0.6 : 2.2), textAlign: 'center' }, tin(500)]}>{t('{0} hunters · {1} districts · target: {2}', l.total, CITY.length, b.alias)}</Animated.Text>
         <View style={{ flexDirection: 'row', gap: u(8), justifyContent: 'center' }}>
           {l.cast.map((h, i) => (
             <Animated.View key={i} style={[{ width: u(pw), alignItems: 'center', gap: u(2), opacity: 0 }, slam(700 + i * 380)]}>
@@ -536,7 +540,7 @@ export function Lineup({ insets }: { insets: { top: number; bottom: number } }) 
               {/* rank under the name (owner QA, Dec 2026): crown for the boss, chevrons and squad size for an elite */}
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(3) }}>
                 {h.rank > 0 ? <Icon e={h.rank === 2 ? 'crown' : 'rank'} size="xs" color={h.rank === 2 ? T.ink : T.amber} /> : null}
-                <Text style={[type.tele('xs', h.nemesis ? T.coral : h.rank === 2 ? T.ink : T.amber), DOLL ? { letterSpacing: 0 } : null]} numberOfLines={1}>{h.rank === 1 && h.squad ? `${RANKS[h.rank]} +${h.squad}` : RANKS[h.rank]}</Text>
+                <Text style={[type.tele('xs', h.nemesis ? RED : h.rank === 2 ? T.ink : T.amber), DOLL ? { letterSpacing: 0 } : null]} numberOfLines={1}>{h.rank === 1 && h.squad ? `${RANKS[h.rank]} +${h.squad}` : RANKS[h.rank]}</Text>
               </View>
               {/* skills the corps learned between runs (owner QA, Dec 2026) */}
               {h.skills.length ? <View style={{ flexDirection: 'row', gap: u(3) }}>{h.skills.map((k) => <Icon key={k} e={SKILLS[k as CorpSkill].icon} size="xs" color={T.coral} />)}</View> : null}
@@ -652,12 +656,12 @@ export function Freeze({ kind, heading, children }: { kind: 'win' | 'caught' | '
       <View style={[fill, grad(`radial-gradient(closest-side at 50% 55%, ${light}44 0%, ${light}14 55%, ${light}00 100%)`)]} />
       {/* escaped: the city's skyline and the way out; the figure walks into it */}
       {tone.leaving ? (
-        <View style={{ position: 'absolute', right: 0, bottom: 0, flexDirection: 'row', alignItems: 'flex-end', gap: u(3), opacity: 0.5 }}>
+        <View style={{ position: 'absolute', right: 0, bottom: 0, flexDirection: 'row', alignItems: 'flex-end', gap: u(3), opacity: DOLL ? 0.9 : 0.5 }}>
           {[46, 80, 58, 110, 70, 92].map((bh, i) => <View key={i} style={{ width: u(20), height: u(bh), backgroundColor: A.mint(0.16), borderTopWidth: 1, borderColor: A.mint(0.45) }} />)}
         </View>
       ) : null}
       <View style={{ position: 'absolute', left: 0, right: 0, top: u(4), alignItems: 'center' }}>
-        <Animated.View style={[{ opacity: tone.grey ? 0.55 : 1, filter: tone.grey ? 'grayscale(1) contrast(1.1)' : 'saturate(0.75) contrast(1.1)' } as never, tone.leaving && !reduced ? leaveCity : null]}>
+        <Animated.View style={[{ opacity: tone.grey ? 0.55 : 1, filter: tone.grey ? 'grayscale(1) contrast(1.1)' : 'saturate(0.75) contrast(1.1)' } as never, tone.leaving && !reduced && !DOLL ? leaveCity : null]}>
           <Portrait bare full cctv rim={light} look={you.look} hood={you.hood} w={w} h={h} radius={0} />
         </Animated.View>
       </View>
@@ -677,11 +681,11 @@ export function Freeze({ kind, heading, children }: { kind: 'win' | 'caught' | '
 }
 /** A figure large and faded beside the card (decision 92): the end screen's catcher or you, and you on the first briefing screen (decision 131).
  *  `tag`: lock a target box on the head, a blinking dot at its corner (no caption). */
-export function FigureArt({ look, app, nemesis, hood, tone, grey, tag }: { look: Look; app?: Appearance; nemesis?: boolean; hood?: string; tone: string; grey?: boolean; tag?: boolean }) {
+export function FigureArt({ look, app, nemesis, hood, tone, grey, tag, col: max = 400 }: { col?: number; look: Look; app?: Appearance; nemesis?: boolean; hood?: string; tone: string; grey?: boolean; tag?: boolean }) {
   const { width: W, height: H } = useViewport();
   const a = { look, app, nemesis, tone: grey ? 'collapsed' : 'lit' };
   // About 30% of the screen, to the right. Phones: partly off the edge. Wide screens: beside the case file, not lost at the far edge.
-  const wide = W >= 640, col = Math.min(W - 36, 400);
+  const wide = W >= 640, col = Math.min(W - 36, max);
   const h = Math.round(wide ? Math.min(H * 0.8, 700) : Math.min(H * 0.58, 520)), w = Math.round(h * 0.6);
   // The case file's figure tucks behind the card's edge; on the loadout it stands clear of the perk grid.
   const left = wide ? Math.min((W + col) / 2 - w * (tag ? 0.32 : 0.08), W - w * 0.9) : W - w * 0.8;
@@ -741,7 +745,7 @@ export function CountStat({ value, label, icon, i, up }: { value: string; label:
       {/* icon first, like a column header, then the number: the eye reads "what" before "how many" */}
       <Icon e={icon} size="md" color={up ? T.amber : T.ink2} />
       <Text style={type.num('xl', '800')}>{shown}</Text>
-      <Text style={[type.tele('micro', T.muted), DOLL ? { letterSpacing: 0 } : null]} numberOfLines={1}>{label}</Text>
+      <Text style={[type.tele('micro', T.muted), DOLL ? { letterSpacing: 0, textAlign: 'center' } : null]} numberOfLines={DOLL ? 2 : 1}>{label}</Text>
       {up ? <Animated.Text style={[type.tele('micro', T.amber), popChip]} numberOfLines={1}>{t('▲{0} best', up)}</Animated.Text> : null}
     </View>
   );
@@ -826,7 +830,7 @@ export function Spoils({ insets }: { insets: { top: number; bottom: number } }) 
         <Animated.View accessible accessibilityLabel={t('The corps learned {0}: {1}', SKILLS[sp.corpSkill].name, SKILLS[sp.corpSkill].text)} style={[fadeIn(400), { flexDirection: 'row', gap: u(12), alignItems: 'center', padding: u(12), borderRadius: u(r.sm), borderWidth: 1, borderColor: `${T.coral}55`, backgroundColor: DOLL ? T.dangerWell : A.danger(0.1) }]}>
           <View style={{ width: u(44), height: u(44), borderRadius: u(r.md), alignItems: 'center', justifyContent: 'center', backgroundColor: `${T.coral}1c`, borderWidth: 1, borderColor: `${T.coral}55` }}><Icon e={SKILLS[sp.corpSkill].icon} size="xl" color={T.coral} /></View>
           <View style={{ flex: 1, gap: u(2) }}>
-            <Text style={type.tele('xs', T.coral)}>{t('The corps learned · {0}', SKILLS[sp.corpSkill].who === 'boss' ? t('Boss') : t('Elites'))}</Text>
+            <Text style={type.tele('xs', RED)}>{t('The corps learned · {0}', SKILLS[sp.corpSkill].who === 'boss' ? t('Boss') : t('Elites'))}</Text>
             <Text style={type.title('lg')}>{SKILLS[sp.corpSkill].name}</Text>
             <Text style={type.body('sm')}>{SKILLS[sp.corpSkill].text}</Text>
           </View>
@@ -836,7 +840,7 @@ export function Spoils({ insets }: { insets: { top: number; bottom: number } }) 
       {sp.cards.length ? (
         <View style={{ gap: u(8) }}>
           {pick ? (
-            <Animated.View style={[{ flexDirection: 'row', alignItems: 'center', gap: u(10) }, fadeIn(250)]}>
+            <Animated.View style={[{ flexDirection: 'row', alignItems: 'center', gap: u(10) }, DOLL ? { alignSelf: 'flex-start', paddingVertical: u(7), paddingLeft: u(8), paddingRight: u(16), borderRadius: u(r.pill), backgroundColor: DP.plum, borderWidth: 2, borderColor: DP.ink } : null, fadeIn(250)]}>
               {/* Owner request (decision 152): make it plain that this is your turn to take a bonus. */}
               <View accessible accessibilityLabel={t('Bonus')} style={{ flexDirection: 'row', alignItems: 'center', gap: u(4), paddingVertical: u(3), paddingLeft: u(6), paddingRight: u(8), borderRadius: u(99), backgroundColor: T.mint }}>
                 <Icon e="plus" size="xs" color={T.mintInk} weight={3} /><Text style={font('sm', '800', { color: T.mintInk, letterSpacing: u(1) })}>{t('BONUS')}</Text>

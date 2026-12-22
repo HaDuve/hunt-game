@@ -168,3 +168,20 @@ Not tested on a real phone. People need float textures read in the vertex shader
 | Citizens: six more outfits, builds, idle poses, today's hats, canes and capes | medium |
 | Title scene, portraits and crew pictures in the same look | medium |
 | A setting in the native apps (today the switch exists on web only) | small |
+
+## 16. Menus and full screens
+
+Title, save slots, settings, leaderboard, loadout, deploy map, city map, level-up, debrief, spoils, finale, intro frame. Tokens in `mobile/src/ui/theme.ts` switch by themselves; `DOLL` is only for shape and layout.
+
+| Piece | Rule |
+|---|---|
+| Surfaces | Plum plastic, lit from above, dark rim (`panel`, `card`, `keycap`). Opaque: a backdrop never shows through behind text |
+| Selected | Amber key, pressed in. Cyan is for technology and the character's own light, mint for a bonus or a way out, danger red for hunters only |
+| Main button | One amber key per screen, always the lowest thing on it |
+| Backdrops | `DollScene`: `street` for results and saves, `room` for the loadout, `office` for the deploy map. Dimmed about 40%, furniture only where a wide screen has empty walls |
+| Frames | Maps sit in wood (`FRAME`), camera pictures in a plum television, news on cream paper with ink type |
+| Type | Fredoka for titles, names and buttons; the system face for sentences and numbers; mono capitals only for readouts. Nothing under 10 pt except a character's role line. Small red print uses `dangerSoft` |
+| City map | A board game: painted districts, cream street signs. Paints are mixed in `mapInk.ts`, never in the drawing |
+| Width | One 400 pt column. The loadout widens to 620 from 1200 pt so nothing scrolls |
+
+Pictures of every screen: `mobile/test/e2e/menus.cjs`.

@@ -52,7 +52,7 @@ export type Tokens = { readonly [K in keyof typeof NOIR]: string };
 const PLUM: Partial<Tokens> = {
   void: '#130e20', bg: PAL.ink, base: tint(PAL.plum, 0.97), raised: PAL.plumMid, sheet: '#2a2142', well: tint('#120c22', 0.42), wellHi: tint(PAL.plumLight, 0.38),
   line: tint(PAL.cream, 0.16), lineHi: tint(PAL.cream, 0.34), edge: tint(PAL.cream, 0.1),
-  ink: '#fff7e8', ink2: '#e9dccb', muted: '#bbaec4', faint: '#8d80a3',
+  ink: '#fff7e8', ink2: '#e9dccb', muted: '#cdc1d4', faint: '#a396b8',
   amberInk: '#3b210c', mintInk: '#0c3527', dangerWell: mix(NEON.danger, PAL.ink, 0.8),
 };
 export const T: Tokens = DOLL ? { ...NOIR, ...PLUM } : NOIR;
@@ -248,7 +248,7 @@ export function useViewport() {
  *  micro: counts on badges and meters. xs: keycaps, mono kickers. sm: meta lines, small labels. md: HUD text, card body.
  *  base: buttons, body. lg: card titles, CTAs, the clock. xl: sheet titles. xxl: headlines. d1, d2: screen titles.
  *  big, giant: the level-up spectacle only. */
-export const FS = { micro: 9, xs: 10, sm: 11, md: 12.5, base: 14, lg: 16, xl: 19, xxl: 24, d1: 30, d2: 36, big: 64, giant: 120 } as const;
+export const FS = { micro: DOLL ? 10 : 9, xs: DOLL ? 11 : 10, sm: DOLL ? 11.5 : 11, md: 12.5, base: 14, lg: 16, xl: 19, xxl: 24, d1: 30, d2: 36, big: 64, giant: 120 } as const;
 export type Fs = keyof typeof FS;
 /** The icon scale, in design points. Beside text an icon is about 1.25× the text (md text → sm/md icon). */
 export const IC = { xxs: 8, xs: 12, sm: 14, md: 16, lg: 20, xl: 24, xxl: 32, hero: 44 } as const;
@@ -285,7 +285,7 @@ export const type = {
   body: (size: Fs | number = 'md'): TextStyle => font(size, '400', { color: T.ink2, lineHeight: Math.round(fsz(size) * 1.38) }),
   meta: (size: Fs | number = 'sm'): TextStyle => font(size, '500', { color: T.muted, lineHeight: Math.round(fsz(size) * 1.35) }),
   /** Mono caps for kickers, tags and readouts: the "telemetry" voice. */
-  tele: (size: Fs | number = 'xs', color: string = T.cyan): TextStyle => face(size, '700', fonts.monoMedium, SYSTEM_FONTS.monoMedium, { color, letterSpacing: fsz(size) * 0.16, textTransform: 'uppercase' }),
+  tele: (size: Fs | number = 'xs', color: string = T.cyan): TextStyle => face(size, '700', fonts.monoMedium, SYSTEM_FONTS.monoMedium, { color, letterSpacing: fsz(size) * (DOLL ? 0.07 : 0.16), textTransform: 'uppercase' }),
   num: (size: Fs | number = 'base', weight: TextStyle['fontWeight'] = '800'): TextStyle => font(size, weight, { fontVariant: ['tabular-nums'], letterSpacing: 0 }),
 };
 
