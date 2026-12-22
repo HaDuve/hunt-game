@@ -7,7 +7,7 @@ import { Platform, Pressable, ScrollView, Text, View, type GestureResponderEvent
 import Animated from 'react-native-reanimated';
 import { useGame, useGameObj } from './useGame';
 import { FocusLevel, measure, Press } from './focus';
-import { A, font, glass, maxFit, panel, r, T, TOUCH, monoFace, type, u, uiScale, UI_MAX, UI_MIN, ut, useViewport } from './theme';
+import { A, DOLL, DP, font, glass, keycap, maxFit, mix, panel, r, T, TOUCH, monoFace, type, u, uiScale, UI_MAX, UI_MIN, ut, useViewport, wellBox, word } from './theme';
 import { Icon } from './Icon';
 import { Badge, Btn, CloseBtn, Meter, MicroGrid } from './kit';
 import { blink, fadeIn, rise } from './anim';
@@ -27,6 +27,8 @@ const MODES: { k: ControlMode; icon: string; name: string }[] = localize([
   { k: 'mouse', icon: 'mouse', name: 'Mouse · tap' }, { k: 'keyboard', icon: 'keys', name: 'Keyboard' },
   { k: 'controller', icon: 'pad', name: 'Controller' }, { k: 'twinstick', icon: 'stick', name: 'Twin stick' },
 ]);
+/** The colour of what is switched on: neon cyan in the noir look, lamp amber in the dollhouse. */
+const ON = DOLL ? T.amber : T.cyan;
 type Bind = [string, string[], string, PadBtn?];
 // Interactability pass (Dec 2026): Ⓐ does the one glowing thing, Ⓨ opens everything else nearby; the map and log moved to the d-pad.
 const PAD_MAP: Bind[] = localize([
@@ -51,7 +53,7 @@ export function SettingsSheet({ insets }: { insets: { top: number; bottom: numbe
         <MicroGrid opacity={0.3} />
         <View style={{ paddingTop: u(16), paddingHorizontal: u(16), paddingBottom: u(6) }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(10) }} accessible accessibilityLabel={st.run ? t('Settings, game paused') : t('Settings')}>
-            <Icon e="gear" size="xl" color={T.cyan} />
+            <Icon e="gear" size="xl" color={ON} />
             {st.run ? <Icon e="pause" size="md" color={T.amber} /> : null}
             <View style={{ flex: 1 }} />
             <CloseBtn onPress={() => g.closeSettings()} />
@@ -64,14 +66,14 @@ export function SettingsSheet({ insets }: { insets: { top: number; bottom: numbe
             const on = st.controls === c.k;
             return (
               <Press key={c.k} autoFocus={on} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={c.name} onPress={() => g.setControls(c.k)}
-                style={(ps) => [{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: u(8), paddingVertical: u(14), borderRadius: u(r.sm), borderWidth: 1, borderColor: on ? `${T.cyan}99` : (ps as { hovered?: boolean }).hovered ? T.lineHi : T.line, backgroundColor: on ? `${T.cyan}12` : T.well },
+                style={(ps) => [{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: u(8), paddingVertical: u(14), borderRadius: u(r.sm), borderWidth: 1, borderColor: on ? `${T.cyan}99` : (ps as { hovered?: boolean }).hovered ? T.lineHi : T.line, backgroundColor: on ? `${T.cyan}12` : T.well }, DOLL ? keycap({ hovered: (ps as { hovered?: boolean }).hovered, pressed: ps.pressed, on }) : null,
                   { transform: [{ translateY: u(ps.pressed ? 1 : 0) }] }]}>
                 <View style={{ flexDirection: 'row', gap: u(14), height: u(48), alignItems: 'center', justifyContent: 'center' }}>
-                  {c.icons.map((e, i) => <Icon key={i} e={e} size="xxl" color={on ? T.cyan : T.ink2} />)}
+                  {c.icons.map((e, i) => <Icon key={i} e={e} size="xxl" color={on ? ON : T.ink2} />)}
                 </View>
                 <Text style={[type.body('sm'), { textAlign: 'center', paddingHorizontal: u(6) }]}>{c.text}</Text>
-                <View style={{ width: u(22), height: u(22), borderRadius: u(11), borderWidth: 2, borderColor: on ? T.cyan : T.lineHi, alignItems: 'center', justifyContent: 'center' }}>
-                  {on ? <View style={{ width: u(10), height: u(10), borderRadius: u(5), backgroundColor: T.cyan }} /> : null}
+                <View style={{ width: u(22), height: u(22), borderRadius: u(11), borderWidth: 2, borderColor: on ? ON : T.lineHi, alignItems: 'center', justifyContent: 'center' }}>
+                  {on ? <View style={{ width: u(10), height: u(10), borderRadius: u(5), backgroundColor: ON }} /> : null}
                 </View>
               </Press>
             );
@@ -122,7 +124,7 @@ const ModeRow = ({ mode }: { mode: ControlMode }) => (
     {MODES.map((m) => {
       const on = m.k === mode;
       return (
-        <View key={m.k} style={{ flex: 1, alignItems: 'center', gap: u(4), paddingVertical: u(8), borderRadius: u(r.sm), borderWidth: 1, borderColor: on ? `${T.amber}99` : T.line, backgroundColor: on ? `${T.amber}14` : 'transparent' }}>
+        <View key={m.k} style={{ flex: 1, alignItems: 'center', gap: u(4), paddingVertical: u(8), borderRadius: u(r.sm), borderWidth: 1, borderColor: on ? `${T.amber}99` : T.line, backgroundColor: on ? `${T.amber}14` : 'transparent', ...(DOLL ? { ...wellBox, borderWidth: 1.5, ...(on ? { backgroundColor: mix(DP.plum, T.amber, 0.2) } : { opacity: 0.75, borderColor: 'transparent' }) } : null) }}>
           <Icon e={m.icon} size="lg" color={on ? T.amber : T.muted} />
           <Text style={font('xs', '700', { color: on ? T.amber : T.muted, textAlign: 'center' })} numberOfLines={1}>{m.name}</Text>
         </View>
@@ -142,8 +144,8 @@ const LangPicker = ({ lang, onPick }: { lang: Lang; onPick: (l: Lang) => void })
         return (
           <Press key={l} accessibilityRole="radio" accessibilityLabel={LANG_NAME[l]} accessibilityState={{ checked: on }} onPress={() => onPick(l)}
             style={(ps) => [{ minHeight: ut(TOUCH), paddingHorizontal: u(12), borderRadius: u(r.xs), alignItems: 'center', justifyContent: 'center', borderWidth: 1,
-              backgroundColor: on ? `${T.cyan}22` : (ps as { hovered?: boolean }).hovered ? A.white(0.08) : 'transparent', borderColor: on ? `${T.cyan}88` : 'transparent' }, { transform: [{ translateY: ps.pressed ? 1 : 0 }] }]}>
-            <Text style={font('sm', '800', { color: on ? T.cyan : T.ink2 })}>{LANG_NAME[l]}</Text>
+              backgroundColor: on ? `${T.cyan}22` : (ps as { hovered?: boolean }).hovered ? A.white(0.08) : 'transparent', borderColor: on ? `${T.cyan}88` : 'transparent' }, DOLL && on ? keycap({ on }) : null, { transform: [{ translateY: ps.pressed ? 1 : 0 }] }]}>
+            <Text style={word('sm', '800', { color: on ? (DOLL ? T.ink : T.cyan) : T.ink2 })}>{LANG_NAME[l]}</Text>
           </Press>
         );
       })}
@@ -158,7 +160,7 @@ const Keys = ({ map, lit }: { map: Bind[]; lit?: PadBtn | null }) => (
   <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: u(8) }}>
     {map.map(([b, icons, what, btn]) => (
       <View key={b} accessible accessibilityLabel={`${b}: ${what}`} style={{ width: '50%', flexDirection: 'row', gap: u(8), alignItems: 'center', paddingRight: u(6) }}>
-        <View style={{ minWidth: u(60), alignItems: 'flex-start' }}><Text style={font('xs', '800', { color: btn && (lit === btn || (btn === 'rb' && lit === 'lb')) ? T.amberInk : T.ink, ...monoFace('800'), paddingHorizontal: u(5), paddingVertical: u(2), borderRadius: u(r.xs), borderWidth: 1, borderColor: T.lineHi, backgroundColor: btn && (lit === btn || (btn === 'rb' && lit === 'lb')) ? T.amber : T.wellHi, overflow: 'hidden' })}>{b}</Text></View>
+        <View style={{ minWidth: u(60), alignItems: 'flex-start' }}><Text style={font('xs', '800', { color: btn && (lit === btn || (btn === 'rb' && lit === 'lb')) ? T.amberInk : T.ink, ...monoFace('800'), paddingHorizontal: u(5), paddingVertical: u(2), borderRadius: u(r.xs), borderWidth: 1, borderColor: DOLL ? DP.ink : T.lineHi, ...(DOLL ? { boxShadow: `inset 0 1px 0 ${A.cream(0.3)}, 0 2px 0 ${DP.ink}` } as object : null), backgroundColor: btn && (lit === btn || (btn === 'rb' && lit === 'lb')) ? T.amber : T.wellHi, overflow: 'hidden' })}>{b}</Text></View>
         <View style={{ flexDirection: 'row', gap: u(4) }}>{icons.map((e, i) => <Icon key={i} e={e} size="md" color={T.ink} />)}</View>
         <Text style={[type.body('sm'), { flexShrink: 1 }]} numberOfLines={2}>{what}</Text>
       </View>
@@ -168,10 +170,10 @@ const Keys = ({ map, lit }: { map: Bind[]; lit?: PadBtn | null }) => (
 /** An on/off switch row: cyan when on, quiet when off. */
 const Toggle = ({ label, on, onPress, icon }: { label: string; on: boolean; onPress: () => void; icon: string }) => (
   <Press accessibilityRole="switch" accessibilityLabel={label} accessibilityState={{ checked: on }} onPress={onPress} style={(ps) => [{ flex: 1, minHeight: u(TOUCH), borderRadius: u(r.sm), flexDirection: 'row', alignItems: 'center', gap: u(9), paddingHorizontal: u(12), borderWidth: 1,
-    backgroundColor: on ? `${T.cyan}12` : T.well, borderColor: on ? `${T.cyan}77` : (ps as { hovered?: boolean }).hovered ? T.lineHi : T.line }, { transform: [{ translateY: u(ps.pressed ? 1 : 0) }] }]}>
-    <Icon e={icon} size="md" color={on ? T.cyan : T.muted} />
+    backgroundColor: on ? `${T.cyan}12` : T.well, borderColor: on ? `${T.cyan}77` : (ps as { hovered?: boolean }).hovered ? T.lineHi : T.line }, DOLL ? keycap({ hovered: (ps as { hovered?: boolean }).hovered, pressed: ps.pressed }) : null, { transform: [{ translateY: u(ps.pressed ? 1 : 0) }] }]}>
+    <Icon e={icon} size="md" color={on ? ON : T.muted} />
     <View style={{ flex: 1 }} />
-    <View style={{ width: u(30), height: u(18), borderRadius: u(9), padding: u(2), backgroundColor: on ? T.cyan : A.white(0.14), alignItems: on ? 'flex-end' : 'flex-start' }}>
+    <View style={{ width: u(30), height: u(18), borderRadius: u(9), padding: u(2), backgroundColor: on ? (DOLL ? T.mint : T.cyan) : DOLL ? A.black(0.4) : A.white(0.14), alignItems: on ? 'flex-end' : 'flex-start' }}>
       <View style={{ width: u(14), height: u(14), borderRadius: u(7), backgroundColor: on ? T.bg : T.ink2 }} />
     </View>
   </Press>
@@ -227,12 +229,12 @@ function UiSizePicker({ size, onPick }: { size: number; onPick: (v: number) => v
           {/* the rail: filled to the value, the stretch past what fits here dimmed and hatched amber */}
           <View style={{ height: u(8), borderRadius: u(4), backgroundColor: T.well, borderWidth: 1, borderColor: T.line, overflow: 'hidden' }}>
             {cap < UI_MAX ? <View style={{ position: 'absolute', top: 0, bottom: 0, left: pct(cap), right: 0, backgroundColor: A.amber(0.12) }} /> : null}
-            <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: pct(Math.min(v, cap)), backgroundColor: T.cyan }} />
+            <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: pct(Math.min(v, cap)), backgroundColor: ON }} />
           </View>
           {/* 100% and 150% ticks */}
           {[1, 1.5].map((x) => <View key={x} pointerEvents="none" style={{ position: 'absolute', left: pct(x), top: '50%', width: 1, height: u(14), marginTop: -u(7), backgroundColor: T.lineHi }} />)}
           <View pointerEvents="none" style={{ position: 'absolute', left: pct(v), top: '50%', width: u(22), height: u(22), marginLeft: -u(11), marginTop: -u(11), borderRadius: u(11),
-            backgroundColor: drag !== null ? T.ink : T.cyan, borderWidth: 2, borderColor: capped ? T.amber : T.bg }} />
+            backgroundColor: DOLL ? DP.cream : drag !== null ? T.ink : T.cyan, borderWidth: 2, borderColor: capped ? T.amber : T.bg, ...(DOLL ? { boxShadow: `0 2px 5px ${A.black(0.5)}, inset 0 -3px 0 ${DP.creamShade}` } : null) }} />
           </View>
         </View>
         <SizeStep e="plus" label={t('Larger interface')} disabled={size >= UI_MAX - 0.001} onPress={() => step(1)} />
@@ -244,7 +246,7 @@ function UiSizePicker({ size, onPick }: { size: number; onPick: (v: number) => v
 const SizeStep = ({ e, label, disabled, onPress }: { e: string; label: string; disabled: boolean; onPress: () => void }) => (
   <Press accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress} tip={label}
     style={(ps) => [{ width: ut(TOUCH), height: ut(TOUCH), borderRadius: u(r.sm), alignItems: 'center', justifyContent: 'center', borderWidth: 1, opacity: disabled ? 0.4 : 1,
-      backgroundColor: (ps as { hovered?: boolean }).hovered ? T.wellHi : T.well, borderColor: T.line }, { transform: [{ translateY: ps.pressed ? 1 : 0 }] }]}>
+      backgroundColor: (ps as { hovered?: boolean }).hovered ? T.wellHi : T.well, borderColor: T.line }, DOLL ? keycap({ hovered: (ps as { hovered?: boolean }).hovered, pressed: ps.pressed }) : null, { transform: [{ translateY: ps.pressed ? 1 : 0 }] }]}>
     <Icon e={e} size="md" color={T.ink} weight={2.4} />
   </Press>
 );

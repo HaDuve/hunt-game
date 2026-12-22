@@ -329,13 +329,15 @@ export const card: ViewStyle = { backgroundColor: T.well, borderWidth: 1, border
 
 /** An inset well (dollhouse): tracks, readouts, fields. Pressed into the plastic around it. */
 export const wellBox: ViewStyle = { backgroundColor: T.well, borderRadius: r.sm, boxShadow: `inset 0 2px 4px ${tint('#120c22', 0.55)}, inset 0 -1px 0 ${A.cream(0.1)}` };
+/** A note's coloured left edge. Round dollhouse corners would bend it, so there the whole border carries the colour. */
+export const leftEdge = (c: string, w = 2): ViewStyle => (DOLL ? {} : { borderLeftWidth: w, borderLeftColor: c });
 /** A raised key (dollhouse): anything you can press. Selected keys light up in `tone`; pressed ones sink; locked ones lie flat. */
 export function keycap(st: { hovered?: boolean; pressed?: boolean; on?: boolean; locked?: boolean } = {}, tone: string = T.amber): ViewStyle {
   const { hovered, pressed, on, locked } = st, lo = tint('#120c22', 0.5);
-  if (locked) return { backgroundColor: T.well, borderWidth: 2, borderColor: tint('#120c22', 0.35), borderRadius: r.sm };
+  if (locked) return { backgroundColor: mix(PAL.plum, PAL.ink, 0.5), borderWidth: 2, borderColor: PAL.ink, borderRadius: u(r.sm) };
   const top = on ? mix(PAL.plumMid, tone, 0.42) : mix(PAL.plumMid, PAL.plumLight, hovered ? 0.75 : 0.35), foot = on ? mix(PAL.plum, tone, 0.24) : hovered ? PAL.plumMid : mix(PAL.plumMid, PAL.plum, 0.45);
   return {
-    ...grad(`linear-gradient(180deg, ${top}, ${foot})`), borderWidth: 2, borderColor: on ? tone : PAL.ink, borderRadius: r.sm,
+    ...grad(`linear-gradient(180deg, ${top}, ${foot})`), borderWidth: 2, borderColor: on ? tone : PAL.ink, borderRadius: u(r.sm),
     boxShadow: pressed ? `inset 0 3px 5px ${lo}` : `${on ? `0 0 14px ${tint(tone, 0.4)}, ` : ''}0 ${hovered ? 6 : 3}px ${hovered ? 12 : 6}px ${tint('#120c22', 0.4)}, inset 0 2px 0 ${A.cream(on ? 0.4 : 0.26)}, inset 0 -4px 0 ${lo}`,
   };
 }

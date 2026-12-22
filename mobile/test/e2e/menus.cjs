@@ -18,6 +18,8 @@ const meta = (o) => JSON.stringify({
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const open = async (intro = '1') => {
     const ctx = await b.newContext({ viewport: { width: +W, height: +H }, deviceScaleFactor: +scale, hasTouch: +W < 600, isMobile: +W < 600 });
+    // The city behind the menus is drawn in software here: a few frames a second are plenty for stills, and leave the CPU to the menus.
+    await ctx.addInitScript(() => { window.requestAnimationFrame = (f) => setTimeout(() => f(performance.now()), 150); window.cancelAnimationFrame = clearTimeout; });
     await ctx.addInitScript(([m1, m2, look, lang, intro]) => {
       if (localStorage.getItem('seeded')) return;
       const s = (k, v) => localStorage.setItem(k, v);
