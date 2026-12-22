@@ -39,6 +39,7 @@ import { t } from './i18n';
 import { dollhouse } from './dollhouse/look';
 import { kerbs, paintGround } from './dollhouse/ground';
 import type { Person, Van } from './dollhouse/actors';
+import * as float from './dollhouse/bubbles';
 import type { Town } from './dollhouse/town';
 // ---------- render state: everything the renderer remembers, in one place with one reset ----------
 const freshState = () => ({
@@ -807,7 +808,8 @@ function livingRoom(ctx: CanvasRenderingContext2D, v: View, s: SimState, x: numb
   if (host) figure(ctx, v, k < 1 ? lerp(door, stand, k) : stand, host.role, k < 1 ? walking : still, hash(host.id, s.d, 1), { app: host.app });
   const me = k < 1 ? lerp(door, seat, k) : { x: seat.x, y: seat.y - sh * 0.45 };
   figure(ctx, v, me, s.runner.look, k < 1 ? walking : still, 0.31, { lying: k >= 1, big: true });
-  if (k >= 1) {
+  if (k >= 1 && dollhouse()) float.snooze(ctx, me.x + 8 * scale, me.y - 14 * scale, now, !!v.calm);
+  else if (k >= 1) {
     ctx.font = `700 ${Math.round(11 * scale)}px system-ui`; ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
     for (let i = 0; i < 3; i++) { const tm = ((now / 900 + i / 3) % 1); ctx.globalAlpha = 1 - tm; ctx.fillText('z', me.x + 8 * scale + tm * 10 * scale, me.y - 14 * scale - tm * 22 * scale); }
     ctx.globalAlpha = 1;
@@ -1282,10 +1284,13 @@ function crowdOutline(ctx: CanvasRenderingContext2D, x: number, y: number, scale
 /** How big the words drawn in the world (speech bubbles, name plates) are, on top of the zoom: the app's Interface size
  *  setting sets it (1 = as designed), so text in the city grows with the menus. */
 export const worldText = { k: 1 };
+/** A contact's green, on their name plate. */
+const CONTACT = '#1f7a4d';
 /** Plate colours for the ranks: steel for the boss (the white kit's shadow side), bronze for elites. */
 export const RANK_PLATE = { boss: '#4c5566', elite: '#8a5a14' };
 /** A name plate over someone who matters: your nemesis (red) or a contact (green). */
 function plate(ctx: CanvasRenderingContext2D, x: number, y: number, text: string, scale: number, bg: string, icon?: string) {
+  if (dollhouse()) { float.tag(ctx, x, y, text, bg, icon); return; }
   scale *= worldText.k;
   ctx.save();
   ctx.font = `800 ${Math.round(5.2 * scale)}px system-ui`;
@@ -1413,6 +1418,7 @@ export function radioCard(ctx: CanvasRenderingContext2D, x: number, y: number, s
   ctx.restore();
 }
 function badge(ctx: CanvasRenderingContext2D, x: number, y: number, text: string, r: number, bg: string) {
+  if (dollhouse()) { float.pin(ctx, x, y, text, r, bg); return; }
   ctx.fillStyle = bg;
   ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
   drawGlyph(ctx, text, x, y + r * 0.05, r * 1.35, '#000000', Math.max(1, r * 0.14));
@@ -1844,6 +1850,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   const use3 = !!RS.R3;
   if (use3) ctx.clearRect(0, 0, v.w, v.h);
   else { ctx.fillStyle = '#1b1f27'; ctx.fillRect(0, 0, v.w, v.h); }
+  if (dollhouse()) float.begin(worldText.k, v.tw / 64, !(use3 && v.stage));
   if (use3 && v.stage) { drawStage(ctx, v, s, d, now, dtMs); return; }
   const people: Fig[] = [];
   const vis = sees(s);
@@ -1965,6 +1972,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     ctx.beginPath(); ctx.ellipse(p.x, p.y, rx, ry, 0, 0, 7); ctx.stroke();
     ctx.restore();
   }
+  if (dollhouse() && !s.travel) float.keepClear('runner', lifted(v, tileToCell(anims.get('runner') ?? me.pos), me.h));
   // Other hackers' last pings (QA feedback): thin violet rings with their handle, quieter than yours.
   for (const x of s.rivals ?? []) {
     const lp = x.last;
@@ -1979,7 +1987,12 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     ctx.fillStyle = `rgba(${rgb},${(0.1 * k).toFixed(3)})`;
     ctx.beginPath(); ctx.ellipse(p.x, p.y, (R * v.tw) / Math.SQRT2, (R * th(v)) / Math.SQRT2, 0, 0, 7); ctx.fill(); ctx.stroke();
     ctx.setLineDash([]);
-    // A name tag in the middle: whose ping this was.
+    // A name tag in the middle (dollhouse: on the ring itself, clear of you): whose ping this was.
+    if (dollhouse()) {
+      const at = float.onRing(ctx, p, (R * v.tw) / Math.SQRT2, (R * th(v)) / Math.SQRT2, x.name, WORLD_SIGN.reveal, { x: 0, y: v.top, w: v.w, h: v.bottom - v.top });
+      ctx.globalAlpha = k; if (at) plate(ctx, at.x, at.y, x.name, v.tw / 64, hex, WORLD_SIGN.reveal);
+      ctx.restore(); continue;
+    }
     const fs = Math.max(11, Math.round(v.tw * 0.17)), label = x.name.toUpperCase();
     ctx.font = `800 ${fs}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     const w = ctx.measureText(label).width + fs * 1.2, hh = fs * 1.5;
@@ -2142,9 +2155,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         const gl = glowFor('npc', n.id);
         if (gl) overlays.push(() => rimFigure(ctx, v, p, n.role, a, hash(n.id, s.d, 1), { app: n.app, pose: np }, { ...gl, k: gl.k * fa }, now));
         if (!use3) overlays.push(() => figure(ctx, v, p, n.role, a, hash(n.id, s.d, 1), { alpha: 0.3 * fa, app: n.app, pose: np }));
-        const faded = (f: () => void) => overlays.push(() => { ctx.save(); ctx.globalAlpha = fa; f(); ctx.restore(); });
+        const faded = (f: () => void) => overlays.push(() => { ctx.save(); ctx.globalAlpha = fa; float.over(`npc${n.id}`, p); f(); float.done(); ctx.restore(); });
         if (outlined.has(n.id)) faded(() => crowdOutline(ctx, p.x, p.y, scale));
-        if (n.contact) faded(() => plate(ctx, p.x, p.y - 36 * scale, n.name, scale, '#1f7a4d', WORLD_SIGN.contact));
+        if (n.contact) faded(() => plate(ctx, p.x, p.y - 36 * scale, n.name, scale, CONTACT, WORLD_SIGN.contact));
         if (n.fixer && !n.contact) faded(() => plate(ctx, p.x, p.y - 36 * scale, t('Fixer'), scale, NEON.magentaDeep, WORLD_SIGN.fixer));
         if (Math.hypot(n.pos.x - r.pos.x, n.pos.y - r.pos.y) < 30 && moodKnown(s.d, n.id, now)) faded(() => badge(ctx, p.x + 8 * scale, p.y - 31 * scale, MOOD_ICON[mood(s, n)], 6 * scale, 'rgba(255,255,255,0.92)'));
       },
@@ -2158,6 +2171,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     const n = s.npcs[cw.npc], left = Math.max(0, Math.min(1, (cw.until - s.t) / CALL.warn));
     overlays.push(() => {
       const a = anims.get(`n${s.d}:${n.id}`) ?? n.pos, cc = tileToCell(a), p = toScreen(v, cc.x, cc.y);
+      if (dollhouse()) { float.warning(`npc${n.id}`, p, left, WORLD_SIGN.call, now, !!v.calm); return; }
       const R = 11 * scale, y = p.y - 58 * scale, pulse = 1 + 0.08 * Math.sin(now / 80);
       ctx.save();
       ctx.fillStyle = 'rgba(20,10,14,0.85)'; ctx.beginPath(); ctx.arc(p.x, y, R * pulse, 0, 7); ctx.fill();
@@ -2194,7 +2208,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         if (hfa > 0.5) drawnHunters.push({ id: h.id, x: p.x, y: p.y });
         const gl = glowFor('hunter', h.id);
         if (gl) overlays.push(() => rimFigure(ctx, v, p, 'hunter', a, hash(h.id, 9, 2), { app: h.app, nemesis: !!h.nemesis }, { ...gl, k: gl.k * hfa }, now));
-        const faded = (f: () => void) => overlays.push(() => { ctx.save(); ctx.globalAlpha = hfa; f(); ctx.restore(); });
+        const barUp = h.suspicion > 5 && h.mode === 'patrol';
+        const faded = (f: () => void) => overlays.push(() => { ctx.save(); ctx.globalAlpha = hfa; float.over(`hunter${h.id}`, p, barUp ? 34 : 29); f(); float.done(); ctx.restore(); });
         // Rank on the street (owner QA, Dec 2026): the boss under a crown, elites under two chevrons, your nemesis in red
         // with their rank's mark. Rookies carry none, so an officer reads at a glance.
         const rk = h.rank ?? 0, plates: [string, string, string][] = [];
@@ -2208,7 +2223,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         const prey = h.prey !== undefined ? s.rivals?.[h.prey] : undefined;
         if (prey) faded(() => badge(ctx, p.x, p.y - 34 * scale, WORLD_SIGN.chase, 6.5 * scale, rivalColour(prey)));
         else if (h.mode !== 'patrol') faded(() => badge(ctx, p.x, p.y - 34 * scale, h.mode === 'chase' ? WORLD_SIGN.chase : WORLD_SIGN.look, 6.5 * scale, h.mode === 'chase' ? NEON.danger : '#ffd646'));
-        if (h.suspicion > 5 && h.mode === 'patrol') faded(() => {
+        if (barUp) faded(() => {
           ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(p.x - 10 * scale, p.y - 32 * scale, 20 * scale, 3 * scale);
           ctx.fillStyle = h.suspicion >= 50 ? '#ffb02e' : '#ffe14d'; ctx.fillRect(p.x - 10 * scale, p.y - 32 * scale, 20 * scale * (h.suspicion / 100), 3 * scale);
         });
@@ -2240,7 +2255,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         if (fa > 0.5 && b.caughtAt === undefined) drawnRivals.push({ id: x.id, x: p.x, y: p.y });
         const gl = glowFor('rival', x.id);
         if (gl) overlays.push(() => rimFigure(ctx, v, p, 'hacker', a, hash(x.id, 5, 3), { hood }, { ...gl, k: gl.k * fa }, now));
-        overlays.push(() => { ctx.save(); ctx.globalAlpha = fa; plate(ctx, p.x, p.y - 36 * scale, x.name, scale, hood); ctx.restore(); });
+        overlays.push(() => { ctx.save(); ctx.globalAlpha = fa; float.over(`rival${x.id}`, p); plate(ctx, p.x, p.y - 36 * scale, x.name, scale, hood); float.done(); ctx.restore(); });
       },
     });
   }
@@ -2333,7 +2348,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
           // X-ray outline so you never lose yourself behind buildings.
           if (!hidden && !use3) figure(ctx, v, p, rlook, a, 0.31, { lying: !!r.sleep, alpha: 0.45 * ra, big: true, hood: RS.runnerHood, pose: rp });
           if (!s.stay) plumbob(ctx, p.x, p.y - (r.sleep ? 20 : inBin ? 30 + 6 * peekK : 33) * scale, 7 * scale, susp >= 100 ? NEON.danger : susp >= 50 ? '#ffb02e' : '#3ddc84', now);
-          if (r.sleep && !s.stay) {
+          if (r.sleep && !s.stay && dollhouse()) float.snooze(ctx, p.x + 8 * scale, p.y - 20 * scale, now, !!v.calm);
+          else if (r.sleep && !s.stay) {
             ctx.font = `700 ${Math.round(11 * scale)}px system-ui`; ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
             for (let i = 0; i < 3; i++) { const tm = ((now / 900 + i / 3) % 1); ctx.globalAlpha = 1 - tm; ctx.fillText('z', p.x + 8 * scale + tm * 10 * scale, p.y - 20 * scale - tm * 22 * scale); }
             ctx.globalAlpha = 1;
@@ -2341,7 +2357,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
           const cur = r.current;
           if (cur) {
             const total = (DURATION as Record<string, number>)[cur.action.kind === 'walk' ? 'go' : cur.action.verb] || 5;
-            ring(ctx, p.x + 16 * scale, p.y - 44 * scale, 10 * scale, 1 - cur.left / total, ACTION_ICON[cur.action.kind === 'walk' ? 'go' : cur.action.verb] ?? '');
+            const icon = ACTION_ICON[cur.action.kind === 'walk' ? 'go' : cur.action.verb] ?? '';
+            if (dollhouse()) float.progress(ctx, p, 1 - cur.left / total, icon);
+            else ring(ctx, p.x + 16 * scale, p.y - 44 * scale, 10 * scale, 1 - cur.left / total, icon);
           }
         });
       },
@@ -2438,6 +2456,14 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     // Sized like the interface, not the camera: the catch call under the end zoom and every line on a desktop window.
     const sc = bubbleScale(scale), fade = Math.min(1, (b.until - now) / BUBBLE_FADE);
     const hu = b.who.kind === 'hunter' ? (who as Hunter) : null;
+    if (dollhouse()) {
+      // Laid out (dollhouse/bubbles.ts): over their name and badge, on the roof they stand on, inside the frame.
+      const up1 = hu ? hunterLevel(s, hu).h : b.who.kind === 'runner' ? me.h : rv?.body?.z ? roofStoreys(R, rv.body.pos) : 0, n = b.who.kind === 'npc' ? s.npcs[b.who.id] : null;
+      const q: float.Say = { key: b.who.kind === 'runner' ? 'runner' : `${b.who.kind}${b.who.id}`, foot: lifted(v, cc, up1), say: b.say, alpha: fade, view: { x: 0, y: v.top, w: v.w, h: v.bottom - v.top }, now };
+      if (hu && (b.tone === 'catch' || sayParts(b.say).radio)) float.radio(ctx, q, radioLookFor(hu, b.tone), hu.name ? callsign(hu.name, hu.id) : null, now - (b.at ?? -1e9), !!v.calm, hu.id);
+      else float.speech(ctx, q, hu ? NEON.danger : rv ? rivalColour(rv) : b.who.kind === 'runner' ? RS.runnerHood : n?.contact ? CONTACT : n?.fixer ? NEON.magentaDeep : undefined);
+      continue;
+    }
     if (hu && (b.tone === 'catch' || sayParts(b.say).radio)) {
       radioCard(ctx, p.x, p.y - 36 * scale, b.say, sc, fade, { look: radioLookFor(hu, b.tone), call: hu.name ? callsign(hu.name, hu.id) : null, at: b.at ?? -1e9, now, calm: !!v.calm, seed: hu.id });
     } else bubble(ctx, p.x, p.y - 36 * scale, b.say, sc, fade);
@@ -2456,12 +2482,14 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     // Another hacker with a hunter on their heels, off screen: look that way (decision 154).
     for (const x of s.rivals ?? []) if (x.body && x.d === s.d && x.body.chaser !== null && x.body.caughtAt === undefined) marks.push({ p: x.body.pos, icon: WORLD_SIGN.rival, col: rivalColour(x) });
     const cx = v.w / 2, cy = (v.top + v.bottom) / 2, hw = v.w / 2 - 22, hh = (v.bottom - v.top) / 2 - 22;
+    const drops: (float.Mark & { side: boolean })[] = [];
     for (const m of marks) {
       const c = m.cell ?? tileToCell(m.p), q = toScreen(v, c.x, c.y);
       const dx = q.x - cx, dy = q.y - cy;
       if (Math.abs(dx) < hw + 10 && Math.abs(dy) < hh + 10) continue;
       const k = Math.min(hw / Math.abs(dx || 1e-6), hh / Math.abs(dy || 1e-6));
       const x = cx + dx * k, y = cy + dy * k, ang = Math.atan2(dy, dx);
+      if (dollhouse()) { drops.push({ x, y, ang, icon: m.icon, col: m.col, side: hw / Math.abs(dx || 1e-6) <= hh / Math.abs(dy || 1e-6) }); continue; }
       ctx.save();
       ctx.translate(x, y);
       ctx.fillStyle = 'rgba(15,20,32,0.8)'; ctx.beginPath(); ctx.arc(0, 0, 15, 0, 7); ctx.fill();
@@ -2472,6 +2500,11 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       drawGlyph(ctx, m.icon, 0, 0.5, 16, '#ffffff', 1.7);
       ctx.restore();
     }
+    if (drops.length) { float.spread(drops, 36 * worldText.k, { x: cx - hw, y: cy - hh }, { x: cx + hw, y: cy + hh }); for (const m of drops) float.arrow(ctx, m); }
+  }
+  if (dollhouse()) {
+    for (const h of drawnHunters) float.keepClear(`hunter${h.id}`, h);
+    float.talk(ctx);
   }
   void hour; void (null as unknown as Npc);
 }
