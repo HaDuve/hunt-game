@@ -185,3 +185,12 @@ Not tested on a real phone. People need float textures read in the vertex shader
 | Never | Letters, gradients across a face, detail thinner than 1 unit, a system emoji |
 
 Adding one: draw it in `ICON_ART`, map its emoji in `EMOJI_ART` if it has one, and run `icons.test.ts` (it checks the grid, the coverage of every hack, mod and implant, and that menus and the progress ring agree).
+
+Scores by a fresh reviewer who saw only the pictures (8 = would ship). Eight more icons were redrawn after round 2 without a new score.
+
+| Round | Cohesion | Silhouette | Colour | Craft | Cyberpunk meets Sims | Small sizes |
+|---|---|---|---|---|---|---|
+| 1 | 8.5 | 7.5 | 8 | 7.5 | 7.5 | 7 |
+| 2 | 8.5 | 8 | 8 | 8 | 7.5 | 7.5 |
+
+Cost: 0.08 ms to paint one clay icon in the world against 0.01 ms for a line glyph (software canvas), so ten mood badges add about 0.7 ms a frame.

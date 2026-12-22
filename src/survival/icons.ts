@@ -197,7 +197,7 @@ const EMOJI: Record<string, string> = {
   '🪜': 'ladder', '🛸': 'drone', '🧗': 'zip', '🪟': 'skylight', '🛢': 'barrel', '🥬': 'leaf', '🦎': 'hop', '📻': 'radio', '😐': 'neutral', '😠': 'angry', '😍': 'love', '🤨': 'suspect', '❓': 'ask', '😤': 'angry', '🛌': 'bed', '🤢': 'neutral', '💥': 'bolt', '🕊': 'steps', '💉': 'syringe', '🥫': 'can', '💊': 'pill', '🧊': 'ice', '🧤': 'hand', '📼': 'tape', '🍀': 'clover', '💠': 'gem',
 };
 /** Names only the clay art draws on their own: the classic look shows the nearest glyph it has. */
-const NEAREST: Record<string, string> = { jammer: 'signal', spikes: 'pin', wind: 'smoke' };
+const NEAREST: Record<string, string> = { jammer: 'signal', spikes: 'pin', wind: 'smoke', locate: 'signal', jaws: 'shield', resize: 'eye' };
 const norm = (e: string) => e.replace(/\uFE0F/g, '').trim();
 /** The glyph for an emoji or glyph name, if one is drawn. */
 export const glyphOf = (e: string | undefined | null): Glyph | null => {
