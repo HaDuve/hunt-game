@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CITY } from './city';
-import { VIEW, type Grid, type Pos } from './world';
+import { Grid, VIEW, type Pos } from './world';
 
 // The fast searches on Grid each keep a plain reference beside them; these pin them to it (decision 150).
 const rng = (seed: number) => () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
@@ -32,6 +32,17 @@ describe('grid searches match their references', () => {
       const g = d.grid, a = samples(g, 12, d.id + 7), b = samples(g, 12, d.id + 99);
       for (let i = 0; i < a.length; i++) expect(g.path(a[i], b[i]), `district ${d.id}`).toEqual(g.pathPlain(a[i], b[i]));
     }
+  });
+
+  it('path answers at once between tiles nothing connects, as pathPlain does after searching everywhere', () => {
+    // Two rooms with a wall of buildings between them.
+    const g = new Grid(['.....', '#####', '.....']), a = g.nearestWalkable({ x: 2, y: 2 }), b = g.nearestWalkable({ x: g.W - 3, y: g.H - 3 });
+    expect(g.walkable(a) && g.walkable(b)).toBe(true);
+    expect(g.pathPlain(a, b)).toEqual([]);
+    expect(g.path(a, b)).toEqual([]);
+    const c = g.nearestWalkable({ x: g.W - 3, y: 2 });
+    expect(g.path(a, c).length).toBeGreaterThan(0);
+    expect(g.path(a, c)).toEqual(g.pathPlain(a, c));
   });
 
   it('nearestWalkable returns exactly what nearestWalkablePlain returns', () => {

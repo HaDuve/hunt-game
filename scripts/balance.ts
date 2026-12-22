@@ -1,51 +1,62 @@
-// Balance report: npx vite-node scripts/balance.ts [runs] [seedBase]
+// Balance report: npm run balance -- [runs] [seedBase] [--vs <commit>] [--within <points>]
 // Per-day survival, chase hours per day, and how often you survive the 4 hours after each action.
-import { playRun, RunStats } from '../src/survival/bot';
-import { BODY, CALL, DAY, DRAIN, MOB, NIGHT, OUTFIT, PING, RADIO, SPEED, START, SURVIVE_DAYS } from '../src/survival/sim';
-// Tuning: MOB='{"chance":0.2}' RADIO='{"ring":18}' override decision 95's knobs for this run.
-Object.assign(MOB, JSON.parse(process.env.MOB ?? '{}'));
-Object.assign(RADIO, JSON.parse(process.env.RADIO ?? '{}'));
-// NIGHT='{"darkRange":0.7}' CALL='{"warn":10}' override decisions 99–103.
-Object.assign(NIGHT, JSON.parse(process.env.NIGHT ?? '{}'));
-Object.assign(CALL, JSON.parse(process.env.CALL ?? '{}'));
-Object.assign(OUTFIT, JSON.parse(process.env.OUTFIT ?? '{}'));
-// SPEED='{"chase":0.95}' DRAIN='{"thirst":900}' override the movement speeds and need drain (decision 148).
-Object.assign(SPEED, JSON.parse(process.env.SPEED ?? '{}'));
-Object.assign(DRAIN, JSON.parse(process.env.DRAIN ?? '{}'));
-// PING='{"every":480}' overrides the ping rhythm (decision 149).
-Object.assign(PING, JSON.parse(process.env.PING ?? '{}'));
-// BODY='{"notice":14}' overrides the other hackers on your streets (decision 154).
-Object.assign(BODY, JSON.parse(process.env.BODY ?? '{}'));
-// SEARCH='{"grow":0.3}' PURSUIT='{"horizon":4}' CARRY='{"runner":8}' override the hunt after losing sight (decision 176).
-import { CARRY, PURSUIT, SEARCH } from '../src/survival/pursuit';
-Object.assign(SEARCH, JSON.parse(process.env.SEARCH ?? '{}'));
-Object.assign(PURSUIT, JSON.parse(process.env.PURSUIT ?? '{}'));
-Object.assign(CARRY, JSON.parse(process.env.CARRY ?? '{}'));
-// BOSS='{"cap":2}' overrides the boss's moves (owner QA, Dec 2026: chain of command).
-import { BOSS_INTEL, READ_BONUS } from '../src/survival/sim';
-Object.assign(BOSS_INTEL, JSON.parse(process.env.BOSS ?? '{}'));
-Object.assign(READ_BONUS, JSON.parse(process.env.READ ?? '{}'));
-// SKILL='{"dragnetDay":9}' overrides the officer skills.
-import { SKILL_K } from '../src/survival/ranks';
-Object.assign(SKILL_K, JSON.parse(process.env.SKILL ?? '{}'));
-import { KINDS } from '../src/survival/city';
-import { PerkKey, newMeta, planRun } from '../src/survival/meta';
+//   npm run balance                         plays until daily survival is known to ±5 points
+//   npm run balance -- 300 5000             plays exactly 300 runs, from seed 5000
+//   npm run balance -- --vs origin/main   the same seeds on origin/main as well, and what changed
+// Runs played before are reused (simPool.ts); FRESH=1 plays them again.
+// SPEED='{"chase":0.95}' and the like (KNOBS in simTasks.ts) change the sim's tables for this measurement only.
+// MIX=1: random four of all the districts, random start and wiring (decision 79). PERKS=a,b to bring perks.
+import { parseArgs } from 'node:util';
+import { DAY, START, SURVIVE_DAYS } from '../src/survival/sim';
+import { inOrder, SimPool, type Run } from './simPool';
 
-const runs = Number(process.argv[2] ?? 200);
-const all: RunStats[] = [];
-const base = Number(process.argv[3] ?? 1000);
-// MIX=1: random four of all seven districts, random start and wiring (decision 79). PERKS=a,b to bring perks.
-const full = { ...newMeta(), unlocked: KINDS.map((k) => k.key), perks: (process.env.PERKS ?? '').split(',').filter(Boolean) as PerkKey[] };
-full.loadout = full.perks;
-full.slots = 3;
-for (let i = 0; i < runs; i++) {
-  const seed = base + i * 7919;
-  all.push(playRun(seed, undefined, undefined, undefined, process.env.MIX ? planRun(full, seed) : undefined));
+const { values: opt, positionals } = parseArgs({ allowPositionals: true, options: { vs: { type: 'string' }, within: { type: 'string', default: '5' } } });
+/** Runs before the first look at the margin, and the most it plays to reach it. */
+const FEWEST = 60, MOST = 2000;
+const exact = positionals[0] ? Number(positionals[0]) : null, base = Number(positionals[1] ?? 1000), within = Number(opt.within) / 100;
+if ((exact !== null && !(exact > 0)) || Number.isNaN(base) || !(within > 0)) throw new Error('usage: npm run balance -- [runs] [seedBase] [--vs <commit>] [--within <points>]');
+const mix = process.env.MIX ? { perks: (process.env.PERKS ?? '').split(',').filter(Boolean) } : undefined;
+
+/** Runs that made it through day `d`. */
+const reachedBy = (rs: Run[], d: number) => rs.filter((r) => r.result === 'win' || r.day > d).length;
+/** Daily survival with every day counted together: days survived out of days started, and its 95% margin. The one number
+ *  that answers "is it harder?" with the fewest runs, since each run adds every day it saw. */
+function daily(rs: Run[]) {
+  let started = 0, through = 0;
+  for (let d = 1; d <= SURVIVE_DAYS; d++) { started += d === 1 ? rs.length : reachedBy(rs, d - 1); through += reachedBy(rs, d); }
+  const p = through / Math.max(1, started);
+  return { p, margin: 1.96 * Math.sqrt(Math.max(p * (1 - p), 0.01) / Math.max(1, started)) };
 }
 
+const t0 = performance.now();
+const pool = await SimPool.open(), old = opt.vs ? await SimPool.open({ ref: opt.vs }) : null;
+const all: Run[] = [], before: Run[] = [];
+const tasks = Array.from({ length: exact ?? MOST }, (_, i) => ({ kind: 'run' as const, seed: base + i * 7919, mix }));
+for await (const [now, then] of inOrder(tasks, (t) => Promise.all([pool.run(t), old?.run(t)]))) {
+  all.push(now);
+  if (then) before.push(then);
+  if (exact === null && all.length >= FEWEST && daily(all).margin <= within && (!old || daily(before).margin <= within)) break;
+}
+pool.close();
+old?.close();
+const runs = all.length;
+
 const pct = (x: number) => `${Math.round(x * 100)}%`;
-const reached = (d: number) => all.filter((r) => r.result === 'win' || r.day > d).length;
-console.log(`runs ${runs}`);
+const reached = (d: number) => reachedBy(all, d);
+console.log(`runs ${runs} · ${((performance.now() - t0) / 1000).toFixed(0)} s · played ${pool.played + (old?.played ?? 0)}, reused ${pool.reused + (old?.reused ?? 0)}`);
+const now = daily(all);
+console.log(`daily survival ${pct(now.p)} ±${pct(now.margin)} (all days together, target ~50%)`);
+if (old) {
+  const then = daily(before), diff = now.p - then.p, margin = Math.hypot(now.margin, then.margin);
+  const verdict = Math.abs(diff) <= margin ? `no difference seen (anything under ${pct(margin)} would not show)` : diff > 0 ? 'EASIER' : 'HARDER';
+  console.log(`vs ${opt.vs}: ${pct(then.p)} → ${pct(now.p)}, ${diff >= 0 ? '+' : '−'}${pct(Math.abs(diff))} ±${pct(margin)}: ${verdict}`);
+  for (let d = 1; d <= SURVIVE_DAYS; d++) {
+    const share = (rs: Run[]) => { const n = d === 1 ? rs.length : reachedBy(rs, d - 1); return `${pct(reachedBy(rs, d) / Math.max(1, n))} of ${n}`; };
+    console.log(`  day ${d}: ${share(before)} → ${share(all)}`);
+  }
+  const wins = (rs: Run[]) => pct(rs.filter((r) => r.result === 'win').length / rs.length);
+  console.log(`  win: ${wins(before)} → ${wins(all)}`);
+}
 for (let d = 1; d <= SURVIVE_DAYS; d++) {
   const start = d === 1 ? runs : reached(d - 1);
   const survived = reached(d);
@@ -55,7 +66,7 @@ for (let d = 1; d <= SURVIVE_DAYS; d++) {
   console.log(`day ${d}: started ${start}, got through ${survived} (${pct(survived / Math.max(1, start))}) · chase ${chase.toFixed(1)}h`);
 }
 // Nights (decision 99): alive at 19:00 → still alive at 07:00.
-const aliveAt = (r: RunStats, t: number) => r.result === 'win' || START + r.minutes > t;
+const aliveAt = (r: Run, t: number) => r.result === 'win' || START + r.minutes > t;
 const nights: string[] = [];
 for (let k = 0; k < SURVIVE_DAYS; k++) {
   const t0 = k * DAY + 19 * 60, t1 = t0 + 12 * 60;
@@ -74,8 +85,8 @@ const causes: Record<string, number> = {};
 for (const r of all) if (r.result !== 'win') causes[r.cause || r.result] = (causes[r.cause || r.result] ?? 0) + 1;
 console.log('causes', causes);
 // How often the 4 game hours after an action end alive (runs that hit their time cap count as alive).
-const after = (r: RunStats, t: number) => r.result === 'win' || r.result === 'timeout' || START + r.minutes > t + 240;
-const keys = Object.keys(all[0].loops) as (keyof RunStats['loops'])[];
+const after = (r: Run, t: number) => r.result === 'win' || r.result === 'timeout' || START + r.minutes > t + 240;
+const keys = Object.keys(all[0].loops) as (keyof Run['loops'])[];
 console.log('loop        avg/run  runs-with  alive+4h');
 for (const k of keys) {
   const avg = all.reduce((a, r) => a + r.loops[k], 0) / runs;

@@ -129,6 +129,37 @@ class Heap {
   }
 }
 
+/** Fewest steps' cost between two tiles `dx`, `dy` apart on open ground: never more than the real path costs. */
+const octile = (dx: number, dy: number) => { const x = Math.abs(dx), y = Math.abs(dy); return x > y ? 10 * x + 4 * y : 10 * y + 4 * x; };
+/** The path search's queue: a ring of buckets, one per cost. Costs are small whole numbers and the search never goes back
+ *  to a cheaper one, so both push and pop take constant time (a heap sifts). Reused, so it allocates only while growing. */
+class BucketQueue {
+  /** More buckets than one step can add to the cost: a diagonal, the road, and the estimate growing by a diagonal. */
+  private static readonly RING = 64;
+  private head = new Int32Array(BucketQueue.RING).fill(-1);
+  private key = new Int32Array(4096);
+  private next = new Int32Array(4096);
+  private n = 0;
+  private left = 0;
+  /** The cost of the entry `pop` just returned. */
+  f = 0;
+  start(f: number) { this.head.fill(-1); this.n = 0; this.left = 0; this.f = f; }
+  push(key: number, f: number) {
+    if (this.n === this.key.length) { const k = new Int32Array(this.n * 2), x = new Int32Array(this.n * 2); k.set(this.key); x.set(this.next); this.key = k; this.next = x; }
+    const b = f & (BucketQueue.RING - 1);
+    this.key[this.n] = key; this.next[this.n] = this.head[b];
+    this.head[b] = this.n++; this.left++;
+  }
+  /** The key with the lowest cost, or -1 when empty. */
+  pop(): number {
+    if (!this.left) return -1;
+    while (this.head[this.f & (BucketQueue.RING - 1)] < 0) this.f++;
+    const b = this.f & (BucketQueue.RING - 1), e = this.head[b];
+    this.head[b] = this.next[e]; this.left--;
+    return this.key[e];
+  }
+}
+
 /** One district's walkable grid, with pathing, sight and field of view. */
 export class Grid {
   readonly CW: number;
@@ -146,7 +177,9 @@ export class Grid {
   private gs: Int32Array;
   private stamp: Uint32Array;
   private search = 0;
-  private heap = new Heap();
+  private queue = new BucketQueue();
+  /** Per fine tile, which connected piece of the district it belongs to (made at the first search). */
+  private isles?: Int32Array;
 
   /** Per fine tile, the steps you may take from it: bit i set when DIRS8[i] is allowed (in bounds, not solid, no corner
    *  cut). Worked out once with the collision boxes, so a path search tests one bit per neighbour. */
@@ -267,22 +300,23 @@ export class Grid {
     // Same search as pathPlain, on typed arrays and without allocating (phones hitched on the garbage).
     const W = this.W, fx = from.x, fy = from.y, start = fy * W + fx, goal = to.y * W + to.x;
     const steps = this.steps, gs = this.gs, stamp = this.stamp, ex = this.extra;
+    // No way there (a walled-in yard): say so at once instead of searching the whole district first.
+    const isle = this.isles ??= this.findIsles();
+    if (isle[start] !== isle[goal]) return [];
     if (++this.search > 0xfffffff0) { this.search = 1; stamp.fill(0); }
     const id = this.search;
-    const h = (k: number) => { const dx = Math.abs(k % W - fx), dy = Math.abs(((k / W) | 0) - fy); return 10 * Math.max(dx, dy) + 4 * Math.min(dx, dy); };
     // Every step is symmetric (a corner cut is a corner cut both ways), so the goal-side search may read the mask of the
     // tile it expands: bit i says DIRS8[i] is open from there.
     gs[goal] = 0; stamp[goal] = id;
-    const heap = this.heap;
-    heap.clear();
-    heap.push(goal, h(goal));
+    const queue = this.queue;
+    queue.start(octile(goal % W - fx, to.y - fy));
+    queue.push(goal, queue.f);
     let best = Infinity;
-    while (heap.size) {
-      heap.pop();
-      const k = heap.topK, f = heap.topP;
+    for (let k = queue.pop(); k >= 0; k = queue.pop()) {
+      const f = queue.f;
       if (f > best) break; // every tile on any shortest path has f <= best: all of them now have exact g
-      const gk = gs[k];
-      if (f > gk + h(k)) continue; // stale entry
+      const gk = gs[k], x = k % W, y = (k - x) / W;
+      if (f > gk + octile(x - fx, y - fy)) continue; // stale entry
       if (k === start) { best = gk; continue; }
       const m = steps[k], ek = ex[k];
       for (let i = 0; i < 8; i++) {
@@ -291,7 +325,7 @@ export class Grid {
         const nk = k + DK[i] * W + DX[i], ng = gk + DC[i] + ek;
         if (stamp[nk] === id && gs[nk] <= ng) continue;
         gs[nk] = ng; stamp[nk] = id;
-        heap.push(nk, ng + h(nk));
+        queue.push(nk, ng + octile(x + DX[i] - fx, y + DK[i] - fy));
       }
     }
     if (best === Infinity) return [];
@@ -315,6 +349,23 @@ export class Grid {
       cx = px; cy = py; gc -= pickC;
     }
     return out;
+  }
+  /** Number the connected pieces of the district: two tiles have a path between them exactly when their numbers match. */
+  private findIsles(): Int32Array {
+    const W = this.W, isle = new Int32Array(this.steps.length), todo: number[] = [];
+    let id = 0;
+    for (let k0 = 0; k0 < isle.length; k0++) {
+      if (isle[k0] || this.solid[k0]) continue;
+      isle[k0] = ++id; todo.push(k0);
+      while (todo.length) {
+        const k = todo.pop()!, m = this.steps[k];
+        for (let i = 0; i < 8; i++) {
+          const nk = k + DK[i] * W + DX[i];
+          if (m & (1 << i) && !isle[nk]) { isle[nk] = id; todo.push(nk); }
+        }
+      }
+    }
+    return isle;
   }
   /** The reference search (Map and object based): `path` must return exactly what this returns. */
   pathPlain(from: Pos, to: Pos): Pos[] {
@@ -435,27 +486,28 @@ export class Grid {
     return true;
   }
 
-  /** Tiles visible from p within VIEW (cached per tile). A bitmap around p rather than a Set of thousands of keys:
-   *  same answers from `has`, a fraction of the work and memory (phones hitched each time you stepped onto a new tile). */
+  /** Tiles visible from p within VIEW (cached per tile). Each tile's ray is walked the first time someone asks about it:
+   *  the sim asks about a few people, not about all 5,000 tiles around you. */
   fov(p0: Pos): Fov {
     const px = Math.round(p0.x), py = Math.round(p0.y), pk = py * this.W + px;
     const hit = this.fovCache.get(pk);
     if (hit) return hit;
-    const out = new Fov(this.W, px, py);
-    // A Bresenham ray never leaves the box spanned by its two ends, so when that box holds no tile that can stop sight
-    // the ray is clear without walking it (same answers as `fovPlain`, a fraction of the work in open streets).
-    const S = this.opaqueSum, SW = this.W + 1;
-    const clearBox = (x0: number, y0: number, x1: number, y1: number) =>
-      S[(y1 + 1) * SW + x1 + 1] - S[y0 * SW + x1 + 1] - S[(y1 + 1) * SW + x0] + S[y0 * SW + x0] === 0;
-    for (let y = py - VIEW; y <= py + VIEW; y++)
-      for (let x = px - VIEW; x <= px + VIEW; x++) {
-        if (x < 0 || y < 0 || x >= this.W || y >= this.H || (x - px) ** 2 + (y - py) ** 2 > VIEW * VIEW) continue;
-        const inside = px >= 0 && py >= 0 && px < this.W && py < this.H;
-        if ((inside && clearBox(Math.min(px, x), Math.min(py, y), Math.max(px, x), Math.max(py, y))) || this.los(px, py, x, y)) out.add(x, y);
-      }
+    const out = new Fov(this.W, px, py, (x, y) => this.sees(px, py, x, y));
     if (this.fovCache.size > 400) this.fovCache.clear();
     this.fovCache.set(pk, out);
     return out;
+  }
+  /** Is tile x, y within VIEW of px, py, in bounds and in plain sight? */
+  private sees(px: number, py: number, x: number, y: number): boolean {
+    const W = this.W, H = this.H;
+    if (x < 0 || y < 0 || x >= W || y >= H || (x - px) ** 2 + (y - py) ** 2 > VIEW * VIEW) return false;
+    // A Bresenham ray never leaves the box spanned by its two ends, so when that box holds no tile that can stop sight
+    // the ray is clear without walking it (same answers as `fovPlain`, a fraction of the work in open streets).
+    if (px >= 0 && py >= 0 && px < W && py < H) {
+      const S = this.opaqueSum, SW = W + 1, x0 = Math.min(px, x), y0 = Math.min(py, y), x1 = Math.max(px, x), y1 = Math.max(py, y);
+      if (S[(y1 + 1) * SW + x1 + 1] - S[y0 * SW + x1 + 1] - S[(y1 + 1) * SW + x0] + S[y0 * SW + x0] === 0) return true;
+    }
+    return this.los(px, py, x, y);
   }
   /** The reference: one ray per tile, uncached. `fov` must answer `has` exactly as this does. */
   fovPlain(p0: Pos): Fov {
@@ -467,14 +519,19 @@ export class Grid {
   }
 }
 
-/** The tiles visible from one tile: `has(key)` like the Set it replaces, with keys from Grid.key. */
+/** The tiles visible from one tile: `has(key)` like the Set it replaces, with keys from Grid.key. With `look`, a tile is
+ *  worked out the first time it's asked about; without, only tiles that were `add`ed are visible. */
 export class Fov {
+  /** Per tile around p: 0 not looked at yet, 1 visible, 2 not. */
   private bits = new Uint8Array((2 * VIEW + 1) * (2 * VIEW + 1));
-  constructor(private readonly W: number, private readonly px: number, private readonly py: number) {}
+  constructor(private readonly W: number, private readonly px: number, private readonly py: number, private readonly look?: (x: number, y: number) => boolean) {}
   add(x: number, y: number) { this.bits[(y - this.py + VIEW) * (2 * VIEW + 1) + (x - this.px + VIEW)] = 1; }
   has(k: number | string): boolean {
     if (typeof k !== 'number' || !Number.isInteger(k) || k < 0) return false;
-    const dx = (k % this.W) - this.px, dy = Math.floor(k / this.W) - this.py;
-    return dx >= -VIEW && dx <= VIEW && dy >= -VIEW && dy <= VIEW && this.bits[(dy + VIEW) * (2 * VIEW + 1) + dx + VIEW] === 1;
+    const x = k % this.W, y = Math.floor(k / this.W), dx = x - this.px, dy = y - this.py;
+    if (dx < -VIEW || dx > VIEW || dy < -VIEW || dy > VIEW) return false;
+    const i = (dy + VIEW) * (2 * VIEW + 1) + dx + VIEW;
+    if (!this.bits[i] && this.look) this.bits[i] = this.look(x, y) ? 1 : 2;
+    return this.bits[i] === 1;
   }
 }

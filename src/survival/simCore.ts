@@ -75,13 +75,6 @@ export function step(m: Mover, speed: number, dt: number) {
  *  squeezes past anyway, draining at `jamDrain` a minute while they walk freely. */
 export const BODIES = { side: 0.6, pass: 4, car: 0.35, jam: 3, jamDrain: 0.1 };
 const onTile = (a: Pos, b: Pos) => Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5;
-/** The people who block a step here: awake locals out on the street (not the one you spend the night with) and the
- *  other hackers' bodies in this district. */
-function solidPeople(s: SimState): Mover[] {
-  const out: Mover[] = s.npcs.filter((n) => n && s.stay?.npc !== n.id && !npcInBed(s, n));
-  for (const x of s.rivals ?? []) if (x.d === s.d && x.body) out.push(x.body);
-  return out;
-}
 /** Hunters standing on the street in this district (not mid-climb): solid to runners. */
 const streetHunters = (s: SimState) => huntersHere(s).filter((h) => !hz(h) && !h.climb);
 const runnerHere = (s: SimState) => !onRoof(s) && !runnerHidden(s) && !s.runner.sleep;
@@ -93,7 +86,10 @@ export function solidAt(s: SimState, p: Pos, self?: Mover): boolean {
   if (self !== r && runnerHere(s) && onTile(r.pos, p)) return true;
   // Traffic (owner QA, Dec 2026): nobody walks through a car; people wait at the curb while it passes.
   if (s.traffic && vehicleAt(s.traffic, p, BODIES.car)) return true;
-  if (solidPeople(s).some((m) => m !== self && onTile(m.pos, p))) return true;
+  // The people who block a step here: awake locals out on the street (not the one you spend the night with) and the other
+  // hackers' bodies in this district.
+  for (const n of s.npcs) if (n && n !== self && onTile(n.pos, p) && s.stay?.npc !== n.id && !npcInBed(s, n)) return true;
+  for (const x of s.rivals ?? []) if (x.d === s.d && x.body && x.body !== self && onTile(x.body.pos, p)) return true;
   const runs = self === r || (!!self && (s.rivals ?? []).some((x) => x.body === self));
   return runs && streetHunters(s).some((h) => onTile(h.pos, p));
 }
