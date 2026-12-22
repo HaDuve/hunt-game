@@ -10,6 +10,15 @@
 export const LADDER = { fill: '#ffee00', edge: '#14101c', glow: '#ffc400' } as const;
 /** How much of the ladder's daylight colour comes back over the night veil (2D redraws it at this alpha × night). */
 export const LADDER_NIGHT_GLOW = 0.85;
+/** The 3D ladder, world units: the backing shows `b` round every piece, and pieces stand `d` off the wall. */
+export const LADDER_BAR = { b: 0.012, d: 0.04 } as const;
+/** Its pieces up a wall `h` high, each [from, to] along the wall (from the ladder's middle) and [bottom, top]: two rails and a
+ *  rung every half storey. render3d.ts builds them; the hover rim traces them (dollhouse/outline.ts). */
+export function ladderPieces(h: number): [number, number, number, number][] {
+  const w = 0.09, r = 0.02, out: [number, number, number, number][] = [[-w, -w + r, 0, h + 0.12], [w - r, w, 0, h + 0.12]];
+  for (let y = 0.12; y < h; y += (0.2 / 0.61237) * 0.5) out.push([-w + r, w - r, y, y + 0.018]);
+  return out;
+}
 
 /** Thresholds the test holds every wall to, in every light and vision (see ladderSalience). */
 export const LADDER_MIN = {

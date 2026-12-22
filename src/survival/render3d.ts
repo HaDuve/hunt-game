@@ -12,10 +12,12 @@ import { drawGlyph } from './icons';
 import { HeadPart, MAX_HEAD_PARTS } from './figure';
 import { Stage3D, StageFrame } from './stage3d';
 import { NOIR } from './neon';
-import { LADDER, LADDER_NIGHT_GLOW } from './ladder';
+import { LADDER, LADDER_BAR, LADDER_NIGHT_GLOW, ladderPieces } from './ladder';
 import { cableAt, type Roofs } from './roofs';
 import { SCALE } from './world';
 import { TownBuilder, type Town } from './dollhouse/town';
+import { roofSpot } from './dollhouse/rooftops';
+import { outlineDetail } from './dollhouse/outline';
 import { PAL } from './dollhouse/look';
 import { withDetail } from './dollhouse/clay';
 import { Actors, probe, type Extras, type Person, type Van } from './dollhouse/actors';
@@ -686,7 +688,7 @@ export class Renderer3D {
     const roofOf = (c: { x: number; y: number }): QOpt => ({ cell: [(c.x + 0.5) / CW, (c.y + 0.5) / CH, 1] });
     const wallOf = (c: { x: number; y: number }): QOpt => ({ cell: [(c.x + 0.5) / CW, (c.y + 0.5) / CH, 0] });
     for (const l of gear.ladders) {
-      const h = st(l.cell.x, l.cell.y) * SH, o = wallOf(l.cell), u = (l.face === 'S' ? l.foot.x : l.foot.y) / T, w = 0.09, d = 0.04, r = 0.02, b = 0.012;
+      const h = st(l.cell.x, l.cell.y) * SH, o = wallOf(l.cell), u = (l.face === 'S' ? l.foot.x : l.foot.y) / T, { b, d } = LADDER_BAR;
       // Two rails and a rung every half storey, standing just off the wall: the backing at the wall, the yellow in front.
       const at = (a: number, b2: number, y0: number, y1: number, z0: number, z1: number, c: THREE.Color, q: QOpt) => l.face === 'S'
         ? g.box(a, y0, l.cell.y + 1 + z0, b2, y1, l.cell.y + 1 + z1, c, c, q)
@@ -696,8 +698,7 @@ export class Renderer3D {
         at(a - b, b2 + b, Math.max(0, y0 - b), y1 + b, 0.005, d - 0.008, rail ? col(PAL.plum) : edge, o);
         at(a, b2, y0, y1, d - 0.008, d, rail ? col(PAL.plumLight) : fill, rail ? o : { ...o, ...lit });
       };
-      piece(u - w, u - w + r, 0, h + 0.12); piece(u + w - r, u + w, 0, h + 0.12);
-      for (let y = 0.12; y < h; y += SH * 0.5) piece(u - w + r, u + w - r, y, y + 0.018);
+      for (const [a, b2, y0, y1] of ladderPieces(h)) piece(u + a, u + b2, y0, y1);
     }
     for (const c of gear.cables) {
       const a = cableAt(c, 0), b = cableAt(c, 1);
@@ -729,14 +730,13 @@ export class Renderer3D {
     }
     for (const sp of gear.spots) {
       const x = sp.at.x / T, z = sp.at.y / T, y = st(sp.cell.x, sp.cell.y) * SH, o = roofOf(sp.cell);
-      if (sp.kind === 'barrel') { g.ball(x, y + 0.09, z, 0.07, 0.09, 0.07, col('#3d6f8a'), o); g.ball(x, y + 0.18, z, 0.07, 0.01, 0.07, col('#24485c'), o); }
-      else for (let i = 0; i < 3; i++) { g.box(x - 0.25 + i * 0.17, y, z - 0.12, x - 0.1 + i * 0.17, y + 0.05, z + 0.12, col('#5a3d26'), col('#4a3220'), o); g.ball(x - 0.175 + i * 0.17, y + 0.09, z, 0.06, 0.05, 0.1, col('#4f9a3a'), o); }
+      roofSpot(sp.kind, (x0, y0, z0, x1, y1, z1) => g.box(x + x0, y + y0, z + z0, x + x1, y + y1, z + z1, col('#5a3d26'), col('#4a3220'), o), (a, b, c, rx, ry, rz, color) => g.ball(x + a, y + b, z + c, rx, ry, rz, col(color), o));
     }
   }
   /** Build one district as a handful of meshes. Called when you enter a district. */
   private build(sc: Scene3D) { withDetail(this.detail, () => this.make(sc)); }
   private make(sc: Scene3D) {
-    this.cur = sc;
+    this.cur = sc; outlineDetail(this.detail);
     this.fx.build(fxSceneFrom(sc));
     for (const o of [...this.district.children]) {
       this.district.remove(o);

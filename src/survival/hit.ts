@@ -8,7 +8,9 @@ import type { Pos } from './world';
 import { SCALE, cellOf } from './world';
 import type { District } from './city';
 import { type Roofs, cableAt } from './roofs';
-import { type View, propBoxes, toScreen } from './render';
+import { type View, propBoxes, toScreen, wallStands } from './render';
+import { dollhouse } from './dollhouse/look';
+import { type Badge, type Loops, hatchOutline, ladderOutline, mastOutline, propOutline, spotOutline } from './dollhouse/outline';
 
 /** A box in cell units on the ground, `b` and `h` its base and height in stories (the same as render.ts `box`). */
 export type HitBox = { x0: number; y0: number; x1: number; y1: number; b: number; h: number };
@@ -23,6 +25,9 @@ export type HitObj = ObjRef & {
   parts: P3[][];
   /** Draw order (bigger is in front), as the renderer sorts it. */
   depth: number;
+  /** Dollhouse look: the drawn model's own edge and the point (cell units, stories) it is measured from. Made on first use.
+   *  `whole`: the edge is also what a pointer hits (props; gear keeps its wider parts, a rail is too thin to point at). */
+  art?: () => { at: P3; loops: Loops }; whole?: boolean;
 };
 
 /** Street objects drawn as props in their cell, and the spot name the rules give them (sim.ts spotsNear). */
@@ -49,6 +54,26 @@ export function ladderBox(l: Roofs['ladders'][number], storeys: number): HitBox 
     : { x0: wall, x1: wall + 0.06, y0: u - w, y1: u + w, b: 0, h: storeys + 0.3 };
 }
 
+/** One storey in world units (render3d.ts SH). */
+const SH = 0.2 / 0.61237;
+const once = <T>(make: () => T) => { let v: T | undefined; return () => (v ??= make()); };
+/** The round signs the renderer hangs on a prop (render.ts scene3D, dollhouse look; sized as render3d.ts draws them). */
+const badgesOf = (tm: string): Badge[] => {
+  const r = (size: number) => size * 0.675 * (43 / 48);
+  return tm === 'T' ? [{ x: 0.5, y: 0.5, z: 2.65 * SH, r: r(0.14) }] : tm === 'K' ? [{ x: 0.57, y: 0.55, z: 1.85 * SH, r: r(0.13) }] : tm === 'S' ? [{ x: 0.855, y: 0.855, z: 2.4 * SH, r: r(0.17) }] : [];
+};
+/** A ladder's edge sinks with its wall, so it is traced again when the wall has moved. */
+function ladderArt(d: District, l: Roofs['ladders'][number], storeys: number) {
+  let f = -1, loops: Loops = [];
+  const at = l.face === 'S' ? { x: l.foot.x / SCALE, y: l.cell.y + 1, z: 0 } : { x: l.cell.x + 1, y: l.foot.y / SCALE, z: 0 };
+  return () => { const now = Math.round(wallStands(d, l.cell.x, l.cell.y) * 50) / 50; if (now !== f) { f = now; loops = f < 0.02 ? [] : ladderOutline(l.face, storeys * SH, f); } return { at, loops }; };
+}
+/** The sagging line as one thin closed loop, in cell widths on screen from the mast's foot. */
+function lineLoop(c: Roofs['cables'][number]): XY[] {
+  const n = 16, t = 0.0085 * 0.61237, up: XY[] = [], down: XY[] = [], fx = c.from.x / SCALE, fy = c.from.y / SCALE;
+  for (let i = 0; i <= n; i++) { const q = cableAt(c, i / n), x = (q.x - fx - (q.y - fy)) / 2, y = (q.x - fx + q.y - fy) / 4 - (q.h - c.fromH) * 0.2; up.push({ x, y: y - t }); down.unshift({ x, y: y + t }); }
+  return [...up, ...down];
+}
 const cache = new WeakMap<District, HitObj[]>();
 /** Every usable object of a district that never moves: street props, then roof gear (ladders count twice: climb from the
  *  street, climb down from their roof). Built once per district. */
@@ -61,13 +86,13 @@ export function staticObjects(d: District, R: Roofs): HitObj[] {
     if (!spot) continue;
     const boxes = propBoxes(d, x, y);
     if (!boxes.length) continue;
-    out.push({ spot, p: cellTile(x, y), level: 'street', island: -1, parts: [boxes.flatMap(corners)], depth: x + y + 1 });
+    out.push({ spot, p: cellTile(x, y), level: 'street', island: -1, parts: [boxes.flatMap(corners)], depth: x + y + 1, whole: true, art: once(() => ({ at: { x, y, z: 0 }, loops: propOutline(rows[y][x], x, y, badgesOf(rows[y][x])) })) });
   }
   const st = (c: Pos) => R.h[c.y * R.CW + c.x] ?? 0;
   for (const l of R.ladders) {
-    const part = corners(ladderBox(l, st(l.cell))), depth = l.cell.x + l.cell.y + 1.45;
-    out.push({ spot: 'ladder', dest: l.id, p: l.foot, level: 'street', island: -1, parts: [part], depth });
-    out.push({ spot: 'ladder', dest: l.id, p: l.top, level: 'roof', island: l.island, parts: [part], depth });
+    const part = corners(ladderBox(l, st(l.cell))), depth = l.cell.x + l.cell.y + 1.45, art = ladderArt(d, l, st(l.cell));
+    out.push({ spot: 'ladder', dest: l.id, p: l.foot, level: 'street', island: -1, parts: [part], depth, art });
+    out.push({ spot: 'ladder', dest: l.id, p: l.top, level: 'roof', island: l.island, parts: [part], depth, art });
   }
   for (const c of R.cables) {
     // The mast you set off from, and the line down from it (you grab it at the top; the low end is the landing).
@@ -78,16 +103,16 @@ export function staticObjects(d: District, R: Roofs): HitObj[] {
       const p = cableAt(c, (i / n) * 0.6), q = cableAt(c, ((i + 1) / n) * 0.6), t = 0.12;
       parts.push([{ x: p.x, y: p.y, z: p.h - t }, { x: p.x, y: p.y, z: p.h + t }, { x: q.x, y: q.y, z: q.h - t }, { x: q.x, y: q.y, z: q.h + t }]);
     }
-    out.push({ spot: 'cable', dest: c.id, p: c.from, level: 'roof', island: c.island, parts, depth: c.fromCell.x + c.fromCell.y + 1.6 });
+    out.push({ spot: 'cable', dest: c.id, p: c.from, level: 'roof', island: c.island, parts, depth: c.fromCell.x + c.fromCell.y + 1.6, art: once(() => ({ at: { ...fc, z: c.fromH }, loops: [...mastOutline((a.h - c.fromH) * SH), lineLoop(c)] })) });
   }
   for (const h of R.hatches) {
     const x = h.at.x / SCALE, y = h.at.y / SCALE, r = h.kind === 'skylight' ? 0.22 : 0.14, z = st(h.cell);
-    out.push({ spot: h.kind, dest: h.id, p: h.at, level: 'roof', island: h.island, parts: [corners({ x0: x - r, x1: x + r, y0: y - r, y1: y + r, b: z, h: 0.25 })], depth: h.cell.x + h.cell.y + 1 });
+    out.push({ spot: h.kind, dest: h.id, p: h.at, level: 'roof', island: h.island, parts: [corners({ x0: x - r, x1: x + r, y0: y - r, y1: y + r, b: z, h: 0.25 })], depth: h.cell.x + h.cell.y + 1, art: once(() => ({ at: { x, y, z }, loops: hatchOutline(h.kind === 'skylight') })) });
   }
   for (const sp of R.spots) {
     const x = sp.at.x / SCALE, y = sp.at.y / SCALE, z = st(sp.cell);
     const b: HitBox = sp.kind === 'barrel' ? { x0: x - 0.09, x1: x + 0.09, y0: y - 0.09, y1: y + 0.09, b: z, h: 0.65 } : { x0: x - 0.27, x1: x + 0.27, y0: y - 0.14, y1: y + 0.14, b: z, h: 0.45 };
-    out.push({ spot: sp.kind, p: sp.at, level: 'roof', island: sp.island, parts: [corners(b)], depth: sp.cell.x + sp.cell.y + 1 });
+    out.push({ spot: sp.kind, p: sp.at, level: 'roof', island: sp.island, parts: [corners(b)], depth: sp.cell.x + sp.cell.y + 1, art: once(() => ({ at: { x, y, z }, loops: spotOutline(sp.kind) })) });
   }
   cache.set(d, out);
   return out;
@@ -117,8 +142,13 @@ export function hull(pts: XY[]): XY[] {
   for (let i = p.length - 1; i >= 0; i--) { const q = p[i]; while (hi.length >= 2 && cross(hi[hi.length - 2], hi[hi.length - 1], q) <= 0) hi.pop(); hi.push(q); }
   return lo.slice(0, -1).concat(hi.slice(0, -1));
 }
-/** An object's outline on screen: one convex polygon per part. */
-export const silhouette = (v: View, o: HitObj): XY[][] => o.parts.map((part) => hull(part.map((q) => project(v, q))));
+/** An object's outline on screen: the edge of its drawn model in the dollhouse look, else one convex polygon per part. */
+export const silhouette = (v: View, o: HitObj): XY[][] => {
+  if (!o.art || !dollhouse()) return hulls(v, o);
+  const { at, loops } = o.art(), p = project(v, at);
+  return loops.map((l) => l.map((q) => ({ x: p.x + q.x * v.tw, y: p.y + q.y * v.tw })));
+};
+const hulls = (v: View, o: HitObj): XY[][] => o.parts.map((part) => hull(part.map((q) => project(v, q))));
 
 /** How far (px) point `pt` is outside polygon `poly` (0 inside). */
 export function outside(poly: XY[], pt: XY): number {
@@ -143,7 +173,9 @@ export function objectAt(v: View, objs: HitObj[], pt: XY, pad: number): HitObj |
     const q = project(v, o.parts[0][0]);
     if (Math.abs(q.x - pt.x) > far || Math.abs(q.y - pt.y) > far) continue;
     let d = Infinity;
-    for (const poly of silhouette(v, o)) d = Math.min(d, outside(poly, pt));
+    for (const poly of hulls(v, o)) d = Math.min(d, outside(poly, pt));
+    // The drawn edge decides where there is one; it is only traced for things the pointer is near.
+    if (o.whole && dollhouse() && d < v.tw * 0.5) { d = Infinity; for (const poly of silhouette(v, o)) d = Math.min(d, outside(poly, pt)); }
     if (d === 0) { if (!inHit || o.depth > inHit.depth) inHit = o; }
     else if (d <= nearD) { nearD = d; near = o; }
   }
