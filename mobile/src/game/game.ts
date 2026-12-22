@@ -67,7 +67,9 @@ export const SPOT_TITLE: Record<string, string> = localize({
 export { JOKER_SHORT } from '../../../src/survival/jokers';
 
 /** `progress`: this action is under way, 0 on the way there, then 0..1 done; it can't be re-picked until it finishes. */
-export type MenuItem = { icon: string; label: string; run: () => void; keepOpen?: boolean; locked?: boolean; progress?: number | null };
+export type MenuItem = { icon: string; label: string; run: () => void; keepOpen?: boolean; locked?: boolean; progress?: number | null;
+  /** Ends what you're in (say bye, climb out): only ever picked by hand. */
+  leaves?: boolean };
 export type Menu = { at: () => Pos; title: string; sub?: string; items: MenuItem[]; /** Someone you can talk to: the status meters (QA notes, Dec 2026). */ talk?: { npc: number; status: TalkStatus } };
 export type Screen = 'title' | 'slots' | 'intro' | 'brief' | 'deploy' | 'breakout' | 'result' | 'finale' | 'spoils' | 'none';
 /** `seed`: where a new run's seed comes from (the wall clock by default; tests pin it so every run plays the same city). */
@@ -555,6 +557,9 @@ export class Game {
       return { tip: rightClick(`${tier(this.s, n) > 0 ? t('Keep chatting') : t('Chat')} · ${who}${h.reach ? '' : t(' (walk over)')}`), pointer: true };
     }
     const title = (SPOT_TITLE[h.spot] ?? t('✋ Here')).split(' ').slice(1).join(' ');
+    // One thing to do: that's what the click does, whatever Ⓐ would pick here.
+    const one = this.onlyChoice(this.spotItems(h.p, h.obj ?? 'floor'));
+    if (one) return { tip: rightClick(`${one.label} · ${title}${h.reach ? '' : t(' (walk over)')}`), pointer: true };
     const pr = this.primaryOf({ kind: 'spot', p: h.p, spot: h.spot, ref: h.obj, icon: '', label: title, d: 0, rank: 0 });
     return { tip: rightClick(pr ? `${pr.text} · ${title}${pr.locked ? ` (${pr.locked})` : h.reach ? '' : t(' (walk over)')}` : title), pointer: true };
   }
@@ -860,24 +865,46 @@ export class Game {
   }
 
   // ---------- input ----------
-  npcMenu(id: number) {
+  /** The one thing a right click does without asking (owner, Dec 2026): the only choice that isn't locked. Leaving (say bye,
+   *  climb out) counts as a choice but is never done for you. */
+  private onlyChoice(items: MenuItem[]): MenuItem | null {
+    const can = items.filter((i) => !i.locked);
+    return can.length === 1 && !can[0].leaves ? can[0] : null;
+  }
+  /** A right click on something: does its only action, or opens its menu when there are several. Pressed again while that
+   *  action is under way, it only shows the menu: walking up to it anew would start the action over. */
+  private useOrAsk(items: MenuItem[], open: (walk: boolean) => void) {
+    const one = this.onlyChoice(items), running = one?.progress != null;
+    open(!running);
+    if (!one) return;
+    if (this.speed === 0) this.speed = 1;
+    this.pickItem(one);
+  }
+  /** What you can do with someone right now, as menu rows. */
+  private npcItems(id: number): MenuItem[] {
+    const s = this.s, n = s.npcs[id];
+    if (!n) return [];
+    const tm = tier(s, n), verbs = npcVerbs(s, n);
+    // Only what they can do for you right now (playtest feedback): no greyed-out "No food left" rows.
+    const can = (verb: NpcVerb) => !(verb === 'copy' && s.runner.look === n.role) && !((verb === 'food' || verb === 'water' || verb === 'couch') && n.stock[verb] <= 0);
+    const items: MenuItem[] = verbs.filter(can).map((verb: NpcVerb) => verb === 'lift'
+      ? { icon: VERB_ICON.lift, label: VERB_LABEL.lift, run: () => this.openTrip('lift', CITY.filter((c) => c.id !== s.d).map((c) => ({ id: c.id, run: () => queue(s, { kind: 'npc', npc: id, verb: 'lift', dest: c.id }) }))) }
+      : { icon: VERB_ICON[verb], label: (verb === 'chat' && tm > 0 ? t('Keep chatting') : `${VERB_LABEL[verb]}${verb === 'food' || verb === 'water' ? ` (${n.stock[verb]})` : ''}`) + (verb === 'chat' && this.busy.blocker('chat') ? ` · ${NO_CHAT_IN_CHASE}` : ''), locked: verb === 'chat' && !!this.busy.blocker('chat'), keepOpen: verb !== 'couch', progress: this.progressOf((a) => a.kind === 'npc' && a.npc === id && a.verb === verb), run: () => queue(s, { kind: 'npc', npc: id, verb }) });
+    const next = TIERS[tm + 1];
+    if (tm === 0 && next && next.verbs.length && !n.fixer) items.push({ icon: '🔒', label: t('Chat first'), locked: true, run: () => {} });
+    if (tm > 0) items.push({ icon: '👋', label: t('Say bye'), leaves: true, run: () => endTalk(s) });
+    return items;
+  }
+  npcMenu(id: number, walk = true) {
     const s = this.s;
     this.menuSel = 0;
     this.talkCard = null;
     this.knowTip('npc');
-    this.approach(s.npcs[id].pos);
+    if (walk) this.approach(s.npcs[id].pos);
     this.menu = () => {
       const n = s.npcs[id];
       if (!n) return null;
-      const m = mood(s, n), tm = tier(s, n), verbs = npcVerbs(s, n);
-      // Only what they can do for you right now (playtest feedback): no greyed-out "No food left" rows.
-      const can = (verb: NpcVerb) => !(verb === 'copy' && s.runner.look === n.role) && !((verb === 'food' || verb === 'water' || verb === 'couch') && n.stock[verb] <= 0);
-      const items: MenuItem[] = verbs.filter(can).map((verb: NpcVerb) => verb === 'lift'
-        ? { icon: VERB_ICON.lift, label: VERB_LABEL.lift, run: () => this.openTrip('lift', CITY.filter((c) => c.id !== s.d).map((c) => ({ id: c.id, run: () => queue(s, { kind: 'npc', npc: id, verb: 'lift', dest: c.id }) }))) }
-        : { icon: VERB_ICON[verb], label: (verb === 'chat' && tm > 0 ? t('Keep chatting') : `${VERB_LABEL[verb]}${verb === 'food' || verb === 'water' ? ` (${n.stock[verb]})` : ''}`) + (verb === 'chat' && this.busy.blocker('chat') ? ` · ${NO_CHAT_IN_CHASE}` : ''), locked: verb === 'chat' && !!this.busy.blocker('chat'), keepOpen: verb !== 'couch', progress: this.progressOf((a) => a.kind === 'npc' && a.npc === id && a.verb === verb), run: () => queue(s, { kind: 'npc', npc: id, verb }) });
-      const next = TIERS[tm + 1];
-      if (tm === 0 && next && next.verbs.length && !n.fixer) items.push({ icon: '🔒', label: t('Chat first'), locked: true, run: () => {} });
-      if (tm > 0) items.push({ icon: '👋', label: t('Say bye'), run: () => endTalk(s) });
+      const m = mood(s, n), tm = tier(s, n), items = this.npcItems(id);
       // Their mood reads only after you've watched them for a moment (or you're already talking).
       const known = tm > 0 || moodKnown(s.d, id, this.drawNow);
       const status = talkStatus(s, n, known), pat = status.patience;
@@ -945,7 +972,11 @@ export class Game {
         sfx.sfx('tap'); this.emit(); return;
       }
     }
-    if (hit && use) { this.npcMenu(hit.n.id); this.emit(); return; }
+    if (hit && use) {
+      const id = hit.n.id;
+      if (go) this.npcMenu(id); else this.useOrAsk(this.npcItems(id), (walk) => this.npcMenu(id, walk));
+      this.emit(); return;
+    }
     // A left click on a person walks up to them, no chat.
     if (hit) { this.approach(hit.n.pos); this.emit(); return; }
     // The object drawn where you tapped (QA, Dec 2026): a ladder's rails, a bin's body, a booth's glass, not the cell below.
@@ -965,7 +996,14 @@ export class Game {
         climbOut(s, side);
       }
     }
-    if (use && obj && this.spotMenu(obj.p, true, obj)) { this.emit(); return; }
+    // A right click with one thing to do does it; a tap always shows the menu.
+    const spot = (at: Pos, only: ObjRef | 'floor') => {
+      if (go) return this.spotMenu(at, true, only);
+      const items = this.spotItems(at, only);
+      if (items.length) this.useOrAsk(items, (walk) => { this.spotMenu(at, walk, only); });
+      return items.length > 0;
+    };
+    if (use && obj && spot(obj.p, obj)) { this.emit(); return; }
     // A left click on something you can't stand on (a booth, a bin, a person's spot): walk up to it.
     if (!use && obj && (!g.inBounds(p) || !g.walkable(p))) { this.approach(obj.p); this.emit(); return; }
     if (!g.inBounds(p)) return;
@@ -974,7 +1012,7 @@ export class Game {
     // on the way.
     const leap = leapAt(s, p);
     if (leap) { queue(s, { kind: 'spot', ...leap }); this.mark(leap.land!); if (this.speed === 0) this.speed = 1; this.emit(); return; }
-    if (use && (!onRoof(s) || dist(p, s.runner.pos) < LEAP_TAP) && this.spotMenu(p, true, 'floor')) { this.emit(); return; }
+    if (use && (!onRoof(s) || dist(p, s.runner.pos) < LEAP_TAP) && (onRoof(s) ? this.spotMenu(p, true, 'floor') : spot(p, 'floor'))) { this.emit(); return; }
     // A fence: run into it and hop over, no menu (owner, Dec 2026).
     const hop = onRoof(s) ? null : fenceHop(s, cellOf(p));
     if (hop) { queue(s, { kind: 'spot', ...hop }); this.mark(hop.land!); if (this.speed === 0) this.speed = 1; this.emit(); return; }
@@ -998,11 +1036,42 @@ export class Game {
     this.steer((dx / d) * k, (dy / d) * k, false);
   }
 
+  /** Which of a tile's choices a menu is about (see spotMenu's `only`). */
+  private static keeps = (only?: ObjRef | 'floor') => (x: SpotOption) => (!only ? true : only === 'floor' ? !OBJECT_SPOTS.has(x.spot) && x.verb !== 'leap' : belongs(only, x));
+  /** What you can do with the spot at tile p right now, as menu rows. */
+  private spotItems(p: Pos, only?: ObjRef | 'floor'): MenuItem[] {
+    const s = this.s;
+    const opts = spotsNear(s, p).filter(Game.keeps(only)), metro = opts.filter(isMetro);
+    const items: MenuItem[] = opts.filter((x) => !isMetro(x) || x === metro[0]).map((x) => {
+      // Every line out of a station is one row (QA round 7): it opens the map with where the metro goes lit.
+      if (isMetro(x)) {
+        const open = metro.filter((m) => !m.wait);
+        return {
+          icon: '🚇', label: t('Take the metro') + (open.length ? '' : ` · ${waitWhy(x)}`), locked: !open.length,
+          progress: this.progressOf((a) => a.kind === 'spot' && a.spot === 'subway' && a.verb === 'go' && dist(a.at, x.at) < 1),
+          run: () => this.openTrip('subway', open.map((m) => ({ id: m.dest!, run: () => queue(s, { kind: 'spot', ...m } as Action) }))),
+        };
+      }
+      const useless = this.uselessNow(x.verb);
+      return {
+        icon: x.label ? x.label.split(' ')[0] : VERB_ICON[x.verb],
+        label: (x.label ? x.label.split(' ').slice(1).join(' ') : VERB_LABEL[x.verb]) + (x.wait ? ` · ${waitWhy(x)}` : useless ? ` · ${useless}` : ''),
+        locked: !!x.wait || !!useless,
+        keepOpen: !['go', 'leave', 'pickup', 'sit', 'relax', 'browse'].includes(x.verb),
+        progress: this.progressOf((a) => a.kind === 'spot' && a.verb === x.verb && dist(a.at, x.at) < 1),
+        run: () => queue(s, { kind: 'spot', ...x } as Action),
+      };
+    });
+    // From inside (decision 173): climb out over the edge you peek over (or the street side).
+    const at = opts[0]?.at;
+    if (at && s.runner.hiding && s.runner.bin && cellOf(s.runner.bin).x === cellOf(at).x && cellOf(s.runner.bin).y === cellOf(at).y) items.push({ icon: '🚶', label: t('Climb out'), leaves: true, keepOpen: false, run: () => climbOut(s) });
+    return items;
+  }
   /** Opens the live menu for the spot at tile p and walks there (unless `walk` is false). False when nothing is there.
    *  `only`: just that object's choices; 'floor': only what the floor itself offers (a tap on the ground never opens the
    *  ladder or bin that stands on or next to it: you point at the object for that). */
   spotMenu(p: Pos, walk = true, only?: ObjRef | 'floor'): boolean {
-    const s = this.s, keep = (x: SpotOption) => (!only ? true : only === 'floor' ? !OBJECT_SPOTS.has(x.spot) && x.verb !== 'leap' : belongs(only, x));
+    const s = this.s, keep = Game.keeps(only);
     const sp = spotsNear(s, p).filter(keep);
     if (!sp.length) return false;
     this.menuSel = 0;
@@ -1013,29 +1082,7 @@ export class Game {
       // A live menu (decision 77): stays open while anything here is still worth doing.
       this.menu = () => {
         if (s.d !== d0 || s.travel) return null;
-        const opts = spotsNear(s, p).filter(keep), metro = opts.filter(isMetro);
-        const items: MenuItem[] = opts.filter((x) => !isMetro(x) || x === metro[0]).map((x) => {
-          // Every line out of a station is one row (QA round 7): it opens the map with where the metro goes lit.
-          if (isMetro(x)) {
-            const open = metro.filter((m) => !m.wait);
-            return {
-              icon: '🚇', label: t('Take the metro') + (open.length ? '' : ` · ${waitWhy(x)}`), locked: !open.length,
-              progress: this.progressOf((a) => a.kind === 'spot' && a.spot === 'subway' && a.verb === 'go' && dist(a.at, x.at) < 1),
-              run: () => this.openTrip('subway', open.map((m) => ({ id: m.dest!, run: () => queue(s, { kind: 'spot', ...m } as Action) }))),
-            };
-          }
-          const useless = this.uselessNow(x.verb);
-          return {
-            icon: x.label ? x.label.split(' ')[0] : VERB_ICON[x.verb],
-            label: (x.label ? x.label.split(' ').slice(1).join(' ') : VERB_LABEL[x.verb]) + (x.wait ? ` · ${waitWhy(x)}` : useless ? ` · ${useless}` : ''),
-            locked: !!x.wait || !!useless,
-            keepOpen: !['go', 'leave', 'pickup', 'sit', 'relax', 'browse'].includes(x.verb),
-            progress: this.progressOf((a) => a.kind === 'spot' && a.verb === x.verb && dist(a.at, x.at) < 1),
-            run: () => queue(s, { kind: 'spot', ...x } as Action),
-          };
-        });
-        // From inside (decision 173): climb out over the edge you peek over (or the street side).
-        if (s.runner.hiding && s.runner.bin && cellOf(s.runner.bin).x === cellOf(at).x && cellOf(s.runner.bin).y === cellOf(at).y) items.push({ icon: '🚶', label: t('Climb out'), keepOpen: false, run: () => climbOut(s) });
+        const items = this.spotItems(p, only);
         const busyHere = s.runner.queue.some((q) => q.kind === 'spot' && dist(q.at, at) < 6);
         if (!items.some((i) => !i.locked) && !busyHere) return null;
         return { at: () => at, title, items };
