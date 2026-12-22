@@ -168,3 +168,20 @@ Not tested on a real phone. People need float textures read in the vertex shader
 | Citizens: six more outfits, builds, idle poses, today's hats, canes and capes | medium |
 | Title scene, portraits and crew pictures in the same look | medium |
 | A setting in the native apps (today the switch exists on web only) | small |
+
+## Effects
+
+Hacks, signals, weather and the big moments. Street effects are things in the 3D scene (`marks.ts` draws them, `toys.ts` holds the models, `hacks.ts` and `signals.ts` say what goes where); the interface's are in `mobile/src/ui/dollhouseFx.tsx`, the camera's in `shots.ts`.
+
+| Rule | How |
+|---|---|
+| An effect is an object, not a filter | Prefer a clay toy (coin, cage, pin, crate) or enamel paint on the ground. Loose light is only for what is light: lamps, sparks, the flashlight |
+| Every running hack is told apart by its shape | One toy or motion per hack. Toys float in fixed places round you (`HOLD` in `hacks.ts`); a second hack takes the next free one, so they never overlap. Colour comes second: it must still read in greyscale |
+| Paint lies on the street | Ground marks go under people and dim behind walls. Nothing is drawn over a face |
+| Ink edge, one bevel, one light | Every mark has an ink edge and is lit from the upper left, like the props. Toys are about as wide as your shoulders, so they read on a phone |
+| Your marker is ours | A turned clay arrow with a cream collar, never a crystal. Mint: safe, amber: watched, red: hunted |
+| Red means a hunter knows something | The ping, a chase, a hunter's sign. A hack may use its own red only on its toy, never on a ring in the street |
+| People who are not there are projections | Decoy, ping suspect, traced hunters: one colour, scan lines, no shadow |
+| Air is made of balls | Smoke, steam and dust are solid billows that swell and shrink. Rain is fat drops. The front of a cloud stays see-through so you find yourself |
+| Big moments are signs and toys | Sticker letters with an ink edge, enamel plates, clay confetti, marquee lamps for epic finds. Reduced motion keeps the sign and drops the throw |
+| Cheap | Everything is instanced: a handful of draws in all, none while nothing runs |

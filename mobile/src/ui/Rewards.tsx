@@ -1,6 +1,7 @@
 // The reward layer on screen (decision 170): the XP strip under the needs, pops that float up from where something was
 // earned, the level-up screen with your build (decision 171), and the crew's jobs in the log.
 import { CAT } from '../../../src/survival/names';
+import { DOLL_FX, LevelBurst, LevelCoin, MarqueeRim, porthole, stickerText } from './dollhouseFx';
 import { useEffect } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
@@ -114,18 +115,27 @@ export function LevelUp({ maxWidth, maxHeight }: { maxWidth: number; maxHeight?:
           <Press accessibilityRole="button" accessibilityLabel={t('{0}. Continue to pick an {1}', title, CAT.skill.one)} autoFocus noRing sound="none" onPress={() => g.skipLevelBurst()} style={[fill, { cursor: 'pointer' } as never]} />
         </FocusLevel.Provider>
         <Animated.View pointerEvents="none" style={[{ alignItems: 'center', justifyContent: 'center' }, kick(hit)]}>
-          <Animated.View style={[{ position: 'absolute', width: u(560), height: u(560), borderRadius: u(280) }, grad(`repeating-conic-gradient(from 0deg, ${A.amber(0.22)} 0deg 7deg, transparent 7deg 22deg)`), { maskImage: 'radial-gradient(circle, black 18%, transparent 68%)', WebkitMaskImage: 'radial-gradient(circle, black 18%, transparent 68%)' } as never, lvlRays(big ? 2400 : 1200)]} />
-          <Animated.View style={[{ position: 'absolute', width: u(150), height: u(150), borderRadius: u(75), borderWidth: 3, borderColor: T.amber }, lvlRing(hit)]} />
-          {big ? <Animated.View style={[{ position: 'absolute', width: u(150), height: u(150), borderRadius: u(75), borderWidth: 2, borderColor: T.mint }, lvlRing(hit + 140, 1100)]} /> : null}
-          {SPARKS.map((p, i) => (
-            <Animated.View key={i} style={[{ position: 'absolute', width: u(p.size), height: u(p.size), backgroundColor: p.tone, borderRadius: u(1), boxShadow: `0 0 10px ${p.tone}` } as never, spark(p.dx * (big ? 1 : 0.7), p.dy * (big ? 1 : 0.7), p.delay - 320 + hit)]} />
-          ))}
-          <View style={[{ position: 'absolute', width: u(340), height: u(340), borderRadius: u(170) }, grad(`radial-gradient(circle, ${A.void(0.82)} 30%, transparent 70%)`)]} />
-          <Animated.View style={[{ alignItems: 'center', gap: u(2) }, lvlNum(Math.max(0, hit - 160))]}>
-            <Text style={[type.tele('md', T.amber), { letterSpacing: u(6) }]}>{l.bonus ? t('CREW JOBS DONE') : t('LEVEL UP')}</Text>
-            <Text style={[type.display(l.bonus ? 'big' : 'giant'), tabular, { color: T.amber, lineHeight: u(l.bonus ? 72 : 124), textShadowColor: A.amber(0.85), textShadowRadius: u(28), textShadowOffset: { width: 0, height: 0 } }]}>{l.bonus ? 'BONUS' : String(l.level)}</Text>
-          </Animated.View>
-          <View style={{ width: u(220), height: u(8), marginTop: u(14), borderRadius: u(4), backgroundColor: T.well, overflow: 'hidden', borderWidth: 1, borderColor: `${T.amber}55` }}>
+          {DOLL_FX ? <LevelBurst big={big} hit={hit} /> : <>
+            <Animated.View style={[{ position: 'absolute', width: u(560), height: u(560), borderRadius: u(280) }, grad(`repeating-conic-gradient(from 0deg, ${A.amber(0.22)} 0deg 7deg, transparent 7deg 22deg)`), { maskImage: 'radial-gradient(circle, black 18%, transparent 68%)', WebkitMaskImage: 'radial-gradient(circle, black 18%, transparent 68%)' } as never, lvlRays(big ? 2400 : 1200)]} />
+            <Animated.View style={[{ position: 'absolute', width: u(150), height: u(150), borderRadius: u(75), borderWidth: 3, borderColor: T.amber }, lvlRing(hit)]} />
+            {big ? <Animated.View style={[{ position: 'absolute', width: u(150), height: u(150), borderRadius: u(75), borderWidth: 2, borderColor: T.mint }, lvlRing(hit + 140, 1100)]} /> : null}
+            {SPARKS.map((p, i) => (
+              <Animated.View key={i} style={[{ position: 'absolute', width: u(p.size), height: u(p.size), backgroundColor: p.tone, borderRadius: u(1), boxShadow: `0 0 10px ${p.tone}` } as never, spark(p.dx * (big ? 1 : 0.7), p.dy * (big ? 1 : 0.7), p.delay - 320 + hit)]} />
+            ))}
+            <View style={[{ position: 'absolute', width: u(340), height: u(340), borderRadius: u(170) }, grad(`radial-gradient(circle, ${A.void(0.82)} 30%, transparent 70%)`)]} />
+          </>}
+          {DOLL_FX ? (
+            <LevelCoin hit={hit} wide={l.bonus}>
+              <Text style={[type.display(l.bonus ? 'xxl' : 'big'), tabular, stickerText(l.bonus ? 40 : 72, T.ink)]}>{l.bonus ? 'BONUS' : String(l.level)}</Text>
+              <Text style={[type.tele('md', T.ink), { position: 'absolute', bottom: u(-46), width: u(320), textAlign: 'center', fontSize: u(26) }, stickerText(26, T.amber)]}>{l.bonus ? t('CREW JOBS DONE') : t('LEVEL UP')}</Text>
+            </LevelCoin>
+          ) : (
+            <Animated.View style={[{ alignItems: 'center', gap: u(2) }, lvlNum(Math.max(0, hit - 160))]}>
+              <Text style={[type.tele('md', T.amber), { letterSpacing: u(6) }]}>{l.bonus ? t('CREW JOBS DONE') : t('LEVEL UP')}</Text>
+              <Text style={[type.display(l.bonus ? 'big' : 'giant'), tabular, { color: T.amber, lineHeight: u(l.bonus ? 72 : 124), textShadowColor: A.amber(0.85), textShadowRadius: u(28), textShadowOffset: { width: 0, height: 0 } }]}>{l.bonus ? 'BONUS' : String(l.level)}</Text>
+            </Animated.View>
+          )}
+          <View style={{ width: u(220), height: u(DOLL_FX ? 14 : 8), marginTop: u(DOLL_FX ? 46 : 14), borderRadius: u(DOLL_FX ? 7 : 4), backgroundColor: T.well, overflow: 'hidden', borderWidth: 1, borderColor: `${T.amber}55` }}>
             <Animated.View style={[{ height: '100%', backgroundColor: T.mint, borderRadius: u(4) }, xpFill(l.from, 60, big ? 300 : 120)]} />
             <Animated.View style={[fill, { backgroundColor: RAW.white }, flashAt(hit - 20, 420)]} />
           </View>
@@ -188,11 +198,11 @@ const reelIcons = (seed: number, i: number, last: SkillKey) => Array.from({ leng
  *  rarity colour from the first frame: that is all you know until it lands. */
 function Reel({ c, i, seed }: { c: Card; i: number; seed: number }) {
   const tone = RARITY_TONE[c.rarity], stop = LEVEL_REEL_STOPS[i] * LEVEL_SPIN_MS, size = PICK_SIZE;
-  const icons = reelIcons(seed, i, c.key), bw = c.rarity ? 1.5 : 1, cell = u(size) - bw * 2;
+  const icons = reelIcons(seed, i, c.key), bw = DOLL_FX ? u(3) : c.rarity ? 1.5 : 1, cell = u(size) - bw * 2;
   return (
     <View>
     {c.rarity >= 2 ? <Neon tone={tone} size={size} legendary={c.rarity >= 3} at={stop} /> : null}
-    <View accessible accessibilityLabel={t('{0} slot, spinning', RARITY[c.rarity].name)} style={{ width: u(size), height: u(size), borderRadius: u(size / 2), overflow: 'hidden', backgroundColor: `${tone}14`, borderWidth: bw, borderColor: `${tone}${c.rarity ? 'cc' : '88'}`, boxShadow: `0 0 ${c.rarity >= 2 ? 24 : c.rarity ? 14 : 4}px ${tone}88, 0 8px 18px ${A.black(0.4)}` } as never}>
+    <View accessible accessibilityLabel={t('{0} slot, spinning', RARITY[c.rarity].name)} style={{ width: u(size), height: u(size), borderRadius: u(size / 2), overflow: 'hidden', backgroundColor: `${tone}14`, borderWidth: bw, borderColor: `${tone}${c.rarity ? 'cc' : '88'}`, boxShadow: `0 0 ${c.rarity >= 2 ? 24 : c.rarity ? 14 : 4}px ${tone}88, 0 8px 18px ${A.black(0.4)}`, ...(DOLL_FX ? porthole(tone) : null) } as never}>
       <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: 0 }, reelSpin(cell * (REEL_N - 1), stop)]}>
         {icons.map((k, n) => (
           <View key={n} style={{ height: cell, alignItems: 'center', justifyContent: 'center' }}>
@@ -213,6 +223,7 @@ function Reel({ c, i, seed }: { c: Card; i: number; seed: number }) {
  *  and breathes from then on, with a shock ring out of it on the landing. */
 function Neon({ tone, size, legendary, at }: { tone: string; size: number; legendary: boolean; at?: number }) {
   const reduced = useReducedMotion();
+  if (DOLL_FX) return <MarqueeRim tone={tone} size={size} legendary={legendary} at={at} />;
   const pad = legendary ? 7 : 5, d = u(size) + u(pad) * 2;
   const ring = { position: 'absolute', left: -u(pad), top: -u(pad), width: d, height: d, borderRadius: d / 2 } as const;
   return (

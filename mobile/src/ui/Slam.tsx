@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { displayFace, font, T, u } from './theme';
+import { dollhouseUI } from '../../../src/survival/dollhouse/look';
+import { stickerText } from './dollhouseFx';
 import { glitchPlan, MEANING_TOKEN, splitTokens, type GlitchStep, type Meaning } from './slamPlan';
 
 export function Slam({ text, meaning, size = 34, spacing = 1, maxWidthFit }: { text: string; meaning: Meaning; size?: number; spacing?: number; maxWidthFit?: boolean }) {
@@ -20,6 +22,7 @@ export function Slam({ text, meaning, size = 34, spacing = 1, maxWidthFit }: { t
   const split = splitTokens(meaning);
   const pad = Platform.OS === 'ios' ? size * 0.1 : 0;
   const st = font(size, '700', { ...displayFace('700'), color: colour, letterSpacing: u(spacing), lineHeight: u(size * 1.05 + pad * 2), marginVertical: u(-pad), textTransform: 'uppercase', textAlign: 'center' });
+  if (dollhouseUI()) Object.assign(st, stickerText(size, colour));
   const fit = maxWidthFit ? { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.6 } : {};
   return (
     <View accessible accessibilityRole="header" accessibilityLabel={text}>

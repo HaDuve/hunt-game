@@ -36,27 +36,27 @@ export function walkPath(L: FxList, path: readonly Pos[], h: number) {
 }
 /** The GPS route: gold arrows along the streets, rolling toward the goal. `room`: how many may still be drawn. */
 export function goldRoute(L: FxList, path: readonly Pos[], near: (x: number, y: number) => boolean, now: number, room = 60) {
-  const gap = 0.44, off = (now / 900) % 1; let run = -(off * gap), n = 0;
+  const gap = 0.62, off = (now / 900) % 1; let run = -(off * gap), n = 0;
   for (let i = 1; i < path.length && n < room; i++) {
     const a = cell(path[i - 1]), b = cell(path[i]), d = Math.hypot(b.x - a.x, b.y - a.y);
     run += d; if (run < gap || i < 4) { if (i < 4) run = Math.min(run, gap - off * gap); continue; }
-    run -= gap; if (!near(b.x, b.y)) continue;
+    run -= gap; if (!near(b.x, b.y) || path.length - i < 8) continue;
     // Look a few tiles ahead, so an arrow on a corner leans into the turn.
     const q = cell(path[Math.min(path.length - 1, i + 2)]), p = cell(path[Math.max(0, i - 2)]), end = Math.min(1, (path.length - i) / 5);
-    L.floor('arrow', b.x, b.y, 0, 0.17, GOLD, end, 0, 0, Math.atan2(q.y - p.y, q.x - p.x)); n++;
+    L.floor('arrow', b.x, b.y, 0, 0.27, GOLD, end, 0, 0, Math.atan2(q.y - p.y, q.x - p.x)); n++;
   }
 }
 /** The goal itself: a ring, a slow ripple, and a gold pin standing on it. */
 export function goalPin(L: FxList, c: XY, now: number, pin: boolean) {
-  const u = (now / 1700) % 1; L.floor('ring', c.x, c.y, 0, 0.6, GOLD, 1, 3, 0.35); L.floor('shock', c.x, c.y, 0, 0.6 + 0.75 * u, GOLD, 0.7 * (1 - u), 1.6, 0.12);
-  if (pin) L.toy('pin', c.x, c.y, 0.05 + 0.05 * Math.abs(Math.sin(now / 380)), GOLD, 1, 0, 1.5);
+  const u = (now / 1700) % 1; L.floor('ring', c.x, c.y, 0, 0.6, GOLD, 1, 4.2, 0.35); L.floor('shock', c.x, c.y, 0, 0.6 + 0.75 * u, GOLD, 0.7 * (1 - u), 1.6, 0.12);
+  if (pin) L.toy('pin', c.x + 0.612, c.y + 0.612, 0.62 + 0.06 * Math.abs(Math.sin(now / 380)), GOLD, 1, 0, 2.1);
 }
 /** Stay with them: the leash round your host, from gold to red as you near its edge. */
 export function leash(L: FxList, c: XY, r: number, k: number, now: number) { L.floor('dashes', c.x, c.y, 0, r, k > 0.5 ? NEON.danger : GOLD, 0.7 + 0.3 * k, Math.max(12, Math.round(r * 14)), now / 9000); }
-/** The ping: a wide dashed red ring where the hunters think you are. */
-export function pingRing3(L: FxList, c: XY, r: number, fade: number, now: number, col: string = NEON.danger) { L.floor('dashes', c.x, c.y, 0, r, col, 0.35 + 0.65 * fade, Math.max(12, Math.round(r * 13)), now / 11000); }
+/** The ping: a fat red ring where the hunters think you are (another hacker's: dashes in their colour). */
+export function pingRing3(L: FxList, c: XY, r: number, fade: number, now: number, col: string = NEON.danger) { if (col === NEON.danger) { L.floor('ring', c.x, c.y, 0, r, col, 0.7 + 0.3 * fade, 5, 0.1); L.floor('shock', c.x, c.y, 0, r * (0.35 + 0.65 * ((now / 2600) % 1)), col, 0.7 * fade * (1 - ((now / 2600) % 1)), 2, 0.05); } else L.floor('dashes', c.x, c.y, 0, r, col, 0.35 + 0.65 * fade, Math.max(12, Math.round(r * 13)), now / 11000); }
 /** A rumoured shard: the search area with a radar arm turning in it. */
-export function signalArea(L: FxList, c: XY, r: number, now: number) { L.floor('wedge', c.x, c.y, 0, r, NEON.cyan, 0.75, 1.1, 0, now / 1400); }
+export function signalArea(L: FxList, c: XY, r: number, now: number) { L.floor('wedge', c.x, c.y, 0, r, NEON.cyan, 0.95, 1.1, 0, now / 1400); }
 /** A shard in its case at the kerb. */
 export function shardCase(L: FxList, c: XY, k: number, now: number, seed: number) {
   const u = (now / 1600 + seed) % 1, bob = 0.03 * Math.sin(now / 420 + seed * 9);
@@ -68,14 +68,14 @@ export function drone3(L: FxList, dr: Drone, base: number, now: number) {
   const c = cell(dr.pos), y = base * STOREY, lock = dr.phase === 'lock', col = lock ? NEON.danger : PAL.bulb, up = y + 7 * STOREY + 0.05 * Math.sin(now / 330), R = (16 / SCALE) * 0.70711 * (lock ? 0.35 : 1), k = lock ? 0.75 + 0.25 * Math.sin(now / 90) : 0.85;
   L.toy('drone', c.x, c.y, up, lock ? NEON.danger : NEON.cyan, 1, now / 2600, 1.25, 0.08 * Math.sin(now / 410));
   if (dr.phase === 'leave') return;
-  L.floor('pool', c.x, c.y, y, R * 1.15, col, k); L.floor(lock ? 'corners' : 'ring', c.x, c.y, y, R, col, k, lock ? 3 : 1.6, 0.12, now / 1500);
+  L.floor('pool', c.x, c.y, y, R * 1.15, col, k); L.floor(lock ? 'corners' : 'ring', c.x, c.y, y, R, col, k, lock ? 4 : 4.2, 0.1, now / 1500);
   // The cone: soft slices of light, wider toward the ground.
   for (let i = 1; i < 7; i++) { const u = i / 7; L.bit('glow', c.x, c.y, up + (y - up) * u, 0.12 + R * 0.75 * u, col, 0.2 * k * (1 - 0.6 * u)); }
 }
 /** Zapped: fat blue bolts crackle round you while you lie stunned. */
 export function stun3(L: FxList, at: XY, h: number, now: number) {
   const g = h * STOREY, f = Math.floor(now / 110);
-  for (let i = 0; i < 3; i++) { const a = now / 330 + i * 2.094; L.toy('bolt', at.x + Math.cos(a) * 0.27, at.y + Math.sin(a) * 0.27, g + 0.3 + 0.05 * Math.sin(now / 90 + i * 2), '#ffe14d', 1, 0, 0.72, Math.sin(now / 80 + i) * 0.35); }
+  for (let i = 0; i < 3; i++) { const a = now / 330 + i * 2.094; L.toy('bolt', at.x + Math.cos(a) * 0.3, at.y + Math.sin(a) * 0.3, g + 0.5 + 0.05 * Math.sin(now / 90 + i * 2), '#ffe14d', 1, 0, 1.35, Math.sin(now / 80 + i) * 0.35); }
   for (let i = 0; i < 6; i++) { const r = (rnd(i, f) - 0.5) * 0.7; L.bit('spark', at.x + RX * r, at.y + RY * r, g + rnd(i, f + 4) * 0.5, 0.06, '#c9f2ff', 1, rnd(i, f + 2) * 3, 1, 1); }
 }
 

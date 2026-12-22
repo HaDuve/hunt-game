@@ -2244,7 +2244,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         const prey = h.prey !== undefined ? s.rivals?.[h.prey] : undefined;
         if (L) {
           if (prey || h.mode !== 'patrol') faded(() => sig.alertSign(ctx, p.x, p.y - 37 * scale, scale, prey || h.mode === 'chase' ? 'chase' : 'look', prey ? rivalColour(prey) : h.mode === 'chase' ? NEON.danger : NEON.amber, now + h.id * 300, !!v.calm));
-          else if (h.suspicion > 5) faded(() => sig.eyeMeter(ctx, p.x, p.y - 34 * scale, scale, h.suspicion));
+          else if (h.suspicion > 5) faded(() => sig.eyeMeter(ctx, p.x, p.y - 39 * scale, scale, h.suspicion));
         } else if (prey) faded(() => badge(ctx, p.x, p.y - 34 * scale, WORLD_SIGN.chase, 6.5 * scale, rivalColour(prey)));
         else if (h.mode !== 'patrol') faded(() => badge(ctx, p.x, p.y - 34 * scale, h.mode === 'chase' ? WORLD_SIGN.chase : WORLD_SIGN.look, 6.5 * scale, h.mode === 'chase' ? NEON.danger : '#ffd646'));
         if (!L && h.suspicion > 5 && h.mode === 'patrol') faded(() => {
@@ -2418,7 +2418,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       }
     }
     // The chase and the stares redden and warm the edges in the last pass, instead of a full-screen gradient on the canvas.
-    RS.R3!.danger = L ? huntK : 0;
+    RS.R3!.danger = L ? huntK * 0.5 : 0;
     RS.R3!.frame(scene3D(d), {
       w: v.w, h: v.h, tw: v.tw, camX: v.cam.x, camY: v.cam.y, cy: v.cy, nightK, blackout: RS.blackoutNow, caught: v.caught, now, dt: dtMs, figs: dollhouse() ? shadows3(v, people) : atlas3(v, people), people: dollhouse() ? inFrame(v, people) : undefined, fog: RS.fogBuf, fogKey: RS.fogKey,
       binLid: RS.binOpen ? { ...RS.binOpen, lift: PEEK_ANIM.lift } : null,
@@ -2430,7 +2430,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   else if (RS.blackoutNow && !use3) { ctx.fillStyle = 'rgba(4,6,18,0.45)'; ctx.fillRect(0, 0, v.w, v.h); }
   if (!use3) rain2D(ctx, v, v.scene ? v.scene.rain : weatherAt(s.t).rain, now);
   if (dim > 0) { ctx.fillStyle = `rgba(16,9,30,${dim.toFixed(3)})`; ctx.fillRect(0, 0, v.w, v.h); }
-  if (white > 0) { ctx.fillStyle = `rgba(255,246,226,${(0.8 * white).toFixed(3)})`; ctx.fillRect(0, 0, v.w, v.h); }
+  if (white > 0) { const p = toScreen(v, me.pos.x / SCALE, me.pos.y / SCALE), g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, Math.max(v.w, v.h) * 0.62); g.addColorStop(0, `rgba(255,250,236,${(1.3 * white).toFixed(3)})`); g.addColorStop(0.45, `rgba(255,222,150,${(0.62 * white).toFixed(3)})`); g.addColorStop(1, 'rgba(255,196,110,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, v.w, v.h); }
   if (!L) for (const b of beams) drawBeam(ctx, v, s, b.h, b.fan, inBeam(s, b.h, r.pos) && !runnerHidden(s), now);
   if (!L && s.drone && !s.travel) drawDrone(ctx, v, s, me, now);
   if (up && !s.travel && !r.stun) heatMeter(ctx, v, lifted(v, tileToCell(me.pos), me.h), roofHeat(s), now, !!L);

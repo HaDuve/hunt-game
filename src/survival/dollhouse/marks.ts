@@ -83,10 +83,10 @@ const FLOOR_F = `
     // d: signed distance to the painted shape; fill: a see-through wash inside; light: glow that only adds.
     if (kind < 0.5) { light = pow(max(0.0, 1.0 - r), 1.6); }
     else if (kind < 1.5) { d = abs(r - 0.94) - vA.y * px; fill = (1.0 - smoothstep(0.88, 0.96, r)) * vA.z * (0.45 + 0.55 * r * r); }
-    else if (kind < 2.5) { float n = vA.y, u = (fract(ang / 6.28318 * n + vA.z) - 0.5) / n * 6.28318 * r; d = box(vec2(u, r - 0.95), vec2(1.75 / n, 2.1 * px), 2.0 * px); fill = (1.0 - smoothstep(0.6, 0.95, r)) * 0.05; }
-    else if (kind < 3.5) { float a = mod(ang, 6.28318), w = 1.0 - a / vA.y; fill = a < vA.y && r < 0.94 ? 0.62 * (1.0 - w) * (1.0 - w) * smoothstep(0.05, 0.3, r) : 0.0; d = min(abs(r - 0.94) - 1.6 * px, abs(r - 0.5) - 0.7 * px); }
+    else if (kind < 2.5) { float n = vA.y, u = (fract(ang / 6.28318 * n + vA.z) - 0.5) / n * 6.28318 * r; d = box(vec2(u, r - 0.95), vec2(1.75 / n, 2.1 * px), 2.0 * px); }
+    else if (kind < 3.5) { float a = mod(ang, 6.28318), w = 1.0 - a / vA.y; fill = a < vA.y && r < 0.94 ? 0.62 * (1.0 - w) * (1.0 - w) * smoothstep(0.05, 0.3, r) : 0.0; float e = a - vA.y, arm = r < 0.94 && cos(e) > 0.0 ? abs(sin(e)) * r - 3.0 * px : 1.0; d = min(abs(r - 0.94) - 5.0 * px, arm); }
     else if (kind < 4.5) { d = abs(r - 0.92) - vA.y * px; fill = smoothstep(0.35, 0.92, r) * step(r, 0.92) * vA.z; }
-    else if (kind < 5.5) { vec2 p = vec2(vP.x, abs(vP.y)); d = max(dot(p - vec2(0.72, 0.0), vec2(0.6, 0.8)), dot(p - vec2(-0.28, 0.0), vec2(-0.86, 0.5))) - 0.12; }
+    else if (kind < 5.5) { vec2 p = vec2(vP.x, abs(vP.y)); d = seg(p, vec2(-0.38, 0.62), vec2(0.42, 0.0)) - 0.27; }
     else if (kind < 6.5) { float s = step(0.5, fract(ang / 6.28318 * 12.0 + vA.z)); d = abs(r - 0.86) - 0.1; fill = 0.12 * step(r, 0.8); if (s < 0.5 && d < 0.0) { gl_FragColor = vec4(vec3(0.03, 0.02, 0.05) * vC.a * uDim, vC.a * uDim); return; } }
     else if (kind < 7.5) { float a = abs(mod(ang + 0.5236, 1.0472) - 0.5236); vec2 p = r * vec2(cos(a), sin(a)); d = min(seg(p, vec2(0.0), vec2(0.9, 0.0)), min(seg(p, vec2(0.58, 0.0), vec2(0.78, 0.2)), seg(p, vec2(0.3, 0.0), vec2(0.45, 0.16)))) - vA.y * px; fill = 0.3 * (1.0 - smoothstep(0.3, 1.0, r)); }
     else if (kind < 8.5) { d = min(length((vP - vec2(0.28, 0.0)) * vec2(0.8, 1.15)) - 0.42, length((vP + vec2(0.58, 0.0)) * vec2(1.0, 1.05)) - 0.3); }
@@ -98,6 +98,8 @@ const FLOOR_F = `
     // Enamel paint: a thin ink edge and a lighter lip on the lit side.
     vec3 c = mix(vec3(0.014, 0.009, 0.03), vC.rgb * (1.0 + 0.55 * uNight) + 0.12 * smoothstep(-3.0 * px, 0.0, d), body);
     float a = max(edge * mix(0.55, 1.0, body), fill) * vC.a * uDim; if (body < 0.01 && edge < 0.01) c = vC.rgb;
+    // Behind a wall only the route shows through; big rings nearly vanish.
+    if (uDim < 0.99 && kind > 0.5 && kind < 4.5) a *= 0.4;
     float g = light * vC.a * uDim * (0.35 + 0.65 * uNight); if (a + g < 0.004) discard;
     gl_FragColor = vec4(c * a + vC.rgb * g, a);
   }`;
@@ -148,11 +150,13 @@ const TOY_V = `
   attribute vec3 color; attribute vec3 aGlow; attribute vec2 aMat; attribute float aSlot; attribute vec4 aAt; attribute vec4 aRot; attribute vec4 aTint;
   uniform vec3 uSky; uniform vec3 uGnd; uniform vec3 uSun; varying vec3 vCol; varying vec3 vN; varying vec3 vE; varying vec3 vAmb; varying float vK; varying float vG;
   vec3 turn(vec3 p) { float c = cos(aRot.x), s = sin(aRot.x); p = vec3(p.x * c + p.z * s, p.y, p.z * c - p.x * s); c = cos(aRot.y); s = sin(aRot.y); vec3 r = vec3(0.70711, 0.0, -0.70711), f = vec3(0.70711, 0.0, 0.70711); float a = dot(p, r), b = p.y; return f * dot(p, f) + r * (a * c + b * s) + vec3(0.0, b * c - a * s, 0.0); }
-  uniform float uNight;
+  uniform float uNight; uniform float uGrow;
   void main() {
     vec3 t = aSlot > 0.5 ? aTint.rgb : vec3(1.0); vN = turn(normal); vCol = color * t; vE = aGlow * t * (0.75 + 0.7 * uNight); vK = aTint.a; vG = aMat.x;
     vAmb = mix(uGnd, uSky, vN.y * 0.5 + 0.5) + vec3(0.3, 0.27, 0.36) * uNight;
-    gl_Position = projectionMatrix * viewMatrix * vec4(aAt.xyz + turn(position) * aAt.w, 1.0);
+    gl_Position = projectionMatrix * viewMatrix * vec4(aAt.xyz + turn(position) * aAt.w + vN * uGrow, 1.0);
+    // The ink hull sits a hair behind its toy.
+    if (uGrow > 0.0) gl_Position.z += 0.0002;
   }`;
 const TOY_F = (ghost: boolean) => `
   varying vec3 vCol; varying vec3 vN; varying vec3 vE; varying vec3 vAmb; varying float vK; varying float vG; uniform vec3 uSunDir; uniform vec3 uSun; uniform float uNight;
@@ -162,17 +166,20 @@ const TOY_F = (ghost: boolean) => `
     vec3 n = normalize(vN); const vec3 E = vec3(0.61237, 0.5, 0.61237);
     float key = smoothstep(-0.5, 0.95, dot(n, uSunDir)), f = 1.0 - max(dot(n, E), 0.0), sp = pow(max(dot(reflect(-E, n), normalize(vec3(-0.35, 0.8, 0.5))), 0.0), 14.0);
     vec3 c = vCol * (vAmb + uSun * key) + (uSun + vec3(0.2, 0.2, 0.3)) * sp * (0.15 + vG) + vCol * smoothstep(0.55, 0.95, f) * 0.35 + vE;
-    gl_FragColor = vec4(${ghost ? 'c * 0.55 + vCol * 0.2' : 'c'}, 1.0);
+    gl_FragColor = vec4(c * ${ghost ? '0.55' : '1.0'} + vCol * ${ghost ? '0.2' : '0.0'}, 1.0);
     #include <colorspace_fragment>
   }`;
 
+/** The ink edge round a toy: its back faces, a line's width bigger. */
+const HULL_F = `varying float vK; void main() { if (vK < 0.98) discard; gl_FragColor = vec4(0.014, 0.009, 0.03, 1.0); }`;
+
 // The flashlight: light on the ground and a faint sheet of it in the air, from the hand down to where it lands.
 const FAN_V = `attribute vec4 aFan; attribute float aAir; varying vec3 vF; varying float vAir;
-  void main() { vF = aFan.wzy; vF.z = aAir > 0.5 && aFan.w < 0.001 ? 1.0 : 0.0; vAir = aAir; vF.x = aFan.w; vF.y = aFan.z;
+  void main() { vF = aFan.wzy; vF.z = aAir > 0.5 && aFan.w < 0.001 ? 1.0 : 0.0; vAir = aAir; vF.x = aFan.w; vF.y = aFan.z; vF.z = aFan.y;
     gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); gl_Position.z -= 0.0003; }`;
-const FAN_F = `varying vec3 vF; varying float vAir; void main() { float u = clamp(vF.x / 3.4, 0.0, 1.0), k = vF.y * (vAir > 0.5 ? 0.28 * (1.0 - u) * (1.0 - u) : (0.3 + 0.5 * smoothstep(0.0, 0.3, u)) * (1.0 - smoothstep(0.62, 1.0, u)));
+const FAN_F = `varying vec3 vF; varying float vAir; void main() { float u = clamp(vF.x / 3.4, 0.0, 1.0), side = 1.0 - smoothstep(0.45, 1.0, abs(vF.z)), k = side * vF.y * (vAir > 0.5 ? 0.28 * (1.0 - u) * (1.0 - u) : (0.3 + 0.5 * smoothstep(0.0, 0.3, u)) * (1.0 - smoothstep(0.45, 1.0, u)));
     // A crisp bright lip where the light stops, so you can judge its reach.
-    if (vAir < 0.5) k += vF.y * 0.2 * smoothstep(0.86, 0.9, u) * (1.0 - smoothstep(0.93, 0.98, u));
+    if (vAir < 0.5) k += side * vF.y * 0.12 * smoothstep(0.86, 0.9, u) * (1.0 - smoothstep(0.93, 0.98, u));
     gl_FragColor = vec4(vec3(1.0, 0.86, 0.6) * k * 0.85, 0.0); }`;
 
 /** The GPU side: a handful of instanced meshes, each hidden while it has nothing to show. */
@@ -203,10 +210,12 @@ export class Marks3D {
       f('position', s.pos, 3); f('normal', s.nor, 3); f('color', s.col, 3); f('aGlow', s.glow, 3); f('aMat', s.mat, 2); f('aSlot', s.slot, 1); g.setIndex(s.idx);
       for (const [n, a] of [['aAt', L.tAt[t]], ['aRot', L.tRot[t]], ['aTint', L.tCol[t]]] as const) { const b = new THREE.InstancedBufferAttribute(a, 4); b.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, b); }
       g.instanceCount = 0;
-      const solid = new THREE.ShaderMaterial({ uniforms: { ...uniforms }, vertexShader: TOY_V, fragmentShader: TOY_F(false), side: THREE.DoubleSide });
+      const solid = new THREE.ShaderMaterial({ uniforms: { ...uniforms, uGrow: { value: 0 } }, vertexShader: TOY_V, fragmentShader: TOY_F(false), side: THREE.DoubleSide });
       this.toys[t] = [put(g, solid, 6)];
+      // Wire and cloth have no inside to hide an ink hull.
+      if (t !== 'cage' && t !== 'chute' && t !== 'hoop' && t !== 'coil') this.toys[t].push(put(g, new THREE.ShaderMaterial({ uniforms: { ...uniforms, uGrow: { value: 0.0125 } }, vertexShader: TOY_V, fragmentShader: HULL_F, side: THREE.BackSide }), 6));
       // Your own marker is never lost behind a wall.
-      if (t === 'marker') this.toys[t].push(put(g, new THREE.ShaderMaterial({ uniforms: { ...uniforms }, vertexShader: TOY_V, fragmentShader: TOY_F(true), depthFunc: THREE.GreaterDepth, depthWrite: false }), 5));
+      if (t === 'marker') this.toys[t].push(put(g, new THREE.ShaderMaterial({ uniforms: { ...uniforms, uGrow: { value: 0 } }, vertexShader: TOY_V, fragmentShader: TOY_F(true), depthFunc: THREE.GreaterDepth, depthWrite: false }), 5));
     }
     const n = MAX_FAN * (FAN_PTS + 1) * 2, g = new THREE.BufferGeometry(), idx: number[] = [];
     for (const [name, w] of [['position', 3], ['aFan', 4], ['aAir', 1]] as const) { const b = new THREE.BufferAttribute(new Float32Array(n * w), w); b.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, b); }
@@ -228,7 +237,7 @@ export class Marks3D {
       for (let i = 0; i < L.nFan; i++) for (let air = 0; air < 2; air++) for (let j = 0; j < FAN_PTS; j++) {
         // Missing points repeat the last one: empty triangles.
         const s = (i * FAN_PTS + Math.min(j, L.fanN[i] - 1)) * 4, v = (i * 2 + air) * FAN_PTS + j;
-        P[v * 3] = L.fan[s]; P[v * 3 + 1] = air && j === 0 ? 0.3 : 0.02; P[v * 3 + 2] = L.fan[s + 1]; F[v * 4] = L.fan[s]; F[v * 4 + 1] = 0; F[v * 4 + 2] = L.fan[s + 2]; F[v * 4 + 3] = L.fan[s + 3]; A[v] = air;
+        P[v * 3] = L.fan[s]; P[v * 3 + 1] = air && j === 0 ? 0.3 : 0.02; P[v * 3 + 2] = L.fan[s + 1]; F[v * 4] = L.fan[s]; F[v * 4 + 1] = j ? (Math.min(j, L.fanN[i] - 1) - 1) / Math.max(1, L.fanN[i] - 2) * 2 - 1 : 0; F[v * 4 + 2] = L.fan[s + 2]; F[v * 4 + 3] = L.fan[s + 3]; A[v] = air;
       }
       g.setDrawRange(0, L.nFan * 2 * (FAN_PTS - 2) * 3); for (const n of ['position', 'aFan', 'aAir']) g.getAttribute(n).needsUpdate = true;
     }
