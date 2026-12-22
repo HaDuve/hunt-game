@@ -1,10 +1,12 @@
-// iOS/Android host: the same renderer draws through the Skia 2D bridge into a recorded picture each
-// frame; Skia replays it on the UI thread. Frame pacing is the game's own (decision 74).
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+// iOS/Android host: the 3D world on an expo-gl view (decision 124), and the overlays through the Skia 2D bridge into a recorded
+// picture each frame, which Skia replays on the UI thread on top. Frame pacing is the game's own (decision 74). There is no 2D
+// world: a build without expo-gl, or a GPU that won't start, gets No3D.tsx's message instead.
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { View } from 'react-native';
 import { Canvas, Picture, Skia, createPicture } from '@shopify/react-native-skia';
 import { useSharedValue } from 'react-native-reanimated';
 import { useGameObj } from './useGame';
+import { set3DProblem, useNo3D } from './No3D';
 import { has3D, loadGLView, startNative3D, type GL, type Running3D } from './gl3d';
 import { setLayerFactory } from '../../../src/survival/render';
 import { Skia2D, SkiaLayer, SkiaEnv, recordFrame } from '../canvas/skia2d';
@@ -19,15 +21,16 @@ export default function GameCanvas({ width, height }: { width: number; height: n
   const pic = useSharedValue(empty);
   const handlers = useTapAndPinch(g);
   const ctx = useMemo(() => new Skia2D(skiaEnv), []);
-  // The 3D world (decision 124): an expo-gl view under this canvas, which then only keeps the overlays and is see-through.
-  const [failed, setFailed] = useState(false);
+  // The 3D world (decision 124): an expo-gl view under this canvas, which only keeps the overlays and is see-through.
+  const problem = useNo3D();
   const run3 = useRef<Running3D | null>(null);
-  const on3 = has3D && !failed;
+  const on3 = has3D && !problem;
   const GLView = useMemo(() => (on3 ? loadGLView() : null), [on3]);
+  useEffect(() => { if (!has3D) set3DProblem('update'); }, []);
   const fail = useCallback((e: unknown) => {
-    console.warn('3D world failed, back to 2D:', e);
+    console.warn('3D world failed:', e);
     run3.current?.stop(); run3.current = null;
-    setFailed(true);
+    set3DProblem('failed');
   }, []);
   const onGL = useCallback((gl: GL) => {
     try { run3.current?.stop(); run3.current = startNative3D(gl, width, skiaEnv); } catch (e) { fail(e); }
@@ -40,7 +43,7 @@ export default function GameCanvas({ width, height }: { width: number; height: n
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
       if (!g.frame(now)) return;
-      const ft = filterTarget(g.flags, !!run3.current);
+      const ft = filterTarget(g.flags);
       f = stepFilter(f, ft.to, ft.secs, now - last); last = now;
       const draw = (c: CanvasRenderingContext2D) => {
         if (!run3.current) { g.draw(c, now); return; }
@@ -64,7 +67,7 @@ export default function GameCanvas({ width, height }: { width: number; height: n
   return (
     <View style={{ position: 'absolute', left: 0, top: 0, width, height }} {...handlers}>
       {GLView ? <GLView key={`${width}x${height}`} style={{ position: 'absolute', left: 0, top: 0, width, height }} msaaSamples={0} onContextCreate={onGL} /> : null}
-      <Canvas style={{ position: 'absolute', left: 0, top: 0, width, height }} opaque={!on3}>
+      <Canvas style={{ position: 'absolute', left: 0, top: 0, width, height }}>
         <Picture picture={pic} />
       </Canvas>
     </View>

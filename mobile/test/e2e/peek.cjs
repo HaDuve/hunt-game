@@ -1,6 +1,6 @@
 // Dumpster peek proof shots (decision 173): climb into the nearest dumpster, then the lid-down view, a peek each way
 // (keyboard nudge), a search from inside, and a long push that climbs out.
-// node peek.cjs <webDir> <outDir> [2d|3d] [w] [h] [day|night]
+// node peek.cjs <webDir> <outDir> [label] [w] [h] [day|night]
 const { chromium } = require('playwright');
 const serve = require('./serve.cjs');
 const [dir, out, gfx = '3d', W = 390, H = 844, when = 'day'] = process.argv.slice(2);
@@ -11,7 +11,6 @@ const [dir, out, gfx = '3d', W = 390, H = 844, when = 'day'] = process.argv.slic
   const p = await ctx.newPage();
   const errs = [];
   p.on('pageerror', (e) => errs.push(e.message));
-  await p.addInitScript((g) => { try { if (g === '2d') localStorage.setItem('stc_gfx', '2d'); } catch {} }, gfx);
   const G = (f, a) => p.evaluate(f, a);
   const wait = (ms) => p.waitForTimeout(ms);
   await p.goto(srv.url);

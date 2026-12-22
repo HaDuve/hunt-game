@@ -9,7 +9,7 @@ const [dir, out, W = 390, H = 844, DPR = 2, pre = ''] = process.argv.slice(2);
   const b = await chromium.launch();
   const mobile = +W < 600;
   const ctx = await b.newContext({ viewport: { width: +W, height: +H }, deviceScaleFactor: +DPR, hasTouch: mobile, isMobile: mobile });
-  await ctx.addInitScript(([c]) => { try { localStorage.setItem('survive.settings', JSON.stringify({ controls: c })); localStorage.setItem('stc_gfx', '2d'); } catch {} }, [mobile ? 'tap' : 'mouse']);
+  await ctx.addInitScript(([c]) => { try { localStorage.setItem('survive.settings', JSON.stringify({ controls: c })); } catch {} }, [mobile ? 'tap' : 'mouse']);
   const p = await ctx.newPage();
   const errs = [];
   p.on('pageerror', (e) => errs.push(e.message));

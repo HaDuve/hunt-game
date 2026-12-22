@@ -1,10 +1,11 @@
-// Renders the same game frames twice in one browser page: once with the original renderer on a real
-// HTML canvas, once through the Skia 2D bridge (CanvasKit, the same Skia that ships on iOS/Android),
-// and reports how many pixels differ.
+// Renders the same game frames twice in one browser page: once on a real HTML canvas, once through the Skia 2D bridge
+// (CanvasKit, the same Skia that ships on iOS/Android), and reports how many pixels differ. The world itself is 3D (a
+// stand-in renderer here draws nothing), so what is compared is everything the 2D layer puts on top of it: rings,
+// markers, plates, badges, beams, the night veil, and the portrait backdrop and frame.
 import CanvasKitInit from 'canvaskit-wasm/bin/full/canvaskit.js';
 import { JsiSkApi } from '@shopify/react-native-skia/lib/module/skia/web/JsiSkia';
 import { Skia2D, SkiaLayer, recordFrame } from '../../src/canvas/skia2d';
-import { drawWorld, drawPortrait, resetAnims, setLayerFactory, tileToCell, View } from '../../../src/survival/render';
+import { drawWorld, portraitBackdrop, portraitFrame, resetAnims, set3D, setLayerFactory, tileToCell, View } from '../../../src/survival/render';
 import { newSim, tick } from '../../../src/survival/sim';
 import { newMeta, planRun } from '../../../src/survival/meta';
 
@@ -20,6 +21,7 @@ window.runParity = async (wasmUrl: string, fontUrls: string[], cases: { seed: nu
   }
   const env = { Skia, provider, families: { sans: ['DejaVu Sans'], mono: ['DejaVu Sans'] } };
   const out: any[] = [];
+  set3D({ frame: () => undefined, sceneDpr: () => 1, figEveryMs: 0, groundRes: 8, fxOn: true } as any);
   for (const c of cases) {
     const meta = newMeta();
     const s = newSim(c.seed, planRun(meta, c.seed));
@@ -58,9 +60,10 @@ window.runParity = async (wasmUrl: string, fontUrls: string[], cases: { seed: nu
   // Portraits.
   const P = { w: 96, h: 118 };
   const pc = document.createElement('canvas'); pc.width = P.w; pc.height = P.h;
-  drawPortrait(pc.getContext('2d')!, P.w, P.h, 'hunter', undefined, { nemesis: true });
+  const both = (x: CanvasRenderingContext2D) => { portraitBackdrop(x, P.w, P.h, { nemesis: true }); portraitFrame(x, P.w, P.h, 'hunter', { nemesis: true }); };
+  both(pc.getContext('2d')!);
   const ctx = new Skia2D(env as any);
-  const pic = recordFrame(env as any, ctx, P.w, P.h, (x) => drawPortrait(x, P.w, P.h, 'hunter', undefined, { nemesis: true }));
+  const pic = recordFrame(env as any, ctx, P.w, P.h, both);
   const surf = Skia.Surface.Make(P.w, P.h)!; surf.getCanvas().drawPicture(pic); surf.flush();
   const pb = surf.makeImageSnapshot().readPixels(0, 0, { width: P.w, height: P.h, colorType: 4, alphaType: 1 }) as Uint8Array;
   const pa = pc.getContext('2d')!.getImageData(0, 0, P.w, P.h).data;

@@ -1,6 +1,6 @@
-// Browser host: the original renderer on a real <canvas>, exactly like the single-file build
-// (1.5× resolution cap, CSS filters, frame pacing in the game loop). With WebGL 2 the world itself is drawn
-// in 3D on a second canvas underneath (decision 122) and the 2D canvas, now see-through, keeps the overlays.
+// Browser host: the world is drawn in 3D (Three.js, decision 122) on a WebGL 2 canvas, and the see-through 2D canvas on top
+// keeps the overlays (1.5× resolution cap, CSS filters, frame pacing in the game loop). Without WebGL 2 there is no world:
+// No3D.tsx says why.
 import { useEffect, useRef } from 'react';
 import { View } from 'react-native';
 import { useGameObj } from './useGame';
@@ -9,6 +9,7 @@ import { start3D } from '../../../src/survival/host3d';
 import { NONE, cssFilter, filterTarget, stepFilter } from './canvasFilter';
 import { useTapAndPinch } from './gestures';
 import { hints } from './hint';
+import { set3DProblem } from './No3D';
 
 export default function GameCanvas({ width, height }: { width: number; height: number }) {
   const g = useGameObj();
@@ -18,17 +19,17 @@ export default function GameCanvas({ width, height }: { width: number; height: n
   useEffect(() => {
     setLayerFactory(() => document.createElement('canvas'));
     const c = ref.current!, c3 = ref3.current!;
-    const stop3D = start3D(c3);
-    c3.style.display = stop3D ? 'block' : 'none';
+    const stop3D = start3D(c3, () => set3DProblem('failed'));
+    if (!stop3D) set3DProblem('browser');
     const dpr = Math.min(1.5, window.devicePixelRatio || 1);
     c.width = Math.round(width * dpr); c.height = Math.round(height * dpr);
-    const ctx = c.getContext('2d', { alpha: !!stop3D })!;
+    const ctx = c.getContext('2d', { alpha: true })!;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     let raf = 0, f = NONE, last = performance.now(), css = '';
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
       if (!g.frame(now)) return;
-      const ft = filterTarget(g.flags, !!stop3D);
+      const ft = filterTarget(g.flags);
       f = stepFilter(f, ft.to, ft.secs, now - last); last = now;
       const want = cssFilter(f);
       if (want !== css) { c.style.filter = want; c3.style.filter = want; css = want; }
@@ -55,7 +56,7 @@ export default function GameCanvas({ width, height }: { width: number; height: n
   const onLeave = () => { g.hover(null); lastTip.current = { tip: null, x: 0, y: 0 }; hints.hide('city'); if (ref.current) ref.current.style.cursor = ''; };
   return (
     <View style={{ position: 'absolute', left: 0, top: 0, width, height }} {...handlers}>
-      <canvas ref={ref3} style={{ position: 'absolute', left: 0, top: 0, width, height, display: 'none', touchAction: 'none' }} />
+      <canvas ref={ref3} style={{ position: 'absolute', left: 0, top: 0, width, height, display: 'block', touchAction: 'none' }} />
       <canvas ref={ref} onMouseMove={onMove as never} onMouseLeave={onLeave} onMouseDown={() => hints.hide('city')} style={{ position: 'absolute', left: 0, top: 0, width, height, display: 'block', touchAction: 'none' }} />
     </View>
   );
