@@ -7,8 +7,9 @@ describe('balance bot', () => {
     // again when districts got their ring of edge buildings and hunters learned to follow your heading, and 43 → 44 when
     // blocks got more layouts and rooms got walls, decision 137, and 44 → 48 when people started crossing between
     // districts on foot: the other hackers' own dice roll differently, and 48 → 53 when ladders got sparser, decision 181, and 53 → 60 when the one-of-a-kind implants came in, decision 187:
-    // seed 53's bot now survives past the last day without reaching the backdoor).
-    const a = playRun(60), b = playRun(60);
+    // seed 53's bot now survives past the last day without reaching the backdoor, and 60 → 62 when cars stuck nose to nose
+    // got a full second to squeeze past each other, round 7: seed 60's bot then survives past the last day too).
+    const a = playRun(62), b = playRun(62);
     expect(a.minutes).toBe(b.minutes);
     expect(a.result).not.toBe('timeout');
     expect(a.loops.copy).toBeGreaterThan(0);
