@@ -982,6 +982,15 @@ export class Game {
 
   // ---------- settings ----------
   openSettings() { sfx.sfx('tap'); this.settingsOpen = true; this.menu = null; this.emit(); }
+  /**
+   * The window lost focus or the app went to the background (QA round 7): pause the run behind the settings sheet,
+   * quietly, and leave it paused on return so the player picks it up themselves. A pause the player already set
+   * (settings, map, log, jokers, a level-up) stays as it is.
+   */
+  away() {
+    if (!this.started || this.s.result || this.paused()) return;
+    this.settingsOpen = true; this.menu = null; this.emit();
+  }
   closeSettings() { if (!this.settingsOpen) return; sfx.sfx('close'); this.settingsOpen = false; this.emit(); }
   setControls(c: Controls) {
     if (this.settings.controls === c) return;

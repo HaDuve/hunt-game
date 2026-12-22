@@ -18,7 +18,7 @@ import { ROOF, islandAt, leapRoute, nearestLadder, roofFov, roofsOf } from './ro
 import { SMOKE, type SmokeCloud, smokeBlocks, smokeGone } from './smoke';
 import { type Buffs, type Joker, JOKERS, JOKER_DEFS, JOKER_FX, JOKER_INFO, START_JOKERS, buffOn, drawJokers } from './jokers';
 import { t, N_, localize, lower } from './i18n';
-import { BODIES, DAY, GRAB_RANGE, HUNTERS_PER_DISTRICT, IN, PING, bedtime, dayOf, district, doorOf, eyesOn, goTo, grid, hour, huntersHere, hz, inCell, inChase, note, npcInBed, onRoof, pick, rand, rgrid, roofs, runnerHidden, shuffled, solidAt, step, toast, walk } from './simCore';
+import { BODIES, DAY, GRAB_RANGE, HUNTERS_PER_DISTRICT, IN, PING, bedtime, dayOf, district, doorOf, eyesOn, goTo, grid, hour, huntersHere, hz, inCell, inChase, note, npcInBed, onRoof, pick, rand, rgrid, roofs, runnerAt, runnerHidden, shuffled, solidAt, step, toast, walk } from './simCore';
 import { RIVALS, exitsOf, makeRivals, rivalsLeft, runBodies, runRivals, type Rival } from './rivals';
 // The kernel and the other hackers live in their own modules (architecture review #4); everything that was public here still is.
 export { BODIES, DAY, GRAB_RANGE, HUNTERS_PER_DISTRICT, PING, bedtime, clock, dayOf, district, doorOf, eyesOn, grid, hour, huntersHere, inChase, note, npcInBed, onRoof, rgrid, roofs, runnerHidden, solidAt } from './simCore';
@@ -937,6 +937,13 @@ export function mood(s: SimState, n: Npc): Mood {
   if (!talking && busy(n, s.t)) return 'busy';
   if (n.affinity >= 1) return 'friendly';
   return 'neutral';
+}
+
+/** Whether the mood rides over their head. Neutral and busy people keep it to themselves until they've stopped to
+ *  talk with you (owner QA, Dec 2026): a street full of 😐 and ⏳ is noise. Any other mood is worth seeing. */
+export function moodShown(s: SimState, n: Npc): boolean {
+  const m = mood(s, n);
+  return (m !== 'neutral' && m !== 'busy') || s.talk?.npc === n.id;
 }
 
 // ---------- runner actions ----------
@@ -3130,6 +3137,8 @@ function runHunters(s: SimState, dt: number) {
       // Traffic: a hunter waits for a car crossing their way, then walks round it (CARS.hunterWait).
       const inWay = !hz(h) && h.path.length > 0 && !!s.traffic && !!vehicleAt(s.traffic, h.path[0], BODIES.car);
       if (inWay && (h.blocked ?? 0) < CARS.hunterWait) { h.blocked = (h.blocked ?? 0) + dt; h.progress = 0; }
+      // Runners are solid to them (owner QA, Dec 2026): they stop at your side (a grab reaches from there) or step round.
+      else if (!inWay && !hz(h)) walk(s, h, spd, dt, (p) => runnerAt(s, p));
       else { if (!inWay) h.blocked = 0; step(h, spd, dt); }
     }
     runNight(s, h, sees, was, dt);
