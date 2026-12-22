@@ -62,6 +62,8 @@ const KEEP = new Set([
   'English', 'Deutsch', 'ssh root', '▸ vault/evidence.tar', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight', 'CapsLock', 'Space', 'Arrow',
   // Ids compared in the rules (kept English on purpose, shown through t() elsewhere).
   'a hacker on the run', 'sleeping rough', 'a radio call', 'a ping', 'Learned the hard way', 'a trace', 'a trace (', 'a trace ({0})',
+  // The portrait studio's shader stub (dollhouse/actors.ts): code, never drawn as text.
+  'vec3 cityLight(vec3 p, vec3 n) { return vec3(0.0); }',
   // The hack looks (hackFx.ts) are notes for tests and docs, never drawn as text.
 ]);
 const KEEP_FILE = /hackFx\.ts$/;

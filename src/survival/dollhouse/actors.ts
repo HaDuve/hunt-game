@@ -1,0 +1,415 @@
+// Everything that moves in the dollhouse look: people and vans. Each kind is one instanced mesh whose vertices know their bone
+// and palette slot; a small float texture holds every actor's bone matrices and colours for the frame. So a kind costs one draw
+// call however many are in view, and posing one actor is ~15 matrices of arithmetic on the CPU (no canvas, no sprite upload).
+import * as THREE from 'three';
+import { Clay, withDetail } from './clay';
+import { B, BONES, JOINT, SLOT, SLOTS, hunterMesh } from './people';
+import { CREW } from './crew';
+import { CROWD, dressOf } from './crowd';
+import { home } from './rooms';
+import { vanMesh } from './van';
+import { BIRD, CAR, bikeMesh, birdMesh, carMesh } from './vehicles';
+import { PAL } from './look';
+import { NEON, blend } from '../neon';
+import { HAIR, SKIN } from '../paint';
+import { HACKERS, HUNTER_KITS, citizenOf, hackerOf, hunterKitOf } from '../cast';
+import { BX, BY, DROP, FF, FX, FY, HIPX, HX, HY, LEAN, LIE, LIFT, PROPK, SQ, WL, WU } from '../pose';
+import type { Anim, Look } from '../figure';
+import type { Appearance } from '../meta';
+
+/** One person this frame, as render.ts places them (the same options the 2D figure takes). */
+export type Person = { x: number; y: number; z?: number; look: Look; a: Anim; seed: number; o: { app?: Appearance; hood?: string; nemesis?: boolean; alpha?: number; big?: boolean; /** You: what stands in front of you shows you through it. */ me?: boolean; lying?: boolean; /** Lying: which way the body points. */ yaw?: number; pose?: Float32Array | null; rim?: number;
+  /** A projection of them in this colour, not the person: scan lines, no shadow (the decoy, the ping's suspect, tapped radios). `x`: shows through walls. */ holo?: { c: string; x?: boolean };
+  /** A lit contour in this colour: whatever the action button would talk to, or who counts as your crowd. */ pick?: { c: string; k: number } } };
+/** One vehicle: centre and heading in cells, its paint, how solid it is and its lamps. A bike's rider brings a coat and a skin tone. */
+export type Van = { kind?: 'van' | 'car' | 'taxi' | 'bike'; rider?: { jacket: string; skin: string }; x: number; y: number; dir: number; body: string; stripe: string; alpha: number; lamp: number; hazard: boolean; seed: number };
+
+/** One pigeon: where it stands or flies (cells; `z` up, in tile widths of screen height), its heading, wings beating, head down. */
+export type Fowl = { x: number; y: number; z: number; dir: number; flap: boolean; peck: number; alpha: number };
+/** Everything else that moves this frame. `home`: the cell of the room you sleep in. */
+export type Extras = { birds?: readonly Fowl[]; home?: { x: number; y: number } | null };
+
+/** Ordinary clothes: today's colours with the shout taken out, so you and the hunters stay the brightest people in the street. */
+const quiet = new Map<string, string>();
+const calm = (h: string) => { let q = quiet.get(h); if (!q) { const c = new THREE.Color(h), o = { h: 0, s: 0, l: 0 }; c.getHSL(o, THREE.SRGBColorSpace); const cool = o.h > 0.42 && o.h < 0.86; q = `#${c.setHSL(o.h > 0.15 && o.h < 0.3 ? 0.22 : o.h, o.s * (cool ? 0.36 : 0.46), Math.min(0.72, Math.max(0.3, o.l)), THREE.SRGBColorSpace).getHexString()}`; quiet.set(h, q); } return q; };
+/** World size of one figure unit (render3d.ts heads(): 0.0135 / KY), and of one storey. */
+const U = 0.0135 / 0.61237, SH = 0.2 / 0.61237;
+export const KINDS = ['cipher', 'tinker', 'oracle', 'riot', 'relic', 'glitch', 'static', 'hunter', 'citizen', 'jacket', 'skirt', 'apron', 'robe', 'brawn', 'van', 'car', 'taxi', 'bike', 'bird', 'home'] as const;
+/** Scarves, caps and bags of ordinary people: warm colours only, so violet and cyan stay yours. */
+const WARM = ['#b96a42', '#c39248', '#a8584a', '#e8d9c0', '#86a070', '#c4929c'];
+/** Aprons and capes: bigger pieces of cloth, so quieter. */
+const CLOTH = ['#c9a27a', '#9c5a48', '#7d8f6c', '#d8c4a4', '#a87c86'];
+/** How much to lift a colour so its shading still shows: the moodboards' near-blacks come up to `floor` luminance, the rest stay. */
+const lum = new THREE.Color(), raise = (h: string, floor: number) => { lum.set(h); return Math.min(2.8, Math.max(1, floor / (0.21 * lum.r + 0.72 * lum.g + 0.07 * lum.b))); };
+/** Hair: black keeps a plum sheen so its shape shows, and loud reds settle down. */
+const tress = (h: string) => (h === '#111111' ? '#3b3046' : h === '#c2452b' ? '#a34f37' : h);
+type Kind = (typeof KINDS)[number];
+/** Half length and width (cells) of the shade under each vehicle. */
+const PAD = { van: [0.56, 0.36], car: [0.48, 0.34], taxi: [0.48, 0.34], bike: [0.28, 0.13] } as const;
+/** People whose outline shows through whatever covers them: you, and any hunter you can already see. */
+const SEEN: readonly Kind[] = KINDS.slice(0, 8);
+/** How each model is built. Nothing is modelled until someone who needs it is in view. */
+export const BUILD: Record<Kind, () => Clay> = { ...CREW, hunter: hunterMesh, ...CROWD, van: vanMesh, car: carMesh, taxi: () => carMesh(true), bike: bikeMesh, bird: birdMesh, home: () => { const k = new Clay(); home(k); return k; } };
+const ROWS = 160, TEX_W = BONES * 3 + SLOTS + 2;
+
+type Model = { body: THREE.Mesh; rows: THREE.InstancedBufferAttribute; n: number; seen: number; xray?: THREE.Mesh; line?: THREE.Mesh; xrows?: THREE.InstancedBufferAttribute; pick?: THREE.Mesh; prows?: THREE.InstancedBufferAttribute; picked: number };
+
+type Mem = { x: number; y: number; yaw: number; at: number; still: number };
+const mem = new WeakMap<Anim, Mem>();
+const turn = (from: number, to: number, k: number) => { const d = Math.atan2(Math.sin(to - from), Math.cos(to - from)); return from + d * k; };
+
+/** What citizens do with their hands while they stand about: hand targets (x forward, y up) for left and right, and how far the
+ *  elbows go out. None of it looks like calling anyone, reaching for you or eating: those are game states with poses of their own. */
+const GESTURE = [
+  { l: [0.4, 9.6], r: [0.4, 9.6], out: 0 },
+  { l: [0.6, 9.7], r: [3.1, 12.4], out: 0.05, sip: true },   // a coffee, now and then a sip
+  { l: [2.6, 12.9], r: [2.7, 12.5], out: -0.42 },            // arms folded
+  { l: [-0.4, 10.6], r: [-0.4, 10.6], out: 0.42 },           // hands on hips
+  { l: [0.6, 9.8], r: [3.4, 13.2], out: 0.12, wave: true },  // telling a story
+  { l: [-2.0, 10.4], r: [-2.0, 10.4], out: -0.18 },          // hands behind the back
+] as { l: [number, number]; r: [number, number]; out: number; sip?: boolean; wave?: boolean }[];
+const ease = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
+/** The gesture for this moment: each person changes theirs every nine seconds or so, eased in and out. */
+export function gesture(seed: number, now: number) {
+  const t = now / 9000 + seed * 31, i = Math.floor(t), f = t - i, g = Math.floor((Math.sin(i * 12.9898 + seed * 78.233) * 43758.5453 % 1 + 1) * GESTURE.length) % GESTURE.length;
+  return { g, k: ease(f * 14) * ease((1 - f) * 14), sip: ease(1 - Math.abs(f - 0.55) * 9) };
+}
+
+const V = `
+  attribute vec3 color; attribute vec3 aGlow; attribute vec2 aMat; attribute float aBone; attribute float aSlot; attribute float aRow;
+  uniform sampler2D uBones; uniform vec3 uSky; uniform vec3 uGnd; uniform vec3 uSun; uniform vec3 uBounce; uniform vec3 uSunDir; uniform sampler2D uMask;
+  varying vec3 vCol; varying vec3 vEmis; varying vec3 vN; varying vec3 vAmb; varying vec3 vRim; varying vec3 vSun; varying float vGloss; varying float vFade; varying float vClip; varying float vHolo; varying vec3 vTone;`;
+
+/** How tall and broad each trade stands: a wall of a Heavy, a lanky Sniper, a stocky Flamer. */
+const BUILDS: Record<(typeof HUNTER_KITS)[number]['key'], [number, number]> = { rifle: [1.12, 1.18], heavy: [1.17, 1.46], runner: [1.08, 1.02], trench: [1.2, 1.16], handler: [1.05, 1.14], flamer: [1.04, 1.36], sniper: [1.24, 1.04], blade: [1.16, 1.08] };
+/** Armour by trade, so a line of hunters tells apart by colour as well as outline. The red rim says hunter on all of them. */
+const TINT: Record<(typeof HUNTER_KITS)[number]['key'], string> = { rifle: '#56536e', heavy: '#3b3a42', runner: '#dcdde4', trench: '#5a2b3c', handler: '#34507c', flamer: '#86492c', sniper: '#5c6342', blade: '#2b2738' };
+/** Which extras of the hunter model each kit wears (`charm`: fuel tanks). A nemesis always has the crest and the cape: rank shows. */
+const KIT: Record<(typeof HUNTER_KITS)[number]['key'], readonly string[]> = { rifle: ['hatA'], heavy: ['hatD'], runner: [], trench: ['hatB', 'prop'], handler: ['hatC'], flamer: ['charm', 'hatA'], sniper: ['hatB'], blade: ['hatA', 'prop'] };
+/** What makes a citizen themselves, 0..1: from how they look, so the same person wears the same clothes on the street and in a portrait. */
+const selfOf = (p: Person) => { const a = p.o.app; return a ? (a.skin * 0.37 + a.hair * 0.61 + a.len * 0.23 + (a.beard ? 0.11 : 0)) % 1 : p.seed; };
+const wearOf = (p: Person) => (p.look === 'hacker' || p.look === 'hunter' ? null : dressOf(citizenOf(p.look, p.o.app)?.key, selfOf(p)));
+const kindOf = (p: Person, wear: ReturnType<typeof wearOf>): Kind => wear?.kind ?? (p.look === 'hacker' ? HACKERS[hackerOf(p.o.hood)].key : 'hunter');
+/** Models read their bones from a float texture in the vertex shader. WebGL 2 promises that, but some phone drivers and wrappers get it
+ *  wrong, so draw one triangle whose colour comes from such a texture and read it back. Anything but the right answer means no. */
+export function probe(r: THREE.WebGLRenderer): boolean {
+  const tex = new THREE.DataTexture(new Float32Array([0, 0, 0, 0, 1.5, -2.25, 0.125, 1]), 2, 1, THREE.RGBAFormat, THREE.FloatType), rt = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false }), was = r.getRenderTarget();
+  tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.needsUpdate = true;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
+  const m = new THREE.ShaderMaterial({ uniforms: { t: { value: tex } }, depthTest: false, vertexShader: 'uniform sampler2D t; varying vec3 v; void main() { v = texelFetch(t, ivec2(1, 0), 0).rgb; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'varying vec3 v; void main() { gl_FragColor = vec4(v.x - 1.0, v.y + 2.75, v.z * 4.0, 1.0); }' });
+  const mesh = new THREE.Mesh(g, m), scene = new THREE.Scene(), px = new Uint8Array(4); mesh.frustumCulled = false; scene.add(mesh);
+  try {
+    r.setRenderTarget(rt); r.render(scene, new THREE.Camera()); r.readRenderTargetPixels(rt, 1, 1, 1, 1, px);
+    return [0, 1, 2].every((i) => Math.abs(px[i] - 128) < 6);
+  } catch { return false; } finally { r.setRenderTarget(was); g.dispose(); m.dispose(); tex.dispose(); rt.dispose(); }
+}
+let studio: Actors | null = null;
+/** One standing person for a portrait (bust.ts): which model, its row of bone matrices and colours, and the size of a figure unit. */
+export function posed(p: Person): { kind: Kind; row: Float32Array; unit: number } {
+  studio ??= new Actors({}, 'vec3 cityLight(vec3 p, vec3 n) { return vec3(0.0); }');
+  return { kind: kindOf(p, wearOf(p)), row: studio.still(p), unit: U };
+}
+
+export class Actors {
+  readonly group = new THREE.Group();
+  private data = new Float32Array(ROWS * TEX_W * 4);
+  private tex = new THREE.DataTexture(this.data, TEX_W, ROWS, THREE.RGBAFormat, THREE.FloatType);
+  private meshes: Partial<Record<Kind, Model>> = {};
+  private mat: THREE.ShaderMaterial; private ghost: THREE.ShaderMaterial; private pickMat: THREE.ShaderMaterial; private rims: [THREE.ShaderMaterial, THREE.ShaderMaterial];
+  /** Soft discs on the ground: red light at each hunter's feet, plum shade under each van (negative strength). x, y, z, strength; cos, sin, half length, half width. */
+  private pool: THREE.Mesh; private pools = new THREE.InstancedBufferAttribute(new Float32Array(48 * 4), 4); private dims = new THREE.InstancedBufferAttribute(new Float32Array(48 * 4), 4);
+  private M = Array.from({ length: BONES }, () => new THREE.Matrix4()); private root = new THREE.Matrix4(); private t = new THREE.Matrix4(); private c = new THREE.Color();
+  private J = { jx: 0, jy: 0, x: 0, y: 0, a1: 0, a2: 0 };
+
+  /** `U`: the renderer's shared light uniforms; `city`: its GLSL for lamp and neon light. */
+  constructor(uniforms: Record<string, THREE.IUniform>, city: string, private detail = 1) {
+    this.tex.magFilter = this.tex.minFilter = THREE.NearestFilter; this.tex.generateMipmaps = false; this.tex.needsUpdate = true;
+    // `uGrow` pushes the body out along its normals: 0 for the body itself, a little for the contour.
+    const vert = `${V} ${city} uniform float uGrow; ${city.includes('uTime') ? '' : 'uniform float uTime;'}
+        vec4 row(float i) { return texelFetch(uBones, ivec2(int(i + 0.5), int(aRow + 0.5)), 0); }
+        void main() {
+          float b = aBone * 3.0; vec4 r0 = row(b), r1 = row(b + 1.0), r2 = row(b + 2.0), p = vec4(position, 1.0);
+          vec3 wp = vec3(dot(r0, p), dot(r1, p), dot(r2, p));
+          // Bones only turn and scale evenly, so the same rows turn the normal.
+          vN = normalize(vec3(dot(r0.xyz, normal), dot(r1.xyz, normal), dot(r2.xyz, normal)));
+          float P0 = ${(BONES * 3).toFixed(1)};
+          vec4 misc = row(P0 + ${SLOTS.toFixed(1)}), foot = row(P0 + ${(SLOTS + 1).toFixed(1)});
+          vec3 tint = aSlot > 0.5 ? row(P0 + aSlot).rgb : vec3(1.0);
+          vCol = color * tint;
+          vec3 rimC = row(P0 + ${SLOT.rim.toFixed(1)}).rgb;
+          float sh = texture2D(uMask, foot.xz / uGrid).r;
+          vec3 city = min(cityLight(wp, vN), vec3(0.9)) * (1.0 - 0.6 * min(misc.w, 1.0));
+          vAmb = mix(uGnd, uSky, vN.y * 0.5 + 0.5) + uBounce * ((1.0 - abs(vN.y)) / (1.0 + (wp.y - foot.y) * 1.4)) + city + vec3(0.36, 0.33, 0.42) * (uNight * (1.0 + 0.7 * misc.w));
+          vSun = uSun * (0.35 + 0.65 * sh);
+          wp += vN * uGrow * (0.7 + 0.5 * uNight); vHolo = foot.w; vTone = rimC;
+          // A projection slips sideways in bands, like a bad signal.
+          if (foot.w > 0.5) { float b2 = floor(wp.y * 14.0), t2 = floor(uTime * 9.0), h2 = fract(sin(b2 * 12.99 + t2 * 78.23) * 43758.5); wp += vec3(0.70711, 0.0, -0.70711) * (h2 > 0.88 ? (h2 - 0.94) * 0.9 : 0.0); }
+          vRim = rimC * (0.12 + 0.5 * uNight) + uSky * 0.22 + city * 0.4;
+          vEmis = aGlow * tint * (0.6 + 0.75 * uNight) * misc.y;
+          vGloss = aMat.x; vFade = misc.x; vClip = wp.y - misc.z;
+          gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
+        }`;
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { ...uniforms, uBones: { value: this.tex }, uGrow: { value: 0 } },
+      vertexShader: vert,
+      // Soft clay: wrapped key light, sky and ground fill, a coloured rim on the edges turned from the camera, one broad highlight.
+      fragmentShader: `uniform vec3 uSunDir; uniform float uTime; varying float vHolo; varying vec3 vTone; varying vec3 vCol; varying vec3 vEmis; varying vec3 vN; varying vec3 vAmb; varying vec3 vRim; varying vec3 vSun; varying float vGloss; varying float vFade; varying float vClip;
+        float bayer2(vec2 a) { a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }
+        float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
+        void main() {
+          if (vClip < 0.0 || vFade <= bayer4(gl_FragCoord.xy)) discard;
+          vec3 n = normalize(vN); const vec3 E = vec3(0.61237, 0.5, 0.61237);
+          float nl = dot(n, uSunDir), key = smoothstep(-0.5, 0.95, nl);
+          float f = 1.0 - max(dot(n, E), 0.0), rim = smoothstep(0.55, 0.95, f) * (0.45 + 0.55 * smoothstep(-0.2, 0.6, n.y));
+          float spec = pow(max(dot(reflect(-E, n), uSunDir), 0.0), 12.0) * (0.12 + vGloss);
+          vec3 c = vCol * (vAmb + vSun * key) + vRim * rim + vSun * spec + vec3(0.12, 0.14, 0.2) * (vGloss * f * 0.5) + vEmis;
+          if (vHolo > 0.5) { float l = fract(vClip * 9.0 - uTime * 0.7), lum = dot(vCol, vec3(0.3, 0.55, 0.15)); c = vTone * (0.1 + 0.75 * lum * (0.6 + key) + 1.25 * smoothstep(0.45, 0.95, f)) * (0.82 + 0.4 * smoothstep(0.75, 1.0, l)) + vTone * vEmis.g; }
+          gl_FragColor = vec4(c, 1.0);
+          #include <colorspace_fragment>
+        }`,
+    });
+    this.mat = mat;
+    // The same bodies again, only where something stands in front of them: solid, a little dimmed, with a lit contour.
+    const ghost = new THREE.ShaderMaterial({
+      uniforms: mat.uniforms, vertexShader: mat.vertexShader, depthWrite: false, depthFunc: THREE.GreaterDepth, side: THREE.FrontSide,
+      fragmentShader: `varying vec3 vCol; varying vec3 vEmis; varying vec3 vN; varying vec3 vAmb; varying vec3 vRim; varying vec3 vSun; varying float vGloss; varying float vFade; varying float vClip; uniform float uNight;
+        void main() {
+          if (vClip < 0.0 || vFade < 0.5) discard;
+          float f = 1.0 - max(dot(normalize(vN), vec3(0.61237, 0.5, 0.61237)), 0.0);
+          gl_FragColor = vec4(vCol * (0.35 + 0.5 * vAmb) + vRim * (0.1 + 2.2 * smoothstep(0.72, 0.9, f)) + vEmis * 0.8, 1.0);
+          #include <colorspace_fragment>
+        }`,
+    });
+    this.ghost = ghost;
+    // One clean contour round you and the hunters: the body grown along its normals, drawn first and never into the depth buffer, so
+    // the body covers everything but the edge.
+    const rimMat = new THREE.ShaderMaterial({
+      uniforms: { ...mat.uniforms, uGrow: { value: 0.0085 } }, side: THREE.BackSide, depthWrite: false,
+      vertexShader: vert,
+      fragmentShader: `varying vec3 vCol; varying vec3 vEmis; varying vec3 vN; varying vec3 vAmb; varying vec3 vRim; varying vec3 vSun; varying float vGloss; varying float vFade; varying float vClip; uniform vec3 uTone; uniform float uNight;
+        void main() { if (vClip < 0.0 || vFade < 0.5) discard; gl_FragColor = vec4(uTone * (0.55 + 0.45 * uNight), 1.0);
+          #include <colorspace_fragment>
+        }`,
+    });
+    this.rims = ['#2ee6ff', NEON.danger].map((c) => { const m = rimMat.clone(); m.uniforms = { ...rimMat.uniforms, uTone: { value: new THREE.Color(c) } }; return m; }) as [THREE.ShaderMaterial, THREE.ShaderMaterial];
+    this.pickMat = new THREE.ShaderMaterial({
+      uniforms: { ...mat.uniforms, uGrow: { value: 0.017 } }, side: THREE.BackSide, depthWrite: false, vertexShader: vert,
+      fragmentShader: `varying float vClip; varying vec3 vTone; void main() { if (vClip < 0.0) discard; gl_FragColor = vec4(vTone, 1.0);
+          #include <colorspace_fragment>
+        }`,
+    });
+    const q = new THREE.InstancedBufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, -1, -1, 0, 1, 1, 0, 1, 1, 0, -1], 3)); q.setIndex([0, 1, 2, 0, 2, 3]); q.setAttribute('aAt', this.pools); q.setAttribute('aDim', this.dims); q.instanceCount = 0;
+    this.pool = new THREE.Mesh(q, new THREE.ShaderMaterial({
+      uniforms: { ...uniforms, uC: { value: new THREE.Color(NEON.danger) } }, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      vertexShader: 'attribute vec4 aAt; attribute vec4 aDim; varying vec2 vP; varying float vK; void main() { vP = position.xz; vK = aAt.w; vec2 q = vP * aDim.zw; gl_Position = projectionMatrix * viewMatrix * vec4(aAt.xyz + vec3(q.x * aDim.x - q.y * aDim.y, 0.018, q.x * aDim.y + q.y * aDim.x), 1.0); }',
+      fragmentShader: `uniform vec3 uC; uniform float uNight; varying vec2 vP; varying float vK;
+        void main() {
+          if (vK < 0.0) { vec2 b = 1.0 - smoothstep(vec2(0.6), vec2(1.0), abs(vP)); gl_FragColor = vec4(vec3(0.0), -vK * 0.5 * b.x * b.y); return; }
+          float r = length(vP), ring = 1.0 - smoothstep(0.0, 0.07, abs(r - 0.62)), soft = 1.0 - smoothstep(0.1, 1.0, r);
+          // The ring covers the ground by day and glows by night; the soft pool only ever adds light.
+          float a = ring * 0.85 * vK, s = soft * 0.55 * uNight * vK; if (a + s < 0.004) discard;
+          gl_FragColor = vec4(uC * (a + s), a);
+        }`,
+    }));
+    this.pool.frustumCulled = false; this.pool.renderOrder = 2; this.pool.visible = false; this.group.add(this.pool);
+  }
+  dispose() { for (const m of Object.values(this.meshes)) { m.body.geometry.dispose(); m.xray?.geometry.dispose(); m.pick?.geometry.dispose(); } for (const m of [this.mat, this.ghost, ...this.rims, this.pickMat, this.pool.material as THREE.Material]) m.dispose(); this.pool.geometry.dispose(); this.tex.dispose(); }
+  /** The model of one kind, built the first time it is needed. You and the hunters get two more passes: seen through cover, and the contour. */
+  private model(k: Kind): Model {
+    const have = this.meshes[k]; if (have) return have;
+    const s = withDetail(this.detail, BUILD[k]), base: [string, THREE.BufferAttribute][] = ([['position', s.pos, 3], ['normal', s.nor, 3], ['color', s.col, 3], ['aGlow', s.glow, 3], ['aMat', s.mat, 2], ['aBone', s.bone, 1], ['aSlot', s.slot, 1]] as [string, number[], number][]).map(([n, a, w]) => [n, new THREE.BufferAttribute(Float32Array.from(a), w)]), index = new THREE.BufferAttribute(Uint32Array.from(s.idx), 1);
+    const set = () => { const g = new THREE.InstancedBufferGeometry(), rows = new THREE.InstancedBufferAttribute(new Float32Array(ROWS), 1); for (const [n, a] of base) g.setAttribute(n, a); g.setIndex(index); rows.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aRow', rows); g.instanceCount = 0; return { g, rows }; };
+    const add = (g: THREE.BufferGeometry, m: THREE.Material, order: number) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.visible = false; o.renderOrder = order; this.group.add(o); return o; };
+    const own = set(), out: Model = { body: add(own.g, this.mat, 6), rows: own.rows, n: 0, seen: 0, picked: 0 };
+    if (SEEN.includes(k)) { const x = set(); out.xray = add(x.g, this.ghost, 5); out.line = add(x.g, this.rims[k === 'hunter' ? 1 : 0], 4); out.xrows = x.rows; }
+    return (this.meshes[k] = out);
+  }
+  /** The lit contour of whoever is picked out: made for a model the first time someone wearing it is. */
+  private pick(k: Kind) {
+    const m = this.model(k); if (m.pick) return m;
+    const g = new THREE.InstancedBufferGeometry(), from = m.body.geometry; g.setIndex(from.index); for (const n of Object.keys(from.attributes)) if (n !== 'aRow') g.setAttribute(n, from.attributes[n]);
+    m.prows = new THREE.InstancedBufferAttribute(new Float32Array(ROWS), 1); m.prows.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aRow', m.prows); g.instanceCount = 0;
+    m.pick = new THREE.Mesh(g, this.pickMat); m.pick.frustumCulled = false; m.pick.visible = false; m.pick.renderOrder = 4; this.group.add(m.pick); return m;
+  }
+  hide() { for (const m of this.group.children) m.visible = false; }
+
+  /** Pose and upload everyone for this frame. `now` in ms drives breathing, blinking light and turning. */
+  update(people: readonly Person[], vans: readonly Van[], now: number, calm = false, more: Extras = {}) {
+    for (const m of Object.values(this.meshes)) m.n = m.seen = m.picked = 0;
+    let row = 0, reds = 0;
+    const put = (k: Kind, seen = false) => { const m = this.model(k); m.rows.setX(m.n++, row); if (seen) m.xrows?.setX(m.seen++, row); row++; };
+    for (const p of people) {
+      if (row >= ROWS) break;
+      if ((p.o.alpha ?? 1) <= 0.02) continue;
+      const wear = wearOf(p), k = kindOf(p, wear);
+      this.pose(p, now, calm); this.wear(wear, p); this.write(row, BONES); this.dress(row, p, k);
+      if (p.o.pick) { const m = this.pick(k); m.prows!.setX(m.picked++, row); }
+      const holo = p.o.holo;
+      if (k === 'hunter' && !holo) { if (reds < 32) { this.dims.setXYZW(reds, 1, 0, 0.42, 0.42); this.pools.setXYZW(reds++, p.x, (p.z ?? 0) * SH, p.y, p.o.alpha ?? 1); } }
+      put(k, holo ? !!holo.x && k === 'hunter' : k === 'hunter' || !!p.o.me);
+    }
+    for (const v of vans) { if (row >= ROWS) break; if (v.alpha <= 0.02) continue; const k = v.kind ?? 'van', [l, w] = PAD[k]; this.van(row, v, now); if (reds < 48) { this.dims.setXYZW(reds, Math.cos(v.dir), Math.sin(v.dir), l, w); this.pools.setXYZW(reds++, v.x + 0.02, 0, v.y + 0.02, -v.alpha); } put(k); }
+    for (const b of more.birds ?? []) { if (row >= ROWS) break; if (b.alpha <= 0.02) continue; this.bird(row, b, now); put('bird'); }
+    if (more.home && row < ROWS) { this.M[0].makeTranslation(more.home.x, 0.004, more.home.y); this.write(row, 1); this.misc(row, 1, 0.8, -9, more.home.x + 0.5, 0, more.home.y + 0.5); this.slot(row, SLOT.rim, '#000000'); put('home'); }
+    this.tex.needsUpdate = true;
+    (this.pool.geometry as THREE.InstancedBufferGeometry).instanceCount = reds; this.pool.visible = reds > 0; this.pools.needsUpdate = this.dims.needsUpdate = true;
+    for (const m of Object.values(this.meshes)) {
+      (m.body.geometry as THREE.InstancedBufferGeometry).instanceCount = m.n; m.body.visible = m.n > 0; m.rows.needsUpdate = true;
+      if (m.xray && m.line) { (m.xray.geometry as THREE.InstancedBufferGeometry).instanceCount = m.seen; m.xray.visible = m.line.visible = m.seen > 0; m.xrows!.needsUpdate = true; }
+      if (m.pick) { (m.pick.geometry as THREE.InstancedBufferGeometry).instanceCount = m.picked; m.pick.visible = m.picked > 0; m.prows!.needsUpdate = m.picked > 0; }
+    }
+  }
+
+  /** Pose one person outside any frame and hand back their row of the texture (studio use, `posed`). */
+  still(p: Person) { const w = wearOf(p); this.pose(p, 0, true); this.wear(w, p); this.write(0, BONES); this.dress(0, p, kindOf(p, w)); return this.data.slice(0, TEX_W * 4); }
+  private write(row: number, bones: number) {
+    for (let b = 0; b < bones; b++) {
+      const e = this.M[b].elements, o = (row * TEX_W + b * 3) * 4;
+      for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) this.data[o + r * 4 + c] = e[c * 4 + r];
+    }
+  }
+  private slot(row: number, i: number, hex: string, k = 1) { const c = this.c.set(hex), o = (row * TEX_W + BONES * 3 + i) * 4; this.data[o] = c.r * k; this.data[o + 1] = c.g * k; this.data[o + 2] = c.b * k; }
+  private misc(row: number, alpha: number, glow: number, clip: number, x: number, y: number, z: number, lift = 0, holo = 0) {
+    const o = (row * TEX_W + BONES * 3 + SLOTS) * 4; this.data.set([alpha >= 0.98 ? 2 : alpha, glow, clip, lift, x, y, z, holo], o);
+  }
+  private dress(row: number, p: Person, k: Kind) {
+    const app = p.o.app, s = (i: number, h: string, m = 1) => this.slot(row, i, h, m);
+    s(SLOT.skin, SKIN[app ? app.skin % SKIN.length : Math.floor(p.seed * SKIN.length)]); s(SLOT.hair, tress(HAIR[app ? app.hair % HAIR.length : Math.floor(p.seed * 43.8) % 6]), 1.25);
+    if (p.look === 'hacker') {
+      const h = HACKERS[hackerOf(p.o.hood)];
+      s(SLOT.skin, h.skin); s(SLOT.hair, h.hair, h.key === 'cipher' ? 1.5 : raise(h.hair, 0.035)); s(SLOT.top, h.top, raise(h.top, 0.1)); s(SLOT.legs, h.legs, raise(h.legs, 0.04)); s(SLOT.trim, h.trim); s(SLOT.glow, h.glow); s(SLOT.boots, h.boots, raise(h.boots, 0.03)); s(SLOT.rim, h.c, p.o.me ? 0.7 : 1);
+    } else if (k === 'hunter') {
+      const h = HUNTER_KITS[hunterKitOf(app)];
+      { const t = TINT[h.key], a = t, l = blend(t, '#3b3850', 0.5); s(SLOT.top, a, Math.max(0.8, Math.min(3, raise(a, 0.1) * (h.key === 'runner' ? 0.8 : 1)))); s(SLOT.legs, l, Math.min(1.8, raise(l, 0.055))); } s(SLOT.trim, h.plate); s(SLOT.glow, NEON.danger); s(SLOT.boots, '#2c2438'); s(SLOT.rim, NEON.danger, 1.7);
+    } else {
+      const c = citizenOf(p.look, app);
+      s(SLOT.top, calm(c?.top ?? PAL.teal), 1.15); s(SLOT.legs, calm(c?.legs ?? PAL.plumMid), 1.3); s(SLOT.trim, k === 'apron' || k === 'robe' ? CLOTH[Math.floor(selfOf(p) * 57.3) % CLOTH.length] : c?.key === 'office' ? WARM[0] : WARM[Math.floor(selfOf(p) * 57.3) % WARM.length]); s(SLOT.glow, c?.glow ?? PAL.cyan); s(SLOT.boots, c?.boots ?? PAL.woodDark, 1.4); s(SLOT.rim, '#ffd08a', 1.5);
+    }
+    if (p.o.holo) { for (const i of [SLOT.skin, SLOT.hair, SLOT.top, SLOT.legs, SLOT.trim, SLOT.glow, SLOT.boots]) s(i, i === SLOT.skin ? PAL.cream : i === SLOT.top || i === SLOT.trim ? '#a99fc4' : PAL.plum); s(SLOT.rim, p.o.holo.c, 1.2); }
+    else if (p.o.pick) s(SLOT.rim, p.o.pick.c, 0.35 + 0.85 * p.o.pick.k);
+    const P = p.o.pose, y = (p.z ?? 0) * SH;
+    this.misc(row, p.o.alpha ?? 1, k === 'hunter' ? 0.62 : 1, P && p.o.rim ? y + p.o.rim * U : y - 0.004, p.x, y, p.y, p.o.me ? 1 : k === 'hunter' ? 0.5 : 0.65, p.o.holo ? 1 : 0);
+  }
+
+  /** Two-bone reach from a root to a target in the body's side plane (x forward, y up); `bend` 1 for knees, -1 for elbows. */
+  private reach(x0: number, y0: number, tx: number, ty: number, l1: number, l2: number, bend: number) {
+    let dx = tx - x0, dy = y0 - ty, d = Math.hypot(dx, dy); const max = (l1 + l2) * 0.999, J = this.J;
+    if (d > max) { dx *= max / d; dy *= max / d; d = max; } if (d < 1e-3) d = 1e-3;
+    const c = (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), a = Math.atan2(dx, dy) + bend * Math.acos(Math.max(-1, Math.min(1, c)));
+    J.a1 = a; J.jx = x0 + Math.sin(a) * l1; J.jy = y0 - Math.cos(a) * l1; J.x = x0 + dx; J.y = y0 - dy; J.a2 = Math.atan2(J.x - J.jx, J.jy - J.y);
+  }
+  /** Bone matrix: the rest-pose joint (0, ry, z) goes to (x, y) in the parent and turns by `a` in the side plane. */
+  private joint(i: number, parent: THREE.Matrix4, x: number, y: number, z: number, ry: number, a: number, splay = 0) {
+    const m = this.M[i].copy(parent).multiply(this.t.makeTranslation(x, y, z));
+    if (splay) m.multiply(this.t.makeRotationX(splay));
+    m.multiply(this.t.makeRotationZ(a)).multiply(this.t.makeTranslation(0, -ry, -z));
+    return m;
+  }
+
+  /** The same gait, poses and offsets as figure.ts, solved for a body with depth. */
+  private pose(p: Person, now: number, calm: boolean) {
+    const a = p.a, o = p.o, J = this.J, P = o.pose && (o.pose[WU] > 0.01 || o.pose[WL] > 0.01) ? o.pose : null, wu = P ? P[WU] : 0, wl = P ? P[WL] : 0;
+    const mv = a.moving > 0.3 ? Math.min(1, a.moving * 1.4) : 0, run = (a.run ?? 0) * mv, lie = P ? P[LIE] : o.lying ? 1 : 0;
+    // Heading: the way they walk; standing they settle to a three-quarter view, so you see faces.
+    let m = mem.get(a); const rest = a.face > 0 ? 0 : Math.PI / 2;
+    if (!m) { m = { x: a.x, y: a.y, yaw: rest, at: now, still: 0 }; mem.set(a, m); }
+    const dt = Math.min(100, Math.max(0, now - m.at)), dx = a.x - m.x, dy = a.y - m.y;
+    if (dt > 0) {
+      const moved = Math.hypot(dx, dy);
+      m.still = moved > 0.004 && mv > 0 ? 0 : m.still + dt;
+      const want = o.yaw !== undefined ? o.yaw : lie > 0.05 ? (a.face > 0 ? -Math.PI / 4 : Math.PI * 0.75) : moved > 0.004 && mv > 0 && moved < 8 ? Math.atan2(dy, dx) : P || m.still > 900 ? rest : m.yaw;
+      m.yaw = turn(m.yaw, want, calm ? 1 : 1 - Math.exp(-dt / (m.still ? 160 : 70))); m.x = a.x; m.y = a.y; m.at = now;
+    }
+    const cy = Math.cos(m.yaw), sy = Math.sin(m.yaw), s = U * (o.big ? 1.15 : 1), sq = P ? P[SQ] : 0;
+    // Builds: hunters stand a head over everyone; citizens come short, tall, slight and broad.
+    const cit = p.look !== 'hunter' && p.look !== 'hacker', q = (p.seed * 7.13) % 1, r = (p.seed * 23.7) % 1, kitB = p.look === 'hunter' ? BUILDS[HUNTER_KITS[hunterKitOf(o.app)].key] : null, tall = kitB ? kitB[0] : cit ? 0.86 + 0.24 * q : 1, wide = kitB ? kitB[1] : cit ? 0.88 + 0.32 * r : 1, u = s * wide, h = s * tall;
+    // Forward (cos, 0, sin), up, right (-sin, 0, cos).
+    this.root.set(cy * u, 0, -sy * u, p.x, 0, h, 0, (p.z ?? 0) * SH, sy * u, 0, cy * u, p.y, 0, 0, 0, 1);
+    if (P && P[LIFT]) this.root.multiply(this.t.makeTranslation(0, P[LIFT], 0));
+    if (lie > 0) this.root.multiply(this.t.makeTranslation(9 * lie, 2.4 * lie, 0)).multiply(this.t.makeRotationZ((Math.PI / 2) * lie));
+    if (sq) this.root.multiply(this.t.makeScale(1 + sq * 0.5, 1 - sq, 1 + sq * 0.5));
+    const ph = a.phase, sw = Math.sin(ph) * mv, breath = calm ? 0 : Math.sin(now / 620 + p.seed * 40) * (1 - mv) * (1 - lie), sway = calm ? 0 : Math.sin(now / 1700 + p.seed * 17) * (1 - mv) * (1 - lie);
+    const bob = mv * (Math.abs(Math.cos(ph)) * 0.75 * (1 - run) + (0.3 + Math.abs(Math.cos(ph)) * 1.7) * run) * (1 - wl);
+    const hipX = (P ? P[HIPX] : 0) * wl + sway * 0.12, hipY = JOINT.hipY + bob - (P ? P[DROP] : 0) * wl;
+    const hips = this.M[B.hips].copy(this.root).multiply(this.t.makeTranslation(hipX, hipY, 0)).multiply(this.t.makeRotationY(sw * 0.16)).multiply(this.t.makeTranslation(0, -JOINT.hipY, 0));
+    void hips;
+    const idle = cit && !P && mv === 0 && lie === 0 && !o.lying ? gesture(p.seed, calm ? p.seed * 1e5 : now) : null;
+    // Legs: the walk and run cycle, blended with the pose's planted feet.
+    for (const side of [-1, 1] as const) {
+      const L = side < 0, q = ph + (L ? Math.PI : 0), z = side * JOINT.legZ, l1 = JOINT.hipY - JOINT.kneeY, l2 = JOINT.kneeY - JOINT.ankleY;
+      const th = Math.sin(q) * (0.5 * (1 - run) + 0.82 * run) * mv, kn = mv * ((0.06 + Math.max(0, Math.cos(q)) * 0.85) * (1 - run) + (0.12 + Math.max(0, Math.cos(q)) * 1.6 + Math.max(0, -Math.sin(q)) * 0.35) * run);
+      let fx = Math.sin(th) * l1 + Math.sin(th - kn) * l2, fy = hipY - Math.cos(th) * l1 - Math.cos(th - kn) * l2;
+      fx += hipX; if (mv === 0) { fx = side * 0.35 + (idle && side === (p.seed < 0.5 ? -1 : 1) ? 1.1 : 0); fy = JOINT.ankleY; }
+      if (P && wl > 0) { const px = side * 0.7 + P[FF] * (L ? 0.85 : 1); fx += (px - fx) * wl; fy += (JOINT.ankleY - fy) * wl; }
+      this.reach(hipX, hipY, fx, fy, l1, l2, 1);
+      this.joint(L ? B.legL : B.legR, this.root, hipX, hipY, z, JOINT.hipY, J.a1); this.joint(L ? B.shinL : B.shinR, this.root, J.jx, J.jy, z, JOINT.kneeY, J.a2);
+      // The foot stays flat when planted and rolls with the shin in the air.
+      const air = Math.min(1, Math.max(0, (J.y - JOINT.ankleY) / 1.6)), toe = this.joint(L ? B.footL : B.footR, this.root, J.x, J.y, z, JOINT.ankleY, J.a2 * (0.12 + 0.75 * air));
+      if (side) toe.multiply(this.t.makeRotationY(-side * 0.14 * (1 - mv)));
+    }
+    // Upper body: leans over the hips, turns against them.
+    const lean = -(0.05 * mv * (1 - run) + 0.24 * run + (p.look === 'hunter' ? 0.13 : p.look === 'hacker' ? 0.05 : 0)) * (1 - wu) * (1 - lie) - (P ? P[LEAN] : 0) * wu;
+    const chest = this.M[B.chest].copy(this.root).multiply(this.t.makeTranslation(hipX, hipY, 0)).multiply(this.t.makeRotationZ(lean)).multiply(this.t.makeRotationY(-sw * 0.2 * (1 - wu))).multiply(this.t.makeScale(1, 1 + breath * 0.008, 1)).multiply(this.t.makeTranslation(0, -JOINT.hipY, 0));
+    // The head looks around when idle and stays level when running.
+    this.M[B.head].copy(chest).multiply(this.t.makeTranslation((P ? P[HX] : 0) * wu, JOINT.neckY - (P ? P[HY] : 0) * wu + breath * 0.06, 0)).multiply(this.t.makeRotationY(sw * 0.12 + (P ? 0 : sway * 0.22))).multiply(this.t.makeRotationZ(-lean * 0.6 + breath * 0.012)).multiply(this.t.makeTranslation(0, -JOINT.neckY, 0));
+    for (const side of [-1, 1] as const) {
+      const L = side < 0, q = ph + (L ? 0 : Math.PI), l1 = JOINT.shY - JOINT.elbowY, l2 = JOINT.elbowY - JOINT.handY, z = side * JOINT.shZ;
+      const hold = p.look === 'hunter' && !L ? 1 : p.look === 'hacker' && L ? 0.45 : 0; // rifle arm; the hacker's deck arm
+      const up = (Math.sin(q) * (0.5 * (1 - run) + 1.0 * run) * mv) * (1 - hold * 0.7) + hold * 0.12, el = up + 0.16 + 0.2 * mv * (1 - run) + 1.45 * run * (1 - hold * 0.4) + hold * 0.95;
+      let tx = Math.sin(up) * l1 + Math.sin(el) * l2, ty = JOINT.shY - Math.cos(up) * l1 - Math.cos(el) * l2 + breath * 0.08;
+      if (P && wu > 0) { const k = 6.2 / 6.4; tx += ((L ? P[BX] : P[FX]) * k - tx) * wu; ty += (JOINT.shY - (L ? P[BY] : P[FY]) * k - ty) * wu; }
+      if (idle) { const g = GESTURE[idle.g], [gx, gy] = L ? g.l : g.r; tx += (gx + (g.wave && !L ? Math.sin(now / 330 + p.seed * 9) * 1.1 : 0) - tx) * idle.k; ty += (gy + (g.wave && !L ? Math.cos(now / 410) * 0.8 : 0) + (g.sip && !L ? idle.sip * 5.2 : 0) - ty) * idle.k; }
+      this.reach(0, JOINT.shY, tx, ty, l1, l2, -1);
+      const splay = -side * ((0.13 + 0.05 * run) * (1 - 0.6 * wu) + (idle ? GESTURE[idle.g].out * idle.k : 0));
+      this.joint(L ? B.armL : B.armR, chest, 0, JOINT.shY, z, JOINT.shY, J.a1, splay);
+      // The forearm hangs from the splayed elbow.
+      const fore = this.M[L ? B.foreL : B.foreR].copy(chest).multiply(this.t.makeTranslation(0, JOINT.shY, z)).multiply(this.t.makeRotationX(splay)).multiply(this.t.makeTranslation(J.jx, J.jy - JOINT.shY, 0)).multiply(this.t.makeRotationZ(J.a2)).multiply(this.t.makeTranslation(0, -JOINT.elbowY, -z));
+      if (!L) this.M[B.held].copy(fore).multiply(this.t.makeTranslation(1.1, JOINT.handY - 0.2, z)).multiply(this.t.makeRotationZ(-J.a2)).multiply(this.t.makeScale(1, 1, 1));
+      if (L) {
+        const spin = calm ? 0.6 : now / 900, k = p.look === 'hacker' ? (1 - 0.35 * mv) * (1 - lie) : 0;
+        this.M[B.charm].copy(fore).multiply(this.t.makeTranslation(1.5, JOINT.handY - 0.9, z)).multiply(this.t.makeRotationZ(-J.a2)).multiply(this.t.makeTranslation(0.4, 2.3 + (calm ? 0 : Math.sin(now / 480) * 0.25), 0)).multiply(this.t.makeRotationY(spin)).multiply(this.t.makeRotationZ(0.6)).multiply(this.t.makeScale(k, k, k));
+      }
+    }
+    const g = P ? Math.min(1, P[PROPK]) : idle && GESTURE[idle.g].sip ? idle.k : 0; this.M[B.held].multiply(this.t.makeScale(g, g, g));
+  }
+
+  /** Hats and props: shown on the people who have them, folded to nothing on the rest. */
+  private wear(w: ReturnType<typeof wearOf>, p: Person) {
+    const kit = p.look === 'hunter' ? KIT[HUNTER_KITS[hunterKitOf(p.o.app)].key] : null, has = (b: string) => (kit ? kit.includes(b) || (!!p.o.nemesis && (b === 'prop' || b === 'hatA')) : w?.hat === b);
+    for (const h of ['hatA', 'hatB', 'hatC', 'hatD'] as const) { if (has(h)) this.M[B[h]].copy(this.M[B.head]); else this.M[B[h]].makeScale(0, 0, 0); }
+    const m = this.M[B.prop];
+    if (kit) { if (kit.includes('charm')) this.M[B.charm].copy(this.M[B.chest]); if (has('prop')) m.copy(this.M[B.chest]); else m.makeScale(0, 0, 0); return; }
+    if (!w?.prop) m.makeScale(0, 0, 0);
+    else if (w.prop === 'chest') m.copy(this.M[B.chest]);
+    // A cane or a tool goes where the right hand is: a cane stays upright, a tool turns with the arm.
+    else { m.copy(this.M[B.foreR]).multiply(this.t.makeTranslation(0.3, JOINT.handY, JOINT.shZ)); if (w.prop === 'cane') { const e = m.elements, r = this.root.elements; for (let i = 0; i < 12; i++) if (i % 4 < 3) e[i] = r[i]; } }
+  }
+  private bird(row: number, b: Fowl, now: number) {
+    const c = Math.cos(b.dir), n = Math.sin(b.dir), s = 1 / 75, fly = b.flap || b.z > 0.95, beat = b.flap ? Math.sin(now / 55 + b.x * 9) * 0.9 : fly ? 0.12 : 0;
+    this.root.set(c * s, 0, -n * s, b.x, 0, s, 0, b.z / 0.61237, n * s, 0, c * s, b.y, 0, 0, 0, 1);
+    this.M[BIRD.body].copy(this.root);
+    // Heads dip to peck; wings fold against the body on the ground.
+    this.M[BIRD.head].copy(this.root).multiply(this.t.makeTranslation(1.1 + b.peck * 0.6, 3 - b.peck * 1.2, 0)).multiply(this.t.makeRotationZ(-b.peck * 0.9)).multiply(this.t.makeTranslation(-1.1, -3, 0));
+    for (const w of [-1, 1]) {
+      const m = this.M[w < 0 ? BIRD.wingL : BIRD.wingR].copy(this.root).multiply(this.t.makeTranslation(-0.3, 2.8, w));
+      if (fly) m.multiply(this.t.makeRotationX(-w * beat)).multiply(this.t.makeScale(1, 1, 1.5)); else m.multiply(this.t.makeRotationY(w * 1.25)).multiply(this.t.makeRotationX(w * 1.1)).multiply(this.t.makeScale(1, 1, 0.8));
+      m.multiply(this.t.makeTranslation(0.3, -2.8, -w));
+    }
+    this.write(row, 4);
+    this.slot(row, SLOT.top, '#a9a6bd'); this.slot(row, SLOT.trim, '#5f5b78'); this.slot(row, SLOT.rim, '#c8c0ff', 0.5); this.misc(row, b.alpha, 1, -9, b.x, 0, b.y);
+  }
+
+  private van(row: number, v: Van, now: number) {
+    const c = Math.cos(v.dir), n = Math.sin(v.dir), kind = v.kind ?? 'van';
+    // Vehicles are modelled in tiles (an eighth of a cell), and drawn a little tall like the people beside them.
+    const s = 1 / 8, hum = Math.sin(now / 70 + v.seed) * 0.006, up = kind === 'bike' ? 1.5 : 1.28, w = kind === 'bike' ? 1.3 : 1;
+    this.M[0].set(c * s * w, 0, -n * s * w, v.x, 0, s * up, 0, hum * s, n * s * w, 0, c * s * w, v.y, 0, 0, 0, 1);
+    // Cars differ: some carry a loaded rack, some grew fins, most are plain.
+    const extra = kind === 'car' ? v.seed % 4 : 9; for (const [b, on] of [[CAR.rack, extra === 1], [CAR.fins, extra === 2]] as const) { if (on) this.M[b].copy(this.M[0]); else this.M[b].makeScale(0, 0, 0); }
+    this.write(row, 3);
+    const blink = v.hazard && Math.floor(now / 400) % 2 === 0;
+    this.slot(row, SLOT.top, v.body); this.slot(row, SLOT.trim, v.stripe); this.slot(row, SLOT.glow, kind === 'taxi' ? '#ffb52e' : kind === 'car' ? [PAL.cyan, PAL.magenta, PAL.mint][v.seed % 3] : kind === 'bike' ? v.body : v.stripe); this.slot(row, SLOT.skin, v.hazard ? (blink ? '#ffb020' : '#5a4020') : '#fff0c8', 0.25 + 0.75 * v.lamp); this.slot(row, SLOT.hair, v.hazard ? (blink ? '#ffb020' : '#5a2020') : '#ff3b4a', 0.25 + 0.75 * v.lamp);
+    if (v.rider) { this.slot(row, SLOT.legs, blend(v.rider.jacket, PAL.creamShade, 0.3)); this.slot(row, SLOT.boots, v.rider.skin); }
+    this.slot(row, SLOT.rim, '#8fb8ff', 0.6); this.misc(row, v.alpha, 1, -9, v.x, 0, v.y);
+  }
+}

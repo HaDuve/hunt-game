@@ -12,16 +12,17 @@ import { GameContext } from './src/ui/useGame';
 import { GameScreen } from './src/ui/GameScreen';
 import { loadFonts } from './src/ui/fonts';
 import { T } from './src/ui/theme';
-import { loadStorage, storage } from './src/platform/storage';
+import { storage } from './src/platform/storage';
 import { setupSound } from './src/platform/sound';
 import { finePointerNow } from './src/ui/pointerMode';
+import { No3D } from './src/ui/No3D';
 
 export default function App() {
   const [game, setGame] = useState<Game | null>(null);
   useEffect(() => {
     void (async () => {
       // Chakra Petch + IBM Plex Mono; never rejects: on failure or timeout the system fonts stay (decision 155).
-      await Promise.all([loadStorage(), loadFonts()]);
+      await loadFonts(); // (the store is loaded already: index.ts)
       setupSound();
       const g = new Game(storage, undefined, finePointerNow());
       // Test hook for headless checks (same shape as the browser build's window.__game).
@@ -37,6 +38,7 @@ export default function App() {
       <StatusBar style="light" hidden />
       <View style={{ flex: 1, backgroundColor: T.bg }}>
         {game ? <GameContext.Provider value={game}><GameScreen /></GameContext.Provider> : null}
+        {game ? <No3D /> : null}
       </View>
     </SafeAreaProvider>
   );

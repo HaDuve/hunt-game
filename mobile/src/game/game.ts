@@ -5,7 +5,9 @@
 import { CAT } from '../../../src/survival/names';
 import { NEON } from '../../../src/survival/neon';
 import { CATCH, CatchPhase, catchGrade, catchPhase, lockBox } from '../../../src/survival/catch';
-import { drawGlyph } from '../../../src/survival/icons';
+import { artOn, drawGlyph, drawLabel, labelWidth } from '../../../src/survival/icons';
+import { dollhouse } from '../../../src/survival/dollhouse/look';
+import * as float from '../../../src/survival/dollhouse/bubbles';
 import { CITY, KINDS } from '../../../src/survival/city';
 import { type MapPin, pinFromMap } from '../../../src/survival/gpsPin';
 import { STOP_BACK, roadToward, stopBefore } from '../../../src/survival/gpsRoute';
@@ -25,7 +27,8 @@ import { RARITY, SKILLS as IMPLANTS, coverMult, levelNeed, pickSkill, runScore, 
 import { TALK_STATS, talkStatus, type TalkStat, type TalkStatus } from '../../../src/survival/talkStatus';
 import { ControlModeResolver, showsPrompts, type ControlMode, type InputNote, type PointerKind } from './controlMode';
 import { Board, type BoardKind, type BoardRow, type Standing } from './board';
-import { has3D } from '../../../src/survival/render';
+import { chooseLook } from '../../../src/survival/dollhouse/look';
+import * as shots from '../../../src/survival/dollhouse/shots';
 import { CREW_GAP, Debrief, DoorSide, doorSide, HIDEOUT_MS, HideoutFrame, INTRO_CREW, INTRO_SHOTS, IntroFrame, IntroPlace, crewLines, debriefData, hideoutFrame, introFrame, mainCause, runTally, separate } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
 import { SPOT_TIP, TIPS, TipMemory, TIP_CALM_MS, URGENT, findTip, noteUsed, urgentTip } from './tips';
@@ -365,6 +368,7 @@ export class Game {
     this.setup = planRun(this.meta, this.runSeed);
     this.s = newSim(this.runSeed, this.setup);
     setLang(this.settings.lang);
+    chooseLook(this.settings.look);
     this.input = new ControlModeResolver(this.settings.mode, this.settings.controls);
     this.view.cam = tileToCell(this.s.runner.pos);
     this.last = this.clk.now();
@@ -992,6 +996,12 @@ export class Game {
     setLang(l);
     sfx.tick(0.8); this.emit();
   }
+  /** The new city look (dollhouse/look.ts): the world and the portraits change on the next frame, and the choice is remembered. */
+  setLook(on: boolean) {
+    this.profile.patchSettings({ look: on });
+    chooseLook(on);
+    sfx.tick(0.8); this.emit();
+  }
   /** Interface size: applies at once (the settings sheet is its own live preview) and persists. */
   setUiSize(v: number) {
     if (!Number.isFinite(v)) return;
@@ -1400,7 +1410,6 @@ export class Game {
     this.profile.markIntroSeen();
     sfx.stopDrone(); sfx.lidRain(0);
     this.screen = 'intro';
-    this.intro3d = has3D();
     this.introRoom = false;
     // Your handle on your name plate from the first shot (it is the one the run will use).
     this.ensureAlias();
@@ -1409,9 +1418,8 @@ export class Game {
     this.emit();
   }
   // ---------- the intro as one take (decision 162, reworked) ----------
-  /** Which of the six beats is up and when it began. Where the world renderer is on (`intro3d`) the beats are the picture
-   *  and the game owns the clock (a beat holds, then the next); else the 2D slides (Intro.tsx) are shown and drive themselves. */
-  introIdx = 0; introT0 = 0; intro3d = false;
+  /** Which of the six beats is up and when it began. The beats are the picture and the game owns the clock (a beat holds, then the next). */
+  introIdx = 0; introT0 = 0;
   /** The intro got as far as the street: it has shown the server room and the four of you leaving, so this run's opening
    *  starts on the street (the room is not shown a second time). */
   introRoom = false;
@@ -1458,7 +1466,6 @@ export class Game {
   private introCues: { ms: number; f: () => void }[] = [];
   private introShow(k: number) {
     this.introIdx = k; this.introT0 = this.clk.now(); this.introCues = [];
-    if (!this.intro3d) return;
     // One take: no glitch between beats, only sound for what happens on screen.
     const id = INTRO_SHOTS[k].id;
     if (id === 'room') [0, 1, 2, 3, 4, 5].forEach((j) => this.introCues.push({ ms: 600 + j * 600, f: () => sfx.tick(1.1) }));
@@ -1481,7 +1488,7 @@ export class Game {
     return { ...f, caption: INTRO_SHOTS[this.introIdx].caption, count: INTRO_SHOTS.length };
   }
   private runIntro(now: number) {
-    if (this.screen !== 'intro' || !this.intro3d) return;
+    if (this.screen !== 'intro') return;
     const e = now - this.introT0;
     this.introCues = this.introCues.filter((c) => { if (e < c.ms) return true; c.f(); return false; });
     if (e >= INTRO_SHOTS[this.introIdx].ms) this.introNext();
@@ -1627,7 +1634,7 @@ export class Game {
   }
   /** The set for the renderer this frame, or undefined on the street. */
   stageNow(): View['stage'] {
-    if (this.screen === 'intro' && this.intro3d) return this.introStage();
+    if (this.screen === 'intro') return this.introStage();
     const f = this.hideoutNow();
     if (!f) return undefined;
     const H = this.hideoutSet, seats = this.crewSeats();
@@ -2100,7 +2107,7 @@ export class Game {
       view.cy = b.cy; b.cam = { ...view.cam }; b.tw = view.tw;
       return;
     }
-    if (this.screen === 'intro' && this.intro3d) {
+    if (this.screen === 'intro') {
       // The intro's shots (decision 162): scripted camera, in cells around where the hideout stands.
       const f = introFrame(this.introIdx, now - this.introT0, this.reducedMotion, this.introPlace), o = this.introStage()!;
       view.cam = { x: o.ox + f.cam.x, y: o.oz + f.cam.z };
@@ -2198,11 +2205,13 @@ export class Game {
   /** A pulsing highlight ring with a label (zoom-outs). */
   private ring(ctx: CanvasRenderingContext2D, p: { x: number; y: number }, color: string, label: string, i: number, now: number, a: number, size = 1) {
     const pulse = (Math.sin(now / 260 + i) + 1) / 2, R = (15 + pulse * 5) * size, y = p.y - 6;
+    if (dollhouse()) { shots.markRing(ctx, p.x, y, R, pulse, a, color, label); return; }
     ctx.globalAlpha = a; ctx.lineWidth = 3; ctx.strokeStyle = color;
     ctx.beginPath(); ctx.arc(p.x, y, R, 0, Math.PI * 2); ctx.stroke();
     ctx.globalAlpha = a * 0.35; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.arc(p.x, y, R + 7 + pulse * 4, 0, Math.PI * 2); ctx.stroke();
     ctx.globalAlpha = a;
+    if (dollhouse()) { if (label) float.tag(ctx, p.x, y - R - 5, label, color); return; }
     ctx.font = '800 11px system-ui, -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
     ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(8,10,18,0.85)'; ctx.strokeText(label, p.x, y - R - 6);
     ctx.fillStyle = color; ctx.fillText(label, p.x, y - R - 6);
@@ -2215,6 +2224,7 @@ export class Game {
       const rx = (R * view.tw) / Math.SQRT2, ry = rx / 2;
       ctx.globalAlpha = a; ctx.lineWidth = 2.5; ctx.strokeStyle = '#2ee6ff';
       ctx.beginPath(); ctx.ellipse(p.x, p.y, Math.max(rx, 14), Math.max(ry, 7), 0, 0, Math.PI * 2); ctx.stroke();
+      if (dollhouse()) { float.tag(ctx, p.x, p.y - Math.max(ry, 7) - 4, t('SHARD SIGNAL'), NEON.cyan, 'signal'); continue; }
       ctx.font = '800 11px system-ui, -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
       const label = t('SHARD SIGNAL'), ly = p.y - Math.max(ry, 7) - 6, tw = ctx.measureText(label).width, gs = 13;
       ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(8,10,18,0.85)'; ctx.strokeText(label, p.x + (gs + 3) / 2, ly);
@@ -2255,6 +2265,7 @@ export class Game {
     if (!label || label === '0') return;
     const go = label === 'GO', size = Math.min(view.w, view.h) * (go ? 0.2 : 0.26) * (1.25 - 0.25 * ease(Math.min(1, u * 3)));
     const cy = view.h * 0.66;
+    if (dollhouse()) { shots.count(ctx, view.w, view.h, label, u, this.reducedMotion); return; }
     ctx.save();
     ctx.globalAlpha = Math.min(1, u * 6) * (1 - Math.max(0, (u - 0.7) / 0.3));
     ctx.font = `900 ${Math.round(size)}px system-ui, -apple-system, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -2294,7 +2305,10 @@ export class Game {
       this.ring(ctx, toScreen(view, at.x, at.y), '#3ddc84', 'YOU', 99, now, marks);
       ctx.globalAlpha = 1;
     }
-    if (show > 0) {
+    if (show > 0 && dollhouse()) {
+      const want = Math.atan2(d.screenDir.y, d.screenDir.x), swing = ease(Math.min(1, Math.max(0, (k - 0.25) / 0.35)));
+      shots.compass(ctx, cx, cy, R + 4, -Math.PI / 2 + (want + Math.PI / 2) * swing + (this.reducedMotion ? 0 : Math.sin(now / 90) * 0.06 * (1 - swing)), show, ['N', 'E', 'S', 'W'], d.label);
+    } else if (show > 0) {
       ctx.globalAlpha = show;
       ctx.fillStyle = 'rgba(10,8,24,0.72)'; ctx.beginPath(); ctx.arc(cx, cy, R + 10, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = 'rgba(255,214,70,0.9)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, cy, R + 10, 0, Math.PI * 2); ctx.stroke();
@@ -2307,8 +2321,9 @@ export class Game {
       ctx.fillStyle = '#ffd646'; ctx.beginPath(); ctx.moveTo(R - 6, 0); ctx.lineTo(-8, -7); ctx.lineTo(-3, 0); ctx.lineTo(-8, 7); ctx.closePath(); ctx.fill();
       ctx.restore();
       ctx.font = '800 15px system-ui, -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(8,10,18,0.9)'; ctx.strokeText(d.label, cx, cy + R + 32);
-      ctx.fillStyle = '#fff'; ctx.fillText(d.label, cx, cy + R + 32);
+      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(8,10,18,0.9)'; ctx.fillStyle = '#fff';
+      if (artOn()) { ctx.textAlign = 'left'; drawLabel(ctx, d.label, cx - labelWidth(ctx, d.label, 15) / 2, cy + R + 32, cy + R + 27, 15, true); }
+      else { ctx.strokeText(d.label, cx, cy + R + 32); ctx.fillText(d.label, cx, cy + R + 32); }
     }
     // Fade to the map.
     const fade = Math.max(0, (k - 0.7) / 0.3);
@@ -2322,6 +2337,7 @@ export class Game {
     const e = 1 - Math.pow(1 - Math.min(1, k), 3);
     const R = 30 + (1 - e) * Math.max(view.w, view.h) * 0.6, y = p.y - 14;
     const a = k > 1 ? Math.max(0, 1 - (k - 1) / 0.15) : Math.min(1, k * 4);
+    if (dollhouse()) { shots.lockOn(ctx, p.x, y, R, a, k > 0.92, [k > 0.92 ? t('TARGET LOCKED') : t('ACQUIRING {0}%', Math.round(e * 100)), `${(c.x * 7.31).toFixed(2)}N ${(c.y * 3.17).toFixed(2)}E`], view.w); return; }
     ctx.save();
     ctx.globalAlpha = a;
     ctx.strokeStyle = k > 0.92 ? '#ff3b4f' : '#3ddc84'; ctx.lineWidth = 2;
@@ -2347,6 +2363,8 @@ export class Game {
         const c = tileToCell(h.pos), p = toScreen(view, c.x, c.y);
         const k = Math.min(1, (alert.until - now) / alert.ms);
         const R = Math.max(54, view.tw * 0.9) * (1.3 - k * 0.3);
+        if (dollhouse()) shots.spotlight(ctx, view.w, view.h, p.x, p.y, R, k, now, true);
+        else {
         ctx.save();
         const grd = ctx.createRadialGradient(p.x, p.y - 12, R * 0.6, p.x, p.y - 12, R * 1.8);
         grd.addColorStop(0, 'rgba(60,0,0,0)');
@@ -2355,12 +2373,14 @@ export class Game {
         ctx.strokeStyle = `rgba(255,60,60,${k})`; ctx.lineWidth = 3;
         ctx.beginPath(); ctx.ellipse(p.x, p.y - 6, R * 0.55, R * 0.32, 0, 0, 7); ctx.stroke();
         ctx.restore();
+        }
       }
     }
     if (!this.tip) return;
     const c = tileToCell(this.tip.at()), p = toScreen(view, c.x, c.y);
     const k = 1 - this.timeScale;
     const R = Math.max(54, view.tw * 0.9) * (1 + Math.sin(now / 400) * 0.04);
+    if (dollhouse()) { shots.spotlight(ctx, view.w, view.h, p.x, p.y, R, k, now, false); return; }
     ctx.save();
     const grd = ctx.createRadialGradient(p.x, p.y - 12, R * 0.7, p.x, p.y - 12, R * 1.6);
     grd.addColorStop(0, 'rgba(6,10,22,0)');

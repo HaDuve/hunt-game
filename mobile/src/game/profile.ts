@@ -8,7 +8,8 @@ import { defaultMode, isControlMode, type ControlMode } from './controlMode';
 /** Where the profile lives: localStorage in the browser, AsyncStorage-backed in the app, a Map in tests. */
 export type Store = { get: (k: string) => string | null; set: (k: string, v: string) => void };
 
-const META_KEY = 'survive.meta', TIP_KEY = 'stc-tips-v1', INTRO_KEY = 'survive.intro', SETTINGS_KEY = 'survive.settings';
+const META_KEY = 'survive.meta', TIP_KEY = 'stc-tips-v1', INTRO_KEY = 'survive.intro';
+export const SETTINGS_KEY = 'survive.settings';
 /** Save slots (decision 151): three; the first is the original save key, so old progress is slot 1. */
 export const SAVE_SLOTS = 3;
 const SLOT_KEY = 'survive.slot';
@@ -32,13 +33,14 @@ export const snapUi = (v: number): number => +(Math.round(Math.min(UI_MAX, Math.
 const parseUi = (v: unknown): number => typeof v === 'number' && Number.isFinite(v) ? snapUi(v) : typeof v === 'string' && Object.hasOwn(UI_LEGACY, v) ? UI_LEGACY[v] : 1;
 /** `ui`: the interface scale (1 = Default). `mode`: the control mode last used (see controlMode.ts), so the game opens the way you left it.
  *  `lang`: German or English (i18n.ts), the device's language until the player picks one. */
-export type Settings = { controls: Controls; ui: number; mode: ControlMode; lang: Lang };
+export type Settings = { controls: Controls; ui: number; mode: ControlMode; lang: Lang;
+  /** The new city look (dollhouse/look.ts): the player's choice, or nothing while they haven't made one (then it is off). */ look?: boolean };
 /** `finePointer`: the device has a mouse or trackpad, for the mode of a fresh install. */
 export const parseSettings = (raw: string | null, finePointer = false): Settings => {
   let o: Partial<Settings> = {};
   try { o = (JSON.parse(raw ?? '{}') ?? {}) as Partial<Settings>; } catch { /* a broken save: defaults */ }
   const controls: Controls = o.controls === 'thumbs' ? 'thumbs' : 'tap';
-  return { controls, ui: parseUi(o.ui), mode: isControlMode(o.mode) ? o.mode : defaultMode(controls, finePointer), lang: LANGS.includes(o.lang as Lang) ? o.lang as Lang : deviceLang() };
+  return { controls, ui: parseUi(o.ui), mode: isControlMode(o.mode) ? o.mode : defaultMode(controls, finePointer), lang: LANGS.includes(o.lang as Lang) ? o.lang as Lang : deviceLang(), ...(typeof o.look === 'boolean' ? { look: o.look } : {}) };
 };
 const parseTips = (raw: string | null): Set<string> => {
   try { return new Set<string>(JSON.parse(raw ?? '[]') as string[]); } catch { return new Set<string>(); }

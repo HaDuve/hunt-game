@@ -1,0 +1,319 @@
+# Dollhouse: the art guide
+
+Cyberpunk meets The Sims. A warm dollhouse full of small lives, standing in a wet neon city. **Charming first, gritty second.**
+
+The look is a trial behind a switch, **off by default**. Turn it on in Settings, "New look" (web and apps; shown only where the device can draw it), or in the web app with `?look=dollhouse`. Rules, walkable cells, hit shapes, sight and roof heights are the same in both looks.
+
+## 1. Rules that win every argument
+
+1. **Play reads first.** You, hunters, doors, hiding places and roads out must read at phone size in under a second. If a detail competes with them, the detail goes.
+2. **Warm means "people live here", neon means "the city wants something".** Never swap them.
+3. **Chunky, soft, a bit worn.** Every hard edge has a bevel. Every object has one small story (a coffee left on the bench, a sleeve stuck in the clothes bank).
+4. **People set the scale.** A person is 0.55 of a cell. Doors, windows, seats and phones are sized to them, not to the old half-size storeys.
+
+## 2. Palette and roles
+
+| Role | Hex | Where |
+|---|---|---|
+| Ink, plum, plum mid, plum light | `#1f1830` `#33284a` `#4c3f68` `#766a96` | Metal, roofs, tyres, frames. Replaces every pure black and grey |
+| Steel, steel light | `#8d8aa6` `#c3c1d6` | Machines, steps, castors |
+| Cream, cream shade | `#f4e3c8` `#d9bd98` | Trims, cornices, crockery |
+| Wood light, wood, wood dark | `#dba062` `#b9783f` `#6e4229` | What hands touch |
+| Clay | `#c9583c` | Pots, booths, seats |
+| Teal light, teal, teal dark | `#37a69c` `#1f7f80` `#145258` | Joinery, the café |
+| Leaf (3) | `#86c65f` `#4f9f55` `#2c6b48` | Plants, the clothes bank |
+| Bulb, room | `#ffd08a` `#ff9f45` | Lamps, lit rooms |
+| Neon: magenta, cyan, amber, mint | `#ff2bd6` `#2ee6ff` `#ffc847` `#4fe3a0` | Signs, screens, status lights (`neon.ts`) |
+| Danger | `#ff3b5c` | **Hunters and warnings only** |
+| Asphalt, paver, warm paver, kerb | `#37344a` `#a497a9` `#c4ab9e` `#c6bac6` | Ground. Warm pavers only beside a shop |
+
+House walls keep their district's colour, pulled 42 % toward dusty plaster, so neighbours stay one family and the signs do the shouting.
+
+## 3. Light
+
+| | Day | Night |
+|---|---|---|
+| Key | Warm sun from the upper left, long soft shadows | Lamps: warm pools on wet stone |
+| Fill | Violet sky, light bounced off the paving | Blue-violet, never black |
+| Accents | Cyan and amber in small trims | Rooms glow amber, neon switches on between 19:00 and 21:00 |
+| Rim on people | Thin and pale | Stronger, coloured by role: own colour for you, danger red for hunters, warm for citizens |
+
+## 4. Shape and bevel
+
+- Build only from the kit in `clay.ts`: block, turned form, ball, tube, slab, panel. No bare primitives.
+- Bevel 8 to 20 thousandths of a cell; bigger for softer materials. Faces keep flat normals and the bevel carries the turn, so a few triangles read as rounded.
+- The top edge is lighter (sun-worn), the foot is darker (baked shade). Both live in the vertex colours. There are no textures on models.
+- Silhouette before detail: each object needs one thing that breaks its outline (antenna, awning, plant, handle).
+
+## 5. Proportions
+
+| Thing | Size |
+|---|---|
+| Person | 0.55 cell tall, with a big head, hands and shoes so moods and steps read small |
+| Door | 0.50 to 0.55 |
+| Seat, table, counter | 0.13 to 0.15, 0.20 to 0.25, 0.22 |
+| Lamp head | 0.90 (the light the renderer already uses) |
+| Parasol | Starts at 0.55, so heads show under it |
+| House floor | About 0.6 (today's storeys, grouped in twos) |
+| Van | 0.74 long: short, tall, loaf-shaped |
+
+## 6. Materials
+
+| Material | Recipe |
+|---|---|
+| Painted metal | bevel .014, light edge 30 %, foot 72 %, sheen .2 |
+| Wood | bevel .010, light edge 28 %, planks alternate three browns |
+| Plaster | flat, foot 76 %, cream quoins and cornice |
+| Glass | dark blue or lit amber gradient, one diagonal streak, sheen .8 to 1 |
+| Cloth | no sheen, big soft folds, cuffs in the trim colour |
+| Neon tube | .013 thick, pale by day, own colour at night, always on a dark board |
+
+## 7. Neon budget
+
+- At most one sign per wall and three per block (the existing caps in `dressing.ts`).
+- A sign is one icon in one colour plus a thin frame in a second. No letters, no bars of random glow.
+- Glow never covers a face, a door or a hunter.
+- Danger red never appears on scenery bigger than an antenna light. Every hunter wears it: visor, chest chevron, shoulder slash, ring on the ground.
+- Violet and cyan clothes are the hero's. Citizens' scarves, caps and bags are warm, and their clothes are toned down, so you and the hunters stay the brightest people in the street.
+- Doors you can use are clay red in a lit amber frame. Doors you can't are dark and unlit.
+
+## 8. Cutaways
+
+When a roof lifts, back walls stand tall (0.38), front walls are knee-high (0.10), as in a dollhouse. The room lights itself, so it stays warm at night.
+
+A block that sinks out of the way keeps a cream rim, roof seams and one flat fitting, like the lid of a toy house.
+
+You, and any hunter you can already see, show through whatever stands in front, in slightly dimmed colours with a lit outline. Lamps and parasols thin out while anyone stands behind them.
+
+## 9. Never
+
+Pure black or grey. Unbevelled boxes. Danger red as decoration. Glow on everything. Noise textures. Readable brand names. Shapes, icons or characters taken from another game.
+
+## 10. Asset manifest
+
+| Asset | Code | Triangles | Notes |
+|---|---|---|---|
+| Hacker (hero) | `people.ts` `hackerMesh` | 9,780 | 15 bones, every pose of today's figure |
+| Corp hunter | `people.ts` `hunterMesh` | 6,534 | Kit colours tint per hunter |
+| Citizens: coat, puffer jacket and cap, skirt and tote | `people.ts` `citizenMesh`, `jacketMesh`, `skirtMesh` | 7,972 / 7,126 / 7,946 | Skin, hair, clothes, height and build vary per person |
+| Delivery van | `van.ts` | 3,334 | Driving and parked |
+| Café outside and inside | `town.ts` `front`, `interior` | in the district mesh | Works for doors facing south or east |
+| Houses, other shop fronts, roofs | `town.ts` `building` | in the district mesh | Neighbours, so the corner holds together |
+| Dumpster and lid, bench, lamp, phone booth, clothes bank, parasol table, fountain, planter, crates | `props.ts` | in the district mesh | Same footprint as before |
+| Rooftop life: solar panels, washing line, deck chair, string lights, duct and dish, drone pad, water tank, café hologram | `town.ts` | in the district mesh | One per roof |
+| Neon signs (7 icons, 2 mounts) | `signs.ts` | in the district mesh | Placed by `dressing.ts` |
+| Street, pavement, kerbstones | `ground.ts`, `town.ts` `street` | ground texture plus kerbs | |
+
+Everything is original work drawn in code. No files, fonts, generators or third-party models.
+
+## 11. Research: what was taken, and what was left
+
+Principles only. No design, icon or character was copied.
+
+| Source | Taken |
+|---|---|
+| [The Sims 4: Character Art and gamescom](https://www.theaveragegamer.com/?p=20217) (2013) | "Stylised realism": simplify the shape, push colour, light and mood, tell a small story |
+| [Sims 4 Paranormal Stuff dev blog, part 2](https://forums.ea.com/discussions/the-sims-4-general-discussion-en/paranormal-stuff-pack-dev-blog-part-2/1247455) | Break any theme down and pass it through one simplified lens, so a new style still belongs |
+| [80.lv: mixing cosiness with cyberpunk vibes](https://80.lv/articles/how-to-design-an-environment-mixing-coziness-with-cyberpunk-vibes) | Many small warm lamps, bounced fill, no pitch black, props that tell who lives there |
+| [80.lv: top 3D cyberpunk scenes](https://80.lv/articles/80-level-3d-metasites-digest-top-3d-cyberpunk-metasites) | One warm diner makes a cold wet street colder |
+| [Polycount: face-weighted normals on bevelled props](https://polycount.com/discussion/comment/2622952/) | Bevel plus flat face normals instead of baked normal maps |
+
+## 12. Choices made without asking
+
+| Question | Choice | Why |
+|---|---|---|
+| Sprites, models or a generator? | 3D models written in code | The renderer is already 3D; no keys, no downloads, tints and poses stay free |
+| One café or the whole corner? | The whole corner, simple houses included | One new café among old boxes can't be judged |
+| Do shop icons above doors stay? | Yes, except the café's, which is a real sign now | Players read shops by them |
+| Phones that count triangles? | Faces the fixed camera never sees are dropped, and off-screen tiles are not drawn | Half the vertices, nothing visible lost |
+
+## 13. Where it stands
+
+Six rounds, each scored by a fresh reviewer who saw only the pictures and this guide. 8 means "would ship it in a good commercial indie game".
+
+| Round | Cohesion | Silhouette | Colour | Craft | Cyberpunk meets Sims | Readability | Average |
+|---|---|---|---|---|---|---|---|
+| 1 | 7 | 6.5 | 7 | 6.5 | 7 | 5.5 | 6.6 |
+| 2 | 7 | 7.5 | 7.5 | 7 | 7.5 | 6.5 | 7.2 |
+| 3 | 8 | 7 | 7.5 | 7 | 7.5 | 7 | 7.3 |
+| 4 | 8 | 7.5 | 8 | 7.5 | 7.5 | 7 | 7.6 |
+| 5 | 8 | 8 | 8 | 7.5 | 8 | 7.5 | 7.8 |
+| 6 (final) | 8 | 7.5 | 8 | 7.5 | 8 | 7.5 | 7.8 |
+
+The target was 8 everywhere. Silhouette, craft and readability stopped at 7.5. After round 6 four small fixes went in without a new score: more night light on people, a smaller cap, a darker roof duct, a simpler cat sign.
+
+This was the trial's one corner. For the whole city see the section "City" at the end. Still open then: large plazas are sparse, citizens need idle poses and more builds, lamps can stand in front of hiding places, wires cross open squares, hair is still a little plastic.
+
+## 14. Frame cost
+
+Same scene, phone size (390 x 844 at 2x), one street corner. No graphics chip was available, so whole-frame time comes from a software renderer: read it as a ratio, not as milliseconds on a phone.
+
+| | Today, day | Dollhouse, day | Today, night | Dollhouse, night |
+|---|---|---|---|---|
+| Draw calls | 24 | 39 | 29 | 44 |
+| Triangles drawn | 61,122 | 288,403 | 70,148 | 297,429 |
+| Script time per frame, drawing left out (ms, median, two runs) | 0.7 to 0.8 | 0.3 to 0.4 | 0.7 | 0.6 |
+| Whole frame in software (ms, median, two runs) | 277 to 322 | 355 to 460 | 388 to 400 | 472 to 605 |
+
+Not tested on a real phone. People need float textures read in the vertex shader, which has to be checked on native iOS and Android first.
+
+## 15. What a full rollout takes
+
+Built since, behind the same switch: vehicles, greenery, rooms, every shop kind, all 12 districts, citizens, title scene, portraits, a lower-detail set for phones and the setting. What is left:
+
+| Step | Size |
+|---|---|
+| Run it on one real iPhone and one mid-range Android | small, do first |
+| New character models, once a direction is picked | large |
+| Turn it on for everyone | one line in `look.ts`, the owner's decision |
+
+## 16. Icons
+
+`iconArt.ts` holds every icon as flat layers on a 24-unit grid. `<Icon>`, `<IconG>` and `<IconText>` in the UI and `drawGlyph` in the world draw it by themselves when the look is on, so call sites never change. Names are the ones in `../icons.ts`; `VERB_ART` is the one table for what each action shows.
+
+| Rule | How |
+|---|---|
+| A small clay model, not a line drawing | `clay` body: ink edge 2, corners rounded 1.2, top 34 % lighter, foot 30 % toward ink |
+| One object, one idea | Three to six layers. It has to read at 16 px; whatever doesn't, goes |
+| Same palette, same roles | People and home things warm, tech teal, violet and neon cyan. Bodies stay light enough for a dark panel |
+| Danger red | Hunters, alarms and an angry face only. Other reds are clay |
+| Moods | One face each, told apart by colour and expression: green likes you, sand neutral, amber suspicious, red hostile, pink loyal, violet tired |
+| Simple signs (chevron, check, plus, star, play…) | One chunky shape in the caller's colour (`TONE`) |
+| State | Muted fades a little, faint fades a lot, danger adds a red rim, dark ink on a bright button gets the one-colour glyph |
+| Never | Letters, gradients across a face, detail thinner than 1 unit, a system emoji |
+
+Adding one: draw it in `ICON_ART`, map its emoji in `EMOJI_ART` if it has one, and run `icons.test.ts` (it checks the grid, the coverage of every hack, mod and implant, and that menus and the progress ring agree).
+
+Scores by a fresh reviewer who saw only the pictures (8 = would ship). Eight more icons were redrawn after round 2 without a new score.
+
+| Round | Cohesion | Silhouette | Colour | Craft | Cyberpunk meets Sims | Small sizes |
+|---|---|---|---|---|---|---|
+| 1 | 8.5 | 7.5 | 8 | 7.5 | 7.5 | 7 |
+| 2 | 8.5 | 8 | 8 | 8 | 7.5 | 7.5 |
+
+Cost: 0.08 ms to paint one clay icon in the world against 0.01 ms for a line glyph (software canvas), so ten mood badges add about 0.7 ms a frame.
+
+## 17. Bubbles and labels
+
+Code: `bubbles.ts`. The renderer says what floats over whom; that file stacks, places and draws it.
+
+| Thing | Look | Says |
+|---|---|---|
+| Speech | Cream card, plum ink, fat bent tail | The foot and tail are the speaker's colour: cream for passers-by, green for a contact, magenta for the fixer, hood colour for hackers, danger red for hunters |
+| Radio | Plum handset, danger-red edge, cut corners, mono words, antenna with a blinking lamp, jagged stem | Only hunters. The flash at the top of the screen is the same handset |
+| Name | Enamel tag: one colour, dark foot, light top edge | Ink is white or plum, whichever reads on that colour |
+| Mood, sign | Enamel pin: cream face, coloured rim, a point down | Green friendly, magenta loyal, amber wary or worn, clay angry, cream neutral |
+| Time running out | Dial: dark face, lit ring | Mint is yours, amber then danger is a local calling you in |
+| Off-screen | A drop of colour that points the way | Never on top of another one |
+| Talk meters | Shallow dark wells, never raised | Readouts, not keys |
+
+1. **Interface size, not camera size.** A tag is 10.5 px and a line 12.5 px of the interface at any zoom; only the Interface size setting grows them.
+2. **Nothing covers what it talks about.** Order over a head: pin, name, bubble. A bubble moves up or aside for names, other bubbles, arrows, you and hunters, and stays on screen.
+3. **Words wrap, they are never squeezed.** Up to three lines.
+4. **Tails go under tags, tags under cards.**
+5. No blur and no gradients here: these are drawn every frame, on phones too.
+
+## 18. Menus and full screens
+
+Title, save slots, settings, leaderboard, loadout, deploy map, city map, level-up, debrief, spoils, finale, intro frame. Tokens in `mobile/src/ui/theme.ts` switch by themselves; `DOLL` is only for shape and layout.
+
+| Piece | Rule |
+|---|---|
+| Surfaces | Plum plastic, lit from above, dark rim (`panel`, `card`, `keycap`). Opaque: a backdrop never shows through behind text |
+| Selected | Amber key, pressed in. Cyan is for technology and the character's own light, mint for a bonus or a way out, danger red for hunters only |
+| Main button | One amber key per screen, always the lowest thing on it |
+| Results | A quiet plum column behind the stack; the street stays lively only at the sides |
+| Backdrops | `DollScene`: `street` for results and saves, `room` for the loadout, `office` for the deploy map. Dimmed about 40%, furniture only where a wide screen has empty walls |
+| Frames | Maps sit in wood (`FRAME`), camera pictures in a plum television, news on cream paper with ink type |
+| Type | Fredoka for titles, names and buttons; the system face for sentences and numbers; mono capitals only for readouts. Nothing under 10 pt except a character's role line. Small red print uses `dangerSoft` |
+| City map | A board game: painted districts, cream street signs. Paints are mixed in `mapInk.ts`, never in the drawing |
+| Width | One 400 pt column. The loadout widens to 636 from 1200 pt so nothing scrolls |
+
+Pictures of every screen: `mobile/test/e2e/menus.cjs`.
+
+## 19. HUD
+
+The bars, dock, choice sheet, thumb controls, log, hack hand, tips and hover cards. Parts live in `mobile/src/ui/hudLook.tsx`, on top of the shared surfaces and keys in `theme.ts` and `kit.tsx`.
+
+| Rule | How |
+|---|---|
+| One console, not three strips | Clock and place, needs, and level share one plum plate; the city never shows between rows |
+| Three depths, one meaning each | Raised key: press it. Sunk well: read it, or it is locked. Flat plate: neither |
+| Warm for hands, neon for the corp | The parts you hold (speed switch, stick cap) are cream. Stars, shards and ping sit on a dark sign board and light up only when something is on |
+| Needs are glass tubes growing out of their icon | Colour says how urgent. Empty: the tube fills with danger red and counts down |
+| Glow means "now" | Lit stars, a ping landing, an outfit the hunters know. A key that is merely ready gets a coloured edge, no glow |
+| Fits at 200 % and in German | Below 350 points wide the sun icon goes and the board tightens; long district names step down in size |
+| Free places in the thumb menu show as empty sockets; up to six choices take two wide columns, up to four also grow taller, so words fit | The box never changes size, so it should not look unfinished |
+
+## 20. Effects
+
+Hacks, signals, weather and the big moments. Street effects are things in the 3D scene (`marks.ts` draws them, `toys.ts` holds the models, `hacks.ts` and `signals.ts` say what goes where); the interface's are in `mobile/src/ui/dollhouseFx.tsx`, the camera's in `shots.ts`.
+
+| Rule | How |
+|---|---|
+| An effect is an object, not a filter | Prefer a clay toy (coin, cage, pin, crate) or enamel paint on the ground. Loose light is only for what is light: lamps, sparks, the flashlight |
+| Every running hack is told apart by its shape | One toy or motion per hack. Toys float in fixed places round you (`HOLD` in `hacks.ts`); a second hack takes the next free one, so they never overlap. Colour comes second: it must still read in greyscale |
+| Paint lies on the street | Ground marks go under people and dim behind walls. Nothing is drawn over a face |
+| Ink edge, one bevel, one light | Every mark has an ink edge and is lit from the upper left, like the props. Toys are about as wide as your shoulders, so they read on a phone |
+| Your marker is ours | A turned clay arrow with a cream collar, never a crystal. Mint: safe, amber: watched, red: hunted |
+| Red means a hunter knows something | The ping, a chase, a hunter's sign. A hack may use its own red only on its toy, never on a ring in the street |
+| People who are not there are projections | Decoy, ping suspect, traced hunters: one colour, scan lines, no shadow |
+| Air is made of balls | Smoke, steam and dust are solid billows that swell and shrink. Rain is fat drops. The front of a cloud stays see-through so you find yourself |
+| Big moments are signs and toys | Sticker letters with an ink edge, enamel plates, clay confetti, marquee lamps for epic finds. Reduced motion keeps the sign and drops the throw |
+| Cheap | Everything is instanced: a handful of draws in all, none while nothing runs |
+
+Scores by a fresh reviewer each round who saw only still pictures (8 = would ship). It stops short of 8: the reviewer still wants the blackout to switch lights off instead of dimming, smoke that covers you more, and denser GPS arrows.
+
+| Round | Cohesion | Silhouette | Colour | Craft | Cyberpunk meets Sims | Readability | Average |
+|---|---|---|---|---|---|---|---|
+| 1 | 7 | 6 | 7 | 6.5 | 7 | 6 | 6.6 |
+| 2 | 7.5 | 7 | 7.5 | 7 | 8 | 6.5 | 7.25 |
+| 3 | 7.5 | 7 | 7.5 | 7 | 7.5 | 7 | 7.25 |
+| 4 | 7.5 | 7.5 | 7.5 | 7 | 7.5 | 7 | 7.3 |
+| 5 | 8 | 7.5 | 7.5 | 7 | 8 | 7.5 | 7.6 |
+| 6 | 7.5 | 7.5 | 7.5 | 7.5 | 8 | 7 | 7.5 |
+
+Cost at 390 × 844 @2x against the look before this section: 5 more draw calls and 0.3 % more triangles in a quiet street, 20 more draws and 2 % with seven hacks on, 6 to 9 % more time per frame in a software renderer. Not measured on a phone.
+
+## 21. City
+
+Everything outdoors beyond the first corner, the rooms, and the crew's hideout.
+
+| Rule | How | Code |
+|---|---|---|
+| A district is a recipe, not a new kit | Walls, roofs, trim, wood, leaves, paving, sign icons, window shape, roof shapes and one landmark. A district adds rows, never new building code | `districts.ts`, `landmarks.ts` |
+| One landmark each, seen first | It stands on the district's peak and is the only thing that tall there | `landmarks.ts` |
+| Roofs you can walk stay flat and clear | Shape goes to the two back edges (`crest`), the back corner (`hut`, `spike`) and the skirt over the wall (`eave`). Only roofs nobody can reach get gables, domes, glass | `rooftops.ts` |
+| The other city shows through | About one house in eight is clad dark with a neon figure, six patterns | `facade.ts` `club` |
+| A sunken block is a lid, not a hole | Its roof's colour, dusty, with a painted border and one flat fitting | `town.ts` `cap` |
+| Rides are amber | Cables glow at night; nothing else in the street is a long amber line | `render3d.ts` `roofGear` |
+| A crown is one mass | Balls pushed into each other are lit as one round shape (`melt`) | `nature.ts` |
+| The district is a toy on a table | A wooden tray with brass corners on a cutting mat | `town.ts` `base`, `fx3d.ts` |
+| Rooms show who lives there | Furnished by kind. The house you sleep in opens fully | `rooms.ts` |
+| Vehicles share one body language | Same footprint, speed and seats as before | `vehicles.ts` |
+
+**Phones** draw a lighter set: `Opts3D.detail` 0.62 cuts round shapes coarser and drops small bevels; people get the same cut. **A device that can't read float textures in the vertex shader** never sees the switch: `canDollhouse()` draws one test pixel and checks it.
+
+**Changing the switch** changes the city at once. Menus take their colours when the app loads, so they follow at the next start (`mobile/index.ts`).
+
+Six rounds, scored by fresh reviewers who saw only pictures and this guide:
+
+| Round | Cohesion | Silhouette | Colour | Craft | Cyberpunk meets Sims | Readability | Average |
+|---|---|---|---|---|---|---|---|
+| 1 | 8 | 7 | 7.5 | 7.5 | 7.5 | 7 | 7.4 |
+| 2 | 8 | 7.5 | 8 | 7.5 | 7.5 | 7 | 7.6 |
+| 3 | 8.5 | 7.5 | 8 | 7.5 | 8 | 7.5 | 7.8 |
+| 4 | 8.5 | 7.5 | 8 | 7.5 | 8 | 7.5 | 7.8 |
+| 5 | 8.5 | 7.5 | 8 | 7.5 | 8 | 7.5 | 7.8 |
+| 6 (final) | 8.5 | 7.5 | 8 | 7.5 | 8 | 7.5 | 7.8 |
+
+The target was 8 everywhere. Silhouette, craft and readability stopped at 7.5. Still open: low districts repeat the same flat box between landmarks, warm shop floors swallow warm-dressed citizens on a phone, big squares are plain, a fence stays tall beside a sunken block, a faded tree shows its inner balls.
+
+Cost per frame, whole district in view, no graphics chip available (counts, not milliseconds):
+
+| | Trial look on `main` | City |
+|---|---|---|
+| Desktop, 1100 x 760, 12 districts: draw calls | 39 to 49 | 42 to 53 |
+| Desktop: triangles | 273k to 386k | 324k to 479k |
+| Phone set, 390 x 844: draw calls | | 26 to 30 |
+| Phone set: triangles (full set on the same view: 238k to 254k) | | 174k to 200k |

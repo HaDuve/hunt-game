@@ -1,12 +1,13 @@
 // Portraits from the real 3D figure (#57). Every portrait use (threat lineup, nemesis card, contacts, beat card hunter, save slots,
 // finale, debrief art, loadout figure) is an off-screen snapshot of a small three.js scene: the body plus the detailed head parts
 // (figure.ts headParts, #53). This file is the pure part: which source to use, the per-look cache key, the model the scene is built from,
-// the cache, and the 2D fallback's neon rim. The three.js scene itself lives in portraitGL.ts; the hosts (web, native gl3d) supply the GL.
+// the cache, and the neon rim. The three.js scene itself lives in portraitGL.ts; the hosts (web, native gl3d) supply the GL.
 import type { Appearance } from './meta';
 import { HeadPart, Look, headParts } from './figure';
 import { HAIR, ROLE_COLOR, shade } from './paint';
 import { Citizen, citizenOf, hunterKitOf } from './cast';
 import { NEON } from './neon';
+import { dollhouse } from './dollhouse/look';
 
 export type PortraitOpts = {
   nemesis?: boolean; tint?: string; bare?: boolean; full?: boolean; hood?: string;
@@ -15,7 +16,7 @@ export type PortraitOpts = {
   /** A security-camera view: from above and the side, looking down at the figure (the debrief's freeze frame). */
   cctv?: boolean;
 };
-export type PortraitSource = '3d' | '2d';
+export type PortraitSource = '3d' | 'none';
 
 /** Most distinct looks kept as snapshots at once (a lineup is 4, a debrief 1, contacts and save slots a handful). */
 export const PORTRAIT_CACHE_MAX = 48;
@@ -23,20 +24,20 @@ export const PORTRAIT_CACHE_MAX = 48;
 export const PORTRAIT_PX = { head: { w: 192, h: 232 }, full: { w: 192, h: 400 } } as const;
 
 /**
- * Which drawing a portrait comes from: the 3D snapshot when the host can render one and hasn't failed, else the 2D drawing.
+ * Whether a portrait gets its 3D snapshot: when the host can render one and hasn't failed; else just the backdrop and frame.
  * `failed`: a 3D attempt for this look threw or returned nothing. Pure.
  */
 export function portraitSource(available3D: boolean, failed = false): PortraitSource {
-  return available3D && !failed ? '3d' : '2d';
+  return available3D && !failed ? '3d' : 'none';
 }
 
 /**
  * The cache key of a snapshot: everything that changes how the figure looks, nothing about where it is shown (size, ring, fade),
- * so the same look is rendered once however many screens and sizes use it. The backdrop tint is part of the 2D look only. Pure.
+ * so the same look is rendered once however many screens and sizes use it. Pure.
  */
 export function portraitKey(look: Look, app: Appearance | undefined, o: PortraitOpts = {}): string {
   const a = app ? `${app.skin}.${app.hair}.${app.len}.${app.beard ? 1 : 0}${look === 'hunter' ? `.k${hunterKitOf(app)}` : ''}` : '-';
-  return [look, a, o.nemesis ? 'n' : '', o.full ? 'f' : '', o.bare ? 'b' : '', look === 'hacker' ? (o.hood ?? '') : '', o.rim ?? '', o.cctv ? 'c' : ''].join('|');
+  return [look, a, o.nemesis ? 'n' : '', o.full ? 'f' : '', o.bare ? 'b' : '', look === 'hacker' ? (o.hood ?? '') : '', o.rim ?? '', o.cctv ? 'c' : '', ...(dollhouse() ? ['doll'] : [])].join('|');
 }
 
 /** The colour of the body (hoodie, jacket) as the 2D figure paints it. */
@@ -58,6 +59,8 @@ export type PortraitModel = {
   parts: HeadPart[]; body: string; skin: string; full: boolean; rim: string; rimGain: number; look: Look;
   /** The cast model to build (castGL.ts): a hacker by colour, a hunter by kit. Bystanders have none and keep the plain body. */
   hood?: string; kit?: number; hair?: string; nemesis?: boolean; citizen?: Citizen; len?: number;
+  /** The dollhouse look: the street model instead (dollhouse/bust.ts), which needs the whole appearance. */
+  doll?: boolean; app?: Appearance;
   /** World-space frame the camera looks at: the top and bottom of the picture on the y axis, in head units. */
   top: number; bottom: number;
 };
@@ -72,7 +75,7 @@ export function portraitModel(look: Look, app: Appearance | undefined, o: Portra
   // Head and shoulders: 17 model units (a head is 3.3 of them) with the head a third down. Full length: the whole BODY, feet at the bottom edge.
   const top = o.full ? BODY.frameTop : 1.7, bottom = o.full ? BODY.frameBottom : top - 17 / 3.3;
   return {
-    parts, body: bodyColor(look, o.hood), skin: parts[0].color, full: !!o.full, cctv: !!o.cctv, rim: o.rim ?? portraitRim(look, o.nemesis), rimGain: portraitRimGain(look, o.nemesis), look, top, bottom,
+    parts, body: bodyColor(look, o.hood), skin: parts[0].color, full: !!o.full, cctv: !!o.cctv, rim: o.rim ?? portraitRim(look, o.nemesis), rimGain: portraitRimGain(look, o.nemesis), look, top, bottom, ...(dollhouse() ? { doll: true, app } : {}),
     ...(look === 'hacker' ? { hood: o.hood } : look === 'hunter' ? { kit: hunterKitOf(app), hair: HAIR[(app?.hair ?? 0) % HAIR.length], nemesis: !!o.nemesis }
       : { citizen: citizenOf(look, app) ?? undefined, hair: HAIR[(app?.hair ?? 0) % HAIR.length], len: app?.len ?? 1 }),
   };
@@ -132,8 +135,3 @@ export function flipRows(px: Uint8Array, w: number, h: number): Uint8Array {
   return out;
 }
 
-/** Whether a native portrait shows the 3D snapshot. `st` is the component's own record of a null/thrown snapshot (for `st.key`);
- *  `cacheFailed` is the shared cache saying this key failed. Any failure flips it to the 2D drawing. Pure. */
-export function portraitWants3D(source: PortraitSource, st: { key: string; failed: boolean }, key: string, cacheFailed: boolean): boolean {
-  return source === '3d' && !cacheFailed && !(st.failed && st.key === key);
-}

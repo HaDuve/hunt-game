@@ -10,7 +10,7 @@ const [dir, out, W = 390, H = 844, sizes = '0.9,1,1.3,2', controls = 'tap'] = pr
   const report = [];
   for (const size of sizes.split(',')) {
     const ctx = await b.newContext({ viewport: { width: +W, height: +H }, deviceScaleFactor: 1, hasTouch: true, isMobile: +W < 600 });
-    await ctx.addInitScript(([ui, controls]) => { try { localStorage.setItem('survive.settings', JSON.stringify({ controls, ui })); localStorage.setItem('stc_gfx', '2d'); } catch {} }, [isNaN(+size) ? size : +size, controls]);
+    await ctx.addInitScript(([ui, controls]) => { try { localStorage.setItem('survive.settings', JSON.stringify({ controls, ui })); } catch {} }, [isNaN(+size) ? size : +size, controls]);
     const p = await ctx.newPage();
     const errs = [];
     p.on('pageerror', (e) => errs.push(e.message));

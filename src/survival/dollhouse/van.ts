@@ -1,0 +1,62 @@
+// The courier van, in tiles (8 to a cell) with +x forward: a kei van, short and tall like a loaf, retrofitted by its owner.
+import { Clay, type Paint } from './clay';
+import { SLOT } from './people';
+import { PAL } from './look';
+
+export const VAN_BONES = 1;
+export function vanMesh(): Clay {
+  const k = new Clay(), W = '#ffffff';
+  const body = (o: Partial<Paint> = {}): Paint => ({ c: '#e6e2ea', slot: SLOT.top, foot: 0.7, gloss: 0.25, ...o }), stripe = (o: Partial<Paint> = {}): Paint => ({ c: W, slot: SLOT.trim, foot: 0.85, gloss: 0.25, ...o });
+  // Loaf-shaped side profile: a snub nose, a raked screen, a high soft roof.
+  k.slab([[-2.75, 0.42], [2.45, 0.42], [2.75, 0.6], [2.78, 1.05], [2.6, 1.32], [2.05, 1.5], [1.45, 2.42], [1.2, 2.55], [-2.5, 2.62], [-2.75, 2.45]], -1.18, 1.18, body({ hi: 0.35 }), 0.2);
+  // Bumper skirt and wheel arches.
+  k.slab([[-2.88, 0.32], [2.86, 0.32], [2.92, 0.42], [2.9, 0.72], [-2.9, 0.72]], -1.24, 1.24, { c: PAL.plum, foot: 0.7, hi: 0.3 }, 0.08);
+  for (const x of [-1.7, 1.65]) for (const s of [-1, 1]) {
+    k.at([x, 0.5, s * 1.0], () => {
+      k.lathe(0, 0, [[0.62, -0.02], [0.68, 0.12], [0.66, 0.28], [0, 0.28]], { c: PAL.plum, foot: 0.9, hi: 0 }, 22);
+      k.lathe(0, 0, [[0.5, 0.0], [0.53, 0.3], [0.44, 0.37], [0.3, 0.37]], { c: '#17121f', foot: 0.9, hi: 0 }, 22);
+      k.lathe(0, 0, [[0.31, 0.34], [0.27, 0.41], [0.1, 0.38], [0.09, 0.44], [0, 0.45]], { c: PAL.steelLight, gloss: 0.6, foot: 0.8 }, 16);
+    }, [s * Math.PI / 2, 0, 0]);
+  }
+  // Windscreen and side glass: dark, glossy, with a pale reflection.
+  const glass: Paint = { c: PAL.glassDark, gloss: 1, foot: 0.8 }, front: Paint = { ...glass, out: [1, 1, 0] }, sheen: Paint = { c: '#9fc4dc', gloss: 1 };
+  k.panel([2.03, 1.58, -0.98], [2.03, 1.58, 0.98], [1.53, 2.36, 0.9], [1.53, 2.36, -0.9], front, [1.5, 1.5, 0.9, 0.9]);
+  k.panel([2.05, 1.62, -0.6], [2.05, 1.62, -0.3], [1.56, 2.34, 0.05], [1.56, 2.34, -0.3], { ...sheen, out: [1, 1, 0] }); k.panel([2.05, 1.62, -0.15], [2.05, 1.62, -0.05], [1.56, 2.34, 0.3], [1.56, 2.34, 0.2], { ...sheen, out: [1, 1, 0] });
+  k.bend([[2.12, 1.6, 0.1], [1.9, 1.98, 0.55]], 0.03, { c: PAL.ink }, 2, 4);
+  for (const s of [-1, 1]) {
+    k.at([0, 0, 0], () => {
+      k.panel([0.55, 1.5, s * 1.195], [1.82, 1.5, s * 1.195], [1.34, 2.3, s * 1.195], [0.55, 2.3, s * 1.195], { ...glass, out: [0, 0, s] }, [1.5, 1.4, 0.9, 0.9]);
+      k.panel([0.75, 1.52, s * 1.2], [1.0, 1.52, s * 1.2], [1.2, 2.28, s * 1.2], [0.95, 2.28, s * 1.2], { ...sheen, out: [0, 0, s] });
+      // Door seams, handle, sliding rail.
+      for (const x of [0.42, -0.95]) k.box(x - 0.025, 0.8, s * 1.18 - 0.02, x + 0.025, 2.42, s * 1.18 + 0.02, { c: PAL.plum, r: 0.01 });
+      k.box(0.6, 1.24, s * 1.2 - 0.05, 0.95, 1.33, s * 1.2 + 0.05, { c: PAL.steelLight, r: 0.03, gloss: 0.8 });
+      k.box(-2.6, 1.52, s * 1.19 - 0.03, 0.3, 1.58, s * 1.19 + 0.03, { c: PAL.plumMid, r: 0.02 });
+      // The courier stripe: a broad painted band with a noodle-cup badge and a lit pinstripe.
+      k.box(-2.6, 0.86, s * 1.18 - 0.035, 2.5, 1.2, s * 1.18 + 0.035, stripe({ r: 0.03, hi: 0.1 }));
+      k.box(-2.6, 0.77, s * 1.18 - 0.04, 2.5, 0.82, s * 1.18 + 0.04, stripe({ glow: W, r: 0.01, foot: 1 }));
+      k.at([-1.72, 2.02, s * 1.18], () => { k.lathe(0, 0, [[0.36, -0.02], [0.36, 0.05], [0, 0.06]], { c: PAL.cream, hi: 0 }, 16); }, [s * Math.PI / 2, 0, 0]);
+      k.panel([-1.9, 2.06, s * 1.25], [-1.54, 2.06, s * 1.25], [-1.6, 1.82, s * 1.25], [-1.84, 1.82, s * 1.25], stripe({ out: [0, 0, s] })); for (const x of [-1.8, -1.7, -1.6]) k.box(x - 0.018, 2.1, s * 1.24, x + 0.018, 2.24, s * 1.25, stripe({ r: 0.005 }));
+      // Mirror.
+      k.box(1.62, 1.55, s * 1.36 - 0.12, 1.82, 1.88, s * 1.36 + 0.12, body({ r: 0.06, under: true })); k.tube([[1.65, 1.6, s * 1.15], [1.7, 1.65, s * 1.3]], 0.04, { c: PAL.ink }, 4);
+    });
+    // Round headlamps in a chrome ring, stacked tail lamps.
+    k.at([2.74, 0.98, s * 0.78], () => { k.lathe(0, 0, [[0.27, -0.05], [0.28, 0.06], [0.22, 0.09]], { c: PAL.steelLight, gloss: 0.9 }, 12); k.lathe(0, 0, [[0.22, 0.05], [0.17, 0.11], [0, 0.13]], { c: W, slot: SLOT.skin, glow: W, foot: 1 }, 10); }, [0, 0, -Math.PI / 2]);
+    k.box(-2.82, 0.95, s * 0.95 - 0.13, -2.72, 1.5, s * 0.95 + 0.13, { c: W, slot: SLOT.hair, glow: W, foot: 1, r: 0.04 });
+  }
+  // Grille, plate, bumper guard.
+  k.box(2.76, 0.86, -0.42, 2.84, 1.1, 0.42, { c: PAL.ink, r: 0.04 }); for (const y of [0.91, 0.98, 1.05]) k.box(2.83, y, -0.38, 2.86, y + 0.025, 0.38, { c: PAL.steel, r: 0.005 });
+  k.box(2.88, 0.45, -0.3, 2.94, 0.66, 0.3, { c: PAL.cream, r: 0.02 }); k.bend([[2.85, 0.6, -0.95], [3.02, 0.58, -0.6], [3.02, 0.58, 0.6], [2.85, 0.6, 0.95]], 0.05, { c: PAL.steelLight, gloss: 0.8 }, 8, 5);
+  // Rear doors and the step you ride on.
+  k.box(-2.8, 0.85, -0.03, -2.73, 2.42, 0.03, { c: PAL.plum, r: 0.01 }); for (const s of [-1, 1]) k.panel([-2.775, 1.62, s * 0.2], [-2.775, 1.62, s * 0.85], [-2.775, 2.25, s * 0.85], [-2.775, 2.25, s * 0.2], { ...glass, out: [-1, 0, 0] }, [1.4, 1.4, 0.9, 0.9]);
+  k.box(-3.12, 0.4, -0.95, -2.8, 0.5, 0.95, { c: PAL.steel, r: 0.03, under: true });
+  // Roof: a rack with strapped crates, an air scoop, a cable run, an antenna and a lit delivery lantern.
+  for (const s of [-1, 1]) { k.tube([[-2.35, 2.82, s * 0.85], [0.75, 2.82, s * 0.85]], 0.045, { c: PAL.steel }, 5); for (const x of [-2.2, -0.8, 0.6]) k.tube([[x, 2.58, s * 0.85], [x, 2.82, s * 0.85]], 0.04, { c: PAL.steel }, 5); }
+  k.box(-2.15, 2.62, -0.68, -1.2, 3.12, 0.2, { c: PAL.wood, r: 0.05, hi: 0.3 }); k.box(-1.98, 2.62, -0.71, -1.9, 3.15, 0.23, { c: PAL.woodDark, r: 0.01 });
+  k.box(-1.9, 2.62, 0.28, -1.0, 2.94, 0.72, { c: PAL.tealLight, r: 0.06, hi: 0.3 }); k.box(-1.02, 2.62, -0.6, -0.4, 2.9, 0.05, { c: PAL.clay, r: 0.05, hi: 0.3 });
+  k.lathe(-0.05, 0.35, [[0.3, 2.58], [0.3, 2.72], [0.2, 2.8], [0, 2.8]], { c: PAL.plumMid, hi: 0.4 }, 10);
+  k.box(0.45, 2.52, -0.62, 0.95, 2.95, 0.62, { c: PAL.plum, r: 0.08 }); k.box(0.93, 2.6, -0.52, 0.99, 2.88, 0.52, { c: PAL.cream, glow: '#ffcf8a', r: 0.03 }); k.box(0.43, 2.6, -0.52, 0.47, 2.88, 0.52, { c: PAL.cream, glow: '#ffcf8a', r: 0.02 });
+  for (const s of [-1, 1]) k.box(0.55, 2.6, s * 0.62 - 0.02, 0.85, 2.88, s * 0.62 + 0.02, { c: PAL.cream, glow: '#ffcf8a', r: 0.01 });
+  k.bend([[0.45, 2.7, 0.4], [0.1, 2.92, 0.7], [-0.6, 2.7, 0.78], [-1.6, 2.66, 0.8]], 0.035, { c: PAL.ink }, 8, 4);
+  k.tube([[1.1, 2.5, 0.85], [0.75, 3.75, 0.95]], 0.025, { c: PAL.ink }, 4, 0.015); k.ball(0.75, 3.77, 0.95, 0.055, 0.055, 0.055, { c: PAL.magenta, glow: PAL.magenta }, 6, 4);
+  return k;
+}

@@ -7,7 +7,8 @@ import Animated from 'react-native-reanimated';
 import { measure, nav, RING, useFocusable, type Rect } from './focus';
 import { Icon } from './Icon';
 import { fadeIn } from './anim';
-import { A, font, r, T, type, u, uiScale, useViewport } from './theme';
+import { plate, token } from './hudLook';
+import { A, DOLL, font, r, T, type, u, uiScale, useViewport, word } from './theme';
 import { t } from '../../../src/survival/i18n';
 
 /** A tooltip is a plain string; a card has a title, a line of text, rows with icons, an optional accent colour.
@@ -86,15 +87,15 @@ export function HintLayer() {
     <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, zIndex: 50 }}>
       <Animated.View key={h.id} style={[{ position: 'absolute', left: u(left), width: u(W), alignItems: card ? 'stretch' : 'center', ...pos }, fadeIn(120)]}>
         {typeof b === 'string' ? (
-          <View style={{ alignSelf: 'center', paddingVertical: u(6), paddingHorizontal: u(10), borderRadius: u(r.sm), backgroundColor: A.bg(0.96), borderWidth: 1, borderColor: T.lineHi, boxShadow: `0 6px 18px ${A.black(0.5)}` } as ViewStyle}>
+          <View style={{ alignSelf: 'center', paddingVertical: u(6), paddingHorizontal: u(10), borderRadius: u(r.sm), backgroundColor: A.bg(0.96), borderWidth: 1, borderColor: T.lineHi, boxShadow: `0 6px 18px ${A.black(0.5)}`, ...(DOLL ? plate() : null), ...(DOLL ? { borderRadius: u(9) } : null) } as ViewStyle}>
             <Text style={font('md', '700', { color: T.ink })}>{b}</Text>
           </View>
         ) : (
-          <View style={{ padding: u(12), gap: u(6), borderRadius: u(r.md), backgroundColor: A.bg(0.97), borderWidth: 1, borderColor: T.lineHi, borderTopWidth: 2, borderTopColor: tone, boxShadow: `0 10px 28px ${A.black(0.55)}` } as ViewStyle}>
+          <View style={{ padding: u(12), gap: u(6), borderRadius: u(r.md), backgroundColor: A.bg(0.97), borderWidth: 1, borderColor: T.lineHi, borderTopWidth: 2, borderTopColor: tone, boxShadow: `0 10px 28px ${A.black(0.55)}`, ...(DOLL ? { ...plate(), borderTopWidth: 1.5 } : null) } as ViewStyle}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8) }}>
-              {b.icon ? <Icon e={b.icon} size="md" color={tone} /> : null}
+              {b.icon ? (DOLL ? <View style={token(32, tone)}><Icon e={b.icon} size="lg" color={tone} /></View> : <Icon e={b.icon} size="md" color={tone} />) : null}
               <View style={{ flex: 1 }}>
-                <Text style={font('base', '800', { color: T.ink })}>{b.title}</Text>
+                <Text style={word('base', '800', { color: T.ink })}>{b.title}</Text>
                 {b.sub ? <Text style={type.tele('micro', tone)}>{b.sub.toUpperCase()}</Text> : null}
               </View>
             </View>

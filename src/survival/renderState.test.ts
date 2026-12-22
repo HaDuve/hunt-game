@@ -41,8 +41,7 @@ describe('render state', () => {
     setPin({ at: null, walk: { x: 1, y: 1 } });
     fadeOf('x2', true, 0, 16);
     setLayerFactory(() => blank);
-    for (const k of ['rimA', 'rimB', 'ghostCache', 'gcache', 'shadeLayer', 'lidLayer', 'atlas', 'scene3', 'fogBuf'] as const) expect(renderState[k]).toBeNull();
-    expect(renderState.bcache.size).toBe(0);
+    for (const k of ['rimA', 'rimB', 'ghostCache', 'shadeLayer', 'lidLayer', 'atlas', 'scene3', 'fogBuf'] as const) expect(renderState[k]).toBeNull();
     expect(renderState.pin).not.toBeNull();
     expect(renderState.fades.size).toBe(1);
   });

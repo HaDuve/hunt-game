@@ -1,11 +1,11 @@
 import { HACKERS, HUNTER_KITS } from './cast';
 import { CAST_TOP } from './portraitGL';
 import { describe, expect, it } from 'vitest';
-import { flipRows, hasVisiblePixels, portraitWants3D, portraitRimGain, PORTRAIT_CACHE_MAX, PortraitCache, portraitKey, portraitModel, portraitRequest, portraitRim, portraitSource } from './portrait3d';
+import { flipRows, hasVisiblePixels, portraitRimGain, PORTRAIT_CACHE_MAX, PortraitCache, portraitKey, portraitModel, portraitRequest, portraitRim, portraitSource } from './portrait3d';
 import { NEON } from './neon';
 import { MAX_HEAD_PARTS } from './figure';
 import { Appearance } from './meta';
-import { drawPortrait } from './render';
+import { portraitFrame } from './render';
 import * as THREE from 'three';
 import { buildPortraitScene } from './portraitGL';
 import { headParts } from './figure';
@@ -16,12 +16,12 @@ const B: Appearance = { skin: 4, hair: 6, len: 3, beard: true };
 describe('portrait source (#57)', () => {
   it('picks 3D when it is available and the 2D drawing otherwise', () => {
     expect(portraitSource(true)).toBe('3d');
-    expect(portraitSource(false)).toBe('2d');
-    expect(portraitSource(true, true)).toBe('2d'); // a look whose 3D snapshot failed
+    expect(portraitSource(false)).toBe('none');
+    expect(portraitSource(true, true)).toBe('none'); // a look whose 3D snapshot failed
     const failed = new Set([portraitKey('hunter', A)]);
-    expect(portraitRequest('hunter', A, {}, true, failed).source).toBe('2d');
+    expect(portraitRequest('hunter', A, {}, true, failed).source).toBe('none');
     expect(portraitRequest('hunter', B, {}, true, failed).source).toBe('3d');
-    expect(portraitRequest('hunter', A, {}, false).source).toBe('2d');
+    expect(portraitRequest('hunter', A, {}, false).source).toBe('none');
   });
 });
 
@@ -77,7 +77,7 @@ describe('portrait model and 2D fallback (#57)', () => {
     expect(portraitRim('hacker')).toBe(NEON.cyan);
     expect(portraitRim('local')).toBe(NEON.magenta);
   });
-  it('drawPortrait (2D) strokes a neon rim and glows the figure with it', () => {
+  it('the portrait frame strokes a neon rim and glows with it; bare art has none', () => {
     const calls: string[] = [];
     const shadows = new Set<string>(), strokes = new Set<string>();
     const noop = () => undefined;
@@ -90,25 +90,17 @@ describe('portrait model and 2D fallback (#57)', () => {
       },
       set: (_t, k: string, v: string) => { if (k === 'shadowColor') shadows.add(v); if (k === 'strokeStyle' && typeof v === 'string') strokes.add(v); return true; },
     });
-    drawPortrait(ctx, 96, 118, 'hunter', A, { nemesis: true });
+    portraitFrame(ctx, 96, 118, 'hunter', { nemesis: true });
     expect(shadows.has(NEON.danger)).toBe(true);
     expect(strokes.has(NEON.danger)).toBe(true);
     shadows.clear(); strokes.clear();
-    drawPortrait(ctx, 96, 118, 'hunter', A, { nemesis: true, bare: true });
-    expect(shadows.has(NEON.danger)).toBe(true);
+    portraitFrame(ctx, 96, 118, 'hunter', { nemesis: true, bare: true });
     expect(strokes.has(NEON.danger)).toBe(false); // bare art has no frame
   });
 });
 
 describe('native snapshot outcome (#57 review)', () => {
   const key = portraitKey('hunter', A);
-  it('a failed snapshot for this key flips the portrait to 2D; another key or a success does not', () => {
-    expect(portraitWants3D('3d', { key, failed: false }, key, false)).toBe(true);
-    expect(portraitWants3D('3d', { key, failed: true }, key, false)).toBe(false);
-    expect(portraitWants3D('3d', { key: 'old', failed: true }, key, false)).toBe(true);
-    expect(portraitWants3D('3d', { key, failed: false }, key, true)).toBe(false);
-    expect(portraitWants3D('2d', { key, failed: false }, key, false)).toBe(false);
-  });
   it('a read-back with no visible pixel is blank, not a portrait', () => {
     expect(hasVisiblePixels(new Uint8Array(16 * 4))).toBe(false);
     const px = new Uint8Array(16 * 4); px[4 * 9 + 3] = 1;

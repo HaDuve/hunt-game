@@ -6,6 +6,7 @@
 import { createContext, useContext } from 'react';
 import { Platform, TextStyle, ViewStyle, useWindowDimensions } from 'react-native';
 import { NEON } from '../../../src/survival/neon';
+import { dollhouseUI, PAL } from '../../../src/survival/dollhouse/look';
 import { fonts, SYSTEM_FONTS } from './fonts';
 import { UI_MAX, UI_MIN, UI_STEP } from '../game/game';
 
@@ -21,8 +22,12 @@ export const mix = (hex: string, to: string, k: number): string => {
   return `#${a.map((v, i) => Math.round(v + (b[i] - v) * k).toString(16).padStart(2, '0')).join('')}`;
 };
 
+/** The dollhouse look (src/survival/dollhouse/STYLE.md, "Menus"): warm plum plastic, cream trims, round chunky keys. Tokens,
+ *  radii and shadows below switch by themselves; ask this only where a layout differs. Fixed for the session. */
+export const DOLL = dollhouseUI();
+
 /** The palette. Every colour in the UI comes from here (or is one of these with an alpha suffix). */
-export const T = {
+const NOIR = {
   // surfaces, darkest to lightest
   void: '#05070a', bg: '#0a0d12', base: 'rgba(10,13,18,0.88)', raised: 'rgba(19,24,32,0.9)', sheet: '#0e1218', well: 'rgba(255,255,255,0.045)', wellHi: 'rgba(255,255,255,0.08)',
   // hairlines
@@ -42,9 +47,20 @@ export const T = {
   /** Tints of the one danger red (text on dark, a wash, a well): the only reds besides danger itself. */
   dangerSoft: mix(NEON.danger, '#ffffff', 0.4), dangerPale: mix(NEON.danger, '#ffffff', 0.72), dangerWell: mix(NEON.danger, '#000000', 0.86),
 } as const;
+export type Tokens = { readonly [K in keyof typeof NOIR]: string };
+/** What the dollhouse look changes: surfaces from ink to plum, text and hairlines in cream. Neon and danger stay. */
+const PLUM: Partial<Tokens> = {
+  void: '#130e20', bg: PAL.ink, base: tint(PAL.plum, 0.97), raised: PAL.plumMid, sheet: '#2a2142', well: tint('#120c22', 0.42), wellHi: tint(PAL.plumLight, 0.38),
+  line: tint(PAL.cream, 0.16), lineHi: tint(PAL.cream, 0.34), edge: tint(PAL.cream, 0.1),
+  ink: '#fff7e8', ink2: '#e9dccb', muted: '#cdc1d4', faint: '#a396b8',
+  amberInk: '#3b210c', mintInk: '#0c3527', dangerWell: mix(NEON.danger, PAL.ink, 0.8),
+};
+export const T: Tokens = DOLL ? { ...NOIR, ...PLUM } : NOIR;
+/** The dollhouse materials, for trims and scenery (warm = people live here). */
+export const DP = PAL;
 
 /** Raw scene and illustration colours (intro art, city plan, effects). Screens reference these by name, never as literals. */
-export const RAW = {
+const RAW_NOIR = {
   // Controller face buttons (glyphs.tsx): Xbox greens/reds/blues/yellows, PlayStation shapes, Nintendo greys.
   padGreen: '#6fd26f', padBlue: '#5aa8ff', padYellow: '#ffd23a', psBlue: '#7aa7ff', psPink: '#ff8adf', psTeal: '#5ee0c0', padGrey: '#e8e8e8',
   black: '#000000',
@@ -153,6 +169,14 @@ export const RAW = {
   xffe08a: '#ffe08a',
   frostHalf: '#ffffff88',
 } as const;
+/** Dollhouse: the scenes' cold navies and slates turn plum at the same brightness; everything with a colour of its own stays. */
+const plummed = (hex: string): string => {
+  if (!/^#[0-9a-f]{6}$/i.test(hex)) return hex;
+  const [cr, cg, cb] = rgb(hex), hi = Math.max(cr, cg, cb), lo = Math.min(cr, cg, cb), l = (hi + lo) / 510;
+  if (l > 0.42 || l < 0.02 || cb < cr || cb < cg - 4 || (hi - lo) / hi > 0.72) return hex;
+  return l < 0.2 ? mix(PAL.ink, PAL.plumMid, l / 0.2) : mix(PAL.plumMid, PAL.plumLight, (l - 0.2) / 0.22);
+};
+export const RAW = (DOLL ? Object.fromEntries(Object.entries(RAW_NOIR).map(([k, v]) => [k, plummed(v)])) : RAW_NOIR) as { readonly [K in keyof typeof RAW_NOIR]: string };
 
 /** Translucent tints by name, each derived from a token (`A.danger(0.4)`): scrims, veils, glows and hairlines. */
 export const A = {
@@ -163,17 +187,19 @@ export const A = {
   /** The joker card's violet. */
   joker: (a: number) => tint('#a77bff', a),
   /** The pale blue of hairlines. */
-  rime: (a: number) => tint('#c4d8f0', a),
+  rime: (a: number) => tint(DOLL ? PAL.cream : '#c4d8f0', a),
   /** The deep red-black of the starving vignette. */
   starve: (a: number) => tint('#0a0000', a),
   /** Raised surfaces: the top of a pressed key, a card, a panel; the deep well. */
-  raisedTop: (a: number) => tint('#1e2836', a), cardTop: (a: number) => tint('#1c232e', a), panelTop: (a: number) => tint('#181e28', a), wellDeep: (a: number) => tint(RAW.x0c1016, a),
+  raisedTop: (a: number) => tint(DOLL ? PAL.plumLight : '#1e2836', a), cardTop: (a: number) => tint(DOLL ? PAL.plumMid : '#1c232e', a), panelTop: (a: number) => tint(DOLL ? PAL.plumMid : '#181e28', a), wellDeep: (a: number) => tint(DOLL ? '#120c22' : RAW_NOIR.x0c1016, a),
+  /** Cream trim light. */
+  cream: (a: number) => tint(PAL.cream, a),
 };
 
 /** Legacy names the screens already use, pointed at the new palette. */
 export const C = {
   glass: T.base, glassBorder: T.line, ink: T.ink, muted: T.muted, green: T.mint, amber: T.warn,
-  red: T.danger, blue: T.cyan, gold: T.amber, violet: T.magenta, bg: T.bg, board: '#14181f',
+  red: T.danger, blue: T.cyan, gold: T.amber, violet: T.magenta, bg: T.bg, board: DOLL ? PAL.ink : '#14181f',
 };
 
 export const sans = Platform.select({ ios: 'System', android: 'sans-serif', default: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' });
@@ -222,7 +248,7 @@ export function useViewport() {
  *  micro: counts on badges and meters. xs: keycaps, mono kickers. sm: meta lines, small labels. md: HUD text, card body.
  *  base: buttons, body. lg: card titles, CTAs, the clock. xl: sheet titles. xxl: headlines. d1, d2: screen titles.
  *  big, giant: the level-up spectacle only. */
-export const FS = { micro: 9, xs: 10, sm: 11, md: 12.5, base: 14, lg: 16, xl: 19, xxl: 24, d1: 30, d2: 36, big: 64, giant: 120 } as const;
+export const FS = { micro: DOLL ? 10 : 9, xs: DOLL ? 11 : 10, sm: DOLL ? 11.5 : 11, md: 12.5, base: 14, lg: 16, xl: 19, xxl: 24, d1: 30, d2: 36, big: 64, giant: 120 } as const;
 export type Fs = keyof typeof FS;
 /** The icon scale, in design points. Beside text an icon is about 1.25× the text (md text → sm/md icon). */
 export const IC = { xxs: 8, xs: 12, sm: 14, md: 16, lg: 20, xl: 24, xxl: 32, hero: 44 } as const;
@@ -234,6 +260,8 @@ export const icz = (size: Ic | number): number => (typeof size === 'number' ? si
 
 /** System text at a CSS weight. `size` is a type token (or a derived design size). */
 export const font = (size: Fs | number, weight: TextStyle['fontWeight'] = '400', extra: TextStyle = {}): TextStyle => ({ fontSize: fsz(size), fontWeight: weight, color: T.ink, ...extra });
+/** Names and button words: the round face in the dollhouse look, system bold otherwise. */
+export const word = (size: Fs | number, weight: TextStyle['fontWeight'] = '700', extra: TextStyle = {}): TextStyle => (DOLL ? face(size, weight, fonts.displaySemi, SYSTEM_FONTS.displaySemi, extra) : font(size, weight, extra));
 export const tabular: TextStyle = { fontVariant: ['tabular-nums'] };
 
 /** A custom family has its weight baked into the file: ask for 'normal' and pick the weight through the family (a CSS or native
@@ -253,18 +281,18 @@ export const displayFace = (weight: TextStyle['fontWeight'] = '900'): Pick<TextS
 export const type = {
   display: (size: Fs | number = 'd1'): TextStyle => face(size, '900', fonts.display, SYSTEM_FONTS.display, { letterSpacing: u(-0.4), lineHeight: Math.round(fsz(size) * 1.06) }),
   title: (size: Fs | number = 'lg'): TextStyle => face(size, '800', fonts.displaySemi, SYSTEM_FONTS.displaySemi, { letterSpacing: u(-0.1), lineHeight: Math.round(fsz(size) * 1.2) }),
-  label: (size: Fs | number = 'md'): TextStyle => font(size, '700', { lineHeight: Math.round(fsz(size) * 1.25) }),
+  label: (size: Fs | number = 'md'): TextStyle => word(size, '700', { lineHeight: Math.round(fsz(size) * 1.25) }),
   body: (size: Fs | number = 'md'): TextStyle => font(size, '400', { color: T.ink2, lineHeight: Math.round(fsz(size) * 1.38) }),
   meta: (size: Fs | number = 'sm'): TextStyle => font(size, '500', { color: T.muted, lineHeight: Math.round(fsz(size) * 1.35) }),
   /** Mono caps for kickers, tags and readouts: the "telemetry" voice. */
-  tele: (size: Fs | number = 'xs', color: string = T.cyan): TextStyle => face(size, '700', fonts.monoMedium, SYSTEM_FONTS.monoMedium, { color, letterSpacing: fsz(size) * 0.16, textTransform: 'uppercase' }),
+  tele: (size: Fs | number = 'xs', color: string = T.cyan): TextStyle => face(size, '700', fonts.monoMedium, SYSTEM_FONTS.monoMedium, { color, letterSpacing: fsz(size) * (DOLL ? 0.07 : 0.16), textTransform: 'uppercase' }),
   num: (size: Fs | number = 'base', weight: TextStyle['fontWeight'] = '800'): TextStyle => font(size, weight, { fontVariant: ['tabular-nums'], letterSpacing: 0 }),
 };
 
 /** Spacing and radii, in design points (read through `u()` like every length). Containers are crisp (r.sm / r.md);
  *  status badges are friendly pills (r.pill). */
 export const sp = { xs: 4, sm: 6, md: 10, lg: 14, xl: 18, xxl: 24 } as const;
-export const r = { xs: 3, sm: 5, md: 8, lg: 12, pill: 999 } as const;
+export const r = DOLL ? { xs: 7, sm: 13, md: 17, lg: 24, pill: 999 } : { xs: 3, sm: 5, md: 8, lg: 12, pill: 999 };
 
 /** linear-gradient / radial-gradient backgrounds (RN 0.77+ and the browser both take CSS syntax). */
 export const grad = (css: string): ViewStyle => ({ backgroundImage: css } as ViewStyle);
@@ -272,24 +300,47 @@ export const grad = (css: string): ViewStyle => ({ backgroundImage: css } as Vie
 export const frost: ViewStyle = Platform.OS === 'web' ? ({ backdropFilter: 'blur(14px) saturate(1.25)', WebkitBackdropFilter: 'blur(14px) saturate(1.25)' } as ViewStyle) : {};
 
 /** Elevation recipes: an inner top-edge highlight, a hairline, an ambient shadow. */
-export const shadow = {
+const BEVEL = `inset 0 2px 0 ${A.cream(0.2)}, inset 0 -3px 0 ${tint('#120c22', 0.45)}`;
+export const shadow = DOLL ? {
+  hud: `0 5px 14px ${tint('#120c22', 0.5)}, ${BEVEL}`,
+  sheet: `0 14px 44px ${tint('#120c22', 0.7)}, inset 0 3px 0 ${A.cream(0.2)}, inset 0 -5px 0 ${tint('#120c22', 0.45)}`,
+  card: `0 5px 12px ${tint('#120c22', 0.35)}, ${BEVEL}`,
+  lift: `0 9px 20px ${tint('#120c22', 0.45)}, ${BEVEL}`,
+} : {
   hud: '0 6px 22px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.06)',
   sheet: '0 -12px 48px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.07)',
   card: '0 8px 24px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.05)',
   lift: '0 10px 26px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.08)',
 };
 
-/** HUD glass: sits over the moving city. */
-export const glass: ViewStyle = {
-  backgroundColor: T.base, borderWidth: 1, borderColor: T.line, borderRadius: r.md, boxShadow: shadow.hud, ...frost,
-};
+/** HUD glass: sits over the moving city. In the dollhouse look: a solid slab of plum plastic with a soft bevel. */
+export const glass: ViewStyle = DOLL
+  ? { ...grad(`linear-gradient(180deg, ${mix(PAL.plumMid, PAL.plum, 0.35)}, ${PAL.plum})`), borderWidth: 2, borderColor: PAL.ink, borderRadius: r.md, boxShadow: shadow.hud }
+  : { backgroundColor: T.base, borderWidth: 1, borderColor: T.line, borderRadius: r.md, boxShadow: shadow.hud, ...frost };
 /** Sheets and modals (jokers, map, log, settings, overview). */
-export const panel: ViewStyle = {
-  ...grad('linear-gradient(180deg, rgba(24,30,40,0.97) 0%, rgba(13,17,23,0.98) 100%)'), borderWidth: 1, borderColor: T.line, borderRadius: r.lg,
-  boxShadow: shadow.sheet, ...frost,
-};
+export const panel: ViewStyle = DOLL
+  ? { ...grad(`linear-gradient(180deg, ${mix(PAL.plumMid, PAL.plum, 0.4)} 0%, ${PAL.plum} 30%, ${mix(PAL.plum, PAL.ink, 0.35)} 100%)`), borderWidth: 2, borderColor: PAL.ink, borderRadius: r.lg, boxShadow: shadow.sheet }
+  : {
+    ...grad('linear-gradient(180deg, rgba(24,30,40,0.97) 0%, rgba(13,17,23,0.98) 100%)'), borderWidth: 1, borderColor: T.line, borderRadius: r.lg,
+    boxShadow: shadow.sheet, ...frost,
+  };
 /** A card inside a sheet or cover. */
 export const card: ViewStyle = { backgroundColor: T.well, borderWidth: 1, borderColor: T.edge, borderRadius: r.md };
+
+/** An inset well (dollhouse): tracks, readouts, fields. Pressed into the plastic around it. */
+export const wellBox: ViewStyle = { backgroundColor: T.well, borderRadius: r.sm, boxShadow: `inset 0 2px 4px ${tint('#120c22', 0.55)}, inset 0 -1px 0 ${A.cream(0.1)}` };
+/** A note's coloured left edge. Round dollhouse corners would bend it, so there the whole border carries the colour. */
+export const leftEdge = (c: string, w = 2): ViewStyle => (DOLL ? {} : { borderLeftWidth: w, borderLeftColor: c });
+/** A raised key (dollhouse): anything you can press. Selected keys light up in `tone`; pressed ones sink; locked ones lie flat. */
+export function keycap(st: { hovered?: boolean; pressed?: boolean; on?: boolean; locked?: boolean } = {}, tone: string = T.amber): ViewStyle {
+  const { hovered, pressed, on, locked } = st, lo = tint('#120c22', 0.5);
+  if (locked) return { backgroundColor: mix(PAL.plum, PAL.ink, 0.5), borderWidth: 2, borderColor: PAL.ink, borderRadius: u(r.sm) };
+  const top = on ? mix(PAL.plumMid, tone, 0.42) : mix(PAL.plumMid, PAL.plumLight, hovered ? 0.75 : 0.35), foot = on ? mix(PAL.plum, tone, 0.24) : hovered ? PAL.plumMid : mix(PAL.plumMid, PAL.plum, 0.45);
+  return {
+    ...grad(`linear-gradient(180deg, ${top}, ${foot})`), borderWidth: 2, borderColor: on ? tone : PAL.ink, borderRadius: u(r.sm),
+    boxShadow: pressed ? `inset 0 3px 5px ${lo}` : `${on ? `0 0 14px ${tint(tone, 0.4)}, ` : ''}0 ${hovered ? 6 : 3}px ${hovered ? 12 : 6}px ${tint('#120c22', 0.4)}, inset 0 2px 0 ${A.cream(on ? 0.4 : 0.26)}, inset 0 -4px 0 ${lo}`,
+  };
+}
 
 /** Thumb targets never go below 44 pt (Apple HIG) / 48 dp (Material) where there is room, at any interface size (`ut`). */
 export const TOUCH = 44;

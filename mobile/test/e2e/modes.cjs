@@ -20,7 +20,7 @@ const PAD = () => {
   let n = 0;
   const run = async ({ name, viewport, touch, controls, drive }) => {
     const ctx = await b.newContext({ viewport, deviceScaleFactor: 1, hasTouch: !!touch, isMobile: !!touch });
-    await ctx.addInitScript(([controls]) => { try { localStorage.setItem('survive.settings', JSON.stringify({ controls, ui: 1 })); localStorage.setItem('stc_gfx', '2d'); } catch {} }, [controls]);
+    await ctx.addInitScript(([controls]) => { try { localStorage.setItem('survive.settings', JSON.stringify({ controls, ui: 1 })); } catch {} }, [controls]);
     await ctx.addInitScript(PAD);
     const p = await ctx.newPage();
     const errs = [];

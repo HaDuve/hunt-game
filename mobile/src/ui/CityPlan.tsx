@@ -10,8 +10,8 @@ import { CELL, labelScale, mapCentre, mapScale, metroStations, planAt, planBox, 
 
 export { CELL, gateAt, labelScale, mapCentre, mapScale, metroStations, planAt, planBox, planSize, spotAt, stationAt } from './mapGeom';
 import { IconG } from './Icon';
-import { MAP_INK as K } from './mapInk';
-import { sans, T } from './theme';
+import { districtPaint, MAP_INK as K, signTint } from './mapInk';
+import { DOLL, sans, T } from './theme';
 
 const ROOF = new Set('#HCOiclyz');
 const hash = (x: number, y: number, k: number) => { const h = Math.sin(x * 127.1 + y * 311.7 + k * 74.7) * 43758.5453; return h - Math.floor(h); };
@@ -28,6 +28,45 @@ export const metroPath = (W: number, H: number) => {
   }).join(' ');
 };
 
+
+/** The dollhouse look's district: a board-game tile seen from above, a little tilted. Pavement with streets cut in, roofs in the
+ *  district's plaster colour with a sunlit back edge and a lit front wall, round trees. A few big paths, so it stays cheap. */
+const ToyPlan = memo(function ToyPlan({ id, here }: { id: number; here: boolean }) {
+  const d = CITY[id], rows = d.grid.rows, W = rows[0].length * CELL, H = rows.length * CELL, roof = (x: number, y: number) => ROOF.has(rows[y]?.[x] ?? '.') || rows[y]?.[x] === 'W';
+  const p = { road: '', roofA: '', roofB: '', wall: '', win: '', lip: '', park: '', stall: '' }, dots: React.ReactNode[] = [];
+  const sq = (x: number, y: number, h = CELL, dy = 0) => `M${x * CELL} ${(y * CELL + dy).toFixed(1)}h${CELL}v${h}h${-CELL}z`;
+  rows.forEach((row, y) => {
+    for (let x = 0; x < row.length; x++) {
+      const c = row[x];
+      if (roof(x, y)) {
+        const front = !roof(x, y + 1);
+        // Neighbouring blocks take turns with two shades, so houses part from each other without outlines.
+        if (((x >> 2) + (y >> 2)) % 2) p.roofA += sq(x, y, front ? CELL - 1.5 : CELL); else p.roofB += sq(x, y, front ? CELL - 1.5 : CELL);
+        if (front) { p.wall += sq(x, y, 1.5, CELL - 1.5); if (hash(x, y, 4) < 0.5) p.win += `M${x * CELL + 1.4} ${y * CELL + CELL - 1.1}h1.3v0.8h-1.3z`; }
+        if (!roof(x, y - 1)) p.lip += sq(x, y, 0.7);
+      } else if (c === 'P' || c === 'B' || c === 'F') {
+        p.park += sq(x, y);
+        if (c === 'F') dots.push(<Circle key={`${x},${y}`} cx={x * CELL + 2} cy={y * CELL + 2} r={1.7} fill={K.water} stroke={K.rim} strokeWidth={0.5} />);
+        else if (hash(x, y, 5) < 0.45) { const leaf = hash(x, y, 9) < 0.5 ? K.leafDark : K.leafLight; dots.push(<Circle key={`${x},${y}`} cx={x * CELL + 1 + hash(x, y, 6) * 2} cy={y * CELL + 1 + hash(x, y, 8) * 2} r={1.35} fill={leaf} />); }
+      } else if (c === '.' || c === 'G') p.road += sq(x, y);
+      else if (c === 'V') p.stall += sq(x, y);
+    }
+  });
+  const P = districtPaint(d.color);
+  return (
+    <G>
+      <Rect x={-3} y={-1} width={W + 6} height={H + 7} rx={5} fill={K.shadow} opacity={0.6} />
+      <Rect x={-3} y={-3} width={W + 6} height={H + 7} rx={5} fill={P.side} />
+      <Rect x={-3} y={-3} width={W + 6} height={H + 6} rx={5} fill={P.edge} />
+      <Rect x={-0.8} y={-0.8} width={W + 1.6} height={H + 1.6} rx={2.5} fill={K.street} />
+      <Path d={p.road} fill={K.road} /><Path d={p.park} fill={K.park} /><Path d={p.stall} fill={K.stall} />
+      <Path d={p.roofA} fill={P.roofA} /><Path d={p.roofB} fill={P.roofB} />
+      <Path d={p.lip} fill={P.wall} opacity={0.75} /><Path d={p.wall} fill={P.wall} /><Path d={p.win} fill={K.window} />
+      {dots}
+      {here ? <Rect x={-5.5} y={-5.5} width={W + 11} height={H + 12} rx={8} fill="none" stroke={K.here} strokeWidth={2.2} /> : null}
+    </G>
+  );
+});
 
 /** One district, drawn from its rows as a dark plan: roofs, parks, water, metro and van bays in its neon colour. */
 const Plan = memo(function Plan({ id, here }: { id: number; here: boolean }) {
@@ -154,6 +193,7 @@ export function YouPin({ x, y, tone = T.amber, s = 1 }: { x: number; y: number; 
  *  the plate for "you are here" or "you start here". */
 export function DistrictLabel({ id, W, H, tone, ink }: { id: number; W: number; H: number; tone?: string; ink?: string }) {
   const c = CITY[id], box = planBox(id, W, H), k = labelScale(W, H), tags = districtTags(c).filter((t) => MAP_TAGS.has(t.icon));
+  const plate = signTint(tone), iconInk = DOLL ? K.signInk : tone ?? c.color, nameInk = DOLL ? K.signInk : ink ?? T.ink;
   return (
     <G>
     {/* How it plays: small glyphs in the plan's lower right corner, clear of the roads and the plate. */}
@@ -163,10 +203,17 @@ export function DistrictLabel({ id, W, H, tone, ink }: { id: number; W: number; 
       </G>
     ) : null}
     <G transform={`translate(0,${box.h / 2 + 11 * k}) scale(${k})`}>
-      <Rect x={-52} y={-12} width={104} height={22} rx={4} fill={K.shadow} opacity={0.85} />
-      <Rect x={-52} y={-12} width={104} height={22} rx={4} fill={tone ?? c.color} opacity={0.14} stroke={tone ?? c.color} strokeWidth={tone ? 1.6 : 1} />
-      <IconG e={c.icon} x={-40} y={-1} size={13} color={tone ?? c.color} />
-      <SvgText fontFamily={sans} x={6} y={3.5} fontSize={c.name.length > 13 ? 10.5 : 11.5} fontWeight="800" fill={ink ?? T.ink} textAnchor="middle">{c.name}</SvgText>
+      {DOLL ? (
+        // a little cream street sign
+        <><Rect x={-52} y={-10} width={104} height={22} rx={8} fill={K.signInk} /><Rect x={-52} y={-12} width={104} height={22} rx={8} fill={plate} stroke={K.signInk} strokeWidth={1.4} /></>
+      ) : (
+        <>
+          <Rect x={-52} y={-12} width={104} height={22} rx={4} fill={K.shadow} opacity={0.85} />
+          <Rect x={-52} y={-12} width={104} height={22} rx={4} fill={tone ?? c.color} opacity={0.14} stroke={tone ?? c.color} strokeWidth={tone ? 1.6 : 1} />
+        </>
+      )}
+      <IconG e={c.icon} x={-40} y={-1} size={13} color={iconInk} />
+      <SvgText fontFamily={sans} x={6} y={3.5} fontSize={c.name.length > 13 ? 10.5 : 11.5} fontWeight="800" fill={nameInk} textAnchor="middle">{c.name}</SvgText>
     </G>
     </G>
   );
@@ -179,7 +226,7 @@ export const CityArt = memo(function CityArt({ W, H, here, metro }: { W: number;
       <Defs>
         <Pattern id="blocks" width={18} height={18} patternUnits="userSpaceOnUse">
           <Rect width={18} height={18} fill={K.ground} />
-          <Rect x={2} y={2} width={14} height={14} rx={1} fill={K.block} />
+          <Rect x={2} y={2} width={14} height={14} rx={DOLL ? 4 : 1} fill={K.block} />
         </Pattern>
         <LinearGradient id="vignette" x1="0" y1="0" x2="0" y2="1">
           <Stop offset="0" stopColor={K.ground} stopOpacity={0.55} />
@@ -201,7 +248,7 @@ export const CityArt = memo(function CityArt({ W, H, here, metro }: { W: number;
       <Path d={metro} fill="none" stroke={K.metroCasing} strokeOpacity={0.75} strokeWidth={7} strokeLinecap="round" strokeLinejoin="round" />
       <Path d={metro} fill="none" stroke={K.metro} strokeWidth={3.6} strokeLinecap="round" strokeLinejoin="round" />
       {BARRIERS.map((x) => <BarrierArt key={`${x.a}-${x.b}`} a={x.a} b={x.b} kind={x.kind} W={W} H={H} />)}
-      {CITY.map((c) => { const o = planAt(c.id, W, H), k = mapScale(W, H); return <G key={c.id} transform={`translate(${o.x},${o.y}) scale(${k})`}><Plan id={c.id} here={c.id === here} /></G>; })}
+      {CITY.map((c) => { const o = planAt(c.id, W, H), k = mapScale(W, H); return <G key={c.id} transform={`translate(${o.x},${o.y}) scale(${k})`}>{DOLL ? <ToyPlan id={c.id} here={c.id === here} /> : <Plan id={c.id} here={c.id === here} />}</G>; })}
       {/* the line again over the plans, so you can follow it station to station */}
       <Path d={metro} fill="none" stroke={K.metroCasing} strokeOpacity={0.55} strokeWidth={4.6} strokeLinecap="round" strokeLinejoin="round" />
       <Path d={metro} fill="none" stroke={K.metro} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />
