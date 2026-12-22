@@ -14,7 +14,7 @@ import { NEON } from './neon';
 import { LADDER, LADDER_NIGHT_GLOW } from './ladder';
 import { storiesAt } from './heights';
 import { CABLE_HANG, cableAt, roofsOf, storeysAt as roofStoreys, seesAcross } from './roofs';
-import { drawGlyph, sayParts } from './icons';
+import { artOn, drawGlyph, drawLabel, labelWidth, sayParts } from './icons';
 import { RadioLook, callsign, radioCrackle, radioLookFor, signalBars } from './radioLook';
 import { Anim, HeadPart, Look, RPS, animate, anims, faceTo, figure, headParts, headPlacement, partnerFor, partnerPose, runnerPose } from './figure';
 export { resetAnims, resetPoses } from './figure';
@@ -37,6 +37,7 @@ import { drawHacks } from './hackFx';
 import { JOKER_FX } from './jokers';
 import { t } from './i18n';
 import { dollhouse } from './dollhouse/look';
+import { VERB_ART } from './dollhouse/iconArt';
 import { kerbs, paintGround } from './dollhouse/ground';
 import type { Person, Van } from './dollhouse/actors';
 import * as float from './dollhouse/bubbles';
@@ -1047,14 +1048,14 @@ function gateSign(ctx: CanvasRenderingContext2D, v: View, d: District, x: number
   ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x, p.y - h); ctx.stroke();
   ctx.font = `800 ${fs}px system-ui, sans-serif`;
   const label = `${to.icon} ${to.name.toUpperCase()}`;
-  const tw = ctx.measureText(label).width, aw = ph; // the arrow gets a square at the end of the plate
+  const tw = artOn() ? labelWidth(ctx, label, fs) : ctx.measureText(label).width, aw = ph; // the arrow gets a square at the end of the plate
   const w = tw + aw + ph * 0.8, x0 = p.x - w / 2, y0 = p.y - h - ph;
   ctx.fillStyle = '#0f6b3c';
   roundRect(ctx, x0, y0, w, ph, ph * 0.14); ctx.fill();
   ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(1, ph * 0.07);
   roundRect(ctx, x0 + ph * 0.09, y0 + ph * 0.09, w - ph * 0.18, ph - ph * 0.18, ph * 0.08); ctx.stroke();
   ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-  ctx.fillText(label, x0 + ph * 0.4, y0 + ph / 2 + 1);
+  if (artOn()) drawLabel(ctx, label, x0 + ph * 0.4, y0 + ph / 2 + 1, y0 + ph / 2, fs); else ctx.fillText(label, x0 + ph * 0.4, y0 + ph / 2 + 1);
   // The arrow: a shaft and a head, turned the way the road goes.
   const ax = x0 + w - ph * 0.3 - aw / 2, ay = y0 + ph / 2, L = aw * 0.36;
   ctx.translate(ax, ay); ctx.rotate(ang);
@@ -1447,6 +1448,8 @@ function ring(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, f:
 
 /** What each action's progress ring shows: drawn glyph names (never emoji; the world has its own sprites, #63). */
 export const ACTION_ICON: Record<string, string> = { jack: 'phone', pick: 'hide', dealJoker: 'chat', dealMeal: 'food', dealShard: 'shard', chat: 'chat', food: 'food', water: 'water', couch: 'couch', copy: 'mirror', lift: 'car', drink: 'water', search: 'bin', sleep: 'zzz', pickup: 'shard', leave: 'door', go: 'compass', hop: 'hop', hide: 'hide', tip: 'phone', read: 'board', swap: 'shirt', leftovers: 'box', tap: 'tapwater', climb: 'ladder', descend: 'ladder', leap: 'hop', ride: 'zip', dropIn: 'skylight', rain: 'barrel', forage: 'leaf', hitch: 'hop', alarm: 'signal' };
+/** The ring's icon: the dollhouse look has one table for the ring and the menus (iconArt.ts), so they never disagree. */
+const actionIcon = (verb: string) => (dollhouse() ? VERB_ART[verb] : undefined) ?? ACTION_ICON[verb] ?? '';
 /** The world's fixed signs and badges, as glyph names. */
 export const WORLD_SIGN = { phone: 'phone', clothes: 'shirt', shard: 'shard', exitOpen: 'door', exitShut: 'lock', lift: 'car', reveal: 'ping', revealed: 'shield', chase: 'bang', look: 'ask', clue: 'signal', rival: 'walk', call: 'phone', contact: 'star', fixer: 'chat', card: 'shard', nemesis: 'skull', boss: 'crown', elite: 'rank' } as const;
 
@@ -2357,7 +2360,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
           const cur = r.current;
           if (cur) {
             const total = (DURATION as Record<string, number>)[cur.action.kind === 'walk' ? 'go' : cur.action.verb] || 5;
-            const icon = ACTION_ICON[cur.action.kind === 'walk' ? 'go' : cur.action.verb] ?? '';
+            const icon = actionIcon(cur.action.kind === 'walk' ? 'go' : cur.action.verb);
             if (dollhouse()) float.progress(ctx, p, 1 - cur.left / total, icon);
             else ring(ctx, p.x + 16 * scale, p.y - 44 * scale, 10 * scale, 1 - cur.left / total, icon);
           }
@@ -2691,7 +2694,7 @@ function useProps(fake: CanvasRenderingContext2D, rv: View, x: number, y: number
   if (tm === 'K') { clothesBin(fake, rv, x, y); signs.push({ x: x + 0.57, y: y + 0.55, z: 1.85 * SHW, text: WORLD_SIGN.clothes, size: 0.13 }); }
 }
 /** A blank 2D context: prop functions draw into nothing while `box` records what they draw. */
-const blankCtx = () => new Proxy({}, { get: (_t, k) => (k === 'measureText' ? () => ({ width: 0 }) : k === 'createRadialGradient' ? () => ({ addColorStop() {} }) : () => undefined), set: () => true }) as unknown as CanvasRenderingContext2D;
+const blankCtx = () => new Proxy({}, { get: (_t, k) => (k === 'measureText' ? () => ({ width: 0 }) : k === 'createRadialGradient' || k === 'createLinearGradient' ? () => ({ addColorStop() {} }) : () => undefined), set: () => true }) as unknown as CanvasRenderingContext2D;
 /** The boxes a usable street object at cell (x, y) is drawn with, cell units and stories (balls and signs as their
  *  bounding boxes): the object's own visible shape, for pointing at it (hit.ts). Empty for a cell with nothing to use. */
 export function propBoxes(d: District, x: number, y: number): RecBox[] {

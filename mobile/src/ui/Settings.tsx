@@ -208,7 +208,7 @@ function UiSizePicker({ size, onPick }: { size: number; onPick: (v: number) => v
   return (
     <View style={{ gap: u(10) }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8) }}>
-        <Icon e="eye" size="md" color={T.ink2} />
+        <Icon e="resize" size="md" color={T.ink2} />
         <Text style={[type.label('base'), { flexShrink: 1 }]} numberOfLines={1}>{t('Interface size')}</Text>
         <View style={{ flex: 1 }} />
         <Text style={type.tele('xs', capped ? T.amber : T.muted)} numberOfLines={1}>{capped ? t('{0} · max {1}%', label, Math.round(k * 100)) : label}</Text>

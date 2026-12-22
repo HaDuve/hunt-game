@@ -12,6 +12,10 @@ export function wantsDollhouse(): boolean {
   try { return new URLSearchParams(location.search).get('look') === 'dollhouse' || localStorage.getItem('stc_look') === 'dollhouse'; } catch { return false; }
 }
 
+let ui: boolean | undefined;
+/** The same switch for the interface, read once: menus draw before the 3D canvas starts, so they can't wait for `setDollhouse`. False on native. */
+export function dollhouseUI(): boolean { return (ui ??= wantsDollhouse()); }
+
 /** Palette with roles (STYLE.md). Two families: warm and lived-in for what people touch, plum for the city's metal. */
 export const PAL = {
   // The city's bones: never pure black or grey, always a violet cast.
