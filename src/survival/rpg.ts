@@ -181,7 +181,7 @@ export type Rpg = {
   /** Tallies for the debrief and the board. */
   stats: { close: number; nearest: number; grades: string[]; loot: number[]; jacks: number; contracts: number; deals: number; vaults: number };
   fx: RpgFx[]; fxN: number;
-  /** When the last level-up landed (game minutes), and mundane deeds repeated lately (count, last time). */
+  /** When the last level-up or bonus pick landed (game minutes), and mundane deeds repeated lately (count, last time). */
   leveledAt?: number; wear?: Partial<Record<XpSrc, { n: number; t: number }>>;
   /** The lockdown finale has begun. */
   lockdown?: boolean;
@@ -192,7 +192,7 @@ export type Rpg = {
 /** XP each deed pays (owner QA, Dec 2026: "levelups are roughly happening every 30 seconds", risky and cool things pay
  *  more than mundane and easy ones). Mundane deeds (`MUNDANE`) pay little and wear off when repeated; risky ones
  *  (`RISKY`, plus close calls and chase grades) pay most, and only they ride the cover streak. */
-export const XP = { chat: 3, friend: 10, loyal: 20, look: 4, rumour: 10, shard: 180, dawn: 70, feed: 2, jack: 100, contract: 45, allContracts: 0, deal: 5, vault: 1, lift: 160, tape: 40, sell: 80, proto: 120 };
+export const XP = { chat: 3, friend: 10, loyal: 20, look: 4, rumour: 10, shard: 180, dawn: 70, feed: 2, jack: 100, contract: 45, deal: 5, vault: 1, lift: 160, tape: 40, sell: 80, proto: 120 };
 export type XpSrc = keyof typeof XP | 'close' | 'grade' | 'datatape';
 export const MUNDANE: readonly XpSrc[] = ['chat', 'friend', 'loyal', 'look', 'feed', 'vault', 'deal', 'rumour'];
 export const RISKY: readonly XpSrc[] = ['close', 'grade', 'jack', 'lift', 'shard'];
@@ -458,7 +458,7 @@ export function bump(s: SimState, key: ContractKey, v = 1, absolute = false) {
     c.done = true; rp.stats.contracts++;
     fx(s, { kind: 'contract', text: `${CONTRACTS[key].icon} ${CONTRACTS[key].text(c.need)}` });
     // The day's last job pays the bonus pick instead of XP, so it never lands on top of a level-up of its own.
-    if (!rp.bonusPaid && rp.contracts.every((x) => x.done)) { rp.bonusPaid = true; if (XP.allContracts) gainXp(s, XP.allContracts, undefined, t('all jobs done')); rp.picks++; fx(s, { kind: 'level', v: rp.level, text: 'bonus' }); }
+    if (!rp.bonusPaid && rp.contracts.every((x) => x.done)) { rp.bonusPaid = true; rp.picks++; rp.leveledAt = s.t; fx(s, { kind: 'level', v: rp.level, text: 'bonus' }); }
     else earn(s, 'contract');
   }
 }

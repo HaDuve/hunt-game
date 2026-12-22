@@ -3628,6 +3628,7 @@ export function loot(s: SimState, min: Rarity = 0, at?: Pos): Rarity {
     else { earn(s, 'sell', at); text = t('{0} A {1}, but your {2} is full. You sell it on.', CAT.joker.emoji, CAT.joker.one, DECK.one); }
   } else {
     rp.picks++; rp.boost = (rp.boost ?? 0) + 1;
+    rp.leveledAt = s.t; // the pick counts as a level-up: the XP below can't land another on top
     earn(s, 'proto', at);
     text = t('💎 A prototype {0}. Your next pick is epic or better.', CAT.skill.one);
   }

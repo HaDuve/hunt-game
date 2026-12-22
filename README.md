@@ -82,6 +82,7 @@ npm run dev     # play at localhost
 npm test        # core rules tests
 npm run build   # dist/index.html (survival) + dist-grid/grid.html (grid mission)
 npm run balance -- 300   # bot plays 300 runs: per-day survival, death causes, loop usage
+npm run levelups -- 60   # real seconds between level-ups, bunching, where the XP comes from
 ```
 
 ## Won't do

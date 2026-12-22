@@ -104,6 +104,15 @@ describe('level pacing (owner QA, Dec 2026: about one level-up every 30 s, risky
     run(s, LEVEL.gap + 1);
     expect(s.rpg!.level).toBe(3);
   });
+  it('a bonus pick starts the gap too, so no level-up lands on top of it', () => {
+    const s = newSim(17); calm(s);
+    s.rpg!.leveledAt = undefined; s.rpg!.xp = 0;
+    const last = s.rpg!.contracts[2];
+    s.rpg!.contracts[0].done = s.rpg!.contracts[1].done = true;
+    bump(s, last.key, last.need, true);
+    gainXp(s, levelNeed(1));
+    expect([s.rpg!.level, s.rpg!.picks]).toEqual([1, 1]);
+  });
   it('the gap is about 15 real seconds or more', () => {
     expect(LEVEL.gap / MIN_PER_SEC).toBeGreaterThanOrEqual(15);
   });
