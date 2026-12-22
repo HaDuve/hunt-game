@@ -65,6 +65,24 @@ describe('traffic (decision 188)', () => {
     expect(v.v).toBeLessThan(0.5);
     expect(ev.some((e) => e.kind === 'honk')).toBe(true);
   });
+  it('never stalemates: two cars stuck nose to nose pass through each other for a moment (owner QA, round 7)', () => {
+    const mk = (id: number, x: number, dir: number, to: number): Vehicle => ({ id, kind: 'car', paint: 0, pos: { x, y: 50 }, dir, route: [{ x: to, y: 50 }], v: 0, to: 1, held: 0, honkAt: -1e9, brakeAt: -1e9, born: 0 });
+    // Same lane, facing each other, the same age: neither one yields to the other.
+    const a = mk(1, 40, 0, 80), b = mk(1, 47, Math.PI, 0);
+    const tr: Traffic = { d: 0, cars: [a, b], seq: 2, next: 1e12 };
+    for (let i = 0; i < 8 * 4 * 3; i++) stepTraffic(tr, 600 + i * 0.25, 0.25, 7, []);
+    // Three seconds on (8 game minutes a second), both are well past where the other stood.
+    expect(a.pos.x).toBeGreaterThan(55);
+    expect(b.pos.x).toBeLessThan(32);
+  });
+  it('a car stuck behind one that will not move squeezes past it and drives on', () => {
+    const mk = (id: number, x: number): Vehicle => ({ id, kind: 'car', paint: 0, pos: { x, y: 50 }, dir: 0, route: [{ x: 120, y: 50 }], v: 0, to: 1, held: 0, honkAt: -1e9, brakeAt: -1e9, born: 0 });
+    const front = mk(1, 50), back = mk(2, 43);
+    front.alarm = 1e12;
+    const tr: Traffic = { d: 0, cars: [front, back], seq: 2, next: 1e12 };
+    for (let i = 0; i < 8 * 4 * 3; i++) stepTraffic(tr, 600 + i * 0.25, 0.25, 7, []);
+    expect(back.pos.x).toBeGreaterThan(front.pos.x + VEH.car.len);
+  });
   it('a van is tall: it hides you from someone across the street; a car does not', () => {
     const van: Vehicle = { id: 1, kind: 'van', paint: 0, pos: { x: 50, y: 50 }, dir: 0, route: [], v: 0, to: null, held: 0, honkAt: -1e9, brakeAt: -1e9, born: 0 };
     const tr: Traffic = { d: 0, cars: [van], seq: 1, next: 1e9 };

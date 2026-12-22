@@ -35,6 +35,9 @@ export const TRAFFIC = {
   honkAfter: 1.2, honkEvery: 6,
   /** Stuck behind another vehicle this long, it squeezes through (nothing ever jams for good). Behind a person: `ghostPerson`. */
   ghost: 6, ghostPerson: 10,
+  /** Once it squeezes through, it keeps going through for this long (game minutes: 1 s at 1×) and on while it still
+   *  overlaps another vehicle, so two that block each other never stand nose to nose for good (owner QA, round 7). */
+  ghostFor: 8,
   /** A stop at the curb lasts this long (a passenger gets out). */
   stop: [3, 6] as const,
   /** A hacked car alarm (sim.ts): the car stands with its hazards on and its horn going this long. */
@@ -80,6 +83,8 @@ export type Vehicle = {
   bay?: boolean;
   /** A friend's car waiting at the curb to give you a lift (sim.ts liftCar). */
   lift?: boolean;
+  /** Squeezing through what holds it up (see `TRAFFIC.ghostFor`): until when, and whether through people too. */
+  phase?: { until: number; people: boolean };
   /** How far out it has pulled to pass one standing at the curb (0 to 1, see `drawnAt`). */
   swerve?: number;
 };
@@ -348,6 +353,15 @@ export function vehFade(d: number, v: Vehicle, tm: number): number {
   const pocket = gateAt(d, v.pos) ? Math.max(0, Math.min(1, (1 - gateDepth(d, v.pos)) / 0.6)) : 1;
   return Math.min(pocket, v.curb ? Math.min(1, (tm - v.born) / TRAFFIC.fadeIn) : 1);
 }
+/** Do two vehicles' outlines overlap? (Their boxes, checked both ways round.) */
+function overlaps(v: Vehicle, o: Vehicle): boolean {
+  const inside = (a: Vehicle, b: Vehicle) => {
+    const ub = fwd(b), rb = { x: -ub.y, y: ub.x }, hl = VEH[b.kind].len / 2, hw = VEH[b.kind].wid / 2;
+    for (const [sa, sc] of [[0, 0], [-hl, -hw], [-hl, hw], [hl, -hw], [hl, hw]]) if (under(a, { x: b.pos.x + ub.x * sa + rb.x * sc, y: b.pos.y + ub.y * sa + rb.y * sc })) return true;
+    return false;
+  };
+  return inside(v, o) || inside(o, v);
+}
 const angDiff = (a: number, b: number) => { let x = b - a; while (x > Math.PI) x -= 2 * Math.PI; while (x < -Math.PI) x += 2 * Math.PI; return x; };
 
 // ---------- stepping ----------
@@ -433,7 +447,12 @@ export function stepTraffic(tr: Traffic, tm: number, dt: number, seed: number, p
     }
     // What's ahead in my lane: the nearest gap to a vehicle or a person.
     let gapCar = Infinity, gapPerson = Infinity, person: Person | null = null, passing = false;
-    const ghost = v.held >= (v.heldBy === 'person' ? TRAFFIC.ghostPerson : TRAFFIC.ghost);
+    // Held up too long: squeeze through for a moment (a single step through would just stop it again, nose to nose).
+    if (v.held >= (v.heldBy === 'person' ? TRAFFIC.ghostPerson : TRAFFIC.ghost)) { v.phase = { until: tm + TRAFFIC.ghostFor, people: v.heldBy === 'person' }; v.held = 0; }
+    if (v.phase && tm >= v.phase.until) {
+      if (tr.cars.some((o) => o !== v && overlaps(v, o))) v.phase.until = tm + dt;
+      else v.phase = undefined;
+    }
     for (const o of tr.cars) {
       if (o === v) continue;
       // One standing at the curb (a drop-off, a van loading, a car waiting for you) isn't in the way: pull out and pass it.
@@ -461,7 +480,7 @@ export function stepTraffic(tr: Traffic, tm: number, dt: number, seed: number, p
       const g = q.a - half;
       if (g < gapPerson) { gapPerson = g; person = p; }
     }
-    if (ghost) { gapCar = Infinity; if (v.heldBy === 'person') gapPerson = Infinity; }
+    if (v.phase) { gapCar = Infinity; if (v.phase.people) gapPerson = Infinity; }
     const top = S.speed * (v.mine ? TRAFFIC.mine : 1);
     let want = v.alarm && tm < v.alarm ? 0 : top;
     // Slow into a turn.
