@@ -52,7 +52,7 @@ export function RewardStrip() {
   if (!x) return null;
   const breathing = x.sprint || x.breath < 1;
   const levelHint: HintBody = { title: t('Level {0}', x.level), icon: 'star', tone: T.mint, text: t('Street XP: slipping past hunters, good chats, new looks, lost chases and shards all pay. Each level installs an implant for this run.') };
-  const coverHint: HintBody = { title: t('Cover ×{0}', x.cover), icon: 'hide', tone: T.mint, text: t('Stay in character and every XP gain is multiplied, up to ×5. Anything odd, or a chase, drops it to ×1.') };
+  const coverHint: HintBody = { title: t('Cover ×{0}', x.cover), icon: 'hide', tone: T.mint, text: t('Stay in character and risky moves pay more XP: close calls, jack-ins, thefts and shards, up to double at ×5. Anything odd, or a chase, drops it to ×1.') };
   const buffs = x.buffs.map((b) => (
     <Info key={b.j} hint={{ title: JOKER_DEFS[b.j].name, sub: t('{0} left', fmtLeft(b.left)), icon: JOKER_DEFS[b.j].icon, tone: T.amber, text: JOKER_DEFS[b.j].text }} label={t('{0}, {1} left', JOKER_DEFS[b.j].name, fmtLeft(b.left))} style={{ flexDirection: 'row', alignItems: 'center', gap: u(2) }}>
       <Icon e={JOKER_DEFS[b.j].icon} size="xs" color={T.amber} />
