@@ -29,10 +29,10 @@ const inv = (m: M): M => {
 /** 2D affine (a b c d e f) as Skia's 3×3 row-major matrix. */
 const sk = (m: M) => [m[0], m[2], m[4], m[1], m[3], m[5], 0, 0, 1];
 
-/** A radial gradient, resolved to a Skia shader when it's used. */
+/** A radial (6 numbers) or linear (4) gradient, resolved to a Skia shader when it's used. */
 export class SkGradient {
   stops: [number, string][] = [];
-  constructor(readonly g: [number, number, number, number, number, number]) {}
+  constructor(readonly g: [number, number, number, number, number, number] | [number, number, number, number]) {}
   addColorStop(o: number, c: string) { this.stops.push([o, c]); }
 }
 
@@ -200,11 +200,17 @@ export class Skia2D {
       paint.setColor(S.Color(style));
       paint.setAlphaf(this.alphaOf(style) * this.st.globalAlpha);
     } else {
-      const [x0, y0, r0, x1, y1, r1] = style.g;
       const stops = [...style.stops].sort((a, b) => a[0] - b[0]);
       paint.setColor(S.Color('#000'));
       paint.setAlphaf(this.st.globalAlpha);
-      paint.setShader(S.Shader.MakeTwoPointConicalGradient(S.Point(x0, y0), r0, S.Point(x1, y1), r1, stops.map((x) => S.Color(x[1])), stops.map((x) => x[0]), TILE_CLAMP as never));
+      const cols = stops.map((x) => S.Color(x[1])), at = stops.map((x) => x[0]);
+      if (style.g.length === 4) {
+        const [x0, y0, x1, y1] = style.g;
+        paint.setShader(S.Shader.MakeLinearGradient(S.Point(x0, y0), S.Point(x1, y1), cols, at, TILE_CLAMP as never));
+      } else {
+        const [x0, y0, r0, x1, y1, r1] = style.g;
+        paint.setShader(S.Shader.MakeTwoPointConicalGradient(S.Point(x0, y0), r0, S.Point(x1, y1), r1, cols, at, TILE_CLAMP as never));
+      }
     }
     paint.setBlendMode((BLEND[this.st.composite] ?? BLEND_SRC_OVER) as never);
     const sh = this.st.shadowBlur > 0 || this.st.shadowOffsetX || this.st.shadowOffsetY;
@@ -235,7 +241,7 @@ export class Skia2D {
   strokeRect(x: number, y: number, w: number, h: number) { this.beginPath(); this.rect(x, y, w, h); this.stroke(); }
   clearRect(x: number, y: number, w: number, h: number) { const S = this.env.Skia, p = S.Paint(); p.setBlendMode(0 as never); this.canvas.drawRect(S.XYWHRect(x, y, w, h), p); }
   createRadialGradient(x0: number, y0: number, r0: number, x1: number, y1: number, r1: number) { return new SkGradient([x0, y0, r0, x1, y1, r1]) as unknown as CanvasGradient; }
-  createLinearGradient(): CanvasGradient { throw new Error('createLinearGradient is not used by the renderer'); }
+  createLinearGradient(x0: number, y0: number, x1: number, y1: number) { return new SkGradient([x0, y0, x1, y1]) as unknown as CanvasGradient; }
 
   // ----- text -----
   measureText(t: string) { return { width: this.text.get(this.st.font, t, '#000').getMaxIntrinsicWidth() } as TextMetrics; }

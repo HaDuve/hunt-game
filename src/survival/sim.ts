@@ -213,7 +213,7 @@ export const TIERS: { name: string; verbs: NpcVerb[] }[] = localize([
   { name: 'Talking', verbs: ['chat', 'water', 'food', 'copy', 'couch'] },
   { name: 'Friends', verbs: ['lift'] },
   { name: 'Loyal', verbs: [] },
-]);
+], ['verbs']); // ids, not text: "water" is also a word we translate
 
 export type Role = 'worker' | 'cleaner' | 'visitor' | 'local';
 export type Look = Role | 'hacker';

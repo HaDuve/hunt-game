@@ -15,7 +15,8 @@ import { Icon } from './Icon';
 import { RING } from './focus';
 import { A, font, r, T, type, u, useViewport } from './theme';
 import { useGame, useGameObj } from './useGame';
-import { t, localize } from '../../../src/survival/i18n';
+import { t } from '../../../src/survival/i18n';
+import { dollhouse, PAL } from '../../../src/survival/dollhouse/look';
 
 export const TONE: Record<Tone, string> = { good: T.mint, warn: T.warn, danger: T.danger, calm: T.cyan, love: T.magenta };
 const DANGER_TONE = { ok: T.mint, low: T.warn, last: T.danger } as const;
@@ -55,8 +56,12 @@ export function TalkStrip({ npc, st, compact }: { npc: number; st: TalkStatus; c
   const ch = useChanges(npc, st);
   // One row of four where the dock is wide enough; a 2×2 grid on a phone, so nothing wraps unevenly.
   const wide = useViewport().width >= 480;
-  // Readouts, not buttons (owner, Dec 2026): no boxes, only hairlines between them.
-  const cell = (i: number): ViewStyle | undefined => compact ? undefined : wide
+  // Readouts, not buttons (owner, Dec 2026): no boxes, only hairlines between them. The dollhouse look sinks each into a
+  // shallow dark well instead, so it still can't be taken for one of the raised keys below it.
+  const doll = dollhouse();
+  const cell = (i: number): ViewStyle | undefined => compact ? undefined : doll
+    ? { flexGrow: 1, flexBasis: wide ? 'auto' : '45%', backgroundColor: PAL.ink, borderRadius: u(9), borderTopWidth: 2, borderColor: PAL.rubber }
+    : wide
     ? { flexGrow: 1, borderLeftWidth: i ? 1 : 0, borderColor: T.line }
     : { width: '50%', borderLeftWidth: i % 2 ? 1 : 0, borderTopWidth: i > 1 ? 1 : 0, borderColor: T.line };
   const chip = (stat: TalkStat, body: React.ReactNode, danger = false) => (
@@ -77,7 +82,7 @@ export function TalkStrip({ npc, st, compact }: { npc: number; st: TalkStatus; c
           <Animated.View style={[{ flexDirection: 'row', gap: u(compact ? 2 : 3) }, last ? blink(900, 0.4) : null]}>
             {Array.from({ length: p.max }, (_, i) => (
               <View key={i} style={[{ width: u(compact ? 9 : 13), height: u(compact ? 7 : 10), borderRadius: u(2), borderWidth: 1 },
-                i < p.left ? { backgroundColor: pTone, borderColor: pTone, boxShadow: `0 0 6px ${pTone}99` } : { backgroundColor: 'transparent', borderColor: A.white(0.22), borderStyle: 'dashed' }]} />
+                i < p.left ? (doll ? { ...bead, backgroundColor: pTone, borderColor: pTone } : { backgroundColor: pTone, borderColor: pTone, boxShadow: `0 0 6px ${pTone}99` }) : doll ? { ...bead, backgroundColor: PAL.plum, borderColor: PAL.plumMid } : { backgroundColor: 'transparent', borderColor: A.white(0.22), borderStyle: 'dashed' }]} />
             ))}
           </Animated.View>
           {compact ? null : <Text style={[type.num('sm', '800'), { color: pTone }]}>{p.left}/{p.max}</Text>}
@@ -100,10 +105,10 @@ export function TalkStrip({ npc, st, compact }: { npc: number; st: TalkStatus; c
     );
   }
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'stretch', borderTopWidth: 1, borderBottomWidth: 1, borderColor: T.line }}>
+    <View style={[{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'stretch' }, doll ? { gap: u(5) } : { borderTopWidth: 1, borderBottomWidth: 1, borderColor: T.line }]}>
       {chip('tier', <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(5) }}>
         <Text style={font('md', '800', { color: T.ink })}>{st.tierName}</Text>
-        <View style={{ flexDirection: 'row', gap: u(2) }}>{[0, 1, 2, 3].map((i) => <View key={i} style={{ width: u(4), height: u(9), borderRadius: u(1), backgroundColor: i <= st.tier ? T.cyan : A.white(0.14) }} />)}</View>
+        <View style={{ flexDirection: 'row', gap: u(2) }}>{[0, 1, 2, 3].map((i) => <View key={i} style={{ width: u(4), height: u(9), borderRadius: u(1), backgroundColor: i <= st.tier ? T.cyan : doll ? PAL.plumMid : A.white(0.14) }} />)}</View>
       </View>)}
       {chip('heart', hearts)}
       {chip('patience', bar, last)}
@@ -113,7 +118,8 @@ export function TalkStrip({ npc, st, compact }: { npc: number; st: TalkStatus; c
   );
 }
 
-const KICKER: Record<TalkStat, string> = localize({ tier: 'Stage', heart: 'Like', patience: 'Patience', mood: 'Mood' });
+/** The small headings. Not a localize() table: that skips a key named `mood`, so it stayed English. */
+const kicker = (stat: TalkStat) => (stat === 'tier' ? t('Stage') : stat === 'heart' ? t('Like') : stat === 'patience' ? t('Patience') : t('Mood'));
 /** One meter: hover, tap or long-press shows its card; `active` (a controller's pick) shows it until it moves on. */
 function StatChip({ stat, label, card, active, compact, danger, style, children }: { stat: TalkStat; label: string; card: HintBody; active: boolean; compact?: boolean; danger?: boolean; style?: ViewStyle; children: React.ReactNode }) {
   const h = useHint(card);
@@ -124,17 +130,25 @@ function StatChip({ stat, label, card, active, compact, danger, style, children 
   return (
     <Pressable ref={setRef as never} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={t('Shows what changes this')}
       onHoverIn={() => h.hoverIn(HINT.infoHoverMs)} onHoverOut={h.hoverOut} onPress={h.toggle} onLongPress={h.touch}
-      style={(st) => [{ justifyContent: 'center', gap: u(2), borderRadius: compact ? u(r.xs) : 0, backgroundColor: (st as { hovered?: boolean }).hovered ? A.white(0.06) : danger ? A.danger(0.12) : 'transparent' },
+      style={(st) => [{ justifyContent: 'center', gap: u(2), borderRadius: compact ? u(r.xs) : dollhouse() ? u(9) : 0, backgroundColor: (st as { hovered?: boolean }).hovered ? A.white(0.06) : danger ? A.danger(0.12) : 'transparent' },
         compact ? { paddingHorizontal: u(3), height: u(22) } : { paddingHorizontal: u(8), paddingVertical: u(5), minHeight: u(40) },
-        WEB ? ({ cursor: 'help' } as unknown as ViewStyle) : null, style, active ? RING : null]}>
-      {compact ? null : <Text style={type.tele('micro', dangerKicker ? T.danger : T.muted)}>{dangerKicker ? t('Last one') : KICKER[stat]}</Text>}
+        WEB ? ({ cursor: 'help' } as unknown as ViewStyle) : null, style, danger && !compact && dollhouse() ? { backgroundColor: T.dangerWell, borderColor: A.danger(0.35) } : null, active ? RING : null]}>
+      {compact ? null : <Text style={type.tele('micro', dangerKicker ? T.danger : T.muted)}>{dangerKicker ? t('Last one') : kicker(stat)}</Text>}
       {children}
-      {dangerKicker && !compact ? <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundColor: A.danger(0.35) }, flash]} /> : null}
+      {dangerKicker && !compact ? <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, borderRadius: dollhouse() && !compact ? u(9) : 0, backgroundColor: A.danger(0.35) }, flash]} /> : null}
     </Pressable>
   );
 }
 
+/** The dollhouse look's beads: a light top edge and a dark foot, like everything else in the kit. */
+const bead: ViewStyle = { borderRadius: u(4), boxShadow: `inset 0 1px 0 ${A.white(0.45)}, inset 0 -2px 0 ${A.black(0.22)}` };
 function Heart({ on, size }: { on: boolean; size: number }) {
+  if (dollhouse()) return (
+    <Svg width={u(size)} height={u(size)} viewBox="0 0 24 24">
+      <Path d={HEART} fill={on ? T.magenta : PAL.plum} stroke={on ? PAL.cream : PAL.plumMid} strokeWidth={2.2} strokeLinejoin="round" />
+      {on ? <Path d="M7 10.2c.2-1.3 1-2 2.2-2" fill="none" stroke={PAL.cream} strokeWidth={2} strokeLinecap="round" /> : null}
+    </Svg>
+  );
   return (
     <Svg width={u(size)} height={u(size)} viewBox="0 0 24 24">
       <Path d={HEART} fill={on ? T.magenta : 'none'} stroke={on ? T.magenta : A.white(0.3)} strokeWidth={2} />

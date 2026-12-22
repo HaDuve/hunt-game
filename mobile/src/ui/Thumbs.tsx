@@ -148,7 +148,7 @@ function ThumbMenu({ menu, page, setPage, style }: { menu: { title: string; talk
                 DOLL ? (it.locked ? { ...well(HR.key), borderColor: 'transparent' } : { ...hudKey({ hov: hovered, down: pressed, tone: it.busy ? T.cyan : undefined }), marginBottom: u(3) }) : null,
                 menu.sel === i && g.padUsed && { outlineWidth: 2, outlineColor: T.amber, outlineStyle: 'solid', outlineOffset: u(1) } as never,
                 !DOLL && pressed && !it.locked && { transform: [{ scale: 0.95 }] }]}>
-              <Icon e={it.icon} size={cellH > 60 ? 'xl' : 'lg'} color={it.locked ? T.faint : T.cyan} />
+              <Icon e={it.icon} size={cellH > 60 && !DOLL ? 'xl' : 'lg'} color={it.locked ? T.faint : T.cyan} />
               <Text numberOfLines={rows === 2 ? 4 : 2} style={font(DOLL ? 'micro' : 'xs', DOLL ? '700' : '600', { textAlign: 'center', lineHeight: u(11.5), color: it.locked ? T.muted : T.ink })}>{it.label}</Text>
             </Pressable>
           </Animated.View>

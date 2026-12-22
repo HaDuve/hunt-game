@@ -169,7 +169,53 @@ Not tested on a real phone. People need float textures read in the vertex shader
 | Title scene, portraits and crew pictures in the same look | medium |
 | A setting in the native apps (today the switch exists on web only) | small |
 
-## 16. Menus and full screens
+## 16. Icons
+
+`iconArt.ts` holds every icon as flat layers on a 24-unit grid. `<Icon>`, `<IconG>` and `<IconText>` in the UI and `drawGlyph` in the world draw it by themselves when the look is on, so call sites never change. Names are the ones in `../icons.ts`; `VERB_ART` is the one table for what each action shows.
+
+| Rule | How |
+|---|---|
+| A small clay model, not a line drawing | `clay` body: ink edge 2, corners rounded 1.2, top 34 % lighter, foot 30 % toward ink |
+| One object, one idea | Three to six layers. It has to read at 16 px; whatever doesn't, goes |
+| Same palette, same roles | People and home things warm, tech teal, violet and neon cyan. Bodies stay light enough for a dark panel |
+| Danger red | Hunters, alarms and an angry face only. Other reds are clay |
+| Moods | One face each, told apart by colour and expression: green likes you, sand neutral, amber suspicious, red hostile, pink loyal, violet tired |
+| Simple signs (chevron, check, plus, star, play…) | One chunky shape in the caller's colour (`TONE`) |
+| State | Muted fades a little, faint fades a lot, danger adds a red rim, dark ink on a bright button gets the one-colour glyph |
+| Never | Letters, gradients across a face, detail thinner than 1 unit, a system emoji |
+
+Adding one: draw it in `ICON_ART`, map its emoji in `EMOJI_ART` if it has one, and run `icons.test.ts` (it checks the grid, the coverage of every hack, mod and implant, and that menus and the progress ring agree).
+
+Scores by a fresh reviewer who saw only the pictures (8 = would ship). Eight more icons were redrawn after round 2 without a new score.
+
+| Round | Cohesion | Silhouette | Colour | Craft | Cyberpunk meets Sims | Small sizes |
+|---|---|---|---|---|---|---|
+| 1 | 8.5 | 7.5 | 8 | 7.5 | 7.5 | 7 |
+| 2 | 8.5 | 8 | 8 | 8 | 7.5 | 7.5 |
+
+Cost: 0.08 ms to paint one clay icon in the world against 0.01 ms for a line glyph (software canvas), so ten mood badges add about 0.7 ms a frame.
+
+## 17. Bubbles and labels
+
+Code: `bubbles.ts`. The renderer says what floats over whom; that file stacks, places and draws it.
+
+| Thing | Look | Says |
+|---|---|---|
+| Speech | Cream card, plum ink, fat bent tail | The foot and tail are the speaker's colour: cream for passers-by, green for a contact, magenta for the fixer, hood colour for hackers, danger red for hunters |
+| Radio | Plum handset, danger-red edge, cut corners, mono words, antenna with a blinking lamp, jagged stem | Only hunters. The flash at the top of the screen is the same handset |
+| Name | Enamel tag: one colour, dark foot, light top edge | Ink is white or plum, whichever reads on that colour |
+| Mood, sign | Enamel pin: cream face, coloured rim, a point down | Green friendly, magenta loyal, amber wary or worn, clay angry, cream neutral |
+| Time running out | Dial: dark face, lit ring | Mint is yours, amber then danger is a local calling you in |
+| Off-screen | A drop of colour that points the way | Never on top of another one |
+| Talk meters | Shallow dark wells, never raised | Readouts, not keys |
+
+1. **Interface size, not camera size.** A tag is 10.5 px and a line 12.5 px of the interface at any zoom; only the Interface size setting grows them.
+2. **Nothing covers what it talks about.** Order over a head: pin, name, bubble. A bubble moves up or aside for names, other bubbles, arrows, you and hunters, and stays on screen.
+3. **Words wrap, they are never squeezed.** Up to three lines.
+4. **Tails go under tags, tags under cards.**
+5. No blur and no gradients here: these are drawn every frame, on phones too.
+
+## 18. Menus and full screens
 
 Title, save slots, settings, leaderboard, loadout, deploy map, city map, level-up, debrief, spoils, finale, intro frame. Tokens in `mobile/src/ui/theme.ts` switch by themselves; `DOLL` is only for shape and layout.
 
@@ -187,7 +233,7 @@ Title, save slots, settings, leaderboard, loadout, deploy map, city map, level-u
 
 Pictures of every screen: `mobile/test/e2e/menus.cjs`.
 
-## 17. HUD
+## 19. HUD
 
 The bars, dock, choice sheet, thumb controls, log, hack hand, tips and hover cards. Parts live in `mobile/src/ui/hudLook.tsx`, on top of the shared surfaces and keys in `theme.ts` and `kit.tsx`.
 
