@@ -322,7 +322,10 @@ export function local(v: Vehicle, p: Pos): { a: number; c: number } {
 }
 /** Whether tile p is under vehicle v, with `pad` tiles to spare. */
 export function under(v: Vehicle, p: Pos, pad = 0): boolean {
-  const q = local(v, p), s = VEH[v.kind];
+  const s = VEH[v.kind], far = (s.len + s.wid) / 2 + 2 * pad;
+  // Too far off whichever way it's turned (nearly always): no need to turn anything.
+  if (Math.abs(p.x - v.pos.x) > far || Math.abs(p.y - v.pos.y) > far) return false;
+  const q = local(v, p);
   return Math.abs(q.a) <= s.len / 2 + pad && Math.abs(q.c) <= s.wid / 2 + pad;
 }
 /** The vehicle standing on tile p (with `pad` to spare), if any. */
@@ -462,7 +465,11 @@ export function stepTraffic(tr: Traffic, tm: number, dt: number, seed: number, p
         if (q.a > -VEH[o.kind].len && q.a < TRAFFIC.look + VEH[o.kind].len && Math.abs(q.c) < 1.2) passing = true;
         if (Math.abs(q.c) < 1.2) continue;
       }
-      const os = VEH[o.kind], ou = fwd(o), oh = os.len / 2;
+      const os = VEH[o.kind], oh = os.len / 2;
+      // Wholly behind me or beside my lane whichever way it's turned: not in the way.
+      const ox = o.pos.x - v.pos.x, oy = o.pos.y - v.pos.y;
+      if (ox * u.x + oy * u.y < -oh - 0.01 || Math.abs(oy * u.x - ox * u.y) > S.wid / 2 + os.wid / 2 + 0.21 + oh) continue;
+      const ou = fwd(o);
       // The other's front, middle and back.
       for (const s of [-oh, 0, oh]) {
         const q = local(v, { x: o.pos.x + ou.x * s, y: o.pos.y + ou.y * s });
@@ -475,9 +482,9 @@ export function stepTraffic(tr: Traffic, tm: number, dt: number, seed: number, p
     }
     for (const p of people) {
       if (p.who === 'runner' && (rider === v.id || v.mine)) continue;
-      const q = local(v, p.pos);
-      if (q.a <= -half * 0.5 || Math.abs(q.c) >= S.wid / 2 + TRAFFIC.margin) continue;
-      const g = q.a - half;
+      const dx = p.pos.x - v.pos.x, dy = p.pos.y - v.pos.y, a = dx * u.x + dy * u.y;
+      if (a <= -half * 0.5 || Math.abs(-dx * u.y + dy * u.x) >= S.wid / 2 + TRAFFIC.margin) continue;
+      const g = a - half;
       if (g < gapPerson) { gapPerson = g; person = p; }
     }
     if (v.phase) { gapCar = Infinity; if (v.phase.people) gapPerson = Infinity; }

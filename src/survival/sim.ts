@@ -1810,6 +1810,8 @@ function stepIn(s: SimState, h: Hunter, pocket: Pos | null): Pos | null {
 /** Passers-by (owner, Dec 2026): now and then someone from next door comes in by one road and leaves by another, and the
  *  walkers keep their distance from everyone. Their own dice (hashed from the run and the clock), so they change nothing. */
 const PASSER_LOOKS: Walker['look'][] = ['worker', 'visitor', 'local', 'cleaner'];
+/** Far from everyone: a gap in the list of who stands where. */
+const NOWHERE: Pos = { x: -1e9, y: -1e9 };
 /** Crowds (owner QA, Dec 2026, transit.ts crowdFor): how many and how often follow the district and the hour; some come
  *  in by a road, some up out of the metro (in twos and threes at rush hour), and leave by a road out or the metro. */
 function runWalkers(s: SimState, dt: number) {
@@ -1840,7 +1842,14 @@ function runWalkers(s: SimState, dt: number) {
   const others: Pos[] = [s.runner.pos, ...s.npcs.filter((n) => !npcInBed(s, n)).map((n) => n.pos), ...huntersHere(s).map((h) => h.pos)];
   for (const x of s.rivals ?? []) if (x.body && x.d === s.d) others.push(x.body.pos);
   const cars = s.traffic, blocked = cars && cars.cars.length ? (p: Pos) => !!vehicleAt(cars, p, BODIES.car) : undefined;
-  for (const w of [...ws]) if (stepWalker(g, w, dt, [...others, ...ws.filter((o) => o !== w).map((o) => o.pos)], blocked)) ws.splice(ws.indexOf(w), 1);
+  // Everyone walks in turn and minds where the others stand by now, but not their own spot.
+  const first = others.length;
+  for (const w of ws) others.push(w.pos);
+  for (const [i, w] of [...ws].entries()) {
+    others[first + i] = NOWHERE;
+    const gone = stepWalker(g, w, dt, others, blocked);
+    if (gone) ws.splice(ws.indexOf(w), 1); else others[first + i] = w.pos;
+  }
 }
 
 /** Grab a van's back step, or set off a car's alarm (traffic, owner QA, Dec 2026). */

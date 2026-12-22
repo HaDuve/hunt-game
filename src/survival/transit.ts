@@ -135,7 +135,7 @@ export function stepWalker(g: Grid, w: Walker, dt: number, others: readonly Pos[
   }
   const next = w.path[0];
   // Someone in the way, or a car going past (they wait at the curb).
-  const crowded = (p: Pos) => !!blocked?.(p) || others.some((o) => dist(o, p) < TRANSIT.gap && dist(o, w.pos) > 0.01 && dist(o, p) < dist(o, w.pos) + 0.01);
+  const crowded = (p: Pos) => !!blocked?.(p) || others.some((o) => Math.abs(o.x - p.x) < TRANSIT.gap && dist(o, p) < TRANSIT.gap && dist(o, w.pos) > 0.01 && dist(o, p) < dist(o, w.pos) + 0.01);
   if (crowded(next)) {
     w.waited += dt;
     if (w.waited < TRANSIT.wait) return false;
