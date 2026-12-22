@@ -1,0 +1,298 @@
+// The static half of the look: houses, the café, street furniture and kerbs, all merged into the district's one mesh.
+// Shapes, footprints and roof heights come from the same data as today's look (render.ts scene3D), so play is unchanged.
+import { blend } from '../neon';
+import { hash } from '../props';
+import type { Bld, RecBox, Scene3D } from '../render3d';
+import type { Piece } from '../dressing';
+import { Clay, type Paint, type V3 } from './clay';
+import { PAL } from './look';
+import { bench, booth, clothesBin, crates, cup, dumpster, dumpsterLid, fountain, lamp, parasol, parkedVan, planter, stool } from './props';
+import { icon, signFace, wallSign } from './signs';
+
+/** What scene3D adds for this look: the furniture by cell, rooms with their open sides (N 1, E 2, S 4, W 8), and kerbs. */
+export type Town = {
+  props: { kind: 'B' | 'b' | 'T' | 'K' | 'C' | 'F' | 'V' | 'W'; x: number; y: number }[];
+  rooms: { x: number; y: number; tm: string; open: number }[];
+  kerbs: { x: number; y: number; side: 0 | 1 | 2 | 3; from: number; to: number }[];
+  corners: { x: number; y: number }[];
+};
+export type Win = { x: number; z: number; h: number; c: string };
+const SH = 0.2 / 0.61237;
+const rnd = (a: number, b: number, c: number) => hash(a, b, 900 + c);
+
+/** House colours: the district's own wall pulled toward plaster, so neighbours stay in one family and signs do the shouting. */
+export const plaster = (c: string) => blend(blend(c, '#b9a3a8', 0.42), '#e8c9a8', 0.12);
+const CAFE_WALL = '#b7664d';
+
+export class TownBuilder {
+  k = new Clay(); lids = new Clay(); wins: Win[] = [];
+  lidAt: { x: number; y: number; v0: number; n: number }[] = [];
+  private cafe = new Set<string>();
+  /** Walls that carry a ladder or a neon sign: nothing else hangs there. */
+  private ladders = new Set<string>(); private signAt = new Map<string, Piece>();
+  constructor(private sc: Scene3D, private town: Town, private st: (x: number, y: number) => number, private pieces: readonly Piece[]) {
+    for (const l of sc.gear?.ladders ?? []) this.ladders.add(`${l.cell.x},${l.cell.y},${l.face === 'S' ? 0 : 1}`);
+    for (const p of pieces) if (p.kind === 'sign' && p.glow) { const key = `${p.cell},${p.x0 >= p.cell[0] + 1 ? 1 : 0}`; if (!this.ladders.has(key)) this.signAt.set(key, p); }
+    for (const r of town.rooms) if (r.tm === 'c') { this.cafe.add(`${r.x},${r.y}`); for (const [dx, dy, b] of [[0, -1, 1], [1, 0, 2], [0, 1, 4], [-1, 0, 8]]) if (r.open & b) this.cafe.add(`${r.x + dx},${r.y + dy}`); }
+  }
+  isCafe(b: { x: number; y: number }) { return this.cafe.has(`${b.x},${b.y}`); }
+  wallColour(b: Bld) { return this.isCafe(b) ? CAFE_WALL : b.shop ? blend(plaster(b.wall), b.stripe, 0.18) : plaster(b.wall); }
+  /** The flat top of a block whose walls are down: a quiet plum slab, never a colour of its own. */
+  cutColour(b: Bld) { return blend(this.wallColour(b), PAL.plumMid, 0.6); }
+  roofColour(b: Bld) { return blend(blend(b.roof, PAL.plumMid, 0.55), '#a08aa0', 0.15); }
+  /** Draw in a wall's frame: u along it, v up, z out of it. Face 0 looks south, 1 east. */
+  private wall(b: { x: number; y: number }, f: 0 | 1, draw: () => void) { this.k.at(f ? [b.x + 1, 0, b.y + 1] : [b.x, 0, b.y + 1], draw, [0, f ? Math.PI / 2 : 0, 0]); }
+  private cellOf(b: { x: number; y: number }, mode: number): V3 { return [(b.x + 0.5) / this.sc.CW, (b.y + 0.5) / this.sc.CH, mode]; }
+
+  building(b: Bld) {
+    const { k, st } = this, { x, y } = b, H = b.st * SH, wall = this.wallColour(b), cafe = this.isCafe(b), trim = cafe ? PAL.cream : blend(wall, PAL.cream, 0.55), dark = blend(wall, PAL.plum, 0.55);
+    k.cell = this.cellOf(b, 1);
+    // Cornice: a bevelled lip that overhangs a little, so every roofline has a soft, chunky edge.
+    const low = (dx: number, dy: number) => st(x + dx, y + dy) < b.st, o = 0.022, t = 0.06, h = 0.055, c: Paint = { c: trim, r: 0.014, hi: 0.3, foot: 0.8 };
+    if (low(0, 1)) k.box(x - (low(-1, 0) ? o : 0), H - 0.03, y + 1 - t, x + 1 + (low(1, 0) ? o : 0), H + h, y + 1 + o, c);
+    if (low(1, 0)) k.box(x + 1 - t, H - 0.03, y - (low(0, -1) ? o : 0), x + 1 + o, H + h, y + 1 - (low(0, 1) ? t : 0), c);
+    if (low(0, -1)) k.box(x, H, y - o, x + 1, H + h, y + t, c);
+    if (low(-1, 0)) k.box(x - o, H, y, x + t, H + h, y + 1, c);
+    // Some blocks run a neon line under the cornice, as today.
+    if (b.neon) { const n: Paint = { c: blend(b.neon, '#ffffff', 0.25), glow: b.neon, foot: 1 }; if (low(0, 1)) k.tube([[x, H - 0.05, y + 1.028], [x + 1, H - 0.05, y + 1.028]], 0.011, n, 4); if (low(1, 0)) k.tube([[x + 1.028, H - 0.05, y + 1], [x + 1.028, H - 0.05, y]], 0.011, n, 4); }
+    const front = [st(x, y + 1), st(x + 1, y)];
+    for (const f of [0, 1] as const) {
+      const lo = front[f];
+      if (lo >= b.st) continue;
+      const seed = f ? b.seedR : b.seedL, side = f ? [st(x, y + 1), st(x, y - 1)] : [st(x - 1, y), st(x + 1, y)];
+      this.wall(b, f, () => {
+        // Quoins where the house ends, and a plinth.
+        if (!side[0]) k.box(-0.012, lo * SH, -0.05, 0.055, H - 0.03, 0.014, { c: trim, r: 0.01, foot: 0.7 });
+        if (!side[1]) k.box(0.945, lo * SH, -0.05, 1.012, H - 0.03, 0.014, { c: trim, r: 0.01, foot: 0.7 });
+        if (!lo) k.box(side[0] ? 0 : -0.016, 0, -0.02, side[1] ? 1 : 1.016, 0.055, 0.02, { c: dark, r: 0.01, foot: 0.6 });
+        if (b.noWin) return;
+        if (b.shop) { if (cafe) this.cafeWall(b, f, H, f ? b.doorR : b.doorL); else this.shopWall(b, f, H, f ? b.doorR : b.doorL); return; }
+        // Floors the height of people, not of today's half-size storeys.
+        const n = Math.max(1, Math.round(H / 0.6)), fh = H / n, key = `${x},${y},${f}`, bare = this.ladders.has(key), sg = this.signAt.get(key), board = sg && n > 1 && !bare && (n - 1) * fh >= lo * SH ? n - 1 : -1;
+        for (let i = 0; i < n; i++) {
+          const v0 = i * fh; if (v0 + 0.02 < lo * SH) continue;
+          if (i > 0) k.box(0, v0 - 0.014, -0.02, 1, v0 + 0.014, 0.016, { c: trim, r: 0.008 });
+          if (i === board) wallSign(k, 0.5, v0 + fh * 0.52, sg!.glow!, sg!.on ?? 0, x * 7 + y, true);
+          else if (i === 0 && fh > 0.4 && !bare) this.groundFloor(b, f, fh, seed, trim, dark); else this.window(b, f, 0.5, v0 + fh * 0.24, 0.42, fh * 0.54, seed + i * 13, trim, i, bare);
+        }
+        if (sg && board < 0) wallSign(k, 0.93, H - 0.27, sg.glow!, sg.on ?? 0, x * 7 + y, false);
+        if (bare || board >= 0) return;
+        const r = rnd(x, y, 10 + f);
+        if (r < 0.3 && !lo) { const u = side[0] ? 0.05 : 0.09; k.tube([[u, 0.02, 0.03], [u, H - 0.02, 0.03]], 0.016, { c: dark, foot: 0.8 }, 5); for (const v of [0.2, H * 0.6]) k.box(u - 0.026, v, 0, u + 0.026, v + 0.02, 0.05, { c: PAL.steel, r: 0.005 }); }
+        else if (r < 0.52) this.cable(H, seed);
+      });
+    }
+    this.roof(b, H, wall, trim);
+  }
+  /** One chunky window: frame, sill, two panes with a reflection by day and a room behind them at night. */
+  private window(b: Bld, f: 0 | 1, u: number, v: number, w: number, h: number, seed: number, trim: string, floor: number, plain = false) {
+    const { k } = this, lit = rnd(seed, floor, 1) < 0.5, cool = rnd(seed, floor, 2) < 0.14, g = lit ? (cool ? '#54b7c9' : PAL.room) : undefined, x0 = u - w / 2, x1 = u + w / 2, v1 = v + h;
+    k.box(x0 - 0.03, v - 0.015, -0.01, x1 + 0.03, v1 + 0.03, 0.018, { c: trim, r: 0.01, foot: 0.85 });
+    const pane = lit ? blend(PAL.glass, PAL.room, 0.35) : blend(PAL.glassDark, PAL.glass, 0.35);
+    k.panel([x0, v, 0.021], [x1, v, 0.021], [x1, v1, 0.021], [x0, v1, 0.021], { c: pane, glow: g, gloss: 0.8 }, [0.62, 0.62, 1.1, 1.1]);
+    if (lit && !cool) { const cc = blend(PAL.room, ['#c9583c', '#8a5a9c', '#f4e3c8'][seed % 3], 0.6), s = 0.07; for (const [a, e, q] of [[x0, x0 + s, 0.5], [x1 - s, x1, 0.5]]) k.panel([a, v, 0.023], [e, v, 0.023], [e, v1, 0.023], [a, v1, 0.023], { c: cc, glow: blend(cc, '#000000', q) }, [0.8, 0.8, 1, 1]); }
+    else k.panel([x0 + w * 0.2, v + 0.01, 0.023], [x0 + w * 0.36, v + 0.01, 0.023], [x0 + w * 0.62, v1 - 0.01, 0.023], [x0 + w * 0.46, v1 - 0.01, 0.023], { c: PAL.glass, gloss: 0.8 });
+    k.box(u - 0.011, v, 0.015, u + 0.011, v1, 0.03, { c: trim, r: 0.004 }); k.box(x0, v + h * 0.62, 0.015, x1, v + h * 0.62 + 0.018, 0.029, { c: trim, r: 0.004 });
+    k.box(x0 - 0.05, v - 0.035, 0, x1 + 0.05, v - 0.006, 0.05, { c: trim, r: 0.01, hi: 0.3, under: true });
+    const r = rnd(seed, floor, 3);
+    if (plain) { /* a ladder climbs past: nothing in its way */ } else if (r < 0.24) { k.box(x0 - 0.01, v - 0.012, 0.03, x1 + 0.01, v + 0.04, 0.095, { c: PAL.woodDark, r: 0.01, under: true }); for (let i = 0; i < 5; i++) k.ball(x0 + 0.03 + (i * (w - 0.06)) / 4, v + 0.055 + (i % 2) * 0.014, 0.065, 0.045, 0.036, 0.034, { c: [PAL.leaf, PAL.leafLight, PAL.leafDark][i % 3], sway: 0.15 }, 6, 4); for (const i of [0, 2, 3]) k.ball(x0 + 0.05 + i * 0.1, v + 0.085, 0.085, 0.014, 0.014, 0.014, { c: seed % 2 ? '#f29bb8' : PAL.amber }, 5, 3); }
+    else if (r < 0.44) this.aircon(u + (seed % 2 ? 0.08 : -0.08), v - 0.005, 0.02);
+    if (lit) { const m: V3 = f ? [b.x + 1, 0, b.y + 1 - u] : [b.x + u, 0, b.y + 1]; this.wins.push({ x: m[0], z: m[2], h: (v + v1) / 2, c: cool ? '#5fe9ff' : '#ffd774' }); }
+  }
+  private aircon(u: number, v: number, z: number) {
+    const { k } = this; k.box(u - 0.085, v, z, u + 0.085, v + 0.11, z + 0.085, { c: PAL.steelLight, r: 0.012, hi: 0.3, under: true, foot: 0.75 });
+    k.at([u - 0.018, v + 0.055, z + 0.086], () => { k.lathe(0, 0, [[0.043, 0], [0.04, 0.004], [0, 0.002]], { c: PAL.plum, hi: 0, foot: 1 }, 9); k.box(-0.036, 0.003, -0.005, 0.036, 0.007, 0.005, { c: PAL.steel, r: 0.001 }); k.box(-0.005, 0.003, -0.036, 0.005, 0.007, 0.036, { c: PAL.steel, r: 0.001 }); }, [Math.PI / 2, 0, 0]);
+    k.bend([[u + 0.07, v + 0.03, z + 0.03], [u + 0.12, v - 0.02, 0.02], [u + 0.11, v - 0.14, 0.012]], 0.008, { c: PAL.plum }, 5, 4);
+  }
+  private cable(H: number, seed: number) { const { k } = this, a = H * (0.72 + 0.2 * rnd(seed, 1, 4)); k.bend([[0.02, a, 0.018], [0.35, a - 0.05, 0.028], [0.7, a - 0.02, 0.024], [0.99, a - 0.07, 0.018]], 0.009, { c: PAL.plum }, 7, 4); k.box(0.3, a - 0.09, 0, 0.38, a - 0.02, 0.035, { c: PAL.steel, r: 0.008, under: true }); }
+  /** Street level: a door with a step, a roller shutter, a display window or a machine, by house. */
+  private groundFloor(b: Bld, f: 0 | 1, fh: number, seed: number, trim: string, dark: string) {
+    const { k } = this, r = rnd(b.x * 3 + f, b.y, 20), dh = Math.min(0.5, fh * 0.84);
+    if (r < 0.26) {
+      const c = [PAL.teal, PAL.clay, PAL.leafDark, '#7a4a86'][seed % 4];
+      k.box(0.32, 0, -0.01, 0.68, dh + 0.04, 0.025, { c: trim, r: 0.012 }); k.box(0.36, 0.02, 0.01, 0.64, dh, 0.036, { c, r: 0.012, foot: 0.7 });
+      for (const [v, h2] of [[0.07, 0.11], [0.21, 0.09]]) k.box(0.4, v, 0.03, 0.6, v + h2, 0.042, { c: blend(c, '#ffffff', 0.12), r: 0.008 });
+      k.panel([0.41, 0.34, 0.038], [0.59, 0.34, 0.038], [0.59, dh - 0.04, 0.038], [0.41, dh - 0.04, 0.038], { c: PAL.room, glow: PAL.room, gloss: 0.6 }, [0.8, 0.8, 1, 1]);
+      k.ball(0.61, 0.25, 0.048, 0.012, 0.012, 0.012, { c: PAL.amber, gloss: 1 }, 6, 4); k.box(0.3, 0, 0.0, 0.7, 0.028, 0.1, { c: PAL.steelLight, r: 0.01 });
+      k.box(0.73, 0.4, 0.0, 0.79, 0.46, 0.05, { c: PAL.plum, r: 0.012, under: true }); k.box(0.74, 0.385, 0.01, 0.78, 0.405, 0.045, { c: PAL.bulb, glow: PAL.bulb, r: 0.005, under: true });
+    } else if (r < 0.46) {
+      const c = blend([PAL.steel, PAL.teal, PAL.clay][seed % 3], dark, 0.35);
+      k.box(0.12, 0, -0.01, 0.88, dh + 0.05, 0.022, { c: PAL.plumMid, r: 0.012 }); for (let i = 0; i < 7; i++) k.box(0.16, 0.012 + (i * (dh - 0.06)) / 7, 0.01, 0.84, 0.012 + ((i + 1) * (dh - 0.06)) / 7 - 0.008, 0.032, { c, r: 0.008, hi: 0.35 });
+      k.box(0.13, dh - 0.04, 0.0, 0.87, dh + 0.035, 0.065, { c: PAL.plum, r: 0.016, under: true });
+      // A tag somebody sprayed on it.
+      const q = PAL[(['magenta', 'cyan', 'amber'] as const)[seed % 3]], p = blend(q, c, 0.35); k.bend([[0.3, 0.14, 0.034], [0.36, 0.26, 0.034], [0.42, 0.13, 0.034], [0.5, 0.25, 0.034], [0.55, 0.15, 0.034], [0.66, 0.2, 0.034]], 0.011, { c: p, foot: 1 }, 12, 4);
+    } else if (r < 0.58) {
+      // Vending machine: the city's night light.
+      this.window(b, f, 0.32, 0.17, 0.3, fh * 0.45, seed, trim, 0);
+      const c = [PAL.clay, PAL.teal, '#7a4a86'][seed % 3]; k.box(0.62, 0, 0, 0.88, 0.44, 0.13, { c, r: 0.018, hi: 0.4, foot: 0.7 }); k.panel([0.65, 0.17, 0.132], [0.82, 0.17, 0.132], [0.82, 0.4, 0.132], [0.65, 0.4, 0.132], { c: '#dff3f5', glow: '#8fdbe6' });
+      for (let i = 0; i < 9; i++) k.can(0.677 + (i % 3) * 0.055, 0.18 + Math.floor(i / 3) * 0.074, 0.134, 0.015, 0.045, { c: [PAL.clay, PAL.amber, PAL.leaf, PAL.teal, PAL.magenta][(i * 2 + seed) % 5], foot: 0.9 }, 5); k.box(0.655, 0.06, 0.125, 0.815, 0.12, 0.136, { c: PAL.ink, r: 0.006 }); k.box(0.835, 0.25, 0.128, 0.862, 0.33, 0.136, { c: PAL.mint, glow: PAL.mint, r: 0.003 });
+    } else {
+      this.window(b, f, 0.5, 0.17, 0.52, fh * 0.48, seed, trim, 0);
+      if (r < 0.75) { const c = [PAL.clay, PAL.teal, PAL.wood][seed % 3]; k.slab([[0.004, 0.17 + fh * 0.48 + 0.04], [0.1, 0.17 + fh * 0.48 - 0.02], [0.1, 0.17 + fh * 0.48], [0.004, 0.17 + fh * 0.48 + 0.07]], -1, 1, { c }, 0.002); }
+    }
+  }
+  private roof(b: Bld, H: number, wall: string, trim: string) {
+    // Felt seams and the odd mended patch, so a big roof isn't one flat colour.
+    const { k } = this, { x, y } = b, base = this.roofColour(b), q = (x0: number, z0: number, x1: number, z1: number, c: string, h = 0.002) => k.panel([x + x0, H + h, y + z1], [x + x1, H + h, y + z1], [x + x1, H + h, y + z0], [x + x0, H + h, y + z0], { c, out: [0, 1, 0] });
+    for (const t of [0.25, 0.75]) q(0, t - 0.008, 1, t + 0.008, blend(base, PAL.ink, 0.35)); if (rnd(x, y, 33) < 0.45) { const u = 0.1 + rnd(x, y, 34) * 0.45, w = 0.1 + rnd(x, y, 35) * 0.4; q(u, w, u + 0.32, w + 0.24, blend(base, '#cbb7d8', 0.16), 0.003); q(u, w + 0.22, u + 0.32, w + 0.24, blend(base, PAL.ink, 0.3), 0.004); }
+    const r = rnd(x, y, 30), a = 0.24 + 0.3 * rnd(x, y, 31), e = 0.24 + 0.3 * rnd(x, y, 32), iron: Paint = { c: PAL.steelLight, r: 0.014, hi: 0.3, foot: 0.75 };
+    if (b.noWin || (b.shop && !this.isCafe(b))) return;
+    if (this.isCafe(b)) { if (!b.doorL && !b.doorR) { k.at([x + 0.2, H, y + 0.2], () => planter(k, 0, 0, 1.1, 0.2)); } return; }
+    if (r < 0.16) k.at([x + a, H, y + e], () => { k.block(0, 0.02, 0, 0.26, 0.15, 0.2, iron); k.at([0, 0.171, 0], () => { k.lathe(0, 0, [[0.075, 0], [0.072, 0.012], [0, 0.006]], { c: PAL.plum, hi: 0.1, foot: 1 }, 10); k.box(-0.065, 0.008, -0.008, 0.065, 0.014, 0.008, iron); k.box(-0.008, 0.008, -0.065, 0.008, 0.014, 0.065, iron); }); k.bend([[0.13, 0.08, 0.02], [0.2, 0.05, 0.04], [0.24, 0.0, 0.06]], 0.012, { c: PAL.plum }, 5, 4); });
+    else if (r < 0.26 && b.st >= 2) k.at([x + a, H, y + e], () => { for (const u of [-0.08, 0.08]) for (const w of [-0.08, 0.08]) k.tube([[u, 0, w], [u * 0.9, 0.12, w * 0.9]], 0.012, { c: PAL.woodDark }, 4); k.lathe(0, 0, [[0.12, 0.11], [0.125, 0.18], [0.12, 0.3], [0.13, 0.302], [0.02, 0.37], [0, 0.38]], { c: PAL.wood, top: PAL.plumLight, foot: 0.7 }, 12); for (const v of [0.15, 0.25]) k.lathe(0, 0, [[0.128, v], [0.128, v + 0.014]], { c: PAL.plum, foot: 1 }, 12); });
+    else if (r < 0.36) k.at([x + a, H, y + e], () => { k.tube([[0, 0, 0], [0, 0.42, 0]], 0.012, { c: PAL.plum }, 5); for (const [v, w] of [[0.26, 0.1], [0.33, 0.07], [0.39, 0.04]]) k.tube([[-w, v, 0], [w, v, 0]], 0.007, { c: PAL.steel }, 4); k.ball(0, 0.43, 0, 0.016, 0.016, 0.016, { c: PAL.danger, glow: '#ff3b30' }, 6, 4); k.at([0.03, 0.14, 0.03], () => k.lathe(0, 0, [[0, 0], [0.05, 0.01], [0.085, 0.035]], { ...iron, under: true }, 10), [0.7, 0, -0.7]); });
+    else if (r < 0.46) k.at([x + 0.5, H, y + 0.5], () => { for (const [u, w, s] of [[-0.24, -0.2, 1.2], [0.1, -0.24, 1], [-0.2, 0.18, 0.9]]) planter(k, u, w, s, r * 9 + u); });
+    else if (r < 0.54) k.at([x + a, H, y + e], () => { k.block(0, 0, 0, 0.09, 0.16, 0.09, { c: wall, r: 0.01 }); k.block(0, 0.15, 0, 0.115, 0.025, 0.115, { c: trim, r: 0.008 }); k.can(0, 0.17, 0, 0.026, 0.05, { c: PAL.clay }, 7); });
+  }
+  /** Other shops: the café's joinery in their own colour, so a street of shops reads as one hand. */
+  private shopWall(b: Bld, f: 0 | 1, H: number, door: boolean) { this.front(b, f, H, door, blend(b.stripe, PAL.plum, 0.35), b.stripe); }
+  private cafeWall(b: Bld, f: 0 | 1, H: number, door: boolean) {
+    const { k } = this; this.front(b, f, H, door, PAL.teal, PAL.leaf);
+    // Bricks showing through the plaster, laid in little groups.
+    for (const [u, v] of door ? [] : [[0.06, 0.09], [0.13, 0.115], [0.08, 0.14], [0.86, 0.5], [0.8, 0.525], [0.87, 0.55]]) k.box(u, v, -0.005, u + 0.062, v + 0.02, 0.008, { c: blend(CAFE_WALL, v * 97 % 2 < 1 ? PAL.cream : PAL.clayDark, 0.25), r: 0.004 });
+  }
+  private front(b: Bld, f: 0 | 1, H: number, door: boolean, joinery: string, stripe: string) {
+    const { k } = this, cafe = this.isCafe(b), s = Math.min(1.12, H / 0.655), J: Paint = { c: joinery, r: 0.012, hi: 0.32, foot: 0.7 }, warm: Paint = { c: '#ffd9a0', glow: PAL.room, gloss: 0.5 }, solid = k.cell;
+    k.at([0, 0, 0], () => {
+      if (!door) {
+        // Side of the shop: one long window onto the room, a flower box, and the works of the place on the wall.
+        const w0 = 0.14, w1 = 0.86;
+        k.box(w0 - 0.04, 0.13, -0.01, w1 + 0.04, 0.53, 0.024, J); this.room(w0, w1, 0.17, 0.49, warm, cafe, 0.026);
+        for (const u of [w0, (w0 + w1) / 2, w1]) k.box(u - 0.012, 0.16, 0.012, u + 0.012, 0.5, 0.056, J); k.box(w0, 0.405, 0.012, w1, 0.42, 0.05, J);
+        k.box(w0 - 0.06, 0.105, 0, w1 + 0.06, 0.14, 0.06, { ...J, under: true });
+        for (let i = 0; i < 9; i++) { k.ball(w0 + 0.03 + i * 0.083, 0.155 + (i % 3) * 0.01, 0.062, 0.05, 0.035, 0.036, { c: [PAL.leaf, PAL.leafLight, PAL.leafDark][(i + b.x) % 3], sway: 0.15 }, 6, 4); if (i % 2) k.ball(w0 + 0.03 + i * 0.083, 0.187, 0.08, 0.015, 0.015, 0.015, { c: ['#f29bb8', PAL.amber, PAL.cream][i % 3] }, 5, 3); }
+        return;
+      }
+      // Timber shopfront: stall riser, pilasters, fascia; a deep door between two windows full of light.
+      k.box(0.02, 0, -0.01, 0.98, 0.13, 0.03, { ...J, foot: 0.6 }); for (const u of [0.02, 0.335, 0.62, 0.925]) k.box(u, 0, -0.01, u + 0.055, 0.5, 0.045, J);
+      for (const [a, e] of [[0.075, 0.335], [0.675, 0.925]]) { k.box(a + 0.03, 0.03, 0.02, e - 0.03, 0.1, 0.038, { ...J, c: blend(joinery, '#ffffff', 0.12) }); this.room(a, e, 0.135, 0.47, warm, cafe); k.box(a, 0.125, 0, e, 0.142, 0.055, J); k.box(a, 0.385, 0.01, e, 0.398, 0.034, J); }
+      k.panel([0.39, 0.02, 0.012], [0.62, 0.02, 0.012], [0.62, 0.48, 0.012], [0.39, 0.48, 0.012], { c: PAL.ink });
+      k.box(0.4, 0.015, 0.0, 0.61, 0.44, 0.024, { ...J, c: blend(joinery, PAL.clay, cafe ? 1 : 0.2) }); k.panel([0.43, 0.15, 0.027], [0.58, 0.15, 0.027], [0.58, 0.41, 0.027], [0.43, 0.41, 0.027], warm, [0.75, 0.75, 1, 1]);
+      k.tube([[0.445, 0.14, 0.035], [0.445, 0.24, 0.035]], 0.009, { c: PAL.amber, gloss: 1 }, 5); k.box(0.47, 0.27, 0.027, 0.54, 0.31, 0.033, { c: PAL.cream, r: 0.003 }); k.box(0.36, 0, 0.02, 0.65, 0.022, 0.11, { c: PAL.steelLight, r: 0.008 });
+      k.box(0.0, 0.485, -0.01, 1.0, 0.6, 0.05, { ...J, foot: 0.9 }); k.box(0.0, 0.59, -0.01, 1.0, 0.617, 0.075, { ...J, under: true }); k.box(0.05, 0.505, 0.045, 0.95, 0.512, 0.056, { c: PAL.cream, glow: PAL.bulb, r: 0.002 });
+      // Awning: scalloped stripes on a shallow slope, so the door still shows from the game's camera.
+      const n = 8, q0 = 0.52, q1 = 0.462, d = 0.155;
+      for (let i = 0; i < n; i++) {
+        const a = 0.01 + (i * 0.98) / n, e = 0.01 + ((i + 1) * 0.98) / n, m = (a + e) / 2, c = i % 2 ? PAL.cream : stripe, p: Paint = { c, glow: blend(c, '#000000', 0.86) };
+        k.panel([a, q1, d], [e, q1, d], [e, q0, 0.045], [a, q0, 0.045], { ...p, out: [0, 1, 0.4] }, [0.94, 0.94, 1.06, 1.06]);
+        k.panel([a, q1 - 0.024, d], [m, q1 - 0.043, d], [m, q1, d], [a, q1, d], { ...p, out: [0, 0, 1] }, [0.8, 0.8, 0.95, 0.95]); k.panel([m, q1 - 0.043, d], [e, q1 - 0.024, d], [e, q1, d], [m, q1, d], { ...p, out: [0, 0, 1] }, [0.8, 0.8, 0.95, 0.95]);
+      }
+      for (const u of [0.01, 0.99]) k.panel([u, q1 - 0.024, d], [u, q1, d], [u, q0, 0.045], [u, q1 - 0.02, 0.045], { c: stripe, out: [u < 0.5 ? -1 : 1, 0, 0] });
+      k.tube([[0.005, q1, d], [0.995, q1, d]], 0.007, { c: PAL.plum }, 4);
+      if (cafe) {
+        // The sign you find the place by: a cup in neon on a round board over the door, bulbs along the fascia.
+        k.at([0.505, 0.655, 0.075], () => { k.at([0, 0, 0], () => k.lathe(0, 0, [[0.19, -0.03], [0.19, 0.0], [0.178, 0.012], [0, 0.012]], { c: PAL.ink, hi: 0.3, foot: 1 }, 18), [Math.PI / 2, 0, 0]); k.tube(Array.from({ length: 17 }, (_, i) => [Math.cos((i / 16) * 6.2832) * 0.175, Math.sin((i / 16) * 6.2832) * 0.175, 0.016] as V3), 0.008, { c: PAL.magenta, glow: PAL.magenta, foot: 1 }, 4); k.at([0.02, -0.015, 0.024], () => icon(k, 'cup', 0, 0, 0.25, PAL.amber, PAL.cyan, 0, 0.012)); });
+        for (let i = 0; i < 8; i++) if (i < 2 || i > 5) k.ball(0.08 + i * 0.12, 0.555, 0.062, 0.015, 0.018, 0.015, { c: PAL.bulb, glow: PAL.bulb, foot: 1 }, 6, 4);
+      }
+    }, [0, 0, 0], [1, s, 1]);
+    if (door) {
+      // Things standing on the pavement don't sink with the wall.
+      k.cell = [-1, -1, 0]; planter(k, 0.1, 0.09, 0.95, b.x * 0.37); planter(k, 0.93, 0.1, 0.8, b.y * 0.61);
+      if (cafe) { // Chalkboard with today's special.
+        k.at([0.76, 0, 0.14], () => { for (const t of [-1, 1]) k.at([0, 0, t * 0.035], () => { k.box(-0.07, 0.01, -0.006, 0.07, 0.2, 0.006, { c: PAL.wood, r: 0.004 }); k.box(-0.056, 0.035, -0.008, 0.056, 0.185, 0.008, { c: '#2e3340', r: 0.002 }); if (t > 0) { for (const [v, w] of [[0.16, 0.035], [0.08, 0.04], [0.06, 0.028]]) k.tube([[-w, v, 0.01], [w, v, 0.01]], 0.0045, { c: PAL.cream }, 4); k.at([0, 0.12, 0.01], () => icon(k, 'cup', 0, 0, 0.05, PAL.amber, PAL.cream, 0, 0.004)); } }, [-t * 0.17, 0, 0]); }, [0, 0.25, 0]);
+      }
+      k.cell = solid;
+    }
+    const m: V3 = f ? [b.x + 1, 0, b.y + 0.5] : [b.x + 0.5, 0, b.y + 1]; this.wins.push({ x: m[0], z: m[2], h: 0.3, c: '#ffc070' }, { x: m[0], z: m[2], h: 0.2, c: '#ffc070' });
+  }
+  /** A lit room seen through a shop window: gradient light, a shelf of goods, a pendant lamp. */
+  private room(a: number, e: number, v0: number, v1: number, warm: Paint, cafe: boolean, z = 0.016) {
+    const { k } = this, w = e - a; k.panel([a, v0, z], [e, v0, z], [e, v1, z], [a, v1, z], warm, [0.62, 0.62, 1.02, 1.02]);
+    // A streak of sky on the glass.
+    const g0 = a + w * 0.62, hh = v1 - v0; k.panel([g0, v0 + hh * 0.42, z + 0.002], [g0 + 0.035, v0 + hh * 0.42, z + 0.002], [g0 + 0.035 + hh * 0.3, v1 - 0.01, z + 0.002], [g0 + hh * 0.3, v1 - 0.01, z + 0.002], { c: '#fff4de', glow: blend(PAL.room, '#ffffff', 0.12), gloss: 0.9 });
+    const dim = (c: string): Paint => ({ c, glow: blend(c, '#000000', 0.55), r: 0.004, foot: 0.9 }), sh = v0 + (v1 - v0) * 0.34; k.box(a, sh, z, e, sh + 0.01, z + 0.012, dim(PAL.woodDark));
+    const n = Math.floor(w / 0.05); for (let i = 0; i < n; i++) { const u = a + 0.03 + i * 0.05, c = [PAL.clay, PAL.cream, PAL.wood, PAL.teal, '#d98aa8'][(i * 3 + n) % 5]; if (i % 4 === 3) continue; if (cafe && i % 2) k.ball(u, sh + 0.022, z + 0.006, 0.018, 0.014, 0.006, dim(PAL.woodLight), 6, 4); else k.box(u - 0.013, sh + 0.01, z, u + 0.013, sh + 0.035 + (i % 3) * 0.01, z + 0.009, dim(c)); }
+    for (const u of w > 0.4 ? [a + w * 0.25, a + w * 0.75] : [a + w * 0.5]) { k.tube([[u, v1, z + 0.004], [u, v1 - 0.045, z + 0.004]], 0.003, { c: PAL.plum }, 3); k.panel([u - 0.038, v1 - 0.075, z + 0.006], [u + 0.038, v1 - 0.075, z + 0.006], [u + 0.012, v1 - 0.042, z + 0.006], [u - 0.012, v1 - 0.042, z + 0.006], { c: PAL.clay }); k.panel([u - 0.03, v1 - 0.086, z + 0.006], [u + 0.03, v1 - 0.086, z + 0.006], [u + 0.034, v1 - 0.075, z + 0.006], [u - 0.034, v1 - 0.075, z + 0.006], { c: '#fff3d8', glow: '#fff0cc' }); }
+  }
+
+  /** The café with its roof off: a cutaway, tall at the back and knee-high in front, so you always see in. */
+  interior() {
+    const { k } = this, lit = (c: string, q = 0.62, o: Partial<Paint> = {}): Paint => ({ c, glow: blend(blend(c, PAL.room, 0.35), '#000000', q), r: 0.008, hi: 0.22, foot: 0.78, ...o });
+    for (const r of this.town.rooms) {
+      k.cell = [-1, -1, 0];
+      k.at([r.x, 0, r.y], () => {
+        const door = r.tm !== 'c', wallIn = '#e9c79c', hi = door ? 0.2 : 0.38, e = 0.05, low = 0.1, top = PAL.teal;
+        // Boards underfoot, laid across the room.
+        for (let i = 0; i < 7; i++) k.box(0.0, 0.001, i / 7, 1, 0.008, (i + 1) / 7, { ...lit(blend(PAL.wood, i % 2 ? PAL.woodLight : PAL.woodDark, 0.12 + 0.1 * rnd(r.x, r.y, 60 + i)), 0.66), r: 0.003, hi: 0.12 });
+        const wl = (x0: number, z0: number, x1: number, z1: number, h: number) => { k.box(x0, 0, z0, x1, h, z1, lit(wallIn, 0.62, { top })); };
+        if (!(r.open & 1)) wl(0, 0, 1, e, hi); if (!(r.open & 8)) wl(0, 0, e, 1, hi); if (!(r.open & 4)) wl(0, 1 - e, 1, 1, low); if (!(r.open & 2)) wl(1 - e, 0, 1, 1, low);
+        if (door) { k.box(0.3, 0.009, 0.2, 0.7, 0.014, 0.62, lit(PAL.clay, 0.6, { r: 0.004 })); k.box(0.34, 0.012, 0.24, 0.66, 0.017, 0.58, lit(PAL.cream, 0.6, { r: 0.004 })); planter(k, 0.17, 0.2, 1.3, 0.3, '#1c2210'); return; }
+        // Wainscot, shelves of cups and jars, the menu, and a neon cup on the back wall.
+        k.box(e, 0, e, 1 - e, 0.13, e + 0.01, lit(PAL.teal)); k.box(e, 0.13, e, 1 - e, 0.142, e + 0.018, lit(PAL.tealLight));
+        k.box(0.3, 0.2, e, 0.6, 0.36, e + 0.014, lit('#2e3340', 0.8)); for (let i = 0; i < 4; i++) k.tube([[0.33, 0.33 - i * 0.03, e + 0.016], [0.42 + 0.04 * (i % 2), 0.33 - i * 0.03, e + 0.016]], 0.004, lit(i ? PAL.cream : PAL.amber, 0.3), 3); k.at([0.53, 0.275, e + 0.018], () => icon(k, 'cup', 0, 0, 0.09, PAL.cyan, PAL.magenta, 0, 0.005));
+        for (const v of [0.2, 0.29]) { k.box(0.66, v, e, 0.93, v + 0.012, e + 0.055, lit(PAL.woodDark, 0.7, { under: true })); for (let i = 0; i < 5; i++) { const c = [PAL.cream, PAL.clay, PAL.tealLight, PAL.amber, '#d98aa8'][(i * 2 + (v > 0.25 ? 1 : 0)) % 5]; k.can(0.69 + i * 0.052, v + 0.012, e + 0.028, 0.015, 0.03 + (i % 2) * 0.014, lit(c, 0.55), 7); } }
+        // Counter down the west side: panelled front, oak top, machine, pastry case, till.
+        k.box(0.1, 0, 0.12, 0.25, 0.2, 0.9, lit(PAL.teal)); for (let i = 0; i < 4; i++) k.box(0.245, 0.04, 0.15 + i * 0.187, 0.26, 0.17, 0.295 + i * 0.187, lit(PAL.tealLight)); k.box(0.085, 0.2, 0.1, 0.275, 0.224, 0.92, lit(PAL.woodLight, 0.55));
+        k.at([0.17, 0.224, 0.27], () => { k.box(-0.06, 0, -0.09, 0.05, 0.11, 0.09, lit(PAL.clay, 0.6, { r: 0.016, hi: 0.45, gloss: 0.5 })); k.box(-0.055, 0.108, -0.08, 0.04, 0.122, 0.08, lit(PAL.steelLight)); for (const w of [-0.045, 0.045]) { k.tube([[0.045, 0.06, w], [0.07, 0.055, w]], 0.01, lit(PAL.steel), 5); cup(k, 0.068, 0, w, PAL.cream, '#5a4a38'); } for (const w of [-0.045, 0, 0.045]) k.can(-0.01, 0.12, w, 0.017, 0.022, lit(PAL.cream), 7); k.ball(0.052, 0.09, 0, 0.012, 0.012, 0.012, { c: PAL.mint, glow: PAL.mint }, 5, 4); });
+        k.at([0.175, 0.224, 0.55], () => { k.box(-0.06, 0, -0.13, 0.07, 0.02, 0.13, lit(PAL.wood)); for (let i = 0; i < 6; i++) { const w = -0.09 + (i % 3) * 0.09, u = i < 3 ? 0.03 : -0.025; if (i % 2) k.lathe(u, w, [[0.026, 0.02], [0.03, 0.036], [0.01, 0.046], [0, 0.04]], lit('#d98aa8', 0.5), 8); else k.ball(u, 0.034, w, 0.02, 0.016, 0.03, lit(PAL.woodLight, 0.5), 7, 5); } for (const u of [-0.058, 0.066]) for (const w of [-0.126, 0.126]) k.tube([[u, 0.02, w], [u, 0.1, w]], 0.005, lit(PAL.amber), 4); k.box(-0.064, 0.098, -0.132, 0.072, 0.106, 0.132, lit('#cfe6ea', 0.6, { gloss: 1 })); });
+        k.at([0.17, 0.224, 0.8], () => { k.box(-0.045, 0, -0.05, 0.05, 0.05, 0.05, lit(PAL.plumMid)); k.at([0.0, 0.05, 0], () => k.box(-0.008, 0, -0.045, 0.004, 0.065, 0.045, { c: PAL.cyan, glow: '#1c8ea0', r: 0.004 }), [0, 0, 0.35]); });
+        // Two round tables with a lamp each, stools pulled out, a rug, a cat asleep in the corner.
+        k.lathe(0.69, 0.62, [[0.29, 0.009], [0.29, 0.014], [0.25, 0.015]], lit(PAL.clay, 0.62), 20); k.lathe(0.69, 0.62, [[0.25, 0.0145], [0, 0.0145]], lit(PAL.creamShade, 0.62), 20);
+        for (const [u, w, c] of [[0.71, 0.3, PAL.clay], [0.71, 0.74, PAL.teal]] as const) {
+          k.lathe(u, w, [[0.055, 0.012], [0.05, 0.022], [0.014, 0.03], [0.014, 0.17], [0.095, 0.18], [0.1, 0.188], [0.096, 0.198], [0, 0.198]], lit(PAL.woodLight, 0.55), 14);
+          k.can(u - 0.02, 0.198, w - 0.03, 0.006, 0.05, lit(PAL.amber), 5); k.lathe(u - 0.02, w - 0.03, [[0.036, 0.24], [0.02, 0.28], [0, 0.28]], { c: '#ffe7bd', glow: '#ffcf8a', foot: 1 }, 9); cup(k, u + 0.045, 0.198, w + 0.03, PAL.cream, '#5a4a38');
+          stool(k, u - 0.13, w + 0.09, c, 0.13, blend(c, '#000000', 0.7)); stool(k, u + 0.14, w - 0.08, c, 0.13, blend(c, '#000000', 0.7));
+        }
+k.at([0.4, 0.012, 0.8], () => {
+          k.lathe(0, 0, [[0.1, 0], [0.108, 0.026], [0.088, 0.036], [0.07, 0.018], [0, 0.018]], lit(PAL.teal, 0.6), 14); const fur = lit('#e8944a', 0.5), pale = lit(PAL.cream, 0.5);
+          k.ball(-0.012, 0.048, -0.01, 0.066, 0.04, 0.05, fur, 10, 7); k.ball(0.04, 0.066, 0.034, 0.033, 0.029, 0.03, fur, 9, 7); k.ball(0.053, 0.058, 0.053, 0.016, 0.012, 0.012, pale, 6, 4);
+          for (const [u, w] of [[0.022, 0.05], [0.06, 0.02]]) k.lathe(u, w, [[0.014, 0.082], [0, 0.112]], fur, 4); k.bend([[-0.07, 0.04, 0.01], [-0.05, 0.045, 0.052], [0.0, 0.045, 0.064], [0.03, 0.042, 0.07]], 0.014, fur, 6, 6, 0.012, true);
+        });
+      });
+    }
+  }
+
+  street() {
+    const { k } = this; k.cell = [-1, -1, 0];
+    for (const p of this.town.props) k.at([p.x, 0, p.y], () => {
+      if (p.kind === 'B') bench(k, p.x, p.y); else if (p.kind === 'T') booth(k, p.x, p.y); else if (p.kind === 'K') clothesBin(k, p.x, p.y); else if (p.kind === 'C') parasol(k, p.x, p.y); else if (p.kind === 'F') fountain(k); else if (p.kind === 'V') parkedVan(k, p.x, p.y); else if (p.kind === 'W') crates(k, p.x, p.y);
+      else { dumpster(k, p.x, p.y); const v0 = this.lids.pos.length / 3; this.lids.at([p.x, 0, p.y], () => dumpsterLid(this.lids, p.x, p.y)); this.lidAt.push({ x: p.x, y: p.y, v0, n: this.lids.pos.length / 3 - v0 }); }
+    });
+    for (const l of this.sc.lamps) k.at([l.x, 0, l.y], () => lamp(k, 0.55 / 0.61237, hash(l.x * 8, l.y * 8, 3)));
+    // Kerbstones: a run of separate, slightly uneven stones along every street.
+    for (const q of this.town.kerbs) k.at([q.x + 0.5, 0, q.y + 0.5], () => {
+      const n = Math.max(2, Math.round((q.to - q.from) * 3)), w = (q.to - q.from) / n;
+      for (let i = 0; i < n; i++) { const t = rnd(q.x * 4 + i, q.y * 4 + q.side, 70); k.box(q.from + i * w + 0.004, 0, 0.315, q.from + (i + 1) * w - 0.004, 0.02 + t * 0.006, 0.36, { c: blend(PAL.kerb, PAL.plumLight, 0.1 + t * 0.35), r: 0.007, hi: 0.4, foot: 0.7 }); }
+    }, [0, [Math.PI, Math.PI / 2, 0, -Math.PI / 2][q.side], 0]);
+    for (const c of this.town.corners) k.block(c.x, 0, c.y, 0.17, 0.021, 0.17, { c: PAL.kerb, top: blend(PAL.paver, PAL.kerb, 0.4), r: 0.008, hi: 0.4, foot: 0.7 });
+  }
+  /** Everything the look has no model for yet keeps its shape but gets the shared soft edge. */
+  leftovers(boxes: readonly RecBox[]) {
+    const { k } = this; k.cell = [-1, -1, 0];
+    for (const b of boxes) {
+      const e = (b.o ?? 0) * 0.0015, big = Math.min(b.x1 - b.x0, b.y1 - b.y0, b.h * SH);
+      k.box(b.x0 - e, b.b * SH, b.y0 - e, b.x1 + e, (b.b + b.h) * SH + e * 0.5, b.y1 + e, { c: b.glow ? b.left : blend(b.left, '#a58fa0', 0.18), top: b.glow ? b.top : blend(b.top, '#a58fa0', 0.12), glow: b.glow, r: Math.min(0.02, big * 0.25), hi: 0.2, foot: b.b < 0.05 && b.h > 0.12 ? 0.74 : 0.95 });
+    }
+  }
+  /** A cable's mast: tapered, footed, with ceramic insulators and a marker light, so the ride reads as city plumbing. */
+  mast(x: number, y0: number, z: number, y1: number, on: { x: number; y: number } | null) {
+    const { k } = this; k.cell = on ? this.cellOf(on, 1) : [-1, -1, 0];
+    k.at([x, 0, z], () => {
+      const iron: Paint = { c: PAL.plumMid, hi: 0.3, foot: 0.75 }; k.lathe(0, 0, [[0.05, y0], [0.05, y0 + 0.03], [0.024, y0 + 0.055], [0.015, y1 - 0.02], [0, y1]], iron, 7);
+      k.tube([[-0.06, y1 - 0.05, 0.06], [0.06, y1 - 0.05, -0.06]], 0.009, iron, 4); for (const s of [-1, 1]) k.lathe(s * 0.055, -s * 0.055, [[0.014, y1 - 0.045], [0.018, y1 - 0.03], [0.01, y1 - 0.015], [0, y1 - 0.012]], { c: PAL.cream, foot: 0.9 }, 6);
+      k.ball(0, y1 + 0.012, 0, 0.017, 0.017, 0.017, { c: PAL.magenta, glow: PAL.magenta }, 6, 4);
+    });
+  }
+  /** Ways down through a roof: a glazed lantern light with a warm room under it, or a steel hatch with a handle. */
+  hatch(sky: boolean, x: number, y: number, z: number, on: { x: number; y: number }) {
+    const { k } = this; k.cell = this.cellOf(on, 1);
+    k.at([x, y, z], () => {
+      const f: Paint = { c: sky ? PAL.teal : PAL.steel, r: 0.012, hi: 0.35, foot: 0.75 };
+      if (!sky) { k.block(0, 0, 0, 0.25, 0.05, 0.25, { ...f, c: PAL.plumMid }); k.block(0, 0.05, 0, 0.21, 0.025, 0.21, f); k.bend([[-0.04, 0.075, 0.06], [-0.03, 0.1, 0.06], [0.03, 0.1, 0.06], [0.04, 0.075, 0.06]], 0.008, { c: PAL.amber }, 5, 4); return; }
+      k.block(0, 0, 0, 0.42, 0.045, 0.42, f); k.panel([-0.18, 0.047, 0.18], [0.18, 0.047, 0.18], [0.18, 0.047, -0.18], [-0.18, 0.047, -0.18], { c: blend(PAL.glass, PAL.plumLight, 0.35), glow: blend(PAL.room, '#000000', 0.25), gloss: 0.6 }, [1, 1, 0.75, 0.75]);
+      k.panel([-0.12, 0.049, 0.16], [-0.04, 0.049, 0.16], [0.1, 0.049, -0.16], [0.02, 0.049, -0.16], { c: '#c6dfe6', gloss: 0.8 }); for (const t of [-0.065, 0.065]) { k.box(t - 0.008, 0.04, -0.19, t + 0.008, 0.06, 0.19, f); k.box(-0.19, 0.04, t - 0.008, 0.19, 0.059, t + 0.008, f); }
+    });
+  }
+  /** Rooftop billboards (dressing.ts places them): a framed board on braced legs, an icon between rows of tube. */
+  billboards() {
+    const { k } = this;
+    for (const p of this.pieces) {
+      if (p.kind !== 'billboard' || !p.glow) continue;
+      const [x, y] = p.cell, h = this.st(x, y) * SH, on = p.on ?? 0; k.cell = this.cellOf({ x, y }, 1);
+      k.at([x + 0.44, h, y + 0.58], () => {
+        for (const u of [-0.22, 0.22]) { k.tube([[u, 0, 0], [u, 0.2, 0]], 0.014, { c: PAL.steel }, 5); k.tube([[u, 0, -0.16], [u, 0.18, -0.02]], 0.01, { c: PAL.steel }, 4); }
+        k.box(-0.31, 0.12, -0.03, 0.31, 0.4, 0.03, { c: PAL.ink, r: 0.02, hi: 0.3, under: true }); signFace(k, p.glow!, on, x * 5 + y);
+      });
+    }
+  }
+}

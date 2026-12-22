@@ -15,6 +15,8 @@ import { NOIR } from './neon';
 import { LADDER, LADDER_NIGHT_GLOW } from './ladder';
 import { cableAt, type Roofs } from './roofs';
 import { SCALE } from './world';
+import { TownBuilder, type Town } from './dollhouse/town';
+import { Actors, type Person, type Van } from './dollhouse/actors';
 export type { StageFrame } from './stage3d';
 
 /** A box a 2D prop function drew, recorded: cell units on the ground, heights in stories. */
@@ -70,11 +72,13 @@ export type Scene3D = {
   neon: { x: number; y: number; color: string }[];
   /** One byte per cell: 0 street, 1 paved, 2 grass, 3 solid building, 4 room you can look into. Drives baked AO and puddles. */
   surf?: Uint8Array;
+  /** Dollhouse look only: what its builder needs on top (dollhouse/town.ts). */
+  town?: Town;
   /** Roof gear (decision 174): what the roofs.ts rules use, drawn as they are. */
   gear?: Pick<Roofs, 'ladders' | 'cables' | 'hatches' | 'spots'>;
 };
 /** `fresh: false`: the sheet was not redrawn this frame (same people, poses kept), so it needn't be uploaded again. */
-export type Figs = { canvas: Surface2D; cols: number; rows: number; at: { x: number; y: number; /** Storeys up (roofs, decision 174). */ z?: number }[]; fresh?: boolean;
+export type Figs = { canvas: Surface2D; cols: number; rows: number; /** The sheet holds nothing to show: `at` only places the shadows (dollhouse look). */ hidden?: boolean; at: { x: number; y: number; /** Storeys up (roofs, decision 174). */ z?: number }[]; fresh?: boolean;
   /** Per figure (same order as `at`): the detailed 3D head parts (figure.ts headParts) and which way it faces. */
   heads?: { parts: HeadPart[]; face: 1 | -1;
     /** Pose from figure.ts headPlacement: offset from the resting head spot (model units, right/up), size factor, clockwise tilt (rad), alpha; `show` false: the sprite keeps its own head. */
@@ -97,6 +101,8 @@ export type Frame3D = {
   smoke?: SmokeFx[]; calm?: boolean;
   /** Traffic (decision 188): rebuilt every frame, a few hundred quads at most. */
   vehicles?: VehFrame[];
+  /** The dollhouse look (dollhouse/look.ts): people and vans as models instead of `figs` sprites and boxes. */
+  people?: Person[]; vans?: Van[];
 };
 
 /** World height of one 2D "story" (0.2 tile widths of screen height at a 30° camera). */
@@ -622,12 +628,15 @@ export class Renderer3D {
   }
 
   /** Free what the renderer built that three.js doesn't own: the hideout set (geometry, materials, trace texture). */
-  dispose() { this.stage.dispose(); }
+  dispose() { this.stage.dispose(); this.actors?.dispose(); }
+  /** The dollhouse look's people and vans, made the first time they are asked for. */
+  private actors: Actors | null = null;
+  private makeActors() { const a = new Actors(this.U, CITY); this.scene.add(a.group); return a; }
 
   /** Roof gear (decision 174), merged into the static mesh: ladders up the walls, masts with cables slung downhill between
    *  them (a smooth sagging line, never flat), hatches, skylights, rain barrels and roof gardens. Roof pieces hide with the
    *  roof lift like the rest of the roof. */
-  private roofGear(g: Geo, gear: NonNullable<Scene3D['gear']>, CW: number, CH: number, st: (x: number, y: number) => number) {
+  private roofGear(g: Geo, gear: NonNullable<Scene3D['gear']>, CW: number, CH: number, st: (x: number, y: number) => number, doll: TownBuilder | null = null) {
     const T = SCALE, mast = col('#2a2633'), line = col(NOIR.cable), hot = col('#ff3bd4');
     // Ladders (decision 177): safety-yellow rails and rungs on a near-black backing a little wider (the outline), and a
     // glow of their own at night (reflective paint), so they stand out on every wall in every light.
@@ -650,9 +659,12 @@ export class Renderer3D {
     for (const c of gear.cables) {
       const a = cableAt(c, 0), b = cableAt(c, 1);
       // Masts at both ends (on the roof, or a pole in the street), then the line as a thin ribbon of short straight runs.
+      if (doll) { doll.mast(a.x, c.fromH * SH, a.y, a.h * SH, c.fromCell); doll.mast(b.x, c.toH * SH, b.y, b.h * SH, c.toIsland >= 0 ? c.toCell : null); }
+      else {
       g.box(a.x - 0.018, c.fromH * SH, a.y - 0.018, a.x + 0.018, a.h * SH + 0.02, a.y + 0.018, mast, mast, roofOf(c.fromCell));
       g.box(b.x - 0.018, c.toH * SH, b.y - 0.018, b.x + 0.018, b.h * SH + 0.02, b.y + 0.018, mast, mast, c.toIsland >= 0 ? roofOf(c.toCell) : {});
       g.ball(a.x, a.h * SH + 0.02, a.y, 0.018, 0.018, 0.018, hot, { ...roofOf(c.fromCell), glow: hot });
+      }
       // The line itself never hides with a sinking roof: you ride it in front of the building you left.
       const n = 16, o: QOpt = {};
       for (let i = 0; i < n; i++) {
@@ -667,6 +679,7 @@ export class Renderer3D {
     }
     for (const h of gear.hatches) {
       const x = h.at.x / T, z = h.at.y / T, y = st(h.cell.x, h.cell.y) * SH, o = roofOf(h.cell);
+      if (doll) { doll.hatch(h.kind === 'skylight', x, y, z, h.cell); continue; }
       if (h.kind === 'skylight') { g.box(x - 0.2, y, z - 0.2, x + 0.2, y + 0.03, z + 0.2, col('#3a4a5c'), mast, o); g.box(x - 0.17, y + 0.03, z - 0.17, x + 0.17, y + 0.04, z + 0.17, col('#9fd4ff'), col('#9fd4ff'), { ...o, glow: col('#1d3550'), gloss: 0.9 }); }
       else { g.box(x - 0.12, y, z - 0.12, x + 0.12, y + 0.06, z + 0.12, col('#5c5f66'), mast, o); g.box(x - 0.1, y + 0.06, z - 0.1, x + 0.1, y + 0.07, z + 0.1, col('#7a7f88'), col('#7a7f88'), o); }
     }
@@ -716,11 +729,12 @@ export class Renderer3D {
     const wins: { x: number; z: number; h: number; c: string }[] = [];
     const WARM = col('#ffd774'), CYAN = col('#5fe9ff'), PINK = col('#ff5fd2'), TINT = ['#ffd774', '#5fe9ff', '#ff5fd2'];
     const mul = (c: THREE.Color, k: number) => c.clone().multiplyScalar(k);
+    const doll = sc.town ? new TownBuilder(sc, sc.town, st, dressDistrict(sc)) : null;
     for (const b of sc.blds) {
       const { x, y } = b, h = b.st * SH, cell: [number, number, number] = [(x + 0.5) / CW, (y + 0.5) / CH, 0], hide: [number, number, number] = [cell[0], cell[1], 1];
       // Weathering: every block and every cell is a touch lighter or darker than its neighbours.
       const tone = 0.94 + 0.09 * rnd(x >> 2, y >> 2, 91) + 0.04 * rnd(x, y, 92);
-      const wall = mul(col(b.wall), tone), roof = mul(col(b.roof), 0.93 + 0.12 * rnd(x >> 2, y >> 2, 93)), cut = col(b.cut);
+      const wall = mul(col(doll ? doll.wallColour(b) : b.wall), tone), roof = mul(col(doll ? doll.roofColour(b) : b.roof), 0.93 + 0.12 * rnd(x >> 2, y >> 2, 93)), cut = col(doll ? doll.cutColour(b) : b.cut);
       // p(face, u, v, out): a point on a wall, `out` cells in front of it. Faces: 0 toward +z, 1 toward +x (the two you can see), 2 toward -z, 3 toward -x.
       const p = (f: number, u: number, v: number, out = 0): V3 => f === 0 ? [x + u, v, y + 1 + out] : f === 1 ? [x + 1 + out, v, y + 1 - u] : f === 2 ? [x + 1 - u, v, y - out] : [x - out, v, y + u];
       const fq = (f: number, u0: number, u1: number, v0: number, v1: number, out: number, c: THREE.Color, o: QOpt) => g.quad(p(f, u0, v0, out), p(f, u1, v0, out), p(f, u1, v1, out), p(f, u0, v1, out), c, o);
@@ -743,6 +757,11 @@ export class Renderer3D {
         // A wall hidden behind a neighbour at least as tall stops a hair under the roof, so it can never show through the seam between roofs.
         const nb = st(x + (f === 1 ? 1 : f === 3 ? -1 : 0), y + (f === 0 ? 1 : f === 2 ? -1 : 0));
         fq(f, 0, 1, 0, nb >= b.st ? h - 0.004 : h, 0, wall, { cell, k4: [0.76 * s0 * (c0 ? 0.84 : 1), 0.76 * s1 * (c1 ? 0.84 : 1), face * (c1 >= b.st ? 0.86 : 1.03), face * (c0 >= b.st ? 0.86 : 1.03)] });
+      }
+      if (doll) {
+        doll.building(b);
+        if ((b.doorL || b.doorR) && !doll.isCafe(b)) { const q = p(b.doorL ? 0 : 1, 0.5, 1.6 * SH, 0.02); signs.push({ x: q[0], y: q[2], z: q[1], text: b.sign, size: 0.16, cell: [x, y] }); }
+        continue;
       }
       // Parapet: a lighter, sun-bleached lip round the roof (edge wear), tall enough to give the roofline a silhouette.
       const rim = mul(wall, 1.1), e = 0.05, rh = 0.05, lower = (dx: number, dy: number) => st(x + dx, y + dy) < b.st;
@@ -875,7 +894,10 @@ export class Renderer3D {
     }
     // Props: every box the 2D prop functions draw, at the same place, size and colour; those standing on the ground get a darker foot.
     const lg = new Geo(), lidAt = new Map<number, { v0: number; n: number; x0: number; z0: number; x1: number; z1: number }>();
-    for (const b of sc.boxes) {
+    if (doll) {
+      doll.interior(); doll.street(); doll.leftovers(sc.boxes); wins.push(...doll.wins); doll.lids.into(lg);
+      for (const l of doll.lidAt) lidAt.set(l.y * 4096 + l.x, { v0: l.v0, n: l.n, x0: l.x + 0.23, z0: l.y + 0.36, x1: l.x + 0.9, z1: l.y + 0.84 });
+    } else for (const b of sc.boxes) {
       if (b.lid) {
         const v0 = lg.pos.length / 3;
         lg.box(b.x0, b.b * SH, b.y0, b.x1, (b.b + b.h) * SH, b.y1, col(b.top), col(b.left));
@@ -897,32 +919,36 @@ export class Renderer3D {
       g.ball(t.x - 0.2 * w, 1.9 * hh, t.y + 0.2 * w, 0.6 * w, 0.58 * hh, 0.6 * w, mul(col(c[1]), v), { sway: 0.8 });
       g.ball(t.x + 0.18 * w, 2.15 * hh, t.y - 0.05 * w, 0.4 * w, 0.4 * hh, 0.4 * w, mul(col(c[2]), v), { sway: 1 });
     }
-    for (const l of sc.lamps) {
+    if (!doll) for (const l of sc.lamps) {
       g.box(l.x - 0.035, 0, l.y - 0.035, l.x + 0.035, 0.07, l.y + 0.035, col('#2c3038'), col('#2c3038'));
       g.box(l.x - 0.018, 0, l.y - 0.018, l.x + 0.018, LAMP_H, l.y + 0.018, col('#3a3f48'), col('#3a3f48'), { dark: 0.8 });
       g.ball(l.x, LAMP_H, l.y, 0.05, 0.05, 0.05, col('#d9dde3'), { glow: col('#ffe2a0') });
     }
     // Neon noir dressing (dressing.ts): decorative boxes merged into this same mesh, so no extra draw call.
     const dressed = dressDistrict(sc);
-    for (const d of dressed) {
+    if (doll) doll.billboards(); else for (const d of dressed) {
       const o: QOpt = { cell: d.roof ? [(d.cell[0] + 0.5) / CW, (d.cell[1] + 0.5) / CH, 1] : [(d.cell[0] + 0.5) / CW, (d.cell[1] + 0.5) / CH, 0] };
       if (d.glow) { o.glow = col(d.glow); o.on = d.on; }
       const c = col(d.color);
       g.box(d.x0, d.y0, d.z0, d.x1, d.y1, d.z1, c, c, o);
     }
     this.dressL = dressLights(dressed);
-    if (sc.gear) this.roofGear(g, sc.gear, CW, CH, st);
+    if (sc.gear) this.roofGear(g, sc.gear, CW, CH, st, doll);
+    doll?.k.into(g);
     this.bakeRefl(sc, wins);
     const geo = g.build();
     const mesh = new THREE.Mesh(geo, this.world('static'));
     mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false;
     const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+    // Dollhouse casters are the faces you see (chunks), so they are pulled a hair inside the surface they
+    // would otherwise shade; the tops of lowered blocks cast nothing (the map can lag a moving wall by a few frames).
+    const inset = doll ? 'transformed -= normal * 0.015; if (aCell.x >= 0.0 && fK < 0.97 ) transformed.y -= normal.y > 0.9 ? 500.0 : 0.22;' : '';
     depth.onBeforeCompile = (sh) => {
       sh.uniforms.uFac = this.U.uFac;
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aCell; uniform sampler2D uFac;').replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERT_FAC}`);
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aCell; uniform sampler2D uFac;').replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERT_FAC}${inset}`);
     };
     mesh.customDepthMaterial = depth;
-    this.district.add(mesh);
+    if (doll) this.chunks(mesh, CW, CH); else this.district.add(mesh);
     this.lids = null;
     if (lidAt.size) {
       const lm = new THREE.Mesh(lg.build(), this.world('static'));
@@ -1000,7 +1026,8 @@ export class Renderer3D {
     // uShadowM is the light's own matrix object, so it is always the one the shadow map was drawn with.
     this.U.uShadowMap.value = this.sun.shadow.map?.texture ?? null;
     if (this.lightDirty) { this.lightDirty = false; this.r.setRenderTarget(this.lightRT); this.r.render(this.lightScene, this.maskCam); this.r.setRenderTarget(null); }
-    this.figures(f.figs);
+    this.figures(f.figs); this.figMesh.visible = !f.figs.hidden;
+    if (f.people) { this.actors ??= this.makeActors(); this.actors.update(f.people, f.vans ?? [], f.now, f.calm); } else this.actors?.hide();
     this.fx.setEnabled(this.fxOn && !(f.stage && f.stage.sink <= 0.12));
     if (this.fxOn) { this.fx.setWallsTexture(this.U.uFac.value); this.fx.update({ now: f.now, dt: f.dt, nightK: f.nightK, blackout: f.blackout, wet: f.rain ?? 0, camX: f.camX, camY: f.camY, tw: f.tw, w: f.w, h: f.h, dpr: this.sceneDpr(), cy: f.cy, smoke: f.smoke, calm: f.calm }); }
     if (this.halos && this.fxOn) (this.halos.material as THREE.PointsMaterial).opacity *= 0.25;
@@ -1113,6 +1140,29 @@ export class Renderer3D {
   }
 
   /** Lift the lid of the dumpster you peek out of (decision 173): hinged on the far edge, the peek edge rises. */
+  /** Dollhouse look: the same static mesh drawn as up to 25 tiles, so the ones off screen cost nothing. They share one set of buffers. */
+  private chunks(whole: THREE.Mesh, CW: number, CH: number) {
+    const N = 5, src = whole.geometry, P = src.getAttribute('position').array, I = src.index!.array, tiles: number[][] = Array.from({ length: N * N }, () => []);
+    for (let i = 0; i < I.length; i += 3) {
+      // Faces turned from the camera are never seen; without them the double-sided shadow pass leaves no fringe on lowered walls.
+      const [a, b, c] = [I[i] * 3, I[i + 1] * 3, I[i + 2] * 3], ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
+      if ((uy * vz - uz * vy) * KY + (uz * vx - ux * vz) * 0.5 + (ux * vy - uy * vx) * KY <= 0) continue;
+      const at = (o: number, size: number) => Math.max(0, Math.min(N - 1, Math.floor((((P[I[i] * 3 + o] + P[I[i + 1] * 3 + o] + P[I[i + 2] * 3 + o]) / 3) / size) * N)));
+      tiles[at(2, CH) * N + at(0, CW)].push(I[i], I[i + 1], I[i + 2]);
+    }
+    const mat = whole.material as THREE.Material; mat.shadowSide = THREE.DoubleSide;
+    for (const [k, t] of tiles.entries()) {
+      if (!t.length) continue;
+      const g = new THREE.BufferGeometry();
+      for (const n of Object.keys(src.attributes)) g.setAttribute(n, src.getAttribute(n));
+      g.setIndex(t);
+      const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+      for (const i of t) for (let q = 0; q < 3; q++) { const v = P[i * 3 + q]; if (v < lo[q]) lo[q] = v; if (v > hi[q]) hi[q] = v; }
+      g.boundingSphere = new THREE.Sphere(new THREE.Vector3((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2), Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2 + 0.1);
+      const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; m.customDepthMaterial = whole.customDepthMaterial;
+      this.district.add(m);
+    }
+  }
   private liftLid(b: Frame3D['binLid'] | null) {
     const L = this.lids;
     if (!L) return;

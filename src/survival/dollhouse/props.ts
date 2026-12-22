@@ -1,0 +1,159 @@
+// Street furniture, each in a cell's own frame: x east, y up, z south, 0..1 is one cell; a person is 0.55 tall.
+// Every object keeps the footprint and height of the one it replaces (render.ts), so hit shapes, hiding and paths still fit.
+import { hash } from '../props';
+import { Clay, type Paint, type V3 } from './clay';
+import { PAL } from './look';
+import { SLOT } from './people';
+import { vanMesh } from './van';
+
+const metal = (c: string, o: Partial<Paint> = {}): Paint => ({ c, r: 0.014, hi: 0.3, foot: 0.72, gloss: 0.2, ...o });
+const wood = (c: string = PAL.wood, o: Partial<Paint> = {}): Paint => ({ c, r: 0.01, hi: 0.28, foot: 0.85, ...o });
+const SHUT = 0.343;
+
+/** Dumpster body: tapered and ribbed, on castors, with what the street has done to it. */
+export function dumpster(k: Clay, x: number, y: number) {
+  const c = ['#2f7f78', '#3d6f9c', '#8a5a9c'][Math.floor(hash(x, y, 801) * 3)], b = metal(c), flip = hash(x, y, 802) < 0.5;
+  for (const u of [0.33, 0.8]) for (const w of [0.46, 0.76]) k.at([u, 0.028, w], () => k.lathe(0, 0, [[0.028, -0.014], [0.03, 0.014], [0, 0.014]], { c: PAL.rubber, foot: 1, hi: 0 }, 8), [0, 0, Math.PI / 2]);
+  k.at([0, 0, 0], () => {
+    k.box(0.27, 0.04, 0.42, 0.86, 0.32, 0.79, { ...b, foot: 0.55 });
+    k.box(0.245, 0.285, 0.375, 0.885, 0.338, 0.825, { ...b, hi: 0.45, top: '#17141f' });
+    for (const u of [0.36, 0.5, 0.64, 0.78]) k.box(u - 0.018, 0.06, 0.78, u + 0.018, 0.3, 0.808, b);
+    for (const w of [0.52, 0.69]) k.box(0.85, 0.06, w - 0.018, 0.878, 0.3, w + 0.018, b);
+    k.box(0.26, 0.055, 0.4, 0.87, 0.085, 0.8, metal(PAL.plum));
+    // Fork pockets, a hazard plate and stickers.
+    k.box(0.875, 0.2, 0.55, 0.915, 0.255, 0.68, metal(PAL.amber, { hi: 0.4 }));
+    k.at([0.43, 0.185, 0.806], () => { k.box(-0.055, -0.045, 0, 0.055, 0.045, 0.006, { c: PAL.cream, r: 0.003 }); for (const i of [-1, 0, 1]) k.panel([i * 0.034 - 0.018, -0.04, 0.008], [i * 0.034, -0.04, 0.008], [i * 0.034 + 0.02, 0.04, 0.008], [i * 0.034 + 0.002, 0.04, 0.008], { c: PAL.clay }); }, [0, 0, 0.08]);
+    k.at([0.71, 0.2, 0.804], () => { k.lathe(0, 0, [[0.045, 0], [0.043, 0.008], [0, 0.008]], { c: PAL.magenta, foot: 1 }, 10); k.box(-0.018, 0.008, -0.018, 0.018, 0.012, 0.018, { c: PAL.cream, r: 0.004 }); }, [Math.PI / 2, 0, 0]);
+  });
+  // What didn't fit: tied bags and a flattened noodle box.
+  const bag = (u: number, w: number, s: number, cc: string) => { k.lathe(u, w, [[0.4 * s, 0], [s, 0.45 * s], [0.95 * s, 0.95 * s], [0.45 * s, 1.5 * s], [0.13 * s, 1.72 * s], [0.3 * s, 2.0 * s], [0, 1.9 * s]], { c: cc, gloss: 0.35, foot: 0.6 }, 9); k.lathe(u, w, [[0.2 * s, 1.66 * s], [0.2 * s, 1.78 * s]], { c: PAL.amber, foot: 1 }, 6); };
+  bag(flip ? 0.17 : 0.99, 0.72, 0.075, PAL.plumMid); bag(flip ? 0.12 : 0.985, 0.58, 0.058, '#3a4a63');
+  k.at([flip ? 0.94 : 0.2, 0, 0.88], () => { k.box(-0.07, 0, -0.05, 0.07, 0.075, 0.05, { ...wood('#c08d5a'), foot: 0.8 }); k.box(-0.012, 0.07, -0.051, 0.012, 0.078, 0.052, { c: PAL.cream, r: 0.002 }); }, [0, 0.4, 0]);
+}
+/** The lid, in its own mesh so it can lift: two flaps with a grip and a rim. */
+export function dumpsterLid(k: Clay, x: number, y: number) {
+  const c = metal(PAL.plumMid, { gloss: 0.4, hi: 0.35, under: true });
+  for (const [a, b] of [[0.232, 0.561], [0.569, 0.898]]) { k.box(a, SHUT, 0.362, b, SHUT + 0.036, 0.838, { ...c, r: 0.02 }); for (const w of [0.47, 0.6, 0.73]) k.box(a + 0.04, SHUT + 0.03, w - 0.015, b - 0.04, SHUT + 0.044, w + 0.015, c); k.box((a + b) / 2 - 0.05, SHUT + 0.004, 0.835, (a + b) / 2 + 0.05, SHUT + 0.022, 0.862, metal(PAL.steelLight, { under: true })); }
+  if (hash(x, y, 803) < 0.6) k.at([0.4, SHUT + 0.046, 0.52], () => { k.lathe(0, 0, [[0.02, 0], [0.026, 0.05], [0.023, 0.055], [0, 0.05]], { c: PAL.cream, foot: 0.9 }, 8); }, [0, 0, 0]);
+}
+
+/** Bench: worn slats on cast legs, somebody's coffee still on it. */
+export function bench(k: Clay, x: number, y: number) {
+  const iron = metal(PAL.plum, { hi: 0.4 });
+  for (const u of [0.29, 0.71]) {
+    k.bend([[u, 0, 0.63], [u, 0.07, 0.59], [u, 0.125, 0.6]], 0.016, iron, 5, 5); k.bend([[u, 0, 0.42], [u, 0.12, 0.45], [u, 0.3, 0.405]], 0.016, iron, 6, 5);
+    k.bend([[u, 0.13, 0.6], [u, 0.21, 0.615], [u, 0.215, 0.53], [u, 0.2, 0.44]], 0.013, iron, 7, 5); k.box(u - 0.03, 0, 0.39, u + 0.03, 0.02, 0.65, iron);
+  }
+  const tone = [PAL.wood, PAL.woodLight, '#a96a38'];
+  for (let i = 0; i < 4; i++) k.box(0.235, 0.128, 0.445 + i * 0.047, 0.765, 0.15, 0.485 + i * 0.047, wood(tone[(i + x) % 3], { r: 0.008, hi: 0.35 }));
+  for (let i = 0; i < 3; i++) k.at([0.5, 0.185 + i * 0.045, 0.435 - i * 0.012], () => k.box(-0.265, 0, -0.01, 0.265, 0.036, 0.01, wood(tone[(i + y) % 3], { hi: 0.4, foot: 0.95 })), [-0.22, 0, 0]);
+  if (hash(x, y, 804) < 0.7) { k.can(0.66, 0.15, 0.55, 0.019, 0.05, { c: PAL.cream, foot: 0.9 }, 8, 0.023); k.can(0.66, 0.165, 0.55, 0.0225, 0.018, { c: PAL.teal, foot: 1 }, 8, 0.0235); k.can(0.66, 0.2, 0.55, 0.025, 0.01, { c: PAL.plum }, 8); }
+  k.at([0.38, 0.151, 0.53], () => { k.box(-0.055, 0, -0.035, 0.055, 0.006, 0.035, { c: PAL.cream, r: 0.002 }); k.panel([-0.04, 0.0075, 0.02], [0.0, 0.0075, 0.02], [0.0, 0.0075, -0.02], [-0.04, 0.0075, -0.02], { c: PAL.clay, out: [0, 1, 0] }); }, [0, 0.5, 0]);
+}
+
+/** Street lamp: a cosy lantern on a hacked city pole. The light sits exactly where the renderer's lamp light is (0, h, 0). */
+export function lamp(k: Clay, h: number, seed: number) {
+  const iron = metal(PAL.plum, { hi: 0.45 });
+  k.lathe(0, 0, [[0.075, 0], [0.075, 0.035], [0.055, 0.055], [0.05, 0.14], [0.034, 0.17], [0.026, 0.2]], iron, 8);
+  k.can(0, 0.19, 0, 0.022, h - 0.27, { ...iron, foot: 0.9 }, 8, 0.016); k.lathe(0, 0, [[0.024, 0.42], [0.03, 0.43], [0.03, 0.45], [0.024, 0.46]], metal('#c79a4a'), 8);
+  // Lantern: cup, warm glass, brim and cap.
+  k.lathe(0, 0, [[0.018, h - 0.1], [0.05, h - 0.075], [0.056, h - 0.055], [0.04, h - 0.05]], iron, 10);
+  k.lathe(0, 0, [[0.044, h - 0.052], [0.062, h + 0.0], [0.056, h + 0.045]], { c: PAL.cream, glow: PAL.bulb, foot: 1 }, 10);
+  for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4; k.tube([[Math.cos(a) * 0.048, h - 0.055, Math.sin(a) * 0.048], [Math.cos(a) * 0.067, h, Math.sin(a) * 0.067], [Math.cos(a) * 0.062, h + 0.045, Math.sin(a) * 0.062]], 0.006, iron, 4); }
+  k.lathe(0, 0, [[0.06, h + 0.042], [0.098, h + 0.046], [0.094, h + 0.058], [0.05, h + 0.088], [0.016, h + 0.1], [0.012, h + 0.13], [0, h + 0.135]], { ...iron, foot: 1.1 }, 10);
+  // The retrofit: junction box, status light, a cable spiralling down, a little camera, a lost-cat flyer.
+  k.box(-0.035, 0.5, 0.012, 0.035, 0.61, 0.06, metal(PAL.tealDark, { hi: 0.5, foot: 0.9 })); k.box(-0.02, 0.575, 0.058, -0.004, 0.59, 0.064, { c: PAL.mint, glow: PAL.mint, r: 0.002 }); k.box(0.004, 0.575, 0.058, 0.02, 0.59, 0.064, { c: PAL.amber, glow: PAL.amber, r: 0.002 });
+  k.bend(Array.from({ length: 7 }, (_, i) => { const a = i * 1.5 + seed * 6; return [Math.cos(a) * 0.028, 0.5 - i * 0.05, Math.sin(a) * 0.028] as V3; }), 0.006, { c: PAL.ink }, 18, 4);
+  if (seed < 0.5) { k.tube([[0, 0.7, 0], [0.07, 0.715, 0.02]], 0.008, iron, 4); k.at([0.085, 0.71, 0.03], () => { k.box(-0.03, -0.016, -0.016, 0.035, 0.018, 0.016, metal(PAL.cream, { foot: 0.85, under: true })); k.box(0.033, -0.01, -0.01, 0.038, 0.01, 0.01, { c: PAL.ink, r: 0.002 }); }, [0, -0.5, -0.3]); }
+  else k.at([0.0, 0.33, 0.024], () => { k.box(-0.03, -0.045, 0, 0.03, 0.045, 0.004, { c: PAL.cream, r: 0.002, foot: 0.95 }); k.box(-0.02, -0.01, 0.003, 0.02, 0.03, 0.006, { c: PAL.clay, r: 0.002 }); }, [0, 0.35, 0.06]);
+}
+
+/** Phone booth: glazed timber box with a lit crown, the handset off its hook. */
+export function booth(k: Clay, x: number, y: number) {
+  const c = metal(PAL.clay, { hi: 0.35, foot: 0.7 }), a = 0.345, b = 0.655, m = 0.5;
+  k.box(a - 0.015, 0, a - 0.015, b + 0.015, 0.05, b + 0.015, metal(PAL.plumMid));
+  for (const u of [a, b]) for (const w of [a, b]) k.box(u - 0.018, 0.04, w - 0.018, u + 0.018, 0.64, w + 0.018, c);
+  k.box(a - 0.005, 0.05, a - 0.005, b + 0.005, 0.17, b + 0.005, c);
+  // Inside: back wall, shelf, phone and receiver with a curly cord.
+  k.box(a, 0.17, a, b, 0.6, a + 0.02, { c: PAL.cream, glow: '#7a5a34', foot: 0.9 }); k.box(a, 0.17, a, a + 0.02, 0.6, b, { c: PAL.creamShade, glow: '#7a5a34', foot: 0.9 });
+  k.box(m - 0.07, 0.31, a + 0.02, m + 0.07, 0.49, a + 0.075, metal(PAL.tealDark, { foot: 0.9 })); k.box(m - 0.05, 0.415, a + 0.072, m + 0.05, 0.47, a + 0.082, { c: PAL.mint, glow: PAL.mint, r: 0.004 });
+  for (let i = 0; i < 9; i++) k.box(m - 0.035 + (i % 3) * 0.026, 0.33 + Math.floor(i / 3) * 0.024, a + 0.072, m - 0.018 + (i % 3) * 0.026, 0.346 + Math.floor(i / 3) * 0.024, a + 0.084, { c: PAL.cream, r: 0.003 });
+  k.bend([[m + 0.095, 0.44, a + 0.09], [m + 0.115, 0.38, a + 0.11], [m + 0.095, 0.32, a + 0.09]], 0.014, metal(PAL.ink, { hi: 0.4 }), 6, 5, 0.014, true); k.bend([[m + 0.095, 0.32, a + 0.09], [m + 0.05, 0.25, a + 0.13], [m, 0.27, a + 0.09], [m, 0.31, a + 0.07]], 0.006, { c: PAL.ink }, 8, 4);
+  // Glazing bars on the two sides you see.
+  for (const v of [0.3, 0.44]) { k.box(a, v - 0.007, b - 0.008, b, v + 0.007, b + 0.008, c); k.box(b - 0.008, v - 0.007, a, b + 0.008, v + 0.007, b, c); }
+  k.box(m - 0.007, 0.17, b - 0.008, m + 0.007, 0.58, b + 0.008, c); k.box(b - 0.008, 0.17, m - 0.007, b + 0.008, 0.58, m + 0.007, c);
+  // Crown: a lit fascia and a domed cap with an antenna.
+  k.box(a - 0.03, 0.58, a - 0.03, b + 0.03, 0.67, b + 0.03, { ...c, r: 0.02, foot: 0.9 });
+  k.box(a + 0.01, 0.598, b + 0.026, b - 0.01, 0.652, b + 0.036, { c: PAL.cream, glow: PAL.bulb, r: 0.008, foot: 1 }); k.box(b + 0.026, 0.598, a + 0.01, b + 0.036, 0.652, b - 0.01, { c: PAL.cream, glow: PAL.bulb, r: 0.008, foot: 1 });
+  k.at([m, 0.665, m], () => k.lathe(0, 0, [[0.225, 0], [0.2, 0.035], [0.12, 0.062], [0, 0.07]], { ...c, hi: 0.08, foot: 1 }, 4), [0, Math.PI / 4, 0]);
+  k.tube([[a + 0.06, 0.68, a + 0.06], [a + 0.05, 0.84, a + 0.05]], 0.007, { c: PAL.ink }, 4); k.ball(a + 0.05, 0.85, a + 0.05, 0.014, 0.014, 0.014, { c: PAL.magenta, glow: PAL.magenta }, 6, 4);
+  if (hash(x, y, 805) < 0.8) k.at([0.6, 0.11, b + 0.007], () => { k.box(-0.035, -0.03, 0, 0.035, 0.03, 0.004, { c: PAL.amber, r: 0.002 }); }, [0, 0, -0.15]);
+}
+
+/** Clothes bank: round-shouldered, a hatch with a sleeve stuck in it. */
+export function clothesBin(k: Clay, x: number, y: number) {
+  const c = metal(PAL.leaf, { hi: 0.4 });
+  k.box(0.405, 0.02, 0.405, 0.755, 0.42, 0.705, { ...c, r: 0.05 }); k.box(0.39, 0, 0.39, 0.77, 0.05, 0.72, metal(PAL.plumMid));
+  k.box(0.45, 0.26, 0.7, 0.71, 0.36, 0.72, metal(PAL.leafDark)); k.box(0.465, 0.275, 0.712, 0.695, 0.35, 0.732, metal(PAL.steelLight, { hi: 0.2 })); k.box(0.53, 0.262, 0.72, 0.63, 0.28, 0.76, metal(PAL.steel, { under: true }));
+  k.bend([[0.5, 0.285, 0.725], [0.49, 0.25, 0.76], [0.47, 0.18, 0.755]], 0.024, { c: PAL.clay, foot: 0.9 }, 5, 6, 0.028, true); k.can(0.468, 0.152, 0.755, 0.03, 0.02, { c: PAL.cream }, 7);
+  k.box(0.47, 0.09, 0.7, 0.69, 0.2, 0.71, { c: PAL.cream, r: 0.004 }); k.at([0.61, 0.145, 0.712], () => { for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2; k.tube([[Math.cos(a) * 0.035, Math.sin(a) * 0.035, 0], [Math.cos(a + 1.5) * 0.035, Math.sin(a + 1.5) * 0.035, 0]], 0.008, { c: PAL.leafDark }, 4); } });
+  k.lathe(0.33, 0.6, [[0.03, 0], [0.065, 0.03], [0.06, 0.075], [0.02, 0.115], [0.035, 0.135], [0, 0.13]], { c: '#d98aa8', foot: 0.65 }, 8);
+}
+
+/** Café table: striped parasol above head height, bistro table, two stools, a cup and a cake. */
+export function parasol(k: Clay, x: number, y: number) {
+  const pick = [[PAL.clay, PAL.cream], [PAL.teal, PAL.cream], ['#e3a23a', PAL.cream], ['#8a5a9c', PAL.cream]][Math.floor(hash(x, y, 5) * 4)], m = 0.5, iron = metal(PAL.plum, { hi: 0.4 });
+  k.lathe(m, m, [[0.085, 0], [0.085, 0.02], [0.03, 0.035], [0.016, 0.05]], iron, 9); k.can(m, 0.03, m, 0.012, 0.7, { c: PAL.woodLight, foot: 0.8 }, 6);
+  k.lathe(m, m, [[0.02, 0.215], [0.135, 0.225], [0.14, 0.232], [0.14, 0.242], [0.132, 0.248], [0, 0.248]], { c: PAL.woodLight, hi: 0.25, foot: 0.8 }, 14);
+  // Canopy: eight panels, a scalloped valance and a finial.
+  const n = 8, R = 0.29, y0 = 0.575, P = (i: number, r: number, v: number): V3 => { const a = ((i + 0.5) / n) * Math.PI * 2; return [m + Math.cos(a) * r, v, m + Math.sin(a) * r]; };
+  for (let i = 0; i < n; i++) {
+    const c = pick[i % 2], a = ((i + 1) / n) * Math.PI * 2, out: V3 = [Math.cos(a), 1.6, Math.sin(a)], side: V3 = [Math.cos(a), 0.1, Math.sin(a)];
+    k.panel(P(i, R, y0), P(i + 1, R, y0), P(i + 1, 0.13, 0.665), P(i, 0.13, 0.665), { c, out }, [0.86, 0.86, 1, 1]); k.panel(P(i, 0.13, 0.665), P(i + 1, 0.13, 0.665), P(i + 1, 0.004, 0.71), P(i, 0.004, 0.71), { c, out }, [1, 1, 1.08, 1.08]);
+    const e = P(i, R, y0), f = P(i + 1, R, y0), mid = [(e[0] + f[0]) / 2, y0 - 0.05, (e[2] + f[2]) / 2] as V3, lo = (q: V3, v: number): V3 => [q[0], v, q[2]];
+    k.panel(lo(e, y0 - 0.022), mid, mid, e, { c, out: side }, [0.8, 0.8, 0.8, 0.95]); k.panel(mid, lo(f, y0 - 0.022), f, e, { c, out: side }, [0.8, 0.8, 0.95, 0.95]);
+  }
+  k.ball(m, 0.725, m, 0.018, 0.022, 0.018, { c: PAL.amber }, 6, 5);
+  for (const [u, w, c] of [[0.3, 0.62, PAL.teal], [0.7, 0.66, PAL.clay]] as const) stool(k, u, w, c);
+  cup(k, 0.44, 0.248, 0.57); k.lathe(0.57, 0.56, [[0.035, 0.248], [0.036, 0.254], [0, 0.254]], { c: PAL.cream }, 9); k.box(0.553, 0.254, 0.545, 0.587, 0.28, 0.575, { c: '#8a4b3c', top: '#f3b6c4', r: 0.004 });
+}
+export function stool(k: Clay, u: number, w: number, c: string, h = 0.15, glow?: string) {
+  for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2 + 0.5; k.tube([[u + Math.cos(a) * 0.055, 0, w + Math.sin(a) * 0.055], [u + Math.cos(a) * 0.03, h - 0.02, w + Math.sin(a) * 0.03]], 0.009, { c: PAL.woodDark, glow }, 4); }
+  k.lathe(u, w, [[0.045, h - 0.025], [0.058, h - 0.012], [0.058, h], [0.045, h + 0.01], [0, h + 0.012]], { c, glow, hi: 0.2, foot: 0.8 }, 10);
+}
+export function cup(k: Clay, u: number, v: number, w: number, c: string = PAL.cream, glow?: string) {
+  k.lathe(u, w, [[0.028, v], [0.03, v + 0.005], [0, v + 0.005]], { c, glow, foot: 0.95 }, 8); k.lathe(u, w, [[0.011, v + 0.005], [0.019, v + 0.03], [0.016, v + 0.028], [0, v + 0.024]], { c, top: '#6b3f26', glow, foot: 0.9 }, 8);
+}
+export function planter(k: Clay, u: number, w: number, s = 1, seed = 0, glow?: string) {
+  k.lathe(u, w, [[0.045 * s, 0], [0.062 * s, 0.08 * s], [0.07 * s, 0.082 * s], [0.07 * s, 0.1 * s], [0.05 * s, 0.1 * s], [0, 0.09 * s]], { c: PAL.clay, top: PAL.woodDark, glow, foot: 0.7 }, 9);
+  const g = [PAL.leaf, PAL.leafLight, PAL.leafDark];
+  for (let i = 0; i < 6; i++) { const a = i * 2.4 + seed * 6, r = 0.035 * s + (i % 2) * 0.02 * s; k.ball(u + Math.cos(a) * r, (0.125 + (i % 3) * 0.035) * s, w + Math.sin(a) * r, 0.036 * s, 0.042 * s, 0.036 * s, { c: g[i % 3], sway: 0.25, glow, foot: 0.7 }, 6, 5); }
+}
+/** Fountain: an eight-sided basin with a tiled rim, a second bowl and a light ring under the water. */
+export function fountain(k: Clay) {
+  const stone: Paint = { c: PAL.paverWarm, hi: 0.35, foot: 0.65 }, m = 0.5;
+  k.at([m, 0, m], () => {
+    k.lathe(0, 0, [[0.4, 0], [0.4, 0.03], [0.37, 0.05], [0.37, 0.12], [0.4, 0.13], [0.4, 0.155], [0.33, 0.158], [0.325, 0.12]], stone, 8);
+    k.lathe(0, 0, [[0.33, 0.11], [0, 0.112]], { c: '#5fb3c9', top: '#5fb3c9', gloss: 1, foot: 1 }, 8); k.lathe(0, 0, [[0.29, 0.114], [0.265, 0.1145]], { c: PAL.cyan, top: '#8fd6e2', glow: '#1c8ea0', foot: 1 }, 8);
+    k.lathe(0, 0, [[0.07, 0.1], [0.045, 0.16], [0.045, 0.25], [0.16, 0.3], [0.165, 0.325], [0.135, 0.326], [0.03, 0.3]], stone, 8); k.lathe(0, 0, [[0.135, 0.318], [0, 0.32]], { c: '#8fd0de', top: '#8fd0de', gloss: 1, foot: 1 }, 8);
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + 0.39; k.at([Math.cos(a) * 0.372, 0.085, Math.sin(a) * 0.372], () => k.box(-0.004, -0.02, -0.05, 0.006, 0.02, 0.05, { c: i % 2 ? PAL.teal : PAL.clay, r: 0.003 }), [0, -a, 0]); }
+    for (let i = 0; i < 5; i++) { const a = i * 1.257; k.bend([[Math.cos(a) * 0.14, 0.325, Math.sin(a) * 0.14], [Math.cos(a) * 0.2, 0.3, Math.sin(a) * 0.2], [Math.cos(a) * 0.225, 0.115, Math.sin(a) * 0.225]], 0.009, { c: '#cfeef5', glow: '#234a55', foot: 1 }, 5, 4, 0.014); }
+  }, [0, Math.PI / 8, 0]);
+}
+/** A van parked for good: the courier's model with its lights off, where the old box van stands. */
+export function parkedVan(k: Clay, x: number, y: number) {
+  const [body, stripe] = [['#f2ead8', PAL.clay], ['#8fb0b4', PAL.cream], ['#e3b85c', PAL.teal]][Math.floor(hash(x, y, 806) * 3)];
+  k.at([0.5, 0, 0.475], () => k.stamp(vanMesh(), { [SLOT.top]: body, [SLOT.trim]: stripe, [SLOT.skin]: '#d9d2c4', [SLOT.hair]: '#8a2f3a' }), [0, 0, 0], [0.122, 0.155, 0.122]);
+}
+/** Slatted crates; which ones stand where is the same roll as today's (render.ts crates). */
+export function crates(k: Clay, x: number, y: number) {
+  const crate = (x0: number, z0: number, x1: number, z1: number, h: number, c: string) => {
+    k.box(x0 + 0.012, 0, z0 + 0.012, x1 - 0.012, h - 0.01, z1 - 0.012, wood(PAL.woodDark, { r: 0.004 }));
+    for (let i = 0; i < 3; i++) { const v = 0.008 + (i * (h - 0.012)) / 3, q = (h - 0.012) / 3 - 0.01; k.box(x0, v, z0, x1, v + q, z1, wood(c, { r: 0.007 })); }
+    for (const u of [x0, x1 - 0.03]) k.box(u - 0.004, 0, z1 - 0.026, u + 0.034, h + 0.004, z1 + 0.006, wood(PAL.woodLight, { r: 0.006 })); k.box(x1 - 0.026, 0, z0 - 0.004, x1 + 0.006, h + 0.004, z0 + 0.034, wood(PAL.woodLight, { r: 0.006 }));
+    for (let i = 0; i < 3; i++) { const w = (x1 - x0) / 3; k.box(x0 + i * w + 0.004, h - 0.004, z0, x0 + (i + 1) * w - 0.004, h + 0.008, z1, wood(blend3(c, i), { r: 0.004 })); }
+  };
+  if (hash(x, y, 13) < 0.5) crate(0.55, 0.5, 0.85, 0.8, 0.163, PAL.wood);
+  if (hash(x, y, 14) < 0.4) crate(0.2, 0.6, 0.45, 0.85, 0.114, '#5f8fa0');
+}
+const blend3 = (c: string, i: number) => (i === 1 ? c : c === PAL.wood ? PAL.woodLight : '#79a6b3');
