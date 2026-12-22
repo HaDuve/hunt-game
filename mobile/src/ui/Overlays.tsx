@@ -18,7 +18,8 @@ const HACK_TONE = [T.ink2, T.cyan, T.magenta, T.amber] as const;
 import { GPS } from '../../../src/survival/render';
 import { pinOnPlan } from '../../../src/survival/gpsPin';
 import { useGame, useGameObj } from './useGame';
-import { FocusLevel, Press } from './focus';
+import { FocusLevel, nav, Press } from './focus';
+import { Letter } from './Letters';
 import { FRAME } from './DollScene';
 import { A, C, DOLL, font, grad, panel, r, RAW, sans, T, TOUCH, type, u, word } from './theme';
 import { Icon, IconG, IconText, splitLead } from './Icon';
@@ -45,12 +46,15 @@ const Head = ({ title, icon, kicker, paused, right }: { title: string; icon?: st
     <SheetHead title={title} icon={icon} kicker={kicker} paused={paused} right={right} />
   </View>
 );
-const RoundX = ({ onPress, label = t('Close') }: { onPress: () => void; label?: string }) => <CloseBtn onPress={onPress} label={label} />;
+const RoundX = ({ onPress, label = t('Close'), pad }: { onPress: () => void; label?: string; pad?: 'b' | 'lb' }) => <CloseBtn onPress={onPress} label={label} pad={pad} />;
 
 /** Joker overlay (decision 71): pauses the game and lays out your hand; tap a card to read it, confirm to play. */
 export function Jokers({ maxWidth }: { maxWidth: number }) {
   const g = useGameObj();
   const j = useGame((x) => x.jOpen ? { hand: x.s.jokers, draft: x.s.draft, size: x.handInfo().size, sel: x.jSel, burner: x.s.perks.includes('burner'), wait: x.s.jokers.map((k) => jokerWait(x.s, k)), live: x.s.jokers.map((k) => jokerRunning(x.s, k)) } : null);
+  // A controller presses a card's own letter (decision 205): no ring here, and new hacks come before your deck.
+  const letters = useGame((x) => x.jOpen && x.lettersOn);
+  useEffect(() => { nav.setMuted(letters); return () => nav.setMuted(false); }, [letters]);
   // A mouse over a card previews its text without picking it (W1 "jokers hover preview").
   const [peek, setPeek] = useState<{ kind: 'hand' | 'draft'; i: number } | null>(null);
   if (!j) return null;
@@ -72,6 +76,7 @@ export function Jokers({ maxWidth }: { maxWidth: number }) {
         <Text style={[type.tele('micro', HACK_TONE[JOKER_DEFS[k].rarity]), { letterSpacing: u(1) }]}>{RARITY[JOKER_DEFS[k].rarity].name.toUpperCase()}</Text>
         <Text style={font('xs', '500', { textAlign: 'center', color: DOLL ? T.ink2 : T.muted, lineHeight: u(12.5) })}>{JOKER_SHORT[k]}</Text>
         {wait ? <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: u(r.sm), backgroundColor: A.void(0.82), alignItems: 'center', justifyContent: 'center', gap: u(4) }}><Icon e={kind === 'hand' && j.live[i] ? inf.icon : 'battery'} size="lg" color={T.amber} /><Text style={type.num('md', '800')}>{kind === 'hand' && j.live[i] ? 'RUNNING' : fmtWait(wait)}</Text></View> : null}
+        {letters ? <View style={{ position: 'absolute', top: u(-6), right: u(-4) }}><Letter i={(kind === 'hand' ? j.draft?.length ?? 0 : 0) + i} /></View> : null}
       </Press>
     );
   };
@@ -92,7 +97,7 @@ export function Jokers({ maxWidth }: { maxWidth: number }) {
       <FocusLevel.Provider value={2}>
       <View style={[panel, { width: '100%', maxWidth: u(maxWidth), padding: u(14), gap: u(10), overflow: 'hidden' }]}>
         <MicroGrid opacity={0.35} />
-        <SheetHead title={CAT.joker.Many} icon={CAT.joker.glyph} kicker={t('One-shot exploits')} paused right={<RoundX onPress={() => g.closeJokers()} />} />
+        <SheetHead title={CAT.joker.Many} icon={CAT.joker.glyph} kicker={t('One-shot exploits')} paused right={<RoundX pad={letters ? 'lb' : 'b'} onPress={() => g.closeJokers()} />} />
         {j.draft ? <><H4>{t('New {0}: pick one', CAT.joker.one)}</H4>{rows(j.draft.map((k, i) => card(k, 'draft', i)))}</> : null}
         <H4>{t('Your {0} · {1}/{2}', DECK.one, j.hand.length, j.size)}</H4>
         {rows([...j.hand.map((k, i) => card(k, 'hand', i)), ...empty])}
@@ -107,7 +112,7 @@ export function Jokers({ maxWidth }: { maxWidth: number }) {
                 ? <Btn tier="primary" size="lg" locked={t('Still running: the burner recharges once it ends')} onPress={() => {}}>{t('Running · recharges after it ends')}</Btn>
                 : <Btn tier="primary" size="lg" locked={t('The burner recharges: ready in {0}', fmtWait(j.wait[j.sel!.i]))} onPress={() => {}}>{t('Recharging · ready in {0}', fmtWait(j.wait[j.sel!.i]))}</Btn>
             ) : (
-              <Btn tier="primary" size="lg" sound="none" glyph="a" onPress={() => g.confirmJoker()}>{j.sel!.kind === 'draft' ? t('Load {0}', JOKER_INFO[sel].name) : t('Run {0}', JOKER_INFO[sel].name)}</Btn>
+              <Btn tier="primary" size="lg" sound="none" glyph={letters ? undefined : 'a'} onPress={() => g.confirmJoker()}>{j.sel!.kind === 'draft' ? t('Load {0}', JOKER_INFO[sel].name) : t('Run {0}', JOKER_INFO[sel].name)}</Btn>
             )}
           </>
         ) : null}

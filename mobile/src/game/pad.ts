@@ -49,9 +49,9 @@ export function readPad(): PadFrame | null {
     if (!p || !p.connected) continue;
     name ??= prettyName(p.id);
     for (const [i, b] of STANDARD) if (p.buttons[i]?.pressed) { down.add(b); fromPad = true; }
-    // The left trigger acts like its bumper for the speed control; the right one, held, sprints. Pressing the left stick in
-    // does nothing: it clicks by accident when pushed hard to its edge (decision 204).
-    if ((p.buttons[6]?.value ?? 0) > 0.5) { down.add('lb'); fromPad = true; }
+    // The left trigger, held, moves the letters on to the next four (decision 205); the right one, held, sprints. Pressing the
+    // left stick in does nothing: it clicks by accident when pushed hard to its edge (decision 204).
+    if ((p.buttons[6]?.value ?? 0) > 0.5) { down.add('lt'); fromPad = true; }
     if ((p.buttons[7]?.value ?? 0) > 0.5) { down.add('run'); fromPad = true; }
     const s = deadzone(p.axes[0] ?? 0, p.axes[1] ?? 0);
     if (Math.hypot(s.x, s.y) > 0.5) fromPad = true;

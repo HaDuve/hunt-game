@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { EDGE_CLOSE_MS, InputRouter, STEER, edgeClosable, menuStep, type Command, type InputCtx, type PadBtn, type PadFrame } from '../src/game/inputRouter';
 
 const street: InputCtx = {
-  padName: 'Pad', padLit: null, padUsed: true, screen: 'none', settingsOpen: false, controlsOpen: false, levelUp: false, jokersOpen: false,
+  padName: 'Pad', padLit: null, padUsed: true, letters: false, letterPage: 0, screen: 'none', settingsOpen: false, controlsOpen: false, levelUp: false, jokersOpen: false,
   mapOpen: false, logOpen: false, overview: false, tip: false, inRun: true, travel: false, menuOpen: false, talkMenu: false,
   edgePush: null, ringActive: false,
 };
@@ -36,6 +36,42 @@ describe('input router', () => {
     ['nothing outside a run without a ring', ['a'], { inRun: false, screen: 'title' }, []],
   ])('%s', (_, down, c, want) => {
     expect(once(down, c)).toEqual(want);
+  });
+
+  it.each<[string, PadBtn[], Partial<InputCtx>, Command[]]>([
+    ['Ⓐ uses the nearest', ['a'], {}, [{ t: 'letter', i: 0 }]],
+    ['Ⓨ uses the fourth', ['y'], {}, [{ t: 'letter', i: 3 }]],
+    ['the left trigger moves on four', ['lt', 'b'], { letterPage: 1 }, [{ t: 'letter', i: 5 }]],
+    ['a menu choice has a letter too', ['b'], { menuOpen: true }, [{ t: 'letter', i: 1 }]],
+    ['LB stops', ['lb'], {}, [{ t: 'stop' }]],
+    ['LB closes a menu', ['lb'], { menuOpen: true }, [{ t: 'closeMenu' }]],
+    ['RB opens the hacks', ['rb'], {}, [{ t: 'openJokers' }]],
+    ['a letter runs a hack', ['x'], { jokersOpen: true, ringActive: true }, [{ t: 'letter', i: 2 }]],
+    ['LB closes the hacks', ['lb'], { jokersOpen: true, ringActive: true }, [{ t: 'closeJokers' }]],
+    ['▶ is faster', ['right'], {}, [{ t: 'speed', step: 1 }]],
+    ['◀ steps the talk cards', ['left'], { menuOpen: true, talkMenu: true }, [{ t: 'talkCard', step: -1 }]],
+    ['Ⓑ still backs out of the map', ['b'], { mapOpen: true, ringActive: true }, [{ t: 'ringSync' }, { t: 'back' }]],
+    ['LB backs out of the map', ['lb'], { mapOpen: true, ringActive: true }, [{ t: 'ringSync' }, { t: 'back' }]],
+    ['Ⓐ on a cover screen presses the ring', ['a'], { inRun: false, screen: 'title', ringActive: true }, [{ t: 'ringSync' }, { t: 'ringDown' }]],
+  ])('controller letters: %s', (_, down, c, want) => {
+    expect(once(down, { letters: true, ...c })).toEqual(want);
+  });
+
+  it('controller letters: the left trigger tells the game which four, with the right one a third four in a menu', () => {
+    const page = (down: PadBtn[], c: Partial<InputCtx> = {}) => once(down, { letters: true, ...c }).filter((x) => x.t === 'letterPage');
+    expect(page(['lt'])).toEqual([{ t: 'letterPage', page: 1 }]);
+    expect(page(['lt', 'run'])).toEqual([{ t: 'letterPage', page: 1 }]);
+    expect(page(['lt', 'run'], { menuOpen: true })).toEqual([{ t: 'letterPage', page: 2 }]);
+    expect(page([], { letterPage: 1 })).toEqual([{ t: 'letterPage', page: 0 }]);
+  });
+
+  it('controller letters: a menu holds you while the stick stays pushed; a fresh push leaves it', () => {
+    const r = new InputRouter(), L = { letters: true };
+    expect(route(r, frame([], 0.9, 0), L)).toEqual([{ t: 'walk', x: 0.9, y: 0 }]);
+    expect(route(r, frame([], 0.9, 0), { ...L, menuOpen: true })).toEqual([{ t: 'halt' }]);
+    expect(route(r, frame([], 0.9, 0), { ...L, menuOpen: true })).toEqual([]);
+    expect(route(r, frame(), { ...L, menuOpen: true })).toEqual([]);
+    expect(route(r, frame([], 0.9, 0), { ...L, menuOpen: true })).toEqual([{ t: 'closeMenu' }]);
   });
 
   it('a press counts once: held, it gives nothing more', () => {

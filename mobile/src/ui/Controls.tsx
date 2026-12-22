@@ -38,10 +38,13 @@ export const SCHEMES: Record<ControlScheme, { icon: string; name: string; binds:
   ] },
   thumbs: { icon: 'stick', name: 'Thumb sticks', binds: [
     { by: 'Drag left thumb', icons: ['walk'], does: 'Move' },
-    { by: 'Big right button', icons: ['hand'], does: 'Act' },
-    { by: 'Small right button', icons: ['more'], does: 'Everything in reach' },
+    { by: 'Tap right side', icons: ['hand'], does: 'Act' },
+    { by: 'Hold right side', icons: ['more'], does: 'Everything in reach' },
+    { by: 'Swipe up, hold', icons: ['shoe'], does: 'Sprint' },
+    { by: 'Swipe left', icons: [CAT.joker.glyph], does: CAT.joker.Many },
+    { by: 'Swipe right', icons: ['map'], does: 'City map' },
+    { by: 'Swipe down', icons: ['chevL'], does: 'Back or stop' },
     { by: 'Tap the city', icons: ['tap'], does: 'Walk there or use it' },
-    { by: 'Double-tap the city', icons: ['shoe'], does: 'Sprint there' },
   ] },
   keyboard: { icon: 'keys', name: 'Keyboard', binds: [
     { by: 'WASD · ←↑↓→', icons: ['walk'], does: 'Move' }, { by: 'Shift', icons: ['shoe'], does: 'Sprint', lit: ['run'] },
@@ -51,13 +54,14 @@ export const SCHEMES: Record<ControlScheme, { icon: string; name: string; binds:
     { by: 'P', icons: ['pause'], does: 'Pause', lit: ['start'] }, { by: ', · .', icons: ['fast'], does: 'Speed', lit: ['lb', 'rb'] },
     { by: 'Tab', icons: ['gear'], does: 'Settings', lit: ['select'] },
   ] },
-  // Interactability pass (Dec 2026): Ⓐ does the one glowing thing, Ⓨ opens everything else nearby; the map and log are on the d-pad.
+  // Letters (decision 205): each thing in reach and each choice shows its own button; the tools are on the bumpers and the d-pad.
   controller: { icon: 'pad', name: 'Controller', binds: [
     { by: 'L stick', icons: ['walk'], does: 'Move' }, { by: '', glyphs: ['run'], icons: ['shoe'], does: 'Sprint', lit: ['run'] },
-    { by: '', glyphs: ['a'], icons: ['hand'], does: 'Act', lit: ['a'] }, { by: '', glyphs: ['y'], icons: ['more'], does: 'More nearby', lit: ['y'] },
-    { by: '', glyphs: ['b'], icons: ['chevL'], does: 'Back', lit: ['b'] }, { by: '', glyphs: ['x'], icons: [CAT.joker.glyph], does: CAT.joker.Many, lit: ['x'] },
+    { by: '', glyphs: ['a'], icons: ['hand'], does: 'Use the nearest', lit: ['a'] }, { by: '', glyphs: ['b', 'x', 'y'], icons: ['hand'], does: 'Use what shows it', lit: ['b', 'x', 'y'] },
+    { by: '', glyphs: ['lt'], icons: ['more'], does: 'Hold: next four', lit: ['lt'] }, { by: '', glyphs: ['lb'], icons: ['chevL'], does: 'Back or stop', lit: ['lb'] },
+    { by: '', glyphs: ['rb'], icons: [CAT.joker.glyph], does: CAT.joker.Many, lit: ['rb'] },
     { by: 'D-pad ▲', icons: ['map'], does: 'City map', lit: ['up'] }, { by: 'D-pad ▼', icons: ['log'], does: 'Log', lit: ['down'] },
-    { by: '', glyphs: ['lb', 'rb'], icons: ['fast'], does: 'Speed', lit: ['lb', 'rb'] }, { by: '', glyphs: ['start'], icons: ['pause'], does: 'Pause', lit: ['start'] },
+    { by: 'D-pad ◀ ▶', icons: ['fast'], does: 'Speed', lit: ['left', 'right'] }, { by: '', glyphs: ['start'], icons: ['pause'], does: 'Pause', lit: ['start'] },
     { by: '', glyphs: ['select'], icons: ['gear'], does: 'Settings', lit: ['select'] },
   ] },
 });

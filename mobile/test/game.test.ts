@@ -1144,6 +1144,7 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
       expect([g.s.runner.current?.action, ...g.s.runner.queue].some((a) => a && a.kind === 'npc' && a.verb === 'chat')).toBe(true);
     }
     g.menu = null;
+    pad.name = null; // Ⓨ is F on a keyboard; on a controller it is the fourth thing's letter
     press('y');
     expect(g.curMenu()).not.toBeNull();
   });

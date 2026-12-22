@@ -1,13 +1,16 @@
-// Thumb-stick controls (decision 116): a floating joystick under the left thumb (it appears wherever you put your thumb
-// down in the lower left) and an Act button under the right thumb that names what it will act on. Taps elsewhere on the
-// map still work as usual. The zone and the button sit at a fixed place (QA notes: they used to ride up and down with the
-// dock): in the clear row the dock keeps above its tool row, or in the screen margins beside the dock on wide screens.
+// Thumb controls (decisions 116, 205): a floating joystick under the left thumb (it appears wherever you put your thumb down
+// in the lower left) and an empty area under the right thumb that reads swipes (game/swipe.ts): a tap acts, a hold lists
+// everything near, up and held sprints, left opens the hacks, right the map, down goes back. Taps elsewhere on the map
+// still work as usual. Both zones sit at a fixed place: in the clear row the dock keeps above its tool row, or in the
+// screen margins beside the dock on wide screens.
 // An action menu (QA notes) takes over the right-thumb area itself: every choice in a grid that fits where the right thumb
-// reaches, always the same size, so nothing moves when a menu opens or closes.
+// reaches, always the same size, so nothing moves when a menu opens or closes. Swiping down closes it too.
+// Both thumbs work at once: one parent reads every raw touch by its id. React Native's responder only ever follows one
+// finger, and Android sends a second finger's touches to whatever the first one pressed, so neither zone listens itself.
 import { TalkStrip } from './TalkStrip';
 import type { TalkStatus } from '../../../src/survival/talkStatus';
 import { useEffect, useRef, useState } from 'react';
-import { GestureResponderEvent, Pressable, Text, View } from 'react-native';
+import { GestureResponderEvent, Platform, Pressable, Text, View, type ViewStyle } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useGame, useGameObj } from './useGame';
 import { A, C, DOLL, font, grad, RAW, T, u, uiScale } from './theme';
@@ -16,7 +19,8 @@ import { HR, hudKey, plate, stickBase, stickCap, token, well } from './hudLook';
 import { fadeIn, pop } from './anim';
 import { CloseBtn } from './kit';
 import { feel } from './feel';
-import { PadGlyph } from './glyphs';
+import { SwipeReader, SWIPE, type Swipe } from '../game/swipe';
+import { CAT } from '../../../src/survival/names';
 import { t } from '../../../src/survival/i18n';
 
 const R = 52;
@@ -42,42 +46,95 @@ export function Thumbs({ width, bottom, side }: { width: number; bottom: number;
   });
   const [stick, setStick] = useState<{ ox: number; oy: number; dx: number; dy: number } | null>(null);
   const [page, setPage] = useState(0);
-  const origin = useRef({ x: 0, y: 0, px: 0, py: 0 });
-  // Gone mid-push (a menu or cover took the screen): let go, so the hero never walks on by itself.
-  const on = !!ui;
-  useEffect(() => { if (!on) { setStick(null); g.steer(0, 0); } }, [on, g]);
-  useEffect(() => () => g.steer(0, 0), [g]);
+  /** What the right thumb is doing, for the picture: down, or the swipe it became. */
+  const [thumb, setThumb] = useState<Swipe | 'down' | null>(null);
+  const left = useRef<{ id: number; x: number; y: number; px: number; py: number } | null>(null);
+  const right = useRef<{ id: number; menu: boolean; y: number } | null>(null);
+  const reader = useRef(new SwipeReader()).current;
+  const hold = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Where this layer's top sits on screen, in screen points. */
+  const top = useRef(0);
+  const dropRight = () => {
+    if (hold.current) clearTimeout(hold.current);
+    hold.current = null; right.current = null; reader.cancel(); g.thumbSprint(false); setThumb(null);
+  };
+  const dropLeft = () => { left.current = null; setStick(null); g.steer(0, 0); };
+  // Gone mid-push (a menu or cover took the screen): let go, so the hero never walks or sprints on by itself.
+  const on = !!ui, menuUp = !!ui?.menu;
+  useEffect(() => { if (!on) { dropLeft(); dropRight(); } }, [on, g]);
+  useEffect(() => { dropRight(); }, [menuUp]);
+  useEffect(() => () => { g.steer(0, 0); g.thumbSprint(false); if (hold.current) clearTimeout(hold.current); }, [g]);
   if (!ui) return null;
   const zoneH = THUMB_ROW, zoneW = side ? width : Math.max(120, Math.min(width - THUMB_AREA - 16, 300));
-  const move = (e: GestureResponderEvent) => {
-    const o = origin.current;
-    const k = uiScale(); // touches come in screen points; the stick works in design points
-    let dx = e.nativeEvent.pageX / k - o.px, dy = e.nativeEvent.pageY / k - o.py;
-    const m = Math.hypot(dx, dy);
-    // Past the rim the stick's base follows your thumb (owner, Dec 2026: direct movement), so turning round is instant
-    // instead of dragging the thumb all the way back across a fixed base.
-    if (m > R) {
-      const k = (m - R) / m;
-      o.px += dx * k; o.py += dy * k; o.x += dx * k; o.y += dy * k;
-      dx -= dx * k; dy -= dy * k;
-    }
-    setStick({ ox: o.x, oy: o.y, dx, dy });
-    g.steer(dx / R, dy / R);
+
+  const did = (s: Swipe | null) => {
+    if (!s) return;
+    if (hold.current) { clearTimeout(hold.current); hold.current = null; }
+    setThumb(s === 'act' ? null : s);
+    if (s === 'act') { if (ui.t || ui.busy) feel.haptic(14); g.act(); return; }
+    feel.haptic(10);
+    if (s === 'sprint') g.thumbSprint(true);
+    else if (s === 'near') g.more();
+    else if (s === 'hacks') g.openJokers();
+    else if (s === 'map') g.toggleMap();
+    else g.stop();
   };
-  const end = () => { setStick(null); g.steer(0, 0); };
+  const touches = (e: GestureResponderEvent) => Array.from(e.nativeEvent.changedTouches as unknown as ArrayLike<{ identifier: number | string; pageX: number; pageY: number }>)
+    // Touches come in screen points; the zones work in design points.
+    .map((c) => ({ id: Number(c.identifier), x: c.pageX / uiScale(), y: c.pageY / uiScale() }));
+  const start = (e: GestureResponderEvent) => {
+    for (const c of touches(e)) {
+      if (c.x < zoneW) {
+        if (left.current) continue;
+        const y = c.y - top.current / uiScale();
+        left.current = { id: c.id, x: c.x, y, px: c.x, py: c.y };
+        setStick({ ox: c.x, oy: y, dx: 0, dy: 0 });
+      } else if (!right.current) {
+        right.current = { id: c.id, menu: menuUp, y: c.y };
+        if (menuUp) continue;
+        reader.start(c.x, c.y, Date.now()); setThumb('down');
+        // Once more round the event loop before it counts: on a slow frame a swipe may still be waiting to be read.
+        hold.current = setTimeout(() => { hold.current = setTimeout(() => did(reader.tick(Infinity)), 24); }, SWIPE.holdMs);
+      }
+    }
+  };
+  const move = (e: GestureResponderEvent) => {
+    for (const c of touches(e)) {
+      const o = left.current, r = right.current;
+      if (o && c.id === o.id) {
+        let dx = c.x - o.px, dy = c.y - o.py;
+        const m = Math.hypot(dx, dy);
+        // Past the rim the stick's base follows your thumb (owner, Dec 2026: direct movement), so turning round is instant
+        // instead of dragging the thumb all the way back across a fixed base.
+        if (m > R) {
+          const k = (m - R) / m;
+          o.px += dx * k; o.py += dy * k; o.x += dx * k; o.y += dy * k;
+          dx -= dx * k; dy -= dy * k;
+        }
+        setStick({ ox: o.x, oy: o.y, dx, dy });
+        g.steer(dx / R, dy / R);
+      } else if (r && c.id === r.id) {
+        if (!r.menu) did(reader.move(c.x, c.y));
+        else if (c.y - r.y > SWIPE.far * 1.5) { right.current = null; setPage(0); g.closeMenu(); }
+      }
+    }
+  };
+  const end = (e: GestureResponderEvent, lost = false) => {
+    for (const c of touches(e)) {
+      if (left.current?.id === c.id) dropLeft();
+      else if (right.current?.id === c.id) {
+        const s = right.current.menu || lost ? null : reader.end();
+        dropRight(); did(s);
+      }
+    }
+  };
   const act = ui.t ?? (ui.busy ? { icon: '✋', label: t('Get up') } : null);
-  const area = { position: 'absolute', right: u(side ? Math.max(8, (width - THUMB_AREA) / 2) : 8), bottom: u(bottom + 4), width: u(THUMB_AREA), height: u(THUMB_ROW - 8) } as const;
+  const area = { position: 'absolute', right: u(side ? Math.max(8, (width - THUMB_AREA) / 2) : 8), bottom: u(4), width: u(THUMB_AREA), height: u(THUMB_ROW - 8) } as const;
   return (
-    <>
-      <View
-        style={{ position: 'absolute', left: 0, bottom: u(bottom), width: u(zoneW), height: u(zoneH) }}
-        onStartShouldSetResponder={() => true}
-        onMoveShouldSetResponder={() => true}
-        onResponderTerminationRequest={() => false}
-        onResponderGrant={(e) => { const k = uiScale(); origin.current = { x: e.nativeEvent.locationX / k, y: e.nativeEvent.locationY / k, px: e.nativeEvent.pageX / k, py: e.nativeEvent.pageY / k }; setStick({ ox: origin.current.x, oy: origin.current.y, dx: 0, dy: 0 }); }}
-        onResponderMove={move}
-        onResponderRelease={end}
-        onResponderTerminate={end}>
+    <View pointerEvents="box-none" onLayout={(e) => { top.current = e.nativeEvent.layout.y; }}
+      style={{ position: 'absolute', left: 0, right: 0, bottom: u(bottom), height: u(zoneH) }}
+      onTouchStart={start} onTouchMove={move} onTouchEnd={(e) => end(e)} onTouchCancel={(e) => end(e, true)}>
+      <View style={[{ position: 'absolute', left: 0, bottom: 0, width: u(zoneW), height: u(zoneH) }, NO_SCROLL]}>
         {stick ? (
           <View pointerEvents="none" style={{ position: 'absolute', left: u(stick.ox - R), top: u(stick.oy - R), width: u(R * 2), height: u(R * 2), borderRadius: u(R), backgroundColor: A.bg(0.35), borderWidth: 2, borderColor: A.white(0.35), ...(DOLL ? stickBase(true) : null) }}>
             <View style={[{ position: 'absolute', left: u(R - 24 + stick.dx - 2), top: u(R - 24 + stick.dy - 2), width: u(48), height: u(48), borderRadius: u(24), boxShadow: `0 4px 14px ${RAW.shadowHalf}` }, DOLL ? stickCap() : grad(`radial-gradient(circle at 40% 35%, ${RAW.xf4f7fa}, ${RAW.x9aa7b8})`)]} />
@@ -88,26 +145,44 @@ export function Thumbs({ width, bottom, side }: { width: number; bottom: number;
           </Animated.View>
         )}
       </View>
-      {ui.menu ? <ThumbMenu menu={ui.menu} page={page} setPage={setPage} style={area} /> : <View pointerEvents="box-none" style={[area, { alignItems: 'flex-end', justifyContent: 'flex-end', paddingRight: u(14), paddingBottom: u(10) }]}>
-      <View pointerEvents="box-none" style={{ width: u(150), alignItems: 'center', gap: u(6) }}>
-        <Pressable accessibilityRole="button" accessibilityLabel={act ? act.label : t('Nothing in reach')} onPress={() => { if (act) feel.haptic(14); g.act(); }}
-          style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [{ width: u(84), height: u(84), borderRadius: u(42), alignItems: 'center', justifyContent: 'center', boxShadow: act ? `0 8px 22px ${A.black(0.5)}, 0 0 0 1px ${T.cyan}55, inset 0 1px 0 ${A.white(0.12)}${hovered ? `, 0 0 18px ${T.cyan}66` : ''}` : undefined, borderWidth: act ? 1.5 : 2, borderColor: act ? (ui.t?.locked ? T.muted : T.cyan) : A.white(0.2), outlineStyle: 'none', cursor: 'pointer' } as never,
-            act ? grad(`linear-gradient(180deg, ${A.raisedTop(0.92)}, ${A.wellDeep(0.94)})`) : { backgroundColor: A.bg(0.4) }, DOLL ? { ...hudKey({ hov: hovered, down: pressed, tone: act && !ui.t?.locked ? T.cyan : undefined }, 42), ...(act ? null : { opacity: 0.75 }) } : pressed && { transform: [{ scale: 0.93 }] }]}>
-          <Icon e={act?.icon ?? 'hand'} size="xxl" color={act ? (ui.t?.locked ? T.muted : T.cyan) : A.ink(0.5)} />
-          <PadGlyph btn="a" size={20} style={{ position: 'absolute', bottom: u(-4), right: u(-4) }} />
-        </Pressable>
-        {/* Everything else in reach (Ⓨ): a small button on the big one's shoulder, with how many more there are. */}
-        {ui.t ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={ui.t.more ? t('{0} more nearby', ui.t.more) : t('More options')} onPress={() => { feel.haptic(8); g.more(); }} hitSlop={8}
-            style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [{ position: 'absolute', top: u(-12), right: u(4), minWidth: u(34), height: u(34), borderRadius: u(17), paddingHorizontal: u(6), flexDirection: 'row', gap: u(2), alignItems: 'center', justifyContent: 'center', backgroundColor: hovered ? RAW.xffe08a : T.amber, borderWidth: 2, borderColor: A.wellDeep(0.94), cursor: 'pointer' } as never, DOLL ? hudKey({ tone: T.amber, lit: true, hov: hovered, down: pressed }, 17) : null, pressed && { transform: [{ scale: 0.9 }] }]}>
-            {ui.t.more ? <Text style={font('md', '800', { color: RAW.x14181f })}>+{ui.t.more}</Text> : <Icon e="more" size="md" color={RAW.x14181f} />}
-            <PadGlyph btn="y" size={16} style={{ position: 'absolute', top: u(-8), right: u(-8) }} />
-          </Pressable>
-        ) : null}
-        <Text numberOfLines={1} style={font('sm', '700', { color: act ? C.ink : C.muted, maxWidth: u(150), textShadowColor: RAW.black, textShadowRadius: u(4) })}>{act?.label ?? t('Act')}</Text>
+      {ui.menu ? <ThumbMenu menu={ui.menu} page={page} setPage={setPage} style={area} />
+        : <SwipeArea style={area} act={act} locked={!!ui.t?.locked} more={ui.t?.more ?? 0} thumb={thumb} onAct={() => g.act()} />}
+    </View>
+  );
+}
+/** The browser must not scroll, zoom or select while a thumb is on a zone. */
+const NO_SCROLL = (Platform.OS === 'web' ? { touchAction: 'none', userSelect: 'none', WebkitTouchCallout: 'none' } : {}) as ViewStyle;
+
+/** The right thumb's area: what a tap does in the middle, and faintly, what lies each way. The way you swiped lights up. */
+function SwipeArea({ style, act, locked, more, thumb, onAct }: { style: object; act: { icon: string; label: string } | null; locked: boolean; more: number; thumb: Swipe | 'down' | null; onAct: () => void }) {
+  const way = (s: Swipe, icon: string, arrow: string, at: ViewStyle, row: boolean) => {
+    const lit = thumb === s;
+    return (
+      <View key={s} style={[{ position: 'absolute', flexDirection: row ? 'row' : 'column', alignItems: 'center', justifyContent: 'center', gap: u(3), opacity: lit ? 1 : 0.6 }, at]}>
+        <View style={arrow === 'up' ? { transform: [{ rotate: '180deg' }] } : null}><Icon e={arrow === 'up' ? 'chevD' : arrow} size="sm" color={lit ? T.amber : T.ink} /></View>
+        <Icon e={icon} size="lg" color={lit ? T.amber : T.ink} />
       </View>
-      </View>}
-    </>
+    );
+  };
+  const mid = (THUMB_ROW - 8) / 2;
+  return (
+    <View accessible accessibilityRole="button" accessibilityLabel={act ? act.label : t('Nothing in reach')} accessibilityHint={t('Swipe up and hold to sprint, left for hacks, right for the map, down to go back. Hold for everything nearby.')} onAccessibilityTap={onAct}
+      style={[style, { borderRadius: u(24), borderWidth: 1.5, borderStyle: 'dashed', borderColor: thumb ? T.lineHi : A.white(0.2), backgroundColor: A.bg(thumb ? 0.42 : 0.26) }, NO_SCROLL]}>
+      <View pointerEvents="none" style={{ flex: 1 }}>
+        {way('sprint', 'shoe', 'up', { left: 0, right: 0, top: u(8) }, false)}
+        {way('hacks', CAT.joker.glyph, 'chevL', { left: u(10), top: u(mid - 32), height: u(40) }, true)}
+        <View style={{ position: 'absolute', right: u(10), top: u(mid - 32), height: u(40), flexDirection: 'row-reverse' }}>{way('map', 'map', 'chevR', { position: 'relative', flexDirection: 'row-reverse' }, true)}</View>
+        <View style={{ position: 'absolute', left: 0, right: 0, bottom: u(5), alignItems: 'center' }}>{way('back', 'close', 'chevD', { position: 'relative' }, true)}</View>
+        <View style={{ position: 'absolute', left: 0, right: 0, top: u(mid - 44), alignItems: 'center', gap: u(5) }}>
+          <View style={[{ width: u(64), height: u(64), borderRadius: u(32), alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: act ? (locked ? T.muted : T.cyan) : A.white(0.2), backgroundColor: A.bg(0.5) }, DOLL ? { ...hudKey({ down: thumb === 'down', tone: act && !locked ? T.cyan : undefined }, 32), ...(act ? null : { opacity: 0.75 }) } : null]}>
+            <Icon e={act?.icon ?? 'hand'} size="xl" color={act ? (locked ? T.muted : T.cyan) : A.ink(0.5)} />
+            {/* How many more things are near: hold to see them. */}
+            {more ? <View style={{ position: 'absolute', top: u(-7), right: u(-9), minWidth: u(24), height: u(22), borderRadius: u(11), paddingHorizontal: u(5), alignItems: 'center', justifyContent: 'center', backgroundColor: T.amber, borderWidth: 1.5, borderColor: T.bg }}><Text style={font('sm', '800', { color: RAW.x14181f })}>+{more}</Text></View> : null}
+          </View>
+          <Text numberOfLines={1} style={font('sm', '700', { color: act ? C.ink : C.muted, maxWidth: u(THUMB_AREA - 24), textShadowColor: RAW.black, textShadowRadius: u(4) })}>{act?.label ?? t('Act')}</Text>
+        </View>
+      </View>
+    </View>
   );
 }
 

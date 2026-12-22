@@ -23,6 +23,7 @@ import { useInsets } from './insets';
 import { Finale, SlotPicker } from './Campaign';
 import { SettingsSheet } from './Settings';
 import { ControlsCard } from './Controls';
+import { Letters } from './Letters';
 import { THUMB_ROW, THUMB_SIDE, Thumbs } from './Thumbs';
 import { padFamily, readPad } from '../game/pad';
 import { HintLayer, hints } from './hint';
@@ -99,6 +100,7 @@ export function GameScreen() {
     <View style={{ flex: 1, backgroundColor: C.board, overflow: 'hidden' }} onTouchStart={Platform.OS === 'web' ? undefined : () => g.noteInput({ kind: 'touch' })}>
       <GameCanvas width={W} height={H} />
       <Fragment key={lang}>
+      <Letters />
       <Effects h={height} />
       <Pops />
       <Animated.View pointerEvents={hudOut ? 'none' : 'box-none'} style={[{ position: 'absolute', top: u(ins.top + 8), alignSelf: 'center', width: u(col), gap: u(5) }, slide(true)]}
