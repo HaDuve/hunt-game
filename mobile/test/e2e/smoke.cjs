@@ -15,16 +15,18 @@ const [dir, out, W = 390, H = 844, DPR = 2] = process.argv.slice(2);
   await p.goto(srv.url);
   await p.waitForFunction(() => window.__game, null, { timeout: 30000 });
   await p.waitForTimeout(1800); await shot('01-title');
-  await p.mouse.click(+W / 2, +H * 0.5);
+  await p.keyboard.press('Enter');
   await p.waitForTimeout(1500); await shot('02-intro');
-  await p.getByRole('button', { name: 'Skip' }).click();
+  // Hold until the button is gone: on a slow renderer half a second of holding can take longer to register.
+  const skip = p.getByRole('button', { name: 'Hold to skip' });
+  await skip.hover(); await p.mouse.down(); await skip.waitFor({ state: 'detached', timeout: 15000 }); await p.mouse.up();
   // First run: no loadout screen, straight to the threat (decision 108).
   await p.waitForTimeout(900); await shot('03-threat');
   await p.waitForTimeout(2400); await shot('04-threat-full');
   await p.keyboard.press('Enter');
   await p.waitForTimeout(400); await shot('05-drop');
   // The street breakout opens with a white flash (700 ms): wait for it to be over so the shot is the street, not the flash.
-  await p.waitForFunction(() => window.__game.breakout, null, { timeout: 15000 }); await p.waitForTimeout(1500); await shot('06-run-tip');
+  await p.waitForFunction(() => window.__game.breakout || window.__game.started, null, { timeout: 15000 }); await p.waitForTimeout(1500); await shot('06-run-tip');
   // Dismiss tips and play a little.
   await p.evaluate(() => window.__game.skipTips());
   await p.waitForTimeout(2500); await shot('07-run');

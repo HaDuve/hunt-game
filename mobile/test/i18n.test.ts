@@ -53,8 +53,8 @@ const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => {
 });
 const SOURCES = [...files(join(ROOT, 'src/survival')), ...files(join(ROOT, 'mobile/src'))];
 
-/** Files that never put a word on screen: shader code, the balance bot, dev-only descriptions, fonts and platform glue. */
-const NEVER_SHOWN = /(render3d|fx3d|post3d|castGL|bot|ladder|fonts|skia2d|canvasFilter|gl3d|pointerMode|Portrait\.web|CityPlan|Icon|GameCanvas|pad)\.tsx?$/;
+/** Files that never put a word on screen: shader code, baked head shapes, the balance bot, dev-only descriptions, fonts and platform glue. */
+const NEVER_SHOWN = /(render3d|fx3d|post3d|castGL|bot|ladder|fonts|skia2d|canvasFilter|gl3d|pointerMode|Portrait\.web|CityPlan|Icon|GameCanvas|pad|dollhouse[\\/](?:comic|heads))\.tsx?$/;
 /** Strings that read like words but are never translated: proper names, ids, keys, CSS and markup. */
 const KEEP = new Set([
   // Hacker handles, first names and hunter names (meta.ts, sim.ts): names stay names.

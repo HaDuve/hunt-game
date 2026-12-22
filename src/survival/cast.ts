@@ -1,11 +1,11 @@
-// The cast (owner moodboards, Dec 2026): four hackers to pick from and eight corp hunter kits. Pure data shared by the street
+// The cast (owner moodboards, Dec 2026): nine hackers to pick from and eight corp hunter kits. Pure data shared by the street
 // sprite (figure.ts), the 3D heads, the 3D portrait models (castGL.ts) and the pick screen, so every view shows the same person.
 import type { Appearance } from './meta';
 import { localize } from './i18n';
 
-/** One of the seven hackers. `c` is their signature colour: name plates, map pings, the pick screen. Never the danger red. */
+/** One of the nine hackers. `c` is their signature colour: name plates, map pings, the pick screen. Never the danger red. */
 export type Hacker = {
-  key: 'cipher' | 'tinker' | 'oracle' | 'riot' | 'relic' | 'glitch' | 'static'; name: string; role: string; c: string;
+  key: 'cipher' | 'tinker' | 'oracle' | 'riot' | 'relic' | 'glitch' | 'static' | 'moth' | 'relay'; name: string; role: string; c: string;
   skin: string; hair: string; top: string; trim: string; legs: string; boots: string; glow: string; glow2: string;
 };
 /** Saves keep the index, so the order only grows at the end (Cipher took over slot 0 from Prism, Dec 2026). */
@@ -24,6 +24,10 @@ export const HACKERS: readonly Hacker[] = localize([
   { key: 'glitch', name: 'Glitch', role: 'Data thief', c: '#ff4fd8', skin: '#e9b08e', hair: '#b03cff', top: '#f5c21b', trim: '#ff4fd8', legs: '#1e1d2a', boots: '#1e1d2a', glow: '#2ee6ff', glow2: '#ff4fd8' },
   // A helmet with a screen for a face, antennas, a lime jacket with pink glyphs, a dish and a scanner on the hip, a radio in hand.
   { key: 'static', name: 'Static', role: 'Signal jammer', c: '#e8eef8', skin: '#c89a78', hair: '#1a1b20', top: '#c2e02a', trim: '#ff3fa0', legs: '#1e2024', boots: '#2a2a2e', glow: '#3dff7a', glow2: '#ff3fa0' },
+  // Teal bob, steel jaw and one lit eye, a plum bomber lined in teal over ribbed knit, orange toe caps, a moth drone.
+  { key: 'moth', name: 'Moth', role: 'Signal thief', c: '#ff8a4a', skin: '#c98f6e', hair: '#1f7f88', top: '#54336e', trim: '#1f8f94', legs: '#5a5648', boots: '#4a3024', glow: '#2ee6ff', glow2: '#ffae3a' },
+  // Locs tied high under brass goggles, a petrol coat lined in orange, a field radio, aerials and a dish on the pack.
+  { key: 'relay', name: 'Relay', role: 'Field radio', c: '#4fe3a0', skin: '#7d4e34', hair: '#2e211d', top: '#1c6470', trim: '#d9762c', legs: '#4a2f30', boots: '#54301f', glow: '#4dffc0', glow2: '#ffc847' },
 ]);
 /** The hoodie colours the six-colour picker used before (saves and old crews still carry them): each maps to the nearest hacker. */
 const LEGACY: Record<string, number> = { '#d42bb8': 0, '#7a4be0': 0, '#d4a12b': 1, '#2bb3d4': 2, '#7fcf2b': 3, '#8a93a6': 3 };

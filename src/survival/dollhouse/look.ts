@@ -1,15 +1,16 @@
 // The "dollhouse" look (asset PoC): cyberpunk meets The Sims. STYLE.md next to this file is the art guide; this file holds
-// the switch and the palette. Off by default: nothing here changes a frame until `setDollhouse(true)`.
+// the switch and the palette. On by default wherever a device can draw it (HANNES, Dec 2026: "implement that in the main game").
 import { NEON } from '../neon';
 
 let on = false;
-/** Is the PoC look on? Read when a district, a frame's people or its vehicles are built. */
+/** Is the look on? Read when a district, a frame's people or its vehicles are built. */
 export const dollhouse = () => on;
 /** Flip the look. The renderer notices by the scene key, so a running district rebuilds on its next frame. */
 export function setDollhouse(v: boolean) { on = v; }
-/** Web hosts: `?look=dollhouse` in the address, or localStorage `stc_look` = `dollhouse`. */
+/** What a player gets who never touched the setting: this look, unless a web host asks for the old one with `?look=classic` in the
+ *  address or localStorage `stc_look` = `classic`. */
 export function wantsDollhouse(): boolean {
-  try { return new URLSearchParams(location.search).get('look') === 'dollhouse' || localStorage.getItem('stc_look') === 'dollhouse'; } catch { return false; }
+  try { return (new URLSearchParams(location.search).get('look') ?? localStorage.getItem('stc_look')) !== 'classic'; } catch { return true; }
 }
 
 /** The player's own choice (settings), and the renderer's word on whether this device can draw the look. Without a 3D host there is none. */

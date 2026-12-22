@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+// Checks the classic look; the dollhouse look has tests of its own.
+vi.hoisted(() => { vi.stubGlobal('location', { search: '?look=classic' }); });
 import { CROWD, MOOD_ICON, crowdCover, crowdLocals, crowdOutlined, goalIcon, grid, newSim, noticeRange, START } from './sim';
 import { ACTION_ICON, CROWD_OUTLINE, WORLD_SIGN } from './render';
 import { EMOJI_RE, GLYPHS, drawGlyph, glyphOf, pathSegs, sayParts, stripEmoji } from './icons';

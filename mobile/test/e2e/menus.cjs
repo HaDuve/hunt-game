@@ -24,7 +24,7 @@ const meta = (o) => JSON.stringify({
       if (localStorage.getItem('seeded')) return;
       const s = (k, v) => localStorage.setItem(k, v);
       s('seeded', '1'); s('survive.intro', intro); s('stc-tips-v1', '["you","hunter"]'); s('survive.meta', m1); s('survive.meta.2', m2);
-      s('survive.settings', JSON.stringify({ controls: 'tap', lang })); if (look === 'dollhouse') s('stc_look', 'dollhouse');
+      s('survive.settings', JSON.stringify({ controls: 'tap', lang })); s('stc_look', look === 'dollhouse' ? look : 'classic');
     }, [meta({}), meta({ runs: 31, wins: 7, crew: [{ alias: 'Nyx', hood: 1, run: 30 }], ng: 2, you: { alias: 'Nyx', hood: 1 }, nemesis: null }), look, lang, intro]);
     // Second lock on top of serve.cjs: nothing here may leave this machine.
     await ctx.route((x) => x.protocol.startsWith('http') && x.hostname !== 'localhost', (r) => { errs.push(`blocked ${r.request().url()}`); return r.abort(); });

@@ -198,7 +198,7 @@ export class Marks3D {
     const mat = (vertexShader: string, fragmentShader: string, dim: number, behind: boolean, late = false) => new THREE.ShaderMaterial({
       uniforms: { ...uniforms, uDim: { value: dim } }, vertexShader, fragmentShader, side: THREE.DoubleSide, depthWrite: false, depthFunc: behind ? THREE.GreaterDepth : THREE.LessEqualDepth,
       // Not `transparent`: these sort with the solid things, so people drawn later stand on the paint instead of under it.
-      transparent: late, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      transparent: late, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
     });
     const put = (g: THREE.BufferGeometry, m: THREE.Material, order: number) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.visible = false; o.renderOrder = order; this.group.add(o); return o; };
     const fg = quad({ aAt: L.fAt, aCol: L.fCol, aPar: L.fPar }), bg = quad({ aAt: L.bAt, aCol: L.bCol, aPar: L.bPar });

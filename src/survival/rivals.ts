@@ -301,7 +301,7 @@ function maybeRoofs(s: SimState, x: Rival) {
   if (!s.roofShown) { s.roofShown = true; toast(s, '', b.pos, { kind: 'rival', id: x.id }, t('🪜 Roofs are quicker. Watch me.')); }
 }
 /** The hackers, in the order the others get them (never yours, never twice). */
-const RIVAL_HOODS = [1, 2, 3, 0, 4, 5, 6];
+const RIVAL_HOODS = [1, 2, 3, 0, 4, 5, 6, 7, 8];
 /** One hoodie colour per other hacker, none of them yours (`youHood`, an index into HOODS). */
 export function colourRivals(s: SimState, youHood: number) {
   const xs = s.rivals ?? [];

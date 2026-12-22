@@ -29,6 +29,8 @@ export type PostParams = {
   now: number;
   /** Frame time in milliseconds (drives eye adaptation). */
   dt: number;
+  /** Comic ink on the city's edges, 0 or 1. The scene's alpha then says what each pixel is (render3d.ts vInk). */
+  ink?: number;
   /** false: draw the scene straight to the canvas, as if this class did not exist. */
   enabled: boolean;
 };
@@ -230,6 +232,16 @@ export class Post3D {
       #else
       vec3 tone(vec3 c) { return c; }
       #endif
+      #ifdef INK
+      // Ink: a thin line where the surface turns or the thing behind lies deeper; a deeper step gets a darker line. People draw their own
+      // (their alpha is 1), so a pixel next to them gets none, and neither does the far too big step of a lamp that is fading out.
+      float ink(vec2 o, vec2 v) {
+        float m = texture2D(tScene, v).a, a = texture2D(tScene, v + vec2(o.x, 0.0)).a, b = texture2D(tScene, v - vec2(o.x, 0.0)).a, c = texture2D(tScene, v + vec2(0.0, o.y)).a, d = texture2D(tScene, v - vec2(0.0, o.y)).a;
+        vec2 q = o + uPx; float w = min(min(texture2D(tScene, v + q).a, texture2D(tScene, v - q).a), min(texture2D(tScene, v + vec2(q.x, -q.y)).a, texture2D(tScene, v + vec2(-q.x, q.y)).a));
+        float e = max(abs(a - b), abs(c - d));
+        return step(7.0, min(min(m, w), min(min(a, b), min(c, d)))) * (1.0 - smoothstep(2.2, 2.6, e)) * (0.5 * smoothstep(0.05, 0.16, e) + 0.5 * smoothstep(0.2, 0.6, e));
+      }
+      #endif
       float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
       void main() {
         vec2 d = vUv - 0.5;
@@ -246,6 +258,16 @@ export class Post3D {
           vec2 o = d * (uLens.y * (r2 - 0.3));
           c.r = mix(c.r, texture2D(tScene, vUv + o).r, 0.85); c.b = mix(c.b, texture2D(tScene, vUv - o).b, 0.85);
         }
+        #endif
+        #ifdef INK
+        #ifdef INK_SOFT
+        // Big pixels: a line one pixel wide breaks into beads on a slope, so it is the mean of four, half a pixel off, and paler.
+        vec2 h = uPx * 0.5;
+        float k = 0.15 * (ink(uPx * INK, vUv + h) + ink(uPx * INK, vUv - h) + ink(uPx * INK, vUv + vec2(h.x, -h.y)) + ink(uPx * INK, vUv + vec2(-h.x, h.y)));
+        #else
+        float k = 0.85 * ink(uPx * INK, vUv);
+        #endif
+        c = mix(c, c * vec3(0.2, 0.14, 0.26), k);
         #endif
         c += texture2D(tBloom, vUv).rgb * uBloom;
         c *= vExp * (1.0 - uLens.x * smoothstep(0.2, 1.15, r2));
@@ -368,9 +390,9 @@ export class Post3D {
 
     // 4. Composite to the canvas.
     const m = this.mOut, tm = T.toneMap === 'flat' ? 1 : T.toneMap === 'aces' ? 2 : T.toneMap === 'agx' ? 3 : 0;
-    const sharp = T.sharpen > 0, fringe = T.aberration > 0;
-    if (m.defines!.TONEMAP !== tm || ('SHARP' in m.defines!) !== sharp || ('FRINGE' in m.defines!) !== fringe) {
-      m.defines = { TONEMAP: tm, ...(sharp ? { SHARP: 1 } : {}), ...(fringe ? { FRINGE: 1 } : {}) };
+    const sharp = T.sharpen > 0, fringe = T.aberration > 0, ink = p.ink ? Math.max(0.75, this.dpr * 0.75).toFixed(2) : undefined;
+    if (m.defines!.TONEMAP !== tm || m.defines!.INK !== ink || ('SHARP' in m.defines!) !== sharp || ('FRINGE' in m.defines!) !== fringe) {
+      m.defines = { TONEMAP: tm, ...(sharp ? { SHARP: 1 } : {}), ...(fringe ? { FRINGE: 1 } : {}), ...(ink ? { INK: ink, ...(this.dpr < 1.5 ? { INK_SOFT: 1 } : {}) } : {}) };
       m.needsUpdate = true;
     }
     u = m.uniforms;

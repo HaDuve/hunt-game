@@ -1,20 +1,23 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { dollhouse, setDollhouse, wantsDollhouse } from './look';
 import type { Clay } from './clay';
-import { citizenMesh, hackerMesh, hunterMesh, jacketMesh, skirtMesh, BONES, SLOTS } from './people';
+import { BONES, SLOTS } from './people';
+import { CREW } from './crew';
+import { CORPS } from './corps';
+import { CROWD } from './crowd';
 import { vanMesh } from './van';
 import { ICONS } from './signs';
 import { Clay as Kit } from './clay';
 import { bench, booth, clothesBin, crates, dumpster, dumpsterLid, fountain, lamp, terrace } from './props';
 
 const finite = (k: Clay) => [k.pos, k.nor, k.col, k.glow].every((a) => a.every(Number.isFinite));
-const people: [string, () => Clay, number][] = [['hacker', hackerMesh, 10500], ['hunter', hunterMesh, 9000], ['citizen', citizenMesh, 8500], ['jacket', jacketMesh, 8500], ['skirt', skirtMesh, 8500], ['van', vanMesh, 4000]];
+const people: [string, () => Clay, number][] = [...Object.entries({ ...CREW, ...CORPS, ...CROWD }).map(([k, f]) => [k, f, 26000] as [string, () => Clay, number]), ['van', vanMesh, 4000]];
 
 describe('dollhouse look', () => {
   afterEach(() => { setDollhouse(false); });
-  it('is off unless asked for', () => {
+  it('is what players get, once a 3D host is there to draw it', () => {
     expect(dollhouse()).toBe(false);
-    expect(wantsDollhouse()).toBe(false);
+    expect(wantsDollhouse()).toBe(true);
   });
   it.each(people)('%s: sound geometry inside its triangle budget', (_, make, budget) => {
     const k = make();

@@ -711,7 +711,9 @@ export class Fx3D {
   private mat(vertexShader: string, fragmentShader: string) {
     const m = new THREE.ShaderMaterial({
       uniforms: { ...this.u, ...this.own }, vertexShader, fragmentShader,
-      transparent: true, depthWrite: false, depthTest: true, premultipliedAlpha: true, blending: THREE.NormalBlending, side: THREE.DoubleSide,
+      transparent: true, depthWrite: false, depthTest: true, premultipliedAlpha: true,
+      // Colour over colour, and the scene's alpha left alone: it carries the comic ink's surface numbers (post3d.ts INK).
+      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, side: THREE.DoubleSide,
     });
     this.mats.push(m);
     return m;

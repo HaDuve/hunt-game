@@ -1,118 +1,143 @@
-// The other six hackers. Each keeps the props cast.ts gives them (the moodboards), rebuilt on the dollhouse body of people.ts so the
-// crew looks like one family: a big readable shape on the head, one lit thing on the back or in the hand, their own coat.
-import { Clay, type Paint, type V3 } from './clay';
-import { B, JOINT, arms, boots, comb, face, glow, hackerMesh, hair, held, legs, lit, lock, lower, pair, shoe, top, trim } from './people';
+// The nine hackers in the comic-chrome look (HANNES' pick, Dec 2026: "Street comic" and "Chrome" together). Each keeps what cast.ts
+// gives them: one big readable shape on the head, one lit thing on the back or in the hand, their own coat, and one steel part.
+import * as THREE from 'three';
+import { finest, type Paint, type V3 } from './clay';
+import { B, boots, glow, hair, held, legs, lit, skin, top, trim } from './people';
 import { PAL } from './look';
+import { Sculpt, ribs } from './sculpt';
+import { aerial, belt, boot, body, both, bob, brass, cans, coat, collar, deck, dish, edges, face, gasmask, goggles, hands, inky, knees, leather, lock, locs, mohawk, pack, quiff, roll, rubber, scarf, sleeves, sling, spikes, steel, steelArm, swept, tablet, trousers, visor } from './wear';
 import type { Hacker } from '../cast';
 
-const dark: Paint = { c: PAL.plumMid, foot: 0.8, r: 0.25, hi: 0.35 }, ink: Paint = { c: PAL.ink, foot: 0.85, r: 0.2, hi: 0.35 }, steel: Paint = { c: PAL.steelLight, foot: 0.85, r: 0.15, gloss: 0.6 };
+/** Finish a model: the cup every hand can hold, and the shade where parts meet. */
+export const done = (k: Sculpt) => { k.toy(() => held(k)); return k.settle([B.held, B.charm, B.hatA, B.hatB, B.hatC, B.hatD, B.prop]); };
 const seam = (o: Partial<Paint> = {}): Paint => trim({ glow: '#8c8c8c', foot: 1, ...o });
-/** Round caps of hair under everything else. */
-const cap = (k: Clay, c = W) => { k.b = B.head; k.ball(-0.7, 22.65, 0, 3.08, 2.85, 3.25, hair({ c }), 18, 11); k.ball(-1.55, 20.9, 0, 1.95, 1.95, 2.8, hair({ c: '#dcd4d0' }), 11, 7); };
-const W = '#ffffff';
-/** A jacket: `long` puts its hem that far down the thigh. */
-function jacket(k: Clay, o: { long?: number; w?: number; collar?: 'high' | 'fur' | 'none' } = {}) {
-  const w = o.w ?? 1, y0 = 9.5 - (o.long ?? 0); k.b = B.chest;
-  k.lathe(0, 0, [[(2.4 + (o.long ?? 0) * 0.16) * w, y0], [(2.8 + (o.long ?? 0) * 0.12) * w, y0 + 0.35], [2.8 * w, 11.2], [2.75 * w, 13.6], [2.5 * w, 15.6], [1.7, 16.9], [0, 17.2]], top(), 16, 1.22);
-  k.lathe(0, 0, [[(2.5 + (o.long ?? 0) * 0.16) * w, y0 - 0.25], [(2.9 + (o.long ?? 0) * 0.14) * w, y0], [(2.92 + (o.long ?? 0) * 0.12) * w, y0 + 0.8], [2.7 * w, y0 + 1.0]], top({ c: '#b4acc0', hi: 0.25 }), 16, 1.22);
-  for (const s of [-1, 1]) k.ball(0, 15.5, s * 2.7 * w, 1.6, 1.35, 1.35, top({ foot: 0.95 }), 10, 7);
-  if (o.collar === 'high') { k.lathe(-0.25, 0, [[2.3, 15.9], [2.7, 17.0], [2.8, 18.1], [2.5, 18.3]], top({ c: '#e4dcf0', hi: 0.3 }), 14, 1.1); k.lathe(-0.25, 0, [[2.45, 18.15], [2.25, 18.35], [1.9, 17.2]], seam(), 14, 1.1); }
+
+/** Moth: a teal bob, a plum bomber over ribbed knit, a steel jaw, one lit eye, and a moth drone that lands on nobody. */
+function moth(): Sculpt {
+  const k = new Sculpt(), t = trousers(k, legs(), { w: 1.02 }); belt(k, t.seat, leather, brass, [0.13, 0.82]);
+  boot(k, { up: boots(), toe: { c: '#c9562c', hi: 0.4 }, cuff: inky, lace: { c: '#d9a23c' }, shaft: 0.235 }); knees(k, t, inky, { c: '#c9562c' });
+  k.strap(t[-1], [[0, 0.19], [0.25, 0.2], [0.5, 0.19], [0.75, 0.19], [0.999, 0.19]], 0.024, 0.005, inky); k.pocket(t[-1], 0.78, 0.27, 0.07, 0.12, 0.03, leather, brass); k.pocket(t[1], 0.24, 0.3, 0.08, 0.11, 0.024, legs({ c: '#d8d0c8' }), brass);
+  const knit: Paint = { c: '#c9b48e' }; body(k, knit, { ribbed: true }); roll(k, knit);
+  const j = coat(k, top(), { lining: trim({ c: '#c8c8c8' }), w: 1.04, open: [0.34, 0.62] }); edges(k, j, trim(), 0.014);
+  k.loft([[0, 0.004, 0.945], [0, 0.004, 0.99]], [[0.168, 0.136], [0.178, 0.146]], inky, { rings: 3, seg: 26, gap: 0.42, solid: 0.008, fold: ribs(0.004, 13) });
+  both((s) => { k.pocket(j, s > 0 ? 0.135 : 0.865, 0.27, 0.084, 0.1, 0.02, top({ c: '#d8d0e0' }), brass); k.seam(j, Array.from({ length: 8 }, (_, i) => [s > 0 ? 0.12 + i * 0.05 : 0.88 - i * 0.05, 0.63] as const)); });
+  k.seam(j, Array.from({ length: 9 }, (_, i) => [0.25 + i * 0.0625, 0.2] as const));
+  collar(k, top(), { lining: trim(), h: 0.125, open: 0.44, flare: 1.32 });
+  const a = sleeves(k, top(), { w: 1.05, cuff: inky }); hands(k, { c: '#2c242e', hi: 0.4 }); deck(k, a[-1], 0.86, glow());
+  k.plate(a[1], 0.2, 0.22, 0.05, 0.06, 0.006, inky, (d) => k.box(-0.016, -0.02, d, 0.016, 0.02, d + 0.004, glow())); k.strap(a[1], [[0.12, 0.4], [0.24, 0.41], [0.36, 0.4]], 0.012, 0.004, trim());
+  // A hose from the deck up to the collar.
+  k.b = B.chest; k.pipe([[-0.1, 0.13, 1.42], [-0.13, 0.16, 1.32], [-0.1, 0.175, 1.15], [-0.04, 0.17, 1.02]], 0.009, inky, 6);
+  face(k, 'moth', { iris: '#b98430', eye: '#35e6ff', brow: { c: '#1d2a33' } }, () => { bob(k); both((s) => s > 0 && (k.drum([0.122, 0.024, 0.0], [0.15, 0.024, 0], 0.03, inky, 14), k.drum([0.148, 0.024, 0], [0.154, 0.024, 0], 0.017, glow(), 10), aerial(k, [0.143, 0.045, 0.02], [0.148, 0.062, 0.16], lit(PAL.amber), 0.0035))); });
+  // The drone: a segmented body, amber eyes, two pairs of lit wings.
+  k.b = B.charm; k.toy(() => {
+    k.at([0, 0, 0], () => { k.ball(0, 0, 0, 0.75, 0.3, 0.3, inky, 9, 6); k.ball(0.75, 0.08, 0, 0.26, 0.24, 0.26, inky, 8, 5); for (const s of [-1, 1]) { k.ball(0.9, 0.14, s * 0.15, 0.1, 0.1, 0.1, lit(PAL.amber), 6, 4); k.pipeToy([[0.9, 0.25, s * 0.1], [1.25, 0.6, s * 0.3], [1.6, 0.62, s * 0.55]], 0.035, brass); } });
+    for (const s of [-1, 1]) for (const [pts, up] of [[[[0.35, 0.2], [1.1, 1.1], [1.0, 2.15], [0.35, 2.3], [-0.15, 1.2], [-0.05, 0.2]], 0.55], [[[-0.1, 0.2], [-0.2, 1.1], [-0.75, 1.75], [-1.3, 1.45], [-1.1, 0.7], [-0.4, 0.2]], 0.32]] as [[number, number][], number][]) {
+      const q = (x: number, z: number): V3 => [x, 0.12 + z * up, s * z], m = pts.reduce((c, p) => [c[0] + p[0] / pts.length, c[1] + p[1] / pts.length], [0, 0]);
+      const P = [q(m[0], m[1]), ...pts.map(([x, z]) => q(x, z))].map((v) => new THREE.Vector3(...v)), F: number[] = []; for (let i = 0; i < pts.length; i++) F.push(0, 1 + i, 1 + ((i + 1) % pts.length));
+      for (const o of [1, -1]) k.skin(P.map((p) => p.clone().setY(p.y + o * 0.02)), F, glow({ c: '#4a78c8', glow: '#6a7ad8' }), (i) => (i ? 0.85 : 1.15), undefined, undefined, undefined, () => new THREE.Vector3(0, o, 0));
+      for (let i = 0; i < pts.length; i++) k.tube([q(...pts[i]), q(...pts[(i + 1) % pts.length])], 0.045, inky, 4);
+      if (finest() >= 1) for (const p of pts) k.tube([q(m[0], m[1]), q(...p)], 0.028, inky, 3);
+    }
+  });
+  return done(k);
 }
-const shirt = (k: Clay, c: string, y0 = 9.8) => k.box(1.85, y0, -1.05, 2.97, 16.4, 1.05, { c, r: 0.35, foot: 0.85, hi: 0 });
-/** A slab of screen with a lit face, held flat before the chest by the left forearm. */
-function deck(k: Clay, keys: boolean) {
-  k.b = B.foreL; k.at([1.6, 9.6, -JOINT.shZ + 1.4], () => {
-    k.box(-1.3, -0.3, -1.9, 1.5, 0.2, 2.5, { ...ink, under: true });
-    if (keys) for (let r = 0; r < 3; r++) for (let i = 0; i < 5; i++) k.box(-1.0 + r * 0.75, 0.18, -1.55 + i * 0.78, -0.45 + r * 0.75, 0.42, -0.95 + i * 0.78, (r + i) % 4 ? { c: PAL.cream, r: 0.1, hi: 0.2 } : glow({ r: 0.1 }));
-    else { k.box(-1.1, 0.18, -1.7, 1.3, 0.3, 2.3, glow({ r: 0.1 })); }
-  }, [0, 0.3, 0.12]);
+/** Relay: locs tied high under brass goggles, a petrol coat with an orange lining, a field radio, aerials and a dish on the pack. */
+function relay(): Sculpt {
+  const k = new Sculpt(), t = trousers(k, legs(), { w: 1.0 }); belt(k, t.seat, leather, brass, [0.86]); boot(k, { up: boots(), mid: { c: '#c9a878' }, lace: { c: '#d9b23c' }, shaft: 0.25 }); knees(k, t, legs({ c: '#c8b8b0' }));
+  const shirt = body(k, { c: '#1f2338' }, { w: 0.98 }); for (const v of [0.35, 0.52, 0.7]) k.plate(shirt, 0, v, 0.016, 0.016, 0.008, brass);
+  const orange = trim(), c = coat(k, top(), { hem: 0.56, lining: trim({ c: '#e8d8d0' }), open: [0.46, 0.7], w: 1.02 }); edges(k, c, orange, 0.02);
+  both((s) => { k.pocket(c, s > 0 ? 0.165 : 0.835, 0.4, 0.1, 0.11, 0.022, top({ c: '#d4dce0' }), brass); k.plate(c, s > 0 ? 0.15 : 0.85, 0.8, 0.07, 0.03, 0.012, orange); k.seam(c, Array.from({ length: 7 }, (_, i) => [s > 0 ? 0.2 : 0.8, 0.04 + i * 0.05] as const)); });
+  collar(k, top(), { lining: orange, h: 0.075, r: 0.112, open: 0.7, flare: 1.5 }); scarf(k, (h) => ({ c: h === '#ffffff' ? '#d8ac34' : h === '#e0dadc' ? '#c0942a' : '#cfa22e' }), { tail: -1 });
+  sleeves(k, top(), { w: 1.04, cuff: orange, crease: 1 }); hands(k, { c: '#2a2430', hi: 0.4 }, { steelOn: 1 });
+  sling(k, leather, -1, 1.04);
+  // The pack: a bedroll on top, a dish, two aerials, a side pouch.
+  pack(k, { c: '#6a3a4a' }, null, 0.27, 0.33, 1.04); k.drum([-0.19, 0.2, 1.42], [0.19, 0.2, 1.42], 0.062, { c: '#d9762c', hi: 0.4 }, 12); for (const x of [-0.11, 0.11]) k.drum([x - 0.014, 0.2, 1.42], [x + 0.014, 0.2, 1.42], 0.065, leather, 12); k.box(-0.1, 0.25, 1.09, 0.1, 0.3, 1.24, { ...leather, r: 0.015 }); k.box(-0.05, 0.262, 1.27, 0.05, 0.275, 1.33, glow());
+  aerial(k, [-0.12, 0.2, 1.36], [-0.17, 0.24, 1.98], glow(), 0.0075); aerial(k, [-0.08, 0.24, 1.36], [-0.1, 0.27, 1.75], lit(PAL.amber), 0.0065); k.pipe([[0.09, 0.23, 1.36], [0.11, 0.25, 1.62]], 0.009, inky, 6); dish(k, [0.115, 0.245, 1.64], [0.35, -0.55, 0.5], 0.13, { c: '#ece4d8' }, { c: '#d9762c' }, { c: '#d9762c' });
+  // The field radio in the left hand.
+  tablet(k, () => { k.box(-0.032, -0.06, 0.0, 0.032, 0.085, 0.036, { c: '#e6e2dc', r: 0.008 }); k.box(-0.024, 0.02, 0.03, 0.024, 0.07, 0.04, inky); k.box(-0.018, -0.04, 0.03, 0.018, -0.005, 0.04, glow()); k.tube([[0.02, 0.08, 0.018], [0.024, 0.28, 0.018]], 0.0045, steel, 5, 0.003); k.box(-0.022, 0.085, 0.008, -0.006, 0.1, 0.026, { c: '#d9762c' }); });
+  face(k, 'relay', { iris: '#7a4a20', eye: '#4dffb0', beard: { c: '#1d1514' }, brow: { c: '#120d0c' } }, () => { locs(k, (h) => hair({ c: h }), { tail: true }); goggles(k, 0.092, glow({ c: '#3a8a9a', glow: '#3a6a6a', gloss: 0.8 }), leather, brass, 0.039); k.drum([-0.108, 0.02, -0.002], [-0.14, 0.02, -0.002], 0.033, inky, 12); k.pipe([[-0.13, 0.005, -0.03], [-0.1, -0.09, -0.085], [-0.05, -0.135, -0.09]], 0.0035, inky, 4); });
+  k.b = B.charm; return done(k);
 }
-/** Tinker: a yellow overall, an orange beanie with goggles on it, and a rig of antennas with a dish. */
-function tinker(): Clay {
-  const k = new Clay();
-  lower(k, 1.1); shoe(k, { c: PAL.cream }, boots(), boots({ c: '#e0d0c8' }), 1.1); pair(k, B.shinL, B.shinR, (s) => k.box(0.55, 4.0, s * JOINT.legZ - 0.95, 1.65, 5.7, s * JOINT.legZ + 0.95, trim({ r: 0.35, hi: 0.3 })));
-  jacket(k); k.box(2.1, 10.3, -1.9, 3.1, 14.6, 1.9, trim({ r: 0.35, hi: 0.25 })); k.box(2.95, 11.0, -1.2, 3.35, 12.6, 1.2, trim({ c: '#c8d8d4', r: 0.2 })); for (const [z, c] of [[-0.7, PAL.clay], [0, PAL.steelLight], [0.7, PAL.amber]] as const) k.tube([[3.15, 12.2, z], [3.2, 13.7, z]], 0.2, { c }, 5, 0.2, true);
-  for (const s of [-1, 1]) k.bend([[2.9, 14.4, s * 1.5], [1.7, 16.7, s * 1.8], [-1.0, 17.0, s * 1.7], [-2.6, 14.6, s * 1.2]], 0.36, trim({ c: '#e0ece8' }), 8, 5);
-  k.box(-4.9, 10.2, -2.2, -2.3, 15.6, 2.2, dark); k.box(-5.2, 11.0, -1.4, -4.8, 12.8, 1.4, glow()); k.tube([[-3.6, 15.4, 1.5], [-3.9, 21.6, 1.9]], 0.18, steel, 5, 0.12); k.ball(-3.9, 21.7, 1.9, 0.4, 0.4, 0.4, lit(PAL.magenta), 6, 5); k.tube([[-3.8, 15.4, 0.3], [-4.3, 18.9, 0.5]], 0.15, steel, 5, 0.1); k.ball(-4.3, 19.0, 0.5, 0.33, 0.33, 0.33, glow(), 6, 4);
-  k.tube([[-3.7, 15.4, -1.5], [-4.0, 18.2, -2.1]], 0.2, steel, 5); k.at([-4.0, 18.6, -2.2], () => { k.lathe(0, 0, [[0.2, -0.2], [1.3, 0.35], [1.75, 0.9], [1.2, 0.5], [0, 0.15]], { c: PAL.cream, under: true, foot: 0.9 }, 14); k.tube([[0, 0.1, 0], [0, 1.2, 0]], 0.09, steel, 4); k.ball(0, 1.25, 0, 0.24, 0.24, 0.24, glow(), 6, 4); }, [-0.5, 0, -0.7]);
-  arms(k, { r: 1.36, cuff: trim(), glove: { c: PAL.woodDark, foot: 0.9 } }); deck(k, true);
-  face(k, { iris: '#5a7a3a', brow: 0.35 }); cap(k); lock(k, [[2.3, 23.9, -1.9], [2.9, 23.3, -0.8], [3.0, 22.9, 0.5]], 0.62, 0.25); for (const s of [-1, 1]) lock(k, [[0.8, 22.9, s * 2.95], [1.1, 21.7, s * 3.2], [0.7, 20.5, s * 3.1]], 0.7, 0.3);
-  // The beanie takes the hair's orange.
-  k.at([-0.25, 23.4, 0], () => { k.lathe(0, 0, [[3.5, -0.3], [3.75, -0.1], [3.75, 1.0], [3.45, 1.15], [3.3, 2.1], [2.3, 3.4], [0, 3.8]], { c: '#e0682a', foot: 0.75 }, 22); k.lathe(0, 0, [[3.62, -0.35], [3.85, -0.15], [3.85, 0.95], [3.6, 1.1]], { c: '#f08a4a', foot: 0.85 }, 22); }, [0, 0, 0.1]);
-  k.at([0, 24.5, 0], () => { k.lathe(0, 0, [[3.72, -0.3], [3.8, 0], [3.72, 0.3]], { c: PAL.woodDark }, 18); for (const s of [-1, 1]) k.at([3.3, 0.3, s * 1.25], () => { k.lathe(0, 0, [[1.1, -0.3], [1.2, 0.6], [0.95, 0.75]], steel, 14); k.lathe(0, 0, [[0.95, 0.55], [0, 0.7]], glow(), 12); }, [0, 0, -1.15]); }, [0, 0, 0.1]);
-  held(k); return comb(k);
+/** Cipher: brown hair swept up, a wide lit visor pushed onto the brow, a tech jacket run through with circuits, a holo-cube at the hand. */
+function cipher(): Sculpt {
+  const k = new Sculpt(), t = trousers(k, legs(), { w: 1.04 }); belt(k, t.seat, inky, steel, [0.16, 0.84]); boot(k, { up: boots(), mid: seam(), toe: { c: '#3a3450', hi: 0.4 }, lace: { c: '#8a86a8' }, cuff: inky, shaft: 0.22 }); knees(k, t, { c: '#4a4468' }, inky); both((s) => k.pocket(t[s], s > 0 ? 0.24 : 0.76, 0.3, 0.085, 0.115, 0.026, legs({ c: '#e4e0ff' }), steel));
+  const tee = body(k, { c: '#2c2440' }); k.plate(tee, 0.015, 0.62, 0.05, 0.014, 0.005, glow()); k.plate(tee, 0.985, 0.66, 0.014, 0.05, 0.005, glow());
+  const j = coat(k, top(), { lining: { c: '#2a2140' }, open: [0.4, 0.64], w: 1.05 }); edges(k, j, seam(), 0.012);
+  // Circuits: right-angled runs with a node at each end.
+  both((s) => { const u = (d: number) => (s > 0 ? d : 1 - d); for (const p of [[[0.13, 0.12], [0.13, 0.4], [0.2, 0.46], [0.2, 0.72]], [[0.24, 0.1], [0.24, 0.3], [0.3, 0.36], [0.3, 0.6]]] as const) { k.strap(j, p.map(([a, v]) => [u(a), v] as const), 0.007, 0.004, seam(), 10); const e = p[p.length - 1]; k.plate(j, u(e[0]), e[1], 0.02, 0.02, 0.007, seam()); } k.pocket(j, u(0.14), 0.72, 0.075, 0.05, 0.016, top({ c: '#d8ccff' }), steel); });
+  k.loft([[0, 0.004, 0.945], [0, 0.004, 0.99]], [[0.17, 0.138], [0.18, 0.148]], { c: '#2a2140' }, { rings: 3, seg: 26, gap: 0.46, solid: 0.008, fold: ribs(0.004, 13) });
+  collar(k, top(), { lining: lit(PAL.magenta, { glow: '#8a2076' }), h: 0.115, open: 0.5 }); const a = sleeves(k, top(), { w: 1.06, cuff: seam({ glow: '#5c5c5c' }) }); hands(k); deck(k, a[1], 0.14, glow());
+  both((s) => k.strap(a[s], [[s > 0 ? 0.2 : 0.8, 0.1], [s > 0 ? 0.2 : 0.8, 0.35], [s > 0 ? 0.26 : 0.74, 0.5]], 0.007, 0.004, seam(), 9));
+  pack(k, inky); k.box(-0.085, 0.262, 1.06, 0.085, 0.285, 1.2, { c: '#a8492f', r: 0.012 }); k.box(-0.07, 0.26, 1.24, 0.07, 0.275, 1.33, glow()); aerial(k, [0.09, 0.2, 1.36], [0.11, 0.24, 1.68], lit(PAL.magenta));
+  face(k, 'cipher', { iris: '#175c74', plate: true, eye: '#4dffc8' }, () => { quiff(k); k.at([0, 0, 0.086], () => visor(k, 0, trim({ glow: '#a8a8a8', gloss: 0.6 }), inky, 1.2, 0.022), [-0.16, 0, 0]); });
+  k.b = B.charm; k.toy(() => { const e = 0.8; for (const a1 of [-e, e]) for (const b1 of [-e, e]) { k.tube([[-e, a1, b1], [e, a1, b1]], 0.09, glow(), 4); k.tube([[a1, -e, b1], [a1, e, b1]], 0.09, glow(), 4); k.tube([[a1, b1, -e], [a1, b1, e]], 0.09, glow(), 4); } k.box(-0.34, -0.34, -0.34, 0.34, 0.34, 0.34, lit('#eafff8', { under: true })); });
+  return done(k);
 }
-/** Oracle: beaded dreadlocks, an eyepiece, a long dark coat with lit seams, a chrome arm and an open laptop. */
-function oracle(): Clay {
-  const k = new Clay();
-  lower(k, 0.96); shoe(k, { c: PAL.steelLight }, boots(), boots({ c: '#d0c8d8' }), 1.04);
-  jacket(k, { long: 3.6, collar: 'high' }); shirt(k, '#8a5a9c', 8.5); for (const s of [-1, 1]) { k.bend([[3.05, 6.4, s * 1.25], [2.95, 10.5, s * 1.2], [2.95, 13, s * 1.25], [2.4, 16, s * 1.5]], 0.2, seam(), 8, 5); k.bend([[-0.2, 6.6, s * 3.85], [0, 11, s * 3.5], [0, 14.2, s * 3.45]], 0.16, seam(), 6, 5); }
-  arms(k, { r: 1.26, cuff: seam() }); k.b = B.foreR; const z = JOINT.shZ; k.tube([[0, 12.3, z], [0.05, 11.2, z], [0, 10.2, z]], 1.18, steel, 9, 0.95); k.ball(0.05, 9.15, z, 1.02, 1.14, 0.84, steel, 9, 6); for (const y of [10.6, 11.5]) k.lathe(0, z, [[1.12, y], [1.2, y + 0.1], [1.12, y + 0.22]], glow(), 10);
-  k.b = B.foreL; k.at([1.7, 9.7, -JOINT.shZ + 1.5], () => { k.box(-1.3, -0.25, -2.0, 1.3, 0.1, 2.4, { ...ink, under: true }); for (let r = 0; r < 2; r++) k.box(-0.9 + r * 0.8, 0.08, -1.6, -0.35 + r * 0.8, 0.2, 2.0, { c: PAL.plumLight, r: 0.08 }); k.at([1.3, 0, 0], () => { k.box(-0.12, 0, -2.0, 0.16, 2.9, 2.4, { ...ink, under: true }); k.box(-0.2, 0.25, -1.75, -0.1, 2.65, 2.15, glow({ under: true })); k.ball(0.18, 1.5, 0.2, 0.08, 0.5, 0.5, glow(), 8, 5); }, [0, 0, -0.35]); }, [0, 0.3, 0.1]);
-  face(k, { iris: '#7a4a1c', brow: 0.15 }); cap(k);
-  // Dreads: a ring of ropes from the crown, each with a lit bead.
-  for (let i = 0; i < 13; i++) { const a = 0.95 + (i / 12) * (Math.PI * 2 - 1.9), c = Math.cos(a), s = Math.sin(a), long = 15.2 + (i % 3) * 0.9 + (c > 0.2 ? 2.6 : 0); k.bend([[c * 0.8 - 0.5, 25.6, s * 0.9], [c * 2.8 - 0.6, 24.6, s * 2.9], [c * 3.5 - 0.6, 21.3, s * 3.6], [c * 3.2 - 0.9, long, s * 3.4]], 0.62, hair({ c: i % 2 ? '#ffffff' : '#ddd0c8' }), 7, 7, 0.45, true); k.lathe(c * 3.28 - 0.86, s * 3.45, [[0.6, long + 1.0], [0.68, long + 1.15], [0.68, long + 1.75], [0.6, long + 1.9]], i % 2 ? seam({ glow: W }) : { c: PAL.amber, gloss: 0.7 }, 8); }
-  k.ball(-0.9, 25.9, 0, 1.7, 1.1, 1.6, hair(), 10, 6); for (const s of [-1, 1]) lock(k, [[1.6, 25.0, s * 0.4], [2.5, 24.5, s * 1.6], [2.0, 23.0, s * 2.7]], 0.6, 0.35);
-  k.at([3.35, 21.55, 1.2], () => { k.lathe(0, 0, [[0.95, -0.35], [1.0, 0.35], [0.8, 0.5]], steel, 12); k.lathe(0, 0, [[0.8, 0.4], [0, 0.55]], glow(), 10); }, [0, 0, -Math.PI / 2]); k.tube([[3.2, 21.9, 2.0], [1.4, 22.2, 3.1], [-0.4, 21.6, 3.3]], 0.22, steel, 5);
-  held(k); return comb(k);
+/** Tinker: a yellow work suit with teal panels, a beanie, goggles on it, a rig of aerials with a dish, a keyboard on a strap. */
+function tinker(): Sculpt {
+  const k = new Sculpt(), t = trousers(k, legs(), { w: 1.12, crease: 1.2 }); belt(k, t.seat, leather, brass, [0.12, 0.24, 0.8]); boot(k, { up: boots(), mid: { c: '#efe4cc' }, toe: { c: '#8a5a38' }, lace: { c: '#efe4cc' }, shaft: 0.2, big: 1.04 }); knees(k, t, trim());
+  const b = body(k, top(), { w: 1.17 }); k.plate(b, 0, 0.55, 0.21, 0.24, 0.018, trim({ r: 0.02 }), (d) => { k.box(-0.055, -0.1, d - 0.004, 0.055, -0.02, d + 0.016, trim({ c: '#c8d8d4', r: 0.008 })); for (const [x, c] of [[-0.03, '#c9583c'], [0, '#c3c1d6'], [0.03, PAL.amber]] as const) k.tube([[x, -0.04, d + 0.008], [x, 0.03, d + 0.01]], 0.007, { c }, 6, 0.007, true); }); k.strap(b, [[0.5, 0.05], [0.5, 0.95]], 0.012, 0.004, inky, 6);
+  both((s) => k.loft([[s * 0.085, -0.14, 1.27], [s * 0.1, -0.09, 1.37], [s * 0.1, 0.02, 1.41], [s * 0.08, 0.12, 1.32]], Array.from({ length: 4 }, () => [0.021, 0.007] as [number, number]), trim({ c: '#dce8e4' }), { front: [0, -0.6, 0.8], rings: 8, seg: 6, n: 3 })); collar(k, top({ c: '#e8dcc8' }), { h: 0.05, r: 0.092, open: 0.3, flare: 1.25 });
+  const a = sleeves(k, top(), { w: 1.08, cuff: trim(), crease: 1.2 }); hands(k, { c: '#6e4a30', hi: 0.4 }); k.plate(a[-1], 0.75, 0.24, 0.06, 0.06, 0.006, trim());
+  pack(k, { c: '#4c3f68' }, null, 0.29, 0.34, 1.02); k.box(-0.09, 0.262, 1.06, 0.09, 0.278, 1.18, glow()); aerial(k, [-0.1, 0.2, 1.34], [-0.13, 0.24, 1.94], lit(PAL.magenta), 0.0075); aerial(k, [-0.03, 0.22, 1.34], [-0.04, 0.26, 1.72], glow()); k.pipe([[0.09, 0.2, 1.34], [0.12, 0.23, 1.6]], 0.01, steel, 6); dish(k, [0.13, 0.235, 1.63], [0.3, -0.6, 0.45], 0.125, { c: '#f0e6d2' }, trim(), glow());
+  keyboard(k); face(k, 'cipher', { iris: '#5a7a3a', plate: false, crop: hair(), brow: hair({ c: '#b8a8a0' }) }, () => { beanie(k, { c: '#dd6a2c' }, { c: '#f0884a' }); k.at([0, 0, 0.1], () => goggles(k, 0, glow({ c: '#4aa06a', glow: '#4a6a50', gloss: 0.8 }), leather, steel, 0.037), [-0.1, 0, 0]); both((s) => lock(k, [[s * 0.07, -0.094, 0.07], [s * 0.095, -0.075, 0.03], [s * 0.1, -0.05, -0.02]], 0.026, 0.011, hair(), 0.3, s * 5)); });
+  return done(k);
 }
-/** Riot: red with acid chevrons, a gas mask and headphones, armoured cargo trousers, a drone at the shoulder. */
-function riot(): Clay {
-  const k = new Clay();
-  lower(k, 1.14); shoe(k, { c: PAL.ink }, boots(), trim(), 1.14); pair(k, B.shinL, B.shinR, (s) => { const z = s * JOINT.legZ; k.box(0.5, 3.9, z - 1.05, 1.85, 5.9, z + 1.05, { ...ink }); k.box(1.8, 4.6, z - 0.6, 1.95, 5.0, z + 0.6, seam({ glow: W })); }); pair(k, B.legL, B.legR, (s) => { const z = s * JOINT.legZ; k.box(-0.9, 5.9, z + s * 1.5 - 0.5, 1.0, 8.1, z + s * 1.5 + 0.5, legs({ c: '#e8e0d0', hi: 0.4, r: 0.25 })); });
-  jacket(k, { w: 1.04, collar: 'high' }); k.box(2.65, 9.8, -0.14, 3.12, 16, 0.14, ink); for (const y of [11.0, 13.0]) k.at([3.0, y, 0], () => k.slab([[0, -0.2], [2.4, 1.3], [2.4, 2.2], [0, 0.7], [-2.4, 2.2], [-2.4, 1.3]], -0.5, 0.22, seam({ glow: '#a0a0a0' }), 0.05), [0, Math.PI / 2, 0]);
-  k.box(-4.4, 10.6, -1.9, -2.3, 15.4, 1.9, ink); for (const s of [-1, 1]) { k.at([-3.9, 0, s * 1.0], () => k.lathe(0, 0, [[0.75, 11.2], [0.95, 11.5], [0.95, 14.6], [0.5, 15.2], [0, 15.3]], trim({ gloss: 0.5 }), 10)); k.ball(0, 15.95, s * 3.25, 2.0, 1.55, 1.7, { ...ink, hi: 0.4 }, 12, 8); k.bend([[1.9, 15.4, s * 3.6], [0, 15.1, s * 4.95], [-1.9, 15.4, s * 3.6]], 0.24, seam({ glow: W }), 6, 5); }
-  arms(k, { r: 1.45, cuff: seam(), glove: { c: PAL.ink, foot: 0.9 } });
-  face(k, { iris: '#4a6a1c', brow: -0.2 }); cap(k, '#f4ece8');
-  // Spikes swept back, the mask over nose and mouth, big headphones.
-  for (let i = 0; i < 5; i++) for (const s of i % 2 ? [-1, 1] : [0]) lock(k, [[1.9 - i * 0.9, 24.6, s * 1.4], [1.5 - i * 1.0, 26.6 - i * 0.2, s * 1.6], [0.3 - i * 1.15, 27.6 - i * 0.5, s * 1.9]], 1.05, 0.15, { hi: 0.3 }); lock(k, [[2.3, 24.0, -1.6], [2.9, 23.9, 0], [2.6, 23.6, 1.8]], 0.6, 0.3);
-  k.b = B.head; k.ball(2.15, 19.95, 0, 1.75, 1.45, 1.95, { ...ink, hi: 0.2, gloss: 0.4 }, 14, 9); k.at([3.6, 19.9, 0], () => { k.lathe(0, 0, [[0.85, -0.5], [0.95, 0.2], [0.75, 0.35]], steel, 12); k.lathe(0, 0, [[0.72, 0.25], [0, 0.35]], glow(), 10); }, [0, 0, -Math.PI / 2 - 0.15]);
-  for (const s of [-1, 1]) { k.at([2.4, 19.2, s * 1.75], () => { k.lathe(0, 0, [[0.8, -0.5], [1.0, 0.1], [0.95, 0.9], [0.8, 1.0], [0, 1.0]], trim({ gloss: 0.4 }), 12); k.lathe(0, 0, [[0.6, 0.98], [0, 1.08]], ink, 10); }, [s * 0.8, 0, -1.2]); k.at([-0.3, 21.4, s * 3.2], () => { k.lathe(0, 0, [[1.55, -0.4], [1.65, 0.2], [1.3, 0.75], [0, 0.8]], { ...ink, hi: 0.4 }, 14); k.lathe(0, 0, [[0.95, 0.72], [0.9, 0.92], [0.6, 0.92], [0.55, 0.78]], seam({ glow: W }), 12); }, [s * Math.PI / 2, 0, 0]); }
-  k.tube(Array.from({ length: 11 }, (_, i) => { const t = -1.35 + i * 0.27; return [-0.4, 21.6 + Math.cos(t) * 4.7, Math.sin(t) * 3.75] as V3; }), 0.42, ink, 6);
-  // The spider drone floats where Cipher's cube does.
-  k.b = B.charm; k.ball(0, 0, 0, 0.95, 0.75, 0.95, { ...ink, gloss: 0.5 }, 10, 7); k.ball(0.75, 0.1, 0, 0.35, 0.35, 0.45, glow({ glow: W }), 8, 5); for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + 0.5; k.bend([[Math.cos(a) * 0.7, 0, Math.sin(a) * 0.7], [Math.cos(a) * 1.5, 0.75, Math.sin(a) * 1.5], [Math.cos(a) * 1.9, -0.8, Math.sin(a) * 1.9]], 0.15, i % 2 ? trim() : dark, 5, 4); }
-  held(k); return comb(k);
+/** A knitted cap with a rolled brim. */
+export function beanie(k: Sculpt, o: Paint, brim: Paint = o) { k.loft([[0, 0.012, 0.07], [0, 0.03, 0.13], [0, 0.046, 0.185], [0, 0.058, 0.215]], [[0.116, 0.142], [0.118, 0.138], [0.09, 0.104], [0.04, 0.046]], o, { rings: 8, seg: 24, exact: true, cap: [false, true], fold: ribs(0.005, 12), round: 0.4 }); k.loft([[0, 0.006, 0.054], [0, 0.012, 0.082], [0, 0.018, 0.108]], [[0.117, 0.142], [0.127, 0.153], [0.121, 0.146]], brim, { rings: 4, seg: 24, exact: true, cap: [false, false], fold: ribs(0.006, 12) }); }
+/** A chunky keyboard on the left forearm, held flat when the arm comes up. */
+function keyboard(k: Sculpt) { tablet(k, () => { k.box(-0.075, -0.11, 0.0, 0.075, 0.13, 0.026, { c: '#d8cdb8', r: 0.008 }); if (finest() < 1) { k.box(-0.06, -0.095, 0.02, 0.06, 0.09, 0.034, { c: '#6a6480' }); return; } for (let r = 0; r < 4; r++) for (let i = 0; i < 6; i++) k.box(-0.063 + r * 0.032, -0.095 + i * 0.032, 0.022, -0.037 + r * 0.032, -0.069 + i * 0.032, 0.036, (r * 5 + i * 3) % 7 ? { c: (r + i) % 3 ? '#f1e8d8' : '#8a849c' } : glow({ glow: '#8a8a8a' })); }); }
+/** Oracle: long locs with lit beads, an eyepiece, a long dark coat with lit seams, a chrome arm and an open laptop. */
+function oracle(): Sculpt {
+  const k = new Sculpt(), t = trousers(k, legs(), { w: 0.92 }); belt(k, t.seat, inky, steel, [0.85]); boot(k, { up: boots(), mid: seam(), cuff: inky, shaft: 0.3 }); body(k, { c: '#6a4478' }, { w: 0.95 });
+  const c = coat(k, top(), { hem: 0.44, lining: { c: '#2a3a52' }, open: [0.42, 0.62], w: 0.97 }); edges(k, c, seam(), 0.01); both((s) => { const u = (d: number) => (s > 0 ? d : 1 - d); k.strap(c, [[u(0.25), 0.04], [u(0.25), 0.5], [u(0.2), 0.66], [u(0.2), 0.84]], 0.008, 0.004, seam(), 14); k.plate(c, u(0.16), 0.74, 0.07, 0.055, 0.01, top({ c: '#c8d8f0' })); });
+  collar(k, top(), { lining: seam({ glow: '#4a4a4a' }), h: 0.13, open: 0.5, flare: 1.36 }); sleeves(k, top(), { w: 0.98, cuff: seam({ glow: '#5a5a5a' }), only: 1 }); sleeves(k, top(), { w: 0.98, short: true, only: -1, bare: steel }); steelArm(k, -1, glow()); hands(k, skin(), { steelOn: -1, size: 1 });
+  tablet(k, () => { k.box(-0.08, -0.08, 0, 0.08, 0.06, 0.012, { ...inky, under: true }); for (let r = 0; r < 3; r++) k.box(-0.068, -0.066 + r * 0.032, 0.01, 0.068, -0.042 + r * 0.032, 0.016, { c: '#766a96' }); k.at([0, 0.062, 0.006], () => { k.box(-0.08, 0, -0.006, 0.08, 0.115, 0.006, { ...inky, under: true }); k.box(-0.072, 0.008, 0.004, 0.072, 0.107, 0.009, { c: '#0a1a22', glow: '#06303a' }); for (let i = 0; i < 5; i++) k.box(-0.064, 0.02 + i * 0.017, 0.006, -0.02 + ((i * 5) % 4) * 0.02, 0.027 + i * 0.017, 0.012, glow()); k.box(-0.02, 0.045, -0.01, 0.02, 0.07, -0.004, glow()); }, [1.1, 0, 0]); });
+  face(k, 'oracle', { iris: '#7a4a1c', eye: '#2ee6ff' }, () => { locs(k, (h) => hair({ c: h }), { bead: seam({ glow: '#ffffff' }), n: 17 }); k.drum([0.043, -0.118, 0.001], [0.044, -0.158, 0.001], 0.027, steel, 12, 0.024); k.drum([0.044, -0.155, 0.001], [0.044, -0.162, 0.001], 0.018, glow(), 12); k.pipe([[0.066, -0.128, 0.004], [0.1, -0.08, 0.012], [0.113, 0.0, 0.006]], 0.0065, steel, 5); });
+  return done(k);
 }
-/** Relic: silver hair swept back with cables in it, stubble, green goggles, a worn long coat and a chunky old keyboard. */
-function relic(): Clay {
-  const k = new Clay();
-  lower(k, 1.02); shoe(k, { c: PAL.woodDark }, boots(), boots({ c: '#d0c8c8' }), 1.06);
-  jacket(k, { long: 4.2, w: 1.05 }); shirt(k, '#7a8a6a', 8); for (const s of [-1, 1]) { k.at([2.55, 14.4, s * 1.75], () => k.box(-0.5, -1.9, -0.7, 0.5, 1.6, 0.7, top({ c: '#e0d8d0', r: 0.25, hi: 0.45 })), [0, -s * 0.35, 0.18]); k.box(1.9, 8.6, s * 2.6 - 0.9, 3.1, 10.2, s * 2.6 + 0.9, top({ c: '#d0c8c0', r: 0.25, hi: 0.45 })); k.bend([[3.35, 5.6, s * 1.2], [3.1, 10, s * 1.15], [2.95, 13.4, s * 1.3]], 0.17, seam(), 6, 5); }
-  k.lathe(-0.1, 0, [[2.0, 16.1], [2.65, 16.9], [2.7, 17.9], [2.1, 18.0]], top({ c: '#e0d8d0', hi: 0.45 }), 14, 1.15);
-  arms(k, { r: 1.32, cuff: top({ c: '#d0c8c0', hi: 0.4 }) }); deck(k, true);
-  face(k, { iris: '#4a5a6a', brow: -0.12 }); k.b = B.head;
-  k.bend([[1.0, 20.6, 2.72], [1.95, 18.95, 1.95], [2.72, 18.55, 0], [1.95, 18.95, -1.95], [1.0, 20.6, -2.72]], 0.62, hair({ c: '#c8c0b8' }), 12, 6, 0.62, true); k.bend([[2.95, 20.35, -0.95], [3.1, 20.5, 0], [2.95, 20.35, 0.95]], 0.24, hair({ c: '#e0d8d0' }), 6, 5, 0.24, true);
-  cap(k); lock(k, [[2.2, 24.2, -1.2], [1.0, 25.9, -1.4], [-1.6, 25.7, -1.4], [-3.4, 23.4, -1.2]], 1.25, 0.6); lock(k, [[2.35, 24.3, 0.5], [1.0, 26.2, 0.5], [-1.6, 26.0, 0.4], [-3.7, 23.4, 0.3]], 1.35, 0.6, { hi: 0.3 }); lock(k, [[2.0, 24.0, 1.9], [0.7, 25.4, 2.1], [-1.6, 25.1, 1.8], [-3.3, 22.9, 1.5]], 1.15, 0.5); lock(k, [[-2.6, 22.4, 0], [-3.6, 20.4, 0], [-3.4, 17.6, 0.2]], 1.3, 0.5);
-  for (const [z, c] of [[-2.6, 1], [2.7, 0], [2.2, 1]] as const) k.bend([[-1.0, 24.6, z], [-3.2, 23.4, z * 1.1], [-3.7, 20, z], [-3.2, 16.4, z * 0.8]], 0.24, c ? seam({ glow: W }) : { c: PAL.steel }, 8, 5);
-  k.at([0, 21.6, 0], () => { k.lathe(0, 0, [[3.3, -0.25], [3.38, 0], [3.3, 0.25]], { c: PAL.woodDark }, 18); for (const s of [-1, 1]) k.at([2.95, 0, s * 1.2], () => { k.lathe(0, 0, [[1.05, -0.3], [1.15, 0.45], [0.92, 0.6]], { c: PAL.amber, gloss: 0.7 }, 14); k.lathe(0, 0, [[0.92, 0.45], [0, 0.55]], glow(), 12); }, [0, 0, -Math.PI / 2]); });
-  held(k); return comb(k);
+/** Riot: a red jacket with acid chevrons, a full gas mask, headphones, armoured cargos and a spider drone. */
+function riot(): Sculpt {
+  const k = new Sculpt(), t = trousers(k, legs(), { w: 1.16, crease: 1.3 }); belt(k, t.seat, inky, steel, [0.13, 0.25, 0.75, 0.87]); boot(k, { up: boots(), mid: trim(), cuff: inky, lace: trim(), shaft: 0.25, big: 1.08 }); knees(k, t, inky, seam({ glow: '#5a5a5a' })); both((s) => k.pocket(t[s], s > 0 ? 0.24 : 0.76, 0.3, 0.095, 0.13, 0.034, legs({ c: '#e8e0d0' }), steel)); body(k, inky, { w: 1.02 });
+  const j = coat(k, top(), { lining: inky, open: [0.05, 0.3], w: 1.07 }); edges(k, j, inky, 0.02, 0.02, 0.9);
+  for (const v of [0.3, 0.52]) both((s) => { const u = (d: number) => (s > 0 ? d : 1 - d); k.strap(j, [[u(0.03), v - 0.07], [u(0.11), v + 0.02], [u(0.19), v + 0.1]], 0.036, 0.006, seam({ glow: '#707070' }), 8); });
+  collar(k, top(), { lining: inky, h: 0.1, open: 0.36 }); const a = sleeves(k, top(), { w: 1.1, cuff: inky, crease: 1.2 }); hands(k, inky); both((s) => { k.strap(a[s], [[0, 0.62], [0.25, 0.62], [0.5, 0.62], [0.75, 0.62], [0.999, 0.62]], 0.03, 0.005, seam({ glow: '#606060' }), 13); k.b = s > 0 ? B.armL : B.armR; k.ball(s * 0.2, 0.004, 1.325, 0.09, 0.098, 0.06, { ...inky, gloss: 0.4 }, 14, 8); });
+  pack(k, inky, inky); both((s) => k.drum([s * 0.07, 0.275, 1.05], [s * 0.07, 0.275, 1.36], 0.05, trim({ gloss: 0.5 }), 12)); for (const z of [1.12, 1.28]) k.box(-0.13, 0.26, z, 0.13, 0.33, z + 0.022, inky);
+  face(k, 'cipher', { iris: '#4a6a1c', plate: false, eye: undefined }, () => { spikes(k); gasmask(k, { c: '#3a3f44', gloss: 0.4, foot: 0.9 }, glow()); goggles(k, 0.004, glow({ c: '#8ac84a' }), rubber, { c: '#4a5058', gloss: 0.5 }, 0.036); cans(k, { c: '#33303e', gloss: 0.3 }, seam({ glow: '#ffffff' })); });
+  k.b = B.charm; k.toy(() => { k.ball(0, 0, 0, 0.8, 0.6, 0.8, { ...inky, gloss: 0.5 }, 12, 8); k.ball(0.64, 0.08, 0, 0.3, 0.3, 0.38, glow(), 8, 6); k.lathe(0, 0, [[0.5, 0.5], [0.56, 0.6], [0.3, 0.68], [0, 0.7]], trim(), 10); for (let i = 0; i < 6; i++) { const q = i * Math.PI / 3 + 0.5, c = Math.cos(q), s = Math.sin(q); k.tube([[c * 0.6, 0, s * 0.6], [c * 1.25, 0.62, s * 1.25], [c * 1.6, -0.7, s * 1.6]], 0.085, i % 2 ? steel : inky, 5, 0.04); } });
+  return done(k);
 }
-/** Glitch: a violet mohawk over a shaved side, a wide visor, a cropped yellow jacket, a cyber arm and a tablet throwing a screen. */
-function glitch(): Clay {
-  const k = new Clay();
-  lower(k, 0.9); shoe(k, { c: PAL.magenta, glow: '#a02880' }, boots(), { c: PAL.cream }, 1.1); pair(k, B.legL, B.legR, (s) => k.lathe(0, s * JOINT.legZ, [[1.45, 6.2], [1.56, 6.35], [1.56, 6.9], [1.45, 7.05]], seam({ glow: W }), 10));
-  k.b = B.chest; k.lathe(0, 0, [[2.0, 9.4], [2.15, 10.2], [2.25, 12.4], [2.2, 14], [0, 15]], { c: '#2c2440', foot: 0.85 }, 14, 1.18); k.lathe(0, 0, [[2.05, 9.3], [2.25, 9.5], [2.25, 10.1], [2.05, 10.3]], seam(), 14, 1.18);
-  k.lathe(0, 0, [[2.55, 12.0], [2.95, 12.3], [2.95, 13.8], [2.6, 15.7], [1.7, 16.9], [0, 17.2]], top(), 16, 1.24); k.box(1.9, 11.9, -1.15, 3.02, 16.3, 1.15, { c: '#2c2440', r: 0.35, hi: 0 }); for (const s of [-1, 1]) { k.ball(0, 15.6, s * 2.85, 1.75, 1.5, 1.45, top({ foot: 0.95 }), 11, 7); k.bend([[3.05, 12.2, s * 1.25], [3.1, 14, s * 1.3], [2.5, 16, s * 1.6]], 0.24, seam(), 6, 5); } k.lathe(0, 0, [[2.62, 11.75], [3.02, 11.95], [3.02, 12.7], [2.85, 12.8]], top({ c: '#d8c8b0', hi: 0.3 }), 16, 1.24); k.lathe(-0.2, 0, [[2.2, 16.0], [2.75, 16.9], [2.85, 18.2], [2.5, 18.4]], top({ c: '#fff0d0', hi: 0.3 }), 14, 1.12);
-  arms(k, { r: 1.36, cuff: seam() }); k.b = B.armR; const z = JOINT.shZ; k.tube([[0, 13.9, z], [0, 12.35, z]], 1.32, { ...ink, gloss: 0.6 }, 10, 1.15); k.b = B.foreR; k.tube([[0, 12.4, z], [0.05, 11.2, z], [0, 10.2, z]], 1.4, { ...dark, gloss: 0.6 }, 10, 1.05); k.ball(0.05, 9.15, z, 1.05, 1.16, 0.86, steel, 9, 6); for (const y of [10.7, 11.7]) k.lathe(0, z, [[1.3, y], [1.42, y + 0.12], [1.3, y + 0.28]], seam({ glow: W }), 10);
-  deck(k, false); k.at([2.4, 12.6, -JOINT.shZ + 1.6], () => { k.box(-0.05, -1.3, -1.7, 0.05, 1.3, 1.7, glow({ glow: '#5a5a5a', under: true, r: 0.02 })); for (let i = 0; i < 4; i++) k.box(-0.14, 0.75 - i * 0.55, -1.35, 0.14, 0.95 - i * 0.55, 0.3 + (i * 7 % 4) * 0.3, glow({ under: true, r: 0.02 })); }, [0, 0.3, 0]);
-  face(k, { iris: '#8a3a9c', brow: 0.2 }); k.b = B.head; k.ball(-0.7, 22.4, 0, 2.95, 2.7, 3.12, hair({ c: '#8a8090' }), 18, 11);
-  for (let i = 0; i < 6; i++) { const x = 2.2 - i * 1.05; lock(k, [[x, 24.2 - Math.max(0, i - 3) * 0.9, -0.5], [x + 0.3, 26.8 - Math.max(0, i - 2) * 0.75, 0.2], [x - 0.5, 28.0 - Math.max(0, i - 1) * 0.95, 1.6]], 1.25, 0.25, { hi: 0.35, c: i % 2 ? '#ffffff' : '#ecd8ff' }); } lock(k, [[2.0, 24.8, 0.2], [3.0, 24.3, 1.8], [2.6, 22.2, 2.9]], 1.0, 0.25, { hi: 0.3 }); lock(k, [[0.6, 25.0, 1.0], [0.9, 23.8, 3.0], [0.2, 20.6, 3.5]], 1.1, 0.3); lock(k, [[-1.6, 24.4, 0.9], [-1.8, 23.0, 2.9], [-1.9, 19.6, 3.0]], 1.2, 0.35);
-  k.tube(Array.from({ length: 11 }, (_, i) => { const t = -1.15 + i * 0.23; return [Math.cos(t) * 3.62, 21.55, Math.sin(t) * 3.55] as V3; }), 0.78, glow({ glow: W, gloss: 0.6 }), 7, 0.78, true); k.tube(Array.from({ length: 11 }, (_, i) => { const t = -1.3 + i * 0.26; return [Math.cos(t) * 3.7, 22.4, Math.sin(t) * 3.62] as V3; }), 0.3, ink, 6, 0.3, true); for (const s of [-1, 1]) k.ball(0.1, 21.6, s * 3.35, 0.95, 1.1, 0.5, ink, 9, 6);
-  held(k); return comb(k);
+/** Relic: silver hair swept back with cables in it, stubble over a steel jaw, green code goggles, a worn long coat, an old keyboard. */
+function relic(): Sculpt {
+  const k = new Sculpt(), t = trousers(k, legs(), { w: 1.02 }); belt(k, t.seat, leather, brass, [0.86]); boot(k, { up: boots(), mid: { c: '#6e4229' }, lace: { c: '#a89878' }, shaft: 0.24 }); body(k, { c: '#5f6a54' }, { ribbed: true });
+  const c = coat(k, top(), { hem: 0.4, lining: { c: '#4a3640' }, open: [0.5, 0.74], w: 1.04, crease: 1.3 }); edges(k, c, seam(), 0.01); both((s) => { const u = (d: number) => (s > 0 ? d : 1 - d); k.pocket(c, u(0.17), 0.5, 0.11, 0.12, 0.024, top({ c: '#e0d8d0' }), brass); k.plate(c, u(0.13), 0.84, 0.075, 0.14, 0.014, top({ c: '#e8e0d8', r: 0.006 }), undefined, s * 0.35); });
+  collar(k, top({ c: '#e8e0d8' }), { lining: { c: '#4a3640' }, h: 0.085, r: 0.108, open: 0.7, flare: 1.42 }); const a = sleeves(k, top(), { w: 1.02, cuff: top({ c: '#c8c0b8' }), crease: 1.3 }); hands(k); k.strap(a[-1], [[0, 0.45], [0.25, 0.45], [0.5, 0.45], [0.75, 0.45], [0.999, 0.45]], 0.026, 0.005, seam({ glow: '#505050' }), 12); keyboard(k);
+  face(k, 'relic', { iris: '#4a5a6a', eye: '#3dff8a', brow: hair({ c: '#a8a4a0' }) }, () => { swept(k, undefined, 1.6); k.at([0, 0, 0.09], () => goggles(k, 0, glow({ c: '#3a9a5a', glow: '#4a6a50', gloss: 0.8 }), leather, brass, 0.037), [-0.12, 0, 0]); for (const [x, i] of [[-0.075, 0], [0.085, 1], [0.05, 2]] as const) k.pipe([[x, 0.05, 0.155], [x * 1.25, 0.14, 0.09], [x * 1.1, 0.16, -0.04], [x, 0.13, -0.2]], 0.0075, i === 1 ? inky : seam({ glow: '#8c8c8c' }), 5); });
+  return done(k);
 }
-/** Static: a helmet with a screen for a face and rabbit-ear antennas, a lime jacket, a dish on the back and a radio in the hand. */
-function staticMesh(): Clay {
-  const k = new Clay();
-  lower(k, 1.02); shoe(k, { c: PAL.cream }, boots(), trim(), 1.12); jacket(k, { w: 1.06, collar: 'high' }); shirt(k, '#2c2440');
-  for (const s of [-1, 1]) { k.box(2.3, 12.6, s * 2.2 - 0.8, 2.95, 14.2, s * 2.2 + 0.8, top({ c: '#e4e8c8', hi: 0.4, r: 0.25 })); k.bend([[2.95, 10.2, s * 1.2], [3.1, 13, s * 1.25], [2.7, 15.6, s * 1.45]], 0.2, seam(), 6, 5); } k.box(2.92, 13.0, 1.8, 3.05, 13.9, 2.6, seam({ glow: W, r: 0.05 }));
-  k.box(-4.6, 10.4, -2.1, -2.3, 15.6, 2.1, dark); k.box(-4.9, 11.2, -1.3, -4.5, 12.6, 1.3, seam({ glow: W })); k.tube([[-3.6, 15.5, 1.2], [-4.0, 18.6, 1.5]], 0.22, steel, 5); k.at([-4.1, 19.0, 1.5], () => { k.lathe(0, 0, [[0.2, -0.2], [1.5, 0.4], [2.0, 1.05], [1.4, 0.6], [0, 0.15]], { c: PAL.cream, under: true, foot: 0.9 }, 16); k.tube([[0, 0.1, 0], [0, 1.4, 0]], 0.1, steel, 4); k.ball(0, 1.45, 0, 0.26, 0.26, 0.26, glow(), 6, 4); }, [0.35, 0, 0.55]);
-  arms(k, { r: 1.38, cuff: seam(), glove: { c: PAL.ink, foot: 0.9 } }); k.b = B.foreL; k.box(-0.4, 7.9, -JOINT.shZ + 0.2, 1.9, 11.2, -JOINT.shZ + 1.4, { c: PAL.amber, r: 0.3, hi: 0.3 }); k.box(0.0, 9.6, -JOINT.shZ + 1.38, 1.5, 10.8, -JOINT.shZ + 1.5, glow()); k.tube([[1.5, 11.1, -JOINT.shZ + 0.8], [1.9, 14.6, -JOINT.shZ + 0.7]], 0.12, steel, 4, 0.08);
-  // The helmet: an old television set with rounded corners. Its face is drawn in light.
-  k.b = B.head; k.tube([[0, 17.2, 0], [0.1, 19.0, 0]], 1.3, { c: PAL.ink }, 9); k.box(-3.4, 18.6, -3.7, 2.9, 25.3, 3.7, { c: PAL.cream, r: 1.1, hi: 0.25, foot: 0.8 }); k.box(2.5, 19.2, -3.15, 3.35, 24.7, 3.15, { ...ink, r: 0.5 }); k.box(3.2, 19.7, -2.65, 3.45, 24.2, 2.65, { c: '#1a3a34', glow: '#0f2c26', r: 0.1 });
-  for (const s of [-1, 1]) { k.ball(3.46, 22.3, s * 1.2, 0.08, 0.78, 0.5, glow({ glow: W }), 10, 7); k.at([0, 21.9, s * 3.7], () => { k.lathe(0, 0, [[1.25, -0.2], [1.3, 0.25], [0.9, 0.5], [0, 0.55]], trim(), 12); }, [s * Math.PI / 2, 0, 0]); k.tube([[-0.8, 25.2, s * 0.6], [-1.6, 29.2, s * 3.0]], 0.18, steel, 5, 0.12); k.ball(-1.6, 29.3, s * 3.0, 0.48, 0.48, 0.48, seam({ glow: W }), 7, 5); }
-  k.bend([[3.5, 20.9, -0.95], [3.5, 20.45, -0.3], [3.5, 20.45, 0.3], [3.5, 20.9, 0.95]], 0.14, glow({ glow: W }), 8, 5, 0.14, true); for (const y of [20.2, 21.4, 22.6]) k.box(3.44, y, -2.5, 3.47, y + 0.08, 2.5, { c: '#2a6a58', glow: '#143c32', r: 0.005 }); k.ball(-0.8, 25.3, 0, 1.2, 0.6, 1.2, dark, 10, 5); k.box(-2.4, 25.1, 1.4, 0.4, 25.6, 2.4, trim({ r: 0.2 }));
-  held(k); return k;
+/** Glitch: a violet mohawk over a shaved side, a lit visor over the eyes, a cropped yellow jacket, a cyber arm, a tablet throwing a screen. */
+function glitch(): Sculpt {
+  const k = new Sculpt(), t = trousers(k, legs(), { w: 0.9, crease: 0.7 }); belt(k, t.seat, seam({ glow: '#5a3050' }), steel, [0.84]); boot(k, { up: boots({ c: '#e8e0f0' }), mid: { c: PAL.magenta, glow: '#8a2070' }, toe: { c: '#efe6da' }, lace: seam(), shaft: 0.27 }); both((s) => { for (const v of [0.2, 0.26]) k.strap(t[s], [[0, v], [0.25, v], [0.5, v], [0.75, v], [0.999, v]], 0.014, 0.004, v < 0.25 ? seam() : inky, 13); });
+  const b = body(k, { c: '#2a2438' }, { w: 0.94 }); k.plate(b, 0, 0.6, 0.06, 0.05, 0.005, glow()); const j = coat(k, top(), { hem: 1.1, lining: { c: '#2a2438' }, open: [0.5, 0.72], w: 1.0, rings: 11 }); edges(k, j, seam(), 0.012); both((s) => k.pocket(j, s > 0 ? 0.16 : 0.84, 0.36, 0.08, 0.07, 0.018, top({ c: '#e8d8b8' }), steel)); k.strap(j, [[0.18, 0.72], [0.3, 0.74], [0.5, 0.74], [0.7, 0.74], [0.82, 0.72]], 0.02, 0.005, inky, 14);
+  collar(k, top(), { lining: { c: PAL.magenta, glow: '#5a1648' }, h: 0.12, open: 0.52, flare: 1.36 }); sleeves(k, top(), { w: 1.02, cuff: seam({ glow: '#5c5c5c' }), only: 1 }); sleeves(k, top(), { w: 1.0, short: true, only: -1, bare: steel }); steelArm(k, -1, seam()); hands(k, skin(), { steelOn: -1, size: 1 });
+  tablet(k, () => { k.box(-0.07, -0.06, 0, 0.07, 0.12, 0.012, { ...inky, under: true }); k.box(-0.06, -0.05, 0.01, 0.06, 0.11, 0.015, glow({ glow: '#8a8a8a' })); k.at([0, 0.03, 0.13], () => { k.box(-0.085, -0.055, -0.002, 0.085, 0.055, 0.002, glow({ glow: '#4a4a4a', under: true })); for (let i = 0; i < 4; i++) k.box(-0.07, 0.03 - i * 0.022, -0.006, -0.02 + ((i * 7) % 4) * 0.024, 0.038 - i * 0.022, 0.006, glow({ under: true })); }, [0.9, 0, 0]); });
+  face(k, 'glitch', { iris: '#8a3a9c' }, () => { mohawk(k); visor(k, 0.002, glow({ glow: '#d8d8d8', gloss: 0.7 }), inky, 1.15, 0.024); both((s) => k.drum([s * 0.112, 0.024, -0.055], [s * 0.118, 0.024, -0.055], 0.012, brass, 8)); });
+  return done(k);
+}
+/** Static: a screen for a face under rabbit-ear aerials, a lime jacket with pink glyphs, a dish on the back, a radio in the hand. */
+function staticMesh(): Sculpt {
+  const k = new Sculpt(), t = trousers(k, legs(), { w: 1.04 }); belt(k, t.seat, inky, steel, [0.14, 0.85]); boot(k, { up: boots(), mid: trim(), toe: { c: '#efe6da' }, lace: { c: '#efe6da' }, shaft: 0.21 }); knees(k, t, inky); body(k, { c: '#2a2438' }, { ribbed: true }); roll(k, { c: '#2a2438' }, 0.074);
+  const j = coat(k, top(), { lining: { c: '#2a2438' }, open: [0.36, 0.6], w: 1.06 }); edges(k, j, seam(), 0.012); both((s) => { const u = (d: number) => (s > 0 ? d : 1 - d); for (const [a, v, w, h] of [[0.13, 0.62, 0.05, 0.012], [0.13, 0.57, 0.03, 0.012], [0.17, 0.595, 0.012, 0.05], [0.22, 0.6, 0.026, 0.026]]) k.plate(j, u(a), v, w, h, 0.005, seam({ glow: '#ffffff' })); k.pocket(j, u(0.14), 0.26, 0.085, 0.1, 0.02, top({ c: '#e4e8c8' }), steel); }); for (const [u, v] of [[0.42, 0.6], [0.5, 0.56], [0.58, 0.62]]) k.plate(j, u, v, 0.04, 0.04, 0.005, seam());
+  collar(k, top(), { lining: seam({ glow: '#5a2a44' }), h: 0.08, open: 0.5 }); const a = sleeves(k, top(), { w: 1.05, cuff: { c: '#2a2438' } }); hands(k, inky); k.plate(a[1], 0.25, 0.22, 0.05, 0.05, 0.006, seam());
+  pack(k, { c: '#4c3f68' }, null, 0.28, 0.33, 1.03); k.box(-0.08, 0.262, 1.07, 0.08, 0.278, 1.17, seam({ glow: '#ffffff' })); k.pipe([[0.06, 0.2, 1.34], [0.08, 0.24, 1.55]], 0.011, steel, 6); dish(k, [0.09, 0.25, 1.58], [0.25, -0.35, 0.8], 0.15, { c: '#f0e6d2' }, trim(), glow());
+  tablet(k, () => { k.box(-0.036, -0.06, 0, 0.036, 0.09, 0.04, { c: '#d9a23c', r: 0.008 }); k.box(-0.026, 0.02, 0.034, 0.026, 0.075, 0.045, glow({ glow: '#9a9a9a' })); for (const x of [-0.016, 0.016]) k.drum([x, -0.025, 0.036], [x, -0.025, 0.05], 0.012, inky, 8); k.tube([[0.024, 0.085, 0.02], [0.03, 0.27, 0.02]], 0.0045, steel, 5, 0.003); });
+  // The helmet: an old television with rounded corners. Its face is drawn in light.
+  k.b = B.chest; k.drum([0, 0.015, 1.4], [0, 0.012, 1.5], 0.058, rubber, 12); k.b = B.head; k.at([0, -0.004, 1.606], () => {
+    k.box(-0.142, -0.12, -0.115, 0.142, 0.14, 0.165, { c: '#efe4cc', r: 0.04, hi: 0.3, foot: 0.85, under: true }); k.box(-0.122, -0.148, -0.092, 0.122, -0.1, 0.142, { ...inky, r: 0.018 }); k.box(-0.104, -0.156, -0.074, 0.104, -0.146, 0.124, { c: '#12302a', glow: '#0c2a24' });
+    both((s) => { k.box(s * 0.05 - 0.019, -0.163, 0.016, s * 0.05 + 0.019, -0.154, 0.076, glow()); k.drum([s * 0.138, 0.014, 0.014], [s * 0.166, 0.014, 0.014], 0.05, trim(), 14); k.drum([s * 0.164, 0.014, 0.014], [s * 0.17, 0.014, 0.014], 0.03, inky, 12); aerial(k, [s * 0.03, 0.04, 0.16], [s * 0.15, 0.09, 0.38], seam({ glow: '#ffffff' }), 0.006); });
+    k.pipe([[-0.052, -0.158, -0.022], [-0.02, -0.158, -0.042], [0.02, -0.158, -0.042], [0.052, -0.158, -0.022]], 0.0065, glow(), 5); if (finest() >= 1) for (let i = 0; i < 6; i++) k.box(-0.1, -0.1575, -0.06 + i * 0.032, 0.1, -0.155, -0.057 + i * 0.032, { c: '#2a6a58', glow: '#123830' }); k.box(-0.05, -0.02, 0.16, 0.05, 0.08, 0.18, { ...inky, r: 0.01 }); k.box(0.06, 0.02, 0.16, 0.11, 0.08, 0.172, trim());
+  });
+  return done(k);
 }
 /** One mesh per hacker, by cast.ts key. */
-export const CREW: Record<Hacker['key'], () => Clay> = { cipher: hackerMesh, tinker, oracle, riot, relic, glitch, static: staticMesh };
-
+export const CREW: Record<Hacker['key'], () => Sculpt> = { cipher, tinker, oracle, riot, relic, glitch, static: staticMesh, moth, relay };

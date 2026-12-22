@@ -420,7 +420,7 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
         </Animated.View>
       ) : <AliasEdit draft={b.draft} hood={b.hood} pad={b.pad} />}
       <Animated.View style={bin(60)}>
-        {/* The seven hackers (owner moodboards): a card each with their portrait, name and role, in their signature colour, in a strip that scrolls sideways. */}
+        {/* The nine hackers (owner moodboards): a card each with their portrait, name and role, in their signature colour, in a strip that scrolls sideways. */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: 'row', gap: u(8), paddingRight: u(4) }} accessibilityRole="radiogroup">
           {HOODS.map((h, i) => {
             const on = i === b.hoodI;

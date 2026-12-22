@@ -1,5 +1,7 @@
 // Neon noir tokens (#50, decision 155): hex literals stay in the theme, one danger red, shared palette, font fallback.
 import { describe, expect, it, vi } from 'vitest';
+// Checks the classic look; the dollhouse look has tests of its own.
+vi.hoisted(() => { vi.stubGlobal('location', { search: '?look=classic' }); });
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
