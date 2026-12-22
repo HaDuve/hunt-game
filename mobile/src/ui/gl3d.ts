@@ -8,6 +8,8 @@ import { AlphaType, ColorType, Skia, type SkSurface } from '@shopify/react-nativ
 import type { ComponentType } from 'react';
 import type { ViewProps } from 'react-native';
 import { set3D } from '../../../src/survival/render';
+import { hostLook } from '../../../src/survival/dollhouse/look';
+import { PHONE_DETAIL } from '../../../src/survival/dollhouse/clay';
 import { flipRows, hasVisiblePixels } from '../../../src/survival/portrait3d';
 import type { Surface2D } from '../../../src/survival/render3d';
 import { SkiaLayer, type SkiaEnv } from '../canvas/skia2d';
@@ -100,10 +102,11 @@ export function startNative3D(gl: GL, width: number, env: SkiaEnv): Running3D {
   // flushEXP blocks until the GL thread has run everything queued so far: here, the previous frame.
   const beforeGL = () => { drew = true; if (inFlight) { gl.flushEXP(); inFlight = false; } };
   // No MSAA (expo-gl has no multisampled render targets) and 8-bit colour.
-  const r = new Renderer3D(canvas, { context: gl, antialias: false, ldr: true, dpr: () => dpr, maxSceneDpr: SCENE_DPR, beforeGL, figEveryMs: FIG_EVERY_MS, shadowMap: SHADOW_MAP });
+  const r = new Renderer3D(canvas, { context: gl, antialias: false, ldr: true, dpr: () => dpr, maxSceneDpr: SCENE_DPR, beforeGL, figEveryMs: FIG_EVERY_MS, shadowMap: SHADOW_MAP, detail: PHONE_DETAIL });
+  hostLook(() => r.canDollhouse());
   set3D(r);
   return {
-    stop() { set3D(null); try { r.dispose(); r.r.dispose(); } catch { /* the context may already be gone */ } },
+    stop() { set3D(null); hostLook(null); try { r.dispose(); r.r.dispose(); } catch { /* the context may already be gone */ } },
     present() { if (!drew) return; drew = false; gl.endFrameEXP(); inFlight = true; },
   };
 }

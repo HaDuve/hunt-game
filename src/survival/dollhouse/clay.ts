@@ -26,6 +26,14 @@ const col = (h: string) => { let c = cache.get(h); if (!c) { c = new THREE.Color
 /** Vertex arrays in the static mesh's layout (render3d.ts Geo). */
 export type GeoSink = { pos: number[]; nor: number[]; col: number[]; alt: number[]; glow: number[]; cell: number[]; mat: number[]; on: number[]; idx: number[] };
 
+/** How finely round things are cut: 1 as drawn, more for a portrait, less for the phone set (`withDetail`). */
+let detail = 1;
+const cut = (n: number) => (detail === 1 ? n : detail < 1 ? Math.max(Math.min(n, 5), Math.round(n * detail)) : Math.round(n * detail));
+/** The phone set: about half the triangles. Round things get fewer sides and trinkets lose their bevels; outlines stay. */
+export const PHONE_DETAIL = 0.62;
+/** Model something at another level of detail. */
+export function withDetail<T>(k: number, make: () => T): T { const was = detail; detail = k; try { return make(); } finally { detail = was; } }
+
 export class Clay {
   pos: number[] = []; nor: number[] = []; col: number[] = []; glow: number[] = []; mat: number[] = []; on: number[] = []; cells: number[] = [];
   bone: number[] = []; slot: number[] = []; idx: number[] = [];
@@ -51,6 +59,17 @@ export class Clay {
     this.mat.push(o.gloss ?? 0, o.sway ?? 0); this.on.push(o.on ?? 0); this.cells.push(...this.cell); this.bone.push(this.b); this.slot.push(o.slot ?? 0);
     return this.pos.length / 3 - 1;
   }
+  /** How many vertices there are so far: a mark for `melt`. */
+  get mark() { return this.pos.length / 3; }
+  /** Light everything made since `from` as one round mass about a centre, so balls pushed into each other (a tree crown) lose their seams. */
+  melt(from: number, x: number, y: number, z: number, squash: number, t = 0.7) {
+    this.p.set(x, y, z).applyMatrix4(this.m); const { x: cx, y: cy, z: cz } = this.p, N = this.nor, P = this.pos;
+    for (let i = from * 3; i < N.length; i += 3) {
+      this.n.set(P[i] - cx, (P[i + 1] - cy) * squash, P[i + 2] - cz).normalize();
+      this.n.set(N[i] * (1 - t) + this.n.x * t, N[i + 1] * (1 - t) + this.n.y * t, N[i + 2] * (1 - t) + this.n.z * t).normalize();
+      N[i] = this.n.x; N[i + 1] = this.n.y; N[i + 2] = this.n.z;
+    }
+  }
   private tri(a: number, b: number, c: number) {
     // Wind every triangle to agree with its vertex normals, so shapes can be mirrored and turned freely.
     const P = this.pos, N = this.nor, ax = P[a * 3], ay = P[a * 3 + 1], az = P[a * 3 + 2];
@@ -67,6 +86,15 @@ export class Clay {
   box(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, o: Paint) {
     const w = x1 - x0, h = y1 - y0, d = z1 - z0, r = Math.min(o.r ?? 0.018, w * 0.45, h * 0.45, d * 0.45);
     const c = col(o.c), tc = o.top ? col(o.top) : c, foot = o.foot ?? 0.78, X = [x0, x1], Y = [y0, y1], Z = [z0, z1], under = !!o.under;
+    if (detail < 1 && Math.max(w, h, d) < 0.3) {
+      // Phone set, small trinket: plain faces, the top as light as its bevel was.
+      const face = (p: V3[], n: V3, q: THREE.Color, k: number[]) => { const i = p.map((a, j) => this.v(a[0], a[1], a[2], n[0], n[1], n[2], q, k[j], o)); this.quadI(i[0], i[1], i[2], i[3]); }, up = tc.clone().lerp(col('#fff4e2'), (o.hi ?? 0.16) * 0.5), s4 = [foot, foot, 1.02, 1.02];
+      for (const x of X) face([[x, y0, z0], [x, y0, z1], [x, y1, z1], [x, y1, z0]], [x === x1 ? 1 : -1, 0, 0], c, s4);
+      for (const z of Z) face([[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], [0, 0, z === z1 ? 1 : -1], c, s4);
+      face([[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], [0, 1, 0], up, [1.06, 1.06, 1.06, 1.06]);
+      if (under) face([[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], [0, -1, 0], c, [foot * 0.7, foot * 0.7, foot * 0.7, foot * 0.7]);
+      return;
+    }
     // id[corner][axis]: the corner's vertex on its x, y and z face.
     const id: number[][] = [];
     for (let i = 0; i < 8; i++) {
@@ -99,7 +127,8 @@ export class Clay {
   block(x: number, y: number, z: number, w: number, h: number, d: number, o: Paint) { this.box(x - w / 2, y, z - d / 2, x + w / 2, y + h, z + d / 2, o); }
 
   /** A turned form round the y axis: `prof` is [radius, height] from bottom to top. Joints flatter than 50° shade smoothly. */
-  lathe(x: number, z: number, prof: [number, number][], o: Paint, segs = 10, squash = 1) {
+  lathe(x: number, z: number, prof: [number, number][], o: Paint, sides = 10, squash = 1) {
+    const segs = cut(sides);
     const c = col(o.c), hc = c.clone().lerp(col('#fff4e2'), o.hi ?? 0.1), y0 = prof[0][1], y1 = prof[prof.length - 1][1], foot = o.foot ?? 0.8;
     const N = prof.slice(1).map((q, i) => { const dr = q[0] - prof[i][0], dy = q[1] - prof[i][1], l = Math.hypot(dr, dy) || 1; return [dy / l, -dr / l]; });
     const mixN = (i: number, j: number) => { const a = N[i], b = N[j]; if (!b || a[0] * b[0] + a[1] * b[1] < 0.64) return a; const u = a[0] + b[0], v = a[1] + b[1], l = Math.hypot(u, v) || 1; return [u / l, v / l]; };
@@ -116,7 +145,8 @@ export class Clay {
     const e = Math.min(o.r ?? 0.012, r * 0.4, h * 0.4);
     this.lathe(x, z, [[r, y], [r1, y + h - e], [r1 - e, y + h], [0, y + h]], o, segs);
   }
-  ball(x: number, y: number, z: number, rx: number, ry: number, rz: number, o: Paint, segs = 10, rings = 7) {
+  ball(x: number, y: number, z: number, rx: number, ry: number, rz: number, o: Paint, sides = 10, loops = 7) {
+    const segs = cut(sides), rings = Math.max(3, cut(loops));
     const c = col(o.c), foot = o.foot ?? 0.8, id: number[][] = [];
     for (let j = 0; j <= rings; j++) {
       const t = (j / rings) * Math.PI, y1 = Math.cos(t), s1 = Math.sin(t);
@@ -125,8 +155,8 @@ export class Clay {
     for (let j = 0; j < rings; j++) for (let s = 0; s < segs; s++) this.quadI(id[j][s], id[j][s + 1], id[j + 1][s + 1], id[j + 1][s]);
   }
   /** A pipe, cable or neon tube through points; `r1` tapers it. `caps` closes the ends with a dome. */
-  tube(pts: V3[], r: number, o: Paint, segs = 6, r1 = r, caps = false) {
-    const c = col(o.c), P = pts.map((q) => new THREE.Vector3(...q)), rows: number[][] = [], foot = o.foot ?? 1;
+  tube(pts: V3[], r: number, o: Paint, sides = 6, r1 = r, caps = false) {
+    const segs = Math.max(3, detail < 1 ? Math.min(cut(sides), 5) : cut(sides)), c = col(o.c), P = pts.map((q) => new THREE.Vector3(...q)), rows: number[][] = [], foot = o.foot ?? 1;
     let side = new THREE.Vector3();
     P.forEach((q, i) => {
       const t = new THREE.Vector3().subVectors(P[Math.min(P.length - 1, i + 1)], P[Math.max(0, i - 1)]).normalize();
@@ -136,11 +166,11 @@ export class Clay {
       rows.push(Array.from({ length: segs + 1 }, (_, s) => { const a = (s / segs) * Math.PI * 2, n = side.clone().multiplyScalar(Math.cos(a)).addScaledVector(up, Math.sin(a)); return this.v(q.x + n.x * rr, q.y + n.y * rr, q.z + n.z * rr, n.x, n.y, n.z, c, k * (0.93 + 0.07 * n.y), o); }));
     });
     for (let i = 0; i < rows.length - 1; i++) for (let s = 0; s < segs; s++) this.quadI(rows[i][s], rows[i][s + 1], rows[i + 1][s + 1], rows[i + 1][s]);
-    if (caps) { const a = P[0], b = P[P.length - 1]; this.ball(a.x, a.y, a.z, r, r, r, { ...o, foot }, segs, 4); this.ball(b.x, b.y, b.z, r1, r1, r1, { ...o, foot: 1 }, segs, 4); }
+    if (caps) { const a = P[0], b = P[P.length - 1]; this.ball(a.x, a.y, a.z, r, r, r, { ...o, foot }, sides, 4); this.ball(b.x, b.y, b.z, r1, r1, r1, { ...o, foot: 1 }, sides, 4); }
   }
   /** A smooth pipe through a few control points. */
   bend(pts: V3[], r: number, o: Paint, n = 10, segs = 6, r1 = r, caps = false) {
-    this.tube(new THREE.CatmullRomCurve3(pts.map((q) => new THREE.Vector3(...q))).getPoints(n).map((q) => [q.x, q.y, q.z] as V3), r, o, segs, r1, caps);
+    this.tube(new THREE.CatmullRomCurve3(pts.map((q) => new THREE.Vector3(...q))).getPoints(Math.max(2, cut(n))).map((q) => [q.x, q.y, q.z] as V3), r, o, segs, r1, caps);
   }
   /** One flat panel, corners in order round it, facing `n` if given (else by the corners' winding). `k`: corner brightness. */
   panel(a: V3, b: V3, c: V3, d: V3, o: Paint, k: [number, number, number, number] = [1, 1, 1, 1]) {

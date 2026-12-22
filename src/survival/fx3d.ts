@@ -13,6 +13,7 @@ export const FX_STOREY = 0.2 / 0.61237;
 const LAMP_H = 0.55 / 0.61237;
 
 export type FxScene = {
+  /** Dollhouse look: around the district lies the model maker's cutting mat. */ table?: boolean;
   key: string; CW: number; CH: number;
   lamps: { x: number; y: number }[];
   neon: { x: number; y: number; color: string }[];
@@ -50,6 +51,8 @@ export type FxSceneSource = {
   neon: { x: number; y: number; color: string }[];
   balls: { x: number; y: number; color: string }[];
   blds: { x: number; y: number; st: number; roofBox: number }[];
+  /** Set in the dollhouse look: the district stands on a table instead of in a city that goes on. */
+  town?: unknown;
 };
 
 /** Build an FxScene from render3d's Scene3D (fountain jets, chimneys, roof units and street grates are derived from it). */
@@ -71,7 +74,7 @@ export function fxSceneFrom(sc: FxSceneSource): FxScene {
     vents.push({ x: gx + 0.5, y: gy + 0.5, z: 0 });
   }
   const fountains = sc.balls.filter((b) => b.color === '#bee6ff').map((b) => ({ x: b.x, y: b.y }));
-  return { key: sc.key, CW, CH, lamps: sc.lamps, neon: sc.neon, fountains, chimneys, vents, heights };
+  return { key: sc.key, CW, CH, table: !!sc.town, lamps: sc.lamps, neon: sc.neon, fountains, chimneys, vents, heights };
 }
 
 export type Wind = { /** World x and z of the wind velocity (cells per second, roughly). */ x: number; z: number; /** Its length, about 0.1..1.5. */ strength: number };
@@ -91,7 +94,7 @@ function lcg(seed: number) { let s = seed >>> 0; return () => ((s = (Math.imul(s
 const COMMON = /* glsl */ `
   uniform float uTime; uniform vec2 uCam; uniform vec4 uBox; uniform vec2 uPx; uniform float uPt;
   uniform float uNight; uniform float uWet; uniform float uLampK; uniform float uHaze; uniform float uDay;
-  uniform vec2 uWind; uniform vec2 uDrift; uniform vec2 uGrid; uniform float uGain; uniform float uDoll;
+  uniform vec2 uWind; uniform vec2 uDrift; uniform vec2 uGrid; uniform float uGain; uniform float uTable; uniform float uDoll;
   uniform sampler2D uLit; uniform sampler2D uHgt; uniform sampler2D uNoise;
   const vec2 RT = vec2(0.70711, -0.70711);
   const vec2 FW = vec2(0.70711, 0.70711);
@@ -114,7 +117,7 @@ const COMMON = /* glsl */ `
 `;
 const FCOMMON = /* glsl */ `
   uniform float uTime; uniform float uNight; uniform float uWet; uniform float uLampK; uniform float uHaze; uniform float uDay;
-  uniform vec2 uDrift; uniform vec2 uGrid; uniform float uGain; uniform float uDoll; uniform sampler2D uNoise;
+  uniform vec2 uDrift; uniform vec2 uGrid; uniform float uGain; uniform float uTable; uniform float uDoll; uniform sampler2D uNoise;
   /* Dollhouse look: a billow of clay. Returns how lit this point of a ball is, from the upper left, in soft steps. */
   float clay(vec2 q) { vec3 n = vec3(q, sqrt(max(0.0, 1.0 - dot(q, q)))); float l = dot(n, normalize(vec3(-0.45, 0.75, 0.5))); return 0.62 + 0.24 * smoothstep(-0.35, 0.1, l) + 0.24 * smoothstep(0.25, 0.75, l); }
   /* Colours are authored linear; this writes them for whatever the target is (linear HDR target or the sRGB screen). */
@@ -254,7 +257,7 @@ const BACK_V = /* glsl */ `
     vec2 camAB = vec2(dot(uCam, RT), dot(uCam, FW) + uBox.z);
     vec2 ab = camAB + position.xy * 2.0 * (uBox.xy + 0.5);
     vec2 xz = RT * ab.x + FW * ab.y;
-    gl_Position = projectionMatrix * viewMatrix * vec4(xz.x, -0.04, xz.y, 1.0);
+    gl_Position = projectionMatrix * viewMatrix * vec4(xz.x, mix(-0.04, -0.7, uTable), xz.y, 1.0);
     vXZ = xz;
   }`;
 const BACK_F = /* glsl */ `
@@ -264,6 +267,17 @@ const BACK_F = /* glsl */ `
     vec2 p = vXZ;
     vec2 q = max(max(-p, p - uGrid), 0.0);
     float dist = length(q);
+    if (uTable > 0.5) {
+      /* The dollhouse stands on a cutting mat: a fine grid, a bold line every four cells, the tray's soft shadow, and at night the glow of its windows. */
+      vec2 w = fwidth(p) * 1.2, g1 = abs(fract(p + 0.5) - 0.5), g4 = abs(fract(p / 4.0 + 0.5) - 0.5) * 4.0;
+      float thin = max(smoothstep(w.x + 0.012, 0.0, g1.x), smoothstep(w.y + 0.012, 0.0, g1.y)), bold = max(smoothstep(w.x + 0.03, 0.0, g4.x), smoothstep(w.y + 0.03, 0.0, g4.y));
+      float n = texture2D(uNoise, p / 24.0).r, far4 = exp(-dist * 0.16), near = exp(-max(dist - 0.5, 0.0) * 1.5);
+      vec3 mat = mix(vec3(0.075, 0.052, 0.13), vec3(0.012, 0.009, 0.028), uNight) * (0.85 + 0.3 * n);
+      mat += mix(vec3(0.17, 0.13, 0.24), vec3(0.03, 0.02, 0.06), uNight) * (thin * 0.16 + bold * 0.4);
+      mat *= (0.35 + 0.65 * far4) * (1.0 - 0.6 * near);
+      gl_FragColor = vec4(outc(mat) + glow(vec3(0.5, 0.2, 0.12) * exp(-dist * 0.6) * 0.1 * uLampK), 1.0);
+      return;
+    }
     vec2 bc = p / 4.0, cell = floor(bc), f = fract(bc);
     float road = max(step(f.x, 0.25), step(f.y, 0.25));
     vec4 h = texture2D(uNoise, (cell + 0.5) / 64.0);
@@ -636,7 +650,7 @@ export class Fx3D {
     this.u = {
       uTime: { value: 0 }, uCam: { value: new THREE.Vector2() }, uBox: { value: new THREE.Vector4(8, 16, 0, 0) }, uPx: { value: new THREE.Vector2(0.005, 0.0025) }, uPt: { value: 1 },
       uNight: { value: 0 }, uWet: { value: 0 }, uLampK: { value: 0 }, uHaze: { value: 0 }, uDay: { value: 1 }, uGain: { value: 1 }, uRing: { value: 1 }, uDoll: { value: 0 },
-      uWind: { value: new THREE.Vector2() }, uDrift: { value: new THREE.Vector2() }, uGrid: { value: new THREE.Vector2(1, 1) },
+      uWind: { value: new THREE.Vector2() }, uDrift: { value: new THREE.Vector2() }, uGrid: { value: new THREE.Vector2(1, 1) }, uTable: { value: 0 },
       uLit: { value: black }, uHgt: { value: black }, uNoise: { value: this.noise },
     };
     this.own = { uFogCol: { value: new THREE.Vector3() }, uCloud: { value: 0 }, uCone: { value: 0 }, uFac: { value: this.white }, uSteam: { value: 0 } };
@@ -744,6 +758,7 @@ export class Fx3D {
     this.key = s.key;
     const CW = (this.CW = s.CW), CH = (this.CH = s.CH), rand = lcg(CW * 131 + CH * 17 + s.lamps.length);
     (this.u.uGrid.value as THREE.Vector2).set(CW, CH);
+    this.u.uTable.value = s.table ? 1 : 0;
     this.lit?.dispose(); this.hgt?.dispose();
     this.drop(this.cones); this.drop(this.pts); this.drop(this.puffs); this.drop(this.fount);
     this.cones = this.pts = this.puffs = this.fount = null;

@@ -4,7 +4,8 @@
 // There is no 2D world any more: without WebGL 2 the host shows why instead (mobile/src/ui/No3D.tsx).
 import { set3D } from './render';
 import { Renderer3D } from './render3d';
-import { setDollhouse, wantsDollhouse } from './dollhouse/look';
+import { hostLook } from './dollhouse/look';
+import { PHONE_DETAIL } from './dollhouse/clay';
 
 /**
  * Start the 3D world on `canvas` (which must sit directly under the 2D canvas, same size).
@@ -15,12 +16,14 @@ export function start3D(canvas: HTMLCanvasElement, onLost?: () => void): (() => 
   let r: Renderer3D;
   try {
     if (!document.createElement('canvas').getContext('webgl2')) return null;
-    r = new Renderer3D(canvas);
+    // A small touch screen gets the phone set of the dollhouse models (half the triangles, same outlines).
+    const phone = navigator.maxTouchPoints > 0 && Math.min(screen.width, screen.height) < 700;
+    r = new Renderer3D(canvas, phone ? { detail: PHONE_DETAIL } : {});
   } catch { return null; }
-  // The "dollhouse" art trial is off unless asked for (?look=dollhouse).
-  setDollhouse(wantsDollhouse());
+  // The "dollhouse" look is off unless asked for (settings, or ?look=dollhouse).
+  hostLook(() => r.canDollhouse());
   set3D(r);
-  const lost = (e: Event) => { e.preventDefault(); set3D(null); onLost?.(); };
+  const lost = (e: Event) => { e.preventDefault(); set3D(null); hostLook(null); onLost?.(); };
   canvas.addEventListener('webglcontextlost', lost);
-  return () => { canvas.removeEventListener('webglcontextlost', lost); set3D(null); r.dispose(); r.r.dispose(); };
+  return () => { canvas.removeEventListener('webglcontextlost', lost); set3D(null); hostLook(null); r.dispose(); r.r.dispose(); };
 }

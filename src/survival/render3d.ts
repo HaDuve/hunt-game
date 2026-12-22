@@ -17,7 +17,8 @@ import { cableAt, type Roofs } from './roofs';
 import { SCALE } from './world';
 import { TownBuilder, type Town } from './dollhouse/town';
 import { PAL } from './dollhouse/look';
-import { Actors, type Person, type Van } from './dollhouse/actors';
+import { withDetail } from './dollhouse/clay';
+import { Actors, probe, type Extras, type Person, type Van } from './dollhouse/actors';
 import { Marks3D, type FxList } from './dollhouse/marks';
 export type { StageFrame } from './stage3d';
 
@@ -32,6 +33,8 @@ export type Bld = {
    *  6 half-timber, 7 pilasters, 8 bands. Baked into the static mesh: nothing per frame. `noWin`: a blank wall
    *  (containers, tents, pillars). */
   face?: number; noWin?: boolean;
+  /** The block's own character (city.ts LOOKS), '' for the district's usual houses. */
+  look?: string;
 };
 /** `sway`: how much the wind moves it (foliage); `lo`: a 20-triangle ball for small things. */
 export type Ball = { x: number; y: number; z: number; rx: number; ry: number; color: string; glow?: string; sway?: number; lo?: boolean };
@@ -66,6 +69,8 @@ export type Opts3D = {
   figEveryMs?: number;
   /** Sun shadow map size (default 2048). Phones use less: every redraw is a full extra pass over the district. */
   shadowMap?: number;
+  /** Dollhouse look: how finely its models are cut (1; phones use clay.ts PHONE_DETAIL). */
+  detail?: number;
 };
 export type Scene3D = {
   key: string; CW: number; CH: number; ground: Surface2D; glassy: boolean;
@@ -77,7 +82,7 @@ export type Scene3D = {
   /** Dollhouse look only: what its builder needs on top (dollhouse/town.ts). */
   town?: Town;
   /** Roof gear (decision 174): what the roofs.ts rules use, drawn as they are. */
-  gear?: Pick<Roofs, 'ladders' | 'cables' | 'hatches' | 'spots'>;
+  gear?: Pick<Roofs, 'ladders' | 'cables' | 'hatches' | 'spots'> & { /** Can anyone ever stand on this cell's roof? */ walk?: (x: number, y: number) => boolean };
 };
 /** `fresh: false`: the sheet was not redrawn this frame (same people, poses kept), so it needn't be uploaded again. */
 export type Figs = { canvas: Surface2D; cols: number; rows: number; /** The sheet holds nothing to show: `at` only places the shadows (dollhouse look). */ hidden?: boolean; at: { x: number; y: number; /** Storeys up (roofs, decision 174). */ z?: number }[]; fresh?: boolean;
@@ -104,7 +109,7 @@ export type Frame3D = {
   /** Traffic (decision 188): rebuilt every frame, a few hundred quads at most. */
   vehicles?: VehFrame[];
   /** The dollhouse look (dollhouse/look.ts): people and vans as models instead of `figs` sprites and boxes. */
-  people?: Person[]; vans?: Van[];
+  people?: Person[]; vans?: Van[]; more?: Extras;
 };
 
 /** World height of one 2D "story" (0.2 tile widths of screen height at a 30° camera). */
@@ -336,7 +341,9 @@ export class Renderer3D {
   sceneDpr() { return Math.min(this.dpr(), this.maxSceneDpr); }
   readonly figEveryMs: number;
   private readonly maxSceneDpr: number; private readonly beforeGL?: () => void; private readonly shadowMap: number;
+  private detail: number;
   constructor(canvas: HTMLCanvasElement, o: Opts3D = {}) {
+    this.detail = o.detail ?? 1; if (this.detail < 1) this.stage.detail = this.detail;
     // MSAA and shadows are always on; the shader is kept slim enough to afford both.
     const aa = o.antialias !== false;
     this.dpr = o.dpr ?? (() => Math.min(2, window.devicePixelRatio || 1)); // full sharpness, never scaled down
@@ -466,8 +473,10 @@ export class Renderer3D {
    * (colour, mask, fog) plus the light map at night and the reflection map when wet at night. No loops per pixel.
    */
   private world(kind: 'static' | 'ground', map?: THREE.Texture, fade = false, thin = false) {
-    const S = kind === 'static';
+    // With multisampling a lamp or tree in the way turns to clear glass (alpha to coverage: no sorting, no dots); without, it dithers.
+    const S = kind === 'static', cover = thin && this.fxOn && this.post.samples > 0;
     return new THREE.ShaderMaterial({
+      alphaToCoverage: cover,
       uniforms: { ...this.U, map: { value: map ?? null }, uWho: { value: this.who } },
       vertexShader: `
         ${S ? 'attribute vec3 color; attribute vec3 aAlt; attribute vec3 aGlow; attribute vec3 aCell; attribute vec2 aMat; attribute float aOn; uniform float uHour; uniform float uSignGlow; uniform sampler2D uFac; uniform vec3 uSky; uniform vec3 uGnd; uniform vec3 uBounce; uniform vec3 uSkyRefl; uniform float uGlow; uniform float uWet; uniform float uWind; varying vec3 vColor; varying vec3 vEmis; varying vec3 vAmb; varying float vSpec;' : 'varying vec2 vUv;'}
@@ -488,13 +497,14 @@ export class Renderer3D {
           // Leaves: light wraps round them and some comes through from behind.
           vNL = mix(lit, lit * 0.75 + max(-nl, 0.0) * 0.35 + 0.12, step(0.0001, sw)) * cloud(transformed.xz);
           // Sky from above, ground from below, plus sunlight bounced off the ground onto the lower walls (colour bleeding).
-          vAmb = mix(uGnd, uSky, normal.y * 0.5 + 0.5) + uBounce * ((1.0 - abs(normal.y)) / (1.0 + transformed.y * 1.4)) + min(cityLight(transformed, normal), vec3(0.85));
+          vAmb = mix(uGnd, uSky, normal.y * 0.5 + 0.5) + uBounce * ((1.0 - abs(normal.y)) / (1.0 + max(transformed.y, 0.0) * 1.4)) + min(cityLight(transformed, normal), vec3(0.85));
           // Glass and wet tops mirror the sky; a broad highlight where the mirrored view meets the sun. The camera is orthographic, so the view direction is a constant.
           vec3 R = reflect(vec3(-0.61237, -0.5, -0.61237), normal);
           float g = aMat.x + uWet * max(normal.y, 0.0) * 0.35;
           vSpec = g * pow(max(dot(R, uSunDir), 0.0), 3.0) * 1.2;
           vEmis = aGlow * (aOn > 0.0 ? uSignGlow * neonOn(aOn, uHour) : uGlow) + uSkyRefl * (g * 0.32);` : 'vUv = uv; vNL = max(uSunDir.y, 0.0) * cloud(position.xz);'}
           vSC = uShadowM * vec4(transformed + normal * 0.03, 1.0);
+          ${S ? '// The tray under the dollhouse (outside the grid) takes no shadow: the map is too coarse for a grazing one there.\n          if (transformed.y < 0.08 && any(greaterThan(max(-transformed.xz, transformed.xz - uGrid), vec2(0.005)))) vSC.z = -vSC.w;' : ''}
           gl_Position = projectionMatrix * viewMatrix * vec4(transformed, 1.0);
         }`,
       fragmentShader: `
@@ -513,7 +523,7 @@ export class Renderer3D {
           return mix(mix(lit1(b, z), lit1(b + vec2(t, 0.0), z), f.x), mix(lit1(b + vec2(0.0, t), z), lit1(b + vec2(t, t), z), f.x), f.y);
         }
         void main() {
-          ${fade ? 'if (vFade <= bayer4(gl_FragCoord.xy)) discard;' : ''}
+          ${fade && !cover ? 'if (vFade <= bayer4(gl_FragCoord.xy)) discard;' : ''}
           float sh = soft(vSC.xyz / vSC.w);
           vec3 c = vColor * (vAmb + uSun * (vNL * sh)) + vEmis + uSun * (vSpec * sh);` : `
         void main() {
@@ -531,7 +541,7 @@ export class Renderer3D {
           base *= 1.0 - wetK * 0.3 - pud * 0.1;
           vec3 c = base * (uSky * m.g + uSun * (vNL * m.r * (0.45 + 0.55 * m.g)) + city) + uSkyRefl * (wetK * 0.05 + pud * 0.42) + streak * (wetK * 0.22 + pud * 0.5);
           float fogK = 0.5 * (1.0 - texture2D(uFog, vG).r); c = mix(c, vec3(0.004, 0.006, 0.016), fogK) + base * city * fogK * 0.7;`}
-          gl_FragColor = vec4(c, 1.0);
+          gl_FragColor = vec4(c, ${cover ? 'vFade' : '1.0'});
           #include <colorspace_fragment>
         }`,
     });
@@ -545,16 +555,21 @@ export class Renderer3D {
     return host3D.texture(c);
   }
   private glyph(text: string, disc?: string) {
-    const k = `${text}|${disc ?? ''}`;
+    const doll = !!this.cur?.town, k = `${text}|${disc ?? ''}|${doll ? 1 : 0}`;
     let t = this.texCache.get(k);
     if (t) return t;
     const c = host3D.surface(); c.width = c.height = 96;
     const x = c.getContext('2d')!;
-    if (disc) { x.fillStyle = disc; x.beginPath(); x.arc(48, 48, 44, 0, 7); x.fill(); }
+    if (doll) {
+      // The dollhouse look: an enamel badge with a lit rim, so it belongs to the signs around it.
+      const c0 = disc ?? '#4a3a72'; x.fillStyle = '#1f1830'; x.beginPath(); x.arc(48, 50, 43, 0, 7); x.fill();
+      x.fillStyle = c0; x.beginPath(); x.arc(48, 46, 38, 0, 7); x.fill(); x.fillStyle = 'rgba(255,244,226,0.16)'; x.beginPath(); x.arc(48, 46, 38, Math.PI, 0); x.fill();
+      x.strokeStyle = disc ? '#f4e3c8' : '#2ee6ff'; x.lineWidth = 4; x.beginPath(); x.arc(48, 46, 38, 0, 7); x.stroke();
+    } else if (disc) { x.fillStyle = disc; x.beginPath(); x.arc(48, 48, 44, 0, 7); x.fill(); }
     // A drawn game icon when `text` names one (never a system emoji, #63); plain letters ('M' on the metro disc) stay text.
-    if (!drawGlyph(x, text, 48, 48, disc ? 56 : 76, '#fff', disc ? 2.4 : 2.6)) {
-      x.font = disc ? '700 58px system-ui' : '70px system-ui'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff';
-      x.fillText(text, 48, 52);
+    if (!drawGlyph(x, text, 48, doll ? 46 : 48, doll ? 48 : disc ? 56 : 76, doll ? '#fff4e2' : '#fff', disc ? 2.4 : 2.6)) {
+      x.font = disc ? `700 ${doll ? 48 : 58}px system-ui` : '70px system-ui'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff';
+      x.fillText(text, 48, doll ? 49 : 52);
     }
     t = host3D.texture(c); t.colorSpace = THREE.SRGBColorSpace;
     this.texCache.set(k, t);
@@ -625,7 +640,7 @@ export class Renderer3D {
       x.save(); x.translate(wx * RS, wz * RS); x.rotate(-Math.PI / 4); x.translate(0, 1.732 * h * RS); x.scale(wid * RS / 16, len * RS / 16);
       x.globalAlpha = a; x.drawImage(blob(color) as HTMLCanvasElement, -16, -16); x.restore();
     };
-    for (const l of sc.lamps) streak(l.x, l.y, LAMP_H * 0.75, '#ffb45a', 0.3, 1.25, 1);
+    for (const l of sc.lamps) streak(l.x, l.y, LAMP_H * 0.75, '#ffb45a', sc.town ? 0.4 : 0.3, 1.25, sc.town ? 0.5 : 1);
     for (const n of sc.neon) streak(n.x, n.y, 0.4, n.color, 0.34, 0.8, 0.9);
     for (const w of wins) streak(w.x, w.z, w.h, w.c, 0.12, 0.5 + w.h * 0.5, 0.36);
     // Dressing signs and billboards (capped by NIGHT_LOOK.dressStreaks) smear down the wet street too.
@@ -642,6 +657,10 @@ export class Renderer3D {
   private actors: Actors | null = null;
   /** Where people stand this frame (cells): thin props fade in front of them. */
   private who = Array.from({ length: WHO }, () => new THREE.Vector2(-99, -99));
+  private able: boolean | null = null;
+  /** Can this device draw the dollhouse look? Checked once, on the real context, the first time anyone asks (dollhouse/actors.ts `probe`). */
+  canDollhouse() { return (this.able ??= probe(this.r)); }
+  private makeActors() { const a = new Actors(this.U, CITY, this.detail); this.scene.add(a.group); return a; }
   /** The dollhouse look's effects (dollhouse/marks.ts): this frame's list, emptied. Null while effects are off. */
   marks(): FxList | null {
     if (!this.fxOn) return null;
@@ -649,13 +668,12 @@ export class Renderer3D {
     this.marked = true; this.marks3.list.clear(); return this.marks3.list;
   }
   private marks3: Marks3D | null = null; private marked = false;
-  private makeActors() { const a = new Actors(this.U, CITY); this.scene.add(a.group); return a; }
 
   /** Roof gear (decision 174), merged into the static mesh: ladders up the walls, masts with cables slung downhill between
    *  them (a smooth sagging line, never flat), hatches, skylights, rain barrels and roof gardens. Roof pieces hide with the
    *  roof lift like the rest of the roof. */
   private roofGear(g: Geo, gear: NonNullable<Scene3D['gear']>, CW: number, CH: number, st: (x: number, y: number) => number, doll: TownBuilder | null = null) {
-    const T = SCALE, mast = col('#2a2633'), line = col(doll ? '#857a9c' : NOIR.cable), hot = col('#ff3bd4');
+    const T = SCALE, mast = col('#2a2633'), line = col(doll ? '#e3a94a' : NOIR.cable), hot = col('#ff3bd4');
     // Ladders (decision 177): safety-yellow rails and rungs on a near-black backing a little wider (the outline), and a
     // glow of their own at night (reflective paint), so they stand out on every wall in every light.
     const fill = col(LADDER.fill), edge = col(LADDER.edge), lit: QOpt = { glow: col(LADDER.glow).clone().multiplyScalar(LADDER_NIGHT_GLOW) };
@@ -684,10 +702,11 @@ export class Renderer3D {
       g.box(b.x - 0.018, c.toH * SH, b.y - 0.018, b.x + 0.018, b.h * SH + 0.02, b.y + 0.018, mast, mast, c.toIsland >= 0 ? roofOf(c.toCell) : {});
       g.ball(a.x, a.h * SH + 0.02, a.y, 0.018, 0.018, 0.018, hot, { ...roofOf(c.fromCell), glow: hot });
       }
+      if (doll) doll.bunting((k) => { const q = cableAt(c, k); return { x: q.x, y: q.h * SH, z: q.y }; }, Math.hypot(b.x - a.x, b.y - a.y));
       // The line itself never hides with a sinking roof: you ride it in front of the building you left.
-      const n = 16, o: QOpt = {};
+      const n = 16, o: QOpt = doll ? { glow: col('#b8741f') } : {};
       for (let i = 0; i < n; i++) {
-        const p = cableAt(c, i / n), q = cableAt(c, (i + 1) / n), y0 = p.h * SH, y1 = q.h * SH, t = doll ? 0.005 : 0.014;
+        const p = cableAt(c, i / n), q = cableAt(c, (i + 1) / n), y0 = p.h * SH, y1 = q.h * SH, t = doll ? 0.0085 : 0.014;
         // A ribbon facing the camera (up and toward +x+z) and one lying flat, so it reads from any angle.
         // Both windings: the static mesh culls back faces, and a cable can run any way.
         g.quad([p.x, y0 - t, p.y], [q.x, y1 - t, q.y], [q.x, y1 + t, q.y], [p.x, y0 + t, p.y], line, o);
@@ -709,7 +728,8 @@ export class Renderer3D {
     }
   }
   /** Build one district as a handful of meshes. Called when you enter a district. */
-  private build(sc: Scene3D) {
+  private build(sc: Scene3D) { withDetail(this.detail, () => this.make(sc)); }
+  private make(sc: Scene3D) {
     this.cur = sc;
     this.fx.build(fxSceneFrom(sc));
     for (const o of [...this.district.children]) {
@@ -743,7 +763,7 @@ export class Renderer3D {
     const g = new Geo();
     const stAt = new Map<number, number>();
     for (const b of sc.blds) stAt.set(b.y * CW + b.x, b.st);
-    const st = (cx: number, cy: number) => stAt.get(cy * CW + cx) ?? 0;
+    const st = (cx: number, cy: number) => (sc.town && (cx < 0 || cx >= CW) ? 0 : stAt.get(cy * CW + cx) ?? 0);
     const skyAt = this.bakeDetail(sc, stAt);
     const wins: { x: number; z: number; h: number; c: string }[] = [];
     const WARM = col('#ffd774'), CYAN = col('#5fe9ff'), PINK = col('#ff5fd2'), TINT = ['#ffd774', '#5fe9ff', '#ff5fd2'];
@@ -929,7 +949,7 @@ export class Renderer3D {
       g.box(b.x0 - e, b.b * SH, b.y0 - e, b.x1 + e, (b.b + b.h) * SH + e * 0.5, b.y1 + e, col(b.top), col(b.left), o);
     }
     for (const b of sc.balls) g.ball(b.x, b.z, b.y, b.rx, b.ry, b.rx, col(b.color), { glow: b.glow ? col(b.glow) : undefined, sway: b.sway }, b.lo);
-    for (const t of sc.trees) {
+    if (!doll) for (const t of sc.trees) {
       const s = 0.16 + t.seed * 0.06, w = s / KX, hh = s / KY, v = 0.9 + 0.2 * rnd(Math.round(t.x * 97), Math.round(t.y * 89), 5);
       const c = t.seed < 0.5 ? ['#3f8a46', '#4fa155', '#62b866'] : ['#3b7f5a', '#4a9a6b', '#5fb37e'];
       g.box(t.x - 0.06 * w, 0, t.y - 0.06 * w, t.x + 0.06 * w, 1.3 * hh, t.y + 0.06 * w, col('#7a5434'), col('#7a5434'), { dark: 0.7 });
@@ -970,7 +990,7 @@ export class Renderer3D {
     if (doll) this.chunks(mesh, CW, CH); else this.district.add(mesh);
     if (doll) {
       const tg = new Geo(); doll.thin.into(tg);
-      const tm = new THREE.Mesh(tg.build(), this.world('static', undefined, true, true)); tm.castShadow = tm.receiveShadow = true; tm.frustumCulled = false; tm.customDepthMaterial = depth; this.district.add(tm);
+      const tm = new THREE.Mesh(tg.build(), this.world('static', undefined, true, true)); tm.customDepthMaterial = depth; this.chunks(tm, CW, CH, 3);
     }
     this.lids = null;
     if (lidAt.size) {
@@ -1051,7 +1071,7 @@ export class Renderer3D {
     if (this.lightDirty) { this.lightDirty = false; this.r.setRenderTarget(this.lightRT); this.r.render(this.lightScene, this.maskCam); this.r.setRenderTarget(null); }
     this.figures(f.figs); this.figMesh.visible = !f.figs.hidden;
     if (this.cur?.town) { const near = (f.people ?? []).filter((p) => !p.o.lying).sort((a, b) => Math.hypot(a.x - f.camX, a.y - f.camY) - Math.hypot(b.x - f.camX, b.y - f.camY)); this.who.forEach((w, i) => { const p = near[i]; if (p) w.set(p.x, p.y); else w.set(-99, -99); }); }
-    if (f.people) { this.actors ??= this.makeActors(); this.actors.update(f.people, f.vans ?? [], f.now, f.calm); } else this.actors?.hide();
+    if (f.people) { this.actors ??= this.makeActors(); this.actors.update(f.people, f.vans ?? [], f.now, f.calm, f.more); } else this.actors?.hide();
     if (this.marked) { this.marks3!.update(); this.marked = false; } else this.marks3?.hide();
     this.fx.setEnabled(this.fxOn && !(f.stage && f.stage.sink <= 0.12));
     if (this.fxOn) { this.fx.setWallsTexture(this.U.uFac.value); this.fx.update({ now: f.now, dt: f.dt, nightK: f.nightK, blackout: f.blackout, wet: f.rain ?? 0, camX: f.camX, camY: f.camY, tw: f.tw, w: f.w, h: f.h, dpr: this.sceneDpr(), cy: f.cy, smoke: f.smoke, calm: f.calm, clear: !!this.cur?.town }); }
@@ -1098,10 +1118,12 @@ export class Renderer3D {
     sky.r += (grey * 0.95 - sky.r) * ov; sky.g += (grey * 0.97 - sky.g) * ov; sky.b += (grey - sky.b) * ov;
     this.U.uSky.value.copy(sky).multiplyScalar(dark * (1 - (1 - DAY_LIGHT.skyScale) * (1 - k)));
     // The dollhouse night: less blue wash over everything, stronger pools of light.
-    if (this.cur?.town) this.U.uSky.value.multiplyScalar(1 - 0.28 * k);
+    if (this.cur?.town) { const s = this.U.uSky.value; s.r *= 1 + 0.22 * k; s.g *= 1 - 0.08 * k; s.b *= 1 - 0.34 * k; }
     this.U.uSkyRefl.value.copy(sky).multiplyScalar(dark * (0.5 - 0.2 * k));
     // Ground light from below, and the bounce of the sun off the ground (it carries the ground's colour).
     this.U.uGnd.value.setRGB(0.55 + (0.12 - 0.55) * k, 0.55 + (0.13 - 0.55) * k, 0.58 + (0.29 - 0.58) * k).multiplyScalar(dark);
+    // ... and a warm breath from below, so walls keep their own colour in the dark and stand off the roofs above them.
+    if (this.cur?.town) { const s = this.U.uGnd.value; s.r += 0.11 * k * dark; s.g += 0.035 * k * dark; s.b -= 0.03 * k * dark; }
     this.U.uBounce.value.copy(this.gAvg).multiply(this.U.uSun.value).multiplyScalar(0.55);
     this.U.uNight.value = k * (f.blackout ? 0.12 : 1);
     // Lit windows, neon and lamp heads are brighter than white, so a bloom pass can pick them up; they still read right when clamped.
@@ -1168,8 +1190,8 @@ export class Renderer3D {
 
   /** Lift the lid of the dumpster you peek out of (decision 173): hinged on the far edge, the peek edge rises. */
   /** Dollhouse look: the same static mesh drawn as up to 25 tiles, so the ones off screen cost nothing. They share one set of buffers. */
-  private chunks(whole: THREE.Mesh, CW: number, CH: number) {
-    const N = 5, src = whole.geometry, P = src.getAttribute('position').array, I = src.index!.array, tiles: number[][] = Array.from({ length: N * N }, () => []);
+  private chunks(whole: THREE.Mesh, CW: number, CH: number, N = 5) {
+    const src = whole.geometry, P = src.getAttribute('position').array, I = src.index!.array, tiles: number[][] = Array.from({ length: N * N }, () => []);
     for (let i = 0; i < I.length; i += 3) {
       // Faces turned from the camera are never seen; without them the double-sided shadow pass leaves no fringe on lowered walls.
       const [a, b, c] = [I[i] * 3, I[i + 1] * 3, I[i + 2] * 3], ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];

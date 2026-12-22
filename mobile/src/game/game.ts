@@ -27,6 +27,7 @@ import { RARITY, SKILLS as IMPLANTS, coverMult, levelNeed, pickSkill, runScore, 
 import { TALK_STATS, talkStatus, type TalkStat, type TalkStatus } from '../../../src/survival/talkStatus';
 import { ControlModeResolver, showsPrompts, type ControlMode, type InputNote, type PointerKind } from './controlMode';
 import { Board, type BoardKind, type BoardRow, type Standing } from './board';
+import { chooseLook } from '../../../src/survival/dollhouse/look';
 import * as shots from '../../../src/survival/dollhouse/shots';
 import { CREW_GAP, Debrief, DoorSide, doorSide, HIDEOUT_MS, HideoutFrame, INTRO_CREW, INTRO_SHOTS, IntroFrame, IntroPlace, crewLines, debriefData, hideoutFrame, introFrame, mainCause, runTally, separate } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
@@ -367,6 +368,7 @@ export class Game {
     this.setup = planRun(this.meta, this.runSeed);
     this.s = newSim(this.runSeed, this.setup);
     setLang(this.settings.lang);
+    chooseLook(this.settings.look);
     this.input = new ControlModeResolver(this.settings.mode, this.settings.controls);
     this.view.cam = tileToCell(this.s.runner.pos);
     this.last = this.clk.now();
@@ -992,6 +994,12 @@ export class Game {
     if (this.settings.lang === l || !LANGS.includes(l)) return;
     this.profile.patchSettings({ lang: l });
     setLang(l);
+    sfx.tick(0.8); this.emit();
+  }
+  /** The new city look (dollhouse/look.ts): the world and the portraits change on the next frame, and the choice is remembered. */
+  setLook(on: boolean) {
+    this.profile.patchSettings({ look: on });
+    chooseLook(on);
     sfx.tick(0.8); this.emit();
   }
   /** Interface size: applies at once (the settings sheet is its own live preview) and persists. */

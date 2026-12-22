@@ -56,7 +56,7 @@ export function bench(k: Clay, x: number, y: number) {
 }
 
 /** Street lamp: a cosy lantern on a hacked city pole. The light sits exactly where the renderer's lamp light is (0, h, 0). */
-export function lamp(k: Clay, h: number, seed: number) {
+export function lamp(k: Clay, h: number, seed: number, slim = false) {
   const iron = metal(PAL.plum, { hi: 0.45 });
   k.lathe(0, 0, [[0.075, 0], [0.075, 0.035], [0.05, 0.055], [0.04, 0.13], [0.024, 0.16], [0.018, 0.2]], iron, 8);
   k.can(0, 0.19, 0, 0.0155, h - 0.27, { ...iron, foot: 0.9 }, 8, 0.012); k.lathe(0, 0, [[0.017, 0.42], [0.022, 0.43], [0.022, 0.45], [0.017, 0.46]], metal('#c79a4a'), 8);
@@ -65,6 +65,7 @@ export function lamp(k: Clay, h: number, seed: number) {
   k.lathe(0, 0, [[0.044, h - 0.052], [0.062, h + 0.0], [0.056, h + 0.045]], { c: PAL.cream, glow: PAL.bulb, foot: 1 }, 10);
   for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4; k.tube([[Math.cos(a) * 0.048, h - 0.055, Math.sin(a) * 0.048], [Math.cos(a) * 0.067, h, Math.sin(a) * 0.067], [Math.cos(a) * 0.062, h + 0.045, Math.sin(a) * 0.062]], 0.006, iron, 4); }
   k.lathe(0, 0, [[0.06, h + 0.042], [0.098, h + 0.046], [0.094, h + 0.058], [0.05, h + 0.088], [0.016, h + 0.1], [0.012, h + 0.13], [0, h + 0.135]], { ...iron, foot: 1.1 }, 10);
+  if (slim) return;
   // The retrofit: junction box, status light, a cable spiralling down, a little camera, a lost-cat flyer.
   k.box(-0.035, 0.5, 0.012, 0.035, 0.61, 0.06, metal(PAL.tealDark, { hi: 0.5, foot: 0.9 })); k.box(-0.02, 0.575, 0.058, -0.004, 0.59, 0.064, { c: PAL.mint, glow: PAL.mint, r: 0.002 }); k.box(0.004, 0.575, 0.058, 0.02, 0.59, 0.064, { c: PAL.amber, glow: PAL.amber, r: 0.002 });
   k.bend(Array.from({ length: 7 }, (_, i) => { const a = i * 1.5 + seed * 6; return [Math.cos(a) * 0.02, 0.5 - i * 0.05, Math.sin(a) * 0.02] as V3; }), 0.006, { c: PAL.ink }, 18, 4);
