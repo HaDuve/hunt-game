@@ -32,6 +32,7 @@ import { edgeFade, walkerFade, walkerSink } from './transit';
 import type { LightSource } from './night';
 import { RIDE, VEH, VEH_PAINT, drawnAt, partCorners, riderOf, vehFade, vehParts, type Vehicle } from './traffic';
 import { BinSide, PEEK, binEdge, peekSees, BODY, CLUES, DURATION, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, moodShown, npcInBed, runnerHidden, CALL, nightK as nightOf, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH, roofs, sees, traversal, onRoof, roofHeat, huntHere, hunterRuns, runningOn, onboardK, type Onboard } from './sim';
+import { glide } from './simCore';
 import { searchRadius } from './pursuit';
 import { drawHacks, track } from './hackFx';
 import { JOKER_FX } from './jokers';
@@ -173,8 +174,8 @@ export function baseTw(w: number, h: number) {
   const cells = z.cells * Math.pow(Math.max(1, short / z.phone), z.grow);
   return Math.max(z.min, Math.min(z.max, short / cells));
 }
-/** Game speed steps: pause, normal, one fast forward (the 4× step is gone: playtest feedback). */
-export const SPEED_MULT = [0, 1, 2];
+/** Game speed steps: pause, normal, one fast forward (one step only: playtest feedback; 3× of the calm clock, decision 199). */
+export const SPEED_MULT = [0, 1, 3];
 
 // ---------- palette ----------
 type Theme = { ground: string; walk: string; roofs: string[]; walls: string[]; glass: boolean; corrugated: boolean };
@@ -1305,7 +1306,9 @@ function beamFan(s: SimState, h: Hunter): { x: number; y: number }[] {
     }
     pts.push({ x: h.pos.x + cx * d, y: h.pos.y + cy * d });
   }
-  return pts.map((p) => p); // tile space; converted per view in drawBeam / nightShade
+  // It leaves the lamp where the hunter is drawn (between tiles).
+  const at = h.climb ? h.pos : glide(h), ox = at.x - h.pos.x, oy = at.y - h.pos.y;
+  return pts.map((p) => ({ x: p.x + ox, y: p.y + oy })); // tile space; converted per view in drawBeam / nightShade
 }
 const fanToScreen = (v: View, f: Pos[]) => f.map((p) => { const c = tileToCell(p); return toScreen(v, c.x, c.y); });
 /** The beam itself: a cool white cone over the dark, brightest at the lamp, and a glare when it's on you. */
@@ -1821,7 +1824,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     const vk = `${s.d}:${n.id}`;
     stillInView.add(vk);
     if (!RS.inViewSince.has(vk)) RS.inViewSince.set(vk, now);
-    const a = animate(`n${s.d}:${n.id}`, n.pos, dtMs);
+    const a = animate(`n${s.d}:${n.id}`, glide(n), dtMs);
     const cc = tileToCell(a);
     // The one you're talking to turns to you and listens.
     const np = partnerFor(n);
@@ -1876,7 +1879,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     }
     if (!hl.h && underRoof(d, h.pos)) { RS.fades.delete(`h${h.id}`); continue; }
     if (hfa <= 0) continue;
-    const a = animate(`h${h.id}`, hl.pos, dtMs, hunterRuns(s, h));
+    const a = animate(`h${h.id}`, h.climb ? hl.pos : glide(h), dtMs, hunterRuns(s, h));
     const cc = tileToCell(a);
     sprites.push({
       depth: liftDepth(cc, hl.h),
@@ -1922,7 +1925,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     const held = b.caughtAt !== undefined ? Math.max(0, 1 - (s.t - b.caughtAt) / BODY.held) : 1;
     const fa = fadeOf(`x${x.id}`, seenAt(bl.pos, bl.h), now, dtMs) * Math.min(1, held * 3) * edgeFade(s.d, b.pos);
     if (fa <= 0) continue;
-    const a = animate(`x${x.id}`, bl.pos, dtMs, (b.speed > BODY.walk || !!b.roof) && b.caughtAt === undefined && !b.hold);
+    const a = animate(`x${x.id}`, bl.pos === b.pos ? glide(b) : bl.pos, dtMs, (b.speed > BODY.walk || !!b.roof) && b.caughtAt === undefined && !b.hold);
     // Held: face the hunter who has them; waiting at the door: face the street like you.
     const ch = b.chaser !== null ? huntersHere(s).find((h) => h.id === b.chaser) : undefined;
     if (b.caughtAt !== undefined && ch) faceTo(a, b.pos, ch.pos);
@@ -1946,7 +1949,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     const key = w.kind === 'hunter' ? `h${w.id}` : `p${w.id}`;
     const fa = fadeOf(key, seen(w.pos), now, dtMs) * walkerFade(s.d, w);
     if (fa <= 0.01) continue;
-    const a = animate(key, w.pos, dtMs), cc = tileToCell(a), seed = w.kind === 'hunter' ? hash(w.id, 9, 2) : hash(w.id, 77, 4);
+    const a = animate(key, glide(w), dtMs), cc = tileToCell(a), seed = w.kind === 'hunter' ? hash(w.id, 9, 2) : hash(w.id, 77, 4);
     const o = { app: w.app, nemesis: !!w.nemesis, alpha: fa }, sink = walkerSink(w);
     sprites.push({
       depth: cc.x + cc.y,
@@ -1977,7 +1980,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     });
   }
   if (!s.travel) {
-    const a = animate('runner', me.pos, dtMs, runningOn(s));
+    const a = animate('runner', me.pos === r.pos ? glide(r) : me.pos, dtMs, runningOn(s));
     const rp = runnerPose(s, a, now);
     const clip = playing(RPS);
     // The title shows you in your hood whatever you wore last (titleScene.figure): the hooded hacker look, only while the scene is up.
@@ -2084,7 +2087,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   if (lid) lid.draw(ctx, v);
   // Vision: the world beyond what you can see fades into dusk.
   if (!s.travel) {
-    const c = tileToCell(s.runner.pos), p = toScreen(v, c.x, c.y);
+    const c = tileToCell(glide(r)), p = toScreen(v, c.x, c.y);
     const R = (40 / SCALE) * v.tw / Math.SQRT2;
     ctx.save();
     ctx.translate(p.x, p.y);
@@ -2098,7 +2101,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   }
   // At night you carry a little pool of light, so you never lose yourself.
   if (nightK > 0 && !s.travel && !L) {
-    const c = tileToCell(r.pos), p = toScreen(v, c.x, c.y);
+    const c = tileToCell(glide(r)), p = toScreen(v, c.x, c.y);
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     const R = v.tw * 0.7;

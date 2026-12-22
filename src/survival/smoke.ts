@@ -8,9 +8,9 @@ export type SmokeCloud = { d: number; at: Pos; t: number; seed: number };
 export const SMOKE = {
   /** Radius in tiles (a cell is 8 tiles): about two cells across, room for you and a hunter on your heels. */
   r: 7,
-  /** Sim minutes the cloud blocks sight: 4 real seconds at 1× (8 game min per second). */
+  /** Sim minutes the cloud blocks sight: 8 real seconds at 1×. */
   minutes: 32,
-  /** The burst: the cloud reaches full size this many minutes after the throw (0.25 s at 1×). */
+  /** The burst: the cloud reaches full size this many minutes after the throw (0.5 s at 1×). */
   grow: 2,
   /** Thinning starts `fade` minutes before `minutes` and ends `fade` after; it stops blocking at half density. */
   fade: 6,

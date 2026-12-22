@@ -11,7 +11,7 @@ import { type Pos, SCALE } from './world';
 import { CITY } from './city';
 import { storiesAt } from './heights';
 import { cableAt } from './roofs';
-import { type SimState, buffOn, grid, roofs, districtLight, blackout } from './sim';
+import { type SimState, buffOn, grid, roofs, districtLight, blackout, HACK_FLASH, MIN_PER_SEC } from './sim';
 import { t } from './i18n';
 
 /** Where a hack's look sits and what it is: one line each, so the set can be checked for clashes (hackFx.test.ts). */
@@ -52,7 +52,7 @@ export const HACK_LOOK: Record<Joker, HackLook> = {
 /** A hack whose look is on now: `k` 0..1 (fades in and out), `age` game minutes since it ran, `left` game minutes to go. */
 export type HackOn = { j: Joker; k: number; age: number; left: number };
 /** Game minutes a look takes to fade in and out (1 s and 1.5 s at 1×). */
-export const HACK_FADE = { in: 8, out: 12 };
+export const HACK_FADE = { in: MIN_PER_SEC, out: 1.5 * MIN_PER_SEC };
 
 /** The hacks whose look is on now. A decoy shows until a ping takes it, the safehouse until you arrive; timed hacks until
  *  their buff ends (a second run extends it), so this follows the rules, not only `s.hackFx`. */
@@ -128,7 +128,7 @@ export function drawHacks(v: HackView, s: SimState) {
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   for (const h of on) {
     const L = HACK_LOOK[h.j], c = L.color, k = h.k * (L.on === 'you' ? meK : 1);
-    const burst = Math.min(1, h.age / 24); // 0..1 over the first 3 s at 1×
+    const burst = Math.min(1, h.age / HACK_FLASH); // 0..1 over the first 3 s at 1×
     ctx.save();
     switch (h.j) {
       case 'reveal': { // Red radar rings sweep out from you, one every 1.6 s.

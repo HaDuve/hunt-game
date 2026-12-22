@@ -131,7 +131,7 @@ export const NIGHT_LOOK = {
   dressStreaks: 96,
   drawCalls: 0, instances: 0,
   /** A sign flickers for this long (game hours, about 2 s at 1x) after it switches on. */
-  flickerHours: 0.25,
+  flickerHours: 0.125,
   /** Game hour the signs go dark again in the morning. */
   offHour: 7,
   /** Brightness of a sign at its dim flicker beats. */

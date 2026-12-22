@@ -23,6 +23,7 @@ import {
   colourRivals, rivalColour, dayOf, handSize, TIERS, revealing, pickJoker, useJoker, cancel, clock, rumoured, catchLine, district, endTalk, tier, exitOpen, canEscape, grid, hour, huntersHere, mood, newSim, npcInBed, npcVerbs, queue, spotsNear, roomInReach, fenceHop, leapAt, LEAP_TAP, tick, inChase,
   gpsGoal, goalIcon, inputLocked, onRoof, roofs, rgrid, drive, PEEK, binSide, climbOut, peek, type BinSide, setSprint, sprinting, breathMax, liftable, liftHolds, outOfCharacter,
 } from '../../../src/survival/sim';
+import { glide } from '../../../src/survival/simCore';
 import { RARITY, SKILLS as IMPLANTS, coverMult, levelNeed, pickSkill, runScore, runSummary, skillOffer } from '../../../src/survival/rpg';
 import { TALK_STATS, talkStatus, type TalkStat, type TalkStatus } from '../../../src/survival/talkStatus';
 import { ControlModeResolver, showsPrompts, type ControlMode, type InputNote, type PointerKind } from './controlMode';
@@ -2076,6 +2077,8 @@ export class Game {
       this.alertFor = s.spotted;
       const first = !this.spottedThisRun;
       this.spottedThisRun = true;
+      // Danger never comes at fast forward: the city drops back to normal speed (decision 199).
+      if (this.speed > 1) this.speed = 1;
       if (first) this.spotFreezeUntil = now + SPOT_FREEZE_MS;
       this.alert = { hunter: s.spotted.hunter, until: now + (first ? SPOT_FREEZE_MS : 1000), seen: s.spotted, ms: first ? SPOT_FREEZE_MS : 1000 };
       if (this.curMenu() && typeof this.menu === 'function') this.menu = null;
@@ -2163,7 +2166,7 @@ export class Game {
     // While leaving, the camera stays where you set off: the departure shot pulls back from there, not from where you'll arrive.
     const leaving = s.travel && (this.departFx || this.departSeen !== s.travel);
     const lv = s.travel ? null : runnerLevel(s);
-    const target = tileToCell(s.travel && !leaving ? s.travel.at : lv ? lv.pos : s.runner.pos);
+    const target = tileToCell(s.travel && !leaving ? s.travel.at : lv && lv.pos !== s.runner.pos ? lv.pos : glide(s.runner));
     // Up on the roofs (decision 174) the camera rises with you: a storey is 0.2 tiles up the screen, 0.4 cells back on both axes.
     if (lv?.h) { target.x -= 0.4 * lv.h; target.y -= 0.4 * lv.h; }
     if (!this.started) {

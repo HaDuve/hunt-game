@@ -156,11 +156,11 @@ export class Presenter {
     const cell = grid(s).cellAt(r.pos) as string;
     if (cell === 'd' && this.lastCell !== 'd') this.snd.sfx('door', 0.15);
     this.lastCell = cell;
-    if (this.stepAcc >= 3 && now - this.lastStepAt > 240 && !r.sleep && !r.hiding) {
+    if (this.stepAcc >= 2.5 && now - this.lastStepAt > 240 && !r.sleep && !r.hiding) {
       this.stepAcc = 0; this.lastStepAt = now;
       this.snd.step(['P', 'B', 'f'].includes(cell) ? 'grass' : ['i', 'c', 'l', 'y', 'z', 'd'].includes(cell) ? 'floor' : 'street');
     }
-    if (this.stepAcc > 6) this.stepAcc = 3;
+    if (this.stepAcc > 5) this.stepAcc = 2.5;
     this.pigeonSound(now);
   }
   /** Pigeons you can hear (decision 152): soft coos near a flock on the ground or perched, wings when the nearest takes off or lands. */
@@ -303,7 +303,7 @@ export class Presenter {
       if (e.kind === 'joker') { this.snd.glitch(); this.snd.whoosh(0.7); this.pulseFx('joker'); }
     }
     this.rewards(now);
-    if (s.ping.warned && !s.travel && this.host.speed > 0 && now - p.tick > 1000) { this.snd.clock(); p.tick = now; }
+    if (s.ping.warned && !s.travel && this.host.speed > 0 && now - p.tick > 2000) { this.snd.clock(); p.tick = now; }
     const empty = (Object.keys(s.runner.needs) as Need[]).some((k) => s.runner.needs[k] <= 0);
     this.host.flags.starving = empty && !s.result;
     if (empty && this.host.speed > 0 && now - p.heart > 1700) { this.snd.heartbeat(); p.heart = now; }

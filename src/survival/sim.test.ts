@@ -1,6 +1,7 @@
 import { debrief } from './story';
 import { describe, expect, it } from 'vitest';
-import { DRAIN, scheduleTarget, serving, FREE_FOOD, crowdCover, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, fenceHop, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT, GATE_GO_DEPTH, huntersHere, radioCall, REACT_GAP, CLUES, rumoured, catchLine, JOKER_TIME, CHILL, IDLE, WANTED_DECAY, layingLow, RIVALS, rivalsLeft, gpsGoal, GOAL_LEASH, cancel, inputLocked } from './sim';
+import { DRAIN, scheduleTarget, serving, FREE_FOOD, crowdCover, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, fenceHop, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT, GATE_GO_DEPTH, huntersHere, radioCall, REACT_GAP, CLUES, rumoured, catchLine, JOKER_TIME, CHILL, IDLE, WANTED_DECAY, layingLow, RIVALS, rivalsLeft, gpsGoal, GOAL_LEASH, cancel, inputLocked, SPEED, SLEEP_FF } from './sim';
+import { glide } from './simCore';
 import { SCALE, VIEW, centre, dist } from './world';
 import { PIGEONS, flockKey, flockState, flocksHere, flocksOf } from './pigeons';
 import { CITY, GATE_CELL, GATES, OUTWARD, Side, gateDepth, gateStreet } from './city';
@@ -358,6 +359,22 @@ describe('survival sim', () => {
     s.t = START + 2 * DAY; // day 3
     expect(pingEvery(s)).toBe(PING.every - 2 * PING.perDay + rivals);
     expect(PING.every - (SURVIVE_DAYS - 1) * PING.perDay).toBeGreaterThanOrEqual(240);
+  });
+
+  // Decision 199: the owner wants the city calm, like The Sims.
+  it('pace: a day lasts at least 5 real minutes and nobody strolls faster than a jog at 1×', () => {
+    expect(DAY / MIN_PER_SEC / 60).toBeGreaterThanOrEqual(5);
+    expect(SPEED.npc * MIN_PER_SEC).toBeLessThanOrEqual(3.5); // tiles (metres) a real second
+    expect(SPEED.runner * MIN_PER_SEC).toBeLessThanOrEqual(5);
+    // A whole night still passes in seconds.
+    expect((9 * 60) / (MIN_PER_SEC * SLEEP_FF)).toBeLessThanOrEqual(10);
+  });
+  it('people are drawn between tiles, so slow walking stays smooth', () => {
+    const m = { pos: { x: 4, y: 4 }, path: [{ x: 5, y: 5 }], progress: Math.SQRT2 / 2 };
+    expect(glide(m).x).toBeCloseTo(4.5); expect(glide(m).y).toBeCloseTo(4.5);
+    expect(glide({ ...m, progress: 9 })).toEqual({ x: 5, y: 5 });
+    expect(glide({ ...m, path: [] })).toEqual(m.pos);
+    expect(glide({ ...m, path: [{ x: 20, y: 4 }] })).toEqual(m.pos);
   });
 
   it('pace: thirst and hunger take minutes of real play to turn red at 1×', () => {
@@ -850,7 +867,7 @@ describe('locals calling the corp: warning first (decision 103)', () => {
     run(s, CALL.warn);
     expect(s.callWarn).toBeNull();
     expect(s.log.some((l) => l.kind === 'called')).toBe(true);
-    expect(CALL.warn).toBe(2.5 * MIN_PER_SEC);
+    expect(CALL.warn / MIN_PER_SEC).toBeGreaterThanOrEqual(2.5); // real seconds at 1×
   });
   it('getting away in time stops the call', () => {
     const { s, n, g } = setup();
@@ -873,7 +890,7 @@ describe('locals calling the corp: warning first (decision 103)', () => {
     run(s, 60);
     expect(s.callWarn).toBeNull();
     expect(s.log.filter((l) => l.kind === 'called').length).toBe(1);
-    expect(CALL.cooldown).toBe(60 * MIN_PER_SEC);
+    expect(CALL.cooldown / MIN_PER_SEC).toBeGreaterThanOrEqual(60);
   });
 });
 
@@ -1078,7 +1095,7 @@ describe('hunters on your trail (QA notes)', () => {
     expect(ahead).toBeGreaterThan(0);
   });
   it('locals react out loud at most once a real second', () => {
-    expect(REACT_GAP).toBe(MIN_PER_SEC);
+    expect(REACT_GAP / MIN_PER_SEC).toBeGreaterThanOrEqual(1);
   });
 });
 
