@@ -134,6 +134,10 @@ export const NO_CHAT_IN_CHASE = N_('Not mid-chase');
 export const BUSY_PRIORITY = { newday: 0, levelup: 10, draft: 20 } as const;
 /** What a level-up must not cut into (playtest: "levelups don't disrupt chats or chases"): a conversation, a chase or
  *  being spotted, sleep, a trip, the catch. The street's own busy states; the pick stays banked meanwhile. */
+/** A ride out of a metro station (one per line): the station menu folds them into one "Take the metro" row. */
+const isMetro = (x: SpotOption) => x.spot === 'subway' && x.verb === 'go' && x.dest !== undefined;
+/** Why a spot choice waits: its reason, or how long. */
+const waitWhy = (x: SpotOption) => x.why ?? `⏳ ${x.wait! >= 60 ? `${Math.ceil(x.wait! / 60)}h` : `${Math.ceil(x.wait!)}m`}`;
 export const levelBusy = (s: SimState): 'chat' | 'chase' | 'sleep' | 'travel' | 'end' | null =>
   s.result ? 'end' : s.travel ? 'travel' : inChase(s) ? 'chase' : s.talk ? 'chat' : s.runner.sleep ? 'sleep' : null;
 /** What Act reaches: people within this many tiles, spots in the cells (8 tiles each) up to two away (was 11 tiles and the
@@ -237,6 +241,9 @@ export class Game {
   started = false;
   zoom = 0;
   mapOpen = false;
+  /** A trip being picked on the city map (QA round 7): taking the metro or asking for a ride is one action. It opens the
+   *  map with the districts it can take you to lit; a press on one goes there. Null while the map is just the map. */
+  trip: { mode: 'subway' | 'lift'; dests: Map<number, () => void> } | null = null;
   logOpen = false;
   jOpen = false;
   /** When you last took a joker from a draft (wall clock ms): the joker button glows for a second. */
@@ -741,8 +748,27 @@ export class Game {
   }
   toggleLog() { if (this.lvl) return; sfx.sfx('paper'); this.logOpen = !this.logOpen; this.unread = 0; this.mapOpen = false; this.emit(); }
   closeLog() { this.logOpen = false; this.emit(); }
-  toggleMap() { if (this.lvl) return; sfx.sfx('paper'); this.mapOpen = !this.mapOpen; this.logOpen = false; this.emit(); }
-  closeMap() { if (!this.s.travel) { this.mapOpen = false; this.emit(); } }
+  toggleMap() { if (this.lvl) return; sfx.sfx('paper'); this.mapOpen = !this.mapOpen; this.trip = null; this.logOpen = false; this.emit(); }
+  closeMap() { if (!this.s.travel) { this.mapOpen = false; this.trip = null; this.emit(); } }
+  /** The metro or a ride (QA round 7): opens the city map with every place it can take you lit. Nothing to pick: a buzz. */
+  openTrip(mode: 'subway' | 'lift', dests: { id: number; run: () => void }[]) {
+    if (this.lvl || !dests.length) { sfx.sfx('locked'); return; }
+    this.trip = { mode, dests: new Map(dests.map((x) => [x.id, x.run])) };
+    this.mapOpen = true; this.logOpen = false; this.menu = null;
+    sfx.sfx('paper'); this.emit();
+  }
+  /** A press on district `id` while a trip is being picked: a lit one starts the trip and closes the map; any other buzzes. */
+  pickTrip(id: number): boolean {
+    const tr = this.trip;
+    if (!tr || !this.mapOpen || this.s.travel) return false;
+    const run = tr.dests.get(id);
+    if (!run) { sfx.sfx('locked'); sfx.buzz([18, 40, 18]); return false; }
+    run();
+    this.trip = null; this.mapOpen = false; this.menu = null;
+    if (this.speed === 0) this.speed = 1;
+    sfx.buzz(12); this.emit();
+    return true;
+  }
   closeMenu() { this.menu = null; sfx.sfx('close'); this.emit(); }
   pickItem(it: MenuItem) {
     if (it.locked) { sfx.sfx('locked'); return; }
@@ -838,7 +864,7 @@ export class Game {
       // Only what they can do for you right now (playtest feedback): no greyed-out "No food left" rows.
       const can = (verb: NpcVerb) => !(verb === 'copy' && s.runner.look === n.role) && !((verb === 'food' || verb === 'water' || verb === 'couch') && n.stock[verb] <= 0);
       const items: MenuItem[] = verbs.filter(can).map((verb: NpcVerb) => verb === 'lift'
-        ? { icon: VERB_ICON.lift, label: VERB_LABEL.lift, keepOpen: true, run: () => this.liftMenu(id) }
+        ? { icon: VERB_ICON.lift, label: VERB_LABEL.lift, run: () => this.openTrip('lift', CITY.filter((c) => c.id !== s.d).map((c) => ({ id: c.id, run: () => queue(s, { kind: 'npc', npc: id, verb: 'lift', dest: c.id }) }))) }
         : { icon: VERB_ICON[verb], label: (verb === 'chat' && tm > 0 ? t('Keep chatting') : `${VERB_LABEL[verb]}${verb === 'food' || verb === 'water' ? ` (${n.stock[verb]})` : ''}`) + (verb === 'chat' && this.busy.blocker('chat') ? ` · ${NO_CHAT_IN_CHASE}` : ''), locked: verb === 'chat' && !!this.busy.blocker('chat'), keepOpen: verb !== 'couch', progress: this.progressOf((a) => a.kind === 'npc' && a.npc === id && a.verb === verb), run: () => queue(s, { kind: 'npc', npc: id, verb }) });
       const next = TIERS[tm + 1];
       if (tm === 0 && next && next.verbs.length && !n.fixer) items.push({ icon: '🔒', label: t('Chat first'), locked: true, run: () => {} });
@@ -854,13 +880,6 @@ export class Game {
         talk: { npc: id, status },
         items,
       };
-    };
-  }
-  liftMenu(id: number) {
-    const s = this.s;
-    this.menu = {
-      at: () => s.npcs[id].pos, title: t('🚗 Where to?'), sub: t('{0} min ride', TRAVEL_MIN.lift),
-      items: CITY.filter((c) => c.id !== s.d).map((c) => ({ icon: c.icon, label: c.name, run: () => queue(s, { kind: 'npc', npc: id, verb: 'lift', dest: c.id }) })),
     };
   }
   uselessNow(verb: string): string | null {
@@ -959,11 +978,21 @@ export class Game {
       // A live menu (decision 77): stays open while anything here is still worth doing.
       this.menu = () => {
         if (s.d !== d0 || s.travel) return null;
-        const items: MenuItem[] = spotsNear(s, p).filter(keep).map((x) => {
+        const opts = spotsNear(s, p).filter(keep), metro = opts.filter(isMetro);
+        const items: MenuItem[] = opts.filter((x) => !isMetro(x) || x === metro[0]).map((x) => {
+          // Every line out of a station is one row (QA round 7): it opens the map with where the metro goes lit.
+          if (isMetro(x)) {
+            const open = metro.filter((m) => !m.wait);
+            return {
+              icon: '🚇', label: t('Take the metro') + (open.length ? '' : ` · ${waitWhy(x)}`), locked: !open.length,
+              progress: this.progressOf((a) => a.kind === 'spot' && a.spot === 'subway' && a.verb === 'go' && dist(a.at, x.at) < 1),
+              run: () => this.openTrip('subway', open.map((m) => ({ id: m.dest!, run: () => queue(s, { kind: 'spot', ...m } as Action) }))),
+            };
+          }
           const useless = this.uselessNow(x.verb);
           return {
             icon: x.label ? x.label.split(' ')[0] : VERB_ICON[x.verb],
-            label: (x.label ? x.label.split(' ').slice(1).join(' ') : VERB_LABEL[x.verb]) + (x.wait ? ` · ${x.why ?? `⏳ ${x.wait >= 60 ? `${Math.ceil(x.wait / 60)}h` : `${Math.ceil(x.wait)}m`}`}` : useless ? ` · ${useless}` : ''),
+            label: (x.label ? x.label.split(' ').slice(1).join(' ') : VERB_LABEL[x.verb]) + (x.wait ? ` · ${waitWhy(x)}` : useless ? ` · ${useless}` : ''),
             locked: !!x.wait || !!useless,
             keepOpen: !['go', 'leave', 'pickup', 'sit', 'relax', 'browse'].includes(x.verb),
             progress: this.progressOf((a) => a.kind === 'spot' && a.verb === x.verb && dist(a.at, x.at) < 1),
@@ -1154,6 +1183,9 @@ export class Game {
     if (tm.kind === 'hunter') return { verb: 'pick', text: VERB_LABEL.pick, icon: VERB_ICON.pick, locked: outOfCharacter(s) ? t('Not while you stand out') : null };
     const opts = spotsNear(s, tm.p).filter((x) => !tm.ref || belongs(tm.ref, x));
     if (!opts.length) return null;
+    // A station's Ⓐ opens the map to pick a line (QA round 7), never the first line in the list.
+    const metro = opts.filter(isMetro);
+    if (metro.length) { const open = metro.some((x) => !x.wait); return { verb: 'go', text: t('Take the metro'), icon: '🚇', locked: open ? null : waitWhy(metro[0]) }; }
     const want = tm.spot === 'bin' ? (inChase(s) ? 'hide' : 'search') : PRIMARY[tm.spot];
     const o = opts.find((x) => x.verb === want) ?? opts.find((x) => !x.wait && !this.uselessNow(x.verb)) ?? opts[0];
     const useless = this.uselessNow(o.verb);
@@ -1369,7 +1401,7 @@ export class Game {
       case 'closeSettings': this.closeSettings(); return;
       case 'openJokers': this.openJokers(); return;
       case 'closeJokers': this.closeJokers(); return;
-      case 'closeMapLog': this.mapOpen = false; this.logOpen = false; this.emit(); return;
+      case 'closeMapLog': this.mapOpen = false; this.trip = null; this.logOpen = false; this.emit(); return;
       case 'menuMove': this.menuMove(c.dir); return;
       case 'menuEdge': this.setEdge(this.menuStep(c.dir) === null ? c.dir : null, now); return;
       case 'closeMenu': this.closeMenu(); return;
@@ -1389,7 +1421,7 @@ export class Game {
   // ---------- runs ----------
   loadRun(seed: number, plan: RunSetup) {
     this.breakout = null; this.goAt = 0; this.relax = null; this.tipsAfter = 0;
-    this.s = newSim(seed, plan); colourRivals(this.s, this.meta.you.hood); this.speed = 0; resetAnims(); resetRender('run'); setRunnerHood(HOODS[this.meta.you.hood]?.c); this.menu = null; this.mapOpen = false; this.endAt = 0; this.catchAt = 0; this.catchSeen = [];
+    this.s = newSim(seed, plan); colourRivals(this.s, this.meta.you.hood); this.speed = 0; resetAnims(); resetRender('run'); setRunnerHood(HOODS[this.meta.you.hood]?.c); this.menu = null; this.mapOpen = false; this.trip = null; this.endAt = 0; this.catchAt = 0; this.catchSeen = [];
     this.usedThisRun = new Set(); this.waypoints = []; this.gpsPin = null;
     this.spottedThisRun = false; this.spotFreezeUntil = 0; this.alert = null;
     this.levelAt = 0; this.sprintTap = false; this.lvl = null; this.lvlQueue = [];

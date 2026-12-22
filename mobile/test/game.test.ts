@@ -1671,3 +1671,38 @@ describe('leaping between roofs (owner, Dec 2026: on a tap, a push or a controll
     expect(n).toBeGreaterThan(10);
   });
 });
+
+describe('one-tap metro and rides (QA round 7)', () => {
+  const settle = () => { deployed(); g.s.hunters = []; clk.advance(3000, g); if (g.tip) g.dismissTip(); clk.advance(500, g); };
+  it('a station is one "Take the metro" row that opens the map with the metro\'s districts lit; a lit one goes there', () => {
+    settle();
+    const s = g.s;
+    if (!CITY[s.d].hasSubway) s.d = CITY.find((c) => c.hasSubway)!.id;
+    const st = grid(s).spots('S')[0];
+    expect(g.spotMenu(st, false)).toBe(true);
+    const items = g.curMenu()!.items;
+    expect(items.filter((i) => /metro/i.test(i.label))).toHaveLength(1);
+    expect(items.some((i) => /fare/i.test(i.label))).toBe(false);
+    g.pickItem(items.find((i) => /metro/i.test(i.label))!);
+    expect(g.mapOpen).toBe(true);
+    expect(g.paused()).toBe(true);
+    const lit = [...g.trip!.dests.keys()].sort();
+    expect(lit).toEqual(CITY.filter((c) => c.hasSubway && c.id !== s.d).map((c) => c.id).sort());
+    // Your own district (or any unlit one) only buzzes.
+    expect(g.pickTrip(s.d)).toBe(false);
+    expect(g.mapOpen).toBe(true);
+    expect(g.pickTrip(lit[0])).toBe(true);
+    expect(g.mapOpen).toBe(false);
+    expect(g.trip).toBeNull();
+    expect(s.runner.queue[0]).toMatchObject({ kind: 'spot', spot: 'subway', verb: 'go', dest: lit[0] });
+  });
+  it('closing the map drops the trip, so the next map is just the map', () => {
+    settle();
+    g.openTrip('lift', [{ id: 1, run: () => {} }]);
+    expect(g.mapOpen && g.trip?.mode).toBe('lift');
+    g.closeMap();
+    g.toggleMap();
+    expect(g.mapOpen).toBe(true);
+    expect(g.trip).toBeNull();
+  });
+});
