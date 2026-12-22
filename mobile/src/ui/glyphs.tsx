@@ -20,6 +20,7 @@ const FACE: Record<'a' | 'b' | 'x' | 'y', Record<Exclude<PadFamily, 'keys'>, [st
 export const KEYCAP: Partial<Record<PadBtn, string>> = { a: 'E', b: 'Esc', x: 'J', y: 'F', start: 'P', select: 'Tab', lb: ',', rb: '.', up: 'M', down: 'L', map: 'M', log: 'L' };
 const SHOULDER: Partial<Record<PadBtn, Record<Exclude<PadFamily, 'keys'>, string>>> = {
   lb: { xbox: 'LB', ps: 'L1', nintendo: 'L' }, rb: { xbox: 'RB', ps: 'R1', nintendo: 'R' },
+  run: { xbox: 'RT', ps: 'R2', nintendo: 'ZR' },
   start: { xbox: '≡', ps: 'OPT', nintendo: '+' }, select: { xbox: '⧉', ps: 'SHR', nintendo: '−' },
   up: { xbox: '▲', ps: '▲', nintendo: '▲' }, down: { xbox: '▼', ps: '▼', nintendo: '▼' },
   map: { xbox: '▲', ps: '▲', nintendo: '▲' }, log: { xbox: '▼', ps: '▼', nintendo: '▼' },

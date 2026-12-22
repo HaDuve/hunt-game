@@ -83,6 +83,22 @@ describe('thumb sticks and controllers (decision 116)', () => {
     expect(g.liveWaypoints(clk.now())).toEqual([]);
   });
 
+  it('a stick at its edge never sprints; Shift or the right trigger does (decision 204)', () => {
+    deployed(); clk.advance(3000, g);
+    g.skipTips(); g.tip = null;
+    g.steer(1, 0); clk.advance(100, g);
+    expect(g.s.runner.drive).toBeTruthy();
+    expect(g.s.runner.sprint).toBe(false);
+    g.steer(0, 0);
+    pad.x = 1; clk.advance(100, g);
+    expect(g.s.runner.drive).toBeTruthy();
+    expect(g.s.runner.sprint).toBe(false);
+    pad.down = new Set(['run']); clk.advance(100, g);
+    expect(g.s.runner.sprint).toBe(true);
+    pad.down = new Set(); clk.advance(100, g);
+    expect(g.s.runner.sprint).toBe(false);
+  });
+
   it('a push stops while settings are open and picks up again after; letting go meanwhile stays let go', () => {
     deployed(); clk.advance(3000, g);
     g.skipTips(); g.tip = null;
