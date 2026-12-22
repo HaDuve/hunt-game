@@ -38,10 +38,10 @@ export const SCHEMES: Record<ControlScheme, { icon: string; name: string; binds:
   ] },
   thumbs: { icon: 'stick', name: 'Thumb sticks', binds: [
     { by: 'Drag left thumb', icons: ['walk'], does: 'Move' },
-    { by: 'Drag to the rim', icons: ['shoe'], does: 'Sprint' },
     { by: 'Big right button', icons: ['hand'], does: 'Act' },
     { by: 'Small right button', icons: ['more'], does: 'Everything in reach' },
     { by: 'Tap the city', icons: ['tap'], does: 'Walk there or use it' },
+    { by: 'Double-tap the city', icons: ['shoe'], does: 'Sprint there' },
   ] },
   keyboard: { icon: 'keys', name: 'Keyboard', binds: [
     { by: 'WASD · ←↑↓→', icons: ['walk'], does: 'Move' }, { by: 'Shift', icons: ['shoe'], does: 'Sprint', lit: ['run'] },
@@ -53,7 +53,7 @@ export const SCHEMES: Record<ControlScheme, { icon: string; name: string; binds:
   ] },
   // Interactability pass (Dec 2026): Ⓐ does the one glowing thing, Ⓨ opens everything else nearby; the map and log are on the d-pad.
   controller: { icon: 'pad', name: 'Controller', binds: [
-    { by: 'L stick', icons: ['walk'], does: 'Move' }, { by: 'Press L stick', icons: ['shoe'], does: 'Sprint', lit: ['run'] },
+    { by: 'L stick', icons: ['walk'], does: 'Move' }, { by: '', glyphs: ['run'], icons: ['shoe'], does: 'Sprint', lit: ['run'] },
     { by: '', glyphs: ['a'], icons: ['hand'], does: 'Act', lit: ['a'] }, { by: '', glyphs: ['y'], icons: ['more'], does: 'More nearby', lit: ['y'] },
     { by: '', glyphs: ['b'], icons: ['chevL'], does: 'Back', lit: ['b'] }, { by: '', glyphs: ['x'], icons: [CAT.joker.glyph], does: CAT.joker.Many, lit: ['x'] },
     { by: 'D-pad ▲', icons: ['map'], does: 'City map', lit: ['up'] }, { by: 'D-pad ▼', icons: ['log'], does: 'Log', lit: ['down'] },

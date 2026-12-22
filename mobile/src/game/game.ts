@@ -362,8 +362,8 @@ export class Game {
   private uid = 1;
   private draftShown: unknown = null;
   private alertFor: unknown = null;
-  /** Sprint wanted by: Shift or L3, the thumb stick at its rim, a double tap. */
-  private sprintKey = false; private sprintStick = false; private sprintTap = false; private lastTapAt = 0;
+  /** Sprint wanted by: Shift or a controller's right trigger, a double tap. Never by how far a stick is pushed (decision 204). */
+  private sprintKey = false; private sprintTap = false; private lastTapAt = 0;
   /** A level-up just landed: the joker button glows until you open it. */
   levelAt = 0;
   /** The level-up screen (decision 171): the run pauses, a burst plays, then three skills. One at a time; more wait in line. */
@@ -1158,7 +1158,6 @@ export class Game {
   steer(dx: number, dy: number, raw = true) {
     this.held = dx || dy ? { x: dx, y: dy, raw } : null;
     let m = Math.hypot(dx, dy);
-    if (raw) this.sprintStick = m >= 0.97;
     if (raw && m > 0) {
       // Radial dead zone, rescaled so the push grows smoothly from zero at its edge.
       const k = m < STEER.dead ? 0 : Math.min(1, (m - STEER.dead) / (1 - STEER.dead));
@@ -2162,7 +2161,7 @@ export class Game {
     }
     if (this.started) this.cues.director(now);
     if (this.sprintTap && !s.runner.path.length && !s.runner.queue.length) this.sprintTap = false;
-    if (this.started && !s.result) setSprint(s, this.sprintKey || (this.sprintStick && this.steering) || this.sprintTap);
+    if (this.started && !s.result) setSprint(s, this.sprintKey || this.sprintTap);
     this.timeScale += ((this.tip ? 0 : now < this.cues.slowUntil ? 0.35 : 1) - this.timeScale) * Math.min(1, dtMs / 120);
     if (this.timeScale < 0.01 || now < this.spotFreezeUntil || now < this.cues.hitStopUntil) this.timeScale = 0;
     if (s.result && !this.endAt) {

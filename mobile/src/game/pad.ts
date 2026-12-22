@@ -4,7 +4,7 @@
 import type { PadBtn, PadFrame } from './game';
 
 /** Standard Gamepad API layout: button index to our names. */
-const STANDARD: [number, PadBtn][] = [[10, 'run'], [0, 'a'], [1, 'b'], [2, 'x'], [3, 'y'], [4, 'lb'], [5, 'rb'], [8, 'select'], [9, 'start'], [12, 'up'], [13, 'down'], [14, 'left'], [15, 'right']];
+const STANDARD: [number, PadBtn][] = [[0, 'a'], [1, 'b'], [2, 'x'], [3, 'y'], [4, 'lb'], [5, 'rb'], [8, 'select'], [9, 'start'], [12, 'up'], [13, 'down'], [14, 'left'], [15, 'right']];
 const KEYS: Record<string, PadBtn> = {
   KeyE: 'a', Space: 'a', Enter: 'a', Escape: 'b', Backspace: 'b', KeyQ: 'b', KeyJ: 'x', KeyF: 'y', KeyM: 'map', KeyL: 'log', KeyP: 'start', Tab: 'select', Comma: 'lb', Period: 'rb', ShiftLeft: 'run', ShiftRight: 'run',
 };
@@ -49,9 +49,10 @@ export function readPad(): PadFrame | null {
     if (!p || !p.connected) continue;
     name ??= prettyName(p.id);
     for (const [i, b] of STANDARD) if (p.buttons[i]?.pressed) { down.add(b); fromPad = true; }
-    // Triggers act like the bumpers for the speed control.
+    // The left trigger acts like its bumper for the speed control; the right one, held, sprints. Pressing the left stick in
+    // does nothing: it clicks by accident when pushed hard to its edge (decision 204).
     if ((p.buttons[6]?.value ?? 0) > 0.5) { down.add('lb'); fromPad = true; }
-    if ((p.buttons[7]?.value ?? 0) > 0.5) { down.add('rb'); fromPad = true; }
+    if ((p.buttons[7]?.value ?? 0) > 0.5) { down.add('run'); fromPad = true; }
     const s = deadzone(p.axes[0] ?? 0, p.axes[1] ?? 0);
     if (Math.hypot(s.x, s.y) > 0.5) fromPad = true;
     if (Math.hypot(s.x, s.y) > Math.hypot(x, y)) { x = s.x; y = s.y; }
