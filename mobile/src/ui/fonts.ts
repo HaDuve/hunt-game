@@ -1,7 +1,9 @@
+// Dollhouse look: Fredoka, a round face, takes the headlines.
 // Fonts (decision 155): Chakra Petch for headlines, IBM Plex Mono for telemetry, the system font for body.
 // The files ship in assets/fonts and load through expo-font. If loading fails or takes too long the game
 // carries on with the system fonts: `loadFonts` never rejects.
 import { Platform } from 'react-native';
+import { dollhouseUI } from '../../../src/survival/dollhouse/look';
 
 /** `display`: headline family (bold); `displaySemi`: lighter headline; `mono`: telemetry; `monoMedium`: heavier telemetry. */
 export type FontFamilies = { display: string; displaySemi: string; mono: string; monoMedium: string };
@@ -15,7 +17,7 @@ export const SYSTEM_FONTS: FontFamilies = {
 };
 
 /** Family names as registered with expo-font, and how the families are stacked on top of the system fallback. */
-export const FONT_NAMES = { displaySemi: 'ChakraPetch-SemiBold', displayBold: 'ChakraPetch-Bold', mono: 'IBMPlexMono-Regular', monoMedium: 'IBMPlexMono-Medium' } as const;
+export const FONT_NAMES = { displaySemi: dollhouseUI() ? 'Fredoka-SemiBold' : 'ChakraPetch-SemiBold', displayBold: dollhouseUI() ? 'Fredoka-Bold' : 'ChakraPetch-Bold', mono: 'IBMPlexMono-Regular', monoMedium: 'IBMPlexMono-Medium' } as const;
 export const LOADED_FONTS: FontFamilies = {
   display: Platform.OS === 'web' ? `${FONT_NAMES.displayBold}, ${SYSTEM_FONTS.display}` : FONT_NAMES.displayBold,
   mono: Platform.OS === 'web' ? `${FONT_NAMES.mono}, ${SYSTEM_FONTS.mono}` : FONT_NAMES.mono,
@@ -37,8 +39,8 @@ export const expoFontLoader: FontLoader = () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const Font = require('expo-font') as { loadAsync: (map: Record<string, unknown>) => Promise<void> };
   return Font.loadAsync({
-    [FONT_NAMES.displaySemi]: require('../../assets/fonts/ChakraPetch-SemiBold.ttf'),
-    [FONT_NAMES.displayBold]: require('../../assets/fonts/ChakraPetch-Bold.ttf'),
+    [FONT_NAMES.displaySemi]: dollhouseUI() ? require('../../assets/fonts/Fredoka-SemiBold.ttf') : require('../../assets/fonts/ChakraPetch-SemiBold.ttf'),
+    [FONT_NAMES.displayBold]: dollhouseUI() ? require('../../assets/fonts/Fredoka-Bold.ttf') : require('../../assets/fonts/ChakraPetch-Bold.ttf'),
     [FONT_NAMES.mono]: require('../../assets/fonts/IBMPlexMono-Regular.ttf'),
     [FONT_NAMES.monoMedium]: require('../../assets/fonts/IBMPlexMono-Medium.ttf'),
   });
