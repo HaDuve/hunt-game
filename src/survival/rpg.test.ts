@@ -1,8 +1,8 @@
 // The reward layer (decision 170): XP and levels, skills and sets, the cover streak, close calls, chase grades, loot,
 // terminals, the fixer, the elite's keycard, lockdown and sprint.
 import { describe, expect, it } from 'vitest';
-import { DAY, ELITE, JACK, SPRINT, START, SURVIVE_DAYS, behind, breathMax, dealt, eliteBusy, fenceHop, huntersHere, liftHolds, loot, newSim, noticeRange, npcVerbs, pingEvery, queue, setSprint, spotsNear, sprinting, tick, type SimState } from './sim';
-import { CLOSE, COVER, CONTRACTS_PER_DAY, GRADE_XP, RARITY, SKILLS, XP, bump, chaseGrade, coverMult, gainXp, hasSet, levelNeed, luck, newRpg, pickSkill, rollRarity, runScore, skill, skillOffer, tagCount, SKILL_KEYS, STAT_KEYS, skillMax, skillRank, offerRank, setTier, SET_AT } from './rpg';
+import { DAY, MIN_PER_SEC, ELITE, JACK, SPRINT, START, SURVIVE_DAYS, behind, breathMax, dealt, eliteBusy, fenceHop, huntersHere, liftHolds, loot, newSim, noticeRange, npcVerbs, pingEvery, queue, setSprint, spotsNear, sprinting, tick, type SimState } from './sim';
+import { CLOSE, COVER, COVER_XP, CONTRACTS_PER_DAY, GRADE_XP, LEVEL, MUNDANE, RARITY, SKILLS, WEAR, XP, bump, earn, xpWorth, chaseGrade, coverMult, gainXp, hasSet, levelNeed, luck, newRpg, pickSkill, rollRarity, runScore, skill, skillOffer, tagCount, SKILL_KEYS, STAT_KEYS, skillMax, skillRank, offerRank, setTier, SET_AT } from './rpg';
 import { CITY } from './city';
 import { dist } from './world';
 
@@ -88,12 +88,64 @@ describe('street XP and level-ups', () => {
   });
 });
 
+describe('level pacing (owner QA, Dec 2026: about one level-up every 30 s, risky deeds pay most)', () => {
+  it('one gain pays at most one level-up, and only part of the rest carries over', () => {
+    const s = newSim(3); calm(s);
+    gainXp(s, levelNeed(1) * 10);
+    expect([s.rpg!.level, s.rpg!.picks]).toEqual([2, 1]);
+    expect(s.rpg!.xp).toBeLessThanOrEqual(LEVEL.carry * levelNeed(2));
+  });
+  it('a full bar waits out the gap after a level-up, then pays on its own', () => {
+    const s = newSim(3); calm(s);
+    gainXp(s, levelNeed(1));
+    gainXp(s, levelNeed(2));
+    expect(s.rpg!.level).toBe(2);
+    expect(s.rpg!.xp).toBe(levelNeed(2)); // banked, not lost
+    run(s, LEVEL.gap + 1);
+    expect(s.rpg!.level).toBe(3);
+  });
+  it('the gap is about 15 real seconds or more', () => {
+    expect(LEVEL.gap / MIN_PER_SEC).toBeGreaterThanOrEqual(15);
+  });
+  it('the same mundane deed again soon pays less and less; a while later it pays in full again', () => {
+    const s = newSim(3); calm(s);
+    const paid = [0, 1, 2, 3].map(() => earn(s, 'loyal'));
+    expect(paid[0]).toBe(XP.loyal);
+    expect(paid[1]).toBe(Math.round(XP.loyal * WEAR.k));
+    expect(paid[3]).toBeLessThan(paid[1]);
+    expect(earn(s, 'feed')).toBe(XP.feed); // another deed has its own wear
+    run(s, WEAR.window + 1);
+    expect(earn(s, 'loyal')).toBe(XP.loyal);
+  });
+  it('the cover streak lifts risky deeds only', () => {
+    const s = newSim(7); calm(s); disguised(s);
+    run(s, COVER.step * 8);
+    expect(coverMult(s)).toBe(COVER.max);
+    expect(xpWorth(s, 'chat')).toBe(1);
+    expect(xpWorth(s, 'jack')).toBe(1 + COVER_XP * (COVER.max - 1));
+  });
+  it('risky and cool deeds pay far more than mundane ones', () => {
+    const mundane = Math.max(...MUNDANE.map((k) => (k in XP ? XP[k as keyof typeof XP] : 0)));
+    for (const k of ['jack', 'lift', 'shard'] as const) expect(XP[k]).toBeGreaterThanOrEqual(3 * mundane);
+    expect(CLOSE.xp[1]).toBeGreaterThanOrEqual(3 * mundane);
+    expect(GRADE_XP[3]).toBeGreaterThanOrEqual(5 * mundane);
+  });
+  it('talking three locals round to loyal at a full cover streak is one level at most (it was seven)', () => {
+    const s = newSim(7); calm(s); disguised(s);
+    run(s, COVER.step * 8);
+    const lvl = s.rpg!.level;
+    for (let i = 0; i < 3; i++) for (const k of ['chat', 'chat', 'friend', 'chat', 'loyal'] as const) earn(s, k);
+    expect(s.rpg!.level - lvl).toBeLessThanOrEqual(1);
+  });
+});
+
 describe('cover streak', () => {
-  it('builds while you stay in character and multiplies XP; anything odd drops it', () => {
+  it('builds while you stay in character and lifts risky XP; anything odd drops it', () => {
     const s = newSim(7); calm(s); disguised(s);
     run(s, COVER.step * 2 + 1);
     expect(coverMult(s)).toBe(3);
-    expect(gainXp(s, 10)).toBe(30);
+    expect(gainXp(s, 10)).toBe(10); // a plain or mundane deed: no boost
+    expect(gainXp(s, 10, undefined, undefined, 'close', { src: 'close' })).toBe(15); // a risky one: ×1.5 at cover ×3
     s.runner.oocUntil = s.t + 5;
     run(s, 1);
     expect(coverMult(s)).toBe(1);
@@ -288,7 +340,7 @@ describe('sprint', () => {
 });
 
 describe('crew contracts and score', () => {
-  it('three jobs a day; finishing one pays, finishing all three adds a pick', () => {
+  it('three jobs a day; finishing one pays XP, finishing the last of the three pays a pick instead', () => {
     const s = newSim(17); calm(s);
     expect(s.rpg!.contracts).toHaveLength(CONTRACTS_PER_DAY);
     const picks = s.rpg!.picks, lvl = s.rpg!.level;
@@ -296,7 +348,7 @@ describe('crew contracts and score', () => {
     expect(s.rpg!.contracts.every((c) => c.done)).toBe(true);
     expect(s.rpg!.stats.contracts).toBe(3);
     expect(s.rpg!.picks).toBe(picks + 1 + (s.rpg!.level - lvl));
-    expect(s.rpg!.earned).toBeGreaterThanOrEqual(XP.contract * 3 + XP.allContracts);
+    expect(s.rpg!.earned).toBeGreaterThanOrEqual(XP.contract * 2); // the third pays the bonus pick instead
     run(s, DAY);
     if (!s.result) expect(s.rpg!.contracts.some((c) => !c.done)).toBe(true); // a fresh set at dawn
   });

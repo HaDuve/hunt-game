@@ -11,7 +11,7 @@ import { TRANSIT, Walker, crowdFor, pocketBehind, pocketEnd, stepWalker, wayIn, 
 import { RIDE, TRAFFIC, VEH, type Person, type Traffic, type Vehicle, bayCurb, curbBeside, doorOf as carDoor, fillTraffic, parkedAt, rearStep, rideIn, rideOut, stepTraffic, trafficDice, under, vehicleAt } from './traffic';
 import { hash as hash3 } from './props';
 import { CAT, DECK } from './names';
-import { IMPLANT_FX, LUCK_STEP, XP, bump, closeCall, implant, spend, spent, dealContracts, fx as rfx, gainXp, gradeChase, hasSet, levelNeed, luck, newRpg, rollRarity, rpgRand, runCover, skill, type Rarity, type Rpg } from './rpg';
+import { IMPLANT_FX, LUCK_STEP, XP, bump, earn, closeCall, implant, spend, spent, dealContracts, fx as rfx, gainXp, gradeChase, hasSet, levelNeed, luck, newRpg, rollRarity, rpgRand, runCover, skill, type Rarity, type Rpg } from './rpg';
 import { CITY, GATES, Side, gateArrival, gateAt, gateDepth, gateStreet } from './city';
 import { Cell, DIRS8, Grid, INDOOR, Pos, SCALE, SOLID, VIEW, cellOf, centre, dist, doorFacing, eq, roomDoorCell, stepLength } from './world';
 import { ROOF, islandAt, leapRoute, nearestLadder, roofFov, roofsOf } from './roofs';
@@ -1281,7 +1281,7 @@ export function hearRumour(s: SimState): Clue | null {
   const c = pick(s, left);
   c.known = true;
   note(s, 'rumour', t('Heard of a shard signal in {0}', CITY[c.d].name));
-  gainXp(s, XP.rumour); bump(s, 'rumour');
+  earn(s, 'rumour'); bump(s, 'rumour');
   return c;
 }
 const whereRumour = (s: SimState, c: Clue) => c.d === s.d ? t('right here in this district') : t('in {0} {1}', CITY[c.d].icon, CITY[c.d].name);
@@ -2013,7 +2013,7 @@ function finishInner(s: SimState, a: Action) {
         s.clues.splice(i, 1);
         r.clues++;
         note(s, 'clue', t('Key shard {0}/{1} recovered', r.clues, CLUES));
-        gainXp(s, XP.shard); loot(s, 1);
+        earn(s, 'shard'); loot(s, 1);
         toast(s, r.clues >= CLUES ? t('💾 Key decrypted! The backdoor is in {0}. It opens at {1}.', CITY[s.exit.d].name, exitAt()) : t('💾 Key shard {0}/{1} recovered. Decrypting… {2}%', r.clues, CLUES, Math.round((r.clues / CLUES) * 100)));
         if (s.jokers.length < handSize(s)) {
           // One chase hack is always on offer (chases are where runs end), then two from the whole pool (decision 184).
@@ -2036,7 +2036,7 @@ function finishInner(s: SimState, a: Action) {
       if (vault) {
         // A sprinting vault (decision 170): clean over, no snag.
         if (s.rpg) s.rpg.stats.vaults++;
-        gainXp(s, XP.vault, r.pos);
+        earn(s, 'vault', r.pos);
       }
       witnessOOC(s, 10, N_('hopping a fence'));
       if (!vault && rand(s) < LIMIT.hopSnag) {
@@ -2207,9 +2207,9 @@ function finishInner(s: SimState, a: Action) {
     if (s.talk?.npc !== n.id) { const p = Math.max(1, PATIENCE[m]) + (buffOn(s, 'coffee') ? JOKER_FX.coffee.patience : 0) + Math.floor(skill(s, 'warm')); s.talk = { npc: n.id, patience: p, max: p, last: s.t }; }
     const was = n.affinity;
     n.affinity += implant(s, 'mirrorn') ? 2 : 1;
-    gainXp(s, XP.chat, n.pos); bump(s, 'chat');
-    if (was < 2 && n.affinity >= 2) { gainXp(s, XP.friend, n.pos); bump(s, 'friend'); }
-    if (n.affinity >= 3 && !n.loyal) gainXp(s, XP.loyal, n.pos);
+    earn(s, 'chat', n.pos); bump(s, 'chat');
+    if (was < 2 && n.affinity >= 2) { earn(s, 'friend', n.pos); bump(s, 'friend'); }
+    if (n.affinity >= 3 && !n.loyal) earn(s, 'loyal', n.pos);
     if (n.affinity >= 3 && !n.loyal) { n.loyal = true; toast(s, t('😍 They really like you now. They won’t talk to hunters.'), n.pos, { kind: 'npc', id: n.id }, t('You’re alright, you know?')); }
     else {
       // Small talk turns up gossip now and then: once per person, and a contact from an earlier run always has some.
@@ -2285,7 +2285,7 @@ function startIdle(s: SimState, a: Extract<Action, { kind: 'spot' }>) {
     }
   }
   r.idle = { verb: a.verb, spot: a.spot, at: { ...a.at }, since: s.t };
-  if (a.verb === 'pigeons') { fedFlock(s, a.at); gainXp(s, XP.feed); bump(s, 'feed'); }
+  if (a.verb === 'pigeons') { fedFlock(s, a.at); earn(s, 'feed'); bump(s, 'feed'); }
   toast(s, {
     sit: { cafe: t('☕ You take a table. Just another customer.'), cafeIn: t('☕ You sit at the counter with the regulars.'), bench: t('🪑 You sit down on the bench and watch the street.'), fountain: t('🪑 You sit on the fountain rim.'), library: t('📖 You find a quiet chair and a book.'), laundry: t('🪑 You wait by the machines like everyone else.') }[a.spot as string] ?? t('🪑 You sit down for a while.'),
     relax: t('🌳 You stretch out on the grass like everyone else.'),
@@ -2566,7 +2566,7 @@ function heardOnRoof(s: SimState, at: Pos, z: 0 | 1, range: number, lead: string
 function finishRoof(s: SimState, a: Extract<Action, { kind: 'spot' }>) {
   const r = s.runner, R = roofs(s);
   r.path = [];
-  if (a.verb === 'climb' && a.land) { r.pos = { ...a.land }; r.z = 1; gainXp(s, XP.vault, r.pos); toast(s, t('🪜 Up on the roofs.')); }
+  if (a.verb === 'climb' && a.land) { r.pos = { ...a.land }; r.z = 1; earn(s, 'vault', r.pos); toast(s, t('🪜 Up on the roofs.')); }
   if (a.verb === 'descend' && a.land) { r.pos = grid(s).nearestWalkable(a.land); r.z = 0; }
   if (a.verb === 'dropIn' && a.land) {
     r.pos = grid(s).nearestWalkable(a.land); r.z = 0;
@@ -2575,14 +2575,14 @@ function finishRoof(s: SimState, a: Extract<Action, { kind: 'spot' }>) {
   if (a.verb === 'leap' && a.land) {
     r.pos = { ...a.land };
     if (s.rpg) s.rpg.stats.vaults++;
-    gainXp(s, XP.vault, r.pos);
+    earn(s, 'vault', r.pos);
     heardOnRoof(s, r.pos, 1, ROOF.leapNoise, N_('a thud on a roof'));
   }
   if (a.verb === 'ride' && a.land) {
     const c = R.cables[a.dest ?? -1];
     r.pos = c && c.toIsland < 0 ? grid(s).nearestWalkable(a.land) : { ...a.land };
     r.z = c && c.toIsland < 0 ? 0 : 1;
-    gainXp(s, XP.vault * 2, r.pos);
+    gainXp(s, XP.vault * 2, r.pos, undefined, 'xp', { src: 'vault' });
     // Sparks and a zing: anyone who saw the line sees where you land.
     const seenBy = huntersHere(s).some((h) => h.mode !== 'chase' && dist(h.pos, a.land!) <= VIEW && (hz(h) || grid(s).lineOfSight(h.pos, grid(s).nearestWalkable(a.land!))));
     if (seenBy) heardOnRoof(s, r.pos, r.z ?? 0, VIEW, N_('sparks on a cable'));
@@ -2907,7 +2907,7 @@ function burnOutfit(s: SimState, how: string) {
 /** New clothes: whatever the hunters had on you is useless now. */
 function newLook(s: SimState, look: Look) {
   const was = s.knownLook && s.knownLook === s.runner.look;
-  if (look !== s.runner.look) { gainXp(s, XP.look); bump(s, 'look'); }
+  if (look !== s.runner.look) { earn(s, 'look'); bump(s, 'look'); }
   s.runner.look = look;
   if (was && s.knownLook !== look) { s.knownLook = null; toast(s, t('🧥 New clothes. They\'re looking for someone else now.')); }
 }
@@ -3571,13 +3571,13 @@ export function loot(s: SimState, min: Rarity = 0, at?: Pos): Rarity {
     text = { thirst: t('🥤 A sealed bottle of water.'), hunger: t('🍫 An unopened snack bar.'), energy: t('⚡ A can of energy drink.') }[k];
   } else if (tier === 1) {
     if (s.knownLook && s.knownLook === r.look) { s.knownLook = null; text = t('🧥 A clean jacket. The description they have is useless now.'); }
-    else { gainXp(s, 40, at); text = t('📼 A corp data tape. Worth knowing.'); }
+    else { earn(s, 'tape', at); text = t('📼 A corp data tape. Worth knowing.'); }
   } else if (tier === 2) {
     if (s.jokers.length < handSize(s)) { const j = drawJokers(JOKERS, 1, Math.pow(LUCK_STEP, luck(s)), () => rpgRand(rp))[0]; s.jokers.push(j); text = t('{0} {1} {2}, still on its stick.', CAT.joker.emoji, JOKER_INFO[j].icon, JOKER_INFO[j].name); }
-    else { gainXp(s, 80, at); text = t('{0} A {1}, but your {2} is full. You sell it on.', CAT.joker.emoji, CAT.joker.one, DECK.one); }
+    else { earn(s, 'sell', at); text = t('{0} A {1}, but your {2} is full. You sell it on.', CAT.joker.emoji, CAT.joker.one, DECK.one); }
   } else {
     rp.picks++; rp.boost = (rp.boost ?? 0) + 1;
-    gainXp(s, 120, at);
+    earn(s, 'proto', at);
     text = t('💎 A prototype {0}. Your next pick is epic or better.', CAT.skill.one);
   }
   rfx(s, { kind: 'loot', tier, text: LOOT_TEXT[tier], at: { ...(at ?? r.pos) } });
@@ -3595,7 +3595,7 @@ function jackIn(s: SimState, at: Pos) {
   const rp = s.rpg;
   if (!rp) return;
   rp.stats.jacks++;
-  gainXp(s, XP.jack, at); bump(s, 'jack');
+  earn(s, 'jack', at); bump(s, 'jack');
   loot(s, 1, at);
   if (rpgRand(rp) < JACK.rumour && s.clues.some((c) => !c.known)) { const c = hearRumour(s); if (c) toast(s, t('📟 The box leaks a 📶 shard signal {0}.', c.d === s.d ? t('right here') : t('in {0}', CITY[c.d].name))); }
   if (hasSet(s, 'tech', 4)) toast(s, t('📟 In and out. No trace on the line.'));
@@ -3626,7 +3626,7 @@ function deal(s: SimState, n: Npc, k: Deal) {
   if (k === 'dealShard' && !s.clues.length) { toast(s, t('🕶️ "Nothing left to sell you there."'), n.pos, who, t('Nothing left to sell.')); return; }
   (rp.deals ??= {})[dealKey(s, k)] = dayOf(s.t);
   rp.stats.deals++;
-  gainXp(s, XP.deal, n.pos);
+  earn(s, 'deal', n.pos);
   if (k === 'dealJoker') {
     s.wanted = Math.min(3, s.wanted + 1); s.calmSince = s.t;
     toast(s, t('🕶️ "Word gets round that you were here."'), n.pos, who, t('Pleasure doing business.'));
@@ -3678,7 +3678,7 @@ function finishLift(s: SimState, id: number) {
   const h = s.hunters[id];
   if (!h?.card) return;
   h.card = false;
-  gainXp(s, XP.lift, h.pos);
+  earn(s, 'lift', h.pos);
   toast(s, t('🪪 The keycard is yours. They will miss it soon.'));
   loot(s, 3, h.pos);
   s.leads.push({ d: s.d, at: { ...s.runner.pos }, knownAt: s.t + ELITE.alarm, why: t('a hunter missed their keycard') });
@@ -3694,7 +3694,7 @@ function runRewards(s: SimState, dt: number) {
   runCover(s, dt, { ooc: outOfCharacter(s), chased: inChase(s), paused: !!r.sleep || r.hiding });
   const day = dayOf(s.t);
   if (day > rp.contractDay) {
-    if (rp.contractDay > 0) gainXp(s, XP.dawn, undefined, 'dawn');
+    if (rp.contractDay > 0) earn(s, 'dawn', undefined, 'dawn');
     if (rp.contractDay > 0 && implant(s, 'cortex') && s.jokers.length < handSize(s)) {
       const j = drawJokers(JOKERS.filter((x) => !s.jokers.includes(x)), 1, Math.pow(LUCK_STEP, luck(s)), () => rpgRand(rp))[0];
       if (j) { s.jokers.push(j); toast(s, t('🧮 Cortex RAM compiled {0} {1} overnight.', JOKER_INFO[j].icon, JOKER_INFO[j].name)); }

@@ -139,6 +139,8 @@ export type RpgFx = {
   v?: number; at?: Pos; text?: string; tier?: Rarity; need?: Need;
   /** A close call: how near the hunter came (tiles). */
   near?: number;
+  /** What paid the XP (for tuning reports). */
+  src?: string;
 };
 export type ContractKey = 'close' | 'chat' | 'friend' | 'look' | 'bin' | 'travel' | 'lose' | 'jack' | 'cover' | 'feed' | 'rumour';
 export const CONTRACTS: Record<ContractKey, { icon: string; need: number[]; text: (n: number) => string }> = {
@@ -179,19 +181,36 @@ export type Rpg = {
   /** Tallies for the debrief and the board. */
   stats: { close: number; nearest: number; grades: string[]; loot: number[]; jacks: number; contracts: number; deals: number; vaults: number };
   fx: RpgFx[]; fxN: number;
+  /** When the last level-up landed (game minutes), and mundane deeds repeated lately (count, last time). */
+  leveledAt?: number; wear?: Partial<Record<XpSrc, { n: number; t: number }>>;
   /** The lockdown finale has begun. */
   lockdown?: boolean;
   /** Fixers per district (npc id), and deals taken today as `d:key`. */
   fixers?: Record<number, number>; deals?: Record<string, number>;
 };
 
-export const XP = { chat: 6, friend: 20, loyal: 40, look: 12, rumour: 15, shard: 80, dawn: 60, feed: 5, jack: 60, contract: 45, allContracts: 90, deal: 10, vault: 4, lift: 120 };
-/** XP a level takes: a quick first few, then a steady climb. */
-export const levelNeed = (level: number) => 45 + 40 * (level - 1);
+/** XP each deed pays (owner QA, Dec 2026: "levelups are roughly happening every 30 seconds", risky and cool things pay
+ *  more than mundane and easy ones). Mundane deeds (`MUNDANE`) pay little and wear off when repeated; risky ones
+ *  (`RISKY`, plus close calls and chase grades) pay most, and only they ride the cover streak. */
+export const XP = { chat: 3, friend: 10, loyal: 20, look: 4, rumour: 10, shard: 180, dawn: 70, feed: 2, jack: 100, contract: 45, allContracts: 0, deal: 5, vault: 1, lift: 160, tape: 40, sell: 80, proto: 120 };
+export type XpSrc = keyof typeof XP | 'close' | 'grade' | 'datatape';
+export const MUNDANE: readonly XpSrc[] = ['chat', 'friend', 'loyal', 'look', 'feed', 'vault', 'deal', 'rumour'];
+export const RISKY: readonly XpSrc[] = ['close', 'grade', 'jack', 'lift', 'shard'];
+/** The same mundane deed again within `window` game minutes pays `k` as much as the time before (chat after chat, leap
+ *  after leap: the fifth pays a sixteenth). */
+export const WEAR = { window: 120, k: 0.5 };
+/** Level pacing: XP a level takes (a steady climb), the fewest game minutes between two level-ups (120 = 15 real s at
+ *  1×; XP keeps banking meanwhile, up to a full bar), and how much of the next level's bar a big gain may fill. One
+ *  gain never pays more than one level-up. */
+export const LEVEL = { first: 40, step: 25, gap: 120, carry: 1 };
+/** XP a level takes. */
+export const levelNeed = (level: number) => LEVEL.first + LEVEL.step * (level - 1);
+/** The cover streak's XP boost on risky deeds: each pip above ×1 adds this much (×5 cover pays ×2). */
+export const COVER_XP = 0.25;
 export const COVER = { step: 90, max: 5, luckAt: 5 };
-export const CLOSE = { range: 9, clear: 13, lost: 4, cool: 90, xp: [14, 45] as const, perfect: 3 };
+export const CLOSE = { range: 9, clear: 13, lost: 4, cool: 90, xp: [25, 75] as const, perfect: 3 };
 export const GRADES = ['C', 'B', 'A', 'S'] as const;
-export const GRADE_XP = [15, 30, 55, 90];
+export const GRADE_XP = [25, 55, 100, 170];
 export const SCORE = { day: 400, shard: 600, win: 3000, level: 50 };
 
 export function newRpg(seed: number): Rpg {
@@ -252,19 +271,46 @@ function announceSets(s: SimState) {
 }
 
 // ---------- XP and level-ups ----------
-/** Pay XP for something done at `at`: the cover streak multiplies it. Returns what was paid. */
+/** How much one XP point of `src` is worth right now: the cover streak lifts risky deeds, repeats wear mundane ones down. */
+export function xpWorth(s: SimState, src?: XpSrc): number {
+  const rp = s.rpg;
+  if (!rp || !src) return 1;
+  if (RISKY.includes(src)) return 1 + COVER_XP * (coverMult(s) - 1);
+  if (!MUNDANE.includes(src)) return 1;
+  const w = rp.wear?.[src];
+  return w && s.t - w.t < WEAR.window ? Math.pow(WEAR.k, w.n) : 1;
+}
+/** Pay XP for something done at `at`. `src` names the deed (see `XP`): it decides the cover boost and the wear. Returns
+ *  what was paid. */
 export function gainXp(s: SimState, base: number, at?: Pos, text?: string, kind: RpgFx['kind'] = 'xp', extra: Partial<RpgFx> = {}): number {
   const rp = s.rpg;
   if (!rp || s.result) return 0;
-  const v = Math.round(base * coverMult(s) * (buffOn(s, 'focus') ? JOKER_FX.focus.xp : 1) * (1 + skill(s, 'cache')) * (implant(s, 'midas') ? IMPLANT_FX.midas.xp : 1));
+  const src = extra.src as XpSrc | undefined;
+  const v = Math.round(base * xpWorth(s, src) * (buffOn(s, 'focus') ? JOKER_FX.focus.xp : 1) * (1 + skill(s, 'cache')) * (implant(s, 'midas') ? IMPLANT_FX.midas.xp : 1));
+  if (src && MUNDANE.includes(src)) {
+    const w = (rp.wear ??= {})[src];
+    rp.wear[src] = { n: w && s.t - w.t < WEAR.window ? w.n + 1 : 1, t: s.t };
+  }
+  if (v <= 0) return 0;
   rp.xp += v; rp.earned += v;
   fx(s, { kind, v, at: { ...(at ?? s.runner.pos) }, text, ...extra });
-  while (rp.xp >= levelNeed(rp.level)) {
-    rp.xp -= levelNeed(rp.level);
-    rp.level++; rp.picks++;
-    fx(s, { kind: 'level', v: rp.level });
-  }
+  settleLevel(s);
   return v;
+}
+/** Pay a deed's XP from the table. */
+export const earn = (s: SimState, src: keyof typeof XP, at?: Pos, text?: string) => gainXp(s, XP[src], at, text, 'xp', { src });
+/** Turn a full bar into a level-up, at most one at a time and not sooner than `LEVEL.gap` after the last; the rest of a
+ *  big gain carries over only in part. Runs on every gain and every tick, so a bar that filled during the gap pays out
+ *  when it ends. */
+export function settleLevel(s: SimState) {
+  const rp = s.rpg;
+  if (!rp || s.result) return;
+  const need = levelNeed(rp.level);
+  if (rp.xp < need) return;
+  if (rp.leveledAt !== undefined && s.t - rp.leveledAt < LEVEL.gap) { rp.xp = need; return; }
+  rp.xp = Math.min(rp.xp - need, Math.round(LEVEL.carry * levelNeed(rp.level + 1)));
+  rp.level++; rp.picks++; rp.leveledAt = s.t;
+  fx(s, { kind: 'level', v: rp.level });
 }
 /** The three implants on offer for the next banked level-up (rolled once, kept until you pick). Each card rolls a tier
  *  first (on `OFFER_WEIGHT`); from Rare up it is often a one-of-a-kind implant of that tier you don't hold yet, else a
@@ -334,6 +380,7 @@ export const offerText = (s: SimState, o: Offer) => {
 export function runCover(s: SimState, dt: number, ctx: { ooc: boolean; chased: boolean; paused: boolean }) {
   const rp = s.rpg;
   if (!rp) return;
+  settleLevel(s);
   const before = coverMult(s);
   if (ctx.ooc || ctx.chased) {
     if (before > 1) fx(s, { kind: 'coverLost', v: before });
@@ -364,7 +411,7 @@ export function closeCall(s: SimState, h: Hunter, d: number, sees: boolean) {
   const k = 1 - Math.min(1, e.min / CLOSE.range);
   const base = (CLOSE.xp[0] + (CLOSE.xp[1] - CLOSE.xp[0]) * k) * (hasSet(s, 'ghost', 2) ? 1.5 : 1) * (implant(s, 'phantom') ? IMPLANT_FX.phantom.close : 1);
   rp.stats.close++; rp.stats.nearest = Math.min(rp.stats.nearest, e.min);
-  gainXp(s, base, s.runner.pos, e.min <= CLOSE.perfect ? 'perfect' : undefined, 'close', { near: Math.round(e.min * 10) / 10 });
+  gainXp(s, base, s.runner.pos, e.min <= CLOSE.perfect ? 'perfect' : undefined, 'close', { near: Math.round(e.min * 10) / 10, src: 'close' });
   bump(s, 'close');
 }
 
@@ -380,7 +427,7 @@ export function gradeChase(s: SimState, near: number, mins: number): number {
   if (!rp) return 0;
   const g = chaseGrade(near, mins);
   rp.stats.grades.push(GRADES[g]);
-  gainXp(s, GRADE_XP[g], s.runner.pos, GRADES[g], 'grade');
+  gainXp(s, GRADE_XP[g], s.runner.pos, GRADES[g], 'grade', { src: 'grade' });
   bump(s, 'lose');
   return g;
 }
@@ -410,8 +457,9 @@ export function bump(s: SimState, key: ContractKey, v = 1, absolute = false) {
     if (c.have < c.need) continue;
     c.done = true; rp.stats.contracts++;
     fx(s, { kind: 'contract', text: `${CONTRACTS[key].icon} ${CONTRACTS[key].text(c.need)}` });
-    gainXp(s, XP.contract);
-    if (!rp.bonusPaid && rp.contracts.every((x) => x.done)) { rp.bonusPaid = true; gainXp(s, XP.allContracts, undefined, t('all jobs done')); rp.picks++; fx(s, { kind: 'level', v: rp.level, text: 'bonus' }); }
+    // The day's last job pays the bonus pick instead of XP, so it never lands on top of a level-up of its own.
+    if (!rp.bonusPaid && rp.contracts.every((x) => x.done)) { rp.bonusPaid = true; if (XP.allContracts) gainXp(s, XP.allContracts, undefined, t('all jobs done')); rp.picks++; fx(s, { kind: 'level', v: rp.level, text: 'bonus' }); }
+    else earn(s, 'contract');
   }
 }
 export const contractText = (c: Contract) => CONTRACTS[c.key].text(c.need);

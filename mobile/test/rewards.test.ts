@@ -3,7 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { DAY_CARD_MS, Game, Store } from '../src/game/game';
 import { setAudioPlatform } from '../../src/survival/audio';
 import { gainXp, levelNeed, skillOffer } from '../../src/survival/rpg';
+import type { SimState } from '../../src/survival/sim';
 import { DEPLOY, LEVEL_BURST_MS, LEVEL_CALM_MS, LEVEL_NEXT_MS, LEVEL_SPIN_MS, MENU_CALM_MS, NO_CHAT_IN_CHASE, levelBusy } from '../src/game/game';
+
+/** Several level-ups banked at once: one gain pays one and the next waits out the gap, so skip the wait. */
+const levelUps = (s: SimState, n: number) => { for (let i = 0; i < n; i++) { s.rpg!.leveledAt = undefined; gainXp(s, levelNeed(s.rpg!.level) - s.rpg!.xp, s.runner.pos); } };
 
 setAudioPlatform({ makeContext: () => null, load: () => null, save: () => {}, vibrate: () => {}, onHidden: () => {} });
 
@@ -112,7 +116,7 @@ describe('rewards on screen', () => {
   });
   it('several level-ups queue: each gets its own screen, one after another, with a shorter burst', () => {
     const { g, clk } = deployed();
-    gainXp(g.s, levelNeed(1) + levelNeed(2) + levelNeed(3) + 1, g.s.runner.pos);
+    levelUps(g.s, 3);
     clk.advance(50, g);
     expect(g.s.rpg!.level).toBe(4);
     expect(g.lvl).toMatchObject({ level: 2, left: 2, ms: LEVEL_BURST_MS });
@@ -190,7 +194,7 @@ describe('rewards on screen', () => {
     const n = g.s.npcs[0];
     const chat = () => { n.pos = { ...g.s.runner.pos }; g.s.talk = { npc: n.id, patience: 3, last: g.s.t }; };
     chat();
-    gainXp(g.s, levelNeed(1) + levelNeed(2) + 1, g.s.runner.pos);
+    levelUps(g.s, 2);
     holding(g, clk, 500, chat);
     expect(g.lvl).toBeNull();
     expect(g.s.rpg!.picks).toBe(2);
