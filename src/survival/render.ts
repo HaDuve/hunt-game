@@ -36,10 +36,11 @@ import { searchRadius } from './pursuit';
 import { drawHacks, track } from './hackFx';
 import { JOKER_FX } from './jokers';
 import { t } from './i18n';
+import { quarter } from './dollhouse/districts';
 import { dollhouse } from './dollhouse/look';
 import { VERB_ART } from './dollhouse/iconArt';
 import { kerbs, paintGround } from './dollhouse/ground';
-import type { Person, Van } from './dollhouse/actors';
+import type { Extras, Fowl, Person, Van } from './dollhouse/actors';
 import * as float from './dollhouse/bubbles';
 import type { Town } from './dollhouse/town';
 import { hackToys } from './dollhouse/hacks';
@@ -783,8 +784,17 @@ function binLid(ctx: CanvasRenderingContext2D, v: View, x: number, y: number, op
   poly(ctx, [lift(N, tm), lift(E, tm), lift(S, tm), lift(W, tm)], '#24292e');
 }
 /** Inside a host's home (or your safehouse) for the night: floor, rug, lamp, couch with you on it, your host nearby. */
-function livingRoom(ctx: CanvasRenderingContext2D, v: View, s: SimState, x: number, y: number, host: Npc | null, now: number) {
+function livingRoom(ctx: CanvasRenderingContext2D, v: View, s: SimState, x: number, y: number, host: Npc | null, now: number, people?: Fig[]) {
   const sh = v.tw * 0.2, st = s.stay!, scale = v.tw / 64;
+  if (people) {
+    // Dollhouse: the room is a model (dollhouse/rooms.ts `home`), so only who is in it and the snoring are placed here.
+    const k = Math.min(1, (s.t - st.since) / 4), go = (tx: number, ty: number) => ({ x: st.door.x / SCALE + (tx - st.door.x / SCALE) * k, y: st.door.y / SCALE + (ty - st.door.y / SCALE) * k }), walk = k < 1;
+    const put = (a: Anim, at: { x: number; y: number }, z: number, look: Look, seed: number, o: Fig['o']) => { Object.assign(a, { x: at.x, y: at.y, phase: walk ? now / 120 : 0, moving: walk ? 1 : 0, face: 1 }); people.push({ x: at.x, y: at.y, z, look, a, seed, o }); };
+    if (host) put(HOME_ANIM.host, go(x + 0.9, y + 0.3), 0.04, host.role, hash(host.id, s.d, 1), { app: host.app });
+    put(HOME_ANIM.me, go(x + 0.8, y + 0.57), walk ? 0.04 : 0.42, s.runner.look, 0.31, { lying: !walk, yaw: walk ? undefined : 0, me: true });
+    if (!walk) snore(ctx, toScreen(v, x + 0.42, y + 0.57), sh * 1.2, scale, now, !!v.calm);
+    return;
+  }
   poly(ctx, diamond(v, x, y), '#b98a5a');
   ctx.strokeStyle = 'rgba(80,45,20,0.25)'; ctx.lineWidth = 1;
   for (let i = 1; i < 6; i++) { const a = toScreen(v, x + i / 6, y), b = toScreen(v, x + i / 6, y + 1); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
@@ -813,12 +823,15 @@ function livingRoom(ctx: CanvasRenderingContext2D, v: View, s: SimState, x: numb
   if (host) figure(ctx, v, k < 1 ? lerp(door, stand, k) : stand, host.role, k < 1 ? walking : still, hash(host.id, s.d, 1), { app: host.app });
   const me = k < 1 ? lerp(door, seat, k) : { x: seat.x, y: seat.y - sh * 0.45 };
   figure(ctx, v, me, s.runner.look, k < 1 ? walking : still, 0.31, { lying: k >= 1, big: true });
-  if (k >= 1 && dollhouse()) float.snooze(ctx, me.x + 8 * scale, me.y - 14 * scale, now, !!v.calm);
-  else if (k >= 1) {
-    ctx.font = `700 ${Math.round(11 * scale)}px system-ui`; ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
-    for (let i = 0; i < 3; i++) { const tm = ((now / 900 + i / 3) % 1); ctx.globalAlpha = 1 - tm; ctx.fillText('z', me.x + 8 * scale + tm * 10 * scale, me.y - 14 * scale - tm * 22 * scale); }
-    ctx.globalAlpha = 1;
-  }
+  if (k >= 1) snore(ctx, me, 0, scale, now, !!v.calm);
+}
+const HOME_ANIM: Record<'me' | 'host', Anim> = { me: { x: 0, y: 0, phase: 0, face: 1, moving: 0 }, host: { x: 0, y: 0, phase: 0, face: 1, moving: 0 } };
+/** Three z's drifting up from a sleeper at `p`, `up` pixels above it. */
+function snore(ctx: CanvasRenderingContext2D, p: { x: number; y: number }, up: number, scale: number, now: number, calm: boolean) {
+  if (dollhouse()) { float.snooze(ctx, p.x + 8 * scale, p.y - up - 14 * scale, now, calm); return; }
+  ctx.font = `700 ${Math.round(11 * scale)}px system-ui`; ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
+  for (let i = 0; i < 3; i++) { const tm = ((now / 900 + i / 3) % 1); ctx.globalAlpha = 1 - tm; ctx.fillText('z', p.x + 8 * scale + tm * 10 * scale, p.y - up - 14 * scale - tm * 22 * scale); }
+  ctx.globalAlpha = 1;
 }
 const fenceLinks = (d: District, x: number, y: number) => fenceRuns(d.grid.rows, x, y);
 function fence(ctx: CanvasRenderingContext2D, v: View, d: District, x: number, y: number) {
@@ -1048,17 +1061,18 @@ function gateSign(ctx: CanvasRenderingContext2D, v: View, d: District, x: number
   const ang = Math.atan2(q.y - p.y, q.x - p.x);
   const h = v.tw * 0.55, ph = v.tw * 0.2, fs = Math.round(v.tw * 0.12);
   ctx.save();
-  ctx.strokeStyle = '#4a515c'; ctx.lineWidth = Math.max(2, v.tw * 0.025);
+  ctx.strokeStyle = dollhouse() ? '#4c3f68' : '#4a515c'; ctx.lineWidth = Math.max(2, v.tw * 0.025);
   ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x, p.y - h); ctx.stroke();
   ctx.font = `800 ${fs}px system-ui, sans-serif`;
   const label = `${to.icon} ${to.name.toUpperCase()}`;
   const tw = artOn() ? labelWidth(ctx, label, fs) : ctx.measureText(label).width, aw = ph; // the arrow gets a square at the end of the plate
   const w = tw + aw + ph * 0.8, x0 = p.x - w / 2, y0 = p.y - h - ph;
-  ctx.fillStyle = '#0f6b3c';
-  roundRect(ctx, x0, y0, w, ph, ph * 0.14); ctx.fill();
-  ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(1, ph * 0.07);
-  roundRect(ctx, x0 + ph * 0.09, y0 + ph * 0.09, w - ph * 0.18, ph - ph * 0.18, ph * 0.08); ctx.stroke();
-  ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  const doll = dollhouse(); // plum enamel with a cyan line and cream letters: the same board as the city's neon
+  ctx.fillStyle = doll ? '#2a2042' : '#0f6b3c';
+  roundRect(ctx, x0, y0, w, ph, ph * (doll ? 0.3 : 0.14)); ctx.fill();
+  ctx.strokeStyle = doll ? NEON.cyan : '#fff'; ctx.lineWidth = Math.max(1, ph * 0.07);
+  roundRect(ctx, x0 + ph * 0.09, y0 + ph * 0.09, w - ph * 0.18, ph - ph * 0.18, ph * (doll ? 0.22 : 0.08)); ctx.stroke();
+  ctx.fillStyle = doll ? '#fff4e2' : '#fff'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   if (artOn()) drawLabel(ctx, label, x0 + ph * 0.4, y0 + ph / 2 + 1, y0 + ph / 2, fs); else ctx.fillText(label, x0 + ph * 0.4, y0 + ph / 2 + 1);
   // The arrow: a shaft and a head, turned the way the road goes.
   const ax = x0 + w - ph * 0.3 - aw / 2, ay = y0 + ph / 2, L = aw * 0.36;
@@ -2119,12 +2133,17 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     sprites.push({ depth: cc.x + cc.y, draw: () => { ctx.save(); ctx.globalAlpha = fa; deadDrop(ctx, toScreen(v, cc.x, cc.y), scale, now, hash(c.at.x, c.at.y, 5)); ctx.restore(); } });
   }
   // Pigeons (decision 152): perched, circling or pecking; small grey birds with a green-violet neck so they read as pigeons.
+  const fowl: Fowl[] = [], more: Extras = { birds: fowl, home: s.stay && use3 && dollhouse() ? s.stay.house : null };
   if (!lid && !s.travel) for (const f of flocksHere(s)) {
     const fc = { x: (f.cell.x + 0.5) * SCALE, y: (f.cell.y + 0.5) * SCALE };
     if (!inView(f.cell.x, f.cell.y)) continue;
     const fa = fadeOf(`b${s.d}:${f.key}`, seen(fc), now, dtMs);
     if (fa <= 0.01) continue;
-    for (const b of birds(s, f, now)) sprites.push({ depth: b.x + b.y + (b.z > 0.3 ? 1 : 0), draw: () => { ctx.save(); ctx.globalAlpha = fa; pigeon(ctx, v, b, now); ctx.restore(); } });
+    for (const b of birds(s, f, now)) if (use3 && dollhouse()) {
+      // Modelled: they fly round their spot, and on the ground each looks its own way (`face` picks left or right on screen).
+      const air = b.z > 0.95, a = Math.atan2(b.y - f.cell.y - 0.5, b.x - f.cell.x - 0.5);
+      fowl.push({ x: b.x, y: b.y, z: b.z, dir: air ? a + Math.PI / 2 : (b.face < 0 ? Math.PI * 0.75 : -Math.PI / 4) + a * 0.25, flap: b.flap, peck: b.peck, alpha: fa });
+    } else sprites.push({ depth: b.x + b.y + (b.z > 0.3 ? 1 : 0), draw: () => { ctx.save(); ctx.globalAlpha = fa; pigeon(ctx, v, b, now); ctx.restore(); } });
   }
   if (exitShown && inLid(s.exit.at)) {
     const cc = tileToCell(s.exit.at);
@@ -2157,7 +2176,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   }
   if (s.stay) {
     const st = s.stay, host = st.npc === null ? null : s.npcs[st.npc], hx = st.house.x, hy = st.house.y;
-    sprites.push({ depth: hx + hy + 1.6, draw: () => livingRoom(ctx, v, s, hx, hy, host, now) });
+    sprites.push({ depth: hx + hy + 1.6, draw: () => livingRoom(ctx, v, s, hx, hy, host, now, use3 && dollhouse() ? people : undefined) });
   }
   partnerPose(s, now);
   const outlined = new Set(crowdOutlined(s).map((x) => x.id));
@@ -2330,10 +2349,10 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     sprites.push({
       depth: cc.x + cc.y,
       draw: () => {
-        if (modelVans && veh.kind === 'van') {
-          // The dollhouse van is a model with its own soft shade (dollhouse/actors.ts).
-          const [body, stripe] = VEH_PAINT.van[veh.paint % VEH_PAINT.van.length];
-          vans.push({ x: cc.x, y: cc.y, dir: veh.dir, body, stripe, alpha: fa, lamp: nightK > 0.3 ? 1 : 0, hazard: alarm, seed: veh.id });
+        if (modelVans) {
+          // Dollhouse traffic is modelled, with its own soft shade (dollhouse/actors.ts).
+          const [body, stripe] = VEH_PAINT[veh.kind][veh.paint % VEH_PAINT[veh.kind].length];
+          vans.push({ kind: veh.kind, rider: veh.kind === 'bike' ? riderOf(veh.id) : undefined, x: cc.x, y: cc.y, dir: veh.dir, body, stripe, alpha: fa, lamp: nightK > 0.3 ? 1 : 0, hazard: alarm, seed: veh.id });
         } else if (use3) vehs3.push({ parts, alpha: fa });
         else vehicle2D(ctx, v, parts, fa, nightK);
         const p = toScreen(v, cc.x, cc.y), top = (VEH[veh.kind].tall ? 1.4 : 0.9) * v.tw * 0.2;
@@ -2422,6 +2441,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   const huntK = s.travel ? 0 : huntersHere(s).some((h) => h.mode === 'chase') ? 1 : 0, watchK = s.travel ? 0 : Math.max(0, ...huntersHere(s).map((h) => h.suspicion));
   let white = 0, dim = 0;
   if (use3) {
+    // The house you spend the night in comes off entirely: its room stands in its place (dollhouse/rooms.ts `home`).
+    if (more.home) RS.wallN.set(d.kind * 4096 + more.home.y * 64 + more.home.x, 0);
     if (L) {
       if (target) sig.target(L, target, me.h, now);
       for (const b of beams) { L.beam(b.fan.map(tileToCell), 1); if (inBeam(s, b.h, r.pos) && !runnerHidden(s)) { const c = tileToCell(b.h.pos); L.bit('glow', c.x, c.y, 0.3, 0.55 + 0.08 * Math.sin(now / 90), '#ffe9bf', 1); L.bit('spark', c.x, c.y, 0.3, 0.24, '#fff4da', 1, now / 1400, 1, 1); } }
@@ -2442,7 +2463,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     RS.R3!.frame(scene3D(d), {
       w: v.w, h: v.h, tw: v.tw, camX: v.cam.x, camY: v.cam.y, cy: v.cy, nightK, blackout: RS.blackoutNow, caught: v.caught, now, dt: dtMs, figs: dollhouse() ? shadows3(v, people) : atlas3(v, people), people: dollhouse() ? inFrame(v, people) : undefined, fog: RS.fogBuf, fogKey: RS.fogKey,
       binLid: RS.binOpen ? { ...RS.binOpen, lift: PEEK_ANIM.lift } : null,
-      walls: RS.wallN, kind: d.kind, smoke, calm: !!v.calm, vehicles: vehs3, vans, ...(v.scene ? { wet: v.scene.wet, rain: v.scene.rain } : weatherAt(s.t)), hour: v.scene ? v.scene.hour : (s.t / 60) % 24,
+      walls: RS.wallN, kind: d.kind, smoke, calm: !!v.calm, vehicles: vehs3, vans, more, ...(v.scene ? { wet: v.scene.wet, rain: v.scene.rain } : weatherAt(s.t)), hour: v.scene ? v.scene.hour : (s.t / 60) % 24,
     });
   }
   // 3D lights the night itself; a lighter veil of the same darkness keeps the rules' light and shadow readable (decision 99).
@@ -2781,11 +2802,11 @@ function scene3D(d: District): Scene3D {
   const gx = c.getContext('2d')!, fv: View = { w: 0, h: 0, tw: 64, cam: { x: 0, y: 0 }, cy: 0, top: 0, bottom: 0 };
   gx.setTransform(R / 64, -R / 64, (2 * R) / 64, (2 * R) / 64, 0, 0);
   for (let y = 0; y < CH; y++) for (let x = 0; x < CW; x++) ground(gx, fv, d, x, y, rows[y][x] as Cell);
-  const surf = decals3(gx, d, R), doll = dollhouse(), town: Town | undefined = doll ? { props: [], rooms: [], kerbs: [], corners: [] } : undefined;
+  const surf = decals3(gx, d, R), doll = dollhouse(), town: Town | undefined = doll ? { kind: d.kind, rows, props: [], rooms: [], kerbs: [], corners: [] } : undefined;
   if (town) {
     // Dollhouse look: streets are the lines cars drive on; other open cells are paved squares (visual only).
     const road = (x: number, y: number) => (rows[y]?.[x] === '.' || rows[y]?.[x] === 'G') && onStreetLine(x, y);
-    const plan = { rows, CW, CH, road, axis: roadAxis, shop: (x: number, y: number) => isShop(d, x, y) };
+    const plan = { rows, CW, CH, road, axis: roadAxis, shop: (x: number, y: number) => isShop(d, x, y), stone: quarter(d.kind).stone };
     paintGround(gx, R, plan); Object.assign(town, kerbs(plan));
     for (let y = 0; y < CH; y++) for (let x = 0; x < CW; x++) if (surf[y * CW + x] === 0 && !road(x, y)) surf[y * CW + x] = 1;
   }
@@ -2807,29 +2828,33 @@ function scene3D(d: District): Scene3D {
           x, y, st: storiesAt(d, x, y), wall, roof: bs.roof, cut: shade(wall, 0.55), shop, glass: bs.glass, per: bs.per,
           seedL: x * 31 + y, seedR: x * 17 + y * 3, doorL, doorR, stripe: rm.stripe, sign: rm.sign,
           roofBox: bs.noWin ? 0 : hash(x, y, 11) < 0.3 ? 1 : !bs.glass && hash(x, y, 12) < 0.25 ? 2 : 0,
-          face: bs.face, noWin: bs.noWin,
+          face: bs.face, noWin: bs.noWin, look: shop ? '' : LOOKS[d.looks?.[y * CW + x] ?? 0],
           neon: !shop && (bs.neon || hash(bx, by, d.kind + 21) < 0.4) ? NEON_CYCLE[Math.floor(hash(bx, by, d.kind + 22) * 4)] : '',
         });
         if (doorL) neon.push({ x: x + 0.5, y: y + 1.3, color: rm.stripe });
         if (doorR) neon.push({ x: x + 1.3, y: y + 0.5, color: rm.stripe });
-        if (town && shop && roomAt(rows, x, y) === 'c') { town.rooms.push({ x, y, tm, open: openSides(rows, x, y) }); continue; }
+        if (town && shop) { town.rooms.push({ x, y, tm, room: roomAt(rows, x, y), open: openSides(rows, x, y) }); continue; }
         if (shop) { roomWalls(fake, rv, d, x, y, 1, true); roomWalls(fake, rv, d, x, y, 1, false); }
         if (shop && tm !== 'd') interior(fake, rv, x, y, tm, 1);
         for (let i = first; i < boxes.length; i++) boxes[i].o = i - first;
         continue;
       }
       if (tm === 'P') for (const { u, w, seed } of treesAt(x, y)) trees.push({ x: x + u, y: y + w, seed });
-      scatter3(d, x, y, tm, boxes, balls);
+      if (!town) scatter3(d, x, y, tm, boxes, balls);
       if (town && (tm === 'B' || tm === 'b' || tm === 'T' || tm === 'K' || tm === 'C' || tm === 'F' || tm === 'V' || tm === 'W')) {
         town.props.push({ kind: tm, x, y });
         if (tm === 'F') balls.push({ x: x + 0.5, y: y + 0.5, z: 1.25 * SHW, rx: 0.05, ry: 0.12, color: '#bee6ff' });
         if (tm === 'T') signs.push({ x: x + 0.5, y: y + 0.5, z: 2.65 * SHW, text: WORLD_SIGN.phone, size: 0.14 });
         if (tm === 'K') signs.push({ x: x + 0.57, y: y + 0.55, z: 1.85 * SHW, text: WORLD_SIGN.clothes, size: 0.13 });
+      } else if (town) {
+        // Everything else has a model that reads the same cells (dollhouse/town.ts grow).
+        if (tm === 'S') signs.push({ x: x + 0.855, y: y + 0.855, z: 2.4 * SHW, text: 'M', size: 0.17, disc: '#1f6fff' });
       } else useProps(fake, rv, x, y, tm, boxes, balls, signs);
       const bush = (px: number, py: number) => { planter(fake, rv, px, py); balls.push({ x: px + 0.11, y: py + 0.11, z: 0.45 * SHW, rx: 0.06 / KX, ry: 0.06 / KX, color: '#4c9a4a', sway: 0.25 }); };
+      if (town) { if (tm === '.' && lampAt(x, y, d.lamps)) lamps.push({ x: x + 0.15, y: y + 0.15 }); continue; }
       if (tm === 'H') bush(x + 0.2, y + 0.2);
       if (tm === 'O') { bush(x + 0.15, y + 0.6); bush(x + 0.6, y + 0.15); }
-      if (tm === 'W' && !town) crates(fake, rv, x, y);
+      if (tm === 'W') crates(fake, rv, x, y);
       if (tm === 'f') {
         fence(fake, rv, d, x, y);
         if (isHedge(d, x, y)) for (const [x0, y0, x1, y1] of fenceLinks(d, x, y)) for (let i = 0; i <= 4; i++) balls.push({ x: x + x0 + (x1 - x0) * (i / 4), y: y + y0 + (y1 - y0) * (i / 4), z: 1.05 * SHW, rx: 0.1, ry: 0.07, color: hash(x + i, y, 4) < 0.5 ? '#5aa04e' : '#529648', sway: 0.2 });
@@ -2850,7 +2875,7 @@ function scene3D(d: District): Scene3D {
     }
   RS.REC = null;
   const rf = roofsOf(d);
-  return (RS.scene3 = { key, CW, CH, ground: c, glassy: th0.glass, boxes, blds, balls, signs, trees, lamps, neon, surf, town, gear: { ladders: rf.ladders, cables: rf.cables, hatches: rf.hatches, spots: rf.spots } });
+  return (RS.scene3 = { key, CW, CH, ground: c, glassy: th0.glass, boxes, blds, balls, signs, trees, lamps, neon, surf, town, gear: { ladders: rf.ladders, cables: rf.cables, hatches: rf.hatches, spots: rf.spots, walk: (x, y) => { const i = rf.island[y * CW + x]; return i >= 0 && rf.down[i] > 0; } } });
 }
 /**
  * 3D only: what each cell's surface is (0 street, 1 paved, 2 grass, 3 solid building, 4 room), and wear painted onto the

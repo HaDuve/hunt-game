@@ -11,6 +11,8 @@ export type GroundPlan = {
   /** A carriageway cell and which way it runs (1 north-south, 2 east-west, 0 a crossing). */
   road: (x: number, y: number) => boolean; axis: (x: number, y: number) => 0 | 1 | 2;
   shop: (x: number, y: number) => boolean;
+  /** The district's own stone (districts.ts), mixed into every paver. */
+  stone?: string;
 };
 const WALK = 0.16;
 const N4 = [[0, -1], [1, 0], [0, 1], [-1, 0]] as const;
@@ -30,7 +32,10 @@ export function kerbs(p: GroundPlan): Pick<Town, 'kerbs' | 'corners'> {
   return { kerbs: out, corners };
 }
 
+/** The paving of the district being painted. */
+let STONE: string = PAL.paver;
 export function paintGround(g: Ctx, R: number, p: GroundPlan) {
+  STONE = p.stone ? blend(PAL.paver, p.stone, 0.62) : PAL.paver;
   const h = (x: number, y: number, i: number) => hash(x, y, 1000 + i);
   g.save(); g.setTransform(R, 0, 0, R, 0, 0); g.lineCap = 'butt';
   const blob = (px: number, py: number, r: number, rgb: string, a: number) => { const q = g.createRadialGradient(px, py, 0, px, py, r); q.addColorStop(0, `rgba(${rgb},${a})`); q.addColorStop(1, `rgba(${rgb},0)`); g.fillStyle = q; g.fillRect(px - r, py - r, r * 2, r * 2); };
@@ -68,32 +73,32 @@ export function paintGround(g: Ctx, R: number, p: GroundPlan) {
       N4.forEach(([dx, dy], s) => {
         if (p.road(x + dx, y + dy)) return;
         const q = s === 0 ? [x, y, 1, WALK] : s === 1 ? [x + 1 - WALK, y, WALK, 1] : s === 2 ? [x, y + 1 - WALK, 1, WALK] : [x, y, WALK, 1];
-        pave(q[0], q[1], q[0] + q[2], q[1] + q[3], PAL.paver, PAL.kerb, 0.16, 0.16);
+        pave(q[0], q[1], q[0] + q[2], q[1] + q[3], STONE, PAL.kerb, 0.16, 0.16);
         const e = s === 0 ? [x, y + WALK + 0.02, 1, 0.045] : s === 1 ? [x + 1 - WALK - 0.065, y, 0.045, 1] : s === 2 ? [x, y + 1 - WALK - 0.065, 1, 0.045] : [x + WALK + 0.02, y, 0.045, 1];
         g.fillStyle = 'rgba(24,17,40,0.38)'; g.fillRect(e[0], e[1], e[2], e[3]);
       });
       g.restore();
     } else if (PAVED.has(tm)) {
       const near = N4.some(([dx, dy]) => p.shop(x + dx, y + dy));
-      pave(x, y, x + 1, y + 1, near ? PAL.paverWarm : PAL.paver, blend(near ? '#d9c2ae' : PAL.kerb, PAL.paver, 0.25));
+      pave(x, y, x + 1, y + 1, near ? blend(PAL.paverWarm, STONE, 0.3) : STONE, blend(near ? '#d9c2ae' : PAL.kerb, STONE, 0.25));
       // A darker border course along every street, so each block is framed like a rug.
-      N4.forEach(([dx, dy]) => { if (!p.road(x + dx, y + dy)) return; const e = [dx > 0 ? x + 0.86 : x, dy > 0 ? y + 0.86 : y, dx ? 0.14 : 1, dy ? 0.14 : 1]; pave(e[0], e[1], e[0] + e[2], e[1] + e[3], blend(PAL.joint, PAL.paver, 0.2), blend(PAL.joint, PAL.plumLight, 0.35), 0.14, 0.14); });
+      N4.forEach(([dx, dy]) => { if (!p.road(x + dx, y + dy)) return; const e = [dx > 0 ? x + 0.86 : x, dy > 0 ? y + 0.86 : y, dx ? 0.14 : 1, dy ? 0.14 : 1]; pave(e[0], e[1], e[0] + e[2], e[1] + e[3], blend(PAL.joint, STONE, 0.2), blend(PAL.joint, PAL.plumLight, 0.35), 0.14, 0.14); });
       if (h(x, y, 40) < 0.35) blob(x + h(x, y, 41), y + h(x, y, 42), 0.2 + h(x, y, 43) * 0.2, '60,40,80', 0.2);
       if (h(x, y, 44) < 0.16) for (let i = 0; i < 7; i++) { g.fillStyle = i % 2 ? '#7da25a' : '#5d8a4e'; g.fillRect(x + Math.round(hash(x + i, y, 1401) * 4) / 4 - 0.008, y + hash(x, y + i, 1402), 0.016, 0.05); }
       // A slotted drain along every seventh row, and now and then a tag somebody rolled onto the stones.
-      if (y % 7 === 3 && !near) { g.fillStyle = blend(PAL.paver, PAL.plum, 0.55); g.fillRect(x, y + 0.47, 1, 0.06); g.fillStyle = PAL.ink; for (let i = 0; i < 12; i++) g.fillRect(x + i / 12 + 0.02, y + 0.482, 0.045, 0.036); }
+      if (y % 7 === 3 && !near) { g.fillStyle = blend(STONE, PAL.plum, 0.55); g.fillRect(x, y + 0.47, 1, 0.06); g.fillStyle = PAL.ink; for (let i = 0; i < 12; i++) g.fillRect(x + i / 12 + 0.02, y + 0.482, 0.045, 0.036); }
       else if (h(x, y, 45) < 0.07) {
         g.save(); g.translate(x + 0.5, y + 0.5); g.rotate(-Math.PI / 4); g.strokeStyle = h(x, y, 46) < 0.5 ? 'rgba(38,150,160,0.55)' : 'rgba(196,64,150,0.5)'; g.lineWidth = 0.035; g.lineCap = 'round'; g.beginPath(); g.arc(0, 0, 0.3, 0.5, 5.8); g.stroke();
         g.beginPath(); g.moveTo(-0.14, 0.1); g.lineTo(-0.04, 0); g.lineTo(-0.14, -0.1); g.moveTo(0.02, 0.1); g.lineTo(0.15, 0.1); g.stroke(); g.restore();
       }
     } else if (tm === 'C') {
       // What the tables stand on: tiles, a timber deck or a big woven rug, one per terrace corner, inside a paver border.
-      pave(x, y, x + 1, y + 1, PAL.paver, PAL.kerb);
+      pave(x, y, x + 1, y + 1, STONE, PAL.kerb);
       const mat = Math.floor(hash(x, y, 1510) * 3);
       if (mat === 1) for (let i = 0; i < 7; i++) { g.fillStyle = blend(PAL.wood, i % 2 ? PAL.woodLight : PAL.woodDark, 0.15 + 0.25 * hash(x + i, y, 1511)); g.fillRect(x + 0.06, y + 0.06 + i * 0.127, 0.88, 0.119); g.fillStyle = 'rgba(255,240,220,0.18)'; g.fillRect(x + 0.06, y + 0.06 + i * 0.127, 0.88, 0.012); }
       else if (mat === 2) {
         // A woven runner in quiet stripes with a fringe.
-        for (let i = 0; i < 9; i++) { g.fillStyle = blend([PAL.clay, PAL.creamShade, PAL.wood, PAL.creamShade, PAL.teal, PAL.creamShade, PAL.wood, PAL.creamShade, PAL.clay][i], PAL.paver, 0.4); g.fillRect(x + 0.1, y + 0.1 + i * 0.089, 0.8, 0.089); }
+        for (let i = 0; i < 9; i++) { g.fillStyle = blend([PAL.clay, PAL.creamShade, PAL.wood, PAL.creamShade, PAL.teal, PAL.creamShade, PAL.wood, PAL.creamShade, PAL.clay][i], STONE, 0.4); g.fillRect(x + 0.1, y + 0.1 + i * 0.089, 0.8, 0.089); }
         g.fillStyle = PAL.creamShade; for (let i = 0; i < 16; i++) for (const e of [0.055, 0.9]) g.fillRect(x + e, y + 0.115 + i * 0.05, 0.045, 0.016);
       }
       else
@@ -106,5 +111,37 @@ export function paintGround(g: Ctx, R: number, p: GroundPlan) {
       g.fillRect(dx > 0 ? x + 0.86 : x, dy > 0 ? y + 0.86 : y, dx ? 0.14 : 1, dy ? 0.14 : 1);
     });
   }
+  plazas(g, p);
   g.restore();
+}
+/** Big open squares get something underfoot: a compass in coloured stone, a play court, a circuit in brass, a giant game
+ *  board. Paint only, so a square stays as open to walk (and to be seen on) as it was. */
+function plazas(g: Ctx, p: GroundPlan) {
+  const soft = (c: string, k = 0.28) => blend(c, STONE, k), ring = (r: number, w: number, c: string) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.arc(0, 0, r, 0, 7); g.stroke(); };
+  for (let by = 2; by + 2 < p.CH; by += 4) for (let bx = 2; bx + 2 < p.CW; bx += 4) {
+    const open: [number, number][] = []; let built = 0;
+    for (let y = by; y < by + 3; y++) for (let x = bx; x < bx + 3; x++) { const t = p.rows[y]?.[x]; if (p.shop(x, y) || t === '#' || t === 'P' || t === 'C') built++; else if (t && 'bTNKSV.W'.includes(t)) open.push([x, y]); }
+    if (built || open.length < 6) continue;
+    g.save(); g.beginPath(); for (const [x, y] of open) g.rect(x, y, 1, 1); g.clip(); g.translate(bx + 1.5, by + 1.5); g.globalAlpha = 0.95;
+    const kind = Math.floor(hash(bx, by, 1600) * 4), a = [PAL.clay, PAL.teal, '#d9a03f', '#8a5a9c'][Math.floor(hash(bx, by, 1601) * 4)], b = a === PAL.teal ? PAL.clay : PAL.teal;
+    if (kind === 0) {
+      // A compass rose laid in stone.
+      ring(1.12, 0.12, soft(PAL.plumLight, 0.35)); ring(1.0, 0.05, soft(PAL.cream, 0.2)); ring(0.62, 0.05, soft(a));
+      for (let i = 0; i < 16; i++) { const q = (i / 16) * Math.PI * 2, R = i % 4 === 0 ? 1.0 : i % 2 === 0 ? 0.78 : 0.6; for (const s of [-1, 1]) { g.fillStyle = s > 0 ? soft(i % 4 ? PAL.cream : a, 0.3) : soft(i % 4 ? PAL.plumLight : blend(a, PAL.plum, 0.35), 0.3); g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(q + s * 0.13) * R * 0.42, Math.sin(q + s * 0.13) * R * 0.42); g.lineTo(Math.cos(q) * R, Math.sin(q) * R); g.closePath(); g.fill(); } }
+    } else if (kind === 1) {
+      // A court: free-throw rings, hopscotch along one side, worn through where people run.
+      g.fillStyle = soft(a, 0.55); g.fillRect(-1.3, -1.3, 2.6, 2.6); g.strokeStyle = soft(PAL.cream, 0.12); g.lineWidth = 0.045; g.strokeRect(-1.24, -1.24, 2.48, 2.48); g.beginPath(); g.moveTo(-1.24, 0); g.lineTo(1.24, 0); g.stroke(); ring(0.42, 0.045, soft(PAL.cream, 0.12));
+      for (const s of [-1, 1]) { g.fillStyle = soft(b, 0.45); g.fillRect(-0.36, s > 0 ? 0.7 : -1.24, 0.72, 0.54); g.strokeRect(-0.36, s > 0 ? 0.7 : -1.24, 0.72, 0.54); g.beginPath(); g.arc(0, s * 0.7, 0.36, s > 0 ? Math.PI : 0, s > 0 ? Math.PI * 2 : Math.PI); g.stroke(); }
+      for (let i = 0; i < 6; i++) { g.fillStyle = [soft('#d9a03f'), soft(PAL.cream), soft(b)][i % 3]; const w = i % 3 === 1 ? 2 : 1; for (let j = 0; j < w; j++) g.fillRect(-1.18 + i * 0.2, 0.9 + (w === 2 ? j * 0.2 - 0.1 : 0) - 0.02, 0.18, 0.18); }
+      for (let i = 0; i < 60; i++) { g.fillStyle = 'rgba(164,151,169,0.5)'; g.fillRect(-1.3 + hash(bx + i, by, 1602) * 2.6, -1.3 + hash(bx, by + i, 1603) * 2.6, 0.05, 0.025); }
+    } else if (kind === 2) {
+      // Traces of a circuit inlaid in brass, running out to every corner.
+      g.lineCap = 'round'; g.lineJoin = 'round'; for (let q = 0; q < 4; q++) { g.save(); g.rotate((q * Math.PI) / 2); for (let i = 0; i < 4; i++) { const u = 0.12 + i * 0.13, c = i % 2 ? soft('#d9a03f', 0.3) : soft(PAL.tealLight, 0.35); g.strokeStyle = c; g.lineWidth = 0.032; g.beginPath(); g.moveTo(u - 0.3, 0.42); g.lineTo(u - 0.3, 0.62 + i * 0.05); g.lineTo(u + 0.1, 1.0 + i * 0.02); g.lineTo(u + 0.1 + i * 0.14, 1.28); g.stroke(); g.fillStyle = c; g.beginPath(); g.arc(u + 0.1 + i * 0.14, 1.28, 0.05, 0, 7); g.fill(); } g.restore(); }
+      g.fillStyle = soft(PAL.plumLight, 0.25); g.fillRect(-0.44, -0.44, 0.88, 0.88); g.strokeStyle = soft('#d9a03f', 0.25); g.lineWidth = 0.04; g.strokeRect(-0.38, -0.38, 0.76, 0.76);
+    } else {
+      // A board big enough to play on your feet.
+      const s = 0.3; for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) { g.fillStyle = (i + j) % 2 ? soft(PAL.cream, 0.55 + 0.2 * hash(bx + i, by + j, 1604)) : soft(blend(a, PAL.plum, 0.5), 0.45 + 0.2 * hash(bx + i, by + j, 1605)); g.fillRect(-1.2 + i * s + 0.008, -1.2 + j * s + 0.008, s - 0.016, s - 0.016); } g.strokeStyle = soft(PAL.plumLight, 0.2); g.lineWidth = 0.07; g.strokeRect(-1.25, -1.25, 2.5, 2.5);
+    }
+    g.restore();
+  }
 }

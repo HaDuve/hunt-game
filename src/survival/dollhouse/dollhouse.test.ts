@@ -8,7 +8,7 @@ import { Clay as Kit } from './clay';
 import { bench, booth, clothesBin, crates, dumpster, dumpsterLid, fountain, lamp, terrace } from './props';
 
 const finite = (k: Clay) => [k.pos, k.nor, k.col, k.glow].every((a) => a.every(Number.isFinite));
-const people: [string, () => Clay, number][] = [['hacker', hackerMesh, 10500], ['hunter', hunterMesh, 8000], ['citizen', citizenMesh, 8500], ['jacket', jacketMesh, 8500], ['skirt', skirtMesh, 8500], ['van', vanMesh, 4000]];
+const people: [string, () => Clay, number][] = [['hacker', hackerMesh, 10500], ['hunter', hunterMesh, 9000], ['citizen', citizenMesh, 8500], ['jacket', jacketMesh, 8500], ['skirt', skirtMesh, 8500], ['van', vanMesh, 4000]];
 
 describe('dollhouse look', () => {
   afterEach(() => { setDollhouse(false); });

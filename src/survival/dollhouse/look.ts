@@ -12,9 +12,20 @@ export function wantsDollhouse(): boolean {
   try { return new URLSearchParams(location.search).get('look') === 'dollhouse' || localStorage.getItem('stc_look') === 'dollhouse'; } catch { return false; }
 }
 
+/** The player's own choice (settings), and the renderer's word on whether this device can draw the look. Without a 3D host there is none. */
+let chosen: boolean | undefined, able: (() => boolean) | null = null;
+const wear = () => { on = !!able && (chosen ?? wantsDollhouse()) && able(); };
+/** The settings switch: `undefined` leaves it to the address or localStorage. Takes effect on the next frame. */
+export function chooseLook(v: boolean | undefined) { chosen = v; wear(); }
+/** A 3D host starts (its device check) or stops (null). */
+export function hostLook(check: (() => boolean) | null) { able = check; wear(); }
+/** Can this device wear the look at all? The setting is only offered then. */
+export const lookOffered = () => !!able && able();
+
 let ui: boolean | undefined;
-/** The same switch for the interface, read once: menus draw before the 3D canvas starts, so they can't wait for `setDollhouse`. False on native. */
-export function dollhouseUI(): boolean { return (ui ??= wantsDollhouse()); }
+/** The same switch for the interface, read once: menus draw before the 3D canvas starts, so they can't wait for a host. mobile/index.ts
+ *  hands over the player's choice before any menu loads; a change made in the settings reaches the menus at the next start. */
+export function dollhouseUI(): boolean { return (ui ??= chosen ?? wantsDollhouse()); }
 
 /** Palette with roles (STYLE.md). Two families: warm and lived-in for what people touch, plum for the city's metal. */
 export const PAL = {

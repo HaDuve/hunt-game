@@ -12,7 +12,7 @@ import { GameContext } from './src/ui/useGame';
 import { GameScreen } from './src/ui/GameScreen';
 import { loadFonts } from './src/ui/fonts';
 import { T } from './src/ui/theme';
-import { loadStorage, storage } from './src/platform/storage';
+import { storage } from './src/platform/storage';
 import { setupSound } from './src/platform/sound';
 import { finePointerNow } from './src/ui/pointerMode';
 
@@ -21,7 +21,7 @@ export default function App() {
   useEffect(() => {
     void (async () => {
       // Chakra Petch + IBM Plex Mono; never rejects: on failure or timeout the system fonts stay (decision 155).
-      await Promise.all([loadStorage(), loadFonts()]);
+      await loadFonts(); // (the store is loaded already: index.ts)
       setupSound();
       const g = new Game(storage, undefined, finePointerNow());
       // Test hook for headless checks (same shape as the browser build's window.__game).
