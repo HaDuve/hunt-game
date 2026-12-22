@@ -13,7 +13,9 @@ import { beatMeaning, MEANING_TOKEN } from './slamPlan';
 import type { Appearance } from '../../../src/survival/meta';
 import { DAY_CARD_MS, type Beat, type DayCard } from '../game/game';
 import type { LockBox } from '../../../src/survival/catch';
-import { RADIO_LOOKS } from '../../../src/survival/radioLook';
+import { RADIO_LOOKS, type RadioLook } from '../../../src/survival/radioLook';
+import { dollhouse, PAL } from '../../../src/survival/dollhouse/look';
+import { RADIO_BODY } from '../../../src/survival/dollhouse/bubbles';
 import { t } from '../../../src/survival/i18n';
 import { AlarmSign, barStyle, director, DOLL_FX, board, DollFlash, Medal, stud } from './dollhouseFx';
 
@@ -44,6 +46,7 @@ export function RadioFlash({ h }: { h: number }) {
   const reduced = useReducedMotion();
   if (!r0) return null;
   const L = RADIO_LOOKS[r0.look ?? 'default'] ?? RADIO_LOOKS.default;
+  if (dollhouse()) return <Handset h={h} id={r0.id} text={r0.text} call={r0.call} L={L} reduced={reduced} />;
   return (
     <Animated.View key={r0.id} style={[{ position: 'absolute', left: 0, right: 0, top: u(h * 0.2), alignItems: 'center' }, reduced ? null : slideIn]}>
       <Animated.View accessible accessibilityLabel={t('Radio{0}: {1}', r0.call ? `, ${r0.call}` : '', r0.text)} style={[{ maxWidth: '92%', width: u(360), flexDirection: 'row', alignItems: 'center', gap: u(10), backgroundColor: L.bg, borderWidth: 1, borderColor: L.edge, borderTopLeftRadius: 0, borderBottomRightRadius: 0, borderTopRightRadius: u(r.sm), borderBottomLeftRadius: u(r.sm), paddingVertical: u(6), paddingLeft: u(11), paddingRight: u(13), boxShadow: `0 6px 24px ${A.black(0.45)}, 0 0 16px ${A.danger(0.4)}` }, reduced ? null : radioBlink]}>
@@ -52,6 +55,22 @@ export function RadioFlash({ h }: { h: number }) {
           {r0.call ? <Text style={type.tele('xs', L.edge)}>{t('{0} · on air', r0.call)}</Text> : null}
           <Text style={font('md', '600', { color: L.ink, ...monoFace('600') })}>{r0.text}</Text>
         </View>
+      </Animated.View>
+    </Animated.View>
+  );
+}
+/** The flash in the dollhouse look: the same handset as the call in the street (dollhouse/bubbles.ts), so both read as one radio. */
+function Handset({ h, id, text, call, L, reduced }: { h: number; id: number; text: string; call?: string | null; L: RadioLook; reduced: boolean }) {
+  return (
+    <Animated.View key={id} style={[{ position: 'absolute', left: 0, right: 0, top: u(h * 0.2), alignItems: 'center' }, reduced ? null : slideIn]}>
+      <Animated.View accessible accessibilityLabel={t('Radio{0}: {1}', call ? `, ${call}` : '', text)} style={[{ maxWidth: '92%', width: u(360) }, reduced ? null : radioBlink]}>
+        <View style={{ position: 'absolute', right: u(20), top: u(-13), width: u(5), height: u(16), backgroundColor: PAL.plumLight, borderWidth: 1, borderColor: PAL.ink }} />
+        <View style={{ position: 'absolute', right: u(18), top: u(-19), width: u(9), height: u(9), borderRadius: u(5), backgroundColor: L.edge, borderWidth: 1.5, borderColor: PAL.ink }} />
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(10), backgroundColor: RADIO_BODY, borderWidth: 2, borderBottomWidth: 4, borderColor: L.edge, borderRadius: u(9), paddingTop: u(call ? 12 : 8), paddingBottom: u(8), paddingLeft: u(12), paddingRight: u(13), boxShadow: `0 0 0 2px ${PAL.ink}, 0 5px 0 1px ${A.black(0.3)}` }}>
+          <SignalBars n={L.bars} color={L.edge} />
+          <Text style={[font('md', '600', { color: L.ink, ...monoFace('600') }), { flex: 1 }]}>{text}</Text>
+        </View>
+        {call ? <View style={{ position: 'absolute', left: u(10), top: u(-9), backgroundColor: L.tag, borderRadius: u(5), borderWidth: 1.5, borderColor: PAL.ink, paddingHorizontal: u(6), paddingVertical: u(1) }}><Text style={type.tele('xs', PAL.ink)}>{t('{0} · on air', call)}</Text></View> : null}
       </Animated.View>
     </Animated.View>
   );

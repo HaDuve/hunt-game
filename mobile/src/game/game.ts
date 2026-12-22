@@ -5,7 +5,9 @@
 import { CAT } from '../../../src/survival/names';
 import { NEON } from '../../../src/survival/neon';
 import { CATCH, CatchPhase, catchGrade, catchPhase, lockBox } from '../../../src/survival/catch';
-import { drawGlyph } from '../../../src/survival/icons';
+import { artOn, drawGlyph, drawLabel, labelWidth } from '../../../src/survival/icons';
+import { dollhouse } from '../../../src/survival/dollhouse/look';
+import * as float from '../../../src/survival/dollhouse/bubbles';
 import { CITY, KINDS } from '../../../src/survival/city';
 import { type MapPin, pinFromMap } from '../../../src/survival/gpsPin';
 import { STOP_BACK, roadToward, stopBefore } from '../../../src/survival/gpsRoute';
@@ -26,7 +28,6 @@ import { TALK_STATS, talkStatus, type TalkStat, type TalkStatus } from '../../..
 import { ControlModeResolver, showsPrompts, type ControlMode, type InputNote, type PointerKind } from './controlMode';
 import { Board, type BoardKind, type BoardRow, type Standing } from './board';
 import { has3D } from '../../../src/survival/render';
-import { dollhouse } from '../../../src/survival/dollhouse/look';
 import * as shots from '../../../src/survival/dollhouse/shots';
 import { CREW_GAP, Debrief, DoorSide, doorSide, HIDEOUT_MS, HideoutFrame, INTRO_CREW, INTRO_SHOTS, IntroFrame, IntroPlace, crewLines, debriefData, hideoutFrame, introFrame, mainCause, runTally, separate } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
@@ -2206,6 +2207,7 @@ export class Game {
     ctx.globalAlpha = a * 0.35; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.arc(p.x, y, R + 7 + pulse * 4, 0, Math.PI * 2); ctx.stroke();
     ctx.globalAlpha = a;
+    if (dollhouse()) { if (label) float.tag(ctx, p.x, y - R - 5, label, color); return; }
     ctx.font = '800 11px system-ui, -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
     ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(8,10,18,0.85)'; ctx.strokeText(label, p.x, y - R - 6);
     ctx.fillStyle = color; ctx.fillText(label, p.x, y - R - 6);
@@ -2218,6 +2220,7 @@ export class Game {
       const rx = (R * view.tw) / Math.SQRT2, ry = rx / 2;
       ctx.globalAlpha = a; ctx.lineWidth = 2.5; ctx.strokeStyle = '#2ee6ff';
       ctx.beginPath(); ctx.ellipse(p.x, p.y, Math.max(rx, 14), Math.max(ry, 7), 0, 0, Math.PI * 2); ctx.stroke();
+      if (dollhouse()) { float.tag(ctx, p.x, p.y - Math.max(ry, 7) - 4, t('SHARD SIGNAL'), NEON.cyan, 'signal'); continue; }
       ctx.font = '800 11px system-ui, -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
       const label = t('SHARD SIGNAL'), ly = p.y - Math.max(ry, 7) - 6, tw = ctx.measureText(label).width, gs = 13;
       ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(8,10,18,0.85)'; ctx.strokeText(label, p.x + (gs + 3) / 2, ly);
@@ -2314,8 +2317,9 @@ export class Game {
       ctx.fillStyle = '#ffd646'; ctx.beginPath(); ctx.moveTo(R - 6, 0); ctx.lineTo(-8, -7); ctx.lineTo(-3, 0); ctx.lineTo(-8, 7); ctx.closePath(); ctx.fill();
       ctx.restore();
       ctx.font = '800 15px system-ui, -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(8,10,18,0.9)'; ctx.strokeText(d.label, cx, cy + R + 32);
-      ctx.fillStyle = '#fff'; ctx.fillText(d.label, cx, cy + R + 32);
+      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(8,10,18,0.9)'; ctx.fillStyle = '#fff';
+      if (artOn()) { ctx.textAlign = 'left'; drawLabel(ctx, d.label, cx - labelWidth(ctx, d.label, 15) / 2, cy + R + 32, cy + R + 27, 15, true); }
+      else { ctx.strokeText(d.label, cx, cy + R + 32); ctx.fillText(d.label, cx, cy + R + 32); }
     }
     // Fade to the map.
     const fade = Math.max(0, (k - 0.7) / 0.3);
