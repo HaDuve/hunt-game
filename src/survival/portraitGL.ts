@@ -5,7 +5,10 @@ import * as THREE from 'three';
 import { BODY, type PortraitModel } from './portrait3d';
 import { buildCast } from './castGL';
 import { hackerOf } from './cast';
+import { buildBust } from './dollhouse/bust';
 
+/** Where the camera stands: near-frontal, and the security camera's view from above. */
+const FRONT = new THREE.Vector3(1, 0.1, 0.42).normalize(), CCTV = new THREE.Vector3(0.9, 0.55, 0.6).normalize();
 /** Top of the cast's full-length frame, head units. */
 export const CAST_TOP = 10.6;
 /** The scene and camera for a model, `w`×`h` px. Everything is in head units (skull radius 1); +x is where the face looks. */
@@ -21,7 +24,9 @@ export function buildPortraitScene(m: PortraitModel, w: number, h: number) {
   };
   // The cast (hackers and hunters): the detailed model, the head-and-shoulders view the same model moved down to the head.
   let cast: ReturnType<typeof buildCast> | null = null;
-  if (m.look === 'hacker' || m.look === 'hunter' || m.citizen) {
+  const doll = m.doll ? buildBust(m, m.cctv ? CCTV : FRONT) : null;
+  if (doll) scene.add(doll.group);
+  else if (m.look === 'hacker' || m.look === 'hunter' || m.citizen) {
     cast = buildCast(m.look === 'hacker' ? { look: 'hacker', hood: m.hood } : m.look === 'hunter' ? { look: 'hunter', kit: m.kit ?? 0, skin: m.skin, hair: m.hair ?? '#222', nemesis: !!m.nemesis }
       : { look: 'citizen', c: m.citizen!, skin: m.skin, hair: m.hair ?? '#222', len: m.len ?? 1 }, hackerOf);
     // Head and shoulders: the same model, scaled up so the (six-heads-tall) figure's head fills the frame like the old head did.
@@ -29,8 +34,8 @@ export function buildPortraitScene(m: PortraitModel, w: number, h: number) {
     scene.add(cast.group);
   }
   // Head: exactly the parts the street figure's 3D head wears.
-  if (!cast) for (const p of m.parts) add(p.shape === 'sphere' ? sphere : box, p.color, [p.at[0], hy + p.at[1], p.at[2]], p.size, p.glow);
-  if (cast) { /* the cast model has its own body */ } else if (m.full) {
+  if (!cast && !doll) for (const p of m.parts) add(p.shape === 'sphere' ? sphere : box, p.color, [p.at[0], hy + p.at[1], p.at[2]], p.size, p.glow);
+  if (cast || doll) { /* these models have their own body */ } else if (m.full) {
     // A slim, tall body: legs, torso, a neck, arms hanging a few degrees away from it, hands in skin.
     const L = BODY.legs, T = BODY.torso, A = BODY.arm, torsoY = L.size[1] + T.size[1] / 2, shoulderY = L.size[1] + T.size[1] - 0.15;
     for (const z of [-L.z, L.z]) {
@@ -70,18 +75,18 @@ export function buildPortraitScene(m: PortraitModel, w: number, h: number) {
   }
   // A three-quarter view from the front and a little to the side the face looks to; the security camera looks down from higher up.
   // The cast stands taller (hair, helmets, antennas): its full-length frame reaches higher.
-  const top = cast && m.full ? CAST_TOP : m.top;
+  const top = (cast || doll) && m.full ? CAST_TOP : m.top;
   const H = top - m.bottom, W = H * (w / h), mid = (top + m.bottom) / 2;
   const cam = new THREE.OrthographicCamera(-W / 2, W / 2, H / 2, -H / 2, 0.1, 100);
   // The cast faces the camera more (the moodboards are near-frontal), turned a little to show depth.
-  const dir = (m.cctv ? new THREE.Vector3(0.9, 0.55, 0.6) : cast ? new THREE.Vector3(1, 0.1, 0.42) : new THREE.Vector3(0.75, 0.12, 1)).normalize();
+  const dir = (m.cctv ? CCTV.clone() : cast || doll ? FRONT.clone() : new THREE.Vector3(0.75, 0.12, 1)).normalize();
   cam.position.set(dir.x * 20, mid + dir.y * 20, dir.z * 20); cam.lookAt(0, mid, 0);
   // A soft ground ellipse under the feet (full figure): a flat disc, dark and see-through.
   if (m.full) {
     const disc = new THREE.Mesh(new THREE.CircleGeometry(1, 32), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.38, depthWrite: false }));
     disc.rotation.x = -Math.PI / 2; disc.position.set(0.1, 0.02, 0); disc.scale.set(2.4, 1.8, 1); scene.add(disc);
   }
-  return { scene, cam, dispose() { cast?.dispose(); sphere.dispose(); box.dispose(); scene.traverse((o) => { const m2 = (o as THREE.Mesh).material as THREE.Material | undefined; m2?.dispose(); }); } };
+  return { scene, cam, dispose() { cast?.dispose(); doll?.dispose(); sphere.dispose(); box.dispose(); scene.traverse((o) => { const m2 = (o as THREE.Mesh).material as THREE.Material | undefined; m2?.dispose(); }); } };
 }
 const look2 = (hex: string) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.55).toString(16).padStart(2, '0')).join('');
 

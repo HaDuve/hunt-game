@@ -14,6 +14,7 @@ import { blink, fadeIn, rise } from './anim';
 import * as sfx from '../../../src/survival/audio';
 import { snapUi, type Controls, type PadBtn } from '../game/game';
 import type { ControlMode } from '../game/controlMode';
+import { dollhouse, lookOffered } from '../../../src/survival/dollhouse/look';
 import { LANGS, LANG_NAME, t, localize, type Lang } from '../../../src/survival/i18n';
 
 // Each control scheme is its picture plus one line on how it plays, and each button or key sits beside the icon and the name
@@ -42,7 +43,7 @@ const KEY_MAP: Bind[] = localize([
 export function SettingsSheet({ insets }: { insets: { top: number; bottom: number } }) {
   const g = useGameObj();
   const { width, height } = useViewport();
-  const st = useGame((x) => (x.settingsOpen ? { controls: x.settings.controls, ui: x.settings.ui, pad: x.padName, mus: sfx.musicOn, snd: sfx.soundOn, vib: sfx.vibrateOn, lit: x.padLit, mode: x.controlMode, tips: x.tipsSeen.size, run: x.started && !x.s.result, lang: x.settings.lang } : null));
+  const st = useGame((x) => (x.settingsOpen ? { controls: x.settings.controls, ui: x.settings.ui, look: lookOffered() ? dollhouse() : null, pad: x.padName, mus: sfx.musicOn, snd: sfx.soundOn, vib: sfx.vibrateOn, lit: x.padLit, mode: x.controlMode, tips: x.tipsSeen.size, run: x.started && !x.s.result, lang: x.settings.lang } : null));
   if (!st) return null;
   const web = Platform.OS === 'web';
   return (
@@ -97,6 +98,16 @@ export function SettingsSheet({ insets }: { insets: { top: number; bottom: numbe
           {web ? (<>
             <Rule />
             <Keys map={KEY_MAP} lit={st.lit} />
+          </>) : null}
+
+          {st.look !== null ? (<>
+            <Rule />
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8) }}>
+              <Icon e="house" size="md" color={T.ink2} />
+              <Text style={[type.label('base'), { flex: 1 }]} numberOfLines={1}>{t('New look')}</Text>
+              <View style={{ width: u(104) }}><Toggle icon="star" label={t('New look')} on={st.look} onPress={() => g.setLook(!st.look)} /></View>
+            </View>
+            {st.look !== DOLL ? <Text style={type.body('sm')}>{t('The city changes now, the menus at the next start.')}</Text> : null}
           </>) : null}
 
           <Rule />

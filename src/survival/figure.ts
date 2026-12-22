@@ -429,7 +429,7 @@ export function figure(ctx: CanvasRenderingContext2D, v: View, p: { x: number; y
   ctx.restore();
 }
 
-type FigOpts = { /** You: the dollhouse look shows your outline through whatever covers you. */ me?: boolean; /** The 3D renderer draws this person's head itself (headPlacement): leave the sprite's own head out. */ noHead?: boolean; lying?: boolean; alpha?: number; big?: boolean; app?: Appearance; nemesis?: boolean; hood?: string; /** Channels from pose.ts `drive`. */ pose?: Float32Array | null; /** Units above the feet below which nothing shows (a dumpster's rim). */ rim?: number;
+type FigOpts = { /** You: the dollhouse look shows your outline through whatever covers you. */ me?: boolean; /** The 3D renderer draws this person's head itself (headPlacement): leave the sprite's own head out. */ noHead?: boolean; lying?: boolean; /** Lying: which way the modelled body points (radians, dollhouse look only). */ yaw?: number; alpha?: number; big?: boolean; app?: Appearance; nemesis?: boolean; hood?: string; /** Channels from pose.ts `drive`. */ pose?: Float32Array | null; /** Units above the feet below which nothing shows (a dumpster's rim). */ rim?: number;
   /** Dollhouse look only (dollhouse/actors.ts): drawn as a projection in this colour, or with a lit contour. */ holo?: { c: string; x?: boolean }; pick?: { c: string; k: number } };
 /** Two-bone IK: from a root towards a target, joint bent forward (`bend` 1, knees) or back (-1, elbows). Writes IKJ. */
 const IKJ = { jx: 0, jy: 0, x: 0, y: 0 };

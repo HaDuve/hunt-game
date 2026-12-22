@@ -5,8 +5,8 @@ import { Clay, type Paint, type V3 } from './clay';
 import { PAL } from './look';
 
 /** Bones, in the order actors.ts writes them. */
-export const B = { hips: 0, chest: 1, head: 2, armL: 3, armR: 4, foreL: 5, foreR: 6, legL: 7, legR: 8, shinL: 9, shinR: 10, footL: 11, footR: 12, held: 13, charm: 14 } as const;
-export const BONES = 15;
+export const B = { hips: 0, chest: 1, head: 2, armL: 3, armR: 4, foreL: 5, foreR: 6, legL: 7, legR: 8, shinL: 9, shinR: 10, footL: 11, footR: 12, held: 13, charm: 14, hatA: 15, hatB: 16, prop: 17, hatC: 18, hatD: 19 } as const;
+export const BONES = 20;
 /** Palette slots: one colour each per person. */
 export const SLOT = { skin: 1, hair: 2, top: 3, legs: 4, trim: 5, glow: 6, boots: 7, rim: 8 } as const;
 export const SLOTS = 9;
@@ -14,20 +14,30 @@ export const SLOTS = 9;
 export const JOINT = { hipY: 9, kneeY: 4.95, ankleY: 1.1, legZ: 1.45, shY: 15.5, shZ: 3.05, elbowY: 12.35, handY: 9.4, neckY: 17.6 } as const;
 
 const W = '#ffffff';
-const skin = (o: Partial<Paint> = {}): Paint => ({ c: W, slot: SLOT.skin, foot: 0.82, ...o });
-const hair = (o: Partial<Paint> = {}): Paint => ({ c: W, slot: SLOT.hair, foot: 0.72, gloss: 0, ...o });
-const top = (o: Partial<Paint> = {}): Paint => ({ c: W, slot: SLOT.top, foot: 0.72, r: 0.6, ...o });
-const legs = (o: Partial<Paint> = {}): Paint => ({ c: W, slot: SLOT.legs, foot: 0.72, r: 0.5, ...o });
-const trim = (o: Partial<Paint> = {}): Paint => ({ c: W, slot: SLOT.trim, foot: 0.85, r: 0.3, ...o });
-const boots = (o: Partial<Paint> = {}): Paint => ({ c: W, slot: SLOT.boots, foot: 0.7, r: 0.5, ...o });
-const glow = (o: Partial<Paint> = {}): Paint => ({ c: W, slot: SLOT.glow, glow: W, foot: 1, hi: 0, r: 0.12, ...o });
-const lit = (c: string, o: Partial<Paint> = {}): Paint => ({ c, glow: c, foot: 1, hi: 0, r: 0.12, ...o });
+export const skin = (o: Partial<Paint> = {}): Paint => ({ c: W, slot: SLOT.skin, foot: 0.82, ...o });
+export const hair = (o: Partial<Paint> = {}): Paint => ({ c: W, slot: SLOT.hair, foot: 0.72, gloss: -0.1, ...o });
+export const top = (o: Partial<Paint> = {}): Paint => ({ c: W, slot: SLOT.top, foot: 0.72, r: 0.6, ...o });
+export const legs = (o: Partial<Paint> = {}): Paint => ({ c: W, slot: SLOT.legs, foot: 0.72, r: 0.5, ...o });
+export const trim = (o: Partial<Paint> = {}): Paint => ({ c: W, slot: SLOT.trim, foot: 0.85, r: 0.3, ...o });
+export const boots = (o: Partial<Paint> = {}): Paint => ({ c: W, slot: SLOT.boots, foot: 0.7, r: 0.5, ...o });
+export const glow = (o: Partial<Paint> = {}): Paint => ({ c: W, slot: SLOT.glow, glow: W, foot: 1, hi: 0, r: 0.12, ...o });
+export const lit = (c: string, o: Partial<Paint> = {}): Paint => ({ c, glow: c, foot: 1, hi: 0, r: 0.12, ...o });
 
 /** Both sides at once: `s` is -1 (left) or 1 (right). */
-const pair = (k: Clay, l: number, r: number, f: (s: 1 | -1) => void) => { for (const s of [-1, 1] as const) { k.b = s < 0 ? l : r; f(s); } };
+export const pair = (k: Clay, l: number, r: number, f: (s: 1 | -1) => void) => { for (const s of [-1, 1] as const) { k.b = s < 0 ? l : r; f(s); } };
+
+/** Combed strands: hair is darker in thin furrows running front to back, so it reads as hair and not as a glazed cap. */
+export function comb(k: Clay) {
+  for (let i = 0; i < k.slot.length; i++) {
+    if (k.slot[i] !== SLOT.hair || k.pos[i * 3 + 1] < 13) continue;
+    const x = k.pos[i * 3], y = k.pos[i * 3 + 1] - 22, z = k.pos[i * 3 + 2], f = 0.93 + 0.1 * Math.sin(Math.atan2(y, z) * 11 + x * 0.6) + 0.05 * Math.sin(Math.atan2(y, z) * 23 + x);
+    for (let c = 0; c < 3; c++) k.col[i * 3 + c] *= f;
+  }
+  return k;
+}
 
 /** Trouser legs, knees and hips. `w`: how wide the trousers are cut. */
-function lower(k: Clay, w = 1, cuff = true) {
+export function lower(k: Clay, w = 1, cuff = true) {
   k.b = B.hips;
   k.ball(0, 9.5, 0, 2.2 * w, 1.9, 2.75 * w, legs(), 12, 8);
   pair(k, B.legL, B.legR, (s) => { const z = s * JOINT.legZ; k.tube([[0, 9.4, z], [0.12, 7, z * 1.03], [0, 4.9, z]], 1.62 * w, legs({ foot: 0.92 }), 10, 1.32 * w, true); });
@@ -38,7 +48,7 @@ function lower(k: Clay, w = 1, cuff = true) {
   });
 }
 /** A chunky shoe: sole, toe cap, tongue. */
-function shoe(k: Clay, sole: Paint, body: Paint, cap: Paint, big = 1) {
+export function shoe(k: Clay, sole: Paint, body: Paint, cap: Paint, big = 1) {
   pair(k, B.footL, B.footR, (s) => {
     const z = s * JOINT.legZ;
     k.at([0.6 * big, 0, z], () => k.lathe(0, 0, [[0.94, 0], [1, 0.18], [0.98, 0.5], [0.86, 0.66], [0, 0.66]], sole, 14), [0, 0, 0], [2.0 * big, 1, 1.1 * big]);
@@ -48,7 +58,7 @@ function shoe(k: Clay, sole: Paint, body: Paint, cap: Paint, big = 1) {
   });
 }
 /** Arms: an upper sleeve, a forearm and a mitten hand with a thumb. */
-function arms(k: Clay, o: { r?: number; cuff?: Paint; glove?: Paint; sleeve?: Paint } = {}) {
+export function arms(k: Clay, o: { r?: number; cuff?: Paint; glove?: Paint; sleeve?: Paint } = {}) {
   const r = o.r ?? 1.25, sl = o.sleeve ?? top({ foot: 0.9 }), z0 = JOINT.shZ;
   pair(k, B.armL, B.armR, (s) => { const z = s * z0; k.tube([[0, 15.5, z], [0, 14, z + s * 0.1], [0, 12.35, z]], r * 1.12, sl, 10, r, true); });
   pair(k, B.foreL, B.foreR, (s) => {
@@ -60,7 +70,7 @@ function arms(k: Clay, o: { r?: number; cuff?: Paint; glove?: Paint; sleeve?: Pa
   });
 }
 /** The face: big wet eyes, heavy brows, a button nose, cheeks, a smile. Everything a little larger than life, so it reads at 40 px. */
-function face(k: Clay, o: { brow?: number; iris?: string; lid?: number; mouth?: 'smile' | 'open' } = {}) {
+export function face(k: Clay, o: { brow?: number; iris?: string; lid?: number; mouth?: 'smile' | 'open' } = {}) {
   k.b = B.head; const n0 = k.pos.length / 3;
   k.ball(0.05, 21.75, 0, 3.15, 3.2, 3.1, skin({ foot: 0.94 }), 22, 16);
   k.ball(0.75, 20.1, 0, 2.35, 1.95, 2.3, skin({ foot: 0.96 }), 20, 12);
@@ -78,7 +88,7 @@ function face(k: Clay, o: { brow?: number; iris?: string; lid?: number; mouth?: 
     k.bend([[2.98, 23.3 + (o.brow ?? 0), z - s * 0.62], [2.9, 23.5 + (o.brow ?? 0), z + s * 0.1], [2.4, 23.16 + (o.brow ?? 0), z + s * 0.9]], 0.22, hair({ foot: 1, gloss: 0 }), 6, 5, 0.12, true);
     k.ball(-0.1, 21.2, s * 3.05, 0.6, 0.85, 0.42, skin(), 8, 6);
   }
-  for (const s of [-1, 1]) k.ball(2.42, 20.55, s * 1.72, 0.42, 0.34, 0.5, skin({ c: '#ffcabb', foot: 1 }), 8, 5);
+  for (const s of [-1, 1]) k.ball(2.4, 20.55, s * 1.72, 0.34, 0.36, 0.5, skin({ c: '#ffd6ca', foot: 1 }), 9, 6);
   k.ball(3.05, 20.95, 0, 0.42, 0.38, 0.44, skin({ c: '#fff4ee', foot: 0.9 }), 8, 6);
   if (o.mouth === 'open') k.ball(2.95, 19.75, 0, 0.16, 0.24, 0.42, { c: '#7a2f3a', foot: 1 }, 8, 5);
   else k.bend([[2.86, 20.02, -0.66], [3.05, 19.74, -0.22], [3.05, 19.74, 0.22], [2.86, 20.02, 0.66]], 0.12, { c: '#9a4a4c' }, 7, 5, 0.12, true);
@@ -93,7 +103,7 @@ function band(k: Clay, x: number, z: number, r0: number, y0: number, r1: number,
   }
 }
 /** A swept lock of hair: a tapered, curved clump. */
-const lock = (k: Clay, pts: V3[], r: number, r1 = 0.25, o: Partial<Paint> = {}) => k.bend(pts, r, hair(o), 7, 8, r1, true);
+export const lock = (k: Clay, pts: V3[], r: number, r1 = 0.25, o: Partial<Paint> = {}) => k.bend(pts, r, hair(o), 7, 8, r1, true);
 
 /** The hero. Swept hair, visor pushed up, an oversized tech jacket with a lit collar, a deck on the back, bright soles, and a
  *  holo-cube that floats at the hand. Other hackers wear it in their own colours. */
@@ -156,7 +166,7 @@ export function hackerMesh(): Clay {
   for (const a of [-1, 1]) for (const b of [-1, 1]) { k.tube([P(-1, a, b), P(1, a, b)], 0.13, glow(), 4); k.tube([P(a, -1, b), P(a, 1, b)], 0.13, glow(), 4); k.tube([P(a, b, -1), P(a, b, 1)], 0.13, glow(), 4); }
   k.box(-0.42, -0.42, -0.42, 0.42, 0.42, 0.42, lit('#eafff8', { under: true }));
   held(k);
-  return k;
+  return comb(k);
 }
 
 /** The corp hunter: a wide wedge of dark armour on narrow legs, brass plates, a red mask. Reads as a threat from its outline. */
@@ -200,7 +210,6 @@ export function hunterMesh(): Clay {
   band(k, -0.15, 0, 3.66, 20.55, 3.78, 22.35, 1.1, 12, glow());
   band(k, -0.15, 0, 3.6, 20.9, 3.7, 21.7, 0.85, 10, glow(), Math.PI);
   k.tube([[0, 17.2, 0], [0, 19.4, 0]], 1.5, { c: '#15111f' }, 9);
-  k.bend([[-3.4, 23.1, 0], [-1.8, 25.2, 0], [0.6, 25.55, 0], [2.7, 24.1, 0]], 0.5, trim({ gloss: 0.8, foot: 1 }), 9, 6, 0.36, true);
   for (const s of [-1, 1]) {
     k.bend([[3.35, 22.3, 0.0], [3.2, 22.65, s * 1.35], [1.9, 23.2, s * 2.75], [0.3, 23.2, s * 3.45]], 0.55, top({ c: '#cfc6da', foot: 1 }), 8, 6, 0.35, true);
     /* visor below */
@@ -217,8 +226,17 @@ export function hunterMesh(): Clay {
     k.box(-0.4, 0.75, -0.3, 1.2, 1.35, 0.3, trim({ gloss: 0.8 })); k.box(1.2, 0.85, -0.2, 1.45, 1.25, 0.2, glow());
     k.box(0.6, -1.9, -0.32, 1.5, -0.4, 0.32, { c: PAL.plum, r: 0.2, under: true }); k.box(-2.4, 0.05, 0.4, 1.8, 0.3, 0.56, glow());
   }, [0, 0.12, -0.5]);
+  // What the eight kits add, each on a bone of its own (actors.ts KIT): a brass crest, a hood, a handler's aerials, a searchlight
+  // helmet, a cape, fuel tanks.
+  k.b = B.hatA; k.bend([[-3.4, 23.1, 0], [-1.8, 25.2, 0], [0.6, 25.55, 0], [2.7, 24.1, 0]], 0.62, trim({ gloss: 0.8, foot: 1 }), 9, 6, 0.36, true);
+  k.b = B.hatB; k.ball(-1.0, 22.3, 0, 3.95, 4.15, 4.0, legs({ foot: 0.7 }), 18, 12); k.bend([[1.9, 25.7, 0], [2.6, 24.6, 2.6], [2.1, 21.4, 3.6], [1.0, 18.6, 3.1]], 0.62, legs({ c: '#f0e8f8' }), 8, 7); k.bend([[1.9, 25.7, 0], [2.6, 24.6, -2.6], [2.1, 21.4, -3.6], [1.0, 18.6, -3.1]], 0.62, legs({ c: '#f0e8f8' }), 8, 7); k.lathe(-0.6, 0, [[4.3, 16.2], [4.1, 17.0], [3.2, 18.6]], legs(), 14, 1.1);
+  k.b = B.hatC; for (const [z, h] of [[-3.4, 30.2], [3.4, 28.4]]) { k.tube([[-0.6, 22.4, z], [-1.0, h, z * 1.12]], 0.24, { c: PAL.steel }, 5, 0.14); k.ball(-1.0, h, z * 1.12, 0.42, 0.42, 0.42, glow(), 7, 5); } k.box(-1.6, 24.7, -1.9, 1.0, 26.0, 1.9, { c: PAL.plum, r: 0.4, hi: 0.4 }); k.box(0.95, 25.0, -1.3, 1.15, 25.6, 1.3, trim({ gloss: 0.6 }));
+  k.b = B.hatD; k.at([0.2, 24.6, 0], () => { k.box(-2.9, -0.6, -2.7, 2.7, 1.3, 2.7, top({ r: 0.7, hi: 0.4 })); k.at([2.7, 0.35, 0], () => { k.lathe(0, 0, [[1.25, -0.4], [1.4, 0.5], [1.15, 0.7]], trim({ gloss: 0.7 }), 14); k.lathe(0, 0, [[1.15, 0.55], [0, 0.75]], { c: '#fff0c8', glow: '#ffe0a0', foot: 1 }, 12); }, [0, 0, -Math.PI / 2]); for (const s of [-1, 1]) k.box(-1.6, -3.2, s * 3.5 - 0.5, 1.4, 0.4, s * 3.5 + 0.5, top({ r: 0.35, hi: 0.4 })); });
+  k.b = B.prop; { const n = 10, P = (i: number, r: number, y: number): V3 => { const a = Math.PI * (0.52 + (0.96 * i) / n); return [Math.cos(a) * r - 0.6, y, Math.sin(a) * r * 1.35]; };
+    for (let i = 0; i < n; i++) for (const [r0, y0, r1, y1] of [[5.4, 4.2, 4.9, 9], [4.9, 9, 4.2, 14], [4.2, 14, 2.8, 17.3]]) k.panel(P(i, r0, y0), P(i + 1, r0, y0), P(i + 1, r1, y1), P(i, r1, y1), { c: i % 2 ? '#7e2233' : '#6a1b2b', under: true, foot: 0.8 }); k.bend([P(0, 2.9, 17.2), P(5, 2.9, 17.6), P(10, 2.9, 17.2)], 0.5, trim({ gloss: 0.6 }), 10, 6, 0.5, true); }
+  k.b = B.charm; for (const s of [-1, 1]) k.at([-5.0, 0, s * 1.75], () => { k.lathe(0, 0, [[1.0, 9.4], [1.45, 10], [1.45, 15.6], [0.8, 16.8], [0.4, 17.4], [0, 17.4]], { c: PAL.clay, hi: 0.35, gloss: 0.4 }, 12); k.lathe(0, 0, [[1.5, 12.2], [1.52, 12.3], [1.52, 13.2], [1.5, 13.3]], { c: PAL.cream }, 12); }); k.bend([[-5.0, 16.9, 1.75], [-3.0, 18.4, 3.6], [0.6, 15.4, 5.4], [1.2, 11, 4.2]], 0.32, { c: PAL.ink }, 8, 5);
   held(k);
-  return k;
+  return comb(k);
 }
 
 /** A citizen: soft knitwear, a scarf, a satchel and a coffee-shop posture. No neon but the earbud, so nobody mistakes them. */
@@ -255,7 +273,7 @@ export function citizenMesh(): Clay {
   k.lathe(-2.15, 0, [[1.0, 24.0], [1.1, 24.3], [0.95, 24.55]], trim(), 9);
   k.ball(0.35, 21.0, 3.45, 0.3, 0.45, 0.25, glow(), 6, 4);
   held(k);
-  return k;
+  return comb(k);
 }
 
 /** Second citizen: a puffer jacket cropped at the hip, a peaked cap, headphones round the neck and a backpack. */
@@ -279,7 +297,7 @@ export function jacketMesh(): Clay {
   k.at([2.3, 23.2, 0], () => { k.lathe(0, 0, [[1, -0.2], [1, 0.12], [0.92, 0.25], [0, 0.6]], trim({ c: '#d8d0d0', under: true }), 20); }, [0, 0, -0.1], [2.95, 1, 2.9]);
   k.ball(-0.2, 25.8, 0, 0.35, 0.25, 0.35, { c: PAL.cream }, 6, 4);
   held(k);
-  return k;
+  return comb(k);
 }
 /** Third citizen: a knitted jumper over a full, swinging skirt, long loose hair and a big shopping bag with greens in it. */
 export function skirtMesh(): Clay {
@@ -307,11 +325,11 @@ export function skirtMesh(): Clay {
   lock(k, [[2.35, 24.4, -0.6], [2.0, 24.6, 1.3], [1.0, 22.6, 3.1], [0.6, 18.8, 3.0]], 0.95, 0.35); lock(k, [[2.3, 24.4, -0.5], [1.7, 24.2, -2.0], [0.8, 22.4, -3.2], [0.5, 18.8, -3.0]], 0.9, 0.35);
   k.at([-0.3, 24.2, 0], () => { const n = 12; k.tube(Array.from({ length: n }, (_, i) => { const t = -1.45 + (2.9 * i) / (n - 1); return [0, Math.cos(t) * 1.75 - 0.05, Math.sin(t) * 3.2] as V3; }), 0.3, trim(), 6); });
   held(k);
-  return k;
+  return comb(k);
 }
 
 /** Whatever a pose puts in the hand (cup, phone, food, paper): one friendly takeaway cup, sized per frame. */
-function held(k: Clay) {
+export function held(k: Clay) {
   k.b = B.held;
   k.lathe(0, 0, [[0.62, -0.9], [0.85, 0.9], [0, 0.95]], { c: PAL.cream, under: true }, 9);
   k.lathe(0, 0, [[0.76, -0.2], [0.9, 0.35], [0.86, 0.4]], { c: PAL.clay }, 9);

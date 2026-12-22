@@ -2,7 +2,7 @@
 
 Cyberpunk meets The Sims. A warm dollhouse full of small lives, standing in a wet neon city. **Charming first, gritty second.**
 
-The look is a trial behind a switch, **off by default**. Turn it on in the web app with `?look=dollhouse`, or with `localStorage.stc_look = 'dollhouse'`. Rules, walkable cells, hit shapes, sight and roof heights are the same in both looks.
+The look is a trial behind a switch, **off by default**. Turn it on in Settings, "New look" (web and apps; shown only where the device can draw it), or in the web app with `?look=dollhouse`. Rules, walkable cells, hit shapes, sight and roof heights are the same in both looks.
 
 ## 1. Rules that win every argument
 
@@ -142,7 +142,7 @@ Six rounds, each scored by a fresh reviewer who saw only the pictures and this g
 
 The target was 8 everywhere. Silhouette, craft and readability stopped at 7.5. After round 6 four small fixes went in without a new score: more night light on people, a smaller cap, a darker roof duct, a simpler cat sign.
 
-Still open from round 6: large plazas are sparse, citizens need idle poses and more builds, lamps can stand in front of hiding places, wires cross open squares, hair is still a little plastic.
+This was the trial's one corner. For the whole city see the section "City" at the end. Still open then: large plazas are sparse, citizens need idle poses and more builds, lamps can stand in front of hiding places, wires cross open squares, hair is still a little plastic.
 
 ## 14. Frame cost
 
@@ -159,15 +159,13 @@ Not tested on a real phone. People need float textures read in the vertex shader
 
 ## 15. What a full rollout takes
 
+Built since, behind the same switch: vehicles, greenery, rooms, every shop kind, all 12 districts, citizens, title scene, portraits, a lower-detail set for phones and the setting. What is left:
+
 | Step | Size |
 |---|---|
-| Run it on one iPhone and one mid-range Android; add a lower-detail set of people if frames drop | small, do first |
-| Model what still uses today's boxes: other vehicles, hedges, fences, metro, trees, playgrounds, birds, home and office rooms | large |
-| Shop fronts and interiors for each shop kind beyond the café | medium |
-| The other districts' palettes and landmarks | medium |
-| Citizens: six more outfits, builds, idle poses, today's hats, canes and capes | medium |
-| Title scene, portraits and crew pictures in the same look | medium |
-| A setting in the native apps (today the switch exists on web only) | small |
+| Run it on one real iPhone and one mid-range Android | small, do first |
+| New character models, once a direction is picked | large |
+| Turn it on for everyone | one line in `look.ts`, the owner's decision |
 
 ## 16. Icons
 
@@ -276,3 +274,46 @@ Scores by a fresh reviewer each round who saw only still pictures (8 = would shi
 | 6 | 7.5 | 7.5 | 7.5 | 7.5 | 8 | 7 | 7.5 |
 
 Cost at 390 × 844 @2x against the look before this section: 5 more draw calls and 0.3 % more triangles in a quiet street, 20 more draws and 2 % with seven hacks on, 6 to 9 % more time per frame in a software renderer. Not measured on a phone.
+
+## 21. City
+
+Everything outdoors beyond the first corner, the rooms, and the crew's hideout.
+
+| Rule | How | Code |
+|---|---|---|
+| A district is a recipe, not a new kit | Walls, roofs, trim, wood, leaves, paving, sign icons, window shape, roof shapes and one landmark. A district adds rows, never new building code | `districts.ts`, `landmarks.ts` |
+| One landmark each, seen first | It stands on the district's peak and is the only thing that tall there | `landmarks.ts` |
+| Roofs you can walk stay flat and clear | Shape goes to the two back edges (`crest`), the back corner (`hut`, `spike`) and the skirt over the wall (`eave`). Only roofs nobody can reach get gables, domes, glass | `rooftops.ts` |
+| The other city shows through | About one house in eight is clad dark with a neon figure, six patterns | `facade.ts` `club` |
+| A sunken block is a lid, not a hole | Its roof's colour, dusty, with a painted border and one flat fitting | `town.ts` `cap` |
+| Rides are amber | Cables glow at night; nothing else in the street is a long amber line | `render3d.ts` `roofGear` |
+| A crown is one mass | Balls pushed into each other are lit as one round shape (`melt`) | `nature.ts` |
+| The district is a toy on a table | A wooden tray with brass corners on a cutting mat | `town.ts` `base`, `fx3d.ts` |
+| Rooms show who lives there | Furnished by kind. The house you sleep in opens fully | `rooms.ts` |
+| Vehicles share one body language | Same footprint, speed and seats as before | `vehicles.ts` |
+
+**Phones** draw a lighter set: `Opts3D.detail` 0.62 cuts round shapes coarser and drops small bevels; people get the same cut. **A device that can't read float textures in the vertex shader** never sees the switch: `canDollhouse()` draws one test pixel and checks it.
+
+**Changing the switch** changes the city at once. Menus take their colours when the app loads, so they follow at the next start (`mobile/index.ts`).
+
+Six rounds, scored by fresh reviewers who saw only pictures and this guide:
+
+| Round | Cohesion | Silhouette | Colour | Craft | Cyberpunk meets Sims | Readability | Average |
+|---|---|---|---|---|---|---|---|
+| 1 | 8 | 7 | 7.5 | 7.5 | 7.5 | 7 | 7.4 |
+| 2 | 8 | 7.5 | 8 | 7.5 | 7.5 | 7 | 7.6 |
+| 3 | 8.5 | 7.5 | 8 | 7.5 | 8 | 7.5 | 7.8 |
+| 4 | 8.5 | 7.5 | 8 | 7.5 | 8 | 7.5 | 7.8 |
+| 5 | 8.5 | 7.5 | 8 | 7.5 | 8 | 7.5 | 7.8 |
+| 6 (final) | 8.5 | 7.5 | 8 | 7.5 | 8 | 7.5 | 7.8 |
+
+The target was 8 everywhere. Silhouette, craft and readability stopped at 7.5. Still open: low districts repeat the same flat box between landmarks, warm shop floors swallow warm-dressed citizens on a phone, big squares are plain, a fence stays tall beside a sunken block, a faded tree shows its inner balls.
+
+Cost per frame, whole district in view, no graphics chip available (counts, not milliseconds):
+
+| | Trial look on `main` | City |
+|---|---|---|
+| Desktop, 1100 x 760, 12 districts: draw calls | 39 to 49 | 42 to 53 |
+| Desktop: triangles | 273k to 386k | 324k to 479k |
+| Phone set, 390 x 844: draw calls | | 26 to 30 |
+| Phone set: triangles (full set on the same view: 238k to 254k) | | 174k to 200k |

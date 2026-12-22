@@ -6,6 +6,9 @@ import * as THREE from 'three';
 import { NEON } from './neon';
 import { DoorSide, HIDEOUT_SEATS, HIDEOUT_TABLE } from './story';
 import { t } from './i18n';
+import { dollhouse } from './dollhouse/look';
+import { withDetail } from './dollhouse/clay';
+import { hideoutParts } from './dollhouse/hideout';
 
 export type RGB = [number, number, number];
 export type Part = { pos: number[]; col: number[]; idx: number[] };
@@ -96,14 +99,20 @@ export const traceStep = (tm: number): number => (tm >= 100 ? 100 : Math.floor(t
 /** The set as three.js objects; one group, moved to the door and sunk with `sink`. */
 export class Stage3D {
   readonly group = new THREE.Group();
-  private mats: Record<'ledA' | 'ledB' | 'door' | 'beacon', THREE.MeshBasicMaterial>;
+  /** Which look the set was built in; it is rebuilt when that changes (dollhouse/hideout.ts has the other one). */
+  private doll = false;
+  private mats!: Record<'ledA' | 'ledB' | 'door' | 'beacon', THREE.MeshBasicMaterial>;
   private sticks: THREE.Mesh[] = [];
   private doors: { e: THREE.Mesh; s: THREE.Mesh } | null = null;
   private shards: THREE.Mesh[] = [];
   private screen: { c: { width: number; height: number; getContext(k: '2d'): CanvasRenderingContext2D | null }; tex: THREE.Texture; key: string } | null = null;
-  private screenMat: THREE.MeshBasicMaterial;
-  constructor(private tex: { surface: () => { width: number; height: number; getContext(k: '2d', o?: unknown): CanvasRenderingContext2D | null }; texture: (s: never) => THREE.Texture; refresh: (tm: THREE.Texture, s: never) => void }) {
-    const P = stageParts(), mk = () => new THREE.MeshBasicMaterial({ vertexColors: true });
+  private screenMat!: THREE.MeshBasicMaterial;
+  /** Dollhouse look: seen close, so cut finer than the street; the renderer lowers it for phones. */
+  detail = 1.35;
+  constructor(private tex: { surface: () => { width: number; height: number; getContext(k: '2d', o?: unknown): CanvasRenderingContext2D | null }; texture: (s: never) => THREE.Texture; refresh: (tm: THREE.Texture, s: never) => void }) { this.build(); }
+  private build() {
+    this.doll = dollhouse();
+    const P = this.doll ? withDetail(this.detail, hideoutParts) : stageParts(), mk = () => new THREE.MeshBasicMaterial({ vertexColors: true });
     const add = (p: Part, m: THREE.Material) => { const o = new THREE.Mesh(geo(p), m); o.frustumCulled = false; this.group.add(o); return o; };
     add(P.solid, mk()); add(P.floorGrid, mk());
     this.mats = { ledA: mk(), ledB: mk(), door: mk(), beacon: mk() };
@@ -152,6 +161,7 @@ export class Stage3D {
     const g = this.group;
     g.visible = !!f && f.sink < 0.999;
     if (!f || !g.visible) return false;
+    if (this.doll !== dollhouse()) { this.dispose(); this.build(); g.visible = true; }
     g.position.set(f.ox, 0, f.oz);
     g.scale.y = Math.max(0.001, 1 - f.sink);
     this.paint(traceStep(f.trace), f.alarm, f.screen);
