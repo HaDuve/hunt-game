@@ -1,7 +1,7 @@
 // Isometric pseudo-3D renderer for the survival PoC. Draws one district on a canvas:
 // ground tiles, extruded buildings, props, animated people, bubbles, fog and night light.
 // Original art: flat-shaded boxes and simple vector figures, no sprites.
-import { CITY, District, EDGE, GATES, LOOKS, Look as BlockLook, OUTWARD, Side } from './city';
+import { CITY, District, EDGE, GATES, LOOKS, Look as BlockLook, OUTWARD, Side, onStreetLine, roadAxis } from './city';
 import { Cell, Pos, SCALE, cellOf, doorFacing, openSides, roomAt } from './world';
 import { spotToCell } from './gpsPin';
 import { fenceLinks as fenceRuns, GATE_POLE, gatePosts, gateRunsNS, hash, isHedge as hedgeAt, junkCell, parkClutter, treesAt, wallJunk } from './props';
@@ -30,12 +30,16 @@ import { smokeSprites } from './smoke2d';
 import type { TitleScene } from './titleScene';
 import { edgeFade, walkerFade, walkerSink } from './transit';
 import type { LightSource } from './night';
-import { RIDE, VEH, drawnAt, partCorners, riderOf, vehFade, vehParts, type Vehicle } from './traffic';
+import { RIDE, VEH, VEH_PAINT, drawnAt, partCorners, riderOf, vehFade, vehParts, type Vehicle } from './traffic';
 import { BinSide, PEEK, binEdge, peekSees, BODY, CLUES, DURATION, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, npcInBed, runnerHidden, CALL, nightK as nightOf, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH, roofs, sees, traversal, onRoof, roofHeat, huntHere, hunterRuns, runningOn, onboardK, type Onboard } from './sim';
 import { searchRadius } from './pursuit';
 import { drawHacks } from './hackFx';
 import { JOKER_FX } from './jokers';
 import { t } from './i18n';
+import { dollhouse } from './dollhouse/look';
+import { kerbs, paintGround } from './dollhouse/ground';
+import type { Person, Van } from './dollhouse/actors';
+import type { Town } from './dollhouse/town';
 // ---------- render state: everything the renderer remembers, in one place with one reset ----------
 const freshState = () => ({
   // Set up by the app (or a test): survives every reset.
@@ -2259,7 +2263,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     });
   }
   // Traffic (decision 188): cars, taxis, vans and bikes on the streets, with their lights on at night.
-  const vehs3: VehFrame[] = [];
+  const vehs3: VehFrame[] = [], vans: Van[] = [], modelVans = use3 && dollhouse();
   if (!s.travel && s.traffic?.d === s.d) for (const veh of s.traffic.cars) {
     if (!inLid(veh.pos)) continue;
     const fa = fadeOf(`v${veh.id}`, seen(veh.pos), now, dtMs) * vehFade(s.d, veh, s.t);
@@ -2270,7 +2274,11 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     sprites.push({
       depth: cc.x + cc.y,
       draw: () => {
-        if (use3) vehs3.push({ parts, alpha: fa });
+        if (modelVans && veh.kind === 'van') {
+          // The dollhouse van is a model with its own soft shade (dollhouse/actors.ts).
+          const [body, stripe] = VEH_PAINT.van[veh.paint % VEH_PAINT.van.length];
+          vans.push({ x: cc.x, y: cc.y, dir: veh.dir, body, stripe, alpha: fa, lamp: nightK > 0.3 ? 1 : 0, hazard: alarm, seed: veh.id });
+        } else if (use3) vehs3.push({ parts, alpha: fa });
         else vehicle2D(ctx, v, parts, fa, nightK);
         const p = toScreen(v, cc.x, cc.y), top = (VEH[veh.kind].tall ? 1.4 : 0.9) * v.tw * 0.2;
         if (alarm) overlays.push(() => { ctx.save(); ctx.globalAlpha = fa * (blink ? 1 : 0.55); plate(ctx, p.x, p.y - top - 10 * scale, t('ALARM'), scale, NEON.danger, 'bang'); ctx.restore(); });
@@ -2317,7 +2325,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
           const pulse = 1 + Math.sin(now / 350) * 0.06;
           ctx.fillStyle = `rgba(${col},0.22)`; ctx.strokeStyle = `rgba(${col},0.95)`; ctx.lineWidth = 2;
           ctx.beginPath(); ctx.ellipse(p.x, p.y, 11 * scale * pulse, 5.5 * scale * pulse, 0, 0, 7); ctx.fill(); ctx.stroke();
-          if (use3 && !s.stay) people.push({ x: cc.x, y: cc.y, z: me.h + sink, look: rlook, a, seed: 0.31, o: { lying: !!r.sleep, big: true, hood: RS.runnerHood, pose: rp, alpha: ra } });
+          if (use3 && !s.stay) people.push({ x: cc.x, y: cc.y, z: me.h + sink, look: rlook, a, seed: 0.31, o: { me: true, lying: !!r.sleep, big: true, hood: RS.runnerHood, pose: rp, alpha: ra } });
           else if (!use3) figure(ctx, v, p, rlook, a, 0.31, { lying: !!r.sleep, big: true, hood: RS.runnerHood, pose: rp, alpha: ra });
         }
         const susp = Math.max(0, ...huntersHere(s).map((h) => h.suspicion));
@@ -2349,13 +2357,13 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   const beams = nightK > 0 ? huntersHere(s).filter((h) => torchOn(s, h) && (seen(h.pos) || Math.hypot(h.pos.x - r.pos.x, h.pos.y - r.pos.y) < 70)).map((h) => ({ h, fan: beamFan(s, h) })) : [];
   if (use3) {
     RS.R3!.frame(scene3D(d), {
-      w: v.w, h: v.h, tw: v.tw, camX: v.cam.x, camY: v.cam.y, cy: v.cy, nightK, blackout: RS.blackoutNow, caught: v.caught, now, dt: dtMs, figs: atlas3(v, people), fog: RS.fogBuf, fogKey: RS.fogKey,
+      w: v.w, h: v.h, tw: v.tw, camX: v.cam.x, camY: v.cam.y, cy: v.cy, nightK, blackout: RS.blackoutNow, caught: v.caught, now, dt: dtMs, figs: dollhouse() ? shadows3(v, people) : atlas3(v, people), people: dollhouse() ? inFrame(v, people) : undefined, fog: RS.fogBuf, fogKey: RS.fogKey,
       binLid: RS.binOpen ? { ...RS.binOpen, lift: PEEK_ANIM.lift } : null,
-      walls: RS.wallN, kind: d.kind, smoke, calm: !!v.calm, vehicles: vehs3, ...(v.scene ? { wet: v.scene.wet, rain: v.scene.rain } : weatherAt(s.t)), hour: v.scene ? v.scene.hour : (s.t / 60) % 24,
+      walls: RS.wallN, kind: d.kind, smoke, calm: !!v.calm, vehicles: vehs3, vans, ...(v.scene ? { wet: v.scene.wet, rain: v.scene.rain } : weatherAt(s.t)), hour: v.scene ? v.scene.hour : (s.t / 60) % 24,
     });
   }
   // 3D lights the night itself; a lighter veil of the same darkness keeps the rules' light and shadow readable (decision 99).
-  if (nightK > 0) nightShade(ctx, v, s, use3 ? nightK * NIGHT3D : nightK, lights, [...beams.map((b) => fanToScreen(v, b.fan)), ...(lid ? [lid.fan(v)] : [])]);
+  if (nightK > 0) nightShade(ctx, v, s, use3 ? nightK * (dollhouse() ? 0.2 : NIGHT3D) : nightK, lights, [...beams.map((b) => fanToScreen(v, b.fan)), ...(lid ? [lid.fan(v)] : [])]);
   else if (RS.blackoutNow && !use3) { ctx.fillStyle = 'rgba(4,6,18,0.45)'; ctx.fillRect(0, 0, v.w, v.h); }
   if (!use3) rain2D(ctx, v, v.scene ? v.scene.rain : weatherAt(s.t).rain, now);
   for (const b of beams) drawBeam(ctx, v, s, b.h, b.fan, inBeam(s, b.h, r.pos) && !runnerHidden(s), now);
@@ -2515,7 +2523,7 @@ function drawStage(ctx: CanvasRenderingContext2D, v: View, s: SimState, d: Distr
     for (let i = people.length - 1; i >= 0; i--) if (underRoof(d, { x: people[i].x * SCALE - 0.5, y: people[i].y * SCALE - 0.5 })) people[i] = { ...people[i], o: { ...people[i].o, alpha: 0 } };
   }
   RS.R3!.frame(scene3D(d), {
-    w: v.w, h: v.h, tw: v.tw, camX: v.cam.x, camY: v.cam.y, cy: v.cy, nightK: st.light?.night ?? 0.4, blackout: false, now, dt: dtMs, figs: atlas3(v, people), fog: RS.fogBuf, fogKey: RS.fogKey,
+    w: v.w, h: v.h, tw: v.tw, camX: v.cam.x, camY: v.cam.y, cy: v.cy, nightK: st.light?.night ?? 0.4, blackout: false, now, dt: dtMs, figs: dollhouse() ? shadows3(v, people) : atlas3(v, people), people: dollhouse() ? inFrame(v, people) : undefined, fog: RS.fogBuf, fogKey: RS.fogKey,
     walls: RS.wallN, kind: d.kind, hour: st.light?.hour ?? STAGE_HOUR,
     stage: { ox: st.ox, oz: st.oz, trace: f.trace, alarm: f.alarm, sticks: f.sticks, door: st.door, side: st.side, sink: f.sink, now, screen: f.screen, shards: f.shards },
   });
@@ -2563,6 +2571,15 @@ export function headPartsFor(app: Appearance | undefined, nemesis: boolean, look
   let p = RS.headCache.get(k);
   if (!p) { p = headParts(app, nemesis, look, hood); if (RS.headCache.size > 500) RS.headCache.clear(); RS.headCache.set(k, p); }
   return p;
+}
+/** The people on screen this frame, nearest last, at most as many as the renderer draws. */
+const inFrame = (v: View, all: Fig[]): Person[] => all.filter((f) => { const p = toScreen(v, f.x, f.y); return p.x > -v.tw && p.x < v.w + v.tw && p.y > -v.tw && p.y < v.h + v.tw; })
+  .sort((p, q) => p.x + p.y - (q.x + q.y)).slice(-60);
+/** The dollhouse look poses real models (dollhouse/actors.ts): the sheet only keeps where people stand, for their shadows. */
+function shadows3(v: View, all: Fig[]) {
+  if (!RS.atlas) { RS.atlas = RS.makeLayer(); RS.atlas.width = RS.atlas.height = 2; }
+  RS.atlasWho = '';
+  return { canvas: RS.atlas, cols: 1, rows: 1, at: inFrame(v, all).filter((f) => (f.o.alpha ?? 1) > 0.5).map((f) => ({ x: f.x, y: f.y, z: f.z ?? 0 })), fresh: false, hidden: true };
 }
 /** Draw every visible person with the 2D `figure` into one sheet; the 3D renderer shows each cell as a lit, camera-facing sprite. */
 function atlas3(v: View, all: Fig[]) {
@@ -2656,16 +2673,23 @@ export function propBoxes(d: District, x: number, y: number): RecBox[] {
 }
 /** Everything static in a district, described once: ground texture, buildings, and every box the prop functions draw. */
 function scene3D(d: District): Scene3D {
-  const key = `${d.id}|${d.key}|${Object.keys(d.gates).join('')}`;
+  const key = `${d.id}|${d.key}|${Object.keys(d.gates).join('')}${dollhouse() ? '|dollhouse' : ''}`;
   if (RS.scene3?.key === key) return RS.scene3;
   const g = d.grid, rows = g.rows, th0 = THEMES[d.kind], CW = g.CW, CH = g.CH;
   // Ground: the 2D ground painter, un-projected so it lands top-down in a texture.
-  const R = RS.R3?.groundRes ?? 64, c = RS.makeLayer();
+  const R0 = RS.R3?.groundRes ?? 64, R = dollhouse() && R0 === 64 ? 96 : R0, c = RS.makeLayer();
   c.width = CW * R; c.height = CH * R;
   const gx = c.getContext('2d')!, fv: View = { w: 0, h: 0, tw: 64, cam: { x: 0, y: 0 }, cy: 0, top: 0, bottom: 0 };
   gx.setTransform(R / 64, -R / 64, (2 * R) / 64, (2 * R) / 64, 0, 0);
   for (let y = 0; y < CH; y++) for (let x = 0; x < CW; x++) ground(gx, fv, d, x, y, rows[y][x] as Cell);
-  const surf = decals3(gx, d, R);
+  const surf = decals3(gx, d, R), doll = dollhouse(), town: Town | undefined = doll ? { props: [], rooms: [], kerbs: [], corners: [] } : undefined;
+  if (town) {
+    // Dollhouse look: streets are the lines cars drive on; other open cells are paved squares (visual only).
+    const road = (x: number, y: number) => (rows[y]?.[x] === '.' || rows[y]?.[x] === 'G') && onStreetLine(x, y);
+    const plan = { rows, CW, CH, road, axis: roadAxis, shop: (x: number, y: number) => isShop(d, x, y) };
+    paintGround(gx, R, plan); Object.assign(town, kerbs(plan));
+    for (let y = 0; y < CH; y++) for (let x = 0; x < CW; x++) if (surf[y * CW + x] === 0 && !road(x, y)) surf[y * CW + x] = 1;
+  }
   // Props: run the 2D prop functions against a blank context and keep the boxes they draw.
   const fake = blankCtx();
   const rv: View = { ...fv, tw: 5 };
@@ -2689,6 +2713,7 @@ function scene3D(d: District): Scene3D {
         });
         if (doorL) neon.push({ x: x + 0.5, y: y + 1.3, color: rm.stripe });
         if (doorR) neon.push({ x: x + 1.3, y: y + 0.5, color: rm.stripe });
+        if (town && shop && roomAt(rows, x, y) === 'c') { town.rooms.push({ x, y, tm, open: openSides(rows, x, y) }); continue; }
         if (shop) { roomWalls(fake, rv, d, x, y, 1, true); roomWalls(fake, rv, d, x, y, 1, false); }
         if (shop && tm !== 'd') interior(fake, rv, x, y, tm, 1);
         for (let i = first; i < boxes.length; i++) boxes[i].o = i - first;
@@ -2696,11 +2721,16 @@ function scene3D(d: District): Scene3D {
       }
       if (tm === 'P') for (const { u, w, seed } of treesAt(x, y)) trees.push({ x: x + u, y: y + w, seed });
       scatter3(d, x, y, tm, boxes, balls);
-      useProps(fake, rv, x, y, tm, boxes, balls, signs);
+      if (town && (tm === 'B' || tm === 'b' || tm === 'T' || tm === 'K' || tm === 'C' || tm === 'F' || tm === 'V' || tm === 'W')) {
+        town.props.push({ kind: tm, x, y });
+        if (tm === 'F') balls.push({ x: x + 0.5, y: y + 0.5, z: 1.25 * SHW, rx: 0.05, ry: 0.12, color: '#bee6ff' });
+        if (tm === 'T') signs.push({ x: x + 0.5, y: y + 0.5, z: 2.65 * SHW, text: WORLD_SIGN.phone, size: 0.14 });
+        if (tm === 'K') signs.push({ x: x + 0.57, y: y + 0.55, z: 1.85 * SHW, text: WORLD_SIGN.clothes, size: 0.13 });
+      } else useProps(fake, rv, x, y, tm, boxes, balls, signs);
       const bush = (px: number, py: number) => { planter(fake, rv, px, py); balls.push({ x: px + 0.11, y: py + 0.11, z: 0.45 * SHW, rx: 0.06 / KX, ry: 0.06 / KX, color: '#4c9a4a', sway: 0.25 }); };
       if (tm === 'H') bush(x + 0.2, y + 0.2);
       if (tm === 'O') { bush(x + 0.15, y + 0.6); bush(x + 0.6, y + 0.15); }
-      if (tm === 'W') crates(fake, rv, x, y);
+      if (tm === 'W' && !town) crates(fake, rv, x, y);
       if (tm === 'f') {
         fence(fake, rv, d, x, y);
         if (isHedge(d, x, y)) for (const [x0, y0, x1, y1] of fenceLinks(d, x, y)) for (let i = 0; i <= 4; i++) balls.push({ x: x + x0 + (x1 - x0) * (i / 4), y: y + y0 + (y1 - y0) * (i / 4), z: 1.05 * SHW, rx: 0.1, ry: 0.07, color: hash(x + i, y, 4) < 0.5 ? '#5aa04e' : '#529648', sway: 0.2 });
@@ -2721,7 +2751,7 @@ function scene3D(d: District): Scene3D {
     }
   RS.REC = null;
   const rf = roofsOf(d);
-  return (RS.scene3 = { key, CW, CH, ground: c, glassy: th0.glass, boxes, blds, balls, signs, trees, lamps, neon, surf, gear: { ladders: rf.ladders, cables: rf.cables, hatches: rf.hatches, spots: rf.spots } });
+  return (RS.scene3 = { key, CW, CH, ground: c, glassy: th0.glass, boxes, blds, balls, signs, trees, lamps, neon, surf, town, gear: { ladders: rf.ladders, cables: rf.cables, hatches: rf.hatches, spots: rf.spots } });
 }
 /**
  * 3D only: what each cell's surface is (0 street, 1 paved, 2 grass, 3 solid building, 4 room), and wear painted onto the

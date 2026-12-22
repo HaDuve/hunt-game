@@ -4,6 +4,7 @@
 // Native builds never import this file: they stay on the 2D renderer through Skia.
 import { set3D } from './render';
 import { Renderer3D } from './render3d';
+import { setDollhouse, wantsDollhouse } from './dollhouse/look';
 
 /** Players (or support) can force the classic 2D look: localStorage `stc_gfx` = `2d`. */
 const wants2D = () => { try { return localStorage.getItem('stc_gfx') === '2d'; } catch { return false; } };
@@ -20,6 +21,8 @@ export function start3D(canvas: HTMLCanvasElement): (() => void) | null {
     if (!document.createElement('canvas').getContext('webgl2')) return null;
     r = new Renderer3D(canvas);
   } catch { return null; }
+  // The "dollhouse" art trial is off unless asked for (?look=dollhouse).
+  setDollhouse(wantsDollhouse());
   set3D(r);
   // A lost GPU context (tab in the background on a low-memory phone) falls back to 2D for the rest of the session.
   const lost = (e: Event) => { e.preventDefault(); set3D(null); canvas.style.display = 'none'; };

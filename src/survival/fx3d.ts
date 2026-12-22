@@ -40,6 +40,8 @@ export type FxFrame = {
   smoke?: SmokeFx[];
   /** Reduced motion: the cloud fades in and out but does not roll. */
   calm?: boolean;
+  /** Dollhouse look: thinner haze and smaller rain rings, so night keeps its darks and people stand clear. */
+  clear?: boolean;
 };
 /** The parts of render3d's Scene3D that fxSceneFrom() reads (declared here so this file does not import render3d.ts). */
 export type FxSceneSource = {
@@ -155,7 +157,7 @@ const RAIN_F = /* glsl */ `
 
 // Rings on the ground: rain splashes (small, quick) and puddle ripples (every fourth: wide, slow, double ring).
 const RING_V = /* glsl */ `
-  attribute vec4 aSeed; varying vec2 vUv; varying vec4 vP; varying vec3 vLit;
+  attribute vec4 aSeed; varying vec2 vUv; varying vec4 vP; varying vec3 vLit; uniform float uRing;
   ${COMMON}
   void main() {
     float big = step(aSeed.w, 0.25);
@@ -164,10 +166,10 @@ const RING_V = /* glsl */ `
     float cyc = floor(t), ph = fract(t);
     vec2 rs = fract(aSeed.xy + cyc * vec2(0.7548, 0.5698));
     vec2 g = wrapAB(rs, uBox.xy, uBox.z);
-    float size = mix(0.07 + 0.17 * ph, 0.22 + 0.3 * ph, big);
+    float size = mix(0.07 + 0.17 * ph, 0.22 + 0.3 * ph, big) * uRing;
     vec3 p = vec3(g.x + position.x * size * 2.0, 0.012, g.y + position.y * size * 2.0);
     gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
-    float a = (1.0 - ph) * (1.0 - ph) * smoothstep(0.0, 0.2, uWet) * mix(1.0, 0.6, big);
+    float a = (1.0 - ph) * (1.0 - ph) * smoothstep(0.0, 0.2, uWet) * mix(1.0, 0.6, big) * uRing;
     if (roofAt(g) > 0.01 || inGrid(g) < 0.5) { a = 0.0; ${OFF} }
     vUv = position.xy * 2.0; vP = vec4(ph, big, a, aSeed.x);
     vLit = litAt(g);
@@ -608,7 +610,7 @@ export class Fx3D {
     const black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); black.needsUpdate = true;
     this.u = {
       uTime: { value: 0 }, uCam: { value: new THREE.Vector2() }, uBox: { value: new THREE.Vector4(8, 16, 0, 0) }, uPx: { value: new THREE.Vector2(0.005, 0.0025) }, uPt: { value: 1 },
-      uNight: { value: 0 }, uWet: { value: 0 }, uLampK: { value: 0 }, uHaze: { value: 0 }, uDay: { value: 1 }, uGain: { value: 1 },
+      uNight: { value: 0 }, uWet: { value: 0 }, uLampK: { value: 0 }, uHaze: { value: 0 }, uDay: { value: 1 }, uGain: { value: 1 }, uRing: { value: 1 },
       uWind: { value: new THREE.Vector2() }, uDrift: { value: new THREE.Vector2() }, uGrid: { value: new THREE.Vector2(1, 1) },
       uLit: { value: black }, uHgt: { value: black }, uNoise: { value: this.noise },
     };
@@ -851,7 +853,7 @@ export class Fx3D {
     u.uNight.value = k; u.uWet.value = wet; u.uLampK.value = lampK; u.uDay.value = day; u.uGain.value = this.gain;
     // Haze: thin at night and dusk, thicker in rain, none on a clear day.
     const haze = Math.min(1, 0.5 * k + 0.3 * dusk + 0.75 * wet);
-    u.uHaze.value = haze;
+    u.uHaze.value = f.clear ? haze * 0.12 : haze; u.uRing.value = f.clear ? 0.55 : 1;
     const fc = this.fog.setRGB(0.5, 0.54, 0.6).lerp(TMP.setRGB(0.1, 0.12, 0.3), k).lerp(TMP.setRGB(0.5, 0.3, 0.3), dusk * 0.5);
     (o.uFogCol.value as THREE.Vector3).set(fc.r, fc.g, fc.b);
     o.uCloud.value = 0.0 * day * (1 - wet); // the world shader already draws cloud shadows; this layer stays off to avoid doubling
