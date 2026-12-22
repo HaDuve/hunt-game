@@ -69,7 +69,8 @@ export function step(m: Mover, speed: number, dt: number) {
 /** Solid people (owner, Dec 2026): locals and the other hackers each stand on their own tile. You can't walk through or
  *  shove them, and bumping into one is not an event (no reaction, no mood): you slide round them, and they wait for you or
  *  for each other. Held up `side` minutes, a walker steps round; after `pass` minutes (a dead end, two people face to face
- *  in a doorway) they squeeze past, so nobody is ever stuck. Hunters aren't solid: a grab has to land. `car`: a vehicle
+ *  in a doorway) they squeeze past, so nobody is ever stuck. Hunters and runners (you and the other hackers) are solid to
+ *  each other too (owner QA, Dec 2026); a grab still lands, since GRAB_RANGE reaches past the tile next to you. `car`: a vehicle
  *  in traffic is solid this far round its outline (tiles). `jam`: minutes of stepping round each other before someone
  *  squeezes past anyway, draining at `jamDrain` a minute while they walk freely. */
 export const BODIES = { side: 0.6, pass: 4, car: 0.35, jam: 3, jamDrain: 0.1 };
@@ -81,22 +82,32 @@ function solidPeople(s: SimState): Mover[] {
   for (const x of s.rivals ?? []) if (x.d === s.d && x.body) out.push(x.body);
   return out;
 }
-/** Someone other than `self` stands on tile `p` (you count too, unless you're `self`). */
+/** Hunters standing on the street in this district (not mid-climb): solid to runners. */
+const streetHunters = (s: SimState) => huntersHere(s).filter((h) => !hz(h) && !h.climb);
+const runnerHere = (s: SimState) => !onRoof(s) && !runnerHidden(s) && !s.runner.sleep;
+/** Someone other than `self` stands on tile `p` (you count too, unless you're `self`). Hunters only block runners. */
 export function solidAt(s: SimState, p: Pos, self?: Mover): boolean {
   const r = s.runner;
   // Up on a roof nobody stands in your way, and you're in nobody's.
   if (self === r && onRoof(s)) return false;
-  if (self !== r && !onRoof(s) && !runnerHidden(s) && !r.sleep && onTile(r.pos, p)) return true;
+  if (self !== r && runnerHere(s) && onTile(r.pos, p)) return true;
   // Traffic (owner QA, Dec 2026): nobody walks through a car; people wait at the curb while it passes.
   if (s.traffic && vehicleAt(s.traffic, p, BODIES.car)) return true;
-  return solidPeople(s).some((m) => m !== self && onTile(m.pos, p));
+  if (solidPeople(s).some((m) => m !== self && onTile(m.pos, p))) return true;
+  const runs = self === r || (!!self && (s.rivals ?? []).some((x) => x.body === self));
+  return runs && streetHunters(s).some((h) => onTile(h.pos, p));
+}
+/** For a hunter on the street: a runner stands on tile `p` (you, or another hacker's body here). Cars are handled apart. */
+export function runnerAt(s: SimState, p: Pos): boolean {
+  if (runnerHere(s) && onTile(s.runner.pos, p)) return true;
+  return (s.rivals ?? []).some((x) => x.d === s.d && !!x.body && !x.body.z && x.body.caughtAt === undefined && onTile(x.body.pos, p));
 }
 /** A free neighbouring tile that still heads for `to`, for stepping round someone in the way. */
-function sidestep(s: SimState, g: Grid, m: Mover, to: Pos): Pos | null {
+function sidestep(g: Grid, m: Mover, to: Pos, solid: (p: Pos) => boolean): Pos | null {
   let best: Pos | null = null, bd = Infinity;
   for (const d of DIRS8) {
     const n = { x: m.pos.x + d.x, y: m.pos.y + d.y };
-    if (!g.canStep(m.pos, n) || solidAt(s, n, m)) continue;
+    if (!g.canStep(m.pos, n) || solid(n)) continue;
     const k = dist(n, to);
     if (k < dist(m.pos, to) + 1 && k < bd) { bd = k; best = n; }
   }
@@ -104,8 +115,8 @@ function sidestep(s: SimState, g: Grid, m: Mover, to: Pos): Pos | null {
 }
 /** `step`, for someone solid among solid people: held up by whoever stands on the next tile, they step round, and squeeze
  *  past only once they've waited BODIES.pass. Someone on the last tile of the walk: they're there (as close as it gets). */
-export function walk(s: SimState, m: Mover, speed: number, dt: number) {
-  if (m.path.length && solidAt(s, m.path[0], m)) {
+export function walk(s: SimState, m: Mover, speed: number, dt: number, solid: (p: Pos) => boolean = (p) => solidAt(s, p, m)) {
+  if (m.path.length && solid(m.path[0])) {
     if (m.path.length === 1) { m.path = []; m.progress = 0; m.blocked = 0; return; }
     m.blocked = (m.blocked ?? 0) + dt;
     // Two who keep stepping round each other in a narrow spot (each wants where the other stands) build up `jam`,
@@ -114,7 +125,7 @@ export function walk(s: SimState, m: Mover, speed: number, dt: number) {
     if (m.blocked < BODIES.pass && m.jam < BODIES.jam) {
       m.progress = 0;
       if (m.blocked >= BODIES.side) {
-        const g = m === s.runner ? rgrid(s) : grid(s), end = m.path[m.path.length - 1], side = sidestep(s, g, m, m.path[1]);
+        const g = m === s.runner ? rgrid(s) : grid(s), end = m.path[m.path.length - 1], side = sidestep(g, m, m.path[1], solid);
         if (side) { m.path = [side, ...g.path(side, end)]; m.blocked = 0; step(m, speed, dt); }
       }
       return;
