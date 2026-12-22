@@ -181,6 +181,11 @@ export const TAIL = { grow: 30, speed: 1.15, clear: 10, lost: 4, back: 20, cap: 
 /** Empty streets at night (playtest feedback): hunters grow sure of anyone they see up to this much faster at full dark;
  *  near a fresh ping it takes two locals in sight, not one, to hide you, and the ping stays fresh for `LONE.nightWindow` min. */
 export const NIGHT_SUSPICION = 0.4;
+/** A lone night walker (owner QA, Dec 2026): after dark (`dark`: night ≥ this), a hunter who notices you while you are
+ *  the only person in their sight is half sure at once and tails you (same rules as `TAIL`, no ping needed). Stay calm for
+ *  `TAIL.clear` minutes and they let you go and won't tail you again for `cooldown` minutes. Fewer than `crowd` others in
+ *  their sight counts as alone. */
+export const LONE_NIGHT = { dark: 0.5, crowd: 1, cooldown: 90 };
 // PING (decision 149) lives in simCore.ts, with DAY, HUNTERS_PER_DISTRICT and GRAB_RANGE: rivals.ts needs them too.
 // RIVALS, BODY, CHATTER and the other hackers live in rivals.ts.
 /** A walk to a couch, a safehouse or a friend's car (see SimState.escort). */
@@ -325,8 +330,11 @@ export type Hunter = Mover & {
   prey?: number;
   /** Chase memory (QA notes): whether they saw you last tick, and when a radio responder last re-aimed. */
   saw?: boolean; aimAt?: number;
-  /** Tailing a lone figure in the pinged area (decision 176): since when, and when they last had them in sight. */
-  tail?: { since: number; seenAt: number };
+  /** Tailing a lone figure in the pinged area (decision 176): since when, and when they last had them in sight. `night`:
+   *  tailing a lone night walker (LONE_NIGHT), no ping involved. */
+  tail?: { since: number; seenAt: number; night?: boolean };
+  /** No tailing a lone night walker again before this game minute (LONE_NIGHT.cooldown). */
+  nightTailAfter?: number;
   /** The ping (its time) after which this hunter already tailed someone and let them go. */
   tailedPing?: number;
   /** Their part in a hunt after losing you (decision 176): pursuer, flank, block, cutoff or search. */
@@ -496,6 +504,8 @@ export type SimState = {
   blackoutUntil: number;
   /** Which night the flashlights were handed out for (decision 100). */
   torchNight: number;
+  /** Which night the player was first told why a hunter tails a lone night walker (LONE_NIGHT). */
+  loneNightSaid?: number;
   /** A local about to call the corp (decision 103): who, and when they dial unless you get away. */
   callWarn: { npc: number; d: number; until: number } | null;
   /** Last call to the corp per district (one per real minute at 1×). */
@@ -2944,8 +2954,15 @@ export const actsOdd = (s: SimState) => sprinting(s) || outOfCharacter(s);
 /** A tailing hunter lets you go: back to sweeping the widened ping area for a while. */
 function dropTail(s: SimState, h: Hunter, say: string) {
   const p = s.ping.last, g = grid(s);
-  h.tail = undefined; h.tailedPing = p?.t;
   h.suspicion = Math.min(h.suspicion, 30);
+  if (h.tail?.night) {
+    // A night walker let go: back on patrol, and not after you again for a while.
+    h.tail = undefined; h.nightTailAfter = s.t + LONE_NIGHT.cooldown;
+    h.mode = 'patrol'; h.target = null; h.lead = null; h.path = []; h.repathAt = 0;
+    toast(s, '', h.pos, { kind: 'hunter', id: h.id }, say);
+    return;
+  }
+  h.tail = undefined; h.tailedPing = p?.t;
   const R = pingReach(s), a = rand(s) * Math.PI * 2, k = rand(s) * R;
   h.target = p && p.d === s.d ? g.nearestWalkable({ x: p.at.x + Math.cos(a) * k, y: p.at.y + Math.sin(a) * k }) : null;
   h.tz = 0; h.mode = h.target ? 'investigate' : 'patrol'; h.lead = h.target ? N_('a ping') : null; h.repathAt = 0; h.giveUpAt = s.t + TAIL.back;
@@ -2960,6 +2977,14 @@ export function aloneInPing(s: SimState, h: Hunter): boolean {
   // Passers-by count too (owner QA, Dec 2026: crowds): a busy street hides you.
   const others = s.npcs.filter((n) => n && !npcInBed(s, n) && seenThere(n.pos)).length + (s.walkers ?? []).filter((w) => w.kind === 'npc' && seenThere(w.pos)).length;
   return others < (night ? LONE.nightCrowd : 1);
+}
+/** After dark, are you the only person this hunter can see (LONE_NIGHT)? Locals out of bed and passers-by in their sight count. */
+export function aloneAtNight(s: SimState, h: Hunter): boolean {
+  if (nightK(s.t) < LONE_NIGHT.dark || s.travel) return false;
+  const g = grid(s);
+  const seen = (q: Pos) => dist(q, h.pos) <= VIEW && g.lineOfSight(h.pos, q);
+  const others = s.npcs.filter((n) => n && !npcInBed(s, n) && seen(n.pos)).length + (s.walkers ?? []).filter((w) => w.kind === 'npc' && seen(w.pos)).length;
+  return others < LONE_NIGHT.crowd;
 }
 function runHunters(s: SimState, dt: number) {
   const r = s.runner, g = grid(s), patrol = district(s).patrol;
@@ -2977,6 +3002,23 @@ function runHunters(s: SimState, dt: number) {
     const lit = nightK(s.t) > 0 ? (inBeam(s, h, r.pos) ? 1 : lightAt(s, r.pos)) : 1;
     const range = noticeRange(s) * eye * (tr.includes('eagle') && !outOfCharacter(s) ? 1.33 : 1) * lightRange(lit) * (peeking ? PEEK.notice : 1) * (h.nemesis?.read === 'crowd' && crowdCover(s) < 1 ? READ_BONUS.crowd : 1) * (corpHas(s, 'marked', h) ? SKILL_K.marked : 1);
     const lone = sees && s.t >= h.blindUntil && h.mode !== 'chase' && !h.role && h.tailedPing !== s.ping.last?.t && aloneInPing(s, h);
+    // The only one out at night (owner QA, Dec 2026): a hunter who notices you on an empty street follows to make sure.
+    const loneNight = !lone && sees && d <= range && !r.sleep && s.t >= h.blindUntil && h.mode !== 'chase' && !h.role && h.prey === undefined
+      && (h.tail ? !!h.tail.night : s.t >= (h.nightTailAfter ?? -Infinity)) && aloneAtNight(s, h);
+    if (loneNight) {
+      h.suspicion = Math.max(h.suspicion, LONE.floor);
+      if (!h.tail) {
+        h.mode = 'investigate'; h.lead = N_('a lone figure out at night'); h.repathAt = 0; h.path = [];
+        h.tail = { since: s.t, seenAt: s.t, night: true };
+        const first = s.loneNightSaid !== nightIndex(s.t);
+        s.loneNightSaid = nightIndex(s.t);
+        const say = line(s, h, [t('Out alone this late?'), t('Hm. Nobody else around…'), t('Late walk, huh?')]);
+        if (first) {
+          toast(s, t('🌙 Nobody else is out. A hunter follows you: walk calmly or slip out of sight.'), h.pos, { kind: 'hunter', id: h.id }, say);
+          note(s, 'tracked', t('Alone on a night street: a hunter followed you'));
+        } else toast(s, '', h.pos, { kind: 'hunter', id: h.id }, say);
+      }
+    }
     if (lone) {
       const p = s.ping.last!;
       h.suspicion = Math.max(h.suspicion, LONE.floor);
@@ -3006,7 +3048,7 @@ function runHunters(s: SimState, dt: number) {
     }
     if (sees && d <= range && s.t >= h.blindUntil && !behindElite(s, h)) {
       const k = outOfCharacter(s) ? SUSPICION.ooc : SUSPICION.disguised;
-      h.suspicion = Math.min(h.tail && h.suspicion < 100 ? TAIL.cap : 100, h.suspicion + (k.base + k.close * (1 - d / range)) * dt * (lone ? LONE.gain : 1) * (1 + NIGHT_SUSPICION * nightK(s.t)));
+      h.suspicion = Math.min(h.tail && h.suspicion < 100 ? TAIL.cap : 100, h.suspicion + (k.base + k.close * (1 - d / range)) * dt * (lone || loneNight ? LONE.gain : 1) * (1 + NIGHT_SUSPICION * nightK(s.t)));
       if (r.sleep && d < 25) wake(s, t('⚠️ A hunter woke you up!'));
     } else h.suspicion = Math.max(0, h.suspicion - SUSPICION.decay * (1 + skill(s, 'cool')) * dt);
 
