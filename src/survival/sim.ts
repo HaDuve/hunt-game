@@ -929,6 +929,13 @@ export function mood(s: SimState, n: Npc): Mood {
   return 'neutral';
 }
 
+/** Whether the mood rides over their head. Neutral and busy people keep it to themselves until they've stopped to
+ *  talk with you (owner QA, Dec 2026): a street full of 😐 and ⏳ is noise. Any other mood is worth seeing. */
+export function moodShown(s: SimState, n: Npc): boolean {
+  const m = mood(s, n);
+  return (m !== 'neutral' && m !== 'busy') || s.talk?.npc === n.id;
+}
+
 // ---------- runner actions ----------
 /** A ride to another district, or a night behind a door (a couch, a safehouse), runs to its end: no order, stop or
  *  joker cuts it short (owner, Dec 2026). The walk there, a shelter bed and sleeping rough stay yours to break off. */
