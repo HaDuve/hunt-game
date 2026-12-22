@@ -178,10 +178,11 @@ Title, save slots, settings, leaderboard, loadout, deploy map, city map, level-u
 | Surfaces | Plum plastic, lit from above, dark rim (`panel`, `card`, `keycap`). Opaque: a backdrop never shows through behind text |
 | Selected | Amber key, pressed in. Cyan is for technology and the character's own light, mint for a bonus or a way out, danger red for hunters only |
 | Main button | One amber key per screen, always the lowest thing on it |
+| Results | A quiet plum column behind the stack; the street stays lively only at the sides |
 | Backdrops | `DollScene`: `street` for results and saves, `room` for the loadout, `office` for the deploy map. Dimmed about 40%, furniture only where a wide screen has empty walls |
 | Frames | Maps sit in wood (`FRAME`), camera pictures in a plum television, news on cream paper with ink type |
 | Type | Fredoka for titles, names and buttons; the system face for sentences and numbers; mono capitals only for readouts. Nothing under 10 pt except a character's role line. Small red print uses `dangerSoft` |
 | City map | A board game: painted districts, cream street signs. Paints are mixed in `mapInk.ts`, never in the drawing |
-| Width | One 400 pt column. The loadout widens to 620 from 1200 pt so nothing scrolls |
+| Width | One 400 pt column. The loadout widens to 636 from 1200 pt so nothing scrolls |
 
 Pictures of every screen: `mobile/test/e2e/menus.cjs`.

@@ -1,10 +1,10 @@
 // Every menu and full screen, in either look: title, slots, settings, board, loadout, threat, intro, and in a run the map, log,
 // hacks, level-up, debriefs, spoils and the finale. The three journeys run side by side.
-// node menus.cjs <webDir> <outDir> [w] [h] [look=dollhouse|today] [lang=en|de] [only=a,b,c] [scale=1]
+// node menus.cjs <webDir> <outDir> [w] [h] [look=dollhouse|today] [lang=en|de] [only=a,b,c] [scale=1] [hour]
 const { chromium } = require('playwright');
 const fs = require('fs');
 const serve = require('./serve.cjs');
-const [dir, out, W = 390, H = 844, look = 'dollhouse', lang = 'en', only = 'a,b,c', scale = 1] = process.argv.slice(2);
+const [dir, out, W = 390, H = 844, look = 'dollhouse', lang = 'en', only = 'a,b,c', scale = 1, hour] = process.argv.slice(2);
 const app = { skin: 1, hair: 3, len: 1, beard: false };
 const meta = (o) => JSON.stringify({
   v: 1, runs: 9, wins: 2, unlocked: ['oldtown', 'downtown', 'harbor', 'riverside', 'market', 'campus'], perks: ['bottle', 'burner', 'safehouse', 'jammer'], slots: 3, loadout: ['bottle', 'jammer'],
@@ -39,6 +39,7 @@ const meta = (o) => JSON.stringify({
     await G(() => { const g = window.__game; g.enter(); g.deploy(); g.skipLineup(); }); await wait(600);
     await G(() => window.__game.breakoutSkip?.());
     await p.waitForFunction(() => { const g = window.__game; return g.screen === 'none' && !g.breakout && g.started; }); await wait(500);
+    if (hour) await G((h) => { const s = window.__game.s; s.t = Math.floor(s.t / 1440) * 1440 + h * 60; }, +hour);
     await G(() => { const g = window.__game, s = g.s; g.skipTips(); g.tip = null; s.ping.next = 1e9; for (const h of s.hunters) { h.blindUntil = 1e9; h.path = []; h.mode = 'patrol'; h.target = null; } });
   };
   const journeys = {

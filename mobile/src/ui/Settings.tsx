@@ -50,7 +50,7 @@ export function SettingsSheet({ insets }: { insets: { top: number; bottom: numbe
       <Press noFocus accessibilityLabel={t('Close settings')} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} onPress={() => g.closeSettings()} />
       <FocusLevel.Provider value={3}>
       <Animated.View style={[panel, rise(220), { width: u(Math.min(width - 20, 460)), maxHeight: u(height - insets.top - insets.bottom - 20), overflow: 'hidden' }]}>
-        <MicroGrid opacity={0.3} />
+        {DOLL ? null : <MicroGrid opacity={0.3} />}
         <View style={{ paddingTop: u(16), paddingHorizontal: u(16), paddingBottom: u(6) }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(10) }} accessible accessibilityLabel={st.run ? t('Settings, game paused') : t('Settings')}>
             <Icon e="gear" size="xl" color={ON} />

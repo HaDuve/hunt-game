@@ -151,7 +151,7 @@ type NemRec = { name: string; app: Appearance; rank: number; traits: Trait[]; ca
 const QUOTE: Record<Trait, string> = localize({ eagle: 'I never forget a face.', nightowl: 'Sleep tight. I won\'t.', bloodhound: 'Every ping is a breadcrumb.', sprinter: 'Run. It\'s more fun for me.', climber: 'Roofs end. Ladders end. So do you.' });
 export function NemesisCard({ n, old, headline, promoted, fresh, big, beaten, anim }: { n: NemRec; old?: string; headline?: string; promoted?: boolean; fresh?: Trait; big?: boolean; beaten?: boolean; anim?: object }) {
   return (
-    <Animated.View accessibilityLabel={t('Nemesis {0}, {1}{2}', n.name, RANKS[n.rank], beaten ? t(', off the case') : '')} style={[{ flexDirection: 'row', gap: u(12), padding: u(12), borderRadius: u(r.md), borderWidth: 1, borderColor: beaten ? `${T.mint}66` : `${T.coral}55`, ...leftEdge(beaten ? T.mint : T.coral, 3), overflow: 'hidden', boxShadow: `0 10px 30px ${A.black(0.45)}` }, grad(`linear-gradient(135deg, ${A.danger(0.14)}, ${A.sheet(0.96)} 55%)`), DOLL ? { backgroundColor: DP.plum, borderWidth: 2, borderRadius: u(r.md), boxShadow: shadow.lift } : null, beaten ? { filter: 'grayscale(0.85)' } : null, anim]}>
+    <Animated.View accessibilityLabel={t('Nemesis {0}, {1}{2}', n.name, RANKS[n.rank], beaten ? t(', off the case') : '')} style={[{ flexDirection: 'row', gap: u(12), padding: u(12), borderRadius: u(r.md), borderWidth: 1, borderColor: beaten ? `${T.mint}66` : `${T.coral}55`, ...leftEdge(beaten ? T.mint : T.coral, 3), overflow: 'hidden', boxShadow: `0 10px 30px ${A.black(0.45)}` }, grad(`linear-gradient(135deg, ${A.danger(0.14)}, ${A.sheet(0.96)} 55%)`), DOLL ? { backgroundColor: DP.plum, borderWidth: 2, borderRadius: u(r.md), boxShadow: shadow.lift } : null, beaten ? { filter: DOLL ? 'saturate(0.35)' : 'grayscale(0.85)' } : null, anim]}>
       <View pointerEvents="none" style={{ position: 'absolute', right: u(-14), bottom: u(-18), opacity: 0.07 }}><Icon e="skull" size={110} color={T.coral} weight={1.2} /></View>
       <Portrait look="hunter" app={n.app} nemesis w={big ? 96 : 76} h={big ? 118 : 92} radius={14} ring={`0 0 0 1.5px ${T.coral}88`} />
       <View style={{ flex: 1, gap: u(6), minWidth: 0, justifyContent: 'center' }}>
@@ -237,6 +237,8 @@ export function CoverScroll({ children, footer, insets, kind, backdrop, head, co
   return (
     <View style={[fill, grad(`radial-gradient(120% 70% at 50% 0%, ${RAW.x1a2230} 0%, ${T.bg} 62%)`)]} onLayout={(e) => setBox(e.nativeEvent.layout.height / uiScale())}>
       {DOLL && !still ? <DollScene kind={den ? 'room' : 'street'} dim={0.42} /> : <MicroGrid opacity={0.4} />}
+      {/* Dollhouse results are long stacks: a quiet plum column behind them, the street stays lively at the sides. */}
+      {DOLL && (kind === 'result' || kind === 'spoils' || kind === 'finale') ? <View pointerEvents="none" style={[fill, { alignItems: 'center' }]}><View style={{ width: '100%', maxWidth: u(436), flex: 1, backgroundColor: tint(DP.ink, 0.74) }} /></View> : null}
       {backdrop}
       <ScrollView key={kind} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingTop: u(18 + headH + insets.top), paddingHorizontal: u(18), paddingBottom: u((sticky ? 90 : 18) + insets.bottom), alignItems: 'center' }}
 >
@@ -398,7 +400,7 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
   const [peek, setPeek] = useState<PerkKey | null>(null);
   const [lit, setLit] = useState<number | null>(null);
   // Dollhouse on a wide screen: a wider column, so every hacker, mod and contact shows without scrolling.
-  const { width: vw } = useViewport(), roomy = DOLL && vw >= 1200, col = roomy ? 620 : 400, cell = roomy ? FIFTH : THIRD;
+  const { width: vw } = useViewport(), roomy = DOLL && vw >= 1200, col = roomy ? 636 : 400, cell = roomy ? FIFTH : THIRD;
   const shown = peek ?? focus ?? b.perks.find((p) => p.on)?.k ?? b.perks[0]?.k ?? null;
   const next = (
     <Btn tier="primary" size="lg" autoFocus icon="chevR" accessibilityLabel={t('Run as {0}', b.alias)} onPress={() => g.deploy()} />
@@ -449,7 +451,7 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
           </View>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: u(8) }}>
             {b.perks.map(({ k, on }, i) => (
-              <Animated.View key={k} style={[cell, dealIn(180 + i * 50)]}>
+              <Animated.View key={k} style={[cell, DOLL && !roomy ? { maxWidth: '32%' } : null, dealIn(180 + i * 50)]}>
                 <Press accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={PERKS[k].name} onPress={() => { setFocus(k); g.togglePerk(k); }} onFocusPad={() => setFocus(k)} sound={on ? 'back' : 'confirm'}
                   onHoverIn={() => setPeek(k)} onHoverOut={() => setPeek((x) => (x === k ? null : x))}
                   style={(ps) => [{ cursor: 'pointer' } as never, { alignItems: 'center', justifyContent: 'center', minHeight: u(60), paddingTop: u(12), paddingBottom: u(12), paddingHorizontal: u(4), borderRadius: u(r.sm), borderWidth: 1 },
@@ -462,11 +464,12 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
                 </Press>
               </Animated.View>
             ))}
+            {DOLL ? <View style={{ flexBasis: '100%', height: 0, marginTop: u(-8) }} /> : null}
             {/* Locked perks answer a press: the "no" sound, and how this one is earned (from the catch that teaches it). */}
             {b.locked.map((k, i) => (
-              <Animated.View key={k} style={[cell, dealIn(180 + (b.perks.length + i) * 50)]}>
+              <Animated.View key={k} style={[DOLL ? FIFTH : THIRD, DOLL ? { flexBasis: b.locked.length > 5 ? '14%' : '17%' } : null, dealIn(180 + (b.perks.length + i) * 50)]}>
                 <Press accessibilityRole="button" accessibilityLabel={t('Locked {0}: {1}', CAT.perk.one, PERKS[k].name)} onPress={() => {}} locked={{ title: PERKS[k].name, sub: t('Locked'), icon: 'lock', tone: T.muted, text: PERKS[k].text, rows: [['bulb', unlockHint(k)]] }}
-                  style={(ps) => ({ minHeight: u(60), alignItems: 'center', justifyContent: 'center', borderRadius: u(r.sm), borderWidth: 1, borderStyle: 'dashed', borderColor: (ps as { hovered?: boolean }).hovered ? T.lineHi : T.edge, opacity: (ps as { hovered?: boolean }).hovered ? 0.8 : 0.55, ...(DOLL ? { ...keycap({ locked: true }), borderStyle: 'solid', opacity: 0.9, minHeight: u(80) } : null) })}>
+                  style={(ps) => ({ minHeight: u(60), alignItems: 'center', justifyContent: 'center', borderRadius: u(r.sm), borderWidth: 1, borderStyle: 'dashed', borderColor: (ps as { hovered?: boolean }).hovered ? T.lineHi : T.edge, opacity: (ps as { hovered?: boolean }).hovered ? 0.8 : 0.55, ...(DOLL ? { ...keycap({ locked: true }), borderStyle: 'solid', opacity: 0.9, minHeight: u(46) } : null) })}>
                   <Icon e="lock" size="lg" color={T.faint} />
                 </Press>
               </Animated.View>
@@ -693,6 +696,8 @@ export function FigureArt({ look, app, nemesis, hood, tone, grey, tag, col: max 
   const web = Platform.OS === 'web';
   // The head sits in the top third of the full-length portrait: the target box frames it.
   const box = { x: w * 0.2, y: h * 0.035, w: w * 0.56, h: h * 0.33 }, k = Math.round(w * 0.07);
+  // Dollhouse phones: the column fills the screen, so a figure behind it would only sit under the text.
+  if (DOLL && !wide) return null;
   return (
     <View pointerEvents="none" style={[fill, { overflow: 'hidden' }]}>
       {/* the outcome's light pools behind the figure */}
@@ -827,7 +832,7 @@ export function Spoils({ insets }: { insets: { top: number; bottom: number } }) 
       <Animated.View style={dealIn(0)}><GoalTrack crew={goal.crew} ng={goal.ng} wins={goal.wins} /></Animated.View>
       {sp.slot ? <Animated.View accessible accessibilityLabel={t('New {0} slot: bring {1} {2} into every run.', CAT.perk.one, sp.slots, CAT.perk.many)} style={[dealIn(0), { flexDirection: 'row', gap: u(12), alignItems: 'center', padding: u(12), borderRadius: u(r.sm), borderWidth: 1, borderColor: `${T.mint}55`, backgroundColor: DOLL ? DP.tealDark : `${T.mint}12` }]}><Icon e="plus" size="lg" color={T.mint} /><Animated.View style={popChip}><Pips n={sp.slots} of={sp.slots} color={T.mint} size={12} gap={6} pop /></Animated.View>{/* Owner request: the dots alone didn't say what was won. */}<Text style={font('md', '700', { color: T.mint, flex: 1 })}>{t('New {0} slot: bring {1} {2} into every run.', CAT.perk.one, sp.slots, CAT.perk.many)}</Text></Animated.View> : null}
       {sp.corpSkill ? (
-        <Animated.View accessible accessibilityLabel={t('The corps learned {0}: {1}', SKILLS[sp.corpSkill].name, SKILLS[sp.corpSkill].text)} style={[fadeIn(400), { flexDirection: 'row', gap: u(12), alignItems: 'center', padding: u(12), borderRadius: u(r.sm), borderWidth: 1, borderColor: `${T.coral}55`, backgroundColor: DOLL ? T.dangerWell : A.danger(0.1) }]}>
+        <Animated.View accessible accessibilityLabel={t('The corps learned {0}: {1}', SKILLS[sp.corpSkill].name, SKILLS[sp.corpSkill].text)} style={[fadeIn(400), { flexDirection: 'row', gap: u(12), alignItems: 'center', padding: u(12), borderRadius: u(r.sm), borderWidth: 1, borderColor: `${T.coral}55`, backgroundColor: DOLL ? T.dangerWell : A.danger(0.1), ...(DOLL ? { borderWidth: 2, borderRadius: u(r.md), backgroundColor: DP.plum, boxShadow: shadow.lift } : null) }]}>
           <View style={{ width: u(44), height: u(44), borderRadius: u(r.md), alignItems: 'center', justifyContent: 'center', backgroundColor: `${T.coral}1c`, borderWidth: 1, borderColor: `${T.coral}55` }}><Icon e={SKILLS[sp.corpSkill].icon} size="xl" color={T.coral} /></View>
           <View style={{ flex: 1, gap: u(2) }}>
             <Text style={type.tele('xs', RED)}>{t('The corps learned · {0}', SKILLS[sp.corpSkill].who === 'boss' ? t('Boss') : t('Elites'))}</Text>
