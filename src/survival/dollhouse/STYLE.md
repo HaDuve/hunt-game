@@ -168,3 +168,20 @@ Not tested on a real phone. People need float textures read in the vertex shader
 | Citizens: six more outfits, builds, idle poses, today's hats, canes and capes | medium |
 | Title scene, portraits and crew pictures in the same look | medium |
 | A setting in the native apps (today the switch exists on web only) | small |
+
+## 16. Icons
+
+`iconArt.ts` holds every icon as flat layers on a 24-unit grid. `<Icon>`, `<IconG>` and `<IconText>` in the UI and `drawGlyph` in the world draw it by themselves when the look is on, so call sites never change. Names are the ones in `../icons.ts`; `VERB_ART` is the one table for what each action shows.
+
+| Rule | How |
+|---|---|
+| A small clay model, not a line drawing | `clay` body: ink edge 2, corners rounded 1.2, top 34 % lighter, foot 30 % toward ink |
+| One object, one idea | Three to six layers. It has to read at 16 px; whatever doesn't, goes |
+| Same palette, same roles | People and home things warm, tech teal, violet and neon cyan. Bodies stay light enough for a dark panel |
+| Danger red | Hunters, alarms and an angry face only. Other reds are clay |
+| Moods | One face each, told apart by colour and expression: green likes you, sand neutral, amber suspicious, red hostile, pink loyal, violet tired |
+| Simple signs (chevron, check, plus, star, play…) | One chunky shape in the caller's colour (`TONE`) |
+| State | Muted fades a little, faint fades a lot, danger adds a red rim, dark ink on a bright button gets the one-colour glyph |
+| Never | Letters, gradients across a face, detail thinner than 1 unit, a system emoji |
+
+Adding one: draw it in `ICON_ART`, map its emoji in `EMOJI_ART` if it has one, and run `icons.test.ts` (it checks the grid, the coverage of every hack, mod and implant, and that menus and the progress ring agree).

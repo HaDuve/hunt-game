@@ -5,7 +5,7 @@
 import { CAT } from '../../../src/survival/names';
 import { NEON } from '../../../src/survival/neon';
 import { CATCH, CatchPhase, catchGrade, catchPhase, lockBox } from '../../../src/survival/catch';
-import { drawGlyph } from '../../../src/survival/icons';
+import { artOn, drawGlyph, drawLabel, labelWidth } from '../../../src/survival/icons';
 import { CITY, KINDS } from '../../../src/survival/city';
 import { type MapPin, pinFromMap } from '../../../src/survival/gpsPin';
 import { STOP_BACK, roadToward, stopBefore } from '../../../src/survival/gpsRoute';
@@ -2307,8 +2307,9 @@ export class Game {
       ctx.fillStyle = '#ffd646'; ctx.beginPath(); ctx.moveTo(R - 6, 0); ctx.lineTo(-8, -7); ctx.lineTo(-3, 0); ctx.lineTo(-8, 7); ctx.closePath(); ctx.fill();
       ctx.restore();
       ctx.font = '800 15px system-ui, -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(8,10,18,0.9)'; ctx.strokeText(d.label, cx, cy + R + 32);
-      ctx.fillStyle = '#fff'; ctx.fillText(d.label, cx, cy + R + 32);
+      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(8,10,18,0.9)'; ctx.fillStyle = '#fff';
+      if (artOn()) { ctx.textAlign = 'left'; drawLabel(ctx, d.label, cx - labelWidth(ctx, d.label, 15) / 2, cy + R + 32, cy + R + 27, 15, true); }
+      else { ctx.strokeText(d.label, cx, cy + R + 32); ctx.fillText(d.label, cx, cy + R + 32); }
     }
     // Fade to the map.
     const fade = Math.max(0, (k - 0.7) / 0.3);

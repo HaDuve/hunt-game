@@ -2,6 +2,10 @@
 // `Icon` (react-native-svg) and the world (the 2D renderer's canvas, the 3D sign sprites): world-drawn text never uses
 // system emoji, so it looks the same on iOS, Android and web (#63). Game data still names things with emoji; `glyphOf`
 // turns a known one into its drawn glyph.
+// With the dollhouse look on, the same names and emoji draw the clay art of dollhouse/iconArt.ts instead (STYLE.md section 16).
+import { ART_LEADS, EDGE, ICON_ART, ROUND, TONE, artNameOf, clayRamp, CLAY_STOPS, type Layer } from './dollhouse/iconArt';
+import { PAL, dollhouse, dollhouseUI } from './dollhouse/look';
+
 /** d: stroked outline; f: filled detail. */
 export type Glyph = { d?: string; f?: string };
 const circ = (cx: number, cy: number, r: number) => `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${r * 2} 0a${r} ${r} 0 1 0 ${-r * 2} 0z`;
@@ -192,18 +196,46 @@ const EMOJI: Record<string, string> = {
   '👟': 'shoe', '🎫': 'ticket', '🦅': 'eye', '🦉': 'owl', '🐕': 'trail', '⚡': 'bolt', '🎯': 'pin',
   '🪜': 'ladder', '🛸': 'drone', '🧗': 'zip', '🪟': 'skylight', '🛢': 'barrel', '🥬': 'leaf', '🦎': 'hop', '📻': 'radio', '😐': 'neutral', '😠': 'angry', '😍': 'love', '🤨': 'suspect', '❓': 'ask', '😤': 'angry', '🛌': 'bed', '🤢': 'neutral', '💥': 'bolt', '🕊': 'steps', '💉': 'syringe', '🥫': 'can', '💊': 'pill', '🧊': 'ice', '🧤': 'hand', '📼': 'tape', '🍀': 'clover', '💠': 'gem',
 };
+/** Names only the clay art draws on their own: the classic look shows the nearest glyph it has. */
+const NEAREST: Record<string, string> = { jammer: 'signal', spikes: 'pin', wind: 'smoke' };
 const norm = (e: string) => e.replace(/\uFE0F/g, '').trim();
 /** The glyph for an emoji or glyph name, if one is drawn. */
 export const glyphOf = (e: string | undefined | null): Glyph | null => {
   if (!e) return null;
   const k = norm(e);
-  return GLYPHS[k] ?? GLYPHS[EMOJI[k] ?? ''] ?? null;
+  return GLYPHS[k] ?? GLYPHS[EMOJI[k] ?? NEAREST[k] ?? ''] ?? null;
 };
+/** Is the clay art on? The menus ask before the 3D world has started, so either switch counts. */
+export const artOn = () => dollhouse() || dollhouseUI();
+/** The art's name for an emoji or glyph name, whichever look is on. */
+export const artName = (e: string | undefined | null): string | null => {
+  if (!e) return null;
+  const k = norm(e), n = ICON_ART[k] ? k : artNameOf(k) ?? EMOJI[k];
+  return n && ICON_ART[n] ? n : null;
+};
+/** The clay art for an emoji or glyph name while the dollhouse look is on, else null (draw the line glyph). */
+export const artOf = (e: string | undefined | null): Layer[] | null => { const n = artOn() ? artName(e) : null; return n ? ICON_ART[n] : null; };
+/** A simple sign (chevron, check, star…) that takes the caller's colour. */
+export const isSign = (art: Layer[]) => art[0].c === TONE;
+/** `#rrggbb`'s brightness (0..255) and how far its channels are apart. Null for any other notation. */
+const tones = (c: string): [number, number] | null => {
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(c);
+  if (!m) return null;
+  const [r, g, b] = m.slice(1).map((x) => parseInt(x, 16));
+  return [r * 0.3 + g * 0.59 + b * 0.11, Math.max(r, g, b) - Math.min(r, g, b)];
+};
+/** Dark ink (on a bright button or badge): a sign drawn in it needs no edge of its own. */
+export const isDark = (c: string) => (tones(c)?.[0] ?? 255) < 70;
+/** A mid grey: how the UI says off, locked or not yet. Clay art has its own colours, so it fades instead:
+ *  a little for muted (there, not picked), a lot for faint (locked, not yet). 1 = no fade. */
+export const fadeOf = (c: string) => { const t = tones(c); return !t || t[0] < 70 || t[0] >= 155 || t[1] >= 45 ? 1 : t[0] < 120 ? 0.42 : 0.78; };
+
 const LEADS = Object.keys(EMOJI).sort((a, b) => b.length - a.length);
+const LEADS_ART = [...new Set([...LEADS, ...ART_LEADS])].sort((a, b) => b.length - a.length);
 /** Splits "🚪 Backdoor" into its icon and the rest; no icon if the text doesn't start with a drawn one. */
 export const splitLead = (s: string): { icon: string | null; text: string } => {
   const k = s.replace(/^\uFE0F/, '');
-  for (const e of LEADS) {
+  for (const e of artOn() ? LEADS_ART : LEADS) {
     if (!k.startsWith(e)) continue;
     let rest = k.slice(e.length);
     if (rest.startsWith('\uFE0F')) rest = rest.slice(1);
@@ -212,6 +244,21 @@ export const splitLead = (s: string): { icon: string | null; text: string } => {
   return { icon: null, text: s };
 };
 
+/** Text cut at every icon in it, not just a leading one ("a 🛏️ shelter, a 🪑 bench"). Whole when the clay art is off. */
+export function splitIcons(s: string): { icon?: string; text?: string }[] {
+  if (!artOn() || !EMOJI_RE.test(s)) return [{ text: s }];
+  const out: { icon?: string; text?: string }[] = [];
+  let text = '';
+  for (let i = 0; i < s.length; ) {
+    const e = LEADS_ART.find((x) => s.startsWith(x, i));
+    if (!e || !artName(e)) { text += s[i++]; continue; }
+    if (text) out.push({ text });
+    text = ''; out.push({ icon: e }); i += e.length;
+    if (s[i] === '\uFE0F') i++;
+  }
+  if (text) out.push({ text });
+  return out;
+}
 
 /** Every emoji / pictograph code point the game's own text might carry. World-drawn strings must match none of it (#63). */
 export const EMOJI_RE = /[\u{1F000}-\u{1FAFF}\u{2190}-\u{21FF}\u{2300}-\u{23FF}\u{25A0}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}]/u;
@@ -226,8 +273,8 @@ export const stripEmoji = (s: string) => s.replace(EMOJI_G, '').replace(/\s{2,}/
 export type SayParts = { icon: string | null; text: string; radio: boolean };
 export function sayParts(say: string): SayParts {
   const { icon, text } = splitLead(say);
-  const g = icon ? glyphOf(icon) : null;
-  const name = icon ? (GLYPHS[norm(icon)] ? norm(icon) : EMOJI[norm(icon)] ?? null) : null;
+  const g = icon ? glyphOf(icon) ?? artOf(icon) : null;
+  const name = icon ? (artOn() ? artName(icon) : null) ?? (GLYPHS[norm(icon)] ? norm(icon) : EMOJI[norm(icon)] ?? null) : null;
   return { icon: g ? name : null, text: stripEmoji(text), radio: name === 'radio' };
 }
 
@@ -293,14 +340,60 @@ const trace = (ctx: Ctx, d: string) => {
     else if (c === 'C') ctx.bezierCurveTo(a[0], a[1], a[2], a[3], a[4], a[5]); else ctx.closePath();
   }
 };
+type ArtCtx = Ctx & { createLinearGradient(x0: number, y0: number, x1: number, y1: number): { addColorStop(o: number, c: string): void } };
+/** How much larger the world draws clay art than a line glyph. */
+export const ART_SCALE = 1.15;
+const spans = new Map<string, [number, number]>();
+/** Top and bottom of a path, for the clay shading. */
+function span(d: string): [number, number] {
+  let r = spans.get(d);
+  if (r) return r;
+  let lo = Infinity, hi = -Infinity;
+  for (const [, ...a] of pathSegs(d)) for (let i = 1; i < a.length; i += 2) { lo = Math.min(lo, a[i]); hi = Math.max(hi, a[i]); }
+  spans.set(d, (r = [lo, hi]));
+  return r;
+}
+/** Paints clay art on a context already moved to the 24-unit grid. `tone`: the colour the simple signs take. */
+export function paintArt(ctx: Ctx, art: Layer[], tone: string) {
+  const c2 = ctx as ArtCtx, bare = isSign(art) && isDark(tone);
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (const { k, d, c, w = 0 } of art) {
+    const col = c === TONE ? tone : c;
+    trace(ctx, d);
+    if (k === 'flat') { ctx.fillStyle = col; ctx.fill(); continue; }
+    if (!bare && k !== 'line') { ctx.strokeStyle = PAL.ink; ctx.lineWidth = (k === 'tube' ? w : ROUND) + EDGE; ctx.stroke(); }
+    if (k !== 'clay') { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.stroke(); continue; }
+    let body: unknown = col;
+    if (!bare && col[0] === '#') {
+      const [lo, hi] = span(d), g = c2.createLinearGradient(0, lo - ROUND / 2, 0, hi + ROUND / 2);
+      clayRamp(col.slice(0, 7)).forEach((x, i) => g.addColorStop(CLAY_STOPS[i], x));
+      body = g;
+    }
+    ctx.strokeStyle = body; ctx.lineWidth = ROUND; ctx.stroke(); ctx.fillStyle = body; ctx.fill();
+  }
+}
 /** Draws an icon (an emoji the game uses or a glyph name) centred on (x, y), `size` px square. False when none is drawn. */
 export function drawGlyph(ctx: Ctx, icon: string, x: number, y: number, size: number, color: string, weight = 1.8): boolean {
-  const g = glyphOf(icon);
-  if (!g) return false;
+  const art = artOf(icon), g = art ? null : glyphOf(icon);
+  if (!art && !g) return false;
   ctx.save();
+  // The art carries its own colour and edge, so it sits a little larger than the bare line glyph it replaces.
+  if (art && !isSign(art)) size *= ART_SCALE;
   ctx.translate(x - size / 2, y - size / 2); ctx.scale(size / 24, size / 24);
-  if (g.d) { trace(ctx, g.d); ctx.strokeStyle = color; ctx.lineWidth = weight; ctx.lineCap = 'butt'; ctx.lineJoin = 'miter'; ctx.stroke(); }
-  if (g.f) { trace(ctx, g.f); ctx.fillStyle = color; ctx.fill(); }
+  if (art) { paintArt(ctx, art, color); ctx.restore(); return true; }
+  if (g?.d) { trace(ctx, g.d); ctx.strokeStyle = color; ctx.lineWidth = weight; ctx.lineCap = 'butt'; ctx.lineJoin = 'miter'; ctx.stroke(); }
+  if (g?.f) { trace(ctx, g.f); ctx.fillStyle = color; ctx.fill(); }
   ctx.restore();
   return true;
+}
+type TextCtx = Ctx & { measureText(t: string): { width: number }; fillText(t: string, x: number, y: number): void; strokeText(t: string, x: number, y: number): void };
+/** A world label with emoji in it, in the clay look: `fs` is its font size. */
+export const labelWidth = (ctx: TextCtx, label: string, fs: number) => splitIcons(label).reduce((w, p) => w + (p.icon ? fs * 1.3 : ctx.measureText(p.text ?? '').width), 0);
+/** Draws it from its left edge, `mid` being the middle of the line. The font, colours and baseline are the caller's; `stroke` outlines the words first. */
+export function drawLabel(ctx: TextCtx, label: string, x: number, y: number, mid: number, fs: number, stroke = false) {
+  for (const p of splitIcons(label)) {
+    if (p.icon) { drawGlyph(ctx, p.icon, x + fs * 0.65, mid, fs * 1.2, '#ffffff'); x += fs * 1.3; continue; }
+    if (stroke) ctx.strokeText(p.text ?? '', x, y);
+    ctx.fillText(p.text ?? '', x, y); x += ctx.measureText(p.text ?? '').width;
+  }
 }

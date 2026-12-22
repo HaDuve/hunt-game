@@ -6,7 +6,8 @@ import { Text, View, ViewStyle } from 'react-native';
 import type { PadBtn } from '../game/game';
 import type { PadFamily } from '../game/pad';
 import { nav } from './focus';
-import { A, font, RAW, T, u } from './theme';
+import { A, font, mix, RAW, T, u } from './theme';
+import { PAL, dollhouseUI } from '../../../src/survival/dollhouse/look';
 
 const FACE: Record<'a' | 'b' | 'x' | 'y', Record<Exclude<PadFamily, 'keys'>, [string, string]>> = {
   // [label, colour]
@@ -24,6 +25,9 @@ const SHOULDER: Partial<Record<PadBtn, Record<Exclude<PadFamily, 'keys'>, string
   map: { xbox: '▲', ps: '▲', nintendo: '▲' }, log: { xbox: '▼', ps: '▼', nintendo: '▼' },
 };
 
+/** Dollhouse look: a chunky key you could press, cream with a shaded lip. A face button takes its own colour instead. */
+const DOLL_CAP: ViewStyle = { backgroundColor: PAL.cream, borderWidth: 1.5, borderColor: PAL.ink, borderBottomWidth: 3, borderBottomColor: PAL.creamShade };
+
 /** Whether the prompts show (a controller or keyboard drove the last input) and for which family. */
 export function usePadPrompts(): PadFamily | null {
   return useSyncExternalStore(nav.subscribe, () => (nav.visible ? nav.device : null), () => null);
@@ -34,19 +38,20 @@ export function PadGlyph({ btn, size = 18, family, style }: { btn: PadBtn; size?
   const live = usePadPrompts();
   const fam = family ?? live;
   if (!fam) return null;
+  const doll = dollhouseUI();
   const face = (FACE as Record<string, Record<string, [string, string]>>)[btn];
   if (fam === 'keys' || !face) {
     const t = fam === 'keys' ? KEYCAP[btn] ?? btn : SHOULDER[btn]?.[fam] ?? btn.toUpperCase();
     return (
-      <View pointerEvents="none" style={[{ minWidth: u(size), height: u(size), paddingHorizontal: u(4), borderRadius: u(4), borderWidth: 1, borderBottomWidth: 2, borderColor: T.lineHi, backgroundColor: A.bg(0.92), alignItems: 'center', justifyContent: 'center' }, style]}>
-        <Text style={font(size * 0.56, '800', { color: T.ink, lineHeight: u(size * 0.7) })}>{t}</Text>
+      <View pointerEvents="none" style={[{ minWidth: u(size), height: u(size), paddingHorizontal: u(4), borderRadius: u(4), borderWidth: 1, borderBottomWidth: 2, borderColor: T.lineHi, backgroundColor: A.bg(0.92), alignItems: 'center', justifyContent: 'center' }, doll && DOLL_CAP, style]}>
+        <Text style={font(size * 0.56, '800', { color: doll ? PAL.ink : T.ink, lineHeight: u(size * 0.7) })}>{t}</Text>
       </View>
     );
   }
   const [t, c] = face[fam];
   return (
-    <View pointerEvents="none" style={[{ width: u(size), height: u(size), borderRadius: u(size / 2), backgroundColor: A.bg(0.95), borderWidth: 1.5, borderColor: c, alignItems: 'center', justifyContent: 'center' }, style]}>
-      <Text style={font(size * 0.6, '900', { color: c, lineHeight: u(size * 0.75) })}>{t}</Text>
+    <View pointerEvents="none" style={[{ width: u(size), height: u(size), borderRadius: u(size / 2), backgroundColor: A.bg(0.95), borderWidth: 1.5, borderColor: c, alignItems: 'center', justifyContent: 'center' }, doll && { ...DOLL_CAP, backgroundColor: c, borderBottomColor: mix(c, PAL.ink, 0.45) }, style]}>
+      <Text style={font(size * 0.6, '900', { color: doll ? PAL.ink : c, lineHeight: u(size * 0.75) })}>{t}</Text>
     </View>
   );
 }
