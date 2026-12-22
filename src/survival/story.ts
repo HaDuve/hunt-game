@@ -433,7 +433,7 @@ const extra = (e: LogEntry) => { const w = (e.why ?? []).filter((x) => x !== t('
 /** A hunter's lead (kept in English, sim.ts) as the player reads it; a trace keeps its reason, already in their language. */
 const leadText = (lead: string) => lead.startsWith('a trace (') ? t('a trace ({0})', lead.slice('a trace ('.length, -1)) : t(lead);
 const leadAdvice = (lead: string): string =>
-  lead === 'a ping' ? t('Get under a roof before a ping.') : /local|someone you|shopkeeper/.test(lead) ? t('Unfriendly people talk to hunters.') : t('Leave districts unseen.');
+  lead === 'a ping' ? t('Get under a roof before a ping.') : /out at night/.test(lead) ? t('After dark, keep off empty streets or stay out of sight.') : /local|someone you|shopkeeper/.test(lead) ? t('Unfriendly people talk to hunters.') : t('Leave districts unseen.');
 const tally = (xs: string[]) => {
   const m = new Map<string, number>();
   for (const x of xs) m.set(x, (m.get(x) ?? 0) + 1);
