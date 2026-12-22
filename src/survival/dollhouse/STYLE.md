@@ -249,3 +249,16 @@ Hacks, signals, weather and the big moments. Street effects are things in the 3D
 | Air is made of balls | Smoke, steam and dust are solid billows that swell and shrink. Rain is fat drops. The front of a cloud stays see-through so you find yourself |
 | Big moments are signs and toys | Sticker letters with an ink edge, enamel plates, clay confetti, marquee lamps for epic finds. Reduced motion keeps the sign and drops the throw |
 | Cheap | Everything is instanced: a handful of draws in all, none while nothing runs |
+
+Scores by a fresh reviewer each round who saw only still pictures (8 = would ship). It stops short of 8: the reviewer still wants the blackout to switch lights off instead of dimming, smoke that covers you more, and denser GPS arrows.
+
+| Round | Cohesion | Silhouette | Colour | Craft | Cyberpunk meets Sims | Readability | Average |
+|---|---|---|---|---|---|---|---|
+| 1 | 7 | 6 | 7 | 6.5 | 7 | 6 | 6.6 |
+| 2 | 7.5 | 7 | 7.5 | 7 | 8 | 6.5 | 7.25 |
+| 3 | 7.5 | 7 | 7.5 | 7 | 7.5 | 7 | 7.25 |
+| 4 | 7.5 | 7.5 | 7.5 | 7 | 7.5 | 7 | 7.3 |
+| 5 | 8 | 7.5 | 7.5 | 7 | 8 | 7.5 | 7.6 |
+| 6 | 7.5 | 7.5 | 7.5 | 7.5 | 8 | 7 | 7.5 |
+
+Cost at 390 × 844 @2x against the look before this section: 5 more draw calls and 0.3 % more triangles in a quiet street, 20 more draws and 2 % with seven hacks on, 6 to 9 % more time per frame in a software renderer. Not measured on a phone.
