@@ -30,7 +30,7 @@ Single-player. You're a hacker on the run in a city of districts. **Survive 4 da
 | `sim.ts` | Rules: needs, NPC schedules and moods, hunters, travel and traces, the night light map, flashlights and warned calls. Pure TS, no DOM |
 | `render.ts` | Isometric canvas renderer, night shading, flashlight beams, the dumpster view |
 | `audio.ts` | WebAudio synth: music states, stings and effects (no sound files) |
-| `bot.ts` + `scripts/balance.ts` | Bot player for balance runs (`npm run balance -- 300`) |
+| `bot.ts` + `scripts/balance.ts` | Bot player for balance runs (`npm run balance`), played on every core and remembered by `scripts/simPool.ts` |
 
 **The only build** is the React Native app (Android, iOS, web; phone and tablet) in [`mobile/`](mobile/README.md), released with `npm run release` there. The old single-file browser build (`index.html`, `ui.ts`) is gone (decision 123).
 
@@ -81,7 +81,10 @@ npm install
 npm run dev     # play at localhost
 npm test        # core rules tests
 npm run build   # dist/index.html (survival) + dist-grid/grid.html (grid mission)
-npm run balance -- 300   # bot plays 300 runs: per-day survival, death causes, loop usage
+npm run balance                  # bot plays until daily survival is known to ±5 points (under 1 min on 4 cores)
+npm run balance -- --vs origin/main     # the same seeds on main too: easier, harder or no difference
+npm run balance -- 300           # exactly 300 runs: per-day survival, death causes, loop usage
+SPEED='{"chase":0.95}' npm run balance -- --vs origin/main   # try a number without editing the sim (scripts/simTasks.ts KNOBS)
 npm run levelups -- 60   # real seconds between level-ups, bunching, where the XP comes from
 ```
 
