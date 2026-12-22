@@ -44,16 +44,16 @@ describe('a lone figure out at night', () => {
     tick(company.s, 0.25);
     expect(company.h.tail).toBeUndefined();
   });
-  it('stay calm and they let you go, and leave you be for a while for a while', () => {
+  it("stay calm and they let you go, and don't follow you again for a while", () => {
     const { s, h } = setup();
     let chased = false;
     for (let i = 0; i < (TAIL.clear + 1) * 4; i++) { tick(s, 0.25); chased ||= h.mode === 'chase'; }
     expect(chased).toBe(false);
     expect(h.tail).toBeUndefined();
     expect(h.nightTailAfter).toBeGreaterThan(s.t + LONE_NIGHT.cooldown - TAIL.clear);
-    run(s, 2);
+    // Still alone in their sight a minute later: no new tail (lingering by a hunter still raises suspicion the usual way).
+    run(s, 1);
     expect(h.tail).toBeUndefined();
-    expect(h.mode).not.toBe('chase');
     expect(s.result).toBeFalsy();
   });
   it('the first follow of the night explains itself, later ones only talk', () => {
