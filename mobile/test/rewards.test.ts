@@ -36,7 +36,7 @@ const deployed = (dayCard = false) => {
   g.setLayout(390, 844, 90, 700);
   g.enter(); g.introDone(); g.deploy();
   clk.advance(200 + 4 * DEPLOY.step + 1000, g);
-  g.skipLineup(); g.breakoutSkip();
+  g.skipLineup(); g.breakoutSkip(); g.closeControls();
   if (!dayCard) g.dayPending = null;
   g.tipsOff = true;
   clk.advance(1000, g);

@@ -39,7 +39,7 @@ const deployed = (dayCard = false) => {
   g.enter(); g.introDone(); g.deploy();
   clk.advance(200 + 4 * DEPLOY.step + 1000, g);
   g.skipLineup();
-  g.breakoutSkip();
+  g.breakoutSkip(); g.closeControls();
   if (!dayCard) g.dayPending = null;
   return g;
 };

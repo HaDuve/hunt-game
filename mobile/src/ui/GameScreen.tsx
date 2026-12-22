@@ -22,6 +22,7 @@ import { plate } from './hudLook';
 import { useInsets } from './insets';
 import { Finale, SlotPicker } from './Campaign';
 import { SettingsSheet } from './Settings';
+import { ControlsCard } from './Controls';
 import { THUMB_ROW, THUMB_SIDE, Thumbs } from './Thumbs';
 import { padFamily, readPad } from '../game/pad';
 import { HintLayer, hints } from './hint';
@@ -131,6 +132,7 @@ export function GameScreen() {
       {ui.screen === 'spoils' ? <Spoils insets={ins2} /> : null}
       <EdgeGlow />
       <BoardSheet maxWidth={Math.min(sheetW, 460)} maxHeight={height} />
+      <ControlsCard insets={ins2} />
       <SettingsSheet insets={ins2} />
       <RingPrompt />
       <HintLayer />

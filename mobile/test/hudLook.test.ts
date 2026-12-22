@@ -27,7 +27,7 @@ async function look(on: boolean, prep: (g: any) => void) {
   let seed = 0;
   const g = new Game({ get: (k: string) => m.get(k) ?? null, set: (k: string, v: string) => { m.set(k, v); } }, { now: () => 1000, seed: () => 424242 + 7919 * seed++, setTimeout: () => {} } as never);
   g.setLayout(390, 844, 90, 700);
-  g.enter(); g.introDone(); g.deploy(); g.skipLineup(); g.breakoutSkip(); g.skipTips(); g.tip = null;
+  g.enter(); g.introDone(); g.deploy(); g.skipLineup(); g.breakoutSkip(); g.closeControls(); g.skipTips(); g.tip = null;
   prep(g);
   const render = (el: ReactElement) => renderToStaticMarkup(h(GameContext.Provider, { value: g }, el));
   return [h(Hud), h(Needs), h(RewardStrip), h(Dock, { frame: null })].map(render).join('');

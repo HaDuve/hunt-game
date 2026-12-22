@@ -33,7 +33,7 @@ const memStore = (): Store => { const m = new Map<string, string>(); return { ge
 let clk: FakeClock, g: Game;
 beforeEach(() => {
   clk = new FakeClock(); g = new Game(memStore(), clk); g.setLayout(390, 844, 90, 700);
-  g.enter(); g.introDone(); g.deploy(); clk.advance(3000, g); g.skipLineup(); g.breakoutSkip(); clk.advance(3000, g);
+  g.enter(); g.introDone(); g.deploy(); clk.advance(3000, g); g.skipLineup(); g.breakoutSkip(); g.closeControls(); clk.advance(3000, g);
   g.skipTips(); g.tip = null;
 });
 
