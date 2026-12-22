@@ -199,7 +199,7 @@ export const RISKY: readonly XpSrc[] = ['close', 'grade', 'jack', 'lift', 'shard
 /** The same mundane deed again within `window` game minutes pays `k` as much as the time before (chat after chat, leap
  *  after leap: the fifth pays a sixteenth). */
 export const WEAR = { window: 120, k: 0.5 };
-/** Level pacing: XP a level takes (a steady climb), the fewest game minutes between two level-ups (120 = 15 real s at
+/** Level pacing: XP a level takes (a steady climb), the fewest game minutes between two level-ups (120 = 30 real s at
  *  1×; XP keeps banking meanwhile, up to a full bar), and how much of the next level's bar a big gain may fill. One
  *  gain never pays more than one level-up. */
 export const LEVEL = { first: 40, step: 25, gap: 120, carry: 1 };

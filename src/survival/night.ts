@@ -23,7 +23,7 @@ export const NIGHT = {
   torchOn: { lost: 15, check: 4, search: 6 },
   /** Chance to shine it at a hiding spot they pass within `checkNear` tiles. */
   checkChance: 0.4, checkNear: 7,
-  /** Look-around: amplitude (radians) searching/standing vs patrolling, and the period in game minutes (≈4 s at 1×). */
+  /** Look-around: amplitude (radians) searching/standing vs patrolling, and the period in game minutes (≈8 s at 1×). */
   sweep: { wide: 0.87, narrow: 0.17, period: 32 },
   /** Turning: look `ahead` path tiles ahead, ease time (game minutes), top speed (radians per game minute),
    *  how fast the sweep widens or narrows, and how long a look at a hiding spot lasts. */

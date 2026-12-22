@@ -14,7 +14,7 @@ export const DAY = 24 * 60;
 export const HUNTERS_PER_DISTRICT = 2;
 export const GRAB_RANGE = 2;
 /** Pings (decision 149): every `every` min on day 1, `perDay` min sooner each day after (8h, 7h, 6h, 5h), `perStar` sooner per
- *  wanted ★, warned `warn` min ahead. At 1× that is about 70 real seconds between day-1 pings, about 45 by day 4 (was 30–40 all run). */
+ *  wanted ★, warned `warn` min ahead. At 1× that is about 2 real minutes between day-1 pings, about 1.5 by day 4. */
 export const PING = { every: 480, perDay: 60, perStar: 30, warn: 60, radius: 14, search: 30, shrinkPerStar: 0.2, minRadius: 8, hunters: 2, coveredMul: 2, shown: 60 };
 
 // ---------- helpers ----------
@@ -65,6 +65,14 @@ export function step(m: Mover, speed: number, dt: number) {
     m.progress -= stepLength(m.pos, m.path[0]);
     m.pos = m.path.shift()!;
   }
+}
+/** Where a walker is drawn: part of the way to the next tile, by how much of that step they've done. The rules only know
+ *  whole tiles; at the calm clock (decision 199) a step takes a quarter second, so drawing whole tiles would stutter. */
+export function glide(m: Mover): Pos {
+  const n = m.path[0];
+  if (!n || !(m.progress > 0) || Math.abs(n.x - m.pos.x) > 1.5 || Math.abs(n.y - m.pos.y) > 1.5) return m.pos;
+  const k = Math.min(1, m.progress / stepLength(m.pos, n));
+  return { x: m.pos.x + (n.x - m.pos.x) * k, y: m.pos.y + (n.y - m.pos.y) * k };
 }
 /** Solid people (owner, Dec 2026): locals and the other hackers each stand on their own tile. You can't walk through or
  *  shove them, and bumping into one is not an event (no reaction, no mood): you slide round them, and they wait for you or

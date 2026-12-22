@@ -35,7 +35,7 @@ export const TRAFFIC = {
   honkAfter: 1.2, honkEvery: 6,
   /** Stuck behind another vehicle this long, it squeezes through (nothing ever jams for good). Behind a person: `ghostPerson`. */
   ghost: 6, ghostPerson: 10,
-  /** Once it squeezes through, it keeps going through for this long (game minutes: 1 s at 1×) and on while it still
+  /** Once it squeezes through, it keeps going through for this long (game minutes: 2 s at 1×) and on while it still
    *  overlaps another vehicle, so two that block each other never stand nose to nose for good (owner QA, round 7). */
   ghostFor: 8,
   /** A stop at the curb lasts this long (a passenger gets out). */
@@ -529,7 +529,7 @@ export function stepTraffic(tr: Traffic, tm: number, dt: number, seed: number, p
 // the road from where you came, pulls up at the curb, and you get out. The metro runs underground: you go down the stairs
 // and come up them (sim.ts runOnboard). Game minutes.
 export const RIDE = {
-  /** Stepping in and out of a car or van, and down or up the metro stairs (game minutes: about half a second at 1×). */
+  /** Stepping in and out of a car or van, and down or up the metro stairs (game minutes: about a second at 1×). */
   board: 4, alight: 4,
   /** How far down the metro stairs you sink before you're gone (storeys). */
   stairs: TRANSIT.stairs,

@@ -28,8 +28,10 @@ export { BODY, CHATTER, RIVALS, RIVAL_HANDLES, colourRivals, inkOn, rivalColour,
 export const START = 8 * 60; // day 1, 08:00
 export const SURVIVE_DAYS = 4;
 // DAY: see simCore.ts.
-/** Game minutes per real second at 1× speed. */
-export const MIN_PER_SEC = 8;
+/** Game minutes per real second at 1× speed: the one dial for how fast the whole city runs (decision 199: 8 → 4, calm like
+ *  The Sims; a day is 6 real minutes). Rules count in game minutes, so turning it changes the pace, never the balance:
+ *  don't derive a rule from it. Only looks that must last a set real time do (HACK_FLASH, hackFx.ts HACK_FADE). */
+export const MIN_PER_SEC = 4;
 export const SPEED = { runner: 1.2, npc: 0.8, patrol: 0.9, investigate: 1.1, chase: 1.0 }; // tiles per game minute (chase 0.9 → 1.0: decision 149)
 /** In a chase everyone in it runs: you and every chasing hunter move this much faster (playtest feedback). */
 export const CHASE_RUN = 1.25;
@@ -133,8 +135,8 @@ export const IDLE = { gain: 3, drain: 0.85, calm: 10, tableMax: 90 };
  *  cools wanted stars `layLow`× as fast. Pigeons scatter when a hunter comes within `pigeons` tiles of you while you feed
  *  them. A wash at the laundromat takes `wash` min and gets your outfit off the hunters' description. */
 export const CHILL = { layLow: 2, pigeons: 22, wash: 45 };
-/** Fast-forward while asleep (was 14×: playtest feedback) and while resting (at least this, or your chosen speed). */
-export const SLEEP_FF = 8, IDLE_FF = 4;
+/** Fast-forward while asleep (a night still passes in about 7 real seconds) and while resting (at least this, or your chosen speed). */
+export const SLEEP_FF = 16, IDLE_FF = 4;
 /** Café staff are at work [from, to): a barista inside, a server on the terrace (playtest feedback). */
 export const CAFE_HOURS = [7, 22] as const;
 /** Smallest rumour circle the notice board can narrow a clue down to. */
@@ -508,7 +510,7 @@ export type SimState = {
   loneNightSaid?: number;
   /** A local about to call the corp (decision 103): who, and when they dial unless you get away. */
   callWarn: { npc: number; d: number; until: number } | null;
-  /** Last call to the corp per district (one per real minute at 1×). */
+  /** Last call to the corp per district (at most one per CALL.cooldown). */
   lastCall: Record<number, number>;
   /** When a local last reacted out loud to you (bubbles only). */
   reactAt?: number;
@@ -1368,8 +1370,8 @@ const REACT: Record<string, string[]> = localize({
   odd: ['🤨 Weird…'],
   wanted: ['😨 It\'s you… from the screens!', '😠 I know that face!'],
 });
-/** Locals react out loud to you at most once a real second at 1× (QA notes), so the street doesn't turn into a chorus. */
-export const REACT_GAP = MIN_PER_SEC;
+/** Locals react out loud to you at most once every 8 game minutes, 2 real seconds at 1× (QA notes), so the street doesn't turn into a chorus. */
+export const REACT_GAP = 8;
 /** The nearest local who saw it says so, at most once every REACT_GAP game minutes. */
 function react(s: SimState, lines: string[], only?: Npc) {
   if (s.t - (s.reactAt ?? -1e9) < REACT_GAP) return;
@@ -2832,12 +2834,12 @@ function runNpcs(s: SimState, dt: number) {
 }
 /** Locals calling the corp (decision 103): a warning first, then the call unless you broke line of sight or got away. */
 export const CALL = {
-  /** Game minutes between the warning and the call: 2.5 s at 1× (MIN_PER_SEC game minutes a second), shorter at higher speeds in real time. */
-  warn: 2.5 * MIN_PER_SEC,
+  /** Game minutes between the warning and the call: 5 s at 1×, shorter at higher speeds in real time. */
+  warn: 20,
   /** Get this far away (tiles) or out of their line of sight to stop the call. */
   escape: 13,
-  /** One call per district per real minute at 1×. */
-  cooldown: 60 * MIN_PER_SEC,
+  /** One call per district per 8 game hours (2 real minutes at 1×). */
+  cooldown: 480,
 };
 function runCallWarn(s: SimState) {
   const w = s.callWarn;

@@ -284,7 +284,7 @@ describe('loop', () => {
     g.skipTips(); g.tip = null;
     clk.advance(CINE.ms + 300, g);
     g.s.hunters = []; g.alert = null; g.timeScale = 1;
-    for (const [speed, mult] of [[1, 1], [2, 2]] as const) {
+    for (const [speed, mult] of [[1, 1], [2, 3]] as const) {
       g.setSpeed(speed);
       g.s.runner.sleep = null;
       const t0 = g.s.t;
@@ -292,6 +292,16 @@ describe('loop', () => {
       if (g.s.result) return;
       expect(g.s.t - t0).toBeCloseTo(2 * MIN_PER_SEC * mult, 0);
     }
+  });
+
+  it('being spotted drops fast forward back to normal speed (decision 199)', () => {
+    deployed();
+    g.skipTips(); g.tip = null;
+    clk.advance(CINE.ms + 300, g);
+    g.setSpeed(2);
+    g.s.spotted = { hunter: g.s.hunters[0].id, t: g.s.t } as typeof g.s.spotted;
+    clk.advance(50, g);
+    expect(g.speed).toBe(1);
   });
 
   it('paces frames: up to 120 while anything moves, never below 60 (playtest feedback)', () => {
@@ -868,7 +878,7 @@ describe('camera pull-backs (playtest feedback: no jumping)', () => {
     const s = g.s, other = s.d === 0 ? 1 : 0;
     // Take the subway from right here (set off inside the sim's own tick, as in play).
     queue(s, { kind: 'spot', at: { ...s.runner.pos }, spot: 'subway', verb: 'go', dest: other });
-    const r = smoothness(1500);
+    const r = smoothness(2500);
     expect(g.departFx).not.toBeNull();
     expect(r.jump).toBeLessThan(1.5);
     expect(r.zoom).toBeLessThan(1.15);

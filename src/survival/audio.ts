@@ -436,7 +436,7 @@ export function voice(pitch: number, syllables: number, mood: 'happy' | 'flat' |
 
 // ---------- adaptive soundtrack (decision 89) ----------
 /**
- * One piece in D minor at 96 bpm, built from layers that fade in and out with the situation:
+ * One piece in D minor at 84 bpm (96 before decision 199), built from layers that fade in and out with the situation:
  * pad, bass, plucked arpeggio, bell motif, hats, drums and a driving chase layer.
  * Calm play walks i–VI–III–VII; tension and chases flip to a darker i–♭II.
  */
@@ -452,7 +452,7 @@ const MIX: Record<MusicState, Record<'pad' | 'bass' | 'arp' | 'bell' | 'hat' | '
   hidden: { pad: 0.9, bass: 0.5, arp: 0.3, bell: 0.2, hat: 0, drums: 0, drive: 0 },
   sleep: { pad: 0.8, bass: 0.2, arp: 0, bell: 0.3, hat: 0, drums: 0, drive: 0 },
 };
-const BPM = 96, STEP = 60 / BPM / 4;
+const BPM = 84, STEP = 60 / BPM / 4;
 const midi = (n: number) => 440 * Math.pow(2, (n - 69) / 12);
 // Chords as MIDI notes (root first). Calm: Dm Bb F C. Dark: Dm Eb Dm Eb.
 const CALM = [[50, 53, 57, 62], [46, 50, 53, 58], [53, 57, 60, 65], [48, 52, 55, 60]];

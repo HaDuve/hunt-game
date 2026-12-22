@@ -317,6 +317,9 @@ function castHead(ctx: CanvasRenderingContext2D, s: number, bob: number, w: Who,
 
 /** `run` blends the walk into the run cycle (0..1), eased so starting and stopping a sprint never pops. */
 export type Anim = { x: number; y: number; phase: number; face: 1 | -1; moving: number; run?: number };
+/** Walk cycle speed (radians per real ms) at `v` tiles a real second: about 1.9 steps a second at your walk (4.8), 1.5 at a
+ *  local's (3.2). `run` 0..1 adds a runner's quicker feet. Capped, so fast forward never turns legs into a blur. */
+export const gaitRate = (v: number, run = 0) => Math.min(20, (2.4 + 0.75 * v) * (1 + 0.35 * run)) / 1000;
 export const anims = new Map<string, Anim>();
 export function animate(id: string, p: { x: number; y: number }, dtMs: number, running = false): Anim {
   let a = anims.get(id);
@@ -327,12 +330,13 @@ export function animate(id: string, p: { x: number; y: number }, dtMs: number, r
   // Smooth toward the sim position.
   const k = Math.min(1, dtMs / 90);
   a.x += dx * k; a.y += dy * k;
+  const v = dtMs > 0 ? (d * k * 1000) / dtMs : 0; // tiles a real second, as drawn
   const sdx = (dx - dy); // screen x direction of motion
   if (Math.abs(sdx) > 0.02) a.face = sdx > 0 ? 1 : -1;
   a.moving = a.moving * 0.85 + (d > 0.05 ? 1 : 0) * 0.15;
   a.run = (a.run ?? 0) + ((running && a.moving > 0.3 ? 1 : 0) - (a.run ?? 0)) * Math.min(1, dtMs / 220);
-  // Runners take quicker, longer strides: cadence rises ~65%.
-  a.phase += dtMs * 0.012 * (1 + 0.65 * a.run) * (a.moving > 0.3 ? 1 : 0);
+  // Legs keep time with the ground (decision 199): a stroll steps slowly, fast forward steps fast, and nobody's feet slide.
+  a.phase += dtMs * gaitRate(v, a.run) * (a.moving > 0.3 ? 1 : 0);
   return a;
 }
 export const resetAnims = () => { anims.clear(); resetPoses(); };
