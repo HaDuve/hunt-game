@@ -70,10 +70,10 @@ function castBack(ctx: CanvasRenderingContext2D, s: number, bob: number, w: Who)
       ctx.fillStyle = c.trim; if (c.key === 'monk') poly(ctx, s, bob, [-1, -11, 1.5, -11, 2.4, -2, -1.6, -2]); else poly(ctx, s, bob, [2.2, -11, 3.1, -11, c.key === 'noble' ? 3.6 : 4.4, c.key === 'noble' ? -5 : -1.5, c.key === 'noble' ? 2.8 : 3.3, c.key === 'noble' ? -5 : -1.5]);
       break;
   }
-  if (h?.key === 'oracle' || h?.key === 'relic' || k?.key === 'trench') {
+  if (h?.key === 'oracle' || h?.key === 'relic' || h?.key === 'relay' || k?.key === 'trench') {
     // The long coat: from the waist to the shins, lining showing at the front edge.
     ctx.fillStyle = k ? k.armor : h!.top; poly(ctx, s, bob, [-3.3, -11, 3.1, -11, 4.2, -3, -5, -3]);
-    ctx.fillStyle = k ? k.plate : h!.key === 'relic' ? h!.trim : '#0f6f80'; poly(ctx, s, bob, [2.2, -11, 3.1, -11, 4.2, -3, 3.1, -3]);
+    ctx.fillStyle = k ? k.plate : h!.key !== 'oracle' ? h!.trim : '#0f6f80'; poly(ctx, s, bob, [2.2, -11, 3.1, -11, 4.2, -3, 3.1, -3]);
   }
 }
 /** What sits over the body: ponchos, panels, chevrons, guns, shields, blades, pets. */
@@ -237,6 +237,11 @@ function castHead(ctx: CanvasRenderingContext2D, s: number, bob: number, w: Who,
       ctx.fillStyle = '#2a2a2e'; ctx.fillRect(0 * s, y - 1.2 * s, 3.8 * s, 1.5 * s);
       glowOn(ctx, h.glow, () => { ctx.fillRect(0.4 * s, y - 0.9 * s, 1.4 * s, 0.9 * s); ctx.fillRect(2.1 * s, y - 0.9 * s, 1.4 * s, 0.9 * s); });
       ctx.strokeStyle = '#2ab86a'; ctx.lineCap = 'round'; line(ctx, s, bob, 0.35, -2.4, -24, -4.2, -18);
+      break;
+    case 'moth': case 'relay':
+      cap(h.hair, h.key === 'moth' ? 3.8 : 3.5); ctx.fillStyle = h.hair;
+      if (h.key === 'moth') ctx.fillRect(-3.7 * s, y - 1 * s, 2.4 * s, 3.6 * s); else { ctx.beginPath(); ctx.arc(-1.8 * s, y - 3.8 * s, 1.9 * s, 0, 7); ctx.fill(); }
+      glowOn(ctx, h.glow, () => { ctx.beginPath(); ctx.arc(2.1 * s, y - (h.key === 'moth' ? 0.4 : 2) * s, 0.7 * s, 0, 7); ctx.fill(); });
       break;
     case 'glitch':
       cap(shade(h.skin, 0.8), 3.4);
@@ -696,12 +701,16 @@ export function headParts(app: Appearance | undefined, nemesis: boolean, look: L
   const skin = SKIN[(app?.skin ?? 0) % SKIN.length], hair = HAIR[(app?.hair ?? 0) % HAIR.length], len = app?.len ?? 1;
   const out: HeadPart[] = [part('skull', 'sphere', [0, 0, 0], [1, 1, 1], skin)];
   if (look === 'hacker') {
-    // The seven hackers (cast.ts): hair or beanie, visor, goggles, eyepiece or mask, in their own skin.
+    // The hackers (cast.ts): hair or beanie, visor, goggles, eyepiece or mask, in their own skin.
     const h = HACKERS[hackerOf(hood)];
     out[0] = part('skull', 'sphere', [0, 0, 0], [1, 1, 1], h.skin);
     if (h.key === 'cipher') {
       out.push(part('hair', 'sphere', [-0.12, 0.3, 0], [1.04, 0.85, 1.04], h.hair), part('hat', 'sphere', [-0.35, 0.8, 0], [0.82, 0.48, 0.72], h.hair));
       out.push(part('visor', 'box', [0.84, 0.1, 0], [0.3, 0.38, 1.75], h.trim, true), part('phones', 'sphere', [-0.05, 0, 0], [0.42, 0.42, 1.25], '#2a2c36'));
+    } else if (h.key === 'moth') {
+      out.push(part('hair', 'sphere', [-0.2, 0.2, 0], [1.02, 1.0, 1.1], h.hair), part('phones', 'sphere', [-0.05, 0, 0.6], [0.34, 0.34, 0.6], '#2a2c36'), part('visor', 'box', [0.9, 0.1, -0.4], [0.16, 0.2, 0.3], h.glow, true));
+    } else if (h.key === 'relay') {
+      out.push(part('hair', 'sphere', [-0.25, 0.4, 0], [0.98, 0.8, 1.02], h.hair), part('hat', 'sphere', [-0.6, 1.0, 0], [0.6, 0.5, 0.6], h.hair), part('beard', 'sphere', [0.35, -0.55, 0], [0.6, 0.42, 0.7], h.hair), part('visor', 'box', [0.7, 0.55, 0], [0.3, 0.3, 1.4], h.glow, true));
     } else if (h.key === 'relic') {
       out.push(part('hair', 'sphere', [-0.2, 0.3, 0], [1.0, 0.82, 1.04], h.hair), part('beard', 'sphere', [0.35, -0.55, 0], [0.6, 0.42, 0.7], shade(h.hair, 0.7)));
       out.push(part('visor', 'box', [0.84, 0.08, 0], [0.28, 0.32, 1.55], h.glow, true), part('phones', 'sphere', [-0.05, 0, 0.6], [0.34, 0.34, 0.6], '#3a3a3e'));

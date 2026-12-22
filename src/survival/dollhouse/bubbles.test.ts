@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+// Checks the classic look; the dollhouse look has tests of its own.
+vi.hoisted(() => { vi.stubGlobal('location', { search: '?look=classic' }); });
 import { begin, done, over, pin, place, radio, speech, spread, tag, talk, wrap, type Box } from './bubbles';
 import { RADIO_LOOKS } from '../radioLook';
 import { TIERS } from '../sim';

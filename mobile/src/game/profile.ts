@@ -34,7 +34,7 @@ const parseUi = (v: unknown): number => typeof v === 'number' && Number.isFinite
 /** `ui`: the interface scale (1 = Default). `mode`: the control mode last used (see controlMode.ts), so the game opens the way you left it.
  *  `lang`: German or English (i18n.ts), the device's language until the player picks one. */
 export type Settings = { controls: Controls; ui: number; mode: ControlMode; lang: Lang;
-  /** The new city look (dollhouse/look.ts): the player's choice, or nothing while they haven't made one (then it is off). */ look?: boolean };
+  /** The new city look (dollhouse/look.ts): the player's choice, or nothing while they haven't made one (then it is on). */ look?: boolean };
 /** `finePointer`: the device has a mouse or trackpad, for the mode of a fresh install. */
 export const parseSettings = (raw: string | null, finePointer = false): Settings => {
   let o: Partial<Settings> = {};

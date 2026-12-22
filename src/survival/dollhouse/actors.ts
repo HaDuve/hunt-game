@@ -3,7 +3,9 @@
 // call however many are in view, and posing one actor is ~15 matrices of arithmetic on the CPU (no canvas, no sprite upload).
 import * as THREE from 'three';
 import { Clay, withDetail } from './clay';
-import { B, BONES, JOINT, SLOT, SLOTS, hunterMesh } from './people';
+import { B, BONES, JOINT, REACH, SLOT, SLOTS } from './people';
+import { COMIC } from './comic';
+import { CORPS } from './corps';
 import { CREW } from './crew';
 import { CROWD, dressOf } from './crowd';
 import { home } from './rooms';
@@ -34,7 +36,7 @@ const quiet = new Map<string, string>();
 const calm = (h: string) => { let q = quiet.get(h); if (!q) { const c = new THREE.Color(h), o = { h: 0, s: 0, l: 0 }; c.getHSL(o, THREE.SRGBColorSpace); const cool = o.h > 0.42 && o.h < 0.86; q = `#${c.setHSL(o.h > 0.15 && o.h < 0.3 ? 0.22 : o.h, o.s * (cool ? 0.36 : 0.46), Math.min(0.72, Math.max(0.3, o.l)), THREE.SRGBColorSpace).getHexString()}`; quiet.set(h, q); } return q; };
 /** World size of one figure unit (render3d.ts heads(): 0.0135 / KY), and of one storey. */
 const U = 0.0135 / 0.61237, SH = 0.2 / 0.61237;
-export const KINDS = ['cipher', 'tinker', 'oracle', 'riot', 'relic', 'glitch', 'static', 'hunter', 'citizen', 'jacket', 'skirt', 'apron', 'robe', 'brawn', 'van', 'car', 'taxi', 'bike', 'bird', 'home'] as const;
+export const KINDS = ['cipher', 'tinker', 'oracle', 'riot', 'relic', 'glitch', 'static', 'moth', 'relay', 'hunter', 'marshal', 'citizen', 'jacket', 'skirt', 'apron', 'robe', 'brawn', 'van', 'car', 'taxi', 'bike', 'bird', 'home'] as const;
 /** Scarves, caps and bags of ordinary people: warm colours only, so violet and cyan stay yours. */
 const WARM = ['#b96a42', '#c39248', '#a8584a', '#e8d9c0', '#86a070', '#c4929c'];
 /** Aprons and capes: bigger pieces of cloth, so quieter. */
@@ -47,9 +49,11 @@ type Kind = (typeof KINDS)[number];
 /** Half length and width (cells) of the shade under each vehicle. */
 const PAD = { van: [0.56, 0.36], car: [0.48, 0.34], taxi: [0.48, 0.34], bike: [0.28, 0.13] } as const;
 /** People whose outline shows through whatever covers them: you, and any hunter you can already see. */
-const SEEN: readonly Kind[] = KINDS.slice(0, 8);
+const SEEN: readonly Kind[] = KINDS.slice(0, KINDS.indexOf('citizen'));
+/** Hunters, whichever armour they wear. */
+const HUNT = (k: Kind) => k === 'hunter' || k === 'marshal';
 /** How each model is built. Nothing is modelled until someone who needs it is in view. */
-export const BUILD: Record<Kind, () => Clay> = { ...CREW, hunter: hunterMesh, ...CROWD, van: vanMesh, car: carMesh, taxi: () => carMesh(true), bike: bikeMesh, bird: birdMesh, home: () => { const k = new Clay(); home(k); return k; } };
+export const BUILD: Record<Kind, () => Clay> = { ...CREW, ...CORPS, ...CROWD, van: vanMesh, car: carMesh, taxi: () => carMesh(true), bike: bikeMesh, bird: birdMesh, home: () => { const k = new Clay(); home(k); return k; } };
 const ROWS = 160, TEX_W = BONES * 3 + SLOTS + 2;
 
 type Model = { body: THREE.Mesh; rows: THREE.InstancedBufferAttribute; n: number; seen: number; xray?: THREE.Mesh; line?: THREE.Mesh; xrows?: THREE.InstancedBufferAttribute; pick?: THREE.Mesh; prows?: THREE.InstancedBufferAttribute; picked: number };
@@ -78,7 +82,7 @@ export function gesture(seed: number, now: number) {
 const V = `
   attribute vec3 color; attribute vec3 aGlow; attribute vec2 aMat; attribute float aBone; attribute float aSlot; attribute float aRow;
   uniform sampler2D uBones; uniform vec3 uSky; uniform vec3 uGnd; uniform vec3 uSun; uniform vec3 uBounce; uniform vec3 uSunDir; uniform sampler2D uMask;
-  varying vec3 vCol; varying vec3 vEmis; varying vec3 vN; varying vec3 vAmb; varying vec3 vRim; varying vec3 vSun; varying float vGloss; varying float vFade; varying float vClip; varying float vHolo; varying vec3 vTone;`;
+  varying vec3 vCol; varying vec3 vEmis; varying vec3 vN; varying vec3 vAmb; varying vec3 vRim; varying vec3 vSun; varying float vGloss; varying float vFade; varying float vClip; varying float vHolo; varying vec3 vTone; varying float vMark; varying float vHatch;`;
 
 /** How tall and broad each trade stands: a wall of a Heavy, a lanky Sniper, a stocky Flamer. */
 const BUILDS: Record<(typeof HUNTER_KITS)[number]['key'], [number, number]> = { rifle: [1.12, 1.18], heavy: [1.17, 1.46], runner: [1.08, 1.02], trench: [1.2, 1.16], handler: [1.05, 1.14], flamer: [1.04, 1.36], sniper: [1.24, 1.04], blade: [1.16, 1.08] };
@@ -89,7 +93,7 @@ const KIT: Record<(typeof HUNTER_KITS)[number]['key'], readonly string[]> = { ri
 /** What makes a citizen themselves, 0..1: from how they look, so the same person wears the same clothes on the street and in a portrait. */
 const selfOf = (p: Person) => { const a = p.o.app; return a ? (a.skin * 0.37 + a.hair * 0.61 + a.len * 0.23 + (a.beard ? 0.11 : 0)) % 1 : p.seed; };
 const wearOf = (p: Person) => (p.look === 'hacker' || p.look === 'hunter' ? null : dressOf(citizenOf(p.look, p.o.app)?.key, selfOf(p)));
-const kindOf = (p: Person, wear: ReturnType<typeof wearOf>): Kind => wear?.kind ?? (p.look === 'hacker' ? HACKERS[hackerOf(p.o.hood)].key : 'hunter');
+const kindOf = (p: Person, wear: ReturnType<typeof wearOf>): Kind => wear?.kind ?? (p.look === 'hacker' ? HACKERS[hackerOf(p.o.hood)].key : p.o.nemesis ? 'marshal' : 'hunter');
 /** Models read their bones from a float texture in the vertex shader. WebGL 2 promises that, but some phone drivers and wrappers get it
  *  wrong, so draw one triangle whose colour comes from such a texture and read it back. Anything but the right answer means no. */
 export function probe(r: THREE.WebGLRenderer): boolean {
@@ -146,23 +150,23 @@ export class Actors {
           if (foot.w > 0.5) { float b2 = floor(wp.y * 14.0), t2 = floor(uTime * 9.0), h2 = fract(sin(b2 * 12.99 + t2 * 78.23) * 43758.5); wp += vec3(0.70711, 0.0, -0.70711) * (h2 > 0.88 ? (h2 - 0.94) * 0.9 : 0.0); }
           vRim = rimC * (0.12 + 0.5 * uNight) + uSky * 0.22 + city * 0.4;
           vEmis = aGlow * tint * (0.6 + 0.75 * uNight) * misc.y;
-          vGloss = aMat.x; vFade = misc.x; vClip = wp.y - misc.z;
+          vGloss = aMat.x; vMark = aMat.y; vHatch = dot(wp - foot.xyz, vec3(0.42426, 0.8, -0.42426)) * ${(1 / (U * 0.62)).toFixed(2)}; vFade = misc.x; vClip = wp.y - misc.z;
           gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
         }`;
     const mat = new THREE.ShaderMaterial({
       uniforms: { ...uniforms, uBones: { value: this.tex }, uGrow: { value: 0 } },
       vertexShader: vert,
-      // Soft clay: wrapped key light, sky and ground fill, a coloured rim on the edges turned from the camera, one broad highlight.
-      fragmentShader: `uniform vec3 uSunDir; uniform float uTime; varying float vHolo; varying vec3 vTone; varying vec3 vCol; varying vec3 vEmis; varying vec3 vN; varying vec3 vAmb; varying vec3 vRim; varying vec3 vSun; varying float vGloss; varying float vFade; varying float vClip;
+      // Comic chrome (comic.ts): stepped light over the city's own, a coloured rim on the upper edges, a thin ink line.
+      fragmentShader: `uniform vec3 uSunDir; uniform float uTime; varying float vHolo; varying vec3 vTone; varying vec3 vCol; varying vec3 vEmis; varying vec3 vN; varying vec3 vAmb; varying vec3 vRim; varying vec3 vSun; varying float vGloss; varying float vFade; varying float vClip; varying float vMark; varying float vHatch;
+        ${COMIC}
         float bayer2(vec2 a) { a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }
         float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
         void main() {
           if (vClip < 0.0 || vFade <= bayer4(gl_FragCoord.xy)) discard;
           vec3 n = normalize(vN); const vec3 E = vec3(0.61237, 0.5, 0.61237);
-          float nl = dot(n, uSunDir), key = smoothstep(-0.5, 0.95, nl);
-          float f = 1.0 - max(dot(n, E), 0.0), rim = smoothstep(0.55, 0.95, f) * (0.45 + 0.55 * smoothstep(-0.2, 0.6, n.y));
-          float spec = pow(max(dot(reflect(-E, n), uSunDir), 0.0), 12.0) * (0.12 + vGloss);
-          vec3 c = vCol * (vAmb + vSun * key) + vRim * rim + vSun * spec + vec3(0.12, 0.14, 0.2) * (vGloss * f * 0.5) + vEmis;
+          float key = smoothstep(-0.5, 0.95, dot(n, uSunDir));
+          float f = 1.0 - max(dot(n, E), 0.0), rim = smoothstep(0.5, 0.6, f) * smoothstep(-0.1, 0.35, n.y + n.x * 0.35 - n.z * 0.35);
+          vec3 c = comic(vCol + vRim * rim * 0.35, n, E, uSunDir, vAmb, vSun, vMark, vGloss, vHatch, 0.85) + vRim * rim * 0.45 + vEmis;
           if (vHolo > 0.5) { float l = fract(vClip * 9.0 - uTime * 0.7), lum = dot(vCol, vec3(0.3, 0.55, 0.15)); c = vTone * (0.1 + 0.75 * lum * (0.6 + key) + 1.25 * smoothstep(0.45, 0.95, f)) * (0.82 + 0.4 * smoothstep(0.75, 1.0, l)) + vTone * vEmis.g; }
           gl_FragColor = vec4(c, 1.0);
           #include <colorspace_fragment>
@@ -184,7 +188,7 @@ export class Actors {
     // One clean contour round you and the hunters: the body grown along its normals, drawn first and never into the depth buffer, so
     // the body covers everything but the edge.
     const rimMat = new THREE.ShaderMaterial({
-      uniforms: { ...mat.uniforms, uGrow: { value: 0.0085 } }, side: THREE.BackSide, depthWrite: false,
+      uniforms: { ...mat.uniforms, uGrow: { value: 0.0045 } }, side: THREE.BackSide, depthWrite: false,
       vertexShader: vert,
       fragmentShader: `varying vec3 vCol; varying vec3 vEmis; varying vec3 vN; varying vec3 vAmb; varying vec3 vRim; varying vec3 vSun; varying float vGloss; varying float vFade; varying float vClip; uniform vec3 uTone; uniform float uNight;
         void main() { if (vClip < 0.0 || vFade < 0.5) discard; gl_FragColor = vec4(uTone * (0.55 + 0.45 * uNight), 1.0);
@@ -193,7 +197,7 @@ export class Actors {
     });
     this.rims = ['#2ee6ff', NEON.danger].map((c) => { const m = rimMat.clone(); m.uniforms = { ...rimMat.uniforms, uTone: { value: new THREE.Color(c) } }; return m; }) as [THREE.ShaderMaterial, THREE.ShaderMaterial];
     this.pickMat = new THREE.ShaderMaterial({
-      uniforms: { ...mat.uniforms, uGrow: { value: 0.017 } }, side: THREE.BackSide, depthWrite: false, vertexShader: vert,
+      uniforms: { ...mat.uniforms, uGrow: { value: 0.012 } }, side: THREE.BackSide, depthWrite: false, vertexShader: vert,
       fragmentShader: `varying float vClip; varying vec3 vTone; void main() { if (vClip < 0.0) discard; gl_FragColor = vec4(vTone, 1.0);
           #include <colorspace_fragment>
         }`,
@@ -221,7 +225,7 @@ export class Actors {
     const set = () => { const g = new THREE.InstancedBufferGeometry(), rows = new THREE.InstancedBufferAttribute(new Float32Array(ROWS), 1); for (const [n, a] of base) g.setAttribute(n, a); g.setIndex(index); rows.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aRow', rows); g.instanceCount = 0; return { g, rows }; };
     const add = (g: THREE.BufferGeometry, m: THREE.Material, order: number) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.visible = false; o.renderOrder = order; this.group.add(o); return o; };
     const own = set(), out: Model = { body: add(own.g, this.mat, 6), rows: own.rows, n: 0, seen: 0, picked: 0 };
-    if (SEEN.includes(k)) { const x = set(); out.xray = add(x.g, this.ghost, 5); out.line = add(x.g, this.rims[k === 'hunter' ? 1 : 0], 4); out.xrows = x.rows; }
+    if (SEEN.includes(k)) { const x = set(); out.xray = add(x.g, this.ghost, 5); out.line = add(x.g, this.rims[HUNT(k) ? 1 : 0], 4); out.xrows = x.rows; }
     return (this.meshes[k] = out);
   }
   /** The lit contour of whoever is picked out: made for a model the first time someone wearing it is. */
@@ -245,8 +249,8 @@ export class Actors {
       this.pose(p, now, calm); this.wear(wear, p); this.write(row, BONES); this.dress(row, p, k);
       if (p.o.pick) { const m = this.pick(k); m.prows!.setX(m.picked++, row); }
       const holo = p.o.holo;
-      if (k === 'hunter' && !holo) { if (reds < 32) { this.dims.setXYZW(reds, 1, 0, 0.42, 0.42); this.pools.setXYZW(reds++, p.x, (p.z ?? 0) * SH, p.y, p.o.alpha ?? 1); } }
-      put(k, holo ? !!holo.x && k === 'hunter' : k === 'hunter' || !!p.o.me);
+      if (HUNT(k) && !holo) { if (reds < 32) { this.dims.setXYZW(reds, 1, 0, 0.42, 0.42); this.pools.setXYZW(reds++, p.x, (p.z ?? 0) * SH, p.y, p.o.alpha ?? 1); } }
+      put(k, holo ? !!holo.x && HUNT(k) : HUNT(k) || !!p.o.me);
     }
     for (const v of vans) { if (row >= ROWS) break; if (v.alpha <= 0.02) continue; const k = v.kind ?? 'van', [l, w] = PAD[k]; this.van(row, v, now); if (reds < 48) { this.dims.setXYZW(reds, Math.cos(v.dir), Math.sin(v.dir), l, w); this.pools.setXYZW(reds++, v.x + 0.02, 0, v.y + 0.02, -v.alpha); } put(k); }
     for (const b of more.birds ?? []) { if (row >= ROWS) break; if (b.alpha <= 0.02) continue; this.bird(row, b, now); put('bird'); }
@@ -277,10 +281,10 @@ export class Actors {
     s(SLOT.skin, SKIN[app ? app.skin % SKIN.length : Math.floor(p.seed * SKIN.length)]); s(SLOT.hair, tress(HAIR[app ? app.hair % HAIR.length : Math.floor(p.seed * 43.8) % 6]), 1.25);
     if (p.look === 'hacker') {
       const h = HACKERS[hackerOf(p.o.hood)];
-      s(SLOT.skin, h.skin); s(SLOT.hair, h.hair, h.key === 'cipher' ? 1.5 : raise(h.hair, 0.035)); s(SLOT.top, h.top, raise(h.top, 0.1)); s(SLOT.legs, h.legs, raise(h.legs, 0.04)); s(SLOT.trim, h.trim); s(SLOT.glow, h.glow); s(SLOT.boots, h.boots, raise(h.boots, 0.03)); s(SLOT.rim, h.c, p.o.me ? 0.7 : 1);
-    } else if (k === 'hunter') {
+      s(SLOT.skin, h.skin); s(SLOT.hair, h.hair, h.key === 'cipher' ? 1.5 : raise(h.hair, 0.035)); s(SLOT.top, h.top, raise(h.top, 0.05)); s(SLOT.legs, h.legs, raise(h.legs, 0.035)); s(SLOT.trim, h.trim); s(SLOT.glow, h.glow); s(SLOT.boots, h.boots, raise(h.boots, 0.03)); s(SLOT.rim, h.c, p.o.me ? 0.7 : 1);
+    } else if (HUNT(k)) {
       const h = HUNTER_KITS[hunterKitOf(app)];
-      { const t = TINT[h.key], a = t, l = blend(t, '#3b3850', 0.5); s(SLOT.top, a, Math.max(0.8, Math.min(3, raise(a, 0.1) * (h.key === 'runner' ? 0.8 : 1)))); s(SLOT.legs, l, Math.min(1.8, raise(l, 0.055))); } s(SLOT.trim, h.plate); s(SLOT.glow, NEON.danger); s(SLOT.boots, '#2c2438'); s(SLOT.rim, NEON.danger, 1.7);
+      { const boss = k === 'marshal', pale = boss || h.key === 'runner', a = boss ? '#dcdde4' : TINT[h.key], l = blend(a, '#241f30', pale ? 0.9 : 0.72); s(SLOT.top, a, Math.max(0.8, Math.min(3, raise(a, 0.1) * (pale ? 0.8 : 1)))); s(SLOT.legs, l, Math.min(1.8, raise(l, 0.055))); } s(SLOT.trim, h.plate); s(SLOT.glow, NEON.danger); s(SLOT.boots, '#2c2438'); s(SLOT.rim, NEON.danger, 1.7);
     } else {
       const c = citizenOf(p.look, app);
       s(SLOT.top, calm(c?.top ?? PAL.teal), 1.15); s(SLOT.legs, calm(c?.legs ?? PAL.plumMid), 1.3); s(SLOT.trim, k === 'apron' || k === 'robe' ? CLOTH[Math.floor(selfOf(p) * 57.3) % CLOTH.length] : c?.key === 'office' ? WARM[0] : WARM[Math.floor(selfOf(p) * 57.3) % WARM.length]); s(SLOT.glow, c?.glow ?? PAL.cyan); s(SLOT.boots, c?.boots ?? PAL.woodDark, 1.4); s(SLOT.rim, '#ffd08a', 1.5);
@@ -288,7 +292,7 @@ export class Actors {
     if (p.o.holo) { for (const i of [SLOT.skin, SLOT.hair, SLOT.top, SLOT.legs, SLOT.trim, SLOT.glow, SLOT.boots]) s(i, i === SLOT.skin ? PAL.cream : i === SLOT.top || i === SLOT.trim ? '#a99fc4' : PAL.plum); s(SLOT.rim, p.o.holo.c, 1.2); }
     else if (p.o.pick) s(SLOT.rim, p.o.pick.c, 0.35 + 0.85 * p.o.pick.k);
     const P = p.o.pose, y = (p.z ?? 0) * SH;
-    this.misc(row, p.o.alpha ?? 1, k === 'hunter' ? 0.62 : 1, P && p.o.rim ? y + p.o.rim * U : y - 0.004, p.x, y, p.y, p.o.me ? 1 : k === 'hunter' ? 0.5 : 0.65, p.o.holo ? 1 : 0);
+    this.misc(row, p.o.alpha ?? 1, HUNT(k) ? 0.75 : 1, P && p.o.rim ? y + p.o.rim * U : y - 0.004, p.x, y, p.y, p.o.me ? 1 : HUNT(k) ? 0.5 : 0.65, p.o.holo ? 1 : 0);
   }
 
   /** Two-bone reach from a root to a target in the body's side plane (x forward, y up); `bend` 1 for knees, -1 for elbows. */
@@ -326,11 +330,11 @@ export class Actors {
     // Forward (cos, 0, sin), up, right (-sin, 0, cos).
     this.root.set(cy * u, 0, -sy * u, p.x, 0, h, 0, (p.z ?? 0) * SH, sy * u, 0, cy * u, p.y, 0, 0, 0, 1);
     if (P && P[LIFT]) this.root.multiply(this.t.makeTranslation(0, P[LIFT], 0));
-    if (lie > 0) this.root.multiply(this.t.makeTranslation(9 * lie, 2.4 * lie, 0)).multiply(this.t.makeRotationZ((Math.PI / 2) * lie));
+    if (lie > 0) this.root.multiply(this.t.makeTranslation(11 * lie, 2.4 * lie, 0)).multiply(this.t.makeRotationZ((Math.PI / 2) * lie));
     if (sq) this.root.multiply(this.t.makeScale(1 + sq * 0.5, 1 - sq, 1 + sq * 0.5));
     const ph = a.phase, sw = Math.sin(ph) * mv, breath = calm ? 0 : Math.sin(now / 620 + p.seed * 40) * (1 - mv) * (1 - lie), sway = calm ? 0 : Math.sin(now / 1700 + p.seed * 17) * (1 - mv) * (1 - lie);
     const bob = mv * (Math.abs(Math.cos(ph)) * 0.75 * (1 - run) + (0.3 + Math.abs(Math.cos(ph)) * 1.7) * run) * (1 - wl);
-    const hipX = (P ? P[HIPX] : 0) * wl + sway * 0.12, hipY = JOINT.hipY + bob - (P ? P[DROP] : 0) * wl;
+    const hipX = (P ? P[HIPX] * REACH.leg : 0) * wl + sway * 0.12, hipY = JOINT.hipY + bob - (P ? P[DROP] * REACH.leg : 0) * wl;
     const hips = this.M[B.hips].copy(this.root).multiply(this.t.makeTranslation(hipX, hipY, 0)).multiply(this.t.makeRotationY(sw * 0.16)).multiply(this.t.makeTranslation(0, -JOINT.hipY, 0));
     void hips;
     const idle = cit && !P && mv === 0 && lie === 0 && !o.lying ? gesture(p.seed, calm ? p.seed * 1e5 : now) : null;
@@ -340,7 +344,7 @@ export class Actors {
       const th = Math.sin(q) * (0.5 * (1 - run) + 0.82 * run) * mv, kn = mv * ((0.06 + Math.max(0, Math.cos(q)) * 0.85) * (1 - run) + (0.12 + Math.max(0, Math.cos(q)) * 1.6 + Math.max(0, -Math.sin(q)) * 0.35) * run);
       let fx = Math.sin(th) * l1 + Math.sin(th - kn) * l2, fy = hipY - Math.cos(th) * l1 - Math.cos(th - kn) * l2;
       fx += hipX; if (mv === 0) { fx = side * 0.35 + (idle && side === (p.seed < 0.5 ? -1 : 1) ? 1.1 : 0); fy = JOINT.ankleY; }
-      if (P && wl > 0) { const px = side * 0.7 + P[FF] * (L ? 0.85 : 1); fx += (px - fx) * wl; fy += (JOINT.ankleY - fy) * wl; }
+      if (P && wl > 0) { const px = side * 0.7 + P[FF] * REACH.leg * (L ? 0.85 : 1); fx += (px - fx) * wl; fy += (JOINT.ankleY - fy) * wl; }
       this.reach(hipX, hipY, fx, fy, l1, l2, 1);
       this.joint(L ? B.legL : B.legR, this.root, hipX, hipY, z, JOINT.hipY, J.a1); this.joint(L ? B.shinL : B.shinR, this.root, J.jx, J.jy, z, JOINT.kneeY, J.a2);
       // The foot stays flat when planted and rolls with the shin in the air.
@@ -351,20 +355,20 @@ export class Actors {
     const lean = -(0.05 * mv * (1 - run) + 0.24 * run + (p.look === 'hunter' ? 0.13 : p.look === 'hacker' ? 0.05 : 0)) * (1 - wu) * (1 - lie) - (P ? P[LEAN] : 0) * wu;
     const chest = this.M[B.chest].copy(this.root).multiply(this.t.makeTranslation(hipX, hipY, 0)).multiply(this.t.makeRotationZ(lean)).multiply(this.t.makeRotationY(-sw * 0.2 * (1 - wu))).multiply(this.t.makeScale(1, 1 + breath * 0.008, 1)).multiply(this.t.makeTranslation(0, -JOINT.hipY, 0));
     // The head looks around when idle and stays level when running.
-    this.M[B.head].copy(chest).multiply(this.t.makeTranslation((P ? P[HX] : 0) * wu, JOINT.neckY - (P ? P[HY] : 0) * wu + breath * 0.06, 0)).multiply(this.t.makeRotationY(sw * 0.12 + (P ? 0 : sway * 0.22))).multiply(this.t.makeRotationZ(-lean * 0.6 + breath * 0.012)).multiply(this.t.makeTranslation(0, -JOINT.neckY, 0));
+    this.M[B.head].copy(chest).multiply(this.t.makeTranslation((P ? P[HX] * 0.7 : 0) * wu, JOINT.neckY - (P ? P[HY] * 0.7 : 0) * wu + breath * 0.06, 0)).multiply(this.t.makeRotationY(sw * 0.12 + (P ? 0 : sway * 0.22))).multiply(this.t.makeRotationZ(-lean * 0.6 + breath * 0.012)).multiply(this.t.makeTranslation(0, -JOINT.neckY, 0));
     for (const side of [-1, 1] as const) {
       const L = side < 0, q = ph + (L ? 0 : Math.PI), l1 = JOINT.shY - JOINT.elbowY, l2 = JOINT.elbowY - JOINT.handY, z = side * JOINT.shZ;
       const hold = p.look === 'hunter' && !L ? 1 : p.look === 'hacker' && L ? 0.45 : 0; // rifle arm; the hacker's deck arm
       const up = (Math.sin(q) * (0.5 * (1 - run) + 1.0 * run) * mv) * (1 - hold * 0.7) + hold * 0.12, el = up + 0.16 + 0.2 * mv * (1 - run) + 1.45 * run * (1 - hold * 0.4) + hold * 0.95;
       let tx = Math.sin(up) * l1 + Math.sin(el) * l2, ty = JOINT.shY - Math.cos(up) * l1 - Math.cos(el) * l2 + breath * 0.08;
-      if (P && wu > 0) { const k = 6.2 / 6.4; tx += ((L ? P[BX] : P[FX]) * k - tx) * wu; ty += (JOINT.shY - (L ? P[BY] : P[FY]) * k - ty) * wu; }
-      if (idle) { const g = GESTURE[idle.g], [gx, gy] = L ? g.l : g.r; tx += (gx + (g.wave && !L ? Math.sin(now / 330 + p.seed * 9) * 1.1 : 0) - tx) * idle.k; ty += (gy + (g.wave && !L ? Math.cos(now / 410) * 0.8 : 0) + (g.sip && !L ? idle.sip * 5.2 : 0) - ty) * idle.k; }
+      if (P && wu > 0) { const k = REACH.arm * 0.97; tx += ((L ? P[BX] : P[FX]) * k - tx) * wu; ty += (JOINT.shY - (L ? P[BY] : P[FY]) * k - ty) * wu; }
+      if (idle) { const g = GESTURE[idle.g], [gx, gy] = L ? g.l : g.r; tx += (gx * REACH.arm + (g.wave && !L ? Math.sin(now / 330 + p.seed * 9) * 1.1 : 0) - tx) * idle.k; ty += (JOINT.shY - (15.5 - gy) * REACH.arm + (g.wave && !L ? Math.cos(now / 410) * 0.8 : 0) + (g.sip && !L ? idle.sip * 5.4 : 0) - ty) * idle.k; }
       this.reach(0, JOINT.shY, tx, ty, l1, l2, -1);
       const splay = -side * ((0.13 + 0.05 * run) * (1 - 0.6 * wu) + (idle ? GESTURE[idle.g].out * idle.k : 0));
       this.joint(L ? B.armL : B.armR, chest, 0, JOINT.shY, z, JOINT.shY, J.a1, splay);
       // The forearm hangs from the splayed elbow.
       const fore = this.M[L ? B.foreL : B.foreR].copy(chest).multiply(this.t.makeTranslation(0, JOINT.shY, z)).multiply(this.t.makeRotationX(splay)).multiply(this.t.makeTranslation(J.jx, J.jy - JOINT.shY, 0)).multiply(this.t.makeRotationZ(J.a2)).multiply(this.t.makeTranslation(0, -JOINT.elbowY, -z));
-      if (!L) this.M[B.held].copy(fore).multiply(this.t.makeTranslation(1.1, JOINT.handY - 0.2, z)).multiply(this.t.makeRotationZ(-J.a2)).multiply(this.t.makeScale(1, 1, 1));
+      if (!L) this.M[B.held].copy(fore).multiply(this.t.makeTranslation(0.9, JOINT.handY - 0.2, z)).multiply(this.t.makeRotationZ(-J.a2)).multiply(this.t.makeScale(1, 1, 1));
       if (L) {
         const spin = calm ? 0.6 : now / 900, k = p.look === 'hacker' ? (1 - 0.35 * mv) * (1 - lie) : 0;
         this.M[B.charm].copy(fore).multiply(this.t.makeTranslation(1.5, JOINT.handY - 0.9, z)).multiply(this.t.makeRotationZ(-J.a2)).multiply(this.t.makeTranslation(0.4, 2.3 + (calm ? 0 : Math.sin(now / 480) * 0.25), 0)).multiply(this.t.makeRotationY(spin)).multiply(this.t.makeRotationZ(0.6)).multiply(this.t.makeScale(k, k, k));

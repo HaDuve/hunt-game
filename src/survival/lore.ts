@@ -14,6 +14,8 @@ export const HACKER_LORE: Record<Hacker['key'], { tag: string; lore: string }> =
   relic: { tag: 'Coded before the corp existed', lore: 'Relic still types on a keyboard older than the hunters chasing them, and still finds holes the new kids miss.' },
   glitch: { tag: 'Takes what isn\'t nailed down', lore: 'Glitch copied the evidence onto the shards in the first place. The tablet still has a backup. Probably.' },
   static: { tag: 'The quiet between signals', lore: 'Static jams a ping with a pocket radio and a bad attitude. Nobody has seen the face behind the screen.' },
+  moth: { tag: 'Drawn to anything that transmits', lore: 'Moth\'s drone lands on corp antennas and listens. The steel jaw is from the first one that turned out to be a trap.' },
+  relay: { tag: 'Always on some frequency', lore: 'Relay walks the city with a radio mast on their back, so the crew can talk where the corp has cut the lines.' },
 });
 
 /** Each kind of district: a line of street lore beside the game's own blurb. */

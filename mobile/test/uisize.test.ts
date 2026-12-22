@@ -2,6 +2,8 @@
 // The tokens are one short scale; the setting persists, never shrinks a thumb target, never makes the layout smaller than
 // the smallest phone it is built for; and every screen draws its text and icons from the tokens, so they all scale together.
 import { afterEach, describe, expect, it, vi } from 'vitest';
+// Checks the classic look; the dollhouse look has tests of its own.
+vi.hoisted(() => { vi.stubGlobal('location', { search: '?look=classic' }); });
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createElement as h } from 'react';

@@ -13,7 +13,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.resetModules(); });
 
 async function look(on: boolean, prep: (g: any) => void) {
   vi.resetModules();
-  vi.stubGlobal('location', { search: on ? '?look=dollhouse' : '' });
+  vi.stubGlobal('location', { search: on ? '?look=dollhouse' : '?look=classic' });
   const { DOLL } = await import('../src/ui/theme');
   expect(DOLL).toBe(on);
   const { setAudioPlatform } = await import('../../src/survival/audio');

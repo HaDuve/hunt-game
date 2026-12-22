@@ -2,7 +2,7 @@
 
 Cyberpunk meets The Sims. A warm dollhouse full of small lives, standing in a wet neon city. **Charming first, gritty second.**
 
-The look is a trial behind a switch, **off by default**. Turn it on in Settings, "New look" (web and apps; shown only where the device can draw it), or in the web app with `?look=dollhouse`. Rules, walkable cells, hit shapes, sight and roof heights are the same in both looks.
+This is the game's look, **on by default** wherever the device can draw it. The classic look stays one switch away: Settings, "New look" (web and apps), or `?look=classic` in the web app; whoever set the switch keeps their choice. Rules, walkable cells, hit shapes, sight and roof heights are the same in both looks.
 
 ## 1. Rules that win every argument
 
@@ -49,7 +49,7 @@ House walls keep their district's colour, pulled 42 % toward dusty plaster, so n
 
 | Thing | Size |
 |---|---|
-| Person | 0.55 cell tall, with a big head, hands and shoes so moods and steps read small |
+| Person | 0.55 cell tall, grown-up proportions; hats, hair and packs carry the outline. Eye line at 1.606 m, a low brow, hats pulled down to it |
 | Door | 0.50 to 0.55 |
 | Seat, table, counter | 0.13 to 0.15, 0.20 to 0.25, 0.22 |
 | Lamp head | 0.90 (the light the renderer already uses) |
@@ -93,9 +93,9 @@ Pure black or grey. Unbevelled boxes. Danger red as decoration. Glow on everythi
 
 | Asset | Code | Triangles | Notes |
 |---|---|---|---|
-| Hacker (hero) | `people.ts` `hackerMesh` | 9,780 | 15 bones, every pose of today's figure |
-| Corp hunter | `people.ts` `hunterMesh` | 6,534 | Kit colours tint per hunter |
-| Citizens: coat, puffer jacket and cap, skirt and tote | `people.ts` `citizenMesh`, `jacketMesh`, `skirtMesh` | 7,972 / 7,126 / 7,946 | Skin, hair, clothes, height and build vary per person |
+| Hackers, nine of them | `crew.ts` | 12,500 to 26,000 (phone set 5,000 to 10,500) | One build each, 15 bones, every pose of the classic figure |
+| Corp hunters | `corps.ts` `hunterMesh`, `marshalMesh` | same budget | Four hats and packs, kit colours tint per hunter |
+| Citizens | `crowd.ts` `citizen` and `CROWD` | same budget | Skin, hair, clothes, height and build vary per person |
 | Delivery van | `van.ts` | 3,334 | Driving and parked |
 | Café outside and inside | `town.ts` `front`, `interior` | in the district mesh | Works for doors facing south or east |
 | Houses, other shop fronts, roofs | `town.ts` `building` | in the district mesh | Neighbours, so the corner holds together |
@@ -104,7 +104,7 @@ Pure black or grey. Unbevelled boxes. Danger red as decoration. Glow on everythi
 | Neon signs (7 icons, 2 mounts) | `signs.ts` | in the district mesh | Placed by `dressing.ts` |
 | Street, pavement, kerbstones | `ground.ts`, `town.ts` `street` | ground texture plus kerbs | |
 
-Everything is original work drawn in code. No files, fonts, generators or third-party models.
+Everything is original work drawn in code, with one exception: the bare heads in `heads.ts` are baked from MakeHuman's CC0 (public domain) base mesh. No fonts, generators or other third-party models.
 
 ## 11. Research: what was taken, and what was left
 
@@ -159,13 +159,11 @@ Not tested on a real phone. People need float textures read in the vertex shader
 
 ## 15. What a full rollout takes
 
-Built since, behind the same switch: vehicles, greenery, rooms, every shop kind, all 12 districts, citizens, title scene, portraits, a lower-detail set for phones and the setting. What is left:
+Built since: vehicles, greenery, rooms, every shop kind, all 12 districts, characters, title scene, portraits, a lower-detail set for phones and the setting. On for everyone since decision 197. What is left:
 
 | Step | Size |
 |---|---|
 | Run it on one real iPhone and one mid-range Android | small, do first |
-| New character models, once a direction is picked | large |
-| Turn it on for everyone | one line in `look.ts`, the owner's decision |
 
 ## 16. Icons
 
@@ -317,3 +315,18 @@ Cost per frame, whole district in view, no graphics chip available (counts, not 
 | Desktop: triangles | 273k to 386k | 324k to 479k |
 | Phone set, 390 x 844: draw calls | | 26 to 30 |
 | Phone set: triangles (full set on the same view: 238k to 254k) | | 174k to 200k |
+
+## 22. Comic chrome
+
+People are drawn like a street comic with chrome in it, and the city carries a light touch of the same hand (owner's choice, Dec 2026).
+
+| Rule | How | Code |
+|---|---|---|
+| People: three flat tones, hatching in the shade, a thin contour | The contour is a dark shell a hair wider than the body. Thin on purpose: a thick one reads as a sticker | `comic.ts` |
+| Chrome is painted, not mirrored | Hard bands of sky, horizon and ground on implants, visors, buckles | `comic.ts` |
+| Faces are real faces | Eight heads, painted eyes, lips and brows. Foreheads stay low: everything above the brows closes up to 70 %, hats and hair to 82 % | `heads.ts`, `head.ts`, `sculpt.ts` `lower` |
+| Hair fits the skull | Short hair is the head's own surface lifted a few millimetres; locks go on top | `head.ts` `cap`, `wear.ts` |
+| City: thin plum ink where two surfaces meet, sunlight in soft steps | Each surface writes its facing and depth into the scene's alpha; the last pass draws a line where neighbours differ. Fine detail fades out before it turns to noise | `render3d.ts` `vInk`, `post3d.ts` `ink` |
+| No ink on people, smoke, dust, neon or paint on the street | They leave the alpha alone. Without 3D effects there are no lines | `fx3d.ts`, `marks.ts` |
+
+Pieces: `sculpt.ts` is the kit (lofted limbs, folds, straps, plates), `wear.ts` the wardrobe, `crew.ts`, `corps.ts` and `crowd.ts` the people. Not measured on a real phone.

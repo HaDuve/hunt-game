@@ -291,6 +291,7 @@ export class Renderer3D {
     uGrid: { value: new THREE.Vector2(1, 1) }, uShadowM: { value: this.sun.shadow.matrix }, uShadowMap: { value: null as THREE.Texture | null }, uSMSize: { value: 2048 }, uMask: { value: null as THREE.Texture | null }, uLightMap: { value: null as THREE.Texture | null }, uCity: { value: 0 }, uSunDir: { value: new THREE.Vector3(-0.3, 0.72, 0.62).normalize() }, uSun: { value: new THREE.Color() },
     // Hemisphere ambient (sky above, ground below), light bounced off the ground, what glass and puddles mirror.
     uSky: { value: new THREE.Color() }, uGnd: { value: new THREE.Color() }, uBounce: { value: new THREE.Color() }, uSkyRefl: { value: new THREE.Color() },
+    /** The comic ink (dollhouse look): the middle of the view, and 1 when post3d.ts draws the lines. */ uInk: { value: new THREE.Vector3(0, 0, 0) },
     uTime: { value: 0 }, uGlow: { value: 0 }, uHour: { value: 12 }, uSignGlow: { value: 0 }, uWet: { value: 0 }, uCloud: { value: 0 }, uWind: { value: 1 },
     uDetail: { value: null as THREE.DataTexture | null }, uRefl: { value: null as THREE.Texture | null },
     uNeonP: { value: Array.from({ length: NEONS }, () => new THREE.Vector3(0, -99, 0)) },
@@ -481,7 +482,7 @@ export class Renderer3D {
       vertexShader: `
         ${S ? 'attribute vec3 color; attribute vec3 aAlt; attribute vec3 aGlow; attribute vec3 aCell; attribute vec2 aMat; attribute float aOn; uniform float uHour; uniform float uSignGlow; uniform sampler2D uFac; uniform vec3 uSky; uniform vec3 uGnd; uniform vec3 uBounce; uniform vec3 uSkyRefl; uniform float uGlow; uniform float uWet; uniform float uWind; varying vec3 vColor; varying vec3 vEmis; varying vec3 vAmb; varying float vSpec;' : 'varying vec2 vUv;'}
         uniform mat4 uShadowM; uniform vec3 uSunDir;
-        varying vec4 vSC; varying float vNL; ${S ? CITY + NEON_ON : ''} ${CLOUD}
+        varying vec4 vSC; varying float vNL; varying float vInk; uniform vec3 uInk; ${S ? CITY + NEON_ON : ''} ${CLOUD}
         ${fade && !thin ? 'attribute float aFade;' : ''} ${fade ? 'varying float vFade;' : ''} ${thin ? `uniform vec2 uWho[${WHO}];` : ''}
         void main() {
           vec3 transformed = position;${fade && !thin ? ' vFade = aFade;' : ''}
@@ -505,10 +506,13 @@ export class Renderer3D {
           vEmis = aGlow * (aOn > 0.0 ? uSignGlow * neonOn(aOn, uHour) : uGlow) + uSkyRefl * (g * 0.32);` : 'vUv = uv; vNL = max(uSunDir.y, 0.0) * cloud(position.xz);'}
           vSC = uShadowM * vec4(transformed + normal * 0.03, 1.0);
           ${S ? '// The tray under the dollhouse (outside the grid) takes no shadow: the map is too coarse for a grazing one there.\n          if (transformed.y < 0.08 && any(greaterThan(max(-transformed.xz, transformed.xz - uGrid), vec2(0.005)))) vSC.z = -vSC.w;' : ''}
+          // What this surface is, as one number for the ink lines (post3d.ts INK): which way it faces and how deep it lies. About 12; 1 means "no ink here".
+          vInk = 12.0 + dot(normal, vec3(0.32, 0.9, -0.4)) * 0.5 + clamp(dot(transformed - vec3(uInk.x, 0.0, uInk.y), vec3(0.61237, 0.5, 0.61237)) * 0.4, -4.0, 4.0);
           gl_Position = projectionMatrix * viewMatrix * vec4(transformed, 1.0);
         }`,
       fragmentShader: `
         #include <packing>
+        varying float vInk; uniform vec3 uInk;
         ${S ? 'varying vec3 vColor; varying vec3 vEmis; varying vec3 vAmb; varying float vSpec;' : 'uniform sampler2D map; uniform sampler2D uFog; uniform sampler2D uLightMap; uniform sampler2D uRefl; uniform sampler2D uMask; uniform vec3 uSky; uniform vec3 uSkyRefl; uniform float uCity; uniform float uWet; varying vec2 vUv;'}
         uniform sampler2D uShadowMap; uniform float uSMSize; uniform vec3 uSun;
         varying vec4 vSC; varying float vNL;
@@ -525,7 +529,9 @@ export class Renderer3D {
         void main() {
           ${fade && !cover ? 'if (vFade <= bayer4(gl_FragCoord.xy)) discard;' : ''}
           float sh = soft(vSC.xyz / vSC.w);
-          vec3 c = vColor * (vAmb + uSun * (vNL * sh)) + vEmis + uSun * (vSpec * sh);` : `
+          // A touch of the comic light the people have (dollhouse/comic.ts): sunlight falls half in steps.
+          float nl = vNL, st = 0.16 + 0.3 * smoothstep(0.16, 0.22, nl) + 0.3 * smoothstep(0.46, 0.52, nl) + 0.24 * smoothstep(0.78, 0.84, nl); nl = mix(nl, st, 0.45 * uInk.z * step(0.001, nl));
+          vec3 c = vColor * (vAmb + uSun * (nl * sh)) + vEmis + uSun * (vSpec * sh);` : `
         void main() {
           vec3 base = texture2D(map, vUv).rgb;
           vec2 vG = vec2(vUv.x, 1.0 - vUv.y);
@@ -541,7 +547,7 @@ export class Renderer3D {
           base *= 1.0 - wetK * 0.3 - pud * 0.1;
           vec3 c = base * (uSky * m.g + uSun * (vNL * m.r * (0.45 + 0.55 * m.g)) + city) + uSkyRefl * (wetK * 0.05 + pud * 0.42) + streak * (wetK * 0.22 + pud * 0.5);
           float fogK = 0.5 * (1.0 - texture2D(uFog, vG).r); c = mix(c, vec3(0.004, 0.006, 0.016), fogK) + base * city * fogK * 0.7;`}
-          gl_FragColor = vec4(c, ${cover ? 'vFade' : '1.0'});
+          gl_FragColor = vec4(c, ${cover ? 'vFade' : 'uInk.z > 0.5 ? vInk : 1.0'});
           #include <colorspace_fragment>
         }`,
     });
@@ -1076,7 +1082,8 @@ export class Renderer3D {
     this.fx.setEnabled(this.fxOn && !(f.stage && f.stage.sink <= 0.12));
     if (this.fxOn) { this.fx.setWallsTexture(this.U.uFac.value); this.fx.update({ now: f.now, dt: f.dt, nightK: f.nightK, blackout: f.blackout, wet: f.rain ?? 0, camX: f.camX, camY: f.camY, tw: f.tw, w: f.w, h: f.h, dpr: this.sceneDpr(), cy: f.cy, smoke: f.smoke, calm: f.calm, clear: !!this.cur?.town }); }
     if (this.halos && this.fxOn) (this.halos.material as THREE.PointsMaterial).opacity *= 0.25;
-    this.post.render(this.scene, c, { nightK: f.nightK, blackout: f.blackout, danger: this.danger, hour: f.hour, caught: f.caught, now: f.now, dt: f.dt, enabled: this.fxOn });
+    this.U.uInk.value.set(f.camX, f.camY, this.cur?.town && this.fxOn && this.post.hdr ? 1 : 0);
+    this.post.render(this.scene, c, { ink: this.U.uInk.value.z, nightK: f.nightK, blackout: f.blackout, danger: this.danger, hour: f.hour, caught: f.caught, now: f.now, dt: f.dt, enabled: this.fxOn });
     this.stats.calls = this.fxOn ? this.post.stats.calls : this.r.info.render.calls; this.stats.tris = this.fxOn ? this.post.stats.tris : this.r.info.render.triangles;
     if (this.maskDirty && this.sun.shadow.map) {
       // The shadow map was just redrawn: resolve it into the ground mask (the ground shows it from the next frame on).

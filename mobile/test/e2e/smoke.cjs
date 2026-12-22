@@ -7,6 +7,7 @@ const [dir, out, W = 390, H = 844, DPR = 2] = process.argv.slice(2);
   const srv = await serve(dir);
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: +W, height: +H }, deviceScaleFactor: +DPR, hasTouch: true, isMobile: +W < 600 });
+  await ctx.addInitScript(() => localStorage.setItem('stc_look', 'classic')); // the taps below are the classic look's
   const p = await ctx.newPage();
   const errs = [];
   p.on('pageerror', (e) => errs.push(e.message));

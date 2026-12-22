@@ -1,5 +1,7 @@
 // The neon city map (#54, decision 160): district colours are distinct, and the map draws only tokens and those colours.
 import { describe, expect, it, vi } from 'vitest';
+// Checks the classic look; the dollhouse look has tests of its own.
+vi.hoisted(() => { vi.stubGlobal('location', { search: '?look=classic' }); });
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 

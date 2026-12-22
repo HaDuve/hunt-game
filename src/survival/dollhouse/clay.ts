@@ -28,7 +28,9 @@ export type GeoSink = { pos: number[]; nor: number[]; col: number[]; alt: number
 
 /** How finely round things are cut: 1 as drawn, more for a portrait, less for the phone set (`withDetail`). */
 let detail = 1;
-const cut = (n: number) => (detail === 1 ? n : detail < 1 ? Math.max(Math.min(n, 5), Math.round(n * detail)) : Math.round(n * detail));
+/** The level of detail in force: models leave small things out below 1. */
+export const finest = () => detail;
+export const cut = (n: number) => (detail === 1 ? n : detail < 1 ? Math.max(Math.min(n, 5), Math.round(n * detail)) : Math.round(n * detail));
 /** The phone set: about half the triangles. Round things get fewer sides and trinkets lose their bevels; outlines stay. */
 export const PHONE_DETAIL = 0.62;
 /** Model something at another level of detail. */
@@ -41,8 +43,8 @@ export class Clay {
   cell: V3 = [-1, -1, 0]; b = 0;
   /** Night light caught by top edges (added to every lighter top bevel), so shapes keep an outline after dark. */
   edge: V3 = [0, 0, 0];
-  private m = new THREE.Matrix4(); private stack: THREE.Matrix4[] = [];
-  private p = new THREE.Vector3(); private n = new THREE.Vector3(); private nm = new THREE.Matrix3();
+  protected m = new THREE.Matrix4(); private stack: THREE.Matrix4[] = [];
+  private p = new THREE.Vector3(); private n = new THREE.Vector3(); protected nm = new THREE.Matrix3();
 
   /** Draw inside a local frame: moved, then turned (Euler XYZ), then scaled. */
   at(pos: V3, draw: () => void, rot: V3 = [0, 0, 0], scale: number | V3 = 1) {
@@ -51,7 +53,9 @@ export class Clay {
     this.m.multiply(new THREE.Matrix4().compose(new THREE.Vector3(...pos), new THREE.Quaternion().setFromEuler(new THREE.Euler(...rot)), new THREE.Vector3(s[0], s[1], s[2])));
     this.nm.getNormalMatrix(this.m); draw(); this.m = this.stack.pop()!; this.nm.getNormalMatrix(this.m);
   }
-  private v(x: number, y: number, z: number, nx: number, ny: number, nz: number, c: THREE.Color, k: number, o: Paint) {
+  /** Draw inside any local frame. */
+  frame(f: THREE.Matrix4, draw: () => void) { this.stack.push(this.m.clone()); this.m.multiply(f); this.nm.getNormalMatrix(this.m); draw(); this.m = this.stack.pop()!; this.nm.getNormalMatrix(this.m); }
+  protected v(x: number, y: number, z: number, nx: number, ny: number, nz: number, c: THREE.Color, k: number, o: Paint) {
     this.p.set(x, y, z).applyMatrix4(this.m); this.n.set(nx, ny, nz).applyMatrix3(this.nm).normalize();
     this.pos.push(this.p.x, this.p.y, this.p.z); this.nor.push(this.n.x, this.n.y, this.n.z);
     this.col.push(c.r * k, c.g * k, c.b * k);
@@ -70,7 +74,7 @@ export class Clay {
       N[i] = this.n.x; N[i + 1] = this.n.y; N[i + 2] = this.n.z;
     }
   }
-  private tri(a: number, b: number, c: number) {
+  protected tri(a: number, b: number, c: number) {
     // Wind every triangle to agree with its vertex normals, so shapes can be mirrored and turned freely.
     const P = this.pos, N = this.nor, ax = P[a * 3], ay = P[a * 3 + 1], az = P[a * 3 + 2];
     const ux = P[b * 3] - ax, uy = P[b * 3 + 1] - ay, uz = P[b * 3 + 2] - az, vx = P[c * 3] - ax, vy = P[c * 3 + 1] - ay, vz = P[c * 3 + 2] - az;
@@ -79,7 +83,7 @@ export class Clay {
     const d = nx * (N[a * 3] + N[b * 3] + N[c * 3]) + ny * (N[a * 3 + 1] + N[b * 3 + 1] + N[c * 3 + 1]) + nz * (N[a * 3 + 2] + N[b * 3 + 2] + N[c * 3 + 2]);
     if (d >= 0) this.idx.push(a, b, c); else this.idx.push(a, c, b);
   }
-  private quadI(a: number, b: number, c: number, d: number) { this.tri(a, b, c); this.tri(a, c, d); }
+  protected quadI(a: number, b: number, c: number, d: number) { this.tri(a, b, c); this.tri(a, c, d); }
 
   /** A soft-edged block from corner to corner. Face normals run over the bevel (weighted normals), so 30 triangles read as rounded;
    *  the top bevel is its own lighter strip. */

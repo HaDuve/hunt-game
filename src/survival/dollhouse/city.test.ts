@@ -21,8 +21,8 @@ describe('dollhouse city', () => {
   it.each(KINDS)('%s: sound geometry, inside its budget, and lighter in the phone set', (kind) => {
     const k = BUILD[kind](), low = withDetail(PHONE_DETAIL, BUILD[kind]);
     for (const a of [k.pos, k.nor, k.col, k.glow, low.pos]) expect(finite(a)).toBe(true);
-    expect(k.tris).toBeLessThan(kind === 'bird' ? 1500 : kind === 'home' ? 9000 : 13500);
-    expect(low.tris).toBeLessThan(k.tris * 0.8);
+    expect(k.tris).toBeLessThan(kind === 'bird' ? 1500 : kind === 'home' ? 9000 : 26000);
+    expect(low.tris).toBeLessThan(k.tris * 0.8); expect(low.tris).toBeLessThan(10500);
     expect(Math.max(...k.bone)).toBeLessThan(BONES); expect(Math.max(...k.slot)).toBeLessThan(SLOTS);
   });
   it('every hacker, hunter kit and citizen role has a model and a pose with no broken numbers', () => {
@@ -54,9 +54,9 @@ describe('dollhouse city', () => {
     const plain = portraitKey('local', app()); expect(portraitModel('local', app()).doll).toBeUndefined();
     setDollhouse(true); expect(portraitKey('local', app())).not.toBe(plain); expect(portraitModel('local', app()).doll).toBe(true);
   });
-  it('the setting needs a 3D host that can draw it, and is off until chosen', () => {
+  it('the setting needs a 3D host that can draw it, and is on until the player turns it off', () => {
     chooseLook(true); expect(dollhouse()).toBe(false); expect(lookOffered()).toBe(false);
-    hostLook(() => true); expect(dollhouse()).toBe(true); chooseLook(false); expect(dollhouse()).toBe(false); chooseLook(undefined); expect(dollhouse()).toBe(false);
+    hostLook(() => true); expect(dollhouse()).toBe(true); chooseLook(false); expect(dollhouse()).toBe(false); chooseLook(undefined); expect(dollhouse()).toBe(true);
     hostLook(() => false); chooseLook(true); expect(dollhouse()).toBe(false); expect(lookOffered()).toBe(false);
   });
 });

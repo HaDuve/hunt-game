@@ -1,4 +1,4 @@
-// The cast in 3D (owner moodboards, Dec 2026): detailed models of the seven hackers and the eight corp hunter kits for the portrait
+// The cast in 3D (owner moodboards, Dec 2026): detailed models of the hackers and the eight corp hunter kits for the portrait
 // snapshots (portraitGL.ts). Built from a small set of primitives, toon-shaded in three bands with an ink outline (inverted hull),
 // neon parts unlit so they glow, props in hand. Units are head units (skull radius 1), feet at y = 0, +x where the face looks,
 // +z towards the camera's side. A snapshot is drawn once per look and cached, so the mesh count costs nothing per frame.
@@ -1050,7 +1050,7 @@ export function buildCast(who: CastWho, hackerIndex: (c?: string) => number) {
   group.add(slim);
   if (who.look === 'hacker') {
     const h = HACKERS[hackerIndex(who.hood)];
-    ({ cipher, tinker, oracle, riot, relic, glitch, static: static_ } as const)[h.key](r, h);
+    ({ cipher, tinker, oracle, riot, relic, glitch, static: static_, moth: cipher, relay: oracle } as const)[h.key](r, h); // Moth and Relay are drawn for the new look (dollhouse/crew.ts); here they borrow a build
   } else if (who.look === 'citizen') citizen(r, who.c, who.skin, who.hair, who.len);
   else hunter(r, HUNTER_KITS[who.kit % HUNTER_KITS.length], who.skin, who.hair, who.nemesis);
   // The centre of the (shrunk) head in the figure's frame: the neck scaled with the build, the head offset from it by HEAD_K.
