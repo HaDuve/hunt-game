@@ -1790,7 +1790,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     } else overlays.push(() => pingGhost(ctx, v, gp, known, gf, now));
   }
   drawnNpcs.length = 0; drawnHunters.length = 0; drawnRivals.length = 0;
-  for (const gl of RS.glows) if (gl.kind === 'spot' && inLid(gl.p)) { if (L) { const c = cellOf(gl.p); L.floor('plate', c.x + 0.5, c.y + 0.5, gl.shape?.length ? 0 : me.h * STOREY, 0.48, gl.col, gl.k, 2.4, 0.16); if (gl.shape?.length) overlays.push(() => sig.rimOutline(ctx, gl.shape!, gl.col, gl.k, v.tw / 64, now)); } else overlays.push(() => (gl.shape?.length ? rimShape(ctx, v, gl.shape, gl, now) : rimCell(ctx, v, gl.p, gl, now))); }
+  for (const gl of RS.glows) if (gl.kind === 'spot' && inLid(gl.p)) { if (L) { const c = cellOf(gl.p); if (gl.shape) overlays.push(() => sig.rimOutline(ctx, gl.shape!, gl.col, gl.k, v.tw / 64, now)); else L.floor('plate', c.x + 0.5, c.y + 0.5, me.h * STOREY, 0.48, gl.col, gl.k, gl.col === NEON.rim ? 0.6 : 2.4, 0.16); } else overlays.push(() => (gl.shape?.length ? rimShape(ctx, v, gl.shape, gl, now) : rimCell(ctx, v, gl.p, gl, now))); }
   const stillInView = new Set<string>();
   // A friend's car, waiting at the curb where you're both walking to (lift): a real car in the traffic (sim.ts liftCar),
   // drawn with the rest; its pin's badge goes over the meeting point.
@@ -2397,6 +2397,8 @@ export function propBoxes(d: District, x: number, y: number): RecBox[] {
   for (const g of signs) boxes.push({ x0: g.x - g.size / 2, y0: g.y - g.size / 2, x1: g.x + g.size / 2, y1: g.y + g.size / 2, b: (g.z - g.size / 2) / SHW, h: g.size / SHW, top: '', left: '' });
   return boxes;
 }
+/** How far a building cell stands this frame: 1 all of it, 0 sunk out of the way (walls down). */
+export const wallStands = (d: District, x: number, y: number) => RS.wallF.get(`${d.kind}:${x}:${y}`) ?? 1;
 /** Everything static in a district, described once: ground texture, buildings, and every box the prop functions draw. */
 function scene3D(d: District): Scene3D {
   const key = `${d.id}|${d.key}|${Object.keys(d.gates).join('')}${dollhouse() ? '|dollhouse' : ''}`;

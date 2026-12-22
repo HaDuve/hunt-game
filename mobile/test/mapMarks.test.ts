@@ -60,7 +60,7 @@ describe('the start point on the deploy map', () => {
 describe('the in-run map', () => {
   it('shows you as the same pin, not the old glowing dot', async () => {
     const { CityMap } = await import('../src/ui/Overlays');
-    toLineup(); g.skipLineup(); g.breakoutSkip(); clk.advance(CINE.ms + 300, g); g.skipTips(); g.tip = null;
+    toLineup(); g.skipLineup(); g.breakoutSkip(); g.closeControls(); clk.advance(CINE.ms + 300, g); g.skipTips(); g.tip = null;
     g.toggleMap();
     const html = render(h(CityMap, { maxWidth: 390 }));
     expect(html).toMatch(/translate\([-\d.]+,[-\d.]+\) scale\(1\)/);
@@ -70,7 +70,7 @@ describe('the in-run map', () => {
   it('has a card for you, your waypoint and every shared icon', async () => {
     const { cityMapData, cityMarks } = await import('../src/ui/Overlays');
     const { districtCard } = await import('../src/ui/MapHotspots');
-    toLineup(); g.skipLineup(); g.breakoutSkip(); clk.advance(CINE.ms + 300, g); g.skipTips(); g.tip = null;
+    toLineup(); g.skipLineup(); g.breakoutSkip(); g.closeControls(); clk.advance(CINE.ms + 300, g); g.skipTips(); g.tip = null;
     g.toggleMap();
     const other = CITY.find((c) => c.id !== g.s.d)!.id;
     g.setPin(other, 0.3, 0.6);

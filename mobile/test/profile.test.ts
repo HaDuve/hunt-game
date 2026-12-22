@@ -35,7 +35,7 @@ const deployed = () => {
   g.enter(); g.introDone(); g.deploy();
   clk.advance(200 + 4 * DEPLOY.step + 1000, g);
   g.skipLineup();
-  g.breakoutSkip();
+  g.breakoutSkip(); g.closeControls();
   g.dayPending = null;
   return g;
 };

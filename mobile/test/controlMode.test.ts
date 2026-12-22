@@ -1,6 +1,6 @@
 // Control mode (owner, Dec 2026): mouse, keyboard, controller, twin stick; the last control used wins and is remembered.
 import { describe, expect, it } from 'vitest';
-import { ControlModeResolver, MODE_HYSTERESIS, defaultMode, showsCursor, showsPrompts, showsRing, touchMode } from '../src/game/controlMode';
+import { ControlModeResolver, MODE_HYSTERESIS, defaultMode, showsCursor, showsPrompts, showsRing, schemeOf, touchMode } from '../src/game/controlMode';
 import { Game, parseSettings, type PadBtn, type PadFrame, type Store } from '../src/game/game';
 import { setAudioPlatform } from '../../src/survival/audio';
 import { fakePlatform } from '../../src/survival/fakeAudio';
@@ -143,5 +143,54 @@ describe('controller and keyboard frames feed the mode', () => {
     g.noteInput({ kind: 'touch' });
     expect(g.thumbsOn).toBe(true);
     expect(g.padUsed).toBe(false);
+  });
+});
+
+describe('the controls legend and the first run (decision 203)', () => {
+  it('tells a mouse from a tapping finger; the device decides before any press', () => {
+    expect(schemeOf('mouse', null, true)).toBe('mouse');
+    expect(schemeOf('mouse', null, false)).toBe('tap');
+    expect(schemeOf('mouse', 'touch', true)).toBe('tap');
+    expect(schemeOf('mouse', 'mouse', false)).toBe('mouse');
+    expect(schemeOf('twinstick', 'touch', false)).toBe('thumbs');
+    expect(schemeOf('keyboard', 'mouse', true)).toBe('keyboard');
+    expect(schemeOf('controller', null, true)).toBe('controller');
+  });
+  const firstRun = (store: Store, skip: boolean) => {
+    let now = 1000;
+    const g = new Game(store, { now: () => now, setTimeout: () => {} }, true);
+    const run = (ms: number) => { for (const end = now + ms; now < end;) { now += 16; g.frame(now); } };
+    g.enter(); g.introDone(); g.deploy(); g.skipLineup();
+    if (skip) g.breakoutSkip(); else run(40000);
+    return { g, run };
+  };
+  it.each([true, false])('holds the first run before GO until Continue (opening skipped: %s)', (skip) => {
+    const store = memStore();
+    const { g, run } = firstRun(store, skip);
+    expect(g.controlsOpen).toBe(true);
+    expect(g.breakout).not.toBe(null);
+    const t = g.s.t;
+    run(5000); g.breakoutSkip();
+    expect(g.controlsOpen).toBe(true);
+    expect(g.s.t).toBe(t);
+    g.closeControls();
+    expect(g.controlsOpen).toBe(false);
+    expect(g.started).toBe(true);
+    expect(g.breakout).toBe(null);
+    // Seen once: the next start goes straight to GO.
+    expect(firstRun(store, true).g.controlsOpen).toBe(false);
+  });
+  it('back closes the card like Continue', () => {
+    const { g } = firstRun(memStore(), true);
+    expect(g.back()).toBe(true);
+    expect(g.breakout).toBe(null);
+    expect(g.speed).toBe(1);
+  });
+  it('on a computer the touch layouts stay hidden until a finger or thumb sticks play', () => {
+    const g = new Game(memStore(), undefined, true);
+    expect(g.touchLayouts).toBe(false);
+    g.noteInput({ kind: 'touch' });
+    expect(g.touchLayouts).toBe(true);
+    expect(new Game(memStore()).touchLayouts).toBe(true);
   });
 });

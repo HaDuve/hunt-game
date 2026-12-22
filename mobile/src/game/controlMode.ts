@@ -33,6 +33,12 @@ export const showsRing = showsPrompts;
 /** The mouse cursor, hover highlights and hover tooltips. */
 export const showsCursor = (m: ControlMode) => m === 'mouse';
 
+/** What the player's hands are on, for the controls legend: the mode, with a mouse and a tapping finger told apart. */
+export type ControlScheme = 'mouse' | 'tap' | 'thumbs' | 'keyboard' | 'controller';
+/** Before any click or tap (`pointer` null) the device decides: a mouse or trackpad (`finePointer`), else a finger. */
+export const schemeOf = (m: ControlMode, pointer: PointerKind | null, finePointer: boolean): ControlScheme =>
+  m === 'twinstick' ? 'thumbs' : m !== 'mouse' ? m : (pointer ?? (finePointer ? 'mouse' : 'touch')) === 'touch' ? 'tap' : 'mouse';
+
 export const isControlMode = (v: unknown): v is ControlMode => CONTROL_MODES.includes(v as ControlMode);
 /** The mode a fresh install starts in, before any input: a finger's mode on touch screens, else the mouse. */
 export const defaultMode = (layout: Controls, finePointer: boolean): ControlMode => (finePointer ? 'mouse' : touchMode(layout));

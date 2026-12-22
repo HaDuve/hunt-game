@@ -9,7 +9,7 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import GameCanvas from './GameCanvas';
 import { Hud, Needs } from './Hud';
 import { Dock, DockFrame } from './Dock';
-import { CityMap, Jokers, Log, Overview } from './Overlays';
+import { CityMap, Jokers, Log, Overview, ShotPause } from './Overlays';
 import { Effects } from './Effects';
 import { BoardSheet, LevelUp, Pops, RewardStrip } from './Rewards';
 import { Brief, Lineup, Result, Spoils, Title } from './Covers';
@@ -22,6 +22,7 @@ import { plate } from './hudLook';
 import { useInsets } from './insets';
 import { Finale, SlotPicker } from './Campaign';
 import { SettingsSheet } from './Settings';
+import { ControlsCard } from './Controls';
 import { THUMB_ROW, THUMB_SIDE, Thumbs } from './Thumbs';
 import { padFamily, readPad } from '../game/pad';
 import { HintLayer, hints } from './hint';
@@ -111,6 +112,7 @@ export function GameScreen() {
         <Dock frame={frame} />
       </Animated.View>
       <Thumbs width={side ? (width - col) / 2 : width} bottom={thumbsBottom} side={side} />
+      <ShotPause bottom={ins.bottom} />
       <Overview maxWidth={Math.min(sheetW, 460)} bottom={ins.bottom} />
       <Jokers maxWidth={sheetW} />
       <LevelUp maxWidth={sheetW} maxHeight={height - ins.top - ins.bottom - 24} />
@@ -130,6 +132,7 @@ export function GameScreen() {
       {ui.screen === 'spoils' ? <Spoils insets={ins2} /> : null}
       <EdgeGlow />
       <BoardSheet maxWidth={Math.min(sheetW, 460)} maxHeight={height} />
+      <ControlsCard insets={ins2} />
       <SettingsSheet insets={ins2} />
       <RingPrompt />
       <HintLayer />

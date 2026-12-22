@@ -6,7 +6,7 @@ import { setAudioPlatform } from '../../src/survival/audio';
 import { CITY } from '../../src/survival/city';
 import { SCALE, cellOf } from '../../src/survival/world';
 import { district, grid, roofs, spotsNear } from '../../src/survival/sim';
-import { propBoxes, setLayerFactory, staticScene, toScreen } from '../../src/survival/render';
+import { drawnNpcs, propBoxes, setLayerFactory, staticScene, toScreen } from '../../src/survival/render';
 import { PROP_SPOT, type HitObj, objectAt, objectsFor, project, silhouette, staticObjects } from '../../src/survival/hit';
 import { roofsOf } from '../../src/survival/roofs';
 
@@ -33,7 +33,7 @@ const memStore = (): Store => { const m = new Map<string, string>(); return { ge
 let clk: FakeClock, g: Game;
 beforeEach(() => {
   clk = new FakeClock(); g = new Game(memStore(), clk); g.setLayout(390, 844, 90, 700);
-  g.enter(); g.introDone(); g.deploy(); clk.advance(3000, g); g.skipLineup(); g.breakoutSkip(); clk.advance(3000, g);
+  g.enter(); g.introDone(); g.deploy(); clk.advance(3000, g); g.skipLineup(); g.breakoutSkip(); g.closeControls(); clk.advance(3000, g);
   g.skipTips(); g.tip = null;
 });
 
@@ -52,6 +52,9 @@ const midLadder = (o: HitObj) => {
   const cx = pts.reduce((a, q) => a + q.x, 0) / pts.length, cy = pts.reduce((a, q) => a + q.y, 0) / pts.length;
   return project(g.view, { x: cx, y: cy, z: (lo + hi) / 2 });
 };
+
+/** Where the one person on the street is drawn (nothing paints in these tests). */
+const drawNpcAt = (q: { x: number; y: number }) => { drawnNpcs.length = 0; drawnNpcs.push({ id: 0, x: q.x, y: q.y + 14 * g.view.tw / 64 } as (typeof drawnNpcs)[number]); };
 
 describe('objects, not their tiles', () => {
   it('every usable street prop is hit on its own drawn shape, the same boxes the 3D scene builds it from', () => {
@@ -149,7 +152,7 @@ describe('objects, not their tiles', () => {
 });
 
 describe('mouse controls (QA round 7): left click moves, right click uses', () => {
-  it('a right click on the ladder opens it; a left click only walks up to it', () => {
+  it('a right click on the ladder climbs it; a left click only walks up to it', () => {
     const l = atLadder();
     const o = objectsFor(staticObjects(district(g.s), roofs(g.s)), false, -1).find((x) => x.spot === 'ladder' && x.dest === l.id)!;
     const pt = midLadder(o);
@@ -157,7 +160,75 @@ describe('mouse controls (QA round 7): left click moves, right click uses', () =
     expect(g.curMenu()).toBeNull();
     expect(g.s.runner.queue[0]?.kind).toBe('walk');
     g.tap(pt.x, pt.y, 'interact');
+    expect(g.s.runner.queue[0]).toMatchObject({ kind: 'spot', spot: 'ladder' });
+    clk.advance(15000, g);
+    expect(g.s.runner.z).toBe(1);
+  });
+
+  it('a finger tap on the ladder still only opens its menu', () => {
+    const l = atLadder();
+    const pt = midLadder(objectsFor(staticObjects(district(g.s), roofs(g.s)), false, -1).find((x) => x.spot === 'ladder' && x.dest === l.id)!);
+    g.tap(pt.x, pt.y);
     expect(g.curMenu()?.title).toBe('🪜 Ladder');
+    expect(g.s.runner.queue[0]?.kind).toBe('walk');
+  });
+
+  /** Next to the first bin, and the screen point on its body. */
+  function atBin() {
+    atLadder();
+    const objs = objectsFor(staticObjects(district(g.s), roofs(g.s)), false, -1).filter((o) => o.spot === 'bin');
+    for (const bin of objs) {
+      g.s.runner.pos = grid(g.s).nearestWalkable(bin.p); g.menu = null; clk.advance(1500, g);
+      const top = silhouette(g.view, bin)[0], pt = { x: top.reduce((a, q) => a + q.x, 0) / top.length, y: top.reduce((a, q) => a + q.y, 0) / top.length };
+      if (g.objectUnder(pt, 0)?.p === bin.p) return { bin, pt };
+    }
+    throw new Error('no bin in the open');
+  }
+
+  it('a right click on a bin asks while there are two things to do, and does the only one left', () => {
+    const { pt } = atBin();
+    g.s.runner.needs.hunger = 40;
+    g.tap(pt.x, pt.y, 'interact');
+    expect(g.curMenu()!.items.filter((i) => !i.locked).length).toBe(2);
+    expect(g.s.runner.queue[0]?.kind).toBe('walk');
+    // Full: nothing to search for, so hiding is all that's left, and the tooltip says so.
+    g.menu = null; g.s.runner.queue = []; g.s.runner.needs.hunger = 100;
+    expect(g.hover(pt).tip).toMatch(/Right-click: Hide.* · /);
+    g.tap(pt.x, pt.y, 'interact');
+    expect(g.s.runner.queue[0]).toMatchObject({ kind: 'spot', verb: 'hide' });
+  });
+
+  it('a right click never climbs out of a dumpster for you', () => {
+    const { pt } = atBin();
+    g.s.runner.needs.hunger = 100;
+    g.tap(pt.x, pt.y, 'interact'); clk.advance(4000, g);
+    expect(g.s.runner.hiding).toBeTruthy();
+    g.s.runner.needs.hunger = 100;
+    g.tap(pt.x, pt.y, 'interact'); clk.advance(500, g);
+    expect(g.s.runner.hiding).toBeTruthy();
+  });
+
+  it('a right click on a stranger chats; again while chatting does not start over; with more to do it asks', () => {
+    const s0 = g.s.npcs.find((n) => n.district === g.s.d && !n.fixer)!;
+    atLadder();
+    g.s.npcs = [{ ...s0, id: 0, district: g.s.d, pos: { ...g.s.runner.pos, x: g.s.runner.pos.x + 9 }, path: [] }];
+    clk.advance(200, g);
+    const draw = () => { const c = { x: g.s.npcs[0].pos.x / SCALE, y: g.s.npcs[0].pos.y / SCALE }, q = toScreen(g.view, c.x, c.y); return { x: q.x, y: q.y - 14 * g.view.tw / 64 }; };
+    drawNpcAt(draw());
+    const click = () => { const q = draw(); drawNpcAt(q); g.tap(q.x, q.y, 'interact'); };
+    click();
+    expect(g.s.runner.queue[0]).toMatchObject({ kind: 'npc', npc: 0, verb: 'chat' });
+    for (let i = 0; i < 200 && !g.s.runner.current; i++) clk.advance(20, g);
+    const cur = g.s.runner.current;
+    expect(cur?.action).toMatchObject({ kind: 'npc', verb: 'chat' });
+    click();
+    expect(g.s.runner.current).toBe(cur);
+    for (let i = 0; i < 400 && !g.s.talk; i++) clk.advance(50, g);
+    expect(g.s.talk?.npc).toBe(0);
+    g.s.runner.queue = []; g.s.runner.current = null;
+    click();
+    expect(g.curMenu()!.items.filter((i) => !i.locked).length).toBeGreaterThan(1);
+    expect(g.s.runner.queue[0]?.kind).not.toBe('npc');
   });
 
   it('a right click on bare ground never walks; a left click there does, and closes an open menu', () => {
@@ -176,7 +247,7 @@ describe('mouse controls (QA round 7): left click moves, right click uses', () =
     expect(pt).toBeTruthy();
     g.tap(pt!.x, pt!.y, 'interact');
     expect(g.s.runner.queue.length).toBe(0);
-    g.tap(midLadder(o).x, midLadder(o).y, 'interact');
+    g.tap(midLadder(o).x, midLadder(o).y);
     expect(g.curMenu()).not.toBeNull();
     g.tap(pt!.x, pt!.y, 'move');
     expect(g.curMenu()).toBeNull();

@@ -26,7 +26,7 @@ import {
 import { glide } from '../../../src/survival/simCore';
 import { RARITY, SKILLS as IMPLANTS, coverMult, levelNeed, pickSkill, runScore, runSummary, skillOffer } from '../../../src/survival/rpg';
 import { TALK_STATS, talkStatus, type TalkStat, type TalkStatus } from '../../../src/survival/talkStatus';
-import { ControlModeResolver, showsPrompts, type ControlMode, type InputNote, type PointerKind } from './controlMode';
+import { ControlModeResolver, schemeOf, showsPrompts, type ControlMode, type ControlScheme, type InputNote, type PointerKind } from './controlMode';
 import { Board, type BoardKind, type BoardRow, type Standing } from './board';
 import { chooseLook } from '../../../src/survival/dollhouse/look';
 import * as shots from '../../../src/survival/dollhouse/shots';
@@ -67,7 +67,9 @@ export const SPOT_TITLE: Record<string, string> = localize({
 export { JOKER_SHORT } from '../../../src/survival/jokers';
 
 /** `progress`: this action is under way, 0 on the way there, then 0..1 done; it can't be re-picked until it finishes. */
-export type MenuItem = { icon: string; label: string; run: () => void; keepOpen?: boolean; locked?: boolean; progress?: number | null };
+export type MenuItem = { icon: string; label: string; run: () => void; keepOpen?: boolean; locked?: boolean; progress?: number | null;
+  /** Ends what you're in (say bye, climb out): only ever picked by hand. */
+  leaves?: boolean };
 export type Menu = { at: () => Pos; title: string; sub?: string; items: MenuItem[]; /** Someone you can talk to: the status meters (QA notes, Dec 2026). */ talk?: { npc: number; status: TalkStatus } };
 export type Screen = 'title' | 'slots' | 'intro' | 'brief' | 'deploy' | 'breakout' | 'result' | 'finale' | 'spoils' | 'none';
 /** `seed`: where a new run's seed comes from (the wall clock by default; tests pin it so every run plays the same city). */
@@ -127,6 +129,8 @@ export const LEVEL_BURST_MS = 1400, LEVEL_NEXT_MS = 750;
 export const LEVEL_SPIN_MS = 2500, LEVEL_REEL_STOPS = [0.62, 0.81, 1] as const;
 /** How long a waiting level-up holds after a chat or a chase ends, so the screen doesn't slam in on the last line. */
 export const LEVEL_CALM_MS = 1200;
+/** The controls card's key among the tips already seen. */
+const CONTROLS_SEEN = 'controls';
 /** The beat after a pause menu (map, log, jokers, settings) closes before the next busy state takes the screen. */
 export const MENU_CALM_MS = 400;
 /** Why a chat or sleep can't start: a chase is on (busy states take turns; the chase can't wait). */
@@ -271,6 +275,8 @@ export class Game {
   get introSeen(): boolean { return this.profile.introSeen; }
   get settings(): Settings { return this.profile.settings; }
   settingsOpen = false;
+  /** The controls card (decision 203): the first run holds just before GO until Continue. */
+  controlsOpen = false;
   /** The connected controller's name, if any (browser Gamepad API). */
   padName: string | null = null;
   /** The controller button just pressed, for the live legend in settings. */
@@ -279,6 +285,10 @@ export class Game {
    *  Every prompt, the focus ring, the cursor, hover effects and the thumb sticks read this. */
   input!: ControlModeResolver;
   get controlMode(): ControlMode { return this.input.mode; }
+  /** What the controls legend explains: the mode, with a mouse and a tapping finger told apart. */
+  get controlScheme(): ControlScheme { return schemeOf(this.input.mode, this.input.pointer, this.finePointer); }
+  /** A finger plays here, or could: the tap / thumb sticks choice shows in settings. On a computer it hides (owner, Dec 2026). */
+  get touchLayouts() { return !this.finePointer || this.input.pointer === 'touch' || this.thumbsOn; }
   /** The last pointer that pressed something: a mouse click, or a finger. */
   get lastPointer(): PointerKind | null { return this.input.pointer; }
   /** A controller or keyboard drives the game: menus show a highlighted choice, prompts and the ring show. */
@@ -377,7 +387,7 @@ export class Game {
   private last = 0;
   private deployTimer = 0;
 
-  constructor(store: Store, private clk: Clock = { now: () => performance.now(), setTimeout: (f, ms) => setTimeout(f, ms) }, finePointer = false) {
+  constructor(store: Store, private clk: Clock = { now: () => performance.now(), setTimeout: (f, ms) => setTimeout(f, ms) }, private finePointer = false) {
     this.board = new Board(store);
     this.profile = new Profile(store, finePointer);
     this.runSeed = this.newSeed();
@@ -397,7 +407,7 @@ export class Game {
     b.register({ kind: 'chase', active: () => levelBusy(this.s) === 'chase' || (!!this.alert && this.frameNow < this.alert.until), calmMs: LEVEL_CALM_MS });
     b.register({ kind: 'chat', active: () => !!this.s.talk, calmMs: LEVEL_CALM_MS, yieldsTo: ['chase'] });
     b.register({ kind: 'sleep', active: () => !!this.s.runner.sleep, yieldsTo: ['chase'] });
-    b.register({ kind: 'menu', active: () => this.settingsOpen || (!this.s.travel && (this.mapOpen || this.logOpen || this.jOpen)), calmMs: MENU_CALM_MS });
+    b.register({ kind: 'menu', active: () => this.settingsOpen || this.logOpen || this.jOpen || (this.mapOpen && !this.s.travel), calmMs: MENU_CALM_MS });
     b.register({ kind: 'newday', active: () => !!this.dayCard, want: () => this.dayPending !== null, open: (now) => this.cues.openDayCard(now), priority: BUSY_PRIORITY.newday });
     b.register({ kind: 'levelup', active: () => !!this.lvl, want: () => (this.s.rpg?.picks ?? 0) > 0, open: (now) => this.openLevelUp(now), priority: BUSY_PRIORITY.levelup });
     b.register({ kind: 'draft', active: () => false, want: () => !!this.s.draft && this.draftShown !== this.s.draft, open: () => { this.draftShown = this.s.draft; this.openJokers(); }, priority: BUSY_PRIORITY.draft });
@@ -425,8 +435,10 @@ export class Game {
   curMenu(): Menu | null { return inputLocked(this.s) ? null : typeof this.menu === 'function' ? this.menu() : this.menu; }
   /** Overlays from the dock pause the game; the speed buttons show ❚❚ while they're open. */
   shownSpeed() { return this.tip || this.paused() ? 0 : this.speed; }
-  /** An overlay holds the clock: map, log, jokers or settings (not while travelling). */
-  paused() { return this.settingsOpen || !!this.lvl || (!this.s.travel && (this.mapOpen || this.logOpen || this.jOpen)); }
+  /** An overlay holds the clock: map, log, jokers, settings or the controls card (a trip draws the map itself, so that one doesn't count then). */
+  paused() { return this.settingsOpen || this.controlsOpen || !!this.lvl || this.logOpen || this.jOpen || (this.mapOpen && !this.s.travel); }
+  /** The run stands still: an overlay is open or the player pressed ❚❚. Holds everywhere, rides and nights included. */
+  onHold() { return this.speed === 0 || this.paused(); }
   setLayout(w: number, h: number, top: number, bottom: number) {
     this.view.w = w; this.view.h = h; this.layout = { top, bottom };
   }
@@ -555,6 +567,9 @@ export class Game {
       return { tip: rightClick(`${tier(this.s, n) > 0 ? t('Keep chatting') : t('Chat')} · ${who}${h.reach ? '' : t(' (walk over)')}`), pointer: true };
     }
     const title = (SPOT_TITLE[h.spot] ?? t('✋ Here')).split(' ').slice(1).join(' ');
+    // One thing to do: that's what the click does, whatever Ⓐ would pick here.
+    const one = this.onlyChoice(this.spotItems(h.p, h.obj ?? 'floor'));
+    if (one) return { tip: rightClick(`${one.label} · ${title}${h.reach ? '' : t(' (walk over)')}`), pointer: true };
     const pr = this.primaryOf({ kind: 'spot', p: h.p, spot: h.spot, ref: h.obj, icon: '', label: title, d: 0, rank: 0 });
     return { tip: rightClick(pr ? `${pr.text} · ${title}${pr.locked ? ` (${pr.locked})` : h.reach ? '' : t(' (walk over)')}` : title), pointer: true };
   }
@@ -619,6 +634,7 @@ export class Game {
 
   // ---------- actions from the HUD ----------
   setSpeed(i: number) { this.speed = i; sfx.sfx('speed'); this.emit(); }
+  togglePause() { this.setSpeed(this.speed ? 0 : 1); }
   stop() { if (inputLocked(this.s)) return; cancel(this.s, 0); this.emit(); }
   approach(to: Pos) { const p = grid(this.s).nearestWalkable(to); queue(this.s, { kind: 'walk', to: p }); this.mark(p); if (this.speed === 0) this.speed = 1; }
   private mark(p: Pos) { this.waypoints = [...this.waypoints.filter((w) => w.pos.x !== p.x || w.pos.y !== p.y), { pos: p, until: this.clk.now() + WAYPOINT_MS }].slice(-4); }
@@ -757,7 +773,7 @@ export class Game {
   }
   toggleLog() { if (this.lvl) return; sfx.sfx('paper'); this.logOpen = !this.logOpen; this.unread = 0; this.mapOpen = false; this.emit(); }
   closeLog() { this.logOpen = false; this.emit(); }
-  toggleMap() { if (this.lvl) return; sfx.sfx('paper'); this.mapOpen = !this.mapOpen; this.trip = null; this.logOpen = false; this.emit(); }
+  toggleMap() { if (this.lvl || this.s.travel) return; sfx.sfx('paper'); this.mapOpen = !this.mapOpen; this.trip = null; this.logOpen = false; this.emit(); }
   closeMap() { if (!this.s.travel) { this.mapOpen = false; this.trip = null; this.emit(); } }
   /** The metro or a ride (QA round 7): opens the city map with every place it can take you lit. Nothing to pick: a buzz. */
   openTrip(mode: 'subway' | 'lift', dests: { id: number; run: () => void }[]) {
@@ -793,6 +809,7 @@ export class Game {
   back(): boolean {
     if (this.aliasDraft !== null) { this.cancelAlias(); return true; }
     if (this.screen === 'intro') { this.introDone(); return true; }
+    if (this.controlsOpen) { if (this.settingsOpen) this.closeSettings(); else this.closeControls(); return true; }
     if (this.screen === 'breakout' || this.breakout) { this.breakoutSkip(); return true; }
     if (this.screen === 'slots') { this.closeSlots(); return true; }
     if (this.boardOpen) { this.closeBoard(); return true; }
@@ -860,24 +877,46 @@ export class Game {
   }
 
   // ---------- input ----------
-  npcMenu(id: number) {
+  /** The one thing a right click does without asking (owner, Dec 2026): the only choice that isn't locked. Leaving (say bye,
+   *  climb out) counts as a choice but is never done for you. */
+  private onlyChoice(items: MenuItem[]): MenuItem | null {
+    const can = items.filter((i) => !i.locked);
+    return can.length === 1 && !can[0].leaves ? can[0] : null;
+  }
+  /** A right click on something: does its only action, or opens its menu when there are several. Pressed again while that
+   *  action is under way, it only shows the menu: walking up to it anew would start the action over. */
+  private useOrAsk(items: MenuItem[], open: (walk: boolean) => void) {
+    const one = this.onlyChoice(items), running = one?.progress != null;
+    open(!running);
+    if (!one) return;
+    if (this.speed === 0) this.speed = 1;
+    this.pickItem(one);
+  }
+  /** What you can do with someone right now, as menu rows. */
+  private npcItems(id: number): MenuItem[] {
+    const s = this.s, n = s.npcs[id];
+    if (!n) return [];
+    const tm = tier(s, n), verbs = npcVerbs(s, n);
+    // Only what they can do for you right now (playtest feedback): no greyed-out "No food left" rows.
+    const can = (verb: NpcVerb) => !(verb === 'copy' && s.runner.look === n.role) && !((verb === 'food' || verb === 'water' || verb === 'couch') && n.stock[verb] <= 0);
+    const items: MenuItem[] = verbs.filter(can).map((verb: NpcVerb) => verb === 'lift'
+      ? { icon: VERB_ICON.lift, label: VERB_LABEL.lift, run: () => this.openTrip('lift', CITY.filter((c) => c.id !== s.d).map((c) => ({ id: c.id, run: () => queue(s, { kind: 'npc', npc: id, verb: 'lift', dest: c.id }) }))) }
+      : { icon: VERB_ICON[verb], label: (verb === 'chat' && tm > 0 ? t('Keep chatting') : `${VERB_LABEL[verb]}${verb === 'food' || verb === 'water' ? ` (${n.stock[verb]})` : ''}`) + (verb === 'chat' && this.busy.blocker('chat') ? ` · ${NO_CHAT_IN_CHASE}` : ''), locked: verb === 'chat' && !!this.busy.blocker('chat'), keepOpen: verb !== 'couch', progress: this.progressOf((a) => a.kind === 'npc' && a.npc === id && a.verb === verb), run: () => queue(s, { kind: 'npc', npc: id, verb }) });
+    const next = TIERS[tm + 1];
+    if (tm === 0 && next && next.verbs.length && !n.fixer) items.push({ icon: '🔒', label: t('Chat first'), locked: true, run: () => {} });
+    if (tm > 0) items.push({ icon: '👋', label: t('Say bye'), leaves: true, run: () => endTalk(s) });
+    return items;
+  }
+  npcMenu(id: number, walk = true) {
     const s = this.s;
     this.menuSel = 0;
     this.talkCard = null;
     this.knowTip('npc');
-    this.approach(s.npcs[id].pos);
+    if (walk) this.approach(s.npcs[id].pos);
     this.menu = () => {
       const n = s.npcs[id];
       if (!n) return null;
-      const m = mood(s, n), tm = tier(s, n), verbs = npcVerbs(s, n);
-      // Only what they can do for you right now (playtest feedback): no greyed-out "No food left" rows.
-      const can = (verb: NpcVerb) => !(verb === 'copy' && s.runner.look === n.role) && !((verb === 'food' || verb === 'water' || verb === 'couch') && n.stock[verb] <= 0);
-      const items: MenuItem[] = verbs.filter(can).map((verb: NpcVerb) => verb === 'lift'
-        ? { icon: VERB_ICON.lift, label: VERB_LABEL.lift, run: () => this.openTrip('lift', CITY.filter((c) => c.id !== s.d).map((c) => ({ id: c.id, run: () => queue(s, { kind: 'npc', npc: id, verb: 'lift', dest: c.id }) }))) }
-        : { icon: VERB_ICON[verb], label: (verb === 'chat' && tm > 0 ? t('Keep chatting') : `${VERB_LABEL[verb]}${verb === 'food' || verb === 'water' ? ` (${n.stock[verb]})` : ''}`) + (verb === 'chat' && this.busy.blocker('chat') ? ` · ${NO_CHAT_IN_CHASE}` : ''), locked: verb === 'chat' && !!this.busy.blocker('chat'), keepOpen: verb !== 'couch', progress: this.progressOf((a) => a.kind === 'npc' && a.npc === id && a.verb === verb), run: () => queue(s, { kind: 'npc', npc: id, verb }) });
-      const next = TIERS[tm + 1];
-      if (tm === 0 && next && next.verbs.length && !n.fixer) items.push({ icon: '🔒', label: t('Chat first'), locked: true, run: () => {} });
-      if (tm > 0) items.push({ icon: '👋', label: t('Say bye'), run: () => endTalk(s) });
+      const m = mood(s, n), tm = tier(s, n), items = this.npcItems(id);
       // Their mood reads only after you've watched them for a moment (or you're already talking).
       const known = tm > 0 || moodKnown(s.d, id, this.drawNow);
       const status = talkStatus(s, n, known), pat = status.patience;
@@ -945,7 +984,11 @@ export class Game {
         sfx.sfx('tap'); this.emit(); return;
       }
     }
-    if (hit && use) { this.npcMenu(hit.n.id); this.emit(); return; }
+    if (hit && use) {
+      const id = hit.n.id;
+      if (go) this.npcMenu(id); else this.useOrAsk(this.npcItems(id), (walk) => this.npcMenu(id, walk));
+      this.emit(); return;
+    }
     // A left click on a person walks up to them, no chat.
     if (hit) { this.approach(hit.n.pos); this.emit(); return; }
     // The object drawn where you tapped (QA, Dec 2026): a ladder's rails, a bin's body, a booth's glass, not the cell below.
@@ -965,7 +1008,14 @@ export class Game {
         climbOut(s, side);
       }
     }
-    if (use && obj && this.spotMenu(obj.p, true, obj)) { this.emit(); return; }
+    // A right click with one thing to do does it; a tap always shows the menu.
+    const spot = (at: Pos, only: ObjRef | 'floor') => {
+      if (go) return this.spotMenu(at, true, only);
+      const items = this.spotItems(at, only);
+      if (items.length) this.useOrAsk(items, (walk) => { this.spotMenu(at, walk, only); });
+      return items.length > 0;
+    };
+    if (use && obj && spot(obj.p, obj)) { this.emit(); return; }
     // A left click on something you can't stand on (a booth, a bin, a person's spot): walk up to it.
     if (!use && obj && (!g.inBounds(p) || !g.walkable(p))) { this.approach(obj.p); this.emit(); return; }
     if (!g.inBounds(p)) return;
@@ -974,7 +1024,7 @@ export class Game {
     // on the way.
     const leap = leapAt(s, p);
     if (leap) { queue(s, { kind: 'spot', ...leap }); this.mark(leap.land!); if (this.speed === 0) this.speed = 1; this.emit(); return; }
-    if (use && (!onRoof(s) || dist(p, s.runner.pos) < LEAP_TAP) && this.spotMenu(p, true, 'floor')) { this.emit(); return; }
+    if (use && (!onRoof(s) || dist(p, s.runner.pos) < LEAP_TAP) && (onRoof(s) ? this.spotMenu(p, true, 'floor') : spot(p, 'floor'))) { this.emit(); return; }
     // A fence: run into it and hop over, no menu (owner, Dec 2026).
     const hop = onRoof(s) ? null : fenceHop(s, cellOf(p));
     if (hop) { queue(s, { kind: 'spot', ...hop }); this.mark(hop.land!); if (this.speed === 0) this.speed = 1; this.emit(); return; }
@@ -998,11 +1048,42 @@ export class Game {
     this.steer((dx / d) * k, (dy / d) * k, false);
   }
 
+  /** Which of a tile's choices a menu is about (see spotMenu's `only`). */
+  private static keeps = (only?: ObjRef | 'floor') => (x: SpotOption) => (!only ? true : only === 'floor' ? !OBJECT_SPOTS.has(x.spot) && x.verb !== 'leap' : belongs(only, x));
+  /** What you can do with the spot at tile p right now, as menu rows. */
+  private spotItems(p: Pos, only?: ObjRef | 'floor'): MenuItem[] {
+    const s = this.s;
+    const opts = spotsNear(s, p).filter(Game.keeps(only)), metro = opts.filter(isMetro);
+    const items: MenuItem[] = opts.filter((x) => !isMetro(x) || x === metro[0]).map((x) => {
+      // Every line out of a station is one row (QA round 7): it opens the map with where the metro goes lit.
+      if (isMetro(x)) {
+        const open = metro.filter((m) => !m.wait);
+        return {
+          icon: '🚇', label: t('Take the metro') + (open.length ? '' : ` · ${waitWhy(x)}`), locked: !open.length,
+          progress: this.progressOf((a) => a.kind === 'spot' && a.spot === 'subway' && a.verb === 'go' && dist(a.at, x.at) < 1),
+          run: () => this.openTrip('subway', open.map((m) => ({ id: m.dest!, run: () => queue(s, { kind: 'spot', ...m } as Action) }))),
+        };
+      }
+      const useless = this.uselessNow(x.verb);
+      return {
+        icon: x.label ? x.label.split(' ')[0] : VERB_ICON[x.verb],
+        label: (x.label ? x.label.split(' ').slice(1).join(' ') : VERB_LABEL[x.verb]) + (x.wait ? ` · ${waitWhy(x)}` : useless ? ` · ${useless}` : ''),
+        locked: !!x.wait || !!useless,
+        keepOpen: !['go', 'leave', 'pickup', 'sit', 'relax', 'browse'].includes(x.verb),
+        progress: this.progressOf((a) => a.kind === 'spot' && a.verb === x.verb && dist(a.at, x.at) < 1),
+        run: () => queue(s, { kind: 'spot', ...x } as Action),
+      };
+    });
+    // From inside (decision 173): climb out over the edge you peek over (or the street side).
+    const at = opts[0]?.at;
+    if (at && s.runner.hiding && s.runner.bin && cellOf(s.runner.bin).x === cellOf(at).x && cellOf(s.runner.bin).y === cellOf(at).y) items.push({ icon: '🚶', label: t('Climb out'), leaves: true, keepOpen: false, run: () => climbOut(s) });
+    return items;
+  }
   /** Opens the live menu for the spot at tile p and walks there (unless `walk` is false). False when nothing is there.
    *  `only`: just that object's choices; 'floor': only what the floor itself offers (a tap on the ground never opens the
    *  ladder or bin that stands on or next to it: you point at the object for that). */
   spotMenu(p: Pos, walk = true, only?: ObjRef | 'floor'): boolean {
-    const s = this.s, keep = (x: SpotOption) => (!only ? true : only === 'floor' ? !OBJECT_SPOTS.has(x.spot) && x.verb !== 'leap' : belongs(only, x));
+    const s = this.s, keep = Game.keeps(only);
     const sp = spotsNear(s, p).filter(keep);
     if (!sp.length) return false;
     this.menuSel = 0;
@@ -1013,29 +1094,7 @@ export class Game {
       // A live menu (decision 77): stays open while anything here is still worth doing.
       this.menu = () => {
         if (s.d !== d0 || s.travel) return null;
-        const opts = spotsNear(s, p).filter(keep), metro = opts.filter(isMetro);
-        const items: MenuItem[] = opts.filter((x) => !isMetro(x) || x === metro[0]).map((x) => {
-          // Every line out of a station is one row (QA round 7): it opens the map with where the metro goes lit.
-          if (isMetro(x)) {
-            const open = metro.filter((m) => !m.wait);
-            return {
-              icon: '🚇', label: t('Take the metro') + (open.length ? '' : ` · ${waitWhy(x)}`), locked: !open.length,
-              progress: this.progressOf((a) => a.kind === 'spot' && a.spot === 'subway' && a.verb === 'go' && dist(a.at, x.at) < 1),
-              run: () => this.openTrip('subway', open.map((m) => ({ id: m.dest!, run: () => queue(s, { kind: 'spot', ...m } as Action) }))),
-            };
-          }
-          const useless = this.uselessNow(x.verb);
-          return {
-            icon: x.label ? x.label.split(' ')[0] : VERB_ICON[x.verb],
-            label: (x.label ? x.label.split(' ').slice(1).join(' ') : VERB_LABEL[x.verb]) + (x.wait ? ` · ${waitWhy(x)}` : useless ? ` · ${useless}` : ''),
-            locked: !!x.wait || !!useless,
-            keepOpen: !['go', 'leave', 'pickup', 'sit', 'relax', 'browse'].includes(x.verb),
-            progress: this.progressOf((a) => a.kind === 'spot' && a.verb === x.verb && dist(a.at, x.at) < 1),
-            run: () => queue(s, { kind: 'spot', ...x } as Action),
-          };
-        });
-        // From inside (decision 173): climb out over the edge you peek over (or the street side).
-        if (s.runner.hiding && s.runner.bin && cellOf(s.runner.bin).x === cellOf(at).x && cellOf(s.runner.bin).y === cellOf(at).y) items.push({ icon: '🚶', label: t('Climb out'), keepOpen: false, run: () => climbOut(s) });
+        const items = this.spotItems(p, only);
         const busyHere = s.runner.queue.some((q) => q.kind === 'spot' && dist(q.at, at) < 6);
         if (!items.some((i) => !i.locked) && !busyHere) return null;
         return { at: () => at, title, items };
@@ -1396,6 +1455,7 @@ export class Game {
       get padUsed() { return g.padUsed; },
       get screen() { return g.screen; },
       get settingsOpen() { return g.settingsOpen; },
+      get controlsOpen() { return g.controlsOpen; },
       get levelUp() { return !!g.lvl; },
       get jokersOpen() { return g.jOpen; },
       get mapOpen() { return g.mapOpen; },
@@ -1419,7 +1479,7 @@ export class Game {
     const fn = this.focusNav;
     switch (c.t) {
       case 'padName': this.padName = c.name; this.emit(); return;
-      case 'padLit': this.padLit = c.btn; if (this.settingsOpen) this.emit(); return;
+      case 'padLit': this.padLit = c.btn; if (this.settingsOpen || this.controlsOpen) this.emit(); return;
       case 'sprint': this.sprintKey = c.on; return;
       case 'mode': this.noteInput(c.note, now); return;
       case 'ringShow': fn?.show(); return;
@@ -1454,7 +1514,7 @@ export class Game {
       case 'more': this.more(); return;
       case 'toggleMap': this.toggleMap(); return;
       case 'toggleLog': this.toggleLog(); return;
-      case 'pause': this.setSpeed(this.speed ? 0 : 1); return;
+      case 'pause': this.togglePause(); return;
       case 'speed': this.setSpeed(c.step < 0 ? Math.max(1, this.speed - 1) : Math.min(SPEED_MULT.length - 1, this.speed + 1)); return;
       case 'talkCard': this.stepTalkCard(c.step); return;
       case 'walk': this.steer(c.x, c.y, false); return;
@@ -1464,7 +1524,7 @@ export class Game {
 
   // ---------- runs ----------
   loadRun(seed: number, plan: RunSetup) {
-    this.breakout = null; this.goAt = 0; this.relax = null; this.tipsAfter = 0;
+    this.breakout = null; this.controlsOpen = false; this.goAt = 0; this.relax = null; this.tipsAfter = 0;
     this.s = newSim(seed, plan); colourRivals(this.s, this.meta.you.hood); this.speed = 0; resetAnims(); resetRender('run'); setRunnerHood(HOODS[this.meta.you.hood]?.c); this.menu = null; this.mapOpen = false; this.trip = null; this.endAt = 0; this.catchAt = 0; this.catchSeen = [];
     this.usedThisRun = new Set(); this.waypoints = []; this.gpsPin = null;
     this.spottedThisRun = false; this.spotFreezeUntil = 0; this.alert = null;
@@ -1765,7 +1825,7 @@ export class Game {
   private tipsAfter = 0;
   private runBreakout(now: number) {
     const b = this.breakout;
-    if (!b) return;
+    if (!b || this.controlsOpen) return;
     const e = now - b.t0;
     for (const w of b.walkers) {
       const k = Math.floor(Math.max(0, e - w.delay) * BREAKOUT.walk / 1000);
@@ -1781,21 +1841,35 @@ export class Game {
   breakoutSkip() {
     if (this.screen === 'breakout') this.breakoutStreet();
     const b = this.breakout;
-    if (!b) return;
+    if (!b || this.controlsOpen) return;
     for (const w of b.walkers) if (w.path.length) w.set({ ...w.path[w.path.length - 1] });
-    this.breakoutGo();
-    this.tipsAfter = 0;
+    this.breakoutGo(true);
   }
   /** GO: the clock starts, the crew scatters (their first tick lets them go), and you have control. */
-  private breakoutGo() {
+  private breakoutGo(skipped = false) {
     const b = this.breakout;
     if (!b) return;
     for (const w of b.walkers) if (w.path.length) w.set({ ...w.path[w.path.length - 1] });
+    // A new player's first run holds here for the controls (decision 203): nothing has moved yet, and GO comes on Continue.
+    if (this.meta.runs === 0 && !this.tipsOff && !this.tipsSeen.has(CONTROLS_SEEN)) {
+      this.controlsOpen = true; this.controlsSkipped = skipped;
+      sfx.sfx('open'); this.emit();
+      return;
+    }
     this.breakout = null;
     this.goAt = this.clk.now();
-    this.tipsAfter = this.goAt + BREAKOUT.tips;
+    this.tipsAfter = skipped ? 0 : this.goAt + BREAKOUT.tips;
     sfx.boom(0.9); sfx.whoosh(2); sfx.buzz([30, 40, 80]);
     this.land();
+  }
+  /** The opening was skipped, not played through, when the controls card came up. */
+  private controlsSkipped = false;
+  /** Continue on the controls card: remembered with the tips (so "show tips again" and a new player bring it back), then GO. */
+  closeControls() {
+    if (!this.controlsOpen) return;
+    this.controlsOpen = false;
+    this.tipsSeen.add(CONTROLS_SEEN); this.saveTips();
+    this.breakoutGo(this.controlsSkipped);
   }
   /** The run is on: back to the normal zoom, location card, control. */
   land() {
@@ -1981,7 +2055,7 @@ export class Game {
     if (this.speed === 0) this.speed = 1;
     this.emit();
   }
-  skipTips() { this.tipsOff = true; this.tip = null; }
+  skipTips() { this.tipsOff = true; this.tip = null; this.closeControls(); }
 
   /** What the reward strip under the needs shows. */
   rewardInfo() {
@@ -2056,7 +2130,7 @@ export class Game {
     const s = this.s;
     if (this.cine || this.overview || this.departFx || this.arriveFx || (s.result && now < this.endAt)) return 120;
     if (!this.started || s.result) return 60;
-    const still = !this.tip && (this.paused() || (!s.travel && this.speed === 0));
+    const still = !this.tip && this.onHold();
     return still ? 60 : 120;
   }
   /** Advances the game. Returns false when this display frame should be skipped (frame pacing). */
@@ -2070,8 +2144,10 @@ export class Game {
     if (this.steering && !this.canSteer()) this.letGo();
     else if (this.held && !this.steering && this.canSteer()) this.steer(this.held.x, this.held.y, this.held.raw);
     this.peekHold();
-    const dtMs = Math.min(100, now - this.last);
+    const gap = now - this.last, dtMs = Math.min(100, gap);
     this.last = now;
+    // Paused mid-shot (setting off, arriving): the shot waits where it is.
+    if (this.onHold()) { if (this.departFx) this.departFx.t0 += gap; if (this.arriveFx) this.arriveFx.t0 += gap; }
     const s = this.s;
     if (s.spotted && s.spotted !== this.alertFor) {
       this.alertFor = s.spotted;
@@ -2123,9 +2199,9 @@ export class Game {
     this.runIntro(now);
     this.runBreakout(now);
     if (this.started && !s.result && !this.cine && !this.breakout && !this.overview && !this.departFx && !this.arriveFx) {
-      const overlay = this.paused();
-      const mult = overlay ? 0 : s.onboard ? 1 : s.runner.sleep ? SLEEP_FF : s.runner.idle && !s.runner.queue.length ? Math.max(IDLE_FF, SPEED_MULT[this.speed]) : SPEED_MULT[this.speed];
-      let minutes = (s.travel ? (s.travel.arrive - s.travel.depart) * (dtMs / TRANSIT_MS) : (dtMs / 1000) * MIN_PER_SEC * mult) * this.timeScale;
+      const held = this.onHold();
+      const mult = held ? 0 : s.onboard ? 1 : s.runner.sleep ? SLEEP_FF : s.runner.idle && !s.runner.queue.length ? Math.max(IDLE_FF, SPEED_MULT[this.speed]) : SPEED_MULT[this.speed];
+      let minutes = (held ? 0 : s.travel ? (s.travel.arrive - s.travel.depart) * (dtMs / TRANSIT_MS) : (dtMs / 1000) * MIN_PER_SEC * mult) * this.timeScale;
       while (minutes > 0 && !s.result) {
         const slice = Math.min(0.25, minutes);
         tick(s, slice);
@@ -2148,7 +2224,7 @@ export class Game {
     this.cues.updateToasts(now);
     this.dt = dtMs;
     // The HUD follows the clock and needs at 15 Hz; anything event-like (a toast, tip, card, overlay) shows the same frame.
-    const sig = `${this.screen}|${this.tip?.key}|${this.pops.length ? this.pops[this.pops.length - 1].id : 0}|${this.beat?.id}|${this.dayCard?.id}|${this.radio?.id}|${this.fx?.id}|${this.loccard?.id}|${this.alertbar}|${this.flash}|${this.jOpen}|${this.lvl?.id}${this.lvl?.phase}|${this.mapOpen}|${this.logOpen}|${this.settingsOpen}|${this.menu ? 1 : 0}|${Object.values(this.flags).join()}|${s.runner.queue.length}`;
+    const sig = `${this.screen}|${this.tip?.key}|${this.pops.length ? this.pops[this.pops.length - 1].id : 0}|${this.beat?.id}|${this.dayCard?.id}|${this.radio?.id}|${this.fx?.id}|${this.loccard?.id}|${this.alertbar}|${this.flash}|${this.jOpen}|${this.lvl?.id}${this.lvl?.phase}|${this.mapOpen}|${this.logOpen}|${this.settingsOpen}|${this.controlsOpen}|${this.menu ? 1 : 0}|${Object.values(this.flags).join()}|${s.runner.queue.length}`;
     if (sig !== this.uiSig || now - this.lastEmit >= 66) { this.uiSig = sig; this.lastEmit = now; this.emit(); }
     return true;
   }
@@ -2333,6 +2409,7 @@ export class Game {
   /** The opening's count (decision 154): 3, 2, 1 in big numbers on the beat, then GO as the crew scatters. No other words. */
   private countdown(ctx: CanvasRenderingContext2D, now: number) {
     const b = this.breakout, view = this.view;
+    if (this.controlsOpen) return;
     let label = '', u = 0;
     if (b) {
       const e = now - b.t0 - BREAKOUT.count;

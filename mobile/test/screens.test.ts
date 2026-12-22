@@ -38,7 +38,7 @@ const insets = { top: 0, bottom: 0 };
 let clk: FakeClock, g: Game;
 beforeEach(() => { motion.reduced = false; clk = new FakeClock(); g = new Game(memStore(), clk); g.setLayout(390, 844, 90, 700); });
 const render = (el: ReactElement) => renderToStaticMarkup(h(GameContext.Provider, { value: g }, el));
-const deployed = () => { g.enter(); g.introDone(); g.deploy(); clk.advance(200 + 4 * DEPLOY.step + 1000, g); g.skipLineup(); g.breakoutSkip(); };
+const deployed = () => { g.enter(); g.introDone(); g.deploy(); clk.advance(200 + 4 * DEPLOY.step + 1000, g); g.skipLineup(); g.breakoutSkip(); g.closeControls(); };
 const ended = (kind: DebriefKind) => {
   deployed(); clk.advance(CINE.ms + 300, g); g.skipTips(); g.tip = null;
   g.s.result = kind === 'caught' ? { kind, by: g.s.hunters[0].id } as never : { kind } as never;
@@ -186,7 +186,7 @@ describe('the threat screen and the city map render (#54)', () => {
     const lineup = render(h(Lineup, { insets }));
     expect(lineup.length).toBeGreaterThan(200);
     expect(lineup).toContain('<portrait');
-    g.skipLineup(); g.breakoutSkip(); clk.advance(CINE.ms + 300, g);
+    g.skipLineup(); g.breakoutSkip(); g.closeControls(); clk.advance(CINE.ms + 300, g);
     g.toggleMap();
     const map = render(h(CityMap, { maxWidth: 390 }));
     expect(map.length).toBeGreaterThan(500);
