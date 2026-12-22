@@ -142,6 +142,14 @@ export const ACT_REACH = 16;
 /** How far (px at the base zoom, scaled with it) a pointer may miss an object's outline and still hit it: a fingertip is
  *  wider than a ladder rail; a mouse is precise. */
 export const HIT_PAD = { tap: 12, hover: 3 };
+/** What a press on the city means: a finger's tap moves or uses (whatever is under it); a mouse's left click only moves,
+ *  its right click only uses (QA round 7). */
+export type TapHow = 'tap' | 'move' | 'interact';
+/** Holding the left button (QA round 7): within `stopTiles` of the hero the cursor doesn't push; from `fullTiles` on it
+ *  walks at full pace. `holdMs`: how long a press must last before it steers rather than clicks. */
+export const MOUSE_HOLD = { stopTiles: 0.6, fullTiles: 3, holdMs: 220 };
+/** A hover tooltip says which button uses the thing (hover only comes from a mouse). */
+const rightClick = (tip: string) => t('🖱️ Right-click: {0}', tip);
 /** At most this many things in the "Nearby" chooser: two rows of the thumb menu's 3×3 grid, so it never pages. */
 export const ACT_MAX = 6;
 /** At most this many people in it, so a crowd doesn't push every place out of the chooser. */
@@ -536,11 +544,11 @@ export class Game {
     if (h.kind === 'npc') {
       const n = this.s.npcs[h.id];
       const who = n.staff ? (n.staff.job === 'barista' ? t('Barista') : t('Server')) : LOOK[n.role][1].replace(/ \(.*\)/, '');
-      return { tip: `${tier(this.s, n) > 0 ? t('Keep chatting') : t('Chat')} · ${who}${h.reach ? '' : t(' (walk over)')}`, pointer: true };
+      return { tip: rightClick(`${tier(this.s, n) > 0 ? t('Keep chatting') : t('Chat')} · ${who}${h.reach ? '' : t(' (walk over)')}`), pointer: true };
     }
     const title = (SPOT_TITLE[h.spot] ?? t('✋ Here')).split(' ').slice(1).join(' ');
     const pr = this.primaryOf({ kind: 'spot', p: h.p, spot: h.spot, ref: h.obj, icon: '', label: title, d: 0, rank: 0 });
-    return { tip: pr ? `${pr.text} · ${title}${pr.locked ? ` (${pr.locked})` : h.reach ? '' : t(' (walk over)')}` : title, pointer: true };
+    return { tip: rightClick(pr ? `${pr.text} · ${title}${pr.locked ? ` (${pr.locked})` : h.reach ? '' : t(' (walk over)')}` : title), pointer: true };
   }
   /** Everything that glows this frame. */
   private glowsNow(now: number): Glow[] {
@@ -873,14 +881,20 @@ export class Game {
     if (verb === 'hide' && r.hiding) return t('Hiding');
     return null;
   }
-  /** A tap on the map (screen coordinates inside the game view). */
-  tap(sx: number, sy: number) {
+  /** A tap on the map (screen coordinates inside the game view). `how` (mouse controls, QA round 7): a finger's 'tap' moves
+   *  or uses whatever is under it; a mouse splits the two, left click 'move' only goes there (a fence hopped, a gap leapt,
+   *  a dumpster peeked out of, a GPS goal walked to: all ways of going) and right click 'interact' only uses what's there
+   *  (a person, an object, the floor's own menu, your crew, you), never walking on bare ground. */
+  tap(sx: number, sy: number, how: TapHow = 'tap') {
     const s = this.s;
     if (s.result || s.travel || !this.started) return;
-    // A double tap runs there (decision 170).
-    const tapNow = this.clk.now();
-    this.sprintTap = tapNow - this.lastTapAt < 340;
-    this.lastTapAt = tapNow;
+    const use = how !== 'move', go = how !== 'interact';
+    // A double tap (or double left click) runs there (decision 170).
+    if (go) {
+      const tapNow = this.clk.now();
+      this.sprintTap = tapNow - this.lastTapAt < 340;
+      this.lastTapAt = tapNow;
+    }
     if (this.overview) { this.endOverview(); return; }
     if (this.tip) { this.dismissTip(); return; }
     // A night behind a door runs till morning (owner, Dec 2026): a tap only reminds you.
@@ -894,9 +908,9 @@ export class Game {
     const scale = view.tw / 64;
     // Your own hero: everything within reach (the same as Act), when there's more than one thing to pick from.
     const ms = this.meOnScreen();
-    if (Math.hypot(ms.x - sx, ms.y - 14 * scale - sy) < 18 * scale && this.actTargets().length > 1 && this.actNearby()) { sfx.sfx('tap'); this.emit(); return; }
+    if (use && Math.hypot(ms.x - sx, ms.y - 14 * scale - sy) < 18 * scale && this.actTargets().length > 1 && this.actNearby()) { sfx.sfx('tap'); this.emit(); return; }
     // One of the crew: a shout, if they're in earshot (no menu, no walk).
-    const crew = drawnRivals.map((x) => ({ id: x.id, d: Math.hypot(x.x - sx, x.y - 14 * scale - sy) })).filter((x) => x.d < 22 * scale).sort((a, b) => a.d - b.d)[0];
+    const crew = !use ? null : drawnRivals.map((x) => ({ id: x.id, d: Math.hypot(x.x - sx, x.y - 14 * scale - sy) })).filter((x) => x.d < 22 * scale).sort((a, b) => a.d - b.d)[0];
     if (crew && this.shout(crew.id)) return;
     // People first: tap near their body where they are drawn this frame (decision 73). In a knot of people, the most loyal.
     const hit = pickPerson(s, (onRoof(s) ? [] : drawnNpcs)
@@ -911,9 +925,12 @@ export class Game {
         sfx.sfx('tap'); this.emit(); return;
       }
     }
-    if (hit) { this.npcMenu(hit.n.id); this.emit(); return; }
+    if (hit && use) { this.npcMenu(hit.n.id); this.emit(); return; }
+    // A left click on a person walks up to them, no chat.
+    if (hit) { this.approach(hit.n.pos); this.emit(); return; }
     // The object drawn where you tapped (QA, Dec 2026): a ladder's rails, a bin's body, a booth's glass, not the cell below.
-    const obj = this.objectUnder({ x: sx, y: sy }, HIT_PAD.tap * scale);
+    // A mouse is precise: it uses what its hover tooltip names (the hover's tighter pad), not a fingertip's reach.
+    const obj = this.objectUnder({ x: sx, y: sy }, (how === 'tap' ? HIT_PAD.tap : HIT_PAD.hover) * scale);
     const p = this.tileAt(sx, sy);
     if (!g.inBounds(p) && !obj) return;
     // In a dumpster (decision 173): tap the dumpster for its menu (search from inside); tap anywhere else to peek over the
@@ -921,27 +938,44 @@ export class Game {
     const rb = s.runner.hiding ? s.runner.bin : null;
     if (rb) {
       const bc = cellOf(rb), oc = obj?.spot === 'bin' ? cellOf(obj.p) : null;
-      if (oc && oc.x === bc.x && oc.y === bc.y) { this.spotMenu(rb, false); sfx.sfx('tap'); this.emit(); return; }
-      const side = binSide({ x: p.x - rb.x, y: p.y - rb.y });
-      if (s.runner.peek !== side) { peek(s, side); sfx.sfx('tap'); this.emit(); return; }
-      climbOut(s, side);
+      if (oc && oc.x === bc.x && oc.y === bc.y) { if (use) { this.spotMenu(rb, false); sfx.sfx('tap'); } this.emit(); return; }
+      if (go) {
+        const side = binSide({ x: p.x - rb.x, y: p.y - rb.y });
+        if (s.runner.peek !== side) { peek(s, side); sfx.sfx('tap'); this.emit(); return; }
+        climbOut(s, side);
+      }
     }
-    if (obj && this.spotMenu(obj.p, true, obj)) { this.emit(); return; }
+    if (use && obj && this.spotMenu(obj.p, true, obj)) { this.emit(); return; }
+    // A left click on something you can't stand on (a booth, a bin, a person's spot): walk up to it.
+    if (!use && obj && (!g.inBounds(p) || !g.walkable(p))) { this.approach(obj.p); this.emit(); return; }
     if (!g.inBounds(p)) return;
     // A gap between roofs: run at it and leap, no menu, like a fence (owner, Dec 2026). The roof itself only opens its
     // floor menu (sleep up here) when you tap where you stand; anywhere else on the roofs you walk there, leaping the gaps
     // on the way.
     const leap = leapAt(s, p);
     if (leap) { queue(s, { kind: 'spot', ...leap }); this.mark(leap.land!); if (this.speed === 0) this.speed = 1; this.emit(); return; }
-    if ((!onRoof(s) || dist(p, s.runner.pos) < LEAP_TAP) && this.spotMenu(p, true, 'floor')) { this.emit(); return; }
+    if (use && (!onRoof(s) || dist(p, s.runner.pos) < LEAP_TAP) && this.spotMenu(p, true, 'floor')) { this.emit(); return; }
     // A fence: run into it and hop over, no menu (owner, Dec 2026).
     const hop = onRoof(s) ? null : fenceHop(s, cellOf(p));
     if (hop) { queue(s, { kind: 'spot', ...hop }); this.mark(hop.land!); if (this.speed === 0) this.speed = 1; this.emit(); return; }
-    if (g.walkable(p)) {
+    if (go && g.walkable(p)) {
       queue(s, { kind: 'walk', to: p }); this.mark(p);
       if (this.speed === 0) this.speed = 1;
     }
     this.emit();
+  }
+
+  /** Left button held on the city (mouse controls, QA round 7): the hero walks straight at the cursor, the same direct
+   *  drive as a thumb stick, full pace once the cursor is MOUSE_HOLD.fullTiles away and slower as it closes in; null lets
+   *  go. Shift still sprints. */
+  holdSteer(pt: { x: number; y: number } | null) {
+    if (!pt) { this.steer(0, 0, false); return; }
+    const ms = this.meOnScreen(), scale = this.view.tw / 64;
+    const dx = pt.x - ms.x, dy = pt.y - (ms.y - 14 * scale), d = Math.hypot(dx, dy);
+    const near = MOUSE_HOLD.stopTiles * this.view.tw * 0.5, full = MOUSE_HOLD.fullTiles * this.view.tw * 0.5;
+    if (d < near) { this.steer(0, 0, false); return; }
+    const k = Math.max(0.05, Math.min(1, (d - near) / Math.max(1, full - near)));
+    this.steer((dx / d) * k, (dy / d) * k, false);
   }
 
   /** Opens the live menu for the spot at tile p and walks there (unless `walk` is false). False when nothing is there.

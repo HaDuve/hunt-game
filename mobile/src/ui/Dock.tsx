@@ -11,6 +11,7 @@ import { PadGlyph } from './glyphs';
 import Animated from 'react-native-reanimated';
 import { useGame, useGameObj } from './useGame';
 import { TIPS } from '../game/game';
+import { finePointerNow } from './pointerMode';
 import { jokerWait } from '../../../src/survival/sim';
 import { A, DOLL, font, glass, r, RAW, T, TOUCH, type, u, ut, word } from './theme';
 import { jglow, jtook, pop, rise, spin } from './anim';
@@ -185,6 +186,8 @@ function TipCard() {
   const g = useGameObj();
   const key = useGame((x) => x.tip?.key ?? '');
   const tm = TIPS[key];
+  // A mouse moves with the left button and uses things with the right (QA round 7).
+  const mouse = useGame((x) => x.controlMode === 'mouse' && (x.lastPointer === 'mouse' || (!x.lastPointer && finePointerNow())));
   if (!tm) return null;
   return (
     <Animated.View key={key} style={[rise(250), { borderRadius: u(r.md), paddingVertical: u(12), paddingHorizontal: u(12), borderWidth: 1, borderColor: `${T.amber}44`, backgroundColor: A.amber(0.05) }, DOLL ? { ...well(HR.key), borderWidth: 0 } : null]}>
@@ -197,7 +200,7 @@ function TipCard() {
           <Text style={type.title('lg')}>{tm.title}</Text>
         </View>
       </View>
-      <Text style={[type.body('md'), { color: T.ink, marginTop: u(9), marginBottom: u(11), marginHorizontal: u(2) }]}>{tm.text}</Text>
+      <Text style={[type.body('md'), { color: T.ink, marginTop: u(9), marginBottom: u(11), marginHorizontal: u(2) }]}>{key === 'you' && mouse ? t("The city is the corp's search grid now. Left-click to move; right-click people and places to use them.") : tm.text}</Text>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: u(8) }}>
         <Btn tier="ghost" size="sm" onPress={() => g.dismissTip(true)} hitSlop={6}>{t('Skip all tips')}</Btn>
         <Btn tier="primary" size="md" autoFocus onPress={() => g.dismissTip()} style={{ paddingHorizontal: u(26) }}>{t('Got it')}</Btn>

@@ -147,3 +147,59 @@ describe('objects, not their tiles', () => {
     void SCALE;
   });
 });
+
+describe('mouse controls (QA round 7): left click moves, right click uses', () => {
+  it('a right click on the ladder opens it; a left click only walks up to it', () => {
+    const l = atLadder();
+    const o = objectsFor(staticObjects(district(g.s), roofs(g.s)), false, -1).find((x) => x.spot === 'ladder' && x.dest === l.id)!;
+    const pt = midLadder(o);
+    g.tap(pt.x, pt.y, 'move');
+    expect(g.curMenu()).toBeNull();
+    expect(g.s.runner.queue[0]?.kind).toBe('walk');
+    g.tap(pt.x, pt.y, 'interact');
+    expect(g.curMenu()?.title).toBe('🪜 Ladder');
+  });
+
+  it('a right click on bare ground never walks; a left click there does, and closes an open menu', () => {
+    const l = atLadder();
+    const o = objectsFor(staticObjects(district(g.s), roofs(g.s)), false, -1).find((x) => x.spot === 'ladder' && x.dest === l.id)!;
+    const objs = objectsFor(staticObjects(district(g.s), roofs(g.s)), false, -1);
+    const me = g.s.runner.pos;
+    // A walkable street tile a few cells off with nothing drawn on it.
+    let pt: { x: number; y: number } | null = null;
+    for (let dx = -4; dx <= 4 && !pt; dx++) for (let dy = -4; dy <= 4 && !pt; dy++) {
+      const p = { x: Math.floor(me.x / SCALE + dx) * SCALE + SCALE / 2, y: Math.floor(me.y / SCALE + dy) * SCALE + SCALE / 2 };
+      if (Math.abs(dx) + Math.abs(dy) < 2 || !grid(g.s).walkable(p) || spotsNear(g.s, p).length) continue;
+      const c = cellOf(p), q = toScreen(g.view, c.x + 0.5, c.y + 0.5);
+      if (!objectAt(g.view, objs, q, HIT_PAD.tap * g.view.tw / 64)) pt = q;
+    }
+    expect(pt).toBeTruthy();
+    g.tap(pt!.x, pt!.y, 'interact');
+    expect(g.s.runner.queue.length).toBe(0);
+    g.tap(midLadder(o).x, midLadder(o).y, 'interact');
+    expect(g.curMenu()).not.toBeNull();
+    g.tap(pt!.x, pt!.y, 'move');
+    expect(g.curMenu()).toBeNull();
+    expect(g.s.runner.queue[0]?.kind).toBe('walk');
+  });
+
+  it('holding the left button walks toward the cursor and stops when it is let go', () => {
+    atLadder();
+    const from = { ...g.s.runner.pos }, me = toScreen(g.view, from.x / SCALE, from.y / SCALE);
+    for (let i = 0; i < 30; i++) { g.holdSteer({ x: me.x + 200, y: me.y }); clk.advance(50, g); }
+    expect(Math.hypot(g.s.runner.pos.x - from.x, g.s.runner.pos.y - from.y)).toBeGreaterThan(1);
+    g.holdSteer(null);
+    expect(g.s.runner.queue.length).toBe(0);
+    // It settles into its step, then stands.
+    clk.advance(800, g);
+    const at = { ...g.s.runner.pos };
+    clk.advance(1000, g);
+    expect(Math.hypot(g.s.runner.pos.x - at.x, g.s.runner.pos.y - at.y)).toBeLessThan(0.1);
+  });
+
+  it('the hover tooltip says to right-click', () => {
+    const l = atLadder();
+    const o = objectsFor(staticObjects(district(g.s), roofs(g.s)), false, -1).find((x) => x.spot === 'ladder' && x.dest === l.id)!;
+    expect(g.hover(midLadder(o)).tip).toMatch(/^🖱️ Right-click: Climb up · Ladder/);
+  });
+});

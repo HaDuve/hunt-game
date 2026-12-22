@@ -1127,6 +1127,8 @@ export const DE: Record<string, string> = {
   "Talking": "Im Gespräch",
   "Talking: water, food, copy their look, a couch at night": "Im Gespräch: Wasser, Essen, ihren Look kopieren, nachts eine Couch",
   "Tap to move": "Tippen zum Bewegen",
+  "🖱️ Right-click: {0}": "🖱️ Rechtsklick: {0}",
+  "The city is the corp's search grid now. Left-click to move; right-click people and places to use them.": "Die Stadt ist jetzt das Suchraster des Konzerns. Linksklick, um dich zu bewegen; Rechtsklick auf Menschen und Orte, um sie zu nutzen.",
   "Tap water, on the house.": "Leitungswasser, geht aufs Haus.",
   "Tech": "Technik",
   "Thanks!": "Danke!",
