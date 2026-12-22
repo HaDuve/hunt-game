@@ -18,7 +18,7 @@ import { LEVEL_BURST_MS, LEVEL_NEXT_MS, LEVEL_REEL_STOPS, LEVEL_SPIN_MS } from '
 
 const popFloatIn = fadeIn(160);
 import { Info, useHint, type HintBody } from './hint';
-import { Fill, hudKey, well } from './hudLook';
+import { Fill, well } from './hudLook';
 import { CUE_MS, type Pop } from '../game/game';
 import { t } from '../../../src/survival/i18n';
 
@@ -61,7 +61,7 @@ export function RewardStrip() {
   if (DOLL) return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8), height: u(20) }}>
       <Info hint={levelHint} label={t('Level {0}', x.level)} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', minWidth: 0 }}>
-        <Animated.View key={x.level} style={[hudKey({ lit: true, tone: x.picks ? T.amber : T.mint }, 6), { zIndex: 1, height: u(18), paddingHorizontal: u(6), justifyContent: 'center' }, popChip, x.picks ? blink(900, 0.55) : null]}>
+        <Animated.View key={x.level} style={[{ zIndex: 1, height: u(19), paddingHorizontal: u(7), justifyContent: 'center', borderRadius: u(7), borderWidth: 1.5, borderColor: T.bg, backgroundColor: x.picks ? T.amber : T.mint, boxShadow: `inset 0 1.5px 0 ${A.white(0.5)}, inset 0 -2px 0 ${A.black(0.2)}` }, popChip, x.picks ? blink(900, 0.55) : null]}>
           <Text style={[type.num('xs', '900'), { color: x.picks ? T.amberInk : T.mintInk }]}>{t('LV {0}', x.level)}</Text>
         </Animated.View>
         <View style={[well(6), { flex: 1, height: u(11), marginLeft: u(-4), padding: u(2), paddingLeft: u(5) }]}><Fill k={x.k} tone={T.mint} /></View>

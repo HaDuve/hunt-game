@@ -6,7 +6,7 @@ import { CITY } from '../../../src/survival/city';
 import { CLUES, Need, lethalFor, SURVIVE_DAYS, clock, exitOpen, hour, outfitKnown } from '../../../src/survival/sim';
 import { LOOK } from '../game/game';
 import { useGame } from './useGame';
-import { A, DOLL, font, glass, needTone, r, RAW, T, tabular, type, u, useViewport } from './theme';
+import { A, DOLL, font, glass, needTone, r, RAW, T, tabular, type, u, useViewport, word } from './theme';
 import { Icon } from './Icon';
 import { WantedStars } from './WantedStars';
 import { Brackets, Meter } from './kit';
@@ -52,7 +52,7 @@ export function Hud() {
         {h.exit ? <Icon e="door" size="md" color={T.mint} /> : null}
       </View>
       <Info hint={h.card} label={h.place.name} style={{ flex: 1, minWidth: 0 }}>
-        <Text numberOfLines={1} style={font(slim || h.place.name.length > 11 ? 'sm' : 'md', '800', { letterSpacing: 0 })}>{h.place.name}</Text>
+        <Text numberOfLines={1} style={word(h.place.name.length > 13 || (slim && h.place.name.length > 9) ? 'xs' : slim || h.place.name.length > 11 ? 'sm' : 'md', '800', { letterSpacing: 0 })}>{h.place.name}</Text>
         <Text numberOfLines={1} style={[font('xs', '700', { color: T.ink2 }), tabular]}>{h.day}</Text>
       </Info>
       <View style={[well(), { flexDirection: 'row', alignItems: 'center' }]}>
@@ -121,7 +121,7 @@ export function Needs() {
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8), height: u(28) }}>
       <Info hint={lookHint} label={lookLabel} style={{ flexDirection: 'row', alignItems: 'center', gap: u(5), maxWidth: '30%' }}>
         <View style={[token(28, hot ? T.danger : T.mint), hot ? { boxShadow: `0 0 ${u(8)}px ${A.danger(0.6)}` } : null]}><Icon e={LOOK[n.look][0]} size="md" color={hot ? T.danger : T.mint} /></View>
-        <Text style={font('sm', '800', { color: hot ? T.dangerSoft : T.ink, flexShrink: 1 })} numberOfLines={1}>{lookName}</Text>
+        <Text style={word('sm', '800', { color: hot ? T.dangerSoft : T.ink, flexShrink: 1 })} numberOfLines={1}>{lookName}</Text>
       </Info>
       {n.needs.map(([icon, name, x]) => (
         <Info key={icon} hint={needHint(icon, name, x)} label={needLabel(name, x)} style={{ flex: 1, minWidth: 0 }}>

@@ -12,7 +12,7 @@ import Animated from 'react-native-reanimated';
 import { useGame, useGameObj } from './useGame';
 import { TIPS } from '../game/game';
 import { jokerWait } from '../../../src/survival/sim';
-import { A, DOLL, font, glass, r, RAW, T, TOUCH, type, u, ut } from './theme';
+import { A, DOLL, font, glass, r, RAW, T, TOUCH, type, u, ut, word } from './theme';
 import { jglow, jtook, pop, rise, spin } from './anim';
 import Svg, { Circle } from 'react-native-svg';
 import { Icon } from './Icon';
@@ -100,7 +100,7 @@ function JokerButton() {
     <Press noFocus accessibilityRole="button" accessibilityLabel={t('{0}, {1} on your {2}{3}', CAT.joker.Many, j.n, DECK.one, j.draft ? t(', a new one to pick') : '')} onPress={() => g.toggleJokers()} sound="none" noScale
       tip={j.draft ? t('Something new to pick') : j.n ? t('{0}: {1} ready', CAT.joker.Many, j.n) : t('No {0} ready', CAT.joker.many)}
       style={(st) => [{ transform: [{ translateY: u(st.pressed ? 1.5 : (st as { hovered?: boolean }).hovered ? -1.5 : 0) }, { scale: st.pressed ? 0.95 : 1 }], cursor: 'pointer', filter: (st as { hovered?: boolean }).hovered ? 'brightness(1.2)' : undefined } as never]}>
-      <Animated.View key={glow ? `t${j.took}` : 'j'} style={[{ width: u(58), height: u(48), borderRadius: u(r.sm), borderWidth: 1, alignItems: 'center', justifyContent: 'center', boxShadow: `inset 0 1px 0 ${A.white(0.12)}` }, look, DOLL && !j.draft && j.n ? { height: u(44) } : null, j.draft ? jglow : glow ? jtook : null]}>
+      <Animated.View key={glow ? `t${j.took}` : 'j'} style={[{ width: u(58), height: u(48), borderRadius: u(r.sm), borderWidth: 1, alignItems: 'center', justifyContent: 'center', boxShadow: `inset 0 1px 0 ${A.white(0.12)}` }, look,  j.draft ? jglow : glow ? jtook : null]}>
         <Icon e={CAT.joker.glyph} size="xl" color={j.draft ? T.amberInk : j.n ? T.amber : T.muted} />
         <View style={{ position: 'absolute', top: u(-6), right: u(-6), minWidth: u(20), height: u(20), borderRadius: u(10), backgroundColor: j.draft ? T.coral : T.ink, paddingHorizontal: u(5), alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: T.bg }}>
           <Text style={[type.num('sm', '900'), { color: j.draft ? RAW.white : T.bg }]}>{j.draft ? '!' : j.n}</Text>
@@ -137,7 +137,7 @@ function Sheet() {
               onPress={() => { const c = g.curMenu(); const item = c?.items[i]; if (item) { if (item.locked) feel.locked(); else feel.haptic(8); g.pickItem(item); } }}
               style={(st) => {
                 const hov = !!(st as { hovered?: boolean }).hovered && !it.locked, down = st.pressed && !it.locked;
-                if (DOLL) return [{ cursor: it.locked ? 'not-allowed' : 'pointer' } as never, { alignItems: 'center', gap: u(5), paddingTop: u(8), paddingBottom: u(9), paddingHorizontal: u(4), minHeight: u(72) },
+                if (DOLL) return [{ cursor: it.locked ? 'not-allowed' : 'pointer' } as never, { alignItems: 'center', gap: u(5), paddingTop: u(8), paddingBottom: u(9), paddingHorizontal: u(4), minHeight: u(72), flexGrow: 1 },
                   it.locked ? [well(HR.key), { borderWidth: 1.5, borderColor: 'transparent' }] : hudKey({ hov, down, tone: it.progress != null ? T.cyan : undefined }),
                   m.sel === i && { outlineWidth: 2, outlineColor: T.amber, outlineStyle: 'solid', outlineOffset: u(3) } as never];
                 return [{ cursor: it.locked ? 'not-allowed' : 'pointer' } as never, { alignItems: 'center', gap: u(5), borderRadius: u(r.sm), paddingTop: u(9), paddingBottom: u(8), paddingHorizontal: u(4), minHeight: u(66), borderWidth: 1 },
@@ -151,7 +151,7 @@ function Sheet() {
                 <Icon e={it.icon} size={DOLL ? 'lg' : 'md'} color={it.locked ? T.faint : T.cyan} />
                 {it.progress != null ? <ActionRing p={it.progress} /> : null}
               </View>
-              <Text style={font('sm', DOLL ? '700' : '600', { textAlign: 'center', lineHeight: u(13.5), color: it.locked ? T.muted : T.ink })}>{it.label}</Text>
+              <Text style={word('sm', DOLL ? '700' : '600', { textAlign: 'center', lineHeight: u(13.5), color: it.locked ? T.muted : T.ink })}>{it.label}</Text>
               {m.sel === i ? <PadGlyph btn="a" size={16} style={{ position: 'absolute', top: u(-6), right: u(-6) }} /> : null}
             </Pressable>
           </Animated.View>

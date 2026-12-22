@@ -60,7 +60,7 @@ export function GoalTrack({ crew, ng, wins = 0, size = 'md', fresh, label = true
   return (
     <Info pad hint={goalHint(ng, copies, wins)} label={a11y} style={{ borderRadius: u(r.md), alignSelf: size === 'md' ? 'flex-start' : 'stretch' }}>
       <View style={[{ gap: u(size === 'lg' ? 8 : 6), padding: u(size === 'lg' ? 12 : 9), paddingRight: u(12), borderRadius: u(r.md), borderWidth: 1, borderColor: `${T.mint}44`, borderLeftWidth: 2, borderLeftColor: T.mint },
-        DOLL ? { ...plate(), borderLeftWidth: 1.5, borderRadius: u(HR.key + 2) } : grad(`linear-gradient(135deg, ${A.mint(0.10)}, ${A.sheet(0.9)} 65%)`)]}>
+        DOLL ? { ...plate(), borderLeftWidth: 2, borderLeftColor: T.bg, borderRadius: u(HR.key + 2) } : grad(`linear-gradient(135deg, ${A.mint(0.10)}, ${A.sheet(0.9)} 65%)`)]}>
         {label ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8) }}>
             <Text style={type.tele(size === 'lg' ? 'sm' : 'xs', T.mint)}>{c.kicker}</Text>

@@ -6,36 +6,23 @@ import { Text, View, type ViewStyle } from 'react-native';
 import Animated from 'react-native-reanimated';
 import Svg, { Path, Polygon } from 'react-native-svg';
 import { PAL } from '../../../src/survival/dollhouse/look';
-import { A, grad, mix, needTone, T, tint, type, u } from './theme';
+import { A, glass, grad, keycap, mix, needTone, r, T, tint, type, u, wellBox } from './theme';
+import { clayPlate } from './kit';
 import { Icon } from './Icon';
 import { starPoints, starViews } from './debrief';
 
-/** Corner sizes, in design points: the console, keys and tiles, small insets. */
-export const HR = { plate: 14, key: 10, well: 8 } as const;
+/** Corner sizes, in design points: keys and tiles, small insets. */
+export const HR = { key: r.sm, well: 10 } as const;
 
-/** The console: the one surface that sits over the moving city. Solid, light on its top edge, dark at the foot. */
-export const plate = (): ViewStyle => ({
-  ...grad(`linear-gradient(180deg, ${mix(PAL.plum, PAL.plumMid, 0.55)} 0%, ${PAL.plum} 70%, ${mix(PAL.plum, PAL.ink, 0.35)} 100%)`),
-  borderWidth: 1.5, borderColor: PAL.ink, borderRadius: u(HR.plate),
-  boxShadow: `inset 0 ${u(1.5)}px 0 ${tint(PAL.steelLight, 0.34)}, 0 ${u(3)}px 0 ${PAL.ink}, 0 ${u(9)}px ${u(20)}px ${tint(PAL.ink, 0.5)}`,
-});
+/** The console: the one surface that sits over the moving city. */
+export const plate = (): ViewStyle => ({ ...glass, borderRadius: u(r.md) });
 /** Sunk into the console: tracks, readouts, a locked choice. */
-export const well = (radius: number = HR.well): ViewStyle => ({
-  backgroundColor: PAL.ink, borderRadius: u(radius),
-  boxShadow: `inset 0 ${u(2)}px ${u(3)}px ${A.black(0.4)}, 0 1px 0 ${tint(PAL.steelLight, 0.22)}`,
-});
+export const well = (radius: number = HR.well): ViewStyle => ({ ...wellBox, borderRadius: u(radius) });
 export type KeyState = { hov?: boolean; down?: boolean; tone?: string; lit?: boolean };
-/** A key you press: it stands proud on a dark foot and sinks into it. `lit` fills it with `tone`; `tone` alone only edges it. */
-export const hudKey = ({ hov, down, tone, lit }: KeyState = {}, radius: number = HR.key): ViewStyle => {
-  const top = lit && tone ? mix(tone, PAL.cream, 0.25) : mix(PAL.plumMid, PAL.plumLight, hov ? 0.85 : 0.5);
-  const foot = lit && tone ? tone : mix(PAL.plumMid, PAL.plumLight, hov ? 0.3 : 0);
-  const lip = lit && tone ? mix(tone, PAL.ink, 0.5) : PAL.ink;
-  return {
-    ...grad(`linear-gradient(180deg, ${top}, ${foot})`), borderRadius: u(radius), borderWidth: 1.5, borderColor: tone && !lit ? tone : lip,
-    boxShadow: `inset 0 ${u(1.5)}px 0 ${tint(PAL.cream, lit ? 0.6 : 0.28)}, 0 ${u(down ? 1 : 3)}px 0 ${lip}`,
-    transform: [{ translateY: u(down ? 2 : 0) }],
-  };
-};
+/** A key you press. `lit` moulds it in `tone` (something waits for you); `tone` alone colours its edge, without a glow. */
+export const hudKey = ({ hov, down, tone, lit }: KeyState = {}, radius: number = HR.key): ViewStyle => ({
+  ...(lit && tone ? clayPlate(tone, hov, down) : keycap({ hovered: hov, pressed: down })), ...(tone && !lit ? { borderColor: tone } : null), borderRadius: u(radius), transform: [{ translateY: u(down ? 1.5 : 0) }],
+});
 /** The round plate an icon sits on. */
 export const token = (size: number, tone?: string): ViewStyle => ({
   width: u(size), height: u(size), borderRadius: u(size / 2), alignItems: 'center', justifyContent: 'center', backgroundColor: PAL.ink,

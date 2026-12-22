@@ -19,7 +19,7 @@ import { GPS } from '../../../src/survival/render';
 import { pinOnPlan } from '../../../src/survival/gpsPin';
 import { useGame, useGameObj } from './useGame';
 import { FocusLevel, Press } from './focus';
-import { A, C, DOLL, font, grad, panel, r, RAW, sans, T, type, u } from './theme';
+import { A, C, DOLL, font, grad, panel, r, RAW, sans, T, type, u, word } from './theme';
 import { Icon, IconG, IconText, splitLead } from './Icon';
 import { HR, hudKey, token, well } from './hudLook';
 import { Badge, Btn, CloseBtn, IconBtn, Kicker, MicroGrid, Paused, Section, SheetHead } from './kit';
@@ -67,7 +67,7 @@ export function Jokers({ maxWidth }: { maxWidth: number }) {
           DOLL ? { ...hudKey({ hov: !!(st as { hovered?: boolean }).hovered, down: st.pressed, tone: on ? T.amber : undefined }), ...(on ? { transform: [{ translateY: u(-4) }] } : null) } : null]}>
         {DOLL ? <View pointerEvents="none" style={{ position: 'absolute', left: u(14), right: u(14), top: 0, height: u(4), borderBottomLeftRadius: u(4), borderBottomRightRadius: u(4), backgroundColor: HACK_TONE[JOKER_DEFS[k].rarity] }} /> : null}
         <View style={DOLL ? token(46, on ? T.amber : undefined) : { width: u(44), height: u(44), borderRadius: r.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? `${T.amber}26` : `${T.amber}12`, borderWidth: 1, borderColor: `${T.amber}${on ? '99' : '44'}` }}><Icon e={inf.icon} size="xl" color={T.amber} /></View>
-        <Text style={font('sm', '800', { textAlign: 'center', lineHeight: u(13.5) })}>{inf.name}</Text>
+        <Text style={word('sm', '800', { textAlign: 'center', lineHeight: u(13.5) })}>{inf.name}</Text>
         <Text style={[type.tele('micro', HACK_TONE[JOKER_DEFS[k].rarity]), { letterSpacing: u(1) }]}>{RARITY[JOKER_DEFS[k].rarity].name.toUpperCase()}</Text>
         <Text style={font('xs', '500', { textAlign: 'center', color: DOLL ? T.ink2 : T.muted, lineHeight: u(12.5) })}>{JOKER_SHORT[k]}</Text>
         {wait ? <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: u(r.sm), backgroundColor: A.void(0.82), alignItems: 'center', justifyContent: 'center', gap: u(4) }}><Icon e={kind === 'hand' && j.live[i] ? inf.icon : 'battery'} size="lg" color={T.amber} /><Text style={type.num('md', '800')}>{kind === 'hand' && j.live[i] ? 'RUNNING' : fmtWait(wait)}</Text></View> : null}

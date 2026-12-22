@@ -8,7 +8,7 @@ import { measure, nav, RING, useFocusable, type Rect } from './focus';
 import { Icon } from './Icon';
 import { fadeIn } from './anim';
 import { plate, token } from './hudLook';
-import { A, DOLL, font, r, T, type, u, uiScale, useViewport } from './theme';
+import { A, DOLL, font, r, T, type, u, uiScale, useViewport, word } from './theme';
 import { t } from '../../../src/survival/i18n';
 
 /** A tooltip is a plain string; a card has a title, a line of text, rows with icons, an optional accent colour.
@@ -95,7 +95,7 @@ export function HintLayer() {
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8) }}>
               {b.icon ? (DOLL ? <View style={token(32, tone)}><Icon e={b.icon} size="lg" color={tone} /></View> : <Icon e={b.icon} size="md" color={tone} />) : null}
               <View style={{ flex: 1 }}>
-                <Text style={font('base', '800', { color: T.ink })}>{b.title}</Text>
+                <Text style={word('base', '800', { color: T.ink })}>{b.title}</Text>
                 {b.sub ? <Text style={type.tele('micro', tone)}>{b.sub.toUpperCase()}</Text> : null}
               </View>
             </View>

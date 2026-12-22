@@ -168,3 +168,17 @@ Not tested on a real phone. People need float textures read in the vertex shader
 | Citizens: six more outfits, builds, idle poses, today's hats, canes and capes | medium |
 | Title scene, portraits and crew pictures in the same look | medium |
 | A setting in the native apps (today the switch exists on web only) | small |
+
+## HUD
+
+The bars, dock, choice sheet, thumb controls, log, hack hand, tips and hover cards. Parts live in `mobile/src/ui/hudLook.tsx`, on top of the shared surfaces and keys in `theme.ts` and `kit.tsx`.
+
+| Rule | How |
+|---|---|
+| One console, not three strips | Clock and place, needs, and level share one plum plate; the city never shows between rows |
+| Three depths, one meaning each | Raised key: press it. Sunk well: read it, or it is locked. Flat plate: neither |
+| Warm for hands, neon for the corp | The parts you hold (speed switch, stick cap) are cream. Stars, shards and ping sit on a dark sign board and light up only when something is on |
+| Needs are glass tubes growing out of their icon | Colour says how urgent. Empty: the tube fills with danger red and counts down |
+| Glow means "now" | Lit stars, a ping landing, an outfit the hunters know. A key that is merely ready gets a coloured edge, no glow |
+| Fits at 200 % and in German | Below 350 points wide the sun icon goes and the board tightens; long district names step down in size |
+| Free places in the thumb menu show as empty sockets | The box never changes size, so it should not look unfinished |
