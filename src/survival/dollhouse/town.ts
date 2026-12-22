@@ -10,7 +10,7 @@ import { bench, booth, clothesBin, crates, cup, dumpster, dumpsterLid, fountain,
 import { icon, screen, signFace, wallSign } from './signs';
 import { quarter, pickOf, type Quarter } from './districts';
 import { canvas, club, container, curtain, deck, finish, pillar, ribs, shed, tentTop } from './facade';
-import { crest, eave, hut, spike, topOff } from './rooftops';
+import { cableMast, crest, eave, hut, roofHatch, spike, topOff } from './rooftops';
 import { board, junk, metro } from './kerbside';
 import { landmark } from './landmarks';
 import { bush, flowers, gate, hedge, picket, rock, tree, tub } from './nature';
@@ -525,21 +525,12 @@ k.at([0.4, 0.012, 0.8], () => {
   mast(x: number, y0: number, z: number, y1: number, on: { x: number; y: number } | null) {
     const k = on ? this.k : this.thin; if (on) { k.cell = this.cellOf(on, 3); k.can(x, 0, z, 0.012, y1, { c: PAL.plumLight, foot: 0.7 }, 7, 0.009); k.ball(x, y1 + 0.012, z, 0.017, 0.017, 0.017, { c: PAL.bulb, glow: PAL.bulb }, 6, 4); }
     k.cell = on ? this.cellOf(on, 1) : [-2 - x, -2 - z, 0];
-    k.at([x, 0, z], () => {
-      const iron: Paint = { c: blend(PAL.plumMid, PAL.plumLight, 0.6), hi: 0.3, foot: 0.75 }; k.lathe(0, 0, [[0.05, y0], [0.05, y0 + 0.03], [0.018, y0 + 0.055], [0.011, y1 - 0.02], [0, y1]], iron, 7);
-      k.tube([[-0.06, y1 - 0.05, 0.06], [0.06, y1 - 0.05, -0.06]], 0.009, iron, 4); for (const s of [-1, 1]) k.lathe(s * 0.055, -s * 0.055, [[0.014, y1 - 0.045], [0.018, y1 - 0.03], [0.01, y1 - 0.015], [0, y1 - 0.012]], { c: PAL.cream, foot: 0.9 }, 6);
-      k.ball(0, y1 + 0.012, 0, 0.017, 0.017, 0.017, { c: PAL.bulb, glow: PAL.bulb }, 6, 4);
-    });
+    k.at([x, 0, z], () => cableMast(k, y0, y1));
   }
   /** Ways down through a roof: a glazed lantern light with a warm room under it, or a steel hatch with a handle. */
   hatch(sky: boolean, x: number, y: number, z: number, on: { x: number; y: number }) {
     const { k } = this; k.cell = this.cellOf(on, 1);
-    k.at([x, y, z], () => {
-      const f: Paint = { c: sky ? PAL.teal : PAL.steel, r: 0.012, hi: 0.35, foot: 0.75 };
-      if (!sky) { k.block(0, 0, 0, 0.25, 0.05, 0.25, { ...f, c: PAL.plumMid }); k.block(0, 0.05, 0, 0.21, 0.025, 0.21, f); k.bend([[-0.04, 0.075, 0.06], [-0.03, 0.1, 0.06], [0.03, 0.1, 0.06], [0.04, 0.075, 0.06]], 0.008, { c: PAL.amber }, 5, 4); return; }
-      k.block(0, 0, 0, 0.42, 0.045, 0.42, f); k.panel([-0.18, 0.047, 0.18], [0.18, 0.047, 0.18], [0.18, 0.047, -0.18], [-0.18, 0.047, -0.18], { c: blend(PAL.glass, PAL.plumLight, 0.35), glow: blend(PAL.room, '#000000', 0.25), gloss: 0.6 }, [1, 1, 0.75, 0.75]);
-      k.panel([-0.12, 0.049, 0.16], [-0.04, 0.049, 0.16], [0.1, 0.049, -0.16], [0.02, 0.049, -0.16], { c: '#c6dfe6', gloss: 0.8 }); for (const t of [-0.065, 0.065]) { k.box(t - 0.008, 0.04, -0.19, t + 0.008, 0.06, 0.19, f); k.box(-0.19, 0.04, t - 0.008, 0.19, 0.059, t + 0.008, f); }
-    });
+    k.at([x, y, z], () => roofHatch(k, sky));
   }
   /** Rooftop billboards (dressing.ts places them): a framed board on braced legs, an icon between rows of tube. */
   billboards() {

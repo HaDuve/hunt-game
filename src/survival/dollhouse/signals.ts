@@ -110,9 +110,9 @@ export function heatGauge(ctx: CanvasRenderingContext2D, x: number, y: number, s
   const R = 8.6 * s; ctx.save(); ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(x, y + 1.2 * s, R + 2.6 * s, 0, 7); ctx.fill(); ctx.fillStyle = PAL.cream; ctx.beginPath(); ctx.arc(x, y, R + 1.2 * s, 0, 7); ctx.fill(); ctx.fillStyle = PAL.plum; ctx.beginPath(); ctx.arc(x, y, R, 0, 7); ctx.fill();
   ctx.fillStyle = col; ctx.globalAlpha = 0.85; ctx.beginPath(); ctx.moveTo(x, y); ctx.arc(x, y, R, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2); ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1; glyph(x, y, 11 * s, '#fff4e2'); ctx.restore();
 }
-/** The thing in reach: a cream rim with an ink edge round its outline, no blur. */
+/** The thing in reach: a hairline cream rim with an ink edge round its outline, no blur (HANNES, Dec 2026: 80% thinner). */
 export function rimOutline(ctx: CanvasRenderingContext2D, shape: XY[][], col: string, k: number, s: number, now: number) {
   ctx.save(); ctx.globalAlpha = k * (0.85 + 0.15 * Math.sin(now / 260)); ctx.lineJoin = 'round';
   ctx.beginPath(); for (const pts of shape) { pts.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y))); ctx.closePath(); }
-  ctx.strokeStyle = INK; ctx.lineWidth = 4.4 * s; ctx.stroke(); ctx.strokeStyle = col; ctx.lineWidth = 2.3 * s; ctx.stroke(); ctx.restore();
+  const w = Math.max(1, 0.46 * s); ctx.strokeStyle = INK; ctx.lineWidth = w * 1.9; ctx.stroke(); ctx.strokeStyle = col; ctx.lineWidth = w; ctx.stroke(); ctx.restore();
 }

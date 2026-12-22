@@ -94,3 +94,23 @@ export function eave(k: Clay, H: number, tile: string, trim: string, tin: boolea
   if (tin) for (let i = 0; i <= 8; i++) k.tube([[i / 8, y1 - h + 0.004, d + 0.022], [i / 8, y1, 0.02]], 0.007, { c: blend(tile, PAL.cream, 0.3) }, 4);
   if (b) k.tube([[1 + d + 0.02, y1 - h, d + 0.02], [1.02, y1, 0.02]], 0.014, { c: blend(tile, PAL.cream, 0.28) }, 5);
 }
+/** Ways down through a roof, about their middle: a glazed lantern light, or a steel hatch with a handle. */
+export function roofHatch(k: Clay, sky: boolean) {
+  const f: Paint = { c: sky ? PAL.teal : PAL.steel, r: 0.012, hi: 0.35, foot: 0.75 };
+  if (!sky) { k.block(0, 0, 0, 0.25, 0.05, 0.25, { ...f, c: PAL.plumMid }); k.block(0, 0.05, 0, 0.21, 0.025, 0.21, f); k.bend([[-0.04, 0.075, 0.06], [-0.03, 0.1, 0.06], [0.03, 0.1, 0.06], [0.04, 0.075, 0.06]], 0.008, { c: PAL.amber }, 5, 4); return; }
+  k.block(0, 0, 0, 0.42, 0.045, 0.42, f); k.panel([-0.18, 0.047, 0.18], [0.18, 0.047, 0.18], [0.18, 0.047, -0.18], [-0.18, 0.047, -0.18], { c: blend(PAL.glass, PAL.plumLight, 0.35), glow: blend(PAL.room, '#000000', 0.25), gloss: 0.6 }, [1, 1, 0.75, 0.75]);
+  k.panel([-0.12, 0.049, 0.16], [-0.04, 0.049, 0.16], [0.1, 0.049, -0.16], [0.02, 0.049, -0.16], { c: '#c6dfe6', gloss: 0.8 }); for (const t of [-0.065, 0.065]) { k.box(t - 0.008, 0.04, -0.19, t + 0.008, 0.06, 0.19, f); k.box(-0.19, 0.04, t - 0.008, 0.19, 0.059, t + 0.008, f); }
+}
+/** A cable's mast from its foot at `y0` to its top at `y1`. */
+export function cableMast(k: Clay, y0: number, y1: number) {
+  const iron: Paint = { c: blend(PAL.plumMid, PAL.plumLight, 0.6), hi: 0.3, foot: 0.75 }; k.lathe(0, 0, [[0.05, y0], [0.05, y0 + 0.03], [0.018, y0 + 0.055], [0.011, y1 - 0.02], [0, y1]], iron, 7);
+  k.tube([[-0.06, y1 - 0.05, 0.06], [0.06, y1 - 0.05, -0.06]], 0.009, iron, 4); for (const s of [-1, 1]) k.lathe(s * 0.055, -s * 0.055, [[0.014, y1 - 0.045], [0.018, y1 - 0.03], [0.01, y1 - 0.015], [0, y1 - 0.012]], { c: PAL.cream, foot: 0.9 }, 6);
+  k.ball(0, y1 + 0.012, 0, 0.017, 0.017, 0.017, { c: PAL.bulb, glow: PAL.bulb }, 6, 4);
+}
+type Box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => void;
+type Ball = (x: number, y: number, z: number, rx: number, ry: number, rz: number, color: string) => void;
+/** A rain barrel or a roof garden's three beds, about the point they stand on. */
+export function roofSpot(kind: 'barrel' | 'garden', box: Box, ball: Ball) {
+  if (kind === 'barrel') { ball(0, 0.09, 0, 0.07, 0.09, 0.07, '#3d6f8a'); ball(0, 0.18, 0, 0.07, 0.01, 0.07, '#24485c'); }
+  else for (let i = 0; i < 3; i++) { box(-0.25 + i * 0.17, 0, -0.12, -0.1 + i * 0.17, 0.05, 0.12); ball(-0.175 + i * 0.17, 0.09, 0, 0.06, 0.05, 0.1, '#4f9a3a'); }
+}
