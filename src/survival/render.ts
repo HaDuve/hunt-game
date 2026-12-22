@@ -2275,9 +2275,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       depth: cc.x + cc.y,
       draw: () => {
         if (modelVans && veh.kind === 'van') {
-          // The dollhouse van is a model; the boxes only lend it their shadow.
+          // The dollhouse van is a model with its own soft shade (dollhouse/actors.ts).
           const [body, stripe] = VEH_PAINT.van[veh.paint % VEH_PAINT.van.length];
-          vehs3.push({ parts: parts.slice(0, 1), alpha: fa }); vans.push({ x: cc.x, y: cc.y, dir: veh.dir, body, stripe, alpha: fa, lamp: nightK > 0.3 ? 1 : 0, hazard: alarm, seed: veh.id });
+          vans.push({ x: cc.x, y: cc.y, dir: veh.dir, body, stripe, alpha: fa, lamp: nightK > 0.3 ? 1 : 0, hazard: alarm, seed: veh.id });
         } else if (use3) vehs3.push({ parts, alpha: fa });
         else vehicle2D(ctx, v, parts, fa, nightK);
         const p = toScreen(v, cc.x, cc.y), top = (VEH[veh.kind].tall ? 1.4 : 0.9) * v.tw * 0.2;
@@ -2325,7 +2325,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
           const pulse = 1 + Math.sin(now / 350) * 0.06;
           ctx.fillStyle = `rgba(${col},0.22)`; ctx.strokeStyle = `rgba(${col},0.95)`; ctx.lineWidth = 2;
           ctx.beginPath(); ctx.ellipse(p.x, p.y, 11 * scale * pulse, 5.5 * scale * pulse, 0, 0, 7); ctx.fill(); ctx.stroke();
-          if (use3 && !s.stay) people.push({ x: cc.x, y: cc.y, z: me.h + sink, look: rlook, a, seed: 0.31, o: { lying: !!r.sleep, big: true, hood: RS.runnerHood, pose: rp, alpha: ra } });
+          if (use3 && !s.stay) people.push({ x: cc.x, y: cc.y, z: me.h + sink, look: rlook, a, seed: 0.31, o: { me: true, lying: !!r.sleep, big: true, hood: RS.runnerHood, pose: rp, alpha: ra } });
           else if (!use3) figure(ctx, v, p, rlook, a, 0.31, { lying: !!r.sleep, big: true, hood: RS.runnerHood, pose: rp, alpha: ra });
         }
         const susp = Math.max(0, ...huntersHere(s).map((h) => h.suspicion));
@@ -2363,7 +2363,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     });
   }
   // 3D lights the night itself; a lighter veil of the same darkness keeps the rules' light and shadow readable (decision 99).
-  if (nightK > 0) nightShade(ctx, v, s, use3 ? nightK * NIGHT3D : nightK, lights, [...beams.map((b) => fanToScreen(v, b.fan)), ...(lid ? [lid.fan(v)] : [])]);
+  if (nightK > 0) nightShade(ctx, v, s, use3 ? nightK * (dollhouse() ? 0.2 : NIGHT3D) : nightK, lights, [...beams.map((b) => fanToScreen(v, b.fan)), ...(lid ? [lid.fan(v)] : [])]);
   else if (RS.blackoutNow && !use3) { ctx.fillStyle = 'rgba(4,6,18,0.45)'; ctx.fillRect(0, 0, v.w, v.h); }
   if (!use3) rain2D(ctx, v, v.scene ? v.scene.rain : weatherAt(s.t).rain, now);
   for (const b of beams) drawBeam(ctx, v, s, b.h, b.fan, inBeam(s, b.h, r.pos) && !runnerHidden(s), now);

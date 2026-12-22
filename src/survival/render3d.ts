@@ -16,6 +16,7 @@ import { LADDER, LADDER_NIGHT_GLOW } from './ladder';
 import { cableAt, type Roofs } from './roofs';
 import { SCALE } from './world';
 import { TownBuilder, type Town } from './dollhouse/town';
+import { PAL } from './dollhouse/look';
 import { Actors, type Person, type Van } from './dollhouse/actors';
 export type { StageFrame } from './stage3d';
 
@@ -187,9 +188,13 @@ const BALL = ballGeo(1), BALL0 = ballGeo(0);
 // ---------- shaders ----------
 const NEONS = NIGHT_LOOK.shaderLights;
 /** Walls down: every building vertex is scaled by its cell's height factor; a factor of 0 hides the cell. */
+/** How many people thin props make way for. */
+const WHO = 16;
 const VERT_FAC = `
   float fK = aCell.x < 0.0 ? 1.0 : texture2D(uFac, aCell.xy).r;
-  if (fK < 0.02 || (aCell.z > 0.5 && fK < 0.97 && aCell.z < 1.5) || (aCell.z > 1.5 && fK < 0.45)) transformed.y -= 500.0; else transformed.y *= fK;`;
+  // 3 and up (dollhouse look): the trim of a lowered block, sitting on it at (z - 3) times its height; gone while the block stands. From 10 up: the same, but only while enough wall is left to carry it.
+  if (aCell.z > 2.9) { bool tall = aCell.z > 9.9; float H = aCell.z - (tall ? 10.0 : 3.0); transformed.y = fK < 0.02 || fK >= 0.97 || (tall && H * fK < 0.42) ? -500.0 : transformed.y + H * fK; }
+  else if (fK < 0.02 || (aCell.z > 0.5 && fK < 0.97 && aCell.z < 1.5) || (aCell.z > 1.5 && fK < 0.45)) transformed.y -= 500.0; else transformed.y *= fK;`;
 /**
  * Lamp and neon light at a point. Street lamps stand on a regular lattice, so the nearest one is found with arithmetic.
  * It runs per vertex for walls, props and people, and once per district into a light map for the ground: never per pixel.
@@ -459,17 +464,20 @@ export class Renderer3D {
    * wind on foliage, cloud shadows, glass sheen. Per pixel: a 4-tap soft shadow on walls; on the ground three texture reads
    * (colour, mask, fog) plus the light map at night and the reflection map when wet at night. No loops per pixel.
    */
-  private world(kind: 'static' | 'ground', map?: THREE.Texture, fade = false) {
+  private world(kind: 'static' | 'ground', map?: THREE.Texture, fade = false, thin = false) {
     const S = kind === 'static';
     return new THREE.ShaderMaterial({
-      uniforms: { ...this.U, map: { value: map ?? null } },
+      uniforms: { ...this.U, map: { value: map ?? null }, uWho: { value: this.who } },
       vertexShader: `
         ${S ? 'attribute vec3 color; attribute vec3 aAlt; attribute vec3 aGlow; attribute vec3 aCell; attribute vec2 aMat; attribute float aOn; uniform float uHour; uniform float uSignGlow; uniform sampler2D uFac; uniform vec3 uSky; uniform vec3 uGnd; uniform vec3 uBounce; uniform vec3 uSkyRefl; uniform float uGlow; uniform float uWet; uniform float uWind; varying vec3 vColor; varying vec3 vEmis; varying vec3 vAmb; varying float vSpec;' : 'varying vec2 vUv;'}
         uniform mat4 uShadowM; uniform vec3 uSunDir;
         varying vec4 vSC; varying float vNL; ${S ? CITY + NEON_ON : ''} ${CLOUD}
-        ${fade ? 'attribute float aFade; varying float vFade;' : ''}
+        ${fade && !thin ? 'attribute float aFade;' : ''} ${fade ? 'varying float vFade;' : ''} ${thin ? `uniform vec2 uWho[${WHO}];` : ''}
         void main() {
-          vec3 transformed = position;${fade ? ' vFade = aFade;' : ''}
+          vec3 transformed = position;${fade && !thin ? ' vFade = aFade;' : ''}
+          ${thin ? `// Lamps and parasols (dollhouse look; their centre is packed in aCell as -2 - x, -2 - z) thin out while anyone stands behind them.
+          vFade = 1.0; vec2 mid = -2.0 - aCell.xy;
+          for (int i = 0; i < ${WHO}; i++) { vec2 q = uWho[i] - mid; float back = -(q.x + q.y), side = abs(q.x - q.y); vFade = min(vFade, 1.0 - 0.68 * smoothstep(0.02, 0.2, back) * (1.0 - smoothstep(1.9, 2.3, back)) * (1.0 - smoothstep(0.38, 0.55, side))); }` : ''}
           ${S ? `${VERT_FAC}
           // Wind: foliage leans and shivers; the weight is baked per vertex (0 for everything that is not a leaf).
           float sw = aMat.y;
@@ -631,13 +639,15 @@ export class Renderer3D {
   dispose() { this.stage.dispose(); this.actors?.dispose(); }
   /** The dollhouse look's people and vans, made the first time they are asked for. */
   private actors: Actors | null = null;
+  /** Where people stand this frame (cells): thin props fade in front of them. */
+  private who = Array.from({ length: WHO }, () => new THREE.Vector2(-99, -99));
   private makeActors() { const a = new Actors(this.U, CITY); this.scene.add(a.group); return a; }
 
   /** Roof gear (decision 174), merged into the static mesh: ladders up the walls, masts with cables slung downhill between
    *  them (a smooth sagging line, never flat), hatches, skylights, rain barrels and roof gardens. Roof pieces hide with the
    *  roof lift like the rest of the roof. */
   private roofGear(g: Geo, gear: NonNullable<Scene3D['gear']>, CW: number, CH: number, st: (x: number, y: number) => number, doll: TownBuilder | null = null) {
-    const T = SCALE, mast = col('#2a2633'), line = col(NOIR.cable), hot = col('#ff3bd4');
+    const T = SCALE, mast = col('#2a2633'), line = col(doll ? '#857a9c' : NOIR.cable), hot = col('#ff3bd4');
     // Ladders (decision 177): safety-yellow rails and rungs on a near-black backing a little wider (the outline), and a
     // glow of their own at night (reflective paint), so they stand out on every wall in every light.
     const fill = col(LADDER.fill), edge = col(LADDER.edge), lit: QOpt = { glow: col(LADDER.glow).clone().multiplyScalar(LADDER_NIGHT_GLOW) };
@@ -650,8 +660,9 @@ export class Renderer3D {
         ? g.box(a, y0, l.cell.y + 1 + z0, b2, y1, l.cell.y + 1 + z1, c, c, q)
         : g.box(l.cell.x + 1 + z0, y0, a, l.cell.x + 1 + z1, y1, b2, c, c, q);
       const piece = (a: number, b2: number, y0: number, y1: number) => {
-        at(a - b, b2 + b, Math.max(0, y0 - b), y1 + b, 0.005, d - 0.008, edge, o);
-        at(a, b2, y0, y1, d - 0.008, d, fill, { ...o, ...lit });
+        const rail = doll && y1 - y0 > 0.1;
+        at(a - b, b2 + b, Math.max(0, y0 - b), y1 + b, 0.005, d - 0.008, rail ? col(PAL.plum) : edge, o);
+        at(a, b2, y0, y1, d - 0.008, d, rail ? col(PAL.plumLight) : fill, rail ? o : { ...o, ...lit });
       };
       piece(u - w, u - w + r, 0, h + 0.12); piece(u + w - r, u + w, 0, h + 0.12);
       for (let y = 0.12; y < h; y += SH * 0.5) piece(u - w + r, u + w - r, y, y + 0.018);
@@ -668,7 +679,7 @@ export class Renderer3D {
       // The line itself never hides with a sinking roof: you ride it in front of the building you left.
       const n = 16, o: QOpt = {};
       for (let i = 0; i < n; i++) {
-        const p = cableAt(c, i / n), q = cableAt(c, (i + 1) / n), y0 = p.h * SH, y1 = q.h * SH, t = 0.014;
+        const p = cableAt(c, i / n), q = cableAt(c, (i + 1) / n), y0 = p.h * SH, y1 = q.h * SH, t = doll ? 0.005 : 0.014;
         // A ribbon facing the camera (up and toward +x+z) and one lying flat, so it reads from any angle.
         // Both windings: the static mesh culls back faces, and a cable can run any way.
         g.quad([p.x, y0 - t, p.y], [q.x, y1 - t, q.y], [q.x, y1 + t, q.y], [p.x, y0 + t, p.y], line, o);
@@ -949,6 +960,10 @@ export class Renderer3D {
     };
     mesh.customDepthMaterial = depth;
     if (doll) this.chunks(mesh, CW, CH); else this.district.add(mesh);
+    if (doll) {
+      const tg = new Geo(); doll.thin.into(tg);
+      const tm = new THREE.Mesh(tg.build(), this.world('static', undefined, true, true)); tm.castShadow = tm.receiveShadow = true; tm.frustumCulled = false; tm.customDepthMaterial = depth; this.district.add(tm);
+    }
     this.lids = null;
     if (lidAt.size) {
       const lm = new THREE.Mesh(lg.build(), this.world('static'));
@@ -1027,9 +1042,10 @@ export class Renderer3D {
     this.U.uShadowMap.value = this.sun.shadow.map?.texture ?? null;
     if (this.lightDirty) { this.lightDirty = false; this.r.setRenderTarget(this.lightRT); this.r.render(this.lightScene, this.maskCam); this.r.setRenderTarget(null); }
     this.figures(f.figs); this.figMesh.visible = !f.figs.hidden;
+    if (this.cur?.town) { const near = (f.people ?? []).filter((p) => !p.o.lying).sort((a, b) => Math.hypot(a.x - f.camX, a.y - f.camY) - Math.hypot(b.x - f.camX, b.y - f.camY)); this.who.forEach((w, i) => { const p = near[i]; if (p) w.set(p.x, p.y); else w.set(-99, -99); }); }
     if (f.people) { this.actors ??= this.makeActors(); this.actors.update(f.people, f.vans ?? [], f.now, f.calm); } else this.actors?.hide();
     this.fx.setEnabled(this.fxOn && !(f.stage && f.stage.sink <= 0.12));
-    if (this.fxOn) { this.fx.setWallsTexture(this.U.uFac.value); this.fx.update({ now: f.now, dt: f.dt, nightK: f.nightK, blackout: f.blackout, wet: f.rain ?? 0, camX: f.camX, camY: f.camY, tw: f.tw, w: f.w, h: f.h, dpr: this.sceneDpr(), cy: f.cy, smoke: f.smoke, calm: f.calm }); }
+    if (this.fxOn) { this.fx.setWallsTexture(this.U.uFac.value); this.fx.update({ now: f.now, dt: f.dt, nightK: f.nightK, blackout: f.blackout, wet: f.rain ?? 0, camX: f.camX, camY: f.camY, tw: f.tw, w: f.w, h: f.h, dpr: this.sceneDpr(), cy: f.cy, smoke: f.smoke, calm: f.calm, clear: !!this.cur?.town }); }
     if (this.halos && this.fxOn) (this.halos.material as THREE.PointsMaterial).opacity *= 0.25;
     this.post.render(this.scene, c, { nightK: f.nightK, blackout: f.blackout, danger: this.danger, hour: f.hour, caught: f.caught, now: f.now, dt: f.dt, enabled: this.fxOn });
     this.stats.calls = this.fxOn ? this.post.stats.calls : this.r.info.render.calls; this.stats.tris = this.fxOn ? this.post.stats.tris : this.r.info.render.triangles;
@@ -1072,14 +1088,16 @@ export class Renderer3D {
     const grey = (sky.r + sky.g + sky.b) / 3, ov = Math.max(DAY_LIGHT.overcast, wet * 0.55) * (1 - k);
     sky.r += (grey * 0.95 - sky.r) * ov; sky.g += (grey * 0.97 - sky.g) * ov; sky.b += (grey - sky.b) * ov;
     this.U.uSky.value.copy(sky).multiplyScalar(dark * (1 - (1 - DAY_LIGHT.skyScale) * (1 - k)));
+    // The dollhouse night: less blue wash over everything, stronger pools of light.
+    if (this.cur?.town) this.U.uSky.value.multiplyScalar(1 - 0.28 * k);
     this.U.uSkyRefl.value.copy(sky).multiplyScalar(dark * (0.5 - 0.2 * k));
     // Ground light from below, and the bounce of the sun off the ground (it carries the ground's colour).
     this.U.uGnd.value.setRGB(0.55 + (0.12 - 0.55) * k, 0.55 + (0.13 - 0.55) * k, 0.58 + (0.29 - 0.58) * k).multiplyScalar(dark);
     this.U.uBounce.value.copy(this.gAvg).multiply(this.U.uSun.value).multiplyScalar(0.55);
     this.U.uNight.value = k * (f.blackout ? 0.12 : 1);
     // Lit windows, neon and lamp heads are brighter than white, so a bloom pass can pick them up; they still read right when clamped.
-    this.U.uGlow.value = this.U.uNight.value * 1.35;
-    this.U.uLamp.value = k * (f.blackout ? 0 : 2.2); this.U.uCity.value = k * (f.blackout ? 0 : 1);
+    this.U.uGlow.value = this.U.uNight.value * 1.35 + (this.cur?.town ? 0.2 * (1 - k) : 0);
+    this.U.uLamp.value = k * (f.blackout ? 0 : 2.2); this.U.uCity.value = k * (f.blackout ? 0 : this.cur?.town ? 1.35 : 1);
     this.U.uWet.value = wet; this.U.uWind.value = 1 + 1.3 * Math.max(wet, f.rain ?? 0); this.U.uTime.value = (f.now % 1e7) / 1000;
     this.U.uCloud.value = 0.3 * (1 - k) * sunW * (1 - wet);
     // People's shadows: a capsule along the light's ground direction, longer when the light is low.

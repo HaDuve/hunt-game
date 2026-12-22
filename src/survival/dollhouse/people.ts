@@ -15,7 +15,7 @@ export const JOINT = { hipY: 9, kneeY: 4.95, ankleY: 1.1, legZ: 1.45, shY: 15.5,
 
 const W = '#ffffff';
 const skin = (o: Partial<Paint> = {}): Paint => ({ c: W, slot: SLOT.skin, foot: 0.82, ...o });
-const hair = (o: Partial<Paint> = {}): Paint => ({ c: W, slot: SLOT.hair, foot: 0.72, gloss: 0.06, ...o });
+const hair = (o: Partial<Paint> = {}): Paint => ({ c: W, slot: SLOT.hair, foot: 0.72, gloss: 0, ...o });
 const top = (o: Partial<Paint> = {}): Paint => ({ c: W, slot: SLOT.top, foot: 0.72, r: 0.6, ...o });
 const legs = (o: Partial<Paint> = {}): Paint => ({ c: W, slot: SLOT.legs, foot: 0.72, r: 0.5, ...o });
 const trim = (o: Partial<Paint> = {}): Paint => ({ c: W, slot: SLOT.trim, foot: 0.85, r: 0.3, ...o });
@@ -53,32 +53,44 @@ function arms(k: Clay, o: { r?: number; cuff?: Paint; glove?: Paint; sleeve?: Pa
   pair(k, B.armL, B.armR, (s) => { const z = s * z0; k.tube([[0, 15.5, z], [0, 14, z + s * 0.1], [0, 12.35, z]], r * 1.12, sl, 10, r, true); });
   pair(k, B.foreL, B.foreR, (s) => {
     const z = s * z0, h = o.glove ?? skin();
-    k.tube([[0, 12.35, z], [0.05, 11.2, z], [0, 10.35, z]], r, sl, 10, r * 0.95, false);
-    k.lathe(0, z, [[r * 0.95, 9.95], [r * 1.12, 10.15], [r * 1.12, 10.65], [r * 0.95, 10.85]], o.cuff ?? top({ c: '#cfcfcf', hi: 0.2 }), 10);
+    k.tube([[0, 12.35, z], [0.05, 11.2, z], [0, 10.35, z]], r, sl, 10, r * 0.82, false);
+    k.lathe(0, z, [[r * 0.86, 9.95], [r * 1.0, 10.15], [r * 1.0, 10.65], [r * 0.86, 10.85]], o.cuff ?? top({ c: '#cfcfcf', hi: 0.2 }), 10);
     k.ball(0.05, 9.15, z, 0.98, 1.12, 0.78, h, 9, 6);
     k.ball(0.85, 9.45, z - s * 0.2, 0.42, 0.62, 0.42, h, 6, 5);
   });
 }
 /** The face: big wet eyes, heavy brows, a button nose, cheeks, a smile. Everything a little larger than life, so it reads at 40 px. */
-function face(k: Clay, o: { brow?: number; iris?: string; lid?: number; mouth?: 'smile' | 'flat' } = {}) {
-  k.b = B.head;
-  k.ball(0.05, 21.75, 0, 3.15, 3.2, 3.1, skin(), 16, 12);
-  k.ball(0.75, 20.1, 0, 2.35, 1.95, 2.3, skin({ foot: 0.88 }), 14, 9);
+function face(k: Clay, o: { brow?: number; iris?: string; lid?: number; mouth?: 'smile' | 'open' } = {}) {
+  k.b = B.head; const n0 = k.pos.length / 3;
+  k.ball(0.05, 21.75, 0, 3.15, 3.2, 3.1, skin({ foot: 0.94 }), 22, 16);
+  k.ball(0.75, 20.1, 0, 2.35, 1.95, 2.3, skin({ foot: 0.96 }), 20, 12);
+  // Skull and jaw shade as one egg, so no line crosses the cheek.
+  for (let i = n0; i < k.pos.length / 3; i++) { const x = (k.pos[i * 3] - 0.1) / 10, y = (k.pos[i * 3 + 1] - 21.2) / 13, z = k.pos[i * 3 + 2] / 9.6, l = Math.hypot(x, y, z) || 1; k.nor[i * 3] = x / l; k.nor[i * 3 + 1] = y / l; k.nor[i * 3 + 2] = z / l; }
   k.tube([[0, 17.2, 0], [0.1, 19.2, 0]], 1.25, skin({ c: '#cfcfcf' }), 10);
   for (const s of [-1, 1]) {
     const z = s * 1.22;
-    k.ball(2.58, 21.6, z, 0.5, 0.86, 0.72, { c: '#fff8f0', foot: 0.92, gloss: 0.3 }, 10, 8);
-    k.ball(2.86, 21.55, z - s * 0.06, 0.3, 0.66, 0.52, { c: o.iris ?? '#3a2338', foot: 1.25 }, 10, 7);
-    k.ball(3.08, 21.5, z - s * 0.06, 0.12, 0.36, 0.28, { c: '#140d1c' }, 8, 5);
-    k.ball(3.08, 21.9, z + 0.14, 0.14, 0.2, 0.19, lit('#ffffff'), 6, 4);
+    k.ball(2.62, 21.5, z, 0.42, 0.66, 0.66, { c: '#f6e9e2', foot: 0.92 }, 10, 8);
+    k.ball(2.84, 21.5, z - s * 0.04, 0.3, 0.6, 0.47, { c: o.iris ?? '#3a2338', foot: 1.15 }, 10, 7);
+    k.ball(3.05, 21.52, z - s * 0.04, 0.12, 0.4, 0.3, { c: '#1c1226' }, 8, 5);
+    k.ball(3.1, 21.74, z + 0.12, 0.09, 0.12, 0.12, lit('#ffffff'), 6, 4);
     // A lash line hugging the top of the eye, and a relaxed brow.
-    k.bend([[2.92, 22.05, z - s * 0.68], [3.02, 22.42, z], [2.6, 22.1, z + s * 0.8]], 0.13, { c: '#2a1a26' }, 7, 5, 0.09, true);
-    k.bend([[3.0, 23.12 + (o.brow ?? 0), z - s * 0.62], [2.95, 23.34 + (o.brow ?? 0), z + s * 0.1], [2.4, 22.95, z + s * 0.95]], 0.25, hair({ foot: 1, gloss: 0 }), 6, 5, 0.13, true);
+    k.bend([[2.9, 21.95, z - s * 0.62], [3.0, 22.14, z], [2.62, 21.9, z + s * 0.78]], 0.17, { c: '#2a1a26' }, 7, 5, 0.09, true);
+    k.bend([[2.98, 23.3 + (o.brow ?? 0), z - s * 0.62], [2.9, 23.5 + (o.brow ?? 0), z + s * 0.1], [2.4, 23.16 + (o.brow ?? 0), z + s * 0.9]], 0.22, hair({ foot: 1, gloss: 0 }), 6, 5, 0.12, true);
     k.ball(-0.1, 21.2, s * 3.05, 0.6, 0.85, 0.42, skin(), 8, 6);
   }
+  for (const s of [-1, 1]) k.ball(2.42, 20.55, s * 1.72, 0.42, 0.34, 0.5, skin({ c: '#ffcabb', foot: 1 }), 8, 5);
   k.ball(3.05, 20.95, 0, 0.42, 0.38, 0.44, skin({ c: '#fff4ee', foot: 0.9 }), 8, 6);
-  if (o.mouth === 'flat') k.bend([[2.85, 19.7, -0.6], [3.03, 19.7, 0], [2.85, 19.7, 0.6]], 0.13, { c: '#7a2f3a' }, 6, 5, 0.13, true);
-  else k.bend([[2.78, 20.02, -0.95], [3.02, 19.68, -0.35], [3.03, 19.66, 0.3], [2.78, 20.05, 0.95]], 0.15, { c: '#8c3340' }, 9, 5, 0.15, true);
+  if (o.mouth === 'open') k.ball(2.95, 19.75, 0, 0.16, 0.24, 0.42, { c: '#7a2f3a', foot: 1 }, 8, 5);
+  else k.bend([[2.86, 20.02, -0.66], [3.05, 19.74, -0.22], [3.05, 19.74, 0.22], [2.86, 20.02, 0.66]], 0.12, { c: '#9a4a4c' }, 7, 5, 0.12, true);
+}
+/** A flat plate bent round the y axis: visors and stripes. Radius `r0` at `y0` to `r1` at `y1`, `a` radians either side of `mid`. */
+function band(k: Clay, x: number, z: number, r0: number, y0: number, r1: number, y1: number, a: number, n: number, o: Paint, mid = 0) {
+  const P = (i: number, r: number, y: number): V3 => { const t = mid - a + (2 * a * i) / n; return [x + Math.cos(t) * r, y, z + Math.sin(t) * r]; };
+  for (let i = 0; i < n; i++) {
+    const t = mid - a + (2 * a * (i + 0.5)) / n, out: V3 = [Math.cos(t), 0, Math.sin(t)];
+    k.panel(P(i, r0, y0), P(i + 1, r0, y0), P(i + 1, r1, y1), P(i, r1, y1), { ...o, out });
+    k.panel(P(i, r1, y1), P(i + 1, r1, y1), P(i + 1, r1 - 0.5, y1), P(i, r1 - 0.5, y1), { ...o, out: [0, 1, 0] }); k.panel(P(i, r0, y0), P(i + 1, r0, y0), P(i + 1, r0 - 0.5, y0), P(i, r0 - 0.5, y0), { ...o, out: [0, -1, 0] });
+  }
 }
 /** A swept lock of hair: a tapered, curved clump. */
 const lock = (k: Clay, pts: V3[], r: number, r1 = 0.25, o: Partial<Paint> = {}) => k.bend(pts, r, hair(o), 7, 8, r1, true);
@@ -122,7 +134,7 @@ export function hackerMesh(): Clay {
   k.b = B.foreL; k.box(0.75, 10.9, -JOINT.shZ - 0.75, 1.75, 12.1, -JOINT.shZ + 0.75, { c: PAL.ink, r: 0.2, hi: 0.3 }); k.box(1.7, 11.05, -JOINT.shZ - 0.5, 1.85, 11.95, -JOINT.shZ + 0.5, glow());
   face(k, { brow: 0.12, iris: '#175c74' });
   // Hair: a full back and sides, then clumps swept up and over to one side.
-  k.ball(-0.75, 22.7, 0, 3.05, 2.95, 3.25, hair(), 14, 9);
+  k.ball(-0.75, 22.7, 0, 3.05, 2.95, 3.25, hair(), 20, 12);
   k.ball(-1.6, 20.9, 0, 1.95, 1.9, 2.75, hair({ c: '#d8d0cc' }), 12, 7);
   // One big quiff rolled over from the parting, a second behind it, a crown, and short sides.
   lock(k, [[1.2, 24.4, -2.3], [1.7, 25.7, -1.2], [2.3, 26.0, 0.6], [2.3, 25.0, 2.4]], 1.5, 0.7, { c: '#fff0e2', hi: 0.3 });
@@ -163,29 +175,35 @@ export function hunterMesh(): Clay {
   k.lathe(0, 0, [[2.2, 10.2], [2.45, 11.5], [2.95, 13.8], [2.9, 15.6], [1.9, 17.0], [0, 17.3]], top({ c: '#bcb4c8' }), 14, 1.28);
   for (const s of [-1, 1]) k.at([1.55, 14.3, s * 1.75], () => k.box(-0.9, -1.75, -1.6, 1.55, 1.75, 1.6, top({ hi: 0.4, r: 0.7 })), [0, -s * 0.22, 0.08]);
   k.box(1.6, 10.9, -1.7, 2.95, 12.5, 1.7, top({ c: '#d8d0e0', hi: 0.35, r: 0.4 }));
-  k.box(2.95, 13.0, -0.28, 3.3, 15.6, 0.28, glow());
+  // A lit chevron across the breastplate: the warning you read first.
+  k.at([3.0, 13.9, 0], () => k.slab([[0, -2.2], [2.9, 0.6], [2.9, 2.2], [2.3, 2.2], [0, -0.1], [-2.3, 2.2], [-2.9, 2.2], [-2.9, 0.6]], 0, 0.62, glow(), 0.12), [0, Math.PI / 2, 0]);
   k.box(2.6, 15.2, 1.3, 3.25, 15.75, 2.5, trim({ gloss: 0.8 }));
   k.lathe(0, 0, [[2.3, 16.3], [2.7, 17.0], [2.6, 18.2], [2.2, 18.3]], { c: '#1a1526', hi: 0.08 }, 12, 1.1);
   // Pauldrons: the silhouette. Big domes with a brass rim and a red slash.
   for (const s of [-1, 1]) {
-    k.ball(0, 15.9, s * 3.75, 2.15, 1.75, 1.85, top({ c: '#e4dcec', foot: 0.65, gloss: 0.3 }), 12, 8);
-    k.bend([[2.0, 15.1, s * 4.2], [1.2, 14.95, s * 5.3], [-1.2, 14.95, s * 5.3], [-2.0, 15.1, s * 4.2]], 0.34, trim({ gloss: 0.8, foot: 1 }), 8, 6, 0.34, true);
-    k.bend([[1.35, 17.15, s * 3.3], [1.55, 16.85, s * 4.1], [1.25, 16.35, s * 4.95]], 0.26, glow(), 6, 6, 0.26, true);
+    k.ball(0, 15.9, s * 4.1, 2.2, 1.8, 2.05, top({ c: '#f0e8f8', foot: 0.65, gloss: 0.3 }), 16, 10);
+    k.bend([[2.05, 15.1, s * 4.5], [1.2, 14.95, s * 5.8], [-1.2, 14.95, s * 5.8], [-2.05, 15.1, s * 4.5]], 0.34, trim({ gloss: 0.8, foot: 1 }), 8, 6, 0.34, true);
+    // A flat stripe over the dome, front to back.
+    k.at([0, 15.9, s * 4.1], () => band(k, 0, 0, 2.26, -0.45, 2.26, 0.45, 1.25, 10, glow(), Math.PI / 2 - 0.1), [Math.PI / 2, 0, 0], [1, 1, -0.83]);
   }
   // Power pack with two canisters and a radio mast.
   k.box(-4.1, 11.4, -1.9, -2.2, 16.6, 1.9, { c: PAL.ink, r: 0.5, hi: 0.35 });
   for (const s of [-1, 1]) k.at([-3.9, 0, s * 1.05], () => { k.lathe(0, 0, [[0.7, 11.8], [0.92, 12.1], [0.92, 15.2], [0.5, 15.8], [0, 15.9]], trim({ gloss: 0.7, c: '#c8c8c8' }), 9); });
+  k.box(-5.2, 12.3, -2.0, -4.6, 14.9, 2.0, glow({ r: 0.2 })); k.box(-5.3, 13.0, -1.2, -5.1, 14.2, 1.2, { c: '#2a2236', r: 0.08 });
   k.tube([[-3.2, 16.4, 1.5], [-3.6, 23.2, 1.9]], 0.15, { c: PAL.ink }, 5, 0.09); k.ball(-3.6, 23.3, 1.9, 0.3, 0.3, 0.3, glow(), 6, 4);
   arms(k, { r: 1.2, sleeve: legs({ c: '#e0d8ea', foot: 0.9 }), cuff: trim({ gloss: 0.8 }), glove: { c: '#15111f', foot: 0.9 } });
   pair(k, B.foreL, B.foreR, (s) => k.box(-0.9, 10.7, s * JOINT.shZ + s * 0.55 - 0.75, 1.1, 12.5, s * JOINT.shZ + s * 0.55 + 0.75, top({ hi: 0.4, r: 0.4 })));
   // Helmet: a smooth dome with a brow ridge over one wide, angry visor, and a filter mask.
   k.b = B.head;
-  k.ball(-0.15, 21.95, 0, 3.5, 3.45, 3.4, top({ foot: 0.7, gloss: 0.4 }), 16, 11);
+  k.ball(-0.15, 21.95, 0, 3.5, 3.45, 3.4, top({ foot: 0.7, gloss: 0.4 }), 22, 14);
+  // One flat visor plate, wide and sharp-cornered.
+  band(k, -0.15, 0, 3.66, 20.55, 3.78, 22.35, 1.1, 12, glow());
+  band(k, -0.15, 0, 3.6, 20.9, 3.7, 21.7, 0.85, 10, glow(), Math.PI);
   k.tube([[0, 17.2, 0], [0, 19.4, 0]], 1.5, { c: '#15111f' }, 9);
   k.bend([[-3.4, 23.1, 0], [-1.8, 25.2, 0], [0.6, 25.55, 0], [2.7, 24.1, 0]], 0.5, trim({ gloss: 0.8, foot: 1 }), 9, 6, 0.36, true);
   for (const s of [-1, 1]) {
     k.bend([[3.35, 22.3, 0.0], [3.2, 22.65, s * 1.35], [1.9, 23.2, s * 2.75], [0.3, 23.2, s * 3.45]], 0.55, top({ c: '#cfc6da', foot: 1 }), 8, 6, 0.35, true);
-    k.bend([[3.3, 21.45, s * 0.12], [2.95, 21.75, s * 1.4], [1.85, 22.1, s * 2.62]], 0.46, glow(), 7, 6, 0.3, true);
+    /* visor below */
     k.at([-0.2, 21.4, s * 3.25], () => { k.lathe(0, 0, [[1.25, -0.3], [1.3, 0.2], [0.9, 0.55], [0, 0.6]], { c: '#2c2540', hi: 0.12 }, 12); k.lathe(0, 0, [[0.5, 0.5], [0.45, 0.68], [0, 0.7]], trim({ gloss: 0.8 }), 9); }, [s * Math.PI / 2, 0, 0]);
     k.at([2.35, 19.35, s * 1.55], () => { k.lathe(0, 0, [[0.72, -0.5], [0.95, 0.1], [0.8, 0.75], [0, 0.8]], { c: '#3a3050', hi: 0.1 }, 12); k.lathe(0, 0, [[0.55, 0.74], [0.5, 0.92], [0, 0.94]], glow(), 10); }, [s * 0.75, 0, -1.15]);
   }
@@ -219,22 +237,75 @@ export function citizenMesh(): Clay {
     k.ball(2.85, 11.9 - s * 0.9, 1.0, 0.22, 0.26, 0.26, { c: PAL.woodLight }, 6, 4);
   }
   // Scarf: a fat knitted roll and one tail blown over the shoulder.
-  k.bend([[2.3, 17.1, -0.6], [1.6, 17.0, 2.0], [-1.2, 17.5, 2.3], [-2.4, 17.7, 0], [-1.2, 17.5, -2.3], [1.6, 17.0, -2.0], [2.35, 17.0, 0.5]], 0.92, trim({ foot: 1 }), 16, 7, 0.92, true);
-  k.bend([[2.4, 16.6, 0.9], [3.1, 14.9, 1.2], [3.0, 12.8, 1.4]], 0.78, trim({ c: '#ececec', foot: 0.85 }), 6, 7, 0.62, true);
-  for (const [x, y, r] of [[3.02, 13.2, 0.72], [3.12, 14.1, 0.76]]) k.tube([[x, y, 1.33], [x + 0.03, y + 0.36, 1.31]], r, { c: PAL.cream }, 9);
+  k.bend([[2.3, 17.1, -0.6], [1.6, 17.0, 2.0], [-1.2, 17.5, 2.3], [-2.4, 17.7, 0], [-1.2, 17.5, -2.3], [1.6, 17.0, -2.0], [2.35, 17.0, 0.5]], 0.62, trim({ foot: 1 }), 16, 7, 0.62, true);
+  k.bend([[2.55, 16.35, -0.9], [1.8, 16.2, 2.1], [-1.2, 16.9, 2.5], [-2.5, 17.1, 0], [-1.2, 16.9, -2.5], [1.8, 16.2, -2.1], [2.6, 16.3, 0.4]], 0.6, trim({ c: '#dcd6d6', foot: 1 }), 16, 7, 0.6, true);
+  k.at([2.85, 0, 1.25], () => { k.box(-0.28, 12.6, -0.75, 0.28, 16.4, 0.75, trim({ c: '#ececec', foot: 0.85, r: 0.25 })); for (const z of [-0.5, 0, 0.5]) k.box(-0.18, 12.0, z - 0.16, 0.18, 12.7, z + 0.16, trim({ c: '#d0d0d0', r: 0.08 })); }, [0, -0.15, 0.06]);
+  for (const y of [13.2, 14.1]) k.box(2.4, y, 0.48, 3.16 - (y - 13) * 0.06, y + 0.36, 2.02, { c: PAL.cream, r: 0.1 });
   // Satchel with a flap, worn across.
   k.bend([[-0.6, 16.9, 2.2], [2.2, 14.6, 0.2], [2.4, 11.6, -2.1], [0.2, 9.6, -3.3]], 0.26, { c: PAL.woodDark }, 9, 5);
   k.box(-1.7, 6.9, -4.6, 1.5, 9.8, -3.1, { c: PAL.wood, r: 0.45, hi: 0.3 }); k.box(-1.8, 8.3, -4.75, 1.6, 9.95, -3.0, { c: PAL.woodDark, r: 0.35, hi: 0.4 }); k.box(-0.4, 8.0, -4.95, 0.4, 8.7, -4.6, { c: PAL.amber, r: 0.15 });
   arms(k, { r: 1.18 });
   face(k, { iris: '#4a3020', brow: 0.05 });
   // Hair: a soft bob with a side parting and a bun.
-  k.ball(-0.6, 22.75, 0, 3.15, 2.85, 3.3, hair(), 14, 9);
+  k.ball(-0.6, 22.75, 0, 3.15, 2.85, 3.3, hair(), 20, 12);
   k.ball(-1.5, 20.9, 0, 2.0, 2.1, 2.95, hair({ c: '#dcd4d0' }), 12, 7);
   lock(k, [[2.35, 24.3, 0.9], [2.0, 24.7, -1.2], [0.9, 23.2, -3.0], [0.5, 21.0, -3.2]], 0.95, 0.4, { hi: 0.3 });
   lock(k, [[2.3, 24.4, 0.9], [1.7, 24.3, 2.2], [0.7, 22.6, 3.2], [0.4, 21.2, 3.2]], 0.85, 0.35);
   k.ball(-2.6, 25.1, 0, 1.35, 1.25, 1.35, hair({ c: '#fff0e4' }), 10, 7);
   k.lathe(-2.15, 0, [[1.0, 24.0], [1.1, 24.3], [0.95, 24.55]], trim(), 9);
   k.ball(0.35, 21.0, 3.45, 0.3, 0.45, 0.25, glow(), 6, 4);
+  held(k);
+  return k;
+}
+
+/** Second citizen: a puffer jacket cropped at the hip, a peaked cap, headphones round the neck and a backpack. */
+export function jacketMesh(): Clay {
+  const k = new Clay();
+  lower(k, 1.06);
+  shoe(k, { c: '#f4e3c8' }, boots({ c: '#e8d8d0' }), boots(), 1.1);
+  k.b = B.chest;
+  // Three fat quilted rings, a zip and a high soft neck.
+  for (const [y, r] of [[9.6, 2.85], [11.8, 3.0], [13.9, 2.85]]) k.lathe(0, 0, [[r * 0.84, y - 0.15], [r, y + 0.45], [r, y + 1.65], [r * 0.84, y + 2.2]], top(), 14, 1.2);
+  k.lathe(0, 0, [[2.35, 15.6], [1.6, 16.8], [0, 17.0]], top(), 14, 1.25); k.lathe(-0.1, 0, [[1.9, 16.2], [2.2, 16.8], [2.1, 17.9], [1.7, 18.0]], top({ c: '#dcd4d8', hi: 0.3 }), 12, 1.1);
+  k.box(2.4, 9.6, -0.16, 3.08, 16, 0.16, trim({ c: '#d8d0d0', r: 0.1 }));
+  for (const s of [-1, 1]) { k.ball(0, 15.2, s * 2.75, 1.6, 1.4, 1.3, top({ foot: 0.9 }), 10, 7); k.bend([[-2.5, 15.9, s * 1.7], [0, 16.9, s * 2.0], [2.3, 15.4, s * 2.0], [2.7, 12.4, s * 2.3]], 0.3, trim({ c: '#c8c0c0' }), 8, 5); }
+  k.box(-5.0, 10.2, -2.0, -2.5, 15.6, 2.0, trim({ r: 0.8, hi: 0.3 })); k.box(-5.4, 10.8, -1.4, -4.8, 13.0, 1.4, trim({ c: '#c8c0c0', r: 0.3, hi: 0.3 }));
+  arms(k, { r: 1.45 });
+  face(k, { iris: '#3f5a34', brow: -0.08 });
+  k.ball(-0.6, 21.9, 0, 3.0, 2.6, 3.2, hair(), 12, 8); k.ball(-1.5, 20.5, 0, 1.9, 1.7, 2.75, hair({ c: '#dcd4d0' }), 10, 6);
+  for (const s of [-1, 1]) lock(k, [[0.9, 23.2, s * 2.9], [1.1, 22.0, s * 3.05], [0.7, 21.0, s * 2.95]], 0.55, 0.25);
+  // The cap: a soft crown, a button and a long peak.
+  k.at([-0.2, 0, 0], () => k.lathe(0, 0, [[3.35, 22.8], [3.42, 23.3], [3.3, 23.95], [3.0, 24.55], [2.45, 25.1], [1.7, 25.5], [0.85, 25.7], [0, 25.75]], trim({ foot: 0.8, hi: 0.12 }), 28), [0, 0, 0.06]);
+  k.at([2.3, 23.2, 0], () => { k.lathe(0, 0, [[1, -0.2], [1, 0.12], [0.92, 0.25], [0, 0.6]], trim({ c: '#d8d0d0', under: true }), 20); }, [0, 0, -0.1], [2.95, 1, 2.9]);
+  k.ball(-0.2, 25.8, 0, 0.35, 0.25, 0.35, { c: PAL.cream }, 6, 4);
+  held(k);
+  return k;
+}
+/** Third citizen: a knitted jumper over a full, swinging skirt, long loose hair and a big shopping bag with greens in it. */
+export function skirtMesh(): Clay {
+  const k = new Clay();
+  lower(k, 0.86, false);
+  shoe(k, { c: PAL.woodDark }, boots({ c: '#d8c8c0' }), boots(), 0.98);
+  k.b = B.hips;
+  k.lathe(0, 0, [[3.7, 4.6], [3.75, 4.95], [3.35, 6.6], [2.6, 8.7], [2.05, 10.2]], trim({ foot: 0.72 }), 16, 1.08); k.lathe(0, 0, [[3.72, 4.95], [3.8, 5.1], [3.68, 5.6], [3.58, 5.65]], { c: PAL.cream }, 16, 1.08);
+  for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + 0.2; k.bend([[Math.cos(a) * 3.62, 5.0, Math.sin(a) * 3.9], [Math.cos(a) * 3.2, 6.8, Math.sin(a) * 3.5], [Math.cos(a) * 2.3, 9.4, Math.sin(a) * 2.5]], 0.3, trim({ c: '#e4dcdc' }), 5, 5, 0.12); }
+  k.b = B.chest;
+  k.lathe(0, 0, [[2.2, 9.5], [2.45, 9.8], [2.4, 11.8], [2.4, 13.9], [2.1, 15.6], [1.4, 16.8], [0, 17.1]], top(), 16, 1.2);
+  k.lathe(0, 0, [[2.3, 9.3], [2.55, 9.5], [2.55, 10.2], [2.35, 10.4]], top({ c: '#d0c8c8', hi: 0.3 }), 16, 1.2);
+  k.lathe(0.1, 0, [[1.5, 16.2], [1.85, 16.7], [1.8, 17.3], [1.45, 17.4]], top({ c: '#e8e0e0', hi: 0.3 }), 12, 1.1);
+  for (const [y, c] of [[12.5, PAL.cream], [13.4, PAL.cream]] as const) k.lathe(0, 0, [[2.43, y], [2.5, y + 0.08], [2.5, y + 0.4], [2.43, y + 0.48]], { c, foot: 0.9 }, 16, 1.2);
+  for (const s of [-1, 1]) k.ball(0, 15.2, s * 2.4, 1.35, 1.2, 1.15, top({ foot: 0.95 }), 10, 7);
+  // The bag on the shoulder.
+  k.bend([[-0.8, 11.4, -3.5], [-0.3, 16.6, -2.9], [0.9, 15.6, -3.0], [1.0, 11.4, -3.6]], 0.24, { c: PAL.woodDark }, 9, 5);
+  k.box(-2.0, 6.6, -5.1, 2.0, 11.2, -3.3, { c: PAL.cream, r: 0.5, hi: 0.2 }); k.ball(0, 9.0, -5.1, 0.95, 0.95, 0.2, trim(), 9, 6);
+  for (const [x, z, h] of [[-0.9, -4.3, 13.4], [0.1, -4.0, 14.0], [0.9, -4.4, 13.1]]) k.ball(x, h - 1.4, z, 0.75, 1.6, 0.6, { c: x < 0 ? PAL.leaf : PAL.leafLight, foot: 0.75 }, 7, 5);
+  arms(k, { r: 1.12 });
+  face(k, { iris: '#5a3a24', brow: 0.3, mouth: 'open' });
+  // Long hair: a full cap, a curtain down the back and two loose front locks.
+  k.ball(-0.6, 22.75, 0, 3.2, 2.85, 3.35, hair(), 20, 12);
+  k.bend([[-1.4, 23.6, 0], [-2.6, 20.2, 0], [-2.7, 16.6, 0], [-3.0, 14.2, 0]], 2.6, hair({ c: '#e4dcd6' }), 8, 10, 1.5, true);
+  lock(k, [[2.35, 24.4, -0.6], [2.0, 24.6, 1.3], [1.0, 22.6, 3.1], [0.6, 18.8, 3.0]], 0.95, 0.35); lock(k, [[2.3, 24.4, -0.5], [1.7, 24.2, -2.0], [0.8, 22.4, -3.2], [0.5, 18.8, -3.0]], 0.9, 0.35);
+  k.at([-0.3, 24.2, 0], () => { const n = 12; k.tube(Array.from({ length: n }, (_, i) => { const t = -1.45 + (2.9 * i) / (n - 1); return [0, Math.cos(t) * 1.75 - 0.05, Math.sin(t) * 3.2] as V3; }), 0.3, trim(), 6); });
   held(k);
   return k;
 }

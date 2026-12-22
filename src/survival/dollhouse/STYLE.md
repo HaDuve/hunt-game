@@ -25,7 +25,7 @@ The look is a trial behind a switch, **off by default**. Turn it on in the web a
 | Bulb, room | `#ffd08a` `#ff9f45` | Lamps, lit rooms |
 | Neon: magenta, cyan, amber, mint | `#ff2bd6` `#2ee6ff` `#ffc847` `#4fe3a0` | Signs, screens, status lights (`neon.ts`) |
 | Danger | `#ff3b5c` | **Hunters and warnings only** |
-| Asphalt, paver, warm paver, kerb | `#474459` `#9a8da0` `#bca499` `#c6bac6` | Ground. Warm pavers only beside a shop |
+| Asphalt, paver, warm paver, kerb | `#37344a` `#a497a9` `#c4ab9e` `#c6bac6` | Ground. Warm pavers only beside a shop |
 
 House walls keep their district's colour, pulled 42 % toward dusty plaster, so neighbours stay one family and the signs do the shouting.
 
@@ -50,7 +50,7 @@ House walls keep their district's colour, pulled 42 % toward dusty plaster, so n
 | Thing | Size |
 |---|---|
 | Person | 0.55 cell tall, with a big head, hands and shoes so moods and steps read small |
-| Door | 0.44 to 0.50 |
+| Door | 0.50 to 0.55 |
 | Seat, table, counter | 0.13 to 0.15, 0.20 to 0.25, 0.22 |
 | Lamp head | 0.90 (the light the renderer already uses) |
 | Parasol | Starts at 0.55, so heads show under it |
@@ -73,11 +73,17 @@ House walls keep their district's colour, pulled 42 % toward dusty plaster, so n
 - At most one sign per wall and three per block (the existing caps in `dressing.ts`).
 - A sign is one icon in one colour plus a thin frame in a second. No letters, no bars of random glow.
 - Glow never covers a face, a door or a hunter.
-- Danger red never appears on scenery bigger than an antenna light.
+- Danger red never appears on scenery bigger than an antenna light. Every hunter wears it: visor, chest chevron, shoulder slash, ring on the ground.
+- Violet and cyan clothes are the hero's. Citizens' scarves, caps and bags are warm, and their clothes are toned down, so you and the hunters stay the brightest people in the street.
+- Doors you can use are clay red in a lit amber frame. Doors you can't are dark and unlit.
 
 ## 8. Cutaways
 
 When a roof lifts, back walls stand tall (0.38), front walls are knee-high (0.10), as in a dollhouse. The room lights itself, so it stays warm at night.
+
+A block that sinks out of the way keeps a cream rim, roof seams and one flat fitting, like the lid of a toy house.
+
+You, and any hunter you can already see, show through whatever stands in front, in slightly dimmed colours with a lit outline. Lamps and parasols thin out while anyone stands behind them.
 
 ## 9. Never
 
@@ -87,13 +93,14 @@ Pure black or grey. Unbevelled boxes. Danger red as decoration. Glow on everythi
 
 | Asset | Code | Triangles | Notes |
 |---|---|---|---|
-| Hacker (hero) | `people.ts` `hackerMesh` | 8,932 | 15 bones, every pose of today's figure |
-| Corp hunter | `people.ts` `hunterMesh` | 6,300 | Kit colours tint per hunter |
-| Citizen | `people.ts` `citizenMesh` | 6,840 | Skin, hair and clothes tint per person |
-| Delivery van | `van.ts` | 2,814 | Driving and parked |
+| Hacker (hero) | `people.ts` `hackerMesh` | 9,780 | 15 bones, every pose of today's figure |
+| Corp hunter | `people.ts` `hunterMesh` | 6,534 | Kit colours tint per hunter |
+| Citizens: coat, puffer jacket and cap, skirt and tote | `people.ts` `citizenMesh`, `jacketMesh`, `skirtMesh` | 7,972 / 7,126 / 7,946 | Skin, hair, clothes, height and build vary per person |
+| Delivery van | `van.ts` | 3,334 | Driving and parked |
 | Café outside and inside | `town.ts` `front`, `interior` | in the district mesh | Works for doors facing south or east |
 | Houses, other shop fronts, roofs | `town.ts` `building` | in the district mesh | Neighbours, so the corner holds together |
 | Dumpster and lid, bench, lamp, phone booth, clothes bank, parasol table, fountain, planter, crates | `props.ts` | in the district mesh | Same footprint as before |
+| Rooftop life: solar panels, washing line, deck chair, string lights, duct and dish, drone pad, water tank, café hologram | `town.ts` | in the district mesh | One per roof |
 | Neon signs (7 icons, 2 mounts) | `signs.ts` | in the district mesh | Placed by `dressing.ts` |
 | Street, pavement, kerbstones | `ground.ts`, `town.ts` `street` | ground texture plus kerbs | |
 
@@ -119,3 +126,45 @@ Principles only. No design, icon or character was copied.
 | One café or the whole corner? | The whole corner, simple houses included | One new café among old boxes can't be judged |
 | Do shop icons above doors stay? | Yes, except the café's, which is a real sign now | Players read shops by them |
 | Phones that count triangles? | Faces the fixed camera never sees are dropped, and off-screen tiles are not drawn | Half the vertices, nothing visible lost |
+
+## 13. Where it stands
+
+Six rounds, each scored by a fresh reviewer who saw only the pictures and this guide. 8 means "would ship it in a good commercial indie game".
+
+| Round | Cohesion | Silhouette | Colour | Craft | Cyberpunk meets Sims | Readability | Average |
+|---|---|---|---|---|---|---|---|
+| 1 | 7 | 6.5 | 7 | 6.5 | 7 | 5.5 | 6.6 |
+| 2 | 7 | 7.5 | 7.5 | 7 | 7.5 | 6.5 | 7.2 |
+| 3 | 8 | 7 | 7.5 | 7 | 7.5 | 7 | 7.3 |
+| 4 | 8 | 7.5 | 8 | 7.5 | 7.5 | 7 | 7.6 |
+| 5 | 8 | 8 | 8 | 7.5 | 8 | 7.5 | 7.8 |
+| 6 (final) | 8 | 7.5 | 8 | 7.5 | 8 | 7.5 | 7.8 |
+
+The target was 8 everywhere. Silhouette, craft and readability stopped at 7.5. After round 6 four small fixes went in without a new score: more night light on people, a smaller cap, a darker roof duct, a simpler cat sign.
+
+Still open from round 6: large plazas are sparse, citizens need idle poses and more builds, lamps can stand in front of hiding places, wires cross open squares, hair is still a little plastic.
+
+## 14. Frame cost
+
+Same scene, phone size (390 x 844 at 2x), one street corner. No graphics chip was available, so whole-frame time comes from a software renderer: read it as a ratio, not as milliseconds on a phone.
+
+| | Today, day | Dollhouse, day | Today, night | Dollhouse, night |
+|---|---|---|---|---|
+| Draw calls | 24 | 39 | 29 | 44 |
+| Triangles drawn | 61,122 | 288,403 | 70,148 | 297,429 |
+| Script time per frame, drawing left out (ms, median, two runs) | 0.7 to 0.8 | 0.3 to 0.4 | 0.7 | 0.6 |
+| Whole frame in software (ms, median, two runs) | 277 to 322 | 355 to 460 | 388 to 400 | 472 to 605 |
+
+Not tested on a real phone. People need float textures read in the vertex shader, which has to be checked on native iOS and Android first.
+
+## 15. What a full rollout takes
+
+| Step | Size |
+|---|---|
+| Run it on one iPhone and one mid-range Android; add a lower-detail set of people if frames drop | small, do first |
+| Model what still uses today's boxes: other vehicles, hedges, fences, metro, trees, playgrounds, birds, home and office rooms | large |
+| Shop fronts and interiors for each shop kind beyond the café | medium |
+| The other districts' palettes and landmarks | medium |
+| Citizens: six more outfits, builds, idle poses, today's hats, canes and capes | medium |
+| Title scene, portraits and crew pictures in the same look | medium |
+| A setting in the native apps (today the switch exists on web only) | small |

@@ -26,5 +26,5 @@ export const PAL = {
   bulb: '#ffd08a', room: '#ff9f45',
   magenta: NEON.magenta, cyan: NEON.cyan, amber: NEON.amber, mint: NEON.mint, danger: NEON.danger,
   // Ground.
-  asphalt: '#474459', asphaltDark: '#393649', paver: '#9a8da0', paverWarm: '#bca499', joint: '#7f7388', kerb: '#c6bac6', paint: '#e9dfe0',
+  asphalt: '#37344a', asphaltDark: '#322f43', paver: '#a497a9', paverWarm: '#c4ab9e', joint: '#7f7388', kerb: '#c6bac6', paint: '#e9dfe0',
 } as const;

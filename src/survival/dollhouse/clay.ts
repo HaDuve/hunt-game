@@ -8,7 +8,7 @@ export type Paint = {
   /** Colour, and a different one for the top face of a block. */
   c: string; top?: string;
   /** Emissive colour at night (always on for actors); `on`: the hour a neon sign switches on (dressing.ts). */
-  glow?: string; on?: number;
+  glow?: string; on?: number; /** Multiplies the glow; above 1 blooms. */ power?: number;
   /** Sky sheen 0..1; wind sway 0..1. */
   gloss?: number; sway?: number;
   /** Bevel radius; how much lighter the top bevel is (worn, sun-caught edges); brightness at the foot (baked occlusion). */
@@ -31,7 +31,8 @@ export class Clay {
   bone: number[] = []; slot: number[] = []; idx: number[] = [];
   /** Current building cell and hide mode (render3d VERT_FAC), and current bone. */
   cell: V3 = [-1, -1, 0]; b = 0;
-  /** Multiplies every glow: rooms are dimmer than signs. */
+  /** Night light caught by top edges (added to every lighter top bevel), so shapes keep an outline after dark. */
+  edge: V3 = [0, 0, 0];
   private m = new THREE.Matrix4(); private stack: THREE.Matrix4[] = [];
   private p = new THREE.Vector3(); private n = new THREE.Vector3(); private nm = new THREE.Matrix3();
 
@@ -46,7 +47,7 @@ export class Clay {
     this.p.set(x, y, z).applyMatrix4(this.m); this.n.set(nx, ny, nz).applyMatrix3(this.nm).normalize();
     this.pos.push(this.p.x, this.p.y, this.p.z); this.nor.push(this.n.x, this.n.y, this.n.z);
     this.col.push(c.r * k, c.g * k, c.b * k);
-    const g = o.glow ? col(o.glow) : null; this.glow.push(g ? g.r : 0, g ? g.g : 0, g ? g.b : 0);
+    const g = o.glow ? col(o.glow) : null, w = o.power ?? 1; this.glow.push(g ? g.r * w : 0, g ? g.g * w : 0, g ? g.b * w : 0);
     this.mat.push(o.gloss ?? 0, o.sway ?? 0); this.on.push(o.on ?? 0); this.cells.push(...this.cell); this.bone.push(this.b); this.slot.push(o.slot ?? 0);
     return this.pos.length / 3 - 1;
   }
@@ -86,7 +87,7 @@ export class Clay {
     const hc = tc.clone().lerp(col('#fff4e2'), o.hi ?? 0.16), cp = (vi: number) => {
       const q = vi * 3, j = this.pos.length / 3;
       this.pos.push(this.pos[q], this.pos[q + 1], this.pos[q + 2]); this.nor.push(this.nor[q], this.nor[q + 1], this.nor[q + 2]); this.col.push(hc.r, hc.g, hc.b);
-      this.glow.push(this.glow[q], this.glow[q + 1], this.glow[q + 2]); this.mat.push(this.mat[vi * 2], this.mat[vi * 2 + 1]); this.on.push(this.on[vi]); this.cells.push(...this.cell); this.bone.push(this.b); this.slot.push(o.slot ?? 0);
+      this.glow.push(this.glow[q] + this.edge[0], this.glow[q + 1] + this.edge[1], this.glow[q + 2] + this.edge[2]); this.mat.push(this.mat[vi * 2], this.mat[vi * 2 + 1]); this.on.push(this.on[vi]); this.cells.push(...this.cell); this.bone.push(this.b); this.slot.push(o.slot ?? 0);
       return j;
     };
     const t = [2, 3, 6, 7].map((i) => [i, cp(id[i][0]), cp(id[i][1]), cp(id[i][2])]), g = (i: number) => t.find((q) => q[0] === i)!;

@@ -1,4 +1,5 @@
 // Neon: hand-bent tubes on a dark board. One icon language for the café, blade signs and small wall lights.
+import { blend } from '../neon';
 import { hash } from '../props';
 import { Clay, type V3 } from './clay';
 import { PAL } from './look';
@@ -11,7 +12,7 @@ export const ICONS: Record<string, [Stroke[], Stroke[]]> = {
   cup: [[[[-0.34, 0.12], [-0.3, -0.24], [-0.16, -0.36], [0.1, -0.36], [0.22, -0.24], [0.26, 0.12], [-0.34, 0.12]], arc(0.26, -0.07, 0.15, PI / 2, -PI / 2, 6)], [[[-0.16, 0.22], [-0.1, 0.3], [-0.18, 0.38], [-0.12, 0.47]], [[0.06, 0.22], [0.12, 0.3], [0.04, 0.38], [0.1, 0.47]]]],
   bowl: [[[[-0.42, 0.02], [0.42, 0.02], ...arc(0, 0.02, 0.4, 0, -PI, 8, 0.36), [-0.42, 0.02]], [[-0.16, -0.4], [0.16, -0.4]]], [[[0.02, 0.06], [0.34, 0.46]], [[0.14, 0.06], [0.44, 0.4]], [[-0.26, 0.1], [-0.18, 0.2], [-0.26, 0.3]]]],
   heart: [[[[0, -0.38], [-0.38, 0.02], [-0.4, 0.22], [-0.24, 0.36], [-0.08, 0.32], [0, 0.18], [0.08, 0.32], [0.24, 0.36], [0.4, 0.22], [0.38, 0.02], [0, -0.38]]], [[[-0.2, 0.0], [-0.08, 0.0], [0, 0.12], [0.08, -0.12], [0.14, 0.0], [0.24, 0]]]],
-  cat: [[[[-0.34, -0.1], [-0.34, 0.4], [-0.16, 0.2], [0.16, 0.2], [0.34, 0.4], [0.34, -0.1], [0.2, -0.32], [-0.2, -0.32], [-0.34, -0.1]]], [[[-0.18, 0.02], [-0.12, 0.08], [-0.06, 0.02]], [[0.06, 0.02], [0.12, 0.08], [0.18, 0.02]], [[-0.08, -0.14], [0, -0.2], [0.08, -0.14]]]],
+  cat: [[[[-0.34, -0.1], [-0.34, 0.4], [-0.16, 0.2], [0.16, 0.2], [0.34, 0.4], [0.34, -0.1], [0.2, -0.32], [-0.2, -0.32], [-0.34, -0.1]]], [[[-0.15, 0.1], [-0.15, -0.04]], [[0.15, 0.1], [0.15, -0.04]]]],
   bolt: [[[[0.1, 0.44], [-0.24, -0.04], [0.0, -0.04], [-0.1, -0.44], [0.24, 0.06], [0.0, 0.06], [0.1, 0.44]]], [arc(0, 0, 0.46, PI * 0.75, PI * 1.25, 5), arc(0, 0, 0.46, -PI * 0.25, PI * 0.25, 5)]],
   eye: [[[[-0.44, 0], [-0.22, 0.2], [0, 0.26], [0.22, 0.2], [0.44, 0], [0.22, -0.2], [0, -0.26], [-0.22, -0.2], [-0.44, 0]]], [arc(0, 0, 0.13, 0, PI * 2, 8)]],
   moon: [[[...arc(0, 0, 0.4, PI * 0.35, PI * 1.65, 9), ...arc(0.2, 0, 0.32, PI * 1.6, PI * 0.45, 7), [0.18, 0.36]]], [[[0.22, 0.12], [0.22, -0.12]], [[0.1, 0], [0.34, 0]]]],
@@ -21,10 +22,10 @@ const NAMES = ['bowl', 'heart', 'cat', 'bolt', 'eye', 'moon'];
 /** An icon in tubes, standing on the current frame's z = 0 plane, `s` cells tall. */
 export function icon(k: Clay, name: string, x: number, y: number, s: number, a: string, b: string, on = 0, r = 0.013) {
   const [m, n] = ICONS[name];
-  for (const [set, c] of [[m, a], [n, b]] as const) for (const st of set) k.tube(st.map(([u, v]) => [x + u * s, y + v * s, 0] as V3), r, { c: mix(c), glow: c, on, foot: 1 }, 4);
+  for (const [set, c] of [[m, a], [n, b]] as const) for (const st of set) k.tube(st.map(([u, v]) => [x + u * s, y + v * s, 0] as V3), r, { c: mix(c), glow: blend(c, '#ffffff', 0.18), power: 1.9, on, foot: 1 }, 5);
 }
-/** An unlit tube is a pale tint of its own colour, so a sign still reads by day. */
-const mix = (c: string) => { const n = parseInt(c.slice(1), 16), f = (v: number) => Math.round(v * 0.72 + 255 * 0.2); return `#${((f(n >> 16) << 16) | (f((n >> 8) & 255) << 8) | f(n & 255)).toString(16).padStart(6, '0')}`; };
+/** An unlit tube is a slightly paler version of its own colour, so a sign still reads by day. */
+const mix = (c: string) => { const n = parseInt(c.slice(1), 16), f = (v: number) => Math.round(v * 0.86 + 255 * 0.09); return `#${((f(n >> 16) << 16) | (f((n >> 8) & 255) << 8) | f(n & 255)).toString(16).padStart(6, '0')}`; };
 const second = (c: string) => (c === PAL.cyan ? PAL.magenta : c === PAL.magenta ? PAL.amber : PAL.cyan);
 
 /** A district sign (dressing.ts) in a wall's frame, centred on (u, v): a round-cornered board, or a blade standing out from the wall. */
