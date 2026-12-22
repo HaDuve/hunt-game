@@ -6,6 +6,8 @@ import { CAT } from '../../../src/survival/names';
 import { NEON } from '../../../src/survival/neon';
 import { CATCH, CatchPhase, catchGrade, catchPhase, lockBox } from '../../../src/survival/catch';
 import { artOn, drawGlyph, drawLabel, labelWidth } from '../../../src/survival/icons';
+import { dollhouse } from '../../../src/survival/dollhouse/look';
+import * as float from '../../../src/survival/dollhouse/bubbles';
 import { CITY, KINDS } from '../../../src/survival/city';
 import { type MapPin, pinFromMap } from '../../../src/survival/gpsPin';
 import { STOP_BACK, roadToward, stopBefore } from '../../../src/survival/gpsRoute';
@@ -2203,6 +2205,7 @@ export class Game {
     ctx.globalAlpha = a * 0.35; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.arc(p.x, y, R + 7 + pulse * 4, 0, Math.PI * 2); ctx.stroke();
     ctx.globalAlpha = a;
+    if (dollhouse()) { if (label) float.tag(ctx, p.x, y - R - 5, label, color); return; }
     ctx.font = '800 11px system-ui, -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
     ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(8,10,18,0.85)'; ctx.strokeText(label, p.x, y - R - 6);
     ctx.fillStyle = color; ctx.fillText(label, p.x, y - R - 6);
@@ -2215,6 +2218,7 @@ export class Game {
       const rx = (R * view.tw) / Math.SQRT2, ry = rx / 2;
       ctx.globalAlpha = a; ctx.lineWidth = 2.5; ctx.strokeStyle = '#2ee6ff';
       ctx.beginPath(); ctx.ellipse(p.x, p.y, Math.max(rx, 14), Math.max(ry, 7), 0, 0, Math.PI * 2); ctx.stroke();
+      if (dollhouse()) { float.tag(ctx, p.x, p.y - Math.max(ry, 7) - 4, t('SHARD SIGNAL'), NEON.cyan, 'signal'); continue; }
       ctx.font = '800 11px system-ui, -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
       const label = t('SHARD SIGNAL'), ly = p.y - Math.max(ry, 7) - 6, tw = ctx.measureText(label).width, gs = 13;
       ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(8,10,18,0.85)'; ctx.strokeText(label, p.x + (gs + 3) / 2, ly);

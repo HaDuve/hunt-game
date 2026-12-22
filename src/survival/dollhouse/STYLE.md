@@ -194,3 +194,23 @@ Scores by a fresh reviewer who saw only the pictures (8 = would ship). Eight mor
 | 2 | 8.5 | 8 | 8 | 8 | 7.5 | 7.5 |
 
 Cost: 0.08 ms to paint one clay icon in the world against 0.01 ms for a line glyph (software canvas), so ten mood badges add about 0.7 ms a frame.
+
+## 17. Bubbles and labels
+
+Code: `bubbles.ts`. The renderer says what floats over whom; that file stacks, places and draws it.
+
+| Thing | Look | Says |
+|---|---|---|
+| Speech | Cream card, plum ink, fat bent tail | The foot and tail are the speaker's colour: cream for passers-by, green for a contact, magenta for the fixer, hood colour for hackers, danger red for hunters |
+| Radio | Plum handset, danger-red edge, cut corners, mono words, antenna with a blinking lamp, jagged stem | Only hunters. The flash at the top of the screen is the same handset |
+| Name | Enamel tag: one colour, dark foot, light top edge | Ink is white or plum, whichever reads on that colour |
+| Mood, sign | Enamel pin: cream face, coloured rim, a point down | Green friendly, magenta loyal, amber wary or worn, clay angry, cream neutral |
+| Time running out | Dial: dark face, lit ring | Mint is yours, amber then danger is a local calling you in |
+| Off-screen | A drop of colour that points the way | Never on top of another one |
+| Talk meters | Shallow dark wells, never raised | Readouts, not keys |
+
+1. **Interface size, not camera size.** A tag is 10.5 px and a line 12.5 px of the interface at any zoom; only the Interface size setting grows them.
+2. **Nothing covers what it talks about.** Order over a head: pin, name, bubble. A bubble moves up or aside for names, other bubbles, arrows, you and hunters, and stays on screen.
+3. **Words wrap, they are never squeezed.** Up to three lines.
+4. **Tails go under tags, tags under cards.**
+5. No blur and no gradients here: these are drawn every frame, on phones too.
