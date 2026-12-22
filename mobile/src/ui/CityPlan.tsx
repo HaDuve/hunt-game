@@ -10,8 +10,8 @@ import { CELL, labelScale, mapCentre, mapScale, metroStations, planAt, planBox, 
 
 export { CELL, gateAt, labelScale, mapCentre, mapScale, metroStations, planAt, planBox, planSize, spotAt, stationAt } from './mapGeom';
 import { IconG } from './Icon';
-import { MAP_INK as K } from './mapInk';
-import { DOLL, DP, mix, sans, T } from './theme';
+import { districtPaint, MAP_INK as K, signTint } from './mapInk';
+import { DOLL, sans, T } from './theme';
 
 const ROOF = new Set('#HCOiclyz');
 const hash = (x: number, y: number, k: number) => { const h = Math.sin(x * 127.1 + y * 311.7 + k * 74.7) * 43758.5453; return h - Math.floor(h); };
@@ -46,22 +46,22 @@ const ToyPlan = memo(function ToyPlan({ id, here }: { id: number; here: boolean 
         if (!roof(x, y - 1)) p.lip += sq(x, y, 0.7);
       } else if (c === 'P' || c === 'B' || c === 'F') {
         p.park += sq(x, y);
-        if (c === 'F') dots.push(<Circle key={`${x},${y}`} cx={x * CELL + 2} cy={y * CELL + 2} r={1.7} fill={K.water} stroke={DP.cream} strokeWidth={0.5} />);
-        else if (hash(x, y, 5) < 0.45) dots.push(<Circle key={`${x},${y}`} cx={x * CELL + 1 + hash(x, y, 6) * 2} cy={y * CELL + 1 + hash(x, y, 8) * 2} r={1.35} fill={hash(x, y, 9) < 0.5 ? DP.leafDark : DP.leafLight} />);
+        if (c === 'F') dots.push(<Circle key={`${x},${y}`} cx={x * CELL + 2} cy={y * CELL + 2} r={1.7} fill={K.water} stroke={K.rim} strokeWidth={0.5} />);
+        else if (hash(x, y, 5) < 0.45) { const leaf = hash(x, y, 9) < 0.5 ? K.leafDark : K.leafLight; dots.push(<Circle key={`${x},${y}`} cx={x * CELL + 1 + hash(x, y, 6) * 2} cy={y * CELL + 1 + hash(x, y, 8) * 2} r={1.35} fill={leaf} />); }
       } else if (c === '.' || c === 'G') p.road += sq(x, y);
       else if (c === 'V') p.stall += sq(x, y);
     }
   });
-  const plaster = mix(d.color, DP.creamShade, 0.28), wall = mix(d.color, DP.cream, 0.62);
+  const P = districtPaint(d.color);
   return (
     <G>
-      <Rect x={-3} y={-1} width={W + 6} height={H + 7} rx={5} fill={DP.ink} opacity={0.6} />
-      <Rect x={-3} y={-3} width={W + 6} height={H + 7} rx={5} fill={mix(d.color, DP.ink, 0.45)} />
-      <Rect x={-3} y={-3} width={W + 6} height={H + 6} rx={5} fill={d.color} />
+      <Rect x={-3} y={-1} width={W + 6} height={H + 7} rx={5} fill={K.shadow} opacity={0.6} />
+      <Rect x={-3} y={-3} width={W + 6} height={H + 7} rx={5} fill={P.side} />
+      <Rect x={-3} y={-3} width={W + 6} height={H + 6} rx={5} fill={P.edge} />
       <Rect x={-0.8} y={-0.8} width={W + 1.6} height={H + 1.6} rx={2.5} fill={K.street} />
-      <Path d={p.road} fill={K.road} /><Path d={p.park} fill={K.park} /><Path d={p.stall} fill={DP.creamShade} />
-      <Path d={p.roofA} fill={mix(plaster, DP.plum, 0.24)} /><Path d={p.roofB} fill={mix(plaster, DP.plum, 0.42)} />
-      <Path d={p.lip} fill={wall} opacity={0.75} /><Path d={p.wall} fill={wall} /><Path d={p.win} fill={DP.room} />
+      <Path d={p.road} fill={K.road} /><Path d={p.park} fill={K.park} /><Path d={p.stall} fill={K.stall} />
+      <Path d={p.roofA} fill={P.roofA} /><Path d={p.roofB} fill={P.roofB} />
+      <Path d={p.lip} fill={P.wall} opacity={0.75} /><Path d={p.wall} fill={P.wall} /><Path d={p.win} fill={K.window} />
       {dots}
       {here ? <Rect x={-5.5} y={-5.5} width={W + 11} height={H + 12} rx={8} fill="none" stroke={K.here} strokeWidth={2.2} /> : null}
     </G>
@@ -193,6 +193,7 @@ export function YouPin({ x, y, tone = T.amber, s = 1 }: { x: number; y: number; 
  *  the plate for "you are here" or "you start here". */
 export function DistrictLabel({ id, W, H, tone, ink }: { id: number; W: number; H: number; tone?: string; ink?: string }) {
   const c = CITY[id], box = planBox(id, W, H), k = labelScale(W, H), tags = districtTags(c).filter((t) => MAP_TAGS.has(t.icon));
+  const plate = signTint(tone), iconInk = DOLL ? K.signInk : tone ?? c.color, nameInk = DOLL ? K.signInk : ink ?? T.ink;
   return (
     <G>
     {/* How it plays: small glyphs in the plan's lower right corner, clear of the roads and the plate. */}
@@ -204,15 +205,15 @@ export function DistrictLabel({ id, W, H, tone, ink }: { id: number; W: number; 
     <G transform={`translate(0,${box.h / 2 + 11 * k}) scale(${k})`}>
       {DOLL ? (
         // a little cream street sign
-        <><Rect x={-52} y={-10} width={104} height={22} rx={8} fill={DP.ink} /><Rect x={-52} y={-12} width={104} height={22} rx={8} fill={tone ? mix(tone, DP.cream, 0.25) : DP.cream} stroke={DP.ink} strokeWidth={1.4} /></>
+        <><Rect x={-52} y={-10} width={104} height={22} rx={8} fill={K.signInk} /><Rect x={-52} y={-12} width={104} height={22} rx={8} fill={plate} stroke={K.signInk} strokeWidth={1.4} /></>
       ) : (
         <>
           <Rect x={-52} y={-12} width={104} height={22} rx={4} fill={K.shadow} opacity={0.85} />
           <Rect x={-52} y={-12} width={104} height={22} rx={4} fill={tone ?? c.color} opacity={0.14} stroke={tone ?? c.color} strokeWidth={tone ? 1.6 : 1} />
         </>
       )}
-      <IconG e={c.icon} x={-40} y={-1} size={13} color={DOLL ? DP.ink : tone ?? c.color} />
-      <SvgText fontFamily={sans} x={6} y={3.5} fontSize={c.name.length > 13 ? 10.5 : 11.5} fontWeight="800" fill={DOLL ? DP.ink : ink ?? T.ink} textAnchor="middle">{c.name}</SvgText>
+      <IconG e={c.icon} x={-40} y={-1} size={13} color={iconInk} />
+      <SvgText fontFamily={sans} x={6} y={3.5} fontSize={c.name.length > 13 ? 10.5 : 11.5} fontWeight="800" fill={nameInk} textAnchor="middle">{c.name}</SvgText>
     </G>
     </G>
   );
