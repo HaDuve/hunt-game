@@ -56,6 +56,8 @@ const [dir, out, W = 390, H = 844, DPR = 2] = process.argv.slice(2);
     const m = g.curMenu(), it = m && m.items.find((i) => !i.locked);
     if (!it) return 'no item';
     g.pickItem(it);
+    // The metro opens the map to pick a line (QA round 7): take the first lit district.
+    if (g.trip) g.pickTrip([...g.trip.dests.keys()][0]);
     return 'ok';
   }, c);
   const has = (c) => G((c) => window.__city[window.__game.s.d].grid.cells(c).length > 0, c);
