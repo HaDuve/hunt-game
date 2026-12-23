@@ -6,6 +6,7 @@ import { useEffect } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { CONTRACTS, RARITY, ROMAN, isUnique, SET_AT, SKILLS, SKILL_KEYS, TAGS, contractText, luck, offerRank, offerText, setTier, skillMax, skillOffer, skillRank, tagCount, type Rarity, type SkillKey, type Tag } from '../../../src/survival/rpg';
+import { core } from '../../../src/survival/street';
 import { useGame, useGameObj } from './useGame';
 import { JOKER_DEFS, activeBuffs } from '../../../src/survival/jokers';
 /** Minutes left on a timed hack, as the strip shows it: 3h, 45m. */
@@ -401,7 +402,7 @@ const GRADE_TONE: Record<string, string> = { S: T.amber, A: T.mint, B: T.cyan, C
 export function ScoreCard() {
   const g = useGameObj();
   const st = useGame((x) => x.standing && { ...x.standing.entry, best: x.standing.best, online: x.standing.online });
-  if (!st) return null;
+  if (!st || core(g.s)) return null; // cut to the core: no score
   const on = st.online;
   const rank = on === 'off' ? t('Leaderboard offline') : on === 'sending' ? t('Posting…') : on === 'failed' ? t('Board unreachable, not posted') : t('#{0} today · #{1} all time', on.day, on.all);
   return (
