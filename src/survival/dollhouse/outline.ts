@@ -5,7 +5,7 @@ import { ladderPieces, LADDER_BAR } from '../ladder';
 import { Clay, withDetail } from './clay';
 import { board, metro } from './kerbside';
 import { bench, booth, clothesBin, dumpster, dumpsterLid, fountain, parkedVan, terrace } from './props';
-import { cableMast, roofHatch, roofSpot } from './rooftops';
+import { cableMast } from './rooftops';
 
 type XY = { x: number; y: number };
 /** Closed loops in cell widths on screen, from the screen point of the model's origin. */
@@ -99,9 +99,6 @@ export function propOutline(tm: string, x: number, y: number, badges: Badge[]): 
     else if (tm === 'C') terrace(k, k, x, y, false); else if (tm === 'F') { fountain(k); k.ball(0.5, 1.25 * (0.2 / UP), 0.5, 0.05, 0.12, 0.05, { c: '#ffffff' }); }
   }, badges);
 }
-/** Roof gear's edge, from the point on the roof it stands on. */
-export const hatchOutline = (sky: boolean) => traceModel((k) => roofHatch(k, sky));
-export const spotOutline = (kind: 'barrel' | 'garden') => traceModel((k) => roofSpot(kind, (...b) => k.box(...b, { c: '#ffffff', r: 0.001 }), (x, y, z, rx, ry, rz, c) => k.ball(x, y, z, rx, ry, rz, { c })));
 /** A cable mast `h` (world units) tall, from its foot. */
 export const mastOutline = (h: number) => traceModel((k) => cableMast(k, 0, h));
 /** A ladder up a wall `h` high, from its foot on the wall's line. `f`: how far the wall stands (walls down), 1 = all of it. */

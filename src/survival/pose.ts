@@ -350,12 +350,12 @@ export const CLIPS: Record<string, Clip> = Object.fromEntries(Object.entries(DEF
 
 /** Which clip a sim verb plays (several verbs share one). `spot` picks a variant (a cup at the café). */
 const ALIAS: Record<string, string> = {
-  food: 'askFood', water: 'askBottle', couch: 'ask', lift: 'ask', order: 'askCup', leftovers: 'askFood',
-  tap: 'drink', sink: 'drink', dryer: 'search', nap: 'sleep', bed: 'sleep', restroom: 'wait',
+  share: 'askFood', bag: 'swap', couch: 'ask', lift: 'ask', order: 'askCup', leftovers: 'askFood',
+  tap: 'drink', sink: 'drink', dryer: 'search', nap: 'sleep', bed: 'sleep',
   jack: 'tip', pick: 'search', dealJoker: 'ask', dealMeal: 'askFood', dealShard: 'ask',
-  descend: 'climb', leap: 'hop', dropIn: 'hop', rain: 'drink', forage: 'search',
-  // Traffic: grab a van's back (a hop up), and the phone out to hack a car (the fake-tip clip).
-  hitch: 'hop', alarm: 'tip',
+  descend: 'climb',
+  // Traffic: the phone out to hack a parked car (the fake-tip clip).
+  alarm: 'tip',
   // The parts of the street test are variants (`act:cup`); without one, just wait.
   act: 'wait',
 };

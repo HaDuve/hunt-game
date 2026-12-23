@@ -389,7 +389,7 @@ export function runnerPose(s: SimState, a: Anim, now: number): Float32Array | nu
   return P;
 }
 export function partnerPose(s: SimState, now: number) {
-  const cur = s.runner.current, n = cur?.action.kind === 'npc' && cur.action.verb !== 'copy' ? s.npcs[cur.action.npc] ?? null : null;
+  const cur = s.runner.current, n = cur?.action.kind === 'npc' ? s.npcs[cur.action.npc] ?? null : null;
   if (n) partnerN = n;
   partnerP = drive(NPS, n ? 'listen' : null, -1, now, false);
   if (!partnerP) partnerN = null;

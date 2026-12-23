@@ -8,7 +8,7 @@ import { HOODS } from './meta';
 import { CITY, GATES, SUBWAY, Side, gateArrival, gateAt } from './city';
 import { pocketEnd, wayIn } from './transit';
 import { Pos, SCALE, centre, dist, eq } from './world';
-import { ROOF, leapRoute } from './roofs';
+import { ROOF } from './roofs';
 import { t, N_, localize } from './i18n';
 
 /** Other hackers (QA feedback): the corp doesn't know which hacker took the stick, so it hunts all of them. Each is pinged
@@ -66,7 +66,7 @@ export type RivalBody = { pos: Pos; path: Pos[]; progress: number; exit: Pos; to
   z?: 0 | 1; roof?: RoofLeg[]; move?: RoofMove };
 /** One leg of a hacker's rooftop route: walk to a tile (on the street or the roofs), or a move between them. */
 export type RoofLeg = { walk: Pos; z: 0 | 1 } | Omit<RoofMove, 't0' | 'until'> & { dur: number };
-export type RoofMove = { verb: 'climb' | 'leap' | 'ride' | 'descend'; from: Pos; to: Pos; h0: number; h1: number; t0: number; until: number; cable?: number };
+export type RoofMove = { verb: 'climb' | 'ride' | 'descend'; from: Pos; to: Pos; h0: number; h1: number; t0: number; until: number; cable?: number };
 
 /** The rivals' own dice: same generator as `rand`, separate state. */
 function rrand(s: SimState): number {
@@ -260,7 +260,7 @@ function nextLeg(s: SimState, b: RivalBody) {
   if ('walk' in leg) { const g = leg.z ? roofs(s).grid : grid(s); b.z = leg.z; b.path = g.path(b.pos, leg.walk); return; }
   b.move = { ...leg, t0: s.t, until: s.t + leg.dur };
 }
-/** A rooftop way from `b` toward its road out: up the nearest ladders, across leaps, down a street cable (best) or
+/** A rooftop way from `b` toward its road out: up the nearest ladders, down a street cable (best) or
  *  another ladder that lands nearer the exit. Null when no such way helps. */
 function roofRun(s: SimState, b: RivalBody): RoofLeg[] | null {
   const R = roofs(s), H = (p: Pos) => R.h[Math.floor(p.y / SCALE) * R.CW + Math.floor(p.x / SCALE)] ?? 0;
@@ -274,17 +274,10 @@ function roofRun(s: SimState, b: RivalBody): RoofLeg[] | null {
     for (const d of downs) {
       const land = dist(d.to, b.exit);
       if (land > far * 0.8) continue;
-      const route = leapRoute(R, l.island, d.island);
-      if (!route) continue;
-      const score = land + route.length * 6 + dist(l.foot, b.pos) * 0.5 - (d.verb === 'ride' ? 12 : 0);
+      if (d.island !== l.island) continue;
+      const score = land + dist(l.foot, b.pos) * 0.5 - (d.verb === 'ride' ? 12 : 0);
       if (best && score >= best.score) continue;
       const legs: RoofLeg[] = [{ walk: l.foot, z: 0 }, { verb: 'climb', from: l.foot, to: l.top, h0: 0, h1: H(l.top), dur: ROOF.hunterClimb * 0.6 }];
-      let at = l.top;
-      for (const st of route) {
-        legs.push({ walk: st.at, z: 1 }, { verb: 'leap', from: st.at, to: st.land, h0: H(st.at), h1: H(st.land), dur: ROOF.leap });
-        at = st.land;
-      }
-      void at;
       legs.push({ walk: d.at, z: 1 }, { verb: d.verb, from: d.at, to: d.to, h0: H(d.at), h1: d.h1, dur: d.verb === 'ride' ? dist(d.at, d.to) / ROOF.cableSpeed : ROOF.hunterClimb * 0.6, cable: d.cable });
       best = { legs, score };
     }

@@ -38,7 +38,7 @@ Finished runs go on a board kept on the device. Shared daily and all-time boards
 | Renderer | `render.ts` on `<canvas>` | **The same `render.ts`**. Web: a real `<canvas>`. Android and iOS: `src/canvas/skia2d.ts`, a `CanvasRenderingContext2D` shim over Skia that records each frame into a picture |
 | Music and effects | `audio.ts` on Web Audio | **The same `audio.ts`**. Native: `react-native-audio-api` (Web Audio on iOS and Android), a tanh limiter in place of the missing compressor, iOS ambient session that mixes with other apps |
 | Haptics | `navigator.vibrate` (Android browsers only) | Android `Vibration` patterns, iOS Taptic impacts sized by pulse length |
-| Screen logic | `ui.ts` (DOM) | `src/game/game.ts`: the same loop, menus, tips, jokers, toasts, director, endings, frame pacing, without the DOM; unit-tested in Node |
+| Screen logic | `ui.ts` (DOM) | `src/game/game.ts`: the same loop, the mark, tips, jokers, toasts, director, endings, frame pacing, without the DOM; unit-tested in Node |
 | UI | HTML + CSS | React Native components (`src/ui`), CSS keyframes ported to Reanimated CSS animations, gradients and shadows as RN 0.88 `backgroundImage` / `boxShadow` |
 | Saves | `localStorage` | Same keys; web keeps `localStorage` (old progress carries over), native uses AsyncStorage |
 
@@ -54,7 +54,7 @@ Measured on this branch. "Original" is PR 2's single-file build at `f360c1b`.
 | Same run on every engine | V8 ≠ Hermes ≠ JavaScriptCore (random sort comparator) | **V8 = Hermes**, 40/40 bot runs identical | `test/determinism/run.sh` |
 | Balance (500 bot runs) | day 1 survived 49 %, day 2 48 %, day 3 47 % | day 1 48 %, day 2 50 %, day 3 38 % (same rules; which seed gets which clue districts changed; within run-to-run noise, n = 118 vs 121 on day 3) | `npm run balance -- 500 5000` on both commits | 
 | Balance after decision 91 (300 bot runs: diagonal walking, safehouse) | — | day 1 44 %, day 2 44 %, day 3 55 % | `npm run balance -- 300 5000` |
-| Screen logic | untested DOM code | **22 controller tests**: 📡 overview, 🏠 safehouse, entrance, lineup, drop, loop speed, frame pacing, overlays pause, zoom, tips, toasts, joker draft, dock line, menus, 3 endings → case file → spoils → next run, browser save compatibility, Android back | `test/game.test.ts` |
+| Screen logic | untested DOM code | **22 controller tests**: 📡 overview, 🏠 safehouse, entrance, lineup, drop, loop speed, frame pacing, overlays pause, zoom, tips, toasts, joker draft, dock line, the mark, 3 endings → case file → spoils → next run, browser save compatibility, Android back | `test/game.test.ts` |
 | Renderer on native | n/a | same `render.ts`; Skia vs browser canvas: 0.2–0.5 % of pixels differ, all in text and emoji glyphs (test font has no emoji); portraits 0.00 % | `test/parity` (CanvasKit in Chromium) |
 | Screens | 14 | all 14, side by side below | `test/e2e/smoke.cjs` vs `smoke-original.cjs` |
 | Phone layout | full screen | full screen, portrait locked on phones, safe areas (notch, home bar) | screenshots |

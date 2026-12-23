@@ -171,11 +171,6 @@ export function pin(ctx: Ctx, x: number, y: number, icon: string, r: number, bg:
   if (owner) groups.get(owner)!.items.push({ ...t, alpha: ctx.globalAlpha });
   else { const k = unit(); free(ctx, null, () => drawPin(ctx, x, y + r - cap, t, k, false)); }
 }
-/** An action under way, beside your head. */
-export function progress(ctx: Ctx, foot: P, f: number, icon: string) {
-  const k = unit(), r = 14 * k;
-  free(ctx, 'runner', () => drawDial(ctx, foot.x + 9 * zoom + r, foot.y - 32 * zoom - r * 0.4, { kind: 'dial', icon, f, col: PAL.mint, r, pulse: 0 }, k));
-}
 /** Someone about to call you in: time running out, over their head. */
 export function warning(key: string, foot: P, left: number, icon: string, now: number, calm: boolean) {
   over(key, foot);

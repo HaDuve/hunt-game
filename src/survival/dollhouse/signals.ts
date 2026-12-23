@@ -125,4 +125,6 @@ export function actProp(L: FxList, act: string, at: XY, face: number, big: boole
   if (act === 'sweep') { const q = calm ? 0 : Math.sin((now / SWEEP_MS) * Math.PI * 2), p = side(0.16 + 0.04 * q, 0.02); L.toy('broom', p.x, p.y, 0.005, PAL.amber, k, yaw, s, 0.16 * q); }
   if (act === 'photo') { const p = side(0.15, 0); L.toy('camera', p.x, p.y, 0.475 * s, PAL.cream, k, yaw, 1.15 * s); }
   if (act === 'phone') { const p = side(0.03, 0.115); L.toy('handset', p.x, p.y, 0.5 * s, NEON.cyan, k, Math.PI / 4, s, 0.12); }
+  // A laundry bag at the hip, swinging a little with the walk: this one has clothes to swap.
+  if (act === 'laundry') { const p = side(0.02, 0.17); L.toy('laundry', p.x, p.y, 0.15 + (calm ? 0 : 0.008 * Math.sin(now / 260)), PAL.teal, k, yaw, s); }
 }

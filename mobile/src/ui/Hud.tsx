@@ -34,7 +34,7 @@ export function Hud() {
       sun: hr >= 21 || hr < 6 ? 'moon' : hr >= 18 ? 'dusk' : hr < 8 ? 'dawn' : 'sun', time, exit: exitOpen(s),
       day: `${t('D{0}', day.replace(/\D+/g, ''))}/${SURVIVE_DAYS}`,
       place: s.travel ? { icon: { walk: '🚶', lift: '🚗', subway: '🚇', van: '🚚' }[s.travel.mode], name: CITY[s.travel.to].name } : { icon: d.icon, name: d.name },
-      wanted: s.wanted, clues: s.runner.clues, ping,
+      starNext: !!g.mark()?.step.preview?.star, wanted: s.wanted, clues: s.runner.clues, ping,
       card: districtCard(s.travel ? s.travel.to : s.d, { here: !s.travel, signal: s.clues.some((c) => c.known && c.d === s.d), exit: s.runner.clues >= CLUES && s.exit.d === s.d }),
     };
   });
@@ -57,7 +57,7 @@ export function Hud() {
         <Text numberOfLines={1} style={[font('xs', '700', { color: T.ink2 }), tabular]}>{h.day}</Text>
       </Info>
       <View style={[well(), { flexDirection: 'row', alignItems: 'center' }]}>
-        <Info hint={wantedHint} label={wantedLabel}><Cell slim={slim}><StarLamps wanted={h.wanted} size={slim ? 12 : 14} /></Cell></Info>
+        <Info hint={wantedHint} label={wantedLabel}><Cell slim={slim}><StarLamps wanted={h.wanted} size={slim ? 12 : 14} next={h.starNext} /></Cell></Info>
         <Info hint={shardHint} label={shardLabel}><Cell slim={slim}><Icon e="shard" size="sm" color={T.cyan} /><Text style={type.num('md')}>{h.clues}<Text style={{ color: T.muted }}>/{CLUES}</Text></Text></Cell></Info>
         <Info hint={pingHint} label={pingLabel}><Animated.View style={h.ping.cls === 'soon' ? blink(1000) : null}><Cell last slim={slim} glow={h.ping.cls === 'fired' ? T.danger : h.ping.cls === 'soon' ? T.amber : undefined}>
           <Icon e={h.ping.icon} size="sm" color={pingInk} /><Text style={[type.num('md'), { color: pingInk, minWidth: u(26), textAlign: 'center' }]}>{h.ping.text}</Text>
@@ -79,7 +79,7 @@ export function Hud() {
         <Text numberOfLines={1} style={font('md', '700', { flexShrink: 1, letterSpacing: u(0.1) })}>{h.place.name}</Text>
       </Info>
       <Pill hot={h.wanted > 0} label={wantedLabel} hint={wantedHint}>
-        <WantedStars wanted={h.wanted} />
+        <WantedStars wanted={h.wanted} next={h.starNext} />
       </Pill>
       <Pill label={shardLabel} hint={shardHint}><Icon e="shard" size="xs" color={T.cyan} /><Text style={type.num('md')}>{h.clues}<Text style={{ color: T.muted }}>/{CLUES}</Text></Text></Pill>
       <Pill kind={h.ping.cls} label={pingLabel} hint={pingHint}><Icon e={h.ping.icon} size="xs" color={h.ping.cls === 'soon' ? T.amberInk : h.ping.cls === 'fired' ? RAW.white : h.ping.cls === 'calm' ? T.mint : T.ink2} /><Text style={[type.num('md'), { color: h.ping.cls === 'soon' ? T.amberInk : h.ping.cls === 'fired' ? RAW.white : T.ink }]}>{h.ping.text}</Text></Pill>
@@ -125,11 +125,14 @@ export function Needs() {
       const left = since !== null ? Math.max(0, lethalFor(s, k) - (s.t - since)) : 0;
       return { v, empty: since !== null, timer: since !== null ? `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}` : '' };
     };
-    return { look: r.look, known: outfitKnown(s), part: s.street ? (checksOn(s) ? partState(s) : 'off' as const) : null, needs: [['water', t('Thirst'), one('thirst')], ['food', t('Hunger'), one('hunger')], ['zzz', t('Energy'), one('energy')]] as const };
+    // What the step on the mark would fill (decision 209).
+    const mk = g.mark(), pv = mk && mk.progress === null ? mk.step.preview : undefined;
+    const to = { water: pv?.need === 'thirst' ? pv.to : undefined, food: pv?.need === 'hunger' || pv?.also ? pv.to : undefined, zzz: pv?.need === 'energy' ? pv.to : undefined } as Record<string, number | undefined>;
+    return { to, look: r.look, known: outfitKnown(s), part: s.street ? (checksOn(s) ? partState(s) : 'off' as const) : null, needs: [['water', t('Thirst'), one('thirst')], ['food', t('Hunger'), one('hunger')], ['zzz', t('Energy'), one('energy')]] as const };
   });
   // Mint ring: nobody has your outfit. Coral: every hunter does (they saw it, a local described it, or it's your hacker gear).
   const hot = n.known;
-  const lookHint: HintBody = hot ? { title: t('Outfit known'), icon: LOOK[n.look][0], tone: T.coral, text: t('Every hunter knows this look. Swap clothes (a clothes bin, a laundromat, or copy a local) to go unseen.') } : { title: t('Outfit unknown'), icon: LOOK[n.look][0], tone: T.mint, text: t('No hunter knows this look yet. Stay ordinary and you\'re just another face.') };
+  const lookHint: HintBody = hot ? { title: t('Outfit known'), icon: LOOK[n.look][0], tone: T.coral, text: t('Every hunter knows this look. Swap clothes (a clothes bin, a laundromat, or someone with a laundry bag) to go unseen.') } : { title: t('Outfit unknown'), icon: LOOK[n.look][0], tone: T.mint, text: t('No hunter knows this look yet. Stay ordinary and you\'re just another face.') };
   const lookLabel = hot ? t('Hunters know this outfit') : t('Hunters don\'t know this outfit'), lookName = LOOK[n.look][1].replace(/ \(.*\)/, '');
   const needHint = (icon: string, name: string, x: { v: number; empty: boolean; timer: string }): HintBody => ({ title: name, sub: x.empty ? t('Empty · {0} left', x.timer) : `${x.v}%`, icon, tone: x.empty ? T.coral : needTone(x.v), text: NEED_HINT[icon] });
   const needLabel = (name: string, x: { v: number; empty: boolean; timer: string }) => `${name} ${x.empty ? t('empty, {0} left', x.timer) : t('{0} percent', x.v)}`;
@@ -142,7 +145,7 @@ export function Needs() {
       {n.part ? <PartChip part={n.part} /> : null}
       {n.needs.map(([icon, name, x]) => (
         <Info key={icon} hint={needHint(icon, name, x)} label={needLabel(name, x)} style={{ flex: 1, minWidth: 0 }}>
-          <Animated.View style={x.empty ? blink(900, 0.35) : null}><NeedTube icon={icon} value={x.v} empty={x.empty} timer={x.timer} /></Animated.View>
+          <Animated.View style={x.empty ? blink(900, 0.35) : null}><NeedTube icon={icon} value={x.v} empty={x.empty} timer={x.timer} to={n.to[icon]} /></Animated.View>
         </Info>
       ))}
     </View>

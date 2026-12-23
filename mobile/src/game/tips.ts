@@ -14,16 +14,16 @@ export type TipPick = { key: string; at: () => Pos };
 export type TipMemory = { seen: Set<string>; used: Set<string>; lastAt: number };
 
 export const TIPS: Record<string, Tip> = localize({
-  you: { icon: '🕶️', title: 'This is you', text: "The city is the corp's search grid now. Tap to move; tap people and places to use them." },
+  you: { icon: '🕶️', title: 'This is you', text: "The city is the corp's search grid now. Tap to move. Stand by people and places: the mark says what the next tap does." },
   hunter: { icon: '🛡️', title: 'Corp hunter', text: 'The longer one watches, the surer they get. Break line of sight, or dress like a local.' },
-  npc: { icon: '🙂', title: 'Locals', text: 'Your only allies. Chat first; friends share food, water, a couch, a ride.' },
+  npc: { icon: '🙂', title: 'Locals', text: 'Your only allies. Chat first; they share water or food, and friends a couch at night or a ride by day.' },
   park: { icon: '🌳', title: 'Park', text: 'A last-resort bed. Sleeping rough draws looks, and every sound wakes you.' },
   bench: { icon: '🪑', title: 'Bench', text: "A hard bed. Behind a garden fence, the street can't see you." },
   bin: { icon: '🗑️', title: 'Dumpster', text: 'Scraps, or a place to vanish. Both look odd.' },
   fountain: { icon: '⛲', title: 'Fountain', text: 'Free water. Thirst gets you first.' },
   cafe: { icon: '☕', title: 'Café', text: 'Leftovers go out the back, mostly after dark.' },
   cafeIn: { icon: '☕', title: 'Café', text: 'Take a table: just another customer.' },
-  laundry: { icon: '🧺', title: 'Laundromat', text: 'Forgotten clothes in the dryers. A back bench out of sight.' },
+  laundry: { icon: '🧺', title: 'Laundromat', text: 'Forgotten clothes in the dryers. A corner to nap in, out of sight.' },
   library: { icon: '📚', title: 'Library', text: 'Papers and whispers point to shard signals.' },
   shelter: { icon: '🛏️', title: 'Night shelter', text: "Soup at mealtimes. At night, a bed hunters can't reach." },
   shop: { icon: '🏪', title: 'Corner shop', text: 'Walls keep eyes out. Browse a while and nothing about you looks odd.' },
@@ -33,7 +33,7 @@ export const TIPS: Record<string, Tip> = localize({
   board: { icon: '📌', title: 'Notice board', text: 'Your crew hides tags in the gossip. Each board points to a shard signal.' },
   clothes: { icon: '👕', title: 'Clothes bin', text: 'A new outfit, no questions. Rummaging looks odd.' },
   gate: { icon: '🛣️', title: 'Road out', text: 'Walk past the sign to go on. Nobody follows unless a hunter sees you go.' },
-  subway: { icon: '🚇', title: 'Subway', text: "A fast ride. Once you're wanted, the transit logs talk." },
+  subway: { icon: '🚇', title: 'Subway', text: 'The trains run in a circle. Tap to get off; every station you stay on, a ticket check gets likelier.' },
   van: { icon: '🚚', title: 'Delivery van', text: 'Hide between the parcels. Get off wherever it stops.' },
   rumour: { icon: '📶', title: 'Shard signal', text: 'A shard is broadcasting from in here. Sweep the area on foot.' },
   ping: { icon: '📡', title: "You've been pinged", text: `Every ${PING.every / 60}h the corp traces you. Get clear or get under a roof, and never be alone on the street.` },

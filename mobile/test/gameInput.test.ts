@@ -139,7 +139,7 @@ describe('thumb sticks and controllers (decision 116)', () => {
     expect(calls).toContain('show');
   });
 
-  it('in a run on a keyboard: Ⓐ (E) acts on the nearest thing, the d-pad moves the highlight, Ⓑ closes; Ⓧ jokers, Ⓨ map, View settings', () => {
+  it('in a run on a keyboard: Ⓐ (E) does what the mark says, Ⓑ leaves; Ⓧ jokers, Ⓨ map, View settings', () => {
     pad.name = null; // a keyboard: a controller's buttons are letters (decision 205)
     deployed(); clk.advance(3000, g);
     g.skipTips(); g.tip = null;
@@ -147,15 +147,14 @@ describe('thumb sticks and controllers (decision 116)', () => {
     const n = g.s.npcs.find(Boolean)!;
     g.s.runner.pos = { ...grid(g.s).nearestWalkable({ x: n.pos.x + 1, y: n.pos.y }) };
     clk.advance(50, g);
-    expect(g.actTarget()).not.toBeNull();
+    clk.advance(200, g);
+    const m = g.mark()!;
+    expect(m).not.toBeNull();
     press('a');
-    expect(g.curMenu()).not.toBeNull();
     expect(g.padUsed).toBe(true);
-    const items = g.curMenu()!.items.length;
-    press('right');
-    expect(g.menuSel).toBe(Math.min(1, items - 1));
+    expect(g.s.flow?.done).toEqual([m.step.id]);
     press('b');
-    expect(g.curMenu()).toBeNull();
+    expect(g.s.flow).toBeNull(); expect(g.s.runner.queue).toEqual([]);
     press('up'); expect(g.mapOpen).toBe(true);
     press('b'); expect(g.mapOpen).toBe(false);
     press('x'); expect(g.jOpen).toBe(true);
@@ -164,60 +163,21 @@ describe('thumb sticks and controllers (decision 116)', () => {
     press('b'); expect(g.settingsOpen).toBe(false);
   });
 
-  it('holding past a menu edge for 0.5 s closes it and walks on; a tap at the edge closes nothing (decision 136)', () => {
-    pad.name = null; // a keyboard: a controller's buttons are letters (decision 205)
+  it('on a controller: Ⓐ does what the mark says, Ⓨ moves it to the next thing, letters run the hacks', () => {
     deployed(); clk.advance(3000, g);
     g.skipTips(); g.tip = null;
-    g.focusNav = { active: () => true, move: () => {}, down: () => {}, up: () => {}, show: () => {}, sync: () => {} };
-    const n = g.s.npcs.find(Boolean)!;
-    g.s.runner.pos = { ...grid(g.s).nearestWalkable({ x: n.pos.x + 1, y: n.pos.y }) };
-    clk.advance(50, g);
+    const [a, b] = g.s.npcs.filter((n) => !n.staff && !n.fixer);
+    const at = grid(g.s).nearestWalkable(a.pos);
+    a.path = []; b.path = []; a.pos = { ...at }; b.pos = grid(g.s).nearestWalkable({ x: at.x + 1, y: at.y + 1 }); g.s.runner.pos = { ...at };
+    clk.advance(200, g);
+    const first = g.mark()!.on;
+    press('y');
+    const second = g.mark()!.on;
+    expect(second).not.toEqual(first);
     press('a');
-    expect(g.curMenu()).not.toBeNull();
-    expect(g.menuSel).toBe(0);
-    // A tap left on the leftmost choice: nothing moves, nothing closes.
-    pad.down = new Set(['left']); clk.advance(300, g);
-    expect(g.edgePush?.dir).toBe('left');
-    pad.down = new Set(); clk.advance(400, g);
-    expect(g.edgePush).toBeNull();
-    expect(g.curMenu()).not.toBeNull();
-    // Up on the top row, held on the stick: closes after half a second, then the hero walks that way (the d-pad
-    // opens the map now, so it no longer walks).
-    const from = { ...g.s.runner.pos };
-    pad.y = -1; clk.advance(450, g);
-    expect(g.curMenu()).not.toBeNull();
-    clk.advance(150, g);
-    expect(g.curMenu()).toBeNull();
-    clk.advance(1500, g);
-    pad.y = 0; clk.advance(50, g);
-    expect(g.s.runner.pos.y).toBeLessThan(from.y);
-  });
-
-  it('controller letters: Ⓐ uses the nearest, each thing in reach its own, menu choices and hacks too (decision 205)', () => {
-    deployed(); clk.advance(3000, g);
-    g.skipTips(); g.tip = null;
-    const n = g.s.npcs.find(Boolean)!;
-    g.s.runner.pos = { ...grid(g.s).nearestWalkable({ x: n.pos.x + 1, y: n.pos.y }) };
-    press('lt'); clk.advance(200, g);
-    expect(g.lettersOn).toBe(true);
-    const things = g.letteredThings();
-    expect(things[0]).not.toBeNull();
-    const near = g.actTargets()[0];
-    expect(things[0]!.kind).toBe(near.kind);
-    press('a');
-    expect(g.curMenu()).not.toBeNull();
-    press('lb'); expect(g.curMenu()).toBeNull();
-    // Choices: the letter's own row runs, a letter with no row does nothing.
-    const ran: number[] = [];
-    g.menu = { at: () => g.s.runner.pos, title: 'Test', items: Array.from({ length: 6 }, (_, i) => ({ icon: '✋', label: `c${i}`, keepOpen: true, run: () => ran.push(i) })) } as never;
-    press('x');
-    pad.down = new Set(['lt']); clk.advance(20, g); expect(g.letterPage).toBe(1);
-    pad.down = new Set(['lt', 'b']); clk.advance(20, g);
-    pad.down = new Set(['lt', 'y']); clk.advance(20, g);
-    pad.down = new Set(); clk.advance(20, g);
-    expect(ran).toEqual([2, 5]);
-    expect(g.letterPage).toBe(0);
-    g.closeMenu();
+    expect(g.s.flow?.done).toHaveLength(1);
+    expect(g.mark()!.on).toEqual(second);
+    press('lb');
     // Hacks: the second card is Ⓑ.
     g.s.draft = null; g.s.jokers = ['smoke', 'reveal', 'smoke'] as never;
     press('rb'); expect(g.jOpen).toBe(true);
@@ -238,25 +198,6 @@ describe('thumb sticks and controllers (decision 116)', () => {
     g.steer(0, 0);
   });
 
-  it('menu highlight follows the layout: right stops at the row end, the thumb menu is mirrored', () => {
-    deployed(); clk.advance(3000, g);
-    const items = Array.from({ length: 5 }, (_, i) => ({ icon: '✋', label: `c${i}`, run: () => {} }));
-    g.menu = { at: () => g.s.runner.pos, title: 'Test', items } as never;
-    g.menuSel = 2;
-    expect(g.menuStep('right')).toBeNull();
-    expect(g.menuStep('down')).toBe(4);
-    expect(g.menuStep('up')).toBeNull();
-    g.menuSel = 3;
-    expect(g.menuStep('left')).toBeNull();
-    expect(g.menuStep('up')).toBe(0);
-    g.setControls('thumbs');
-    g.menuSel = 0; // bottom right
-    expect(g.menuStep('right')).toBeNull();
-    expect(g.menuStep('left')).toBe(1);
-    expect(g.menuStep('up')).toBe(3);
-    expect(g.menuStep('down')).toBeNull();
-    g.setControls('tap');
-  });
 
   it('pushing past the edge of an in-run overlay closes it too, but never settings', async () => {
     pad.name = null; // a keyboard: a controller's buttons are letters (decision 205)

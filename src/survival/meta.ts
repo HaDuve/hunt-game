@@ -77,7 +77,7 @@ export const TRAITS: Record<Trait, { icon: string; name: string; text: string }>
   nightowl: { icon: '🦉', name: 'Night owl', text: 'Sees 40% further between 22:00 and 06:00.' },
   bloodhound: { icon: '🐕', name: 'Bloodhound', text: 'Always answers pings, and searches 25% faster.' },
   sprinter: { icon: '⚡', name: 'Sprinter', text: 'Runs 12% faster in a chase.' },
-  climber: { icon: '🦎', name: 'Climber', text: 'Follows you over roof gaps, not just up ladders.' },
+  climber: { icon: '🦎', name: 'Climber', text: 'Climbs ladders as fast as you do.' },
 });
 /** The trait a hunter learns from how they caught you: they get better at exactly that (decision 80). */
 export const LEARNS: Record<string, Trait> = {

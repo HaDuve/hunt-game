@@ -56,10 +56,10 @@ const [dir, out, look = 'dollhouse', W = 390, H = 844, hour = 13, scenes = 'talk
         say('npc', 4, de ? 'Ein Freund sah gestern Nacht ein Signal am Brunnen im Hafenviertel blinken.' : 'A friend saw a signal blinking by the fountain in Harbor last night.');
         act('drink', 2);
       } else if (scene === 'strip') {
-        const n = s.npcs[0]; n.pos = spot(-5, 1); n.affinity = 2; s.talk = { npc: n.id, patience: 1, max: 3, last: s.t }; g.npcMenu(n.id);
+        const n = s.npcs[0]; n.pos = spot(-5, 1); n.affinity = 2; s.talk = { npc: n.id, patience: 1, max: 3, last: s.t }; g.take({ kind: 'npc', id: n.id });
       } else if (scene === 'sleep') {
         for (const x of s.rivals ?? []) x.last = null;
-        s.talk = null; g.menu = null; r.needs.energy = 20; for (const h of s.hunters) h.pos = { x: 2, y: 2 }; s.wanted = 0;
+        s.talk = null; r.needs.energy = 20; for (const h of s.hunters) h.pos = { x: 2, y: 2 }; s.wanted = 0;
       } else if (scene === 'hunt') {
         const hs = s.hunters.slice(0, 5), at = [[-12, -2], [4, -13], [13, 2], [-3, 13], [12, 14]];
         hs.forEach((h, i) => { h.district = s.d; h.pos = spot(...at[i]); });

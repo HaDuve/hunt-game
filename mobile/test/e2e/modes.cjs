@@ -48,7 +48,7 @@ const PAD = () => {
       await G(() => { const g = window.__game; if (g.screen === 'deploy') g.skipLineup(); }); await wait(600);
       await G(() => { const g = window.__game; if (g.breakout || g.screen === 'breakout') g.breakoutSkip(); }); await wait(2500);
       await G(() => window.__game.skipTips()); await wait(1200);
-      await G(() => { const g = window.__game; g.npcMenu(g.s.npcs.find((x) => x.district === g.s.d)?.id ?? 0); g.emit(); }); await wait(700);
+      await G(() => { const g = window.__game; g.take({ kind: 'npc', id: g.s.npcs.find((x) => x.district === g.s.d)?.id ?? 0 }); g.emit(); }); await wait(700);
     };
     await drive({ p, G, wait, pad, shot, toRun });
     if (errs.length) console.log('errors', JSON.stringify(errs.slice(0, 5)));
@@ -77,13 +77,13 @@ const PAD = () => {
   } });
   await run({ name: 'twinstick', viewport: phone, touch: true, controls: 'thumbs', drive: async ({ p, wait, shot, toRun, G }) => {
     await p.touchscreen.tap(195, 120); await wait(400);
-    await toRun(); await G(() => { window.__game.menu = null; window.__game.emit(); }); await wait(300);
+    await toRun(); await G(() => { window.__game.emit(); }); await wait(300);
     await p.touchscreen.tap(195, 300); await wait(600); await shot('run');
   } });
   // A phone with a controller: the pad plays, the thumb sticks step aside, the pad's glyphs show; a touch brings them back.
   await run({ name: 'phone-pad', viewport: phone, touch: true, controls: 'thumbs', drive: async ({ p, wait, pad, shot, toRun, G }) => {
     await p.touchscreen.tap(195, 120); await wait(400);
-    await toRun(); await G(() => { window.__game.menu = null; window.__game.emit(); }); await wait(300);
+    await toRun(); await G(() => { window.__game.emit(); }); await wait(300);
     await pad(1); await wait(600); await shot('run');
   } });
   await run({ name: 'settings', viewport: desk, controls: 'tap', drive: async ({ G, wait, pad, shot }) => {

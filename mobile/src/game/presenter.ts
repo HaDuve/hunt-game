@@ -38,7 +38,7 @@ const TOAST_FX: Record<string, string> = {
   '🃏': 'joker', '💽': 'joker', '🎭': 'joker', '🌑': 'joker', '💨': 'joker', '☎️': 'phone', '🧺': 'dryer', '🫣': 'hide', '🪞': 'mirror', '🤸': 'hop', '🤢': 'bad',
   '🛒': 'shop', '🏪': 'shop', '🛋️': 'love', '😍': 'love', '🚪': 'door', '🚕': 'lift', '🙂': 'gift', '🎁': 'gift', '😤': 'no', '🙅': 'no', '🔍': 'paper', '📚': 'paper',
   '🛻': 'hop', '🔊': 'alarm', [N_('🚗 SCREECH')]: 'screech', [N_('🚗 It drove off')]: 'lift',
-  [N_('🕊️ The pigeons burst')]: 'flutter', '🕊️': 'coo', '📰': 'paper', '📌': 'paper', '👕': 'cloth', '👋': 'wake', '⏳': 'locked', '🧩': 'pickup', '💾': 'pickup',
+  '📰': 'paper', '📌': 'paper', '👕': 'cloth', '👋': 'wake', '⏳': 'locked', '🧩': 'pickup', '💾': 'pickup',
 };
 
 /** Every sound and buzz the presenter makes: the audio module in the game, a recorder in tests. */
@@ -181,8 +181,7 @@ export class Presenter {
     if (prev && prev.key === near.f.key && prev.st !== near.st && (prev.st === 'fly' || near.st === 'fly')) this.snd.sfx('flutter', 0.1);
     this.flockSeen = { key: near.f.key, st: near.st };
     if (near.st === 'fly' || now < this.nextCooAt) return;
-    const feeding = r.idle?.verb === 'pigeons';
-    this.nextCooAt = now + (feeding ? 2200 + Math.random() * 2600 : 4500 + Math.random() * 6000);
+    this.nextCooAt = now + 4500 + Math.random() * 6000;
     this.snd.sfx('coo', 0.12);
   }
   musicFor(): MusicState {

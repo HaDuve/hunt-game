@@ -49,7 +49,7 @@ const [dir, out, gfx = '3d', W = 390, H = 844, when = 'day'] = process.argv.slic
     if (h) { h.district = s.d; h.pos = { x: at.x + dx, y: at.y + dy }; h.path = []; h.mode = 'patrol'; h.target = null; h.suspicion = 0; h.blindUntil = 1e9; }
     s.hunters.forEach((x) => { if (x !== h) x.pos = { x: 2, y: 2 }; });
   }, [bin, dx, dy]);
-  const shot = async (name) => { await p.screenshot({ path: `${out}/${gfx}-${when}-${name}.png` }); console.log('shot', name, JSON.stringify(await G(() => { const r = window.__game.s.runner; const g = window.__game; return { hiding: r.hiding, peek: r.peek ?? null, cur: r.current?.action.verb ?? null, q: r.queue.map((a) => a.verb ?? a.kind), menu: g.curMenu()?.items.map((i) => i.label + (i.locked ? '(x)' : '')) ?? null, paused: g.paused(), res: !!window.__game.s.result, hunger: Math.round(r.needs.hunger), toast: window.__game.s.toasts.slice(-2).map((t) => t.text) }; }))); };
+  const shot = async (name) => { await p.screenshot({ path: `${out}/${gfx}-${when}-${name}.png` }); console.log('shot', name, JSON.stringify(await G(() => { const r = window.__game.s.runner; const g = window.__game; return { hiding: r.hiding, peek: r.peek ?? null, cur: r.current?.action.verb ?? null, q: r.queue.map((a) => a.verb ?? a.kind), mark: g.mark()?.step.word ?? null, paused: g.paused(), res: !!window.__game.s.result, hunger: Math.round(r.needs.hunger), toast: window.__game.s.toasts.slice(-2).map((t) => t.text) }; }))); };
   await stage(20, 0); await wait(1500);
   await shot('1-hidden');
   const nudge = async (key, ms = 120) => { await p.keyboard.down(key); await wait(ms); await p.keyboard.up(key); };

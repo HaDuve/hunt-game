@@ -38,7 +38,7 @@ const atPlace = () => {
   s.hunters.forEach((x) => { x.pos = { x: 2, y: 2 }; x.path = []; });
   s.t = 13 * 60;
   const at = placesFor(grid(s), r.look, s.t)[0].at;
-  r.queue = []; r.current = null; r.idle = null; r.pos = { ...at };
+  s.flow = null; s.flow = null; r.queue = []; r.current = null; r.idle = null; r.pos = { ...at };
   clk.advance(300, g);
   return at;
 };
@@ -87,9 +87,9 @@ describe('street test: one press starts the part', () => {
     for (const row of PARTS) {
       r.look = row.look; s.t = row.hours[0][0] * 60 + 30;
       for (const { place, at } of placesFor(grid(s), row.look, s.t).filter((x) => x.place === row.place).slice(0, 4)) {
-        r.queue = []; r.current = null; r.idle = null; r.pos = { ...at }; clk.advance(100, g);
+        s.flow = null; r.queue = []; r.current = null; r.idle = null; r.pos = { ...at }; clk.advance(100, g);
         g.act(); clk.advance(300, g); met.add(`${row.look} ${place}`);
-        if (partState(s) !== 'in') bad.push(`${row.look} ${place} ${at.x},${at.y}: ${g.actTargets().map((x) => `${x.kind}:${(x as { spot?: string }).spot}`)} menu ${g.curMenu()?.title} ${JSON.stringify(r.queue)}`);
+        if (partState(s) !== 'in') bad.push(`${row.look} ${place} ${at.x},${at.y}: ${g.actTargets().map((x) => `${x.kind}:${(x as { spot?: string }).spot}`)} mark ${g.mark()?.step.id} ${JSON.stringify(r.queue)}`);
       }
     }
     expect(bad).toEqual([]); expect(met.size).toBeGreaterThan(3);

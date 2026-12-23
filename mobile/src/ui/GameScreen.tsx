@@ -24,7 +24,7 @@ import { useInsets } from './insets';
 import { Finale, SlotPicker } from './Campaign';
 import { SettingsSheet } from './Settings';
 import { ControlsCard } from './Controls';
-import { Letters } from './Letters';
+import { CityMark } from './Mark';
 import { THUMB_ROW, THUMB_SIDE, Thumbs } from './Thumbs';
 import { padFamily, readPad } from '../game/pad';
 import { HintLayer, hints } from './hint';
@@ -88,8 +88,7 @@ export function GameScreen() {
   // German / English (i18n.ts): a new language re-mounts everything drawn over the city, so every word is rebuilt in it.
   const lang = useGame((x) => x.settings.lang);
   const ui = useGame((x) => ({ screen: x.screen, started: x.started, street: !!x.breakout, hide: x.flags.deploying || x.flags.ending || !!x.overview || !!x.departFx || !!x.arriveFx, thumbs: x.thumbsOn, test: bare(x.s) }));
-  // Thumb sticks (QA notes): a dock of fixed height, so the sticks never move. The stage fits two rows of choices (less on
-  // short screens, where they scroll). Wide screens put the sticks in the margins beside the dock; others give them a row.
+  // Thumb sticks (QA notes): a dock of fixed height, so the sticks never move. Wide screens put the sticks in the margins beside the dock; others give them a row.
   const side = (width - col) / 2 >= THUMB_SIDE;
   const frame: DockFrame | null = ui.thumbs ? { stage: 0, row: side ? 0 : THUMB_ROW } : null;
   const [toolsH, setToolsH] = useState(64);
@@ -102,7 +101,7 @@ export function GameScreen() {
     <View style={{ flex: 1, backgroundColor: C.board, overflow: 'hidden' }} onTouchStart={Platform.OS === 'web' ? undefined : () => g.noteInput({ kind: 'touch' })}>
       <GameCanvas width={W} height={H} />
       <Fragment key={lang}>
-      <Letters />
+      <CityMark width={W} />
       <Effects h={height} />
       <Pops />
       <Animated.View pointerEvents={hudOut ? 'none' : 'box-none'} style={[{ position: 'absolute', top: u(ins.top + 8), alignSelf: 'center', width: u(col), gap: u(5) }, slide(true)]}
@@ -157,7 +156,7 @@ function SkipOpening({ top }: { top: number }) {
   );
 }
 
-/** Pushing a controller past a menu's edge: a soft gold glow builds on that side of the screen until the menu closes and
+/** Pushing a controller past a menu's edge: a soft gold glow builds on that side of the screen until it closes and
  *  you walk on that way (decision 136). No text: the glow points where you're going. */
 const EDGE_SHADOW = { left: 'inset 26px 0 30px -18px', right: 'inset -26px 0 30px -18px', up: 'inset 0 26px 30px -18px', down: 'inset 0 -26px 30px -18px' } as const;
 function EdgeGlow() {

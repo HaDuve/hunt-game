@@ -113,31 +113,14 @@ describe('people and traffic (decision 188)', () => {
     expect(onRoad).toBeLessThanOrEqual(2);
     expect(ROAD.cost).toBeGreaterThan(0);
   });
-  it('you can hitch a ride on the back of a passing van and ride it out of the district', () => {
-    const s = newSim(5);
-    blind(s);
-    let van: Vehicle | undefined;
-    run(s, 600, () => { van = s.traffic?.cars.find((v) => v.kind === 'van' && v.to !== null && v.route.length >= 2 && !v.stopUntil); return !!van; });
-    expect(van).toBeTruthy();
-    const from = s.d;
-    s.runner.pos = CITY[s.d].grid.nearestWalkable(van!.pos); s.runner.path = [];
-    const o = spotsNear(s, s.runner.pos).find((x) => x.verb === 'hitch' && x.veh === van!.id)!;
-    expect(o).toBeTruthy();
-    queue(s, { kind: 'spot', ...o });
-    let rode = false, said = false;
-    run(s, 60, () => { if (s.runner.ride === van!.id) rode = true; if (s.toasts.some((x) => x.text.startsWith('🛻 You grab'))) said = true; return !!s.travel || s.d !== from; });
-    expect(rode).toBe(true);
-    expect(said).toBe(true);
-    run(s, 240, () => s.d !== from && !s.travel);
-    expect(s.d).not.toBe(from);
-    expect(s.runner.ride ?? null).toBeNull();
-  });
   it('a hacked car alarm turns every head on the street and pulls the nearest hunters to look', () => {
     const s = newSim(6);
     blind(s);
     let car: Vehicle | undefined;
-    run(s, 600, () => { car = s.traffic?.cars.find((v) => v.kind !== 'bike' && huntersHere(s).some((h) => dist(h.pos, v.pos) < CARS.pull)); return !!car; });
+    run(s, 600, () => { car = s.traffic?.cars.find((v) => v.parked && huntersHere(s).some((h) => dist(h.pos, v.pos) < CARS.pull)); return !!car; });
     expect(car).toBeTruthy();
+    // Only parked cars: one that drives has nothing to press.
+    for (const v of s.traffic!.cars) if (!v.parked) expect(spotsNear(s, v.pos).some((x) => x.veh === v.id)).toBe(false);
     s.runner.pos = CITY[s.d].grid.nearestWalkable(car!.pos); s.runner.path = [];
     const o = spotsNear(s, s.runner.pos).find((x) => x.verb === 'alarm' && x.veh === car!.id)!;
     queue(s, { kind: 'spot', ...o });

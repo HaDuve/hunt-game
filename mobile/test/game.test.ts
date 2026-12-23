@@ -1,7 +1,8 @@
 // The app's screen logic (src/game/game.ts) without React: the same flow the browser build's ui.ts runs.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { STOP_BACK, roadToward } from '../../src/survival/gpsRoute';
-import { bond, pickPerson, ACT_HOLD, ACT_MAX, ACT_PEOPLE, ENGAGE_ZOOM, nextHop, ARRIVE_MS, BREAKOUT, CINE, DEPART_MS, DEPLOY, CUE_MS, Game, orderNearby, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
+import { bond, pickPerson, ACT_HOLD, ENGAGE_ZOOM, nextHop, ARRIVE_MS, BREAKOUT, CINE, DEPART_MS, DEPLOY, CUE_MS, Game, orderNearby, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
+import { markOf, thingKey, type Thing } from '../../src/survival/flow';
 import { setAudioPlatform } from '../../src/survival/audio';
 import { MIN_PER_SEC, START, fenceHop, grid, newSim, queue, roofs, spotsNear } from '../../src/survival/sim';
 import { islandAt, storeysAt } from '../../src/survival/roofs';
@@ -418,7 +419,8 @@ describe('tips: when not to interrupt', () => {
 
   it('no tip for locals or a spot you have already used this run', () => {
     deployed();
-    g.npcMenu(0);
+    const n = g.s.npcs.find((x) => !x.staff && !x.fixer)!; n.pos = { ...g.s.runner.pos };
+    g['take']({ kind: 'npc', id: n.id });
     expect(JSON.parse(store.m.get('stc-tips-v1')!)).toContain('npc');
     queue(g.s, { kind: 'spot', at: g.s.runner.pos, spot: 'fountain', verb: 'drink' });
     clk.advance(400, g);
@@ -496,23 +498,21 @@ describe('ping tips', () => {
 });
 
 describe('action in progress', () => {
-  it('shows progress on the running action and ignores repeat taps', () => {
+  it('the ring fills on a running step, and one tap too many starts nothing', () => {
     deployed();
     g.skipTips(); g.tip = null;
-    const n = g.s.npcs.find((x) => x.district === g.s.d)!;
-    n.pos = grid(g.s).nearestWalkable({ x: g.s.runner.pos.x + 2, y: g.s.runner.pos.y });
-    g.npcMenu(n.id);
-    const chat = () => g.curMenu()!.items.find((i) => /chat/i.test(i.label))!;
-    expect(chat().progress).toBeNull();
-    g.pickItem(chat());
-    expect(chat().progress).toBe(0);
-    clk.advance(300, g);
-    const p1 = chat().progress!;
+    const n = g.s.npcs.find((x) => !x.staff && !x.fixer && x.district === g.s.d)!;
+    for (const x of g.s.npcs) if (x !== n) x.pos = { x: -999, y: -999 };
+    n.pos = grid(g.s).nearestWalkable({ x: g.s.runner.pos.x + 2, y: g.s.runner.pos.y }); n.bag = undefined;
+    clk.advance(150, g);
+    expect(g.mark()).toMatchObject({ on: { kind: 'npc', id: n.id }, step: { id: 'chat' }, progress: null });
+    g.act();
+    expect(g.mark()!.progress).toBe(0);
+    clk.advance(150, g);
     const cur = g.s.runner.current;
-    g.pickItem(chat());
+    g.act(); // within the guard: a double tap is one tap
     expect(g.s.runner.current).toBe(cur);
-    clk.advance(300, g);
-    if (g.s.runner.current) expect(chat().progress!).toBeGreaterThanOrEqual(p1);
+    expect(g.s.flow!.done).toEqual(['chat']);
   });
 });
 
@@ -580,19 +580,6 @@ describe('hud', () => {
     expect(g.doing()).toMatchObject({ idle: false, icon: '👣', label: 'Walking', stoppable: true });
   });
 
-  it('a tap on a person opens their live menu', () => {
-    deployed();
-    clk.advance(CINE.ms + 300, g);
-    g.skipTips(); g.tip = null;
-    const n = g.s.npcs[0];
-    g.npcMenu(n.id);
-    const m = g.curMenu()!;
-    expect(m.title).toContain(n.role === 'worker' ? 'Office worker' : '');
-    expect(m.items.length).toBeGreaterThan(0);
-    expect(m.items.some((i) => i.label.startsWith('Chat') || i.label === 'Keep chatting')).toBe(true);
-    g.pickItem(m.items[0]);
-    expect(g.s.runner.queue.length).toBeGreaterThan(0);
-  });
 });
 
 describe('jokers', () => {
@@ -692,20 +679,13 @@ describe('sleep and transport lock (owner, Dec 2026): nothing you press ends the
     expect(g.s.runner.sleep?.quality).toBe('couch');
     expect(g.s.runner.queue).toEqual([]);
     expect(g.jOpen).toBe(false);
-    expect(g.curMenu()).toBeNull();
+    expect(g.mark()).toBeNull();
     // Morning comes on its own, with the full reset.
     for (let i = 0; i < 4000 && g.s.runner.sleep; i++) { clk.advance(100, g); g.tip = null; if (g.overview) g.endOverview(); }
     expect(g.s.runner.sleep).toBeNull();
     expect(g.s.log.some((l) => l.kind === 'couch')).toBe(true);
   });
 
-  it('a menu left open from before can’t wake you either', () => {
-    inSafehouse();
-    const n = g.s.npcs.find(Boolean)!;
-    g.npcMenu(n.id);
-    expect(g.curMenu()).toBeNull();
-    expect(g.s.runner.sleep?.quality).toBe('couch');
-  });
 
   it('on a ride: no tap, stop, Act, stick, joker or controller stops the trip', () => {
     deployed(); g.s.hunters = []; clk.advance(3000, g); if (g.tip) g.dismissTip(); clk.advance(500, g);
@@ -782,8 +762,7 @@ describe('android back button', () => {
     expect(g.tip).not.toBeNull();
     expect(g.back()).toBe(true); expect(g.tip).toBeNull();
     g.skipTips();
-    g.toggleMap(); g.npcMenu(g.s.npcs[0].id);
-    expect(g.back()).toBe(true); expect(g.curMenu()).toBeNull();
+    g.toggleMap();
     expect(g.back()).toBe(true); expect(g.mapOpen).toBe(false);
     expect(g.back()).toBe(true); expect(g.speed).toBe(0);
     expect(g.back()).toBe(false);
@@ -901,9 +880,11 @@ describe('district transfer (owner feedback: precise map, 66% of the time, arriv
   const settle = () => { deployed(); g.s.hunters = []; clk.advance(3000, g); if (g.tip) g.dismissTip(); clk.advance(500, g); };
   const W = 340, H = 500;
   /** Take the metro from right here (set off inside the sim's own tick, as in play) to another district. */
-  const board = () => {
-    const s = g.s, to = CITY.find((c) => c.id !== s.d && c.hasSubway)!.id;
-    queue(s, { kind: 'spot', at: { ...s.runner.pos }, spot: 'subway', verb: 'go', dest: to });
+  const board = (by: 'subway' | 'walk' = 'subway') => {
+    const s = g.s, side = (Object.keys(CITY[s.d].gates) as (keyof typeof GATES)[])[0];
+    const to = by === 'walk' ? CITY[s.d].gates[side]! : CITY.find((c) => c.id !== s.d && c.hasSubway)!.id;
+    if (by === 'walk') { const at = grid(s).nearestWalkable(centre(GATES[side][1])); s.runner.pos = { ...at }; queue(s, { kind: 'spot', at, spot: 'gate', verb: 'go', dest: to }); }
+    else queue(s, { kind: 'spot', at: { ...s.runner.pos }, spot: 'subway', verb: 'go', dest: to });
     for (let i = 0; i < 200 && !s.travel; i++) { if (g.tip) g.dismissTip(); clk.advance(1000 / 60, g); }
     expect(s.travel).not.toBeNull();
     return to;
@@ -914,7 +895,7 @@ describe('district transfer (owner feedback: precise map, 66% of the time, arriv
     expect(DEPART_MS + TRANSIT_MS).toBeLessThanOrEqual(Math.round((2200 + 3000) * 0.66) + 10);
     settle();
     const s = g.s;
-    board();
+    board('walk');
     const t0 = clk.t;
     while (s.travel && clk.t - t0 < 8000) clk.advance(1000 / 60, g);
     expect(s.travel).toBeNull();
@@ -980,7 +961,7 @@ describe('district transfer (owner feedback: precise map, 66% of the time, arriv
 
   it('on arrival the camera starts pulled back on the side you came from, then flies in onto you, the clock held', () => {
     settle();
-    const s = g.s, from = s.d, to = board();
+    const s = g.s, from = s.d, to = board('walk');
     while (s.travel) clk.advance(1000 / 60, g);
     expect(g.arriveFx).not.toBeNull();
     const tw0 = g.view.tw, cam0 = { ...g.view.cam }, t = s.t;
@@ -1103,7 +1084,7 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
     expect(g.mapOpen).toBe(true);
   });
 
-  it('Ⓐ does one thing to the glowing thing (owner, Dec 2026): chat with a person, drink at a fountain, a bin hides you in a chase and feeds you otherwise', () => {
+  it('the mark says what the next tap does: drink at a fountain, a bin hides you in a chase and feeds you otherwise', () => {
     deployed(); clk.advance(3000, g);
     g.skipTips(); g.tip = null;
     const gr = grid(g.s);
@@ -1112,42 +1093,24 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
     const f = at('F');
     if (f) {
       g.s.runner.pos = { ...gr.nearestWalkable(f) }; g.s.runner.needs.thirst = 20;
-      const t = g.actTarget()!;
-      expect(t.primary?.verb).toBe('drink');
+      clk.advance(150, g);
+      expect(g.mark()).toMatchObject({ on: { spot: 'fountain' }, step: { id: 'drink' } });
       g.act();
       expect([g.s.runner.current?.action, ...g.s.runner.queue].some((a) => a && a.kind === 'spot' && a.verb === 'drink')).toBe(true);
     }
     const b = at('b');
     if (b) {
-      g.s.runner.queue = []; g.s.runner.current = null; g.menu = null;
+      g.s.runner.queue = []; g.s.runner.current = null; g.s.flow = null; g.s.runner.needs.hunger = 30;
       g.s.runner.pos = { ...gr.nearestWalkable(b) };
       const t = g.actTargets().find((x) => x.kind === 'spot' && x.spot === 'bin')!;
-      expect(g.primaryOf(t)?.verb).toBe('search');
+      expect(markOf(g.s, t)?.step.id).toBe('search');
       const h = g.s.hunters.find((x) => x.district === g.s.d)!;
       h.mode = 'chase'; h.pos = { ...g.s.runner.pos };
-      expect(g.primaryOf(t)?.verb).toBe('hide');
+      expect(markOf(g.s, t)?.step.id).toBe('hide');
       h.mode = 'patrol'; h.pos = { x: -999, y: -999 };
     }
   });
 
-  it('a person in reach: Ⓐ starts a chat, Ⓨ opens everything else nearby', () => {
-    deployed(); clk.advance(3000, g);
-    g.skipTips(); g.tip = null;
-    g.focusNav = { active: () => true, move: () => {}, down: () => {}, up: () => {}, show: () => {}, sync: () => {} };
-    const n = g.s.npcs.find(Boolean)!;
-    g.s.runner.pos = { ...grid(g.s).nearestWalkable({ x: n.pos.x + 1, y: n.pos.y }) };
-    clk.advance(50, g);
-    const t = g.actTarget()!;
-    if (t.kind === 'npc') {
-      expect(t.primary?.verb).toBe('chat');
-      press('a');
-      expect([g.s.runner.current?.action, ...g.s.runner.queue].some((a) => a && a.kind === 'npc' && a.verb === 'chat')).toBe(true);
-    }
-    g.menu = null;
-    pad.name = null; // Ⓨ is F on a keyboard; on a controller it is the fourth thing's letter
-    press('y');
-    expect(g.curMenu()).not.toBeNull();
-  });
 
   it('pressing the city map sets a waypoint: here it is the point, elsewhere the road out toward it; it clears on arrival', () => {
     deployed(); clk.advance(3000, g);
@@ -1193,49 +1156,55 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
     deployed(); clk.advance(3000, g);
     g.skipTips(); g.tip = null;
     for (const n of g.s.npcs) if (n) n.pos = { x: -999, y: -999 };
-    g.menu = null; g.s.runner.queue = []; g.s.runner.current = null;
+    g.s.runner.queue = []; g.s.runner.current = null;
     const want = g.engageWant(g['frameNow']);
     expect([ENGAGE_ZOOM.stand, ENGAGE_ZOOM.glow]).toContain(want);
-    g.menu = { at: () => g.s.runner.pos, title: 'x', items: [{ icon: '✋', label: 'x', run: () => {} }] };
+    g.s.talk = { npc: 0, patience: 1, last: g.s.t };
     expect(g.engageWant(g['frameNow'])).toBe(ENGAGE_ZOOM.busy);
-    g.menu = null;
+    g.s.talk = null;
     expect(ENGAGE_ZOOM.stand).toBeLessThan(ENGAGE_ZOOM.walk);
     expect(ENGAGE_ZOOM.walk).toBeLessThan(ENGAGE_ZOOM.glow);
     expect(ENGAGE_ZOOM.glow).toBeLessThan(ENGAGE_ZOOM.busy);
   });
 
-  it('standing between things: Act opens a "Nearby" chooser, nearest first, at most six, and a pick opens that thing', () => {
+  it('standing between things: the mark is on one, F moves it to the next, and it stays there until you walk off', () => {
     deployed(); clk.advance(3000, g);
     g.skipTips(); g.tip = null;
     const gr = grid(g.s);
-    // Find a spot with two or more things in reach.
+    g.s.npcs = [];
     let found = false;
     for (let y = 4; y < gr.H && !found; y += 4) for (let x = 4; x < gr.W && !found; x += 4) {
       const p = { x, y };
       if (!gr.walkable(p)) continue;
       g.s.runner.pos = p;
-      const ts = g.actTargets();
-      // The second pick must be a thing with a menu (a ladder climbs at once, no menu).
-      if (ts.length >= 2 && ts[1].kind === 'spot' && ts[1].spot !== 'ladder') found = true;
+      found = g.actTargets().length >= 2;
     }
     expect(found).toBe(true);
-    const ts = g.actTargets();
-    expect(ts.length).toBeLessThanOrEqual(ACT_MAX);
-    for (let i = 1; i < ts.length; i++) expect(ts[i - 1].d).toBeLessThanOrEqual(ts[i].d);
-    expect(g.actTarget()!.more).toBe(ts.length - 1);
-    g.more();
-    const m = g.curMenu()!;
-    expect(m.title).toBe('✋ Nearby');
-    expect(m.sub).toBe('Nearest first');
-    expect(m.items.map((i) => i.label)).toEqual(ts.map((t) => t.label));
-    const pick = ts[1];
-    g.menuSel = 1; g.act();
-    const opened = g.curMenu();
-    expect(opened?.title).not.toBe('✋ Nearby');
-    expect(opened?.title).toContain(pick.label.replace(/ [←↑→↓↖↗↘↙].*$/, ''));
+    clk.advance(150, g);
+    const ts = g.actTargets(), key = () => thingKey(g.mark()!.on as Thing);
+    expect(key()).toBe(thingKey(ts[0]));
+    g.next(); expect(key()).toBe(thingKey(ts[1]));
+    clk.advance(300, g); expect(key()).toBe(thingKey(ts[1]));
+    for (let i = 0; i < ts.length - 1; i++) g.next();
+    expect(key()).toBe(thingKey(ts[0]));
   });
 
-  it('a loyal friend in a crowd comes first, in the Nearby list and under a tap or the mouse (owner QA, Dec 2026)', () => {
+  it('someone who steps closer does not take over the flow you are in', () => {
+    deployed(); clk.advance(3000, g);
+    g.skipTips(); g.tip = null;
+    const [a, b] = g.s.npcs.filter((x) => !x.staff && !x.fixer), me = g.s.runner.pos;
+    for (const x of g.s.npcs) x.pos = { x: -999, y: -999 };
+    a.pos = grid(g.s).nearestWalkable({ x: me.x + 3, y: me.y }); a.bag = undefined; a.loyal = true;
+    g['take']({ kind: 'npc', id: a.id });
+    clk.advance(1500, g);
+    b.pos = { ...me }; b.loyal = true; b.affinity = 9;
+    clk.advance(200, g);
+    const m = g.mark();
+    if (m) expect(m.on).toMatchObject({ kind: 'npc', id: a.id });
+    expect(g.s.flow?.key).toBe(thingKey({ kind: 'npc', id: a.id }));
+  });
+
+  it('a loyal friend in a crowd comes first, for the mark and under a tap or the mouse (owner QA, Dec 2026)', () => {
     deployed(); clk.advance(3000, g);
     g.skipTips(); g.tip = null;
     const people = g.s.npcs.filter(Boolean);
@@ -1249,7 +1218,6 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
     far.loyal = true; far.affinity = 3;
     const ts = g.actTargets();
     expect(ts[0]).toMatchObject({ kind: 'npc', id: far.id });
-    expect(g.actTarget()!.primary!.verb).toBe('chat');
     // Of the people under the pointer, the most loyal; strangers by distance.
     const a = people.find((n) => n !== far)!, b = people.find((n) => n !== far && n !== a)!;
     expect(pickPerson(g.s, [{ n: a, d: 1 }, { n: far, d: 9 }, { n: b, d: 4 }])!.n).toBe(far);
@@ -1260,19 +1228,6 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
     expect(bond(g.s, far)).toBeGreaterThan(bond(g.s, a));
   });
 
-  it('a crowd in reach offers at most three people (told apart by direction), all ordered by distance', () => {
-    deployed(); clk.advance(3000, g);
-    g.skipTips(); g.tip = null;
-    const n0 = g.s.npcs.find(Boolean)!;
-    for (const n of g.s.npcs) if (n) n.pos = { ...n0.pos };
-    g.s.runner.pos = { ...grid(g.s).nearestWalkable({ x: n0.pos.x + 1, y: n0.pos.y }) };
-    const ts = g.actTargets();
-    expect(ts.length).toBeLessThanOrEqual(ACT_MAX);
-    const people = ts.filter((t) => t.kind === 'npc');
-    expect(people.length).toBeLessThanOrEqual(ACT_PEOPLE);
-    expect(people.every((t) => /[←↑→↓↖↗↘↙]/.test(t.label))).toBe(true);
-    for (let i = 1; i < ts.length; i++) expect(ts[i - 1].d).toBeLessThanOrEqual(ts[i].d);
-  });
 
   it('the Nearby order is by distance but holds still while you shuffle (owner, Dec 2026)', () => {
     const t = (key: string, d: number, rank = 0) => ({ key, d, rank });
@@ -1302,7 +1257,7 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
       g.s.runner.pos = q;
       const b = g.actTargets();
       // Any two things in both lists swap places only if the one now first is nearer by more than ACT_HOLD.
-      const id = (t: (typeof a)[0]) => (t.kind === 'npc' ? `n${t.id}` : t.label);
+      const id = (t: (typeof a)[0]) => (t.kind === 'npc' ? `n${t.id}` : thingKey(t));
       for (let i = 0; i < b.length; i++) for (let j = i + 1; j < b.length; j++) {
         const ai = a.findIndex((t) => id(t) === id(b[i])), aj = a.findIndex((t) => id(t) === id(b[j]));
         if (ai >= 0 && aj >= 0 && ai > aj) expect(b[j].d - b[i].d).toBeGreaterThan(ACT_HOLD);
@@ -1332,7 +1287,7 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
     return { x: dx / m, y: dy / m };
   };
 
-  it('running into a fence with the stick hops it (owner, Dec 2026): no menu, same side effects as the old action', () => {
+  it('running into a fence with the stick hops it (owner, Dec 2026): at a price', () => {
     deployed(); clk.advance(3000, g);
     g.skipTips(); g.tip = null;
     const { fc, hop } = aFence();
@@ -1342,14 +1297,13 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
     g.steer(0, 0);
     expect(dist(g.s.runner.pos, hop.land!)).toBeLessThan(2);
     expect(g.s.runner.oocUntil).toBeGreaterThan(g.s.t);
-    expect(g.curMenu()).toBeNull();
   });
 
-  it('tapping a fence runs into it and hops, no menu; fences and roads out are not in Act or the Nearby chooser', () => {
+  it('tapping a fence runs into it and hops; fences and roads out never get the mark', () => {
     deployed(); clk.advance(3000, g);
     g.skipTips(); g.tip = null;
     // A fence with nothing drawn in front of it (a booth or a ladder in front takes the tap: you point at what you see)
-    // and nothing else in reach (a tap by your hero with two things near opens the Nearby chooser).
+    // and nothing else in reach (a tap by your hero takes the mark's step).
     const pick = () => {
       for (const fc of grid(g.s).cells('f')) {
         const hop = fenceHop(g.s, fc);
@@ -1361,16 +1315,14 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
       throw new Error('no clear fence');
     };
     const { hop, sc } = pick();
-    expect(g.actTargets().some((t) => t.kind === 'spot' && (t.label === 'Fence' || t.label === 'Road out' || /[↗↘↙↖]$/.test(t.label)))).toBe(false);
+    expect(g.actTargets().some((t) => t.kind === 'spot' && (t.spot === 'fence' || (t.spot as string) === 'gate'))).toBe(false);
     g.tap(sc.x, sc.y);
-    console.log("DBG", JSON.stringify(g.actTargets().map((t) => [t.label, t.kind === "spot" && t.p, t.d])), JSON.stringify(g.s.runner.pos));
-    expect(g.curMenu()).toBeNull();
     expect(g.s.runner.queue[0]).toMatchObject({ kind: 'spot', verb: 'hop' });
     clk.advance(3000, g);
     expect(dist(g.s.runner.pos, hop.land!)).toBeLessThan(2);
   });
 
-  it('walking into a road out, up to its sign, sets off for the next district at once, no menu', () => {
+  it('walking into a road out, up to its sign, sets off for the next district at once', () => {
     deployed(); clk.advance(3000, g);
     g.skipTips(); g.tip = null;
     const s = g.s, side = (Object.keys(CITY[s.d].gates) as (keyof typeof GATES)[])[0];
@@ -1379,8 +1331,7 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
     s.runner.path = [];
     const sc = toScreen(g.view, at.x / SCALE, at.y / SCALE);
     g.tap(sc.x, sc.y);
-    expect(g.curMenu()).toBeNull();
-    for (let i = 0; i < 100 && !s.travel; i++) { clk.advance(50, g); expect(g.curMenu()).toBeNull(); }
+    for (let i = 0; i < 100 && !s.travel; i++) clk.advance(50, g);
     expect(s.travel?.mode).toBe('walk');
   });
 });
@@ -1682,111 +1633,25 @@ describe('the intro as one take (decision 162, reworked)', () => {
 
 });
 
-describe('leaping between roofs (owner, Dec 2026: on a tap, a push or a controller, like a fence)', () => {
-  /** Up on the roofs by a gap, with nothing to chase or zap you: `back` tiles behind its take-off edge. */
-  const onGap = (l: { a: { x: number; y: number }; b: { x: number; y: number } }, back = 4) => {
-    const R = roofs(g.s), r = g.s.runner, u = { x: (l.b.x - l.a.x) / dist(l.a, l.b), y: (l.b.y - l.a.y) / dist(l.a, l.b) };
-    g.s.hunters = []; g.s.roof = undefined as never; g.lvl = null; g.menu = null;
-    // No level-up card in the way (each leap earns a little XP).
-    if (g.s.rpg) { g.s.rpg.xp = 0; g.s.rpg.picks = 0; }
-    (g as unknown as { lvlQueue: unknown[] }).lvlQueue = [];
-    r.z = 1; r.pos = R.grid.nearestWalkable({ x: Math.round(l.a.x - u.x * back), y: Math.round(l.a.y - u.y * back) });
-    r.path = []; r.queue = []; r.current = null; r.breath = 999; r.winded = false;
-    clk.advance(100, g);
-  };
-  /** The stick direction (screen x right, y down) from tile a toward tile b. */
-  const stickTo = (a: { x: number; y: number }, b: { x: number; y: number }) => {
-    const p = toScreen(g.view, a.x / SCALE, a.y / SCALE), q = toScreen(g.view, b.x / SCALE, b.y / SCALE);
-    const dx = q.x - p.x, dy = q.y - p.y, m = Math.hypot(dx, dy);
-    return { x: dx / m, y: dy / m };
-  };
-  /** A screen point over tile p, lifted to the roof you stand on. */
-  const roofScreen = (p: { x: number; y: number }) => {
-    const q = toScreen(g.view, p.x / SCALE, p.y / SCALE);
-    return { x: q.x, y: q.y - storeysAt(roofs(g.s), g.s.runner.pos) * g.view.tw * 0.2 };
-  };
-
-  it('tapping a gap between roofs leaps it, no menu (owner, Dec 2026: like a fence); tapping the next roof walks and leaps on the way', () => {
-    deployed(); clk.advance(3000, g);
-    g.skipTips(); g.tip = null;
-    const R = roofs(g.s), r = g.s.runner;
-    // A gap with no ladder or cable by it (those are things you point at).
-    const l = R.leaps.find((l) => R.ladders.every((d) => dist(d.top, l.a) > 8) && R.cables.every((c) => dist(c.from, l.a) > 8))!;
-    // The gap itself, or the edge you'd take off from.
-    for (const at of [{ x: (l.a.x + l.b.x) / 2, y: (l.a.y + l.b.y) / 2 }, l.a]) {
-      onGap(l);
-      const sc = roofScreen(at);
-      g.tap(sc.x, sc.y);
-      expect(g.curMenu()).toBeNull();
-      expect(r.queue[0]).toMatchObject({ kind: 'spot', verb: 'leap' });
-      clk.advance(3000, g);
-      expect(islandAt(R, r.pos)).toBe(l.ib);
-    }
-    // Further onto the next roof: no "sleep up here" menu in the way, you walk there and leap the gap on the way.
-    onGap(l);
-    const far = R.grid.nearestWalkable({ x: l.b.x + (l.b.x - l.a.x) / 2, y: l.b.y + (l.b.y - l.a.y) / 2 });
-    expect(islandAt(R, far)).toBe(l.ib);
-    const sc = roofScreen(far);
-    g.tap(sc.x, sc.y);
-    expect(g.curMenu()).toBeNull();
-    clk.advance(5000, g);
-    expect(islandAt(R, r.pos)).toBe(l.ib);
-    // Gaps aren't in Act or the Nearby chooser: you run at them.
-    onGap(l, 1);
-    expect(g.actTargets().some((t) => t.kind === 'spot' && t.spot === 'leap')).toBe(false);
-  });
-
-  it('pushing the stick (or keys, or a controller) at any gap between roofs leaps it, even with a ladder down the same wall', () => {
-    deployed(); clk.advance(3000, g);
-    g.skipTips(); g.tip = null;
-    const R = roofs(g.s), r = g.s.runner;
-    let n = 0;
-    for (const l of R.leaps) for (const [a, b, from, to] of [[l.a, l.b, l.ia, l.ib], [l.b, l.a, l.ib, l.ia]] as const) {
-      onGap({ a, b });
-      expect(islandAt(R, r.pos)).toBe(from);
-      const d = stickTo(r.pos, b);
-      for (let i = 0; i < 60 && islandAt(R, r.pos) === from; i++) { g.steer(d.x, d.y); clk.advance(50, g); }
-      g.steer(0, 0); clk.advance(1500, g);
-      expect(r.z).toBe(1);
-      expect(islandAt(R, r.pos)).toBe(to);
-      expect(g.curMenu()).toBeNull();
-      n++;
-    }
-    expect(n).toBeGreaterThan(10);
-  });
-});
-
 describe('one-tap metro and rides (QA round 7)', () => {
   const settle = () => { deployed(); g.s.hunters = []; clk.advance(3000, g); if (g.tip) g.dismissTip(); clk.advance(500, g); };
-  it('a station is one "Take the metro" row that opens the map with the metro\'s districts lit; a lit one goes there', () => {
+  it('the metro runs in a loop: the mark offers the way out, staying on gets riskier, a tap gets you off at the next station', () => {
     settle();
     const s = g.s;
-    if (!CITY[s.d].hasSubway) s.d = CITY.find((c) => c.hasSubway)!.id;
-    const st = grid(s).spots('S')[0];
-    expect(g.spotMenu(st, false)).toBe(true);
-    const items = g.curMenu()!.items;
-    expect(items.filter((i) => /metro/i.test(i.label))).toHaveLength(1);
-    expect(items.some((i) => /fare/i.test(i.label))).toBe(false);
-    g.pickItem(items.find((i) => /metro/i.test(i.label))!);
-    expect(g.mapOpen).toBe(true);
-    expect(g.paused()).toBe(true);
-    const lit = [...g.trip!.dests.keys()].sort();
-    expect(lit).toEqual(CITY.filter((c) => c.hasSubway && c.id !== s.d).map((c) => c.id).sort());
-    // Your own district (or any unlit one) only buzzes.
-    expect(g.pickTrip(s.d)).toBe(false);
-    expect(g.mapOpen).toBe(true);
-    expect(g.pickTrip(lit[0])).toBe(true);
-    expect(g.mapOpen).toBe(false);
-    expect(g.trip).toBeNull();
-    expect(s.runner.queue[0]).toMatchObject({ kind: 'spot', spot: 'subway', verb: 'go', dest: lit[0] });
-  });
-  it('closing the map drops the trip, so the next map is just the map', () => {
-    settle();
-    g.openTrip('lift', [{ id: 1, run: () => {} }]);
-    expect(g.mapOpen && g.trip?.mode).toBe('lift');
-    g.closeMap();
-    g.toggleMap();
-    expect(g.mapOpen).toBe(true);
-    expect(g.trip).toBeNull();
+    if (!CITY[s.d].hasSubway) return;
+    const st = grid(s).spots('S')[0], from = s.d;
+    s.runner.pos = { ...grid(s).nearestWalkable(st) };
+    s.npcs = [];
+    g['take']({ kind: 'spot', spot: 'subway', p: st });
+    for (let i = 0; i < 400 && !s.travel; i++) { g.tip = null; clk.advance(1000 / 60, g); }
+    expect(s.travel?.loop).toBeTruthy();
+    clk.advance(DEPART_MS + 200, g);
+    expect(g.mark()).toMatchObject({ on: null, step: { id: 'off' } });
+    expect(g.mark()!.step.loss).toContain('5%');
+    const first = s.travel!.to;
+    g.act();
+    for (let i = 0; i < 1000 && s.travel; i++) { g.tip = null; clk.advance(1000 / 60, g); }
+    expect(s.travel).toBeNull();
+    expect(s.d).toBe(first); expect(s.d).not.toBe(from);
   });
 });

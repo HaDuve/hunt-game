@@ -113,7 +113,8 @@ describe('walking behind your host', () => {
     n.loyal = true; n.stock.couch = 1;
     n.pos = g.nearestWalkable({ x: s.runner.pos.x + 3, y: s.runner.pos.y }); n.path = [];
     s.talk = { npc: n.id, patience: 99, last: s.t };
-    queue(s, verb === 'couch' ? { kind: 'npc', npc: n.id, verb } : { kind: 'npc', npc: n.id, verb, dest: CITY.find((c) => c.id !== s.d)!.id });
+    if (verb === 'lift') s.pin = CITY.find((c) => c.id !== s.d)!.id;
+    queue(s, { kind: 'npc', npc: n.id, verb });
     for (let i = 0; i < 4 * 8 && !s.escort; i++) tick(s, 0.25);
     expect(s.escort?.npc).toBe(n.id);
     const at = { ...s.escort!.at };

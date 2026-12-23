@@ -26,12 +26,11 @@ for (let i = 0; i < n; i++) {
     for (const l of R.ladders) { const k = `${Math.floor((l.cell.x - EDGE) / 4)},${Math.floor((l.cell.y - EDGE) / 4)}`; per.set(k, (per.get(k) ?? 0) + 1); }
     blocks += per.size;
     for (const v of per.values()) perBlock[Math.min(3, v)]++;
-    // Reachable from the street: ladder islands, then leaps and cables onward.
+    // Reachable from the street: ladder islands, then cables onward.
     const up = new Uint8Array(R.islands);
     for (const l of R.ladders) up[l.island] = 1;
     for (let ch = true; ch;) {
       ch = false;
-      for (const l of R.leaps) if (up[l.ia] !== up[l.ib]) { up[l.ia] = up[l.ib] = 1; ch = true; }
       for (const c of R.cables) if (up[c.island] && c.toIsland >= 0 && !up[c.toIsland]) { up[c.toIsland] = 1; ch = true; }
     }
     islands += R.islands; upIslands += up.reduce((a, b) => a + b, 0);

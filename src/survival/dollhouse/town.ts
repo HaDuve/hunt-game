@@ -10,7 +10,7 @@ import { bench, booth, clothesBin, crates, cup, dumpster, dumpsterLid, fountain,
 import { icon, screen, signFace, wallSign } from './signs';
 import { quarter, pickOf, type Quarter } from './districts';
 import { canvas, club, container, curtain, deck, finish, pillar, ribs, shed, tentTop } from './facade';
-import { cableMast, crest, eave, hut, roofHatch, spike, topOff } from './rooftops';
+import { cableMast, crest, eave, hut, spike, topOff } from './rooftops';
 import { board, junk, metro } from './kerbside';
 import { landmark } from './landmarks';
 import { bush, flowers, gate, hedge, picket, rock, tree, tub } from './nature';
@@ -51,7 +51,7 @@ export class TownBuilder {
     for (const l of sc.gear?.ladders ?? []) this.ladders.add(`${l.cell.x},${l.cell.y},${l.face === 'S' ? 0 : 1}`);
     for (const p of pieces) if (p.kind === 'sign' && p.glow) { const key = `${p.cell},${p.x0 >= p.cell[0] + 1 ? 1 : 0}`; if (!this.ladders.has(key)) this.signAt.set(key, p); }
     // Roofs with a way on or off keep their middle clear; the landmark takes the tallest of the others.
-    const g = sc.gear; for (const c of [...(g?.ladders ?? []).map((l) => l.cell), ...(g?.hatches ?? []).map((h) => h.cell), ...(g?.spots ?? []).map((p) => p.cell), ...(g?.cables ?? []).flatMap((c2) => [c2.fromCell, c2.toCell])]) this.quiet.add(`${c.x},${c.y}`);
+    const g = sc.gear; for (const c of [...(g?.ladders ?? []).map((l) => l.cell), ...(g?.cables ?? []).flatMap((c2) => [c2.fromCell, c2.toCell])]) this.quiet.add(`${c.x},${c.y}`);
     let best = -1; for (const b of sc.blds) { const mid = Math.hypot(b.x + 0.5 - sc.CW / 2, b.y + 0.5 - sc.CH / 2), v = b.st + (b.look ? -3 : 0) - mid * 0.12 + rnd(b.x, b.y, 48) * 0.3; if (!b.shop && !this.quiet.has(`${b.x},${b.y}`) && b.x > 0 && b.y > 0 && b.x < sc.CW - 1 && b.y < sc.CH - 1 && v > best) { best = v; this.peak = `${b.x},${b.y}`; } }
     for (const r of town.rooms) if (r.room === 'c' && r.tm === 'c') { const q = this.cuts++ % 3; this.cafe.set(`${r.x},${r.y}`, q); for (const [dx, dy, b] of [[0, -1, 1], [1, 0, 2], [0, 1, 4], [-1, 0, 8]]) if (r.open & b) this.cafe.set(`${r.x + dx},${r.y + dy}`, q); }
   }
@@ -526,11 +526,6 @@ k.at([0.4, 0.012, 0.8], () => {
     const k = on ? this.k : this.thin; if (on) { k.cell = this.cellOf(on, 3); k.can(x, 0, z, 0.012, y1, { c: PAL.plumLight, foot: 0.7 }, 7, 0.009); k.ball(x, y1 + 0.012, z, 0.017, 0.017, 0.017, { c: PAL.bulb, glow: PAL.bulb }, 6, 4); }
     k.cell = on ? this.cellOf(on, 1) : [-2 - x, -2 - z, 0];
     k.at([x, 0, z], () => cableMast(k, y0, y1));
-  }
-  /** Ways down through a roof: a glazed lantern light with a warm room under it, or a steel hatch with a handle. */
-  hatch(sky: boolean, x: number, y: number, z: number, on: { x: number; y: number }) {
-    const { k } = this; k.cell = this.cellOf(on, 1);
-    k.at([x, y, z], () => roofHatch(k, sky));
   }
   /** Rooftop billboards (dressing.ts places them): a framed board on braced legs, an icon between rows of tube. */
   billboards() {

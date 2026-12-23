@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.hoisted(() => { vi.stubGlobal('location', { search: '?look=classic' }); });
 import { begin, done, over, pin, place, radio, speech, spread, tag, talk, wrap, type Box } from './bubbles';
 import { RADIO_LOOKS } from '../radioLook';
-import { TIERS } from '../sim';
 import { setLang } from '../i18n';
 
 const measure = (t: string) => t.length * 6;
@@ -69,9 +68,5 @@ describe('dollhouse bubbles', () => {
     spread(ms, 36, { x: 22, y: 122 }, { x: 368, y: 678 });
     for (const a of ms) for (const b of ms) if (a !== b && a.side === b.side) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(35.9);
     for (const m of ms) { expect(m.y).toBeLessThanOrEqual(678); expect(m.y).toBeGreaterThanOrEqual(122); }
-  });
-  it('what you can ask a local is an id, not a word to translate', () => {
-    setLang('de');
-    expect(TIERS[1].verbs).toEqual(['chat', 'water', 'food', 'copy', 'couch']);
   });
 });
