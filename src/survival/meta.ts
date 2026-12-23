@@ -216,6 +216,10 @@ export type RunSetup = {
   ng?: number;
   /** New Game+: your old crew, who run as the other hackers. */
   crew?: { alias: string; hood: number }[];
+  /** The street test (street.ts, decision 207). */
+  street?: boolean;
+  /** Per-run settings, the usual ones when absent: shards needed, and the game minutes the exit opens and the run ends at. */
+  shards?: number; exitFrom?: number; endsAt?: number;
 };
 export const rngOf = (seed: number) => {
   let s = seed >>> 0;
