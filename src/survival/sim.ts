@@ -1267,6 +1267,8 @@ export function spotsNear(s: SimState, p: Pos): SpotOption[] {
   if (c === 'V') out.push({ at, spot: 'van', verb: 'go', label: t('📦 Hide in a van') });
   for (const cl of s.clues) if (cl.d === s.d && dist(cl.at, p) < 6) out.push({ at: cl.at, spot: 'clue', verb: 'pickup' });
   out.push(...trafficOptions(s, p));
+  // Your part takes the place of sitting down there for nothing: one way to sit, and it counts.
+  if (out[0]?.verb === 'act') for (let i = out.length - 1; i > 0; i--) if (out[i].verb === 'sit' || out[i].verb === 'relax') out.splice(i, 1);
   // No menu for the backdoor (owner, Dec 2026): like a gate, you just walk through it (`walkThrough`).
   // What you see is what you get: a bench, a bin or a fountain is solid, so you use it from the nearest tile you can stand on.
   for (const o of out) if (!g.walkable(o.at)) o.at = g.nearestWalkable(o.at);

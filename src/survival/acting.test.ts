@@ -39,6 +39,12 @@ describe('acting in the whole game', () => {
     expect(s.street!.tally).toMatchObject({ checks: 1, passes: 1 });
     expect(h.suspicion).toBe(0); expect(h.openUntil).toBeGreaterThan(s.t);
   });
+  it('a place offers your part once, not a plain seat beside it', () => {
+    const s = noon('whole'); s.runner.look = 'local'; s.t = 11 * 60;
+    const at = placesFor(grid(s), 'local', s.t).find((x) => x.place === 'bench')!.at, verbs = grid(s).spots('B').map((p) => spotsNear(s, p).map((x) => x.verb)).filter((v) => v.includes('act'));
+    expect(at).toBeTruthy(); expect(verbs.length).toBeGreaterThan(0);
+    for (const v of verbs) { expect(v).not.toContain('sit'); expect(v).toContain('sleep'); }
+  });
   it('out of part, the check ends in suspicion', () => {
     // In the right place, but only standing there.
     const s = noon('whole'), at = placesFor(grid(s), 'worker', s.t)[0].at;
