@@ -2,6 +2,9 @@
 
 > One-page vision. Living doc, updated after each grilling/playtest. Full decision log: [docs/decisions.md](docs/decisions.md).
 
+## The core: hide in plain sight (decisions 206–207)
+A hunter walks right past you because you act like you belong. Every feature must serve that moment. The next step is a **street test**: one district, one day, one shard, played by five people who have never seen the game. Words: [CONTEXT.md](CONTEXT.md).
+
 ## Current direction (pivot, decisions 20–101): Sims-inspired survival
 Single-player. You're a hacker on the run in a city of districts. **Survive 4 days**, find **3 clue items** that reveal the exit, then escape.
 
