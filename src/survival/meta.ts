@@ -198,7 +198,7 @@ export function districtCount(runs: number, unlocked: number, r: () => number): 
   const mean = Math.min(8, 3.4 + runs * 0.45), spread = (r() + r() + r() - 1.5) * 2;
   return Math.max(MIN_DISTRICTS, Math.min(MAX_DISTRICTS, unlocked, Math.round(mean + spread)));
 }
-export type Acting = 'whole';
+export type Acting = 'whole' | 'core';
 export type RunSetup = {
   run: number; keys: DistrictKey[]; mirror: boolean;
   /** The street map: where each district sits and which roads join them (decision 130). None: the classic four. */

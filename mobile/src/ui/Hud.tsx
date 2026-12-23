@@ -3,9 +3,9 @@
 import { Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { CITY } from '../../../src/survival/city';
-import { CLUES, Need, lethalFor, SURVIVE_DAYS, clock, exitOpen, hour, outfitKnown, checksOn } from '../../../src/survival/sim';
+import { CLUES, Need, lethalFor, runDays, clock, exitOpen, hour, outfitKnown, checksOn } from '../../../src/survival/sim';
 import { LOOK } from '../game/game';
-import { partState } from '../../../src/survival/street';
+import { core, partState } from '../../../src/survival/street';
 import { useGame } from './useGame';
 import { A, DOLL, font, glass, needTone, r, RAW, T, tabular, type, u, useViewport, word } from './theme';
 import { Icon } from './Icon';
@@ -32,7 +32,7 @@ export function Hud() {
     const d = CITY[s.d];
     return {
       sun: hr >= 21 || hr < 6 ? 'moon' : hr >= 18 ? 'dusk' : hr < 8 ? 'dawn' : 'sun', time, exit: exitOpen(s),
-      day: `${t('D{0}', day.replace(/\D+/g, ''))}/${SURVIVE_DAYS}`,
+      day: `${t('D{0}', day.replace(/\D+/g, ''))}/${runDays(s)}`,
       place: s.travel ? { icon: { walk: '🚶', lift: '🚗', subway: '🚇', van: '🚚' }[s.travel.mode], name: CITY[s.travel.to].name } : { icon: d.icon, name: d.name },
       wanted: s.wanted, clues: s.runner.clues, ping,
       card: districtCard(s.travel ? s.travel.to : s.d, { here: !s.travel, signal: s.clues.some((c) => c.known && c.d === s.d), exit: s.runner.clues >= CLUES && s.exit.d === s.d }),
@@ -125,7 +125,7 @@ export function Needs() {
       const left = since !== null ? Math.max(0, lethalFor(s, k) - (s.t - since)) : 0;
       return { v, empty: since !== null, timer: since !== null ? `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}` : '' };
     };
-    return { look: r.look, known: outfitKnown(s), part: s.street ? (checksOn(s) ? partState(s) : 'off' as const) : null, needs: [['water', t('Thirst'), one('thirst')], ['food', t('Hunger'), one('hunger')], ['zzz', t('Energy'), one('energy')]] as const };
+    return { look: r.look, known: outfitKnown(s), part: s.street ? (checksOn(s) ? partState(s) : 'off' as const) : null, needs: core(s) ? [] : [['water', t('Thirst'), one('thirst')], ['food', t('Hunger'), one('hunger')], ['zzz', t('Energy'), one('energy')]] as const };
   });
   // Mint ring: nobody has your outfit. Coral: every hunter does (they saw it, a local described it, or it's your hacker gear).
   const hot = n.known;

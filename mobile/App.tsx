@@ -26,9 +26,9 @@ export default function App() {
       await loadFonts(); // (the store is loaded already: index.ts)
       setupSound();
       // Test versions (decision 207) have their own web links: `?test=street`, and `?test=whole`, the normal game with acting
-      // in it, whose saves are kept apart. A page that can't carry a query says it on <html data-test>.
+      // in it, or `?test=core`, the same with much of the rest cut, whose saves are kept apart. A page that can't carry a query says it on <html data-test>.
       const test = Platform.OS === 'web' ? new URLSearchParams(window.location.search).get('test') ?? document.documentElement.dataset.test : undefined;
-      const acting = test === 'whole' ? test : undefined;
+      const acting = test === 'whole' || test === 'core' ? test : undefined;
       const store = acting ? { get: (k: string) => storage.get(`${acting}.${k}`), set: (k: string, v: string) => storage.set(`${acting}.${k}`, v) } : storage;
       const g = new Game(store, undefined, finePointerNow(), acting);
       // Window lost focus or the app went to the background: pause the run (its sound stops in setupSound).

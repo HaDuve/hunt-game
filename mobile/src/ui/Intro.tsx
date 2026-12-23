@@ -3,12 +3,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
-import { SURVIVE_DAYS } from '../../../src/survival/sim';
+import { runDays } from '../../../src/survival/sim';
 import * as sfx from '../../../src/survival/audio';
 import { A, DOLL, keycap, font, grad, r, RAW, sans, T, monoFace, u, fsz, useViewport } from './theme';
 import { Icon } from './Icon';
 import { fadeIn } from './anim';
 import { Press } from './focus';
+import { useGame } from './useGame';
 import { t } from '../../../src/survival/i18n';
 
 
@@ -19,7 +20,7 @@ const CAP = 96; // room under the art for the caption
 /** The plan over the morning city (the intro's last beat): three key shards light one by one, then the backdoor, then a
  *  sun for every day to survive, as a card on top of the world. */
 function PlanCard({ ms, op, top, big }: { ms: number; op: number; top: number; big: boolean }) {
-  const on = (at: number) => Math.max(0, Math.min(1, (ms - at) / 350));
+  const on = (at: number) => Math.max(0, Math.min(1, (ms - at) / 350)), days = useGame((x) => runDays(x.s));
   const tile = (k: number, e: 'shard' | 'door', at: number, c: string) => (
     <View key={k} style={{ width: u(46), height: u(46), borderRadius: u(12), borderWidth: 2, borderColor: c, backgroundColor: A.black(0.55), alignItems: 'center', justifyContent: 'center', opacity: 0.25 + 0.75 * on(at), transform: [{ scale: 0.85 + 0.15 * on(at) }] }}>
       <Icon e={e} size="xl" color={c} />
@@ -34,8 +35,8 @@ function PlanCard({ ms, op, top, big }: { ms: number; op: number; top: number; b
           {tile(3, 'door', 1900, RAW.mintScene)}
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(6), opacity: 0.3 + 0.7 * on(2500) }}>
-          {Array.from({ length: SURVIVE_DAYS }, (_, k) => <Icon key={k} e="sun" size="md" color={ms > 2600 + k * 260 ? T.amber : RAW.x5a5f75} />)}
-          <Text style={font('md', '700', { color: RAW.white, marginLeft: u(6) })}>{t('Survive {0} days', SURVIVE_DAYS)}</Text>
+          {Array.from({ length: days }, (_, k) => <Icon key={k} e="sun" size="md" color={ms > 2600 + k * 260 ? T.amber : RAW.x5a5f75} />)}
+          <Text style={font('md', '700', { color: RAW.white, marginLeft: u(6) })}>{t('Survive {0} days', days)}</Text>
         </View>
       </View>
     </View>

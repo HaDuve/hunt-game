@@ -19,7 +19,7 @@ import { SMOKE, type SmokeCloud, smokeBlocks, smokeGone } from './smoke';
 import { type Buffs, type Joker, JOKERS, JOKER_DEFS, JOKER_FX, JOKER_INFO, START_JOKERS, buffOn, drawJokers } from './jokers';
 import { t, N_, localize, lower } from './i18n';
 import { BODIES, DAY, GRAB_RANGE, HUNTERS_PER_DISTRICT, IN, PING, bedtime, dayOf, district, doorOf, eyesOn, goTo, grid, hour, huntersHere, hz, inCell, inChase, note, npcInBed, onRoof, pick, rand, rgrid, roofs, runnerAt, runnerHidden, shuffled, solidAt, step, toast, walk } from './simCore';
-import { STREET, type PartAct, type Slip, type Street, bare, checking, dressStreet, hasPart, partOption, patrolGoal, runStreet, startActing, streetGoal, unwatch, watch } from './street';
+import { STREET, type PartAct, type Slip, type Street, CORE, bare, checking, core, dressStreet, hacksOf, hasPart, partOption, patrolGoal, runStreet, startActing, streetGoal, unwatch, watch } from './street';
 import { RIVALS, exitsOf, makeRivals, rivalsLeft, runBodies, runRivals, type Rival } from './rivals';
 // The kernel and the other hackers live in their own modules (architecture review #4); everything that was public here still is.
 export { BODIES, DAY, GRAB_RANGE, HUNTERS_PER_DISTRICT, PING, bedtime, clock, dayOf, district, doorOf, eyesOn, grid, hour, huntersHere, inChase, note, npcInBed, onRoof, rgrid, roofs, runnerHidden, solidAt } from './simCore';
@@ -552,9 +552,11 @@ export type Drone = { pos: Pos; phase: 'hunt' | 'lock' | 'leave'; until: number;
 
 /** Shards this run asks for, and when the exit opens: per run, the usual ones unless its setup says otherwise. */
 export const shardsNeeded = (s: SimState) => s.setup.shards ?? CLUES;
-export const exitOpen = (s: SimState) => s.t >= (s.setup.exitFrom ?? START + SURVIVE_DAYS * DAY);
+export const exitOpen = (s: SimState) => s.t >= (s.setup.exitFrom ?? START + runDays(s) * DAY);
 /** When the exit opens, as players read it (in the current language). */
-export const exitAt = () => t('08:00 on day {0}', SURVIVE_DAYS + 1);
+export const exitAt = (days: number = SURVIVE_DAYS) => t('08:00 on day {0}', days + 1);
+/** Days this run has to last. */
+export const runDays = (s: SimState) => (core(s) ? CORE.days : SURVIVE_DAYS);
 
 // ---------- peeking out of a dumpster (decision 173) ----------
 /** The four edges of a dumpster: 0 east (+x), 1 south (+y), 2 west (-x), 3 north (-y). */
@@ -805,6 +807,8 @@ export const defaultSetup = (): RunSetup => ({ run: 1, keys: [...STARTER], mirro
 export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()): SimState {
   buildCity(setup.keys, setup.mirror, setup.layout);
   const st = setup.start;
+  // Cut to the core, every run is three whole days.
+  if (setup.acting === 'core') setup = { ...setup, startAt: undefined };
   const s = { t: setup.startAt ?? START, rng: seed >>> 0, rng0: seed >>> 0, d: st, setup, perks: [] as PerkKey[] } as SimState;
   s.people = CITY.map((_, d) => makeNpcs(s, d));
   s.npcs = s.people[st];
@@ -854,7 +858,7 @@ export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()
   s.used = {};
   s.talk = null;
   s.ping = { next: s.t + PING.every, warned: false, last: null, decoy: null };
-  s.jokers = [pick(s, START_JOKERS)];
+  s.jokers = [pick(s, hacksOf(s, START_JOKERS))];
   s.jokerReady = {};
   s.jokerLive = {};
   s.fedUntil = 0;
@@ -886,6 +890,7 @@ export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()
   if (setup.street) { dressStreet(s); return s; }
   if (setup.acting) startActing(s);
   makeRivals(s);
+  if (core(s)) { runCore(s); return s; }
   s.rpg = newRpg(seed);
   dealContracts(s, 1);
   pickFixers(s);
@@ -927,7 +932,7 @@ function applyPerks(s: SimState, perks: PerkKey[]) {
   const r = s.runner;
   if (perks.includes('bottle')) { r.needs = { thirst: 100, hunger: 100, energy: 100 }; s.fedUntil = s.t + PERK_TUNING.fedMinutes; }
   if (perks.includes('safehouse')) s.jokers.unshift('safehouse');
-  if (perks.includes('burner')) s.jokers.push(pick(s, START_JOKERS.filter((j) => !s.jokers.includes(j))));
+  if (perks.includes('burner')) s.jokers.push(pick(s, hacksOf(s, START_JOKERS).filter((j) => !s.jokers.includes(j))));
   if (perks.includes('gobag')) r.look = pick(s, s.npcs).role;
   if (perks.includes('jammer')) s.ping.next += JAMMER;
 }
@@ -978,6 +983,7 @@ export const inputLocked = (s: SimState) => !!s.travel || !!s.onboard || (!!s.st
 export function queue(s: SimState, a: Action) {
   const r = s.runner;
   if (inputLocked(s) || s.result) return;
+  if (core(s) && ((a.kind === 'spot' && CORE.spots.has(a.verb)) || (a.kind === 'npc' && CORE.people.has(a.verb)))) return;
   // The street test has two things to do besides walking: act your part and take the shard.
   if (bare(s) && (a.kind === 'npc' || a.kind === 'lift' || (a.kind === 'spot' && a.verb !== 'act' && a.verb !== 'pickup' && a.verb !== 'hop'))) return;
   // Already playing it right here: a second press changes nothing (it must not cost you a check).
@@ -1267,6 +1273,7 @@ export function spotsNear(s: SimState, p: Pos): SpotOption[] {
   if (c === 'V') out.push({ at, spot: 'van', verb: 'go', label: t('📦 Hide in a van') });
   for (const cl of s.clues) if (cl.d === s.d && dist(cl.at, p) < 6) out.push({ at: cl.at, spot: 'clue', verb: 'pickup' });
   out.push(...trafficOptions(s, p));
+  if (core(s)) for (let i = out.length - 1; i >= 0; i--) if (CORE.spots.has(out[i].verb)) out.splice(i, 1);
   // Your part takes the place of sitting down there for nothing: one way to sit, and it counts.
   if (out[0]?.verb === 'act') for (let i = out.length - 1; i > 0; i--) if (out[i].verb === 'sit' || out[i].verb === 'relax') out.splice(i, 1);
   // No menu for the backdoor (owner, Dec 2026): like a gate, you just walk through it (`walkThrough`).
@@ -1289,7 +1296,7 @@ export const carOf = (s: SimState, id: number | undefined): Vehicle | null => (i
 /** What you can do with the traffic at `p`: the vehicle drawn there (its outline, `CARS.reach` to spare). */
 export function trafficOptions(s: SimState, p: Pos): SpotOption[] {
   const out: SpotOption[] = [];
-  if (!s.traffic || onRoof(s) || s.travel || s.runner.ride != null) return out;
+  if (!s.traffic || core(s) || onRoof(s) || s.travel || s.runner.ride != null) return out;
   for (const v of s.traffic.cars) {
     if (!under(v, p, CARS.reach)) continue;
     const at = grid(s).nearestWalkable(v.kind === 'van' ? rearStep(v) : v.pos);
@@ -1309,7 +1316,7 @@ export function npcVerbs(s: SimState, n: Npc): NpcVerb[] {
   const v: NpcVerb[] = [...new Set(TIERS.slice(0, tm + 1).flatMap((x) => x.verbs))];
   if (n.fixer) v.push(...DEALS.filter((k) => !dealt(s, k)));
   const h = hour(s.t);
-  return v.filter((x) => (x !== 'couch' || h >= 20 || h < 6 || n.loyal) && (x !== 'lift' || (n.role !== 'cleaner' && h >= 6 && h < 23)));
+  return v.filter((x) => !(core(s) && CORE.people.has(x)) && (x !== 'couch' || h >= 20 || h < 6 || n.loyal) && (x !== 'lift' || (n.role !== 'cleaner' && h >= 6 && h < 23)));
 }
 export const endTalk = (s: SimState, why?: string, say?: string) => {
   const n = s.talk && s.npcs[s.talk.npc];
@@ -2084,18 +2091,18 @@ function finishInner(s: SimState, a: Action) {
         note(s, 'clue', t('Key shard {0}/{1} recovered', r.clues, shardsNeeded(s)));
         if (bare(s)) { toast(s, t('💾 You have it. The exit is open: walk out.')); return; }
         earn(s, 'shard'); loot(s, 1);
-        toast(s, r.clues >= CLUES ? t('💾 Key decrypted! The backdoor is in {0}. It opens at {1}.', CITY[s.exit.d].name, exitAt()) : t('💾 Key shard {0}/{1} recovered. Decrypting… {2}%', r.clues, CLUES, Math.round((r.clues / CLUES) * 100)));
+        toast(s, r.clues >= CLUES ? t('💾 Key decrypted! The backdoor is in {0}. It opens at {1}.', CITY[s.exit.d].name, exitAt(runDays(s))) : t('💾 Key shard {0}/{1} recovered. Decrypting… {2}%', r.clues, CLUES, Math.round((r.clues / CLUES) * 100)));
         if (s.jokers.length < handSize(s)) {
           // One chase hack is always on offer (chases are where runs end), then two from the whole pool (decision 184).
-          const k = Math.pow(LUCK_STEP, luck(s)), first = drawJokers(JOKERS.filter((j) => JOKER_DEFS[j].group === 'chase'), 1, k, () => rand(s));
-          s.draft = [...first, ...drawJokers(JOKERS.filter((j) => !first.includes(j)), 2, k, () => rand(s))];
+          const k = Math.pow(LUCK_STEP, luck(s)), first = drawJokers(hacksOf(s, JOKERS).filter((j) => JOKER_DEFS[j].group === 'chase'), 1, k, () => rand(s));
+          s.draft = [...first, ...drawJokers(hacksOf(s, JOKERS).filter((j) => !first.includes(j)), 2, k, () => rand(s))];
           toast(s, t('{0} Pick a {1}!', CAT.joker.emoji, CAT.joker.one));
         } else toast(s, t('{0} Your {1} is full.', CAT.joker.emoji, DECK.one));
       }
     }
     if (a.verb === 'leave') {
       if (canEscape(s)) escape(s);
-      else toast(s, t('🚪 Sealed until {0}.', exitAt()));
+      else toast(s, t('🚪 Sealed until {0}.', exitAt(runDays(s))));
     }
     if (a.verb === 'hop' && a.land) {
       const g = grid(s), land = g.nearestWalkable(a.land);
@@ -2563,6 +2570,7 @@ export const DRONE = { warn: 120, likely: 480, known: 2, decay: 2, k: 7.7e-8, sp
 export function roofOptions(s: SimState, p: Pos, reach: number): SpotOption[] {
   const R = roofs(s), out: SpotOption[] = [];
   if (!onRoof(s)) {
+    if (core(s)) return out;
     for (const l of R.ladders) if (dist(l.foot, p) <= reach) out.push({ at: l.foot, land: l.top, spot: 'ladder', verb: 'climb', dest: l.id, label: t('🪜 Climb up') });
     return out;
   }
@@ -2784,6 +2792,25 @@ function zap(s: SimState) {
 // ---------- needs ----------
 /** How long you last with a need at zero before you collapse (game minutes): the 🩸 stem-cell drip stretches it. */
 export const lethalFor = (s: SimState, k: Need) => LETHAL[k] * (1 + skill(s, 'grit'));
+/** Cut to the core (street.ts, `CORE`): nothing runs low, you sleep till morning, and each morning the crew finds the area
+ *  of one more shard, unless you already know of enough. */
+function runCore(s: SimState) {
+  const r = s.runner;
+  r.needs = { thirst: 100, hunger: 100, energy: 100 };
+  if (r.sleep) {
+    const from = (r.sleep.since ??= s.t), h = hour(s.t), late = !within(hour(from), [CORE.wake, 19]);
+    if (r.sleep.until !== undefined && s.t >= r.sleep.until) wake(s, t('👋 Staff wake you: "No sleeping here, sorry."'));
+    else if (late ? h >= CORE.wake && h < 19 : s.t - from >= CORE.nap) wake(s, t('☀️ Morning.'));
+  }
+  const due = Math.min(CLUES, Math.floor((s.t - START) / DAY) + 1);
+  if (r.clues + s.clues.filter((c) => c.known).length >= due) return;
+  // Close to home first: the one in this district, if there is one.
+  const c = s.clues.find((x) => !x.known && x.d === s.d) ?? s.clues.find((x) => !x.known);
+  if (!c) return;
+  c.known = true;
+  note(s, 'rumour', t('Heard of a shard signal in {0}', CITY[c.d].name));
+  toast(s, t('📶 The crew picked up a shard signal {0}.', whereRumour(s, c)));
+}
 function runNeeds(s: SimState, dt: number) {
   const r = s.runner;
   // Asleep you burn less; on a host's couch they keep you fed and watered.
@@ -3311,7 +3338,7 @@ export const BACKDOOR_REACH = 1.5;
 /** Everything the backdoor asks for: the whole key, its district, and the hour it opens. */
 export const canEscape = (s: SimState) => s.runner.clues >= shardsNeeded(s) && s.exit.d === s.d && exitOpen(s);
 function escape(s: SimState) {
-  s.result = { kind: 'win', text: bare(s) ? t('You walked out with the shard. Nobody looked twice.') : t('You slipped out of the city after {0} days.', SURVIVE_DAYS) };
+  s.result = { kind: 'win', text: bare(s) ? t('You walked out with the shard. Nobody looked twice.') : t('You slipped out of the city after {0} days.', runDays(s)) };
   note(s, 'end', t('Out through the backdoor'));
 }
 /** The backdoor needs no action press (owner, Dec 2026): once it can let you out, walking into it is the escape (at street level). */
@@ -3347,7 +3374,7 @@ export function tick(s: SimState, dt: number) {
   s.t += dt;
   if (bare(s)) { tickStreet(s, dt); return; }
   if (s.street) runStreet(s);
-  runNeeds(s, dt);
+  if (core(s)) runCore(s); else runNeeds(s, dt);
   runLeads(s);
   runSpread(s);
   // Every morning people have something to share again.

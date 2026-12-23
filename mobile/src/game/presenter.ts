@@ -10,6 +10,7 @@ import { toastCue } from './cues';
 import { sayParts, splitLead } from '../../../src/survival/icons';
 import { CITY } from '../../../src/survival/city';
 import { Pos, dist } from '../../../src/survival/world';
+import { core } from '../../../src/survival/street';
 import { Need, SimState, shardsNeeded, clock, dayOf, district, grid, hearsRadio, hour, huntersHere, torchOn } from '../../../src/survival/sim';
 import { RARITY, type RpgFx } from '../../../src/survival/rpg';
 import type * as Audio from '../../../src/survival/audio';
@@ -264,7 +265,7 @@ export class Presenter {
   /** Shows the waiting day card (the newest day, if two rolled over while you were busy). */
   openDayCard(now: number) {
     if (this.dayPending === null) return;
-    this.dayCard = { id: this.host.nextId(), at: now, ...dayCardText(this.dayPending) };
+    this.dayCard = { id: this.host.nextId(), at: now, ...dayCardText(this.dayPending, core(this.host.s)) };
     this.dayPending = null;
     this.snd.heartbeat(); this.snd.boom(0.5); this.snd.buzz([30, 60, 30]);
     this.host.emit();

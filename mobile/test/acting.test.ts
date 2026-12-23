@@ -14,7 +14,7 @@ import { setAudioPlatform } from '../../src/survival/audio';
 
 setAudioPlatform({ makeContext: () => null, load: () => null, save: () => {}, vibrate: () => {}, onHidden: () => {} });
 const store = (): Store => { const m = new Map<string, string>(); return { get: (k) => m.get(k) ?? null, set: (k, v) => { m.set(k, v); } }; };
-const game = (acting?: 'whole') => new Game(store(), { now: () => 0, setTimeout: () => {} } as never, false, acting);
+const game = (acting?: 'whole' | 'core') => new Game(store(), { now: () => 0, setTimeout: () => {} } as never, false, acting);
 
 describe('acting in the normal game: the app', () => {
   it('every run it plans has acting, and a plain game none', () => {
@@ -30,5 +30,13 @@ describe('acting in the normal game: the app', () => {
     expect(see()).toMatch(/Out of part/); expect(g.hint()).toMatch(/phone by an office/);
     g.s.t = 23 * 60; expect(see()).toMatch(/No part to play/);
     const plain = game(); expect(renderToStaticMarkup(h(GameContext.Provider, { value: plain }, h(Needs)))).not.toMatch(/part/i);
+  });
+  it('cut to the core, the HUD shows no needs and no level, and the days count to three', async () => {
+    const { Hud, Needs } = await import('../src/ui/Hud'), { RewardStrip, CoreStrip } = await import('../src/ui/Rewards'), { dayCardText } = await import('../src/game/dayGoal');
+    const g = game('core'), see = (c: () => unknown) => renderToStaticMarkup(h(GameContext.Provider, { value: g }, h(c as never)));
+    expect(see(Hud)).toMatch(/D1\/3/); expect(see(Needs)).not.toMatch(/Thirst|Hunger|Energy/);
+    expect(see(RewardStrip)).toBe(''); expect(see(CoreStrip)).toBe('');
+    g.s.runner.breath = 40; expect(see(CoreStrip)).toMatch(/Breath/);
+    expect(dayCardText(1, true).title).toBe('DAY 1/3'); expect(dayCardText(1).title).toBe('DAY 1/4');
   });
 });

@@ -2,7 +2,8 @@
 // It is a kind of run setup (`setup.street`), not a fork of the rules: sim.ts asks this module what applies, and nothing
 // here runs in the normal game. `setup.acting` brings parts, checks and openings into the normal game's rules instead. Words (part, check, slip, stale, opening) are defined in CONTEXT.md.
 // Cycles back to sim.ts are `import type` only, so loading order never matters.
-import type { Hunter, Npc, Runner, SimState } from './sim';
+import type { Hunter, Npc, NpcVerb, Runner, SimState, SpotVerb } from './sim';
+import type { Joker } from './jokers';
 import type { RunSetup } from './meta';
 import { rngOf } from './meta';
 import { kitFor, ROOKIE } from './ranks';
@@ -45,6 +46,23 @@ export const STREET = {
   /** After a slip they come no closer than this. */
   stand: 6,
 } as const;
+
+// ---------- cut to the core (`setup.acting === 'core'`) ----------
+/** The normal game with acting in it and less around it: no needs, implants, roofs, drones or tricks with traffic. */
+export const core = (s: { setup?: RunSetup }) => s.setup?.acting === 'core';
+export const CORE = {
+  /** Mornings to live through, and one shard's area on your map at the start of each. */
+  days: 3,
+  /** The hacks that help you hide, get away or find things out. */
+  hacks: ['decoy', 'blackout', 'jacket', 'mask', 'smoke', 'flashbang', 'reveal', 'scan'] as readonly Joker[],
+  /** What nothing needs any more: food and drink, prying in junction boxes, and riding on vans. */
+  spots: new Set<SpotVerb>(['drink', 'search', 'order', 'leftovers', 'soup', 'tap', 'sink', 'restroom', 'jack', 'hitch', 'alarm']),
+  people: new Set<NpcVerb>(['water', 'food']),
+  /** You sleep till this hour; by day no longer than `nap` minutes. */
+  wake: 7, nap: 120,
+} as const;
+/** The hacks this run can turn up, out of `pool`. */
+export const hacksOf = (s: SimState, pool: Joker[]) => (core(s) ? pool.filter((j) => CORE.hacks.includes(j)) : pool);
 
 // ---------- parts ----------
 export type PartPlace = 'cafe' | 'work' | 'sidewalk' | 'park' | 'bench';
@@ -164,6 +182,10 @@ export const bare = (s: SimState) => !!s.setup.street;
 export function startActing(s: SimState) {
   s.street = noStreet();
   s.people.forEach((ns, d) => castParts(CITY[d].grid, ns));
+  if (!core(s)) return;
+  // You start dressed as somebody, fed and rested.
+  s.runner.look = streetLook(s.rng0);
+  s.runner.needs = { thirst: 100, hunger: 100, energy: 100 };
 }
 /** Does anyone dressed as `look` have a part anywhere at this hour? */
 export const hasPart = (look: string, tm: number) => PARTS.some((x) => x.look === look && open(x, hour(tm)));

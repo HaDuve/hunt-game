@@ -10,7 +10,7 @@ import { dollhouse } from '../../../src/survival/dollhouse/look';
 import * as float from '../../../src/survival/dollhouse/bubbles';
 import { CITY, KINDS } from '../../../src/survival/city';
 import { type MapPin, pinFromMap } from '../../../src/survival/gpsPin';
-import { type PartPlace, bare, inPart, partNow, streetSetup } from '../../../src/survival/street';
+import { type PartPlace, CORE, bare, core, inPart, partNow, streetSetup } from '../../../src/survival/street';
 import { STOP_BACK, roadToward, stopBefore } from '../../../src/survival/gpsRoute';
 import { TWIST_MS } from '../ui/ending';
 import { SKILLS } from '../../../src/survival/ranks';
@@ -19,7 +19,7 @@ import { Cell, INDOOR, Pos, SCALE, cellOf, dist } from '../../../src/survival/wo
 import { islandAt, storeysAt } from '../../../src/survival/roofs';
 import { type HitObj, type ObjRef, OBJECT_SPOTS, belongs, clueObject, findObject, objectAt, objectsFor, refOf, silhouette, staticObjects } from '../../../src/survival/hit';
 import {
-  CLUES, checksOn, shardsNeeded, SLEEP_FF, IDLE_FF, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, exitAt, TRAVEL_MIN, VERB_LABEL,
+  CLUES, checksOn, shardsNeeded, SLEEP_FF, IDLE_FF, DURATION, MIN_PER_SEC, MOOD_ICON, runDays, exitAt, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Npc, NpcVerb, SimState, SpotOption,
   colourRivals, rivalColour, dayOf, handSize, TIERS, revealing, pickJoker, useJoker, cancel, clock, rumoured, catchLine, district, endTalk, tier, exitOpen, canEscape, grid, hour, huntersHere, mood, newSim, npcInBed, npcVerbs, queue, spotsNear, roomInReach, fenceHop, leapAt, LEAP_TAP, tick, inChase,
   gpsGoal, goalIcon, inputLocked, onRoof, roofs, rgrid, drive, PEEK, binSide, climbOut, peek, type BinSide, setSprint, sprinting, jokerWait, breathMax, liftable, liftHolds, outOfCharacter,
@@ -860,8 +860,8 @@ export class Game {
     if (r.clues < CLUES && rumoured(s, s.d)) return t('📶 Signal close. Sweep the area');
     if (r.clues < CLUES && s.clues.some((c) => c.known)) return t('No signal here. Check the 🗺️ map');
     if (r.clues < CLUES) return t('Find a lead: a 📌 board, a chat, ☕ café gossip');
-    if (s.exit.d !== s.d) return t('Get to {0} by {1}', CITY[s.exit.d].name, exitAt());
-    return exitOpen(s) ? t('The backdoor is open. Walk through 🚪') : t('Hold out till {0} 🚪', exitAt());
+    if (s.exit.d !== s.d) return t('Get to {0} by {1}', CITY[s.exit.d].name, exitAt(runDays(s)));
+    return exitOpen(s) ? t('The backdoor is open. Walk through 🚪') : t('Hold out till {0} 🚪', exitAt(runDays(s)));
   }
   /** What you're doing right now, for the dock line. */
   doing(): { icon: string; label: string; idle: boolean; stoppable: boolean } {
@@ -1758,7 +1758,7 @@ export class Game {
   introNow(): (IntroFrame & { caption: string; count: number }) | null {
     if (this.screen !== 'intro') return null;
     const f = introFrame(this.introIdx, this.clk.now() - this.introT0, this.reducedMotion, this.introPlace);
-    return { ...f, caption: INTRO_SHOTS[this.introIdx].caption, count: INTRO_SHOTS.length };
+    return { ...f, caption: this.acting === 'core' && INTRO_SHOTS[this.introIdx].id === 'plan' ? t('Find {0} key shards. Survive {1} days. The backdoor opens at {2}.', CLUES, CORE.days, exitAt(CORE.days)) : INTRO_SHOTS[this.introIdx].caption, count: INTRO_SHOTS.length };
   }
   private runIntro(now: number) {
     if (this.screen !== 'intro') return;
@@ -2039,7 +2039,7 @@ export class Game {
     this.saveMeta();
     this.spoils = { settled, cards: [...(this.meta.offer?.cards ?? [])], got: [], result: res.kind };
     const sum = runSummary(s), tally = runTally(s);
-    this.standing = this.board.record({ name: this.meta.you.alias || 'Runner', score: sum.score, level: sum.level, days: Math.min(SURVIVE_DAYS, tally.days), shards: tally.shards, won: res.kind === 'win', close: sum.close, grade: sum.best, seed: this.runSeed }, () => this.emit());
+    this.standing = this.board.record({ name: this.meta.you.alias || 'Runner', score: sum.score, level: sum.level, days: Math.min(runDays(s), tally.days), shards: tally.shards, won: res.kind === 'win', close: sum.close, grade: sum.best, seed: this.runSeed }, () => this.emit());
   }
   /** The board sheet: the shared boards as they load (rows stay null when offline or the backend did not answer). */
   openBoard(kind: BoardKind = 'day') {
@@ -2215,6 +2215,11 @@ export class Game {
   skipTips() { this.tipsOff = true; this.tip = null; this.closeControls(); }
 
   /** What the reward strip under the needs shows. */
+  /** Your breath and running hacks, for the strip of a game cut to its core (no level, cover or score to show). */
+  coreInfo() {
+    const s = this.s;
+    return core(s) ? { breath: s.runner.breath === undefined ? 1 : s.runner.breath / breathMax(s), sprint: sprinting(s), winded: !!s.runner.winded } : null;
+  }
   rewardInfo() {
     const s = this.s, rp = s.rpg;
     if (!rp) return null;
@@ -2267,7 +2272,7 @@ export class Game {
       this.cine = { from: this.cineVal, to: 0.3, t0: now };
       this.flags.cinebars = true;
       this.cues.pulseFx('white');
-      this.cues.beatCard('win', bare(s) ? t('Hidden in plain sight') : t('{0} days · {1} shards', SURVIVE_DAYS, CLUES), 'ESCAPED', '');
+      this.cues.beatCard('win', bare(s) ? t('Hidden in plain sight') : t('{0} days · {1} shards', runDays(s), CLUES), 'ESCAPED', '');
       sfx.fanfare(); sfx.whoosh(2.4); sfx.buzz([30, 60, 30, 60, 120, 60, 200]);
       // Then the score itself turns major and carries you through the debrief.
       this.later(() => { if (this.s.result?.kind === 'win') sfx.music('victory'); }, 4200);

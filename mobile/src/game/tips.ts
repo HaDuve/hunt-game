@@ -3,6 +3,7 @@
 // "seen" set, and asks here which tip fits right now. No React Native, unit-tested through Game (test/game.test.ts).
 import { CAT } from '../../../src/survival/names';
 import { Cell, Pos, SCALE, centre, dist, roomAt } from '../../../src/survival/world';
+import { core } from '../../../src/survival/street';
 import { CLUES, exitAt, PING, SimState, SpotKind, SpotOption, grid, huntersHere, nightK, npcInBed, outfitKnown, torchOn } from '../../../src/survival/sim';
 import { View, tileToCell, toScreen } from '../../../src/survival/render';
 import { localize } from '../../../src/survival/i18n';
@@ -71,6 +72,8 @@ const TIP_TIER: Record<string, 1 | 2 | 3> = {
   fountain: 2, bin: 2, bench: 2, park: 2, shop: 2, cafe: 2, cafeIn: 2, laundry: 2, library: 2, shelter: 2,
   door: 3, fence: 3, gate: 3, subway: 3, van: 3, phone: 3, board: 3, clothes: 3,
 };
+/** Tips a game cut to its core leaves out: they explain food, water, or the longer run. */
+const CORE_NO_TIP = new Set(['fountain', 'cafe', 'exit', 'bin', 'shelter']);
 /** Tips that jump the queue, ignoring cooldowns and the calm wait. */
 export const URGENT = new Set(['hunter', 'ping', 'pingSleep']);
 const TIP_COOLDOWN = { 1: 15, 2: 40, 3: 90 } as const;
@@ -100,7 +103,7 @@ const g = grid(s);
 export function findTip(s: SimState, view: View, mem: TipMemory, now: number): TipPick | null {
 const r = s.runner, g = grid(s);
   // Your first hunter outranks everything and ignores the cooldowns (playtest feedback); 'you' ignores them too.
-  const want = (k: string) => !mem.seen.has(k) && !mem.used.has(k) && (k === 'you' || k === 'hunter' || now - mem.lastAt >= TIP_COOLDOWN[TIP_TIER[k]] * 1000);
+  const want = (k: string) => !(core(s) && CORE_NO_TIP.has(k)) && !mem.seen.has(k) && !mem.used.has(k) && (k === 'you' || k === 'hunter' || now - mem.lastAt >= TIP_COOLDOWN[TIP_TIER[k]] * 1000);
   const urgent = urgentTip(s, view, mem);
   if (urgent) return urgent;
   if (want('you')) return { key: 'you', at: () => s.runner.pos };

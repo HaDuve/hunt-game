@@ -111,6 +111,26 @@ export function RewardStrip() {
   );
 }
 
+/** The strip of a game cut to its core: your breath while it matters, and the hacks still running. */
+export function CoreStrip() {
+  const x = useGame((g) => { const i = g.coreInfo(); return i && { ...i, breath: Math.round(i.breath * 20) / 20, buffs: activeBuffs(g.s).map((b) => ({ j: b.j, left: Math.ceil(b.left / 5) * 5 })) }; });
+  if (!x || !(x.sprint || x.breath < 1 || x.buffs.length)) return null;
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(8), height: u(20) }}>
+      <View accessible accessibilityLabel={t('Breath {0} percent', Math.round(x.breath * 100))} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: u(3) }}>
+        <Icon e="hop" size="xs" color={x.winded ? T.danger : T.cyan} />
+        <View style={[well(6), { flex: 1, height: u(11), padding: u(2) }]}><Fill k={x.breath} tone={x.winded ? T.danger : T.cyan} /></View>
+      </View>
+      {x.buffs.map((b) => (
+        <Info key={b.j} hint={{ title: JOKER_DEFS[b.j].name, sub: t('{0} left', fmtLeft(b.left)), icon: JOKER_DEFS[b.j].icon, tone: T.amber, text: JOKER_DEFS[b.j].text }} label={t('{0}, {1} left', JOKER_DEFS[b.j].name, fmtLeft(b.left))} style={{ flexDirection: 'row', alignItems: 'center', gap: u(2) }}>
+          <Icon e={JOKER_DEFS[b.j].icon} size="xs" color={T.amber} />
+          <Text style={[type.num('xs', '800'), tabular, { color: T.amber }]}>{fmtLeft(b.left)}</Text>
+        </Info>
+      ))}
+    </View>
+  );
+}
+
 /** Sparks flung out on a level-up: even angles, a little jitter, two sizes (fixed, so every burst looks the same). */
 const SPARKS = Array.from({ length: 18 }, (_, i) => {
   const a = (i / 18) * Math.PI * 2 + (i % 3) * 0.11, d = 120 + ((i * 37) % 5) * 26;

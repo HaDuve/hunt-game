@@ -6,7 +6,7 @@ import { SimPool, type Run } from './simPool';
 
 const runs = Number(process.argv[2] ?? 200), base = Number(process.argv[3] ?? 1);
 if (!(runs > 0) || Number.isNaN(base)) throw new Error('usage: npm run acting -- [runs] [seedBase]');
-const VERSIONS: Record<string, Acting | undefined> = { normal: undefined, whole: 'whole' };
+const VERSIONS: Record<string, Acting | undefined> = { normal: undefined, whole: 'whole', core: 'core' };
 const pool = await SimPool.open();
 const mean = (xs: number[]) => (xs.reduce((a, b) => a + b, 0) / xs.length).toFixed(1);
 const table: Record<string, Record<string, string>> = {};

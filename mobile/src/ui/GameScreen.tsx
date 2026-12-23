@@ -11,7 +11,7 @@ import { Hud, Needs } from './Hud';
 import { Dock, DockFrame } from './Dock';
 import { CityMap, Jokers, Log, Overview, ShotPause } from './Overlays';
 import { Effects } from './Effects';
-import { BoardSheet, LevelUp, Pops, RewardStrip } from './Rewards';
+import { BoardSheet, LevelUp, Pops, RewardStrip, CoreStrip } from './Rewards';
 import { Brief, Lineup, Result, Spoils, Title } from './Covers';
 import { StreetHud, StreetResult } from './StreetTest';
 import { HideoutCaptions, IntroShots } from './Intro';
@@ -108,8 +108,8 @@ export function GameScreen() {
       <Animated.View pointerEvents={hudOut ? 'none' : 'box-none'} style={[{ position: 'absolute', top: u(ins.top + 8), alignSelf: 'center', width: u(col), gap: u(5) }, slide(true)]}
         onLayout={(e) => setHudB(e.nativeEvent.layout.y + e.nativeEvent.layout.height)}>
         {DOLL
-          ? <View style={[plate(), { paddingTop: u(7), paddingBottom: u(8), paddingHorizontal: u(9), gap: u(6) }]}>{ui.test ? <StreetHud /> : <><Hud /><Needs /><RewardStrip /></>}</View>
-          : ui.test ? <StreetHud /> : <><Hud /><Needs /><RewardStrip /></>}
+          ? <View style={[plate(), { paddingTop: u(7), paddingBottom: u(8), paddingHorizontal: u(9), gap: u(6) }]}>{ui.test ? <StreetHud /> : <><Hud /><Needs /><RewardStrip /><CoreStrip /></>}</View>
+          : ui.test ? <StreetHud /> : <><Hud /><Needs /><RewardStrip /><CoreStrip /></>}
       </Animated.View>
       <Animated.View pointerEvents={hudOut ? 'none' : 'box-none'} style={[{ position: 'absolute', bottom: u(ins.bottom + 8), alignSelf: 'center', width: u(col) }, slide(false)]}
         onLayout={(e) => { setDockT(e.nativeEvent.layout.y); if (frame) setToolsH(e.nativeEvent.layout.height / k - frame.stage - (frame.row || 7)); }}>

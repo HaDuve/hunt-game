@@ -1,7 +1,7 @@
 // The opening (intro and hideout, played in the 3D world) and the end-of-run debrief (decision 66).
 import { CITY } from './city';
 import * as sfx from './audio';
-import { CLUES, CatchScene, exitAt, LogEntry, SURVIVE_DAYS, SimState, clock, dayOf, hour } from './sim';
+import { CLUES, CatchScene, exitAt, runDays, LogEntry, SURVIVE_DAYS, SimState, clock, dayOf, hour } from './sim';
 import { t, localize } from './i18n';
 
 export const esc = (tm: string) => tm.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
@@ -353,7 +353,7 @@ export type Debrief = {
 /** Days survived and shards found: the debrief's first two numbers and the personal bests. */
 export function runTally(s: SimState): { days: number; shards: number } {
   const d = dayOf(s.t) - 1;
-  return { days: s.result?.kind === 'win' || d >= SURVIVE_DAYS ? Math.max(SURVIVE_DAYS, d) : d, shards: s.runner.clues };
+  return { days: s.result?.kind === 'win' || d >= runDays(s) ? Math.max(runDays(s), d) : d, shards: s.runner.clues };
 }
 
 /** The end screen as data: one scene, whether it was fair, and what to try next run. */
@@ -398,7 +398,7 @@ export function debriefData(s: SimState): Debrief {
   });
   const rt = runTally(s);
   const stats = [
-    { value: rt.days >= SURVIVE_DAYS ? String(rt.days) : `${rt.days}/${SURVIVE_DAYS}`, label: t('days'), icon: 'calendar' },
+    { value: rt.days >= runDays(s) ? String(rt.days) : `${rt.days}/${runDays(s)}`, label: t('days'), icon: 'calendar' },
     { value: `${rt.shards}/${CLUES}`, label: t('shards'), icon: 'shard' },
     { value: String(spots.length), label: t('spotted'), icon: 'eye' },
     { value: `${(chaseMin / 60).toFixed(1)}h`, label: t('on the run'), icon: 'hourglass' },

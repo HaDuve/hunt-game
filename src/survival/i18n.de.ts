@@ -2103,4 +2103,13 @@ export const DE: Record<string, string> = {
   "Your part now: 🧹 sweep any sidewalk": "Deine Rolle jetzt: 🧹 irgendeinen Gehweg fegen",
   "Your part now: a 🌳 park": "Deine Rolle jetzt: ein 🌳 Park",
   "Your part now: a 🪑 bench or a park": "Deine Rolle jetzt: eine 🪑 Bank oder ein Park",
+  "📶 The crew picked up a shard signal {0}.": "📶 Die Crew hat ein Splittersignal aufgefangen: {0}.",
+  "Find {0} key shards. Survive {1} days. The backdoor opens at {2}.": "Finde {0} Schlüsselsplitter. Überlebe {1} Tage. Die Hintertür öffnet um {2}.",
+  "Act your part when a hunter checks you": "Spiel deine Rolle, wenn dich ein Jäger prüft",
+  "Get the first shard": "Hol den ersten Splitter",
+  "Find a bed before night": "Finde vor der Nacht ein Bett",
+  "Get the second shard": "Hol den zweiten Splitter",
+  "Change your look when they know it": "Wechsle dein Aussehen, wenn sie es kennen",
+  "Get the last shard": "Hol den letzten Splitter",
+  "One last night to survive": "Noch eine Nacht überleben",
 };

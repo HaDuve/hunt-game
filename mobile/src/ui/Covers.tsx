@@ -33,7 +33,7 @@ import { HoldButton } from './HoldButton';
 import { MAP_INK } from './mapInk';
 import { MapHotspots, districtCard } from './MapHotspots';
 import { GoalTrack, goalHint } from './GoalTrack';
-import { clock, CLUES, SURVIVE_DAYS } from '../../../src/survival/sim';
+import { clock, CLUES, runDays } from '../../../src/survival/sim';
 import { t, localize, lower } from '../../../src/survival/i18n';
 
 export const fill = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 } as const;
@@ -612,7 +612,7 @@ export function Result({ insets }: { insets: { top: number; bottom: number } }) 
       {next.leak ? <Animated.View style={binShort(delay())}><LeakRow crew={next.crew} ng={next.ng} /></Animated.View> : null}
       <Animated.View style={[{ flexDirection: 'row', gap: u(6), marginTop: u(4) }, binShort(delay())]}>
         {d.stats.map((x, i) => { const up = (next.best as Record<string, number | undefined>)[x.label]; return (
-          <Info key={x.label} pad hint={RESULT_STAT_HINT(x.label, x.value, up)} label={`${x.value} ${x.label}${up ? t(', {0} over your best', up) : ''}`} style={{ flex: 1 }}>
+          <Info key={x.label} pad hint={RESULT_STAT_HINT(x.label, x.value, runDays(g.s), up)} label={`${x.value} ${x.label}${up ? t(', {0} over your best', up) : ''}`} style={{ flex: 1 }}>
             <CountStat value={x.value} label={x.label} icon={x.icon} i={i} up={up} />
           </Info>
         ); })}
@@ -795,10 +795,10 @@ function NoteChip({ n }: { n: DebriefNote }) {
   );
 }
 /** What each of the case file's four numbers means. */
-const RESULT_STAT_HINT = (label: string, value: string, up?: number): HintBody => {
+const RESULT_STAT_HINT = (label: string, value: string, days: number, up?: number): HintBody => {
   const best: [string, string][] = up ? [['star', t('{0} over your best', up)]] : [];
   switch (label) {
-    case 'days': return { title: t('Days survived'), sub: value, icon: 'calendar', tone: T.amber, text: t('Last {0} days and the backdoor out of the city can open.', SURVIVE_DAYS), rows: best };
+    case 'days': return { title: t('Days survived'), sub: value, icon: 'calendar', tone: T.amber, text: t('Last {0} days and the backdoor out of the city can open.', days), rows: best };
     case 'shards': return { title: t('Data shards'), sub: value, icon: 'shard', tone: T.cyan, text: t('Pieces of the evidence. All {0} open the backdoor out.', CLUES), rows: best };
     case 'spotted': return { title: t('Times spotted'), sub: value, icon: 'eye', tone: T.coral, text: t('How often a hunter saw you. Each sighting puts them on your trail.') };
     default: return { title: t('Time on the run'), sub: value, icon: 'hourglass', tone: T.coral, text: t('Hours with a hunter chasing you, all chases together.') };

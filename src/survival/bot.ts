@@ -1,5 +1,6 @@
 // A bot that plays the survival sim like a decent but imperfect human, for balance runs.
 // It only uses what a player can see: tiles in view, its own needs, the clock, and the HUD.
+import { core } from './street';
 import { actNow } from './streetBot';
 import { pickSkill, runSummary, skillOffer } from './rpg';
 import {
@@ -294,7 +295,7 @@ function think(s: SimState, m: Mind, stats: RunStats) {
     if (N.hunger < 25 || r01(m) < 0.3) return set('hunger', { kind: 'spot', at: nearestPos(r.pos, BINS[d]), spot: 'bin', verb: 'search' });
   }
   // 5. Sleep: a friend's couch if we can get one, else a bench or park.
-  if (N.energy < 25 || (night && N.energy < 65)) {
+  if (N.energy < 25 || (night && (N.energy < 65 || core(s)))) {
     if (busyWith('sleep')) return;
     const host = nearest(r.pos, people.filter((p) => p.stock.couch > 0 && (npcVerbs(s, p).includes('couch') || npcVerbs(s, p).includes('chat')) && (hour(s.t) >= 20 || hour(s.t) < 6) && (mood(s, p) === 'loyal' || mood(s, p) === 'friendly' || mood(s, p) === 'tired')));
     if (host && dist(host.pos, r.pos) < 30) return set('sleep', { kind: 'npc', npc: host.id, verb: 'couch' });
