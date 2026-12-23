@@ -109,11 +109,11 @@ const PART_CHIP = {
   out: { tone: T.muted, icon: 'eye', title: N_('Out of part'), text: N_('A hunter who checks you now gets suspicious. Do what people dressed like you do.') },
   off: { tone: T.muted, icon: 'moon', title: N_('No part to play'), text: N_('Your outfit has nothing to do now, or they know it. Hunters notice you by how close you are.') },
 } as const;
-export function PartChip({ part }: { part: keyof typeof PART_CHIP }) {
+export function PartChip({ part, size = 28 }: { part: keyof typeof PART_CHIP; size?: number }) {
   const p = PART_CHIP[part], lit = part === 'in' || part === 'stale';
   return (
     <Info hint={{ title: t(p.title), icon: p.icon, tone: p.tone, text: t(p.text) }} label={t(p.title)}>
-      <View style={[token(28, p.tone), lit ? { boxShadow: `0 0 ${u(10)}px ${p.tone}` } : null]}><Icon e={p.icon} size="md" color={p.tone} /></View>
+      <View style={[token(size, p.tone), lit ? { boxShadow: `0 0 ${u(10)}px ${p.tone}` } : null]}><Icon e={p.icon} size="md" color={p.tone} /></View>
     </Info>
   );
 }
@@ -157,6 +157,7 @@ export function Needs() {
         </Info>
         <Text style={font('sm', '700', { color: hot ? T.dangerSoft : T.ink, flexShrink: 1 })} numberOfLines={1}>{lookName}</Text>
       </View>
+      {n.part ? <PartChip part={n.part} size={24} /> : null}
       <View style={{ flex: 1, flexDirection: 'row', gap: u(10), minWidth: 0 }}>
         {n.needs.map(([icon, name, x]) => (
           <Info key={icon} hint={needHint(icon, name, x)} label={needLabel(name, x)} style={{ flex: 1, minWidth: 0 }}>

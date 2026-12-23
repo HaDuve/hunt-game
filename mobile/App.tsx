@@ -25,17 +25,13 @@ export default function App() {
       // Chakra Petch + IBM Plex Mono; never rejects: on failure or timeout the system fonts stay (decision 155).
       await loadFonts(); // (the store is loaded already: index.ts)
       setupSound();
-      // Test versions (decision 207) have their own web links: `?test=street`, and `?test=whole`, the normal game with acting
-      // in it, whose saves are kept apart. A page that can't carry a query says it on <html data-test>.
-      const test = Platform.OS === 'web' ? new URLSearchParams(window.location.search).get('test') ?? document.documentElement.dataset.test : undefined;
-      const acting = test === 'whole' ? test : undefined;
-      const store = acting ? { get: (k: string) => storage.get(`${acting}.${k}`), set: (k: string, v: string) => storage.set(`${acting}.${k}`, v) } : storage;
-      const g = new Game(store, undefined, finePointerNow(), acting);
+      const g = new Game(storage, undefined, finePointerNow());
       // Window lost focus or the app went to the background: pause the run (its sound stops in setupSound).
       onAway((away) => { if (away) g.away(); });
       // Test hook for headless checks (same shape as the browser build's window.__game).
       if (Platform.OS === 'web') Object.assign(window, { __game: g, __city: CITY, __roofs: roofs });
-      if (test === 'street') g.startStreet();
+      // The street test (decision 207) has its own web link and nothing else: `?test=street`.
+      if (Platform.OS === 'web' && new URLSearchParams(window.location.search).get('test') === 'street') g.startStreet();
       setGame(g);
     })();
     // Phones play in portrait (one-handed); tablets turn freely.

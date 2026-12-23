@@ -1,6 +1,7 @@
 // The street test (decision 207): one district, one day, one shard, one exit, to find out whether acting the part is fun.
-// It is a kind of run setup (`setup.street`), not a fork of the rules: sim.ts asks this module what applies, and nothing
-// here runs in the normal game. `setup.acting` brings parts, checks and openings into the normal game's rules instead. Words (part, check, slip, stale, opening) are defined in CONTEXT.md.
+// Parts, checks and openings are part of the normal game too (decision 208): `checksOn` in sim.ts says when they apply. The
+// street test itself (`setup.street`, `bare`) is a kind of run setup, not a fork of the rules: sim.ts asks this module.
+// Words (part, check, slip, stale, opening) are defined in CONTEXT.md.
 // Cycles back to sim.ts are `import type` only, so loading order never matters.
 import type { Hunter, Npc, Runner, SimState } from './sim';
 import type { RunSetup } from './meta';

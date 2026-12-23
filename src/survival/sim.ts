@@ -531,7 +531,7 @@ export type SimState = {
   nextSpread: number;
   toasts: Toast[];
   result: null | { kind: 'win' | 'caught' | 'collapsed' | 'late'; text: string; by?: number };
-  /** The street test's own state (street.ts, decision 207). Absent in the normal game. */
+  /** What acting your part is made of (street.ts, decisions 207, 208): checks, stale places, what the last one said. */
   street?: Street;
   /** The run plan (districts, start, nemesis, contacts) and the perks you brought. */
   setup: RunSetup;
@@ -624,8 +624,8 @@ function unhide(s: SimState) {
   toast(s, t('You climb out of the dumpster.'));
 }
 export const outOfCharacter = (s: SimState) => s.runner.look === 'hacker' || s.t < s.runner.oocUntil || onRoof(s);
-/** Whether hunters check you now (street.ts), in place of suspicion by distance. Always in the street test. With acting in
- *  the normal game: while your outfit still works and has something to do at this hour; else (at night, in hacker gear,
+/** Whether hunters check you now (street.ts), in place of suspicion by distance. Always in the street test. In the
+ *  normal game: while your outfit still works and has something to do at this hour; else (at night, in hacker gear,
  *  known, seen doing something odd, asleep, on a roof) the old rules hold. */
 export function checksOn(s: SimState): boolean {
   if (!s.street) return false;
@@ -884,7 +884,7 @@ export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()
   s.result = null;
   applyPerks(s, setup.perks);
   if (setup.street) { dressStreet(s); return s; }
-  if (setup.acting) startActing(s);
+  startActing(s);
   makeRivals(s);
   s.rpg = newRpg(seed);
   dealContracts(s, 1);

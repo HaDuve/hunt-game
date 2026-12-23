@@ -17,13 +17,12 @@ for (const [env, value] of Object.entries(workerData.knobs as Record<string, obj
 }
 
 /** MIX: random four of all the districts, random start and wiring (decision 79), with `perks` brought along. */
-function setupOf({ mix, seed, acting }: RunTask) {
+function setupOf({ mix, seed }: RunTask) {
   if (!mix) return undefined;
   const meta = { ...newMeta(), unlocked: KINDS.map((k) => k.key), perks: mix.perks as PerkKey[] };
   meta.loadout = meta.perks;
   meta.slots = 3;
-  const setup = planRun(meta, seed);
-  return acting ? { ...setup, acting } : setup;
+  return planRun(meta, seed);
 }
 function levels(seed: number): Levels {
   const ups: number[] = [], xp: Record<string, number> = {};

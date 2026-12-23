@@ -194,7 +194,8 @@ describe('the suspicion tail: a lone figure in the widened ping area (decision 1
   /** A hunter in plain sight 7 tiles off, nobody else around, a ping on you `ago` minutes back. You're in a local's clothes. */
   const setup = (ago = 5, off = 0) => {
     const s = newSim(21), g = grid(s), r = s.runner;
-    s.t = START + 4 * 60;
+    // 07:00 the next day: no outfit has a part to play yet, so hunters go by what they see (decision 208).
+    s.t = START + 23 * 60;
     const h = s.hunters.filter((x) => x.district === s.d)[0];
     s.hunters = [h];
     r.look = 'worker'; r.oocUntil = 0; s.knownLook = null;

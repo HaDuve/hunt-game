@@ -1,4 +1,4 @@
-// Acting in the normal game, in the app: the whole campaign is there, its tips come first, and nothing reaches the shared board.
+// Acting in the normal game, in the app (decision 208): the HUD and the hint line say what your part is.
 import { describe, expect, it, vi } from 'vitest';
 import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -14,21 +14,15 @@ import { setAudioPlatform } from '../../src/survival/audio';
 
 setAudioPlatform({ makeContext: () => null, load: () => null, save: () => {}, vibrate: () => {}, onHidden: () => {} });
 const store = (): Store => { const m = new Map<string, string>(); return { get: (k) => m.get(k) ?? null, set: (k, v) => { m.set(k, v); } }; };
-const game = (acting?: 'whole') => new Game(store(), { now: () => 0, setTimeout: () => {} } as never, false, acting);
+const game = () => new Game(store(), { now: () => 0, setTimeout: () => {} } as never);
 
 describe('acting in the normal game: the app', () => {
-  it('every run it plans has acting, and a plain game none', () => {
-    const g = game('whole'); expect(g.s.street).toBeTruthy();
-    g.nextRun(); expect(g.setup.acting).toBe('whole'); expect(g.s.street).toBeTruthy();
-    const plain = game(); expect(plain.setup.acting).toBeUndefined(); expect(plain.s.street).toBeUndefined();
-  });
   it('the HUD says whether you are in part, and the hint says where to go', async () => {
     const { Needs } = await import('../src/ui/Hud');
-    const g = game('whole'), see = () => renderToStaticMarkup(h(GameContext.Provider, { value: g }, h(Needs)));
+    const g = game(), see = () => renderToStaticMarkup(h(GameContext.Provider, { value: g }, h(Needs)));
     g.s.runner.look = 'worker'; g.s.runner.oocUntil = 0; g.s.t = 9 * 60;
     g.s.runner.needs = { thirst: 90, hunger: 90, energy: 90 };
     expect(see()).toMatch(/Out of part/); expect(g.hint()).toMatch(/phone by an office/);
     g.s.t = 23 * 60; expect(see()).toMatch(/No part to play/);
-    const plain = game(); expect(renderToStaticMarkup(h(GameContext.Provider, { value: plain }, h(Needs)))).not.toMatch(/part/i);
   });
 });

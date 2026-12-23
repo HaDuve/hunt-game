@@ -1,8 +1,7 @@
 // What simPool.ts asks its workers to play.
-import type { Acting } from '../src/survival/meta';
 import type { StreetStyle } from '../src/survival/streetBot';
 
-export type RunTask = { kind: 'run'; seed: number; maxDays?: number; joker?: string; mix?: { perks: string[] }; /** Acting in the normal game (street.ts). */ acting?: Acting };
+export type RunTask = { kind: 'run'; seed: number; maxDays?: number; joker?: string; mix?: { perks: string[] } };
 /** Copy the run at the start of each of `days`, then play that day holding each of `jokers`. */
 export type DaysTask = { kind: 'days'; seed: number; days: number[]; jokers: string[] };
 /** A whole run, watched for when it levels up and what the XP came from. */

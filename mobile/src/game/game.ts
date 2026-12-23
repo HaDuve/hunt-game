@@ -10,11 +10,11 @@ import { dollhouse } from '../../../src/survival/dollhouse/look';
 import * as float from '../../../src/survival/dollhouse/bubbles';
 import { CITY, KINDS } from '../../../src/survival/city';
 import { type MapPin, pinFromMap } from '../../../src/survival/gpsPin';
-import { type PartPlace, bare, inPart, partNow, streetSetup } from '../../../src/survival/street';
+import { type PartPlace, bare, inPart, partNow, partOption, streetSetup } from '../../../src/survival/street';
 import { STOP_BACK, roadToward, stopBefore } from '../../../src/survival/gpsRoute';
 import { TWIST_MS } from '../ui/ending';
 import { SKILLS } from '../../../src/survival/ranks';
-import { type Acting, Appearance, Escapee, HOODS, Meta, NemesisRec, Reward, RunSetup, Settled, addHelp, claim, cleanAlias, finalePending, newAlias, newGamePlus, planRun, rivalCrew, settle, typingAlias } from '../../../src/survival/meta';
+import { Appearance, Escapee, HOODS, Meta, NemesisRec, Reward, RunSetup, Settled, addHelp, claim, cleanAlias, finalePending, newAlias, newGamePlus, planRun, rivalCrew, settle, typingAlias } from '../../../src/survival/meta';
 import { Cell, INDOOR, Pos, SCALE, cellOf, dist } from '../../../src/survival/world';
 import { islandAt, storeysAt } from '../../../src/survival/roofs';
 import { type HitObj, type ObjRef, OBJECT_SPOTS, belongs, clueObject, findObject, objectAt, objectsFor, refOf, silhouette, staticObjects } from '../../../src/survival/hit';
@@ -399,12 +399,11 @@ export class Game {
   private last = 0;
   private deployTimer = 0;
 
-  constructor(store: Store, private clk: Clock = { now: () => performance.now(), setTimeout: (f, ms) => setTimeout(f, ms) }, private finePointer = false, readonly acting?: Acting) {
-    // A test version has its own saves (App.tsx) and never touches the shared boards.
-    this.board = acting ? new Board(store, '') : new Board(store);
+  constructor(store: Store, private clk: Clock = { now: () => performance.now(), setTimeout: (f, ms) => setTimeout(f, ms) }, private finePointer = false) {
+    this.board = new Board(store);
     this.profile = new Profile(store, finePointer);
     this.runSeed = this.newSeed();
-    this.setup = this.plan();
+    this.setup = planRun(this.meta, this.runSeed);
     this.s = newSim(this.runSeed, this.setup);
     setLang(this.settings.lang);
     chooseLook(this.settings.look);
@@ -414,7 +413,6 @@ export class Game {
     this.registerBusy();
   }
 
-  private plan(): RunSetup { const plan = planRun(this.meta, this.runSeed); return this.acting ? { ...plan, acting: this.acting } : plan; }
   /** The busy states (busy.ts). Everything reads `this.s` live, so a new run needs no new registration. */
   private registerBusy() {
     const b = this.busy;
@@ -1029,8 +1027,8 @@ export class Game {
     const spot = (at: Pos, only: ObjRef | 'floor') => {
       if (go) {
         const open = this.spotMenu(at, true, only);
-        // Street test: tapping the place you already stand at is the one press that starts your part.
-        const one = open && s.street && cellOf(at).x === cellOf(s.runner.pos).x && cellOf(at).y === cellOf(s.runner.pos).y ? this.onlyChoice(this.spotItems(at, only)) : null;
+        // Tapping the place you already stand at is the one press that starts your part, if there is nothing else to do.
+        const one = open && (bare(s) || partOption(s, at)) && cellOf(at).x === cellOf(s.runner.pos).x && cellOf(at).y === cellOf(s.runner.pos).y ? this.onlyChoice(this.spotItems(at, only)) : null;
         if (one) this.pickItem(one);
         return open;
       }
@@ -2124,14 +2122,14 @@ export class Game {
     this.spoils = null; this.finale = null; this.started = false;
     if (newPlayer) this.tipsOff = false;
     this.runSeed = this.newSeed();
-    this.setup = this.plan();
+    this.setup = planRun(this.meta, this.runSeed);
     this.loadRun(this.runSeed, this.setup);
     setRunnerHood(HOODS[this.meta.you.hood]?.c);
   }
   nextRun() {
     this.spoils = null; this.started = false;
     this.runSeed = this.newSeed();
-    this.setup = this.plan();
+    this.setup = planRun(this.meta, this.runSeed);
     this.loadRun(this.runSeed, this.setup);
     sfx.startDrone();
     // Back to the title after every run (owner request, decision 152): ▶ there goes on to the briefing (or the ending, or a pick still open).
