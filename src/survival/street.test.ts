@@ -167,6 +167,18 @@ describe('checks, slips and stale places (#191)', () => {
     expect(s.log.some((e) => e.kind === 'spotted')).toBe(true);
     expect(s.street!.tally.slips.place).toBe(2);
   });
+  it('a hunter who saw you slip checks again 20 minutes after the verdict', () => {
+    const s = quiet('worker', 14); s.runner.pos = { ...grid(s).spots('.')[0] };
+    const h = bring(s); run(s, STREET.check + 1);
+    const due = h.recheckAt!; let again = 0;
+    run(s, STREET.recheck + 4, () => { if (!again && h.check) again = h.check.since; });
+    expect(again).toBeGreaterThanOrEqual(due); expect(again - due).toBeLessThan(1);
+  });
+  it('standing where your part fits without playing it says so, and does not blame the place', () => {
+    const s = quiet('worker', 14); play(s, row('worker', 'cafe')); s.runner.idle = null;
+    const h = bring(s); run(s, STREET.check + 1);
+    expect(h.slip?.k).toBe('idle');
+  });
   it('a pass in between resets the count', () => {
     const s = quiet('worker', 14); s.runner.pos = { ...grid(s).spots('.')[0] };
     let h = bring(s); run(s, STREET.check + 1); expect(s.street!.fails).toBe(1);

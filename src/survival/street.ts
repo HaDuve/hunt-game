@@ -96,8 +96,8 @@ export function partState(s: SimState): 'in' | 'stale' | 'out' {
 
 // ---------- the run ----------
 /** What gave you away. */
-export type Slip = 'walk' | 'place' | 'stale' | 'sprint' | 'shard';
-export const SLIP_ICON: Record<Slip, string> = { walk: 'steps', place: 'pin', stale: 'hourglass', sprint: 'bolt', shard: 'shard' };
+export type Slip = 'walk' | 'idle' | 'place' | 'stale' | 'sprint' | 'shard';
+export const SLIP_ICON: Record<Slip, string> = { walk: 'steps', idle: 'mask', place: 'pin', stale: 'hourglass', sprint: 'bolt', shard: 'shard' };
 export type Street = {
   /** Places where you passed a check, until you have been `STREET.fresh` tiles away. */
   stale: { place: PartPlace; at: Pos }[];
@@ -188,7 +188,7 @@ export function dressStreet(s: SimState) {
   const starts = walks.filter((p) => safe(p) && beside(now)(p));
   r.pos = { ...far(starts.length ? starts : walks, STREET.startAway) }; r.path = [];
   s.exit = { d: s.d, at: far(walks.filter(beside(main)), STREET.exitAway) };
-  s.street = { stale: [], checker: null, lullUntil: 0, fails: 0, tally: { checks: 0, passes: 0, slips: { walk: 0, place: 0, stale: 0, sprint: 0, shard: 0 }, staleChecks: 0 }, last: null };
+  s.street = { stale: [], checker: null, lullUntil: 0, fails: 0, tally: { checks: 0, passes: 0, slips: { walk: 0, idle: 0, place: 0, stale: 0, sprint: 0, shard: 0 }, staleChecks: 0 }, last: null };
 }
 /** Where a city person heads in the street test: a cleaner keeps to the sidewalk of the street they are on. */
 export function streetGoal(s: SimState, n: Npc, goal: Pos): Pos {
@@ -224,7 +224,9 @@ function exposed(s: SimState, sprinting: boolean): Slip | null {
 export function slipNow(s: SimState): Slip | null {
   const row = inPart(s);
   if (row) return isStale(s, row.place) ? 'stale' : null;
-  return moving(s.runner) || s.runner.queue.length ? 'walk' : 'place';
+  if (moving(s.runner) || s.runner.queue.length) return 'walk';
+  // Standing about where and when your part fits, without playing it, is not the place's fault.
+  return partAt(grid(s), s.runner.look, s.runner.pos, s.t) ? 'idle' : 'place';
 }
 const says = (s: SimState, h: Hunter, say: string) => toast(s, '', h.pos, { kind: 'hunter', id: h.id }, say);
 function slipped(s: SimState, h: Hunter, k: Slip) {
@@ -283,7 +285,8 @@ export function watch(s: SimState, h: Hunter, sees: boolean, d: number, dt: numb
     if (sees) { h.target = d > STREET.stand ? { ...s.runner.pos } : { ...h.pos }; h.giveUpAt = s.t + STREET.recheck; if (d <= STREET.stand) h.path = []; }
     if (h.mode === 'patrol') { h.recheckAt = undefined; h.suspicion = 0; return; }
   }
-  if (near && st.checker === null && s.t >= st.lullUntil && s.t >= (h.recheckAt ?? 0)) {
+  // The quiet after a verdict is for the others: whoever saw you slip is back on their own time.
+  if (near && st.checker === null && s.t >= (h.recheckAt ?? st.lullUntil)) {
     st.checker = h.id; st.tally.checks++;
     if (slipNow(s) === 'stale') st.tally.staleChecks++;
     h.check = { since: s.t, seenAt: s.t }; h.recheckAt = undefined; h.path = []; h.slip = undefined;

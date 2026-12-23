@@ -1656,7 +1656,7 @@ export class Game {
     const s = this.s, st = s.street;
     if (!st || !this.started || s.result) return;
     const aim = s.runner.clues >= shardsNeeded(s) ? s.exit.at : s.clues[0]?.at;
-    if (aim && this.streetAim !== aim) { this.streetAim = aim; this.gpsPin = { d: s.d, at: { x: aim.x + 0.5, y: aim.y + 0.5 }, walk: { ...aim } }; }
+    if (aim && (this.streetAim !== aim || !this.gpsPin)) { this.streetAim = aim; this.gpsPin = { d: s.d, at: { x: aim.x + 0.5, y: aim.y + 0.5 }, walk: { ...aim } }; }
     // A check runs at normal speed: it is only 3 seconds, and it is the game.
     if (st.checker !== null && this.speed > 1) this.speed = 1;
   }

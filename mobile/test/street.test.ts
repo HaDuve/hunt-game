@@ -9,7 +9,7 @@ vi.mock('react-native-reanimated', async () => (await import('./rn-mock')).reani
 vi.mock('react-native-svg', async () => (await import('./rn-mock')).svg());
 vi.mock('../src/ui/Portrait', async () => (await import('./rn-mock')).portrait());
 
-import { CINE, Game, type Store } from '../src/game/game';
+import { CINE, Game, type PadBtn, type Store } from '../src/game/game';
 import { GameContext } from '../src/ui/useGame';
 import { grid } from '../../src/survival/sim';
 import { PARTS, partState, placesFor } from '../../src/survival/street';
@@ -74,6 +74,13 @@ describe('street test: starting', () => {
   });
 });
 
+describe('street test: the way', () => {
+  it('leads to the shard, and comes back if you clear it', () => {
+    clk.advance(200, g); const at = g.gpsPin?.walk; expect(at).toEqual(g.s.clues[0].at);
+    g.gpsPin = null; clk.advance(100, g); expect((g as Game).gpsPin?.walk).toEqual(at);
+  });
+});
+
 describe('street test: one press starts the part', () => {
   it('every outfit, at every place of its parts, with nothing nearer getting in the way', () => {
     atPlace(); const s = g.s, r = s.runner, met = new Set<string>(), bad: string[] = [];
@@ -91,6 +98,11 @@ describe('street test: one press starts the part', () => {
   it.each(['tap', 'interact'] as const)('a %s on where you stand', (how) => {
     atPlace(); const c = tileToCell(g.s.runner.pos), p = toScreen(g.view, c.x, c.y);
     g.tap(p.x, p.y, how); clk.advance(400, g);
+    expect(partState(g.s)).toBe('in');
+  });
+  it('Ⓐ on a controller', () => {
+    atPlace(); const pad = { x: 0, y: 0, down: new Set<PadBtn>(), name: 'Xbox Wireless Controller' }; g.padSource = () => pad;
+    pad.down = new Set(['a']); clk.advance(40, g); pad.down = new Set(); clk.advance(400, g);
     expect(partState(g.s)).toBe('in');
   });
   it('a second press does not end it', () => { atPlace(); g.act(); clk.advance(400, g); g.act(); clk.advance(400, g); expect(partState(g.s)).toBe('in'); });
@@ -115,7 +127,16 @@ describe('street test: the first-time tips', () => {
     atPlace(); g.startStreet(); clk.advance(3000, g); expect(g.tip).toBeNull();
     g = new Game(store, clk); g.setLayout(390, 844, 90, 700); g.startStreet(); clk.advance(3000, g); expect(g.tip).toBeNull();
   });
-  it('only ever shows its own three', () => {
+  it('each comes at its first time, and a check goes before the other two', () => {
+    atPlace(); const s = g.s, x = s.hunters[0], shown: (string | undefined)[] = [];
+    g.profile.streetTipsSeen.clear();
+    const next = () => { clk.advance(400, g); shown.push(g.tip?.key); if (g.tip) g.dismissTip(); };
+    check(); x.openUntil = s.t + 60; next(); // all three are due
+    s.street!.checker = null; x.check = undefined; x.openUntil = s.t + 60; next();
+    x.openUntil = undefined; x.pos = { x: 2, y: 2 }; next(); next();
+    expect(shown).toEqual(['check', 'opening', 'part', undefined]);
+  });
+  it('a run by yourself shows no tip of the normal game', () => {
     const seen = new Set<string>();
     for (let i = 0; i < 40; i++) { clk.advance(500, g); if (g.tip) { seen.add(g.tip.key); g.dismissTip(); } if (g.s.result) break; }
     for (const k of seen) expect(['part', 'check', 'opening']).toContain(k);
