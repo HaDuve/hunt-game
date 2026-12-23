@@ -183,14 +183,21 @@ export function startActing(s: SimState) {
   s.street = noStreet();
   s.people.forEach((ns, d) => castParts(CITY[d].grid, ns));
   if (!core(s)) return;
-  // You start dressed as somebody, fed and rested.
-  s.runner.look = streetLook(s.rng0);
+  // You start dressed as somebody with a part to play right here, fed and rested.
+  const from = streetLook(s.rng0), at = STREET_LOOKS.indexOf(from), looks = STREET_LOOKS.map((_, i) => STREET_LOOKS[(at + i) % STREET_LOOKS.length]);
+  s.runner.look = looks.find((look) => partNow(grid(s), look, s.t)) ?? from;
   s.runner.needs = { thirst: 100, hunger: 100, energy: 100 };
 }
-/** Does anyone dressed as `look` have a part anywhere at this hour? */
-export const hasPart = (look: string, tm: number) => PARTS.some((x) => x.look === look && open(x, hour(tm)));
-/** What someone dressed as `look` does at this hour, or null. */
-export const partNow = (look: string, tm: number) => PARTS.find((x) => x.look === look && open(x, hour(tm))) ?? null;
+/** Which kinds of place a district has at all (its map never changes). */
+const KINDS_OF = new WeakMap<Grid, Set<PartPlace>>();
+function kindsOf(g: Grid): Set<PartPlace> {
+  let k = KINDS_OF.get(g);
+  if (!k) KINDS_OF.set(g, k = new Set(STREET_LOOKS.flatMap((look) => placesFor(g, look).map((x) => x.place))));
+  return k;
+}
+/** What someone dressed as `look` does in this district at this hour, or null: also when it has no such place (no offices,
+ *  say), since nobody can ask you for a part you have nowhere to play. */
+export const partNow = (g: Grid, look: string, tm: number) => PARTS.find((x) => x.look === look && open(x, hour(tm)) && kindsOf(g).has(x.place)) ?? null;
 /** Busy with somebody: chatting, or walking home with a host. Nobody questions that, so a check passes. */
 const inCompany = (s: SimState) => !!s.talk || (!!s.escort && s.escort.npc !== null);
 /** City people go where the table says, so there is always someone to copy: a doorway to work in, a lawn for visitors, the

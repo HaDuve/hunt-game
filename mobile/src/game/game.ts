@@ -853,7 +853,7 @@ export class Game {
     if (r.look === 'hacker') return t('They have your photo. Borrow a local\'s look 🪞');
     if (r.needs.thirst < 30) return t('Water: a ⛲ fountain or a friendly local');
     if (r.needs.hunger < 30) return t('Food: a friendly local or a 🗑️ bin');
-    const part = s.street && checksOn(s) && !inPart(s) ? partNow(r.look, s.t) : null;
+    const part = s.street && checksOn(s) && !inPart(s) ? partNow(grid(s), r.look, s.t) : null;
     if (part) return PART_WHERE[part.place];
     const h = hour(s.t);
     if ((h >= 21 || h < 6) && r.needs.energy < 60) return t('Bed: a 🛏️ shelter, a 🪑 bench or a friend\'s couch');
