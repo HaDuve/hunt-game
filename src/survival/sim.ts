@@ -972,6 +972,8 @@ export function queue(s: SimState, a: Action) {
   if (inputLocked(s) || s.result) return;
   // The street test has two things to do besides walking: act your part and take the shard.
   if (s.street && (a.kind === 'npc' || a.kind === 'lift' || (a.kind === 'spot' && a.verb !== 'act' && a.verb !== 'pickup' && a.verb !== 'hop'))) return;
+  // Already playing it right here: a second press changes nothing (it must not cost you a check).
+  if (s.street && a.kind === 'spot' && a.verb === 'act' && !r.queue.length && r.idle?.act === a.act && eq(cellOf(a.at), cellOf(r.pos))) return;
   // Taps go to the level you're on (owner, decision 174): ladders are the way between.
   if (onRoof(s) ? a.kind === 'npc' || a.kind === 'lift' || (a.kind === 'spot' && !ROOF_VERBS.has(a.verb)) : a.kind === 'spot' && ROOF_VERBS.has(a.verb) && a.verb !== 'sleep') return;
   // From inside the dumpster you can dig through it without climbing out (decision 173).

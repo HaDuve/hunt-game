@@ -6,7 +6,7 @@ import { sayParts } from '../../../src/survival/icons';
 import type { Debrief } from '../../../src/survival/story';
 import { t } from '../../../src/survival/i18n';
 
-export type DebriefKind = 'win' | 'caught' | 'collapsed';
+export type DebriefKind = 'win' | 'caught' | 'collapsed' | 'late';
 export type DebriefTone = {
   /** The slam headline's meaning. */
   meaning: Meaning;
@@ -17,7 +17,7 @@ export type DebriefTone = {
   /** Escaped: the figure walks out of the city instead of standing frozen. */
   leaving: boolean;
   /** The feed's corner tag. */
-  tag: 'ARRESTED' | 'CLEAR' | 'DOWN';
+  tag: 'ARRESTED' | 'CLEAR' | 'DOWN' | 'TIMEOUT';
 };
 
 /** One layout for caught, escaped and collapsed; only this tone changes between them. */
@@ -25,6 +25,8 @@ export const DEBRIEF_TONE: Record<DebriefKind, DebriefTone> = {
   caught: { meaning: 'danger', light: 'danger', grey: false, leaving: false, tag: 'ARRESTED' },
   win: { meaning: 'good', light: 'mint', grey: false, leaving: true, tag: 'CLEAR' },
   collapsed: { meaning: 'neutral', light: 'muted', grey: true, leaving: false, tag: 'DOWN' },
+  // Street test only (decision 207): the day ran out.
+  late: { meaning: 'neutral', light: 'muted', grey: false, leaving: false, tag: 'TIMEOUT' },
 };
 export const debriefTone = (kind: DebriefKind): DebriefTone => DEBRIEF_TONE[kind];
 

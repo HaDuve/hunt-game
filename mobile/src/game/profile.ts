@@ -8,7 +8,7 @@ import { defaultMode, isControlMode, type ControlMode } from './controlMode';
 /** Where the profile lives: localStorage in the browser, AsyncStorage-backed in the app, a Map in tests. */
 export type Store = { get: (k: string) => string | null; set: (k: string, v: string) => void };
 
-const META_KEY = 'survive.meta', TIP_KEY = 'stc-tips-v1', INTRO_KEY = 'survive.intro';
+const META_KEY = 'survive.meta', TIP_KEY = 'stc-tips-v1', STREET_TIP_KEY = 'stc-street-tips-v1', INTRO_KEY = 'survive.intro';
 export const SETTINGS_KEY = 'survive.settings';
 /** Save slots (decision 151): three; the first is the original save key, so old progress is slot 1. */
 export const SAVE_SLOTS = 3;
@@ -55,6 +55,8 @@ export class Profile {
   introSeen: boolean;
   /** Tips already shown (shared by every slot; a new player in a slot starts them over). */
   tipsSeen: Set<string>;
+  /** The street test's tips already shown (decision 207), apart from the normal game's. */
+  streetTipsSeen: Set<string>;
 
   constructor(private store: Store, finePointer = false) {
     const sl = Number(store.get(SLOT_KEY));
@@ -63,9 +65,11 @@ export class Profile {
     this.introSeen = store.get(INTRO_KEY) === '1';
     this.settings = parseSettings(store.get(SETTINGS_KEY), finePointer);
     this.tipsSeen = parseTips(store.get(TIP_KEY));
+    this.streetTipsSeen = parseTips(store.get(STREET_TIP_KEY));
   }
 
   saveMeta() { this.store.set(slotKey(this.slot), JSON.stringify(this.meta)); }
+  seeStreetTip(key: string) { this.streetTipsSeen.add(key); this.store.set(STREET_TIP_KEY, JSON.stringify([...this.streetTipsSeen])); }
   saveTips() { this.store.set(TIP_KEY, JSON.stringify([...this.tipsSeen])); }
   /** The one way settings change: merged, then saved. */
   patchSettings(p: Partial<Settings>) { this.settings = { ...this.settings, ...p }; this.store.set(SETTINGS_KEY, JSON.stringify(this.settings)); }

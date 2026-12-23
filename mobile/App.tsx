@@ -30,6 +30,8 @@ export default function App() {
       onAway((away) => { if (away) g.away(); });
       // Test hook for headless checks (same shape as the browser build's window.__game).
       if (Platform.OS === 'web') Object.assign(window, { __game: g, __city: CITY, __roofs: roofs });
+      // The street test (decision 207) has its own web link and nothing else: `?test=street`.
+      if (Platform.OS === 'web' && new URLSearchParams(window.location.search).get('test') === 'street') g.startStreet();
       setGame(g);
     })();
     // Phones play in portrait (one-handed); tablets turn freely.

@@ -28,7 +28,7 @@ export const BLEND = 18;
 export const PROP = 18, FXID = 19, TM = 20;
 export const N = 21;
 
-export const enum Prop { None = 0, Cup = 1, Phone = 2, Paper = 3, Food = 4, Chip = 5, Bottle = 6, Book = 7, Bowl = 8, Crumbs = 9, Shirt = 10 }
+export const enum Prop { None = 0, Cup = 1, Phone = 2, Paper = 3, Food = 4, Chip = 5, Bottle = 6, Book = 7, Bowl = 8, Crumbs = 9, Shirt = 10, Broom = 11, Camera = 12, Handset = 13 }
 export const enum Fx { None = 0, Scan = 1, Glitch = 2 }
 
 type ChName = 'wu' | 'wl' | 'drop' | 'hipX' | 'lean' | 'lift' | 'sq' | 'fx' | 'fy' | 'bx' | 'by' | 'ff' | 'hx' | 'hy' | 'lie' | 'glow' | 'propK' | 'fxK';
@@ -117,6 +117,8 @@ const SIT_OSC: Osc[] = [['hy', 0.12, 2600], ['lean', 0.02, 3200], ['hx', 0.25, 5
 const sitWith = (k: Partial<Key>, prop: Prop, osc: Osc[], glow = 0): ClipDef => ({
   mode: 'idle', ms: 560, exit: 'stand', prop, keys: [{ u: 0 }, SIT_DOWN, { ...SIT, ...k, glow, propK: prop ? 1 : 0 }], osc: [...SIT_OSC, ...osc],
 });
+/** One stroke of the broom, there and back (the dollhouse broom keeps the same time). */
+export const SWEEP_MS = 1500;
 const LYING: Key = { u: 1, e: 'out', lie: 1, drop: 0, lean: 0, fx: 1.2, fy: 2.2, bx: 2, by: 2.8, ff: 1.6, hy: 0 };
 const DRINK: ClipDef = {
   mode: 'sim', ms: 1300,
@@ -274,6 +276,27 @@ const DEFS: Record<string, ClipDef> = {
   'sit:cafeIn': sitWith({ fx: 2.6, fy: 2.4 }, Prop.Cup, [['fy', -6, 4200, 0, 'pulse'], ['fx', -2.2, 4200, 0, 'pulse'], ['hy', -0.2, 4200, 0, 'pulse']]),
   'sit:library': sitWith({ fx: 2.2, fy: 1.8, bx: 4.4, by: 2, hy: 0.45 }, Prop.Book, [['fx', 1.2, 3400, 0, 'pulse']]),
   'sit:laundry': sitWith({ fx: 2, fy: 2, hy: 0.5 }, Prop.Phone, [['fy', 0.25, 700], ['glow', 0.2, 900]], 0.7),
+  // ---- acting the part (street test, street.ts): one clip each, played by you and by the city people alike ----
+  'act:cup': sitWith({ fx: 2.6, fy: 2.4 }, Prop.Cup, [['fy', -6, 4200, 0, 'pulse'], ['fx', -2.2, 4200, 0, 'pulse'], ['hy', -0.2, 4200, 0, 'pulse']]),
+  'act:sit': sitWith({}, Prop.None, [['hx', 0.4, 4700]]),
+  /** On the phone: at the ear, the other hand talking along, weight from foot to foot. */
+  'act:phone': {
+    mode: 'idle', ms: 620, prop: Prop.Handset,
+    keys: [{ u: 0 }, { u: 0.4, e: 'out', fx: 1.8, fy: 3.4, hy: 0.35, propK: 1 }, { u: 1, e: 'io', fx: -1.4, fy: -3.2, hx: -0.15, hy: -0.05, bx: 1.8, by: 3.4 }],
+    osc: [['hipX', 0.45, 2600], ['hx', 0.3, 1900], ['bx', 0.8, 1500], ['by', 0.6, 1900, 1]],
+  },
+  /** Sweeping: both hands on the broom, long strokes from the hips. */
+  'act:sweep': {
+    mode: 'idle', ms: 480, prop: Prop.Broom,
+    keys: [{ u: 0 }, { u: 1, e: 'out', lean: 0.24, hy: 0.35, drop: 0.6, fx: 3.4, fy: 4, bx: 3, by: 1.8, propK: 1 }],
+    osc: [['fx', 1.3, SWEEP_MS], ['bx', 0.9, SWEEP_MS], ['hipX', 0.5, SWEEP_MS], ['lean', 0.05, SWEEP_MS]],
+  },
+  /** Taking photos: the camera up at the eye, looking about for the next shot. */
+  'act:photo': {
+    mode: 'idle', ms: 520, prop: Prop.Camera,
+    keys: [{ u: 0 }, { u: 0.4, e: 'out', fx: 2.4, fy: 2, bx: 2.6, by: 2.2, propK: 1 }, { u: 1, e: 'io', lean: -0.05, fx: 2.5, fy: -3, bx: 2.7, by: -2.6 }],
+    osc: [['fy', 3.6, 5200, 0, 'pulse'], ['by', 3.6, 5200, 0, 'pulse'], ['hx', 0.5, 5200], ['hipX', 0.4, 3700]],
+  },
   stand: {
     mode: 'real', ms: 440,
     keys: [{ ...SIT, u: 0 }, { u: 0.42, e: 'in', drop: 2.4, lean: 0.45, hipX: -0.4, ff: 1, fx: 3, fy: 4, bx: 2.4, by: 4.4 }, { u: 1, e: 'back', ...REST, drop: 0, lean: 0, hipX: 0, ff: 0 }],
@@ -333,6 +356,8 @@ const ALIAS: Record<string, string> = {
   descend: 'climb', leap: 'hop', dropIn: 'hop', rain: 'drink', forage: 'search',
   // Traffic: grab a van's back (a hop up), and the phone out to hack a car (the fake-tip clip).
   hitch: 'hop', alarm: 'tip',
+  // The parts of the street test are variants (`act:cup`); without one, just wait.
+  act: 'wait',
 };
 /** Spot variants (`sit:cafe`), looked up without building a string each frame. */
 const VARIANT: Record<string, Record<string, string>> = {};

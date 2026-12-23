@@ -10,7 +10,7 @@ import { toastCue } from './cues';
 import { sayParts, splitLead } from '../../../src/survival/icons';
 import { CITY } from '../../../src/survival/city';
 import { Pos, dist } from '../../../src/survival/world';
-import { CLUES, Need, SimState, clock, dayOf, district, grid, hearsRadio, hour, huntersHere, torchOn } from '../../../src/survival/sim';
+import { Need, SimState, shardsNeeded, clock, dayOf, district, grid, hearsRadio, hour, huntersHere, torchOn } from '../../../src/survival/sim';
 import { RARITY, type RpgFx } from '../../../src/survival/rpg';
 import type * as Audio from '../../../src/survival/audio';
 import { nearFlock } from '../../../src/survival/pigeons';
@@ -42,7 +42,7 @@ const TOAST_FX: Record<string, string> = {
 };
 
 /** Every sound and buzz the presenter makes: the audio module in the game, a recorder in tests. */
-export type SoundPort = Pick<typeof Audio, 'sfx' | 'voice' | 'step' | 'music' | 'lidRain' | 'chase' | 'whoosh' | 'boom' | 'chime' | 'buzz' | 'slam' | 'radar' | 'glitch' | 'relief' | 'clock' | 'heartbeat' | 'pickup' | 'alarm' | 'squelch' | 'sting' | 'warnSting' | 'torchClick'>;
+export type SoundPort = Pick<typeof Audio, 'sfx' | 'voice' | 'step' | 'music' | 'lidRain' | 'chase' | 'whoosh' | 'boom' | 'chime' | 'buzz' | 'slam' | 'radar' | 'glitch' | 'tick' | 'relief' | 'clock' | 'heartbeat' | 'pickup' | 'alarm' | 'squelch' | 'sting' | 'warnSting' | 'torchClick'>;
 export type MusicState = Audio.MusicState;
 
 /** What the presenter reads from the game around it (all live: a new run swaps `s` and `flags`). */
@@ -118,6 +118,14 @@ export class Presenter {
     const s = this.host.s;
     if (s.honkAt !== undefined && s.honkAt !== this.honkHeard) { this.honkHeard = s.honkAt; this.snd.sfx('honk'); }
   }
+  /** Street test: a tick as a check begins, a chime when you pass it, a sting and a buzz when you slip. */
+  streetCues() {
+    const last = this.host.s.street?.last ?? null;
+    if (!last || last === this.streetHeard) return;
+    this.streetHeard = last;
+    if (last.kind === 'start') { this.snd.tick(1.3, 0.1); this.snd.buzz(25); } else if (last.kind === 'pass') { this.snd.chime([784, 1175]); this.snd.buzz([15, 30, 15]); } else { this.snd.warnSting(); this.snd.buzz([30, 40, 30]); }
+  }
+  private streetHeard: unknown = null;
   /** Night sounds: a click when a hunter you can see switches a flashlight on, a sting and buzz when a local is about to call. */
   nightCues() {
     const s = this.host.s, r = s.runner;
@@ -287,8 +295,9 @@ export class Presenter {
     }
     if (day > o.day) this.dayPending = day;
     if (p.clues > o.clues) {
-      this.beatCard('clue', t('Key shard'), p.clues >= CLUES ? t('KEY DECRYPTED') : t('SHARD RECOVERED'), p.clues >= CLUES ? t('Backdoor: {0} {1}', CITY[s.exit.d].icon, CITY[s.exit.d].name) : '', undefined, p.clues >= CLUES ? undefined : { n: p.clues, of: CLUES });
-      this.pulseFx('data'); this.snd.chime(p.clues >= CLUES ? [523, 659, 784, 1047, 1319] : undefined); this.snd.buzz(50);
+      const need = shardsNeeded(s);
+      this.beatCard('clue', t('Key shard'), p.clues >= need ? t('KEY DECRYPTED') : t('SHARD RECOVERED'), p.clues >= need ? t('Backdoor: {0} {1}', CITY[s.exit.d].icon, CITY[s.exit.d].name) : '', undefined, p.clues >= need ? undefined : { n: p.clues, of: need });
+      this.pulseFx('data'); this.snd.chime(p.clues >= need ? [523, 659, 784, 1047, 1319] : undefined); this.snd.buzz(50);
       this.hitStopUntil = now + HIT_STOP_MS; this.snd.boom(0.6);
     }
     if (p.wanted > o.wanted) { this.beatCard('wanted', t('Heat rising'), t('WANTED {0}', '★'.repeat(p.wanted)), t('Sharper eyes, faster feet')); this.snd.slam(); this.pulseFx('spot'); this.snd.buzz([60, 40, 60]); }

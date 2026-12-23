@@ -110,7 +110,7 @@ export type Street = {
   /** For the end card and the bot's report. */
   tally: { checks: number; passes: number; slips: Record<Slip, number>; staleChecks: number };
   /** The verdict or slip just given (for sound and tips). */
-  last: { kind: 'start' | 'pass' | 'slip' | 'open'; hunter: number; t: number } | null;
+  last: { kind: 'start' | 'pass' | 'slip'; hunter: number; t: number } | null;
 };
 /** Where each outfit has the most to do. */
 const HOME: Record<Role, DistrictKey> = { worker: 'downtown', cleaner: 'downtown', visitor: 'riverside', local: 'riverside' };
@@ -196,10 +196,11 @@ export function streetGoal(s: SimState, n: Npc, goal: Pos): Pos {
 }
 /** The part on offer at tile `p`, as a choice: you stand still where you are if you are already there. */
 export function partOption(s: SimState, p: Pos): { at: Pos; act: PartAct } | null {
-  const g = grid(s), r = s.runner, row = partAt(g, r.look, p, s.t) ?? partAt(g, r.look, g.nearestWalkable(p), s.t);
-  if (!row) return null;
-  const here = eq(cellOf(r.pos), cellOf(p)) && partAt(g, r.look, r.pos, s.t) === row;
-  return { at: here ? { ...r.pos } : g.nearestWalkable(p), act: row.act };
+  const g = grid(s), r = s.runner, mine = eq(cellOf(r.pos), cellOf(p)) && partAt(g, r.look, r.pos, s.t);
+  if (mine) return { at: { ...r.pos }, act: mine.act };
+  // The middle of a street cell can be road while its edge is sidewalk.
+  for (const at of [g.nearestWalkable(p), sidewalkIn(g, cellOf(p))]) { const row = at && partAt(g, r.look, at, s.t); if (row) return { at, act: row.act }; }
+  return null;
 }
 /** Once a tick: places you have left are fresh again, and at the end of the day it is over. */
 export function runStreet(s: SimState) {

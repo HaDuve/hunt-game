@@ -11,7 +11,7 @@ import { PadGlyph, ToolGlyph } from './glyphs';
 import { Letter } from './Letters';
 import Animated from 'react-native-reanimated';
 import { useGame, useGameObj } from './useGame';
-import { TIPS } from '../game/game';
+import { STREET_TIPS, TIPS } from '../game/game';
 import { finePointerNow } from './pointerMode';
 import { jokerWait } from '../../../src/survival/sim';
 import { A, DOLL, font, glass, r, RAW, T, TOUCH, type, u, ut, word } from './theme';
@@ -28,6 +28,7 @@ import { t, localize } from '../../../src/survival/i18n';
 export type DockFrame = { stage: number; row: number };
 export function Dock({ frame }: { frame: DockFrame | null }) {
   const g = useGameObj();
+  const test = useGame((x) => !!x.s.street);
   const mode = useGame((x) => (x.tip ? 'tip' : x.curMenu() ? 'sheet' : 'doing'));
   // No "doing" line (owner, Dec 2026: the space matters more): the dock shows a tip, the choice sheet, or just its tools.
   const body = mode === 'tip' ? <TipCard /> : mode === 'sheet' ? <Sheet /> : null;
@@ -38,7 +39,7 @@ export function Dock({ frame }: { frame: DockFrame | null }) {
         <IconBtn noFocus icon="map" label={t('City map')} tip={t('City map: districts, signals, your route')} onPress={() => g.toggleMap()} size={TOUCH} pad="map" sound="none" />
       </View>
       <Speeds />
-      <JokerButton />
+      {test ? null : <JokerButton />}
     </View>
   );
   const shell = DOLL ? [plate(), { padding: u(8), paddingBottom: u(10) }] : [glass, { padding: u(8), borderRadius: u(r.lg) }];
@@ -187,7 +188,8 @@ function ActionRing({ p }: { p: number }) {
 function TipCard() {
   const g = useGameObj();
   const key = useGame((x) => x.tip?.key ?? '');
-  const tm = TIPS[key];
+  const test = useGame((x) => !!x.s.street);
+  const tm = (test ? STREET_TIPS : TIPS)[key];
   // A mouse moves with the left button and uses things with the right (QA round 7).
   const mouse = useGame((x) => x.controlMode === 'mouse' && (x.lastPointer === 'mouse' || (!x.lastPointer && finePointerNow())));
   if (!tm) return null;
