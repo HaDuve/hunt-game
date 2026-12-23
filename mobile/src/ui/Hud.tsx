@@ -3,8 +3,9 @@
 import { Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { CITY } from '../../../src/survival/city';
-import { CLUES, Need, lethalFor, SURVIVE_DAYS, clock, exitOpen, hour, outfitKnown } from '../../../src/survival/sim';
+import { CLUES, Need, lethalFor, SURVIVE_DAYS, clock, exitOpen, hour, outfitKnown, checksOn } from '../../../src/survival/sim';
 import { LOOK } from '../game/game';
+import { partState } from '../../../src/survival/street';
 import { useGame } from './useGame';
 import { A, DOLL, font, glass, needTone, r, RAW, T, tabular, type, u, useViewport, word } from './theme';
 import { Icon } from './Icon';
@@ -14,7 +15,7 @@ import { blink } from './anim';
 import { Info, type HintBody } from './hint';
 import { districtCard } from './MapHotspots';
 import { Cell, NeedTube, StarLamps, token, well } from './hudLook';
-import { t, localize } from '../../../src/survival/i18n';
+import { N_, t, localize } from '../../../src/survival/i18n';
 
 const mmss = (m: number) => `${Math.floor(m)}:${String(Math.floor((m % 1) * 60)).padStart(2, '0')}`;
 
@@ -101,6 +102,21 @@ const NEED_HINT: Record<string, string> = localize({
   food: 'Search a bin, ask a local, get soup at a shelter or leftovers at a café. Empty too long and you collapse.',
   zzz: 'Sleep on a bench, in a shelter or on a friend\'s couch. Night is the time; sleeping rough is a risk.',
 });
+/** Acting in the normal game (street.ts): in part, at a stale place, out of part, or no checks now (a moon). */
+const PART_CHIP = {
+  in: { tone: T.mint, icon: 'hide', title: N_('In part'), text: N_('Hold still. A hunter who checks you now walks on, and stops watching for a moment.') },
+  stale: { tone: T.amber, icon: 'hourglass', title: N_('In part, but this place is stale'), text: N_('You passed a check here. Do your part somewhere else.') },
+  out: { tone: T.muted, icon: 'eye', title: N_('Out of part'), text: N_('A hunter who checks you now gets suspicious. Do what people dressed like you do.') },
+  off: { tone: T.muted, icon: 'moon', title: N_('No part to play'), text: N_('Your outfit has nothing to do now, or they know it. Hunters notice you by how close you are.') },
+} as const;
+export function PartChip({ part, size = 28 }: { part: keyof typeof PART_CHIP; size?: number }) {
+  const p = PART_CHIP[part], lit = part === 'in' || part === 'stale';
+  return (
+    <Info hint={{ title: t(p.title), icon: p.icon, tone: p.tone, text: t(p.text) }} label={t(p.title)}>
+      <View style={[token(size, p.tone), lit ? { boxShadow: `0 0 ${u(10)}px ${p.tone}` } : null]}><Icon e={p.icon} size="md" color={p.tone} /></View>
+    </Info>
+  );
+}
 export function Needs() {
   const n = useGame((g) => {
     const s = g.s, r = s.runner;
@@ -109,7 +125,7 @@ export function Needs() {
       const left = since !== null ? Math.max(0, lethalFor(s, k) - (s.t - since)) : 0;
       return { v, empty: since !== null, timer: since !== null ? `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}` : '' };
     };
-    return { look: r.look, known: outfitKnown(s), needs: [['water', t('Thirst'), one('thirst')], ['food', t('Hunger'), one('hunger')], ['zzz', t('Energy'), one('energy')]] as const };
+    return { look: r.look, known: outfitKnown(s), part: s.street ? (checksOn(s) ? partState(s) : 'off' as const) : null, needs: [['water', t('Thirst'), one('thirst')], ['food', t('Hunger'), one('hunger')], ['zzz', t('Energy'), one('energy')]] as const };
   });
   // Mint ring: nobody has your outfit. Coral: every hunter does (they saw it, a local described it, or it's your hacker gear).
   const hot = n.known;
@@ -123,6 +139,7 @@ export function Needs() {
         <View style={[token(28, hot ? T.danger : T.mint), hot ? { boxShadow: `0 0 ${u(8)}px ${A.danger(0.6)}` } : null]}><Icon e={LOOK[n.look][0]} size="md" color={hot ? T.danger : T.mint} /></View>
         <Text style={word('sm', '800', { color: hot ? T.dangerSoft : T.ink, flexShrink: 1 })} numberOfLines={1}>{lookName}</Text>
       </Info>
+      {n.part ? <PartChip part={n.part} /> : null}
       {n.needs.map(([icon, name, x]) => (
         <Info key={icon} hint={needHint(icon, name, x)} label={needLabel(name, x)} style={{ flex: 1, minWidth: 0 }}>
           <Animated.View style={x.empty ? blink(900, 0.35) : null}><NeedTube icon={icon} value={x.v} empty={x.empty} timer={x.timer} /></Animated.View>
@@ -140,6 +157,7 @@ export function Needs() {
         </Info>
         <Text style={font('sm', '700', { color: hot ? T.dangerSoft : T.ink, flexShrink: 1 })} numberOfLines={1}>{lookName}</Text>
       </View>
+      {n.part ? <PartChip part={n.part} size={24} /> : null}
       <View style={{ flex: 1, flexDirection: 'row', gap: u(10), minWidth: 0 }}>
         {n.needs.map(([icon, name, x]) => (
           <Info key={icon} hint={needHint(icon, name, x)} label={needLabel(name, x)} style={{ flex: 1, minWidth: 0 }}>

@@ -2,8 +2,8 @@
 
 > One-page vision. Living doc, updated after each grilling/playtest. Full decision log: [docs/decisions.md](docs/decisions.md).
 
-## The core: hide in plain sight (decisions 206–207)
-A hunter walks right past you because you act like you belong. Every feature must serve that moment. The next step is a **street test**: one district, one day, one shard, played by five people who have never seen the game: open the web app with `?test=street`, and watch with [this sheet](docs/street-test.md). Words: [CONTEXT.md](CONTEXT.md).
+## The core: hide in plain sight (decisions 206–208)
+A hunter walks right past you because you act like you belong. Every feature must serve that moment. By day a hunter who comes near **checks** what you do: act like the people you are dressed as and they walk on. The small version of the game, the **street test**, is still there to watch new players with: one district, one day, one shard, played by five people who have never seen the game: open the web app with `?test=street`, and watch with [this sheet](docs/street-test.md). Words: [CONTEXT.md](CONTEXT.md).
 
 ## Current direction (pivot, decisions 20–101): Sims-inspired survival
 Single-player. You're a hacker on the run in a city of districts. **Survive 4 days**, find **3 clue items** that reveal the exit, then escape.
@@ -12,7 +12,7 @@ Single-player. You're a hacker on the run in a city of districts. **Survive 4 da
 |---|---|
 | Needs | 💧 thirst, 🍔 hunger, 😴 energy drain in real time. At zero a need blinks, slows you and weakens your disguise; you collapse after 6h / 24h / 48h |
 | People | NPCs follow daily schedules and show a mood (🙂 😐 ⏳ 😴 🤨 😠 😍). Ask them for food, water, a couch, or copy their look. They remember you, and hunters question them. A hostile local, or a wary one who sees you do something odd, calls the corp, but shouts "Hey! What are you doing?" first: break their line of sight or get away within a few seconds and the call never happens |
-| Hiding | 🛡️ AI hunters fill a suspicion meter when they see you. A disguise shrinks the range, acting out of character (bins, sleeping outside, hacker look) resets it to full. Wanted ★ rises when spotted |
+| Hiding | 🛡️ AI hunters fill a suspicion meter when they see you. While your outfit has a part to play here, they check what you do instead: in part they walk on and leave an opening, a slip makes them suspicious, a second one starts a chase (decision 208). A disguise shrinks the range, acting out of character (bins, sleeping outside, hacker look) resets it to full. Wanted ★ rises when spotted |
 | Night | 21:00–05:00 (fading in from 19:00, out by 07:00) the city goes dark: out of the lamp pools, lit doorways and phone booths a hunter must come closer to make you out (HUD chip: 🌑 In the dark / 🌘 In shadow / 💡 Lit / 🔦 Spotlit). Most hunters (60%) carry a flashlight each night and use it where they lost you, into dumpsters and across a pinged block; hunters sweep their gaze while searching. A blackout kills lamps and windows too. From inside a dumpster you see only a grey slit of street and hear footsteps (decisions 99–104) |
 | Crew | Every run opens in the crew's hideout: four hackers, four identical sticks, one real. Out of the door together, 3 2 1 GO, everyone scatters. You see them again now and then, running from hunters across your streets; the corp has to hunt all four (decision 154) |
 | Campaign | Each escape gets one copy of the evidence out; the third breaks the story and plays as the end of the game. Only after the credits start does the corp hijack the feed and reveal New Game+ (the city picks sides, your old crew runs too): a surprise, never named before (decision 182). Three save slots, erase with a long hold (decision 151) |
@@ -31,7 +31,7 @@ Single-player. You're a hacker on the run in a city of districts. **Survive 4 da
 | `meta.ts` | Meta-progression: run planning, mods (code: perks), nemesis, contacts, unlocks (decisions 79–84) |
 | `names.ts` | The one strings table for the three item systems: hacks (code: jokers), mods (perks) and implants (skills), with every item's display name (decision 178, [docs/naming.md](docs/naming.md)) |
 | `sim.ts` | Rules: needs, NPC schedules and moods, hunters, travel and traces, the night light map, flashlights and warned calls. Pure TS, no DOM |
-| `street.ts` + `scripts/street.ts` | The street test's own rules (parts, checks, slips, openings) and its win-rate report (`npm run street`) |
+| `street.ts` + `scripts/street.ts` | Acting your part: parts, checks, slips and openings, in the normal game and the street test, and the street test's win-rate report (`npm run street`) |
 | `render.ts` | Isometric canvas renderer, night shading, flashlight beams, the dumpster view |
 | `audio.ts` | WebAudio synth: music states, stings and effects (no sound files) |
 | `bot.ts` + `scripts/balance.ts` | Bot player for balance runs (`npm run balance`), played on every core and remembered by `scripts/simPool.ts` |

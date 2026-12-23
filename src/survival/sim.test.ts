@@ -413,7 +413,7 @@ describe('survival sim', () => {
     s.d = c.d; s.npcs = s.people[c.d]; s.hunters = [];
     s.runner.pos = CITY[c.d].grid.nearestWalkable(c.at);
     queue(s, { kind: 'spot', at: c.at, spot: 'clue', verb: 'pickup' });
-    run(s, 5);
+    run(s, 20); // your hands are on it for a while (STREET.hold)
     expect(s.draft?.length).toBe(3);
     pickJoker(s, s.draft![1]);
     expect(s.jokers.length).toBe(1);
@@ -963,7 +963,8 @@ describe('pings: a lone figure is the obvious suspect (playtest feedback)', () =
     expect(newSim(3).clues.every((c) => c.r === 48 && dist(c.at, c.hint) <= c.r)).toBe(true);
   });
   it('alone in the pinged area by day: the hunter walks over, half sure at once', () => {
-    const { s, h } = setup(12, 0);
+    // 07:00: no outfit has a part to play yet, so how close and how alone you are still counts (decision 208).
+    const { s, h } = setup(7, 0);
     // In a disguise: they tail you to make sure (decision 176); in hacker gear it's a chase at once.
     s.runner.look = 'worker';
     expect(aloneInPing(s, h)).toBe(true);

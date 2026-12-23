@@ -1829,9 +1829,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     const a = animate(`n${s.d}:${n.id}`, glide(n), dtMs);
     const cc = tileToCell(a);
     // The one you're talking to turns to you and listens.
-    const part = npcPart(s, n), np = s.street ? actingPose(vk, part?.act ?? null, a, now) : partnerFor(n);
-    if (L && part && np && fa > 0.02) sig.actProp(L, part.act, cc, a.face, false, fa * Math.min(1, np[PWU]), now, !!v.calm);
-    if (np && !s.street) faceTo(a, n.pos, r.pos);
+    const part = npcPart(s, n), acts = s.street ? actingPose(vk, part?.act ?? null, a, now) : null, np = acts ?? partnerFor(n);
+    if (L && part && acts && np && fa > 0.02) sig.actProp(L, part.act, cc, a.face, false, fa * Math.min(1, np[PWU]), now, !!v.calm);
+    if (np && !acts) faceTo(a, n.pos, r.pos);
     sprites.push({
       depth: cc.x + cc.y,
       draw: () => {

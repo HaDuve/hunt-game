@@ -1,7 +1,7 @@
 // The bot in the street test (street.ts), in three styles, to check that acting the part beats ignoring it. It says
 // whether the rule is fair, never whether it is fun: that is what people are for (decision 207).
 // It only uses what a player sees: hunters in view, the signs over them, the clock and the map.
-import { SimState, grid, hunterRuns, huntersHere, newSim, queue, setSprint, shardsNeeded, tick } from './sim';
+import { type Action, SimState, checksOn, grid, hunterRuns, huntersHere, newSim, queue, setSprint, shardsNeeded, tick } from './sim';
 import { type PartPlace, STREET, type Slip, inPart, isStale, partAt, placesFor, streetSetup } from './street';
 import { VIEW, type Pos, dist, eq } from './world';
 
@@ -49,6 +49,17 @@ function playPart(s: SimState, m: Mind, at: Pos) {
 /** The nearest place where your outfit has a part now that nobody has checked you at. */
 function freshPlace(s: SimState, from: Pos, reach = Infinity): { place: PartPlace; at: Pos } | null {
   return nearest(from, placesFor(grid(s), s.runner.look, s.t).filter((x) => !isStale(s, x.place) && dist(x.at, from) <= reach));
+}
+/** Acting in the normal game: what the balance bot does about a hunter who could check it. `hold`: stay in part; an
+ *  action: go and play a part close by; null: nothing to act for, carry on. */
+export function actNow(s: SimState): Action | 'hold' | null {
+  if (!checksOn(s) || s.talk || s.escort) return null;
+  const r = s.runner, part = inPart(s), about = watchers(s).filter((h) => h.mode !== 'chase' && (h.check || dist(h.pos, r.pos) <= HUMAN.minds * 1.5));
+  if (!about.length) return null;
+  if (part && !isStale(s, part.place)) return 'hold';
+  const p = freshPlace(s, r.pos, 30), row = p && partAt(grid(s), r.look, p.at, s.t);
+  if (!p || !row) return null;
+  return { kind: 'spot', at: p.at, spot: 'part', verb: 'act', act: row.act };
 }
 function think(s: SimState, m: Mind, style: StreetStyle) {
   const r = s.runner, chased = huntersHere(s).some((h) => h.mode === 'chase');
