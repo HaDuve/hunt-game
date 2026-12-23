@@ -10,16 +10,16 @@ import { dollhouse } from '../../../src/survival/dollhouse/look';
 import * as float from '../../../src/survival/dollhouse/bubbles';
 import { CITY, KINDS } from '../../../src/survival/city';
 import { type MapPin, pinFromMap } from '../../../src/survival/gpsPin';
-import { inPart, streetSetup } from '../../../src/survival/street';
+import { type PartPlace, bare, inPart, partNow, streetSetup } from '../../../src/survival/street';
 import { STOP_BACK, roadToward, stopBefore } from '../../../src/survival/gpsRoute';
 import { TWIST_MS } from '../ui/ending';
 import { SKILLS } from '../../../src/survival/ranks';
-import { Appearance, Escapee, HOODS, Meta, NemesisRec, Reward, RunSetup, Settled, addHelp, claim, cleanAlias, finalePending, newAlias, newGamePlus, planRun, rivalCrew, settle, typingAlias } from '../../../src/survival/meta';
+import { type Acting, Appearance, Escapee, HOODS, Meta, NemesisRec, Reward, RunSetup, Settled, addHelp, claim, cleanAlias, finalePending, newAlias, newGamePlus, planRun, rivalCrew, settle, typingAlias } from '../../../src/survival/meta';
 import { Cell, INDOOR, Pos, SCALE, cellOf, dist } from '../../../src/survival/world';
 import { islandAt, storeysAt } from '../../../src/survival/roofs';
 import { type HitObj, type ObjRef, OBJECT_SPOTS, belongs, clueObject, findObject, objectAt, objectsFor, refOf, silhouette, staticObjects } from '../../../src/survival/hit';
 import {
-  CLUES, shardsNeeded, SLEEP_FF, IDLE_FF, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, exitAt, TRAVEL_MIN, VERB_LABEL,
+  CLUES, checksOn, shardsNeeded, SLEEP_FF, IDLE_FF, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, exitAt, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Npc, NpcVerb, SimState, SpotOption,
   colourRivals, rivalColour, dayOf, handSize, TIERS, revealing, pickJoker, useJoker, cancel, clock, rumoured, catchLine, district, endTalk, tier, exitOpen, canEscape, grid, hour, huntersHere, mood, newSim, npcInBed, npcVerbs, queue, spotsNear, roomInReach, fenceHop, leapAt, LEAP_TAP, tick, inChase,
   gpsGoal, goalIcon, inputLocked, onRoof, roofs, rgrid, drive, PEEK, binSide, climbOut, peek, type BinSide, setSprint, sprinting, jokerWait, breathMax, liftable, liftHolds, outOfCharacter,
@@ -241,6 +241,12 @@ export type Lettered = ActTarget | { kind: 'rival'; id: number } | { kind: 'goal
 /** What Ⓐ will do: a verb on the glowing thing; `locked` says why it can't right now. */
 export type Primary = { verb: string; text: string; icon: string; locked: string | null };
 
+/** Where your outfit fits right now, for the dock's hint line (acting in the normal game). */
+const PART_WHERE: Record<PartPlace, string> = localize({
+  cafe: 'Your part now: a cup at a ☕ café', work: 'Your part now: on the 📞 phone by an office', sidewalk: 'Your part now: 🧹 sweep any sidewalk',
+  park: 'Your part now: a 🌳 park', bench: 'Your part now: a 🪑 bench or a park',
+});
+
 export class Game {
   /** Progress, settings, tips, intro flag and save slots: everything that is saved (profile.ts). */
   readonly profile: Profile;
@@ -393,11 +399,12 @@ export class Game {
   private last = 0;
   private deployTimer = 0;
 
-  constructor(store: Store, private clk: Clock = { now: () => performance.now(), setTimeout: (f, ms) => setTimeout(f, ms) }, private finePointer = false) {
-    this.board = new Board(store);
+  constructor(store: Store, private clk: Clock = { now: () => performance.now(), setTimeout: (f, ms) => setTimeout(f, ms) }, private finePointer = false, readonly acting?: Acting) {
+    // A test version has its own saves (App.tsx) and never touches the shared boards.
+    this.board = acting ? new Board(store, '') : new Board(store);
     this.profile = new Profile(store, finePointer);
     this.runSeed = this.newSeed();
-    this.setup = planRun(this.meta, this.runSeed);
+    this.setup = this.plan();
     this.s = newSim(this.runSeed, this.setup);
     setLang(this.settings.lang);
     chooseLook(this.settings.look);
@@ -407,6 +414,7 @@ export class Game {
     this.registerBusy();
   }
 
+  private plan(): RunSetup { const plan = planRun(this.meta, this.runSeed); return this.acting ? { ...plan, acting: this.acting } : plan; }
   /** The busy states (busy.ts). Everything reads `this.s` live, so a new run needs no new registration. */
   private registerBusy() {
     const b = this.busy;
@@ -515,7 +523,7 @@ export class Game {
     if (h) return { kind: 'hunter', id: h.id, reach: false };
     const x = near(drawnRivals);
     if (x) { const b = s.rivals?.[x.id]?.body; return { kind: 'rival', id: x.id, reach: !!b && dist(b.pos, s.runner.pos) <= SHOUT_REACH }; }
-    const n = onRoof(s) || s.street ? undefined : pickPerson(s, drawnNpcs.map((x) => ({ n: s.npcs[x.id], d: Math.hypot(x.x - pt.x, x.y - 14 * scale - pt.y) })).filter((x) => x.n && x.d < 22 * scale))?.n;
+    const n = onRoof(s) || bare(s) ? undefined : pickPerson(s, drawnNpcs.map((x) => ({ n: s.npcs[x.id], d: Math.hypot(x.x - pt.x, x.y - 14 * scale - pt.y) })).filter((x) => x.n && x.d < 22 * scale))?.n;
     if (n) return { kind: 'npc', id: n.id, reach: dist(n.pos, s.runner.pos) <= ACT_REACH };
     // The object drawn under the pointer (its own model, not the cell it stands on), else the floor's own spot.
     const o = this.objectUnder(pt, HIT_PAD.hover * scale);
@@ -633,7 +641,7 @@ export class Game {
   private outStop: { key: string; from: Pos; stop: Pos } | null = null;
   private checkPin() {
     const p = this.gpsPin, s = this.s;
-    if (p && !s.street && p.d === s.d && !s.travel && dist(p.walk, s.runner.pos) < 3) { this.gpsPin = null; sfx.sfx('toast'); this.emit(); }
+    if (p && !bare(s) && p.d === s.d && !s.travel && dist(p.walk, s.runner.pos) < 3) { this.gpsPin = null; sfx.sfx('toast'); this.emit(); }
   }
   /** What the Nearby chooser lists, in its order (its highlight lights that thing in the city). */
   private nearbyList: ActTarget[] = [];
@@ -651,7 +659,7 @@ export class Game {
     return this.waypoints.map((w) => w.pos);
   }
   openJokers() {
-    if (this.s.street) return;
+    if (bare(this.s)) return;
     sfx.sfx('cards');
     if (this.jOpen || this.lvl || inputLocked(this.s) || this.s.result) return;
     this.jOpen = true; this.menu = null;
@@ -841,10 +849,12 @@ export class Game {
   // ---------- hints ----------
   hint(): string {
     const s = this.s, r = s.runner;
-    if (s.street) return r.clues < shardsNeeded(s) ? t('Get the shard') : t('Walk out');
+    if (bare(s)) return r.clues < shardsNeeded(s) ? t('Get the shard') : t('Walk out');
     if (r.look === 'hacker') return t('They have your photo. Borrow a local\'s look 🪞');
     if (r.needs.thirst < 30) return t('Water: a ⛲ fountain or a friendly local');
     if (r.needs.hunger < 30) return t('Food: a friendly local or a 🗑️ bin');
+    const part = s.street && checksOn(s) && !inPart(s) ? partNow(r.look, s.t) : null;
+    if (part) return PART_WHERE[part.place];
     const h = hour(s.t);
     if ((h >= 21 || h < 6) && r.needs.energy < 60) return t('Bed: a 🛏️ shelter, a 🪑 bench or a friend\'s couch');
     if (r.clues < CLUES && rumoured(s, s.d)) return t('📶 Signal close. Sweep the area');
@@ -980,7 +990,7 @@ export class Game {
     const crew = !use ? null : drawnRivals.map((x) => ({ id: x.id, d: Math.hypot(x.x - sx, x.y - 14 * scale - sy) })).filter((x) => x.d < 22 * scale).sort((a, b) => a.d - b.d)[0];
     if (crew && this.shout(crew.id)) return;
     // People first: tap near their body where they are drawn this frame (decision 73). In a knot of people, the most loyal.
-    const hit = pickPerson(s, (onRoof(s) || s.street ? [] : drawnNpcs)
+    const hit = pickPerson(s, (onRoof(s) || bare(s) ? [] : drawnNpcs)
       .map((x) => ({ n: s.npcs[x.id], d: Math.hypot(x.x - sx, x.y - 14 * scale - sy) }))
       .filter((x) => x.n && x.d < 22 * scale));
     // A goal waiting on your GPS (decision 138): tap its pin, or the friend waiting there, and you walk on together.
@@ -1232,7 +1242,7 @@ export class Game {
     if (!this.started || s.result || inputLocked(s)) return [];
     const out: ActTarget[] = [];
     const g = grid(s);
-    for (const n of onRoof(s) || s.street ? [] : s.npcs) {
+    for (const n of onRoof(s) || bare(s) ? [] : s.npcs) {
       if (!n || npcInBed(s, n)) continue;
       const d = dist(n.pos, r.pos);
       if (d > ACT_REACH || !g.lineOfSight(r.pos, n.pos)) continue;
@@ -1655,7 +1665,7 @@ export class Game {
   private streetFrame() {
     const s = this.s, st = s.street;
     if (!st || !this.started || s.result) return;
-    const aim = s.runner.clues >= shardsNeeded(s) ? s.exit.at : s.clues[0]?.at;
+    const aim = !bare(s) ? null : s.runner.clues >= shardsNeeded(s) ? s.exit.at : s.clues[0]?.at;
     if (aim && (this.streetAim !== aim || !this.gpsPin)) { this.streetAim = aim; this.gpsPin = { d: s.d, at: { x: aim.x + 0.5, y: aim.y + 0.5 }, walk: { ...aim } }; }
     // A check runs at normal speed: it is only 3 seconds, and it is the game.
     if (st.checker !== null && this.speed > 1) this.speed = 1;
@@ -2008,14 +2018,14 @@ export class Game {
     const d = district(this.s);
     this.loccard = { id: this.uid++, small: clock(this.s.t), title: d.name.toUpperCase(), color: d.color, crest: d.icon, sub: t('{0} hunters here · {1}', huntersHere(this.s).length, d.edge) };
     this.later(() => { this.flags.deploying = false; this.emit(); }, BREAKOUT.bars);
-    if (!this.s.street) this.dayPending = dayOf(this.s.t);
+    if (!bare(this.s)) this.dayPending = dayOf(this.s.t);
     this.emit();
   }
   /** Close a run once: nemesis, contacts and the unlock cards (decision 83). */
   settleRun() {
     const s = this.s;
     // The street test has no campaign: nothing is settled, saved or sent to the board (decision 207).
-    if (this.spoils || !s.result || s.street) return;
+    if (this.spoils || !s.result || bare(s)) return;
     const res = s.result, kind = res.kind;
     if (kind === 'late') return;
     const h = res.by !== undefined ? s.hunters.find((x) => x.id === res.by) : undefined;
@@ -2114,14 +2124,14 @@ export class Game {
     this.spoils = null; this.finale = null; this.started = false;
     if (newPlayer) this.tipsOff = false;
     this.runSeed = this.newSeed();
-    this.setup = planRun(this.meta, this.runSeed);
+    this.setup = this.plan();
     this.loadRun(this.runSeed, this.setup);
     setRunnerHood(HOODS[this.meta.you.hood]?.c);
   }
   nextRun() {
     this.spoils = null; this.started = false;
     this.runSeed = this.newSeed();
-    this.setup = planRun(this.meta, this.runSeed);
+    this.setup = this.plan();
     this.loadRun(this.runSeed, this.setup);
     sfx.startDrone();
     // Back to the title after every run (owner request, decision 152): ▶ there goes on to the briefing (or the ending, or a pick still open).
@@ -2132,7 +2142,7 @@ export class Game {
   // ---------- first-time tips ----------
   /** You already know this one: you used it (opened its menu or did it), so its tip would only interrupt. */
   private knowTip(key: string | undefined) {
-    if (this.s.street || !key || this.tipsSeen.has(key) || !TIPS[key]) return;
+    if (bare(this.s) || !key || this.tipsSeen.has(key) || !TIPS[key]) return;
     this.tipsSeen.add(key); this.saveTips();
   }
   private knowAction(a: Action | null | undefined) {
@@ -2148,7 +2158,7 @@ export class Game {
   private talkEndAt = -1e9;
   private checkTips(now: number) {
     const s = this.s, r = s.runner;
-    if (s.street) { this.checkStreetTips(now); return; }
+    if (s.street) { if (this.checkStreetTips(now) || bare(s)) return; }
     if (this.started && !s.result) this.noteUsed();
     // Whatever you are doing or about to do counts as known.
     this.knowAction(r.current?.action); r.queue.forEach((a) => this.knowAction(a));
@@ -2174,17 +2184,18 @@ export class Game {
     if (this.tip) sfx.sfx('open');
   }
   /** The street test's three tips, each at its first time, and no others (they teach the normal game's rules). */
-  private checkStreetTips(now: number) {
-    if (!this.started || this.s.result || this.tip || this.screen !== 'none' || this.paused() || now < this.nextTipCheck) return;
+  private checkStreetTips(now: number): boolean {
+    if (!this.started || this.s.result || this.tip || this.screen !== 'none' || this.paused() || now < this.nextTipCheck || this.breakout || this.dayCard) return false;
     this.tip = streetTip(this.s, this.profile.streetTipsSeen, () => this.actTargets().find((x) => x.kind === 'spot' && x.spot === 'part'));
-    if (!this.tip) return;
+    if (!this.tip) return false;
     // Time stops at once: a check only lasts 3 seconds.
     this.timeScale = 0; this.tipHeld = !!this.held; this.menu = null;
     sfx.sfx('open');
+    return true;
   }
   dismissTip(all = false) {
     if (!this.tip) return;
-    if (this.s.street) {
+    if (this.s.street && (bare(this.s) || this.tip.key in STREET_TIPS)) {
       for (const k of all ? Object.keys(STREET_TIPS) : [this.tip.key]) this.profile.seeStreetTip(k);
       this.tip = null; this.tipHeld = false;
       if (this.speed === 0) this.speed = 1;
@@ -2256,7 +2267,7 @@ export class Game {
       this.cine = { from: this.cineVal, to: 0.3, t0: now };
       this.flags.cinebars = true;
       this.cues.pulseFx('white');
-      this.cues.beatCard('win', s.street ? t('Hidden in plain sight') : t('{0} days · {1} shards', SURVIVE_DAYS, CLUES), 'ESCAPED', '');
+      this.cues.beatCard('win', bare(s) ? t('Hidden in plain sight') : t('{0} days · {1} shards', SURVIVE_DAYS, CLUES), 'ESCAPED', '');
       sfx.fanfare(); sfx.whoosh(2.4); sfx.buzz([30, 60, 30, 60, 120, 60, 200]);
       // Then the score itself turns major and carries you through the debrief.
       this.later(() => { if (this.s.result?.kind === 'win') sfx.music('victory'); }, 4200);
@@ -2350,7 +2361,7 @@ export class Game {
     this.runBreakout(now);
     if (this.started && !s.result && !this.cine && !this.breakout && !this.overview && !this.departFx && !this.arriveFx) {
       const held = this.onHold();
-      const mult = held ? 0 : s.onboard ? 1 : s.runner.sleep ? SLEEP_FF : s.runner.idle && !s.runner.queue.length && !s.street ? Math.max(IDLE_FF, SPEED_MULT[this.speed]) : SPEED_MULT[this.speed];
+      const mult = held ? 0 : s.onboard ? 1 : s.runner.sleep ? SLEEP_FF : s.runner.idle && !s.runner.queue.length && !s.runner.idle.act ? Math.max(IDLE_FF, SPEED_MULT[this.speed]) : SPEED_MULT[this.speed];
       let minutes = (held ? 0 : s.travel ? (s.travel.arrive - s.travel.depart) * (dtMs / TRANSIT_MS) : (dtMs / 1000) * MIN_PER_SEC * mult) * this.timeScale;
       while (minutes > 0 && !s.result) {
         const slice = Math.min(0.25, minutes);

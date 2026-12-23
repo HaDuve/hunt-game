@@ -1,5 +1,6 @@
 // A bot that plays the survival sim like a decent but imperfect human, for balance runs.
 // It only uses what a player can see: tiles in view, its own needs, the clock, and the HUD.
+import { actNow } from './streetBot';
 import { pickSkill, runSummary, skillOffer } from './rpg';
 import {
   Action, CLUES, Joker, Npc, revealing, districtLight, nightK, torchOn, SimState, rumoured, spotsNear, spotWait, fenceHop, SpotVerb, pickJoker, useJoker, exitOpen, grid, hour, huntersHere, mood, newSim, npcVerbs, outOfCharacter, queue, tick, START, DAY, SURVIVE_DAYS, outfitKnown,
@@ -28,6 +29,8 @@ export type RunStats = { rpg?: ReturnType<typeof runSummary>;
   chaseMin: number[];
   /** Real seconds the run takes at 1× with the app's fast-forward (asleep SLEEP_FF×, resting IDLE_FF×, trips TRANSIT_MS). */
   realSec: number;
+  /** Hunter checks of your part and how many you passed (acting in the normal game, street.ts). */
+  checks?: { seen: number; passed: number };
   log: string[];
 };
 
@@ -180,6 +183,12 @@ function think(s: SimState, m: Mind, stats: RunStats) {
     const best = ways.sort((a, b) => cost(a) - cost(b))[0];
     if (best) return set('roof', { kind: 'spot', ...best });
     return;
+  }
+  // Acting in the normal game (street.ts): play a part while a hunter could check you, before thinking of running.
+  if (s.street && !r.hiding && !r.sleep && !huntersHere(s).some((x) => x.mode === 'chase')) {
+    const act = actNow(s);
+    if (act === 'hold') return;
+    if (act) { if (!busyWith('act')) set('act', act); return; }
   }
   // 1. Danger: run and hide (players react to hunters on screen).
   const { close } = threat(s, m);
@@ -484,5 +493,6 @@ export function playRun(seed: number, maxDays = SURVIVE_DAYS + 1, onTick?: (s: S
   stats.minutes = s.t - START;
   stats.day = Math.floor((s.t - START) / DAY) + 1;
   stats.rpg = runSummary(s);
+  if (s.street) stats.checks = { seen: s.street.tally.checks, passed: s.street.tally.passes };
   return stats;
 }

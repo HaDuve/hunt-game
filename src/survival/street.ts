@@ -1,6 +1,6 @@
 // The street test (decision 207): one district, one day, one shard, one exit, to find out whether acting the part is fun.
 // It is a kind of run setup (`setup.street`), not a fork of the rules: sim.ts asks this module what applies, and nothing
-// here runs in the normal game. Words (part, check, slip, stale, opening) are defined in CONTEXT.md.
+// here runs in the normal game. `setup.acting` brings parts, checks and openings into the normal game's rules instead. Words (part, check, slip, stale, opening) are defined in CONTEXT.md.
 // Cycles back to sim.ts are `import type` only, so loading order never matters.
 import type { Hunter, Npc, Runner, SimState } from './sim';
 import type { RunSetup } from './meta';
@@ -36,7 +36,7 @@ export const STREET = {
   /** Patrols: this share of a hunter's walks leads to within `near` tiles of a spot `ahead` tiles down your way, so the
    *  day has enough checks in it.
    *  After a check they walk at least `off` tiles on. */
-  pull: 0.85, near: 14, ahead: 20, off: 34,
+  pull: 0.85, /** The same share in the normal game, which has more hunters and more ways to meet them. */ pullWhole: 0.35, near: 14, ahead: 20, off: 34,
   /** One hunter keeps to where you have to go, the shard and then the exit, within this many tiles of it. */
   guard: 14,
   /** In a chase they run this much faster than in the normal game: you shake them off by breaking their sight, not by
@@ -157,6 +157,30 @@ export function shardWalk(s: SimState, shard: Pos): number {
   }
   return best;
 }
+const noStreet = (): Street => ({ stale: [], checker: null, lullUntil: 0, fails: 0, tally: { checks: 0, passes: 0, slips: { walk: 0, idle: 0, place: 0, stale: 0, sprint: 0, shard: 0 }, staleChecks: 0 }, last: null });
+/** The street test itself, as opposed to acting in the normal game: only your part, the shard and the exit. */
+export const bare = (s: SimState) => !!s.setup.street;
+/** Acting in the normal game: city people in every district keep to the table, and the checks have their state. */
+export function startActing(s: SimState) {
+  s.street = noStreet();
+  s.people.forEach((ns, d) => castParts(CITY[d].grid, ns));
+}
+/** Does anyone dressed as `look` have a part anywhere at this hour? */
+export const hasPart = (look: string, tm: number) => PARTS.some((x) => x.look === look && open(x, hour(tm)));
+/** What someone dressed as `look` does at this hour, or null. */
+export const partNow = (look: string, tm: number) => PARTS.find((x) => x.look === look && open(x, hour(tm))) ?? null;
+/** Busy with somebody: chatting, or walking home with a host. Nobody questions that, so a check passes. */
+const inCompany = (s: SimState) => !!s.talk || (!!s.escort && s.escort.npc !== null);
+/** City people go where the table says, so there is always someone to copy: a doorway to work in, a lawn for visitors, the
+ *  sidewalk (not the road) for cleaners (`streetGoal`). */
+function castParts(g: Grid, npcs: Npc[]) {
+  const doors = [...g.spots('O'), ...g.spots('W')], lawns = g.spots('P');
+  for (const n of npcs) {
+    if (n.staff) continue;
+    if (n.role === 'worker' && doors.length && placeAt(g, n.work) !== 'work') n.work = doors[n.id % doors.length];
+    if (n.role === 'visitor' && lawns.length && placeAt(g, n.park) !== 'park') n.park = lawns[n.id % lawns.length];
+  }
+}
 /** Turn a fresh run into the street test: your outfit on, three ordinary hunters, the shard, the exit, and nothing else. */
 export function dressStreet(s: SimState) {
   const g = grid(s), r = s.runner, roll = rngOf((Math.imul(s.rng0, 0x9e3779b1) ^ 0x57ee7) >>> 0), any = <T>(xs: T[]) => xs[Math.floor(roll() * xs.length)];
@@ -166,14 +190,7 @@ export function dressStreet(s: SimState) {
   s.ping = { next: Infinity, warned: false, last: null, decoy: null };
   s.hunters = s.hunters.filter((h) => h.district === s.d).slice(0, STREET.hunters);
   for (const h of s.hunters) { h.rank = ROOKIE; h.squad = undefined; h.card = undefined; h.app = { ...h.app, kit: kitFor(ROOKIE, h.id) }; }
-  // City people go where the table says, so there is always someone to copy: a doorway to work in, a lawn for visitors, the
-  // sidewalk (not the road) for cleaners (`streetGoal`).
-  const doors = [...g.spots('O'), ...g.spots('W')], lawns = g.spots('P');
-  for (const n of s.npcs) {
-    if (n.staff) continue;
-    if (n.role === 'worker' && doors.length && placeAt(g, n.work) !== 'work') n.work = doors[n.id % doors.length];
-    if (n.role === 'visitor' && lawns.length && placeAt(g, n.park) !== 'park') n.park = lawns[n.id % lawns.length];
-  }
+  castParts(g, s.npcs);
   // The shard lies on open ground, a short walk from a place that suits you. You start and leave well away from it.
   const safe = (p: Pos) => s.hunters.every((h) => dist(h.pos, p) > STREET.notice + 15);
   const walks = g.spots('.').map((c) => sidewalkIn(g, cellOf(c))).filter((p): p is Pos => !!p && !!g.path(r.pos, p).length);
@@ -188,7 +205,7 @@ export function dressStreet(s: SimState) {
   const starts = walks.filter((p) => safe(p) && beside(now)(p));
   r.pos = { ...far(starts.length ? starts : walks, STREET.startAway) }; r.path = [];
   s.exit = { d: s.d, at: far(walks.filter(beside(main)), STREET.exitAway) };
-  s.street = { stale: [], checker: null, lullUntil: 0, fails: 0, tally: { checks: 0, passes: 0, slips: { walk: 0, idle: 0, place: 0, stale: 0, sprint: 0, shard: 0 }, staleChecks: 0 }, last: null };
+  s.street = noStreet();
 }
 /** Where a city person heads in the street test: a cleaner keeps to the sidewalk of the street they are on. */
 export function streetGoal(s: SimState, n: Npc, goal: Pos): Pos {
@@ -222,6 +239,7 @@ function exposed(s: SimState, sprinting: boolean): Slip | null {
 }
 /** What a check would hold against you right now, or null while you are in part. */
 export function slipNow(s: SimState): Slip | null {
+  if (inCompany(s)) return null;
   const row = inPart(s);
   if (row) return isStale(s, row.place) ? 'stale' : null;
   if (moving(s.runner) || s.runner.queue.length) return 'walk';
@@ -248,11 +266,14 @@ function walkOn(s: SimState, h: Hunter) {
 }
 /** Where a patrol leads next: often somewhere near you, never closer than `off`. */
 export function patrolGoal(s: SimState, h: Hunter, off = 0): Pos {
-  const at = CITY[s.d].patrol, r = s.runner.pos, ok = at.filter((p) => dist(p, r) >= off), key = s.clues[0]?.at ?? s.exit.at;
-  if (!off && h === s.hunters[0]) { const post = at.filter((p) => dist(p, key) <= STREET.guard); if (post.length) return post[Math.floor(rand(s) * post.length)]; }
+  const at = CITY[s.d].patrol, r = s.runner.pos, ok = at.filter((p) => dist(p, r) >= off);
+  const key = bare(s) ? s.clues[0]?.at ?? s.exit.at : s.clues.find((c) => c.d === s.d)?.at;
+  // The normal game has patrols everywhere: they roam as ever, but for the one who keeps to this district's shard.
+  if (!key) return ok[Math.floor(rand(s) * ok.length)] ?? at[0];
+  if (!off && h === s.hunters.find((x) => x.district === s.d)) { const post = at.filter((p) => dist(p, key) <= STREET.guard); if (post.length) return post[Math.floor(rand(s) * post.length)]; }
   // Ahead of you, on the way you have to go: hunters come towards you, they do not trail behind.
   const k = Math.min(1, STREET.ahead / Math.max(1, dist(r, key))), front = { x: r.x + (key.x - r.x) * k, y: r.y + (key.y - r.y) * k };
-  const near = off ? [] : ok.filter((p) => dist(p, front) <= STREET.near), from = near.length && rand(s) < STREET.pull ? near : ok;
+  const near = off ? [] : ok.filter((p) => dist(p, front) <= STREET.near), from = near.length && rand(s) < (bare(s) ? STREET.pull : STREET.pullWhole) ? near : ok;
   return from[Math.floor(rand(s) * from.length)] ?? at[0];
 }
 /** Whether hunter `h` is stopped to check you (they stand still for it). */
@@ -293,6 +314,12 @@ export function watch(s: SimState, h: Hunter, sees: boolean, d: number, dt: numb
     st.last = { kind: 'start', hunter: h.id, t: s.t };
   }
 }
+/** Checks are off (sim.ts, `checksOn`): whatever one was making of you is forgotten. */
+export function unwatch(s: SimState, h: Hunter) {
+  const st = s.street!;
+  if (st.checker === h.id) st.checker = null;
+  h.check = undefined; h.recheckAt = undefined; h.openUntil = undefined;
+}
 /** They lost sight of you mid-check: no verdict. */
 function drop(s: SimState, h: Hunter) {
   const st = s.street!;
@@ -302,9 +329,9 @@ function drop(s: SimState, h: Hunter) {
 function verdict(s: SimState, h: Hunter) {
   const st = s.street!, slip = h.check!.slip, row = inPart(s);
   st.checker = null; h.check = undefined; st.lullUntil = s.t + STREET.lull;
-  if (!slip && row) {
+  if (!slip && (row || inCompany(s))) {
     st.fails = 0; st.tally.passes++;
-    st.stale.push({ place: row.place, at: { ...s.runner.pos } });
+    if (row) st.stale.push({ place: row.place, at: { ...s.runner.pos } });
     st.last = { kind: 'pass', hunter: h.id, t: s.t };
     h.suspicion = 0; h.openUntil = s.t + STREET.opening;
     says(s, h, PASS_SAY[(h.id + st.tally.passes) % PASS_SAY.length]());

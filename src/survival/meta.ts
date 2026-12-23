@@ -198,6 +198,7 @@ export function districtCount(runs: number, unlocked: number, r: () => number): 
   const mean = Math.min(8, 3.4 + runs * 0.45), spread = (r() + r() + r() - 1.5) * 2;
   return Math.max(MIN_DISTRICTS, Math.min(MAX_DISTRICTS, unlocked, Math.round(mean + spread)));
 }
+export type Acting = 'whole';
 export type RunSetup = {
   run: number; keys: DistrictKey[]; mirror: boolean;
   /** The street map: where each district sits and which roads join them (decision 130). None: the classic four. */
@@ -218,6 +219,8 @@ export type RunSetup = {
   crew?: { alias: string; hood: number }[];
   /** The street test (street.ts, decision 207). */
   street?: boolean;
+  /** Acting in the normal game (street.ts), for comparing two versions of it: `whole` adds it and cuts nothing. */
+  acting?: Acting;
   /** Per-run settings, the usual ones when absent: shards needed, and the game minutes the exit opens and the run ends at. */
   shards?: number; exitFrom?: number; endsAt?: number;
 };

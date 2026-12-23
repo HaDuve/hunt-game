@@ -22,13 +22,14 @@ import { Btn, CloseBtn, IconBtn, Kicker } from './kit';
 import { HR, hudKey, plate, stickCap, token, well } from './hudLook';
 import { TalkStrip } from './TalkStrip';
 import { t, localize } from '../../../src/survival/i18n';
+import { bare } from '../../../src/survival/street';
 
 /** The fixed dock layout for thumb sticks: the stage's height, and the clear row for the sticks (0 when they sit beside
  *  the dock instead, on wide screens). */
 export type DockFrame = { stage: number; row: number };
 export function Dock({ frame }: { frame: DockFrame | null }) {
   const g = useGameObj();
-  const test = useGame((x) => !!x.s.street);
+  const test = useGame((x) => bare(x.s));
   const mode = useGame((x) => (x.tip ? 'tip' : x.curMenu() ? 'sheet' : 'doing'));
   // No "doing" line (owner, Dec 2026: the space matters more): the dock shows a tip, the choice sheet, or just its tools.
   const body = mode === 'tip' ? <TipCard /> : mode === 'sheet' ? <Sheet /> : null;
@@ -188,7 +189,7 @@ function ActionRing({ p }: { p: number }) {
 function TipCard() {
   const g = useGameObj();
   const key = useGame((x) => x.tip?.key ?? '');
-  const test = useGame((x) => !!x.s.street);
+  const test = useGame((x) => bare(x.s));
   const tm = (test ? STREET_TIPS : TIPS)[key];
   // A mouse moves with the left button and uses things with the right (QA round 7).
   const mouse = useGame((x) => x.controlMode === 'mouse' && (x.lastPointer === 'mouse' || (!x.lastPointer && finePointerNow())));

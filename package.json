@@ -7,7 +7,8 @@
     "test": "vitest run",
     "balance": "vite-node scripts/balance.ts",
     "levelups": "vite-node scripts/levelups.ts",
-    "street": "vite-node scripts/street.ts"
+    "street": "vite-node scripts/street.ts",
+    "acting": "vite-node scripts/acting.ts"
   },
   "devDependencies": {
     "@types/three": "^0.170.0",
