@@ -20,9 +20,9 @@ import { Anim, HeadPart, Look, RPS, animate, anims, faceTo, figure, headParts, h
 export { resetAnims, resetPoses } from './figure';
 export type { Anim, Look } from './figure';
 export { roundRect } from './paint';
-import type { DoorSide, HideoutFrame, IntroFrame } from './story';
+import type { DoorSide, HideoutFrame, IntroFrame, News } from './story';
 /** What the stage needs of a frame: a hideout frame (decision 159) or an intro one (decision 162). */
-export type StageShot = Pick<HideoutFrame, 'cam' | 'trace' | 'alarm' | 'sticks' | 'leave' | 'seats' | 'sink'> & Partial<Pick<IntroFrame, 'screen' | 'shards' | 'list'> & Pick<HideoutFrame, 'stickAt'>> & { id: HideoutFrame['id'] | IntroFrame['id'] };
+export type StageShot = Pick<HideoutFrame, 'cam' | 'alarm' | 'leave' | 'seats' | 'sink'> & Partial<Pick<IntroFrame, 'shards'>> & { news: News | null; id: HideoutFrame['id'] | IntroFrame['id'] };
 import type { Ball, Bld, RecBox, Renderer3D, Scene3D, Sign, VehBox, VehFrame } from './render3d';
 import { pingRing } from './catch';
 import { smokeFx } from './smoke';
@@ -2255,7 +2255,7 @@ function drawStage(ctx: CanvasRenderingContext2D, v: View, s: SimState, d: Distr
   RS.R3!.frame(scene3D(d), {
     w: v.w, h: v.h, tw: v.tw, camX: v.cam.x, camY: v.cam.y, cy: v.cy, nightK: st.light?.night ?? 0.4, blackout: false, now, dt: dtMs, figs: dollhouse() ? shadows3(v, people) : atlas3(v, people), people: dollhouse() ? inFrame(v, people) : undefined, fog: RS.fogBuf, fogKey: RS.fogKey,
     walls: RS.wallN, kind: d.kind, hour: st.light?.hour ?? STAGE_HOUR,
-    stage: { ox: st.ox, oz: st.oz, trace: f.trace, alarm: f.alarm, sticks: f.sticks, door: st.door, side: st.side, sink: f.sink, now, screen: f.screen, shards: f.shards, list: f.list, stickAt: f.stickAt, who: st.crew },
+    stage: { ox: st.ox, oz: st.oz, alarm: f.alarm, door: st.door, side: st.side, sink: f.sink, now, news: f.news, shards: f.shards, who: st.crew },
   });
   const scale = v.tw / 64;
   // The intro's hunters: a red pulse round each, so they read as hunters from up over the district.
@@ -2273,7 +2273,7 @@ function drawStage(ctx: CanvasRenderingContext2D, v: View, s: SimState, d: Distr
     ctx.save(); ctx.globalAlpha = fa; if (dollhouse()) float.over(`stage${k}`, p); plate(ctx, p.x, p.y - 36 * scale, c.name, scale, c.col); if (dollhouse()) float.done(); ctx.restore();
   });
   // The line being said, over the head of whoever says it, inside the intro's letterbox bars.
-  const bar = f.list === undefined ? 0.01 : 0.08, sy = st.say, by = sy ? people[sy.seat] : undefined;
+  const bar = f.shards === undefined ? 0.01 : 0.08, sy = st.say, by = sy ? people[sy.seat] : undefined;
   if (sy && by) {
     const p = toScreen(v, by.x, by.y);
     if (dollhouse()) float.speech(ctx, { key: `stage${sy.seat}`, foot: p, say: sy.text, alpha: sy.op, view: { x: 0, y: v.h * bar, w: v.w, h: v.h * (1 - 2 * bar) }, now }, st.crew[sy.seat].col);

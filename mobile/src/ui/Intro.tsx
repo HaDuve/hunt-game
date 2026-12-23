@@ -1,5 +1,5 @@
 // The opening's overlays (decisions 159, 162): the intro and the hideout play in the 3D world renderer, so all that sits
-// on top here is the narrator's and the corp's lines (the crew's are bubbles in the world, render.ts `drawStage`), the letterbox, the plan card, camera 7's lens and the buttons.
+// on top here is the narrator's, the newsreader's and the corp's lines (the crew's are bubbles in the world, render.ts `drawStage`), the letterbox, the plan card, camera 7's lens and the buttons.
 import { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
@@ -57,10 +57,10 @@ export function HideoutCaptions({ next, skip, insets }: { next: () => void; skip
 }
 
 /** The intro in the world renderer (decision 162): the six beats are the picture (the game drives them), so what is left on top is
- *  the subtitle or the corp's radio, the letterbox bars, the progress ticks, camera 7's lens (CAM 07, REC, scan lines; the lock box is drawn with the world, render.ts `drawStage`) and the two buttons.
+ *  the subtitle, the news or the corp's radio, the letterbox bars, the progress ticks, camera 7's lens (CAM 07, REC, scan lines; the lock box is drawn with the world, render.ts `drawStage`) and the two buttons.
  *  Tap or ▸ for the next shot, ⏭ to leave. */
 export function IntroShots({ now, next, skip, insets }: {
-  now: () => { id: string; shot: number; ms: number; count: number; line: { who: 'sub' | 'corp' | number; text: string; op: number } | null; alarm: boolean; plan: number } | null;
+  now: () => { id: string; shot: number; ms: number; count: number; line: { who: 'sub' | 'corp' | 'tv' | number; text: string; op: number } | null; alarm: boolean; plan: number } | null;
   next: () => void; skip: () => void; insets: { top: number; bottom: number };
 }) {
   const [f, setF] = useState<ReturnType<typeof now>>(null);
@@ -93,9 +93,9 @@ export function IntroShots({ now, next, skip, insets }: {
       {f.id === 'plan' ? <PlanCard ms={f.ms} op={f.plan} top={height * 0.07 + 24 + insets.top} big={width >= 700} /> : null}
       {f.line && typeof f.line.who !== 'number' ? (
         <Animated.View key={f.line.text} pointerEvents="none" style={[{ position: 'absolute', left: 0, right: 0, bottom: u(64 + insets.bottom), height: u(CAP), alignItems: 'center', justifyContent: 'center', paddingHorizontal: u(22), zIndex: 2 }, fadeIn(200)]}>
-          {f.line.who === 'corp' ? (
+          {f.line.who !== 'sub' ? (
             <View style={{ borderLeftWidth: 3, borderLeftColor: T.danger, backgroundColor: A.black(0.7), paddingVertical: u(8), paddingHorizontal: u(14), borderRadius: u(4) }}>
-              <Text style={{ color: T.dangerSoft, ...monoFace('700'), fontSize: fsz('xs') }}>{t('CORP RADIO')}</Text>
+              <Text style={{ color: T.dangerSoft, ...monoFace('700'), fontSize: fsz('xs') }}>{f.line.who === 'tv' ? t('CORP NEWS') : t('CORP RADIO')}</Text>
               <Text style={{ color: RAW.white, ...monoFace('700'), fontSize: fsz('lg') }}>{f.line.text}</Text>
             </View>
           ) : (

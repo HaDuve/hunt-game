@@ -1,4 +1,4 @@
-// The server-room table with the USB sticks is solid: nobody in the hideout or the intro walks through it. The crew walk
+// The server-room table is solid: nobody in the hideout or the intro walks through it. The crew walk
 // round its end to the door, never closer to its drawn top than a body's half-width.
 import { describe, expect, it } from 'vitest';
 import { STAGE } from './stage3d';

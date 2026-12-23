@@ -2,8 +2,8 @@
 // reads it back the way a script editor would. The craft behind each rule, with sources: docs/cinematics.md.
 // `npm run tableread` prints every script with its timings and what the check says; cinescript.test.ts runs it in both languages.
 
-/** Who a line belongs to: `sub` the narrator's subtitle, `corp` the corp's radio, a number the crew seat speaking (a bubble). */
-export type Voice = 'sub' | 'corp' | number;
+/** Who a line belongs to: `sub` the narrator's subtitle, `corp` the corp's radio, `tv` the newsreader, a number the crew seat speaking (a bubble). */
+export type Voice = 'sub' | 'corp' | 'tv' | number;
 /** One line, on screen from `at` to `to` (ms since its beat began). */
 export type Line = { who: Voice; at: number; to: number; text: string };
 /** One beat. `link`: how it follows from the beat before. "And then" is not a story, so there is no word for it here. */
@@ -42,7 +42,7 @@ export function lintScript(s: Script): string[] {
     if ((b.link === 'open') !== (i === 0)) say(i ? 'follows by "and then": link it with but or therefore' : 'the first beat opens');
     let end = -Infinity;
     for (const l of b.lines) {
-      const ms = l.to - l.at, n = l.text.length, max = l.who === 'sub' ? R.chars.sub : l.who === 'corp' ? R.chars.corp : R.chars.bubble;
+      const ms = l.to - l.at, n = l.text.length, max = l.who === 'sub' ? R.chars.sub : typeof l.who === 'string' ? R.chars.corp : R.chars.bubble;
       if (l.at < 0 || l.to > b.ms) say(`"${l.text}" runs outside its beat`);
       if (ms < R.minMs) say(`"${l.text}" is up for ${ms} ms, under ${R.minMs}`);
       if (n / (ms / 1000) > R.cps) say(`"${l.text}" needs ${(n / (ms / 1000)).toFixed(1)} characters a second, over ${R.cps}`);

@@ -25,8 +25,8 @@ describe('hideout door', () => {
   for (const side of ['e', 's'] as DoorSide[]) {
     it(`lines the four of you up in front of the ${side} frame and walks you out through it`, () => {
       const f = frameAt(side), ax = side === 's' ? 1 : 0;
-      // The intro: at the end of the trace beat the whole crew stands on the line straight in from the frame.
-      const k = INTRO_SHOTS.findIndex((b) => b.id === 'copy');
+      // The intro: at the end of the lockdown beat the whole crew stands on the line straight in from the frame.
+      const k = INTRO_SHOTS.findIndex((b) => b.id === 'lockdown');
       const end = introFrame(k, INTRO_SHOTS[k].ms, false, { exits: [[1, 2], [2, 1], [2, 2], [1, 1]], hunt: [4, 2], side });
       end.seats.forEach((p, i) => {
         const across = ax ? p.x : p.z;

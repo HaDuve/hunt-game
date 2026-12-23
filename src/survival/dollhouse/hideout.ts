@@ -5,7 +5,6 @@ import { Clay, type Paint, type V3 } from './clay';
 import { PAL } from './look';
 import { blend } from '../neon';
 import { ICONS } from './signs';
-import { HIDEOUT_SEATS } from '../story';
 import type { Part, StageParts } from '../stage3d';
 
 /** Lamps in the room: where, colour (linear), reach in cells. */
@@ -108,12 +107,11 @@ export function hideoutParts(): StageParts {
   k.lathe(-5.0, -3.42, [[0.034, T.h], [0.04, T.h + 0.08], [0.032, T.h + 0.08], [0, T.h + 0.07]], { c: PAL.teal }, 10); k.box(-1.92, T.h, -3.5, -1.7, T.h + 0.05, -3.34, { c: PAL.clay, r: 0.012 }); k.box(-1.9, T.h + 0.05, -3.48, -1.72, T.h + 0.085, -3.35, { c: PAL.teal, r: 0.012 });
   // Stools pushed under it, a rug beneath.
   k.box(T.x0 - 0.25, 0.001, T.z0 - 0.15, T.x1 + 0.25, 0.012, T.z1 + 0.35, { c: PAL.cream, r: 0.004 }); k.box(T.x0 - 0.19, 0.003, T.z0 - 0.09, T.x1 + 0.19, 0.017, T.z1 + 0.29, { c: blend(PAL.tealDark, PAL.plumMid, 0.3), r: 0.004 }); for (let i = 0; i < 9; i++) k.box(T.x0 - 0.05 + i * 0.46, 0.005, T.z1 + 0.1, T.x0 + 0.1 + i * 0.46, 0.02, T.z1 + 0.2, { c: i % 2 ? PAL.amber : PAL.clay, r: 0.004 });
-  // Four sticks nobody can tell apart, one before each of them; the three key shards on their stands.
-  const sticks = HIDEOUT_SEATS.map(([x]) => { const p = new Clay(); p.box(x - 0.18, T.h, -3.72, x + 0.1, T.h + 0.08, -3.54, { c: PAL.magenta, glow: '#7a1450', r: 0.025, hi: 0.5 }); p.box(x + 0.1, T.h + 0.015, -3.69, x + 0.19, T.h + 0.06, -3.57, { c: PAL.steelLight, r: 0.008 }); return bake(p); });
+  // The three key shards on their stands.
   const shards = [0, 1, 2].map((i) => { const p = new Clay(), x = -4.5 + i * 1.1; p.lathe(x, -3.65, [[0.12, T.h], [0.12, T.h + 0.03], [0.07, T.h + 0.05], [0, T.h + 0.05]], { c: PAL.plumMid, hi: 0.4 }, 12); p.at([x, T.h + 0.22, -3.65], () => p.lathe(0, 0, [[0, -0.15], [0.075, -0.02], [0.05, 0.12], [0, 0.17]], glow('#3fd8f0', { glow: '#1fa8c8' }), 6), [0.1, i, 0.12]); return bake(p); });
   // The way out: a lit frame in the open near side, a mat before it. The one in use is shown.
   for (const [d, turn] of [[door, 0], [doorS, -Math.PI / 2]] as const) d.at([0, 0, 0], () => { const x = X1 - 0.12; for (const s of [-1, 1]) d.box(x, 0, s * 0.56 - 0.06, x + 0.08, 1.25, s * 0.56 + 0.06, { c: '#ffc24a', r: 0.02 }); d.box(x, 1.25, -0.62, x + 0.08, 1.33, 0.62, { c: '#ffc24a', r: 0.02 }); }, [0, turn, 0]);
   // Alarm lamps in wire cages, high in the corners.
   for (const x of [X0 + 0.26, X1 - 0.4]) { beacon.lathe(x, Z0 + 0.18, [[0.1, 1.56], [0.1, 1.68], [0.06, 1.75], [0, 1.77]], { c: '#ff5a5a' }, 12); k.lathe(x, Z0 + 0.18, [[0.12, 1.5], [0.12, 1.56], [0, 1.56]], { c: PAL.plum, under: true }, 12); }
-  const grid = new Clay(); return { solid: bake(k), ledA: bake(ledA, 0), ledB: bake(ledB, 0), door: bake(door, 0), doorS: bake(doorS, 0), beacon: bake(beacon, 0), sticks, floorGrid: bake(grid), shards };
+  const grid = new Clay(); return { solid: bake(k), ledA: bake(ledA, 0), ledB: bake(ledB, 0), door: bake(door, 0), doorS: bake(doorS, 0), beacon: bake(beacon, 0), floorGrid: bake(grid), shards };
 }

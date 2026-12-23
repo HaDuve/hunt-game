@@ -190,26 +190,25 @@ describe('entrance', () => {
     g.enter(); g.introDone(); g.deploy();
     g.skipLineup();
     expect(g.screen).toBe('breakout');
-    const shots: string[] = [], loops: number[] = [];
-    let sticksGone = -1;
+    const shots: string[] = [], tv: boolean[] = [];
     for (let ms = 0; ms < HIDEOUT_MS - 100; ms += 50) {
       clk.advance(50, g);
       const f = g.hideoutNow()!;
       expect(f).not.toBe(null);
       if (shots[shots.length - 1] !== f.id) shots.push(f.id);
-      loops.push(f.screen!.pct);
-      if (f.sticks.every((x) => !x) && sticksGone < 0) sticksGone = f.ms;
+      tv.push(f.tv);
       expect(g.screen).toBe('breakout');
       expect(g.started).toBe(false);
       // The renderer is handed the set, with the four of you in it, while the shots play.
       const st = g.stageNow()!;
       expect(st.crew).toHaveLength(4);
       expect(st.frame.id).toBe(f.id);
+      expect(st.frame.news).toEqual(f.tv ? g.crewScene().news : null);
     }
     expect(shots).toEqual(HIDEOUT_SHOTS.map((x) => x.id));
-    // Camera 7's loop is on before anyone takes a stick; no alarm, no trace (those are the first intro's).
-    expect(loops).toEqual([...loops].sort((a, b) => a - b));
-    expect(sticksGone).toBeGreaterThan(loops.indexOf(100) * 50);
+    // The headline is up while they talk, then somebody switches it off, once, before they go.
+    expect(tv[0]).toBe(true);
+    expect(tv.filter((x, i) => i && x !== tv[i - 1])).toEqual([false]);
     // Then, with no 2D cut in between, the street: clock held, the crew walking out, the count, GO.
     clk.advance(200, g);
     expect(g.hideoutNow()).toBe(null);
@@ -236,7 +235,8 @@ describe('entrance', () => {
     // Two lines, from the run's past and seed, in a bubble over whoever says them, and then nobody speaks.
     g.enter(); g.introDone(); g.deploy(); g.skipLineup();
     const lines = g.crewScene().lines;
-    clk.advance(700, g);
+    expect(g.hideoutCaption()).toBe(null); // the headline alone
+    clk.advance(1300, g);
     expect(g.hideoutCaption()?.text).toBe(lines[0]);
     expect(g.stageNow()!.say).toEqual({ seat: 0, text: lines[0], op: 1 });
     clk.advance(1600, g);
@@ -249,7 +249,7 @@ describe('entrance', () => {
   it('skip ends the hideout mid-shot and lands you on the street at GO (#58)', () => {
     g.enter(); g.introDone(); g.deploy(); g.skipLineup();
     clk.advance(1000, g);
-    expect(g.hideoutNow()?.id).toBe('shuffle');
+    expect(g.hideoutNow()?.id).toBe('headline');
     g.breakoutSkip(); g.closeControls();
     expect(g.screen).toBe('none');
     expect(g.hideoutNow()).toBe(null);
@@ -1606,7 +1606,7 @@ describe('the intro as one take (decision 162, reworked)', () => {
       expect(g.stageNow()!.say?.text).toBe(typeof L.who === 'number' ? L.text : undefined);
       g.introNext();
     }
-    expect(ids).toEqual(['file', 'names', 'copy', 'cam7', 'hunt', 'plan']);
+    expect(ids).toEqual(['news', 'clock', 'lockdown', 'cam7', 'hunt', 'plan']);
     expect(g.screen).toBe('deploy');
     expect(g.introNow()).toBe(null);
   });
@@ -1641,7 +1641,7 @@ describe('the intro as one take (decision 162, reworked)', () => {
   it('skipped before the street, the run still opens in the hideout', () => {
     g.enter();
     g.introNext(); g.introNext();
-    expect(g.introNow()!.id).toBe('copy');
+    expect(g.introNow()!.id).toBe('lockdown');
     g.introDone();
     expect(g.screen).toBe('deploy');
     g.skipLineup();
@@ -1649,7 +1649,7 @@ describe('the intro as one take (decision 162, reworked)', () => {
     expect(g.hideoutNow()).not.toBe(null);
   });
 
-  it('the beats are data: one camera with no jumps, the file, the copy, the alarm, the room sinks, camera 7, the hunters', () => {
+  it('the beats are data: one camera with no jumps, the headline, the lockdown, the alarm, the room sinks, camera 7, the hunters', () => {
     // One take: the camera never jumps between consecutive moments, across every beat.
     let prev = introFrame(0, 0).cam;
     INTRO_SHOTS.forEach((sh, k) => {
@@ -1660,14 +1660,10 @@ describe('the intro as one take (decision 162, reworked)', () => {
         prev = c;
       }
     });
-    expect(introFrame(0, 0).list).toEqual({ row: 0, hit: false });
-    expect(introFrame(1, 2500).list!.hit).toBe(true);
-    expect(introFrame(2, 0).screen!.pct).toBe(0);
-    expect(introFrame(2, 3600).screen!.pct).toBe(100);
-    expect(introFrame(2, 3600).sticks.every(Boolean)).toBe(true);
+    expect(introFrame(0, 0).news.head[1]).toBe('');
+    expect(introFrame(1, 0).news).toMatchObject({ time: '00:00', hit: true });
     expect(introFrame(2, 3600).alarm).toBe(false);
     expect(introFrame(2, 4200).alarm).toBe(true);
-    expect(introFrame(2, 5000).sticks.some(Boolean)).toBe(false);
     expect(introFrame(2, 100).sink).toBe(0);
     expect(introFrame(2, 6600).sink).toBe(1);
     expect(introFrame(3, 500).lock.op).toBe(0);

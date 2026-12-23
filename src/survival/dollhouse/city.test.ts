@@ -43,8 +43,8 @@ describe('dollhouse city', () => {
   });
   it('the hideout keeps the pieces the story moves, and nothing solid where the crew stand or leave', () => {
     const P = hideoutParts(), Q = stageParts();
-    expect(P.sticks).toHaveLength(Q.sticks.length); expect(P.shards).toHaveLength(Q.shards.length);
-    for (const p of [P.solid, P.ledA, P.ledB, P.door, P.doorS, P.beacon, ...P.sticks, ...P.shards]) { expect(finite(p.pos)).toBe(true); expect(finite(p.col)).toBe(true); }
+    expect(P.shards).toHaveLength(Q.shards.length);
+    for (const p of [P.solid, P.ledA, P.ledB, P.door, P.doorS, P.beacon, ...P.shards]) { expect(finite(p.pos)).toBe(true); expect(finite(p.col)).toBe(true); }
     for (const [x, z] of [...HIDEOUT_SEATS, ...HIDEOUT_EXITS]) for (let i = 0; i < P.solid.pos.length; i += 3) {
       if (P.solid.pos[i + 1] < 0.05 || P.solid.pos[i + 1] > 0.6) continue;
       expect(Math.hypot(P.solid.pos[i] - x, P.solid.pos[i + 2] - z)).toBeGreaterThan(0.12);

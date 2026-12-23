@@ -85,10 +85,10 @@ export const CHASE_ZOOM = 1.25;
 export const CINE = { start: 0.2, end: 2.4, ms: 2600 };
 export const DEPLOY = { lineup: 2100, step: 380, first: 700 };
 /** The opening on the street (decision 154), in ms from the cut: walkers step `walk` tiles a second, `gap` apart; one of
- *  the crew says the cams come back in three at `cams`; the count starts at `count`, one number a `beat`, then GO.
+ *  the crew counts you in at `cams`; the count starts at `count`, one number a `beat`, then GO.
  *  `zoom`: how close the camera starts; `bars`: how long the letterbox stays after GO. */
-/** What a run's room sounds like: the five swaps of the shell game, the loop taking, four hands. */
-const HIDEOUT_CUES: [number, () => void][] = [...[0, 1, 2, 3, 4].map((k): [number, () => void] => [200 + k * 300, () => sfx.tick(0.8 + k * 0.08)]), [2300, () => sfx.pickup(1)], ...[0, 1, 2, 3].map((k): [number, () => void] => [2650 + k * 90, () => sfx.tick(0.7)])];
+/** What a run's room sounds like: the headline, and somebody switching it off. */
+const HIDEOUT_CUES: [number, () => void][] = [[60, () => sfx.sfx('open')], [3250, () => sfx.tick(0.6)]];
 /** The intro's street walk, tiles a second. */
 export const INTRO_WALK = 7;
 export const BREAKOUT = { walk: 9, gap: 160, cams: 1100, count: 2300, beat: 650, zoom: 1.5, bars: 900, relax: 1400, tips: 5000 };
@@ -1696,10 +1696,10 @@ export class Game {
     // One take: no glitch between beats, only sound for what happens on screen.
     const id = INTRO_SHOTS[k].id;
     const cue = (ms: number, f: () => void) => this.introCues.push({ ms, f });
-    if (id === 'file') { cue(1200, () => sfx.sfx('open')); [0, 1, 2, 3, 4, 5, 6].forEach((j) => cue(2300 + j * 450, () => sfx.tick(1.1))); }
-    // The names run out, stop dead, and it is quiet for a moment before anyone says it.
-    if (id === 'names') { for (let j = 0; j < 9; j++) cue(80 + j * j * 26, () => sfx.tick(1.3)); cue(2400, () => { sfx.slam(); sfx.buzz(60); }); cue(4200, () => sfx.heartbeat(1)); cue(4900, () => sfx.heartbeat(1)); }
-    if (id === 'copy') { [0, 1, 2, 3].forEach((j) => cue(1950 + j * 200, () => sfx.tick(0.8))); cue(3900, () => { sfx.alarm(); sfx.buzz([60, 60, 60]); }); cue(5400, () => sfx.whoosh(1.4)); }
+    if (id === 'news') { cue(200, () => sfx.sfx('open')); cue(2900, () => { sfx.slam(); sfx.buzz(60); }); }
+    // The clock gives it away: a tick a second, then a heartbeat under "Not yet."
+    if (id === 'clock') { [500, 1500, 2500, 3500].forEach((ms) => cue(ms, () => sfx.tick(1.1))); cue(4200, () => sfx.heartbeat(1)); cue(4900, () => sfx.heartbeat(1)); }
+    if (id === 'lockdown') { cue(3800, () => { sfx.alarm(); sfx.buzz([60, 60, 60]); }); cue(5400, () => sfx.whoosh(1.4)); }
     if (id === 'cam7') { cue(650, () => sfx.squelch()); cue(1500, () => { sfx.glitch(); sfx.buzz(40); }); cue(2400, () => sfx.squelch()); cue(INTRO_TURN, () => sfx.whoosh(1)); }
     if (id === 'hunt') { this.introRoom = true; cue(150, () => sfx.squelch()); cue(1400, () => sfx.boom(0.8)); }
     if (id === 'plan') cue(400, () => sfx.boom(0.5));
@@ -1727,9 +1727,9 @@ export class Game {
   private introStage(): View['stage'] {
     const f = this.introNow()!, s = this.s, o = tileToCell(s.hideout ? s.hideout.inside : s.runner.pos);
     const who = this.crewSeats(), seats = this.introSeats(f);
-    // At the screen they work their devices; their own names, and then the alarm, make them start; then they run.
-    const act = f.id === 'file' || (f.id === 'names' && f.ms < 2400) || (f.id === 'copy' && f.ms < 3900) ? 'read' : (f.id === 'names' && f.ms < 3300) || (f.id === 'copy' && f.ms < 4600) ? 'flinch' : null;
-    const run = (f.id === 'copy' && f.ms >= 4600) || (f.id === 'cam7' && f.ms >= INTRO_TURN) || f.shot >= 4;
+    // They work their devices; the word ARRESTED, and then the lockdown, make them start; then they run.
+    const act = (f.id === 'news' && f.ms < 2900) || (f.id === 'lockdown' && f.ms < 3800) ? 'read' : (f.id === 'news' && f.ms < 4000) || (f.id === 'lockdown' && f.ms < 4600) ? 'flinch' : null;
+    const run = (f.id === 'lockdown' && f.ms >= 4600) || (f.id === 'cam7' && f.ms >= INTRO_TURN) || f.shot >= 4;
     const crew = (who.length ? who.map((w) => ({ name: w.name, col: w.c })) : INTRO_CREW.map((c) => ({ name: '', col: c }))).slice(0, seats.length)
       .map((w, k) => ({ ...w, x: seats[k].x, z: seats[k].z, face: seats[k].face, moving: seats[k].moving, act, run }));
     // Walking in from the moment they show, at a steady pace (hunt and plan are one stretch of their walk).
@@ -1858,7 +1858,6 @@ export class Game {
   private runHideout(now: number) {
     if (this.screen !== 'breakout') return;
     const f = hideoutFrame(now - this.hideoutSet.t0, this.hideoutSet.exits, this.hideoutSet.side, this.hideoutSet.back), H = this.hideoutSet;
-    // The sticks click past each other, the loop takes, each grabs one.
     while (H.cued < HIDEOUT_CUES.length && f.ms >= HIDEOUT_CUES[H.cued][0]) HIDEOUT_CUES[H.cued++][1]();
     if (f.done) this.breakoutStreet();
   }
@@ -1868,9 +1867,9 @@ export class Game {
     const f = this.hideoutNow();
     if (!f) return undefined;
     const H = this.hideoutSet, seats = this.crewSeats();
-    // At the table over the sticks, then running for the door, into the light of the hour this run starts at.
+    // In front of the news, then running for the door, into the light of the hour this run starts at.
     const act = f.leave > 0 ? null : 'read', run = f.leave > 0, say = this.hideoutCaption();
-    return { ox: H.ox, oz: H.oz, frame: f, door: f.leave, side: H.side, crew: seats.map((w, k) => ({ name: w.name, col: w.c, x: f.seats[k].x, z: f.seats[k].z, face: f.seats[k].face, act, run })), light: { night: nightK(this.s.t), hour: (this.s.t / 60) % 24 }, say: say ? { seat: say.seat, text: say.text, op: say.op } : undefined };
+    return { ox: H.ox, oz: H.oz, frame: { ...f, news: f.tv ? this.crewScene().news : null }, door: f.leave, side: H.side, crew: seats.map((w, k) => ({ name: w.name, col: w.c, x: f.seats[k].x, z: f.seats[k].z, face: f.seats[k].face, act, run })), light: { night: nightK(this.s.t), hour: (this.s.t / 60) % 24 }, say: say ? { seat: say.seat, text: say.text, op: say.op } : undefined };
   }
   /** Who walks out of the door, in street order: the crew first, you last, each with the spot they start from. */
   private streetStarts() {
@@ -1889,7 +1888,7 @@ export class Game {
     return { you, crew, ...runScene(this.runSeed, { runs: m.runs, last: m.last, copies: m.crew.length, old: crew.some((x) => x.crew), nemesis: m.nemesis?.name }) };
   }
   /** Out of the server room and onto the street (decision 154): you and the crew walk out of the door together, one of them
-   *  says the cams come back in three, the count runs down, and on GO everyone scatters. The clock holds till then. */
+   *  counts you in, the count runs down, and on GO everyone scatters. The clock holds till then. */
   breakoutStreet() {
     if (this.screen !== 'breakout') return;
     const now = this.clk.now(), s = this.s, g = grid(s), h = s.hideout;
