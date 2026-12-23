@@ -1,5 +1,5 @@
 // Mouse controls (QA round 7) in a real browser: left click walks, holding the left button steers toward the cursor and
-// stops on release, right click uses what's under the cursor (its only action, else its menu; no browser menu), a right click on bare ground stays put.
+// stops on release, right click uses what's under the cursor (its next step; no browser menu), a right click on bare ground stays put.
 // node mouse.cjs <webDir> <outDir>
 const { chromium } = require('playwright');
 const serve = require('./serve.cjs');
@@ -24,7 +24,7 @@ const [dir, out] = process.argv.slice(2);
   await G(() => { const g = window.__game; g.skipTips(); g.tip = null; g.s.hunters = []; }); await wait(1200);
   const box = await p.evaluate(() => { const c = [...document.querySelectorAll('canvas')].pop().getBoundingClientRect(); return { x: c.left, y: c.top, w: c.width, h: c.height }; });
   const pos = () => G(() => ({ ...window.__game.s.runner.pos }));
-  const menu = () => G(() => window.__game.curMenu()?.title ?? null);
+  const menu = () => G(() => window.__game.mark()?.step.word ?? null);
   const far = (a, c) => Math.hypot(a.x - c.x, a.y - c.y);
   const res = {};
   const scan = (want) => G(([b, want]) => {
@@ -51,11 +51,11 @@ const [dir, out] = process.argv.slice(2);
   await G(() => { window.__ctx = null; window.addEventListener('contextmenu', (e) => { setTimeout(() => { window.__ctx = e.defaultPrevented; }); }, { once: true }); });
   await p.mouse.click(box.x + hit.x, box.y + hit.y, { button: 'right' }); await wait(100);
   res.rightClickMenu = await menu();
-  res.rightClickDbg = await G(() => { const g = window.__game; return { hasMenu: !!g.menu, q: g.s.runner.queue.map((q) => q.verb ?? q.kind).join(), mode: g.controlMode, ptr: g.lastPointer }; });
+  res.rightClickDbg = await G(() => { const g = window.__game; return { q: g.s.runner.queue.map((q) => q.verb ?? q.kind).join(), mode: g.controlMode, ptr: g.lastPointer }; });
   res.contextMenuPrevented = await G(() => window.__ctx);
   await freeze(false); await wait(600);
   await p.screenshot({ path: `${out}/1-right-click-menu.png` });
-  // Left click on a far patch of ground: walks, menu closes.
+  // Left click on a far patch of ground: walks.
   const a = await pos();
   // Hold the left button 260px right of the hero for 1.5s.
   await p.mouse.move(box.x + box.w / 2 + 260, box.y + box.h / 2 - 40);

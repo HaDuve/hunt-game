@@ -51,7 +51,6 @@ const RULES: Rule[] = localize([
   [/^🛡️/u, warn('HUNTER INCOMING')],
   [/^👀 .*A hunter comes to check/u, warn('HUNTER CHECKING')],
   [/^👁 They know what you're wearing/u, warn('LOOK KNOWN')],
-  [/pigeons burst into the air/u, warn('SOMEONE COMING')],
   [/hunter questioned someone you met/u, warn('WITNESS TALKED')],
   [/^⚡ .* unlocked /u, warn('HUNTER UPGRADED')],
   [/^🛸 A drone is up/u, warn('DRONE UP')],
@@ -75,7 +74,7 @@ const RULES: Rule[] = localize([
 
   // ---- It worked. ----
   [/No longer a match|looking for someone else now|description they have is useless/u, good('OFF THEIR LIST', true)],
-  [/you look like a \w+ now|You now look like a/u, good('NEW LOOK')],
+  [/you look like a \w+ now/u, good('NEW LOOK')],
   [/Wanted level dropped|The heat is off/u, good('HEAT DOWN', true)],
   [/trail goes cold/u, good('TRAIL COLD', true)],
   [/They shrug and put the phone away|Just another customer now/u, good('IN THE CLEAR')],

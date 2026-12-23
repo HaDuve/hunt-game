@@ -1,4 +1,4 @@
-// The game's screen logic, ported from src/survival/ui.ts without the DOM: the loop, camera, menus,
+// The game's screen logic, ported from src/survival/ui.ts without the DOM: the loop, camera, the mark,
 // first-time tips, jokers, toasts, the director's beats and effects, the entrance and the endings.
 // React components read this state and call its methods; nothing here imports React Native, so it is
 // unit-tested in Node (test/game.test.ts). Rules live in ../../src/survival/sim, drawing in ./render.
@@ -20,13 +20,13 @@ import { islandAt, storeysAt } from '../../../src/survival/roofs';
 import { type HitObj, type ObjRef, OBJECT_SPOTS, belongs, clueObject, findObject, objectAt, objectsFor, refOf, silhouette, staticObjects } from '../../../src/survival/hit';
 import {
   CLUES, checksOn, shardsNeeded, SLEEP_FF, IDLE_FF, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, exitAt, TRAVEL_MIN, VERB_LABEL,
-  Action, Joker, Npc, NpcVerb, SimState, SpotOption,
-  colourRivals, rivalColour, dayOf, handSize, TIERS, revealing, pickJoker, useJoker, cancel, clock, rumoured, catchLine, district, endTalk, tier, exitOpen, canEscape, grid, hour, huntersHere, mood, newSim, npcInBed, npcVerbs, queue, spotsNear, roomInReach, fenceHop, leapAt, LEAP_TAP, tick, inChase,
-  gpsGoal, goalIcon, inputLocked, onRoof, roofs, rgrid, drive, PEEK, binSide, climbOut, peek, type BinSide, setSprint, sprinting, jokerWait, breathMax, liftable, liftHolds, outOfCharacter,
+  Action, Joker, Npc, SimState, SpotOption,
+  colourRivals, rivalColour, dayOf, handSize, revealing, pickJoker, useJoker, cancel, clock, rumoured, catchLine, district, exitOpen, canEscape, grid, hour, huntersHere, mood, newSim, npcInBed, queue, spotsNear, roomInReach, fenceHop, tick, inChase,
+  gpsGoal, goalIcon, inputLocked, onRoof, roofs, rgrid, drive, PEEK, binSide, climbOut, peek, type BinSide, setSprint, sprinting, jokerWait, breathMax, getOff, liftable, liftHolds, outOfCharacter,
 } from '../../../src/survival/sim';
 import { glide } from '../../../src/survival/simCore';
 import { RARITY, SKILLS as IMPLANTS, coverMult, levelNeed, pickSkill, runScore, runSummary, skillOffer } from '../../../src/survival/rpg';
-import { TALK_STATS, talkStatus, type TalkStat, type TalkStatus } from '../../../src/survival/talkStatus';
+import { type Mark, type Step, type Thing, busyNow, loopStep, markOf, takeStep, thingKey, thingPos } from '../../../src/survival/flow';
 import { ControlModeResolver, schemeOf, showsPrompts, type ControlMode, type ControlScheme, type InputNote, type PointerKind } from './controlMode';
 import { Board, type BoardKind, type BoardRow, type Standing } from './board';
 import { chooseLook } from '../../../src/survival/dollhouse/look';
@@ -35,8 +35,7 @@ import { CREW_GAP, Debrief, DoorSide, doorSide, HIDEOUT_MS, HideoutFrame, INTRO_
 import * as sfx from '../../../src/survival/audio';
 import { SPOT_TIP, STREET_TIPS, TIPS, TipMemory, TIP_CALM_MS, URGENT, findTip, noteUsed, streetTip, urgentTip } from './tips';
 import { rumble } from './pad';
-import { assignLetters } from './letters';
-import { type Command, type Dir, type InputCtx, InputRouter, STEER, menuStep, type PadBtn, type PadFrame } from './inputRouter';
+import { type Command, type Dir, type InputCtx, InputRouter, STEER, type PadBtn, type PadFrame } from './inputRouter';
 import { BusyQueue } from './busy';
 import { Presenter, type PresenterHost } from './presenter';
 export { BUBBLE, CLOSE_SLOW_MS, CUE_MS, HIT_STOP_MS, LADDER_MS, radioToast, type Beat, type Pop } from './presenter';
@@ -52,27 +51,21 @@ const eqPos = (a: Pos, b: Pos) => a.x === b.x && a.y === b.y;
 
 export const LOOK = localize({ worker: ['💼', 'Office worker'], cleaner: ['🧹', 'Street cleaner'], visitor: ['📷', 'Tourist'], local: ['🛍️', 'Local'], hacker: ['🕶️', 'Hacker'] } as const);
 export const VERB_ICON: Record<string, string> = {
-  chat: '💬', food: '🍔', water: '💧', couch: '🛋️', copy: '🪞', lift: '🚗',
+  chat: '💬', share: '🤝', couch: '🛋️', bag: '👕', lift: '🚗',
   drink: '⛲', search: '🗑️', sleep: '💤', pickup: '💾', leave: '🚪', go: '🧭', walk: '👣',
   jack: '📟', pick: '🪪', dealJoker: '💽', dealMeal: '🍲', dealShard: '💾',
   hop: '🤸', hide: '🫣', tip: '☎️', read: '📌', swap: '👕', leftovers: '🥐', tap: '🚰',
-  browse: '🛒', restroom: '🚻', dryer: '🧺', nap: '💤', news: '📰', soup: '🍲', bed: '🛏️', sink: '🚰', order: '☕', sit: '🪑', relax: '🌳', pigeons: '🕊️', wash: '🫧',
-  hitch: '🛻', alarm: '📡', act: '🎭',
+  browse: '🛒', dryer: '🧺', nap: '💤', news: '📰', soup: '🍲', bed: '🛏️', sink: '🚰', order: '☕', sit: '🪑', relax: '🌳',
+  alarm: '📡', act: '🎭',
 };
 export const SPOT_TITLE: Record<string, string> = localize({
   fountain: '⛲ Fountain', bin: '🗑️ Dumpster', bench: '🪑 Bench', park: '🌳 Park', clue: '💾 Dead drop', exit: '🚪 Backdoor', gate: '🛣️ Road out', subway: '🚇 Subway', van: '🚚 Delivery van',
   fence: '🚧 Fence', phone: '☎️ Phone booth', board: '📌 Notice board', clothes: '👕 Clothes bin', cafe: '☕ Café', shop: '🏪 Corner shop',
   cafeIn: '☕ Café (inside)', laundry: '🧺 Laundromat', library: '📚 Library', shelter: '🛏️ Night shelter',
-  ladder: '🪜 Ladder', cable: '🧗 Cable', hatch: '🚪 Roof hatch', skylight: '🪟 Skylight', barrel: '🛢️ Rain barrel', garden: '🥬 Roof garden', leap: '🤸 Gap',
-  traffic: '🚦 Traffic', part: '🎭 Your part',
+  ladder: '🪜 Ladder', cable: '🧗 Cable', traffic: '🚗 Parked car', part: '🎭 Your part',
 });
 export { JOKER_SHORT } from '../../../src/survival/jokers';
 
-/** `progress`: this action is under way, 0 on the way there, then 0..1 done; it can't be re-picked until it finishes. */
-export type MenuItem = { icon: string; label: string; run: () => void; keepOpen?: boolean; locked?: boolean; progress?: number | null;
-  /** Ends what you're in (say bye, climb out): only ever picked by hand. */
-  leaves?: boolean };
-export type Menu = { at: () => Pos; title: string; sub?: string; items: MenuItem[]; /** Someone you can talk to: the status meters (QA notes, Dec 2026). */ talk?: { npc: number; status: TalkStatus } };
 export type Screen = 'title' | 'slots' | 'intro' | 'brief' | 'deploy' | 'breakout' | 'result' | 'finale' | 'spoils' | 'none';
 /** `seed`: where a new run's seed comes from (the wall clock by default; tests pin it so every run plays the same city). */
 export type Clock = { now: () => number; setTimeout: (f: () => void, ms: number) => unknown; seed?: () => number };
@@ -136,15 +129,10 @@ const CONTROLS_SEEN = 'controls';
 /** The beat after a pause menu (map, log, jokers, settings) closes before the next busy state takes the screen. */
 export const MENU_CALM_MS = 400;
 /** Why a chat or sleep can't start: a chase is on (busy states take turns; the chase can't wait). */
-export const NO_CHAT_IN_CHASE = N_('Not mid-chase');
 /** Turn order when several busy screens wait at once (lower first): the new-day card, the level-up, the joker draft. */
 export const BUSY_PRIORITY = { newday: 0, levelup: 10, draft: 20 } as const;
 /** What a level-up must not cut into (playtest: "levelups don't disrupt chats or chases"): a conversation, a chase or
  *  being spotted, sleep, a trip, the catch. The street's own busy states; the pick stays banked meanwhile. */
-/** A ride out of a metro station (one per line): the station menu folds them into one "Take the metro" row. */
-const isMetro = (x: SpotOption) => x.spot === 'subway' && x.verb === 'go' && x.dest !== undefined;
-/** Why a spot choice waits: its reason, or how long. */
-const waitWhy = (x: SpotOption) => x.why ?? `⏳ ${x.wait! >= 60 ? `${Math.ceil(x.wait! / 60)}h` : `${Math.ceil(x.wait!)}m`}`;
 export const levelBusy = (s: SimState): 'chat' | 'chase' | 'sleep' | 'travel' | 'end' | null =>
   s.result ? 'end' : s.travel ? 'travel' : inChase(s) ? 'chase' : s.talk ? 'chat' : s.runner.sleep ? 'sleep' : null;
 /** What Act reaches: people within this many tiles, spots in the cells (8 tiles each) up to two away (was 11 tiles and the
@@ -161,17 +149,6 @@ export type TapHow = 'tap' | 'move' | 'interact';
 export const MOUSE_HOLD = { stopTiles: 0.6, fullTiles: 3, holdMs: 220 };
 /** A hover tooltip says which button uses the thing (hover only comes from a mouse). */
 const rightClick = (tip: string) => t('🖱️ Right-click: {0}', tip);
-/** At most this many things in the "Nearby" chooser: two rows of the thumb menu's 3×3 grid, so it never pages. */
-export const ACT_MAX = 6;
-/** At most this many people in it, so a crowd doesn't push every place out of the chooser. */
-export const ACT_PEOPLE = 3;
-const ARROWS = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'];
-/** The one thing Ⓐ (the big Act button) does to each kind of spot (interactability pass, Dec 2026). A bin is a hiding
- *  place while you're chased and a meal otherwise; everything else in the spot's menu is under Ⓨ / the small "+" button. */
-export const PRIMARY: Record<string, string> = {
-  fountain: 'drink', phone: 'tip', board: 'read', clothes: 'swap', cafe: 'order', shop: 'tap', cafeIn: 'restroom', laundry: 'sink',
-  library: 'news', shelter: 'soup', bench: 'sit', park: 'relax', subway: 'go', van: 'go', clue: 'pickup', traffic: 'hitch', part: 'act',
-};
 /** The camera leans in the busier you are (owner, Dec 2026): standing, walking, something glowing in reach, doing something. */
 export const ENGAGE_ZOOM = { stand: 1, walk: 1.06, glow: 1.1, busy: 1.2, inMs: 700, outMs: 1100 };
 /** The next district on the shortest walk from `from` to `to` (roads between districts), or null if none. */
@@ -191,14 +168,16 @@ export function nextHop(from: number, to: number): number | null {
 }
 /** How far your voice carries to one of the crew on the street (tiles). */
 export const SHOUT_REACH = 40;
-/** Survival importance of a thing to act on: only breaks exact ties in the "Nearby" chooser, which is nearest first. */
-export const ACT_RANK: Record<string, number> = {
-  exit: 0, clue: 1, part: 2, bin: 2, fence: 3, subway: 4, van: 5, traffic: 5, gate: 6, fountain: 7, npc: 8, shelter: 9, cafe: 10, cafeIn: 10, shop: 11,
-  laundry: 12, clothes: 13, bench: 14, park: 15, library: 16, phone: 17, board: 18,
-};
-/** The "Nearby" chooser is nearest first (owner, Dec 2026; was fixed importance, decision 128). To keep slots from
- *  swapping with every step, two things trade places only once the one behind is this many tiles nearer. */
+/** One of the crew you shouted to is off the mark this long. */
+const SHOUT_AGAIN_MS = 30000;
+/** Your part shows only where you could just stop and play it. */
+const PART_REACH = 4;
+/** Which of two things equally near comes first. Your part is last: a sidewalk is everywhere, and a door on it is not. */
+const ACT_RANK: Record<string, number> = { clue: 0, hunter: 0, bin: 1, npc: 2, rival: 9, part: 10 };
+/** To keep the mark from hopping with every step, a thing takes it over only once it is this many tiles nearer. */
 export const ACT_HOLD = 2;
+/** The next step on the same thing ignores taps for this long, so a double tap never takes two. */
+export const STEP_GUARD_MS = 400;
 /** How close someone is to you, for putting friends first (owner QA, Dec 2026): loyal 4, else their ♥ (0-3); informants
  *  and anyone hostile or suspicious count as strangers. */
 export function bond(s: SimState, n: Npc): number {
@@ -235,11 +214,11 @@ export function orderNearby<T extends { key: string; d: number; rank: number }>(
   settle(!prev.length);
   return out;
 }
-export type ActTarget = ({ kind: 'npc'; id: number } | { kind: 'hunter'; id: number } | { kind: 'spot'; p: Pos; spot: string; ref?: ObjRef }) & { icon: string; label: string; d: number; rank: number };
-/** What a controller letter can sit on: a thing in reach, one of the crew to shout to, or the goal on your GPS. */
-export type Lettered = ActTarget | { kind: 'rival'; id: number } | { kind: 'goal'; at: Pos };
-/** What Ⓐ will do: a verb on the glowing thing; `locked` says why it can't right now. */
-export type Primary = { verb: string; text: string; icon: string; locked: string | null };
+/** Something in reach that has a next step, and how far away it is. */
+export type ActTarget = Thing & { d: number };
+/** The mark's words for the walk to a goal waiting on your GPS (decision 138). */
+const goalStep = (): Step => ({ id: 'goal', icon: 'pin', word: t('Walk on'), gain: t('They are waiting'), loss: '', seen: 'neutral', action: null });
+export type GameMark = Mark & { /** What it sits on; null on the metro, where it is the way out. */ on: Thing | { kind: 'goal'; at: Pos } | null };
 
 /** Where your outfit fits right now, for the dock's hint line (acting in the normal game). */
 const PART_WHERE: Record<PartPlace, string> = localize({
@@ -264,21 +243,17 @@ export class Game {
   started = false;
   zoom = 0;
   mapOpen = false;
-  /** A trip being picked on the city map (QA round 7): taking the metro or asking for a ride is one action. It opens the
-   *  map with the districts it can take you to lit; a press on one goes there. Null while the map is just the map. */
-  trip: { mode: 'subway' | 'lift'; dests: Map<number, () => void> } | null = null;
   logOpen = false;
   jOpen = false;
   /** When you last took a joker from a draft (wall clock ms): the joker button glows for a second. */
   jokerTook = 0;
   jSel: { kind: 'hand' | 'draft'; i: number } | null = null;
-  menu: Menu | (() => Menu | null) | null = null;
   tip: { key: string; at: () => Pos } | null = null;
   get tipsSeen(): Set<string> { return this.profile.tipsSeen; }
   tipsOff = false;
   /** Tip keys for things you've already used this run: no tip explains what you've just done (playtest feedback). */
   usedThisRun = new Set<string>();
-  /** The Nearby order last shown and where you stood: kept while you shuffle (orderNearby), forgotten after a jump. */
+  /** The order of things in reach last shown and where you stood: kept while you shuffle (orderNearby), forgotten after a jump. */
   private actPrev: { at: Pos; keys: string[] } | null = null;
   /** Where you just sent the hero: buildings stay cut away around each for at least 3 s, or while you're still heading there. */
   waypoints: { pos: Pos; until: number }[] = [];
@@ -301,9 +276,9 @@ export class Game {
   get touchLayouts() { return !this.finePointer || this.input.pointer === 'touch' || this.thumbsOn; }
   /** The last pointer that pressed something: a mouse click, or a finger. */
   get lastPointer(): PointerKind | null { return this.input.pointer; }
-  /** A controller or keyboard drives the game: menus show a highlighted choice, prompts and the ring show. */
+  /** A controller or keyboard drives the game: prompts and the ring show. */
   get padUsed() { return showsPrompts(this.input.mode); }
-  /** A controller plays: things and choices carry its letters (decision 205). */
+  /** A controller plays: your hacks carry its letters (decision 205). */
   get lettersOn() { return this.input.mode === 'controller'; }
   /** Thumb sticks are on screen (twin-stick mode). */
   get thumbsOn() { return this.input.mode === 'twinstick'; }
@@ -318,7 +293,7 @@ export class Game {
     if (this.input.mode !== 'mouse') this.hover(null);
     this.emit();
   }
-  /** The highlighted choice in the open menu (or spoils card) for a controller. */
+  /** The highlighted spoils card for a controller. */
   menuSel = 0;
   /** Reads the controller and keyboard each frame (set by the screen; absent in tests). */
   padSource: (() => PadFrame | null) | null = null;
@@ -443,8 +418,6 @@ export class Game {
     };
   }
   musicFor() { return this.cues.musicFor(); }
-  /** No menu while a ride or a night behind a door runs (its items would cut it short). */
-  curMenu(): Menu | null { return inputLocked(this.s) ? null : typeof this.menu === 'function' ? this.menu() : this.menu; }
   /** Overlays from the dock pause the game; the speed buttons show ❚❚ while they're open. */
   shownSpeed() { return this.tip || this.paused() ? 0 : this.speed; }
   /** An overlay holds the clock: map, log, jokers, settings or the controls card (a trip draws the map itself, so that one doesn't count then). */
@@ -481,15 +454,15 @@ export class Game {
     return this.chaseZ;
   }
   /** Engagement zoom (owner, Dec 2026): standing 1, walking a touch closer, closer again when something glows in reach,
-   *  and closest while you're doing something or a menu is open. Eased; the chase zoom wins when it's closer. */
+   *  and closest while you're doing something. Eased; the chase zoom wins when it's closer. */
   engageZ = 1;
   private engageAt = 0;
   engageWant(now: number) {
     const s = this.s, r = s.runner, Z = ENGAGE_ZOOM;
     if (!this.started || this.screen !== 'none' || s.result || s.travel || this.overview || this.breakout || r.sleep || r.hiding || this.departFx || this.arriveFx) return Z.stand;
     const cur = r.current?.action;
-    if (this.curMenu() || (cur && cur.kind !== 'walk') || s.talk || r.idle) return Z.busy;
-    if (this.focusTarget(now)) return Z.glow;
+    if ((cur && cur.kind !== 'walk') || s.talk || r.idle) return Z.busy;
+    if (this.mark(now)) return Z.glow;
     if (cur || r.queue.length || this.steering) return Z.walk;
     return Z.stand;
   }
@@ -503,14 +476,6 @@ export class Game {
     return this.engageZ;
   }
   private tw(now: number) { const e = this.engageZoom(now), c = this.chaseZoom(now); return baseTw(this.view.w, this.view.h) * ZOOMS[this.zoom % ZOOMS.length] * this.cineZoom(now) * Math.max(e, c); }
-  /** The glowing thing: the nearest in reach (refreshed a few times a second, it walks the whole Nearby search). */
-  private focusCache = { at: -1e9, t: null as ActTarget | null, v: -1 };
-  focusTarget(now = this.frameNow): ActTarget | null {
-    const c = this.focusCache;
-    if (now - c.at < 150 && now >= c.at) return c.t;
-    c.at = now; c.t = this.actTargets()[0] ?? null;
-    return c.t;
-  }
   /** The mouse over the city (web): what's under it, and whether it can be acted on from here. */
   private hoverPt: { x: number; y: number } | null = null;
   private hoverHit(): ({ kind: 'npc'; id: number } | { kind: 'hunter'; id: number } | { kind: 'rival'; id: number } | { kind: 'spot'; p: Pos; spot: string; obj?: HitObj }) & { reach: boolean } | null {
@@ -536,7 +501,7 @@ export class Game {
     return { kind: 'spot', p: sp[0].at, spot: sp[0].spot, reach: Math.min(...sp.map((x) => dist(x.at, s.runner.pos))) <= ACT_REACH };
   }
   /** What you can point at from where you are (QA, Dec 2026: the object itself, not its tile): the street's props, ladders
-   *  and the dead drops in sight from the street; your own roof's gear (ladder tops, cables, hatches, barrels, gardens) up there. */
+   *  and the dead drops in sight from the street; your own roof's gear (ladder tops, cables) up there. */
   objectsHere(): HitObj[] {
     const s = this.s, R = roofs(s), up = onRoof(s);
     const list = objectsFor(staticObjects(district(s), R), up, up ? islandAt(R, s.runner.pos) : -1);
@@ -576,24 +541,28 @@ export class Game {
     if (h.kind === 'npc') {
       const n = this.s.npcs[h.id];
       const who = n.staff ? (n.staff.job === 'barista' ? t('Barista') : t('Server')) : LOOK[n.role][1].replace(/ \(.*\)/, '');
-      return { tip: rightClick(`${tier(this.s, n) > 0 ? t('Keep chatting') : t('Chat')} · ${who}${h.reach ? '' : t(' (walk over)')}`), pointer: true };
+      return this.tipFor({ kind: 'npc', id: h.id }, who, h.reach);
     }
     const title = (SPOT_TITLE[h.spot] ?? t('✋ Here')).split(' ').slice(1).join(' ');
-    // One thing to do: that's what the click does, whatever Ⓐ would pick here.
-    const one = this.onlyChoice(this.spotItems(h.p, h.obj ?? 'floor'));
-    if (one) return { tip: rightClick(`${one.label} · ${title}${h.reach ? '' : t(' (walk over)')}`), pointer: true };
-    const pr = this.primaryOf({ kind: 'spot', p: h.p, spot: h.spot, ref: h.obj, icon: '', label: title, d: 0, rank: 0 });
-    return { tip: rightClick(pr ? `${pr.text} · ${title}${pr.locked ? ` (${pr.locked})` : h.reach ? '' : t(' (walk over)')}` : title), pointer: true };
+    return this.tipFor(this.spotThing(h), title, h.reach);
+  }
+  /** The tooltip: the same words the mark would show there. */
+  private tipFor(x: Thing, title: string, reach: boolean): { tip: string | null; pointer: boolean } {
+    const m = markOf(this.s, x)?.step;
+    if (!m) return { tip: title, pointer: false };
+    return { tip: rightClick(`${m.word} · ${title}${m.gain ? ` · + ${m.gain}` : ''}${m.loss ? ` · − ${m.loss}` : ''}${reach ? '' : t(' (walk over)')}`), pointer: true };
+  }
+  private spotThing(h: { p: Pos; spot: string; obj?: HitObj }): Thing {
+    return { kind: 'spot', p: h.p, spot: h.spot, ref: h.obj && { spot: h.obj.spot, p: h.obj.p, dest: h.obj.dest } };
   }
   /** Everything that glows this frame. */
   private glowsNow(now: number): Glow[] {
     const s = this.s, out: Glow[] = [];
     if (!this.started || this.screen !== 'none' || s.result || s.travel || inputLocked(s) || this.overview) return out;
     const W = NEON.rim;
-    const m = this.curMenu();
-    // The Nearby chooser lights the thing the highlight is on; otherwise the nearest thing in reach glows.
-    const tm = m?.title === t('✋ Nearby') ? this.nearbyList[Math.min(this.menuSel, this.nearbyList.length - 1)] ?? null : this.focusTarget(now);
-    if (tm && tm.kind !== 'hunter') out.push(tm.kind === 'npc' ? { kind: 'npc', id: tm.id, col: W, k: 0.9 } : { kind: 'spot', p: tm.p, shape: this.shapeOf(tm.ref), col: W, k: 0.9 });
+    const tm = this.mark(now)?.on;
+    if (tm?.kind === 'npc') out.push({ kind: 'npc', id: tm.id, col: W, k: 0.9 });
+    else if (tm?.kind === 'spot') out.push({ kind: 'spot', p: tm.p, shape: this.shapeOf(tm.ref), col: W, k: 0.9 });
     const h = this.hoverHit();
     if (h) {
       if (h.kind === 'hunter') out.push({ kind: 'hunter', id: h.id, col: NEON.danger, k: 1 });
@@ -601,7 +570,7 @@ export class Game {
       else if (h.kind === 'npc') out.push({ kind: 'npc', id: h.id, col: W, k: h.reach ? 1 : 0.45 });
       else out.push({ kind: 'spot', p: h.p, shape: h.obj ? silhouette(this.view, h.obj) : undefined, col: W, k: h.reach ? 1 : 0.45 });
     }
-    // The open backdoor has no menu (you walk through it): it glows green once you're close, so it reads as the way out.
+    // The open backdoor has no mark (you walk through it): it glows green once you're close, so it reads as the way out.
     if (canEscape(s) && dist(s.runner.pos, s.exit.at) < 12) out.push({ kind: 'spot', p: s.exit.at, col: '#3ddc84', k: 1 });
     return out;
   }
@@ -641,15 +610,12 @@ export class Game {
     const p = this.gpsPin, s = this.s;
     if (p && !bare(s) && p.d === s.d && !s.travel && dist(p.walk, s.runner.pos) < 3) { this.gpsPin = null; sfx.sfx('toast'); this.emit(); }
   }
-  /** What the Nearby chooser lists, in its order (its highlight lights that thing in the city). */
-  private nearbyList: ActTarget[] = [];
-
   // ---------- actions from the HUD ----------
   setSpeed(i: number) { this.speed = i; sfx.sfx('speed'); this.emit(); }
   togglePause() { this.setSpeed(this.speed ? 0 : 1); }
   stop() { if (inputLocked(this.s)) return; cancel(this.s, 0); this.emit(); }
-  approach(to: Pos) { const p = grid(this.s).nearestWalkable(to); queue(this.s, { kind: 'walk', to: p }); this.mark(p); if (this.speed === 0) this.speed = 1; }
-  private mark(p: Pos) { this.waypoints = [...this.waypoints.filter((w) => w.pos.x !== p.x || w.pos.y !== p.y), { pos: p, until: this.clk.now() + WAYPOINT_MS }].slice(-4); }
+  approach(to: Pos) { const p = grid(this.s).nearestWalkable(to); queue(this.s, { kind: 'walk', to: p }); this.pointAt(p); if (this.speed === 0) this.speed = 1; }
+  private pointAt(p: Pos) { this.waypoints = [...this.waypoints.filter((w) => w.pos.x !== p.x || w.pos.y !== p.y), { pos: p, until: this.clk.now() + WAYPOINT_MS }].slice(-4); }
   /** Live waypoints: under 3 s old, or still where the hero is walking to. */
   liveWaypoints(now: number): Pos[] {
     const ends = [this.s.runner.current?.action, ...this.s.runner.queue].map((a) => (a && 'to' in a ? (a as { to: Pos }).to : null));
@@ -660,7 +626,7 @@ export class Game {
     if (bare(this.s)) return;
     sfx.sfx('cards');
     if (this.jOpen || this.lvl || inputLocked(this.s) || this.s.result) return;
-    this.jOpen = true; this.menu = null;
+    this.jOpen = true;
     this.jSel = this.s.draft ? { kind: 'draft', i: 0 } : this.s.jokers.length ? { kind: 'hand', i: 0 } : null;
     this.emit();
   }
@@ -679,12 +645,12 @@ export class Game {
     return this.stageFree() && this.busy.next(this.frameNow) === 'levelup';
   }
   /** Opens the level-up screen for the oldest banked pick (decision 171): the run pauses and the burst plays; anything
-   *  else open (jokers, map, log, a menu) gives way. `next` is a queued pick right after the last: a shorter burst. */
+   *  else open (jokers, map, log) gives way. `next` is a queued pick right after the last: a shorter burst. */
   private openLevelUp(now: number, next = false) {
     const rp = this.s.rpg;
     if (!rp || rp.picks <= 0) return;
     const q = this.lvlQueue.shift() ?? { level: rp.level, bonus: false };
-    this.jOpen = false; this.jSel = null; this.mapOpen = false; this.logOpen = false; this.menu = null;
+    this.jOpen = false; this.jSel = null; this.mapOpen = false; this.logOpen = false;
     const ms = this.reducedMotion ? 0 : next ? LEVEL_NEXT_MS : LEVEL_BURST_MS;
     this.lvl = { id: this.uid++, ...q, at: now, ms, phase: ms ? 'burst' : 'pick', left: rp.picks - 1 };
     this.lvlSel = 0;
@@ -775,7 +741,7 @@ export class Game {
     this.closeJokers();
     // The smoke bomb goes off on the street (decision 175): its pop and hiss, a hit in the hand and the pad.
     if (j === 'smoke' && s.smoke?.at(-1)?.t === s.t) { sfx.smokeBomb(); sfx.buzz([45, 30, 18]); rumble(260, 0.8); }
-    if (j === 'reveal' && revealing(s)) { this.overview = { phase: 'out', t0: this.frameNow, kind: 'radio' }; this.menu = null; sfx.whoosh(1.2); this.emit(); }
+    if (j === 'reveal' && revealing(s)) { this.overview = { phase: 'out', t0: this.frameNow, kind: 'radio' }; sfx.whoosh(1.2); this.emit(); }
   }
   /** Continue from the 📡 overview: fly back in, then the clock runs again. */
   endOverview() {
@@ -786,37 +752,8 @@ export class Game {
   }
   toggleLog() { if (this.lvl) return; sfx.sfx('paper'); this.logOpen = !this.logOpen; this.unread = 0; this.mapOpen = false; this.emit(); }
   closeLog() { this.logOpen = false; this.emit(); }
-  toggleMap() { if (this.lvl || this.s.travel) return; sfx.sfx('paper'); this.mapOpen = !this.mapOpen; this.trip = null; this.logOpen = false; this.emit(); }
-  closeMap() { if (!this.s.travel) { this.mapOpen = false; this.trip = null; this.emit(); } }
-  /** The metro or a ride (QA round 7): opens the city map with every place it can take you lit. Nothing to pick: a buzz. */
-  openTrip(mode: 'subway' | 'lift', dests: { id: number; run: () => void }[]) {
-    if (this.lvl || !dests.length) { sfx.sfx('locked'); return; }
-    this.trip = { mode, dests: new Map(dests.map((x) => [x.id, x.run])) };
-    this.mapOpen = true; this.logOpen = false; this.menu = null;
-    sfx.sfx('paper'); this.emit();
-  }
-  /** A press on district `id` while a trip is being picked: a lit one starts the trip and closes the map; any other buzzes. */
-  pickTrip(id: number): boolean {
-    const tr = this.trip;
-    if (!tr || !this.mapOpen || this.s.travel) return false;
-    const run = tr.dests.get(id);
-    if (!run) { sfx.sfx('locked'); sfx.buzz([18, 40, 18]); return false; }
-    run();
-    this.trip = null; this.mapOpen = false; this.menu = null;
-    if (this.speed === 0) this.speed = 1;
-    sfx.buzz(12); this.emit();
-    return true;
-  }
-  closeMenu() { this.menu = null; sfx.sfx('close'); this.emit(); }
-  pickItem(it: MenuItem) {
-    if (it.locked) { sfx.sfx('locked'); return; }
-    // Already doing it: a second tap must not restart it.
-    if (it.progress != null) { sfx.buzz(8); return; }
-    sfx.sfx('tap');
-    it.run();
-    if (!it.keepOpen) { this.menu = null; if (this.speed === 0) this.speed = 1; }
-    this.emit();
-  }
+  toggleMap() { if (this.lvl || this.s.travel) return; sfx.sfx('paper'); this.mapOpen = !this.mapOpen; this.logOpen = false; this.emit(); }
+  closeMap() { if (!this.s.travel) { this.mapOpen = false; this.emit(); } }
   /** Android's back button (the browser build has none): closes the top overlay, then pauses the run.
    *  Returns false when there's nothing to close, so the system can leave the app. */
   back(): boolean {
@@ -833,7 +770,6 @@ export class Game {
     // The level-up waits for its pick: back only skips the burst and the spin.
     if (this.lvl) { this.skipLevelBurst(); return true; }
     if (this.jOpen) { this.closeJokers(); return true; }
-    if (this.curMenu()) { this.closeMenu(); return true; }
     if (this.logOpen) { this.closeLog(); return true; }
     if (this.mapOpen && !this.s.travel) { this.closeMap(); return true; }
     if (this.speed !== 0) { this.setSpeed(0); return true; }
@@ -848,7 +784,7 @@ export class Game {
   hint(): string {
     const s = this.s, r = s.runner;
     if (bare(s)) return r.clues < shardsNeeded(s) ? t('Get the shard') : t('Walk out');
-    if (r.look === 'hacker') return t('They have your photo. Borrow a local\'s look 🪞');
+    if (r.look === 'hacker') return t('They have your photo. Swap with someone carrying a 🧺 laundry bag');
     if (r.needs.thirst < 30) return t('Water: a ⛲ fountain or a friendly local');
     if (r.needs.hunger < 30) return t('Food: a friendly local or a 🗑️ bin');
     const part = s.street && checksOn(s) && !inPart(s) ? partNow(grid(s), r.look, s.t) : null;
@@ -864,7 +800,7 @@ export class Game {
   /** What you're doing right now, for the dock line. */
   doing(): { icon: string; label: string; idle: boolean; stoppable: boolean } {
     const s = this.s, r = s.runner, a = r.queue[0], gl = gpsGoal(s);
-    const label = s.travel ? t('Travelling to {0}', CITY[s.travel.to].name)
+    const label = s.travel ? s.travel.loop ? t('Riding the metro') : t('Travelling to {0}', CITY[s.travel.to].name)
       : s.escort && !a ? (s.escort.lift !== undefined ? t('Following them to the car') : s.escort.npc === null ? t('Heading to the safehouse') : t('Following them home'))
         : r.hiding && !a ? (r.peek != null ? t('Peeking out of a dumpster') : t('Hiding in a dumpster'))
           : r.idle && !a ? VERB_LABEL[r.idle.verb] ?? t('Resting')
@@ -876,92 +812,15 @@ export class Game {
     return { icon, label, idle: !a && !r.sleep && !r.hiding && !r.idle && !s.travel, stoppable: !!(a || r.sleep || r.hiding || r.idle) && !inputLocked(s) };
   }
 
-  /** Where a menu action stands: running (0..1 done, in 2% steps), on the way (0), or not picked (null). */
-  progressOf(match: (a: Action) => boolean): number | null {
-    const r = this.s.runner;
-    if (r.current && match(r.current.action)) { const ca = r.current.action, tot = ca.kind === 'walk' ? 1 : (this.s.street && r.current.of) || DURATION[ca.verb] || 1; return Math.round(Math.min(1, Math.max(0, 1 - r.current.left / tot)) * 50) / 50; }
-    if (r.queue[0] && match(r.queue[0])) return 0;
-    return null;
-  }
-
-  /** The status card a controller has up while you talk (LB / RB step through them; past either end puts it away). */
-  talkCard: TalkStat | null = null;
-  stepTalkCard(step: 1 | -1) {
-    const i = this.talkCard ? TALK_STATS.indexOf(this.talkCard) + step : step > 0 ? 0 : TALK_STATS.length - 1;
-    this.talkCard = TALK_STATS[i] ?? null;
-    sfx.sfx('tap'); this.emit();
-  }
-
   // ---------- input ----------
-  /** The one thing a right click does without asking (owner, Dec 2026): the only choice that isn't locked. Leaving (say bye,
-   *  climb out) counts as a choice but is never done for you. */
-  private onlyChoice(items: MenuItem[]): MenuItem | null {
-    const can = items.filter((i) => !i.locked);
-    return can.length === 1 && !can[0].leaves ? can[0] : null;
-  }
-  /** A right click on something: does its only action, or opens its menu when there are several. Pressed again while that
-   *  action is under way, it only shows the menu: walking up to it anew would start the action over. */
-  private useOrAsk(items: MenuItem[], open: (walk: boolean) => void) {
-    const one = this.onlyChoice(items), running = one?.progress != null;
-    open(!running);
-    if (!one) return;
-    if (this.speed === 0) this.speed = 1;
-    this.pickItem(one);
-  }
-  /** What you can do with someone right now, as menu rows. */
-  private npcItems(id: number): MenuItem[] {
-    const s = this.s, n = s.npcs[id];
-    if (!n) return [];
-    const tm = tier(s, n), verbs = npcVerbs(s, n);
-    // Only what they can do for you right now (playtest feedback): no greyed-out "No food left" rows.
-    const can = (verb: NpcVerb) => !(verb === 'copy' && s.runner.look === n.role) && !((verb === 'food' || verb === 'water' || verb === 'couch') && n.stock[verb] <= 0);
-    const items: MenuItem[] = verbs.filter(can).map((verb: NpcVerb) => verb === 'lift'
-      ? { icon: VERB_ICON.lift, label: VERB_LABEL.lift, run: () => this.openTrip('lift', CITY.filter((c) => c.id !== s.d).map((c) => ({ id: c.id, run: () => queue(s, { kind: 'npc', npc: id, verb: 'lift', dest: c.id }) }))) }
-      : { icon: VERB_ICON[verb], label: (verb === 'chat' && tm > 0 ? t('Keep chatting') : `${VERB_LABEL[verb]}${verb === 'food' || verb === 'water' ? ` (${n.stock[verb]})` : ''}`) + (verb === 'chat' && this.busy.blocker('chat') ? ` · ${NO_CHAT_IN_CHASE}` : ''), locked: verb === 'chat' && !!this.busy.blocker('chat'), keepOpen: verb !== 'couch', progress: this.progressOf((a) => a.kind === 'npc' && a.npc === id && a.verb === verb), run: () => queue(s, { kind: 'npc', npc: id, verb }) });
-    const next = TIERS[tm + 1];
-    if (tm === 0 && next && next.verbs.length && !n.fixer) items.push({ icon: '🔒', label: t('Chat first'), locked: true, run: () => {} });
-    if (tm > 0) items.push({ icon: '👋', label: t('Say bye'), leaves: true, run: () => endTalk(s) });
-    return items;
-  }
-  npcMenu(id: number, walk = true) {
-    const s = this.s;
-    this.menuSel = 0;
-    this.talkCard = null;
-    this.knowTip('npc');
-    if (walk) this.approach(s.npcs[id].pos);
-    this.menu = () => {
-      const n = s.npcs[id];
-      if (!n) return null;
-      const m = mood(s, n), tm = tier(s, n), items = this.npcItems(id);
-      // Their mood reads only after you've watched them for a moment (or you're already talking).
-      const known = tm > 0 || moodKnown(s.d, id, this.drawNow);
-      const status = talkStatus(s, n, known), pat = status.patience;
-      return {
-        at: () => s.npcs[id].pos,
-        title: n.fixer ? t('🕶️ Fixer') : `${known ? `${MOOD_ICON[m]} ` : ''}${n.staff ? (n.staff.job === 'barista' ? t('☕ Barista') : t('☕ Server')) : LOOK[n.role][1]}`,
-        // The plain line (screen readers, logs); the dock draws `talk` as meters instead.
-        sub: `${TIERS[tm].name}${n.affinity ? t(' · ♥ {0} of 3', status.heart) : ''}${pat && !pat.endless ? t(' · patience {0} of {1}', pat.left, pat.max) : ''}${known ? ` · ${m}` : ''}`,
-        talk: { npc: id, status },
-        items,
-      };
-    };
-  }
-  uselessNow(verb: string): string | null {
-    const r = this.s.runner;
-    if (['drink', 'tap', 'restroom', 'sink', 'order'].includes(verb) && r.needs.thirst >= 99) return t('Not thirsty');
-  if (['sit', 'relax', 'browse'].includes(verb) && r.idle) return t('Already resting');
-    if (['search', 'leftovers', 'soup'].includes(verb) && r.needs.hunger >= 99) return t('Not hungry');
-    if (['sleep', 'nap', 'bed'].includes(verb) && r.sleep) return t('Asleep');
-    if (['sleep', 'nap', 'bed'].includes(verb) && this.busy.blocker('sleep')) return t(NO_CHAT_IN_CHASE);
-    if (verb === 'hide' && r.hiding) return t('Hiding');
-    return null;
-  }
   /** A tap on the map (screen coordinates inside the game view). `how` (mouse controls, QA round 7): a finger's 'tap' moves
-   *  or uses whatever is under it; a mouse splits the two, left click 'move' only goes there (a fence hopped, a gap leapt,
-   *  a dumpster peeked out of, a GPS goal walked to: all ways of going) and right click 'interact' only uses what's there
-   *  (a person, an object, the floor's own menu, your crew, you), never walking on bare ground. */
+   *  or uses whatever is under it; a mouse splits the two, left click 'move' only goes there (a fence hopped, a dumpster
+   *  peeked out of, a GPS goal walked to: all ways of going) and right click 'interact' only uses what's there (a person,
+   *  an object, the floor's own spot, your crew, you), never walking on bare ground. A finger that taps a thing the mark is
+   *  not on yet walks up to it and puts the mark there; the next tap takes the step. A mouse has read it in the tooltip. */
   tap(sx: number, sy: number, how: TapHow = 'tap') {
     const s = this.s;
+    if (s.travel?.loop && this.started && how !== 'move') { this.act(); return; }
     if (s.result || s.travel || !this.started) return;
     const use = how !== 'move', go = how !== 'interact';
     // A double tap (or double left click) runs there (decision 170).
@@ -978,13 +837,12 @@ export class Game {
       if (now - this.lockToastAt > 2500) { this.lockToastAt = now; s.toasts.push({ t: s.t, text: t('💤 Safe till morning. You get up on your own.') }); this.emit(); }
       return;
     }
-    this.menu = null;
     const g = rgrid(s), view = this.view;
     const scale = view.tw / 64;
-    // Your own hero: everything within reach (the same as Act), when there's more than one thing to pick from.
+    // Your own hero: whatever the mark is on (the same as Act).
     const ms = this.meOnScreen();
-    if (use && Math.hypot(ms.x - sx, ms.y - 14 * scale - sy) < 18 * scale && this.actTargets().length > 1 && this.actNearby()) { sfx.sfx('tap'); this.emit(); return; }
-    // One of the crew: a shout, if they're in earshot (no menu, no walk).
+    if (use && Math.hypot(ms.x - sx, ms.y - 14 * scale - sy) < 18 * scale && this.mark() && (onRoof(s) || !fenceHop(s, cellOf(this.tileAt(sx, sy))))) { this.act(); return; }
+    // One of the crew: a shout, if they're in earshot (no walk).
     const crew = !use ? null : drawnRivals.map((x) => ({ id: x.id, d: Math.hypot(x.x - sx, x.y - 14 * scale - sy) })).filter((x) => x.d < 22 * scale).sort((a, b) => a.d - b.d)[0];
     if (crew && this.shout(crew.id)) return;
     // People first: tap near their body where they are drawn this frame (decision 73). In a knot of people, the most loyal.
@@ -999,11 +857,7 @@ export class Game {
         this.walkToGoal(goal.at); return;
       }
     }
-    if (hit && use) {
-      const id = hit.n.id;
-      if (go) this.npcMenu(id); else this.useOrAsk(this.npcItems(id), (walk) => this.npcMenu(id, walk));
-      this.emit(); return;
-    }
+    if (hit && use) { this.use({ kind: 'npc', id: hit.n.id }, go); return; }
     // A left click on a person walks up to them, no chat.
     if (hit) { this.approach(hit.n.pos); this.emit(); return; }
     // The object drawn where you tapped (QA, Dec 2026): a ladder's rails, a bin's body, a booth's glass, not the cell below.
@@ -1011,46 +865,30 @@ export class Game {
     const obj = this.objectUnder({ x: sx, y: sy }, (how === 'tap' ? HIT_PAD.tap : HIT_PAD.hover) * scale);
     const p = this.tileAt(sx, sy);
     if (!g.inBounds(p) && !obj) return;
-    // In a dumpster (decision 173): tap the dumpster for its menu (search from inside); tap anywhere else to peek over the
+    // In a dumpster (decision 173): tap the dumpster for its next step (search from inside); tap anywhere else to peek over the
     // edge facing it; tap that way again to climb out and go there.
     const rb = s.runner.hiding ? s.runner.bin : null;
     if (rb) {
       const bc = cellOf(rb), oc = obj?.spot === 'bin' ? cellOf(obj.p) : null;
-      if (oc && oc.x === bc.x && oc.y === bc.y) { if (use) { this.spotMenu(rb, false); sfx.sfx('tap'); } this.emit(); return; }
+      if (oc && oc.x === bc.x && oc.y === bc.y) { if (use) this.act(); else this.emit(); return; }
       if (go) {
         const side = binSide({ x: p.x - rb.x, y: p.y - rb.y });
         if (s.runner.peek !== side) { peek(s, side); sfx.sfx('tap'); this.emit(); return; }
         climbOut(s, side);
       }
     }
-    // A right click with one thing to do does it; a tap always shows the menu.
-    const spot = (at: Pos, only: ObjRef | 'floor') => {
-      if (go) {
-        const open = this.spotMenu(at, true, only);
-        // Tapping the place you already stand at is the one press that starts your part, if there is nothing else to do.
-        const one = open && (bare(s) || partOption(s, at)) && cellOf(at).x === cellOf(s.runner.pos).x && cellOf(at).y === cellOf(s.runner.pos).y ? this.onlyChoice(this.spotItems(at, only)) : null;
-        if (one) this.pickItem(one);
-        return open;
-      }
-      const items = this.spotItems(at, only);
-      if (items.length) this.useOrAsk(items, (walk) => { this.spotMenu(at, walk, only); });
-      return items.length > 0;
-    };
-    if (use && obj && spot(obj.p, obj)) { this.emit(); return; }
+    if (use && obj && markOf(s, this.spotThing({ p: obj.p, spot: obj.spot, obj }))) { this.use(this.spotThing({ p: obj.p, spot: obj.spot, obj }), go); return; }
     // A left click on something you can't stand on (a booth, a bin, a person's spot): walk up to it.
     if (!use && obj && (!g.inBounds(p) || !g.walkable(p))) { this.approach(obj.p); this.emit(); return; }
     if (!g.inBounds(p)) return;
-    // A gap between roofs: run at it and leap, no menu, like a fence (owner, Dec 2026). The roof itself only opens its
-    // floor menu (sleep up here) when you tap where you stand; anywhere else on the roofs you walk there, leaping the gaps
-    // on the way.
-    const leap = leapAt(s, p);
-    if (leap) { queue(s, { kind: 'spot', ...leap }); this.mark(leap.land!); if (this.speed === 0) this.speed = 1; this.emit(); return; }
-    if (use && (!onRoof(s) || dist(p, s.runner.pos) < LEAP_TAP) && (onRoof(s) ? this.spotMenu(p, true, 'floor') : spot(p, 'floor'))) { this.emit(); return; }
-    // A fence: run into it and hop over, no menu (owner, Dec 2026).
+    // The floor's own spots (a lawn, a room, your part): nothing to point at, so the tile stands for it.
+    const floor = !use ? null : this.floorThing(p);
+    if (floor && (floor.spot !== 'part' || bare(s) || dist(floor.p, s.runner.pos) < 4)) { this.use(floor, go); return; }
+    // A fence: run into it and hop over (owner, Dec 2026).
     const hop = onRoof(s) ? null : fenceHop(s, cellOf(p));
-    if (hop) { queue(s, { kind: 'spot', ...hop }); this.mark(hop.land!); if (this.speed === 0) this.speed = 1; this.emit(); return; }
+    if (hop) { queue(s, { kind: 'spot', ...hop }); this.pointAt(hop.land!); if (this.speed === 0) this.speed = 1; this.emit(); return; }
     if (go && g.walkable(p)) {
-      queue(s, { kind: 'walk', to: p }); this.mark(p);
+      queue(s, { kind: 'walk', to: p }); this.pointAt(p);
       if (this.speed === 0) this.speed = 1;
     }
     this.emit();
@@ -1069,63 +907,26 @@ export class Game {
     this.steer((dx / d) * k, (dy / d) * k, false);
   }
 
-  /** Which of a tile's choices a menu is about (see spotMenu's `only`). */
-  private static keeps = (only?: ObjRef | 'floor') => (x: SpotOption) => (!only ? true : only === 'floor' ? !OBJECT_SPOTS.has(x.spot) && x.verb !== 'leap' : belongs(only, x));
-  /** What you can do with the spot at tile p right now, as menu rows. */
-  private spotItems(p: Pos, only?: ObjRef | 'floor'): MenuItem[] {
-    const s = this.s;
-    const opts = spotsNear(s, p).filter(Game.keeps(only)), metro = opts.filter(isMetro);
-    const items: MenuItem[] = opts.filter((x) => !isMetro(x) || x === metro[0]).map((x) => {
-      // Every line out of a station is one row (QA round 7): it opens the map with where the metro goes lit.
-      if (isMetro(x)) {
-        const open = metro.filter((m) => !m.wait);
-        return {
-          icon: '🚇', label: t('Take the metro') + (open.length ? '' : ` · ${waitWhy(x)}`), locked: !open.length,
-          progress: this.progressOf((a) => a.kind === 'spot' && a.spot === 'subway' && a.verb === 'go' && dist(a.at, x.at) < 1),
-          run: () => this.openTrip('subway', open.map((m) => ({ id: m.dest!, run: () => queue(s, { kind: 'spot', ...m } as Action) }))),
-        };
-      }
-      const useless = this.uselessNow(x.verb);
-      return {
-        icon: x.label ? x.label.split(' ')[0] : VERB_ICON[x.verb],
-        label: (x.label ? x.label.split(' ').slice(1).join(' ') : VERB_LABEL[x.verb]) + (x.wait ? ` · ${waitWhy(x)}` : useless ? ` · ${useless}` : ''),
-        locked: !!x.wait || !!useless,
-        keepOpen: !['go', 'leave', 'pickup', 'sit', 'relax', 'browse', 'act'].includes(x.verb),
-        progress: this.progressOf((a) => a.kind === 'spot' && a.verb === x.verb && dist(a.at, x.at) < 1),
-        run: () => queue(s, { kind: 'spot', ...x } as Action),
-      };
-    });
-    // From inside (decision 173): climb out over the edge you peek over (or the street side).
-    const at = opts[0]?.at;
-    if (at && s.runner.hiding && s.runner.bin && cellOf(s.runner.bin).x === cellOf(at).x && cellOf(s.runner.bin).y === cellOf(at).y) items.push({ icon: '🚶', label: t('Climb out'), leaves: true, keepOpen: false, run: () => climbOut(s) });
-    return items;
+  /** What the floor at tile `p` itself offers, if it has a step to take. */
+  private floorThing(p: Pos): Extract<Thing, { kind: 'spot' }> | null {
+    const kinds = [...new Set(spotsNear(this.s, p).filter((x) => !OBJECT_SPOTS.has(x.spot)).map((x) => x.spot))].sort((a, b) => (a === 'part' ? 1 : 0) - (b === 'part' ? 1 : 0));
+    for (const spot of kinds) { const x = { kind: 'spot' as const, spot, p }; if (markOf(this.s, x)) return x; }
+    return null;
   }
-  /** Opens the live menu for the spot at tile p and walks there (unless `walk` is false). False when nothing is there.
-   *  `only`: just that object's choices; 'floor': only what the floor itself offers (a tap on the ground never opens the
-   *  ladder or bin that stands on or next to it: you point at the object for that). */
-  spotMenu(p: Pos, walk = true, only?: ObjRef | 'floor'): boolean {
-    const s = this.s, keep = Game.keeps(only);
-    const sp = spotsNear(s, p).filter(keep);
-    if (!sp.length) return false;
-    this.menuSel = 0;
-    {
-      const at = sp[0].at, title = SPOT_TITLE[sp[0].spot], d0 = s.d;
-      sp.forEach((x) => this.knowTip(SPOT_TIP[x.spot]));
-      if (walk && !s.runner.hiding) this.approach(at);
-      // A live menu (decision 77): stays open while anything here is still worth doing.
-      this.menu = () => {
-        if (s.d !== d0 || s.travel) return null;
-        const items = this.spotItems(p, only);
-        const busyHere = s.runner.queue.some((q) => q.kind === 'spot' && dist(q.at, at) < 6);
-        if (!items.some((i) => !i.locked) && !busyHere) return null;
-        return { at: () => at, title, items };
-      };
-      return true;
-    }
+  /** Pointed at a thing: take its next step if the mark is already on it (or a mouse read the tooltip), else walk up to it
+   *  and put the mark there. */
+  private use(x: Thing, walk: boolean) {
+    const on = this.mark()?.on;
+    if ((on && on.kind !== 'goal' && thingKey(on) === thingKey(x)) || !walk) { this.take(x); return; }
+    const at = thingPos(this.s, x);
+    this.picked = { x, at: { ...this.s.runner.pos } };
+    sfx.sfx('tap');
+    if (at && dist(at, this.s.runner.pos) > 3) this.approach(at);
+    this.look(); this.emit();
   }
 
   // ---------- settings ----------
-  openSettings() { sfx.sfx('tap'); this.settingsOpen = true; this.menu = null; this.emit(); }
+  openSettings() { sfx.sfx('tap'); this.settingsOpen = true; this.emit(); }
   /**
    * The window lost focus or the app went to the background (QA round 7): pause the run behind the settings sheet,
    * quietly, and leave it paused on return so the player picks it up themselves. A pause the player already set
@@ -1133,7 +934,7 @@ export class Game {
    */
   away() {
     if (!this.started || this.s.result || this.paused()) return;
-    this.settingsOpen = true; this.menu = null; this.emit();
+    this.settingsOpen = true; this.emit();
   }
   closeSettings() { if (!this.settingsOpen) return; sfx.sfx('close'); this.settingsOpen = false; this.emit(); }
   setControls(c: Controls) {
@@ -1210,7 +1011,7 @@ export class Game {
     drive(this.s, { x: (wx / wm) * k, y: (wy / wm) * k });
     if (!this.steering) {
       this.steering = true;
-      if (this.menu && !this.padUsed) this.menu = null;
+      this.picked = null;
       if (this.speed === 0) this.speed = 1;
       this.emit();
     }
@@ -1233,32 +1034,19 @@ export class Game {
     drive(this.s, null);
     this.emit();
   }
-  /** Everything within reach to act on, nearest first (held steady by orderNearby), at most ACT_MAX: people in sight, and
-   *  each kind of spot once (a café's many cells are one thing). Fences, roof gaps and roads out aren't here: you run into them. */
+  /** Everything within reach that has a next step, nearest first (held steady by orderNearby): people in sight, the crew,
+   *  and each kind of spot once (a café's many cells are one thing). Fences and roads out aren't here: you run into them. */
   actTargets(): ActTarget[] {
     const s = this.s, r = s.runner;
-    if (!this.started || s.result || inputLocked(s)) return [];
-    const out: ActTarget[] = [];
-    const g = grid(s);
-    for (const n of onRoof(s) || bare(s) ? [] : s.npcs) {
+    if (!this.started || s.result || s.travel || s.escort || inputLocked(s)) return [];
+    const out: ActTarget[] = [], g = grid(s), up = onRoof(s);
+    if (!up && !bare(s)) for (const n of s.npcs) {
       if (!n || npcInBed(s, n)) continue;
       const d = dist(n.pos, r.pos);
-      if (d > ACT_REACH || !g.lineOfSight(r.pos, n.pos)) continue;
-      out.push({ kind: 'npc', id: n.id, icon: n.staff ? '☕' : LOOK[n.role][0], label: n.staff ? (n.staff.job === 'barista' ? t('Barista') : t('Server')) : LOOK[n.role][1].replace(/ \(.*\)/, ''), d, rank: ACT_RANK.npc });
+      if (d <= ACT_REACH && g.lineOfSight(r.pos, n.pos)) out.push({ kind: 'npc', id: n.id, d });
     }
-    // Nearest people only, each with the way to them on screen and a ♥ for friends, so two "Local"s can be told apart.
-    // Your closest friend in reach always makes the cut, even behind three strangers.
-    const tie = (tm: ActTarget) => bond(s, s.npcs[(tm as { id: number }).id]);
-    out.sort((a, b) => a.d - b.d);
-    const pal = out.reduce<ActTarget | null>((b, tm) => (tie(tm) > (b ? tie(b) : 0) ? tm : b), null);
-    out.splice(ACT_PEOPLE);
-    if (pal && !out.includes(pal)) out.splice(ACT_PEOPLE - 1, 1, pal);
-    const me = this.meOnScreen();
-    for (const tm of out) {
-      const n = s.npcs[(tm as { id: number }).id], c = tileToCell(n.pos), sc = toScreen(this.view, c.x, c.y);
-      const k = Math.round(Math.atan2(sc.y - me.y, sc.x - me.x) / (Math.PI / 4));
-      tm.label = `${tm.label} ${ARROWS[(k + 8) % 8]}${n.affinity ? ` ${'♥'.repeat(Math.min(3, n.affinity))}` : ''}`;
-    }
+    // Your closest friend in reach comes before the strangers beside them; not in a chase, where the bin is what saves you.
+    const pal = inChase(s) ? null : out.reduce<ActTarget | null>((b, x) => (this.tie(x) > (b ? this.tie(b) : 0) ? x : b), null);
     const spots = new Map<string, ActTarget>();
     const here = { x: Math.floor(r.pos.x / SCALE), y: Math.floor(r.pos.y / SCALE) }, inRoom = INDOOR.has(g.rows[here.y]?.[here.x] as Cell);
     for (let cy = here.y - 2; cy <= here.y + 2; cy++) for (let cx = here.x - 2; cx <= here.x + 2; cx++) {
@@ -1266,163 +1054,149 @@ export class Game {
       if (!g.inBounds(p)) continue;
       // A room's things only from inside it or at its door, and inside a room only its own: never through a wall (decision 137).
       if (INDOOR.has(g.rows[cy][cx] as Cell) ? !roomInReach(g, { x: cx, y: cy }, r.pos) : inRoom) continue;
-      // A spot whose every choice is on cooldown opens nothing, so it isn't offered.
-      // A gap between roofs isn't here either: like a fence, you run at it or tap it and leap (owner, Dec 2026).
-      const sp = spotsNear(s, p).filter((x) => !x.wait && x.verb !== 'leap');
-      if (!sp.length) continue;
-      // Each object on its own (QA, Dec 2026): a ladder next to a bin is two things, and each glows as itself, not as the
-      // cell it was found from. The floor's own spots (park, room, roof) stay the cell's.
-      const things = new Map<string, { ref?: ObjRef; d: number }>();
-      for (const x of sp) {
-        const ref = OBJECT_SPOTS.has(x.spot) ? refOf(x, p) : undefined, k = ref ? `${x.spot}:${ref.dest ?? `${ref.p.x},${ref.p.y}`}` : x.spot, d = dist(x.at, r.pos), was = things.get(k);
-        if (!was || d < was.d) things.set(k, { ref, d });
-      }
-      for (const [k, { ref, d }] of things) {
-        if (d > ACT_REACH) continue;
-        const kind = k.split(':')[0], tm = SPOT_TITLE[kind] ?? t('✋ Here'), label = tm.split(' ').slice(1).join(' '), was = spots.get(kind);
-        if (!was || d < was.d) spots.set(kind, { kind: 'spot', p: ref?.p ?? p, spot: kind, ref, icon: tm.split(' ')[0], label, d, rank: ACT_RANK[kind] ?? 99 });
+      // Each object on its own (QA, Dec 2026): a ladder next to a bin is two things. The floor's own spots stay the cell's.
+      for (const x of spotsNear(s, p)) {
+        const d = dist(x.at, r.pos), ref = OBJECT_SPOTS.has(x.spot) ? refOf(x, p) : undefined, k = `${x.spot}:${ref?.dest ?? ''}`, was = spots.get(k);
+        if (d > ACT_REACH || (x.spot === 'part' && d > PART_REACH) || (was && was.d <= d)) continue;
+        spots.set(k, { kind: 'spot', p: ref?.p ?? p, spot: x.spot, ref, d });
       }
     }
     out.push(...spots.values());
     const el = liftable(s);
-    if (el && g.lineOfSight(r.pos, el.pos)) out.push({ kind: 'hunter', id: el.id, icon: '🪪', label: t('{0}\'s keycard', el.name), d: dist(el.pos, r.pos), rank: 0 });
-    const key = (tm: ActTarget) => (tm.kind === 'npc' ? `npc:${tm.id}` : tm.kind === 'hunter' ? `hunter:${tm.id}` : `spot:${tm.label}`);
-    const prev = this.actPrev && dist(this.actPrev.at, r.pos) <= 3 ? this.actPrev.keys : [];
-    const ts = orderNearby(out.map((tm) => ({ t: tm, key: key(tm), d: tm.d, rank: tm.rank })), prev);
-    // Your most loyal friend in reach comes first (owner QA, Dec 2026): Ⓐ talks to them, not the stranger beside them.
-    // Not in a chase, where the nearest bin or fence is what saves you.
-    if (pal && !inChase(s)) { const i = ts.findIndex((x) => x.t === pal); if (i > 0) ts.unshift(...ts.splice(i, 1)); }
-    ts.splice(ACT_MAX);
-    this.actPrev = { at: { ...r.pos }, keys: ts.map((x) => x.key) };
-    return ts.map((x) => x.t);
-  }
-  // ---------- letters (decision 205) ----------
-  /** Which four the letters are on: 0, or 1 while the left trigger is held (2 with the right one too, in a long menu). */
-  letterPage = 0;
-  private letterCache: { at: number; keys: (string | null)[]; things: (Lettered | null)[] } = { at: -1e9, keys: [], things: [] };
-  /** The things in reach by letter, a few times a second. A press uses what was last shown, never a newer list. */
-  letteredThings(now = this.frameNow): (Lettered | null)[] {
-    const c = this.letterCache, s = this.s, r = s.runner;
-    if (now - c.at < 150 && now >= c.at) return c.things;
-    const list: { key: string; x: Lettered }[] = [];
-    if (this.lettersOn && this.started && !s.result && !s.travel && this.screen === 'none' && !inputLocked(s) && !r.hiding && !r.sleep) {
-      for (const x of this.actTargets()) list.push({ key: x.kind === 'spot' ? `spot:${x.spot}:${x.ref ? `${x.ref.p.x},${x.ref.p.y}` : ''}` : `${x.kind}:${x.id}`, x });
-      // The crew and your GPS goal had no controller button before: a shout, and the walk there. Only while you see them.
-      const v = this.view, seen = (p: { x: number; y: number }) => p.x > 0 && p.x < v.w && p.y > v.top && p.y < v.bottom;
-      const goal = gpsGoal(s);
-      if (goal && !goal.live && seen(this.cellOnScreen(goal.at))) list.push({ key: 'goal', x: { kind: 'goal', at: goal.at } });
-      for (const d of drawnRivals) {
-        const b = s.rivals?.[d.id]?.body;
-        if (b && b.caughtAt === undefined && s.rivals![d.id].d === s.d && dist(b.pos, r.pos) <= SHOUT_REACH && seen(d)) list.push({ key: `rival:${d.id}`, x: { kind: 'rival', id: d.id } });
-      }
+    if (el && g.lineOfSight(r.pos, el.pos)) out.push({ kind: 'hunter', id: el.id, d: dist(el.pos, r.pos) });
+    if (!up) for (const x of drawnRivals) {
+      const b = s.rivals?.[x.id]?.body;
+      if (b && this.hears(x.id) && dist(b.pos, r.pos) <= ACT_REACH) out.push({ kind: 'rival', id: x.id, d: dist(b.pos, r.pos) });
     }
-    c.at = now;
-    c.keys = assignLetters(c.keys, list.map((x) => x.key));
-    c.things = c.keys.map((k) => list.find((x) => x.key === k)?.x ?? null);
-    return c.things;
+    const can = out.filter((x) => markOf(s, x));
+    const prev = this.actPrev && dist(this.actPrev.at, r.pos) <= 3 ? this.actPrev.keys : [];
+    const rank = (x: ActTarget) => ACT_RANK[x.kind === 'spot' ? x.spot : x.kind] ?? 5;
+    const order = orderNearby(can.map((x) => ({ x, key: thingKey(x), d: x.d, rank: rank(x) })), prev);
+    // Your part and a shout to the crew only when there is nothing else here.
+    const ts = [...order.filter((q) => rank(q.x) < 9), ...order.filter((q) => rank(q.x) >= 9)];
+    const i = pal ? ts.findIndex((q) => q.x === pal) : -1;
+    if (i > 0) ts.unshift(...ts.splice(i, 1));
+    this.actPrev = { at: { ...r.pos }, keys: ts.map((q) => q.key) };
+    return ts.map((q) => q.x);
+  }
+  private tie(x: ActTarget) { return x.kind === 'npc' ? bond(this.s, this.s.npcs[x.id]) : 0; }
+
+  // ---------- the mark (decision 209) ----------
+  /** The thing whose flow you are in. */
+  private flowThing: Thing | null = null;
+  /** The thing you pointed at (a tap, or the button for the next thing), kept until you walk off. */
+  private picked: { x: Thing; at: Pos } | null = null;
+  private markCache: { at: number; m: GameMark | null } = { at: -1e9, m: null };
+  /** The mark last shown, and since when its thing has offered this step. */
+  private markSig = '';
+  private stepSince = -1e9;
+  /** The one mark on the city: which thing, and what the next tap does to it. Null: a tap does nothing. */
+  mark(now = this.frameNow): GameMark | null {
+    const c = this.markCache;
+    if (now - c.at < 100 && now >= c.at) return c.m;
+    return this.look(now);
+  }
+  private look(now = this.frameNow): GameMark | null {
+    const m = this.findMark(), c = this.markCache;
+    c.at = now; c.m = m;
+    const thing = !m ? '' : !m.on ? 'loop' : m.on.kind === 'goal' ? 'goal' : thingKey(m.on), sig = m ? `${thing}|${m.step.id}` : '';
+    if (sig !== this.markSig) {
+      // A new step on the same thing takes a moment to arm; a mark that just reached you works at once.
+      if (thing && this.markSig.startsWith(`${thing}|`)) this.stepSince = now;
+      this.markSig = sig;
+    }
+    return m;
+  }
+  private findMark(): GameMark | null {
+    const s = this.s, r = s.runner;
+    if (!this.started || s.result || this.screen !== 'none' || this.overview || this.breakout) return null;
+    const off = loopStep(s);
+    if (off) return { step: off, left: 0, progress: null, on: null };
+    if (s.travel || s.escort || inputLocked(s)) return null;
+    const goal = gpsGoal(s);
+    const on = (x: Thing): GameMark | null => { const m = markOf(s, x); return m && { ...m, on: x }; };
+    // The flow you are in keeps the mark, whoever steps closer: even when it has nothing left to offer.
+    const at = this.flowThing && thingPos(s, this.flowThing);
+    if (this.flowThing && s.flow?.key === thingKey(this.flowThing) && (busyNow(s) || (at && dist(at, r.pos) <= ACT_REACH))) {
+      const m = on(this.flowThing);
+      if (m || busyNow(s)) return m;
+    }
+    if (r.hiding && r.bin) return on({ kind: 'spot', spot: 'bin', p: r.bin });
+    if (r.sleep) return null;
+    const pk = this.picked;
+    if (pk) {
+      const at = thingPos(s, pk.x), walking = r.queue[0]?.kind === 'walk' || r.current?.action.kind === 'walk';
+      if (at && (walking || dist(at, r.pos) <= ACT_REACH)) { const m = on(pk.x); if (m) return m; }
+      this.picked = null;
+    }
+    if (r.queue.length && r.queue[0].kind !== 'walk') return null;
+    const near = this.actTargets()[0];
+    if (goal && !goal.live && (!near || dist(goal.at, r.pos) < near.d)) return { step: goalStep(), left: 0, progress: null, on: { kind: 'goal', at: goal.at } };
+    return near ? on(near) : null;
+  }
+  /** Where the mark points on screen this frame: the top of the thing it is on. */
+  markAt(m: GameMark): { x: number; y: number } | null {
+    const v = this.view, scale = v.tw / 64, x = m.on;
+    if (!x) return null;
+    const body = (xs: { id: number; x: number; y: number }[], id: number) => { const d = xs.find((q) => q.id === id); return d ? { x: d.x, y: d.y - 34 * scale } : null; };
+    let at: { x: number; y: number } | null;
+    if (x.kind === 'goal') { const p = this.cellOnScreen(x.at); at = { x: p.x, y: p.y - v.tw * 0.3 }; }
+    else if (x.kind === 'npc') at = body(drawnNpcs, x.id);
+    else if (x.kind === 'hunter') at = body(drawnHunters, x.id);
+    else if (x.kind === 'rival') at = body(drawnRivals, x.id);
+    else {
+      const pts = this.shapeOf(x.ref)?.flat();
+      // The floor's own spots (a lawn, a room, your part) are where you stand: the mark sits over your head.
+      const me = this.meOnScreen();
+      at = pts?.length ? { x: (Math.min(...pts.map((p) => p.x)) + Math.max(...pts.map((p) => p.x))) / 2, y: Math.min(...pts.map((p) => p.y)) } : { x: me.x, y: me.y - 40 * scale };
+    }
+    return at;
   }
   private cellOnScreen(p: Pos) { const c = tileToCell(p), q = toScreen(this.view, c.x, c.y); return onRoof(this.s) ? { x: q.x, y: q.y - storeysAt(roofs(this.s), p) * this.view.tw * 0.2 } : q; }
-  /** The letters to draw over the city this frame: where, what pressing does (an icon), and whether it can right now. */
-  letterMarks(): { i: number; x: number; y: number; icon: string; locked: boolean }[] {
-    if (!this.lettersOn || this.curMenu() || this.paused() || this.overview || this.tip) return [];
-    const scale = this.view.tw / 64, out: { i: number; x: number; y: number; icon: string; locked: boolean }[] = [];
-    const body = (xs: { id: number; x: number; y: number }[], id: number) => { const d = xs.find((x) => x.id === id); return d ? { x: d.x + 5 * scale, y: d.y - 26 * scale } : null; };
-    this.letteredThings().forEach((x, i) => {
-      if (!x) return;
-      let at: { x: number; y: number } | null, icon: string, locked = false;
-      if (x.kind === 'rival') { at = body(drawnRivals, x.id); icon = '💬'; }
-      else if (x.kind === 'goal') { const p = this.cellOnScreen(x.at); at = { x: p.x, y: p.y - this.view.tw * 0.3 }; icon = '📍'; }
-      else {
-        const pr = this.primaryOf(x);
-        icon = pr?.icon ?? x.icon; locked = !!pr?.locked;
-        if (x.kind === 'npc') at = body(drawnNpcs, x.id);
-        else if (x.kind === 'hunter') at = body(drawnHunters, x.id);
-        else {
-          const pts = this.shapeOf(x.ref)?.flat();
-          at = pts?.length ? { x: (Math.min(...pts.map((p) => p.x)) + Math.max(...pts.map((p) => p.x))) / 2, y: Math.min(...pts.map((p) => p.y)) } : this.cellOnScreen(x.p);
-        }
-      }
-      // A tall ladder's top may be off the city view: its letter waits at the edge, so every button that works is seen.
-      const v = this.view;
-      if (at) out.push({ i, x: Math.max(40, Math.min(v.w - 40, at.x)), y: Math.max(v.top + 36, Math.min(v.bottom, at.y)), icon, locked });
-    });
-    return out;
+  /** Takes the next step on a thing. */
+  private take(x: Thing): boolean {
+    const s = this.s;
+    if (x.kind === 'rival') { const ok = this.shout(x.id); this.markCache.at = -1e9; return ok; }
+    const st = takeStep(s, x);
+    if (!st) { sfx.sfx('locked'); this.emit(); return false; }
+    this.flowThing = x; this.picked = null;
+    if (x.kind === 'npc') this.knowTip('npc'); else if (x.kind === 'spot') this.knowTip((SPOT_TIP as Record<string, string>)[x.spot]);
+    sfx.sfx('tap'); sfx.buzz(st.big ? 24 : 12);
+    if (this.speed === 0) this.speed = 1;
+    this.look(); this.emit();
+    return true;
+  }
+  /** F, or a controller's second button: the mark moves on to the next thing in reach. */
+  next() {
+    const s = this.s;
+    if (!this.started || s.result || s.travel || this.screen !== 'none' || inputLocked(s) || this.paused()) return;
+    const ts = this.actTargets(), on = this.mark()?.on, i = on && on.kind !== 'goal' ? ts.findIndex((x) => thingKey(x) === thingKey(on)) : -1;
+    const x = ts[(i + 1) % Math.max(1, ts.length)];
+    if (!x || (i === 0 && ts.length === 1)) { sfx.sfx('locked'); return; }
+    this.flowThing = null; this.picked = { x, at: { ...s.runner.pos } };
+    sfx.tick(0.8); this.look(); this.emit();
   }
   /** The hacks a letter can press, as the sheet shows them: new ones to pick from first, then your deck. */
   hackLetters(): { kind: 'hand' | 'draft'; i: number }[] {
     return [...(this.s.draft ?? []).map((_, i) => ({ kind: 'draft' as const, i })), ...this.s.jokers.map((_, i) => ({ kind: 'hand' as const, i }))];
   }
-  /** A letter pressed: the hack, menu choice or thing in the city that carries it. */
+  /** Which four hacks the letters are on: 0, or 1 while the left trigger is held (2 with the right one too). */
+  letterPage = 0;
+  /** A letter pressed on the hack sheet: the hack that carries it. */
   pressLetter(i: number) {
-    const s = this.s, no = () => { sfx.sfx('locked'); sfx.buzz([18, 40, 18]); };
-    if (this.jOpen) {
-      const h = this.hackLetters()[i];
-      if (!h || (h.kind === 'hand' && jokerWait(s, s.jokers[h.i]))) { no(); return; }
-      this.selectJoker(h.kind, h.i); this.confirmJoker();
-      return;
-    }
-    const m = this.curMenu();
-    if (m) { const it = m.items[i]; if (it) { this.menuSel = i; this.pickItem(it); } else no(); return; }
-    const x = this.letteredThings()[i];
-    if (!x) { if (i === 0) this.act(); else no(); return; }
-    if (x.kind === 'rival') { if (!this.shout(x.id)) no(); return; }
-    if (x.kind === 'goal') { this.walkToGoal(x.at); return; }
-    if (this.doPrimary(x)) this.emit(); else no();
+    const s = this.s, h = this.jOpen ? this.hackLetters()[i] : null;
+    if (!h || (h.kind === 'hand' && jokerWait(s, s.jokers[h.i]))) { sfx.sfx('locked'); sfx.buzz([18, 40, 18]); return; }
+    this.selectJoker(h.kind, h.i); this.confirmJoker();
   }
   private walkToGoal(at: Pos) {
-    queue(this.s, { kind: 'walk', to: at }); this.mark(at); if (this.speed === 0) this.speed = 1;
+    queue(this.s, { kind: 'walk', to: at }); this.pointAt(at); if (this.speed === 0) this.speed = 1;
     sfx.sfx('tap'); this.emit();
   }
-  /** What the Act button names: the glowing thing (nearest in reach) and what Ⓐ does to it; `more` counts the rest. */
-  actTarget(): (ActTarget & { more: number; primary: Primary | null }) | null {
-    const ts = this.actTargets();
-    if (!ts.length) return null;
-    return { ...ts[0], more: ts.length - 1, primary: this.primaryOf(ts[0]) };
-  }
-  /** The one thing Ⓐ does: chat with a person, drink at a fountain, hide in a bin during a chase (else search it)... */
-  primaryOf(tm: ActTarget): Primary | null {
-    const s = this.s;
-    if (tm.kind === 'npc') {
-      const n = s.npcs[tm.id];
-      if (!n) return null;
-      return { verb: 'chat', text: tier(s, n) > 0 ? t('Keep chatting') : t('Chat'), icon: VERB_ICON.chat, locked: this.busy.blocker('chat') ? t(NO_CHAT_IN_CHASE) : null };
-    }
-    if (tm.kind === 'hunter') return { verb: 'pick', text: VERB_LABEL.pick, icon: VERB_ICON.pick, locked: outOfCharacter(s) ? t('Not while you stand out') : null };
-    const opts = spotsNear(s, tm.p).filter((x) => !tm.ref || belongs(tm.ref, x));
-    if (!opts.length) return null;
-    // A station's Ⓐ opens the map to pick a line (QA round 7), never the first line in the list.
-    const metro = opts.filter(isMetro);
-    if (metro.length) { const open = metro.some((x) => !x.wait); return { verb: 'go', text: t('Take the metro'), icon: '🚇', locked: open ? null : waitWhy(metro[0]) }; }
-    const want = tm.spot === 'bin' ? (inChase(s) ? 'hide' : 'search') : PRIMARY[tm.spot];
-    const o = opts.find((x) => x.verb === want) ?? opts.find((x) => !x.wait && !this.uselessNow(x.verb)) ?? opts[0];
-    const useless = this.uselessNow(o.verb);
-    const text = o.label ? o.label.split(' ').slice(1).join(' ') : VERB_LABEL[o.verb];
-    const icon = o.label ? o.label.split(' ')[0] : VERB_ICON[o.verb];
-    return { verb: o.verb, text, icon, locked: o.wait ? o.why ?? t('In {0}', o.wait >= 60 ? `${Math.ceil(o.wait / 60)}h` : `${Math.ceil(o.wait)}m`) : useless };
-  }
-  /** Does the glowing thing's one action: opens its menu (so the rest is a tap away) and starts the action in it. */
-  private doPrimary(tm: ActTarget): boolean {
-    const pr = this.primaryOf(tm);
-    if (!pr) return this.openTarget(tm);
-    if (pr.locked) { sfx.sfx('locked'); sfx.buzz([18, 40, 18]); this.s.toasts.push({ t: this.s.t, text: `${pr.icon} ${pr.text}: ${pr.locked}` }); this.cues.cue('LOCKED', 'bad', pr.icon); this.emit(); return true; }
-    if (!this.openTarget(tm)) return false;
-    const m = this.curMenu();
-    const it = m?.items.find((i) => (tm.kind === 'hunter' ? true : tm.kind === 'npc' ? i.icon === VERB_ICON.chat : i.label.startsWith(pr.text) && !i.locked)) ?? null;
-    if (it) this.pickItem(it);
-    return true;
-  }
-  /** Ⓨ, F, or the small "+" by the Act button: everything in reach, nearest first (one thing: its whole menu). */
-  more(): boolean {
-    const s = this.s;
-    if (!this.started || s.result || s.travel || this.screen !== 'none' || inputLocked(s)) return false;
-    const m = this.curMenu();
-    if (m && m.title === t('✋ Nearby')) { this.closeMenu(); return true; }
-    const ts = this.actTargets();
-    this.menuSel = 0;
-    if (!ts.length) { sfx.sfx('locked'); return false; }
-    sfx.sfx('open');
-    if (ts.length === 1) { const ok = this.openTarget(ts[0]); this.emit(); return ok; }
-    const ok = this.actNearby(); this.emit(); return ok;
+  /** When each of the crew last heard you: one shout, then they are off the mark for a while. */
+  private shoutAt = new Map<number, number>();
+  private hears(id: number) {
+    const x = this.s.rivals?.[id];
+    return !!x?.body && x.d === this.s.d && x.body.caughtAt === undefined && this.frameNow - (this.shoutAt.get(id) ?? -1e9) > SHOUT_AGAIN_MS;
   }
   /** One of the crew on your streets: tapped within earshot, you shout them some heart or a tip about the shards. */
   shout(id: number): boolean {
@@ -1437,6 +1211,7 @@ export class Game {
       left > 0 ? t('{0} shard{1} still out there, {2}!', left, left > 1 ? 's' : '', x.name) : t('I\'ve got the shards, {0}! Run!', x.name),
       sig ? t('Signal\'s in {0}, {1}!', CITY[sig.d].name, x.name) : t('Watch the pings, {0}!', x.name),
     ];
+    this.shoutAt.set(id, this.frameNow);
     const say = lines[Math.floor(this.frameNow / 997 + id) % lines.length];
     this.cues.say({ kind: 'runner', id: 0 }, say, this.frameNow);
     sfx.voice(240, 3, 'happy'); sfx.buzz(10);
@@ -1445,66 +1220,29 @@ export class Game {
     this.emit();
     return true;
   }
-  /** Open the menu of one thing within reach. */
-  private openTarget(tm: ActTarget) {
-    if (tm.kind === 'npc') { this.npcMenu(tm.id); return true; }
-    if (tm.kind === 'hunter') return this.liftMenuFor(tm.id);
-    return this.spotMenu(tm.p, true, tm.ref);
-  }
-  /** The elite's keycard (decision 170): one choice, open only while they are busy and you are behind them. */
-  private liftMenuFor(id: number): boolean {
-    const s = this.s;
-    if (!s.hunters[id]?.card) return false;
-    this.menuSel = 0;
-    this.menu = () => {
-      const h = s.hunters[id];
-      if (!h?.card || h.district !== s.d || h.mode === 'chase') return null;
-      const ok = liftHolds(s, id), far = dist(h.pos, s.runner.pos) > 4.5;
-      return {
-        at: () => s.hunters[id].pos, title: `🪪 ${h.name}`, sub: ok ? t('Their back is turned') : far ? t('Get close, from behind') : t('They would see you'),
-        items: [{ icon: VERB_ICON.pick, label: VERB_LABEL.pick, keepOpen: true, progress: this.progressOf((a) => a.kind === 'lift' && a.hunter === id), run: () => queue(s, { kind: 'lift', hunter: id, verb: 'pick' }) }],
-      };
-    };
-    return true;
-  }
-  /** Act on what's in reach: one thing opens its menu straight away; two or more open a "Nearby" chooser first. */
-  actNearby(): boolean {
-    const ts = this.actTargets();
-    this.menuSel = 0;
-    if (!ts.length) return false;
-    if (ts.length === 1) return this.openTarget(ts[0]);
-    const s = this.s, d0 = s.d;
-    this.nearbyList = ts;
-    this.menu = {
-      at: () => s.runner.pos, title: t('✋ Nearby'), sub: ts[0].kind === 'npc' && ts.length > 1 && bond(s, s.npcs[ts[0].id]) > 0 && ts[0].d > ts[1].d ? t('Friends first') : t('Nearest first'),
-      items: ts.map((tm) => ({ icon: tm.icon, label: tm.label, keepOpen: true, run: () => { if (s.d === d0 && !this.openTarget(tm)) this.menu = null; } })),
-    };
-    return true;
-  }
-  /** Act (right thumb, Ⓐ, E): confirm the highlighted choice, or open the menu for whatever is in reach; with nothing near, stop what you're doing. */
+  /** Act (a tap on the right side or on the mark, Ⓐ, E): what the mark says, nothing else. Moving is what leaves. */
   act() {
     const s = this.s;
-    if (!this.started || s.result || s.travel || this.screen !== 'none') return;
+    if (!this.started || s.result || this.screen !== 'none') return;
+    if (s.travel) {
+      if (!loopStep(s) || this.onHold()) return;
+      getOff(s); sfx.sfx('tap'); sfx.buzz(20); this.look(); this.emit(); return;
+    }
     if (this.overview) { this.endOverview(); return; }
     if (this.tip) { this.dismissTip(); return; }
     if (this.lvl) { if (this.lvl.phase !== 'pick') this.skipLevelBurst(); else this.takeSkill(this.lvlSel); return; }
     if (this.jOpen) { this.confirmJoker(); return; }
     if (inputLocked(s)) { sfx.sfx('locked'); return; }
-    const m = this.curMenu();
-    if (m) { const it = m.items[Math.min(this.menuSel, m.items.length - 1)]; if (it) this.pickItem(it); return; }
-    const r = s.runner;
-    // In a dumpster Act opens its menu: search for scraps without climbing out, or climb out (decision 173).
-    if (r.hiding && r.bin) { this.spotMenu(r.bin, false); sfx.sfx('tap'); this.emit(); return; }
-    const tm = this.actTargets()[0];
-    // Street test: you are playing your part, and a second press must not end it in the middle of a check.
-    if (s.street && inPart(s) && tm?.kind !== 'hunter' && !(tm?.kind === 'spot' && tm.spot === 'clue')) { sfx.buzz(8); return; }
-    if (tm && this.doPrimary(tm)) { this.emit(); return; }
-    if (r.sleep || r.hiding || r.idle) { this.stop(); return; }
-    sfx.sfx('locked');
+    const m = this.look();
+    if (!m || !m.on) { if (!busyNow(s)) sfx.sfx('locked'); return; }
+    // Under way, or the next step only just came up: a double tap never takes two.
+    if (m.progress !== null || this.frameNow - this.stepSince < STEP_GUARD_MS) { sfx.buzz(8); return; }
+    if (m.on.kind === 'goal') { this.walkToGoal(m.on.at); return; }
+    this.take(m.on);
   }
-  /** Moves the controller highlight: the menu is a 3-wide grid, joker cards and spoils cards a row. */
+  /** Moves the controller highlight along a row: level-up, joker and spoils cards. */
   menuMove(dir: 'up' | 'down' | 'left' | 'right') {
-    const step = { up: -3, down: 3, left: -1, right: 1 }[dir];
+    const step = { up: 0, down: 0, left: -1, right: 1 }[dir];
     if (this.lvl) {
       const n = skillOffer(this.s)?.length ?? 0;
       if (n && this.lvl.phase === 'pick' && (dir === 'left' || dir === 'right')) this.selectSkill((this.lvlSel + Math.sign(step) + n) % n);
@@ -1522,21 +1260,11 @@ export class Game {
       sfx.tick(0.6); this.emit();
       return;
     }
-    const n = this.curMenu()?.items.length ?? 0;
-    if (!n) return;
-    const to = this.menuStep(dir);
-    if (to === null) return;
-    this.menuSel = to;
-    sfx.tick(0.6); this.emit();
-  }
-  /** The choice next to the highlighted one in `dir` on screen, or null at the menu's edge. Left and right stay in the row. */
-  menuStep(dir: Dir): number | null {
-    return menuStep(this.curMenu()?.items.length ?? 0, this.menuSel, this.thumbsOn, dir);
   }
   /** Turns each frame of controller and keyboard input into commands (inputRouter.ts); pollPad carries them out. */
   private router = new InputRouter();
-  /** A direction held against the edge of an in-run menu or overlay, and since when (decision 136): the screen edge
-   *  glows while it lasts, and after EDGE_CLOSE_MS the menu closes and the hero walks on that way. */
+  /** A direction held against the edge of an in-run overlay, and since when (decision 136): the screen edge
+   *  glows while it lasts, and after EDGE_CLOSE_MS it closes and the hero walks on that way. */
   edgePush: { dir: 'up' | 'down' | 'left' | 'right'; since: number } | null = null;
   private edgeTok = 0;
   private setEdge(dir: 'up' | 'down' | 'left' | 'right' | null, now = this.frameNow) {
@@ -1549,7 +1277,6 @@ export class Game {
     if (this.jOpen) this.closeJokers();
     if (this.logOpen) this.closeLog();
     if (this.mapOpen) this.closeMap();
-    if (this.curMenu()) this.closeMenu();
     this.edgePush = null; this.emit();
   }
   /** What the input router sees, read live: each read reflects the commands already carried out this frame. */
@@ -1572,8 +1299,6 @@ export class Game {
       get tip() { return !!g.tip; },
       get inRun() { return g.started && !g.s.result; },
       get travel() { return !!g.s.travel; },
-      get menuOpen() { return !!g.curMenu(); },
-      get talkMenu() { return !!g.curMenu()?.talk; },
       get edgePush() { return g.edgePush; },
       get ringActive() { return !!g.focusNav && g.focusNav.active(); },
     };
@@ -1615,18 +1340,15 @@ export class Game {
       case 'letter': this.pressLetter(c.i); return;
       case 'openJokers': this.openJokers(); return;
       case 'closeJokers': this.closeJokers(); return;
-      case 'closeMapLog': this.mapOpen = false; this.trip = null; this.logOpen = false; this.emit(); return;
+      case 'closeMapLog': this.mapOpen = false; this.logOpen = false; this.emit(); return;
       case 'menuMove': this.menuMove(c.dir); return;
-      case 'menuEdge': this.setEdge(this.menuStep(c.dir) === null ? c.dir : null, now); return;
-      case 'closeMenu': this.closeMenu(); return;
       case 'stop': this.stop(); return;
       case 'act': this.act(); return;
-      case 'more': this.more(); return;
+      case 'next': this.next(); return;
       case 'toggleMap': this.toggleMap(); return;
       case 'toggleLog': this.toggleLog(); return;
       case 'pause': this.togglePause(); return;
       case 'speed': this.setSpeed(c.step < 0 ? Math.max(1, this.speed - 1) : Math.min(SPEED_MULT.length - 1, this.speed + 1)); return;
-      case 'talkCard': this.stepTalkCard(c.step); return;
       case 'walk': this.steer(c.x, c.y, false); return;
       case 'halt': this.steer(0, 0); return;
     }
@@ -1635,7 +1357,7 @@ export class Game {
   // ---------- runs ----------
   loadRun(seed: number, plan: RunSetup) {
     this.breakout = null; this.controlsOpen = false; this.goAt = 0; this.relax = null; this.tipsAfter = 0;
-    this.s = newSim(seed, plan); colourRivals(this.s, this.meta.you.hood); this.speed = 0; resetAnims(); resetRender('run'); setRunnerHood(HOODS[this.meta.you.hood]?.c); this.menu = null; this.mapOpen = false; this.trip = null; this.endAt = 0; this.catchAt = 0; this.catchSeen = [];
+    this.s = newSim(seed, plan); colourRivals(this.s, this.meta.you.hood); this.speed = 0; resetAnims(); resetRender('run'); setRunnerHood(HOODS[this.meta.you.hood]?.c); this.picked = null; this.flowThing = null; this.mapOpen = false; this.endAt = 0; this.catchAt = 0; this.catchSeen = [];
     this.usedThisRun = new Set(); this.waypoints = []; this.gpsPin = null;
     this.spottedThisRun = false; this.spotFreezeUntil = 0; this.alert = null;
     this.levelAt = 0; this.sprintTap = false; this.lvl = null; this.lvlQueue = [];
@@ -2138,7 +1860,7 @@ export class Game {
   }
 
   // ---------- first-time tips ----------
-  /** You already know this one: you used it (opened its menu or did it), so its tip would only interrupt. */
+  /** You already know this one: you used it, so its tip would only interrupt. */
   private knowTip(key: string | undefined) {
     if (bare(this.s) || !key || this.tipsSeen.has(key) || !TIPS[key]) return;
     this.tipsSeen.add(key); this.saveTips();
@@ -2184,10 +1906,10 @@ export class Game {
   /** The street test's three tips, each at its first time, and no others (they teach the normal game's rules). */
   private checkStreetTips(now: number): boolean {
     if (!this.started || this.s.result || this.tip || this.screen !== 'none' || this.paused() || now < this.nextTipCheck || this.breakout || this.dayCard) return false;
-    this.tip = streetTip(this.s, this.profile.streetTipsSeen, () => this.actTargets().find((x) => x.kind === 'spot' && x.spot === 'part'));
+    this.tip = streetTip(this.s, this.profile.streetTipsSeen, () => { const x = this.actTargets().find((q) => q.kind === 'spot' && q.spot === 'part'); return x?.kind === 'spot' ? x : undefined; });
     if (!this.tip) return false;
     // Time stops at once: a check only lasts 3 seconds.
-    this.timeScale = 0; this.tipHeld = !!this.held; this.menu = null;
+    this.timeScale = 0; this.tipHeld = !!this.held;
     sfx.sfx('open');
     return true;
   }
@@ -2299,7 +2021,7 @@ export class Game {
     if (now - this.last < 1000 / this.targetFps(now) - 2) return false;
     this.pollPad(now);
     this.busy.track(now);
-    // A push only lasts while it may (a menu, a cover, a trip or the end took over): never walk on by itself.
+    // A push only lasts while it may (a cover, a trip or the end took over): never walk on by itself.
     if (this.steering && !this.canSteer()) this.letGo();
     else if (this.held && !this.steering && this.canSteer() && !(this.tip && this.tipHeld)) this.steer(this.held.x, this.held.y, this.held.raw);
     this.peekHold();
@@ -2316,7 +2038,6 @@ export class Game {
       if (this.speed > 1) this.speed = 1;
       if (first) this.spotFreezeUntil = now + SPOT_FREEZE_MS;
       this.alert = { hunter: s.spotted.hunter, until: now + (first ? SPOT_FREEZE_MS : 1000), seen: s.spotted, ms: first ? SPOT_FREEZE_MS : 1000 };
-      if (this.curMenu() && typeof this.menu === 'function') this.menu = null;
       this.cues.spotted();
     }
     if (this.started) this.cues.director(now);
@@ -2325,7 +2046,7 @@ export class Game {
     this.timeScale += ((this.tip ? 0 : now < this.cues.slowUntil ? 0.35 : 1) - this.timeScale) * Math.min(1, dtMs / 120);
     if (this.timeScale < 0.01 || now < this.spotFreezeUntil || now < this.cues.hitStopUntil) this.timeScale = 0;
     if (s.result && !this.endAt) {
-      this.menu = null; this.mapOpen = this.logOpen = false; this.jOpen = false; this.lvl = null;
+      this.mapOpen = this.logOpen = false; this.jOpen = false; this.lvl = null;
       this.endAt = now + (s.result.kind === 'collapsed' ? 4800 : CINE.ms + 900);
       this.ending(now);
     }
@@ -2336,7 +2057,7 @@ export class Game {
       // Picking up a walk from your GPS (decision 138) is no news: no second pull-back.
       const prev = this.escortShown as typeof s.escort, again = !!prev && prev.at.x === s.escort.at.x && prev.at.y === s.escort.at.y;
       this.escortShown = s.escort;
-      if (!again && !this.overview && this.started && !s.result && !s.travel) { this.overview = { phase: 'out', t0: now, kind: 'bed' }; this.menu = null; sfx.whoosh(1.2); this.emit(); }
+      if (!again && !this.overview && this.started && !s.result && !s.travel) { this.overview = { phase: 'out', t0: now, kind: 'bed' }; sfx.whoosh(1.2); this.emit(); }
     }
     // Setting off for another district: hold the clock while the camera pulls back and drifts that way.
     if (s.travel && s.travel !== this.departSeen) {
@@ -2345,8 +2066,8 @@ export class Game {
         const { dir, screenDir } = tripDir(s.travel.from, s.travel.to);
         const icon = ({ walk: '🚶', lift: '🚗', subway: '🚇', van: '🚚' } as const)[s.travel.mode];
         // Start from exactly what's on screen now, so the pull-back never jumps (playtest feedback).
-        this.departFx = { t0: now, cam: { ...this.view.cam }, cy: this.view.cy, tw: this.view.tw, dir, screenDir, label: `${icon} ${CITY[s.travel.to].icon} ${CITY[s.travel.to].name}` };
-        this.menu = null; this.mapOpen = false; this.logOpen = false;
+        this.departFx = { t0: now, cam: { ...this.view.cam }, cy: this.view.cy, tw: this.view.tw, dir, screenDir, label: s.travel.loop ? t('🚇 Metro') : `${icon} ${CITY[s.travel.to].icon} ${CITY[s.travel.to].name}` };
+        this.mapOpen = false; this.logOpen = false;
         sfx.whoosh(1.8);
         this.emit();
       }
@@ -2360,14 +2081,15 @@ export class Game {
     if (this.started && !s.result && !this.cine && !this.breakout && !this.overview && !this.departFx && !this.arriveFx) {
       const held = this.onHold();
       const mult = held ? 0 : s.onboard ? 1 : s.runner.sleep ? SLEEP_FF : s.runner.idle && !s.runner.queue.length && !s.runner.idle.act ? Math.max(IDLE_FF, SPEED_MULT[this.speed]) : SPEED_MULT[this.speed];
-      let minutes = (held ? 0 : s.travel ? (s.travel.arrive - s.travel.depart) * (dtMs / TRANSIT_MS) : (dtMs / 1000) * MIN_PER_SEC * mult) * this.timeScale;
+      s.pin = this.gpsPin?.d ?? null;
+      let minutes = (held ? 0 : s.travel && !s.travel.loop ? (s.travel.arrive - s.travel.depart) * (dtMs / TRANSIT_MS) : (dtMs / 1000) * MIN_PER_SEC * (s.travel ? 1 : mult)) * this.timeScale;
       while (minutes > 0 && !s.result) {
         const slice = Math.min(0.25, minutes);
         tick(s, slice);
         minutes -= slice;
       }
       // Stepped out in the new district: fly back in (the departure shot in reverse).
-      if (riding && !s.travel && !s.result) { this.arriveFx = { t0: now, dir: tripDir(riding.from, riding.to).dir }; this.menu = null; sfx.whoosh(1.2); this.emit(); }
+      if (riding && !s.travel && !s.result) { this.arriveFx = { t0: now, dir: tripDir(riding.loop?.start ?? riding.from, riding.to).dir }; sfx.whoosh(1.2); this.emit(); }
     }
     this.cues.honk();
     this.camera(now, dtMs);
@@ -2385,7 +2107,7 @@ export class Game {
     this.cues.updateToasts(now);
     this.dt = dtMs;
     // The HUD follows the clock and needs at 15 Hz; anything event-like (a toast, tip, card, overlay) shows the same frame.
-    const sig = `${this.screen}|${this.tip?.key}|${this.pops.length ? this.pops[this.pops.length - 1].id : 0}|${this.beat?.id}|${this.dayCard?.id}|${this.radio?.id}|${this.fx?.id}|${this.loccard?.id}|${this.alertbar}|${this.flash}|${this.jOpen}|${this.lvl?.id}${this.lvl?.phase}|${this.mapOpen}|${this.logOpen}|${this.settingsOpen}|${this.controlsOpen}|${this.menu ? 1 : 0}|${Object.values(this.flags).join()}|${s.runner.queue.length}`;
+    const sig = `${this.screen}|${this.tip?.key}|${this.pops.length ? this.pops[this.pops.length - 1].id : 0}|${this.beat?.id}|${this.dayCard?.id}|${this.radio?.id}|${this.fx?.id}|${this.loccard?.id}|${this.alertbar}|${this.flash}|${this.jOpen}|${this.lvl?.id}${this.lvl?.phase}|${this.mapOpen}|${this.logOpen}|${this.settingsOpen}|${this.controlsOpen}|${this.markSig}|${Object.values(this.flags).join()}|${s.runner.queue.length}`;
     if (sig !== this.uiSig || now - this.lastEmit >= 66) { this.uiSig = sig; this.lastEmit = now; this.emit(); }
     return true;
   }
@@ -2556,10 +2278,10 @@ export class Game {
     this.view.calm = this.reducedMotion;
     this.view.stage = this.stageNow();
     this.view.scene = sceneFor(this.screen, this.started);
-    const cm = this.curMenu(), wc = this.worldClock(now, this.dt);
+    const mk = this.mark(now)?.on, wc = this.worldClock(now, this.dt);
     setGlows(this.glowsNow(now));
     setPin(this.pinShown());
-    drawWorld(ctx, this.view, this.s, wc.now, wc.dt, this.bubbles, cm ? cm.at() : null, this.tip ? this.tip.at() : null, this.liveWaypoints(this.clk.now()));
+    drawWorld(ctx, this.view, this.s, wc.now, wc.dt, this.bubbles, mk && (mk.kind === 'goal' ? mk.at : thingPos(this.s, mk)), this.tip ? this.tip.at() : null, this.liveWaypoints(this.clk.now()));
     this.spotlight(ctx, now);
     this.reticle(ctx, now);
     this.overviewRings(ctx, now);

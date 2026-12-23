@@ -16,7 +16,6 @@ import { LADDER, LADDER_BAR, LADDER_NIGHT_GLOW, ladderPieces } from './ladder';
 import { cableAt, type Roofs } from './roofs';
 import { SCALE } from './world';
 import { TownBuilder, type Town } from './dollhouse/town';
-import { roofSpot } from './dollhouse/rooftops';
 import { outlineDetail } from './dollhouse/outline';
 import { PAL } from './dollhouse/look';
 import { withDetail } from './dollhouse/clay';
@@ -84,7 +83,7 @@ export type Scene3D = {
   /** Dollhouse look only: what its builder needs on top (dollhouse/town.ts). */
   town?: Town;
   /** Roof gear (decision 174): what the roofs.ts rules use, drawn as they are. */
-  gear?: Pick<Roofs, 'ladders' | 'cables' | 'hatches' | 'spots'> & { /** Can anyone ever stand on this cell's roof? */ walk?: (x: number, y: number) => boolean };
+  gear?: Pick<Roofs, 'ladders' | 'cables'> & { /** Can anyone ever stand on this cell's roof? */ walk?: (x: number, y: number) => boolean };
 };
 /** `fresh: false`: the sheet was not redrawn this frame (same people, poses kept), so it needn't be uploaded again. */
 export type Figs = { canvas: Surface2D; cols: number; rows: number; /** The sheet holds nothing to show: `at` only places the shadows (dollhouse look). */ hidden?: boolean; at: { x: number; y: number; /** Storeys up (roofs, decision 174). */ z?: number }[]; fresh?: boolean;
@@ -678,7 +677,7 @@ export class Renderer3D {
   private marks3: Marks3D | null = null; private marked = false;
 
   /** Roof gear (decision 174), merged into the static mesh: ladders up the walls, masts with cables slung downhill between
-   *  them (a smooth sagging line, never flat), hatches, skylights, rain barrels and roof gardens. Roof pieces hide with the
+   *  them (a smooth sagging line, never flat). Roof pieces hide with the
    *  roof lift like the rest of the roof. */
   private roofGear(g: Geo, gear: NonNullable<Scene3D['gear']>, CW: number, CH: number, st: (x: number, y: number) => number, doll: TownBuilder | null = null) {
     const T = SCALE, mast = col('#2a2633'), line = col(doll ? '#e3a94a' : NOIR.cable), hot = col('#ff3bd4');
@@ -721,16 +720,6 @@ export class Renderer3D {
         g.quad([p.x - t, y0, p.y + t], [q.x - t, y1, q.y + t], [q.x + t, y1, q.y - t], [p.x + t, y0, p.y - t], line, o);
         g.quad([q.x - t, y1, q.y + t], [p.x - t, y0, p.y + t], [p.x + t, y0, p.y - t], [q.x + t, y1, q.y - t], line, o);
       }
-    }
-    for (const h of gear.hatches) {
-      const x = h.at.x / T, z = h.at.y / T, y = st(h.cell.x, h.cell.y) * SH, o = roofOf(h.cell);
-      if (doll) { doll.hatch(h.kind === 'skylight', x, y, z, h.cell); continue; }
-      if (h.kind === 'skylight') { g.box(x - 0.2, y, z - 0.2, x + 0.2, y + 0.03, z + 0.2, col('#3a4a5c'), mast, o); g.box(x - 0.17, y + 0.03, z - 0.17, x + 0.17, y + 0.04, z + 0.17, col('#9fd4ff'), col('#9fd4ff'), { ...o, glow: col('#1d3550'), gloss: 0.9 }); }
-      else { g.box(x - 0.12, y, z - 0.12, x + 0.12, y + 0.06, z + 0.12, col('#5c5f66'), mast, o); g.box(x - 0.1, y + 0.06, z - 0.1, x + 0.1, y + 0.07, z + 0.1, col('#7a7f88'), col('#7a7f88'), o); }
-    }
-    for (const sp of gear.spots) {
-      const x = sp.at.x / T, z = sp.at.y / T, y = st(sp.cell.x, sp.cell.y) * SH, o = roofOf(sp.cell);
-      roofSpot(sp.kind, (x0, y0, z0, x1, y1, z1) => g.box(x + x0, y + y0, z + z0, x + x1, y + y1, z + z1, col('#5a3d26'), col('#4a3220'), o), (a, b, c, rx, ry, rz, color) => g.ball(x + a, y + b, z + c, rx, ry, rz, col(color), o));
     }
   }
   /** Build one district as a handful of meshes. Called when you enter a district. */

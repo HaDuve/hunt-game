@@ -4,7 +4,7 @@
 // the road you came by and you get out at the curb. The metro: down the stairs, and up them.
 import { describe, expect, it } from 'vitest';
 import { CITY, onStreetLine } from './city';
-import { inputLocked, newSim, queue, runnerHidden, tick, onboardK, TRAVEL_MIN, type SimState } from './sim';
+import { getOff, inputLocked, newSim, queue, runnerHidden, tick, onboardK, TRAVEL_MIN, type SimState } from './sim';
 import { RIDE, VEH, bayCurb, curbBeside, drawnAt, driveTo, fillTraffic, parkedAt, stepTraffic, trafficDice, type Vehicle } from './traffic';
 import { SCALE, dist } from './world';
 
@@ -128,7 +128,7 @@ describe('rides on screen (owner QA, Dec 2026)', () => {
     expect(onboardK(s, o)).toBeGreaterThan(0.3);
     for (let i = 0; i < 40 && !s.travel; i++) tick(s, 0.25);
     expect(s.travel?.mode).toBe('subway');
-    for (let i = 0; i < 200 && s.travel; i++) tick(s, 0.25);
+    for (let i = 0; i < 400 && s.travel; i++) { if (s.travel.to === to) getOff(s); tick(s, 0.25); }
     expect(s.onboard?.phase).toBe('out');
     expect(dist(s.runner.pos, s.onboard!.door)).toBeLessThan(1);
     for (let i = 0; i < 40 && s.onboard; i++) tick(s, 0.25);
@@ -145,7 +145,8 @@ describe('rides on screen (owner QA, Dec 2026)', () => {
     n.pos = g.nearestWalkable({ x: s.runner.pos.x + 3, y: s.runner.pos.y }); n.path = [];
     s.talk = { npc: n.id, patience: 99, last: s.t };
     const to = CITY.find((c) => c.id !== s.d)!.id;
-    queue(s, { kind: 'npc', npc: n.id, verb: 'lift', dest: to });
+    s.pin = to;
+    queue(s, { kind: 'npc', npc: n.id, verb: 'lift' });
     for (let i = 0; i < 40 && !s.escort; i++) tick(s, 0.25);
     for (let i = 0; i < 8; i++) tick(s, 0.25);
     const car = s.traffic!.cars.find((v) => v.lift)!;

@@ -39,7 +39,7 @@ describe('the dollhouse HUD says what the classic HUD says', () => {
   const cases: [string, (g: any) => void][] = [
     ['a quiet street', () => {}],
     ['wanted, starving and about to be pinged', (g) => { g.s.wanted = 3; g.s.runner.needs.hunger = 0; g.s.runner.emptySince.hunger = g.s.t - 60; g.s.ping.warned = true; }],
-    ['talking to someone', (g) => { g.npcMenu(g.s.npcs.find((n: any) => n.district === g.s.d).id); }],
+    ['talking to someone', (g) => { const n = g.s.npcs.find((n: any) => n.district === g.s.d && !n.fixer); g.s.runner.pos = { x: n.pos.x + 2, y: n.pos.y }; g.act(); }],
   ];
   for (const [name, prep] of cases) {
     it(name, async () => {

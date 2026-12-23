@@ -8,7 +8,7 @@ export const TOYS = ['marker', 'coin', 'chip', 'crate', 'chute', 'card', 'spike'
   // What each running hack floats beside you (hacks.ts, `ITEM`).
   'house', 'bin', 'mask', 'pill', 'bulb', 'can', 'clip', 'gift', 'radio', 'tape', 'bubble', 'nodrone', 'shirt', 'heart', 'sack', 'lens', 'glove', 'coil',
   // What people hold while they act their part (street test, signals.ts `actProp`).
-  'broom', 'camera', 'handset'] as const;
+  'broom', 'camera', 'handset', 'laundry'] as const;
 export type Toy = (typeof TOYS)[number];
 const ring = (r: number, y: number, n = 20, sq = 1): V3[] => Array.from({ length: n + 1 }, (_, i) => { const a = (i / n) * Math.PI * 2; return [Math.cos(a) * r, y, Math.sin(a) * r * sq]; });
 const W = '#ffffff';
@@ -224,6 +224,14 @@ const MAKE: Record<Toy, (k: Clay) => void> = {
     k.box(-0.018, 0.032, 0.03, 0.01, 0.046, 0.05, { c: PAL.clay, r: 0.004 });
   },
   /** A phone held to the ear: a slim slab, its screen lit. */
+  /** A net laundry bag, stuffed full: a shirt sleeve hangs out of the top. Base at the origin. */
+  laundry(k) {
+    k.lathe(0, 0, [[0, 0], [0.07, 0.004], [0.108, 0.045], [0.112, 0.1], [0.082, 0.155], [0.04, 0.178], [0.052, 0.2], [0, 0.202]], { c: PAL.cream, foot: 0.72, hi: 0.3 }, 14);
+    k.tube(ring(0.043, 0.178, 14), 0.011, { ...lit(0.2) }, 5);
+    k.tube(ring(0.114, 0.075, 18), 0.009, { ...lit(0.2) }, 5);
+    k.ball(0.03, 0.205, 0.01, 0.035, 0.026, 0.03, { c: PAL.magenta }, 8, 5); k.ball(-0.03, 0.208, -0.008, 0.032, 0.026, 0.03, { c: PAL.teal }, 8, 5);
+    k.bend([[0.045, 0.2, 0.02], [0.085, 0.19, 0.035], [0.11, 0.15, 0.045]], 0.017, { c: PAL.magenta }, 6, 6);
+  },
   handset(k) { k.box(-0.026, -0.06, -0.01, 0.026, 0.06, 0.01, { c: PAL.ink, r: 0.008, hi: 0.4, under: true }); k.box(-0.02, -0.048, 0.006, 0.02, 0.05, 0.013, { ...lit(0.8), r: 0.004, under: true }); },
 };
 export function toyMesh(t: Toy): Clay { const k = new Clay(); MAKE[t](k); return k; }

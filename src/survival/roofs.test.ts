@@ -33,7 +33,7 @@ describe('roof layout (decision 174)', () => {
     }
   });
 
-  it('keeps ladders sparse and spread out (decision 181): under one a block, feet apart, yet nearly every roof reachable', () => {
+  it('keeps ladders sparse and spread out (decision 181): under one a block, feet apart, yet most roofs reachable', () => {
     let ladders = 0, blocks = 0, close = 0, cells = 0, reach = 0;
     for (const d of CITY) {
       const R = roofsOf(d), seen = new Set<string>();
@@ -42,19 +42,19 @@ describe('roof layout (decision 174)', () => {
       blocks += seen.size; ladders += R.ladders.length;
       expect(R.ladders.length, `${d.key} still has ladders`).toBeGreaterThan(5);
       for (const a of R.ladders) if (R.ladders.some((b) => b !== a && dist(a.foot, b.foot) < LADDER_GAP)) close++;
-      // Up by a ladder, then on by leaps and cables.
+      // Up by a ladder, then on by cables.
       const up = new Uint8Array(R.islands);
       for (const l of R.ladders) up[l.island] = 1;
       for (let ch = true; ch;) {
         ch = false;
-        for (const l of R.leaps) if (up[l.ia] !== up[l.ib]) { up[l.ia] = up[l.ib] = 1; ch = true; }
         for (const c of R.cables) if (up[c.island] && c.toIsland >= 0 && !up[c.toIsland]) { up[c.toIsland] = 1; ch = true; }
       }
       for (let k = 0; k < R.h.length; k++) if (R.h[k]) { cells++; if (up[R.island[k]]) reach++; }
     }
     expect(ladders / blocks).toBeLessThan(1.05); // was 1.32 before decision 181
     expect(close / ladders).toBeLessThan(0.05); // 46% stood within 2 cells of another before
-    expect(reach / cells).toBeGreaterThan(0.97);
+    // Without leaps between roofs (decision 209) a roof needs its own ladder or a cable: 97% of the area before, 70% now.
+    expect(reach / cells).toBeGreaterThan(0.65);
   });
 
   it('never strands you: every island a ladder, leap or cable reaches has a way back down', () => {
@@ -96,15 +96,14 @@ describe('roofs in play (decision 174)', () => {
     calm(s);
     const R = roofs(s);
     expect(onRoof(s)).toBe(false);
-    // From the street, a leap or a cable is not yours to take.
-    const leap = R.leaps[0];
-    queue(s, { kind: 'spot', at: leap.a, land: leap.b, spot: 'leap', verb: 'leap', dest: leap.id });
-    expect(s.runner.queue.length + (s.runner.current ? 1 : 0)).toBe(0);
+    // From the street, a cable is not yours to take.
+    const cable = R.cables[0];
+    if (cable) { queue(s, { kind: 'spot', at: cable.from, land: cable.to, spot: 'cable', verb: 'ride', dest: cable.id }); expect(s.runner.queue.length + (s.runner.current ? 1 : 0)).toBe(0); }
     const l = climbUp(s);
     expect(onRoof(s)).toBe(true);
     expect(storeysAt(R, s.runner.pos)).toBeGreaterThan(0);
     expect(islandAt(R, s.runner.pos)).toBe(l.island);
-    expect(spotsNear(s, s.runner.pos).every((o) => ['descend', 'leap', 'ride', 'dropIn', 'rain', 'forage', 'sleep'].includes(o.verb))).toBe(true);
+    expect(spotsNear(s, s.runner.pos).every((o) => ['descend', 'ride'].includes(o.verb))).toBe(true);
     // Back down the same ladder.
     const down = roofOptions(s, s.runner.pos, 3).find((o) => o.verb === 'descend')!;
     queue(s, { kind: 'spot', ...down });
@@ -131,7 +130,6 @@ describe('roofs in play (decision 174)', () => {
     }
     expect(warnedAt2h).toBe(6);
     expect(zapped).toBeGreaterThanOrEqual(3);
-    expect(ROOF.leapBreath).toBeGreaterThan(0);
   });
 
   it('heat cools off once you are down, and builds twice as fast once the hunters know', () => {

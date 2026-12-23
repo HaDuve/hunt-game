@@ -1,26 +1,22 @@
 // The bottom dock (decisions 68, 71, 72): everything you tap sits in the thumb zone. From the top: the
-// first-time tip card or the choice sheet or the "doing" line, then 📜 🗺️, the speed control and
+// first-time tip card, then 📜 🗺️, the speed control and
 // the 🃏 joker button on the far right (quickest for the thumb).
-// With thumb sticks (QA notes) the dock never changes height, so nothing under the thumbs moves: a slim "doing" line, then
-// a clear row for the stick and the right-thumb area (where action menus open, see Thumbs), then the tool row.
+// With thumb sticks (QA notes) the dock never changes height, so nothing under the thumbs moves: a clear
+// row for the stick and the right-thumb area (Thumbs), then the tool row.
 import { CAT, DECK } from '../../../src/survival/names';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { Press } from './focus';
-import { feel } from './feel';
-import { PadGlyph, ToolGlyph } from './glyphs';
-import { Letter } from './Letters';
+import { ToolGlyph } from './glyphs';
 import Animated from 'react-native-reanimated';
 import { useGame, useGameObj } from './useGame';
 import { STREET_TIPS, TIPS } from '../game/game';
 import { finePointerNow } from './pointerMode';
 import { jokerWait } from '../../../src/survival/sim';
 import { A, DOLL, font, glass, r, RAW, T, TOUCH, type, u, ut, word } from './theme';
-import { jglow, jtook, pop, rise, spin } from './anim';
-import Svg, { Circle } from 'react-native-svg';
+import { jglow, jtook, rise } from './anim';
 import { Icon } from './Icon';
-import { Btn, CloseBtn, IconBtn, Kicker } from './kit';
-import { HR, hudKey, plate, stickCap, token, well } from './hudLook';
-import { TalkStrip } from './TalkStrip';
+import { Btn, IconBtn, Kicker } from './kit';
+import { HR, hudKey, plate, stickCap, well } from './hudLook';
 import { t, localize } from '../../../src/survival/i18n';
 import { bare } from '../../../src/survival/street';
 
@@ -30,9 +26,9 @@ export type DockFrame = { stage: number; row: number };
 export function Dock({ frame }: { frame: DockFrame | null }) {
   const g = useGameObj();
   const test = useGame((x) => bare(x.s));
-  const mode = useGame((x) => (x.tip ? 'tip' : x.curMenu() ? 'sheet' : 'doing'));
-  // No "doing" line (owner, Dec 2026: the space matters more): the dock shows a tip, the choice sheet, or just its tools.
-  const body = mode === 'tip' ? <TipCard /> : mode === 'sheet' ? <Sheet /> : null;
+  const mode = useGame((x) => (x.tip ? 'tip' : 'tools'));
+  // No "doing" line (owner, Dec 2026: the space matters more): the dock shows a tip or just its tools.
+  const body = mode === 'tip' ? <TipCard /> : null;
   const tools = (
     <View style={{ flexDirection: 'row', gap: u(6), alignItems: 'center', justifyContent: 'space-between' }}>
       <View style={{ flexDirection: 'row', gap: u(6) }}>
@@ -45,7 +41,7 @@ export function Dock({ frame }: { frame: DockFrame | null }) {
   );
   const shell = DOLL ? [plate(), { padding: u(8), paddingBottom: u(10) }] : [glass, { padding: u(8), borderRadius: u(r.lg) }];
   if (!frame) return <View style={[shell, { gap: u(8) }]}>{body}{tools}</View>;
-  // Thumb sticks: the action menu lives in the right-thumb area (Thumbs), and a first-time tip floats above the dock
+  // Thumb sticks: a first-time tip floats above the dock
   // without changing its height.
   return (
     <View pointerEvents="box-none">
@@ -115,76 +111,6 @@ function JokerButton() {
   );
 }
 
-/** The choice sheet: options for what you tapped, docked above the thumb row, never over the map. */
-function Sheet() {
-  const g = useGameObj();
-  const m = useGame((x) => { const c = x.curMenu(); return c ? { letters: x.lettersOn, sel: !x.lettersOn && (x.padUsed || x.thumbsOn) ? Math.min(x.menuSel, c.items.length - 1) : -1, title: c.title, sub: c.sub, talk: c.talk ?? null, items: c.items.map((i) => ({ icon: i.icon, label: i.label, locked: !!i.locked, progress: i.progress ?? null })) } : null; });
-  // Same menu with only labels or locks changing (a cooldown ticking) keeps its buttons: no re-animation (decision 86).
-  const shape = m ? `${m.title}|${m.items.map((i) => i.icon).join('')}` : '';
-  if (!m) return null;
-  return (
-    <Animated.View key={m.title} style={rise(200)}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: u(8), paddingLeft: u(4), paddingRight: u(2), paddingTop: u(2), paddingBottom: u(8) }}>
-        <View style={{ flex: 1, gap: u(2) }}>
-          <MenuTitle text={m.title} />
-          {!m.talk && m.sub ? <Text style={type.meta('sm')}>{m.sub}</Text> : null}
-        </View>
-        <CloseBtn onPress={() => g.closeMenu()} size={32} pad={m.letters ? 'lb' : 'b'} />
-      </View>
-      {/* Talking to someone: the status meters get a full-width row of their own (QA notes, Dec 2026). */}
-      {m.talk ? <View style={{ paddingBottom: u(8) }}><TalkStrip npc={m.talk.npc} st={m.talk.status} /></View> : null}
-      <View key={shape} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: u(6) }}>
-        {m.items.map((it, i) => (
-          <Animated.View key={i} style={[{ width: DOLL && m.items.length === 1 ? '100%' : DOLL && (m.items.length === 2 || m.items.length === 4) ? '48.8%' : '31.9%' }, pop(i * 30)]}>
-            <Pressable accessibilityRole="button" accessibilityLabel={it.label} accessibilityState={{ disabled: it.locked }}
-              onHoverIn={() => { if (!it.locked) feel.hover(); }}
-              onPress={() => { const c = g.curMenu(); const item = c?.items[i]; if (item) { if (item.locked) feel.locked(); else feel.haptic(8); g.pickItem(item); } }}
-              style={(st) => {
-                const hov = !!(st as { hovered?: boolean }).hovered && !it.locked, down = st.pressed && !it.locked;
-                if (DOLL) return [{ cursor: it.locked ? 'not-allowed' : 'pointer' } as never, { alignItems: 'center', gap: u(5), paddingTop: u(8), paddingBottom: u(9), paddingHorizontal: u(4), minHeight: u(72), flexGrow: 1 },
-                  it.locked ? [well(HR.key), { borderWidth: 1.5, borderColor: 'transparent' }] : hudKey({ hov, down, tone: it.progress != null ? T.cyan : undefined }),
-                  m.sel === i && { outlineWidth: 2, outlineColor: T.amber, outlineStyle: 'solid', outlineOffset: u(3) } as never];
-                return [{ cursor: it.locked ? 'not-allowed' : 'pointer' } as never, { alignItems: 'center', gap: u(5), borderRadius: u(r.sm), paddingTop: u(9), paddingBottom: u(8), paddingHorizontal: u(4), minHeight: u(66), borderWidth: 1 },
-                  it.progress != null ? { backgroundColor: `${T.cyan}18`, borderColor: `${T.cyan}99` }
-                    : it.locked ? { backgroundColor: A.white(0.03), borderColor: T.edge, borderStyle: 'dashed' }
-                      : { backgroundColor: down ? A.white(0.05) : hov ? A.white(0.11) : T.wellHi, borderColor: hov ? `${T.cyan}66` : T.lineHi, boxShadow: down ? `inset 0 1px 2px ${A.black(0.45)}` : `inset 0 1px 0 ${A.white(0.07)}, 0 4px 10px ${A.black(0.25)}` },
-                  m.sel === i && { outlineWidth: 2, outlineColor: T.amber, outlineStyle: 'solid', outlineOffset: u(2) } as never,
-                  { transform: [{ translateY: u(down ? 1.5 : hov ? -1 : 0) }] }];
-              }}>
-              <View style={DOLL ? [token(34, it.locked ? 'transparent' : undefined), it.locked ? { boxShadow: 'none' } : null] : { width: u(30), height: u(30), borderRadius: r.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: it.locked ? 'transparent' : `${T.cyan}1a`, borderWidth: 1, borderColor: it.locked ? T.edge : `${T.cyan}44` }}>
-                <Icon e={it.icon} size={DOLL ? 'lg' : 'md'} color={it.locked ? T.faint : T.cyan} />
-                {it.progress != null ? <ActionRing p={it.progress} /> : null}
-              </View>
-              <Text style={word('sm', DOLL ? '700' : '600', { textAlign: 'center', lineHeight: u(13.5), color: it.locked ? T.muted : T.ink })}>{it.label}</Text>
-              {m.letters ? <View style={{ position: 'absolute', top: u(-7), right: u(-5) }}><Letter i={i} size={18} /></View> : null}
-              {m.sel === i ? <PadGlyph btn="a" size={16} style={{ position: 'absolute', top: u(-6), right: u(-6) }} /> : null}
-            </Pressable>
-          </Animated.View>
-        ))}
-      </View>
-    </Animated.View>
-  );
-}
-/** A menu title that may start with a place icon ("☕ Café"). */
-function MenuTitle({ text }: { text: string }) {
-  return <Text numberOfLines={2} style={type.title('base')}>{text}</Text>;
-}
-
-/** Around the icon of the action under way: a sweep that fills as it runs, or a spinning arc while you walk there. */
-function ActionRing({ p }: { p: number }) {
-  const R = 18, L = 2 * Math.PI * R;
-  const walking = p === 0;
-  return (
-    <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: u(DOLL ? -4.5 : -6), top: u(DOLL ? -4.5 : -6), width: u(40), height: u(40) }, walking ? spin : null]}>
-      <Svg width={u(40)} height={u(40)} viewBox="0 0 40 40">
-        <Circle cx={20} cy={20} r={R} stroke={A.white(0.18)} strokeWidth={3} fill="none" />
-        <Circle cx={20} cy={20} r={R} stroke={T.amber} strokeWidth={3} fill="none" strokeLinecap="round"
-          strokeDasharray={`${L} ${L}`} strokeDashoffset={L * (1 - (walking ? 0.25 : p))} transform="rotate(-90 20 20)" />
-      </Svg>
-    </Animated.View>
-  );
-}
-
 /** First-time tips: the game eases to a stop, the thing gets a spotlight, and this card explains it. */
 function TipCard() {
   const g = useGameObj();
@@ -205,7 +131,7 @@ function TipCard() {
           <Text style={type.title('lg')}>{tm.title}</Text>
         </View>
       </View>
-      <Text style={[type.body('md'), { color: T.ink, marginTop: u(9), marginBottom: u(11), marginHorizontal: u(2) }]}>{key === 'you' && mouse ? t("The city is the corp's search grid now. Left-click to move; right-click people and places to use them.") : tm.text}</Text>
+      <Text style={[type.body('md'), { color: T.ink, marginTop: u(9), marginBottom: u(11), marginHorizontal: u(2) }]}>{key === 'you' && mouse ? t("The city is the corp's search grid now. Left-click to move; right-click people and places. The mark says what the next click does.") : tm.text}</Text>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: u(8) }}>
         <Btn tier="ghost" size="sm" onPress={() => g.dismissTip(true)} hitSlop={6}>{t('Skip all tips')}</Btn>
         <Btn tier="primary" size="md" autoFocus onPress={() => g.dismissTip()} style={{ paddingHorizontal: u(26) }}>{t('Got it')}</Btn>

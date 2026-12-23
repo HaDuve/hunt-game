@@ -48,8 +48,8 @@ const [dir, out, W = 390, H = 844, sizes = '0.9,1,1.3,2', controls = 'tap'] = pr
     await G(() => { const g = window.__game; if (g.screen === 'deploy') g.skipLineup(); }); await wait(600);
     await G(() => { const g = window.__game; if (g.breakout || g.screen === 'breakout') g.breakoutSkip(); }); await wait(2500);
     await G(() => window.__game.skipTips()); await wait(1500); await shot('run');
-    await G(() => { const g = window.__game; g.npcMenu(g.s.npcs.find((x) => x.district === g.s.d)?.id ?? 0); g.emit(); }); await wait(700); await shot('menu');
-    await G(() => { const g = window.__game; g.menu = null; g.toggleMap(); }); await wait(700); await shot('map');
+    await G(() => { const g = window.__game; g.take({ kind: 'npc', id: g.s.npcs.find((x) => x.district === g.s.d)?.id ?? 0 }); g.emit(); }); await wait(700); await shot('mark');
+    await G(() => { const g = window.__game; g.toggleMap(); }); await wait(700); await shot('map');
     await G(() => { const g = window.__game; g.closeMap(); g.toggleLog(); }); await wait(700); await shot('log');
     await G(() => { const g = window.__game; g.closeLog(); g.openJokers(); }); await wait(700); await shot('jokers');
     await G(() => { const g = window.__game; g.closeJokers(); g.s.result = { kind: 'caught', by: g.s.hunters.find((h) => h.district === g.s.d)?.id ?? 0 }; });

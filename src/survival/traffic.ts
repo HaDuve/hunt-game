@@ -83,6 +83,8 @@ export type Vehicle = {
   bay?: boolean;
   /** A friend's car waiting at the curb to give you a lift (sim.ts liftCar). */
   lift?: boolean;
+  /** Parked for good at the curb (decision 209): the one whose alarm you can set off. */
+  parked?: boolean;
   /** Squeezing through what holds it up (see `TRAFFIC.ghostFor`): until when, and whether through people too. */
   phase?: { until: number; people: boolean };
   /** How far out it has pulled to pass one standing at the curb (0 to 1, see `drawnAt`). */
@@ -349,8 +351,6 @@ export function vehicleHides(tr: Traffic | undefined, a: Pos, b: Pos): boolean {
   }
   return false;
 }
-/** Where you ride on a van's back step (tiles). */
-export const rearStep = (v: Vehicle): Pos => { const u = fwd(v), h = VEH[v.kind].len / 2 + 0.9; return { x: v.pos.x - u.x * h, y: v.pos.y - u.y * h }; };
 /** How solid a vehicle looks: it fades in pulling away from the curb and fades out down a road-out pocket. */
 export function vehFade(d: number, v: Vehicle, tm: number): number {
   const pocket = gateAt(d, v.pos) ? Math.max(0, Math.min(1, (1 - gateDepth(d, v.pos)) / 0.6)) : 1;
@@ -404,7 +404,18 @@ export function fillTraffic(d: number, tm: number, seed: number): Traffic {
     if (k(0) < 0.2 || tr.cars.some((o) => dist(o.pos, at.pos) < 8)) continue;
     tr.cars.push(parkedAt(d, 'van', at, tm, ++tr.seq, k, true));
   }
+  parkCars(tr, tm, seed);
   return tr;
+}
+/** Cars parked at the curb, on streets without a van bay: how many a district has. The same ones all run. */
+export const PARKED = 5;
+function parkCars(tr: Traffic, tm: number, seed: number) {
+  for (let i = 0, n = 0; i < PARKED * 4 && n < PARKED; i++) {
+    const k = (j: number) => hash(seed % 100003 + tr.d * 41, 3000 + i, j), c = curbCell(tr.d, k, 1), m = cellMid(c);
+    const at = curbBeside(tr.d, { x: m.x + (k(4) < 0.5 ? -3 : 3), y: m.y + (k(5) < 0.5 ? -3 : 3) }, 'car');
+    if (tr.cars.some((o) => dist(o.pos, at.pos) < 9)) continue;
+    tr.cars.push({ ...parkedAt(tr.d, 'car', at, tm, ++tr.seq, k), stopUntil: Infinity, parked: true }); n++;
+  }
 }
 
 /** Move every vehicle `dt` game minutes on. `people`: everyone on foot at street level; `rider`: the vehicle you ride
@@ -415,7 +426,7 @@ export function stepTraffic(tr: Traffic, tm: number, dt: number, seed: number, p
   if (tm >= tr.next) {
     const hr = Math.floor(tm / 60) % 24, k = trafficDice(seed, tm, tr.seq);
     tr.next = tm + (TRAFFIC.every[0] + k(0) * (TRAFFIC.every[1] - TRAFFIC.every[0])) / Math.max(0.3, busyAt(hr, D.key));
-    if (tr.cars.length < capOf(D.key, hr)) {
+    if (tr.cars.filter((v) => !v.parked).length < capOf(D.key, hr)) {
       const v = newVehicle(tr.d, tm, tr.seq + 1, k);
       // Never straight into another one, or onto someone.
       if (v && !tr.cars.some((o) => dist(o.pos, v.pos) < 9) && !people.some((p) => under(v, p.pos, 1))) { tr.seq++; tr.cars.push(v); }

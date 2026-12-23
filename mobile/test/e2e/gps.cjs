@@ -37,18 +37,16 @@ const [dir, out, W = 390, H = 844, DPR = 2] = process.argv.slice(2);
   const start = await G(() => ({ ...window.__game.s.runner.pos }));
   // Tile → screen, as the renderer places it.
   const tapTile = (tp) => G((tp) => { const g = window.__game, v = g.view, c = { x: (tp.x + 0.5) / 8, y: (tp.y + 0.5) / 8 }; g.tap(v.w / 2 + (c.x - c.y - (v.cam.x - v.cam.y)) * v.tw / 2, v.cy + (c.x + c.y - (v.cam.x + v.cam.y)) * v.tw / 4); }, tp);
-  await G((id) => { const g = window.__game; g.npcMenu(id); const m = g.menu(); g.pickItem(m.items.find((i) => i.label.includes('ouch'))); }, id);
+  await G((id) => { const g = window.__game; window.__s = g.s; g.s.talk = { npc: id, patience: 9, last: g.s.t }; g.s.npcs[id].affinity = 9; g.s.runner.queue.push({ kind: 'npc', npc: id, verb: 'couch' }); }, id);
   await wait(2600); await shot('01-couch-overview');
   await G(() => window.__game.endOverview());
   await wait(2200);
   // A stray tap off to the side.
-  // Any walk tap parks it; a tap that opens a menu doesn't, so try a few street tiles.
+  // Any walk tap parks it; a tap on a thing doesn't, so try a few street tiles.
   for (const tp of [start, ...(await G(() => window.__game.s.runner.path.filter((_, i) => i % 5 === 4)))]) {
     if (await G(() => !!window.__game.s.goal)) break;
-    await G(() => { const g = window.__game; g.menu = null; });
     await tapTile(tp); await wait(150);
   }
-  await G(() => { window.__game.menu = null; });
   await wait(1800); await shot('02-gps-parked');
   const st = await G(() => { const s = window.__game.s; return { goal: !!s.goal, escort: !!s.escort, toasts: s.toasts.slice(-3).map((t) => t.text) }; });
   console.log('parked', JSON.stringify(st));

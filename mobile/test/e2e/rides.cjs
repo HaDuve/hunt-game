@@ -24,7 +24,7 @@ const [dir, out, W = 390, H = 844, DPR = 2] = process.argv.slice(2);
   const vt = () => G(() => window.__vt);
   const wait = async (ms) => { const end = (await vt()) + ms; while ((await vt()) < end) await p.waitForTimeout(10); };
   /** Run until `f` holds. */
-  const until = async (f, max = 20000) => { const end = (await vt()) + max; while (!(await G(f))) { if ((await vt()) > end) { await p.screenshot({ path: `${out}/fail.png` }); console.log('state', JSON.stringify(await G(() => { const g = window.__game, s = g.s; return { cine: !!g.cine, ov: !!g.overview, ts: g.timeScale, fz: g.spotFreezeUntil, now: g.frameNow, started: g.started, flags: g.flags, t: s.t, screen: g.screen, tip: g.tip && g.tip.key, menu: !!g.menu, pos: s.runner.pos, q: s.runner.queue.length, path: s.runner.path.length, travel: !!s.travel, speed: g.speed, paused: g.paused() }; }))); throw new Error('timeout ' + f); } await p.waitForTimeout(5); } };
+  const until = async (f, max = 20000) => { const end = (await vt()) + max; while (!(await G(f))) { if ((await vt()) > end) { await p.screenshot({ path: `${out}/fail.png` }); console.log('state', JSON.stringify(await G(() => { const g = window.__game, s = g.s; return { cine: !!g.cine, ov: !!g.overview, ts: g.timeScale, fz: g.spotFreezeUntil, now: g.frameNow, started: g.started, flags: g.flags, t: s.t, screen: g.screen, tip: g.tip && g.tip.key, pos: s.runner.pos, q: s.runner.queue.length, path: s.runner.path.length, travel: !!s.travel, speed: g.speed, paused: g.paused() }; }))); throw new Error('timeout ' + f); } await p.waitForTimeout(5); } };
   const snap = async (path) => { await G(() => { window.__hold = true; }); await p.waitForTimeout(60); await p.screenshot({ path }); await G(() => { window.__hold = false; }); };
   await p.goto(srv.url);
   await p.waitForFunction(() => window.__game, null, { timeout: 30000 });
@@ -35,7 +35,7 @@ const [dir, out, W = 390, H = 844, DPR = 2] = process.argv.slice(2);
   await until(() => { const g = window.__game; return g.screen === 'none' && !g.breakout && g.started; }, 30000);
   await wait(1500);
   await G(() => window.__game.skipTips());
-  const quiet = () => G(() => { const g = window.__game, s = g.s; s.hunters = []; s.ping.next = 1e9; s.leads = []; g.tip = null; g.menu = null; if (s.rpg) s.rpg.picks = 0; g.lvl = null; g.jOpen = false; g.emit(); });
+  const quiet = () => G(() => { const g = window.__game, s = g.s; s.hunters = []; s.ping.next = 1e9; s.leads = []; g.tip = null; if (s.rpg) s.rpg.picks = 0; g.lvl = null; g.jOpen = false; g.emit(); });
   /** Set off: G walks out through a road sign, S boards the metro, V hides in a van. */
   const board = (c) => G((c) => {
     const g = window.__game, s = g.s, gr = window.__city[s.d].grid;
@@ -52,12 +52,9 @@ const [dir, out, W = 390, H = 844, DPR = 2] = process.argv.slice(2);
     if (!cells.length) return 'none here';
     const cell = cells[0], at = { x: cell.x * 8 + 4, y: cell.y * 8 + 4 };
     s.runner.pos = gr.nearestWalkable(at); s.runner.path = []; s.runner.queue = [];
-    if (!g.spotMenu(at, false)) return 'no menu';
-    const m = g.curMenu(), it = m && m.items.find((i) => !i.locked);
-    if (!it) return 'no item';
-    g.pickItem(it);
-    // The metro opens the map to pick a line (QA round 7): take the first lit district.
-    if (g.trip) g.pickTrip([...g.trip.dests.keys()][0]);
+    if (!g.take({ kind: 'spot', spot: { S: 'subway', V: 'van' }[c], p: at })) return 'no step';
+    // The metro runs in a circle: off again at the first station.
+    if (c === 'S') { const off = setInterval(() => { if (g.s.travel?.loop) { g.act(); clearInterval(off); } }, 50); }
     return 'ok';
   }, c);
   const has = (c) => G((c) => window.__city[window.__game.s.d].grid.cells(c).length > 0, c);

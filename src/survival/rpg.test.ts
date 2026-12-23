@@ -1,8 +1,9 @@
 // The reward layer (decision 170): XP and levels, skills and sets, the cover streak, close calls, chase grades, loot,
 // terminals, the fixer, the elite's keycard, lockdown and sprint.
 import { describe, expect, it } from 'vitest';
-import { DAY, MIN_PER_SEC, ELITE, JACK, SPRINT, START, SURVIVE_DAYS, behind, breathMax, dealt, eliteBusy, fenceHop, huntersHere, liftHolds, loot, newSim, noticeRange, npcVerbs, pingEvery, queue, setSprint, spotsNear, sprinting, tick, type SimState } from './sim';
+import { DAY, MIN_PER_SEC, ELITE, JACK, SPRINT, START, SURVIVE_DAYS, behind, breathMax, dealt, eliteBusy, fenceHop, huntersHere, liftHolds, loot, newSim, noticeRange, pingEvery, queue, setSprint, spotsNear, sprinting, tick, type SimState } from './sim';
 import { CLOSE, COVER, COVER_XP, CONTRACTS_PER_DAY, GRADE_XP, LEVEL, MUNDANE, RARITY, SKILLS, WEAR, XP, bump, earn, xpWorth, chaseGrade, coverMult, gainXp, hasSet, levelNeed, luck, newRpg, pickSkill, rollRarity, runScore, skill, skillOffer, tagCount, SKILL_KEYS, STAT_KEYS, skillMax, skillRank, offerRank, setTier, SET_AT } from './rpg';
+import { dealFor } from './flow';
 import { CITY } from './city';
 import { dist } from './world';
 
@@ -122,7 +123,7 @@ describe('level pacing (owner QA, Dec 2026: about one level-up every 30 s, risky
     expect(paid[0]).toBe(XP.loyal);
     expect(paid[1]).toBe(Math.round(XP.loyal * WEAR.k));
     expect(paid[3]).toBeLessThan(paid[1]);
-    expect(earn(s, 'feed')).toBe(XP.feed); // another deed has its own wear
+    expect(earn(s, 'friend')).toBe(XP.friend); // another deed has its own wear
     run(s, WEAR.window + 1);
     expect(earn(s, 'loyal')).toBe(XP.loyal);
   });
@@ -240,10 +241,14 @@ describe('jack-in terminals', () => {
     expect(opt).toBeTruthy();
     s.runner.pos = g.nearestWalkable(opt.at);
     s.ping.next = s.t + 400;
-    queue(s, { kind: 'spot', ...opt });
-    run(s, 2);
-    expect(s.t < s.runner.oocUntil).toBe(true);
-    for (let i = 0; i < 400 && s.rpg!.stats.jacks === 0; i++) run(s, 1);
+    // Three steps: a rumour if you're lucky, a find, then the rest and the ping.
+    for (const dest of [1, 2, 3]) {
+      expect(s.rpg!.stats.jacks).toBe(0);
+      queue(s, { kind: 'spot', ...opt, dest });
+      run(s, 2);
+      expect(s.t < s.runner.oocUntil).toBe(true);
+      for (let i = 0; i < 40 && s.runner.current; i++) run(s, 1);
+    }
     expect(s.rpg!.stats.jacks).toBe(1);
     expect(s.rpg!.stats.loot.slice(1).reduce((a, b) => a + b, 0)).toBe(1); // rare or better
     expect(s.ping.next - s.t).toBeLessThanOrEqual(JACK.ping);
@@ -257,7 +262,10 @@ describe('the fixer', () => {
     for (const ps of s.people) expect(ps.filter((n) => n.fixer).length).toBeLessThanOrEqual(1);
     const n = s.npcs.find((x) => x.fixer)!;
     expect(n).toBeTruthy();
-    expect(npcVerbs(s, n)).toEqual(expect.arrayContaining(['dealJoker', 'dealMeal', 'dealShard']));
+    s.runner.needs.hunger = 90; s.runner.needs.thirst = 90;
+    expect(dealFor(s)).toBe('dealShard');
+    for (const c of s.clues) { c.known = true; c.r = 0; }
+    expect(dealFor(s)).toBe('dealJoker');
     s.runner.pos = { ...n.pos }; s.runner.needs.hunger = 5;
     const wanted = s.wanted;
     queue(s, { kind: 'npc', npc: n.id, verb: 'dealMeal' });
@@ -265,7 +273,7 @@ describe('the fixer', () => {
     expect(s.runner.needs.hunger).toBeGreaterThan(95);
     expect(s.knownLook).toBe('local');
     expect(dealt(s, 'dealMeal')).toBe(true);
-    expect(npcVerbs(s, n)).not.toContain('dealMeal');
+    expect(dealFor(s)).toBeNull() // one deal a day;
     s.runner.pos = { ...n.pos };
     queue(s, { kind: 'npc', npc: n.id, verb: 'dealJoker' });
     run(s, 6);
