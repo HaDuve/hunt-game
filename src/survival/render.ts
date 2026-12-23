@@ -16,7 +16,7 @@ import { storiesAt } from './heights';
 import { CABLE_HANG, cableAt, roofsOf, storeysAt as roofStoreys, seesAcross } from './roofs';
 import { artOn, drawGlyph, drawLabel, labelWidth, sayParts } from './icons';
 import { RadioLook, callsign, radioCrackle, radioLookFor, signalBars } from './radioLook';
-import { Anim, HeadPart, Look, RPS, animate, anims, faceTo, figure, headParts, headPlacement, partnerFor, partnerPose, runnerPose } from './figure';
+import { Anim, HeadPart, Look, RPS, actingPose, animate, anims, faceTo, figure, headParts, headPlacement, partnerFor, partnerPose, runnerPose } from './figure';
 export { resetAnims, resetPoses } from './figure';
 export type { Anim, Look } from './figure';
 export { roundRect } from './paint';
@@ -31,7 +31,7 @@ import type { TitleScene } from './titleScene';
 import { edgeFade, walkerFade, walkerSink } from './transit';
 import type { LightSource } from './night';
 import { RIDE, VEH, VEH_PAINT, drawnAt, partCorners, riderOf, vehFade, vehParts, type Vehicle } from './traffic';
-import { BinSide, PEEK, binEdge, peekSees, BODY, CLUES, DURATION, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, moodShown, npcInBed, runnerHidden, CALL, nightK as nightOf, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH, roofs, sees, traversal, onRoof, roofHeat, huntHere, hunterRuns, runningOn, onboardK, type Onboard } from './sim';
+import { BinSide, PEEK, binEdge, peekSees, BODY, shardsNeeded, DURATION, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, moodShown, npcInBed, runnerHidden, CALL, nightK as nightOf, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH, roofs, sees, traversal, onRoof, roofHeat, huntHere, hunterRuns, runningOn, onboardK, type Onboard } from './sim';
 import { glide } from './simCore';
 import { searchRadius } from './pursuit';
 import { drawHacks, track } from './hackFx';
@@ -46,6 +46,8 @@ import * as float from './dollhouse/bubbles';
 import type { Town } from './dollhouse/town';
 import { hackToys } from './dollhouse/hacks';
 import * as sig from './dollhouse/signals';
+import { npcPart } from './street';
+import { drawStreetSign, streetSign } from './streetSign';
 import { type FxList, STOREY } from './dollhouse/marks';
 // ---------- render state: everything the renderer remembers, in one place with one reset ----------
 const freshState = () => ({
@@ -1200,7 +1202,7 @@ function ring(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, f:
 }
 
 /** What each action's progress ring shows: drawn glyph names (never emoji; the world has its own sprites, #63). */
-export const ACTION_ICON: Record<string, string> = { jack: 'phone', pick: 'hide', dealJoker: 'chat', dealMeal: 'food', dealShard: 'shard', chat: 'chat', food: 'food', water: 'water', couch: 'couch', copy: 'mirror', lift: 'car', drink: 'water', search: 'bin', sleep: 'zzz', pickup: 'shard', leave: 'door', go: 'compass', hop: 'hop', hide: 'hide', tip: 'phone', read: 'board', swap: 'shirt', leftovers: 'box', tap: 'tapwater', climb: 'ladder', descend: 'ladder', leap: 'hop', ride: 'zip', dropIn: 'skylight', rain: 'barrel', forage: 'leaf', hitch: 'hop', alarm: 'signal' };
+export const ACTION_ICON: Record<string, string> = { jack: 'phone', pick: 'hide', dealJoker: 'chat', dealMeal: 'food', dealShard: 'shard', chat: 'chat', food: 'food', water: 'water', couch: 'couch', copy: 'mirror', lift: 'car', drink: 'water', search: 'bin', sleep: 'zzz', pickup: 'shard', leave: 'door', go: 'compass', hop: 'hop', hide: 'hide', tip: 'phone', read: 'board', swap: 'shirt', leftovers: 'box', tap: 'tapwater', climb: 'ladder', descend: 'ladder', leap: 'hop', ride: 'zip', dropIn: 'skylight', rain: 'barrel', forage: 'leaf', hitch: 'hop', alarm: 'signal', act: 'mask' };
 /** The ring's icon: the dollhouse look has one table for the ring and the menus (iconArt.ts), so they never disagree. */
 const actionIcon = (verb: string) => (dollhouse() ? VERB_ART[verb] : undefined) ?? ACTION_ICON[verb] ?? '';
 /** The world's fixed signs and badges, as glyph names. */
@@ -1753,7 +1755,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
 
   // People.
   const scale = v.tw / 64;
-  const exitShown = r.clues >= CLUES && s.exit.d === s.d;
+  const exitShown = r.clues >= shardsNeeded(s) && s.exit.d === s.d;
   for (const c of s.clues) if (c.d === s.d && inLid(c.at)) {
     const fa = fadeOf(`c${s.d}:${c.at.x},${c.at.y}`, seen(c.at), now, dtMs);
     if (fa <= 0.01) continue;
@@ -1827,8 +1829,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     const a = animate(`n${s.d}:${n.id}`, glide(n), dtMs);
     const cc = tileToCell(a);
     // The one you're talking to turns to you and listens.
-    const np = partnerFor(n);
-    if (np) faceTo(a, n.pos, r.pos);
+    const part = npcPart(s, n), np = s.street ? actingPose(vk, part?.act ?? null, a, now) : partnerFor(n);
+    if (L && part && np && fa > 0.02) sig.actProp(L, part.act, cc, a.face, false, fa * Math.min(1, np[PWU]), now, !!v.calm);
+    if (np && !s.street) faceTo(a, n.pos, r.pos);
     sprites.push({
       depth: cc.x + cc.y,
       draw: () => {
@@ -1890,7 +1893,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         if (hfa > 0.5) drawnHunters.push({ id: h.id, x: p.x, y: p.y });
         if (gl && !L) overlays.push(() => rimFigure(ctx, v, p, 'hunter', a, hash(h.id, 9, 2), { app: h.app, nemesis: !!h.nemesis }, { ...gl, k: gl.k * hfa }, now));
         // In the dollhouse look a hunter's sign sits between head and plates, so the stack starts above it.
-        const barUp = h.suspicion > 5 && h.mode === 'patrol', signUp = !!L && (barUp || h.mode !== 'patrol' || h.prey !== undefined);
+        const barUp = h.suspicion > 5 && h.mode === 'patrol', street = s.street ? streetSign(h, s.t) : null, signUp = !!L && (!!street || barUp || h.mode !== 'patrol' || h.prey !== undefined);
         const faded = (f: () => void) => overlays.push(() => { ctx.save(); ctx.globalAlpha = hfa; float.over(`hunter${h.id}`, p, signUp ? 47 : barUp ? 34 : 29); f(); float.done(); ctx.restore(); });
         // Rank on the street (owner QA, Dec 2026): the boss under a crown, elites under two chevrons, your nemesis in red
         // with their rank's mark. Rookies carry none, so an officer reads at a glance.
@@ -1903,7 +1906,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         // Vision cone hint when alert.
         // After another hacker (decision 154): their alarm in that hacker's colour, so you can tell it isn't you they want.
         const prey = h.prey !== undefined ? s.rivals?.[h.prey] : undefined;
-        if (L) {
+        if (street) faded(() => drawStreetSign(ctx, p.x, p.y - 42 * scale, scale, street, now + h.id * 300, !!v.calm));
+        else if (L) {
           if (prey || h.mode !== 'patrol') faded(() => sig.alertSign(ctx, p.x, p.y - 37 * scale, scale, prey || h.mode === 'chase' ? 'chase' : 'look', prey ? rivalColour(prey) : h.mode === 'chase' ? NEON.danger : NEON.amber, now + h.id * 300, !!v.calm));
           else if (h.suspicion > 5) faded(() => sig.eyeMeter(ctx, p.x, p.y - 39 * scale, scale, h.suspicion));
         } else if (prey) faded(() => badge(ctx, p.x, p.y - 34 * scale, WORLD_SIGN.chase, 6.5 * scale, rivalColour(prey)));
@@ -1983,6 +1987,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     const a = animate('runner', me.pos === r.pos ? glide(r) : me.pos, dtMs, runningOn(s));
     const rp = runnerPose(s, a, now);
     const clip = playing(RPS);
+    if (L && rp && r.idle?.act && a.moving < 0.3) sig.actProp(L, r.idle.act, tileToCell(a), a.face, true, Math.min(1, rp[PWU]), now, !!v.calm);
     // The title shows you in your hood whatever you wore last (titleScene.figure): the hooded hacker look, only while the scene is up.
     const rlook: Look = v.scene?.figure === 'you-hooded' ? 'hacker' : r.look;
     // In a dumpster (decision 173) you are drawn in it: your marker over it, and your head over the edge you peek over.
@@ -2170,7 +2175,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     if (rev) for (const h of huntersHere(s)) if (!seen(h.pos)) marks.push({ p: h.pos, icon: WORLD_SIGN.revealed, col: NEON.danger });
     for (const h of huntersHere(s)) if (h.mode !== 'patrol' && seen(h.pos)) marks.push({ p: h.pos, icon: h.mode === 'chase' ? WORLD_SIGN.chase : WORLD_SIGN.look, col: h.mode === 'chase' ? NEON.danger : '#ffd646' });
     for (const c of s.clues) if (c.d === s.d && c.known) marks.push({ p: c.hint, icon: WORLD_SIGN.clue, col: SHARD });
-    if (r.clues >= CLUES && s.exit.d === s.d) marks.push({ p: s.exit.at, icon: WORLD_SIGN.exitOpen, col: '#3ddc84' });
+    if (r.clues >= shardsNeeded(s) && s.exit.d === s.d) marks.push({ p: s.exit.at, icon: WORLD_SIGN.exitOpen, col: '#3ddc84' });
     if (goal) marks.push({ p: goal.at, icon: goalIcon(goal), col: GPS });
     // Your map waypoint off screen: the arrow points at the exact spot (or the road out toward its district).
     else if (RS.pin) marks.push({ p: RS.pin.at ?? RS.pin.walk, cell: RS.pin.at ? spotToCell(RS.pin.at) : undefined, icon: 'pin', col: GPS });

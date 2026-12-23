@@ -8,7 +8,8 @@ import { join, resolve } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { build } from 'esbuild';
 import type { RunStats } from '../src/survival/bot';
-import { KNOBS, type DaysTask, type Levels, type LevelsTask, type RunTask, type Task } from './simTasks';
+import type { StreetRun } from '../src/survival/streetBot';
+import { KNOBS, type DaysTask, type Levels, type LevelsTask, type RunTask, type StreetTask, type Task } from './simTasks';
 
 const ROOT = resolve(import.meta.dirname, '..'), CACHE = join(ROOT, 'node_modules/.cache/balance');
 export type Run = Omit<RunStats, 'log'>;
@@ -41,10 +42,10 @@ export class SimPool {
   private constructor(private readonly bundle: string, private readonly store: string, private readonly known: Map<string, unknown>, private readonly knobs: object, private readonly size: number) {}
 
   /** `ref`: a commit to measure instead of the files as they are now. Knobs only ever change the files as they are now. */
-  static async open({ ref, size = availableParallelism() }: { ref?: string; size?: number } = {}): Promise<SimPool> {
+  static async open({ ref, size = availableParallelism(), worker = 'simWorker.ts' }: { ref?: string; size?: number; worker?: 'simWorker.ts' | 'streetWorker.ts' } = {}): Promise<SimPool> {
     const dir = ref ? checkout(ref) : ROOT, knobs = ref ? {} : knobsFromEnv();
     const out = await build({
-      absWorkingDir: dir, entryPoints: ['scripts/simWorker.ts'], bundle: true, write: false, format: 'esm', platform: 'node', target: 'node20', legalComments: 'none', logLevel: 'error',
+      absWorkingDir: dir, entryPoints: [`scripts/${worker}`], bundle: true, write: false, format: 'esm', platform: 'node', target: 'node20', legalComments: 'none', logLevel: 'error',
     });
     const code = out.outputFiles[0].text, key = createHash('sha256').update(code).update(JSON.stringify(knobs)).digest('hex').slice(0, 20);
     mkdirSync(CACHE, { recursive: true });
@@ -60,6 +61,7 @@ export class SimPool {
   run(task: RunTask): Promise<Run>;
   run(task: DaysTask): Promise<(DayPlay[] | null)[]>;
   run(task: LevelsTask): Promise<Levels>;
+  run(task: StreetTask): Promise<StreetRun>;
   run(task: Task): Promise<unknown> {
     const key = JSON.stringify(task);
     if (this.known.has(key)) { this.reused++; return Promise.resolve(this.known.get(key)); }

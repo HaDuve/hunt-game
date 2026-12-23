@@ -5,11 +5,12 @@ import { beatMeaning } from '../src/ui/slamPlan';
 
 
 describe('debrief tone', () => {
-  it('has one tone per kind: danger, good, neutral', () => {
+  it('has one tone per kind: danger, good, neutral (and neutral for the street test running out of day)', () => {
     expect(debriefTone('caught').meaning).toBe('danger');
     expect(debriefTone('win').meaning).toBe('good');
     expect(debriefTone('collapsed').meaning).toBe('neutral');
-    expect(Object.keys(DEBRIEF_TONE).sort()).toEqual(['caught', 'collapsed', 'win']);
+    expect(debriefTone('late').meaning).toBe('neutral');
+    expect(Object.keys(DEBRIEF_TONE).sort()).toEqual(['caught', 'collapsed', 'late', 'win']);
   });
   it('agrees with the slam meanings; only escaped leaves the city; only collapsed is grey', () => {
     expect(debriefTone('caught').meaning).toBe(beatMeaning('caught'));

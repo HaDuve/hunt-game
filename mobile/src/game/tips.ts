@@ -46,6 +46,24 @@ export const TIPS: Record<string, Tip> = localize({
   torch: { icon: '🔦', title: 'Flashlight', text: 'In the beam, the dark hides nothing. They sweep it where they lost you.' },
   lid: { icon: '🗑️', title: 'Under the lid', text: "Lid down: you only hear footsteps. Nudge a way to peek over that edge; keep going to climb out. Act searches it from inside." },
 });
+/** The street test's own tips (decision 207): three, each at its first time, remembered apart from the ones above. */
+export const STREET_TIPS: Record<string, Tip> = localize({
+  part: { icon: '🎭', title: 'Act the part', text: 'Do what people dressed like you do here. Press once and hold still.' },
+  check: { icon: '👁', title: 'You are being checked', text: 'In part until the ring is full: they walk on. Out of part: they grow sure.' },
+  opening: { icon: '💾', title: 'An opening', text: 'This one stops watching you for 8 seconds. Go now. This place will not fool them twice.' },
+});
+/** Which street test tip fits right now. A check outranks the rest, and nothing else may come up while one runs.
+ *  `offer`: the nearest place in reach where your outfit has a part. */
+export function streetTip(s: SimState, seen: Set<string>, offer: () => { p: Pos } | { id: number } | undefined): TipPick | null {
+  const st = s.street;
+  if (!st) return null;
+  const h = st.checker === null ? undefined : s.hunters.find((x) => x.id === st.checker);
+  if (h) return seen.has('check') ? null : { key: 'check', at: () => h.pos };
+  const free = seen.has('opening') ? undefined : s.hunters.find((x) => x.openUntil !== undefined && s.t < x.openUntil);
+  if (free) return { key: 'opening', at: () => free.pos };
+  const at = seen.has('part') ? undefined : offer();
+  return at && 'p' in at ? { key: 'part', at: () => at.p } : null;
+}
 const CELL_TIP: Partial<Record<Cell, string>> = { P: 'park', B: 'bench', b: 'bin', F: 'fountain', C: 'cafe', i: 'shop', c: 'cafeIn', l: 'laundry', y: 'library', z: 'shelter', f: 'fence', T: 'phone', N: 'board', K: 'clothes', G: 'gate', S: 'subway', V: 'van' };
 /** Tip priority: 1 what can end your run, 2 what keeps you alive, 3 tricks and shortcuts. */
 const TIP_TIER: Record<string, 1 | 2 | 3> = {

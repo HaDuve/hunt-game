@@ -13,6 +13,7 @@ import { CityMap, Jokers, Log, Overview, ShotPause } from './Overlays';
 import { Effects } from './Effects';
 import { BoardSheet, LevelUp, Pops, RewardStrip } from './Rewards';
 import { Brief, Lineup, Result, Spoils, Title } from './Covers';
+import { StreetHud, StreetResult } from './StreetTest';
 import { HideoutCaptions, IntroShots } from './Intro';
 import { worldText } from '../../../src/survival/render';
 import { Icon } from './Icon';
@@ -85,7 +86,7 @@ export function GameScreen() {
   useEffect(() => { const sub = BackHandler.addEventListener('hardwareBackPress', () => g.back()); return () => sub.remove(); }, [g]);
   // German / English (i18n.ts): a new language re-mounts everything drawn over the city, so every word is rebuilt in it.
   const lang = useGame((x) => x.settings.lang);
-  const ui = useGame((x) => ({ screen: x.screen, started: x.started, street: !!x.breakout, hide: x.flags.deploying || x.flags.ending || !!x.overview || !!x.departFx || !!x.arriveFx, thumbs: x.thumbsOn }));
+  const ui = useGame((x) => ({ screen: x.screen, started: x.started, street: !!x.breakout, hide: x.flags.deploying || x.flags.ending || !!x.overview || !!x.departFx || !!x.arriveFx, thumbs: x.thumbsOn, test: !!x.s.street }));
   // Thumb sticks (QA notes): a dock of fixed height, so the sticks never move. The stage fits two rows of choices (less on
   // short screens, where they scroll). Wide screens put the sticks in the margins beside the dock; others give them a row.
   const side = (width - col) / 2 >= THUMB_SIDE;
@@ -106,8 +107,8 @@ export function GameScreen() {
       <Animated.View pointerEvents={hudOut ? 'none' : 'box-none'} style={[{ position: 'absolute', top: u(ins.top + 8), alignSelf: 'center', width: u(col), gap: u(5) }, slide(true)]}
         onLayout={(e) => setHudB(e.nativeEvent.layout.y + e.nativeEvent.layout.height)}>
         {DOLL
-          ? <View style={[plate(), { paddingTop: u(7), paddingBottom: u(8), paddingHorizontal: u(9), gap: u(6) }]}><Hud /><Needs /><RewardStrip /></View>
-          : <><Hud /><Needs /><RewardStrip /></>}
+          ? <View style={[plate(), { paddingTop: u(7), paddingBottom: u(8), paddingHorizontal: u(9), gap: u(6) }]}>{ui.test ? <StreetHud /> : <><Hud /><Needs /><RewardStrip /></>}</View>
+          : ui.test ? <StreetHud /> : <><Hud /><Needs /><RewardStrip /></>}
       </Animated.View>
       <Animated.View pointerEvents={hudOut ? 'none' : 'box-none'} style={[{ position: 'absolute', bottom: u(ins.bottom + 8), alignSelf: 'center', width: u(col) }, slide(false)]}
         onLayout={(e) => { setDockT(e.nativeEvent.layout.y); if (frame) setToolsH(e.nativeEvent.layout.height / k - frame.stage - (frame.row || 7)); }}>
@@ -129,7 +130,7 @@ export function GameScreen() {
       {ui.screen === 'breakout' ? <HideoutCaptions insets={ins2} caption={() => g.hideoutCaption()} next={() => g.breakoutStreet()} skip={() => g.breakoutSkip()} /> : null}
       {ui.street ? <SkipOpening top={ins.top} /> : null}
       {ui.screen === 'deploy' ? <Lineup insets={ins2} /> : null}
-      {ui.screen === 'result' ? <Result insets={ins2} /> : null}
+      {ui.screen === 'result' ? ui.test ? <StreetResult insets={ins2} /> : <Result insets={ins2} /> : null}
       {ui.screen === 'finale' ? <Finale insets={ins2} /> : null}
       {ui.screen === 'spoils' ? <Spoils insets={ins2} /> : null}
       <EdgeGlow />

@@ -300,7 +300,7 @@ export const VERB_ART: Record<string, string> = {
   chat: 'chat', food: 'food', water: 'water', couch: 'couch', copy: 'mirror', lift: 'car', drink: 'fountain', search: 'bin', sleep: 'zzz', pickup: 'shard', leave: 'door', go: 'compass', walk: 'steps',
   jack: 'terminal', pick: 'card', dealJoker: 'hack', dealMeal: 'soup', dealShard: 'shard', hop: 'hop', hide: 'hide', tip: 'phone', read: 'board', swap: 'shirt', leftovers: 'croissant', tap: 'tapwater',
   browse: 'cart', restroom: 'restroom', dryer: 'washer', nap: 'zzz', news: 'news', soup: 'soup', bed: 'bed', sink: 'tapwater', order: 'coffee', sit: 'bench', relax: 'tree', pigeons: 'bird', wash: 'bubbles', hitch: 'pickup', alarm: 'uplink',
-  climb: 'ladder', descend: 'ladder', leap: 'hop', ride: 'zip', dropIn: 'skylight', rain: 'barrel', forage: 'lettuce',
+  climb: 'ladder', descend: 'ladder', leap: 'hop', ride: 'zip', dropIn: 'skylight', rain: 'barrel', forage: 'lettuce', act: 'mask',
 };
 
 /** The three stops of a clay body, top to foot, in every renderer: sun-worn edge, the colour itself, baked shade. */

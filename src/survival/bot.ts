@@ -20,7 +20,7 @@ const LOOPS: Loop[] = ['copy', 'drink', 'bin', 'askFood', 'askWater', 'chat', 'l
   'calledIn', 'flee', 'refused', 'wokenByHunter', 'walkTravel', 'lift', 'subway', 'van', 'tracked',
   'hop', 'hide', 'fakeTip', 'notices', 'clothes', 'leftovers', 'shopTap', 'restroom', 'soup', 'shelterBed', 'dryer', 'browse', 'nap', 'ping', 'pingFired', 'joker', 'jReveal', 'jDecoy', 'jBlackout', 'jSmoke', 'jScan', 'jSafehouse', 'jRegen'];
 export type RunStats = { rpg?: ReturnType<typeof runSummary>;
-  seed: number; result: 'win' | 'caught' | 'collapsed' | 'timeout'; cause: string; day: number; minutes: number;
+  seed: number; result: 'win' | 'caught' | 'collapsed' | 'late' | 'timeout'; cause: string; day: number; minutes: number;
   loops: Record<Loop, number>;
   /** Every loop event with its game time, to measure how often you survive the hours after it. */
   events: { loop: Loop; t: number }[];

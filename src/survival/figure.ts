@@ -3,7 +3,7 @@
 // render.ts draws the world and calls in here for everyone standing in it.
 import { Appearance } from './meta';
 import { Pos } from './world';
-import { clipFor, drive, ease, playing, poseState, trigger, BX, BY, DROP, FF, FX, FXID, FXK, Fx, FY, GLOW, HIPX, HX, HY, LEAN, LIE, LIFT, Prop, PROP, PROPK, SQ, TM, WL, WU } from './pose';
+import { clipFor, drive, ease, playing, poseState, type PoseState, trigger, BX, BY, DROP, FF, FX, FXID, FXK, Fx, FY, GLOW, HIPX, HX, HY, LEAN, LIE, LIFT, Prop, PROP, PROPK, SQ, TM, WL, WU } from './pose';
 import { DURATION, Npc, SimState, inChase } from './sim';
 import { hash } from './props';
 import { HAIR, ROLE_COLOR, SHARD, SKIN, roundRect, shade } from './paint';
@@ -349,7 +349,16 @@ let partnerN: Npc | null = null, partnerP: Float32Array | null = null;
 export const partnerFor = (n: Npc) => (n === partnerN ? partnerP : null);
 const ARC = { on: false, fx: 0, fy: 0, tx: 0, ty: 0, lx: 0, ly: 0 };
 let chaseWas = false;
-export const resetPoses = () => { Object.assign(RPS, poseState()); Object.assign(NPS, poseState()); partnerN = null; partnerP = null; ARC.on = false; chaseWas = false; };
+/** City people playing their part (street test): one pose each, kept while it fades out after they walk on. */
+const ACTING = new Map<string, PoseState>();
+export function actingPose(key: string, act: string | null, a: Anim, now: number): Float32Array | null {
+  let ps = ACTING.get(key);
+  if (!ps) { if (!act) return null; ACTING.set(key, (ps = poseState())); }
+  const P = drive(ps, act && clipFor('act', act), -1, now, a.moving > 0.3);
+  if (!P && !act) ACTING.delete(key);
+  return P;
+}
+export const resetPoses = () => { ACTING.clear(); Object.assign(RPS, poseState()); Object.assign(NPS, poseState()); partnerN = null; partnerP = null; ARC.on = false; chaseWas = false; };
 /** Turn `a` to face from `p` towards `q` (screen x is x - y in tiles). */
 export function faceTo(a: Anim, p: Pos, q: Pos) {
   const sdx = (q.x - p.x) - (q.y - p.y);
@@ -360,11 +369,11 @@ export function runnerPose(s: SimState, a: Anim, now: number): Float32Array | nu
   let want: string | null = null, u = -1;
   if (cur && cur.action.kind !== 'walk') {
     want = clipFor(cur.action.verb, cur.action.kind === 'spot' ? cur.action.spot : undefined);
-    u = Math.max(0, Math.min(1, 1 - cur.left / (DURATION[cur.action.verb] || 1)));
+    u = Math.max(0, Math.min(1, 1 - cur.left / ((s.street && cur.of) || DURATION[cur.action.verb] || 1)));
     faceTo(a, r.pos, cur.action.kind === 'npc' ? s.npcs[cur.action.npc]?.pos ?? r.pos : cur.action.kind === 'lift' ? s.hunters[cur.action.hunter]?.pos ?? r.pos : cur.action.at);
   } else if (r.sleep) want = 'sleep';
   else if (r.hiding) want = 'hidden';
-  else if (r.idle) { want = clipFor(r.idle.verb, r.idle.spot); }
+  else if (r.idle) { want = clipFor(r.idle.verb, r.idle.act ?? r.idle.spot); }
   // Spotted: a start before you bolt.
   const chase = inChase(s);
   if (chase && !chaseWas && !r.sleep && !r.hiding) trigger(RPS, 'flinch', now);
@@ -535,7 +544,7 @@ function prop(ctx: CanvasRenderingContext2D, s: number, id: number, x: number, y
   ctx.globalAlpha = al * Math.min(1, k);
   switch (id) {
     case Prop.Cup: ctx.fillStyle = '#f2efe8'; roundRect(ctx, x - 0.8 * s, y - 2.2 * s, 1.8 * s, 2.2 * s, 0.4 * s); ctx.fill(); ctx.fillStyle = '#5a3a22'; ctx.fillRect(x - 0.6 * s, y - 2.1 * s, 1.4 * s, 0.5 * s); break;
-    case Prop.Phone:
+    case Prop.Phone: case Prop.Handset:
       ctx.fillStyle = '#0b0d12'; roundRect(ctx, x - 0.7 * s, y - 2.4 * s, 1.5 * s, 2.6 * s, 0.35 * s); ctx.fill();
       ctx.fillStyle = '#2ee6ff'; ctx.fillRect(x - 0.45 * s, y - 2.1 * s, 1 * s, 1.9 * s); break;
     case Prop.Paper: ctx.fillStyle = '#ece4cf'; ctx.fillRect(x - 0.4 * s, y - 2.6 * s, 4.6 * s, 3.4 * s); ctx.fillStyle = '#9a917c'; for (let i = 0; i < 3; i++) ctx.fillRect(x + 0.2 * s, y - 2 * s + i * 0.9 * s, 3.4 * s, 0.35 * s); break;
@@ -547,6 +556,13 @@ function prop(ctx: CanvasRenderingContext2D, s: number, id: number, x: number, y
       ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 0.5 * s;
       for (let i = 0; i < 2; i++) { const u = ((tm / 1400 + i / 2) % 1); ctx.beginPath(); ctx.moveTo(x - 0.6 * s + i * 1.2 * s, y - 1.2 * s - u * 4 * s); ctx.lineTo(x - 0.2 * s + i * 1.2 * s, y - 2.2 * s - u * 4 * s); ctx.stroke(); }
       break;
+    case Prop.Broom:
+      // A long handle through both hands down to the ground, bristles at its foot.
+      ctx.strokeStyle = '#a9743f'; ctx.lineWidth = 0.7 * s; ctx.beginPath(); ctx.moveTo(x - 2.4 * s, y - 6 * s); ctx.lineTo(x + 2.2 * s, -2 * s); ctx.stroke();
+      ctx.fillStyle = '#e0b04a'; ctx.beginPath(); ctx.moveTo(x + 1.2 * s, -2.6 * s); ctx.lineTo(x + 3 * s, -2.2 * s); ctx.lineTo(x + 4.4 * s, 0); ctx.lineTo(x + 0.4 * s, 0); ctx.closePath(); ctx.fill(); break;
+    case Prop.Camera:
+      ctx.fillStyle = '#23262e'; roundRect(ctx, x - 1.2 * s, y - 2 * s, 2.8 * s, 2 * s, 0.4 * s); ctx.fill();
+      ctx.fillStyle = '#8fd8ff'; ctx.beginPath(); ctx.arc(x + 1.7 * s, y - 1 * s, 0.75 * s, 0, 7); ctx.fill(); break;
     case Prop.Chip:
       ctx.fillStyle = '#0c1a22'; ctx.fillRect(x - 1 * s, y - 2.2 * s, 2 * s, 2 * s);
       ctx.strokeStyle = SHARD; ctx.lineWidth = 0.45 * s; ctx.strokeRect(x - 1 * s, y - 2.2 * s, 2 * s, 2 * s);

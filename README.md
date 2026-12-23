@@ -2,6 +2,9 @@
 
 > One-page vision. Living doc, updated after each grilling/playtest. Full decision log: [docs/decisions.md](docs/decisions.md).
 
+## The core: hide in plain sight (decisions 206–207)
+A hunter walks right past you because you act like you belong. Every feature must serve that moment. The next step is a **street test**: one district, one day, one shard, played by five people who have never seen the game: open the web app with `?test=street`, and watch with [this sheet](docs/street-test.md). Words: [CONTEXT.md](CONTEXT.md).
+
 ## Current direction (pivot, decisions 20–101): Sims-inspired survival
 Single-player. You're a hacker on the run in a city of districts. **Survive 4 days**, find **3 clue items** that reveal the exit, then escape.
 
@@ -28,6 +31,7 @@ Single-player. You're a hacker on the run in a city of districts. **Survive 4 da
 | `meta.ts` | Meta-progression: run planning, mods (code: perks), nemesis, contacts, unlocks (decisions 79–84) |
 | `names.ts` | The one strings table for the three item systems: hacks (code: jokers), mods (perks) and implants (skills), with every item's display name (decision 178, [docs/naming.md](docs/naming.md)) |
 | `sim.ts` | Rules: needs, NPC schedules and moods, hunters, travel and traces, the night light map, flashlights and warned calls. Pure TS, no DOM |
+| `street.ts` + `scripts/street.ts` | The street test's own rules (parts, checks, slips, openings) and its win-rate report (`npm run street`) |
 | `render.ts` | Isometric canvas renderer, night shading, flashlight beams, the dumpster view |
 | `audio.ts` | WebAudio synth: music states, stings and effects (no sound files) |
 | `bot.ts` + `scripts/balance.ts` | Bot player for balance runs (`npm run balance`), played on every core and remembered by `scripts/simPool.ts` |
