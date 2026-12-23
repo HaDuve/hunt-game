@@ -6,7 +6,8 @@
   "scripts": {
     "test": "vitest run",
     "balance": "vite-node scripts/balance.ts",
-    "levelups": "vite-node scripts/levelups.ts"
+    "levelups": "vite-node scripts/levelups.ts",
+    "tableread": "vite-node scripts/tableread.ts"
   },
   "devDependencies": {
     "@types/three": "^0.170.0",

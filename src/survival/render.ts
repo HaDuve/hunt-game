@@ -22,7 +22,7 @@ export type { Anim, Look } from './figure';
 export { roundRect } from './paint';
 import type { DoorSide, HideoutFrame, IntroFrame } from './story';
 /** What the stage needs of a frame: a hideout frame (decision 159) or an intro one (decision 162). */
-export type StageShot = Pick<HideoutFrame, 'cam' | 'trace' | 'alarm' | 'sticks' | 'leave' | 'seats' | 'sink'> & Partial<Pick<IntroFrame, 'screen' | 'shards'>> & { id: HideoutFrame['id'] | IntroFrame['id'] };
+export type StageShot = Pick<HideoutFrame, 'cam' | 'trace' | 'alarm' | 'sticks' | 'leave' | 'seats' | 'sink'> & Partial<Pick<IntroFrame, 'screen' | 'shards' | 'list'> & Pick<HideoutFrame, 'stickAt'>> & { id: HideoutFrame['id'] | IntroFrame['id'] };
 import type { Ball, Bld, RecBox, Renderer3D, Scene3D, Sign, VehBox, VehFrame } from './render3d';
 import { pingRing } from './catch';
 import { smokeFx } from './smoke';
@@ -149,7 +149,9 @@ export type View = { /** The title's rainy night street (#62, titleScene.ts): ra
     /** The intro's street beats: the crew fading (0..1), the district's hunters fading in, and the light (night 0..1, hour). */
     crewAlpha?: number; hunters?: { id: number; pos: Pos; app?: Hunter['app']; nemesis?: boolean; alpha: number }[]; light?: { night: number; hour: number };
     /** Camera 7's identity match on `who` (a crew seat): the box's scale (1.6 → 1) and opacity. */
-    lock?: { who: number; k: number; op: number } } };
+    lock?: { who: number; k: number; op: number };
+    /** What a crew seat is saying, in a bubble over their head. */
+    say?: { seat: number; text: string; op: number } } };
 export const th = (v: View) => v.tw / 2;
 
 /** Cell coordinates (floats) → screen pixels at ground level. */
@@ -1567,7 +1569,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   const inLid = (p: Pos) => !lid || lid.has(p);
   { const r0 = s.runner, c0 = r0.bin && lid && r0.hiding ? cellOf(r0.bin) : null; RS.binOpen = c0 && RS.peekA.k > 0.01 ? { x: c0.x, y: c0.y, k: ease(0, RS.peekA.k), side: RS.peekA.side } : null; }
   ctx.clearRect(0, 0, v.w, v.h);
-  if (dollhouse()) float.begin(worldText.k, v.tw / 64, !v.stage);
+  if (dollhouse()) float.begin(worldText.k, v.tw / 64);
   if (v.stage) { drawStage(ctx, v, s, d, now, dtMs); return; }
   // The dollhouse look's effects are things in the 3D street (dollhouse/marks.ts); null = the classic look's canvas versions below.
   const L: FxList | null = dollhouse() ? RS.R3!.marks() : null, near = nearView(v);
@@ -2253,7 +2255,7 @@ function drawStage(ctx: CanvasRenderingContext2D, v: View, s: SimState, d: Distr
   RS.R3!.frame(scene3D(d), {
     w: v.w, h: v.h, tw: v.tw, camX: v.cam.x, camY: v.cam.y, cy: v.cy, nightK: st.light?.night ?? 0.4, blackout: false, now, dt: dtMs, figs: dollhouse() ? shadows3(v, people) : atlas3(v, people), people: dollhouse() ? inFrame(v, people) : undefined, fog: RS.fogBuf, fogKey: RS.fogKey,
     walls: RS.wallN, kind: d.kind, hour: st.light?.hour ?? STAGE_HOUR,
-    stage: { ox: st.ox, oz: st.oz, trace: f.trace, alarm: f.alarm, sticks: f.sticks, door: st.door, side: st.side, sink: f.sink, now, screen: f.screen, shards: f.shards },
+    stage: { ox: st.ox, oz: st.oz, trace: f.trace, alarm: f.alarm, sticks: f.sticks, door: st.door, side: st.side, sink: f.sink, now, screen: f.screen, shards: f.shards, list: f.list, stickAt: f.stickAt, who: st.crew },
   });
   const scale = v.tw / 64;
   // The intro's hunters: a red pulse round each, so they read as hunters from up over the district.
@@ -2268,8 +2270,16 @@ function drawStage(ctx: CanvasRenderingContext2D, v: View, s: SimState, d: Distr
     if (!people[k] || people[k].look !== 'hacker') return;
     const p = toScreen(v, people[k].x, people[k].y), fa = (1 - f.sink) * (st.crewAlpha ?? 1);
     if (fa < 0.05 || !c.name) return;
-    ctx.save(); ctx.globalAlpha = fa; plate(ctx, p.x, p.y - 36 * scale, c.name, scale, c.col); ctx.restore();
+    ctx.save(); ctx.globalAlpha = fa; if (dollhouse()) float.over(`stage${k}`, p); plate(ctx, p.x, p.y - 36 * scale, c.name, scale, c.col); if (dollhouse()) float.done(); ctx.restore();
   });
+  // The line being said, over the head of whoever says it, inside the intro's letterbox bars.
+  const bar = f.list === undefined ? 0.01 : 0.08, sy = st.say, by = sy ? people[sy.seat] : undefined;
+  if (sy && by) {
+    const p = toScreen(v, by.x, by.y);
+    if (dollhouse()) float.speech(ctx, { key: `stage${sy.seat}`, foot: p, say: sy.text, alpha: sy.op, view: { x: 0, y: v.h * bar, w: v.w, h: v.h * (1 - 2 * bar) }, now }, st.crew[sy.seat].col);
+    else bubble(ctx, p.x, p.y - 46 * scale, sy.text, bubbleScale(scale), sy.op);
+  }
+  if (dollhouse()) float.talk(ctx);
   // Camera 7's identity match: drawn here, in the same frame and view as the figure, so it frames you exactly (feet to the top
   // of the hair) at any zoom and while you walk and the camera moves.
   const lk = st.lock, me = lk ? people[lk.who] : undefined;

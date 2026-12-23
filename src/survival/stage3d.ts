@@ -4,7 +4,7 @@
 // the street so the camera walks out with no cut. Geometry is plain arrays so tests can read it without a GL context.
 import * as THREE from 'three';
 import { NEON } from './neon';
-import { DoorSide, HIDEOUT_SEATS, HIDEOUT_TABLE } from './story';
+import { DoorSide, ERASED, HIDEOUT_SEATS, HIDEOUT_TABLE, LIST_ROWS } from './story';
 import { t } from './i18n';
 import { dollhouse } from './dollhouse/look';
 import { withDetail } from './dollhouse/clay';
@@ -16,6 +16,10 @@ export type Part = { pos: number[]; col: number[]; idx: number[] };
 export type StageFrame = { ox: number; oz: number; trace: number; alarm: boolean; sticks: boolean[]; door: number; sink: number; now: number;
   /** The intro's extras (decision 162): the screen shows this download instead of the trace, and this many key shards stand on the table. */
   screen?: { title: string; pct: number; note: string } | null; shards?: number;
+  /** The file in the intro: its first row up, whether it has stopped on the crew, and who they are (they come last on it). */
+  list?: { row: number; hit: boolean } | null; who?: { name: string; col: string }[];
+  /** How far the shell game has moved each stick from its place, [x, z] in cells. */
+  stickAt?: [number, number][];
   /** Which near wall the door is in: the side the hideout's real door faces, so the crew walk out where the frame stands. */
   side?: DoorSide };
 /** Room extents (local cells), wall height and the big screen. */
@@ -126,9 +130,9 @@ export class Stage3D {
     this.group.visible = false;
   }
   /** Redraw the trace screen when it changed. */
-  private paint(trace: number, alarm: boolean, dl?: StageFrame['screen']) {
+  private paint(trace: number, alarm: boolean, dl?: StageFrame['screen'], list?: StageFrame['list'], who: NonNullable<StageFrame['who']> = [], blink = false) {
     // The trace repaints in 4% steps (about 25 times in the climb, not on every percent).
-    const key = dl ? `dl|${traceStep(dl.pct)}|${dl.note}` : `${traceStep(trace)}|${alarm}`;
+    const key = list ? `ls|${list.row}|${list.hit}|${list.hit && blink}|${who.map((w) => w.name + w.col)}` : dl ? `dl|${traceStep(dl.pct)}|${dl.note}` : `${traceStep(trace)}|${alarm}`;
     if (!this.screen) {
       const c = this.tex.surface(); c.width = 512; c.height = 160;
       const tex = this.tex.texture(c as never); tex.colorSpace = THREE.SRGBColorSpace;
@@ -137,6 +141,7 @@ export class Stage3D {
     if (this.screen.key === key) return;
     this.screen.key = key;
     const x = this.screen.c.getContext('2d')!, W = 512, H = 160, hot = alarm || trace > 85;
+    if (list) { this.paintList(x, W, H, list, who, blink); this.tex.refresh(this.screen.tex, this.screen.c as never); return; }
     if (dl) { this.paintDownload(x, W, H, dl); this.tex.refresh(this.screen.tex, this.screen.c as never); return; }
     x.fillStyle = alarm ? '#2a0a10' : '#06170f'; x.fillRect(0, 0, W, H);
     x.strokeStyle = alarm ? NEON.danger : NEON.mint; x.lineWidth = 5; x.strokeRect(4, 4, W - 8, H - 8);
@@ -147,7 +152,20 @@ export class Stage3D {
     x.font = '700 40px monospace'; x.textAlign = 'right'; x.fillStyle = hot ? NEON.danger : NEON.amber; x.fillText(`${trace}%`, W - 28, 140);
     this.tex.refresh(this.screen.tex, this.screen.c as never);
   }
-  /** The intro's download on the big screen (decision 162). */
+  /** The intro's file: rows of people, all erased, and at its end the four of you, due at midnight. */
+  private paintList(x: CanvasRenderingContext2D, W: number, H: number, l: NonNullable<StageFrame['list']>, who: NonNullable<StageFrame['who']>, blink: boolean) {
+    const c = l.hit ? NEON.danger : NEON.mint, rh = (H - 16) / LIST_ROWS;
+    x.fillStyle = l.hit ? '#1c0a12' : '#06170f'; x.fillRect(0, 0, W, H);
+    x.strokeStyle = c; x.lineWidth = 5; x.strokeRect(4, 4, W - 8, H - 8);
+    x.font = '700 29px monospace'; x.textBaseline = 'middle';
+    for (let i = 0; i < LIST_ROWS; i++) {
+      const k = l.row + i, y = 8 + rh * (i + 0.5), me = k >= ERASED.length ? who[k - ERASED.length] : undefined;
+      if (me && l.hit) { x.fillStyle = blink ? '#5a1420' : '#3a0f1a'; x.fillRect(10, y - rh / 2 + 1, W - 20, rh - 2); }
+      x.textAlign = 'left'; x.fillStyle = me ? me.col : NEON.mint; x.fillText(me ? me.name : ERASED[k] ?? '', 28, y);
+      x.textAlign = 'right'; x.fillStyle = me ? NEON.danger : '#4f8f74'; x.fillText(me ? '00:00' : t('ERASED'), W - 28, y);
+    }
+  }
+  /** The intro's copy, and a run's loop, on the big screen (decision 162). */
   private paintDownload(x: CanvasRenderingContext2D, W: number, H: number, dl: NonNullable<StageFrame['screen']>) {
     x.fillStyle = '#06170f'; x.fillRect(0, 0, W, H);
     x.strokeStyle = NEON.mint; x.lineWidth = 5; x.strokeRect(4, 4, W - 8, H - 8);
@@ -164,13 +182,13 @@ export class Stage3D {
     if (this.doll !== dollhouse()) { this.dispose(); this.build(); g.visible = true; }
     g.position.set(f.ox, 0, f.oz);
     g.scale.y = Math.max(0.001, 1 - f.sink);
-    this.paint(traceStep(f.trace), f.alarm, f.screen);
+    this.paint(traceStep(f.trace), f.alarm, f.screen, f.list, f.who, (Math.floor(f.now / 320) & 1) === 1);
     const ph = Math.floor(f.now / 160) & 1, m = this.mats;
     m.ledA.color.setScalar(ph ? 0.25 : 1); m.ledB.color.setScalar(ph ? 1 : 0.25);
     m.door.color.setScalar(0.35 + 0.65 * f.door);
     if (this.doors) { this.doors.e.visible = f.side !== 's'; this.doors.s.visible = f.side === 's'; }
     m.beacon.color.setScalar(f.alarm ? 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(f.now / 90)) : 0.08);
-    this.sticks.forEach((s, k) => { s.visible = f.sticks[k] !== false; });
+    this.sticks.forEach((s, k) => { s.visible = f.sticks[k] !== false; const m = f.stickAt?.[k]; s.position.set(m?.[0] ?? 0, 0, m?.[1] ?? 0); });
     this.shards.forEach((s, k) => { s.visible = (f.shards ?? 0) > k; });
     return true;
   }

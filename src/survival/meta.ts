@@ -152,6 +152,8 @@ export type Meta = {
   crew: Escapee[];
   /** The crew that broke the last story: they run as the other hackers in New Game+. */
   lastCrew: Escapee[];
+  /** How the last run ended: the next one opens on it (story.ts runScene). Absent in saves from before it was kept. */
+  last?: 'win' | 'caught' | 'collapsed';
   /** New Game+ cycle: 0 on the first playthrough, +1 each time the story breaks. */
   ng: number;
 };
@@ -299,6 +301,7 @@ export function settle(m: Meta, sum: RunSummary, seed: number): Settled {
   }
   m.best = { days: Math.max(m.best.days, sum.days), shards: Math.max(m.best.shards, sum.shards) };
   m.runs += 1;
+  m.last = sum.kind;
   let leak: number | undefined;
   if (sum.kind === 'win') {
     m.wins += 1;

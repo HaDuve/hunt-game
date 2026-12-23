@@ -2,7 +2,7 @@
 // real door faces, and in the hideout take and the intro the four of you line up at that frame before stepping out.
 import { describe, expect, it } from 'vitest';
 import { STAGE, stageParts } from './stage3d';
-import { CREW_GAP, DoorSide, INTRO_SHOTS, doorSide, doorSpot, hideoutFrame, introFrame } from './story';
+import { CREW_GAP, DoorSide, HIDEOUT_MS, INTRO_SHOTS, doorSide, doorSpot, hideoutFrame, introFrame } from './story';
 
 /** The door frame's centre on the floor, from the set's own geometry. */
 function frameAt(side: DoorSide): [number, number] {
@@ -26,7 +26,7 @@ describe('hideout door', () => {
     it(`lines the four of you up in front of the ${side} frame and walks you out through it`, () => {
       const f = frameAt(side), ax = side === 's' ? 1 : 0;
       // The intro: at the end of the trace beat the whole crew stands on the line straight in from the frame.
-      const k = INTRO_SHOTS.findIndex((b) => b.id === 'trace');
+      const k = INTRO_SHOTS.findIndex((b) => b.id === 'copy');
       const end = introFrame(k, INTRO_SHOTS[k].ms, false, { exits: [[1, 2], [2, 1], [2, 2], [1, 1]], hunt: [4, 2], side });
       end.seats.forEach((p, i) => {
         const across = ax ? p.x : p.z;
@@ -37,7 +37,7 @@ describe('hideout door', () => {
       for (let i = 0; i < 4; i++) {
         const d = doorSpot(side, i);
         let best = Infinity;
-        for (let t = 0; t <= 3600; t += 10) { const p = hideoutFrame(t, [[3, 3], [3, 3.6], [3.6, 3], [2.4, 3]], side).seats[i]; best = Math.min(best, Math.hypot(p.x - d[0], p.z - d[1])); }
+        for (let t = 0; t <= HIDEOUT_MS; t += 10) { const p = hideoutFrame(t, [[3, 3], [3, 3.6], [3.6, 3], [2.4, 3]], side).seats[i]; best = Math.min(best, Math.hypot(p.x - d[0], p.z - d[1])); }
         expect(best).toBeLessThan(0.5);
       }
     });
