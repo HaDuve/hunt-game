@@ -19,7 +19,7 @@ import { SMOKE, type SmokeCloud, smokeBlocks, smokeGone } from './smoke';
 import { type Buffs, type Joker, JOKERS, JOKER_DEFS, JOKER_FX, JOKER_INFO, START_JOKERS, buffOn, drawJokers } from './jokers';
 import { t, N_, localize, lower } from './i18n';
 import { BODIES, DAY, GRAB_RANGE, HUNTERS_PER_DISTRICT, IN, PING, bedtime, dayOf, district, doorOf, eyesOn, goTo, grid, hour, huntersHere, hz, inCell, inChase, note, npcInBed, onRoof, pick, rand, rgrid, roofs, runnerAt, runnerHidden, shuffled, solidAt, step, toast, walk } from './simCore';
-import { STREET, type PartAct, type Slip, type Street, bare, checking, dressStreet, hasPart, partOption, patrolGoal, runStreet, startActing, streetGoal, unwatch, watch } from './street';
+import { STREET, type PartAct, type Slip, type Street, bare, checking, dressStreet, partNow, partOption, patrolGoal, runStreet, startActing, streetGoal, unwatch, watch } from './street';
 import { RIVALS, exitsOf, makeRivals, rivalsLeft, runBodies, runRivals, type Rival } from './rivals';
 // The kernel and the other hackers live in their own modules (architecture review #4); everything that was public here still is.
 export { BODIES, DAY, GRAB_RANGE, HUNTERS_PER_DISTRICT, PING, bedtime, clock, dayOf, district, doorOf, eyesOn, grid, hour, huntersHere, inChase, note, npcInBed, onRoof, rgrid, roofs, runnerHidden, solidAt } from './simCore';
@@ -629,7 +629,7 @@ export const outOfCharacter = (s: SimState) => s.runner.look === 'hacker' || s.t
  *  known, seen doing something odd, asleep, on a roof) the old rules hold. */
 export function checksOn(s: SimState): boolean {
   if (!s.street) return false;
-  return bare(s) || (!s.runner.sleep && !s.travel && !outOfCharacter(s) && !outfitKnown(s) && hasPart(s.runner.look, s.t));
+  return bare(s) || (!s.runner.sleep && !s.travel && !outOfCharacter(s) && !outfitKnown(s) && !!partNow(grid(s), s.runner.look, s.t));
 }
 /** Speed multiplier from needs at zero. */
 /** Light feet perk. */
