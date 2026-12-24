@@ -2397,9 +2397,14 @@ export function parkedCar(s: SimState, from: Pos): Pos {
   return near[0] ?? g.nearestWalkable(from);
 }
 
+/** Whoever would bring you a cup at this café spot right now. Not every table has somebody serving near it. */
+const waiterAt = (s: SimState, spot: SpotKind, at: Pos) => staffNear(s, spot === 'cafeIn' ? 'barista' : 'server', at) ?? staffNear(s, 'barista', at);
+/** Would sitting down here get you a cup of water: somebody serves, and it isn't your second in two hours? The mark
+ *  promises water by this same rule. */
+export const cupComing = (s: SimState, spot: SpotKind, at: Pos) => spotWait(s, 'order', at).wait <= 0 && !!waiterAt(s, spot, at);
 /** A cup of tap water from whoever is serving at this café (once in a while): true if somebody is. */
 function cupOf(s: SimState, spot: SpotKind, at: Pos): boolean {
-  const st = staffNear(s, spot === 'cafeIn' ? 'barista' : 'server', at) ?? staffNear(s, 'barista', at);
+  const st = waiterAt(s, spot, at);
   if (!st) return false;
   s.runner.needs.thirst = Math.min(100, s.runner.needs.thirst + CUP);
   toast(s, t('☕ A glass of tap water, on the house.'), st.pos, { kind: 'npc', id: st.id }, pick(s, [t('Here you go!'), t('Tap water, on the house.'), t('Anything else?')]));
@@ -2467,7 +2472,7 @@ function startIdle(s: SimState, a: Extract<Action, { kind: 'spot' }>) {
 }
 /** At a café table with a cup: the water comes with it, if somebody is serving and it isn't your second in two hours. */
 function sitWithCup(s: SimState, spot: 'cafe' | 'cafeIn', at: Pos): boolean {
-  if (spotWait(s, 'order', at).wait > 0 || !cupOf(s, spot, at)) return false;
+  if (!cupComing(s, spot, at) || !cupOf(s, spot, at)) return false;
   markUsed(s, 'order', at);
   return true;
 }

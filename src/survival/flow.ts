@@ -8,7 +8,7 @@ import { t } from './i18n';
 import { bare } from './street';
 import {
   type Action, CUP, DEALS, DURATION, type Deal, NEED_OK, type Npc, SHARE, type SimState, type SpotKind, type SpotOption, type SpotVerb, WARM,
-  bagReady, bedsOpen, cafeOpen, canAskBig, dealt, givesAgain, grid, hour, inChase, inDanger, libraryOpen, liftHolds, loopRisk, mood, noticesLeft, npcInBed, outfitGood,
+  bagReady, bedsOpen, cafeOpen, canAskBig, cupComing, dealt, givesAgain, grid, handSize, hour, huntersHere, inChase, inDanger, libraryOpen, liftHolds, loopRisk, mood, noticesLeft, npcInBed, outfitGood,
   queue, serving, shareable, spotsNear, staffOnPost,
 } from './sim';
 import { type Pos, cellOf, dist } from './world';
@@ -139,7 +139,7 @@ function person(s: SimState, n: Npc, done: string[], running: boolean): Step[] {
   return out;
 }
 
-const leftovers = (s: SimState, o: SpotOption): Step => step('leftovers', 'croissant', t('Leftovers'), t('{0} food', 35), serving(s, 'leftovers') ? '' : t('Often a no by day'), 'neutral', { kind: 'spot', ...o }, { preview: fills(s, 'hunger', 35) });
+const leftovers = (s: SimState, o: SpotOption): Step => step('leftovers', 'croissant', t('Leftovers'), t('{0} food', 35), serving(s, 'leftovers') ? t('They may say no') : t('Often a no by day'), 'neutral', { kind: 'spot', ...o }, { preview: fills(s, 'hunger', 35) });
 
 /** In danger these come first; everything else keeps its place. */
 const FIRST: Record<string, string[]> = { bin: ['hide', 'dig'], shop: ['browse'], laundry: ['dryer'], library: ['read'], shelter: ['bed'] };
@@ -164,16 +164,18 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
     case 'fountain': drink('drink'); break;
     case 'bin': {
       const inside = r.hiding, dig = near.find((q) => q.verb === 'search'), hungry = need.hunger < NEED_OK;
-      if (!inside) add(o('search'), (a) => step('search', 'bin', t('Search'), t('{0} food', 25), t('Looks odd'), 'odd', a, { preview: fills(s, 'hunger', 25) }), hungry);
+      if (!inside) add(o('search'), (a) => step('search', 'bin', t('Search'), t('Maybe {0} food', 25), t('Looks odd'), 'odd', a, { preview: fills(s, 'hunger', 25) }), hungry);
       if (!inside || running) add(o('hide'), (a) => step('hide', 'hide', t('Hide'), t('Out of sight'), t('Looks odd'), 'odd', a, { runs: true, big: true }));
-      if (dig && !dig.wait || running) add(dig ? { kind: 'spot', ...dig } : null, (a) => step('dig', 'bin', t('Search on'), t('{0} food', 25), t('May be spoiled'), 'neutral', a, { preview: fills(s, 'hunger', 25) }), hungry && (inside || !done.includes('hide')));
+      if (dig && !dig.wait || running) add(dig ? { kind: 'spot', ...dig } : null, (a) => step('dig', 'bin', t('Search on'), t('Maybe {0} food', 25), t('May be spoiled'), 'neutral', a, { preview: fills(s, 'hunger', 25) }), hungry && (inside || !done.includes('hide')));
       break;
     }
     case 'bench': rest('sit', 'sit', 'bench', t('Sit')); doze('sleep'); break;
     case 'park': rest('sit', 'relax', 'tree', t('Lie down')); doze('sleep'); break;
     case 'cafe': case 'cafeIn': {
       if (cafeOpen(s) || running) {
-        const cup = !!o('order') && need.thirst < NEED_OK, a = part ? ({ kind: 'spot', ...part } as Action) : o('sit');
+        const seat = part ?? mine.find((v) => v.verb === 'sit'), a = part ? ({ kind: 'spot', ...part } as Action) : o('sit');
+        // Water only where somebody will bring it.
+        const cup = !!seat && need.thirst < NEED_OK && cupComing(s, x.spot, seat.at);
         add(a, (q) => step('sit', 'coffee', t('Sit'), cup ? t('{0} water', CUP) : part ? t('Hunters pass by') : t('You blend in'), '', 'cover', q, { runs: true, preview: cup ? fills(s, 'thirst', CUP) : undefined }));
         const l = o('leftovers');
         if (l && (running || need.hunger < NEED_OK)) out.push(leftovers(s, l as unknown as SpotOption));
@@ -192,11 +194,11 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
       doze('nap'); break;
     case 'shelter':
       drink('sink');
-      add(o('soup'), (a) => step('soup', 'soup', t('Soup'), t('{0} food', 50), serving(s, 'soup') ? '' : t('Rare between meals'), 'neutral', a, { preview: fills(s, 'hunger', 50) }), need.hunger < NEED_OK);
-      add(o('bed'), (a) => step('bed', 'bed', t('Take a bed'), danger ? t('Safe indoors') : t('Energy, {0} an hour', HOURLY.bed), '', 'neutral', a, { runs: true, big: true, preview: fills(s, 'energy', 50) }), bedsOpen(s) && sleepy);
+      add(o('soup'), (a) => step('soup', 'soup', t('Soup'), t('{0} food', 50), serving(s, 'soup') ? t('They may say no') : t('Rare between meals'), 'neutral', a, { preview: fills(s, 'hunger', 50) }), need.hunger < NEED_OK);
+      add(o('bed'), (a) => step('bed', 'bed', t('Take a bed'), danger ? t('Safe indoors') : t('Energy, {0} an hour', HOURLY.bed), t('May be full'), 'neutral', a, { runs: true, big: true, preview: fills(s, 'energy', 50) }), bedsOpen(s) && sleepy);
       break;
     case 'phone': {
-      add(o('tip'), (a) => step('tip', 'phone', t('Fake tip'), t('Nearest hunter leaves'), t('1 in 5 traced'), 'neutral', a));
+      add(o('tip'), (a) => step('tip', 'phone', t('Fake tip'), t('Nearest hunter leaves'), t('1 in 5 traced'), 'neutral', a), huntersHere(s).some((h) => h.mode !== 'chase'));
       const j = near.find((q) => q.verb === 'jack');
       if (!j || !s.rpg || (j.wait && !running && !done.includes('jack'))) break;
       const at = (dest: number): Action => ({ kind: 'spot', at: j.at, spot: 'phone', verb: 'jack', dest });
@@ -206,7 +208,7 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
     }
     case 'board': add(o('read'), (a) => step('board', 'board', t('Read'), t('Shard clue'), '', 'neutral', a), noticesLeft(s, false, x.p)); break;
     case 'clothes': add(o('swap'), (a) => step('swap', 'shirt', t('Change'), t('New outfit'), t('Looks odd'), 'odd', a), !outfitGood(s)); break;
-    case 'clue': add(o('pickup'), (a) => step('take', 'shard', t('Take'), bare(s) ? t('The shard') : t('A shard and a hack'), '', 'neutral', a)); break;
+    case 'clue': add(o('pickup'), (a) => step('take', 'shard', t('Take'), bare(s) || s.jokers.length >= handSize(s) ? t('The shard') : t('A shard and a hack'), '', 'neutral', a)); break;
     case 'subway': add(o('go'), (a) => step('board', 'metro', t('Board'), t('Leave the district'), t('Looks odd'), 'odd', a, { runs: true, big: true })); break;
     case 'van': add(o('go'), (a) => step('van', 'van', t('Hide inside'), t('Leave the district'), t('Looks odd'), 'odd', a, { runs: true, big: true })); break;
     case 'traffic': add(o('alarm'), (a) => step('alarm', 'uplink', t('Set off alarm'), t('All eyes on the car'), t('Hunters come look'), 'neutral', a)); break;

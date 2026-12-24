@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { flowOf, loopStep, markOf, takeStep, type Thing } from './flow';
 import { CITY } from './city';
-import { BAG, DANGER, INSPECTOR, LOOP, START, bagReady, getOff, inChase, inDanger, loopRisk, mood, newSim, queue, tick, type SimState } from './sim';
+import { BAG, CUP, DANGER, INSPECTOR, LOOP, START, bagReady, getOff, inChase, inDanger, loopRisk, mood, newSim, queue, tick, type SimState } from './sim';
 import { dist } from './world';
 
 const run = (s: SimState, minutes: number) => { for (let i = 0; i < minutes * 4 && !s.result; i++) tick(s, 0.25); };
@@ -70,6 +70,36 @@ describe('one flow per thing', () => {
     expect(inChase(s)).toBe(true);
     expect(ids(s, b)).toBe('hide');
     expect(markOf(s, at(s, 'B', 'bench'))).toBeNull();
+  });
+});
+
+describe('the mark keeps its word', () => {
+  it('a café promises water exactly where somebody brings it', () => {
+    const said = { yes: 0, no: 0 };
+    for (let d = 0; d < CITY.length; d++) for (const [cell, spot] of [['C', 'cafe'], ['c', 'cafeIn']] as const) for (const p of CITY[d].grid.spots(cell)) {
+      if (said.yes > 8 && spot === 'cafe' && said.no > 3) continue;
+      const s = calm(1); s.d = d; s.npcs = s.people[d]; s.runner.look = 'cleaner'; s.t = START + 5 * 60; s.ping.next = 1e9;
+      s.runner.pos = CITY[d].grid.nearestWalkable(p);
+      run(s, 2);
+      s.runner.needs = { thirst: 30, hunger: 100, energy: 100 };
+      const x = { kind: 'spot', spot, p } as Thing, m = markOf(s, x)!, water = m.step.preview?.need === 'thirst';
+      expect(m.step.id).toBe('sit');
+      expect(m.step.gain.includes('water')).toBe(water);
+      takeStep(s, x); run(s, 8);
+      expect(s.runner.needs.thirst > 30 + CUP / 2, `${CITY[d].name} ${spot} ${p.x},${p.y}`).toBe(water);
+      said[water ? 'yes' : 'no']++;
+    }
+    expect(said.yes).toBeGreaterThan(0); expect(said.no).toBeGreaterThan(0);
+  });
+
+  it('a fake tip is only on offer while a hunter can take it, and chancy things say so', () => {
+    const s = calm(3), booth = at(s, 'T', 'phone');
+    s.hunters = [];
+    expect(ids(s, booth)).not.toBe('tip');
+    hunter(s, 'patrol');
+    expect(ids(s, booth)).toBe('tip');
+    const b = at(s, 'b', 'bin'); s.hunters = []; s.runner.needs.hunger = 30;
+    expect(markOf(s, b)!.step.gain).toBe('Maybe 25 food');
   });
 });
 

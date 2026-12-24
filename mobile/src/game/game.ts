@@ -147,8 +147,6 @@ export type TapHow = 'tap' | 'move' | 'interact';
 /** Holding the left button (QA round 7): within `stopTiles` of the hero the cursor doesn't push; from `fullTiles` on it
  *  walks at full pace. `holdMs`: how long a press must last before it steers rather than clicks. */
 export const MOUSE_HOLD = { stopTiles: 0.6, fullTiles: 3, holdMs: 220 };
-/** A hover tooltip says which button uses the thing (hover only comes from a mouse). */
-const rightClick = (tip: string) => t('🖱️ Right-click: {0}', tip);
 /** The camera leans in the busier you are (owner, Dec 2026): standing, walking, something glowing in reach, doing something. */
 export const ENGAGE_ZOOM = { stand: 1, walk: 1.06, glow: 1.1, busy: 1.2, inMs: 700, outMs: 1100 };
 /** The next district on the shortest walk from `from` to `to` (roads between districts), or null if none. */
@@ -218,7 +216,7 @@ export function orderNearby<T extends { key: string; d: number; rank: number }>(
 export type ActTarget = Thing & { d: number };
 /** The mark's words for the walk to a goal waiting on your GPS (decision 138). */
 const goalStep = (): Step => ({ id: 'goal', icon: 'pin', word: t('Walk on'), gain: t('They are waiting'), loss: '', seen: 'neutral', action: null });
-export type GameMark = Mark & { /** What it sits on; null on the metro, where it is the way out. */ on: Thing | { kind: 'goal'; at: Pos } | null };
+export type GameMark = Mark & { /** What it sits on; null on the metro, where it is the way out. */ on: Thing | { kind: 'goal'; at: Pos } | null; /** There because the mouse points at it. */ hover?: boolean };
 
 /** Where your outfit fits right now, for the dock's hint line (acting in the normal game). */
 const PART_WHERE: Record<PartPlace, string> = localize({
@@ -394,7 +392,7 @@ export class Game {
     b.register({ kind: 'chase', active: () => levelBusy(this.s) === 'chase' || (!!this.alert && this.frameNow < this.alert.until), calmMs: LEVEL_CALM_MS });
     b.register({ kind: 'chat', active: () => !!this.s.talk, calmMs: LEVEL_CALM_MS, yieldsTo: ['chase'] });
     b.register({ kind: 'sleep', active: () => !!this.s.runner.sleep, yieldsTo: ['chase'] });
-    b.register({ kind: 'menu', active: () => this.settingsOpen || this.logOpen || this.jOpen || (this.mapOpen && !this.s.travel), calmMs: MENU_CALM_MS });
+    b.register({ kind: 'menu', active: () => this.paused() && !this.lvl, calmMs: MENU_CALM_MS });
     b.register({ kind: 'newday', active: () => !!this.dayCard, want: () => this.dayPending !== null, open: (now) => this.cues.openDayCard(now), priority: BUSY_PRIORITY.newday });
     b.register({ kind: 'levelup', active: () => !!this.lvl, want: () => (this.s.rpg?.picks ?? 0) > 0, open: (now) => this.openLevelUp(now), priority: BUSY_PRIORITY.levelup });
     b.register({ kind: 'draft', active: () => false, want: () => !!this.s.draft && this.draftShown !== this.s.draft, open: () => { this.draftShown = this.s.draft; this.openJokers(); }, priority: BUSY_PRIORITY.draft });
@@ -530,28 +528,51 @@ export class Game {
     const s = this.s, me = tileToCell(s.runner.pos), ms = toScreen(this.view, me.x, me.y);
     return onRoof(s) ? { x: ms.x, y: ms.y - storeysAt(roofs(s), s.runner.pos) * this.view.tw * 0.2 } : ms;
   }
-  /** The pointer moved over the city (null: it left). Returns the tooltip for what's under it, and whether it's pressable. */
-  hover(pt: { x: number; y: number } | null): { tip: string | null; pointer: boolean } {
-    this.hoverPt = pt;
+  /** The pointer moved over the city (null: it left). Says whether a click does something there; what it does is on the
+   *  mark (`shown`). */
+  hover(pt: { x: number; y: number } | null): { pointer: boolean } {
+    const was = this.hoverSig;
+    this.hoverPt = pt; this.hoverCache.at = -1e9;
+    const m = this.hoverMark(), h = pt && !m ? this.hoverHit() : null;
+    this.hoverSig = !m ? '' : `${!m.on ? '' : m.on.kind === 'goal' ? 'goal' : thingKey(m.on)}|${m.step.id}`;
+    if (this.hoverSig !== was) this.emit();
+    return { pointer: !!m || (h?.kind === 'rival' && h.reach) };
+  }
+  private hoverSig = '';
+  private hoverCache: { at: number; m: GameMark | null } = { at: -1e9, m: null };
+  /** The mark on whatever the mouse points at, near or far: what a right click there would do. Null where it does nothing
+   *  of its own, on hunters and the crew (they glow, they say nothing: owner), and while a held button steers. */
+  private hoverMark(now = this.frameNow): GameMark | null {
+    const c = this.hoverCache;
+    if (now - c.at < 100 && now >= c.at) return c.m;
+    c.at = now; c.m = null;
+    const pt = this.hoverPt, s = this.s;
+    if (!pt || this.overview || this.breakout || this.held || !this.started || this.screen !== 'none' || s.result || s.travel || inputLocked(s) || this.heroUnder(pt)) return null;
     const h = this.hoverHit();
-    if (!h) return { tip: null, pointer: false };
-    // Hunters and the crew glow but say nothing (owner): you read them, you don't use them.
-    if (h.kind === 'hunter') return { tip: null, pointer: false };
-    if (h.kind === 'rival') return { tip: null, pointer: h.reach };
-    if (h.kind === 'npc') {
-      const n = this.s.npcs[h.id];
-      const who = n.staff ? (n.staff.job === 'barista' ? t('Barista') : t('Server')) : LOOK[n.role][1].replace(/ \(.*\)/, '');
-      return this.tipFor({ kind: 'npc', id: h.id }, who, h.reach);
-    }
-    const title = (SPOT_TITLE[h.spot] ?? t('✋ Here')).split(' ').slice(1).join(' ');
-    return this.tipFor(this.spotThing(h), title, h.reach);
+    if (h?.kind === 'hunter' || h?.kind === 'rival') return null;
+    const on = (x: Thing): GameMark | null => { const m = markOf(s, x); return m && { ...m, on: x, hover: true }; };
+    const goal = this.goalUnder(pt, h?.kind === 'npc' ? h.id : null);
+    if (goal) return (c.m = { step: goalStep(), left: 0, progress: null, on: { kind: 'goal', at: goal.at }, hover: true });
+    if (h?.kind === 'npc') return (c.m = on({ kind: 'npc', id: h.id }));
+    const floor = () => { const x = this.floorThing(this.tileAt(pt.x, pt.y)); return x && this.floorInReach(x) ? on(x) : null; };
+    return (c.m = (h?.obj && on(this.spotThing(h))) || (h ? floor() : null));
   }
-  /** The tooltip: the same words the mark would show there. */
-  private tipFor(x: Thing, title: string, reach: boolean): { tip: string | null; pointer: boolean } {
-    const m = markOf(this.s, x)?.step;
-    if (!m) return { tip: title, pointer: false };
-    return { tip: rightClick(`${m.word} · ${title}${m.gain ? ` · + ${m.gain}` : ''}${m.loss ? ` · − ${m.loss}` : ''}${reach ? '' : t(' (walk over)')}`), pointer: true };
+  /** The one mark on screen: on what the mouse points at, else on what Act would do. */
+  shown(now = this.frameNow): GameMark | null { return this.hoverMark(now) ?? this.mark(now); }
+  /** A click on your own hero does what the mark says. */
+  private heroUnder(pt: { x: number; y: number }) {
+    const ms = this.meOnScreen(), scale = this.view.tw / 64;
+    return Math.hypot(ms.x - pt.x, ms.y - 14 * scale - pt.y) < 18 * scale && !!this.mark() && (onRoof(this.s) || !fenceHop(this.s, cellOf(this.tileAt(pt.x, pt.y))));
   }
+  /** The goal waiting on your GPS (decision 138), if its pin or the friend waiting there is under this point. */
+  private goalUnder(pt: { x: number; y: number }, npc: number | null) {
+    const goal = gpsGoal(this.s), v = this.view;
+    if (!goal || goal.live) return null;
+    const gc = tileToCell(goal.at), gp = toScreen(v, gc.x, gc.y);
+    return (npc !== null && npc === goal.npc) || Math.hypot(gp.x - pt.x, gp.y - v.tw * 0.3 - pt.y) < Math.max(26, 30 * v.tw / 64) ? goal : null;
+  }
+  /** Your part is taken up from close by; a lawn or a room from anywhere. */
+  private floorInReach(x: Extract<Thing, { kind: 'spot' }>) { return x.spot !== 'part' || bare(this.s) || dist(x.p, this.s.runner.pos) < 4; }
   private spotThing(h: { p: Pos; spot: string; obj?: HitObj }): Thing {
     return { kind: 'spot', p: h.p, spot: h.spot, ref: h.obj && { spot: h.obj.spot, p: h.obj.p, dest: h.obj.dest } };
   }
@@ -560,7 +581,7 @@ export class Game {
     const s = this.s, out: Glow[] = [];
     if (!this.started || this.screen !== 'none' || s.result || s.travel || inputLocked(s) || this.overview) return out;
     const W = NEON.rim;
-    const tm = this.mark(now)?.on;
+    const tm = this.hoverMark(now) ? null : this.mark(now)?.on;
     if (tm?.kind === 'npc') out.push({ kind: 'npc', id: tm.id, col: W, k: 0.9 });
     else if (tm?.kind === 'spot') out.push({ kind: 'spot', p: tm.p, shape: this.shapeOf(tm.ref), col: W, k: 0.9 });
     const h = this.hoverHit();
@@ -817,7 +838,7 @@ export class Game {
    *  or uses whatever is under it; a mouse splits the two, left click 'move' only goes there (a fence hopped, a dumpster
    *  peeked out of, a GPS goal walked to: all ways of going) and right click 'interact' only uses what's there (a person,
    *  an object, the floor's own spot, your crew, you), never walking on bare ground. A finger that taps a thing the mark is
-   *  not on yet walks up to it and puts the mark there; the next tap takes the step. A mouse has read it in the tooltip. */
+   *  not on yet walks up to it and puts the mark there; the next tap takes the step. A mouse has read it on the hover mark. */
   tap(sx: number, sy: number, how: TapHow = 'tap') {
     const s = this.s;
     if (s.travel?.loop && this.started && how !== 'move') { this.act(); return; }
@@ -840,8 +861,7 @@ export class Game {
     const g = rgrid(s), view = this.view;
     const scale = view.tw / 64;
     // Your own hero: whatever the mark is on (the same as Act).
-    const ms = this.meOnScreen();
-    if (use && Math.hypot(ms.x - sx, ms.y - 14 * scale - sy) < 18 * scale && this.mark() && (onRoof(s) || !fenceHop(s, cellOf(this.tileAt(sx, sy))))) { this.act(); return; }
+    if (use && this.heroUnder({ x: sx, y: sy })) { this.act(); return; }
     // One of the crew: a shout, if they're in earshot (no walk).
     const crew = !use ? null : drawnRivals.map((x) => ({ id: x.id, d: Math.hypot(x.x - sx, x.y - 14 * scale - sy) })).filter((x) => x.d < 22 * scale).sort((a, b) => a.d - b.d)[0];
     if (crew && this.shout(crew.id)) return;
@@ -850,18 +870,13 @@ export class Game {
       .map((x) => ({ n: s.npcs[x.id], d: Math.hypot(x.x - sx, x.y - 14 * scale - sy) }))
       .filter((x) => x.n && x.d < 22 * scale));
     // A goal waiting on your GPS (decision 138): tap its pin, or the friend waiting there, and you walk on together.
-    const goal = gpsGoal(s);
-    if (goal && !goal.live) {
-      const gc = tileToCell(goal.at), gp = toScreen(view, gc.x, gc.y);
-      if ((hit && hit.n.id === goal.npc) || Math.hypot(gp.x - sx, gp.y - view.tw * 0.3 - sy) < Math.max(26, 30 * scale)) {
-        this.walkToGoal(goal.at); return;
-      }
-    }
+    const goal = this.goalUnder({ x: sx, y: sy }, hit?.n.id ?? null);
+    if (goal) { this.walkToGoal(goal.at); return; }
     if (hit && use) { this.use({ kind: 'npc', id: hit.n.id }, go); return; }
     // A left click on a person walks up to them, no chat.
     if (hit) { this.approach(hit.n.pos); this.emit(); return; }
     // The object drawn where you tapped (QA, Dec 2026): a ladder's rails, a bin's body, a booth's glass, not the cell below.
-    // A mouse is precise: it uses what its hover tooltip names (the hover's tighter pad), not a fingertip's reach.
+    // A mouse is precise: it uses what its hover mark is on (the hover's tighter pad), not a fingertip's reach.
     const obj = this.objectUnder({ x: sx, y: sy }, (how === 'tap' ? HIT_PAD.tap : HIT_PAD.hover) * scale);
     const p = this.tileAt(sx, sy);
     if (!g.inBounds(p) && !obj) return;
@@ -883,7 +898,7 @@ export class Game {
     if (!g.inBounds(p)) return;
     // The floor's own spots (a lawn, a room, your part): nothing to point at, so the tile stands for it.
     const floor = !use ? null : this.floorThing(p);
-    if (floor && (floor.spot !== 'part' || bare(s) || dist(floor.p, s.runner.pos) < 4)) { this.use(floor, go); return; }
+    if (floor && this.floorInReach(floor)) { this.use(floor, go); return; }
     // A fence: run into it and hop over (owner, Dec 2026).
     const hop = onRoof(s) ? null : fenceHop(s, cellOf(p));
     if (hop) { queue(s, { kind: 'spot', ...hop }); this.pointAt(hop.land!); if (this.speed === 0) this.speed = 1; this.emit(); return; }
@@ -913,7 +928,7 @@ export class Game {
     for (const spot of kinds) { const x = { kind: 'spot' as const, spot, p }; if (markOf(this.s, x)) return x; }
     return null;
   }
-  /** Pointed at a thing: take its next step if the mark is already on it (or a mouse read the tooltip), else walk up to it
+  /** Pointed at a thing: take its next step if the mark is already on it (or a mouse pointed at it), else walk up to it
    *  and put the mark there. */
   private use(x: Thing, walk: boolean) {
     const on = this.mark()?.on;
@@ -936,7 +951,7 @@ export class Game {
     if (!this.started || this.s.result || this.paused()) return;
     this.settingsOpen = true; this.emit();
   }
-  closeSettings() { if (!this.settingsOpen) return; sfx.sfx('close'); this.settingsOpen = false; this.emit(); }
+  closeSettings() { if (!this.settingsOpen) return; sfx.sfx('close'); this.settingsOpen = false; this.cues.replayDayCard(this.frameNow); this.emit(); }
   setControls(c: Controls) {
     if (this.settings.controls === c) return;
     this.input.setLayout(c);
@@ -1146,8 +1161,9 @@ export class Game {
     else if (x.kind === 'rival') at = body(drawnRivals, x.id);
     else {
       const pts = this.shapeOf(x.ref)?.flat();
-      // The floor's own spots (a lawn, a room, your part) are where you stand: the mark sits over your head.
-      const me = this.meOnScreen();
+      // The floor's own spots (a lawn, a room, your part) are where you stand: the mark sits over your head, or by the
+      // mouse that points at them.
+      const me = m.hover && this.hoverPt ? { x: this.hoverPt.x, y: this.hoverPt.y + 28 * scale } : this.meOnScreen();
       at = pts?.length ? { x: (Math.min(...pts.map((p) => p.x)) + Math.max(...pts.map((p) => p.x))) / 2, y: Math.min(...pts.map((p) => p.y)) } : { x: me.x, y: me.y - 40 * scale };
     }
     return at;
@@ -1883,6 +1899,8 @@ export class Game {
     // Whatever you are doing or about to do counts as known.
     this.knowAction(r.current?.action); r.queue.forEach((a) => this.knowAction(a));
     if (s.jokers.length && this.jOpen) this.knowTip('joker');
+    // An open menu is a busy state: no tip comes up behind it.
+    if (this.paused()) return;
     // Let the crew scatter first (decision 154): no tip freezes the street while they run.
     // The day's goal goes first: no tip over the day card, nor while it waits only for the street to settle.
     if (this.breakout || now < this.tipsAfter || this.dayCard || (this.dayPending !== null && !this.busy.current())) return;
@@ -2029,6 +2047,13 @@ export class Game {
     this.last = now;
     // Paused mid-shot (setting off, arriving): the shot waits where it is.
     if (this.onHold()) { if (this.departFx) this.departFx.t0 += gap; if (this.arriveFx) this.arriveFx.t0 += gap; }
+    // Behind an open menu everything timed waits too: the opening and its countdown, the day card, what people say.
+    if (this.paused()) {
+      if (this.breakout) this.breakout.t0 += gap;
+      this.hideoutSet.t0 += gap; this.introT0 += gap;
+      if (this.alert && now - gap < this.alert.until) this.alert.until += gap;
+      this.cues.hold(gap);
+    }
     const s = this.s;
     if (s.spotted && s.spotted !== this.alertFor) {
       this.alertFor = s.spotted;
@@ -2278,7 +2303,7 @@ export class Game {
     this.view.calm = this.reducedMotion;
     this.view.stage = this.stageNow();
     this.view.scene = sceneFor(this.screen, this.started);
-    const mk = this.mark(now)?.on, wc = this.worldClock(now, this.dt);
+    const hv = this.hoverMark(now), mk = hv ? null : this.mark(now)?.on, wc = this.worldClock(now, this.dt);
     setGlows(this.glowsNow(now));
     setPin(this.pinShown());
     drawWorld(ctx, this.view, this.s, wc.now, wc.dt, this.bubbles, mk && (mk.kind === 'goal' ? mk.at : thingPos(this.s, mk)), this.tip ? this.tip.at() : null, this.liveWaypoints(this.clk.now()));

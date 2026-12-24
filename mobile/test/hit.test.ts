@@ -85,11 +85,12 @@ describe('objects, not their tiles', () => {
     expect(g.mark()).toMatchObject({ on: { kind: 'spot', spot: 'ladder' }, step: { id: 'climb', word: 'Climb' }, left: 0 });
   });
 
-  it('hovering the rails names the ladder and glows round the ladder itself, not the cell at its foot', () => {
+  it('hovering the rails puts the mark on the ladder and glows round the ladder itself, not the cell at its foot', () => {
     const l = atLadder();
     const o = objectsFor(staticObjects(district(g.s), roofs(g.s)), false, -1).find((x) => x.spot === 'ladder' && x.dest === l.id)!;
     const pt = midLadder(o);
-    expect(g.hover(pt).tip).toMatch(/Climb · Ladder/);
+    expect(g.hover(pt).pointer).toBe(true);
+    expect(g.shown()).toMatchObject({ hover: true, on: { spot: 'ladder' }, step: { word: 'Climb' } });
     // The glow's outline spans the ladder's height on screen (a cell outline is a flat diamond, half a cell tall).
     const glows = (g as unknown as { glowsNow(now: number): { kind: string; shape?: { x: number; y: number }[][] }[] }).glowsNow(clk.t);
     const sh = glows.find((x) => x.kind === 'spot' && x.shape)?.shape;
@@ -192,14 +193,16 @@ describe('mouse controls (QA round 7): left click moves, right click uses', () =
   it('a right click on a bin takes its next step: search while you are hungry, else hide', () => {
     const { pt } = atBin();
     g.s.runner.needs.hunger = 40;
-    expect(g.hover(pt).tip).toMatch(/Right-click: Search · /);
+    g.hover(pt);
+    expect(g.shown()?.step.id).toBe('search');
     clk.advance(STEP_GUARD_MS + 100, g);
     g.tap(pt.x, pt.y, 'interact');
     expect(g.s.runner.queue[0]).toMatchObject({ kind: 'spot', verb: 'search' });
-    // Full: nothing to search for, so hiding is all that's left, and the tooltip says so.
+    // Full: nothing to search for, so hiding is all that's left, and the mark says so.
     g.s.flow = null; g.s.runner.queue = []; g.s.runner.current = null; g.s.runner.needs.hunger = 100;
-    expect(g.hover(pt).tip).toMatch(/Right-click: Hide · /);
-    clk.advance(200, g); g.mark();
+    clk.advance(200, g); g.hover(pt);
+    expect(g.shown()?.step.id).toBe('hide');
+    g.mark();
     clk.advance(STEP_GUARD_MS + 100, g);
     g.tap(pt.x, pt.y, 'interact');
     expect(g.s.runner.queue[0]).toMatchObject({ kind: 'spot', verb: 'hide' });
@@ -271,9 +274,26 @@ describe('mouse controls (QA round 7): left click moves, right click uses', () =
     expect(Math.hypot(g.s.runner.pos.x - at.x, g.s.runner.pos.y - at.y)).toBeLessThan(0.1);
   });
 
-  it('the hover tooltip says to right-click', () => {
-    const l = atLadder();
-    const o = objectsFor(staticObjects(district(g.s), roofs(g.s)), false, -1).find((x) => x.spot === 'ladder' && x.dest === l.id)!;
-    expect(g.hover(midLadder(o)).tip).toMatch(/^🖱️ Right-click: Climb · Ladder/);
+  it('pointing at something far away puts the mark on it, and a right click there does just that', () => {
+    const { bin, pt } = atBin();
+    g.s.runner.needs.hunger = 100;
+    const nm = grid(g.s), far = nm.FLOOR.find((p) => { const d = Math.hypot(p.x - bin.p.x, p.y - bin.p.y); return d > 22 && d < 27 && nm.path(p, nm.nearestWalkable(bin.p)).length > 0; })!;
+    g.s.runner.pos = { ...far }; clk.advance(1500, g);
+    const top = silhouette(g.view, bin)[0], at = { x: top.reduce((a, q) => a + q.x, 0) / top.length, y: top.reduce((a, q) => a + q.y, 0) / top.length };
+    expect(at).not.toEqual(pt);
+    const own = g.mark();
+    expect(own?.on?.kind === 'spot' && own.on.p.x === bin.p.x && own.on.p.y === bin.p.y).toBe(false);
+    g.hover(at);
+    expect(g.shown()).toMatchObject({ hover: true, on: { spot: 'bin', p: bin.p }, step: { id: 'hide' } });
+    // It sits on the bin, not on you, and what Act would do is unchanged.
+    expect(Math.abs(g.markAt(g.shown()!)!.x - at.x)).toBeLessThan(g.view.tw / 2);
+    expect(g.mark()?.on).toEqual(own?.on);
+    g.tap(at.x, at.y, 'interact');
+    expect(g.s.runner.queue[0]).toMatchObject({ kind: 'spot', verb: 'hide' });
+    // The mouse leaves, or a controller takes over: the mark goes back to what is near.
+    g.hover(null);
+    expect(g.shown()?.hover).toBeUndefined();
+    g.hover(at); g.noteInput({ kind: 'pad', fresh: true });
+    expect(g.shown()?.hover).toBeUndefined();
   });
 });

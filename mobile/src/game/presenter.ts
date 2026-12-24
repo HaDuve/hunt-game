@@ -268,6 +268,14 @@ export class Presenter {
     this.snd.heartbeat(); this.snd.boom(0.5); this.snd.buzz([30, 60, 30]);
     this.host.emit();
   }
+  /** A menu is open: the day card and what people say wait `ms` longer. */
+  hold(ms: number) {
+    if (this.dayCard) this.dayCard.at += ms;
+    for (const b of this.bubbles) { if (b.at !== undefined) b.at += ms; b.until += ms; }
+    for (const q of this.saysLater.values()) q.at += ms;
+  }
+  /** Back from the settings: a day card that was up comes in again, so you get to read it. */
+  replayDayCard(now: number) { if (this.dayCard) this.dayCard = { ...this.dayCard, id: this.host.nextId(), at: now }; }
   runDayCard(now: number) {
     if (this.dayCard && now - this.dayCard.at >= DAY_CARD_MS) {
       this.dayCard = null;
@@ -311,10 +319,10 @@ export class Presenter {
       if (e.kind === 'joker') { this.snd.glitch(); this.snd.whoosh(0.7); this.pulseFx('joker'); }
     }
     this.rewards(now);
-    if (s.ping.warned && !s.travel && this.host.speed > 0 && now - p.tick > 2000) { this.snd.clock(); p.tick = now; }
+    if (s.ping.warned && !s.travel && this.host.speed > 0 && !this.host.paused() && now - p.tick > 2000) { this.snd.clock(); p.tick = now; }
     const empty = (Object.keys(s.runner.needs) as Need[]).some((k) => s.runner.needs[k] <= 0);
     this.host.flags.starving = empty && !s.result;
-    if (empty && this.host.speed > 0 && now - p.heart > 1700) { this.snd.heartbeat(); p.heart = now; }
+    if (empty && this.host.speed > 0 && !this.host.paused() && now - p.heart > 1700) { this.snd.heartbeat(); p.heart = now; }
     this.prev = p;
   }
   /** Answers every reward the rules queued since the last frame (decision 170): a pop where it was earned, a chime that

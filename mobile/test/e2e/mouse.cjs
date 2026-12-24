@@ -31,7 +31,8 @@ const [dir, out] = process.argv.slice(2);
     const g = window.__game;
     for (let y = 120; y < b.h - 160; y += 12) for (let x = 200; x < b.w - 200; x += 12) {
       const h = g.hover({ x, y });
-      if (want === 'npc' ? /Chat/.test(h.tip || '') : want === 'thing' ? h.tip && h.pointer : !h.tip && !h.pointer && g.s.runner && Math.hypot(x - b.w / 2, y - b.h / 2) > 150) return { x, y, tip: h.tip };
+      const m = g.shown(), word = m?.hover ? m.step.word : null;
+      if (want === 'npc' ? word === 'Chat' : want === 'thing' ? word : !word && !h.pointer && g.s.runner && Math.hypot(x - b.w / 2, y - b.h / 2) > 150) { g.hover(null); return { x, y, word }; }
     }
     return null;
   }, [box, want]);
@@ -39,15 +40,15 @@ const [dir, out] = process.argv.slice(2);
   // A person on screen: left click walks to them (no chat), right click chats (a stranger's only action).
   await freeze(true);
   let hit = await scan('npc') || await scan('thing');
-  res.hoverTip = hit?.tip;
+  res.hoverMark = hit?.word;
   await p.mouse.move(box.x + hit.x, box.y + hit.y); await wait(400);
-  await p.screenshot({ path: `${out}/0-hover-tooltip.png` });
+  await p.screenshot({ path: `${out}/0-hover-mark.png` });
   await p.mouse.click(box.x + hit.x, box.y + hit.y); await wait(100);
   res.leftClickMenu = await menu();
   res.leftClickQueue = await G(() => window.__game.s.runner.queue.map((q) => q.kind).join());
   await freeze(true);
   hit = await scan('npc') || await scan('thing');
-  res.rightTip = hit?.tip;
+  res.rightMark = hit?.word;
   await G(() => { window.__ctx = null; window.addEventListener('contextmenu', (e) => { setTimeout(() => { window.__ctx = e.defaultPrevented; }); }, { once: true }); });
   await p.mouse.click(box.x + hit.x, box.y + hit.y, { button: 'right' }); await wait(100);
   res.rightClickMenu = await menu();
