@@ -1,7 +1,7 @@
 // Roofs (decision 174): the layout rules, and the sim rules that ride on them.
 import { describe, expect, it } from 'vitest';
 import { CITY, EDGE } from './city';
-import { CABLE_HANG, CABLE_MAST, LADDER_GAP, ROOF, cableAt, islandAt, roofsOf, storeysAt } from './roofs';
+import { CABLE_HANG, CABLE_MAST, LADDER_GAP, ROOF, SMALL, cableAt, islandAt, roofsOf, storeysAt } from './roofs';
 import { DRONE, newSim, onRoof, queue, roofHeat, roofOptions, roofs, tick, grid, huntersHere, spotsNear, type SimState } from './sim';
 import { dist } from './world';
 
@@ -13,7 +13,7 @@ const climbUp = (s: SimState) => {
   s.runner.pos = { ...l.foot }; s.runner.path = []; s.runner.z = 0;
   const o = roofOptions(s, s.runner.pos, 2).find((x) => x.verb === 'climb')!;
   queue(s, { kind: 'spot', ...o });
-  run(s, 3);
+  run(s, ROOF.climb + 2);
   return l;
 };
 
@@ -52,9 +52,19 @@ describe('roof layout (decision 174)', () => {
       for (let k = 0; k < R.h.length; k++) if (R.h[k]) { cells++; if (up[R.island[k]]) reach++; }
     }
     expect(ladders / blocks).toBeLessThan(1.05); // was 1.32 before decision 181
-    expect(close / ladders).toBeLessThan(0.05); // 46% stood within 2 cells of another before
-    // Without leaps between roofs (decision 209) a roof needs its own ladder or a cable: 97% of the area before, 70% now.
-    expect(reach / cells).toBeGreaterThan(0.65);
+    expect(close).toBeLessThanOrEqual(4); // in the whole city: two pairs; 46% stood within 2 cells of another before
+    // Without leaps between roofs (decision 209) a roof needs its own ladder or a cable: 97% of the area before, 70% then, 63% without ladders on small buildings (decision 211).
+    expect(reach / cells).toBeGreaterThan(0.6);
+  });
+
+  it('puts no ladder on a small building (decision 211)', () => {
+    for (const d of CITY) {
+      const R = roofsOf(d);
+      for (const l of R.ladders) {
+        const st = R.h[l.cell.y * R.CW + l.cell.x], cells = R.island.filter((i) => i === l.island).length;
+        expect(st, `${d.key} ladder ${l.id}`).toBeGreaterThanOrEqual(cells === 1 ? SMALL.lone : SMALL.storeys);
+      }
+    }
   });
 
   it('never strands you: every island a ladder, leap or cable reaches has a way back down', () => {
@@ -107,9 +117,26 @@ describe('roofs in play (decision 174)', () => {
     // Back down the same ladder.
     const down = roofOptions(s, s.runner.pos, 3).find((o) => o.verb === 'descend')!;
     queue(s, { kind: 'spot', ...down });
-    run(s, 3);
+    run(s, ROOF.climb + 2);
     expect(onRoof(s)).toBe(false);
     expect(grid(s).walkable(s.runner.pos)).toBe(true);
+  });
+
+  it('a climb takes five times what it did, and grip.exe takes all of that back (decision 211)', () => {
+    const mins = (gloves: boolean) => {
+      const s = newSim(3);
+      calm(s);
+      if (gloves) s.buffs = { gloves: s.t + 180 };
+      const l = roofs(s).ladders[0];
+      s.runner.pos = { ...l.foot }; s.runner.path = [];
+      queue(s, { kind: 'spot', ...roofOptions(s, l.foot, 2).find((x) => x.verb === 'climb')! });
+      const t0 = s.t;
+      for (let i = 0; i < 200 && !onRoof(s); i++) tick(s, 0.1);
+      return s.t - t0;
+    };
+    const plain = mins(false), hacked = mins(true);
+    expect(plain).toBeGreaterThan(4.5); expect(plain).toBeLessThan(5.6);
+    expect(hacked).toBeGreaterThan(0.8); expect(hacked).toBeLessThan(1.5);
   });
 
   it('warns after two hours up and sends a drone that zaps you within eight', () => {

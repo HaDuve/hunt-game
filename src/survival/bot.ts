@@ -6,6 +6,7 @@ import {
   Action, CLUES, Joker, Npc, revealing, districtLight, nightK, torchOn, SimState, rumoured, spotsNear, spotWait, fenceHop, SpotVerb, pickJoker, useJoker, exitOpen, grid, hour, huntersHere, mood, newSim, outOfCharacter, queue, tick, START, DAY, SURVIVE_DAYS, outfitKnown,
   serving, MIN_PER_SEC, SLEEP_FF, IDLE_FF, onRoof, roofOptions, roofHeat, peek, streetSide,
   bagReady, getOff, inChase, loopOrder, loopRisk, NEED_OK,
+  setSprint,
 } from './sim';
 import { markOf, takeStep } from './flow';
 import { CITY, District, GATE_CELL, Side } from './city';
@@ -157,6 +158,8 @@ function think(s: SimState, m: Mind, stats: RunStats) {
     return true;
   };
   const chasers = huntersHere(s).filter((h) => h.mode === 'chase');
+  // Sprint for as long as anyone is after you, like a player holding the button down.
+  setSprint(s, chasers.length > 0);
   if (chasers.some((h) => dist(h.pos, r.pos) < 12)) { if (!use('smoke') && !use('flashbang') && !use('adrenaline') && !use('caltrops')) use('blackout'); }
   // The owner's QA-round jokers (jokers.ts), played the way a player who reads the card would.
   const nd = r.needs;

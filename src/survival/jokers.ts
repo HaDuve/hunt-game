@@ -64,7 +64,7 @@ export const JOKER_DEFS: Record<Joker, JokerDef> = localize({
   mask: { icon: '👁', name: JOKER_NAME.mask, short: 'Hard to pick out', text: 'For 1 h, while disguised, hunters notice you from 40% less far.', group: 'hide', tag: 'ghost', rarity: 1, mins: 60 },
   coldtrail: { icon: '🧊', name: JOKER_NAME.coldtrail, short: 'Wanted stars gone', text: 'Every wanted star drops, and every hunter here forgets any suspicion of you.', group: 'hide', tag: 'ghost', rarity: 2 },
 
-  gloves: { icon: '🧤', name: JOKER_NAME.gloves, short: 'Climb twice as fast', text: 'For 3 h you climb ladders in half the time.', group: 'parkour', tag: 'runner', rarity: 0, mins: 180 },
+  gloves: { icon: '🧤', name: JOKER_NAME.gloves, short: 'Climb five times as fast', text: 'For 3 h you climb ladders five times as fast.', group: 'parkour', tag: 'runner', rarity: 0, mins: 180 },
   zipclip: { icon: '🧗', name: JOKER_NAME.zipclip, short: 'Cables, no cooldown', text: 'For 3 h cables never need to cool down, and you ride them twice as fast.', group: 'parkour', tag: 'runner', rarity: 1, mins: 180 },
   dronejam: { icon: '🛸', name: JOKER_NAME.dronejam, short: 'No drones on the roofs', text: 'For 3 h roof heat stays at zero: no drone comes for you up there.', group: 'parkour', tag: 'tech', rarity: 1, mins: 180 },
   springs: { icon: '👟', name: JOKER_NAME.springs, short: 'More breath to sprint', text: 'Tunes your stride for 3 h: half again as much breath, and it comes back twice as fast.', group: 'parkour', tag: 'runner', rarity: 0, mins: 180 },
@@ -115,7 +115,7 @@ export const JOKER_FX = {
   gift: { range: 20 },
   coffee: { patience: 2 },
   mask: { notice: 0.6 },
-  gloves: { k: 0.5 },
+  gloves: { k: 0.2 },
   zipclip: { speed: 2 },
   springs: { breath: 1.5, recover: 2 },
   datatape: { level: 0.75 },

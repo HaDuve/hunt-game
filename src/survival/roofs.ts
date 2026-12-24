@@ -26,8 +26,8 @@ export type Roofs = {
 
 /** Gameplay numbers for roofs. */
 export const ROOF = {
-  /** Game minutes to climb a ladder (up or down); hunters are slower. */
-  climb: 1, hunterClimb: 2,
+  /** Game minutes to climb a ladder (up or down); hunters are slower. Five times what it was (decision 211). */
+  climb: 5, hunterClimb: 10,
   /** Cable ride speed (tiles per game minute) and how long a cable stays hot after a ride. */
   cableSpeed: 9, cableCool: 30,
   /** Tiles from a roof's edge that someone in the street can see onto. */
@@ -44,6 +44,8 @@ const LADDERS = [0.2, 0.62, 0.88];
 export const LADDER_GAP = 20;
 /** Roof groups (neighbours over a one-cell gap) this many cells or bigger always get a ladder. */
 const MIN_GROUP = 2;
+/** Small buildings get no ladder (decision 211): under `storeys` high, or a roof of one cell under `lone` storeys. */
+export const SMALL = { storeys: 2, lone: 4 };
 
 const inBlock = (x: number, y: number, CW: number, CH: number) =>
   x >= EDGE && y >= EDGE && x < CW - EDGE && y < CH - EDGE && (x - EDGE) % 4 !== 0 && (y - EDGE) % 4 !== 0;
@@ -115,12 +117,15 @@ export function roofsOf(d: Src): Roofs {
   const laddered = new Set<number>();
   const spaced = (l: Ladder) => ladders.every((o) => dist(o.foot, l.foot) >= LADDER_GAP);
   const take = (l: Ladder) => { ladders.push({ ...l, id: ladders.length }); laddered.add(root(l.island)); };
+  const cellsOf = new Int32Array(islands);
+  for (let k = 0; k < h.length; k++) if (h[k]) cellsOf[island[k]]++;
+  const small = (c: Pos) => { const st = h[c.y * CW + c.x]; return st < SMALL.storeys || (cellsOf[island[c.y * CW + c.x]] === 1 && st < SMALL.lone); };
   const spare: Ladder[] = [];
   for (const [k, cells] of [...blocks].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
     const [bx, by] = k.split(',').map(Number), r = hash(bx, by, 900 + d.kind);
     const want = r < LADDERS[0] ? 0 : r < LADDERS[1] ? 1 : r < LADDERS[2] ? 2 : 3;
     const cands: Ladder[] = [];
-    for (const c of cells) for (const face of ['S', 'E'] as const) {
+    for (const c of cells) if (!small(c)) for (const face of ['S', 'E'] as const) {
       const nx = c.x + (face === 'E' ? 1 : 0), ny = c.y + (face === 'S' ? 1 : 0);
       if (roof(nx, ny) || !OPEN(rows[ny]?.[nx])) continue;
       const u = 2 + Math.floor(hash(c.x, c.y, face === 'S' ? 901 : 902) * 4);
@@ -140,8 +145,8 @@ export function roofsOf(d: Src): Roofs {
     }
     spare.push(...cands);
   }
-  // Every roof group of two cells or more still without a way up gets one ladder (spaced out if it can be); a lone
-  // one-cell kiosk roof may stay out of reach.
+  // Every roof group of two cells or more still without a way up gets one ladder (spaced out if it can be); a
+  // small building stays out of reach.
   const size = new Int32Array(islands);
   for (let k = 0; k < h.length; k++) if (h[k]) size[root(island[k])]++;
   for (const strict of [true, false]) for (const l of spare)
