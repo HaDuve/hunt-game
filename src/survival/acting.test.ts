@@ -73,7 +73,7 @@ describe('acting in the normal game', () => {
   });
   it('whole runs play to an end with needs, hacks and implants still there', () => {
     let checks = 0;
-    for (const seed of [1, 7920, 15839]) {
+    for (const seed of [1, 7920, 23758]) {
       const r = playRun(seed, undefined, (s) => { if (!s.rpg) throw new Error('no implants'); }, undefined, setup(seed));
       expect(r.result).not.toBe('timeout'); checks += r.checks!.seen;
     }

@@ -13,6 +13,7 @@ import { CAT, DECK } from './names';
 import { IMPLANT_FX, LUCK_STEP, XP, bump, earn, closeCall, implant, spend, spent, dealContracts, fx as rfx, gainXp, gradeChase, hasSet, levelNeed, luck, newRpg, rollRarity, rpgRand, runCover, skill, type Rarity, type Rpg } from './rpg';
 import { CITY, GATES, Side, gateArrival, gateAt, gateDepth, gateStreet } from './city';
 import { Cell, DIRS8, Grid, INDOOR, Pos, SCALE, SOLID, VIEW, cellOf, centre, dist, doorFacing, eq, roomDoorCell, stepLength } from './world';
+import { RUN_STYLES, runStyle, wantsSprint } from './stamina';
 import { ROOF, islandAt, nearestLadder, roofFov, roofsOf } from './roofs';
 import { SMOKE, type SmokeCloud, smokeBlocks, smokeGone } from './smoke';
 import { type Buffs, type Joker, JOKERS, JOKER_DEFS, JOKER_FX, JOKER_INFO, START_JOKERS, buffOn, drawJokers } from './jokers';
@@ -360,6 +361,8 @@ export type Hunter = Mover & {
   role?: HuntRole;
   /** Still running for a moment after the chase turned into a search (decision 176): until this game minute. */
   runUntil?: number;
+  /** Their own sprint (decision 210): on now, the breath left, and out of it until it recovers. */
+  sprint?: boolean; breath?: number; winded?: boolean;
   /** Today's elite (decision 170): a keycard on the belt, there to be lifted. */
   card?: boolean;
   /** Roofs (decision 174): the level they're on (1 a roof), the level of their target, the ladder they're heading for,
@@ -655,11 +658,14 @@ export function checksOn(s: SimState): boolean {
 /** Light feet perk. */
 /** Running from hunters: in a chase, or for a moment after it turned into a search (decision 176). */
 export const runningOn = (s: SimState) => inChase(s) || s.t < (s.runOnUntil ?? 0);
-/** A hunter running: chasing, after another hacker, or carrying on for a moment after losing you. */
-export const hunterRuns = (s: SimState, h: Hunter) => h.mode === 'chase' || h.prey !== undefined || s.t < (h.runUntil ?? 0);
+/** A hunter at chase pace: chasing, after another hacker, or carrying on for a moment after losing you. */
+const atChasePace = (s: SimState, h: Hunter) => h.mode === 'chase' || h.prey !== undefined || s.t < (h.runUntil ?? 0);
+/** A hunter running, a suspicious one's sprint included. */
+export const hunterRuns = (s: SimState, h: Hunter) => atChasePace(s, h) || !!h.sprint;
 const feet = (s: SimState) => (buffOn(s, 'adrenaline') ? JOKER_FX.adrenaline.speed : 1) * (s.perks.includes('lightfeet') ? 1.06 : 1) * (runningOn(s) ? CHASE_RUN * (hasSet(s, 'runner', 2) ? 1.04 : 1) : 1) * (1 + skill(s, 'lungs')) * (implant(s, 'overclock') ? IMPLANT_FX.overclock.speed : 1) * (sprinting(s) ? SPRINT.speed : 1);
-/** Sprint (decision 170): 30% faster while your breath lasts. A runner draws eyes, and it costs energy. */
-export const SPRINT = { speed: 1.3, lasts: 48, recover: 110, back: 30, notice: 1.25, energy: 2 };
+/** Sprint (decision 170): 30% faster while your breath lasts. A runner draws eyes, and it costs energy. A full breath is
+ *  half what it was (`lasts` 48 → 24 game minutes, 6 real seconds; decision 210); hunters sprint by the same numbers. */
+export const SPRINT = { speed: 1.3, lasts: 24, recover: 110, back: 30, notice: 1.25, energy: 2 };
 export const breathMax = (s: SimState) => 100 * (1 + skill(s, 'wind')) * (buffOn(s, 'springs') ? JOKER_FX.springs.breath : 1);
 export const sprinting = (s: SimState) => { const r = s.runner; return !!r.sprint && !r.winded && (r.breath ?? 100) > 0 && !r.sleep && !r.current && !r.idle && !r.hiding && !s.travel && !(s.escort && s.escort.npc !== null); };
 /** Hold or let go of sprint. */
@@ -674,6 +680,24 @@ function runBreath(s: SimState, dt: number) {
   } else {
     r.breath = Math.min(max, r.breath + (100 / SPRINT.recover) * dt * (buffOn(s, 'springs') ? JOKER_FX.springs.recover : 1));
     if (r.winded && r.breath >= SPRINT.back) r.winded = false;
+  }
+}
+/** A hunter's sprint this tick (decision 210): their style decides (stamina.ts), their breath allows. */
+function runHunterBreath(s: SimState, h: Hunter, sees: boolean, dt: number) {
+  const max = 100 * RUN_STYLES[runStyle(h)].size, r = s.runner;
+  h.breath ??= max;
+  // The street test keeps its own chase speed (STREET.run), and one after another hacker leaves you be.
+  const can = !bare(s) && !h.climb && !h.winded && h.prey === undefined && h.path.length > 0 && !checking(s, h);
+  h.sprint = can && wantsSprint(runStyle(h), {
+    mode: h.mode, role: h.role, tailing: !!h.tail, gap: dist(h.pos, r.pos), toGo: h.target ? dist(h.pos, h.target) : 0,
+    sees, youSprint: sprinting(s), breath: h.breath / max, on: !!h.sprint,
+  });
+  if (h.sprint) {
+    h.breath = Math.max(0, h.breath - (100 / SPRINT.lasts) * dt);
+    if (h.breath <= 0) { h.winded = true; toast(s, '', h.pos, { kind: 'hunter', id: h.id }, line(s, h, [t('Hah… hah… hold on…'), t('Need… a second…')])); }
+  } else {
+    h.breath = Math.min(max, h.breath + (100 / SPRINT.recover) * dt);
+    if (h.winded && h.breath >= SPRINT.back) h.winded = false;
   }
 }
 export const runnerSlow = (s: SimState) => (Object.keys(EMPTY_SLOW) as Need[]).reduce((m, k) => (s.runner.needs[k] <= 0 ? m * EMPTY_SLOW[k] : m), 1);
@@ -3196,7 +3220,8 @@ function runHunters(s: SimState, dt: number) {
       h.repathAt = s.t + (h.mode === 'chase' || h.prey !== undefined ? 1 : 5);
     }
     const was = { ...h.pos };
-    const spd = (bare(s) && h.mode === 'chase' ? STREET.run : 1) * (h.tail ? TAIL.speed : hunterRuns(s, h) ? SPEED.chase * CHASE_RUN * (tr.includes('sprinter') ? 1.12 : 1) * readK(h, 'sprint') * (h.mode === 'chase' && buffOn(s, 'caltrops') ? JOKER_FX.caltrops.slow : 1) * (h.mode === 'chase' && implant(s, 'reflex') ? IMPLANT_FX.reflex.slow : 1) : h.mode === 'investigate' ? SPEED.investigate * (tr.includes('bloodhound') ? 1.25 : 1) : SPEED.patrol) * (1 + WANTED_BOOST.speed * s.wanted);
+    runHunterBreath(s, h, sees, dt);
+    const spd = (h.sprint ? SPRINT.speed : 1) * (bare(s) && h.mode === 'chase' ? STREET.run : 1) * (h.tail ? TAIL.speed : atChasePace(s, h) ? SPEED.chase * CHASE_RUN * (tr.includes('sprinter') ? 1.12 : 1) * readK(h, 'sprint') * (h.mode === 'chase' && buffOn(s, 'caltrops') ? JOKER_FX.caltrops.slow : 1) * (h.mode === 'chase' && implant(s, 'reflex') ? IMPLANT_FX.reflex.slow : 1) : h.mode === 'investigate' ? SPEED.investigate * (tr.includes('bloodhound') ? 1.25 : 1) : SPEED.patrol) * (1 + WANTED_BOOST.speed * s.wanted);
     if (!h.climb) {
       // Traffic: a hunter waits for a car crossing their way, then walks round it (CARS.hunterWait).
       const inWay = !hz(h) && h.path.length > 0 && !!s.traffic && !!vehicleAt(s.traffic, h.path[0], BODIES.car);
