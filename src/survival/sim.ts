@@ -361,7 +361,7 @@ export type Hunter = Mover & {
   role?: HuntRole;
   /** Still running for a moment after the chase turned into a search (decision 176): until this game minute. */
   runUntil?: number;
-  /** Their own sprint (decision 210): on now, the breath left, and out of it until it recovers. */
+  /** Their own sprint (decision 211): on now, the breath left, and out of it until it recovers. */
   sprint?: boolean; breath?: number; winded?: boolean;
   /** Today's elite (decision 170): a keycard on the belt, there to be lifted. */
   card?: boolean;
@@ -664,7 +664,7 @@ const atChasePace = (s: SimState, h: Hunter) => h.mode === 'chase' || h.prey !==
 export const hunterRuns = (s: SimState, h: Hunter) => atChasePace(s, h) || !!h.sprint;
 const feet = (s: SimState) => (buffOn(s, 'adrenaline') ? JOKER_FX.adrenaline.speed : 1) * (s.perks.includes('lightfeet') ? 1.06 : 1) * (runningOn(s) ? CHASE_RUN * (hasSet(s, 'runner', 2) ? 1.04 : 1) : 1) * (1 + skill(s, 'lungs')) * (implant(s, 'overclock') ? IMPLANT_FX.overclock.speed : 1) * (sprinting(s) ? SPRINT.speed : 1);
 /** Sprint (decision 170): 30% faster while your breath lasts. A runner draws eyes, and it costs energy. A full breath is
- *  half what it was (`lasts` 48 → 24 game minutes, 6 real seconds; decision 210); hunters sprint by the same numbers. */
+ *  half what it was (`lasts` 48 → 24 game minutes, 6 real seconds; decision 211); hunters sprint by the same numbers. */
 export const SPRINT = { speed: 1.3, lasts: 24, recover: 110, back: 30, notice: 1.25, energy: 2 };
 export const breathMax = (s: SimState) => 100 * (1 + skill(s, 'wind')) * (buffOn(s, 'springs') ? JOKER_FX.springs.breath : 1);
 export const sprinting = (s: SimState) => { const r = s.runner; return !!r.sprint && !r.winded && (r.breath ?? 100) > 0 && !r.sleep && !r.current && !r.idle && !r.hiding && !s.travel && !(s.escort && s.escort.npc !== null); };
@@ -682,7 +682,7 @@ function runBreath(s: SimState, dt: number) {
     if (r.winded && r.breath >= SPRINT.back) r.winded = false;
   }
 }
-/** A hunter's sprint this tick (decision 210): their style decides (stamina.ts), their breath allows. */
+/** A hunter's sprint this tick (decision 211): their style decides (stamina.ts), their breath allows. */
 function runHunterBreath(s: SimState, h: Hunter, sees: boolean, dt: number) {
   const max = 100 * RUN_STYLES[runStyle(h)].size, r = s.runner;
   h.breath ??= max;
@@ -2421,9 +2421,14 @@ export function parkedCar(s: SimState, from: Pos): Pos {
   return near[0] ?? g.nearestWalkable(from);
 }
 
+/** Whoever would bring you a cup at this café spot right now. Not every table has somebody serving near it. */
+const waiterAt = (s: SimState, spot: SpotKind, at: Pos) => staffNear(s, spot === 'cafeIn' ? 'barista' : 'server', at) ?? staffNear(s, 'barista', at);
+/** Would sitting down here get you a cup of water: somebody serves, and it isn't your second in two hours? The mark
+ *  promises water by this same rule. */
+export const cupComing = (s: SimState, spot: SpotKind, at: Pos) => spotWait(s, 'order', at).wait <= 0 && !!waiterAt(s, spot, at);
 /** A cup of tap water from whoever is serving at this café (once in a while): true if somebody is. */
 function cupOf(s: SimState, spot: SpotKind, at: Pos): boolean {
-  const st = staffNear(s, spot === 'cafeIn' ? 'barista' : 'server', at) ?? staffNear(s, 'barista', at);
+  const st = waiterAt(s, spot, at);
   if (!st) return false;
   s.runner.needs.thirst = Math.min(100, s.runner.needs.thirst + CUP);
   toast(s, t('☕ A glass of tap water, on the house.'), st.pos, { kind: 'npc', id: st.id }, pick(s, [t('Here you go!'), t('Tap water, on the house.'), t('Anything else?')]));
@@ -2491,7 +2496,7 @@ function startIdle(s: SimState, a: Extract<Action, { kind: 'spot' }>) {
 }
 /** At a café table with a cup: the water comes with it, if somebody is serving and it isn't your second in two hours. */
 function sitWithCup(s: SimState, spot: 'cafe' | 'cafeIn', at: Pos): boolean {
-  if (spotWait(s, 'order', at).wait > 0 || !cupOf(s, spot, at)) return false;
+  if (!cupComing(s, spot, at) || !cupOf(s, spot, at)) return false;
   markUsed(s, 'order', at);
   return true;
 }

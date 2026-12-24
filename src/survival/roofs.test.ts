@@ -53,11 +53,11 @@ describe('roof layout (decision 174)', () => {
     }
     expect(ladders / blocks).toBeLessThan(1.05); // was 1.32 before decision 181
     expect(close).toBeLessThanOrEqual(4); // in the whole city: two pairs; 46% stood within 2 cells of another before
-    // Without leaps between roofs (decision 209) a roof needs its own ladder or a cable: 97% of the area before, 70% then, 63% without ladders on small buildings (decision 210).
+    // Without leaps between roofs (decision 209) a roof needs its own ladder or a cable: 97% of the area before, 70% then, 63% without ladders on small buildings (decision 211).
     expect(reach / cells).toBeGreaterThan(0.6);
   });
 
-  it('puts no ladder on a small building (decision 210)', () => {
+  it('puts no ladder on a small building (decision 211)', () => {
     for (const d of CITY) {
       const R = roofsOf(d);
       for (const l of R.ladders) {
@@ -122,7 +122,7 @@ describe('roofs in play (decision 174)', () => {
     expect(grid(s).walkable(s.runner.pos)).toBe(true);
   });
 
-  it('a climb takes five times what it did, and grip.exe takes all of that back (decision 210)', () => {
+  it('a climb takes five times what it did, and grip.exe takes all of that back (decision 211)', () => {
     const mins = (gloves: boolean) => {
       const s = newSim(3);
       calm(s);

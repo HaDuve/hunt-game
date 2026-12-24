@@ -1084,6 +1084,31 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
     expect(g.mapOpen).toBe(true);
   });
 
+  it('open settings are a busy state: tips, the opening and the day card wait behind them', () => {
+    // The opening's countdown stands still.
+    g.enter(); g.introDone(); g.deploy(); clk.advance(200 + 4 * DEPLOY.step + 1000, g); g.skipLineup(); g.breakoutStreet();
+    clk.advance(500, g);
+    g.openSettings(); expect(g.busy.is('menu')).toBe(true);
+    clk.advance(BREAKOUT.count + 4 * BREAKOUT.beat, g);
+    expect(g.breakout).not.toBeNull(); expect(g.controlsOpen).toBe(false);
+    g.closeSettings(); g.breakoutSkip();
+    expect(g.controlsOpen).toBe(true); expect(g.busy.is('menu')).toBe(true);
+    g.closeControls(); clk.advance(3000, g);
+    // The day card that was up is there again, whole, when you come back.
+    expect(g.dayCard).not.toBeNull();
+    g.openSettings(); clk.advance(20000, g);
+    expect(g.dayCard).not.toBeNull(); expect(g.tip).toBeNull();
+    g.closeSettings(); clk.advance(500, g);
+    expect(g.dayCard).not.toBeNull();
+    clk.advance(8000, g);
+    expect(g.dayCard).toBeNull();
+    // Whatever tip is due comes up after you close them, never behind them.
+    g.tip = null; g.openSettings(); g.tipsSeen.clear(); clk.advance(15000, g);
+    expect(g.tip).toBeNull();
+    g.closeSettings(); g.s.hunters = []; clk.advance(15000, g);
+    expect(g.tip).not.toBeNull();
+  });
+
   it('the mark says what the next tap does: drink at a fountain, a bin hides you in a chase and feeds you otherwise', () => {
     deployed(); clk.advance(3000, g);
     g.skipTips(); g.tip = null;

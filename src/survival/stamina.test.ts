@@ -1,4 +1,4 @@
-// Hunters sprint with their own breath (decision 210): who runs when, and that the breath runs out.
+// Hunters sprint with their own breath (decision 211): who runs when, and that the breath runs out.
 import { describe, expect, it } from 'vitest';
 import { RUN_STYLES, runStyle, wantsSprint, type RunStyle, type SprintView } from './stamina';
 import { SPRINT, grid, hunterRuns, huntersHere, newSim, tick } from './sim';

@@ -34,7 +34,7 @@ export function Hud() {
       sun: hr >= 21 || hr < 6 ? 'moon' : hr >= 18 ? 'dusk' : hr < 8 ? 'dawn' : 'sun', time, exit: exitOpen(s),
       day: `${t('D{0}', day.replace(/\D+/g, ''))}/${SURVIVE_DAYS}`,
       place: s.travel ? { icon: { walk: '🚶', lift: '🚗', subway: '🚇', van: '🚚' }[s.travel.mode], name: CITY[s.travel.to].name } : { icon: d.icon, name: d.name },
-      starNext: !!g.mark()?.step.preview?.star, wanted: s.wanted, clues: s.runner.clues, ping,
+      starNext: !!g.shown()?.step.preview?.star, wanted: s.wanted, clues: s.runner.clues, ping,
       card: districtCard(s.travel ? s.travel.to : s.d, { here: !s.travel, signal: s.clues.some((c) => c.known && c.d === s.d), exit: s.runner.clues >= CLUES && s.exit.d === s.d }),
     };
   });
@@ -126,7 +126,7 @@ export function Needs() {
       return { v, empty: since !== null, timer: since !== null ? `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}` : '' };
     };
     // What the step on the mark would fill (decision 209).
-    const mk = g.mark(), pv = mk && mk.progress === null ? mk.step.preview : undefined;
+    const mk = g.shown(), pv = mk && mk.progress === null ? mk.step.preview : undefined;
     const to = { water: pv?.need === 'thirst' ? pv.to : undefined, food: pv?.need === 'hunger' || pv?.also ? pv.to : undefined, zzz: pv?.need === 'energy' ? pv.to : undefined } as Record<string, number | undefined>;
     return { to, look: r.look, known: outfitKnown(s), part: s.street ? (checksOn(s) ? partState(s) : 'off' as const) : null, needs: [['water', t('Thirst'), one('thirst')], ['food', t('Hunger'), one('hunger')], ['zzz', t('Energy'), one('energy')]] as const };
   });

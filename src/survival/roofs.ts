@@ -26,7 +26,7 @@ export type Roofs = {
 
 /** Gameplay numbers for roofs. */
 export const ROOF = {
-  /** Game minutes to climb a ladder (up or down); hunters are slower. Five times what it was (decision 210). */
+  /** Game minutes to climb a ladder (up or down); hunters are slower. Five times what it was (decision 211). */
   climb: 5, hunterClimb: 10,
   /** Cable ride speed (tiles per game minute) and how long a cable stays hot after a ride. */
   cableSpeed: 9, cableCool: 30,
@@ -44,7 +44,7 @@ const LADDERS = [0.2, 0.62, 0.88];
 export const LADDER_GAP = 20;
 /** Roof groups (neighbours over a one-cell gap) this many cells or bigger always get a ladder. */
 const MIN_GROUP = 2;
-/** Small buildings get no ladder (decision 210): under `storeys` high, or a roof of one cell under `lone` storeys. */
+/** Small buildings get no ladder (decision 211): under `storeys` high, or a roof of one cell under `lone` storeys. */
 export const SMALL = { storeys: 2, lone: 4 };
 
 const inBlock = (x: number, y: number, CW: number, CH: number) =>

@@ -1,4 +1,4 @@
-// Hunters sprint too (decision 210). Each has their own breath and spends it by who they are and what is going on.
+// Hunters sprint too (decision 211). Each has their own breath and spends it by who they are and what is going on.
 // Pure rules, no dice and no game state: sim.ts asks `wantsSprint` once a tick and moves the hunter.
 import type { Habit, Rank } from './ranks';
 import type { Trait } from './meta';
