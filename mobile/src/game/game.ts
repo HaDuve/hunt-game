@@ -1483,9 +1483,10 @@ export class Game {
     // One take: no glitch between beats, only sound for what happens on screen.
     const id = INTRO_SHOTS[k].id;
     const cue = (ms: number, f: () => void) => this.introCues.push({ ms, f });
-    if (id === 'news') { cue(200, () => sfx.sfx('open')); cue(2900, () => { sfx.slam(); sfx.buzz(60); }); }
-    // The clock gives it away: a tick a second, then a heartbeat under "Not yet."
-    if (id === 'clock') { [500, 1500, 2500, 3500].forEach((ms) => cue(ms, () => sfx.tick(1.1))); cue(4200, () => sfx.heartbeat(1)); cue(4900, () => sfx.heartbeat(1)); }
+    // The hack ticks up and finds it; the forecast cuts in over it; then your faces.
+    if (id === 'forecast') { [350, 650, 950, 1250, 1550].forEach((ms) => cue(ms, () => sfx.tick(1.2))); cue(1700, () => sfx.pickup(1)); cue(2300, () => { sfx.glitch(); sfx.slam(); sfx.buzz(60); }); cue(4650, () => sfx.boom(0.8)); }
+    // Midnight comes closer: a tick a second, then a heartbeat under "It will be tonight."
+    if (id === 'doubt') { [500, 1500, 2500, 3500].forEach((ms) => cue(ms, () => sfx.tick(1.1))); cue(4200, () => sfx.heartbeat(1)); cue(4900, () => sfx.heartbeat(1)); }
     if (id === 'lockdown') { cue(3800, () => { sfx.alarm(); sfx.buzz([60, 60, 60]); }); cue(5400, () => sfx.whoosh(1.4)); }
     if (id === 'cam7') { cue(650, () => sfx.squelch()); cue(1500, () => { sfx.glitch(); sfx.buzz(40); }); cue(2400, () => sfx.squelch()); cue(INTRO_TURN, () => sfx.whoosh(1)); }
     if (id === 'hunt') { this.introRoom = true; cue(150, () => sfx.squelch()); cue(1400, () => sfx.boom(0.8)); }
@@ -1514,9 +1515,9 @@ export class Game {
   private introStage(): View['stage'] {
     const f = this.introNow()!, s = this.s, o = tileToCell(s.hideout ? s.hideout.inside : s.runner.pos);
     const who = this.crewSeats(), seats = this.introSeats(f);
-    // They work their devices; the word ARRESTED, and then the lockdown, make them start; then they run.
-    const act = (f.id === 'news' && f.ms < 2900) || (f.id === 'lockdown' && f.ms < 3800) ? 'read' : (f.id === 'news' && f.ms < 4000) || (f.id === 'lockdown' && f.ms < 4600) ? 'flinch' : null;
-    const run = (f.id === 'lockdown' && f.ms >= 4600) || (f.id === 'cam7' && f.ms >= INTRO_TURN) || f.shot >= 4;
+    // They work their devices; the forecast, and then the lockdown, make them start; then they run.
+    const act = (f.id === 'forecast' && f.ms < 2300) || (f.id === 'lockdown' && f.ms < 3800) ? 'read' : (f.id === 'forecast' && f.ms < 3400) || (f.id === 'lockdown' && f.ms < 4900) ? 'flinch' : null;
+    const run = (f.id === 'lockdown' && f.ms >= 4900) || (f.id === 'cam7' && f.ms >= INTRO_TURN) || f.shot >= 4;
     const crew = (who.length ? who.map((w) => ({ name: w.name, col: w.c })) : INTRO_CREW.map((c) => ({ name: '', col: c }))).slice(0, seats.length)
       .map((w, k) => ({ ...w, x: seats[k].x, z: seats[k].z, face: seats[k].face, moving: seats[k].moving, act, run }));
     // Walking in from the moment they show, at a steady pace (hunt and plan are one stretch of their walk).

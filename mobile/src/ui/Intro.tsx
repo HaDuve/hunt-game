@@ -95,7 +95,7 @@ export function IntroShots({ now, next, skip, insets }: {
         <Animated.View key={f.line.text} pointerEvents="none" style={[{ position: 'absolute', left: 0, right: 0, bottom: u(64 + insets.bottom), height: u(CAP), alignItems: 'center', justifyContent: 'center', paddingHorizontal: u(22), zIndex: 2 }, fadeIn(200)]}>
           {f.line.who !== 'sub' ? (
             <View style={{ borderLeftWidth: 3, borderLeftColor: T.danger, backgroundColor: A.black(0.7), paddingVertical: u(8), paddingHorizontal: u(14), borderRadius: u(4) }}>
-              <Text style={{ color: T.dangerSoft, ...monoFace('700'), fontSize: fsz('xs') }}>{f.line.who === 'tv' ? t('CORP NEWS') : t('CORP RADIO')}</Text>
+              <Text style={{ color: T.dangerSoft, ...monoFace('700'), fontSize: fsz('xs') }}>{f.line.who === 'tv' ? t('CRIME FORECAST') : t('CORP RADIO')}</Text>
               <Text style={{ color: RAW.white, ...monoFace('700'), fontSize: fsz('lg') }}>{f.line.text}</Text>
             </View>
           ) : (

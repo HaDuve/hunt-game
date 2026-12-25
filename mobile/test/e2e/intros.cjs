@@ -4,7 +4,7 @@
 const { chromium } = require('playwright');
 const serve = require('./serve.cjs');
 const [dir, out, W = 390, H = 844, lang = 'en', dpr = 2, only = ''] = process.argv.slice(2);
-const INTRO = [[0, 1800], [0, 4600], [1, 1000], [1, 3000], [1, 4900], [2, 1200], [2, 2900], [2, 5000], [3, 3300], [3, 4900], [4, 1200], [4, 4600], [5, 3600]];
+const INTRO = [[0, 1200], [0, 1900], [0, 3600], [0, 5600], [1, 1000], [1, 3000], [1, 4900], [2, 1200], [2, 2900], [2, 5000], [3, 3300], [3, 4900], [4, 1200], [4, 4600], [5, 3600]];
 const PAST = { first: { runs: 0 }, caught: { last: 'caught' }, nemesis: { last: 'caught', nemesis: 'Vex' }, collapsed: { last: 'collapsed' }, won: { last: 'win', copies: 1 }, last: { last: 'win', copies: 2 }, plain: {} };
 const RUN = [600, 1450, 3000, 3700, 4300];
 (async () => {

@@ -9,32 +9,33 @@ export const esc = (tm: string) => tm.replace(/[&<>"]/g, (c) => ({ '&': '&amp;',
 const HACKER = '#d42bb8';
 
 // ---------- the crew (decision 154) ----------
-/** Every run starts in the crew's hideout, in front of the news. The corp owns the channel: on the first night it reported the
- *  four of you arrested before anyone had come for you, and it has been trying to make that true ever since. The first intro
- *  tells that; a run's opening only shows today's headline, which is about your last run, and two lines on it. */
+/** Every run starts in the crew's hideout, in front of the corp's channel. On the first night its crime forecast, which is
+ *  never wrong, named the four of you; the corp rigs it, and has been trying to make that one come true ever since. The first
+ *  intro tells that; a run's opening only shows today's headline, which is about your last run, and two lines on it. */
 export type RunScene = 'first' | 'caught' | 'nemesis' | 'collapsed' | 'won' | 'last' | 'again' | 'plain';
-/** What is on the big screen: two rows of headline, a time, whose faces are next to it (all four, only you, nobody), and
+/** What is on the big screen: whose picture it is (the crew's own hack, the crime forecast or the news), two rows of headline
+ *  (both empty: only faces, big), a time, whose faces are next to it (all four, only you, nobody), and
  *  whether it flashes. */
-export type News = { head: [string, string]; faces: 'all' | 'you' | 'none'; time: string; hit: boolean };
+export type News = { channel: 'hack' | 'forecast' | 'news'; head: [string, string]; faces: 'all' | 'you' | 'none'; time: string; hit: boolean };
 /** Each scene's headline. It says what happened, so the crew never has to explain it. `{0}` is the hunter who knows your face. */
-export const RUN_NEWS: Record<RunScene, Pick<News, 'head' | 'faces'>> = localize({
-  first: { head: ['4 HACKERS', 'STILL FREE'], faces: 'all' },
+export const RUN_NEWS: Record<RunScene, Pick<News, 'head' | 'faces'> & { channel?: News['channel'] }> = localize({
+  first: { channel: 'forecast', head: ['4 HACKERS WILL', 'BE CAUGHT TODAY'], faces: 'none' },
   caught: { head: ['HACKER ESCAPES', 'FROM CORP VAN'], faces: 'you' },
   nemesis: { head: ['HUNTER {0}:', '"I WANT REVENGE"'], faces: 'none' },
   collapsed: { head: ['HACKER FAINTS', 'IN THE STREET'], faces: 'you' },
   won: { head: ['EVIDENCE LEAKS', 'CORP: "ALL FAKE"'], faces: 'none' },
   last: { head: ['SECOND LEAK', 'CORP IN PANIC'], faces: 'none' },
   again: { head: ['CORP IS BACK', 'WITH A NEW NAME'], faces: 'none' },
-  plain: { head: ['4 HACKERS', 'STILL FREE'], faces: 'all' },
+  plain: { channel: 'forecast', head: ['4 HACKERS WILL', 'BE CAUGHT TODAY'], faces: 'none' },
 });
 /** Each scene's exchanges: one asks or jabs, another turns it. Someone who has never seen the intro has to get every line from
  *  the headline alone. `{0}` is the hunter who knows your face. */
 export const RUN_LINES: Record<RunScene, [string, string][]> = localize({
   /** Your first run, when the intro was skipped. */
-  first: [['The corp wants us arrested.', "Then let's not get caught."]],
+  first: [['The forecast says we lose.', 'Then we prove it wrong.']],
   /** They caught you last time: you broke out and walk in now. The one scene where you answer. */
   caught: [
-    ['How did you get out?', 'The van door was loose.'], ['We thought we lost you!', 'I ran the whole way back.'], ['Did you tell them anything?', 'Only my coffee order.'],
+    ["You're out already?", 'The van door was loose.'], ['We thought we lost you!', 'I ran the whole way back.'], ['Did you tell them anything?', 'Only my coffee order.'],
     ['You escaped from a van?', 'It stopped at a red light.'], ['You made the headlines!', 'Did they use a good photo?'],
   ],
   nemesis: [['{0} hates you.', 'I keep getting away.'], ['{0} knows your face now.', 'Then I keep my hood up.'], ['That hunter caught you once.', 'Once. Never again.']],
@@ -45,9 +46,9 @@ export const RUN_LINES: Record<RunScene, [string, string][]> = localize({
   /** Two are out. */
   last: [['One more leak ends them.', "So they'll hunt us harder."], ['They look scared.', 'Good. One more leak.']],
   /** Your old crew, back for New Game+ (decision 151). */
-  again: [['I thought we beat them.', 'We did. We can do it again.'], ['New name, same hunters.', 'And the same four of us.']],
+  again: [['I thought we beat them.', 'We did. One more time.'], ['New name, same hunters.', 'And the same four of us.']],
   /** Nothing to report (saves from before the last run was kept). */
-  plain: [['Still looking for us?', 'Every single day.'], ['Bad photo of me.', 'Good. Harder to spot you.']],
+  plain: [['Same forecast as yesterday.', 'But here we are.']],
 });
 /** On the street, before the countdown: somebody counts you in. */
 export const CAMS_LINES = localize(['Ready? In three…', 'Hoods up. In three…', 'We split up in three…', 'Stay in the crowd. Three…', 'On my count. Three…', "Don't get caught. Three…"]);
@@ -61,9 +62,9 @@ export function runScene(seed: number, past: RunPast): { kind: RunScene; news: N
     : past.last === 'win' ? (past.copies >= 2 ? 'last' : 'won')
     : past.last === 'collapsed' ? 'collapsed'
     : past.last === 'caught' ? (past.nemesis && roll(5, 3) === 0 ? 'nemesis' : 'caught') : 'plain';
-  const [a, b] = RUN_LINES[kind][roll(1, RUN_LINES[kind].length)], fill = (x: string) => x.replace('{0}', past.nemesis ?? ''), { head, faces } = RUN_NEWS[kind];
+  const [a, b] = RUN_LINES[kind][roll(1, RUN_LINES[kind].length)], fill = (x: string) => x.replace('{0}', past.nemesis ?? ''), { head, faces, channel = 'news' } = RUN_NEWS[kind];
   // Caught or carried home: you come in through the door to the others at the screen.
-  return { kind, news: { head: [fill(head[0]).toUpperCase(), head[1]], faces, time: '', hit: false }, answers: kind === 'caught' ? 1 : 2, lines: [fill(a), fill(b), CAMS_LINES[roll(3, CAMS_LINES.length)]], back: past.last === 'caught' || past.last === 'collapsed' };
+  return { kind, news: { channel, head: [fill(head[0]).toUpperCase(), head[1]], faces, time: '', hit: false }, answers: kind === 'caught' ? 1 : 2, lines: [fill(a), fill(b), CAMS_LINES[roll(3, CAMS_LINES.length)]], back: past.last === 'caught' || past.last === 'collapsed' };
 }
 
 // ---------- one moving camera (intro rework) ----------
@@ -239,27 +240,29 @@ export function hideoutFrame(ms: number, exits: [number, number][] = HIDEOUT_EXI
 }
 
 // ---------- the intro as one take (decision 162, reworked) ----------
-/** How the hunt began, told once, in six beats by one camera that never cuts. The late news reports the four of you arrested at
- *  midnight, but it is 23:47: the corp wrote the news first. They know why (they have the evidence), so they want out of town
- *  before the city is locked; but camera 7 sees them at the door, and the corp has to make its own news true; so they go back
- *  in and wait for daylight and a crowd, which is the game. Why each beat is there: docs/cinematics.md. Pure data of the ms
- *  since the intro began; tests step through it. Local units are map cells around the spot just inside the hideout's door. */
-export type IntroBeat = Beat & { id: 'news' | 'clock' | 'lockdown' | 'cam7' | 'hunt' | 'plan' };
+/** How the hunt began, told once, in six beats by one camera that never cuts. The crew is hacking MegaCorp when its crime
+ *  forecast takes over the screen: four hackers will be arrested tonight, and the faces are theirs. The forecast is never
+ *  wrong, but they have just found out why: the corp rigs it. So they run with the evidence before the city is locked; but
+ *  camera 7 sees them at the door, and the corp makes its forecast true; so they go back in and wait for daylight and a crowd,
+ *  which is the game. Why each beat is there: docs/cinematics.md. Pure data of the ms since the intro began; tests step
+ *  through it. Local units are map cells around the spot just inside the hideout's door. */
+export type IntroBeat = Beat & { id: 'forecast' | 'doubt' | 'lockdown' | 'cam7' | 'hunt' | 'plan' };
 export const INTRO_SHOTS: IntroBeat[] = localize([
-  { id: 'news', ms: 5600, link: 'open', lines: [
-    { who: 'sub', at: 300, to: 2500, text: "23:47. You're on the late news." },
-    { who: 'tv', at: 2900, to: 5200, text: 'Four hackers arrested at midnight.' } ] },
-  { id: 'clock', ms: 5600, link: 'but', lines: [
-    { who: 2, at: 150, to: 1850, text: "Midnight? It's 23:47." },
-    { who: 3, at: 2150, to: 3650, text: "But we're not arrested." },
-    { who: 0, at: 4200, to: 5550, text: 'Not yet.' } ] },
+  { id: 'forecast', ms: 6400, link: 'open', lines: [
+    { who: 'sub', at: 300, to: 2100, text: "23:47. You're hacking MegaCorp." },
+    { who: 'tv', at: 2400, to: 4550, text: 'Four hackers will be arrested tonight.' },
+    { who: 'tv', at: 4700, to: 6350, text: 'The charge: hacking MegaCorp.' } ] },
+  { id: 'doubt', ms: 5600, link: 'but', lines: [
+    { who: 3, at: 150, to: 1850, text: "That's us. How do they know?" },
+    { who: 2, at: 2050, to: 3750, text: 'The forecast is never wrong.' },
+    { who: 0, at: 4200, to: 5550, text: 'It will be tonight.' } ] },
   { id: 'lockdown', ms: 6600, link: 'therefore', lines: [
-    { who: 2, at: 150, to: 2000, text: 'They know we have the evidence.' },
-    { who: 0, at: 2150, to: 3650, text: 'So we leave town. Tonight.' },
+    { who: 0, at: 150, to: 2250, text: 'They rig it. We have the evidence.' },
+    { who: 2, at: 2350, to: 3800, text: 'Then we leave town. Now.' },
     { who: 3, at: 4000, to: 6050, text: 'They lock the city at midnight. Run!' } ] },
   { id: 'cam7', ms: 5600, link: 'but', lines: [
     { who: 'corp', at: 700, to: 2200, text: 'Camera 7. There they are.' },
-    { who: 'corp', at: 2300, to: 4100, text: 'But the news says we have them.' },
+    { who: 'corp', at: 2300, to: 4100, text: 'The forecast says we have them.' },
     { who: 0, at: 4200, to: 5550, text: 'Camera! Back inside!' } ] },
   { id: 'hunt', ms: 6200, link: 'therefore', lines: [
     { who: 'corp', at: 200, to: 2100, text: 'Then make it true. Get all four.' },
@@ -267,8 +270,8 @@ export const INTRO_SHOTS: IntroBeat[] = localize([
   { id: 'plan', ms: 5400, link: 'therefore', lines: [
     { who: 'sub', at: 400, to: 5200, text: `${CLUES} key shards open the way out. Stay free until ${exitAt()}.` } ] },
 ]);
-/** The intro's two headlines: your arrest, thirteen minutes early, and then the way out closing. */
-export const INTRO_NEWS: Record<'arrest' | 'lock', [string, string]> = localize({ arrest: ['4 HACKERS', 'ARRESTED'], lock: ['WHOLE CITY', 'LOCKED DOWN'] });
+/** The intro's words on the screen: the hack, the forecast, and then the way out closing. */
+export const INTRO_NEWS: Record<'hack' | 'arrest' | 'lock', [string, string]> = localize({ hack: ['EVIDENCE', 'FOUND'], arrest: ['4 HACKERS WILL BE', 'ARRESTED TONIGHT'], lock: ['WHOLE CITY', 'LOCKED DOWN'] });
 export const introScript = (): Script => ({ name: 'intro', beats: INTRO_SHOTS });
 /** When beat k begins, from the start of the intro. */
 export const introStart = (k: number) => INTRO_SHOTS.slice(0, Math.max(0, k)).reduce((a, b) => a + b.ms, 0);
@@ -280,7 +283,7 @@ export type IntroPlace = { exits: [number, number][]; hunt: [number, number]; si
 const INTRO_PLACE: IntroPlace = { exits: [[1.5, -1], [2, 0], [1.5, 1], [1, 0.5]], hunt: [4, 2], side: 'e' };
 export type IntroFrame = Pick<HideoutFrame, 'cam' | 'alarm' | 'leave' | 'seats' | 'sink'> & {
   id: IntroBeat['id']; shot: number; ms: number; u: number;
-  /** The big screen: the late news. */
+  /** The big screen: the hack, the forecast, the news. */
   news: News;
   /** Shards on the table (none in this cut: the plan is told over the city) and how open the door is. */
   shards: number; door: number;
@@ -296,13 +299,13 @@ export type IntroFrame = Pick<HideoutFrame, 'cam' | 'alarm' | 'leave' | 'seats' 
 const ixy = (a: [number, number], b: [number, number], e: number): [number, number] => [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e];
 /** On the street the four walk out one by one until camera 7's beat reaches `INTRO_TURN` ms, then run back in. */
 export const INTRO_TURN = 4300;
-/** The camera's keys for a place: in from the room to the time on the news, back to the table as they decide, out of the
+/** The camera's keys for a place: in from the room to the faces on the screen, back to the table as they decide, out of the
  *  door with them, in on camera 7's lock, then up and out over the district as they go to ground. */
 export function introCam(p: IntroPlace = INTRO_PLACE): CamKey[] {
   const c = p.exits.reduce((a, e) => [a[0] + e[0] / p.exits.length, a[1] + e[1] / p.exits.length], [0, 0]);
   const S = (k: number) => introStart(k), wide = ixy([c[0], c[1]], p.hunt, 0.6), far = ixy([c[0], c[1]], p.hunt, 0.8);
   return [
-    [0, -3, -3.4, 0.95], [S(0) + 3600, -3.6, -4.8, 1.2], [S(1) + 2200, -4.5, -6.4, 1.32], [S(1) + 4400, -4.4, -6.25, 1.35], [S(2) + 1800, -3.6, -5.3, 1.3],
+    [0, -3.2, -4, 0.95], [S(0) + 3600, -3.6, -4.8, 1.2], [S(1) + 2200, -4.5, -6.4, 1.32], [S(1) + 4400, -4.4, -6.25, 1.35], [S(2) + 1800, -3.6, -5.3, 1.3],
     [S(2) + 4300, -3.3, -5.2, 1.3], [S(2) + 5900, -0.6, -0.8, 1.7], [S(3) + 500, c[0] * 0.3, c[1] * 0.3, 2.1],
     [S(3) + 3400, c[0] + 0.1, c[1] + 0.1, 2.5], [S(4) + 600, c[0] * 0.6, c[1] * 0.6, 2.1], [S(4) + 4600, wide[0], wide[1], 1.05], [INTRO_MS, far[0], far[1], 0.95],
   ];
@@ -315,21 +318,24 @@ export function introFrame(shot: number, ms: number, reducedMotion = false, plac
   const cam = camAlong(introCam(place), reducedMotion ? introStart(k) + sh.ms * 0.5 : T);
   const seat = (i: number) => ({ x: HIDEOUT_SEATS[i][0], z: HIDEOUT_SEATS[i][1], face: (i < 2 ? 1 : -1) as 1 | -1, moving: false });
   let seats = HIDEOUT_SEATS.map((_, i) => seat(i)), sink = 0, alarm = false, door = 0;
-  let news: News = { head: INTRO_NEWS.arrest, faces: 'all', time: '00:00', hit: false };
+  // Your four faces, and when.
+  let news: News = { channel: 'forecast', head: ['', ''], faces: 'all', time: '00:00', hit: false };
   let lock = { k: 1.6, op: 0 }, crew = 1, hunters = 0, night = 0.4, hour = STAGE_HOUR_, plan = 0;
-  if (sh.id === 'news') {
-    // Your four faces first; the word lands with the newsreader.
-    if (tm < 2900) news = { ...news, head: [INTRO_NEWS.arrest[0], ''], time: '' };
-  } else if (sh.id === 'clock') {
-    // The time of the arrest flashes: it hasn't come yet.
+  if (sh.id === 'forecast') {
+    // The hack finds what it came for; the forecast cuts in over it, first the words, then whose faces they are about.
+    const pct = Math.floor(10 * clamp01((tm - 200) / 1500)) * 10;
+    if (tm < 2300) news = { channel: 'hack', head: [INTRO_NEWS.hack[0], pct < 100 ? `${pct}%` : INTRO_NEWS.hack[1]], faces: 'none', time: '', hit: false };
+    else if (tm < 4650) news = { ...news, head: INTRO_NEWS.arrest, faces: 'none', time: '' };
+  } else if (sh.id === 'doubt') {
+    // The time of the arrest flashes: thirteen minutes.
     news = { ...news, hit: true };
   } else if (sh.id === 'lockdown') {
     // The next headline shuts the way out, at the same minute: that is what makes them run. The room sinks into the night
     // street under the camera.
     alarm = tm >= 3800 && tm < 6100;
-    if (tm >= 3800) news = { head: INTRO_NEWS.lock, faces: 'none', time: '00:00', hit: true };
+    if (tm >= 3800) news = { channel: 'news', head: INTRO_NEWS.lock, faces: 'none', time: '00:00', hit: true };
     door = clamp01((tm - 4200) / 500);
-    const lv = easeIO(clamp01((tm - 4600) / 1500));
+    const lv = easeIO(clamp01((tm - 4900) / 1450));
     seats = HIDEOUT_SEATS.map(([x, z], i) => {
       const w = clamp01(lv * 1.4 - i * 0.12), to = doorSpot(place.side ?? 'e', i), p = alongRoute(routeAroundTable([x, z], to), w);
       return { x: p.x, z: p.z, face: (w > 0 ? (p.dx < 0 ? -1 : 1) : i < 2 ? 1 : -1) as 1 | -1, moving: w > 0 && w < 1 };

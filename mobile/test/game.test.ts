@@ -1582,7 +1582,7 @@ describe('the intro as one take (decision 162, reworked)', () => {
       expect(g.stageNow()!.say?.text).toBe(typeof L.who === 'number' ? L.text : undefined);
       g.introNext();
     }
-    expect(ids).toEqual(['news', 'clock', 'lockdown', 'cam7', 'hunt', 'plan']);
+    expect(ids).toEqual(['forecast', 'doubt', 'lockdown', 'cam7', 'hunt', 'plan']);
     expect(g.screen).toBe('deploy');
     expect(g.introNow()).toBe(null);
   });
@@ -1636,7 +1636,7 @@ describe('the intro as one take (decision 162, reworked)', () => {
         prev = c;
       }
     });
-    expect(introFrame(0, 0).news.head[1]).toBe('');
+    expect(introFrame(0, 0).news.head[1]).toBe('0%');
     expect(introFrame(1, 0).news).toMatchObject({ time: '00:00', hit: true });
     expect(introFrame(2, 3600).alarm).toBe(false);
     expect(introFrame(2, 4200).alarm).toBe(true);

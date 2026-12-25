@@ -11,7 +11,7 @@ import { Pos, SCALE, centre, dist, eq } from './world';
 import { ROOF } from './roofs';
 import { t, N_, localize } from './i18n';
 
-/** Other hackers (QA feedback): the corp's news said all four are arrested (story.ts), so it hunts all of them. Each is pinged
+/** Other hackers (QA feedback): the corp's crime forecast said all four get arrested (story.ts), so it hunts all of them. Each is pinged
  *  on their own `every`-minute rhythm (staggered). In your district a rival ping pulls `hunters` patrolling hunter(s) to search
  *  it for `search` min. A ping ends in a catch `found` min later with chance (`catchBase` + `catchPerDay` per day after the
  *  first) × hunters in that district / HUNTERS_PER_DISTRICT (clamped to `crowd`). They wander every `move` min, and change
@@ -29,10 +29,10 @@ export const RIVALS = { count: 3, split: 15, every: 240, hunters: 1, search: 30,
 /** What the other hackers and the hunters after them say on your streets (decision 154). Picks never roll the game's dice. */
 export const CHATTER = localize({
   /** On GO, one each as the crew pulls apart. */
-  part: ['Split!', "Don't look back.", 'See you outside.', 'Make them chase me.', 'Go, go!', 'Stay off the main roads.', 'Ditch the hoodie, first chance.', 'Last one caught buys noodles.', "Don't call me. Ever.", 'Prove the news wrong!', 'Phones off. Now.', 'See you on the other side.'],
+  part: ['Split!', "Don't look back.", 'See you outside.', 'Make them chase me.', 'Go, go!', 'Stay off the main roads.', 'Ditch the hoodie, first chance.', 'Last one caught buys noodles.', "Don't call me. Ever.", 'Prove the forecast wrong!', 'Phones off. Now.', 'See you on the other side.'],
   partCrew: ['Like old times. Go!', 'Same plan. Split!', 'See you outside.', 'Same corners as last time?', 'They never learn. Go!', 'Try not to get caught this time.'],
   /** A hacker the ping just lit up, bolting with hunters after them. */
-  pinged: ['This way, suits!', 'Catch me if you can!', 'Not today!', 'Keep up!', 'They pinged me!', 'Scanner found me. Gotta go!', "Can't catch what you can't keep up with!", "Don't believe the news!"],
+  pinged: ['This way, suits!', 'Catch me if you can!', 'Not today!', 'Keep up!', 'They pinged me!', 'Scanner found me. Gotta go!', "Can't catch what you can't keep up with!", "Don't believe the forecast!"],
   /** Flushed out of the next district by a patrol, running through yours. */
   flushed: ['Coming through!', 'Out of my way!', 'They found my hideout!', 'Two of them on me!', 'Run, run, run!', 'Not this one, not today!'],
   crew: ['Still got it!', 'Just like last time!', 'Keep up, suits!', 'Faster than last year!', 'You again? Bye!'],
@@ -40,7 +40,7 @@ export const CHATTER = localize({
   seen: ['Oh no.', 'Busted. Bye!', "Didn't see me!", 'Nope!', 'Gotta fly!', 'Not again!'],
   /** Hunters' radio. */
   radioChase: ['📻 Hoodie on the run!', '📻 Runner! On foot!', '📻 Got a hacker, pursuing!', '📻 Wrong face, still a hacker. After them!', '📻 One of the four, heading for the gate!', '📻 Pursuing. Somebody cut them off!'],
-  radioCaught: ['📻 Got one. Find the others.', '📻 One down. The news was a bit early.', '📻 One of the four is in the van.', '📻 Caught one. The boss wants all of them.', '📻 Got a hacker. Keep looking for the rest.', '📻 One less to explain on the news.'],
+  radioCaught: ['📻 Got one. Find the others.', '📻 One down. The forecast was a bit early.', '📻 One of the four is in the van.', '📻 Caught one. The boss wants all of them.', '📻 Got a hacker. Keep looking for the rest.', '📻 One less to explain on the news.'],
 });
 /** A line from a pool by hash of the run, the clock and who: varied, and no dice spent. */
 const vary = (s: SimState, k: number, xs: string[]) => xs[Math.abs(Math.imul((s.rng0 ^ Math.floor(s.t)) + k * 7919, 0x9e3779b1) >>> 7) % xs.length];

@@ -120,7 +120,7 @@ export class Stage3D {
   }
   /** Redraw the screen when what it shows changed. */
   private paint(n: News | null, who: NonNullable<StageFrame['who']> = [], blink = false) {
-    const key = n ? `${n.head}|${n.faces}|${n.time}|${n.hit && blink}|${who.map((w) => w.col)}` : 'off';
+    const key = n ? `${n.channel}|${n.head}|${n.faces}|${n.time}|${n.hit && blink}|${who.map((w) => w.col)}` : 'off';
     if (!this.screen) {
       const c = this.tex.surface(); c.width = 512; c.height = 160;
       const tex = this.tex.texture(c as never); tex.colorSpace = THREE.SRGBColorSpace;
@@ -132,19 +132,20 @@ export class Stage3D {
     if (n) this.paintNews(x, W, H, n, who, n.hit && blink); else { x.fillStyle = '#080a14'; x.fillRect(0, 0, W, H); }
     this.tex.refresh(this.screen.tex, this.screen.c as never);
   }
-  /** The corp's news: the channel and the time on a red band (low in it: the string lights hang over its top edge), faces in their own hoodies, and the headline in two rows. */
+  /** The corp's news: the channel and the time on a red band (low in it: the string lights hang over its top edge), faces in their own hoodies, and the headline in two rows (or the faces alone, big). The crew's hack is green and has no band colour of the corp's. */
   private paintNews(x: CanvasRenderingContext2D, W: number, H: number, n: News, who: NonNullable<StageFrame['who']>, blink: boolean) {
-    const band = 54, mid = 32, font = (px: number) => { x.font = `700 ${px}px monospace`; };
-    x.fillStyle = '#141a3a'; x.fillRect(0, 0, W, H);
-    x.fillStyle = '#c8283c'; x.fillRect(0, 0, W, band);
-    x.textBaseline = 'middle'; x.fillStyle = '#ffffff'; font(26); x.textAlign = 'left'; x.fillText(t('CORP NEWS'), 16, mid);
+    const band = 54, mid = 32, hack = n.channel === 'hack', name = hack ? 'MEGACORP' : n.channel === 'forecast' ? t('CRIME FORECAST') : t('CORP NEWS'), font = (px: number) => { x.font = `700 ${px}px monospace`; };
+    x.fillStyle = hack ? '#06170f' : '#141a3a'; x.fillRect(0, 0, W, H);
+    x.fillStyle = hack ? '#0f4a30' : '#c8283c'; x.fillRect(0, 0, W, band);
+    x.textBaseline = 'middle'; x.fillStyle = '#ffffff'; font(26); x.textAlign = 'left'; x.fillText(name, 16, mid);
     if (n.time) {
-      const at = 16 + x.measureText(t('CORP NEWS')).width + 24;
+      const at = 16 + x.measureText(name).width + 24;
       font(42); const w = x.measureText(n.time).width + 28;
       x.fillStyle = blink ? '#ffd24a' : '#141a3a'; x.fillRect(at, 0, w, band);
       x.fillStyle = blink ? '#141a3a' : '#ffd24a'; x.fillText(n.time, at + 14, mid);
     }
-    const faces = n.faces === 'all' ? who : n.faces === 'you' ? who.slice(1, 2) : [], fw = faces.length > 1 ? 47 : 84, r = faces.length > 1 ? 20 : 36;
+    const faces = n.faces === 'all' ? who : n.faces === 'you' ? who.slice(1, 2) : [], big = !n.head[0] && !n.head[1];
+    const fw = big ? (W - 28) / Math.max(1, faces.length) : faces.length > 1 ? 47 : 84, r = big || faces.length < 2 ? 36 : 20;
     faces.forEach((f, k) => {
       const cx = 14 + fw * (k + 0.5), cy = band + (H - band) * 0.44;
       x.fillStyle = f.col;
@@ -157,7 +158,7 @@ export class Stage3D {
     x.textAlign = 'left';
     n.head.forEach((row, k) => {
       let px = 44; font(px); while (px > 22 && x.measureText(row).width > room) font(px -= 2);
-      x.fillStyle = k ? '#ffd24a' : '#ffffff'; x.fillText(row, x0, band + (H - band) * (k ? 0.74 : 0.29));
+      x.fillStyle = hack ? NEON.mint : k ? '#ffd24a' : '#ffffff'; x.fillText(row, x0, band + (H - band) * (k ? 0.74 : 0.29));
     });
   }
   /** Move, blink and sink the set for this frame. Returns whether it is showing. */
