@@ -21,3 +21,28 @@ describe('controller buttons', () => {
     plug([0, 0], [5]); expect([...readPad()!.down]).toEqual(['rb']);
   });
 });
+
+describe('keyboard', () => {
+  afterEach(() => vi.resetModules());
+  it('Space and P pause; E and Enter take the step; a button left focused by a click lets go of Space first', async () => {
+    vi.resetModules();
+    const on: Record<string, ((e: unknown) => void)[]> = {};
+    const fire = (t: string, e: object) => { let stop = false; const ev = { ...e, type: t, preventDefault() {}, stopImmediatePropagation() { stop = true; } }; for (const f of on[t] ?? []) if (!stop) f(ev); };
+    const body = { tagName: 'BODY', blur() {}, dispatchEvent: (e: object) => fire('keydown', { ...e, target: body }) };
+    vi.stubGlobal('document', { body });
+    vi.stubGlobal('KeyboardEvent', class { constructor(_: string, init: object) { Object.assign(this, init); } });
+    vi.stubGlobal('window', { addEventListener: (t: string, f: (e: unknown) => void, capture?: boolean) => { const l = (on[t] ??= []); if (capture) l.unshift(f); else l.push(f); } });
+    vi.stubGlobal('navigator', {});
+    const { readPad } = await import('../src/game/pad');
+    readPad();
+    const press = (code: string, target: object = body) => { fire('keydown', { code, target }); const d = [...readPad()!.down]; fire('keyup', { code }); readPad(); return d; };
+    expect(press('Space')).toEqual(['start']);
+    expect(press('KeyP')).toEqual(['start']);
+    expect(press('KeyE')).toEqual(['a']);
+    expect(press('Enter')).toEqual(['a']);
+    const button = { tagName: 'DIV', blur: vi.fn() };
+    expect(press('Space', button)).toEqual(['start']);
+    expect(button.blur).toHaveBeenCalledOnce();
+    expect(press('Space', { tagName: 'INPUT', blur() {} })).toEqual([]);
+  });
+});

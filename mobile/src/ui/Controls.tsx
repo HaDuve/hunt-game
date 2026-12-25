@@ -27,7 +27,7 @@ export const SCHEMES: Record<ControlScheme, { icon: string; name: string; binds:
     { by: 'Left-click', icons: ['walk'], does: 'Walk there' },
     { by: 'Hold left button', icons: ['walk'], does: 'Walk toward the cursor' },
     { by: 'Double-click', icons: ['shoe'], does: 'Sprint there' },
-    { by: 'Right-click', icons: ['hand'], does: 'Use it, and again for the next step' },
+    { by: 'Right-click', icons: ['hand'], does: 'Do what the mark says' },
   ] },
   tap: { icon: 'tap', name: 'Touch', binds: [
     { by: 'Tap the ground', icons: ['walk'], does: 'Walk there' },
@@ -48,7 +48,7 @@ export const SCHEMES: Record<ControlScheme, { icon: string; name: string; binds:
     { by: 'E', icons: ['hand'], does: 'Do what the mark says', lit: ['a'] }, { by: 'F', icons: ['more'], does: 'Next thing', lit: ['y'] },
     { by: 'Esc', icons: ['chevL'], does: 'Back', lit: ['b'] }, { by: 'J', icons: [CAT.joker.glyph], does: CAT.joker.Many, lit: ['x'] },
     { by: 'M', icons: ['map'], does: 'City map', lit: ['map'] }, { by: 'L', icons: ['log'], does: 'Log', lit: ['log'] },
-    { by: 'P', icons: ['pause'], does: 'Pause', lit: ['start'] }, { by: ', · .', icons: ['fast'], does: 'Speed', lit: ['lb', 'rb'] },
+    { by: 'Space · P', icons: ['pause'], does: 'Pause', lit: ['start'] }, { by: ', · .', icons: ['fast'], does: 'Speed', lit: ['lb', 'rb'] },
     { by: 'Tab', icons: ['gear'], does: 'Settings', lit: ['select'] },
   ] },
   // One button for the mark, one for the next thing (decision 209); the tools are on the bumpers and the d-pad.
@@ -63,16 +63,16 @@ export const SCHEMES: Record<ControlScheme, { icon: string; name: string; binds:
   ] },
 });
 
-/** The controls of the scheme in use. Keys and buttons sit two to a row and light up while pressed, so a player can try each
+/** The controls of one scheme: the one asked for (a tab in Settings), else the one in use. Keys and buttons sit two to a row and light up while pressed, so a player can try each
  *  one; mouse and touch gestures take a row each. */
-export function ControlsLegend() {
-  const st = useGame((x) => ({ scheme: x.controlScheme, lit: x.padLit, pad: x.padName }));
-  const s = SCHEMES[st.scheme], keys = st.scheme === 'keyboard' || st.scheme === 'controller';
+export function ControlsLegend({ scheme }: { scheme?: ControlScheme }) {
+  const st = useGame((x) => ({ used: x.controlScheme, lit: x.padLit, pad: x.padName }));
+  const show = scheme ?? st.used, s = SCHEMES[show], keys = show === 'keyboard' || show === 'controller';
   // A controller whose name we don't know yet shows Xbox letters, as the prompts do.
   const fam: PadFamily = padFamily(st.pad ?? 'controller');
   return (
     <View accessibilityLabel={t('Controls: {0}', s.name)} style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: u(8) }}>
-      {(keys ? s.binds : [...s.binds, BAR]).map((b, i) => <Row key={i} b={b} wide={!keys} fam={fam} lit={!!st.lit && !!b.lit?.includes(st.lit)} />)}
+      {(keys ? s.binds : [...s.binds, BAR]).map((b, i) => <Row key={i} b={b} wide={!keys} fam={fam} lit={show === st.used && !!st.lit && !!b.lit?.includes(st.lit)} />)}
     </View>
   );
 }

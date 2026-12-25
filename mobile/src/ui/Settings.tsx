@@ -1,8 +1,8 @@
 // Settings (decision 116): controls (tap to move, or thumb sticks), interface size with a live preview, controller status, the
-// legend of the control in use (Controls.tsx), sound, tips.
+// legend of each control (Controls.tsx), sound, tips.
 // Opens from the title, the 📜 log during a run, or the controller's View/Select button; the run pauses while it is open.
 import { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, Text, View, type GestureResponderEvent, type ViewStyle } from 'react-native';
+import { Platform, Pressable, ScrollView, Text, View, type GestureResponderEvent } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useGame, useGameObj } from './useGame';
 import { FocusLevel, measure, Press } from './focus';
@@ -13,7 +13,7 @@ import { blink, fadeIn, rise } from './anim';
 import * as sfx from '../../../src/survival/audio';
 import { snapUi, type Controls } from '../game/game';
 import { ControlsLegend } from './Controls';
-import type { ControlMode } from '../game/controlMode';
+import { touchMode, type ControlMode } from '../game/controlMode';
 import { dollhouse, lookOffered } from '../../../src/survival/dollhouse/look';
 import { LANGS, LANG_NAME, t, localize, type Lang } from '../../../src/survival/i18n';
 
@@ -23,7 +23,7 @@ const CONTROLS: { k: Controls; icons: string[]; name: string; text: string }[] =
   { k: 'tap', icons: ['tap'], name: 'Tap to move', text: '1 finger · tap to go, tap to use' },
   { k: 'thumbs', icons: ['stick', 'stick'], name: 'Thumb sticks', text: '2 thumbs · left steers, right swipes' },
 ]);
-/** The four control modes (controlMode.ts): the one in use is lit. Not buttons: the last control you touch picks the mode. */
+/** The four control modes (controlMode.ts), one tab each: pressing one shows its controls, the one in use glows. */
 const MODES: { k: ControlMode; icon: string; name: string }[] = localize([
   { k: 'mouse', icon: 'mouse', name: 'Mouse · tap' }, { k: 'keyboard', icon: 'keys', name: 'Keyboard' },
   { k: 'controller', icon: 'pad', name: 'Controller' }, { k: 'twinstick', icon: 'stick', name: 'Twin stick' },
@@ -33,12 +33,13 @@ const ON = DOLL ? T.amber : T.cyan;
 export function SettingsSheet({ insets }: { insets: { top: number; bottom: number } }) {
   const g = useGameObj();
   const { width, height } = useViewport();
-  const st = useGame((x) => (x.settingsOpen ? { controls: x.settings.controls, ui: x.settings.ui, look: lookOffered() ? dollhouse() : null, pad: x.padName, mus: sfx.musicOn, snd: sfx.soundOn, vib: sfx.vibrateOn, touch: x.touchLayouts, mode: x.controlMode, tips: x.tipsSeen.size, run: x.started && !x.s.result, lang: x.settings.lang } : null));
-  // On a computer the tap / thumb sticks choice stays out of the way until Twin stick is pressed (owner, Dec 2026).
-  const [sticks, setSticks] = useState(false);
+  const st = useGame((x) => (x.settingsOpen ? { controls: x.settings.controls, ui: x.settings.ui, look: lookOffered() ? dollhouse() : null, pad: x.padName, mus: sfx.musicOn, snd: sfx.soundOn, vib: sfx.vibrateOn, touch: x.touchLayouts, mode: x.controlMode, pointer: x.lastPointer, tips: x.tipsSeen.size, run: x.started && !x.s.result, lang: x.settings.lang } : null));
+  // The tab whose controls show: the control in use when the sheet opened, then only a press on a tab changes it (decision 212).
+  const [picked, setPicked] = useState<ControlMode | null>(null);
   const open = !!st;
-  useEffect(() => { if (!open) setSticks(false); }, [open]);
+  useEffect(() => { setPicked(open ? g.controlMode : null); }, [open, g]);
   if (!st) return null;
+  const tab = picked ?? st.mode;
   const web = Platform.OS === 'web';
   return (
     <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: A.void(0.8), alignItems: 'center', justifyContent: 'center', paddingTop: u(insets.top + 10), paddingBottom: u(insets.bottom + 10), paddingHorizontal: u(10) }, fadeIn(180)]}>
@@ -55,12 +56,13 @@ export function SettingsSheet({ insets }: { insets: { top: number; bottom: numbe
           </View>
         </View>
         <ScrollView contentContainerStyle={{ padding: u(16), paddingTop: u(8), gap: u(10) }}>
-          <ModeRow mode={st.mode} onSticks={st.touch ? undefined : () => setSticks((v) => !v)} />
-          {st.touch || sticks ? <View style={{ flexDirection: 'row', gap: u(8) }} accessibilityRole="radiogroup">
+          <ModeRow shown={tab} used={st.mode} onPick={setPicked} />
+          {/* On a computer the tap / thumb sticks choice stays out of the way until Twin stick is pressed (owner, Dec 2026). */}
+          {st.touch || tab === 'twinstick' ? <View style={{ flexDirection: 'row', gap: u(8) }} accessibilityRole="radiogroup">
           {CONTROLS.map((c) => {
             const on = st.controls === c.k;
             return (
-              <Press key={c.k} autoFocus={on} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={c.name} onPress={() => g.setControls(c.k)}
+              <Press key={c.k} autoFocus={on} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={c.name} onPress={() => { g.setControls(c.k); if (st.touch) setPicked(touchMode(c.k)); }}
                 style={(ps) => [{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: u(8), paddingVertical: u(14), borderRadius: u(r.sm), borderWidth: 1, borderColor: on ? `${T.cyan}99` : (ps as { hovered?: boolean }).hovered ? T.lineHi : T.line, backgroundColor: on ? `${T.cyan}12` : T.well }, DOLL ? keycap({ hovered: (ps as { hovered?: boolean }).hovered, pressed: ps.pressed, on }) : null,
                   { transform: [{ translateY: u(ps.pressed ? 1 : 0) }] }]}>
                 <View style={{ flexDirection: 'row', gap: u(14), height: u(48), alignItems: 'center', justifyContent: 'center' }}>
@@ -74,8 +76,8 @@ export function SettingsSheet({ insets }: { insets: { top: number; bottom: numbe
             );
           })}
           </View> : null}
-          <ControlsLegend />
-          {web ? <Text style={type.body('sm')}>{t('Use another control and this list follows.')}</Text> : null}
+          <ControlsLegend scheme={g.schemeFor(tab)} />
+          {web ? <Text style={type.body('sm')}>{t('The control you are using glows.')}</Text> : null}
 
           <Rule />
           <UiSizePicker size={st.ui} onPick={(k) => g.setUiSize(k)} />
@@ -120,21 +122,21 @@ export function SettingsSheet({ insets }: { insets: { top: number; bottom: numbe
   );
 }
 
-/** Which control mode is on: the last control used wins, so this only shows it (use a control to switch). `onSticks`: the
- *  Twin stick tile is a button that shows or hides the touch layouts, where they are hidden. */
-const ModeRow = ({ mode, onSticks }: { mode: ControlMode; onSticks?: () => void }) => (
-  <View accessible={!onSticks} accessibilityLabel={t('Control mode: {0}. The last control you use wins.', MODES.find((m) => m.k === mode)?.name)} style={{ flexDirection: 'row', gap: u(6) }}>
+/** One tab per control mode. `shown`: the filled one, whose controls are listed below. `used`: the last control used, which
+ *  only wears a glowing border. */
+const ModeRow = ({ shown, used, onPick }: { shown: ControlMode; used: ControlMode; onPick: (m: ControlMode) => void }) => (
+  <View accessibilityRole="tablist" style={{ flexDirection: 'row', gap: u(6) }}>
     {MODES.map((m) => {
-      const on = m.k === mode;
-      const press = m.k === 'twinstick' ? onSticks : undefined;
-      const box: ViewStyle = { flex: 1, alignItems: 'center', gap: u(4), paddingVertical: u(8), borderRadius: u(r.sm), borderWidth: 1, borderColor: on ? `${T.amber}99` : T.line, backgroundColor: on ? `${T.amber}14` : 'transparent', ...(DOLL ? { ...wellBox, borderWidth: 1.5, ...(on ? { backgroundColor: mix(DP.plum, T.amber, 0.2) } : { opacity: 0.75, borderColor: 'transparent' }) } : null) };
-      const face = (<>
-          <Icon e={m.icon} size="lg" color={on ? T.amber : T.muted} />
-          <Text style={font('xs', '700', { color: on ? T.amber : T.muted, textAlign: 'center' })} numberOfLines={1}>{m.name}</Text>
-      </>);
-      return press
-        ? <Press key={m.k} accessibilityRole="button" accessibilityLabel={t('Touch controls: tap or thumb sticks')} onPress={press} style={[box, { cursor: 'pointer' } as never]}>{face}</Press>
-        : <View key={m.k} style={box}>{face}</View>;
+      const on = m.k === shown, live = m.k === used, col = on ? T.amber : T.muted;
+      return (
+        <Press key={m.k} accessibilityRole="tab" aria-selected={on} accessibilityLabel={live ? t('{0}, in use', m.name) : m.name} onPress={() => onPick(m.k)}
+          style={(ps) => [{ flex: 1, alignItems: 'center', gap: u(4), paddingVertical: u(8), cursor: 'pointer', outlineStyle: 'none' } as never, DOLL ? wellBox : null,
+            { borderRadius: u(r.sm), borderWidth: 1.5, borderColor: live ? T.cyan : DOLL ? 'transparent' : T.line, backgroundColor: on ? (DOLL ? mix(DP.plum, T.amber, 0.2) : `${T.amber}22`) : (ps as { hovered?: boolean }).hovered ? A.white(0.08) : DOLL ? T.well : 'transparent' },
+            live ? { boxShadow: `0 0 ${u(10)}px ${A.cyan(0.65)}, inset 0 0 ${u(8)}px ${A.cyan(0.25)}` } : null]}>
+          <Icon e={m.icon} size="lg" color={col} />
+          <Text style={font('xs', '700', { color: col, textAlign: 'center' })} numberOfLines={1}>{m.name}</Text>
+        </Press>
+      );
     })}
   </View>
 );
