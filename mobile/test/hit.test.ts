@@ -151,14 +151,16 @@ describe('objects, not their tiles', () => {
   });
 });
 
-describe('mouse controls (QA round 7): left click moves, right click uses', () => {
+describe('mouse controls (QA round 7): left click moves, right click does what the mark says (decision 212)', () => {
+  /** A right click as a hand makes it: the mouse is there first, so the mark is up before the click. */
+  const right = (pt: { x: number; y: number }) => { g.hover(pt); g.tap(pt.x, pt.y, 'interact'); };
   it('a right click on the ladder climbs it; a left click only walks up to it', () => {
     const l = atLadder();
     const o = objectsFor(staticObjects(district(g.s), roofs(g.s)), false, -1).find((x) => x.spot === 'ladder' && x.dest === l.id)!;
     const pt = midLadder(o);
     g.tap(pt.x, pt.y, 'move');
     expect(g.s.runner.queue[0]?.kind).toBe('walk');
-    g.tap(pt.x, pt.y, 'interact');
+    right(pt);
     expect(g.s.runner.queue[0]).toMatchObject({ kind: 'spot', spot: 'ladder' });
     clk.advance(15000, g);
     expect(g.s.runner.z).toBe(1);
@@ -196,7 +198,7 @@ describe('mouse controls (QA round 7): left click moves, right click uses', () =
     g.hover(pt);
     expect(g.shown()?.step.id).toBe('search');
     clk.advance(STEP_GUARD_MS + 100, g);
-    g.tap(pt.x, pt.y, 'interact');
+    right(pt);
     expect(g.s.runner.queue[0]).toMatchObject({ kind: 'spot', verb: 'search' });
     // Full: nothing to search for, so hiding is all that's left, and the mark says so.
     g.s.flow = null; g.s.runner.queue = []; g.s.runner.current = null; g.s.runner.needs.hunger = 100;
@@ -204,17 +206,17 @@ describe('mouse controls (QA round 7): left click moves, right click uses', () =
     expect(g.shown()?.step.id).toBe('hide');
     g.mark();
     clk.advance(STEP_GUARD_MS + 100, g);
-    g.tap(pt.x, pt.y, 'interact');
+    right(pt);
     expect(g.s.runner.queue[0]).toMatchObject({ kind: 'spot', verb: 'hide' });
   });
 
   it('a right click never climbs out of a dumpster for you', () => {
     const { pt } = atBin();
     g.s.runner.needs.hunger = 100;
-    g.tap(pt.x, pt.y, 'interact'); clk.advance(4000, g);
+    right(pt); clk.advance(4000, g);
     expect(g.s.runner.hiding).toBeTruthy();
     g.s.runner.needs.hunger = 100;
-    g.tap(pt.x, pt.y, 'interact'); clk.advance(500, g);
+    right(pt); clk.advance(500, g);
     expect(g.s.runner.hiding).toBeTruthy();
   });
 
@@ -226,7 +228,7 @@ describe('mouse controls (QA round 7): left click moves, right click uses', () =
     clk.advance(200, g);
     const draw = () => { const c = { x: g.s.npcs[0].pos.x / SCALE, y: g.s.npcs[0].pos.y / SCALE }, q = toScreen(g.view, c.x, c.y); return { x: q.x, y: q.y - 14 * g.view.tw / 64 }; };
     drawNpcAt(draw());
-    const click = () => { const q = draw(); drawNpcAt(q); g.tap(q.x, q.y, 'interact'); };
+    const click = () => { const q = draw(); drawNpcAt(q); right(q); };
     click();
     expect(g.s.runner.queue[0]).toMatchObject({ kind: 'npc', npc: 0, verb: 'chat' });
     for (let i = 0; i < 200 && !g.s.runner.current; i++) clk.advance(20, g);
@@ -234,12 +236,14 @@ describe('mouse controls (QA round 7): left click moves, right click uses', () =
     expect(cur?.action).toMatchObject({ kind: 'npc', verb: 'chat' });
     for (let i = 0; i < 400 && !g.s.talk; i++) clk.advance(50, g);
     expect(g.s.talk?.npc).toBe(0);
+    // The mark on screen turns to the next step, which takes a moment to arm (the screen reads it every frame).
+    g.mark();
     clk.advance(STEP_GUARD_MS + 100, g);
     click();
     expect(g.s.runner.queue[0] ?? g.s.runner.current?.action).toMatchObject({ kind: 'npc', npc: 0, verb: 'share' });
   });
 
-  it('a right click on bare ground never walks; a left click there does', () => {
+  it('a right click on bare ground takes the step of the mark that shows; with no mark it does nothing; a left click walks', () => {
     const l = atLadder();
     const o = objectsFor(staticObjects(district(g.s), roofs(g.s)), false, -1).find((x) => x.spot === 'ladder' && x.dest === l.id)!;
     const objs = objectsFor(staticObjects(district(g.s), roofs(g.s)), false, -1);
@@ -253,8 +257,17 @@ describe('mouse controls (QA round 7): left click moves, right click uses', () =
       if (!objectAt(g.view, objs, q, HIT_PAD.tap * g.view.tw / 64)) pt = q;
     }
     expect(pt).toBeTruthy();
-    g.tap(pt!.x, pt!.y, 'interact');
+    const marks = g.mark.bind(g);
+    g.mark = () => null;
+    right(pt!);
     expect(g.s.runner.queue.length).toBe(0);
+    g.mark = marks;
+    g.hover(pt!);
+    expect(g.shown()).toMatchObject({ on: { spot: 'ladder' }, step: { id: 'climb' } });
+    expect(g.shown()?.hover).toBeUndefined();
+    right(pt!);
+    expect(g.s.runner.queue[0]).toMatchObject({ kind: 'spot', spot: 'ladder' });
+    g.stop();
     g.tap(midLadder(o).x, midLadder(o).y);
     g.tap(pt!.x, pt!.y, 'move');
     expect(g.s.runner.queue[0]?.kind).toBe('walk');
@@ -288,7 +301,7 @@ describe('mouse controls (QA round 7): left click moves, right click uses', () =
     // It sits on the bin, not on you, and what Act would do is unchanged.
     expect(Math.abs(g.markAt(g.shown()!)!.x - at.x)).toBeLessThan(g.view.tw / 2);
     expect(g.mark()?.on).toEqual(own?.on);
-    g.tap(at.x, at.y, 'interact');
+    right(at);
     expect(g.s.runner.queue[0]).toMatchObject({ kind: 'spot', verb: 'hide' });
     // The mouse leaves, or a controller takes over: the mark goes back to what is near.
     g.hover(null);

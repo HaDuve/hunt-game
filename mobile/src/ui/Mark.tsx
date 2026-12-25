@@ -50,6 +50,8 @@ export function MarkPill({ m, onPress }: { m: MarkView; onPress: () => void }) {
 }
 
 const useShown = () => useGame((x) => x.started && x.screen === 'none' && !x.s.result && !x.s.travel && !x.overview && !x.tip && !x.departFx && !x.arriveFx && !x.paused());
+/** A right click on the pill is one on the city: it does what the pill says, with no browser menu. */
+const rightClick = (act: () => void) => (Platform.OS === 'web' ? { onContextMenu: (e: Event) => e.preventDefault(), onMouseDown: (e: MouseEvent) => { if (e.button === 2) act(); } } : null) as object | null;
 /** Pinned to its thing over the moving city. */
 export function CityMark({ width }: { width: number }) { return useShown() ? <Pinned width={width} /> : null; }
 function Pinned({ width }: { width: number }) {
@@ -78,7 +80,7 @@ function Pinned({ width }: { width: number }) {
   return (
     <View pointerEvents={touch} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
       <View pointerEvents="none" style={{ position: 'absolute', left: tx - u(1.5), top: y - tail, width: u(3), height: tail, borderRadius: u(2), backgroundColor: SEEN_TONE[m.seen], opacity: box.w ? 1 : 0 }} />
-      <View pointerEvents={touch} onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; if (Math.abs(w - box.w) > 0.5 || Math.abs(h - box.h) > 0.5) setBox({ w, h }); }}
+      <View pointerEvents={touch} {...rightClick(() => g.tap(at.x, at.y, 'interact'))} onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; if (Math.abs(w - box.w) > 0.5 || Math.abs(h - box.h) > 0.5) setBox({ w, h }); }}
         style={[{ position: 'absolute', left: x - box.w / 2, top: y - tail - box.h, maxWidth: Math.min(width - edge * 2, u(290)), opacity: box.w ? 1 : 0 }, Platform.OS === 'web' ? ({ width: 'max-content' } as never) : null]}>
         <Animated.View key={m.id} style={pop()}><MarkPill m={m} onPress={() => g.act()} /></Animated.View>
       </View>

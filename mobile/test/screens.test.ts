@@ -409,3 +409,18 @@ describe('the level-up screen shows ranks and your build as paths (decision 179)
     expect(labels).toContain('Luck 3');
   });
 });
+
+describe('the control tabs in settings (decision 212)', () => {
+  it('the tab in view is filled, the control in use only glows, and each scheme can be listed whatever plays', async () => {
+    const { SettingsSheet } = await import('../src/ui/Settings');
+    const { ControlsLegend } = await import('../src/ui/Controls');
+    g.noteInput({ kind: 'key', fresh: true }); g.openSettings();
+    const html = render(h(SettingsSheet, { insets }));
+    expect(html).toContain('aria-label="Keyboard, in use"');
+    expect(html).toContain('aria-label="Controller"');
+    expect(text(html)).toContain('Space · P');
+    expect(text(render(h(ControlsLegend, { scheme: 'controller' })))).toContain('L stick');
+    g.noteInput({ kind: 'pad', fresh: true });
+    expect(text(render(h(ControlsLegend, { scheme: 'keyboard' })))).toContain('Space · P');
+  });
+});

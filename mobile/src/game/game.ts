@@ -270,6 +270,8 @@ export class Game {
   get controlMode(): ControlMode { return this.input.mode; }
   /** What the controls legend explains: the mode, with a mouse and a tapping finger told apart. */
   get controlScheme(): ControlScheme { return schemeOf(this.input.mode, this.input.pointer, this.finePointer); }
+  /** What a control mode's own legend explains, in use or not (the tabs in Settings). */
+  schemeFor(m: ControlMode): ControlScheme { return schemeOf(m, this.input.pointer, this.finePointer); }
   /** A finger plays here, or could: the tap / thumb sticks choice shows in settings. On a computer it hides (owner, Dec 2026). */
   get touchLayouts() { return !this.finePointer || this.input.pointer === 'touch' || this.thumbsOn; }
   /** The last pointer that pressed something: a mouse click, or a finger. */
@@ -836,8 +838,8 @@ export class Game {
   // ---------- input ----------
   /** A tap on the map (screen coordinates inside the game view). `how` (mouse controls, QA round 7): a finger's 'tap' moves
    *  or uses whatever is under it; a mouse splits the two, left click 'move' only goes there (a fence hopped, a dumpster
-   *  peeked out of, a GPS goal walked to: all ways of going) and right click 'interact' only uses what's there (a person,
-   *  an object, the floor's own spot, your crew, you), never walking on bare ground. A finger that taps a thing the mark is
+   *  peeked out of, a GPS goal walked to: all ways of going) and right click 'interact' does what the mark on screen says,
+   *  wherever the mouse is (decision 212); with no mark up it only shouts to a crew member under it, never walking on bare ground. A finger that taps a thing the mark is
    *  not on yet walks up to it and puts the mark there; the next tap takes the step. A mouse has read it on the hover mark. */
   tap(sx: number, sy: number, how: TapHow = 'tap') {
     const s = this.s;
@@ -858,6 +860,7 @@ export class Game {
       if (now - this.lockToastAt > 2500) { this.lockToastAt = now; s.toasts.push({ t: s.t, text: t('💤 Safe till morning. You get up on your own.') }); this.emit(); }
       return;
     }
+    if (how === 'interact' && this.takeShown()) return;
     const g = rgrid(s), view = this.view;
     const scale = view.tw / 64;
     // Your own hero: whatever the mark is on (the same as Act).
@@ -907,6 +910,19 @@ export class Game {
       if (this.speed === 0) this.speed = 1;
     }
     this.emit();
+  }
+
+  /** A right click: the step the one mark on screen shows, on what the mouse points at or else on what is near (decision
+   *  212). False if no mark is up. */
+  takeShown(): boolean {
+    const m = this.shown();
+    if (!m) return false;
+    const near = this.mark()?.on;
+    // The mark Act has too: the same press, with its guard against a double click taking two steps.
+    if (!m.hover || !m.on || (near && near.kind !== 'goal' && m.on.kind !== 'goal' && thingKey(near) === thingKey(m.on))) this.act();
+    else if (m.on.kind === 'goal') this.walkToGoal(m.on.at);
+    else this.take(m.on);
+    return true;
   }
 
   /** Left button held on the city (mouse controls, QA round 7): the hero walks straight at the cursor, the same direct

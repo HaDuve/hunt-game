@@ -6,7 +6,7 @@ import type { PadBtn, PadFrame } from './game';
 /** Standard Gamepad API layout: button index to our names. */
 const STANDARD: [number, PadBtn][] = [[0, 'a'], [1, 'b'], [2, 'x'], [3, 'y'], [4, 'lb'], [5, 'rb'], [8, 'select'], [9, 'start'], [12, 'up'], [13, 'down'], [14, 'left'], [15, 'right']];
 const KEYS: Record<string, PadBtn> = {
-  KeyE: 'a', Space: 'a', Enter: 'a', Escape: 'b', Backspace: 'b', KeyQ: 'b', KeyJ: 'x', KeyF: 'y', KeyM: 'map', KeyL: 'log', KeyP: 'start', Tab: 'select', Comma: 'lb', Period: 'rb', ShiftLeft: 'run', ShiftRight: 'run',
+  KeyE: 'a', Enter: 'a', Escape: 'b', Backspace: 'b', KeyQ: 'b', KeyJ: 'x', KeyF: 'y', KeyM: 'map', KeyL: 'log', KeyP: 'start', Space: 'start', Tab: 'select', Comma: 'lb', Period: 'rb', ShiftLeft: 'run', ShiftRight: 'run',
 };
 const MOVE: Record<string, [number, number]> = { KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
 
@@ -26,6 +26,14 @@ function listen() {
     if (!e.repeat && !MODIFIERS.has(e.code)) keyHit = true;
     if (KEYS[e.code] || MOVE[e.code]) { held.add(e.code); tapped.add(e.code); if (e.code === 'Tab' || e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault(); }
   });
+  // A browser's Space also presses the button last clicked: after a click on ❚❚ it would pause and at once go on again. So
+  // that button lets go first, and the key starts over with nothing focused.
+  window.addEventListener('keydown', (e) => {
+    const el = e.target as HTMLElement | null;
+    if (e.code !== 'Space' || typing(e) || !el?.blur || el === document.body) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    el.blur(); document.body.dispatchEvent(new KeyboardEvent('keydown', e));
+  }, true);
   window.addEventListener('keyup', (e) => { held.delete(e.code); });
   window.addEventListener('blur', () => held.clear());
 }
