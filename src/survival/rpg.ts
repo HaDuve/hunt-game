@@ -80,9 +80,9 @@ export const SKILLS: Record<SkillKey, SkillDef> = localize({
   slip: { icon: '🧈', name: SKILL_NAME.slip, tag: 'runner', per: 0.5, cap: 2, text: (v) => t('A grab takes {0} min longer', num(v)) },
   wind: { icon: 'wind', name: SKILL_NAME.wind, tag: 'runner', per: 0.25, cap: 1, text: (v) => t('+{0} breath for sprinting', pct(v)) },
   nap: { icon: '😴', name: SKILL_NAME.nap, tag: 'runner', per: 0.25, cap: 1, text: (v) => t('Sleep and rest refill energy {0} faster', pct(v)) },
-  grip: { icon: '🦎', name: SKILL_NAME.grip, tag: 'runner', per: 0.12, cap: 0.48, text: (v) => t('Climbs, drops and leaps are {0} quicker', pct(v)) },
+  grip: { icon: '🦎', name: SKILL_NAME.grip, tag: 'runner', per: 0.12, cap: 0.48, text: (v) => t('Climbs are {0} quicker', pct(v)) },
   grit: { icon: '🩸', name: SKILL_NAME.grit, tag: 'runner', per: 0.25, cap: 1, text: (v) => t('Running on empty, you hold out {0} longer before you collapse', pct(v)) },
-  charm: { icon: '😎', name: SKILL_NAME.charm, tag: 'talker', per: 0.08, cap: 0.32, text: (v) => t('Chats and asks land {0} more often', pct(v)) },
+  charm: { icon: '😎', name: SKILL_NAME.charm, tag: 'talker', per: 0.08, cap: 0.32, text: (v) => t('Chats land {0} more often', pct(v)) },
   gossip: { icon: '👂', name: SKILL_NAME.gossip, tag: 'talker', per: 0.4, cap: 1.6, text: (v) => t('Shard rumours {0} more likely', pct(v)) },
   quick: { icon: '🎭', name: SKILL_NAME.quick, tag: 'talker', per: 0.15, cap: 0.6, text: (v) => t('Odd behaviour is forgotten {0} sooner', pct(v)) },
   warm: { icon: '🫶', name: SKILL_NAME.warm, tag: 'talker', per: 0.5, cap: 2, text: (v) => t('+{0} patience in every chat', num(v)) },
@@ -110,7 +110,7 @@ export const SKILLS: Record<SkillKey, SkillDef> = localize({
   breaker: uniq('💥', 'breaker', 'runner', 2, `Once a day a grab fails: you twist free, they reel for ${IMPLANT_FX.breaker.blind} min and the chase is over`),
   compiler: uniq('💠', 'compiler', 'tech', 2, 'Hacks you run recompile 6 h later instead of burning'),
   chameleon: uniq('🧥', 'chameleon', 'ghost', 2, 'Hunters can never hold a description of your outfit (hacker gear still shows)'),
-  kingpin: uniq('👑', 'kingpin', 'talker', 2, `No local ever calls the corp on you, and chats and asks land ${pct(IMPLANT_FX.kingpin.odds)} more often`),
+  kingpin: uniq('👑', 'kingpin', 'talker', 2, `No local ever calls the corp on you, and chats land ${pct(IMPLANT_FX.kingpin.odds)} more often`),
   echo: uniq('🎭', 'echo', 'tech', 2, 'Every other ping hits a ghost echo of you somewhere else in the district'),
   // ----- Legendary: another game -----
   nullsig: uniq('🔋', 'nullsig', 'tech', 3, 'No ping ever finds you again'),
@@ -119,7 +119,7 @@ export const SKILLS: Record<SkillKey, SkillDef> = localize({
   godeye: uniq('🦅', 'godeye', 'tech', 3, 'You see every hunter in the district, always, and hear their radio'),
   overclock: uniq('🔥', 'overclock', 'runner', 3, `+${pct(IMPLANT_FX.overclock.speed - 1)} speed, and sprinting never costs breath`),
   midas: uniq('🪙', 'midas', 'talker', 3, 'Double XP, and every find is rare or better'),
-  hypno: uniq('🌀', 'hypno', 'talker', 3, 'Every chat and ask lands, and nobody you talk to ever runs out of patience'),
+  hypno: uniq('🌀', 'hypno', 'talker', 3, 'Every chat lands, and nobody you talk to ever runs out of patience'),
 });
 export const SKILL_KEYS = Object.keys(SKILLS) as SkillKey[];
 /** The stacking implants, and the one-of-a-kind ones by tier. */
@@ -142,10 +142,10 @@ export type RpgFx = {
   /** What paid the XP (for tuning reports). */
   src?: string;
 };
-export type ContractKey = 'close' | 'chat' | 'friend' | 'look' | 'bin' | 'travel' | 'lose' | 'jack' | 'cover' | 'feed' | 'rumour';
+export type ContractKey = 'close' | 'chat' | 'friend' | 'look' | 'bin' | 'travel' | 'lose' | 'jack' | 'cover' | 'rumour';
 export const CONTRACTS: Record<ContractKey, { icon: string; need: number[]; text: (n: number) => string }> = {
   close: { icon: '👻', need: [2, 3, 4], text: (n) => t('Slip past {0} hunters unnoticed', n) },
-  chat: { icon: '💬', need: [3, 4, 6], text: (n) => t('Land {0} chats', n) },
+  chat: { icon: '💬', need: [3, 4, 6], text: (n) => t('Talk to {0} people', n) },
   friend: { icon: '🤝', need: [1, 1, 2], text: (n) => (n === 1 ? t('Make a friend') : t('Make {0} friends', n)) },
   look: { icon: '🧥', need: [1, 2, 2], text: (n) => (n === 1 ? t('Change your look') : t('Change your look {0} times', n)) },
   bin: { icon: '🗑️', need: [2, 3, 4], text: (n) => t('Search {0} bins', n) },
@@ -153,7 +153,6 @@ export const CONTRACTS: Record<ContractKey, { icon: string; need: number[]; text
   lose: { icon: '💨', need: [1, 1, 2], text: (n) => (n === 1 ? t('Lose a chase') : t('Lose {0} chases', n)) },
   jack: { icon: '📟', need: [1, 1, 2], text: (n) => (n === 1 ? t('Jack in at a terminal') : t('Jack in {0} times', n)) },
   cover: { icon: '🎭', need: [3, 4, 5], text: (n) => t('Hold cover ×{0}', n) },
-  feed: { icon: '🕊️', need: [1, 2, 2], text: (n) => (n === 1 ? t('Feed the pigeons') : t('Feed the pigeons {0} times', n)) },
   rumour: { icon: '📶', need: [1, 1, 2], text: (n) => (n === 1 ? t('Hear a shard rumour') : t('Hear {0} shard rumours', n)) },
 };
 export type Contract = { key: ContractKey; need: number; have: number; done: boolean };
@@ -192,12 +191,12 @@ export type Rpg = {
 /** XP each deed pays (owner QA, Dec 2026: "levelups are roughly happening every 30 seconds", risky and cool things pay
  *  more than mundane and easy ones). Mundane deeds (`MUNDANE`) pay little and wear off when repeated; risky ones
  *  (`RISKY`, plus close calls and chase grades) pay most, and only they ride the cover streak. */
-export const XP = { chat: 3, friend: 10, loyal: 20, look: 4, rumour: 10, shard: 180, dawn: 70, feed: 2, jack: 100, contract: 45, deal: 5, vault: 1, lift: 160, tape: 40, sell: 80, proto: 120 };
+export const XP = { chat: 3, friend: 10, loyal: 20, look: 4, rumour: 10, shard: 180, dawn: 70, jack: 100, contract: 45, deal: 5, vault: 1, lift: 160, tape: 40, sell: 80, proto: 120 };
 export type XpSrc = keyof typeof XP | 'close' | 'grade' | 'datatape';
-export const MUNDANE: readonly XpSrc[] = ['chat', 'friend', 'loyal', 'look', 'feed', 'vault', 'deal', 'rumour'];
+export const MUNDANE: readonly XpSrc[] = ['chat', 'friend', 'loyal', 'look', 'vault', 'deal', 'rumour'];
 export const RISKY: readonly XpSrc[] = ['close', 'grade', 'jack', 'lift', 'shard'];
-/** The same mundane deed again within `window` game minutes pays `k` as much as the time before (chat after chat, leap
- *  after leap: the fifth pays a sixteenth). */
+/** The same mundane deed again within `window` game minutes pays `k` as much as the time before (chat after chat, climb
+ *  after climb: the fifth pays a sixteenth). */
 export const WEAR = { window: 120, k: 0.5 };
 /** Level pacing: XP a level takes (a steady climb), the fewest game minutes between two level-ups (120 = 30 real s at
  *  1×; XP keeps banking meanwhile, up to a full bar), and how much of the next level's bar a big gain may fill. One

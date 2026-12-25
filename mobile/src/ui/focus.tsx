@@ -36,7 +36,8 @@ class FocusNav {
   subscribe = (f: () => void) => { this.subs.add(f); return () => { this.subs.delete(f); }; };
   private emit() { for (const f of this.subs) f(); }
   add(it: Omit<Item, 'seq'>) { this.items.set(it.id, { ...it, seq: this.seq++ }); }
-  remove(id: string) { this.items.delete(id); if (this.cur === id) { this.cur = null; this.emit(); } }
+  /** The ringed button is gone (its card or menu closed): its Ⓐ goes with it, never left hanging over the street. */
+  remove(id: string) { this.items.delete(id); if (this.cur === id) { this.cur = null; this.rect = null; if (hints.cur?.id === `ring:${id}`) hints.hide(); this.emit(); } }
   update(id: string, patch: Partial<Item>) { const it = this.items.get(id); if (it) Object.assign(it, patch); }
   private top() {
     let lv = -1;
@@ -66,6 +67,8 @@ class FocusNav {
   async place() {
     const it = this.cur ? this.items.get(this.cur) : null;
     const rect = it && this.visible && !this.muted ? await measure(it.node()) : null;
+    // The ring moved on, went or was muted while we measured: this answer is about a button it is no longer on.
+    if (it && (this.cur !== it.id || !this.visible || this.muted)) return;
     const same = (a: Rect | null, b: Rect | null) => a === b || (!!a && !!b && Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5 && Math.abs(a.w - b.w) < 0.5 && Math.abs(a.h - b.h) < 0.5);
     if (!same(rect, this.rect)) { this.rect = rect; this.emit(); }
     const tip = it?.tip?.();

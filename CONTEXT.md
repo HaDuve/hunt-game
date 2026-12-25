@@ -1,0 +1,41 @@
+# Hunt Game
+
+A hacker on the run hides in plain sight in a city full of people while a corporation's hunters look for them.
+
+## Language
+
+### Hiding in plain sight
+
+**Outfit**:
+The clothes you wear, copied from a kind of city person (worker, cleaner, visitor, local). It decides which part you can play.
+_Avoid_: Look, skin, costume
+
+**Part**:
+What a person in your outfit would be doing at this place and hour, such as a cleaner sweeping a sidewalk.
+_Avoid_: Role, routine, disguise
+
+**In part**:
+Doing your outfit's part where and when it fits.
+_Avoid_: Blending, hidden, in cover (the cover streak is something else)
+
+**Check**:
+The few seconds in which a nearby hunter studies you before deciding whether you belong.
+_Avoid_: Look, scan, spotting
+
+**Slip**:
+The thing you did that a hunter noticed as not belonging.
+_Avoid_: Mistake, tell, out of character
+
+**Stale**:
+Said of a place where you already passed a check: playing a part there convinces nobody until you move on.
+_Avoid_: Burned, used up
+
+**Opening**:
+The short time after a passed check in which that hunter does not watch you.
+_Avoid_: Reward window, cooldown
+
+### Finding the fun
+
+**Street test**:
+The small version of the game, one district and one day, used to find out whether acting the part is fun.
+_Avoid_: Demo, tutorial, prototype

@@ -28,9 +28,8 @@ export function districtCard(id: number, now: DistrictNow, pick?: string): HintB
   return { title: c.name, sub: k?.blurb ?? c.blurb, icon: c.icon, tone: c.color, text: DISTRICT_LORE[c.key], rows };
 }
 
-/** `W`×`H`: the map's viewBox; `fit`: the SVG letterboxes inside its box (preserveAspectRatio meet). `lit`: picking a
- *  trip (QA round 7): only these districts can be pressed; they glow and the rest are dimmed. */
-export function MapHotspots({ W, H, card, onPick, level, lit }: { W: number; H: number; card: (id: number) => HintBody; onPick?: (id: number, fx: number, fy: number) => void; level?: number; lit?: number[] }) {
+/** `W`×`H`: the map's viewBox; `fit`: the SVG letterboxes inside its box (preserveAspectRatio meet). */
+export function MapHotspots({ W, H, card, onPick, level }: { W: number; H: number; card: (id: number) => HintBody; onPick?: (id: number, fx: number, fy: number) => void; level?: number }) {
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }} onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
@@ -41,16 +40,12 @@ export function MapHotspots({ W, H, card, onPick, level, lit }: { W: number; H: 
           const f = pressFraction(e, rect, Platform.OS === 'web');
           onPick(c.id, f.x, f.y);
         };
-        const on = lit ? lit.includes(c.id) : null;
-        const look = (hov: boolean): ViewStyle => on === null
-          ? { borderWidth: 1.5, borderColor: hov ? c.color : 'transparent', backgroundColor: hov ? `${c.color}18` : 'transparent', boxShadow: hov ? `0 0 14px ${c.color}55` : undefined }
-          : on ? { borderWidth: hov ? 3 : 2.5, borderColor: c.color, backgroundColor: `${c.color}${hov ? '3a' : '24'}`, boxShadow: `0 0 ${hov ? 20 : 12}px ${c.color}${hov ? 'aa' : '77'}` }
-            : { borderWidth: 0, backgroundColor: A.void(0.6) };
+        const look = (hov: boolean): ViewStyle => ({ borderWidth: 1.5, borderColor: hov ? c.color : 'transparent', backgroundColor: hov ? `${c.color}18` : 'transparent', boxShadow: hov ? `0 0 14px ${c.color}55` : undefined });
         return (
-          <Press key={c.id} accessibilityRole={onPick && on !== false ? 'button' : 'text'} accessibilityLabel={!onPick ? c.name : on === null ? t('{0}: set a waypoint', c.name) : on ? t('{0}: go there', c.name) : c.name} tip={card(c.id)} level={level} noFocus={!onPick || on === false} noScale
-            sound={onPick && on !== false ? 'confirm' : 'none'} onPress={(e) => pick(e)} padPress={() => pick()}
+          <Press key={c.id} accessibilityRole={onPick ? 'button' : 'text'} accessibilityLabel={!onPick ? c.name : t('{0}: set a waypoint', c.name)} tip={card(c.id)} level={level} noFocus={!onPick} noScale
+            sound={onPick ? 'confirm' : 'none'} onPress={(e) => pick(e)} padPress={() => pick()}
             style={(st) => [{ position: 'absolute', ...rect, borderRadius: u(4) }, look(!!(st as { hovered?: boolean }).hovered),
-              Platform.OS === 'web' ? ({ cursor: !onPick ? 'help' : on === null ? 'crosshair' : on ? 'pointer' : 'not-allowed', transitionProperty: 'border-color, background-color', transitionDuration: '140ms' } as unknown as ViewStyle) : null]} />
+              Platform.OS === 'web' ? ({ cursor: !onPick ? 'help' : 'crosshair', transitionProperty: 'border-color, background-color', transitionDuration: '140ms' } as unknown as ViewStyle) : null]} />
         );
       }) : null}
     </View>

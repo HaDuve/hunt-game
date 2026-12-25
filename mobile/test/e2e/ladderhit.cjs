@@ -45,7 +45,7 @@ const [dir, out, tag, W = 1280, H = 800] = process.argv.slice(2);
     const x = v.w / 2 + (cx - cy - (v.cam.x - v.cam.y)) * (v.tw / 2), y = v.cy + (cx + cy - (v.cam.x + v.cam.y)) * (v.tw / 4);
     return { x, y: y - (st / 2) * v.tw * 0.2 };
   }, lad);
-  const state = () => G(() => { const g = window.__game; return { menu: g.curMenu()?.title ?? null, items: g.curMenu()?.items.map((i) => i.label) ?? null, q: g.s.runner.queue.map((a) => a.verb ?? a.kind) }; });
+  const state = () => G(() => { const g = window.__game; return { mark: g.mark()?.step.word ?? null, q: g.s.runner.queue.map((a) => a.verb ?? a.kind) }; });
   if (!phone) { await p.mouse.move(pt.x, pt.y); await wait(700); await p.screenshot({ path: `${out}/${tag}-1-hover.png` }); }
   // A ring where the pointer presses, so the shot shows where it was (drawn before the camera starts to follow the walk).
   await G((pt) => { const d = document.createElement('div'); Object.assign(d.style, { position: 'fixed', left: `${pt.x - 7}px`, top: `${pt.y - 7}px`, width: '14px', height: '14px', borderRadius: '50%', border: '2px solid #ff3bd4', zIndex: 99999, pointerEvents: 'none' }); document.body.appendChild(d); }, pt);

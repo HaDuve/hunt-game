@@ -15,7 +15,7 @@ import { PAL } from './look';
 import { NEON, blend } from '../neon';
 import { HAIR, SKIN } from '../paint';
 import { HACKERS, HUNTER_KITS, citizenOf, hackerOf, hunterKitOf } from '../cast';
-import { BX, BY, DROP, FF, FX, FY, HIPX, HX, HY, LEAN, LIE, LIFT, PROPK, SQ, WL, WU } from '../pose';
+import { BX, BY, DROP, FF, FX, FY, HIPX, HX, HY, LEAN, LIE, LIFT, PROP, PROPK, Prop, SQ, WL, WU } from '../pose';
 import type { Anim, Look } from '../figure';
 import type { Appearance } from '../meta';
 
@@ -374,7 +374,8 @@ export class Actors {
         this.M[B.charm].copy(fore).multiply(this.t.makeTranslation(1.5, JOINT.handY - 0.9, z)).multiply(this.t.makeRotationZ(-J.a2)).multiply(this.t.makeTranslation(0.4, 2.3 + (calm ? 0 : Math.sin(now / 480) * 0.25), 0)).multiply(this.t.makeRotationY(spin)).multiply(this.t.makeRotationZ(0.6)).multiply(this.t.makeScale(k, k, k));
       }
     }
-    const g = P ? Math.min(1, P[PROPK]) : idle && GESTURE[idle.g].sip ? idle.k : 0; this.M[B.held].multiply(this.t.makeScale(g, g, g));
+    // A broom, a camera and a phone at the ear are toys of their own (signals.ts, `actProp`), not the cup.
+    const g = P ? (P[PROP] >= Prop.Broom ? 0 : Math.min(1, P[PROPK])) : idle && GESTURE[idle.g].sip ? idle.k : 0; this.M[B.held].multiply(this.t.makeScale(g, g, g));
   }
 
   /** Hats and props: shown on the people who have them, folded to nothing on the rest. */

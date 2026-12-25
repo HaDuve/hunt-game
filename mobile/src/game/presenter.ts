@@ -10,7 +10,7 @@ import { toastCue } from './cues';
 import { sayParts, splitLead } from '../../../src/survival/icons';
 import { CITY } from '../../../src/survival/city';
 import { Pos, dist } from '../../../src/survival/world';
-import { CLUES, Need, SimState, clock, dayOf, district, grid, hearsRadio, hour, huntersHere, torchOn } from '../../../src/survival/sim';
+import { Need, SimState, shardsNeeded, clock, dayOf, district, grid, hearsRadio, hour, huntersHere, torchOn } from '../../../src/survival/sim';
 import { RARITY, type RpgFx } from '../../../src/survival/rpg';
 import type * as Audio from '../../../src/survival/audio';
 import { nearFlock } from '../../../src/survival/pigeons';
@@ -38,11 +38,11 @@ const TOAST_FX: Record<string, string> = {
   '🃏': 'joker', '💽': 'joker', '🎭': 'joker', '🌑': 'joker', '💨': 'joker', '☎️': 'phone', '🧺': 'dryer', '🫣': 'hide', '🪞': 'mirror', '🤸': 'hop', '🤢': 'bad',
   '🛒': 'shop', '🏪': 'shop', '🛋️': 'love', '😍': 'love', '🚪': 'door', '🚕': 'lift', '🙂': 'gift', '🎁': 'gift', '😤': 'no', '🙅': 'no', '🔍': 'paper', '📚': 'paper',
   '🛻': 'hop', '🔊': 'alarm', [N_('🚗 SCREECH')]: 'screech', [N_('🚗 It drove off')]: 'lift',
-  [N_('🕊️ The pigeons burst')]: 'flutter', '🕊️': 'coo', '📰': 'paper', '📌': 'paper', '👕': 'cloth', '👋': 'wake', '⏳': 'locked', '🧩': 'pickup', '💾': 'pickup',
+  '📰': 'paper', '📌': 'paper', '👕': 'cloth', '👋': 'wake', '⏳': 'locked', '🧩': 'pickup', '💾': 'pickup',
 };
 
 /** Every sound and buzz the presenter makes: the audio module in the game, a recorder in tests. */
-export type SoundPort = Pick<typeof Audio, 'sfx' | 'voice' | 'step' | 'music' | 'lidRain' | 'chase' | 'whoosh' | 'boom' | 'chime' | 'buzz' | 'slam' | 'radar' | 'glitch' | 'relief' | 'clock' | 'heartbeat' | 'pickup' | 'alarm' | 'squelch' | 'sting' | 'warnSting' | 'torchClick'>;
+export type SoundPort = Pick<typeof Audio, 'sfx' | 'voice' | 'step' | 'music' | 'lidRain' | 'chase' | 'whoosh' | 'boom' | 'chime' | 'buzz' | 'slam' | 'radar' | 'glitch' | 'tick' | 'relief' | 'clock' | 'heartbeat' | 'pickup' | 'alarm' | 'squelch' | 'sting' | 'warnSting' | 'torchClick'>;
 export type MusicState = Audio.MusicState;
 
 /** What the presenter reads from the game around it (all live: a new run swaps `s` and `flags`). */
@@ -118,6 +118,14 @@ export class Presenter {
     const s = this.host.s;
     if (s.honkAt !== undefined && s.honkAt !== this.honkHeard) { this.honkHeard = s.honkAt; this.snd.sfx('honk'); }
   }
+  /** Street test: a tick as a check begins, a chime when you pass it, a sting and a buzz when you slip. */
+  streetCues() {
+    const last = this.host.s.street?.last ?? null;
+    if (!last || last === this.streetHeard) return;
+    this.streetHeard = last;
+    if (last.kind === 'start') { this.snd.tick(1.3, 0.1); this.snd.buzz(25); } else if (last.kind === 'pass') { this.snd.chime([784, 1175]); this.snd.buzz([15, 30, 15]); } else { this.snd.warnSting(); this.snd.buzz([30, 40, 30]); }
+  }
+  private streetHeard: unknown = null;
   /** Night sounds: a click when a hunter you can see switches a flashlight on, a sting and buzz when a local is about to call. */
   nightCues() {
     const s = this.host.s, r = s.runner;
@@ -173,8 +181,7 @@ export class Presenter {
     if (prev && prev.key === near.f.key && prev.st !== near.st && (prev.st === 'fly' || near.st === 'fly')) this.snd.sfx('flutter', 0.1);
     this.flockSeen = { key: near.f.key, st: near.st };
     if (near.st === 'fly' || now < this.nextCooAt) return;
-    const feeding = r.idle?.verb === 'pigeons';
-    this.nextCooAt = now + (feeding ? 2200 + Math.random() * 2600 : 4500 + Math.random() * 6000);
+    this.nextCooAt = now + 4500 + Math.random() * 6000;
     this.snd.sfx('coo', 0.12);
   }
   musicFor(): MusicState {
@@ -261,6 +268,14 @@ export class Presenter {
     this.snd.heartbeat(); this.snd.boom(0.5); this.snd.buzz([30, 60, 30]);
     this.host.emit();
   }
+  /** A menu is open: the day card and what people say wait `ms` longer. */
+  hold(ms: number) {
+    if (this.dayCard) this.dayCard.at += ms;
+    for (const b of this.bubbles) { if (b.at !== undefined) b.at += ms; b.until += ms; }
+    for (const q of this.saysLater.values()) q.at += ms;
+  }
+  /** Back from the settings: a day card that was up comes in again, so you get to read it. */
+  replayDayCard(now: number) { if (this.dayCard) this.dayCard = { ...this.dayCard, id: this.host.nextId(), at: now }; }
   runDayCard(now: number) {
     if (this.dayCard && now - this.dayCard.at >= DAY_CARD_MS) {
       this.dayCard = null;
@@ -287,8 +302,9 @@ export class Presenter {
     }
     if (day > o.day) this.dayPending = day;
     if (p.clues > o.clues) {
-      this.beatCard('clue', t('Key shard'), p.clues >= CLUES ? t('KEY DECRYPTED') : t('SHARD RECOVERED'), p.clues >= CLUES ? t('Backdoor: {0} {1}', CITY[s.exit.d].icon, CITY[s.exit.d].name) : '', undefined, p.clues >= CLUES ? undefined : { n: p.clues, of: CLUES });
-      this.pulseFx('data'); this.snd.chime(p.clues >= CLUES ? [523, 659, 784, 1047, 1319] : undefined); this.snd.buzz(50);
+      const need = shardsNeeded(s);
+      this.beatCard('clue', t('Key shard'), p.clues >= need ? t('KEY DECRYPTED') : t('SHARD RECOVERED'), p.clues >= need ? t('Backdoor: {0} {1}', CITY[s.exit.d].icon, CITY[s.exit.d].name) : '', undefined, p.clues >= need ? undefined : { n: p.clues, of: need });
+      this.pulseFx('data'); this.snd.chime(p.clues >= need ? [523, 659, 784, 1047, 1319] : undefined); this.snd.buzz(50);
       this.hitStopUntil = now + HIT_STOP_MS; this.snd.boom(0.6);
     }
     if (p.wanted > o.wanted) { this.beatCard('wanted', t('Heat rising'), t('WANTED {0}', '★'.repeat(p.wanted)), t('Sharper eyes, faster feet')); this.snd.slam(); this.pulseFx('spot'); this.snd.buzz([60, 40, 60]); }
@@ -303,10 +319,10 @@ export class Presenter {
       if (e.kind === 'joker') { this.snd.glitch(); this.snd.whoosh(0.7); this.pulseFx('joker'); }
     }
     this.rewards(now);
-    if (s.ping.warned && !s.travel && this.host.speed > 0 && now - p.tick > 2000) { this.snd.clock(); p.tick = now; }
+    if (s.ping.warned && !s.travel && this.host.speed > 0 && !this.host.paused() && now - p.tick > 2000) { this.snd.clock(); p.tick = now; }
     const empty = (Object.keys(s.runner.needs) as Need[]).some((k) => s.runner.needs[k] <= 0);
     this.host.flags.starving = empty && !s.result;
-    if (empty && this.host.speed > 0 && now - p.heart > 1700) { this.snd.heartbeat(); p.heart = now; }
+    if (empty && this.host.speed > 0 && !this.host.paused() && now - p.heart > 1700) { this.snd.heartbeat(); p.heart = now; }
     this.prev = p;
   }
   /** Answers every reward the rules queued since the last frame (decision 170): a pop where it was earned, a chime that

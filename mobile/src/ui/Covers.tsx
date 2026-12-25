@@ -23,7 +23,7 @@ import { DollScene, FRAME } from './DollScene';
 import { Icon, IconG, IconText } from './Icon';
 import { Badge, Brackets, Btn, IconBtn, MicroGrid, Pips, Section } from './kit';
 import { Slam } from './Slam';
-import { debriefNotes, debriefTone, dossierData, flipPlan, glowMs, type DebriefNote } from './debrief';
+import { debriefNotes, debriefTone, dossierData, flipPlan, glowMs, type DebriefKind, type DebriefNote } from './debrief';
 import { fxRing, artIn, drift, flipIn, leaveCity, lockOn, pickGlow, bin, binShort, blink, claim, dealIn, fadeIn, flicker, nemin, popChip, shake, slam, sweep, tin } from './anim';
 import Portrait from './Portrait';
 import type { Look } from '../../../src/survival/render';
@@ -649,7 +649,7 @@ export function Result({ insets }: { insets: { top: number; bottom: number } }) 
 const FREEZE_H = 250;
 /** Dollhouse: the feed plays on a chunky little television. */
 const TV = { borderWidth: 7, borderTopColor: DP.plumLight, borderLeftColor: DP.plumMid, borderRightColor: DP.plumMid, borderBottomColor: DP.plum, borderRadius: 24, boxShadow: `0 0 0 2px ${DP.ink}, 0 10px 22px ${A.black(0.45)}` } as const;
-export function Freeze({ kind, heading, children }: { kind: 'win' | 'caught' | 'collapsed'; heading: string; children: React.ReactNode }) {
+export function Freeze({ kind, heading, children }: { kind: DebriefKind; heading: string; children: React.ReactNode }) {
   const tone = debriefTone(kind), reduced = useReducedMotion();
   const you = useGame((x) => ({ look: x.s.runner.look as Look, hood: HOODS[x.meta.you.hood]?.c }));
   // The full aspect of the 3D snapshot (PORTRAIT_PX.full), so the figure stands whole and the headline sits over its feet.

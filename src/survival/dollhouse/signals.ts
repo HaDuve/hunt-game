@@ -3,6 +3,7 @@
 import type { Drone } from '../sim';
 import { SCALE, type Pos } from '../world';
 import { rnd } from '../hackFx';
+import { SWEEP_MS } from '../pose';
 import { NEON } from '../neon';
 import { type FxList, STATE, STOREY } from './marks';
 import { PAL } from './look';
@@ -115,4 +116,15 @@ export function rimOutline(ctx: CanvasRenderingContext2D, shape: XY[][], col: st
   ctx.save(); ctx.globalAlpha = k * (0.85 + 0.15 * Math.sin(now / 260)); ctx.lineJoin = 'round';
   ctx.beginPath(); for (const pts of shape) { pts.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y))); ctx.closePath(); }
   const w = Math.max(1, 0.46 * s); ctx.strokeStyle = INK; ctx.lineWidth = w * 1.9; ctx.stroke(); ctx.strokeStyle = col; ctx.lineWidth = w; ctx.stroke(); ctx.restore();
+}
+
+/** What someone acting their part holds (street test): the broom on the ground before them in time with their arms, the
+ *  camera at their eye, the phone at their ear. `face`: which way they stand, as in `Anim`; `at` in cells. */
+export function actProp(L: FxList, act: string, at: XY, face: number, big: boolean, k: number, now: number, calm: boolean) {
+  const s = big ? 1.15 : 1, fx = face > 0 ? 1 : 0, fy = 1 - fx, yaw = face > 0 ? 0 : -Math.PI / 2, side = (f: number, r: number) => ({ x: at.x + fx * f * s - fy * r * s, y: at.y + fy * f * s + fx * r * s });
+  if (act === 'sweep') { const q = calm ? 0 : Math.sin((now / SWEEP_MS) * Math.PI * 2), p = side(0.16 + 0.04 * q, 0.02); L.toy('broom', p.x, p.y, 0.005, PAL.amber, k, yaw, s, 0.16 * q); }
+  if (act === 'photo') { const p = side(0.15, 0); L.toy('camera', p.x, p.y, 0.475 * s, PAL.cream, k, yaw, 1.15 * s); }
+  if (act === 'phone') { const p = side(0.03, 0.115); L.toy('handset', p.x, p.y, 0.5 * s, NEON.cyan, k, Math.PI / 4, s, 0.12); }
+  // A laundry bag at the hip, swinging a little with the walk: this one has clothes to swap.
+  if (act === 'laundry') { const p = side(0.02, 0.17); L.toy('laundry', p.x, p.y, 0.15 + (calm ? 0 : 0.008 * Math.sin(now / 260)), PAL.teal, k, yaw, s); }
 }

@@ -1,7 +1,7 @@
 // Pointing at things (QA, Dec 2026: "make the ladders themselves interactable, not the tile on which they stand").
 // Every object you can use in the street or on a roof has a hit shape made from its own drawn model: the boxes its prop
 // function draws (props share them with the 3D scene, so 2D and 3D agree), a ladder's rails up the wall, a cable's mast
-// and line, a hatch or skylight on its roof. Hover, taps, the Act/controller glow and its rim all use that shape, not the
+// and line. Hover, taps, the Act/controller glow and its rim all use that shape, not the
 // ground cell the object stands on. Places that are the floor itself (a park's grass, a room, a gap between roofs) keep
 // the tile.
 import type { Pos } from './world';
@@ -10,13 +10,13 @@ import type { District } from './city';
 import { type Roofs, cableAt } from './roofs';
 import { type View, propBoxes, toScreen, wallStands } from './render';
 import { dollhouse } from './dollhouse/look';
-import { type Badge, type Loops, hatchOutline, ladderOutline, mastOutline, propOutline, spotOutline } from './dollhouse/outline';
+import { type Badge, type Loops, ladderOutline, mastOutline, propOutline } from './dollhouse/outline';
 
 /** A box in cell units on the ground, `b` and `h` its base and height in stories (the same as render.ts `box`). */
 export type HitBox = { x0: number; y0: number; x1: number; y1: number; b: number; h: number };
 /** A point in cell units, `z` in stories. */
 export type P3 = { x: number; y: number; z: number };
-/** Who the object is to the rules: `spot` and, for roof gear, its id (`dest`). `p` is the tile its menu is asked for. */
+/** Who the object is to the rules: `spot` and, for roof gear, its id (`dest`). `p` is the tile its steps are asked for. */
 export type ObjRef = { spot: string; p: Pos; dest?: number };
 export type HitObj = ObjRef & {
   /** 'street': usable from the street; 'roof': only up there, on roof island `island`. */
@@ -33,9 +33,9 @@ export type HitObj = ObjRef & {
 /** Street objects drawn as props in their cell, and the spot name the rules give them (sim.ts spotsNear). */
 export const PROP_SPOT: Record<string, string> = { F: 'fountain', b: 'bin', T: 'phone', N: 'board', K: 'clothes', B: 'bench', S: 'subway', V: 'van', C: 'cafe' };
 /** Spots that are an object with a shape: pointing at the ground they stand on does nothing. The rest (park grass, rooms,
- *  a leap's roof edge, sleeping on a roof) are the floor itself, so the tile is the thing. */
+ *  the sidewalk) are the floor itself, so the tile is the thing. */
 const PROP_SPOTS = new Set(Object.values(PROP_SPOT));
-export const OBJECT_SPOTS = new Set([...Object.values(PROP_SPOT), 'ladder', 'cable', 'hatch', 'skylight', 'barrel', 'garden', 'clue']);
+export const OBJECT_SPOTS = new Set([...Object.values(PROP_SPOT), 'ladder', 'cable', 'clue']);
 
 const corners = (b: HitBox): P3[] => {
   const out: P3[] = [];
@@ -105,15 +105,6 @@ export function staticObjects(d: District, R: Roofs): HitObj[] {
     }
     out.push({ spot: 'cable', dest: c.id, p: c.from, level: 'roof', island: c.island, parts, depth: c.fromCell.x + c.fromCell.y + 1.6, art: once(() => ({ at: { ...fc, z: c.fromH }, loops: [...mastOutline((a.h - c.fromH) * SH), lineLoop(c)] })) });
   }
-  for (const h of R.hatches) {
-    const x = h.at.x / SCALE, y = h.at.y / SCALE, r = h.kind === 'skylight' ? 0.22 : 0.14, z = st(h.cell);
-    out.push({ spot: h.kind, dest: h.id, p: h.at, level: 'roof', island: h.island, parts: [corners({ x0: x - r, x1: x + r, y0: y - r, y1: y + r, b: z, h: 0.25 })], depth: h.cell.x + h.cell.y + 1, art: once(() => ({ at: { x, y, z }, loops: hatchOutline(h.kind === 'skylight') })) });
-  }
-  for (const sp of R.spots) {
-    const x = sp.at.x / SCALE, y = sp.at.y / SCALE, z = st(sp.cell);
-    const b: HitBox = sp.kind === 'barrel' ? { x0: x - 0.09, x1: x + 0.09, y0: y - 0.09, y1: y + 0.09, b: z, h: 0.65 } : { x0: x - 0.27, x1: x + 0.27, y0: y - 0.14, y1: y + 0.14, b: z, h: 0.45 };
-    out.push({ spot: sp.kind, p: sp.at, level: 'roof', island: sp.island, parts: [corners(b)], depth: sp.cell.x + sp.cell.y + 1, art: once(() => ({ at: { x, y, z }, loops: spotOutline(sp.kind) })) });
-  }
   cache.set(d, out);
   return out;
 }
@@ -182,11 +173,11 @@ export function objectAt(v: View, objs: HitObj[], pt: XY, pad: number): HitObj |
   return inHit ?? near;
 }
 
-/** Does spot option `x` (sim.ts spotsNear) belong to object `ref`? Its menu lists only those. */
+/** Does spot option `x` (sim.ts spotsNear) belong to object `ref`? Its flow holds only those. */
 export function belongs(ref: ObjRef, x: { spot: string; at: Pos; dest?: number }): boolean {
   if (x.spot !== ref.spot) return false;
   if (ref.dest !== undefined) return x.dest === ref.dest;
-  // Things without an id (dead drops, barrels, gardens) are told apart by where they are; a cell's prop is its cell's only one.
+  // Things without an id (dead drops) are told apart by where they are; a cell's prop is its cell's only one.
   if (!PROP_SPOTS.has(ref.spot)) return Math.abs(x.at.x - ref.p.x) + Math.abs(x.at.y - ref.p.y) < 2;
   return true;
 }
@@ -197,7 +188,7 @@ export function refOf(x: { spot: string; at: Pos; dest?: number }, from: Pos): O
   const c = cellOf(from);
   return { spot: x.spot, p: cellTile(c.x, c.y) };
 }
-/** The hit object a reference names. Barrels and gardens have no id: matched by where they are. */
+/** The hit object a reference names. A dead drop has no id: matched by where it is. */
 export function findObject(objs: HitObj[], ref: ObjRef, clues: Pos[] = []): HitObj | null {
   const same = (a: Pos, b: Pos) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y) < 2;
   if (ref.spot === 'clue') { const c = clues.find((q) => same(q, ref.p)); return c ? clueObject(c) : null; }

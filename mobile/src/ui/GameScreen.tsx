@@ -13,6 +13,7 @@ import { CityMap, Jokers, Log, Overview, ShotPause } from './Overlays';
 import { Effects } from './Effects';
 import { BoardSheet, LevelUp, Pops, RewardStrip } from './Rewards';
 import { Brief, Lineup, Result, Spoils, Title } from './Covers';
+import { StreetHud, StreetResult } from './StreetTest';
 import { HideoutCaptions, IntroShots } from './Intro';
 import { worldText } from '../../../src/survival/render';
 import { Icon } from './Icon';
@@ -23,7 +24,7 @@ import { useInsets } from './insets';
 import { Finale, SlotPicker } from './Campaign';
 import { SettingsSheet } from './Settings';
 import { ControlsCard } from './Controls';
-import { Letters } from './Letters';
+import { CityMark } from './Mark';
 import { THUMB_ROW, THUMB_SIDE, Thumbs } from './Thumbs';
 import { padFamily, readPad } from '../game/pad';
 import { HintLayer, hints } from './hint';
@@ -36,6 +37,7 @@ import { useGame, useGameObj } from './useGame';
 import { EDGE_CLOSE_MS } from '../game/game';
 import { C } from './theme';
 import { t } from '../../../src/survival/i18n';
+import { bare } from '../../../src/survival/street';
 
 /** Screen stays on during a run. Browsers may refuse a wake lock (no user gesture, hidden tab): that's fine. */
 function KeepAwake() {
@@ -85,9 +87,8 @@ export function GameScreen() {
   useEffect(() => { const sub = BackHandler.addEventListener('hardwareBackPress', () => g.back()); return () => sub.remove(); }, [g]);
   // German / English (i18n.ts): a new language re-mounts everything drawn over the city, so every word is rebuilt in it.
   const lang = useGame((x) => x.settings.lang);
-  const ui = useGame((x) => ({ screen: x.screen, started: x.started, street: !!x.breakout, hide: x.flags.deploying || x.flags.ending || !!x.overview || !!x.departFx || !!x.arriveFx, thumbs: x.thumbsOn }));
-  // Thumb sticks (QA notes): a dock of fixed height, so the sticks never move. The stage fits two rows of choices (less on
-  // short screens, where they scroll). Wide screens put the sticks in the margins beside the dock; others give them a row.
+  const ui = useGame((x) => ({ screen: x.screen, started: x.started, street: !!x.breakout, hide: x.flags.deploying || x.flags.ending || !!x.overview || !!x.departFx || !!x.arriveFx, thumbs: x.thumbsOn, test: bare(x.s) }));
+  // Thumb sticks (QA notes): a dock of fixed height, so the sticks never move. Wide screens put the sticks in the margins beside the dock; others give them a row.
   const side = (width - col) / 2 >= THUMB_SIDE;
   const frame: DockFrame | null = ui.thumbs ? { stage: 0, row: side ? 0 : THUMB_ROW } : null;
   const [toolsH, setToolsH] = useState(64);
@@ -100,14 +101,14 @@ export function GameScreen() {
     <View style={{ flex: 1, backgroundColor: C.board, overflow: 'hidden' }} onTouchStart={Platform.OS === 'web' ? undefined : () => g.noteInput({ kind: 'touch' })}>
       <GameCanvas width={W} height={H} />
       <Fragment key={lang}>
-      <Letters />
+      <CityMark width={W} />
       <Effects h={height} />
       <Pops />
       <Animated.View pointerEvents={hudOut ? 'none' : 'box-none'} style={[{ position: 'absolute', top: u(ins.top + 8), alignSelf: 'center', width: u(col), gap: u(5) }, slide(true)]}
         onLayout={(e) => setHudB(e.nativeEvent.layout.y + e.nativeEvent.layout.height)}>
         {DOLL
-          ? <View style={[plate(), { paddingTop: u(7), paddingBottom: u(8), paddingHorizontal: u(9), gap: u(6) }]}><Hud /><Needs /><RewardStrip /></View>
-          : <><Hud /><Needs /><RewardStrip /></>}
+          ? <View style={[plate(), { paddingTop: u(7), paddingBottom: u(8), paddingHorizontal: u(9), gap: u(6) }]}>{ui.test ? <StreetHud /> : <><Hud /><Needs /><RewardStrip /></>}</View>
+          : ui.test ? <StreetHud /> : <><Hud /><Needs /><RewardStrip /></>}
       </Animated.View>
       <Animated.View pointerEvents={hudOut ? 'none' : 'box-none'} style={[{ position: 'absolute', bottom: u(ins.bottom + 8), alignSelf: 'center', width: u(col) }, slide(false)]}
         onLayout={(e) => { setDockT(e.nativeEvent.layout.y); if (frame) setToolsH(e.nativeEvent.layout.height / k - frame.stage - (frame.row || 7)); }}>
@@ -129,7 +130,7 @@ export function GameScreen() {
       {ui.screen === 'breakout' ? <HideoutCaptions insets={ins2} next={() => g.breakoutStreet()} skip={() => g.breakoutSkip()} /> : null}
       {ui.street ? <SkipOpening top={ins.top} /> : null}
       {ui.screen === 'deploy' ? <Lineup insets={ins2} /> : null}
-      {ui.screen === 'result' ? <Result insets={ins2} /> : null}
+      {ui.screen === 'result' ? ui.test ? <StreetResult insets={ins2} /> : <Result insets={ins2} /> : null}
       {ui.screen === 'finale' ? <Finale insets={ins2} /> : null}
       {ui.screen === 'spoils' ? <Spoils insets={ins2} /> : null}
       <EdgeGlow />
@@ -155,7 +156,7 @@ function SkipOpening({ top }: { top: number }) {
   );
 }
 
-/** Pushing a controller past a menu's edge: a soft gold glow builds on that side of the screen until the menu closes and
+/** Pushing a controller past a menu's edge: a soft gold glow builds on that side of the screen until it closes and
  *  you walk on that way (decision 136). No text: the glow points where you're going. */
 const EDGE_SHADOW = { left: 'inset 26px 0 30px -18px', right: 'inset -26px 0 30px -18px', up: 'inset 0 26px 30px -18px', down: 'inset 0 -26px 30px -18px' } as const;
 function EdgeGlow() {

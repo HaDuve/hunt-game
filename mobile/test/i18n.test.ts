@@ -36,7 +36,7 @@ import '../src/ui/MapMarks';
 import '../src/ui/Overlays';
 import '../src/ui/Rewards';
 import '../src/ui/Settings';
-import '../src/ui/TalkStrip';
+import '../src/ui/Mark';
 import '../src/ui/theme';
 import '../../src/survival/cast';
 import '../../src/survival/lore';

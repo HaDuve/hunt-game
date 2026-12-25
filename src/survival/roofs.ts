@@ -1,6 +1,6 @@
 // Roofs (decision 174): a second level above the street. The buildings of a block join into roof islands you can walk;
-// ladders (0 to 3 a block, spread out) are the only way up, leaps cross one-cell gaps between islands, cables run downhill from a
-// higher roof to a lower one or down to the street, and skylights and hatches drop you back inside or onto the street.
+// ladders (0 to 3 a block, spread out) are the only way up, and cables run downhill from a higher roof to a lower one or
+// down to the street (decision 209: no leaps, hatches, skylights, rain barrels or roof gardens any more).
 // Pure geometry, deterministic per district layout: the sim and both renderers read the same answers.
 import { EDGE } from './city';
 import { storiesAt } from './heights';
@@ -11,41 +11,29 @@ import { Fov, Grid, INDOOR, Pos, SCALE, VIEW, centre, dist, roomAt, type Cell } 
 export type Ladder = { id: number; cell: Pos; face: 'S' | 'E'; top: Pos; foot: Pos; island: number };
 /** A cable slung downhill: ride from `from` (a roof) to `to`, a lower roof (`toIsland` >= 0) or the street (-1). */
 export type Cable = { id: number; from: Pos; fromCell: Pos; fromH: number; to: Pos; toCell: Pos; toH: number; island: number; toIsland: number };
-/** A way down from a roof: a skylight into a room, or a hatch and stairwell out onto the street. One way. */
-export type Hatch = { id: number; kind: 'skylight' | 'hatch'; cell: Pos; at: Pos; land: Pos; island: number };
-/** A leap over a one-cell gap between two roofs, either way: `a` on island `ia`, `b` on `ib`. */
-export type Leap = { id: number; a: Pos; b: Pos; ia: number; ib: number };
-/** Sparse roof life: a rain barrel (water, now and then) or a roof garden (food, very rare). */
-export type RoofSpot = { kind: 'barrel' | 'garden'; cell: Pos; at: Pos; island: number };
 export type Roofs = {
   /** Walkable roof tiles (every tile of every roof cell); everything else is solid. Same tile coordinates as the street. */
   grid: Grid;
   CW: number; CH: number;
   /** Per cell: storeys of a roof you can stand on (0: none) and its island (-1: none). */
   h: Uint8Array; island: Int16Array; islands: number;
-  ladders: Ladder[]; cables: Cable[]; hatches: Hatch[]; leaps: Leap[]; spots: RoofSpot[];
+  ladders: Ladder[]; cables: Cable[];
   /** Per tile: for a roof tile at the edge, the street tile right below it (key), else -1. From the street you see onto a roof only there. */
   foot: Int32Array;
-  /** Per island: a ladder or a hatch reaches it, or a leap from one that has (so nobody is ever stuck up there). */
+  /** Per island: a ladder reaches it (so nobody is ever stuck up there). */
   down: Uint8Array;
 };
 
 /** Gameplay numbers for roofs. */
 export const ROOF = {
-  /** Game minutes to climb a ladder (up or down); hunters are slower. */
-  climb: 1, hunterClimb: 2,
-  /** Breath a leap costs; winded or short of breath, the edge simply stops you (no failed jumps). */
-  leapBreath: 20, leap: 0.6,
+  /** Game minutes to climb a ladder (up or down); hunters are slower. Five times what it was (decision 211). */
+  climb: 5, hunterClimb: 10,
   /** Cable ride speed (tiles per game minute) and how long a cable stays hot after a ride. */
   cableSpeed: 9, cableCool: 30,
   /** Tiles from a roof's edge that someone in the street can see onto. */
   edge: 2,
   /** From a roof you see this much further than on the street. */
   overlook: 1.25,
-  /** Landing a leap: anyone within this many tiles hears it. */
-  leapNoise: 12,
-  /** Drop through a skylight or hatch: game minutes. */
-  drop: 1,
 } as const;
 
 type Src = { kind: number; grid: Grid; looks?: Uint8Array };
@@ -54,8 +42,10 @@ const cache = new WeakMap<Grid, Roofs>();
 const LADDERS = [0.2, 0.62, 0.88];
 /** No two ladder feet closer than this many tiles (two and a half roof cells), so they spread over the district. */
 export const LADDER_GAP = 20;
-/** Roof groups (joined by leaps) this many cells or bigger always get a ladder. */
+/** Roof groups (neighbours over a one-cell gap) this many cells or bigger always get a ladder. */
 const MIN_GROUP = 2;
+/** Small buildings get no ladder (decision 211): under `storeys` high, or a roof of one cell under `lone` storeys. */
+export const SMALL = { storeys: 2, lone: 4 };
 
 const inBlock = (x: number, y: number, CW: number, CH: number) =>
   x >= EDGE && y >= EDGE && x < CW - EDGE && y < CH - EDGE && (x - EDGE) % 4 !== 0 && (y - EDGE) % 4 !== 0;
@@ -104,8 +94,8 @@ export function roofsOf(d: Src): Roofs {
     const b = blockOf(x, y), k = `${b.bx},${b.by}`;
     (blocks.get(k) ?? blocks.set(k, []).get(k)!).push({ x, y });
   }
-  // Leaps: a one-cell gap straight across, to a roof at most a storey higher or lower. One per pair of islands.
-  const leaps: Leap[] = [];
+  // Neighbours: roofs a one-cell gap apart, at most a storey higher or lower. They share a ladder.
+  const pairsOf: [number, number][] = [];
   const pairs = new Set<string>();
   for (let y = 0; y < CH; y++) for (let x = 0; x < CW; x++) for (const [dx, dy] of [[1, 0], [0, 1]]) {
     if (!roof(x, y)) continue;
@@ -114,27 +104,28 @@ export function roofsOf(d: Src): Roofs {
     const ia = isl(x, y), ib = isl(bx, by), key = ia < ib ? `${ia}:${ib}` : `${ib}:${ia}`;
     if (ia === ib || pairs.has(key) || Math.abs(h[y * CW + x] - h[by * CW + bx]) > 1) continue;
     pairs.add(key);
-    const a = dx ? { x: x * SCALE + SCALE - 1, y: y * SCALE + SCALE / 2 } : { x: x * SCALE + SCALE / 2, y: y * SCALE + SCALE - 1 };
-    const b = dx ? { x: bx * SCALE, y: a.y } : { x: a.x, y: by * SCALE };
-    leaps.push({ id: leaps.length, a, b, ia, ib });
+    pairsOf.push([ia, ib]);
   }
 
   // Ladders (decision 181): 0 to 3 a block, on a south or east wall above open street (the two walls the camera sees).
   // 30% fewer than before, so each one goes where it opens up new roof: first onto roofs no other ladder reaches (by
-  // ladder or leaps), never within LADDER_GAP of another ladder's foot; then one more onto any roof group still left out.
+  // ladder), never within LADDER_GAP of another ladder's foot; then one more onto any roof group still left out.
   const ladders: Ladder[] = [];
   const group = new Int32Array(islands).map((_, i) => i);
   const root = (i: number): number => (group[i] === i ? i : (group[i] = root(group[i])));
-  for (const l of leaps) group[root(l.ia)] = root(l.ib);
+  for (const [a, b] of pairsOf) group[root(a)] = root(b);
   const laddered = new Set<number>();
   const spaced = (l: Ladder) => ladders.every((o) => dist(o.foot, l.foot) >= LADDER_GAP);
   const take = (l: Ladder) => { ladders.push({ ...l, id: ladders.length }); laddered.add(root(l.island)); };
+  const cellsOf = new Int32Array(islands);
+  for (let k = 0; k < h.length; k++) if (h[k]) cellsOf[island[k]]++;
+  const small = (c: Pos) => { const st = h[c.y * CW + c.x]; return st < SMALL.storeys || (cellsOf[island[c.y * CW + c.x]] === 1 && st < SMALL.lone); };
   const spare: Ladder[] = [];
   for (const [k, cells] of [...blocks].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
     const [bx, by] = k.split(',').map(Number), r = hash(bx, by, 900 + d.kind);
     const want = r < LADDERS[0] ? 0 : r < LADDERS[1] ? 1 : r < LADDERS[2] ? 2 : 3;
     const cands: Ladder[] = [];
-    for (const c of cells) for (const face of ['S', 'E'] as const) {
+    for (const c of cells) if (!small(c)) for (const face of ['S', 'E'] as const) {
       const nx = c.x + (face === 'E' ? 1 : 0), ny = c.y + (face === 'S' ? 1 : 0);
       if (roof(nx, ny) || !OPEN(rows[ny]?.[nx])) continue;
       const u = 2 + Math.floor(hash(c.x, c.y, face === 'S' ? 901 : 902) * 4);
@@ -154,42 +145,17 @@ export function roofsOf(d: Src): Roofs {
     }
     spare.push(...cands);
   }
-  // Every roof group of two cells or more still without a way up gets one ladder (spaced out if it can be); a lone
-  // one-cell kiosk roof may stay out of reach.
+  // Every roof group of two cells or more still without a way up gets one ladder (spaced out if it can be); a
+  // small building stays out of reach.
   const size = new Int32Array(islands);
   for (let k = 0; k < h.length; k++) if (h[k]) size[root(island[k])]++;
   for (const strict of [true, false]) for (const l of spare)
     if (!laddered.has(root(l.island)) && size[root(l.island)] >= MIN_GROUP && (!strict || spaced(l))) take(l);
 
-  // Skylights over every room, and a hatch out onto the street on about one block in four.
-  const hatches: Hatch[] = [];
-  for (let y = 0; y < CH; y++) for (let x = 0; x < CW; x++) {
-    if (!roof(x, y) || !INDOOR.has(rows[y][x] as Cell)) continue;
-    const c = centre({ x, y });
-    hatches.push({ id: hatches.length, kind: 'skylight', cell: { x, y }, at: { x: c.x, y: c.y }, land: g.nearestWalkable(c), island: isl(x, y) });
-  }
-  for (const [k, cells] of [...blocks].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
-    const [bx, by] = k.split(',').map(Number);
-    if (hash(bx, by, 910 + d.kind) >= 0.28) continue;
-    for (const c of [...cells].sort((a, b) => hash(a.x, a.y, 911) - hash(b.x, b.y, 911))) {
-      const side = [[0, 1], [1, 0], [0, -1], [-1, 0]].find(([dx, dy]) => !roof(c.x + dx, c.y + dy) && OPEN(rows[c.y + dy]?.[c.x + dx]));
-      if (!side) continue;
-      const m = centre(c), land = g.nearestWalkable({ x: m.x + side[0] * (SCALE / 2 + 1), y: m.y + side[1] * (SCALE / 2 + 1) });
-      if (dist(land, m) > SCALE) continue;
-      hatches.push({ id: hatches.length, kind: 'hatch', cell: c, at: { x: m.x - side[0] * 2, y: m.y - side[1] * 2 }, land, island: isl(c.x, c.y) });
-      break;
-    }
-  }
-
-  // Which islands have a way down (a ladder or hatch, or a leap to one that has): cables only land there.
+  // Which islands have a way down (a ladder): cables only land there.
   const down = new Uint8Array(islands);
   for (const l of ladders) down[l.island] = 1;
-  for (const t of hatches) down[t.island] = 1;
-  for (let changed = true; changed;) {
-    changed = false;
-    for (const l of leaps) if (down[l.ia] !== down[l.ib]) { down[l.ia] = down[l.ib] = 1; changed = true; }
-  }
-  // Reachable from the street at all (a ladder, or a leap from such a roof): a cable must start somewhere you can get to.
+  // Reachable from the street at all (a ladder, or a cable from such a roof): a cable must start somewhere you can get to.
   const up = new Uint8Array(islands);
   for (const l of ladders) up[l.island] = 1;
 
@@ -244,26 +210,12 @@ export function roofsOf(d: Src): Roofs {
     const { score: _s, blk: _b, ...cb } = c;
     cables.push({ ...cb, id: cables.length });
   }
-  // A cable's start must be reachable: its island has a ladder, or a leap from one that has.
+  // A cable's start must be reachable: its island has a ladder, or a cable from one that has.
   for (let changed = true; changed;) {
     changed = false;
-    for (const l of leaps) if (up[l.ia] !== up[l.ib]) { up[l.ia] = up[l.ib] = 1; changed = true; }
     for (const c of cables) if (up[c.island] && c.toIsland >= 0 && !up[c.toIsland]) { up[c.toIsland] = 1; changed = true; }
   }
   const live = cables.filter((c) => up[c.island]).map((c, i) => ({ ...c, id: i }));
-
-  // Sparse roof life: a rain barrel on about one block in four, a roof garden very rarely (one in thirty).
-  const spots: RoofSpot[] = [];
-  for (const [k, cells] of [...blocks].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
-    const [bx, by] = k.split(',').map(Number);
-    const c = cells[Math.floor(hash(bx, by, 930) * cells.length)];
-    if (!c) continue;
-    const r = hash(bx, by, 931 + d.kind);
-    const kind = r < 0.03 ? 'garden' : r < 0.25 ? 'barrel' : null;
-    if (!kind) continue;
-    const m = centre(c);
-    spots.push({ kind, cell: c, at: { x: m.x, y: m.y }, island: isl(c.x, c.y) });
-  }
 
   // Edge tiles: where someone in the street sees onto the roof, and the street tile right below.
   const foot = new Int32Array(g.W * g.H).fill(-1);
@@ -281,7 +233,7 @@ export function roofsOf(d: Src): Roofs {
     }
   }
 
-  const out: Roofs = { grid, CW, CH, h, island, islands, ladders, cables: live, hatches, leaps, spots, foot, down };
+  const out: Roofs = { grid, CW, CH, h, island, islands, ladders, cables: live, foot, down };
   cache.set(d.grid, out);
   return out;
 }
@@ -333,28 +285,6 @@ export function roofFov(R: Roofs, g: Grid, p0: Pos): Fov {
   return out;
 }
 
-/** Leaps from island `from` to island `to`, in order (BFS over leaps); null if they don't join. Each step: take off at
- *  `at`, land at `land`. */
-export function leapRoute(R: Roofs, from: number, to: number): { at: Pos; land: Pos; island: number }[] | null {
-  if (from === to) return [];
-  const prev = new Map<number, { leap: Leap; from: number }>([[from, { leap: null as never, from: -1 }]]);
-  const q = [from];
-  while (q.length) {
-    const i = q.shift()!;
-    for (const l of R.leaps) {
-      const o = l.ia === i ? l.ib : l.ib === i ? l.ia : -1;
-      if (o < 0 || prev.has(o)) continue;
-      prev.set(o, { leap: l, from: i });
-      if (o === to) {
-        const out: { at: Pos; land: Pos; island: number }[] = [];
-        for (let c = to; c !== from;) { const p = prev.get(c)!; out.unshift(p.leap.ia === p.from ? { at: p.leap.a, land: p.leap.b, island: c } : { at: p.leap.b, land: p.leap.a, island: c }); c = p.from; }
-        return out;
-      }
-      q.push(o);
-    }
-  }
-  return null;
-}
 /** The nearest ladder by the island it reaches (or any island when `island` is -1), measured from `p` at its foot or top. */
 export function nearestLadder(R: Roofs, p: Pos, island: number, end: 'foot' | 'top'): Ladder | null {
   let best: Ladder | null = null, bd = Infinity;

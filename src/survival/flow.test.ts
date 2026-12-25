@@ -1,0 +1,214 @@
+// The flows behind the one mark (decision 209): what the next tap does on each thing, what is skipped, and what danger changes.
+import { describe, expect, it } from 'vitest';
+import { flowOf, loopStep, markOf, takeStep, type Thing } from './flow';
+import { CITY } from './city';
+import { BAG, CUP, DANGER, INSPECTOR, LOOP, START, bagReady, getOff, inChase, inDanger, loopRisk, mood, newSim, queue, tick, type SimState } from './sim';
+import { dist } from './world';
+
+const run = (s: SimState, minutes: number) => { for (let i = 0; i < minutes * 4 && !s.result; i++) tick(s, 0.25); };
+const calm = (seed: number) => { const s = newSim(seed); s.hunters = []; s.runner.look = 'local'; return s; };
+/** Stand at the first `cell` of this district (or of the first one that has it). */
+const at = (s: SimState, cell: 'F' | 'b' | 'B' | 'l' | 'i' | 'T' | 'S' | 'z', spot: string): Thing => {
+  if (!CITY[s.d].grid.spots(cell).length) { s.d = CITY.findIndex((c) => c.grid.spots(cell).length); s.npcs = s.people[s.d]; }
+  const p = CITY[s.d].grid.spots(cell)[0];
+  s.runner.pos = CITY[s.d].grid.nearestWalkable(p);
+  return { kind: 'spot', spot, p } as Thing;
+};
+const hunter = (s: SimState, mode: 'patrol' | 'chase') => {
+  const h = newSim(1).hunters[0];
+  Object.assign(h, { district: s.d, mode, pos: { x: s.runner.pos.x + 9, y: s.runner.pos.y }, path: [], target: { ...s.runner.pos }, suspicion: 0, blindUntil: 1e9 });
+  s.hunters = [h];
+  return h;
+};
+const ids = (s: SimState, x: Thing) => markOf(s, x)?.step.id ?? null;
+
+describe('one flow per thing', () => {
+  it('steps you do not need are skipped', () => {
+    const s = calm(3), f = at(s, 'F', 'fountain');
+    s.runner.needs.thirst = 40;
+    expect(ids(s, f)).toBe('drink');
+    s.runner.needs.thirst = 90;
+    expect(markOf(s, f)).toBeNull(); // nothing to do here: no mark at all
+    const b = at(s, 'b', 'bin');
+    s.runner.needs.hunger = 40; expect(ids(s, b)).toBe('search');
+    s.runner.needs.hunger = 95; expect(ids(s, b)).toBe('hide');
+  });
+
+  it('a tap takes one step, the mark then shows the next, and walking off ends the flow', () => {
+    const s = calm(3), b = at(s, 'b', 'bin');
+    s.runner.needs.hunger = 30;
+    expect(takeStep(s, b)?.id).toBe('search');
+    run(s, 1);
+    expect(markOf(s, b)).toMatchObject({ step: { id: 'search' } });
+    expect(markOf(s, b)!.progress).toBeGreaterThan(0);
+    expect(takeStep(s, b)).toBeNull(); // still under way
+    run(s, 14);
+    expect(ids(s, b)).toBe('hide');
+    queue(s, { kind: 'walk', to: CITY[s.d].grid.nearestWalkable({ x: s.runner.pos.x + 16, y: s.runner.pos.y }) });
+    run(s, 10);
+    expect(flowOf(s, b)).toBeNull();
+  });
+
+  it('every step says what you gain, how it looks, and red only when there is something to lose', () => {
+    const s = calm(4);
+    s.runner.needs = { thirst: 20, hunger: 20, energy: 20 };
+    const cover = markOf(s, at(s, 'B', 'bench'))!.step, drink = markOf(s, at(s, 'F', 'fountain'))!.step, odd = markOf(s, at(s, 'b', 'bin'))!.step;
+    expect([cover.seen, drink.seen, odd.seen]).toEqual(['cover', 'neutral', 'odd']);
+    expect(drink.loss).toBe(''); expect(odd.loss).not.toBe('');
+    expect(drink.preview).toMatchObject({ need: 'thirst', to: 100 });
+    for (const st of [cover, drink, odd]) expect(st.gain).not.toBe('');
+    // The colour is about how it looks to others, never about how much danger you are in.
+    hunter(s, 'chase');
+    expect(markOf(s, at(s, 'b', 'bin'))!.step.seen).toBe('odd');
+  });
+
+  it('in danger a bin hides first, and nobody sits or sleeps in a chase', () => {
+    const s = calm(5), b = at(s, 'b', 'bin');
+    s.runner.needs = { thirst: 20, hunger: 20, energy: 20 };
+    expect(ids(s, b)).toBe('search');
+    hunter(s, 'chase');
+    expect(inChase(s)).toBe(true);
+    expect(ids(s, b)).toBe('hide');
+    expect(markOf(s, at(s, 'B', 'bench'))).toBeNull();
+  });
+});
+
+describe('the mark keeps its word', () => {
+  it('a café promises water exactly where somebody brings it', () => {
+    const said = { yes: 0, no: 0 };
+    for (let d = 0; d < CITY.length; d++) for (const [cell, spot] of [['C', 'cafe'], ['c', 'cafeIn']] as const) for (const p of CITY[d].grid.spots(cell)) {
+      if (said.yes > 8 && spot === 'cafe' && said.no > 3) continue;
+      const s = calm(1); s.d = d; s.npcs = s.people[d]; s.runner.look = 'cleaner'; s.t = START + 5 * 60; s.ping.next = 1e9;
+      s.runner.pos = CITY[d].grid.nearestWalkable(p);
+      run(s, 2);
+      s.runner.needs = { thirst: 30, hunger: 100, energy: 100 };
+      const x = { kind: 'spot', spot, p } as Thing, m = markOf(s, x)!, water = m.step.preview?.need === 'thirst';
+      expect(m.step.id).toBe('sit');
+      expect(m.step.gain.includes('water')).toBe(water);
+      takeStep(s, x); run(s, 8);
+      expect(s.runner.needs.thirst > 30 + CUP / 2, `${CITY[d].name} ${spot} ${p.x},${p.y}`).toBe(water);
+      said[water ? 'yes' : 'no']++;
+    }
+    expect(said.yes).toBeGreaterThan(0); expect(said.no).toBeGreaterThan(0);
+  });
+
+  it('a fake tip is only on offer while a hunter can take it, and chancy things say so', () => {
+    const s = calm(3), booth = at(s, 'T', 'phone');
+    s.hunters = [];
+    expect(ids(s, booth)).not.toBe('tip');
+    hunter(s, 'patrol');
+    expect(ids(s, booth)).toBe('tip');
+    const b = at(s, 'b', 'bin'); s.hunters = []; s.runner.needs.hunger = 30;
+    expect(markOf(s, b)!.step.gain).toBe('Maybe 25 food');
+  });
+});
+
+describe('danger is what you can see (decision 209)', () => {
+  it('a hunter near you is none; a "?" is, once it has shown for a moment, and it fades after', () => {
+    const s = calm(6); at(s, 'F', 'fountain');
+    s.hunters = [];
+    const h = hunter(s, 'patrol'); h.blindUntil = 1e9;
+    tick(s, 0.25);
+    expect(inDanger(s)).toBe(false);
+    h.suspicion = 60; s.danger = undefined as never;
+    const looks = () => { h.suspicion = 60; h.pos = { x: s.runner.pos.x + 6, y: s.runner.pos.y }; h.path = []; };
+    looks(); tick(s, 0.25);
+    expect(inDanger(s)).toBe(false); // it only just came up
+    for (let i = 0; i < DANGER.sign * 4 + 4; i++) { looks(); tick(s, 0.25); }
+    expect(inDanger(s)).toBe(true);
+    s.hunters = []; tick(s, 0.25);
+    expect(inDanger(s)).toBe(true);
+    run(s, DANGER.after + 1);
+    expect(inDanger(s)).toBe(false);
+  });
+
+  it('a flow you are in keeps its order when a "?" shows; a chase starts it over', () => {
+    const s = calm(5), b = at(s, 'b', 'bin');
+    s.runner.needs.hunger = 20;
+    takeStep(s, b); run(s, 15);
+    const before = ids(s, b);
+    s.danger = { since: s.t, until: s.t + 50 } as never;
+    expect(flowOf(s, b)).not.toBeNull();
+    expect(ids(s, b)).toBe(before);
+    hunter(s, 'chase');
+    expect(flowOf(s, b)).toBeNull();
+    expect(ids(s, b)).toBe('hide');
+  });
+});
+
+describe('people', () => {
+  it('chat first, then share, then the one big favour', () => {
+    const s = calm(8);
+    s.t = START + 13 * 60; // 21:00
+    const n = s.npcs.find((x) => !x.staff && !x.fixer && mood(s, x) === 'neutral')!, x: Thing = { kind: 'npc', id: n.id };
+    n.loyal = true; n.bag = undefined; n.stock = { food: 1, water: 1, couch: 1 };
+    n.pos = CITY[s.d].grid.nearestWalkable({ x: s.runner.pos.x + 3, y: s.runner.pos.y }); n.path = [];
+    s.runner.needs = { thirst: 20, hunger: 20, energy: 20 };
+    const seen: (string | undefined)[] = [];
+    for (let i = 0; i < 3; i++) { seen.push(takeStep(s, x)?.id); run(s, 14); }
+    expect(seen).toEqual(['chat', 'share', 'couch']);
+    expect(s.escort?.npc ?? s.stay?.npc).toBe(n.id);
+  });
+
+  it('people with a laundry bag are out by day, one near where you start, and offer a swap before anything else', () => {
+    for (const seed of [1, 2, 3, 4]) {
+      const s = newSim(seed), bags = s.npcs.filter((n) => n.bag);
+      expect(bags.length).toBeGreaterThanOrEqual(BAG.each - 1);
+      expect(Math.min(...bags.map((n) => dist(n.pos, s.runner.pos)))).toBeLessThan(40);
+      const n = bags.find((q) => bagReady(s, q))!;
+      expect(ids(s, { kind: 'npc', id: n.id })).toBe('bag');
+    }
+  });
+  it('a swap changes your outfit most of the time', () => {
+    let ok = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const s = newSim(seed); s.hunters = [];
+      const n = s.npcs.find((q) => bagReady(s, q))!;
+      s.runner.pos = { ...n.pos };
+      takeStep(s, { kind: 'npc', id: n.id }); run(s, 9);
+      if (s.runner.look !== 'hacker') ok++;
+    }
+    expect(ok).toBeGreaterThanOrEqual(28); expect(ok).toBeLessThan(40);
+  });
+});
+
+describe('the metro runs in a circle', () => {
+  const aboard = (seed: number) => {
+    const s = calm(seed); at(s, 'S', 'subway');
+    takeStep(s, { kind: 'spot', spot: 'subway', p: CITY[s.d].grid.spots('S')[0] });
+    for (let i = 0; i < 200 && !s.travel; i++) tick(s, 0.25);
+    return s;
+  };
+  it('the risk of a ticket check rises with every station, and the mark says so', () => {
+    const s = aboard(9), shown: number[] = [];
+    expect(s.travel?.loop).toBeTruthy();
+    for (let i = 0; i < 400 && s.travel && !s.travel.loop!.caught && !s.travel.loop!.off && shown.length < 4; i++) {
+      const k = loopRisk(s)!;
+      if (k !== shown[shown.length - 1]) { shown.push(k); expect(loopStep(s)!.loss).toContain(`${Math.round(k * 100)}%`); }
+      tick(s, 0.25);
+    }
+    expect(shown).toEqual(LOOP.risk.slice(0, shown.length));
+  });
+  it('get off, and you are out at the station coming up', () => {
+    const s = aboard(9), to = s.travel!.to;
+    getOff(s);
+    expect(loopStep(s)).toBeNull();
+    for (let i = 0; i < 200 && s.travel; i++) tick(s, 0.25);
+    expect(s.d).toBe(to);
+  });
+  it('caught: thrown out at the next station with a hunter waiting, some way off', () => {
+    let caught = 0;
+    for (let seed = 1; seed <= 10; seed++) {
+      const s = aboard(seed);
+      if (!s.travel?.loop) continue;
+      s.hunters = newSim(seed).hunters;
+      for (let i = 0; i < 2000 && s.travel; i++) tick(s, 0.25);
+      expect(s.travel).toBeNull(); // nobody rides for ever
+      caught++;
+      const near = Math.min(...s.hunters.filter((h) => h.district === s.d).map((h) => dist(h.pos, s.runner.pos)));
+      expect(near).toBeGreaterThan(5);
+      expect(near).toBeLessThan(INSPECTOR.away + 20);
+    }
+    expect(caught).toBeGreaterThan(5);
+  });
+});

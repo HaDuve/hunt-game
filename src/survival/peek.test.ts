@@ -15,7 +15,7 @@ function inBin(seed = 13) {
   s.runner.look = 'local';
   s.hunters = [];
   queue(s, { kind: 'spot', ...spotsNear(s, bin).find((o) => o.verb === 'hide')! });
-  run(s, 3);
+  run(s, 5);
   return { s, g, bin };
 }
 

@@ -1,7 +1,7 @@
 // Objects themselves are interactable, not the tile they stand on (QA, Dec 2026): hover, taps, Act and the glow rim use
 // each object's own drawn shape (ladder rails, a bin's body, a booth's glass), at the level you're on.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { Game, HIT_PAD, Store } from '../src/game/game';
+import { Game, HIT_PAD, STEP_GUARD_MS, Store } from '../src/game/game';
 import { setAudioPlatform } from '../../src/survival/audio';
 import { CITY } from '../../src/survival/city';
 import { SCALE, cellOf } from '../../src/survival/world';
@@ -43,7 +43,7 @@ function atLadder() {
   g.s.d = d; g.s.hunters = []; g.s.npcs = []; g.s.clues = [];
   const l = roofs(g.s).ladders[0];
   g.s.runner.pos = grid(g.s).nearestWalkable({ x: l.foot.x, y: l.foot.y + 2 }); g.s.runner.path = []; g.s.runner.z = 0; g.s.runner.queue = [];
-  g.menu = null; clk.advance(1500, g);
+  clk.advance(1500, g);
   return l;
 }
 /** The screen point halfway up a ladder's rails. */
@@ -74,7 +74,7 @@ describe('objects, not their tiles', () => {
     }
   });
 
-  it('a ladder is tapped on its rails, halfway up the wall, and opens only the ladder', () => {
+  it('a ladder is tapped on its rails, halfway up the wall, and only the ladder gets the mark', () => {
     const l = atLadder();
     const o = objectsFor(staticObjects(district(g.s), roofs(g.s)), false, -1).find((x) => x.spot === 'ladder' && x.dest === l.id)!;
     const pt = midLadder(o);
@@ -82,16 +82,15 @@ describe('objects, not their tiles', () => {
     const tile = g.tileAt(pt.x, pt.y);
     expect(Math.hypot(tile.x - l.foot.x, tile.y - l.foot.y)).toBeGreaterThan(6);
     g.tap(pt.x, pt.y);
-    const m = g.curMenu();
-    expect(m?.title).toBe('🪜 Ladder');
-    expect(m!.items.map((i) => i.label)).toEqual(['Climb up']);
+    expect(g.mark()).toMatchObject({ on: { kind: 'spot', spot: 'ladder' }, step: { id: 'climb', word: 'Climb' }, left: 0 });
   });
 
-  it('hovering the rails names the ladder and glows round the ladder itself, not the cell at its foot', () => {
+  it('hovering the rails puts the mark on the ladder and glows round the ladder itself, not the cell at its foot', () => {
     const l = atLadder();
     const o = objectsFor(staticObjects(district(g.s), roofs(g.s)), false, -1).find((x) => x.spot === 'ladder' && x.dest === l.id)!;
     const pt = midLadder(o);
-    expect(g.hover(pt).tip).toMatch(/Climb up · Ladder/);
+    expect(g.hover(pt).pointer).toBe(true);
+    expect(g.shown()).toMatchObject({ hover: true, on: { spot: 'ladder' }, step: { word: 'Climb' } });
     // The glow's outline spans the ladder's height on screen (a cell outline is a flat diamond, half a cell tall).
     const glows = (g as unknown as { glowsNow(now: number): { kind: string; shape?: { x: number; y: number }[][] }[] }).glowsNow(clk.t);
     const sh = glows.find((x) => x.kind === 'spot' && x.shape)?.shape;
@@ -113,10 +112,11 @@ describe('objects, not their tiles', () => {
     // Before, any point on that cell opened the object's menu.
     expect(spotsNear(g.s, g.tileAt(corner!.x, corner!.y)).some((x) => x.spot === bin.spot)).toBe(true);
     g.tap(corner!.x, corner!.y);
-    expect(g.curMenu()).toBeNull();
-    // On the object itself, it opens.
+    expect(g.s.runner.queue.every((a) => a.kind === 'walk')).toBe(true);
+    const near = g.mark()?.on; if (near?.kind === 'spot') expect(near.p).not.toEqual(bin.p);
+    // On the object itself, it is picked: you walk up to it and its mark comes with you.
     const top = silhouette(g.view, bin)[0], mid = { x: top.reduce((a, q) => a + q.x, 0) / top.length, y: top.reduce((a, q) => a + q.y, 0) / top.length };
-    if (objectAt(g.view, objs, mid, 0) === bin) { g.tap(mid.x, mid.y); expect(g.curMenu()).not.toBeNull(); }
+    if (objectAt(g.view, objs, mid, 0) === bin) { g.tap(mid.x, mid.y); expect(g.mark()?.on).toMatchObject({ kind: 'spot', spot: bin.spot }); }
   });
 
   it('Act picks each object on its own and glows its shape; roof gear is only there on its roof', () => {
@@ -127,14 +127,14 @@ describe('objects, not their tiles', () => {
     // From the street no roof gear can be pointed at; on the roof, no street prop can, and the ladder top climbs down.
     const R = roofs(g.s), all = staticObjects(district(g.s), R);
     expect(objectsFor(all, false, -1).every((o) => o.level === 'street')).toBe(true);
-    g.s.runner.z = 1; g.s.runner.pos = { ...l.top }; g.menu = null; clk.advance(300, g);
+    g.s.runner.z = 1; g.s.runner.pos = { ...l.top }; clk.advance(300, g);
     const up = g.objectsHere();
     expect(up.length).toBeGreaterThan(0);
     expect(up.every((o) => o.level === 'roof' && o.island === l.island)).toBe(true);
     const top = up.find((o) => o.spot === 'ladder' && o.dest === l.id)!;
     const pt = midLadder(top);
     g.tap(pt.x, pt.y);
-    expect(g.curMenu()?.items.map((i) => i.label)).toEqual(['Climb down']);
+    expect(g.s.runner.queue[0] ?? g.s.runner.current?.action).toMatchObject({ verb: 'descend' });
   });
 
   it('the front-most object wins where two outlines overlap', () => {
@@ -157,7 +157,6 @@ describe('mouse controls (QA round 7): left click moves, right click uses', () =
     const o = objectsFor(staticObjects(district(g.s), roofs(g.s)), false, -1).find((x) => x.spot === 'ladder' && x.dest === l.id)!;
     const pt = midLadder(o);
     g.tap(pt.x, pt.y, 'move');
-    expect(g.curMenu()).toBeNull();
     expect(g.s.runner.queue[0]?.kind).toBe('walk');
     g.tap(pt.x, pt.y, 'interact');
     expect(g.s.runner.queue[0]).toMatchObject({ kind: 'spot', spot: 'ladder' });
@@ -165,12 +164,18 @@ describe('mouse controls (QA round 7): left click moves, right click uses', () =
     expect(g.s.runner.z).toBe(1);
   });
 
-  it('a finger tap on the ladder still only opens its menu', () => {
+  it('a finger tap on a ladder a way off walks up to it; the next tap climbs', () => {
     const l = atLadder();
-    const pt = midLadder(objectsFor(staticObjects(district(g.s), roofs(g.s)), false, -1).find((x) => x.spot === 'ladder' && x.dest === l.id)!);
+    g.s.runner.pos = grid(g.s).nearestWalkable({ x: l.foot.x, y: l.foot.y + 7 }); clk.advance(1500, g);
+    const o = objectsFor(staticObjects(district(g.s), roofs(g.s)), false, -1).find((x) => x.spot === 'ladder' && x.dest === l.id)!;
+    let pt = midLadder(o);
+    if (g.mark()?.on?.kind === 'spot' && (g.mark()!.on as { spot: string }).spot === 'ladder') return;
     g.tap(pt.x, pt.y);
-    expect(g.curMenu()?.title).toBe('🪜 Ladder');
     expect(g.s.runner.queue[0]?.kind).toBe('walk');
+    clk.advance(6000, g);
+    expect(g.mark()).toMatchObject({ on: { spot: 'ladder' }, step: { id: 'climb' } });
+    pt = midLadder(o); g.tap(pt.x, pt.y); clk.advance(6000, g);
+    expect(g.s.runner.z).toBe(1);
   });
 
   /** Next to the first bin, and the screen point on its body. */
@@ -178,22 +183,27 @@ describe('mouse controls (QA round 7): left click moves, right click uses', () =
     atLadder();
     const objs = objectsFor(staticObjects(district(g.s), roofs(g.s)), false, -1).filter((o) => o.spot === 'bin');
     for (const bin of objs) {
-      g.s.runner.pos = grid(g.s).nearestWalkable(bin.p); g.menu = null; clk.advance(1500, g);
+      g.s.runner.pos = grid(g.s).nearestWalkable(bin.p); clk.advance(1500, g);
       const top = silhouette(g.view, bin)[0], pt = { x: top.reduce((a, q) => a + q.x, 0) / top.length, y: top.reduce((a, q) => a + q.y, 0) / top.length };
       if (g.objectUnder(pt, 0)?.p === bin.p) return { bin, pt };
     }
     throw new Error('no bin in the open');
   }
 
-  it('a right click on a bin asks while there are two things to do, and does the only one left', () => {
+  it('a right click on a bin takes its next step: search while you are hungry, else hide', () => {
     const { pt } = atBin();
     g.s.runner.needs.hunger = 40;
+    g.hover(pt);
+    expect(g.shown()?.step.id).toBe('search');
+    clk.advance(STEP_GUARD_MS + 100, g);
     g.tap(pt.x, pt.y, 'interact');
-    expect(g.curMenu()!.items.filter((i) => !i.locked).length).toBe(2);
-    expect(g.s.runner.queue[0]?.kind).toBe('walk');
-    // Full: nothing to search for, so hiding is all that's left, and the tooltip says so.
-    g.menu = null; g.s.runner.queue = []; g.s.runner.needs.hunger = 100;
-    expect(g.hover(pt).tip).toMatch(/Right-click: Hide.* · /);
+    expect(g.s.runner.queue[0]).toMatchObject({ kind: 'spot', verb: 'search' });
+    // Full: nothing to search for, so hiding is all that's left, and the mark says so.
+    g.s.flow = null; g.s.runner.queue = []; g.s.runner.current = null; g.s.runner.needs.hunger = 100;
+    clk.advance(200, g); g.hover(pt);
+    expect(g.shown()?.step.id).toBe('hide');
+    g.mark();
+    clk.advance(STEP_GUARD_MS + 100, g);
     g.tap(pt.x, pt.y, 'interact');
     expect(g.s.runner.queue[0]).toMatchObject({ kind: 'spot', verb: 'hide' });
   });
@@ -208,10 +218,11 @@ describe('mouse controls (QA round 7): left click moves, right click uses', () =
     expect(g.s.runner.hiding).toBeTruthy();
   });
 
-  it('a right click on a stranger chats; again while chatting does not start over; with more to do it asks', () => {
+  it('a right click on a stranger chats; again takes the next step, whoever offers one', () => {
     const s0 = g.s.npcs.find((n) => n.district === g.s.d && !n.fixer)!;
     atLadder();
-    g.s.npcs = [{ ...s0, id: 0, district: g.s.d, pos: { ...g.s.runner.pos, x: g.s.runner.pos.x + 9 }, path: [] }];
+    g.s.npcs = [{ ...s0, id: 0, district: g.s.d, pos: { ...g.s.runner.pos, x: g.s.runner.pos.x + 9 }, path: [], bag: undefined, staff: undefined, loyal: true, stock: { food: 2, water: 2, couch: 0 } }];
+    g.s.runner.needs.hunger = 30;
     clk.advance(200, g);
     const draw = () => { const c = { x: g.s.npcs[0].pos.x / SCALE, y: g.s.npcs[0].pos.y / SCALE }, q = toScreen(g.view, c.x, c.y); return { x: q.x, y: q.y - 14 * g.view.tw / 64 }; };
     drawNpcAt(draw());
@@ -221,17 +232,14 @@ describe('mouse controls (QA round 7): left click moves, right click uses', () =
     for (let i = 0; i < 200 && !g.s.runner.current; i++) clk.advance(20, g);
     const cur = g.s.runner.current;
     expect(cur?.action).toMatchObject({ kind: 'npc', verb: 'chat' });
-    click();
-    expect(g.s.runner.current).toBe(cur);
     for (let i = 0; i < 400 && !g.s.talk; i++) clk.advance(50, g);
     expect(g.s.talk?.npc).toBe(0);
-    g.s.runner.queue = []; g.s.runner.current = null;
+    clk.advance(STEP_GUARD_MS + 100, g);
     click();
-    expect(g.curMenu()!.items.filter((i) => !i.locked).length).toBeGreaterThan(1);
-    expect(g.s.runner.queue[0]?.kind).not.toBe('npc');
+    expect(g.s.runner.queue[0] ?? g.s.runner.current?.action).toMatchObject({ kind: 'npc', npc: 0, verb: 'share' });
   });
 
-  it('a right click on bare ground never walks; a left click there does, and closes an open menu', () => {
+  it('a right click on bare ground never walks; a left click there does', () => {
     const l = atLadder();
     const o = objectsFor(staticObjects(district(g.s), roofs(g.s)), false, -1).find((x) => x.spot === 'ladder' && x.dest === l.id)!;
     const objs = objectsFor(staticObjects(district(g.s), roofs(g.s)), false, -1);
@@ -248,9 +256,7 @@ describe('mouse controls (QA round 7): left click moves, right click uses', () =
     g.tap(pt!.x, pt!.y, 'interact');
     expect(g.s.runner.queue.length).toBe(0);
     g.tap(midLadder(o).x, midLadder(o).y);
-    expect(g.curMenu()).not.toBeNull();
     g.tap(pt!.x, pt!.y, 'move');
-    expect(g.curMenu()).toBeNull();
     expect(g.s.runner.queue[0]?.kind).toBe('walk');
   });
 
@@ -268,9 +274,26 @@ describe('mouse controls (QA round 7): left click moves, right click uses', () =
     expect(Math.hypot(g.s.runner.pos.x - at.x, g.s.runner.pos.y - at.y)).toBeLessThan(0.1);
   });
 
-  it('the hover tooltip says to right-click', () => {
-    const l = atLadder();
-    const o = objectsFor(staticObjects(district(g.s), roofs(g.s)), false, -1).find((x) => x.spot === 'ladder' && x.dest === l.id)!;
-    expect(g.hover(midLadder(o)).tip).toMatch(/^🖱️ Right-click: Climb up · Ladder/);
+  it('pointing at something far away puts the mark on it, and a right click there does just that', () => {
+    const { bin, pt } = atBin();
+    g.s.runner.needs.hunger = 100;
+    const nm = grid(g.s), far = nm.FLOOR.find((p) => { const d = Math.hypot(p.x - bin.p.x, p.y - bin.p.y); return d > 22 && d < 27 && nm.path(p, nm.nearestWalkable(bin.p)).length > 0; })!;
+    g.s.runner.pos = { ...far }; clk.advance(1500, g);
+    const top = silhouette(g.view, bin)[0], at = { x: top.reduce((a, q) => a + q.x, 0) / top.length, y: top.reduce((a, q) => a + q.y, 0) / top.length };
+    expect(at).not.toEqual(pt);
+    const own = g.mark();
+    expect(own?.on?.kind === 'spot' && own.on.p.x === bin.p.x && own.on.p.y === bin.p.y).toBe(false);
+    g.hover(at);
+    expect(g.shown()).toMatchObject({ hover: true, on: { spot: 'bin', p: bin.p }, step: { id: 'hide' } });
+    // It sits on the bin, not on you, and what Act would do is unchanged.
+    expect(Math.abs(g.markAt(g.shown()!)!.x - at.x)).toBeLessThan(g.view.tw / 2);
+    expect(g.mark()?.on).toEqual(own?.on);
+    g.tap(at.x, at.y, 'interact');
+    expect(g.s.runner.queue[0]).toMatchObject({ kind: 'spot', verb: 'hide' });
+    // The mouse leaves, or a controller takes over: the mark goes back to what is near.
+    g.hover(null);
+    expect(g.shown()?.hover).toBeUndefined();
+    g.hover(at); g.noteInput({ kind: 'pad', fresh: true });
+    expect(g.shown()?.hover).toBeUndefined();
   });
 });

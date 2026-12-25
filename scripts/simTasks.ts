@@ -1,4 +1,6 @@
 // What simPool.ts asks its workers to play.
+import type { StreetStyle } from '../src/survival/streetBot';
+
 export type RunTask = { kind: 'run'; seed: number; maxDays?: number; joker?: string; mix?: { perks: string[] } };
 /** Copy the run at the start of each of `days`, then play that day holding each of `jokers`. */
 export type DaysTask = { kind: 'days'; seed: number; days: number[]; jokers: string[] };
@@ -6,7 +8,9 @@ export type DaysTask = { kind: 'days'; seed: number; days: number[]; jokers: str
 export type LevelsTask = { kind: 'levels'; seed: number };
 /** `ups`: real seconds at 1× into the run of each level-up. `xp`: how much each source paid. */
 export type Levels = { ups: number[]; xp: Record<string, number>; realSec: number; level: number; win: boolean };
-export type Task = RunTask | DaysTask | LevelsTask;
+/** One street test run (streetWorker.ts plays these). */
+export type StreetTask = { kind: 'street'; seed: number; style: StreetStyle };
+export type Task = RunTask | DaysTask | LevelsTask | StreetTask;
 
 /** Environment variables that override the sim's tables for one measurement, and the table each one changes:
  *  MOB='{"chance":0.2}' npm run balance. */

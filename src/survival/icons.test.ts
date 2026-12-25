@@ -3,10 +3,10 @@ import { describe, expect, it, vi } from 'vitest';
 // Checks the classic look; the dollhouse look has tests of its own.
 vi.hoisted(() => { vi.stubGlobal('location', { search: '?look=classic' }); });
 import { CROWD, MOOD_ICON, crowdCover, crowdLocals, crowdOutlined, goalIcon, grid, newSim, noticeRange, START } from './sim';
-import { ACTION_ICON, CROWD_OUTLINE, WORLD_SIGN } from './render';
+import { CROWD_OUTLINE, WORLD_SIGN } from './render';
 import { EMOJI_RE, GLYPHS, drawGlyph, glyphOf, pathSegs, sayParts, stripEmoji } from './icons';
 import { artName, artOf, fadeOf, isDark, paintArt, splitIcons } from './icons';
-import { ICON_ART, VERB_ART } from './dollhouse/iconArt';
+import { ICON_ART } from './dollhouse/iconArt';
 import { setDollhouse } from './dollhouse/look';
 import { JOKER_DEFS } from './jokers';
 import { CONTRACTS, SKILLS as IMPLANTS } from './rpg';
@@ -14,12 +14,12 @@ import { PERKS, TRAITS } from './meta';
 import { VERB_ICON } from '../../mobile/src/game/game';
 import { CITY } from './city';
 
-const consts = (): string[] => [...Object.values(ACTION_ICON), ...Object.values(WORLD_SIGN), CROWD_OUTLINE.color];
+const consts = (): string[] => [...Object.values(WORLD_SIGN), CROWD_OUTLINE.color];
 
 describe('the world draws its own icons, not system emoji (#63)', () => {
   it('world-drawn string constants contain no emoji code points, and each names a drawn glyph', () => {
     for (const c of consts()) expect(EMOJI_RE.test(c), c).toBe(false);
-    for (const c of [...Object.values(ACTION_ICON), ...Object.values(WORLD_SIGN)]) expect(GLYPHS[c], c).toBeTruthy();
+    for (const c of Object.values(WORLD_SIGN)) expect(GLYPHS[c], c).toBeTruthy();
   });
   it('mood icons and goal pins the world badges map to drawn glyphs', () => {
     for (const e of Object.values(MOOD_ICON)) expect(glyphOf(e), e).not.toBeNull();
@@ -58,9 +58,8 @@ describe('clay icons (dollhouse look)', () => {
     for (const d of [...Object.values(JOKER_DEFS), ...Object.values(IMPLANTS), ...Object.values(PERKS), ...Object.values(TRAITS), ...Object.values(CONTRACTS)]) expect(artName(d.icon), d.icon).not.toBeNull();
     for (const tier of [undefined, 1, 2, 3]) { const a = Object.values(IMPLANTS).filter((d) => d.tier === tier).map((d) => artName(d.icon)); expect(new Set(a).size, `tier ${tier}: ${a}`).toBe(a.length); }
   });
-  it('show one icon per action in the menus and on the progress ring', () => {
-    for (const [v, e] of Object.entries(VERB_ICON)) expect(artName(e), v).toBe(VERB_ART[v]);
-    for (const v of Object.keys(ACTION_ICON)) expect(ICON_ART[VERB_ART[v]], v).toBeTruthy();
+  it('draw every action', () => {
+    for (const [v, e] of Object.entries(VERB_ICON)) expect(artName(e), v).not.toBeNull();
   });
   it('fit the 24-unit grid with their edges, and paint on a bare context', () => {
     const ctx = new Proxy({}, { get: (_t, k) => (k === 'createLinearGradient' ? () => ({ addColorStop() {} }) : () => {}), set: () => true }) as never;

@@ -1,4 +1,4 @@
-// Traffic and crowds (decision 188): a street with vehicles by day and by night, and the hitch / alarm menu by a van.
+// Traffic and crowds (decision 188): a street with vehicles by day and by night, and a parked car's alarm.
 // node traffic.cjs <webDir> <outDir> [w] [h] [scale]
 const { chromium } = require('playwright');
 const serve = require('./serve.cjs');
@@ -34,7 +34,7 @@ const [dir, out, W = 390, H = 844, DPR = 2] = process.argv.slice(2);
   await p.waitForTimeout(4000);
   console.log('day', JSON.stringify(await busy()));
   await p.waitForTimeout(1500); await shot('traffic-day');
-  // A van alongside: its menu (hitch a ride, hack the alarm).
+  // A van alongside: its mark (set off the alarm) if it is parked.
   const near = await G(() => {
     const g = window.__game, s = g.s, v = (s.traffic?.cars ?? []).find((c) => c.kind === 'van') ?? (s.traffic?.cars ?? [])[0];
     if (!v) return null;

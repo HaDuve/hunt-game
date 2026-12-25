@@ -47,13 +47,12 @@ const [dir, out, gfx = '3d', W = 390, H = 844] = process.argv.slice(2);
     ['03-pickup', () => spot('pickup', 'clue', 0.47)],
     ['04-tip', () => spot('tip', 'phone', 0.5)],
     ['05-drink', () => spot('drink', 'fountain', 0.6)],
-    ['06-copy', () => G((at) => {
+    ['06-bag', () => G((at) => {
       const s = window.__game.s, r = s.runner, i = s.npcs.findIndex((n) => !n.staff);
       s.npcs[i].pos = { x: at.x + 3.5, y: at.y - 3.5 }; s.npcs[i].path = []; s.npcs[i].idleUntil = 1e9;
-      r.current = { action: { kind: 'npc', npc: i, verb: 'copy' }, left: 6 * 0.4 };
+      r.current = { action: { kind: 'npc', npc: i, verb: 'bag' }, left: 6 * 0.4 };
     }, at)],
     ['07-sit-cafe', () => G((at) => { window.__game.s.runner.idle = { verb: 'sit', spot: 'cafe', at: { x: at.x + 6, y: at.y }, since: window.__game.s.t }; }, at)],
-    ['08-pigeons', () => G((at) => { window.__game.s.runner.idle = { verb: 'pigeons', spot: 'park', at: { x: at.x + 6, y: at.y }, since: window.__game.s.t }; }, at)],
     ['09-sleep', () => G(() => { const r = window.__game.s.runner; r.needs.energy = 2; r.sleep = { quality: 'rough' }; })],
   ];
   for (const [name, set] of shots) {

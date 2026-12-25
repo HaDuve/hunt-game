@@ -295,14 +295,6 @@ export const ART_LEADS = Object.keys(EMOJI_ART);
 /** The art name for an emoji (no variation selector), before the shared emoji table is asked. */
 export const artNameOf = (e: string): string | undefined => EMOJI_ART[e];
 
-/** What each action shows, everywhere: the world's progress ring uses this in the dollhouse look, and a test holds the menus' VERB_ICON to it. */
-export const VERB_ART: Record<string, string> = {
-  chat: 'chat', food: 'food', water: 'water', couch: 'couch', copy: 'mirror', lift: 'car', drink: 'fountain', search: 'bin', sleep: 'zzz', pickup: 'shard', leave: 'door', go: 'compass', walk: 'steps',
-  jack: 'terminal', pick: 'card', dealJoker: 'hack', dealMeal: 'soup', dealShard: 'shard', hop: 'hop', hide: 'hide', tip: 'phone', read: 'board', swap: 'shirt', leftovers: 'croissant', tap: 'tapwater',
-  browse: 'cart', restroom: 'restroom', dryer: 'washer', nap: 'zzz', news: 'news', soup: 'soup', bed: 'bed', sink: 'tapwater', order: 'coffee', sit: 'bench', relax: 'tree', pigeons: 'bird', wash: 'bubbles', hitch: 'pickup', alarm: 'uplink',
-  climb: 'ladder', descend: 'ladder', leap: 'hop', ride: 'zip', dropIn: 'skylight', rain: 'barrel', forage: 'lettuce',
-};
-
 /** The three stops of a clay body, top to foot, in every renderer: sun-worn edge, the colour itself, baked shade. */
 export const CLAY_STOPS = [0, 0.3, 0.62, 1] as const;
 const ramps = new Map<string, readonly string[]>();

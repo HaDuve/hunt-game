@@ -1,5 +1,5 @@
 // Mouse controls (QA round 7) in a real browser: left click walks, holding the left button steers toward the cursor and
-// stops on release, right click uses what's under the cursor (its only action, else its menu; no browser menu), a right click on bare ground stays put.
+// stops on release, right click uses what's under the cursor (its next step; no browser menu), a right click on bare ground stays put.
 // node mouse.cjs <webDir> <outDir>
 const { chromium } = require('playwright');
 const serve = require('./serve.cjs');
@@ -24,14 +24,15 @@ const [dir, out] = process.argv.slice(2);
   await G(() => { const g = window.__game; g.skipTips(); g.tip = null; g.s.hunters = []; }); await wait(1200);
   const box = await p.evaluate(() => { const c = [...document.querySelectorAll('canvas')].pop().getBoundingClientRect(); return { x: c.left, y: c.top, w: c.width, h: c.height }; });
   const pos = () => G(() => ({ ...window.__game.s.runner.pos }));
-  const menu = () => G(() => window.__game.curMenu()?.title ?? null);
+  const menu = () => G(() => window.__game.mark()?.step.word ?? null);
   const far = (a, c) => Math.hypot(a.x - c.x, a.y - c.y);
   const res = {};
   const scan = (want) => G(([b, want]) => {
     const g = window.__game;
     for (let y = 120; y < b.h - 160; y += 12) for (let x = 200; x < b.w - 200; x += 12) {
       const h = g.hover({ x, y });
-      if (want === 'npc' ? /Chat/.test(h.tip || '') : want === 'thing' ? h.tip && h.pointer : !h.tip && !h.pointer && g.s.runner && Math.hypot(x - b.w / 2, y - b.h / 2) > 150) return { x, y, tip: h.tip };
+      const m = g.shown(), word = m?.hover ? m.step.word : null;
+      if (want === 'npc' ? word === 'Chat' : want === 'thing' ? word : !word && !h.pointer && g.s.runner && Math.hypot(x - b.w / 2, y - b.h / 2) > 150) { g.hover(null); return { x, y, word }; }
     }
     return null;
   }, [box, want]);
@@ -39,23 +40,23 @@ const [dir, out] = process.argv.slice(2);
   // A person on screen: left click walks to them (no chat), right click chats (a stranger's only action).
   await freeze(true);
   let hit = await scan('npc') || await scan('thing');
-  res.hoverTip = hit?.tip;
+  res.hoverMark = hit?.word;
   await p.mouse.move(box.x + hit.x, box.y + hit.y); await wait(400);
-  await p.screenshot({ path: `${out}/0-hover-tooltip.png` });
+  await p.screenshot({ path: `${out}/0-hover-mark.png` });
   await p.mouse.click(box.x + hit.x, box.y + hit.y); await wait(100);
   res.leftClickMenu = await menu();
   res.leftClickQueue = await G(() => window.__game.s.runner.queue.map((q) => q.kind).join());
   await freeze(true);
   hit = await scan('npc') || await scan('thing');
-  res.rightTip = hit?.tip;
+  res.rightMark = hit?.word;
   await G(() => { window.__ctx = null; window.addEventListener('contextmenu', (e) => { setTimeout(() => { window.__ctx = e.defaultPrevented; }); }, { once: true }); });
   await p.mouse.click(box.x + hit.x, box.y + hit.y, { button: 'right' }); await wait(100);
   res.rightClickMenu = await menu();
-  res.rightClickDbg = await G(() => { const g = window.__game; return { hasMenu: !!g.menu, q: g.s.runner.queue.map((q) => q.verb ?? q.kind).join(), mode: g.controlMode, ptr: g.lastPointer }; });
+  res.rightClickDbg = await G(() => { const g = window.__game; return { q: g.s.runner.queue.map((q) => q.verb ?? q.kind).join(), mode: g.controlMode, ptr: g.lastPointer }; });
   res.contextMenuPrevented = await G(() => window.__ctx);
   await freeze(false); await wait(600);
   await p.screenshot({ path: `${out}/1-right-click-menu.png` });
-  // Left click on a far patch of ground: walks, menu closes.
+  // Left click on a far patch of ground: walks.
   const a = await pos();
   // Hold the left button 260px right of the hero for 1.5s.
   await p.mouse.move(box.x + box.w / 2 + 260, box.y + box.h / 2 - 40);

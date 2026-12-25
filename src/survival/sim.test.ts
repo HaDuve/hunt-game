@@ -1,9 +1,9 @@
 import { debrief } from './story';
 import { describe, expect, it } from 'vitest';
-import { DRAIN, scheduleTarget, serving, FREE_FOOD, crowdCover, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, npcVerbs, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, fenceHop, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT, GATE_GO_DEPTH, huntersHere, radioCall, REACT_GAP, CLUES, rumoured, catchLine, JOKER_TIME, CHILL, IDLE, WANTED_DECAY, layingLow, RIVALS, rivalsLeft, gpsGoal, GOAL_LEASH, cancel, inputLocked, SPEED, SLEEP_FF } from './sim';
+import { DRAIN, scheduleTarget, serving, FREE_FOOD, crowdCover, LONE, CLUE_HINT, aloneInPing, PING, pickJoker, pingEvery, useJoker, getOff, givesAgain, TALK, WARM, DAY, START, SURVIVE_DAYS, mood, newSim, queue, tick, spotsNear, fenceHop, noticeRange, DISGUISED_RANGE, LETHAL, runnerSlow, defaultSetup, districtLight, ambientLight, lightAt, lightLevel, lightRange, nightK, NIGHT, inBeam, faceOf, torchOn, CALL, MIN_PER_SEC, grid, useJoker as playJoker, inChase, CHASE_RUN, outfitKnown, OUTFIT, GATE_GO_DEPTH, huntersHere, radioCall, REACT_GAP, CLUES, rumoured, catchLine, JOKER_TIME, CHILL, IDLE, WANTED_DECAY, layingLow, RIVALS, rivalsLeft, gpsGoal, GOAL_LEASH, cancel, inputLocked, SPEED, SLEEP_FF } from './sim';
 import { glide } from './simCore';
 import { SCALE, VIEW, centre, dist } from './world';
-import { PIGEONS, flockKey, flockState, flocksHere, flocksOf } from './pigeons';
+import { PIGEONS, flockState, flocksOf } from './pigeons';
 import { CITY, GATE_CELL, GATES, OUTWARD, Side, gateDepth, gateStreet } from './city';
 const spots = (t: Parameters<typeof CITY[0]['grid']['spots']>[0]) => CITY[0].grid.spots(t);
 const lineOfSight = (a: { x: number; y: number }, b: { x: number; y: number }) => CITY[0].grid.lineOfSight(a, b);
@@ -225,13 +225,13 @@ describe('survival sim', () => {
     s.hunters = [];
     const hide = spotsNear(s, bin).find((o) => o.verb === 'hide')!;
     queue(s, { kind: 'spot', ...hide });
-    run(s, 3);
+    run(s, 5);
     expect(s.runner.hiding).toBe(true);
     // Any new action climbs out.
     queue(s, { kind: 'walk', to: s.runner.pos });
     expect(s.runner.hiding).toBe(false);
     queue(s, { kind: 'spot', ...hide });
-    run(s, 3);
+    run(s, 5);
     const h = newSim(13).hunters[0];
     h.district = 0; h.mode = 'chase'; h.chaseStart = s.t - 5; h.chaseUntil = s.t + 30; h.giveUpAt = s.t + 30;
     h.target = { ...s.runner.pos }; h.pos = g.nearestWalkable({ x: s.runner.pos.x + 6, y: s.runner.pos.y }); h.path = [];
@@ -276,7 +276,7 @@ describe('survival sim', () => {
   it('a contact from an earlier run always passes on a rumour in a chat', () => {
     const s = newSim(14);
     calm(s);
-    const n = s.people[s.d].find((x) => npcVerbs(s, x).includes('chat') && mood(s, x) !== 'busy' && mood(s, x) !== 'hostile')!;
+    const n = s.people[s.d].find((x) => !x.staff && !x.fixer && mood(s, x) !== 'busy' && mood(s, x) !== 'suspicious' && mood(s, x) !== 'hostile')!;
     n.contact = true; n.loyal = true;
     s.runner.pos = grid(s).nearestWalkable(n.pos);
     queue(s, { kind: 'npc', npc: n.id, verb: 'chat' });
@@ -291,25 +291,20 @@ describe('survival sim', () => {
     expect(catchLine(h, 'dumpster')).toMatch(/^📻 /);
   });
 
-  it('NPCs offer only a chat at first; a good chat starts a conversation that unlocks more and holds them still', () => {
+  it('a chat runs on by itself, holds them still, and ends when you walk off', () => {
     const s = newSim(15);
     calm(s);
-    s.t = START + 2 * 60;
-    const n = s.npcs.find((x) => { x.affinity = 1; const ok = mood(s, x) === 'friendly'; x.affinity = 0; return ok; })!;
-    n.pos = CITY[0].grid.nearestWalkable({ x: s.runner.pos.x + 3, y: s.runner.pos.y });
     s.t = START + 2 * 60; // 10:00, nobody tired
-    expect(npcVerbs(s, n)).toEqual(['chat']);
-    queue(s, { kind: 'npc', npc: n.id, verb: 'water' });
-    run(s, 8);
-    expect(s.toasts.some((t) => t.text.includes('chat first'))).toBe(true);
-    n.affinity = 1; // friendly: always says yes to a chat
-    n.snubUntil = 0;
+    const n = s.npcs.find((x) => { x.affinity = 1; const ok = !x.staff && !x.fixer && mood(s, x) === 'friendly'; x.affinity = 0; return ok; })!;
+    n.pos = CITY[0].grid.nearestWalkable({ x: s.runner.pos.x + 3, y: s.runner.pos.y });
+    n.affinity = 1; n.loyal = true; // never tires of you
     queue(s, { kind: 'npc', npc: n.id, verb: 'chat' });
     run(s, 12);
     expect(s.talk?.npc).toBe(n.id);
-    expect(npcVerbs(s, n)).toEqual(expect.arrayContaining(['water', 'food', 'copy']));
-    const at = { ...n.pos };
-    run(s, 10);
+    const at = { ...n.pos }, xp = s.toasts.length;
+    run(s, TALK.every * 3);
+    expect(s.toasts.length).toBeGreaterThan(xp);
+    expect(s.talk?.npc).toBe(n.id);
     expect(n.pos).toEqual(at);
     // Walking off ends it.
     s.runner.pos = CITY[0].grid.FLOOR.find((p) => dist(p, n.pos) > 30)!;
@@ -317,18 +312,60 @@ describe('survival sim', () => {
     expect(s.talk).toBeNull();
   });
 
-  it('too many "no"s wear out their patience: they end the talk and stay cold', () => {
-    const s = newSim(16);
-    calm(s);
-    const n = s.npcs[1];
-    n.pos = CITY[0].grid.nearestWalkable({ x: s.runner.pos.x + 3, y: s.runner.pos.y });
-    s.t = START + 2 * 60;
-    s.talk = { npc: n.id, patience: 1, last: s.t };
-    n.suspiciousUntil = s.t + 500; // suspicious: never shares food
-    queue(s, { kind: 'npc', npc: n.id, verb: 'food' });
-    run(s, 12);
-    expect(s.talk).toBeNull();
-    expect(n.snubUntil).toBeGreaterThan(s.t);
+  it('a stranger tires of a long chat or warms to you: about half end cold', () => {
+    let cold = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const s = newSim(seed);
+      calm(s);
+      s.t = START + 2 * 60;
+      const n = s.npcs.find((x) => !x.staff && !x.fixer && mood(s, x) === 'neutral')!;
+      n.pos = CITY[0].grid.nearestWalkable({ x: s.runner.pos.x + 3, y: s.runner.pos.y });
+      queue(s, { kind: 'npc', npc: n.id, verb: 'chat' });
+      run(s, 200);
+      if (!s.talk && n.snubUntil > START) cold++;
+    }
+    expect(cold).toBeGreaterThanOrEqual(3);
+    expect(cold).toBeLessThanOrEqual(9);
+  });
+  it('busy and suspicious people rarely warm up', () => {
+    let warm = 0;
+    const N = 200;
+    for (let seed = 1; seed <= N; seed++) {
+      const s = newSim(seed);
+      calm(s);
+      const n = s.npcs.find((x) => !x.staff && !x.fixer)!;
+      n.suspiciousUntil = s.t + 500;
+      n.pos = CITY[0].grid.nearestWalkable({ x: s.runner.pos.x + 3, y: s.runner.pos.y });
+      queue(s, { kind: 'npc', npc: n.id, verb: 'chat' });
+      for (let i = 0; i < 80 && !(n.warmUntil || n.snubUntil > s.t); i++) tick(s, 0.25);
+      if (n.warmUntil) warm++;
+    }
+    expect(warm / N).toBeGreaterThan(WARM.odds - 0.09);
+    expect(warm / N).toBeLessThan(WARM.odds + 0.1);
+  });
+  it('strangers share mostly water, friends mostly food, and nothing twice in a row', () => {
+    const got = { stranger: { food: 0, water: 0 }, friend: { food: 0, water: 0 } };
+    for (let seed = 1; seed <= 120; seed++) for (const who of ['stranger', 'friend'] as const) {
+      const s = newSim(seed);
+      calm(s);
+      s.t = START + 2 * 60;
+      const n = s.npcs.find((x) => !x.staff && !x.fixer && mood(s, x) === 'neutral')!;
+      n.stock = { food: 3, water: 3, couch: 0 };
+      if (who === 'friend') n.loyal = true;
+      n.pos = CITY[0].grid.nearestWalkable({ x: s.runner.pos.x + 3, y: s.runner.pos.y });
+      s.runner.needs = { thirst: 20, hunger: 20, energy: 90 };
+      s.talk = { npc: n.id, patience: 3, last: s.t };
+      queue(s, { kind: 'npc', npc: n.id, verb: 'share' });
+      run(s, 12);
+      if (n.stock.food < 3) got[who].food++;
+      if (n.stock.water < 3) got[who].water++;
+      expect(givesAgain(s, n)).toBe(false);
+    }
+    expect(got.friend.food).toBeGreaterThan(got.friend.water * 1.5);
+    expect(got.stranger.water).toBeGreaterThan(got.stranger.food * 1.5);
+    // A friend always says yes, a stranger not.
+    expect(got.friend.food + got.friend.water).toBe(120);
+    expect(got.stranger.food + got.stranger.water).toBeLessThan(110);
   });
 
   it('a ping warns you, then sends the two nearest hunters to a circle around you; sooner when wanted', () => {
@@ -413,7 +450,7 @@ describe('survival sim', () => {
     s.d = c.d; s.npcs = s.people[c.d]; s.hunters = [];
     s.runner.pos = CITY[c.d].grid.nearestWalkable(c.at);
     queue(s, { kind: 'spot', at: c.at, spot: 'clue', verb: 'pickup' });
-    run(s, 5);
+    run(s, 20); // your hands are on it for a while (STREET.hold)
     expect(s.draft?.length).toBe(3);
     pickJoker(s, s.draft![1]);
     expect(s.jokers.length).toBe(1);
@@ -446,7 +483,7 @@ describe('survival sim', () => {
     expect(s.runner.needs.hunger).toBeGreaterThan(60);
     s.t = START + 13 * 60; // 21:00
     queue(s, { kind: 'spot', at: z, spot: 'shelter', verb: 'bed' });
-    run(s, 2);
+    run(s, 5);
     expect(s.runner.sleep?.quality).toBe('couch');
   });
 
@@ -460,7 +497,8 @@ describe('survival sim', () => {
     n.pos = g.nearestWalkable({ x: s.runner.pos.x + 3, y: s.runner.pos.y }); n.path = [];
     s.talk = { npc: n.id, patience: 99, last: s.t };
     const to = CITY.find((c) => c.id !== s.d)!.id;
-    queue(s, { kind: 'npc', npc: n.id, verb: 'lift', dest: to });
+    s.pin = to;
+    queue(s, { kind: 'npc', npc: n.id, verb: 'lift' });
     run(s, 8);
     expect(s.escort?.lift).toBe(to);
     expect(s.travel).toBeFalsy();
@@ -484,16 +522,17 @@ describe('survival sim', () => {
     s.talk = { npc: n.id, patience: 99, last: s.t };
     n.stock = { food: 0, water: 1, couch: 1 };
     s.runner.needs = { thirst: 30, hunger: 30, energy: 30 };
-    queue(s, { kind: 'npc', npc: n.id, verb: 'food' });
+    // A friend mostly shares food; with only water left, it is water.
+    queue(s, { kind: 'npc', npc: n.id, verb: 'share' });
     run(s, 10);
     expect(s.runner.needs.hunger).toBeLessThan(30);
-    expect(s.toasts.some((t) => t.text.includes('no food left'))).toBe(true);
+    expect(s.runner.needs.thirst).toBeGreaterThan(80);
     queue(s, { kind: 'npc', npc: n.id, verb: 'couch' });
     run(s, 8);
     expect(s.escort?.npc).toBe(n.id);
     expect(n.stock.couch).toBe(0);
-    // Only favours they actually did count (a contact's card shows them later): the couch yes, the food they didn't have no.
-    expect(n.favours).toEqual({ couch: 1 });
+    // Only favours they actually did count (a contact's card shows them later).
+    expect(n.favours).toEqual({ water: 1, couch: 1 });
     // Their place is 3–5 blocks away.
     const from = { ...s.runner.pos };
     const homeBlocks = (Math.abs(Math.floor(n.home.x / 8) - Math.floor(from.x / 8)) + Math.abs(Math.floor(n.home.y / 8) - Math.floor(from.y / 8))) / 3;
@@ -963,7 +1002,8 @@ describe('pings: a lone figure is the obvious suspect (playtest feedback)', () =
     expect(newSim(3).clues.every((c) => c.r === 48 && dist(c.at, c.hint) <= c.r)).toBe(true);
   });
   it('alone in the pinged area by day: the hunter walks over, half sure at once', () => {
-    const { s, h } = setup(12, 0);
+    // 07:00: no outfit has a part to play yet, so how close and how alone you are still counts (decision 208).
+    const { s, h } = setup(7, 0);
     // In a disguise: they tail you to make sure (decision 176); in hacker gear it's a chase at once.
     s.runner.look = 'worker';
     expect(aloneInPing(s, h)).toBe(true);
@@ -1134,39 +1174,6 @@ describe('quiet moments (QA feedback: calm between the peaks)', () => {
     expect(s.wanted).toBe(0);
     expect(s.toasts.some((t) => t.text.includes('Laying low'))).toBe(true);
   });
-  it('pigeons scatter when a hunter heads your way', () => {
-    const s = newSim(53);
-    calm(s);
-    s.runner.look = 'local';
-    const o = sitAt(s, 'F', 'pigeons') ?? sitAt(s, 'P', 'pigeons');
-    expect(o).not.toBeNull();
-    run(s, 2);
-    expect(s.runner.idle?.verb).toBe('pigeons');
-    const g = CITY[s.d].grid;
-    const s2 = newSim(53);
-    const hunter = s2.hunters.find((x) => x.district === s2.d)!;
-    s.hunters = [{ ...hunter, pos: g.nearestWalkable({ x: s.runner.pos.x + CHILL.pigeons - 2, y: s.runner.pos.y }), path: [g.nearestWalkable(s.runner.pos)], blindUntil: 1e9, mode: 'investigate', target: { ...s.runner.pos }, giveUpAt: 1e9 }];
-    tick(s, 0.25);
-    expect(s.toasts.some((t) => t.text.includes('pigeons burst'))).toBe(true);
-  });
-  it('feeding the pigeons ends by itself, and the fed flock stays on the ground for hours (decision 152)', () => {
-    const s = newSim(53);
-    calm(s);
-    s.runner.look = 'local';
-    expect(sitAt(s, 'F', 'pigeons') ?? sitAt(s, 'P', 'pigeons')).not.toBeNull();
-    run(s, 2);
-    expect(s.runner.idle?.verb).toBe('pigeons');
-    const f = flocksHere(s).find((x) => x.key === flockKey(s.d, s.runner.idle!.at))!;
-    expect(f).toBeDefined();
-    expect(flockState(s, f)).toBe('ground');
-    run(s, PIGEONS.feed);
-    expect(s.runner.idle).toBeNull();
-    expect(s.toasts.some((t) => t.text.includes('crumbs are gone'))).toBe(true);
-    run(s, PIGEONS.stay - 30);
-    expect(flockState(s, f)).toBe('ground');
-    run(s, 60);
-    expect(flockState(s, f)).not.toBe('ground');
-  });
   it('unfed flocks perch or fly about half and half by day, and roost at night (decision 152)', () => {
     const s = newSim(55);
     const fs = flocksOf(s.d);
@@ -1181,18 +1188,6 @@ describe('quiet moments (QA feedback: calm between the peaks)', () => {
     expect(perch / n).toBeLessThan(0.7);
     s.t = 23 * 60;
     expect(fs.every((f) => flockState(s, f) === 'perch')).toBe(true);
-  });
-  it('a wash takes your outfit off the description', () => {
-    const s = newSim(54);
-    calm(s);
-    s.runner.look = 'local'; s.knownLook = 'local';
-    const l = CITY.findIndex((c) => c.grid.spots('l').length);
-    if (l < 0) return;
-    s.d = l; s.npcs = s.people[l];
-    expect(sitAt(s, 'l', 'wash')).not.toBeNull();
-    run(s, CHILL.wash + 2);
-    expect(s.knownLook).toBeNull();
-    expect(outfitKnown(s)).toBe(false);
   });
 });
 
@@ -1254,7 +1249,8 @@ describe('sleep and transport lock (owner, Dec 2026): once in, nothing you press
     s.jokers.push('decoy'); useJoker(s, s.jokers.length - 1);
     expect(s.travel).toBe(tr);
     expect(s.runner.queue).toEqual([]);
-    for (let i = 0; i < 200 && s.travel; i++) tick(s, 0.25);
+    // The train runs in a loop till you get off.
+    for (let i = 0; i < 400 && s.travel; i++) { if (s.travel.to === to) getOff(s); tick(s, 0.25); }
     expect(s.d).toBe(to);
     // Up the metro stairs first (owner QA, Dec 2026): still yours to wait out.
     expect(inputLocked(s)).toBe(true);

@@ -413,7 +413,7 @@ export type DebriefSection =
   | { kind: 'tips'; heading?: string; tips: string[] };
 export type DebriefDay = { day: number; spotted: number; clues: number; entries: { time: string; icon: string; text: string; where: string }[] };
 export type Debrief = {
-  kind: 'win' | 'caught' | 'collapsed'; heading: string; hint: string; sections: DebriefSection[];
+  kind: 'win' | 'caught' | 'collapsed' | 'late'; heading: string; hint: string; sections: DebriefSection[];
   stats: { value: string; label: string; icon: string }[]; days: DebriefDay[];
 };
 
@@ -429,7 +429,7 @@ export function debriefData(s: SimState): Debrief {
   const spots = log.filter((e) => e.kind === 'spotted');
   const escapes = log.filter((e) => e.kind === 'escaped');
   const chaseMin = escapes.reduce((a, e) => a + (e.mins ?? 0), 0) + (end?.scene?.chaseMin ?? 0);
-  const heading = { win: 'ESCAPED', caught: 'CAUGHT', collapsed: 'COLLAPSED' }[res.kind];
+  const heading = { win: 'ESCAPED', caught: 'CAUGHT', collapsed: 'COLLAPSED', late: t('TOO LATE') }[res.kind];
   const sections: DebriefSection[] = [];
 
   if (res.kind === 'caught') {

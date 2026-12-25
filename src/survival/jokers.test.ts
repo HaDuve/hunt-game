@@ -48,7 +48,7 @@ describe('a shard\'s draft', () => {
       s.d = c.d; s.npcs = s.people[c.d]; s.jokers = [];
       s.runner.pos = CITY[c.d].grid.nearestWalkable(c.at);
       queue(s, { kind: 'spot', at: c.at, spot: 'clue', verb: 'pickup' });
-      for (let i = 0; i < 40 && !s.draft; i++) tick(s, 0.25);
+      for (let i = 0; i < 90 && !s.draft; i++) tick(s, 0.25);
       expect(s.draft?.length).toBe(3);
       expect(new Set(s.draft).size).toBe(3);
       expect(s.draft!.some((j) => JOKER_DEFS[j].group === 'chase')).toBe(true);
