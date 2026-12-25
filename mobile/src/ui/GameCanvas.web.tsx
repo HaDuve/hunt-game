@@ -16,7 +16,7 @@ export default function GameCanvas({ width, height }: { width: number; height: n
   const ref = useRef<HTMLCanvasElement | null>(null);
   const ref3 = useRef<HTMLCanvasElement | null>(null);
   // Mouse controls (QA round 7): left click walks there, holding the left button walks toward the cursor for as long as it
-  // is held, right click uses what's under the cursor. A finger (and a pen) keeps the tap: one press moves or uses.
+  // is held, right click does what the mark on screen says. A finger (and a pen) keeps the tap: one press moves or uses.
   const mouse = useRef<{ on: boolean; x: number; y: number; at: number; held: boolean; timer: ReturnType<typeof setInterval> | null }>({ on: false, x: 0, y: 0, at: 0, held: false, timer: null });
   const lastKind = useRef<string>('');
   const skip = useCallback(() => lastKind.current === 'mouse', []);
@@ -50,7 +50,7 @@ export default function GameCanvas({ width, height }: { width: number; height: n
     if (!c || g.controlMode !== 'mouse' || ev.pointerType === 'touch') return;
     c.style.cursor = g.hover(local(ev)).pointer ? 'pointer' : '';
   };
-  const local = (e: PointerEvent) => { const r = ref.current!.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  const local = (e: MouseEvent) => { const r = ref.current!.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
   const endHold = () => {
     const m = mouse.current;
     if (m.timer) clearInterval(m.timer);
@@ -63,7 +63,6 @@ export default function GameCanvas({ width, height }: { width: number; height: n
     lastKind.current = ev.pointerType;
     if (ev.pointerType !== 'mouse' || !ref.current) return;
     const p = local(ev);
-    if (ev.button === 2) { g.tap(p.x, p.y, 'interact'); return; }
     if (ev.button !== 0) return;
     endHold();
     ref.current.setPointerCapture?.(ev.pointerId);
@@ -77,6 +76,13 @@ export default function GameCanvas({ width, height }: { width: number; height: n
       m.held = true;
       g.holdSteer({ x: m.x, y: m.y });
     }, 50);
+  };
+  // The right button comes as a mouse event: while the left one is held, a browser sends no second pointerdown.
+  const onRight = (e: { nativeEvent: MouseEvent }) => {
+    if (e.nativeEvent.button !== 2 || !ref.current) return;
+    endHold();
+    const p = local(e.nativeEvent);
+    g.tap(p.x, p.y, 'interact');
   };
   const onPMove = (e: { nativeEvent: PointerEvent } | PointerEvent) => {
     const ev = ('nativeEvent' in e ? e.nativeEvent : e) as PointerEvent, m = mouse.current;
@@ -93,7 +99,7 @@ export default function GameCanvas({ width, height }: { width: number; height: n
   return (
     <View style={{ position: 'absolute', left: 0, top: 0, width, height }} {...handlers}>
       <canvas ref={ref3} style={{ position: 'absolute', left: 0, top: 0, width, height, display: 'block', touchAction: 'none' }} />
-      <canvas ref={ref} onMouseLeave={onLeave}
+      <canvas ref={ref} onMouseLeave={onLeave} onMouseDown={onRight}
         onPointerDown={onDown as never} onPointerMove={onPMove as never} onPointerUp={onUp as never} onPointerCancel={endHold} onLostPointerCapture={endHold}
         onContextMenu={(e) => e.preventDefault()} style={{ position: 'absolute', left: 0, top: 0, width, height, display: 'block', touchAction: 'none' }} />
     </View>

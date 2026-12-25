@@ -1,5 +1,6 @@
 // Mouse controls (QA round 7) in a real browser: left click walks, holding the left button steers toward the cursor and
-// stops on release, right click uses what's under the cursor (its next step; no browser menu), a right click on bare ground stays put.
+// stops on release, right click takes the step of the mark on screen (no browser menu), wherever the mouse is: on bare ground, on
+// the pill itself, and with the left button held.
 // node mouse.cjs <webDir> <outDir>
 const { chromium } = require('playwright');
 const serve = require('./serve.cjs');
@@ -67,14 +68,26 @@ const [dir, out] = process.argv.slice(2);
   await p.mouse.up(); await wait(900);
   const c = await pos(); await wait(1000);
   res.afterReleaseDrift = far(c, await pos());
-  // Right click on bare ground (top-left corner area far from things): no walk.
+  // The mark of a bin next to you: a right click far off on bare ground, one on the pill, and one with the left button held.
   const d = await pos();
-  await freeze(true);
-  const bare = await scan('ground');
-  await p.mouse.click(box.x + bare.x, box.y + bare.y, { button: 'right' }); await wait(100);
-  res.rightClickGroundQueue = await G(() => window.__game.s.runner.queue.map((q) => q.kind).join());
-  await freeze(false); await wait(1100);
-  res.rightClickGroundMoved = far(d, await pos());
+  for (const how of ['ground', 'pill', 'chord']) {
+    await freeze(true);
+    await G(() => { const g = window.__game; g.hover(null); g.s.npcs = []; g.s.runner.queue = []; g.s.runner.current = null; g.s.flow = null; g.s.runner.hiding = false; g.s.runner.needs.hunger = 100;
+      const bin = g.objectsHere().find((o) => o.spot === 'bin'); g.approach(bin.p); const to = g.s.runner.queue[0].to; g.s.runner.queue = []; g.s.runner.pos = { ...to }; g.speed = 0; });
+    await p.mouse.move(2, 2); await wait(1500);
+    const mark = await menu();
+    await G(() => { window.__ctx = null; window.addEventListener('contextmenu', (e) => { setTimeout(() => { window.__ctx = e.defaultPrevented; }); }, { once: true }); });
+    if (how === 'pill') { const q = await p.getByText(mark, { exact: true }).first().boundingBox(); await p.mouse.move(q.x + 5, q.y + 5); }
+    else { const bare = await scan('ground'); await p.mouse.move(box.x + bare.x, box.y + bare.y); }
+    await wait(200);
+    if (how === 'chord') { await p.mouse.down(); await wait(400); await G(() => { window.__game.speed = 0; }); }
+    const showing = await G(() => { const m = window.__game.shown(); return m && { word: m.step.word, hover: !!m.hover }; });
+    await p.mouse.down({ button: 'right' }); await p.mouse.up({ button: 'right' }); await wait(60);
+    res[`right_${how}`] = { mark, showing, did: await G(() => { const r = window.__game.s.runner; return (r.queue[0] ?? r.current?.action)?.verb ?? null; }), noMenu: await G(() => window.__ctx) };
+    if (how === 'chord') await p.mouse.up();
+    if (how === 'ground') await p.screenshot({ path: `${out}/3-right-click-ground.png` });
+  }
+  await freeze(false);
   // Left click: walks.
   const lp = (await scan('ground')) || { x: box.w / 2 - 200, y: box.h / 2 + 60 };
   await freeze(false);
