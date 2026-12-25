@@ -1,6 +1,7 @@
 import { ALIASES, HOODS } from './meta';
 import { describe, expect, it } from 'vitest';
 import { DAY, START, mood, newSim, queue, tick, defaultSetup, CHASE_RUN, huntersHere, RIVALS, rivalsLeft, colourRivals, SIDES, BODY, SPEED } from './sim';
+import { CHATTER } from './rivals';
 import { dist } from './world';
 import { CITY } from './city';
 
@@ -172,7 +173,7 @@ describe('the crew in the flesh (decision 154)', () => {
     for (let i = 0; i < 400 && x.caught === null; i++) run(s, 1);
     expect(x.caught).not.toBeNull();
     expect(x.body?.caughtAt).toBe(x.caught);
-    expect(s.toasts.some((t) => t.who?.kind === 'hunter' && /fake|real one|decoy|blank/i.test(t.say ?? ''))).toBe(true);
+    expect(s.toasts.some((t) => t.who?.kind === 'hunter' && CHATTER.radioCaught.includes(t.say ?? ''))).toBe(true);
     expect(s.log.some((e) => e.kind === 'rival')).toBe(true);
     run(s, BODY.held + 1);
     expect(x.body ?? null).toBeNull();

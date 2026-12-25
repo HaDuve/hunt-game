@@ -6,14 +6,14 @@ import { markOf, thingKey, type Thing } from '../../src/survival/flow';
 import { setAudioPlatform } from '../../src/survival/audio';
 import { MIN_PER_SEC, START, fenceHop, grid, newSim, queue, roofs, spotsNear } from '../../src/survival/sim';
 import { islandAt, storeysAt } from '../../src/survival/roofs';
-import { CITY, GATES, ROADS, gateArrival } from '../../src/survival/city';
+import { CITY, GATES, ROADS, gateArrival, onStreetLine } from '../../src/survival/city';
 import { DISTRICT_NEON } from '../../src/survival/neon';
 import { SCALE, centre, dist } from '../../src/survival/world';
 import { TITLE_SCENE } from '../../src/survival/titleScene';
 import { LEAKS } from '../../src/survival/meta';
 import { beatMeaning } from '../src/ui/slamPlan';
 import { headPartsFor, set3D, setLayerFactory, toScreen } from '../../src/survival/render';
-import { HIDEOUT_MS, HIDEOUT_SHOTS, INTRO_SHOTS, crewLines, hideoutFrame, introFrame } from '../../src/survival/story';
+import { INTRO_SHOTS, RUN_PLACE, RUN_TAKES, type RunSet, introFrame, runFrame, runScene } from '../../src/survival/story';
 import { gateAt, metroStations, planAt, planBox, pointAlong, roadCurve, roadHops, routeProgress, sideTo, spotAt, stationAt, transferRoute } from '../src/ui/mapGeom';
 import { PortraitCache, portraitModel, portraitRequest } from '../../src/survival/portrait3d';
 import { buildPortraitScene } from '../../src/survival/portraitGL';
@@ -187,35 +187,27 @@ describe('entrance', () => {
     expect(g.goAt).toBe(go);
   });
 
-  it('the breakout steps through the hideout shots, then the street (decision 159, #58)', () => {
+  it('the opening plays its take, then the street (decision 159, #58)', () => {
     g.enter(); g.introDone(); g.deploy();
     g.skipLineup();
     expect(g.screen).toBe('breakout');
-    const shots: string[] = [], traces: number[] = [];
-    let alarmAt = -1, sticksGone = -1;
-    for (let ms = 0; ms < HIDEOUT_MS - 100; ms += 50) {
+    const T = RUN_TAKES[g.crewScene().set];
+    for (let ms = 0; ms < T.ms - 100; ms += 50) {
       clk.advance(50, g);
-      const f = g.hideoutNow()!;
+      const f = g.openingNow()!;
       expect(f).not.toBe(null);
-      if (shots[shots.length - 1] !== f.id) shots.push(f.id);
-      traces.push(f.trace);
-      if (f.alarm && alarmAt < 0) alarmAt = f.ms;
-      if (f.sticks.every((x) => !x) && sticksGone < 0) sticksGone = f.ms;
       expect(g.screen).toBe('breakout');
       expect(g.started).toBe(false);
-      // The renderer is handed the set, with the four of you in it, while the shots play.
+      // The renderer is handed the set, with the four of you in it, and the news on the drone.
       const st = g.stageNow()!;
       expect(st.crew).toHaveLength(4);
       expect(st.frame.id).toBe(f.id);
+      expect(st.drone).toBeTruthy();
+      expect(st.frame.news).toEqual(g.crewScene().news);
     }
-    expect(shots).toEqual(HIDEOUT_SHOTS.map((x) => x.id));
-    expect(traces).toEqual([...traces].sort((a, b) => a - b));
-    expect(traces[0]).toBeGreaterThanOrEqual(38);
-    expect(alarmAt).toBeGreaterThan(2300);
-    expect(sticksGone).toBeGreaterThan(alarmAt);
     // Then, with no 2D cut in between, the street: clock held, the crew walking out, the count, GO.
     clk.advance(200, g);
-    expect(g.hideoutNow()).toBe(null);
+    expect(g.openingNow()).toBe(null);
     expect(g.screen).toBe('none');
     expect(g.breakout).not.toBe(null);
     expect(g.speed).toBe(0);
@@ -225,38 +217,50 @@ describe('entrance', () => {
     expect(g.speed).toBe(1);
   });
 
-  it('the hideout shots are data: cuts in order, lines from the run, the camera ends on the street frame', () => {
-    expect(HIDEOUT_SHOTS[0].from).toBe(0);
-    HIDEOUT_SHOTS.forEach((sh, i) => { if (i) expect(sh.from).toBe(HIDEOUT_SHOTS[i - 1].to); });
-    expect(HIDEOUT_SHOTS[HIDEOUT_SHOTS.length - 1].to).toBe(HIDEOUT_MS);
-    const exits: [number, number][] = [[1, 1], [2, 2], [3, 3], [4, 4]];
-    const end = hideoutFrame(HIDEOUT_MS, exits);
-    expect(end.done).toBe(true);
-    expect(end.cam.zoom).toBeCloseTo(BREAKOUT.zoom, 5);
-    expect(end.sink).toBe(1);
-    end.seats.forEach((p, k) => { expect(p.x).toBeCloseTo(exits[k][0], 5); expect(p.z).toBeCloseTo(exits[k][1], 5); });
-    expect(hideoutFrame(0).sink).toBe(0);
-    expect(hideoutFrame(0).trace).toBe(38);
-    expect(hideoutFrame(HIDEOUT_MS).trace).toBe(100);
-    // Captions: the same two lines as the 2D room, from the run's seed, and then nobody speaks.
-    g.enter(); g.introDone(); g.deploy(); g.skipLineup();
-    const lines = g.crewScene().lines;
-    clk.advance(700, g);
-    expect(g.hideoutCaption()?.text).toBe(lines[0]);
-    clk.advance(1200, g);
-    expect(g.hideoutCaption()?.text).toBe(lines[1]);
-    expect(lines).toEqual(crewLines(g.runSeed, g.crewScene().crew.some((x) => x.crew)));
-    clk.advance(1000, g);
-    expect(g.hideoutCaption()).toBe(null);
+  it('caught last time: the corp van comes down a real road at night, and it is the run\'s morning when they are home', () => {
+    g.enter(); g.introDone(); g.meta.runs = 3; g.meta.last = 'caught';
+    for (let i = 0; i < 12; i++) {
+      g.runSeed = 101 + i * 7919; g.screen = 'brief'; g.deploy(); g.skipLineup();
+      expect(g.openingNow()?.id).toBe('van');
+      expect(g.stageNow()!.light!.night).toBeCloseTo(0.8, 5);
+      // It drives and stops on the street grid, never through a house or a park.
+      for (let ms = 0; ms < 2200; ms += 100) { clk.advance(100, g); const w = g.stageNow()!, x = Math.floor(w.ox + w.van!.x), y = Math.floor(w.oz + w.van!.z); expect(onStreetLine(x, y), `run ${g.runSeed}: ${x},${y}`).toBe(true); }
+      clk.advance(RUN_TAKES.van.ms - 2400, g);
+      expect(g.stageNow()!.light!.night).toBeLessThan(0.1);
+      g.breakoutSkip(); g.started = false;
+    }
   });
 
-  it('skip ends the hideout mid-shot and lands you on the street at GO (#58)', () => {
+  it('the openings are data: lines from the run, the camera ends on the street frame', () => {
+    const exits: [number, number][] = [[1, 1], [2, 2], [3, 3], [4, 4]];
+    for (const set of Object.keys(RUN_TAKES) as RunSet[]) {
+      const end = runFrame(set, RUN_TAKES[set].ms, { ...RUN_PLACE, exits });
+      expect(end.done).toBe(true);
+      expect(end.cam.zoom).toBeCloseTo(BREAKOUT.zoom, 5);
+      expect(end.sink).toBe(1);
+      end.seats.forEach((p, k) => { expect(p.x).toBeCloseTo(exits[k][0], 5); expect(p.z).toBeCloseTo(exits[k][1], 5); });
+    }
+    // Two lines, from the run's past and seed: the newsreader's on a plate, the crew's in a bubble, and then nobody speaks.
+    g.enter(); g.introDone(); g.deploy(); g.skipLineup();
+    const lines = g.crewScene().lines;
+    expect(g.openingLine()).toBe(null);
+    clk.advance(1300, g);
+    expect(g.openingLine()).toMatchObject({ who: 'tv', text: lines[0] });
+    expect(g.stageNow()!.say).toBe(undefined);
+    clk.advance(1700, g);
+    expect(g.stageNow()!.say).toEqual({ seat: 2, text: lines[1], op: 1 });
+    expect(lines).toEqual(runScene(g.runSeed, { runs: 0, copies: 0, old: false }).lines);
+    clk.advance(1600, g);
+    expect(g.openingLine()).toBe(null);
+  });
+
+  it('skip ends the opening midway and lands you on the street at GO (#58)', () => {
     g.enter(); g.introDone(); g.deploy(); g.skipLineup();
     clk.advance(1000, g);
-    expect(g.hideoutNow()?.id).toBe('table');
+    expect(g.openingNow()?.id).toBe('street');
     g.breakoutSkip(); g.closeControls();
     expect(g.screen).toBe('none');
-    expect(g.hideoutNow()).toBe(null);
+    expect(g.openingNow()).toBe(null);
     expect(g.breakout).toBe(null);
     expect(g.started).toBe(true);
     expect(g.speed).toBe(1);
@@ -1565,23 +1569,27 @@ describe('neon city map (#54)', () => {
 });
 
 describe('the intro as one take (decision 162, reworked)', () => {
-  it('advances through 6 beats, each with its caption, then the briefing', () => {
+  it('advances through 6 beats, each with its lines, then the briefing', () => {
     g.enter();
     expect(g.screen).toBe('intro');
     const ids: string[] = [];
     for (let i = 0; i < INTRO_SHOTS.length; i++) {
       const n = g.introNow()!;
       expect(n.shot).toBe(i);
-      expect(n.caption).toBe(INTRO_SHOTS[i].caption);
       expect(n.count).toBe(6);
       ids.push(n.id);
       // The renderer is handed this run's set: you and the crew, with your names.
       expect(g.stageNow()!.crew.length).toBeGreaterThan(0);
       expect(g.stageNow()!.crew.some((c) => c.name === g.meta.you.alias)).toBe(true);
       expect(g.stageNow()!.frame.cam.zoom).toBeGreaterThan(0);
+      // Its first line: a subtitle or the radio for the overlay, or a bubble over the crew member who says it.
+      const L = INTRO_SHOTS[i].lines[0];
+      clk.advance(L.at + 400 - n.ms, g);
+      expect(g.introNow()!.line?.text).toBe(L.text);
+      expect(g.stageNow()!.say?.text).toBe(typeof L.who === 'number' ? L.text : undefined);
       g.introNext();
     }
-    expect(ids).toEqual(['room', 'download', 'trace', 'cam7', 'hunt', 'plan']);
+    expect(ids).toEqual(['forecast', 'doubt', 'lockdown', 'cam7', 'hunt', 'plan']);
     expect(g.screen).toBe('deploy');
     expect(g.introNow()).toBe(null);
   });
@@ -1597,7 +1605,7 @@ describe('the intro as one take (decision 162, reworked)', () => {
     expect(g.screen).toBe('deploy');
   });
 
-  it('a played intro has shown the room: the run then opens on the street, the room is not shown twice', () => {
+  it('a played intro has shown the room: the run then opens on the street with the four coming out, the room is not shown twice', () => {
     g.enter();
     for (let i = 0; i < 4; i++) g.introNext();
     expect(g.introNow()!.id).toBe('hunt');
@@ -1605,7 +1613,7 @@ describe('the intro as one take (decision 162, reworked)', () => {
     expect(g.screen).toBe('deploy');
     g.skipLineup();
     expect(g.screen).toBe('none');
-    expect(g.hideoutNow()).toBe(null);
+    expect(g.openingNow()).toBe(null);
     expect(g.breakout).not.toBe(null);
     clk.advance(BREAKOUT.count + 3 * BREAKOUT.beat + 50, g);
     g.closeControls(); // the first run's controls card (decision 203)
@@ -1616,15 +1624,15 @@ describe('the intro as one take (decision 162, reworked)', () => {
   it('skipped before the street, the run still opens in the hideout', () => {
     g.enter();
     g.introNext(); g.introNext();
-    expect(g.introNow()!.id).toBe('trace');
+    expect(g.introNow()!.id).toBe('lockdown');
     g.introDone();
     expect(g.screen).toBe('deploy');
     g.skipLineup();
     expect(g.screen).toBe('breakout');
-    expect(g.hideoutNow()).not.toBe(null);
+    expect(g.openingNow()).not.toBe(null);
   });
 
-  it('the beats are data: one camera with no jumps, the download, the alarm, the room sinks, camera 7, the hunters', () => {
+  it('the beats are data: one camera with no jumps, the headline, the lockdown, the alarm, the room sinks, camera 7, the hunters', () => {
     // One take: the camera never jumps between consecutive moments, across every beat.
     let prev = introFrame(0, 0).cam;
     INTRO_SHOTS.forEach((sh, k) => {
@@ -1635,19 +1643,18 @@ describe('the intro as one take (decision 162, reworked)', () => {
         prev = c;
       }
     });
-    expect(introFrame(0, 0).screen!.pct).toBe(0);
-    expect(introFrame(1, 2500).screen!.pct).toBe(100);
-    expect(introFrame(1, 4400).sticks.every(Boolean)).toBe(true);
-    expect(introFrame(2, 1000).alarm).toBe(false);
-    expect(introFrame(2, 2000).alarm).toBe(true);
-    expect(introFrame(2, 3000).sticks.some(Boolean)).toBe(false);
+    expect(introFrame(0, 0).news.head[1]).toBe('0%');
+    expect(introFrame(1, 0).news).toMatchObject({ time: '00:00', hit: true });
+    expect(introFrame(2, 3600).alarm).toBe(false);
+    expect(introFrame(2, 4200).alarm).toBe(true);
     expect(introFrame(2, 100).sink).toBe(0);
-    expect(introFrame(2, 4800).sink).toBe(1);
+    expect(introFrame(2, 6600).sink).toBe(1);
     expect(introFrame(3, 500).lock.op).toBe(0);
     expect(introFrame(3, 2200).lock.k).toBe(1);
     expect(introFrame(4, 100).hunters).toBe(0);
     expect(introFrame(4, 4000).hunters).toBe(1);
-    expect(introFrame(4, 4000).crew).toBe(1);
+    // They have run back in by then: the hunters walk an empty street.
+    expect(introFrame(4, 4000).crew).toBe(0);
     // The night runs to the morning the run starts in.
     expect(introFrame(3, 100).night).toBeGreaterThan(0.8);
     expect(introFrame(5, 1000).night).toBe(0);

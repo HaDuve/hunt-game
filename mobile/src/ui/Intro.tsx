@@ -1,5 +1,5 @@
-// The opening's overlays (decisions 159, 162): the intro and the hideout play in the 3D world renderer, so all that sits
-// on top here is the caption, the letterbox, the plan card, camera 7's lens and the buttons.
+// The opening's overlays (decisions 159, 162): the intro and a run's opening play in the 3D world renderer, so all that sits
+// on top here is the narrator's, the newsreader's and the corp's lines (the crew's are bubbles in the world, render.ts `drawStage`), the letterbox, the plan card, camera 7's lens and the buttons.
 import { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
@@ -44,40 +44,52 @@ function PlanCard({ ms, op, top, big }: { ms: number; op: number; top: number; b
 
 
 
-/** The hideout in the world renderer (decision 159): the 3D server room is the picture, so all that is left on top is the line
- *  being said, in a bubble with the speaker's colour, and ⏭ to skip the whole opening. The game drives the shots and the end. */
-export function HideoutCaptions({ caption, next, skip, insets }: {
-  caption: () => { text: string; name: string; c: string; op: number } | null; next: () => void; skip: () => void; insets: { top: number; bottom: number };
-}) {
-  const [c, setC] = useState<ReturnType<typeof caption>>(null);
+type Said = { who: 'sub' | 'corp' | 'tv' | number; text: string; op: number };
+/** The line nobody in the picture says (the crew's are bubbles, render.ts `drawStage`): the corp's radio and the newsreader on
+ *  a red-edged plate with their name, the narrator on a plain one. */
+function LinePlate({ line, tv, bottom }: { line: Said | null; tv: string; bottom: number }) {
+  if (!line || typeof line.who === 'number') return null;
+  return (
+    <Animated.View key={line.text} pointerEvents="none" style={[{ position: 'absolute', left: 0, right: 0, bottom: u(64 + bottom), height: u(CAP), alignItems: 'center', justifyContent: 'center', paddingHorizontal: u(22), zIndex: 2 }, fadeIn(200)]}>
+      {line.who !== 'sub' ? (
+        <View style={{ borderLeftWidth: 3, borderLeftColor: T.danger, backgroundColor: A.black(0.7), paddingVertical: u(8), paddingHorizontal: u(14), borderRadius: u(4) }}>
+          <Text style={{ color: T.dangerSoft, ...monoFace('700'), fontSize: fsz('xs') }}>{line.who === 'tv' ? tv : t('CORP RADIO')}</Text>
+          <Text style={{ color: RAW.white, ...monoFace('700'), fontSize: fsz('lg') }}>{line.text}</Text>
+        </View>
+      ) : (
+        <View style={{ backgroundColor: A.black(0.55), paddingVertical: u(8), paddingHorizontal: u(14), borderRadius: u(8) }}>
+          <Text style={font('lg', '500', { color: RAW.white, lineHeight: u(24), textAlign: 'center', maxWidth: u(480) })}>{line.text}</Text>
+        </View>
+      )}
+    </Animated.View>
+  );
+}
+
+/** A run's opening in the world renderer (decisions 159, 213): the picture and what the crew say are the world, so what is left
+ *  on top is the corp's radio or the newsreader, a tap for the street and ⏭ to skip the whole opening. The game drives it. */
+export function OpeningCaptions({ now, next, skip, insets }: { now: () => (Said & { forecast: boolean }) | null; next: () => void; skip: () => void; insets: { top: number; bottom: number } }) {
+  const [line, setLine] = useState<ReturnType<typeof now>>(null);
   useEffect(() => {
     let raf = 0;
-    const f = () => { setC((p) => { const n = caption(); return p?.text === n?.text && Math.abs((p?.op ?? 0) - (n?.op ?? 0)) < 0.04 ? p : n; }); raf = requestAnimationFrame(f); };
-    raf = requestAnimationFrame(f);
+    const tick = () => { setLine((p) => { const n = now(); return p?.text === n?.text ? p : n; }); raf = requestAnimationFrame(tick); };
+    raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
       {/* Tap anywhere for the street, as before; the skip button sits above it. */}
       <Press noFocus accessibilityLabel={t('Next')} onPress={next} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} />
-      {c ? (
-        <View pointerEvents="none" style={{ position: 'absolute', left: u(24), right: u(24), bottom: u(56 + insets.bottom), alignItems: 'center', opacity: c.op }}>
-          <View style={{ maxWidth: u(420), borderRadius: u(12), paddingVertical: u(8), paddingHorizontal: u(14), backgroundColor: DOLL ? T.ink : RAW.white, borderBottomWidth: DOLL ? 5 : 3, borderBottomColor: c.c, ...(DOLL ? { borderRadius: 18, boxShadow: `0 6px 14px ${A.black(0.4)}` } : null) }}>
-            <Text style={{ color: c.c, ...monoFace('800'), fontSize: fsz('xs') }}>{c.name.toUpperCase()}</Text>
-            <Text style={{ color: RAW.x0b0f1a, fontFamily: sans, fontSize: fsz('lg'), fontWeight: '700' }}>{c.text}</Text>
-          </View>
-        </View>
-      ) : null}
+      <LinePlate line={line} tv={line?.forecast ? t('CRIME FORECAST') : t('CORP NEWS')} bottom={insets.bottom} />
       <SkipBtn top={14 + insets.top} onSkip={skip} autoFocus />
     </View>
   );
 }
 
-/** The intro in the world renderer (decision 162): the five shots are the picture (the game drives them), so what is left on top is
- *  the caption, the letterbox bars, the progress ticks, camera 7's lens (CAM 07, REC, scan lines; the lock box is drawn with the world, render.ts `drawStage`) and the two buttons.
+/** The intro in the world renderer (decision 162): the six beats are the picture (the game drives them), so what is left on top is
+ *  the subtitle, the news or the corp's radio, the letterbox bars, the progress ticks, camera 7's lens (CAM 07, REC, scan lines; the lock box is drawn with the world, render.ts `drawStage`) and the two buttons.
  *  Tap or ▸ for the next shot, ⏭ to leave. */
 export function IntroShots({ now, next, skip, insets }: {
-  now: () => { id: string; shot: number; ms: number; count: number; caption: string; alarm: boolean; plan: number } | null;
+  now: () => { id: string; shot: number; ms: number; count: number; line: Said | null; alarm: boolean; plan: number } | null;
   next: () => void; skip: () => void; insets: { top: number; bottom: number };
 }) {
   const [f, setF] = useState<ReturnType<typeof now>>(null);
@@ -85,7 +97,7 @@ export function IntroShots({ now, next, skip, insets }: {
   const reduced = useReducedMotion();
   useEffect(() => {
     let raf = 0;
-    const tick = () => { setF((p) => { const n = now(); return p && n && p.shot === n.shot && n.id !== 'cam7' && n.id !== 'plan' && Math.abs(p.ms - n.ms) < 100 ? p : n; }); raf = requestAnimationFrame(tick); };
+    const tick = () => { setF((p) => { const n = now(); return p && n && p.shot === n.shot && n.id !== 'cam7' && n.id !== 'plan' && p.line?.text === n.line?.text && Math.abs(p.ms - n.ms) < 100 ? p : n; }); raf = requestAnimationFrame(tick); };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -108,9 +120,7 @@ export function IntroShots({ now, next, skip, insets }: {
         </View>
       ) : null}
       {f.id === 'plan' ? <PlanCard ms={f.ms} op={f.plan} top={height * 0.07 + 24 + insets.top} big={width >= 700} /> : null}
-      <Animated.View key={`c${f.shot}`} pointerEvents="none" style={[{ position: 'absolute', left: 0, right: 0, bottom: u(64 + insets.bottom), height: u(CAP), alignItems: 'center', justifyContent: 'center', paddingHorizontal: u(22), zIndex: 2 }, fadeIn(250)]}>
-        <Text style={font('lg', '500', { color: RAW.white, lineHeight: u(24), textAlign: 'center', maxWidth: u(480), textShadowColor: RAW.black, textShadowRadius: u(8) })}>{f.caption}</Text>
-      </Animated.View>
+      <LinePlate line={f.line} tv={t('CRIME FORECAST')} bottom={insets.bottom} />
       <View pointerEvents="none" style={{ position: 'absolute', bottom: u(26 + insets.bottom), left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: u(6), zIndex: 2 }}>
         {Array.from({ length: f.count }, (_, k) => <View key={k} style={{ width: u(22), height: u(3), borderRadius: u(1), backgroundColor: k < f.shot ? T.ink : k === f.shot ? T.amber : A.white(0.22) }} />)}
       </View>

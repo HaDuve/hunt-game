@@ -3,27 +3,65 @@ import { CITY } from './city';
 import * as sfx from './audio';
 import { CLUES, CatchScene, exitAt, LogEntry, SURVIVE_DAYS, SimState, clock, dayOf, hour } from './sim';
 import { t, localize } from './i18n';
+import { lineAt, type Beat, type Line, type Script } from './cinescript';
 
 export const esc = (tm: string) => tm.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const HACKER = '#d42bb8';
 
 // ---------- the crew (decision 154) ----------
-/** Every run starts in the crew's hideout, a server room behind a shop front: four hackers, four identical sticks, one of
- *  them real. Nobody says whose, so nobody caught can give it away, and the corp has to hunt all four. They split at the
- *  door when the street cams come back on. Lines are picked per run with `crewLines`. */
-export const CREW_LINES = localize({
-  /** In the server room: the plan, in two lines. */
-  sticks: ['Four sticks. One is real.', 'Same sticks. Only one matters.', 'One real stick. Three fakes.', 'Four copies. Three are blank.', 'Pick one. Any one.', 'Mixed them up. Even I lost track.', 'Shuffled. Nobody watched.', 'They all look the same. Good.'],
-  whose: ["Don't tell me whose.", 'Nobody knows whose. Nobody talks.', 'If they catch you, you know nothing.', 'Get caught? Act surprised.', "They can't squeeze what we don't know.", 'Make them chase all four.', 'Whoever has the real one: get it out.', 'Nobody plays hero. Just run.'],
-  /** Your old crew back for New Game+ (decision 151). */
-  again: ['Like last time.', 'Back together. Briefly.', 'One more story to break.', 'Same four. Bigger leak.', 'Missed this. Not really.', 'Told you they would rebuild it.'],
-  /** On the street, before the countdown: why three, two, one. */
-  cams: ['Cams loop back in three…', 'Street cams back in three…', 'Loop ends in three…', 'Blind spot closes in three…', "Drones up in three. Ready?", 'Feed comes back in three…', 'On my count. Three…'],
+/** How a run opens, by how the last one ended (the first intro tells how it all began). */
+export type RunScene = 'first' | 'caught' | 'nemesis' | 'collapsed' | 'won' | 'last' | 'again' | 'plain';
+/** Where it opens. `van`: at night the crew stops the corp van you are in and breaks you out. `couch`: you wake up in the
+ *  hideout, where they carried you. `street`: a corp news drone hovers over the street, and the crew answers it. */
+export type RunSet = 'van' | 'couch' | 'street';
+export const RUN_SET: Record<RunScene, RunSet> = { first: 'street', caught: 'van', nemesis: 'van', collapsed: 'couch', won: 'street', last: 'street', again: 'street', plain: 'street' };
+/** What is on the corp's screen: whose picture it is (the crew's own hack, the crime forecast or the news), two rows of headline
+ *  (both empty: only faces, big), a time, whether the four faces are next to it, and whether it flashes. */
+export type News = { channel: 'hack' | 'forecast' | 'news'; head: [string, string]; faces: 'all' | 'none'; time: string; hit: boolean };
+/** The headline on the news drone, for the openings on the street. */
+export const RUN_NEWS: Partial<Record<RunScene, { head: [string, string]; channel: News['channel'] }>> = localize({
+  first: { channel: 'forecast', head: ['4 HACKERS WILL', 'BE CAUGHT TODAY'] },
+  won: { channel: 'news', head: ['LEAKED FILES', '"ALL FAKE"'] },
+  last: { channel: 'news', head: ['SECOND LEAK', 'CORP IN PANIC'] },
+  again: { channel: 'news', head: ['CORP IS BACK', 'WITH A NEW NAME'] },
+  plain: { channel: 'news', head: ['4 HACKERS', 'STILL FREE'] },
 });
-/** This run's lines, from its seed (no dice of the game's): [sticks, whose, cams]. */
-export function crewLines(seed: number, ng: boolean): [string, string, string] {
-  const at = (xs: string[], k: number) => xs[Math.abs(Math.imul(seed + k, 0x9e3779b1) >>> 7) % xs.length];
-  return [at(ng ? CREW_LINES.again : CREW_LINES.sticks, 1), at(CREW_LINES.whose, 2), at(CREW_LINES.cams, 3)];
+/** Each scene's exchanges: the first line says what happened, the second what they do about it. Someone who has never seen the
+ *  intro has to get both from the picture. In the van the corp's radio speaks first, on the street the newsreader, at the couch
+ *  one of the crew; the crew always answers. `{0}` is the hunter who knows your face. */
+export const RUN_LINES: Record<RunScene, [string, string][]> = localize({
+  /** Your first run, when the intro was skipped. */
+  first: [['Four hackers will be caught today.', 'Then we prove it wrong.']],
+  /** They caught you last time. */
+  caught: [
+    ['One hacker on board. Three to go.', 'We leave nobody behind. Come on!'], ['We have one. Now find the others.', "You found us. Let our friend go!"], ['One prisoner, headed for jail.', "Not tonight. Let's go home!"],
+  ],
+  nemesis: [['{0} got one. Three to go.', 'Tell {0} we want our friend back!'], ['One prisoner, caught by {0}.', 'Not for long. Come with us!']],
+  /** You ran dry last time. */
+  collapsed: [['You collapsed. We carried you here.', "They still hunt us. Can you walk?"], ['We found you lying in the street.', 'Drink something. We have to go.'], ['You slept all night. Feeling better?', 'Good. Eat, and we go back out.']],
+  /** You got a copy of the evidence out: one can be buried. */
+  won: [['The corp calls the leak a fake.', 'Then we send more proof.'], ['Nobody believes the leaked files.', 'Then we leak the files again.']],
+  /** Two are out. */
+  last: [['A second leak. The corp is in panic.', 'One more leak and we win.']],
+  /** Your old crew, back for New Game+ (decision 151). */
+  again: [['The corp is back with a new name.', 'Then we win again.']],
+  /** Nothing to report (saves from before the last run was kept). */
+  plain: [['The hackers got away again.', "They'll say that tomorrow too."]],
+});
+/** On the street, before the countdown: somebody counts you in. */
+export const CAMS_LINES = localize(['Ready? In three…', 'Hoods up. In three…', 'We split up in three…', 'Stay in the crowd. Three…', 'On my count. Three…', "Don't get caught. Three…"]);
+/** What a run's opening knows about the run before it. `old`: your old crew is back (New Game+). `copies`: how many got out. */
+export type RunPast = { runs: number; last?: 'win' | 'caught' | 'collapsed'; copies: number; old: boolean; nemesis?: string };
+/** This run's scene and lines, from its past and its seed (no dice of the game's): what matters most is said first. */
+export function runScene(seed: number, past: RunPast): { kind: RunScene; set: RunSet; news: News | null; lines: [string, string, string] } {
+  const roll = (k: number, n: number) => (Math.abs(Math.imul(seed + k, 0x9e3779b1)) >>> 7) % n;
+  const kind: RunScene = past.runs === 0 && !past.old ? 'first'
+    : past.old && past.copies === 0 && past.last === 'win' ? 'again'
+    : past.last === 'win' ? (past.copies >= 2 ? 'last' : 'won')
+    : past.last === 'collapsed' ? 'collapsed'
+    : past.last === 'caught' ? (past.nemesis && roll(5, 3) === 0 ? 'nemesis' : 'caught') : 'plain';
+  const [a, b] = RUN_LINES[kind][roll(1, RUN_LINES[kind].length)], fill = (x: string) => x.replace('{0}', past.nemesis ?? ''), news = RUN_NEWS[kind];
+  return { kind, set: RUN_SET[kind], news: news ? { ...news, faces: 'none', time: '', hit: false } : null, lines: [fill(a), fill(b), CAMS_LINES[roll(3, CAMS_LINES.length)]] };
 }
 
 // ---------- one moving camera (intro rework) ----------
@@ -43,25 +81,11 @@ export function camAlong(keys: CamKey[], ms: number): { x: number; z: number; zo
   return { x: v[0], z: v[1], zoom: Math.exp(v[2]) };
 }
 
-// ---------- the hideout as one take (decision 159, intro rework) ----------
-/** The server room plays as one camera move in the world renderer (stage3d.ts), then the camera walks out into the street
- *  with no cut. Everything here is pure data of the clock `ms` since the hideout began; tests step through it.
- *  Local units are map cells with the origin at the spot just inside the door (`hideout.inside`). */
-export const HIDEOUT_MS = 3600;
-/** The beats of the take (named for what it is on; the camera never cuts between them). */
-export type HideoutShot = { id: 'wide' | 'table' | 'screen' | 'grab' | 'door'; from: number; to: number };
-export const HIDEOUT_SHOTS: HideoutShot[] = [
-  { id: 'wide', from: 0, to: 900 }, { id: 'table', from: 900, to: 1800 }, { id: 'screen', from: 1800, to: 2450 },
-  { id: 'grab', from: 2450, to: 2800 }, { id: 'door', from: 2800, to: HIDEOUT_MS },
-];
-/** The camera's keys: in over the table, up to the trace on the screen as it climbs, back as the alarm goes, and out of the
- *  door onto the street's opening camera (zoom 1.5, on the door). */
-export const HIDEOUT_CAM: CamKey[] = [
-  [0, -3, -3, 1.15], [900, -3.3, -3.7, 1.6], [1800, -3.4, -4.4, 1.95], [2450, -3.35, -4.25, 2], [2800, -2.9, -3.5, 1.85], [HIDEOUT_MS, 0, 0, 1.5],
-];
-/** Where the four stand, left to right, behind the table (you are second), and the table's sticks. */
+// ---------- the crew and their room ----------
+/** Local units are map cells with the origin at the spot just inside the hideout's door (`hideout.inside`). */
+/** Where the four stand, left to right, behind the table (you are second). */
 export const HIDEOUT_SEATS: [number, number][] = [[-4.75, -4.5], [-3.85, -4.5], [-2.95, -4.5], [-2.05, -4.5]];
-/** The server-room table (the one with the USB sticks), local cells: its drawn top and its height. stage3d draws it from this. */
+/** The server-room table local cells: its drawn top and its height. stage3d draws it from this. */
 export const HIDEOUT_TABLE = { x0: -5.3, x1: -1.5, z0: -3.95, z1: -3.25, h: 0.36 };
 /** How far a figure keeps from the table's edge (its body half-width, about what a street prop's footprint keeps). */
 export const TABLE_CLEAR = 0.28;
@@ -147,65 +171,139 @@ export type DoorSide = 'e' | 's';
 export const doorSide = (f: [number, number] | null | undefined): DoorSide => (f && f[0] === 0 && f[1] > 0 ? 's' : 'e');
 /** Where seat k lines up at the door before stepping out: just inside it, one behind the other along the way out. */
 export const doorSpot = (side: DoorSide, k: number): [number, number] => { const d = 0.1 - k * CREW_GAP * 1.1; return side === 's' ? [0, d] : [d, 0]; };
-/** Where they end up when the shot is over: just inside the door (the game swaps in the real street spots). */
-export const HIDEOUT_EXITS: [number, number][] = [[0.5, -0.5], [0, 0], [0.5, 0.5], [-0.5, 0.5]];
-export type HideoutFrame = {
-  ms: number; shot: number; id: HideoutShot['id']; u: number;
+const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
+const easeIO = (x: number) => (x < 0.5 ? 2 * x * x : 1 - 2 * (1 - x) * (1 - x));
+
+// ---------- a run's opening as one take (decisions 159, 213) ----------
+type XZ = [number, number];
+/** One of the crew this frame. `alpha`: how solid (you are not there until the van opens), `lift`: how high off the floor
+ *  (cells), `yaw`: the way they lie, `act`: the clip they play (pose.ts). */
+export type RunSeat = { x: number; z: number; face: 1 | -1; moving: boolean; alpha?: number; lift?: number; yaw?: number; /** Their name shows out on the street too. */ tag?: boolean; act?: 'sleep' | null };
+/** Where it plays, relative to the origin: the four spots the street part starts from (seat order), the side the door is on,
+ *  the street outside it and the way the van comes down it (a unit step). */
+export type RunPlace = { exits: XZ[]; side: DoorSide; out: XZ; dir: XZ };
+export const RUN_PLACE: RunPlace = { exits: [[0.25, -0.25], [0, 0.25], [0, -0.25], [0.25, 0]], side: 'e', out: [2, 0], dir: [0, 1] };
+/** Each opening's length and when its two lines are up, by whom. */
+export const RUN_TAKES: Record<RunSet, { ms: number; lines: Omit<Line, 'text'>[] }> = {
+  van: { ms: 5800, lines: [{ who: 'corp', at: 200, to: 2150 }, { who: 2, at: 2350, to: 4300 }] },
+  couch: { ms: 6000, lines: [{ who: 0, at: 1000, to: 3050 }, { who: 2, at: 3200, to: 5200 }] },
+  street: { ms: 5200, lines: [{ who: 'tv', at: 400, to: 2450 }, { who: 2, at: 2600, to: 4300 }] },
+};
+/** A run's opening as a script, for the check (cinescript.ts). */
+export const runScript = (kind: RunScene, k = 0): Script => { const id = RUN_SET[kind], T = RUN_TAKES[id]; return { name: `run:${kind}${k + 1}`, beats: [{ id, ms: T.ms, link: 'open', lines: T.lines.map((l, i) => ({ ...l, text: RUN_LINES[kind][k][i] })) }] }; };
+/** The van: when it stands still, when its door flies open, when they all run for the hideout; how far it comes (cells) and
+ *  how far short of the crew it stops. */
+export const RUN_VAN = { stop: 2100, open: 2700, home: 4000, len: 4.5, short: 0.95 };
+/** The couch: it is dark until you open your eyes, then when you sit up, when everybody goes. You lie on it, then stand beside it; the others wait round you. */
+export const RUN_COUCH = { dark: 850, up: 3200, go: 4600, lie: [-5.5, 0.4] as XZ, stand: [-4.95, 0.5] as XZ, by: [[-4.9, -0.6], null, [-4.1, -0.5], [-3.3, -0.3]] as (XZ | null)[], lift: 0.28 };
+/** The news drone: how high it hovers over the hideout (cells), and when it flies off. */
+export const RUN_DRONE = { y: 2.3, off: 3200 };
+export type RunFrame = {
+  id: RunSet; ms: number;
   cam: { x: number; z: number; zoom: number };
-  /** The corp trace on the big screen, 38 to 100%. */
-  trace: number; alarm: boolean;
-  /** Sticks still on the table (the four of you grab one each). */
-  sticks: boolean[];
-  /** 0..1 the crew heading for the door. */
-  leave: number;
-  seats: { x: number; z: number; face: 1 | -1; moving: boolean }[];
-  /** Who speaks (seat index) and how loud the bubble is, or null. Lines are `crewLines`'s first two. */
-  say: { line: 0 | 1; seat: number; op: number } | null;
-  /** 0 the room stands, 1 it has sunk into the street under the camera. */
-  sink: number;
+  alarm: boolean;
+  /** 0..1 the hideout's door is open, and 0 the room stands, 1 it has sunk into the street under the camera. */
+  leave: number; sink: number;
+  seats: RunSeat[];
+  /** The corp van: its middle, heading (radians, 0 along x), how solid it is, and its hazards once they have stopped it. */
+  van: { x: number; z: number; dir: number; alpha: number; hazard: boolean } | null;
+  /** The news drone: its middle and height (cells). */
+  drone: { x: number; z: number; y: number } | null;
+  /** How dark the picture is, 1 black: your eyes are shut. */
+  dark: number;
+  /** 0 the middle of the night, 1 the hour the run starts at. */
+  dawn: number;
+  /** Who speaks (`runScene`'s first two lines) and how solid the line is, or null. */
+  say: { line: 0 | 1; who: Line['who']; op: number } | null;
   /** The last frame: the street takes over. */
   done: boolean;
 };
-const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
-const easeIO = (x: number) => (x < 0.5 ? 2 * x * x : 1 - 2 * (1 - x) * (1 - x));
-/** The hideout at `ms`. `exits`: the four spots they leave to (seat order), relative to the origin. */
-export function hideoutFrame(ms: number, exits: [number, number][] = HIDEOUT_EXITS, side: DoorSide = 'e'): HideoutFrame {
-  const tm = Math.min(HIDEOUT_MS, Math.max(0, ms));
-  const shot = Math.max(0, HIDEOUT_SHOTS.findIndex((x) => tm < x.to));
-  const sh = HIDEOUT_SHOTS[tm >= HIDEOUT_MS ? HIDEOUT_SHOTS.length - 1 : shot], u = clamp01((tm - sh.from) / (sh.to - sh.from));
-  const cam = camAlong(HIDEOUT_CAM, tm);
-  const leave = easeIO(clamp01((tm - 2700) / 900));
-  const seats = HIDEOUT_SEATS.map(([x, z], k) => {
-    // Round the table to the door, then out of it to their spot.
-    const w = clamp01(leave * 1.4 - k * 0.12), to = exits[k] ?? HIDEOUT_EXITS[k], p = alongRoute([...routeAroundTable([x, z], doorSpot(side, k)), to], w);
-    return { x: p.x, z: p.z, face: (w > 0 ? (p.dx < 0 ? -1 : 1) : k < 2 ? 1 : -1) as 1 | -1, moving: w > 0 && w < 1 };
-  });
-  const apart = separate(seats, CREW_GAP, tableBox());
-  const say = tm >= 300 && tm < 1500 ? { line: 0 as const, seat: 0, op: clamp01((tm - 300) / 200) * (1 - clamp01((tm - 1350) / 150)) }
-    : tm >= 1450 && tm < 2900 ? { line: 1 as const, seat: 2, op: clamp01((tm - 1450) / 200) * (1 - clamp01((tm - 2700) / 200)) } : null;
-  return {
-    ms: tm, shot: tm >= HIDEOUT_MS ? HIDEOUT_SHOTS.length - 1 : shot, id: sh.id, u, cam,
-    trace: Math.min(100, Math.round(38 + 62 * easeIO(clamp01(tm / 2300)))), alarm: tm > 2350,
-    sticks: [0, 1, 2, 3].map((k) => !(tm > 2450 + k * 120)), leave, seats: apart, say,
-    sink: sh.id === 'door' ? easeIO(clamp01((u - 0.4) / 0.55)) : 0, done: tm >= HIDEOUT_MS,
-  };
+/** A run's opening `set` at `ms`. Reduced motion: the camera holds still on the scene, then on the street. */
+export function runFrame(set: RunSet, ms: number, place: RunPlace = RUN_PLACE, reducedMotion = false): RunFrame {
+  const T = RUN_TAKES[set], tm = Math.min(T.ms, Math.max(0, ms)), { exits, side, out: O, dir: d } = place;
+  const li = T.lines.findIndex((l) => tm >= l.at && tm < l.to), L = T.lines[li];
+  const say = L ? { line: li as 0 | 1, who: L.who, op: clamp01(Math.min((tm - L.at) / 160, (L.to - tm) / 160)) } : null;
+  const f: RunFrame = { id: set, ms: tm, cam: { x: 0, z: 0, zoom: 1.5 }, alarm: false, leave: 1, sink: 1, seats: [], van: null, drone: null, dark: 0, dawn: 1, say, done: tm >= T.ms };
+  const walk = (r: XZ[], w: number, face: 1 | -1 = 1): RunSeat => { const p = alongRoute(r, w); return { x: p.x, z: p.z, face: w > 0 && w < 1 ? (p.dx < 0 ? -1 : 1) : face, moving: w > 0 && w < 1 }; };
+  let keys: CamKey[];
+  if (set === 'van') {
+    // `p`: across the street, on the side the camera looks from. The van keeps to the middle of the road.
+    const p: XZ = [Math.abs(d[1]), Math.abs(d[0])], at = (a: number, c: number): XZ => [O[0] + d[0] * a + p[0] * c, O[1] + d[1] * a + p[1] * c];
+    const u = clamp01(tm / RUN_VAN.stop), v = at(-RUN_VAN.short - RUN_VAN.len * (1 - u) * (1 - u), 0);
+    f.van = { x: v[0], z: v[1], dir: Math.atan2(d[1], d[0]), alpha: 1 - clamp01((tm - 4900) / 700), hazard: tm >= RUN_VAN.stop };
+    // They run out in front of it and stand there; you jump out of its side; then home, all together.
+    const block = [at(-0.12, -0.33), null, at(-0.12, 0.33), at(0.4, 0)], home = (k: number) => clamp01((tm - RUN_VAN.home - [0, 80, 160, 0][k]) / 1500);
+    f.seats = exits.map((e, k) => {
+      const b = block[k];
+      if (!b) {
+        const inn = at(-RUN_VAN.short, 0.05), side = at(-RUN_VAN.short, 0.36), w = easeIO(clamp01((tm - RUN_VAN.open) / 450));
+        return tm < RUN_VAN.home + 80 ? { ...walk([inn, side], w), alpha: clamp01((tm - RUN_VAN.open) / 200), tag: true } : walk([side, at(0, 0.3), O, e], home(k));
+      }
+      return tm < RUN_VAN.home ? walk([e, O, b], easeIO(clamp01((tm - 500 - k * 120) / 1150)), k ? -1 : 1) : walk([b, O, e], home(k));
+    });
+    f.dawn = easeIO(clamp01((tm - 4700) / 1100));
+    const s = at(-RUN_VAN.short / 2, 0), far = at(-RUN_VAN.short - RUN_VAN.len * 0.6, 0);
+    keys = [[0, far[0], far[1], 1.7], [RUN_VAN.stop, s[0], s[1], 2.4], [RUN_VAN.home, s[0], s[1], 2.6], [T.ms, 0, 0, 1.5]];
+  } else if (set === 'couch') {
+    const C = RUN_COUCH, lv = easeIO(clamp01((tm - C.go) / (T.ms - C.go)));
+    f.dark = 1 - easeIO(clamp01((tm - C.dark) / 600));
+    f.leave = lv; f.sink = easeIO(clamp01((tm - T.ms + 850) / 780));
+    f.seats = exits.map((e, k) => {
+      const b = C.by[k], w = clamp01(lv * 1.4 - k * 0.12);
+      if (b) return walk([b, doorSpot(side, k), e], w, k ? -1 : 1);
+      if (w > 0) return walk([C.stand, [-4.1, 0.15], doorSpot(side, k), e], w);
+      const s = easeIO(clamp01((tm - C.up - 300) / 500));
+      return { x: C.lie[0] + (C.stand[0] - C.lie[0]) * s, z: C.lie[1] + (C.stand[1] - C.lie[1]) * s, face: 1, moving: false, lift: C.lift * (1 - s), yaw: tm < C.up + 300 ? -Math.PI / 2 : undefined, act: tm < C.up ? 'sleep' : null };
+    });
+    keys = [[0, -4.8, -0.2, 2.05], [3000, -4.7, -0.35, 1.95], [C.go, -4.4, -0.5, 1.9], [T.ms, 0, 0, 1.5]];
+  } else {
+    // The drone hangs over the street and says its piece; from the open hideout under it the four of you answer; it flies off.
+    const o = easeIO(clamp01((tm - RUN_DRONE.off) / 1100)), y = RUN_DRONE.y + 2.4 * o, k = 1.1 * RUN_DRONE.y;
+    f.drone = { x: 0.4 + 3.4 * o, z: 0.4 - 3.4 * o, y };
+    f.seats = exits.map((e, i) => ({ x: e[0], z: e[1], face: i < 2 ? 1 : -1, moving: false }));
+    keys = [[0, 0.4 - k, 0.4 - k, 1.5], [1900, 0.4 - k * 0.85, 0.4 - k * 0.85, 1.45], [3200, -0.6, -0.6, 1.4], [T.ms, 0, 0, 1.5]];
+  }
+  f.cam = camAlong(keys, reducedMotion ? (tm < T.ms - 900 ? (set === 'van' ? RUN_VAN.home : 2600) : T.ms) : tm);
+  // Nobody stands inside anybody (you are not there until the van opens).
+  const here = f.seats.filter((q) => q.alpha !== 0), apart = separate(here, CREW_GAP, f.sink < 1 ? tableBox() : null);
+  f.seats = f.seats.map((q) => apart[here.indexOf(q)] ?? q);
+  return f;
 }
 
 // ---------- the intro as one take (decision 162, reworked) ----------
-/** The story from the setup to the hunt, told in six beats by one camera that never cuts: the crew in the server room
- *  behind the shop, the download onto four sticks, the corp's trace and the alarm, out of the door (the room sinks into
- *  the night street), camera 7 catching the four of you, then up over the district while the night runs to morning and the
- *  hunters come out, and the plan. Each place is seen once, in order. Pure data of the ms since the intro began; tests
- *  step through it. Local units are map cells around the spot just inside the hideout's door. */
-export type IntroBeat = { id: 'room' | 'download' | 'trace' | 'cam7' | 'hunt' | 'plan'; ms: number; caption: string };
+/** How the hunt began, told once, in six beats by one camera that never cuts. The crew is hacking MegaCorp when its crime
+ *  forecast takes over the screen: four hackers will be arrested tonight, and the faces are theirs. The forecast is never
+ *  wrong, but they have just found out why: the corp rigs it. So they run with the evidence before the city is locked; but
+ *  camera 7 sees them at the door, and the corp makes its forecast true; so they go back in and wait for daylight and a crowd,
+ *  which is the game. Why each beat is there: docs/cinematics.md. Pure data of the ms since the intro began; tests step
+ *  through it. Local units are map cells around the spot just inside the hideout's door. */
+export type IntroBeat = Beat & { id: 'forecast' | 'doubt' | 'lockdown' | 'cam7' | 'hunt' | 'plan' };
 export const INTRO_SHOTS: IntroBeat[] = localize([
-  { id: 'room', ms: 4400, caption: "23:47. Behind a shop that closed hours ago, your crew is inside the corp's servers." },
-  { id: 'download', ms: 4600, caption: 'Proof of everything the corp has buried, copied onto four sticks. One real, three fakes.' },
-  { id: 'trace', ms: 4800, caption: 'Then the corp traces the leak. Grab a stick. Get out.' },
-  { id: 'cam7', ms: 4400, caption: 'Camera 7 catches four hoods on the street. By morning, your faces are on every screen.' },
-  { id: 'hunt', ms: 5000, caption: "Nobody knows whose stick is real. So the corp's hunters come for all four of you." },
-  { id: 'plan', ms: 5800, caption: `Find ${CLUES} key shards. Survive ${SURVIVE_DAYS} days. The backdoor opens at ${exitAt()}.` },
+  { id: 'forecast', ms: 6400, link: 'open', lines: [
+    { who: 'sub', at: 300, to: 2100, text: "23:47. You're hacking MegaCorp." },
+    { who: 'tv', at: 2400, to: 4550, text: 'Four hackers will be arrested tonight.' },
+    { who: 'tv', at: 4700, to: 6350, text: 'The charge: hacking MegaCorp.' } ] },
+  { id: 'doubt', ms: 5600, link: 'but', lines: [
+    { who: 3, at: 150, to: 1850, text: "That's us. How do they know?" },
+    { who: 2, at: 2050, to: 3750, text: 'The forecast is never wrong.' },
+    { who: 0, at: 4200, to: 5550, text: 'It will be tonight.' } ] },
+  { id: 'lockdown', ms: 6600, link: 'therefore', lines: [
+    { who: 0, at: 150, to: 2250, text: 'They rig it. We have the evidence.' },
+    { who: 2, at: 2350, to: 3800, text: 'Then we leave town. Now.' },
+    { who: 3, at: 4000, to: 6050, text: 'They lock the city at midnight. Run!' } ] },
+  { id: 'cam7', ms: 5600, link: 'but', lines: [
+    { who: 'corp', at: 700, to: 2200, text: 'Camera 7. There they are.' },
+    { who: 'corp', at: 2300, to: 4100, text: 'The forecast says we have them.' },
+    { who: 0, at: 4200, to: 5550, text: 'Camera! Back inside!' } ] },
+  { id: 'hunt', ms: 6200, link: 'therefore', lines: [
+    { who: 'corp', at: 200, to: 2100, text: 'Then make it true. Get all four.' },
+    { who: 'sub', at: 2600, to: 6000, text: 'So you wait for daylight, and a crowd to vanish into.' } ] },
+  { id: 'plan', ms: 5400, link: 'therefore', lines: [
+    { who: 'sub', at: 400, to: 5200, text: `${CLUES} key shards open the way out. Stay free until ${exitAt()}.` } ] },
 ]);
+/** The intro's words on the screen: the hack, the forecast, and then the way out closing. */
+export const INTRO_NEWS: Record<'hack' | 'arrest' | 'lock', [string, string]> = localize({ hack: ['EVIDENCE', 'FOUND'], arrest: ['4 HACKERS WILL BE', 'ARRESTED TONIGHT'], lock: ['WHOLE CITY', 'LOCKED DOWN'] });
+export const introScript = (): Script => ({ name: 'intro', beats: INTRO_SHOTS });
 /** When beat k begins, from the start of the intro. */
 export const introStart = (k: number) => INTRO_SHOTS.slice(0, Math.max(0, k)).reduce((a, b) => a + b.ms, 0);
 export const INTRO_MS = introStart(INTRO_SHOTS.length);
@@ -214,15 +312,16 @@ export const INTRO_CREW = [HACKER, '#2bb3d4', '#7fcf2b', '#d4a12b'];
 /** Where the street beats play: the four street spots (seat order) and where the hunters are, both relative to the origin. */
 export type IntroPlace = { exits: [number, number][]; hunt: [number, number]; side?: DoorSide };
 const INTRO_PLACE: IntroPlace = { exits: [[1.5, -1], [2, 0], [1.5, 1], [1, 0.5]], hunt: [4, 2], side: 'e' };
-export type IntroFrame = Pick<HideoutFrame, 'cam' | 'trace' | 'alarm' | 'sticks' | 'leave' | 'seats' | 'sink'> & {
+export type IntroFrame = Pick<RunFrame, 'cam' | 'alarm' | 'leave' | 'sink'> & {
+  seats: { x: number; z: number; face: 1 | -1; moving: boolean }[];
   id: IntroBeat['id']; shot: number; ms: number; u: number;
-  /** The big screen's text when it is not the trace: the download. */
-  screen: { title: string; pct: number; note: string } | null;
+  /** The big screen: the hack, the forecast, the news. */
+  news: News;
   /** Shards on the table (none in this cut: the plan is told over the city) and how open the door is. */
   shards: number; door: number;
   /** Camera 7: the lock box scale (1.6 → 1) and opacity, 0 outside that beat. */
   lock: { k: number; op: number };
-  /** The crew's opacity (always 1 now: they stay in the shot, the hunted) and the hunters fading in, 0..1. */
+  /** The crew's opacity (they go to ground behind the shop) and the hunters fading in, 0..1. */
   crew: number; hunters: number;
   /** The light: night 0..1 and the clock it is set to (the night runs to morning as the camera climbs out). */
   night: number; hour: number;
@@ -230,15 +329,17 @@ export type IntroFrame = Pick<HideoutFrame, 'cam' | 'trace' | 'alarm' | 'sticks'
   plan: number;
 };
 const ixy = (a: [number, number], b: [number, number], e: number): [number, number] => [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e];
-/** The camera's keys for a place: in on the four of you, up to the download, back as the alarm goes, out of the door with
- *  them, in on camera 7's lock, then up and out over the district. */
+/** On the street the four walk out one by one until camera 7's beat reaches `INTRO_TURN` ms, then run back in. */
+export const INTRO_TURN = 4300;
+/** The camera's keys for a place: in from the room to the faces on the screen, back to the table as they decide, out of the
+ *  door with them, in on camera 7's lock, then up and out over the district as they go to ground. */
 export function introCam(p: IntroPlace = INTRO_PLACE): CamKey[] {
   const c = p.exits.reduce((a, e) => [a[0] + e[0] / p.exits.length, a[1] + e[1] / p.exits.length], [0, 0]);
   const S = (k: number) => introStart(k), wide = ixy([c[0], c[1]], p.hunt, 0.6), far = ixy([c[0], c[1]], p.hunt, 0.8);
   return [
-    [0, -3, -3.4, 0.95], [S(1), -3.6, -4.6, 1.45], [S(1) + 2600, -4, -6, 2], [S(2), -3.7, -4.9, 1.8],
-    [S(2) + 1900, -3.4, -4.4, 1.7], [S(2) + 3700, -0.6, -0.8, 1.8], [S(3) + 300, c[0] * 0.3, c[1] * 0.3, 2.15],
-    [S(4), c[0] + 0.15, c[1] + 0.1, 2.55], [S(4) + 3600, wide[0], wide[1], 1.05], [INTRO_MS, far[0], far[1], 0.95],
+    [0, -3.2, -4, 0.95], [S(0) + 3600, -3.6, -4.8, 1.2], [S(1) + 2200, -4.5, -6.4, 1.32], [S(1) + 4400, -4.4, -6.25, 1.35], [S(2) + 1800, -3.6, -5.3, 1.3],
+    [S(2) + 4300, -3.3, -5.2, 1.3], [S(2) + 5900, -0.6, -0.8, 1.7], [S(3) + 500, c[0] * 0.3, c[1] * 0.3, 2.1],
+    [S(3) + 3400, c[0] + 0.1, c[1] + 0.1, 2.5], [S(4) + 600, c[0] * 0.6, c[1] * 0.6, 2.1], [S(4) + 4600, wide[0], wide[1], 1.05], [INTRO_MS, far[0], far[1], 0.95],
   ];
 }
 /** Intro beat `shot` at `ms` since it began (clamped to its hold). `place`: where the street beats play. */
@@ -248,44 +349,46 @@ export function introFrame(shot: number, ms: number, reducedMotion = false, plac
   // Reduced motion: the camera holds still for the beat (on its middle); everything else plays.
   const cam = camAlong(introCam(place), reducedMotion ? introStart(k) + sh.ms * 0.5 : T);
   const seat = (i: number) => ({ x: HIDEOUT_SEATS[i][0], z: HIDEOUT_SEATS[i][1], face: (i < 2 ? 1 : -1) as 1 | -1, moving: false });
-  let seats = HIDEOUT_SEATS.map((_, i) => seat(i)), sink = 0, trace = 38, alarm = false, screen: IntroFrame['screen'] = null, door = 0;
+  let seats = HIDEOUT_SEATS.map((_, i) => seat(i)), sink = 0, alarm = false, door = 0;
+  // Your four faces, and when.
+  let news: News = { channel: 'forecast', head: ['', ''], faces: 'all', time: '00:00', hit: false };
   let lock = { k: 1.6, op: 0 }, crew = 1, hunters = 0, night = 0.4, hour = STAGE_HOUR_, plan = 0;
-  const sticks = [false, false, false, false];
-  if (sh.id === 'room') {
-    // The four of you at the screen; the vault starts copying.
-    screen = { title: 'vault/evidence.tar', pct: Math.round(55 * easeIO(clamp01(tm / sh.ms))), note: '' };
-  } else if (sh.id === 'download') {
-    // The download completes, then four sticks (the same ones) come up on the table.
-    const pct = Math.round(55 + 45 * easeIO(clamp01(tm / 2000)));
-    screen = { title: 'vault/evidence.tar', pct, note: pct >= 100 ? t('4.2 GB · COPIED') : '' };
-    sticks.forEach((_, i) => { sticks[i] = tm > 2600 + i * 220; });
-  } else if (sh.id === 'trace') {
-    // The corp's trace climbs to 100%, the alarm goes, each grabs a stick and the four of you make for the door; the room
-    // sinks into the night street under the camera.
-    trace = Math.min(100, Math.round(40 + 60 * easeIO(clamp01(tm / 1700)))); alarm = tm >= 1700 && tm < 4000;
-    sticks.forEach((_, i) => { sticks[i] = !(tm > 1950 + i * 140); });
-    door = clamp01((tm - 1900) / 500);
-    const lv = easeIO(clamp01((tm - 2300) / 1500));
+  if (sh.id === 'forecast') {
+    // The hack finds what it came for; the forecast cuts in over it, first the words, then whose faces they are about.
+    const pct = Math.floor(10 * clamp01((tm - 200) / 1500)) * 10;
+    if (tm < 2300) news = { channel: 'hack', head: [INTRO_NEWS.hack[0], pct < 100 ? `${pct}%` : INTRO_NEWS.hack[1]], faces: 'none', time: '', hit: false };
+    else if (tm < 4650) news = { ...news, head: INTRO_NEWS.arrest, faces: 'none', time: '' };
+  } else if (sh.id === 'doubt') {
+    // The time of the arrest flashes: thirteen minutes.
+    news = { ...news, hit: true };
+  } else if (sh.id === 'lockdown') {
+    // The next headline shuts the way out, at the same minute: that is what makes them run. The room sinks into the night
+    // street under the camera.
+    alarm = tm >= 3800 && tm < 6100;
+    if (tm >= 3800) news = { channel: 'news', head: INTRO_NEWS.lock, faces: 'none', time: '00:00', hit: true };
+    door = clamp01((tm - 4200) / 500);
+    const lv = easeIO(clamp01((tm - 4900) / 1450));
     seats = HIDEOUT_SEATS.map(([x, z], i) => {
       const w = clamp01(lv * 1.4 - i * 0.12), to = doorSpot(place.side ?? 'e', i), p = alongRoute(routeAroundTable([x, z], to), w);
       return { x: p.x, z: p.z, face: (w > 0 ? (p.dx < 0 ? -1 : 1) : i < 2 ? 1 : -1) as 1 | -1, moving: w > 0 && w < 1 };
     });
-    sink = easeIO(clamp01((tm - 3500) / 1200)); night = 0.4 + 0.5 * sink;
+    sink = easeIO(clamp01((tm - 5300) / 1250)); night = 0.4 + 0.5 * sink;
   } else {
     sink = 1; door = 1;
-    // Out on the street: from the door to their spots, one after the other.
+    // Out on the street, one after the other, until they see the camera; then back in the way they came.
     const T3 = T - introStart(3);
     seats = HIDEOUT_SEATS.map((_, i) => {
-      const w = easeIO(clamp01((T3 - i * 350) / 2600)), from = doorSpot(place.side ?? 'e', i), to = place.exits[i] ?? from;
+      const w = easeIO(clamp01((T3 - i * 350) / 2600)) * (1 - easeIO(clamp01((T3 - INTRO_TURN - i * 120) / 1800))), from = doorSpot(place.side ?? 'e', i), to = place.exits[i] ?? from;
       return { x: from[0] + (to[0] - from[0]) * w, z: from[1] + (to[1] - from[1]) * w, face: 1 as const, moving: w > 0 && w < 1 };
     });
     night = 0.9;
     if (sh.id === 'cam7') {
-      const lk = clamp01((tm - 1400) / 500);
-      lock = { k: 1.6 - 0.6 * lk, op: clamp01(lk / 0.6) * (1 - clamp01((tm - sh.ms + 300) / 300)) };
+      const lk = clamp01((tm - 1500) / 500);
+      lock = { k: 1.6 - 0.6 * lk, op: clamp01(lk / 0.6) * (1 - clamp01((tm - INTRO_TURN + 100) / 250)) };
     } else {
-      // Up and out over the district: the night runs to morning and the hunters come out for the four of you.
-      const T4 = T - introStart(4), e = easeIO(clamp01(T4 / 4200));
+      // Up and out over the district: they have gone to ground, the hunters come out, and the night runs to morning.
+      const T4 = T - introStart(4), e = easeIO(clamp01((T4 - 800) / 4600));
+      crew = 1 - clamp01((T4 - 900) / 700);
       hunters = clamp01((T4 - 1200) / 1400);
       night = 0.9 * (1 - e); hour = (STAGE_HOUR_ + (32.2 - STAGE_HOUR_) * e) % 24;
       if (sh.id === 'plan') plan = clamp01(tm / 500);
@@ -293,8 +396,10 @@ export function introFrame(shot: number, ms: number, reducedMotion = false, plac
   }
   // Nobody stands inside anybody, or (while the room stands) inside the table.
   seats = separate(seats, CREW_GAP, sink < 1 ? tableBox() : null);
-  return { id: sh.id, shot: k, ms: tm, u, cam, trace, alarm, sticks, leave: door, seats, sink, screen, shards: 0, door, lock, crew, hunters, night, hour, plan };
+  return { id: sh.id, shot: k, ms: tm, u, cam, alarm, leave: door, seats, sink, news, shards: 0, door, lock, crew, hunters, night, hour, plan };
 }
+/** The line up in intro beat `shot` at `ms`, or null in a silence. */
+export const introLine = (shot: number, ms: number) => (INTRO_SHOTS[shot] ? lineAt(INTRO_SHOTS[shot], ms) : null);
 /** The stage's late-night hour (render.ts STAGE_HOUR, kept here so the story needs no renderer). */
 const STAGE_HOUR_ = 23.8;
 

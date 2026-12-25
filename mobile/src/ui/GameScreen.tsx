@@ -14,7 +14,7 @@ import { Effects } from './Effects';
 import { BoardSheet, LevelUp, Pops, RewardStrip } from './Rewards';
 import { Brief, Lineup, Result, Spoils, Title } from './Covers';
 import { StreetHud, StreetResult } from './StreetTest';
-import { HideoutCaptions, IntroShots } from './Intro';
+import { IntroShots, OpeningCaptions } from './Intro';
 import { worldText } from '../../../src/survival/render';
 import { Icon } from './Icon';
 import { Press } from './focus';
@@ -125,9 +125,9 @@ export function GameScreen() {
       {ui.started && ui.screen === 'none' ? <KeepAwake /> : null}
       {ui.screen === 'title' ? <Title insets={ins2} /> : null}
       {ui.screen === 'slots' ? <SlotPicker insets={ins2} /> : null}
-      {ui.screen === 'intro' ? <IntroShots insets={ins2} now={() => { const n = g.introNow(); return n && { id: n.id, shot: n.shot, ms: n.ms, count: n.count, caption: n.caption, alarm: n.alarm, lock: n.lock, plan: n.plan }; }} next={() => g.introNext()} skip={() => g.introDone()} /> : null}
+      {ui.screen === 'intro' ? <IntroShots insets={ins2} now={() => { const n = g.introNow(); return n && { id: n.id, shot: n.shot, ms: n.ms, count: n.count, line: n.line, alarm: n.alarm, plan: n.plan }; }} next={() => g.introNext()} skip={() => g.introDone()} /> : null}
       {ui.screen === 'brief' ? <Brief insets={ins2} /> : null}
-      {ui.screen === 'breakout' ? <HideoutCaptions insets={ins2} caption={() => g.hideoutCaption()} next={() => g.breakoutStreet()} skip={() => g.breakoutSkip()} /> : null}
+      {ui.screen === 'breakout' ? <OpeningCaptions insets={ins2} now={() => { const l = g.openingLine(); return l && { ...l, forecast: g.crewScene().news?.channel === 'forecast' }; }} next={() => g.breakoutStreet()} skip={() => g.breakoutSkip()} /> : null}
       {ui.street ? <SkipOpening top={ins.top} /> : null}
       {ui.screen === 'deploy' ? <Lineup insets={ins2} /> : null}
       {ui.screen === 'result' ? ui.test ? <StreetResult insets={ins2} /> : <Result insets={ins2} /> : null}

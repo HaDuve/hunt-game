@@ -53,13 +53,13 @@ const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => {
 });
 const SOURCES = [...files(join(ROOT, 'src/survival')), ...files(join(ROOT, 'mobile/src'))];
 
-/** Files that never put a word on screen: shader code, baked head shapes, the balance bot, dev-only descriptions, fonts and platform glue. */
-const NEVER_SHOWN = /(render3d|fx3d|post3d|castGL|bot|ladder|fonts|skia2d|canvasFilter|gl3d|pointerMode|Portrait\.web|CityPlan|Icon|GameCanvas|pad|dollhouse[\\/](?:comic|heads))\.tsx?$/;
+/** Files that never put a word on screen: shader code, baked head shapes, the balance bot, the script check, dev-only descriptions, fonts and platform glue. */
+const NEVER_SHOWN = /(render3d|fx3d|post3d|castGL|bot|cinescript|ladder|fonts|skia2d|canvasFilter|gl3d|pointerMode|Portrait\.web|CityPlan|Icon|GameCanvas|pad|dollhouse[\\/](?:comic|heads))\.tsx?$/;
 /** Strings that read like words but are never translated: proper names, ids, keys, CSS and markup. */
 const KEEP = new Set([
   // Hacker handles, first names and hunter names (meta.ts, sim.ts): names stay names.
   'Glitch', 'Byte', 'Vex', 'Rook', 'Wisp', 'Lumen', 'Quill', 'Dyno', 'Runner', 'Aa', 'Escape', 'Enter', 'Esc', 'Tab', 'System', 'Menlo', 'Roboto', 'ExpoGL',
-  'English', 'Deutsch', 'ssh root', '▸ vault/evidence.tar', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight', 'CapsLock', 'Space', 'Arrow',
+  'English', 'Deutsch', 'ssh root', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight', 'CapsLock', 'Space', 'Arrow',
   // Ids compared in the rules (kept English on purpose, shown through t() elsewhere).
   'a hacker on the run', 'sleeping rough', 'a radio call', 'a ping', 'Learned the hard way', 'a trace', 'a trace (', 'a trace ({0})',
   // The portrait studio's shader stub (dollhouse/actors.ts): code, never drawn as text.
