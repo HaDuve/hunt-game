@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Appearance } from '../meta';
 import { HACKERS, HUNTER_KITS, CITIZENS } from '../cast';
-import { HIDEOUT_SEATS, HIDEOUT_EXITS } from '../story';
+import { HIDEOUT_SEATS, RUN_PLACE } from '../story';
 import { portraitKey, portraitModel } from '../portrait3d';
 import { stageParts } from '../stage3d';
 import { BUILD, KINDS, gesture, posed } from './actors';
@@ -45,7 +45,7 @@ describe('dollhouse city', () => {
     const P = hideoutParts(), Q = stageParts();
     expect(P.shards).toHaveLength(Q.shards.length);
     for (const p of [P.solid, P.ledA, P.ledB, P.door, P.doorS, P.beacon, ...P.shards]) { expect(finite(p.pos)).toBe(true); expect(finite(p.col)).toBe(true); }
-    for (const [x, z] of [...HIDEOUT_SEATS, ...HIDEOUT_EXITS]) for (let i = 0; i < P.solid.pos.length; i += 3) {
+    for (const [x, z] of [...HIDEOUT_SEATS, ...RUN_PLACE.exits]) for (let i = 0; i < P.solid.pos.length; i += 3) {
       if (P.solid.pos[i + 1] < 0.05 || P.solid.pos[i + 1] > 0.6) continue;
       expect(Math.hypot(P.solid.pos[i] - x, P.solid.pos[i + 2] - z)).toBeGreaterThan(0.12);
     }

@@ -2,7 +2,7 @@
 // round its end to the door, never closer to its drawn top than a body's half-width.
 import { describe, expect, it } from 'vitest';
 import { STAGE } from './stage3d';
-import { CREW_GAP, HIDEOUT_EXITS, HIDEOUT_MS, HIDEOUT_TABLE, INTRO_SHOTS, TABLE_CLEAR, alongRoute, crossesBox, hideoutFrame, introFrame, routeAroundTable, separate, tableBox } from './story';
+import { CREW_GAP, HIDEOUT_TABLE, INTRO_SHOTS, RUN_PLACE, RUN_TAKES, type RunSet, TABLE_CLEAR, alongRoute, crossesBox, introFrame, routeAroundTable, runFrame, separate, tableBox } from './story';
 
 /** How far a point is from the table's drawn top (0 inside it). */
 const gap = (x: number, z: number) => Math.hypot(Math.max(HIDEOUT_TABLE.x0 - x, 0, x - HIDEOUT_TABLE.x1), Math.max(HIDEOUT_TABLE.z0 - z, 0, z - HIDEOUT_TABLE.z1));
@@ -25,10 +25,10 @@ describe('hideout table collision', () => {
     expect(alongRoute(r, 0)).toMatchObject({ x: -4.75, z: -4.5 });
     const end = alongRoute(r, 1); expect(end.x).toBeCloseTo(0.1); expect(end.z).toBeCloseTo(0);
   });
-  it('no one walks through it in the hideout take', () => {
-    for (const exits of [HIDEOUT_EXITS, [[3, 2], [4, -1], [2, 3], [-1, 3]] as [number, number][]])
-      for (let t = 0; t <= HIDEOUT_MS; t += 20)
-        for (const s of hideoutFrame(t, exits).seats) expect(gap(s.x, s.z)).toBeGreaterThanOrEqual(TABLE_CLEAR - 1e-6);
+  it('no one walks through it at the couch', () => {
+    for (const exits of [RUN_PLACE.exits, [[3, 2], [4, -1], [2, 3], [-1, 3]] as [number, number][]])
+      for (let t = 0; t <= RUN_TAKES.couch.ms; t += 20)
+        for (const s of runFrame('couch', t, { ...RUN_PLACE, exits }).seats) expect(gap(s.x, s.z)).toBeGreaterThanOrEqual(TABLE_CLEAR - 1e-6);
   });
   it('no one walks through it in the intro', () => {
     for (let k = 0; k < 3; k++)
@@ -53,9 +53,9 @@ describe('crew spacing', () => {
     expect(minGap(nearTable)).toBeGreaterThanOrEqual(CREW_GAP - 1e-6);
     for (const p of nearTable) expect(gap(p.x, p.z)).toBeGreaterThanOrEqual(TABLE_CLEAR - 1e-6);
   });
-  it('in the hideout take, every 20 ms', () => {
-    for (const exits of [HIDEOUT_EXITS, [[3, 2], [4, -1], [2, 3], [-1, 3]] as [number, number][]])
-      for (let t = 0; t <= HIDEOUT_MS; t += 20) expect(minGap(hideoutFrame(t, exits).seats)).toBeGreaterThanOrEqual(CREW_GAP - 1e-6);
+  it('in every run opening, every 20 ms', () => {
+    for (const exits of [RUN_PLACE.exits, [[3, 2], [4, -1], [2, 3], [-1, 3]] as [number, number][]])
+      for (const set of Object.keys(RUN_TAKES) as RunSet[]) for (let t = 0; t <= RUN_TAKES[set].ms; t += 20) expect(minGap(runFrame(set, t, { ...RUN_PLACE, exits }).seats.filter((q) => q.alpha !== 0)), `${set} ${t}`).toBeGreaterThanOrEqual(CREW_GAP - 1e-6);
   });
   it('in every beat of the intro, every 20 ms', () => {
     for (let k = 0; k < INTRO_SHOTS.length; k++)

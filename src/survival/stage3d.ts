@@ -4,7 +4,7 @@
 // the street so the camera walks out with no cut. Geometry is plain arrays so tests can read it without a GL context.
 import * as THREE from 'three';
 import { NEON } from './neon';
-import { DoorSide, HIDEOUT_TABLE, type News } from './story';
+import { DoorSide, HIDEOUT_TABLE, type News, type RunFrame } from './story';
 import { t } from './i18n';
 import { dollhouse } from './dollhouse/look';
 import { withDetail } from './dollhouse/clay';
@@ -19,7 +19,9 @@ export type StageFrame = { ox: number; oz: number; alarm: boolean; door: number;
   /** This many key shards stand on the table. */
   shards?: number;
   /** Which near wall the door is in: the side the hideout's real door faces, so the crew walk out where the frame stands. */
-  side?: DoorSide };
+  side?: DoorSide;
+  /** The corp's news drone over the street, showing `news` (story.ts runFrame). */
+  drone?: RunFrame['drone'] };
 /** Room extents (local cells), wall height and the big screen. */
 export const STAGE = { x0: -6, x1: 1, z0: -6, z1: 1, wall: 1.9, screen: { x0: -5.1, x1: -1.7, y0: 0.85, y1: 1.65 }, table: HIDEOUT_TABLE };
 
@@ -92,8 +94,13 @@ const geo = (p: Part) => {
 };
 
 /** The set as three.js objects; one group, moved to the door and sunk with `sink`. */
+/** The news drone's panel (cells). */
+export const DRONE = { w: 2.5, h: 0.78 };
 export class Stage3D {
   readonly group = new THREE.Group();
+  /** The news drone: the same picture as the big screen on a panel under four rotors, facing the camera. */
+  readonly drone = new THREE.Group();
+  private rotors: THREE.Mesh[] = [];
   /** Which look the set was built in; it is rebuilt when that changes (dollhouse/hideout.ts has the other one). */
   private doll = false;
   private mats!: Record<'ledA' | 'ledB' | 'door' | 'beacon', THREE.MeshBasicMaterial>;
@@ -101,6 +108,7 @@ export class Stage3D {
   private shards: THREE.Mesh[] = [];
   private screen: { c: { width: number; height: number; getContext(k: '2d'): CanvasRenderingContext2D | null }; tex: THREE.Texture; key: string } | null = null;
   private screenMat!: THREE.MeshBasicMaterial;
+  private screenOver!: THREE.MeshBasicMaterial;
   /** Dollhouse look: seen close, so cut finer than the street; the renderer lowers it for phones. */
   detail = 1.35;
   constructor(private tex: { surface: () => { width: number; height: number; getContext(k: '2d', o?: unknown): CanvasRenderingContext2D | null }; texture: (s: never) => THREE.Texture; refresh: (tm: THREE.Texture, s: never) => void }) { this.build(); }
@@ -116,7 +124,24 @@ export class Stage3D {
     const S = STAGE.screen, plane = new THREE.PlaneGeometry(S.x1 - S.x0, S.y1 - S.y0);
     this.screenMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
     const m = new THREE.Mesh(plane, this.screenMat); m.position.set((S.x0 + S.x1) / 2, (S.y0 + S.y1) / 2, STAGE.z0 + 0.045); m.frustumCulled = false; this.group.add(m);
-    this.group.visible = false;
+    this.buildDrone(new THREE.PlaneGeometry(DRONE.w, DRONE.h));
+    this.group.visible = this.drone.visible = false;
+  }
+  /** Nothing in the street stands in front of it: it is drawn over the roofs, back to front. */
+  private buildDrone(panel: THREE.PlaneGeometry) {
+    const { w, h } = DRONE, flat = (c: string, o = 1) => new THREE.MeshBasicMaterial({ color: c, depthTest: false, depthWrite: false, transparent: true, opacity: o });
+    const add = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, order: number) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.renderOrder = order; o.frustumCulled = false; this.drone.add(o); return o; };
+    const arm = flat('#2c3138'), rim = flat('#ff3b4a'), blade = flat('#cfe6ff', 0.4);
+    this.rotors = [];
+    for (const x of [-w * 0.36, w * 0.36]) {
+      add(new THREE.BoxGeometry(0.05, 0.2, 0.05), arm, x, h / 2 + 0.12, -0.05, 40);
+      this.rotors.push(add(new THREE.CircleGeometry(0.3, 24).rotateX(-Math.PI / 2), blade, x, h / 2 + 0.24, -0.05, 41));
+    }
+    add(new THREE.BoxGeometry(w + 0.14, h + 0.14, 0.08), arm, 0, 0, -0.06, 42);
+    add(new THREE.PlaneGeometry(w + 0.05, h + 0.05), rim, 0, 0, -0.01, 43);
+    this.screenOver = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, depthTest: false, depthWrite: false, transparent: true });
+    add(panel, this.screenOver, 0, 0, 0, 44);
+    this.drone.rotation.y = Math.PI / 4;
   }
   /** Redraw the screen when what it shows changed. */
   private paint(n: News | null, who: NonNullable<StageFrame['who']> = [], blink = false) {
@@ -124,7 +149,7 @@ export class Stage3D {
     if (!this.screen) {
       const c = this.tex.surface(); c.width = 512; c.height = 160;
       const tex = this.tex.texture(c as never); tex.colorSpace = THREE.SRGBColorSpace;
-      this.screen = { c, tex, key: '' }; this.screenMat.map = tex; this.screenMat.needsUpdate = true;
+      this.screen = { c, tex, key: '' }; for (const m of [this.screenMat, this.screenOver]) { m.map = tex; m.needsUpdate = true; }
     }
     if (this.screen.key === key) return;
     this.screen.key = key;
@@ -144,7 +169,7 @@ export class Stage3D {
       x.fillStyle = blink ? '#ffd24a' : '#141a3a'; x.fillRect(at, 0, w, band);
       x.fillStyle = blink ? '#141a3a' : '#ffd24a'; x.fillText(n.time, at + 14, mid);
     }
-    const faces = n.faces === 'all' ? who : n.faces === 'you' ? who.slice(1, 2) : [], big = !n.head[0] && !n.head[1];
+    const faces = n.faces === 'all' ? who : [], big = !n.head[0] && !n.head[1];
     const fw = big ? (W - 28) / Math.max(1, faces.length) : faces.length > 1 ? 47 : 84, r = big || faces.length < 2 ? 36 : 20;
     faces.forEach((f, k) => {
       const cx = 14 + fw * (k + 0.5), cy = band + (H - band) * 0.44;
@@ -164,12 +189,18 @@ export class Stage3D {
   /** Move, blink and sink the set for this frame. Returns whether it is showing. */
   update(f: StageFrame | undefined): boolean {
     const g = this.group;
-    g.visible = !!f && f.sink < 0.999;
-    if (!f || !g.visible) return false;
-    if (this.doll !== dollhouse()) { this.dispose(); this.build(); g.visible = true; }
+    const show = !!f && f.sink < 0.999, up = f?.drone ?? null;
+    g.visible = show; this.drone.visible = !!up;
+    if (!f || (!show && !up)) return false;
+    if (this.doll !== dollhouse()) { this.dispose(); this.build(); g.visible = show; this.drone.visible = !!up; }
+    if (up) {
+      this.drone.position.set(f.ox + up.x, up.y + Math.sin(f.now / 600) * 0.03, f.oz + up.z);
+      this.rotors.forEach((r, k) => r.scale.setScalar(0.9 + 0.1 * Math.sin(f.now / 25 + k)));
+    }
     g.position.set(f.ox, 0, f.oz);
     g.scale.y = Math.max(0.001, 1 - f.sink);
     this.paint(f.news, f.who, (Math.floor(f.now / 320) & 1) === 1);
+    if (!show) return false;
     const ph = Math.floor(f.now / 160) & 1, m = this.mats;
     m.ledA.color.setScalar(ph ? 0.25 : 1); m.ledB.color.setScalar(ph ? 1 : 0.25);
     m.door.color.setScalar(0.35 + 0.65 * f.door);
@@ -180,7 +211,7 @@ export class Stage3D {
   }
   /** Free the set's geometries, materials and the screen's texture (the canvas is the host's). */
   dispose() {
-    this.group.traverse((o) => {
+    for (const g of [this.group, this.drone]) g.traverse((o) => {
       const m = o as THREE.Mesh;
       if (m.geometry) m.geometry.dispose();
       const mat = m.material as THREE.Material | undefined;
@@ -188,6 +219,6 @@ export class Stage3D {
     });
     this.screen?.tex.dispose();
     this.screen = null;
-    this.group.clear();
+    this.group.clear(); this.drone.clear();
   }
 }

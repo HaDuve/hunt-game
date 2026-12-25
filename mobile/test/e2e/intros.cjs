@@ -6,7 +6,8 @@ const serve = require('./serve.cjs');
 const [dir, out, W = 390, H = 844, lang = 'en', dpr = 2, only = ''] = process.argv.slice(2);
 const INTRO = [[0, 1200], [0, 1900], [0, 3600], [0, 5600], [1, 1000], [1, 3000], [1, 4900], [2, 1200], [2, 2900], [2, 5000], [3, 3300], [3, 4900], [4, 1200], [4, 4600], [5, 3600]];
 const PAST = { first: { runs: 0 }, caught: { last: 'caught' }, nemesis: { last: 'caught', nemesis: 'Vex' }, collapsed: { last: 'collapsed' }, won: { last: 'win', copies: 1 }, last: { last: 'win', copies: 2 }, plain: {} };
-const RUN = [600, 1450, 3000, 3700, 4300];
+const VAN = [900, 1900, 2600, 3300, 4400, 5200], COUCH = [1150, 2200, 3800, 5000, 5600], STREET = [600, 1800, 3300, 4400, 5000];
+const RUN = { first: STREET, caught: VAN, nemesis: VAN, collapsed: COUCH, won: STREET, last: STREET, plain: STREET };
 (async () => {
   const srv = await serve(dir), b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const ctx = await b.newContext({ viewport: { width: +W, height: +H }, deviceScaleFactor: +dpr, locale: lang }), p = await ctx.newPage(), errs = [];
@@ -39,8 +40,8 @@ const RUN = [600, 1450, 3000, 3700, 4300];
   for (const [kind, past] of Object.entries(PAST)) if (want(kind)) {
     await fresh();
     await p.evaluate(([past, kind]) => { const g = window.__game, m = g.meta; g.enter(); g.introRoom = false; m.runs = past.runs ?? 3; m.last = past.last; if (past.nemesis) { m.nemesis = { name: past.nemesis, app: g.s.hunters[0].app, rank: 1, traits: [], caught: 1 }; } m.crew = Array.from({ length: past.copies ?? 0 }, (_, i) => ({ alias: 'Moth', hood: i, run: i + 1 })); g.deploy(); for (let i = 0; i < 50 && g.crewScene().kind !== kind; i++) g.runSeed += 7919; g.skipLineup(); }, [past, kind]);
-    for (const ms of RUN) {
-      await p.evaluate(([ms, lead]) => { const g = window.__game; window.__go(lead); g.hideoutSet.t0 = performance.now() - ms + lead; }, [ms, Math.min(LEAD, ms)]);
+    for (const ms of RUN[kind]) {
+      await p.evaluate(([ms, lead]) => { const g = window.__game; window.__go(lead); g.opening.t0 = performance.now() - ms + lead; }, [ms, Math.min(LEAD, ms)]);
       await still(`run-${kind}-${String(ms).padStart(4, '0')}`);
     }
   }

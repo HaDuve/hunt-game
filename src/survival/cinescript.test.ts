@@ -2,10 +2,11 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { lineAt, lintScript, redundancy, type Script } from './cinescript';
 import { setLang } from './i18n';
-import { HIDEOUT_CAM, HIDEOUT_MS, HIDEOUT_SEATS, HIDEOUT_SHOTS, INTRO_NEWS, INTRO_SHOTS, RUN_LINES, RUN_NEWS, type RunPast, type RunScene, hideoutFrame, hideoutScript, introCam, introFrame, introScript, runScene } from './story';
+import { INTRO_NEWS, INTRO_SHOTS, RUN_COUCH, RUN_LINES, RUN_NEWS, RUN_PLACE, RUN_SET, RUN_TAKES, RUN_VAN, type RunPast, type RunScene, type RunSet, introCam, introFrame, introScript, runFrame, runScene, runScript } from './story';
 
 const KINDS = Object.keys(RUN_LINES) as RunScene[];
-const runs = () => KINDS.flatMap((k) => RUN_LINES[k].map((_, i) => hideoutScript(k, i)));
+const SETS = Object.keys(RUN_TAKES) as RunSet[];
+const runs = () => KINDS.flatMap((k) => RUN_LINES[k].map((_, i) => runScript(k, i)));
 afterAll(() => setLang('en'));
 
 describe('the scripts read well', () => {
@@ -27,12 +28,13 @@ describe('the scripts read well', () => {
     });
   }
 
-  it('they look different too: no alarm in a run, other headlines; the camera moves the other way', () => {
-    for (let ms = 0; ms <= HIDEOUT_MS; ms += 50) expect(hideoutFrame(ms).alarm).toBe(false);
+  it('they look different too: no alarm and no server-room screen in a run, other headlines, and each ending its own place', () => {
+    for (const set of SETS) for (let ms = 0; ms <= RUN_TAKES[set].ms; ms += 50) expect(runFrame(set, ms).alarm).toBe(false);
     for (const n of Object.values(RUN_NEWS)) for (const h of Object.values(INTRO_NEWS)) expect(n.head).not.toEqual(h);
-    expect(HIDEOUT_CAM[0][3]).toBeGreaterThan(HIDEOUT_CAM[2][3]);
+    expect([RUN_SET.caught, RUN_SET.collapsed, RUN_SET.won]).toEqual(['van', 'couch', 'street']);
+    // Only the openings on the street have a headline: the drone's.
+    for (const k of KINDS) expect(!!RUN_NEWS[k], k).toBe(RUN_SET[k] === 'street');
     expect(introCam()[0][3]).toBeLessThan(introCam()[2][3]);
-    expect(HIDEOUT_SHOTS.some((x) => INTRO_SHOTS.some((b) => (b.id as string) === x.id))).toBe(false);
   });
 
   it('the forecast lands with the newsreader, then your faces, the city is locked before anyone runs, and the crew turns back only once camera 7 has them', () => {
@@ -64,14 +66,35 @@ describe('a run opens on what happened last time', () => {
   });
   it('varies with the seed, fills in the hunter and leaves no slot', () => {
     const seen = new Set<string>();
-    for (let i = 0; i < 80; i++) { const s = runScene(i * 104729 + 3, past({ last: 'caught', nemesis: 'Vex' })); seen.add(s.lines[0]); expect([...s.lines, ...s.news.head].join()).not.toMatch(/\{0\}/); if (s.kind === 'nemesis') expect(s.news.head[0]).toContain('VEX'); expect(s.back).toBe(true); }
-    expect(seen.size).toBeGreaterThanOrEqual(7);
+    for (let i = 0; i < 80; i++) { const s = runScene(i * 104729 + 3, past({ last: 'caught', nemesis: 'Vex' })); seen.add(s.lines[0]); expect(s.lines.join()).not.toMatch(/\{0\}/); if (s.kind === 'nemesis') expect(s.lines.join()).toContain('Vex'); expect(s.set).toBe('van'); }
+    expect(seen.size).toBe(RUN_LINES.caught.length + RUN_LINES.nemesis.length);
   });
-  it('caught last time: you come in at the door while the others watch the news', () => {
-    const [x, z] = HIDEOUT_SEATS[1], a = hideoutFrame(0, undefined, 'e', true).seats, b = hideoutFrame(2400, undefined, 'e', true).seats;
-    expect(Math.hypot(a[1].x - x, a[1].z - z)).toBeGreaterThan(3);
-    expect(Math.hypot(b[1].x - x, b[1].z - z)).toBeLessThan(0.05);
-    expect(a[0].moving).toBe(false);
+  it('caught: the van stops short of the three in the road, only then you are there, and all four end up at the door', () => {
+    const at = (ms: number) => runFrame('van', ms), far = Math.hypot(at(0).van!.x - at(RUN_VAN.stop).van!.x, at(0).van!.z - at(RUN_VAN.stop).van!.z);
+    expect(far).toBeCloseTo(RUN_VAN.len);
+    const s = at(RUN_VAN.stop);
+    expect(s.van!.hazard).toBe(true);
+    for (const k of [0, 2, 3]) { const d = Math.hypot(s.seats[k].x - s.van!.x, s.seats[k].z - s.van!.z); expect(d).toBeGreaterThan(0.6); expect(d).toBeLessThan(1.8); }
+    expect(s.seats[1].alpha).toBe(0);
+    expect(at(RUN_VAN.open + 600).seats[1].alpha).toBe(1);
+    expect(at(RUN_TAKES.van.ms).van!.alpha).toBe(0);
+    for (const q of at(RUN_TAKES.van.ms).seats) expect(Math.hypot(q.x, q.z)).toBeLessThan(0.8);
+    expect([at(0).dawn, at(RUN_TAKES.van.ms).dawn]).toEqual([0, 1]);
+  });
+  it('collapsed: you lie on the couch, stand up once they have told you, and the room is still there', () => {
+    const lie = runFrame('couch', 2000), up = runFrame('couch', RUN_COUCH.go - 100);
+    expect(lie.seats[1]).toMatchObject({ act: 'sleep', lift: RUN_COUCH.lift });
+    expect(up.seats[1]).toMatchObject({ act: null, lift: 0 });
+    expect(up.sink).toBe(0);
+    expect([runFrame('couch', 0).dark, lie.dark]).toEqual([1, 0]);
+  });
+  it('one camera with no jumps, ending where the street begins; reduced motion holds it still', () => {
+    for (const set of SETS) {
+      let prev = runFrame(set, 0).cam;
+      for (let ms = 0; ms <= RUN_TAKES[set].ms; ms += 50) { const c = runFrame(set, ms).cam; expect(Math.hypot(c.x - prev.x, c.z - prev.z)).toBeLessThan(0.3); expect(Math.abs(Math.log(c.zoom / prev.zoom))).toBeLessThan(0.05); prev = c; }
+      expect(prev).toEqual({ x: 0, z: 0, zoom: 1.5 });
+      expect(runFrame(set, 100, RUN_PLACE, true).cam).toEqual(runFrame(set, 3000, RUN_PLACE, true).cam);
+    }
   });
 });
 

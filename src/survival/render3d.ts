@@ -379,7 +379,7 @@ export class Renderer3D {
         void main() { gl_FragColor = vec4(sqrt(min(cityLight(vec3(vUv.x * uGrid.x, 0.0, vUv.y * uGrid.y), vec3(0.0, 1.0, 0.0)) * 0.25, 1.0)), 1.0); }`,
     })));
     this.U.uLightMap.value = this.lightRT.texture;
-    this.scene.add(this.sun, this.sun.target, this.district, this.stage.group);
+    this.scene.add(this.sun, this.sun.target, this.district, this.stage.group, this.stage.drone);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(this.shadowMap, this.shadowMap);
     this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.03;

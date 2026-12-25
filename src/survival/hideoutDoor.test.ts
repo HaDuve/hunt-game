@@ -1,8 +1,8 @@
 // The hideout's door frame stands where the crew walk out (owner, Dec 2026): the set puts its door in the near wall the
-// real door faces, and in the hideout take and the intro the four of you line up at that frame before stepping out.
+// real door faces, and from the couch and the intro the four of you line up at that frame before stepping out.
 import { describe, expect, it } from 'vitest';
 import { STAGE, stageParts } from './stage3d';
-import { CREW_GAP, DoorSide, HIDEOUT_MS, INTRO_SHOTS, doorSide, doorSpot, hideoutFrame, introFrame } from './story';
+import { CREW_GAP, DoorSide, INTRO_SHOTS, RUN_PLACE, RUN_TAKES, doorSide, doorSpot, introFrame, runFrame } from './story';
 
 /** The door frame's centre on the floor, from the set's own geometry. */
 function frameAt(side: DoorSide): [number, number] {
@@ -33,11 +33,11 @@ describe('hideout door', () => {
         expect(Math.abs(across - f[1 - ax])).toBeLessThan(CREW_GAP);
         expect(doorSpot(side, i)[ax]).toBeLessThan(f[ax]);
       });
-      // The hideout take: everyone passes within half a cell of their spot at the frame on the way out.
+      // From the couch: everyone passes within half a cell of their spot at the frame on the way out.
       for (let i = 0; i < 4; i++) {
         const d = doorSpot(side, i);
         let best = Infinity;
-        for (let t = 0; t <= HIDEOUT_MS; t += 10) { const p = hideoutFrame(t, [[3, 3], [3, 3.6], [3.6, 3], [2.4, 3]], side).seats[i]; best = Math.min(best, Math.hypot(p.x - d[0], p.z - d[1])); }
+        for (let t = 0; t <= RUN_TAKES.couch.ms; t += 10) { const p = runFrame('couch', t, { ...RUN_PLACE, exits: [[3, 3], [3, 3.6], [3.6, 3], [2.4, 3]], side }).seats[i]; best = Math.min(best, Math.hypot(p.x - d[0], p.z - d[1])); }
         expect(best).toBeLessThan(0.5);
       }
     });

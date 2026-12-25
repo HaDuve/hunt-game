@@ -1,4 +1,4 @@
-// The opening's overlays (decisions 159, 162): the intro and the hideout play in the 3D world renderer, so all that sits
+// The opening's overlays (decisions 159, 162): the intro and a run's opening play in the 3D world renderer, so all that sits
 // on top here is the narrator's, the newsreader's and the corp's lines (the crew's are bubbles in the world, render.ts `drawStage`), the letterbox, the plan card, camera 7's lens and the buttons.
 import { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
@@ -44,13 +44,42 @@ function PlanCard({ ms, op, top, big }: { ms: number; op: number; top: number; b
 
 
 
-/** The hideout in the world renderer (decision 159): the room and what the crew say are the picture, so all that is left on
- *  top is a tap for the street and ⏭ to skip the whole opening. The game drives the shots and the end. */
-export function HideoutCaptions({ next, skip, insets }: { next: () => void; skip: () => void; insets: { top: number; bottom: number } }) {
+type Said = { who: 'sub' | 'corp' | 'tv' | number; text: string; op: number };
+/** The line nobody in the picture says (the crew's are bubbles, render.ts `drawStage`): the corp's radio and the newsreader on
+ *  a red-edged plate with their name, the narrator on a plain one. */
+function LinePlate({ line, tv, bottom }: { line: Said | null; tv: string; bottom: number }) {
+  if (!line || typeof line.who === 'number') return null;
+  return (
+    <Animated.View key={line.text} pointerEvents="none" style={[{ position: 'absolute', left: 0, right: 0, bottom: u(64 + bottom), height: u(CAP), alignItems: 'center', justifyContent: 'center', paddingHorizontal: u(22), zIndex: 2 }, fadeIn(200)]}>
+      {line.who !== 'sub' ? (
+        <View style={{ borderLeftWidth: 3, borderLeftColor: T.danger, backgroundColor: A.black(0.7), paddingVertical: u(8), paddingHorizontal: u(14), borderRadius: u(4) }}>
+          <Text style={{ color: T.dangerSoft, ...monoFace('700'), fontSize: fsz('xs') }}>{line.who === 'tv' ? tv : t('CORP RADIO')}</Text>
+          <Text style={{ color: RAW.white, ...monoFace('700'), fontSize: fsz('lg') }}>{line.text}</Text>
+        </View>
+      ) : (
+        <View style={{ backgroundColor: A.black(0.55), paddingVertical: u(8), paddingHorizontal: u(14), borderRadius: u(8) }}>
+          <Text style={font('lg', '500', { color: RAW.white, lineHeight: u(24), textAlign: 'center', maxWidth: u(480) })}>{line.text}</Text>
+        </View>
+      )}
+    </Animated.View>
+  );
+}
+
+/** A run's opening in the world renderer (decisions 159, 213): the picture and what the crew say are the world, so what is left
+ *  on top is the corp's radio or the newsreader, a tap for the street and ⏭ to skip the whole opening. The game drives it. */
+export function OpeningCaptions({ now, next, skip, insets }: { now: () => (Said & { forecast: boolean }) | null; next: () => void; skip: () => void; insets: { top: number; bottom: number } }) {
+  const [line, setLine] = useState<ReturnType<typeof now>>(null);
+  useEffect(() => {
+    let raf = 0;
+    const tick = () => { setLine((p) => { const n = now(); return p?.text === n?.text ? p : n; }); raf = requestAnimationFrame(tick); };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
       {/* Tap anywhere for the street, as before; the skip button sits above it. */}
       <Press noFocus accessibilityLabel={t('Next')} onPress={next} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} />
+      <LinePlate line={line} tv={line?.forecast ? t('CRIME FORECAST') : t('CORP NEWS')} bottom={insets.bottom} />
       <SkipBtn top={14 + insets.top} onSkip={skip} autoFocus />
     </View>
   );
@@ -60,7 +89,7 @@ export function HideoutCaptions({ next, skip, insets }: { next: () => void; skip
  *  the subtitle, the news or the corp's radio, the letterbox bars, the progress ticks, camera 7's lens (CAM 07, REC, scan lines; the lock box is drawn with the world, render.ts `drawStage`) and the two buttons.
  *  Tap or ▸ for the next shot, ⏭ to leave. */
 export function IntroShots({ now, next, skip, insets }: {
-  now: () => { id: string; shot: number; ms: number; count: number; line: { who: 'sub' | 'corp' | 'tv' | number; text: string; op: number } | null; alarm: boolean; plan: number } | null;
+  now: () => { id: string; shot: number; ms: number; count: number; line: Said | null; alarm: boolean; plan: number } | null;
   next: () => void; skip: () => void; insets: { top: number; bottom: number };
 }) {
   const [f, setF] = useState<ReturnType<typeof now>>(null);
@@ -91,20 +120,7 @@ export function IntroShots({ now, next, skip, insets }: {
         </View>
       ) : null}
       {f.id === 'plan' ? <PlanCard ms={f.ms} op={f.plan} top={height * 0.07 + 24 + insets.top} big={width >= 700} /> : null}
-      {f.line && typeof f.line.who !== 'number' ? (
-        <Animated.View key={f.line.text} pointerEvents="none" style={[{ position: 'absolute', left: 0, right: 0, bottom: u(64 + insets.bottom), height: u(CAP), alignItems: 'center', justifyContent: 'center', paddingHorizontal: u(22), zIndex: 2 }, fadeIn(200)]}>
-          {f.line.who !== 'sub' ? (
-            <View style={{ borderLeftWidth: 3, borderLeftColor: T.danger, backgroundColor: A.black(0.7), paddingVertical: u(8), paddingHorizontal: u(14), borderRadius: u(4) }}>
-              <Text style={{ color: T.dangerSoft, ...monoFace('700'), fontSize: fsz('xs') }}>{f.line.who === 'tv' ? t('CRIME FORECAST') : t('CORP RADIO')}</Text>
-              <Text style={{ color: RAW.white, ...monoFace('700'), fontSize: fsz('lg') }}>{f.line.text}</Text>
-            </View>
-          ) : (
-            <View style={{ backgroundColor: A.black(0.55), paddingVertical: u(8), paddingHorizontal: u(14), borderRadius: u(8) }}>
-              <Text style={font('lg', '500', { color: RAW.white, lineHeight: u(24), textAlign: 'center', maxWidth: u(480) })}>{f.line.text}</Text>
-            </View>
-          )}
-        </Animated.View>
-      ) : null}
+      <LinePlate line={f.line} tv={t('CRIME FORECAST')} bottom={insets.bottom} />
       <View pointerEvents="none" style={{ position: 'absolute', bottom: u(26 + insets.bottom), left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: u(6), zIndex: 2 }}>
         {Array.from({ length: f.count }, (_, k) => <View key={k} style={{ width: u(22), height: u(3), borderRadius: u(1), backgroundColor: k < f.shot ? T.ink : k === f.shot ? T.amber : A.white(0.22) }} />)}
       </View>

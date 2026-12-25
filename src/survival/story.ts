@@ -9,62 +9,59 @@ export const esc = (tm: string) => tm.replace(/[&<>"]/g, (c) => ({ '&': '&amp;',
 const HACKER = '#d42bb8';
 
 // ---------- the crew (decision 154) ----------
-/** Every run starts in the crew's hideout, in front of the corp's channel. On the first night its crime forecast, which is
- *  never wrong, named the four of you; the corp rigs it, and has been trying to make that one come true ever since. The first
- *  intro tells that; a run's opening only shows today's headline, which is about your last run, and two lines on it. */
+/** How a run opens, by how the last one ended (the first intro tells how it all began). */
 export type RunScene = 'first' | 'caught' | 'nemesis' | 'collapsed' | 'won' | 'last' | 'again' | 'plain';
-/** What is on the big screen: whose picture it is (the crew's own hack, the crime forecast or the news), two rows of headline
- *  (both empty: only faces, big), a time, whose faces are next to it (all four, only you, nobody), and
- *  whether it flashes. */
-export type News = { channel: 'hack' | 'forecast' | 'news'; head: [string, string]; faces: 'all' | 'you' | 'none'; time: string; hit: boolean };
-/** Each scene's headline. It says what happened, so the crew never has to explain it. `{0}` is the hunter who knows your face. */
-export const RUN_NEWS: Record<RunScene, Pick<News, 'head' | 'faces'> & { channel?: News['channel'] }> = localize({
-  first: { channel: 'forecast', head: ['4 HACKERS WILL', 'BE CAUGHT TODAY'], faces: 'none' },
-  caught: { head: ['HACKER ESCAPES', 'FROM CORP VAN'], faces: 'you' },
-  nemesis: { head: ['HUNTER {0}:', '"I WANT REVENGE"'], faces: 'none' },
-  collapsed: { head: ['HACKER FAINTS', 'IN THE STREET'], faces: 'you' },
-  won: { head: ['EVIDENCE LEAKS', 'CORP: "ALL FAKE"'], faces: 'none' },
-  last: { head: ['SECOND LEAK', 'CORP IN PANIC'], faces: 'none' },
-  again: { head: ['CORP IS BACK', 'WITH A NEW NAME'], faces: 'none' },
-  plain: { channel: 'forecast', head: ['4 HACKERS WILL', 'BE CAUGHT TODAY'], faces: 'none' },
+/** Where it opens. `van`: at night the crew stops the corp van you are in and breaks you out. `couch`: you wake up in the
+ *  hideout, where they carried you. `street`: a corp news drone hovers over the street, and the crew answers it. */
+export type RunSet = 'van' | 'couch' | 'street';
+export const RUN_SET: Record<RunScene, RunSet> = { first: 'street', caught: 'van', nemesis: 'van', collapsed: 'couch', won: 'street', last: 'street', again: 'street', plain: 'street' };
+/** What is on the corp's screen: whose picture it is (the crew's own hack, the crime forecast or the news), two rows of headline
+ *  (both empty: only faces, big), a time, whether the four faces are next to it, and whether it flashes. */
+export type News = { channel: 'hack' | 'forecast' | 'news'; head: [string, string]; faces: 'all' | 'none'; time: string; hit: boolean };
+/** The headline on the news drone, for the openings on the street. */
+export const RUN_NEWS: Partial<Record<RunScene, { head: [string, string]; channel: News['channel'] }>> = localize({
+  first: { channel: 'forecast', head: ['4 HACKERS WILL', 'BE CAUGHT TODAY'] },
+  won: { channel: 'news', head: ['LEAKED FILES', '"ALL FAKE"'] },
+  last: { channel: 'news', head: ['SECOND LEAK', 'CORP IN PANIC'] },
+  again: { channel: 'news', head: ['CORP IS BACK', 'WITH A NEW NAME'] },
+  plain: { channel: 'news', head: ['4 HACKERS', 'STILL FREE'] },
 });
-/** Each scene's exchanges: one asks or jabs, another turns it. Someone who has never seen the intro has to get every line from
- *  the headline alone. `{0}` is the hunter who knows your face. */
+/** Each scene's exchanges: the first line says what happened, the second what they do about it. Someone who has never seen the
+ *  intro has to get both from the picture. In the van the corp's radio speaks first, on the street the newsreader, at the couch
+ *  one of the crew; the crew always answers. `{0}` is the hunter who knows your face. */
 export const RUN_LINES: Record<RunScene, [string, string][]> = localize({
   /** Your first run, when the intro was skipped. */
-  first: [['The forecast says we lose.', 'Then we prove it wrong.']],
-  /** They caught you last time: you broke out and walk in now. The one scene where you answer. */
+  first: [['Four hackers will be caught today.', 'Then we prove it wrong.']],
+  /** They caught you last time. */
   caught: [
-    ["You're out already?", 'The van door was loose.'], ['We thought we lost you!', 'I ran the whole way back.'], ['Did you tell them anything?', 'Only my coffee order.'],
-    ['You escaped from a van?', 'It stopped at a red light.'], ['You made the headlines!', 'Did they use a good photo?'],
+    ['One hacker on board. Three to go.', 'We leave nobody behind. Come on!'], ['We have one. Now find the others.', "You found us. Let our friend go!"], ['One prisoner, headed for jail.', "Not tonight. Let's go home!"],
   ],
-  nemesis: [['{0} hates you.', 'I keep getting away.'], ['{0} knows your face now.', 'Then I keep my hood up.'], ['That hunter caught you once.', 'Once. Never again.']],
+  nemesis: [['{0} got one. Three to go.', 'Tell {0} we want our friend back!'], ['One prisoner, caught by {0}.', 'Not for long. Come with us!']],
   /** You ran dry last time. */
-  collapsed: [['You fainted on the street!', 'I forgot to drink.'], ['We had to carry you home.', 'Thanks. Water first today.'], ['When did you last eat?', 'What day is it?']],
+  collapsed: [['You collapsed. We carried you here.', "They still hunt us. Can you walk?"], ['We found you lying in the street.', 'Drink something. We have to go.'], ['You slept all night. Feeling better?', 'Good. Eat, and we go back out.']],
   /** You got a copy of the evidence out: one can be buried. */
-  won: [['They say our proof is fake.', 'Then we send more proof.'], ['Nobody believes one leak.', 'Then we leak it again.']],
+  won: [['The corp calls the leak a fake.', 'Then we send more proof.'], ['Nobody believes the leaked files.', 'Then we leak the files again.']],
   /** Two are out. */
-  last: [['One more leak ends them.', "So they'll hunt us harder."], ['They look scared.', 'Good. One more leak.']],
+  last: [['A second leak. The corp is in panic.', 'One more leak and we win.']],
   /** Your old crew, back for New Game+ (decision 151). */
-  again: [['I thought we beat them.', 'We did. One more time.'], ['New name, same hunters.', 'And the same four of us.']],
+  again: [['The corp is back with a new name.', 'Then we win again.']],
   /** Nothing to report (saves from before the last run was kept). */
-  plain: [['Same forecast as yesterday.', 'But here we are.']],
+  plain: [['The hackers got away again.', "They'll say that tomorrow too."]],
 });
 /** On the street, before the countdown: somebody counts you in. */
 export const CAMS_LINES = localize(['Ready? In three…', 'Hoods up. In three…', 'We split up in three…', 'Stay in the crowd. Three…', 'On my count. Three…', "Don't get caught. Three…"]);
 /** What a run's opening knows about the run before it. `old`: your old crew is back (New Game+). `copies`: how many got out. */
 export type RunPast = { runs: number; last?: 'win' | 'caught' | 'collapsed'; copies: number; old: boolean; nemesis?: string };
 /** This run's scene and lines, from its past and its seed (no dice of the game's): what matters most is said first. */
-export function runScene(seed: number, past: RunPast): { kind: RunScene; news: News; lines: [string, string, string]; answers: number; back: boolean } {
+export function runScene(seed: number, past: RunPast): { kind: RunScene; set: RunSet; news: News | null; lines: [string, string, string] } {
   const roll = (k: number, n: number) => (Math.abs(Math.imul(seed + k, 0x9e3779b1)) >>> 7) % n;
   const kind: RunScene = past.runs === 0 && !past.old ? 'first'
     : past.old && past.copies === 0 && past.last === 'win' ? 'again'
     : past.last === 'win' ? (past.copies >= 2 ? 'last' : 'won')
     : past.last === 'collapsed' ? 'collapsed'
     : past.last === 'caught' ? (past.nemesis && roll(5, 3) === 0 ? 'nemesis' : 'caught') : 'plain';
-  const [a, b] = RUN_LINES[kind][roll(1, RUN_LINES[kind].length)], fill = (x: string) => x.replace('{0}', past.nemesis ?? ''), { head, faces, channel = 'news' } = RUN_NEWS[kind];
-  // Caught or carried home: you come in through the door to the others at the screen.
-  return { kind, news: { channel, head: [fill(head[0]).toUpperCase(), head[1]], faces, time: '', hit: false }, answers: kind === 'caught' ? 1 : 2, lines: [fill(a), fill(b), CAMS_LINES[roll(3, CAMS_LINES.length)]], back: past.last === 'caught' || past.last === 'collapsed' };
+  const [a, b] = RUN_LINES[kind][roll(1, RUN_LINES[kind].length)], fill = (x: string) => x.replace('{0}', past.nemesis ?? ''), news = RUN_NEWS[kind];
+  return { kind, set: RUN_SET[kind], news: news ? { ...news, faces: 'none', time: '', hit: false } : null, lines: [fill(a), fill(b), CAMS_LINES[roll(3, CAMS_LINES.length)]] };
 }
 
 // ---------- one moving camera (intro rework) ----------
@@ -84,25 +81,8 @@ export function camAlong(keys: CamKey[], ms: number): { x: number; z: number; zo
   return { x: v[0], z: v[1], zoom: Math.exp(v[2]) };
 }
 
-// ---------- the hideout as one take (decision 159, intro rework) ----------
-/** The server room plays as one camera move in the world renderer (stage3d.ts), then the camera walks out into the street
- *  with no cut. Everything here is pure data of the clock `ms` since the hideout began; tests step through it.
- *  Local units are map cells with the origin at the spot just inside the door (`hideout.inside`). */
-export const HIDEOUT_MS = 4800;
-/** The beats of the take (named for what it is on; the camera never cuts between them). */
-export type HideoutShot = { id: 'headline' | 'answer' | 'off' | 'door'; from: number; to: number };
-export const HIDEOUT_SHOTS: HideoutShot[] = [
-  { id: 'headline', from: 0, to: 2350 }, { id: 'answer', from: 2350, to: 3250 }, { id: 'off', from: 3250, to: 3600 }, { id: 'door', from: 3600, to: HIDEOUT_MS },
-];
-/** When its two lines are up (the headline gets a moment alone first), and which seat says them: two of the crew, or you (seat 1) when it is you they ask (`answers`). */
-export const HIDEOUT_LINES: Omit<Line, 'text'>[] = [{ who: 0, at: 700, to: 2350 }, { who: 2, at: 2450, to: 4100 }];
-/** A run's opening as a script, for the check (cinescript.ts). */
-export const hideoutScript = (kind: RunScene, k = 0): Script => ({ name: `run:${kind}${k + 1}`, beats: [{ id: 'hideout', ms: HIDEOUT_MS, link: 'open', lines: HIDEOUT_LINES.map((l, i) => ({ ...l, text: RUN_LINES[kind][k][i] })) }] });
-/** The camera's keys, the other way round from the intro's: it opens close on the headline and pulls back to the people
- *  talking about it, then goes out of the door onto the street's opening camera (zoom 1.5, on the door). */
-export const HIDEOUT_CAM: CamKey[] = [
-  [0, -4.2, -6.1, 1.4], [1300, -4.1, -5.85, 1.32], [2900, -3.5, -4.9, 1.18], [3600, -2.6, -3.3, 1.3], [HIDEOUT_MS, 0, 0, 1.5],
-];
+// ---------- the crew and their room ----------
+/** Local units are map cells with the origin at the spot just inside the hideout's door (`hideout.inside`). */
 /** Where the four stand, left to right, behind the table (you are second). */
 export const HIDEOUT_SEATS: [number, number][] = [[-4.75, -4.5], [-3.85, -4.5], [-2.95, -4.5], [-2.05, -4.5]];
 /** The server-room table local cells: its drawn top and its height. stage3d draws it from this. */
@@ -191,52 +171,103 @@ export type DoorSide = 'e' | 's';
 export const doorSide = (f: [number, number] | null | undefined): DoorSide => (f && f[0] === 0 && f[1] > 0 ? 's' : 'e');
 /** Where seat k lines up at the door before stepping out: just inside it, one behind the other along the way out. */
 export const doorSpot = (side: DoorSide, k: number): [number, number] => { const d = 0.1 - k * CREW_GAP * 1.1; return side === 's' ? [0, d] : [d, 0]; };
-/** Where they end up when the shot is over: just inside the door (the game swaps in the real street spots). */
-export const HIDEOUT_EXITS: [number, number][] = [[0.5, -0.5], [0, 0], [0.5, 0.5], [-0.5, 0.5]];
-export type HideoutFrame = {
-  ms: number; shot: number; id: HideoutShot['id']; u: number;
+const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
+const easeIO = (x: number) => (x < 0.5 ? 2 * x * x : 1 - 2 * (1 - x) * (1 - x));
+
+// ---------- a run's opening as one take (decisions 159, 213) ----------
+type XZ = [number, number];
+/** One of the crew this frame. `alpha`: how solid (you are not there until the van opens), `lift`: how high off the floor
+ *  (cells), `yaw`: the way they lie, `act`: the clip they play (pose.ts). */
+export type RunSeat = { x: number; z: number; face: 1 | -1; moving: boolean; alpha?: number; lift?: number; yaw?: number; /** Their name shows out on the street too. */ tag?: boolean; act?: 'sleep' | null };
+/** Where it plays, relative to the origin: the four spots the street part starts from (seat order), the side the door is on,
+ *  the street outside it and the way the van comes down it (a unit step). */
+export type RunPlace = { exits: XZ[]; side: DoorSide; out: XZ; dir: XZ };
+export const RUN_PLACE: RunPlace = { exits: [[0.25, -0.25], [0, 0.25], [0, -0.25], [0.25, 0]], side: 'e', out: [2, 0], dir: [0, 1] };
+/** Each opening's length and when its two lines are up, by whom. */
+export const RUN_TAKES: Record<RunSet, { ms: number; lines: Omit<Line, 'text'>[] }> = {
+  van: { ms: 5800, lines: [{ who: 'corp', at: 200, to: 2150 }, { who: 2, at: 2350, to: 4300 }] },
+  couch: { ms: 6000, lines: [{ who: 0, at: 1000, to: 3050 }, { who: 2, at: 3200, to: 5200 }] },
+  street: { ms: 5200, lines: [{ who: 'tv', at: 400, to: 2450 }, { who: 2, at: 2600, to: 4300 }] },
+};
+/** A run's opening as a script, for the check (cinescript.ts). */
+export const runScript = (kind: RunScene, k = 0): Script => { const id = RUN_SET[kind], T = RUN_TAKES[id]; return { name: `run:${kind}${k + 1}`, beats: [{ id, ms: T.ms, link: 'open', lines: T.lines.map((l, i) => ({ ...l, text: RUN_LINES[kind][k][i] })) }] }; };
+/** The van: when it stands still, when its door flies open, when they all run for the hideout; how far it comes (cells) and
+ *  how far short of the crew it stops. */
+export const RUN_VAN = { stop: 2100, open: 2700, home: 4000, len: 4.5, short: 0.95 };
+/** The couch: it is dark until you open your eyes, then when you sit up, when everybody goes. You lie on it, then stand beside it; the others wait round you. */
+export const RUN_COUCH = { dark: 850, up: 3200, go: 4600, lie: [-5.5, 0.4] as XZ, stand: [-4.95, 0.5] as XZ, by: [[-4.9, -0.6], null, [-4.1, -0.5], [-3.3, -0.3]] as (XZ | null)[], lift: 0.28 };
+/** The news drone: how high it hovers over the hideout (cells), and when it flies off. */
+export const RUN_DRONE = { y: 2.3, off: 3200 };
+export type RunFrame = {
+  id: RunSet; ms: number;
   cam: { x: number; z: number; zoom: number };
-  /** The room flashes red (the intro's; a run never does). */
   alarm: boolean;
-  /** The big screen is on: today's headline (`runScene`), until somebody has had enough of it. */
-  tv: boolean;
-  /** 0..1 the crew heading for the door. */
-  leave: number;
-  seats: { x: number; z: number; face: 1 | -1; moving: boolean }[];
-  /** Who speaks (seat index) and how loud the bubble is, or null. Lines are `runScene`'s first two. */
-  say: { line: 0 | 1; seat: number; op: number } | null;
-  /** 0 the room stands, 1 it has sunk into the street under the camera. */
-  sink: number;
+  /** 0..1 the hideout's door is open, and 0 the room stands, 1 it has sunk into the street under the camera. */
+  leave: number; sink: number;
+  seats: RunSeat[];
+  /** The corp van: its middle, heading (radians, 0 along x), how solid it is, and its hazards once they have stopped it. */
+  van: { x: number; z: number; dir: number; alpha: number; hazard: boolean } | null;
+  /** The news drone: its middle and height (cells). */
+  drone: { x: number; z: number; y: number } | null;
+  /** How dark the picture is, 1 black: your eyes are shut. */
+  dark: number;
+  /** 0 the middle of the night, 1 the hour the run starts at. */
+  dawn: number;
+  /** Who speaks (`runScene`'s first two lines) and how solid the line is, or null. */
+  say: { line: 0 | 1; who: Line['who']; op: number } | null;
   /** The last frame: the street takes over. */
   done: boolean;
 };
-const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
-const easeIO = (x: number) => (x < 0.5 ? 2 * x * x : 1 - 2 * (1 - x) * (1 - x));
-/** The hideout at `ms`. `exits`: the four spots they leave to (seat order), relative to the origin. `back`: you only come in
- *  now (they had you, or you were carried home), to the three at the screen. */
-export function hideoutFrame(ms: number, exits: [number, number][] = HIDEOUT_EXITS, side: DoorSide = 'e', back = false): HideoutFrame {
-  const tm = Math.min(HIDEOUT_MS, Math.max(0, ms));
-  const shot = Math.max(0, HIDEOUT_SHOTS.findIndex((x) => tm < x.to));
-  const sh = HIDEOUT_SHOTS[tm >= HIDEOUT_MS ? HIDEOUT_SHOTS.length - 1 : shot], u = clamp01((tm - sh.from) / (sh.to - sh.from));
-  const cam = camAlong(HIDEOUT_CAM, tm);
-  const leave = easeIO(clamp01((tm - 3600) / 1200));
-  const seats = HIDEOUT_SEATS.map(([x, z], k) => {
-    if (back && k === 1 && leave <= 0) {
-      const w = easeIO(clamp01(tm / 2300)), p = alongRoute(routeAroundTable(doorSpot(side, 0), [x, z]), w);
-      return { x: p.x, z: p.z, face: (w < 1 ? (p.dx < 0 ? -1 : 1) : 1) as 1 | -1, moving: w > 0 && w < 1 };
-    }
-    // Round the table to the door, then out of it to their spot.
-    const w = clamp01(leave * 1.4 - k * 0.12), to = exits[k] ?? HIDEOUT_EXITS[k], p = alongRoute([...routeAroundTable([x, z], doorSpot(side, k)), to], w);
-    return { x: p.x, z: p.z, face: (w > 0 ? (p.dx < 0 ? -1 : 1) : k < 2 ? 1 : -1) as 1 | -1, moving: w > 0 && w < 1 };
-  });
-  const apart = separate(seats, CREW_GAP, tableBox());
-  const line = HIDEOUT_LINES.findIndex((l) => tm >= l.at && tm < l.to), L = HIDEOUT_LINES[line];
-  const say = L ? { line: line as 0 | 1, seat: L.who as number, op: clamp01(Math.min((tm - L.at) / 160, (L.to - tm) / 160)) } : null;
-  return {
-    ms: tm, shot: tm >= HIDEOUT_MS ? HIDEOUT_SHOTS.length - 1 : shot, id: sh.id, u, cam,
-    alarm: false, tv: tm < 3250, leave, seats: apart, say,
-    sink: sh.id === 'door' ? easeIO(clamp01((u - 0.4) / 0.55)) : 0, done: tm >= HIDEOUT_MS,
-  };
+/** A run's opening `set` at `ms`. Reduced motion: the camera holds still on the scene, then on the street. */
+export function runFrame(set: RunSet, ms: number, place: RunPlace = RUN_PLACE, reducedMotion = false): RunFrame {
+  const T = RUN_TAKES[set], tm = Math.min(T.ms, Math.max(0, ms)), { exits, side, out: O, dir: d } = place;
+  const li = T.lines.findIndex((l) => tm >= l.at && tm < l.to), L = T.lines[li];
+  const say = L ? { line: li as 0 | 1, who: L.who, op: clamp01(Math.min((tm - L.at) / 160, (L.to - tm) / 160)) } : null;
+  const f: RunFrame = { id: set, ms: tm, cam: { x: 0, z: 0, zoom: 1.5 }, alarm: false, leave: 1, sink: 1, seats: [], van: null, drone: null, dark: 0, dawn: 1, say, done: tm >= T.ms };
+  const walk = (r: XZ[], w: number, face: 1 | -1 = 1): RunSeat => { const p = alongRoute(r, w); return { x: p.x, z: p.z, face: w > 0 && w < 1 ? (p.dx < 0 ? -1 : 1) : face, moving: w > 0 && w < 1 }; };
+  let keys: CamKey[];
+  if (set === 'van') {
+    // `p`: across the street, on the side the camera looks from. The van keeps to the middle of the road.
+    const p: XZ = [Math.abs(d[1]), Math.abs(d[0])], at = (a: number, c: number): XZ => [O[0] + d[0] * a + p[0] * c, O[1] + d[1] * a + p[1] * c];
+    const u = clamp01(tm / RUN_VAN.stop), v = at(-RUN_VAN.short - RUN_VAN.len * (1 - u) * (1 - u), 0);
+    f.van = { x: v[0], z: v[1], dir: Math.atan2(d[1], d[0]), alpha: 1 - clamp01((tm - 4900) / 700), hazard: tm >= RUN_VAN.stop };
+    // They run out in front of it and stand there; you jump out of its side; then home, all together.
+    const block = [at(-0.12, -0.33), null, at(-0.12, 0.33), at(0.4, 0)], home = (k: number) => clamp01((tm - RUN_VAN.home - [0, 80, 160, 0][k]) / 1500);
+    f.seats = exits.map((e, k) => {
+      const b = block[k];
+      if (!b) {
+        const inn = at(-RUN_VAN.short, 0.05), side = at(-RUN_VAN.short, 0.36), w = easeIO(clamp01((tm - RUN_VAN.open) / 450));
+        return tm < RUN_VAN.home + 80 ? { ...walk([inn, side], w), alpha: clamp01((tm - RUN_VAN.open) / 200), tag: true } : walk([side, at(0, 0.3), O, e], home(k));
+      }
+      return tm < RUN_VAN.home ? walk([e, O, b], easeIO(clamp01((tm - 500 - k * 120) / 1150)), k ? -1 : 1) : walk([b, O, e], home(k));
+    });
+    f.dawn = easeIO(clamp01((tm - 4700) / 1100));
+    const s = at(-RUN_VAN.short / 2, 0), far = at(-RUN_VAN.short - RUN_VAN.len * 0.6, 0);
+    keys = [[0, far[0], far[1], 1.7], [RUN_VAN.stop, s[0], s[1], 2.4], [RUN_VAN.home, s[0], s[1], 2.6], [T.ms, 0, 0, 1.5]];
+  } else if (set === 'couch') {
+    const C = RUN_COUCH, lv = easeIO(clamp01((tm - C.go) / (T.ms - C.go)));
+    f.dark = 1 - easeIO(clamp01((tm - C.dark) / 600));
+    f.leave = lv; f.sink = easeIO(clamp01((tm - T.ms + 850) / 780));
+    f.seats = exits.map((e, k) => {
+      const b = C.by[k], w = clamp01(lv * 1.4 - k * 0.12);
+      if (b) return walk([b, doorSpot(side, k), e], w, k ? -1 : 1);
+      if (w > 0) return walk([C.stand, [-4.1, 0.15], doorSpot(side, k), e], w);
+      const s = easeIO(clamp01((tm - C.up - 300) / 500));
+      return { x: C.lie[0] + (C.stand[0] - C.lie[0]) * s, z: C.lie[1] + (C.stand[1] - C.lie[1]) * s, face: 1, moving: false, lift: C.lift * (1 - s), yaw: tm < C.up + 300 ? -Math.PI / 2 : undefined, act: tm < C.up ? 'sleep' : null };
+    });
+    keys = [[0, -4.8, -0.2, 2.05], [3000, -4.7, -0.35, 1.95], [C.go, -4.4, -0.5, 1.9], [T.ms, 0, 0, 1.5]];
+  } else {
+    // The drone hangs over the street and says its piece; from the open hideout under it the four of you answer; it flies off.
+    const o = easeIO(clamp01((tm - RUN_DRONE.off) / 1100)), y = RUN_DRONE.y + 2.4 * o, k = 1.1 * RUN_DRONE.y;
+    f.drone = { x: 0.4 + 3.4 * o, z: 0.4 - 3.4 * o, y };
+    f.seats = exits.map((e, i) => ({ x: e[0], z: e[1], face: i < 2 ? 1 : -1, moving: false }));
+    keys = [[0, 0.4 - k, 0.4 - k, 1.5], [1900, 0.4 - k * 0.85, 0.4 - k * 0.85, 1.45], [3200, -0.6, -0.6, 1.4], [T.ms, 0, 0, 1.5]];
+  }
+  f.cam = camAlong(keys, reducedMotion ? (tm < T.ms - 900 ? (set === 'van' ? RUN_VAN.home : 2600) : T.ms) : tm);
+  // Nobody stands inside anybody (you are not there until the van opens).
+  const here = f.seats.filter((q) => q.alpha !== 0), apart = separate(here, CREW_GAP, f.sink < 1 ? tableBox() : null);
+  f.seats = f.seats.map((q) => apart[here.indexOf(q)] ?? q);
+  return f;
 }
 
 // ---------- the intro as one take (decision 162, reworked) ----------
@@ -281,7 +312,8 @@ export const INTRO_CREW = [HACKER, '#2bb3d4', '#7fcf2b', '#d4a12b'];
 /** Where the street beats play: the four street spots (seat order) and where the hunters are, both relative to the origin. */
 export type IntroPlace = { exits: [number, number][]; hunt: [number, number]; side?: DoorSide };
 const INTRO_PLACE: IntroPlace = { exits: [[1.5, -1], [2, 0], [1.5, 1], [1, 0.5]], hunt: [4, 2], side: 'e' };
-export type IntroFrame = Pick<HideoutFrame, 'cam' | 'alarm' | 'leave' | 'seats' | 'sink'> & {
+export type IntroFrame = Pick<RunFrame, 'cam' | 'alarm' | 'leave' | 'sink'> & {
+  seats: { x: number; z: number; face: 1 | -1; moving: boolean }[];
   id: IntroBeat['id']; shot: number; ms: number; u: number;
   /** The big screen: the hack, the forecast, the news. */
   news: News;
