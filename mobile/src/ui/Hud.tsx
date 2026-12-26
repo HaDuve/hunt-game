@@ -5,6 +5,7 @@ import Animated from 'react-native-reanimated';
 import { CITY } from '../../../src/survival/city';
 import { CLUES, Need, lethalFor, SURVIVE_DAYS, clock, exitOpen, hour, outfitKnown, checksOn } from '../../../src/survival/sim';
 import { LOOK } from '../game/game';
+import { fmtLeft } from '../game/timeLeft';
 import { partState } from '../../../src/survival/street';
 import { useGame } from './useGame';
 import { A, DOLL, font, glass, needTone, r, RAW, T, tabular, type, u, useViewport, word } from './theme';
@@ -17,7 +18,6 @@ import { districtCard } from './MapHotspots';
 import { Cell, NeedTube, StarLamps, token, well } from './hudLook';
 import { N_, t, localize } from '../../../src/survival/i18n';
 
-const mmss = (m: number) => `${Math.floor(m)}:${String(Math.floor((m % 1) * 60)).padStart(2, '0')}`;
 
 export function Hud() {
   const h = useGame((g) => {
@@ -26,9 +26,9 @@ export function Hud() {
     const left = s.ping.next - s.t, fresh = !!s.ping.last && s.t - s.ping.last.t < 20;
     // Regeneration joker: the chip counts down your time off the grid instead (a calm green, no alarm).
     const off = (s.offGridUntil ?? 0) - s.t;
-    const ping = tail ? { cls: 'fired', icon: '👣', text: mmss(Math.max(0, tail.knownAt - s.t)) }
-      : off > 0 && !fresh ? { cls: 'calm', icon: '🔋', text: `${Math.floor(off / 60)}:${String(Math.floor(off % 60)).padStart(2, '0')}` }
-      : { cls: fresh ? 'fired' : s.ping.warned ? 'soon' : '', icon: '📡', text: fresh ? 'PING' : `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}` };
+    const ping = tail ? { cls: 'fired', icon: '👣', text: fmtLeft(tail.knownAt - s.t) }
+      : off > 0 && !fresh ? { cls: 'calm', icon: '🔋', text: fmtLeft(off) }
+      : { cls: fresh ? 'fired' : s.ping.warned ? 'soon' : '', icon: '📡', text: fresh ? 'PING' : fmtLeft(left) };
     const d = CITY[s.d];
     return {
       sun: hr >= 21 || hr < 6 ? 'moon' : hr >= 18 ? 'dusk' : hr < 8 ? 'dawn' : 'sun', time, exit: exitOpen(s),
@@ -123,7 +123,7 @@ export function Needs() {
     const one = (k: Need) => {
       const v = Math.round(Math.max(0, r.needs[k])), since = r.emptySince[k];
       const left = since !== null ? Math.max(0, lethalFor(s, k) - (s.t - since)) : 0;
-      return { v, empty: since !== null, timer: since !== null ? `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}` : '' };
+      return { v, empty: since !== null, timer: since !== null ? fmtLeft(left) : '' };
     };
     // What the step on the mark would fill (decision 209).
     const mk = g.shown(), pv = mk && mk.progress === null ? mk.step.preview : undefined;

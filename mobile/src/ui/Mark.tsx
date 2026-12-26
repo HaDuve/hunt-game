@@ -1,5 +1,6 @@
 // The one mark (decision 209): a pill on the thing you face that says what the next tap does. Icon, word, what you gain
-// (mint), what it may cost (red), and a dot for each step still to come. With a mouse it sits on what you point at, near or far. The edge says how the step looks to somebody who
+// (mint) when the word doesn't say it, what it may cost (red), plain facts (cream), and a dot for each step still to come
+// when there are at least two. With a mouse it sits on what you point at, near or far. The edge says how the step looks to somebody who
 // sees you: green cover, white neutral, amber odd, red a crime. The ring round the icon fills while a step is under way and breathes on one
 // that runs on. Taken, but still walking up to it: a light runs round the pill until it starts. In a chat it stays up, with
 // the hearts so far, what staying may bring and how close they are to walking off. Once they like you enough for something
@@ -11,7 +12,7 @@ import Svg, { Circle, Rect } from 'react-native-svg';
 import type { GameMark } from '../game/game';
 import { besideCard } from '../game/dayGoal';
 import type { Box } from '../../../src/survival/dollhouse/bubbles';
-import type { ChatNow, Seen } from '../../../src/survival/flow';
+import type { ChatNow, Note, Seen } from '../../../src/survival/flow';
 import { PAL } from '../../../src/survival/dollhouse/look';
 import { t } from '../../../src/survival/i18n';
 import { breathe, pop, shrinkIn } from './anim';
@@ -23,8 +24,8 @@ import { useGame, useGameObj } from './useGame';
 export const SEEN_TONE: Record<Seen, string> = { cover: T.mint, neutral: PAL.cream, odd: T.warn, crime: T.danger };
 const SIZE = 44, R = 20, L = 2 * Math.PI * R;
 
-export type MarkView = Pick<GameMark, 'left' | 'progress'> & { id: string; icon: string; word: string; gain: string; loss: string; seen: Seen; runs: boolean; going: boolean; chat: ChatNow | null; stay: { icon: string; word: string; gain: string; left: number | null } | null };
-export const viewOf = (m: GameMark): MarkView => ({ id: m.step.id, icon: m.step.icon, word: m.step.word, gain: m.step.gain, loss: m.step.loss, seen: m.step.seen, runs: !!m.step.runs, left: m.left, progress: m.progress, going: !!m.going, chat: m.chat ?? null, stay: m.stay ? { icon: m.stay.step.icon, word: m.stay.step.word, gain: m.stay.step.gain, left: m.stay.progress } : null });
+export type MarkView = Pick<GameMark, 'left' | 'progress'> & { id: string; icon: string; word: string; gain: string; loss: string; notes?: Note[]; seen: Seen; runs: boolean; going: boolean; chat: ChatNow | null; stay: { icon: string; word: string; gain: string; left: number | null } | null };
+export const viewOf = (m: GameMark): MarkView => ({ id: m.step.id, icon: m.step.icon, word: m.step.word, gain: m.step.gain, loss: m.step.loss, notes: m.step.notes, seen: m.step.seen, runs: !!m.step.runs, left: m.left, progress: m.progress, going: !!m.going, chat: m.chat ?? null, stay: m.stay ? { icon: m.stay.step.icon, word: m.stay.step.word, gain: m.stay.step.gain, left: m.stay.progress } : null });
 
 const ARect = Animated.createAnimatedComponent(Rect);
 /** The light that runs round the pill while you walk up to what you took: `w` x `h` is the pill, `rad` its corner. */
@@ -105,7 +106,7 @@ const BORDER = 2.5;
 export function MarkPill({ m, onPress }: { m: MarkView; onPress: () => void }) {
   const tone = SEEN_TONE[m.seen], pad = usePadPrompts();
   const p = m.progress, c = m.chat, rad = c ? u(26) : r.pill;
-  const says = [m.word, m.going && t('On the way'), m.gain && `+ ${m.gain}`, m.loss && `− ${m.loss}`, c?.stage, c?.on && c.next, c?.on && c.risk].filter(Boolean).join('. ');
+  const says = [m.word, m.going && t('On the way'), m.gain && `+ ${m.gain}`, m.loss && `− ${m.loss}`, ...(m.notes ?? []).map((n) => n.text), c?.stage, c?.on && c.next, c?.on && c.risk].filter(Boolean).join('. ');
   const [box, setBox] = useState({ w: 0, h: 0 });
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={says} onPress={onPress} hitSlop={6} focusable={false}
@@ -123,7 +124,13 @@ export function MarkPill({ m, onPress }: { m: MarkView; onPress: () => void }) {
           <Text numberOfLines={1} style={font('lg', '800', { color: RAW.white })}>{m.word}</Text>
           {m.gain ? <Text numberOfLines={2} style={font('sm', '700', { color: T.mint })}>{`+ ${m.gain}`}</Text> : null}
           {m.loss ? <Text numberOfLines={2} style={font('sm', '700', { color: T.dangerSoft })}>{`− ${m.loss}`}</Text> : null}
-          {m.left ? <View accessibilityLabel={t('{0} more after this', m.left)} style={{ flexDirection: 'row', gap: u(4), marginTop: u(3) }}>{Array.from({ length: Math.min(5, m.left) }, (_, i) => <View key={i} style={{ width: u(5), height: u(5), borderRadius: u(3), backgroundColor: A.white(0.6) }} />)}</View> : null}
+          {m.notes?.map((n) => (
+            <View key={n.text} style={{ flexDirection: 'row', alignItems: 'center', gap: u(4) }}>
+              {n.icon ? <Icon e={n.icon} size="xs" color={PAL.cream} /> : null}
+              <Text numberOfLines={2} style={font('sm', '700', { color: PAL.cream, flexShrink: 1 })}>{n.text}</Text>
+            </View>
+          ))}
+          {m.left > 1 ? <View accessibilityLabel={t('{0} more after this', m.left)} style={{ flexDirection: 'row', gap: u(4), marginTop: u(3) }}>{Array.from({ length: Math.min(5, m.left) }, (_, i) => <View key={i} style={{ width: u(5), height: u(5), borderRadius: u(3), backgroundColor: A.white(0.6) }} />)}</View> : null}
         </View>
       </View>
       {c ? <ChatStage c={c} offer={!!m.gain} /> : null}

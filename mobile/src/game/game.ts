@@ -347,7 +347,6 @@ export class Game {
   readonly cues: Presenter = new Presenter(this.presenterHost(), sfx);
   get bubbles() { return this.cues.bubbles; } set bubbles(v) { this.cues.bubbles = v; }
   get radio() { return this.cues.radio; } set radio(v) { this.cues.radio = v; }
-  get unread() { return this.cues.unread; } set unread(v) { this.cues.unread = v; }
   get beat() { return this.cues.beat; } set beat(v) { this.cues.beat = v; }
   /** What the new-day card covers, measured by the UI; null when it is away. The camera keeps you below it, action pills beside it. */
   dayCardBox: CardBox | null = null;
@@ -473,6 +472,8 @@ export class Game {
   paused() { return this.settingsOpen || this.controlsOpen || !!this.lvl || !!this.trade || this.leaveAsk || this.logOpen || this.jOpen || (this.mapOpen && !this.s.travel); }
   /** The run stands still: an overlay is open or the player pressed ❚❚. Holds everywhere, rides and nights included. */
   onHold() { return this.speed === 0 || this.paused(); }
+  /** You pressed ❚❚ on the street, and nothing else on screen says that time stands still. */
+  pausedOnStreet() { return this.started && this.screen === 'none' && this.speed === 0 && !this.paused() && !this.tip && !this.s.result && !this.s.travel; }
   setLayout(w: number, h: number, top: number, bottom: number) {
     this.view.w = w; this.view.h = h; this.layout = { top, bottom };
   }
@@ -1013,7 +1014,7 @@ export class Game {
     sfx.sfx('tap'); sfx.whoosh(0.8);
     this.emit();
   }
-  toggleLog() { if (this.lvl || this.trade) return; sfx.sfx('paper'); this.logOpen = !this.logOpen; this.unread = 0; this.mapOpen = false; this.emit(); }
+  toggleLog() { if (this.lvl || this.trade) return; sfx.sfx('paper'); this.logOpen = !this.logOpen; this.mapOpen = false; this.emit(); }
   closeLog() { this.logOpen = false; this.emit(); }
   toggleMap() { if (this.lvl || this.trade || this.s.travel) return; sfx.sfx('paper'); this.mapOpen = !this.mapOpen; this.logOpen = false; this.emit(); }
   closeMap() { if (!this.s.travel) { this.mapOpen = false; this.emit(); } }

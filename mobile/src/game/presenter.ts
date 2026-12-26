@@ -75,7 +75,6 @@ export class Presenter {
   private radioId = 0;
   /** New lines in the event log since it was last opened (the log button's badge). Lines are never shown over the street
    *  (QA round, Dec 2026): what matters floats up off the runner as a world cue (cues.ts). */
-  unread = 0;
   beat: Beat | null = null;
   /** The new-day card (day x/x and the day's goal) and the day waiting to be shown. It waits its turn behind a chat, a
    *  chase, sleep, a trip, a level-up or any menu, and while it is up the level-up and the headline beats wait behind it. */
@@ -241,7 +240,6 @@ export class Presenter {
       if (tm.who && tm.say && !this.host.s.result) this.say(tm.who, tm.say, now);
       this.toastSound(tm);
       if (!tm.text) continue; // a reaction: bubble only
-      if (!this.host.logOpen) this.unread++;
       // The log line itself stays in the log. A heard radio relay comes in over the radio flash; anything else that only
       // the line said floats up off the runner as a world cue.
       if (radioToast(tm.text)) { if (!this.radio && !this.host.s.result) this.radioRelay(tm.text); continue; }
@@ -365,7 +363,6 @@ export class Presenter {
     const tm = { t: this.host.s.t, text };
     this.seenToast.add(tm); this.host.s.toasts.push(tm);
     if (this.host.s.toasts.length > 30) this.host.s.toasts.shift();
-    if (!this.host.logOpen) this.unread++;
     this.cue(word, 'gold', splitLead(text).icon ?? undefined, true);
   }
   private reward(e: RpgFx, now: number) {

@@ -52,6 +52,24 @@ const attrs = (html: string, tag: string, attr: string) => [...html.matchAll(new
 const html2 = (html: string) => html.replace(/&quot;/g, '"').replace(/&amp;/g, '&');
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
 
+describe('the HUD audit: quick fixes', () => {
+  it('a safe crime and opening hours are plain lines, neither a cost nor a gain', async () => {
+    const { MarkPill } = await import('../src/ui/Mark');
+    const m = { id: 'picklock', icon: 'lock', word: 'Pick the lock', gain: '', loss: '', notes: [{ text: 'Closed till 16:00' }, { icon: 'hide', text: 'Nobody sees you' }], seen: 'crime' as const, runs: false, left: 1, progress: null, going: false, chat: null, stay: null };
+    const html = render(h(MarkPill, { m, onPress: () => {} }));
+    expect(text(html)).toContain('Closed till 16:00'); expect(text(html)).toContain('Nobody sees you');
+    expect(html).not.toMatch(/[+−] /); expect(html).not.toContain(T.dangerSoft); expect(html).not.toContain('more after this');
+  });
+  it('a paused street says so above the dock, and only then', async () => {
+    const { Dock } = await import('../src/ui/Dock');
+    deployed(); clk.advance(CINE.ms + 300, g); g.skipTips(); g.tip = null;
+    const dock = () => text(render(h(Dock, { frame: null })));
+    g.setSpeed(1); expect(dock()).not.toContain('Game paused');
+    g.setSpeed(0); expect(dock()).toContain('Game paused');
+    g.toggleLog(); expect(dock()).not.toContain('Game paused');
+  });
+});
+
 describe('the pill in a chat (owner, Dec 2026)', () => {
   const chat = { hearts: 1, stage: 'Warm', next: 'May give you a ride', spent: false, risk: 'Checks the time', last: false, on: true, beat: 0.5 };
   const base = { icon: 'chat', gain: '', loss: '', seen: 'cover' as const, runs: true, left: 0, progress: 0.5, going: false, chat, stay: null };

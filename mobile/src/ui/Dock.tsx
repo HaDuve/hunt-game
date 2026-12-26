@@ -15,7 +15,7 @@ import { jokerWait } from '../../../src/survival/sim';
 import { A, DOLL, font, glass, r, RAW, T, TOUCH, type, u, ut, word } from './theme';
 import { jglow, jtook, rise } from './anim';
 import { Icon } from './Icon';
-import { Btn, IconBtn, Kicker } from './kit';
+import { Btn, IconBtn, Kicker, Paused } from './kit';
 import { HR, hudKey, plate, stickCap, well } from './hudLook';
 import { t, localize } from '../../../src/survival/i18n';
 import { bare } from '../../../src/survival/street';
@@ -53,24 +53,26 @@ export function Dock({ frame }: { frame: DockFrame | null }) {
   );
 }
 
-/** While you stand paused (menu audit, 1): the way to Settings and out of the run, on a small plate over the dock, so the
+/** While you stand paused: the word for it, and (menu audit, 1) the way to Settings and out of the run, on a small plate over the dock, so the
  *  street stays readable and the dock keeps its height. */
 function PauseKeys() {
   const g = useGameObj();
-  const on = useGame((x) => x.canLeave());
-  if (!on) return null;
+  const ui = useGame((x) => ({ held: x.pausedOnStreet(), leave: x.canLeave() }));
+  if (!ui.held) return null;
   return (
-    <Animated.View style={[{ position: 'absolute', bottom: '100%', alignSelf: 'center', marginBottom: u(8), flexDirection: 'row', gap: u(8), padding: u(8), paddingBottom: u(10) }, DOLL ? plate() : [glass, { borderRadius: u(r.lg) }], rise(180)]}>
-      <View><Btn noFocus size="md" icon="gear" onPress={() => g.openSettings()}>{t('Settings')}</Btn><PadGlyph btn="select" size={16} style={{ position: 'absolute', bottom: u(-6), right: u(-6) }} /></View>
-      <View><Btn noFocus size="md" icon="🚪" onPress={() => g.askLeave()}>{t('Leave run')}</Btn><PadGlyph btn="b" size={16} style={{ position: 'absolute', bottom: u(-6), right: u(-6) }} /></View>
-    </Animated.View>
+    <View pointerEvents="box-none" style={{ position: 'absolute', bottom: '100%', left: 0, right: 0, alignItems: 'center', gap: u(8), marginBottom: u(8) }}>
+      <View pointerEvents="none"><Paused /></View>
+      {ui.leave ? <Animated.View style={[{ flexDirection: 'row', gap: u(8), padding: u(8), paddingBottom: u(10) }, DOLL ? plate() : [glass, { borderRadius: u(r.lg) }], rise(180)]}>
+        <View><Btn noFocus size="md" icon="gear" onPress={() => g.openSettings()}>{t('Settings')}</Btn><PadGlyph btn="select" size={16} style={{ position: 'absolute', bottom: u(-6), right: u(-6) }} /></View>
+        <View><Btn noFocus size="md" icon="🚪" onPress={() => g.askLeave()}>{t('Leave run')}</Btn><PadGlyph btn="b" size={16} style={{ position: 'absolute', bottom: u(-6), right: u(-6) }} /></View>
+      </Animated.View> : null}
+    </View>
   );
 }
 
 function LogTool() {
   const g = useGameObj();
-  const unread = useGame((x) => x.unread);
-  return <IconBtn noFocus icon="log" label={t('What happened')} tip={unread ? t('Log: {0} new', unread) : t('Log: what happened')} onPress={() => g.toggleLog()} badge={unread ? Math.min(9, unread) : null} size={TOUCH} pad="log" sound="none" />;
+  return <IconBtn noFocus icon="log" label={t('What happened')} tip={t('Log: what happened')} onPress={() => g.toggleLog()} size={TOUCH} pad="log" sound="none" />;
 }
 
 const SPEEDS = ['pause', 'play', 'fast'], SPEED_NAMES = localize(['Pause', 'Normal speed', 'Fast forward']);
