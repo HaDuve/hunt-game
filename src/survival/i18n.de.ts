@@ -203,7 +203,7 @@ export const DE: Record<string, string> = {
   "Friend": "Befreundet",
   "Loyal": "Loyal",
   "sure to share": "teilt sicher",
-  "won’t rat you out": "verpfeift dich nie",
+  "never tires of you": "wird dich nie leid",
   "a safe couch": "sichere Couch",
   "a ride to your pin": "Fahrt zum Pin",
   "{0}% to {1}: {2}": "{0}% auf {1}: {2}",

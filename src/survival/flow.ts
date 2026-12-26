@@ -87,7 +87,7 @@ export function chatNow(s: SimState, x: Thing): ChatNow | null {
   const names = [t('Stranger'), t('Warm'), t('Friend'), t('Loyal')], h = n.loyal ? 3 : Math.min(3, Math.max(0, n.affinity));
   const to = Math.min(3, h + heartsWon(s)), p = Math.round(chatChance(s, n) * 100), night = hour(s.t) >= 20 || hour(s.t) < 6;
   const perk = to === 1 ? (n.stock.food + n.stock.water > 0 ? t('sure to share') : '')
-    : to === 3 ? t('won’t rat you out')
+    : to === 3 ? t('never tires of you')
     : (n.bigAt ?? 0) > s.t ? '' : night ? (n.stock.couch > 0 ? t('a safe couch') : '') : n.role !== 'cleaner' ? t('a ride to your pin') : '';
   const spent = h === 3 && !mayGossip(s, n), sure = h === 3 || p >= 100;
   return {

@@ -244,7 +244,7 @@ describe('a chat keeps its mark (decision 216)', () => {
     n.affinity = 1; s.talk!.patience = 1;
     expect(chatNow(s, x)).toMatchObject({ stage: 'Warm', last: true, risk: 'One more no and they leave' });
     n.affinity = 2;
-    expect(chatNow(s, x)!.next).toBe('75% to Loyal: won’t rat you out');
+    expect(chatNow(s, x)!.next).toBe('75% to Loyal: never tires of you');
   });
 
   it('a loyal friend with no rumour left is not worth staying for', () => {
