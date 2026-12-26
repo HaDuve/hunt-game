@@ -1019,7 +1019,8 @@ function applyPerks(s: SimState, perks: PerkKey[]) {
 export function scheduleTarget(n: Npc, tm: number): Pos {
   const h = hour(tm);
   if (n.staff) return onShift(n, tm) ? n.staff.post : n.home;
-  if (n.bag && within(h, BAG.hours)) return n.bag[Math.floor(tm / 20 + n.id) % n.bag.length];
+  // Out with a bag; whoever lives far off packs up at eight, to be in bed by two.
+  if (n.bag && within(h, BAG.hours) && (h < 20 || dist(n.home, n.bag[0]) < 100)) return n.bag[Math.floor(tm / 20 + n.id) % n.bag.length];
   if (h < 7 || h >= 22) return n.home;
   const streets = CITY[n.district].streets;
   // Nobody waits in front of a closed door: they spend that time in the park, and in the evening they go home.
@@ -2614,11 +2615,9 @@ function handOutBags(s: SimState) {
     const spread = Array.from({ length: BAG.each }, (_, i) => S[Math.floor(hash3(s.rng0 % 100003, d, 740 + i) * S.length)]);
     const sites = [...start, ...near, ...spread].slice(0, Math.max(BAG.each, start.length + near.length));
     const free = ns.filter((n) => !n.staff && !n.fixer && !n.contact && !n.informant);
-    for (const at of sites) {
+    for (const [i, at] of sites.entries()) {
       if (!free.length) return;
-      // Whoever lives closest: the walk home after ten is short enough to be in bed by two.
-      const n = free.reduce((a, b) => (dist(b.home, at) < dist(a.home, at) ? b : a));
-      free.splice(free.indexOf(n), 1);
+      const n = free.splice(Math.floor(hash3(s.rng0 % 100003, d, 700 + i) * free.length), 1)[0];
       const by = CITY[d].streets.filter((p) => dist(p, at) < 2.5 * SCALE).slice(0, 4);
       n.bag = by.length ? by : [g.nearestWalkable(at)];
       const h = hour(s.t); if (within(h, BAG.hours)) { n.pos = inCell(s, g, n.bag[n.id % n.bag.length]); n.path = []; }
