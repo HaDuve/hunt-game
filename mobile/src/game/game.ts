@@ -88,6 +88,8 @@ export const CHASE_ZOOM = 1.25;
  *  `wide` for the opening, the ending and the title. `room`: how much of the width, or of the free height, a room takes.
  *  `ms`: how fast the camera and the dark follow. */
 export const CLOSE = { street: 1.55, roof: 0.75, wide: 1, room: 0.77, roomTall: 0.62, ms: 420 };
+/** How long the case file ignores the button that leaves it. */
+export const RESULT_GUARD_MS = 1000;
 /** Cinematic zoom (decision 78). */
 export const CINE = { start: 0.2, end: 2.4, ms: 2600 };
 export const DEPLOY = { lineup: 2100, step: 380, first: 700 };
@@ -473,6 +475,8 @@ export class Game {
   // ---------- camera ----------
   /** After GO (decision 154): the close-up eases back to the normal zoom while the clock already runs. */
   private relax: { from: number; t0: number } | null = null;
+  /** Reduced motion at the end of a run: every part of the camera jumps to where it would have eased. */
+  private camCut() { return this.reducedMotion && this.flags.ending; }
   private cineZoom(now: number) {
     if (!this.cine && this.relax) {
       const k = Math.min(1, (now - this.relax.t0) / BREAKOUT.relax);
@@ -491,7 +495,7 @@ export class Game {
   private chaseZoom(now: number) {
     const dt = Math.min(100, Math.max(0, now - this.chaseAt)); this.chaseAt = now;
     const want = inChase(this.s) && !this.s.result && !this.s.travel ? CHASE_ZOOM : 1;
-    this.chaseZ += (want - this.chaseZ) * Math.min(1, dt / (want > this.chaseZ ? 200 : 500));
+    this.chaseZ += (want - this.chaseZ) * (this.camCut() ? 1 : Math.min(1, dt / (want > this.chaseZ ? 200 : 500)));
     if (Math.abs(want - this.chaseZ) < 0.002) this.chaseZ = want; // settle exactly, so cached sprites are used again
     return this.chaseZ;
   }
@@ -513,7 +517,7 @@ export class Game {
     // Paused behind an overlay or the 📡 overview: the camera holds where it is.
     if (this.paused() || this.overview) return this.engageZ;
     const want = this.reducedMotion ? 1 : this.engageWant(now);
-    this.engageZ += (want - this.engageZ) * Math.min(1, dt / (want > this.engageZ ? ENGAGE_ZOOM.inMs : ENGAGE_ZOOM.outMs));
+    this.engageZ += (want - this.engageZ) * (this.camCut() ? 1 : Math.min(1, dt / (want > this.engageZ ? ENGAGE_ZOOM.inMs : ENGAGE_ZOOM.outMs)));
     if (Math.abs(want - this.engageZ) < 0.002) this.engageZ = want;
     return this.engageZ;
   }
@@ -531,7 +535,7 @@ export class Game {
   private closeCam(now: number) {
     const dt = Math.min(100, Math.max(0, now - this.closeAt)); this.closeAt = now;
     const s = this.s, play = this.started && !s.result && !this.breakout, up = play && (runnerLevel(s).h > 0 || !!s.scout), shot = !!this.departFx || !!this.arriveFx || !!s.travel, wide = this.overview?.phase === 'out';
-    const room = this.roomNow(), k = 1 - Math.exp(-dt / CLOSE.ms), to = (a: number, b: number) => { const n = a + (b - a) * k; return Math.abs(b - n) < 0.002 ? b : n; };
+    const room = this.roomNow(), k = this.camCut() ? 1 : 1 - Math.exp(-dt / CLOSE.ms), to = (a: number, b: number) => { const n = a + (b - a) * k; return Math.abs(b - n) < 0.002 ? b : n; };
     if (room) this.room = room;
     this.near = to(this.near, Math.log(!play ? CLOSE.wide : up ? CLOSE.roof : CLOSE.street));
     this.dark = to(this.dark, play && !up && !shot && !wide ? 1 : 0);
@@ -1003,8 +1007,7 @@ export class Game {
       case 'slots': if (this.erasing !== null) this.askErase(null); else this.closeSlots(); return true;
       case 'brief': if (this.aliasDraft !== null) this.cancelAlias(); else this.toTitle(); return true;
       case 'deploy': if (this.dropMap) this.backToHunters(); else if (this.hasLoadout()) this.backToLoadout(); else this.toTitle(); return true;
-      // A beat first: a Ⓑ still meant for the street never throws the case file away unread.
-      case 'result': if (bare(this.s)) return this.cant(); if (this.clk.now() > this.endAt + 1000) this.afterResult(); return true;
+      case 'result': if (bare(this.s)) return this.cant(); this.afterResult(); return true;
       case 'spoils': if (this.meta.offer) return this.cant(); this.nextRun(); return true;
       case 'finale': return this.cant();
     }
@@ -2151,7 +2154,9 @@ export class Game {
     if (finalePending(this.meta)) return 'finale';
     return this.meta.offer?.cards.length && this.meta.offer.picks ? 'pick' : 'next';
   }
-  afterResult() { if (finalePending(this.meta)) this.toFinale(); else this.toSpoils(); }
+  /** A beat first: a press still meant for the street (E, Enter, Ⓐ, Ⓑ, a tap) never throws the case file away unread. */
+  resultReady() { return this.clk.now() > this.endAt + RESULT_GUARD_MS; }
+  afterResult() { if (!this.resultReady()) return; if (finalePending(this.meta)) this.toFinale(); else this.toSpoils(); }
   /** The ending (decision 151): the story breaks. Shown until you start New Game+, even across a restart. */
   toFinale() {
     const m = this.meta;
@@ -2336,25 +2341,28 @@ export class Game {
   /** How a run ends (decision 88). */
   private ending(now: number) {
     const s = this.s, res = s.result!;
+    // Saved before the film plays: closing the game during it never loses the run.
+    this.settleRun();
     sfx.music('off'); sfx.lidRain(0);
-    this.radio = null;
+    // Only the city and its people stay on screen: the alarm, what was being said and the cards go (the world's own markers: View.over).
+    this.radio = null; this.alert = null; this.cues.clearForEnding();
     this.flags.chased = false; this.flags.starving = false;
     this.flags.ending = true; this.flags.endKind = res.kind;
     if (res.kind === 'caught') {
       // The freeze frame holds still, then the slow push-in starts (the run still ends when it always did).
       this.cine = { from: this.cineVal, to: CINE.end, t0: now + CATCH.freeze };
       const h = res.by !== undefined ? s.hunters.find((x) => x.id === res.by) : undefined;
-      // No everyday chatter over the arrest (playtest feedback): only the hunter's radio call, in corp colours.
-      this.bubbles = []; this.cues.saysLater.clear();
-      if (h) this.bubbles = [{ who: { kind: 'hunter', id: h.id }, say: catchLine(h, /dumpster/.test(res.text) ? 'dumpster' : 'grab'), until: now + CINE.ms + 2400, tone: 'catch', at: now }];
+      // No everyday chatter over the arrest (playtest feedback): only the hunter's radio call, in corp colours, gone when the headline lands.
+      if (h) this.bubbles = [{ who: { kind: 'hunter', id: h.id }, say: catchLine(h, /dumpster/.test(res.text) ? 'dumpster' : 'grab'), until: now + CATCH.freeze + CATCH.grade + CATCH.lock, tone: 'catch', at: now }];
       this.cues.beatCard('caughtby', h?.nemesis ? t('☠ Your nemesis') : t('Corp hunter'), 'CAUGHT', h ? t('by {0}', h.name) : '', h ? { app: h.app, nemesis: !!h.nemesis, name: h.name } : undefined);
       this.catchAt = now;
       sfx.sting(); this.later(() => sfx.buzz([80, 50, 200]), 450); this.later(() => sfx.slam(), CATCH.freeze + CATCH.grade + CATCH.lock);
     } else if (res.kind === 'win') {
       this.cine = { from: this.cineVal, to: 0.3, t0: now };
       this.flags.cinebars = true;
-      this.cues.pulseFx('white');
-      this.cues.beatCard('win', bare(s) ? t('Hidden in plain sight') : t('{0} days · {1} shards', SURVIVE_DAYS, CLUES), 'ESCAPED', '');
+      if (!this.reducedMotion) this.cues.pulseFx('white');
+      const tally = runTally(s);
+      this.cues.beatCard('win', bare(s) ? t('Hidden in plain sight') : t('{0} days · {1} shards', `${tally.days}/${SURVIVE_DAYS}`, `${tally.shards}/${CLUES}`), 'ESCAPED', '');
       sfx.fanfare(); sfx.whoosh(2.4); sfx.buzz([30, 60, 30, 60, 120, 60, 200]);
       // Then the score itself turns major and carries you through the debrief.
       this.later(() => { if (this.s.result?.kind === 'win') sfx.music('victory'); }, 4200);
@@ -2366,6 +2374,8 @@ export class Game {
       this.cues.beatCard('collapse', t('Your body gave out'), 'COLLAPSED', '');
       sfx.flatline(); sfx.buzz([100, 800, 100, 1200, 100]);
     }
+    // Reduced motion: a cut to the final framing instead of a push-in or a pull-back (`camCut` does the rest of the camera).
+    if (this.reducedMotion && this.cine) { this.cineVal = this.cine.to; this.cine = null; }
   }
 
   // ---------- loop ----------
@@ -2490,7 +2500,11 @@ export class Game {
     this.tradeFrame(now);
     // Busy states take turns: the next waiting screen (level-up, joker draft, ...) opens once nothing is busy.
     this.busy.pump(now, this.stageFree());
-    if (this.screen === 'none' && s.result && this.endAt && now >= this.endAt) { this.settleRun(); this.screen = 'result'; this.later(() => { sfx.slam(); sfx.buzz(60); }, 150); if (s.result.kind === 'win') this.later(() => sfx.chime(), 400); }
+    if (this.screen === 'none' && s.result && this.endAt && now >= this.endAt) {
+      this.screen = 'result';
+      // The headline already slammed in the film: the one new sound is the paper's, or the evidence copy's.
+      const won = s.result.kind === 'win'; this.later(() => (won ? sfx.chime() : sfx.sfx('paper')), 400);
+    }
     this.cues.updateToasts(now);
     this.dt = dtMs;
     // The HUD follows the clock and needs at 15 Hz; anything event-like (a toast, tip, card, overlay) shows the same frame.
@@ -2508,7 +2522,7 @@ export class Game {
     b.tw = this.tw(now);
     view.top = this.layout.top; view.bottom = this.layout.bottom;
     const want = clearOfCard((view.top + view.bottom) / 2 + b.tw * 0.18, this.dayCardBox?.bottom ?? 0, b.tw, view.bottom);
-    b.cy = b.cy ? b.cy + (want - b.cy) * Math.min(1, dtMs / 200) : want;
+    b.cy = b.cy ? b.cy + (want - b.cy) * (this.camCut() ? 1 : Math.min(1, dtMs / 200)) : want;
     // While leaving, the camera stays where you set off: the departure shot pulls back from there, not from where you'll arrive.
     const leaving = s.travel && (this.departFx || this.departSeen !== s.travel);
     const lv = s.travel ? null : runnerLevel(s);
@@ -2521,7 +2535,7 @@ export class Game {
       target.x += Math.sin(now / 9000) * 4.5; target.y += Math.cos(now / 11000) * 3.5;
       if (!this.cine) this.cineVal += (0.5 - this.cineVal) * Math.min(1, dtMs / 900);
     }
-    const k = Math.min(1, dtMs / 250);
+    const k = this.camCut() ? 1 : Math.min(1, dtMs / 250);
     if (!b.cam.x && !b.cam.y) b.cam = { ...view.cam };
     // Too far to pan: a cut. The scout drone's way back is flown, however far it went.
     const off = Math.hypot(target.x - b.cam.x, target.y - b.cam.y);
@@ -2673,6 +2687,7 @@ export class Game {
     // Edge arrows only once the run is on: over the title and briefing they sat on top of the logo.
     this.view.marks = this.started && !this.breakout;
     this.view.calm = this.reducedMotion;
+    this.view.over = !!this.s.result;
     this.view.stage = this.stageNow();
     this.view.scene = sceneFor(this.screen, this.started);
     const hv = this.hoverMark(now), mk = hv?.hover ? null : (hv ?? this.mark(now))?.on, wc = this.worldClock(now, this.dt);
