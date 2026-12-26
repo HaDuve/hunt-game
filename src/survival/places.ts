@@ -45,8 +45,8 @@ export const kindOf = (cell: string, block?: string): PlaceKind => (block === 'k
 
 /** A piece: what you do at it, where it stands (cell units: x0, y0, x1, y1, and its height in storeys) and where the back
  *  room rule leaves it: `self` still works in a closed room with nobody in it. `turned`: its box is measured along the way to
- *  the street (see `turn`), so it can stand in the front area by the door. `seat`: the point you use it from, when that is
- *  not simply the nearest free tile. */
+ *  the street (see `turn`), so it can stand in the front area by the door. `seat`: the point you use it from (measured
+ *  as its box is), when that is not simply the nearest free tile. */
 export type Piece = { verbs: readonly SpotVerb[]; box: readonly [number, number, number, number, number]; self?: boolean; turned?: boolean; seat?: readonly [number, number] };
 export type Box = readonly [number, number, number, number];
 /** A room and the front area before it are one space, two cells long: u runs from the back wall (0) through the front area
@@ -60,7 +60,8 @@ export function turnBox([u0, v0, u1, v1]: Box, f: Facing): [number, number, numb
 /** A piece's box from its room cell's corner, whichever way the door faces. */
 export const boxOf = (id: PieceId, f: Facing) => { const { box, turned } = PIECES[id], b: Box = [box[0], box[1], box[2], box[3]]; return turned ? turnBox(b, f) : b; };
 export const PIECES: Record<PieceId, Piece> = {
-  shelves: { verbs: ['browse'], box: [0.08, 0.08, 0.92, 0.22, 1] },
+  // Left of the counter, so neither it nor the clerk stands before you.
+  shelves: { verbs: ['browse'], box: [0.08, 0.08, 0.92, 0.22, 1], seat: [0.3, 0.34] },
   magazines: { verbs: ['browse'], box: [1.12, 0.07, 1.72, 0.22, 1], turned: true },
   tap: { verbs: ['tap'], box: [0.05, 0.32, 0.17, 0.52, 0.75], self: true },
   snacks: { verbs: ['snack'], box: [1.14, 0.07, 1.52, 0.22, 1], self: true, turned: true },
@@ -73,7 +74,7 @@ export const PIECES: Record<PieceId, Piece> = {
   trays: { verbs: ['trays'], box: [1.16, 0.08, 1.78, 0.26, 0.6], turned: true },
   jacket: { verbs: ['jacket'], box: [1.6, 0.1, 1.78, 0.28, 1.45], turned: true },
   floor: { verbs: ['crowd'], box: [0.62, 0.14, 1.94, 0.92, 0.1], turned: true, seat: [1.19, 0.5] },
-  restroom: { verbs: ['restroom'], box: [0.66, 0.04, 0.92, 0.1, 1.3], self: true },
+  restroom: { verbs: ['restroom'], box: [0.66, 0.04, 0.92, 0.1, 1.6], self: true },
   machine: { verbs: ['dryer'], box: [0.1, 0.08, 0.27, 0.25, 0.9], self: true },
   sink: { verbs: ['sink'], box: [0.05, 0.38, 0.18, 0.58, 0.75], self: true },
   bench: { verbs: ['sit', 'nap'], box: [1.14, 0.08, 1.64, 0.26, 0.5], self: true, turned: true, seat: [1.44, 0.19] },
@@ -84,40 +85,53 @@ export const PIECES: Record<PieceId, Piece> = {
   lectern: { verbs: ['jack'], box: [0.22, 0.68, 0.38, 0.86, 0.8], self: true, turned: true },
   computer: { verbs: ['jack'], box: [0.64, 0.05, 0.9, 0.17, 0.8], self: true },
   records: { verbs: ['records'], box: [0.64, 0.05, 0.9, 0.17, 0.8], self: true },
-  beds: { verbs: ['bed'], box: [0.1, 0.12, 0.45, 0.9, 0.4], self: true },
+  beds: { verbs: ['bed'], box: [0.1, 0.12, 0.55, 0.9, 0.4], self: true },
   clothes: { verbs: ['swap'], box: [0.1, 0.12, 0.45, 0.9, 0.4], self: true },
   soup: { verbs: ['soup'], box: [0.6, 0.3, 0.9, 0.5, 0.9] },
   water: { verbs: ['sink'], box: [1.14, 0.08, 1.36, 0.24, 0.9], self: true, turned: true },
 };
+/** The alarm panel on the tall wall by the street door: its middle, `y` in cells up. */
+export const ALARM_PANEL = { u: 1.88, v: 0.06, y: 0.3 };
 /** The window by the street. */
 const PANE: Box = [1.93, 0.06, 1.97, 0.36];
-const SHOP: Fit = { turned: [PANE, [1.14, 0.07, 1.52, 0.22], [1.68, 0.1, 1.8, 0.22], [1.2, 0.77, 1.62, 0.9]] };
-const CAFE: Fit = { turned: [PANE, [1.78, 0.1, 1.9, 0.28], [1.15, 0.07, 1.4, 0.2], [1.14, 0.78, 1.26, 0.9]] };
+/** What a guest does: dance, listen to a lecture, sit over a cup or with a book, sit, or stand at a shelf or a machine. */
+export type GuestAct = 'dance' | 'listen' | 'cup' | 'read' | 'sit' | 'browse';
+/** Where a guest is: along the way to the street like the front area, or (`cell`) in the room's own plain cell units like its
+ *  furniture. `to`: the point they look at, in the same units. */
+export type GuestSpot = readonly [number, number, GuestAct, { cell?: boolean; to: readonly [number, number] }?];
+/** Two at the first table; a café with a second table has two more. Nobody sits in the way to the restroom. */
+const TABLE: GuestSpot[] = [[0.82, 0.45, 'cup', { cell: true, to: [0.83, 0.3] }], [0.66, 0.31, 'cup', { cell: true, to: [0.83, 0.3] }]];
+const TABLES: GuestSpot[] = [...TABLE, [0.66, 0.75, 'cup', { cell: true, to: [0.83, 0.74] }], [0.82, 0.89, 'cup', { cell: true, to: [0.83, 0.74] }]];
+/** One at the long shelf, between you and the clerk. */
+const SHOPPER: GuestSpot = [0.56, 0.31, 'browse', { cell: true, to: [0.56, 0.1] }];
+const SHOP: Fit = { people: [SHOPPER, [1.6, 0.34, 'browse', { to: [1.6, 0.1] }]], turned: [PANE, [1.14, 0.07, 1.52, 0.22], [1.68, 0.1, 1.8, 0.22], [1.2, 0.77, 1.62, 0.9]] };
+const CAFE: Fit = { people: TABLES, turned: [PANE, [1.78, 0.1, 1.9, 0.28], [1.15, 0.07, 1.4, 0.2], [1.14, 0.78, 1.26, 0.9]] };
 /** What stands in a place besides its room's own furniture (props.ts INTERIOR): solid boxes in `turned` units. `room`
  *  replaces the room's own furniture (plain cell units). `people`: guests who are there while it is open, drawn and solid
- *  but nobody you can talk to: [u, v, what they do]. dollhouse/fronts.ts draws all of it. */
-export type Fit = { turned: readonly Box[]; room?: readonly Box[]; people?: readonly (readonly [number, number, 'dance' | 'listen'])[] };
+ *  but nobody you can talk to. dollhouse/fronts.ts draws all of it. */
+export type Fit = { turned: readonly Box[]; room?: readonly Box[]; people?: readonly GuestSpot[] };
 export const FITS: Record<PlaceKind, Fit> = {
   shop: SHOP, cornerShop: SHOP,
-  kiosk: { turned: [PANE, [1.12, 0.07, 1.72, 0.22], [1.5, 0.78, 1.62, 0.9]] },
-  ticketHall: { turned: [PANE, [1.14, 0.07, 1.36, 0.24], [1.5, 0.1, 1.84, 0.24], [1.6, 0.78, 1.72, 0.9]] },
-  arcade: { turned: [PANE, [1.14, 0.07, 1.34, 0.24], [1.44, 0.07, 1.64, 0.24], [1.7, 0.07, 1.88, 0.24], [1.3, 0.78, 1.7, 0.9]] },
+  kiosk: { people: [SHOPPER, [1.66, 0.34, 'browse', { to: [1.66, 0.1] }]], turned: [PANE, [1.12, 0.07, 1.72, 0.22], [1.5, 0.78, 1.62, 0.9]] },
+  ticketHall: { room: [[0.08, 0.08, 0.92, 0.22]], people: [SHOPPER, [1.6, 0.2, 'sit', { to: [1.6, 0.9] }]], turned: [PANE, [1.14, 0.07, 1.36, 0.24], [1.5, 0.1, 1.84, 0.24], [1.6, 0.78, 1.72, 0.9]] },
+  arcade: { room: [[0.08, 0.08, 0.92, 0.22]], people: [[1.54, 0.34, 'browse', { to: [1.54, 0.1] }], [1.79, 0.34, 'browse', { to: [1.79, 0.1] }]], turned: [PANE, [1.14, 0.07, 1.34, 0.24], [1.44, 0.07, 1.64, 0.24], [1.7, 0.07, 1.88, 0.24], [1.3, 0.78, 1.7, 0.9]] },
   cafe: CAFE, cafeIn: CAFE, coffeeKiosk: CAFE,
-  bakery: { turned: [PANE, [1.14, 0.07, 1.66, 0.22], [1.2, 0.78, 1.5, 0.9]] },
-  lobbyBar: { turned: [PANE, [1.14, 0.1, 1.34, 0.3], [1.42, 0.14, 1.5, 0.24], [1.62, 0.12, 1.76, 0.26], [1.14, 0.78, 1.26, 0.9]] },
-  foodHall: { turned: [PANE, [1.16, 0.08, 1.78, 0.26], [1.5, 0.78, 1.62, 0.9]] },
+  bakery: { people: TABLE, turned: [PANE, [1.14, 0.07, 1.66, 0.22], [1.2, 0.78, 1.5, 0.9]] },
+  lobbyBar: { people: TABLE, turned: [PANE, [1.14, 0.1, 1.34, 0.3], [1.42, 0.14, 1.5, 0.24], [1.62, 0.12, 1.76, 0.26], [1.14, 0.78, 1.26, 0.9]] },
+  // The cook stands between the wall and the counter with the trays.
+  foodHall: { room: [[0.08, 0.1, 0.2, 0.9], [0.26, 0.3, 0.5, 0.38], [0.67, 0.22, 0.83, 0.38], [0.67, 0.62, 0.83, 0.78]], people: TABLE, turned: [PANE, [1.16, 0.08, 1.78, 0.26], [1.5, 0.78, 1.62, 0.9]] },
   club: {
     room: [[0.08, 0.1, 0.2, 0.9]], turned: [[1.64, 0.07, 1.92, 0.33]],
     people: [[0.81, 0.69, 'dance'], [1.06, 0.31, 'dance'], [1.31, 0.19, 'dance'], [1.44, 0.34, 'dance'], [1.06, 0.81, 'dance'], [1.36, 0.7, 'dance'], [1.62, 0.82, 'dance'], [1.81, 0.68, 'dance']],
   },
-  library: { turned: [PANE, [1.16, 0.06, 1.46, 0.2], [1.6, 0.1, 1.8, 0.26], [1.25, 0.78, 1.6, 0.9]] },
+  library: { people: [[0.62, 0.8, 'read', { cell: true, to: [0.9, 0.95] }], [1.7, 0.2, 'read', { to: [1.7, 0.9] }]], turned: [PANE, [1.16, 0.06, 1.46, 0.2], [1.6, 0.1, 1.8, 0.26], [1.25, 0.78, 1.6, 0.9]] },
   // Four rows of desks and benches facing the screen on the back wall, the aisle along the low side.
   lectureHall: {
     room: [], turned: [PANE, [0.22, 0.68, 0.36, 0.86], [0.5, 0.1, 0.6, 0.62], [0.64, 0.1, 0.74, 0.62], [0.92, 0.1, 0.98, 0.62], [1.03, 0.1, 1.12, 0.62], [1.28, 0.1, 1.34, 0.62], [1.4, 0.1, 1.48, 0.62], [1.66, 0.1, 1.72, 0.62], [1.76, 0.1, 1.88, 0.4]],
     people: [[0.69, 0.18, 'listen'], [0.69, 0.4, 'listen'], [1.07, 0.18, 'listen'], [1.07, 0.55, 'listen'], [1.44, 0.3, 'listen'], [1.44, 0.53, 'listen'], [1.81, 0.19, 'listen'], [1.81, 0.36, 'listen']],
   },
-  courthouse: { turned: [PANE, [1.16, 0.06, 1.46, 0.2], [1.56, 0.1, 1.86, 0.24], [1.2, 0.78, 1.32, 0.9]] },
-  laundromat: { turned: [PANE, [1.16, 0.1, 1.35, 0.24], [1.5, 0.1, 1.62, 0.24], [1.7, 0.07, 1.88, 0.24], [1.3, 0.78, 1.62, 0.9]] },
+  courthouse: { room: [[0.08, 0.12, 0.22, 0.9], [0.45, 0.4, 0.85, 0.62]], people: [[1.63, 0.2, 'sit', { to: [1.63, 0.9] }], [1.8, 0.2, 'read', { to: [1.8, 0.9] }]], turned: [PANE, [1.16, 0.06, 1.46, 0.2], [1.56, 0.1, 1.86, 0.24], [1.2, 0.78, 1.32, 0.9]] },
+  laundromat: { people: [[1.24, 0.19, 'sit', { to: [1.24, 0.9] }], [0.72, 0.34, 'browse', { cell: true, to: [0.72, 0.1] }]], turned: [PANE, [1.16, 0.1, 1.35, 0.24], [1.5, 0.1, 1.62, 0.24], [1.7, 0.07, 1.88, 0.24], [1.3, 0.78, 1.62, 0.9]] },
   shelter: { turned: [PANE, [1.14, 0.08, 1.36, 0.24], [1.5, 0.08, 1.84, 0.26], [1.2, 0.78, 1.45, 0.9]] },
   soupKitchen: { turned: [PANE, [1.14, 0.08, 1.36, 0.24], [1.5, 0.1, 1.86, 0.26], [1.2, 0.78, 1.6, 0.9]] },
 };

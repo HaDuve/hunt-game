@@ -53,7 +53,7 @@ const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '
 
 describe('the pill in a chat (owner, Dec 2026)', () => {
   const chat = { hearts: 1, stage: 'Warm', next: 'May give you a ride', spent: false, risk: 'Checks the time', last: false, on: true, beat: 0.5 };
-  const base = { icon: 'chat', gain: '', loss: '', seen: 'cover' as const, runs: true, left: 0, progress: 0.5, going: false, chat };
+  const base = { icon: 'chat', gain: '', loss: '', seen: 'cover' as const, runs: true, left: 0, progress: 0.5, going: false, chat, stay: null };
   it('is one pill while you only talk; something to ask for opens beside it and the chat closes to a circle', async () => {
     const { MarkRow } = await import('../src/ui/Mark');
     const talk = text(render(h(MarkRow, { m: { ...base, id: 'talking', word: 'Chatting' }, onPress: () => {} })));
@@ -67,21 +67,36 @@ describe('the pill in a chat (owner, Dec 2026)', () => {
 
 describe('the debrief renders for every ending (#61)', () => {
   for (const kind of ['caught', 'win', 'collapsed'] as const) {
-    it(`${kind}: the case file renders with its headline and the CCTV figure in the tone's colour`, async () => {
+    it(`${kind}: the case file leads with what CAM 07 sees, then the one card, the score line and the folded case file`, async () => {
       const { Result } = await import('../src/ui/Covers');
       ended(kind);
-      const html = render(h(Result, { insets }));
-      const tone = DEBRIEF_TONE[kind];
-      expect(text(html)).toContain(g.debrief()!.heading);
-      expect(html).toContain(`${tone.tag}`);
-      // The freeze frame asks for a full-length security-camera portrait of you, lit in the tone's colour.
-      const [fig] = [...html.matchAll(/<portrait\b([^>]*)>/g)].map((m) => m[1]);
-      expect(fig).toContain('cctv="true"'); expect(fig).toContain('full="true"');
-      expect(fig).toContain(`rim="${T[tone.light]}"`);
-      // The headline slam is in the meaning's colour: danger red for caught, mint for escaped, never amber.
+      const html = render(h(Result, { insets })), said = text(html), d = g.debrief()!, tone = DEBRIEF_TONE[kind];
       expect(html).toContain(T[tone.light]);
+      const order = [tone.mark, d.heading, ...(kind === 'win' ? ['Stop the corporation'] : []), d.card.title, ' days', 'Full case file'].map((x) => said.indexOf(x));
+      expect(order).not.toContain(-1); expect(order).toEqual([...order].sort((a, b) => a - b));
+      // Folded: the numbers behind it are not on the page.
+      expect(said).not.toContain('Times spotted');
+      const figs = [...html.matchAll(/<portrait\b([^>]*)>/g)].map((m) => m[1]);
+      if (kind === 'win') { expect(figs).toEqual([]); return; } // it lost you
+      expect(figs[0]).toContain('cctv="true"'); expect(figs[0]).toContain(`rim="${T[tone.light]}"`);
+      expect(figs).toHaveLength(kind === 'caught' ? 2 : 1);
+      if (kind === 'caught') { expect(figs[1]).toContain('look="hunter"'); expect(said).toContain(`by ${g.s.hunters[0].name}`); }
     });
   }
+  it('in German no English is left on the case file, and numbers are written the German way', async () => {
+    const { Result } = await import('../src/ui/Covers');
+    g.setLanguage('de');
+    try {
+      for (const [kind, word, stamp] of [['caught', 'GEFASST', 'VERHAFTET'], ['win', 'ENTKOMMEN', 'KEIN ZIEL'], ['collapsed', 'KOLLABIERT', 'AM BODEN']] as const) {
+        beforeEachGame(); g.setLanguage('de'); ended(kind);
+        g.standing = { ...g.standing!, entry: { ...g.standing!.entry, score: 6009 } };
+        const said = text(render(h(Result, { insets })));
+        for (const w of [word, stamp, '6.009', 'Tage']) expect(said).toContain(w);
+        expect(said.match(/\b(the|you|your|and|CAUGHT|ESCAPED|COLLAPSED|ARRESTED|TARGET|DOWN|SCORE|days|by)\b/)?.[0] ?? null).toBe(null);
+        expect(g.beat?.title ?? word).toBe(word);
+      }
+    } finally { g.setLanguage('en'); }
+  });
   it('the caught tone is the danger red, escaped mint, collapsed muted', () => {
     expect(T[DEBRIEF_TONE.caught.light]).toBe(T.danger); expect(T[DEBRIEF_TONE.win.light]).toBe(T.mint); expect(T[DEBRIEF_TONE.collapsed.light]).toBe(T.muted);
   });

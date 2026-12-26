@@ -9,7 +9,7 @@ import { Press } from './focus';
 import { ToolGlyph } from './glyphs';
 import Animated from 'react-native-reanimated';
 import { useGame, useGameObj } from './useGame';
-import { STREET_TIPS, TIPS } from '../game/game';
+import { tipFor } from '../game/game';
 import { finePointerNow } from './pointerMode';
 import { jokerWait } from '../../../src/survival/sim';
 import { A, DOLL, font, glass, r, RAW, T, TOUCH, type, u, ut, word } from './theme';
@@ -115,8 +115,7 @@ function JokerButton() {
 function TipCard() {
   const g = useGameObj();
   const key = useGame((x) => x.tip?.key ?? '');
-  const test = useGame((x) => bare(x.s));
-  const tm = (test ? STREET_TIPS : TIPS)[key];
+  const tm = tipFor(key);
   // A mouse moves with the left button and uses things with the right (QA round 7).
   const mouse = useGame((x) => x.controlMode === 'mouse' && (x.lastPointer === 'mouse' || (!x.lastPointer && finePointerNow())));
   if (!tm) return null;

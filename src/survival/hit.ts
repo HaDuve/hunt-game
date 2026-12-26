@@ -11,7 +11,7 @@ import { type Facing, PIECES, PLACES, ROOM_SPOTS, type PieceId, type PlaceKind, 
 import { type Roofs, cableAt } from './roofs';
 import { type View, propBoxes, toScreen, wallStands } from './render';
 import { dollhouse } from './dollhouse/look';
-import { type Badge, type Loops, ladderOutline, mastOutline, propOutline } from './dollhouse/outline';
+import { type Badge, type Loops, ladderOutline, mastOutline, pieceOutline, propOutline } from './dollhouse/outline';
 
 /** A box in cell units on the ground, `b` and `h` its base and height in stories (the same as render.ts `box`). */
 export type HitBox = { x0: number; y0: number; x1: number; y1: number; b: number; h: number };
@@ -121,7 +121,7 @@ export function clueObject(at: Pos): HitObj {
 export function roomObjects(spot: string, kind: PlaceKind, x: number, y: number, f: Facing): HitObj[] {
   return PLACES[kind].pieces.map((piece) => {
     const [x0, y0, x1, y1] = boxOf(piece, f), h = PIECES[piece].box[4];
-    return { spot, piece, p: cellTile(x, y), level: 'street', island: -1, parts: [corners({ x0: x + x0, x1: x + x1, y0: y + y0, y1: y + y1, b: 0, h })], depth: x + y + 1 + (x1 + y1) / 4 };
+    return { spot, piece, p: cellTile(x, y), level: 'street', island: -1, parts: [corners({ x0: x + x0, x1: x + x1, y0: y + y0, y1: y + y1, b: 0, h })], depth: x + y + (x0 + x1 + y0 + y1) / 2, art: () => ({ at: { x, y, z: 0 }, loops: pieceOutline(x, y, piece, f) }) };
   });
 }
 /** The one laundry bag on a laundromat's floor (dollhouse/toys.ts `laundry`). */
@@ -152,6 +152,7 @@ export function hull(pts: XY[]): XY[] {
 export const silhouette = (v: View, o: HitObj): XY[][] => {
   if (!o.art || !dollhouse()) return hulls(v, o);
   const { at, loops } = o.art(), p = project(v, at);
+  if (!loops.length) return hulls(v, o);
   return loops.map((l) => l.map((q) => ({ x: p.x + q.x * v.tw, y: p.y + q.y * v.tw })));
 };
 const hulls = (v: View, o: HitObj): XY[][] => o.parts.map((part) => hull(part.map((q) => project(v, q))));

@@ -11,7 +11,7 @@ import { t, N_, localize } from './i18n';
 // ---------- looks ----------
 /** How a person looks: indices into the renderer's palettes, plus hair length. */
 export type Appearance = { skin: number; hair: number; len: 0 | 1 | 2 | 3; beard: boolean; /** Hunters: their kit (cast.ts HUNTER_KITS). */ kit?: number;
-  /** A woman, or a man (goes with the name). */ fem?: boolean; /** Where they work, if they run a place: a room (places.ts) or `server`. Their uniform. */ work?: string };
+  /** A woman, or a man (goes with the name). */ fem?: boolean; /** Where they work, if they run a place: a room (places.ts) or `server`. Their uniform. `guest`: out for the evening, no work gear. */ work?: string };
 export const SKIN_N = 6, HAIR_N = 8;
 export const HAIR_LEN = ['shaved', 'short', 'shoulder-length', 'long'] as const;
 export const HAIR_NAME = ['black', 'brown', 'blond', 'jet-black', 'grey', 'auburn', 'platinum', 'red'] as const;

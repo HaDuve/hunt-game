@@ -6,7 +6,7 @@ import type { Pop } from './game';
 import { t, localize } from '../../../src/survival/i18n';
 
 /** `big`: boxed and held longer, for warnings and wins you must not miss. */
-export type Cue = { word: string; tone: Pop['tone']; big?: boolean };
+export type Cue = { word: string; tone: Pop['tone']; big?: boolean; /** Over whoever the line is about, not over you. */ there?: boolean };
 type Rule = [RegExp, Cue | ((m: RegExpMatchArray) => Cue)];
 
 const no = (word: string): Cue => ({ word, tone: 'bad' });
@@ -44,7 +44,9 @@ const RULES: Rule[] = localize([
   [/Nobody nearby to send a song|nobody is close enough to blind/u, no('NOBODY IN RANGE')],
 
   // ---- Danger you have to act on. ----
-  [/called it in!|called the corp on you/u, warn('CALLED IN')],
+  [/called it in!|called the corp on you/u, { ...warn('CALLED IN'), there: true }],
+  [/You are locked in/u, warn('LOCKED IN')],
+  [/alarm panel calls it in/u, warn('ALARM')],
   [/^👣 Followed!/u, warn('FOLLOWED')],
   [/^📡 Ping in|trips an alarm\. Ping in|traced the hack\. Ping in/u, warn('PING SOON')],
   [/^🛡️/u, warn('HUNTER INCOMING')],

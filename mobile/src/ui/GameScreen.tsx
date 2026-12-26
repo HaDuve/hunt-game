@@ -97,7 +97,7 @@ export function GameScreen() {
   const thumbsBottom = side ? ins.bottom + 8 : ins.bottom + 8 + toolsH + 6;
   const hudOut = !ui.started || ui.hide;
   const slide = (up: boolean) => ({ transform: [{ translateY: hudOut ? (up ? -200 : 300) : 0 }], opacity: hudOut ? 0 : 1, transitionProperty: ['transform', 'opacity'], transitionDuration: [600, 400], transitionTimingFunction: EASE_SNAP }) as never;
-  const ins2 = { top: ins.top, bottom: ins.bottom };
+  const ins2 = { top: ins.top, bottom: ins.bottom, left: ins.left, right: ins.right };
   return (
     <ScaleContext.Provider value={k}>
     <View style={{ flex: 1, backgroundColor: C.board, overflow: 'hidden' }} onTouchStart={Platform.OS === 'web' ? undefined : () => g.noteInput({ kind: 'touch' })}>

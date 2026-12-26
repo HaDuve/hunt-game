@@ -75,7 +75,7 @@ export class Profile {
   patchSettings(p: Partial<Settings>) { this.settings = { ...this.settings, ...p }; this.store.set(SETTINGS_KEY, JSON.stringify(this.settings)); }
   markIntroSeen() { this.introSeen = true; this.store.set(INTRO_KEY, '1'); }
   /** Forget the tips shown (replay tips, or a new player in a slot). */
-  clearTips() { this.tipsSeen.clear(); this.saveTips(); }
+  clearTips() { this.tipsSeen.clear(); this.saveTips(); this.streetTipsSeen.clear(); this.store.set(STREET_TIP_KEY, '[]'); }
 
   // ---------- alias (decision 131) ----------
   /** Deal a handle if there is none yet. */
