@@ -33,16 +33,19 @@ export const UI_MIN = 0.9, UI_MAX = 2, UI_STEP = 0.05;
 const UI_LEGACY: Record<string, number> = { small: 0.9, default: 1, large: 1.15, xl: 1.3 };
 /** A scale on the slider: clamped to the range and snapped to a step (so 1.15 stays 1.15, not 1.1500000001). */
 export const snapUi = (v: number): number => +(Math.round(Math.min(UI_MAX, Math.max(UI_MIN, v)) / UI_STEP) * UI_STEP).toFixed(2);
-const parseUi = (v: unknown): number => typeof v === 'number' && Number.isFinite(v) ? snapUi(v) : typeof v === 'string' && Object.hasOwn(UI_LEGACY, v) ? UI_LEGACY[v] : 1;
+/** The size a first start opens at, from the window (points): a big desktop or tablet window sits further away. It has to be wide
+ *  too, or a tall phone would count; a player's own choice is saved and wins. */
+export const startUi = (w: number, h: number): number => (h >= 1080 && w >= 1350 ? 1.5 : h >= 900 && w >= 1125 ? 1.25 : 1);
+const parseUi = (v: unknown, start: number): number => v === undefined ? start : typeof v === 'number' && Number.isFinite(v) ? snapUi(v) : typeof v === 'string' && Object.hasOwn(UI_LEGACY, v) ? UI_LEGACY[v] : 1;
 /** `ui`: the interface scale (1 = Default). `mode`: the control mode last used (see controlMode.ts), so the game opens the way you left it.
  *  `lang`: German or English (i18n.ts), the device's language until the player picks one. */
 export type Settings = { controls: Controls; ui: number; mode: ControlMode; lang: Lang };
-/** `finePointer`: the device has a mouse or trackpad, for the mode of a fresh install. */
-export const parseSettings = (raw: string | null, finePointer = false): Settings => {
+/** `finePointer`: the device has a mouse or trackpad, for the mode of a fresh install. `start`: its interface size (`startUi`). */
+export const parseSettings = (raw: string | null, finePointer = false, start = 1): Settings => {
   let o: Partial<Settings> = {};
   try { o = (JSON.parse(raw ?? '{}') ?? {}) as Partial<Settings>; } catch { /* a broken save: defaults */ }
   const controls: Controls = o.controls === 'thumbs' ? 'thumbs' : 'tap';
-  return { controls, ui: parseUi(o.ui), mode: isControlMode(o.mode) ? o.mode : defaultMode(controls, finePointer), lang: LANGS.includes(o.lang as Lang) ? o.lang as Lang : deviceLang() };
+  return { controls, ui: parseUi(o.ui, start), mode: isControlMode(o.mode) ? o.mode : defaultMode(controls, finePointer), lang: LANGS.includes(o.lang as Lang) ? o.lang as Lang : deviceLang() };
 };
 const parseTips = (raw: string | null): Set<string> => {
   try { return new Set<string>(JSON.parse(raw ?? '[]') as string[]); } catch { return new Set<string>(); }
@@ -68,12 +71,12 @@ export class Profile {
 
   /** How often each right-thumb swipe has been used: a way used `SWIPE_LEARNED` times is no longer drawn. */
   swipes: Record<string, number>;
-  constructor(private store: Store, finePointer = false) {
+  constructor(private store: Store, finePointer = false, start = 1) {
     const sl = Number(store.get(SLOT_KEY));
     this.slot = Number.isInteger(sl) && sl >= 0 && sl < SAVE_SLOTS ? sl : 0;
     this.meta = parseMeta(store.get(slotKey(this.slot)));
     this.introSeen = store.get(INTRO_KEY) === '1';
-    this.settings = parseSettings(store.get(SETTINGS_KEY), finePointer);
+    this.settings = parseSettings(store.get(SETTINGS_KEY), finePointer, start);
     this.tipsSeen = parseTips(store.get(TIP_KEY));
     this.streetTipsSeen = parseTips(store.get(STREET_TIP_KEY));
     this.swipes = parseCounts(store.get(SWIPE_KEY));

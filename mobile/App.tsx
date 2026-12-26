@@ -5,7 +5,7 @@ import { Dimensions, Platform, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as ScreenOrientation from 'expo-screen-orientation';
-import { Game } from './src/game/game';
+import { Game, startUi } from './src/game/game';
 import { CITY } from '../src/survival/city';
 import { roofs } from '../src/survival/sim';
 import { GameContext } from './src/ui/useGame';
@@ -26,7 +26,7 @@ export default function App() {
       // Chakra Petch + IBM Plex Mono; never rejects: on failure or timeout the system fonts stay (decision 155).
       await loadFonts(); // (the store is loaded already: index.ts)
       setupSound();
-      const g = new Game(storage, undefined, finePointerNow());
+      const g = new Game(storage, undefined, finePointerNow(), startUi(Dimensions.get('window').width, Dimensions.get('window').height));
       // Window lost focus or the app went to the background: save and pause the run (its sound stops in setupSound).
       onAway((away) => { if (away) g.away(); });
       onBrowserBack(() => g.back());

@@ -6,7 +6,7 @@ import { Text, View, ViewStyle } from 'react-native';
 import type { PadBtn } from '../game/game';
 import type { PadFamily } from '../game/pad';
 import { nav } from './focus';
-import { A, font, mix, RAW, T, u } from './theme';
+import { A, FS, font, mix, RAW, T, u } from './theme';
 import { PAL, dollhouseUI } from '../../../src/survival/dollhouse/look';
 
 const FACE: Record<'a' | 'b' | 'x' | 'y', Record<Exclude<PadFamily, 'keys'>, [string, string]>> = {
@@ -46,14 +46,14 @@ export function PadGlyph({ btn, size = 18, family, style }: { btn: PadBtn; size?
     const t = fam === 'keys' ? KEYCAP[btn] ?? btn : SHOULDER[btn]?.[fam] ?? btn.toUpperCase();
     return (
       <View pointerEvents="none" style={[{ minWidth: u(size), height: u(size), paddingHorizontal: u(4), borderRadius: u(4), borderWidth: 1, borderBottomWidth: 2, borderColor: T.lineHi, backgroundColor: A.bg(0.92), alignItems: 'center', justifyContent: 'center' }, doll && DOLL_CAP, style]}>
-        <Text style={font(size * 0.56, '800', { color: doll ? PAL.ink : T.ink, lineHeight: u(size * 0.7) })}>{t}</Text>
+        <Text style={font(Math.max(FS.xs, size * 0.56), '800', { color: doll ? PAL.ink : T.ink, lineHeight: u(size * 0.7) })}>{t}</Text>
       </View>
     );
   }
   const [t, c] = face[fam];
   return (
     <View pointerEvents="none" style={[{ width: u(size), height: u(size), borderRadius: u(size / 2), backgroundColor: A.bg(0.95), borderWidth: 1.5, borderColor: c, alignItems: 'center', justifyContent: 'center' }, doll && { ...DOLL_CAP, backgroundColor: c, borderBottomColor: mix(c, PAL.ink, 0.45) }, style]}>
-      <Text style={font(size * 0.6, '900', { color: doll ? PAL.ink : c, lineHeight: u(size * 0.75) })}>{t}</Text>
+      <Text style={font(Math.max(FS.xs, size * 0.6), '900', { color: doll ? PAL.ink : c, lineHeight: u(size * 0.75) })}>{t}</Text>
     </View>
   );
 }

@@ -49,7 +49,7 @@ import { BusyQueue } from './busy';
 import { Presenter, type PresenterHost } from './presenter';
 export { BUBBLE, CLOSE_SLOW_MS, CUE_MS, HIT_STOP_MS, LADDER_MS, radioToast, type Beat, type Pop } from './presenter';
 import { Profile, SAVE_SLOTS, type Controls, type Settings, type SlotInfo, type Store, snapUi } from './profile';
-export { Profile, SAVE_SLOTS, UI_MAX, UI_MIN, UI_STEP, parseSettings, snapUi, type Controls, type Settings, type SlotInfo, type Store } from './profile';
+export { Profile, SAVE_SLOTS, UI_MAX, UI_MIN, UI_STEP, parseSettings, snapUi, startUi, type Controls, type Settings, type SlotInfo, type Store } from './profile';
 export { DAY_CARD_MS, DAY_GOALS, DAY_GOALS_MS, DAY_HEAD_MS, dayCardText, dayGoals, type DayCard } from './dayGoal';
 import { clearOfCard, type CardBox } from './dayGoal';
 export { STREET_TIPS, TIPS, TIP_CALM_MS, tipFor } from './tips';
@@ -423,10 +423,10 @@ export class Game {
   private last = 0;
   private deployTimer = 0;
 
-  constructor(store: Store, private clk: Clock = { now: () => performance.now(), setTimeout: (f, ms) => setTimeout(f, ms) }, private finePointer = false) {
+  constructor(store: Store, private clk: Clock = { now: () => performance.now(), setTimeout: (f, ms) => setTimeout(f, ms) }, private finePointer = false, start = 1) {
     this.board = new Board(store);
     void this.board.resend();
-    this.profile = new Profile(store, finePointer);
+    this.profile = new Profile(store, finePointer, start);
     this.checkRun();
     this.runSeed = this.newSeed();
     this.setup = planRun(this.meta, this.runSeed);

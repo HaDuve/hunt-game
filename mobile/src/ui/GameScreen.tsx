@@ -10,7 +10,7 @@ import { EASE_SNAP, edgeRamp, motion } from './anim';
 import { PILL_BESIDE } from '../game/pill';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import GameCanvas from './GameCanvas';
-import { Hud, Needs } from './Hud';
+import { Clock, CorpBoard, Hud, Needs } from './Hud';
 import { Dock, DockFrame } from './Dock';
 import { CityMap, Jokers, LeaveAsk, Log, Overview, ShotPause } from './Overlays';
 import { Effects } from './Effects';
@@ -54,6 +54,12 @@ function KeepAwake() {
   return null;
 }
 
+/** From this many design points of width on, the HUD is two corner plates and the tools stand bottom right. */
+const WIDE = 900, PLATE_W = 330, TOOLS_W = 372;
+/** The inside of a console plate, and its first row. */
+const PLATE = () => ({ paddingTop: u(7), paddingBottom: u(8), paddingHorizontal: u(9), gap: u(6) });
+const ROW = () => ({ flexDirection: 'row', alignItems: 'center', gap: u(7), minHeight: u(32) }) as const;
+
 export function GameScreen() {
   const g = useGameObj();
   const reducedMotion = useReducedMotion();
@@ -66,7 +72,9 @@ export function GameScreen() {
   // From here on lengths are design points (see theme.ts): `u()` makes them screen points in the styles.
   const width = W / k, height = H / k;
   const ins = useInsets();
-  const col = Math.min(width - 16, width >= 600 ? 520 : 9999);
+  // From WIDE points on the HUD stands in the corners: the middle of the top is city (HUD audit, problem 10).
+  const isBare = useGame((x) => bare(x.s)), wide = width >= WIDE && !isBare;
+  const col = wide ? TOOLS_W : Math.min(width - 16, width >= 600 ? 520 : 9999);
   const sheetW = Math.min(width - 20, 560);
   const [hudB, setHudB] = useState(90);
   const [dockT, setDockT] = useState(H - 150);
@@ -90,14 +98,14 @@ export function GameScreen() {
   const lang = useGame((x) => x.settings.lang);
   const ui = useGame((x) => ({ screen: x.screen, started: x.started, street: !!x.breakout, hide: x.flags.deploying || x.flags.ending || !!x.overview || !!x.departFx || !!x.arriveFx, thumbs: x.thumbsOn, test: bare(x.s) }));
   // Thumb sticks (QA notes): a dock of fixed height, so the sticks never move. Wide screens put the sticks in the margins beside the dock; others give them a row.
-  const side = (width - col) / 2 >= THUMB_SIDE;
-  const frame: DockFrame | null = ui.thumbs ? { stage: 0, row: side ? 0 : THUMB_ROW } : null;
+  const side = !wide && (width - col) / 2 >= THUMB_SIDE;
+  const frame: DockFrame | null = ui.thumbs ? { stage: 0, row: side || wide ? 0 : THUMB_ROW } : null;
   const [toolsH, setToolsH] = useState(64);
   // The game lays the camera out in screen points (measured HUD bottom and dock top). On a phone held sideways the sticks' row
   // is most of the street and holds nothing in its middle, so there the view reaches down to the tools: else you stand under
   // the console.
-  const viewB = dockT + (height < PILL_BESIDE && frame?.row ? u(frame.row) : 0);
-  useEffect(() => { g.setLayout(W, H, hudB, viewB); g.insetTop = ins.top * k; }, [g, W, H, hudB, viewB, ins.top, k]);
+  const viewB = wide ? H - u(ins.bottom + 8) : dockT + (height < PILL_BESIDE && frame?.row ? u(frame.row) : 0), viewT = wide ? u(ins.top + 8) : hudB;
+  useEffect(() => { g.setLayout(W, H, viewT, viewB); g.insetTop = ins.top * k; }, [g, W, H, viewT, viewB, ins.top, k]);
   const thumbsBottom = side ? ins.bottom + 8 : ins.bottom + 8 + toolsH + 6;
   const hudOut = !ui.started || ui.hide;
   const slide = (up: boolean) => ({ transform: [{ translateY: hudOut ? (up ? -200 : 300) : 0 }], opacity: hudOut ? 0 : 1, transitionProperty: ['transform', 'opacity'], transitionDuration: [600, 400], transitionTimingFunction: EASE_SNAP }) as never;
@@ -111,21 +119,24 @@ export function GameScreen() {
     <View style={{ flex: 1, backgroundColor: C.board, overflow: 'hidden' }} onTouchStart={Platform.OS === 'web' ? undefined : () => g.noteInput({ kind: 'touch' })}>
       <GameCanvas width={W} height={H} />
       <Fragment key={lang}>
-      <CityMark width={W} />
+      <CityMark width={W} plates={wide ? { w: u(8 + PLATE_W), h: hudB } : null} />
       <Effects h={height} hud={hudB} />
       <Pops />
-      <Animated.View {...gone} pointerEvents={hudOut ? 'none' : 'box-none'} style={[{ position: 'absolute', top: u(ins.top + 8), alignSelf: 'center', width: u(col), gap: u(5) }, slide(true), away]}
+      <Animated.View {...gone} pointerEvents={hudOut ? 'none' : 'box-none'} style={[{ position: 'absolute', top: u(ins.top + 8), gap: u(5) }, wide ? { left: u(8), right: u(8), flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' } : { alignSelf: 'center', width: u(col) }, slide(true), away]}
         onLayout={(e) => setHudB(e.nativeEvent.layout.y + e.nativeEvent.layout.height)}>
-        {DOLL
-          ? <Pressable disabled={ui.test} accessible={false} onPress={() => g.openSigns()} style={[plate(), { paddingTop: u(7), paddingBottom: u(8), paddingHorizontal: u(9), gap: u(6) }]}>{ui.test ? <StreetHud /> : <><Hud /><Needs /><RewardStrip /></>}</Pressable>
+        {wide ? <>
+          <Pressable accessible={false} onPress={() => g.openSigns()} style={[plate(), PLATE(), { width: u(PLATE_W) }]}><View style={ROW()}><Clock /></View><Needs /></Pressable>
+          <Pressable accessible={false} onPress={() => g.openSigns()} style={[plate(), PLATE(), { width: u(PLATE_W) }]}><View style={[ROW(), { justifyContent: 'flex-end' }]}><CorpBoard /></View><RewardStrip /></Pressable>
+        </> : DOLL
+          ? <Pressable disabled={ui.test} accessible={false} onPress={() => g.openSigns()} style={[plate(), PLATE()]}>{ui.test ? <StreetHud /> : <><Hud /><Needs /><RewardStrip /></>}</Pressable>
           : ui.test ? <StreetHud /> : <><Hud /><Needs /><RewardStrip /></>}
       </Animated.View>
-      <Animated.View {...gone} pointerEvents={hudOut ? 'none' : 'box-none'} style={[{ position: 'absolute', bottom: u(ins.bottom + 8), alignSelf: 'center', width: u(col) }, slide(false), away]}
+      <Animated.View {...gone} pointerEvents={hudOut ? 'none' : 'box-none'} style={[{ position: 'absolute', bottom: u(ins.bottom + 8), width: u(col) }, wide ? { right: u(8) } : { alignSelf: 'center' }, slide(false), away]}
         onLayout={(e) => { setDockT(e.nativeEvent.layout.y); if (frame) setToolsH(e.nativeEvent.layout.height / k - frame.stage - (frame.row || 7)); }}>
         <Dock frame={frame} />
       </Animated.View>
       <Thumbs width={side ? (width - col) / 2 : width} bottom={thumbsBottom} side={side} />
-      <ScoutBar top={hudB / k} maxWidth={col} />
+      <ScoutBar top={hudB / k} maxWidth={Math.min(col, 340)} />
       <ShotPause bottom={ins.bottom} />
       <Overview maxWidth={Math.min(sheetW, 460)} bottom={ins.bottom} />
       <Jokers maxWidth={sheetW} width={width - 20} height={height - ins.top - ins.bottom - 20} />
