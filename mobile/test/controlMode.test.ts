@@ -10,6 +10,7 @@ const memStore = (init: Record<string, string> = {}): Store & { m: Map<string, s
 class FakeClock {
   t = 0;
   now = () => this.t;
+  seed = () => 424242;
   setTimeout = () => {};
 }
 
@@ -158,7 +159,7 @@ describe('the controls legend and the first run (decision 203)', () => {
   });
   const firstRun = (store: Store, skip: boolean) => {
     let now = 1000;
-    const g = new Game(store, { now: () => now, setTimeout: () => {} }, true);
+    const g = new Game(store, { now: () => now, seed: () => 424242, setTimeout: () => {} }, true);
     const run = (ms: number) => { for (const end = now + ms; now < end;) { now += 16; g.frame(now); } };
     g.enter(); g.introDone(); g.deploy(); g.skipLineup();
     if (skip) g.breakoutSkip(); else run(40000);
@@ -187,10 +188,10 @@ describe('the controls legend and the first run (decision 203)', () => {
     expect(g.speed).toBe(1);
   });
   it('on a computer the touch layouts stay hidden until a finger or thumb sticks play', () => {
-    const g = new Game(memStore(), undefined, true);
+    const g = new Game(memStore(), new FakeClock(), true);
     expect(g.touchLayouts).toBe(false);
     g.noteInput({ kind: 'touch' });
     expect(g.touchLayouts).toBe(true);
-    expect(new Game(memStore()).touchLayouts).toBe(true);
+    expect(new Game(memStore(), new FakeClock()).touchLayouts).toBe(true);
   });
 });

@@ -21,7 +21,7 @@ vi.mock('../src/ui/Portrait', async () => (await import('./rn-mock')).portrait()
 
 import { DE } from '../../src/survival/i18n.de';
 import { getLang, localizedStrings, setLang, t } from '../../src/survival/i18n';
-import { Game, type Store } from '../src/game/game';
+import { Game, type Clock, type Store } from '../src/game/game';
 import { GameContext } from '../src/ui/useGame';
 import { setAudioPlatform } from '../../src/survival/audio';
 // Every module that localizes a table, so the tables are registered.
@@ -146,6 +146,7 @@ describe('German / English (i18n.ts)', () => {
 });
 
 const memStore = (): Store => { const m = new Map<string, string>(); return { get: (k) => m.get(k) ?? null, set: (k, v) => { m.set(k, v); } }; };
+const clock: Clock = { now: () => 1000, seed: () => 424242, setTimeout: () => 0 };
 /** Words that only English has: any of them in a German screen is a string that skipped translation. */
 const ENGLISH = /\b(the|you|your|and|with|from|this|that|what|when|they|their|them|have|has|will|can't|don't|isn't|it's|you're|out of|of the|to the|in the)\b/i;
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, ' ');
@@ -153,20 +154,20 @@ const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '
 describe('in German (i18n.ts)', () => {
   it('the language is remembered, and switching it rewrites the localized tables', async () => {
     const store = memStore();
-    const g = new Game(store);
+    const g = new Game(store, clock);
     g.setLanguage('de');
     expect(getLang()).toBe('de');
     expect(JSON.parse(store.get('survive.settings')!).lang).toBe('de');
     const { JOKER_DEFS } = await import('../../src/survival/jokers');
     expect(JOKER_DEFS.reveal.short).toBe(DE['See every hunter']);
-    expect(new Game(store).settings.lang).toBe('de');
+    expect(new Game(store, clock).settings.lang).toBe('de');
     g.setLanguage('en');
     expect(JOKER_DEFS.reveal.short).toBe('See every hunter');
     expect(t('Day {0}', 3)).toBe('Day 3');
   });
 
   it('the title, settings and a played run show no English words', async () => {
-    const g = new Game(memStore());
+    const g = new Game(memStore(), clock);
     g.setLanguage('de');
     try {
       const { Title } = await import('../src/ui/Covers');
