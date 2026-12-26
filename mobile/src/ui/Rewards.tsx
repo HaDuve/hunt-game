@@ -383,7 +383,7 @@ export function ScoreCard() {
   const st = useGame((x) => x.standing && { ...x.standing.entry, best: x.standing.best, online: x.standing.online });
   if (!st) return null;
   const on = st.online;
-  const rank = on === 'off' ? t('Leaderboard offline') : on === 'sending' ? t('Posting…') : on === 'failed' ? t('Board unreachable, not posted') : t('#{0} today · #{1} all time', on.day, on.all);
+  const rank = on === 'off' ? t('Leaderboard offline') : on === 'sending' ? t('Posting…') : on === 'failed' ? t('Board unreachable. Your score posts next time.') : on === 'refused' ? t('The board did not accept this score.') : t('#{0} today · #{1} all time', on.day, on.all);
   return (
     <View style={[{ borderWidth: 1, borderColor: st.best ? `${T.amber}88` : T.line, borderRadius: u(r.md), padding: u(12), gap: u(8), backgroundColor: T.well }, DOLL ? { borderWidth: 2, borderColor: st.best ? T.amber : DP.ink, boxShadow: shadow.lift, ...grad(`linear-gradient(180deg, ${DP.plumMid}, ${DP.plum})`) } : null]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(10) }}>
