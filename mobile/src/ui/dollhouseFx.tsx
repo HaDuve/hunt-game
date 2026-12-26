@@ -61,8 +61,8 @@ export function Confetti({ tones, delay = 0, k = 1, n = BITS.length }: { tones: 
 /** A moment's flash: the edges colour for a beat, and good news throws confetti. Running a hack only colours them: its own toy says the rest. */
 export function DollFlash({ kind, ms }: { kind: string; ms: number }) {
   const reduced = useReducedMotion();
-  const tone = { spot: PAL.danger, gold: PAL.amber, good: PAL.mint, data: PAL.cyan, joker: PAL.magenta, hack: PAL.magenta, ping: PAL.danger }[kind] ?? PAL.cream;
-  const wash = kind === 'white' ? { backgroundColor: PAL.cream } : grad(`radial-gradient(115% 88% at 50% 50%, transparent 52%, ${tint(tone, kind === 'spot' || kind === 'ping' ? 0.6 : 0.42)})`);
+  const tone = { spot: PAL.danger, gold: PAL.amber, good: PAL.mint, data: PAL.cyan, joker: PAL.magenta, hack: PAL.magenta, ping: PAL.cream }[kind] ?? PAL.cream;
+  const wash = kind === 'white' ? { backgroundColor: PAL.cream } : grad(`radial-gradient(115% 88% at 50% 50%, transparent 52%, ${tint(tone, kind === 'spot' ? 0.6 : 0.42)})`);
   return (
     <View style={[fill, { alignItems: 'center', justifyContent: 'center' }]}>
       <Animated.View style={[fill, { opacity: 0 }, wash, fxPulse(ms)]} />

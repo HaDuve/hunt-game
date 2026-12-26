@@ -12,7 +12,7 @@ import { TOYS, toyMesh, type Toy } from './toys';
 
 /** One storey in world units (render3d.ts SH). */
 export const STOREY = 0.2 / 0.61237;
-export const FLOOR = { pool: 0, ring: 1, dashes: 2, wedge: 3, shock: 4, arrow: 5, hazard: 6, frost: 7, foot: 8, plate: 9, corners: 10, dot: 11 } as const;
+export const FLOOR = { pool: 0, ring: 1, dashes: 2, wedge: 3, shock: 4, arrow: 5, hazard: 6, frost: 7, foot: 8, plate: 9, corners: 10, dot: 11, gauge: 12 } as const;
 export const BIT = { glow: 0, spark: 1, puff: 2, heart: 3, flake: 4, streak: 5, one: 6, zero: 7, arc: 8, block: 9, clover: 10, curl: 11, crumb: 12, bang: 13 } as const;
 export type Floor = keyof typeof FLOOR;
 export type Bit = keyof typeof BIT;
@@ -79,7 +79,7 @@ const FLOOR_F = `
   float box(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
   float seg(vec2 p, vec2 a, vec2 b) { vec2 u = p - a, w = b - a; return length(u - w * clamp(dot(u, w) / dot(w, w), 0.0, 1.0)); }
   void main() {
-    float kind = vA.x, px = 0.01 / vA.w, r = length(vP), ang = atan(vP.y, vP.x), d = 1e3, fill = 0.0, light = 0.0;
+    float kind = vA.x, px = 0.01 / vA.w, r = length(vP), ang = atan(vP.y, vP.x), d = 1e3, fill = 0.0, light = 0.0; vec3 paint = vC.rgb;
     // d: signed distance to the painted shape; fill: a see-through wash inside; light: glow that only adds.
     if (kind < 0.5) { light = pow(max(0.0, 1.0 - r), 1.6); }
     else if (kind < 1.5) { d = abs(r - 0.94) - vA.y * px; fill = (1.0 - smoothstep(0.88, 0.96, r)) * vA.z * (0.45 + 0.55 * r * r); }
@@ -92,11 +92,12 @@ const FLOOR_F = `
     else if (kind < 8.5) { d = min(length((vP - vec2(0.28, 0.0)) * vec2(0.8, 1.15)) - 0.42, length((vP + vec2(0.58, 0.0)) * vec2(1.0, 1.05)) - 0.3); }
     else if (kind < 9.5) { float b = box(vP, vec2(0.92), 0.2); d = abs(b) - vA.y * px; fill = b < 0.0 ? vA.z * (0.3 + 0.7 * smoothstep(-0.6, 0.0, b)) : 0.0; }
     else if (kind < 10.5) { vec2 p = abs(vP); float b = abs(box(vP, vec2(0.9), 0.3)) - vA.y * px; d = max(b, 0.42 - min(p.x, p.y)); fill = 0.0; }
-    else { d = r - 0.8; }
+    else if (kind < 11.5) { d = r - 0.8; }
+    else { d = abs(r - 0.9) - 3.4 * px; if (fract(ang / 6.28318) >= vA.y) paint = mix(vec3(0.03, 0.02, 0.06), vC.rgb, vA.z); }
     float aa = fwidth(d) + 1e-4, ink = 1.6 * px, body = 1.0 - smoothstep(-aa, aa, d), edge = 1.0 - smoothstep(-aa, aa, d - ink);
     if (kind < 0.5) body = edge = 0.0;
     // Enamel paint: a thin ink edge and a lighter lip on the lit side.
-    vec3 c = mix(vec3(0.014, 0.009, 0.03), vC.rgb * (1.0 + 0.55 * uNight) + 0.12 * smoothstep(-3.0 * px, 0.0, d), body);
+    vec3 c = mix(vec3(0.014, 0.009, 0.03), paint * (1.0 + 0.55 * uNight) + 0.12 * smoothstep(-3.0 * px, 0.0, d), body);
     float a = max(edge * mix(0.55, 1.0, body), fill) * vC.a * uDim; if (body < 0.01 && edge < 0.01) c = vC.rgb;
     // Behind a wall only the route shows through; big rings nearly vanish.
     if (uDim < 0.99 && kind > 0.5 && kind < 4.5) a *= 0.4;
@@ -248,4 +249,4 @@ export class Marks3D {
   dispose() { for (const o of this.group.children as THREE.Mesh[]) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } this.group.clear(); }
 }
 /** Status colours of whatever marks you: safe, watched, hunted. */
-export const STATE = { safe: PAL.mint, watched: PAL.amber, hunted: NEON.danger } as const;
+export const STATE = { safe: PAL.mint, watched: PAL.amber, dodging: PAL.amber, hunted: NEON.danger } as const;

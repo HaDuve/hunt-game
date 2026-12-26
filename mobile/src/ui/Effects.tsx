@@ -1,12 +1,12 @@
 // The director's layer (decisions 87, 88): letterbox bars, the location card, beat cards, screen flashes,
-// the chase and hunger vignettes, the spotted banner and the white flash.
+// the hunger vignette (a chase's red edges belong to the picture itself, post3d.ts), the spotted banner and the white flash.
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { useGame, useGameObj } from './useGame';
 import { A, font, grad, r, RAW, T, monoFace, type, u, uiScale, useViewport } from './theme';
 import { Icon } from './Icon';
-import { beat as beatAnim, binShort, dayIn, goalsIn, headIn, radioBlink, beatStay, flash, fxPulse, fxRing, loc, pulseAlt, slideIn, spotted } from './anim';
+import { beat as beatAnim, binShort, dayIn, goalsIn, headIn, radioBlink, beatStay, flash, fxPulse, fxRing, loc, pulseAlt, slideIn, spotted, spottedStill } from './anim';
 import Portrait from './Portrait';
 import { Slam } from './Slam';
 import { beatMeaning, MEANING_TOKEN } from './slamPlan';
@@ -125,6 +125,7 @@ const LANE = { h: 30, gap: 5, top: 8 } as const, HEAD_H = 56, SCOUT_H = 56;
 
 export function Effects({ h, hud }: { h: number; hud: number }) {
   const e = useGame((g) => ({ ...g.flags, fx: g.fx, loc: g.loccard, beat: g.beat, day: g.dayCard, scout: g.droneLeft() !== null, alertbar: g.alertbar, flash: g.flash }));
+  const reduced = useReducedMotion();
   const alarm = useWhile(DOLL_FX ? e.alertbar : 0, 2600);
   // The scout drone's strip has the first place under the bar while it flies.
   const slot = hud + u(LANE.top + (e.scout ? SCOUT_H : 0));
@@ -132,8 +133,6 @@ export function Effects({ h, hud }: { h: number; hud: number }) {
   return (
     <View pointerEvents="none" style={fill}>
       {e.starving && !e.ending ? <Animated.View style={[fill, grad(`radial-gradient(110% 80% at 50% 50%, transparent 50%, ${A.starve(0.6)})`), pulseAlt(1700)]} /> : null}
-      {/* A gradient, not a 90 px inset shadow: the shadow re-rendered full screen every pulse frame on iOS (playtest: fps drop in a chase). */}
-      {e.chased ? <Animated.View style={[fill, grad(`radial-gradient(130% 95% at 50% 50%, transparent 55%, ${A.danger(0.42)})`), pulseAlt(430)]} /> : null}
       {e.fx ? <Fx key={e.fx.id} kind={e.fx.kind} /> : null}
       <View style={[{ position: 'absolute', left: 0, right: 0, top: 0, height: u(h * bars), backgroundColor: RAW.black, transitionProperty: 'height', transitionDuration: e.deploying ? 250 : 600 } as never, DOLL_FX ? barStyle(bars, true) : null]} />
       <View style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, height: u(h * bars), backgroundColor: RAW.black, transitionProperty: 'height', transitionDuration: e.deploying ? 250 : 600 } as never, DOLL_FX ? barStyle(bars, false) : null]} />
@@ -153,7 +152,7 @@ export function Effects({ h, hud }: { h: number; hud: number }) {
       {e.beat && !alarm && !(e.beat.kind === 'caughtby' && e.catchPhase !== 'headline') && !(e.beat.kind === 'win' && !e.word) ? e.beat.big ? <BeatCard key={e.beat.id} b={e.beat} h={h} hud={hud} /> : <Headline key={e.beat.id} b={e.beat} top={slot} /> : null}
       {e.ending ? null : <LaneView top={slot} />}
       {e.alertbar ? (
-        <Animated.View key={e.alertbar} style={[{ position: 'absolute', top: u(h * 0.34 - 28), alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: u(12), opacity: 0 }, spotted]}>
+        <Animated.View key={e.alertbar} style={[{ position: 'absolute', top: hud + u(8), alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: u(12), opacity: 0 }, reduced ? spottedStill : spotted]}>
           {DOLL_FX ? <AlarmSign><Slam text={t('Spotted! Run!')} meaning="neutral" size={26} spacing={1} /></AlarmSign> : <>
             <Icon e="alert" size="xxl" color={T.danger} weight={2.2} />
             <Slam text={t('Spotted! Run!')} meaning={beatMeaning('spotted')} size={30} spacing={2} />
@@ -167,8 +166,9 @@ export function Effects({ h, hud }: { h: number; hud: number }) {
 
 const FX_MS: Record<string, number> = { spot: 900, gold: 1100, data: 1100, joker: 800, hack: 800, white: 1000 };
 function Fx({ kind }: { kind: string }) {
+  if (useReducedMotion()) return null;
   if (DOLL_FX) return <DollFlash kind={kind} ms={FX_MS[kind] ?? 900} />;
-  if (kind === 'ping') return <Animated.View style={[fill, { alignItems: 'center', justifyContent: 'center', opacity: 0 }, fxRing]}><View style={{ width: '62%', aspectRatio: 1, borderRadius: 9999, borderWidth: 10, borderColor: A.danger(0.5) }} /></Animated.View>;
+  if (kind === 'ping') return <Animated.View style={[fill, { alignItems: 'center', justifyContent: 'center', opacity: 0 }, fxRing]}><View style={{ width: '62%', aspectRatio: 1, borderRadius: 9999, borderWidth: 10, borderColor: T.ink }} /></Animated.View>;
   const bg = {
     spot: `radial-gradient(120% 90% at 50% 50%, transparent 45%, ${A.danger(0.55)})`,
     gold: `radial-gradient(80% 60% at 50% 45%, ${A.amber(0.45)}, transparent 70%)`,
@@ -215,13 +215,15 @@ function LaneLines({ lines, top, reduced }: { lines: LaneLine[]; top: number; re
 /** A headline in the same slot: one line, no taller than a thumb. Its second line stands beside it where the screen is wide;
  *  only an escape, when you have time to read, keeps it under the title. */
 function Headline({ b, top }: { b: Beat; top: number }) {
-  const slot = useSlot(top), wide = useViewport().width >= 700, color = T[MEANING_TOKEN[b.meaning]], under = b.kind === 'lost' && !!b.sub;
-  const sub = b.sub ? <Text numberOfLines={1} style={font('md', '700', { color: T.ink, flexShrink: 1 })}>{b.sub}</Text> : null;
+  const slot = useSlot(top), wide = useViewport().width >= 700, color = T[MEANING_TOKEN[b.meaning]], under = b.kind === 'lost';
+  // An escape says its grade and XP too: nothing repeats them beside it (chase audit).
+  const words = under ? [b.kicker, b.sub].filter(Boolean).join(' · ') : b.sub;
+  const sub = words ? <Text numberOfLines={1} style={font('md', '700', { color: T.ink, flexShrink: 1 })}>{words}</Text> : null;
   // Set for the English word; a longer one shrinks so it stays on one line at 360 points.
   const size = Math.min(28, Math.round(28 * 15 / Math.max(15, b.title.length + (b.pips ? 7 : 0))));
   return (
     <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top, alignItems: 'center', opacity: 0 }, headIn(b.kind === 'lost' ? HEAD_MS.lost : HEAD_MS.line)]}>
-      <View onLayout={slot} accessibilityLabel={b.sub ? `${b.title}. ${b.sub}` : b.title} style={[{ minHeight: u(under ? 64 : HEAD_H - 8), maxWidth: '96%', alignItems: 'center', justifyContent: 'center', paddingHorizontal: u(18), borderRadius: u(16), backgroundColor: A.bg(0.93), borderWidth: 2, borderColor: color, boxShadow: `0 ${u(4)}px ${u(14)}px ${A.black(0.45)}` }]}>
+      <View onLayout={slot} accessibilityLabel={words ? `${b.title}. ${words}` : b.title} style={[{ minHeight: u(under ? 64 : HEAD_H - 8), maxWidth: '96%', alignItems: 'center', justifyContent: 'center', paddingHorizontal: u(18), borderRadius: u(16), backgroundColor: A.bg(0.93), borderWidth: 2, borderColor: color, boxShadow: `0 ${u(4)}px ${u(14)}px ${A.black(0.45)}` }]}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(12) }}>
           <Slam text={b.title} meaning={b.meaning} size={size} spacing={0.5} />
           {b.pips ? <View style={{ marginTop: u(-6) }}><Pips n={b.pips.n} of={b.pips.of} color={color} /></View> : null}

@@ -7,7 +7,8 @@ import { markOf } from '../../src/survival/flow';
 import type { SimState } from '../../src/survival/sim';
 import type { Joker } from '../../src/survival/jokers';
 import { STEP_GUARD_MS, TRADE_SPIN_MS } from '../src/game/game';
-import { DEPLOY, LEVEL_BURST_MS, LEVEL_CALM_MS, LEVEL_NEXT_MS, LEVEL_SPIN_MS, MENU_CALM_MS, levelBusy } from '../src/game/game';
+import { HEAD_MS } from '../src/game/presenter';
+import { CHASE_CALM_MS, DEPLOY, LEVEL_BURST_MS, LEVEL_CALM_MS, LEVEL_NEXT_MS, LEVEL_SPIN_MS, MENU_CALM_MS, levelBusy } from '../src/game/game';
 
 /** Several level-ups banked at once: one gain pays one and the next waits out the gap, so skip the wait. */
 const levelUps = (s: SimState, n: number) => { for (let i = 0; i < n; i++) { s.rpg!.leveledAt = undefined; gainXp(s, levelNeed(s.rpg!.level) - s.rpg!.xp, s.runner.pos); } };
@@ -189,7 +190,9 @@ describe('rewards on screen', () => {
     expect(g.s.result).toBeFalsy();
     for (const x of g.s.hunters) x.mode = 'patrol';
     expect(levelBusy(g.s)).toBeNull();
-    clk.advance(LEVEL_CALM_MS + 100, g);
+    clk.advance(HEAD_MS.lost, g);
+    expect(g.lvl).toBeNull(); // the escape card is read to its end first
+    clk.advance(CHASE_CALM_MS - HEAD_MS.lost + 100, g);
     expect(g.lvl).toMatchObject({ level: 2 });
   });
   it('several level-ups banked in a chat still show one after another once it ends', () => {
