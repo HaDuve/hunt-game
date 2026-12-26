@@ -3,7 +3,7 @@
 import { actNow } from './streetBot';
 import { pickSkill, runSummary, skillOffer } from './rpg';
 import {
-  Action, CLUES, Joker, Npc, revealing, districtLight, nightK, torchOn, SimState, rumoured, spotsNear, spotWait, fenceHop, SpotVerb, pickJoker, useJoker, exitOpen, grid, hour, huntersHere, mood, newSim, outOfCharacter, queue, tick, START, DAY, SURVIVE_DAYS, outfitKnown,
+  Action, CLUES, Joker, Npc, revealing, districtLight, nightK, torchOn, SimState, rumoured, spotsNear, spotWait, fenceHop, SpotVerb, pickJoker, skipDraft, deckFull, useJoker, exitOpen, grid, hour, huntersHere, mood, newSim, outOfCharacter, queue, tick, START, DAY, SURVIVE_DAYS, outfitKnown,
   serving, MIN_PER_SEC, SLEEP_FF, IDLE_FF, onRoof, roofOptions, roofHeat, peek, streetSide,
   bagReady, getOff, inChase, loopOrder, loopRisk, NEED_OK,
   setSprint,
@@ -146,7 +146,15 @@ function think(s: SimState, m: Mind, stats: RunStats) {
     if (m.force === 'none') s.draft = null;
     else if (m.force) s.draft = null;
     // Like a player who reads the cards: chase-breakers first, then whatever comes first.
-    else pickJoker(s, DRAFT_PREF.find((k) => s.draft!.includes(k)) ?? s.draft[0]);
+    else {
+      const best = DRAFT_PREF.find((k) => s.draft!.includes(k)) ?? s.draft[0];
+      if (!deckFull(s)) pickJoker(s, best);
+      else {
+        // Full deck: the new one replaces the hack they'd want least, or they skip it if it's no better.
+        const drop = s.jokers.reduce((w, j, i) => (prefRank(j) > prefRank(s.jokers[w]) ? i : w), 0);
+        if (prefRank(best) < prefRank(s.jokers[drop])) pickJoker(s, best, drop); else skipDraft(s);
+      }
+    }
   }
   const use = (j: string) => {
     const i = s.jokers.indexOf(j as never);
@@ -476,6 +484,7 @@ function loop(s: SimState, m: Mind, stats: RunStats, end: number, onTick?: (s: S
 
 /** The order the bot takes hacks from a draft (the rest: first offered). */
 const DRAFT_PREF: Joker[] = ['smoke', 'flashbang', 'regen', 'coldtrail', 'adrenaline', 'decoy', 'blackout', 'caltrops', 'reveal', 'scan', 'mask', 'rations'];
+const prefRank = (j: Joker) => { const i = DRAFT_PREF.indexOf(j); return i < 0 ? DRAFT_PREF.length : i; };
 /** Joker-by-day lift (decision 105): play normally to the start of each day and keep a copy of the run there. */
 export type Snap = { s: SimState; m: Mind };
 export function snapshots(seed: number, days: number[]): Map<number, Snap> {
