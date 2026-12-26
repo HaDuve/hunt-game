@@ -3,7 +3,6 @@
 import type { Drone } from '../sim';
 import { SCALE, type Pos } from '../world';
 import { rnd } from '../hackFx';
-import { SWEEP_MS } from '../pose';
 import { NEON } from '../neon';
 import { type FxList, STATE, STOREY } from './marks';
 import { PAL } from './look';
@@ -127,13 +126,8 @@ export function laundryBag(L: FxList, at: XY, who: number, k: number) {
   L.floor('pool', at.x, at.y, 0, 0.19, '#1a1128', 0.35 * k); L.toy('laundry', at.x, at.y, 0.008, trimOf(who), k, 0.35, 0.62);
 }
 
-/** What someone acting their part holds (street test): the broom on the ground before them in time with their arms, the
- *  camera at their eye, the phone at their ear. `face`: which way they stand, as in `Anim`; `at` in cells. */
-export function actProp(L: FxList, act: string, at: XY, face: number, big: boolean, k: number, now: number, calm: boolean, who = 0) {
-  const s = big ? 1.15 : 1, fx = face > 0 ? 1 : 0, fy = 1 - fx, yaw = face > 0 ? 0 : -Math.PI / 2, side = (f: number, r: number) => ({ x: at.x + fx * f * s - fy * r * s, y: at.y + fy * f * s + fx * r * s });
-  if (act === 'sweep') { const q = calm ? 0 : Math.sin((now / SWEEP_MS) * Math.PI * 2), p = side(0.16 + 0.04 * q, 0.02); L.toy('broom', p.x, p.y, 0.005, PAL.amber, k, yaw, s, 0.16 * q); }
-  if (act === 'photo') { const p = side(0.15, 0); L.toy('camera', p.x, p.y, 0.475 * s, PAL.cream, k, yaw, 1.15 * s); }
-  if (act === 'phone') { const p = side(0.03, 0.115); L.toy('handset', p.x, p.y, 0.5 * s, NEON.cyan, k, Math.PI / 4, s, 0.12); }
-  // A laundry bag at the hip, swinging a little with the walk: this one has clothes to swap.
-  if (act === 'laundry') { const p = side(0.02, 0.17); L.toy('laundry', p.x, p.y, 0.15 + (calm ? 0 : 0.008 * Math.sin(now / 260)), trimOf(who), k, yaw, 0.5 * s); }
+/** A laundry bag at someone's hip, swinging a little with the walk: this one has clothes to swap. `face`: which way they stand, as in `Anim`; `at` in cells. */
+export function bagAtHip(L: FxList, at: XY, face: number, who: number, k: number, now: number, calm: boolean) {
+  const fx = face > 0 ? 1 : 0, fy = 1 - fx;
+  L.toy('laundry', at.x + fx * 0.02 - fy * 0.17, at.y + fy * 0.02 + fx * 0.17, 0.15 + (calm ? 0 : 0.008 * Math.sin(now / 260)), trimOf(who), k, face > 0 ? 0 : -Math.PI / 2, 0.5);
 }

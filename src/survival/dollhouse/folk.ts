@@ -16,6 +16,7 @@ export type Scan = {
   bone: Uint8Array; /** The second bone and its share. */ also: Float32Array; slot: Uint8Array; idx: Uint32Array;
   /** Average colour of each slot as worn (linear), and what one share of dye must be divided by. */ mean: [number, number, number][]; lum: number[]; gain: number[];
   /** The middle of the right hand, hanging down (the left mirrors it): women's arms hang closer. */ palm: [number, number, number];
+  /** How far the mouth is in front of the neck: men's heads were scanned further forward. */ mouth: number;
   art: THREE.Texture; mask: THREE.Texture;
 };
 
@@ -56,7 +57,8 @@ export function unpack(b: Baked): Scan {
   for (const [k, v] of Object.entries(b.mean)) { const s = k === 'skin' ? SLOT.skin : k === 'hair' ? SLOT.hair : Number(k); mean[s] = [v[0], v[1], v[2]]; gain[s] = v[3] ?? 1; }
   const hand: number[] = []; for (let i = 0; i < n; i++) if (bone[i] === B.foreR && pos[i * 3 + 1] < JOINT.handY) hand.push(i);
   const palm = [0, 1, 2].map((c) => hand.reduce((a, i) => a + pos[i * 3 + c], 0) / (hand.length || 1)) as [number, number, number];
-  return { n, pos, nor, uv, bone, also, slot, idx, palm, mean, gain, lum: mean.map(([r, g, l], i) => (0.21 * r + 0.72 * g + 0.07 * l) * gain[i]), art: flat(), mask: flat() };
+  let mouth = 0; for (let i = 0; i < n; i++) if (bone[i] === B.head && Math.abs(pos[i * 3 + 1] - 23.3) < 0.3 && Math.abs(pos[i * 3 + 2]) < 0.6) mouth = Math.max(mouth, pos[i * 3]);
+  return { n, pos, nor, uv, bone, also, slot, idx, palm, mouth, mean, gain, lum: mean.map(([r, g, l], i) => (0.21 * r + 0.72 * g + 0.07 * l) * gain[i]), art: flat(), mask: flat() };
 }
 const here = new Map<FolkKey, Scan>(), coming = new Map<FolkKey, Promise<Scan>>();
 /** The person if they have arrived; asking sends for them. */

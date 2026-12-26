@@ -3,7 +3,7 @@
 // call however many are in view, and posing one actor is ~15 matrices of arithmetic on the CPU (no canvas, no sprite upload).
 import * as THREE from 'three';
 import { Clay, withDetail } from './clay';
-import { B, BONES, JOINT, REACH, SLOT, SLOTS } from './people';
+import { B, BONES, ITEM, JOINT, REACH, SLOT, SLOTS } from './people';
 import { COMIC } from './comic';
 import { AT_WORK, CAST, FOLKS, build, castOf, type Folk } from './casting';
 import type { Dye } from './crew';
@@ -73,6 +73,9 @@ const GESTURE = [
 ] as { l: [number, number]; r: [number, number]; out: number; sip?: boolean; wave?: boolean }[];
 /** Where a hand is on somebody who hasn't arrived yet. */
 const PALM = [-0.43, 11.1, 2.75] as const;
+/** Which model stands in for what a pose holds. A shirt goes over the head and a hand at the chin holds nothing. */
+const HOLDS: Partial<Record<Prop, 'cup' | keyof typeof ITEM>> = { [Prop.Cup]: 'cup', [Prop.Bottle]: 'cup', [Prop.Bowl]: 'cup', [Prop.Phone]: 'phone', [Prop.Handset]: 'phone', [Prop.Chip]: 'phone', [Prop.Book]: 'book', [Prop.Paper]: 'book', [Prop.Food]: 'bag', [Prop.Crumbs]: 'bag', [Prop.Camera]: 'camera', [Prop.Broom]: 'broom' };
+const ITEMS = Object.keys(ITEM) as (keyof typeof ITEM)[];
 const ease = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
 /** The gesture for this moment: each person changes theirs every nine seconds or so, eased in and out. */
 export function gesture(seed: number, now: number) {
@@ -128,6 +131,8 @@ export class Actors {
   /** How free the right hand is, 0..1, as last posed. */
   private busy = 1;
   private J = { jx: 0, jy: 0, x: 0, y: 0, a1: 0, a2: 0 };
+  /** Where `aim` wants a palm, in the chest's frame: x, y, how far in from the shoulder, and how much it counts. `bx`, `by`: the foot of a broom. */
+  private A = { x: 0, y: 0, in: 0, k: 0, bx: 0, by: 0 };
 
   /** `U`: the renderer's shared light uniforms; `city`: its GLSL for lamp and neon light. */
   constructor(uniforms: Record<string, THREE.IUniform>, city: string, private detail = 1) {
@@ -323,11 +328,36 @@ export class Actors {
     J.a1 = a; J.jx = x0 + Math.sin(a) * l1; J.jy = y0 - Math.cos(a) * l1; J.x = x0 + dx; J.y = y0 - dy; J.a2 = Math.atan2(J.x - J.jx, J.jy - J.y);
   }
   /** Bone matrix: the rest-pose joint (0, ry, z) goes to (x, y) in the parent and turns by `a` in the side plane. */
-  private joint(i: number, parent: THREE.Matrix4, x: number, y: number, z: number, ry: number, a: number, splay = 0) {
+  private joint(i: number, parent: THREE.Matrix4, x: number, y: number, z: number, ry: number, a: number, splay = 0, inward = 0) {
     const m = this.M[i].copy(parent).multiply(this.t.makeTranslation(x, y, z));
     if (splay) m.multiply(this.t.makeRotationX(splay));
-    m.multiply(this.t.makeRotationZ(a)).multiply(this.t.makeTranslation(0, -ry, -z));
+    this.swing(m, a, inward).multiply(this.t.makeTranslation(0, -ry, -z));
     return m;
+  }
+  /** Turn by `a` in the side plane, itself turned `inward` about the upright, without twisting the limb. */
+  private swing(m: THREE.Matrix4, a: number, inward: number) {
+    if (inward) m.multiply(this.t.makeRotationY(inward));
+    m.multiply(this.t.makeRotationZ(a));
+    return inward ? m.multiply(this.t.makeRotationY(-inward)) : m;
+  }
+  /** The clips only know a side view, so a raised hand ends up beside the head. This says where it belongs on a whole body: a cup at
+   *  the mouth, a phone at the ear, both hands on a book. Sets `A`. */
+  private aim(P: Float32Array, L: boolean, mouth: number) {
+    const A = this.A, prop = P[PROP] as Prop, fx = L ? P[BX] : P[FX], fy = L ? P[BY] : P[FY], up = ease((1.6 - fy) / 4), y = JOINT.shY - fy * REACH.arm * 0.97, k = Math.min(1, P[PROPK]);
+    const to = (x: number, y: number, z: number, w: number) => { A.x = x; A.y = y; A.in = JOINT.shZ - z; A.k = w; };
+    A.k = 0;
+    if (P[LIE] > 0 && fx < 0) { to(-1.6, 24.4, 1.2, ease(-fx / 1.8) * P[LIE]); return; } // hands behind the head
+    switch (prop) {
+      case Prop.Cup: case Prop.Bottle: case Prop.Bowl: if (!L) to(mouth + 1.5, 22, 0.2, up); break;
+      case Prop.Phone: case Prop.Handset: if (!L) to(3.7 - 2.5 * up, y + (22.6 - y) * up, 1.3 + 1.2 * up, k); break;
+      case Prop.Chip: if (!L) to(3.6, 22, 1.2, up); break;
+      case Prop.Book: case Prop.Paper: to(4.3 + (L ? 0 : (fx - 2.3) * 0.4), 17.6, 1.7, k); break;
+      case Prop.Camera: to(mouth + 1.6, y, 1.5, k); break;
+      case Prop.Broom: { const q = (P[FX] - 3.4) / 1.3, x = 4.2 + 0.5 * q, d = L ? 0 : 0.27; to(x + (A.bx - x) * d, 18.4 + (A.by - 18.4) * d, 0.3, k); break; }
+      case Prop.Chin: if (!L) to(mouth + 0.5, 21.6, 0.9, up); break;
+      case Prop.Temple: if (!L) to(0.9, 23.8, 2.5, up); break;
+      case Prop.Cupped: to(mouth + 1.1, 22.4, 0.8, up); break;
+    }
   }
 
   /** The same gait, poses and offsets as figure.ts, solved for a body with depth. */
@@ -380,6 +410,10 @@ export class Actors {
     const chest = this.M[B.chest].copy(this.root).multiply(this.t.makeTranslation(hipX, hipY, 0)).multiply(this.t.makeRotationZ(lean)).multiply(this.t.makeRotationY(-sw * 0.2 * (1 - wu))).multiply(this.t.makeScale(1, 1 + breath * 0.008, 1)).multiply(this.t.makeTranslation(0, -JOINT.hipY, 0));
     // The head looks around when idle and stays level when running.
     this.M[B.head].copy(chest).multiply(this.t.makeTranslation((P ? P[HX] * 0.7 : 0) * wu, JOINT.neckY - (P ? P[HY] * 0.7 : 0) * wu + breath * 0.06, 0)).multiply(this.t.makeRotationY(sw * 0.12 + (P ? 0 : sway * 0.22))).multiply(this.t.makeRotationZ(-lean * 0.6 + breath * 0.012)).multiply(this.t.makeTranslation(0, -JOINT.neckY, 0));
+    const mouth = scan(CAST[k].who)?.mouth ?? 1.6, A = this.A, tool = P ? HOLDS[P[PROP] as Prop] : undefined, shown = P ? Math.min(1, P[PROPK]) : 0;
+    for (const h of ITEMS) this.M[ITEM[h]].makeScale(0, 0, 0);
+    // The broom's head keeps to the ground in front, in time with the arms, however far the chest leans.
+    if (P && tool === 'broom') { const x = 11 + (P[FX] - 3.4) * 1.5 - hipX, c = Math.cos(lean), n = Math.sin(lean); A.bx = x * c - hipY * n; A.by = JOINT.hipY - x * n - hipY * c; }
     for (const side of [-1, 1] as const) {
       const L = side < 0, q = ph + (L ? 0 : Math.PI), l1 = JOINT.shY - JOINT.elbowY, l2 = JOINT.elbowY - JOINT.handY, z = side * JOINT.shZ;
       const hold = p.look === 'hunter' && !L ? 1 : p.look === 'hacker' && L ? 0.45 : L ? full : 0; // rifle arm; the hacker's deck arm; a waiter's tray
@@ -387,26 +421,41 @@ export class Actors {
       let tx = Math.sin(up) * l1 + Math.sin(el) * l2, ty = JOINT.shY - Math.cos(up) * l1 - Math.cos(el) * l2 + breath * 0.08;
       if (P && wu > 0) { const k = REACH.arm * 0.97; tx += ((L ? P[BX] : P[FX]) * k - tx) * wu; ty += (JOINT.shY - (L ? P[BY] : P[FY]) * k - ty) * wu; }
       if (idle && !(L && full)) { const g = GESTURE[idle.g], [gx, gy] = L ? g.l : g.r; tx += (gx * REACH.arm + (g.wave && !L ? Math.sin(now / 330 + p.seed * 9) * 1.1 : 0) - tx) * idle.k; ty += (JOINT.shY - (15.5 - gy) * REACH.arm + (g.wave && !L ? Math.cos(now / 410) * 0.8 : 0) + (g.sip && !L ? idle.sip * 5.4 : 0) - ty) * idle.k; }
-      this.reach(0, JOINT.shY, tx, ty, l1, l2, -1);
+      A.k = 0; if (P && wu > 0) this.aim(P, L, mouth); else if (idle && GESTURE[idle.g].sip && !L) { A.x = mouth + 1.5; A.y = 22; A.in = JOINT.shZ - 0.2; A.k = idle.sip * idle.k; }
+      const w = A.k * (P ? wu : 1), way = tx + (A.x - tx) * w < 0 ? -1 : 1; let inward = 0;
+      if (w > 0) { tx += (A.x - tx) * w; ty += (A.y - ty) * w; const d = A.in * w; inward = side * Math.atan2(d * way, tx * way); tx = way * Math.hypot(tx, d); }
+      this.reach(0, JOINT.shY, tx, ty, l1, l2 + (JOINT.handY - palm[1]) * w, -1);
       const splay = -side * ((0.13 + 0.05 * run) * (1 - 0.6 * wu) + (idle && !(L && full) ? GESTURE[idle.g].out * idle.k : 0));
-      this.joint(L ? B.armL : B.armR, chest, 0, JOINT.shY, z, JOINT.shY, J.a1, splay);
+      this.joint(L ? B.armL : B.armR, chest, 0, JOINT.shY, z, JOINT.shY, J.a1, splay, inward);
       // The forearm hangs from the splayed elbow.
-      const fore = this.M[L ? B.foreL : B.foreR].copy(chest).multiply(this.t.makeTranslation(0, JOINT.shY, z)).multiply(this.t.makeRotationX(splay)).multiply(this.t.makeTranslation(J.jx, J.jy - JOINT.shY, 0)).multiply(this.t.makeRotationZ(J.a2)).multiply(this.t.makeTranslation(0, -JOINT.elbowY, -z));
-      if (!L) this.M[B.held].copy(fore).multiply(this.t.makeTranslation(palm[0] + 0.75, palm[1] + 0.5, palm[2])).multiply(this.t.makeRotationZ(-J.a2)).multiply(this.t.makeScale(1, 1, 1));
+      const fore = this.M[L ? B.foreL : B.foreR].copy(chest).multiply(this.t.makeTranslation(0, JOINT.shY, z)).multiply(this.t.makeRotationX(splay)).multiply(this.t.makeTranslation(J.jx * Math.cos(inward), J.jy - JOINT.shY, -J.jx * Math.sin(inward)));
+      this.swing(fore, J.a2, inward).multiply(this.t.makeTranslation(0, -JOINT.elbowY, -z));
+      if (!L) {
+        // In the palm and upright whatever the arm does; a cup at the mouth tips.
+        const m = this.M[B.held].copy(fore).multiply(this.t.makeTranslation(palm[0], palm[1], palm[2])); if (inward) m.multiply(this.t.makeRotationY(inward));
+        m.multiply(this.t.makeTranslation(0.75, 0.5, 0)).multiply(this.t.makeRotationZ(-J.a2)); if (inward) m.multiply(this.t.makeRotationY(-inward));
+        if (tool === 'phone') { const up = P && P[PROP] !== Prop.Chip ? ease((1.6 - P[FY]) / 4) : 0; this.M[ITEM.phone].copy(m).multiply(this.t.makeTranslation(-0.5 * up, 0.9, -0.7 * up)).multiply(this.t.makeRotationZ(0.3 * up - 0.6 * (1 - up))).multiply(this.t.makeRotationY(-1.4 * up)); }
+        else if (tool === 'bag') this.M[ITEM.bag].copy(m).multiply(this.t.makeTranslation(0.3, 0.2, -0.3));
+        else m.multiply(this.t.makeRotationZ(0.7 * w));
+      }
       if (L) {
         const spin = calm ? 0.6 : now / 900, k = p.look === 'hacker' ? (1 - 0.35 * mv) * (1 - lie) : 0;
         if (cit) this.M[B.charm].copy(fore).multiply(this.t.makeTranslation(0.5, JOINT.handY - 0.7, -palm[2] - 0.2)).multiply(this.t.makeRotationZ(-J.a2 - lean)).multiply(this.t.makeTranslation(0.7, 0.5, 0)).multiply(this.t.makeScale(full, full, full));
         else this.M[B.charm].copy(fore).multiply(this.t.makeTranslation(1.5, JOINT.handY - 0.9, z)).multiply(this.t.makeRotationZ(-J.a2)).multiply(this.t.makeTranslation(0.4, 2.3 + (calm ? 0 : Math.sin(now / 480) * 0.25), 0)).multiply(this.t.makeRotationY(spin)).multiply(this.t.makeRotationZ(0.6)).multiply(this.t.makeScale(k, k, k));
       }
     }
-    // A broom, a camera and a phone at the ear are toys of their own (signals.ts, `actProp`), not the cup.
-    const g = P ? (P[PROP] >= Prop.Broom ? 0 : Math.min(1, P[PROPK])) : idle && GESTURE[idle.g].sip ? idle.k : 0; this.M[B.held].multiply(this.t.makeScale(g, g, g)); this.busy = (1 - g) * (1 - wu * (P && P[PROP] ? 1 : 0)) * (1 - lie);
+    // Held in both hands: between them, in front of the chest.
+    if (tool === 'book') this.M[ITEM.book].copy(chest).multiply(this.t.makeTranslation(4.9, 18.7, 0)).multiply(this.t.makeRotationZ(-0.7));
+    else if (tool === 'camera') this.M[ITEM.camera].copy(chest).multiply(this.t.makeTranslation(mouth + 1.7, JOINT.shY - P![FY] * REACH.arm * 0.97 + 0.3, 0));
+    else if (tool === 'broom') this.M[ITEM.broom].copy(chest).multiply(this.t.makeTranslation(A.bx, A.by, 0.3)).multiply(this.t.makeRotationZ(Math.atan2(A.bx - 4.2 - 0.5 * (P![FX] - 3.4) / 1.3, 18.4 - A.by)));
+    if (tool && tool !== 'cup') this.M[ITEM[tool]].multiply(this.t.makeScale(shown, shown, shown));
+    const g = P ? (tool === 'cup' ? shown : 0) : idle && GESTURE[idle.g].sip ? idle.k : 0; this.M[B.held].multiply(this.t.makeScale(g, g, g)); this.busy = (1 - g) * (1 - wu * (P && P[PROP] ? 1 : 0)) * (1 - lie);
   }
 
   /** What comes and goes: a hunter kit's extras, and whatever the right hand holds. */
   private wear(k: Folk, p: Person) {
     const kit = p.look === 'hunter' ? KIT[HUNTER_KITS[hunterKitOf(p.o.app)].key] : null, has = (b: string) => !!kit && (k === 'marshal' ? b === 'hatA' || b === 'prop' : kit.includes(b));
-    for (const h of ['hatA', 'hatB', 'hatC', 'hatD'] as const) { if (has(h)) this.M[B[h]].copy(this.M[B.head]); else this.M[B[h]].makeScale(0, 0, 0); }
+    if (kit) for (const h of ['hatA', 'hatB', 'hatC', 'hatD'] as const) { if (has(h)) this.M[B[h]].copy(this.M[B.head]); else this.M[B[h]].makeScale(0, 0, 0); }
     const m = this.M[B.prop];
     if (kit) { if (has('charm')) this.M[B.charm].copy(this.M[B.chest]); if (has('prop')) m.copy(this.M[B.chest]); else m.makeScale(0, 0, 0); return; }
     // A cane or a tool goes where the right hand is: a cane stays upright, a tool turns with the arm. A cup, or a pose that needs the hand, takes its place.

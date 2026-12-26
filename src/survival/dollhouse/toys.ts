@@ -7,8 +7,8 @@ import { PAL } from './look';
 export const TOYS = ['marker', 'coin', 'chip', 'crate', 'chute', 'card', 'spike', 'halo', 'cage', 'case', 'shard', 'drone', 'pin', 'bolt', 'cup', 'hoop',
   // What each running hack floats beside you (hacks.ts, `ITEM`).
   'house', 'bin', 'mask', 'pill', 'bulb', 'can', 'clip', 'gift', 'radio', 'tape', 'bubble', 'nodrone', 'shirt', 'heart', 'sack', 'lens', 'glove', 'coil',
-  // What people hold while they act their part (street test, signals.ts `actProp`).
-  'broom', 'camera', 'handset', 'laundry'] as const;
+  // Somebody's washing (signals.ts); what is in people's hands is on the people (people.ts, `held`).
+  'laundry'] as const;
 export type Toy = (typeof TOYS)[number];
 const ring = (r: number, y: number, n = 20, sq = 1): V3[] => Array.from({ length: n + 1 }, (_, i) => { const a = (i / n) * Math.PI * 2; return [Math.cos(a) * r, y, Math.sin(a) * r * sq]; });
 const W = '#ffffff';
@@ -212,17 +212,6 @@ const MAKE: Record<Toy, (k: Clay) => void> = {
   },
   /** A stubby spring, foot at the origin, a cream cap to stand on. */
   coil(k) { k.tube(Array.from({ length: 22 }, (_, i) => { const a = (i / 21) * Math.PI * 5; return [Math.cos(a) * 0.06, 0.014 + (i / 21) * 0.1, Math.sin(a) * 0.06] as V3; }), 0.0105, { ...lit(0.6), foot: 0.9 }, 6, 0.0105, true); k.can(0, 0.115, 0, 0.07, 0.014, { c: PAL.cream, hi: 0.3 }, 12); },
-  /** A street broom, foot at the origin: a wooden stick, a clay collar, a fan of straw. */
-  broom(k) {
-    k.tube([[0, 0.13, 0], [0, 0.45, 0]], 0.0125, { c: PAL.wood }, 7); k.ball(0, 0.45, 0, 0.017, 0.017, 0.017, { c: PAL.clay }, 7, 5);
-    k.lathe(0, 0, [[0.02, 0.17], [0.034, 0.14], [0.036, 0.12]], { c: PAL.clay }, 10); k.lathe(0, 0, [[0.03, 0.125], [0.05, 0.05], [0.066, 0.0], [0, 0.0]], { c: PAL.amber, foot: 0.7, hi: 0.2 }, 12);
-  },
-  /** A tourist's camera, lens forward along +x. */
-  camera(k) {
-    k.box(-0.03, -0.034, -0.056, 0.03, 0.034, 0.056, { c: PAL.plum, r: 0.01, hi: 0.35, under: true }); k.box(-0.02, 0.03, -0.022, 0.02, 0.05, 0.022, { c: PAL.steel, r: 0.006 });
-    k.at([0.03, 0, 0], () => { k.lathe(0, 0, [[0, 0], [0.03, 0], [0.03, 0.034], [0.022, 0.036], [0, 0.03]], { c: PAL.steel, gloss: 0.6 }, 12); k.ball(0, 0.03, 0, 0.019, 0.01, 0.019, { c: PAL.glass, glow: PAL.glass, power: 0.4, gloss: 1 }, 10, 6); }, [0, 0, -Math.PI / 2]);
-    k.box(-0.018, 0.032, 0.03, 0.01, 0.046, 0.05, { c: PAL.clay, r: 0.004 });
-  },
   /** A laundry sack in its owner's colour, stuffed until it slumps: lumps of washing push out all round, a cream cord ties
    *  the neck under a wide ruffle, and a striped sock hangs out limp. No loop and no arch in the outline: with those it
    *  read as a teapot. Base at the origin. */
@@ -245,7 +234,5 @@ const MAKE: Record<Toy, (k: Clay) => void> = {
     sock([[-0.016, 0.226, 0.04], [-0.032, 0.246, 0.07], [-0.038, 0.226, 0.09]], PAL.cream); sock([[-0.038, 0.226, 0.09], [-0.039, 0.212, 0.096], [-0.04, 0.198, 0.098]], PAL.clay); sock([[-0.04, 0.198, 0.098], [-0.041, 0.18, 0.102], [-0.038, 0.166, 0.104]], PAL.cream); k.ball(-0.028, 0.158, 0.108, 0.024, 0.0165, 0.017, { c: PAL.clay }, 8, 6);
     for (const [x, z, r, c] of [[-0.02, -0.012, 0.034, '#8fc0c4'], [0.018, -0.02, 0.03, PAL.cream], [0.014, 0.018, 0.031, '#8fc0c4']] as const) k.ball(x, 0.232, z, r, r * 0.8, r, { c, foot: 0.8 }, 9, 6);
   },
-  /** A phone held to the ear: a slim slab, its screen lit. */
-  handset(k) { k.box(-0.026, -0.06, -0.01, 0.026, 0.06, 0.01, { c: PAL.ink, r: 0.008, hi: 0.4, under: true }); k.box(-0.02, -0.048, 0.006, 0.02, 0.05, 0.013, { ...lit(0.8), r: 0.004, under: true }); },
 };
 export function toyMesh(t: Toy): Clay { const k = new Clay(); MAKE[t](k); return k; }

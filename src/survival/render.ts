@@ -1857,12 +1857,11 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     const cc = tileToCell(a);
     // The one you're talking to turns to you and listens.
     const part = npcPart(s, n), acts = s.street ? actingPose(vk, part?.act ?? null, a, now) : null, np = acts ?? partnerFor(n);
-    if (L && part && acts && np && fa > 0.02) sig.actProp(L, part.act, cc, a.face, false, fa * Math.min(1, np[PWU]), now, !!v.calm);
     // A friend pointing out a hunter turns that way; else the person you talk to faces you.
     const aim = np && !acts && s.talk?.npc === n.id ? pointing(s) : null;
     if (np && !acts) faceTo(a, n.pos, aim ?? r.pos);
     // Someone with a laundry bag is worth finding: they swap looks (decision 209).
-    if (L && bagReady(s, n) && fa > 0.02) sig.actProp(L, 'laundry', cc, a.face, false, fa, now, !!v.calm, n.id);
+    if (L && bagReady(s, n) && fa > 0.02) sig.bagAtHip(L, cc, a.face, n.id, fa, now, !!v.calm);
     sprites.push({
       depth: cc.x + cc.y,
       draw: () => {
@@ -2030,7 +2029,6 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     const a = animate('runner', me.pos === r.pos ? glide(r) : me.pos, dtMs, runningOn(s));
     const rp = runnerPose(s, a, now);
     const clip = playing(RPS);
-    if (L && rp && r.idle?.act && a.moving < 0.3) sig.actProp(L, r.idle.act, tileToCell(a), a.face, true, Math.min(1, rp[PWU]), now, !!v.calm);
     // The title shows you in your hood whatever you wore last (titleScene.figure): the hooded hacker look, only while the scene is up.
     const rlook: Look = v.scene?.figure === 'you-hooded' ? 'hacker' : r.look;
     // In a dumpster (decision 173) you are drawn in it: your marker over it, and your head over the edge you peek over.

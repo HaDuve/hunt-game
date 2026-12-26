@@ -147,7 +147,7 @@ const BIT_F = `
   }`;
 
 /** Things people carry or leave belong to the street, not to the marks over it: their line is as thin as the one round people (actors.ts). */
-const IN_WORLD = new Set<Toy>(['broom', 'camera', 'handset', 'laundry']);
+const IN_WORLD = new Set<Toy>(['laundry']);
 const TOY_V = `
   attribute vec3 color; attribute vec3 aGlow; attribute vec2 aMat; attribute float aSlot; attribute vec4 aAt; attribute vec4 aRot; attribute vec4 aTint;
   uniform vec3 uSky; uniform vec3 uGnd; uniform vec3 uSun; varying vec3 vCol; varying vec3 vN; varying vec3 vE; varying vec3 vAmb; varying float vK; varying float vG;
