@@ -184,7 +184,7 @@ export type Rpg = {
   leveledAt?: number; wear?: Partial<Record<XpSrc, { n: number; t: number }>>;
   /** The lockdown finale has begun. */
   lockdown?: boolean;
-  /** Fixers per district (npc id), and deals taken today as `d:key`. */
+  /** Fixers per district (npc id), and the day of the last trade in each. */
   fixers?: Record<number, number>; deals?: Record<string, number>;
 };
 

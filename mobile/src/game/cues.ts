@@ -38,7 +38,7 @@ const RULES: Rule[] = localize([
   [/No safehouse in this district/u, no('NO SAFEHOUSE HERE')],
   [/No hunter here is free/u, no('NO TAKERS')],
   [/No shard signals left/u, no('NO SIGNALS LEFT')],
-  [/I can't help you there/u, no('NOTHING LEFT')],
+  [/No hack, no deal/u, no('NO HACK')],
   [/still a hacker hoodie|still hacker gear|No wash makes a hacker hoodie/u, no('STILL A HACKER')],
   [/Safe till morning\. You get up on your own/u, no('ASLEEP TILL MORNING')],
   [/Nobody nearby to send a song|nobody is close enough to blind/u, no('NOBODY IN RANGE')],
@@ -46,7 +46,7 @@ const RULES: Rule[] = localize([
   // ---- Danger you have to act on. ----
   [/called it in!|called the corp on you/u, warn('CALLED IN')],
   [/^👣 Followed!/u, warn('FOLLOWED')],
-  [/^📡 Ping in|trips an alarm\. Ping in|call was logged: ping in/u, warn('PING SOON')],
+  [/^📡 Ping in|trips an alarm\. Ping in|traced the hack\. Ping in/u, warn('PING SOON')],
   [/^🛡️/u, warn('HUNTER INCOMING')],
   [/^👀 .*A hunter comes to check/u, warn('HUNTER CHECKING')],
   [/^👁 They know what you're wearing/u, warn('LOOK KNOWN')],

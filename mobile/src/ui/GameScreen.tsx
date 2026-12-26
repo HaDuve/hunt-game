@@ -1,6 +1,7 @@
 // One screen: the city canvas, the HUD and dock in the thumb zone, overlays, the director's effects
 // and the cover screens. Phones use the whole screen in portrait; tablets and desktops keep the map
 // full-bleed and centre the HUD, dock and sheets in a comfortable column.
+import { Trade } from './Trade';
 import { Fragment, useEffect, useState } from 'react';
 import { BackHandler, Platform, View, useWindowDimensions } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
@@ -119,6 +120,7 @@ export function GameScreen() {
       <Overview maxWidth={Math.min(sheetW, 460)} bottom={ins.bottom} />
       <Jokers maxWidth={sheetW} width={width - 20} height={height - ins.top - ins.bottom - 20} />
       <LevelUp maxWidth={sheetW} maxHeight={height - ins.top - ins.bottom - 24} />
+      <Trade maxWidth={sheetW} width={width - 20} height={height - ins.top - ins.bottom - 20} />
       {/* The map is 340:500: on a short screen (or a large interface size) its width follows the height, so its header stays on screen. */}
       <CityMap maxWidth={Math.min(sheetW, 460, Math.round((height - ins.top - ins.bottom - 150) * 340 / 500) + 16)} />
       <Log maxWidth={sheetW} maxHeight={height} />

@@ -19,6 +19,7 @@ import { Cell, DIRS8, Grid, INDOOR, Pos, SCALE, SOLID, VIEW, cellOf, centre, dis
 import { RUN_STYLES, runStyle, wantsSprint } from './stamina';
 import { ROOF, islandAt, nearestLadder, roofFov, roofsOf } from './roofs';
 import { SMOKE, type SmokeCloud, smokeBlocks, smokeGone } from './smoke';
+import { type Prize, TRACE, type Trade, betterHacks, implantsFor, prizeOdds } from './fixer';
 import { type Buffs, type Joker, JOKERS, JOKER_DEFS, JOKER_FX, JOKER_INFO, START_JOKERS, buffOn, drawJokers } from './jokers';
 import { t, N_, localize, lower } from './i18n';
 import { BODIES, DAY, GRAB_RANGE, HUNTERS_PER_DISTRICT, IN, PING, bedtime, dayOf, district, doorOf, eyesOn, goTo, grid, hour, huntersHere, hz, inCell, inChase, inRestroom, note, npcInBed, onRoof, onShift, ROUTINE, working, pick, rand, rgrid, roofs, runnerAt, runnerHidden, shuffled, solidAt, step, toast, walk } from './simCore';
@@ -245,7 +246,7 @@ export const MOOD_ICON: Record<Mood, string> = { friendly: '🙂', neutral: '�
 export type Need = 'thirst' | 'hunger' | 'energy';
 export type TravelMode = 'walk' | 'lift' | 'subway' | 'van';
 
-export type NpcVerb = 'chat' | 'share' | 'couch' | 'bag' | 'lift' | 'dealJoker' | 'dealMeal' | 'dealShard';
+export type NpcVerb = 'chat' | 'share' | 'couch' | 'bag' | 'lift' | 'trade';
 export type SpotKind = 'fountain' | 'bin' | 'bench' | 'park' | 'clue' | 'exit' | 'gate' | 'subway' | 'van' | 'fence' | 'phone' | 'board' | 'clothes' | 'cafe' | 'shop' | 'cafeIn' | 'laundry' | 'library' | 'shelter'
   /** A car parked at the curb (traffic.ts): the action names it by `veh`. */
   | 'traffic'
@@ -291,7 +292,7 @@ export const VERB_LABEL: Record<NpcVerb | SpotVerb, string> = localize({
   alarm: 'Hack the car alarm', act: 'Act the part',
   snack: 'Pocket a snack', watch: 'Watch the street', restroom: 'Lock yourself in', ticket: 'Take a lost ticket', play: 'Play on', bread: 'Take a loaf', trays: 'Clear a tray',
   jacket: 'Steal the jacket', crowd: 'Blend into the crowd', records: 'Lose your file', picklock: 'Pick the lock',
-  dealJoker: `Ask for a ${CAT.joker.one}`, dealMeal: 'Ask for a hot meal', dealShard: 'Ask about a shard',
+  trade: `Trade a ${CAT.joker.one}`,
 });
 /** Game minutes each step takes (4 are one real second). A big step (`hide`, `go`, `sleep`, `nap`, `bed`, `couch`, `lift`,
  *  a deal) takes at least that second, so walking away inside it undoes it (decision 209). `jack` is one of its three. */
@@ -299,7 +300,7 @@ export const DURATION: Record<NpcVerb | SpotVerb, number> = {
   chat: 4, share: 5, couch: 5, bag: 6, lift: 5, drink: 5, search: 12, sleep: 4, pickup: 3, leave: 1, go: 4,
   hop: 1, hide: 4, tip: 4, read: 6, swap: 6, leftovers: 6, tap: 5,
   browse: 0, dryer: 8, nap: 4, news: 10, soup: 10, bed: 4, sink: 4, order: 6, sit: 0, relax: 0,
-  jack: 12, pick: 24, dealJoker: 4, dealMeal: 4, dealShard: 4,
+  jack: 12, pick: 24, trade: 2,
   climb: ROOF.climb, descend: ROOF.climb, ride: 1,
   take: 6,
   alarm: 1, act: 0,
@@ -334,7 +335,7 @@ export type Npc = Mover & {
   favours?: Favours;
   /** New Game+ (decision 151): sided with the corp. Wary of you for good, unless you win them over. */
   informant?: boolean;
-  /** The district's fixer (decision 170): helps you out, and it costs heat: you have no money. */
+  /** The district's fixer (decisions 170, 225): takes one of your hacks and gives back a surprise. */
   fixer?: boolean;
   /** Warmed up although they were busy or suspicious: until then they act like anyone else. */
   warmUntil?: number;
@@ -541,6 +542,8 @@ export type SimState = {
   fedUntil: number;
   /** Three jokers to pick one from (after a clue), or null. */
   draft: Joker[] | null;
+  /** A trade with the fixer (decision 225): on the table, or already rolled and waiting for you to take it. Optional for older saves. */
+  trade?: Trade | null;
   revealUntil: number;
   /** Since when you've stood still (🫣 optic camo); unset while you move or act. */
   stillSince?: number;
@@ -981,6 +984,7 @@ export function newSim(seed = Date.now() % 1e9, setup: RunSetup = defaultSetup()
   s.jokerLive = {};
   s.fedUntil = 0;
   s.draft = null;
+  s.trade = null;
   s.revealUntil = 0;
   s.spotted = null;
   s.escort = null;
@@ -2576,7 +2580,7 @@ function finishInner(s: SimState, a: Action) {
   const n = s.npcs[a.npc];
   const m = mood(s, n);
   n.memory = { at: { ...r.pos }, t: s.t };
-  if (a.verb === 'dealJoker' || a.verb === 'dealMeal' || a.verb === 'dealShard') { deal(s, n, a.verb); return; }
+  if (a.verb === 'trade') { offerTrade(s, n); return; }
   if (a.verb === 'chat') { startChat(s, n, m); return; }
   const icon = MOOD_ICON[m], who = { kind: 'npc' as const, id: n.id };
   if (a.verb === 'bag') { swapLook(s, n); return; }
@@ -3784,6 +3788,7 @@ export function tick(s: SimState, dt: number) {
   runPing(s);
   runSmoke(s);
   runJokerLive(s);
+  runTrade(s);
   runRivals(s);
   if (s.travel) {
     const l = s.travel.loop;
@@ -4171,11 +4176,8 @@ function jackIn(s: SimState, at: Pos, step: number) {
 }
 
 // ---------- the fixer ----------
-export const DEALS = ['dealJoker', 'dealMeal', 'dealShard'] as const;
-export type Deal = (typeof DEALS)[number];
-const dealKey = (s: SimState, k: Deal) => `${s.d}:${k}`;
-/** Each deal is on the table once a day per district. */
-export const dealt = (s: SimState, k: Deal) => (s.rpg?.deals?.[dealKey(s, k)] ?? -1) >= dayOf(s.t);
+/** One trade a day per district. */
+export const dealt = (s: SimState) => (s.rpg?.deals?.[s.d] ?? -1) >= dayOf(s.t);
 function pickFixers(s: SimState) {
   const rp = s.rpg!;
   rp.fixers = {};
@@ -4186,33 +4188,69 @@ function pickFixers(s: SimState) {
     n.fixer = true; rp.fixers[d] = n.id;
   }
 }
-/** A favour for heat: the price is always something the hunters gain. */
-function deal(s: SimState, n: Npc, k: Deal) {
-  const rp = s.rpg, r = s.runner;
-  if (!rp || !n.fixer || dealt(s, k)) return;
-  const who = { kind: 'npc' as const, id: n.id };
-  if (k === 'dealShard' && !s.clues.length) { toast(s, t('🕶️ "I can\'t help you there."'), n.pos, who, t('I know of nothing more.')); return; }
-  (rp.deals ??= {})[dealKey(s, k)] = dayOf(s.t);
+/** Can this hack change hands: a burner phone's hack that still runs or recharges can't. */
+export const tradeable = (s: SimState, i: number) => !!s.jokers[i] && !jokerRunning(s, s.jokers[i]) && jokerWait(s, s.jokers[i]) <= 0;
+export const canTrade = (s: SimState) => s.jokers.some((_, i) => tradeable(s, i));
+/** The fixer holds out a hand. Which hack goes is yours to choose (`tradeHack`); walking off costs nothing. */
+function offerTrade(s: SimState, n: Npc) {
+  if (!s.rpg || !n.fixer || dealt(s)) return;
+  if (canTrade(s)) s.trade = { npc: n.id };
+  else toast(s, t('🕶️ No hack, no deal.'), n.pos, { kind: 'npc', id: n.id }, t('Bring me something that runs.'));
+}
+/** How far you can stray before the hand is gone (tiles). */
+const TRADE_REACH = 6;
+/** An open offer ends when a chase starts, you leave or the day's trade is gone. One already rolled waits for you. */
+function runTrade(s: SimState) {
+  const tr = s.trade;
+  if (tr && !tr.prize && (s.travel || inChase(s) || dealt(s) || !s.npcs[tr.npc]?.fixer || dist(s.npcs[tr.npc].pos, s.runner.pos) > TRADE_REACH)) s.trade = null;
+}
+/** The shard a fixer knows of: the nearest one you can't already walk straight to. */
+export const tradeShard = (s: SimState): Clue | undefined => s.clues.filter((c) => !c.known || c.r > 4)
+  .sort((a, b) => (a.d === s.d ? 0 : 1) - (b.d === s.d ? 0 : 1) || dist(a.at, s.runner.pos) - dist(b.at, s.runner.pos))[0];
+/** Would this prize do anything for you right now. */
+const useful = (s: SimState, gave: Joker) => (p: Prize): boolean => ({
+  meal: Math.min(s.runner.needs.hunger, s.runner.needs.thirst) < NEED_OK || outfitKnown(s),
+  slate: s.wanted > 0 || (s.knownLook === s.runner.look && s.runner.look !== 'hacker'),
+  up: betterHacks(gave, s.jokers).length > 0, shard: !!tradeShard(s), implant: true, dud: true,
+})[p];
+/** Hand over hack `i`: it's gone, and the dice say what it became and whether it was still live. Nothing is paid out yet:
+ *  the reel shows it first, then `takeTrade`. */
+export function tradeHack(s: SimState, i: number): Trade | null {
+  const rp = s.rpg, tr = s.trade;
+  if (!rp || !tr || tr.prize || !tradeable(s, i)) return null;
+  const [gave] = s.jokers.splice(i, 1), odds = prizeOdds(gave, useful(s, gave));
+  let x = rpgRand(rp), k = 0;
+  for (; k < odds.length - 1; k++) { x -= odds[k].k; if (x < 0) break; }
+  const prize = odds[k].p, better = prize === 'up' ? betterHacks(gave, s.jokers) : [];
+  s.trade = { ...tr, gave, prize, got: better[Math.floor(rpgRand(rp) * better.length)], traced: rpgRand(rp) < TRACE.odds };
+  (rp.deals ??= {})[s.d] = dayOf(s.t);
   rp.stats.deals++;
-  earn(s, 'deal', n.pos);
-  if (k === 'dealJoker') {
-    s.wanted = Math.min(3, s.wanted + 1); s.calmSince = s.t;
-    toast(s, t('🕶️ "Word gets round that you were here."'), n.pos, who, t('Pleasure doing business.'));
-    loot(s, 2, n.pos);
+  note(s, 'joker', t('Traded {0} {1} to a fixer', JOKER_INFO[gave].icon, JOKER_INFO[gave].name));
+  return s.trade;
+}
+/** Take what the reel stopped on. */
+export function takeTrade(s: SimState) {
+  const tr = s.trade, rp = s.rpg, r = s.runner;
+  if (!tr?.prize || !rp) return;
+  s.trade = null;
+  const at = { ...(s.npcs[tr.npc]?.pos ?? r.pos) };
+  if (tr.prize === 'meal') { r.needs.hunger = 100; r.needs.thirst = 100; if (outfitKnown(s)) newLook(s, otherLook(s)); }
+  if (tr.prize === 'slate') {
+    s.wanted = 0; s.calmSince = s.t; s.knownLook = null;
+    for (const h of huntersHere(s)) { h.suspicion = 0; h.tail = undefined; }
   }
-  if (k === 'dealMeal') {
-    r.needs.hunger = 100; r.needs.thirst = 100;
-    toast(s, t('🕶️ A hot meal in a paper bag.'), n.pos, who, t('Eat. You look terrible.'));
-    if (r.look !== 'hacker') burnOutfit(s, t('described by a fixer'));
-  }
-  if (k === 'dealShard') {
-    const c = s.clues.slice().sort((a, b) => (a.d === s.d ? 0 : 1) - (b.d === s.d ? 0 : 1) || dist(a.at, r.pos) - dist(b.at, r.pos))[0];
+  if (tr.prize === 'up' && tr.got) s.jokers.push(tr.got);
+  const c = tr.prize === 'shard' ? tradeShard(s) : undefined;
+  if (c) {
     c.hint = { ...c.at }; c.r = 4;
     if (!c.known) { c.known = true; note(s, 'rumour', t('A fixer showed you a shard in {0}', CITY[c.d].name)); }
-    s.ping.next = Math.min(s.ping.next, s.t + 20); s.ping.warned = true;
-    toast(s, t('🕶️ A dead drop, marked {0}. The call was logged: ping in 20 min.', c.d === s.d ? t('on your map') : t('in {0}', CITY[c.d].name)), n.pos, who, t('You did not get this from me.'));
   }
+  if (tr.prize === 'implant') { const n = implantsFor(tr.gave); rp.picks += n; rp.boost = (rp.boost ?? 0) + n; rp.leveledAt = s.t; } // as a legendary find (loot)
+  earn(s, 'deal', at);
+  if (tr.traced) { s.ping.next = Math.min(s.ping.next, s.t + TRACE.ping); s.ping.warned = true; toast(s, t('📡 They traced the hack. Ping in {0} min.', TRACE.ping)); }
 }
+/** Keep your hacks: the fixer still deals today. */
+export function leaveTrade(s: SimState) { if (s.trade && !s.trade.prize) s.trade = null; }
 
 // ---------- the elite and their keycard ----------
 /** One hunter a day carries a keycard. While they are busy, they miss whoever stands right behind them. */

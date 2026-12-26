@@ -8,7 +8,7 @@ import { t } from './i18n';
 import { PIECES, ROOM_SPOTS, type PieceId } from './places';
 import { bare } from './street';
 import {
-  type Action, CUP, DEALS, DURATION, type Deal, FOOD, NEED_OK, type Npc, SHARE, type SimState, type SpotKind, type SpotOption, type SpotVerb, TALK, bagReady, cafeOpen, canAskBig, chatChance, crimeWitness, cupComing,
+  type Action, CUP, DURATION, FOOD, NEED_OK, type Npc, SHARE, type SimState, type SpotKind, type SpotOption, type SpotVerb, TALK, bagReady, cafeOpen, canAskBig, canTrade, chatChance, crimeWitness, cupComing,
   dealt, district, givesAgain, grid, heartsWon, hour, hunterSeen, huntersHere, inChase, inDanger, liftHolds, locked, lookName, loopOrder, loopRisk, mayGossip, mood, noticesLeft, npcInBed, oddAdmirer, opensAt, outfitGood, placeAt, shareChance, whoIs,
   queue, shareable, spotsNear, staffOnPost,
 } from './sim';
@@ -140,25 +140,14 @@ function all(s: SimState, x: Thing, danger: boolean, done: string[], running = f
   return place(s, x, danger, done, running);
 }
 
-const DEAL: Record<Deal, (who: string, a: Action) => Step> = {
-  dealShard: (who, a) => step('deal', 'shard', t('Deal'), t('{0} shows you a shard', who), t('Hunters locate you in 20 min'), 'neutral', a, { big: true }),
-  dealMeal: (who, a) => step('deal', 'soup', t('Deal'), t('{0} fills you up', who), t('{0} tells hunters your outfit', who), 'neutral', a, { big: true, preview: { need: 'thirst', to: 100, also: 'hunger' } }),
-  dealJoker: (who, a) => step('deal', 'hack', t('Deal'), t('{0} gives you a hack', who), t('One more wanted star'), 'neutral', a, { big: true, preview: { star: true } }),
-};
-/** The one thing a fixer helps you with: a shard's place if you still miss one, a meal if you need it, else a hack. */
-export function dealFor(s: SimState): Deal | null {
-  const open = DEALS.filter((k) => !dealt(s, k)), r = s.runner;
-  const wants = (k: Deal) => (k === 'dealShard' ? s.clues.some((c) => !c.known || c.r > 4) : k === 'dealMeal' ? Math.min(r.needs.hunger, r.needs.thirst) < NEED_OK : true);
-  return open.length === DEALS.length ? (['dealShard', 'dealMeal', 'dealJoker'] as Deal[]).find(wants) ?? null : null;
-}
-
 function person(s: SimState, n: Npc, done: string[], running: boolean): Step[] {
   if (npcInBed(s, n) || inChase(s)) return [];
   const act = (verb: Extract<Action, { kind: 'npc' }>['verb']): Action => ({ kind: 'npc', npc: n.id, verb });
   const who = whoIs(n);
   if (n.fixer) {
-    const k = dealFor(s);
-    return k ? [DEAL[k](who, act(k))] : running ? DEALS.map((d) => DEAL[d](who, act(d))) : [];
+    // A blind trade (decision 225): which hack goes is chosen on the trade screen, what comes back only shows there.
+    const ok = canTrade(s);
+    return dealt(s) && !running ? [] : [step('deal', 'hack', t('Deal'), ok ? t('Trade a hack for a surprise') : t('Needs a hack to trade'), ok ? t('1 in 3: they trace the hack') : '', 'neutral', act('trade'), { big: ok })];
   }
   const m = mood(s, n), out: Step[] = [];
   if (n.staff && staffOnPost(s, n) && (n.staff.job === 'barista' || n.staff.job === 'server' || n.staff.job === 'volunteer')) {
