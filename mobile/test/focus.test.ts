@@ -46,10 +46,13 @@ describe('the tooltip on the ringed button (owner, Dec 2026: never at once)', ()
     await wait(400); expect(hints.cur).toBeNull();
   });
 
-  it('Ⓐ on something that only informs shows it at once, and puts it away for good', async () => {
-    nav.add(tipped('a', 10, () => nav.toggleTip())); nav.show(); await wait(20);
-    nav.down(); await wait(1); expect(hints.cur).toMatchObject({ id: 'ring:a' });
-    nav.down(); await wait(400); expect(hints.cur).toBeNull();
-    nav.down(); await wait(1); expect(hints.cur).toMatchObject({ id: 'ring:a' });
+  it('Ⓐ always means "do it": on something that only informs it does nothing, and the card stays', async () => {
+    let pressed = 0;
+    nav.add({ ...tipped('a', 10, () => { pressed++; }), info: true }); nav.show();
+    expect(nav.onInfo()).toBe(true);
+    nav.down(); await wait(100); expect(hints.cur).toBeNull();
+    await wait(250); expect(hints.cur).toMatchObject({ id: 'ring:a' });
+    nav.down(); await wait(10); expect(hints.cur).toMatchObject({ id: 'ring:a' });
+    expect(pressed).toBe(0);
   });
 });

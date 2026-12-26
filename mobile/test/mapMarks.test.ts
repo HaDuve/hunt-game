@@ -16,6 +16,7 @@ import { setAudioPlatform } from '../../src/survival/audio';
 import { MARK_CARD, MARK_MIN, baseMarks, markOnPlan, markRect, type MapMark } from '../src/ui/MapMarks';
 import { mapCentre, planRect, spotAt } from '../src/ui/mapGeom';
 import { T } from '../src/ui/theme';
+import { YOU_TAG_H, youTagAt, youTagText, youTagWidth } from '../src/ui/youTag';
 
 setAudioPlatform({ makeContext: () => null, load: () => null, save: () => {}, vibrate: () => {}, onHidden: () => {} });
 class FakeClock {
@@ -66,6 +67,29 @@ describe('the in-run map', () => {
     expect(html).toMatch(/translate\([-\d.]+,[-\d.]+\) scale\(1\)/);
     // The dot was an amber disc with a faint amber ring round it.
     expect(html).not.toMatch(/strokeOpacity="0.4"[^>]*stroke="#[0-9a-f]+"[^>]*r="10"/i);
+  });
+  it('lights you up and says "You are here", over everything else on the map', async () => {
+    const { CityMap } = await import('../src/ui/Overlays');
+    toLineup(); g.skipLineup(); g.breakoutSkip(); g.closeControls(); clk.advance(CINE.ms + 300, g); g.skipTips(); g.tip = null;
+    g.toggleMap();
+    const html = render(h(CityMap, { maxWidth: 390 })), p = spotAt(g.s.d, g.s.runner.pos, W, H);
+    const glow = html.match(/<svg-circle cx="([-\d.]+)" cy="([-\d.]+)" r="46" fill="url\(#youGlow\)"/)!;
+    expect(Math.abs(+glow[1] - p.x)).toBeLessThan(1); expect(Math.abs(+glow[2] - p.y)).toBeLessThan(1);
+    // The tag is over every name plate, the glow under them.
+    expect(html).toContain('YOU ARE HERE');
+    for (const c of CITY) expect(html.indexOf('url(#youGlow)')).toBeLessThan(html.indexOf(`>${c.name}</svg-text>`));
+    for (const c of CITY) expect(html.indexOf('YOU ARE HERE')).toBeGreaterThan(html.lastIndexOf(`>${c.name}</svg-text>`));
+  });
+  it('the tag stays on the map, off the pin, and moves off an icon it would cover', () => {
+    const w = youTagWidth(youTagText());
+    for (let x = 0; x <= W; x += 10) for (let y = 0; y <= H; y += 10) {
+      const q = youTagAt({ x, y }, w, W, H);
+      expect(q.x - w / 2).toBeGreaterThanOrEqual(0); expect(q.x + w / 2).toBeLessThanOrEqual(W);
+      expect(q.y - YOU_TAG_H / 2).toBeGreaterThanOrEqual(0); expect(q.y + YOU_TAG_H / 2).toBeLessThanOrEqual(H);
+    }
+    const you = { x: 170, y: 250 }, up = youTagAt(you, w, W, H);
+    expect(up.y).toBeLessThan(you.y - 32);
+    expect(youTagAt(you, w, W, H, [{ ...up, r: 9 }]).y).toBeGreaterThan(you.y);
   });
   it('has a card for you, your waypoint and every shared icon', async () => {
     const { cityMapData, cityMarks } = await import('../src/ui/Overlays');

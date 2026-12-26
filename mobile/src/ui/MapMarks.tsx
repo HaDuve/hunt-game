@@ -9,7 +9,7 @@ import { barrierMid, mapCentre, metroStations, plateAt, tagSpots } from './CityP
 import { mapFit, planAt, planBox } from './mapGeom';
 import { MAP_INK as K } from './mapInk';
 import { feel } from './feel';
-import { nav, RING, useFocusable } from './focus';
+import { RING, useFocusable } from './focus';
 import { useHint, type HintBody } from './hint';
 import { T } from './theme';
 import { t, localize } from '../../../src/survival/i18n';
@@ -39,7 +39,7 @@ function Mark({ m, rect, W, H, onPick, level }: { m: MapMark; rect: ReturnType<t
   const hint = useHint(m.card);
   const spot = onPick ? markOnPlan(m, W, H) : null;
   const pick = () => { if (!spot || m.d === undefined || !onPick) return false; feel.press('confirm'); onPick(m.d, spot.x, spot.y); return true; };
-  const f = useFocusable({ press: () => { if (!pick()) nav.toggleTip(); }, disabled: !m.pad, level, tip: m.card });
+  const f = useFocusable({ press: () => { pick(); }, disabled: !m.pad, level, tip: m.card, info: !spot });
   const setRef = (n: unknown) => { hint.ref.current = n; f.ref.current = n; };
   const tone = typeof m.card === 'string' ? T.cyan : m.card.tone ?? T.cyan;
   return (

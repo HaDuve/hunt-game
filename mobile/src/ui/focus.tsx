@@ -11,7 +11,7 @@ import { HINT, hints, useHint, type HintBody } from './hint';
 import { T, RAW, u } from './theme';
 
 export type Dir = 'up' | 'down' | 'left' | 'right';
-type Item = { id: string; level: number; seq: number; auto: boolean; node: () => unknown; press: () => void; hold?: { down: () => void; up: () => void }; onFocus?: () => void; tip?: () => HintBody | null | undefined };
+type Item = { id: string; level: number; seq: number; auto: boolean; node: () => unknown; press: () => void; hold?: { down: () => void; up: () => void }; onFocus?: () => void; tip?: () => HintBody | null | undefined; info?: boolean };
 export type Rect = { x: number; y: number; w: number; h: number };
 
 /** Layers: 1 cover screens and in-run cards, 2 overlays (jokers, map, log, overview), 3 settings. */
@@ -28,12 +28,10 @@ class FocusNav {
   mode: ControlMode = 'mouse';
   /** Where the ringed button is on screen (for its glyph and its label underneath), measured after each move. */
   rect: Rect | null = null;
-  /** The hack sheet with controller letters: no ring and no Ⓐ, each card has its own button (decision 205). */
-  muted = false;
   private seq = 0;
   private subs = new Set<() => void>();
   private held: Item | null = null;
-  /** The ringed button's tooltip: waiting for the ring to rest there (`tm`), showing (`on`), or put away with Ⓐ. */
+  /** The ringed button's tooltip: waiting for the ring to rest there (`tm`), or showing (`on`). */
   private tip: { id: string; on: boolean; tm: ReturnType<typeof setTimeout> | null } | null = null;
   /** What the right stick scrolls, looked up once per push, and the part of a pixel still owed. */
   private scrolling: { el: HTMLElement | null; at: number; cur: string | null; owed: number } | null = null;
@@ -71,9 +69,9 @@ class FocusNav {
   /** Re-measures the ringed button; its tooltip, if it has one, shows once the ring has rested there for a beat. */
   async place() {
     const it = this.cur ? this.items.get(this.cur) : null;
-    const rect = it && this.visible && !this.muted && !this.outOfView(it) ? await measure(it.node()) : null;
-    // The ring moved on, went or was muted while we measured: this answer is about a button it is no longer on.
-    if (it && (this.cur !== it.id || !this.visible || this.muted)) return;
+    const rect = it && this.visible && !this.outOfView(it) ? await measure(it.node()) : null;
+    // The ring moved on or went while we measured: this answer is about a button it is no longer on.
+    if (it && (this.cur !== it.id || !this.visible)) return;
     const same = (a: Rect | null, b: Rect | null) => a === b || (!!a && !!b && Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5 && Math.abs(a.w - b.w) < 0.5 && Math.abs(a.h - b.h) < 0.5);
     if (!same(rect, this.rect)) { this.rect = rect; this.emit(); }
     const tip = it?.tip?.();
@@ -86,20 +84,15 @@ class FocusNav {
     this.tip = null;
     if (hints.cur?.id.startsWith('ring:')) hints.hide();
   }
-  /** The ringed button's tooltip, now. */
+  /** The ringed button's tooltip, now: why a locked one doesn't work. */
   showTip() {
     if (!this.cur) return;
     if (this.tip?.tm) clearTimeout(this.tip.tm);
     this.tip = { id: this.cur, on: true, tm: null };
     void this.place();
   }
-  /** Ⓐ on something that only informs: shows its card without the wait, or puts it away. */
-  toggleTip() {
-    const cur = this.cur;
-    if (!cur || hints.cur?.id !== `ring:${cur}`) { this.showTip(); return; }
-    this.dropTip(); this.tip = { id: cur, on: false, tm: null };
-  }
-  setMuted(v: boolean) { if (v !== this.muted) { this.muted = v; this.emit(); void this.place(); } }
+  /** The ring is on something that only informs: resting there shows its card, and Ⓐ has nothing to do (owner, Dec 2026). */
+  onInfo() { return !!this.cur && !!this.items.get(this.cur)?.info; }
   setDevice(d: PadFamily) { if (d !== this.device) { this.device = d; this.emit(); } }
   show() { if (!this.visible) { this.visible = true; this.ensure(); this.emit(); void this.place(); } }
   /** Puts the ring on the layer's autoFocus button again (a panel of new buttons opened in place). */
@@ -147,6 +140,7 @@ class FocusNav {
     if (!it) return;
     // Scrolled away from it: the first press brings it back, so nothing unseen is ever pressed.
     if (this.outOfView(it)) { this.reveal(it); void this.place(); return; }
+    if (it.info) return;
     if (it.hold) { this.held = it; it.hold.down(); } else it.press();
   }
   /** Ⓐ up: a hold button let go early cancels. */
@@ -228,7 +222,7 @@ export function measure(node: unknown): Promise<Rect | null> {
 export const nav = new FocusNav();
 
 /** Registers a focusable thing; returns its ref and whether the ring is on it. */
-export function useFocusable(opts: { press: () => void; hold?: { down: () => void; up: () => void }; autoFocus?: boolean; onFocus?: () => void; disabled?: boolean; level?: number; tip?: HintBody | null }) {
+export function useFocusable(opts: { press: () => void; hold?: { down: () => void; up: () => void }; autoFocus?: boolean; onFocus?: () => void; disabled?: boolean; level?: number; tip?: HintBody | null; /** Only informs: Ⓐ does nothing here. */ info?: boolean }) {
   const id = useId();
   const ctx = useContext(FocusLevel);
   const ref = useRef<unknown>(null);
@@ -238,12 +232,12 @@ export function useFocusable(opts: { press: () => void; hold?: { down: () => voi
   const off = !!opts.disabled;
   useEffect(() => {
     if (off) return;
-    nav.add({ id, level, auto: !!latest.current.autoFocus, node: () => ref.current, press: () => latest.current.press(), hold: latest.current.hold ? { down: () => latest.current.hold!.down(), up: () => latest.current.hold!.up() } : undefined, onFocus: () => latest.current.onFocus?.(), tip: () => latest.current.tip });
+    nav.add({ id, level, auto: !!latest.current.autoFocus, node: () => ref.current, press: () => latest.current.press(), hold: latest.current.hold ? { down: () => latest.current.hold!.down(), up: () => latest.current.hold!.up() } : undefined, onFocus: () => latest.current.onFocus?.(), tip: () => latest.current.tip, info: !!latest.current.info });
     return () => nav.remove(id);
   }, [id, level, off]);
   // Which button is marked can change while the panel stays open (the hack sheet's replace step).
   useEffect(() => { nav.update(id, { auto: !!opts.autoFocus }); }, [id, opts.autoFocus]);
-  const focused = useSyncExternalStore(nav.subscribe, () => nav.visible && !nav.muted && nav.cur === id, () => false);
+  const focused = useSyncExternalStore(nav.subscribe, () => nav.visible && nav.cur === id, () => false);
   return { ref, focused };
 }
 

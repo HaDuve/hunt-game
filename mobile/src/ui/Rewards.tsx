@@ -48,7 +48,7 @@ export function Pops() {
 
 /** One slim row: level, XP, the cover streak, breath while you sprint, the live score. */
 export function RewardStrip() {
-  const x = useGame((g) => { const i = g.rewardInfo(); return i && { ...i, k: Math.round(i.k * 50) / 50, breath: Math.round(i.breath * 20) / 20, score: i.score, buffs: activeBuffs(g.s).map((b) => ({ j: b.j, left: Math.ceil(b.left / 5) * 5 })) }; });
+  const x = useGame((g) => { const i = g.rewardInfo(); return i && { ...i, k: Math.round(i.k * 50) / 50, breath: Math.round(i.breath * 20) / 20, score: i.score, /* The scout drone has a strip of its own (Scout.tsx). */ buffs: activeBuffs(g.s).filter((b) => b.j !== 'scout').map((b) => ({ j: b.j, left: Math.ceil(b.left / 5) * 5 })) }; });
   if (!x) return null;
   const breathing = x.sprint || x.breath < 1;
   const levelHint: HintBody = { title: t('Level {0}', x.level), icon: 'star', tone: T.mint, text: t('Street XP: slipping past hunters, good chats, new looks, lost chases and shards all pay. Each level installs an implant for this run.') };

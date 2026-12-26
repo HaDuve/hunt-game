@@ -168,6 +168,7 @@ export const GLYPHS: Record<string, Glyph> = {
   // roofs (decision 174)
   ladder: { d: 'M7 3v18M17 3v18M7 7h10M7 12h10M7 17h10' },
   drone: { d: `${circ(5, 7, 3)}${circ(19, 7, 3)}M7.5 9l2.5 2.5h4L16.5 9M10 11.5V15h4v-3.5M12 15v4M9 21l3-2l3 2` },
+  scout: { d: `${circ(5, 5, 3)}${circ(19, 5, 3)}${circ(5, 19, 3)}${circ(19, 19, 3)}M7.2 7.2l2.4 2.4M16.8 7.2l-2.4 2.4M7.2 16.8l2.4-2.4M16.8 16.8l-2.4-2.4M9 9h6v6H9z`, f: circ(12, 12, 1.4) },
   zip: { d: 'M2 4l20 8M9 7v5M9 12l-2.5 5M9 12l3 4.5', f: circ(9, 9.5, 1.6) },
   skylight: { d: 'M3 14l9-5l9 5l-9 5zM12 9v10M7.5 11.5l9 5' },
   barrel: { d: 'M6 4h12v16H6zM6 9h12M6 15h12' },
@@ -195,7 +196,7 @@ const EMOJI: Record<string, string> = {
   '🥐': 'box', '📦': 'box', '🚰': 'tapwater', '🛒': 'cart', '🚻': 'restroom', '🧺': 'laundry', '📰': 'news', '🍲': 'soup', '🛏': 'bed', '☕': 'coffee', '🪑': 'bench', '🔦': 'torch',
   '🙂': 'smile', '🎁': 'gift', '🎭': 'mask', '🌑': 'blackout', '💨': 'smoke', '📶': 'signal', '🧴': 'lunch', '📱': 'burner', '🎒': 'bag', '👖': 'jeans', '🧠': 'chip',
   '👟': 'shoe', '🎫': 'ticket', '🦅': 'eye', '🦉': 'owl', '🐕': 'trail', '⚡': 'bolt', '🎯': 'pin',
-  '🪜': 'ladder', '🛸': 'drone', '🧗': 'zip', '🪟': 'skylight', '🛢': 'barrel', '🥬': 'leaf', '🦎': 'hop', '📻': 'radio', '😐': 'neutral', '😠': 'angry', '😍': 'love', '🤨': 'suspect', '❓': 'ask', '😤': 'angry', '🛌': 'bed', '🤢': 'neutral', '💥': 'bolt', '🕊': 'steps', '💉': 'syringe', '🥫': 'can', '💊': 'pill', '🧊': 'ice', '🧤': 'hand', '📼': 'tape', '🍀': 'clover', '💠': 'gem',
+  '🪜': 'ladder', '🛸': 'drone', '🚁': 'scout', '🧗': 'zip', '🪟': 'skylight', '🛢': 'barrel', '🥬': 'leaf', '🦎': 'hop', '📻': 'radio', '😐': 'neutral', '😠': 'angry', '😍': 'love', '🤨': 'suspect', '❓': 'ask', '😤': 'angry', '🛌': 'bed', '🤢': 'neutral', '💥': 'bolt', '🕊': 'steps', '💉': 'syringe', '🥫': 'can', '💊': 'pill', '🧊': 'ice', '🧤': 'hand', '📼': 'tape', '🍀': 'clover', '💠': 'gem',
 };
 /** Names only the clay art draws on their own: the classic look shows the nearest glyph it has. */
 const NEAREST: Record<string, string> = { jammer: 'signal', spikes: 'pin', wind: 'smoke', locate: 'signal', jaws: 'shield', resize: 'eye' };

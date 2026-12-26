@@ -140,7 +140,7 @@ describe('thumb sticks and controllers (decision 116)', () => {
   });
 
   it('in a run on a keyboard: Ⓐ (E) does what the mark says, Ⓑ leaves; Ⓧ jokers, Ⓨ map, View settings', () => {
-    pad.name = null; // a keyboard: a controller's buttons are letters (decision 205)
+    pad.name = null; // a keyboard: on a controller only Ⓑ leaves the hacks (decision 229)
     deployed(); clk.advance(3000, g);
     g.skipTips(); g.tip = null;
     g.focusNav = { active: () => true, move: () => {}, down: () => {}, up: () => {}, show: () => {}, sync: () => {} };
@@ -163,7 +163,7 @@ describe('thumb sticks and controllers (decision 116)', () => {
     press('b'); expect(g.settingsOpen).toBe(false);
   });
 
-  it('on a controller: Ⓐ does what the mark says, Ⓨ moves it to the next thing, letters run the hacks', () => {
+  it('on a controller: Ⓐ does what the mark says, Ⓨ moves it to the next thing, the hacks take a direction, Ⓐ and Ⓑ', () => {
     deployed(); clk.advance(3000, g);
     g.skipTips(); g.tip = null;
     const [a, b] = g.s.npcs.filter((n) => !n.staff && !n.fixer);
@@ -178,12 +178,16 @@ describe('thumb sticks and controllers (decision 116)', () => {
     expect(g.s.flow?.done).toHaveLength(1);
     expect(g.mark()!.on).toEqual(second);
     press('lb');
-    // Hacks: the second card is Ⓧ; Ⓑ closes the sheet and runs nothing.
+    // The hacks (owner, Dec 2026): Ⓐ takes the ringed card, Ⓑ closes the sheet, nothing else does anything there.
     g.s.draft = null; g.s.jokers = ['smoke', 'reveal', 'smoke'] as never;
+    let moved = 0;
+    g.focusNav = { active: () => true, move: () => { moved++; g.selectJoker('hand', 1); return true; }, canMove: () => false, down: () => g.confirmJoker(), up: () => {}, show: () => {}, sync: () => {} };
     press('rb'); expect(g.jOpen).toBe(true);
-    press('b'); expect(g.jOpen).toBe(false); expect(g.s.jokers).toHaveLength(3); expect(jokerWait(g.s, 'smoke')).toBe(0);
-    press('rb'); expect(g.jOpen).toBe(true);
-    press('x'); expect(g.jOpen).toBe(false);
+    for (const b of ['x', 'y', 'lb', 'rb', 'start', 'select'] as B[]) press(b);
+    expect([g.jOpen, g.settingsOpen, g.s.jokers.length]).toEqual([true, false, 3]);
+    press('b'); expect(g.jOpen).toBe(false); expect(jokerWait(g.s, 'smoke')).toBe(0);
+    press('rb'); press('right'); expect(moved).toBe(1);
+    press('a'); expect(g.jOpen).toBe(false);
     // Run: gone from the deck, or recharging with the burner mod.
     expect(g.s.jokers.filter((k) => k === 'reveal' && !jokerWait(g.s, k))).toEqual([]);
     expect(jokerWait(g.s, 'smoke')).toBe(0);
@@ -201,7 +205,7 @@ describe('thumb sticks and controllers (decision 116)', () => {
 
 
   it('pushing past the edge of an in-run overlay closes it too, but never settings', async () => {
-    pad.name = null; // a keyboard: a controller's buttons are letters (decision 205)
+    pad.name = null; // a keyboard: on a controller only Ⓑ leaves the hacks (decision 229)
     deployed(); clk.advance(3000, g);
     g.skipTips(); g.tip = null;
     let edge = false;

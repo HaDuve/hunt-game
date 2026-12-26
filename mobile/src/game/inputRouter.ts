@@ -7,7 +7,7 @@
 import type { InputNote } from './controlMode';
 
 /** One frame of controller or keyboard input: stick in screen directions (x right, y down, -1..1) and the buttons held. */
-export type PadBtn = 'run' | 'lt' | 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'start' | 'select' | 'up' | 'down' | 'left' | 'right' | 'map' | 'log';
+export type PadBtn = 'run' | 'a' | 'b' | 'x' | 'y' | 'lb' | 'rb' | 'start' | 'select' | 'up' | 'down' | 'left' | 'right' | 'map' | 'log';
 export type PadFrame = { x: number; y: number; down: Set<PadBtn>; name: string | null;
   /** The device behind this frame's input (readPad sets it); absent, a named controller is assumed, else the keyboard. */
   from?: 'pad' | 'keys' | null;
@@ -28,10 +28,8 @@ export interface InputCtx {
   readonly padName: string | null;
   readonly padLit: PadBtn | null;
   readonly padUsed: boolean;
-  /** A controller plays: on the hack sheet Ⓐ Ⓧ Ⓨ run the hack that carries their letter. A keyboard keeps its own keys. */
-  readonly letters: boolean;
-  /** Which three hacks the letters are on now. */
-  readonly letterPage: number;
+  /** A controller plays; a keyboard keeps its own keys. */
+  readonly pad: boolean;
   /** 'none' on the street; any other value is a cover screen. */
   readonly screen: string;
   readonly settingsOpen: boolean;
@@ -57,10 +55,6 @@ export type Command =
   | { t: 'padName'; name: string | null }
   | { t: 'padLit'; btn: PadBtn | null }
   | { t: 'sprint'; on: boolean }
-  /** The letters move on to another three (the left trigger). */
-  | { t: 'letterPage'; page: number }
-  /** Run the hack that carries letter `i` (0..2 are Ⓐ Ⓧ Ⓨ, 3.. the same with the left trigger held). */
-  | { t: 'letter'; i: number }
   | { t: 'mode'; note: InputNote }
   | { t: 'ringShow' }
   | { t: 'ringSync' }
@@ -77,7 +71,6 @@ export type Command =
   | { t: 'openJokers' }
   | { t: 'closeJokers' }
   | { t: 'closeMapLog' }
-  | { t: 'menuMove'; dir: Dir }
   | { t: 'stop' }
   | { t: 'act' }
   /** The mark moves on to the next thing in reach. */
@@ -90,14 +83,12 @@ export type Command =
   | { t: 'walk'; x: number; y: number }
   | { t: 'halt' };
 
-/** In a run, the overlays that pushing past their edge closes: not settings, cover screens or the overview. */
+/** In a run, the overlays that pushing past their edge closes: not settings, cover screens or the overview, nor the hacks with
+ *  a controller, where only Ⓑ leaves. */
 export function edgeClosable(c: InputCtx) {
-  if (!c.inRun || c.travel || c.screen !== 'none' || c.settingsOpen || c.overview) return false;
+  if (!c.inRun || c.travel || c.screen !== 'none' || c.settingsOpen || c.overview || (c.pad && c.jokersOpen)) return false;
   return c.tip || c.jokersOpen || c.logOpen || c.mapOpen;
 }
-
-/** The buttons that carry letters, in order: one row of the hack sheet. Never Ⓑ: it closes menus, this one too (owner, Dec 2026). */
-export const LETTER_BTNS = ['a', 'x', 'y'] as const;
 
 export class InputRouter {
   private prev = new Set<PadBtn>();
@@ -105,6 +96,9 @@ export class InputRouter {
   private scrollWas = false;
   private padDir: PadBtn | null = null;
   private padRepeat = 0;
+  private uiWas = false;
+  /** A direction held since before the menu opened (you were running): it moves nothing there until let go once. */
+  private carried = false;
   private steering = false;
   /** The direction held right now (d-pad, or the stick pushed well over), for the focus ring's late edge check. */
   get dir(): PadBtn | null { return this.padDir; }
@@ -134,6 +128,7 @@ export class InputRouter {
     // A direction for menus: the d-pad, or the stick pushed well over; repeats while held.
     const sdir: PadBtn | null = stick > 0.6 ? (Math.abs(f.x) > Math.abs(f.y) ? (f.x > 0 ? 'right' : 'left') : (f.y > 0 ? 'down' : 'up')) : null;
     const dir = ((['up', 'down', 'left', 'right'] as PadBtn[]).find((b) => f.down.has(b)) ?? sdir) as Dir | null;
+    const dirWas = this.padDir;
     let dirHit: Dir | null = null;
     if (dir !== this.padDir) { this.padDir = dir; this.padRepeat = now + STEER.repeatMs; dirHit = dir; }
     else if (dir && now >= this.padRepeat) { this.padRepeat = now + STEER.repeatEveryMs; dirHit = dir; }
@@ -141,26 +136,27 @@ export class InputRouter {
     // (holding it on the hold-to-deploy button); Ⓑ backs out (decision 118).
     if (c.padUsed) yield { t: 'ringShow' };
     const uiUp = c.screen !== 'none' || c.settingsOpen || c.controlsOpen || c.levelUp || c.jokersOpen || c.mapOpen || c.logOpen || c.overview || c.tip || c.opening;
-    const aDown = f.down.has('a') || f.down.has('start'), aWas = prev.has('a') || prev.has('start');
+    if (uiUp && !this.uiWas && dirWas) this.carried = true;
+    if (!uiUp || !dir) this.carried = false;
+    this.uiWas = uiUp;
+    if (this.carried) dirHit = null;
+    // The hacks with a controller: a direction selects, Ⓐ activates, Ⓑ goes back, nothing else (owner, Dec 2026).
+    const hacks = c.pad && c.inRun && c.jokersOpen && !c.settingsOpen && !c.levelUp;
+    const aDown = f.down.has('a') || (!hacks && f.down.has('start')), aWas = prev.has('a') || (!hacks && prev.has('start'));
     // Pushing past the edge: a hold, never a tap, closes the overlay (decision 136).
-    if (!dir || (c.edgePush && c.edgePush.dir !== dir) || !edgeClosable(c)) yield { t: 'edge', dir: null };
+    if (!dir || this.carried || (c.edgePush && c.edgePush.dir !== dir) || !edgeClosable(c)) yield { t: 'edge', dir: null };
     const ep = c.edgePush;
     if (ep && now - ep.since >= EDGE_CLOSE_MS) yield { t: 'closeAtEdge' };
-    if (c.letters) {
-      // Held with the right trigger it reaches a third three, for new hacks beside a long deck.
-      const page = !f.down.has('lt') ? 0 : f.down.has('run') && c.jokersOpen ? 2 : 1;
-      if (page !== c.letterPage) yield { t: 'letterPage', page };
-    }
     if (uiUp && scroll) yield { t: 'scroll', y: scroll };
-    if (c.letters && c.inRun && c.jokersOpen && !c.settingsOpen && !c.levelUp) yield* this.hacks(c, hit, dirHit);
-    else if (c.letters && c.inRun && !uiUp) yield* this.street(f, stick, hit);
+    if (c.pad && c.inRun && !uiUp) yield* this.street(f, stick, hit);
     else if (uiUp && c.ringActive) {
       yield { t: 'ringSync' };
       // The ring's move tells whether it hit the layer's edge; Game then checks whether it's at the edge now.
       if (dirHit) yield { t: 'ringMove', dir: dirHit, closable: edgeClosable(c) };
       if (aDown && !aWas) yield { t: 'ringDown' };
       if (!aDown && aWas) yield { t: 'ringUp' };
-      if (hit('b') || (c.letters && hit('lb'))) yield { t: 'back' };
+      if (hit('b') || (c.pad && !hacks && hit('lb'))) yield { t: 'back' };
+      else if (hacks) { /* nothing else */ }
       else if (hit('select')) yield { t: c.settingsOpen ? 'closeSettings' : 'openSettings' };
       else if (hit('x') && c.jokersOpen) yield { t: 'closeJokers' };
       else if ((hit('y') || ((hit('up') || hit('map')) && c.mapOpen) || ((hit('down') || hit('log')) && c.logOpen)) && (c.mapOpen || c.logOpen)) yield { t: 'closeMapLog' };
@@ -181,24 +177,6 @@ export class InputRouter {
       yield* this.walk(f, stick);
     }
     this.prev = new Set(f.down);
-  }
-
-  /** The letter pressed this frame, as its place in the list (the left trigger adds three). */
-  private *press(c: InputCtx, hit: (b: PadBtn) => boolean): Generator<Command, boolean> {
-    const i = LETTER_BTNS.findIndex(hit);
-    if (i < 0) return false;
-    yield { t: 'letter', i: c.letterPage * LETTER_BTNS.length + i };
-    return true;
-  }
-
-  /** The hack sheet with letters: a letter runs its hack, Ⓑ closes it like any menu (the bumpers do too), left and right
-   *  read the cards. */
-  private *hacks(c: InputCtx, hit: (b: PadBtn) => boolean, dirHit: Dir | null): Generator<Command> {
-    if (yield* this.press(c, hit)) return;
-    if (hit('b') || hit('lb')) yield { t: 'back' };
-    else if (hit('rb')) yield { t: 'closeJokers' };
-    else if (hit('select')) yield { t: 'openSettings' };
-    else if (dirHit === 'left' || dirHit === 'right') yield { t: 'menuMove', dir: dirHit };
   }
 
   /** The street with a controller (decision 209): Ⓐ takes the step the mark shows, Ⓨ moves the mark to the next thing,

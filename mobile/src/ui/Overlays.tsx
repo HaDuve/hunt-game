@@ -3,7 +3,7 @@ import { CAT, DECK } from '../../../src/survival/names';
 import { Jobs } from './Rewards';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
-import Animated from 'react-native-reanimated';
+import Animated, { useReducedMotion } from 'react-native-reanimated';
 import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 import { CITY } from '../../../src/survival/city';
 import type { TravelMode } from '../../../src/survival/sim';
@@ -18,16 +18,17 @@ const HACK_TONE = [T.ink2, T.cyan, T.magenta, T.amber] as const;
 import { GPS } from '../../../src/survival/render';
 import { pinOnPlan } from '../../../src/survival/gpsPin';
 import { useGame, useGameObj } from './useGame';
+import { feel } from './feel';
 import { FocusLevel, nav, Press } from './focus';
-import { Letter } from './Letters';
 import { MarkPill, viewOf } from './Mark';
 import { FRAME } from './DollScene';
 import { A, C, DOLL, font, grad, panel, r, RAW, sans, T, TOUCH, TOUCH_SM, type, u, word } from './theme';
 import { Icon, IconG, IconText, splitLead } from './Icon';
 import { HR, hudKey, token, well } from './hudLook';
 import { Badge, Btn, CloseBtn, IconBtn, Kicker, MicroGrid, Paused, Section, SheetHead } from './kit';
-import { fadeIn, slideIn } from './anim';
-import { CityArt, DistrictLabel, YouPin, mapCentre, metroPath, planBox } from './CityPlan';
+import { fadeIn, slideIn, youRing } from './anim';
+import { youTagAt, youTagText, youTagWidth } from './youTag';
+import { CityArt, DistrictLabel, YOU_GLOW, YouGlow, YouHere, mapCentre, metroPath, planBox } from './CityPlan';
 import { MapMarks, MARK_CARD, baseMarks, type MapMark } from './MapMarks';
 import { exitOnPlan, pointAlong, routeProgress, transferRoute } from './mapGeom';
 import { MapHotspots, districtCard } from './MapHotspots';
@@ -56,12 +57,10 @@ const SHORT = 560;
 export function Jokers({ maxWidth, width, height }: { maxWidth: number; width: number; height: number }) {
   const g = useGameObj();
   const j = useGame((x) => x.jOpen ? { hand: x.s.jokers, draft: x.s.draft, size: x.handInfo().size, sel: x.jSel, skip: x.canSkip(), burner: x.s.perks.includes('burner'), wait: x.s.jokers.map((k) => jokerWait(x.s, k)), live: x.s.jokers.map((k) => jokerRunning(x.s, k)) } : null);
-  // A controller presses a card's own letter (decision 205): no ring here, and new hacks come before your deck.
-  const letters = useGame((x) => x.jOpen && x.lettersOn);
-  useEffect(() => { nav.setMuted(letters); return () => nav.setMuted(false); }, [letters]);
-  // A full deck asks which hack the new one replaces (decision 215): the ring goes down to your deck.
-  const swap = j?.sel?.swap;
-  useEffect(() => { if (swap !== undefined) nav.refocus(); }, [swap]);
+  // A full deck asks which hack the new one replaces (decision 215): the ring goes down to your deck, and stays there until
+  // you pick one or go back to the new hacks.
+  const swap = j?.sel?.swap, open = !!j;
+  useEffect(() => { if (open) nav.refocus(); }, [open, swap]);
   // A mouse over a card previews its text without picking it (W1 "jokers hover preview").
   const [peek, setPeek] = useState<{ kind: 'hand' | 'draft'; i: number } | null>(null);
   if (!j) return null;
@@ -73,7 +72,7 @@ export function Jokers({ maxWidth, width, height }: { maxWidth: number; width: n
     // While you replace one: the new hack stays lit, the old one that goes is red.
     const goes = picked && swap !== undefined, on = picked || (kind === 'draft' && swap === i), tone = goes ? T.danger : T.amber;
     return (
-      <Press key={`${kind}${i}`} accessibilityRole="button" accessibilityLabel={inf.name} accessibilityState={{ selected: on }} onPress={() => g.selectJoker(kind, i)} autoFocus={picked} onFocusPad={() => g.selectJoker(kind, i)} padPress={() => { if (!wait) { g.selectJoker(kind, i); g.confirmJoker(); } }} sound="none"
+      <Press key={`${kind}${i}`} accessibilityRole="button" accessibilityLabel={inf.name} accessibilityState={{ selected: on }} onPress={() => g.selectJoker(kind, i)} autoFocus={picked} noFocus={kind === 'draft' && swap !== undefined} onFocusPad={() => { if (!picked) g.selectJoker(kind, i); }} padPress={() => { if (wait) { feel.locked(); return; } g.selectJoker(kind, i); g.confirmJoker(); }} sound="none"
         onHoverIn={() => setPeek({ kind, i })} onHoverOut={() => setPeek((p) => (p && p.kind === kind && p.i === i ? null : p))}
         style={(st) => [{ cursor: 'pointer' } as never, { flex: 1, alignItems: 'center', gap: u(5), paddingTop: u(12), paddingBottom: u(10), paddingHorizontal: u(6), borderRadius: u(r.sm), minHeight: u(116), borderWidth: 1, transitionProperty: 'transform', transitionDuration: 150 } as never,
           on ? { backgroundColor: `${tone}14`, borderColor: tone, transform: [{ translateY: u(-4) }], boxShadow: `0 10px 24px ${A.black(0.45)}, 0 0 0 1px ${tone}33` }
@@ -85,7 +84,6 @@ export function Jokers({ maxWidth, width, height }: { maxWidth: number; width: n
         <Text style={[type.tele('micro', HACK_TONE[JOKER_DEFS[k].rarity]), { letterSpacing: u(1) }]}>{RARITY[JOKER_DEFS[k].rarity].name.toUpperCase()}</Text>
         <Text style={font('xs', '500', { textAlign: 'center', color: DOLL ? T.ink2 : T.muted, lineHeight: u(12.5) })}>{JOKER_SHORT[k]}</Text>
         {wait ? <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: u(r.sm), backgroundColor: A.void(0.82), alignItems: 'center', justifyContent: 'center', gap: u(4) }}><Icon e={kind === 'hand' && j.live[i] ? inf.icon : 'battery'} size="lg" color={T.amber} /><Text style={type.num('md', '800')}>{kind === 'hand' && j.live[i] ? 'RUNNING' : fmtWait(wait)}</Text></View> : null}
-        {letters ? <View style={{ position: 'absolute', top: u(-6), right: u(-4) }}><Letter i={(kind === 'hand' ? j.draft?.length ?? 0 : 0) + i} /></View> : null}
       </Press>
     );
   };
@@ -135,13 +133,10 @@ export function Jokers({ maxWidth, width, height }: { maxWidth: number; width: n
                 ? <Btn style={grow} tier="primary" size="lg" locked={t('Still running: the burner recharges once it ends')} onPress={() => {}}>{t('Running · recharges after it ends')}</Btn>
                 : <Btn style={grow} tier="primary" size="lg" locked={t('The burner recharges: ready in {0}', fmtWait(j.wait[j.sel!.i]))} onPress={() => {}}>{t('Recharging · ready in {0}', fmtWait(j.wait[j.sel!.i]))}</Btn>
             ) : (
-              <Btn style={grow} tier="primary" size="lg" sound="none" glyph={letters ? undefined : 'a'} onPress={() => g.confirmJoker()}>{swap !== undefined ? t('Replace {0}', JOKER_INFO[sel].name) : j.sel!.kind === 'draft' ? t('Load {0}', JOKER_INFO[sel].name) : t('Run {0}', JOKER_INFO[sel].name)}</Btn>
+              <Btn style={grow} tier="primary" size="lg" sound="none" onPress={() => g.confirmJoker()}>{swap !== undefined ? t('Replace {0}', JOKER_INFO[sel].name) : j.sel!.kind === 'draft' ? t('Load {0}', JOKER_INFO[sel].name) : t('Run {0}', JOKER_INFO[sel].name)}</Btn>
             )}
             {j.skip ? (
-              <View>
-                <Btn sound="none" onPress={() => g.skipDraft()}>{t('Skip: keep your {0}', DECK.one)}</Btn>
-                {letters ? <View style={{ position: 'absolute', top: u(-6), right: u(-4) }}><Letter i={(j.draft?.length ?? 0) + j.hand.length} /></View> : null}
-              </View>
+              <Btn sound="none" onPress={() => g.skipDraft()}>{t('Skip: keep your {0}', DECK.one)}</Btn>
             ) : null}
           </View>
         ) : null}
@@ -235,6 +230,8 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
   const pick = (id: number, fx: number, fy: number) => g.setPin(id, fx, fy);
   const card = (id: number) => { const n = m.nodes[id]; return districtCard(id, { here: id === m.d, hunters: n.seen, signal: n.sig, rumour: n.rum, exit: !!n.exit, pin: m.pin?.d === id }, id === m.d ? t('Press to set a waypoint here') : t('Press to route there')); };
   const marks = cityMarks(m, W, H, card);
+  // Your pin and tag go over everything else on the map, so no district, icon or name can hide you.
+  const home = P(m.d), plan = planBox(m.d, W, H), you = { x: home.x + (m.you.x - 0.5) * plan.w, y: home.y + (m.you.y - 0.5) * plan.h };
   return (
     <SheetBackdrop onClose={() => g.closeMap()} maxWidth={maxWidth}>
       <View style={[panel, { overflow: 'hidden' }]}>
@@ -242,6 +239,7 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
         <View style={[{ marginHorizontal: u(8), borderRadius: u(r.sm), overflow: 'hidden', borderWidth: 1, borderColor: T.line }, grad(`radial-gradient(90% 80% at 50% 40%, ${T.sheet}, ${T.void})`), DOLL ? FRAME : null]}>
           <Svg viewBox={`0 0 ${W} ${H}`} width="100%" style={{ aspectRatio: W / H }}>
             <CityArt W={W} H={H} here={tr ? -1 : m.d} metro={metro} />
+            {tr ? null : <YouGlow {...you} />}
             {m.nodes.map((c) => {
               const p = P(c.id), here = !tr && c.id === m.d;
               return (
@@ -279,12 +277,12 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
                       <IconG e="pin" x={0} y={0} size={10} color={T.void} weight={2.2} />
                     </G>
                   ) : null}
-                  {here ? <YouPin x={(m.you.x - 0.5) * planBox(c.id, W, H).w} y={(m.you.y - 0.5) * planBox(c.id, W, H).h} /> : null}
                 </G>
               );
             })}
-            {tr ? <TransitRoute tr={tr} W={W} H={H} /> : null}
+            {tr ? <TransitRoute tr={tr} W={W} H={H} /> : <YouHere {...you} tag={youTagAt(you, youTagWidth(youTagText()), W, H, marks.filter((k) => k.key !== 'you'))} />}
           </Svg>
+          {tr ? null : <YouPulse {...you} W={W} H={H} />}
           {/* Hover a district for its card; press anywhere in one to put a waypoint there (O1 + D3). */}
           {tr ? null : <MapHotspots W={W} H={H} level={2} onPick={pick} card={card} />}
           {/* Every icon explains itself: hover, long-press or the ring. A press on one still sets a waypoint there. */}
@@ -311,6 +309,17 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
         ) : <View style={{ height: u(8) }} />}
       </View>
     </SheetBackdrop>
+  );
+}
+/** Rings of light spreading from where you are, so the eye lands there first. Placed in % of the map's box, which has the
+ *  drawing's own shape. Under reduced motion the still glow does the job. */
+function YouPulse({ x, y, W, H }: { x: number; y: number; W: number; H: number }) {
+  if (useReducedMotion()) return null;
+  const pc = (v: number, of: number) => `${(v / of) * 100}%` as const;
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', left: pc(x - YOU_GLOW, W), top: pc(y - YOU_GLOW, H), width: pc(YOU_GLOW * 2, W), height: pc(YOU_GLOW * 2, H) }}>
+      {[0, 1000].map((d) => <Animated.View key={d} style={[{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, borderRadius: 999, borderWidth: u(3), borderColor: T.amber }, youRing(d)]} />)}
+    </View>
   );
 }
 type CityMapData = NonNullable<ReturnType<typeof cityMapData>>;
@@ -358,12 +367,12 @@ function TransitRoute({ tr, W, H }: { tr: { mode: TravelMode; from: number; to: 
         <Circle r={7} fill={T.void} fillOpacity={0.55} stroke={T.cyan} strokeWidth={1.4} />
         <Path d="M-11,-6V-11H-6M6,-11H11V-6M11,6V11H6M-6,11H-11V6" fill="none" stroke={T.cyan} strokeWidth={1.6} />
       </G>
-      <TransitMarker pts={pts} />
+      <TransitMarker pts={pts} W={W} H={H} />
     </G>
   );
 }
 /** The moving part of a trip: the lit trail behind you and you. */
-function TransitMarker({ pts }: { pts: { x: number; y: number }[] }) {
+function TransitMarker({ pts, W, H }: { pts: { x: number; y: number }[]; W: number; H: number }) {
   const g = useGameObj();
   const fNow = () => { const tr = g.s.travel; return tr ? routeProgress(Math.min(1, Math.max(0, (g.s.t - tr.depart) / (tr.arrive - tr.depart)))) : 1; };
   const [f, setF] = useState(fNow);
@@ -383,8 +392,9 @@ function TransitMarker({ pts }: { pts: { x: number; y: number }[] }) {
   }
   return (
     <G>
+      <YouGlow x={p.x} y={p.y} dim={false} />
       {f > 0 ? <Path d={lit.map((q, i) => `${i ? 'L' : 'M'}${q.x},${q.y}`).join(' ')} fill="none" stroke={T.cyan} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" /> : null}
-      <YouPin x={p.x} y={p.y} />
+      <YouHere x={p.x} y={p.y} tag={youTagAt(p, youTagWidth(youTagText()), W, H)} />
     </G>
   );
 }

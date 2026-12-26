@@ -23,7 +23,7 @@ export type Tier = 'primary' | 'secondary' | 'ghost' | 'danger';
 type BtnProps = {
   children?: React.ReactNode; label?: string; icon?: string; tier?: Tier; onPress: () => void; disabled?: boolean; autoFocus?: boolean; level?: number;
   size?: 'lg' | 'md' | 'sm'; style?: StyleProp<ViewStyle>; textStyle?: TextStyle; accessibilityLabel?: string; padPress?: () => void; onFocusPad?: () => void; hitSlop?: number; stretch?: boolean;
-  sound?: PressFeel; tip?: HintBody | null; locked?: HintBody | null; glyph?: PadBtn;
+  sound?: PressFeel; tip?: HintBody | null; locked?: HintBody | null;
 };
 
 /**
@@ -31,7 +31,7 @@ type BtnProps = {
  * hairlined. Ghost: quiet until hovered. Danger: coral outline. All lift on hover, travel down on press,
  * go flat when disabled, and take the gold focus ring from a controller or keyboard.
  */
-export function Btn({ children, label, icon, tier = 'secondary', onPress, disabled, autoFocus, level, size = 'md', style, textStyle, accessibilityLabel, padPress, onFocusPad, hitSlop, stretch, sound, tip, locked, glyph }: BtnProps) {
+export function Btn({ children, label, icon, tier = 'secondary', onPress, disabled, autoFocus, level, size = 'md', style, textStyle, accessibilityLabel, padPress, onFocusPad, hitSlop, stretch, sound, tip, locked }: BtnProps) {
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
   const h = size === 'lg' ? 56 : size === 'md' ? TOUCH : TOUCH_SM;
   const fs: Fs = size === 'lg' ? 'lg' : size === 'md' ? 'base' : 'md';
@@ -65,7 +65,6 @@ export function Btn({ children, label, icon, tier = 'secondary', onPress, disabl
           {icon ? <Icon e={icon} size={Math.round(FS[fs] * 1.3)} color={ink} /> : null}
           {locked ? <Icon e="🔒" size={Math.round(FS[fs] * 1.1)} color={ink} /> : null}
           {text !== null ? <Text numberOfLines={1} style={[word(fs, primary ? '900' : '700', { color: ink, letterSpacing: u(primary ? 1.4 : 0.2), textTransform: primary ? 'uppercase' : 'none' }), textStyle]}>{text}</Text> : children}
-          {glyph ? <PadGlyph btn={glyph} size={18} /> : null}
         </>
       )}
     </Press>
