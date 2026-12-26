@@ -2301,15 +2301,29 @@ function startChat(s: SimState, n: Npc, m: Mood) {
   s.talk = { npc: n.id, patience: p, max: p, last: s.t, on: true, ...(m === 'busy' || m === 'suspicious' ? { cold: true } : {}) };
   chatBubble(s);
 }
+/** What helps small talk land, on top of the mood: your charm, and what you run. */
+const chatLift = (s: SimState) => skill(s, 'charm') + (buffOn(s, 'silver') ? JOKER_FX.silver.odds : 0) + (implant(s, 'kingpin') ? IMPLANT_FX.kingpin.odds : 0);
+const landOdds = (s: SimState, m: Mood) => (ODDS.chat[m] > 0 ? ODDS.chat[m] + chatLift(s) : 0);
+const talksEasy = (s: SimState, m: Mood) => hasSet(s, 'talker', 4) && (m === 'friendly' || m === 'neutral');
+/** Hearts one bubble that lands wins you. */
+export const heartsWon = (s: SimState) => (implant(s, 'mirrorn') ? 2 : 1);
+/** The chance (0..1) that the next bubble with them wins a heart: the mark shows it. */
+export function chatChance(s: SimState, n: Npc): number {
+  if (implant(s, 'hypno')) return 1;
+  const m = mood(s, n);
+  return (talksEasy(s, m) ? 1 : Math.min(1, landOdds(s, m))) * (buffOn(s, 'coffee') ? 1 : 1 - CHAT_ANNOY[m]);
+}
+/** They may still have a rumour for you. */
+export const mayGossip = (s: SimState, n: Npc) => !n.tipped && s.clues.some((q) => !q.known);
 /** One bubble of the chat you are in, with today's luck and risk. */
 function chatBubble(s: SimState) {
   const tk = s.talk!, n = s.npcs[tk.npc], m = mood(s, n), who = { kind: 'npc' as const, id: n.id }, icon = MOOD_ICON[m];
   tk.last = s.t; n.memory = { at: { ...s.runner.pos }, t: s.t };
-  const lift = skill(s, 'charm') + (buffOn(s, 'silver') ? JOKER_FX.silver.odds : 0) + (implant(s, 'kingpin') ? IMPLANT_FX.kingpin.odds : 0), hyp = implant(s, 'hypno');
+  const hyp = implant(s, 'hypno');
   const cold = () => { n.snubUntil = s.t + SNUB_MINUTES; endTalk(s); };
   if (tk.cold) {
     // Busy or suspicious: the first bubble decides whether they warm up at all.
-    if (!hyp && rand(s) >= WARM.odds + lift) {
+    if (!hyp && rand(s) >= WARM.odds + chatLift(s)) {
       if (m === 'suspicious' && s.wanted >= 1) n.hostileUntil = s.t + SNUB_MINUTES;
       cold();
       toast(s, t('⏳ They have no time for you.'), n.pos, who, pick(s, [t('Not now, sorry.'), t('I\'m busy.'), t('Do I know you?')]));
@@ -2320,7 +2334,7 @@ function chatBubble(s: SimState) {
     toast(s, t('🙂 They warm up to you.'), n.pos, who, t('Oh, go on then. What is it?'));
     return;
   }
-  const yes = hyp || rand(s) < (ODDS.chat[m] > 0 ? ODDS.chat[m] + lift : 0) || (hasSet(s, 'talker', 4) && (m === 'friendly' || m === 'neutral'));
+  const yes = hyp || rand(s) < landOdds(s, m) || talksEasy(s, m);
   const annoyed = yes && !buffOn(s, 'coffee') && !hyp && rand(s) < CHAT_ANNOY[m];
   if (!yes || annoyed) {
     if (--tk.patience > 0) { toast(s, '', n.pos, who, pick(s, [t('Mm-hm…'), t('You talk a lot, huh.'), t('Right. Anyway…')])); return; }
@@ -2331,7 +2345,7 @@ function chatBubble(s: SimState) {
     return;
   }
   const was = n.affinity;
-  n.affinity += implant(s, 'mirrorn') ? 2 : 1;
+  n.affinity += heartsWon(s);
   // The person pays, not the bubble.
   if (n.xpDay !== dayOf(s.t)) { n.xpDay = dayOf(s.t); earn(s, 'chat', n.pos); bump(s, 'chat'); }
   if (was < 2 && n.affinity >= 2) { earn(s, 'friend', n.pos); bump(s, 'friend'); }
@@ -2342,7 +2356,7 @@ function chatBubble(s: SimState) {
     return;
   }
   // Small talk turns up gossip now and then: once per person, and a contact from an earlier run always has some.
-  const c = !n.tipped && s.clues.some((q) => !q.known) && (n.contact || rand(s) < (n.affinity >= 2 ? RUMOUR.friend : RUMOUR.chat) * (1 + skill(s, 'gossip'))) ? hearRumour(s) : null;
+  const c = mayGossip(s, n) && (n.contact || rand(s) < (n.affinity >= 2 ? RUMOUR.friend : RUMOUR.chat) * (1 + skill(s, 'gossip'))) ? hearRumour(s) : null;
   if (c) { n.tipped = true; favour(n, 'tips'); toast(s, t('💬 A rumour: a 📶 shard signal {0}.', whereRumour(s, c)), n.pos, who, rumourLine(s, c)); }
   else toast(s, was < 2 && n.affinity >= 2 ? t('{0} A friend.', icon) : '', n.pos, who, pick(s, [t('Ha, good one!'), t('Nice talking to you.'), t('Lovely day, huh?'), t('So, what brings you here?')]));
 }

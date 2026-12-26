@@ -1,6 +1,6 @@
 // The flows behind the one mark (decision 209): what the next tap does on each thing, what is skipped, and what danger changes.
 import { describe, expect, it } from 'vitest';
-import { flowOf, loopStep, markOf, takeStep, type Thing } from './flow';
+import { chatNow, flowOf, loopStep, markOf, takeStep, talkMark, type Thing } from './flow';
 import { CITY } from './city';
 import { BAG, CUP, DANGER, INSPECTOR, LOOP, START, bagReady, getOff, inChase, inDanger, loopRisk, mood, newSim, queue, tick, type SimState } from './sim';
 import { dist } from './world';
@@ -210,5 +210,48 @@ describe('the metro runs in a circle', () => {
       expect(near).toBeLessThan(INSPECTOR.away + 20);
     }
     expect(caught).toBeGreaterThan(5);
+  });
+});
+
+describe('a chat keeps its mark (decision 215)', () => {
+  const person = (s: SimState) => {
+    const n = s.npcs.find((x) => !x.staff && !x.fixer)!, x: Thing = { kind: 'npc', id: n.id };
+    s.runner.needs = { thirst: 100, hunger: 100, energy: 100 };
+    Object.assign(n, { bag: undefined, affinity: 0, loyal: false, tipped: true, warmUntil: 1e9, snubUntil: 0, suspiciousUntil: 0, hostileUntil: 0 });
+    s.pin = null;
+    return { n, x };
+  };
+  const talkTo = (s: SimState, id: number, patience = 2) => { s.talk = { npc: id, patience, max: patience, last: s.t, on: true }; };
+
+  it('says on the way until the step starts', () => {
+    const s = calm(4), b = at(s, 'b', 'bin'), g = CITY[s.d].grid;
+    s.runner.needs = { thirst: 20, hunger: 20, energy: 20 };
+    s.runner.pos = g.nearestWalkable({ x: s.runner.pos.x + 24, y: s.runner.pos.y + 24 });
+    takeStep(s, b);
+    expect(markOf(s, b)).toMatchObject({ progress: 0, going: true });
+    for (let i = 0; i < 400 && !s.runner.current; i++) run(s, 0.25);
+    expect(s.runner.current).not.toBeNull();
+    expect(markOf(s, b)!.going).toBeUndefined();
+  });
+
+  it('shows the stage, what staying may win, and that the next no ends it', () => {
+    const s = calm(4), { n, x } = person(s);
+    expect(talkMark(s, x)).toBeNull();
+    talkTo(s, n.id);
+    expect(talkMark(s, x)).toMatchObject({ step: { word: 'Chatting' }, progress: 0 });
+    expect(chatNow(s, x)).toMatchObject({ hearts: 0, stage: 'Stranger', last: false, spent: false, risk: '2 more no’s and they leave' });
+    expect(chatNow(s, x)!.next).toMatch(/^47% to Warm/);
+    n.affinity = 1; s.talk!.patience = 1;
+    expect(chatNow(s, x)).toMatchObject({ stage: 'Warm', last: true, risk: 'One more no and they leave' });
+    n.affinity = 2;
+    expect(chatNow(s, x)!.next).toBe('75% to Loyal: won’t rat you out');
+  });
+
+  it('a loyal friend with no rumour left is not worth staying for', () => {
+    const s = calm(4), { n, x } = person(s);
+    n.affinity = 3; n.loyal = true; talkTo(s, n.id, 99);
+    expect(chatNow(s, x)).toMatchObject({ hearts: 3, spent: true, risk: '' });
+    n.tipped = false; s.clues[0].known = false;
+    expect(chatNow(s, x)).toMatchObject({ spent: false, next: 'Maybe a rumour' });
   });
 });

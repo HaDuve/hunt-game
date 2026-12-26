@@ -8,7 +8,7 @@ import { t } from './i18n';
 import { bare } from './street';
 import {
   type Action, CUP, DEALS, DURATION, type Deal, NEED_OK, type Npc, SHARE, type SimState, type SpotKind, type SpotOption, type SpotVerb, WARM,
-  bagReady, bedsOpen, cafeOpen, canAskBig, cupComing, dealt, givesAgain, grid, handSize, hour, huntersHere, inChase, inDanger, libraryOpen, liftHolds, loopRisk, mood, noticesLeft, npcInBed, outfitGood,
+  TALK, bagReady, bedsOpen, chatChance, heartsWon, mayGossip, cafeOpen, canAskBig, cupComing, dealt, givesAgain, grid, handSize, hour, huntersHere, inChase, inDanger, libraryOpen, liftHolds, loopRisk, mood, noticesLeft, npcInBed, outfitGood,
   queue, serving, shareable, spotsNear, staffOnPost,
 } from './sim';
 import { type Pos, cellOf, dist } from './world';
@@ -33,7 +33,18 @@ export type Step = {
   /** What it does in the sim; null for a shout, which is only heard. */
   action: Action | null;
 };
-export type Mark = { step: Step; /** Steps still to come after it. */ left: number; /** Under way: 0 on the way there, then 0..1. */ progress: number | null };
+export type Mark = { step: Step; /** Steps still to come after it. */ left: number; /** Under way: 0 on the way there, then 0..1. */ progress: number | null; /** Taken, and you are still walking up to it. */ going?: boolean };
+/** Where a chat stands and what staying in it is worth, for the mark. */
+export type ChatNow = {
+  /** 0 to 3: stranger, warm, friend, loyal. */
+  hearts: number; stage: string;
+  /** What the next bubble may bring, and its chance; `spent`: talking on brings nothing more. */
+  next: string; spent: boolean;
+  /** How close they are to walking off ('' when they never will); `last`: the next no ends it. */
+  risk: string; last: boolean;
+  /** The chat runs on right now, and how far off the next bubble is (0..1). */
+  on: boolean; beat: number;
+};
 
 export const thingKey = (x: Thing) => (x.kind !== 'spot' ? `${x.kind}:${x.id}`
   : `${x.spot}:${x.ref?.dest ?? (x.spot === 'part' ? '' : `${cellOf(x.ref?.p ?? x.p).x},${cellOf(x.ref?.p ?? x.p).y}`)}`);
@@ -64,10 +75,40 @@ export function markOf(s: SimState, x: Thing): Mark | null {
   // A one-off step under way keeps its place while the ring fills.
   if (f && a && a.kind !== 'walk') {
     const now = all(s, x, f.danger, f.done.slice(0, -1), true).find((q) => q.id === f.done[f.done.length - 1]);
-    if (now && !(now.runs && !now.big && r.current)) return { step: now, left: stepsOf(s, x).length, progress: r.current ? Math.min(1, Math.max(0, 1 - r.current.left / (r.current.of || DURATION[a.verb] || 1))) : 0 };
+    if (now && !(now.runs && !now.big && r.current)) return { step: now, left: stepsOf(s, x).length, progress: r.current ? Math.min(1, Math.max(0, 1 - r.current.left / (r.current.of || DURATION[a.verb] || 1))) : 0, ...(r.current ? {} : { going: true }) };
   }
   const l = stepsOf(s, x);
   return l.length ? { step: l[0], left: l.length - 1, progress: null } : null;
+}
+/** The conversation you are in with this person: its stage, what the next bubble may win and what a no costs. */
+export function chatNow(s: SimState, x: Thing): ChatNow | null {
+  const n = x.kind === 'npc' ? s.npcs[x.id] : null, tk = s.talk;
+  if (!n || !tk || tk.npc !== n.id) return null;
+  const names = [t('Stranger'), t('Warm'), t('Friend'), t('Loyal')], h = n.loyal ? 3 : Math.min(3, Math.max(0, n.affinity));
+  const to = Math.min(3, h + heartsWon(s)), p = Math.round(chatChance(s, n) * 100), night = hour(s.t) >= 20 || hour(s.t) < 6;
+  const perk = to === 1 ? (n.stock.food + n.stock.water > 0 ? t('sure to share') : '')
+    : to === 3 ? t('won’t rat you out')
+    : (n.bigAt ?? 0) > s.t ? '' : night ? (n.stock.couch > 0 ? t('a safe couch') : '') : n.role !== 'cleaner' ? t('a ride to your pin') : '';
+  const spent = h === 3 && !mayGossip(s, n), sure = h === 3 || p >= 100;
+  return {
+    hearts: h, stage: names[h], spent,
+    next: spent ? t('Talking on brings nothing more') : h === 3 ? t('Maybe a rumour') : perk ? t('{0}% to {1}: {2}', p, names[to], perk) : t('{0}% to {1}', p, names[to]),
+    risk: sure ? '' : tk.patience > 1 ? t('{0} more no’s and they leave', tk.patience) : t('One more no and they leave'), last: !sure && tk.patience <= 1,
+    on: !!tk.on, beat: tk.on ? Math.min(1, Math.max(0, (s.t - tk.last) / TALK.every)) : 0,
+  };
+}
+/** Walked up and saying hello: the first bubble is on its way, and nothing else can be asked for yet. */
+export function helloMark(s: SimState, x: Thing): Mark | null {
+  const c = s.runner.current;
+  if (x.kind !== 'npc' || c?.action.kind !== 'npc' || c.action.verb !== 'chat' || c.action.npc !== x.id) return null;
+  return { step: chatting(), left: 0, progress: Math.min(1, Math.max(0, 1 - c.left / (c.of || DURATION.chat))) };
+}
+const chatting = () => step('talking', 'chat', t('Chatting'), '', '', 'cover', null, { runs: true });
+/** A chat that runs on with no next step to take: the mark stays and says so. A tap does nothing; walking off ends it. */
+export function talkMark(s: SimState, x: Thing): Mark | null {
+  const c = chatNow(s, x);
+  if (!c?.on || inChase(s)) return null;
+  return { step: chatting(), left: 0, progress: c.beat };
 }
 /** Take the next step. Returns it, or null when there is none (or a one-off is still under way). */
 export function takeStep(s: SimState, x: Thing): Step | null {
@@ -120,7 +161,8 @@ function person(s: SimState, n: Npc, done: string[], running: boolean): Step[] {
   if (m === 'hostile' || (n.snubUntil > s.t && !running)) return [];
   const talking = s.talk?.npc === n.id, cold = m === 'busy' || m === 'suspicious';
   if (running || (bagReady(s, n) && !outfitGood(s))) out.push(step('bag', 'shirt', t('Swap look'), t('A look from their bag'), t('They may say no'), 'neutral', act('bag')));
-  const gain = n.loyal ? t('Maybe a rumour') : t('Maybe a friend'), loss = n.loyal ? '' : t('They may tire of you');
+  const now = talking ? chatNow(s, { kind: 'npc', id: n.id }) : null;
+  const gain = now ? now.next : n.loyal ? t('Maybe a rumour') : t('Maybe a friend'), loss = now ? now.risk : n.loyal ? '' : t('They may tire of you');
   // The talk has gone quiet: it starts over.
   const lapsed = done.includes('chat') && !talking && !s.runner.queue.length;
   out.push(cold && !talking ? step('chat', 'chat', t('Chat'), t('{0}% they warm up', Math.round(WARM.odds * 100)), t('Most walk off'), 'cover', act('chat'), { runs: true })

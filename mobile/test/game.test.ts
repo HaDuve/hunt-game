@@ -511,12 +511,20 @@ describe('action in progress', () => {
     clk.advance(150, g);
     expect(g.mark()).toMatchObject({ on: { kind: 'npc', id: n.id }, step: { id: 'chat' }, progress: null });
     g.act();
-    expect(g.mark()!.progress).toBe(0);
+    expect(g.mark()).toMatchObject({ progress: 0, going: true });
     clk.advance(150, g);
     const cur = g.s.runner.current;
     g.act(); // within the guard: a double tap is one tap
     expect(g.s.runner.current).toBe(cur);
     expect(g.s.flow!.done).toEqual(['chat']);
+    // The pill never leaves while you talk (decision 215): hello first, then the chat with its stage.
+    n.warmUntil = 1e9; g.s.runner.needs = { thirst: 100, hunger: 100, energy: 100 }; g.s.pin = null;
+    for (let i = 0; i < 80 && !g.s.talk?.on; i++) { clk.advance(100, g); expect(g.mark()).not.toBeNull(); }
+    expect(g.s.talk?.on).toBe(true);
+    clk.advance(150, g);
+    expect(g.mark()).toMatchObject({ on: { kind: 'npc', id: n.id }, step: { id: 'talking' }, chat: { on: true } });
+    const q = g.s.talk; g.act();
+    expect(g.s.talk).toBe(q); expect(q!.on).toBe(true); // a tap in the chat breaks nothing off
   });
 });
 

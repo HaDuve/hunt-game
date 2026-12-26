@@ -13,7 +13,7 @@ import { useGame, useGameObj } from './useGame';
 import { A, DOLL, grad, RAW, T, u, uiScale } from './theme';
 import { Icon } from './Icon';
 import { stickBase, stickCap, token } from './hudLook';
-import { fadeIn } from './anim';
+import { fadeIn, spin } from './anim';
 import { feel } from './feel';
 import { SEEN_TONE } from './Mark';
 import type { Seen } from '../../../src/survival/flow';
@@ -36,7 +36,7 @@ export function Thumbs({ width, bottom, side }: { width: number; bottom: number;
     const on = x.thumbsOn && x.started && x.screen === 'none' && !x.s.result && !x.s.travel && !x.overview && !x.departFx && !x.arriveFx && !x.flags.deploying && !x.paused();
     if (!on) return null;
     const m = x.mark();
-    return { step: m && m.progress === null ? { icon: m.step.icon, word: m.step.word, seen: m.step.seen } : null };
+    return { step: m && (m.progress === null || m.going) ? { icon: m.step.icon, word: m.step.word, seen: m.step.seen, going: !!m.going } : null };
   });
   const [stick, setStick] = useState<{ ox: number; oy: number; dx: number; dy: number } | null>(null);
   /** What the right thumb is doing, for the picture: down, or the swipe it became. */
@@ -136,7 +136,7 @@ export function Thumbs({ width, bottom, side }: { width: number; bottom: number;
 const NO_SCROLL = (Platform.OS === 'web' ? { touchAction: 'none', userSelect: 'none', WebkitTouchCallout: 'none' } : {}) as ViewStyle;
 
 /** The right thumb's area: what a tap does in the middle, and faintly, what lies each way. The way you swiped lights up. */
-function SwipeArea({ style, step, thumb, onAct }: { style: object; step: { icon: string; word: string; seen: Seen } | null; thumb: Swipe | 'down' | null; onAct: () => void }) {
+function SwipeArea({ style, step, thumb, onAct }: { style: object; step: { icon: string; word: string; seen: Seen; /** Taken: you are walking up to it. */ going: boolean } | null; thumb: Swipe | 'down' | null; onAct: () => void }) {
   const way = (s: Swipe, icon: string, arrow: string, at: ViewStyle, row: boolean) => {
     const lit = thumb === s;
     return (
@@ -158,6 +158,7 @@ function SwipeArea({ style, step, thumb, onAct }: { style: object; step: { icon:
         <View style={{ position: 'absolute', left: 0, right: 0, top: u(mid - 32), alignItems: 'center' }}>
           <View style={[{ width: u(64), height: u(64), borderRadius: u(32), alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: step ? SEEN_TONE[step.seen] : A.white(0.2), backgroundColor: A.bg(0.5) }, DOLL ? token(64, step ? SEEN_TONE[step.seen] : undefined) : null]}>
             <Icon e={step?.icon ?? 'hand'} size="xl" color={step ? T.ink : A.ink(0.5)} />
+            {step?.going ? <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: u(-7), top: u(-7), width: u(74), height: u(74), borderRadius: u(37), borderWidth: u(4), borderColor: 'transparent', borderTopColor: SEEN_TONE[step.seen], borderRightColor: SEEN_TONE[step.seen] }, spin]} /> : null}
           </View>
         </View>
       </View>

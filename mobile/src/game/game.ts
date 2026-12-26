@@ -28,7 +28,7 @@ import {
 } from '../../../src/survival/sim';
 import { glide } from '../../../src/survival/simCore';
 import { RARITY, SKILLS as IMPLANTS, coverMult, levelNeed, pickSkill, runScore, runSummary, skillOffer } from '../../../src/survival/rpg';
-import { type Mark, type Step, type Thing, busyNow, loopStep, markOf, takeStep, thingKey, thingPos } from '../../../src/survival/flow';
+import { type ChatNow, type Mark, type Step, type Thing, busyNow, chatNow, helloMark, loopStep, talkMark, markOf, takeStep, thingKey, thingPos } from '../../../src/survival/flow';
 import { ControlModeResolver, schemeOf, showsPrompts, type ControlMode, type ControlScheme, type InputNote, type PointerKind } from './controlMode';
 import { Board, type BoardKind, type BoardRow, type Standing } from './board';
 import { chooseLook } from '../../../src/survival/dollhouse/look';
@@ -226,7 +226,7 @@ export function orderNearby<T extends { key: string; d: number; rank: number }>(
 export type ActTarget = Thing & { d: number };
 /** The mark's words for the walk to a goal waiting on your GPS (decision 138). */
 const goalStep = (): Step => ({ id: 'goal', icon: 'pin', word: t('Walk on'), gain: t('They are waiting'), loss: '', seen: 'neutral', action: null });
-export type GameMark = Mark & { /** What it sits on; null on the metro, where it is the way out. */ on: Thing | { kind: 'goal'; at: Pos } | null; /** There because the mouse points at it. */ hover?: boolean };
+export type GameMark = Mark & { /** What it sits on; null on the metro, where it is the way out. */ on: Thing | { kind: 'goal'; at: Pos } | null; /** There because the mouse points at it. */ hover?: boolean; /** The conversation you are in with them. */ chat?: ChatNow };
 
 /** Where your outfit fits right now, for the dock's hint line (acting in the normal game). */
 const PART_WHERE: Record<PartPlace, string> = localize({
@@ -562,9 +562,9 @@ export class Game {
     if (!pt || this.overview || this.breakout || this.held || !this.started || this.screen !== 'none' || s.result || s.travel || inputLocked(s) || this.heroUnder(pt)) return null;
     const h = this.hoverHit();
     if (h?.kind === 'hunter' || h?.kind === 'rival') return null;
-    const on = (x: Thing): GameMark | null => { const m = markOf(s, x); return m && { ...m, on: x, hover: true }; };
+    const on = (x: Thing): GameMark | null => { const m = this.markOn(x); return m && { ...m, hover: true }; };
     const goal = this.goalUnder(pt, h?.kind === 'npc' ? h.id : null);
-    if (goal) return (c.m = { step: goalStep(), left: 0, progress: null, on: { kind: 'goal', at: goal.at }, hover: true });
+    if (goal) return (c.m = { ...this.goalMark(goal.at), hover: true });
     if (h?.kind === 'npc') return (c.m = on({ kind: 'npc', id: h.id }));
     const floor = () => { const x = this.floorThing(this.tileAt(pt.x, pt.y)); return x && this.floorInReach(x) ? on(x) : null; };
     return (c.m = (h?.obj && on(this.spotThing(h))) || (h ? floor() : null));
@@ -1140,6 +1140,16 @@ export class Game {
     }
     return m;
   }
+  /** The mark on one thing: its next step, or the chat that runs on with them, and where that chat stands. */
+  private markOn(x: Thing): GameMark | null {
+    const m = helloMark(this.s, x) ?? markOf(this.s, x) ?? talkMark(this.s, x), chat = m && chatNow(this.s, x);
+    return m && { ...m, on: x, ...(chat ? { chat } : {}) };
+  }
+  /** The mark on the goal waiting on your GPS: tapped, it spins while you walk there. */
+  private goalMark(at: Pos): GameMark {
+    const a = this.s.runner.queue[0], going = a?.kind === 'walk' && dist(a.to, at) < 1;
+    return { step: goalStep(), left: 0, progress: going ? 0 : null, ...(going ? { going } : {}), on: { kind: 'goal', at } };
+  }
   private findMark(): GameMark | null {
     const s = this.s, r = s.runner;
     if (!this.started || s.result || this.screen !== 'none' || this.overview || this.breakout) return null;
@@ -1147,7 +1157,7 @@ export class Game {
     if (off) return { step: off, left: 0, progress: null, on: null };
     if (s.travel || s.escort || inputLocked(s)) return null;
     const goal = gpsGoal(s);
-    const on = (x: Thing): GameMark | null => { const m = markOf(s, x); return m && { ...m, on: x }; };
+    const on = (x: Thing) => this.markOn(x);
     // The flow you are in keeps the mark, whoever steps closer: even when it has nothing left to offer.
     const at = this.flowThing && thingPos(s, this.flowThing);
     if (this.flowThing && s.flow?.key === thingKey(this.flowThing) && (busyNow(s) || (at && dist(at, r.pos) <= ACT_REACH))) {
@@ -1164,7 +1174,7 @@ export class Game {
     }
     if (r.queue.length && r.queue[0].kind !== 'walk') return null;
     const near = this.actTargets()[0];
-    if (goal && !goal.live && (!near || dist(goal.at, r.pos) < near.d)) return { step: goalStep(), left: 0, progress: null, on: { kind: 'goal', at: goal.at } };
+    if (goal && !goal.live && (!near || dist(goal.at, r.pos) < near.d)) return this.goalMark(goal.at);
     return near ? on(near) : null;
   }
   /** Where the mark points on screen this frame: the top of the thing it is on. */
@@ -1174,7 +1184,11 @@ export class Game {
     const body = (xs: { id: number; x: number; y: number }[], id: number) => { const d = xs.find((q) => q.id === id); return d ? { x: d.x, y: d.y - 34 * scale } : null; };
     let at: { x: number; y: number } | null;
     if (x.kind === 'goal') { const p = this.cellOnScreen(x.at); at = { x: p.x, y: p.y - v.tw * 0.3 }; }
-    else if (x.kind === 'npc') at = body(drawnNpcs, x.id);
+    else if (x.kind === 'npc') {
+      at = body(drawnNpcs, x.id);
+      // Walking up to somebody who is out of view (or still fading in): the mark stays where they stand.
+      if (!at && m.going) { const p = this.cellOnScreen(this.s.npcs[x.id].pos); at = { x: p.x, y: p.y - 34 * scale }; }
+    }
     else if (x.kind === 'hunter') at = body(drawnHunters, x.id);
     else if (x.kind === 'rival') at = body(drawnRivals, x.id);
     else {
@@ -1191,13 +1205,15 @@ export class Game {
   private take(x: Thing): boolean {
     const s = this.s;
     if (x.kind === 'rival') { const ok = this.shout(x.id); this.markCache.at = -1e9; return ok; }
+    // Already on it (or in the chat): the mark shows that, so another tap is not a mistake.
+    if (this.markOn(x)?.progress != null) { sfx.buzz(8); return false; }
     const st = takeStep(s, x);
     if (!st) { sfx.sfx('locked'); this.emit(); return false; }
     this.flowThing = x; this.picked = null;
     if (x.kind === 'npc') this.knowTip('npc'); else if (x.kind === 'spot') this.knowTip((SPOT_TIP as Record<string, string>)[x.spot]);
     sfx.sfx('tap'); sfx.buzz(st.big ? 24 : 12);
     if (this.speed === 0) this.speed = 1;
-    this.look(); this.emit();
+    this.hoverCache.at = -1e9; this.look(); this.emit();
     return true;
   }
   /** F, or a controller's second button: the mark moves on to the next thing in reach. */
@@ -1224,6 +1240,7 @@ export class Game {
   }
   private walkToGoal(at: Pos) {
     queue(this.s, { kind: 'walk', to: at }); this.pointAt(at); if (this.speed === 0) this.speed = 1;
+    this.hoverCache.at = -1e9; this.look();
     sfx.sfx('tap'); this.emit();
   }
   /** When each of the crew last heard you: one shout, then they are off the mark for a while. */
