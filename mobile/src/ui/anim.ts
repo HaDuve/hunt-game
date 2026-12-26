@@ -77,7 +77,6 @@ export const pickGlow = (ms: number, color: string) => run({ '0%': { boxShadow: 
 /** A radio line flickers in like a bad signal, holds, and clears. */
 export const radioBlink = run({ '0%': { opacity: 0 }, '6%': { opacity: 1 }, '12%': { opacity: 0.35 }, '18%': { opacity: 1 }, '24%': { opacity: 0.6 }, '30%': { opacity: 1 }, '88%': { opacity: 1 }, '100%': { opacity: 0 } }, 2400, { ease: 'linear' });
 /** Escaped: the figure walks out of the frame to the right and fades into the city. */
-export const leaveCity = run({ '0%': { opacity: 1, transform: [{ translateX: 0 }] }, '70%': { opacity: 1 }, '100%': { opacity: 0.0, transform: [{ translateX: 90 }] } }, 3400, { delay: 900, ease: 'ease-in', fill: 'both' });
 
 // ---------- the level-up burst (decision 171) ----------
 /** The light rays behind the level number: open out, turn slowly, settle dim. */

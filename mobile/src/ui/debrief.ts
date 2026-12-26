@@ -3,8 +3,7 @@
 import { RANKS, TRAITS, type Trait } from '../../../src/survival/meta';
 import type { Meaning } from './slamPlan';
 import { sayParts } from '../../../src/survival/icons';
-import type { Debrief } from '../../../src/survival/story';
-import { t } from '../../../src/survival/i18n';
+import { localize, t } from '../../../src/survival/i18n';
 
 export type DebriefKind = 'win' | 'caught' | 'collapsed' | 'late';
 export type DebriefTone = {
@@ -14,20 +13,20 @@ export type DebriefTone = {
   light: 'danger' | 'mint' | 'muted';
   /** Drained of colour (the collapsed figure). */
   grey: boolean;
-  /** Escaped: the figure walks out of the city instead of standing frozen. */
-  leaving: boolean;
+  /** Escaped: the camera shows the open backdoor and nobody there. */
+  gone: boolean;
   /** The feed's corner tag. */
-  tag: 'ARRESTED' | 'CLEAR' | 'DOWN' | 'TIMEOUT';
+  mark: string;
 };
 
-/** One layout for caught, escaped and collapsed; only this tone changes between them. */
-export const DEBRIEF_TONE: Record<DebriefKind, DebriefTone> = {
-  caught: { meaning: 'danger', light: 'danger', grey: false, leaving: false, tag: 'ARRESTED' },
-  win: { meaning: 'good', light: 'mint', grey: false, leaving: true, tag: 'CLEAR' },
-  collapsed: { meaning: 'neutral', light: 'muted', grey: true, leaving: false, tag: 'DOWN' },
+/** The corp's CAM 07 has you, or it lost you (decision 238): what the feed shows for each ending. */
+export const DEBRIEF_TONE: Record<DebriefKind, DebriefTone> = localize({
+  caught: { meaning: 'danger', light: 'danger', grey: false, gone: false, mark: 'ARRESTED' },
+  win: { meaning: 'good', light: 'mint', grey: false, gone: true, mark: 'NO TARGET' },
+  collapsed: { meaning: 'neutral', light: 'muted', grey: true, gone: false, mark: 'DOWN' },
   // Street test only (decision 207): the day ran out.
-  late: { meaning: 'neutral', light: 'muted', grey: false, leaving: false, tag: 'TIMEOUT' },
-};
+  late: { meaning: 'neutral', light: 'muted', grey: false, gone: false, mark: 'TIMEOUT' },
+});
 export const debriefTone = (kind: DebriefKind): DebriefTone => DEBRIEF_TONE[kind];
 
 // ---------- choose your edge ----------
@@ -73,16 +72,3 @@ export const isRadio = (say: string) => sayParts(say).radio;
 export type RadioFlash = { id: number; text: string; call?: string; look?: string };
 /** A hunter this close (world units, 12 tiles) is in earshot: their radio squelches and the phone ticks. */
 export const RADIO_EARSHOT = 96;
-
-// ---------- the case file's notes (end-screen overlays, Dec 2026) ----------
-/** One chip under the scene: its short label, and the card it opens (what happened, and for a mistake what to try instead). */
-export type DebriefNote = { icon: string; label: string; heading?: string; title: string; text?: string; tip?: string; against: boolean };
-/** Splits a debrief's fact sections into chips (the detail moves into each chip's card) and the tips still shown in full:
- *  a tip a chip's card already carries is not repeated. A factor (a row with a tip) is named by its title, any other row by its section. */
-export function debriefNotes(d: Pick<Debrief, 'sections'>): { notes: DebriefNote[]; tips: string[] } {
-  const notes: DebriefNote[] = [];
-  for (const s of d.sections) if (s.kind === 'facts') for (const r of s.rows) notes.push({ icon: r.icon, label: r.tip ? r.title : s.heading ?? r.title, heading: s.heading, title: r.title, text: r.sub, tip: r.tip, against: !!r.tip });
-  const carried = new Set(notes.map((x) => x.tip).filter(Boolean));
-  const tips = d.sections.flatMap((s) => (s.kind === 'tips' ? s.tips : [])).filter((tm) => !carried.has(tm));
-  return { notes, tips };
-}
