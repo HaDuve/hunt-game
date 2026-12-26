@@ -6,7 +6,6 @@
 import { HACK_LOOK, TRAIL, hacksOn, rnd, trail } from '../hackFx';
 import { CITY } from '../city';
 import { storiesAt } from '../heights';
-import { cableAt } from '../roofs';
 import { type SimState, districtLight, grid, roofs } from '../sim';
 import { JOKER_FX } from '../jokers';
 import { type Pos, SCALE } from '../world';
@@ -32,7 +31,7 @@ const HOLD: readonly [number, number][] = [[0.4, 0.46], [-0.4, 0.46], [0.46, 0.2
 /** Cells a held toy is pulled toward the camera. */
 const NEAR = 2.6;
 /** Where each toy likes to be; with several hacks on, whoever comes second takes the next free place. */
-const LIKES: Partial<Record<Toy, number>> = { lens: 1, shard: 0, heart: 0, radio: 1, pill: 3, coin: 1, bubble: 0, card: 1, cup: 0, shirt: 3, mask: 1, nodrone: 2, glove: 2, clip: 1, bin: 2, gift: 3, can: 2, bulb: 0, house: 1, sack: 2, tape: 0 };
+const LIKES: Partial<Record<Toy, number>> = { lens: 1, shard: 0, heart: 0, radio: 1, pill: 3, coin: 1, bubble: 0, card: 1, cup: 0, shirt: 3, mask: 1, nodrone: 2, glove: 2, bin: 2, gift: 3, can: 2, bulb: 0, house: 1, sack: 2, tape: 0 };
 
 /** Fill the list with every running hack. Returns how dark the city should go (0..1, the blackout) and the white-out (flashbang). */
 export function hackToys(L: FxList, v: HackStage, s: SimState): { dim: number; white: number } {
@@ -129,14 +128,6 @@ export function hackToys(L: FxList, v: HackStage, s: SimState): { dim: number; w
           const wx = l.face === 'S' ? l.foot.x / SCALE : l.cell.x + 1.05, wy = l.face === 'S' ? l.cell.y + 1.05 : l.foot.y / SCALE, H = storiesAt(CITY[s.d], l.cell.x, l.cell.y) * STOREY, n = Math.max(2, Math.round(H / 0.2)), sweep = loop(1500);
           for (let i = 0; i <= n; i++) { const u = i / n, hot = Math.max(0, 1 - Math.abs(u - sweep * 1.3) * 5); L.bit('block', wx, wy, 0.05 + u * H, 0.022 + 0.01 * hot, c, k * (0.75 + 0.25 * hot), l.face === 'S' ? 0.46 : -0.46, 3.6, 0.35 + 0.65 * hot); }
           L.floor('ring', fx, fy, 0, 0.26, c, k, 2.2, 0.3);
-        }
-        break;
-      }
-      case 'zipclip': { // A blue climbing hook, and beads of light running down every cable.
-        hold('clip', c, k, 1.35);
-        for (const cb of roofs(s).cables) for (let i = 0; i < 14; i++) {
-          const u = (i / 14 + now / 9000) % 1, q = cableAt(cb, u), run = Math.max(0, 1 - Math.abs(((u - now / 1300) % 1 + 1) % 1 - 0.5) * 6); if (!v.near(q.x, q.y)) continue;
-          L.bit('crumb', q.x, q.y, q.h * STOREY, 0.034 + 0.03 * run, c, k * (0.7 + 0.3 * run), 0.6, 1, 0.5 + run * 0.5); if (run > 0.4) L.bit('glow', q.x, q.y, q.h * STOREY, 0.2, c, k * run * 0.6);
         }
         break;
       }

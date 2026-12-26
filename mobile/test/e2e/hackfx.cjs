@@ -3,7 +3,7 @@
 const { chromium } = require('playwright');
 const serve = require('./serve.cjs');
 const [dir, out, W = 390, H = 844] = process.argv.slice(2);
-const ALL = ['reveal', 'decoy', 'blackout', 'smoke', 'scan', 'regen', 'safehouse', 'adrenaline', 'flashbang', 'caltrops', 'scanner', 'rations', 'pills', 'binmap', 'stash', 'silver', 'gift', 'badge', 'coffee', 'jacket', 'mask', 'coldtrail', 'gloves', 'zipclip', 'dronejam', 'springs', 'focus', 'coin'];
+const ALL = ['reveal', 'decoy', 'blackout', 'smoke', 'scan', 'regen', 'safehouse', 'adrenaline', 'flashbang', 'caltrops', 'scanner', 'rations', 'pills', 'binmap', 'stash', 'silver', 'gift', 'badge', 'coffee', 'jacket', 'mask', 'coldtrail', 'gloves', 'dronejam', 'springs', 'focus', 'coin'];
 const LAST = ['datatape', 'implant'];
 (async () => {
   const srv = await serve(dir);
