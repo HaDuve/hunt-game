@@ -1183,7 +1183,7 @@ export class Renderer3D {
     if (this.fxOn) { this.fx.setWallsTexture(this.U.uFac.value); this.fx.update({ now: f.now, dt: f.dt, nightK: f.nightK, blackout: f.blackout, wet: f.rain ?? 0, camX: f.camX, camY: f.camY, tw: f.tw, w: f.w, h: f.h, dpr: this.sceneDpr(), cy: f.cy, smoke: f.smoke, calm: f.calm, clear: !!this.cur?.town }); }
     if (this.halos && this.fxOn) (this.halos.material as THREE.PointsMaterial).opacity *= 0.25;
     this.U.uInk.value.set(f.camX, f.camY, this.cur?.town && this.fxOn && this.post.hdr ? 1 : 0);
-    this.post.render(this.scene, c, { ink: this.U.uInk.value.z, nightK: f.nightK, blackout: f.blackout, danger: this.danger, hour: f.hour, caught: f.caught, now: f.now, dt: f.dt, enabled: this.fxOn });
+    this.post.render(this.scene, c, { ink: this.U.uInk.value.z, nightK: f.nightK, blackout: f.blackout, danger: this.danger, calm: f.calm, hour: f.hour, caught: f.caught, now: f.now, dt: f.dt, enabled: this.fxOn });
     this.stats.calls = this.fxOn ? this.post.stats.calls : this.r.info.render.calls; this.stats.tris = this.fxOn ? this.post.stats.tris : this.r.info.render.triangles;
     if (this.maskDirty && this.sun.shadow.map) {
       // The shadow map was just redrawn: resolve it into the ground mask (the ground shows it from the next frame on).

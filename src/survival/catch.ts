@@ -1,7 +1,7 @@
 // The catch sequence and the ping ring (decision 163), pure data so the Game and the tests share one script.
 // A catch is a freeze frame, a cold grey grade, a red target lock, then the slam headline (meaning danger).
 // The old pink wash is gone. Times are milliseconds since the catch; the run still ends at the same moment as before.
-import { NEON } from './neon';
+import { PAL } from './dollhouse/look';
 import { t } from './i18n';
 
 export type CatchPhase = 'freeze' | 'grade' | 'lock' | 'headline';
@@ -29,12 +29,12 @@ export function lockProgress(ms: number): number {
   return Math.min(1, Math.max(0, (ms - CATCH.freeze - CATCH.grade) / CATCH.lock));
 }
 
-/** How the ping's ring is stroked: an outline with a soft edge (a wider, fainter stroke under the sharp line) and no fill, in the danger red. */
+/** How the ping's ring is stroked: an outline with a soft edge (a wider, fainter stroke under the sharp line) and no fill, in cream: red is a hunter who has you. */
 export type PingRing = { stroke: string; fill: null; rx: number; ry: number; alpha: number; lineWidth: number; edge: { lineWidth: number; alpha: number }; dash: [number, number]; dashOffset: number };
 /** Draw parameters of the ping ring: `rx`, `ry` the ellipse radii in px, `fade` 1 → 0 over the ping's life, `now` in ms. */
 export function pingRing(rx: number, ry: number, fade: number, now: number): PingRing {
   const a = Math.max(0, Math.min(1, fade));
-  return { stroke: NEON.danger, fill: null, rx, ry, alpha: 0.95 * a, lineWidth: 2, edge: { lineWidth: 9, alpha: 0.22 * a }, dash: [8, 6], dashOffset: now / 50 };
+  return { stroke: PAL.cream, fill: null, rx, ry, alpha: 0.95 * a, lineWidth: 2, edge: { lineWidth: 9, alpha: 0.22 * a }, dash: [8, 6], dashOffset: now / 50 };
 }
 
 /** How tall you are drawn, hands up: a share of the cell width on screen. */

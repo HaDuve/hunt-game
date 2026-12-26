@@ -7,10 +7,10 @@
 // Both thumbs work at once: one parent reads every raw touch by its id. React Native's responder only ever follows one
 // finger, and Android sends a second finger's touches to whatever the first one pressed, so neither zone listens itself.
 import { useEffect, useRef, useState } from 'react';
-import { GestureResponderEvent, Platform, View, type ViewStyle } from 'react-native';
+import { GestureResponderEvent, Platform, Text, View, type ViewStyle } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useGame, useGameObj } from './useGame';
-import { A, DOLL, grad, RAW, T, u, uiScale, useViewport } from './theme';
+import { A, DOLL, grad, RAW, T, type, u, uiScale, useViewport } from './theme';
 import { PILL_BESIDE } from '../game/pill';
 import { Icon } from './Icon';
 import { stickBase, stickCap, token } from './hudLook';
@@ -19,6 +19,7 @@ import { feel } from './feel';
 import { SEEN_TONE } from './Mark';
 import type { Seen } from '../../../src/survival/flow';
 import { SwipeReader, SWIPE, type Swipe } from '../game/swipe';
+import { JOKER_DEFS } from '../../../src/survival/jokers';
 import { CAT } from '../../../src/survival/names';
 import { t } from '../../../src/survival/i18n';
 
@@ -41,8 +42,10 @@ export function Thumbs({ width, bottom, side }: { width: number; bottom: number;
   const ui = useGame((x) => {
     const on = x.thumbsOn && !(low && x.tip) && x.started && x.screen === 'none' && !x.s.result && !x.s.travel && !x.overview && !x.departFx && !x.arriveFx && !x.flags.deploying && !x.paused();
     if (!on) return null;
+    // The scout drone is up: the thumb lands it, and only the ways that still do something else are drawn.
+    if (x.s.scout) return { flying: true, known: WAYS.filter((w) => w === 'sprint' || w === 'back' || x.profile.knowsSwipe(w)), step: { icon: JOKER_DEFS.scout.icon, word: t('Land'), seen: 'cover' as Seen, going: false, says: true } };
     const m = x.mark();
-    return { known: WAYS.filter((w) => x.profile.knowsSwipe(w)), step: m && (m.progress === null || m.going || m.step.id === 'up' || m.step.id === 'flee') ? { icon: m.step.icon, word: m.step.word, seen: m.step.seen, going: !!m.going } : null };
+    return { flying: false, known: WAYS.filter((w) => x.profile.knowsSwipe(w)), step: m && (m.progress === null || m.going || m.step.id === 'up' || m.step.id === 'flee') ? { icon: m.step.icon, word: m.step.word, seen: m.step.seen, going: !!m.going } : null };
   });
   const [stick, setStick] = useState<{ ox: number; oy: number; dx: number; dy: number } | null>(null);
   /** What the right thumb is doing, for the picture: down, or the swipe it became. */
@@ -68,7 +71,7 @@ export function Thumbs({ width, bottom, side }: { width: number; bottom: number;
   const zoneH = THUMB_ROW, zoneW = side ? width : Math.max(120, Math.min(width - THUMB_AREA - 16, 300));
 
   const did = (s: Swipe | null) => {
-    if (!s) return;
+    if (!s || (s === 'sprint' && g.s.scout)) return;
     setThumb(s === 'act' ? null : s);
     unrest();
     if (s === 'act') { g.act(); return; }
@@ -141,7 +144,7 @@ export function Thumbs({ width, bottom, side }: { width: number; bottom: number;
           </Animated.View>
         )}
       </View>
-      <SwipeArea style={area} step={ui.step} thumb={thumb} known={recall ? [] : ui.known} onAct={() => g.act()} />
+      <SwipeArea style={area} step={ui.step} thumb={thumb} known={recall ? ui.flying ? ['sprint', 'back'] : [] : ui.known} onAct={() => g.act()} />
     </View>
   );
 }
@@ -150,7 +153,7 @@ const NO_SCROLL = (Platform.OS === 'web' ? { touchAction: 'none', userSelect: 'n
 
 /** The right thumb's area: what a tap does in the middle, and faintly, what lies each way you don't know yet. The way you
  *  swiped lights up. With every way `known` only the circle is left, with no frame round it. */
-export function SwipeArea({ style, step, thumb, known, onAct }: { style: object; step: { icon: string; word: string; seen: Seen; /** Taken: you are walking up to it. */ going: boolean } | null; thumb: Swipe | 'down' | null; known: readonly Swipe[]; onAct: () => void }) {
+export function SwipeArea({ style, step, thumb, known, onAct }: { style: object; step: { icon: string; word: string; seen: Seen; /** Taken: you are walking up to it. */ going: boolean; /** Its word stands under the icon. */ says?: boolean } | null; thumb: Swipe | 'down' | null; known: readonly Swipe[]; onAct: () => void }) {
   const way = (s: Swipe, icon: string, arrow: string, at: ViewStyle, row: boolean) => {
     const lit = thumb === s;
     if (!lit && known.includes(s)) return null;
@@ -172,7 +175,8 @@ export function SwipeArea({ style, step, thumb, known, onAct }: { style: object;
         <View style={{ position: 'absolute', left: 0, right: 0, bottom: u(5), alignItems: 'center' }}>{way('back', 'close', 'chevD', { position: 'relative' }, true)}</View>
         <View style={{ position: 'absolute', left: 0, right: 0, top: u(mid - 32), alignItems: 'center' }}>
           <View style={[{ width: u(64), height: u(64), borderRadius: u(32), alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: step ? SEEN_TONE[step.seen] : A.white(0.2), backgroundColor: A.bg(0.5) }, DOLL ? token(64, step ? SEEN_TONE[step.seen] : undefined) : null]}>
-            <Icon e={step?.icon ?? 'hand'} size="xl" color={step ? T.ink : A.ink(0.5)} />
+            <Icon e={step?.icon ?? 'hand'} size={step?.says ? 'lg' : 'xl'} color={step ? T.ink : A.ink(0.5)} />
+            {step?.says ? <Text style={type.label('xs')}>{step.word}</Text> : null}
             {step?.going ? <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: u(-7), top: u(-7), width: u(74), height: u(74), borderRadius: u(37), borderWidth: u(4), borderColor: 'transparent', borderTopColor: SEEN_TONE[step.seen], borderRightColor: SEEN_TONE[step.seen] }, spin]} /> : null}
           </View>
         </View>

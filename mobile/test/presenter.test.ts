@@ -58,11 +58,11 @@ describe('headline beats the game raises carry their meaning (#51)', () => {
     expect(snd.names()).toContain('chime');
     expect(p.hitStopUntil).toBeGreaterThan(200);
   });
-  it('wanted rising is danger, with a slam', () => {
+  it('wanted rising is a slam and a star on the console, never a card or a flash over the street', () => {
     const { s, p, snd, at } = running();
     s.wanted += 1;
-    p.director(at(200));
-    expect(p.beat?.kind).toBe('wanted'); expect(p.beat?.meaning).toBe('danger');
+    p.director(at(200)); p.spotted();
+    expect(p.beat).toBeNull(); expect(p.fx).toBeNull();
     expect(snd.names()).toContain('slam');
   });
   it('losing them is good', () => {
@@ -70,6 +70,15 @@ describe('headline beats the game raises carry their meaning (#51)', () => {
     s.log.push({ t: s.t, d: s.d, kind: 'escaped', text: 'lost them', mins: 3 });
     p.director(at(200));
     expect(p.beat?.kind).toBe('lost'); expect(p.beat?.meaning).toBe('good');
+  });
+  it('the escape card says the grade, its XP and the minutes, and nothing repeats beside it', () => {
+    const { s, p, at } = running();
+    s.log.push({ t: s.t, d: s.d, kind: 'escaped', text: 'lost them', mins: 33, near: 4, grade: 1 } as never);
+    const n = Math.max(0, ...s.rpg!.fx.map((e) => e.n));
+    s.rpg!.fx.push({ n: n + 1, kind: 'grade', v: 55, text: 'B' }, { n: n + 2, kind: 'level', v: 2 });
+    p.director(at(200));
+    expect(p.beat).toMatchObject({ kicker: 'Grade B +55', title: 'LOST THEM', sub: '33 min on the run' });
+    expect(p.pops).toEqual([]);
   });
   it('a rival being caught is info', () => {
     const { s, p, at } = running();
@@ -81,14 +90,14 @@ describe('headline beats the game raises carry their meaning (#51)', () => {
     const { s, p, at } = running();
     s.t = (Math.floor(s.t / DAY) + 1) * DAY + 1;
     p.director(at(200)); p.openDayCard(at(200));
-    s.wanted += 1; p.director(at(300));
+    s.runner.clues += 1; p.director(at(300));
     expect(p.beat).toBeNull();
     p.runDayCard(at(200 + DAY_CARD_MS));
-    expect(p.dayCard).toBeNull(); expect(p.beat).toMatchObject({ kind: 'wanted' });
+    expect(p.dayCard).toBeNull(); expect(p.beat).toMatchObject({ kind: 'clue' });
   });
   it('a new run starts clean', () => {
     const { s, p, at } = running();
-    s.wanted += 1; p.director(at(200));
+    s.runner.clues += 1; p.director(at(200));
     p.say({ kind: 'npc', id: 1 }, 'Hi', 200);
     p.reset();
     expect([p.beat, p.dayCard, p.dayPending, p.radio, p.fx]).toEqual([null, null, null, null, null]);
@@ -229,9 +238,9 @@ describe('new-day card: day x/x and the goal for the day (QA round 4)', () => {
     expect(g.dayCard).toBeNull();
     g.mapOpen = false; clk.advance(LEVEL_CALM + 200, g);
     expect(g.dayCard).not.toBeNull();
-    g.beat = null; g.s.wanted += 1; clk.advance(100, g);
+    g.beat = null; g.s.runner.clues += 1; clk.advance(100, g);
     expect(g.beat).toBeNull();
     clk.advance(DAY_CARD_MS, g);
-    expect(g.dayCard).toBeNull(); expect(g.beat).toMatchObject({ kind: 'wanted' });
+    expect(g.dayCard).toBeNull(); expect(g.beat).toMatchObject({ kind: 'clue' });
   });
 });

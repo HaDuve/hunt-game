@@ -1,12 +1,12 @@
 // The director's layer (decisions 87, 88): letterbox bars, the location card, beat cards, screen flashes,
-// the chase and hunger vignettes, the spotted banner and the white flash.
+// the hunger vignette (a chase's red edges belong to the picture itself, post3d.ts), the spotted banner and the white flash.
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { useGame, useGameObj } from './useGame';
 import { A, font, grad, r, RAW, T, monoFace, type, u, fsz } from './theme';
 import { Icon } from './Icon';
-import { beat as beatAnim, binShort, dayIn, goalsIn, radioBlink, beatStay, flash, fxPulse, fxRing, loc, pulseAlt, slideIn, spotted } from './anim';
+import { beat as beatAnim, binShort, dayIn, goalsIn, radioBlink, beatStay, flash, fxPulse, fxRing, loc, pulseAlt, slideIn, spotted, spottedStill } from './anim';
 import Portrait from './Portrait';
 import { Slam } from './Slam';
 import { beatMeaning, MEANING_TOKEN } from './slamPlan';
@@ -118,13 +118,12 @@ export const LOC_CARD = { text: T.ink, bg: T.base, pad: 10, radius: 10 };
 
 export function Effects({ h, hud }: { h: number; hud: number }) {
   const e = useGame((g) => ({ ...g.flags, fx: g.fx, loc: g.loccard, beat: g.beat, day: g.dayCard, alertbar: g.alertbar, flash: g.flash }));
+  const reduced = useReducedMotion();
   const alarm = useWhile(DOLL_FX ? e.alertbar : 0, 2600);
   const bars = e.deploying ? 0.11 : e.endKind === 'caught' ? 0.09 : e.cinebars ? 0.08 : 0;
   return (
     <View pointerEvents="none" style={fill}>
       {e.starving && !e.ending ? <Animated.View style={[fill, grad(`radial-gradient(110% 80% at 50% 50%, transparent 50%, ${A.starve(0.6)})`), pulseAlt(1700)]} /> : null}
-      {/* A gradient, not a 90 px inset shadow: the shadow re-rendered full screen every pulse frame on iOS (playtest: fps drop in a chase). */}
-      {e.chased ? <Animated.View style={[fill, grad(`radial-gradient(130% 95% at 50% 50%, transparent 55%, ${A.danger(0.42)})`), pulseAlt(430)]} /> : null}
       {e.fx ? <Fx key={e.fx.id} kind={e.fx.kind} /> : null}
       <View style={[{ position: 'absolute', left: 0, right: 0, top: 0, height: u(h * bars), backgroundColor: RAW.black, transitionProperty: 'height', transitionDuration: e.deploying ? 250 : 600 } as never, DOLL_FX ? barStyle(bars, true) : null]} />
       <View style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, height: u(h * bars), backgroundColor: RAW.black, transitionProperty: 'height', transitionDuration: e.deploying ? 250 : 600 } as never, DOLL_FX ? barStyle(bars, false) : null]} />
@@ -143,7 +142,7 @@ export function Effects({ h, hud }: { h: number; hud: number }) {
       {e.day && !alarm ? <DayCardView key={e.day.id} d={e.day} hud={hud} /> : null}
       {e.beat && !alarm && !(e.beat.kind === 'caughtby' && e.catchPhase !== 'headline') && !(e.beat.kind === 'win' && !e.word) ? <BeatCard key={e.beat.id} b={e.beat} h={h} /> : null}
       {e.alertbar ? (
-        <Animated.View key={e.alertbar} style={[{ position: 'absolute', top: u(h * 0.34 - 28), alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: u(12), opacity: 0 }, spotted]}>
+        <Animated.View key={e.alertbar} style={[{ position: 'absolute', top: hud + u(8), alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: u(12), opacity: 0 }, reduced ? spottedStill : spotted]}>
           {DOLL_FX ? <AlarmSign><Slam text={t('Spotted! Run!')} meaning="neutral" size={26} spacing={1} /></AlarmSign> : <>
             <Icon e="alert" size="xxl" color={T.danger} weight={2.2} />
             <Slam text={t('Spotted! Run!')} meaning={beatMeaning('spotted')} size={30} spacing={2} />
@@ -155,16 +154,18 @@ export function Effects({ h, hud }: { h: number; hud: number }) {
   );
 }
 
-const FX_MS: Record<string, number> = { spot: 900, gold: 1100, data: 1100, joker: 800, white: 1000 };
+const FX_MS: Record<string, number> = { spot: 900, gold: 1100, data: 1100, joker: 800, hack: 800, white: 1000 };
 function Fx({ kind }: { kind: string }) {
+  if (useReducedMotion()) return null;
   if (DOLL_FX) return <DollFlash kind={kind} ms={FX_MS[kind] ?? 900} />;
-  if (kind === 'ping') return <Animated.View style={[fill, { alignItems: 'center', justifyContent: 'center', opacity: 0 }, fxRing]}><View style={{ width: '62%', aspectRatio: 1, borderRadius: 9999, borderWidth: 10, borderColor: A.danger(0.5) }} /></Animated.View>;
+  if (kind === 'ping') return <Animated.View style={[fill, { alignItems: 'center', justifyContent: 'center', opacity: 0 }, fxRing]}><View style={{ width: '62%', aspectRatio: 1, borderRadius: 9999, borderWidth: 10, borderColor: T.ink }} /></Animated.View>;
   const bg = {
     spot: `radial-gradient(120% 90% at 50% 50%, transparent 45%, ${A.danger(0.55)})`,
     gold: `radial-gradient(80% 60% at 50% 45%, ${A.amber(0.45)}, transparent 70%)`,
     good: `radial-gradient(120% 90% at 50% 50%, transparent 55%, ${A.mint(0.4)})`,
     data: `radial-gradient(80% 60% at 50% 45%, ${A.cyan(0.42)}, transparent 70%)`,
     joker: `radial-gradient(100% 80% at 50% 50%, transparent 40%, ${A.joker(0.5)})`,
+    hack: `radial-gradient(100% 80% at 50% 50%, transparent 40%, ${A.joker(0.5)})`,
   }[kind];
   const ms = FX_MS[kind] ?? 900;
   return <Animated.View style={[fill, { opacity: 0 }, kind === 'white' ? { backgroundColor: RAW.white } : grad(bg ?? 'none'), fxPulse(ms)]} />;

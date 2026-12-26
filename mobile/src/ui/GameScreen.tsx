@@ -105,7 +105,7 @@ export function GameScreen() {
   // is most of the street and holds nothing in its middle, so there the view reaches down to the tools: else you stand under
   // the console.
   const viewB = wide ? H - u(ins.bottom + 8) : dockT + (height < PILL_BESIDE && frame?.row ? u(frame.row) : 0), viewT = wide ? u(ins.top + 8) : hudB;
-  useEffect(() => { g.setLayout(W, H, viewT, viewB); g.insetTop = ins.top * k; }, [g, W, H, viewT, viewB, ins.top, k]);
+  useEffect(() => { g.setLayout(W, H, viewT, viewB); g.insetTop = ins.top * k; g.view.plates = wide ? { w: u(8 + PLATE_W), h: hudB } : null; }, [g, W, H, viewT, viewB, ins.top, k, wide, hudB]);
   const thumbsBottom = side ? ins.bottom + 8 : ins.bottom + 8 + toolsH + 6;
   const hudOut = !ui.started || ui.hide;
   const slide = (up: boolean) => ({ transform: [{ translateY: hudOut ? (up ? -200 : 300) : 0 }], opacity: hudOut ? 0 : 1, transitionProperty: ['transform', 'opacity'], transitionDuration: [600, 400], transitionTimingFunction: EASE_SNAP }) as never;
@@ -119,7 +119,7 @@ export function GameScreen() {
     <View style={{ flex: 1, backgroundColor: C.board, overflow: 'hidden' }} onTouchStart={Platform.OS === 'web' ? undefined : () => g.noteInput({ kind: 'touch' })}>
       <GameCanvas width={W} height={H} />
       <Fragment key={lang}>
-      <CityMark width={W} plates={wide ? { w: u(8 + PLATE_W), h: hudB } : null} />
+      <CityMark width={W} hud={hudB} plates={wide ? { w: u(8 + PLATE_W), h: hudB } : null} />
       <Effects h={height} hud={hudB} />
       <Pops />
       <Animated.View {...gone} pointerEvents={hudOut ? 'none' : 'box-none'} style={[{ position: 'absolute', top: u(ins.top + 8), gap: u(5) }, wide ? { left: u(8), right: u(8), flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' } : { alignSelf: 'center', width: u(col) }, slide(true), away]}

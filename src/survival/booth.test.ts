@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { BOOTH_ANIM, boothStep, resetBooth } from './booth';
+import { BOOTH_ANIM, boothStep, jackedIn, resetBooth } from './booth';
 import { BOOTH } from './props';
 import { CITY } from './city';
 import { boothDoor, newSim, queue, spotsNear, tick, type SimState } from './sim';
@@ -46,5 +46,13 @@ describe('phone booths are used from the inside', () => {
     expect(within(play(s, 1000, 6000).v!)).toBe(true); expect(s.runner.current).toBeNull();
     queue(s, { kind: 'walk', to: { x: s.runner.pos.x + 5, y: s.runner.pos.y } });
     expect(play(s, 7000, 700).v).toBeNull();
+  });
+  it('says how deep a hack is, step by step, and that you are out once you walk off', () => {
+    const { s, c, p } = atBooth(), jack = spotsNear(s, p).find((o) => o.verb === 'jack')!, deep: (number | undefined)[] = [];
+    expect(jackedIn(s)).toBeNull();
+    for (const dest of [1, 2, 3]) { queue(s, { kind: 'spot', ...jack, dest }); const { v } = play(s, dest * 1000, 200); deep.push(v?.step, jackedIn(s)?.step); s.runner.current = null; s.runner.queue = []; }
+    expect(deep).toEqual([1, 1, 2, 2, 3, 3]);
+    s.flow = { key: `phone:${c.x},${c.y}`, done: ['jack', 'stay'], danger: false, at: { ...p } }; expect(jackedIn(s)?.step).toBe(2);
+    s.runner.path = [{ x: p.x + 5, y: p.y }]; expect(jackedIn(s)).toBeNull();
   });
 });

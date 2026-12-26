@@ -20,7 +20,7 @@ import { PadGlyph, usePadPrompts } from './glyphs';
 import { Icon } from './Icon';
 import { A, FS, IC, RAW, T, font, r, u, useViewport } from './theme';
 import { useGame, useGameObj } from './useGame';
-import { PILL_BESIDE } from '../game/pill';
+import { PILL_BESIDE, clearOfMe, dodge, meets, running, type Slot } from '../game/pill';
 
 export const SEEN_TONE: Record<Seen, string> = { cover: T.mint, neutral: PAL.cream, odd: T.warn, crime: T.danger };
 const SIZE = 44, R = 20, L = 2 * Math.PI * R;
@@ -129,8 +129,8 @@ export function MarkPill({ m, onPress, small, onHold }: { m: MarkView; onPress: 
           {m.loss ? <Text numberOfLines={2} style={font('sm', '700', { color: T.dangerSoft })}>{`− ${m.loss}`}</Text> : null}
           {m.notes?.map((n) => (
             <View key={n.text} style={{ flexDirection: 'row', alignItems: 'center', gap: u(4) }}>
-              {n.icon ? <Icon e={n.icon} size="xs" color={PAL.cream} /> : null}
-              <Text numberOfLines={2} style={font('sm', '700', { color: PAL.cream, flexShrink: 1 })}>{n.text}</Text>
+              {n.icon ? <Icon e={n.icon} size="xs" color={n.icon === 'hide' ? T.mint : PAL.cream} /> : null}
+              <Text numberOfLines={2} style={font('sm', '700', { color: n.icon === 'hide' ? T.mint : PAL.cream, flexShrink: 1 })}>{n.text}</Text>
             </View>
           ))}
           {m.left > 1 ? <View accessibilityLabel={t('{0} more after this', m.left)} style={{ flexDirection: 'row', gap: u(4), marginTop: u(3) }}>{Array.from({ length: Math.min(5, m.left) }, (_, i) => <View key={i} style={{ width: u(5), height: u(5), borderRadius: u(3), backgroundColor: A.white(0.6) }} />)}</View> : null}
@@ -160,23 +160,24 @@ const rightClick = (act: () => void) => (Platform.OS === 'web' ? { onContextMenu
 /** Pinned to its thing over the moving city. */
 export function CityMark(p: Plates) { return useShown() ? <Pinned {...p} /> : null; }
 /** `plates`: the console's two corner plates on a wide screen (screen points): how far each reaches in, and down. */
-type Plates = { width: number; plates?: { w: number; h: number } | null };
-function Pinned({ width, plates }: Plates) {
+type Plates = { width: number; /** Where the top bar ends. */ hud: number; plates?: { w: number; h: number } | null };
+function Pinned({ width, hud, plates }: Plates) {
   const g = useGameObj();
-  const m = useGame((x) => { const k = x.shown(); return k ? { ...viewOf(k), hover: !!k.hover, full: x.pillFull(k) } : null; });
+  const m = useGame((x) => { const k = x.shown(); return k ? { ...viewOf(k), hover: !!k.hover, full: x.pillFull(k), runsNow: running(k) } : null; });
   const [held, setHeld] = useState(false), beside = useViewport().height < PILL_BESIDE;
-  const [at, setAt] = useState<{ x: number; y: number; below?: boolean; tail?: number; me: { x: number; y: number } | null } | null>(null);
+  const [at, setAt] = useState<{ x: number; y: number; below?: boolean; tail?: number; /** You on screen. */ me: Box; beside: boolean; hunters: Box[]; /** "Spotted! Run!" is up. */ sign: boolean } | null>(null);
+  const slot = useRef<Slot>('home');
   const [box, setBox] = useState({ w: 0, h: 0 });
   // A new thing's pill starts let go: the old one left without its "hover out".
   const id = m?.id;
-  useEffect(() => setHeld(false), [id]);
+  useEffect(() => { setHeld(false); slot.current = 'home'; }, [id]);
   // The city moves under it every frame; nothing re-renders while it stands still.
   useEffect(() => {
     let raf = 0, was = '';
     const tick = () => {
       raf = requestAnimationFrame(tick);
-      const k = g.shown(), p = k && g.markAt(k), c = g.dayCardBox, me = beside && k && !k.hover && !p?.below ? g.meOnScreen() : null, key = p ? `${Math.round(p.x)},${Math.round(p.y)},${p.below ? 1 : 0},${Math.round(p.tail ?? p.x)},${c ? `${c.w},${c.bottom}` : ''},${me ? `${Math.round(me.x)},${Math.round(me.y)}` : ''}` : '';
-      if (key !== was) { was = key; setAt(p && { ...p, me }); }
+      const k = g.shown(), p = k && g.markAt(k), c = g.dayCardBox, me = g.meBox(), by = !!k && !p?.below && (running(k) || (beside && !k.hover)), hunters = p ? g.hunterBoxes() : [], sign = g.signUp(), spot = (b: Box) => `${Math.round(b.x / 4)},${Math.round(b.y / 4)}`, key = p ? `${Math.round(p.x)},${Math.round(p.y)},${p.below ? 1 : 0},${Math.round(p.tail ?? p.x)},${c ? `${c.w},${c.bottom}` : ''},${Math.round(me.x)},${Math.round(me.y)},${by ? 1 : 0},${hunters.map(spot).join(';')},${sign ? 1 : 0}` : '';
+      if (key !== was) { was = key; setAt(p && { ...p, me, beside: by, hunters, sign }); }
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
@@ -189,30 +190,40 @@ function Pinned({ width, plates }: Plates) {
   if (!m || !at) return null;
   // Screen points from here on: always whole on the city, between the top bar and the dock.
   const tail = u(12), edge = u(8), v = g.view;
-  // A low screen: beside you, on the side away from the thing, so your head and the thing both stay in view.
-  const me = at.me, body = g.view.tw / 64, side = me && Math.round(box.w / 2 + 14 * body + edge);
-  const right = !!me && (at.x < me.x ? me.x + side! + box.w / 2 <= width - edge : me.x - side! - box.w / 2 < edge);
-  const x0 = me ? me.x + (right ? side! : -side!) : Math.max(edge + box.w / 2, Math.min(width - edge - box.w / 2, at.x));
+  // A low screen, or a step under way: beside you, on the side away from the thing, so you and the thing both stay in view.
+  const you = at.me, mx = you.x + you.w / 2, me = at.beside ? you : null, side = Math.round(box.w / 2 + you.w / 2 + edge);
+  const right = !!me && (at.x < mx ? mx + side + box.w / 2 <= width - edge : mx - side - box.w / 2 < edge);
+  const x1 = me ? mx + (right ? side : -side) : Math.max(edge + box.w / 2, Math.min(width - edge - box.w / 2, at.x));
   // `y`: the pill's tip. Below a room the pill hangs from it, elsewhere it stands on its thing.
   const y = at.below ? Math.max(v.top + edge, Math.min(v.bottom - edge - tail - box.h, at.y)) : Math.max(v.top + box.h + tail + edge, Math.min(v.bottom - edge, at.y));
-  const topAt = me ? Math.max(v.top + edge, Math.min(v.bottom - edge - box.h, me.y - 18 * body - box.h / 2)) : at.below ? y + tail : y - tail - box.h;
+  const top0 = me ? Math.max(v.top + edge, Math.min(v.bottom - edge - box.h, you.y + you.h / 2 - box.h / 2)) : at.below ? y + tail : y - tail - box.h;
+  // Anywhere else it steps off you: your head and body are never under it (hacking audit, 3).
+  const off = me || at.below || m.hover ? { x: x1 - box.w / 2, y: top0 } : clearOfMe({ x: x1 - box.w / 2, y: top0, w: box.w, h: box.h }, you, width, v.top + edge, v.bottom - edge, edge, at.x >= mx);
+  const x0 = off.x + box.w / 2, topAt = off.y, moved = !!me || Math.abs(topAt - top0) > 1;
   // The corner plates lie over the city: a pill up there moves between them, or under them where that is too narrow.
   const under = !!plates && topAt < plates.h + edge, gap = under ? width - 2 * plates.w - 2 * edge : 0;
   const lo = under && gap >= box.w ? plates.w + edge : 0, xk = lo ? Math.max(lo + box.w / 2, Math.min(width - lo - box.w / 2, x0)) : x0;
   const top = under && !lo && (x0 - box.w / 2 < plates.w + edge || x0 + box.w / 2 > width - plates.w - edge) ? plates.h + edge : topAt;
   // The new-day card and the pill are both to be read: the pill moves beside the card, or waits until it has gone.
   const left = besideCard({ x: xk - box.w / 2, y: top, w: box.w, h: box.h }, g.dayCardBox, width, edge);
-  const x = left === null ? xk : left + box.w / 2, seen = !!box.w && left !== null;
-  if (seen) cover.current = { x: x - box.w / 2, y: top, w: box.w, h: box.h };
+  // A hunter with a sign is never under it: it stands aside, or waits (chase audit, problem 2).
+  const unit = g.view.tw / 64, room = { x: edge, y: Math.max(v.top, plates ? plates.h : 0) + edge, w: width - 2 * edge, h: v.bottom - Math.max(v.top, plates ? plates.h : 0) - 2 * edge };
+  const spot = left === null || !at.hunters.length ? null : dodge({ x: left, y: top, w: box.w, h: box.h }, at.hunters, you, { x: at.x, under: at.y + 44 * unit }, room, edge, slot.current);
+  if (spot) slot.current = spot.slot;
+  const alarm = at.sign && meets({ x: spot ? spot.x : left ?? xk, y: spot ? spot.y : top, w: box.w, h: box.h }, { x: width / 2 - u(155), y: hud, w: u(310), h: u(66) }, 0);
+  // Under the "Spotted! Run!" sign it waits too, until the sign has gone.
+  const aside = !!spot && spot.slot !== 'home', hidden = left === null || alarm || (at.hunters.length > 0 && !spot);
+  const x = hidden ? xk : (spot ? spot.x : left) + box.w / 2, py = spot ? spot.y : top, seen = !!box.w && !hidden;
+  if (seen) cover.current = { x: x - box.w / 2, y: py, w: box.w, h: box.h };
   const to = at.tail ?? at.x, tx = Math.max(x - box.w / 2 + u(at.tail === undefined ? 24 : 14), Math.min(x + box.w / 2 - u(at.tail === undefined ? 24 : 14), to));
   // Over what the mouse points at it only tells: the mouse goes on to the city under it (or the mark would vanish under it).
-  const small = !m.full && !held;
-  const touch = m.hover || left === null ? 'none' : 'box-none', press = () => { if (!g.takeShown()) g.act(); };
+  const small = m.runsNow || (!m.full && !held);
+  const touch = m.hover || hidden ? 'none' : 'box-none', press = () => { if (!g.takeShown()) g.act(); };
   return (
     <View pointerEvents={touch} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
-      <View pointerEvents="none" style={{ position: 'absolute', left: tx - u(1.5), top: at.below ? y : y - tail, width: u(3), height: tail, borderRadius: u(2), backgroundColor: SEEN_TONE[m.seen], opacity: seen && !me && (at.tail !== undefined || Math.abs(at.x - x) <= box.w / 2) ? 1 : 0 }} />
+      <View pointerEvents="none" style={{ position: 'absolute', left: tx - u(1.5), top: at.below ? y : y - tail, width: u(3), height: tail, borderRadius: u(2), backgroundColor: SEEN_TONE[m.seen], opacity: seen && !moved && !aside && (at.tail !== undefined || Math.abs(at.x - x) <= box.w / 2) ? 1 : 0 }} />
       <View pointerEvents={touch} {...rightClick(() => g.tap(at.x, at.y, 'interact'))} onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; if (Math.abs(w - box.w) > 0.5 || Math.abs(h - box.h) > 0.5) setBox({ w, h }); }}
-        style={[{ position: 'absolute', left: x - box.w / 2, top, maxWidth: Math.min(width - edge * 2, u(330)), minWidth: at.tail === undefined || small ? undefined : u(245), opacity: seen ? 1 : 0 }, Platform.OS === 'web' ? ({ width: 'max-content' } as never) : null]}>
+        style={[{ position: 'absolute', left: x - box.w / 2, top: py, maxWidth: Math.min(width - edge * 2, u(330)), minWidth: at.tail === undefined || small ? undefined : u(245), opacity: seen ? 1 : 0 }, Platform.OS === 'web' ? ({ width: 'max-content' } as never) : null]}>
         <MarkRow m={m} small={small} onHold={setHeld} onPress={press} onUp={() => g.getUp()} />
       </View>
     </View>

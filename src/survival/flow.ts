@@ -6,9 +6,10 @@ import { type ObjRef, belongs } from './hit';
 import { CITY } from './city';
 import { t } from './i18n';
 import { PIECES, ROOM_SPOTS, type PieceId } from './places';
+import { hasSet } from './rpg';
 import { bare } from './street';
 import {
-  type Action, CALL, CUP, DURATION, FOOD, NEED_OK, type Npc, SHARE, type SimState, type SpotKind, type SpotOption, type SpotVerb, TALK, bagReady, cafeOpen, canAskBig, canTrade, chatChance, crimeWitness, cupComing,
+  type Action, CALL, JACK, offGridAt, CUP, DURATION, FOOD, NEED_OK, type Npc, SHARE, type SimState, type SpotKind, type SpotOption, type SpotVerb, TALK, bagReady, cafeOpen, canAskBig, canTrade, chatChance, crimeWitness, cupComing,
   dealt, district, doorstep, givesAgain, grid, heartsWon, hour, hunterSeen, idleLeft, huntersHere, inChase, inDanger, liftHolds, locked, lookName, loopOrder, loopRisk, mayGossip, mood, noticesLeft, npcInBed, oddAdmirer, opensAt, outfitGood, placeAt, roomCell, roomIn, shareChance, whoIs,
   queue, shareable, spotsNear, waiterAt,
 } from './sim';
@@ -61,6 +62,13 @@ const step = (id: string, icon: string, word: string, gain: string, loss: string
 });
 /** What a crime costs right here: who is watching, by name; nothing when nobody is. Read off the same rule that raises the alarm (sim.ts `crime`). */
 const crimeLoss = (s: SimState) => { const w = crimeWitness(s); return w ? t('{0} calls hunters', whoIs(w)) : ''; };
+/** The last step of a jack-in calls a ping, unless the full Tech set or being off the grid keeps it away (sim.ts `jackIn`, `runPing`). */
+const jackPings = (s: SimState) => !hasSet(s, 'tech', 4) && !offGridAt(s, s.t + DURATION.jack + JACK.ping);
+const finishLoss = (s: SimState) => {
+  const w = crimeWitness(s);
+  if (!jackPings(s)) return crimeLoss(s);
+  return w ? t('{0} calls hunters, and a ping follows', whoIs(w)) : t('A ping follows right away');
+};
 /** What looking odd costs right here: a friend who is watching, or just some looks. */
 const oddLoss = (s: SimState) => { const w = oddAdmirer(s); return w ? t('{0} may like you less', whoIs(w)) : t('People get suspicious'); };
 const fills = (s: SimState, need: 'thirst' | 'hunger' | 'energy', by: number): Preview => ({ need, to: Math.min(100, s.runner.needs[need] + by) });
@@ -231,7 +239,7 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
     if (!j || !s.rpg || (j.wait && !running && !done.includes('jack'))) return;
     const at = (dest: number): Action => ({ kind: 'spot', at: j.at, spot: j.spot, verb: 'jack', dest, piece: j.piece });
     out.push(step('jack', 'terminal', t('Jack in'), t('Maybe learn where a shard is'), crimeLoss(s), 'crime', at(1), { big: true }),
-      step('stay', 'hack', t('Stay in'), t('Get loot'), crimeLoss(s), 'crime', at(2)), step('finish', 'terminal', t('Finish'), t('Get full XP'), t('Crime: hunters locate you in 6 min'), 'crime', at(3), { big: true }));
+      step('stay', 'terminal', t('Stay in'), t('Get loot'), crimeLoss(s), 'crime', at(2)), step('finish', 'terminal', t('Finish'), jackPings(s) ? t('Get full XP') : t('Get full XP, no trace'), finishLoss(s), 'crime', at(3), { big: true }));
   };
   // A closed place (decision 223): only its lock. With hunters on your heels it only says so.
   const c = ROOM_SPOTS.has(x.spot) ? mine.find((q) => q.verb === 'picklock') : null;
@@ -312,7 +320,7 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
     case 'clue': add(o('pickup'), (a) => step('take', 'shard', t('Take'), bare(s) ? t('Get the shard') : t('Get the shard and a hack'), '', 'neutral', a)); break;
     case 'subway': add(o('go'), (a) => step('board', 'metro', t('Board'), t('Escape to {0}', CITY[loopOrder(s)[0]]?.name ?? ''), free ? '' : crimeLoss(s), free ? 'neutral' : 'crime', a, { runs: true, big: true })); break;
     case 'van': add(o('go'), (a) => step('van', 'van', t('Hide inside'), t('Escape the district'), free ? '' : crimeLoss(s), free ? 'neutral' : 'crime', a, { runs: true, big: true })); break;
-    case 'traffic': add(o('alarm'), (a) => step('alarm', 'uplink', t('Set off alarm'), t('People look at the car'), t('Hunters come to look'), 'neutral', a)); break;
+    case 'traffic': add(o('alarm'), (a) => step('alarm', 'car', t('Set off alarm'), t('People look at the car'), t('Hunters come to look'), 'neutral', a)); break;
     case 'ladder': {
       add(o('climb'), (a) => step('climb', 'ladder', t('Climb'), t('Get away over the roofs'), oddLoss(s), 'odd', a));
       add(o('descend'), (a) => step('down', 'ladder', t('Climb down'), '', '', 'neutral', a));
