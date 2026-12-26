@@ -336,6 +336,8 @@ export type Npc = Mover & {
   bigAt?: number;
   /** Loyal: when they can next tell you where they saw a hunter. */
   lookoutAt?: number;
+  /** When something odd or criminal you do can next cost you a heart with them (SHAME). */
+  shamedAt?: number;
   /** Their washday (laundry.ts), and when they would swap a look out of their bag (again). */
   laundry?: Washday; bagUntil?: number;
   /** The day a chat with them last paid XP (once a day each). */
@@ -1438,14 +1440,36 @@ function catchScene(s: SimState): CatchScene {
 }
 /** Who your outfit makes you look like, as a toast reads it. */
 export const lookName = (l: string) => ({ worker: t('an office worker'), cleaner: t('a street cleaner'), visitor: t('a tourist'), local: t('a local'), hacker: t('a hacker') } as Record<string, string>)[l] ?? l;
-function witnessOOC(s: SimState, minutes = 30, what = N_('doing something odd')) {
+function witnessOOC(s: SimState, minutes = 30, what = N_('doing something odd'), illegal = false) {
   const r = s.runner, g = grid(s);
   if (s.perks.includes('streetsmarts')) minutes = Math.round(minutes * 0.67);
   minutes = Math.round(minutes * (1 - skill(s, 'quick')));
   r.oocUntil = Math.max(r.oocUntil, s.t + minutes);
   r.oocWhat = what;
   for (const n of s.npcs) if (!npcInBed(s, n) && !gawking(s, n) && dist(n.pos, r.pos) < 20 && eyesOn(s, n.pos)) n.suspiciousUntil = s.t + 180;
+  thinkLess(s, illegal);
   react(s, REACT[what] ?? REACT.odd);
+}
+/** What people who like you make of it when they see you do something odd or break the law (decision 222): the chance it
+ *  costs you a heart with them, and the game minutes before the same person can think less of you again. A loyal friend
+ *  shrugs off anything odd, but a crime can cost you their loyalty. Contacts are crew: nothing shocks them. */
+export const SHAME = { odd: 0.35, crime: 0.75, loyal: 0.25, again: 60 };
+/** Who sees what you do right now and may like you less for it, nearest first. */
+const admirers = (s: SimState, illegal: boolean) => s.npcs.filter((n) => !n.contact && (n.loyal ? illegal : n.affinity > 0) && (n.shamedAt ?? 0) <= s.t && !npcInBed(s, n) && !gawking(s, n) && dist(n.pos, s.runner.pos) < 20 && eyesOn(s, n.pos))
+  .sort((a, b) => dist(a.pos, s.runner.pos) - dist(b.pos, s.runner.pos));
+/** The one an odd step here and now may cost you a heart with, or null. */
+export const oddAdmirer = (s: SimState): Npc | null => (runnerHidden(s) ? null : admirers(s, false)[0] ?? null);
+function thinkLess(s: SimState, illegal: boolean) {
+  let said = false;
+  for (const n of admirers(s, illegal)) {
+    n.shamedAt = s.t + SHAME.again;
+    if (rand(s) >= (n.loyal ? SHAME.loyal : illegal ? SHAME.crime : SHAME.odd)) continue;
+    n.affinity = (n.loyal ? 3 : Math.min(3, n.affinity)) - 1; n.loyal = false;
+    // The nearest one says so; that is the street's reaction for now.
+    if (said) continue;
+    said = true; s.reactAt = s.t;
+    toast(s, t('💔 {0} likes you less now.', whoIs(n)), n.pos, { kind: 'npc', id: n.id }, illegal ? pick(s, [t('I thought better of you.'), t('A criminal? You?')]) : pick(s, [t('What is wrong with you?'), t('And I liked you…')]));
+  }
 }
 /** Who is close enough to see what you do right now and would tell on you, nearest first. A friend looks away. */
 const onlookers = (s: SimState) => s.npcs.filter((n) => !npcInBed(s, n) && !gawking(s, n) && !n.loyal && dist(n.pos, s.runner.pos) < 20 && eyesOn(s, n.pos)).sort((a, b) => dist(a.pos, s.runner.pos) - dist(b.pos, s.runner.pos));
@@ -1462,7 +1486,7 @@ export const whoIs = (n: Npc, mid = false): string => {
  *  isn't after you already comes to the spot, and unless you get out of the witness's sight they describe you on the phone. */
 function crime(s: SimState, minutes: number, what: string) {
   const w = crimeWitness(s), r = s.runner;
-  witnessOOC(s, minutes, what);
+  witnessOOC(s, minutes, what, true);
   if (!w || s.t - (s.crimeAt ?? -1e9) < CALL.crime) return;
   s.crimeAt = s.t;
   const h = huntersHere(s).filter((x) => x.mode !== 'chase').sort((a, b) => dist(a.pos, r.pos) - dist(b.pos, r.pos))[0];

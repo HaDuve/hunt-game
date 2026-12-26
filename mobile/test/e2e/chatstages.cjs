@@ -1,9 +1,9 @@
 // Every stage a chat can reach (decisions 218, 219), one shot each: who you tap, the walk up, the four stages, sharing, the last no,
 // the couch, the ride, a friend pointing out a hunter, and a hunter ending it.
-// node chatstages.cjs <webDir> <outDir> [lang=en|de]
+// node chatstages.cjs <webDir> <outDir> [lang=en|de] [part: odd = only the last two]
 const { chromium } = require('playwright');
 const serve = require('./serve.cjs');
-const [dir, out, lang = 'en'] = process.argv.slice(2);
+const [dir, out, lang = 'en', part = 'all'] = process.argv.slice(2);
 (async () => {
   const srv = await serve(dir), b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
@@ -45,36 +45,53 @@ const [dir, out, lang = 'en'] = process.argv.slice(2);
   /** Lets lines come one after another until `done`, holding the scene where it is. */
   const until = async (done, hold) => { await run(); for (let i = 0; i < 90 && !(await G(done)); i++) { await G((h) => { const g = window.__game, s = g.s; if (s.talk) { Object.assign(s.talk, h.talk); Object.assign(window.__n, h.n); s.talk.last = -1e9; g.cues.saidAt.clear(); } }, hold); await wait(60); } await wait(350); };
   const take = () => G(() => { const g = window.__game; g.stepSince = -1e9; g.take({ kind: 'npc', id: window.__n.id }); });
-  await scene({}); await shot('01-at-ease');
-  await scene({ h: 23 }); await shot('02-tired');
-  await scene({ n: { suspiciousUntil: 1e9 } }); await shot('03-suspicious');
-  await scene({ n: { hostileUntil: 1e9 } }); await shot('04-hostile');
-  await scene({ away: 12 }); await take(); await wait(250); await shot('05-on-the-way');
-  await scene({}); await take(); await wait(500); await shot('06-hello');
-  await scene({ talk: { patience: 2 } }); await shot('07-stranger');
-  await scene({ n: { affinity: 1 }, talk: {}, pin: 1 }); await shot('08-warm-day');
-  await scene({ h: 23, n: { affinity: 1 }, talk: {} }); await shot('09-warm-night');
-  await scene({ n: { affinity: 2 }, talk: {} }); await shot('10-friend');
-  await scene({ n: { affinity: 3, loyal: true }, talk: { patience: 99 } }); await shot('11-loyal-nothing-left');
-  await scene({ n: { affinity: 3, loyal: true }, talk: { patience: 99 } });
-  await G(() => { const s = window.__game.s, h = window.__h[0], n = window.__n; Object.assign(h, { district: s.d, mode: 'patrol', pos: window.__city[s.d].grid.nearestWalkable({ x: n.pos.x + 44, y: n.pos.y - 40 }), path: [], suspicion: 0, blindUntil: 1e9 }); s.hunters = [h]; window.__game.look(); });
-  await wait(400); await shot('12-loyal-lookout');
-  await until(() => !!window.__game.s.talk?.point, { talk: {}, n: {} }); await wait(450); await shot('13-loyal-points');
-  await scene({ needs: 40, talk: { patience: 2 } }); await shot('14-share-stranger');
-  for (let k = 0; k < 6; k++) {
-    await scene({ needs: 40, n: { affinity: 1 }, talk: {} }); if (!k) await shot('15-share-warm');
-    await take(); await run(); for (let i = 0; i < 60 && !(await G(() => window.__n.favourAt > 0)); i++) await wait(100);
-    if (await G(() => window.__n.favourAt > window.__game.s.t + 100)) break;
+  if (part === 'all') {
+    await scene({}); await shot('01-at-ease');
+    await scene({ h: 23 }); await shot('02-tired');
+    await scene({ n: { suspiciousUntil: 1e9 } }); await shot('03-suspicious');
+    await scene({ n: { hostileUntil: 1e9 } }); await shot('04-hostile');
+    await scene({ away: 12 }); await take(); await wait(250); await shot('05-on-the-way');
+    await scene({}); await take(); await wait(500); await shot('06-hello');
+    await scene({ talk: { patience: 2 } }); await shot('07-stranger');
+    await scene({ n: { affinity: 1 }, talk: {}, pin: 1 }); await shot('08-warm-day');
+    await scene({ h: 23, n: { affinity: 1 }, talk: {} }); await shot('09-warm-night');
+    await scene({ n: { affinity: 2 }, talk: {} }); await shot('10-friend');
+    await scene({ n: { affinity: 3, loyal: true }, talk: { patience: 99 } }); await shot('11-loyal-nothing-left');
+    await scene({ n: { affinity: 3, loyal: true }, talk: { patience: 99 } });
+    await G(() => { const s = window.__game.s, h = window.__h[0], n = window.__n; Object.assign(h, { district: s.d, mode: 'patrol', pos: window.__city[s.d].grid.nearestWalkable({ x: n.pos.x + 44, y: n.pos.y - 40 }), path: [], suspicion: 0, blindUntil: 1e9 }); s.hunters = [h]; window.__game.look(); });
+    await wait(400); await shot('12-loyal-lookout');
+    await until(() => !!window.__game.s.talk?.point, { talk: {}, n: {} }); await wait(450); await shot('13-loyal-points');
+    await scene({ needs: 40, talk: { patience: 2 } }); await shot('14-share-stranger');
+    for (let k = 0; k < 6; k++) {
+      await scene({ needs: 40, n: { affinity: 1 }, talk: {} }); if (!k) await shot('15-share-warm');
+      await take(); await run(); for (let i = 0; i < 60 && !(await G(() => window.__n.favourAt > 0)); i++) await wait(100);
+      if (await G(() => window.__n.favourAt > window.__game.s.t + 100)) break;
+    }
+    await wait(350); await shot('16-share-answer');
+    await scene({ talk: { patience: 1 } }); await shot('17-last-no');
+    await until(() => !window.__game.s.talk, { talk: { patience: 1 }, n: { affinity: 0, loyal: false } }); await shot('18-they-walk-off');
+    await scene({ n: { affinity: 2 }, talk: {}, pin: 1 }); await shot('19-ride-offer');
+    await take(); await run(); for (let i = 0; i < 60 && !(await G(() => !!window.__game.s.escort)); i++) await wait(100); await wait(700); await shot('20-ride-together');
+    await scene({ n: { affinity: 1 }, talk: {} });
+    await G(() => { const s = window.__game.s, h = window.__h[0], r = s.runner; Object.assign(h, { district: s.d, mode: 'patrol', pos: window.__city[s.d].grid.nearestWalkable({ x: r.pos.x + 9, y: r.pos.y + 1 }), path: [], suspicion: 99, blindUntil: 0, target: { ...r.pos } }); r.look = 'hacker'; s.hunters = [h]; });
+    await run(); for (let i = 0; i < 60 && (await G(() => !!window.__game.s.talk)); i++) await wait(60); await wait(300); await shot('21-hunter');
+    await scene({ h: 23, n: { affinity: 2 }, talk: {} }); await shot('22-couch-offer');
+    await take(); await run(); for (let i = 0; i < 60 && !(await G(() => !!window.__game.s.escort)); i++) await wait(100); await wait(700); await shot('23-couch-together');
   }
-  await wait(350); await shot('16-share-answer');
-  await scene({ talk: { patience: 1 } }); await shot('17-last-no');
-  await until(() => !window.__game.s.talk, { talk: { patience: 1 }, n: { affinity: 0, loyal: false } }); await shot('18-they-walk-off');
-  await scene({ n: { affinity: 2 }, talk: {}, pin: 1 }); await shot('19-ride-offer');
-  await take(); await run(); for (let i = 0; i < 60 && !(await G(() => !!window.__game.s.escort)); i++) await wait(100); await wait(700); await shot('20-ride-together');
-  await scene({ n: { affinity: 1 }, talk: {} });
-  await G(() => { const s = window.__game.s, h = window.__h[0], r = s.runner; Object.assign(h, { district: s.d, mode: 'patrol', pos: window.__city[s.d].grid.nearestWalkable({ x: r.pos.x + 9, y: r.pos.y + 1 }), path: [], suspicion: 99, blindUntil: 0, target: { ...r.pos } }); r.look = 'hacker'; s.hunters = [h]; });
-  await run(); for (let i = 0; i < 60 && (await G(() => !!window.__game.s.talk)); i++) await wait(60); await wait(300); await shot('21-hunter');
-  await scene({ h: 23, n: { affinity: 2 }, talk: {} }); await shot('22-couch-offer');
-  await take(); await run(); for (let i = 0; i < 60 && !(await G(() => !!window.__game.s.escort)); i++) await wait(100); await wait(700); await shot('23-couch-together');
+  // Somebody who likes you sees you dig in a bin (decision 222): the pill warns, then a heart goes.
+  await scene({ needs: 40, n: { affinity: 2 } });
+  await G(() => {
+    const g = window.__game, s = g.s, r = s.runner, c = window.__city[s.d], gr = c.grid, n = window.__n;
+    const mid = (p) => Math.hypot(p.x - 110, p.y - 130), bin = [...gr.spots('b')].sort((a, b) => mid(a) - mid(b))[0], at = gr.nearestWalkable(bin);
+    const far = c.streets.reduce((a, p) => (Math.hypot(p.x - at.x, p.y - at.y) > Math.hypot(a.x - at.x, a.y - at.y) ? p : a));
+    for (const q of s.npcs) if (q !== n && Math.hypot(q.pos.x - at.x, q.pos.y - at.y) < 45) { q.pos = { ...far }; q.path = []; q.idleUntil = 1e9; }
+    r.pos = { ...at }; n.pos = gr.nearestWalkable({ x: at.x + 8, y: at.y }); n.idleUntil = 1e9; window.__beside = { ...n.pos }; g.gpsPin = null;
+    window.__bin = { kind: 'spot', spot: 'bin', p: bin }; g.picked = { x: window.__bin, at: { ...r.pos } }; g.look();
+  });
+  await wait(1900); await shot('24-friend-sees-you');
+  await G(() => { const g = window.__game; g.stepSince = -1e9; g.take(window.__bin); });
+  for (let k = 0; k < 100 && (await G(() => window.__n.affinity === 2)); k++) { await G(() => { const g = window.__game, r = g.s.runner; Object.assign(window.__n, { shamedAt: 0, pos: { ...window.__beside }, path: [], idleUntil: 1e9 }); g.s.hunters = []; g.s.wanted = 0; g.tip = null; if (g.s.rpg) g.s.rpg.picks = 0; g.lvl = null; if (r.hiding || r.current?.action.verb === 'hide' || (!r.current && !r.queue.length)) { Object.assign(r, { hiding: false, bin: null, current: null, queue: [] }); g.s.flow = null; r.needs.hunger = 40; g.s.used = {}; g.stepSince = -1e9; g.take(window.__bin); } g.setSpeed(1); }); await wait(200); }
+  await G(() => { const g = window.__game; g.setSpeed(0); g.lvl = null; if (g.s.rpg) g.s.rpg.picks = 0; });
+  await wait(400); await shot('25-likes-you-less');
   await b.close(); srv.close();
 })();

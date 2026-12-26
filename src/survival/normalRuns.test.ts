@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { playRun } from './bot';
 import type { SimState } from './sim';
 
-// The normal game must not change by accident. These bot runs were recorded when favours got rarer and hostile people stayed hostile longer (decision 219):
+// The normal game must not change by accident. These bot runs were recorded when favours got rarer and odd acts and crimes cost hearts (decisions 219, 222):
 // same seed, same end, down to the dice. A change to the normal game's rules is expected to change them; record them again
 // then, and say so in the pull request.
 const RECORDED: [seed: number, days: number, result: string, t: number, rng: number, x: number, y: number, shards: number, level: number][] = [
@@ -12,7 +12,7 @@ const RECORDED: [seed: number, days: number, result: string, t: number, rng: num
   [4, 1, 'timeout', 2640, 2680956748, 77, 111, 3, 8],
   [5, 1, 'caught', 837, 1807922212, 69, 233, 0, 3],
   [6, 1, 'caught', 1077, 3402206635, 145, 111, 0, 4],
-  [7, 4, 'caught', 1240, 3740396018, 104, 131, 0, 3],
+  [7, 4, 'caught', 1240, 1276994535, 104, 131, 0, 3],
   [11, 4, 'caught', 1116, 1627005724, 21, 114, 0, 4],
 ];
 
