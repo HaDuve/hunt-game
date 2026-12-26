@@ -134,7 +134,7 @@ describe('the radio flash (#61)', () => {
 describe('the catch lock is a UI overlay in the danger red (#60)', () => {
   it('draws four brackets in T.danger and nothing else: no words, no crosshair', async () => {
     const { LockBoxView } = await import('../src/ui/Effects');
-    const b = lockBox(CATCH.freeze + CATCH.grade + CATCH.lock, { x: 195, y: 420 }, 390, 844)!;
+    const b = lockBox(CATCH.freeze + CATCH.grade + CATCH.lock, { x: 195, y: 420 }, 160, 390, 844)!;
     const html = render(h(LockBoxView, { b }));
     expect(text(html).trim()).toBe('');
     expect(html).toContain('aria-label="TARGET LOCKED"');

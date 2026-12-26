@@ -141,7 +141,7 @@ export function Effects({ h, hud }: { h: number; hud: number }) {
       <RadioFlash h={h} />
       <CatchLock />
       {e.day && !alarm ? <DayCardView key={e.day.id} d={e.day} hud={hud} /> : null}
-      {e.beat && !alarm && !(e.beat.kind === 'caughtby' && e.catchPhase !== 'headline') ? <BeatCard key={e.beat.id} b={e.beat} h={h} /> : null}
+      {e.beat && !alarm && !(e.beat.kind === 'caughtby' && e.catchPhase !== 'headline') && !(e.beat.kind === 'win' && !e.word) ? <BeatCard key={e.beat.id} b={e.beat} h={h} /> : null}
       {e.alertbar ? (
         <Animated.View key={e.alertbar} style={[{ position: 'absolute', top: u(h * 0.34 - 28), alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: u(12), opacity: 0 }, spotted]}>
           {DOLL_FX ? <AlarmSign><Slam text={t('Spotted! Run!')} meaning="neutral" size={26} spacing={1} /></AlarmSign> : <>
@@ -181,6 +181,9 @@ function Pips({ n, of, color }: { n: number; of: number; color: string }) {
     </View>
   );
 }
+/** Where an ending's word stands: over whoever or whatever the film shows in the middle, never on it. On a phone held sideways there is no room over it, so the word goes beside it. */
+const wordTop = (h: number, share: number, tall: number) => Math.max(h * 0.11, Math.min(h * share, h * 0.5 - tall));
+const beside = (h: number) => (h < 500 ? ({ justifyContent: 'flex-start', paddingLeft: u(40) } as const) : null);
 function BeatCard({ b, h }: { b: Beat; h: number }) {
   const st = BEAT_SIZE[b.kind] ?? { size: 46, spacing: 1 };
   const color = T[MEANING_TOKEN[b.meaning]];
@@ -189,14 +192,14 @@ function BeatCard({ b, h }: { b: Beat; h: number }) {
   const kicker = <Text style={[font('sm', '800', { color: T.ink2, ...monoFace('800'), letterSpacing: u(2.75), textTransform: 'uppercase', textShadowColor: RAW.black, textShadowRadius: u(8) }), DOLL_FX && b.kind === 'caughtby' ? stickerText(12, T.ink2) : null]}>{b.kicker}</Text>;
   if (b.kind === 'caughtby') {
     return (
-      <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: u(h * 0.2), flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: u(14), opacity: 0 }, beatStay]}>
+      <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: u(wordTop(h, 0.2, 268)), flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: u(14), opacity: 0 }, beside(h), beatStay]}>
         {b.hunter ? <Portrait look="hunter" app={b.hunter.app as Appearance} nemesis={b.hunter.nemesis} w={96} h={118} radius={14} ring={`0 0 0 2px ${T.coral}, 0 0 40px ${T.coral}88`} /> : null}
         <View>{kicker}{title}<Text style={[font('xl', '800'), DOLL_FX ? stickerText(20, T.ink) : null]}>{b.sub}</Text></View>
       </Animated.View>
     );
   }
   return (
-    <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: u(h * 0.24), alignItems: 'center', gap: u(2), opacity: 0 }, stay ? beatStay : beatAnim]}>
+    <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: u(b.kind === 'win' ? wordTop(h, 0.24, 245) : h * 0.24), alignItems: 'center', gap: u(2), opacity: 0 }, b.kind === 'win' && h < 500 ? { alignItems: 'flex-start', paddingLeft: u(40) } : null, stay ? beatStay : beatAnim]}>
       <View style={DOLL_FX ? board(color) : { alignItems: 'center', gap: u(2) }}>
         {kicker}{title}
         {b.pips ? <Pips n={b.pips.n} of={b.pips.of} color={color} /> : null}

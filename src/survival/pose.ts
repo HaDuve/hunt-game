@@ -370,6 +370,13 @@ const DEFS: Record<string, ClipDef> = {
     keys: [{ ...LYING, u: 0 }, { u: 0.35, e: 'io', lie: 0, ff: 0, drop: 3.4, lean: 0.4, fx: 3, fy: 6, bx: 2, by: 6 },
       { u: 0.72, e: 'out', drop: 0, lean: -0.12, hy: -0.3, fx: -0.6, fy: -6, bx: 0.6, by: -6, sq: -0.06 }, { u: 1, e: 'io', ...REST, lean: 0, hy: 0, sq: 0 }],
   },
+  /** Caught (endfilm.ts): both hands up beside the head, open, and they stay there; a breath, a small tremble. */
+  surrender: {
+    mode: 'idle', ms: 460, exit: 'handsDown',
+    keys: [{ u: 0 }, { u: 0.35, e: 'out', drop: 0.5, lean: 0.06, fx: 2, fy: 1.6, bx: 2, by: 1.6 }, { u: 1, e: 'back', drop: 0, lean: -0.05, hy: 0.15, fx: 1.4, fy: -4.2, bx: 1.4, by: -4.2 }],
+    osc: [['fy', 0.12, 330], ['by', 0.12, 370, 1], ['hy', 0.12, 1500]],
+  },
+  handsDown: { mode: 'real', ms: 520, keys: [{ u: 0, lean: -0.05, hy: 0.15, fx: 1.4, fy: -4.2, bx: 1.4, by: -4.2 }, { u: 1, e: 'io', ...REST, lean: 0, hy: 0 }] },
   /** Spotted: a start, arms up, then into the run (the legs keep running). */
   flinch: {
     mode: 'real', ms: 380, upper: true,
