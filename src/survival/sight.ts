@@ -1,0 +1,65 @@
+// What the close camera shows (decision 216): the street you can see is lit, the rest falls into the dark, and indoors only
+// your room is lit. Pure data, two samples per cell each way; render3d.ts smooths it over the world.
+import { INDOOR, openSides, roomAt, type Cell } from './world';
+
+/** `far`: cells from you at which the last light goes. `street`, `room`: how much light is left out of sight (0..1), on the street
+ *  and round a room you are in (owner: outside darkens, it doesn't disappear). `ms`: how fast light follows you. */
+export const SIGHT = { far: 4.4, street: 0.05, room: 0.13, ms: 170 } as const;
+/** Cells x0..x1, y0..y1 (the far edge not included). */
+export type RoomBox = { x0: number; y0: number; x1: number; y1: number };
+
+/** The room at cell (x, y) with its door cell, or null outdoors. */
+export function roomBox(rows: string[], x: number, y: number): RoomBox | null {
+  if (roomAt(rows, x, y) === '') return null;
+  // A door stands on the open side of its room (world.ts openSides: N 1, E 2, S 4, W 8), and the room on the open side of its door.
+  const door = rows[y][x] === 'd';
+  let ox = x, oy = y;
+  for (const [dx, dy, bit] of [[0, -1, 1], [1, 0, 2], [0, 1, 4], [-1, 0, 8]]) {
+    const c = rows[y + dy]?.[x + dx] as Cell | undefined;
+    if (!c || !(openSides(rows, x, y) & bit) || !(door ? INDOOR.has(c) : c === 'd')) continue;
+    ox = x + dx; oy = y + dy; break;
+  }
+  return { x0: Math.min(x, ox), y0: Math.min(y, oy), x1: Math.max(x, ox) + 1, y1: Math.max(y, oy) + 1 };
+}
+
+const SOLID = new Set(['#', 'f', 'd', ...INDOOR]);
+/** Samples a wall looks toward you for ground you can see: enough to cross one building cell, so the front row is lit and what is behind it isn't. */
+const WALL_STEPS = 3;
+/** Light per half cell (255 seen, 0 not). `seen(i, j)` says if ground sample (i, j) is in your sight, `blocks(i, j)` if something
+ *  you can't see past stands there; `me` is in cells.
+ *  You see a building by the ground in front of it: its samples take the light of the first open ground toward you. */
+export function sightMap(rows: string[], seen: (i: number, j: number) => boolean, me: { x: number; y: number }, out: Uint8Array, blocks: (i: number, j: number) => boolean = () => false): Uint8Array {
+  const W = rows[0].length * 2, H = rows.length * 2, solid = (i: number, j: number) => SOLID.has(rows[j >> 1]?.[i >> 1] ?? '') || blocks(i, j);
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    let lit = seen(i, j);
+    if (!lit && solid(i, j)) {
+      const dx = me.x * 2 - i - 0.5, dy = me.y * 2 - j - 0.5, l = Math.hypot(dx, dy) || 1;
+      for (let k = 1; k <= WALL_STEPS && k < l + 1 && !lit; k++) {
+        const a = Math.floor(i + 0.5 + (dx / l) * k), b = Math.floor(j + 0.5 + (dy / l) * k);
+        if (!solid(a, b)) { lit = seen(a, b); break; }
+      }
+    }
+    out[j * W + i] = lit ? 255 : 0;
+  }
+  return out;
+}
+/** Light eases to where you look now, so nothing pops as you walk. True while anything still changes. */
+export function easeSight(cur: Uint8Array, want: Uint8Array, dt: number): boolean {
+  const k = 1 - Math.exp(-dt / SIGHT.ms); let moved = false;
+  for (let i = 0; i < cur.length; i++) {
+    const d = want[i] - cur[i]; if (!d) continue;
+    const s = d * k; cur[i] += Math.abs(s) < 1 ? Math.sign(d) : Math.round(s); moved = true;
+  }
+  return moved;
+}
+
+/** GLSL `sightLight(p)`: how much light is left at world point `p` (y up, cells). Needs a `uniform vec2 uGrid` before it, and uSight, uEye, uRoom, uRoomK (render3d.ts U). */
+export const SIGHT_GLSL = `uniform sampler2D uSight; uniform vec3 uEye; uniform vec4 uRoom; uniform float uRoomK;
+  float sightLight(vec3 p) {
+    if (uEye.z <= 0.0 && uRoomK <= 0.0) return 1.0;
+    float r = distance(p.xz, uEye.xy), v = max(texture2D(uSight, p.xz / uGrid).r, 1.0 - smoothstep(0.35, 0.6, r));
+    v = smoothstep(0.2, 0.75, v) * (1.0 - smoothstep(${(SIGHT.far * 0.6).toFixed(2)}, ${SIGHT.far.toFixed(2)}, r));
+    vec2 a = p.xz - uRoom.xy + 0.012, b = uRoom.zw + 0.012 - p.xz;
+    float inside = step(0.0, min(min(a.x, a.y), min(b.x, b.y))) * step(p.y, 0.42);
+    return mix(mix(1.0, mix(${SIGHT.street.toFixed(3)}, 1.0, v), uEye.z), mix(${SIGHT.room.toFixed(3)}, 1.0, inside), uRoomK);
+  }`;

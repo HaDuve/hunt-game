@@ -1,7 +1,7 @@
 // The app's screen logic (src/game/game.ts) without React: the same flow the browser build's ui.ts runs.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { roadToward } from '../../src/survival/gpsRoute';
-import { bond, pickPerson, ACT_HOLD, ENGAGE_ZOOM, nextHop, ARRIVE_MS, BREAKOUT, CINE, DEPART_MS, DEPLOY, CUE_MS, Game, orderNearby, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
+import { CLOSE, bond, pickPerson, ACT_HOLD, ENGAGE_ZOOM, nextHop, ARRIVE_MS, BREAKOUT, CINE, DEPART_MS, DEPLOY, CUE_MS, Game, orderNearby, TRANSIT_MS, SPOT_FREEZE_MS, SPOT_TITLE, Store, TIPS, TIP_CALM_MS, ZOOMS } from '../src/game/game';
 import { markOf, thingKey, type Thing } from '../../src/survival/flow';
 import { setAudioPlatform } from '../../src/survival/audio';
 import { MIN_PER_SEC, START, fenceHop, grid, newSim, queue, roofs, spotsNear } from '../../src/survival/sim';
@@ -9,10 +9,11 @@ import { islandAt, storeysAt } from '../../src/survival/roofs';
 import { CITY, GATES, ROADS, gateArrival, gateAt as roadAt, onStreetLine } from '../../src/survival/city';
 import { DISTRICT_NEON } from '../../src/survival/neon';
 import { SCALE, centre, dist } from '../../src/survival/world';
+import { roomBox } from '../../src/survival/sight';
 import { TITLE_SCENE } from '../../src/survival/titleScene';
 import { LEAKS } from '../../src/survival/meta';
 import { beatMeaning } from '../src/ui/slamPlan';
-import { headPartsFor, set3D, setLayerFactory, toScreen } from '../../src/survival/render';
+import { baseTw, headPartsFor, set3D, setLayerFactory, toScreen } from '../../src/survival/render';
 import { INTRO_SHOTS, RUN_PLACE, RUN_TAKES, type RunSet, introFrame, runFrame, runScene } from '../../src/survival/story';
 import { gateAt, metroStations, planAt, planBox, pointAlong, roadCurve, roadHops, routeProgress, sideTo, spotAt, stationAt, transferRoute } from '../src/ui/mapGeom';
 import { PortraitCache, portraitModel, portraitRequest } from '../../src/survival/portrait3d';
@@ -1191,6 +1192,28 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
     }
   });
 
+
+  it('the camera stays close with the unseen street dark, darkens round a room, and pulls back on a roof and for the 📡 (decision 216)', () => {
+    deployed(); g.skipTips(); clk.advance(3000, g);
+    const base = baseTw(g.view.w, g.view.h) * ZOOMS[0], gr = grid(g.s), out = { ...g.s.runner.pos };
+    const stand = (p: { x: number; y: number }, z = 0) => { const r = g.s.runner; r.queue = []; r.current = null; r.path = []; r.pos = { ...p }; r.z = z as typeof r.z; g.s.hunters.forEach((h) => { h.pos = { x: -999, y: -999 }; h.mode = 'patrol'; }); g.setSpeed(0); clk.advance(5000, g); };
+    stand(out);
+    expect(g.view.tw / base).toBeGreaterThan(CLOSE.street * 0.99);
+    expect(g.view.dark).toBe(1); expect(g.view.roomK).toBe(0);
+    let room: { x: number; y: number } | null = null;
+    gr.rows.forEach((row, y) => [...row].forEach((c, x) => { if (!room && 'iclyz'.includes(c)) room = { x, y }; }));
+    stand(gr.nearestWalkable({ x: room!.x * SCALE + 4, y: room!.y * SCALE + 4 }));
+    expect(g.view.roomK).toBe(1); expect(g.view.room).toEqual(roomBox(gr.rows, room!.x, room!.y));
+    expect(g.view.tw).toBeCloseTo(Math.min(g.view.w * CLOSE.room, (g.view.bottom - g.view.top) * CLOSE.roomTall), 0);
+    stand(out);
+    expect(g.view.roomK).toBe(0); expect(g.view.room).toBeNull();
+    const l = roofs(g.s).ladders[0];
+    stand(l.top, 1);
+    expect(g.view.dark).toBe(0); expect(g.view.tw / base).toBeLessThan(1);
+    stand(out);
+    g.overview = { phase: 'out', t0: g['frameNow'], kind: 'radio' }; clk.advance(3000, g);
+    expect(g.view.dark).toBe(0); expect(g.view.tw).toBeLessThan(base);
+  });
 
   it('pressing the city map sets a waypoint: here it is the point, elsewhere the road out toward it; it clears on arrival', () => {
     deployed(); clk.advance(3000, g);
