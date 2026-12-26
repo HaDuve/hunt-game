@@ -26,18 +26,19 @@ import { type HitObj, type ObjRef, OBJECT_SPOTS, bagObject, belongs, clueObject,
 import {
   CLUES, checksOn, shardsNeeded, SLEEP_FF, IDLE_FF, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, exitAt, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Npc, SimState, SpotOption,
-  colourRivals, rivalColour, dayOf, handSize, deckFull, revealing, pickJoker, skipDraft, useJoker, cancel, clock, rumoured, catchLine, district, exitOpen, canEscape, grid, hour, huntersHere, mood, newSim, npcInBed, queue, spotsNear, roomInReach, fenceHop, tick, inChase,
+  colourRivals, rivalColour, dayOf, handSize, deckFull, revealing, pickJoker, skipDraft, useJoker, tradeable, tradeHack, takeTrade, leaveTrade, cancel, clock, rumoured, catchLine, district, exitOpen, canEscape, grid, hour, huntersHere, mood, newSim, npcInBed, queue, spotsNear, roomInReach, fenceHop, tick, inChase,
   gpsGoal, goalIcon, inputLocked, onRoof, roofs, rgrid, drive, PEEK, binSide, climbOut, peek, type BinSide, setSprint, sprinting, jokerWait, breathMax, getOff, liftable, liftHolds, outOfCharacter,
   placeAt, roomCell, roomIn, staffOnPost,
 } from '../../../src/survival/sim';
 import { glide } from '../../../src/survival/simCore';
 import { RARITY, SKILLS as IMPLANTS, coverMult, levelNeed, pickSkill, runScore, runSummary, skillOffer } from '../../../src/survival/rpg';
+import { tradeTier } from '../../../src/survival/fixer';
 import { type ChatNow, type Mark, type Step, type Thing, wantRank, busyNow, chatNow, helloMark, loopStep, talkMark, markOf, takeStep, thingKey, thingPos } from '../../../src/survival/flow';
 import { ControlModeResolver, schemeOf, showsPrompts, type ControlMode, type ControlScheme, type InputNote, type PointerKind } from './controlMode';
 import { Board, type BoardKind, type BoardRow, type Standing } from './board';
 import { chooseLook } from '../../../src/survival/dollhouse/look';
 import * as shots from '../../../src/survival/dollhouse/shots';
-import { CREW_GAP, Debrief, DoorSide, doorSide, INTRO_CREW, INTRO_SHOTS, INTRO_TURN, IntroFrame, IntroPlace, debriefData, RUN_COUCH, RUN_DRONE, RUN_PLACE, RUN_VAN, RunFrame, RunSet, runFrame, introFrame, introLine, introStart, mainCause, runScene, runTally, separate } from '../../../src/survival/story';
+import { CREW_GAP, Debrief, DoorSide, doorSide, INTRO_BROKE, INTRO_CREW, INTRO_SHOTS, INTRO_TURN, IntroFrame, IntroPlace, debriefData, RUN_COUCH, RUN_DRONE, RUN_PLACE, RUN_VAN, RunFrame, RunSet, runFrame, introFrame, introLine, introStart, mainCause, runScene, runTally, separate } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
 import { SPOT_TIP, STREET_TIPS, TIPS, TipMemory, TIP_CALM_MS, URGENT, findTip, noteUsed, streetTip, urgentTip } from './tips';
 import { rumble } from './pad';
@@ -59,7 +60,7 @@ export const LOOK = localize({ worker: ['💼', 'Office worker'], cleaner: ['�
 export const VERB_ICON: Record<string, string> = {
   chat: '💬', share: '🤝', couch: '🛋️', bag: '👕', take: '🧺', lift: '🚗',
   drink: '⛲', search: '🗑️', sleep: '💤', pickup: '💾', leave: '🚪', go: '🧭', walk: '👣',
-  jack: '📟', pick: '🪪', dealJoker: '💽', dealMeal: '🍲', dealShard: '💾',
+  jack: '📟', pick: '🪪', trade: '💽',
   hop: '🤸', hide: '🫣', tip: '☎️', read: '📌', swap: '👕', leftovers: '🥐', tap: '🚰',
   browse: '🛒', dryer: '🧺', nap: '💤', news: '📰', soup: '🍲', bed: '🛏️', sink: '🚰', order: '☕', sit: '🪑', relax: '🌳',
   alarm: '📡', act: '🎭',
@@ -141,6 +142,9 @@ export const LEVEL_BURST_MS = 1400, LEVEL_NEXT_MS = 750;
 /** Then the slot machine (QA: "keeps the player guessing"): the three slots spin through implants for this long and stop
  *  one after another, left to right, at these shares of it. Only each slot's rarity colour shows while it spins. */
 export const LEVEL_SPIN_MS = 2500, LEVEL_REEL_STOPS = [0.62, 0.81, 1] as const;
+/** The fixer's reel (decision 225): one slot, a little longer than the level-up's three; then a beat before the bad news
+ *  that the hack was traced. */
+export const TRADE_SPIN_MS = 3000, TRADE_TRACE_MS = 700;
 /** How long a waiting level-up holds after a chat or a chase ends, so the screen doesn't slam in on the last line. */
 export const LEVEL_CALM_MS = 1200;
 /** The controls card's key among the tips already seen. */
@@ -149,7 +153,7 @@ const CONTROLS_SEEN = 'controls';
 export const MENU_CALM_MS = 400;
 /** Why a chat or sleep can't start: a chase is on (busy states take turns; the chase can't wait). */
 /** Turn order when several busy screens wait at once (lower first): the new-day card, the level-up, the joker draft. */
-export const BUSY_PRIORITY = { newday: 0, levelup: 10, draft: 20 } as const;
+export const BUSY_PRIORITY = { newday: 0, trade: 5, levelup: 10, draft: 20 } as const;
 /** What a level-up must not cut into (playtest: "levelups don't disrupt chats or chases"): a conversation, a chase or
  *  being spotted, sleep, a trip, the catch. The street's own busy states; the pick stays banked meanwhile. */
 export const levelBusy = (s: SimState): 'chat' | 'chase' | 'sleep' | 'travel' | 'end' | null =>
@@ -382,6 +386,9 @@ export class Game {
   private spinTickAt = 0; private reelsDown = 0;
   /** The skill card a controller, keyboard or the thumb button would take. */
   lvlSel = 0;
+  /** The fixer's trade (decision 225): the run pauses, you pick a hack (`sel`), the reel spins, then you see what you got.
+   *  What it rolled is in the sim (`s.trade`); `at`: when this phase began. */
+  trade: { id: number; phase: 'pick' | 'spin' | 'done'; sel: number; at: number } | null = null;
   /** The level each banked pick came from, oldest first (a bonus pick from the crew's jobs says so). */
   private lvlQueue: { level: number; bonus: boolean }[] = [];
   /** Busy states take turns (owner QA, Dec 2026): chase, chat, sleep, pause menus, the level-up and the joker draft
@@ -417,8 +424,9 @@ export class Game {
     b.register({ kind: 'chase', active: () => levelBusy(this.s) === 'chase' || (!!this.alert && this.frameNow < this.alert.until), calmMs: LEVEL_CALM_MS });
     b.register({ kind: 'chat', active: () => !!this.s.talk, calmMs: LEVEL_CALM_MS, yieldsTo: ['chase'] });
     b.register({ kind: 'sleep', active: () => !!this.s.runner.sleep, yieldsTo: ['chase'] });
-    b.register({ kind: 'menu', active: () => this.paused() && !this.lvl, calmMs: MENU_CALM_MS });
+    b.register({ kind: 'menu', active: () => this.paused() && !this.lvl && !this.trade, calmMs: MENU_CALM_MS });
     b.register({ kind: 'newday', active: () => !!this.dayCard, want: () => this.dayPending !== null, open: (now) => this.cues.openDayCard(now), priority: BUSY_PRIORITY.newday });
+    b.register({ kind: 'trade', active: () => !!this.trade, want: () => !!this.s.trade, open: (now) => this.openTrade(now), calmMs: MENU_CALM_MS, priority: BUSY_PRIORITY.trade });
     b.register({ kind: 'levelup', active: () => !!this.lvl, want: () => (this.s.rpg?.picks ?? 0) > 0, open: (now) => this.openLevelUp(now), priority: BUSY_PRIORITY.levelup });
     b.register({ kind: 'draft', active: () => false, want: () => !!this.s.draft && this.draftShown !== this.s.draft, open: () => { this.draftShown = this.s.draft; this.openJokers(); }, priority: BUSY_PRIORITY.draft });
   }
@@ -444,7 +452,7 @@ export class Game {
   /** Overlays from the dock pause the game; the speed buttons show ❚❚ while they're open. */
   shownSpeed() { return this.tip || this.paused() ? 0 : this.speed; }
   /** An overlay holds the clock: map, log, jokers, settings or the controls card (a trip draws the map itself, so that one doesn't count then). */
-  paused() { return this.settingsOpen || this.controlsOpen || !!this.lvl || this.logOpen || this.jOpen || (this.mapOpen && !this.s.travel); }
+  paused() { return this.settingsOpen || this.controlsOpen || !!this.lvl || !!this.trade || this.logOpen || this.jOpen || (this.mapOpen && !this.s.travel); }
   /** The run stands still: an overlay is open or the player pressed ❚❚. Holds everywhere, rides and nights included. */
   onHold() { return this.speed === 0 || this.paused(); }
   setLayout(w: number, h: number, top: number, bottom: number) {
@@ -705,7 +713,7 @@ export class Game {
   openJokers() {
     if (bare(this.s)) return;
     sfx.sfx('cards');
-    if (this.jOpen || this.lvl || inputLocked(this.s) || this.s.result) return;
+    if (this.jOpen || this.lvl || this.trade || inputLocked(this.s) || this.s.result) return;
     this.jOpen = true;
     this.jSel = this.s.draft ? { kind: 'draft', i: 0 } : this.s.jokers.length ? { kind: 'hand', i: 0 } : null;
     this.emit();
@@ -804,6 +812,72 @@ export class Game {
     }
     this.emit();
   }
+  // ---------- the fixer's trade (decision 225) ----------
+  /** The fixer holds out a hand: the run pauses and you choose which hack goes. */
+  private openTrade(now: number) {
+    const s = this.s;
+    if (!s.trade) return;
+    this.trade = { id: this.uid++, phase: s.trade.prize ? 'done' : 'pick', sel: Math.max(0, s.jokers.findIndex((_, i) => tradeable(s, i))), at: now };
+    sfx.sfx('cards'); sfx.buzz(20);
+    this.emit();
+  }
+  selectTrade(i: number) {
+    if (this.trade?.phase !== 'pick' || this.trade.sel === i || !tradeable(this.s, i)) return;
+    this.trade = { ...this.trade, sel: i };
+    sfx.tick(0.8); this.emit();
+  }
+  /** Tap, Ⓐ or Act: hand the hack over, stop the reel, take what it stopped on. A double tap never does two of them. */
+  nextTrade() {
+    const tr = this.trade;
+    if (!tr) return;
+    if (tr.phase === 'spin') { this.landTrade(); return; }
+    if (this.frameNow - tr.at < STEP_GUARD_MS) { sfx.buzz(8); return; }
+    if (tr.phase === 'done') { this.closeTrade(); return; }
+    if (!tradeHack(this.s, tr.sel)) { sfx.sfx('locked'); return; }
+    this.trade = { ...tr, phase: 'spin', at: this.frameNow };
+    this.spinTickAt = this.frameNow;
+    if (this.reducedMotion) { this.landTrade(); return; }
+    sfx.sfx('joker'); sfx.whoosh(0.6); sfx.buzz([15, 25, 15]);
+    this.emit();
+  }
+  /** The reel's clock: ticks that slow to a crawl, then it lands. */
+  private tradeFrame(now: number) {
+    const tr = this.trade;
+    if (tr?.phase !== 'spin') return;
+    const k = (now - tr.at) / TRADE_SPIN_MS;
+    if (k >= 1) { this.landTrade(); return; }
+    if (now < this.spinTickAt) return;
+    sfx.tick(1.15 - 0.45 * k, 0.03 + 0.02 * k); if (k > 0.6) sfx.buzz(6);
+    this.spinTickAt = now + 45 + 260 * k * k;
+  }
+  /** The reel stops: the better the prize, the louder. Traced hacks give themselves away a beat later. */
+  private landTrade() {
+    const tr = this.trade, got = this.s.trade;
+    if (tr?.phase !== 'spin' || !got?.prize) return;
+    const tier = tradeTier(got);
+    this.trade = { ...tr, phase: 'done', at: this.frameNow };
+    sfx.slam();
+    if (tier < 0) { sfx.sfx('bad'); sfx.buzz(60); }
+    else if (tier < 2) { sfx.pickup(4 + tier * 3); sfx.chime(tier ? [784, 988, 1175, 1568] : [784, 1175, 1568]); sfx.buzz([25, 20, 35]); }
+    else { sfx.epicDrop(tier > 2); sfx.buzz(tier > 2 ? [40, 30, 60, 30, 110] : [30, 40, 60]); rumble(tier > 2 ? 420 : 240, tier > 2 ? 1 : 0.7); }
+    const id = tr.id;
+    if (got.traced) this.later(() => { if (this.trade?.id === id) { sfx.warnSting(); sfx.buzz([70, 40, 70]); } }, this.reducedMotion ? 0 : TRADE_TRACE_MS);
+    this.emit();
+  }
+  /** Keep your hacks, or take what the reel stopped on; the run carries on. */
+  closeTrade() {
+    const tr = this.trade, got = this.s.trade;
+    if (!tr || tr.phase === 'spin') return;
+    this.trade = null;
+    if (got?.prize) {
+      const tier = tradeTier(got);
+      takeTrade(this.s);
+      if (tier >= 0) { sfx.sfx('confirm'); this.cues.pulseFx(tier >= 3 ? 'gold' : tier >= 1 ? 'joker' : 'good'); } else sfx.sfx('close');
+      if (got.got) this.jokerTook = Date.now();
+    } else { leaveTrade(this.s); sfx.sfx('close'); }
+    if (this.speed === 0) this.speed = 1;
+    this.emit();
+  }
   toggleJokers() { if (this.jOpen) this.closeJokers(); else this.openJokers(); }
   selectJoker(kind: 'hand' | 'draft', i: number) {
     // Choosing what to replace stays that until you go back to the new hacks.
@@ -847,9 +921,9 @@ export class Game {
     sfx.sfx('tap'); sfx.whoosh(0.8);
     this.emit();
   }
-  toggleLog() { if (this.lvl) return; sfx.sfx('paper'); this.logOpen = !this.logOpen; this.unread = 0; this.mapOpen = false; this.emit(); }
+  toggleLog() { if (this.lvl || this.trade) return; sfx.sfx('paper'); this.logOpen = !this.logOpen; this.unread = 0; this.mapOpen = false; this.emit(); }
   closeLog() { this.logOpen = false; this.emit(); }
-  toggleMap() { if (this.lvl || this.s.travel) return; sfx.sfx('paper'); this.mapOpen = !this.mapOpen; this.logOpen = false; this.emit(); }
+  toggleMap() { if (this.lvl || this.trade || this.s.travel) return; sfx.sfx('paper'); this.mapOpen = !this.mapOpen; this.logOpen = false; this.emit(); }
   closeMap() { if (!this.s.travel) { this.mapOpen = false; this.emit(); } }
   /** Android's back button (the browser build has none): closes the top overlay, then pauses the run.
    *  Returns false when there's nothing to close, so the system can leave the app. */
@@ -866,6 +940,7 @@ export class Game {
     if (this.tip) { this.dismissTip(); return true; }
     // The level-up waits for its pick: back only skips the burst and the spin.
     if (this.lvl) { this.skipLevelBurst(); return true; }
+    if (this.trade) { if (this.trade.phase === 'spin') this.landTrade(); else this.closeTrade(); return true; }
     if (this.jOpen) { if (this.jSel?.swap !== undefined) this.selectJoker('draft', this.jSel.swap); else this.closeJokers(); return true; }
     if (this.logOpen) { this.closeLog(); return true; }
     if (this.mapOpen && !this.s.travel) { this.closeMap(); return true; }
@@ -1392,6 +1467,7 @@ export class Game {
     if (this.overview) { this.endOverview(); return; }
     if (this.tip) { this.dismissTip(); return; }
     if (this.lvl) { if (this.lvl.phase !== 'pick') this.skipLevelBurst(); else this.takeSkill(this.lvlSel); return; }
+    if (this.trade) { this.nextTrade(); return; }
     if (this.jOpen) { this.confirmJoker(); return; }
     if (inputLocked(s)) { sfx.sfx('locked'); return; }
     const m = this.look();
@@ -1407,6 +1483,11 @@ export class Game {
     if (this.lvl) {
       const n = skillOffer(this.s)?.length ?? 0;
       if (n && this.lvl.phase === 'pick' && (dir === 'left' || dir === 'right')) this.selectSkill((this.lvlSel + Math.sign(step) + n) % n);
+      return;
+    }
+    if (this.trade) {
+      const ok = this.s.jokers.map((_, i) => i).filter((i) => tradeable(this.s, i)), at = ok.indexOf(this.trade.sel);
+      if (step && ok.length) this.selectTrade(ok[(at + step + ok.length) % ok.length]);
       return;
     }
     if (this.jOpen && this.jSel) {
@@ -1452,7 +1533,7 @@ export class Game {
       get screen() { return g.screen; },
       get settingsOpen() { return g.settingsOpen; },
       get controlsOpen() { return g.controlsOpen; },
-      get levelUp() { return !!g.lvl; },
+      get levelUp() { return !!g.lvl || !!g.trade; },
       get jokersOpen() { return g.jOpen; },
       get mapOpen() { return g.mapOpen; },
       get logOpen() { return g.logOpen; },
@@ -1521,7 +1602,7 @@ export class Game {
     this.s = newSim(seed, plan); colourRivals(this.s, this.meta.you.hood); this.speed = 0; resetAnims(); resetRender('run'); setRunnerHood(HOODS[this.meta.you.hood]?.c); this.picked = null; this.flowThing = null; this.mapOpen = false; this.endAt = 0; this.catchAt = 0; this.catchSeen = [];
     this.usedThisRun = new Set(); this.waypoints = []; this.gpsPin = null;
     this.spottedThisRun = false; this.spotFreezeUntil = 0; this.alert = null;
-    this.levelAt = 0; this.sprintTap = false; this.lvl = null; this.lvlQueue = [];
+    this.levelAt = 0; this.sprintTap = false; this.lvl = null; this.lvlQueue = []; this.trade = null;
     this.flags = { chased: false, starving: false, deploying: false, ending: false, endKind: '', cinebars: false, catchPhase: '' };
     this.cues.reset();
     this.view.cam = tileToCell(this.s.runner.pos); this.base.cam = { ...this.view.cam }; this.overview = null; this.escortShown = this.s.escort;
@@ -1629,7 +1710,7 @@ export class Game {
     if (id === 'forecast') { [350, 650, 950, 1250, 1550].forEach((ms) => cue(ms, () => sfx.tick(1.2))); cue(1700, () => sfx.pickup(1)); cue(2300, () => { sfx.glitch(); sfx.slam(); sfx.buzz(60); }); cue(4650, () => sfx.boom(0.8)); }
     // Midnight comes closer: a tick a second, then a heartbeat under "It will be tonight."
     if (id === 'doubt') { [500, 1500, 2500, 3500].forEach((ms) => cue(ms, () => sfx.tick(1.1))); cue(4200, () => sfx.heartbeat(1)); cue(4900, () => sfx.heartbeat(1)); }
-    if (id === 'lockdown') { cue(3800, () => { sfx.alarm(); sfx.buzz([60, 60, 60]); }); cue(5400, () => sfx.whoosh(1.4)); }
+    if (id === 'lockdown') { cue(4000, () => sfx.sfx('locked')); cue(3800 + INTRO_BROKE, () => { sfx.alarm(); sfx.buzz([60, 60, 60]); }); cue(5400 + INTRO_BROKE, () => sfx.whoosh(1.4)); }
     if (id === 'cam7') { cue(650, () => sfx.squelch()); cue(1500, () => { sfx.glitch(); sfx.buzz(40); }); cue(2400, () => sfx.squelch()); cue(INTRO_TURN, () => sfx.whoosh(1)); }
     if (id === 'hunt') { this.introRoom = true; cue(150, () => sfx.squelch()); cue(1400, () => sfx.boom(0.8)); }
     if (id === 'plan') cue(400, () => sfx.boom(0.5));
@@ -1658,8 +1739,8 @@ export class Game {
     const f = this.introNow()!, s = this.s, o = tileToCell(s.hideout ? s.hideout.inside : s.runner.pos);
     const who = this.crewSeats(), seats = this.introSeats(f);
     // They work their devices; the forecast, and then the lockdown, make them start; then they run.
-    const act = (f.id === 'forecast' && f.ms < 2300) || (f.id === 'lockdown' && f.ms < 3800) ? 'read' : (f.id === 'forecast' && f.ms < 3400) || (f.id === 'lockdown' && f.ms < 4900) ? 'flinch' : null;
-    const run = (f.id === 'lockdown' && f.ms >= 4900) || (f.id === 'cam7' && f.ms >= INTRO_TURN) || f.shot >= 4;
+    const act = (f.id === 'forecast' && f.ms < 2300) || (f.id === 'lockdown' && f.ms < 4000) ? 'read' : (f.id === 'forecast' && f.ms < 3400) || (f.id === 'lockdown' && f.ms < 4900 + INTRO_BROKE) ? 'flinch' : null;
+    const run = (f.id === 'lockdown' && f.ms >= 4900 + INTRO_BROKE) || (f.id === 'cam7' && f.ms >= INTRO_TURN) || f.shot >= 4;
     const crew = (who.length ? who.map((w) => ({ name: w.name, col: w.c })) : INTRO_CREW.map((c) => ({ name: '', col: c }))).slice(0, seats.length)
       .map((w, k) => ({ ...w, x: seats[k].x, z: seats[k].z, face: seats[k].face, moving: seats[k].moving, act, run }));
     // Walking in from the moment they show, at a steady pace (hunt and plan are one stretch of their walk).
@@ -2236,7 +2317,7 @@ export class Game {
     this.timeScale += ((this.tip ? 0 : now < this.cues.slowUntil ? 0.35 : 1) - this.timeScale) * Math.min(1, dtMs / 120);
     if (this.timeScale < 0.01 || now < this.spotFreezeUntil || now < this.cues.hitStopUntil) this.timeScale = 0;
     if (s.result && !this.endAt) {
-      this.mapOpen = this.logOpen = false; this.jOpen = false; this.lvl = null;
+      this.mapOpen = this.logOpen = false; this.jOpen = false; this.lvl = null; this.trade = null;
       this.endAt = now + (s.result.kind === 'collapsed' ? 4800 : CINE.ms + 900);
       this.ending(now);
     }
@@ -2291,13 +2372,14 @@ export class Game {
     this.checkTips(now);
     if (this.lvl?.phase === 'burst' && now - this.lvl.at >= this.lvl.ms) this.startSpin(now);
     this.spinFrame(now);
+    this.tradeFrame(now);
     // Busy states take turns: the next waiting screen (level-up, joker draft, ...) opens once nothing is busy.
     this.busy.pump(now, this.stageFree());
     if (this.screen === 'none' && s.result && this.endAt && now >= this.endAt) { this.settleRun(); this.screen = 'result'; this.later(() => { sfx.slam(); sfx.buzz(60); }, 150); if (s.result.kind === 'win') this.later(() => sfx.chime(), 400); }
     this.cues.updateToasts(now);
     this.dt = dtMs;
     // The HUD follows the clock and needs at 15 Hz; anything event-like (a toast, tip, card, overlay) shows the same frame.
-    const sig = `${this.screen}|${this.tip?.key}|${this.pops.length ? this.pops[this.pops.length - 1].id : 0}|${this.beat?.id}|${this.dayCard?.id}|${this.radio?.id}|${this.fx?.id}|${this.loccard?.id}|${this.alertbar}|${this.flash}|${this.jOpen}|${this.lvl?.id}${this.lvl?.phase}|${this.mapOpen}|${this.logOpen}|${this.settingsOpen}|${this.controlsOpen}|${this.markSig}|${Object.values(this.flags).join()}|${s.runner.queue.length}`;
+    const sig = `${this.screen}|${this.tip?.key}|${this.pops.length ? this.pops[this.pops.length - 1].id : 0}|${this.beat?.id}|${this.dayCard?.id}|${this.radio?.id}|${this.fx?.id}|${this.loccard?.id}|${this.alertbar}|${this.flash}|${this.jOpen}|${this.lvl?.id}${this.lvl?.phase}|${this.trade?.id}${this.trade?.phase}|${this.mapOpen}|${this.logOpen}|${this.settingsOpen}|${this.controlsOpen}|${this.markSig}|${Object.values(this.flags).join()}|${s.runner.queue.length}`;
     if (sig !== this.uiSig || now - this.lastEmit >= 66) { this.uiSig = sig; this.lastEmit = now; this.emit(); }
     return true;
   }

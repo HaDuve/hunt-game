@@ -6,7 +6,7 @@
 A hunter walks right past you because you act like you belong. Every feature must serve that moment. By day a hunter who comes near **checks** what you do: act like the people you are dressed as and they walk on. The small version of the game, the **street test**, is still there to watch new players with: one district, one day, one shard, played by five people who have never seen the game: open the web app with `?test=street`, and watch with [this sheet](docs/street-test.md). Words: [CONTEXT.md](CONTEXT.md).
 
 ## Current direction (pivot, decisions 20–101): Sims-inspired survival
-Single-player. You're a hacker on the run in a city of districts. **Survive 4 days**, find **3 clue items** that reveal the exit, then escape.
+Single-player. You're a hacker on the run in a city of districts, the most extreme hide and seek there is: hunted in a foreign city, no money, no resources, just run and survive. The corp froze your accounts, so no action ever costs money: you ask for help, find it or steal it (decision 224). **Survive 4 days**, find **3 clue items** that reveal the exit, then escape.
 
 | Pillar | How |
 |---|---|

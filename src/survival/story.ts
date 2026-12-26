@@ -34,11 +34,11 @@ export const RUN_LINES: Record<RunScene, [string, string][]> = localize({
   first: [['Four hackers will be caught today.', 'Then we prove it wrong.']],
   /** They caught you last time. */
   caught: [
-    ['One hacker on board. Three to go.', 'We leave nobody behind. Come on!'], ['We have one. Now find the others.', "You found us. Let our friend go!"], ['One prisoner, headed for jail.', "Not tonight. Let's go home!"],
+    ['One hacker on board. Three to go.', 'We leave nobody behind. Come on!'], ['We have one. Now find the others.', "You found us. Let our friend go!"], ['One prisoner. Not a coin on them.', "They have us. Let's go home!"],
   ],
   nemesis: [['{0} got one. Three to go.', 'Tell {0} we want our friend back!'], ['One prisoner, caught by {0}.', 'Not for long. Come with us!']],
   /** You ran dry last time. */
-  collapsed: [['You collapsed. We carried you here.', "They still hunt us. Can you walk?"], ['We found you lying in the street.', 'Drink something. We have to go.'], ['You slept all night. Feeling better?', 'Good. Eat, and we go back out.']],
+  collapsed: [['You collapsed. We carried you here.', "They still hunt us. Can you walk?"], ['You collapsed. The fridge is empty.', 'Then we look outside. Come on.'], ['You slept all night. Feeling better?', 'Good. Eat, and we go back out.']],
   /** You got a copy of the evidence out: one can be buried. */
   won: [['The corp calls the leak a fake.', 'Then we send more proof.'], ['Nobody believes the leaked files.', 'Then we leak the files again.']],
   /** Two are out. */
@@ -46,7 +46,7 @@ export const RUN_LINES: Record<RunScene, [string, string][]> = localize({
   /** Your old crew, back for New Game+ (decision 151). */
   again: [['The corp is back with a new name.', 'Then we win again.']],
   /** Nothing to report (saves from before the last run was kept). */
-  plain: [['The hackers got away again.', "They'll say that tomorrow too."]],
+  plain: [['The hackers got away again.', "They'll say that tomorrow too."], ['They cannot even pay for a meal.', 'People share. You will see.']],
 });
 /** On the street, before the countdown: somebody counts you in. */
 export const CAMS_LINES = localize(['Ready? In three…', 'Hoods up. In three…', 'We split up in three…', 'Stay in the crowd. Three…', 'On my count. Three…', "Don't get caught. Three…"]);
@@ -271,6 +271,9 @@ export function runFrame(set: RunSet, ms: number, place: RunPlace = RUN_PLACE, r
 }
 
 // ---------- the intro as one take (decision 162, reworked) ----------
+/** How long the lockdown beat stops for the frozen accounts (ms): the ticket they can't pay for is how the player learns that
+ *  the crew has no money (decision 224). Everything after it in the beat moves by this. */
+export const INTRO_BROKE = 2400;
 /** How the hunt began, told once, in six beats by one camera that never cuts. The crew is hacking MegaCorp when its crime
  *  forecast takes over the screen: four hackers will be arrested tonight, and the faces are theirs. The forecast is never
  *  wrong, but they have just found out why: the corp rigs it. So they run with the evidence before the city is locked; but
@@ -287,10 +290,11 @@ export const INTRO_SHOTS: IntroBeat[] = localize([
     { who: 3, at: 150, to: 1850, text: "That's us. How do they know?" },
     { who: 2, at: 2050, to: 3750, text: 'The forecast is never wrong.' },
     { who: 0, at: 4200, to: 5550, text: 'It will be tonight.' } ] },
-  { id: 'lockdown', ms: 6600, link: 'therefore', lines: [
+  { id: 'lockdown', ms: 6600 + INTRO_BROKE, link: 'therefore', lines: [
     { who: 0, at: 150, to: 2250, text: 'They rig it. We have the evidence.' },
-    { who: 2, at: 2350, to: 3800, text: 'Then we leave town. Now.' },
-    { who: 3, at: 4000, to: 6050, text: 'They lock the city at midnight. Run!' } ] },
+    { who: 2, at: 2350, to: 3900, text: 'I book us a flight. Now.' },
+    { who: 2, at: 4600, to: 6000, text: 'My card is dead!' },
+    { who: 3, at: 4000 + INTRO_BROKE, to: 6050 + INTRO_BROKE, text: 'They lock the city at midnight. Run!' } ] },
   { id: 'cam7', ms: 5600, link: 'but', lines: [
     { who: 'corp', at: 700, to: 2200, text: 'Camera 7. There they are.' },
     { who: 'corp', at: 2300, to: 4100, text: 'The forecast says we have them.' },
@@ -301,8 +305,8 @@ export const INTRO_SHOTS: IntroBeat[] = localize([
   { id: 'plan', ms: 5400, link: 'therefore', lines: [
     { who: 'sub', at: 400, to: 5200, text: `${CLUES} key shards open the way out. Stay free until ${exitAt()}.` } ] },
 ]);
-/** The intro's words on the screen: the hack, the forecast, and then the way out closing. */
-export const INTRO_NEWS: Record<'hack' | 'arrest' | 'lock', [string, string]> = localize({ hack: ['EVIDENCE', 'FOUND'], arrest: ['4 HACKERS WILL BE', 'ARRESTED TONIGHT'], lock: ['WHOLE CITY', 'LOCKED DOWN'] });
+/** The intro's words on the screen: the hack, the forecast, their money gone, and then the way out closing. */
+export const INTRO_NEWS: Record<'hack' | 'arrest' | 'broke' | 'lock', [string, string]> = localize({ hack: ['EVIDENCE', 'FOUND'], arrest: ['4 HACKERS WILL BE', 'ARRESTED TONIGHT'], broke: ['ALL ACCOUNTS', 'FROZEN'], lock: ['WHOLE CITY', 'LOCKED DOWN'] });
 export const introScript = (): Script => ({ name: 'intro', beats: INTRO_SHOTS });
 /** When beat k begins, from the start of the intro. */
 export const introStart = (k: number) => INTRO_SHOTS.slice(0, Math.max(0, k)).reduce((a, b) => a + b.ms, 0);
@@ -337,8 +341,8 @@ export function introCam(p: IntroPlace = INTRO_PLACE): CamKey[] {
   const c = p.exits.reduce((a, e) => [a[0] + e[0] / p.exits.length, a[1] + e[1] / p.exits.length], [0, 0]);
   const S = (k: number) => introStart(k), wide = ixy([c[0], c[1]], p.hunt, 0.6), far = ixy([c[0], c[1]], p.hunt, 0.8);
   return [
-    [0, -3.2, -4, 0.95], [S(0) + 3600, -3.6, -4.8, 1.2], [S(1) + 2200, -4.5, -6.4, 1.32], [S(1) + 4400, -4.4, -6.25, 1.35], [S(2) + 1800, -3.6, -5.3, 1.3],
-    [S(2) + 4300, -3.3, -5.2, 1.3], [S(2) + 5900, -0.6, -0.8, 1.7], [S(3) + 500, c[0] * 0.3, c[1] * 0.3, 2.1],
+    [0, -3.2, -4, 0.95], [S(0) + 3600, -3.6, -4.8, 1.2], [S(1) + 2200, -4.5, -6.4, 1.32], [S(1) + 4400, -4.4, -6.25, 1.35], [S(2) + 1800, -3.6, -5.3, 1.3], [S(2) + 4400, -4.1, -6, 1.34],
+    [S(2) + 4300 + INTRO_BROKE, -3.3, -5.2, 1.3], [S(2) + 5900 + INTRO_BROKE, -0.6, -0.8, 1.7], [S(3) + 500, c[0] * 0.3, c[1] * 0.3, 2.1],
     [S(3) + 3400, c[0] + 0.1, c[1] + 0.1, 2.5], [S(4) + 600, c[0] * 0.6, c[1] * 0.6, 2.1], [S(4) + 4600, wide[0], wide[1], 1.05], [INTRO_MS, far[0], far[1], 0.95],
   ];
 }
@@ -364,15 +368,18 @@ export function introFrame(shot: number, ms: number, reducedMotion = false, plac
   } else if (sh.id === 'lockdown') {
     // The next headline shuts the way out, at the same minute: that is what makes them run. The room sinks into the night
     // street under the camera.
-    alarm = tm >= 3800 && tm < 6100;
-    if (tm >= 3800) news = { channel: 'news', head: INTRO_NEWS.lock, faces: 'none', time: '00:00', hit: true };
-    door = clamp01((tm - 4200) / 500);
-    const lv = easeIO(clamp01((tm - 4900) / 1450));
+    const T2 = tm - INTRO_BROKE;
+    alarm = T2 >= 3800 && T2 < 6100;
+    // Before that, the corp answers the ticket: their accounts.
+    if (T2 < 3800 && tm >= 4000) news = { channel: 'news', head: INTRO_NEWS.broke, faces: 'none', time: '', hit: true };
+    if (T2 >= 3800) news = { channel: 'news', head: INTRO_NEWS.lock, faces: 'none', time: '00:00', hit: true };
+    door = clamp01((T2 - 4200) / 500);
+    const lv = easeIO(clamp01((T2 - 4900) / 1450));
     seats = HIDEOUT_SEATS.map(([x, z], i) => {
       const w = clamp01(lv * 1.4 - i * 0.12), to = doorSpot(place.side ?? 'e', i), p = alongRoute(routeAroundTable([x, z], to), w);
       return { x: p.x, z: p.z, face: (w > 0 ? (p.dx < 0 ? -1 : 1) : i < 2 ? 1 : -1) as 1 | -1, moving: w > 0 && w < 1 };
     });
-    sink = easeIO(clamp01((tm - 5300) / 1250)); night = 0.4 + 0.5 * sink;
+    sink = easeIO(clamp01((T2 - 5300) / 1250)); night = 0.4 + 0.5 * sink;
   } else {
     sink = 1; door = 1;
     // Out on the street, one after the other, until they see the camera; then back in the way they came.

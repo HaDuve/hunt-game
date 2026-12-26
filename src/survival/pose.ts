@@ -366,7 +366,7 @@ export const CLIPS: Record<string, Clip> = Object.fromEntries(Object.entries(DEF
 const ALIAS: Record<string, string> = {
   share: 'askFood', bag: 'swap', take: 'swap', couch: 'ask', lift: 'ask', order: 'askCup', leftovers: 'askFood',
   tap: 'drink', sink: 'drink', dryer: 'search', nap: 'sleep', bed: 'sleep',
-  jack: 'tip', pick: 'search', dealJoker: 'ask', dealMeal: 'askFood', dealShard: 'ask',
+  jack: 'tip', pick: 'search', trade: 'ask',
   descend: 'climb',
   // The pieces of a room (decision 223).
   snack: 'pickup', bread: 'pickup', trays: 'pickup', jacket: 'search', records: 'search', picklock: 'search', ticket: 'read', play: 'tip', watch: 'sit:cafeIn', crowd: 'sit:library', restroom: 'drink',

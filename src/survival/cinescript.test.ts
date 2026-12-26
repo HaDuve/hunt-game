@@ -38,10 +38,13 @@ describe('the scripts read well', () => {
   });
 
   it('the forecast lands with the newsreader, then your faces, the city is locked before anyone runs, and the crew turns back only once camera 7 has them', () => {
-    const tv = INTRO_SHOTS[0].lines.find((l) => l.who === 'tv')!, run = INTRO_SHOTS[2].lines[2];
+    const tv = INTRO_SHOTS[0].lines.find((l) => l.who === 'tv')!, run = INTRO_SHOTS[2].lines[3], dead = INTRO_SHOTS[2].lines[2];
     expect(introFrame(0, 1800).news).toMatchObject({ channel: 'hack', head: INTRO_NEWS.hack });
     expect(introFrame(0, tv.at).news).toMatchObject({ channel: 'forecast', head: INTRO_NEWS.arrest, faces: 'none' });
     expect(introFrame(0, INTRO_SHOTS[0].lines[2].at).news).toMatchObject({ head: ['', ''], faces: 'all', time: '00:00' });
+    // The ticket they want, then the screen says why it will not work, then their own words for it (decision 224).
+    expect(introFrame(2, INTRO_SHOTS[2].lines[1].to - 50).news.head).toEqual(['', '']);
+    expect(introFrame(2, dead.at).news.head).toEqual(INTRO_NEWS.broke);
     expect(introFrame(2, run.at - 300).alarm).toBe(false);
     expect(introFrame(2, run.at).news.head).toEqual(INTRO_NEWS.lock);
     expect(introFrame(2, run.at).alarm).toBe(true);
