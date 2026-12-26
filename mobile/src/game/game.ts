@@ -17,20 +17,22 @@ import { pocketEnd } from '../../../src/survival/transit';
 import { TWIST_MS } from '../ui/ending';
 import { SKILLS } from '../../../src/survival/ranks';
 import { Appearance, Escapee, HOODS, Meta, NemesisRec, Reward, RunSetup, Settled, addHelp, claim, cleanAlias, finalePending, newAlias, newGamePlus, planRun, rivalCrew, settle, typingAlias } from '../../../src/survival/meta';
-import { Cell, INDOOR, Pos, SCALE, cellOf, dist } from '../../../src/survival/world';
+import { Cell, INDOOR, Pos, SCALE, cellOf, centre, dist, doorFacing } from '../../../src/survival/world';
 import { roomBox, type RoomBox } from '../../../src/survival/sight';
 import { islandAt, storeysAt } from '../../../src/survival/roofs';
+import { ROOM_SPOTS } from '../../../src/survival/places';
 import { bagSpots } from '../../../src/survival/laundry';
-import { type HitObj, type ObjRef, OBJECT_SPOTS, bagObject, belongs, clueObject, findObject, objectAt, objectsFor, refOf, silhouette, staticObjects } from '../../../src/survival/hit';
+import { type HitObj, type ObjRef, OBJECT_SPOTS, bagObject, belongs, clueObject, findObject, objectAt, objectsFor, refOf, roomObjects, silhouette, staticObjects } from '../../../src/survival/hit';
 import {
   CLUES, checksOn, shardsNeeded, SLEEP_FF, IDLE_FF, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, exitAt, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Npc, SimState, SpotOption,
   colourRivals, rivalColour, dayOf, handSize, deckFull, revealing, pickJoker, skipDraft, useJoker, cancel, clock, rumoured, catchLine, district, exitOpen, canEscape, grid, hour, huntersHere, mood, newSim, npcInBed, queue, spotsNear, roomInReach, fenceHop, tick, inChase,
   gpsGoal, goalIcon, inputLocked, onRoof, roofs, rgrid, drive, PEEK, binSide, climbOut, peek, type BinSide, setSprint, sprinting, jokerWait, breathMax, getOff, liftable, liftHolds, outOfCharacter,
+  placeAt, roomCell, roomIn, staffOnPost,
 } from '../../../src/survival/sim';
 import { glide } from '../../../src/survival/simCore';
 import { RARITY, SKILLS as IMPLANTS, coverMult, levelNeed, pickSkill, runScore, runSummary, skillOffer } from '../../../src/survival/rpg';
-import { type ChatNow, type Mark, type Step, type Thing, busyNow, chatNow, helloMark, loopStep, talkMark, markOf, takeStep, thingKey, thingPos } from '../../../src/survival/flow';
+import { type ChatNow, type Mark, type Step, type Thing, wantRank, busyNow, chatNow, helloMark, loopStep, talkMark, markOf, takeStep, thingKey, thingPos } from '../../../src/survival/flow';
 import { ControlModeResolver, schemeOf, showsPrompts, type ControlMode, type ControlScheme, type InputNote, type PointerKind } from './controlMode';
 import { Board, type BoardKind, type BoardRow, type Standing } from './board';
 import { chooseLook } from '../../../src/survival/dollhouse/look';
@@ -61,6 +63,7 @@ export const VERB_ICON: Record<string, string> = {
   hop: '🤸', hide: '🫣', tip: '☎️', read: '📌', swap: '👕', leftovers: '🥐', tap: '🚰',
   browse: '🛒', dryer: '🧺', nap: '💤', news: '📰', soup: '🍲', bed: '🛏️', sink: '🚰', order: '☕', sit: '🪑', relax: '🌳',
   alarm: '📡', act: '🎭',
+  snack: '🍔', watch: '👁️', restroom: '🚻', ticket: '🎫', play: '🎮', bread: '🥐', trays: '🍔', jacket: '🧥', crowd: '🎵', records: '📁', picklock: '🔒',
 };
 export const SPOT_TITLE: Record<string, string> = localize({
   fountain: '⛲ Fountain', bin: '🗑️ Dumpster', bench: '🪑 Bench', park: '🌳 Park', clue: '💾 Dead drop', exit: '🚪 Backdoor', gate: '🛣️ Road out', subway: '🚇 Subway', van: '🚚 Delivery van',
@@ -536,7 +539,7 @@ export class Game {
     if (h) return { kind: 'hunter', id: h.id, reach: false };
     const x = near(drawnRivals);
     if (x) { const b = s.rivals?.[x.id]?.body; return { kind: 'rival', id: x.id, reach: !!b && dist(b.pos, s.runner.pos) <= SHOUT_REACH }; }
-    const n = onRoof(s) || bare(s) ? undefined : pickPerson(s, drawnNpcs.map((x) => ({ n: s.npcs[x.id], d: Math.hypot(x.x - pt.x, x.y - 14 * scale - pt.y) })).filter((x) => x.n && x.d < 22 * scale))?.n;
+    const n = onRoof(s) || bare(s) ? undefined : pickPerson(s, drawnNpcs.map((x) => ({ n: s.npcs[x.id], d: Math.hypot(x.x - pt.x, x.y - 14 * scale - pt.y) })).filter((x) => x.n && x.d < 22 * scale && this.tappable(x.n)))?.n;
     if (n) return { kind: 'npc', id: n.id, reach: dist(n.pos, s.runner.pos) <= ACT_REACH };
     // The object drawn under the pointer (its own model, not the cell it stands on), else the floor's own spot.
     const o = this.objectUnder(pt, HIT_PAD.hover * scale);
@@ -545,7 +548,7 @@ export class Game {
       if (sp.length) return { kind: 'spot', p: o.p, spot: o.spot, obj: o, reach: Math.min(...sp.map((x) => dist(x.at, s.runner.pos))) <= ACT_REACH };
     }
     const p = this.tileAt(pt.x, pt.y);
-    if (!grid(s).inBounds(p)) return null;
+    if (!grid(s).inBounds(p) || this.inOwnRoom(p)) return null;
     const sp = spotsNear(s, p).filter((x) => !OBJECT_SPOTS.has(x.spot));
     if (!sp.length) return null;
     return { kind: 'spot', p: sp[0].at, spot: sp[0].spot, reach: Math.min(...sp.map((x) => dist(x.at, s.runner.pos))) <= ACT_REACH };
@@ -553,11 +556,23 @@ export class Game {
   /** What you can point at from where you are (QA, Dec 2026: the object itself, not its tile): the street's props, ladders
    *  and the dead drops in sight from the street; your own roof's gear (ladder tops, cables) up there. */
   objectsHere(): HitObj[] {
-    const s = this.s, R = roofs(s), up = onRoof(s);
+    const s = this.s, R = roofs(s), up = onRoof(s), room = this.roomHere();
+    // Indoors, only the room's own furniture (decision 223).
+    if (room) {
+      const list = roomObjects(spotsNear(s, centre(room))[0]?.spot ?? '', placeAt(district(s), room)!, room.x, room.y, doorFacing(grid(s).rows, room.x, room.y) ?? [1, 0]);
+      for (const c of s.clues) if (c.d === s.d && this.inOwnRoom(c.at)) list.push(clueObject(c.at));
+      for (const q of bagSpots(s)) if (this.inOwnRoom(q.bag)) list.push(bagObject(q.bag));
+      return list;
+    }
     const list = objectsFor(staticObjects(district(s), R), up, up ? islandAt(R, s.runner.pos) : -1);
     if (!up) { const g = grid(s); for (const c of s.clues) if (c.d === s.d && dist(c.at, s.runner.pos) < 60 && g.lineOfSight(s.runner.pos, c.at)) list.push(clueObject(c.at)); for (const q of bagSpots(s)) if (dist(q.bag, s.runner.pos) < 60 && g.lineOfSight(s.runner.pos, q.bag)) list.push(bagObject(q.bag)); }
     return list;
   }
+  /** The room you are in, its front area by the street included. */
+  private roomHere(): Pos | null { return this.s.runner ? roomIn(this.s) : null; }
+  /** Indoors a finger finds whoever runs the room, never the customers beside them. */
+  private tappable(n: Npc) { return !this.roomHere() || (staffOnPost(this.s, n) && this.inOwnRoom(n.pos)); }
+  private inOwnRoom(p: Pos) { const c = this.roomHere(), q = c && roomCell(grid(this.s), p); return !!q && eqPos(c!, q); }
   /** The object drawn under a screen point, within `pad` px of its outline. */
   objectUnder(pt: { x: number; y: number }, pad: number): HitObj | null { return objectAt(this.view, this.objectsHere(), pt, pad); }
   /** The outline a glowing spot gets: its object's own shape, or null for the floor (a cell outline). */
@@ -626,7 +641,7 @@ export class Game {
   /** Your part is taken up from close by; a lawn or a room from anywhere. */
   private floorInReach(x: Extract<Thing, { kind: 'spot' }>) { return x.spot !== 'part' || bare(this.s) || dist(x.p, this.s.runner.pos) < 4; }
   private spotThing(h: { p: Pos; spot: string; obj?: HitObj }): Thing {
-    return { kind: 'spot', p: h.p, spot: h.spot, ref: h.obj && { spot: h.obj.spot, p: h.obj.p, dest: h.obj.dest } };
+    return { kind: 'spot', p: h.p, spot: h.spot, ref: h.obj && { spot: h.obj.spot, p: h.obj.p, dest: h.obj.dest, piece: h.obj.piece } };
   }
   /** Everything that glows this frame. */
   private glowsNow(now: number): Glow[] {
@@ -930,7 +945,7 @@ export class Game {
     // People first: tap near their body where they are drawn this frame (decision 73). In a knot of people, the most loyal.
     const hit = pickPerson(s, (onRoof(s) || bare(s) ? [] : drawnNpcs)
       .map((x) => ({ n: s.npcs[x.id], d: Math.hypot(x.x - sx, x.y - 14 * scale - sy) }))
-      .filter((x) => x.n && x.d < 22 * scale));
+      .filter((x) => x.n && x.d < 22 * scale && this.tappable(x.n)));
     // A goal waiting on your GPS (decision 138): tap its pin, or the friend waiting there, and you walk on together.
     const goal = this.goalUnder({ x: sx, y: sy }, hit?.n.id ?? null);
     if (goal) { this.walkToGoal(goal.at); return; }
@@ -1000,9 +1015,29 @@ export class Game {
   /** What the floor at tile `p` itself offers, if it has a step to take. */
   private floorThing(p: Pos): Extract<Thing, { kind: 'spot' }> | null {
     const kinds = [...new Set(spotsNear(this.s, p).filter((x) => !OBJECT_SPOTS.has(x.spot)).map((x) => x.spot))].sort((a, b) => (a === 'part' ? 1 : 0) - (b === 'part' ? 1 : 0));
+    // Inside your own room the floor is just floor; from outside, a room stands for the piece you need most.
+    if (this.inOwnRoom(p)) return null;
+    if (kinds.some((k) => ROOM_SPOTS.has(k))) return this.bestPiece(p);
     for (const spot of kinds) { const x = { kind: 'spot' as const, spot, p }; if (markOf(this.s, x)) return x; }
     return null;
   }
+  /** Of the room at tile `p`: the piece with what you need most (flow.ts wantRank), or its locked door. */
+  private bestPiece(p: Pos): Extract<Thing, { kind: 'spot' }> | null {
+    let best: Extract<Thing, { kind: 'spot' }> | null = null, br = Infinity;
+    for (const x of this.pieces(p)) { const m = markOf(this.s, x), k = m ? wantRank(this.s, m.step) : Infinity; if (k < br) { br = k; best = x; } }
+    return best;
+  }
+  /** Everything usable in the room at tile `p`, one thing for each piece. */
+  private pieces(p: Pos): Extract<Thing, { kind: 'spot' }>[] {
+    const out = new Map<string, Extract<Thing, { kind: 'spot' }>>();
+    for (const o of spotsNear(this.s, p)) {
+      if (!ROOM_SPOTS.has(o.spot) && o.spot !== 'bags') continue;
+      const shut = o.verb === 'picklock' || (o.verb === 'tap' && !this.roomHolds(o.at, p)), x = { kind: 'spot' as const, spot: o.spot, p: o.at, ref: shut ? { spot: o.spot, p } : refOf(o, p) };
+      if (!out.has(thingKey(x))) out.set(thingKey(x), x);
+    }
+    return [...out.values()];
+  }
+  private roomHolds(a: Pos, b: Pos) { return eqPos(cellOf(a), cellOf(b)); }
   /** Pointed at a thing: take its next step if the mark is already on it (or a mouse pointed at it), else walk up to it
    *  and put the mark there. */
   private use(x: Thing, walk: boolean) {
@@ -1129,21 +1164,27 @@ export class Game {
   actTargets(): ActTarget[] {
     const s = this.s, r = s.runner;
     if (!this.started || s.result || s.travel || s.escort || inputLocked(s)) return [];
-    const out: ActTarget[] = [], g = grid(s), up = onRoof(s);
+    const out: ActTarget[] = [], g = grid(s), up = onRoof(s), room = this.roomHere();
     if (!up && !bare(s)) for (const n of s.npcs) {
       if (!n || npcInBed(s, n)) continue;
       const d = dist(n.pos, r.pos);
+      // Indoors only whoever runs the room: customers are not in the way of a finger (decision 223).
+      if (!this.tappable(n)) continue;
       if (d <= ACT_REACH && g.lineOfSight(r.pos, n.pos)) out.push({ kind: 'npc', id: n.id, d });
     }
     // Your closest friend in reach comes before the strangers beside them; not in a chase, where the bin is what saves you.
     const pal = inChase(s) ? null : out.reduce<ActTarget | null>((b, x) => (this.tie(x) > (b ? this.tie(b) : 0) ? x : b), null);
     const spots = new Map<string, ActTarget>();
-    const here = { x: Math.floor(r.pos.x / SCALE), y: Math.floor(r.pos.y / SCALE) }, inRoom = INDOOR.has(g.rows[here.y]?.[here.x] as Cell);
+    const here = { x: Math.floor(r.pos.x / SCALE), y: Math.floor(r.pos.y / SCALE) }, inRoom = !!room;
     for (let cy = here.y - 2; cy <= here.y + 2; cy++) for (let cx = here.x - 2; cx <= here.x + 2; cx++) {
       const p = { x: cx * SCALE + SCALE / 2, y: cy * SCALE + SCALE / 2 };
       if (!g.inBounds(p)) continue;
       // A room's things only from inside it or at its door, and inside a room only its own: never through a wall (decision 137).
       if (INDOOR.has(g.rows[cy][cx] as Cell) ? !roomInReach(g, { x: cx, y: cy }, r.pos) : inRoom) continue;
+      if (INDOOR.has(g.rows[cy][cx] as Cell)) {
+        for (const x of room ? this.pieces(p) : [this.bestPiece(p)]) if (x) spots.set(thingKey(x), { ...x, d: room ? 0 : dist(x.p, r.pos) });
+        continue;
+      }
       // Each object on its own (QA, Dec 2026): a ladder next to a bin is two things. The floor's own spots stay the cell's.
       for (const x of spotsNear(s, p)) {
         const d = dist(x.at, r.pos), ref = OBJECT_SPOTS.has(x.spot) ? refOf(x, p) : undefined, k = `${x.spot}:${ref?.dest ?? ''}`, was = spots.get(k);
@@ -1160,6 +1201,12 @@ export class Game {
     }
     const can = out.filter((x) => markOf(s, x));
     const prev = this.actPrev && dist(this.actPrev.at, r.pos) <= 3 ? this.actPrev.keys : [];
+    // In a room the order is what you need, not where you stand: three things, one tap apart.
+    if (room) {
+      const k = (x: ActTarget) => (x.kind === 'npc' ? wantRank(s, markOf(s, x)!.step) + 0.5 : x.kind === 'spot' && x.spot === 'clue' ? -30 : x.kind === 'hunter' ? -25 : wantRank(s, markOf(s, x)!.step));
+      this.actPrev = null;
+      return can.map((x) => ({ x, k: k(x) })).sort((a, b) => a.k - b.k).map((q) => q.x);
+    }
     const rank = (x: ActTarget) => ACT_RANK[x.kind === 'spot' ? x.spot : x.kind] ?? 5;
     const order = orderNearby(can.map((x) => ({ x, key: thingKey(x), d: x.d, rank: rank(x) })), prev);
     // Your part and a shout to the crew only when there is nothing else here.
@@ -1235,9 +1282,12 @@ export class Game {
     return near ? on(near) : null;
   }
   /** Where the mark points on screen this frame: the top of the thing it is on. */
-  markAt(m: GameMark): { x: number; y: number } | null {
+  markAt(m: GameMark): { x: number; y: number; below?: boolean } | null {
     const v = this.view, scale = v.tw / 64, x = m.on;
     if (!x) return null;
+    // Indoors the pill hangs below the room, so nothing covers the furniture (decision 223).
+    const room = this.roomHere();
+    if (room && !m.hover && (x.kind === 'npc' || (x.kind === 'spot' && (x.ref?.piece || x.spot === 'bags')))) { const q = toScreen(v, room.x + 1, room.y + 1); return { x: q.x, y: q.y, below: true }; }
     const body = (xs: { id: number; x: number; y: number }[], id: number) => { const d = xs.find((q) => q.id === id); return d ? { x: d.x, y: d.y - 34 * scale } : null; };
     let at: { x: number; y: number } | null;
     if (x.kind === 'goal') { const p = this.cellOnScreen(x.at); at = { x: p.x, y: p.y - v.tw * 0.3 }; }
@@ -2268,12 +2318,8 @@ export class Game {
     const target = tileToCell(s.travel && !leaving ? s.travel.at : lv && lv.pos !== s.runner.pos ? lv.pos : glide(s.runner));
     // Up on the roofs (decision 174) the camera rises with you: a storey is 0.2 tiles up the screen, 0.4 cells back on both axes.
     if (lv?.h) { target.x -= 0.4 * lv.h; target.y -= 0.4 * lv.h; }
-    // Indoors the camera settles on the room, a little toward its door, instead of on you.
-    if (this.room && this.roomNow()) {
-      const q = this.room, rows = grid(s).rows, door = (x: number, y: number) => rows[y]?.[x] === 'd', near = door(q.x0, q.y0) ? 1 : door(q.x1 - 1, q.y1 - 1) ? -1 : 0;
-      const wide = q.x1 - q.x0 > 1 ? 1 : 0, tall = q.y1 - q.y0 > 1 ? 1 : 0, off = 0.22 * near;
-      target.x = (q.x0 + q.x1) / 2 + off * wide; target.y = (q.y0 + q.y1) / 2 + off * tall;
-    }
+    // Indoors the camera settles on the room and its front area, instead of on you: both are furnished (decision 223).
+    if (this.room && this.roomNow()) { const q = this.room; target.x = (q.x0 + q.x1) / 2; target.y = (q.y0 + q.y1) / 2; }
     if (!this.started) {
       target.x += Math.sin(now / 9000) * 4.5; target.y += Math.cos(now / 11000) * 3.5;
       if (!this.cine) this.cineVal += (0.5 - this.cineVal) * Math.min(1, dtMs / 900);

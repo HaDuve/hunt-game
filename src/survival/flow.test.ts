@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { chatNow, flowOf, loopStep, markOf, takeStep, talkMark, type Thing } from './flow';
 import { CITY } from './city';
-import { CUP, DANGER, INSPECTOR, LOOP, START, bagReady, canAskBig, compass, getOff, hunterSeen, shareChance, inChase, inDanger, loopRisk, mood, newSim, queue, tick, type SimState } from './sim';
+import { CUP, DANGER, INSPECTOR, LOOP, START, bagReady, canAskBig, compass, getOff, hunterSeen, shareChance, inChase, inDanger, loopRisk, mood, newSim, queue, tick, roomOffers, type SimState } from './sim';
 import { dist } from './world';
 
 const run = (s: SimState, minutes: number) => { for (let i = 0; i < minutes * 4 && !s.result; i++) tick(s, 0.25); };
@@ -82,7 +82,9 @@ describe('the mark keeps its word', () => {
       s.runner.pos = CITY[d].grid.nearestWalkable(p);
       run(s, 2);
       s.runner.needs = { thirst: 30, hunger: 100, energy: 100 };
-      const x = { kind: 'spot', spot, p } as Thing, m = markOf(s, x)!, water = m.step.preview?.need === 'thirst';
+      const x = { kind: 'spot', spot, p, ...(spot === 'cafeIn' ? { ref: { spot, p, piece: 'stool' } } : {}) } as Thing;
+      if (spot === 'cafeIn' && !roomOffers(s, 'sit', p)) continue;
+      const m = markOf(s, x)!, water = m.step.preview?.need === 'thirst';
       expect(m.step.id).toBe('sit');
       expect(m.step.gain.includes('water')).toBe(water);
       takeStep(s, x); run(s, 8);

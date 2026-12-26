@@ -19,7 +19,7 @@ Single-player. You're a hacker on the run in a city of districts. **Survive 4 da
 | Time | Calm real time, like The Sims: a day is 6 minutes at normal speed (`MIN_PER_SEC` = 4 game minutes a second, the one dial for the whole pace). Pause, normal and one fast forward (3×, drops back to normal when a hunter spots you); sleep skips ahead until you wake or a hunter finds you |
 | World | Three to nine of twelve districts per run, more on later runs (Old Town, Downtown, Harbor, Riverside, plus unlockable Market, Campus, Central Station, Rail Yards, Suburbs, Neon Strip, Civic Quarter, Underpass), laid out on a street map of up to 3×3 squares. Roads only join neighbours, and not every pair of neighbours (a canal, rails or an expressway in the way); the metro, lifts and delivery vans skip the map. Trips leave no trace unless a hunter sees you go, a lift driver talks, or wanted ★★+ shows up in metro logs |
 | Look | Isometric pseudo-3D in our own flat-shaded style, animated people, speech bubbles, see-through buildings in front of you, glass HUD and one mark that says what the next tap does |
-| Places | Indoor shop, café, laundromat, library and night shelter with people inside (roof lifts when you enter), fenced gardens, hop-able fences, doors/gates that block sight |
+| Places | Shops, cafés, laundromats, libraries and night shelters with opening hours (what glows works, what is dark gives nothing; `places.ts`), somebody at work in each, up to three things to use from the back wall to the window, dancers in the club and students in the lecture hall, and a lock to pick at night; the roof lifts when you enter, fenced gardens, hop-able fences, doors/gates that block sight |
 | Interactables | One flow per thing, tap to continue: fountain, bin (search, hide), bench, park, café, shop, library, laundromat, shelter, phone booth, notice board, clothes bin, the laundromat's laundry bag, parked cars, roads, metro (a loop: get off before the ticket check), vans |
 | Onboarding | First-time tips: time eases to a stop, spotlight and a short card the first time you see each thing |
 
@@ -28,6 +28,7 @@ Single-player. You're a hacker on the run in a city of districts. **Survive 4 da
 |---|---|
 | `world.ts` | Grid geometry per district: pathing, line of sight, field of view |
 | `city.ts` | The twelve district kinds, block templates, per-run street map and wiring (gates, roads, barriers, metro, vans) |
+| `places.ts` | Every kind of room: its hours, the pieces you can use in it, who works there (decision 223); `guests.ts`: dancers and students; `dollhouse/fronts.ts`: the furniture by the street |
 | `meta.ts` | Meta-progression: run planning, mods (code: perks), nemesis, contacts, unlocks (decisions 79–84) |
 | `names.ts` | The one strings table for the three item systems: hacks (code: jokers), mods (perks) and implants (skills), with every item's display name (decision 178, [docs/naming.md](docs/naming.md)) |
 | `sim.ts` | Rules: needs, NPC schedules and moods, hunters, travel and traces, the night light map, flashlights and warned calls. Pure TS, no DOM |

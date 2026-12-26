@@ -3,9 +3,11 @@
 // Cycles back to sim.ts are `import type` only, so loading order never matters.
 import type { Hunter, LogEntry, LogKind, Mover, Npc, SimState, Toast } from './sim';
 import { CITY, District, EDGE } from './city';
+import { guestAt } from './guests';
 import { DIRS8, Grid, Pos, SCALE, dist, stepLength } from './world';
 import { ROOF, roofsOf, seesAcross, type Roofs } from './roofs';
 import { vehicleAt, vehicleHides } from './traffic';
+import { within } from './places';
 import { t } from './i18n';
 
 // ---------- tuning the kernel and rivals.ts share ----------
@@ -94,9 +96,13 @@ export function solidAt(s: SimState, p: Pos, self?: Mover): boolean {
   if (self !== r && runnerHere(s) && onTile(r.pos, p)) return true;
   // Traffic (owner QA, Dec 2026): nobody walks through a car; people wait at the curb while it passes.
   if (s.traffic && vehicleAt(s.traffic, p, BODIES.car)) return true;
+  // The guests of a club or a lecture (guests.ts), while it is open.
+  if (guestAt(grid(s), p, hour(s.t))) return true;
   // The people who block a step here: awake locals out on the street (not the one you spend the night with) and the other
   // hackers' bodies in this district.
-  for (const n of s.npcs) if (n && n !== self && onTile(n.pos, p) && s.stay?.npc !== n.id && !npcInBed(s, n)) return true;
+  // Whoever works in a room lets you squeeze past: its aisles are one tile wide (decision 223).
+  const lets = (n: Npc) => self === r && !!n.staff && onShift(n, s.t) && dist(n.pos, n.staff.post) < 10;
+  for (const n of s.npcs) if (n && n !== self && onTile(n.pos, p) && !lets(n) && s.stay?.npc !== n.id && !npcInBed(s, n)) return true;
   for (const x of s.rivals ?? []) if (x.d === s.d && x.body && x.body !== self && onTile(x.body.pos, p)) return true;
   const runs = self === r || (!!self && (s.rivals ?? []).some((x) => x.body === self));
   return runs && streetHunters(s).some((h) => onTile(h.pos, p));
@@ -141,10 +147,22 @@ export function walk(s: SimState, m: Mover, speed: number, dt: number, solid: (p
 }
 // Progress carries over a re-plan (hunters re-plan every game minute mid-chase), so no partial step is lost.
 export const goTo = (g: Grid, m: Mover, to: Pos) => { m.path = g.path(m.pos, g.nearestWalkable(to)); if (!m.path.length) m.progress = 0; };
-export const runnerHidden = (s: SimState) => s.runner.sleep?.quality === 'couch' || s.runner.hiding || !!s.travel || s.onboard?.phase === 'drive';
+/** Behind the locked door of a restroom (decision 223). */
+export const inRestroom = (s: SimState) => s.runner.idle?.verb === 'restroom';
+export const runnerHidden = (s: SimState) => s.runner.sleep?.quality === 'couch' || s.runner.hiding || inRestroom(s) || !!s.travel || s.onboard?.phase === 'drive';
 export const inChase = (s: SimState) => s.hunters.some((h) => h.district === s.d && h.mode === 'chase');
 /** Bedtime (22:00–07:00): people walk to their own door and go in. Inside they can't be seen, met, or questioned. */
 export const bedtime = (tm: number) => { const h = hour(tm); return h >= 22 || h < 7; };
+/** At work: whoever runs a room is at their post, and not in bed, for as long as it says (decision 223). */
+export const onShift = (n: Npc, tm: number) => !!n.staff && within((((tm / 60) % 24) + 24) % 24, n.staff.shift);
+/** A worker's day (decision 223): minutes at the door before opening, stepping out before closing, and locking up after it. */
+export const ROUTINE = { early: 10, out: 18, lock: 5, pace: 0.7 };
+/** Out of the house for work: from setting off for it until the door is locked behind them. */
+export const working = (n: Npc, tm: number) => {
+  if (!n.staff) return false;
+  const [a, b] = n.staff.shift, lead = Math.min(n.staff.lead + ROUTINE.early, 1435 - (((b - a) * 60 + 1440) % 1440));
+  return (((tm - a * 60 + lead) % DAY) + DAY) % DAY < lead + (((b - a) * 60 + 1440) % 1440 || 1440) + (n.staff.step ? ROUTINE.lock : 0);
+};
 /** The street tile at a person's front door (home is the house cell itself). */
 const doors = new WeakMap<Npc, { home: Pos; door: Pos }>();
 export const doorOf = (n: Npc) => {
@@ -154,7 +172,8 @@ export const doorOf = (n: Npc) => {
   doors.set(n, { home: n.home, door });
   return door;
 };
-export const npcInBed = (s: SimState, n: Npc) => bedtime(s.t) && dist(n.pos, doorOf(n)) < 1.5 && s.escort?.npc !== n.id && s.goal?.npc !== n.id && s.stay?.npc !== n.id && s.talk?.npc !== n.id;
+/** Indoors at home: everybody at night, and whoever runs a room until they leave for work again. */
+export const npcInBed = (s: SimState, n: Npc) => (bedtime(s.t) || !!n.staff) && !working(n, s.t) && dist(n.pos, doorOf(n)) < 1.5 && s.escort?.npc !== n.id && s.goal?.npc !== n.id && s.stay?.npc !== n.id && s.talk?.npc !== n.id;
 export function note(s: SimState, kind: LogKind, text: string, extra: Partial<LogEntry> = {}) {
   s.log.push({ t: s.t, d: s.d, kind, text, ...extra });
 }

@@ -140,6 +140,8 @@ describe('what your nemesis remembers', () => {
     const nem = s.hunters.find((h) => h.nemesis)!;
     expect(nem.nemesis!.read).toBe('hiding');
     nem.district = s.d; nem.pos = { ...huntersHere(s)[0].pos };
+    // A dumpster near the ping, or there is nothing to send them to.
+    s.runner.pos = CITY[s.d].grid.nearestWalkable(CITY[s.d].grid.spots('b')[0]);
     s.ping.next = s.t;
     tick(s, 0.25);
     const bins = CITY[s.d].grid.spots('b').map((p) => CITY[s.d].grid.nearestWalkable(p));

@@ -65,6 +65,8 @@ export class Clay {
   }
   /** How many vertices there are so far: a mark for `melt`. */
   get mark() { return this.pos.length / 3; }
+  /** Set what everything made since `from` listens to (`on`), by where it is; it is told what is set already. */
+  tag(from: number, f: (x: number, y: number, z: number, on: number) => number) { for (let i = from; i < this.on.length; i++) this.on[i] = f(this.pos[i * 3], this.pos[i * 3 + 1], this.pos[i * 3 + 2], this.on[i]); }
   /** Light everything made since `from` as one round mass about a centre, so balls pushed into each other (a tree crown) lose their seams. */
   melt(from: number, x: number, y: number, z: number, squash: number, t = 0.7) {
     this.p.set(x, y, z).applyMatrix4(this.m); const { x: cx, y: cy, z: cz } = this.p, N = this.nor, P = this.pos;

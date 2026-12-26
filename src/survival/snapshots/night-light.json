@@ -1,62 +1,62 @@
 {
- "0:oldtown": {
-  "sources": 37,
-  "sourcesSha": "ac678a2b5dacccf27594bde1a50bfed1862d810107810d3b2a0577d500f9a2a8",
-  "mapSha": "f59031c97730734b4d606c2ad03530e8bc80da1dfa35c9accd8a37e6798e06be"
- },
- "0:downtown": {
-  "sources": 36,
-  "sourcesSha": "fb285c4ff234cd4178e243d01351ae6d478be524fc8be0d40761b144ffaa57b1",
-  "mapSha": "2c1b35d8b265d84c281b6d9c1ff62c88c5de7bf4ea1f10c1758aac6bd3e015b3"
- },
- "0:harbor": {
-  "sources": 34,
-  "sourcesSha": "90dacca543bbdd4fdd1ddfe2c260d3dfca7acf03e7bb399a2fa8cc3f31fdb678",
-  "mapSha": "ac6e7c67b64de8cffeddaef202a0d1aea0c2515e7c97d0eafc6a546444d80139"
- },
- "1:riverside": {
-  "sources": 34,
-  "sourcesSha": "a4ffdfb6219db9221af33c2c28dc1f9cda62759a110127e81edf8615abf86f37",
-  "mapSha": "373d3c5e81cde600f96a7ee793f9011dd8b8570c23fbeb5da56d24170fb6d8c2"
- },
- "1:market": {
-  "sources": 38,
-  "sourcesSha": "5c2e69b48a3e3c68cdbb8c74faed25a5314f3a13a004f0d25e4f945d85ba7286",
-  "mapSha": "93fc5edac828a16d1e331b5f5e83d9840d0d5f08ae050bac0f233bb7939cc505"
- },
- "1:campus": {
-  "sources": 35,
-  "sourcesSha": "313911674e76031bce176d8c6cd05606024536522b071383fb5a1bac6a50dee1",
-  "mapSha": "e9629c63a34aaa5b8bd5adca4733d4b8cd3eefe22f90f5bff855c1a82643db08"
- },
- "2:station": {
-  "sources": 35,
-  "sourcesSha": "f5a7edd5a5c7c1ab1f97bcb383ff0564db43059b3b340a72cb0a495266c67af4",
-  "mapSha": "2693b57cb911c2353f3511bbc0a2af356b1f7548bc9f094921d37759b0329330"
- },
- "2:yards": {
-  "sources": 20,
-  "sourcesSha": "022edfab4c1f82a84166dda8d0358920a89ffd6c2b3e61784ffa4b1f967a2887",
-  "mapSha": "30d9951778a89c12e990511e2adbe4cdabb758624b8f8471dd45b52afcd61810"
- },
- "2:suburbs": {
-  "sources": 29,
-  "sourcesSha": "d3a17176e6d23584f30630ff90fbb75edd0ef0e91c8e315b1d97b845a369dbdf",
-  "mapSha": "32d6b6f5fd2514cd7eaf02b72b5218b1ca68c91d1fca98cf12cb6fe89ffb165d"
- },
- "3:strip": {
-  "sources": 68,
-  "sourcesSha": "c2d85f57decf40301c00db94340480137668eabca89b9a4ec33ce7b500896161",
-  "mapSha": "0f0aa5d86d10754d65540305504042e369f0b78994f06ca1a7ddd7cd9157a1fa"
- },
- "3:civic": {
-  "sources": 55,
-  "sourcesSha": "b896cedbb9e41c1659a376107c147620fe9e2131fb5b39efbb615ddf4339f520",
-  "mapSha": "7c18c098e36a78bf2723bb53d24aafe1484e48cf2501e3fa932b604c39ef0230"
- },
- "3:underpass": {
-  "sources": 22,
-  "sourcesSha": "864afd304275ddab8dfbc5c4fc4c60dc04d8caec626a0b352c2b9323cf82a330",
-  "mapSha": "17f3315abf15d7c0bda526d06a979ca49a27965972d71276a4c206caedbd1c08"
- }
+  "0:oldtown": {
+    "sources": 33,
+    "sourcesSha": "9f127e5e97008b6ac3003cd4bf89b9ea3b7510da36263917b87926550931cdc0",
+    "mapSha": "48acfe852f58abde44394370f087a218b505bf68a8845e5d2f5868c89f1e9f56"
+  },
+  "0:downtown": {
+    "sources": 33,
+    "sourcesSha": "380dab95b1146f0af054edf2ec5cbded5ce0cf8cf2f5959f60ca70ea10423031",
+    "mapSha": "bfca44a7a946ffc2819aebaff519120abc21130c73b3f050351b26b50a11edd5"
+  },
+  "0:harbor": {
+    "sources": 31,
+    "sourcesSha": "d0bcb948e7c34080c22639c5245cd031bcf7ef7f165b815a136e0d5c06a12938",
+    "mapSha": "8c9b2ad7ba0289361ddac3d758d2ea8bde07023ebb39f1e71c1f89a97a5f470a"
+  },
+  "1:riverside": {
+    "sources": 31,
+    "sourcesSha": "7b0fa04bd834ab690f2c91ad9a301af8e99d300f0b8f4fd554623e01d51843b3",
+    "mapSha": "66442f2bee81f7228db5198e687227eb550e16d48c107f26791daaefee9a5f55"
+  },
+  "1:market": {
+    "sources": 35,
+    "sourcesSha": "266bc9038c28e0bce0214d6c07fbce62c970e5da6cf0e3895f8b8442d9471a63",
+    "mapSha": "170ebab5198baf06cf84a2c18cd5dd9516a6f6e943e2c7a88121916d3f281a30"
+  },
+  "1:campus": {
+    "sources": 30,
+    "sourcesSha": "b101ee965bc03839f8db4aa02b52e2d51a69c2c0c91949057220924b64733cac",
+    "mapSha": "d0aedfbb022e9510e21ac81464ad909012510acef0bac9c3d965ae7d9a14432e"
+  },
+  "2:station": {
+    "sources": 34,
+    "sourcesSha": "76c9cacd120cb19a590592a89fac2ea972257d60379131491874fc001e274359",
+    "mapSha": "2e0ab79a675bb8b4fec9c39a126fe2c4ae443acc81a0d8e98d96adbe9a0cb378"
+  },
+  "2:yards": {
+    "sources": 19,
+    "sourcesSha": "3fe27e982d521f2625d401c19bfe11d476c46ab8a6becf73be9f7bb7c7c6a48a",
+    "mapSha": "8eccfae56bde30b8277fd3714ae4eada6f9a86c21409575756f3f5aa105d98d7"
+  },
+  "2:suburbs": {
+    "sources": 28,
+    "sourcesSha": "1e9b987d6367a121db61c0662aef5f847b9ce2ee5b7acc3d5b00194aadbb52e8",
+    "mapSha": "9b940c5bbdfae7a327e1249c471dab53ee609d138ad451562db99790344b7a15"
+  },
+  "3:strip": {
+    "sources": 66,
+    "sourcesSha": "b36e357ee8c5a578db11f56399cd713166e1a61c4309a0380bc067264834b06a",
+    "mapSha": "c4e0f791dc570c74da157fba479cc42d443ed81bae62c06830d5ce5fc425e85e"
+  },
+  "3:civic": {
+    "sources": 52,
+    "sourcesSha": "6393200b944f6f6e768b379d2a1a7023afa6bacf070e017c96aa318f9b27ad77",
+    "mapSha": "bb7c52395271988f7c2cfa6e689c68c5af6f9859336267c4f1caf53c22b78abd"
+  },
+  "3:underpass": {
+    "sources": 21,
+    "sourcesSha": "92e09f1c2317f30459e2219255f0532c0b31a5e6026270b090e94651ab2029f5",
+    "mapSha": "1bfacaedd85622833e92f9c8d87077d3a888435a2e7f7c2bafbf717f6f6ed7c4"
+  }
 }
