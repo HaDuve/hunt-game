@@ -54,6 +54,8 @@ export const spotted = run({
   '0%': { opacity: 0, transform: [{ scale: 0.6 }, { translateY: 0 }] }, '12%': { opacity: 1, transform: [{ scale: 1.12 }, { translateY: 0 }] },
   '22%': { transform: [{ scale: 1 }, { translateY: 0 }] }, '75%': { opacity: 1 }, '100%': { opacity: 0, transform: [{ scale: 1 }, { translateY: -8 }] },
 }, 1600, { ease: 'ease-out' });
+/** The same sign with reduced motion: it is there, then it fades. */
+export const spottedStill = run({ '0%': { opacity: 1 }, '80%': { opacity: 1 }, '100%': { opacity: 0 } }, 1600, { ease: 'ease-out' });
 /** A reward pop: snaps in, floats up, fades (decision 170). */
 export const popFloat = (ms = 1100) => run({ '0%': { opacity: 0, transform: [{ translateY: 8 }, { scale: 0.6 }] }, '14%': { opacity: 1, transform: [{ translateY: 0 }, { scale: 1.15 }] }, '26%': { transform: [{ translateY: -4 }, { scale: 1 }] }, '75%': { opacity: 1 }, '100%': { opacity: 0, transform: [{ translateY: -34 }, { scale: 1 }] } }, ms, { ease: 'ease-out' });
 export const flash = run({ '0%': { opacity: 0.95 }, '100%': { opacity: 0 } }, 700, { ease: 'ease-out' });

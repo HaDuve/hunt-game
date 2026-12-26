@@ -50,11 +50,10 @@ const RULES: Rule[] = localize([
   [/alarm panel calls it in/u, warn('ALARM')],
   [/^👣 Followed!/u, warn('FOLLOWED')],
   [/^📡 Ping in|trips an alarm\. The ping|traced the hack\. Ping in/u, warn('PING SOON')],
-  [/^🛡️/u, warn('HUNTER INCOMING')],
-  [/^👀 .*A hunter comes to check/u, warn('HUNTER CHECKING')],
-  [/^👁 They know what you're wearing/u, warn('LOOK KNOWN')],
+  [/^🛡️ .*arrives from next door/u, warn('BACKUP')],
+  [/^🛡️ A hunter tracked you/u, warn('TRACKED')],
+  [/^👀 .*A hunter comes to check/u, warn('COMING TO LOOK')],
   [/hunter questioned someone you met/u, warn('WITNESS TALKED')],
-  [/^⚡ .* unlocked /u, warn('HUNTER UPGRADED')],
   [/^🛸 A drone is up/u, warn('DRONE UP')],
   [/^🛸 The drone has you/u, warn('DRONE LOCK')],
   [/^⚡ Zapped/u, warn('ZAPPED')],
@@ -75,7 +74,7 @@ const RULES: Rule[] = localize([
 
   // ---- It worked. ----
   [/No longer a match|looking for someone else now|description they have is useless/u, good('OFF THEIR LIST', true)],
-  [/you look like a \w+ now/u, good('NEW LOOK')],
+  [/you look like a \w+ now/u, good('NEW OUTFIT')],
   [/Wanted level dropped|The heat is off/u, good('HEAT DOWN', true)],
   [/trail goes cold/u, good('TRAIL COLD', true)],
   [/They shrug and put the phone away|Just another customer now/u, good('IN THE CLEAR')],

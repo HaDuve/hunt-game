@@ -27,6 +27,8 @@ export type Pop = { id: number; text: string; icon?: string; tone: 'xp' | 'good'
 export const LADDER_MS = 2600;
 /** How long a world cue floats (ms): long enough to read a word or three; warnings and wins hold longer. */
 export const CUE_MS = { small: 1800, big: 2400 } as const;
+/** How long a headline card stays (anim.ts `beat`). */
+export const BEAT_MS = 2500;
 export const HIT_STOP_MS = 200, CLOSE_SLOW_MS = 650;
 /** `pips`: progress drawn as marks under the title (n of `of` done, the newest one lit) instead of spelt out. */
 export type Beat = { id: number; kind: string; meaning: Meaning; kicker: string; title: string; sub: string; hunter?: { app: unknown; nemesis: boolean; name: string }; pips?: { n: number; of: number } };
@@ -91,6 +93,8 @@ export class Presenter {
   private fxSeen = 0; private ladder = 0; private ladderAt = 0;
   /** A shard's hit-stop and a close call's slow beat (real ms): Game's time scale reads them. */
   hitStopUntil = 0; slowUntil = 0;
+  /** The escape card is up until then: nothing repeats beside it. */
+  private lostUntil = 0;
   private seenToast = new WeakSet<object>();
   private prev: Prev | null = null;
   private nextCooAt = 0; private flockSeen: { key: string; st: string } | null = null;
@@ -103,7 +107,7 @@ export class Presenter {
   reset() {
     this.bubbles = []; this.radio = null; this.saidAt.clear(); this.saysLater.clear();
     this.prev = null;
-    this.pops = []; this.fxSeen = 0; this.ladder = 0; this.hitStopUntil = 0; this.slowUntil = 0;
+    this.pops = []; this.fxSeen = 0; this.ladder = 0; this.hitStopUntil = 0; this.slowUntil = 0; this.lostUntil = 0;
     this.beat = null; this.fx = null; this.dayCard = null; this.dayPending = null; this.beatHeld = null;
   }
 
@@ -115,11 +119,10 @@ export class Presenter {
     this.alertbar = 0; this.fx = null; this.loccard = null; this.pops = [];
     this.bubbles = []; this.saysLater.clear();
   }
-  /** A hunter just spotted you: the alert bar, a sting and a buzz. */
+  /** A hunter just spotted you: the alert bar, a sting and a buzz. No flash: for that moment the picture is the hunter's. */
   spotted() {
     this.alertbar = this.host.nextId();
     this.snd.sting(); this.snd.buzz([40, 30, 80]);
-    this.pulseFx('spot');
   }
   /** Traffic (decision 188): every honk in your district sounds, the ones at you and the ones at someone else. */
   honk() {
@@ -316,12 +319,13 @@ export class Presenter {
       this.pulseFx('data'); this.snd.chime(p.clues >= need ? [523, 659, 784, 1047, 1319] : undefined); this.snd.buzz(50);
       this.hitStopUntil = now + HIT_STOP_MS; this.snd.boom(0.6);
     }
-    if (p.wanted > o.wanted) { this.beatCard('wanted', t('Heat rising'), t('WANTED {0}', '★'.repeat(p.wanted)), t('Sharper eyes, faster feet')); this.snd.slam(); this.pulseFx('spot'); this.snd.buzz([60, 40, 60]); }
+    // No card over the street you are running down: the new star pops in on the console (Hud.tsx), and you hear it land.
+    if (p.wanted > o.wanted) { this.snd.slam(); this.snd.buzz([60, 40, 60]); }
     // A ping that hit your decoy is good news: no red (hacking audit, 5).
     if (p.ping !== o.ping && p.ping && s.ping.last?.decoy) { this.pulseFx('good'); this.snd.radar(); this.snd.chime([784, 1175]); this.snd.buzz([15, 30, 15]); }
     else if (p.ping !== o.ping && p.ping) { this.pulseFx('ping'); this.snd.radar(); this.snd.buzz(30); }
     for (const e of s.log.slice(o.log)) {
-      if (e.kind === 'escaped') { const gr = e.grade === undefined ? '' : ['C', 'B', 'A', 'S'][e.grade]; this.beatCard('lost', gr ? t('Grade {0}', gr) : t('Out of sight'), t('LOST THEM'), `${e.mins ? t('{0} min on the run', e.mins) : ''}${e.near !== undefined ? t(' · {0} tiles at the closest', e.near) : ''}`); this.snd.chase(false); this.snd.relief(); if ((e.grade ?? 0) >= 2) this.snd.chime([659, 784, 988, 1319]); }
+      if (e.kind === 'escaped') { const gr = e.grade === undefined ? '' : ['C', 'B', 'A', 'S'][e.grade]; const xp = s.rpg?.fx.filter((x) => x.n > this.fxSeen && x.kind === 'grade').pop()?.v; this.beatCard('lost', gr ? (xp ? t('Grade {0} +{1}', gr, xp) : t('Grade {0}', gr)) : t('Out of sight'), t('LOST THEM'), e.mins ? t('{0} min on the run', e.mins) : ''); this.lostUntil = now + BEAT_MS; this.snd.chase(false); this.snd.relief(); if ((e.grade ?? 0) >= 2) this.snd.chime([659, 784, 988, 1319]); }
       if (e.kind === 'rival') {
         const left = (s.rivals ?? []).filter((x) => x.caught === null).length;
         this.beatCard('rival', t('Another hacker down'), e.text.split(' ')[0].toUpperCase() + ' CAUGHT', left ? t('{0} still out there · fewer to split the hunt', left) : t('You are the last one they hunt'));
@@ -377,11 +381,12 @@ export class Presenter {
       this.snd.heartbeat(1.2); this.snd.pickup(this.climb(now) + 4); this.snd.buzz([20, 70, 20]);
       this.pulseFx(e.text === 'perfect' ? 'gold' : 'good');
     }
-    if (e.kind === 'grade') { this.popAt(e, `${e.text} +${e.v}`, e.text === 'S' ? 'gold' : 'good', undefined, true); this.snd.buzz(e.text === 'S' ? [30, 40, 30, 40, 60] : 20); }
+    // The escape card says the grade and what it paid.
+    if (e.kind === 'grade') { this.snd.buzz(e.text === 'S' ? [30, 40, 30, 40, 60] : 20); }
     if (e.kind === 'level') {
       const ready = this.host.levelUp(e.v ?? this.host.s.rpg?.level ?? 1, e.text === 'bonus', now);
-      // The level-up screen takes it from here (decision 171). On a trip, behind a door, in a chat or a chase it waits: a pop says so.
-      if (!ready) { this.popAt(e, e.text === 'bonus' ? t('{0} PICK', CAT.skill.One.toUpperCase()) : t('LEVEL {0}', e.v), 'gold', 'star', true); this.pulseFx('gold'); this.snd.chime([523, 659, 784, 1047]); this.snd.buzz([20, 30, 50]); }
+      // The level-up screen takes it from here (decision 171). On a trip, behind a door, in a chat or a chase it waits: a pop says so, unless the escape card is up.
+      if (!ready) { if (now >= this.lostUntil) this.popAt(e, e.text === 'bonus' ? t('{0} PICK', CAT.skill.One.toUpperCase()) : t('LEVEL {0}', e.v), 'gold', 'star', true); this.pulseFx('gold'); this.snd.chime([523, 659, 784, 1047]); this.snd.buzz([20, 30, 50]); }
     }
     if (e.kind === 'loot') {
       const tier = e.tier ?? 0;

@@ -3665,10 +3665,13 @@ function runHunters(s: SimState, dt: number) {
       // Eyes on you again: whatever hunt was on is over, everyone back on the radio's live fix.
       if (s.hunt) { s.hunt = null; for (const o of huntersHere(s)) if (o.role) { o.role = undefined; if (o.mode === 'investigate') { o.target = { ...r.pos }; o.repathAt = 0; o.giveUpAt = Math.max(o.giveUpAt, s.t + RADIO.giveUp); } } }
       h.role = undefined;
-      if (h.tail) { h.tail = undefined; toast(s, '', h.pos, { kind: 'hunter', id: h.id }, t('📻 It\'s them! In pursuit!')); }
+      const tailed = !!h.tail;
+      h.tail = undefined;
       if (h.mode !== 'chase') {
         s.wanted = Math.min(3, s.wanted + 1);
-        toast(s, t('🚨 You\'ve been spotted! Wanted {0}', '★'.repeat(s.wanted)), h.pos, { kind: 'hunter', id: h.id }, rankOf(h) === ROOKIE ? rankLine(s, h, LINES.spot[0]) : r.look === 'hacker' ? t('📻 Hacker spotted!') : t('📻 Eyes on target!'));
+        toast(s, t('🚨 You\'ve been spotted! Wanted {0}', '★'.repeat(s.wanted)), h.pos, { kind: 'hunter', id: h.id }, t('There you are!'));
+        // The radio hears it too, for whoever listens in.
+        toast(s, '', h.pos, { kind: 'hunter', id: h.id }, tailed ? t('📻 It\'s them! In pursuit!') : rankOf(h) === ROOKIE ? rankLine(s, h, LINES.spot[0]) : r.look === 'hacker' ? t('📻 Hacker spotted!') : t('📻 Eyes on target!'));
         // Whatever you were doing is over: chats end, you're on the run.
         if (s.talk) endTalk(s);
         loseGoal(s, 'spotted');

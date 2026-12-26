@@ -358,7 +358,7 @@ const ACTING = new Map<string, PoseState>();
 export function actingPose(key: string, act: string | null, a: Anim, now: number): Float32Array | null {
   let ps = ACTING.get(key);
   if (!ps) { if (!act) return null; ACTING.set(key, (ps = poseState())); }
-  const P = drive(ps, act && clipFor('act', act), -1, now, a.moving > 0.3);
+  const P = drive(ps, act && (act === 'point' ? act : clipFor('act', act)), -1, now, a.moving > 0.3);
   if (!P && !act) ACTING.delete(key);
   return P;
 }

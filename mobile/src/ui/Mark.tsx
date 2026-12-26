@@ -20,7 +20,7 @@ import { PadGlyph, usePadPrompts } from './glyphs';
 import { Icon } from './Icon';
 import { A, FS, IC, RAW, T, font, r, u, useViewport } from './theme';
 import { useGame, useGameObj } from './useGame';
-import { PILL_BESIDE, clearOfMe, running } from '../game/pill';
+import { PILL_BESIDE, clearOfMe, dodge, meets, running, type Slot } from '../game/pill';
 
 export const SEEN_TONE: Record<Seen, string> = { cover: T.mint, neutral: PAL.cream, odd: T.warn, crime: T.danger };
 const SIZE = 44, R = 20, L = 2 * Math.PI * R;
@@ -160,23 +160,24 @@ const rightClick = (act: () => void) => (Platform.OS === 'web' ? { onContextMenu
 /** Pinned to its thing over the moving city. */
 export function CityMark(p: Plates) { return useShown() ? <Pinned {...p} /> : null; }
 /** `plates`: the console's two corner plates on a wide screen (screen points): how far each reaches in, and down. */
-type Plates = { width: number; plates?: { w: number; h: number } | null };
-function Pinned({ width, plates }: Plates) {
+type Plates = { width: number; /** Where the top bar ends. */ hud: number; plates?: { w: number; h: number } | null };
+function Pinned({ width, hud, plates }: Plates) {
   const g = useGameObj();
   const m = useGame((x) => { const k = x.shown(); return k ? { ...viewOf(k), hover: !!k.hover, full: x.pillFull(k), runsNow: running(k) } : null; });
   const [held, setHeld] = useState(false), beside = useViewport().height < PILL_BESIDE;
-  const [at, setAt] = useState<{ x: number; y: number; below?: boolean; tail?: number; /** You on screen. */ me: Box; beside: boolean } | null>(null);
+  const [at, setAt] = useState<{ x: number; y: number; below?: boolean; tail?: number; /** You on screen. */ me: Box; beside: boolean; hunters: Box[]; /** "Spotted! Run!" is up. */ sign: boolean } | null>(null);
+  const slot = useRef<Slot>('home');
   const [box, setBox] = useState({ w: 0, h: 0 });
   // A new thing's pill starts let go: the old one left without its "hover out".
   const id = m?.id;
-  useEffect(() => setHeld(false), [id]);
+  useEffect(() => { setHeld(false); slot.current = 'home'; }, [id]);
   // The city moves under it every frame; nothing re-renders while it stands still.
   useEffect(() => {
     let raf = 0, was = '';
     const tick = () => {
       raf = requestAnimationFrame(tick);
-      const k = g.shown(), p = k && g.markAt(k), c = g.dayCardBox, me = g.meBox(), by = !!k && !p?.below && (running(k) || (beside && !k.hover)), key = p ? `${Math.round(p.x)},${Math.round(p.y)},${p.below ? 1 : 0},${Math.round(p.tail ?? p.x)},${c ? `${c.w},${c.bottom}` : ''},${Math.round(me.x)},${Math.round(me.y)},${by ? 1 : 0}` : '';
-      if (key !== was) { was = key; setAt(p && { ...p, me, beside: by }); }
+      const k = g.shown(), p = k && g.markAt(k), c = g.dayCardBox, me = g.meBox(), by = !!k && !p?.below && (running(k) || (beside && !k.hover)), hunters = p ? g.hunterBoxes() : [], sign = g.signUp(), spot = (b: Box) => `${Math.round(b.x / 4)},${Math.round(b.y / 4)}`, key = p ? `${Math.round(p.x)},${Math.round(p.y)},${p.below ? 1 : 0},${Math.round(p.tail ?? p.x)},${c ? `${c.w},${c.bottom}` : ''},${Math.round(me.x)},${Math.round(me.y)},${by ? 1 : 0},${hunters.map(spot).join(';')},${sign ? 1 : 0}` : '';
+      if (key !== was) { was = key; setAt(p && { ...p, me, beside: by, hunters, sign }); }
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
@@ -205,17 +206,24 @@ function Pinned({ width, plates }: Plates) {
   const top = under && !lo && (x0 - box.w / 2 < plates.w + edge || x0 + box.w / 2 > width - plates.w - edge) ? plates.h + edge : topAt;
   // The new-day card and the pill are both to be read: the pill moves beside the card, or waits until it has gone.
   const left = besideCard({ x: xk - box.w / 2, y: top, w: box.w, h: box.h }, g.dayCardBox, width, edge);
-  const x = left === null ? xk : left + box.w / 2, seen = !!box.w && left !== null;
-  if (seen) cover.current = { x: x - box.w / 2, y: top, w: box.w, h: box.h };
+  // A hunter with a sign is never under it: it stands aside, or waits (chase audit, problem 2).
+  const unit = g.view.tw / 64, room = { x: edge, y: Math.max(v.top, plates ? plates.h : 0) + edge, w: width - 2 * edge, h: v.bottom - Math.max(v.top, plates ? plates.h : 0) - 2 * edge };
+  const spot = left === null || !at.hunters.length ? null : dodge({ x: left, y: top, w: box.w, h: box.h }, at.hunters, you, { x: at.x, under: at.y + 44 * unit }, room, edge, slot.current);
+  if (spot) slot.current = spot.slot;
+  const alarm = at.sign && meets({ x: spot ? spot.x : left ?? xk, y: spot ? spot.y : top, w: box.w, h: box.h }, { x: width / 2 - u(155), y: hud, w: u(310), h: u(66) }, 0);
+  // Under the "Spotted! Run!" sign it waits too, until the sign has gone.
+  const aside = !!spot && spot.slot !== 'home', hidden = left === null || alarm || (at.hunters.length > 0 && !spot);
+  const x = hidden ? xk : (spot ? spot.x : left) + box.w / 2, py = spot ? spot.y : top, seen = !!box.w && !hidden;
+  if (seen) cover.current = { x: x - box.w / 2, y: py, w: box.w, h: box.h };
   const to = at.tail ?? at.x, tx = Math.max(x - box.w / 2 + u(at.tail === undefined ? 24 : 14), Math.min(x + box.w / 2 - u(at.tail === undefined ? 24 : 14), to));
   // Over what the mouse points at it only tells: the mouse goes on to the city under it (or the mark would vanish under it).
   const small = m.runsNow || (!m.full && !held);
-  const touch = m.hover || left === null ? 'none' : 'box-none', press = () => { if (!g.takeShown()) g.act(); };
+  const touch = m.hover || hidden ? 'none' : 'box-none', press = () => { if (!g.takeShown()) g.act(); };
   return (
     <View pointerEvents={touch} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
-      <View pointerEvents="none" style={{ position: 'absolute', left: tx - u(1.5), top: at.below ? y : y - tail, width: u(3), height: tail, borderRadius: u(2), backgroundColor: SEEN_TONE[m.seen], opacity: seen && !moved && (at.tail !== undefined || Math.abs(at.x - x) <= box.w / 2) ? 1 : 0 }} />
+      <View pointerEvents="none" style={{ position: 'absolute', left: tx - u(1.5), top: at.below ? y : y - tail, width: u(3), height: tail, borderRadius: u(2), backgroundColor: SEEN_TONE[m.seen], opacity: seen && !moved && !aside && (at.tail !== undefined || Math.abs(at.x - x) <= box.w / 2) ? 1 : 0 }} />
       <View pointerEvents={touch} {...rightClick(() => g.tap(at.x, at.y, 'interact'))} onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; if (Math.abs(w - box.w) > 0.5 || Math.abs(h - box.h) > 0.5) setBox({ w, h }); }}
-        style={[{ position: 'absolute', left: x - box.w / 2, top, maxWidth: Math.min(width - edge * 2, u(330)), minWidth: at.tail === undefined || small ? undefined : u(245), opacity: seen ? 1 : 0 }, Platform.OS === 'web' ? ({ width: 'max-content' } as never) : null]}>
+        style={[{ position: 'absolute', left: x - box.w / 2, top: py, maxWidth: Math.min(width - edge * 2, u(330)), minWidth: at.tail === undefined || small ? undefined : u(245), opacity: seen ? 1 : 0 }, Platform.OS === 'web' ? ({ width: 'max-content' } as never) : null]}>
         <MarkRow m={m} small={small} onHold={setHeld} onPress={press} onUp={() => g.getUp()} />
       </View>
     </View>

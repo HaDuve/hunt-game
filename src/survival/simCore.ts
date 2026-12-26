@@ -153,6 +153,17 @@ export const goTo = (g: Grid, m: Mover, to: Pos) => { m.path = g.path(m.pos, g.n
 export const inRestroom = (s: SimState) => s.runner.idle?.verb === 'restroom';
 export const runnerHidden = (s: SimState) => s.runner.sleep?.quality === 'couch' || s.runner.hiding || inRestroom(s) || !!s.travel || s.onboard?.phase === 'drive';
 export const inChase = (s: SimState) => s.hunters.some((h) => h.district === s.d && h.mode === 'chase');
+/** The one answer to "are they still after me?": a hunter has you in sight, one hunts you but can't see you, one is getting
+ *  suspicious, or nobody is after you. While any hunter here chases it is never `safe`, whatever their suspicion says. */
+export type Threat = 'hunted' | 'dodging' | 'watched' | 'safe';
+export function threat(s: SimState): Threat {
+  let top: Threat = 'safe';
+  for (const h of s.hunters) {
+    if (h.district !== s.d) continue;
+    if (h.mode === 'chase') { if (h.saw) return 'hunted'; top = 'dodging'; } else if (h.suspicion >= 50 && top === 'safe') top = 'watched';
+  }
+  return top;
+}
 /** Bedtime (22:00–07:00): people walk to their own door and go in. Inside they can't be seen, met, or questioned. */
 export const bedtime = (tm: number) => { const h = hour(tm); return h >= 22 || h < 7; };
 /** At work: whoever runs a room is at their post, and not in bed, for as long as it says (decision 223). */
