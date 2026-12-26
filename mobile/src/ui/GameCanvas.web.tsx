@@ -33,7 +33,7 @@ export default function GameCanvas({ width, height }: { width: number; height: n
     let raf = 0, f = NONE, last = performance.now(), css = '';
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
-      if (!g.frame(now)) return;
+      if (!g.frame(now) || !g.worldDue(now)) return;
       const ft = filterTarget(g.flags);
       f = stepFilter(f, ft.to, ft.secs, now - last); last = now;
       const want = cssFilter(f);

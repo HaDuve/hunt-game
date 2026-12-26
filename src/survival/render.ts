@@ -3,6 +3,7 @@
 // Original art: flat-shaded boxes and simple vector figures, no sprites.
 import { CITY, District, EDGE, GATES, LOOKS, Look as BlockLook, OUTWARD, Side, onStreetLine, roadAxis } from './city';
 import { Cell, Pos, SCALE, cellOf, doorFacing, openSides, roomAt } from './world';
+import { easeSight, sightMap, type RoomBox } from './sight';
 import { spotToCell } from './gpsPin';
 import { fenceLinks as fenceRuns, GATE_POLE, gatePosts, gateRunsNS, hash, isHedge as hedgeAt, junkCell, parkClutter, treesAt, wallJunk } from './props';
 import { Appearance } from './meta';
@@ -112,6 +113,8 @@ const freshState = () => ({
   atlasHeads: [] as HeadEntry[],
   scene3: null as Scene3D | null,
   fogBuf: null as Uint8Array | null,
+  /** Light where you can see (sight.ts): what it should be, what shows now (eased), and which tile it was worked out for. */
+  sightWant: null as Uint8Array | null, sightBuf: null as Uint8Array | null, sightKey: '', sightRev: 0,
   fogKey: '',
   // Plain data caches.
   styleCache: new Map<string, BldStyle>(),
@@ -127,7 +130,7 @@ const RESETS: Record<'run' | 'layer' | '3d', readonly (keyof RenderState)[]> = {
   /** A new run: forget everything but how the app set the renderer up. */
   run: (Object.keys(RS) as (keyof RenderState)[]).filter((k) => !CONFIG.includes(k)),
   /** A new layer factory: every layer made by the old one goes. */
-  layer: ['rimA', 'rimB', 'ghostCache', 'shadeLayer', 'lidLayer', 'shadeSig', 'atlas', 'atlasWho', 'atlasAt', 'atlasHeads', 'scene3', 'fogBuf', 'fogKey'],
+  layer: ['rimA', 'rimB', 'ghostCache', 'shadeLayer', 'lidLayer', 'shadeSig', 'atlas', 'atlasWho', 'atlasAt', 'atlasHeads', 'scene3', 'fogBuf', 'fogKey', 'sightWant', 'sightBuf', 'sightKey'],
   /** A new 3D renderer (or none): the figure atlas, the scene and the wall fades. */
   '3d': ['atlas', 'scene3', 'wallF', 'wallN'],
 };
@@ -142,7 +145,7 @@ const PING_POSE: Anim = { x: 0, y: 0, phase: 0, face: 1, moving: 0 };
 
 
 /** Camera: `cam` (cell units) is drawn at screen (w/2, cy). `top`/`bottom` are the HUD-free band of the screen. */
-export type View = { /** The title's rainy night street (#62, titleScene.ts): rain, night and hour are forced, the sim clock is not. */ scene?: TitleScene; /** 0..1: the catch's cold grey grade (decision 163). */ caught?: number; w: number; h: number; tw: number; cam: Pos; cy: number; top: number; bottom: number; /** false: no off-screen edge arrows (cover screens). */ marks?: boolean;
+export type View = { /** The close camera's dark (decision 216): 0..1 how dark it is out of your sight, and the room you're in, 0..1 lit alone. */ dark?: number; room?: RoomBox | null; roomK?: number; /** The title's rainy night street (#62, titleScene.ts): rain, night and hour are forced, the sim clock is not. */ scene?: TitleScene; /** 0..1: the catch's cold grey grade (decision 163). */ caught?: number; w: number; h: number; tw: number; cam: Pos; cy: number; top: number; bottom: number; /** false: no off-screen edge arrows (cover screens). */ marks?: boolean;
   /** Reduced motion is on: effects fade instead of moving (the smoke bomb's cloud keeps still, decision 175). */ calm?: boolean;
   /** The crew's hideout (decision 159): the world renders the server room set instead of the district. Cells, origin at the spot inside the door. */
   stage?: { ox: number; oz: number; frame: StageShot; door: number; /** Which near wall the door frame stands in (story.ts doorSide). */ side?: DoorSide;
@@ -1751,6 +1754,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   }
   // Fog of war: what you can see, as a small texture the 3D renderer smooths over the ground.
   fog3(s, g, vis);
+  sight3(s, g, vis, dtMs, v.dark ?? 0);
   if (!lid && !s.travel) gpsGround(ctx, v, s, now, L);
 
   // People.
@@ -1763,7 +1767,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     if (L) { sig.shardCase(L, cc, fa, now, hash(c.at.x, c.at.y, 5)); continue; }
     sprites.push({ depth: cc.x + cc.y, draw: () => { ctx.save(); ctx.globalAlpha = fa; deadDrop(ctx, toScreen(v, cc.x, cc.y), scale, now, hash(c.at.x, c.at.y, 5)); ctx.restore(); } });
   }
-  // The one bag waiting on a laundromat's floor (decision 216).
+  // The one bag waiting on a laundromat's floor (decision 218).
   if (L && !s.travel) for (const q of bagSpots(s)) if (inLid(q.bag)) {
     const cc = tileToCell(q.bag), fa = fadeOf(`l${s.d}:${q.site}`, seen(q.bag), now, dtMs);
     if (fa > 0.02) sig.laundryBag(L, cc, q.owner, fa);
@@ -2076,8 +2080,10 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   }
   // The chase and the stares redden and warm the edges in the last pass, instead of a full-screen gradient on the canvas.
   RS.R3!.danger = L ? huntK * 0.5 : 0;
+  const sightAt = tileToCell(anims.get('runner') ?? me.pos);
   RS.R3!.frame(scene3D(d), {
     w: v.w, h: v.h, tw: v.tw, camX: v.cam.x, camY: v.cam.y, cy: v.cy, nightK, blackout: RS.blackoutNow, caught: v.caught, now, dt: dtMs, figs: dollhouse() ? shadows3(v, people) : atlas3(v, people), people: dollhouse() ? inFrame(v, people) : undefined, fog: RS.fogBuf, fogKey: RS.fogKey,
+    sight: RS.sightBuf && !s.travel ? { map: RS.sightBuf, rev: RS.sightRev, x: sightAt.x, y: sightAt.y, dark: v.dark ?? 0, room: v.room ?? null, roomK: v.roomK ?? 0 } : null,
     binLid: RS.binOpen ? { ...RS.binOpen, lift: PEEK_ANIM.lift } : null,
     walls: RS.wallN, kind: d.kind, smoke, calm: !!v.calm, vehicles: vehs3, vans, more, ...(v.scene ? { wet: v.scene.wet, rain: v.scene.rain } : weatherAt(s.t)), hour: v.scene ? v.scene.hour : (s.t / 60) % 24,
   });
@@ -2090,8 +2096,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   if (up && !s.travel && !r.stun) heatMeter(ctx, v, lifted(v, tileToCell(me.pos), me.h), roofHeat(s), now, !!L);
   if (!L && r.stun && !s.travel) { const p = lifted(v, tileToCell(me.pos), me.h); stunSparks(ctx, p, v.tw / 64, now); }
   if (lid) lid.draw(ctx, v);
-  // Vision: the world beyond what you can see fades into dusk.
-  if (!s.travel) {
+  // Vision: the world beyond what you can see fades into dusk (the close camera's own dark, sight.ts, takes over from it).
+  const dusk = 0.5 * (1 - Math.max(v.dark ?? 0, v.roomK ?? 0));
+  if (!s.travel && dusk > 0.01) {
     const c = tileToCell(glide(r)), p = toScreen(v, c.x, c.y);
     const R = (40 / SCALE) * v.tw / Math.SQRT2;
     ctx.save();
@@ -2099,7 +2106,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     ctx.scale(1, 0.5);
     const grd = ctx.createRadialGradient(0, 0, R * 0.75, 0, 0, R * 1.25);
     grd.addColorStop(0, 'rgba(8,12,26,0)');
-    grd.addColorStop(1, 'rgba(8,12,26,0.5)');
+    grd.addColorStop(1, `rgba(8,12,26,${dusk.toFixed(3)})`);
     ctx.fillStyle = grd;
     ctx.fillRect(-v.w * 3, -v.h * 6, v.w * 6, v.h * 12);
     ctx.restore();
@@ -2358,6 +2365,19 @@ function fog3(s: SimState, g: ReturnType<typeof grid>, vis: { has(k: number): bo
       const x = i >> 1, y = j >> 1, c = g.rows[y][x];
       RS.fogBuf[j * W + i] = c === '#' || c === 'f' || vis.has(g.key({ x: Math.floor((x + (i & 1 ? 0.75 : 0.25)) * SCALE), y: Math.floor((y + (j & 1 ? 0.75 : 0.25)) * SCALE) })) ? 255 : 0;
     }
+}
+/** The light where you can see (sight.ts), followed smoothly as you walk; a new district or a first look starts settled. */
+function sight3(s: SimState, g: ReturnType<typeof grid>, vis: { has(k: number): boolean }, dt: number, dark: number) {
+  const n = g.CW * g.CH * 4, k = RS.fogKey, fresh = RS.sightBuf?.length !== n || RS.sightKey.split('|')[0] !== k.split('|')[0] || dark < 0.02;
+  if (RS.sightWant?.length !== n) RS.sightWant = new Uint8Array(n);
+  if (fresh && RS.sightBuf?.length !== n) RS.sightBuf = new Uint8Array(n);
+  if (RS.sightKey !== k) {
+    RS.sightKey = k;
+    const tile = (i: number, j: number) => ({ x: Math.floor(((i + 0.5) / 2) * SCALE), y: Math.floor(((j + 0.5) / 2) * SCALE) });
+    sightMap(g.rows, (i, j) => vis.has(g.key(tile(i, j))), tileToCell(s.runner.pos), RS.sightWant!, (i, j) => g.blocksSight(tile(i, j)));
+    if (fresh) { RS.sightBuf!.set(RS.sightWant!); RS.sightRev++; }
+  }
+  if (easeSight(RS.sightBuf!, RS.sightWant!, dt)) RS.sightRev++;
 }
 /** The danger red as `r,g,b` for rgba() strings. */
 const dangerRGB = [1, 3, 5].map((i) => parseInt(NEON.danger.slice(i, i + 2), 16)).join(',');

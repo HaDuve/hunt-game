@@ -18,6 +18,7 @@ import { TWIST_MS } from '../ui/ending';
 import { SKILLS } from '../../../src/survival/ranks';
 import { Appearance, Escapee, HOODS, Meta, NemesisRec, Reward, RunSetup, Settled, addHelp, claim, cleanAlias, finalePending, newAlias, newGamePlus, planRun, rivalCrew, settle, typingAlias } from '../../../src/survival/meta';
 import { Cell, INDOOR, Pos, SCALE, cellOf, dist } from '../../../src/survival/world';
+import { roomBox, type RoomBox } from '../../../src/survival/sight';
 import { islandAt, storeysAt } from '../../../src/survival/roofs';
 import { bagSpots } from '../../../src/survival/laundry';
 import { type HitObj, type ObjRef, OBJECT_SPOTS, bagObject, belongs, clueObject, findObject, objectAt, objectsFor, refOf, silhouette, staticObjects } from '../../../src/survival/hit';
@@ -77,6 +78,10 @@ export type Clock = { now: () => number; setTimeout: (f: () => void, ms: number)
 export const ZOOMS = [1.4, 1.4 * 1.3, 1.4 * 1.3 * 1.3];
 /** How much closer the camera sits during a chase. */
 export const CHASE_ZOOM = 1.25;
+/** The close camera (decision 216), on top of the zoom step: `street` most of the time, `roof` the overview you climb for,
+ *  `wide` for the opening, the ending and the title. `room`: how much of the width, or of the free height, a room takes.
+ *  `ms`: how fast the camera and the dark follow. */
+export const CLOSE = { street: 1.55, roof: 0.75, wide: 1, room: 0.77, roomTall: 0.62, ms: 420 };
 /** Cinematic zoom (decision 78). */
 export const CINE = { start: 0.2, end: 2.4, ms: 2600 };
 export const DEPLOY = { lineup: 2100, step: 380, first: 700 };
@@ -490,7 +495,37 @@ export class Game {
     if (Math.abs(want - this.engageZ) < 0.002) this.engageZ = want;
     return this.engageZ;
   }
-  private tw(now: number) { const e = this.engageZoom(now), c = this.chaseZoom(now); return baseTw(this.view.w, this.view.h) * ZOOMS[this.zoom % ZOOMS.length] * this.cineZoom(now) * Math.max(e, c); }
+  /** How close the camera sits (log of CLOSE), how dark the street out of sight is, and how much the room you're in is lit alone. */
+  private near = 0; private dark = 0; private roomK = 0; private room: RoomBox | null = null;
+  private closeAt = 0;
+  /** The room you're in: a place with a door, or the home you're staying at. Not on its roof, and not while a trip or a shot plays. */
+  private roomNow(): RoomBox | null {
+    const s = this.s, r = s.runner;
+    if (!this.started || s.result || s.travel || s.onboard || this.breakout || r.z || runnerLevel(s).h) return null;
+    if (s.stay) { const h = s.stay.house; return { x0: h.x, y0: h.y, x1: h.x + 1, y1: h.y + 1 }; }
+    const c = tileToCell(r.pos);
+    return roomBox(grid(s).rows, Math.floor(c.x), Math.floor(c.y));
+  }
+  private closeCam(now: number) {
+    const dt = Math.min(100, Math.max(0, now - this.closeAt)); this.closeAt = now;
+    const s = this.s, play = this.started && !s.result && !this.breakout, up = play && runnerLevel(s).h > 0, shot = !!this.departFx || !!this.arriveFx || !!s.travel, wide = this.overview?.phase === 'out';
+    const room = this.roomNow(), k = 1 - Math.exp(-dt / CLOSE.ms), to = (a: number, b: number) => { const n = a + (b - a) * k; return Math.abs(b - n) < 0.002 ? b : n; };
+    if (room) this.room = room;
+    this.near = to(this.near, Math.log(!play ? CLOSE.wide : up ? CLOSE.roof : CLOSE.street));
+    this.dark = to(this.dark, play && !up && !shot && !wide ? 1 : 0);
+    this.roomK = to(this.roomK, room && !wide ? 1 : 0);
+    if (!this.roomK) this.room = null;
+    // A dumpster has its own dark (decision 173), and so does a trip's map.
+    const own = s.runner.hiding || s.travel ? 0 : 1;
+    this.view.dark = this.dark * own; this.view.room = this.room; this.view.roomK = this.roomK * own;
+  }
+  private tw(now: number) {
+    this.closeCam(now);
+    const v = this.view, e = this.engageZoom(now), c = this.chaseZoom(now), street = baseTw(v.w, v.h) * ZOOMS[this.zoom % ZOOMS.length] * Math.exp(this.near) * this.cineZoom(now) * Math.max(e, c);
+    if (!this.roomK) return street;
+    const fit = Math.min(v.w * CLOSE.room, (this.layout.bottom - this.layout.top) * CLOSE.roomTall);
+    return Math.exp(Math.log(street) + (Math.log(fit) - Math.log(street)) * this.roomK);
+  }
   /** The mouse over the city (web): what's under it, and whether it can be acted on from here. */
   private hoverPt: { x: number; y: number } | null = null;
   private hoverHit(): ({ kind: 'npc'; id: number } | { kind: 'hunter'; id: number } | { kind: 'rival'; id: number } | { kind: 'spot'; p: Pos; spot: string; obj?: HitObj }) & { reach: boolean } | null {
@@ -2085,6 +2120,16 @@ export class Game {
     const still = !this.tip && this.onHold();
     return still ? 60 : 120;
   }
+  /** Screens whose own full-size backdrop hides the city (Covers.tsx CoverScroll and Lineup, DollScene.tsx). */
+  private static readonly COVERED: readonly Screen[] = ['slots', 'brief', 'deploy', 'result', 'finale', 'spoils'];
+  private worldAt = -Infinity; private worldOf: Screen | null = null;
+  /** Should the host draw the city on this frame? Behind a cover nobody sees it: a few times a second is enough to have the next
+   *  district built and the picture fresh when the cover goes. The frame a screen changes always draws. */
+  worldDue(now: number): boolean {
+    if (this.screen === this.worldOf && Game.COVERED.includes(this.screen) && now - this.worldAt < 200) return false;
+    this.worldAt = now; this.worldOf = this.screen;
+    return true;
+  }
   /** Advances the game. Returns false when this display frame should be skipped (frame pacing). */
   frame(now: number): boolean {
     this.frameNow = now;
@@ -2206,6 +2251,12 @@ export class Game {
     const target = tileToCell(s.travel && !leaving ? s.travel.at : lv && lv.pos !== s.runner.pos ? lv.pos : glide(s.runner));
     // Up on the roofs (decision 174) the camera rises with you: a storey is 0.2 tiles up the screen, 0.4 cells back on both axes.
     if (lv?.h) { target.x -= 0.4 * lv.h; target.y -= 0.4 * lv.h; }
+    // Indoors the camera settles on the room, a little toward its door, instead of on you.
+    if (this.room && this.roomNow()) {
+      const q = this.room, rows = grid(s).rows, door = (x: number, y: number) => rows[y]?.[x] === 'd', near = door(q.x0, q.y0) ? 1 : door(q.x1 - 1, q.y1 - 1) ? -1 : 0;
+      const wide = q.x1 - q.x0 > 1 ? 1 : 0, tall = q.y1 - q.y0 > 1 ? 1 : 0, off = 0.22 * near;
+      target.x = (q.x0 + q.x1) / 2 + off * wide; target.y = (q.y0 + q.y1) / 2 + off * tall;
+    }
     if (!this.started) {
       target.x += Math.sin(now / 9000) * 4.5; target.y += Math.cos(now / 11000) * 3.5;
       if (!this.cine) this.cineVal += (0.5 - this.cineVal) * Math.min(1, dtMs / 900);
