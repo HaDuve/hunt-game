@@ -87,3 +87,12 @@ export const CROWD = {
   monk: pair('robeF', 'robeM', { gear: monk, top: [['#e0a030', '#d88a2a'], 0.95], trim: ['#9a2a2a'] }),
   brawler: pair('tankF', 'sleevesM', { gear: brawler, top: [['#7a9a4a', '#a8584a'], 0.85], trim: ['#c23a34'] }),
 } as const satisfies Record<string, Pair>;
+/** Guests of a room: the same people with their bags, helmets and boxes left at the door. */
+export const GUESTS = {
+  guestCoat: pair('suitF', 'suitM', { top: [COATS, 0.85], legs: [JEANS, 0.5] }),
+  guestHood: pair('hoodieF', 'track', { top: [SHIRTS, 0.85], trim: [SHIRTS] }),
+  guestTee: pair('longF', 'teeM', { top: [SHIRTS, 0.85], trim: [SHIRTS] }),
+  guestBare: pair('tankF', 'sleevesM', { top: [SHIRTS, 0.85], trim: [COATS] }),
+} as const satisfies Record<string, Pair>;
+/** What a guest wears, from the look they rolled. */
+export const guestOf = (a: { skin: number; hair: number; len: number }) => { const k = Object.keys(GUESTS) as (keyof typeof GUESTS)[]; return k[(a.skin * 7 + a.hair * 5 + a.len * 2) % k.length]; };

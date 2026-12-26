@@ -85,9 +85,10 @@ export const ZOOMS = [1.4, 1.4 * 1.3, 1.4 * 1.3 * 1.3];
 /** How much closer the camera sits during a chase. */
 export const CHASE_ZOOM = 1.25;
 /** The close camera (decision 216), on top of the zoom step: `street` most of the time, `roof` the overview you climb for,
- *  `wide` for the opening, the ending and the title. `room`: how much of the width, or of the free height, a room takes.
+ *  `wide` for the opening, the ending and the title. `room`: a cell's width in a room, as a share of the screen's:
+ *  a room and its front are drawn 1.5 cells wide, so 0.6 fills 0.9 of a phone. `roomTall`: the same against the free height.
  *  `ms`: how fast the camera and the dark follow. */
-export const CLOSE = { street: 1.55, roof: 0.75, wide: 1, room: 0.77, roomTall: 0.62, ms: 420 };
+export const CLOSE = { street: 1.55, roof: 0.75, wide: 1, room: 0.6, roomTall: 0.62, ms: 420 };
 /** Cinematic zoom (decision 78). */
 export const CINE = { start: 0.2, end: 2.4, ms: 2600 };
 export const DEPLOY = { lineup: 2100, step: 380, first: 700 };
@@ -540,6 +541,7 @@ export class Game {
     // A dumpster has its own dark (decision 173), and so does a trip's map.
     const own = (s.runner.hiding && !s.scout) || s.travel ? 0 : 1;
     this.view.dark = this.dark * own; this.view.room = this.room; this.view.roomK = this.roomK * own;
+    const on = this.roomK ? this.mark(now)?.on : null; this.view.pick = on?.kind === 'spot' ? on.ref?.piece ?? null : null;
   }
   private tw(now: number) {
     this.closeCam(now);

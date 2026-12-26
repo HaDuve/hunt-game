@@ -1749,9 +1749,17 @@ function thinkLess(s: SimState, illegal: boolean) {
 const onlookers = (s: SimState) => s.npcs.filter((n) => !npcInBed(s, n) && !gawking(s, n) && !n.loyal && dist(n.pos, s.runner.pos) < 20 && eyesOn(s, n.pos)).sort((a, b) => dist(a.pos, s.runner.pos) - dist(b.pos, s.runner.pos));
 /** The one who would report a crime you commit here and now, or null: nobody looks, or nobody dares to call. */
 export const crimeWitness = (s: SimState): Npc | null => (unreported(s) || runnerHidden(s) ? null : onlookers(s)[0] ?? null);
+/** Places whose keeper has a name of their own: inside a sentence, and at its start. */
+const TRADE: Partial<Record<PlaceKind, readonly [() => string, () => string]>> = {
+  club: [() => t('the bartender'), () => t('The bartender')], lobbyBar: [() => t('the bartender'), () => t('The bartender')],
+  bakery: [() => t('the baker'), () => t('The baker')], foodHall: [() => t('the cook'), () => t('The cook')], courthouse: [() => t('the judge'), () => t('The judge')],
+};
 /** What to call somebody in a line on the screen: a contact by name, everybody else by what they are here. `mid`: inside a sentence. */
 export const whoIs = (n: Npc, mid = false): string => {
   if (n.contact) return n.name;
+  // Whoever runs a room goes by what the place makes of them: the same job is a bartender in a club and a baker in a bakery.
+  const own = n.staff && n.app.work ? TRADE[n.app.work as PlaceKind] : undefined;
+  if (own) return mid ? own[0]() : own[1]();
   const k = n.fixer ? 'fixer' : n.staff ? n.staff.job : n.role;
   return (mid ? { fixer: t('the fixer'), barista: t('the barista'), server: t('the waiter'), clerk: t('the clerk'), attendant: t('the attendant'), librarian: t('the librarian'), lecturer: t('the lecturer'), volunteer: t('the volunteer'), worker: t('the clerk'), cleaner: t('the cleaner'), visitor: t('the tourist'), local: t('the local') }
     : { fixer: t('The fixer'), barista: t('The barista'), server: t('The waiter'), clerk: t('The clerk'), attendant: t('The attendant'), librarian: t('The librarian'), lecturer: t('The lecturer'), volunteer: t('The volunteer'), worker: t('The clerk'), cleaner: t('The cleaner'), visitor: t('The tourist'), local: t('The local') })[k];
@@ -2808,7 +2816,7 @@ export function parkedCar(s: SimState, from: Pos): Pos {
 }
 
 /** Whoever would bring you a cup at this café spot right now. Not every table has somebody serving near it. */
-const waiterAt = (s: SimState, spot: SpotKind, at: Pos) => staffNear(s, spot === 'cafeIn' ? 'barista' : 'server', at) ?? staffNear(s, 'barista', at);
+export const waiterAt = (s: SimState, spot: SpotKind, at: Pos) => staffNear(s, spot === 'cafeIn' ? 'barista' : 'server', at) ?? staffNear(s, 'barista', at);
 /** Would sitting down here get you a cup of water: somebody serves, and it isn't your second in two hours? The mark
  *  promises water by this same rule. */
 export const cupComing = (s: SimState, spot: SpotKind, at: Pos) => spotWait(s, 'order', at).wait <= 0 && !!waiterAt(s, spot, at);

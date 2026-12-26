@@ -53,8 +53,21 @@ export function easeSight(cur: Uint8Array, want: Uint8Array, dt: number): boolea
   return moved;
 }
 
-/** GLSL `sightLight(p)`: how much light is left at world point `p` (y up, cells). Needs a `uniform vec2 uGrid` before it, and uSight, uEye, uRoom, uRoomK (render3d.ts U). */
+/** Whether a point stands between the camera and the room you are in, so it would cover the room (indoor audit). The camera is
+ *  orthographic, so the way to it is a constant. `pad`: how far the thing reaches round its point. GLSL: `overRoom(p)`. */
+export const overRoom = (r: RoomBox, x: number, y: number, z: number, pad = 0) => {
+  const D = 0.61237, into = Math.max((x - r.x1 - pad) / D, (y - 0.42 - pad) / 0.5, (z - r.y1 - pad) / D), out = Math.min((x - r.x0 + pad) / D, (y + pad) / 0.5, (z - r.y0 + pad) / D);
+  return into > 0.004 && out > into + 0.03;
+};
+
+/** GLSL `overRoom(p)`, 1 for a pixel that would cover the room you are in, and `sightLight(p)`: how much light is left at world point `p` (y up, cells). Needs a `uniform vec2 uGrid` before it, and uSight, uEye, uRoom, uRoomK (render3d.ts U). */
 export const SIGHT_GLSL = `uniform sampler2D uSight; uniform vec3 uEye; uniform vec4 uRoom; uniform float uRoomK;
+  float overRoom(vec3 p) {
+    if (uRoomK <= 0.5) return 0.0;
+    vec3 d = vec3(0.61237, 0.5, 0.61237), a = (p - vec3(uRoom.z, 0.42, uRoom.w)) / d, b = (p - vec3(uRoom.x, 0.0, uRoom.y)) / d;
+    float into = max(a.x, max(a.y, a.z)), out_ = min(b.x, min(b.y, b.z));
+    return step(0.004, into) * step(into + 0.03, out_);
+  }
   float sightLight(vec3 p) {
     if (uEye.z <= 0.0 && uRoomK <= 0.0) return 1.0;
     float r = distance(p.xz, uEye.xy), v = max(texture2D(uSight, p.xz / uGrid).r, 1.0 - smoothstep(0.35, 0.6, r));

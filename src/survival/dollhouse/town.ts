@@ -14,7 +14,7 @@ import { cableMast, crest, eave, hut, spike, topOff } from './rooftops';
 import { board, junk, metro } from './kerbside';
 import { landmark } from './landmarks';
 import { bush, flowers, gate, hedge, picket, rock, tree, tub } from './nature';
-import { PLACES, type PlaceKind, stateAt } from '../places';
+import { PLACES, type PlaceKind, stateAt, turn } from '../places';
 import { doorFacing } from '../world';
 import { glowCode, pieceAt } from './glow';
 import { wholeRoom } from './fronts';
@@ -432,6 +432,17 @@ export class TownBuilder {
     for (const u of w > 0.4 ? [a + w * 0.25, a + w * 0.75] : [a + w * 0.5]) { k.tube([[u, v1, z + 0.004], [u, v1 - 0.045, z + 0.004]], 0.003, { c: PAL.plum }, 3); k.panel([u - 0.038, v1 - 0.075, z + 0.006], [u + 0.038, v1 - 0.075, z + 0.006], [u + 0.012, v1 - 0.042, z + 0.006], [u - 0.012, v1 - 0.042, z + 0.006], { c: PAL.clay }); k.panel([u - 0.03, v1 - 0.086, z + 0.006], [u + 0.03, v1 - 0.086, z + 0.006], [u + 0.034, v1 - 0.075, z + 0.006], [u - 0.034, v1 - 0.075, z + 0.006], { c: '#fff3d8', glow: '#fff0cc' }); }
   }
 
+  /** Curled up grey on a red cushion: head, ears and tail stand clear of the body, so it reads as a cat at play size. */
+  private cat([x, z]: [number, number]) {
+    const { k } = this, lit: Lit = (c, q = 0.5, o = {}) => ({ c, glow: blend(blend(c, PAL.room, 0.35), '#000000', q), r: 0.008, hi: 0.22, foot: 0.78, ...o }), fur = lit('#8b8f9c'), dark = lit('#5f6472'), pale = lit('#dcdfe6');
+    k.at([x, 0.012, z], () => {
+      k.box(-0.095, 0, -0.085, 0.095, 0.036, 0.085, lit(PAL.clay, 0.58, { r: 0.018, hi: 0.3 }));
+      k.ball(-0.018, 0.074, -0.012, 0.062, 0.04, 0.05, fur, 12, 8); for (const u of [-0.045, -0.015]) k.box(u, 0.098, -0.04, u + 0.012, 0.116, 0.02, dark);
+      k.ball(0.058, 0.086, 0.03, 0.034, 0.031, 0.032, fur, 11, 8); k.ball(0.078, 0.076, 0.05, 0.014, 0.011, 0.012, pale, 7, 5);
+      for (const [u, w] of [[0.038, 0.05], [0.078, 0.012]]) k.lathe(u, w, [[0.017, 0.106], [0, 0.148]], dark, 5);
+      k.bend([[-0.076, 0.055, -0.02], [-0.1, 0.055, 0.03], [-0.06, 0.055, 0.078], [0.0, 0.055, 0.088]], 0.014, dark, 8, 6, 0.012, true);
+    });
+  }
   /** Every room with its roof off: a cutaway, tall at the back and knee-high in front, so you always see in. */
   interior() {
     const { k } = this, lit: Lit = (c, q = 0.62, o = {}) => ({ c, glow: blend(blend(c, PAL.room, 0.35), '#000000', q), r: 0.008, hi: 0.22, foot: 0.78, ...o });
@@ -461,7 +472,7 @@ export class TownBuilder {
         k.at([0.175, 0.224, 0.55], () => { k.box(-0.06, 0, -0.13, 0.07, 0.02, 0.13, lit(PAL.wood)); for (let i = 0; i < 6; i++) { const w = -0.09 + (i % 3) * 0.09, u = i < 3 ? 0.03 : -0.025; if (i % 2) k.lathe(u, w, [[0.026, 0.02], [0.03, 0.036], [0.01, 0.046], [0, 0.04]], lit('#d98aa8', 0.5), 8); else k.ball(u, 0.034, w, 0.02, 0.016, 0.03, lit(PAL.woodLight, 0.5), 7, 5); } for (const u of [-0.058, 0.066]) for (const w of [-0.126, 0.126]) k.tube([[u, 0.02, w], [u, 0.1, w]], 0.005, lit(PAL.amber), 4); k.box(-0.064, 0.098, -0.132, 0.072, 0.106, 0.132, lit('#cfe6ea', 0.6, { gloss: 1 })); });
         k.at([0.17, 0.224, 0.8], () => { k.box(-0.045, 0, -0.05, 0.05, 0.05, 0.05, lit(PAL.plumMid)); k.at([0.0, 0.05, 0], () => k.box(-0.008, 0, -0.045, 0.004, 0.065, 0.045, { c: PAL.cyan, glow: '#1c8ea0', r: 0.004 }), [0, 0, 0.35]); });
         if (r.kind === 'club') return; // the dance floor is there
-        // Two round tables with a lamp each, stools pulled out, a rug, a cat asleep in the corner.
+        // Two round tables with a lamp each, stools pulled out, a rug.
         k.lathe(0.55, 0.56, [[0.24, 0.009], [0.24, 0.014], [0.2, 0.015]], lit(PAL.clay, 0.62), 20); k.lathe(0.55, 0.56, [[0.2, 0.0145], [0, 0.0145]], lit(PAL.creamShade, 0.62), 20);
         for (const [u, w, c] of ([[0.83, 0.3, PAL.clay], [0.83, 0.74, PAL.teal]] as const).slice(0, own ? 2 : 1)) {
           k.lathe(u, w, [[0.055, 0.012], [0.05, 0.022], [0.014, 0.03], [0.014, 0.17], [0.095, 0.18], [0.1, 0.188], [0.096, 0.198], [0, 0.198]], lit(PAL.woodLight, 0.55), 14);
@@ -472,11 +483,8 @@ export class TownBuilder {
           up('open', () => { stool(k, u - 0.01, w + 0.15, c, 0.13, blend(c, '#000000', 0.7)); stool(k, u - 0.03, w - 0.15, c, 0.13, blend(c, '#000000', 0.7)); });
           up('closed', () => k.at([u, 0.335, w], () => stool(k, 0, 0, c, 0.13, blend(c, '#000000', 0.7)), [Math.PI, 0, 0]));
         }
-k.at([0.4, 0.012, 0.8], () => {
-          k.lathe(0, 0, [[0.1, 0], [0.108, 0.026], [0.088, 0.036], [0.07, 0.018], [0, 0.018]], lit(PAL.teal, 0.6), 14); const fur = lit('#e8944a', 0.5), pale = lit(PAL.cream, 0.5);
-          k.ball(-0.012, 0.048, -0.01, 0.066, 0.04, 0.05, fur, 10, 7); k.ball(0.04, 0.066, 0.034, 0.033, 0.029, 0.03, fur, 9, 7); k.ball(0.053, 0.058, 0.053, 0.016, 0.012, 0.012, pale, 6, 4);
-          for (const [u, w] of [[0.022, 0.05], [0.06, 0.02]]) k.lathe(u, w, [[0.014, 0.082], [0, 0.112]], fur, 4); k.bend([[-0.07, 0.04, 0.01], [-0.05, 0.045, 0.052], [0.0, 0.045, 0.064], [0.03, 0.042, 0.07]], 0.014, fur, 6, 6, 0.012, true);
-        });
+        // The cat of the café with the cat on its sign, asleep on a cushion by the window seat.
+        if (own && this.cafe.get(`${r.x},${r.y}`) === 2) this.cat(turn(1.5, 0.15, f));
       });
       // The furniture of a piece glows with it, the rest with the place.
       if (r.kind) { const codes = [0, 1, 2, 3].map((piece) => glowCode(r.kind, { piece })), door = r.tm === 'd', f = doorFacing(this.town.rows, r.x, r.y) ?? [1, 0]; k.tag(m0, (x, y, z, on) => on || codes[door ? 0 : pieceAt(r.kind, f, x - r.x, y, z - r.y)]); }

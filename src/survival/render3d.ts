@@ -18,7 +18,7 @@ import { LADDER, LADDER_BAR, LADDER_NIGHT_GLOW, ladderPieces } from './ladder';
 import { cableAt, type Roofs } from './roofs';
 import { SCALE } from './world';
 import { BOOTH } from './props';
-import { SIGHT, SIGHT_GLSL, type RoomBox } from './sight';
+import { SIGHT, SIGHT_GLSL, overRoom, type RoomBox } from './sight';
 import { TownBuilder, type Town } from './dollhouse/town';
 import { outlineDetail } from './dollhouse/outline';
 import { PAL } from './dollhouse/look';
@@ -503,8 +503,10 @@ export class Renderer3D {
    * The one material of the world. Per vertex: sun or moon, hemisphere sky/ground ambient with ground bounce, lamp and neon light,
    * wind on foliage, cloud shadows, glass sheen. Per pixel: a 4-tap soft shadow on walls; on the ground three texture reads
    * (colour, mask, fog) plus the light map at night and the reflection map when wet at night. No loops per pixel.
+   * `cut`: what stands between the camera and the room you are in is not drawn (overRoom). A shader that can drop pixels loses
+   * the early depth test, so the town only wears it indoors (roomCut).
    */
-  private world(kind: 'static' | 'ground', map?: THREE.Texture, fade = false, thin = false) {
+  private world(kind: 'static' | 'ground', map?: THREE.Texture, fade = false, thin = false, cut = fade) {
     // With multisampling a lamp or tree in the way turns to clear glass (alpha to coverage: no sorting, no dots); without, it dithers.
     const S = kind === 'static', cover = thin && this.fxOn && this.post.samples > 0;
     return new THREE.ShaderMaterial({
@@ -538,7 +540,7 @@ export class Renderer3D {
             // A room or its front (decision 223): lit while it works, dark and dull while it doesn't.
             glowRead(aOn, uHour, uTime, floor(position.xz));
             float e = max(aGlow.r, max(aGlow.g, aGlow.b));
-            if (gFront < 0.5 || e > 0.2) vColor *= mix(0.4, 1.0, gL);
+            if (gFront < 0.5 || e > 0.2) vColor *= mix(0.4, 1.0, gPiece > 0.5 ? step(0.01, gL) : gL);
             vEmis = aGlow * (gFront > 0.5 || gPiece > 0.5 ? uRoomGlow : uGlow) * gL + uSkyRefl * (g * 0.32);
             if (gGone > 0.5) transformed.y -= 500.0;
           } else vEmis = aGlow * (aOn > 0.0 ? uSignGlow * neonOn(aOn, uHour) : uGlow) + uSkyRefl * (g * 0.32);` : 'vUv = uv; vNL = max(uSunDir.y, 0.0) * cloud(position.xz);'}
@@ -566,6 +568,7 @@ export class Renderer3D {
           return mix(mix(lit1(b, z), lit1(b + vec2(t, 0.0), z), f.x), mix(lit1(b + vec2(0.0, t), z), lit1(b + vec2(t, t), z), f.x), f.y);
         }
         void main() {
+          ${cut ? 'if (overRoom(vAt) > 0.5) discard;' : ''}
           ${fade && !cover ? 'if (vFade <= bayer4(gl_FragCoord.xy)) discard;' : ''}
           // A face turned from the sun takes none of it, shadow or not: no reads.
           float sh = vNL != 0.0 || vSpec != 0.0 ? soft(vSC.xyz / vSC.w) : 0.0;
@@ -593,6 +596,8 @@ export class Renderer3D {
         }`,
     });
   }
+
+  private townMat() { const m = this.world('static'); m.userData.town = true; return m; }
 
   private radial() {
     const c = host3D.surface(); c.width = c.height = 64;
@@ -767,6 +772,8 @@ export class Renderer3D {
   private make(sc: Scene3D) {
     this.cur = sc; outlineDetail(this.detail);
     this.fx.build(fxSceneFrom(sc));
+    for (const c of this.cutters) { c.plain.dispose(); c.cut.dispose(); }
+    this.cutters = [];
     for (const o of [...this.district.children]) {
       this.district.remove(o);
       const m = o as THREE.Mesh, mat = m.material as THREE.Material & { map?: THREE.Texture | null };
@@ -1016,7 +1023,7 @@ export class Renderer3D {
     doll?.k.into(g);
     this.bakeRefl(sc, wins);
     const geo = g.build();
-    const mesh = new THREE.Mesh(geo, this.world('static'));
+    const mesh = new THREE.Mesh(geo, this.townMat());
     mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false;
     const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
     // Dollhouse casters are the faces you see (chunks), so they are pulled a hair inside the surface they
@@ -1032,9 +1039,11 @@ export class Renderer3D {
       const tg = new Geo(); doll.thin.into(tg);
       const tm = new THREE.Mesh(tg.build(), this.world('static', undefined, true, true)); tm.customDepthMaterial = depth; this.chunks(tm, CW, CH, 3, DRAW.thin);
     }
+    // Wear the cutting material for the first frame, so its shader is ready before you first walk into a room.
+    this.cutters = []; this.cutOn = true;
     this.lids = null;
     if (lidAt.size) {
-      const lm = new THREE.Mesh(lg.build(), this.world('static'));
+      const lm = new THREE.Mesh(lg.build(), this.townMat());
       lm.castShadow = lm.receiveShadow = true; lm.frustumCulled = false;
       lm.customDepthMaterial = depth; if (doll) lm.renderOrder = DRAW.lids;
       this.district.add(lm);
@@ -1044,7 +1053,7 @@ export class Renderer3D {
     if (doll) {
       const bg = new Geo(), at = doll.booths(bg);
       if (at.length) {
-        const bm = new THREE.Mesh(bg.build(), this.world('static'));
+        const bm = new THREE.Mesh(bg.build(), this.townMat());
         bm.castShadow = bm.receiveShadow = true; bm.frustumCulled = false; bm.customDepthMaterial = depth; bm.renderOrder = DRAW.booths;
         this.district.add(bm);
         this.booths = { mesh: bm, at, pos: Float32Array.from(bg.pos), nor: Float32Array.from(bg.nor), moved: null, key: '' };
@@ -1079,6 +1088,26 @@ export class Renderer3D {
     for (let i = sc.neon.length; i < BAKE_N; i++) this.bakeU.uBakeC.value[i].setRGB(0, 0, 0);
   }
 
+  /** The town's meshes with their two materials: the plain one, and the one that keeps clear of the room you are in. */
+  private cutters: { m: THREE.Mesh; plain: THREE.Material; cut: THREE.Material }[] = [];
+  private cutOn = false;
+  private roomCut() {
+    const on = this.U.uRoomK.value > 0.5;
+    if (!this.cutters.length) {
+      const cuts = new Map<THREE.Material, THREE.Material>();
+      this.district.traverse((o) => {
+        const m = o as THREE.Mesh, plain = m.material as THREE.Material;
+        if (!m.isMesh || !plain.userData.town) return;
+        let cut = cuts.get(plain);
+        if (!cut) { cut = this.world('static', undefined, false, false, true); cut.depthFunc = plain.depthFunc; cut.shadowSide = plain.shadowSide; cut.side = plain.side; cuts.set(plain, cut); }
+        this.cutters.push({ m, plain, cut }); m.material = cut;
+      });
+      return;
+    }
+    if (on === this.cutOn) return;
+    this.cutOn = on;
+    for (const c of this.cutters) c.m.material = on ? c.cut : c.plain;
+  }
   /** This frame's dark (sight.ts) for every shader that draws the street. */
   private sight(f: Frame3D, sc: Scene3D) {
     const q = f.sight, U = this.U, tx = U.uSight.value!, k = f.stage ? 0 : 1;
@@ -1132,9 +1161,11 @@ export class Renderer3D {
     if (this.shadowDirty && t - this.shadowAt > 120) { this.r.shadowMap.needsUpdate = true; this.shadowDirty = false; this.shadowAt = t; this.maskDirty = true; }
     this.cullTiles(f, this.r.shadowMap.needsUpdate);
     if (f.fog && f.fogKey !== this.fogKey) { this.fogKey = f.fogKey; const tx = this.U.uFog.value!; (tx.image.data as Uint8Array).set(f.fog); tx.needsUpdate = true; }
-    this.sight(f, sc);
+    this.sight(f, sc); this.roomCut();
+    const inRoom = this.U.uRoomK.value > 0.5 ? f.sight!.room : null;
     for (const sg of this.signs) {
-      if (sg.cell) sg.s.visible = this.facData[sg.cell[1] * CW + sg.cell[0]] > 153;
+      sg.s.visible = !sg.cell || this.facData[sg.cell[1] * CW + sg.cell[0]] > 153;
+      if (inRoom && overRoom(inRoom, sg.s.position.x, sg.s.position.y, sg.s.position.z, sg.size)) { sg.s.visible = false; continue; }
       // A place's icon steps back while somebody stands in front of it: a head would stick out of it.
       const hid = sg.s.visible && sg.place && (f.people ?? []).some((p) => inFront(p, sg.s.position, sg.size)) ? 1 : 0;
       sg.away += (hid - sg.away) * Math.min(1, f.dt / 90); if (Math.abs(hid - sg.away) < 0.02) sg.away = hid;

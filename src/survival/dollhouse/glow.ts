@@ -29,7 +29,7 @@ export function signLevel(kind: PlaceKind, hour: number, now: number): number {
 /** The same stutter in the shader and here: mostly on, with short dips. */
 const flicker = (t: number) => { const v = Math.sin(Math.floor(t * 7) * 12.9898) * 43758.5453; return v - Math.floor(v) > 0.3; };
 
-/** GLSL: `glowRead(aOn, hour, time)` sets gL (how lit, 0..1), gFront, gPiece, and gGone (1: this is not there now). */
+/** GLSL: `glowRead(aOn, hour, time)` sets gL (how lit, 0..1; 0.4 for a piece the pill is not on), gFront, gPiece, and gGone (1: this is not there now). */
 export const ROOM_GLOW = `
   uniform float uRoomGlow; uniform vec4 uRoomAt; uniform vec4 uPieces;
   float gL; float gFront; float gPiece; float gGone;

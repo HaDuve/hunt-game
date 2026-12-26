@@ -23,7 +23,6 @@ export const ROOMS: Record<Room, { wall: string; top: string; floor: [string, st
 };
 const BOOK = [PAL.clay, PAL.teal, PAL.amber, '#8a5a9c', PAL.cream, PAL.leaf, '#d98aa8', '#3f6f9c'];
 const lampshade = (k: Clay, x: number, y: number, z: number, r: number) => k.lathe(x, z, [[r, y], [r * 0.6, y + r * 1.1], [0, y + r * 1.1]], { c: '#ffe7bd', glow: '#ffcf8a', foot: 1 }, 10);
-const pendant = (k: Clay, x: number, z: number, y: number, c: string) => { k.lathe(x, z, [[0.045, y], [0.02, y + 0.04], [0, y + 0.045]], { c, foot: 0.9, hi: 0.3 }, 10); k.ball(x, y, z, 0.02, 0.014, 0.02, { c: PAL.bulb, glow: PAL.bulb, foot: 1 }, 7, 4); };
 /** A row of books from z0 to z1 standing on a shelf at (x, y), spines to the east. */
 const books = (k: Clay, lit: Lit, x: number, y: number, z0: number, z1: number, h: number, seed: number) => { for (let z = z0, i = 0; z < z1 - 0.012; i++) { const w = 0.011 + 0.009 * hash(seed, i, 990), t = h * (0.72 + 0.28 * hash(seed, i, 991)); if (hash(seed, i, 992) > 0.08) k.box(x, y, z, x + 0.075, y + t, Math.min(z1, z + w), lit(BOOK[Math.floor(hash(seed, i, 993) * BOOK.length)], 0.55, { r: 0.002 })); z += w + 0.001; } };
 
@@ -35,7 +34,7 @@ export function furnish(k: Clay, room: Exclude<Room, 'c' | 'home'>, lit: Lit, x:
     for (let r = 0; r < 3; r++) for (let i = 0; i < 13; i++) { const u = 0.118 + i * 0.062, c = BOOK[Math.floor(hash(seed + r, i, 994) * 7)]; if (Math.abs(u - 0.36) < 0.02 || Math.abs(u - 0.64) < 0.02) continue; if ((i + r) % 3) k.can(u, 0.034 + r * 0.1, 0.17, 0.02, 0.05 + 0.015 * (i % 2), lit(c, 0.5), 7); else k.box(u - 0.022, 0.034 + r * 0.1, 0.13, u + 0.022, 0.1 + r * 0.1, 0.2, lit(c, 0.5, { r: 0.004 })); }
     k.box(0.55, 0, 0.5, 0.85, 0.18, 0.65, lit(PAL.clay)); for (let i = 0; i < 4; i++) k.box(0.565 + i * 0.07, 0.03, 0.645, 0.62 + i * 0.07, 0.15, 0.658, lit(blend(PAL.clay, PAL.cream, 0.25))); k.box(0.535, 0.18, 0.485, 0.865, 0.2, 0.668, lit(PAL.woodLight, 0.55));
     k.box(0.72, 0.2, 0.53, 0.82, 0.25, 0.62, lit(PAL.plumMid)); k.at([0.77, 0.25, 0.56], () => k.box(-0.04, 0, -0.008, 0.04, 0.055, 0.004, { c: PAL.mint, glow: '#1c7a55', r: 0.003 }), [-0.3, 0, 0]); k.lathe(0.61, 0.57, [[0.03, 0.2], [0.012, 0.215], [0.012, 0.235], [0.045, 0.24], [0.045, 0.248], [0, 0.246]], lit(PAL.steelLight, 0.55), 10);
-    pendant(k, 0.5, 0.42, 0.42, PAL.teal);
+   
   } else if (room === 'l') {
     for (let i = 0; i < 4; i++) {
       const u = 0.1 + i * 0.2, on = hash(seed, i, 995) < 0.6; k.box(u, 0, 0.08, u + 0.17, 0.26, 0.25, lit('#f2f0e8', 0.6, { r: 0.014, hi: 0.4 })); k.box(u + 0.012, 0.2, 0.245, u + 0.158, 0.245, 0.256, lit('#3f7fa8', 0.6)); k.ball(u + 0.035, 0.222, 0.258, 0.012, 0.012, 0.006, lit(PAL.cream, 0.4), 7, 4); k.box(u + 0.07, 0.212, 0.252, u + 0.14, 0.233, 0.26, { c: on ? PAL.mint : PAL.plum, glow: on ? PAL.mint : undefined, r: 0.002 });
@@ -55,19 +54,19 @@ export function furnish(k: Clay, room: Exclude<Room, 'c' | 'home'>, lit: Lit, x:
     // Folded and ready on the bench, with a box of powder.
     [PAL.tealLight, PAL.cream, PAL.amber].forEach((c, i) => k.box(0.584 + i * 0.002, 0.09 + 0.018 * i, 0.622, 0.656 - i * 0.002, 0.108 + 0.018 * i, 0.68, lit(c, 0.5, { r: 0.007, hi: 0.3 })));
     k.box(0.74, 0.09, 0.63, 0.785, 0.16, 0.665, lit(PAL.clay, 0.5, { r: 0.005, hi: 0.3 })); k.box(0.748, 0.108, 0.66, 0.777, 0.138, 0.669, lit(PAL.cream, 0.4, { r: 0.002 }));
-    pendant(k, 0.4, 0.42, 0.42, '#3f7fa8');
+   
   } else if (room === 'y') {
     for (let i = 0; i < 3; i++) { const z = 0.12 + i * 0.28; k.box(0.1, 0, z, 0.115, 0.36, z + 0.18, lit(PAL.woodDark, 0.7)); for (const e of [z, z + 0.168]) k.box(0.1, 0, e, 0.22, 0.37, e + 0.012, lit(PAL.wood, 0.6)); for (let r = 0; r < 4; r++) { k.box(0.1, 0.01 + r * 0.09, z, 0.22, 0.02 + r * 0.09, z + 0.18, lit(PAL.wood, 0.58)); if (r < 3) books(k, lit, 0.135, 0.021 + r * 0.09, z + 0.014, z + 0.166, 0.072, seed + i * 9 + r); } k.box(0.095, 0.36, z - 0.005, 0.228, 0.378, z + 0.185, lit(PAL.woodLight, 0.55)); }
     k.box(0.45, 0.13, 0.4, 0.85, 0.152, 0.62, lit(PAL.woodLight, 0.55)); for (const u of [0.48, 0.8]) for (const w of [0.43, 0.57]) k.box(u, 0, w, u + 0.022, 0.13, w + 0.022, lit(PAL.woodDark, 0.65));
     // A green banker's lamp, an open book, a globe.
     k.lathe(0.65, 0.5, [[0.03, 0.152], [0.03, 0.16], [0.006, 0.166], [0.006, 0.22]], lit(PAL.amber, 0.5), 9); k.at([0.65, 0.225, 0.5], () => k.lathe(0, 0, [[0.05, 0], [0.036, 0.034], [0, 0.04]], { c: '#4f9f6a', glow: '#2f7f4a', foot: 1 }, 10), [0, 0, 0], [1.3, 1, 0.8]); for (const s of [-1, 1]) k.at([0.545, 0.155, 0.51], () => k.box(s < 0 ? -0.05 : 0, 0, -0.035, s < 0 ? 0 : 0.05, 0.008, 0.035, lit(PAL.cream, 0.4, { r: 0.002 })), [0, 0, s * 0.14]);
     k.lathe(0.76, 0.51, [[0.024, 0.152], [0.006, 0.165], [0.006, 0.18]], lit(PAL.woodDark, 0.6), 7); k.ball(0.76, 0.212, 0.51, 0.034, 0.034, 0.034, lit('#5fa3c0', 0.45), 10, 7); k.ball(0.772, 0.222, 0.532, 0.018, 0.016, 0.014, lit(PAL.leaf, 0.45), 6, 4);
-    k.lathe(0.62, 0.8, [[0.055, 0.01], [0.075, 0.02], [0.08, 0.06], [0.055, 0.085], [0, 0.09]], lit('#8a5a9c', 0.58), 12); pendant(k, 0.62, 0.3, 0.46, PAL.leafDark);
+    k.lathe(0.62, 0.8, [[0.055, 0.01], [0.075, 0.02], [0.08, 0.06], [0.055, 0.085], [0, 0.09]], lit('#8a5a9c', 0.58), 12);
   } else {
     // The shelter: three made beds, each with its own blanket, soup on the table.
     if (has('beds')) [0.12, 0.42, 0.72].forEach((z, i) => { const c = [PAL.teal, PAL.clay, '#8a5a9c'][(i + x) % 3]; k.box(0.1, 0.02, z, 0.45, 0.07, z + 0.18, lit(PAL.wood, 0.62)); k.box(0.1, 0, z, 0.118, 0.17, z + 0.18, lit(PAL.woodDark, 0.65)); k.box(0.118, 0.066, z + 0.008, 0.445, 0.1, z + 0.172, lit(PAL.cream, 0.55, { r: 0.014 })); k.box(0.215, 0.07, z + 0.002, 0.452, 0.115, z + 0.178, lit(c, 0.58, { r: 0.02, hi: 0.3 })); k.box(0.235, 0.112, z + 0.004, 0.262, 0.119, z + 0.176, lit(PAL.cream, 0.5, { r: 0.004 })); for (let j = 0; j < 3; j++) k.box(0.3 + j * 0.05, 0.112, z + 0.02, 0.315 + j * 0.05, 0.1175, z + 0.16, lit(blend(c, PAL.cream, 0.45), 0.55, { r: 0.002 })); k.at([0.158, 0.11, z + 0.09], () => k.box(-0.032, -0.012, -0.06, 0.032, 0.022, 0.06, lit('#fff6e6', 0.45, { r: 0.016 }))); });
     k.box(0.6, 0.145, 0.3, 0.9, 0.167, 0.5, lit(PAL.woodLight, 0.55)); for (const u of [0.62, 0.86]) for (const w of [0.32, 0.46]) k.box(u, 0, w, u + 0.02, 0.146, w + 0.02, lit(PAL.woodDark, 0.65)); k.lathe(0.72, 0.39, [[0.05, 0.167], [0.056, 0.23], [0.06, 0.234], [0.048, 0.236]], lit(PAL.clay, 0.55), 12); k.lathe(0.72, 0.39, [[0.05, 0.226], [0, 0.228]], { c: '#e8a24a', top: '#e8a24a', glow: '#5a3410', foot: 1 }, 10); k.tube([[0.74, 0.225, 0.38], [0.79, 0.29, 0.35]], 0.006, lit(PAL.steelLight, 0.4), 5);
-    for (const [u, w] of [[0.83, 0.36], [0.83, 0.44], [0.64, 0.45]]) k.lathe(u, w, [[0.012, 0.167], [0.027, 0.184], [0.022, 0.182], [0, 0.178]], lit(PAL.cream, 0.45), 8); k.at([0.75, 0.33, 0.056], () => icon(k, 'moon', 0, -0.02, 0.1, PAL.amber, PAL.cyan, 0, 0.006)); pendant(k, 0.75, 0.42, 0.44, '#d99a34');
+    for (const [u, w] of [[0.83, 0.36], [0.83, 0.44], [0.64, 0.45]]) k.lathe(u, w, [[0.012, 0.167], [0.027, 0.184], [0.022, 0.182], [0, 0.178]], lit(PAL.cream, 0.45), 8); k.at([0.75, 0.33, 0.056], () => icon(k, 'moon', 0, -0.02, 0.1, PAL.amber, PAL.cyan, 0, 0.006));
     k.box(0.62, 0, 0.72, 0.86, 0.1, 0.86, lit(PAL.leaf, 0.62, { r: 0.012 })); k.box(0.61, 0.1, 0.71, 0.87, 0.116, 0.87, lit(blend(PAL.leaf, PAL.cream, 0.3), 0.55)); k.lathe(0.68, 0.79, [[0.026, 0.116], [0.03, 0.15], [0.01, 0.165], [0, 0.16]], lit(PAL.steelLight, 0.45), 8);
   }
 }

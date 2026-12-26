@@ -10,7 +10,7 @@ import { bare } from './street';
 import {
   type Action, CUP, DURATION, FOOD, NEED_OK, type Npc, SHARE, type SimState, type SpotKind, type SpotOption, type SpotVerb, TALK, bagReady, cafeOpen, canAskBig, canTrade, chatChance, crimeWitness, cupComing,
   dealt, district, givesAgain, grid, heartsWon, hour, hunterSeen, huntersHere, inChase, inDanger, liftHolds, locked, lookName, loopOrder, loopRisk, mayGossip, mood, noticesLeft, npcInBed, oddAdmirer, opensAt, outfitGood, placeAt, shareChance, whoIs,
-  queue, shareable, spotsNear, staffOnPost,
+  queue, shareable, spotsNear, waiterAt,
 } from './sim';
 import { type Pos, cellOf, dist } from './world';
 
@@ -150,14 +150,6 @@ function person(s: SimState, n: Npc, done: string[], running: boolean): Step[] {
     return dealt(s) && !running ? [] : [step('deal', 'hack', t('Deal'), ok ? t('Trade a hack for a surprise') : t('Needs a hack to trade'), ok ? t('1 in 3: they trace the hack') : '', 'neutral', act('trade'), { big: ok })];
   }
   const m = mood(s, n), out: Step[] = [];
-  if (n.staff && staffOnPost(s, n) && (n.staff.job === 'barista' || n.staff.job === 'server' || n.staff.job === 'volunteer')) {
-    const job = n.staff.job, spot: SpotKind = job === 'barista' ? 'cafeIn' : 'cafe', opts = spotsNear(s, n.staff.post);
-    const at = (verb: SpotVerb) => opts.find((o) => o.verb === verb && (!o.wait || running)) ?? null, w = job === 'volunteer' ? null : at('order'), l = at('leftovers'), b = at('soup');
-    if (w && (running || s.runner.needs.thirst < NEED_OK)) out.push(step('drink', 'tapwater', t('Drink'), t('{0} gives you water', who), '', 'neutral', { ...w, kind: 'spot', spot }, { preview: fills(s, 'thirst', CUP) }));
-    if (l && (running || s.runner.needs.hunger < NEED_OK)) out.push(leftovers(s, { ...l, spot }, who));
-    if (b && (running || s.runner.needs.hunger < NEED_OK)) out.push(soup(s, { ...b, kind: 'spot' }));
-    return out;
-  }
   if (m === 'hostile' || (n.snubUntil > s.t && !running)) return [];
   const talking = s.talk?.npc === n.id, cold = m === 'busy' || m === 'suspicious';
   if (running || (bagReady(s, n) && !outfitGood(s))) out.push(step('bag', 'shirt', t('Swap look'), t('Get a new outfit'), n.loyal ? t('{0} may say no', who) : t('{0} may tell hunters', who), 'neutral', act('bag')));
@@ -181,8 +173,10 @@ function person(s: SimState, n: Npc, done: string[], running: boolean): Step[] {
   return out;
 }
 
-const leftovers = (s: SimState, o: SpotOption, who = t('The barista')): Step => step('leftovers', 'croissant', t('Leftovers'), t('{0} gives you a croissant', who), '', 'neutral', { kind: 'spot', ...o }, { preview: fills(s, 'hunger', 35) });
-const soup = (s: SimState, a: Action): Step => step('soup', 'soup', t('Soup'), t('Volunteers give you soup'), '', 'neutral', a, { preview: fills(s, 'hunger', 50) });
+/** Who serves at this spot, by name. */
+const server = (s: SimState, o: SpotOption) => { const n = waiterAt(s, o.spot, o.at); return n ? whoIs(n) : t('The barista'); };
+const leftovers = (s: SimState, o: SpotOption): Step => step('leftovers', 'croissant', t('Leftovers'), t('{0} gives you a croissant', server(s, o)), '', 'neutral', { kind: 'spot', ...o }, { preview: fills(s, 'hunger', 35) });
+const soup = (s: SimState, a: Action): Step => step('soup', 'soup', t('Soup'), t('A bowl of soup'), '', 'neutral', a, { preview: fills(s, 'hunger', 50) });
 
 /** In danger these come first; everything else keeps its place. */
 const FIRST: Record<string, string[]> = { bin: ['hide', 'dig'], shop: ['browse'], cafeIn: ['restroom', 'crowd', 'jacket'], laundry: ['dryer'], library: ['crowd', 'read'], shelter: ['bed'] };
@@ -235,9 +229,9 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
   // A closed place (decision 223): only its lock. With hunters on your heels it only says so.
   const c = ROOM_SPOTS.has(x.spot) ? mine.find((q) => q.verb === 'picklock') : null;
   if (c && !running) {
-    const room = cellOf(spotAt), at = placeAt(district(s), room) && locked(s, room) ? opensAt(s, room) : '';
-    if (inChase(s)) return [step('shut', 'lock', t('Closed'), t('Opens at {0}', at), '', 'neutral', null)];
-    out.push(step('picklock', 'lock', t('Pick the lock'), t('Closed till {0}, nobody inside', at), crimeLoss(s), 'crime', { ...c, kind: 'spot' }, { big: true }));
+    const room = cellOf(spotAt);
+    if (inChase(s)) return [step('shut', 'lock', t('Closed'), t('Opens at {0}', placeAt(district(s), room) && locked(s, room) ? opensAt(s, room) : ''), '', 'neutral', null)];
+    out.push(step('picklock', 'lock', t('Pick the lock'), t('No witnesses inside'), crimeWitness(s) ? crimeLoss(s) : t('Alarm in 1 hour'), 'crime', { ...c, kind: 'spot' }, { big: true }));
     return out;
   }
   // The transit pass: nobody looks twice at you there.
@@ -258,11 +252,11 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
         const seat = part ?? mine.find((v) => v.verb === 'sit'), a = part ? ({ kind: 'spot', ...part } as Action) : o('sit');
         // Water only where somebody will bring it.
         const cup = !!seat && need.thirst < NEED_OK && cupComing(s, x.spot, seat.at);
-        add(a, (q) => step('sit', 'coffee', cup ? t('Ask for a drink') : t('Sit'), cup ? (x.spot === 'cafeIn' ? t('The barista brings you water') : t('The waiter gives you water')) : part ? passFor() : t('Blend in with the guests'), '', 'cover', q, { runs: true, preview: cup ? fills(s, 'thirst', CUP) : undefined }));
+        add(a, (q) => step('sit', 'coffee', cup ? t('Ask for a drink') : t('Sit'), cup ? t('{0} brings you water', server(s, seat!)) : part ? passFor() : t('Blend in with the guests'), '', 'cover', q, { runs: true, preview: cup ? fills(s, 'thirst', CUP) : undefined }));
         const l = o('leftovers');
         if (l && (running || need.hunger < NEED_OK)) out.push(leftovers(s, l as unknown as SpotOption));
       }
-      add(o('bread'), (a) => step('bread', 'croissant', t('Ask for bread'), t('The barista gives you bread'), '', 'neutral', a, { preview: fills(s, 'hunger', FOOD.bread) }), need.hunger < NEED_OK);
+      add(o('bread'), (a) => step('bread', 'croissant', t('Ask for bread'), t('{0} gives you bread', server(s, a as unknown as SpotOption)), '', 'neutral', a, { preview: fills(s, 'hunger', FOOD.bread) }), need.hunger < NEED_OK);
       add(o('trays'), (a) => step('trays', 'food', t('Clear a tray'), t('Eat what is left'), oddLoss(s), 'odd', a, { preview: fills(s, 'hunger', FOOD.trays) }), need.hunger < NEED_OK);
       add(o('jacket'), (a) => step('jacket', 'jacket', t('Steal the jacket'), t('New outfit and loot'), crimeLoss(s), 'crime', a, { big: true }));
       crowd();
@@ -274,7 +268,7 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
       drink('tap');
       add(o('snack'), (a) => step('snack', 'food', t('Pocket a snack'), t('Get a bite to eat'), crimeLoss(s), 'crime', a, { preview: fills(s, 'hunger', FOOD.snack) }), need.hunger < NEED_OK);
       add(o('ticket'), (a) => step('ticket', 'ticket', t('Take a lost ticket'), t('Nobody checks your next ride'), t('Hunters learn where you went'), 'neutral', a), !s.ticket);
-      add(o('play'), (a) => step('play', 'pad', t('Play on'), t('Somebody left a credit'), '', 'cover', a));
+      add(o('play'), (a) => step('play', 'pad', t('Play on'), t('Blend in while you play'), '', 'cover', a));
       add(o('browse'), (a) => step('browse', piece(a) === 'magazines' ? 'news' : 'cart', piece(a) === 'magazines' ? t('Leaf through') : t('Browse'), t('Blend in with the shoppers'), s.wanted ? t('The clerk may report you') : '', 'cover', a, { runs: true }));
       break;
     case 'laundry':
