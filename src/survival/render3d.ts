@@ -128,6 +128,8 @@ function col(c: string) {
   return k;
 }
 const BLACK = new THREE.Color(0, 0, 0);
+/** The district's solid parts, nearest things first (three.js draws by `renderOrder`); effects start at 2. */
+const DRAW = { lids: 0.1, thin: 0.2, town: 0.3, ground: 0.4 };
 
 /** `k4`: brightness of the four corners (baked ambient occlusion); `gloss`: sky sheen and highlight; `sway`: wind; `n`: a normal to use instead of the face's. */
 type QOpt = { alt?: THREE.Color; glow?: THREE.Color; cell?: [number, number, number]; dark?: number; k4?: [number, number, number, number]; gloss?: number; sway?: number; n?: V3; on?: number };
@@ -357,7 +359,9 @@ export class Renderer3D {
     this.groundRes = o.groundRes ?? 64;
     this.shadowMap = o.shadowMap ?? 2048;
     this.maxSceneDpr = o.maxSceneDpr ?? Infinity; this.beforeGL = o.beforeGL; this.figEveryMs = o.figEveryMs ?? 0;
-    this.r = new THREE.WebGLRenderer({ canvas, context: o.context, antialias: aa, alpha: false, stencil: false, powerPreference: 'high-performance' });
+    // The canvas gets no multisampling of its own: the scene has it in its own target (post3d.ts), and the canvas only takes the finished
+    // picture. 'default': a laptop with two graphics chips may stay on the economical one.
+    this.r = new THREE.WebGLRenderer({ canvas, context: o.context, antialias: false, alpha: false, stencil: false, powerPreference: 'default' });
     this.post = new Post3D(this.r, !!o.ldr, aa ? undefined : 0); this.fx = new Fx3D(this.scene, { uSight: this.U.uSight, uEye: this.U.uEye, uRoom: this.U.uRoom, uRoomK: this.U.uRoomK });
     this.r.shadowMap.enabled = true;
     this.r.shadowMap.type = THREE.BasicShadowMap;
@@ -535,7 +539,8 @@ export class Renderer3D {
         }
         void main() {
           ${fade && !cover ? 'if (vFade <= bayer4(gl_FragCoord.xy)) discard;' : ''}
-          float sh = soft(vSC.xyz / vSC.w);
+          // A face turned from the sun takes none of it, shadow or not: no reads.
+          float sh = vNL != 0.0 || vSpec != 0.0 ? soft(vSC.xyz / vSC.w) : 0.0;
           // A touch of the comic light the people have (dollhouse/comic.ts): sunlight falls half in steps.
           float nl = vNL, st = 0.16 + 0.3 * smoothstep(0.16, 0.22, nl) + 0.3 * smoothstep(0.46, 0.52, nl) + 0.24 * smoothstep(0.78, 0.84, nl); nl = mix(nl, st, 0.45 * uInk.z * step(0.001, nl));
           vec3 c = vColor * (vAmb + uSun * (nl * sh)) + vEmis + uSun * (vSpec * sh);` : `
@@ -740,7 +745,7 @@ export class Renderer3D {
       if (!(o instanceof THREE.Sprite)) { m.geometry.dispose(); if (mat.map && o.userData.ownMap) mat.map.dispose(); }
       mat.dispose();
     }
-    this.signs = []; this.fogKey = ''; this.facSet.clear(); this.neonAt = 0; this.near = [];
+    this.signs = []; this.tiles = []; this.fogKey = ''; this.facSet.clear(); this.neonAt = 0; this.near = [];
     const { CW, CH } = sc, signs = [...sc.signs];
     this.U.uGrid.value.set(CW, CH);
     // Ground: the 2D renderer's own ground tiles, painted top-down into a texture. One vertex per cell, so cloud shadows cost nothing per pixel.
@@ -749,6 +754,8 @@ export class Renderer3D {
     const plane = new THREE.PlaneGeometry(CW, CH, Math.ceil(CW / 2), Math.ceil(CH / 2)); plane.rotateX(-Math.PI / 2); plane.translate(CW / 2, 0, CH / 2);
     const ground = new THREE.Mesh(plane, this.world('ground', gt));
     ground.receiveShadow = true; ground.userData.ownMap = true; ground.frustumCulled = false;
+    // Drawn after everything that stands on it, so what is hidden is never shaded (DRAW). `Less`: where a floor lies exactly on it, the floor stays.
+    ground.renderOrder = DRAW.ground; (ground.material as THREE.Material).depthFunc = THREE.LessDepth;
     this.district.add(ground);
     // The ground's average colour tints the light it bounces onto the walls.
     const ad = host3D.pixels(sc.ground, 4, 4); let ar = 0, ag = 0, ab = 0;
@@ -992,16 +999,16 @@ export class Renderer3D {
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aCell; uniform sampler2D uFac;').replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERT_FAC}${inset}`);
     };
     mesh.customDepthMaterial = depth;
-    if (doll) this.chunks(mesh, CW, CH); else this.district.add(mesh);
+    if (doll) this.chunks(mesh, CW, CH, 7, DRAW.town); else this.district.add(mesh);
     if (doll) {
       const tg = new Geo(); doll.thin.into(tg);
-      const tm = new THREE.Mesh(tg.build(), this.world('static', undefined, true, true)); tm.customDepthMaterial = depth; this.chunks(tm, CW, CH, 3);
+      const tm = new THREE.Mesh(tg.build(), this.world('static', undefined, true, true)); tm.customDepthMaterial = depth; this.chunks(tm, CW, CH, 3, DRAW.thin);
     }
     this.lids = null;
     if (lidAt.size) {
       const lm = new THREE.Mesh(lg.build(), this.world('static'));
       lm.castShadow = lm.receiveShadow = true; lm.frustumCulled = false;
-      lm.customDepthMaterial = depth;
+      lm.customDepthMaterial = depth; if (doll) lm.renderOrder = DRAW.lids;
       this.district.add(lm);
       this.lids = { mesh: lm, at: lidAt, base: Float32Array.from(lg.pos), lifted: -1, key: '' };
     }
@@ -1085,6 +1092,7 @@ export class Renderer3D {
     this.light(f, t);
     // Shadows are redrawn only when walls moved or the sun did, and at most about 8 times a second.
     if (this.shadowDirty && t - this.shadowAt > 120) { this.r.shadowMap.needsUpdate = true; this.shadowDirty = false; this.shadowAt = t; this.maskDirty = true; }
+    this.cullTiles(f, this.r.shadowMap.needsUpdate);
     if (f.fog && f.fogKey !== this.fogKey) { this.fogKey = f.fogKey; const tx = this.U.uFog.value!; (tx.image.data as Uint8Array).set(f.fog); tx.needsUpdate = true; }
     this.sight(f, sc);
     for (const sg of this.signs) {
@@ -1214,30 +1222,45 @@ export class Renderer3D {
     } else { old.geometry.dispose(); old.geometry = geo; old.visible = true; }
   }
 
-  /** Lift the lid of the dumpster you peek out of (decision 173): hinged on the far edge, the peek edge rises. */
-  /** Dollhouse look: the same static mesh drawn as up to 25 tiles, so the ones off screen cost nothing. They share one set of buffers. */
-  private chunks(whole: THREE.Mesh, CW: number, CH: number, N = 5) {
-    const src = whole.geometry, P = src.getAttribute('position').array, I = src.index!.array, tiles: number[][] = Array.from({ length: N * N }, () => []);
-    for (let i = 0; i < I.length; i += 3) {
+  /** The town's tiles and the box each can fill on screen (world units across and up, from the world's origin). */
+  private tiles: { m: THREE.Mesh; u0: number; u1: number; v0: number; v1: number }[] = [];
+  /** Only tiles in view are drawn; a frame that redraws the shadow map needs them all, for the shadows that fall into view. */
+  private cullTiles(f: Frame3D, all: boolean) {
+    const c = this.cam, u = (f.camX - f.camY) * KX, v = -(f.camX + f.camY) * 0.35355;
+    for (const t of this.tiles) t.m.visible = all || (t.u1 > u + c.left && t.u0 < u + c.right && t.v1 > v + c.bottom && t.v0 < v + c.top);
+  }
+  /** Dollhouse look: the same static mesh drawn as up to N x N tiles, so the ones off screen cost nothing. They share one set of buffers.
+   *  Tiles, and the faces in them, run from near to far, so the GPU shades little that ends up hidden. That is the building order
+   *  backwards; with `Less` for `LessEqual`, faces that touch still come out in the order they were built, to the pixel. */
+  private chunks(whole: THREE.Mesh, CW: number, CH: number, N: number, order: number) {
+    const src = whole.geometry, P = src.getAttribute('position').array, cell = src.getAttribute('aCell').array, I = src.index!.array, tiles: number[][] = Array.from({ length: N * N }, () => []);
+    for (let i = I.length - 3; i >= 0; i -= 3) {
       // Faces turned from the camera are never seen; without them the double-sided shadow pass leaves no fringe on lowered walls.
       const [a, b, c] = [I[i] * 3, I[i + 1] * 3, I[i + 2] * 3], ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
       if ((uy * vz - uz * vy) * KY + (uz * vx - ux * vz) * 0.5 + (ux * vy - uy * vx) * KY <= 0) continue;
       const at = (o: number, size: number) => Math.max(0, Math.min(N - 1, Math.floor((((P[I[i] * 3 + o] + P[I[i + 1] * 3 + o] + P[I[i + 2] * 3 + o]) / 3) / size) * N)));
       tiles[at(2, CH) * N + at(0, CW)].push(I[i], I[i + 1], I[i + 2]);
     }
-    const mat = whole.material as THREE.Material; mat.shadowSide = THREE.DoubleSide;
-    for (const [k, t] of tiles.entries()) {
+    const mat = whole.material as THREE.Material; mat.shadowSide = THREE.DoubleSide; mat.depthFunc = THREE.LessDepth;
+    for (const t of tiles.reverse()) {
       if (!t.length) continue;
       const g = new THREE.BufferGeometry();
       for (const n of Object.keys(src.attributes)) g.setAttribute(n, src.getAttribute(n));
       g.setIndex(t);
-      const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
-      for (const i of t) for (let q = 0; q < 3; q++) { const v = P[i * 3 + q]; if (v < lo[q]) lo[q] = v; if (v > hi[q]) hi[q] = v; }
+      // Everywhere its vertices can go (VERT_FAC): down to the street with their block, up on top of it (trim), and a little with the wind.
+      const lo = [1e9, 0, 1e9], hi = [-1e9, 0, -1e9], box = { u0: 1e9, u1: -1e9, v0: 1e9, v1: -1e9 }, pad = 0.1;
+      for (const i of t) {
+        const x = P[i * 3], z = P[i * 3 + 2], raw = P[i * 3 + 1], h = cell[i * 3 + 2], y0 = Math.min(0, raw), y1 = Math.max(0, raw) + (h > 2.9 ? h - (h > 9.9 ? 10 : 3) : 0);
+        lo[0] = Math.min(lo[0], x); hi[0] = Math.max(hi[0], x); lo[1] = Math.min(lo[1], y0); hi[1] = Math.max(hi[1], y1); lo[2] = Math.min(lo[2], z); hi[2] = Math.max(hi[2], z);
+        const u = (x - z) * KX, v = -(x + z) * 0.35355;
+        box.u0 = Math.min(box.u0, u - pad); box.u1 = Math.max(box.u1, u + pad); box.v0 = Math.min(box.v0, v + y0 * 0.86603 - pad); box.v1 = Math.max(box.v1, v + y1 * 0.86603 + pad);
+      }
       g.boundingSphere = new THREE.Sphere(new THREE.Vector3((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2), Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2 + 0.1);
-      const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; m.customDepthMaterial = whole.customDepthMaterial;
-      this.district.add(m);
+      const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; m.customDepthMaterial = whole.customDepthMaterial; m.renderOrder = order;
+      this.district.add(m); this.tiles.push({ m, ...box });
     }
   }
+  /** Lift the lid of the dumpster you peek out of (decision 173): hinged on the far edge, the peek edge rises. */
   private liftLid(b: Frame3D['binLid'] | null) {
     const L = this.lids;
     if (!L) return;
