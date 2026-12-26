@@ -1497,14 +1497,18 @@ export class Game {
     return near ? on(near) : null;
   }
   /** Where the mark points on screen this frame: the top of the thing it is on. */
-  markAt(m: GameMark): { x: number; y: number; below?: boolean } | null {
+  markAt(m: GameMark): { x: number; y: number; below?: boolean; tail?: number } | null {
     const v = this.view, scale = v.tw / 64, x = m.on;
     if (!x) return null;
     // Indoors the pill hangs below the room, so nothing covers the furniture (decision 223).
     const room = this.roomHere();
     // At the window it hangs at the bottom of the view, clear of the street you watch.
     if (m.step.id === 'up' && this.s.runner.idle?.verb === 'watch') return { x: this.meOnScreen().x, y: v.bottom, below: true };
-    if (room && !m.hover && (x.kind === 'npc' || (x.kind === 'spot' && (x.ref?.piece || x.spot === 'bags')))) { const q = toScreen(v, room.x + 1, room.y + 1); return { x: q.x, y: q.y, below: true }; }
+    if (room && !m.hover && (x.kind === 'npc' || (x.kind === 'spot' && (x.ref?.piece || x.spot === 'bags')))) { 
+      // Under the middle of the room and its front area. The pill stays put from piece to piece; its tail slides to the one it is about.
+      const f = doorFacing(grid(this.s).rows, room.x, room.y) ?? [0, 0], q = toScreen(v, room.x + 1 + f[0] / 2, room.y + 1 + f[1] / 2), xs = x.kind === 'npc' ? drawnNpcs.filter((n) => n.id === x.id).map((n) => n.x) : this.shapeOf(x.ref)?.flat().map((p) => p.x);
+      return { x: q.x, y: q.y, below: true, tail: xs?.length ? (Math.min(...xs) + Math.max(...xs)) / 2 : undefined };
+    }
     const body = (xs: { id: number; x: number; y: number }[], id: number) => { const d = xs.find((q) => q.id === id); return d ? { x: d.x, y: d.y - 34 * scale } : null; };
     let at: { x: number; y: number } | null;
     if (x.kind === 'goal') { const p = this.cellOnScreen(x.at); at = { x: p.x, y: p.y - v.tw * 0.3 }; }

@@ -69,6 +69,15 @@ function cafeWall(k: Clay, lit: Lit, look: number, t: Theme) {
   }
 }
 
+/** Which look each café, bar or bakery cell has (its front cell too): cafés take theirs in turn, so no two in a district are alike. */
+export function barLooks(rooms: { x: number; y: number; tm: string; room: string; open: number; kind: PlaceKind }[]): Map<string, number> {
+  const out = new Map<string, number>(); let own = 0, other = 0;
+  for (const r of rooms) if (r.room === 'c' && r.tm === 'c') {
+    const q = isCafeKind(r.kind) ? own++ % CAFE_LOOKS.length : other++ % 3; out.set(`${r.x},${r.y}`, q);
+    for (const [dx, dy, b] of [[0, -1, 1], [1, 0, 2], [0, 1, 4], [-1, 0, 8]]) if (r.open & b) out.set(`${r.x + dx},${r.y + dy}`, q);
+  }
+  return out;
+}
 /** The room cell of a place with a counter: its panels, its big object, its counter, and the tables. `up` draws something only while the place is open or only while it is closed. */
 export function barRoom(k: Clay, kind: PlaceKind, look: number, lit: Lit, seed: number, up: (mode: 'open' | 'closed', draw: () => void) => void) {
   const t = themeOf(kind, look) ?? CAFE_LOOKS[0], e = BACK, own = isCafeKind(kind);

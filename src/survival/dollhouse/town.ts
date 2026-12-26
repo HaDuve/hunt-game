@@ -17,9 +17,8 @@ import { bush, flowers, gate, hedge, picket, rock, tree, tub } from './nature';
 import { PLACES, type PlaceKind, stateAt, turn } from '../places';
 import { doorFacing } from '../world';
 import { glowCode, pieceAt } from './glow';
-import { wholeRoom } from './fronts';
-import { CAFE_LOOKS, barRoom, isCafeKind, themeOf } from './trades';
-import { furnish, pieces3, ROOMS, type Lit, type Room } from './rooms';
+import { barLooks, isCafeKind, themeOf } from './trades';
+import { fitOut, ROOMS, type Lit, type Room } from './rooms';
 
 /** What scene3D adds for this look: the furniture by cell, rooms with their open sides (N 1, E 2, S 4, W 8), and kerbs. */
 export type Town = {
@@ -47,7 +46,7 @@ export class TownBuilder {
   k = new Clay(); lids = new Clay(); /** Lamps and parasols: their own mesh, because they fade in front of people. */ thin = new Clay(); wins: Win[] = [];
   boothAt: { x: number; y: number }[] = [];
   lidAt: { x: number; y: number; v0: number; n: number }[] = [];
-  private cafe = new Map<string, number>(); private cuts = 0; /** Cafés take their looks in turn, so no two in a district are alike. */ private own = 0; private pads = 0;
+  private cafe = new Map<string, number>(); private pads = 0;
   /** Walls that carry a ladder or a neon sign: nothing else hangs there. */
   private q: Quarter; private quiet = new Set<string>(); private peak = '';
   private ladders = new Set<string>(); private signAt = new Map<string, Piece>();
@@ -59,7 +58,7 @@ export class TownBuilder {
     // Roofs with a way on or off keep their middle clear; the landmark takes the tallest of the others.
     const g = sc.gear; for (const c of [...(g?.ladders ?? []).map((l) => l.cell), ...(g?.cables ?? []).flatMap((c2) => [c2.fromCell, c2.toCell])]) this.quiet.add(`${c.x},${c.y}`);
     let best = -1; for (const b of sc.blds) { const mid = Math.hypot(b.x + 0.5 - sc.CW / 2, b.y + 0.5 - sc.CH / 2), v = b.st + (b.look ? -3 : 0) - mid * 0.12 + rnd(b.x, b.y, 48) * 0.3; if (!b.shop && !this.quiet.has(`${b.x},${b.y}`) && b.x > 0 && b.y > 0 && b.x < sc.CW - 1 && b.y < sc.CH - 1 && v > best) { best = v; this.peak = `${b.x},${b.y}`; } }
-    for (const r of town.rooms) if (r.room === 'c' && r.tm === 'c') { const q = isCafeKind(r.kind) ? this.own++ % CAFE_LOOKS.length : this.cuts++ % 3; this.cafe.set(`${r.x},${r.y}`, q); for (const [dx, dy, b] of [[0, -1, 1], [1, 0, 2], [0, 1, 4], [-1, 0, 8]]) if (r.open & b) this.cafe.set(`${r.x + dx},${r.y + dy}`, q); }
+    this.cafe = barLooks(town.rooms);
   }
   private paint(b: { x: number; y: number }) { return CAFES[(this.cafe.get(`${b.x},${b.y}`) ?? 0) % 3]; }
   isCafe(b: { x: number; y: number }) { return this.cafe.has(`${b.x},${b.y}`); }
@@ -460,11 +459,12 @@ export class TownBuilder {
         // The front area is furnished with its room, as one plan (fronts.ts).
         if (door) return;
         const f = doorFacing(this.town.rows, r.x, r.y) ?? [1, 0];
-        if (kind !== 'c') { k.box(e, 0, e, 1 - e, 0.05, e + 0.012, lit(top)); if (!wholeRoom(r.kind)) furnish(k, kind as 'i', lit, r.x, r.y, r.kind); pieces3(k, r.kind, f, lit, own); return; }
+        // Beside the restroom door the back wall stands taller, so the door is a full one.
+        if (PLACES[r.kind]?.pieces.includes('restroom') && !(r.open & 1)) k.box(0.62, 0, 0, 0.96, 0.55, e, lit(wallIn, 0.62, { top }));
         const cafe = this.cafe.get(`${r.x},${r.y}`) ?? 0;
-        // The furniture for the usual guests; closed, the chairs are up on the tables.
-        barRoom(k, r.kind, cafe, lit, r.x * 31 + r.y * 7, (mode, draw) => { const q = k.mark; draw(); const on = glowCode(r.kind, { mode }); k.tag(q, () => on); });
-        pieces3(k, r.kind, f, lit, themeOf(r.kind, cafe));
+        if (kind !== 'c') k.box(e, 0, e, 1 - e, 0.05, e + 0.012, lit(top));
+        fitOut(k, r, kind, f, cafe, lit, (mode, draw) => { const q = k.mark; draw(); const on = glowCode(r.kind, { mode }); k.tag(q, () => on); });
+        if (kind !== 'c') return;
         // The cat of the café with the cat on its sign, asleep on a cushion by the window seat.
         if (isCafeKind(r.kind) && cafe % 3 === 2) this.cat(turn(1.5, 0.15, f));
       });

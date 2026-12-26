@@ -1,9 +1,11 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { CITY, type DistrictKey, STARTER, buildCity } from './city';
 import { castOf } from './dollhouse/casting';
+import { ROOMS } from './dollhouse/rooms';
+import { outlineRooms, pieceOutline } from './dollhouse/outline';
 import { GUESTS } from './dollhouse/crowd';
 import { CAFE_LOOKS, isCafeKind } from './dollhouse/trades';
-import type { PlaceKind } from './places';
+import { type Facing, PLACES, type PlaceKind, boxOf } from './places';
 import { defaultSetup, doorstep, newSim, queue, spotsNear, staffOnPost, tick, whoIs } from './sim';
 import { onShift } from './simCore';
 import { stranger } from './meta';
@@ -62,5 +64,22 @@ describe('rooms (indoor audit)', () => {
   it('a district has no more cafés than there are looks for them, so no two are alike', () => {
     for (const i of [0, 4, 8]) { buildCity(all.slice(i, i + 4)); for (const D of CITY) expect([...D.places!.values()].filter(isCafeKind).length, D.name).toBeLessThanOrEqual(CAFE_LOOKS.length); }
     expect(new Set(CAFE_LOOKS.map((t) => t.wall)).size).toBe(CAFE_LOOKS.length);
+  });
+});
+
+describe('the outline of a piece of furniture', () => {
+  const ROOM: Partial<Record<PlaceKind, string>> = { cafe: 'c', cafeIn: 'c', coffeeKiosk: 'c', bakery: 'c', lobbyBar: 'c', foodHall: 'c', club: 'c', library: 'l', lectureHall: 'l', courthouse: 'l', laundromat: 'y', shelter: 'z', soupKitchen: 'z' };
+  it.each(Object.keys(PLACES) as PlaceKind[])('%s: every piece has an edge traced from its own model', (kind) => {
+    for (const f of [[1, 0], [0, 1]] as Facing[]) {
+      const tm = ROOM[kind] ?? 'i';
+      outlineRooms([{ x: 3, y: 4, tm, room: tm in ROOMS ? tm : 'i', open: f[0] ? 2 : 4, kind }]);
+      for (const id of PLACES[kind].pieces) {
+        if (id === 'floor') continue; // Flat: it keeps its box.
+        const xs = pieceOutline(3, 4, id, f).flat().map((p) => p.x), [x0, y0, x1, y1] = boxOf(id, f);
+        expect(xs.length, `${kind} ${id}`).toBeGreaterThan(3);
+        // No wider than the piece's box as you see it, give or take what sticks out.
+        expect(Math.min(...xs), `${kind} ${id}`).toBeGreaterThan((x0 - y1) / 2 - 0.12); expect(Math.max(...xs), `${kind} ${id}`).toBeLessThan((x1 - y0) / 2 + 0.12);
+      }
+    }
   });
 });

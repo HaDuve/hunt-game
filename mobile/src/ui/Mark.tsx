@@ -152,14 +152,14 @@ export function CityMark({ width }: { width: number }) { return useShown() ? <Pi
 function Pinned({ width }: { width: number }) {
   const g = useGameObj();
   const m = useGame((x) => { const k = x.shown(); return k ? { ...viewOf(k), hover: !!k.hover } : null; });
-  const [at, setAt] = useState<{ x: number; y: number; below?: boolean } | null>(null);
+  const [at, setAt] = useState<{ x: number; y: number; below?: boolean; tail?: number } | null>(null);
   const [box, setBox] = useState({ w: 0, h: 0 });
   // The city moves under it every frame; nothing re-renders while it stands still.
   useEffect(() => {
     let raf = 0, was = '';
     const tick = () => {
       raf = requestAnimationFrame(tick);
-      const k = g.shown(), p = k && g.markAt(k), c = g.dayCardBox, key = p ? `${Math.round(p.x)},${Math.round(p.y)},${p.below ? 1 : 0},${c ? `${c.w},${c.bottom}` : ''}` : '';
+      const k = g.shown(), p = k && g.markAt(k), c = g.dayCardBox, key = p ? `${Math.round(p.x)},${Math.round(p.y)},${p.below ? 1 : 0},${Math.round(p.tail ?? p.x)},${c ? `${c.w},${c.bottom}` : ''}` : '';
       if (key !== was) { was = key; setAt(p); }
     };
     raf = requestAnimationFrame(tick);
@@ -181,14 +181,14 @@ function Pinned({ width }: { width: number }) {
   const left = besideCard({ x: x0 - box.w / 2, y: top, w: box.w, h: box.h }, g.dayCardBox, width, edge);
   const x = left === null ? x0 : left + box.w / 2, seen = !!box.w && left !== null;
   if (seen) cover.current = { x: x - box.w / 2, y: top, w: box.w, h: box.h };
-  const tx = Math.max(x - box.w / 2 + u(24), Math.min(x + box.w / 2 - u(24), at.x));
+  const to = at.tail ?? at.x, tx = Math.max(x - box.w / 2 + u(at.tail === undefined ? 24 : 14), Math.min(x + box.w / 2 - u(at.tail === undefined ? 24 : 14), to));
   // Over what the mouse points at it only tells: the mouse goes on to the city under it (or the mark would vanish under it).
   const touch = m.hover || left === null ? 'none' : 'box-none', press = () => { if (!g.takeShown()) g.act(); };
   return (
     <View pointerEvents={touch} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
-      <View pointerEvents="none" style={{ position: 'absolute', left: tx - u(1.5), top: at.below ? y : y - tail, width: u(3), height: tail, borderRadius: u(2), backgroundColor: SEEN_TONE[m.seen], opacity: seen && Math.abs(at.x - x) <= box.w / 2 ? 1 : 0 }} />
+      <View pointerEvents="none" style={{ position: 'absolute', left: tx - u(1.5), top: at.below ? y : y - tail, width: u(3), height: tail, borderRadius: u(2), backgroundColor: SEEN_TONE[m.seen], opacity: seen && (at.tail !== undefined || Math.abs(at.x - x) <= box.w / 2) ? 1 : 0 }} />
       <View pointerEvents={touch} {...rightClick(() => g.tap(at.x, at.y, 'interact'))} onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; if (Math.abs(w - box.w) > 0.5 || Math.abs(h - box.h) > 0.5) setBox({ w, h }); }}
-        style={[{ position: 'absolute', left: x - box.w / 2, top, maxWidth: Math.min(width - edge * 2, u(330)), opacity: seen ? 1 : 0 }, Platform.OS === 'web' ? ({ width: 'max-content' } as never) : null]}>
+        style={[{ position: 'absolute', left: x - box.w / 2, top, maxWidth: Math.min(width - edge * 2, u(330)), minWidth: at.tail === undefined ? undefined : u(245), opacity: seen ? 1 : 0 }, Platform.OS === 'web' ? ({ width: 'max-content' } as never) : null]}>
         <MarkRow m={m} onPress={press} onUp={() => g.getUp()} />
       </View>
     </View>

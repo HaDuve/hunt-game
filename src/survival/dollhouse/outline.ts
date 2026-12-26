@@ -5,7 +5,11 @@ import { ladderPieces, LADDER_BAR } from '../ladder';
 import { Clay, withDetail } from './clay';
 import { board, metro } from './kerbside';
 import { bench, booth, boothDoor, clothesBin, dumpster, dumpsterLid, fountain, parkedVan, terrace } from './props';
+import { type Facing, PLACES, type PieceId, boxOf } from '../places';
 import { cableMast } from './rooftops';
+import { type Room, ROOMS, fitOut } from './rooms';
+import type { Town } from './town';
+import { barLooks } from './trades';
 
 type XY = { x: number; y: number };
 /** Closed loops in cell widths on screen, from the screen point of the model's origin. */
@@ -21,10 +25,27 @@ let detail = 1;
 /** The level of detail the world on screen is built with (render3d.ts). */
 export const outlineDetail = (d: number) => { detail = d; };
 
+/** One solid of a model: the box round it, world units. */
+export type Body = { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number };
+/** Leaves only the solids of a model that `keep` wants. A solid is whatever hangs together by its faces. */
+function only(k: Clay, keep: (b: Body) => boolean) {
+  const n = k.pos.length / 3, up = Int32Array.from({ length: n }, (_, i) => i), top = (i: number) => { while (up[i] !== i) { up[i] = up[up[i]]; i = up[i]; } return i; };
+  for (let t = 0; t < k.idx.length; t += 3) { const a = top(k.idx[t]); up[top(k.idx[t + 1])] = a; up[top(k.idx[t + 2])] = a; }
+  const bodies = new Map<number, Body>();
+  for (let i = 0; i < n; i++) {
+    const [x, y, z] = [k.pos[i * 3], k.pos[i * 3 + 1], k.pos[i * 3 + 2]], r = top(i), b = bodies.get(r);
+    if (!b) bodies.set(r, { x0: x, y0: y, z0: z, x1: x, y1: y, z1: z });
+    else { b.x0 = Math.min(b.x0, x); b.y0 = Math.min(b.y0, y); b.z0 = Math.min(b.z0, z); b.x1 = Math.max(b.x1, x); b.y1 = Math.max(b.y1, y); b.z1 = Math.max(b.z1, z); }
+  }
+  const stays = new Map([...bodies].map(([r, b]) => [r, keep(b)]));
+  k.idx = k.idx.filter((_, j) => stays.get(top(k.idx[j - (j % 3)])));
+}
+
 /** The outer edges of everything `draw` models, holes filled. */
-export function traceModel(draw: (k: Clay) => void, badges: Badge[] = []): Loops {
+export function traceModel(draw: (k: Clay) => void, badges: Badge[] = [], keep?: (body: Body) => boolean): Loops {
   const k = new Clay();
   withDetail(detail, () => draw(k));
+  if (keep) only(k, keep);
   const P = k.pos, n = P.length / 3, X = new Float32Array(n), Y = new Float32Array(n);
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   const grow = (x: number, y: number, r = 0) => { x0 = Math.min(x0, x - r); y0 = Math.min(y0, y - r); x1 = Math.max(x1, x + r); y1 = Math.max(y1, y + r); };
@@ -109,3 +130,23 @@ export const ladderOutline = (face: 'S' | 'E', h: number, f: number) => traceMod
     if (face === 'S') k.box(u0, v0, 0.005, u1, v1, d, { c: '#ffffff', r: 0.001 }); else k.box(0.005, v0, u0, d, v1, u1, { c: '#ffffff', r: 0.001 });
   }
 });
+
+let rooms: Town['rooms'] = [], looks = new Map<string, number>();
+const traced = new Map<string, Loops>();
+/** The rooms of the district on screen (render3d.ts), whose furniture has outlines. */
+export const outlineRooms = (r: Town['rooms']) => { rooms = r; looks = barLooks(r); traced.clear(); };
+/** The edge of one piece of furniture, from its room cell's corner: every solid of the room that stands in the piece's own
+ *  box. Empty for what lies flat (a dance floor) and before the district is built: those keep their box. */
+export function pieceOutline(x: number, y: number, piece: PieceId, f: Facing): Loops {
+  const key = `${x},${y},${piece}`, had = traced.get(key);
+  if (had) return had;
+  const r = rooms.find((q) => q.x === x && q.y === y && q.tm !== 'd');
+  if (!r || piece === 'floor') return [];
+  const m = 0.03, pieces = PLACES[r.kind].pieces, inBox = (id: PieceId, u: number, w: number) => { const [x0, y0, x1, y1] = boxOf(id, f); return u > x0 - m && u < x1 + m && w > y0 - m && w < y1 + m; };
+  // The light on the floor round a piece is not the piece, nor is the long counter it stands at.
+  const own = boxOf(piece, f), within = (b: Body) => { const w = Math.min(b.x1, own[2] + m) - Math.max(b.x0, own[0] - m), d = Math.min(b.z1, own[3] + m) - Math.max(b.z0, own[1] - m); return w * d >= (b.x1 - b.x0) * (b.z1 - b.z0) * 0.5; };
+  const loops = traceModel((k) => fitOut(k, r, (r.room in ROOMS ? r.room : 'i') as Room, f, looks.get(`${x},${y}`) ?? 0, (c) => ({ c })), [],
+    (b) => { const u = (b.x0 + b.x1) / 2, w = (b.z0 + b.z1) / 2; return b.y1 > 0.03 && within(b) && pieces.find((id) => inBox(id, u, w)) === piece; });
+  traced.set(key, loops);
+  return loops;
+}

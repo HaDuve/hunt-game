@@ -20,7 +20,7 @@ import { SCALE } from './world';
 import { BOOTH } from './props';
 import { SIGHT, SIGHT_GLSL, overRoom, type RoomBox } from './sight';
 import { TownBuilder, type Town } from './dollhouse/town';
-import { outlineDetail } from './dollhouse/outline';
+import { outlineDetail, outlineRooms } from './dollhouse/outline';
 import { PAL } from './dollhouse/look';
 import { withDetail } from './dollhouse/clay';
 import { Actors, probe, type Extras, type Person, type Van } from './dollhouse/actors';
@@ -770,7 +770,7 @@ export class Renderer3D {
   /** Build one district as a handful of meshes. Called when you enter a district. */
   private build(sc: Scene3D) { withDetail(this.detail, () => this.make(sc)); }
   private make(sc: Scene3D) {
-    this.cur = sc; outlineDetail(this.detail);
+    this.cur = sc; outlineDetail(this.detail); outlineRooms(sc.town?.rooms ?? []);
     this.fx.build(fxSceneFrom(sc));
     for (const c of this.cutters) { c.plain.dispose(); c.cut.dispose(); }
     this.cutters = [];

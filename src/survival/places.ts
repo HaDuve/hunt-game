@@ -74,7 +74,7 @@ export const PIECES: Record<PieceId, Piece> = {
   trays: { verbs: ['trays'], box: [1.16, 0.08, 1.78, 0.26, 0.6], turned: true },
   jacket: { verbs: ['jacket'], box: [1.6, 0.1, 1.78, 0.28, 1.45], turned: true },
   floor: { verbs: ['crowd'], box: [0.62, 0.14, 1.94, 0.92, 0.1], turned: true, seat: [1.19, 0.5] },
-  restroom: { verbs: ['restroom'], box: [0.66, 0.04, 0.92, 0.1, 1.3], self: true },
+  restroom: { verbs: ['restroom'], box: [0.66, 0.04, 0.92, 0.1, 1.6], self: true },
   machine: { verbs: ['dryer'], box: [0.1, 0.08, 0.27, 0.25, 0.9], self: true },
   sink: { verbs: ['sink'], box: [0.05, 0.38, 0.18, 0.58, 0.75], self: true },
   bench: { verbs: ['sit', 'nap'], box: [1.14, 0.08, 1.64, 0.26, 0.5], self: true, turned: true, seat: [1.44, 0.19] },

@@ -5,10 +5,10 @@ import { hash } from '../props';
 import { Clay, type Paint, type V3 } from './clay';
 import { PAL } from './look';
 import { icon } from './signs';
-import { front3 } from './fronts';
+import { front3, wholeRoom } from './fronts';
 import { ALARM_PANEL, type Facing, PLACES, type PieceId, type PlaceKind, boxOf, turnBox } from '../places';
 import { stool } from './props';
-import { type Theme, arcadeRoom, courtRoom, ticketRoom } from './trades';
+import { type Theme, arcadeRoom, barRoom, courtRoom, themeOf, ticketRoom } from './trades';
 
 /** A colour in the room's own lamplight. */
 export type Lit = (c: string, q?: number, o?: Partial<Paint>) => Paint;
@@ -76,6 +76,15 @@ export function furnish(k: Clay, room: Exclude<Room, 'c' | 'home'>, lit: Lit, x:
 }
 /** The pieces you can use (decision 223), on top of the room's own furniture: a pool of light on the floor in front of each
  *  while it works, and a model for those the room didn't have before. */
+/** All the furniture of a room, its front area too, from its room cell's corner. The town and the furniture's outlines
+ *  (outline.ts) both use it, so the two can't drift apart. `up`: see barRoom. */
+export function fitOut(k: Clay, r: { x: number; y: number; kind: PlaceKind }, room: Room, f: Facing, look: number, lit: Lit, up: Parameters<typeof barRoom>[5] = (_m, draw) => draw()) {
+  const seed = r.x * 31 + r.y * 7;
+  // The furniture for the usual guests; closed, the chairs are up on the tables.
+  if (room === 'c') barRoom(k, r.kind, look, lit, seed, up);
+  else if (!wholeRoom(r.kind)) furnish(k, room as 'i', lit, r.x, r.y, r.kind);
+  pieces3(k, r.kind, f, lit, themeOf(r.kind, look));
+}
 export function pieces3(k: Clay, kind: PlaceKind, f: Facing, lit: Lit, theme: Theme | null = null) {
   const glows = (c: string, glow: string): Paint => ({ c, glow, r: 0.004, foot: 1 });
   for (const id of PLACES[kind].pieces) {
@@ -103,7 +112,7 @@ const MODEL: Partial<Record<PieceId, (k: Clay, lit: Lit, glows: Glows) => void>>
   shelves: (k, _l, g) => k.box(0.09, 0.335, 0.2, 0.91, 0.35, 0.215, g(PAL.bulb, PAL.bulb)),
   bars: (k, lit, g) => { k.box(0.1, 0, 0.62, 0.34, 0.09, 0.86, lit(PAL.wood, 0.62, { r: 0.006 })); for (let i = 0; i < 12; i++) k.box(0.115 + (i % 4) * 0.055, 0.09, 0.645 + Math.floor(i / 4) * 0.07, 0.155 + (i % 4) * 0.055, 0.12 + 0.012 * (i % 2), 0.695 + Math.floor(i / 4) * 0.07, lit(BOOK[(i * 3) % 8], 0.42, { r: 0.005 })); for (const x of [0.11, 0.33]) k.can(x, 0, 0.635, 0.006, 0.2, { c: PAL.steel, r: 0.002 }, 5); k.box(0.1, 0.19, 0.626, 0.34, 0.225, 0.644, g(PAL.bulb, PAL.amber)); },
   stool: (k, _l, g) => { stool(k, 0.34, 0.51, PAL.clay, 0.15, blend(PAL.clay, '#000000', 0.5)); k.lathe(0.34, 0.51, [[0.045, 0.4], [0.02, 0.44], [0, 0.445]], { c: PAL.teal, foot: 0.9 }, 10); k.ball(0.34, 0.398, 0.51, 0.024, 0.018, 0.024, g(PAL.bulb, PAL.bulb), 8, 5); },
-  restroom: (k, lit, g) => { k.box(0.68, 0, 0.05, 0.9, 0.36, 0.066, lit(PAL.woodDark, 0.6)); k.box(0.7, 0.01, 0.064, 0.88, 0.34, 0.076, lit('#5f9fc0', 0.4)); k.ball(0.855, 0.17, 0.08, 0.01, 0.01, 0.01, lit(PAL.amber, 0.3), 6, 4); k.box(0.745, 0.215, 0.076, 0.835, 0.29, 0.081, g('#eafcff', '#7fd8e8')); k.box(0.72, 0.375, 0.052, 0.86, 0.405, 0.07, g(PAL.mint, PAL.mint)); },
+  restroom: (k, lit, g) => { k.box(0.68, 0, 0.05, 0.9, 0.52, 0.066, lit(PAL.woodDark, 0.6)); k.box(0.7, 0.01, 0.064, 0.88, 0.45, 0.076, lit('#5f9fc0', 0.4)); k.ball(0.855, 0.2, 0.08, 0.01, 0.01, 0.01, lit(PAL.amber, 0.3), 6, 4); k.box(0.745, 0.3, 0.076, 0.835, 0.4, 0.081, g('#eafcff', '#7fd8e8')); k.box(0.72, 0.468, 0.052, 0.86, 0.502, 0.07, g(PAL.mint, PAL.mint)); },
   oven: (k, lit, g) => { k.box(0.72, 0, 0.62, 0.94, 0.28, 0.88, lit('#b7664d', 0.5, { r: 0.02 })); k.box(0.711, 0.09, 0.68, 0.722, 0.19, 0.82, g('#ffb35a', '#ff8a2e')); k.lathe(0.86, 0.75, [[0.035, 0.28], [0.03, 0.4], [0, 0.4]], lit(PAL.steel, 0.6), 9); for (let i = 0; i < 3; i++) k.ball(0.77, 0.3, 0.68 + i * 0.07, 0.04, 0.026, 0.028, lit('#e0a05a', 0.35), 8, 5); },
   machine: (k, _l, g) => k.box(0.1, 0.262, 0.236, 0.27, 0.28, 0.262, g(PAL.mint, PAL.mint)),
   computer: (k, lit) => { k.box(0.64, 0.13, 0.055, 0.9, 0.15, 0.18, lit(PAL.woodLight, 0.55)); for (const x of [0.65, 0.875]) k.box(x, 0, 0.07, x + 0.02, 0.13, 0.17, lit(PAL.woodDark, 0.6)); screen3(k, 0.77, 0.17, 0.1, 0.14, 0.1, PAL.cyan); k.box(0.71, 0.15, 0.125, 0.83, 0.157, 0.165, lit(PAL.plumMid, 0.5)); },
