@@ -5,7 +5,7 @@ import { ALARM_PANEL, FITS, type Facing, PLACES, type PieceId, type PlaceKind, t
 import { CITY, District, EDGE, GATES, LOOKS, Look as BlockLook, OUTWARD, Side, onStreetLine, roadAxis } from './city';
 import { Cell, Pos, SCALE, cellOf, doorFacing, openSides, roomAt, roomDoorCell } from './world';
 import { guestsOf } from './guests';
-import { easeSight, sightMap, type RoomBox } from './sight';
+import { easeSight, dimBox, roomBox, sightMap, type RoomBox } from './sight';
 import { spotToCell } from './gpsPin';
 import { BOOTH, fenceLinks as fenceRuns, GATE_POLE, gatePosts, gateRunsNS, hash, isHedge as hedgeAt, junkCell, parkClutter, treesAt, wallJunk } from './props';
 import { Appearance, stranger, rngOf } from './meta';
@@ -2136,7 +2136,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   }
   // The chase and the stares redden and warm the edges in the last pass, instead of a full-screen gradient on the canvas.
   RS.R3!.danger = L ? huntK * 0.5 : 0;
-  const sightAt = tileToCell(anims.get('runner') ?? me.pos);
+  const eyes = eyesAt(s), sightAt = tileToCell(eyes === s.runner.pos ? anims.get('runner') ?? me.pos : eyes);
   RS.R3!.frame(scene3D(d), {
     w: v.w, h: v.h, tw: v.tw, camX: v.cam.x, camY: v.cam.y, cy: v.cy, nightK, blackout: RS.blackoutNow, caught: v.caught, now, dt: dtMs, figs: dollhouse() ? shadows3(v, people) : atlas3(v, people), people: dollhouse() ? inFrame(v, people) : undefined, fog: RS.fogBuf, fogKey: RS.fogKey,
     sight: RS.sightBuf && !s.travel ? { map: RS.sightBuf, rev: RS.sightRev, x: sightAt.x, y: sightAt.y, dark: v.dark ?? 0, room: v.room ?? null, roomK: v.roomK ?? 0 } : null,
@@ -2422,7 +2422,10 @@ function sight3(s: SimState, g: ReturnType<typeof grid>, vis: { has(k: number): 
   if (RS.sightKey !== k) {
     RS.sightKey = k;
     const tile = (i: number, j: number) => ({ x: Math.floor(((i + 0.5) / 2) * SCALE), y: Math.floor(((j + 0.5) / 2) * SCALE) });
-    sightMap(g.rows, (i, j) => vis.has(g.key(tile(i, j))), tileToCell(s.runner.pos), RS.sightWant!, (i, j) => g.blocksSight(tile(i, j)));
+    sightMap(g.rows, (i, j) => vis.has(g.key(tile(i, j))), tileToCell(eyesAt(s)), RS.sightWant!, (i, j) => g.blocksSight(tile(i, j)));
+    // From the window seat the street has the light and the room behind you goes dim.
+    const c = eyesAt(s) === s.runner.pos ? null : roomIn(s), box = c && roomBox(g.rows, c.x, c.y);
+    if (box) dimBox(RS.sightWant!, g.CW, box);
     if (fresh) { RS.sightBuf!.set(RS.sightWant!); RS.sightRev++; }
   }
   if (easeSight(RS.sightBuf!, RS.sightWant!, dt)) RS.sightRev++;

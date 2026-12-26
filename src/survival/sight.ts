@@ -3,8 +3,8 @@
 import { INDOOR, openSides, roomAt, type Cell } from './world';
 
 /** `far`: cells from you at which the last light goes. `street`, `room`: how much light is left out of sight (0..1), on the street
- *  and round a room you are in (owner: outside darkens, it doesn't disappear). `ms`: how fast light follows you. */
-export const SIGHT = { far: 4.4, street: 0.05, room: 0.13, ms: 170 } as const;
+ *  and round a room you are in (owner: outside darkens, it doesn't disappear). `dim`: light (0..255) in a room whose window you look out of. `ms`: how fast light follows you. */
+export const SIGHT = { far: 4.4, street: 0.05, room: 0.13, dim: 90, ms: 170 } as const;
 /** Cells x0..x1, y0..y1 (the far edge not included). */
 export type RoomBox = { x0: number; y0: number; x1: number; y1: number };
 
@@ -42,6 +42,10 @@ export function sightMap(rows: string[], seen: (i: number, j: number) => boolean
     out[j * W + i] = lit ? 255 : 0;
   }
   return out;
+}
+/** Turns the light in a room down to a glimmer (you sit at its window and look out). */
+export function dimBox(map: Uint8Array, CW: number, r: RoomBox) {
+  for (let j = r.y0 * 2; j < r.y1 * 2; j++) for (let i = r.x0 * 2; i < r.x1 * 2; i++) map[j * CW * 2 + i] = Math.min(map[j * CW * 2 + i], SIGHT.dim);
 }
 /** Light eases to where you look now, so nothing pops as you walk. True while anything still changes. */
 export function easeSight(cur: Uint8Array, want: Uint8Array, dt: number): boolean {

@@ -29,7 +29,7 @@ import {
   Action, Joker, Npc, SimState, SpotOption,
   colourRivals, rivalColour, dayOf, handSize, deckFull, revealing, pickJoker, skipDraft, useJoker, tradeable, tradeHack, takeTrade, leaveTrade, cancel, clock, rumoured, catchLine, district, exitOpen, canEscape, grid, hour, huntersHere, mood, newSim, npcInBed, queue, spotsNear, roomInReach, fenceHop, tick, inChase,
   gpsGoal, goalIcon, inputLocked, onRoof, roofs, rgrid, drive, PEEK, binSide, climbOut, peek, type BinSide, setSprint, sprinting, jokerWait, breathMax, getOff, liftable, liftHolds, outOfCharacter,
-  flyScout, landScout, sendScout, placeAt, roomCell, roomIn, staffOnPost,
+  flyScout, landScout, sendScout, acrossStreet, placeAt, roomCell, roomIn, staffOnPost,
 } from '../../../src/survival/sim';
 import { glide } from '../../../src/survival/simCore';
 import { RARITY, SKILLS as IMPLANTS, coverMult, levelNeed, pickSkill, runScore, runSummary, skillOffer } from '../../../src/survival/rpg';
@@ -89,6 +89,8 @@ export const CHASE_ZOOM = 1.25;
  *  a room and its front are drawn 1.5 cells wide, so 0.6 fills 0.9 of a phone. `roomTall`: the same against the free height.
  *  `ms`: how fast the camera and the dark follow. */
 export const CLOSE = { street: 1.55, roof: 0.75, wide: 1, room: 0.6, roomTall: 0.62, ms: 420 };
+/** How far (cells) the camera leads you out of the window you sit at. */
+const WATCH_LEAD = 0.6;
 /** Cinematic zoom (decision 78). */
 export const CINE = { start: 0.2, end: 2.4, ms: 2600 };
 export const DEPLOY = { lineup: 2100, step: 380, first: 700 };
@@ -526,6 +528,8 @@ export class Game {
   /** The room you're in: a place with a door, or the home you're staying at. Not on its roof, and not while a trip or a shot plays. */
   private roomNow(): RoomBox | null {
     const s = this.s, r = s.runner;
+    // From the window seat you look out: the street's zoom and light, and the room goes dim behind you.
+    if (r.idle?.verb === 'watch') return null;
     if (!this.started || s.result || s.travel || s.onboard || s.scout || this.breakout || r.z || runnerLevel(s).h) return null;
     if (s.stay) { const h = s.stay.house; return { x0: h.x, y0: h.y, x1: h.x + 1, y1: h.y + 1 }; }
     const c = tileToCell(r.pos);
@@ -1498,6 +1502,8 @@ export class Game {
     if (!x) return null;
     // Indoors the pill hangs below the room, so nothing covers the furniture (decision 223).
     const room = this.roomHere();
+    // At the window it hangs at the bottom of the view, clear of the street you watch.
+    if (m.step.id === 'up' && this.s.runner.idle?.verb === 'watch') return { x: this.meOnScreen().x, y: v.bottom, below: true };
     if (room && !m.hover && (x.kind === 'npc' || (x.kind === 'spot' && (x.ref?.piece || x.spot === 'bags')))) { const q = toScreen(v, room.x + 1, room.y + 1); return { x: q.x, y: q.y, below: true }; }
     const body = (xs: { id: number; x: number; y: number }[], id: number) => { const d = xs.find((q) => q.id === id); return d ? { x: d.x, y: d.y - 34 * scale } : null; };
     let at: { x: number; y: number } | null;
@@ -2544,6 +2550,9 @@ export class Game {
     if (lv?.h && !s.scout) { target.x -= 0.4 * lv.h; target.y -= 0.4 * lv.h; }
     // Indoors the camera settles on the room and its front area, instead of on you: both are furnished (decision 223).
     if (this.room && this.roomNow()) { const q = this.room; target.x = (q.x0 + q.x1) / 2; target.y = (q.y0 + q.y1) / 2; }
+    // From the window seat it frames what you watch: halfway between you and the far pavement, with you still in the picture.
+    const out = s.runner.idle?.verb === 'watch' ? acrossStreet(s) : null;
+    if (out) { const c = tileToCell(out), dx = c.x - target.x, dy = c.y - target.y, k = Math.min(0.5, WATCH_LEAD / (Math.hypot(dx, dy) || 1)); target.x += dx * k; target.y += dy * k; }
     if (!this.started) {
       target.x += Math.sin(now / 9000) * 4.5; target.y += Math.cos(now / 11000) * 3.5;
       if (!this.cine) this.cineVal += (0.5 - this.cineVal) * Math.min(1, dtMs / 900);

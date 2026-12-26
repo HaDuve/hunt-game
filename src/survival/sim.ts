@@ -1597,6 +1597,14 @@ export function eyesAt(s: SimState): Pos {
   const c = s.runner.idle?.verb === 'watch' ? roomIn(s) : null;
   return c ? doorstep(grid(s), c) : s.runner.pos;
 }
+/** The far pavement straight across from the window you sit at: where the street in front of it ends, at most 3 cells out. */
+export function acrossStreet(s: SimState): Pos | null {
+  const g = grid(s), c = roomIn(s), f = c && facing(g, c);
+  if (!c || !f) return null;
+  const from = doorstep(g, c); let to = from;
+  for (let k = 1; k <= 3; k++) { const p = { x: from.x + f[0] * k * SCALE, y: from.y + f[1] * k * SCALE }; if (!g.inBounds(p) || !g.lineOfSight(from, p)) break; to = p; }
+  return to;
+}
 /** A hunter close to the glass sees whoever sits in the window. */
 const atWindow = (s: SimState, p: Pos) => { const e = eyesAt(s); return e !== s.runner.pos && dist(p, e) <= CLOSED.window && grid(s).lineOfSight(p, e); };
 

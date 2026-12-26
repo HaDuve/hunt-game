@@ -1,11 +1,13 @@
-// In the middle of something in a room (indoor audit): a seat, the shelves, the window, the dance floor, the restroom, a call and an alarm, one picture each.
-// node stays.cjs <webDir> <outFile.jpg> [de|en] [w] [h]
+// In the middle of something in a room (indoor audit): a seat, the shelves, the window, the dance floor, the restroom, a call and an alarm (and a hunter 3 and 8 tiles from the glass), one picture each.
+// node stays.cjs <webDir> <outFile.jpg> [de|en] [w] [h] [names]
 const serve = require('./serve.cjs');
 const { open, enter, load, CITIES, roomsOf, launch, PLACES } = require('./rooms.cjs');
-const [dir, out, lang = 'en', W = 360, H = 740] = process.argv.slice(2);
+const [dir, out, lang = 'en', W = 360, H = 740, only = ''] = process.argv.slice(2);
 /** Each: the kind of room, what you do there (or what happens), and the hour if not the room's own. */
 const CASES = [
-  ['sit', 'cafeIn', { verb: 'sit', piece: 'stool' }], ['browse', 'shop', { verb: 'browse', piece: 'shelves' }], ['window', 'cafeIn', { verb: 'watch', piece: 'window' }],
+  ['sit', 'cafeIn', { verb: 'sit', piece: 'stool' }], ['browse', 'shop', { verb: 'browse', piece: 'shelves' }], ['window', 'cafeIn', { verb: 'watch', piece: 'window', hunter: 3 }],
+  ['window8', 'cafeIn', { verb: 'watch', piece: 'window', hunter: 8 }],
+  ['across', 'cafeIn', { verb: 'watch', piece: 'window', hunter: 6, across: true }],
   ['dance', 'club', { verb: 'crowd', piece: 'floor' }], ['restroom', 'cafeIn', { verb: 'restroom', piece: 'restroom' }], ['call', 'shop', { call: true }], ['alarm', 'shop', { alarm: true }, 2],
 ];
 (async () => {
@@ -13,7 +15,7 @@ const CASES = [
   await Promise.all(CITIES.map(async (_, i) => {
     const { p, G, wait } = await open(b, srv.url, { lang, w: W, h: H }); await load(G, i); const all = await roomsOf(G); await G(() => window.__hold()); await wait(400);
     for (const [name, kind, what, hour] of CASES) {
-      const r = all.find((x) => x.kind === kind); if (!r || done.has(name)) continue; done.add(name);
+      const r = all.find((x) => x.kind === kind); if (!r || done.has(name) || (only && !only.split(',').includes(name))) continue; done.add(name);
       await enter(G, { ...r, ...(name === 'browse' ? { u: 3, v: 5 } : {}), hour: hour ?? PLACES[kind] }); await G(() => window.__step(100, 20));
       const got = await G(([w]) => {
         const g = window.__game, s = g.s, me = s.runner;
@@ -24,8 +26,16 @@ const CASES = [
         return [!!x, g.pieces(me.pos).map((q) => q.ref?.piece)];
       }, [{ ...what, spot: kind === 'cafeIn' ? 'cafeIn' : 'shop' }]);
       for (let k = 0; k < 80 && what.verb && !(await G(() => window.__game.s.runner.idle)); k++) await G(() => window.__step(100, 1));
-      await G(() => { const me = window.__game.s; me.lvl = null; }); await G(() => window.__step(100, 3));
-      const st = await G(() => { const g = window.__game, m = g.look(); return { idle: g.s.runner.idle?.piece ?? g.s.runner.idle?.verb, warn: g.s.callWarn, mark: m && [m.step.id, m.step.word, m.progress, m.on?.kind, !!m.stay] }; });
+      await G(() => { const q = window.__game.s.rpg; if (q) q.picks = 0; window.__game.lvl = null; }); await G(() => window.__step(100, 3));
+      if (what.hunter) {
+        // Up the street from the door, on the near side of the road.
+        await G(([n, r, far]) => {
+          const s = window.__game.s, h = s.hunters[0], g = window.__city[s.d].grid, D = [[1, 0], [0, 1], [-1, 0], [0, -1]].find(([x, y]) => g.rows[r.y + y][r.x + x] === 'd');
+          Object.assign(h, { district: s.d, mode: 'patrol', path: [], blindUntil: 1e9, pos: g.nearestWalkable({ x: (r.x + D[0]) * 8 + 4 + D[0] * (far ? 4 + n : 7) + (far ? 0 : D[1] * n), y: (r.y + D[1]) * 8 + 4 + D[1] * (far ? 4 + n : 7) + (far ? 0 : D[0] * n) }) });
+        }, [what.hunter, r, !!what.across]); await G(() => window.__step(100, 8));
+      }
+      await G(() => { const g = window.__game; if (g.s.rpg) g.s.rpg.picks = 0; g.lvl = null; g.lvlQueue = []; });
+      const st = await G(() => { const g = window.__game, m = g.look(); return { idle: g.s.runner.idle?.piece ?? g.s.runner.idle?.verb, warn: g.s.callWarn, cam: [g.view.cam, g.s.runner.pos, g.s.hunters[0].pos], mark: m && [m.step.id, m.step.word, m.progress, m.on?.kind, !!m.stay] }; });
       console.log(name, await G(() => window.__game.s.toasts.slice(-3).map((q) => q.text)), JSON.stringify(got).slice(0, 90), JSON.stringify(st)); for (let k = 0; k < 6; k++) { await wait(70); await G(() => window.__step(50, 1)); } await wait(60);
       shots.push([name, (await p.screenshot({ type: 'jpeg', quality: 88 })).toString('base64')]);
     }

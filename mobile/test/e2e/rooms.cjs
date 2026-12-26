@@ -28,7 +28,7 @@ const enter = (G, r) => G(([r]) => {
   s.d = r.d; s.t = Math.floor(s.t / 1440) * 1440 + r.hour * 60;
   g.closeControls(); g.skipTips(); g.tip = null; s.ping.next = 1e9; s.leads = []; s.wanted = 0; g.cues.dayPending = 0; s.flow = null; s.warn = null; s.jam = null;
   s.hunters.forEach((h) => { h.pos = { x: 2, y: 2 }; h.path = []; h.mode = 'patrol'; h.blindUntil = 1e9; h.district = (r.d + 1) % 12; });
-  Object.assign(me, { current: null, idle: null, queue: [], path: [], hiding: false, needs: { hunger: 90, thirst: 90, energy: 90 }, pos: { x: r.x * 8 + (r.u ?? 5), y: r.y * 8 + (r.v ?? 4) } });
+  if (s.rpg) s.rpg.picks = 0; Object.assign(me, { current: null, idle: null, queue: [], path: [], hiding: false, needs: { hunger: 90, thirst: 90, energy: 90 }, pos: { x: r.x * 8 + (r.u ?? 5), y: r.y * 8 + (r.v ?? 4) } });
   g.setSpeed(1);
 }, [r]);
 /** The twelve districts, four to a city: together they hold every room there is. */

@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { fleeMark, stayMark } from './flow';
 import { CITY } from './city';
-import { CALL, CLOSED, LIMIT, alarmLeft, doorstep, grid, newSim, roomIn, type SimState } from './sim';
+import { SIGHT, dimBox, roomBox } from './sight';
+import { CALL, CLOSED, LIMIT, acrossStreet, alarmLeft, doorstep, eyesAt, grid, newSim, roomIn, type SimState } from './sim';
 
 const inside = (kind: string, hour = 13): SimState => {
   const s = newSim(3), d = CITY.findIndex((c) => [...(c.places?.values() ?? [])].includes(kind as never)), g = CITY[d].grid;
@@ -48,5 +49,15 @@ describe('a call and an alarm inside', () => {
     s.trespass = { since: s.t, sent: false } as never; expect(alarmLeft(s)).toBe(1);
     s.t += CLOSED.alarm / 2; expect(alarmLeft(s)).toBeCloseTo(0.5);
     s.trespass!.sent = true; expect(alarmLeft(s)).toBeNull();
+  });
+});
+
+describe('the window seat', () => {
+  it('the view reaches over the street to the far pavement, and the café goes dim', () => {
+    const s = inside('cafeIn'), c = roomIn(s)!, g = grid(s), from = doorstep(g, c), to = acrossStreet(s)!;
+    expect(g.lineOfSight(from, to)).toBe(true); expect(Math.hypot(to.x - from.x, to.y - from.y)).toBeLessThanOrEqual(24);
+    idle(s, 'watch', 'cafeIn', 'window'); expect(eyesAt(s)).toEqual(from);
+    const map = new Uint8Array(g.CW * g.CH * 4).fill(255), box = roomBox(g.rows, c.x, c.y)!; dimBox(map, g.CW, box);
+    expect([...new Set(map)].sort()).toEqual([SIGHT.dim, 255]); expect(map.filter((q) => q < 255)).toHaveLength(8);
   });
 });
