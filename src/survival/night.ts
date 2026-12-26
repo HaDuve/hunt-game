@@ -41,7 +41,7 @@ export const isLampCell = (rows: string[], x: number, y: number, lamps = 1) => r
  *  district (`lamps` 2) lights every crossing, a dark one (0.5) every fourth (decision 130). */
 /** Street lamps on block corners: placed in props.ts, which the walkable grid reads too (lamp posts are solid). */
 export { lampAt };
-/** The light a room's door throws on the street: none from a closed place, but for a night hatch (decision 223). */
+/** The light a room's door throws on the street: none from a closed place (decision 223). */
 const doorLit = (d: District, x: number, y: number, h: number) => {
   const f = doorFacing(d.grid.rows, x, y);
   if (!f) return false;

@@ -961,17 +961,16 @@ describe('idle actions and café staff (playtest feedback)', () => {
     s.t = DAY + 23 * 60;
     for (const n of staff) expect(scheduleTarget(n, s.t)).toEqual(n.home);
   });
-  it('water at night: the shop tap, a laundromat sink and the shelter all work at 03:00', () => {
+  it('water at night: a laundromat sink and the shelter work at 03:00', () => {
     const s = newSim(43);
     calm(s);
     s.t = DAY + 3 * 60;
-    for (const c of ['i', 'l', 'z'] as const) {
+    for (const c of ['l', 'z'] as const) {
       const at = CITY[s.d].grid.spots(c)[0];
       if (!at) continue;
-      const verb = c === 'i' ? 'tap' : 'sink';
+      const verb = 'sink';
       const o = spotsNear(s, at).find((x) => x.verb === verb)!;
       expect(o.wait).toBeUndefined();
-      // The shop is shut: its water comes through the hatch in the door, asked for from the street.
       s.runner.pos = { ...o.at };
       s.runner.needs.thirst = 20;
       queue(s, { kind: 'spot', at: o.at, spot: o.spot, verb });

@@ -74,7 +74,7 @@ describe('places (decision 223)', () => {
     const on = (piece: PieceId) => markOf(s, { kind: 'spot', spot: 'cafeIn', p: centre(c), ref: { spot: 'cafeIn', p: centre(c), piece } })?.step;
     expect(on('window')?.id).toBe('watch'); expect(on('stool')?.id).toBe('sit');
     // Water comes with a drink you order, not with the chair.
-    expect(on('stool')?.word).toBe('Order and sit');
+    expect(on('stool')?.word).toBe('Ask for a drink');
   });
   it('a door icon steps back for whoever stands before it or under it, not for people beside or behind the house', () => {
     // Over a door in the east wall of cell (4, 4): at (5.02, 4.5), pulled toward the camera.
@@ -91,8 +91,8 @@ describe('places (decision 223)', () => {
       s.t = DAY + off * 60; expect(solidAt(s, p, s.runner)).toBe(false);
     }
   });
-  it('is open, closing within the hour, hatch only or closed', () => {
-    expect([20.1, 20.5, 21, 3, 7].map((h) => stateAt('shop', h))).toEqual(['closing', 'closing', 'night', 'night', 'open']);
+  it('is open, closing within the hour, or closed', () => {
+    expect([20.1, 20.5, 21, 3, 7].map((h) => stateAt('shop', h))).toEqual(['closing', 'closing', 'closed', 'closed', 'open']);
     expect([8, 9, 17.2, 18].map((h) => stateAt('courthouse', h))).toEqual(['closed', 'open', 'closing', 'closed']);
     expect([19, 23, 3.5, 4].map((h) => stateAt('club', h))).toEqual(['closed', 'open', 'closing', 'closed']);
     expect([0, 12, 23.9].map((h) => stateAt('laundromat', h))).toEqual(['open', 'open', 'open']);
@@ -142,14 +142,19 @@ describe('a closed place', () => {
     expect(roomIn(s)).toBeNull();
     expect(markOf(s, thing(s, c))!.step.id).toBe('picklock');
   });
-  it('a shop at night still hands out water through its hatch', () => {
+  it('a closed shop offers nothing but its lock', () => {
     const { s, c } = at('shop', 23);
-    expect(roomState(s, c)).toBe('night');
+    expect(roomState(s, c)).toBe('closed');
     s.runner.needs.thirst = 20;
-    expect(stepsOf(s, thing(s, c)).map((q) => q.id)).toEqual(['drink', 'picklock']);
-    use(s, c, 'tap', 10);
-    expect(s.runner.needs.thirst).toBeGreaterThan(90); expect(roomIn(s)).toBeNull();
     expect(stepsOf(s, thing(s, c)).map((q) => q.id)).toEqual(['picklock']);
+  });
+  it('stealing the jacket in the lobby bar gives a new outfit and loot, and is a crime', () => {
+    const { s, c } = at('lobbyBar', 20), look = s.runner.look, ooc = s.runner.oocUntil;
+    const x = thing(s, c);
+    expect(stepsOf(s, x).find((q) => q.id === 'jacket')).toMatchObject({ id: 'jacket', seen: 'crime' });
+    use(s, c, 'jacket');
+    expect(s.runner.look).not.toBe(look); expect(s.runner.oocUntil).toBeGreaterThan(ooc);
+    expect(pieceLit(s, c, 'jacket')).toBe(false);
   });
   it('opens to a picked lock; staying an hour brings a hunter, leaving earlier does not', () => {
     for (const stay of [true, false]) {

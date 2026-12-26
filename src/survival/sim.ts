@@ -289,8 +289,8 @@ export const VERB_LABEL: Record<NpcVerb | SpotVerb, string> = localize({
   climb: 'Climb up', descend: 'Climb down', ride: 'Ride the cable',
   take: 'Take a laundry bag',
   alarm: 'Hack the car alarm', act: 'Act the part',
-  snack: 'Pocket a snack', watch: 'Watch the street', restroom: 'Lock yourself in', ticket: 'Get a ticket', play: 'Play a round', bread: 'Take a loaf', trays: 'Clear a tray',
-  jacket: 'Go through the jacket', crowd: 'Blend into the crowd', records: 'Lose your file', picklock: 'Pick the lock',
+  snack: 'Pocket a snack', watch: 'Watch the street', restroom: 'Lock yourself in', ticket: 'Take a lost ticket', play: 'Play on', bread: 'Take a loaf', trays: 'Clear a tray',
+  jacket: 'Steal the jacket', crowd: 'Blend into the crowd', records: 'Lose your file', picklock: 'Pick the lock',
   dealJoker: `A ${CAT.joker.one}, for a wanted star`, dealMeal: 'A hot meal, for your description', dealShard: 'A shard\'s location, for an early ping',
 });
 /** Game minutes each step takes (4 are one real second). A big step (`hide`, `go`, `sleep`, `nap`, `bed`, `couch`, `lift`,
@@ -1120,8 +1120,6 @@ export function queue(s: SimState, a: Action) {
   if (s.street && a.kind === 'spot' && a.verb === 'act' && !r.queue.length && r.idle?.act === a.act && eq(cellOf(a.at), cellOf(r.pos))) return;
   // Taps go to the level you're on (owner, decision 174): ladders are the way between.
   if (onRoof(s) ? a.kind === 'npc' || a.kind === 'lift' || (a.kind === 'spot' && !ROOF_VERBS.has(a.verb)) : a.kind === 'spot' && ROOF_VERBS.has(a.verb)) return;
-  // At night the shop hands you water through the hatch in its door.
-  if (a.kind === 'spot' && a.verb === 'tap' && !onRoof(s)) { const c = roomCell(grid(s), a.at), me = roomIn(s); if (c && locked(s, c) && !(me && eq(me, c))) a = { ...a, at: doorstep(grid(s), c) }; }
   leaveFlow(s);
   // From inside the dumpster you can dig through it without climbing out (decision 173).
   if (r.hiding && a.kind === 'spot' && a.verb === 'search' && r.bin && eq(cellOf(a.at), cellOf(r.bin))) { r.queue = [a]; r.current = null; r.path = []; return; }
@@ -1382,9 +1380,9 @@ export function roomCell(g: Grid, p: Pos): Pos | null {
 }
 /** The room you are in right now (its doorway counts), or null. */
 export const roomIn = (s: SimState): Pos | null => (onRoof(s) || s.travel || s.stay ? null : roomCell(grid(s), s.runner.pos));
-/** Open, closing within the hour, hatch only, or closed. */
+/** Open, closing within the hour, or closed. */
 export const roomState = (s: SimState, c: Pos): RoomState => stateAt(placeAt(district(s), c)!, hourF(s.t));
-const isShut = (st: RoomState) => st === 'closed' || st === 'night';
+const isShut = (st: RoomState) => st === 'closed';
 const roomKey = (s: SimState, c: Pos) => `${s.d}:${c.x},${c.y}`;
 /** A closed place whose door you haven't picked. */
 export const locked = (s: SimState, c: Pos) => isShut(roomState(s, c)) && (s.picked?.[roomKey(s, c)]?.until ?? 0) <= s.t;
@@ -1440,13 +1438,11 @@ export function pieceWorks(s: SimState, c: Pos, id: PieceId): boolean {
 }
 /** Lit: it works, and you haven't just used it up. What the furniture's glow shows. */
 export const pieceLit = (s: SimState, c: Pos, id: PieceId) => pieceWorks(s, c, id) && spotWait(s, PIECES[id].verbs[0], centre(c)).wait <= 0;
-/** What the room at `c` offers: one spot per piece and action; a locked one its hatch and its lock. */
+/** What the room at `c` offers: one spot per piece and action; a locked one its lock. */
 function roomSpots(s: SimState, c: Pos): SpotOption[] {
   const g = grid(s), kind = placeAt(district(s), c)!, spot = SPOT_OF[g.rows[c.y][c.x]], me = roomIn(s), out: SpotOption[] = [];
   if (locked(s, c) && !(me && eq(me, c))) {
-    const at = doorstep(g, c);
-    if (roomState(s, c) === 'night') out.push({ at, spot, verb: 'tap', piece: 'tap' });
-    out.push({ at, spot, verb: 'picklock' });
+    out.push({ at: doorstep(g, c), spot, verb: 'picklock' });
     return out;
   }
   for (const id of PLACES[kind].pieces) {
@@ -2533,8 +2529,7 @@ function finishInner(s: SimState, a: Action) {
     }
     if (a.verb === 'dryer') crime(s, LAUNDRY.odd, TAKING);
     if (a.verb === 'dryer') {
-      const looks = (['worker', 'cleaner', 'visitor', 'local'] as Role[]).filter((l) => l !== r.look);
-      newLook(s, pick(s, looks));
+      newLook(s, pick(s, OUTFITS.filter((l) => l !== r.look)));
       toast(s, t('🧺 Someone\'s forgotten laundry fits: you look like {0} now.', lookName(r.look)));
       maybeLoot(s, LOOT.clothes);
     }
@@ -2547,10 +2542,8 @@ function finishInner(s: SimState, a: Action) {
       }
     }
     if (a.verb === 'tap') {
-      // Open all night (playtest feedback: water was too punishing): a night clerk minds the corner shop.
-      const h = hour(s.t);
       r.needs.thirst = 100;
-      toast(s, roomAt(grid(s).rows, cellOf(a.at).x, cellOf(a.at).y) === '' ? t('🚰 A cup of water through the hatch. Then another.') : t('🚰 The shopkeeper lets you use the tap in the back.'));
+      toast(s, t('🚰 The shopkeeper lets you use the tap in the back.'));
     }
     if (a.verb === 'sink') { r.needs.thirst = 100; toast(s, a.spot === 'shelter' ? t('🚰 A volunteer hands you a cup of water. Then another.') : t('🚰 You drink from the utility sink. Nobody looks up from their laundry.')); }
     if (a.verb === 'order' && !cupOf(s, a.spot, a.at)) toast(s, t('☕ Nobody is serving right now.'));
@@ -2560,12 +2553,13 @@ function finishInner(s: SimState, a: Action) {
       if (a.verb === 'snack') crime(s, 15, N_('pocketing a snack'));
       toast(s, a.verb === 'snack' ? t('🥨 Into your sleeve and out of sight.') : a.verb === 'trays' ? t('🍟 Half a plate of noodles. Still warm.') : t('🍞 "First batch. Careful, it\'s hot."'));
     }
-    if (a.verb === 'play') { earn(s, 'arcade', r.pos); toast(s, t('🕹️ New high score. The initials are not yours.')); }
-    if (a.verb === 'ticket') { s.ticket = true; toast(s, t('🎫 One ticket. The next ticket check can\'t touch you.')); }
+    if (a.verb === 'play') { earn(s, 'arcade', r.pos); toast(s, t('🕹️ Somebody left a credit in. New high score. The initials are not yours.')); }
+    if (a.verb === 'ticket') { s.ticket = true; toast(s, t('🎫 Somebody forgot their day ticket in the tray. The next ticket check can\'t touch you.')); }
     if (a.verb === 'records') { s.wanted = Math.max(0, s.wanted - 1); s.calmSince = s.t; toast(s, t('🗄️ Your file slips behind the cabinet. One wanted star less.')); }
     if (a.verb === 'jacket') {
-      crime(s, 20, N_('going through a jacket'));
-      toast(s, t('🪪 A keycard in the inside pocket. They will miss it soon.'));
+      crime(s, 20, N_('stealing a jacket'));
+      newLook(s, pick(s, OUTFITS.filter((l) => l !== r.look)));
+      toast(s, t('🧥 The jacket fits: you look like {0} now. A keycard in the inside pocket! They will miss it soon.', lookName(r.look)));
       loot(s, 2, r.pos);
       s.leads.push({ d: s.d, at: { ...r.pos }, knownAt: s.t + ELITE.alarm, why: t('somebody missed their keycard') });
     }
@@ -3393,6 +3387,8 @@ function burnOutfit(s: SimState, how: string) {
   toast(s, t('👁 They know what you\'re wearing now. Change clothes to lose them.'));
 }
 /** New clothes: whatever the hunters had on you is useless now. */
+/** What found clothes make of you. */
+const OUTFITS: readonly Role[] = ['worker', 'cleaner', 'visitor', 'local'];
 function newLook(s: SimState, look: Look) {
   const was = s.knownLook && s.knownLook === s.runner.look;
   if (look !== s.runner.look) { earn(s, 'look'); bump(s, 'look'); }

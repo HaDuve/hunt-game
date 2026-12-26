@@ -196,15 +196,16 @@ const leftovers = (s: SimState, o: SpotOption, who = t('The barista')): Step => 
 const soup = (s: SimState, a: Action): Step => step('soup', 'soup', t('Soup'), t('Volunteers give you soup'), '', 'neutral', a, { preview: fills(s, 'hunger', 50) });
 
 /** In danger these come first; everything else keeps its place. */
-const FIRST: Record<string, string[]> = { bin: ['hide', 'dig'], shop: ['browse'], cafeIn: ['restroom', 'crowd'], laundry: ['dryer'], library: ['crowd', 'read'], shelter: ['bed'] };
+const FIRST: Record<string, string[]> = { bin: ['hide', 'dig'], shop: ['browse'], cafeIn: ['restroom', 'crowd', 'jacket'], laundry: ['dryer'], library: ['crowd', 'read'], shelter: ['bed'] };
 /** What the mark starts on in one: whatever you need most (decision 223). In danger that is what
  *  hides or changes you, else water, food, clothes, sleep, and then the rest. */
 const WANTS = [['drink', 'restroom'], ['soup', 'leftovers', 'bread', 'snack', 'trays'], ['dryer', 'swap'], ['bed'], ['records'], ['papers', 'ticket', 'jacket', 'play', 'jack']];
 export function wantRank(s: SimState, { id, preview }: Pick<Step, 'id' | 'preview'>): number {
-  if (inDanger(s)) { const i = ['restroom', 'crowd', 'dryer', 'swap', 'browse', 'read', 'sit', 'bed'].indexOf(id); if (i >= 0) return i - 20; }
+  if (inDanger(s)) { const i = ['restroom', 'crowd', 'dryer', 'swap', 'jacket', 'browse', 'read', 'sit', 'bed'].indexOf(id); if (i >= 0) return i - 20; }
   if (id === 'restroom' && s.runner.needs.thirst >= NEED_OK) return 9;
   if (preview?.need === 'thirst') return 0;
   if (preview?.need === 'hunger') return 1;
+  if (id === 'jacket' && !outfitGood(s)) return 2;
   const i = WANTS.findIndex((w) => w.includes(id));
   return i < 0 ? 8 : i;
 }
@@ -242,12 +243,11 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
     out.push(step('jack', 'terminal', t('Jack in'), t('Maybe learn where a shard is'), crimeLoss(s), 'crime', at(1), { big: true }),
       step('stay', 'hack', t('Stay in'), t('Get loot'), crimeLoss(s), 'crime', at(2)), step('finish', 'terminal', t('Finish'), t('Get full XP'), t('Crime: hunters locate you in 6 min'), 'crime', at(3), { big: true }));
   };
-  // A closed place (decision 223): its hatch, if it has one, and its lock. With hunters on your heels it only says so.
+  // A closed place (decision 223): only its lock. With hunters on your heels it only says so.
   const c = ROOM_SPOTS.has(x.spot) ? mine.find((q) => q.verb === 'picklock') : null;
   if (c && !running) {
     const room = cellOf(spotAt), at = placeAt(district(s), room) && locked(s, room) ? opensAt(s, room) : '';
     if (inChase(s)) return [step('shut', 'lock', t('Closed'), t('Opens at {0}', at), '', 'neutral', null)];
-    drink('tap');
     out.push(step('picklock', 'lock', t('Pick the lock'), t('Closed till {0}, nobody inside', at), crimeLoss(s), 'crime', { ...c, kind: 'spot' }, { big: true }));
     return out;
   }
@@ -269,13 +269,13 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
         const seat = part ?? mine.find((v) => v.verb === 'sit'), a = part ? ({ kind: 'spot', ...part } as Action) : o('sit');
         // Water only where somebody will bring it.
         const cup = !!seat && need.thirst < NEED_OK && cupComing(s, x.spot, seat.at);
-        add(a, (q) => step('sit', 'coffee', cup ? t('Order and sit') : t('Sit'), cup ? (x.spot === 'cafeIn' ? t('The barista brings you water') : t('The waiter gives you water')) : part ? passFor() : t('Blend in with the guests'), '', 'cover', q, { runs: true, preview: cup ? fills(s, 'thirst', CUP) : undefined }));
+        add(a, (q) => step('sit', 'coffee', cup ? t('Ask for a drink') : t('Sit'), cup ? (x.spot === 'cafeIn' ? t('The barista brings you water') : t('The waiter gives you water')) : part ? passFor() : t('Blend in with the guests'), '', 'cover', q, { runs: true, preview: cup ? fills(s, 'thirst', CUP) : undefined }));
         const l = o('leftovers');
         if (l && (running || need.hunger < NEED_OK)) out.push(leftovers(s, l as unknown as SpotOption));
       }
       add(o('bread'), (a) => step('bread', 'croissant', t('Ask for bread'), t('The barista gives you bread'), '', 'neutral', a, { preview: fills(s, 'hunger', FOOD.bread) }), need.hunger < NEED_OK);
       add(o('trays'), (a) => step('trays', 'food', t('Clear a tray'), t('Eat what is left'), oddLoss(s), 'odd', a, { preview: fills(s, 'hunger', FOOD.trays) }), need.hunger < NEED_OK);
-      add(o('jacket'), (a) => step('jacket', 'jacket', t('Check the jacket'), t('Get loot'), crimeLoss(s), 'crime', a, { big: true }));
+      add(o('jacket'), (a) => step('jacket', 'jacket', t('Steal the jacket'), t('New outfit and loot'), crimeLoss(s), 'crime', a, { big: true }));
       crowd();
       add(o('watch'), (a) => step('watch', 'eye', t('Window seat'), t('See hunters on the street'), t('They see you up close'), 'cover', a, { runs: true }));
       add(o('restroom'), (a) => step('restroom', 'restroom', t('Lock yourself in'), t('Hunters can’t see you'), '', 'neutral', a, { runs: true, big: true, preview: { need: 'thirst', to: 100 } }));
@@ -284,8 +284,8 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
     case 'shop':
       drink('tap');
       add(o('snack'), (a) => step('snack', 'food', t('Pocket a snack'), t('Get a bite to eat'), crimeLoss(s), 'crime', a, { preview: fills(s, 'hunger', FOOD.snack) }), need.hunger < NEED_OK);
-      add(o('ticket'), (a) => step('ticket', 'ticket', t('Get a ticket'), t('Nobody checks your next ride'), t('Hunters learn where you went'), 'neutral', a), !s.ticket);
-      add(o('play'), (a) => step('play', 'pad', t('Play a round'), t('Get XP'), '', 'cover', a));
+      add(o('ticket'), (a) => step('ticket', 'ticket', t('Take a lost ticket'), t('Nobody checks your next ride'), t('Hunters learn where you went'), 'neutral', a), !s.ticket);
+      add(o('play'), (a) => step('play', 'pad', t('Play on'), t('Somebody left a credit'), '', 'cover', a));
       add(o('browse'), (a) => step('browse', piece(a) === 'magazines' ? 'news' : 'cart', piece(a) === 'magazines' ? t('Leaf through') : t('Browse'), t('Blend in with the shoppers'), s.wanted ? t('The clerk may report you') : '', 'cover', a, { runs: true }));
       break;
     case 'laundry':

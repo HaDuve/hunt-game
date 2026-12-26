@@ -443,7 +443,7 @@ function countToast(text: string, L: Record<Loop, number>) {
     else if (x.startsWith('📌')) L.notices++;
     else if (x.includes('new outfit')) L.clothes++;
     else if (x.includes('bag of pastries')) L.leftovers++;
-    else if (x.includes('tap in the back') || x.includes('through the hatch')) L.shopTap++;
+    else if (x.includes('tap in the back')) L.shopTap++;
     else if (x.includes('glass of tap water')) L.cup++;
     else if (x.includes('bowl of soup')) L.soup++;
     else if (x.includes('A bed in the shelter')) L.shelterBed++;

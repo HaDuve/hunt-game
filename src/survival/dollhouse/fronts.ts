@@ -103,10 +103,15 @@ const FRONT: Record<PlaceKind, (p: Plan) => void> = {
   },
   lobbyBar(p) {
     p.box(1.16, 0.009, 0.32, 1.86, 0.016, 0.74, p.lit('#7a2f3c', 0.6, { r: 0.006 })); p.box(1.2, 0.012, 0.36, 1.82, 0.019, 0.7, p.lit('#a8485a', 0.6, { r: 0.006 }));
-    p.armchair(1.14, 0.1, 1.34, 0.3, '#3f6f6a'); p.armchair(1.58, 0.1, 1.8, 0.3, '#3f6f6a');
+    p.armchair(1.14, 0.1, 1.34, 0.3, '#3f6f6a');
     p.lathe(1.46, 0.19, [[0.045, 0.01], [0.012, 0.025], [0.012, 0.12], [0.055, 0.13], [0.055, 0.142], [0, 0.142]], p.lit(PAL.amber, 0.5), 12); p.lathe(1.46, 0.19, [[0.012, 0.142], [0.02, 0.18], [0.016, 0.178], [0, 0.17]], p.glow('#e8a24a', '#8a5210'), 8);
-    // Somebody's jacket over the back of the chair, the corner of a card in its pocket.
-    p.box(1.61, 0.13, 0.095, 1.77, 0.275, 0.175, p.lit('#3a4a86', 0.35, { r: 0.022 })); for (const [a, b] of [[1.59, 1.62], [1.76, 1.79]]) p.box(a, 0.09, 0.12, b, 0.23, 0.17, p.lit('#34427a', 0.35, { r: 0.014 })); p.box(1.7, 0.18, 0.172, 1.745, 0.22, 0.18, p.glow('#ffffff', PAL.cyan)); p.strip(1.6, 0.012, 0.31, 1.78);
+    // A coat stand: a pole on a round foot with hooks at the top, somebody's jacket on it, the corner of a card in its pocket.
+    const wood = p.lit(PAL.wood, 0.55), cu = 1.69, cv = 0.19;
+    p.lathe(cu, cv, [[0.07, 0.008], [0.07, 0.022], [0.016, 0.036], [0.011, 0.06], [0.011, 0.5], [0.02, 0.51], [0.014, 0.53], [0, 0.535]], wood, 12);
+    for (const [du, dv] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) p.tube([[cu, 0.45, cv], [cu + du * 0.045, 0.455, cv + dv * 0.045], [cu + du * 0.062, 0.49, cv + dv * 0.062]], 0.007, wood);
+    p.box(cu - 0.062, 0.2, cv + 0.012, cu + 0.062, 0.42, cv + 0.07, p.lit('#3a4a86', 0.4, { r: 0.022, hi: 0.3 })); p.box(cu - 0.035, 0.4, cv + 0.01, cu + 0.035, 0.45, cv + 0.06, p.lit('#2c3866', 0.4, { r: 0.014 }));
+    for (const q of [-1, 1]) p.tube([[cu + q * 0.055, 0.405, cv + 0.04], [cu + q * 0.082, 0.33, cv + 0.045], [cu + q * 0.085, 0.22, cv + 0.05]], 0.021, p.lit('#34427a', 0.4));
+    p.box(cu - 0.004, 0.21, cv + 0.069, cu + 0.004, 0.4, cv + 0.074, p.lit(PAL.amber, 0.45)); p.box(cu + 0.018, 0.27, cv + 0.068, cu + 0.05, 0.305, cv + 0.076, p.glow('#ffffff', PAL.cyan)); p.strip(1.6, 0.012, 0.31, 1.78);
     plant(p, 1.2, 0.84, 1.3);
   },
   foodHall(p) {

@@ -11,14 +11,13 @@ export type PlaceKind = 'shop' | 'cornerShop' | 'kiosk' | 'coffeeKiosk' | 'ticke
 export type PieceId = 'shelves' | 'tap' | 'snacks' | 'bars' | 'magazines' | 'tickets' | 'cabinet' | 'stool' | 'window' | 'restroom' | 'oven' | 'trays' | 'jacket' | 'floor'
   | 'machine' | 'sink' | 'bench' | 'table' | 'papers' | 'computer' | 'board' | 'lectern' | 'backrow' | 'records' | 'beds' | 'soup' | 'water' | 'clothes';
 export type Job = 'barista' | 'server' | 'clerk' | 'attendant' | 'librarian' | 'lecturer' | 'volunteer';
-/** `hatch`: water through the hatch in the door while it is closed. */
-export type Place = { hours: Hours; pieces: readonly PieceId[]; job: Job; shift?: Hours; hatch?: boolean; /** Where whoever works there stands (u, v), when it isn't the usual spot of their job. */ post?: readonly [number, number] };
+export type Place = { hours: Hours; pieces: readonly PieceId[]; job: Job; shift?: Hours; /** Where whoever works there stands (u, v), when it isn't the usual spot of their job. */ post?: readonly [number, number] };
 
 const DAY: Hours = [0, 24];
 /** Three pieces at most in one room, so a finger can tell them apart. */
 export const PLACES: Record<PlaceKind, Place> = {
-  shop: { hours: [7, 21], pieces: ['shelves', 'tap', 'snacks'], job: 'clerk', hatch: true },
-  cornerShop: { hours: [7, 21], pieces: ['shelves', 'tap', 'snacks'], job: 'clerk', hatch: true },
+  shop: { hours: [7, 21], pieces: ['shelves', 'tap', 'snacks'], job: 'clerk' },
+  cornerShop: { hours: [7, 21], pieces: ['shelves', 'tap', 'snacks'], job: 'clerk' },
   kiosk: { hours: [6, 24], pieces: ['magazines', 'tap', 'bars'], job: 'clerk' },
   coffeeKiosk: { hours: [6, 24], pieces: ['stool', 'window', 'restroom'], job: 'barista' },
   ticketHall: { hours: [6, 24], pieces: ['shelves', 'tap', 'tickets'], job: 'clerk' },
@@ -72,7 +71,7 @@ export const PIECES: Record<PieceId, Piece> = {
   window: { verbs: ['watch'], box: [1.6, 0.08, 1.92, 0.32, 0.8], turned: true, seat: [1.69, 0.19] },
   oven: { verbs: ['bread'], box: [0.7, 0.58, 0.96, 0.92, 0.9] },
   trays: { verbs: ['trays'], box: [1.16, 0.08, 1.78, 0.26, 0.6], turned: true },
-  jacket: { verbs: ['jacket'], box: [1.58, 0.1, 1.8, 0.3, 0.9], turned: true },
+  jacket: { verbs: ['jacket'], box: [1.6, 0.1, 1.78, 0.28, 1.45], turned: true },
   floor: { verbs: ['crowd'], box: [0.62, 0.14, 1.94, 0.92, 0.1], turned: true, seat: [1.19, 0.5] },
   restroom: { verbs: ['restroom'], box: [0.66, 0.04, 0.92, 0.1, 1.3], self: true },
   machine: { verbs: ['dryer'], box: [0.1, 0.08, 0.27, 0.25, 0.9], self: true },
@@ -105,7 +104,7 @@ export const FITS: Record<PlaceKind, Fit> = {
   arcade: { turned: [PANE, [1.14, 0.07, 1.34, 0.24], [1.44, 0.07, 1.64, 0.24], [1.7, 0.07, 1.88, 0.24], [1.3, 0.78, 1.7, 0.9]] },
   cafe: CAFE, cafeIn: CAFE, coffeeKiosk: CAFE,
   bakery: { turned: [PANE, [1.14, 0.07, 1.66, 0.22], [1.2, 0.78, 1.5, 0.9]] },
-  lobbyBar: { turned: [PANE, [1.14, 0.1, 1.34, 0.3], [1.42, 0.14, 1.5, 0.24], [1.58, 0.1, 1.8, 0.3], [1.14, 0.78, 1.26, 0.9]] },
+  lobbyBar: { turned: [PANE, [1.14, 0.1, 1.34, 0.3], [1.42, 0.14, 1.5, 0.24], [1.62, 0.12, 1.76, 0.26], [1.14, 0.78, 1.26, 0.9]] },
   foodHall: { turned: [PANE, [1.16, 0.08, 1.78, 0.26], [1.5, 0.78, 1.62, 0.9]] },
   club: {
     room: [[0.08, 0.1, 0.2, 0.9]], turned: [[1.64, 0.07, 1.92, 0.33]],
@@ -126,12 +125,12 @@ export const FITS: Record<PlaceKind, Fit> = {
 export const pieceFor = (k: PlaceKind, verb: SpotVerb): PieceId | null => PLACES[k].pieces.find((p) => PIECES[p].verbs.includes(verb)) ?? null;
 
 export const within = (h: number, [a, b]: Hours) => (a < b ? h >= a && h < b : h >= a || h < b);
-/** Open, open for less than an hour more, closed but for its hatch, or closed. */
-export type RoomState = 'open' | 'closing' | 'night' | 'closed';
+/** Open, open for less than an hour more, or closed. */
+export type RoomState = 'open' | 'closing' | 'closed';
 /** `h`: the hour with its fraction. */
 export function stateAt(k: PlaceKind, h: number): RoomState {
-  const { hours, hatch } = PLACES[k];
-  if (!within(h, hours)) return hatch ? 'night' : 'closed';
+  const { hours } = PLACES[k];
+  if (!within(h, hours)) return 'closed';
   return hours[1] - hours[0] === 24 || (((hours[1] - h) % 24) + 24) % 24 >= 1 ? 'open' : 'closing';
 }
 export const openAt = (k: PlaceKind, h: number) => within(h, PLACES[k].hours);

@@ -372,7 +372,7 @@ export class TownBuilder {
         for (let i = 0; i < 9; i++) { k.ball(w0 + 0.03 + i * 0.083, 0.155 + (i % 3) * 0.01, 0.062, 0.05, 0.035, 0.036, { c: [PAL.leaf, PAL.leafLight, PAL.leafDark][(i + b.x) % 3], sway: 0.15 }, 6, 4); if (i % 2) k.ball(w0 + 0.03 + i * 0.083, 0.187, 0.08, 0.015, 0.015, 0.015, { c: ['#f29bb8', PAL.amber, PAL.cream][i % 3] }, 5, 3); }
         return;
       }
-      if (place) { for (const [a, e] of [[0.075, 0.3], [0.71, 0.925]]) this.shutters(place, a, e, 0.142, 0.54, 0.05); this.shutters(place, 0.385, 0.625, 0.03, 0.53, 0.034, true); }
+      if (place) { for (const [a, e] of [[0.075, 0.3], [0.71, 0.925]]) this.shutters(place, a, e, 0.142, 0.54, 0.05); this.shutters(place, 0.385, 0.625, 0.03, 0.53, 0.034); }
       // Timber shopfront: stall riser, pilasters, fascia; a deep door between two windows full of light.
       k.box(0.02, 0, -0.01, 0.98, 0.13, 0.03, { ...J, foot: 0.6 }); for (const u of [0.02, 0.3, 0.655, 0.925]) k.box(u, 0, -0.01, u + 0.055, 0.57, 0.045, J);
       for (const [a, e] of [[0.075, 0.3], [0.71, 0.925]]) { k.box(a + 0.03, 0.03, 0.02, e - 0.03, 0.1, 0.038, { ...J, c: blend(joinery, '#ffffff', 0.12) }); this.room(a, e, 0.135, 0.54, warm, cafe); k.box(a, 0.125, 0, e, 0.142, 0.055, J); k.box(a, 0.44, 0.01, e, 0.453, 0.034, J); }
@@ -412,14 +412,10 @@ export class TownBuilder {
     if (place && stateAt(place, 23) === 'closed') return;
     const m: V3 = f ? [b.x + 1, 0, b.y + 0.5] : [b.x + 0.5, 0, b.y + 1]; this.wins.push({ x: m[0], z: m[2], h: 0.3, c: '#ffc070' }, { x: m[0], z: m[2], h: 0.2, c: '#ffc070' });
   }
-  /** Rolled down while the place is closed. `door`: with the night hatch in it, where there is one. */
-  private shutters(place: PlaceKind, a: number, e: number, v0: number, v1: number, z: number, door = false) {
+  /** Rolled down while the place is closed. */
+  private shutters(place: PlaceKind, a: number, e: number, v0: number, v1: number, z: number) {
     const { k } = this, shut = glowCode(place, { mode: 'closed' }), n = Math.round((v1 - v0) / 0.045);
     for (let i = 0; i < n; i++) { const v = v0 + ((v1 - v0) * i) / n; k.box(a, v + 0.003, z - 0.012, e, v + (v1 - v0) / n, z + (i % 2 ? 0.002 : 0), { c: i % 2 ? PAL.steel : blend(PAL.steel, PAL.plum, 0.25), on: shut, r: 0.004, foot: 0.9 }); }
-    if (!door) return;
-    const hatch = glowCode(place, { front: true, mode: 'hatch' }), u = (a + e) / 2;
-    k.box(u - 0.06, 0.27, z, u + 0.06, 0.4, z + 0.012, { c: '#ffd9a0', glow: PAL.amber, on: hatch, r: 0.004 }); k.box(u - 0.075, 0.25, z, u + 0.075, 0.265, z + 0.04, { c: PAL.wood, on: hatch, under: true });
-    k.ball(u, 0.46, z + 0.02, 0.026, 0.02, 0.02, { c: PAL.bulb, glow: PAL.bulb, on: hatch, foot: 1 }, 7, 4);
   }
   /** A lit room seen through a shop window: gradient light, a shelf of goods, a pendant lamp. */
   private room(a: number, e: number, v0: number, v1: number, warm: Paint, cafe: boolean, z = 0.016) {
