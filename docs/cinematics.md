@@ -20,7 +20,7 @@ The script designer has three parts: the craft below, the script format in `src/
 |---|---|---|---|
 | `forecast` | The crew wants the evidence out of MegaCorp, and finds it | The crime forecast cuts in: four hackers will be arrested tonight. The faces are theirs | opens |
 | `doubt` | They want it to be a mistake | The forecast is never wrong, and midnight is 13 minutes away | but |
-| `lockdown` | They want to beat it: the evidence says the corp rigs it, so they book a train | The screen flashes ALL ACCOUNTS FROZEN and the card is dead; then the city is locked at midnight, so it has to be now, on foot | therefore |
+| `lockdown` | They want to beat it: the evidence says the corp rigs it, so they book a flight | The screen flashes ALL ACCOUNTS FROZEN and the card is dead; then the city is locked at midnight, so it has to be now, on foot | therefore |
 | `cam7` | They want the street | The camera has them, just as forecast | but |
 | `hunt` | The corp wants its forecast to come true | All four are hunted; they go to ground until there is a crowd | therefore |
 | `plan` | You want out | Three shards, four days | therefore |
@@ -33,7 +33,7 @@ The script designer has three parts: the craft below, the script format in `src/
 | Collapsed | `couch` | Dark, then you open your eyes on the hideout's couch, the crew around you | You broke down, and they carried you home |
 | Escaped, or nothing to report | `street` | The corp's news drone hangs over the open hideout with a headline, the crew answers it, it flies off | What the corp makes of it, and why you go again |
 
-The crew's money is gone (decision 224), and nobody explains it: it is a dead card, a clinic that turns you away, a guard who finds no coin on you. Keep it that way in new lines.
+The crew's money is gone (decision 224), and nobody explains it: it is a dead card in the intro, an empty fridge in the hideout, a guard who finds no coin on you. In the city nobody tries a card: they know, so they ask. Keep it that way in new lines.
 
 Every opening ends on the same frame: the four of you at the hideout's door, then out, 3 2 1 GO. The first cut played all of them in front of the server-room screen with a headline and a joke ("You're out already?" "The van door was loose."). Nobody could tell why they stood there again, so what happened is now the picture, not a remark about it.
 

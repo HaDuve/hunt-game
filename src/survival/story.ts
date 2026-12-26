@@ -38,7 +38,7 @@ export const RUN_LINES: Record<RunScene, [string, string][]> = localize({
   ],
   nemesis: [['{0} got one. Three to go.', 'Tell {0} we want our friend back!'], ['One prisoner, caught by {0}.', 'Not for long. Come with us!']],
   /** You ran dry last time. */
-  collapsed: [['You collapsed. We carried you here.', "They still hunt us. Can you walk?"], ['No clinic treats us without money.', 'Then I ask a stranger for soup.'], ['You slept all night. Feeling better?', 'Good. Eat, and we go back out.']],
+  collapsed: [['You collapsed. We carried you here.', "They still hunt us. Can you walk?"], ['You collapsed. The fridge is empty.', 'Then we look outside. Come on.'], ['You slept all night. Feeling better?', 'Good. Eat, and we go back out.']],
   /** You got a copy of the evidence out: one can be buried. */
   won: [['The corp calls the leak a fake.', 'Then we send more proof.'], ['Nobody believes the leaked files.', 'Then we leak the files again.']],
   /** Two are out. */
@@ -292,7 +292,7 @@ export const INTRO_SHOTS: IntroBeat[] = localize([
     { who: 0, at: 4200, to: 5550, text: 'It will be tonight.' } ] },
   { id: 'lockdown', ms: 6600 + INTRO_BROKE, link: 'therefore', lines: [
     { who: 0, at: 150, to: 2250, text: 'They rig it. We have the evidence.' },
-    { who: 2, at: 2350, to: 3900, text: 'I book us a train. Now.' },
+    { who: 2, at: 2350, to: 3900, text: 'I book us a flight. Now.' },
     { who: 2, at: 4600, to: 6000, text: 'My card is dead!' },
     { who: 3, at: 4000 + INTRO_BROKE, to: 6050 + INTRO_BROKE, text: 'They lock the city at midnight. Run!' } ] },
   { id: 'cam7', ms: 5600, link: 'but', lines: [

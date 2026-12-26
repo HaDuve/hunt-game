@@ -141,9 +141,9 @@ function all(s: SimState, x: Thing, danger: boolean, done: string[], running = f
 }
 
 const DEAL: Record<Deal, (who: string, a: Action) => Step> = {
-  dealShard: (who, a) => step('deal', 'shard', t('Ask for help'), t('{0} shows you a shard', who), t('Hunters locate you in 20 min'), 'neutral', a, { big: true }),
-  dealMeal: (who, a) => step('deal', 'soup', t('Ask for help'), t('{0} fills you up', who), t('{0} tells hunters your outfit', who), 'neutral', a, { big: true, preview: { need: 'thirst', to: 100, also: 'hunger' } }),
-  dealJoker: (who, a) => step('deal', 'hack', t('Ask for help'), t('{0} gives you a hack', who), t('One more wanted star'), 'neutral', a, { big: true, preview: { star: true } }),
+  dealShard: (who, a) => step('deal', 'shard', t('Deal'), t('{0} shows you a shard', who), t('Hunters locate you in 20 min'), 'neutral', a, { big: true }),
+  dealMeal: (who, a) => step('deal', 'soup', t('Deal'), t('{0} fills you up', who), t('{0} tells hunters your outfit', who), 'neutral', a, { big: true, preview: { need: 'thirst', to: 100, also: 'hunger' } }),
+  dealJoker: (who, a) => step('deal', 'hack', t('Deal'), t('{0} gives you a hack', who), t('One more wanted star'), 'neutral', a, { big: true, preview: { star: true } }),
 };
 /** The one thing a fixer helps you with: a shard's place if you still miss one, a meal if you need it, else a hack. */
 export function dealFor(s: SimState): Deal | null {

@@ -1789,7 +1789,7 @@ function depart(s: SimState, mode: TravelMode, to: number, driver?: Npc, lane = 
   s.talk = null; s.flow = null;
   s.travel = loop ? { mode, from: s.d, to: loop.order[0], depart: s.t, arrive: s.t + LOOP.leg, at: stationOf(loop.order[0]), loop } : { mode, from: s.d, to, depart: s.t, arrive, at };
   s.walkers = []; s.traffic = null; s.onboard = null;
-  if (loop) { toast(s, s.perks.includes('transit') ? t('🚇 The cloned pass opens the barrier. The trains run in a circle.') : s.ticket ? t('🚇 You slip through the barrier. The trains run in a circle.') : t('🚇 Card declined. You jump the barrier. The trains run in a circle.')); return; }
+  if (loop) { toast(s, s.perks.includes('transit') ? t('🚇 The cloned pass opens the barrier. The trains run in a circle.') : t('🚇 You slip through the barrier. The trains run in a circle.')); return; }
   const how = { walk: t('🚶 You head out on foot'), lift: t('🚗 You ride along'), subway: t('🚇 You slip through the barrier'), van: t('📦 You hide between parcels') }[mode];
   toast(s, t('{0} to {1}…', how, dest.name));
 }
@@ -2775,7 +2775,7 @@ function cupOf(s: SimState, spot: SpotKind, at: Pos): boolean {
   const st = waiterAt(s, spot, at);
   if (!st) return false;
   s.runner.needs.thirst = Math.min(100, s.runner.needs.thirst + CUP);
-  toast(s, t('☕ A glass of tap water, on the house.'), st.pos, { kind: 'npc', id: st.id }, pick(s, [t('Here you go!'), t('Card declined? Water is free.'), t('No money? Sit down anyway.')]));
+  toast(s, t('☕ A glass of tap water, on the house.'), st.pos, { kind: 'npc', id: st.id }, pick(s, [t('Here you go!'), t('Tap water, on the house.'), t('No money? Sit down anyway.')]));
   return true;
 }
 /** What a cup at a café is worth. */
@@ -4137,7 +4137,7 @@ export function loot(s: SimState, min: Rarity = 0, at?: Pos): Rarity {
     else { earn(s, 'tape', at); text = t('📼 A corp data tape. Worth knowing.'); }
   } else if (tier === 2) {
     if (s.jokers.length < handSize(s)) { const j = drawJokers(JOKERS, 1, Math.pow(LUCK_STEP, luck(s)), () => rpgRand(rp))[0]; s.jokers.push(j); text = t('{0} {1} {2}, still on its stick.', CAT.joker.emoji, JOKER_INFO[j].icon, JOKER_INFO[j].name); }
-    else { earn(s, 'sell', at); text = t('{0} A {1}, but your {2} is full. You pass it on to your crew.', CAT.joker.emoji, CAT.joker.one, DECK.one); }
+    else { earn(s, 'sell', at); text = t('{0} A {1}, but your {2} is full.', CAT.joker.emoji, CAT.joker.one, DECK.one); }
   } else {
     rp.picks++; rp.boost = (rp.boost ?? 0) + 1;
     rp.leveledAt = s.t; // the pick counts as a level-up: the XP below can't land another on top
@@ -4197,7 +4197,7 @@ function deal(s: SimState, n: Npc, k: Deal) {
   earn(s, 'deal', n.pos);
   if (k === 'dealJoker') {
     s.wanted = Math.min(3, s.wanted + 1); s.calmSince = s.t;
-    toast(s, t('🕶️ "Word gets round that you were here."'), n.pos, who, t('Keep your dead card. Take this.'));
+    toast(s, t('🕶️ "Word gets round that you were here."'), n.pos, who, t('Pleasure doing business.'));
     loot(s, 2, n.pos);
   }
   if (k === 'dealMeal') {
