@@ -200,6 +200,12 @@ describe('the threat screen and the city map render (#54)', () => {
     const lineup = render(h(Lineup, { insets }));
     expect(lineup.length).toBeGreaterThan(200);
     expect(lineup).toContain('<portrait');
+    expect(lineup).not.toContain('Hold to deploy');
+    g.showDropMap();
+    const drop = render(h(Lineup, { insets }));
+    expect(drop).toContain('Hold to deploy');
+    expect(drop).not.toContain('<portrait');
+    expect(drop).not.toContain('NaN');
     g.skipLineup(); g.breakoutSkip(); g.closeControls(); clk.advance(CINE.ms + 300, g);
     g.toggleMap();
     const map = render(h(CityMap, { maxWidth: 390 }));

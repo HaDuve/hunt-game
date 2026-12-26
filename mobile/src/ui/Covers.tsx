@@ -1,9 +1,9 @@
 // Screens outside a run (decisions 66, 76, 79–84, 87): the cold-open title over the live city, the
-// two-screen briefing (loadout, then the threat with hold-to-deploy), the debrief and the unlock cards.
+// briefing (loadout, the hunters, then the full-screen map with hold-to-deploy), the debrief and the unlock cards.
 import { CAT } from '../../../src/survival/names';
 import { ScoreCard } from './Rewards';
 import { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, ScrollView, type ScrollViewInstance, Text, TextInput, View } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import Svg, { Circle, G, Line, Rect, Text as SvgText } from 'react-native-svg';
 import { CITY, KINDS, kindOf, DistrictKey } from '../../../src/survival/city';
@@ -19,7 +19,7 @@ import { nav, Press } from './focus';
 import { Info, type HintBody } from './hint';
 import { feel } from './feel';
 import { A, C, displayFace, DOLL, DP, font, grad, keycap, leftEdge, r, RAW, sans, shadow, T, tint, TOUCH, type, u, fsz, useViewport, uiScale, wellBox, word } from './theme';
-import { DollScene, FRAME } from './DollScene';
+import { DollScene } from './DollScene';
 import { Icon, IconG, IconText } from './Icon';
 import { Badge, Brackets, Btn, IconBtn, MicroGrid, Pips, Section } from './kit';
 import { Slam } from './Slam';
@@ -31,6 +31,7 @@ import { CityArt, DistrictLabel, YouPin, mapCentre, metroPath, planBox, spotAt }
 import { MapMarks, MARK_CARD, baseMarks, type MapMark } from './MapMarks';
 import { HoldButton } from './HoldButton';
 import { MAP_INK } from './mapInk';
+import { dropFrame, type DropFrame } from './mapGeom';
 import { MapHotspots, districtCard } from './MapHotspots';
 import { GoalTrack, goalHint } from './GoalTrack';
 import { clock, CLUES, SURVIVE_DAYS } from '../../../src/survival/sim';
@@ -257,7 +258,7 @@ export function CoverScroll({ children, footer, insets, kind, backdrop, head, co
 
 // ---------- briefing (decisions 84, 87, 108) ----------
 export const HEAD_H = 44;
-/** The briefing's top bar, the same on both screens: back at the left, the step pips dead centre, the clock at the right. */
+/** The briefing's top bar, the same on every screen: back at the left, the step pips dead centre, the clock at the right. */
 export function StepBar({ step, of = 2, left, right }: { step: number; of?: number; left?: React.ReactNode; right?: React.ReactNode }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: u(HEAD_H) }}>
@@ -267,13 +268,13 @@ export function StepBar({ step, of = 2, left, right }: { step: number; of?: numb
     </View>
   );
 }
-/** The city plan with where you start, the nemesis, contacts and a new district. `fit`: fill the space it gets. */
-function BriefMap({ anim, fit }: { anim: boolean; fit?: boolean }) {
+/** The city plan with where you start, the nemesis, contacts and a new district, over its whole canvas (`dropFrame`). */
+function DropPlan({ f, h }: { f: DropFrame; h: number }) {
   const b = useGame((x) => ({ start: x.setup.start, nem: x.setup.nemesis ? x.setup.nemesisAt : -1, fresh: x.meta.fresh ?? null, contacts: x.setup.contacts.map((c) => c.key), keys: CITY.map((c) => c.key), where: x.lineup?.cast.map((h) => h.where) ?? [],
     // The exact street you drop onto (QA, Dec 2026): the run is already built, so the runner stands there now.
     drop: x.s && x.s.d === x.setup.start ? { x: x.s.runner.pos.x, y: x.s.runner.pos.y } : null, time: x.s ? clock(x.s.t).split(' · ')[1] : undefined }));
   // The same city plan as the in-game map (decision 94), so the briefing shows the streets you'll walk.
-  const W = 340, H = 500, P = (id: number) => mapCentre(id, W, H);
+  const { W, H, k, pad } = f, P = (id: number) => mapCentre(id, W, H);
   const metro = metroPath(W, H);
   const card = (id: number) => districtCard(id, { here: id === b.start, nemesis: id === b.nem, friends: b.contacts.includes(CITY[id].key), fresh: b.fresh === CITY[id].key, hunters: b.where.filter((w) => w === CITY[id].name).length || undefined });
   // Where the start pin goes: the drop spot, else the start district's centre.
@@ -287,9 +288,9 @@ function BriefMap({ anim, fit }: { anim: boolean; fit?: boolean }) {
   }
   marks.push(...baseMarks(W, H, card, true));
   return (
-    <View style={[{ borderRadius: u(r.sm), overflow: 'hidden', borderWidth: 1, borderColor: T.line, backgroundColor: T.void }, DOLL ? { ...FRAME, backgroundColor: MAP_INK.block } : null, fit ? { flex: 1, minHeight: 0 } : null, anim ? fadeIn(500) : null]}>
-      <Svg viewBox={`0 0 ${W} ${H}`} width="100%" height={u(fit ? '100%' : undefined)} preserveAspectRatio="xMidYMid meet" style={fit ? undefined : { aspectRatio: W / H }}>
-        <CityArt W={W} H={H} here={b.start} metro={metro} />
+    <View style={{ width: f.canvas, height: h }}>
+      <Svg viewBox={`${-pad.l / k} ${-pad.t / k} ${f.canvas / k} ${h / k}`} width={f.canvas} height={h}>
+        <CityArt W={W} H={H} here={b.start} metro={metro} l={pad.l / k} t={pad.t / k} r={pad.r / k} b={pad.b / k} />
         {CITY.map((c) => {
           const p = P(c.id), sz = planBox(c.id, W, H), start = c.id === b.start, nem = c.id === b.nem, fresh = b.fresh === c.key, friends = b.contacts.includes(c.key);
           return (
@@ -305,8 +306,10 @@ function BriefMap({ anim, fit }: { anim: boolean; fit?: boolean }) {
         <YouPin x={drop.x} y={drop.y} s={1.3} />
       </Svg>
       {/* Hover a district (or long-press it): its lore and what waits there tonight. Hover any icon: what it is. */}
-      <MapHotspots W={W} H={H} card={card} />
-      <MapMarks W={W} H={H} marks={marks} />
+      <View pointerEvents="box-none" style={{ position: 'absolute', left: pad.l, top: pad.t, right: pad.r, bottom: pad.b }}>
+        <MapHotspots W={W} H={H} card={card} />
+        <MapMarks W={W} H={H} marks={marks} />
+      </View>
     </View>
   );
 }
@@ -382,7 +385,7 @@ function AliasEdit({ draft, hood, pad }: { draft: string; hood: string; pad: boo
 const THIRD = { flexBasis: '30%', flexGrow: 1 } as const, FIFTH = { flexBasis: '18%', flexGrow: 1 } as const;
 /** Small print in danger's colour: a paler tint on plum, where the full red is hard to read. */
 const RED = DOLL ? T.dangerSoft : T.coral;
-/** Briefing 1 of 2, only once you have perks or contacts: pick what you carry. Icons first, one line of text for the perk in focus. */
+/** Briefing 1 of 3, only once you have perks or contacts: pick what you carry. Icons first, one line of text for the perk in focus. */
 export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
   const g = useGameObj();
   const b = useGame((x) => {
@@ -406,7 +409,7 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
     <Btn tier="primary" size="lg" autoFocus icon="chevR" accessibilityLabel={t('Run as {0}', b.alias)} onPress={() => g.deploy()} />
   );
   return (
-    <CoverScroll kind="brief" col={col} insets={insets} footer={next} head={<Animated.View style={bin(0)}><StepBar step={1} left={<IconBtn icon="chevL" label={t('Title')} onPress={() => g.toTitle()} size={40} />} /></Animated.View>} backdrop={<FigureArt look="hacker" hood={b.hood} tone={b.hood} col={col} />}>
+    <CoverScroll kind="brief" col={col} insets={insets} footer={next} head={<Animated.View style={bin(0)}><StepBar step={1} of={3} left={<IconBtn icon="chevL" label={t('Title')} onPress={() => g.toTitle()} size={40} />} /></Animated.View>} backdrop={<FigureArt look="hacker" hood={b.hood} tone={b.hood} col={col} />}>
       <Animated.Text style={[type.tele('sm', T.muted), { letterSpacing: u(2.2), marginBottom: u(-6) }, bin(0)]}>{t('TONIGHT YOU RUN AS')}</Animated.Text>
       {b.draft === null ? (
         <Animated.View style={[{ flexDirection: 'row', alignItems: 'center' }, bin(0)]}>
@@ -506,36 +509,46 @@ const RANK_HINT = (h: { name: string; rank: number; squad: number; where: string
   : h.rank === 1
     ? { title: h.name, sub: t('Elite · squad of {0}', h.squad), icon: 'rank', tone: T.coral, text: t('Gives the orders in their district: when you\'re spotted or lost, their hunters flank, block and hold the gap.'), rows: [['pin', t('Starts in {0}', h.where)], ...skillRows('elite', h.skills ?? [])] }
     : { title: h.name, sub: t('Rookie'), icon: 'eye', tone: T.coral, text: t('Patrols and passes on what they see. Takes orders, never gives them.'), rows: [['pin', t('Starts in {0}', h.where)]] };
-/** Briefing 2 of 2, the threat (decision 87, 108): where you drop on the city plan, who hunts you, then hold to deploy. No scrolling. */
+/** The threat (decisions 87, 108, 227), two screens: the hunters, then the city map over the whole screen with hold-to-deploy. */
 export function Lineup({ insets }: { insets: { top: number; bottom: number } }) {
-  const g = useGameObj();
+  const map = useGame((x) => x.dropMap);
+  return map ? <DropMap insets={insets} /> : <Hunters insets={insets} />;
+}
+/** What both threat screens show in their top bar: the step pips and when you drop. */
+function useDrop() {
+  return useGame((x) => {
+    const hr = Math.floor(x.s.t / 60) % 24;
+    return { start: CITY[x.setup.start].name, time: clock(x.s.t).split(' · ')[1], night: hr >= 20 || hr < 6, back: x.hasLoadout() };
+  });
+}
+const DropClock = ({ d }: { d: ReturnType<typeof useDrop> }) => <Animated.View style={popChip} accessible accessibilityLabel={`${d.start}, ${d.time}`}><Badge icon={d.night ? 'moon' : 'sun'}><Text style={type.num('md')}>{d.time}</Text></Badge></Animated.View>;
+/** Who hunts you tonight: the boss and the elites, where each starts, and the nemesis's line. No scrolling. */
+function Hunters({ insets }: { insets: { top: number; bottom: number } }) {
+  const g = useGameObj(), d = useDrop();
   const l = useGame((x) => x.lineup);
   const b = useGame((x) => {
-    const st = CITY[x.setup.start], n = x.setup.nemesis;
-    const hr = Math.floor(x.s.t / 60) % 24, time = clock(x.s.t).split(' · ')[1], night = hr >= 20 || hr < 6;
-    return { alias: x.meta.you.alias || 'you', start: st.name, time, night, back: x.hasLoadout(), traits: n ? n.traits : [], quote: n ? QUOTE[n.traits[n.traits.length - 1]] : null, nem: n ?? null };
+    const n = x.setup.nemesis;
+    return { alias: x.meta.you.alias || 'you', traits: n ? n.traits : [], quote: n ? QUOTE[n.traits[n.traits.length - 1]] : null, nem: n ?? null };
   });
-  const { width } = useViewport();
+  const { width, height } = useViewport();
   if (!l) return null;
-  const more = l.total > l.cast.length ? 1 : 0, pw = Math.min(88, Math.floor((Math.min(width, 400) - 36 - 8 * (l.cast.length - 1 + more)) / Math.max(4, l.cast.length + more)));
-  const nemAt = 700 + l.cast.length * 380;
+  // Everyone in one row when the window is wide, else three to a row; as large as the width and the height allow.
+  const n = l.cast.length + (l.total > l.cast.length ? 1 : 0), per = width >= 700 ? n : 3, rows = Math.ceil(n / per), col = per === 3 ? 400 : 1100;
+  const free = height - insets.top - insets.bottom - HEAD_H - 60 - 28 - 30 - (b.quote ? 34 : 0) - 30;
+  const pw = Math.max(44, Math.min(180, Math.floor((Math.min(width, col) - 36 - 12 * (per - 1)) / per), Math.floor((free / rows - 74) / 1.2)));
+  const at = (i: number) => (l.seen ? 0 : 700 + i * 380), nemAt = at(l.cast.length);
   return (
     <View style={[fill, grad(`radial-gradient(110% 60% at 50% 30%, ${RAW.x18202c} 0%, ${T.bg} 58%), linear-gradient(180deg, transparent 55%, ${A.dangerDeep(0.22)})`)]}>
       {DOLL ? <DollScene kind="office" dim={0.36} /> : <MicroGrid opacity={0.35} />}
-      <View style={{ flex: 1, width: '100%', maxWidth: u(400), alignSelf: 'center', paddingTop: u(14 + insets.top), paddingBottom: u(14 + insets.bottom), paddingHorizontal: u(18), gap: u(10) }}>
+      <View style={{ flex: 1, width: '100%', maxWidth: u(col), alignSelf: 'center', paddingTop: u(14 + insets.top), paddingBottom: u(14 + insets.bottom), paddingHorizontal: u(18), gap: u(10) }}>
         <Animated.View style={bin(0)}>
-          {(() => {
-            const clockChip = <Animated.View style={popChip} accessible accessibilityLabel={`${b.start}, ${b.time}`}><Badge icon={b.night ? 'moon' : 'sun'}><Text style={type.num('md')}>{b.time}</Text></Badge></Animated.View>;
-            return b.back
-              ? <StepBar step={2} left={<IconBtn icon="chevL" label={t('Back to loadout')} onPress={() => g.backToLoadout()} size={40} />} right={clockChip} />
-              : <StepBar step={1} of={0} left={<IconBtn icon="chevL" label={t('Title')} onPress={() => g.toTitle()} size={40} />} right={clockChip} />;
-          })()}
+          <StepBar step={d.back ? 2 : 1} of={d.back ? 3 : 2} left={d.back ? <IconBtn icon="chevL" label={t('Back to loadout')} onPress={() => g.backToLoadout()} size={40} /> : <IconBtn icon="chevL" label={t('Title')} onPress={() => g.toTitle()} size={40} />} right={<DropClock d={d} />} />
         </Animated.View>
-        <BriefMap anim fit />
-        <Animated.Text style={[type.tele('sm', RED), { letterSpacing: u(DOLL ? 0.6 : 2.2), textAlign: 'center' }, tin(500)]}>{t('{0} hunters · {1} districts · target: {2}', l.total, CITY.length, b.alias)}</Animated.Text>
-        <View style={{ flexDirection: 'row', gap: u(8), justifyContent: 'center' }}>
+        <View style={{ flex: 1, justifyContent: 'center', gap: u(14) }}>
+        <Animated.Text style={[type.tele('sm', RED), { letterSpacing: u(DOLL ? 0.6 : 2.2), textAlign: 'center' }, tin(l.seen ? 0 : 500)]}>{t('{0} hunters · {1} districts · target: {2}', l.total, CITY.length, b.alias)}</Animated.Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: u(12), rowGap: u(14), justifyContent: 'center' }}>
           {l.cast.map((h, i) => (
-            <Animated.View key={i} style={[{ width: u(pw), alignItems: 'center', gap: u(2), opacity: 0 }, slam(700 + i * 380)]}>
+            <Animated.View key={i} style={[{ width: u(pw), alignItems: 'center', gap: u(2), opacity: 0 }, slam(at(i))]}>
               <Info label={`${RANKS[h.rank]} ${h.name}`} hint={h.nemesis && b.nem ? STAT_HINT.nemesis(b.nem) : RANK_HINT(h)} style={{ alignItems: 'center', gap: u(2), width: '100%' }}>
               <Portrait look="hunter" app={h.app as Appearance} nemesis={h.nemesis} w={pw} h={Math.round(pw * 1.2)} radius={12} ring={h.nemesis ? `0 0 0 2px ${T.coral}, 0 0 24px ${T.coral}66` : `0 0 0 1px ${A.rime(0.22)}, 0 8px 20px ${RAW.black}`} />
               {/* the name gets the whole width (long nemesis names were cut); the skull leads the trait row under it */}
@@ -545,6 +558,11 @@ export function Lineup({ insets }: { insets: { top: number; bottom: number } }) 
                 {h.rank > 0 ? <Icon e={h.rank === 2 ? 'crown' : 'rank'} size="xs" color={h.rank === 2 ? T.ink : T.amber} /> : null}
                 <Text style={[type.tele('xs', h.nemesis ? RED : h.rank === 2 ? T.ink : T.amber), DOLL ? { letterSpacing: 0 } : null]} numberOfLines={1}>{h.rank === 1 && h.squad ? `${RANKS[h.rank]} +${h.squad}` : RANKS[h.rank]}</Text>
               </View>
+              {/* where they start: the map comes next */}
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(3), maxWidth: '100%' }}>
+                <Icon e="pin" size="xs" color={T.muted} />
+                <Text style={[type.meta('sm'), { flexShrink: 1 }]} numberOfLines={1}>{h.where}</Text>
+              </View>
               {/* skills the corps learned between runs (owner QA, Dec 2026) */}
               {h.skills.length ? <View style={{ flexDirection: 'row', gap: u(3) }}>{h.skills.map((k) => <Icon key={k} e={SKILLS[k as CorpSkill].icon} size="xs" color={T.coral} />)}</View> : null}
               {h.nemesis ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(4) }}><Icon e="skull" size="xs" color={T.coral} />{b.traits.map((tm) => <Icon key={tm} e={TRAITS[tm].icon} size="xs" color={T.coral} />)}</View> : null}
@@ -552,17 +570,60 @@ export function Lineup({ insets }: { insets: { top: number; bottom: number } }) 
             </Animated.View>
           ))}
           {l.total > l.cast.length ? (
-            <Animated.View style={[{ opacity: 0 }, slam(700 + l.cast.length * 380)]}><Info label={t('{0} rookies across the city', l.total - l.cast.length)} hint={{ title: t('{0} rookies', l.total - l.cast.length), sub: t('In the elites\' squads'), icon: 'eye', tone: T.coral, text: t('Spread over the districts. They patrol, answer pings and pass on what they see, but take orders: alone, they never box you in.') }}><Animated.View style={[{ width: u(Math.min(pw, 56)), height: u(Math.round(pw * 1.2)), alignItems: 'center', justifyContent: 'center', gap: u(4), borderRadius: u(12), borderWidth: 1, borderStyle: 'dashed', borderColor: `${T.coral}66`, opacity: 0 }, slam(700 + l.cast.length * 380)]}>
+            <Animated.View style={[{ opacity: 0 }, slam(at(l.cast.length))]}><Info label={t('{0} rookies across the city', l.total - l.cast.length)} hint={{ title: t('{0} rookies', l.total - l.cast.length), sub: t('In the elites\' squads'), icon: 'eye', tone: T.coral, text: t('Spread over the districts. They patrol, answer pings and pass on what they see, but take orders: alone, they never box you in.') }}><Animated.View style={[{ width: u(pw), height: u(Math.round(pw * 1.2)), alignItems: 'center', justifyContent: 'center', gap: u(4), borderRadius: u(12), borderWidth: 1, borderStyle: 'dashed', borderColor: `${T.coral}66`, opacity: 0 }, slam(at(l.cast.length))]}>
               <Icon e="eye" size="lg" color={T.coral} />
               <Text style={type.num('base', '800')}>{`+${l.total - l.cast.length}`}</Text>
             </Animated.View></Info></Animated.View>
           ) : null}
         </View>
         {b.quote ? <Animated.Text style={[font('md', '600', { color: T.dangerPale, fontStyle: 'italic', textAlign: 'center', opacity: 0 }), dealIn(nemAt)]}>“{b.quote}”</Animated.Text> : null}
-        <Animated.View style={[{ opacity: 0 }, dealIn(Math.min(nemAt, 1600))]}>
-          <HoldButton onDone={() => g.skipLineup()} label={t('Hold to deploy')} />
-        </Animated.View>
+        </View>
+        <View style={{ width: '100%', maxWidth: u(400), alignSelf: 'center' }}>
+          <Btn tier="primary" size="lg" autoFocus icon="map" accessibilityLabel={t('See the map')} onPress={() => g.showDropMap()} style={{ minHeight: u(60) }} />
+        </View>
       </View>
+    </View>
+  );
+}
+/** Where you drop: the city map from edge to edge, the controls floating over it, then hold to deploy. A city too wide for
+ *  a tall screen opens close up on your start, to slide sideways; one press shows all of it. */
+function DropMap({ insets }: { insets: { top: number; bottom: number } }) {
+  const g = useGameObj(), d = useDrop();
+  const at = useGame((x) => ({ d: x.setup.start, x: x.s.runner.pos.x, y: x.s.runner.pos.y, pad: !!x.padName }));
+  const vp = useViewport(), k = uiScale();
+  const [box, setBox] = useState<{ w: number; h: number } | null>(null);
+  const w = box?.w ?? vp.width * k, h = box?.h ?? vp.height * k;
+  const top = insets.top + 14, low = insets.bottom + 14;
+  const { whole, close } = dropFrame(w, h, { top: u(top + HEAD_H + 6), bottom: u(low + 60 + 10), left: u(70), right: u(296), edge: { top: u(insets.top + 8), bottom: u(insets.bottom + 8) } });
+  // A controller's ring can't slide the map, so it starts on the whole city.
+  const [near, setNear] = useState(!at.pad);
+  const f = near && close ? close : whole;
+  const slide = useRef<ScrollViewInstance>(null);
+  const mid = f.pad.l + spotAt(at.d, at, f.W, f.H).x * f.k - w / 2;
+  useEffect(() => { slide.current?.scrollTo({ x: Math.max(0, Math.min(f.canvas - w, mid)), animated: false }); }, [f.canvas, w]);
+  const backBtn = <IconBtn icon="chevL" label={t('Back to the hunters')} onPress={() => g.backToHunters()} size={40} />;
+  const hold = <Animated.View style={[{ opacity: 0 }, dealIn(300)]}><HoldButton onDone={() => g.skipLineup()} label={t('Hold to deploy')} /></Animated.View>;
+  const step = d.back ? 3 : 2;
+  return (
+    <View style={[fill, { backgroundColor: MAP_INK.ground, overflow: 'hidden' }]} onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+      <Animated.View style={[fill, fadeIn(300)]}>
+        <ScrollView ref={slide} horizontal scrollEnabled={f.canvas > w} bounces={false} showsHorizontalScrollIndicator={false} style={{ flex: 1 }}><DropPlan f={f} h={h} /></ScrollView>
+      </Animated.View>
+      {f.side ? (
+        <>
+          <View style={{ position: 'absolute', left: u(18), top: u(top) }}>{backBtn}</View>
+          <View style={{ position: 'absolute', right: u(18), top: u(top), width: u(260) }}><StepBar step={step} of={step} right={<DropClock d={d} />} /></View>
+          <View style={{ position: 'absolute', right: u(18), bottom: u(low), width: u(260) }}>{hold}</View>
+        </>
+      ) : (
+        <>
+          <View pointerEvents="box-none" style={{ position: 'absolute', left: u(18), right: u(18), top: u(top) }}><StepBar step={step} of={step} left={backBtn} right={<DropClock d={d} />} /></View>
+          <View pointerEvents="box-none" style={{ position: 'absolute', left: u(18), right: u(18), bottom: u(low), gap: u(10), alignItems: 'center' }}>
+            {close ? <View style={{ alignSelf: 'flex-end' }}><IconBtn icon={near ? 'minus' : 'plus'} label={near ? t('Show the whole city') : t('Zoom in')} onPress={() => setNear(!near)} size={48} /></View> : null}
+            <View style={{ width: '100%', maxWidth: u(400) }}>{hold}</View>
+          </View>
+        </>
+      )}
     </View>
   );
 }

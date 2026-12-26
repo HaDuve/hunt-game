@@ -175,3 +175,27 @@ export function pressFraction(e: unknown, rect: Rect, web: boolean): { x: number
   if (ne && typeof ne.locationX === 'number' && typeof ne.locationY === 'number') return pressOnPlan(ne.locationX, ne.locationY, rect.width, rect.height);
   return { x: 0.5, y: 0.5 };
 }
+
+/** What the controls cover on the map before the drop, in screen pixels: the bar on top, the button below and, when they
+ *  stand at the sides instead (a wide window), the back button on the left and the button on the right. */
+export type DropRoom = { top: number; bottom: number; left: number; right: number; edge: { top: number; bottom: number } };
+/** How the city sits on a full-screen map (decision 227). The plan is W×H, `k` pixels a unit, `pad` pixels in from the
+ *  edges of the canvas; the rest of the canvas is more city, so the map reaches every edge. */
+export type DropFrame = { W: number; H: number; k: number; pad: { l: number; t: number; r: number; b: number }; canvas: number; side: boolean };
+/** `whole`: all districts at once, as large as the space the controls leave allows, whether they stand above and below the
+ *  city or beside it. `close`: as tall as the screen, wider than it, to slide sideways; null when that gains too little. */
+export function dropFrame(w: number, h: number, room: DropRoom): { whole: DropFrame; close: DropFrame | null } {
+  const cw = CITY_SHAPE.cols * (PLAN_W() + GAP_X), ch = CITY_SHAPE.rows * (PLAN_H() + GAP_Y);
+  // Pixels per plan pixel; past 1.2 the plans grow within the map and the labels stay put.
+  const frame = (z: number, bw: number, bh: number, pad: DropFrame['pad'], canvas: number, side: boolean): DropFrame => {
+    const k = z / Math.max(1, Math.min(1.3, z / 1.2));
+    return { W: bw / k, H: bh / k, k, pad, canvas, side };
+  };
+  const fit = (bw: number, bh: number) => Math.max(0.1, Math.min(bw / (cw + 12), bh / (ch + 28)));
+  const box = (l: number, t: number, r: number, b: number) => ({ pad: { l, t, r, b }, w: Math.max(40, w - l - r), h: Math.max(40, h - t - b) });
+  const stack = box(0, room.top, 0, room.bottom), beside = box(room.left, room.edge.top, room.right, room.edge.bottom);
+  const zs = fit(stack.w, stack.h), zb = fit(beside.w, beside.h);
+  if (zb > zs) return { whole: frame(zb, beside.w, beside.h, beside.pad, w, true), close: null };
+  const tall = stack.h / (ch + 28), wide = (cw + 12) * tall;
+  return { whole: frame(zs, stack.w, stack.h, stack.pad, w, false), close: tall > zs * 1.2 ? frame(tall, wide, stack.h, stack.pad, wide, false) : null };
+}

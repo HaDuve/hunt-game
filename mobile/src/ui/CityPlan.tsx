@@ -220,7 +220,9 @@ export function DistrictLabel({ id, W, H, tone, ink }: { id: number; W: number; 
 }
 
 /** Everything under the labels: outskirts, river, roads, barriers, metro line and the district plans. */
-export const CityArt = memo(function CityArt({ W, H, here, metro }: { W: number; H: number; here: number; metro: string }) {
+export const CityArt = memo(function CityArt({ W, H, here, metro, l = 0, t = 0, r = 0, b = 0 }: { W: number; H: number; here: number; metro: string; /** More city past each edge of the map, in map units. */ l?: number; t?: number; r?: number; b?: number }) {
+  const all = { x: -l, y: -t, width: W + l + r, height: H + t + b };
+  const river = `M${W * 0.96},${-10 - t} L${W * 0.96},-10 C${W * 0.86},${H * 0.25} ${W * 1.02},${H * 0.55} ${W * 0.9},${H * 0.8} S${W * 0.92},${H} ${W * 0.95},${H + 10} L${W * 0.95},${H + 10 + b}`;
   return (
     <G>
       <Defs>
@@ -236,10 +238,10 @@ export const CityArt = memo(function CityArt({ W, H, here, metro }: { W: number;
         </LinearGradient>
       </Defs>
       {/* the rest of the city: dim blocks you never go to */}
-      <Rect width={W} height={H} fill="url(#blocks)" />
+      <Rect {...all} fill="url(#blocks)" />
       {/* a river down the far edge */}
-      <Path d={`M${W * 0.96},-10 C${W * 0.86},${H * 0.25} ${W * 1.02},${H * 0.55} ${W * 0.9},${H * 0.8} S${W * 0.92},${H} ${W * 0.95},${H + 10}`} stroke={K.water} strokeOpacity={0.22} strokeWidth={24} fill="none" />
-      <Path d={`M${W * 0.96},-10 C${W * 0.86},${H * 0.25} ${W * 1.02},${H * 0.55} ${W * 0.9},${H * 0.8} S${W * 0.92},${H} ${W * 0.95},${H + 10}`} stroke={K.water} strokeOpacity={0.6} strokeWidth={1} fill="none" />
+      <Path d={river} stroke={K.water} strokeOpacity={0.22} strokeWidth={24} fill="none" />
+      <Path d={river} stroke={K.water} strokeOpacity={0.6} strokeWidth={1} fill="none" />
       {/* roads between districts: kerb, asphalt, centre line */}
       {ROADS.map(([a, b], i) => <Path key={'k' + i} d={roadPath(a, b, W, H)} stroke={K.kerb} strokeOpacity={0.6} strokeWidth={13 * Math.min(1, mapScale(W, H))} fill="none" strokeLinecap="round" />)}
       {ROADS.map(([a, b], i) => <Path key={'a' + i} d={roadPath(a, b, W, H)} stroke={K.road} strokeWidth={10 * Math.min(1, mapScale(W, H))} fill="none" strokeLinecap="round" />)}
@@ -259,7 +261,7 @@ export const CityArt = memo(function CityArt({ W, H, here, metro }: { W: number;
           <Path d={`M${p.x - 2.6},${p.y + 2.4}V${p.y - 2.4}L${p.x},${p.y + 0.6}L${p.x + 2.6},${p.y - 2.4}V${p.y + 2.4}`} stroke={K.metroSign} strokeWidth={1.3} strokeLinejoin="round" strokeLinecap="round" fill="none" />
         </G>
       ))}
-      <Rect width={W} height={H} fill="url(#vignette)" />
+      <Rect {...all} fill="url(#vignette)" />
     </G>
   );
 });

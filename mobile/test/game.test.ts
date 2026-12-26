@@ -74,7 +74,7 @@ describe('entrance', () => {
     expect(again.screen).toBe('deploy');
   });
 
-  it('with perks, the loadout comes first; Next and back move between the two briefing screens', () => {
+  it('with perks, the loadout comes first; Next and back move between it and the hunters', () => {
     g.meta.runs = 1; g.meta.perks = ['bottle']; g.meta.loadout = [];
     g.enter(); g.introDone();
     expect(g.screen).toBe('brief');
@@ -85,6 +85,26 @@ describe('entrance', () => {
     g.backToLoadout();
     expect(g.screen).toBe('brief');
     expect(g.lineup).toBe(null);
+  });
+
+  it('the hunters come before the map; back goes one screen at a time (decision 227)', () => {
+    g.meta.runs = 1; g.meta.perks = ['bottle']; g.meta.loadout = [];
+    g.enter(); g.introDone();
+    g.showDropMap();
+    expect(g.dropMap).toBe(false);
+    g.deploy();
+    expect(g.dropMap).toBe(false);
+    g.showDropMap();
+    expect(g.screen).toBe('deploy');
+    expect(g.dropMap).toBe(true);
+    expect(g.back()).toBe(true);
+    expect(g.dropMap).toBe(false);
+    expect(g.screen).toBe('deploy');
+    expect(g.back()).toBe(true);
+    expect(g.screen).toBe('brief');
+    // Deploying again starts at the hunters, whatever was open before.
+    g.deploy(); g.showDropMap(); g.toTitle(); g.enter(); g.deploy();
+    expect(g.dropMap).toBe(false);
   });
 
   it('the first briefing screen is about you (decision 131): a handle dealt once, rerolled on demand, and a hoodie colour, all saved', () => {
