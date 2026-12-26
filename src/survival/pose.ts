@@ -300,6 +300,8 @@ const DEFS: Record<string, ClipDef> = {
   'sit:cafeIn': sitWith({ fx: 2.6, fy: 2.4 }, Prop.Cup, [['fy', -6, 4200, 0, 'pulse'], ['fx', -2.2, 4200, 0, 'pulse'], ['hy', -0.2, 4200, 0, 'pulse']]),
   'sit:library': sitWith({ fx: 2.2, fy: 1.8, bx: 4.4, by: 2, hy: 0.45 }, Prop.Book, [['fx', 1.2, 3400, 0, 'pulse']]),
   'sit:laundry': sitWith({ fx: 2, fy: 2, hy: 0.5 }, Prop.Phone, [['fy', 0.25, 700], ['glow', 0.2, 900]], 0.7),
+  /** On the ground with the scout drone's controls in both hands, head down over the screen. */
+  'sit:scout': sitWith({ drop: 5.2, fx: 2.6, fy: 2.2, bx: 3.4, by: 2.4, hy: 0.45 }, Prop.Phone, [['fx', 0.3, 700], ['bx', 0.3, 900], ['glow', 0.2, 900]], 0.8),
   // ---- acting the part (street test, street.ts): one clip each, played by you and by the city people alike ----
   'act:cup': sitWith({ fx: 2.6, fy: 2.4 }, Prop.Cup, [['fy', -6, 4200, 0, 'pulse'], ['fx', -2.2, 4200, 0, 'pulse'], ['hy', -0.2, 4200, 0, 'pulse']]),
   'act:sit': sitWith({}, Prop.None, [['hx', 0.4, 4700]]),

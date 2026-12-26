@@ -381,6 +381,7 @@ export function runnerPose(s: SimState, a: Anim, now: number, booth: BoothView |
     faceTo(a, r.pos, cur.action.kind === 'npc' ? s.npcs[cur.action.npc]?.pos ?? r.pos : cur.action.kind === 'lift' ? s.hunters[cur.action.hunter]?.pos ?? r.pos : cur.action.kind === 'spot' && cur.action.piece ? pieceSpot(s, cur.action.piece) : cur.action.at);
   } else if (r.sleep) want = 'sleep';
   else if (r.hiding) want = 'hidden';
+  else if (s.scout) want = 'sit:scout';
   else if (r.idle) { want = clipFor(r.idle.verb, r.idle.act ?? r.idle.spot); if (r.idle.piece) faceTo(a, r.pos, pieceSpot(s, r.idle.piece)); }
   // Spotted: a start before you bolt.
   const chase = inChase(s);

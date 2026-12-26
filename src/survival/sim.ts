@@ -547,6 +547,8 @@ export type SimState = {
   revealUntil: number;
   /** Since when you've stood still (🫣 optic camo); unset while you move or act. */
   stillSince?: number;
+  /** Your scout drone in the air (🚁, decision 228): where it is over the street and how fast it goes (tiles, tiles a game minute), the way you push it (length 0..1) or the spot you sent it to. */
+  scout?: Scout | null;
   /** Smoke bomb clouds on the streets (decision 175): hunters can't see into or through them while they're thick. Optional for older saves. */
   smoke?: SmokeCloud[];
   /** The last time a hunter spotted you (starts a chase): the UI flashes an alert. */
@@ -3426,7 +3428,7 @@ export function crowdOutlined(s: SimState): Npc[] {
 export const camoOn = (s: SimState) => implant(s, 'camo') && !inChase(s) && s.stillSince !== undefined && s.t - s.stillSince >= IMPLANT_FX.camo.still;
 export const noticeRange = (s: SimState) => dark(s) * crowdCover(s) * (s.escort && s.escort.npc !== null ? ESCORT_NOTICE : 1) *
   (outOfCharacter(s) ? VIEW : DISGUISED_RANGE * (outfitKnown(s) ? OUTFIT.known : 1) * (1 + DAILY_SHARPEN * (dayOf(s.t) - 1)) * (1 + EMPTY_NOTICE * emptyCount(s)) * (1 - skill(s, 'face')) * (buffOn(s, 'mask') ? JOKER_FX.mask.notice : 1) * (hasSet(s, 'ghost', 4) ? 0.9 : 1) * (sprinting(s) ? SPRINT.notice : 1) * (implant(s, 'phantom') ? 1 - IMPLANT_FX.phantom.notice : 1) * (camoOn(s) ? 0 : 1)) * (1 + WANTED_BOOST.sight * s.wanted)
-  * (implant(s, 'shadow') ? 1 - IMPLANT_FX.shadow.notice * nightK(s.t) : 1);
+  * (implant(s, 'shadow') ? 1 - IMPLANT_FX.shadow.notice * nightK(s.t) : 1) * (s.scout ? JOKER_FX.scout.notice : 1);
 
 /** Shortly after a ping, are you the only person this hunter can see inside the pinged area? */
 /** The last ping's area, widened by how far a hacker could have walked since (decision 176). */
@@ -3797,7 +3799,7 @@ export function tick(s: SimState, dt: number) {
     if (s.t >= s.travel.arrive) { if (l && !l.off && !l.caught) rideOn(s); else arrive(s); }
     return;
   }
-  runGoal(s);
+  if (!s.scout) runGoal(s);
   runRooms(s);
   runRunner(s, dt);
   const r = s.runner, still = !r.path.length && !r.drive && !r.current;
@@ -3808,6 +3810,7 @@ export function tick(s: SimState, dt: number) {
   if (s.travel) return;
   runNpcs(s, dt);
   runHunters(s, dt);
+  runScout(s, dt);
   runDanger(s);
   runRoofHeat(s, dt);
   runBodies(s, dt);
@@ -3969,6 +3972,8 @@ export function useJoker(s: SimState, i: number) {
   const j = s.jokers[i];
   if (!j || inputLocked(s) || s.result || jokerWait(s, j) > 0) return;
   const r = s.runner;
+  // Sitting down with a hunter after you is no plan: the hack stays on your deck.
+  if (j === 'scout' && (s.scout || inChase(s))) { toast(s, s.scout ? t('🚁 Your drone is up already.') : t('🚁 Not with a hunter after you. Lose them first.')); return; }
   note(s, 'joker', t('Ran {0} {1}', JOKER_INFO[j].icon, JOKER_INFO[j].name));
   if (j === 'reveal') {
     // You tap their radios: every hunter here shows on screen for a while. Nobody's orders change.
@@ -4077,6 +4082,7 @@ function playNewJoker(s: SimState, j: Joker) {
     case 'coffee': if (s.talk) { s.talk.patience += JOKER_FX.coffee.patience; if (s.talk.max !== undefined) s.talk.max += JOKER_FX.coffee.patience; } toast(s, t('☕ A round of coffee on the café\'s tab. Everyone has time for you.')); break;
     case 'jacket': if (r.look !== 'hacker') s.knownLook = null; toast(s, r.look === 'hacker' ? t('🧥 The fabric shifts colour, but it\'s still hacker gear. Swap clothes first.') : t('🧥 Your clothes shift colour: the description they have is useless.')); break;
     case 'mask': toast(s, t('👁 facejam.exe on. Cameras and eyes slide off you.')); break;
+    case 'scout': launchScout(s); break;
     case 'coldtrail':
       s.wanted = 0; s.calmSince = s.t;
       for (const h of huntersHere(s)) { h.suspicion = 0; h.tail = undefined; }
@@ -4091,6 +4097,54 @@ function playNewJoker(s: SimState, j: Joker) {
     case 'coin': toast(s, t('🍀 rng.exe rigs the dice in your favour.')); break;
     case 'implant': if (s.rpg) { s.rpg.picks++; s.rpg.boost = (s.rpg.boost ?? 0) + 1; } toast(s, t('💠 proto.exe unlocks a prototype implant. Pick one: epic or better.')); break;
   }
+}
+// ---------- the scout drone (🚁, decision 228) ----------
+export type Scout = { at: Pos; v: Pos; push: Pos | null; to: Pos | null };
+/** You sit down where you are (in a dumpster you stay in it) and the drone goes up. */
+function launchScout(s: SimState) {
+  const r = s.runner;
+  if (r.sleep) wake(s, t('You got up.'));
+  if (r.idle) r.idle = null;
+  pauseEscort(s); leaveFlow(s); s.talk = null;
+  r.queue = []; r.current = null; r.path = []; r.drive = null; r.progress = 0; r.peek = null;
+  s.scout = { at: { ...r.pos }, v: { x: 0, y: 0 }, push: null, to: null };
+  toast(s, t('🚁 Drone up. Steer it like you walk.'));
+}
+/** Push the drone the way `v` points (tiles; its length 0..1 is how hard); null lets go and it hovers. */
+export function flyScout(s: SimState, v: Pos | null) {
+  const d = s.scout;
+  if (!d) return;
+  d.push = v && Math.hypot(v.x, v.y) > 1e-3 ? { ...v } : null;
+  if (d.push) d.to = null;
+}
+/** Send the drone over a spot. */
+export function sendScout(s: SimState, to: Pos) { if (s.scout) { s.scout.to = { ...to }; s.scout.push = null; } }
+/** The drone is back and you are on your feet: its time is up, you called it in, or you had to run. */
+export function landScout(s: SimState, why = t('🚁 Drone back. You get up.')) {
+  if (!s.scout) return;
+  s.scout = null;
+  if (s.buffs) delete s.buffs.scout;
+  if (s.hackFx?.scout) s.hackFx.scout.until = s.t;
+  // Burner deck: the recharge starts now, not when the 30 seconds would have been over.
+  if (s.jokerLive?.scout !== undefined) s.jokerLive.scout = s.t;
+  if (why) toast(s, why);
+}
+function runScout(s: SimState, dt: number) {
+  const d = s.scout, r = s.runner;
+  if (!d) return;
+  if (inChase(s)) { landScout(s, t('🚁 They found you! You drop the drone and jump up.')); return; }
+  // Time up, stunned, or anything that gets you moving.
+  if (!buffOn(s, 'scout') || r.stun || r.sleep || r.queue.length || r.current || r.path.length || r.drive) { landScout(s); return; }
+  const g = grid(s), K = JOKER_FX.scout;
+  let want = d.push;
+  if (d.to) {
+    const x = d.to.x - d.at.x, y = d.to.y - d.at.y, l = Math.hypot(x, y);
+    // It slows down over the last few tiles, so it stops over the spot.
+    if (l < 0.5) d.to = null; else { const k = Math.min(1, l / (K.speed * K.ease * 2)); want = { x: (x / l) * k, y: (y / l) * k }; }
+  }
+  const e = 1 - Math.exp(-dt / K.ease), l = Math.max(1, want ? Math.hypot(want.x, want.y) : 1);
+  d.v = { x: d.v.x + (((want?.x ?? 0) / l) * K.speed - d.v.x) * e, y: d.v.y + (((want?.y ?? 0) / l) * K.speed - d.v.y) * e };
+  d.at = { x: Math.max(0, Math.min(g.W - 1, d.at.x + d.v.x * dt)), y: Math.max(0, Math.min(g.H - 1, d.at.y + d.v.y * dt)) };
 }
 /** Hunters' radio (owner's QA round): you hear it with the 📻 Police scanner, or while their radios are tapped (📡 Ping the
  *  hunters, 📶 Signal tracer). Otherwise their chatter is theirs alone. */
@@ -4121,7 +4175,13 @@ export function catchLine(h: Hunter, how: 'grab' | 'dumpster' = 'grab'): string 
 export const cluesIn = (s: SimState, d: number) => s.clues.filter((c) => c.d === d).length;
 /** Shard signals you know of, per district (the city map shows these). */
 export const rumoured = (s: SimState, d: number) => s.clues.filter((c) => c.known && c.d === d).length;
-export const sees = (s: SimState) => (onRoof(s) ? roofFov(roofs(s), grid(s), s.runner.pos) : grid(s).fov(eyesAt(s)));
+/** What you see: from the street, from a roof, and with the scout drone up also everything round it, as from a roof. */
+export function sees(s: SimState): { has(k: number): boolean } {
+  const own = onRoof(s) ? roofFov(roofs(s), grid(s), s.runner.pos) : grid(s).fov(eyesAt(s));
+  if (!s.scout) return own;
+  const air = roofFov(roofs(s), grid(s), s.scout.at);
+  return { has: (k) => air.has(k) || own.has(k) };
+}
 
 // ---------- the reward layer's rules that touch the world (decision 170) ----------
 /** Chance a search turns up a find on top of what it always gives. */
