@@ -63,7 +63,7 @@ export function useHint(body: HintBody | undefined | null) {
  *  stays on actions); `pad` gives it one where the card holds what a screen moved off it (the end screens), so a controller can read it. */
 export function Info({ hint, children, style, label, pad }: { hint: HintBody; children: React.ReactNode; style?: StyleProp<ViewStyle>; label?: string; pad?: boolean }) {
   const h = useHint(hint);
-  // The ring resting here shows the card, like a hover: the one way to read it, so Ⓐ always means "do it" (decision 230).
+  // The ring resting here shows the card, like a hover: the one way to read it, so Ⓐ always means "do it" (decision 231).
   const f = useFocusable({ press: () => {}, disabled: !pad, tip: hint, info: true });
   const setRef = (n: unknown) => { h.ref.current = n; f.ref.current = n; };
   return (

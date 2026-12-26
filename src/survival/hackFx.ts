@@ -1,7 +1,7 @@
 // What every hack looks like while it runs (owner QA, Dec 2026: "every hack should cause some kind of visual effect on the
 // player character or the world during its duration, everything visibly distinct; an advanced player should be able to
 // tell which hacks are active just by looking"). One look per hack, each with its own colour and its own kind of mark:
-// rings, orbits, trails and particles on you, or marks on the hunters, locals, bins, ladders, cables and lamps it acts on.
+// rings, orbits, trails and particles on you, or marks on the hunters, locals, bins, ladders and lamps it acts on.
 // One-shot hacks flash for HACK_FLASH (3 s at 1×). Drawn on the 2D canvas, so the 2D and 3D views both show them.
 //
 // The rules never read any of this: sim.ts only notes when each hack ran and until when it shows (`s.hackFx`).
@@ -10,7 +10,6 @@ import { ALL_JOKERS, JOKER_FX } from './jokers';
 import { type Pos, SCALE } from './world';
 import { CITY } from './city';
 import { storiesAt } from './heights';
-import { cableAt } from './roofs';
 import { type SimState, buffOn, grid, roofs, districtLight, blackout, HACK_FLASH, MIN_PER_SEC } from './sim';
 import { t } from './i18n';
 
@@ -41,7 +40,6 @@ export const HACK_LOOK: Record<Joker, HackLook> = {
   coldtrail: { on: 'you', mark: 'a ring of frost spreads and snow falls', color: '#bfefff' },
   scout: { on: 'world', mark: 'your drone in the air, a mint ring on the ground under it', color: '#2fe0b8' },
   gloves: { on: 'world', mark: 'ladders glow orange; chalk dust falls off your hands', color: '#ff8a2a' },
-  zipclip: { on: 'world', mark: 'cables glow blue with sparks running down; sparks at your hands', color: '#4aa8ff' },
   dronejam: { on: 'you', mark: 'a violet crackle of static over your head', color: '#b06cff' },
   springs: { on: 'you', mark: 'lime footprints glow where you step; chevrons bounce under your feet', color: '#b6ff3d' },
   datatape: { on: 'you', mark: 'green code rains into you', color: '#00ff66' },
@@ -358,30 +356,6 @@ export function drawHacks(v: HackView, s: SimState) {
           const u = ((now / 1200) + i / 6) % 1, side = i % 2 ? 1 : -1;
           ctx.fillStyle = rgba(c, k * 0.8 * (1 - u));
           ctx.beginPath(); ctx.arc(p.x + side * (8 + rnd(i, 7) * 3) * sc, p.y - 16 * sc + u * 14 * sc, 1.4 * sc, 0, 7); ctx.fill();
-        }
-        break;
-      }
-      case 'zipclip': { // Cables glow blue with sparks running down them; sparks at your hands.
-        ctx.globalCompositeOperation = 'lighter';
-        for (const cb of roofs(s).cables) {
-          const pt = (u: number) => { const q = cableAt(cb, u); return v.at(q.x, q.y, q.h); };
-          const a = pt(0), b = pt(1);
-          if (Math.max(a.x, b.x) < -40 || Math.min(a.x, b.x) > v.w + 40) continue;
-          ctx.strokeStyle = rgba(c, k * 0.6); ctx.lineWidth = 3 * sc;
-          ctx.beginPath();
-          for (let i = 0; i <= 12; i++) { const q = pt(i / 12); if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); }
-          ctx.stroke();
-          for (let i = 0; i < 3; i++) {
-            const q = pt(((now / 900) + i / 3) % 1);
-            ctx.fillStyle = rgba('#e6f4ff', k); ctx.beginPath(); ctx.arc(q.x, q.y, 2.4 * sc, 0, 7); ctx.fill();
-          }
-        }
-        for (const side of [-1, 1]) {
-          const f = Math.floor(now / 80), x = p.x + side * 8 * sc, y = p.y - 15 * sc;
-          ctx.strokeStyle = rgba(c, k); ctx.lineWidth = 1.4 * sc;
-          ctx.beginPath(); ctx.moveTo(x, y);
-          for (let i = 1; i <= 3; i++) ctx.lineTo(x + side * i * 2 * sc, y + (rnd(i, f + side) - 0.5) * 6 * sc);
-          ctx.stroke();
         }
         break;
       }
