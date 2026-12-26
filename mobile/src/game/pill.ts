@@ -3,6 +3,7 @@
 // once when they matter.
 import { huntersHere, type Need, type SimState } from '../../../src/survival/sim';
 import type { GameMark } from './game';
+import type { Box } from '../../../src/survival/dollhouse/bubbles';
 
 /** How long you stand (real ms) before the circle opens into the pill. */
 export const PILL_STILL_MS = 400;
@@ -21,4 +22,27 @@ export function pillFull(s: SimState, m: Pick<GameMark, 'on' | 'hover' | 'chat' 
   if (m.stay || m.step.id === 'up' || m.step.id === 'flee') return true;
   return !m.on || !!m.hover || !!m.chat || (m.progress !== null && !m.going) || still >= PILL_STILL_MS
     || (!!p?.need && low(s, p.need)) || (!!p?.also && low(s, 'hunger')) || watched(s);
+}
+
+export const meets = (a: Box, b: Box, gap: number) => a.x < b.x + b.w + gap && a.x + a.w + gap > b.x && a.y < b.y + b.h + gap && a.y + a.h + gap > b.y;
+/** Where the pill goes when a hunter with a sign stands where it would. The hunter always wins. */
+export type Slot = 'home' | 'left' | 'right' | 'below' | 'far';
+/** The pill's place among `hunters` (screen boxes of sign, head and body): its own place `home` if that is free, else beside
+ *  its thing, else below it, else beside or under the hunter; null when nothing in `frame` is free, and it waits. `me` is you:
+ *  covered only if there is no other way. `thing`: its middle, and the height below it. `was`: the slot it has now, kept while
+ *  it fits, so a hunter walking by doesn't make it jump back and forth. Pure. */
+export function dodge(home: Box, hunters: readonly Box[], me: Box | null, thing: { x: number; under: number }, frame: Box, gap: number, was: Slot = 'home'): { x: number; y: number; slot: Slot } | null {
+  const free = (b: Box, by = gap) => hunters.every((h) => !meets(b, h, by));
+  if (free(home, was === 'home' ? gap : gap * 3)) return { x: home.x, y: home.y, slot: 'home' };
+  const at = (slot: Slot, x: number, y: number) => ({ slot, box: { x, y, w: home.w, h: home.h } }), side = gap * 2;
+  const spots = [at('left', thing.x - side - home.w, home.y), at('right', thing.x + side, home.y)];
+  // The side with less of a hunter on it first.
+  const mid = hunters.reduce((a, h) => a + h.x + h.w / 2, 0) / hunters.length;
+  if (mid < thing.x) spots.reverse();
+  spots.push(at('below', home.x, thing.under));
+  for (const h of hunters) spots.push(at('far', h.x - gap * 1.5 - home.w, home.y), at('far', h.x + h.w + gap * 1.5, home.y), at('far', home.x, h.y + h.h + gap * 1.5), at('far', home.x, h.y - gap * 1.5 - home.h));
+  spots.sort((a, b) => Number(b.slot === was) - Number(a.slot === was));
+  const fits = spots.filter(({ box: b }) => b.x >= frame.x && b.y >= frame.y && b.x + b.w <= frame.x + frame.w && b.y + b.h <= frame.y + frame.h && free(b));
+  const best = fits.find((s) => !me || !meets(s.box, me, 0)) ?? fits[0];
+  return best ? { x: best.box.x, y: best.box.y, slot: best.slot } : null;
 }

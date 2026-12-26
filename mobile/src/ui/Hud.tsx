@@ -9,7 +9,7 @@ import { useGame, useGameObj } from './useGame';
 import { font, T, tabular, type, u, useViewport, word } from './theme';
 import { Icon } from './Icon';
 import { StarLamps, Cell, NeedGauge, OutfitBadge, well } from './hudLook';
-import { blink } from './anim';
+import { blink, motion, popChip } from './anim';
 import { Info } from './hint';
 import { NEED_LOW, needs, outfit, ping, place, shards, wanted } from './readouts';
 
@@ -37,9 +37,9 @@ export function CorpBoard({ slim }: { slim?: boolean }) {
   const st = h.ping.state, ink = st === 'soon' ? T.amberInk : st === 'fired' ? T.bg : st === 'calm' ? T.mint : T.ink, tap = () => g.openSigns();
   return (
     <View style={[well(), { flexDirection: 'row', alignItems: 'center' }]}>
-      {h.stars || h.next ? <Info hint={h.wanted} label={h.wanted.label} onTap={tap}><Cell slim={slim}><StarLamps wanted={h.stars} size={slim ? 12 : 14} next={h.next} /></Cell></Info> : null}
+      {h.stars || h.next ? <Info hint={h.wanted} label={h.wanted.label} onTap={tap}><Cell slim={slim}><Animated.View key={h.stars} style={motion.still ? null : popChip}><StarLamps wanted={h.stars} size={slim ? 12 : 14} next={h.next} /></Animated.View></Cell></Info> : null}
       <Info hint={h.shards} label={h.shards.label} onTap={tap}><Cell slim={slim}><Icon e="shard" size="sm" color={T.cyan} /><Text style={type.num('md')}>{h.found}<Text style={{ color: T.muted }}>/{CLUES}</Text></Text></Cell></Info>
-      <Info hint={h.ping} label={h.ping.label} onTap={tap}><Animated.View style={st === 'soon' ? blink(1000) : null}><Cell last slim={slim} glow={st === 'fired' ? T.danger : st === 'soon' ? T.amber : undefined}>
+      <Info hint={h.ping} label={h.ping.label} onTap={tap}><Animated.View style={st === 'soon' ? blink(1000) : null}><Cell last slim={slim} glow={st === 'fired' ? T.ink : st === 'soon' ? T.amber : undefined}>
         <Icon e={h.ping.icon} size="sm" color={ink} /><Text style={[type.num('md'), { color: ink, minWidth: u(24), textAlign: 'center' }]}>{h.ping.value}</Text>
       </Cell></Animated.View></Info>
     </View>

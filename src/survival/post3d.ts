@@ -21,6 +21,8 @@ export type PostParams = {
   blackout: boolean;
   /** 0..1: pulses red at the screen edges. */
   danger: number;
+  /** Reduced motion: the red holds still. */
+  calm?: boolean;
   /** Game hour 0..24 (drives the dusk grade, golden to violet; missing: no dusk grade). */
   hour?: number;
   /** 0..1: the catch's cold grey grade (decision 163): drained colour, cold cast, a little more contrast. */
@@ -81,14 +83,14 @@ const NIGHT_LIFT = [0, 0.016, 0.03], NIGHT_GAIN = [1.03, 0.975, 1.045];
 
 /** The shader's colour-grade vectors (lift, gain, look) for one frame, written into `lift`, `gain`, `look` (no allocation).
  *  k = night 0..1, bk = blackout 0..1, g = tune.grade, dg = the dusk grade, caught 0..1 = the catch's cold drain, danger 0..1 pulses look.z. */
-export function gradeVectors(p: { k: number; bk: number; g: number; dg: DuskGrade; caught: number; danger: number; now: number }, lift: THREE.Vector3, gain: THREE.Vector3, look: THREE.Vector3) {
+export function gradeVectors(p: { k: number; bk: number; g: number; dg: DuskGrade; caught: number; danger: number; now: number; /** Reduced motion: the red holds still. */ calm?: boolean }, lift: THREE.Vector3, gain: THREE.Vector3, look: THREE.Vector3) {
   const { k, bk, g, dg } = p;
   lerp3(lift, DAY_GRADE.lift, NIGHT_LIFT, k);
   lift.set(lift.x + dg.lift[0], lift.y + dg.lift[1], lift.z + dg.lift[2]).multiplyScalar(g);
   lerp3(gain, DAY_GRADE.gain, NIGHT_GAIN, k);
   gain.set(gain.x + dg.gain[0], gain.y + dg.gain[1], gain.z + dg.gain[2]);
   gain.set(lerp(1, gain.x, g), lerp(1, gain.y, g), lerp(1, gain.z, g));
-  look.set(lerp(1, lerp(1.06, 1.1, k) * (1 - 0.35 * bk), g), lerp(1, lerp(1.02, 1.05, k), g), Math.min(1, Math.max(0, p.danger)) * (0.6 + 0.4 * Math.sin(p.now * 0.0063)));
+  look.set(lerp(1, lerp(1.06, 1.1, k) * (1 - 0.35 * bk), g), lerp(1, lerp(1.02, 1.05, k), g), Math.min(1, Math.max(0, p.danger)) * (p.calm ? 0.8 : 0.6 + 0.4 * Math.sin(p.now * 0.0063)));
   // The catch (decision 163): colour drains to a cold grey.
   const cg = Math.min(1, Math.max(0, p.caught));
   if (cg > 0) {
@@ -281,9 +283,9 @@ export class Post3D {
         c = mix(vec3(l), c, uLook.x);
         c = (c - 0.5) * uLook.y + 0.5;
         c = c * uGain + uLift * (1.0 - c);
-        // Danger: the edges go red.
+        // Danger: the edges go red by losing their green and blue, so they darken and never wash out.
         float e = smoothstep(0.3, 1.0, r2) * uLook.z;
-        c = mix(c, c * vec3(1.0, 0.3, 0.3) + vec3(0.3, 0.0, 0.01), e);
+        c = mix(c, c * vec3(1.0, 0.3, 0.3), e);
         // One noise value does film grain and the dither that hides banding in the dark gradients.
         float n = hash(gl_FragCoord.xy + uSeed) - 0.5;
         c += n * (uLens.z * (1.0 - 0.6 * l) + 1.0 / 255.0);
@@ -416,7 +418,7 @@ export class Post3D {
     // Fringe length in texture units: `aberration` CSS pixels at the corner along the long side of the screen.
     u.uLens.value.set(T.vignette * (1 + 0.35 * k), (T.aberration * this.dpr) / (0.35 * Math.max(this.pw, this.ph)), T.grain, 0);
     // Grade. Day: cool and overcast (grade.ts). Night: teal shadows, magenta lights, a touch more contrast and colour. Blackout: drained.
-    gradeVectors({ k, bk, g, dg, caught: p.caught ?? 0, danger: p.danger, now: p.now }, u.uLift.value, u.uGain.value, u.uLook.value);
+    gradeVectors({ k, bk, g, dg, caught: p.caught ?? 0, danger: p.danger, now: p.now, calm: p.calm }, u.uLift.value, u.uGain.value, u.uLook.value);
     this.pass(m, null);
     this.first = false;
   }

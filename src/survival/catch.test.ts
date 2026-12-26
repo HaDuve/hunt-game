@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CATCH, CATCH_PHASES, catchGrade, catchPhase, pingRing } from './catch';
-import { NEON } from './neon';
+import { PAL } from './dollhouse/look';
 
 describe('catch script (decision 163)', () => {
   it('runs freeze, grade, lock, headline in order, with the grade easing in only after the freeze', () => {
@@ -15,10 +15,10 @@ describe('catch script (decision 163)', () => {
 });
 
 describe('the ping ring', () => {
-  it('is an outline with no fill, in the danger token, with a soft wider edge under the line', () => {
+  it('is an outline with no fill, in cream (red is a hunter who has you), with a soft wider edge under the line', () => {
     const r = pingRing(120, 60, 0.8, 1000);
     expect(r.fill).toBeNull();
-    expect(r.stroke).toBe(NEON.danger);
+    expect(r.stroke).toBe(PAL.cream);
     expect(r.edge.lineWidth).toBeGreaterThan(r.lineWidth);
     expect(r.edge.alpha).toBeLessThan(r.alpha);
     expect(pingRing(1, 1, -1, 0).alpha).toBe(0);

@@ -1,6 +1,7 @@
 // What the game tells you about the street, in the dollhouse look: your marker, where you tapped, the way there, the ping, the
 // shard cases, the drone, a stun. render.ts calls these in place of its canvas versions; the meaning, place and timing are the same.
 import type { Drone } from '../sim';
+import type { Threat } from '../simCore';
 import { SCALE, type Pos } from '../world';
 import { rnd } from '../hackFx';
 import { NEON } from '../neon';
@@ -13,16 +14,20 @@ const RX = 0.70711, RY = -0.70711;
 /** The gold of everything on your GPS. */
 export const GOLD = '#ffd646';
 
-/** You: a disc under your shoes and the marker over your head, both in the colour of your cover (safe, watched, hunted). */
-export function youDisc(L: FxList, at: XY, h: number, susp: number, now: number) {
-  const c = susp >= 100 ? STATE.hunted : susp >= 50 ? STATE.watched : STATE.safe;
-  L.floor('ring', at.x, at.y, h * STOREY, 0.265 + 0.012 * Math.sin(now / 350), c, 1, 2.3, 0.42);
+/** You: a disc under your shoes in the colour of your cover (safe, watched). Never red: that is a hunter's colour, and the marker over your head has it. */
+export function youDisc(L: FxList, at: XY, h: number, state: Threat, now: number, calm: boolean) {
+  L.floor('ring', at.x, at.y, h * STOREY, 0.265 + (calm ? 0 : 0.012 * Math.sin(now / 350)), STATE[state === 'hunted' ? 'dodging' : state], 1, 2.3, 0.42);
 }
-export function youMarker(L: FxList, at: XY, up: number, susp: number, now: number, calm: boolean) {
-  const hot = susp >= 100, c = hot ? STATE.hunted : susp >= 50 ? STATE.watched : STATE.safe;
+/** The same ring as your breath while you run: a cyan arc that empties from the top, and the empty ring blinks once you are winded. */
+export function breathRing(L: FxList, at: XY, h: number, breath: number, winded: boolean, now: number, calm: boolean) {
+  L.floor('gauge', at.x, at.y, h * STOREY, 0.33, NEON.cyan, 1, breath, winded ? (calm ? 0.45 : 0.45 + 0.45 * Math.sin(now / 110)) : 0, -Math.PI * 0.75);
+}
+/** The marker over your head: red while a hunter has you, amber while they look for you or watch you, mint when it is safe. */
+export function youMarker(L: FxList, at: XY, up: number, state: Threat, now: number, calm: boolean) {
+  const hot = state === 'hunted';
   // Calm it bobs and swings a little; hunted it hops.
   const bob = calm ? 0 : hot ? 0.05 * Math.abs(Math.sin(now / 150)) : 0.018 * Math.sin(now / 420);
-  L.toy('marker', at.x, at.y, up + bob, c, 1, calm ? 0 : 0.5 * Math.sin(now / 900), 1.12);
+  L.toy('marker', at.x, at.y, up + bob, STATE[state], 1, calm ? 0 : 0.5 * Math.sin(now / 900), 1.12);
 }
 /** The line you are hacking in a phone booth (booth.ts), at the phone of the booth in cell `b`. */
 export function boothHack(L: FxList, b: XY, floor: number, now: number, calm: boolean) {
@@ -56,8 +61,8 @@ export function goalPin(L: FxList, c: XY, now: number, pin: boolean) {
 }
 /** Stay with them: the leash round your host, from gold to red as you near its edge. */
 export function leash(L: FxList, c: XY, r: number, k: number, now: number) { L.floor('dashes', c.x, c.y, 0, r, k > 0.5 ? NEON.danger : GOLD, 0.7 + 0.3 * k, Math.max(12, Math.round(r * 14)), now / 9000); }
-/** The ping: a fat red ring where the hunters think you are (another hacker's: dashes in their colour). */
-export function pingRing3(L: FxList, c: XY, r: number, fade: number, now: number, col: string = NEON.danger) { if (col === NEON.danger) { L.floor('ring', c.x, c.y, 0, r, col, 0.7 + 0.3 * fade, 5, 0.1); L.floor('shock', c.x, c.y, 0, r * (0.35 + 0.65 * ((now / 2600) % 1)), col, 0.7 * fade * (1 - ((now / 2600) % 1)), 2, 0.05); } else L.floor('dashes', c.x, c.y, 0, r, col, 0.35 + 0.65 * fade, Math.max(12, Math.round(r * 13)), now / 11000); }
+/** The ping: a fat cream ring where the hunters think you are (another hacker's: dashes in their colour). */
+export function pingRing3(L: FxList, c: XY, r: number, fade: number, now: number, col?: string) { if (!col) { col = PAL.cream; L.floor('ring', c.x, c.y, 0, r, col, 0.7 + 0.3 * fade, 5, 0.1); L.floor('shock', c.x, c.y, 0, r * (0.35 + 0.65 * ((now / 2600) % 1)), col, 0.7 * fade * (1 - ((now / 2600) % 1)), 2, 0.05); } else L.floor('dashes', c.x, c.y, 0, r, col, 0.35 + 0.65 * fade, Math.max(12, Math.round(r * 13)), now / 11000); }
 /** A rumoured shard: the search area with a radar arm turning in it. */
 export function signalArea(L: FxList, c: XY, r: number, now: number) { L.floor('wedge', c.x, c.y, 0, r, NEON.cyan, 0.95, 1.1, 0, now / 1400); }
 /** A shard in its case at the kerb. */
@@ -84,17 +89,32 @@ export function stun3(L: FxList, at: XY, h: number, now: number) {
 
 // ---------- on the canvas: signs over a hunter's head ----------
 const INK = '#1a1128';
+/** How tall an alarm sign is, outline and all, in its own `s`. */
+export const SIGN_TALL = 18;
 /** The alarm over a hunter: a fat enamel sign, red "!" in a chase, amber "?" while they look. It pops in once and then breathes. */
 export function alertSign(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, kind: 'chase' | 'look', col: string, now: number, calm: boolean) {
   const hop = calm ? 0 : kind === 'chase' ? Math.abs(Math.sin(now / 140)) * 2.4 : Math.sin(now / 420) * 0.7, R = 8.2 * s;
   ctx.save(); ctx.translate(x, y - hop * s); if (!calm) ctx.rotate(kind === 'chase' ? Math.sin(now / 70) * 0.05 : Math.sin(now / 500) * 0.09);
-  const plate = (r: number, dy = 0) => { ctx.beginPath(); if (kind === 'chase') { for (let i = 0; i < 3; i++) { const a = -Math.PI / 2 + (i * Math.PI * 2) / 3, b = a + (Math.PI * 2) / 3; ctx.lineTo(Math.cos(a) * r * 0.86 + Math.cos(b) * r * 0.3, dy + 1.4 * s + Math.sin(a) * r * 0.86 + Math.sin(b) * r * 0.3); ctx.quadraticCurveTo(Math.cos(b) * r * 1.5, dy + 1.4 * s + Math.sin(b) * r * 1.5, Math.cos(b) * r * 0.86 + Math.cos(a) * r * 0.3 + Math.cos(b + 2.0944) * 0, dy + 1.4 * s + Math.sin(b) * r * 0.86 + Math.sin(a) * r * 0.3); } } else ctx.arc(0, dy, r, 0, 7); ctx.closePath(); };
+  // A closed triangle whose three corners are rounded alike, or a disc.
+  const plate = (r: number, dy = 0) => {
+    ctx.beginPath();
+    if (kind !== 'chase') ctx.arc(0, dy, r, 0, 7);
+    else {
+      const y0 = dy + 1.4 * s, v = [0, 1, 2].map((k) => { const q = -Math.PI / 2 + (k * Math.PI * 2) / 3; return [Math.cos(q) * r, Math.sin(q) * r]; });
+      for (let k = 0; k < 3; k++) {
+        const P = v[(k + 2) % 3], C = v[k], N = v[(k + 1) % 3];
+        ctx.lineTo(C[0] * 0.86 + P[0] * 0.3, y0 + C[1] * 0.86 + P[1] * 0.3);
+        ctx.quadraticCurveTo(C[0] * 1.16, y0 + C[1] * 1.16, C[0] * 0.86 + N[0] * 0.3, y0 + C[1] * 0.86 + N[1] * 0.3);
+      }
+    }
+    ctx.closePath();
+  };
   ctx.lineJoin = 'round'; ctx.fillStyle = INK; ctx.strokeStyle = INK; ctx.lineWidth = 3 * s; plate(R, 1.4 * s); ctx.fill(); ctx.stroke();
   ctx.fillStyle = PAL.cream; plate(R); ctx.fill(); ctx.fillStyle = col; plate(R * 0.84); ctx.fill();
   // The mark itself, drawn (never a font): stem and dot, or hook and dot.
-  ctx.strokeStyle = kind === 'chase' ? '#fff4e2' : INK; ctx.fillStyle = ctx.strokeStyle; ctx.lineCap = 'round'; ctx.lineWidth = 2.5 * s;
-  ctx.beginPath(); if (kind === 'chase') { ctx.moveTo(0, -3.4 * s); ctx.lineTo(0, 1 * s); } else { ctx.arc(0, -1.9 * s, 2.3 * s, Math.PI, Math.PI * 2.35); ctx.lineTo(0, 1.3 * s); } ctx.stroke();
-  ctx.beginPath(); ctx.arc(0, 4.7 * s, 1.45 * s, 0, 7); ctx.fill(); ctx.restore();
+  ctx.strokeStyle = kind === 'chase' ? '#fff4e2' : INK; ctx.fillStyle = ctx.strokeStyle; ctx.lineCap = 'round'; ctx.lineWidth = (kind === 'chase' ? 2.1 : 2.5) * s;
+  ctx.beginPath(); if (kind === 'chase') { ctx.moveTo(0, -2.4 * s); ctx.lineTo(0, 0.8 * s); } else { ctx.arc(0, -1.9 * s, 2.3 * s, Math.PI, Math.PI * 2.35); ctx.lineTo(0, 1.3 * s); } ctx.stroke();
+  ctx.beginPath(); if (kind === 'chase') ctx.arc(0, 3.7 * s, 1.2 * s, 0, 7); else ctx.arc(0, 4.7 * s, 1.45 * s, 0, 7); ctx.fill(); ctx.restore();
 }
 /** How sure a patrolling hunter is getting (0..100): an eye that opens as it fills, yellow then amber. */
 export function eyeMeter(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, susp: number) {

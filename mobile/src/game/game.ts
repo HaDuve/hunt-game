@@ -46,7 +46,7 @@ import { SPOT_TIP, STREET_TIPS, TIPS, TipMemory, TIP_CALM_MS, URGENT, findTip, n
 import { rumble } from './pad';
 import { type Command, type Dir, type InputCtx, InputRouter, STEER, type PadBtn, type PadFrame } from './inputRouter';
 import { BusyQueue } from './busy';
-import { Presenter, type PresenterHost } from './presenter';
+import { BEAT_MS, Presenter, type PresenterHost } from './presenter';
 export { BUBBLE, CLOSE_SLOW_MS, CUE_MS, HIT_STOP_MS, LADDER_MS, radioToast, type Beat, type Pop } from './presenter';
 import { Profile, SAVE_SLOTS, type Controls, type Settings, type SlotInfo, type Store, snapUi } from './profile';
 export { Profile, SAVE_SLOTS, UI_MAX, UI_MIN, UI_STEP, parseSettings, snapUi, startUi, type Controls, type Settings, type SlotInfo, type Store } from './profile';
@@ -144,6 +144,8 @@ export type Ending = {
 export type { PadBtn, PadFrame } from './inputRouter';
 /** How long time stands still the first time a hunter spots you in a run (ms). */
 export const SPOT_FREEZE_MS = 1600;
+/** How long the "Spotted! Run!" sign shows (ui/anim.ts `spotted`), also when the freeze is shorter. */
+export const SPOT_SIGN_MS = 1600;
 export { EDGE_CLOSE_MS, STEER } from './inputRouter';
 /** The level-up screen: how long the burst plays before the three skills deal in; a queued pick's burst is shorter. */
 export const LEVEL_BURST_MS = 1400, LEVEL_NEXT_MS = 750;
@@ -155,6 +157,8 @@ export const LEVEL_SPIN_MS = 2500, LEVEL_REEL_STOPS = [0.62, 0.81, 1] as const;
 export const TRADE_SPIN_MS = 3000, TRADE_TRACE_MS = 700;
 /** How long a waiting level-up holds after a chat or a chase ends, so the screen doesn't slam in on the last line. */
 export const LEVEL_CALM_MS = 1200;
+/** After a chase it waits until the escape card has gone (BEAT_MS). */
+export const CHASE_CALM_MS = BEAT_MS + 200;
 /** The controls card's key among the tips already seen. */
 const CONTROLS_SEEN = 'controls';
 /** The beat after a pause menu (map, log, jokers, settings) closes before the next busy state takes the screen. */
@@ -353,6 +357,10 @@ export class Game {
   get beat() { return this.cues.beat; } set beat(v) { this.cues.beat = v; }
   /** What the new-day card covers, measured by the UI; null when it is away. The camera keeps you below it, action pills beside it. */
   dayCardBox: CardBox | null = null;
+  /** Where hunters with a sign stand on screen, sign, head and body: the action pill never covers them. */
+  hunterBoxes() { return drawnHunters.flatMap((h) => h.sign ?? []); }
+  /** The "Spotted! Run!" sign is up: it stands under the top bar for SPOT_SIGN_MS. */
+  signUp() { return !!this.alert && this.frameNow < this.alert.until - this.alert.ms + SPOT_SIGN_MS; }
   get dayCard() { return this.cues.dayCard; } set dayCard(v) { this.cues.dayCard = v; }
   get dayPending() { return this.cues.dayPending; } set dayPending(v) { this.cues.dayPending = v; }
   get fx() { return this.cues.fx; } set fx(v) { this.cues.fx = v; }
@@ -441,7 +449,7 @@ export class Game {
   /** The busy states (busy.ts). Everything reads `this.s` live, so a new run needs no new registration. */
   private registerBusy() {
     const b = this.busy;
-    b.register({ kind: 'chase', active: () => levelBusy(this.s) === 'chase' || (!!this.alert && this.frameNow < this.alert.until), calmMs: LEVEL_CALM_MS });
+    b.register({ kind: 'chase', active: () => levelBusy(this.s) === 'chase' || (!!this.alert && this.frameNow < this.alert.until), calmMs: CHASE_CALM_MS });
     b.register({ kind: 'chat', active: () => !!this.s.talk, calmMs: LEVEL_CALM_MS, yieldsTo: ['chase'] });
     b.register({ kind: 'sleep', active: () => !!this.s.runner.sleep, yieldsTo: ['chase'] });
     b.register({ kind: 'menu', active: () => this.paused() && !this.lvl && !this.trade, calmMs: MENU_CALM_MS });
@@ -2855,6 +2863,8 @@ export class Game {
     this.view.marks = this.started && !this.breakout;
     this.view.calm = this.reducedMotion;
     this.view.over = !!this.s.result;
+    this.view.held = now < this.spotFreezeUntil;
+    this.view.spotter = this.alert && now < this.alert.until ? this.alert.hunter : null;
     this.view.stage = this.stageNow();
     this.view.scene = sceneFor(this.screen, this.started);
     const hv = this.hoverMark(now), mk = hv?.hover ? null : (hv ?? this.mark(now))?.on, wc = this.worldClock(now, this.dt);
