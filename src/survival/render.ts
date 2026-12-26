@@ -1373,7 +1373,7 @@ const LID_HIDES = new Set<Cell>(['b', 'B', 'F', 'C', 'W', 'S', 'V', 'T', 'N', 'K
  *  rises up to `lift` story heights (a story is 0.2 tile widths of screen height) and the view grows with it. */
 export const PEEK_ANIM = { open: 220, shut: 160, lift: 0.8 };
 /** Your ear in a phone booth, from where you stand: the receiver's place while you call (cells; world height). */
-const EAR = { x: -0.035, y: 0.1, h: 0.575 };
+const EAR = { x: -0.02, y: 0.088, h: 0.575 };
 /** A dumpster's rim above its floor, in figure units of a big (hero) figure: 0.21 tile widths over 0.0155. */
 const BIN_RIM = 13.5;
 const PEEKP = new Float32Array(PN);
