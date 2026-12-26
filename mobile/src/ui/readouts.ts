@@ -1,0 +1,113 @@
+// Every readout on the console, named: what the HUD draws and the one card that explains it (HUD audit, problems 2, 4 and 14)
+// both read it from here, so they always say the same. Plain data, so a component re-renders only when a value changes.
+import { CITY } from '../../../src/survival/city';
+import { CLUES, Need, SURVIVE_DAYS, checksOn, clock, dayOf, exitOpen, hour, lethalFor, outfitKnown } from '../../../src/survival/sim';
+import { N_, localize, t } from '../../../src/survival/i18n';
+import { JOKER_DEFS, activeBuffs } from '../../../src/survival/jokers';
+import { partState } from '../../../src/survival/street';
+import { LOOK, type Game } from '../game/game';
+import { fmtLeft } from '../game/timeLeft';
+import type { HintBody } from './hint';
+import { districtCard } from './MapHotspots';
+import { T, needTone } from './theme';
+
+type Card = Exclude<HintBody, string>;
+/** `label`: what a screen reader says for it. */
+export type Readout = Card & { icon: string; tone: string; label: string };
+
+// ---------- am I hidden? ----------
+/** What the ring round your outfit says: hunters know it, nothing to act now, you could act here, acting, or acting where
+ *  they have seen it already. */
+export type Hidden = 'known' | 'off' | 'out' | 'in' | 'stale';
+export const HIDDEN_TONE: Record<Hidden, string> = { known: T.danger, off: T.ink2, out: T.amber, in: T.mint, stale: T.amber };
+const HIDDEN = {
+  known: { title: N_('Outfit known'), text: N_('Every hunter knows this look. Swap clothes (a clothes bin, a laundromat, or someone with a laundry bag) to go unseen.') },
+  off: { title: N_('No part to play'), text: N_('Your outfit has nothing to do now. Hunters notice you by how close you are.') },
+  out: { title: N_('Out of part'), text: N_('A hunter who checks you now gets suspicious. Do what people dressed like you do.') },
+  in: { title: N_('In part'), text: N_('Hold still. A hunter who checks you now walks on, and stops watching for a moment.') },
+  stale: { title: N_('In part, but this place is stale'), text: N_('You passed a check here. Do your part somewhere else.') },
+} as const;
+export function hiddenNow(s: Game['s']): Hidden {
+  return outfitKnown(s) ? 'known' : s.street && checksOn(s) ? partState(s) : 'off';
+}
+export const lookName = (look: keyof typeof LOOK) => LOOK[look][1].replace(/ \(.*\)/, '');
+export function outfit(s: Game['s']): Readout & { state: Hidden } {
+  const state = hiddenNow(s), h = HIDDEN[state], look = s.runner.look, name = lookName(look);
+  return { state, icon: LOOK[look][0], tone: HIDDEN_TONE[state], title: t(h.title), sub: name, text: t(h.text), label: `${name}. ${t(h.title)}` };
+}
+
+// ---------- needs ----------
+const NEED_HINT: Record<string, string> = localize({
+  water: 'Drink at a fountain, a tap or a café, or ask a friendly local. Empty too long and you collapse.',
+  food: 'Search a bin, ask a local, get soup at a shelter or leftovers at a café. Empty too long and you collapse.',
+  zzz: 'Sleep on a bench, in a shelter or on a friend\'s couch. Night is the time; sleeping rough is a risk.',
+});
+/** At or below this a need is worth its tube; above it a ring round the icon says "fine". */
+export const NEED_LOW = 55;
+export type NeedOut = Readout & { v: number; /** Time left until you collapse, when it is empty. */ left: string | null; /** Where the step on the mark would fill it to. */ to?: number };
+export function needs(g: Game): NeedOut[] {
+  const s = g.s, r = s.runner, mk = g.shown(), pv = mk && mk.progress === null ? mk.step.preview : undefined;
+  const one = (k: Need, icon: string, name: string, to?: number): NeedOut => {
+    const v = Math.round(Math.max(0, r.needs[k])), since = r.emptySince[k], left = since === null ? null : fmtLeft(lethalFor(s, k) - (s.t - since));
+    return { v, left, to, icon, tone: left ? T.danger : needTone(v), title: name, sub: left ? t('Empty · {0} left', left) : `${v}%`, text: NEED_HINT[icon], label: `${name} ${left ? t('empty, {0} left', left) : t('{0} percent', v)}` };
+  };
+  return [
+    one('thirst', 'water', t('Thirst'), pv?.need === 'thirst' ? pv.to : undefined),
+    one('hunger', 'food', t('Hunger'), pv?.need === 'hunger' || pv?.also ? pv.to : undefined),
+    one('energy', 'zzz', t('Energy'), pv?.need === 'energy' ? pv.to : undefined),
+  ];
+}
+
+// ---------- the city and the corp ----------
+export function place(s: Game['s']) {
+  const id = s.travel ? s.travel.to : s.d, hr = hour(s.t);
+  return {
+    sun: hr >= 21 || hr < 6 ? 'moon' : hr >= 18 ? 'dusk' : hr < 8 ? 'dawn' : 'sun', time: clock(s.t).split(' · ')[1], exit: exitOpen(s),
+    day: t('Day {0} of {1}', dayOf(s.t), SURVIVE_DAYS), name: CITY[id].name,
+    card: { ...districtCard(id, { here: !s.travel, signal: s.clues.some((c) => c.known && c.d === s.d), exit: s.runner.clues >= CLUES && s.exit.d === s.d }) as Card, label: CITY[id].name } as Readout,
+  };
+}
+export const wanted = (s: Game['s']): Readout => ({
+  icon: 'star', tone: T.danger, title: t('Wanted'), sub: t('{0} of 3 stars', s.wanted), label: t('Wanted level {0} of 3', s.wanted),
+  text: t('How hard the corp is looking. Stars rise when hunters see you do something odd or chase you, and fade while nobody does.'),
+});
+export const shards = (s: Game['s']): Readout => ({
+  icon: 'shard', tone: T.cyan, title: t('Shards'), sub: t('{0} of {1} recovered', s.runner.clues, CLUES), label: t('{0} of {1} shards', s.runner.clues, CLUES),
+  text: t('Find all {0} to open the backdoor out. Leads come from boards, chats and café gossip; a signal circle on the map narrows one down.', CLUES),
+});
+/** `fired`: one just went out, or a follower is on the way; `soon`: the warning is on; `calm`: a hack keeps you off the grid. */
+export function ping(s: Game['s']): Readout & { state: 'fired' | 'soon' | 'calm' | ''; value: string } {
+  const tail = !s.travel && s.leads.filter((l) => l.d === s.d).sort((x, y) => x.knownAt - y.knownAt)[0];
+  const fresh = !!s.ping.last && s.t - s.ping.last.t < 20, off = (s.offGridUntil ?? 0) - s.t;
+  if (!tail && off > 0 && !fresh) return { state: 'calm', value: fmtLeft(off), icon: '🔋', tone: T.mint, title: t('Off the grid'), sub: t('{0} left', fmtLeft(off)), label: t('Off the grid'), text: t('No pings can find you until this runs out.') };
+  const value = tail ? fmtLeft(tail.knownAt - s.t) : fresh ? 'PING' : fmtLeft(s.ping.next - s.t);
+  return {
+    state: tail || fresh ? 'fired' : s.ping.warned ? 'soon' : '', value, icon: tail ? '👣' : '📡', tone: tail || fresh ? T.danger : T.amber, title: t('Next ping'), sub: value, label: t('Next ping'),
+    text: t('Every so often the corp pings your phone. Hunters rush to where you were. Move before it lands.'),
+  };
+}
+
+// ---------- the foot line ----------
+export function foot(g: Game) {
+  const i = g.rewardInfo();
+  if (!i) return null;
+  const breath = Math.round(i.breath * 20) / 20, pct = Math.round(breath * 100);
+  return {
+    xp: Math.round(i.k * 50) / 50, cover: i.cover, picks: i.picks, winded: i.winded, breath: i.sprint || i.breath < 1 ? breath : null,
+    level: { icon: 'star', tone: T.ink2, title: t('Level {0}', i.level), label: t('Level {0}', i.level), text: t('Street XP: slipping past hunters, good chats, new looks, lost chases and shards all pay. Each level installs an implant for this run.') } as Readout,
+    coverCard: { icon: 'hide', tone: T.mint, title: t('Cover ×{0}', i.cover), label: t('Cover streak times {0}', i.cover), text: t('Stay in character and risky moves pay more XP: close calls, jack-ins, thefts and shards, up to double at ×5. Anything odd, or a chase, drops it to ×1.') } as Readout,
+    breathCard: { icon: 'hop', tone: i.winded ? T.danger : T.cyan, title: t('Breath'), sub: `${pct}%`, label: t('Breath {0} percent', pct), text: t('Sprinting uses it up, walking brings it back.') } as Readout,
+    // The scout drone has a strip of its own (Scout.tsx).
+    hacks: activeBuffs(g.s).filter((b) => b.j !== 'scout').map((b) => {
+      const d = JOKER_DEFS[b.j], left = fmtLeft(b.left);
+      return { left, icon: d.icon, tone: T.amber, title: d.name, sub: t('{0} left', left), label: t('{0}, {1} left', d.name, left), text: d.text } as Readout & { left: string };
+    }),
+  };
+}
+
+/** Everything the console shows, in the order it shows it: the card behind a tap on it, and behind a button in the log. */
+export function allReadouts(g: Game): Readout[] {
+  const s = g.s, f = foot(g);
+  return [outfit(s), ...needs(g), ping(s), wanted(s), shards(s), ...(f ? [...f.hacks, f.coverCard, f.level, f.breathCard] : [])]
+    .map(({ icon, tone, title, sub, text, label }) => ({ icon, tone, title, sub, text, label }));
+}

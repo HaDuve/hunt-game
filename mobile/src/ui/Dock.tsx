@@ -117,10 +117,10 @@ function JokerButton() {
     <Press noFocus accessibilityRole="button" accessibilityLabel={t('{0}, {1} on your {2}{3}', CAT.joker.Many, j.n, DECK.one, j.draft ? t(', a new one to pick') : '')} onPress={() => g.toggleJokers()} sound="none" noScale
       tip={j.draft ? t('Something new to pick') : j.n ? t('{0}: {1} ready', CAT.joker.Many, j.n) : t('No {0} ready', CAT.joker.many)}
       style={(st) => [{ transform: [{ translateY: u(st.pressed ? 1.5 : (st as { hovered?: boolean }).hovered ? -1.5 : 0) }, { scale: st.pressed ? 0.95 : 1 }], cursor: 'pointer', filter: (st as { hovered?: boolean }).hovered ? 'brightness(1.2)' : undefined } as never]}>
-      <Animated.View key={glow ? `t${j.took}` : 'j'} style={[{ width: u(58), height: u(48), borderRadius: u(r.sm), borderWidth: 1, alignItems: 'center', justifyContent: 'center', boxShadow: `inset 0 1px 0 ${A.white(0.12)}` }, look,  j.draft ? jglow : glow ? jtook : null]}>
+      <Animated.View key={glow ? `t${j.took}` : 'j'} style={[{ width: u(58), height: u(48), borderRadius: u(r.sm), borderWidth: 1, alignItems: 'center', justifyContent: 'center', boxShadow: `inset 0 1px 0 ${A.white(0.12)}` }, look,  j.draft ? jglow() : glow ? jtook : null]}>
         <Icon e={CAT.joker.glyph} size="xl" color={j.draft ? T.amberInk : j.n ? T.amber : T.muted} />
         <View style={{ position: 'absolute', top: u(-6), right: u(-6), minWidth: u(20), height: u(20), borderRadius: u(10), backgroundColor: j.draft ? T.coral : T.ink, paddingHorizontal: u(5), alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: T.bg }}>
-          <Text style={[type.num('sm', '900'), { color: j.draft ? RAW.white : T.bg }]}>{j.draft ? '!' : j.n}</Text>
+          <Text style={[type.num('sm', '900'), { color: T.bg }]}>{j.draft ? '!' : j.n}</Text>
         </View>
       </Animated.View>
       <ToolGlyph keys="x" pad="rb" style={{ position: 'absolute', bottom: u(-6), left: u(-6) }} />

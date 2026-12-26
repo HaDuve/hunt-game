@@ -1,13 +1,15 @@
 // The in-game HUD's parts in the dollhouse look (STYLE.md, "HUD"): a moulded plum console with sunk wells, chunky keys that
-// press in, and neon only where the city wants something. Everything here is used only while `dollhouse()` is on; the
-// classic look never reads it. Colours come from the look's palette (src/survival/dollhouse/look.ts).
+// press in, and neon only where the city wants something. The console and its parts serve the classic look too, in its own
+// surfaces. Colours come from the look's palette (src/survival/dollhouse/look.ts).
 import type { ReactNode } from 'react';
 import { Text, View, type ViewStyle } from 'react-native';
 import Animated from 'react-native-reanimated';
 import Svg, { Path, Polygon } from 'react-native-svg';
 import { PAL } from '../../../src/survival/dollhouse/look';
-import { A, glass, grad, keycap, mix, needTone, r, T, tint, type, u, wellBox } from './theme';
+import { A, glass, grad, keycap, mix, r, T, tint, type, u, wellBox } from './theme';
 import { clayPlate } from './kit';
+import { blink } from './anim';
+import { HIDDEN_TONE, NEED_LOW, type Hidden, type NeedOut } from './readouts';
 import { Icon } from './Icon';
 import { starPoints, starViews } from './debrief';
 
@@ -25,8 +27,8 @@ export const hudKey = ({ hov, down, tone, lit }: KeyState = {}, radius: number =
 });
 /** The round plate an icon sits on. */
 export const token = (size: number, tone?: string): ViewStyle => ({
-  width: u(size), height: u(size), borderRadius: u(size / 2), alignItems: 'center', justifyContent: 'center', backgroundColor: PAL.ink,
-  borderWidth: 1.5, borderColor: tone ?? PAL.plumLight, boxShadow: `inset 0 ${u(2)}px ${u(3)}px ${A.black(0.35)}`,
+  width: u(size), height: u(size), borderRadius: u(size / 2), alignItems: 'center', justifyContent: 'center', backgroundColor: T.bg,
+  borderWidth: 1.5, borderColor: tone ?? T.lineHi, boxShadow: `inset 0 ${u(2)}px ${u(3)}px ${A.black(0.35)}`,
 });
 
 /** The thumb stick: a sunk plum dish, and a cream cap moulded like the city's trims. `held`: a thumb is on it. */
@@ -38,17 +40,31 @@ export const stickCap = (): ViewStyle => ({
   ...grad(`radial-gradient(circle at 42% 32%, ${PAL.cream}, ${PAL.creamShade})`), borderWidth: 1.5, borderColor: PAL.ink, boxShadow: `inset 0 ${u(-2)}px 0 ${tint(PAL.woodDark, 0.35)}, 0 ${u(3)}px 0 ${PAL.ink}`,
 });
 
-/** A need as a fat glass tube growing out of its icon. Empty: the tube is danger red and counts down to the collapse.
- *  `to`: where the next step on the mark would fill it (striped). */
-export function NeedTube({ icon, value, empty, timer, to }: { icon: string; value: number; empty: boolean; timer: string; to?: number }) {
-  const tone = empty ? T.danger : needTone(value);
+/** A need: a ring round its icon while it is fine; at or below `NEED_LOW` a glass tube grows out of it. Empty: the tube is
+ *  steady danger red with the time you have left in ink, and only the glow round it pulses. */
+export function NeedGauge({ n }: { n: NeedOut }) {
+  const tone = n.tone;
   return (
-    <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', minWidth: 0 }}>
-      <View style={[token(26, tone), { zIndex: 1 }]}><Icon e={icon} size="md" color={tone} /></View>
-      <View style={[well(8), { flex: 1, height: u(16), marginLeft: u(-7), padding: u(2.5), paddingLeft: u(8), overflow: 'hidden' }]}>
-        <Fill k={empty ? 1 : value / 100} tone={tone} ticks to={to === undefined ? undefined : to / 100} />
-        {empty ? <Text numberOfLines={1} style={[type.num('sm', '900'), { position: 'absolute', left: u(8), right: 0, top: 0, lineHeight: u(16), textAlign: 'center', color: PAL.cream, textShadowColor: PAL.ink, textShadowRadius: u(3) }]}>{timer}</Text> : null}
-      </View>
+    <View style={{ flexDirection: 'row', alignItems: 'center', minWidth: 0 }}>
+      <View style={[token(26, tone), { zIndex: 1 }]}><Icon e={n.icon} size="md" color={tone} /></View>
+      {n.v > NEED_LOW ? null : <View style={{ flex: 1, marginLeft: u(-7) }}>
+        {n.left ? <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: u(8), boxShadow: `0 0 ${u(12)}px ${u(2)}px ${T.danger}` }, blink(900, 0.3)]} /> : null}
+        <View style={[well(8), { height: u(18), padding: u(2.5), paddingLeft: u(8), overflow: 'hidden' }]}>
+          <Fill k={n.left ? 1 : n.v / 100} tone={tone} ticks={!n.left} to={n.to === undefined ? undefined : n.to / 100} />
+          {n.left ? <View style={{ position: 'absolute', left: u(6), right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}><Text numberOfLines={1} style={[type.num('md', '900'), { color: T.bg }]}>{n.left}</Text></View> : null}
+        </View>
+      </View>}
+    </View>
+  );
+}
+/** Your outfit, and in its ring whether you are hidden (readouts.ts `Hidden`): red known, cream nothing to act, amber you
+ *  could act here, mint and glowing while you do. An hourglass at the corner: they have seen this act at this place. */
+export function OutfitBadge({ icon, state, size = 36 }: { icon: string; state: Hidden; size?: number }) {
+  const tone = HIDDEN_TONE[state], lit = state === 'in' || state === 'known';
+  return (
+    <View style={[token(size, tone), { borderWidth: 2.5 }, lit ? { boxShadow: `0 0 ${u(10)}px ${tone}` } : null]}>
+      <Icon e={icon} size={Math.round(size * 0.6)} color={tone} />
+      {state === 'stale' ? <View style={{ position: 'absolute', right: u(-5), bottom: u(-4) }}><Icon e="hourglass" size="md" color={T.amber} /></View> : null}
     </View>
   );
 }

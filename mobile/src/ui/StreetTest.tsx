@@ -4,28 +4,22 @@
 import { Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { clock, shardsNeeded } from '../../../src/survival/sim';
-import { partState } from '../../../src/survival/street';
-import { endWord } from '../../../src/survival/story';
 import { t } from '../../../src/survival/i18n';
-import { LOOK } from '../game/game';
 import { useGame, useGameObj } from './useGame';
-import { A, DOLL, glass, r, T, type, u } from './theme';
+import { A, DOLL, glass, T, type, u } from './theme';
 import { Badge, Btn, Meter } from './kit';
 import { Icon } from './Icon';
 import { CoverScroll, Freeze } from './Covers';
+import { endWord } from '../../../src/survival/story';
 import { binShort } from './anim';
-import { token, well } from './hudLook';
-
-/** How each state looks: a colour and an icon, so it reads at a glance and without colour too. */
-const PART_LOOK = { in: { tone: T.mint, icon: 'hide' }, stale: { tone: T.amber, icon: 'hourglass' }, out: { tone: T.muted, icon: 'eye' } } as const;
+import { OutfitBadge, token } from './hudLook';
+import { outfit } from './readouts';
 
 export function StreetHud() {
   const h = useGame((g) => {
     const s = g.s, from = s.setup.startAt ?? 0, to = s.setup.endsAt ?? from + 1;
-    return { time: clock(s.t).split(' · ')[1], left: Math.round(Math.max(0, Math.min(1, (to - s.t) / (to - from))) * 100), look: s.runner.look, part: partState(s), held: s.runner.clues >= shardsNeeded(s) };
+    return { time: clock(s.t).split(' · ')[1], left: Math.round(Math.max(0, Math.min(1, (to - s.t) / (to - from))) * 100), outfit: outfit(s), held: s.runner.clues >= shardsNeeded(s) };
   });
-  const p = PART_LOOK[h.part], lit = h.part !== 'out';
-  const says = { in: t('In part'), stale: t('In part, but this place is stale'), out: t('Out of part') }[h.part];
   return (
     <View style={[DOLL ? null : [glass, { paddingHorizontal: u(8) }], { flexDirection: 'row', alignItems: 'center', gap: u(10), minHeight: u(44) }]}>
       <View accessible accessibilityLabel={t('{0}, the day ends at 20:00', h.time)} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: u(6), minWidth: 0 }}>
@@ -33,12 +27,7 @@ export function StreetHud() {
         <Text style={type.num('lg', '900')}>{h.time}</Text>
         <View style={{ flex: 1, flexDirection: 'row', minWidth: 0 }}><Meter value={h.left} height={8} /></View>
       </View>
-      <View accessible accessibilityLabel={`${LOOK[h.look][1]}. ${says}`}
-        style={[well(22), { flexDirection: 'row', alignItems: 'center', gap: u(8), paddingLeft: u(4), paddingRight: u(10), height: u(42), borderRadius: r.pill, borderWidth: 2, borderColor: p.tone },
-          lit ? { backgroundColor: `${p.tone}33`, boxShadow: `0 0 ${u(14)}px ${p.tone}88` } : { opacity: 0.85 }]}>
-        <View style={token(32, p.tone)}><Icon e={LOOK[h.look][0]} size="lg" color={p.tone} /></View>
-        <Icon e={p.icon} size="lg" color={p.tone} />
-      </View>
+      <View accessible accessibilityLabel={h.outfit.label}><OutfitBadge icon={h.outfit.icon} state={h.outfit.state} size={42} /></View>
       <View accessible accessibilityLabel={h.held ? t('You have the shard, the exit is open') : t('Get the shard')} style={[token(38, h.held ? T.mint : T.cyan), h.held ? { backgroundColor: A.mint(0.2) } : null]}>
         <Icon e={h.held ? 'door' : 'shard'} size="lg" color={h.held ? T.mint : T.cyan} />
       </View>

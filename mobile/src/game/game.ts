@@ -33,7 +33,7 @@ import {
   flyScout, landScout, sendScout, acrossStreet, placeAt, roomCell, roomIn, staffOnPost,
 } from '../../../src/survival/sim';
 import { glide } from '../../../src/survival/simCore';
-import { RARITY, SKILLS as IMPLANTS, coverMult, levelNeed, pickSkill, runScore, runSummary, skillOffer } from '../../../src/survival/rpg';
+import { RARITY, SKILLS as IMPLANTS, coverMult, levelNeed, pickSkill, runSummary, skillOffer } from '../../../src/survival/rpg';
 import { tradeTier } from '../../../src/survival/fixer';
 import { type ChatNow, type Mark, type Step, type Thing, wantRank, busyNow, chatNow, fleeMark, helloMark, loopStep, stayMark, talkMark, markOf, takeStep, thingKey, thingPos } from '../../../src/survival/flow';
 import { ControlModeResolver, schemeOf, showsPrompts, type ControlMode, type ControlScheme, type InputNote, type PointerKind } from './controlMode';
@@ -280,6 +280,8 @@ export class Game {
   zoom = 0;
   mapOpen = false;
   logOpen = false;
+  /** What the log's sheet shows: what happened, or every sign on the console by name (HUD audit, problem 14). */
+  logView: 'log' | 'signs' = 'log';
   jOpen = false;
   /** When you last took a joker from a draft (wall clock ms): the joker button glows for a second. */
   jokerTook = 0;
@@ -1014,7 +1016,9 @@ export class Game {
     sfx.sfx('tap'); sfx.whoosh(0.8);
     this.emit();
   }
-  toggleLog() { if (this.lvl || this.trade) return; sfx.sfx('paper'); this.logOpen = !this.logOpen; this.mapOpen = false; this.emit(); }
+  toggleLog() { if (this.lvl || this.trade) return; sfx.sfx('paper'); this.logOpen = !this.logOpen; this.logView = 'log'; this.mapOpen = false; this.emit(); }
+  /** A tap on the console, or the button in the log: the card that names every sign up there. */
+  openSigns() { if (this.lvl || this.trade || this.s.setup.street) return; sfx.sfx('paper'); this.logOpen = true; this.logView = 'signs'; this.mapOpen = false; this.emit(); }
   closeLog() { this.logOpen = false; this.emit(); }
   toggleMap() { if (this.lvl || this.trade || this.s.travel) return; sfx.sfx('paper'); this.mapOpen = !this.mapOpen; this.logOpen = false; this.emit(); }
   closeMap() { if (!this.s.travel) { this.mapOpen = false; this.emit(); } }
@@ -2444,7 +2448,7 @@ export class Game {
     const s = this.s, rp = s.rpg;
     if (!rp) return null;
     const need = levelNeed(rp.level);
-    return { level: rp.level, k: Math.min(1, rp.xp / need), cover: coverMult(s), picks: rp.picks, score: runScore(s), breath: s.runner.breath === undefined ? 1 : s.runner.breath / breathMax(s), sprint: sprinting(s), winded: !!s.runner.winded };
+    return { level: rp.level, k: Math.min(1, rp.xp / need), cover: coverMult(s), picks: rp.picks, breath: s.runner.breath === undefined ? 1 : s.runner.breath / breathMax(s), sprint: sprinting(s), winded: !!s.runner.winded };
   }
   /** The OS reduced-motion setting, pushed in by the UI: no intro dolly, a catch lock that just appears. */
   reducedMotion = false;
@@ -2649,7 +2653,7 @@ export class Game {
     this.cues.updateToasts(now);
     this.dt = dtMs;
     // The HUD follows the clock and needs at 15 Hz; anything event-like (a toast, tip, card, overlay) shows the same frame.
-    const sig = `${this.screen}|${this.tip?.key}|${this.pops.length ? this.pops[this.pops.length - 1].id : 0}|${this.beat?.id}|${this.dayCard?.id}|${this.radio?.id}|${this.fx?.id}|${this.loccard?.id}|${this.alertbar}|${this.flash}|${this.jOpen}|${this.lvl?.id}${this.lvl?.phase}|${this.trade?.id}${this.trade?.phase}|${this.mapOpen}|${this.logOpen}|${this.settingsOpen}|${this.controlsOpen}|${this.markSig}|${Object.values(this.flags).join()}|${s.runner.queue.length}`;
+    const sig = `${this.screen}|${this.tip?.key}|${this.pops.length ? this.pops[this.pops.length - 1].id : 0}|${this.beat?.id}|${this.dayCard?.id}|${this.radio?.id}|${this.fx?.id}|${this.loccard?.id}|${this.alertbar}|${this.flash}|${this.jOpen}|${this.lvl?.id}${this.lvl?.phase}|${this.trade?.id}${this.trade?.phase}|${this.mapOpen}|${this.logOpen}${this.logView}|${this.settingsOpen}|${this.controlsOpen}|${this.markSig}|${Object.values(this.flags).join()}|${s.runner.queue.length}`;
     if (sig !== this.uiSig || now - this.lastEmit >= 66) { this.uiSig = sig; this.lastEmit = now; this.emit(); }
     return true;
   }

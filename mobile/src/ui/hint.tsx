@@ -62,14 +62,14 @@ export function useHint(body: HintBody | undefined | null) {
 
 /** Something that only informs (a HUD chip, a stat): hover or tap shows its card. No controller stop by default (decision: the ring
  *  stays on actions); `pad` gives it one where the card holds what a screen moved off it (the end screens), so a controller can read it. */
-export function Info({ hint, children, style, label, pad }: { hint: HintBody; children: React.ReactNode; style?: StyleProp<ViewStyle>; label?: string; pad?: boolean }) {
+export function Info({ hint, children, style, label, pad, onTap }: { hint: HintBody; children: React.ReactNode; style?: StyleProp<ViewStyle>; label?: string; pad?: boolean; /** A tap does this instead of showing the card. */ onTap?: () => void }) {
   const h = useHint(hint);
   // The ring resting here shows the card, like a hover: the one way to read it, so Ⓐ always means "do it" (decision 231).
   const f = useFocusable({ press: () => {}, disabled: !pad, tip: hint, info: true });
   const setRef = (n: unknown) => { h.ref.current = n; f.ref.current = n; };
   return (
     <Pressable ref={setRef as never} accessibilityLabel={label} accessibilityHint={t('Shows what this means')} onHoverIn={h.hoverIn} onHoverOut={h.hoverOut}
-      onPress={h.toggle} style={[style, WEB ? ({ cursor: 'help' } as unknown as ViewStyle) : null, f.focused && RING]}>
+      onPress={onTap ? () => { h.hide(); onTap(); } : h.toggle} style={[style, WEB ? ({ cursor: 'help' } as unknown as ViewStyle) : null, f.focused && RING]}>
       {children}
     </Pressable>
   );

@@ -9,13 +9,18 @@ const run = (name: A, ms: number, opts: { delay?: number; ease?: unknown; count?
   animationIterationCount: opts.count ?? 1, animationDirection: opts.dir ?? 'normal', animationFillMode: opts.fill ?? 'both',
 }) as unknown as ViewStyle;
 
+/** Reduced motion (GameScreen sets it from the phone's setting): a loop holds its first frame. What moves once, because
+ *  something happened, still plays. */
+export const motion = { still: false };
+const loop = (...a: Parameters<typeof run>): ViewStyle | null => (motion.still ? null : run(...a));
+
 export const EASE_OUT_BACK = cubicBezier(0.2, 1.4, 0.4, 1);
 export const EASE_SNAP = cubicBezier(0.2, 0.8, 0.2, 1);
 /** blink: dims to `to` halfway, forever. */
-export const blink = (ms: number, to = 0.35) => run({ '0%': { opacity: 1 }, '50%': { opacity: to }, '100%': { opacity: 1 } }, ms, { ease: 'ease-in-out', count: 'infinite', fill: 'none' });
+export const blink = (ms: number, to = 0.35) => loop({ '0%': { opacity: 1 }, '50%': { opacity: to }, '100%': { opacity: 1 } }, ms, { ease: 'ease-in-out', count: 'infinite', fill: 'none' });
 /** blink with a start offset, for a row of dots that pulse one after another. */
-export const blinkAt = (ms: number, delay: number, to = 0.2) => run({ '0%': { opacity: to }, '30%': { opacity: 1 }, '60%': { opacity: to }, '100%': { opacity: to } }, ms, { delay, ease: 'ease-in-out', count: 'infinite', fill: 'both' });
-export const blinkSteps = (ms: number, to = 0) => run({ '0%': { opacity: 1 }, '50%': { opacity: to }, '100%': { opacity: to } }, ms, { ease: steps(1), count: 'infinite', fill: 'none' });
+export const blinkAt = (ms: number, delay: number, to = 0.2) => loop({ '0%': { opacity: to }, '30%': { opacity: 1 }, '60%': { opacity: to }, '100%': { opacity: to } }, ms, { delay, ease: 'ease-in-out', count: 'infinite', fill: 'both' });
+export const blinkSteps = (ms: number, to = 0) => loop({ '0%': { opacity: 1 }, '50%': { opacity: to }, '100%': { opacity: to } }, ms, { ease: steps(1), count: 'infinite', fill: 'none' });
 export const fadeIn = (ms = 200, delay = 0) => run({ from: { opacity: 0 }, to: { opacity: 1 } }, ms, { delay });
 export const slideIn = run({ from: { opacity: 0, transform: [{ translateY: -8 }, { scale: 0.97 }] }, to: { opacity: 1, transform: [{ translateY: 0 }, { scale: 1 }] } }, 250, { ease: 'ease-out' });
 export const rise = (ms = 200) => run({ from: { opacity: 0, transform: [{ translateY: 8 }] }, to: { opacity: 1, transform: [{ translateY: 0 }] } }, ms, { ease: 'ease-out' });
@@ -26,7 +31,7 @@ export const popChip = run({ '0%': { transform: [{ scale: 0.6 }] }, '70%': { tra
 export const bin = (delay = 0) => run({ from: { opacity: 0, transform: [{ translateY: 16 }] }, to: { opacity: 1, transform: [{ translateY: 0 }] } }, 550, { delay, ease: EASE_SNAP });
 export const binShort = (delay = 0) => run({ from: { opacity: 0, transform: [{ translateY: 16 }] }, to: { opacity: 1, transform: [{ translateY: 0 }] } }, 500, { delay, ease: EASE_SNAP });
 export const tin = (delay = 0, ms = 800) => run({ from: { opacity: 0, transform: [{ translateY: 18 }, { scale: 1.08 }] }, to: { opacity: 1, transform: [{ translateY: 0 }, { scale: 1 }] } }, ms, { delay, ease: cubicBezier(0.2, 0.9, 0.2, 1.2) });
-export const breathe = run({ '0%': { opacity: 1 }, '50%': { opacity: 0.45 }, '100%': { opacity: 1 } }, 2000, { ease: 'ease-in-out', count: 'infinite', fill: 'none' });
+export const breathe = () => loop({ '0%': { opacity: 1 }, '50%': { opacity: 0.45 }, '100%': { opacity: 1 } }, 2000, { ease: 'ease-in-out', count: 'infinite', fill: 'none' });
 export const nemin = (delay = 900) => run({
   '0%': { opacity: 0, transform: [{ translateX: 0 }, { scale: 1.06 }] }, '20%': { opacity: 1, transform: [{ translateX: -6 }, { scale: 1.02 }] },
   '30%': { transform: [{ translateX: 5 }, { scale: 1 }] }, '40%': { transform: [{ translateX: -3 }, { scale: 1 }] }, '100%': { opacity: 1, transform: [{ translateX: 0 }, { scale: 1 }] },
@@ -44,7 +49,7 @@ export const dayIn = (ms: number) => run({ '0%': { opacity: 0, transform: [{ sca
 export const goalsIn = (ms: number, delay: number) => run({ '0%': { opacity: 0, transform: [{ translateY: 12 }] }, '8%': { opacity: 1, transform: [{ translateY: 0 }] }, '90%': { opacity: 1, transform: [{ translateY: 0 }] }, '100%': { opacity: 0, transform: [{ translateY: -12 }] } }, ms, { delay, ease: EASE_SNAP });
 export const fxPulse = (ms: number) => run({ '0%': { opacity: 1 }, '100%': { opacity: 0 } }, ms, { ease: 'ease-out' });
 export const fxRing = run({ '0%': { opacity: 1, transform: [{ scale: 0.3 }] }, '100%': { opacity: 0, transform: [{ scale: 2.2 }] } }, 1000, { ease: 'ease-out' });
-export const pulseAlt = (ms: number, from = 0.45) => run({ from: { opacity: from }, to: { opacity: 1 } }, ms, { ease: 'ease-in-out', count: 'infinite', dir: 'alternate', fill: 'none' });
+export const pulseAlt = (ms: number, from = 0.45) => loop({ from: { opacity: from }, to: { opacity: 1 } }, ms, { ease: 'ease-in-out', count: 'infinite', dir: 'alternate', fill: 'none' });
 export const spotted = run({
   '0%': { opacity: 0, transform: [{ scale: 0.6 }, { translateY: 0 }] }, '12%': { opacity: 1, transform: [{ scale: 1.12 }, { translateY: 0 }] },
   '22%': { transform: [{ scale: 1 }, { translateY: 0 }] }, '75%': { opacity: 1 }, '100%': { opacity: 0, transform: [{ scale: 1 }, { translateY: -8 }] },
@@ -52,7 +57,7 @@ export const spotted = run({
 /** A reward pop: snaps in, floats up, fades (decision 170). */
 export const popFloat = (ms = 1100) => run({ '0%': { opacity: 0, transform: [{ translateY: 8 }, { scale: 0.6 }] }, '14%': { opacity: 1, transform: [{ translateY: 0 }, { scale: 1.15 }] }, '26%': { transform: [{ translateY: -4 }, { scale: 1 }] }, '75%': { opacity: 1 }, '100%': { opacity: 0, transform: [{ translateY: -34 }, { scale: 1 }] } }, ms, { ease: 'ease-out' });
 export const flash = run({ '0%': { opacity: 0.95 }, '100%': { opacity: 0 } }, 700, { ease: 'ease-out' });
-export const jglow = run({ '0%': { boxShadow: `0 0 0 0 ${RAW.jokerGlow}` }, '100%': { boxShadow: `0 0 0 14px ${RAW.jokerGlowClear}` } }, 1200, { ease: 'ease-out', count: 'infinite', fill: 'none' });
+export const jglow = () => loop({ '0%': { boxShadow: `0 0 0 0 ${RAW.jokerGlow}` }, '100%': { boxShadow: `0 0 0 14px ${RAW.jokerGlowClear}` } }, 1200, { ease: 'ease-out', count: 'infinite', fill: 'none' });
 /** One glow after you take a joker (it closes the menu and lands here). */
 export const jtook = run({ '0%': { boxShadow: `0 0 0 0 ${RAW.jokerGlowHot}`, transform: [{ scale: 1.12 }] }, '40%': { transform: [{ scale: 1 }] }, '100%': { boxShadow: `0 0 0 18px ${RAW.jokerGlowClear}`, transform: [{ scale: 1 }] } }, 1000, { ease: 'ease-out', fill: 'none' });
 export const kb = run({ '0%': { opacity: 0, transform: [{ scale: 1.12 }, { translateY: 4 }] }, '12%': { opacity: 1 }, '100%': { opacity: 1, transform: [{ scale: 1 }, { translateY: 0 }] } }, 7000, { ease: 'ease-out' });
