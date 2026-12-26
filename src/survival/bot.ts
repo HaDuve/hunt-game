@@ -289,7 +289,7 @@ function think(s: SimState, m: Mind, stats: RunStats) {
     const dryer = nearOk(LAUNDRIES[d], 'dryer'), bin = nearOk(CITY[d].grid.spots('K'), 'swap');
     if (dryer) bags.push({ at: dryer, a: { kind: 'spot', at: dryer, spot: 'laundry', verb: 'dryer' } });
     if (bin) bags.push({ at: bin, a: { kind: 'spot', at: bin, spot: 'clothes', verb: 'swap' } });
-    for (const q of bagSpots(s)) bags.push({ at: q.bags, a: { kind: 'spot', at: q.bags, spot: 'bags', verb: 'take' } });
+    for (const q of bagSpots(s)) bags.push({ at: q.bag, a: { kind: 'spot', at: q.bag, spot: 'bags', verb: 'take' } });
     const best = bags.sort((a, b) => dist(a.at, r.pos) - dist(b.at, r.pos))[0];
     if (busyWith('copy')) return;
     if (best) { set('copy', best.a); return; }

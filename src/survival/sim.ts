@@ -9,7 +9,7 @@ import { CARRY, PURSUIT, SEARCH, type Prediction, type HuntRole, assignBackup, b
 import { TRANSIT, Walker, crowdFor, pocketBehind, pocketEnd, stepWalker, wayIn, wayOut } from './transit';
 import { RIDE, TRAFFIC, VEH, type Person, type Traffic, type Vehicle, bayCurb, curbBeside, doorOf as carDoor, fillTraffic, parkedAt, rideIn, rideOut, stepTraffic, trafficDice, under, vehicleAt } from './traffic';
 import { hash as hash3 } from './props';
-import { AWAY, LAUNDRY, TAKING, type Washday, bagSpots, carrying, collectLaundry, emptyBag, laundryGoal, runLaundry, settleLaundry, startLaundry, takeBag } from './laundry';
+import { AWAY, LAUNDRY, TAKING, type Washday, bagHere, carrying, collectLaundry, emptyBag, laundryGoal, runLaundry, settleLaundry, startLaundry, takeBag } from './laundry';
 import { CAT, DECK } from './names';
 import { IMPLANT_FX, LUCK_STEP, XP, bump, earn, closeCall, implant, spend, spent, dealContracts, fx as rfx, gainXp, gradeChase, hasSet, levelNeed, luck, newRpg, rollRarity, rpgRand, runCover, skill, type Rarity, type Rpg } from './rpg';
 import { CITY, GATES, Side, gateArrival, gateAt, gateDepth, gateStreet } from './city';
@@ -467,7 +467,7 @@ export type SimState = {
   /** Per-place cooldowns (LIMIT.cool): key = verb@district:x,y → usable again at. */
   used: Record<string, number>;
   /** The laundry bags standing at each district's drop-offs, by owner (laundry.ts), and when you left each district. */
-  laundry?: number[][][]; leftAt?: Record<number, number>;
+  laundry?: (number | null)[][]; leftAt?: Record<number, number>;
   /** The conversation you're in: that person stands still until you walk off, go quiet, or wear out their patience. */
   talk: null | { npc: number; patience: number; last: number; /** Patience they started with. */ max?: number;
     /** Chatting now: bubbles keep coming until you do something else. `cold`: they were busy or suspicious, the first one
@@ -1322,7 +1322,7 @@ export function spotsNear(s: SimState, p: Pos): SpotOption[] {
   if (c === 'P') { out.push({ at: p, spot: 'park', verb: 'relax', label: t('🌳 Lie on the grass') }); out.push({ at: p, spot: 'park', verb: 'sleep' }); }
   if (c === 'S' && loopOrder(s).length > 1) out.push({ at, spot: 'subway', verb: 'go' });
   if (c === 'V') out.push({ at, spot: 'van', verb: 'go' });
-  for (const q of bagSpots(s)) if (dist(q.bags, p) < 6) out.push({ at: q.bags, spot: 'bags', verb: 'take' });
+  { const q = bagHere(s, p); if (q) out.push({ at: q.bag, spot: 'bags', verb: 'take' }); }
   for (const cl of s.clues) if (cl.d === s.d && dist(cl.at, p) < 6) out.push({ at: cl.at, spot: 'clue', verb: 'pickup' });
   out.push(...trafficOptions(s, p));
   // Your part takes the place of sitting down there for nothing: one way to sit, and it counts.
@@ -2209,8 +2209,7 @@ function finishInner(s: SimState, a: Action) {
       maybeLoot(s, LOOT.clothes);
     }
     if (a.verb === 'take') {
-      const from = takeBag(s, a.at);
-      if (!from) toast(s, t('🧺 Somebody was faster. No bag left.'));
+      if (!takeBag(s, a.at)) toast(s, t('🧺 Somebody was faster. No bag left.'));
       else {
         newLook(s, otherLook(s));
         witnessOOC(s, LAUNDRY.odd, TAKING);

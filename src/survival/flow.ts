@@ -146,6 +146,7 @@ const FIRST: Record<string, string[]> = { bin: ['hide', 'dig'], shop: ['browse']
 /** Nobody sits down or goes to sleep with a hunter on their heels. */
 const RESTS = new Set(['sit', 'read', 'sleep', 'nap', 'bed']);
 
+const takeBagStep = (a: Action): Step => step('take', 'laundry', t('Take the bag'), t('New outfit'), t('Looks odd'), 'odd', a);
 function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean, done: string[], running: boolean): Step[] {
   const near = spotsNear(s, x.p), r = s.runner, need = r.needs, out: Step[] = [];
   const mine = near.filter((o) => o.spot === x.spot && (!x.ref || belongs(x.ref, o)));
@@ -183,10 +184,14 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
       break;
     }
     case 'shop': drink('tap'); add(o('browse'), (a) => step('browse', 'cart', t('Browse'), t('You blend in'), t('May be reported'), 'cover', a, { runs: true })); break;
-    case 'laundry':
+    case 'laundry': {
       drink('sink');
-      add(o('dryer'), (a) => step('dryer', 'washer', t('Raid dryers'), t('New outfit'), t('Half are empty'), 'neutral', a), !outfitGood(s));
+      // The bag on the floor is a sure thing, the dryers are not: it goes first.
+      const bag = near.find((q) => q.spot === 'bags');
+      add(bag ? { kind: 'spot', ...bag } : null, takeBagStep, !outfitGood(s));
+      add(o('dryer'), (a) => step('dryer', 'washer', t('Raid dryers'), t('New outfit'), t('Half are empty'), 'neutral', a), !outfitGood(s) && !bag);
       doze('nap'); break;
+    }
     case 'library':
       if (!libraryOpen(s) && !running) break;
       add(o('news'), (a) => step('papers', 'news', t('Papers'), t('Shard clue'), '', 'cover', a), noticesLeft(s, true, x.p));
@@ -208,7 +213,7 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
     }
     case 'board': add(o('read'), (a) => step('board', 'board', t('Read'), t('Shard clue'), '', 'neutral', a), noticesLeft(s, false, x.p)); break;
     case 'clothes': add(o('swap'), (a) => step('swap', 'shirt', t('Change'), t('New outfit'), t('Looks odd'), 'odd', a), !outfitGood(s)); break;
-    case 'bags': add(o('take'), (a) => step('take', 'bag', t('Take a bag'), t('New outfit'), t('Looks odd'), 'odd', a), !outfitGood(s)); break;
+    case 'bags': add(o('take'), takeBagStep, !outfitGood(s)); break;
     case 'clue': add(o('pickup'), (a) => step('take', 'shard', t('Take'), bare(s) ? t('The shard') : t('A shard and a hack'), '', 'neutral', a)); break;
     case 'subway': add(o('go'), (a) => step('board', 'metro', t('Board'), t('Leave the district'), t('Looks odd'), 'odd', a, { runs: true, big: true })); break;
     case 'van': add(o('go'), (a) => step('van', 'van', t('Hide inside'), t('Leave the district'), t('Looks odd'), 'odd', a, { runs: true, big: true })); break;

@@ -6,14 +6,14 @@ import type { SimState } from './sim';
 // same seed, same end, down to the dice. A change to the normal game's rules is expected to change them; record them again
 // then, and say so in the pull request.
 const RECORDED: [seed: number, days: number, result: string, t: number, rng: number, x: number, y: number, shards: number, level: number][] = [
-  [1, 1, 'caught', 2534, 52706074, 169, 196, 1, 7],
-  [2, 1, 'caught', 1829, 3871609204, 73, 229, 0, 5],
-  [3, 1, 'timeout', 2640, 846974843, 35, 113, 1, 7],
-  [4, 1, 'caught', 2073, 4115552191, 36, 184, 1, 6],
-  [5, 1, 'timeout', 2640, 2948543340, 51, 115, 1, 6],
-  [6, 1, 'timeout', 2640, 2306715280, 66, 188, 2, 9],
-  [7, 4, 'caught', 3327, 1290317723, 137, 136, 0, 7],
-  [11, 4, 'caught', 1100, 1728828421, 135, 219, 0, 4],
+  [1, 1, 'timeout', 2640, 1644574405, 146, 175, 2, 8],
+  [2, 1, 'caught', 1807, 3842218710, 148, 32, 1, 5],
+  [3, 1, 'timeout', 2640, 595455558, 79, 202, 2, 9],
+  [4, 1, 'caught', 985, 2729158666, 105, 95, 0, 3],
+  [5, 1, 'timeout', 2640, 2317622376, 117, 137, 2, 8],
+  [6, 1, 'caught', 705, 3350087241, 47, 103, 0, 2],
+  [7, 4, 'caught', 1182, 3891007312, 39, 84, 0, 3],
+  [11, 4, 'caught', 733, 2150357103, 32, 200, 0, 3],
 ];
 
 describe('normal runs', () => {

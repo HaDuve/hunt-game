@@ -31,7 +31,7 @@ import type { TitleScene } from './titleScene';
 import { edgeFade, walkerFade, walkerSink } from './transit';
 import type { LightSource } from './night';
 import { RIDE, VEH, VEH_PAINT, drawnAt, partCorners, riderOf, vehFade, vehParts, type Vehicle } from './traffic';
-import { bagSpots, bagsAt } from './laundry';
+import { bagSpots } from './laundry';
 import { BinSide, PEEK, binEdge, peekSees, BODY, shardsNeeded, bagReady, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, moodShown, npcInBed, runnerHidden, CALL, nightK as nightOf, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH, roofs, sees, traversal, onRoof, roofHeat, huntHere, hunterRuns, runningOn, onboardK, type Onboard } from './sim';
 import { glide } from './simCore';
 import { searchRadius } from './pursuit';
@@ -1763,10 +1763,10 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     if (L) { sig.shardCase(L, cc, fa, now, hash(c.at.x, c.at.y, 5)); continue; }
     sprites.push({ depth: cc.x + cc.y, draw: () => { ctx.save(); ctx.globalAlpha = fa; deadDrop(ctx, toScreen(v, cc.x, cc.y), scale, now, hash(c.at.x, c.at.y, 5)); ctx.restore(); } });
   }
-  // Laundry left at the laundromats and the clothes containers (decision 216): one bag per load, so a pile grows and shrinks.
-  if (L && !s.travel) for (const q of bagSpots(s)) if (inLid(q.bags)) {
-    const cc = tileToCell(q.bags), fa = fadeOf(`l${s.d}:${q.site}`, seen(q.bags), now, dtMs);
-    if (fa > 0.02) sig.laundryPile(L, cc, bagsAt(s, s.d, q.site), fa);
+  // The one bag waiting on a laundromat's floor (decision 216).
+  if (L && !s.travel) for (const q of bagSpots(s)) if (inLid(q.bag)) {
+    const cc = tileToCell(q.bag), fa = fadeOf(`l${s.d}:${q.site}`, seen(q.bag), now, dtMs);
+    if (fa > 0.02) sig.laundryBag(L, cc, q.owner, fa);
   }
   // Pigeons (decision 152): perched, circling or pecking; small grey birds with a green-violet neck so they read as pigeons.
   const fowl: Fowl[] = [], more: Extras = { birds: fowl, home: s.stay && dollhouse() ? s.stay.house : null };
@@ -1838,7 +1838,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     if (L && part && acts && np && fa > 0.02) sig.actProp(L, part.act, cc, a.face, false, fa * Math.min(1, np[PWU]), now, !!v.calm);
     if (np && !acts) faceTo(a, n.pos, r.pos);
     // Someone with a laundry bag is worth finding: they swap looks (decision 209).
-    if (L && bagReady(s, n) && fa > 0.02) sig.actProp(L, 'laundry', cc, a.face, false, fa, now, !!v.calm);
+    if (L && bagReady(s, n) && fa > 0.02) sig.actProp(L, 'laundry', cc, a.face, false, fa, now, !!v.calm, n.id);
     sprites.push({
       depth: cc.x + cc.y,
       draw: () => {

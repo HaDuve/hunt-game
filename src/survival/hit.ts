@@ -115,10 +115,10 @@ export function clueObject(at: Pos): HitObj {
   return { spot: 'clue', p: at, level: 'street', island: -1, parts: [corners({ x0: c.x - r, x1: c.x + r, y0: c.y - r, y1: c.y + r, b: 0, h: 0.5 })], depth: c.x + c.y };
 }
 
-/** The laundry bags at a drop-off (render.ts draws up to four of them round `at`). */
-export function bagsObject(at: Pos): HitObj {
-  const c = { x: (at.x + 0.5) / SCALE, y: (at.y + 0.5) / SCALE }, r = 0.2;
-  return { spot: 'bags', p: at, level: 'street', island: -1, parts: [corners({ x0: c.x - r, x1: c.x + r, y0: c.y - r, y1: c.y + r, b: 0, h: 0.65 })], depth: c.x + c.y };
+/** The one laundry bag on a laundromat's floor (dollhouse/toys.ts `laundry`). */
+export function bagObject(at: Pos): HitObj {
+  const c = { x: (at.x + 0.5) / SCALE, y: (at.y + 0.5) / SCALE }, r = 0.14;
+  return { spot: 'bags', p: at, level: 'street', island: -1, parts: [corners({ x0: c.x - r, x1: c.x + r, y0: c.y - r, y1: c.y + r, b: 0, h: 0.32 })], depth: c.x + c.y };
 }
 
 /** The objects you can use from where you stand: street ones from the street, your own roof's gear up there. */

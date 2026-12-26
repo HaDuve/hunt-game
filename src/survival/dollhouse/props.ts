@@ -107,7 +107,6 @@ export function clothesBin(k: Clay, x: number, y: number) {
   // A strip of its own light, so it can be found at night.
   k.box(0.43, 0.385, 0.702, 0.73, 0.4, 0.712, { c: '#8fe8b8', glow: PAL.mint, power: 1.3, r: 0.004, foot: 1 }); k.box(0.752, 0.385, 0.43, 0.762, 0.4, 0.68, { c: '#8fe8b8', glow: PAL.mint, power: 1.3, r: 0.004, foot: 1 });
   k.box(0.75, 0.1, 0.46, 0.762, 0.29, 0.65, { c: PAL.cream, r: 0.004 }); k.at([0.764, 0.2, 0.555], () => k.slab([[-0.03, -0.06], [0.03, -0.06], [0.03, 0.01], [0.05, -0.01], [0.065, 0.02], [0.03, 0.055], [-0.03, 0.055], [-0.065, 0.02], [-0.05, -0.01], [-0.03, 0.01]], 0, 0.006, { c: PAL.clay, foot: 1 }, 0.002), [0, Math.PI / 2, 0]);
-  k.lathe(0.33, 0.6, [[0.03, 0], [0.065, 0.03], [0.06, 0.075], [0.02, 0.115], [0.035, 0.135], [0, 0.13]], { c: '#d98aa8', foot: 0.65 }, 8);
 }
 
 /** A terrace corner. People stand in the middle of the cell, so everything sits behind them. One in five is a noodle cart instead of

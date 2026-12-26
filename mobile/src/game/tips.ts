@@ -25,7 +25,7 @@ export const TIPS: Record<string, Tip> = localize({
   cafe: { icon: '☕', title: 'Café', text: 'Leftovers go out the back, mostly after dark.' },
   cafeIn: { icon: '☕', title: 'Café', text: 'Take a table: just another customer.' },
   laundry: { icon: '🧺', title: 'Laundromat', text: 'Forgotten clothes in the dryers. A corner to nap in, out of sight.' },
-  bags: { icon: '🧺', title: 'Laundry bags', text: 'People leave their washing at laundromats and clothes containers. A bag is a sure new outfit, but its owner may come back for it.' },
+  bags: { icon: '🧺', title: 'Laundry bag', text: "Somebody's washing, waiting on the floor. A sure new outfit, but its owner may come back for it." },
   library: { icon: '📚', title: 'Library', text: 'Papers and whispers point to shard signals.' },
   shelter: { icon: '🛏️', title: 'Night shelter', text: "Soup at mealtimes. At night, a bed hunters can't reach." },
   shop: { icon: '🏪', title: 'Corner shop', text: 'Walls keep eyes out. Browse a while and nothing about you looks odd.' },
@@ -116,7 +116,7 @@ const r = s.runner, g = grid(s);
   if (want('dark') && nightK(s.t) > 0.6 && !r.hiding && !r.sleep && !s.travel && !s.stay) return { key: 'dark', at: () => s.runner.pos };
   if (want('joker') && s.jokers.length && s.t > s.ping.next - 200) return { key: 'joker', at: () => s.runner.pos };
   if (want('clue')) { const c = s.clues.find((x) => x.d === s.d && visible(x.at)); if (c) return { key: 'clue', at: () => c.at }; }
-  if (want('bags')) { const q = bagSpots(s).find((x) => visible(x.bags) && dist(x.bags, r.pos) < 30); if (q) return { key: 'bags', at: () => q.bags }; }
+  if (want('bags')) { const q = bagSpots(s).find((x) => visible(x.bag) && dist(x.bag, r.pos) < 30); if (q) return { key: 'bags', at: () => q.bag }; }
   if (want('exit') && r.clues >= CLUES && s.exit.d === s.d && visible(s.exit.at)) return { key: 'exit', at: () => s.exit.at };
   if (want('rumour')) { const c = s.clues.find((x) => x.d === s.d && x.known && onScreen(x.hint)); if (c) return { key: 'rumour', at: () => c.hint }; }
   if (want('npc')) { const n = s.npcs.find((x) => !npcInBed(s, x) && visible(x.pos) && dist(x.pos, r.pos) < 30); if (n) return { key: 'npc', at: () => n.pos }; }

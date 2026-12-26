@@ -119,20 +119,21 @@ export function rimOutline(ctx: CanvasRenderingContext2D, shape: XY[][], col: st
   const w = Math.max(1, 0.46 * s); ctx.strokeStyle = INK; ctx.lineWidth = w * 1.9; ctx.stroke(); ctx.strokeStyle = col; ctx.lineWidth = w; ctx.stroke(); ctx.restore();
 }
 
-/** Laundry bags left in the street, round `at`: the net's colour goes by whose it is. */
-const PILE = [[0, 0.02, 0], [0.19, -0.05, 0.9], [-0.1, 0.17, 2.1], [0.12, 0.17, 3.6]] as const;
-const NETS = [PAL.teal, PAL.amber, PAL.magenta, PAL.leaf, PAL.clay];
-export function laundryPile(L: FxList, at: XY, owners: readonly number[], k: number) {
-  owners.slice(0, PILE.length).forEach((id, i) => { const [x, y, yaw] = PILE[i]; L.floor('pool', at.x + x, at.y + y, 0, 0.16, '#1a1128', 0.35 * k); L.toy('laundry', at.x + x, at.y + y, 0, NETS[(id + 1 + i) % NETS.length], k, yaw, i ? 1.15 : 1.3); });
+/** A laundry bag's trim, by whose it is: warm colours, because the people who live here own them. */
+const TRIMS = [PAL.clay, PAL.teal, PAL.amber, PAL.leaf, '#d98aa8'];
+const trimOf = (who: number) => TRIMS[(who + 1) % TRIMS.length];
+/** The bag waiting on a laundromat's floor. */
+export function laundryBag(L: FxList, at: XY, who: number, k: number) {
+  L.floor('pool', at.x, at.y, 0, 0.19, '#1a1128', 0.35 * k); L.toy('laundry', at.x, at.y, 0.008, trimOf(who), k, 0.35, 0.95);
 }
 
 /** What someone acting their part holds (street test): the broom on the ground before them in time with their arms, the
  *  camera at their eye, the phone at their ear. `face`: which way they stand, as in `Anim`; `at` in cells. */
-export function actProp(L: FxList, act: string, at: XY, face: number, big: boolean, k: number, now: number, calm: boolean) {
+export function actProp(L: FxList, act: string, at: XY, face: number, big: boolean, k: number, now: number, calm: boolean, who = 0) {
   const s = big ? 1.15 : 1, fx = face > 0 ? 1 : 0, fy = 1 - fx, yaw = face > 0 ? 0 : -Math.PI / 2, side = (f: number, r: number) => ({ x: at.x + fx * f * s - fy * r * s, y: at.y + fy * f * s + fx * r * s });
   if (act === 'sweep') { const q = calm ? 0 : Math.sin((now / SWEEP_MS) * Math.PI * 2), p = side(0.16 + 0.04 * q, 0.02); L.toy('broom', p.x, p.y, 0.005, PAL.amber, k, yaw, s, 0.16 * q); }
   if (act === 'photo') { const p = side(0.15, 0); L.toy('camera', p.x, p.y, 0.475 * s, PAL.cream, k, yaw, 1.15 * s); }
   if (act === 'phone') { const p = side(0.03, 0.115); L.toy('handset', p.x, p.y, 0.5 * s, NEON.cyan, k, Math.PI / 4, s, 0.12); }
   // A laundry bag at the hip, swinging a little with the walk: this one has clothes to swap.
-  if (act === 'laundry') { const p = side(0.02, 0.17); L.toy('laundry', p.x, p.y, 0.15 + (calm ? 0 : 0.008 * Math.sin(now / 260)), PAL.teal, k, yaw, s); }
+  if (act === 'laundry') { const p = side(0.02, 0.17); L.toy('laundry', p.x, p.y, 0.15 + (calm ? 0 : 0.008 * Math.sin(now / 260)), trimOf(who), k, yaw, 0.78 * s); }
 }
