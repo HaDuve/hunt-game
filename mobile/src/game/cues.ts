@@ -38,10 +38,10 @@ const RULES: Rule[] = localize([
   [/No safehouse in this district/u, no('NO SAFEHOUSE HERE')],
   [/No hunter here is free/u, no('NO TAKERS')],
   [/No shard signals left/u, no('NO SIGNALS LEFT')],
-  [/Nothing left to sell/u, no('SOLD OUT')],
+  [/I can't help you there/u, no('NOTHING LEFT')],
   [/still a hacker hoodie|still hacker gear|No wash makes a hacker hoodie/u, no('STILL A HACKER')],
   [/Safe till morning\. You get up on your own/u, no('ASLEEP TILL MORNING')],
-  [/Nobody nearby to send credit|nobody is close enough to blind/u, no('NOBODY IN RANGE')],
+  [/Nobody nearby to send a song|nobody is close enough to blind/u, no('NOBODY IN RANGE')],
 
   // ---- Danger you have to act on. ----
   [/called it in!|called the corp on you/u, warn('CALLED IN')],
@@ -99,7 +99,7 @@ const RULES: Rule[] = localize([
   [/Scanner on/u, hack('SCANNER ON')],
   [/ID now reads "press"/u, hack('PRESS PASS')],
   [/coffee on the café's tab/u, hack('COFFEE ROUND')],
-  [/Free credit lands.*: (\d+) locals/u, (m) => hack(t('{0} LOCALS WON', m[1]))],
+  [/A free song lands.*: (\d+) locals/u, (m) => hack(t('{0} LOCALS WON', m[1]))],
   [/Drone jammer on/u, hack('SKY CLEAR')],
   [/afterimage lingers/u, hack('AFTERIMAGE')],
   [/prototype /u, hack('PROTOTYPE', true)],

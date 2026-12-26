@@ -285,7 +285,7 @@ export const VERB_LABEL: Record<NpcVerb | SpotVerb, string> = localize({
   climb: 'Climb up', descend: 'Climb down', ride: 'Ride the cable',
   take: 'Take a laundry bag',
   alarm: 'Hack the car alarm', act: 'Act the part',
-  dealJoker: `A ${CAT.joker.one}, for a wanted star`, dealMeal: 'A hot meal, for your description', dealShard: 'A shard\'s location, for an early ping',
+  dealJoker: `Ask for a ${CAT.joker.one}`, dealMeal: 'Ask for a hot meal', dealShard: 'Ask about a shard',
 });
 /** Game minutes each step takes (4 are one real second). A big step (`hide`, `go`, `sleep`, `nap`, `bed`, `couch`, `lift`,
  *  a deal) takes at least that second, so walking away inside it undoes it (decision 209). `jack` is one of its three. */
@@ -326,7 +326,7 @@ export type Npc = Mover & {
   favours?: Favours;
   /** New Game+ (decision 151): sided with the corp. Wary of you for good, unless you win them over. */
   informant?: boolean;
-  /** The district's fixer (decision 170): sells favours for heat. */
+  /** The district's fixer (decision 170): helps you out, and it costs heat: you have no money. */
   fixer?: boolean;
   /** Warmed up although they were busy or suspicious: until then they act like anyone else. */
   warmUntil?: number;
@@ -1502,7 +1502,7 @@ const REACT: Record<string, string[]> = localize({
   'crashing over a fence': ['😳 Whoa! You okay?', '😠 Hey, that\'s private!'],
   'climbing into a dumpster': ['😳 Did they just… get in?', '🤢 Ew. Why?'],
   'digging through a bin': ['🤢 Ew, gross.', '🤨 Lose something in there?'],
-  'jumping the subway barrier': ['😠 Hey! Pay your fare!', '🤨 Fare-dodger…'],
+  'jumping the subway barrier': ['😠 Hey! No ticket, no ride!', '🤨 Fare-dodger…'],
   'taking somebody\'s laundry': ['🤨 Those aren\'t yours.', '😒 Is that your laundry?'],
   'rummaging in a clothes bin': ['🤨 Those aren\'t yours.', '😒 That\'s for donations!'],
   'sleeping rough': ['😟 You okay down there?', '🤨 Rough night?'],
@@ -1557,7 +1557,7 @@ function depart(s: SimState, mode: TravelMode, to: number, driver?: Npc, lane = 
   s.talk = null; s.flow = null;
   s.travel = loop ? { mode, from: s.d, to: loop.order[0], depart: s.t, arrive: s.t + LOOP.leg, at: stationOf(loop.order[0]), loop } : { mode, from: s.d, to, depart: s.t, arrive, at };
   s.walkers = []; s.traffic = null; s.onboard = null;
-  if (loop) { toast(s, t('🚇 You slip through the barrier. The trains run in a circle.')); return; }
+  if (loop) { toast(s, s.perks.includes('transit') ? t('🚇 The cloned pass opens the barrier. The trains run in a circle.') : t('🚇 Card declined. You jump the barrier. The trains run in a circle.')); return; }
   const how = { walk: t('🚶 You head out on foot'), lift: t('🚗 You ride along'), subway: t('🚇 You slip through the barrier'), van: t('📦 You hide between parcels') }[mode];
   toast(s, t('{0} to {1}…', how, dest.name));
 }
@@ -2493,7 +2493,7 @@ function share(s: SimState, n: Npc, m: Mood) {
   const first = (rand(s) < SHARE.first) === friend ? 'food' : 'water', kind = can.includes(first) ? first : can[0];
   n.stock[kind]--; n.favourAt = s.t + SHARE.again;
   favour(n, kind);
-  if (kind === 'food') { r.needs.hunger = Math.min(100, r.needs.hunger + SHARE.food); toast(s, t('{0} They shared some food.', MOOD_ICON[m]), n.pos, who, t('Here, have half.')); }
+  if (kind === 'food') { r.needs.hunger = Math.min(100, r.needs.hunger + SHARE.food); toast(s, t('{0} They shared some food.', MOOD_ICON[m]), n.pos, who, n.id % 2 ? t('No money? Here, have half.') : t('Here, have half.')); }
   else { r.needs.thirst = Math.min(100, r.needs.thirst + SHARE.water); toast(s, t('{0} They gave you water.', MOOD_ICON[m]), n.pos, who, t('Take my bottle.')); }
 }
 /** Out with a laundry bag and ready to swap: you could walk off in something of theirs. */
@@ -2538,7 +2538,7 @@ function cupOf(s: SimState, spot: SpotKind, at: Pos): boolean {
   const st = waiterAt(s, spot, at);
   if (!st) return false;
   s.runner.needs.thirst = Math.min(100, s.runner.needs.thirst + CUP);
-  toast(s, t('☕ A glass of tap water, on the house.'), st.pos, { kind: 'npc', id: st.id }, pick(s, [t('Here you go!'), t('Tap water, on the house.'), t('Anything else?')]));
+  toast(s, t('☕ A glass of tap water, on the house.'), st.pos, { kind: 'npc', id: st.id }, pick(s, [t('Here you go!'), t('Card declined? Water is free.'), t('No money? Sit down anyway.')]));
   return true;
 }
 /** What a cup at a café is worth. */
@@ -2598,7 +2598,7 @@ function startIdle(s: SimState, a: Extract<Action, { kind: 'spot' }>) {
   toast(s, {
     sit: { cafe: t('☕ You take a table. Just another customer.'), cafeIn: t('☕ You sit at the counter with the regulars.'), bench: t('🪑 You sit down on the bench and watch the street.'), library: t('📖 You find a quiet chair and a book.') }[a.spot as string] ?? t('🪑 You sit down for a while.'),
     relax: t('🌳 You stretch out on the grass like everyone else.'),
-    browse: t('🛒 You browse the shelves like any customer.'),
+    browse: t('🛒 You browse the shelves and put everything back.'),
   }[a.verb as 'sit' | 'relax' | 'browse']);
 }
 /** At a café table with a cup: the water comes with it, if somebody is serving and it isn't your second in two hours. */
@@ -2633,7 +2633,7 @@ function runIdle(s: SimState) {
   if (i.spot === 'cafeIn' && !within(h, CAFE_HOURS)) { r.idle = null; const b = staffNear(s, 'barista', i.at); toast(s, t('☕ The barista flips the sign: closed.'), b?.pos, b && { kind: 'npc', id: b.id }, t('We\'re closing, sorry!')); return; }
   if (i.spot === 'cafe' && s.t - i.since >= IDLE.tableMax) {
     const sv = staffNear(s, 'server', i.at);
-    if (sv) { r.idle = null; toast(s, t('☕ The server needs the table back.'), sv.pos, { kind: 'npc', id: sv.id }, t('Sorry, we need this table.')); }
+    if (sv) { r.idle = null; toast(s, t('☕ The server needs the table back.'), sv.pos, { kind: 'npc', id: sv.id }, t('Sorry, we need this table for paying guests.')); }
   }
 }
 /** Walking with a host to their couch or car (owner, Dec 2026: running ahead of the one showing you the way looked off):
@@ -2665,7 +2665,7 @@ function runRunner(s: SimState, dt: number) {
     const e = s.escort;
     const cab = s.t - e.since >= ESCORT_MAX;
     if (cab && e.lift !== undefined && e.npc !== null) { s.npcs[e.npc].pos = { ...e.at }; s.npcs[e.npc].path = []; r.pos = { ...e.at }; }
-    else if (cab && e.npc !== null) { const host = s.npcs[e.npc]; host.pos = { ...e.at }; host.path = []; r.pos = { ...e.at }; toast(s, t('🚕 "Too far to walk. Let\'s grab a cab."')); }
+    else if (cab && e.npc !== null) { const host = s.npcs[e.npc]; host.pos = { ...e.at }; host.path = []; r.pos = { ...e.at }; toast(s, t('🚕 "Too far to walk. The cab is on me."')); }
     if (e.lift !== undefined && dist(r.pos, e.at) <= 1.5) {
       // At the car: get in and go.
       const driver = e.npc !== null ? s.npcs[e.npc] : undefined;
@@ -3803,7 +3803,7 @@ function playNewJoker(s: SimState, j: Joker) {
         n.snubUntil = 0; n.suspiciousUntil = 0; n.hostileUntil = 0;
         if (!n.loyal && !n.informant) n.affinity = Math.min(2, n.affinity + 1);
       }
-      toast(s, near.length ? t('🎁 Free credit lands on every phone near you: {0} locals warm to you.', near.length) : t('🎁 Nobody nearby to send credit to.'));
+      toast(s, near.length ? t('🎁 A free song lands on every phone near you: {0} locals warm to you.', near.length) : t('🎁 Nobody nearby to send a song to.'));
       break;
     }
     case 'badge': s.callWarn = null; toast(s, t('🎫 Your ID now reads "press". Locals leave you be.')); break;
@@ -3877,7 +3877,7 @@ export function loot(s: SimState, min: Rarity = 0, at?: Pos): Rarity {
     else { earn(s, 'tape', at); text = t('📼 A corp data tape. Worth knowing.'); }
   } else if (tier === 2) {
     if (s.jokers.length < handSize(s)) { const j = drawJokers(JOKERS, 1, Math.pow(LUCK_STEP, luck(s)), () => rpgRand(rp))[0]; s.jokers.push(j); text = t('{0} {1} {2}, still on its stick.', CAT.joker.emoji, JOKER_INFO[j].icon, JOKER_INFO[j].name); }
-    else { earn(s, 'sell', at); text = t('{0} A {1}, but your {2} is full. You sell it on.', CAT.joker.emoji, CAT.joker.one, DECK.one); }
+    else { earn(s, 'sell', at); text = t('{0} A {1}, but your {2} is full. You pass it on to your crew.', CAT.joker.emoji, CAT.joker.one, DECK.one); }
   } else {
     rp.picks++; rp.boost = (rp.boost ?? 0) + 1;
     rp.leveledAt = s.t; // the pick counts as a level-up: the XP below can't land another on top
@@ -3931,24 +3931,24 @@ function deal(s: SimState, n: Npc, k: Deal) {
   const rp = s.rpg, r = s.runner;
   if (!rp || !n.fixer || dealt(s, k)) return;
   const who = { kind: 'npc' as const, id: n.id };
-  if (k === 'dealShard' && !s.clues.length) { toast(s, t('🕶️ "Nothing left to sell you there."'), n.pos, who, t('Nothing left to sell.')); return; }
+  if (k === 'dealShard' && !s.clues.length) { toast(s, t('🕶️ "I can\'t help you there."'), n.pos, who, t('I know of nothing more.')); return; }
   (rp.deals ??= {})[dealKey(s, k)] = dayOf(s.t);
   rp.stats.deals++;
   earn(s, 'deal', n.pos);
   if (k === 'dealJoker') {
     s.wanted = Math.min(3, s.wanted + 1); s.calmSince = s.t;
-    toast(s, t('🕶️ "Word gets round that you were here."'), n.pos, who, t('Pleasure doing business.'));
+    toast(s, t('🕶️ "Word gets round that you were here."'), n.pos, who, t('Keep your dead card. Take this.'));
     loot(s, 2, n.pos);
   }
   if (k === 'dealMeal') {
     r.needs.hunger = 100; r.needs.thirst = 100;
     toast(s, t('🕶️ A hot meal in a paper bag.'), n.pos, who, t('Eat. You look terrible.'));
-    if (r.look !== 'hacker') burnOutfit(s, t('sold on by a fixer'));
+    if (r.look !== 'hacker') burnOutfit(s, t('described by a fixer'));
   }
   if (k === 'dealShard') {
     const c = s.clues.slice().sort((a, b) => (a.d === s.d ? 0 : 1) - (b.d === s.d ? 0 : 1) || dist(a.at, r.pos) - dist(b.at, r.pos))[0];
     c.hint = { ...c.at }; c.r = 4;
-    if (!c.known) { c.known = true; note(s, 'rumour', t('Bought a shard\'s location in {0}', CITY[c.d].name)); }
+    if (!c.known) { c.known = true; note(s, 'rumour', t('A fixer showed you a shard in {0}', CITY[c.d].name)); }
     s.ping.next = Math.min(s.ping.next, s.t + 20); s.ping.warned = true;
     toast(s, t('🕶️ A dead drop, marked {0}. The call was logged: ping in 20 min.', c.d === s.d ? t('on your map') : t('in {0}', CITY[c.d].name)), n.pos, who, t('You did not get this from me.'));
   }

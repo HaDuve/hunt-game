@@ -35,7 +35,7 @@ import { ControlModeResolver, schemeOf, showsPrompts, type ControlMode, type Con
 import { Board, type BoardKind, type BoardRow, type Standing } from './board';
 import { chooseLook } from '../../../src/survival/dollhouse/look';
 import * as shots from '../../../src/survival/dollhouse/shots';
-import { CREW_GAP, Debrief, DoorSide, doorSide, INTRO_CREW, INTRO_SHOTS, INTRO_TURN, IntroFrame, IntroPlace, debriefData, RUN_COUCH, RUN_DRONE, RUN_PLACE, RUN_VAN, RunFrame, RunSet, runFrame, introFrame, introLine, introStart, mainCause, runScene, runTally, separate } from '../../../src/survival/story';
+import { CREW_GAP, Debrief, DoorSide, doorSide, INTRO_BROKE, INTRO_CREW, INTRO_SHOTS, INTRO_TURN, IntroFrame, IntroPlace, debriefData, RUN_COUCH, RUN_DRONE, RUN_PLACE, RUN_VAN, RunFrame, RunSet, runFrame, introFrame, introLine, introStart, mainCause, runScene, runTally, separate } from '../../../src/survival/story';
 import * as sfx from '../../../src/survival/audio';
 import { SPOT_TIP, STREET_TIPS, TIPS, TipMemory, TIP_CALM_MS, URGENT, findTip, noteUsed, streetTip, urgentTip } from './tips';
 import { rumble } from './pad';
@@ -1579,7 +1579,7 @@ export class Game {
     if (id === 'forecast') { [350, 650, 950, 1250, 1550].forEach((ms) => cue(ms, () => sfx.tick(1.2))); cue(1700, () => sfx.pickup(1)); cue(2300, () => { sfx.glitch(); sfx.slam(); sfx.buzz(60); }); cue(4650, () => sfx.boom(0.8)); }
     // Midnight comes closer: a tick a second, then a heartbeat under "It will be tonight."
     if (id === 'doubt') { [500, 1500, 2500, 3500].forEach((ms) => cue(ms, () => sfx.tick(1.1))); cue(4200, () => sfx.heartbeat(1)); cue(4900, () => sfx.heartbeat(1)); }
-    if (id === 'lockdown') { cue(3800, () => { sfx.alarm(); sfx.buzz([60, 60, 60]); }); cue(5400, () => sfx.whoosh(1.4)); }
+    if (id === 'lockdown') { cue(4000, () => sfx.sfx('locked')); cue(3800 + INTRO_BROKE, () => { sfx.alarm(); sfx.buzz([60, 60, 60]); }); cue(5400 + INTRO_BROKE, () => sfx.whoosh(1.4)); }
     if (id === 'cam7') { cue(650, () => sfx.squelch()); cue(1500, () => { sfx.glitch(); sfx.buzz(40); }); cue(2400, () => sfx.squelch()); cue(INTRO_TURN, () => sfx.whoosh(1)); }
     if (id === 'hunt') { this.introRoom = true; cue(150, () => sfx.squelch()); cue(1400, () => sfx.boom(0.8)); }
     if (id === 'plan') cue(400, () => sfx.boom(0.5));
@@ -1608,8 +1608,8 @@ export class Game {
     const f = this.introNow()!, s = this.s, o = tileToCell(s.hideout ? s.hideout.inside : s.runner.pos);
     const who = this.crewSeats(), seats = this.introSeats(f);
     // They work their devices; the forecast, and then the lockdown, make them start; then they run.
-    const act = (f.id === 'forecast' && f.ms < 2300) || (f.id === 'lockdown' && f.ms < 3800) ? 'read' : (f.id === 'forecast' && f.ms < 3400) || (f.id === 'lockdown' && f.ms < 4900) ? 'flinch' : null;
-    const run = (f.id === 'lockdown' && f.ms >= 4900) || (f.id === 'cam7' && f.ms >= INTRO_TURN) || f.shot >= 4;
+    const act = (f.id === 'forecast' && f.ms < 2300) || (f.id === 'lockdown' && f.ms < 4000) ? 'read' : (f.id === 'forecast' && f.ms < 3400) || (f.id === 'lockdown' && f.ms < 4900 + INTRO_BROKE) ? 'flinch' : null;
+    const run = (f.id === 'lockdown' && f.ms >= 4900 + INTRO_BROKE) || (f.id === 'cam7' && f.ms >= INTRO_TURN) || f.shot >= 4;
     const crew = (who.length ? who.map((w) => ({ name: w.name, col: w.c })) : INTRO_CREW.map((c) => ({ name: '', col: c }))).slice(0, seats.length)
       .map((w, k) => ({ ...w, x: seats[k].x, z: seats[k].z, face: seats[k].face, moving: seats[k].moving, act, run }));
     // Walking in from the moment they show, at a steady pace (hunt and plan are one stretch of their walk).
