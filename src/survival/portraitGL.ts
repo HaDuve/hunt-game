@@ -6,6 +6,8 @@ import { BODY, type PortraitModel } from './portrait3d';
 import { buildCast } from './castGL';
 import { hackerOf } from './cast';
 import { buildBust } from './dollhouse/bust';
+import { CAST, castOf } from './dollhouse/casting';
+import { load, scan } from './dollhouse/folk';
 
 /** Where the camera stands: near-frontal, and the security camera's view from above. */
 const FRONT = new THREE.Vector3(1, 0.1, 0.42).normalize(), CCTV = new THREE.Vector3(0.9, 0.55, 0.6).normalize();
@@ -89,6 +91,9 @@ export function buildPortraitScene(m: PortraitModel, w: number, h: number) {
   return { scene, cam, dispose() { cast?.dispose(); doll?.dispose(); sphere.dispose(); box.dispose(); scene.traverse((o) => { const m2 = (o as THREE.Mesh).material as THREE.Material | undefined; m2?.dispose(); }); } };
 }
 const look2 = (hex: string) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.55).toString(16).padStart(2, '0')).join('');
+
+/** The person in this portrait may still be on their way (folk.ts): wait for them, then draw. Null once they are here. */
+export function awaited(m: PortraitModel): Promise<unknown> | null { if (!m.doll) return null; const { who } = CAST[castOf(m.look, m)]; return scan(who) ? null : load(who); }
 
 /** Draw a model with `renderer` (any host's) and leave the pixels on its target. */
 export function drawModel(renderer: THREE.WebGLRenderer, m: PortraitModel, w: number, h: number) {
