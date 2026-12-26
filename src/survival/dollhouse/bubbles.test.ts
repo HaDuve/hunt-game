@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 // Checks the classic look; the dollhouse look has tests of its own.
 vi.hoisted(() => { vi.stubGlobal('location', { search: '?look=classic' }); });
-import { begin, done, over, pin, place, radio, speech, spread, tag, talk, wrap, type Box } from './bubbles';
+import { begin, done, over, pin, place, radio, reserve, speech, spread, tag, talk, wrap, type Box } from './bubbles';
 import { RADIO_LOOKS } from '../radioLook';
 import { setLang } from '../i18n';
 
@@ -49,6 +49,14 @@ describe('dollhouse bubbles', () => {
     const y = (t: string) => texts.find((x) => x.t === t)!.y;
     expect(y('Easy now.')).toBeLessThan(y('Boss Vex') - 15);
     expect(y('Boss Vex')).toBeLessThan(foot.y - 29 * 1.3);
+  });
+  it('goes round the action pill: over it, or under the feet when there is no room', () => {
+    for (const [foot, up] of [[{ x: 200, y: 500 }, true], [{ x: 200, y: 260 }, false]] as const) {
+      const { ctx, texts } = recorder(), pill = { x: 80, y: foot.y - 140, w: 240, h: 90 };
+      begin(1, 1.3); reserve(pill);
+      speech(ctx, { key: 'npc1', foot, say: 'Saw a hunter that way, to the north-east.', alpha: 1, view, now: 5000 + foot.y * 10 }); talk(ctx);
+      for (const t of texts) expect(up ? t.y < pill.y : t.y > foot.y).toBe(true);
+    }
   });
   it('is the interface’s size at any zoom, and grows with the Interface size setting', () => {
     const size = (ui: number, zoom: number) => { const r = recorder(); begin(ui, zoom, false); tag(r.ctx, 0, 0, 'Vex', '#ffc847'); return r.texts[0].px; };

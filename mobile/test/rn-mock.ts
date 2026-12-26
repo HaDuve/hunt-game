@@ -30,9 +30,9 @@ export const rn = () => {
 export const motion = { reduced: false };
 export const reanimated = () => {
   const cache = new Map<string, unknown>();
-  const A = proxy({}, (k) => { if (!cache.has(k)) cache.set(k, host('div')); return cache.get(k); });
+  const A = proxy({ createAnimatedComponent: (C: unknown) => C }, (k) => { if (!cache.has(k)) cache.set(k, host('div')); return cache.get(k); });
   const id = (...a: unknown[]) => a[0];
-  return { default: A, useReducedMotion: () => motion.reduced, cubicBezier: (...a: number[]) => ({ cubic: a }), steps: (...a: number[]) => ({ steps: a }), Easing: {}, useSharedValue: (v: unknown) => ({ value: v }), useAnimatedStyle: () => ({}), withTiming: id, withRepeat: id, withSequence: id, withDelay: id };
+  return { default: A, useReducedMotion: () => motion.reduced, cubicBezier: (...a: number[]) => ({ cubic: a }), steps: (...a: number[]) => ({ steps: a }), Easing: {}, useAnimatedProps: () => ({}), useSharedValue: (v: unknown) => ({ value: v }), useAnimatedStyle: () => ({}), withTiming: id, withRepeat: id, withSequence: id, withDelay: id };
 };
 
 export const svg = () => {

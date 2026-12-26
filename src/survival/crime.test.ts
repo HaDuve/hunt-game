@@ -51,6 +51,45 @@ describe('crimes bring the hunters (decision 221)', () => {
   });
 });
 
+describe('odd acts and crimes cost hearts (decision 222)', () => {
+  /** How many of `n` watchers like you less after it, starting at `affinity` hearts. */
+  const lost = (n: number, act: 'steal' | 'odd', set: Partial<SimState['npcs'][number]>) => {
+    let c = 0;
+    for (let i = 1; i <= n; i++) {
+      const { s, w, steal } = scene(true), was = set.loyal ? 3 : set.affinity!;
+      Object.assign(w, { affinity: was }, set); s.rng = i * 7919;
+      if (act === 'steal') steal();
+      else {
+        const g = CITY[s.d].grid, b = g.spots('b')[0];
+        s.runner.pos = { ...g.nearestWalkable(b) }; w.pos = g.nearestWalkable({ x: s.runner.pos.x + 2, y: s.runner.pos.y }); w.path = [];
+        queue(s, { kind: 'spot', at: b, spot: 'bin', verb: 'search' }); run(s, 14);
+      }
+      if (w.affinity < was) { c++; expect(w.affinity).toBe(was - 1); expect(w.loyal).toBe(false); }
+      else expect(w.loyal).toBe(!!set.loyal);
+    }
+    return c / n;
+  };
+  it('a crime mostly costs a heart, an odd act now and then', () => {
+    const c = lost(40, 'steal', { affinity: 2 }), o = lost(40, 'odd', { affinity: 1 });
+    expect(c).toBeGreaterThan(0.5); expect(c).toBeLessThan(0.95);
+    expect(o).toBeGreaterThan(0.1); expect(o).toBeLessThan(0.6);
+  }, 30000);
+  it('a loyal friend minds only crimes, and seldom; contacts and strangers have nothing to lose', () => {
+    const c = lost(40, 'steal', { loyal: true });
+    expect(c).toBeGreaterThan(0.05); expect(c).toBeLessThan(0.5);
+    expect(lost(10, 'odd', { loyal: true })).toBe(0);
+    expect(lost(10, 'steal', { loyal: true, contact: true })).toBe(0);
+    expect(lost(10, 'steal', { affinity: 0 })).toBe(0);
+  }, 30000);
+  it('the mark warns when somebody who likes you is watching', () => {
+    const { s, w } = scene(true), g = CITY[s.d].grid, p = g.spots('b')[0];
+    s.runner.pos = { ...g.nearestWalkable(p) }; w.pos = g.nearestWalkable({ x: s.runner.pos.x + 2, y: s.runner.pos.y }); s.runner.needs.hunger = 30;
+    const loss = () => markOf(s, { kind: 'spot', spot: 'bin', p } as never)!.step.loss;
+    expect(loss()).toBe('People get suspicious');
+    w.affinity = 1; expect(loss()).toBe('The local may like you less');
+  });
+});
+
 describe('swapping looks can be told on (decision 221)', () => {
   it('about one in four strangers describes your new look a while later; a friend never does', () => {
     let told = 0, swaps = 0;

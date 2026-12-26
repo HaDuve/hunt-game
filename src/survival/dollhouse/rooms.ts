@@ -71,7 +71,7 @@ export function furnish(k: Clay, room: Exclude<Room, 'c' | 'home'>, lit: Lit, x:
     k.box(0.62, 0, 0.72, 0.86, 0.1, 0.86, lit(PAL.leaf, 0.62, { r: 0.012 })); k.box(0.61, 0.1, 0.71, 0.87, 0.116, 0.87, lit(blend(PAL.leaf, PAL.cream, 0.3), 0.55)); k.lathe(0.68, 0.79, [[0.026, 0.116], [0.03, 0.15], [0.01, 0.165], [0, 0.16]], lit(PAL.steelLight, 0.45), 8);
   }
 }
-/** The pieces you can use (decision 218), on top of the room's own furniture: a pool of light on the floor in front of each
+/** The pieces you can use (decision 223), on top of the room's own furniture: a pool of light on the floor in front of each
  *  while it works, and a model for those the room didn't have before. */
 export function pieces3(k: Clay, kind: PlaceKind, f: Facing, lit: Lit) {
   const glows = (c: string, glow: string): Paint => ({ c, glow, r: 0.004, foot: 1 });

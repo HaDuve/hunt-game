@@ -9,7 +9,7 @@ describe('balance bot', () => {
     // districts on foot: the other hackers' own dice roll differently, and 48 → 53 when ladders got sparser, decision 181, and 53 → 60 when the one-of-a-kind implants came in, decision 187:
     // seed 53's bot now survives past the last day without reaching the backdoor, and 60 → 62 when cars stuck nose to nose
     // got a full second to squeeze past each other, round 7: seed 60's bot then survives past the last day too,
-    // and 62 → 63 with the rooms' hours and staff, decision 218: seed 62 is caught before it copies a look).
+    // and 62 → 63 with the rooms' hours and staff, decision 223: seed 62 is caught before it copies a look).
     const a = playRun(63), b = playRun(63);
     expect(a.minutes).toBe(b.minutes);
     expect(a.result).not.toBe('timeout');

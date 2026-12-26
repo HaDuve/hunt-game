@@ -114,7 +114,7 @@ export type Frame3D = {
   smoke?: SmokeFx[]; calm?: boolean;
   /** Traffic (decision 188): rebuilt every frame, a few hundred quads at most. */
   vehicles?: VehFrame[];
-  /** The room you are in: which of its pieces still work for you (decision 218). */
+  /** The room you are in: which of its pieces still work for you (decision 223). */
   room?: { x: number; y: number; /** Its front area's cell. */ dx: number; dy: number; lit: number[] } | null;
   /** The dollhouse look (dollhouse/look.ts): people and vans as models instead of `figs` sprites and boxes. */
   people?: Person[]; vans?: Van[]; more?: Extras;
@@ -528,7 +528,7 @@ export class Renderer3D {
           float g = aMat.x + uWet * max(normal.y, 0.0) * 0.35;
           vSpec = g * pow(max(dot(R, uSunDir), 0.0), 3.0) * 1.2;
           if (aOn < 0.0) {
-            // A room or its front (decision 218): lit while it works, dark and dull while it doesn't.
+            // A room or its front (decision 223): lit while it works, dark and dull while it doesn't.
             glowRead(aOn, uHour, uTime, floor(position.xz));
             float e = max(aGlow.r, max(aGlow.g, aGlow.b));
             if (gFront < 0.5 || e > 0.2) vColor *= mix(0.4, 1.0, gL);

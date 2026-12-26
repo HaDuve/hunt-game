@@ -155,6 +155,12 @@ const DEFS: Record<string, ClipDef> = {
     keys: [{ u: 0 }, { u: 1, e: 'out', lean: -0.03, hy: 0.1, fx: 1.4, fy: 3.6, bx: 1.8, by: 3.4 }],
     osc: [['hy', 0.3, 700], ['fx', 0.5, 1900], ['hx', 0.15, 2700]],
   },
+  /** A friend shows you where they saw a hunter: the arm comes up straight and stays there, the head goes with it. */
+  point: {
+    mode: 'idle', ms: 420, upper: true,
+    keys: [{ u: 0 }, { u: 0.3, e: 'out', lean: -0.05, fx: 1.6, fy: 3.4 }, { u: 1, e: 'back', lean: 0.1, hx: 0.4, hy: -0.1, fx: 5.8, fy: -0.7, bx: -0.6, by: 5.4 }],
+    osc: [['fy', 0.25, 620], ['fx', 0.2, 620, 1]],
+  },
   ask: ask(Prop.None),
   askFood: ask(Prop.Food),
   askCup: ask(Prop.Cup),
@@ -362,7 +368,7 @@ const ALIAS: Record<string, string> = {
   tap: 'drink', sink: 'drink', dryer: 'search', nap: 'sleep', bed: 'sleep',
   jack: 'tip', pick: 'search', dealJoker: 'ask', dealMeal: 'askFood', dealShard: 'ask',
   descend: 'climb',
-  // The pieces of a room (decision 218).
+  // The pieces of a room (decision 223).
   snack: 'pickup', bread: 'pickup', trays: 'pickup', jacket: 'search', records: 'search', picklock: 'search', ticket: 'read', play: 'tip', watch: 'sit:cafeIn', crowd: 'sit:library', restroom: 'drink',
   // Traffic: the phone out to hack a parked car (the fake-tip clip).
   alarm: 'tip',

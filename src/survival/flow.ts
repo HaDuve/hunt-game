@@ -8,8 +8,8 @@ import { t } from './i18n';
 import { PIECES, ROOM_SPOTS, type PieceId } from './places';
 import { bare } from './street';
 import {
-  type Action, CUP, DEALS, DURATION, type Deal, NEED_OK, type Npc, SHARE, type SimState, type SpotKind, type SpotOption, type SpotVerb, WARM, FOOD,
-  bagReady, cafeOpen, canAskBig, crimeWitness, cupComing, whoIs, lookName, dealt, givesAgain, grid, hour, huntersHere, inChase, inDanger, liftHolds, locked, loopOrder, opensAt, placeAt, district, loopRisk, mood, noticesLeft, npcInBed, outfitGood,
+  type Action, CUP, DEALS, DURATION, type Deal, FOOD, NEED_OK, type Npc, SHARE, type SimState, type SpotKind, type SpotOption, type SpotVerb, TALK, bagReady, cafeOpen, canAskBig, chatChance, crimeWitness, cupComing,
+  dealt, district, givesAgain, grid, heartsWon, hour, hunterSeen, huntersHere, inChase, inDanger, liftHolds, locked, lookName, loopOrder, loopRisk, mayGossip, mood, noticesLeft, npcInBed, oddAdmirer, opensAt, outfitGood, placeAt, shareChance, whoIs,
   queue, shareable, spotsNear, staffOnPost,
 } from './sim';
 import { type Pos, cellOf, dist } from './world';
@@ -34,7 +34,18 @@ export type Step = {
   /** What it does in the sim; null for a shout, which is only heard. */
   action: Action | null;
 };
-export type Mark = { step: Step; /** Steps still to come after it. */ left: number; /** Under way: 0 on the way there, then 0..1. */ progress: number | null };
+export type Mark = { step: Step; /** Steps still to come after it. */ left: number; /** Under way: 0 on the way there, then 0..1. */ progress: number | null; /** Taken, and you are still walking up to it. */ going?: boolean };
+/** Where a chat stands and what staying in it is worth, for the mark. */
+export type ChatNow = {
+  /** 0 to 3: stranger, warm, friend, loyal. */
+  hearts: number; stage: string;
+  /** What the next bubble may bring, and its chance; `spent`: talking on brings nothing more. */
+  next: string; spent: boolean;
+  /** How close they are to walking off ('' when they never will); `last`: the next no ends it. */
+  risk: string; last: boolean;
+  /** The chat runs on right now, and how far off the next bubble is (0..1). */
+  on: boolean; beat: number;
+};
 
 export const thingKey = (x: Thing) => (x.kind !== 'spot' ? `${x.kind}:${x.id}`
   : `${x.spot}:${x.ref?.dest ?? (x.spot === 'part' ? '' : `${cellOf(x.ref?.p ?? x.p).x},${cellOf(x.ref?.p ?? x.p).y}`)}${x.ref?.piece ? `/${x.ref.piece}` : ''}`);
@@ -43,6 +54,8 @@ export const thingPos = (s: SimState, x: Thing): Pos | null => (x.kind === 'npc'
 const step = (id: string, icon: string, word: string, gain: string, loss: string, seen: Seen, action: Action | null, more: Partial<Step> = {}): Step => ({ id, icon, word, gain, loss, seen, action, ...more });
 /** What a crime costs right here: who is watching, by name. Read off the same rule that raises the alarm (sim.ts `crime`). */
 const crimeLoss = (s: SimState) => { const w = crimeWitness(s); return w ? t('Crime: {0} calls hunters', whoIs(w, true)) : t('Crime: nobody sees you'); };
+/** What looking odd costs right here: a friend who is watching, or just some looks. */
+const oddLoss = (s: SimState) => { const w = oddAdmirer(s); return w ? t('{0} may like you less', whoIs(w)) : t('People get suspicious'); };
 const fills = (s: SimState, need: 'thirst' | 'hunger' | 'energy', by: number): Preview => ({ need, to: Math.min(100, s.runner.needs[need] + by) });
 /** What a night's rest shows on the energy bar. */
 const SLEEPS = 40;
@@ -66,10 +79,45 @@ export function markOf(s: SimState, x: Thing): Mark | null {
   // A one-off step under way keeps its place while the ring fills.
   if (f && a && a.kind !== 'walk') {
     const now = all(s, x, f.danger, f.done.slice(0, -1), true).find((q) => q.id === f.done[f.done.length - 1]);
-    if (now && !(now.runs && !now.big && r.current)) return { step: now, left: stepsOf(s, x).length, progress: r.current ? Math.min(1, Math.max(0, 1 - r.current.left / (r.current.of || DURATION[a.verb] || 1))) : 0 };
+    if (now && !(now.runs && !now.big && r.current)) return { step: now, left: stepsOf(s, x).length, progress: r.current ? Math.min(1, Math.max(0, 1 - r.current.left / (r.current.of || DURATION[a.verb] || 1))) : 0, ...(r.current ? {} : { going: true }) };
   }
   const l = stepsOf(s, x);
   return l.length ? { step: l[0], left: l.length - 1, progress: null } : null;
+}
+/** What talking on with them may bring, in the words of the street: a consequence, never a number. */
+function mayBring(s: SimState, n: Npc): string {
+  const h = n.loyal ? 3 : Math.min(3, Math.max(0, n.affinity)), to = Math.min(3, h + heartsWon(s)), night = hour(s.t) >= 20 || hour(s.t) < 6;
+  if (h === 3) return mayGossip(s, n) ? t('May know of a shard') : hunterSeen(s, n) ? t('May spot a hunter') : t('Told you everything');
+  if (to === 3) return t('Lies to hunters for you');
+  if (to === 1) return chatChance(s, n) < 0.6 ? t('Might share lunch') : t('Will share lunch');
+  if (!n.staff && (n.bigAt ?? 0) <= s.t && night && n.stock.couch > 0) return t('May offer a couch');
+  if (!n.staff && (n.bigAt ?? 0) <= s.t && !night && n.role !== 'cleaner') return t('May give you a ride');
+  return t('May become a friend');
+}
+/** The conversation you are in with this person: its stage, what the next bubble may win and what a no costs. */
+export function chatNow(s: SimState, x: Thing): ChatNow | null {
+  const n = x.kind === 'npc' ? s.npcs[x.id] : null, tk = s.talk;
+  if (!n || !tk || tk.npc !== n.id) return null;
+  const names = [t('Stranger'), t('Warm'), t('Friend'), t('Loyal')], h = n.loyal ? 3 : Math.min(3, Math.max(0, n.affinity));
+  const spent = h === 3 && !mayGossip(s, n) && !hunterSeen(s, n), sure = h === 3 || chatChance(s, n) >= 1;
+  return {
+    hearts: h, stage: names[h], spent, next: mayBring(s, n),
+    risk: sure ? '' : tk.patience > 2 ? t('May lose interest') : tk.patience > 1 ? t('Checks the time') : t('About to walk off'), last: !sure && tk.patience <= 1,
+    on: !!tk.on, beat: tk.on ? Math.min(1, Math.max(0, (s.t - tk.last) / TALK.every)) : 0,
+  };
+}
+/** Walked up and saying hello: the first bubble is on its way, and nothing else can be asked for yet. */
+export function helloMark(s: SimState, x: Thing): Mark | null {
+  const c = s.runner.current;
+  if (x.kind !== 'npc' || c?.action.kind !== 'npc' || c.action.verb !== 'chat' || c.action.npc !== x.id) return null;
+  return { step: chatting(), left: 0, progress: Math.min(1, Math.max(0, 1 - c.left / (c.of || DURATION.chat))) };
+}
+const chatting = () => step('talking', 'chat', t('Chatting'), '', '', 'cover', null, { runs: true });
+/** A chat that runs on with no next step to take: the mark stays and says so. A tap does nothing; walking off ends it. */
+export function talkMark(s: SimState, x: Thing): Mark | null {
+  const c = chatNow(s, x);
+  if (!c?.on || inChase(s)) return null;
+  return { step: chatting(), left: 0, progress: c.beat };
 }
 /** Take the next step. Returns it, or null when there is none (or a one-off is still under way). */
 export function takeStep(s: SimState, x: Thing): Step | null {
@@ -124,22 +172,23 @@ function person(s: SimState, n: Npc, done: string[], running: boolean): Step[] {
   if (m === 'hostile' || (n.snubUntil > s.t && !running)) return [];
   const talking = s.talk?.npc === n.id, cold = m === 'busy' || m === 'suspicious';
   if (running || (bagReady(s, n) && !outfitGood(s))) out.push(step('bag', 'shirt', t('Swap look'), t('Get a new outfit'), n.loyal ? t('{0} may say no', who) : t('{0} may tell hunters', who), 'neutral', act('bag')));
-  const gain = n.loyal ? t('Maybe a rumour') : t('Maybe a friend'), loss = n.loyal ? '' : t('They may tire of you');
+  const now = talking ? chatNow(s, { kind: 'npc', id: n.id }) : null;
+  const gain = now ? now.next : mayBring(s, n), loss = now ? now.risk : n.loyal ? '' : t('May brush you off');
   // The talk has gone quiet: it starts over.
   const lapsed = done.includes('chat') && !talking && !s.runner.queue.length;
-  out.push(cold && !talking ? step('chat', 'chat', t('Chat'), t('{0}% they warm up', Math.round(WARM.odds * 100)), t('Most walk off'), 'cover', act('chat'), { runs: true })
+  out.push(cold && !talking ? step('chat', 'chat', t('Chat'), t('May spare a minute'), m === 'busy' ? t('In a hurry') : s.wanted >= 1 ? t('Could call the corp') : t('Does not trust you'), 'cover', act('chat'), { runs: true })
     : step(lapsed ? 'again' : 'chat', 'chat', t('Chat'), gain, loss, 'cover', act('chat'), { runs: true }));
   if (!running && lapsed) return out;
   const friend = m === 'friendly' || m === 'loyal', can = shareable(s, n);
   if (running || (can.length && givesAgain(s, n) && !cold)) {
-    out.push(step('share', (friend && can.includes('food')) || !can.includes('water') ? 'food' : 'water', t('Share'), can.length === 1 ? (can[0] === 'food' ? t('Food') : t('Water')) : friend ? t('Food, maybe water') : t('Water, maybe food'), friend ? '' : t('They may say no'), 'cover', act('share'),
+    out.push(step('share', (friend && can.includes('food')) || !can.includes('water') ? 'food' : 'water', t('Share'), can.length === 1 ? (can[0] === 'food' ? t('Splits lunch with you') : t('Hands you a bottle')) : friend ? t('Lunch, maybe a drink') : t('A drink, maybe lunch'), shareChance(s, n) >= 1 ? '' : n.affinity >= 1 ? t('May be hungry too') : t('Will likely refuse'), 'cover', act('share'),
       { preview: friend && can.includes('food') || !can.includes('water') ? fills(s, 'hunger', SHARE.food) : fills(s, 'thirst', SHARE.water) }));
   }
   const couch = canAskBig(s, n, 'couch'), lift = canAskBig(s, n, 'lift');
   // Not close enough yet for the big favour: talk on after they shared.
   if (running || (done.includes('share') && !couch && !lift && !n.loyal)) out.push(step('on', 'chat', t('Chat on'), gain, loss, 'cover', act('chat'), { runs: true }));
-  if (running || couch) out.push(step('couch', 'couch', t('Couch'), t('Safe sleep till morning'), t('Chat ends'), 'neutral', act('couch'), { big: true, preview: { need: 'energy', to: 100 } }));
-  if (running || lift) out.push(step('lift', 'car', t('Lift'), s.pin == null ? t('Ride to your pin') : t('Ride to {0}', CITY[s.pin].name), t('Chat ends'), 'neutral', act('lift'), { big: true }));
+  if (running || couch) out.push(step('couch', 'couch', t('Couch'), t('Safe sleep till morning'), t('A hunter ruins it'), 'neutral', act('couch'), { big: true, preview: { need: 'energy', to: 100 } }));
+  if (running || lift) out.push(step('lift', 'car', t('Lift'), s.pin == null ? t('A ride across town') : t('A ride to {0}', CITY[s.pin].name), t('A hunter ruins it'), 'neutral', act('lift'), { big: true }));
   return out;
 }
 
@@ -148,7 +197,7 @@ const soup = (s: SimState, a: Action): Step => step('soup', 'soup', t('Soup'), t
 
 /** In danger these come first; everything else keeps its place. */
 const FIRST: Record<string, string[]> = { bin: ['hide', 'dig'], shop: ['browse'], cafeIn: ['restroom', 'crowd'], laundry: ['dryer'], library: ['crowd', 'read'], shelter: ['bed'] };
-/** What the mark starts on in one: whatever you need most (decision 218). In danger that is what
+/** What the mark starts on in one: whatever you need most (decision 223). In danger that is what
  *  hides or changes you, else water, food, clothes, sleep, and then the rest. */
 const WANTS = [['drink', 'restroom'], ['soup', 'leftovers', 'bread', 'snack', 'trays'], ['dryer', 'swap'], ['bed'], ['records'], ['papers', 'ticket', 'jacket', 'play', 'jack']];
 export function wantRank(s: SimState, { id, preview }: Pick<Step, 'id' | 'preview'>): number {
@@ -177,7 +226,7 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
   const add = (a: Action | null, f: (a: Action) => Step, when = true) => { if (a && (when || running)) out.push(f(a)); };
   const drink = (verb: SpotVerb) => add(o(verb), (a) => step('drink', x.spot === 'fountain' ? 'fountain' : 'tapwater', t('Drink'), t('Quench your thirst'), '', 'neutral', a, { preview: { need: 'thirst', to: 100 } }), need.thirst < NEED_OK);
   const sleepy = need.energy < NEED_OK;
-  const doze = (verb: 'sleep' | 'nap') => add(o(verb), (a) => step(verb, 'zzz', verb === 'nap' ? t('Nap') : t('Sleep'), t('Get some rest'), verb === 'nap' ? t('You won’t see hunters come') : t('People get suspicious'), verb === 'nap' ? 'neutral' : 'odd', a, { runs: true, big: true, preview: fills(s, 'energy', SLEEPS) }), sleepy);
+  const doze = (verb: 'sleep' | 'nap') => add(o(verb), (a) => step(verb, 'zzz', verb === 'nap' ? t('Nap') : t('Sleep'), t('Get some rest'), verb === 'nap' ? t('You won’t see hunters come') : oddLoss(s), verb === 'nap' ? 'neutral' : 'odd', a, { runs: true, big: true, preview: fills(s, 'energy', SLEEPS) }), sleepy);
   const passFor = () => t('Hunters see {0}', lookName(r.look));
   const rest = (id: string, verb: SpotVerb, icon: string, word: string) => {
     const a = part ? ({ kind: 'spot', ...part } as Action) : o(verb);
@@ -193,7 +242,7 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
     out.push(step('jack', 'terminal', t('Jack in'), t('Maybe learn where a shard is'), crimeLoss(s), 'crime', at(1), { big: true }),
       step('stay', 'hack', t('Stay in'), t('Get loot'), crimeLoss(s), 'crime', at(2)), step('finish', 'terminal', t('Finish'), t('Get full XP'), t('Crime: hunters locate you in 6 min'), 'crime', at(3), { big: true }));
   };
-  // A closed place (decision 218): its hatch, if it has one, and its lock. With hunters on your heels it only says so.
+  // A closed place (decision 223): its hatch, if it has one, and its lock. With hunters on your heels it only says so.
   const c = ROOM_SPOTS.has(x.spot) ? mine.find((q) => q.verb === 'picklock') : null;
   if (c && !running) {
     const room = cellOf(spotAt), at = placeAt(district(s), room) && locked(s, room) ? opensAt(s, room) : '';
@@ -208,8 +257,8 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
     case 'fountain': drink('drink'); break;
     case 'bin': {
       const inside = r.hiding, dig = near.find((q) => q.verb === 'search'), hungry = need.hunger < NEED_OK;
-      if (!inside) add(o('search'), (a) => step('search', 'bin', t('Search'), t('Maybe find food'), t('People get suspicious'), 'odd', a, { preview: fills(s, 'hunger', 25) }), hungry);
-      if (!inside || running) add(o('hide'), (a) => step('hide', 'hide', t('Hide'), t('Hunters can’t see you'), t('People get suspicious'), 'odd', a, { runs: true, big: true }));
+      if (!inside) add(o('search'), (a) => step('search', 'bin', t('Search'), t('Maybe find food'), oddLoss(s), 'odd', a, { preview: fills(s, 'hunger', 25) }), hungry);
+      if (!inside || running) add(o('hide'), (a) => step('hide', 'hide', t('Hide'), t('Hunters can’t see you'), oddLoss(s), 'odd', a, { runs: true, big: true }));
       if (dig && !dig.wait || running) add(dig ? { kind: 'spot', ...dig } : null, (a) => step('dig', 'bin', t('Search on'), t('Maybe find food'), t('It may make you sick'), 'neutral', a, { preview: fills(s, 'hunger', 25) }), hungry && (inside || !done.includes('hide')));
       break;
     }
@@ -225,7 +274,7 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
         if (l && (running || need.hunger < NEED_OK)) out.push(leftovers(s, l as unknown as SpotOption));
       }
       add(o('bread'), (a) => step('bread', 'croissant', t('Ask for bread'), t('The barista gives you bread'), '', 'neutral', a, { preview: fills(s, 'hunger', FOOD.bread) }), need.hunger < NEED_OK);
-      add(o('trays'), (a) => step('trays', 'food', t('Clear a tray'), t('Eat what is left'), t('People get suspicious'), 'odd', a, { preview: fills(s, 'hunger', FOOD.trays) }), need.hunger < NEED_OK);
+      add(o('trays'), (a) => step('trays', 'food', t('Clear a tray'), t('Eat what is left'), oddLoss(s), 'odd', a, { preview: fills(s, 'hunger', FOOD.trays) }), need.hunger < NEED_OK);
       add(o('jacket'), (a) => step('jacket', 'jacket', t('Check the jacket'), t('Get loot'), crimeLoss(s), 'crime', a, { big: true }));
       crowd();
       add(o('watch'), (a) => step('watch', 'eye', t('Window seat'), t('See hunters on the street'), t('They see you up close'), 'cover', a, { runs: true }));
@@ -265,18 +314,18 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
       break;
     }
     case 'board': add(o('read'), (a) => step('board', 'board', t('Read'), t('Learn where a shard is'), '', 'neutral', a), noticesLeft(s, false, x.p)); break;
-    case 'clothes': add(o('swap'), (a) => step('swap', 'shirt', t('Change'), t('Get a new outfit'), t('People get suspicious'), 'odd', a), !outfitGood(s)); break;
+    case 'clothes': add(o('swap'), (a) => step('swap', 'shirt', t('Change'), t('Get a new outfit'), oddLoss(s), 'odd', a), !outfitGood(s)); break;
     case 'bags': add(o('take'), stealStep(s), !outfitGood(s)); break;
     case 'clue': add(o('pickup'), (a) => step('take', 'shard', t('Take'), bare(s) ? t('Get the shard') : t('Get the shard and a hack'), '', 'neutral', a)); break;
     case 'subway': add(o('go'), (a) => step('board', 'metro', t('Board'), t('Escape to {0}', CITY[loopOrder(s)[0]]?.name ?? ''), free ? '' : crimeLoss(s), free ? 'neutral' : 'crime', a, { runs: true, big: true })); break;
     case 'van': add(o('go'), (a) => step('van', 'van', t('Hide inside'), t('Escape the district'), free ? '' : crimeLoss(s), free ? 'neutral' : 'crime', a, { runs: true, big: true })); break;
     case 'traffic': add(o('alarm'), (a) => step('alarm', 'uplink', t('Set off alarm'), t('People look at the car'), t('Hunters come to look'), 'neutral', a)); break;
     case 'ladder': {
-      add(o('climb'), (a) => step('climb', 'ladder', t('Climb'), t('Get away over the roofs'), t('People get suspicious'), 'odd', a));
+      add(o('climb'), (a) => step('climb', 'ladder', t('Climb'), t('Get away over the roofs'), oddLoss(s), 'odd', a));
       add(o('descend'), (a) => step('down', 'ladder', t('Climb down'), t('Get back to the street'), '', 'neutral', a));
       break;
     }
-    case 'cable': add(o('ride'), (a) => step('ride', 'zip', t('Ride'), t('Cross the street fast'), t('People get suspicious'), 'odd', a)); break;
+    case 'cable': add(o('ride'), (a) => step('ride', 'zip', t('Ride'), t('Cross the street fast'), oddLoss(s), 'odd', a)); break;
     case 'part': if (part) add({ kind: 'spot', ...part }, (a) => step('part', 'mask', t('Play your part'), passFor(), '', 'cover', a, { runs: true })); break;
   }
   const first = danger && !running ? FIRST[x.spot] ?? [] : [], chase = inChase(s) && !running;

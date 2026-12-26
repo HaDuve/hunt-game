@@ -40,7 +40,7 @@ const act = (s: SimState, c: Pos, verb: SpotVerb): Extract<Action, { kind: 'spot
 const use = (s: SimState, c: Pos, verb: SpotVerb, min = 25) => { const a = act(s, c, verb); expect(a, verb).toBeTruthy(); queue(s, a!); run(s, min); };
 const inside = (s: SimState, c: Pos) => { s.runner.pos = CITY[s.d].grid.nearestWalkable(centre(c)); s.runner.path = []; };
 
-describe('places (decision 218)', () => {
+describe('places (decision 223)', () => {
   const KEYS: DistrictKey[][] = [['oldtown', 'downtown', 'harbor', 'riverside'], ['market', 'campus', 'station', 'yards'], ['suburbs', 'strip', 'civic', 'underpass']];
   it('has three pieces at most in a room, each with a free place to use it from that you can walk to from the street', () => {
     for (const p of Object.values(PLACES)) expect(p.pieces.length).toBeLessThanOrEqual(3);

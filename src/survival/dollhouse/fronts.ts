@@ -1,4 +1,4 @@
-// The front area of every place, between its door to the street and its room (decision 218), furnished for what the place is,
+// The front area of every place, between its door to the street and its room (decision 223), furnished for what the place is,
 // and the two rooms that use both cells as one: the dance floor and the lecture hall. Everything is measured along the way to
 // the street (places.ts `turn`), so one plan fits both ways a door can face. What is solid here is in places.ts FITS.
 import { blend } from '../neon';

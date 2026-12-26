@@ -122,9 +122,9 @@ export const LIMIT = {
   /** A restroom's door gets a knock after this long; standing at a magazine rack is over after this long. */
   restroomMax: 20, magazinesMax: 15,
 };
-/** What the pieces of a room feed you (decision 218). */
+/** What the pieces of a room feed you (decision 223). */
 export const FOOD = { snack: 20, trays: 25, bread: 35 };
-/** Closed places (decision 218). `grace`: minutes to leave once they close; stay longer and you are locked in. `alarm`:
+/** Closed places (decision 223). `grace`: minutes to leave once they close; stay longer and you are locked in. `alarm`:
  *  minutes in a closed place before a hunter comes to look. `ajar`: a hunter this close (tiles) to a door you picked looks
  *  inside, once. `window`: how close to the glass a hunter sees you in the window seat. */
 export const CLOSED = { grace: 10, alarm: 60, ajar: 7, window: 8 };
@@ -172,9 +172,16 @@ export const CHAT_ANNOY: Record<Mood, number> = { friendly: 0.12, neutral: 0.22,
 /** Someone busy or suspicious: the chance they warm up, and for how long they then act like anyone else (game minutes). */
 export const WARM = { odds: 0.15, lasts: 240 };
 /** Sharing (one thing per chat): the chance it is the thing they give first (water from a stranger, food from a friend),
- *  how often a stranger agrees (friends always do), and the game minutes before the same person shares, hosts or drives
- *  again (`retry` after a no). */
-export const SHARE = { first: 0.7, yes: { neutral: 0.65, tired: 0.5 } as Partial<Record<Mood, number>>, again: 240, retry: 60, food: 45, water: 70 };
+ *  how often a stranger and somebody you warmed up agree (friends always do), and the game minutes before the same
+ *  person shares again (`retry` after a no). */
+export const SHARE = { first: 0.7, yes: { stranger: 0.15, warm: 0.65 }, again: 240, retry: 60, food: 45, water: 70 };
+/** A couch or a ride is strong: the same person does it once in this many game minutes. */
+export const BIG_AGAIN = 480;
+/** How long somebody stays hostile (game minutes). */
+export const HOSTILE_MINUTES = 480;
+/** A loyal friend keeps an eye out: the chance a line of the chat tells you which way the nearest hunter is, how long the
+ *  same person then has nothing new to say about it, and how long they point (game minutes). */
+export const LOOKOUT = { odds: 0.35, again: 60, points: 10 };
 /** Hearts a couch or a lift takes. */
 export const FRIEND = 2;
 /** People out with a laundry bag (laundry.ts): how often they let you swap a look, how long till they carry one again
@@ -335,6 +342,10 @@ export type Npc = Mover & {
   favourAt?: number;
   /** They hosted or drove you: not again before this. */
   bigAt?: number;
+  /** Loyal: when they can next tell you where they saw a hunter. */
+  lookoutAt?: number;
+  /** When something odd or criminal you do can next cost you a heart with them (SHAME). */
+  shamedAt?: number;
   /** Their washday (laundry.ts), and when they would swap a look out of their bag (again). */
   laundry?: Washday; bagUntil?: number;
   /** The day a chat with them last paid XP (once a day each). */
@@ -488,7 +499,9 @@ export type SimState = {
   talk: null | { npc: number; patience: number; last: number; /** Patience they started with. */ max?: number;
     /** Chatting now: bubbles keep coming until you do something else. `cold`: they were busy or suspicious, the first one
      *  decides. `checked`: a hunter already let this chat pass once. */
-    on?: boolean; cold?: boolean; checked?: boolean };
+    on?: boolean; cold?: boolean; checked?: boolean;
+    /** They are pointing at where they saw a hunter, until then. */
+    point?: { at: Pos; until: number } };
   /** The flow you are in (flow.ts): which thing, the steps you took on it, and whether it began in danger. */
   flow?: { key: string; done: string[]; danger: boolean; at: Pos } | null;
   /** Danger as you can see it (decision 209): since when a hunter's sign is up in your sight, and until when it counts. */
@@ -774,7 +787,7 @@ const postOf = (g: Grid, c: Pos, job: Exclude<Job, 'server'>): Pos => {
   const own = PLACES[g.places?.get(c.y * g.CW + c.x) ?? 'shop'].post, f = doorFacing(g.rows, c.x, c.y), [x, y] = own && f ? turn(own[0], own[1], f) : POST[job];
   return g.nearestWalkable({ x: Math.floor((c.x + x) * SCALE), y: Math.floor((c.y + y) * SCALE) });
 };
-/** Every shop, laundromat, library and shelter is run by one of the residents (decision 218): nobody is added to the crowd,
+/** Every shop, laundromat, library and shelter is run by one of the residents (decision 223): nobody is added to the crowd,
  *  and no dice of the run's own are used. */
 function staffRooms(s: SimState, d: number, all: Npc[]) {
   const g = CITY[d].grid, free = all.filter((n) => !n.staff);
@@ -1353,7 +1366,7 @@ export function roomInReach(g: Grid, room: Pos, p: Pos): boolean {
   if (!d || !f) return false;
   return (c.x === d.x && c.y === d.y) || (c.x === d.x + f[0] && c.y === d.y + f[1]);
 }
-// ---------- rooms (decision 218) ----------
+// ---------- rooms (decision 223) ----------
 /** What the room at cell `c` is, or null where there is no room. */
 export function placeAt(d: District, c: Pos): PlaceKind | null {
   const cell = d.grid.rows[c.y]?.[c.x] as Cell | undefined;
@@ -1663,14 +1676,36 @@ function catchScene(s: SimState): CatchScene {
 }
 /** Who your outfit makes you look like, as a toast reads it. */
 export const lookName = (l: string) => ({ worker: t('an office worker'), cleaner: t('a street cleaner'), visitor: t('a tourist'), local: t('a local'), hacker: t('a hacker') } as Record<string, string>)[l] ?? l;
-function witnessOOC(s: SimState, minutes = 30, what = N_('doing something odd')) {
+function witnessOOC(s: SimState, minutes = 30, what = N_('doing something odd'), illegal = false) {
   const r = s.runner, g = grid(s);
   if (s.perks.includes('streetsmarts')) minutes = Math.round(minutes * 0.67);
   minutes = Math.round(minutes * (1 - skill(s, 'quick')));
   r.oocUntil = Math.max(r.oocUntil, s.t + minutes);
   r.oocWhat = what;
   for (const n of s.npcs) if (!npcInBed(s, n) && !gawking(s, n) && dist(n.pos, r.pos) < 20 && eyesOn(s, n.pos)) n.suspiciousUntil = s.t + 180;
+  thinkLess(s, illegal);
   react(s, REACT[what] ?? REACT.odd);
+}
+/** What people who like you make of it when they see you do something odd or break the law (decision 222): the chance it
+ *  costs you a heart with them, and the game minutes before the same person can think less of you again. A loyal friend
+ *  shrugs off anything odd, but a crime can cost you their loyalty. Contacts are crew: nothing shocks them. */
+export const SHAME = { odd: 0.35, crime: 0.75, loyal: 0.25, again: 60 };
+/** Who sees what you do right now and may like you less for it, nearest first. */
+const admirers = (s: SimState, illegal: boolean) => s.npcs.filter((n) => !n.contact && (n.loyal ? illegal : n.affinity > 0) && (n.shamedAt ?? 0) <= s.t && !npcInBed(s, n) && !gawking(s, n) && dist(n.pos, s.runner.pos) < 20 && eyesOn(s, n.pos))
+  .sort((a, b) => dist(a.pos, s.runner.pos) - dist(b.pos, s.runner.pos));
+/** The one an odd step here and now may cost you a heart with, or null. */
+export const oddAdmirer = (s: SimState): Npc | null => (runnerHidden(s) ? null : admirers(s, false)[0] ?? null);
+function thinkLess(s: SimState, illegal: boolean) {
+  let said = false;
+  for (const n of admirers(s, illegal)) {
+    n.shamedAt = s.t + SHAME.again;
+    if (rand(s) >= (n.loyal ? SHAME.loyal : illegal ? SHAME.crime : SHAME.odd)) continue;
+    n.affinity = (n.loyal ? 3 : Math.min(3, n.affinity)) - 1; n.loyal = false;
+    // The nearest one says so; that is the street's reaction for now.
+    if (said) continue;
+    said = true; s.reactAt = s.t;
+    toast(s, t('💔 {0} likes you less now.', whoIs(n)), n.pos, { kind: 'npc', id: n.id }, illegal ? pick(s, [t('I thought better of you.'), t('A criminal? You?')]) : pick(s, [t('What is wrong with you?'), t('And I liked you…')]));
+  }
 }
 /** Who is close enough to see what you do right now and would tell on you, nearest first. A friend looks away. */
 const onlookers = (s: SimState) => s.npcs.filter((n) => !npcInBed(s, n) && !gawking(s, n) && !n.loyal && dist(n.pos, s.runner.pos) < 20 && eyesOn(s, n.pos)).sort((a, b) => dist(a.pos, s.runner.pos) - dist(b.pos, s.runner.pos));
@@ -1687,7 +1722,7 @@ export const whoIs = (n: Npc, mid = false): string => {
  *  isn't after you already comes to the spot, and unless you get out of the witness's sight they describe you on the phone. */
 function crime(s: SimState, minutes: number, what: string) {
   const w = crimeWitness(s), r = s.runner;
-  witnessOOC(s, minutes, what);
+  witnessOOC(s, minutes, what, true);
   if (!w || s.t - (s.crimeAt ?? -1e9) < CALL.crime) return;
   s.crimeAt = s.t;
   const h = huntersHere(s).filter((x) => x.mode !== 'chase').sort((a, b) => dist(a.pos, r.pos) - dist(b.pos, r.pos))[0];
@@ -2556,7 +2591,7 @@ function finishInner(s: SimState, a: Action) {
   s.talk.last = s.t;
   if (a.verb === 'share') { share(s, n, m); return; }
   if (!canAskBig(s, n, a.verb)) { toast(s, t('{0} They said no.', icon), n.pos, who, t('Sorry, no.')); return; }
-  n.bigAt = s.t + SHARE.again;
+  n.bigAt = s.t + BIG_AGAIN;
   if (a.verb === 'couch') n.stock.couch--;
   favour(n, a.verb);
   s.talk = null;
@@ -2596,16 +2631,47 @@ function startChat(s: SimState, n: Npc, m: Mood) {
   s.talk = { npc: n.id, patience: p, max: p, last: s.t, on: true, ...(m === 'busy' || m === 'suspicious' ? { cold: true } : {}) };
   chatBubble(s);
 }
+/** What helps small talk land, on top of the mood: your charm, and what you run. */
+const chatLift = (s: SimState) => skill(s, 'charm') + (buffOn(s, 'silver') ? JOKER_FX.silver.odds : 0) + (implant(s, 'kingpin') ? IMPLANT_FX.kingpin.odds : 0);
+const landOdds = (s: SimState, m: Mood) => (ODDS.chat[m] > 0 ? ODDS.chat[m] + chatLift(s) : 0);
+const talksEasy = (s: SimState, m: Mood) => hasSet(s, 'talker', 4) && (m === 'friendly' || m === 'neutral');
+/** Hearts one bubble that lands wins you. */
+export const heartsWon = (s: SimState) => (implant(s, 'mirrorn') ? 2 : 1);
+/** The chance (0..1) that the next bubble with them wins a heart: the mark shows it. */
+export function chatChance(s: SimState, n: Npc): number {
+  if (implant(s, 'hypno')) return 1;
+  const m = mood(s, n);
+  return (talksEasy(s, m) ? 1 : Math.min(1, landOdds(s, m))) * (buffOn(s, 'coffee') ? 1 : 1 - CHAT_ANNOY[m]);
+}
+/** The hunter a loyal friend can tell you about: the nearest one in the district, unless they told you a moment ago. */
+export function hunterSeen(s: SimState, n: Npc): Hunter | null {
+  if (!n.loyal || (n.lookoutAt ?? 0) > s.t) return null;
+  return huntersHere(s).reduce<Hunter | null>((a, h) => (!a || dist(h.pos, n.pos) < dist(a.pos, n.pos) ? h : a), null);
+}
+/** Which way `b` lies from `a`, as the city map has it: north is up (-y). */
+export function compass(a: Pos, b: Pos): string {
+  const names = [t('east'), t('south-east'), t('south'), t('south-west'), t('west'), t('north-west'), t('north'), t('north-east')];
+  return names[(Math.round(Math.atan2(b.y - a.y, b.x - a.x) / (Math.PI / 4)) + 8) % 8];
+}
+/** They point at where they saw a hunter, and say which way. */
+function tellHunter(s: SimState, n: Npc) {
+  const h = hunterSeen(s, n)!, way = compass(n.pos, h.pos);
+  n.lookoutAt = s.t + LOOKOUT.again;
+  s.talk!.point = { at: { ...h.pos }, until: s.t + LOOKOUT.points };
+  toast(s, t('👀 A friend saw a hunter to the {0}.', way), n.pos, { kind: 'npc', id: n.id }, pick(s, [t('Saw a hunter that way, to the {0}.', way), t('Careful. One of them went {0}.', way), t('See there? A hunter, {0} of here.', way)]));
+}
+/** They may still have a rumour for you. */
+export const mayGossip = (s: SimState, n: Npc) => !n.tipped && s.clues.some((q) => !q.known);
 /** One bubble of the chat you are in, with today's luck and risk. */
 function chatBubble(s: SimState) {
   const tk = s.talk!, n = s.npcs[tk.npc], m = mood(s, n), who = { kind: 'npc' as const, id: n.id }, icon = MOOD_ICON[m];
   tk.last = s.t; n.memory = { at: { ...s.runner.pos }, t: s.t };
-  const lift = skill(s, 'charm') + (buffOn(s, 'silver') ? JOKER_FX.silver.odds : 0) + (implant(s, 'kingpin') ? IMPLANT_FX.kingpin.odds : 0), hyp = implant(s, 'hypno');
+  const hyp = implant(s, 'hypno');
   const cold = () => { n.snubUntil = s.t + SNUB_MINUTES; endTalk(s); };
   if (tk.cold) {
     // Busy or suspicious: the first bubble decides whether they warm up at all.
-    if (!hyp && rand(s) >= WARM.odds + lift) {
-      if (m === 'suspicious' && s.wanted >= 1) n.hostileUntil = s.t + SNUB_MINUTES;
+    if (!hyp && rand(s) >= WARM.odds + chatLift(s)) {
+      if (m === 'suspicious' && s.wanted >= 1) n.hostileUntil = s.t + HOSTILE_MINUTES;
       cold();
       toast(s, t('⏳ They have no time for you.'), n.pos, who, pick(s, [t('Not now, sorry.'), t('I\'m busy.'), t('Do I know you?')]));
       return;
@@ -2615,7 +2681,7 @@ function chatBubble(s: SimState) {
     toast(s, t('🙂 They warm up to you.'), n.pos, who, t('Oh, go on then. What is it?'));
     return;
   }
-  const yes = hyp || rand(s) < (ODDS.chat[m] > 0 ? ODDS.chat[m] + lift : 0) || (hasSet(s, 'talker', 4) && (m === 'friendly' || m === 'neutral'));
+  const yes = hyp || rand(s) < landOdds(s, m) || talksEasy(s, m);
   const annoyed = yes && !buffOn(s, 'coffee') && !hyp && rand(s) < CHAT_ANNOY[m];
   if (!yes || annoyed) {
     if (--tk.patience > 0) { toast(s, '', n.pos, who, pick(s, [t('Mm-hm…'), t('You talk a lot, huh.'), t('Right. Anyway…')])); return; }
@@ -2626,7 +2692,7 @@ function chatBubble(s: SimState) {
     return;
   }
   const was = n.affinity;
-  n.affinity += implant(s, 'mirrorn') ? 2 : 1;
+  n.affinity += heartsWon(s);
   // The person pays, not the bubble.
   if (n.xpDay !== dayOf(s.t)) { n.xpDay = dayOf(s.t); earn(s, 'chat', n.pos); bump(s, 'chat'); }
   if (was < 2 && n.affinity >= 2) { earn(s, 'friend', n.pos); bump(s, 'friend'); }
@@ -2636,8 +2702,9 @@ function chatBubble(s: SimState) {
     toast(s, t('😍 They really like you now. They won’t talk to hunters.'), n.pos, who, t('You’re alright, you know?'));
     return;
   }
+  if (n.loyal && hunterSeen(s, n) && rand(s) < LOOKOUT.odds) { tellHunter(s, n); return; }
   // Small talk turns up gossip now and then: once per person, and a contact from an earlier run always has some.
-  const c = !n.tipped && s.clues.some((q) => !q.known) && (n.contact || rand(s) < (n.affinity >= 2 ? RUMOUR.friend : RUMOUR.chat) * (1 + skill(s, 'gossip'))) ? hearRumour(s) : null;
+  const c = mayGossip(s, n) && (n.contact || rand(s) < (n.affinity >= 2 ? RUMOUR.friend : RUMOUR.chat) * (1 + skill(s, 'gossip'))) ? hearRumour(s) : null;
   if (c) { n.tipped = true; favour(n, 'tips'); toast(s, t('💬 A rumour: a 📶 shard signal {0}.', whereRumour(s, c)), n.pos, who, rumourLine(s, c)); }
   else toast(s, was < 2 && n.affinity >= 2 ? t('{0} A friend.', icon) : '', n.pos, who, pick(s, [t('Ha, good one!'), t('Nice talking to you.'), t('Lovely day, huh?'), t('So, what brings you here?')]));
 }
@@ -2651,12 +2718,17 @@ export function canAskBig(s: SimState, n: Npc, verb: 'couch' | 'lift'): boolean 
   if (n.staff || (n.bigAt ?? 0) > s.t || (n.affinity < FRIEND && !n.loyal)) return false;
   return verb === 'couch' ? night && n.stock.couch > 0 : !night && n.role !== 'cleaner' && s.pin != null && s.pin !== s.d;
 }
+/** How likely they share when you ask: strangers seldom, somebody you warmed up often, a friend always. */
+export function shareChance(s: SimState, n: Npc): number {
+  if (n.loyal || n.affinity >= FRIEND || implant(s, 'hypno')) return 1;
+  return Math.min(1, (n.affinity >= 1 ? SHARE.yes.warm : SHARE.yes.stranger) + skill(s, 'charm') + (buffOn(s, 'silver') ? JOKER_FX.silver.odds : 0));
+}
 /** They share one thing: a stranger mostly water, a friend mostly food. */
 function share(s: SimState, n: Npc, m: Mood) {
   const can = shareable(s, n), who = { kind: 'npc' as const, id: n.id }, friend = m === 'friendly' || m === 'loyal', r = s.runner;
   if (!can.length || !givesAgain(s, n)) { toast(s, '', n.pos, who, t('I\'ve got nothing left, sorry.')); return; }
-  const yes = SHARE.yes[m] ?? 1;
-  if (!friend && !implant(s, 'hypno') && rand(s) >= yes + skill(s, 'charm') + (buffOn(s, 'silver') ? JOKER_FX.silver.odds : 0)) {
+  const yes = shareChance(s, n);
+  if (yes < 1 && rand(s) >= yes) {
     n.favourAt = s.t + SHARE.retry;
     toast(s, t('{0} They said no.', MOOD_ICON[m]), n.pos, who, t('Sorry, no.'));
     return;
@@ -3187,7 +3259,7 @@ function runNpcs(s: SimState, dt: number) {
     const r = s.runner;
     // Suspicious people who spot you while you're wanted recognise you from the alerts.
     if (s.wanted >= 1 && !unreported(s) && (n.suspiciousUntil > s.t || n.informant) && !n.loyal && n.hostileUntil <= s.t && !runnerHidden(s) && dist(n.pos, r.pos) < 20 && eyesOn(s, n.pos)) {
-      n.hostileUntil = s.t + 60;
+      n.hostileUntil = s.t + HOSTILE_MINUTES;
       react(s, REACT.wanted, n);
     }
     // Hostile people call the corp when they see you (decision 39), and so does anyone wary who catches you
