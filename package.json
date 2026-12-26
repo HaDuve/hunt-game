@@ -8,7 +8,8 @@
     "balance": "vite-node scripts/balance.ts",
     "levelups": "vite-node scripts/levelups.ts",
     "tableread": "vite-node scripts/tableread.ts",
-    "street": "vite-node scripts/street.ts"
+    "street": "vite-node scripts/street.ts",
+    "chase": "vite-node scripts/chase.ts"
   },
   "devDependencies": {
     "@types/three": "^0.170.0",

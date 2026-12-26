@@ -20,7 +20,7 @@ const FACE: Record<'a' | 'b' | 'x' | 'y', Record<Exclude<PadFamily, 'keys'>, [st
 export const KEYCAP: Partial<Record<PadBtn, string>> = { a: 'E', b: 'Esc', x: 'J', y: 'F', start: 'P', select: 'Tab', lb: ',', rb: '.', up: 'M', down: 'L', map: 'M', log: 'L' };
 const SHOULDER: Partial<Record<PadBtn, Record<Exclude<PadFamily, 'keys'>, string>>> = {
   lb: { xbox: 'LB', ps: 'L1', nintendo: 'L' }, rb: { xbox: 'RB', ps: 'R1', nintendo: 'R' },
-  run: { xbox: 'RT', ps: 'R2', nintendo: 'ZR' }, lt: { xbox: 'LT', ps: 'L2', nintendo: 'ZL' },
+  run: { xbox: 'RT', ps: 'R2', nintendo: 'ZR' },
   left: { xbox: '◀', ps: '◀', nintendo: '◀' }, right: { xbox: '▶', ps: '▶', nintendo: '▶' },
   start: { xbox: '≡', ps: 'OPT', nintendo: '+' }, select: { xbox: '⧉', ps: 'SHR', nintendo: '−' },
   up: { xbox: '▲', ps: '▲', nintendo: '▲' }, down: { xbox: '▼', ps: '▼', nintendo: '▼' },
@@ -64,9 +64,9 @@ export function ToolGlyph({ keys, pad, size = 16, style }: { keys: PadBtn; pad: 
   return <PadGlyph btn={usePadPrompts() === 'keys' ? keys : pad} size={size} style={style} />;
 }
 
-/** Ⓐ on the corner of whatever the gold ring is on: what pressing will press. */
+/** Ⓐ on the corner of whatever the gold ring is on: what pressing will press. Not where it does nothing. */
 export function RingPrompt() {
-  const rect = useSyncExternalStore(nav.subscribe, () => (nav.visible ? nav.rect : null), () => null);
+  const rect = useSyncExternalStore(nav.subscribe, () => (nav.visible && nav.canPress() ? nav.rect : null), () => null);
   if (!rect) return null;
   return <PadGlyph btn="a" size={18} style={{ position: 'absolute', left: rect.x + rect.w - u(11), top: rect.y - u(9), zIndex: 49 }} />;
 }
