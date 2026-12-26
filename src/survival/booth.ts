@@ -2,6 +2,7 @@
 // there, and come out again. Render-only: the sim has you at the door the whole time (`boothDoor` in sim.ts), so who sees
 // you, how long it takes and walking away work as they always did; a call that is over in the sim is finished on screen.
 import { inChase, type SimState } from './sim';
+import type { PieceId } from './places';
 import { BOOTH } from './props';
 import { ease } from './pose';
 import { type Pos, SCALE, cellOf, dist } from './world';
@@ -18,8 +19,10 @@ export type BoothView = {
   pos: Pos; inside: number; door: number;
   /** On the line: ms since you stood inside (-1: not yet, or leaving). */
   busy: number;
+  /** How deep a hack is: the step under way, or the last one done (1..3). */
+  step: number;
 };
-type Now = { x: number; y: number; d: number; verb: 'tip' | 'jack'; k: number; in: number; until: number };
+type Now = { x: number; y: number; d: number; verb: 'tip' | 'jack'; k: number; in: number; until: number; step: number };
 let B: Now | null = null;
 export const resetBooth = () => { B = null; };
 
@@ -29,12 +32,28 @@ function plugged(s: SimState, b: Now) {
   return b.verb === 'jack' && f?.key === `phone:${b.x},${b.y}` && (last === 'jack' || last === 'stay') && !inChase(s);
 }
 
+/** A hack in progress, in a booth or (`piece`) at a computer or a lectern indoors: how deep you are (as `BoothView.step`), also between
+ *  its steps while you stay plugged in. Null: none, or you walked off. */
+export function jackedIn(s: SimState): { piece?: PieceId; step: number } | null {
+  const r = s.runner, a = r.current?.action;
+  if (a?.kind === 'spot' && a.verb === 'jack') return { piece: a.piece, step: a.dest ?? 1 };
+  const f = s.flow, last = f?.done[f.done.length - 1], piece = f?.key.split('/')[1] as PieceId | undefined;
+  if (!f || (last !== 'jack' && last !== 'stay') || r.path.length || r.drive || r.idle || r.hiding || inChase(s) || s.result || s.travel) return null;
+  return { piece, step: last === 'jack' ? 1 : 2 };
+}
+/** The same, only indoors. */
+export function deskJack(s: SimState): { piece: PieceId; step: number } | null {
+  const j = jackedIn(s);
+  return j?.piece ? { piece: j.piece, step: j.step } : null;
+}
+
 /** Advance by `dt` real ms. `at`: where the sim has you (tiles). Null: you are not using a booth. */
 export function boothStep(s: SimState, at: Pos, now: number, dt: number): BoothView | null {
   const r = s.runner, a = r.current?.action, on = a?.kind === 'spot' && a.spot === 'phone' && (a.verb === 'tip' || a.verb === 'jack') ? a : null;
   if (on) {
     const c = cellOf(on.at), verb = on.verb as 'tip' | 'jack';
-    if (!B || B.x !== c.x || B.y !== c.y || B.d !== s.d) B = { ...c, d: s.d, verb, k: 0, in: -1, until: 0 };
+    if (!B || B.x !== c.x || B.y !== c.y || B.d !== s.d) B = { ...c, d: s.d, verb, k: 0, in: -1, until: 0, step: 1 };
+    B.step = on.dest ?? 1;
     // A second go before you were out: straight back to the phone.
     if (B.verb !== verb) { B.verb = verb; B.in = -1; }
   }
@@ -59,5 +78,5 @@ export function boothStep(s: SimState, at: Pos, now: number, dt: number): BoothV
   let left = len * go, pos = way[way.length - 1];
   for (let i = 1; i < way.length; i++) { const l = dist(way[i - 1], way[i]); if (left <= l) { const q = l ? left / l : 1; pos = { x: way[i - 1].x + (way[i].x - way[i - 1].x) * q, y: way[i - 1].y + (way[i].y - way[i - 1].y) * q }; break; } left -= l; }
   const z = (pos.y + 0.5) / SCALE - cy, inside = ease(0, (BOOTH.b + 0.1 - z) / 0.14) * (go > 0.2 ? 1 : 0);
-  return { x: cx, y: cy, verb: B.verb, pos, inside, door, busy: B.in < 0 ? -1 : now - B.in };
+  return { x: cx, y: cy, verb: B.verb, pos, inside, door, busy: B.in < 0 ? -1 : now - B.in, step: B.step };
 }

@@ -8,7 +8,7 @@ import { clipFor, drive, ease, playing, poseState, type PoseState, trigger, BX, 
 import { grid, pieceMid, roomIn, DURATION, Npc, SimState, inChase } from './sim';
 import { strideAt } from './gait';
 import { hash } from './props';
-import { type BoothView, resetBooth } from './booth';
+import { type BoothView, deskJack, resetBooth } from './booth';
 import { HAIR, ROLE_COLOR, SHARD, SKIN, roundRect, shade } from './paint';
 import type { View } from './render';
 import { NEON } from './neon';
@@ -369,7 +369,7 @@ export function faceTo(a: Anim, p: Pos, q: Pos) {
   if (Math.abs(sdx) > 0.5) a.face = sdx > 0 ? 1 : -1;
 }
 /** The piece of the room you are in that you turn to. */
-const pieceSpot = (s: SimState, id: PieceId): Pos => { const c = roomIn(s); return c ? pieceMid(grid(s), c, id) : s.runner.pos; };
+export const pieceSpot = (s: SimState, id: PieceId): Pos => { const c = roomIn(s); return c ? pieceMid(grid(s), c, id) : s.runner.pos; };
 /** `booth`: you are using a phone booth (booth.ts), which says when your hands are at the phone. */
 export function runnerPose(s: SimState, a: Anim, now: number, booth: BoothView | null = null, film?: string | null): Float32Array | null {
   // An ending's film has its own say, whatever you were doing.
@@ -377,6 +377,7 @@ export function runnerPose(s: SimState, a: Anim, now: number, booth: BoothView |
   const r = s.runner, cur = r.current;
   let want: string | null = null, u = -1;
   if (booth && (!cur || (cur.action.kind === 'spot' && cur.action.spot === 'phone'))) want = booth.busy >= 0 ? clipFor(booth.verb, 'phone') : null;
+  else if (deskJack(s)) { want = 'jack:phone'; faceTo(a, r.pos, pieceSpot(s, deskJack(s)!.piece)); }
   else if (cur && cur.action.kind !== 'walk') {
     want = clipFor(cur.action.verb, cur.action.kind === 'spot' && cur.action.spot !== 'phone' ? cur.action.spot : undefined);
     u = Math.max(0, Math.min(1, 1 - cur.left / ((s.street && cur.of) || DURATION[cur.action.verb] || 1)));
