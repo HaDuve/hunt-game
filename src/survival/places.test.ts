@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { CITY, type DistrictKey } from './city';
 import { markOf, stepsOf, type Thing } from './flow';
-import { PIECES, PLACES, type PieceId, type PlaceKind, bedsFree, stateAt } from './places';
+import { guestSeat, guestsOf } from './guests';
+import { FITS, PIECES, PLACES, type PieceId, type PlaceKind, bedsFree, boxOf, stateAt, turnBox } from './places';
 import {
-  type Action, CLOSED, DAY, FOOD, LIMIT, type SimState, type SpotVerb, bedsLeft, defaultSetup, doorstep, drive, eyesAt, huntersHere, locked, newSim, npcInBed, pieceLit, pieceTile, placeAt, queue, roomIn,
+  type Action, CLOSED, DAY, FOOD, LIMIT, type SimState, type SpotVerb, bedsLeft, defaultSetup, doorstep, drive, eyesAt, huntersHere, locked, newSim, npcInBed, pieceLit, pieceTile, placeAt, queue, roomCell, roomIn,
   roomState, runnerHidden, spotsNear, staffOnPost, tick,
 } from './sim';
 import { districtLight } from './night';
 import { solidAt } from './simCore';
-import { type Pos, cellOf, centre, dist, eq, roomDoorCell } from './world';
+import { inFront } from './render3d';
+import { type Pos, SCALE, cellOf, centre, dist, doorFacing, eq, roomDoorCell } from './world';
 
 const run = (s: SimState, min: number) => { for (let i = 0; i < min * 5; i++) tick(s, 0.2); };
 /** A quiet city: nobody hunts, no ping, no calls. */
@@ -22,7 +24,7 @@ const calm = (seed = 1, keys?: DistrictKey[]): SimState => {
 /** The first room of this kind in the city, with you in its district at hour `h`. */
 const at = (kind: PlaceKind, h: number, seed = 1): { s: SimState; c: Pos } => {
   for (let k = seed; k < seed + 12; k++) {
-    const s = calm(k, k % 2 ? undefined : ['civic', 'campus', 'market', 'station']);
+    const s = calm(k, [['civic', 'campus', 'market', 'station'], undefined, ['strip', 'suburbs', 'yards', 'harbor']][k % 3] as DistrictKey[] | undefined);
     for (const d of CITY) for (const [i, v] of d.places) if (v === kind) {
       s.d = d.id; s.npcs = s.people[d.id]; for (const o of s.hunters) o.district = (d.id + 1) % CITY.length;
       s.t = DAY + h * 60;
@@ -39,12 +41,54 @@ const use = (s: SimState, c: Pos, verb: SpotVerb, min = 25) => { const a = act(s
 const inside = (s: SimState, c: Pos) => { s.runner.pos = CITY[s.d].grid.nearestWalkable(centre(c)); s.runner.path = []; };
 
 describe('places (decision 218)', () => {
-  it('has three pieces at most in a room, each with a place to stand inside it', () => {
+  const KEYS: DistrictKey[][] = [['oldtown', 'downtown', 'harbor', 'riverside'], ['market', 'campus', 'station', 'yards'], ['suburbs', 'strip', 'civic', 'underpass']];
+  it('has three pieces at most in a room, each with a free place to use it from that you can walk to from the street', () => {
     for (const p of Object.values(PLACES)) expect(p.pieces.length).toBeLessThanOrEqual(3);
-    newSim(1);
-    for (const d of CITY) for (const [i, kind] of d.places) {
-      const c = { x: i % d.grid.CW, y: Math.floor(i / d.grid.CW) };
-      for (const id of PLACES[kind].pieces) { const t = pieceTile(d.grid, c, id); expect(eq(cellOf(t), c), `${kind} ${id}`).toBe(true); expect(d.grid.walkable(t)).toBe(true); }
+    const seen = new Set<string>();
+    for (const keys of KEYS) {
+      newSim(1, { ...defaultSetup(), keys });
+      for (const d of CITY) for (const [i, kind] of d.places) {
+        const g = d.grid, c = { x: i % g.CW, y: Math.floor(i / g.CW) }, f = doorFacing(g.rows, c.x, c.y)!;
+        seen.add(kind);
+        for (const id of PLACES[kind].pieces) {
+          const p = pieceTile(g, c, id), way = g.path(doorstep(g, c), p), say = `${d.key} ${kind} ${id}`;
+          expect(eq(roomCell(g, p)!, c), say).toBe(true); expect(g.walkable(p), say).toBe(true); expect(guestSeat(g, p), say).toBe(false);
+          expect(way.length > 0 && way.length < 32 && eq(way[way.length - 1], p), say).toBe(true);
+          // You stand at the thing itself, not across the room from it.
+          const [x0, y0, x1, y1] = boxOf(id, f), u = (p.x + 0.5) / SCALE - c.x, v = (p.y + 0.5) / SCALE - c.y;
+          expect(Math.hypot(Math.max(x0 - u, 0, u - x1), Math.max(y0 - v, 0, v - y1)), say).toBeLessThan(0.3);
+        }
+      }
+    }
+    expect(seen.size).toBe(Object.keys(PLACES).length);
+  });
+  it('has something of its own in every front area, on both ways a door can face', () => {
+    for (const [kind, { turned }] of Object.entries(FITS)) expect(turned.length, kind).toBeGreaterThan(0);
+    expect(turnBox([1.2, 0.1, 1.4, 0.2], [1, 0])).toEqual([1.2, 0.1, 1.4, 0.2]);
+    expect(turnBox([1.2, 0.1, 1.4, 0.2], [0, 1])).toEqual([0.1, 1.2, 0.2, 1.4]);
+    // The window seat is by the street, whichever way that is.
+    expect(boxOf('window', [1, 0])[2]).toBeGreaterThan(1.9); expect(boxOf('window', [0, 1])[3]).toBeGreaterThan(1.9);
+  });
+  it('the window seat is its own thing, also for whoever has a part to play in a café', () => {
+    const { s, c } = at('cafeIn', 12); inside(s, c); s.runner.look = 'worker';
+    const on = (piece: PieceId) => markOf(s, { kind: 'spot', spot: 'cafeIn', p: centre(c), ref: { spot: 'cafeIn', p: centre(c), piece } })?.step;
+    expect(on('window')?.id).toBe('watch'); expect(on('stool')?.id).toBe('sit');
+    // Water comes with a drink you order, not with the chair.
+    expect(on('stool')?.word).toBe('Order and sit');
+  });
+  it('a door icon steps back for whoever stands before it or under it, not for people beside or behind the house', () => {
+    // Over a door in the east wall of cell (4, 4): at (5.02, 4.5), pulled toward the camera.
+    const pull = 0.61237 * 0.35, at = { x: 5.02 + pull, y: 0.52 + 0.175, z: 4.5 + pull };
+    expect(inFront({ x: 5.3, y: 4.5 }, at, 0.16)).toBe(true); expect(inFront({ x: 5.1, y: 4.45 }, at, 0.16)).toBe(true);
+    expect(inFront({ x: 5.3, y: 6 }, at, 0.16)).toBe(false); expect(inFront({ x: 7, y: 6.2 }, at, 0.16)).toBe(false); expect(inFront({ x: 3.5, y: 3.5 }, at, 0.16)).toBe(false);
+  });
+  it('fills the dance floor and the lecture with people, but only while they are open', () => {
+    for (const [kind, on, off] of [['club', 23, 12], ['lectureHall', 11, 20]] as const) {
+      const { s, c } = at(kind, on), g = CITY[s.d].grid, mine = (h: number) => guestsOf(g, h).filter((q) => eq(q.room, c));
+      expect(mine(on).length).toBeGreaterThanOrEqual(6); expect(mine(off)).toEqual([]);
+      const p = { x: Math.floor(mine(on)[0].x * SCALE), y: Math.floor(mine(on)[0].y * SCALE) };
+      expect(solidAt(s, p, s.runner)).toBe(true);
+      s.t = DAY + off * 60; expect(solidAt(s, p, s.runner)).toBe(false);
     }
   });
   it('is open, closing within the hour, hatch only or closed', () => {
@@ -189,7 +233,7 @@ describe('the pieces', () => {
   });
   it('a lecture lets out on the hour', () => {
     const { s, c } = at('lectureHall', 12.2);
-    inside(s, c); use(s, c, 'crowd', 8); expect(s.runner.idle?.verb).toBe('crowd');
+    inside(s, c); use(s, c, 'crowd', 15); expect(s.runner.idle?.verb).toBe('crowd');
     run(s, 50); expect(s.runner.idle).toBeFalsy();
   });
   it('rooms never leave somebody standing at a locked door', () => {

@@ -1,7 +1,7 @@
 // Isometric pseudo-3D renderer for the survival PoC. Draws one district on a canvas:
 // ground tiles, extruded buildings, props, animated people, bubbles, fog and night light.
 // Original art: flat-shaded boxes and simple vector figures, no sprites.
-import { PLACES } from './places';
+import { FITS, type Facing, PLACES, type PlaceKind, turnBox } from './places';
 import { CITY, District, EDGE, GATES, LOOKS, Look as BlockLook, OUTWARD, Side, onStreetLine, roadAxis } from './city';
 import { Cell, Pos, SCALE, cellOf, doorFacing, openSides, roomAt, roomDoorCell } from './world';
 import { guestsOf } from './guests';
@@ -533,6 +533,12 @@ function roomWalls(ctx: CanvasRenderingContext2D, v: View, d: District, x: numbe
   }
 }
 /** What you see inside a room once its roof lifts. */
+/** What a place adds to its room and the front area before it (places.ts FITS), as plain boxes: the plain look's version of
+ *  dollhouse/fronts.ts. */
+function fitted(ctx: CanvasRenderingContext2D, v: View, x: number, y: number, kind: PlaceKind, f: Facing, sh: number) {
+  const { room = [], turned } = FITS[kind];
+  for (const [x0, y0, x1, y1] of [...room, ...turned.map((b) => turnBox(b, f))]) box(ctx, v, x + x0, y + y0, x + x1, y + y1, sh * 0.5, '#c9a57a', '#a9825c', '#8a6038');
+}
 function interior(ctx: CanvasRenderingContext2D, v: View, x: number, y: number, tm: Cell, sh: number) {
   const P = (u: number, w: number) => toScreen(v, x + u, y + w);
   if (tm === 'i') {
@@ -1594,8 +1600,11 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   RS.frameDt = dtMs;
   const wps = s.travel ? [] : waypoints.map(tileToCell);
   RS.heroFoci = 1 + wps.length;
+  const inside = roomIn(s), centreOf = (c: Pos) => ({ x: c.x + 0.5, y: c.y + 0.5 });
   RS.foci = s.travel ? [] : [tileToCell(me.pos), ...wps, ...(target ? [tileToCell(target)] : []), ...(spot ? [tileToCell(spot)] : []),
     ...huntersHere(s).filter((h) => h.mode !== 'patrol' && seen(h.pos)).map((h) => tileToCell(h.pos)),
+    // The whole room you are in, its front area too: no house may stand before a part of it.
+    ...(inside ? [centreOf(inside), centreOf(roomDoorCell(g.rows, inside.x, inside.y) ?? inside)] : []),
     // A night at a host's: their house opens up (decision 75).
     ...(s.stay ? [{ x: s.stay.house.x + 0.5, y: s.stay.house.y + 0.5 }] : []),
     // People around you stay visible too (decision 71).
@@ -2501,7 +2510,7 @@ function scene3D(d: District): Scene3D {
         if (doorR) neon.push({ x: x + 1.3, y: y + 0.5, color: rm.stripe, place });
         if (town && shop) { town.rooms.push({ x, y, tm, room: roomAt(rows, x, y), kind: place!, open: openSides(rows, x, y) }); continue; }
         if (shop) { roomWalls(fake, rv, d, x, y, 1, true); roomWalls(fake, rv, d, x, y, 1, false); }
-        if (shop && tm !== 'd') interior(fake, rv, x, y, tm, 1);
+        if (shop && tm !== 'd') { if (!place || !FITS[place].room) interior(fake, rv, x, y, tm, 1); if (place) fitted(fake, rv, x, y, place, doorFacing(rows, x, y) ?? [1, 0], 1); }
         for (let i = first; i < boxes.length; i++) boxes[i].o = i - first;
         continue;
       }

@@ -2301,12 +2301,8 @@ export class Game {
     const target = tileToCell(s.travel && !leaving ? s.travel.at : lv && lv.pos !== s.runner.pos ? lv.pos : glide(s.runner));
     // Up on the roofs (decision 174) the camera rises with you: a storey is 0.2 tiles up the screen, 0.4 cells back on both axes.
     if (lv?.h) { target.x -= 0.4 * lv.h; target.y -= 0.4 * lv.h; }
-    // Indoors the camera settles on the room, a little toward its door, instead of on you.
-    if (this.room && this.roomNow()) {
-      const q = this.room, rows = grid(s).rows, door = (x: number, y: number) => rows[y]?.[x] === 'd', near = door(q.x0, q.y0) ? 1 : door(q.x1 - 1, q.y1 - 1) ? -1 : 0;
-      const wide = q.x1 - q.x0 > 1 ? 1 : 0, tall = q.y1 - q.y0 > 1 ? 1 : 0, off = 0.22 * near;
-      target.x = (q.x0 + q.x1) / 2 + off * wide; target.y = (q.y0 + q.y1) / 2 + off * tall;
-    }
+    // Indoors the camera settles on the room and its front area, instead of on you: both are furnished (decision 218).
+    if (this.room && this.roomNow()) { const q = this.room; target.x = (q.x0 + q.x1) / 2; target.y = (q.y0 + q.y1) / 2; }
     if (!this.started) {
       target.x += Math.sin(now / 9000) * 4.5; target.y += Math.cos(now / 11000) * 3.5;
       if (!this.cine) this.cineVal += (0.5 - this.cineVal) * Math.min(1, dtMs / 900);

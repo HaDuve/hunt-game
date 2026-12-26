@@ -5,7 +5,7 @@
 import { type ObjRef, belongs } from './hit';
 import { CITY } from './city';
 import { t } from './i18n';
-import { ROOM_SPOTS, type PieceId } from './places';
+import { PIECES, ROOM_SPOTS, type PieceId } from './places';
 import { bare } from './street';
 import {
   type Action, CUP, DEALS, DURATION, type Deal, NEED_OK, type Npc, SHARE, type SimState, type SpotKind, type SpotOption, type SpotVerb, WARM, FOOD,
@@ -172,7 +172,8 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
   const mine = near.filter((o) => o.spot === x.spot && (!x.ref || belongs(x.ref, o)));
   const o = (verb: SpotVerb, spot?: SpotKind) => { const q = mine.find((v) => v.verb === verb); return q && (!q.wait || running) ? ({ ...q, kind: 'spot', ...(spot ? { spot } : {}) } as Extract<Action, { kind: 'spot' }>) : null; };
   // Your part here takes the place of sitting down for nothing: the same step, and hunters who check you let you go.
-  const part = near.find((q) => q.verb === 'act');
+  // Of a room's pieces, only the one with a seat for it.
+  const seated = !x.ref?.piece || PIECES[x.ref.piece].verbs.includes('sit'), part = seated ? near.find((q) => q.verb === 'act') : undefined;
   const add = (a: Action | null, f: (a: Action) => Step, when = true) => { if (a && (when || running)) out.push(f(a)); };
   const drink = (verb: SpotVerb) => add(o(verb), (a) => step('drink', x.spot === 'fountain' ? 'fountain' : 'tapwater', t('Drink'), t('Quench your thirst'), '', 'neutral', a, { preview: { need: 'thirst', to: 100 } }), need.thirst < NEED_OK);
   const sleepy = need.energy < NEED_OK;

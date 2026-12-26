@@ -4,6 +4,8 @@ import { cleanAlias, typingAlias, ALIAS_MAX, claim, districtCount, finalePending
 import { debriefData } from './story';
 import { cleanName, LIMITS } from '../../backend/leaderboard/src/board';
 import { districtLight, newSim, pingEvery, PING, JAMMER, handSize, tick, useJoker, jokerWait, jokerRunning, JOKER_TIME, PERK_TUNING, npcInBed, hour, RIVALS, rivalsLeft } from './sim';
+import { doorOf } from './simCore';
+import { dist } from './world';
 
 const sum = (o: Partial<RunSummary> = {}): RunSummary => ({ kind: 'caught', cause: 'ping', start: 'oldtown', catcher: { name: 'Vex', app: { skin: 1, hair: 2, len: 1, beard: false }, nemesis: false }, nemesisInPlay: false, loyal: [], days: 1, shards: 0, ...o });
 
@@ -295,7 +297,9 @@ describe('bedtime (playtest feedback)', () => {
     s.hunters = [];
     for (let i = 0; i < 4 * 60 * 20 && hour(s.t) !== 2; i++) { s.runner.needs = { thirst: 100, hunger: 100, energy: 100 }; tick(s, 0.25); }
     const here = s.npcs.filter((n) => n.district === s.d);
-    expect(here.every((n) => npcInBed(s, n))).toBe(true);
+    // Whoever fetched their laundry from the far end of the district may be on their last steps.
+    expect(here.filter((n) => !npcInBed(s, n) && dist(n.pos, doorOf(n)) > 4)).toEqual([]);
+    expect(here.filter((n) => !npcInBed(s, n)).length).toBeLessThan(2);
     for (let i = 0; i < 4 * 60 * 6 && hour(s.t) !== 9; i++) { s.runner.needs = { thirst: 100, hunger: 100, energy: 100 }; tick(s, 0.25); }
     expect(here.some((n) => !n.staff && npcInBed(s, n))).toBe(false); // up and out by 09:00
   });

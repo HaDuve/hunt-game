@@ -138,8 +138,8 @@ const SEARCH: ClipDef = {
 /** On the dance floor: on the beat from the knees, both arms up in turns. */
 const DANCE: ClipDef = {
   mode: 'idle', ms: 420,
-  keys: [{ u: 0 }, { u: 1, e: 'out', drop: 0.9, lean: 0.04, fx: 2.8, fy: -2.6, bx: 2.8, by: -0.6 }],
-  osc: [['drop', 0.9, 460], ['hipX', 1, 920], ['hx', 0.5, 920], ['fy', 3.4, 920], ['by', 3.4, 920, 3.14], ['lean', 0.07, 1840]],
+  keys: [{ u: 0 }, { u: 1, e: 'out', drop: 0.9, lean: 0.04, fx: 2.8, fy: -0.9, bx: 2.8, by: -0.6 }],
+  osc: [['drop', 0.9, 460], ['hipX', 0.35, 920], ['hx', 0.5, 920], ['fy', 2.2, 920], ['by', 2.2, 920, 3.14], ['lean', 0.07, 1840]],
 };
 const DEFS: Record<string, ClipDef> = {
   // ---- talking to people ----
