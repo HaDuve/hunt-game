@@ -59,7 +59,7 @@ export const SIGHT_GLSL = `uniform sampler2D uSight; uniform vec3 uEye; uniform 
     if (uEye.z <= 0.0 && uRoomK <= 0.0) return 1.0;
     float r = distance(p.xz, uEye.xy), v = max(texture2D(uSight, p.xz / uGrid).r, 1.0 - smoothstep(0.35, 0.6, r));
     v = smoothstep(0.2, 0.75, v) * (1.0 - smoothstep(${(SIGHT.far * 0.6).toFixed(2)}, ${SIGHT.far.toFixed(2)}, r));
-    vec2 a = p.xz - uRoom.xy + 0.012, b = uRoom.zw + 0.012 - p.xz;
+    vec2 a = p.xz - uRoom.xy - 0.002, b = uRoom.zw - 0.002 - p.xz; // a neighbour's wall stands right on the edge: not part of the room
     float inside = step(0.0, min(min(a.x, a.y), min(b.x, b.y))) * step(p.y, 0.42);
     return mix(mix(1.0, mix(${SIGHT.street.toFixed(3)}, 1.0, v), uEye.z), mix(${SIGHT.room.toFixed(3)}, 1.0, inside), uRoomK);
   }`;
