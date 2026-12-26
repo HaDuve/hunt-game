@@ -1,6 +1,7 @@
 // One screen: the city canvas, the HUD and dock in the thumb zone, overlays, the director's effects
 // and the cover screens. Phones use the whole screen in portrait; tablets and desktops keep the map
 // full-bleed and centre the HUD, dock and sheets in a comfortable column.
+import { ScoutBar } from './Scout';
 import { Trade } from './Trade';
 import { Fragment, useEffect, useState } from 'react';
 import { BackHandler, Platform, View, useWindowDimensions } from 'react-native';
@@ -116,6 +117,7 @@ export function GameScreen() {
         <Dock frame={frame} />
       </Animated.View>
       <Thumbs width={side ? (width - col) / 2 : width} bottom={thumbsBottom} side={side} />
+      <ScoutBar top={hudB / k} maxWidth={col} />
       <ShotPause bottom={ins.bottom} />
       <Overview maxWidth={Math.min(sheetW, 460)} bottom={ins.bottom} />
       <Jokers maxWidth={sheetW} width={width - 20} height={height - ins.top - ins.bottom - 20} />
