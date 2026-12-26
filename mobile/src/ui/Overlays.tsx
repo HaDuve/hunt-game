@@ -3,7 +3,7 @@ import { CAT, DECK } from '../../../src/survival/names';
 import { Jobs } from './Rewards';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
-import Animated from 'react-native-reanimated';
+import Animated, { useReducedMotion } from 'react-native-reanimated';
 import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 import { CITY } from '../../../src/survival/city';
 import type { TravelMode } from '../../../src/survival/sim';
@@ -26,8 +26,9 @@ import { A, C, DOLL, font, grad, panel, r, RAW, sans, T, TOUCH, type, u, word } 
 import { Icon, IconG, IconText, splitLead } from './Icon';
 import { HR, hudKey, token, well } from './hudLook';
 import { Badge, Btn, CloseBtn, IconBtn, Kicker, MicroGrid, Paused, Section, SheetHead } from './kit';
-import { fadeIn, slideIn } from './anim';
-import { CityArt, DistrictLabel, YouPin, mapCentre, metroPath, planBox } from './CityPlan';
+import { fadeIn, slideIn, youRing } from './anim';
+import { youTagAt, youTagText, youTagWidth } from './youTag';
+import { CityArt, DistrictLabel, YOU_GLOW, YouGlow, YouHere, mapCentre, metroPath, planBox } from './CityPlan';
 import { MapMarks, MARK_CARD, baseMarks, type MapMark } from './MapMarks';
 import { exitOnPlan, pointAlong, routeProgress, transferRoute } from './mapGeom';
 import { MapHotspots, districtCard } from './MapHotspots';
@@ -230,6 +231,8 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
   const pick = (id: number, fx: number, fy: number) => g.setPin(id, fx, fy);
   const card = (id: number) => { const n = m.nodes[id]; return districtCard(id, { here: id === m.d, hunters: n.seen, signal: n.sig, rumour: n.rum, exit: !!n.exit, pin: m.pin?.d === id }, id === m.d ? t('Press to set a waypoint here') : t('Press to route there')); };
   const marks = cityMarks(m, W, H, card);
+  // Your pin and tag go over everything else on the map, so no district, icon or name can hide you.
+  const home = P(m.d), plan = planBox(m.d, W, H), you = { x: home.x + (m.you.x - 0.5) * plan.w, y: home.y + (m.you.y - 0.5) * plan.h };
   return (
     <SheetBackdrop onClose={() => g.closeMap()} maxWidth={maxWidth}>
       <View style={[panel, { overflow: 'hidden' }]}>
@@ -237,6 +240,7 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
         <View style={[{ marginHorizontal: u(8), borderRadius: u(r.sm), overflow: 'hidden', borderWidth: 1, borderColor: T.line }, grad(`radial-gradient(90% 80% at 50% 40%, ${T.sheet}, ${T.void})`), DOLL ? FRAME : null]}>
           <Svg viewBox={`0 0 ${W} ${H}`} width="100%" style={{ aspectRatio: W / H }}>
             <CityArt W={W} H={H} here={tr ? -1 : m.d} metro={metro} />
+            {tr ? null : <YouGlow {...you} />}
             {m.nodes.map((c) => {
               const p = P(c.id), here = !tr && c.id === m.d;
               return (
@@ -274,12 +278,12 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
                       <IconG e="pin" x={0} y={0} size={10} color={T.void} weight={2.2} />
                     </G>
                   ) : null}
-                  {here ? <YouPin x={(m.you.x - 0.5) * planBox(c.id, W, H).w} y={(m.you.y - 0.5) * planBox(c.id, W, H).h} /> : null}
                 </G>
               );
             })}
-            {tr ? <TransitRoute tr={tr} W={W} H={H} /> : null}
+            {tr ? <TransitRoute tr={tr} W={W} H={H} /> : <YouHere {...you} tag={youTagAt(you, youTagWidth(youTagText()), W, H, marks.filter((k) => k.key !== 'you'))} />}
           </Svg>
+          {tr ? null : <YouPulse {...you} W={W} H={H} />}
           {/* Hover a district for its card; press anywhere in one to put a waypoint there (O1 + D3). */}
           {tr ? null : <MapHotspots W={W} H={H} level={2} onPick={pick} card={card} />}
           {/* Every icon explains itself: hover, long-press or the ring. A press on one still sets a waypoint there. */}
@@ -306,6 +310,17 @@ export function CityMap({ maxWidth }: { maxWidth: number }) {
         ) : <View style={{ height: u(8) }} />}
       </View>
     </SheetBackdrop>
+  );
+}
+/** Rings of light spreading from where you are, so the eye lands there first. Placed in % of the map's box, which has the
+ *  drawing's own shape. Under reduced motion the still glow does the job. */
+function YouPulse({ x, y, W, H }: { x: number; y: number; W: number; H: number }) {
+  if (useReducedMotion()) return null;
+  const pc = (v: number, of: number) => `${(v / of) * 100}%` as const;
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', left: pc(x - YOU_GLOW, W), top: pc(y - YOU_GLOW, H), width: pc(YOU_GLOW * 2, W), height: pc(YOU_GLOW * 2, H) }}>
+      {[0, 1000].map((d) => <Animated.View key={d} style={[{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, borderRadius: 999, borderWidth: u(3), borderColor: T.amber }, youRing(d)]} />)}
+    </View>
   );
 }
 type CityMapData = NonNullable<ReturnType<typeof cityMapData>>;
@@ -353,12 +368,12 @@ function TransitRoute({ tr, W, H }: { tr: { mode: TravelMode; from: number; to: 
         <Circle r={7} fill={T.void} fillOpacity={0.55} stroke={T.cyan} strokeWidth={1.4} />
         <Path d="M-11,-6V-11H-6M6,-11H11V-6M11,6V11H6M-6,11H-11V6" fill="none" stroke={T.cyan} strokeWidth={1.6} />
       </G>
-      <TransitMarker pts={pts} />
+      <TransitMarker pts={pts} W={W} H={H} />
     </G>
   );
 }
 /** The moving part of a trip: the lit trail behind you and you. */
-function TransitMarker({ pts }: { pts: { x: number; y: number }[] }) {
+function TransitMarker({ pts, W, H }: { pts: { x: number; y: number }[]; W: number; H: number }) {
   const g = useGameObj();
   const fNow = () => { const tr = g.s.travel; return tr ? routeProgress(Math.min(1, Math.max(0, (g.s.t - tr.depart) / (tr.arrive - tr.depart)))) : 1; };
   const [f, setF] = useState(fNow);
@@ -378,8 +393,9 @@ function TransitMarker({ pts }: { pts: { x: number; y: number }[] }) {
   }
   return (
     <G>
+      <YouGlow x={p.x} y={p.y} dim={false} />
       {f > 0 ? <Path d={lit.map((q, i) => `${i ? 'L' : 'M'}${q.x},${q.y}`).join(' ')} fill="none" stroke={T.cyan} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" /> : null}
-      <YouPin x={p.x} y={p.y} />
+      <YouHere x={p.x} y={p.y} tag={youTagAt(p, youTagWidth(youTagText()), W, H)} />
     </G>
   );
 }

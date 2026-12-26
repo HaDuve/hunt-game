@@ -3,7 +3,7 @@
 // run just by looking, so no two share both a colour and a shape, and the ones that sit on you each have their own spot:
 //   over the head  focus, dronejam      left shoulder  coffee       at your feet  springs, caltrops, coldtrail
 //   round the head scanner, mask        right shoulder coin         round you     regen, jacket, pills
-import { HACK_LOOK, TRAIL, hacksOn, rnd, trail } from '../hackFx';
+import { HACK_LOOK, SCOUT_H, TRAIL, hacksOn, rnd, scoutCell, trail } from '../hackFx';
 import { CITY } from '../city';
 import { storiesAt } from '../heights';
 import { type SimState, districtLight, grid, roofs } from '../sim';
@@ -114,6 +114,14 @@ export function hackToys(L: FxList, v: HackStage, s: SimState): { dim: number; w
       }
       case 'dronejam': { // A drone struck out by a violet ring, static spitting round it.
         const [px, py, z] = hold('nodrone', c, k, 1.35), f = Math.floor(now / 90); for (let i = 0; i < 4; i++) { const a = rnd(i, f) * Math.PI * 2, q = 0.27 * Math.cos(a); L.bit('spark', px + RX * q, py + RY * q, z + 0.27 * Math.sin(a), 0.06, c, k, rnd(i, f + 2) * 3, 1, 0.9); }
+        break;
+      }
+      case 'scout': { // Your drone, a mint ring on the ground under it and a dotted line of light down to it.
+        if (!s.scout) break;
+        const q = scoutCell(s.scout), up = SCOUT_H * STOREY + 0.05 * Math.sin(now / 330);
+        L.toy('drone', q.x, q.y, up, c, 1, now / 1800, 1.7, 0.08 * Math.sin(now / 410));
+        L.floor('pool', q.x, q.y, 0, 0.8, c, k * 0.8); L.floor('ring', q.x, q.y, 0, 0.5, c, k, 3.4, 0.15);
+        for (let i = 1; i < 6; i++) L.bit('glow', q.x, q.y, (up * i) / 6, 0.1, c, k * 0.6);
         break;
       }
       case 'springs': { // Lime springs pump beside your shoes, and every step leaves a glowing print.

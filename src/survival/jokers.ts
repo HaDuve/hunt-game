@@ -27,7 +27,7 @@ export type Joker =
   // Social.
   | 'silver' | 'gift' | 'badge' | 'coffee'
   // Hiding.
-  | 'jacket' | 'mask' | 'coldtrail'
+  | 'jacket' | 'mask' | 'coldtrail' | 'scout'
   // Parkour.
   | 'gloves' | 'dronejam' | 'springs'
   // Level-ups.
@@ -63,6 +63,8 @@ export const JOKER_DEFS: Record<Joker, JokerDef> = localize({
   jacket: { icon: '🧥', name: JOKER_NAME.jacket, short: 'Your outfit is unknown', text: 'The hunters\' description of your outfit is useless, and for 3 h nothing you do gets it back (hacker gear still shows).', group: 'hide', tag: 'ghost', rarity: 1, mins: 180 },
   mask: { icon: '👁', name: JOKER_NAME.mask, short: 'Hard to pick out', text: 'For 1 h, while disguised, hunters notice you from 40% less far.', group: 'hide', tag: 'ghost', rarity: 1, mins: 60 },
   coldtrail: { icon: '🧊', name: JOKER_NAME.coldtrail, short: 'Wanted stars gone', text: 'Every wanted star drops, and every hunter here forgets any suspicion of you.', group: 'hide', tag: 'ghost', rarity: 2 },
+  // 30 real seconds: 120 game minutes at 1× (the drone flies at normal speed only; jokers.test.ts checks it against MIN_PER_SEC).
+  scout: { icon: '🚁', name: JOKER_NAME.scout, short: 'Look around by drone', text: 'You sit down, 20% harder to spot, and fly a drone over the streets for 30 seconds.', group: 'hide', tag: 'tech', rarity: 1, mins: 120 },
 
   gloves: { icon: '🧤', name: JOKER_NAME.gloves, short: 'Climb five times as fast', text: 'For 3 h you climb ladders five times as fast.', group: 'parkour', tag: 'runner', rarity: 0, mins: 180 },
   dronejam: { icon: '🛸', name: JOKER_NAME.dronejam, short: 'No drones on the roofs', text: 'For 3 h roof heat stays at zero: no drone comes for you up there.', group: 'parkour', tag: 'tech', rarity: 1, mins: 180 },
@@ -114,6 +116,8 @@ export const JOKER_FX = {
   gift: { range: 20 },
   coffee: { patience: 2 },
   mask: { notice: 0.6 },
+  /** `speed`: tiles a game minute at full push. `ease`: game minutes to get up to it. */
+  scout: { notice: 0.8, speed: 4, ease: 1.2 },
   gloves: { k: 0.2 },
   springs: { breath: 1.5, recover: 2 },
   datatape: { level: 0.75 },
