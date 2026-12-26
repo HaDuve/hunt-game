@@ -20,7 +20,7 @@ const [dir, out, W = 390, H = 844, DPR = 2, pre = ''] = process.argv.slice(2);
   await p.waitForFunction(() => window.__game, null, { timeout: 30000 });
   await wait(1800);
   await G(() => { const g = window.__game; g.enter(); g.introDone(); }); await wait(2600);
-  await G(() => window.__game.deploy()); await wait(4200);
+  await G(() => { const g = window.__game; g.deploy(); g.showDropMap(); }); await wait(1500);
   await shot('deploy');
   // The start marker's card: hover it with a mouse, long-press it with a finger.
   const mk = p.getByLabel(/^Start point/).first();
