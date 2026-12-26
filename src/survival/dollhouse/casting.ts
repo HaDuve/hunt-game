@@ -28,8 +28,8 @@ export function castOf(look: Look, o: { app?: Appearance; hood?: string; nemesis
   const sex = (o.app ? womanly(o.app) : seed < 0.5) ? 'F' : 'M';
   return o.app?.work ? `${uniform(o.app.work)}${sex}` : `${citizenOf(look, o.app)?.key ?? 'office'}${sex}`;
 }
-/** The whole model: the person, their gear, and the cup any hand can hold. Built at the current level of detail (clay.ts `withDetail`). */
+/** The whole model: the person, their gear, and whatever a hand can hold (not a hunter's: those hold rifles). Built at the current level of detail (clay.ts `withDetail`). */
 export function build(k: Folk, s: Scan) {
-  const c = CAST[k], g = new Sculpt(), f = new Fit(s); c.gear?.(g, f); g.toy(() => held(g));
+  const c = CAST[k], g = new Sculpt(), f = new Fit(s); c.gear?.(g, f); if (!(k in CORPS)) g.toy(() => held(g));
   const all = dressed(s, g); if (c.tuck !== undefined) tuck(all.a.position, s.bone, s.n, f.brow, c.tuck); return all;
 }

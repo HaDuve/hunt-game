@@ -7,9 +7,10 @@ import { Cell, Pos, SCALE, cellOf, doorFacing, openSides, roomAt, roomDoorCell }
 import { guestsOf } from './guests';
 import { easeSight, sightMap, type RoomBox } from './sight';
 import { spotToCell } from './gpsPin';
-import { fenceLinks as fenceRuns, GATE_POLE, gatePosts, gateRunsNS, hash, isHedge as hedgeAt, junkCell, parkClutter, treesAt, wallJunk } from './props';
-import { Appearance, rngOf, stranger } from './meta';
+import { BOOTH, fenceLinks as fenceRuns, GATE_POLE, gatePosts, gateRunsNS, hash, isHedge as hedgeAt, junkCell, parkClutter, treesAt, wallJunk } from './props';
+import { Appearance, stranger, rngOf } from './meta';
 import { drive, ease, playing, poseState, type PoseState, N as PN, WU as PWU, WL as PWL, LIFT as PLIFT, DROP as PDROP, SQ as PSQ, LEAN as PLEAN, LIE as PLIE, FX as PFX, FY as PFY, BX as PBX, BY as PBY, HX as PHX, HY as PHY } from './pose';
+import { BOOTH_ANIM, boothStep, type BoothView } from './booth';
 import { SHARD, roundRect, shade } from './paint';
 import { Bird, birds, flocksHere } from './pigeons';
 import { portraitRim } from './portrait3d';
@@ -1371,6 +1372,8 @@ const LID_HIDES = new Set<Cell>(['b', 'B', 'F', 'C', 'W', 'S', 'V', 'T', 'N', 'K
 /** Peeking (decision 173): the head pops up and the lid lifts in `open` ms, ducks back in `shut` ms; the lid's front edge
  *  rises up to `lift` story heights (a story is 0.2 tile widths of screen height) and the view grows with it. */
 export const PEEK_ANIM = { open: 220, shut: 160, lift: 0.8 };
+/** Your ear in a phone booth, from where you stand: the receiver's place while you call (cells; world height). */
+const EAR = { x: -0.025, y: 0.053, h: 0.593 };
 /** A dumpster's rim above its floor, in figure units of a big (hero) figure: 0.21 tile widths over 0.0155. */
 const BIN_RIM = 13.5;
 const PEEKP = new Float32Array(PN);
@@ -2025,9 +2028,18 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       },
     });
   }
+  let booth: BoothView | null = null, held: { x: number; y: number; h: number } | null = null;
   if (!s.travel) {
-    const a = animate('runner', me.pos === r.pos ? glide(r) : me.pos, dtMs, runningOn(s));
-    const rp = runnerPose(s, a, now);
+    // Using a phone booth you are drawn going in and standing inside it (booth.ts).
+    const at0 = me.pos === r.pos ? glide(r) : me.pos;
+    booth = L && !v.scene ? boothStep(s, at0, now, dtMs) : null;
+    const a = animate('runner', booth?.pos ?? at0, dtMs, runningOn(s));
+    const rp = runnerPose(s, a, now, booth), bk = booth?.inside ?? 0, bz = (bk * BOOTH.floor) / STOREY;
+    // At the phone you face it; once the call is on you turn round to look out.
+    const byaw = booth && booth.busy >= 0 ? (booth.verb === 'jack' || booth.busy < BOOTH_ANIM.lift ? -Math.PI / 2 : 0.75) : undefined;
+    if (L && booth && booth.busy >= 0 && booth.verb === 'jack') sig.boothHack(L, booth, BOOTH.floor, now, !!v.calm);
+    // The receiver goes from its hook to your ear with your hand.
+    if (booth?.verb === 'tip' && booth.busy >= BOOTH_ANIM.grab) { const [x, h, y] = BOOTH.hook, c = tileToCell(a), k = ease(0, (booth.busy - BOOTH_ANIM.grab) / BOOTH_ANIM.raise); held = { x: x + booth.x + (c.x + EAR.x - x - booth.x) * k, y: y + booth.y + (c.y + EAR.y - y - booth.y) * k, h: h + (BOOTH.floor + EAR.h - h) * k }; }
     const clip = playing(RPS);
     // The title shows you in your hood whatever you wore last (titleScene.figure): the hooded hacker look, only while the scene is up.
     const rlook: Look = v.scene?.figure === 'you-hooded' ? 'hacker' : r.look;
@@ -2055,7 +2067,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         const p = lifted(v, cc, me.h + sink);
         const susp0 = Math.max(0, ...huntersHere(s).map((h) => h.suspicion));
         if (!hidden) {
-          if (L) sig.youDisc(L, cc, me.h + sink, susp0, now);
+          // In a booth its floor is under you, not the pavement.
+          if (L) { if (bk < 0.5) sig.youDisc(L, cc, me.h + sink, susp0, now); }
           else {
           // Selection disc under you, coloured like the plumbob.
           const col = susp0 >= 100 ? dangerRGB : susp0 >= 50 ? '255,176,46' : '61,220,132';
@@ -2063,11 +2076,11 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
           ctx.fillStyle = `rgba(${col},0.22)`; ctx.strokeStyle = `rgba(${col},0.95)`; ctx.lineWidth = 2;
           ctx.beginPath(); ctx.ellipse(p.x, p.y, 11 * scale * pulse, 5.5 * scale * pulse, 0, 0, 7); ctx.fill(); ctx.stroke();
           }
-          if (!s.stay) people.push({ x: cc.x, y: cc.y, z: me.h + sink, look: rlook, a, seed: 0.31, o: { me: true, lying: !!r.sleep, big: true, hood: RS.runnerHood, pose: rp, alpha: ra } });
+          if (!s.stay) people.push({ x: cc.x, y: cc.y, z: me.h + sink + bz, look: rlook, a, seed: 0.31, o: { me: bk < 0.5, yaw: byaw, lying: !!r.sleep, big: true, hood: RS.runnerHood, pose: rp, alpha: ra } });
         }
         const susp = Math.max(0, ...huntersHere(s).map((h) => h.suspicion));
         // Feet to marker, as the canvas has it: 33 units over you, 20 lying down, over the rim in a dumpster.
-        if (L && !s.stay) sig.youMarker(L, cc, (me.h + sink) * STOREY + (r.sleep ? 0.36 : inBin ? 0.56 + 0.1 * peekK : 0.72), susp0, now, !!v.calm);
+        if (L && !s.stay) sig.youMarker(L, cc, (me.h + sink) * STOREY + 0.62 * bk + (r.sleep ? 0.36 : inBin ? 0.56 + 0.1 * peekK : 0.72), susp0, now, !!v.calm);
         overlays.push(() => {
           // X-ray outline so you never lose yourself behind buildings.
           if (!s.stay && !L) plumbob(ctx, p.x, p.y - (r.sleep ? 20 : inBin ? 30 + 6 * peekK : 33) * scale, 7 * scale, susp >= 100 ? NEON.danger : susp >= 50 ? '#ffb02e' : '#3ddc84', now);
@@ -2094,7 +2107,6 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   // The house you spend the night in comes off entirely: its room stands in its place (dollhouse/rooms.ts `home`).
   if (more.home) RS.wallN.set(d.kind * 4096 + more.home.y * 64 + more.home.x, 0);
   if (L) {
-    if (target) sig.target(L, target, me.h, now);
     for (const b of beams) { L.beam(b.fan.map(tileToCell), 1); if (inBeam(s, b.h, r.pos) && !runnerHidden(s)) { const c = tileToCell(b.h.pos); L.bit('glow', c.x, c.y, 0.3, 0.55 + 0.08 * Math.sin(now / 90), '#ffe9bf', 1); L.bit('spark', c.x, c.y, 0.3, 0.24, '#fff4da', 1, now / 1400, 1, 1); } }
     if (s.drone && !s.travel) sig.drone3(L, s.drone, me.h, now);
     if (r.stun && !s.travel) sig.stun3(L, tileToCell(me.pos), me.h, now);
@@ -2114,6 +2126,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   RS.R3!.frame(scene3D(d), {
     w: v.w, h: v.h, tw: v.tw, camX: v.cam.x, camY: v.cam.y, cy: v.cy, nightK, blackout: RS.blackoutNow, caught: v.caught, now, dt: dtMs, figs: dollhouse() ? shadows3(v, people) : atlas3(v, people), people: dollhouse() ? inFrame(v, people) : undefined, fog: RS.fogBuf, fogKey: RS.fogKey,
     sight: RS.sightBuf && !s.travel ? { map: RS.sightBuf, rev: RS.sightRev, x: sightAt.x, y: sightAt.y, dark: v.dark ?? 0, room: v.room ?? null, roomK: v.roomK ?? 0 } : null,
+    booth: booth && { x: booth.x, y: booth.y, door: booth.door, held },
     binLid: RS.binOpen ? { ...RS.binOpen, lift: PEEK_ANIM.lift } : null,
     walls: RS.wallN, kind: d.kind, smoke, calm: !!v.calm, room: roomLit(s), vehicles: vehs3, vans, more, ...(v.scene ? { wet: v.scene.wet, rain: v.scene.rain } : weatherAt(s.t)), hour: v.scene ? v.scene.hour : (s.t / 60) % 24,
   });
@@ -2162,15 +2175,6 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
       hunters: drawnHunters, npcs: drawnNpcs.filter((n) => { const q = s.npcs[n.id]; return !!q && Math.hypot(q.pos.x - r.pos.x, q.pos.y - r.pos.y) <= JOKER_FX.gift.range; }), seen,
       ghost: (p, alpha) => figure(ctx, v, p, r.look, DECOY_POSE, 0.31, { alpha, big: true, hood: RS.runnerHood }),
     }, s);
-  }
-  // What you tapped: pulsing ring so you can see it while choosing.
-  if (target && !L) {
-    const c = tileToCell(target), p = toScreen(v, c.x, c.y);
-    const k = (now / 900) % 1;
-    ctx.strokeStyle = `rgba(80,150,255,${1 - k})`; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.ellipse(p.x, p.y, (10 + k * 14) * scale, (5 + k * 7) * scale, 0, 0, 7); ctx.stroke();
-    ctx.strokeStyle = '#4a8bff'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.ellipse(p.x, p.y, 10 * scale, 5 * scale, 0, 0, 7); ctx.stroke();
   }
   // Danger: the screen edges glow while you're being chased or watched.
   const chase = huntK > 0, watch = watchK;
@@ -2520,7 +2524,7 @@ function scene3D(d: District): Scene3D {
       if (town && (tm === 'B' || tm === 'b' || tm === 'T' || tm === 'K' || tm === 'C' || tm === 'F' || tm === 'V' || tm === 'W')) {
         town.props.push({ kind: tm, x, y });
         if (tm === 'F') balls.push({ x: x + 0.5, y: y + 0.5, z: 1.25 * SHW, rx: 0.05, ry: 0.12, color: '#bee6ff' });
-        if (tm === 'T') signs.push({ x: x + 0.5, y: y + 0.5, z: 2.65 * SHW, text: WORLD_SIGN.phone, size: 0.14 });
+        if (tm === 'T') signs.push({ x: x + 0.5, y: y + 0.5, z: 3.37 * SHW, text: WORLD_SIGN.phone, size: 0.14 });
         if (tm === 'K') signs.push({ x: x + 0.57, y: y + 0.55, z: 1.85 * SHW, text: WORLD_SIGN.clothes, size: 0.13 });
       } else if (town) {
         // Everything else has a model that reads the same cells (dollhouse/town.ts grow).

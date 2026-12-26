@@ -77,6 +77,9 @@ export const FOOT = {
   crateA: [0.55, 0.5, 0.85, 0.8],
   crateB: [0.2, 0.6, 0.45, 0.85],
 } as const satisfies Record<string, Box>;
+/** The phone booth as it is built: its walls in the cell (both ways, its door on the far one), its floor's height, and the middle of the
+ *  receiver on its hook (across, up, in). */
+export const BOOTH = { a: 0.345, b: 0.655, floor: 0.05, hook: [0.6, 0.51, 0.44] } as const;
 /** The van's wheels, along its body from its left end, on its front edge. */
 export const VAN_WHEELS = [0.15, 0.55] as const;
 /** A planter's corner in its cell (home fronts and office forecourts), and its size. */

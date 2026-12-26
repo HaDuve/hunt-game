@@ -19,10 +19,9 @@ import { GPS } from '../../../src/survival/render';
 import { pinOnPlan } from '../../../src/survival/gpsPin';
 import { useGame, useGameObj } from './useGame';
 import { FocusLevel, nav, Press } from './focus';
-import { Letter } from './Letters';
 import { MarkPill, viewOf } from './Mark';
 import { FRAME } from './DollScene';
-import { A, C, DOLL, font, grad, panel, r, RAW, sans, T, TOUCH, type, u, word } from './theme';
+import { A, C, DOLL, font, grad, panel, r, RAW, sans, T, TOUCH, TOUCH_SM, type, u, word } from './theme';
 import { Icon, IconG, IconText, splitLead } from './Icon';
 import { HR, hudKey, token, well } from './hudLook';
 import { Badge, Btn, CloseBtn, IconBtn, Kicker, MicroGrid, Paused, Section, SheetHead } from './kit';
@@ -48,7 +47,7 @@ const Head = ({ title, icon, kicker, paused, right }: { title: string; icon?: st
     <SheetHead title={title} icon={icon} kicker={kicker} paused={paused} right={right} />
   </View>
 );
-const RoundX = ({ onPress, label = t('Close'), pad }: { onPress: () => void; label?: string; pad?: 'b' | 'lb' }) => <CloseBtn onPress={onPress} label={label} pad={pad} />;
+const RoundX = ({ onPress, label = t('Close') }: { onPress: () => void; label?: string }) => <CloseBtn onPress={onPress} label={label} />;
 
 /** A phone on its side: the new hacks and your deck sit side by side, and the buttons share a row. */
 const SHORT = 560;
@@ -57,12 +56,10 @@ const SHORT = 560;
 export function Jokers({ maxWidth, width, height }: { maxWidth: number; width: number; height: number }) {
   const g = useGameObj();
   const j = useGame((x) => x.jOpen ? { hand: x.s.jokers, draft: x.s.draft, size: x.handInfo().size, sel: x.jSel, skip: x.canSkip(), burner: x.s.perks.includes('burner'), wait: x.s.jokers.map((k) => jokerWait(x.s, k)), live: x.s.jokers.map((k) => jokerRunning(x.s, k)) } : null);
-  // A controller presses a card's own letter (decision 205): no ring here, and new hacks come before your deck.
-  const letters = useGame((x) => x.jOpen && x.lettersOn);
-  useEffect(() => { nav.setMuted(letters); return () => nav.setMuted(false); }, [letters]);
-  // A full deck asks which hack the new one replaces (decision 215): the ring goes down to your deck.
-  const swap = j?.sel?.swap;
-  useEffect(() => { if (swap !== undefined) nav.refocus(); }, [swap]);
+  // A full deck asks which hack the new one replaces (decision 215): the ring goes down to your deck, and stays there until
+  // you pick one or go back to the new hacks.
+  const swap = j?.sel?.swap, open = !!j;
+  useEffect(() => { if (open) nav.refocus(); }, [open, swap]);
   // A mouse over a card previews its text without picking it (W1 "jokers hover preview").
   const [peek, setPeek] = useState<{ kind: 'hand' | 'draft'; i: number } | null>(null);
   if (!j) return null;
@@ -74,7 +71,7 @@ export function Jokers({ maxWidth, width, height }: { maxWidth: number; width: n
     // While you replace one: the new hack stays lit, the old one that goes is red.
     const goes = picked && swap !== undefined, on = picked || (kind === 'draft' && swap === i), tone = goes ? T.danger : T.amber;
     return (
-      <Press key={`${kind}${i}`} accessibilityRole="button" accessibilityLabel={inf.name} accessibilityState={{ selected: on }} onPress={() => g.selectJoker(kind, i)} autoFocus={picked} onFocusPad={() => g.selectJoker(kind, i)} padPress={() => { if (!wait) { g.selectJoker(kind, i); g.confirmJoker(); } }} sound="none"
+      <Press key={`${kind}${i}`} accessibilityRole="button" accessibilityLabel={inf.name} accessibilityState={{ selected: on }} onPress={() => g.selectJoker(kind, i)} autoFocus={picked} noFocus={kind === 'draft' && swap !== undefined} onFocusPad={() => { if (!picked) g.selectJoker(kind, i); }} padLocked={!!wait} padPress={() => { g.selectJoker(kind, i); g.confirmJoker(); }} sound="none"
         onHoverIn={() => setPeek({ kind, i })} onHoverOut={() => setPeek((p) => (p && p.kind === kind && p.i === i ? null : p))}
         style={(st) => [{ cursor: 'pointer' } as never, { flex: 1, alignItems: 'center', gap: u(5), paddingTop: u(12), paddingBottom: u(10), paddingHorizontal: u(6), borderRadius: u(r.sm), minHeight: u(116), borderWidth: 1, transitionProperty: 'transform', transitionDuration: 150 } as never,
           on ? { backgroundColor: `${tone}14`, borderColor: tone, transform: [{ translateY: u(-4) }], boxShadow: `0 10px 24px ${A.black(0.45)}, 0 0 0 1px ${tone}33` }
@@ -86,7 +83,6 @@ export function Jokers({ maxWidth, width, height }: { maxWidth: number; width: n
         <Text style={[type.tele('micro', HACK_TONE[JOKER_DEFS[k].rarity]), { letterSpacing: u(1) }]}>{RARITY[JOKER_DEFS[k].rarity].name.toUpperCase()}</Text>
         <Text style={font('xs', '500', { textAlign: 'center', color: DOLL ? T.ink2 : T.muted, lineHeight: u(12.5) })}>{JOKER_SHORT[k]}</Text>
         {wait ? <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: u(r.sm), backgroundColor: A.void(0.82), alignItems: 'center', justifyContent: 'center', gap: u(4) }}><Icon e={kind === 'hand' && j.live[i] ? inf.icon : 'battery'} size="lg" color={T.amber} /><Text style={type.num('md', '800')}>{kind === 'hand' && j.live[i] ? 'RUNNING' : fmtWait(wait)}</Text></View> : null}
-        {letters ? <View style={{ position: 'absolute', top: u(-6), right: u(-4) }}><Letter i={(kind === 'hand' ? j.draft?.length ?? 0 : 0) + i} /></View> : null}
       </Press>
     );
   };
@@ -108,7 +104,12 @@ export function Jokers({ maxWidth, width, height }: { maxWidth: number; width: n
       <FocusLevel.Provider value={2}>
       <View style={[panel, { width: '100%', maxWidth: u(side ? Math.min(width, 860) : maxWidth), maxHeight: u(height), padding: u(side ? 10 : 14), gap: u(side ? 4 : 10), overflow: 'hidden' }]}>
         <MicroGrid opacity={0.35} />
-        <SheetHead title={CAT.joker.Many} icon={CAT.joker.glyph} kicker={side ? undefined : t('One-shot exploits')} paused={!side} right={<RoundX pad={letters ? 'lb' : 'b'} onPress={() => g.closeJokers()} />} />
+        <SheetHead title={CAT.joker.Many} icon={CAT.joker.glyph} kicker={side ? undefined : t('One-shot exploits')} paused={!side} right={swap === undefined ? <RoundX onPress={() => g.closeJokers()} /> : (
+          <View style={{ flexDirection: 'row', gap: u(8) }}>
+            <IconBtn icon="chevL" label={t('Back to the new {0}', CAT.joker.many)} onPress={() => g.unswap()} size={TOUCH_SM} sound="back" pad="b" />
+            <CloseBtn onPress={() => g.closeJokers()} pad={null} />
+          </View>
+        )} />
         <ScrollView style={{ flexGrow: 0, flexShrink: 1, marginHorizontal: u(-6) }} contentContainerStyle={{ gap: u(10), paddingHorizontal: u(6), paddingVertical: u(4) }} showsVerticalScrollIndicator={false}>
         <View style={{ flexDirection: side ? 'row' : 'column', gap: u(side ? 16 : 10) }}>
         {j.draft ? <View style={[{ gap: u(10) }, side ? { flex: 1 } : null]}><H4>{t('New {0}: pick one', CAT.joker.one)}</H4>{rows(j.draft.map((k, i) => card(k, 'draft', i)))}</View> : null}
@@ -131,13 +132,10 @@ export function Jokers({ maxWidth, width, height }: { maxWidth: number; width: n
                 ? <Btn style={grow} tier="primary" size="lg" locked={t('Still running: the burner recharges once it ends')} onPress={() => {}}>{t('Running · recharges after it ends')}</Btn>
                 : <Btn style={grow} tier="primary" size="lg" locked={t('The burner recharges: ready in {0}', fmtWait(j.wait[j.sel!.i]))} onPress={() => {}}>{t('Recharging · ready in {0}', fmtWait(j.wait[j.sel!.i]))}</Btn>
             ) : (
-              <Btn style={grow} tier="primary" size="lg" sound="none" glyph={letters ? undefined : 'a'} onPress={() => g.confirmJoker()}>{swap !== undefined ? t('Replace {0}', JOKER_INFO[sel].name) : j.sel!.kind === 'draft' ? t('Load {0}', JOKER_INFO[sel].name) : t('Run {0}', JOKER_INFO[sel].name)}</Btn>
+              <Btn style={grow} tier="primary" size="lg" sound="none" onPress={() => g.confirmJoker()}>{swap !== undefined ? t('Replace {0}', JOKER_INFO[sel].name) : j.sel!.kind === 'draft' ? t('Load {0}', JOKER_INFO[sel].name) : t('Run {0}', JOKER_INFO[sel].name)}</Btn>
             )}
             {j.skip ? (
-              <View>
-                <Btn sound="none" onPress={() => g.skipDraft()}>{t('Skip: keep your {0}', DECK.one)}</Btn>
-                {letters ? <View style={{ position: 'absolute', top: u(-6), right: u(-4) }}><Letter i={(j.draft?.length ?? 0) + j.hand.length} /></View> : null}
-              </View>
+              <Btn sound="none" onPress={() => g.skipDraft()}>{t('Skip: keep your {0}', DECK.one)}</Btn>
             ) : null}
           </View>
         ) : null}

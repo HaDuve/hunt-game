@@ -7,6 +7,7 @@ import type { PieceId } from './places';
 import { clipFor, drive, ease, playing, poseState, type PoseState, trigger, BX, BY, DROP, FF, FX, FXID, FXK, Fx, FY, GLOW, HIPX, HX, HY, LEAN, LIE, LIFT, Prop, PROP, PROPK, SQ, TM, WL, WU } from './pose';
 import { grid, pieceMid, roomIn, DURATION, Npc, SimState, inChase } from './sim';
 import { hash } from './props';
+import { type BoothView, resetBooth } from './booth';
 import { HAIR, ROLE_COLOR, SHARD, SKIN, roundRect, shade } from './paint';
 import type { View } from './render';
 import { NEON } from './neon';
@@ -361,7 +362,7 @@ export function actingPose(key: string, act: string | null, a: Anim, now: number
   if (!P && !act) ACTING.delete(key);
   return P;
 }
-export const resetPoses = () => { ACTING.clear(); Object.assign(RPS, poseState()); Object.assign(NPS, poseState()); partnerN = null; partnerP = null; ARC.on = false; chaseWas = false; };
+export const resetPoses = () => { ACTING.clear(); Object.assign(RPS, poseState()); Object.assign(NPS, poseState()); partnerN = null; partnerP = null; ARC.on = false; chaseWas = false; resetBooth(); };
 /** Turn `a` to face from `p` towards `q` (screen x is x - y in tiles). */
 export function faceTo(a: Anim, p: Pos, q: Pos) {
   const sdx = (q.x - p.x) - (q.y - p.y);
@@ -369,11 +370,13 @@ export function faceTo(a: Anim, p: Pos, q: Pos) {
 }
 /** The piece of the room you are in that you turn to. */
 const pieceSpot = (s: SimState, id: PieceId): Pos => { const c = roomIn(s); return c ? pieceMid(grid(s), c, id) : s.runner.pos; };
-export function runnerPose(s: SimState, a: Anim, now: number): Float32Array | null {
+/** `booth`: you are using a phone booth (booth.ts), which says when your hands are at the phone. */
+export function runnerPose(s: SimState, a: Anim, now: number, booth: BoothView | null = null): Float32Array | null {
   const r = s.runner, cur = r.current;
   let want: string | null = null, u = -1;
-  if (cur && cur.action.kind !== 'walk') {
-    want = clipFor(cur.action.verb, cur.action.kind === 'spot' ? cur.action.spot : undefined);
+  if (booth && (!cur || (cur.action.kind === 'spot' && cur.action.spot === 'phone'))) want = booth.busy >= 0 ? clipFor(booth.verb, 'phone') : null;
+  else if (cur && cur.action.kind !== 'walk') {
+    want = clipFor(cur.action.verb, cur.action.kind === 'spot' && cur.action.spot !== 'phone' ? cur.action.spot : undefined);
     u = Math.max(0, Math.min(1, 1 - cur.left / ((s.street && cur.of) || DURATION[cur.action.verb] || 1)));
     faceTo(a, r.pos, cur.action.kind === 'npc' ? s.npcs[cur.action.npc]?.pos ?? r.pos : cur.action.kind === 'lift' ? s.hunters[cur.action.hunter]?.pos ?? r.pos : cur.action.kind === 'spot' && cur.action.piece ? pieceSpot(s, cur.action.piece) : cur.action.at);
   } else if (r.sleep) want = 'sleep';

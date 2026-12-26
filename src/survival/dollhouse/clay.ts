@@ -217,13 +217,14 @@ export class Clay {
   }
   /** Append to the district's static mesh. The world camera never turns, so triangles facing away from it are left out: that
    *  halves the vertices. Shadows then come from the faces that are left (render3d.ts draws them double-sided). */
-  into(g: GeoSink) {
+  /** `both`: keep the faces turned away too, for a piece that swings (a booth's door). */
+  into(g: GeoSink, both = false) {
     const P = this.pos, map = new Int32Array(P.length / 3).fill(-1), out: number[] = [];
     let n = g.pos.length / 3;
     for (let t = 0; t < this.idx.length; t += 3) {
       const [a, b, c] = [this.idx[t] * 3, this.idx[t + 1] * 3, this.idx[t + 2] * 3];
       const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
-      if ((uy * vz - uz * vy) * 0.61237 + (uz * vx - ux * vz) * 0.5 + (ux * vy - uy * vx) * 0.61237 <= 0) continue;
+      if (!both && (uy * vz - uz * vy) * 0.61237 + (uz * vx - ux * vz) * 0.5 + (ux * vy - uy * vx) * 0.61237 <= 0) continue;
       for (let j = 0; j < 3; j++) {
         const i = this.idx[t + j];
         if (map[i] < 0) {

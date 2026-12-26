@@ -657,16 +657,6 @@ describe('hud', () => {
       expect(g.jOpen).toBe(false);
       expect(g.s.draft).toHaveLength(3);
     });
-    it('a controller\'s letters pick, replace and skip', () => {
-      offer();
-      expect(g.hackLetters().map((x) => x.kind)).toEqual(['draft', 'draft', 'draft', 'hand', 'hand', 'hand', 'skip']);
-      g.pressLetter(2); clk.advance(500, g); g.pressLetter(4);
-      expect(g.s.jokers).toEqual(['smoke', 'mask', 'decoy']);
-      g.s.draft = ['coffee', 'scan', 'pills']; g.openJokers();
-      g.pressLetter(6);
-      expect(g.s.jokers).toEqual(['smoke', 'mask', 'decoy']);
-      expect(g.s.draft).toBeNull();
-    });
   });
 
   it('the dock line shows the hint when idle and the action while busy', () => {
@@ -849,6 +839,58 @@ describe('the catch sequence (decision 163)', () => {
   it('the caught CSS/Skia filter stays off (post3d grades the world; the lock and overlays stay red)', () => {
     for (const phase of ['freeze', 'grade', 'lock', 'headline']) expect(filterTarget({ starving: false, endKind: 'caught', catchPhase: phase }).to).toEqual(NONE);
     expect(filterTarget({ starving: false, endKind: 'collapsed' }).to.brightness).toBeLessThan(0.5); // other endings unchanged
+  });
+});
+
+describe('Ⓑ, Esc and Android\'s back: closes what is on top, else one step back (owner, Dec 2026)', () => {
+  const buzzed = () => { const n = buzzes.length; expect(g.back()).toBe(true); return buzzes.length > n; };
+
+  it('before a run: every screen leads back to the title', () => {
+    expect(g.screen).toBe('title');
+    expect(g.back()).toBe(false);
+    g.openSlots(); g.askErase(0);
+    g.back(); expect([g.screen, g.erasing]).toEqual(['slots', null]);
+    g.back(); expect(g.screen).toBe('title');
+    // The first run has no loadout: the briefing goes back to the title.
+    g.enter(); if (g.screen === 'intro') g.back();
+    expect(g.screen).toBe('deploy');
+    g.back(); expect(g.screen).toBe('title');
+    // Later runs go through the loadout.
+    g.meta.runs = 1; g.meta.perks = ['bottle'];
+    g.enter(); if (g.screen === 'intro') g.introDone();
+    expect(g.screen).toBe('brief');
+    g.deploy(); g.back(); expect(g.screen).toBe('brief');
+    g.editAlias(); g.back(); expect([g.screen, g.aliasDraft]).toEqual(['brief', null]);
+    g.back(); expect(g.screen).toBe('title');
+  });
+
+  it('settings and the leaderboard close first, over any screen', () => {
+    g.openSlots(); g.openSettings();
+    g.back(); expect([g.screen, g.settingsOpen]).toEqual(['slots', false]);
+    g.openBoard(); g.back(); expect([g.screen, g.boardOpen]).toEqual(['slots', null]);
+    g.closeSlots(); g.enter();
+    const was = g.screen;
+    g.openSettings(); g.back(); expect([g.screen, g.settingsOpen]).toEqual([was, false]);
+  });
+
+  it('after a run: the case file and the unlocks lead on to the title; a pick still open says no', () => {
+    deployed(); g.skipTips();
+    g.s.result = { kind: 'caught', text: '' } as never;
+    for (let i = 0; i < 200 && (g.screen as string) !== 'result'; i++) clk.advance(100, g);
+    // A press still meant for the street does nothing yet.
+    g.back(); expect(g.screen).toBe('result');
+    clk.advance(1100, g); g.back(); expect(g.screen).toBe('spoils');
+    if (g.meta.offer) { expect(buzzed()).toBe(true); expect(g.screen).toBe('spoils'); g.meta.offer = null; }
+    g.back(); expect(g.screen).toBe('title');
+  });
+
+  it('a level-up waits for its pick, the metro map for its stop: no, and nothing closes', () => {
+    deployed(); g.skipTips(); g.tip = null;
+    g.lvl = { phase: 'pick' } as never;
+    expect(buzzed()).toBe(true); expect(g.lvl).not.toBeNull();
+    g.lvl = null; g.toggleMap(); g.s.travel = { eta: 5 } as never;
+    const speed = g.speed;
+    expect(buzzed()).toBe(true); expect([g.mapOpen, g.speed]).toEqual([true, speed]);
   });
 });
 

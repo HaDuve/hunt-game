@@ -350,6 +350,7 @@ export class Actors {
     switch (prop) {
       case Prop.Cup: case Prop.Bottle: case Prop.Bowl: if (!L) to(mouth + 1.5, 22, 0.2, up); break;
       case Prop.Phone: case Prop.Handset: if (!L) to(3.7 - 2.5 * up, y + (22.6 - y) * up, 1.3 + 1.2 * up, k); break;
+      case Prop.Receiver: if (!L) to(1.2, 22.6, 2.5, up); break;
       case Prop.Chip: if (!L) to(3.6, 22, 1.2, up); break;
       case Prop.Book: case Prop.Paper: to(4.3 + (L ? 0 : (fx - 2.3) * 0.4), 17.6, 1.7, k); break;
       case Prop.Camera: to(mouth + 1.6, y, 1.5, k); break;
@@ -424,6 +425,8 @@ export class Actors {
       A.k = 0; if (P && wu > 0) this.aim(P, L, mouth); else if (idle && GESTURE[idle.g].sip && !L) { A.x = mouth + 1.5; A.y = 22; A.in = JOINT.shZ - 0.2; A.k = idle.sip * idle.k; }
       const w = A.k * (P ? wu : 1), way = tx + (A.x - tx) * w < 0 ? -1 : 1; let inward = 0;
       if (w > 0) { tx += (A.x - tx) * w; ty += (A.y - ty) * w; const d = A.in * w; inward = side * Math.atan2(d * way, tx * way); tx = way * Math.hypot(tx, d); }
+      // Hands thrown up (dancing, a fright) go out to the sides, not across the face. A long reach still goes where it points.
+      if (P && w < 1) inward -= side * 0.5 * wu * (1 - w) * ease((1.2 - (L ? P[BY] : P[FY])) / 3) * (1 - ease(((L ? P[BX] : P[FX]) - 3.2) / 2));
       this.reach(0, JOINT.shY, tx, ty, l1, l2 + (JOINT.handY - palm[1]) * w, -1);
       const splay = -side * ((0.13 + 0.05 * run) * (1 - 0.6 * wu) + (idle && !(L && full) ? GESTURE[idle.g].out * idle.k : 0));
       this.joint(L ? B.armL : B.armR, chest, 0, JOINT.shY, z, JOINT.shY, J.a1, splay, inward);

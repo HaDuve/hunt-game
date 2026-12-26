@@ -29,7 +29,8 @@ export const PROP = 18, FXID = 19, TM = 20;
 export const N = 21;
 
 export const enum Prop { None = 0, Cup = 1, Phone = 2, Paper = 3, Food = 4, Chip = 5, Bottle = 6, Book = 7, Bowl = 8, Crumbs = 9, Shirt = 10, Broom = 11, Camera = 12, Handset = 13,
-  /** Nothing in the hand, but it goes to the face: the chin, the temple, or both hands cupped at the mouth. */ Chin = 14, Temple = 15, Cupped = 16 }
+  /** Nothing in the hand, but it goes to the face: the chin, the temple, or both hands cupped at the mouth. */ Chin = 14, Temple = 15, Cupped = 16,
+  /** A phone booth's receiver, which the booth draws. */ Receiver = 17 }
 export const enum Fx { None = 0, Scan = 1, Glitch = 2 }
 
 type ChName = 'wu' | 'wl' | 'drop' | 'hipX' | 'lean' | 'lift' | 'sq' | 'fx' | 'fy' | 'bx' | 'by' | 'ff' | 'hx' | 'hy' | 'lie' | 'glow' | 'propK' | 'fxK';
@@ -118,7 +119,7 @@ const SIT_OSC: Osc[] = [['hy', 0.12, 2600], ['lean', 0.02, 3200], ['hx', 0.25, 5
 const sitWith = (k: Partial<Key>, prop: Prop, osc: Osc[], glow = 0): ClipDef => ({
   mode: 'idle', ms: 560, exit: 'stand', prop, keys: [{ u: 0 }, SIT_DOWN, { ...SIT, ...k, glow, propK: prop ? 1 : 0 }], osc: [...SIT_OSC, ...osc],
 });
-/** One stroke of the broom, there and back */
+/** One stroke of the broom, there and back. */
 export const SWEEP_MS = 1500;
 const LYING: Key = { u: 1, e: 'out', lie: 1, drop: 0, lean: 0, fx: 1.2, fy: 2.2, bx: 2, by: 2.8, ff: 1.6, hy: 0 };
 const DRINK: ClipDef = {
@@ -248,6 +249,18 @@ const DEFS: Record<string, ClipDef> = {
       { u: 1, e: 'io', ...REST, hx: 0, hy: 0, glow: 0, propK: 0 }],
     osc: [['hipX', 0.35, 1400], ['hx', 0.2, 900], ['bx', 0.3, 1600], ['glow', 0.15, 300]], oscIn: [0.3, 0.86],
     prop: Prop.Phone,
+  },
+  /** In a phone booth (booth.ts): take the receiver off its hook, bring it to your ear, the other hand talking along. */
+  'tip:phone': {
+    mode: 'idle', ms: 620,
+    keys: [{ u: 0 }, { u: 0.45, e: 'io', lean: 0.08, fx: 4, fy: 0.4, bx: 1.4, by: 4 }, { u: 1, e: 'io', lean: 0, fx: 1.5, fy: -2.3, hx: 0.1, hy: 0.1, bx: 2.2, by: 2.8 }],
+    osc: [['hipX', 0.35, 1700], ['hx', 0.3, 1100], ['bx', 0.8, 640], ['by', 0.8, 820, 1]], prop: Prop.Receiver,
+  },
+  /** In a phone booth: both hands at the phone's keypad, typing fast, a look up at the screen now and then. */
+  'jack:phone': {
+    mode: 'idle', ms: 420,
+    keys: [{ u: 0 }, { u: 1, e: 'out', lean: 0.12, hy: 0.35, fx: 3.9, fy: 1.2, bx: 3.8, by: 0.9, glow: 1 }],
+    osc: [['fy', 0.6, 230], ['by', 0.6, 290, 1.3], ['fx', 0.4, 610], ['bx', 0.35, 470, 2], ['hy', -0.35, 2300, 0, 'pulse'], ['hipX', 0.25, 2100]],
   },
   /** The notice board: look up, hand to the chin. */
   read: {

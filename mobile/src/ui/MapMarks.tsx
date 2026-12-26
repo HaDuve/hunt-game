@@ -10,7 +10,7 @@ import { mapFit, planAt, planBox } from './mapGeom';
 import { MAP_INK as K } from './mapInk';
 import { feel } from './feel';
 import { RING, useFocusable } from './focus';
-import { HINT, useHint, type HintBody } from './hint';
+import { useHint, type HintBody } from './hint';
 import { T } from './theme';
 import { t, localize } from '../../../src/survival/i18n';
 
@@ -39,12 +39,12 @@ function Mark({ m, rect, W, H, onPick, level }: { m: MapMark; rect: ReturnType<t
   const hint = useHint(m.card);
   const spot = onPick ? markOnPlan(m, W, H) : null;
   const pick = () => { if (!spot || m.d === undefined || !onPick) return false; feel.press('confirm'); onPick(m.d, spot.x, spot.y); return true; };
-  const f = useFocusable({ press: () => { if (!pick()) hint.toggle(); }, disabled: !m.pad, level, tip: m.card });
+  const f = useFocusable({ press: () => { pick(); }, disabled: !m.pad, level, tip: m.card, info: !spot });
   const setRef = (n: unknown) => { hint.ref.current = n; f.ref.current = n; };
   const tone = typeof m.card === 'string' ? T.cyan : m.card.tone ?? T.cyan;
   return (
     <Pressable ref={setRef as never} accessibilityRole={spot ? 'button' : 'text'} accessibilityLabel={m.label} accessibilityHint={spot ? t('Sets a waypoint here') : t('Shows what this means')}
-      onHoverIn={() => hint.hoverIn(HINT.infoHoverMs)} onHoverOut={hint.hoverOut}
+      onHoverIn={hint.hoverIn} onHoverOut={hint.hoverOut}
       onPress={() => { if (!pick()) hint.toggle(); }} onLongPress={() => hint.touch()}
       style={(st) => {
         const on = (st as { hovered?: boolean }).hovered;

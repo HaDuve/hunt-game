@@ -1,4 +1,4 @@
-// Proof shots of the people (decision 230): the line-up portraits, then a street with one of every kind of staff and a few passers-by
+// Proof shots of the people (decision 234): the line-up portraits, then a street with one of every kind of staff and a few passers-by
 // standing round you, by day and by night. Also says whether everybody arrived and how long that took.
 // node people.cjs <webDir> <outDir> [label] [w] [h] [seed]   (the same seed gives the same street on two builds)
 const { chromium } = require('playwright');

@@ -23,6 +23,7 @@ import { type Prize, TRACE, type Trade, betterHacks, implantsFor, prizeOdds } fr
 import { type Buffs, type Joker, JOKERS, JOKER_DEFS, JOKER_FX, JOKER_INFO, START_JOKERS, buffOn, drawJokers } from './jokers';
 import { t, N_, localize, lower } from './i18n';
 import { BODIES, DAY, GRAB_RANGE, HUNTERS_PER_DISTRICT, IN, PING, bedtime, dayOf, district, doorOf, eyesOn, goTo, grid, hour, huntersHere, hz, inCell, inChase, inRestroom, note, npcInBed, onRoof, onShift, ROUTINE, working, pick, rand, rgrid, roofs, runnerAt, runnerHidden, shuffled, solidAt, step, toast, walk } from './simCore';
+import { ASSIST, type Open, lineAhead, wayRound } from './steer';
 import { STREET, type PartAct, type Slip, type Street, bare, checking, dressStreet, partNow, partOption, patrolGoal, runStreet, startActing, streetGoal, unwatch, watch } from './street';
 import { RIVALS, exitsOf, makeRivals, rivalsLeft, runBodies, runRivals, type Rival } from './rivals';
 // The kernel and the other hackers live in their own modules (architecture review #4); everything that was public here still is.
@@ -312,7 +313,9 @@ export const ODDS: Record<'chat', Record<Mood, number>> = {
 };
 
 /** `blocked`: game minutes stood in front of someone in the way (solid people, see BODIES). */
-export type Mover = { pos: Pos; path: Pos[]; progress: number; blocked?: number; jam?: number };
+export type Mover = { pos: Pos; path: Pos[]; progress: number; blocked?: number; jam?: number;
+  /** Drawn this far beside the tiles (at the start and the end of the step under way): on the exact line a stick pushes. */
+  drift?: [Pos, Pos] };
 export type Npc = Mover & {
   id: number; district: number; role: Role; home: Pos; work: Pos; cafe: Pos; park: Pos;
   idleUntil: number; affinity: number; loyal: boolean;
@@ -421,6 +424,9 @@ export type Runner = Mover & {
   drive?: Pos | null;
   /** How far off the pushed line the last steps put you, across it (tiles): keeps an angle true on the 8-way grid. */
   driveOff?: number;
+  /** Going round something in the way (steer.ts): on which side, for which push, and where you have been since you last got
+   *  further your way (that place first), so you never run back and forth in a dead end. */
+  driveRound?: { u: Pos; side: number; been: Pos[] } | null;
   /** Sprint (decision 170): held by the player, the breath left (0..100) and out of breath until it recovers. */
   sprint?: boolean; breath?: number; winded?: boolean;
   /** Roofs (decision 174): 1 while you're up on a roof. `stun`: zapped by a drone, you can't move. */
@@ -1145,9 +1151,9 @@ function leaveFlow(s: SimState) { s.flow = null; if (s.talk) s.talk.on = false; 
 function pauseEscort(s: SimState) {
   if (s.escort) { s.goal = { ...s.escort, d: s.d }; s.escort = null; toast(s, t('📍 {0} on your GPS.', goalIcon(s.goal))); }
 }
-/** Direct movement (owner, Dec 2026). `slowest`: walking pace at the lightest push; `full`: push for full pace; `slide`:
- *  how far off your push (cosine) you still slide along a wall; `hop`: below this a fence ahead is hopped, not slid along. */
-export const DRIVE = { slowest: 0.45, full: 0.7, slide: 0.3, hop: 0.6 };
+/** Direct movement (owner, Dec 2026). `slowest`: walking pace at the lightest push; `full`: push for full pace; `hop`: with
+ *  nothing open closer to your push than this (cosine), a fence or a ladder ahead is taken, not run along. */
+export const DRIVE = { slowest: 0.45, full: 0.7, hop: 0.6 };
 /** Walk the way `v` points (tiles; its length 0..1 is how hard you push) until called with null. No waypoint, no path:
  *  every small step is chosen as you go. A fresh push takes over like a tap: you get up, a walk you tapped is dropped, a
  *  walk to your GPS goal waits on the GPS. A tap or Act while you push still wins; you carry on once it's done. */
@@ -1169,54 +1175,79 @@ export function drive(s: SimState, v: Pos | null) {
       // A step already under way finishes (no snap back); the rest of a tapped walk is dropped.
       r.path = r.path.slice(0, 1);
     }
-    r.driveOff = 0;
+    r.driveOff = r.drift ? r.drift[1].x * u.y - r.drift[1].y * u.x : 0; r.driveRound = null;
   } else {
-    const o = Math.hypot(r.drive.x, r.drive.y);
-    if ((r.drive.x * u.x + r.drive.y * u.y) / o < 0.995) r.driveOff = 0;
+    // A thumb is never still: what you owe the line you push turns with it, so a wobble between two of the grid's
+    // directions evens out instead of starting over on every frame.
+    const o = Math.hypot(r.drive.x, r.drive.y), turn = (r.drive.x * u.x + r.drive.y * u.y) / o;
+    r.driveOff = turn > 0.5 ? (r.driveOff ?? 0) * turn : 0;
   }
   r.drive = { x: u.x * k, y: u.y * k };
 }
-/** The next small step for a push along unit `u`, or null when nothing gives (a fence ahead gets hopped instead). Of the
- *  two grid directions either side of `u`, the one that keeps you closest to the pushed line; if a wall blocks both, the
- *  open direction nearest to `u` (sliding along it). */
+/** Something you take by running into it, for a push along `u` that ends at tile `at`: a ladder, a roof's edge by a ladder
+ *  or a cable's anchor (decision 174), or a fence to hop (owner, Dec 2026). Not while you can still run along it. */
+function takeAhead(s: SimState, u: Pos, at: Pos, open: Open): SpotOption | null {
+  for (const d of DIRS8) if ((d.x * u.x + d.y * u.y) / Math.hypot(d.x, d.y) >= DRIVE.hop && open(at, { x: at.x + d.x, y: at.y + d.y })) return null;
+  const via = runInto(s, u, at);
+  if (via || onRoof(s)) return via;
+  for (const reach of [1, 2]) {
+    const ahead = { x: Math.round(at.x + u.x * reach), y: Math.round(at.y + u.y * reach) };
+    if (rgrid(s).cellAt(ahead) !== 'f') continue;
+    const hop = fenceHop(s, cellOf(ahead));
+    if (hop && dist(hop.at, at) <= 3) return hop;
+  }
+  return null;
+}
+/** The next small step for a push along unit `u` (steer.ts): along the line you push while it is clear; into a fence or a
+ *  ladder you run at; else the best way round what is in the way. Null in a dead end. */
 function driveStep(s: SimState, u: Pos): Pos | null {
-  const r = s.runner, g = rgrid(s), off = r.driveOff ?? 0;
-  const opts = DIRS8.map((d) => ({ d, cos: (d.x * u.x + d.y * u.y) / Math.hypot(d.x, d.y), open: g.canStep(r.pos, { x: r.pos.x + d.x, y: r.pos.y + d.y }) && !solidAt(s, { x: r.pos.x + d.x, y: r.pos.y + d.y }, r) && !barred(s, r.pos, { x: r.pos.x + d.x, y: r.pos.y + d.y }) }))
-    .sort((a, b) => b.cos - a.cos);
-  const cross = (d: Pos) => u.x * d.y - u.y * d.x;
-  const near = opts.slice(0, 2).filter((o) => o.open);
-  if (near.length) {
-    const o = near.reduce((a, b) => (Math.abs(off + cross(b.d)) < Math.abs(off + cross(a.d)) ? b : a));
-    r.driveOff = Math.max(-1, Math.min(1, off + cross(o.d)));
-    return { x: r.pos.x + o.d.x, y: r.pos.y + o.d.y };
+  const r = s.runner, g = rgrid(s), solid = new Map<number, boolean>();
+  // A car that stopped with its bumper over you waits for you, and you for it: then you squeeze out past it.
+  const under = solidAt(s, r.pos, r);
+  const stands = (p: Pos) => { if (under) return false; const k = g.key(p); let q = solid.get(k); if (q === undefined) solid.set(k, q = solidAt(s, p, r)); return q; };
+  const open: Open = (a, b) => g.canStep(a, b) && !stands(b) && !barred(s, a, b);
+  if (r.driveRound && r.driveRound.u.x * u.x + r.driveRound.u.y * u.y < ASSIST.turn) r.driveRound = null;
+  const look = r.driveRound || runningOn(s) || sprinting(s) ? ASSIST.look.run : ASSIST.look.walk;
+  const line = lineAhead(r.pos, u, r.driveOff ?? 0, open, look);
+  const along = () => { r.driveOff = line.off; return line.step; };
+  if (line.free >= look) { r.driveRound = null; return along(); }
+  const take = takeAhead(s, u, line.last, open);
+  if (take) {
+    if (line.free) return along();
+    r.queue = [{ kind: 'spot', ...take }]; r.path = [];
+    return null;
   }
-  const slide = opts.find((o) => o.open && o.cos >= DRIVE.slide);
-  // Run into a ladder, a roof's edge by a ladder or a cable's anchor and you take it (decision 174).
-  if (!slide || slide.cos < DRIVE.hop) {
-    const via = runInto(s, u);
-    if (via) { r.queue = [{ kind: 'spot', ...via }]; r.path = []; return null; }
-  }
-  if (!onRoof(s) && (!slide || slide.cos < DRIVE.hop)) {
-    // Run into a fence and you hop it (owner, Dec 2026).
-    for (const reach of [1, 2]) {
-      const ahead = { x: Math.round(r.pos.x + u.x * reach), y: Math.round(r.pos.y + u.y * reach) };
-      if (g.cellAt(ahead) !== 'f') continue;
-      const hop = fenceHop(s, cellOf(ahead));
-      if (hop && dist(hop.at, r.pos) <= 3) { r.queue = [{ kind: 'spot', ...hop }]; r.path = []; return null; }
-    }
-  }
+  const round = (r.driveRound ??= { u, side: 0, been: [{ ...r.pos }] }), top = round.been[0];
+  if ((r.pos.x - top.x) * u.x + (r.pos.y - top.y) * u.y > 0.5) round.been = [{ ...r.pos }];
+  else if (!eq(r.pos, round.been[round.been.length - 1])) round.been.push({ ...r.pos });
+  const times = (p: Pos) => round.been.reduce((n, q) => n + (eq(p, q) ? 1 : 0), 0), free = times(line.step) ? 0 : line.free;
+  // The way round never leads through a room or out of the district, unless that is where you point.
+  const inside = cellOf(r.pos), aside = (b: Pos) => {
+    const c = g.cellAt(b);
+    if (c !== 'G' && c !== 'd') return false;
+    if (eq(cellOf(b), inside) || (c === 'd' && (INDOOR.has(g.cellAt(r.pos)) || !roomCell(g, b)))) return false;
+    return Math.abs(u.x * (b.y - r.pos.y) - u.y * (b.x - r.pos.x)) > 2.5;
+  };
+  const way = wayRound(r.pos, u, (a, b) => open(a, b) && !aside(b), round.side, free);
+  if (!way && free) return along();
   r.driveOff = 0;
-  return slide ? { x: r.pos.x + slide.d.x, y: r.pos.y + slide.d.y } : null;
+  if (!way || times(way.step) > 1) return null;
+  if (way.side !== round.side) { round.side = way.side; round.u = u; }
+  return way.step;
 }
 function runDrive(s: SimState, dt: number) {
   const r = s.runner, d = r.drive!, m = Math.hypot(d.x, d.y), u = { x: d.x / m, y: d.y / m };
-  const gait = DRIVE.slowest + (1 - DRIVE.slowest) * Math.min(1, m / DRIVE.full);
+  // Running from a hunter nobody strolls: any push is full pace, as it is for a click.
+  const gait = runningOn(s) ? 1 : DRIVE.slowest + (1 - DRIVE.slowest) * Math.min(1, m / DRIVE.full);
   r.progress += SPEED.runner * runnerSlow(s) * feet(s) * gait * dt;
   for (let i = 0; i < 8; i++) {
     if (!r.path.length) {
-      const n = driveStep(s, u);
-      if (!n) { r.progress = 0; return; }
+      const was = r.driveOff ?? 0, n = driveStep(s, u);
+      if (!n) { r.progress = 0; r.drift = undefined; return; }
       r.path = [n];
+      // Drawn on the line you push, not on the stairs the grid makes of it.
+      const now = r.driveOff ?? 0;
+      r.drift = [{ x: u.y * was, y: -u.x * was }, { x: u.y * now, y: -u.x * now }];
     }
     const L = stepLength(r.pos, r.path[0]);
     if (r.progress < L) return;
@@ -1306,7 +1337,7 @@ export function spotWait(s: SimState, verb: SpotVerb, at: Pos): { wait: number; 
   return { wait: Math.max(0, until - s.t) };
 }
 const markUsed = (s: SimState, verb: SpotVerb, at: Pos) => {
-  const k = useKey(s, verb, at), c = verb === 'ride' && buffOn(s, 'zipclip') ? 0 : LIMIT.cool[verb];
+  const k = useKey(s, verb, at), c = LIMIT.cool[verb];
   if (c) s.used[k] = s.t + c;
   // A bin takes 3 searches, then it's picked clean until the next refill.
   if (verb === 'search') {
@@ -1554,6 +1585,8 @@ function streetSpots(s: SimState, p: Pos): SpotOption[] {
   return out;
 }
 export const PART_LABEL: Record<PartAct, string> = localize({ cup: '☕ Sit with a cup', phone: '📞 Stand on the phone', sweep: '🧹 Sweep the sidewalk', photo: '📷 Take photos', sit: '🪑 Sit for a while' });
+/** Where you use the phone booth under `p` from: the tile before its door, on the side the camera sees (booth.ts draws the rest). */
+export const boothDoor = (g: Grid, p: Pos): Pos => { const c = cellOf(p); return g.nearestWalkable({ x: c.x * SCALE + SCALE / 2, y: c.y * SCALE + SCALE - 1 }); };
 /** Spots the runner can use near a tapped tile. */
 export function spotsNear(s: SimState, p: Pos): SpotOption[] {
   const g = grid(s);
@@ -1566,7 +1599,7 @@ export function spotsNear(s: SimState, p: Pos): SpotOption[] {
   const at = centre(cellOf(p));
   if (c === 'F') out.push({ at, spot: 'fountain', verb: 'drink' });
   if (c === 'b') { out.push({ at, spot: 'bin', verb: 'search' }); out.push({ at, spot: 'bin', verb: 'hide' }); }
-  if (c === 'T') { out.push({ at, spot: 'phone', verb: 'tip' }); out.push({ at, spot: 'phone', verb: 'jack', label: t('📟 Jack in') }); }
+  if (c === 'T') { const door = boothDoor(g, p); out.push({ at: door, spot: 'phone', verb: 'tip' }); out.push({ at: door, spot: 'phone', verb: 'jack', label: t('📟 Jack in') }); }
   if (c === 'N') out.push({ at, spot: 'board', verb: 'read' });
   if (c === 'K') out.push({ at, spot: 'clothes', verb: 'swap' });
   if (c === 'C') { out.push({ at: p, spot: 'cafe', verb: 'sit', label: t('☕ Take a table') }); out.push({ at: p, spot: 'cafe', verb: 'order' }); if (serving(s, 'leftovers')) out.push({ at: p, spot: 'cafe', verb: 'leftovers' }); }
@@ -2905,6 +2938,7 @@ function followHost(s: SimState, host: Npc, own: number, dt: number) {
 }
 function runRunner(s: SimState, dt: number) {
   const r = s.runner, g = rgrid(s);
+  if (r.drift && r.queue.length) r.drift = undefined;
   if (s.onboard) { runOnboard(s); return; }
   if (r.sleep || r.stun) return;
   if (r.idle && !r.queue.length) { if (bare(s)) { if (inChase(s)) r.idle = null; } else runIdle(s); return; }
@@ -2964,7 +2998,7 @@ function runRunner(s: SimState, dt: number) {
   // A vehicle that's gone calls the plan off; a car alarm is hacked from across the street.
   if (a.kind === 'spot' && a.veh !== undefined && !carOf(s, a.veh)) { r.queue.shift(); r.path = []; toast(s, t('🚗 It drove off.')); return; }
   const tp = targetPos(s, a);
-  const near = a.kind === 'spot' && a.verb === 'act' ? 0.5 : a.kind === 'spot' && a.verb === 'alarm' ? CARS.range : a.kind === 'spot' && MOVE_VERBS.has(a.verb) ? 1.2 : a.kind === 'spot' && ['park', 'fence', 'cafe', 'shop', 'cafeIn', 'laundry', 'library', 'shelter'].includes(a.spot) ? 1.5 : a.kind === 'lift' ? ELITE.reach : REACH;
+  const near = a.kind === 'spot' && a.verb === 'act' ? 0.5 : a.kind === 'spot' && a.verb === 'alarm' ? CARS.range : a.kind === 'spot' && MOVE_VERBS.has(a.verb) ? 1.2 : a.kind === 'spot' && a.spot === 'phone' ? 2 : a.kind === 'spot' && ['park', 'fence', 'cafe', 'shop', 'cafeIn', 'laundry', 'library', 'shelter'].includes(a.spot) ? 1.5 : a.kind === 'lift' ? ELITE.reach : REACH;
   // A walk to where someone stands ends next to them (people are solid).
   const close = a.kind === 'walk' ? eq(r.pos, g.nearestWalkable(tp)) || (dist(r.pos, g.nearestWalkable(tp)) < 1.5 && solidAt(s, g.nearestWalkable(tp), r)) : dist(r.pos, tp) <= near;
   if (!close) {
@@ -2991,7 +3025,7 @@ function runRunner(s: SimState, dt: number) {
   // A climb or a cable ride is odd for anyone watching.
   if (a.kind === 'spot' && a.verb === 'climb') witnessOOC(s, 20, N_('climbing a building'));
   if (a.kind === 'spot' && a.verb === 'ride') witnessOOC(s, 20, N_('riding a cable'));
-  const left = (a.kind === 'lift' ? ELITE.hold / (1 + skill(s, 'hands')) : a.kind === 'spot' && a.verb === 'ride' && a.land ? dist(a.at, a.land) / ROOF.cableSpeed / (buffOn(s, 'zipclip') ? JOKER_FX.zipclip.speed : 1) : DURATION[a.verb] / (a.verb === 'jack' ? 1 + skill(s, 'hands') : 1))
+  const left = (a.kind === 'lift' ? ELITE.hold / (1 + skill(s, 'hands')) : a.kind === 'spot' && a.verb === 'ride' && a.land ? dist(a.at, a.land) / ROOF.cableSpeed : DURATION[a.verb] / (a.verb === 'jack' ? 1 + skill(s, 'hands') : 1))
     * (a.kind === 'spot' && (a.verb === 'climb' || a.verb === 'descend') ? (buffOn(s, 'gloves') ? JOKER_FX.gloves.k : 1) * (1 - skill(s, 'grip')) : 1);
   r.current = { action: a, left, of: left };
   if (s.street && a.kind === 'spot' && a.verb === 'pickup') r.current.left = r.current.of = STREET.hold;
@@ -3020,11 +3054,11 @@ export function roofOptions(s: SimState, p: Pos, reach: number): SpotOption[] {
   return out;
 }
 /** Pushing `u` into a ladder, a ladder's top or a cable's anchor close by: take it. Of several, the one most in line with
- *  the push. */
-function runInto(s: SimState, u: Pos): SpotOption | null {
-  const r = s.runner;
-  let best: SpotOption | null = null, bk = 0.6;
-  for (const o of roofOptions(s, r.pos, 2.5)) {
+ *  the push. In a chase you have to mean it: running along a wall never takes you up the ladder on it. */
+function runInto(s: SimState, u: Pos, at: Pos): SpotOption | null {
+  const flee = runningOn(s);
+  let best: SpotOption | null = null, bk = flee ? 0.97 : 0.6;
+  for (const o of roofOptions(s, at, flee ? 1.2 : 2.5)) {
     if (!o.land || !MOVE_VERBS.has(o.verb) || o.wait) continue;
     const dx = o.land.x - o.at.x, dy = o.land.y - o.at.y, m = Math.hypot(dx, dy) || 1;
     const k = (dx * u.x + dy * u.y) / m;
@@ -4087,7 +4121,6 @@ function playNewJoker(s: SimState, j: Joker) {
       toast(s, t('🧊 The trail goes cold. Nobody is looking for you in particular.'));
       break;
     case 'gloves': toast(s, t('🧤 grip.exe: your hands find every hold.')); break;
-    case 'zipclip': for (const k of Object.keys(s.used)) if (k.startsWith('ride@')) delete s.used[k]; toast(s, t('🧗 zipline.exe: every cable is yours.')); break;
     case 'dronejam': if (s.roof) { s.roof.time = 0; s.roof.warned = false; } toast(s, t('🛸 Drone jammer on. The sky is clear.')); break;
     case 'springs': r.winded = false; toast(s, t('👟 stride.exe tunes your breathing.')); break;
     case 'datatape': if (s.rpg) gainXp(s, Math.round(levelNeed(s.rpg.level) * JOKER_FX.datatape.level)); toast(s, t('📼 A corp data dump. You learn a lot.')); break;

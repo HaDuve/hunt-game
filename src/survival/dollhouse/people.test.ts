@@ -10,7 +10,8 @@ import { AT_WORK, CAST, FOLKS, castOf, type Folk } from './casting';
 import { PHONE_DETAIL } from './clay';
 import { load, type FolkKey, type Scan } from './folk';
 import { FOLK } from './folk/index';
-import { BONES, SLOTS } from './people';
+import { CLIPS, N, sample } from '../pose';
+import { B, BONES, ITEM, SLOTS } from './people';
 
 const top = (a: ArrayLike<number>) => { let m = -Infinity; for (let i = 0; i < a.length; i++) m = Math.max(m, a[i]); return m; };
 const finite = (a: ArrayLike<number>) => Number.isFinite(Array.prototype.reduce.call(a, (x: unknown, y: unknown) => (x as number) + Math.abs(y as number), 0) as number);
@@ -65,5 +66,26 @@ describe('people', () => {
   it('standing staff hold their tray level; walking off they put it down', () => {
     const at = (moving: number): Person => ({ x: 0, y: 0, look: 'local', a: { x: 0, y: 0, phase: 0, face: 1, moving }, seed: 0.3, o: { app: app({ work: 'cafe', fem: true }) } });
     expect(finite(posed(at(0)).row)).toBe(true); expect(posed(at(0)).kind).toBe('baristaF');
+  });
+  it('what they hold goes where it belongs: phones at the ear, cups at the mouth, brooms in both hands', () => {
+    /** Someone holding still at moment `t` (ms) of a clip: where a point of one of their bones ends up, in body units. */
+    const hold = (look: 'worker' | 'hacker', fem: boolean, clip: string, t: number) => {
+      const P = new Float32Array(N); sample(CLIPS[clip], 1, t, P);
+      const { row } = posed({ x: 0, y: 0, look, a: { x: 0, y: 0, phase: 0, face: 1, moving: 0 }, seed: 0.3, o: { app: app({ fem }), pose: P } });
+      const at = (b: number, p: readonly number[]) => [0, 1, 2].map((r) => { const o = b * 12 + r * 4; return (row[o] * p[0] + row[o + 1] * p[1] + row[o + 2] * p[2] + row[o + 3]) / 0.022; });
+      const far = (b: number, p: readonly number[], c: number, q: readonly number[]) => { const u = at(b, p), v = at(c, q); return Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2]); };
+      return { far, size: (b: number) => far(b, [0, 0, 0], b, [0, 1, 0]) };
+    };
+    const O = [0, 0, 0] as const, palm = [-0.6, 11, 2.5] as const, palmL = [-0.6, 11, -2.5] as const, mouth = [1.7, 23.3, 0] as const, ear = [0.2, 24, 1.6] as const;
+    for (const look of ['worker', 'hacker'] as const) for (const fem of [true, false]) {
+      const call = hold(look, fem, 'act:phone', 0); expect(call.far(ITEM.phone, O, B.head, ear)).toBeLessThan(2.6); expect(call.far(ITEM.phone, O, B.foreR, palm)).toBeLessThan(2.6);
+      // A quarter of the way through a sip's 4.2 s the cup is up.
+      const sip = hold(look, fem, 'act:cup', 1050); expect(sip.far(B.held, O, B.head, mouth)).toBeLessThan(2.6); expect(sip.far(B.held, O, B.foreR, palm)).toBeLessThan(2);
+      const photo = hold(look, fem, 'act:photo', 0); for (const [b, q] of [[B.foreR, palm], [B.foreL, palmL]] as const) expect(photo.far(ITEM.camera, O, b, q)).toBeLessThan(3);
+      const sweep = hold(look, fem, 'act:sweep', 0); for (const [b, q] of [[B.foreR, palm], [B.foreL, palmL]] as const) expect(Math.min(...Array.from({ length: 22 }, (_, y) => sweep.far(ITEM.broom, [0, y, 0], b, q)))).toBeLessThan(1.8);
+      const book = hold(look, fem, 'sit:library', 0); expect(book.size(ITEM.book)).toBeGreaterThan(0.5);
+      // One thing at a time.
+      expect(book.size(B.held) + book.size(ITEM.phone) + call.size(B.held) + sip.size(ITEM.phone)).toBeLessThan(1e-6);
+    }
   });
 });

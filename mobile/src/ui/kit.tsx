@@ -23,7 +23,7 @@ export type Tier = 'primary' | 'secondary' | 'ghost' | 'danger';
 type BtnProps = {
   children?: React.ReactNode; label?: string; icon?: string; tier?: Tier; onPress: () => void; disabled?: boolean; autoFocus?: boolean; level?: number;
   size?: 'lg' | 'md' | 'sm'; style?: StyleProp<ViewStyle>; textStyle?: TextStyle; accessibilityLabel?: string; padPress?: () => void; onFocusPad?: () => void; hitSlop?: number; stretch?: boolean;
-  sound?: PressFeel; tip?: HintBody | null; locked?: HintBody | null; glyph?: PadBtn;
+  sound?: PressFeel; tip?: HintBody | null; locked?: HintBody | null;
 };
 
 /**
@@ -31,7 +31,7 @@ type BtnProps = {
  * hairlined. Ghost: quiet until hovered. Danger: coral outline. All lift on hover, travel down on press,
  * go flat when disabled, and take the gold focus ring from a controller or keyboard.
  */
-export function Btn({ children, label, icon, tier = 'secondary', onPress, disabled, autoFocus, level, size = 'md', style, textStyle, accessibilityLabel, padPress, onFocusPad, hitSlop, stretch, sound, tip, locked, glyph }: BtnProps) {
+export function Btn({ children, label, icon, tier = 'secondary', onPress, disabled, autoFocus, level, size = 'md', style, textStyle, accessibilityLabel, padPress, onFocusPad, hitSlop, stretch, sound, tip, locked }: BtnProps) {
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
   const h = size === 'lg' ? 56 : size === 'md' ? TOUCH : TOUCH_SM;
   const fs: Fs = size === 'lg' ? 'lg' : size === 'md' ? 'base' : 'md';
@@ -65,7 +65,6 @@ export function Btn({ children, label, icon, tier = 'secondary', onPress, disabl
           {icon ? <Icon e={icon} size={Math.round(FS[fs] * 1.3)} color={ink} /> : null}
           {locked ? <Icon e="🔒" size={Math.round(FS[fs] * 1.1)} color={ink} /> : null}
           {text !== null ? <Text numberOfLines={1} style={[word(fs, primary ? '900' : '700', { color: ink, letterSpacing: u(primary ? 1.4 : 0.2), textTransform: primary ? 'uppercase' : 'none' }), textStyle]}>{text}</Text> : children}
-          {glyph ? <PadGlyph btn={glyph} size={18} /> : null}
         </>
       )}
     </Press>
@@ -100,7 +99,7 @@ function Chamfer({ w, h, lit, down }: { w: number; h: number; lit: boolean; down
 }
 
 /** A square icon button (dock tools, close, sound toggles). `on`: the active/selected state in cyan. */
-export function IconBtn({ icon, label, onPress, size = TOUCH, on, dim, badge, glyph = 0.46, noFocus, style, sound, tip, pad }: { icon: string; label: string; onPress: () => void; size?: number; on?: boolean; dim?: boolean; badge?: number | string | null; glyph?: number; noFocus?: boolean; style?: StyleProp<ViewStyle>; sound?: PressFeel; tip?: HintBody | null; pad?: PadBtn }) {
+export function IconBtn({ icon, label, onPress, size = TOUCH, on, dim, badge, glyph = 0.46, noFocus, style, sound, tip, pad }: { icon: string; label: string; onPress: () => void; size?: number; on?: boolean; dim?: boolean; badge?: number | string | null; glyph?: number; noFocus?: boolean; style?: StyleProp<ViewStyle>; sound?: PressFeel; tip?: HintBody | null; pad?: PadBtn | null }) {
   return (
     <Press accessibilityRole="button" accessibilityLabel={label} accessibilityState={on !== undefined ? { selected: on } : undefined} onPress={onPress} hitSlop={4} noFocus={noFocus} sound={sound} tip={tip === undefined ? label : tip} noScale
       style={(s) => {
@@ -120,7 +119,7 @@ export function IconBtn({ icon, label, onPress, size = TOUCH, on, dim, badge, gl
     </Press>
   );
 }
-export const CloseBtn = ({ onPress, label = t('Close'), size = TOUCH_SM, pad = 'b' }: { onPress: () => void; label?: string; size?: number; pad?: PadBtn }) => (
+export const CloseBtn = ({ onPress, label = t('Close'), size = TOUCH_SM, pad = 'b' }: { onPress: () => void; label?: string; size?: number; pad?: PadBtn | null }) => (
   <IconBtn icon="close" label={label} onPress={onPress} size={size} glyph={0.44} sound="back" pad={pad} />
 );
 

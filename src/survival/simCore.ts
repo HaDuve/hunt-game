@@ -71,10 +71,10 @@ export function step(m: Mover, speed: number, dt: number) {
 /** Where a walker is drawn: part of the way to the next tile, by how much of that step they've done. The rules only know
  *  whole tiles; at the calm clock (decision 199) a step takes a quarter second, so drawing whole tiles would stutter. */
 export function glide(m: Mover): Pos {
-  const n = m.path[0];
-  if (!n || !(m.progress > 0) || Math.abs(n.x - m.pos.x) > 1.5 || Math.abs(n.y - m.pos.y) > 1.5) return m.pos;
-  const k = Math.min(1, m.progress / stepLength(m.pos, n));
-  return { x: m.pos.x + (n.x - m.pos.x) * k, y: m.pos.y + (n.y - m.pos.y) * k };
+  const n = m.path[0], e = m.drift;
+  if (!n || !(m.progress > 0) || Math.abs(n.x - m.pos.x) > 1.5 || Math.abs(n.y - m.pos.y) > 1.5) return e ? { x: m.pos.x + e[1].x, y: m.pos.y + e[1].y } : m.pos;
+  const k = Math.min(1, m.progress / stepLength(m.pos, n)), ex = e ? e[0].x + (e[1].x - e[0].x) * k : 0, ey = e ? e[0].y + (e[1].y - e[0].y) * k : 0;
+  return { x: m.pos.x + (n.x - m.pos.x) * k + ex, y: m.pos.y + (n.y - m.pos.y) * k + ey };
 }
 /** Solid people (owner, Dec 2026): locals and the other hackers each stand on their own tile. You can't walk through or
  *  shove them, and bumping into one is not an event (no reaction, no mood): you slide round them, and they wait for you or
