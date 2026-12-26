@@ -373,7 +373,7 @@ export class Game {
   endAt = 0;
   deployAt = 0;
   /** The lineup before the drop (decision 87). */
-  lineup: { id: number; cast: { name: string; app: unknown; nemesis: boolean; rank: number; squad: number; where: string; skills: string[] }[]; total: number; /** Shown once already: coming back from the map, nobody slams in again. */ seen?: boolean } | null = null;
+  lineup: { id: number; cast: { name: string; app: unknown; nemesis: boolean; rank: number; squad: number; /** A rookie's elite, as an index in the cast; -1 for none. */ lead: number; where: string; skills: string[] }[]; total: number; /** Shown once already: coming back from the map, nobody slams in again. */ seen?: boolean } | null = null;
   /** The deploy screen's second half: the full-screen map with hold-to-deploy, after the hunters (decision 227). */
   dropMap = false;
   /** Bumped whenever something the UI shows may have changed. */
@@ -1863,7 +1863,7 @@ export class Game {
     const cast = officers.slice(0, 5);
     this.screen = 'deploy'; this.dropMap = false;
     const id = this.uid++;
-    this.lineup = { id, total: s.hunters.length, cast: cast.map((h) => ({ name: h.name, app: h.app, nemesis: !!h.nemesis, rank: h.rank ?? 0, squad: s.hunters.filter((x) => x.squad === h.id && x !== h).length, where: CITY[h.district].name, skills: (s.corpSkills ?? []).filter((k) => SKILLS[k].who === ((h.rank ?? 0) === 2 ? 'boss' : 'elite') && (h.rank ?? 0) > 0) })) };
+    this.lineup = { id, total: s.hunters.length, cast: cast.map((h) => ({ name: h.name, app: h.app, nemesis: !!h.nemesis, rank: h.rank ?? 0, squad: s.hunters.filter((x) => x.squad === h.id && x !== h).length, lead: (h.rank ?? 0) > 0 ? -1 : cast.findIndex((x) => x !== h && x.id === h.squad), where: CITY[h.district].name, skills: (s.corpSkills ?? []).filter((k) => SKILLS[k].who === ((h.rank ?? 0) === 2 ? 'boss' : 'elite') && (h.rank ?? 0) > 0) })) };
     cast.forEach((h, i) => this.later(() => { if (this.lineup?.id === id && !this.dropMap) { sfx.boom(h.nemesis ? 1 : 0.55); if (h.nemesis) sfx.glitch(); sfx.buzz(h.nemesis ? [30, 40, 60] : 25); } }, DEPLOY.first + i * DEPLOY.step));
     // It stays until you hold to deploy: the threat you are about to face, read at your pace.
     this.deployTimer = id;

@@ -23,7 +23,7 @@ const SIZES = { phone: [390, 844], small: [360, 640], tablet: [820, 1180], deskt
       const n = await G(([few, wide]) => {
         const g = window.__game;
         g.meta.runs = few || wide ? 1 : 12; g.meta.perks = ['bottle'];
-        if (!few) g.meta.nemesis = { name: 'Bloodhound', app: g.s.hunters[0].app, traits: ['eagle'], rank: 1, caught: 1, since: 1 };
+        if (!few) g.meta.nemesis = { name: 'Bloodhound', app: g.s.hunters[0].app, traits: ['eagle'], rank: wide ? 0 : 1, caught: 1, since: 1 };
         g.meta.unlocked = ['oldtown', 'downtown', 'harbor', 'riverside', 'market', 'campus', 'station', 'yards', 'suburbs'].slice(0, few ? 4 : 9);
         for (let i = 0; i < 25; i++) { g.nextRun(); const k = g.setup.keys.length; const c = g.setup.layout.cells, three = Math.max(...c.map((q) => q.x)) === 2 && Math.max(...c.map((q) => q.y)) === 1;
           if (wide ? three : few ? k <= 4 : k >= 6) { g.screen = 'brief'; g.deploy(); return k; } }

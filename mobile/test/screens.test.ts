@@ -201,9 +201,15 @@ describe('the threat screen and the city map render (#54)', () => {
     expect(lineup.length).toBeGreaterThan(200);
     expect(lineup).toContain('<portrait');
     expect(lineup).not.toContain('Hold to deploy');
+    // Top down: the boss, then the elites, then one badge of rookies per squad (or a nemesis by name) that adds up to everyone.
+    const l = g.lineup!;
+    expect(lineup).toContain('The hunters');
+    for (let i = 1; i < l.cast.length; i++) if (l.cast[i].rank === 1) expect(lineup.indexOf(l.cast[0].name)).toBeLessThan(lineup.indexOf(l.cast[i].name));
+    expect(l.cast.length + [...lineup.matchAll(/>\+(\d+)</g)].reduce((a, m) => a + +m[1], 0)).toBe(l.total);
     g.showDropMap();
     const drop = render(h(Lineup, { insets }));
     expect(drop).toContain('Hold to deploy');
+    expect(drop).toContain('City map');
     expect(drop).not.toContain('<portrait');
     expect(drop).not.toContain('NaN');
     g.skipLineup(); g.breakoutSkip(); g.closeControls(); clk.advance(CINE.ms + 300, g);

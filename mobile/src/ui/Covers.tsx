@@ -522,62 +522,102 @@ function useDrop() {
   });
 }
 const DropClock = ({ d }: { d: ReturnType<typeof useDrop> }) => <Animated.View style={popChip} accessible accessibilityLabel={`${d.start}, ${d.time}`}><Badge icon={d.night ? 'moon' : 'sun'}><Text style={type.num('md')}>{d.time}</Text></Badge></Animated.View>;
-/** Who hunts you tonight: the boss and the elites, where each starts, and the nemesis's line. No scrolling. */
+type Hunted = NonNullable<ReturnType<typeof useGameObj>['lineup']>['cast'][number];
+/** What a threat screen is, under its top bar. */
+const ScreenTitle = ({ children, right }: { children: string; right?: boolean }) => <Animated.Text accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit style={[type.display('d1'), { textAlign: right ? 'right' : 'center' }, tin(0)]}>{children}</Animated.Text>;
+/** The line from a hunter down to who takes their orders. */
+const Stem = ({ h = 10, top = 0 }: { h?: number; top?: number }) => <View style={{ width: u(2), height: u(h), marginTop: u(top), alignSelf: 'center', backgroundColor: `${T.coral}88` }} />;
+/** One hunter: portrait, name, rank, where they start, what they learned. `beside`: the words stand next to the portrait (short windows). */
+function HunterCard({ h, pw, words, beside }: { h: Hunted; pw: number; /** Room for the words, which may be wider than the portrait. */ words: number; beside: boolean }) {
+  const nem = useGame((x) => x.setup.nemesis ?? null);
+  const row = { flexDirection: 'row', alignItems: 'center', gap: u(3), maxWidth: '100%' } as const;
+  const marks = [...h.skills.map((k) => SKILLS[k as CorpSkill].icon), ...(h.nemesis && nem ? ['skull', ...nem.traits.map((k) => TRAITS[k].icon)] : [])];
+  return (
+    <Info label={`${RANKS[h.rank]} ${h.name}`} hint={h.nemesis && nem ? STAT_HINT.nemesis(nem) : RANK_HINT(h)} style={{ flexDirection: beside ? 'row' : 'column', alignItems: 'center', gap: u(beside ? 8 : 2) }}>
+      <Portrait look="hunter" app={h.app as Appearance} nemesis={h.nemesis} w={pw} h={Math.round(pw * 1.2)} radius={12} ring={h.nemesis ? `0 0 0 2px ${T.coral}, 0 0 24px ${T.coral}66` : `0 0 0 1px ${A.rime(0.22)}, 0 8px 20px ${RAW.black}`} />
+      <View style={{ width: u(words), alignItems: beside ? 'flex-start' : 'center', gap: u(beside ? 0 : 2) }}>
+        <Text style={word('md', '900', { letterSpacing: u(0.5), textTransform: 'uppercase', color: h.nemesis ? T.coral : T.ink, maxWidth: '100%' })} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{h.name}</Text>
+        {/* rank under the name (owner QA, Dec 2026): crown for the boss, chevrons for an elite */}
+        <View style={row}>
+          {h.rank > 0 ? <Icon e={h.rank === 2 ? 'crown' : 'rank'} size="xs" color={h.rank === 2 ? T.ink : T.amber} /> : null}
+          <Text style={[type.tele('xs', h.nemesis ? RED : h.rank === 2 ? T.ink : T.amber), DOLL ? { letterSpacing: 0 } : null]} numberOfLines={1}>{RANKS[h.rank]}</Text>
+          {beside ? marks.map((e) => <Icon key={e} e={e} size="xs" color={T.coral} />) : null}
+        </View>
+        {/* where they start: the map comes next */}
+        <View style={row}>
+          <Icon e="pin" size="xs" color={T.muted} />
+          <Text style={[type.meta('sm'), { flexShrink: 1 }]} numberOfLines={1}>{h.where}</Text>
+        </View>
+        {/* skills the corps learned between runs (owner QA, Dec 2026), then the nemesis's traits */}
+        {!beside && marks.length ? <View style={row}>{marks.map((e) => <Icon key={e} e={e} size="xs" color={T.coral} />)}</View> : null}
+      </View>
+    </Info>
+  );
+}
+/** Who hunts you tonight as a chain of command, top down: the boss, the elites, and under each elite their rookies (a
+ *  nemesis who is still a rookie by name). No scrolling. */
 function Hunters({ insets }: { insets: { top: number; bottom: number } }) {
   const g = useGameObj(), d = useDrop();
   const l = useGame((x) => x.lineup);
   const b = useGame((x) => {
     const n = x.setup.nemesis;
-    return { alias: x.meta.you.alias || 'you', traits: n ? n.traits : [], quote: n ? QUOTE[n.traits[n.traits.length - 1]] : null, nem: n ?? null };
+    return { alias: x.meta.you.alias || 'you', quote: n ? QUOTE[n.traits[n.traits.length - 1]] : null };
   });
   const { width, height } = useViewport();
   if (!l) return null;
-  // Everyone in one row when the window is wide, else three to a row; as large as the width and the height allow.
-  const n = l.cast.length + (l.total > l.cast.length ? 1 : 0), per = width >= 700 ? n : 3, rows = Math.ceil(n / per), col = per === 3 ? 400 : 1100;
-  const free = height - insets.top - insets.bottom - HEAD_H - 60 - 28 - 30 - (b.quote ? 34 : 0) - 30;
-  const pw = Math.max(44, Math.min(180, Math.floor((Math.min(width, col) - 36 - 12 * (per - 1)) / per), Math.floor((free / rows - 74) / 1.2)));
-  const at = (i: number) => (l.seen ? 0 : 700 + i * 380), nemAt = at(l.cast.length);
+  const cast = l.cast.map((h, i) => ({ h, i })), bosses = cast.filter((c) => c.h.rank === 2), elites = cast.filter((c) => c.h.rank === 1), named = cast.filter((c) => c.h.rank === 0);
+  const wide = width >= 700, low = height < 520, col = wide ? 1000 : 400;
+  // As large as the width and the height allow: two rows of portraits, three when the nemesis is a rookie.
+  const rows = 2 + (named.length ? 1 : 0), quote = b.quote && !(low && named.length) ? b.quote : null;
+  const free = height - insets.top - insets.bottom - 28 - HEAD_H - 60 - 20 - 24 - (low ? 0 : 60) - (quote ? 26 : 0);
+  const chain = 10 + 12 + 8 + 28 + (named.length ? 8 : 0);
+  const byWidth = Math.floor((Math.min(width, col) - 36) / Math.max(1, elites.length)) - (low ? 134 : 12), byHeight = Math.floor(((free - chain) / rows - (low ? 2 : 72)) / 1.2);
+  const pw = Math.max(36, Math.min(170, byWidth, byHeight)), colW = low ? pw + 134 : Math.max(pw + 12, Math.min(116, byWidth + 12));
+  const at = (i: number) => (l.seen ? 0 : 700 + i * 380), last = at(l.cast.length);
+  const card = (c: { h: Hunted; i: number }) => <Animated.View key={c.i} style={[{ opacity: 0 }, slam(at(c.i))]}><HunterCard h={c.h} pw={pw} words={low ? 118 : colW - 4} beside={low} /></Animated.View>;
+  const rookies = (n: number) => (
+    <Animated.View style={[{ opacity: 0 }, slam(last)]}>
+      <Info label={t('{0} rookies', n)} hint={{ title: t('{0} rookies', n), sub: t('In the elites\' squads'), icon: 'eye', tone: T.coral, text: t('Spread over the districts. They patrol, answer pings and pass on what they see, but take orders: alone, they never box you in.') }}>
+        <View style={{ height: u(28), paddingHorizontal: u(12), flexDirection: 'row', alignItems: 'center', gap: u(5), borderRadius: u(r.pill), borderWidth: 1, borderStyle: 'dashed', borderColor: `${T.coral}88` }}>
+          <Icon e="eye" size="sm" color={T.coral} />
+          <Text style={type.num('md', '800')}>{`+${n}`}</Text>
+        </View>
+      </Info>
+    </Animated.View>
+  );
+  // Rookies in nobody's squad (none in a normal run) still count.
+  const loose = l.total - l.cast.length - elites.reduce((a, c) => a + c.h.squad - named.filter((x) => x.h.lead === c.i).length, 0);
+  const title = <ScreenTitle>{t('The hunters')}</ScreenTitle>;
   return (
     <View style={[fill, grad(`radial-gradient(110% 60% at 50% 30%, ${RAW.x18202c} 0%, ${T.bg} 58%), linear-gradient(180deg, transparent 55%, ${A.dangerDeep(0.22)})`)]}>
       {DOLL ? <DollScene kind="office" dim={0.36} /> : <MicroGrid opacity={0.35} />}
       <View style={{ flex: 1, width: '100%', maxWidth: u(col), alignSelf: 'center', paddingTop: u(14 + insets.top), paddingBottom: u(14 + insets.bottom), paddingHorizontal: u(18), gap: u(10) }}>
         <Animated.View style={bin(0)}>
-          <StepBar step={d.back ? 2 : 1} of={d.back ? 3 : 2} left={d.back ? <IconBtn icon="chevL" label={t('Back to loadout')} onPress={() => g.backToLoadout()} size={40} /> : <IconBtn icon="chevL" label={t('Title')} onPress={() => g.toTitle()} size={40} />} right={<DropClock d={d} />} />
+          <StepBar step={d.back ? 2 : 1} of={d.back ? 3 : 2} left={<View style={{ flexDirection: 'row', alignItems: 'center', gap: u(12) }}>{d.back ? <IconBtn icon="chevL" label={t('Back to loadout')} onPress={() => g.backToLoadout()} size={40} /> : <IconBtn icon="chevL" label={t('Title')} onPress={() => g.toTitle()} size={40} />}{low ? title : null}</View>} right={<DropClock d={d} />} />
         </Animated.View>
-        <View style={{ flex: 1, justifyContent: 'center', gap: u(14) }}>
+        {low ? null : title}
         <Animated.Text style={[type.tele('sm', RED), { letterSpacing: u(DOLL ? 0.6 : 2.2), textAlign: 'center' }, tin(l.seen ? 0 : 500)]}>{t('{0} hunters · {1} districts · target: {2}', l.total, CITY.length, b.alias)}</Animated.Text>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: u(12), rowGap: u(14), justifyContent: 'center' }}>
-          {l.cast.map((h, i) => (
-            <Animated.View key={i} style={[{ width: u(pw), alignItems: 'center', gap: u(2), opacity: 0 }, slam(at(i))]}>
-              <Info label={`${RANKS[h.rank]} ${h.name}`} hint={h.nemesis && b.nem ? STAT_HINT.nemesis(b.nem) : RANK_HINT(h)} style={{ alignItems: 'center', gap: u(2), width: '100%' }}>
-              <Portrait look="hunter" app={h.app as Appearance} nemesis={h.nemesis} w={pw} h={Math.round(pw * 1.2)} radius={12} ring={h.nemesis ? `0 0 0 2px ${T.coral}, 0 0 24px ${T.coral}66` : `0 0 0 1px ${A.rime(0.22)}, 0 8px 20px ${RAW.black}`} />
-              {/* the name gets the whole width (long nemesis names were cut); the skull leads the trait row under it */}
-              <Text style={word('md', '900', { letterSpacing: u(0.5), textTransform: 'uppercase', color: h.nemesis ? T.coral : T.ink, maxWidth: '100%' })} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{h.name}</Text>
-              {/* rank under the name (owner QA, Dec 2026): crown for the boss, chevrons and squad size for an elite */}
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(3) }}>
-                {h.rank > 0 ? <Icon e={h.rank === 2 ? 'crown' : 'rank'} size="xs" color={h.rank === 2 ? T.ink : T.amber} /> : null}
-                <Text style={[type.tele('xs', h.nemesis ? RED : h.rank === 2 ? T.ink : T.amber), DOLL ? { letterSpacing: 0 } : null]} numberOfLines={1}>{h.rank === 1 && h.squad ? `${RANKS[h.rank]} +${h.squad}` : RANKS[h.rank]}</Text>
-              </View>
-              {/* where they start: the map comes next */}
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(3), maxWidth: '100%' }}>
-                <Icon e="pin" size="xs" color={T.muted} />
-                <Text style={[type.meta('sm'), { flexShrink: 1 }]} numberOfLines={1}>{h.where}</Text>
-              </View>
-              {/* skills the corps learned between runs (owner QA, Dec 2026) */}
-              {h.skills.length ? <View style={{ flexDirection: 'row', gap: u(3) }}>{h.skills.map((k) => <Icon key={k} e={SKILLS[k as CorpSkill].icon} size="xs" color={T.coral} />)}</View> : null}
-              {h.nemesis ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(4) }}><Icon e="skull" size="xs" color={T.coral} />{b.traits.map((tm) => <Icon key={tm} e={TRAITS[tm].icon} size="xs" color={T.coral} />)}</View> : null}
-              </Info>
-            </Animated.View>
-          ))}
-          {l.total > l.cast.length ? (
-            <Animated.View style={[{ opacity: 0 }, slam(at(l.cast.length))]}><Info label={t('{0} rookies across the city', l.total - l.cast.length)} hint={{ title: t('{0} rookies', l.total - l.cast.length), sub: t('In the elites\' squads'), icon: 'eye', tone: T.coral, text: t('Spread over the districts. They patrol, answer pings and pass on what they see, but take orders: alone, they never box you in.') }}><Animated.View style={[{ width: u(pw), height: u(Math.round(pw * 1.2)), alignItems: 'center', justifyContent: 'center', gap: u(4), borderRadius: u(12), borderWidth: 1, borderStyle: 'dashed', borderColor: `${T.coral}66`, opacity: 0 }, slam(at(l.cast.length))]}>
-              <Icon e="eye" size="lg" color={T.coral} />
-              <Text style={type.num('base', '800')}>{`+${l.total - l.cast.length}`}</Text>
-            </Animated.View></Info></Animated.View>
-          ) : null}
+        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+          {bosses.map(card)}
+          {bosses.length && elites.length ? <Stem /> : null}
+          <View style={{ flexDirection: 'row', justifyContent: 'center' }}>
+            {elites.map((c, k) => {
+              const mine = named.filter((x) => x.h.lead === c.i), rest = c.h.squad - mine.length;
+              return (
+                <View key={c.i} style={{ width: u(colW), alignItems: 'center' }}>
+                  {/* the bar the boss's line splits along, then down to this elite */}
+                  {bosses.length ? <><View style={{ position: 'absolute', top: 0, height: u(2), left: k ? 0 : '50%', right: k < elites.length - 1 ? 0 : '50%', backgroundColor: `${T.coral}88` }} /><Stem h={12} /></> : null}
+                  {card(c)}
+                  {mine.map((x) => <View key={x.i}><Stem h={6} top={2} />{card(x)}</View>)}
+                  {rest > 0 ? <><Stem h={6} top={2} />{rookies(rest)}</> : null}
+                </View>
+              );
+            })}
+          </View>
+          {named.filter((x) => !elites.some((c) => c.i === x.h.lead)).map(card)}
+          {loose > 0 ? rookies(loose) : null}
         </View>
-        {b.quote ? <Animated.Text style={[font('md', '600', { color: T.dangerPale, fontStyle: 'italic', textAlign: 'center', opacity: 0 }), dealIn(nemAt)]}>“{b.quote}”</Animated.Text> : null}
-        </View>
+        {quote ? <Animated.Text style={[font('md', '600', { color: T.dangerPale, fontStyle: 'italic', textAlign: 'center', opacity: 0 }), dealIn(last)]}>“{quote}”</Animated.Text> : null}
         <View style={{ width: '100%', maxWidth: u(400), alignSelf: 'center' }}>
           <Btn tier="primary" size="lg" autoFocus icon="map" accessibilityLabel={t('See the map')} onPress={() => g.showDropMap()} style={{ minHeight: u(60) }} />
         </View>
@@ -594,7 +634,7 @@ function DropMap({ insets }: { insets: { top: number; bottom: number } }) {
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
   const w = box?.w ?? vp.width * k, h = box?.h ?? vp.height * k;
   const top = insets.top + 14, low = insets.bottom + 14;
-  const { whole, close } = dropFrame(w, h, { top: u(top + HEAD_H + 6), bottom: u(low + 60 + 10), left: u(70), right: u(296), edge: { top: u(insets.top + 8), bottom: u(insets.bottom + 8) } });
+  const { whole, close } = dropFrame(w, h, { top: u(top + HEAD_H + 6 + 38), bottom: u(low + 60 + 10), left: u(70), right: u(296), edge: { top: u(insets.top + 8), bottom: u(insets.bottom + 8) } });
   // A controller's ring can't slide the map, so it starts on the whole city.
   const [near, setNear] = useState(!at.pad);
   const f = near && close ? close : whole;
@@ -603,7 +643,7 @@ function DropMap({ insets }: { insets: { top: number; bottom: number } }) {
   useEffect(() => { slide.current?.scrollTo({ x: Math.max(0, Math.min(f.canvas - w, mid)), animated: false }); }, [f.canvas, w]);
   const backBtn = <IconBtn icon="chevL" label={t('Back to the hunters')} onPress={() => g.backToHunters()} size={40} />;
   const hold = <Animated.View style={[{ opacity: 0 }, dealIn(300)]}><HoldButton onDone={() => g.skipLineup()} label={t('Hold to deploy')} /></Animated.View>;
-  const step = d.back ? 3 : 2;
+  const step = d.back ? 3 : 2, title = <ScreenTitle right={f.side}>{t('City map')}</ScreenTitle>;
   return (
     <View style={[fill, { backgroundColor: MAP_INK.ground, overflow: 'hidden' }]} onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
       <Animated.View style={[fill, fadeIn(300)]}>
@@ -612,12 +652,12 @@ function DropMap({ insets }: { insets: { top: number; bottom: number } }) {
       {f.side ? (
         <>
           <View style={{ position: 'absolute', left: u(18), top: u(top) }}>{backBtn}</View>
-          <View style={{ position: 'absolute', right: u(18), top: u(top), width: u(260) }}><StepBar step={step} of={step} right={<DropClock d={d} />} /></View>
+          <View style={{ position: 'absolute', right: u(18), top: u(top), width: u(260), gap: u(6) }}><StepBar step={step} of={step} right={<DropClock d={d} />} />{title}</View>
           <View style={{ position: 'absolute', right: u(18), bottom: u(low), width: u(260) }}>{hold}</View>
         </>
       ) : (
         <>
-          <View pointerEvents="box-none" style={{ position: 'absolute', left: u(18), right: u(18), top: u(top) }}><StepBar step={step} of={step} left={backBtn} right={<DropClock d={d} />} /></View>
+          <View pointerEvents="box-none" style={{ position: 'absolute', left: u(18), right: u(18), top: u(top) }}><StepBar step={step} of={step} left={backBtn} right={<DropClock d={d} />} />{title}</View>
           <View pointerEvents="box-none" style={{ position: 'absolute', left: u(18), right: u(18), bottom: u(low), gap: u(10), alignItems: 'center' }}>
             {close ? <View style={{ alignSelf: 'flex-end' }}><IconBtn icon={near ? 'minus' : 'plus'} label={near ? t('Show the whole city') : t('Zoom in')} onPress={() => setNear(!near)} size={48} /></View> : null}
             <View style={{ width: '100%', maxWidth: u(400) }}>{hold}</View>

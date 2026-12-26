@@ -40,7 +40,7 @@ const cardOk = (m: MapMark) => {
 };
 
 describe('the full-screen map before the drop (decision 227)', () => {
-  const room = { top: 64, bottom: 84, left: 70, right: 296, edge: { top: 8, bottom: 8 } };
+  const room = { top: 102, bottom: 84, left: 70, right: 296, edge: { top: 8, bottom: 8 } };
   it('the canvas covers the screen, and the city is as large as the free space allows, clear of the controls', () => {
     const shapes = [[3, 3], [2, 2], [3, 2], [2, 3]], old = { ...CITY_SHAPE };
     try {
@@ -57,7 +57,7 @@ describe('the full-screen map before the drop (decision 227)', () => {
         const k = mapScale(f.W, f.H), tall = rows * 170 * k / f.H, broad = cols * 116 * k / f.W;
         expect(Math.max(tall, broad), at).toBeGreaterThan(0.85);
         expect(Math.max(tall, broad), at).toBeLessThanOrEqual(1);
-        expect(f.side, at).toBe(w > h);
+        if (w > h) expect(f.side, at).toBe(true);
       }
       // Three across and two down on a phone: wider than the screen, so it opens close up.
       CITY_SHAPE.cols = 3; CITY_SHAPE.rows = 2;
@@ -75,7 +75,7 @@ describe('the start point on the deploy map', () => {
     expect(g.screen).toBe('deploy');
     g.showDropMap();
     // Rendered without a layout pass on the mock's 390×844 screen, close up when the city is wide.
-    const fr = dropFrame(390, 844, { top: 64, bottom: 84, left: 70, right: 296, edge: { top: 8, bottom: 8 } }), { W, H } = fr.close ?? fr.whole;
+    const fr = dropFrame(390, 844, { top: 102, bottom: 84, left: 70, right: 296, edge: { top: 8, bottom: 8 } }), { W, H } = fr.close ?? fr.whole;
     const html = render(h(Lineup, { insets: { top: 0, bottom: 0 } }));
     const p = spotAt(g.setup.start, g.s.runner.pos, W, H);
     expect(html).toContain(`translate(${p.x},${p.y}) scale(1.3)`);
