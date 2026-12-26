@@ -36,7 +36,7 @@ export function portraitSource(available3D: boolean, failed = false): PortraitSo
  * so the same look is rendered once however many screens and sizes use it. Pure.
  */
 export function portraitKey(look: Look, app: Appearance | undefined, o: PortraitOpts = {}): string {
-  const a = app ? `${app.skin}.${app.hair}.${app.len}.${app.beard ? 1 : 0}${look === 'hunter' ? `.k${hunterKitOf(app)}` : ''}` : '-';
+  const a = app ? `${app.skin}.${app.hair}.${app.len}.${app.beard ? 1 : 0}${app.fem === undefined ? '' : app.fem ? 'w' : 'm'}${app.work ?? ''}${look === 'hunter' ? `.k${hunterKitOf(app)}` : ''}` : '-';
   return [look, a, o.nemesis ? 'n' : '', o.full ? 'f' : '', o.bare ? 'b' : '', look === 'hacker' ? (o.hood ?? '') : '', o.rim ?? '', o.cctv ? 'c' : '', ...(dollhouse() ? ['doll'] : [])].join('|');
 }
 

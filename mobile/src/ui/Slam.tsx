@@ -22,7 +22,8 @@ export function Slam({ text, meaning, size = 34, spacing = 1, maxWidthFit, color
   const split = splitTokens(meaning);
   const pad = Platform.OS === 'ios' ? size * 0.1 : 0;
   const st = font(size, '700', { ...displayFace('700'), color: colour, letterSpacing: u(spacing), lineHeight: u(size * 1.05 + pad * 2), marginVertical: u(-pad), textTransform: 'uppercase', textAlign: 'center' });
-  if (dollhouseUI()) Object.assign(st, stickerText(size, colour));
+  // A headline in ink on the paper needs no ink rim: it would only close the letters up.
+  if (dollhouseUI() && !color) Object.assign(st, stickerText(size, colour));
   const fit = maxWidthFit ? { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.6 } : {};
   return (
     <View accessible accessibilityRole="header" accessibilityLabel={text}>

@@ -1,16 +1,16 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Appearance } from '../meta';
-import { HACKERS, HUNTER_KITS, CITIZENS } from '../cast';
+import { HACKERS, HUNTER_KITS } from '../cast';
 import { HIDEOUT_SEATS, RUN_PLACE } from '../story';
 import { portraitKey, portraitModel } from '../portrait3d';
 import { stageParts } from '../stage3d';
-import { BUILD, KINDS, gesture, posed } from './actors';
+import { BUILD, gesture, posed } from './actors';
 import { Clay, PHONE_DETAIL, withDetail } from './clay';
-import { dressOf } from './crowd';
 import { QUARTERS } from './districts';
 import { hideoutParts } from './hideout';
 import { landmark } from './landmarks';
 import { chooseLook, dollhouse, hostLook, lookOffered, setDollhouse } from './look';
+import { CAST } from './casting';
 import { BONES, SLOTS } from './people';
 
 const finite = (a: ArrayLike<number>) => Array.from(a).every(Number.isFinite);
@@ -18,17 +18,17 @@ const app = (kit?: number): Appearance => ({ skin: 1, hair: 2, len: 1, beard: fa
 
 describe('dollhouse city', () => {
   afterEach(() => { hostLook(null); chooseLook(undefined); setDollhouse(false); });
-  it.each(KINDS)('%s: sound geometry, inside its budget, and lighter in the phone set', (kind) => {
+  it.each(Object.keys(BUILD) as (keyof typeof BUILD)[])('%s: sound geometry, inside its budget, and lighter in the phone set', (kind) => {
     const k = BUILD[kind](), low = withDetail(PHONE_DETAIL, BUILD[kind]);
     for (const a of [k.pos, k.nor, k.col, k.glow, low.pos]) expect(finite(a)).toBe(true);
-    expect(k.tris).toBeLessThan(kind === 'bird' ? 1500 : kind === 'home' ? 9000 : 26000);
+    expect(k.tris).toBeLessThan(kind === 'bird' ? 1500 : kind === 'home' ? 9000 : 4500);
     expect(low.tris).toBeLessThan(k.tris * 0.8); expect(low.tris).toBeLessThan(10500);
     expect(Math.max(...k.bone)).toBeLessThan(BONES); expect(Math.max(...k.slot)).toBeLessThan(SLOTS);
   });
-  it('every hacker, hunter kit and citizen role has a model and a pose with no broken numbers', () => {
+  it('every hacker and hunter kit has a model and a pose with no broken numbers', () => {
     for (const h of HACKERS) { const p = posed({ x: 0, y: 0, look: 'hacker', a: { x: 0, y: 0, phase: 0, face: 1, moving: 0 }, seed: 0.3, o: { hood: h.c } }); expect(p.kind).toBe(h.key); expect(finite(p.row)).toBe(true); }
     HUNTER_KITS.forEach((_, kit) => expect(finite(posed({ x: 0, y: 0, look: 'hunter', a: { x: 0, y: 0, phase: 0, face: 1, moving: 0 }, seed: 0.3, o: { app: app(kit) } }).row)).toBe(true));
-    for (const c of Object.values(CITIZENS).flat()) for (let s = 0; s < 1; s += 0.07) expect(KINDS).toContain(dressOf(c.key, s).kind);
+    for (let seed = 0; seed < 1; seed += 0.07) expect(CAST).toHaveProperty(posed({ x: 0, y: 0, look: 'worker', a: { x: 0, y: 0, phase: 0, face: 1, moving: 0 }, seed, o: {} }).kind);
   });
   it('a citizen wears the same clothes on the street and in a portrait, whatever their seed', () => {
     const at = (seed: number) => posed({ x: 0, y: 0, look: 'local', a: { x: 0, y: 0, phase: 0, face: 1, moving: 0 }, seed, o: { app: app() } }).kind;

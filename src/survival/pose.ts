@@ -28,7 +28,9 @@ export const BLEND = 18;
 export const PROP = 18, FXID = 19, TM = 20;
 export const N = 21;
 
-export const enum Prop { None = 0, Cup = 1, Phone = 2, Paper = 3, Food = 4, Chip = 5, Bottle = 6, Book = 7, Bowl = 8, Crumbs = 9, Shirt = 10, Broom = 11, Camera = 12, Handset = 13 }
+export const enum Prop { None = 0, Cup = 1, Phone = 2, Paper = 3, Food = 4, Chip = 5, Bottle = 6, Book = 7, Bowl = 8, Crumbs = 9, Shirt = 10, Broom = 11, Camera = 12, Handset = 13,
+  /** Nothing in the hand, but it goes to the face: the chin, the temple, or both hands cupped at the mouth. */ Chin = 14, Temple = 15, Cupped = 16,
+  /** A phone booth's receiver, which the booth draws. */ Receiver = 17 }
 export const enum Fx { None = 0, Scan = 1, Glitch = 2 }
 
 type ChName = 'wu' | 'wl' | 'drop' | 'hipX' | 'lean' | 'lift' | 'sq' | 'fx' | 'fy' | 'bx' | 'by' | 'ff' | 'hx' | 'hy' | 'lie' | 'glow' | 'propK' | 'fxK';
@@ -117,7 +119,7 @@ const SIT_OSC: Osc[] = [['hy', 0.12, 2600], ['lean', 0.02, 3200], ['hx', 0.25, 5
 const sitWith = (k: Partial<Key>, prop: Prop, osc: Osc[], glow = 0): ClipDef => ({
   mode: 'idle', ms: 560, exit: 'stand', prop, keys: [{ u: 0 }, SIT_DOWN, { ...SIT, ...k, glow, propK: prop ? 1 : 0 }], osc: [...SIT_OSC, ...osc],
 });
-/** One stroke of the broom, there and back (the dollhouse broom keeps the same time). */
+/** One stroke of the broom, there and back. */
 export const SWEEP_MS = 1500;
 const LYING: Key = { u: 1, e: 'out', lie: 1, drop: 0, lean: 0, fx: 1.2, fy: 2.2, bx: 2, by: 2.8, ff: 1.6, hy: 0 };
 const DRINK: ClipDef = {
@@ -125,7 +127,7 @@ const DRINK: ClipDef = {
   keys: [{ u: 0 }, { u: 0.18, e: 'out', lean: -0.08, hy: -0.2, fx: 1.2, fy: 4 },
     { u: 0.38, e: 'io', lean: 0.7, drop: 1.6, hx: 0.6, hy: 0.6, fx: 3.6, fy: 5.5, bx: 3.2, by: 5.6 },
     { u: 0.52, e: 'io', fx: 0.6, fy: -3.2, bx: 2.4, by: -3 }, { u: 0.84 }, { u: 1, e: 'io', ...REST, lean: 0, drop: 0, hx: 0, hy: 0 }],
-  osc: [['hy', 0.25, 520], ['fy', 0.5, 520]], oscIn: [0.5, 0.84],
+  osc: [['hy', 0.25, 520], ['fy', 0.5, 520]], oscIn: [0.5, 0.84], prop: Prop.Cupped,
 };
 const SEARCH: ClipDef = {
   mode: 'sim', ms: 1000,
@@ -170,7 +172,7 @@ const DEFS: Record<string, ClipDef> = {
     mode: 'sim', ms: 1300,
     keys: [{ u: 0 }, { u: 0.2, e: 'io', hx: 0.5, hy: 0.1, fx: -1.2, fy: -4.2, glow: 0.6 },
       { u: 0.3, e: 'back', lean: 0.05, fx: 4.2, fy: 0.6, bx: 0.6, by: 4.6, glow: 1 }, { u: 0.86, fxK: 1 }, { u: 1, e: 'io', ...REST, hx: 0, hy: 0, lean: 0, glow: 0, fxK: 0 }],
-    osc: [['fx', 0.5, 600], ['glow', 0.25, 240]], oscIn: [0.3, 0.86], fx: Fx.Scan, fxIn: [0.3, 0.92],
+    osc: [['fx', 0.5, 600], ['glow', 0.25, 240]], oscIn: [0.3, 0.86], prop: Prop.Temple, fx: Fx.Scan, fxIn: [0.3, 0.92],
   },
   // ---- the street ----
   drink: DRINK,
@@ -252,7 +254,7 @@ const DEFS: Record<string, ClipDef> = {
   'tip:phone': {
     mode: 'idle', ms: 620,
     keys: [{ u: 0 }, { u: 0.45, e: 'io', lean: 0.08, fx: 4, fy: 0.4, bx: 1.4, by: 4 }, { u: 1, e: 'io', lean: 0, fx: 1.5, fy: -2.3, hx: 0.1, hy: 0.1, bx: 2.2, by: 2.8 }],
-    osc: [['hipX', 0.35, 1700], ['hx', 0.3, 1100], ['bx', 0.8, 640], ['by', 0.8, 820, 1]],
+    osc: [['hipX', 0.35, 1700], ['hx', 0.3, 1100], ['bx', 0.8, 640], ['by', 0.8, 820, 1]], prop: Prop.Receiver,
   },
   /** In a phone booth: both hands at the phone's keypad, typing fast, a look up at the screen now and then. */
   'jack:phone': {
@@ -265,7 +267,7 @@ const DEFS: Record<string, ClipDef> = {
     mode: 'sim', ms: 1250,
     keys: [{ u: 0 }, { u: 0.2, e: 'out', hy: -0.5, hx: 0.3, lean: -0.08, fx: 1.6, fy: 3 },
       { u: 0.36, e: 'io', fx: 0.6, fy: -2.6, bx: 1.8, by: 3.6 }, { u: 0.86 }, { u: 1, e: 'io', ...REST, hy: 0, hx: 0, lean: 0 }],
-    osc: [['hy', 0.2, 1500], ['hx', 0.25, 2300]], oscIn: [0.34, 0.86],
+    osc: [['hy', 0.2, 1500], ['hx', 0.25, 2300]], oscIn: [0.34, 0.86], prop: Prop.Chin,
   },
   /** The papers: open them wide, head down, a page every so often. */
   news: {

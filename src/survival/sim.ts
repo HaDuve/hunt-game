@@ -1,7 +1,7 @@
 // Real-time survival sim for a city of districts. Pure TS, no DOM: the UI calls tick(state, gameMinutes).
 // Only the district you're in is simulated in detail; the rest of the city waits for you.
 import { HUNTER_KITS } from './cast';
-import { Appearance, type Favours, PerkKey, RunSetup, Trait, hunterName, newCorps, personName, randomLook, rngOf } from './meta';
+import { Appearance, type Favours, PerkKey, RunSetup, Trait, hunterName, newCorps, newPerson, randomLook, rngOf, stranger } from './meta';
 import { ALLOWED, BOSS, ELITE_RANK, HABITS, LINES, ROOKIE, SKILLS, SKILL_K, type CorpSkill, rankName, type Habit, type Rank, type Reads, bossOrder, fill, kitFor, topHabit } from './ranks';
 import { NIGHT, faceOf, inBeam, lightAt, lightRange, nightK, sweepWant, torchOn } from './night';
 import { type District, STARTER, buildCity } from './city';
@@ -38,7 +38,7 @@ export const SURVIVE_DAYS = 4;
  *  The Sims; a day is 6 real minutes). Rules count in game minutes, so turning it changes the pace, never the balance:
  *  don't derive a rule from it. Only looks that must last a set real time do (HACK_FLASH, hackFx.ts HACK_FADE). */
 export const MIN_PER_SEC = 4;
-export const SPEED = { runner: 1.32, npc: 0.88, patrol: 0.99, investigate: 1.21, chase: 1.1 }; // tiles per game minute (everyone +10%: decision 234)
+export const SPEED = { runner: 1.32, npc: 0.88, patrol: 0.99, investigate: 1.21, chase: 1.1 }; // tiles per game minute (everyone +10%: decision 235)
 /** In a chase everyone in it runs: you and every chasing hunter move this much faster (playtest feedback). */
 export const CHASE_RUN = 1.25;
 /** Game minutes for each need to drain from full to empty while awake. */
@@ -714,7 +714,7 @@ const atChasePace = (s: SimState, h: Hunter) => h.mode === 'chase' || h.prey !==
 /** A hunter running, a suspicious one's sprint included. */
 export const hunterRuns = (s: SimState, h: Hunter) => atChasePace(s, h) || !!h.sprint;
 const feet = (s: SimState) => (buffOn(s, 'adrenaline') ? JOKER_FX.adrenaline.speed : 1) * (s.perks.includes('lightfeet') ? 1.06 : 1) * (runningOn(s) ? CHASE_RUN * (hasSet(s, 'runner', 2) ? 1.04 : 1) : 1) * (1 + skill(s, 'lungs')) * (implant(s, 'overclock') ? IMPLANT_FX.overclock.speed : 1) * (sprinting(s) ? SPRINT.speed : 1);
-/** Sprint (decision 170): half again as fast while your breath lasts (30% → 49.5%: decision 234). A runner draws eyes, and it costs energy. A full breath is
+/** Sprint (decision 170): half again as fast while your breath lasts (30% → 49.5%: decision 235). A runner draws eyes, and it costs energy. A full breath is
  *  half what it was (`lasts` 48 → 24 game minutes, 6 real seconds; decision 211); hunters have the same breath but sprint at their own pace, `hunter`. */
 export const SPRINT = { speed: 1.495, hunter: 1.3, lasts: 24, recover: 110, back: 30, notice: 1.25, energy: 2 };
 export const breathMax = (s: SimState) => 100 * (1 + skill(s, 'wind')) * (buffOn(s, 'springs') ? JOKER_FX.springs.breath : 1);
@@ -769,7 +769,7 @@ function makeNpcs(s: SimState, d: number): Npc[] {
       pos: { x: 0, y: 0 }, path: [], progress: 0, idleUntil: 0, affinity: 0, loyal: false,
       suspiciousUntil: 0, hostileUntil: 0, calledAt: -999, snubUntil: 0, memory: null,
       stock: { food: 0, water: 0, couch: 0 }, stockMax: { food: 0, water: 0, couch: 0 },
-      ...((r) => ({ name: personName(r), app: randomLook(r) }))(rngOf(s.rng0 * 31 + d * 977 + id * 7919)),
+      ...newPerson(rngOf(s.rng0 * 31 + d * 977 + id * 7919)),
     };
     const roll = ([a, b]: readonly [number, number]) => a + Math.floor(rand(s) * (b - a + 1));
     n.stockMax = { food: roll(STOCK.food), water: roll(STOCK.water), couch: roll(STOCK.couch) };
@@ -811,7 +811,7 @@ function staffRooms(s: SimState, d: number, all: Npc[]) {
     if (!n) return;
     free.splice(free.indexOf(n), 1);
     const post = postOf(g, c, job);
-    n.staff = { job, post, shift: shiftOf(kind), lead: 0 }; n.work = post; setOff(n);
+    n.staff = { job, post, shift: shiftOf(kind), lead: 0 }; n.work = post; n.app.work = kind; setOff(n);
     n.pos = onTheWay(n, s.t);
   }
 }
@@ -839,9 +839,9 @@ function cafeStaff(s: SimState, d: number, first: number): Npc[] {
         pos: { ...post }, path: [], progress: 0, idleUntil: 0, affinity: 0, loyal: false,
         suspiciousUntil: 0, hostileUntil: 0, calledAt: -999, snubUntil: 0, memory: null,
         stock: { food: 1, water: 2, couch: 0 }, stockMax: { food: 1, water: 2, couch: 0 },
-        ...((r) => ({ name: personName(r), app: randomLook(r) }))(rngOf(s.rng0 * 31 + d * 977 + id * 7919)),
+        ...newPerson(rngOf(s.rng0 * 31 + d * 977 + id * 7919)),
       };
-      setOff(n); n.pos = onTheWay(n, s.t);
+      n.app.work = inside ? placeAt(CITY[d], cc)! : 'server'; setOff(n); n.pos = onTheWay(n, s.t);
       out.push(n);
     }
   }
@@ -2307,7 +2307,7 @@ function runWalkers(s: SimState, dt: number) {
       const exit = down ? metros[Math.floor(ki(8) * metros.length)] : pocketEnd(g, b, lb);
       const id = (s.walkerSeq = (s.walkerSeq ?? 0) + 1);
       ws.push({ kind: 'npc', id, pos: from, path: [], progress: 0, exit, to: down ? -1 : d.gates[b]!, metro: down, speed: TRANSIT.npcSpeed * (0.9 + ki(9) * 0.25),
-        look: PASSER_LOOKS[Math.floor(ki(6) * PASSER_LOOKS.length)], app: randomLook(rngOf(s.rng0 * 13 + id * 7717 + s.d * 101)), waited: 0, ...(up ? { from: { ...from }, born: s.t, up: true } : {}) });
+        look: PASSER_LOOKS[Math.floor(ki(6) * PASSER_LOOKS.length)], app: stranger(rngOf(s.rng0 * 13 + id * 7717 + s.d * 101)), waited: 0, ...(up ? { from: { ...from }, born: s.t, up: true } : {}) });
     }
   }
   if (!ws.length) return;
@@ -2394,7 +2394,7 @@ function runTraffic(s: SimState, dt: number) {
       if (!out) continue;
       const id = (s.walkerSeq = (s.walkerSeq ?? 0) + 1);
       ws.push({ kind: 'npc', id, pos: at, path: [], progress: 0, exit: out.exit, to: -1, metro: out.metro, speed: TRANSIT.npcSpeed,
-        look: PASSER_LOOKS[Math.floor(k(2) * PASSER_LOOKS.length)], app: randomLook(rngOf(s.rng0 * 13 + id * 7717 + s.d * 101)), waited: 0, from: at, born: s.t });
+        look: PASSER_LOOKS[Math.floor(k(2) * PASSER_LOOKS.length)], app: stranger(rngOf(s.rng0 * 13 + id * 7717 + s.d * 101)), waited: 0, from: at, born: s.t });
       continue;
     }
     // A honk or a hard brake: only heard and seen near you.

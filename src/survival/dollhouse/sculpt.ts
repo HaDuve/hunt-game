@@ -1,13 +1,12 @@
 // Sculpt: clay for people. The comic-chrome cast is modelled in metres on a person standing upright (x to their left, y to their
-// back, z up) and lands in figure units. On top of the kit in clay.ts it adds swept, folded cloth (`loft`), things that lie on it
-// (straps, plates, seams), hands, boots, and baked shade where parts meet.
+// back, z up) and lands in figure units. On top of the kit in clay.ts it adds swept, folded cloth (`loft`) and things that lie on it.
 import * as THREE from 'three';
 import { Clay, cut, finest, type Paint, type V3 } from './clay';
 
 /** Figure units in a metre. */
 export const K = 15.4;
-/** Marks a surface for the shader (`Paint.sway`, which people don't use otherwise): chrome, or skin that shades in flat planes. */
-export const CHROME = 1, SKINNY = 0.5;
+/** Marks a surface for the shader (`Paint.sway`, which people don't use otherwise): chrome (half of it is skin, which shades in flat planes). */
+export const CHROME = 1;
 
 const hash = (x: number, y: number, z: number) => { const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return s - Math.floor(s); };
 /** Smooth value noise, -1 to 1. Pure. */
@@ -28,18 +27,8 @@ const vec = (a: readonly number[]) => new THREE.Vector3(a[0], a[1], a[2]), arr =
 
 /** Pushes cloth out (+) or in (-): `u` round the limb (0 in front, towards their left), `v` along it, and the point itself. */
 export type Fold = (u: number, v: number, p: V3) => number;
-/** Creases across a limb round `at`, deepest inside the bend (`back`). */
-export const bunch = (at: number, w: number, amp: number, fr = 9, seed = 0, back = 0.5): Fold => (u, v, p) => {
-  const s = Math.sin((v * fr * 0.52 + 0.42 * Math.cos(2 * Math.PI * (u - back)) + 0.3 * Math.sin(4 * Math.PI * u + seed) + noise(p[0] * 7 + seed, p[1] * 7, p[2] * 7) * 0.7) * 2 * Math.PI);
-  return amp * ((1 - Math.abs(s)) ** 1.25 - 0.4) * Math.exp(-(((v - at) / w) ** 2)) * (0.45 + 0.55 * Math.cos(Math.PI * (u - back)) ** 2);
-};
-/** Long folds that hang down, growing along `v`. */
-export const drape = (amp: number, k = 8, seed = 0): Fold => (u, v, p) => amp * v ** 1.2 * Math.sin((u * k + seed + noise(p[0] * 5, p[1] * 5, v * 1.2 + seed) * 0.5) * 2 * Math.PI);
-/** Crumples all over. */
-export const rumple = (amp: number, sc = 7, seed = 0): Fold => (_u, _v, p) => amp * ((1 - Math.abs(noise(p[0] * sc + seed, p[1] * sc + seed, p[2] * sc))) ** 3 - 0.25);
 /** Ribs that run along the cloth: knitwear, cuffs, hoses. */
 export const ribs = (amp: number, k: number): Fold => (u) => amp * Math.abs(Math.cos(u * k * Math.PI));
-export const sum = (...f: Fold[]): Fold => (u, v, p) => f.reduce((a, g) => a + g(u, v, p), 0);
 
 export type Loft = { P: THREE.Vector3[][]; A: number[][]; C: THREE.Vector3[]; T: THREE.Vector3[]; v0: number; bone: (p: THREE.Vector3) => number };
 type LoftOpt = {
@@ -53,6 +42,8 @@ type LoftOpt = {
 };
 
 export class Sculpt extends Clay {
+  /** Vertices that follow a second bone, and its share: things that lie on real cloth (fit.ts). */
+  also = new Map<number, [number, number]>();
   constructor() { super(); this.m.set(0, -K, 0, 0, 0, 0, K, 0, -K, 0, 0, 0, 0, 0, 0, 1); this.nm.getNormalMatrix(this.m); }
   /** Draw in plain figure units (x forward, y up): things that hang on a bone of their own, such as what a hand holds. */
   toy(draw: () => void) { this.frame(this.m.clone().invert(), draw); }
@@ -118,25 +109,6 @@ export class Sculpt extends Clay {
   basis(p: THREE.Vector3, n: THREE.Vector3, t: THREE.Vector3, turn = 0) {
     const y = t.clone().addScaledVector(n, -t.dot(n)).normalize(), x = new THREE.Vector3().crossVectors(y, n), m = new THREE.Matrix4().makeBasis(x, y, n); if (turn) m.multiply(new THREE.Matrix4().makeRotationZ(turn)); return m.setPosition(p);
   }
-  /** Something flat on a loft: a plate, pocket or screen, `w` across, `h` along, `d` proud. `draw` adds more in its frame (z out). */
-  plate(l: Loft, u: number, v: number, w: number, h: number, d: number, o: Paint, draw?: (d: number) => void, turn = 0) {
-    const { p, n, t } = this.spot(l, u, v), was = this.b; this.b = l.bone(p); const y = t.z < 0 ? t.clone().negate() : t;
-    this.frame(this.basis(p, n, y, turn), () => { this.box(-w / 2, -h / 2, -0.012, w / 2, h / 2, d, { r: Math.min(d * 0.5, 0.009), hi: 0.3, foot: 0.85, ...o }); draw?.(d); }); this.b = was;
-  }
-  /** A lower brow (HANNES, Dec 2026: foreheads too high): everything drawn since `from` in the head's frame closes up between the brows and the
-   *  crown to `g` of its height, and what sits higher comes down with it. Hair and hats also `drop`, so the hairline moves down the forehead. */
-  lower(from: number, g: number, drop = 0) {
-    const eye = 1.606 * K, lo = 0.034 * K, hi = 0.2 * K, d = drop * K;
-    for (let i = from; i < this.pos.length; i += 3) {
-      const y = this.pos[i + 1] - eye; if (y <= lo) continue;
-      const q = Math.min(1, (y - lo) / (0.04 * K)); this.pos[i + 1] = eye + lo + (Math.min(y, hi) - lo) * g + Math.max(0, y - hi) - d * q * q * (3 - 2 * q);
-      if (y < hi) { const n = this.nor, l = Math.hypot(n[i], n[i + 1] / g, n[i + 2]) || 1; n[i] /= l; n[i + 1] /= g * l; n[i + 2] /= l; }
-    }
-  }
-  /** A pocket: a bag, its flap and a button. */
-  pocket(l: Loft, u: number, v: number, w: number, h: number, d: number, o: Paint, btn?: Paint, turn = 0) {
-    this.plate(l, u, v, w, h, d, o, () => { this.box(-w * 0.53, h * 0.12, d * 0.6, w * 0.53, h * 0.52, d + 0.006, { ...o, r: 0.004, hi: 0.45 }); if (btn) this.box(-0.007, h * 0.17, d, 0.007, h * 0.17 + 0.014, d + 0.013, { ...btn, r: 0.003 }); }, turn);
-  }
   /** A strap or a stripe lying along a loft. */
   strap(l: Loft, uv: readonly (readonly [number, number])[], w: number, h: number, o: Paint, steps = 14) {
     const n = Math.max(3, cut(steps)), ups: THREE.Vector3[] = [], q = curve(uv as [number, number][], n).map(([u, v]) => this.spot(l, u, v, 0.001)), V: THREE.Vector3[] = [], F: number[] = [];
@@ -144,8 +116,6 @@ export class Sculpt extends Clay {
     for (let i = 0; i < n - 1; i++) for (let j = 0; j < 3; j++) { const a = i * 4 + j; F.push(a, a + 5, a + 1, a, a + 4, a + 5); }
     this.skin(V, F, o, (i) => (i % 4 === 1 || i % 4 === 2 ? 1.06 : 0.7), l.bone, undefined, undefined, (i) => ups[i]);
   }
-  /** A thin line pressed into the cloth: seams, panel lines. Left out of the phone set. */
-  seam(l: Loft, uv: readonly (readonly [number, number])[], o: Paint = { c: '#171220' }, r = 0.0022, steps = 10) { if (finest() >= 1) this.strap(l, uv, r * 2, r * 0.5, o, steps); }
   /** A pipe between points, given in metres. */
   pipe(pts: readonly V3[], r: number, o: Paint, sides = 6, r1 = r, n = pts.length > 2 ? 9 : 2) { this.tube((pts.length > 2 ? curve(pts, Math.max(3, cut(n))) : pts) as V3[], r, o, sides, r1, false); }
   /** The same in plain figure units (`toy`). */
@@ -154,31 +124,5 @@ export class Sculpt extends Clay {
   drum(a: V3, b: V3, r: number, o: Paint, sides = 12, r1 = r) {
     const A = vec(a), d = vec(b).sub(A), h = d.length(), e = Math.min(r * 0.18, h * 0.3), m = new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())).setPosition(A);
     this.frame(m, () => this.lathe(0, 0, [[0, 0], [r - e, 0], [r, e], [r1, h - e], [r1 - e, h], [0, h]], { foot: 0.9, ...o }, sides));
-  }
-  /** A hand hanging down from the wrist (palm to the body), fingers a little curled. `s`: 1 their left, -1 their right. */
-  hand(at: V3, s: 1 | -1, o: Paint, curl = 0.4, size = 1) {
-    const W = vec(at), P = (x: number, y: number, z: number): V3 => [W.x - s * z * size, W.y - x * size, W.z - y * size]; // x forward (thumb side), y down, z towards the body
-    this.loft([P(0, -0.012, 0), P(0, 0.03, 0), P(0.002, 0.07, 0.002), P(0, 0.1, 0.004)], [[0.017 * size, 0.026 * size], [0.018 * size, 0.034 * size], [0.016 * size, 0.041 * size], [0.012 * size, 0.038 * size]], o, { rings: 5, seg: 9, n: 2.4 });
-    const fingers = finest() < 1 ? [[0, 0.085, 0.08, 0.036]] : [[0.03, 0.094, 0.084, 0.0112], [0.0102, 0.098, 0.092, 0.0116], [-0.0102, 0.095, 0.086, 0.0112], [-0.029, 0.087, 0.07, 0.0102]];
-    fingers.forEach(([x, y, len, r], i) => { const c = curl * (0.8 + i * 0.16), Q: V3[] = [P(x, y - 0.012, 0.002)]; let a = 0, py = y, pz = 0.002; for (const [k, b] of [[0.42, 1.1], [0.32, 1.3], [0.26, 0.9]]) { a += c * b; py += Math.cos(a) * len * k; pz += Math.sin(a) * len * k; Q.push(P(x * (1 + (py - y) * 1.5), py, pz)); } this.loft(Q, [[Math.min(0.0115, r) * size, r * size], [Math.min(0.0118, r) * size, r * size], [Math.min(0.0104, r) * size, r * 0.94 * size], [Math.min(0.009, r) * size, r * 0.8 * size]], o, { rings: 6, seg: 6, cap: [false, true], round: 0.9 }); });
-    this.loft([P(0.02, 0.018, 0.006), P(0.043, 0.042, 0.012), P(0.052, 0.072, 0.02), P(0.05, 0.096, 0.026)], [[0.0145 * size, 0.0145 * size], [0.0135 * size, 0.0135 * size], [0.012 * size, 0.012 * size], [0.0092 * size, 0.0092 * size]], o, { rings: 5, seg: 6, cap: [false, true], round: 0.9 });
-  }
-  /** Soft shade baked where parts come close: under the chin, inside a collar, between arm and coat. `skip`: bones that come and go. */
-  settle(skip: readonly number[] = [], strength = 0.6) {
-    const S = 0.42, X = 40, Y = 84, Z = 40, g = new Uint8Array(X * Y * Z), P = this.pos, ix = (x: number, y: number, z: number) => { const a = Math.floor(x / S) + X / 2, b = Math.floor(y / S) + 4, c = Math.floor(z / S) + Z / 2; return a < 0 || b < 0 || c < 0 || a >= X || b >= Y || c >= Z ? -1 : (a * Y + b) * Z + c; };
-    for (let t = 0; t < this.idx.length; t += 3) {
-      const [a, b, c] = [this.idx[t] * 3, this.idx[t + 1] * 3, this.idx[t + 2] * 3]; if (skip.includes(this.bone[a / 3])) continue;
-      const m = Math.min(12, 1 + Math.ceil(Math.max(Math.hypot(P[a] - P[b], P[a + 1] - P[b + 1], P[a + 2] - P[b + 2]), Math.hypot(P[a] - P[c], P[a + 1] - P[c + 1], P[a + 2] - P[c + 2])) / S));
-      for (let i = 0; i <= m; i++) for (let j = 0; j <= m - i; j++) { const u = i / m, v = j / m, w = 1 - u - v, q = ix(P[a] * w + P[b] * u + P[c] * v, P[a + 1] * w + P[b + 1] * u + P[c + 1] * v, P[a + 2] * w + P[b + 2] * u + P[c + 2] * v); if (q >= 0) g[q] = 1; }
-    }
-    const N = this.nor;
-    for (let i = 0; i < P.length; i += 3) {
-      if (skip.includes(this.bone[i / 3]) || this.glow[i] + this.glow[i + 1] + this.glow[i + 2] > 0.2) continue;
-      const nx = N[i], ny = N[i + 1], nz = N[i + 2], hx = Math.abs(ny) < 0.9 ? 0 : 1, hy = 1 - hx; let ax = hy * nz, ay = -hx * nz, az = hx * ny - hy * nx; const l = Math.hypot(ax, ay, az) || 1; ax /= l; ay /= l; az /= l; const bx = ny * az - nz * ay, by = nz * ax - nx * az, bz = nx * ay - ny * ax;
-      let o = 0;
-      for (let k = 0; k < 7; k++) { const c = k ? 0.62 : 1, r = k ? 0.78 : 0, t = k * 1.0472, ca = Math.cos(t) * r, sa = Math.sin(t) * r, dx = nx * c + ax * ca + bx * sa, dy = ny * c + ay * ca + by * sa, dz = nz * c + az * ca + bz * sa; for (const [d, w] of [[0.85, 1], [1.4, 0.7], [2.1, 0.4]]) { const q = ix(P[i] + dx * d, P[i + 1] + dy * d, P[i + 2] + dz * d); if (q >= 0 && g[q]) { o += w * c; break; } } }
-      const f = 1 - strength * Math.min(1, (o / 4.72) * 1.15); this.col[i] *= f; this.col[i + 1] *= f * 0.97 + 0.0; this.col[i + 2] *= Math.min(1, f * 1.04);
-    }
-    return this;
   }
 }
