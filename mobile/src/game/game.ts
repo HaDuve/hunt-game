@@ -416,6 +416,7 @@ export class Game {
 
   constructor(store: Store, private clk: Clock = { now: () => performance.now(), setTimeout: (f, ms) => setTimeout(f, ms) }, private finePointer = false) {
     this.board = new Board(store);
+    void this.board.resend();
     this.profile = new Profile(store, finePointer);
     this.runSeed = this.newSeed();
     this.setup = planRun(this.meta, this.runSeed);
