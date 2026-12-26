@@ -3,11 +3,12 @@
 // sees you: green cover, white neutral, red odd. The ring round the icon fills while a step is under way and breathes on one
 // that runs on. Taken, but still walking up to it: a light runs round the pill until it starts. In a chat it stays up, with
 // the hearts so far, what staying may bring and how close they are to walking off. Nothing to do here: no mark.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 import Animated, { Easing, useAnimatedProps, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Rect } from 'react-native-svg';
 import type { GameMark } from '../game/game';
+import type { Box } from '../../../src/survival/dollhouse/bubbles';
 import type { ChatNow, Seen } from '../../../src/survival/flow';
 import { PAL } from '../../../src/survival/dollhouse/look';
 import { t } from '../../../src/survival/i18n';
@@ -36,8 +37,9 @@ function EdgeSpin({ w, h, rad, tone }: { w: number; h: number; rad: number; tone
     </Svg>
   );
 }
-/** Where the chat stands: the hearts and what they make you, the time to the next bubble, and what staying may win or cost. */
-function ChatStage({ c }: { c: ChatNow }) {
+/** Where the chat stands: the hearts and what they make you, the time to the next bubble, and what staying may win or cost.
+ *  `offer`: the pill already says what the next tap brings, so only the risk of staying is left to say. */
+function ChatStage({ c, offer }: { c: ChatNow; offer: boolean }) {
   return (
     <View style={{ paddingHorizontal: u(10), paddingBottom: u(5), gap: u(1) }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(3) }}>
@@ -47,8 +49,8 @@ function ChatStage({ c }: { c: ChatNow }) {
           <View style={{ width: `${Math.round(c.beat * 100)}%`, height: '100%', backgroundColor: T.mint }} />
         </View> : null}
       </View>
-      {c.on ? <Text numberOfLines={1} style={font('sm', '700', { color: c.spent ? A.white(0.7) : T.mint })}>{c.spent ? c.next : `+ ${c.next}`}</Text> : null}
-      {c.on && c.risk ? <Text numberOfLines={1} style={font('sm', '700', { color: c.last ? T.danger : T.dangerSoft })}>{`− ${c.risk}`}</Text> : null}
+      {c.on && !offer ? <Text numberOfLines={2} style={font('sm', '700', { color: c.spent ? A.white(0.7) : T.mint })}>{c.spent ? c.next : `+ ${c.next}`}</Text> : null}
+      {c.on && c.risk ? <Text numberOfLines={2} style={font('sm', '700', { color: c.last ? T.danger : T.dangerSoft })}>{`− ${c.risk}`}</Text> : null}
     </View>
   );
 }
@@ -77,12 +79,12 @@ export function MarkPill({ m, onPress }: { m: MarkView; onPress: () => void }) {
         </View>
         <View style={{ flexShrink: 1 }}>
           <Text numberOfLines={1} style={font('lg', '800', { color: RAW.white })}>{m.word}</Text>
-          {m.gain ? <Text numberOfLines={1} style={font('sm', '700', { color: T.mint })}>{`+ ${m.gain}`}</Text> : null}
-          {m.loss ? <Text numberOfLines={1} style={font('sm', '700', { color: T.dangerSoft })}>{`− ${m.loss}`}</Text> : null}
+          {m.gain ? <Text numberOfLines={2} style={font('sm', '700', { color: T.mint })}>{`+ ${m.gain}`}</Text> : null}
+          {m.loss ? <Text numberOfLines={2} style={font('sm', '700', { color: T.dangerSoft })}>{`− ${m.loss}`}</Text> : null}
           {m.left ? <View accessibilityLabel={t('{0} more after this', m.left)} style={{ flexDirection: 'row', gap: u(4), marginTop: u(3) }}>{Array.from({ length: Math.min(5, m.left) }, (_, i) => <View key={i} style={{ width: u(5), height: u(5), borderRadius: u(3), backgroundColor: A.white(0.6) }} />)}</View> : null}
         </View>
       </View>
-      {c ? <ChatStage c={c} /> : null}
+      {c ? <ChatStage c={c} offer={!!m.gain} /> : null}
       {m.going && box.w ? <EdgeSpin w={box.w} h={box.h} rad={rad} tone={tone} /> : null}
     </Pressable>
   );
@@ -109,10 +111,16 @@ function Pinned({ width }: { width: number }) {
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [g]);
+  // Speech bubbles keep clear of the pill: whoever you talk to must be readable (decision 219).
+  const cover = useRef<Box | null>(null);
+  useEffect(() => { g.view.pill = cover.current; });
+  useEffect(() => () => { g.view.pill = null; }, [g]);
+  cover.current = null;
   if (!m || !at) return null;
   // Screen points from here on: always whole on the city, between the top bar and the dock.
   const tail = u(12), edge = u(8), v = g.view;
   const x = Math.max(edge + box.w / 2, Math.min(width - edge - box.w / 2, at.x)), y = Math.max(v.top + box.h + tail + edge, Math.min(v.bottom - edge, at.y));
+  if (box.w) cover.current = { x: x - box.w / 2, y: y - tail - box.h, w: box.w, h: box.h };
   const tx = Math.max(x - box.w / 2 + u(24), Math.min(x + box.w / 2 - u(24), at.x));
   // Over what the mouse points at it only tells: the mouse goes on to the city under it (or the mark would vanish under it).
   const touch = m.hover ? 'none' : 'box-none';
@@ -120,7 +128,7 @@ function Pinned({ width }: { width: number }) {
     <View pointerEvents={touch} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
       <View pointerEvents="none" style={{ position: 'absolute', left: tx - u(1.5), top: y - tail, width: u(3), height: tail, borderRadius: u(2), backgroundColor: SEEN_TONE[m.seen], opacity: box.w ? 1 : 0 }} />
       <View pointerEvents={touch} {...rightClick(() => g.tap(at.x, at.y, 'interact'))} onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; if (Math.abs(w - box.w) > 0.5 || Math.abs(h - box.h) > 0.5) setBox({ w, h }); }}
-        style={[{ position: 'absolute', left: x - box.w / 2, top: y - tail - box.h, maxWidth: Math.min(width - edge * 2, u(290)), opacity: box.w ? 1 : 0 }, Platform.OS === 'web' ? ({ width: 'max-content' } as never) : null]}>
+        style={[{ position: 'absolute', left: x - box.w / 2, top: y - tail - box.h, maxWidth: Math.min(width - edge * 2, u(330)), opacity: box.w ? 1 : 0 }, Platform.OS === 'web' ? ({ width: 'max-content' } as never) : null]}>
         <Animated.View key={m.id} style={pop()}><MarkPill m={m} onPress={() => g.act()} /></Animated.View>
       </View>
     </View>

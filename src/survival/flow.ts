@@ -7,8 +7,8 @@ import { CITY } from './city';
 import { t } from './i18n';
 import { bare } from './street';
 import {
-  type Action, CUP, DEALS, DURATION, type Deal, NEED_OK, type Npc, SHARE, type SimState, type SpotKind, type SpotOption, type SpotVerb, WARM,
-  TALK, bagReady, bedsOpen, chatChance, heartsWon, mayGossip, cafeOpen, canAskBig, cupComing, dealt, givesAgain, grid, hour, huntersHere, inChase, inDanger, libraryOpen, liftHolds, loopRisk, mood, noticesLeft, npcInBed, outfitGood,
+  type Action, CUP, DEALS, DURATION, type Deal, NEED_OK, type Npc, SHARE, type SimState, type SpotKind, type SpotOption, type SpotVerb,
+  TALK, bagReady, bedsOpen, chatChance, heartsWon, hunterSeen, mayGossip, shareChance, cafeOpen, canAskBig, cupComing, dealt, givesAgain, grid, hour, huntersHere, inChase, inDanger, libraryOpen, liftHolds, loopRisk, mood, noticesLeft, npcInBed, outfitGood,
   queue, serving, shareable, spotsNear, staffOnPost,
 } from './sim';
 import { type Pos, cellOf, dist } from './world';
@@ -80,20 +80,25 @@ export function markOf(s: SimState, x: Thing): Mark | null {
   const l = stepsOf(s, x);
   return l.length ? { step: l[0], left: l.length - 1, progress: null } : null;
 }
+/** What talking on with them may bring, in the words of the street: a consequence, never a number. */
+function mayBring(s: SimState, n: Npc): string {
+  const h = n.loyal ? 3 : Math.min(3, Math.max(0, n.affinity)), to = Math.min(3, h + heartsWon(s)), night = hour(s.t) >= 20 || hour(s.t) < 6;
+  if (h === 3) return mayGossip(s, n) ? t('May know of a shard') : hunterSeen(s, n) ? t('May spot a hunter') : t('Told you everything');
+  if (to === 3) return t('Lies to hunters for you');
+  if (to === 1) return chatChance(s, n) < 0.6 ? t('Might share lunch') : t('Will share lunch');
+  if ((n.bigAt ?? 0) <= s.t && night && n.stock.couch > 0) return t('May offer a couch');
+  if ((n.bigAt ?? 0) <= s.t && !night && n.role !== 'cleaner') return t('May give you a ride');
+  return t('May become a friend');
+}
 /** The conversation you are in with this person: its stage, what the next bubble may win and what a no costs. */
 export function chatNow(s: SimState, x: Thing): ChatNow | null {
   const n = x.kind === 'npc' ? s.npcs[x.id] : null, tk = s.talk;
   if (!n || !tk || tk.npc !== n.id) return null;
   const names = [t('Stranger'), t('Warm'), t('Friend'), t('Loyal')], h = n.loyal ? 3 : Math.min(3, Math.max(0, n.affinity));
-  const to = Math.min(3, h + heartsWon(s)), p = Math.round(chatChance(s, n) * 100), night = hour(s.t) >= 20 || hour(s.t) < 6;
-  const perk = to === 1 ? (n.stock.food + n.stock.water > 0 ? t('sure to share') : '')
-    : to === 3 ? t('never tires of you')
-    : (n.bigAt ?? 0) > s.t ? '' : night ? (n.stock.couch > 0 ? t('a safe couch') : '') : n.role !== 'cleaner' ? t('a ride to your pin') : '';
-  const spent = h === 3 && !mayGossip(s, n), sure = h === 3 || p >= 100;
+  const spent = h === 3 && !mayGossip(s, n) && !hunterSeen(s, n), sure = h === 3 || chatChance(s, n) >= 1;
   return {
-    hearts: h, stage: names[h], spent,
-    next: spent ? t('Talking on brings nothing more') : h === 3 ? t('Maybe a rumour') : perk ? t('{0}% to {1}: {2}', p, names[to], perk) : t('{0}% to {1}', p, names[to]),
-    risk: sure ? '' : tk.patience > 1 ? t('{0} more no’s and they leave', tk.patience) : t('One more no and they leave'), last: !sure && tk.patience <= 1,
+    hearts: h, stage: names[h], spent, next: mayBring(s, n),
+    risk: sure ? '' : tk.patience > 2 ? t('May lose interest') : tk.patience > 1 ? t('Checks the time') : t('About to walk off'), last: !sure && tk.patience <= 1,
     on: !!tk.on, beat: tk.on ? Math.min(1, Math.max(0, (s.t - tk.last) / TALK.every)) : 0,
   };
 }
@@ -162,22 +167,22 @@ function person(s: SimState, n: Npc, done: string[], running: boolean): Step[] {
   const talking = s.talk?.npc === n.id, cold = m === 'busy' || m === 'suspicious';
   if (running || (bagReady(s, n) && !outfitGood(s))) out.push(step('bag', 'shirt', t('Swap look'), t('A look from their bag'), t('They may say no'), 'neutral', act('bag')));
   const now = talking ? chatNow(s, { kind: 'npc', id: n.id }) : null;
-  const gain = now ? now.next : n.loyal ? t('Maybe a rumour') : t('Maybe a friend'), loss = now ? now.risk : n.loyal ? '' : t('They may tire of you');
+  const gain = now ? now.next : mayBring(s, n), loss = now ? now.risk : n.loyal ? '' : t('May brush you off');
   // The talk has gone quiet: it starts over.
   const lapsed = done.includes('chat') && !talking && !s.runner.queue.length;
-  out.push(cold && !talking ? step('chat', 'chat', t('Chat'), t('{0}% they warm up', Math.round(WARM.odds * 100)), t('Most walk off'), 'cover', act('chat'), { runs: true })
+  out.push(cold && !talking ? step('chat', 'chat', t('Chat'), t('May spare a minute'), m === 'busy' ? t('In a hurry') : s.wanted >= 1 ? t('Could call the corp') : t('Does not trust you'), 'cover', act('chat'), { runs: true })
     : step(lapsed ? 'again' : 'chat', 'chat', t('Chat'), gain, loss, 'cover', act('chat'), { runs: true }));
   if (!running && lapsed) return out;
   const friend = m === 'friendly' || m === 'loyal', can = shareable(s, n);
   if (running || (can.length && givesAgain(s, n) && !cold)) {
-    out.push(step('share', (friend && can.includes('food')) || !can.includes('water') ? 'food' : 'water', t('Share'), can.length === 1 ? (can[0] === 'food' ? t('Food') : t('Water')) : friend ? t('Food, maybe water') : t('Water, maybe food'), friend ? '' : t('They may say no'), 'cover', act('share'),
+    out.push(step('share', (friend && can.includes('food')) || !can.includes('water') ? 'food' : 'water', t('Share'), can.length === 1 ? (can[0] === 'food' ? t('Splits lunch with you') : t('Hands you a bottle')) : friend ? t('Half a lunch, maybe a drink') : t('A drink, maybe half a lunch'), shareChance(s, n) >= 1 ? '' : n.affinity >= 1 ? t('May be hungry too') : t('Will likely refuse'), 'cover', act('share'),
       { preview: friend && can.includes('food') || !can.includes('water') ? fills(s, 'hunger', SHARE.food) : fills(s, 'thirst', SHARE.water) }));
   }
   const couch = canAskBig(s, n, 'couch'), lift = canAskBig(s, n, 'lift');
   // Not close enough yet for the big favour: talk on after they shared.
   if (running || (done.includes('share') && !couch && !lift && !n.loyal)) out.push(step('on', 'chat', t('Chat on'), gain, loss, 'cover', act('chat'), { runs: true }));
-  if (running || couch) out.push(step('couch', 'couch', t('Couch'), t('Safe sleep till morning'), t('Chat ends'), 'neutral', act('couch'), { big: true, preview: { need: 'energy', to: 100 } }));
-  if (running || lift) out.push(step('lift', 'car', t('Lift'), s.pin == null ? t('Ride to your pin') : t('Ride to {0}', CITY[s.pin].name), t('Chat ends'), 'neutral', act('lift'), { big: true }));
+  if (running || couch) out.push(step('couch', 'couch', t('Couch'), t('Safe sleep till morning'), t('A hunter on the way ruins it'), 'neutral', act('couch'), { big: true, preview: { need: 'energy', to: 100 } }));
+  if (running || lift) out.push(step('lift', 'car', t('Lift'), s.pin == null ? t('A ride across town') : t('A ride to {0}', CITY[s.pin].name), t('A hunter on the way ruins it'), 'neutral', act('lift'), { big: true }));
   return out;
 }
 

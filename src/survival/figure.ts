@@ -346,6 +346,8 @@ export const resetAnims = () => { anims.clear(); resetPoses(); };
 export const RPS = poseState(), NPS = poseState();
 let partnerN: Npc | null = null, partnerP: Float32Array | null = null;
 /** The pose of whoever you're talking to, if that is `n`. */
+/** Where the person you talk to is pointing, while they do. */
+export const pointing = (s: SimState): Pos | null => (s.talk?.point && s.talk.point.until > s.t ? s.talk.point.at : null);
 export const partnerFor = (n: Npc) => (n === partnerN ? partnerP : null);
 const ARC = { on: false, fx: 0, fy: 0, tx: 0, ty: 0, lx: 0, ly: 0 };
 let chaseWas = false;
@@ -389,9 +391,9 @@ export function runnerPose(s: SimState, a: Anim, now: number): Float32Array | nu
   return P;
 }
 export function partnerPose(s: SimState, now: number) {
-  const cur = s.runner.current, n = cur?.action.kind === 'npc' ? s.npcs[cur.action.npc] ?? null : null;
+  const cur = s.runner.current, to = pointing(s), n = to ? s.npcs[s.talk!.npc] ?? null : cur?.action.kind === 'npc' ? s.npcs[cur.action.npc] ?? null : null;
   if (n) partnerN = n;
-  partnerP = drive(NPS, n ? 'listen' : null, -1, now, false);
+  partnerP = drive(NPS, n ? (to ? 'point' : 'listen') : null, -1, now, false);
   if (!partnerP) partnerN = null;
 }
 

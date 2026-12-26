@@ -2,18 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { playRun } from './bot';
 import type { SimState } from './sim';
 
-// The normal game must not change by accident. These bot runs were recorded when climbing got slow and hunters began to sprint (decision 211):
+// The normal game must not change by accident. These bot runs were recorded when favours got rarer and hostile people stayed hostile longer (decision 219):
 // same seed, same end, down to the dice. A change to the normal game's rules is expected to change them; record them again
 // then, and say so in the pull request.
 const RECORDED: [seed: number, days: number, result: string, t: number, rng: number, x: number, y: number, shards: number, level: number][] = [
-  [1, 1, 'caught', 1680, 4288892382, 69, 15, 1, 6],
-  [2, 1, 'caught', 664, 2071263297, 91, 91, 0, 1],
-  [3, 1, 'caught', 1043, 829406152, 157, 97, 0, 5],
-  [4, 1, 'caught', 888, 179087086, 162, 214, 0, 3],
-  [5, 1, 'timeout', 2640, 173012172, 40, 89, 2, 8],
-  [6, 1, 'caught', 2616, 2421861165, 160, 89, 1, 6],
+  [1, 1, 'caught', 722, 224544883, 104, 38, 0, 2],
+  [2, 1, 'timeout', 2640, 2808839140, 95, 8, 1, 5],
+  [3, 1, 'caught', 1179, 3070678844, 57, 18, 0, 4],
+  [4, 1, 'timeout', 2640, 2775203145, 106, 176, 1, 8],
+  [5, 1, 'caught', 1246, 2047619694, 29, 117, 0, 5],
+  [6, 1, 'timeout', 2640, 3603107911, 125, 200, 1, 7],
   [7, 4, 'caught', 668, 1311545238, 86, 137, 0, 2],
-  [11, 4, 'caught', 2507, 3640989416, 15, 101, 0, 6],
+  [11, 4, 'caught', 2744, 4121299086, 154, 121, 0, 7],
 ];
 
 describe('normal runs', () => {

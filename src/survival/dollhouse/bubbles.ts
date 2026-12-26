@@ -126,7 +126,7 @@ const groups = new Map<string, Group>();
 let owner: string | null = null;
 const taken: { box: Box; key: string | null; /** A person, not a label: bubbles avoid them, names don't climb over them. */ body?: boolean }[] = [];
 /** How far each speaker's bubble has moved up to clear others, eased so it never jumps. */
-const lifts = new Map<string, P & { to: P; at: number }>();
+const lifts = new Map<string, P & { to: P; at: number; under: boolean }>();
 
 /** Between `begin` and `talk` nothing is drawn, only collected, so tails can go under tags; at other times things draw at once. */
 let framing = false;
@@ -148,6 +148,10 @@ export function done() { owner = null; }
 
 /** Someone a bubble must not cover: you, and every hunter in sight. */
 export function keepClear(key: string, foot: P) { taken.push({ box: { x: foot.x - 9 * zoom, y: foot.y - 28 * zoom, w: 18 * zoom, h: 30 * zoom }, key, body: true }); }
+
+const PILL = 'pill';
+/** A part of the frame something else covers (the action pill, decision 219): bubbles go round it. */
+export function reserve(box: Box) { taken.push({ box, key: PILL }); }
 
 /** Where on a ring (`rx` × `ry` round `c`) a tag can hang without covering you, another tag or the frame's edge; the top is best. Null: nowhere. */
 export function onRing(ctx: Ctx, c: P, rx: number, ry: number, text: string, icon: string, view: Box): P | null {
@@ -209,8 +213,8 @@ function stacks(ctx: Ctx, measure: boolean) {
 
 const area = (a: Box, b: Box) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 /** Where a bubble of `w` × `h` goes for a speaker whose stack ends at `tip`: over it if that is free, else the nearest free
- *  place up or to a side, always inside the frame and never far. `was`: last frame's shift, kept while it is as good. */
-export function place(tip: P, w: number, h: number, tail: number, view: Box, others: Box[], pad: number, was?: P): Box {
+ *  place up (`down`: down) or to a side, always inside the frame and never far. `was`: last frame's shift, kept while it is as good. */
+export function place(tip: P, w: number, h: number, tail: number, view: Box, others: Box[], pad: number, was?: P, down = false): Box {
   const x0 = tip.x - w / 2, y0 = tip.y - tail - h, at = (dx: number, dy: number): Box => ({ x: clamp(x0 + dx, view.x + pad, view.x + view.w - pad - w), y: clamp(y0 + dy, view.y + pad, view.y + view.h - pad - h), w, h });
   const cost = (b: Box) => {
     const grown = { x: b.x - pad / 2, y: b.y - pad / 2, w: w + pad, h: h + pad };
@@ -220,7 +224,7 @@ export function place(tip: P, w: number, h: number, tail: number, view: Box, oth
   if (c < 1) return best;
   if (was) { const b = at(was.x, was.y), k = cost(b) - 14; if (k < c) { best = b; c = k; } }
   const reach = Math.max(165, h * 2.6);
-  for (let dy = 0; dy >= -reach; dy -= 5) for (const f of [0, -0.22, 0.22, -0.42, 0.42]) { const b = at(f * w, dy), k = cost(b); if (k < c - 0.01) { best = b; c = k; } }
+  for (let dy = 0; dy <= reach; dy += 5) for (const f of [0, -0.22, 0.22, -0.42, 0.42]) { const b = at(f * w, down ? dy : -dy), k = cost(b); if (k < c - 0.01) { best = b; c = k; } }
   return best;
 }
 
@@ -239,13 +243,17 @@ export function talk(ctx: Ctx) {
   const out = lines.map((l) => ({ l, tip: { x: l.q.foot.x, y: (groups.get(l.q.key)?.top ?? l.q.foot.y - 29 * zoom) - 1 }, b: null as unknown as Box })).sort((a, b) => b.tip.y - a.tip.y);
   for (const o of out) {
     const { q, w, h, tail } = o.l, was = lifts.get(q.key), dt = was ? now - was.at : 1e9, fresh = dt > 400 || dt < 0;
-    const b = place(o.tip, w, h, tail, q.view, taken.filter((t) => t.key !== q.key).map((t) => t.box), pad, fresh ? undefined : was!.to);
+    const others = taken.filter((t) => t.key !== q.key).map((t) => t.box), pill = taken.find((t) => t.key === PILL)?.box;
+    let b = place(o.tip, w, h, tail, q.view, others, pad, fresh || was!.under ? undefined : was!.to), low = false;
+    // No room between the pill and the top of the frame: the bubble hangs under their feet instead of hiding behind it.
+    if (pill && area(b, pill)) { b = place({ x: q.foot.x, y: q.foot.y + 2 * tail + h }, w, h, tail, q.view, others, pad, undefined, true); low = true; }
     const x0 = o.tip.x - w / 2, y0 = o.tip.y - tail - h, to = { x: b.x - x0, y: b.y - y0 }, u = fresh ? 1 : Math.min(1, dt / 130);
     const x = fresh ? to.x : was!.x + (to.x - was!.x) * u, y = fresh ? to.y : was!.y + (to.y - was!.y) * u;
     if (lifts.size > 60) lifts.clear();
-    lifts.set(q.key, { x, y, to, at: now });
+    lifts.set(q.key, { x, y, to, at: now, under: low });
     taken.push({ box: b, key: q.key });
     o.b = { x: x0 + x, y: y0 + y, w, h };
+    if (low) o.tip = { x: q.foot.x, y: q.foot.y + 2 * unit() };
   }
   const each = (f: (o: (typeof out)[number]) => void) => { for (const o of out) { ctx.save(); ctx.globalAlpha = o.l.q.alpha; f(o); ctx.restore(); } };
   each((o) => o.l.stem(o.b, o.tip));
