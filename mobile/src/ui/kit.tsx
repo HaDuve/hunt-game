@@ -23,7 +23,7 @@ export type Tier = 'primary' | 'secondary' | 'ghost' | 'danger';
 type BtnProps = {
   children?: React.ReactNode; label?: string; icon?: string; tier?: Tier; onPress: () => void; disabled?: boolean; autoFocus?: boolean; level?: number;
   size?: 'lg' | 'md' | 'sm'; style?: StyleProp<ViewStyle>; textStyle?: TextStyle; accessibilityLabel?: string; padPress?: () => void; onFocusPad?: () => void; hitSlop?: number; stretch?: boolean;
-  sound?: PressFeel; tip?: HintBody | null; locked?: HintBody | null;
+  sound?: PressFeel; tip?: HintBody | null; locked?: HintBody | null; noFocus?: boolean;
 };
 
 /**
@@ -31,7 +31,7 @@ type BtnProps = {
  * hairlined. Ghost: quiet until hovered. Danger: coral outline. All lift on hover, travel down on press,
  * go flat when disabled, and take the gold focus ring from a controller or keyboard.
  */
-export function Btn({ children, label, icon, tier = 'secondary', onPress, disabled, autoFocus, level, size = 'md', style, textStyle, accessibilityLabel, padPress, onFocusPad, hitSlop, stretch, sound, tip, locked }: BtnProps) {
+export function Btn({ children, label, icon, tier = 'secondary', onPress, disabled, autoFocus, level, size = 'md', style, textStyle, accessibilityLabel, padPress, onFocusPad, hitSlop, stretch, sound, tip, locked, noFocus }: BtnProps) {
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
   const h = size === 'lg' ? 56 : size === 'md' ? TOUCH : TOUCH_SM;
   const fs: Fs = size === 'lg' ? 'lg' : size === 'md' ? 'base' : 'md';
@@ -55,7 +55,7 @@ export function Btn({ children, label, icon, tier = 'secondary', onPress, disabl
     return [base, move, frost, { backgroundColor: down ? T.well : hov ? A.white(0.1) : T.wellHi, borderWidth: 1, borderColor: hov ? `${T.cyan}66` : T.lineHi, boxShadow: down ? `inset 0 1px 2px ${A.black(0.4)}` : shadow.card }];
   };
   return (
-    <Press accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? text ?? undefined} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress}
+    <Press accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? text ?? undefined} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress} noFocus={noFocus}
       autoFocus={autoFocus} level={level} padPress={padPress} onFocusPad={onFocusPad} hitSlop={hitSlop} style={(s) => [look(s as St), locked ? { opacity: 0.6 } : null, style]}
       sound={sound ?? (primary ? 'confirm' : 'tap')} tip={tip} locked={locked} noScale
       onLayout={primary && !DOLL ? (e) => { const { width: w, height: hh } = e.nativeEvent.layout; if (!box || Math.abs(box.w - w) > 0.5 || Math.abs(box.h - hh) > 0.5) setBox({ w, h: hh }); } : undefined}>

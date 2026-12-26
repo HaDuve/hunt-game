@@ -175,6 +175,23 @@ export function Log({ maxWidth, maxHeight }: { maxWidth: number; maxHeight: numb
     </SheetBackdrop>
   );
 }
+/** The one question before a run is left (menu audit, 1). Nothing is lost by leaving, so both answers are plain keys. */
+export function LeaveAsk({ maxWidth }: { maxWidth: number }) {
+  const g = useGameObj();
+  const open = useGame((x) => x.leaveAsk);
+  if (!open) return null;
+  return (
+    <SheetBackdrop onClose={() => g.closeLeave()} maxWidth={maxWidth}>
+      <Animated.View style={[panel, slideIn, { padding: u(16), gap: u(14) }]}>
+        <Text style={[type.title('lg'), { textAlign: 'center' }]}>{t('Leave this run? It is saved.')}</Text>
+        <View style={{ flexDirection: 'row', gap: u(8) }}>
+          <Btn style={{ flex: 1 }} onPress={() => g.leaveRun()}>{t('Leave')}</Btn>
+          <Btn tier="primary" autoFocus style={{ flex: 1.5 }} onPress={() => g.keepRunning()}>{t('Keep running')}</Btn>
+        </View>
+      </Animated.View>
+    </SheetBackdrop>
+  );
+}
 /** ❚❚ / ▶ for the moments the dock is out of reach: on the trip's map and during its two camera shots. */
 function PauseBtn({ held }: { held: boolean }) {
   const g = useGameObj();

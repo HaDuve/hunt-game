@@ -9,4 +9,7 @@ export function onAway(cb: (away: boolean) => void) {
   window.addEventListener('blur', check);
   window.addEventListener('focus', check);
   document.addEventListener('visibilitychange', check);
+  // A reload or a closed tab: the last moment to save the run, whatever the focus was.
+  window.addEventListener('pagehide', () => { away = true; cb(true); });
+  window.addEventListener('pageshow', check);
 }

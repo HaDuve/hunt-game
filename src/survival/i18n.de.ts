@@ -2241,4 +2241,13 @@ export const DE: Record<string, string> = {
   "Born on this block": "In diesem Block geboren",
   "Drawn to anything that transmits": "Folgt allem, was sendet",
   "Always on some frequency": "Immer auf irgendeiner Frequenz",
+  "Continue: {0}": "Weiter: {0}",
+  "day {0}, {1}": "Tag {0}, {1}",
+  "Give up run": "Run aufgeben",
+  "Keep this run": "Diesen Run behalten",
+  "Your last run is from an older version and can’t go on.": "Dein letzter Run stammt aus einer älteren Version und kann nicht weitergehen.",
+  "Leave run": "Run verlassen",
+  "Leave this run? It is saved.": "Run verlassen? Er ist gespeichert.",
+  "Leave": "Verlassen",
+  "Keep running": "Weiterlaufen",
 };

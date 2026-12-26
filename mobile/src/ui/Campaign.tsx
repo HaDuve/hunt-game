@@ -18,7 +18,7 @@ import { bin, blink, dealIn, fadeIn, glitchCut, popChip, slam } from './anim';
 import { TWIST_MS, credits, epilogue, hijack } from './ending';
 import Portrait from './Portrait';
 import { HoldButton } from './HoldButton';
-import { CountStat, CoverScroll, FigureArt, NemesisCard, STAT_HINT, StepBar, fill } from './Covers';
+import { CountStat, CoverScroll, FigureArt, NemesisCard, STAT_HINT, StepBar, fill, runClock } from './Covers';
 import { Info, type HintBody } from './hint';
 import { GoalTrack } from './GoalTrack';
 import { t, localize } from '../../../src/survival/i18n';
@@ -38,7 +38,7 @@ export function SlotPicker({ insets }: Insets) {
   return (
     <CoverScroll kind="slots" insets={insets}
       head={<Animated.View style={bin(0)}><StepBar step={0} of={0} left={<IconBtn icon="chevL" label={t('Title')} onPress={() => g.closeSlots()} size={40} pad={erasing === null ? 'b' : null} />} right={DOLL ? undefined : <Icon e="slots" size="lg" color={T.ink2} />} /></Animated.View>}
-      footer={<Btn tier="primary" size="lg" autoFocus={erasing === null} icon="play" label={active && !active.empty ? t('Play as {0}', active.alias) : t('Start a new game')} onPress={() => g.enter()} />}>
+      footer={<Btn tier="primary" size="lg" autoFocus={erasing === null} icon="play" label={active && !active.empty ? active.run === null ? t('Play as {0}', active.alias) : t('Continue: {0}', runClock(active.run)) : t('Start a new game')} onPress={() => g.enter()} />}>
       {slots.map((s, i) => (
         <Animated.View key={s.i} style={[{ gap: u(8) }, dealIn(i * 80)]}>
           <SlotCard s={s} erasing={erasing === s.i} onPick={() => { g.useSlot(s.i); g.openSlots(); }} onErase={() => g.askErase(s.i)} />
@@ -70,7 +70,7 @@ function SlotCard({ s, erasing, onPick, onErase }: { s: SlotInfo; erasing: boole
     );
   }
   const hood = hoodOf(s.hood);
-  const label = t('Slot {0}: {1}, {2} runs, {3} of {4} copies out{5}{6}', s.i + 1, s.alias, s.runs, s.leaks, LEAKS, s.ng ? t(', New Game+ {0}', s.ng) : '', s.nemesis ? t(', hunted by {0}', s.nemesis) : '');
+  const label = t('Slot {0}: {1}, {2} runs, {3} of {4} copies out{5}{6}', s.i + 1, s.alias, s.runs, s.leaks, LEAKS, s.ng ? t(', New Game+ {0}', s.ng) : '', s.nemesis ? t(', hunted by {0}', s.nemesis) : '') + (s.run !== null ? `. ${t('Continue: {0}', runClock(s.run))}` : '');
   // A corp dossier (#62): the photo, the name, how far the leak is, and LEAKED once the story broke.
   return (
     <View>
@@ -88,6 +88,7 @@ function SlotCard({ s, erasing, onPick, onErase }: { s: SlotInfo; erasing: boole
               {s.ng ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(3) }}><Icon e="crown" size="xs" color={T.amber} /><Text style={type.num('sm', '800')}>{`+${s.ng}`}</Text></View> : null}
               {s.leaks >= LEAKS ? <Text style={type.tele('micro', T.mint)}>{t('Leaked')}</Text> : null}
             </View>
+            {s.run !== null ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(5) }}><Icon e="play" size="xs" color={T.amber} /><Text numberOfLines={1} style={font('md', '700', { color: T.amber })}>{t('Continue: {0}', runClock(s.run))}</Text></View> : null}
             {/* Each record explains itself: hover (or tap) for a mini card. */}
             <GoalTrack crew={s.crew} ng={s.ng} wins={s.wins} size="sm" />
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: u(10) }}>

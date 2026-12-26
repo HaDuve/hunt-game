@@ -896,7 +896,7 @@ describe('Ⓑ, Esc and Android\'s back: closes what is on top, else one step bac
 });
 
 describe('android back button', () => {
-  it('closes the top overlay first, then pauses, then lets the system have it', () => {
+  it('closes the top overlay first, then pauses, then asks to leave, and lets the system have it on the title', () => {
     deployed();
     clk.advance(400, g);
     expect(g.tip).not.toBeNull();
@@ -905,7 +905,9 @@ describe('android back button', () => {
     g.toggleMap();
     expect(g.back()).toBe(true); expect(g.mapOpen).toBe(false);
     expect(g.back()).toBe(true); expect(g.speed).toBe(0);
-    expect(g.back()).toBe(false);
+    // Once more on a paused street asks whether to leave the run (menu audit, 1); from the title the system has it.
+    expect(g.back()).toBe(true); expect(g.leaveAsk).toBe(true);
+    g.leaveRun(); expect(g.back()).toBe(false);
   });
 });
 

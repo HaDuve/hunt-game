@@ -108,6 +108,9 @@ export class Presenter {
     this.beat = null; this.fx = null; this.dayCard = null; this.dayPending = null; this.beatHeld = null;
   }
 
+  /** Lines from before you came back to a saved run: in the log already, so none of them pops up again. */
+  seen(toasts: readonly object[]) { for (const tm of toasts) this.seenToast.add(tm); }
+
   /** A hunter just spotted you: the alert bar, a sting and a buzz. */
   spotted() {
     this.alertbar = this.host.nextId();

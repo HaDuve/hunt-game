@@ -2,6 +2,7 @@
 // use, settings, the tips already shown and whether the intro comic has played. Game reads and changes these only through
 // here, so the save format (keys and JSON) has one owner. The keys are the browser build's, so old saves load unchanged.
 import { type Meta, type NemesisRec, newAlias, newMeta, parseMeta } from '../../../src/survival/meta';
+import { type RunHead, type SavedRun, readHead, readRun, writeRun } from '../../../src/survival/runSave';
 import { LANGS, type Lang, deviceLang } from '../../../src/survival/i18n';
 import { defaultMode, isControlMode, type ControlMode } from './controlMode';
 
@@ -14,9 +15,11 @@ export const SETTINGS_KEY = 'survive.settings';
 export const SAVE_SLOTS = 3;
 const SLOT_KEY = 'survive.slot';
 const slotKey = (i: number) => (i === 0 ? META_KEY : `${META_KEY}.${i + 1}`);
-/** What the slot picker shows of a save, without loading it. */
+/** The run left in a slot (menu audit, 1), beside its progress. */
+const RUN_KEY = 'survive.run', runKey = (i: number) => `${RUN_KEY}.${i + 1}`;
+/** What the slot picker shows of a save, without loading it. `run`: the clock of the run left in it, in game minutes. */
 export type SlotInfo = { i: number; active: boolean; empty: true } | {
-  i: number; active: boolean; empty: false; alias: string; hood: number; runs: number; wins: number; leaks: number; crew: { hood: number }[]; ng: number; unlocked: number; nemesis: string | null; nem: NemesisRec | null;
+  i: number; active: boolean; empty: false; alias: string; hood: number; runs: number; wins: number; leaks: number; crew: { hood: number }[]; ng: number; unlocked: number; nemesis: string | null; nem: NemesisRec | null; run: number | null;
 };
 /** A save nobody has played or named yet counts as empty. */
 const unplayed = (m: Meta) => m.runs === 0 && !m.you.alias;
@@ -85,6 +88,21 @@ export class Profile {
   setAlias(a: string) { if (a === this.meta.you.alias) return; this.meta.you = { ...this.meta.you, alias: a }; this.saveMeta(); }
   setHood(i: number) { this.meta.you = { ...this.meta.you, hood: i }; this.saveMeta(); }
 
+  // ---------- the run left in the slot (menu audit, 1) ----------
+  /** Each slot's run in short, read once: the store holds the whole run, too much to read every frame. */
+  private heads: (RunHead | null | undefined)[] = [];
+  private headOf(i: number): RunHead | null {
+    const known = this.heads[i];
+    return known !== undefined ? known : (this.heads[i] = readHead(this.store.get(runKey(i))));
+  }
+  saveRun(r: SavedRun) { const raw = writeRun(r); this.store.set(runKey(this.slot), raw); this.heads[this.slot] = readHead(raw); }
+  /** The slot's run, with its city laid out; null when there is none, or none this version can play. */
+  loadRun(): SavedRun | null { return readRun(this.store.get(runKey(this.slot))); }
+  /** A run was saved here, playable or not. */
+  hasRun(): boolean { return !!this.store.get(runKey(this.slot)); }
+  runHead(): RunHead | null { return this.headOf(this.slot); }
+  dropRun(i = this.slot) { this.heads[i] = null; if (this.store.get(runKey(i))) this.store.set(runKey(i), ''); }
+
   // ---------- save slots (decision 151) ----------
   slotList(): SlotInfo[] {
     return Array.from({ length: SAVE_SLOTS }, (_, i): SlotInfo => {
@@ -92,7 +110,7 @@ export class Profile {
       const m = raw ? parseMeta(raw) : null;
       const active = i === this.slot;
       if (!m || unplayed(m)) return { i, active, empty: true };
-      return { i, active, empty: false, alias: m.you.alias, hood: m.you.hood, runs: m.runs, wins: m.wins, leaks: m.crew.length, crew: m.crew.map((c) => ({ hood: c.hood })), ng: m.ng, unlocked: m.unlocked.length, nemesis: m.nemesis?.name ?? null, nem: m.nemesis ?? null };
+      return { i, active, empty: false, alias: m.you.alias, hood: m.you.hood, runs: m.runs, wins: m.wins, leaks: m.crew.length, crew: m.crew.map((c) => ({ hood: c.hood })), ng: m.ng, unlocked: m.unlocked.length, nemesis: m.nemesis?.name ?? null, nem: m.nemesis ?? null, run: this.headOf(i)?.t ?? null };
     });
   }
   /** Switch to slot i and load its progress. Null when nothing changed; else whether it holds a new player, who gets the
@@ -110,7 +128,7 @@ export class Profile {
   /** Wipe slot i for good. True when it was the slot in use, which then starts over as a new player. */
   eraseSlot(i: number): boolean {
     if (i < 0 || i >= SAVE_SLOTS) return false;
-    this.store.set(slotKey(i), '');
+    this.store.set(slotKey(i), ''); this.dropRun(i);
     if (i !== this.slot) return false;
     this.meta = newMeta();
     this.afterSwitch(true);

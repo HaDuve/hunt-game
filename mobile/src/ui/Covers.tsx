@@ -21,7 +21,7 @@ import { feel } from './feel';
 import { A, C, displayFace, DOLL, DP, font, grad, keycap, leftEdge, r, RAW, sans, shadow, T, tint, TOUCH, type, u, fsz, useViewport, uiScale, wellBox, word } from './theme';
 import { DollScene } from './DollScene';
 import { Icon, IconG, IconText } from './Icon';
-import { Badge, Brackets, Btn, IconBtn, MicroGrid, Pips, Section } from './kit';
+import { Badge, Brackets, Btn, CloseBtn, IconBtn, MicroGrid, Pips, Section } from './kit';
 import { Slam } from './Slam';
 import { debriefNotes, debriefTone, dossierData, flipPlan, glowMs, type DebriefKind, type DebriefNote } from './debrief';
 import { fxRing, artIn, drift, flipIn, leaveCity, lockOn, pickGlow, bin, binShort, blink, claim, dealIn, fadeIn, flicker, nemin, popChip, shake, slam, sweep, tin } from './anim';
@@ -34,7 +34,7 @@ import { MAP_INK } from './mapInk';
 import { dropFrame, type DropFrame } from './mapGeom';
 import { MapHotspots, districtCard } from './MapHotspots';
 import { GoalTrack, goalHint } from './GoalTrack';
-import { clock, CLUES, SURVIVE_DAYS } from '../../../src/survival/sim';
+import { clock, dayOf, CLUES, SURVIVE_DAYS } from '../../../src/survival/sim';
 import { t, localize, lower } from '../../../src/survival/i18n';
 
 export const fill = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 } as const;
@@ -42,7 +42,7 @@ export const fill = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0
 /** Title: see-through over the live city, night grade, scanlines, glitching logo, one tap to enter. */
 export function Title({ insets }: { insets: { top: number; bottom: number } }) {
   const g = useGameObj();
-  const tm = useGame((x) => ({ runs: x.meta.runs, wins: x.meta.wins, crew: x.meta.crew, ng: x.meta.ng, slot: x.slot, nem: x.meta.nemesis ?? null, snd: sfx.soundOn }));
+  const tm = useGame((x) => ({ runs: x.meta.runs, wins: x.meta.wins, crew: x.meta.crew, ng: x.meta.ng, slot: x.slot, nem: x.meta.nemesis ?? null, snd: sfx.soundOn, run: x.savedRun, giveUp: x.giveUpAsk, lost: x.runLost }));
   // The street behind frames your crew over the logo, or beside it where there is no room above (game.ts camera).
   const logo = useRef<unknown>(null), { width: vw, height: vh } = useViewport();
   const frame = () => { void measure(logo.current).then((r) => { if (r?.w) g.titleLogo = r; }); };
@@ -70,10 +70,18 @@ export function Title({ insets }: { insets: { top: number; bottom: number } }) {
         </Animated.View>
         {/* The one thing to do: the same solid amber plate as every other screen's ▶ (layout pass). */}
         <Animated.View style={[{ marginTop: u(8), ...(DOLL ? null : { boxShadow: `0 14px 40px ${A.amber(0.18)}` }) }, tin(700)]}>
-          <Btn tier="primary" size="lg" autoFocus icon="play" label={t('Start run {0}', tm.runs + 1)} onPress={start} sound="big" style={{ minHeight: u(60) }} />
+          <Btn tier="primary" size="lg" autoFocus icon="play" label={tm.run === null ? t('Start run {0}', tm.runs + 1) : t('Continue: {0}', runClock(tm.run))} onPress={start} sound="big" style={{ minHeight: u(60) }} />
           <View pointerEvents="none" style={[fill, { overflow: 'hidden', borderRadius: u(DOLL ? 18 : 0) }]}><Animated.View style={[fill, grad(`linear-gradient(100deg, transparent 30%, ${A.white(0.28)} 50%, transparent 70%)`), sweep]} /></View>
           {go ? <Animated.View pointerEvents="none" style={[fill, { backgroundColor: A.white(0.9) }, fadeIn(80)]} /> : null}
         </Animated.View>
+        {/* The run you left (menu audit, 1): ▶ goes back to it, and a new one needs this one given up first, with a hold. */}
+        {tm.run === null ? tm.lost ? <Text style={[type.body('sm'), { textAlign: 'center' }]}>{t('Your last run is from an older version and can’t go on.')}</Text> : null
+          : tm.giveUp ? (
+            <Animated.View style={[{ flexDirection: 'row', gap: u(8), alignItems: 'center' }, fadeIn(160)]}>
+              <View style={{ flex: 1 }}><HoldButton danger label={t('Give up run')} onDone={() => g.giveUpRun()} /></View>
+              <CloseBtn onPress={() => g.askGiveUp(false)} label={t('Keep this run')} size={44} />
+            </Animated.View>
+          ) : <Btn tier="ghost" onPress={() => g.askGiveUp(true)} style={{ alignSelf: 'center' }}>{t('Give up run')}</Btn>}
         <Animated.View style={[{ flexDirection: 'row', gap: u(4), justifyContent: 'center', marginTop: u(DOLL ? 6 : 2) }, tin(850)]}>
           <TBtn icon="slots" word={t('Saves')} label={t('Save slots, slot {0} in use', tm.slot + 1)} onPress={() => g.openSlots()} />
           <TBtn icon="crown" word={t('Leaderboard')} label={t('Leaderboard')} onPress={() => g.openBoard()} />
@@ -104,6 +112,8 @@ export const STAT_HINT = {
     text: t('The hunter who caught you, now on your case every run. Each catch teaches them a trick.{0}', nm.caught ? t(' Caught you {0}×.', nm.caught) : ''),
     rows: nm.traits.map((tr) => [TRAITS[tr].icon, `${TRAITS[tr].name}: ${TRAITS[tr].text}`] as [string, string]) }),
 };
+/** "day 2, 14:05": where a run was left, for the title's ▶ and the save cards. */
+export const runClock = (tm: number) => t('day {0}, {1}', dayOf(tm), clock(tm).split(' · ')[1]);
 /** The logo on one line whatever the screen: its letters run 4.9 times their size wide, inside the title's column. */
 export const logoSize = (width: number) => Math.min(66, (Math.min(width, 400) - 44) / 4.9);
 /** Title's small buttons: a key with its word under it. `label` is what a screen reader hears. */
