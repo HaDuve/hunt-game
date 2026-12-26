@@ -9,6 +9,7 @@ import { Platform, Pressable, Text, View } from 'react-native';
 import Animated, { Easing, useAnimatedProps, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Rect } from 'react-native-svg';
 import type { GameMark } from '../game/game';
+import { besideCard } from '../game/dayGoal';
 import type { Box } from '../../../src/survival/dollhouse/bubbles';
 import type { ChatNow, Seen } from '../../../src/survival/flow';
 import { PAL } from '../../../src/survival/dollhouse/look';
@@ -139,7 +140,7 @@ function Pinned({ width }: { width: number }) {
     let raf = 0, was = '';
     const tick = () => {
       raf = requestAnimationFrame(tick);
-      const k = g.shown(), p = k && g.markAt(k), key = p ? `${Math.round(p.x)},${Math.round(p.y)},${p.below ? 1 : 0}` : '';
+      const k = g.shown(), p = k && g.markAt(k), c = g.dayCardBox, key = p ? `${Math.round(p.x)},${Math.round(p.y)},${p.below ? 1 : 0},${c ? `${c.w},${c.bottom}` : ''}` : '';
       if (key !== was) { was = key; setAt(p); }
     };
     raf = requestAnimationFrame(tick);
@@ -153,18 +154,22 @@ function Pinned({ width }: { width: number }) {
   if (!m || !at) return null;
   // Screen points from here on: always whole on the city, between the top bar and the dock.
   const tail = u(12), edge = u(8), v = g.view;
-  const x = Math.max(edge + box.w / 2, Math.min(width - edge - box.w / 2, at.x));
+  const x0 = Math.max(edge + box.w / 2, Math.min(width - edge - box.w / 2, at.x));
   // `y`: the pill's tip. Below a room the pill hangs from it, elsewhere it stands on its thing.
   const y = at.below ? Math.max(v.top + edge, Math.min(v.bottom - edge - tail - box.h, at.y)) : Math.max(v.top + box.h + tail + edge, Math.min(v.bottom - edge, at.y));
-  if (box.w) cover.current = { x: x - box.w / 2, y: at.below ? y + tail : y - tail - box.h, w: box.w, h: box.h };
+  const top = at.below ? y + tail : y - tail - box.h;
+  // The new-day card and the pill are both to be read: the pill moves beside the card, or waits until it has gone.
+  const left = besideCard({ x: x0 - box.w / 2, y: top, w: box.w, h: box.h }, g.dayCardBox, width, edge);
+  const x = left === null ? x0 : left + box.w / 2, seen = !!box.w && left !== null;
+  if (seen) cover.current = { x: x - box.w / 2, y: top, w: box.w, h: box.h };
   const tx = Math.max(x - box.w / 2 + u(24), Math.min(x + box.w / 2 - u(24), at.x));
   // Over what the mouse points at it only tells: the mouse goes on to the city under it (or the mark would vanish under it).
-  const touch = m.hover ? 'none' : 'box-none', press = () => { if (!g.takeShown()) g.act(); };
+  const touch = m.hover || left === null ? 'none' : 'box-none', press = () => { if (!g.takeShown()) g.act(); };
   return (
     <View pointerEvents={touch} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
-      <View pointerEvents="none" style={{ position: 'absolute', left: tx - u(1.5), top: at.below ? y : y - tail, width: u(3), height: tail, borderRadius: u(2), backgroundColor: SEEN_TONE[m.seen], opacity: box.w ? 1 : 0 }} />
+      <View pointerEvents="none" style={{ position: 'absolute', left: tx - u(1.5), top: at.below ? y : y - tail, width: u(3), height: tail, borderRadius: u(2), backgroundColor: SEEN_TONE[m.seen], opacity: seen && Math.abs(at.x - x) <= box.w / 2 ? 1 : 0 }} />
       <View pointerEvents={touch} {...rightClick(() => g.tap(at.x, at.y, 'interact'))} onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; if (Math.abs(w - box.w) > 0.5 || Math.abs(h - box.h) > 0.5) setBox({ w, h }); }}
-        style={[{ position: 'absolute', left: x - box.w / 2, top: at.below ? y + tail : y - tail - box.h, maxWidth: Math.min(width - edge * 2, u(330)), opacity: box.w ? 1 : 0 }, Platform.OS === 'web' ? ({ width: 'max-content' } as never) : null]}>
+        style={[{ position: 'absolute', left: x - box.w / 2, top, maxWidth: Math.min(width - edge * 2, u(330)), opacity: seen ? 1 : 0 }, Platform.OS === 'web' ? ({ width: 'max-content' } as never) : null]}>
         <MarkRow m={m} onPress={press} />
       </View>
     </View>

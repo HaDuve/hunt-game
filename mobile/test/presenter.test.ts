@@ -1,6 +1,7 @@
 // The presenter (presenter.ts) on a hand-built sim with a fake sound port, plus the new-day card's turn-taking in Game.
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Presenter, type PresenterHost, type SoundPort } from '../src/game/presenter';
+import { DAY_GAP, RUNNER_TALL, besideCard, clearOfCard } from '../src/game/dayGoal';
 import { BREAKOUT, CINE, DAY_CARD_MS, DAY_GOALS, DEPLOY, Game, LEVEL_CALM_MS as LEVEL_CALM, Store, dayCardText } from '../src/game/game';
 import { DAY, SURVIVE_DAYS, newSim, type SimState } from '../../src/survival/sim';
 import { setAudioPlatform } from '../../src/survival/audio';
@@ -197,6 +198,20 @@ describe('new-day card: day x/x and the goal for the day (QA round 4)', () => {
     expect(g.dayCard?.day).toBe(1);
     clk.advance(DAY_CARD_MS + 100, g);
     expect(g.dayCard).toBeNull();
+  });
+  it('keeps the runner clear of the card: the camera only moves down when the card would come close', () => {
+    expect(clearOfCard(358, 0, 148, 544)).toBe(358);
+    expect(clearOfCard(358, 245, 148, 544)).toBe(358);
+    expect(clearOfCard(375, 304, 145, 518)).toBe(304 + DAY_GAP + 145 * RUNNER_TALL);
+    expect(clearOfCard(255, 300, 142, 340)).toBeLessThan(340);
+  });
+  it('an action pill goes beside the card, or is hidden where there is no room', () => {
+    const card = { w: 260, top: 127, bottom: 245 }, pill = { x: 380, y: 130, w: 200, h: 54 };
+    expect(besideCard(pill, null, 1100, 8)).toBe(380);
+    expect(besideCard({ ...pill, y: 260 }, card, 1100, 8)).toBe(380);
+    expect(besideCard(pill, card, 1100, 8)).toBe(420 - 8 - 200);
+    expect(besideCard({ ...pill, x: 600 }, card, 1100, 8)).toBe(680 + 8);
+    expect(besideCard({ ...pill, x: 100 }, card, 390, 8)).toBeNull();
   });
   it('waits behind a chat and shows a beat after it ends', () => {
     running(); clk.advance(DAY_CARD_MS + 100, g); g.tip = null;
