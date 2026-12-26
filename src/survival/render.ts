@@ -36,7 +36,7 @@ import { edgeFade, walkerFade, walkerSink } from './transit';
 import type { LightSource } from './night';
 import { RIDE, VEH, VEH_PAINT, drawnAt, partCorners, riderOf, vehFade, vehParts, type Vehicle } from './traffic';
 import { bagSpots } from './laundry';
-import { BinSide, PEEK, binEdge, peekSees, BODY, shardsNeeded, bagReady, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, moodShown, npcInBed, runnerHidden, CALL, nightK as nightOf, eyesAt, roomIn, roomCell, placeAt, pieceLit, alarmLeft, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH, roofs, sees, traversal, onRoof, roofHeat, huntHere, hunterRuns, runnerRuns, onboardK, type Onboard } from './sim';
+import { BinSide, PEEK, binEdge, peekSees, BODY, shardsNeeded, bagReady, MOOD_ICON, PING, RIVALS, rivalColour, inkOn, blackout, revealing, crowdOutlined, Npc, SimState, exitOpen, grid, hour, huntersHere, mood, moodShown, npcInBed, runnerHidden, CALL, nightK as nightOf, eyesAt, roomIn, roomCell, placeAt, pieceLit, shelterBed, alarmLeft, districtLight, faceOf, torchOn, inBeam, NIGHT, Hunter, inChase, lampAt, gpsGoal, goalIcon, GOAL_LEASH, roofs, sees, traversal, onRoof, roofHeat, huntHere, hunterRuns, runnerRuns, onboardK, type Onboard } from './sim';
 import { glide } from './simCore';
 import { searchRadius } from './pursuit';
 import { drawHacks, track } from './hackFx';
@@ -53,6 +53,7 @@ import * as sig from './dollhouse/signals';
 import { npcPart } from './street';
 import { drawStreetSign, streetSign } from './streetSign';
 import { type FxList, STOREY } from './dollhouse/marks';
+import { yourBed } from './dollhouse/rooms';
 // ---------- render state: everything the renderer remembers, in one place with one reset ----------
 const freshState = () => ({
   // Set up by the app (or a test): survives every reset.
@@ -1481,7 +1482,7 @@ function sleepView(s: SimState, now: number) {
   const has = (p: Pos) => Math.hypot(p.x - r.pos.x, p.y - r.pos.y) < 1.5;
   const ring = (v: View) => { const c = tileToCell(r.pos), p = toScreen(v, c.x, c.y), R = v.tw * 0.55; return Array.from({ length: 12 }, (_, i) => ({ x: p.x + Math.cos((i / 12) * Math.PI * 2) * R, y: p.y + Math.sin((i / 12) * Math.PI * 2) * R * 0.5 })); };
   const draw = (ctx: CanvasRenderingContext2D, v: View) => {
-    const c = tileToCell(r.pos), p = toScreen(v, c.x, c.y);
+    const b = shelterBed(s), c = b ? { x: b.x + 0.3, y: b.y + yourBed(b.x) } : tileToCell(r.pos), p = toScreen(v, c.x, c.y);
     ctx.save();
     const grd = ctx.createRadialGradient(p.x, p.y - 8 * (v.tw / 64), v.tw * 0.25, p.x, p.y - 8 * (v.tw / 64), v.tw * 1.4);
     grd.addColorStop(0, `rgba(2,3,8,${0.55 * RS.sleepAlpha})`); grd.addColorStop(1, `rgba(2,3,8,${0.96 * RS.sleepAlpha})`);
@@ -1798,6 +1799,12 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   }
   // Pigeons (decision 152): perched, circling or pecking; small grey birds with a green-violet neck so they read as pigeons.
   const fowl: Fowl[] = [], more: Extras = { birds: fowl, home: s.stay && dollhouse() ? s.stay.house : null };
+  // In a shelter bed you lie under the blanket, head on the pillow (indoor audit). Hidden from hunters is not hidden from you.
+  const bed = L && !s.stay && !s.travel ? shelterBed(s) : null, pillow = bed && { x: bed.x, y: bed.y + yourBed(bed.x) };
+  if (pillow) {
+    more.blanket = pillow; Object.assign(HOME_ANIM.me, { x: pillow.x + 0.54, y: pillow.y, phase: 0, moving: 0, face: 1 });
+    people.push({ x: pillow.x + 0.54, y: pillow.y, z: 0.1 / STOREY, look: s.runner.look, a: HOME_ANIM.me, seed: 0.31, o: { lying: true, abed: true, yaw: 0, big: true, hood: RS.runnerHood } });
+  }
   if (!lid && !s.travel) for (const f of flocksHere(s)) {
     const fc = { x: (f.cell.x + 0.5) * SCALE, y: (f.cell.y + 0.5) * SCALE };
     if (!inView(f.cell.x, f.cell.y)) continue;
@@ -2098,7 +2105,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
         overlays.push(() => {
           // X-ray outline so you never lose yourself behind buildings.
           if (!s.stay && !L) plumbob(ctx, p.x, p.y - (r.sleep ? 20 : inBin ? 30 + 6 * peekK : 33) * scale, 7 * scale, susp >= 100 ? NEON.danger : susp >= 50 ? '#ffb02e' : '#3ddc84', now);
-          if (r.sleep && !s.stay && dollhouse()) float.snooze(ctx, p.x + 8 * scale, p.y - 20 * scale, now, !!v.calm);
+          if (pillow) snore(ctx, toScreen(v, pillow.x + 0.16, pillow.y), v.tw * 0.05, scale, now, !!v.calm);
+          else if (r.sleep && !s.stay && dollhouse()) float.snooze(ctx, p.x + 8 * scale, p.y - 20 * scale, now, !!v.calm);
           else if (r.sleep && !s.stay) {
             ctx.font = `700 ${Math.round(11 * scale)}px system-ui`; ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
             for (let i = 0; i < 3; i++) { const tm = ((now / 900 + i / 3) % 1); ctx.globalAlpha = 1 - tm; ctx.fillText('z', p.x + 8 * scale + tm * 10 * scale, p.y - 20 * scale - tm * 22 * scale); }

@@ -8,6 +8,7 @@ const CASES = [
   ['sit', 'cafeIn', { verb: 'sit', piece: 'stool' }], ['browse', 'shop', { verb: 'browse', piece: 'shelves' }], ['window', 'cafeIn', { verb: 'watch', piece: 'window', hunter: 3 }],
   ['window8', 'cafeIn', { verb: 'watch', piece: 'window', hunter: 8 }],
   ['across', 'cafeIn', { verb: 'watch', piece: 'window', hunter: 6, across: true }],
+  ['bed', 'shelter', { bed: true }, 23],
   ['dance', 'club', { verb: 'crowd', piece: 'floor' }], ['restroom', 'cafeIn', { verb: 'restroom', piece: 'restroom' }], ['call', 'shop', { call: true }], ['alarm', 'shop', { alarm: true }, 2],
 ];
 (async () => {
@@ -20,6 +21,7 @@ const CASES = [
       const got = await G(([w]) => {
         const g = window.__game, s = g.s, me = s.runner;
         if (w.call) { const n = s.npcs.filter((q) => !q.path.length || q.staff).sort((a, b) => Math.hypot(a.pos.x - me.pos.x, a.pos.y - me.pos.y) - Math.hypot(b.pos.x - me.pos.x, b.pos.y - me.pos.y))[0]; s.callWarn = { npc: n.id, d: s.d, until: s.t + 20 }; n.idleUntil = s.t + 20; n.path = []; return n.id; }
+        if (w.bed) { me.needs.energy = 20; me.sleep = { quality: 'couch' }; return 'bed'; }
         if (w.alarm) { s.trespass = { ...(s.trespass ?? {}), since: s.t - 25, sent: false, grace: false }; return s.trespass; }
         const x = g.pieces(me.pos).find((q) => q.ref?.piece === w.piece || (w.verb === 'restroom' && q.ref?.spot === 'restroom'));
         me.queue = [{ kind: 'spot', spot: w.spot, verb: w.verb, piece: w.piece, at: x ? { ...x.p } : { ...me.pos } }];

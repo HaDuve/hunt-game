@@ -2,8 +2,9 @@
 import { describe, expect, it } from 'vitest';
 import { fleeMark, stayMark } from './flow';
 import { CITY } from './city';
+import { yourBed } from './dollhouse/rooms';
 import { SIGHT, dimBox, roomBox } from './sight';
-import { CALL, CLOSED, LIMIT, acrossStreet, alarmLeft, doorstep, eyesAt, grid, newSim, roomIn, type SimState } from './sim';
+import { CALL, CLOSED, LIMIT, acrossStreet, alarmLeft, doorstep, eyesAt, grid, newSim, roomIn, runnerHidden, shelterBed, type SimState } from './sim';
 
 const inside = (kind: string, hour = 13): SimState => {
   const s = newSim(3), d = CITY.findIndex((c) => [...(c.places?.values() ?? [])].includes(kind as never)), g = CITY[d].grid;
@@ -59,5 +60,13 @@ describe('the window seat', () => {
     idle(s, 'watch', 'cafeIn', 'window'); expect(eyesAt(s)).toEqual(from);
     const map = new Uint8Array(g.CW * g.CH * 4).fill(255), box = roomBox(g.rows, c.x, c.y)!; dimBox(map, g.CW, box);
     expect([...new Set(map)].sort()).toEqual([SIGHT.dim, 255]); expect(map.filter((q) => q < 255)).toHaveLength(8);
+  });
+});
+
+describe('a bed in the shelter', () => {
+  it('you lie in it while you sleep there, though hunters cannot see you', () => {
+    const s = inside('shelter', 23); expect(shelterBed(s)).toBeNull();
+    s.runner.sleep = { quality: 'couch' }; expect(shelterBed(s)).toEqual(roomIn(s)); expect(runnerHidden(s)).toBe(true);
+    expect([0, 1, 2].map(yourBed).sort()).toEqual([0.21, 0.51, 0.81].map((z) => expect.closeTo(z)));
   });
 });

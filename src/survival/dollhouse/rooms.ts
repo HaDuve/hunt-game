@@ -64,7 +64,7 @@ export function furnish(k: Clay, room: Exclude<Room, 'c' | 'home'>, lit: Lit, x:
     k.lathe(0.62, 0.8, [[0.055, 0.01], [0.075, 0.02], [0.08, 0.06], [0.055, 0.085], [0, 0.09]], lit('#8a5a9c', 0.58), 12);
   } else {
     // The shelter: three made beds, each with its own blanket, soup on the table.
-    if (has('beds')) [0.12, 0.42, 0.72].forEach((z, i) => { const c = [PAL.teal, PAL.clay, '#8a5a9c'][(i + x) % 3]; k.box(0.1, 0.02, z, 0.45, 0.07, z + 0.18, lit(PAL.wood, 0.62)); k.box(0.1, 0, z, 0.118, 0.17, z + 0.18, lit(PAL.woodDark, 0.65)); k.box(0.118, 0.066, z + 0.008, 0.445, 0.1, z + 0.172, lit(PAL.cream, 0.55, { r: 0.014 })); k.box(0.215, 0.07, z + 0.002, 0.452, 0.115, z + 0.178, lit(c, 0.58, { r: 0.02, hi: 0.3 })); k.box(0.235, 0.112, z + 0.004, 0.262, 0.119, z + 0.176, lit(PAL.cream, 0.5, { r: 0.004 })); for (let j = 0; j < 3; j++) k.box(0.3 + j * 0.05, 0.112, z + 0.02, 0.315 + j * 0.05, 0.1175, z + 0.16, lit(blend(c, PAL.cream, 0.45), 0.55, { r: 0.002 })); k.at([0.158, 0.11, z + 0.09], () => k.box(-0.032, -0.012, -0.06, 0.032, 0.022, 0.06, lit('#fff6e6', 0.45, { r: 0.016 }))); });
+    if (has('beds')) BEDS_AT.forEach((z, i) => { const c = BLANKETS[(i + x) % 3]; k.box(0.1, 0.02, z, BED.foot, 0.07, z + 0.18, lit(PAL.wood, 0.62)); k.box(0.1, 0, z, 0.118, 0.17, z + 0.18, lit(PAL.woodDark, 0.65)); k.box(0.118, 0.066, z + 0.008, BED.foot - 0.005, 0.1, z + 0.172, lit(PAL.cream, 0.55, { r: 0.014 })); k.box(0.255, 0.07, z + 0.002, BED.foot + 0.002, 0.115, z + 0.178, lit(c, 0.58, { r: 0.02, hi: 0.3 })); k.box(0.275, 0.112, z + 0.004, 0.302, 0.119, z + 0.176, lit(PAL.cream, 0.5, { r: 0.004 })); for (let j = 0; j < 3; j++) k.box(0.35 + j * 0.06, 0.112, z + 0.02, 0.365 + j * 0.06, 0.1175, z + 0.16, lit(blend(c, PAL.cream, 0.45), 0.55, { r: 0.002 })); k.at([0.158, 0.11, z + 0.09], () => k.box(-0.032, -0.012, -0.06, 0.032, 0.022, 0.06, lit('#fff6e6', 0.45, { r: 0.016 }))); });
     k.box(0.6, 0.145, 0.3, 0.9, 0.167, 0.5, lit(PAL.woodLight, 0.55)); for (const u of [0.62, 0.86]) for (const w of [0.32, 0.46]) k.box(u, 0, w, u + 0.02, 0.146, w + 0.02, lit(PAL.woodDark, 0.65)); k.lathe(0.72, 0.39, [[0.05, 0.167], [0.056, 0.23], [0.06, 0.234], [0.048, 0.236]], lit(PAL.clay, 0.55), 12); k.lathe(0.72, 0.39, [[0.05, 0.226], [0, 0.228]], { c: '#e8a24a', top: '#e8a24a', glow: '#5a3410', foot: 1 }, 10); k.tube([[0.74, 0.225, 0.38], [0.79, 0.29, 0.35]], 0.006, lit(PAL.steelLight, 0.4), 5);
     for (const [u, w] of [[0.83, 0.36], [0.83, 0.44], [0.64, 0.45]]) k.lathe(u, w, [[0.012, 0.167], [0.027, 0.184], [0.022, 0.182], [0, 0.178]], lit(PAL.cream, 0.45), 8); k.at([0.75, 0.33, 0.056], () => icon(k, 'moon', 0, -0.02, 0.1, PAL.amber, PAL.cyan, 0, 0.006));
     k.box(0.62, 0, 0.72, 0.86, 0.1, 0.86, lit(PAL.leaf, 0.62, { r: 0.012 })); k.box(0.61, 0.1, 0.71, 0.87, 0.116, 0.87, lit(blend(PAL.leaf, PAL.cream, 0.3), 0.55)); k.lathe(0.68, 0.79, [[0.026, 0.116], [0.03, 0.15], [0.01, 0.165], [0, 0.16]], lit(PAL.steelLight, 0.45), 8);
@@ -108,6 +108,18 @@ const MODEL: Partial<Record<PieceId, (k: Clay, lit: Lit, glows: Glows) => void>>
   clothes: (k, lit) => { for (let i = 0; i < 9; i++) k.ball(0.2 + (i % 3) * 0.075, 0.05 + (i > 5 ? 0.06 : 0), 0.3 + Math.floor(i / 3) * 0.13, 0.08, 0.05, 0.075, lit([PAL.clay, PAL.teal, PAL.amber, '#8a5a9c', '#d98aa8', PAL.cream][i % 6], 0.35), 9, 6); },
   soup: (k, _l, g) => { for (let i = 0; i < 3; i++) k.ball(0.72 + (i % 2) * 0.015, 0.27 + i * 0.035, 0.39, 0.02 - i * 0.004, 0.014, 0.02 - i * 0.004, g('#fff4de', '#c89a5a'), 7, 5); k.box(0.61, 0.14, 0.503, 0.89, 0.152, 0.511, g(PAL.bulb, PAL.amber)); },
 };
+/** The shelter's beds: where each starts across the room, where they end, and the blanket colours, which change with the room. */
+const BEDS_AT = [0.12, 0.42, 0.72], BED = { foot: 0.55, half: 0.09 }, BLANKETS = [PAL.teal, PAL.clay, '#8a5a9c'];
+/** The middle of the bed you get in the shelter at cell column `x`: the one with the teal blanket, which `blanket` lays over you. */
+export const yourBed = (x: number) => BEDS_AT[(3 - (x % 3)) % 3] + BED.half;
+/** A blanket over somebody: rises from the chest over the knees and hangs down both sides, its cream edge turned back. Origin: the head end of the bed, on the floor. */
+export function blanket(k: Clay) {
+  const lit: Lit = (c, q = 0.58, o = {}) => ({ c, glow: blend(blend(c, PAL.room, 0.35), '#000000', q), r: 0.02, hi: 0.3, foot: 0.72, ...o }), w = BED.half + 0.006;
+  k.box(0.265, 0.07, -w, BED.foot + 0.008, 0.15, w, lit(BLANKETS[0], 0.58, { r: 0.04 }));
+  // Whoever is under it: shoulders, a chest, legs drawn together, and the feet.
+  k.at([0.33, 0.14, 0], () => k.ball(0, 0, 0, 0.075, 0.06, 0.076, lit(BLANKETS[0], 0.55), 14, 9)); k.at([0.43, 0.14, 0], () => k.ball(0, 0, 0, 0.12, 0.045, 0.06, lit(BLANKETS[0], 0.55), 14, 9)); k.at([0.53, 0.14, 0], () => k.ball(0, 0, 0, 0.03, 0.045, 0.05, lit(BLANKETS[0], 0.55), 12, 8));
+  k.box(0.258, 0.085, -w - 0.002, 0.288, 0.172, w + 0.002, lit(PAL.cream, 0.5, { r: 0.03 }));
+}
 /** A home for the night (one cell): sofa bed, lamp, a shelf, a window on the city, a rug. Low walls at the back, as today. */
 export function home(k: Clay) {
   const R = ROOMS.home, lit: Lit = (c, q = 0.6, o = {}) => ({ c, glow: blend(blend(c, PAL.room, 0.35), '#000000', q), r: 0.008, hi: 0.22, foot: 0.78, ...o });

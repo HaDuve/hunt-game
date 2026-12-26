@@ -85,7 +85,7 @@ export const PIECES: Record<PieceId, Piece> = {
   lectern: { verbs: ['jack'], box: [0.22, 0.68, 0.38, 0.86, 0.8], self: true, turned: true },
   computer: { verbs: ['jack'], box: [0.64, 0.05, 0.9, 0.17, 0.8], self: true },
   records: { verbs: ['records'], box: [0.64, 0.05, 0.9, 0.17, 0.8], self: true },
-  beds: { verbs: ['bed'], box: [0.1, 0.12, 0.45, 0.9, 0.4], self: true },
+  beds: { verbs: ['bed'], box: [0.1, 0.12, 0.55, 0.9, 0.4], self: true },
   clothes: { verbs: ['swap'], box: [0.1, 0.12, 0.45, 0.9, 0.4], self: true },
   soup: { verbs: ['soup'], box: [0.6, 0.3, 0.9, 0.5, 0.9] },
   water: { verbs: ['sink'], box: [1.14, 0.08, 1.36, 0.24, 0.9], self: true, turned: true },

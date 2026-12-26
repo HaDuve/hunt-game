@@ -1485,6 +1485,8 @@ export function pieceTile(g: Grid, c: Pos, id: PieceId): Pos {
 }
 /** The day the night around now began on: the shelter fills up from evening to morning. */
 const nightOf = (tm: number) => dayOf(tm) - (hour(tm) < 12 ? 1 : 0);
+/** The shelter whose bed you sleep in, or null. */
+export const shelterBed = (s: SimState): Pos | null => { const c = s.runner.sleep?.quality === 'couch' && !s.stay ? roomIn(s) : null; return c && placeAt(district(s), c) === 'shelter' ? c : null; };
 /** Beds still free in the shelter at `c`. */
 export const bedsLeft = (s: SimState, c: Pos) => (within(hourF(s.t), ROOMS.shelter.beds) ? bedsFree(s.rng0, c.x, c.y, nightOf(s.t), hourF(s.t)) : 0);
 /** Does this piece work right now? Lit pieces do, dark ones give nothing: there are no dice in between. What you used up

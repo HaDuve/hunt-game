@@ -8,7 +8,7 @@ import { COMIC } from './comic';
 import { AT_WORK, CAST, FOLKS, build, castOf, type Folk } from './casting';
 import type { Dye } from './crew';
 import { DYE_FRAG, DYE_VERT, dressed, dyeUniforms, scan } from './folk';
-import { home } from './rooms';
+import { blanket, home } from './rooms';
 import { SIGHT_GLSL } from '../sight';
 import { vanMesh } from './van';
 import { BIRD, CAR, bikeMesh, birdMesh, carMesh } from './vehicles';
@@ -23,7 +23,7 @@ import type { Anim, Look } from '../figure';
 import type { Appearance } from '../meta';
 
 /** One person this frame, as render.ts places them (the same options the 2D figure takes). */
-export type Person = { x: number; y: number; z?: number; look: Look; a: Anim; seed: number; o: { app?: Appearance; hood?: string; nemesis?: boolean; alpha?: number; big?: boolean; /** You: what stands in front of you shows you through it. */ me?: boolean; lying?: boolean; /** Lying: which way the body points. */ yaw?: number; pose?: Float32Array | null; rim?: number;
+export type Person = { x: number; y: number; z?: number; look: Look; a: Anim; seed: number; o: { app?: Appearance; hood?: string; nemesis?: boolean; alpha?: number; big?: boolean; /** You: what stands in front of you shows you through it. */ me?: boolean; lying?: boolean; /** Tucked in: only the head shows, the blanket (`Extras.blanket`) stands for the rest. */ abed?: boolean; /** Lying: which way the body points. */ yaw?: number; pose?: Float32Array | null; rim?: number;
   /** A projection of them in this colour, not the person: scan lines, no shadow (the decoy, the ping's suspect, tapped radios). `x`: shows through walls. */ holo?: { c: string; x?: boolean };
   /** A lit contour in this colour: whatever the action button would talk to, or who counts as your crowd. */ pick?: { c: string; k: number } } };
 /** One vehicle: centre and heading in cells, its paint, how solid it is and its lamps. A bike's rider brings a coat and a skin tone. */
@@ -32,11 +32,11 @@ export type Van = { kind?: 'van' | 'car' | 'taxi' | 'bike'; rider?: { jacket: st
 /** One pigeon: where it stands or flies (cells; `z` up, in tile widths of screen height), its heading, wings beating, head down. */
 export type Fowl = { x: number; y: number; z: number; dir: number; flap: boolean; peck: number; alpha: number };
 /** Everything else that moves this frame. `home`: the cell of the room you sleep in. */
-export type Extras = { birds?: readonly Fowl[]; home?: { x: number; y: number } | null };
+export type Extras = { birds?: readonly Fowl[]; home?: { x: number; y: number } | null; /** The blanket over whoever sleeps in a shelter bed: the head end of the bed, in cells. */ blanket?: { x: number; y: number } | null };
 
 /** World size of one figure unit (render3d.ts heads(): 0.0135 / KY), and of one storey. */
 const U = 0.0135 / 0.61237, SH = 0.2 / 0.61237;
-const THINGS = ['van', 'car', 'taxi', 'bike', 'bird', 'home'] as const;
+const THINGS = ['van', 'car', 'taxi', 'bike', 'bird', 'home', 'blanket'] as const;
 type Thing = (typeof THINGS)[number];
 type Kind = Folk | Thing;
 export const KINDS: readonly Kind[] = [...FOLKS, ...THINGS];
@@ -53,7 +53,7 @@ const SEEN: readonly Kind[] = [...HACKERS.map((h) => h.key), 'hunter', 'marshal'
 /** Hunters, whichever armour they wear. */
 const HUNT = (k: Kind) => k === 'hunter' || k === 'marshal';
 /** How the things are built. Nothing is modelled until it is in view; people come from casting.ts. */
-export const BUILD: Record<Thing, () => Clay> = { van: vanMesh, car: carMesh, taxi: () => carMesh(true), bike: bikeMesh, bird: birdMesh, home: () => { const k = new Clay(); home(k); return k; } };
+export const BUILD: Record<Thing, () => Clay> = { van: vanMesh, car: carMesh, taxi: () => carMesh(true), bike: bikeMesh, bird: birdMesh, home: () => { const k = new Clay(); home(k); return k; }, blanket: () => { const k = new Clay(); blanket(k); return k; } };
 const person = (k: Kind): k is Folk => k in CAST;
 const ROWS = 160, TEX_W = BONES * 3 + SLOTS + 2;
 
@@ -96,6 +96,8 @@ const BUILDS: Record<(typeof HUNTER_KITS)[number]['key'], [number, number]> = { 
 const TINT: Record<(typeof HUNTER_KITS)[number]['key'], string> = { rifle: '#56536e', heavy: '#3b3a42', runner: '#dcdde4', trench: '#5a2b3c', handler: '#34507c', flamer: '#86492c', sniper: '#5c6342', blade: '#2b2738' };
 /** Which extras of the hunter model each kit wears (`charm`: fuel tanks). A nemesis always has the crest and the cape: rank shows. */
 const KIT: Record<(typeof HUNTER_KITS)[number]['key'], readonly string[]> = { rifle: ['hatA'], heavy: ['hatD'], runner: [], trench: ['hatB', 'prop'], handler: ['hatC'], flamer: ['charm', 'hatA'], sniper: ['hatB'], blade: ['hatA', 'prop'] };
+/** What a blanket covers: all but the head. */
+const TUCKED = Object.values(B).filter((b) => b !== B.head);
 /** What makes a citizen themselves, 0..1: from how they look, so the same person wears the same clothes on the street and in a portrait. */
 const selfOf = (p: Person) => { const a = p.o.app; return a ? (a.skin * 0.37 + a.hair * 0.61 + a.len * 0.23 + (a.beard ? 0.11 : 0)) % 1 : p.seed; };
 const kindOf = (p: Person): Folk => castOf(p.look, p.o, p.seed);
@@ -271,7 +273,8 @@ export class Actors {
       if (row >= ROWS) break;
       if ((p.o.alpha ?? 1) <= 0.02) continue;
       const k = kindOf(p), m = this.model(k) ?? this.anyone(); if (!m) continue;
-      this.pose(p, k, now, calm); this.wear(k, p); this.write(row, BONES); this.dress(row, p, k);
+      this.pose(p, k, now, calm); this.wear(k, p); if (p.o.abed) for (const b of TUCKED) this.M[b].makeScale(0, 0, 0);
+      this.write(row, BONES); this.dress(row, p, k);
       if (p.o.pick) { this.pick(m); m.prows!.setX(m.picked++, row); }
       const holo = p.o.holo;
       if (HUNT(k) && !holo) { if (reds < 32) { this.dims.setXYZW(reds, 1, 0, 0.42, 0.42); this.pools.setXYZW(reds++, p.x, (p.z ?? 0) * SH, p.y, p.o.alpha ?? 1); } }
@@ -280,6 +283,7 @@ export class Actors {
     for (const v of vans) { if (row >= ROWS) break; if (v.alpha <= 0.02) continue; const k = v.kind ?? 'van', [l, w] = PAD[k]; this.van(row, v, now); if (reds < 48) { this.dims.setXYZW(reds, Math.cos(v.dir), Math.sin(v.dir), l, w); this.pools.setXYZW(reds++, v.x + 0.02, 0, v.y + 0.02, -v.alpha); } put(this.model(k)!); }
     for (const b of more.birds ?? []) { if (row >= ROWS) break; if (b.alpha <= 0.02) continue; this.bird(row, b, now); put(this.model('bird')!); }
     if (more.home && row < ROWS) { this.M[0].makeTranslation(more.home.x, 0.004, more.home.y); this.write(row, 1); this.misc(row, 1, 0.8, -9, more.home.x + 0.5, 0, more.home.y + 0.5); this.slot(row, SLOT.rim, '#000000'); put(this.model('home')!); }
+    if (more.blanket && row < ROWS) { this.M[0].makeTranslation(more.blanket.x, 0.004, more.blanket.y); this.write(row, 1); this.misc(row, 1, 0.8, -9, more.blanket.x + 0.4, 0, more.blanket.y); this.slot(row, SLOT.rim, '#000000'); put(this.model('blanket')!); }
     this.tex.needsUpdate = true;
     (this.pool.geometry as THREE.InstancedBufferGeometry).instanceCount = reds; this.pool.visible = reds > 0; this.pools.needsUpdate = this.dims.needsUpdate = true;
     for (const m of Object.values(this.meshes)) {
