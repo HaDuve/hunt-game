@@ -3,7 +3,7 @@ import { CITY, type DistrictKey } from './city';
 import { markOf, stepsOf, type Thing } from './flow';
 import { PIECES, PLACES, type PieceId, type PlaceKind, bedsFree, stateAt } from './places';
 import {
-  type Action, CLOSED, DAY, FOOD, LIMIT, type SimState, type SpotVerb, bedsLeft, defaultSetup, doorstep, drive, eyesAt, huntersHere, locked, newSim, pieceLit, pieceTile, placeAt, queue, roomIn,
+  type Action, CLOSED, DAY, FOOD, LIMIT, type SimState, type SpotVerb, bedsLeft, defaultSetup, doorstep, drive, eyesAt, huntersHere, locked, newSim, npcInBed, pieceLit, pieceTile, placeAt, queue, roomIn,
   roomState, runnerHidden, spotsNear, staffOnPost, tick,
 } from './sim';
 import { districtLight } from './night';
@@ -145,6 +145,18 @@ describe('a closed place', () => {
     const { s, c } = at('library', 23), g = CITY[s.d].grid, d = roomDoorCell(g.rows, c.x, c.y)!;
     const lit = (h: number) => districtLight(s.d, h * 60).sources.filter((l) => l.kind === 'door' && Math.hypot(l.x - centre(d).x, l.y - centre(d).y) < 6).length;
     expect(lit(12)).toBe(1); expect(lit(23)).toBe(0);
+  });
+});
+
+describe('whoever works there', () => {
+  it('waits at the door before opening, locks up at closing, goes home and inside, and is back the next day', () => {
+    const { s } = at('library', 12), n = s.npcs.find((x) => x.staff?.job === 'librarian' && x.staff.step)!, w = n.staff!, [a, b] = w.shift;
+    s.runner.pos = { ...CITY[s.d].streets[0] };
+    const till = (h: number) => { for (let i = 0; i < 1440 * 5 && Math.abs(((s.t / 60) % 24) - h) > 0.01; i++) { s.runner.needs = { thirst: 100, hunger: 100, energy: 100 }; for (const o of s.hunters) o.district = (s.d + 1) % CITY.length; tick(s, 0.2); } };
+    till(b + 0.02); expect(dist(n.pos, w.step!)).toBeLessThan(3);
+    till(b + 0.2 + w.lead / 60); expect(npcInBed(s, n)).toBe(true);
+    till(a - 0.02); expect(dist(n.pos, w.step!)).toBeLessThan(3);
+    till(a + 0.5); expect(staffOnPost(s, n)).toBe(true); expect(eq(cellOf(n.pos), cellOf(w.post))).toBe(true);
   });
 });
 

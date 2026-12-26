@@ -19,7 +19,7 @@ import { ROOF, islandAt, nearestLadder, roofFov, roofsOf } from './roofs';
 import { SMOKE, type SmokeCloud, smokeBlocks, smokeGone } from './smoke';
 import { type Buffs, type Joker, JOKERS, JOKER_DEFS, JOKER_FX, JOKER_INFO, START_JOKERS, buffOn, drawJokers } from './jokers';
 import { t, N_, localize, lower } from './i18n';
-import { BODIES, DAY, GRAB_RANGE, HUNTERS_PER_DISTRICT, IN, PING, bedtime, dayOf, district, doorOf, eyesOn, goTo, grid, hour, huntersHere, hz, inCell, inChase, inRestroom, note, npcInBed, onRoof, onShift, pick, rand, rgrid, roofs, runnerAt, runnerHidden, shuffled, solidAt, step, toast, walk } from './simCore';
+import { BODIES, DAY, GRAB_RANGE, HUNTERS_PER_DISTRICT, IN, PING, bedtime, dayOf, district, doorOf, eyesOn, goTo, grid, hour, huntersHere, hz, inCell, inChase, inRestroom, note, npcInBed, onRoof, onShift, ROUTINE, working, pick, rand, rgrid, roofs, runnerAt, runnerHidden, shuffled, solidAt, step, toast, walk } from './simCore';
 import { STREET, type PartAct, type Slip, type Street, bare, checking, dressStreet, partNow, partOption, patrolGoal, runStreet, startActing, streetGoal, unwatch, watch } from './street';
 import { RIVALS, exitsOf, makeRivals, rivalsLeft, runBodies, runRivals, type Rival } from './rivals';
 // The kernel and the other hackers live in their own modules (architecture review #4); everything that was public here still is.
@@ -311,7 +311,8 @@ export type Npc = Mover & {
   /** Someone loyal from an earlier run (decision 82). */
   contact?: boolean;
   /** Runs a room, or a café's terrace: where they stand and when (places.ts). */
-  staff?: { job: Job; post: Pos; shift: Hours };
+  /** `step`: the doorstep where they open and lock up (none for a place that never closes); `lead`: minutes to walk there from home. */
+  staff?: { job: Job; post: Pos; shift: Hours; step?: Pos; lead: number };
   /** Already passed you a shard rumour this run. */
   tipped?: boolean;
   /** What they did for you this run (rumours, food, water, a couch, a lift): a contact's card remembers it. */
@@ -743,22 +744,36 @@ function makeNpcs(s: SimState, d: number): Npc[] {
 }
 /** Where in the room each of them stands (cell units). */
 const POST: Record<Exclude<Job, 'server'>, readonly [number, number]> = { barista: [0.44, 0.2], clerk: [0.7, 0.4], attendant: [0.5, 0.42], librarian: [0.56, 0.32], volunteer: [0.75, 0.22] };
+/** Works out a worker's doorstep and how long they walk to it. */
+function setOff(n: Npc) {
+  const w = n.staff!, d = CITY[n.district], c = roomCell(d.grid, w.post), k = c && placeAt(d, c);
+  if (c && k && PLACES[k].hours[1] - PLACES[k].hours[0] !== 24) w.step = doorstep(d.grid, c);
+  w.lead = Math.ceil(d.grid.path(doorOf(n), w.step ?? w.post).length / ROUTINE.pace);
+}
+/** Where a worker is at `tm` if you only look now: at home, somewhere on the walk to work, at the door or at their post. */
+function onTheWay(n: Npc, tm: number): Pos {
+  const w = n.staff!, to = scheduleTarget(n, tm), left = (((w.shift[0] * 60 - tm) % DAY) + DAY) % DAY - ROUTINE.early;
+  if (!working(n, tm)) return { ...doorOf(n) };
+  if (onShift(n, tm) || left <= 0) return { ...to };
+  const p = CITY[n.district].grid.path(doorOf(n), to);
+  return { ...(p[Math.max(0, p.length - 1 - Math.floor(left * ROUTINE.pace))] ?? to) };
+}
 const postOf = (g: Grid, c: Pos, job: Exclude<Job, 'server'>): Pos => g.nearestWalkable({ x: Math.floor((c.x + POST[job][0]) * SCALE), y: Math.floor((c.y + POST[job][1]) * SCALE) });
 /** Every shop, laundromat, library and shelter is run by one of the residents (decision 218): nobody is added to the crowd,
  *  and no dice of the run's own are used. */
 function staffRooms(s: SimState, d: number, all: Npc[]) {
   const g = CITY[d].grid, free = all.filter((n) => !n.staff);
-  // Office workers first, then locals; of those whoever lives closest, so everybody is home by bedtime.
-  const order = (n: Npc, c: Pos) => (n.role === 'worker' ? 0 : n.role === 'local' ? 1 : 2) * 1000 + dist(n.home, centre(c));
+  // Whoever lives closest, office workers before locals when it is about the same: a short walk to work and back.
+  const order = (n: Npc, c: Pos) => (n.role === 'worker' ? 0 : n.role === 'local' ? 1 : 2) * 30 + dist(n.home, centre(c));
   for (const cell of ['i', 'l', 'y', 'z'] as const) for (const c of g.cells(cell)) {
     const n = free.reduce<Npc | null>((a, b) => (!a || order(b, c) < order(a, c) ? b : a), null), kind = placeAt(CITY[d], c)!, job = PLACES[kind].job as Exclude<Job, 'server'>;
     if (!n) return;
     free.splice(free.indexOf(n), 1);
     const post = postOf(g, c, job);
-    n.staff = { job, post, shift: shiftOf(kind) }; n.work = post;
+    n.staff = { job, post, shift: shiftOf(kind), lead: 0 }; n.work = post; setOff(n);
     // The attendant has a rack of forgotten clothes: they swap looks like anyone out with a laundry bag.
     if (job === 'attendant') n.bag = [post];
-    if (onShift(n, s.t)) n.pos = { ...post };
+    n.pos = onTheWay(n, s.t);
   }
 }
 /** A barista inside every café, and a server on the terrace when the café opens onto one (playtest feedback). */
@@ -780,14 +795,14 @@ function cafeStaff(s: SimState, d: number, first: number): Npc[] {
       // Staff live a short walk from work (one of the five nearest homes), so they're in bed soon after closing.
       const near = [...homes].sort((a, b) => dist(a, post) - dist(b, post)).slice(0, 5);
       const n: Npc = {
-        id, district: d, role: 'worker', staff: { job: p.job, post, shift },
+        id, district: d, role: 'worker', staff: { job: p.job, post, shift, lead: 0 },
         home: near.length ? near[(id * 7) % near.length] : post, work: post, cafe: post, park: post,
         pos: { ...post }, path: [], progress: 0, idleUntil: 0, affinity: 0, loyal: false,
         suspiciousUntil: 0, hostileUntil: 0, calledAt: -999, snubUntil: 0, memory: null,
         stock: { food: 1, water: 2, couch: 0 }, stockMax: { food: 1, water: 2, couch: 0 },
         ...((r) => ({ name: personName(r), app: randomLook(r) }))(rngOf(s.rng0 * 31 + d * 977 + id * 7919)),
       };
-      n.pos = within(hour(s.t), shift) ? post : g.nearestWalkable(n.home);
+      setOff(n); n.pos = onTheWay(n, s.t);
       out.push(n);
     }
   }
@@ -1018,7 +1033,12 @@ function applyPerks(s: SimState, perks: PerkKey[]) {
 /** Where an NPC wants to be at time t (Sims-like daily schedule). */
 export function scheduleTarget(n: Npc, tm: number): Pos {
   const h = hour(tm);
-  if (n.staff) return onShift(n, tm) ? n.staff.post : n.home;
+  if (n.staff) {
+    if (!working(n, tm)) return n.home;
+    // They wait on the doorstep till it's time to open, and step out again to pull the shutters down and lock up.
+    const left = (((n.staff.shift[1] * 60 - tm) % DAY) + DAY) % DAY;
+    return n.staff.step && (!onShift(n, tm) || left <= ROUTINE.out) ? n.staff.step : n.staff.post;
+  }
   // Out with a bag; whoever lives far off packs up at eight, to be in bed by two.
   if (n.bag && within(h, BAG.hours) && (h < 20 || dist(n.home, n.bag[0]) < 100)) return n.bag[Math.floor(tm / 20 + n.id) % n.bag.length];
   if (h < 7 || h >= 22) return n.home;
@@ -1047,7 +1067,7 @@ export function mood(s: SimState, n: Npc): Mood {
   const h = hour(s.t);
   if (n.snubUntil > s.t) return 'busy';
   const talking = s.talk?.npc === n.id;
-  if (!talking && !onShift(n, s.t) && (h >= 22 || h < 6)) return 'tired';
+  if (!talking && !working(n, s.t) && (h >= 22 || h < 6)) return 'tired';
   if (!talking && busy(n, s.t)) return 'busy';
   if (n.affinity >= 1) return 'friendly';
   return 'neutral';
@@ -1871,7 +1891,7 @@ function arrive(s: SimState) {
   s.runner.pos = { ...tr.at }; s.runner.z = 0;
   for (const h of huntersHere(s)) if (hz(h) || h.climb) { h.z = 0; h.climb = null; h.via = null; h.pos = g.nearestWalkable(h.pos); }
   // The district carried on without you: people are wherever their day takes them.
-  for (const n of s.npcs) { n.pos = inCell(s, g, scheduleTarget(n, s.t)); n.path = []; }
+  for (const n of s.npcs) { n.pos = n.staff ? onTheWay(n, s.t) : inCell(s, g, scheduleTarget(n, s.t)); n.path = []; }
   for (const h of huntersHere(s)) { h.suspicion = 0; if (h.mode !== 'patrol') { h.mode = 'patrol'; h.target = null; h.path = []; } }
   // Nobody stands where you step out (decision 85): hunters too close or in view move off out of sight.
   for (const h of huntersHere(s)) if (!clearOf(s, h.pos)) { h.pos = safeSpot(s, h.pos); h.path = []; }
@@ -3084,6 +3104,8 @@ function runNeeds(s: SimState, dt: number) {
 // ---------- NPCs ----------
 /** Nobody calls the corp on you: 🎫 presspass.exe, or the 👑 street-king aura. */
 const unreported = (s: SimState) => buffOn(s, 'badge') || implant(s, 'kingpin');
+/** Did the clock pass hour `h` in the last `dt` minutes? */
+const crossed = (s: SimState, h: number, dt: number) => Math.floor((s.t - h * 60) / DAY) > Math.floor((s.t - dt - h * 60) / DAY);
 function runNpcs(s: SimState, dt: number) {
   const g = grid(s);
   // The conversation ends if you walk off, or go quiet for too long.
@@ -3105,10 +3127,14 @@ function runNpcs(s: SimState, dt: number) {
     if (e) { if (!n.path.length && dist(n.pos, e.at) > 2) goTo(g, n, e.at); if (!hostWaits(s, n)) walk(s, n, SPEED.npc, dt); continue; }
     // Night: straight to the front door, then inside till morning (no crowd dozing on the street).
     if (npcInBed(s, n)) { n.path = []; continue; }
-    if (bedtime(s.t) && !onShift(n, s.t)) { if (!n.path.length) goTo(g, n, doorOf(n)); walk(s, n, SPEED.npc, dt); continue; }
+    if ((bedtime(s.t) || n.staff) && !working(n, s.t)) { if (!n.path.length) goTo(g, n, doorOf(n)); walk(s, n, SPEED.npc, dt); continue; }
     const goal = streetGoal(s, n, scheduleTarget(n, s.t));
     const there = dist(n.pos, goal) < 6;
-    if (!n.path.length && (!there || s.t >= n.idleUntil)) {
+    if (n.staff?.step === goal) {
+      // At the door: they stand there, not about, and say so when the shutters go up or down.
+      if (dist(n.pos, goal) <= 1.5) n.path = []; else if (!n.path.length || !eq(n.path[n.path.length - 1], goal)) goTo(g, n, goal);
+      if (crossed(s, n.staff.shift[1], dt) && dist(n.pos, goal) < 4 && dist(n.pos, s.runner.pos) < 16 && eyesOn(s, n.pos)) toast(s, '', n.pos, { kind: 'npc', id: n.id }, t('That\'s it for today.'));
+    } else if (!n.path.length && (!there || s.t >= n.idleUntil)) {
       goTo(g, n, there ? inCell(s, g, goal) : goal);
       n.idleUntil = s.t + 15 + rand(s) * 30;
     }

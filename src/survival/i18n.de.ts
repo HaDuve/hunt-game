@@ -2060,6 +2060,7 @@ export const DE: Record<string, string> = {
   "🔒 Closed. Opens at {0}.": "🔒 Geschlossen. Öffnet um {0}.",
   "🔓 The lock gives. Inside, the alarm panel starts to blink.": "🔓 Das Schloss gibt nach. Drinnen beginnt die Alarmanlage zu blinken.",
   "🔒 The lights go out and a key turns. You are locked in.": "🔒 Das Licht geht aus, ein Schlüssel dreht sich. Du bist eingeschlossen.",
+  "That's it for today.": "Das war's für heute.",
   "🔒 \"We're closing. Up you get.\"": "🔒 „Wir schließen. Aufstehen, bitte.“",
   "🔒 \"We're closing, sorry.\" Out you go.": "🔒 „Wir schließen, tut mir leid.“ Raus mit dir.",
   "an alarm in a closed place": "ein Alarm in einem geschlossenen Laden",

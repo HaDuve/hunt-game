@@ -152,6 +152,14 @@ export const inChase = (s: SimState) => s.hunters.some((h) => h.district === s.d
 export const bedtime = (tm: number) => { const h = hour(tm); return h >= 22 || h < 7; };
 /** At work: whoever runs a room is at their post, and not in bed, for as long as it says (decision 218). */
 export const onShift = (n: Npc, tm: number) => !!n.staff && within((((tm / 60) % 24) + 24) % 24, n.staff.shift);
+/** A worker's day (decision 218): minutes at the door before opening, stepping out before closing, and locking up after it. */
+export const ROUTINE = { early: 10, out: 18, lock: 5, pace: 0.7 };
+/** Out of the house for work: from setting off for it until the door is locked behind them. */
+export const working = (n: Npc, tm: number) => {
+  if (!n.staff) return false;
+  const [a, b] = n.staff.shift, lead = Math.min(n.staff.lead + ROUTINE.early, 1435 - (((b - a) * 60 + 1440) % 1440));
+  return (((tm - a * 60 + lead) % DAY) + DAY) % DAY < lead + (((b - a) * 60 + 1440) % 1440 || 1440) + (n.staff.step ? ROUTINE.lock : 0);
+};
 /** The street tile at a person's front door (home is the house cell itself). */
 const doors = new WeakMap<Npc, { home: Pos; door: Pos }>();
 export const doorOf = (n: Npc) => {
@@ -161,7 +169,8 @@ export const doorOf = (n: Npc) => {
   doors.set(n, { home: n.home, door });
   return door;
 };
-export const npcInBed = (s: SimState, n: Npc) => bedtime(s.t) && !onShift(n, s.t) && dist(n.pos, doorOf(n)) < 1.5 && s.escort?.npc !== n.id && s.goal?.npc !== n.id && s.stay?.npc !== n.id && s.talk?.npc !== n.id;
+/** Indoors at home: everybody at night, and whoever runs a room until they leave for work again. */
+export const npcInBed = (s: SimState, n: Npc) => (bedtime(s.t) || !!n.staff) && !working(n, s.t) && dist(n.pos, doorOf(n)) < 1.5 && s.escort?.npc !== n.id && s.goal?.npc !== n.id && s.stay?.npc !== n.id && s.talk?.npc !== n.id;
 export function note(s: SimState, kind: LogKind, text: string, extra: Partial<LogEntry> = {}) {
   s.log.push({ t: s.t, d: s.d, kind, text, ...extra });
 }

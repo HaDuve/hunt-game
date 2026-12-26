@@ -297,7 +297,7 @@ describe('bedtime (playtest feedback)', () => {
     const here = s.npcs.filter((n) => n.district === s.d);
     expect(here.every((n) => npcInBed(s, n))).toBe(true);
     for (let i = 0; i < 4 * 60 * 6 && hour(s.t) !== 9; i++) { s.runner.needs = { thirst: 100, hunger: 100, energy: 100 }; tick(s, 0.25); }
-    expect(here.some((n) => npcInBed(s, n))).toBe(false); // up and out by 09:00
+    expect(here.some((n) => !n.staff && npcInBed(s, n))).toBe(false); // up and out by 09:00
   });
 });
 
