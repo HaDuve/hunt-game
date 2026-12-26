@@ -33,19 +33,19 @@ const hoodOf = (i: number) => (HOODS[i] ?? HOODS[0]).c;
 export function SlotPicker({ insets }: Insets) {
   const g = useGameObj();
   const slots = useGame((x) => (x.screen === 'slots' ? x.slotList() : []));
-  const [erasing, setErasing] = useState<number | null>(null);
+  const erasing = useGame((x) => x.erasing);
   const active = slots.find((s) => s.active);
   return (
     <CoverScroll kind="slots" insets={insets}
-      head={<Animated.View style={bin(0)}><StepBar step={0} of={0} left={<IconBtn icon="chevL" label={t('Title')} onPress={() => g.closeSlots()} size={40} />} right={DOLL ? undefined : <Icon e="slots" size="lg" color={T.ink2} />} /></Animated.View>}
+      head={<Animated.View style={bin(0)}><StepBar step={0} of={0} left={<IconBtn icon="chevL" label={t('Title')} onPress={() => g.closeSlots()} size={40} pad={erasing === null ? 'b' : null} />} right={DOLL ? undefined : <Icon e="slots" size="lg" color={T.ink2} />} /></Animated.View>}
       footer={<Btn tier="primary" size="lg" autoFocus={erasing === null} icon="play" accessibilityLabel={active && !active.empty ? t('Play as {0}', active.alias) : t('Start a new game')} onPress={() => g.enter()} />}>
       {slots.map((s, i) => (
         <Animated.View key={s.i} style={[{ gap: u(8) }, dealIn(i * 80)]}>
-          <SlotCard s={s} erasing={erasing === s.i} onPick={() => { setErasing(null); g.useSlot(s.i); g.openSlots(); }} onErase={() => setErasing(s.i)} />
+          <SlotCard s={s} erasing={erasing === s.i} onPick={() => { g.useSlot(s.i); g.openSlots(); }} onErase={() => g.askErase(s.i)} />
           {erasing === s.i ? (
             <Animated.View style={[{ flexDirection: 'row', gap: u(8), alignItems: 'center' }, fadeIn(160)]}>
-              <View style={{ flex: 1 }}><HoldButton danger label={t('Hold to erase')} onDone={() => { g.eraseSlot(s.i); setErasing(null); }} /></View>
-              <CloseBtn onPress={() => setErasing(null)} label={t('Keep this save')} size={44} />
+              <View style={{ flex: 1 }}><HoldButton danger label={t('Hold to erase')} onDone={() => g.eraseSlot(s.i)} /></View>
+              <CloseBtn onPress={() => g.askErase(null)} label={t('Keep this save')} size={44} />
             </Animated.View>
           ) : null}
         </Animated.View>

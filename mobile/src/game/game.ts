@@ -170,6 +170,8 @@ export const HIT_PAD = { tap: 12, hover: 3 };
  *  ground. `around`: things out of your own reach count too when they are this close to it (tiles). `floor`: how far off a
  *  spot that is the ground itself counts while the cursor is on it, so a thing standing right there comes first. */
 export const MOUSE_PICK = { around: 8, floor: 1.5 };
+/** How fast the right stick, pushed all the way, scrolls a menu (points a second); a light push is slower. */
+const SCROLL_PX_S = 1500;
 /** What a press on the city means: a finger's tap moves or uses (whatever is under it); a mouse's left click only moves,
  *  its right click only uses (QA round 7). */
 export type TapHow = 'tap' | 'move' | 'interact';
@@ -311,8 +313,6 @@ export class Game {
   get lastPointer(): PointerKind | null { return this.input.pointer; }
   /** A controller or keyboard drives the game: prompts and the ring show. */
   get padUsed() { return showsPrompts(this.input.mode); }
-  /** A controller plays: your hacks carry its letters (decision 205). */
-  get lettersOn() { return this.input.mode === 'controller'; }
   /** Thumb sticks are on screen (twin-stick mode). */
   get thumbsOn() { return this.input.mode === 'twinstick'; }
   /** Feeds one input to the control mode; a change is saved and shown. */
@@ -331,7 +331,7 @@ export class Game {
   /** Reads the controller and keyboard each frame (set by the screen; absent in tests). */
   padSource: (() => PadFrame | null) | null = null;
   /** The UI's focus ring for controllers (set by the screen; absent in tests unless given). */
-  focusNav: { active(): boolean; move(d: 'up' | 'down' | 'left' | 'right'): unknown; canMove?(d: 'up' | 'down' | 'left' | 'right'): unknown; down(): void; up(): void; show(): void; hide?(): void; sync(): void } | null = null;
+  focusNav: { active(): boolean; move(d: 'up' | 'down' | 'left' | 'right'): unknown; canMove?(d: 'up' | 'down' | 'left' | 'right'): unknown; down(): void; up(): void; show(): void; hide?(): void; sync(): void; scroll?(px: number): void } | null = null;
   view: View = { w: 1, h: 1, tw: 64, cam: { x: 0, y: 0 }, cy: 0, top: 0, bottom: 1 };
   /** Where the HUD ends and the dock starts, from the UI layout. */
   layout = { top: 90, bottom: 600 };
@@ -987,33 +987,42 @@ export class Game {
   closeLog() { this.logOpen = false; this.emit(); }
   toggleMap() { if (this.lvl || this.trade || this.s.travel) return; sfx.sfx('paper'); this.mapOpen = !this.mapOpen; this.logOpen = false; this.emit(); }
   closeMap() { if (!this.s.travel) { this.mapOpen = false; this.emit(); } }
-  /** Android's back button (the browser build has none): closes the top overlay, then pauses the run.
-   *  Returns false when there's nothing to close, so the system can leave the app. */
+  /** Ⓑ, Esc and Android's back button, on every menu alike (owner, Dec 2026): closes what lies on top, else goes one step
+   *  back. Where you have to choose first (an implant, a perk, the ending) or can't leave (the metro) it answers "no". In the
+   *  street, with nothing open, it pauses. False when there's nothing to close, so the system can leave the app. */
   back(): boolean {
-    if (this.aliasDraft !== null) { this.cancelAlias(); return true; }
-    if (this.screen === 'intro') { this.introDone(); return true; }
-    if (this.screen === 'deploy' && !this.settingsOpen && !this.controlsOpen) {
-      if (this.dropMap) { this.backToHunters(); return true; }
-      if (this.hasLoadout()) { this.backToLoadout(); return true; }
-    }
-    if (this.controlsOpen) { if (this.settingsOpen) this.closeSettings(); else this.closeControls(); return true; }
-    if (this.screen === 'breakout' || this.breakout) { this.breakoutSkip(); return true; }
-    if (this.screen === 'slots') { this.closeSlots(); return true; }
-    if (this.boardOpen) { this.closeBoard(); return true; }
+    // On top of everything else, in the order they are drawn (GameScreen).
     if (this.settingsOpen) { this.closeSettings(); return true; }
-    if (this.screen !== 'none' || !this.started || this.s.result) return false;
+    if (this.controlsOpen) { this.closeControls(); return true; }
+    if (this.boardOpen) { this.closeBoard(); return true; }
+    if (this.breakout || this.screen === 'breakout') { this.breakoutSkip(); return true; }
+    switch (this.screen) {
+      case 'title': return false;
+      case 'intro': this.introDone(); return true;
+      case 'slots': if (this.erasing !== null) this.askErase(null); else this.closeSlots(); return true;
+      case 'brief': if (this.aliasDraft !== null) this.cancelAlias(); else this.toTitle(); return true;
+      case 'deploy': if (this.dropMap) this.backToHunters(); else if (this.hasLoadout()) this.backToLoadout(); else this.toTitle(); return true;
+      // A beat first: a Ⓑ still meant for the street never throws the case file away unread.
+      case 'result': if (bare(this.s)) return this.cant(); if (this.clk.now() > this.endAt + 1000) this.afterResult(); return true;
+      case 'spoils': if (this.meta.offer) return this.cant(); this.nextRun(); return true;
+      case 'finale': return this.cant();
+    }
+    if (!this.started || this.s.result) return false;
     if (this.overview) { this.endOverview(); return true; }
     if (this.tip) { this.dismissTip(); return true; }
     // The level-up waits for its pick: back only skips the burst and the spin.
-    if (this.lvl) { this.skipLevelBurst(); return true; }
+    if (this.lvl) { if (this.lvl.phase === 'pick') return this.cant(); this.skipLevelBurst(); return true; }
     if (this.trade) { if (this.trade.phase === 'spin') this.landTrade(); else this.closeTrade(); return true; }
-    if (this.jOpen) { if (this.jSel?.swap !== undefined) this.selectJoker('draft', this.jSel.swap); else this.closeJokers(); return true; }
+    if (this.jOpen) { if (this.jSel?.swap !== undefined) this.unswap(); else this.closeJokers(); return true; }
     if (this.logOpen) { this.closeLog(); return true; }
-    if (this.mapOpen && !this.s.travel) { this.closeMap(); return true; }
+    if (this.mapOpen) { if (this.s.travel) return this.cant(); this.closeMap(); return true; }
     if (this.s.scout) { this.callDrone(); return true; }
     if (this.speed !== 0) { this.setSpeed(0); return true; }
     return false;
   }
+  private cant() { sfx.sfx('locked'); sfx.buzz([18, 40, 18]); return true; }
+  /** From "which hack does it replace" back to the new hacks. */
+  unswap() { if (this.jSel?.swap !== undefined) this.selectJoker('draft', this.jSel.swap); }
   toggleMusic() { sfx.unlock(); const v = sfx.toggleMusic(); this.emit(); return v; }
   /** Turning sound on plays a test blip, so you hear that it worked. */
   toggleSound() { sfx.unlock(); const v = sfx.toggleSound(); if (v) setTimeout(() => sfx.sfx('toast'), 80); this.emit(); return v; }
@@ -1367,7 +1376,7 @@ export class Game {
       // Each object on its own (QA, Dec 2026): a ladder next to a bin is two things. The floor's own spots stay the cell's.
       for (const x of spotsNear(s, p)) {
         const d = dist(x.at, r.pos), ref = OBJECT_SPOTS.has(x.spot) ? refOf(x, p) : undefined, k = `${x.spot}:${ref?.dest ?? ''}`, was = spots.get(k);
-        // The next cell of the same lawn takes the pill over only once it is clearly nearer (decision 231).
+        // The next cell of the same lawn takes the pill over only once it is clearly nearer (decision 232).
         const held = this.floorHeld.get(k), by = !ref && held && eqPos(held, p) ? d - ACT_HOLD : d;
         if (d > ACT_REACH || (x.spot === 'part' && d > PART_REACH) || (was && was.by <= by)) continue;
         spots.set(k, { kind: 'spot', p: ref?.p ?? p, spot: x.spot, ref, d, by });
@@ -1484,7 +1493,7 @@ export class Game {
       const pts = this.shapeOf(x.ref)?.flat();
       if (pts?.length) at = { x: (Math.min(...pts.map((p) => p.x)) + Math.max(...pts.map((p) => p.x))) / 2, y: Math.min(...pts.map((p) => p.y)) };
       // The floor's own spots (a lawn, a room, your part): over the middle of the cell that glows, a body's height up, so
-      // neither your steps nor the mouse move it (decision 231).
+      // neither your steps nor the mouse move it (decision 232).
       else { const c = cellOf(x.p), p = this.cellOnScreen({ x: (c.x + 0.5) * SCALE - 0.5, y: (c.y + 0.5) * SCALE - 0.5 }); at = { x: p.x, y: p.y - 40 * scale }; }
     }
     return at;
@@ -1515,21 +1524,8 @@ export class Game {
     this.flowThing = null; this.picked = { x, at: { ...s.runner.pos } };
     sfx.tick(0.8); this.look(); this.emit();
   }
-  /** What a letter can press, as the sheet shows it: new hacks to pick from first, then your deck, then Skip. */
-  hackLetters(): { kind: 'hand' | 'draft' | 'skip'; i: number }[] {
-    return [...(this.s.draft ?? []).map((_, i) => ({ kind: 'draft' as const, i })), ...this.s.jokers.map((_, i) => ({ kind: 'hand' as const, i })), ...(this.canSkip() ? [{ kind: 'skip' as const, i: 0 }] : [])];
-  }
   /** The sheet offers Skip: new hacks and no room for one. */
   canSkip() { return !!this.s.draft && deckFull(this.s); }
-  /** Which four hacks the letters are on: 0, or 1 while the left trigger is held (2 with the right one too). */
-  letterPage = 0;
-  /** A letter pressed on the hack sheet: the hack that carries it. */
-  pressLetter(i: number) {
-    const s = this.s, h = this.jOpen ? this.hackLetters()[i] : null;
-    if (!h || (h.kind === 'hand' && this.jSel?.swap === undefined && jokerWait(s, s.jokers[h.i]))) { sfx.sfx('locked'); sfx.buzz([18, 40, 18]); return; }
-    if (h.kind === 'skip') { this.skipDraft(); return; }
-    this.selectJoker(h.kind, h.i); this.confirmJoker();
-  }
   private walkToGoal(at: Pos) {
     queue(this.s, { kind: 'walk', to: at }); this.pointAt(at); if (this.speed === 0) this.speed = 1;
     this.hoverCache.at = -1e9; this.look();
@@ -1636,8 +1632,7 @@ export class Game {
       get padName() { return g.padName; },
       get padLit() { return g.padLit; },
       get padUsed() { return g.padUsed; },
-      get letters() { return g.lettersOn; },
-      get letterPage() { return g.letterPage; },
+      get pad() { return g.input.mode === 'controller'; },
       get screen() { return g.screen; },
       get settingsOpen() { return g.settingsOpen; },
       get controlsOpen() { return g.controlsOpen; },
@@ -1646,6 +1641,7 @@ export class Game {
       get mapOpen() { return g.mapOpen; },
       get logOpen() { return g.logOpen; },
       get overview() { return !!g.overview; },
+      get opening() { return !!g.breakout; },
       get tip() { return !!g.tip; },
       get inRun() { return g.started && !g.s.result; },
       get travel() { return !!g.s.travel; },
@@ -1683,15 +1679,13 @@ export class Game {
       case 'ringUp': fn?.up(); return;
       case 'edge': this.setEdge(c.dir, now); return;
       case 'closeAtEdge': this.closeAtEdge(); return;
+      case 'scroll': fn?.scroll?.(c.y * Math.abs(c.y) * SCROLL_PX_S * Math.min(0.05, Math.max(0, now - this.last) / 1000)); return;
       case 'back': this.back(); return;
       case 'openSettings': this.openSettings(); return;
       case 'closeSettings': this.closeSettings(); return;
-      case 'letterPage': this.letterPage = c.page; this.emit(); return;
-      case 'letter': this.pressLetter(c.i); return;
       case 'openJokers': this.openJokers(); return;
       case 'closeJokers': this.closeJokers(); return;
       case 'closeMapLog': this.mapOpen = false; this.logOpen = false; this.emit(); return;
-      case 'menuMove': this.menuMove(c.dir); return;
       case 'stop': this.stop(); return;
       case 'act': this.act(); return;
       case 'next': this.next(); return;
@@ -2186,18 +2180,23 @@ export class Game {
   slotList(): SlotInfo[] { return this.profile.slotList(); }
   /** Slots open from the title only: never with a run or its debrief in progress. */
   openSlots() { if (this.screen !== 'title') return; this.screen = 'slots'; sfx.tick(0.8); this.emit(); }
-  closeSlots() { if (this.screen !== 'slots') return; this.screen = 'title'; this.emit(); }
+  closeSlots() { if (this.screen !== 'slots') return; this.erasing = null; this.screen = 'title'; this.emit(); }
+  /** The save that asks "hold to erase" right now, null when none does. */
+  erasing: number | null = null;
+  askErase(i: number | null) { this.erasing = i; this.emit(); }
   toTitle() { if (this.screen !== 'brief' && this.screen !== 'deploy') return; this.aliasDraft = null; this.deployTimer = 0; this.lineup = null; this.screen = 'title'; sfx.startDrone(); this.emit(); }
   useSlot(i: number) {
     if (i < 0 || i >= SAVE_SLOTS) return;
     const sw = this.profile.useSlot(i);
     if (sw) { this.freshSlot(sw.newPlayer); sfx.chime(); }
+    this.erasing = null;
     if (this.screen === 'slots') this.screen = 'title';
     this.emit();
   }
   /** Wipe a save for good (the picker asks for a long hold first). The slot in use starts over as a new player. */
   eraseSlot(i: number) {
     if (i < 0 || i >= SAVE_SLOTS) return;
+    this.erasing = null;
     if (this.profile.eraseSlot(i)) this.freshSlot(true);
     sfx.boom(0.6); sfx.buzz([40, 30, 80]);
     this.emit();
