@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { beamFan, skyAt } from './render';
+import { actingPose } from './figure';
+import { FX } from './pose';
 import { NIGHT, grid, newSim } from './sim';
 
 describe('a flashlight beam (chase audit, problem 15)', () => {
@@ -32,5 +34,15 @@ describe('signs and the corner plates of a wide screen', () => {
     expect(skyAt(v, 100)).toBe(128);
     expect(skyAt(v, 1025)).toBe(128);
     expect(skyAt({ ...v, plates: null }, 100)).toBe(8);
+  });
+});
+
+describe('the hunter who spots you (chase audit, problem 5)', () => {
+  it('raises an arm at you', () => {
+    const a = { x: 0, y: 0, phase: 0, face: 1, moving: 0 };
+    actingPose('h1', 'point', a, 1000);
+    const P = actingPose('h1', 'point', a, 1600);
+    expect(P).not.toBeNull();
+    expect(P![FX]).toBeGreaterThan(4); // the hand is out in front
   });
 });
