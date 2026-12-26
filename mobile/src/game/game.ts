@@ -21,7 +21,8 @@ import { Cell, INDOOR, Pos, SCALE, cellOf, centre, dist } from '../../../src/sur
 import { roomBox, type RoomBox } from '../../../src/survival/sight';
 import { islandAt, storeysAt } from '../../../src/survival/roofs';
 import { ROOM_SPOTS } from '../../../src/survival/places';
-import { type HitObj, type ObjRef, OBJECT_SPOTS, belongs, clueObject, findObject, objectAt, objectsFor, refOf, roomObjects, silhouette, staticObjects } from '../../../src/survival/hit';
+import { bagSpots } from '../../../src/survival/laundry';
+import { type HitObj, type ObjRef, OBJECT_SPOTS, bagObject, belongs, clueObject, findObject, objectAt, objectsFor, refOf, roomObjects, silhouette, staticObjects } from '../../../src/survival/hit';
 import {
   CLUES, checksOn, shardsNeeded, SLEEP_FF, IDLE_FF, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, exitAt, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Npc, SimState, SpotOption,
@@ -56,7 +57,7 @@ const eqPos = (a: Pos, b: Pos) => a.x === b.x && a.y === b.y;
 
 export const LOOK = localize({ worker: ['💼', 'Office worker'], cleaner: ['🧹', 'Street cleaner'], visitor: ['📷', 'Tourist'], local: ['🛍️', 'Local'], hacker: ['🕶️', 'Hacker'] } as const);
 export const VERB_ICON: Record<string, string> = {
-  chat: '💬', share: '🤝', couch: '🛋️', bag: '👕', lift: '🚗',
+  chat: '💬', share: '🤝', couch: '🛋️', bag: '👕', take: '🧺', lift: '🚗',
   drink: '⛲', search: '🗑️', sleep: '💤', pickup: '💾', leave: '🚪', go: '🧭', walk: '👣',
   jack: '📟', pick: '🪪', dealJoker: '💽', dealMeal: '🍲', dealShard: '💾',
   hop: '🤸', hide: '🫣', tip: '☎️', read: '📌', swap: '👕', leftovers: '🥐', tap: '🚰',
@@ -68,7 +69,7 @@ export const SPOT_TITLE: Record<string, string> = localize({
   fountain: '⛲ Fountain', bin: '🗑️ Dumpster', bench: '🪑 Bench', park: '🌳 Park', clue: '💾 Dead drop', exit: '🚪 Backdoor', gate: '🛣️ Road out', subway: '🚇 Subway', van: '🚚 Delivery van',
   fence: '🚧 Fence', phone: '☎️ Phone booth', board: '📌 Notice board', clothes: '👕 Clothes bin', cafe: '☕ Café', shop: '🏪 Corner shop',
   cafeIn: '☕ Café (inside)', laundry: '🧺 Laundromat', library: '📚 Library', shelter: '🛏️ Night shelter',
-  ladder: '🪜 Ladder', cable: '🧗 Cable', traffic: '🚗 Parked car', part: '🎭 Your part',
+  ladder: '🪜 Ladder', cable: '🧗 Cable', traffic: '🚗 Parked car', bags: '🧺 Laundry bag', part: '🎭 Your part',
 });
 export { JOKER_SHORT } from '../../../src/survival/jokers';
 
@@ -560,10 +561,11 @@ export class Game {
     if (room) {
       const list = roomObjects(spotsNear(s, centre(room))[0]?.spot ?? '', placeAt(district(s), room)!, room.x, room.y);
       for (const c of s.clues) if (c.d === s.d && this.inOwnRoom(c.at)) list.push(clueObject(c.at));
+      for (const q of bagSpots(s)) if (this.inOwnRoom(q.bag)) list.push(bagObject(q.bag));
       return list;
     }
     const list = objectsFor(staticObjects(district(s), R), up, up ? islandAt(R, s.runner.pos) : -1);
-    if (!up) { const g = grid(s); for (const c of s.clues) if (c.d === s.d && dist(c.at, s.runner.pos) < 60 && g.lineOfSight(s.runner.pos, c.at)) list.push(clueObject(c.at)); }
+    if (!up) { const g = grid(s); for (const c of s.clues) if (c.d === s.d && dist(c.at, s.runner.pos) < 60 && g.lineOfSight(s.runner.pos, c.at)) list.push(clueObject(c.at)); for (const q of bagSpots(s)) if (dist(q.bag, s.runner.pos) < 60 && g.lineOfSight(s.runner.pos, q.bag)) list.push(bagObject(q.bag)); }
     return list;
   }
   /** The room you are in, past its door: null in the doorway, where the street is still in reach. */
@@ -1029,7 +1031,7 @@ export class Game {
   private pieces(p: Pos): Extract<Thing, { kind: 'spot' }>[] {
     const out = new Map<string, Extract<Thing, { kind: 'spot' }>>();
     for (const o of spotsNear(this.s, p)) {
-      if (!ROOM_SPOTS.has(o.spot)) continue;
+      if (!ROOM_SPOTS.has(o.spot) && o.spot !== 'bags') continue;
       const shut = o.verb === 'picklock' || (o.verb === 'tap' && !this.roomHolds(o.at, p)), x = { kind: 'spot' as const, spot: o.spot, p: o.at, ref: shut ? { spot: o.spot, p } : refOf(o, p) };
       if (!out.has(thingKey(x))) out.set(thingKey(x), x);
     }

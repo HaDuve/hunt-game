@@ -41,8 +41,20 @@ export function furnish(k: Clay, room: Exclude<Room, 'c' | 'home'>, lit: Lit, x:
       k.at([u + 0.085, 0.105, 0.25], () => { k.lathe(0, 0, [[0.064, 0], [0.066, 0.012], [0.05, 0.018]], lit(PAL.steelLight, 0.55), 14); k.lathe(0, 0, [[0.051, 0.008], [0, 0.014]], { c: on ? '#7fd0e8' : PAL.glassDark, top: on ? '#7fd0e8' : PAL.glassDark, glow: on ? '#2f7f98' : '#1a2438', foot: 1 }, 12); if (on) for (const [a, b, c] of [[-0.018, 0.012, PAL.clay], [0.016, -0.008, PAL.amber], [0.0, 0.028, PAL.cream]] as const) k.ball(a, 0.014, b, 0.017, 0.006, 0.014, lit(c, 0.35), 6, 3); }, [Math.PI / 2, 0, 0]);
       if (i % 2) k.box(u + 0.03, 0.26, 0.12, u + 0.14, 0.32, 0.21, lit(i > 1 ? '#d98aa8' : PAL.teal, 0.55, { r: 0.016 }));
     }
-    k.at([0.5, 0.33, 0.056], () => icon(k, 'heart', 0.32, 0, 0.09, PAL.magenta, PAL.cyan, 0, 0.006)); k.box(0.3, 0.05, 0.6, 0.85, 0.09, 0.7, lit(PAL.woodLight, 0.55)); for (const u of [0.34, 0.79]) k.box(u, 0, 0.62, u + 0.03, 0.06, 0.68, lit(PAL.plumMid)); for (const [u, c] of [[0.4, PAL.clay], [0.47, PAL.cream]] as const) k.box(u - 0.035, 0.09, 0.62, u + 0.035, 0.118, 0.68, lit(c, 0.5, { r: 0.008 }));
-    k.lathe(0.7, 0.42, [[0.07, 0.01], [0.09, 0.1], [0.095, 0.11], [0.08, 0.1]], lit('#5f9fc0', 0.6), 10); for (let i = 0; i < 4; i++) k.ball(0.7 + Math.cos(i * 1.6) * 0.035, 0.105, 0.42 + Math.sin(i * 1.6) * 0.035, 0.045, 0.03, 0.045, lit([PAL.cream, PAL.clay, PAL.tealLight, PAL.amber][i], 0.5), 7, 5); pendant(k, 0.4, 0.42, 0.42, '#3f7fa8');
+    k.at([0.5, 0.33, 0.056], () => icon(k, 'washer', 0.3, 0.004, 0.105, PAL.amber, PAL.cyan, 0, 0.006)); k.box(0.3, 0.05, 0.6, 0.85, 0.09, 0.7, lit(PAL.woodLight, 0.55)); for (const u of [0.34, 0.79]) k.box(u, 0, 0.62, u + 0.03, 0.06, 0.68, lit(PAL.plumMid)); for (const [u, c] of [[0.4, PAL.clay], [0.47, PAL.cream]] as const) k.box(u - 0.035, 0.09, 0.62, u + 0.035, 0.118, 0.68, lit(c, 0.5, { r: 0.008 }));
+    // The cart every laundromat has: a wire basket on castors, a rail over it, and somebody's shirts on the rail.
+    k.at([0.85, 0, 0.84], () => {
+      const wire = lit(PAL.steelLight, 0.5, { r: 0.003 });
+      for (const u of [-0.08, 0.08]) for (const w of [-0.055, 0.055]) { k.ball(u, 0.014, w, 0.014, 0.014, 0.014, lit(PAL.plum, 0.6), 7, 5); k.tube([[u, 0.02, w], [u * 1.12, 0.14, w * 1.12]], 0.006, wire, 5); }
+      for (const [y, q] of [[0.05, 1.03], [0.095, 1.08], [0.14, 1.12]]) k.tube([[-0.08 * q, y, -0.055 * q], [0.08 * q, y, -0.055 * q], [0.08 * q, y, 0.055 * q], [-0.08 * q, y, 0.055 * q], [-0.08 * q, y, -0.055 * q]], 0.0055, wire, 5);
+      for (const u of [-0.0895, 0.0895]) k.tube([[u, 0.14, 0], [u, 0.34, 0]], 0.006, wire, 5); k.tube([[-0.0895, 0.34, 0], [0.0895, 0.34, 0]], 0.0065, wire, 5);
+      for (const [u, c] of [[-0.045, PAL.tealLight], [0.002, PAL.cream], [0.048, '#d98aa8']] as const) { k.box(u - 0.014, 0.2, -0.045, u + 0.014, 0.318, 0.045, lit(c, 0.5, { r: 0.012, hi: 0.3 })); k.box(u - 0.012, 0.262, -0.066, u + 0.012, 0.312, 0.066, lit(c, 0.5, { r: 0.012, hi: 0.3 })); k.tube([[u, 0.316, 0], [u, 0.346, 0]], 0.004, wire, 4); }
+      for (const [u, w, c] of [[-0.04, 0.012, PAL.amber], [0.042, -0.012, PAL.clay], [0.0, 0.03, PAL.cream]] as const) k.ball(u, 0.122, w, 0.052, 0.034, 0.042, lit(c, 0.5), 9, 6);
+    });
+    // Folded and ready on the bench, with a box of powder.
+    [PAL.tealLight, PAL.cream, PAL.amber].forEach((c, i) => k.box(0.584 + i * 0.002, 0.09 + 0.018 * i, 0.622, 0.656 - i * 0.002, 0.108 + 0.018 * i, 0.68, lit(c, 0.5, { r: 0.007, hi: 0.3 })));
+    k.box(0.74, 0.09, 0.63, 0.785, 0.16, 0.665, lit(PAL.clay, 0.5, { r: 0.005, hi: 0.3 })); k.box(0.748, 0.108, 0.66, 0.777, 0.138, 0.669, lit(PAL.cream, 0.4, { r: 0.002 }));
+    pendant(k, 0.4, 0.42, 0.42, '#3f7fa8');
   } else if (room === 'y') {
     for (let i = 0; i < 3; i++) { const z = 0.12 + i * 0.28; k.box(0.1, 0, z, 0.115, 0.36, z + 0.18, lit(PAL.woodDark, 0.7)); for (const e of [z, z + 0.168]) k.box(0.1, 0, e, 0.22, 0.37, e + 0.012, lit(PAL.wood, 0.6)); for (let r = 0; r < 4; r++) { k.box(0.1, 0.01 + r * 0.09, z, 0.22, 0.02 + r * 0.09, z + 0.18, lit(PAL.wood, 0.58)); if (r < 3) books(k, lit, 0.135, 0.021 + r * 0.09, z + 0.014, z + 0.166, 0.072, seed + i * 9 + r); } k.box(0.095, 0.36, z - 0.005, 0.228, 0.378, z + 0.185, lit(PAL.woodLight, 0.55)); }
     k.box(0.45, 0.13, 0.4, 0.85, 0.152, 0.62, lit(PAL.woodLight, 0.55)); for (const u of [0.48, 0.8]) for (const w of [0.43, 0.57]) k.box(u, 0, w, u + 0.022, 0.13, w + 0.022, lit(PAL.woodDark, 0.65));

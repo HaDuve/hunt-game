@@ -146,6 +146,8 @@ const BIT_F = `
     gl_FragColor = vec4(mix(vec3(0.014, 0.009, 0.03), c, body) * a, a);
   }`;
 
+/** Things people carry or leave belong to the street, not to the marks over it: their line is as thin as the one round people (actors.ts). */
+const IN_WORLD = new Set<Toy>(['broom', 'camera', 'handset', 'laundry']);
 const TOY_V = `
   attribute vec3 color; attribute vec3 aGlow; attribute vec2 aMat; attribute float aSlot; attribute vec4 aAt; attribute vec4 aRot; attribute vec4 aTint;
   uniform vec3 uSky; uniform vec3 uGnd; uniform vec3 uSun; varying vec3 vCol; varying vec3 vN; varying vec3 vE; varying vec3 vAmb; varying float vK; varying float vG;
@@ -213,7 +215,7 @@ export class Marks3D {
       const solid = new THREE.ShaderMaterial({ uniforms: { ...uniforms, uGrow: { value: 0 } }, vertexShader: TOY_V, fragmentShader: TOY_F(false), side: THREE.DoubleSide });
       this.toys[t] = [put(g, solid, 6)];
       // Wire and cloth have no inside to hide an ink hull.
-      if (t !== 'cage' && t !== 'chute' && t !== 'hoop' && t !== 'coil') this.toys[t].push(put(g, new THREE.ShaderMaterial({ uniforms: { ...uniforms, uGrow: { value: 0.0125 } }, vertexShader: TOY_V, fragmentShader: HULL_F, side: THREE.BackSide }), 6));
+      if (t !== 'cage' && t !== 'chute' && t !== 'hoop' && t !== 'coil') this.toys[t].push(put(g, new THREE.ShaderMaterial({ uniforms: { ...uniforms, uGrow: { value: IN_WORLD.has(t) ? 0.0045 : 0.0125 } }, vertexShader: TOY_V, fragmentShader: HULL_F, side: THREE.BackSide }), 6));
       // Your own marker is never lost behind a wall.
       if (t === 'marker') this.toys[t].push(put(g, new THREE.ShaderMaterial({ uniforms: { ...uniforms, uGrow: { value: 0 } }, vertexShader: TOY_V, fragmentShader: TOY_F(true), depthFunc: THREE.GreaterDepth, depthWrite: false }), 5));
     }

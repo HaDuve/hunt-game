@@ -9,6 +9,7 @@ import {
   setSprint,
 } from './sim';
 import { markOf, takeStep } from './flow';
+import { bagSpots } from './laundry';
 import { CITY, District, GATE_CELL, Side } from './city';
 import { RunSetup } from './meta';
 import { Pos, centre, dist } from './world';
@@ -288,6 +289,7 @@ function think(s: SimState, m: Mind, stats: RunStats) {
     const dryer = nearOk(LAUNDRIES[d], 'dryer'), bin = nearOk(CITY[d].grid.spots('K'), 'swap');
     if (dryer) bags.push({ at: dryer, a: { kind: 'spot', at: dryer, spot: 'laundry', verb: 'dryer' } });
     if (bin) bags.push({ at: bin, a: { kind: 'spot', at: bin, spot: 'clothes', verb: 'swap' } });
+    for (const q of bagSpots(s)) bags.push({ at: q.bag, a: { kind: 'spot', at: q.bag, spot: 'bags', verb: 'take' } });
     const best = bags.sort((a, b) => dist(a.at, r.pos) - dist(b.at, r.pos))[0];
     if (busyWith('copy')) return;
     if (best) { set('copy', best.a); return; }
@@ -415,7 +417,7 @@ function readToasts(s: SimState, from: number, stats: RunStats) {
 function countToast(text: string, L: Record<Loop, number>) {
   {
     const x = text;
-    if (x.includes('out of their laundry bag')) L.copy++;
+    if (x.includes('out of their laundry bag') || x.includes('walk off with a laundry bag')) L.copy++;
     else if (x.includes('your fill from the fountain')) L.drink++;
     else if (x.includes('Found scraps')) L.bin++;
     else if (x.includes('shared some food')) L.askFood++;

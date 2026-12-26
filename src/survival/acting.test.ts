@@ -73,8 +73,8 @@ describe('acting in the normal game', () => {
   });
   it('whole runs play to an end with needs, hacks and implants still there', () => {
     let checks = 0;
-    // Seeds whose bot doesn't outlive the last day without reaching the backdoor (7920 → 31677 with the rooms, decision 218).
-    for (const seed of [1, 23758, 31677]) {
+    // Seeds whose bot gets caught or out before the cap: with laundry (decision 220) the bot of 23758 outlives it, still busy on day 6.
+    for (const seed of [1, 7920, 2]) {
       const r = playRun(seed, undefined, (s) => { if (!s.rpg) throw new Error('no implants'); }, undefined, setup(seed));
       expect(r.result).not.toBe('timeout'); checks += r.checks!.seen;
     }

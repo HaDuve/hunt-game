@@ -97,17 +97,15 @@ export function booth(k: Clay, x: number, y: number) {
   if (hash(x, y, 805) < 0.8) k.at([0.62, 0.24, b + 0.012], () => { k.box(-0.035, -0.03, 0, 0.035, 0.03, 0.004, { c: PAL.amber, r: 0.002 }); }, [0, 0, -0.15]);
 }
 
-/** Clothes bank: round-shouldered, a hatch with a sleeve stuck in it. */
+/** Clothes bank: round-shouldered, a hatch, its picture on two sides. */
 export function clothesBin(k: Clay, x: number, y: number) {
   const c = metal(PAL.leaf, { hi: 0.4, glow: dusk(PAL.leaf) });
   k.box(0.405, 0.02, 0.405, 0.755, 0.42, 0.705, { ...c, r: 0.05 }); k.box(0.39, 0, 0.39, 0.77, 0.05, 0.72, metal(PAL.plumMid));
   k.box(0.45, 0.26, 0.7, 0.71, 0.36, 0.72, metal(PAL.leafDark)); k.box(0.465, 0.275, 0.712, 0.695, 0.35, 0.732, metal(PAL.steelLight, { hi: 0.2 })); k.box(0.53, 0.262, 0.72, 0.63, 0.28, 0.76, metal(PAL.steel, { under: true }));
-  k.bend([[0.5, 0.285, 0.725], [0.49, 0.25, 0.76], [0.47, 0.18, 0.755]], 0.024, { c: PAL.clay, foot: 0.9 }, 5, 6, 0.028, true); k.can(0.468, 0.152, 0.755, 0.03, 0.02, { c: PAL.cream }, 7);
   k.box(0.47, 0.09, 0.7, 0.69, 0.2, 0.71, { c: PAL.cream, r: 0.004 }); k.at([0.61, 0.145, 0.712], () => { for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2; k.tube([[Math.cos(a) * 0.035, Math.sin(a) * 0.035, 0], [Math.cos(a + 1.5) * 0.035, Math.sin(a + 1.5) * 0.035, 0]], 0.008, { c: PAL.leafDark }, 4); } });
   // A strip of its own light, so it can be found at night.
   k.box(0.43, 0.385, 0.702, 0.73, 0.4, 0.712, { c: '#8fe8b8', glow: PAL.mint, power: 1.3, r: 0.004, foot: 1 }); k.box(0.752, 0.385, 0.43, 0.762, 0.4, 0.68, { c: '#8fe8b8', glow: PAL.mint, power: 1.3, r: 0.004, foot: 1 });
   k.box(0.75, 0.1, 0.46, 0.762, 0.29, 0.65, { c: PAL.cream, r: 0.004 }); k.at([0.764, 0.2, 0.555], () => k.slab([[-0.03, -0.06], [0.03, -0.06], [0.03, 0.01], [0.05, -0.01], [0.065, 0.02], [0.03, 0.055], [-0.03, 0.055], [-0.065, 0.02], [-0.05, -0.01], [-0.03, 0.01]], 0, 0.006, { c: PAL.clay, foot: 1 }, 0.002), [0, Math.PI / 2, 0]);
-  k.lathe(0.33, 0.6, [[0.03, 0], [0.065, 0.03], [0.06, 0.075], [0.02, 0.115], [0.035, 0.135], [0, 0.13]], { c: '#d98aa8', foot: 0.65 }, 8);
 }
 
 /** A terrace corner. People stand in the middle of the cell, so everything sits behind them. One in five is a noodle cart instead of
