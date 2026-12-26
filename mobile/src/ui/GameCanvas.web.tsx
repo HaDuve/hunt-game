@@ -95,7 +95,11 @@ export default function GameCanvas({ width, height }: { width: number; height: n
     const ev = ('nativeEvent' in e ? e.nativeEvent : e) as PointerEvent;
     if (ev.pointerType === 'mouse' && ev.button === 0) endHold();
   };
-  const onLeave = () => { g.hover(null); if (ref.current) ref.current.style.cursor = ''; };
+  const onLeave = (e: { nativeEvent: MouseEvent }) => {
+    // Onto the pill of what the mouse chose: it stays, so it can be pressed.
+    const p = local(e.nativeEvent), b = g.view.pill;
+    g.hover(g.shown()?.near && b && p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h ? p : null); if (ref.current) ref.current.style.cursor = '';
+  };
   return (
     <View style={{ position: 'absolute', left: 0, top: 0, width, height }} {...handlers}>
       <canvas ref={ref3} style={{ position: 'absolute', left: 0, top: 0, width, height, display: 'block', touchAction: 'none' }} />

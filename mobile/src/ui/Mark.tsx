@@ -2,7 +2,8 @@
 // (mint), what it may cost (red), and a dot for each step still to come. With a mouse it sits on what you point at, near or far. The edge says how the step looks to somebody who
 // sees you: green cover, white neutral, amber odd, red a crime. The ring round the icon fills while a step is under way and breathes on one
 // that runs on. Taken, but still walking up to it: a light runs round the pill until it starts. In a chat it stays up, with
-// the hearts so far, what staying may bring and how close they are to walking off. Nothing to do here: no mark.
+// the hearts so far, what staying may bring and how close they are to walking off. Once they like you enough for something
+// more, the chat shrinks to a circle that runs on and what you can ask for opens in a pill beside it. Nothing to do here: no mark.
 import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 import Animated, { Easing, useAnimatedProps, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
@@ -12,7 +13,7 @@ import type { Box } from '../../../src/survival/dollhouse/bubbles';
 import type { ChatNow, Seen } from '../../../src/survival/flow';
 import { PAL } from '../../../src/survival/dollhouse/look';
 import { t } from '../../../src/survival/i18n';
-import { breathe, pop } from './anim';
+import { breathe, pop, shrinkIn } from './anim';
 import { PadGlyph, usePadPrompts } from './glyphs';
 import { Icon } from './Icon';
 import { A, FS, IC, RAW, T, font, r, u, ut } from './theme';
@@ -37,9 +38,31 @@ function EdgeSpin({ w, h, rad, tone }: { w: number; h: number; rad: number; tone
     </Svg>
   );
 }
-/** Where the chat stands: the hearts and what they make you, the time to the next bubble, and what staying may win or cost.
- *  `offer`: the pill already says what the next tap brings, so only the risk of staying is left to say. */
-function ChatStage({ c, offer }: { c: ChatNow; offer: boolean }) {
+/** Steps that are the talk itself; any other step in a chat is something to ask for. */
+const TALKING = new Set(['talking', 'chat', 'again', 'on']);
+const asksFor = (m: Pick<MarkView, 'id' | 'chat'>) => !!m.chat && !TALKING.has(m.id);
+/** The chat while there is something to ask for: a circle with the hearts, a ring that fills to the next bubble, red once
+ *  they are about to walk off. A press on it does nothing, so it never sends you walking. */
+function ChatDot({ c }: { c: ChatNow }) {
+  const tone = c.last ? T.danger : T.mint;
+  return (
+    <Pressable accessibilityLabel={[t('Chatting'), c.stage, c.on && c.next, c.on && c.risk].filter(Boolean).join('. ')} focusable={false}
+      style={{ borderRadius: r.pill, backgroundColor: A.bg(0.93), padding: u(4), boxShadow: `0 ${u(4)}px ${u(14)}px ${A.black(0.45)}` }}>
+      <View style={{ width: u(SIZE), height: u(SIZE), alignItems: 'center', justifyContent: 'center' }}>
+        <Svg width={u(SIZE)} height={u(SIZE)} viewBox={`0 0 ${SIZE} ${SIZE}`} style={{ position: 'absolute', left: 0, top: 0 }}>
+          <Circle cx={SIZE / 2} cy={SIZE / 2} r={R} fill={PAL.ink} stroke={tone} strokeOpacity={0.25} strokeWidth={3} />
+          {c.on ? <Circle cx={SIZE / 2} cy={SIZE / 2} r={R} fill="none" stroke={tone} strokeWidth={3.5} strokeLinecap="round" strokeDasharray={`${L} ${L}`} strokeDashoffset={L * (1 - c.beat)} transform={`rotate(-90 ${SIZE / 2} ${SIZE / 2})`} /> : null}
+        </Svg>
+        <Icon e="chat" size={IC.md} color={T.ink} />
+        <View style={{ flexDirection: 'row', gap: u(1), marginTop: u(1) }}>
+          {[0, 1, 2].map((i) => <Animated.View key={`${i}${i < c.hearts}`} style={i < c.hearts ? pop() : { opacity: 0.25 }}><Icon e="heart" size={IC.xxs} color={i < c.hearts ? T.mint : T.ink} /></Animated.View>)}
+        </View>
+      </View>
+    </Pressable>
+  );
+}
+/** Where the chat stands: the hearts and what they make you, the time to the next bubble, and what staying may win or cost. */
+function ChatStage({ c, offer }: { c: ChatNow; /** The pill already says what the next tap brings: only the risk is left to say. */ offer: boolean }) {
   return (
     <View style={{ paddingHorizontal: u(10), paddingBottom: u(5), gap: u(1) }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(3) }}>
@@ -56,7 +79,7 @@ function ChatStage({ c, offer }: { c: ChatNow; offer: boolean }) {
 }
 
 const BORDER = 2.5;
-/** The pill itself. */
+/** The pill itself; `m.chat` puts where the chat stands in it. */
 export function MarkPill({ m, onPress }: { m: MarkView; onPress: () => void }) {
   const tone = SEEN_TONE[m.seen], pad = usePadPrompts();
   const p = m.progress, c = m.chat, rad = c ? u(26) : r.pill;
@@ -87,6 +110,17 @@ export function MarkPill({ m, onPress }: { m: MarkView; onPress: () => void }) {
       {c ? <ChatStage c={c} offer={!!m.gain} /> : null}
       {m.going && box.w ? <EdgeSpin w={box.w} h={box.h} rad={rad} tone={tone} /> : null}
     </Pressable>
+  );
+}
+
+/** What stands on a thing: its pill, and beside it the running chat as a circle while the pill is something to ask them for. */
+export function MarkRow({ m, onPress }: { m: MarkView; onPress: () => void }) {
+  const asks = asksFor(m);
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(6) }}>
+      {asks ? <Animated.View key="chat" style={shrinkIn}><ChatDot c={m.chat!} /></Animated.View> : null}
+      <Animated.View key={m.id} style={[pop(), { flexShrink: 1 }]}><MarkPill m={asks ? { ...m, chat: null } : m} onPress={onPress} /></Animated.View>
+    </View>
   );
 }
 
@@ -125,13 +159,13 @@ function Pinned({ width }: { width: number }) {
   if (box.w) cover.current = { x: x - box.w / 2, y: at.below ? y + tail : y - tail - box.h, w: box.w, h: box.h };
   const tx = Math.max(x - box.w / 2 + u(24), Math.min(x + box.w / 2 - u(24), at.x));
   // Over what the mouse points at it only tells: the mouse goes on to the city under it (or the mark would vanish under it).
-  const touch = m.hover ? 'none' : 'box-none';
+  const touch = m.hover ? 'none' : 'box-none', press = () => { if (!g.takeShown()) g.act(); };
   return (
     <View pointerEvents={touch} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
       <View pointerEvents="none" style={{ position: 'absolute', left: tx - u(1.5), top: at.below ? y : y - tail, width: u(3), height: tail, borderRadius: u(2), backgroundColor: SEEN_TONE[m.seen], opacity: box.w ? 1 : 0 }} />
       <View pointerEvents={touch} {...rightClick(() => g.tap(at.x, at.y, 'interact'))} onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; if (Math.abs(w - box.w) > 0.5 || Math.abs(h - box.h) > 0.5) setBox({ w, h }); }}
         style={[{ position: 'absolute', left: x - box.w / 2, top: at.below ? y + tail : y - tail - box.h, maxWidth: Math.min(width - edge * 2, u(330)), opacity: box.w ? 1 : 0 }, Platform.OS === 'web' ? ({ width: 'max-content' } as never) : null]}>
-        <Animated.View key={m.id} style={pop()}><MarkPill m={m} onPress={() => g.act()} /></Animated.View>
+        <MarkRow m={m} onPress={press} />
       </View>
     </View>
   );

@@ -169,23 +169,38 @@ export function outside(poly: XY[], pt: XY): number {
   return inside ? 0 : best;
 }
 
+/** How far (px) `pt` is outside an object's outline: 0 on it, Infinity far off. */
+function offBy(v: View, o: HitObj, pt: XY): number {
+  const q = project(v, o.parts[0][0]), far = v.tw * 6;
+  if (Math.abs(q.x - pt.x) > far || Math.abs(q.y - pt.y) > far) return Infinity;
+  let d = Infinity;
+  for (const poly of hulls(v, o)) d = Math.min(d, outside(poly, pt));
+  // The drawn edge decides where there is one; it is only traced for things the pointer is near.
+  if (o.whole && dollhouse() && d < v.tw * 0.5) { d = Infinity; for (const poly of silhouette(v, o)) d = Math.min(d, outside(poly, pt)); }
+  return d;
+}
 /** The object drawn under screen point `pt`: the front-most one whose outline holds it, or failing that the closest
  *  outline within `pad` px (a finger is wider than a ladder rail). Null over nothing usable. */
 export function objectAt(v: View, objs: HitObj[], pt: XY, pad: number): HitObj | null {
-  let inHit: HitObj | null = null, near: HitObj | null = null, nearD = pad;
-  const far = v.tw * 6;
-  for (const o of objs) {
-    // Far off screen: not worth outlining.
-    const q = project(v, o.parts[0][0]);
-    if (Math.abs(q.x - pt.x) > far || Math.abs(q.y - pt.y) > far) continue;
-    let d = Infinity;
-    for (const poly of hulls(v, o)) d = Math.min(d, outside(poly, pt));
-    // The drawn edge decides where there is one; it is only traced for things the pointer is near.
-    if (o.whole && dollhouse() && d < v.tw * 0.5) { d = Infinity; for (const poly of silhouette(v, o)) d = Math.min(d, outside(poly, pt)); }
-    if (d === 0) { if (!inHit || o.depth > inHit.depth) inHit = o; }
-    else if (d <= nearD) { nearD = d; near = o; }
-  }
-  return inHit ?? near;
+  return objectsAt(v, objs, pt, pad)[0]?.o ?? null;
+}
+
+/** Every object drawn under `pt` (within `pad` px of its outline), front-most first; one hit squarely (`d` 0) beats a near miss. */
+export function objectsAt(v: View, objs: HitObj[], pt: XY, pad: number): { o: HitObj; d: number }[] {
+  const out: { o: HitObj; d: number }[] = [];
+  for (const o of objs) { const d = offBy(v, o, pt); if (d <= pad) out.push({ o, d }); }
+  return out.sort((a, b) => a.d - b.d || b.o.depth - a.o.depth);
+}
+/** How far (cells) ground point `c` is from what an object stands on: 0 on it. A cable is its mast. */
+export function groundGap(o: HitObj, c: XY): number {
+  const xs = o.parts[0].map((q) => q.x), ys = o.parts[0].map((q) => q.y);
+  return Math.hypot(Math.max(Math.min(...xs) - c.x, 0, c.x - Math.max(...xs)), Math.max(Math.min(...ys) - c.y, 0, c.y - Math.max(...ys)));
+}
+/** How far (px) `pt` is outside somebody drawn with their feet at `feet`: 0 on them. A figure is about 28 px
+ *  tall and 12 wide at 64 px a cell; `scale`: the zoom, 1 there. */
+export function offBody(feet: XY, pt: XY, scale: number): number {
+  const y = Math.max(feet.y - 23 * scale, Math.min(feet.y - 5 * scale, pt.y));
+  return Math.max(0, Math.hypot(feet.x - pt.x, y - pt.y) - 6 * scale);
 }
 
 /** Does spot option `x` (sim.ts spotsNear) belong to object `ref`? Its flow holds only those. */

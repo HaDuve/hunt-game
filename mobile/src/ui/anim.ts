@@ -20,6 +20,8 @@ export const fadeIn = (ms = 200, delay = 0) => run({ from: { opacity: 0 }, to: {
 export const slideIn = run({ from: { opacity: 0, transform: [{ translateY: -8 }, { scale: 0.97 }] }, to: { opacity: 1, transform: [{ translateY: 0 }, { scale: 1 }] } }, 250, { ease: 'ease-out' });
 export const rise = (ms = 200) => run({ from: { opacity: 0, transform: [{ translateY: 8 }] }, to: { opacity: 1, transform: [{ translateY: 0 }] } }, ms, { ease: 'ease-out' });
 export const pop = (delay = 0) => run({ from: { opacity: 0, transform: [{ scale: 0.6 }] }, to: { opacity: 1, transform: [{ scale: 1 }] } }, 220, { delay, ease: EASE_OUT_BACK });
+/** The chat pill closing into its circle: from wide to round. */
+export const shrinkIn = run({ from: { opacity: 0.4, transform: [{ scaleX: 2.6 }, { scaleY: 1.2 }] }, to: { opacity: 1, transform: [{ scaleX: 1 }, { scaleY: 1 }] } }, 260, { ease: EASE_SNAP });
 export const popChip = run({ '0%': { transform: [{ scale: 0.6 }] }, '70%': { transform: [{ scale: 1.12 }] }, '100%': { transform: [{ scale: 1 }] } }, 500);
 export const bin = (delay = 0) => run({ from: { opacity: 0, transform: [{ translateY: 16 }] }, to: { opacity: 1, transform: [{ translateY: 0 }] } }, 550, { delay, ease: EASE_SNAP });
 export const binShort = (delay = 0) => run({ from: { opacity: 0, transform: [{ translateY: 16 }] }, to: { opacity: 1, transform: [{ translateY: 0 }] } }, 500, { delay, ease: EASE_SNAP });
