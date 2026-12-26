@@ -2,61 +2,39 @@
 // earned, the level-up screen with your build (decision 171), and the crew's jobs in the log.
 import { CAT } from '../../../src/survival/names';
 import { DOLL_FX, LevelBurst, LevelCoin, MarqueeRim, porthole, stickerText } from './dollhouseFx';
-import { useEffect, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { CONTRACTS, RARITY, ROMAN, isUnique, SET_AT, SKILLS, SKILL_KEYS, TAGS, contractText, luck, offerRank, offerText, setTier, skillMax, skillOffer, skillRank, tagCount, type Rarity, type SkillKey, type Tag } from '../../../src/survival/rpg';
 import { useGame, useGameObj } from './useGame';
 import { foot } from './readouts';
-import { A, DOLL, DP, font, glass, grad, keycap, mix, panel, shadow, r, RAW, T, tabular, TOUCH, type, u, wellBox } from './theme';
+import { A, DOLL, DP, font, fsz, glass, grad, keycap, mix, panel, shadow, r, RAW, T, tabular, TOUCH, type, u, wellBox, word } from './theme';
 import { Icon, IconText } from './Icon';
 import { Btn, CloseBtn, Pips, Section, SheetHead } from './kit';
-import { FocusLevel, Press, nav } from './focus';
+import { FocusLevel, Press } from './focus';
 import { fadeIn, flashAt, flipIn, kick, lvlNum, lvlRays, lvlRing, neonOn, neonPulse, popChip, popFloat, reelSpin, spark, xpFill } from './anim';
 import { LEVEL_BURST_MS, LEVEL_NEXT_MS, LEVEL_REEL_STOPS, LEVEL_SPIN_MS } from '../game/game';
 
 const popFloatIn = fadeIn(160);
-import { Info, useHint } from './hint';
+import { Info } from './hint';
 import { Fill, well } from './hudLook';
-import { CUE_MS, type Pop } from '../game/game';
-import { cueClear } from '../game/pill';
+import { POP_MS, type Pop } from '../game/game';
 import { num, t } from '../../../src/survival/i18n';
 
 /** Common, rare, epic, legendary: the game's ink, cyan, magenta and amber. */
 export const RARITY_TONE = [T.ink2, T.cyan, T.magenta, T.amber] as const;
-const POP_TONE: Record<Pop['tone'], string> = { xp: T.ink, good: T.mint, gold: T.amber, rare: T.cyan, epic: T.magenta, need: T.cyan, bad: T.danger };
+export const POP_TONE: Record<Pop['tone'], string> = { xp: T.ink, good: T.mint, gold: T.amber, rare: T.cyan, epic: T.magenta, need: T.cyan, bad: T.danger };
 
-/** A boxed cue's height (a big one can take two lines), and how far any pop drifts up as it fades (anim.ts popFloat), in design points. */
-const CUE_H = 26, BIG_H = 52, RISE = 34;
-/** The top of each pop (screen points), kept clear of the pill on the city, which comes, goes and moves by itself (hacking audit, 10). */
-function useCueTops(pops: readonly Pop[]): number[] {
-  const g = useGameObj(), [tops, setTops] = useState<number[]>([]);
-  useEffect(() => {
-    if (!pops.length) return;
-    let raf = 0, was = '';
-    const tick = () => {
-      raf = requestAnimationFrame(tick);
-      const w = u(180), out = pops.map((p) => (p.ms ? cueClear({ x: p.x - w / 2, y: p.y, w, h: u(p.big ? BIG_H : CUE_H) }, g.view.pill ?? null, g.view.top, u(RISE)) : p.y)), key = out.map(Math.round).join();
-      if (key !== was) { was = key; setTops(out); }
-    };
-    tick();
-    return () => cancelAnimationFrame(raf);
-  }, [g, pops]);
-  return tops;
-}
-/** Numbers and words that float up from where they were earned. Never takes a touch. */
+/** Numbers that float up from where they were earned. Never takes a touch. Words stand in the lane (Effects.tsx). */
 export function Pops() {
   const pops = useGame((g) => (g.started && !g.flags.ending ? g.pops : []));
-  const reduced = useReducedMotion(), tops = useCueTops(pops);
+  const reduced = useReducedMotion();
   if (!pops.length) return null;
   return (
     <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}>
-      {pops.map((p, i) => (
-        <Animated.View key={p.id} style={[{ position: 'absolute', left: p.x - u(90), top: tops[i] ?? p.y, width: u(180), alignItems: 'center' }, reduced ? null : popFloat(p.ms ?? (p.big ? 1500 : 1100))]}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(4), paddingHorizontal: u(p.big ? 9 : 0), paddingVertical: u(p.big ? 3 : 0), borderRadius: u(r.sm), backgroundColor: p.big ? A.void(0.72) : 'transparent', borderWidth: p.big ? 1 : 0, borderColor: `${POP_TONE[p.tone]}${p.ms === CUE_MS.big ? '' : '88'}`, boxShadow: p.ms === CUE_MS.big ? `0 0 12px ${POP_TONE[p.tone]}88` : undefined } as never}>
-            {p.icon ? <Icon e={p.icon} size={p.big ? 'sm' : 'sm'} color={POP_TONE[p.tone]} /> : null}
-            <Text style={[type.num(p.big ? 'base' : 'lg', '900'), { color: POP_TONE[p.tone], letterSpacing: u(p.big ? 1 : 0), textShadowColor: A.black(0.9), textShadowRadius: u(5), textShadowOffset: { width: 0, height: u(1) } }]}>{p.text}</Text>
-          </View>
+      {pops.map((p) => (
+        <Animated.View key={p.id} style={[{ position: 'absolute', left: p.x - u(90), top: p.y, width: u(180), flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: u(4) }, reduced ? null : popFloat(POP_MS)]}>
+          {p.icon ? <Icon e={p.icon} size="sm" color={POP_TONE[p.tone]} /> : null}
+          <Text style={[type.num('lg', '900'), { color: POP_TONE[p.tone], textShadowColor: A.black(0.9), textShadowRadius: u(5), textShadowOffset: { width: 0, height: u(1) } }]}>{p.text}</Text>
         </Animated.View>
       ))}
     </View>
@@ -139,13 +117,13 @@ export function LevelUp({ maxWidth, maxHeight }: { maxWidth: number; maxHeight?:
           </>}
           {DOLL_FX ? (
             <LevelCoin hit={hit} wide={l.bonus}>
-              <Text style={[type.display(l.bonus ? 'xxl' : 'big'), tabular, stickerText(l.bonus ? 40 : 72, T.ink)]}>{l.bonus ? 'BONUS' : String(l.level)}</Text>
+              <Text style={[type.display(l.bonus ? 'xxl' : 'big'), tabular, stickerText(l.bonus ? 40 : 72, T.ink)]}>{l.bonus ? t('BONUS') : String(l.level)}</Text>
               <Text style={[type.tele('md', T.ink), { position: 'absolute', bottom: u(-46), width: u(320), textAlign: 'center', fontSize: u(26) }, stickerText(26, T.amber)]}>{l.bonus ? t('CREW JOBS DONE') : t('LEVEL UP')}</Text>
             </LevelCoin>
           ) : (
             <Animated.View style={[{ alignItems: 'center', gap: u(2) }, lvlNum(Math.max(0, hit - 160))]}>
               <Text style={[type.tele('md', T.amber), { letterSpacing: u(6) }]}>{l.bonus ? t('CREW JOBS DONE') : t('LEVEL UP')}</Text>
-              <Text style={[type.display(l.bonus ? 'big' : 'giant'), tabular, { color: T.amber, lineHeight: u(l.bonus ? 72 : 124), textShadowColor: A.amber(0.85), textShadowRadius: u(28), textShadowOffset: { width: 0, height: 0 } }]}>{l.bonus ? 'BONUS' : String(l.level)}</Text>
+              <Text style={[type.display(l.bonus ? 'big' : 'giant'), tabular, { color: T.amber, lineHeight: u(l.bonus ? 72 : 124), textShadowColor: A.amber(0.85), textShadowRadius: u(28), textShadowOffset: { width: 0, height: 0 } }]}>{l.bonus ? t('BONUS') : String(l.level)}</Text>
             </Animated.View>
           )}
           <View style={{ width: u(220), height: u(DOLL_FX ? 14 : 8), marginTop: u(DOLL_FX ? 46 : 14), borderRadius: u(DOLL_FX ? 7 : 4), backgroundColor: T.well, overflow: 'hidden', borderWidth: 1, borderColor: `${T.amber}55` }}>
@@ -165,19 +143,11 @@ export function LevelUp({ maxWidth, maxHeight }: { maxWidth: number; maxHeight?:
         <ScrollView style={{ width: '100%', maxWidth: u(maxWidth), maxHeight: maxHeight ? u(maxHeight) : undefined, flexGrow: 0 }} contentContainerStyle={{ flexGrow: 0 }} showsVerticalScrollIndicator={false}>
         <View style={[panel, { width: '100%', padding: u(14), gap: u(12), overflow: 'hidden', borderColor: DOLL ? DP.ink : `${T.amber}55` }]}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(12) }}>
-            <Animated.View style={[{ width: u(52), height: u(52), borderRadius: u(26), alignItems: 'center', justifyContent: 'center', backgroundColor: `${T.amber}1f`, borderWidth: 2, borderColor: T.amber, boxShadow: `0 0 22px ${A.amber(0.45)}` } as never, reduced ? null : lvlNum(0)]}>
-              {l.bonus ? <Icon e="star" size="xl" color={T.amber} /> : <Text style={[type.display('xxl'), tabular, { color: T.amber }]}>{String(l.level)}</Text>}
+            <Animated.View accessible accessibilityLabel={title} style={[{ width: u(44), height: u(44), borderRadius: u(22), alignItems: 'center', justifyContent: 'center', backgroundColor: `${T.amber}1f`, borderWidth: 2, borderColor: T.amber } as never, reduced ? null : lvlNum(0)]}>
+              {l.bonus ? <Icon e="star" size="lg" color={T.amber} /> : <Text style={[type.display('xl'), tabular, { color: T.amber }]}>{String(l.level)}</Text>}
             </Animated.View>
-            <View style={{ flex: 1, gap: u(3), minWidth: 0 }}>
-              <Text style={[type.tele('xs', T.amber), { letterSpacing: u(2) }]}>{l.bonus ? t('CREW JOBS DONE') : t('LEVEL UP')}</Text>
-              <Text numberOfLines={1} style={type.title('xl')}>{t('{0}: pick an {1}', title, CAT.skill.one)}</Text>
-            </View>
-            {l.left ? (
-              <View accessible accessibilityLabel={t('{0} more level-up{1} waiting', l.left, l.left === 1 ? '' : 's')} style={{ height: u(26), paddingHorizontal: u(9), borderRadius: r.pill, flexDirection: 'row', alignItems: 'center', gap: u(5), backgroundColor: `${T.coral}22`, borderWidth: 1, borderColor: `${T.coral}88` }}>
-                <Text style={type.tele('micro', T.coral)}>{t('NEXT')}</Text>
-                <Pips n={Math.min(5, l.left)} of={Math.min(5, l.left)} color={T.coral} size={7} gap={3} square />
-              </View>
-            ) : null}
+            <Text accessibilityRole="header" numberOfLines={1} style={[type.title('xl'), { flex: 1 }]}>{t('Pick an {0}', CAT.skill.one)}</Text>
+            {l.left ? <Text numberOfLines={1} style={font('md', '700', { color: T.muted })}>{t('{0} more after this', l.left)}</Text> : null}
           </View>
           <View style={{ flexDirection: 'row', justifyContent: 'center', gap: u(18), paddingVertical: u(6) }}>
             {l.cards.map((c, i) => spin ? (
@@ -192,6 +162,7 @@ export function LevelUp({ maxWidth, maxHeight }: { maxWidth: number; maxHeight?:
               <Press accessibilityRole="button" accessibilityLabel={t('Stop the reels')} autoFocus noRing sound="none" onPress={() => g.skipLevelBurst()} style={[fill, { cursor: 'pointer' } as never]} />
             ) : null}
           </View>
+          <PickStrip c={sel ?? null} quiet={spin} onInstall={() => g.takeSkill(l.sel)} />
           <Build preview={sel ? { key: sel.key, rarity: sel.rarity } : undefined} />
         </View>
         </ScrollView>
@@ -255,32 +226,48 @@ const medal = (tone: string, on: boolean, rarity: number) => ({
   boxShadow: `0 0 0 2px ${DP.ink}, ${on || rarity >= 2 ? `0 0 ${on ? 22 : 14}px ${tone}77, ` : ''}0 7px 12px ${A.black(0.4)}, inset 0 3px 0 ${A.white(0.3)}, inset 0 -5px 0 ${A.black(0.28)}`,
 });
 type Card = { key: SkillKey; rarity: Rarity; text: string; held: boolean; lit: number; rank: { from: number; to: number; max: number } };
-/** One of the three picks: just the implant's icon in its rarity's colour (a star badge if it lights a set bonus). The
- *  name, effect, rank and set progress are its hover card. Mouse: hover selects and shows the card, click installs.
- *  Touch: the first tap selects and shows the card, a tap on the selected one installs. Controller: focus selects, Ⓐ installs. */
+/** What the chosen implant does, always in the same place under the three (overlay audit, 3), and the button that installs
+ *  it. Its height never changes, so nothing jumps while you compare. */
+function PickStrip({ c, quiet, onInstall }: { c: Card | null; quiet: boolean; onInstall: () => void }) {
+  const k = c && SKILLS[c.key], tone = c ? RARITY_TONE[c.rarity] : T.muted, tag = k && TAGS[k.tag];
+  const label = k ? t('Install {0}', k.name) : t('Install');
+  const tier = c ? setTier(c.lit) : 0, completes = !!c && !c.held && setTier(c.lit - 1) < tier;
+  const rank = !c ? '' : isUnique(c.key) ? t('One of a kind') : c.rank.to >= c.rank.max ? t('Max rank') : t('Rank {0} of {1}', ROMAN[c.rank.to], ROMAN[c.rank.max]);
+  return (
+    <View style={{ gap: u(10) }}>
+      <View accessibilityLiveRegion="polite" style={[wellBox, { height: u(104), paddingVertical: u(10), paddingHorizontal: u(12), gap: u(3), justifyContent: c ? 'flex-start' : 'center' }]}>
+        {c && k && tag ? <>
+          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: u(8) }}>
+            <Text numberOfLines={1} style={word('lg', '800', { color: T.ink, flexShrink: 1 })}>{k.name}</Text>
+            <Text numberOfLines={1} style={font('sm', '700', { color: tone })}>{RARITY[c.rarity].name}</Text>
+          </View>
+          <Text numberOfLines={2} style={font('md', '600', { color: T.ink, lineHeight: u(18) })}>{c.text}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(5) }}>
+            <Text numberOfLines={1} style={font('sm', '700', { color: T.muted })}>{rank}</Text>
+            <Icon e={completes ? 'star' : tag.icon} size="xs" color={completes ? T.amber : T.muted} style={{ marginLeft: u(6) }} />
+            <Text numberOfLines={1} style={font('sm', '700', { color: completes ? T.amber : T.muted, flexShrink: 1 })}>{completes ? t('Lights {0} {1}', tag.name, tier === 2 ? '★★' : '★') : t('{0} {1} of {2}', tag.name, Math.min(c.lit, SET_AT[1]), SET_AT[1])}</Text>
+          </View>
+        </> : <Text style={font('md', '700', { color: T.muted, textAlign: 'center' })}>{quiet ? '' : t('Tap one to see what it does')}</Text>}
+      </View>
+      <Btn tier="primary" size="lg" sound="none" noFocus disabled={!c} onPress={onInstall} textStyle={label.length > 20 ? { fontSize: fsz('base'), letterSpacing: u(0.4) } : undefined}>{label}</Btn>
+    </View>
+  );
+}
+/** One of the three picks: just the implant's icon in its rarity's colour (a star badge if it lights a set bonus); the strip
+ *  under the three says what it does. Mouse: hover selects, click installs. Touch: a tap selects, the button installs.
+ *  Controller and keyboard: focus selects, Ⓐ installs. */
 function Pick({ c, i, on }: { c: Card; i: number; on: boolean }) {
   const g = useGameObj();
-  const k = SKILLS[c.key], tone = RARITY_TONE[c.rarity], tag = TAGS[k.tag];
-  const tier = setTier(c.lit), completes = !c.held && setTier(c.lit - 1) < tier;
-  const rank = c.rank.to >= c.rank.max ? t('max rank ({0})', ROMAN[c.rank.max]) : t('rank {0} of {1}', ROMAN[c.rank.to], ROMAN[c.rank.max]);
-  const one = isUnique(c.key);
-  // The effect is the card's star line; rank and set progress follow, quieter (the set's bonus text stays in Your build).
-  const tip = { title: k.name, sub: one ? t('{0} · one of a kind', RARITY[c.rarity].name) : RARITY[c.rarity].name, icon: k.icon, tone, lead: c.text, rows: [
-    ...(one ? [] : [['rank', c.held ? t('Up to {0}', rank) : t('New, {0}', rank)]]),
-    [tag.icon, completes ? t('Lights {0} {1}', tag.name, tier === 2 ? '★★' : '★') : t('{0} {1} of {2}', tag.name, Math.min(c.lit, SET_AT[1]), SET_AT[1])],
-  ] as [string, string][] };
-  const h = useHint(tip);
-  const mouse = () => nav.mode === 'mouse' && g.lastPointer !== 'touch';
-  // Off the mouse the selected pick always shows its card: at once under a finger, once the ring rests on it otherwise.
-  useEffect(() => { if (!on || mouse()) return; if (nav.mode === 'controller' || nav.mode === 'keyboard') { h.soon(); return h.hide; } void h.show(); }, [on, c.key]);
+  const k = SKILLS[c.key], tone = RARITY_TONE[c.rarity];
+  const completes = !c.held && setTier(c.lit - 1) < setTier(c.lit);
   const size = 76;
   return (
-    <View ref={h.ref as never} collapsable={false}>
+    <View>
       {c.rarity >= 2 ? <Neon tone={tone} size={size} legendary={c.rarity >= 3} /> : null}
       <Press accessibilityRole="button" accessibilityLabel={`${RARITY[c.rarity].name} ${k.name}: ${c.text}`} sound="none" autoFocus={on} noRing
         onFocusPad={() => g.selectSkill(i)}
-        onHoverIn={() => { g.selectSkill(i); h.hoverIn(); }} onHoverOut={() => h.hoverOut()}
-        onPress={() => { if (on || mouse()) { h.hide(); g.takeSkill(i); } else g.selectSkill(i); }}
+        onHoverIn={() => g.selectSkill(i)}
+        padPress={() => g.takeSkill(i)} onPress={() => { if (g.touchPicks()) g.selectSkill(i); else g.takeSkill(i); }}
         style={(st) => [{ cursor: 'pointer' } as never, { width: u(size), height: u(size), borderRadius: u(size / 2), alignItems: 'center', justifyContent: 'center', backgroundColor: on ? `${tone}2a` : `${tone}14`, borderWidth: on ? 2.5 : c.rarity ? 1.5 : 1, borderColor: on ? tone : `${tone}${c.rarity ? 'aa' : '66'}`, boxShadow: `0 0 ${on ? 28 : c.rarity >= 2 ? 20 : c.rarity ? 12 : 0}px ${tone}${on ? '99' : '66'}, 0 8px 18px ${A.black(0.4)}`, ...(DOLL ? medal(tone, on, c.rarity) : null), transform: [{ translateY: u(st.pressed ? 1 : on ? -4 : 0) }, { scale: on ? 1.08 : 1 }], transitionProperty: 'transform, box-shadow', transitionDuration: 140 } as never]}>
         <Icon e={k.icon} size="hero" color={tone} />
       </Press>
@@ -342,13 +329,13 @@ export function Build({ preview }: { preview?: { key: SkillKey; rarity: Rarity }
   );
 }
 
-/** Today's crew jobs, at the top of the log. */
+/** Today's crew jobs, on the Today sheet. */
 export function Jobs() {
   const j = useGame((x) => x.s.rpg?.contracts.map((c) => ({ icon: CONTRACTS[c.key].icon, text: contractText(c), have: Math.min(c.have, c.need), need: c.need, done: c.done })) ?? null);
   if (!j?.length) return null;
   return (
-    <View style={{ paddingHorizontal: u(14), paddingBottom: u(6), gap: u(5) }}>
-      <Section>{t('Crew jobs today')}</Section>
+    <View style={{ gap: u(6) }}>
+      <Section>{t('Crew jobs')}</Section>
       {j.map((c, i) => (
         <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: u(8), opacity: c.done ? 0.6 : 1 }}>
           <Icon e={c.done ? 'check' : c.icon} size="sm" color={c.done ? T.mint : T.cyan} />

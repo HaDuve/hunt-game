@@ -7,7 +7,7 @@ import { markOf } from '../../src/survival/flow';
 import type { SimState } from '../../src/survival/sim';
 import type { Joker } from '../../src/survival/jokers';
 import { STEP_GUARD_MS, TRADE_SPIN_MS } from '../src/game/game';
-import { BEAT_MS } from '../src/game/presenter';
+import { HEAD_MS } from '../src/game/presenter';
 import { CHASE_CALM_MS, DEPLOY, LEVEL_BURST_MS, LEVEL_CALM_MS, LEVEL_NEXT_MS, LEVEL_SPIN_MS, MENU_CALM_MS, levelBusy } from '../src/game/game';
 
 /** Several level-ups banked at once: one gain pays one and the next waits out the gap, so skip the wait. */
@@ -152,7 +152,7 @@ describe('rewards on screen', () => {
     gainXp(g.s, levelNeed(1) + 1, g.s.runner.pos);
     clk.advance(50, g);
     expect(g.lvl).toBeNull();
-    expect(g.pops.some((p) => p.text === 'LEVEL 2')).toBe(true);
+    expect(g.lane.lines.some((l) => l.text === 'LEVEL 2')).toBe(true);
     g.s.travel = null;
     g.departFx = null; g.arriveFx = null;
     clk.advance(50, g);
@@ -166,7 +166,7 @@ describe('rewards on screen', () => {
     expect(levelBusy(g.s)).toBe('chat');
     gainXp(g.s, levelNeed(1) + 1, g.s.runner.pos);
     holding(g, clk, 100, chat);
-    expect(g.pops.some((p) => p.text === 'LEVEL 2')).toBe(true);
+    expect(g.lane.lines.some((l) => l.text === 'LEVEL 2')).toBe(true);
     holding(g, clk, 3000, chat);
     expect(g.lvl).toBeNull();
     expect(g.paused()).toBe(false);
@@ -190,9 +190,9 @@ describe('rewards on screen', () => {
     expect(g.s.result).toBeFalsy();
     for (const x of g.s.hunters) x.mode = 'patrol';
     expect(levelBusy(g.s)).toBeNull();
-    clk.advance(BEAT_MS, g);
+    clk.advance(HEAD_MS.lost, g);
     expect(g.lvl).toBeNull(); // the escape card is read to its end first
-    clk.advance(CHASE_CALM_MS - BEAT_MS + 100, g);
+    clk.advance(CHASE_CALM_MS - HEAD_MS.lost + 100, g);
     expect(g.lvl).toMatchObject({ level: 2 });
   });
   it('several level-ups banked in a chat still show one after another once it ends', () => {

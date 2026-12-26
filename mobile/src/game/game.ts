@@ -48,11 +48,12 @@ import { SPOT_TIP, STREET_TIPS, TIPS, TipMemory, TIP_CALM_MS, URGENT, findTip, n
 import { rumble } from './pad';
 import { type Command, type Dir, type InputCtx, InputRouter, STEER, type PadBtn, type PadFrame } from './inputRouter';
 import { BusyQueue } from './busy';
-import { BEAT_MS, Presenter, type PresenterHost } from './presenter';
-export { BUBBLE, CLOSE_SLOW_MS, CUE_MS, HIT_STOP_MS, LADDER_MS, radioToast, type Beat, type Pop } from './presenter';
+import { HEAD_MS, Presenter, type PresenterHost } from './presenter';
+import { placeLabels } from './ringLabels';
+export { BUBBLE, CLOSE_SLOW_MS, HEAD_MS, HIT_STOP_MS, LADDER_MS, POP_MS, radioToast, type Beat, type Pop } from './presenter';
 import { Profile, SAVE_SLOTS, type Controls, type Settings, type SlotInfo, type Store, snapUi } from './profile';
 export { Profile, SAVE_SLOTS, UI_MAX, UI_MIN, UI_STEP, parseSettings, snapUi, startUi, type Controls, type Settings, type SlotInfo, type Store } from './profile';
-export { DAY_CARD_MS, DAY_GOALS, DAY_GOALS_MS, DAY_HEAD_MS, dayCardText, dayGoals, type DayCard } from './dayGoal';
+export { DAY_CARD_MS, DAY_GOALS_MS, DAY_HEAD_MS, contactsOf, dayCardText, dayGoals, type DayCard, type Goal } from './dayGoal';
 import { clearOfCard, type CardBox } from './dayGoal';
 export { STREET_TIPS, TIPS, TIP_CALM_MS, tipFor } from './tips';
 export type { Tip } from './tips';
@@ -77,7 +78,6 @@ export const SPOT_TITLE: Record<string, string> = localize({
   cafeIn: '☕ Café (inside)', laundry: '🧺 Laundromat', library: '📚 Library', shelter: '🛏️ Night shelter',
   ladder: '🪜 Ladder', cable: '🧗 Cable', traffic: '🚗 Parked car', bags: '🧺 Laundry bag', part: '🎭 Your part',
 });
-export { JOKER_SHORT } from '../../../src/survival/jokers';
 
 export type Screen = 'title' | 'slots' | 'intro' | 'brief' | 'deploy' | 'breakout' | 'result' | 'finale' | 'spoils' | 'none';
 /** `seed`: where a new run's seed comes from (the wall clock by default; tests pin it so every run plays the same city). */
@@ -159,8 +159,8 @@ export const LEVEL_SPIN_MS = 2500, LEVEL_REEL_STOPS = [0.62, 0.81, 1] as const;
 export const TRADE_SPIN_MS = 3000, TRADE_TRACE_MS = 700;
 /** How long a waiting level-up holds after a chat or a chase ends, so the screen doesn't slam in on the last line. */
 export const LEVEL_CALM_MS = 1200;
-/** After a chase it waits until the escape card has gone (BEAT_MS). */
-export const CHASE_CALM_MS = BEAT_MS + 200;
+/** After a chase it waits until the escape card has gone (HEAD_MS.lost). */
+export const CHASE_CALM_MS = HEAD_MS.lost + 200;
 /** The controls card's key among the tips already seen. */
 const CONTROLS_SEEN = 'controls';
 /** The beat after a pause menu (map, log, jokers, settings) closes before the next busy state takes the screen. */
@@ -358,7 +358,7 @@ export class Game {
   get radio() { return this.cues.radio; } set radio(v) { this.cues.radio = v; }
   get beat() { return this.cues.beat; } set beat(v) { this.cues.beat = v; }
   /** What the new-day card covers, measured by the UI; null when it is away. The camera keeps you below it, action pills beside it. */
-  dayCardBox: CardBox | null = null;
+  slotBox: CardBox | null = null;
   /** Where hunters with a sign stand on screen, sign, head and body: the action pill never covers them. */
   hunterBoxes() { return drawnHunters.flatMap((h) => h.sign ?? []); }
   /** The "Spotted! Run!" sign is up: it stands under the top bar for SPOT_SIGN_MS. */
@@ -368,6 +368,7 @@ export class Game {
   get fx() { return this.cues.fx; } set fx(v) { this.cues.fx = v; }
   get loccard() { return this.cues.loccard; } set loccard(v) { this.cues.loccard = v; }
   get alertbar() { return this.cues.alertbar; }
+  get lane() { return this.cues.lane; }
   get pops() { return this.cues.pops; } set pops(v) { this.cues.pops = v; }
   flash = 0;
   /** Board classes of the browser build: chased, starving, deploying, ending, end-*, cinebars, menu. */
@@ -457,7 +458,7 @@ export class Game {
     b.register({ kind: 'jack', active: () => !!jackedIn(this.s) || (this.s.ping.warned && this.s.ping.next - this.s.t <= JACK.ping), calmMs: LEVEL_CALM_MS });
     b.register({ kind: 'sleep', active: () => !!this.s.runner.sleep, yieldsTo: ['chase'] });
     b.register({ kind: 'menu', active: () => this.paused() && !this.lvl && !this.trade, calmMs: MENU_CALM_MS });
-    b.register({ kind: 'newday', active: () => !!this.dayCard, want: () => this.dayPending !== null && !this.s.scout, open: (now) => this.cues.openDayCard(now), priority: BUSY_PRIORITY.newday });
+    b.register({ kind: 'newday', active: () => !!this.dayCard, want: () => this.dayPending !== null && !this.s.scout && !this.cues.lane.danger, open: (now) => this.cues.openDayCard(now), priority: BUSY_PRIORITY.newday });
     b.register({ kind: 'trade', active: () => !!this.trade, want: () => !!this.s.trade, open: (now) => this.openTrade(now), calmMs: MENU_CALM_MS, priority: BUSY_PRIORITY.trade });
     b.register({ kind: 'levelup', active: () => !!this.lvl, want: () => (this.s.rpg?.picks ?? 0) > 0, open: (now) => this.openLevelUp(now), priority: BUSY_PRIORITY.levelup });
     b.register({ kind: 'draft', active: () => false, want: () => !!this.s.draft && this.draftShown !== this.s.draft, open: () => { this.draftShown = this.s.draft; this.openJokers(); }, priority: BUSY_PRIORITY.draft });
@@ -481,7 +482,7 @@ export class Game {
     };
   }
   musicFor() { return this.cues.musicFor(); }
-  /** Overlays from the dock pause the game; the speed buttons show ❚❚ while they're open. */
+  /** Overlays pause the game and never change the speed: once they close it runs, or stands paused, as it did before; the speed buttons show ❚❚ while they're open. */
   shownSpeed() { return this.tip || this.paused() ? 0 : this.speed; }
   /** An overlay holds the clock: map, log, jokers, settings or the controls card (a trip draws the map itself, so that one doesn't count then). */
   paused() { return this.settingsOpen || this.controlsOpen || !!this.lvl || !!this.trade || this.leaveAsk || this.logOpen || this.jOpen || (this.mapOpen && !this.s.travel); }
@@ -842,7 +843,7 @@ export class Game {
     this.jSel = this.s.draft ? { kind: 'draft', i: 0 } : this.s.jokers.length ? { kind: 'hand', i: 0 } : null;
     this.emit();
   }
-  closeJokers() { if (!this.jOpen) return; this.jOpen = false; this.jSel = null; if (this.speed === 0) this.speed = 1; this.emit(); }
+  closeJokers() { if (!this.jOpen) return; this.jOpen = false; this.jSel = null; this.emit(); }
   /** The screen has room for a busy screen (a level-up, the joker draft, the new-day card): in a run, on foot, nothing
    *  else mid-beat (a tip, a cut-scene, a trip, the catch). What's going on in the street is the busy queue's part. */
   stageFree() {
@@ -865,7 +866,8 @@ export class Game {
     this.jOpen = false; this.jSel = null; this.mapOpen = false; this.logOpen = false;
     const ms = this.reducedMotion ? 0 : next ? LEVEL_NEXT_MS : LEVEL_BURST_MS;
     this.lvl = { id: this.uid++, ...q, at: now, ms, phase: ms ? 'burst' : 'pick', left: rp.picks - 1 };
-    this.lvlSel = 0;
+    // A finger picks one first and then installs it: nothing is chosen for it, so nothing installs by mistake.
+    this.lvlSel = this.touchPicks() ? -1 : 0;
     sfx.levelUp(next ? 0.6 : 1);
     sfx.buzz(next ? [20, 30, 40] : [25, 35, 25, 35, 40, 60, 110]);
     // Reduced motion has no slot machine: the picks are just there, so an epic drop sounds with the level-up.
@@ -917,6 +919,8 @@ export class Game {
       this.spinTickAt = now + 45 + 190 * Math.pow(e / LEVEL_SPIN_MS, 2);
     }
   }
+  /** On touch an implant takes two steps: pick it, then the button (overlay audit, 3). */
+  touchPicks() { return this.lastPointer === 'touch' && (this.controlMode === 'mouse' || this.controlMode === 'twinstick'); }
   selectSkill(i: number) { if (this.lvl && this.lvlSel !== i) { this.lvlSel = i; sfx.tick(0.8); this.emit(); } }
   /** Take one of the three skills a level-up offers (decision 170). The next banked pick follows at once; after the
    *  last, the run carries on. */
@@ -932,7 +936,6 @@ export class Game {
     if (this.lvl) {
       this.lvl = null;
       if (skillOffer(this.s) && this.levelReady()) this.openLevelUp(this.frameNow, true);
-      else if (this.speed === 0) this.speed = 1;
     }
     this.emit();
   }
@@ -999,7 +1002,6 @@ export class Game {
       if (tier >= 0) { sfx.sfx('confirm'); this.cues.pulseFx(tier >= 3 ? 'gold' : tier >= 1 ? 'joker' : 'good'); } else sfx.sfx('close');
       if (got.got) this.jokerTook = Date.now();
     } else { leaveTrade(this.s); sfx.sfx('close'); }
-    if (this.speed === 0) this.speed = 1;
     this.emit();
   }
   toggleJokers() { if (this.jOpen) this.closeJokers(); else this.openJokers(); }
@@ -1672,7 +1674,7 @@ export class Game {
     const step = { up: 0, down: 0, left: -1, right: 1 }[dir];
     if (this.lvl) {
       const n = skillOffer(this.s)?.length ?? 0;
-      if (n && this.lvl.phase === 'pick' && (dir === 'left' || dir === 'right')) this.selectSkill((this.lvlSel + Math.sign(step) + n) % n);
+      if (n && this.lvl.phase === 'pick' && (dir === 'left' || dir === 'right')) this.selectSkill(this.lvlSel < 0 ? (step > 0 ? 0 : n - 1) : (this.lvlSel + Math.sign(step) + n) % n);
       return;
     }
     if (this.trade) {
@@ -2454,7 +2456,6 @@ export class Game {
       for (const k of all ? Object.keys(STREET_TIPS) : [this.tip.key]) this.profile.seeStreetTip(k);
       if (all && !bare(this.s)) this.allTipsSeen();
       this.tip = null; this.tipHeld = false;
-      if (this.speed === 0) this.speed = 1;
       this.emit();
       return;
     }
@@ -2465,7 +2466,6 @@ export class Game {
     this.tip = null;
     this.lastTipAt = this.clk.now();
     this.nextTipCheck = this.lastTipAt + 1200;
-    if (this.speed === 0) this.speed = 1;
     this.emit();
   }
   /** "Skip all tips" in the normal game means the acting tips too. */
@@ -2689,7 +2689,7 @@ export class Game {
     this.cues.updateToasts(now);
     this.dt = dtMs;
     // The HUD follows the clock and needs at 15 Hz; anything event-like (a toast, tip, card, overlay) shows the same frame.
-    const sig = `${this.screen}|${this.tip?.key}|${this.pops.length ? this.pops[this.pops.length - 1].id : 0}|${this.beat?.id}|${this.dayCard?.id}|${this.radio?.id}|${this.fx?.id}|${this.loccard?.id}|${this.alertbar}|${this.flash}|${this.jOpen}|${this.lvl?.id}${this.lvl?.phase}|${this.trade?.id}${this.trade?.phase}|${this.mapOpen}|${this.logOpen}${this.logView}|${this.settingsOpen}|${this.controlsOpen}|${this.markSig}|${Object.values(this.flags).join()}|${s.runner.queue.length}`;
+    const sig = `${this.screen}|${this.tip?.key}|${this.pops.length ? this.pops[this.pops.length - 1].id : 0}|${this.lane.lines.map((l) => `${l.id}x${l.n}`).join()}|${this.beat?.id}|${this.dayCard?.id}|${this.radio?.id}|${this.fx?.id}|${this.loccard?.id}|${this.alertbar}|${this.flash}|${this.jOpen}|${this.lvl?.id}${this.lvl?.phase}|${this.trade?.id}${this.trade?.phase}|${this.mapOpen}|${this.logOpen}${this.logView}|${this.settingsOpen}|${this.controlsOpen}|${this.markSig}|${Object.values(this.flags).join()}|${s.runner.queue.length}`;
     if (sig !== this.uiSig || now - this.lastEmit >= 66) { this.uiSig = sig; this.lastEmit = now; this.emit(); }
     return true;
   }
@@ -2704,7 +2704,7 @@ export class Game {
     const view = this.view, s = this.s, b = this.base;
     b.tw = this.tw(now);
     view.top = this.layout.top; view.bottom = this.layout.bottom;
-    const want = clearOfCard((view.top + view.bottom) / 2 + b.tw * 0.18, this.dayCardBox?.bottom ?? 0, b.tw, view.bottom);
+    const want = clearOfCard((view.top + view.bottom) / 2 + b.tw * 0.18, this.dayCard ? this.slotBox?.bottom ?? 0 : 0, b.tw, view.bottom);
     b.cy = b.cy ? b.cy + (want - b.cy) * (this.camCut() ? 1 : Math.min(1, dtMs / 200)) : want;
     // While leaving, the camera stays where you set off: the departure shot pulls back from there, not from where you'll arrive.
     const leaving = s.travel && (this.departFx || this.departSeen !== s.travel);
@@ -2781,7 +2781,7 @@ export class Game {
       view.cy = lerp(b.cy, (view.top + view.bottom) / 2, z);
       return;
     }
-    // 📡 overview: the whole district fits between the top of the screen and the card at the bottom.
+    // 📡 overview: the whole district, from one screen edge to the other, between the top of the screen and the card at the bottom.
     const o = this.overview, e = o ? ease(Math.min(1, (now - o.t0) / OVERVIEW_MS)) : 0, f = o ? (o.phase === 'in' ? 1 - e : e) : 0;
     if (f > 0) {
       const g = grid(s), top = 12 + this.insetTop, bottom = view.h - this.overviewCard;
@@ -2828,22 +2828,33 @@ export class Game {
     const view = this.view, s = this.s;
     ctx.save();
     ctx.globalAlpha = a;
-    const ring = (p: { x: number; y: number }, color: string, label: string, i: number) => this.ring(ctx, p, color, label, i, now, a);
-    this.signalRings(ctx, now, a);
+    const rings: { x: number; y: number; color: string; label: string; size: number }[] = [];
+    const ring = (p: { x: number; y: number }, color: string, label: string, size = 1) => { rings.push({ x: p.x, y: p.y, color, label, size }); };
+    const signals = this.signalRings(ctx, a);
     // Where you're headed: the same gold ring in every zoom-out (decision 138), and your friend if they're not at your side.
     const e = gpsGoal(s);
     if (e) {
       const ec = tileToCell(e.at), host = e.npc !== null ? s.npcs[e.npc] : null;
-      ring(toScreen(view, ec.x, ec.y), GPS, `${goalIcon(e)} ${e.lift !== undefined ? `→ ${CITY[e.lift].name}` : e.npc === null ? t('SAFEHOUSE') : (host ? t('{0}\'s place', host.name) : t('Their place'))}`.toUpperCase(), 7);
-      if (host && dist(host.pos, s.runner.pos) > 12) { const hc = tileToCell(host.pos); this.ring(ctx, toScreen(view, hc.x, hc.y), GPS, (host.name ?? '').toUpperCase(), 8, now, a * 0.8, 0.7); }
+      ring(toScreen(view, ec.x, ec.y), GPS, `${goalIcon(e)} ${e.lift !== undefined ? `→ ${CITY[e.lift].name}` : e.npc === null ? t('SAFEHOUSE') : (host ? t('{0}\'s place', host.name) : t('Their place'))}`.toUpperCase());
+      if (host && dist(host.pos, s.runner.pos) > 12) { const hc = tileToCell(host.pos); ring(toScreen(view, hc.x, hc.y), GPS, (host.name ?? '').toUpperCase(), 0.7); }
     }
-    if (o.kind === 'radio') { this.radarRings(ctx, now, a); ctx.restore(); return; }
-    if (revealing(s)) huntersHere(s).forEach((h, i) => {
+    if (o.kind === 'radio') {
+      rings.forEach((q, i) => this.ring(ctx, q, q.color, q.label, i + 7, now, a, q.size));
+      for (const q of signals) this.ringLabel(ctx, { x: q.x, y: q.y - q.R - 9 }, t('SHARD SIGNAL'), NEON.cyan, a);
+      this.radarRings(ctx, now, a); ctx.restore(); return;
+    }
+    // Names only: what they are doing is on the card, in numbers.
+    if (revealing(s)) for (const h of huntersHere(s)) {
       const c = tileToCell(h.pos);
-      ring(toScreen(view, c.x, c.y), h.nemesis ? '#ff3bd4' : '#ff3b4f', h.mode === 'chase' ? t('{0} · CHASING', h.name) : h.mode === 'investigate' ? t('{0} · searching', h.name) : h.name, i);
-    });
+      ring(toScreen(view, c.x, c.y), h.nemesis ? '#ff3bd4' : '#ff3b4f', h.name);
+    }
     const rc = tileToCell(s.runner.pos);
-    ring(toScreen(view, rc.x, rc.y), '#3ddc84', t('YOU'), 99);
+    ring(toScreen(view, rc.x, rc.y), '#3ddc84', t('YOU'));
+    // You last, so nothing lies over you; your name gets its place first, the others make room.
+    rings.forEach((q, i) => this.ring(ctx, q, q.color, '', i, now, a, q.size));
+    const named = [...[...rings].reverse().map((q) => ({ ...q, y: q.y - 6, R: 20 * q.size })), ...signals.map((q) => ({ ...q, label: t('SHARD SIGNAL'), color: NEON.cyan as string }))].map((q) => ({ ...q, w: q.label.length * 8 + 6 }));
+    const at = placeLabels(named, view.w);
+    for (let i = named.length - 1; i >= 0; i--) if (named[i].label) this.ringLabel(ctx, at[i], named[i].label, named[i].color, a);
     ctx.restore();
   }
   /** The radar view: a ring on you and on every hunter in the frame. Only you, elites, the boss and your nemesis are named, and a
@@ -2874,22 +2885,23 @@ export class Game {
     ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(8,10,18,0.85)'; ctx.strokeText(label, p.x, y - R - 6);
     ctx.fillStyle = color; ctx.fillText(label, p.x, y - R - 6);
   }
-  /** Every shard signal in this district, outlined at its true size, so a zoom-out never loses it. */
-  private signalRings(ctx: CanvasRenderingContext2D, now: number, a: number) {
+  private ringLabel(ctx: CanvasRenderingContext2D, p: { x: number; y: number }, label: string, color: string, a: number) {
+    ctx.globalAlpha = a; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    if (dollhouse()) { shots.ringName(ctx, p.x, p.y, label, color); return; }
+    ctx.font = '800 11px system-ui, -apple-system, sans-serif';
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(8,10,18,0.85)'; ctx.strokeText(label, p.x, p.y);
+    ctx.fillStyle = color; ctx.fillText(label, p.x, p.y);
+  }
+  /** Every shard signal in this district, outlined at its true size, so a zoom-out never loses it; says where, for its name. */
+  private signalRings(ctx: CanvasRenderingContext2D, a: number): { x: number; y: number; R: number }[] {
     const s = this.s, view = this.view;
-    for (const c of s.clues) if (c.d === s.d && c.known) {
+    return s.clues.filter((c) => c.d === s.d && c.known).map((c) => {
       const h = tileToCell(c.hint), p = toScreen(view, h.x, h.y), R = c.r / SCALE;
-      const rx = (R * view.tw) / Math.SQRT2, ry = rx / 2;
-      ctx.globalAlpha = a; ctx.lineWidth = 2.5; ctx.strokeStyle = '#2ee6ff';
-      ctx.beginPath(); ctx.ellipse(p.x, p.y, Math.max(rx, 14), Math.max(ry, 7), 0, 0, Math.PI * 2); ctx.stroke();
-      if (dollhouse()) { float.tag(ctx, p.x, p.y - Math.max(ry, 7) - 4, t('SHARD SIGNAL'), NEON.cyan, 'signal'); continue; }
-      ctx.font = '800 11px system-ui, -apple-system, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-      const label = t('SHARD SIGNAL'), ly = p.y - Math.max(ry, 7) - 6, tw = ctx.measureText(label).width, gs = 13;
-      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(8,10,18,0.85)'; ctx.strokeText(label, p.x + (gs + 3) / 2, ly);
-      ctx.fillStyle = NEON.cyan; ctx.fillText(label, p.x + (gs + 3) / 2, ly);
-      // The signal glyph is the game's own sprite, never the 📶 emoji (#63).
-      drawGlyph(ctx, 'signal', p.x - tw / 2 - 1 - 1, ly - 4, gs, NEON.cyan, 1.8);
-    }
+      const rx = Math.max(14, (R * view.tw) / Math.SQRT2), ry = Math.max(7, rx / 2);
+      ctx.globalAlpha = a; ctx.lineWidth = 2.5; ctx.strokeStyle = NEON.cyan;
+      ctx.beginPath(); ctx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2); ctx.stroke();
+      return { ...p, R: ry };
+    });
   }
   /** Draws the world plus the spotlight and target lock, onto any 2D context. */
   draw(ctx: CanvasRenderingContext2D, now: number) {
@@ -2943,7 +2955,7 @@ export class Game {
     ctx.save();
     const marks = Math.min(1, Math.max(0, (k - 0.25) / 0.15)) * (1 - Math.max(0, (k - 0.85) / 0.15));
     if (marks > 0) {
-      this.signalRings(ctx, now, marks);
+      for (const q of this.signalRings(ctx, marks)) this.ringLabel(ctx, { x: q.x, y: q.y - q.R - 9 }, t('SHARD SIGNAL'), NEON.cyan, marks);
       const at = tileToCell(this.s.runner.pos);
       this.ring(ctx, toScreen(view, at.x, at.y), '#3ddc84', '', 99, now, marks);
     }
@@ -2962,7 +2974,7 @@ export class Game {
     // Where you set off from, and the shard signals here, stay marked until the fade (playtest feedback).
     const marks = Math.min(1, k / 0.15) * (1 - Math.min(1, Math.max(0, (k - 0.6) / 0.15)));
     if (marks > 0) {
-      this.signalRings(ctx, now, marks);
+      for (const q of this.signalRings(ctx, marks)) this.ringLabel(ctx, { x: q.x, y: q.y - q.R - 9 }, t('SHARD SIGNAL'), NEON.cyan, marks);
       const at = this.s.travel ? tileToCell(this.s.travel.at) : tileToCell(this.s.runner.pos);
       this.ring(ctx, toScreen(view, at.x, at.y), '#3ddc84', t('YOU'), 99, now, marks);
       ctx.globalAlpha = 1;

@@ -1,5 +1,5 @@
 // The backdoor's sign on the city map sits on the backdoor itself (owner, Dec 2026), not always in the plan's top-left
-// corner; and the "Crowded" eye glyph is gone from the plans, its meaning kept in words on the district card.
+// corner; and a district's tags are the few that change how you play.
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -58,13 +58,11 @@ describe('backdoor sign on the city map', () => {
 });
 
 describe('district tags', () => {
-  it('no eye glyph on the map plans; "Crowded" is said in words on the district card', async () => {
-    const src = readFileSync(join(__dirname, '../src/ui/CityPlan.tsx'), 'utf8');
-    const set = src.match(/const MAP_TAGS = new Set\(\[([^\]]*)\]\)/)![1];
-    expect(set).not.toContain("'eye'");
+  it('only what changes how you play is a tag (dark, lit, patrols), on the plan and in words on the district card', async () => {
     const { CITY, districtTags } = await import('../../src/survival/city');
     const { districtCard } = await import('../src/ui/MapHotspots');
     for (const d of CITY) {
+      for (const t of districtTags(d)) expect(['blackout', 'bulb', 'shield']).toContain(t.icon);
       const card = districtCard(d.id, {}), rows = typeof card === 'string' ? [] : card.rows ?? [];
       for (const t of districtTags(d)) expect(rows, `${d.name}: ${t.label}`).toContainEqual([t.icon, t.label]);
     }

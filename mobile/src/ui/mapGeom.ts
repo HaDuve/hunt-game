@@ -176,6 +176,16 @@ export function pressFraction(e: unknown, rect: Rect, web: boolean): { x: number
   return { x: 0.5, y: 0.5 };
 }
 
+/** The in-run map's drawing (overlay audit, 7): cropped to the rows and columns this run has, as large as a boxW×boxH box
+ *  allows (design points). `W`×`H` is the plan's viewBox, `w`×`h` its size on screen. Past 1.2 the plans grow within the
+ *  drawing and the labels stay as they are. */
+export function cityFrame(boxW: number, boxH: number): { W: number; H: number; w: number; h: number } {
+  const cw = CITY_SHAPE.cols * (PLAN_W() + GAP_X), ch = CITY_SHAPE.rows * (PLAN_H() + GAP_Y);
+  const z = Math.max(0.1, Math.min(boxW / (cw + 12), boxH / (ch + 28))), m = Math.max(1, Math.min(1.3, z / 1.2)), k = Math.min(boxW / (cw * m + 12), boxH / (ch * m + 28));
+  const W = cw * m + 12, H = ch * m + 28;
+  return { W, H, w: Math.floor(W * k), h: Math.floor(H * k) };
+}
+
 /** What the controls cover on the map before the drop, in screen pixels: the bar on top, the button below and, when they
  *  stand at the sides instead (a wide window), the back button on the left and the button on the right. */
 export type DropRoom = { top: number; bottom: number; left: number; right: number; edge: { top: number; bottom: number } };

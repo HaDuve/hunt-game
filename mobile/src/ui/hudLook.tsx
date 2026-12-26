@@ -16,6 +16,8 @@ import { starPoints, starViews } from './debrief';
 /** Corner sizes, in design points: keys and tiles, small insets. */
 export const HR = { key: r.sm, well: 10 } as const;
 
+/** The inside of a console plate. */
+export const consolePad = () => ({ paddingTop: u(7), paddingBottom: u(8), paddingHorizontal: u(9), gap: u(6) });
 /** The console: the one surface that sits over the moving city. */
 export const plate = (): ViewStyle => ({ ...glass, borderRadius: u(r.md) });
 /** Sunk into the console: tracks, readouts, a locked choice. */

@@ -156,14 +156,10 @@ function BarrierArt({ a, b, kind, W, H }: { a: number; b: number; kind: Barrier;
   );
 }
 
-/** Tags that get a glyph on the plan. "Crowded" (an eye) read as nothing on the map (owner, Dec 2026): it says so in words
- *  on the district's card instead. */
-const MAP_TAGS = new Set(['blackout', 'bulb', 'shield', 'hide']);
-
 /** Where each "how it plays" glyph sits, from the plan's centre (the plan's lower right corner, right to left). */
 export const tagSpots = (id: number, W: number, H: number) => {
   const box = planBox(id, W, H), k = labelScale(W, H);
-  return districtTags(CITY[id]).filter((t) => MAP_TAGS.has(t.icon)).map((t, i) => ({ ...t, x: box.w / 2 - 7 * k - i * 14 * k, y: box.h / 2 - 7 * k, r: 6.4 * k }));
+  return districtTags(CITY[id]).map((t, i) => ({ ...t, x: box.w / 2 - 7 * k - i * 14 * k, y: box.h / 2 - 7 * k, r: 6.4 * k }));
 };
 /** Where a district's name plate sits, from the plan's centre, and its size. */
 export const plateAt = (id: number, W: number, H: number) => {
@@ -230,7 +226,7 @@ export function YouHere({ x, y, tag, tone = T.amber }: { x: number; y: number; t
 /** A district's name plate under its plan, with how it plays as a row of small glyphs (decision 130). `tone` colours
  *  the plate for "you are here" or "you start here". */
 export function DistrictLabel({ id, W, H, tone, ink }: { id: number; W: number; H: number; tone?: string; ink?: string }) {
-  const c = CITY[id], box = planBox(id, W, H), k = labelScale(W, H), tags = districtTags(c).filter((t) => MAP_TAGS.has(t.icon));
+  const c = CITY[id], box = planBox(id, W, H), k = labelScale(W, H), tags = districtTags(c);
   const plate = signTint(tone), iconInk = DOLL ? K.signInk : tone ?? c.color, nameInk = DOLL ? K.signInk : ink ?? T.ink;
   return (
     <G>
@@ -257,6 +253,8 @@ export function DistrictLabel({ id, W, H, tone, ink }: { id: number; W: number; 
   );
 }
 
+/** How strongly the metro line is drawn. */
+const METRO_QUIET = 0.45;
 /** Everything under the labels: outskirts, river, roads, barriers, metro line and the district plans. */
 export const CityArt = memo(function CityArt({ W, H, here, metro, l = 0, t = 0, r = 0, b = 0 }: { W: number; H: number; here: number; metro: string; /** More city past each edge of the map, in map units. */ l?: number; t?: number; r?: number; b?: number }) {
   const all = { x: -l, y: -t, width: W + l + r, height: H + t + b };
@@ -284,15 +282,15 @@ export const CityArt = memo(function CityArt({ W, H, here, metro, l = 0, t = 0, 
       {ROADS.map(([a, b], i) => <Path key={'k' + i} d={roadPath(a, b, W, H)} stroke={K.kerb} strokeOpacity={0.6} strokeWidth={13 * Math.min(1, mapScale(W, H))} fill="none" strokeLinecap="round" />)}
       {ROADS.map(([a, b], i) => <Path key={'a' + i} d={roadPath(a, b, W, H)} stroke={K.road} strokeWidth={10 * Math.min(1, mapScale(W, H))} fill="none" strokeLinecap="round" />)}
       {ROADS.map(([a, b], i) => <Path key={'c' + i} d={roadPath(a, b, W, H)} stroke={K.roadLane} strokeOpacity={0.55} strokeWidth={0.9} strokeDasharray="4 4" fill="none" />)}
-      {/* the metro line: one cyan transit-map stroke with a dark casing, under the plans */}
+      {/* the metro line: one pale transit-map stroke with a dark casing, under the plans; quiet, so your own route is the loud line */}
       <Path d={metro} fill="none" stroke={K.metroCasing} strokeOpacity={0.75} strokeWidth={7} strokeLinecap="round" strokeLinejoin="round" />
-      <Path d={metro} fill="none" stroke={K.metro} strokeWidth={3.6} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d={metro} fill="none" stroke={K.metro} strokeOpacity={METRO_QUIET} strokeWidth={3.6} strokeLinecap="round" strokeLinejoin="round" />
       {BARRIERS.map((x) => <BarrierArt key={`${x.a}-${x.b}`} a={x.a} b={x.b} kind={x.kind} W={W} H={H} />)}
       {CITY.map((c) => { const o = planAt(c.id, W, H), k = mapScale(W, H); return <G key={c.id} transform={`translate(${o.x},${o.y}) scale(${k})`}>{DOLL ? <ToyPlan id={c.id} here={c.id === here} /> : <Plan id={c.id} here={c.id === here} />}</G>; })}
       {/* the line again over the plans, so you can follow it station to station */}
       <Path d={metro} fill="none" stroke={K.metroCasing} strokeOpacity={0.55} strokeWidth={4.6} strokeLinecap="round" strokeLinejoin="round" />
-      <Path d={metro} fill="none" stroke={K.metro} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />
-      {/* stations on top of the plans: the cyan "M" sign as the metro entrances in the streets, so it reads as the metro */}
+      <Path d={metro} fill="none" stroke={K.metro} strokeOpacity={METRO_QUIET} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />
+      {/* stations on top of the plans: the "M" sign as the metro entrances in the streets, so it reads as the metro */}
       {metroStations(W, H).map((p, i) => (
         <G key={'st' + i}>
           <Circle cx={p.x} cy={p.y} r={6.2} fill={K.metroCasing} stroke={K.metro} strokeWidth={1.6} />

@@ -6,12 +6,15 @@ import { Platform, Pressable, ScrollView, Text, View, type GestureResponderEvent
 import Animated from 'react-native-reanimated';
 import { useGame, useGameObj } from './useGame';
 import { FocusLevel, measure, Press } from './focus';
-import { A, DOLL, DP, font, glass, keycap, maxFit, mix, panel, r, T, TOUCH, type, u, uiScale, UI_MAX, UI_MIN, ut, useViewport, wellBox, word } from './theme';
+import { A, DOLL, DP, font, keycap, maxFit, mix, panel, r, T, TOUCH, type, u, uiScale, UI_MAX, UI_MIN, ut, useViewport, wellBox, word } from './theme';
 import { Icon } from './Icon';
-import { Badge, Btn, CloseBtn, Meter, MicroGrid, SheetHead } from './kit';
+import { Hud, Needs } from './Hud';
+import { RewardStrip } from './Rewards';
+import { MarkPill, type MarkView } from './Mark';
+import { consolePad, plate } from './hudLook';
+import { Btn, CloseBtn, MicroGrid, SheetHead } from './kit';
 import { blink, fadeIn, rise } from './anim';
 import * as sfx from '../../../src/survival/audio';
-import { SURVIVE_DAYS } from '../../../src/survival/sim';
 import { snapUi, type Controls } from '../game/game';
 import { ControlsLegend } from './Controls';
 import { touchMode, type ControlMode } from '../game/controlMode';
@@ -256,36 +259,15 @@ const SizeStep = ({ e, label, disabled, onPress, autoFocus }: { e: string; label
   </Press>
 );
 
-/** The preview: a slice of the in-game HUD, a choice tile and a body line, built from the same tokens as the real thing. */
+/** An action as it stands on the street, for the preview. */
+const SAMPLE_PILL = (): MarkView => ({ id: 'sample', icon: 'bin', word: t('Search bin'), gain: t('food'), loss: '', seen: 'neutral', runs: false, going: false, left: 1, progress: null, chat: null, stay: null });
+/** The preview: the real status bar and a real action, at the size you chose (overlay audit, 17). Nothing in it can be pressed. */
 function UiSizeSample() {
   return (
-    <View accessible accessibilityLabel={t('Preview of the interface at this size')} style={{ gap: u(8), padding: u(10), borderRadius: u(r.md), borderWidth: 1, borderColor: T.edge, borderStyle: 'dashed', backgroundColor: A.black(0.25) }}>
-      <View style={[glass, { flexDirection: 'row', alignItems: 'center', gap: u(6), paddingHorizontal: u(8), height: u(40) }]}>
-        <Icon e="sun" size="sm" color={T.amber} />
-        <Text style={type.num('lg', '800')}>13:40</Text>
-        <Text style={[type.tele('micro', T.muted), { letterSpacing: u(0.2) }]}>{`${t('D{0}', 1)}/${SURVIVE_DAYS}`}</Text>
-        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: u(5), minWidth: 0, paddingLeft: u(6), borderLeftWidth: 1, borderLeftColor: T.line }}>
-          <Icon e="oldtown" size="sm" color={T.cyan} />
-          <Text numberOfLines={1} style={font('md', '700', { flexShrink: 1 })}>{t('Old Town')}</Text>
-        </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(2), height: u(27), paddingHorizontal: u(6), borderRadius: r.pill, backgroundColor: T.well, borderWidth: 1, borderColor: T.edge }}>
-          <Icon e="shard" size="xs" color={T.cyan} /><Text style={type.num('md')}>1<Text style={{ color: T.muted }}>/3</Text></Text>
-        </View>
-      </View>
-      <View style={{ flexDirection: 'row', gap: u(8), alignItems: 'center' }}>
-        <View style={{ width: u(86), alignItems: 'center', gap: u(5), borderRadius: u(r.sm), paddingVertical: u(8), paddingHorizontal: u(4), borderWidth: 1, borderColor: T.lineHi, backgroundColor: T.wellHi }}>
-          <View style={{ width: u(30), height: u(30), borderRadius: r.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: `${T.cyan}1a`, borderWidth: 1, borderColor: `${T.cyan}44` }}>
-            <Icon e="bin" size="md" color={T.cyan} />
-          </View>
-          <Text numberOfLines={2} style={font('sm', '600', { textAlign: 'center' })}>{t('Search bin')}</Text>
-        </View>
-        <View style={{ flex: 1, gap: u(6), minWidth: 0 }}>
-          <Text numberOfLines={2} style={type.body('md')}>{t('Stay ordinary and you\'re just another face.')}</Text>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: u(6) }}>
-            <Icon e="water" size="sm" color={T.mint} /><Meter value={70} height={10} />
-            <Badge tone="amber" icon="pause">{t('Paused')}</Badge>
-          </View>
-        </View>
+    <View accessible accessibilityLabel={t('Preview of the interface at this size')} style={{ marginHorizontal: u(-14), padding: u(2), paddingBottom: u(8), borderRadius: u(r.md), backgroundColor: A.black(0.25), overflow: 'hidden' }}>
+      <View pointerEvents="none" aria-hidden importantForAccessibility="no-hide-descendants" style={{ gap: u(10) }}>
+        <View style={[plate(), consolePad()]}><Hud /><Needs /><RewardStrip /></View>
+        <View style={{ alignItems: 'center' }}><MarkPill m={SAMPLE_PILL()} onPress={() => {}} /></View>
       </View>
     </View>
   );

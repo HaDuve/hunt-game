@@ -101,7 +101,7 @@ export function ControlsCard({ insets }: { insets: { top: number; bottom: number
       <FocusLevel.Provider value={2}>
         <Animated.View style={[panel, rise(240), { width: u(Math.min(width - 20, 440)), maxHeight: u(height - insets.top - insets.bottom - 20), overflow: 'hidden', padding: u(16), gap: u(14) }]}>
           {DOLL ? null : <MicroGrid opacity={0.3} />}
-          <SheetHead title={t('Controls')} icon={s.icon} kicker={s.name} paused />
+          <SheetHead title={t('Controls')} icon={s.icon} paused />
           <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ gap: u(12), paddingBottom: u(4) }}>
             <ControlsLegend />
             <Text style={type.body('sm')}>{t('You find this again in Settings.')}</Text>

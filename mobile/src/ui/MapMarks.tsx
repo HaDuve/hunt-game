@@ -75,20 +75,19 @@ const TAG_TEXT: Record<string, string> = localize({
   blackout: 'Few street lamps. At night the dark hides you, and hides them.',
   bulb: 'Bright all night. Easy to see, easy to be seen.',
   shield: 'More hunters walk these streets than anywhere else.',
-  hide: 'Few people about. Nobody to blend in with, and nobody to rat you out.',
 });
 export const MARK_CARD = {
   start: (name: string, time?: string): HintBody => ({ title: t('Start point'), sub: t('You drop into {0}', name), icon: 'pin', tone: T.amber, text: t('Where your run begins: the exact street you step out on when you deploy.'), rows: time ? [['sun', t('Drop time {0}', time)]] : undefined }),
   you: (name: string): HintBody => ({ title: t('You'), sub: t('Hacker position · {0}', name), icon: 'hacker', tone: T.amber, text: t('Where you are right now. The pin’s tip is your exact spot.') }),
-  riding: (to: string): HintBody => ({ title: t('You, on the move'), sub: t('Heading to {0}', to), icon: 'hacker', tone: T.amber, text: t('Where you are on the trip. You step out at the reticle.') }),
-  station: (name: string): HintBody => ({ title: t('Metro station'), sub: name, icon: 'metro', tone: K.metro, text: t('Ride the cyan line to any other district with a station. Quicker than walking the roads.') }),
+  riding: (to: string): HintBody => ({ title: t('You, on the move'), sub: t('Heading to {0}', to), icon: 'hacker', tone: T.amber, text: t('Where you are on the trip. You step out at the gold pin.') }),
+  station: (name: string): HintBody => ({ title: t('Metro station'), sub: name, icon: 'metro', tone: K.metro, text: t('Ride the pale line to any other district with a station. Quicker than walking the roads.') }),
   barrier: (kind: Barrier, a: string, b: string): HintBody => ({ title: BARRIER_CARD[kind].title, sub: t('{0} ⟷ {1}: no way across', a, b), icon: 'fence', tone: T.ink2, text: BARRIER_CARD[kind].text }),
   tag: (icon: string, label: string, name: string): HintBody => ({ title: label, sub: name, icon, tone: icon === 'shield' ? T.danger : T.ink, text: TAG_TEXT[icon] }),
   nemesis: (name: string, who: string): HintBody => ({ title: who, sub: t('Your nemesis · patrols {0}', name), icon: 'skull', tone: T.coral, text: t('The hunter who caught you before starts the run here. They remember how you play.') }),
   friends: (name: string): HintBody => ({ title: t('Friends live here'), sub: name, icon: 'star', tone: T.mint, text: t('Contacts you made on earlier runs. They can hide you, feed you or point the way.') }),
   fresh: (name: string): HintBody => ({ title: t('New district'), sub: name, icon: 'bulb', tone: T.cyan, text: t('You have never run here before. Unlocked for this run.') }),
-  signal: (name: string): HintBody => ({ title: t('Shard signal'), sub: name, icon: 'signal', tone: T.cyan, text: t('A shard is somewhere inside this circle. Sweep it to find it.') }),
-  rumour: (name: string): HintBody => ({ title: t('Shard rumour'), sub: name, icon: 'signal', tone: T.cyan, text: t('Word on the street says there’s a shard in this district. Ask around to narrow it down.') }),
+  signal: (name: string): HintBody => ({ title: t('Shard signal'), sub: name, icon: 'shard', tone: T.cyan, text: t('A shard is somewhere inside this circle. Sweep it to find it.') }),
+  rumour: (name: string): HintBody => ({ title: t('Shard rumour'), sub: name, icon: 'shard', tone: T.cyan, text: t('Word on the street says there’s a shard in this district. Ask around to narrow it down.') }),
   exit: (name: string): HintBody => ({ title: t('Backdoor'), sub: t('The way out · {0}', name), icon: 'door', tone: T.mint, text: t('You have every shard. Reach this door unseen to escape the city.') }),
   rival: (who: string, c: string): HintBody => ({ title: who, sub: t('Other hacker · last ping'), icon: 'ping', tone: c, text: t('Where the corp last pinged them. The mark fades as the ping gets old.') }),
   goal: (icon: string): HintBody => ({ title: t('GPS goal'), sub: { '🚗': t('A lift'), '🏠': t('Safehouse'), '🛋️': t('A couch for the night') }[icon] ?? t('Where you’re headed'), icon, tone: T.amber, text: t('Where your GPS is taking you. Follow the gold trail on the street.') }),
@@ -97,8 +96,8 @@ export const MARK_CARD = {
   to: (name: string): HintBody => ({ title: t('Arrival'), sub: name, icon: 'compass', tone: T.cyan, text: t('Where you’ll step out when the trip ends.') }),
 } as const;
 
-/** The marks every city map shares: metro stations, barriers, each district's "how it plays" glyphs and its name plate. */
-export function baseMarks(W: number, H: number, plate: (id: number) => HintBody, pad = false): MapMark[] {
+/** The marks every city map shares: metro stations, barriers, each district's "how it plays" glyphs and, with a card for it, its name plate. */
+export function baseMarks(W: number, H: number, plate: ((id: number) => HintBody) | null, pad = false): MapMark[] {
   const out: MapMark[] = [];
   const stations = CITY.filter((c) => c.hasSubway);
   metroStations(W, H).forEach((p, i) => out.push({ key: `st${i}`, x: p.x, y: p.y, r: 6.2, label: t('Metro station, {0}', stations[i].name), card: MARK_CARD.station(stations[i].name), d: stations[i].id, pad }));
@@ -106,6 +105,7 @@ export function baseMarks(W: number, H: number, plate: (id: number) => HintBody,
   for (const c of CITY) {
     const o = mapCentre(c.id, W, H);
     for (const tm of tagSpots(c.id, W, H)) out.push({ key: `tg${c.id}${tm.icon}`, x: o.x + tm.x, y: o.y + tm.y, r: tm.r, label: `${c.name}: ${tm.label}`, card: MARK_CARD.tag(tm.icon, tm.label, c.name), d: c.id });
+    if (!plate) continue;
     const pl = plateAt(c.id, W, H);
     out.push({ key: `pl${c.id}`, x: o.x + pl.x, y: o.y + pl.y, w: pl.w, h: pl.h, label: t('District: {0}', c.name), card: plate(c.id) });
   }

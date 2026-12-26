@@ -224,8 +224,6 @@ export function districtTags(d: DistrictDef): { icon: string; label: string }[] 
   if ((d.lamps ?? 1) < 1) out.push({ icon: 'blackout', label: t('Dark at night') });
   if ((d.lamps ?? 1) > 1) out.push({ icon: 'bulb', label: t('Lit all night') });
   if (d.watch) out.push({ icon: 'shield', label: t('Extra patrol') });
-  if (d.roles.length >= 20) out.push({ icon: 'eye', label: t('Crowded') });
-  if (d.roles.length <= 12) out.push({ icon: 'hide', label: t('Deserted') });
   return out;
 }
 /** The four you start with; the rest are unlocked between runs. */

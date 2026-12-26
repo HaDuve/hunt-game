@@ -22,7 +22,7 @@ import { worldText } from '../../../src/survival/render';
 import { Icon } from './Icon';
 import { Press } from './focus';
 import { A, DOLL, fitScale, r, ScaleContext, setUiScale, T, u, ut } from './theme';
-import { plate } from './hudLook';
+import { consolePad, plate } from './hudLook';
 import { useInsets } from './insets';
 import { Finale, SlotPicker } from './Campaign';
 import { SettingsSheet } from './Settings';
@@ -56,8 +56,7 @@ function KeepAwake() {
 
 /** From this many design points of width on, the HUD is two corner plates and the tools stand bottom right. */
 const WIDE = 900, PLATE_W = 330, TOOLS_W = 372;
-/** The inside of a console plate, and its first row. */
-const PLATE = () => ({ paddingTop: u(7), paddingBottom: u(8), paddingHorizontal: u(9), gap: u(6) });
+/** A console plate's first row. */
 const ROW = () => ({ flexDirection: 'row', alignItems: 'center', gap: u(7), minHeight: u(32) }) as const;
 
 export function GameScreen() {
@@ -125,10 +124,10 @@ export function GameScreen() {
       <Animated.View {...gone} pointerEvents={hudOut ? 'none' : 'box-none'} style={[{ position: 'absolute', top: u(ins.top + 8), gap: u(5) }, wide ? { left: u(8), right: u(8), flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' } : { alignSelf: 'center', width: u(col) }, slide(true), away]}
         onLayout={(e) => setHudB(e.nativeEvent.layout.y + e.nativeEvent.layout.height)}>
         {wide ? <>
-          <Pressable accessible={false} onPress={() => g.openSigns()} style={[plate(), PLATE(), { width: u(PLATE_W) }]}><View style={ROW()}><Clock /></View><Needs /></Pressable>
-          <Pressable accessible={false} onPress={() => g.openSigns()} style={[plate(), PLATE(), { width: u(PLATE_W) }]}><View style={[ROW(), { justifyContent: 'flex-end' }]}><CorpBoard /></View><RewardStrip /></Pressable>
+          <Pressable accessible={false} onPress={() => g.openSigns()} style={[plate(), consolePad(), { width: u(PLATE_W) }]}><View style={ROW()}><Clock /></View><Needs /></Pressable>
+          <Pressable accessible={false} onPress={() => g.openSigns()} style={[plate(), consolePad(), { width: u(PLATE_W) }]}><View style={[ROW(), { justifyContent: 'flex-end' }]}><CorpBoard /></View><RewardStrip /></Pressable>
         </> : DOLL
-          ? <Pressable disabled={ui.test} accessible={false} onPress={() => g.openSigns()} style={[plate(), PLATE()]}>{ui.test ? <StreetHud /> : <><Hud /><Needs /><RewardStrip /></>}</Pressable>
+          ? <Pressable disabled={ui.test} accessible={false} onPress={() => g.openSigns()} style={[plate(), consolePad()]}>{ui.test ? <StreetHud /> : <><Hud /><Needs /><RewardStrip /></>}</Pressable>
           : ui.test ? <StreetHud /> : <><Hud /><Needs /><RewardStrip /></>}
       </Animated.View>
       <Animated.View {...gone} pointerEvents={hudOut ? 'none' : 'box-none'} style={[{ position: 'absolute', bottom: u(ins.bottom + 8), width: u(col) }, wide ? { right: u(8) } : { alignSelf: 'center' }, slide(false), away]}
@@ -142,8 +141,7 @@ export function GameScreen() {
       <Jokers maxWidth={sheetW} width={width - 20} height={height - ins.top - ins.bottom - 20} />
       <LevelUp maxWidth={sheetW} maxHeight={height - ins.top - ins.bottom - 24} />
       <Trade maxWidth={sheetW} width={width - 20} height={height - ins.top - ins.bottom - 20} />
-      {/* The map is 340:500: on a short screen (or a large interface size) its width follows the height, so its header stays on screen. */}
-      <CityMap maxWidth={Math.min(sheetW, 460, Math.round((height - ins.top - ins.bottom - 150) * 340 / 500) + 16)} />
+      <CityMap maxWidth={width - 20} maxHeight={height - ins.top - ins.bottom - 20} />
       <Log maxWidth={sheetW} maxHeight={height} />
       <LeaveAsk maxWidth={Math.min(sheetW, 380)} />
       {ui.started && ui.screen === 'none' ? <KeepAwake /> : null}

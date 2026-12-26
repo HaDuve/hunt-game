@@ -176,7 +176,7 @@ function Pinned({ width, hud, plates }: Plates) {
     let raf = 0, was = '';
     const tick = () => {
       raf = requestAnimationFrame(tick);
-      const k = g.shown(), p = k && g.markAt(k), c = g.dayCardBox, me = g.meBox(), by = !!k && !p?.below && (running(k) || (beside && !k.hover)), hunters = p ? g.hunterBoxes() : [], sign = g.signUp(), spot = (b: Box) => `${Math.round(b.x / 4)},${Math.round(b.y / 4)}`, key = p ? `${Math.round(p.x)},${Math.round(p.y)},${p.below ? 1 : 0},${Math.round(p.tail ?? p.x)},${c ? `${c.w},${c.bottom}` : ''},${Math.round(me.x)},${Math.round(me.y)},${by ? 1 : 0},${hunters.map(spot).join(';')},${sign ? 1 : 0}` : '';
+      const k = g.shown(), p = k && g.markAt(k), c = g.slotBox, me = g.meBox(), by = !!k && !p?.below && (running(k) || (beside && !k.hover)), hunters = p ? g.hunterBoxes() : [], sign = g.signUp(), spot = (b: Box) => `${Math.round(b.x / 4)},${Math.round(b.y / 4)}`, key = p ? `${Math.round(p.x)},${Math.round(p.y)},${p.below ? 1 : 0},${Math.round(p.tail ?? p.x)},${c ? `${c.w},${c.bottom}` : ''},${Math.round(me.x)},${Math.round(me.y)},${by ? 1 : 0},${hunters.map(spot).join(';')},${sign ? 1 : 0}` : '';
       if (key !== was) { was = key; setAt(p && { ...p, me, beside: by, hunters, sign }); }
     };
     raf = requestAnimationFrame(tick);
@@ -204,8 +204,8 @@ function Pinned({ width, hud, plates }: Plates) {
   const under = !!plates && topAt < plates.h + edge, gap = under ? width - 2 * plates.w - 2 * edge : 0;
   const lo = under && gap >= box.w ? plates.w + edge : 0, xk = lo ? Math.max(lo + box.w / 2, Math.min(width - lo - box.w / 2, x0)) : x0;
   const top = under && !lo && (x0 - box.w / 2 < plates.w + edge || x0 + box.w / 2 > width - plates.w - edge) ? plates.h + edge : topAt;
-  // The new-day card and the pill are both to be read: the pill moves beside the card, or waits until it has gone.
-  const left = besideCard({ x: xk - box.w / 2, y: top, w: box.w, h: box.h }, g.dayCardBox, width, edge);
+  // What stands in the slot under the bar (a card, a headline, a line) and the pill are both to be read: the pill moves beside it, or waits until it has gone.
+  const left = besideCard({ x: xk - box.w / 2, y: top, w: box.w, h: box.h }, g.slotBox, width, edge);
   // A hunter with a sign is never under it: it stands aside, or waits (chase audit, problem 2).
   const unit = g.view.tw / 64, room = { x: edge, y: Math.max(v.top, plates ? plates.h : 0) + edge, w: width - 2 * edge, h: v.bottom - Math.max(v.top, plates ? plates.h : 0) - 2 * edge };
   const spot = left === null || !at.hunters.length ? null : dodge({ x: left, y: top, w: box.w, h: box.h }, at.hunters, you, { x: at.x, under: at.y + 44 * unit }, room, edge, slot.current);

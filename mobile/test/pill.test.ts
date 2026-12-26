@@ -1,7 +1,7 @@
 // The mark on the city is its circle while you walk and says its words when you stand, or when they matter (HUD audit, problem 3).
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Game } from '../src/game/game';
-import { NEED_LOW, PILL_STILL_MS, clearOfMe, cueClear, pillFull } from '../src/game/pill';
+import { NEED_LOW, PILL_STILL_MS, clearOfMe, pillFull } from '../src/game/pill';
 import { CITY } from '../../src/survival/city';
 import { queue } from '../../src/survival/sim';
 import { setAudioPlatform } from '../../src/survival/audio';
@@ -69,10 +69,4 @@ describe('the pill and you (hacking audit, 3 and 10)', () => {
     }
   });
   it('stays where it was when it covers nothing of you', () => expect(clearOfMe({ x: 20, y: 100, w: 200, h: 90 }, me, 390, 60, 660, 8, true)).toEqual({ x: 20, y: 100 }));
-  it('a world cue starts above the pill, or under it when there is no room above', () => {
-    const pill = { x: 100, y: 200, w: 200, h: 90 }, cue = { x: 110, y: 230, w: 180, h: 26 };
-    expect(cueClear(cue, pill, 60, 34) + 26).toBeLessThanOrEqual(200);
-    expect(cueClear(cue, { ...pill, y: 80 }, 60, 34) - 34).toBeGreaterThanOrEqual(170);
-    expect(cueClear(cue, null, 60, 34)).toBe(230); expect(cueClear({ ...cue, x: 320 }, pill, 60, 34)).toBe(230);
-  });
 });

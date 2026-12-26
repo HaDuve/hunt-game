@@ -101,7 +101,7 @@ Renderer: [browser canvas vs Skia](docs/parity/skia-vs-canvas.jpg)
 | `test/game.test.ts` | Controller tests (run with the shared tests from the repo root) |
 | `test/parity/` | Skia vs browser canvas pixel diff |
 | `test/determinism/` | V8 vs Hermes replay check |
-| `test/e2e/` | Playwright smoke runs and perf for both builds |
+| `test/e2e/` | Playwright smoke runs and perf for both builds; `overlays.cjs` shoots every in-run overlay |
 
 ## The 3D spike build
 

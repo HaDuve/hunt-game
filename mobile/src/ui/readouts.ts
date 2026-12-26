@@ -64,7 +64,7 @@ export function place(s: Game['s']) {
   const id = s.travel ? s.travel.to : s.d, hr = hour(s.t);
   return {
     sun: hr >= 21 || hr < 6 ? 'moon' : hr >= 18 ? 'dusk' : hr < 8 ? 'dawn' : 'sun', time: clock(s.t).split(' · ')[1], exit: exitOpen(s),
-    day: t('Day {0} of {1}', dayOf(s.t), SURVIVE_DAYS), name: CITY[id].name,
+    day: dayOf(s.t) > SURVIVE_DAYS ? t('Day {0}', dayOf(s.t)) : t('Day {0} of {1}', dayOf(s.t), SURVIVE_DAYS), name: CITY[id].name,
     card: { ...districtCard(id, { here: !s.travel, signal: s.clues.some((c) => c.known && c.d === s.d), exit: s.runner.clues >= CLUES && s.exit.d === s.d }) as Card, label: CITY[id].name } as Readout,
   };
 }

@@ -1,7 +1,8 @@
 // The new-day card (QA round 4: "a more clear reminder of his goals whenever a new day starts"): day x/x and what the day is
 // for. Pure, so it unit-tests without the controller.
-import { SURVIVE_DAYS } from '../../../src/survival/sim';
-import { t, localize } from '../../../src/survival/i18n';
+import { SURVIVE_DAYS, shardsNeeded, type SimState } from '../../../src/survival/sim';
+import { CITY } from '../../../src/survival/city';
+import { t } from '../../../src/survival/i18n';
 
 /** The card comes in two steps (real ms), one at a time in the same slot, so it never reaches down over the runner: the
  *  headline (day x/x), then the day's goals. */
@@ -25,22 +26,31 @@ export function besideCard(pill: { x: number; y: number; w: number; h: number },
 /** How long the whole card stays up. Other big moments wait behind it. */
 export const DAY_CARD_MS = DAY_HEAD_MS + DAY_GOALS_MS;
 
+/** One thing to do today, and whether this run has done it. */
+export type Goal = { text: string; done: boolean };
 export type DayCard = { id: number; at: number; day: number; kicker: string; title: string; goals: string[]; pips?: { n: number; of: number } };
 
-/** The goal for each day of the run (owner's list); past the last one, the backdoor. */
-export const DAY_GOALS: readonly (readonly string[])[] = localize([
-  ['Get new clothes', 'Keep away from hunters', 'Survive'],
-  ['Get water, food and sleep', 'Survive'],
-  ['Get contacts', 'Find shards', 'Survive'],
-  ['One last day to survive'],
-]);
-export const LAST_GOALS: readonly string[] = localize(['Find the backdoor and get out']);
+/** Every need at this or more counts as looked after. */
+export const NEEDS_MET = 50;
+/** The people you can count on this run: whoever came to trust you, and contacts from earlier runs, with their district. */
+export const contactsOf = (s: SimState): { name: string; d: number }[] => s.people.flatMap((ps, d) => ps.filter((n) => n.loyal).map((n) => ({ name: n.name, d })));
 
-export const dayGoals = (day: number): readonly string[] => DAY_GOALS[day - 1] ?? LAST_GOALS;
+/** What to do on `day` of this run, from where the run stands (overlay audit, 1): from day 5 on it is the shards you still
+ *  miss, then the way out. */
+export function dayGoals(day: number, s: SimState): Goal[] {
+  const need = shardsNeeded(s) - s.runner.clues, out = t('Get out through the backdoor in {0}', CITY[s.exit.d].name);
+  if (day > SURVIVE_DAYS) return need > 0
+    ? [{ text: need === 1 ? t('Find 1 more shard') : t('Find {0} more shards', need), done: false }, { text: t('Get out through the backdoor'), done: false }]
+    : [{ text: out, done: false }];
+  if (day === SURVIVE_DAYS) return [{ text: t('One last day to survive'), done: false }];
+  if (day === 1) return [{ text: t('Get new clothes'), done: s.runner.look !== 'hacker' }, { text: t('Keep away from hunters'), done: false }];
+  if (day === 2) return [{ text: t('Get water, food and sleep'), done: Object.values(s.runner.needs).every((v) => v >= NEEDS_MET) }, { text: t('Keep away from hunters'), done: false }];
+  return [{ text: t('Get contacts'), done: contactsOf(s).length > 0 }, { text: t('Find shards'), done: need <= 0 }];
+}
 
-/** What the card says on `day` (1-based). Days 1 to SURVIVE_DAYS count up as x/x; after that it is the way out. */
-export function dayCardText(day: number): Omit<DayCard, 'id' | 'at'> {
-  const goals = [...dayGoals(day)];
+/** What the card says on `day` (1-based): only what is still to do. Days 1 to SURVIVE_DAYS count up as x/x; after that it is the way out. */
+export function dayCardText(day: number, s: SimState): Omit<DayCard, 'id' | 'at'> {
+  const open = dayGoals(day, s).filter((g) => !g.done).map((g) => g.text), goals = open.length ? open : [t('Keep away from hunters')];
   if (day > SURVIVE_DAYS) return { day, kicker: t('Survived {0} days', SURVIVE_DAYS), title: t('DAY {0}', day), goals };
   return { day, kicker: day === 1 ? t('The hunt is on') : t('Survived day {0}', day - 1), title: t('DAY {0}/{1}', day, SURVIVE_DAYS), goals, pips: { n: day - 1, of: SURVIVE_DAYS } };
 }

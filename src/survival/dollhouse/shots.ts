@@ -55,6 +55,8 @@ export function markRing(ctx: Ctx, x: number, y: number, R: number, pulse: numbe
   if (label) { ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; sticker(ctx, label, x, y - R - 9, 12, col); }
   ctx.restore();
 }
+/** A ring's name, where the caller found room for it. */
+export const ringName = (ctx: Ctx, x: number, y: number, label: string, col: string) => sticker(ctx, label, x, y, 12, col);
 /** The radar view's names, placed by the caller so no two lie on each other. */
 export const NAME_H = 18;
 export function nameWidth(ctx: Ctx, label: string) { ctx.font = face(12); return ctx.measureText(label).width + 6; }

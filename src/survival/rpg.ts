@@ -53,7 +53,8 @@ export const IMPLANT_FX = {
   midas: { xp: 2 },
 };
 function uniq(icon: string, key: UniqueKey, tag: Tag, tier: Rarity, line: string): SkillDef {
-  return { icon, name: SKILL_NAME[key], tag, per: 1, cap: 1, tier, text: () => line };
+  const rule = localize({ line });
+  return { icon, name: SKILL_NAME[key], tag, per: 1, cap: 1, tier, text: () => rule.line };
 }
 /** Stat implants: stack up to a cap, any tier. */
 export type StatKey = 'face' | 'cool' | 'crowd' | 'lungs' | 'camel' | 'charm' | 'luck' | 'noise' | 'quick' | 'scav' | 'slip' | 'gossip' | 'hands' | 'wind'

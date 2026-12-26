@@ -27,13 +27,6 @@ export function clearOfMe(pill: Rect, me: Rect, width: number, top: number, bott
   const up = me.y - gap - pill.h, down = me.y + me.h + gap;
   return { x: pill.x, y: up >= top || down + pill.h > bottom ? Math.max(top, up) : down };
 }
-/** Where a world cue (its box) goes while the pill is up: over it when the two would meet, or under it where there is no room above. A
- *  cue drifts up by `rise` as it fades, so one below starts that much lower. */
-export function cueClear(cue: Rect, pill: Rect | null, top: number, rise: number, gap = 6): number {
-  if (!pill || cue.x >= pill.x + pill.w || cue.x + cue.w <= pill.x || cue.y - rise >= pill.y + pill.h + gap || cue.y + cue.h <= pill.y - gap) return cue.y;
-  const up = pill.y - gap - cue.h;
-  return up - rise >= top ? up : pill.y + pill.h + gap + rise;
-}
 /** `still`: ms since your last step on the street. */
 export function pillFull(s: SimState, m: Pick<GameMark, 'on' | 'hover' | 'chat' | 'progress' | 'going' | 'step' | 'stay'>, still: number): boolean {
   const p = m.step.preview;

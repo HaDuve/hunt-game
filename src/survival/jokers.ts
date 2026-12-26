@@ -83,7 +83,6 @@ export const JOKERS: Joker[] = ALL_JOKERS.filter((j) => j !== 'safehouse');
 /** The starting joker comes from the first seven only: a fresh run opens the way it always has. */
 export const START_JOKERS: Joker[] = ['reveal', 'decoy', 'blackout', 'smoke', 'scan', 'regen'];
 export const JOKER_INFO: Record<Joker, { icon: string; name: string; text: string }> = JOKER_DEFS;
-export const JOKER_SHORT = Object.fromEntries(ALL_JOKERS.map((j) => [j, JOKER_DEFS[j].short])) as Record<Joker, string>;
 
 /** How often each rarity turns up in a draft or a find, before Luck (each point of Luck lifts every tier above common). */
 export const JOKER_WEIGHT = [3, 2, 1, 0.5] as const;
