@@ -20,6 +20,7 @@ import { Appearance, Escapee, HOODS, Meta, NemesisRec, Reward, RunSetup, Settled
 import { Cell, INDOOR, Pos, SCALE, cellOf, centre, dist, doorFacing } from '../../../src/survival/world';
 import { roomBox, type RoomBox } from '../../../src/survival/sight';
 import { islandAt, storeysAt } from '../../../src/survival/roofs';
+import { SCOUT_H, scoutCell } from '../../../src/survival/hackFx';
 import { ROOM_SPOTS } from '../../../src/survival/places';
 import { bagSpots } from '../../../src/survival/laundry';
 import { type HitObj, type ObjRef, OBJECT_SPOTS, bagObject, belongs, clueObject, findObject, groundGap, objectAt, objectsAt, offBody, objectsFor, refOf, roomObjects, silhouette, staticObjects } from '../../../src/survival/hit';
@@ -28,7 +29,7 @@ import {
   Action, Joker, Npc, SimState, SpotOption,
   colourRivals, rivalColour, dayOf, handSize, deckFull, revealing, pickJoker, skipDraft, useJoker, tradeable, tradeHack, takeTrade, leaveTrade, cancel, clock, rumoured, catchLine, district, exitOpen, canEscape, grid, hour, huntersHere, mood, newSim, npcInBed, queue, spotsNear, roomInReach, fenceHop, tick, inChase,
   gpsGoal, goalIcon, inputLocked, onRoof, roofs, rgrid, drive, PEEK, binSide, climbOut, peek, type BinSide, setSprint, sprinting, jokerWait, breathMax, getOff, liftable, liftHolds, outOfCharacter,
-  placeAt, roomCell, roomIn, staffOnPost,
+  flyScout, landScout, sendScout, placeAt, roomCell, roomIn, staffOnPost,
 } from '../../../src/survival/sim';
 import { glide } from '../../../src/survival/simCore';
 import { RARITY, SKILLS as IMPLANTS, coverMult, levelNeed, pickSkill, runScore, runSummary, skillOffer } from '../../../src/survival/rpg';
@@ -432,7 +433,7 @@ export class Game {
     b.register({ kind: 'chat', active: () => !!this.s.talk, calmMs: LEVEL_CALM_MS, yieldsTo: ['chase'] });
     b.register({ kind: 'sleep', active: () => !!this.s.runner.sleep, yieldsTo: ['chase'] });
     b.register({ kind: 'menu', active: () => this.paused() && !this.lvl && !this.trade, calmMs: MENU_CALM_MS });
-    b.register({ kind: 'newday', active: () => !!this.dayCard, want: () => this.dayPending !== null, open: (now) => this.cues.openDayCard(now), priority: BUSY_PRIORITY.newday });
+    b.register({ kind: 'newday', active: () => !!this.dayCard, want: () => this.dayPending !== null && !this.s.scout, open: (now) => this.cues.openDayCard(now), priority: BUSY_PRIORITY.newday });
     b.register({ kind: 'trade', active: () => !!this.trade, want: () => !!this.s.trade, open: (now) => this.openTrade(now), calmMs: MENU_CALM_MS, priority: BUSY_PRIORITY.trade });
     b.register({ kind: 'levelup', active: () => !!this.lvl, want: () => (this.s.rpg?.picks ?? 0) > 0, open: (now) => this.openLevelUp(now), priority: BUSY_PRIORITY.levelup });
     b.register({ kind: 'draft', active: () => false, want: () => !!this.s.draft && this.draftShown !== this.s.draft, open: () => { this.draftShown = this.s.draft; this.openJokers(); }, priority: BUSY_PRIORITY.draft });
@@ -497,7 +498,7 @@ export class Game {
   private engageAt = 0;
   engageWant(now: number) {
     const s = this.s, r = s.runner, Z = ENGAGE_ZOOM;
-    if (!this.started || this.screen !== 'none' || s.result || s.travel || this.overview || this.breakout || r.sleep || r.hiding || this.departFx || this.arriveFx) return Z.stand;
+    if (!this.started || this.screen !== 'none' || s.result || s.travel || s.scout || this.overview || this.breakout || r.sleep || r.hiding || this.departFx || this.arriveFx) return Z.stand;
     const cur = r.current?.action;
     if ((cur && cur.kind !== 'walk') || s.talk || r.idle) return Z.busy;
     if (this.mark(now)) return Z.glow;
@@ -519,14 +520,14 @@ export class Game {
   /** The room you're in: a place with a door, or the home you're staying at. Not on its roof, and not while a trip or a shot plays. */
   private roomNow(): RoomBox | null {
     const s = this.s, r = s.runner;
-    if (!this.started || s.result || s.travel || s.onboard || this.breakout || r.z || runnerLevel(s).h) return null;
+    if (!this.started || s.result || s.travel || s.onboard || s.scout || this.breakout || r.z || runnerLevel(s).h) return null;
     if (s.stay) { const h = s.stay.house; return { x0: h.x, y0: h.y, x1: h.x + 1, y1: h.y + 1 }; }
     const c = tileToCell(r.pos);
     return roomBox(grid(s).rows, Math.floor(c.x), Math.floor(c.y));
   }
   private closeCam(now: number) {
     const dt = Math.min(100, Math.max(0, now - this.closeAt)); this.closeAt = now;
-    const s = this.s, play = this.started && !s.result && !this.breakout, up = play && runnerLevel(s).h > 0, shot = !!this.departFx || !!this.arriveFx || !!s.travel, wide = this.overview?.phase === 'out';
+    const s = this.s, play = this.started && !s.result && !this.breakout, up = play && (runnerLevel(s).h > 0 || !!s.scout), shot = !!this.departFx || !!this.arriveFx || !!s.travel, wide = this.overview?.phase === 'out';
     const room = this.roomNow(), k = 1 - Math.exp(-dt / CLOSE.ms), to = (a: number, b: number) => { const n = a + (b - a) * k; return Math.abs(b - n) < 0.002 ? b : n; };
     if (room) this.room = room;
     this.near = to(this.near, Math.log(!play ? CLOSE.wide : up ? CLOSE.roof : CLOSE.street));
@@ -534,7 +535,7 @@ export class Game {
     this.roomK = to(this.roomK, room && !wide ? 1 : 0);
     if (!this.roomK) this.room = null;
     // A dumpster has its own dark (decision 173), and so does a trip's map.
-    const own = s.runner.hiding || s.travel ? 0 : 1;
+    const own = (s.runner.hiding && !s.scout) || s.travel ? 0 : 1;
     this.view.dark = this.dark * own; this.view.room = this.room; this.view.roomK = this.roomK * own;
   }
   private tw(now: number) {
@@ -548,7 +549,7 @@ export class Game {
   private hoverPt: { x: number; y: number } | null = null;
   private hoverHit(): ({ kind: 'npc'; id: number } | { kind: 'hunter'; id: number } | { kind: 'rival'; id: number } | { kind: 'spot'; p: Pos; spot: string; obj?: HitObj }) & { reach: boolean } | null {
     const pt = this.hoverPt, s = this.s;
-    if (!pt || !this.started || this.screen !== 'none' || s.result || s.travel || inputLocked(s)) return null;
+    if (!pt || !this.started || this.screen !== 'none' || s.result || s.travel || s.scout || inputLocked(s)) return null;
     const scale = this.view.tw / 64, near = (xs: { id: number; x: number; y: number }[]) => xs.map((x) => ({ id: x.id, d: offBody(x, pt, scale) })).filter((x) => x.d <= HIT_PAD.hover * scale).sort((a, b) => a.d - b.d)[0];
     const h = near(drawnHunters);
     if (h) return { kind: 'hunter', id: h.id, reach: false };
@@ -669,7 +670,7 @@ export class Game {
     const was = c.m;
     c.at = now; c.m = null;
     const pt = this.hoverPt, s = this.s;
-    if (!pt || this.overview || this.breakout || this.held || !this.started || this.screen !== 'none' || s.result || s.travel || s.escort || inputLocked(s)) return null;
+    if (!pt || this.overview || this.breakout || this.held || !this.started || this.screen !== 'none' || s.result || s.travel || s.scout || s.escort || inputLocked(s)) return null;
     // On the pill itself: it stays on its thing, so you can press it.
     const b = this.view.pill;
     if (was?.near && was.on && was.on.kind !== 'goal' && b && pt.x >= b.x && pt.x <= b.x + b.w && pt.y >= b.y && pt.y <= b.y + b.h) { const m = this.markOn(was.on); if (m) return (c.m = { ...m, near: true }); }
@@ -757,7 +758,7 @@ export class Game {
   // ---------- actions from the HUD ----------
   setSpeed(i: number) { this.speed = i; sfx.sfx('speed'); this.emit(); }
   togglePause() { this.setSpeed(this.speed ? 0 : 1); }
-  stop() { if (inputLocked(this.s)) return; cancel(this.s, 0); this.emit(); }
+  stop() { if (inputLocked(this.s)) return; if (this.s.scout) { this.callDrone(); return; } cancel(this.s, 0); this.emit(); }
   approach(to: Pos) { const p = grid(this.s).nearestWalkable(to); queue(this.s, { kind: 'walk', to: p }); this.pointAt(p); if (this.speed === 0) this.speed = 1; }
   private pointAt(p: Pos) { this.waypoints = [...this.waypoints.filter((w) => w.pos.x !== p.x || w.pos.y !== p.y), { pos: p, until: this.clk.now() + WAYPOINT_MS }].slice(-4); }
   /** Live waypoints: under 3 s old, or still where the hero is walking to. */
@@ -779,7 +780,7 @@ export class Game {
    *  else mid-beat (a tip, a cut-scene, a trip, the catch). What's going on in the street is the busy queue's part. */
   stageFree() {
     const s = this.s;
-    return this.started && !s.result && !s.travel && !inputLocked(s) && this.screen === 'none' && !this.overview && !this.breakout && !this.cine
+    return this.started && !s.result && !s.travel && !s.scout && !inputLocked(s) && this.screen === 'none' && !this.overview && !this.breakout && !this.cine
       && !this.departFx && !this.arriveFx && !this.tip && !this.flags.ending && !this.flags.deploying;
   }
   /** A level-up can take the screen now (decision 171): room on screen and its turn in the busy queue. Until then it
@@ -968,6 +969,9 @@ export class Game {
     this.closeJokers();
     // The smoke bomb goes off on the street (decision 175): its pop and hiss, a hit in the hand and the pad.
     if (j === 'smoke' && s.smoke?.at(-1)?.t === s.t) { sfx.smokeBomb(); sfx.buzz([45, 30, 18]); rumble(260, 0.8); }
+    // The drone's strip takes the new-day card's slot under the HUD: the card makes way and comes again once you are up.
+    if (j === 'scout' && s.scout && this.dayCard) { this.dayPending = this.dayCard.day; this.dayCard.at = -1e9; }
+    if (j === 'scout' && s.scout) { this.waypoints = []; this.droneAt = this.frameNow; sfx.whoosh(1.4); sfx.buzz([20, 40, 20]); }
     if (j === 'reveal' && revealing(s)) { this.overview = { phase: 'out', t0: this.frameNow, kind: 'radio' }; sfx.whoosh(1.2); this.emit(); }
   }
   /** Continue from the 📡 overview: fly back in, then the clock runs again. */
@@ -1000,6 +1004,7 @@ export class Game {
     if (this.jOpen) { if (this.jSel?.swap !== undefined) this.selectJoker('draft', this.jSel.swap); else this.closeJokers(); return true; }
     if (this.logOpen) { this.closeLog(); return true; }
     if (this.mapOpen && !this.s.travel) { this.closeMap(); return true; }
+    if (this.s.scout) { this.callDrone(); return true; }
     if (this.speed !== 0) { this.setSpeed(0); return true; }
     return false;
   }
@@ -1064,6 +1069,14 @@ export class Game {
       const now = this.frameNow;
       if (now - this.lockToastAt > 2500) { this.lockToastAt = now; s.toasts.push({ t: s.t, text: t('💤 Safe till morning. You get up on your own.') }); this.emit(); }
       return;
+    }
+    // The scout drone is up: a tap or left click sends it there, a right click calls it back.
+    if (s.scout) {
+      if (!go) { this.callDrone(); return; }
+      const c = toCell(this.view, sx, sy);
+      sendScout(s, { x: c.x * SCALE, y: c.y * SCALE });
+      if (this.speed === 0) this.speed = 1;
+      sfx.sfx('tap'); this.emit(); return;
     }
     if (how === 'interact' && this.takeShown()) return;
     const g = rgrid(s), view = this.view;
@@ -1135,7 +1148,7 @@ export class Game {
    *  go. Shift still sprints. */
   holdSteer(pt: { x: number; y: number } | null) {
     if (!pt) { this.steer(0, 0, false); return; }
-    const ms = this.meOnScreen(), scale = this.view.tw / 64;
+    const dc = this.s.scout && scoutCell(this.s.scout), ms = dc ? toScreen(this.view, dc.x, dc.y) : this.meOnScreen(), scale = this.view.tw / 64;
     const dx = pt.x - ms.x, dy = pt.y - (ms.y - 14 * scale), d = Math.hypot(dx, dy);
     const near = MOUSE_HOLD.stopTiles * this.view.tw * 0.5, full = MOUSE_HOLD.fullTiles * this.view.tw * 0.5;
     if (d < near) { this.steer(0, 0, false); return; }
@@ -1238,6 +1251,8 @@ export class Game {
    *  small step at a time, for as long as you push, sliding along walls and hopping a fence run into (owner, Dec 2026:
    *  no waypoints). `raw`: the thumb stick's offset, which still needs its dead zone; a controller's already has one. */
   steer(dx: number, dy: number, raw = true) {
+    // The push that flew the drone when it came back is spent: you get up, you don't walk off by yourself.
+    if (!dx && !dy) this.pushSpent = false; else if (this.pushSpent) return;
     this.held = dx || dy ? { x: dx, y: dy, raw } : null;
     if (!this.held) this.tipHeld = false;
     let m = Math.hypot(dx, dy);
@@ -1246,7 +1261,7 @@ export class Game {
       const k = m < STEER.dead ? 0 : Math.min(1, (m - STEER.dead) / (1 - STEER.dead));
       dx = (dx / m) * k; dy = (dy / m) * k; m = k;
     }
-    if (m <= 0 || !this.canSteer()) { this.letGo(); return; }
+    if (m <= 0 || !this.canSteer()) { if (this.s.scout) flyScout(this.s, null); this.letGo(); return; }
     // Street test: a push you were already holding when the tip came up must not wave it away unread.
     if (this.tip && this.tipHeld) { this.letGo(); return; }
     if (this.tip) this.dismissTip();
@@ -1254,6 +1269,11 @@ export class Game {
     // angle in tiles. Mapped exactly, the hero walks along the line your thumb points on screen.
     const v = this.view, o = toCell(v, 0, 0), q = toCell(v, dx * 100, dy * 100);
     const wx = q.x - o.x, wy = q.y - o.y, wm = Math.hypot(wx, wy), k = Math.min(1, m);
+    if (this.s.scout) {
+      flyScout(this.s, { x: (wx / wm) * k, y: (wy / wm) * k });
+      if (this.speed === 0) { this.speed = 1; this.emit(); }
+      return;
+    }
     // In a dumpster (decision 173) a push peeks over the edge it points at. Pushing on climbs out over it: a fresh push
     // over the edge you already peek over, or one held there for PEEK.holdMs (frame), if it leans past PEEK.light.
     const r = this.s.runner;
@@ -1283,6 +1303,26 @@ export class Game {
       if (this.held) { this.steering = false; this.steer(this.held.x, this.held.y, this.held.raw); }
     }
   }
+  private pushSpent = false;
+  /** When the scout drone went up, and whether the camera is still on its way back from it. */
+  private droneAt = -1e9; private droneWas = false;
+  /** Call the scout drone back early. The press that sent it up never does (a double tap). */
+  callDrone() {
+    if (!this.s.scout || this.frameNow - this.droneAt < STEP_GUARD_MS) return;
+    landScout(this.s); this.droneFrame();
+  }
+  /** Seconds the scout drone has left at normal speed, or null. */
+  droneLeft(): number | null { const s = this.s; return s.scout ? Math.max(0, ((s.buffs?.scout ?? s.t) - s.t) / MIN_PER_SEC) : null; }
+  /** The drone came back this frame (time up, called in, a hunter): the camera flies home and a held push is spent. */
+  private droneFrame() {
+    const up = !!this.s.scout;
+    if (this.droneWas && !up) {
+      if (this.held) { this.pushSpent = true; this.held = null; }
+      this.droneHome = true; sfx.whoosh(0.8); this.emit();
+    }
+    this.droneWas = up;
+  }
+  private droneHome = false;
   private letGo() {
     this.peekPush = null;
     if (!this.steering) return;
@@ -1296,7 +1336,7 @@ export class Game {
    *  and each kind of spot once (a café's many cells are one thing). Fences and roads out aren't here: you run into them. */
   actTargets(): ActTarget[] {
     const s = this.s, r = s.runner;
-    if (!this.started || s.result || s.travel || s.escort || inputLocked(s)) return [];
+    if (!this.started || s.result || s.travel || s.scout || s.escort || inputLocked(s)) return [];
     const out: ActTarget[] = [], g = grid(s), up = onRoof(s), room = this.roomHere();
     if (!up && !bare(s)) for (const n of s.npcs) {
       if (!n || npcInBed(s, n)) continue;
@@ -1321,7 +1361,7 @@ export class Game {
       // Each object on its own (QA, Dec 2026): a ladder next to a bin is two things. The floor's own spots stay the cell's.
       for (const x of spotsNear(s, p)) {
         const d = dist(x.at, r.pos), ref = OBJECT_SPOTS.has(x.spot) ? refOf(x, p) : undefined, k = `${x.spot}:${ref?.dest ?? ''}`, was = spots.get(k);
-        // The next cell of the same lawn takes the pill over only once it is clearly nearer (decision 228).
+        // The next cell of the same lawn takes the pill over only once it is clearly nearer (decision 229).
         const held = this.floorHeld.get(k), by = !ref && held && eqPos(held, p) ? d - ACT_HOLD : d;
         if (d > ACT_REACH || (x.spot === 'part' && d > PART_REACH) || (was && was.by <= by)) continue;
         spots.set(k, { kind: 'spot', p: ref?.p ?? p, spot: x.spot, ref, d, by });
@@ -1392,7 +1432,7 @@ export class Game {
   }
   private findMark(): GameMark | null {
     const s = this.s, r = s.runner;
-    if (!this.started || s.result || this.screen !== 'none' || this.overview || this.breakout) return null;
+    if (!this.started || s.result || this.screen !== 'none' || s.scout || this.overview || this.breakout) return null;
     const off = loopStep(s);
     if (off) return { step: off, left: 0, progress: null, on: null };
     if (s.travel || s.escort || inputLocked(s)) return null;
@@ -1438,7 +1478,7 @@ export class Game {
       const pts = this.shapeOf(x.ref)?.flat();
       if (pts?.length) at = { x: (Math.min(...pts.map((p) => p.x)) + Math.max(...pts.map((p) => p.x))) / 2, y: Math.min(...pts.map((p) => p.y)) };
       // The floor's own spots (a lawn, a room, your part): over the middle of the cell that glows, a body's height up, so
-      // neither your steps nor the mouse move it (decision 228).
+      // neither your steps nor the mouse move it (decision 229).
       else { const c = cellOf(x.p), p = this.cellOnScreen({ x: (c.x + 0.5) * SCALE - 0.5, y: (c.y + 0.5) * SCALE - 0.5 }); at = { x: p.x, y: p.y - 40 * scale }; }
     }
     return at;
@@ -1531,6 +1571,7 @@ export class Game {
     if (this.trade) { this.nextTrade(); return; }
     if (this.jOpen) { this.confirmJoker(); return; }
     if (inputLocked(s)) { sfx.sfx('locked'); return; }
+    if (s.scout) { this.callDrone(); return; }
     const m = this.look();
     if (!m || !m.on) { if (!busyNow(s)) sfx.sfx('locked'); return; }
     // Under way, or the next step only just came up: a double tap never takes two.
@@ -1666,7 +1707,7 @@ export class Game {
     this.levelAt = 0; this.sprintTap = false; this.lvl = null; this.lvlQueue = []; this.trade = null;
     this.flags = { chased: false, starving: false, deploying: false, ending: false, endKind: '', cinebars: false, catchPhase: '' };
     this.cues.reset();
-    this.view.cam = tileToCell(this.s.runner.pos); this.base.cam = { ...this.view.cam }; this.overview = null; this.escortShown = this.s.escort;
+    this.view.cam = tileToCell(this.s.runner.pos); this.base.cam = { ...this.view.cam }; this.overview = null; this.escortShown = this.s.escort; this.droneWas = this.droneHome = this.pushSpent = false;
   }
   // ---------- the street test (decision 207) ----------
   /** Street test runs started since the page was opened, for the end card. */
@@ -2191,6 +2232,8 @@ export class Game {
   private talkEndAt = -1e9;
   private checkTips(now: number) {
     const s = this.s, r = s.runner;
+    // No card over the drone's few seconds.
+    if (s.scout) return;
     if (s.street) { if (this.checkStreetTips(now) || bare(s)) return; }
     if (this.started && !s.result) this.noteUsed();
     // Whatever you are doing or about to do counts as known.
@@ -2412,7 +2455,8 @@ export class Game {
     this.runBreakout(now);
     if (this.started && !s.result && !this.cine && !this.breakout && !this.overview && !this.departFx && !this.arriveFx) {
       const held = this.onHold();
-      const mult = held ? 0 : s.onboard ? 1 : s.runner.sleep ? SLEEP_FF : s.runner.idle && !s.runner.queue.length && !s.runner.idle.act ? Math.max(IDLE_FF, SPEED_MULT[this.speed]) : SPEED_MULT[this.speed];
+      // The scout drone's 30 seconds are real ones: normal speed whatever the speed key says.
+      const mult = held ? 0 : s.onboard || s.scout ? 1 : s.runner.sleep ? SLEEP_FF : s.runner.idle && !s.runner.queue.length && !s.runner.idle.act ? Math.max(IDLE_FF, SPEED_MULT[this.speed]) : SPEED_MULT[this.speed];
       s.pin = this.gpsPin?.d ?? null;
       let minutes = (held ? 0 : s.travel && !s.travel.loop ? (s.travel.arrive - s.travel.depart) * (dtMs / TRANSIT_MS) : (dtMs / 1000) * MIN_PER_SEC * (s.travel ? 1 : mult)) * this.timeScale;
       while (minutes > 0 && !s.result) {
@@ -2423,6 +2467,7 @@ export class Game {
       // Stepped out in the new district: fly back in (the departure shot in reverse).
       if (riding && !s.travel && !s.result) { this.arriveFx = { t0: now, dir: tripDir(riding.loop?.start ?? riding.from, riding.to).dir }; sfx.whoosh(1.2); this.emit(); }
     }
+    this.droneFrame();
     this.cues.honk();
     this.camera(now, dtMs);
     this.checkPin();
@@ -2458,9 +2503,9 @@ export class Game {
     // While leaving, the camera stays where you set off: the departure shot pulls back from there, not from where you'll arrive.
     const leaving = s.travel && (this.departFx || this.departSeen !== s.travel);
     const lv = s.travel ? null : runnerLevel(s);
-    const target = tileToCell(s.travel && !leaving ? s.travel.at : lv && lv.pos !== s.runner.pos ? lv.pos : glide(s.runner));
+    const target = s.scout ? this.droneView() : tileToCell(s.travel && !leaving ? s.travel.at : lv && lv.pos !== s.runner.pos ? lv.pos : glide(s.runner));
     // Up on the roofs (decision 174) the camera rises with you: a storey is 0.2 tiles up the screen, 0.4 cells back on both axes.
-    if (lv?.h) { target.x -= 0.4 * lv.h; target.y -= 0.4 * lv.h; }
+    if (lv?.h && !s.scout) { target.x -= 0.4 * lv.h; target.y -= 0.4 * lv.h; }
     // Indoors the camera settles on the room and its front area, instead of on you: both are furnished (decision 223).
     if (this.room && this.roomNow()) { const q = this.room; target.x = (q.x0 + q.x1) / 2; target.y = (q.y0 + q.y1) / 2; }
     if (!this.started) {
@@ -2469,7 +2514,10 @@ export class Game {
     }
     const k = Math.min(1, dtMs / 250);
     if (!b.cam.x && !b.cam.y) b.cam = { ...view.cam };
-    if (Math.hypot(target.x - b.cam.x, target.y - b.cam.y) > 6) b.cam = { ...target };
+    // Too far to pan: a cut. The scout drone's way back is flown, however far it went.
+    const off = Math.hypot(target.x - b.cam.x, target.y - b.cam.y);
+    if (off < 1) this.droneHome = false;
+    if (off > 6 && !s.scout && !this.droneHome) b.cam = { ...target };
     b.cam = { x: b.cam.x + (target.x - b.cam.x) * k, y: b.cam.y + (target.y - b.cam.y) * k };
     // A run's opening (decision 159): the camera is scripted, and ends on the street's opening frame.
     if (this.screen === 'breakout') {
@@ -2544,6 +2592,11 @@ export class Game {
       view.cam = { x: lerp(b.cam.x, fit.cam.x), y: lerp(b.cam.y, fit.cam.y) };
       view.cy = lerp(b.cy, fit.cy);
     } else { view.tw = b.tw; view.cam = { ...b.cam }; view.cy = b.cy; }
+  }
+  /** Where the camera looks with the scout drone up: halfway between it and the ground under it. */
+  private droneView(): Pos {
+    const c = scoutCell(this.s.scout!), h = SCOUT_H * 0.2;
+    return { x: c.x - h, y: c.y - h };
   }
   /** Room the overview leaves: the safe-area top and the card at the bottom (set by the UI). */
   insetTop = 0;

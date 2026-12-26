@@ -35,7 +35,7 @@ describe('the hack table', () => {
       return rare / 4000;
     };
     expect(share(1)).toBeLessThan(0.15);
-    expect(share(Math.pow(1.25, 5))).toBeGreaterThan(share(1) * 1.5);
+    expect(share(Math.pow(1.25, 5))).toBeGreaterThan(share(1) * 1.25) /* by the weights it is 1.39 times as often */;
     expect(drawJokers(['rations', 'implant'], 2, 1, seq([0]))).toEqual(['rations', 'implant']);
   });
 });

@@ -1582,7 +1582,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   const nightK = v.scene ? Math.max(nightOf(s.t), v.scene.night) : nightOf(s.t);
   RS.blackoutNow = blackout(s);
   // Hiding in a dumpster (decision 104): only a slit of view from under the lid; the rest is a grey, still map.
-  const lid = s.runner.hiding && !s.travel ? lidView(s, now) : s.runner.sleep && !s.travel ? sleepView(s, now) : null;
+  const lid = s.scout ? null : s.runner.hiding && !s.travel ? lidView(s, now) : s.runner.sleep && !s.travel ? sleepView(s, now) : null;
   const inLid = (p: Pos) => !lid || lid.has(p);
   { const r0 = s.runner, c0 = r0.bin && lid && r0.hiding ? cellOf(r0.bin) : null; RS.binOpen = c0 && RS.peekA.k > 0.01 ? { x: c0.x, y: c0.y, k: ease(0, RS.peekA.k), side: RS.peekA.side } : null; }
   ctx.clearRect(0, 0, v.w, v.h);
@@ -1595,25 +1595,26 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   const seen = (p: Pos) => vis.has(g.key({ x: Math.round(p.x), y: Math.round(p.y) }));
   // Someone up on a roof (decision 174): from the street you see them only along the roof's edge.
   const R = roofs(s), up = onRoof(s);
-  const seenAt = (p: Pos, z: number) => (z > 0 && !up ? seesAcross(R, g, s.runner.pos, 0, p, 1, 40) : seen(p));
+  // With the scout drone up (decision 228) you look down from it: roofs too, and the houses open round what it finds.
+  const air = s.scout?.at ?? null, seenAt = (p: Pos, z: number) => (z > 0 && !up && !air ? seesAcross(R, g, s.runner.pos, 0, p, 1, 40) : seen(p));
   const me = runnerLevel(s);
   RS.frameDt = dtMs;
   const wps = s.travel ? [] : waypoints.map(tileToCell);
   RS.heroFoci = 1 + wps.length;
   const inside = roomIn(s), centreOf = (c: Pos) => ({ x: c.x + 0.5, y: c.y + 0.5 });
   RS.foci = s.travel ? [] : [tileToCell(me.pos), ...wps, ...(target ? [tileToCell(target)] : []), ...(spot ? [tileToCell(spot)] : []),
-    ...huntersHere(s).filter((h) => h.mode !== 'patrol' && seen(h.pos)).map((h) => tileToCell(h.pos)),
+    ...huntersHere(s).filter((h) => (air || h.mode !== 'patrol') && seen(h.pos)).map((h) => tileToCell(h.pos)),
     // The whole room you are in, its front area too: no house may stand before a part of it.
     ...(inside ? [centreOf(inside), centreOf(roomDoorCell(g.rows, inside.x, inside.y) ?? inside)] : []),
     // A night at a host's: their house opens up (decision 75).
     ...(s.stay ? [{ x: s.stay.house.x + 0.5, y: s.stay.house.y + 0.5 }] : []),
     // People around you stay visible too (decision 71).
-    ...s.npcs.filter((n) => !npcInBed(s, n) && Math.hypot(n.pos.x - s.runner.pos.x, n.pos.y - s.runner.pos.y) < 24 && seen(n.pos)).map((n) => tileToCell(n.pos))];
+    ...s.npcs.filter((n) => !npcInBed(s, n) && Math.hypot(n.pos.x - (air ?? s.runner.pos).x, n.pos.y - (air ?? s.runner.pos).y) < 24 && seen(n.pos)).map((n) => tileToCell(n.pos))];
   // How high each focus stands (decision 174). Up on a roof, what you tapped and your waypoints are up there too (the
   // roof's height under them); hunters stand where they are; people and houses are on the street.
   const upHere = (p: Pos | null | undefined) => (me.h > 0 && p ? roofStoreys(R, p) : 0);
   RS.fociZ = s.travel ? [] : [me.h, ...wps.map((w) => upHere({ x: w.x * SCALE, y: w.y * SCALE })), ...(target ? [upHere(target)] : []), ...(spot ? [upHere(spot)] : []),
-    ...huntersHere(s).filter((h) => h.mode !== 'patrol' && seen(h.pos)).map((h) => hunterLevel(s, h).h)];
+    ...huntersHere(s).filter((h) => (air || h.mode !== 'patrol') && seen(h.pos)).map((h) => hunterLevel(s, h).h)];
   // Visible cell range (generous margin for tall buildings).
   const inView = (x: number, y: number) => {
     const p = toScreen(v, x + 0.5, y + 0.5);
@@ -2129,7 +2130,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
   // Vision: the world beyond what you can see fades into dusk (the close camera's own dark, sight.ts, takes over from it).
   const dusk = 0.5 * (1 - Math.max(v.dark ?? 0, v.roomK ?? 0));
   if (!s.travel && dusk > 0.01) {
-    const c = tileToCell(glide(r)), p = toScreen(v, c.x, c.y);
+    const c = tileToCell(air ?? glide(r)), p = toScreen(v, c.x, c.y);
     const R = (40 / SCALE) * v.tw / Math.SQRT2;
     ctx.save();
     ctx.translate(p.x, p.y);
@@ -2377,7 +2378,7 @@ function atlas3(v: View, all: Fig[]) {
 }
 /** Fog of war as a small texture: two samples per cell each way, smoothed on the GPU. */
 function fog3(s: SimState, g: ReturnType<typeof grid>, vis: { has(k: number): boolean }) {
-  const k = `${s.d}|${Math.round(s.runner.pos.x)},${Math.round(s.runner.pos.y)}`, W = g.CW * 2, H = g.CH * 2;
+  const k = `${s.d}|${Math.round(s.runner.pos.x)},${Math.round(s.runner.pos.y)}${s.scout ? `|${Math.round(s.scout.at.x)},${Math.round(s.scout.at.y)}` : ''}`, W = g.CW * 2, H = g.CH * 2;
   if (k === RS.fogKey && RS.fogBuf?.length === W * H) return;
   RS.fogKey = k;
   if (RS.fogBuf?.length !== W * H) RS.fogBuf = new Uint8Array(W * H);
