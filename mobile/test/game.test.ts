@@ -373,7 +373,6 @@ describe('loop', () => {
     g.closeMap();
     g.toggleLog();
     expect(g.mapOpen).toBe(false);
-    expect(g.unread).toBe(0);
   });
 
   it('the first spot in a run stops time once; later spots never slow it (playtest feedback)', () => {
@@ -579,14 +578,13 @@ describe('waypoints', () => {
 });
 
 describe('hud', () => {
-  it('log lines never show over the street: they count as unread, and what matters floats up as a world cue (QA round, Dec 2026)', () => {
+  it('log lines never show over the street: what matters floats up as a world cue (QA round, Dec 2026)', () => {
     deployed();
     g.skipTips(); g.tip = null;
-    const before = g.unread, pops = g.pops.length;
+    const pops = g.pops.length;
     const push = (text: string) => g.s.toasts.push({ text, t: g.s.t } as never);
     push('🪑 You sit down for a while.'); push('🛏️ Beds open at 20:00.'); push('👣 Followed! A camera saw you. A hunter gets here in 4 min: move away now.');
     clk.advance(50, g);
-    expect(g.unread - before).toBe(3);
     expect(g.pops.slice(pops).map((p) => [p.text, p.tone, p.ms])).toEqual([['OPENS 20:00', 'bad', CUE_MS.small], ['FOLLOWED', 'bad', CUE_MS.big]]);
     expect('toasts' in g).toBe(false);
   });

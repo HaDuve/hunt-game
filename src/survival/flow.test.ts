@@ -49,14 +49,15 @@ describe('one flow per thing', () => {
     expect(flowOf(s, b)).toBeNull();
   });
 
-  it('every step says what you gain, how it looks, and red only when there is something to lose', () => {
+  it('a step says what you gain when its word does not, how it looks, and red only when there is something to lose', () => {
     const s = calm(4);
     s.runner.needs = { thirst: 20, hunger: 20, energy: 20 };
     const cover = markOf(s, at(s, 'B', 'bench'))!.step, drink = markOf(s, at(s, 'F', 'fountain'))!.step, odd = markOf(s, at(s, 'b', 'bin'))!.step;
     expect([cover.seen, drink.seen, odd.seen]).toEqual(['cover', 'neutral', 'odd']);
     expect(drink.loss).toBe(''); expect(odd.loss).not.toBe('');
     expect(drink.preview).toMatchObject({ need: 'thirst', to: 100 });
-    for (const st of [cover, drink, odd]) expect(st.gain).not.toBe('');
+    for (const st of [cover, odd]) expect(st.gain).not.toBe('');
+    expect(drink.gain).toBe(''); // "Drink" and the gauge say it
     // The colour is about how it looks to others, never about how much danger you are in.
     hunter(s, 'chase');
     expect(markOf(s, at(s, 'b', 'bin'))!.step.seen).toBe('odd');

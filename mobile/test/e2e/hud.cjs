@@ -26,6 +26,7 @@ const [dir, out, scenes = 'calm,crisis,paused,pill,tip,hacks', W = 390, H = 844,
       if (scene === 'crisis') { r.needs.thirst = 0; r.needs.hunger = 0; r.needs.energy = 30; r.emptySince.thirst = s.t - 100; r.emptySince.hunger = s.t - 30; s.wanted = 2; s.knownLook = 'worker'; s.ping.last = { t: s.t, d: s.d, at: { ...r.pos } }; }
       if (scene === 'paused') g.setSpeed(0);
       if (scene === 'pill') spot();
+      if (scene === 'crime') { const c = gr.cells('i')[0] ?? gr.cells('l')[0]; s.t = Math.floor(s.t / 1440) * 1440 + 3 * 60; s.ping.next = s.t + 503; s.npcs.forEach((n) => { n.pos = { x: 2, y: 2 }; n.path = []; }); r.pos = gr.nearestWalkable({ x: c.x * 8 + 4, y: c.y * 8 + 14 }); }
       if (scene === 'tip') { g.tipsOff = false; g.tip = { key: 'part', at: () => r.pos }; }
       if (scene === 'hacks') { for (const k of ['jacket', 'regen', 'reveal']) s.buffs[k] = s.t + 170; r.breath = 0.4; r.winded = false; }
       g.emit();

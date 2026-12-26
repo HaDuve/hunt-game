@@ -24,8 +24,11 @@ export type Thing =
 export type Seen = 'cover' | 'neutral' | 'odd' | 'crime';
 /** What a step fills up in the top bar (`to`: where the gauge ends), or what else it lights up there. */
 export type Preview = { need?: 'thirst' | 'hunger' | 'energy'; to?: number; also?: 'hunger'; star?: boolean };
+export type Note = { icon?: string; text: string };
 export type Step = {
   id: string; icon: string; word: string; gain: string; loss: string; seen: Seen;
+  /** Plain facts, neither won nor lost: opening hours, or that nobody is there to see a crime. */
+  notes?: Note[];
   /** Runs on by itself until the next tap or until you move. */
   runs?: boolean;
   /** You are gone from the street for a while: walking away in the first second undoes it. */
@@ -51,9 +54,13 @@ export const thingKey = (x: Thing) => (x.kind !== 'spot' ? `${x.kind}:${x.id}`
   : `${x.spot}:${x.ref?.dest ?? (x.spot === 'part' ? '' : `${cellOf(x.ref?.p ?? x.p).x},${cellOf(x.ref?.p ?? x.p).y}`)}${x.ref?.piece ? `/${x.ref.piece}` : ''}`);
 export const thingPos = (s: SimState, x: Thing): Pos | null => (x.kind === 'npc' ? s.npcs[x.id]?.pos : x.kind === 'hunter' ? s.hunters[x.id]?.pos : x.kind === 'rival' ? s.rivals?.[x.id]?.body?.pos : x.p) ?? null;
 
-const step = (id: string, icon: string, word: string, gain: string, loss: string, seen: Seen, action: Action | null, more: Partial<Step> = {}): Step => ({ id, icon, word, gain, loss, seen, action, ...more });
-/** What a crime costs right here: who is watching, by name. Read off the same rule that raises the alarm (sim.ts `crime`). */
-const crimeLoss = (s: SimState) => { const w = crimeWitness(s); return w ? t('Crime: {0} calls hunters', whoIs(w, true)) : t('Crime: nobody sees you'); };
+const step = (id: string, icon: string, word: string, gain: string, loss: string, seen: Seen, action: Action | null, more: Partial<Step> = {}): Step => ({
+  id, icon, word, gain, loss, seen, action, ...more,
+  // A crime nobody sees costs nothing: the mark says so plainly, and red stays for what you lose (HUD audit).
+  ...(seen === 'crime' && !loss ? { notes: [...(more.notes ?? []), { icon: 'hide', text: t('Nobody sees you') }] } : null),
+});
+/** What a crime costs right here: who is watching, by name; nothing when nobody is. Read off the same rule that raises the alarm (sim.ts `crime`). */
+const crimeLoss = (s: SimState) => { const w = crimeWitness(s); return w ? t('{0} calls hunters', whoIs(w)) : ''; };
 /** What looking odd costs right here: a friend who is watching, or just some looks. */
 const oddLoss = (s: SimState) => { const w = oddAdmirer(s); return w ? t('{0} may like you less', whoIs(w)) : t('People get suspicious'); };
 const fills = (s: SimState, need: 'thirst' | 'hunger' | 'energy', by: number): Preview => ({ need, to: Math.min(100, s.runner.needs[need] + by) });
@@ -152,7 +159,7 @@ function person(s: SimState, n: Npc, done: string[], running: boolean): Step[] {
   const m = mood(s, n), out: Step[] = [];
   if (m === 'hostile' || (n.snubUntil > s.t && !running)) return [];
   const talking = s.talk?.npc === n.id, cold = m === 'busy' || m === 'suspicious';
-  if (running || (bagReady(s, n) && !outfitGood(s))) out.push(step('bag', 'shirt', t('Swap look'), t('Get a new outfit'), n.loyal ? t('{0} may say no', who) : t('{0} may tell hunters', who), 'neutral', act('bag')));
+  if (running || (bagReady(s, n) && !outfitGood(s))) out.push(step('bag', 'shirt', t('Swap look'), '', n.loyal ? t('{0} may say no', who) : t('{0} may tell hunters', who), 'neutral', act('bag')));
   const now = talking ? chatNow(s, { kind: 'npc', id: n.id }) : null;
   const gain = now ? now.next : mayBring(s, n), loss = now ? now.risk : n.loyal ? '' : t('May brush you off');
   // The talk has gone quiet: it starts over.
@@ -176,7 +183,7 @@ function person(s: SimState, n: Npc, done: string[], running: boolean): Step[] {
 /** Who serves at this spot, by name. */
 const server = (s: SimState, o: SpotOption) => { const n = waiterAt(s, o.spot, o.at); return n ? whoIs(n) : t('The barista'); };
 const leftovers = (s: SimState, o: SpotOption): Step => step('leftovers', 'croissant', t('Leftovers'), t('{0} gives you a croissant', server(s, o)), '', 'neutral', { kind: 'spot', ...o }, { preview: fills(s, 'hunger', 35) });
-const soup = (s: SimState, a: Action): Step => step('soup', 'soup', t('Soup'), t('A bowl of soup'), '', 'neutral', a, { preview: fills(s, 'hunger', 50) });
+const soup = (s: SimState, a: Action): Step => step('soup', 'soup', t('Soup'), '', '', 'neutral', a, { preview: fills(s, 'hunger', 50) });
 
 /** In danger these come first; everything else keeps its place. */
 const FIRST: Record<string, string[]> = { bin: ['hide', 'dig'], shop: ['browse'], cafeIn: ['restroom', 'crowd', 'jacket'], laundry: ['dryer'], library: ['crowd', 'read'], shelter: ['bed'] };
@@ -208,9 +215,9 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
   // Of a room's pieces, only the one with a seat for it.
   const seated = !x.ref?.piece || PIECES[x.ref.piece].verbs.includes('sit'), part = seated ? near.find((q) => q.verb === 'act') : undefined;
   const add = (a: Action | null, f: (a: Action) => Step, when = true) => { if (a && (when || running)) out.push(f(a)); };
-  const drink = (verb: SpotVerb) => add(o(verb), (a) => step('drink', x.spot === 'fountain' ? 'fountain' : 'tapwater', t('Drink'), t('Quench your thirst'), '', 'neutral', a, { preview: { need: 'thirst', to: 100 } }), need.thirst < NEED_OK);
+  const drink = (verb: SpotVerb) => add(o(verb), (a) => step('drink', x.spot === 'fountain' ? 'fountain' : 'tapwater', t('Drink'), '', '', 'neutral', a, { preview: { need: 'thirst', to: 100 } }), need.thirst < NEED_OK);
   const sleepy = need.energy < NEED_OK;
-  const doze = (verb: 'sleep' | 'nap') => add(o(verb), (a) => step(verb, 'zzz', verb === 'nap' ? t('Nap') : t('Sleep'), t('Get some rest'), verb === 'nap' ? t('You won’t see hunters come') : oddLoss(s), verb === 'nap' ? 'neutral' : 'odd', a, { runs: true, big: true, preview: fills(s, 'energy', SLEEPS) }), sleepy);
+  const doze = (verb: 'sleep' | 'nap') => add(o(verb), (a) => step(verb, 'zzz', verb === 'nap' ? t('Nap') : t('Sleep'), '', verb === 'nap' ? t('You won’t see hunters come') : oddLoss(s), verb === 'nap' ? 'neutral' : 'odd', a, { runs: true, big: true, preview: fills(s, 'energy', SLEEPS) }), sleepy);
   const passFor = () => t('Hunters see {0}', lookName(r.look));
   const rest = (id: string, verb: SpotVerb, icon: string, word: string) => {
     const a = part ? ({ kind: 'spot', ...part } as Action) : o(verb);
@@ -229,9 +236,9 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
   // A closed place (decision 223): only its lock. With hunters on your heels it only says so.
   const c = ROOM_SPOTS.has(x.spot) ? mine.find((q) => q.verb === 'picklock') : null;
   if (c && !running) {
-    const room = cellOf(spotAt);
-    if (inChase(s)) return [step('shut', 'lock', t('Closed'), t('Opens at {0}', placeAt(district(s), room) && locked(s, room) ? opensAt(s, room) : ''), '', 'neutral', null)];
-    out.push(step('picklock', 'lock', t('Pick the lock'), t('No witnesses inside'), crimeWitness(s) ? crimeLoss(s) : t('Alarm in 1 hour'), 'crime', { ...c, kind: 'spot' }, { big: true }));
+    const room = cellOf(spotAt), at = placeAt(district(s), room) && locked(s, room) ? opensAt(s, room) : '';
+    if (inChase(s)) return [step('shut', 'lock', t('Closed'), '', '', 'neutral', null, { notes: [{ text: t('Opens at {0}', at) }] })];
+    out.push(step('picklock', 'lock', t('Pick the lock'), t('No witnesses inside'), crimeLoss(s) || t('Alarm in 1 hour'), 'crime', { ...c, kind: 'spot' }, { big: true, notes: [{ text: t('Closed till {0}', at) }] }));
     return out;
   }
   // The transit pass: nobody looks twice at you there.
@@ -266,7 +273,7 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
     }
     case 'shop':
       drink('tap');
-      add(o('snack'), (a) => step('snack', 'food', t('Pocket a snack'), t('Get a bite to eat'), crimeLoss(s), 'crime', a, { preview: fills(s, 'hunger', FOOD.snack) }), need.hunger < NEED_OK);
+      add(o('snack'), (a) => step('snack', 'food', t('Pocket a snack'), '', crimeLoss(s), 'crime', a, { preview: fills(s, 'hunger', FOOD.snack) }), need.hunger < NEED_OK);
       add(o('ticket'), (a) => step('ticket', 'ticket', t('Take a lost ticket'), t('Nobody checks your next ride'), t('Hunters learn where you went'), 'neutral', a), !s.ticket);
       add(o('play'), (a) => step('play', 'pad', t('Play on'), t('Blend in while you play'), '', 'cover', a));
       { const k = placeAt(district(s), roomCell(grid(s), x.p) ?? cellOf(x.p));
@@ -291,7 +298,7 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
     case 'shelter':
       drink('sink');
       add(o('soup'), (a) => soup(s, a), need.hunger < NEED_OK);
-      add(o('swap'), (a) => step('swap', 'shirt', t('Change'), t('Get a new outfit'), '', 'neutral', a), !outfitGood(s));
+      add(o('swap'), (a) => step('swap', 'shirt', t('Change'), '', '', 'neutral', a), !outfitGood(s));
       add(o('bed'), (a) => step('bed', 'bed', t('Take a bed'), danger ? t('Hunters can’t follow you in') : t('Sleep well and safe'), '', 'neutral', a, { runs: true, big: true, preview: fills(s, 'energy', 50) }), sleepy);
       break;
     case 'phone': {
@@ -300,7 +307,7 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
       break;
     }
     case 'board': add(o('read'), (a) => step('board', 'board', t('Read'), t('Learn where a shard is'), '', 'neutral', a), noticesLeft(s, false, x.p)); break;
-    case 'clothes': add(o('swap'), (a) => step('swap', 'shirt', t('Change'), t('Get a new outfit'), oddLoss(s), 'odd', a), !outfitGood(s)); break;
+    case 'clothes': add(o('swap'), (a) => step('swap', 'shirt', t('Change'), '', oddLoss(s), 'odd', a), !outfitGood(s)); break;
     case 'bags': add(o('take'), stealStep(s), !outfitGood(s)); break;
     case 'clue': add(o('pickup'), (a) => step('take', 'shard', t('Take'), bare(s) ? t('Get the shard') : t('Get the shard and a hack'), '', 'neutral', a)); break;
     case 'subway': add(o('go'), (a) => step('board', 'metro', t('Board'), t('Escape to {0}', CITY[loopOrder(s)[0]]?.name ?? ''), free ? '' : crimeLoss(s), free ? 'neutral' : 'crime', a, { runs: true, big: true })); break;
@@ -308,7 +315,7 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
     case 'traffic': add(o('alarm'), (a) => step('alarm', 'uplink', t('Set off alarm'), t('People look at the car'), t('Hunters come to look'), 'neutral', a)); break;
     case 'ladder': {
       add(o('climb'), (a) => step('climb', 'ladder', t('Climb'), t('Get away over the roofs'), oddLoss(s), 'odd', a));
-      add(o('descend'), (a) => step('down', 'ladder', t('Climb down'), t('Get back to the street'), '', 'neutral', a));
+      add(o('descend'), (a) => step('down', 'ladder', t('Climb down'), '', '', 'neutral', a));
       break;
     }
     case 'cable': add(o('ride'), (a) => step('ride', 'zip', t('Ride'), t('Cross the street fast'), oddLoss(s), 'odd', a)); break;

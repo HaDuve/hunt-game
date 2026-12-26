@@ -17,6 +17,7 @@ import { RARITY } from '../../../src/survival/rpg';
 const HACK_TONE = [T.ink2, T.cyan, T.magenta, T.amber] as const;
 import { GPS } from '../../../src/survival/render';
 import { pinOnPlan } from '../../../src/survival/gpsPin';
+import { fmtLeft } from '../game/timeLeft';
 import { useGame, useGameObj } from './useGame';
 import { FocusLevel, nav, Press } from './focus';
 import { MarkPill, viewOf } from './Mark';
@@ -82,7 +83,7 @@ export function Jokers({ maxWidth, width, height }: { maxWidth: number; width: n
         <Text style={word('sm', '800', { textAlign: 'center', lineHeight: u(13.5) })}>{inf.name}</Text>
         <Text style={[type.tele('micro', HACK_TONE[JOKER_DEFS[k].rarity]), { letterSpacing: u(1) }]}>{RARITY[JOKER_DEFS[k].rarity].name.toUpperCase()}</Text>
         <Text style={font('xs', '500', { textAlign: 'center', color: DOLL ? T.ink2 : T.muted, lineHeight: u(12.5) })}>{JOKER_SHORT[k]}</Text>
-        {wait ? <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: u(r.sm), backgroundColor: A.void(0.82), alignItems: 'center', justifyContent: 'center', gap: u(4) }}><Icon e={kind === 'hand' && j.live[i] ? inf.icon : 'battery'} size="lg" color={T.amber} /><Text style={type.num('md', '800')}>{kind === 'hand' && j.live[i] ? 'RUNNING' : fmtWait(wait)}</Text></View> : null}
+        {wait ? <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: u(r.sm), backgroundColor: A.void(0.82), alignItems: 'center', justifyContent: 'center', gap: u(4) }}><Icon e={kind === 'hand' && j.live[i] ? inf.icon : 'battery'} size="lg" color={T.amber} /><Text style={type.num('md', '800')}>{kind === 'hand' && j.live[i] ? 'RUNNING' : fmtLeft(wait)}</Text></View> : null}
       </Press>
     );
   };
@@ -130,7 +131,7 @@ export function Jokers({ maxWidth, width, height }: { maxWidth: number; width: n
             {!sel ? null : j.sel!.kind === 'hand' && swap === undefined && j.wait[j.sel!.i] ? (
               j.live[j.sel!.i]
                 ? <Btn style={grow} tier="primary" size="lg" locked={t('Still running: the burner recharges once it ends')} onPress={() => {}}>{t('Running · recharges after it ends')}</Btn>
-                : <Btn style={grow} tier="primary" size="lg" locked={t('The burner recharges: ready in {0}', fmtWait(j.wait[j.sel!.i]))} onPress={() => {}}>{t('Recharging · ready in {0}', fmtWait(j.wait[j.sel!.i]))}</Btn>
+                : <Btn style={grow} tier="primary" size="lg" locked={t('The burner recharges: ready in {0}', fmtLeft(j.wait[j.sel!.i]))} onPress={() => {}}>{t('Recharging · ready in {0}', fmtLeft(j.wait[j.sel!.i]))}</Btn>
             ) : (
               <Btn style={grow} tier="primary" size="lg" sound="none" onPress={() => g.confirmJoker()}>{swap !== undefined ? t('Replace {0}', JOKER_INFO[sel].name) : j.sel!.kind === 'draft' ? t('Load {0}', JOKER_INFO[sel].name) : t('Run {0}', JOKER_INFO[sel].name)}</Btn>
             )}
@@ -144,7 +145,6 @@ export function Jokers({ maxWidth, width, height }: { maxWidth: number; width: n
     </Animated.View>
   );
 }
-const fmtWait = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` : `${m}m`);
 const H4 = ({ children }: { children: string }) => <Section>{children}</Section>;
 
 /** The event log; music and sound toggles live here during a run (decision 89). */
