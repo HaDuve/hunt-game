@@ -35,22 +35,23 @@ export function walkPath(L: FxList, path: readonly Pos[], h: number) {
   for (let i = 3; i < path.length - 2; i += 4) { const c = cell(path[i]); L.floor('dot', c.x, c.y, h * STOREY, 0.045, PAL.cream, 0.95); }
   const e = cell(path[path.length - 1]); L.floor('ring', e.x, e.y, h * STOREY, 0.17, PAL.cream, 1, 2.2, 0.3);
 }
-/** The GPS route: gold arrows along the streets, rolling toward the goal. `room`: how many may still be drawn. */
-export function goldRoute(L: FxList, path: readonly Pos[], near: (x: number, y: number) => boolean, now: number, room = 60) {
+/** The GPS route: gold arrows along the streets, rolling toward the goal. `room`: how many may still be drawn. `onward`: it
+ *  leads out of the district, so the arrows run to its very end instead of stopping short of a pin. */
+export function goldRoute(L: FxList, path: readonly Pos[], near: (x: number, y: number) => boolean, now: number, onward = false, room = 60) {
   const gap = 0.62, off = (now / 900) % 1; let run = -(off * gap), n = 0;
   for (let i = 1; i < path.length && n < room; i++) {
     const a = cell(path[i - 1]), b = cell(path[i]), d = Math.hypot(b.x - a.x, b.y - a.y);
     run += d; if (run < gap || i < 4) { if (i < 4) run = Math.min(run, gap - off * gap); continue; }
-    run -= gap; if (!near(b.x, b.y) || path.length - i < 8) continue;
+    run -= gap; if (!near(b.x, b.y) || (!onward && path.length - i < 8)) continue;
     // Look a few tiles ahead, so an arrow on a corner leans into the turn.
-    const q = cell(path[Math.min(path.length - 1, i + 2)]), p = cell(path[Math.max(0, i - 2)]), end = Math.min(1, (path.length - i) / 5);
-    L.floor('arrow', b.x, b.y, 0, 0.27, GOLD, end, 0, 0, Math.atan2(q.y - p.y, q.x - p.x)); n++;
+    const q = cell(path[Math.min(path.length - 1, i + 2)]), p = cell(path[Math.max(0, i - 2)]), end = onward ? 1 : Math.min(1, (path.length - i) / 5);
+    L.floor('arrow', b.x, b.y, 0, 0.18, GOLD, end, 0, 0, Math.atan2(q.y - p.y, q.x - p.x)); n++;
   }
 }
 /** The goal itself: a ring, a slow ripple, and a gold pin standing on it. */
 export function goalPin(L: FxList, c: XY, now: number, pin: boolean) {
-  const u = (now / 1700) % 1; L.floor('ring', c.x, c.y, 0, 0.6, GOLD, 1, 4.2, 0.35); L.floor('shock', c.x, c.y, 0, 0.6 + 0.75 * u, GOLD, 0.7 * (1 - u), 1.6, 0.12);
-  if (pin) L.toy('pin', c.x + 0.612, c.y + 0.612, 0.62 + 0.06 * Math.abs(Math.sin(now / 380)), GOLD, 1, 0, 2.1);
+  const u = (now / 1700) % 1; L.floor('ring', c.x, c.y, 0, 0.4, GOLD, 1, 2.8, 0.35); L.floor('shock', c.x, c.y, 0, 0.4 + 0.5 * u, GOLD, 0.7 * (1 - u), 1.1, 0.12);
+  if (pin) L.toy('pin', c.x + 0.612, c.y + 0.612, 0.62 + 0.06 * Math.abs(Math.sin(now / 380)), GOLD, 1, 0, 1.4);
 }
 /** Stay with them: the leash round your host, from gold to red as you near its edge. */
 export function leash(L: FxList, c: XY, r: number, k: number, now: number) { L.floor('dashes', c.x, c.y, 0, r, k > 0.5 ? NEON.danger : GOLD, 0.7 + 0.3 * k, Math.max(12, Math.round(r * 14)), now / 9000); }
