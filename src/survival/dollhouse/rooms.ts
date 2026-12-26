@@ -8,6 +8,7 @@ import { icon } from './signs';
 import { front3 } from './fronts';
 import { ALARM_PANEL, type Facing, PLACES, type PieceId, type PlaceKind, boxOf, turnBox } from '../places';
 import { stool } from './props';
+import { type Theme, arcadeRoom, courtRoom, ticketRoom } from './trades';
 
 /** A colour in the room's own lamplight. */
 export type Lit = (c: string, q?: number, o?: Partial<Paint>) => Paint;
@@ -28,7 +29,10 @@ const books = (k: Clay, lit: Lit, x: number, y: number, z0: number, z1: number, 
 
 export function furnish(k: Clay, room: Exclude<Room, 'c' | 'home'>, lit: Lit, x: number, y: number, kind?: PlaceKind) {
   const has = (id: PieceId) => !kind || PLACES[kind].pieces.includes(id), seed = x * 31 + y * 7;
-  if (room === 'i') {
+  if (kind === 'arcade') arcadeRoom(k, lit, seed);
+  else if (kind === 'ticketHall') ticketRoom(k, lit, seed);
+  else if (kind === 'courthouse') courtRoom(k, lit, seed);
+  else if (room === 'i') {
     // Shelves of tins along the back, a till with a scale, a crate of fruit, a fridge light on the floor.
     k.box(0.08, 0, 0.08, 0.92, 0.32, 0.12, lit(PAL.woodDark, 0.7)); for (const v of [0.02, 0.12, 0.22]) k.box(0.08, v, 0.1, 0.92, v + 0.014, 0.22, lit(PAL.woodLight, 0.55)); for (const u of [0.08, 0.35, 0.63, 0.905]) k.box(u, 0, 0.1, u + 0.016, 0.33, 0.22, lit(PAL.wood, 0.6));
     for (let r = 0; r < 3; r++) for (let i = 0; i < 13; i++) { const u = 0.118 + i * 0.062, c = BOOK[Math.floor(hash(seed + r, i, 994) * 7)]; if (Math.abs(u - 0.36) < 0.02 || Math.abs(u - 0.64) < 0.02) continue; if ((i + r) % 3) k.can(u, 0.034 + r * 0.1, 0.17, 0.02, 0.05 + 0.015 * (i % 2), lit(c, 0.5), 7); else k.box(u - 0.022, 0.034 + r * 0.1, 0.13, u + 0.022, 0.1 + r * 0.1, 0.2, lit(c, 0.5, { r: 0.004 })); }
@@ -72,15 +76,16 @@ export function furnish(k: Clay, room: Exclude<Room, 'c' | 'home'>, lit: Lit, x:
 }
 /** The pieces you can use (decision 223), on top of the room's own furniture: a pool of light on the floor in front of each
  *  while it works, and a model for those the room didn't have before. */
-export function pieces3(k: Clay, kind: PlaceKind, f: Facing, lit: Lit) {
+export function pieces3(k: Clay, kind: PlaceKind, f: Facing, lit: Lit, theme: Theme | null = null) {
   const glows = (c: string, glow: string): Paint => ({ c, glow, r: 0.004, foot: 1 });
   for (const id of PLACES[kind].pieces) {
     const [x0, y0, x1, y1] = boxOf(id, f), m = 0.045, [w0, n0, e0, s0] = turnBox([0, 0, 2, 1], f);
     // Its light spills out round its foot: the outline your eye finds first.
     if (id !== 'floor') k.box(Math.max(w0 + 0.055, x0 - m), 0.0205, Math.max(n0 + 0.055, y0 - m), Math.min(e0 - 0.055, x1 + m), 0.0225, Math.min(s0 - 0.055, y1 + m), { c: '#ffd79a', glow: blend(PAL.amber, '#000000', 0.42), r: 0.001, foot: 1 });
-    MODEL[id]?.(k, lit, glows);
+    // A place with its own big object lights that one up itself.
+    if (!(id === 'shelves' && (kind === 'arcade' || kind === 'ticketHall'))) MODEL[id]?.(k, lit, glows);
   }
-  front3(k, kind, f, lit, glows);
+  front3(k, kind, f, lit, glows, theme);
   // The alarm panel by the door: a small box with a red lamp. render.ts lights it once you break in.
   const { u, v, y } = ALARM_PANEL, plate = (r: number, d: number, p: Paint) => { const [x0, z0, x1, z1] = turnBox([u - r, v - 0.012, u + r, v + d], f); k.box(x0, y - r, z0, x1, y + r, z1, p); };
   plate(0.036, 0.004, lit(PAL.creamShade, 0.45, { r: 0.008 })); plate(0.014, 0.012, { c: '#c8343c', glow: '#5a1218', r: 0.004, foot: 1 });

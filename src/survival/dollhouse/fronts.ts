@@ -7,11 +7,12 @@ import { Clay, type Paint, type V3 } from './clay';
 import { PAL } from './look';
 import { cup, planter } from './props';
 import type { Glows, Lit } from './rooms';
+import type { Theme } from './trades';
 
 const COLOURS = [PAL.clay, PAL.teal, PAL.amber, '#8a5a9c', PAL.cream, PAL.leaf, '#d98aa8', '#3f6f9c'];
 /** The clay tools, taking (u, height, v) instead of (x, height, z). */
 class Plan {
-  constructor(readonly k: Clay, readonly f: Facing, readonly lit: Lit, readonly glow: Glows) {}
+  constructor(readonly k: Clay, readonly f: Facing, readonly lit: Lit, readonly glow: Glows, readonly theme: Theme | null = null) {}
   box(u0: number, y0: number, v0: number, u1: number, y1: number, v1: number, o: Paint) { const [x0, z0, x1, z1] = turnBox([u0, v0, u1, v1], this.f); this.k.box(x0, y0, z0, x1, y1, z1, o); }
   can(u: number, y: number, v: number, r: number, h: number, o: Paint, n = 8) { const [x, z] = turn(u, v, this.f); this.k.can(x, y, z, r, h, o, n); }
   ball(u: number, y: number, v: number, ru: number, ry: number, rv: number, o: Paint) { const [x, z] = turn(u, v, this.f), e = this.f[0] !== 0; this.k.ball(x, y, z, e ? ru : rv, ry, e ? rv : ru, o, 8, 5); }
@@ -88,10 +89,10 @@ const FRONT: Record<PlaceKind, (p: Plan) => void> = {
     p.box(1.3, 0, 0.78, 1.7, 0.085, 0.9, p.lit(PAL.plumMid, 0.6)); for (let i = 0; i < 4; i++) { const c = ['#d98aa8', PAL.amber, PAL.tealLight, PAL.leafLight][i]; p.ball(1.36 + i * 0.095, 0.115, 0.84, 0.034, 0.034, 0.034, p.lit(c, 0.45)); p.ball(1.36 + i * 0.095, 0.16, 0.84, 0.024, 0.024, 0.024, p.lit(c, 0.45)); }
   },
   cafe(p) {
-    mat(p, PAL.clay);
+    const t = p.theme, own = t?.seat[0] ?? PAL.clay; mat(p, t?.rug ?? PAL.clay);
     // The window seat: a chair, and a small table against the glass.
     p.lathe(1.84, 0.19, [[0.05, 0.01], [0.045, 0.02], [0.012, 0.03], [0.012, 0.155], [0.07, 0.165], [0.074, 0.18], [0, 0.18]], p.lit(PAL.woodLight, 0.5), 12); const [x, z] = turn(1.835, 0.2, p.f); cup(p.k, x, 0.18, z, PAL.cream, '#5a4a38');
-    p.box(1.63, 0.03, 0.12, 1.74, 0.1, 0.26, p.lit(PAL.clay, 0.5, { r: 0.018, hi: 0.3 })); p.box(1.61, 0.03, 0.12, 1.64, 0.24, 0.26, p.lit(PAL.clay, 0.5, { r: 0.014, hi: 0.3 })); p.strip(1.76, 0.365, 0.07, 1.92);
+    p.box(1.63, 0.03, 0.12, 1.74, 0.1, 0.26, p.lit(own, 0.5, { r: 0.018, hi: 0.3 })); p.box(1.61, 0.03, 0.12, 1.64, 0.24, 0.26, p.lit(own, 0.5, { r: 0.014, hi: 0.3 })); p.strip(1.76, 0.365, 0.07, 1.92);
     p.box(1.16, 0, 0.09, 1.39, 0.27, 0.11, p.lit(PAL.woodDark, 0.6)); p.box(1.18, 0.06, 0.108, 1.37, 0.255, 0.116, p.lit('#2e3340', 0.7)); for (let i = 0; i < 4; i++) p.box(1.2, 0.215 - i * 0.04, 0.116, 1.28 + 0.03 * ((i * 2) % 3), 0.223 - i * 0.04, 0.119, p.lit(i ? PAL.cream : PAL.amber, 0.3));
     plant(p, 1.2, 0.84);
   },
@@ -174,8 +175,8 @@ const FRONT: Record<PlaceKind, (p: Plan) => void> = {
   },
 };
 /** Everything `turned` of a place, drawn from its room cell's corner. */
-export function front3(k: Clay, kind: PlaceKind, f: Facing, lit: Lit, glow: Glows) {
-  const p = new Plan(k, f, lit, glow);
+export function front3(k: Clay, kind: PlaceKind, f: Facing, lit: Lit, glow: Glows, theme: Theme | null = null) {
+  const p = new Plan(k, f, lit, glow, theme);
   if (kind !== 'club') pane(p);
   FRONT[kind](p);
 }

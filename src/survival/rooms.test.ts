@@ -2,6 +2,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { CITY, type DistrictKey, STARTER, buildCity } from './city';
 import { castOf } from './dollhouse/casting';
 import { GUESTS } from './dollhouse/crowd';
+import { CAFE_LOOKS, isCafeKind } from './dollhouse/trades';
 import type { PlaceKind } from './places';
 import { defaultSetup, doorstep, newSim, queue, spotsNear, staffOnPost, tick, whoIs } from './sim';
 import { onShift } from './simCore';
@@ -9,6 +10,7 @@ import { stranger } from './meta';
 
 afterAll(() => buildCity(STARTER));
 
+const all = ['oldtown', 'downtown', 'harbor', 'riverside', 'market', 'campus', 'station', 'yards', 'suburbs', 'strip', 'civic', 'underpass'] as DistrictKey[];
 describe('rooms (indoor audit)', () => {
   it('staff go by what their place makes of them', () => {
     const s = newSim(3), n = s.npcs.find((q) => q.staff)!, name = (work: PlaceKind) => { n.app.work = work; return whoIs(n); };
@@ -20,7 +22,6 @@ describe('rooms (indoor audit)', () => {
     expect([...seen].sort()).toEqual(Object.keys(GUESTS).sort());
   });
   it('staff are in their own room from opening to closing, all day, in every district (24 h)', () => {
-    const all = ['oldtown', 'downtown', 'harbor', 'riverside', 'market', 'campus', 'station', 'yards', 'suburbs', 'strip', 'civic', 'underpass'] as DistrictKey[];
     let on = 0;
     for (let i = 0; i < 12; i += 4) {
       const s = newSim(11, { ...defaultSetup(), keys: all.slice(i, i + 4) });
@@ -58,4 +59,8 @@ describe('rooms (indoor audit)', () => {
       }
     });
   }, 30000);
+  it('a district has no more cafés than there are looks for them, so no two are alike', () => {
+    for (const i of [0, 4, 8]) { buildCity(all.slice(i, i + 4)); for (const D of CITY) expect([...D.places!.values()].filter(isCafeKind).length, D.name).toBeLessThanOrEqual(CAFE_LOOKS.length); }
+    expect(new Set(CAFE_LOOKS.map((t) => t.wall)).size).toBe(CAFE_LOOKS.length);
+  });
 });

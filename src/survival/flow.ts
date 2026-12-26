@@ -9,7 +9,7 @@ import { PIECES, ROOM_SPOTS, type PieceId } from './places';
 import { bare } from './street';
 import {
   type Action, CALL, CUP, DURATION, FOOD, NEED_OK, type Npc, SHARE, type SimState, type SpotKind, type SpotOption, type SpotVerb, TALK, bagReady, cafeOpen, canAskBig, canTrade, chatChance, crimeWitness, cupComing,
-  dealt, district, doorstep, givesAgain, grid, heartsWon, hour, hunterSeen, idleLeft, huntersHere, inChase, inDanger, liftHolds, locked, lookName, loopOrder, loopRisk, mayGossip, mood, noticesLeft, npcInBed, oddAdmirer, opensAt, outfitGood, placeAt, roomIn, shareChance, whoIs,
+  dealt, district, doorstep, givesAgain, grid, heartsWon, hour, hunterSeen, idleLeft, huntersHere, inChase, inDanger, liftHolds, locked, lookName, loopOrder, loopRisk, mayGossip, mood, noticesLeft, npcInBed, oddAdmirer, opensAt, outfitGood, placeAt, roomCell, roomIn, shareChance, whoIs,
   queue, shareable, spotsNear, waiterAt,
 } from './sim';
 import { type Pos, cellOf, dist } from './world';
@@ -269,7 +269,10 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
       add(o('snack'), (a) => step('snack', 'food', t('Pocket a snack'), t('Get a bite to eat'), crimeLoss(s), 'crime', a, { preview: fills(s, 'hunger', FOOD.snack) }), need.hunger < NEED_OK);
       add(o('ticket'), (a) => step('ticket', 'ticket', t('Take a lost ticket'), t('Nobody checks your next ride'), t('Hunters learn where you went'), 'neutral', a), !s.ticket);
       add(o('play'), (a) => step('play', 'pad', t('Play on'), t('Blend in while you play'), '', 'cover', a));
-      add(o('browse'), (a) => step('browse', piece(a) === 'magazines' ? 'news' : 'cart', piece(a) === 'magazines' ? t('Leaf through') : t('Browse'), t('Blend in with the shoppers'), s.wanted ? t('The clerk may report you') : '', 'cover', a, { runs: true }));
+      { const k = placeAt(district(s), roomCell(grid(s), x.p) ?? cellOf(x.p));
+      if (k === 'arcade') add(o('browse'), (a) => step('browse', 'pad', t('Watch'), t('Blend in with the players'), s.wanted ? t('The clerk may report you') : '', 'cover', a, { runs: true }));
+      else if (k === 'ticketHall') add(o('browse'), (a) => step('browse', 'board', t('Read the board'), t('Blend in with the travellers'), s.wanted ? t('The clerk may report you') : '', 'cover', a, { runs: true }));
+      else add(o('browse'), (a) => step('browse', piece(a) === 'magazines' ? 'news' : 'cart', piece(a) === 'magazines' ? t('Leaf through') : t('Browse'), t('Blend in with the shoppers'), s.wanted ? t('The clerk may report you') : '', 'cover', a, { runs: true })); }
       break;
     case 'laundry':
       { const b = x.ref ? null : near.find((q) => q.spot === 'bags'); if (b) add({ ...b, kind: 'spot' }, stealStep(s), !outfitGood(s)); }
@@ -322,9 +325,9 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
 export function stayMark(s: SimState): Mark | null {
   const i = s.runner.idle, c = i && roomIn(s);
   if (!i || !c) return null;
-  const left = idleLeft(s), out = (icon: string, word: string, gain: string, loss = ''): Mark => ({ step: step('up', icon, word, gain, loss, 'cover', null, { runs: true }), left: 0, progress: left });
+  const kind = placeAt(district(s), c), left = idleLeft(s), out = (icon: string, word: string, gain: string, loss = ''): Mark => ({ step: step('up', icon, word, gain, loss, 'cover', null, { runs: true }), left: 0, progress: left });
   switch (i.verb) {
-    case 'browse': return out(i.piece === 'magazines' ? 'news' : 'cart', t('Move on'), t('Shoppers cover you'));
+    case 'browse': if (kind === 'arcade') return out('pad', t('Move on'), t('Players cover you')); if (kind === 'ticketHall') return out('board', t('Move on'), t('Travellers cover you')); return out(i.piece === 'magazines' ? 'news' : 'cart', t('Move on'), t('Shoppers cover you'));
     case 'watch': return out('eye', t('Get up'), t('You see the street'), t('They see you up close'));
     case 'crowd': return i.piece === 'floor' ? out('music', t('Stop dancing'), t('The crowd covers you')) : out('book', t('Get up'), t('The crowd covers you'));
     case 'restroom': return out('restroom', t('Unlock'), t('Hunters can’t see you'), left === null ? '' : t('Ring empty: they knock'));

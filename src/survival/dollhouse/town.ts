@@ -18,6 +18,7 @@ import { PLACES, type PlaceKind, stateAt, turn } from '../places';
 import { doorFacing } from '../world';
 import { glowCode, pieceAt } from './glow';
 import { wholeRoom } from './fronts';
+import { CAFE_LOOKS, barRoom, isCafeKind, themeOf } from './trades';
 import { furnish, pieces3, ROOMS, type Lit, type Room } from './rooms';
 
 /** What scene3D adds for this look: the furniture by cell, rooms with their open sides (N 1, E 2, S 4, W 8), and kerbs. */
@@ -46,7 +47,7 @@ export class TownBuilder {
   k = new Clay(); lids = new Clay(); /** Lamps and parasols: their own mesh, because they fade in front of people. */ thin = new Clay(); wins: Win[] = [];
   boothAt: { x: number; y: number }[] = [];
   lidAt: { x: number; y: number; v0: number; n: number }[] = [];
-  private cafe = new Map<string, number>(); private cuts = 0; private pads = 0;
+  private cafe = new Map<string, number>(); private cuts = 0; /** Cafés take their looks in turn, so no two in a district are alike. */ private own = 0; private pads = 0;
   /** Walls that carry a ladder or a neon sign: nothing else hangs there. */
   private q: Quarter; private quiet = new Set<string>(); private peak = '';
   private ladders = new Set<string>(); private signAt = new Map<string, Piece>();
@@ -58,9 +59,9 @@ export class TownBuilder {
     // Roofs with a way on or off keep their middle clear; the landmark takes the tallest of the others.
     const g = sc.gear; for (const c of [...(g?.ladders ?? []).map((l) => l.cell), ...(g?.cables ?? []).flatMap((c2) => [c2.fromCell, c2.toCell])]) this.quiet.add(`${c.x},${c.y}`);
     let best = -1; for (const b of sc.blds) { const mid = Math.hypot(b.x + 0.5 - sc.CW / 2, b.y + 0.5 - sc.CH / 2), v = b.st + (b.look ? -3 : 0) - mid * 0.12 + rnd(b.x, b.y, 48) * 0.3; if (!b.shop && !this.quiet.has(`${b.x},${b.y}`) && b.x > 0 && b.y > 0 && b.x < sc.CW - 1 && b.y < sc.CH - 1 && v > best) { best = v; this.peak = `${b.x},${b.y}`; } }
-    for (const r of town.rooms) if (r.room === 'c' && r.tm === 'c') { const q = this.cuts++ % 3; this.cafe.set(`${r.x},${r.y}`, q); for (const [dx, dy, b] of [[0, -1, 1], [1, 0, 2], [0, 1, 4], [-1, 0, 8]]) if (r.open & b) this.cafe.set(`${r.x + dx},${r.y + dy}`, q); }
+    for (const r of town.rooms) if (r.room === 'c' && r.tm === 'c') { const q = isCafeKind(r.kind) ? this.own++ % CAFE_LOOKS.length : this.cuts++ % 3; this.cafe.set(`${r.x},${r.y}`, q); for (const [dx, dy, b] of [[0, -1, 1], [1, 0, 2], [0, 1, 4], [-1, 0, 8]]) if (r.open & b) this.cafe.set(`${r.x + dx},${r.y + dy}`, q); }
   }
-  private paint(b: { x: number; y: number }) { return CAFES[this.cafe.get(`${b.x},${b.y}`) ?? 0]; }
+  private paint(b: { x: number; y: number }) { return CAFES[(this.cafe.get(`${b.x},${b.y}`) ?? 0) % 3]; }
   isCafe(b: { x: number; y: number }) { return this.cafe.has(`${b.x},${b.y}`); }
   wallColour(b: Bld): string {
     if (this.isCafe(b)) return this.paint(b)[0];
@@ -396,7 +397,7 @@ export class TownBuilder {
       for (const [a, e] of [[0.005, 0.3775], [0.6225, 0.995]]) k.tube([[a, q1, d], [e, q1, d]], 0.007, { c: PAL.plum }, 4);
       if (cafe) {
         // The sign you find the place by: a cup in neon on a round board over the door, bulbs along the fascia.
-        k.at([0.505, 0.74, 0.075], () => { k.at([0, 0, 0], () => k.lathe(0, 0, [[0.19, -0.03], [0.19, 0.0], [0.178, 0.012], [0, 0.012]], { c: PAL.ink, top: PAL.ink, foot: 1 }, 32), [Math.PI / 2, 0, 0]); k.tube(Array.from({ length: 17 }, (_, i) => [Math.cos((i / 16) * 6.2832) * 0.175, Math.sin((i / 16) * 6.2832) * 0.175, 0.016] as V3), 0.008, { c: PAL.magenta, glow: PAL.magenta, foot: 1 }, 4); k.at([0.02, -0.015, 0.024], () => icon(k, ['cup', 'heart', 'cat'][this.cafe.get(`${b.x},${b.y}`) ?? 0], 0, 0, 0.25, PAL.amber, PAL.cyan, 0, 0.012)); });
+        k.at([0.505, 0.74, 0.075], () => { k.at([0, 0, 0], () => k.lathe(0, 0, [[0.19, -0.03], [0.19, 0.0], [0.178, 0.012], [0, 0.012]], { c: PAL.ink, top: PAL.ink, foot: 1 }, 32), [Math.PI / 2, 0, 0]); k.tube(Array.from({ length: 17 }, (_, i) => [Math.cos((i / 16) * 6.2832) * 0.175, Math.sin((i / 16) * 6.2832) * 0.175, 0.016] as V3), 0.008, { c: PAL.magenta, glow: PAL.magenta, foot: 1 }, 4); k.at([0.02, -0.015, 0.024], () => icon(k, ['cup', 'heart', 'cat'][(this.cafe.get(`${b.x},${b.y}`) ?? 0) % 3], 0, 0, 0.25, PAL.amber, PAL.cyan, 0, 0.012)); });
         for (let i = 0; i < 8; i++) if (i < 2 || i > 5) k.ball(0.08 + i * 0.12, 0.632, 0.05, 0.015, 0.018, 0.015, { c: PAL.bulb, glow: PAL.bulb, foot: 1 }, 6, 4);
       }
     }, [0, 0, 0], [1, s, 1]);
@@ -450,7 +451,7 @@ export class TownBuilder {
       k.cell = [-1, -1, 0];
       const m0 = k.mark;
       k.at([r.x, 0, r.y], () => {
-        const door = r.tm === 'd', kind = (r.room in ROOMS ? r.room : 'i') as Room, look = ROOMS[kind], wallIn = look.wall, hi = 0.38, e = 0.05, low = 0.1, top = look.top;
+        const door = r.tm === 'd', kind = (r.room in ROOMS ? r.room : 'i') as Room, look = ROOMS[kind], own = themeOf(r.kind, this.cafe.get(`${r.x},${r.y}`) ?? 0), wallIn = own?.wall ?? look.wall, hi = 0.38, e = 0.05, low = 0.1, top = own?.top ?? look.top;
         // Boards underfoot, laid across the room.
         if (look.tiles) for (let i = 0; i < 25; i++) { const u = (i % 5) / 5, w = Math.floor(i / 5) / 5; k.box(u + 0.002, 0.001, w + 0.002, u + 0.198, 0.008, w + 0.198, { ...lit(blend(look.floor[(i % 5 + Math.floor(i / 5)) % 2], look.floor[0], 0.35 + 0.2 * rnd(r.x, r.y, 60 + i)), 0.64), r: 0.002, hi: 0.1 }); }
         else for (let i = 0; i < 7; i++) k.box(0.0, 0.001, i / 7, 1, 0.008, (i + 1) / 7, { ...lit(blend(kind === 'c' ? PAL.wood : blend(look.floor[0], look.floor[1], 0.3), i % 2 ? look.floor[0] : look.floor[1], 0.12 + 0.1 * rnd(r.x, r.y, 60 + i)), 0.66), r: 0.003, hi: 0.12 });
@@ -459,32 +460,13 @@ export class TownBuilder {
         // The front area is furnished with its room, as one plan (fronts.ts).
         if (door) return;
         const f = doorFacing(this.town.rows, r.x, r.y) ?? [1, 0];
-        if (kind !== 'c') { k.box(e, 0, e, 1 - e, 0.05, e + 0.012, lit(look.top)); if (!wholeRoom(r.kind)) furnish(k, kind as 'i', lit, r.x, r.y, r.kind); pieces3(k, r.kind, f, lit); return; }
-        // Wainscot, shelves of cups and jars, the menu, and a neon cup on the back wall.
-        k.box(e, 0, e, 1 - e, 0.13, e + 0.01, lit(PAL.teal)); k.box(e, 0.13, e, 1 - e, 0.142, e + 0.018, lit(PAL.tealLight));
-        k.box(0.3, 0.2, e, 0.6, 0.36, e + 0.014, lit('#2e3340', 0.8)); for (let i = 0; i < 4; i++) k.tube([[0.33, 0.33 - i * 0.03, e + 0.016], [0.42 + 0.04 * (i % 2), 0.33 - i * 0.03, e + 0.016]], 0.004, lit(i ? PAL.cream : PAL.amber, 0.3), 3); k.at([0.53, 0.275, e + 0.018], () => icon(k, 'cup', 0, 0, 0.09, PAL.cyan, PAL.magenta, 0, 0.005));
-        pieces3(k, r.kind, f, lit);
-        const own = r.kind === 'cafe' || r.kind === 'cafeIn' || r.kind === 'coffeeKiosk';
-        if (!PLACES[r.kind].pieces.includes('restroom')) for (const v of [0.2, 0.29]) { k.box(0.66, v, e, 0.93, v + 0.012, e + 0.055, lit(PAL.woodDark, 0.7, { under: true })); for (let i = 0; i < 5; i++) { const c = [PAL.cream, PAL.clay, PAL.tealLight, PAL.amber, '#d98aa8'][(i * 2 + (v > 0.25 ? 1 : 0)) % 5]; k.can(0.69 + i * 0.052, v + 0.012, e + 0.028, 0.015, 0.03 + (i % 2) * 0.014, lit(c, 0.55), 7); } }
-        // Counter down the west side: panelled front, oak top, machine, pastry case, till.
-        k.box(0.1, 0, 0.12, 0.25, 0.2, 0.9, lit(PAL.teal)); for (let i = 0; i < 4; i++) k.box(0.245, 0.04, 0.15 + i * 0.187, 0.26, 0.17, 0.295 + i * 0.187, lit(PAL.tealLight)); k.box(0.085, 0.2, 0.1, 0.275, 0.224, 0.92, lit(PAL.woodLight, 0.55));
-        k.at([0.17, 0.224, 0.27], () => { k.box(-0.06, 0, -0.09, 0.05, 0.11, 0.09, lit(PAL.clay, 0.6, { r: 0.016, hi: 0.45, gloss: 0.5 })); k.box(-0.055, 0.108, -0.08, 0.04, 0.122, 0.08, lit(PAL.steelLight)); for (const w of [-0.045, 0.045]) { k.tube([[0.045, 0.06, w], [0.07, 0.055, w]], 0.01, lit(PAL.steel), 5); cup(k, 0.068, 0, w, PAL.cream, '#5a4a38'); } for (const w of [-0.045, 0, 0.045]) k.can(-0.01, 0.12, w, 0.017, 0.022, lit(PAL.cream), 7); k.ball(0.052, 0.09, 0, 0.012, 0.012, 0.012, { c: PAL.mint, glow: PAL.mint }, 5, 4); });
-        k.at([0.175, 0.224, 0.55], () => { k.box(-0.06, 0, -0.13, 0.07, 0.02, 0.13, lit(PAL.wood)); for (let i = 0; i < 6; i++) { const w = -0.09 + (i % 3) * 0.09, u = i < 3 ? 0.03 : -0.025; if (i % 2) k.lathe(u, w, [[0.026, 0.02], [0.03, 0.036], [0.01, 0.046], [0, 0.04]], lit('#d98aa8', 0.5), 8); else k.ball(u, 0.034, w, 0.02, 0.016, 0.03, lit(PAL.woodLight, 0.5), 7, 5); } for (const u of [-0.058, 0.066]) for (const w of [-0.126, 0.126]) k.tube([[u, 0.02, w], [u, 0.1, w]], 0.005, lit(PAL.amber), 4); k.box(-0.064, 0.098, -0.132, 0.072, 0.106, 0.132, lit('#cfe6ea', 0.6, { gloss: 1 })); });
-        k.at([0.17, 0.224, 0.8], () => { k.box(-0.045, 0, -0.05, 0.05, 0.05, 0.05, lit(PAL.plumMid)); k.at([0.0, 0.05, 0], () => k.box(-0.008, 0, -0.045, 0.004, 0.065, 0.045, { c: PAL.cyan, glow: '#1c8ea0', r: 0.004 }), [0, 0, 0.35]); });
-        if (r.kind === 'club') return; // the dance floor is there
-        // Two round tables with a lamp each, stools pulled out, a rug.
-        k.lathe(0.55, 0.56, [[0.24, 0.009], [0.24, 0.014], [0.2, 0.015]], lit(PAL.clay, 0.62), 20); k.lathe(0.55, 0.56, [[0.2, 0.0145], [0, 0.0145]], lit(PAL.creamShade, 0.62), 20);
-        for (const [u, w, c] of ([[0.83, 0.3, PAL.clay], [0.83, 0.74, PAL.teal]] as const).slice(0, own ? 2 : 1)) {
-          k.lathe(u, w, [[0.055, 0.012], [0.05, 0.022], [0.014, 0.03], [0.014, 0.17], [0.095, 0.18], [0.1, 0.188], [0.096, 0.198], [0, 0.198]], lit(PAL.woodLight, 0.55), 14);
-          k.can(u - 0.02, 0.198, w - 0.03, 0.006, 0.05, lit(PAL.amber), 5); k.lathe(u - 0.02, w - 0.03, [[0.036, 0.24], [0.02, 0.28], [0, 0.28]], { c: '#ffe7bd', glow: '#ffcf8a', foot: 1 }, 9); cup(k, u + 0.045, 0.198, w + 0.03, PAL.cream, '#5a4a38');
-          
-          // Closed: the chairs are up on the table.
-          const up = (mode: 'open' | 'closed', draw: () => void) => { const q = k.mark; draw(); const on = glowCode(r.kind, { mode }); k.tag(q, () => on); };
-          up('open', () => { stool(k, u - 0.01, w + 0.15, c, 0.13, blend(c, '#000000', 0.7)); stool(k, u - 0.03, w - 0.15, c, 0.13, blend(c, '#000000', 0.7)); });
-          up('closed', () => k.at([u, 0.335, w], () => stool(k, 0, 0, c, 0.13, blend(c, '#000000', 0.7)), [Math.PI, 0, 0]));
-        }
+        if (kind !== 'c') { k.box(e, 0, e, 1 - e, 0.05, e + 0.012, lit(top)); if (!wholeRoom(r.kind)) furnish(k, kind as 'i', lit, r.x, r.y, r.kind); pieces3(k, r.kind, f, lit, own); return; }
+        const cafe = this.cafe.get(`${r.x},${r.y}`) ?? 0;
+        // The furniture for the usual guests; closed, the chairs are up on the tables.
+        barRoom(k, r.kind, cafe, lit, r.x * 31 + r.y * 7, (mode, draw) => { const q = k.mark; draw(); const on = glowCode(r.kind, { mode }); k.tag(q, () => on); });
+        pieces3(k, r.kind, f, lit, themeOf(r.kind, cafe));
         // The cat of the café with the cat on its sign, asleep on a cushion by the window seat.
-        if (own && this.cafe.get(`${r.x},${r.y}`) === 2) this.cat(turn(1.5, 0.15, f));
+        if (isCafeKind(r.kind) && cafe % 3 === 2) this.cat(turn(1.5, 0.15, f));
       });
       // The furniture of a piece glows with it, the rest with the place.
       if (r.kind) { const codes = [0, 1, 2, 3].map((piece) => glowCode(r.kind, { piece })), door = r.tm === 'd', f = doorFacing(this.town.rows, r.x, r.y) ?? [1, 0]; k.tag(m0, (x, y, z, on) => on || codes[door ? 0 : pieceAt(r.kind, f, x - r.x, y, z - r.y)]); }
