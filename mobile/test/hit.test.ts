@@ -223,7 +223,7 @@ describe('mouse controls (QA round 7): left click moves, right click does what t
   it('a right click on a stranger chats; again takes the next step, whoever offers one', () => {
     const s0 = g.s.npcs.find((n) => n.district === g.s.d && !n.fixer)!;
     atLadder();
-    g.s.npcs = [{ ...s0, id: 0, district: g.s.d, pos: { ...g.s.runner.pos, x: g.s.runner.pos.x + 9 }, path: [], bag: undefined, staff: undefined, loyal: true, stock: { food: 2, water: 2, couch: 0 } }];
+    g.s.npcs = [{ ...s0, id: 0, district: g.s.d, pos: { ...g.s.runner.pos, x: g.s.runner.pos.x + 9 }, path: [], laundry: undefined, staff: undefined, loyal: true, stock: { food: 2, water: 2, couch: 0 } }];
     g.s.runner.needs.hunger = 30;
     clk.advance(200, g);
     const draw = () => { const c = { x: g.s.npcs[0].pos.x / SCALE, y: g.s.npcs[0].pos.y / SCALE }, q = toScreen(g.view, c.x, c.y); return { x: q.x, y: q.y - 14 * g.view.tw / 64 }; };

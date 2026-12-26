@@ -208,6 +208,7 @@ function place(s: SimState, x: Extract<Thing, { kind: 'spot' }>, danger: boolean
     }
     case 'board': add(o('read'), (a) => step('board', 'board', t('Read'), t('Shard clue'), '', 'neutral', a), noticesLeft(s, false, x.p)); break;
     case 'clothes': add(o('swap'), (a) => step('swap', 'shirt', t('Change'), t('New outfit'), t('Looks odd'), 'odd', a), !outfitGood(s)); break;
+    case 'bags': add(o('take'), (a) => step('take', 'bag', t('Take a bag'), t('New outfit'), t('Looks odd'), 'odd', a), !outfitGood(s)); break;
     case 'clue': add(o('pickup'), (a) => step('take', 'shard', t('Take'), bare(s) ? t('The shard') : t('A shard and a hack'), '', 'neutral', a)); break;
     case 'subway': add(o('go'), (a) => step('board', 'metro', t('Board'), t('Leave the district'), t('Looks odd'), 'odd', a, { runs: true, big: true })); break;
     case 'van': add(o('go'), (a) => step('van', 'van', t('Hide inside'), t('Leave the district'), t('Looks odd'), 'odd', a, { runs: true, big: true })); break;

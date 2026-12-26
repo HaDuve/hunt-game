@@ -119,6 +119,13 @@ export function rimOutline(ctx: CanvasRenderingContext2D, shape: XY[][], col: st
   const w = Math.max(1, 0.46 * s); ctx.strokeStyle = INK; ctx.lineWidth = w * 1.9; ctx.stroke(); ctx.strokeStyle = col; ctx.lineWidth = w; ctx.stroke(); ctx.restore();
 }
 
+/** Laundry bags left in the street, round `at`: the net's colour goes by whose it is. */
+const PILE = [[0, 0.02, 0], [0.19, -0.05, 0.9], [-0.1, 0.17, 2.1], [0.12, 0.17, 3.6]] as const;
+const NETS = [PAL.teal, PAL.amber, PAL.magenta, PAL.leaf, PAL.clay];
+export function laundryPile(L: FxList, at: XY, owners: readonly number[], k: number) {
+  owners.slice(0, PILE.length).forEach((id, i) => { const [x, y, yaw] = PILE[i]; L.floor('pool', at.x + x, at.y + y, 0, 0.16, '#1a1128', 0.35 * k); L.toy('laundry', at.x + x, at.y + y, 0, NETS[(id + 1 + i) % NETS.length], k, yaw, i ? 1.15 : 1.3); });
+}
+
 /** What someone acting their part holds (street test): the broom on the ground before them in time with their arms, the
  *  camera at their eye, the phone at their ear. `face`: which way they stand, as in `Anim`; `at` in cells. */
 export function actProp(L: FxList, act: string, at: XY, face: number, big: boolean, k: number, now: number, calm: boolean) {

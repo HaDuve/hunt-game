@@ -507,7 +507,7 @@ describe('action in progress', () => {
     g.skipTips(); g.tip = null;
     const n = g.s.npcs.find((x) => !x.staff && !x.fixer && x.district === g.s.d)!;
     for (const x of g.s.npcs) if (x !== n) x.pos = { x: -999, y: -999 };
-    n.pos = grid(g.s).nearestWalkable({ x: g.s.runner.pos.x + 2, y: g.s.runner.pos.y }); n.bag = undefined;
+    n.pos = grid(g.s).nearestWalkable({ x: g.s.runner.pos.x + 2, y: g.s.runner.pos.y }); n.laundry = undefined;
     clk.advance(150, g);
     expect(g.mark()).toMatchObject({ on: { kind: 'npc', id: n.id }, step: { id: 'chat' }, progress: null });
     g.act();
@@ -1272,7 +1272,7 @@ describe('settings, thumb sticks and controllers (decision 116)', () => {
     g.skipTips(); g.tip = null;
     const [a, b] = g.s.npcs.filter((x) => !x.staff && !x.fixer), me = g.s.runner.pos;
     for (const x of g.s.npcs) x.pos = { x: -999, y: -999 };
-    a.pos = grid(g.s).nearestWalkable({ x: me.x + 3, y: me.y }); a.bag = undefined; a.loyal = true;
+    a.pos = grid(g.s).nearestWalkable({ x: me.x + 3, y: me.y }); a.laundry = undefined; a.loyal = true;
     g['take']({ kind: 'npc', id: a.id });
     clk.advance(1500, g);
     b.pos = { ...me }; b.loyal = true; b.affinity = 9;
