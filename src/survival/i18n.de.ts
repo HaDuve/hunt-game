@@ -2218,6 +2218,7 @@ export const DE: Record<string, string> = {
   "Keep this run": "Diesen Run behalten",
   "Your last run is from an older version and can’t go on.": "Dein letzter Run stammt aus einer älteren Version und kann nicht weitergehen.",
   "Leave run": "Run verlassen",
+  "Leave now": "Verlassen",
   "Leave this run? It is saved.": "Run verlassen? Er ist gespeichert.",
   "Keep running": "Weiterlaufen",
   "Off": "Aus",

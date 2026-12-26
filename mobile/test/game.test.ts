@@ -19,7 +19,7 @@ import { gateAt, metroStations, planAt, planBox, pointAlong, roadCurve, roadHops
 import { PortraitCache, portraitModel, portraitRequest } from '../../src/survival/portrait3d';
 import { buildPortraitScene } from '../../src/survival/portraitGL';
 import { debriefTone, dossierData, flipPlan } from '../src/ui/debrief';
-import { CATCH, lockBox } from '../../src/survival/catch';
+import { BODY_TALL, CATCH, lockBox } from '../../src/survival/catch';
 import { NONE, colorMatrix, cssFilter, filterTarget, isNone, stepFilter } from '../src/ui/canvasFilter';
 
 const buzzes: (number | number[])[] = [];
@@ -828,11 +828,14 @@ describe('the catch sequence (decision 163)', () => {
     expect(g.worldClock(at + 5000, 16)).toEqual({ now: at + 5000, dt: 16 }); // long after the freeze: a plain pass-through
   });
   it('the target lock is a UI box in screen pixels (not drawn into the filtered canvas) that closes in, and just appears locked under reduced motion', () => {
-    expect(lockBox(100, { x: 200, y: 300 }, 390, 844)).toBeNull();
-    const early = lockBox(CATCH.freeze + CATCH.grade + 10, { x: 200, y: 300 }, 390, 844)!, late = lockBox(CATCH.freeze + CATCH.grade + CATCH.lock, { x: 200, y: 300 }, 390, 844)!;
-    expect(early.R).toBeGreaterThan(late.R); expect(late.R).toBe(30); expect(late.label).toBe('TARGET LOCKED'); expect(early.label).toMatch(/LOCKING/);
-    const still = lockBox(CATCH.freeze + CATCH.grade + 10, { x: 200, y: 300 }, 390, 844, true)!;
-    expect(still.R).toBe(30); expect(still.k).toBe(1);
+    expect(lockBox(100, { x: 200, y: 300 }, 160, 390, 844)).toBeNull();
+    const early = lockBox(CATCH.freeze + CATCH.grade + 10, { x: 200, y: 300 }, 160, 390, 844)!, late = lockBox(CATCH.freeze + CATCH.grade + CATCH.lock, { x: 200, y: 300 }, 160, 390, 844)!;
+    expect(early.R).toBeGreaterThan(late.R); expect(late.R * 2).toBeCloseTo(160 * BODY_TALL * 1.4);
+    // All of you is inside, feet to hands, at any zoom.
+    for (const tw of [70, 160, 400]) { const b = lockBox(5000, { x: 200, y: 300 }, tw, 390, 844)!; expect(b.y + b.R).toBeGreaterThan(300); expect(b.y - b.R).toBeLessThan(300 - tw * BODY_TALL); }
+    expect(late.label).toBe('TARGET LOCKED'); expect(early.label).toMatch(/LOCKING/);
+    const still = lockBox(CATCH.freeze + CATCH.grade + 10, { x: 200, y: 300 }, 160, 390, 844, true)!;
+    expect(still.R).toBe(late.R); expect(still.k).toBe(1);
     // In the game it follows the runner and only exists once the catch has happened.
     deployed();
     expect(g.catchLockBox()).toBeNull();
