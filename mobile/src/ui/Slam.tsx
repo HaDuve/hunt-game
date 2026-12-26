@@ -8,16 +8,16 @@ import { dollhouseUI } from '../../../src/survival/dollhouse/look';
 import { stickerText } from './dollhouseFx';
 import { glitchPlan, MEANING_TOKEN, splitTokens, type GlitchStep, type Meaning } from './slamPlan';
 
-export function Slam({ text, meaning, size = 34, spacing = 1, maxWidthFit, color }: { text: string; meaning: Meaning; size?: number; spacing?: number; maxWidthFit?: boolean; /** Instead of the meaning's own colour (a headline printed on paper). */ color?: string }) {
+export function Slam({ text, meaning, size = 34, spacing = 1, maxWidthFit, color, still }: { text: string; meaning: Meaning; size?: number; spacing?: number; maxWidthFit?: boolean; /** Instead of the meaning's own colour (a headline printed on paper). */ color?: string; /** No glitch: the word already landed somewhere else. */ still?: boolean }) {
   const reduced = useReducedMotion();
   const [gl, setGl] = useState<GlitchStep | null>(null);
   useEffect(() => {
-    const plan = glitchPlan(reduced);
+    const plan = glitchPlan(reduced || !!still);
     if (!plan) { setGl(null); return; }
     const timers = plan.steps.map((s) => setTimeout(() => setGl(s), s.at));
     timers.push(setTimeout(() => setGl(null), plan.ms));
     return () => timers.forEach(clearTimeout);
-  }, [reduced, text]);
+  }, [reduced, still, text]);
   const colour = color ?? T[MEANING_TOKEN[meaning]];
   const split = splitTokens(meaning);
   const pad = Platform.OS === 'ios' ? size * 0.1 : 0;

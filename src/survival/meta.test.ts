@@ -34,6 +34,23 @@ describe('end screens show, not tell', () => {
     // decision 153: the section headings are back, every list of facts or tips says what it is
     expect(debriefData(s).sections.filter((x) => x.kind !== 'scene').every((x) => 'heading' in x && !!x.heading)).toBe(true);
   });
+  it('calls an escape a close shave only when a hunter came within 6 steps', () => {
+    const s = newSim(1, planRun(newMeta(), 1));
+    s.result = { kind: 'win', text: '' };
+    const scene = (near: number) => {
+      s.log = [near + 5, near].map((n) => ({ t: 8 * 60, d: 0, kind: 'spotted', text: '', near: n })) as never;
+      const x = debriefData(s).sections[0];
+      return x.kind === 'scene' ? [x.title, x.text] : [];
+    };
+    expect(scene(6)[0]).toBe('Close shave');
+    expect(scene(18)).toEqual(['Kept your distance', `The nearest hunter got within 18 steps. Day 1 · 08:00, ${CITY[0].name}.`]);
+  });
+  it('leaves the emoji of a hack out of the full case file, where the row has its own icon', () => {
+    const s = newSim(1, planRun(newMeta(), 1));
+    s.result = { kind: 'caught', text: '' };
+    s.log = [{ t: 8 * 60, d: 0, kind: 'joker', text: 'Ran 💨 smoke.exe' }] as never;
+    expect(debriefData(s).days[0].entries[0].text).toBe('Ran smoke.exe');
+  });
 });
 
 describe('meta-progression', () => {
