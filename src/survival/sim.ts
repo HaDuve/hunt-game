@@ -714,9 +714,10 @@ const atChasePace = (s: SimState, h: Hunter) => h.mode === 'chase' || h.prey !==
 /** A hunter running, a suspicious one's sprint included. */
 export const hunterRuns = (s: SimState, h: Hunter) => atChasePace(s, h) || !!h.sprint;
 const feet = (s: SimState) => (buffOn(s, 'adrenaline') ? JOKER_FX.adrenaline.speed : 1) * (s.perks.includes('lightfeet') ? 1.06 : 1) * (runningOn(s) ? CHASE_RUN * (hasSet(s, 'runner', 2) ? 1.04 : 1) : 1) * (1 + skill(s, 'lungs')) * (implant(s, 'overclock') ? IMPLANT_FX.overclock.speed : 1) * (sprinting(s) ? SPRINT.speed : 1);
-/** Sprint (decision 170): half again as fast while your breath lasts (30% → 49.5%: decision 235). A runner draws eyes, and it costs energy. A full breath is
+/** Sprint (decision 170): two thirds faster while your breath lasts (30% → 67%: decision 235). That is a runner's 180 steps a
+ *  minute at the stride such a speed asks for (gait.ts). A runner draws eyes, and it costs energy. A full breath is
  *  half what it was (`lasts` 48 → 24 game minutes, 6 real seconds; decision 211); hunters have the same breath but sprint at their own pace, `hunter`. */
-export const SPRINT = { speed: 1.495, hunter: 1.3, lasts: 24, recover: 110, back: 30, notice: 1.25, energy: 2 };
+export const SPRINT = { speed: 1.67, hunter: 1.3, lasts: 24, recover: 110, back: 30, notice: 1.25, energy: 2 };
 export const breathMax = (s: SimState) => 100 * (1 + skill(s, 'wind')) * (buffOn(s, 'springs') ? JOKER_FX.springs.breath : 1);
 export const sprinting = (s: SimState) => { const r = s.runner; return !!r.sprint && !r.winded && (r.breath ?? 100) > 0 && !r.sleep && !r.current && !r.idle && !r.hiding && !s.travel && !(s.escort && s.escort.npc !== null); };
 /** Hold or let go of sprint. */

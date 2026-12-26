@@ -17,6 +17,8 @@ import { NEON, blend } from '../neon';
 import { HAIR, SKIN } from '../paint';
 import { HACKERS, HUNTER_KITS, citizenOf, hackerOf, hunterKitOf } from '../cast';
 import { BX, BY, DROP, FF, FX, FY, HIPX, HX, HY, LEAN, LIE, LIFT, PROP, PROPK, Prop, SQ, WL, WU } from '../pose';
+import { type Foot, dutyAt, footAt, hipsAt, strideAt } from '../gait';
+import { SCALE } from '../world';
 import type { Anim, Look } from '../figure';
 import type { Appearance } from '../meta';
 
@@ -131,6 +133,8 @@ export class Actors {
   /** How free the right hand is, 0..1, as last posed. */
   private busy = 1;
   private J = { jx: 0, jy: 0, x: 0, y: 0, a1: 0, a2: 0 };
+  private fl: Foot = { x: 0, y: 0, p: 0, air: 0 };
+  private fr: Foot = { x: 0, y: 0, p: 0, air: 0 };
   /** Where `aim` wants a palm, in the chest's frame: x, y, how far in from the shoulder, and how much it counts. `bx`, `by`: the foot of a broom. */
   private A = { x: 0, y: 0, in: 0, k: 0, bx: 0, by: 0 };
 
@@ -384,8 +388,15 @@ export class Actors {
     if (lie > 0) this.root.multiply(this.t.makeTranslation(11 * lie, 2.4 * lie, 0)).multiply(this.t.makeRotationZ((Math.PI / 2) * lie));
     if (sq) this.root.multiply(this.t.makeScale(1 + sq * 0.5, 1 - sq, 1 + sq * 0.5));
     const ph = a.phase, sw = Math.sin(ph) * mv, breath = calm ? 0 : Math.sin(now / 620 + p.seed * 40) * (1 - mv) * (1 - lie), sway = calm ? 0 : Math.sin(now / 1700 + p.seed * 17) * (1 - mv) * (1 - lie);
-    const bob = mv * (Math.abs(Math.cos(ph)) * 0.75 * (1 - run) + (0.3 + Math.abs(Math.cos(ph)) * 1.7) * run) * (1 - wl);
-    const hipX = (P ? P[HIPX] * REACH.leg : 0) * wl + sway * 0.12, hipY = JOINT.hipY + bob - (P ? P[DROP] * REACH.leg : 0) * wl;
+    // The walk and run cycle (gait.ts), its strides measured on the ground: a broad body's units are bigger, so its reach is fewer.
+    const stride = a.stride ?? strideAt(5, run), duty = dutyAt(stride, run), under = (stride * duty) / (SCALE * u), l1 = JOINT.hipY - JOINT.kneeY, l2 = JOINT.kneeY - JOINT.ankleY;
+    const hipX = (P ? P[HIPX] * REACH.leg : 0) * wl + sway * 0.12; let hipY = JOINT.hipY + hipsAt(ph, run) * mv * (1 - wl) - (P ? P[DROP] * REACH.leg : 0) * wl;
+    for (const side of [-1, 1] as const) {
+      const L = side < 0, f = footAt(ph + (L ? Math.PI : 0), under, duty, run, L ? this.fl : this.fr), sx = side * 0.35;
+      f.x = sx + (f.x - sx) * mv; f.y = JOINT.ankleY + (f.y - JOINT.ankleY) * mv; f.p *= mv;
+      // The hips come down as far as the leg on the ground needs.
+      if (mv > 0 && !f.air && wl < 1) { const r = (l1 + l2) * 0.998, x = f.x * (1 - wl); if (Math.abs(x) < r) hipY = Math.min(hipY, f.y + Math.sqrt(r * r - x * x)); }
+    }
     const hips = this.M[B.hips].copy(this.root).multiply(this.t.makeTranslation(hipX, hipY, 0)).multiply(this.t.makeRotationY(sw * 0.16)).multiply(this.t.makeTranslation(0, -JOINT.hipY, 0));
     void hips;
     // Hands full: a tray, a stack of books. Set down to walk off, or for whatever a pose needs the hands for.
@@ -395,15 +406,15 @@ export class Actors {
     const idle = own && (!AT_WORK.has(k) || GESTURE[own.g].wave) ? own : null;
     // Legs: the walk and run cycle, blended with the pose's planted feet.
     for (const side of [-1, 1] as const) {
-      const L = side < 0, q = ph + (L ? Math.PI : 0), z = side * JOINT.legZ, l1 = JOINT.hipY - JOINT.kneeY, l2 = JOINT.kneeY - JOINT.ankleY;
-      const th = Math.sin(q) * (0.5 * (1 - run) + 0.82 * run) * mv, kn = mv * ((0.06 + Math.max(0, Math.cos(q)) * 0.85) * (1 - run) + (0.12 + Math.max(0, Math.cos(q)) * 1.6 + Math.max(0, -Math.sin(q)) * 0.35) * run);
-      let fx = Math.sin(th) * l1 + Math.sin(th - kn) * l2, fy = hipY - Math.cos(th) * l1 - Math.cos(th - kn) * l2;
-      fx += hipX; if (mv === 0) { fx = side * 0.35 + (idle && side === (p.seed < 0.5 ? -1 : 1) ? 1.1 : 0); fy = JOINT.ankleY; }
+      const L = side < 0, z = side * JOINT.legZ, f = L ? this.fl : this.fr;
+      let fx = f.x + hipX * mv, fy = f.y;
+      if (mv === 0 && idle && side === (p.seed < 0.5 ? -1 : 1)) fx += 1.1;
       if (P && wl > 0) { const px = side * 0.7 + P[FF] * REACH.leg * (L ? 0.85 : 1); fx += (px - fx) * wl; fy += (JOINT.ankleY - fy) * wl; }
       this.reach(hipX, hipY, fx, fy, l1, l2, 1);
       this.joint(L ? B.legL : B.legR, this.root, hipX, hipY, z, JOINT.hipY, J.a1); this.joint(L ? B.shinL : B.shinR, this.root, J.jx, J.jy, z, JOINT.kneeY, J.a2);
-      // The foot stays flat when planted and rolls with the shin in the air.
-      const air = Math.min(1, Math.max(0, (J.y - JOINT.ankleY) / 1.6)), toe = this.joint(L ? B.footL : B.footR, this.root, J.x, J.y, z, JOINT.ankleY, J.a2 * (0.12 + 0.75 * air));
+      // The foot rolls from heel to ball while it is down (or stays flat in a pose), and hangs from the shin in the air.
+      const air = Math.sin(f.air * Math.PI) * mv, up = P ? Math.min(1, Math.max(0, (J.y - JOINT.ankleY) / 1.6)) * wl : 0;
+      const toe = this.joint(L ? B.footL : B.footR, this.root, J.x, J.y, z, JOINT.ankleY, (f.p + (J.a2 * 0.85 - f.p) * air) * (1 - wl) + J.a2 * (0.12 + 0.75 * up) * wl);
       if (side) toe.multiply(this.t.makeRotationY(-side * 0.14 * (1 - mv)));
     }
     // Upper body: leans over the hips, turns against them.
