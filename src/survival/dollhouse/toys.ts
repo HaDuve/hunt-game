@@ -223,15 +223,29 @@ const MAKE: Record<Toy, (k: Clay) => void> = {
     k.at([0.03, 0, 0], () => { k.lathe(0, 0, [[0, 0], [0.03, 0], [0.03, 0.034], [0.022, 0.036], [0, 0.03]], { c: PAL.steel, gloss: 0.6 }, 12); k.ball(0, 0.03, 0, 0.019, 0.01, 0.019, { c: PAL.glass, glow: PAL.glass, power: 0.4, gloss: 1 }, 10, 6); }, [0, 0, -Math.PI / 2]);
     k.box(-0.018, 0.032, 0.03, 0.01, 0.046, 0.05, { c: PAL.clay, r: 0.004 });
   },
-  /** A phone held to the ear: a slim slab, its screen lit. */
-  /** A net laundry bag, stuffed full: a shirt sleeve hangs out of the top. Base at the origin. */
+  /** A laundry sack in its owner's colour, stuffed until it slumps: lumps of washing push out all round, a cream cord ties
+   *  the neck under a wide ruffle, and a striped sock hangs out limp. No loop and no arch in the outline: with those it
+   *  read as a teapot. Base at the origin. */
   laundry(k) {
-    k.lathe(0, 0, [[0, 0], [0.07, 0.004], [0.108, 0.045], [0.112, 0.1], [0.082, 0.155], [0.04, 0.178], [0.052, 0.2], [0, 0.202]], { c: PAL.cream, foot: 0.72, hi: 0.3 }, 14);
-    k.tube(ring(0.043, 0.178, 14), 0.011, { ...lit(0.2) }, 5);
-    k.tube(ring(0.114, 0.075, 18), 0.009, { ...lit(0.2) }, 5);
-    k.ball(0.03, 0.205, 0.01, 0.035, 0.026, 0.03, { c: PAL.magenta }, 8, 5); k.ball(-0.03, 0.208, -0.008, 0.032, 0.026, 0.03, { c: PAL.teal }, 8, 5);
-    k.bend([[0.045, 0.2, 0.02], [0.085, 0.19, 0.035], [0.11, 0.15, 0.045]], 0.017, { c: PAL.magenta }, 6, 6);
+    const cloth = { c: W, slot: 1, foot: 0.66, hi: 0.2 }, from = k.mark;
+    k.lathe(0, 0, [[0, 0], [0.076, 0.002], [0.106, 0.028], [0.108, 0.07], [0.092, 0.125], [0.066, 0.17], [0.036, 0.196]], cloth, 16);
+    for (const [x, y, z, r] of [[0.044, 0.062, 0.046, 0.072], [-0.05, 0.058, 0.034, 0.07], [0.046, 0.06, -0.04, 0.07], [-0.036, 0.056, -0.05, 0.068], [0.004, 0.118, 0.036, 0.062], [0.03, 0.128, -0.014, 0.058], [-0.034, 0.124, -0.004, 0.06]]) k.ball(x, y, z, r, r * 0.92, r, cloth, 12, 8);
+    k.melt(from, 0, 0.08, 0, 0.9, 0.62);
+    // The ruffle: a wide wavy collar over the cord, with the dark of the bag inside.
+    const n = 24, wave = (r: number, y: number, up: number): V3[] => Array.from({ length: n + 1 }, (_, i) => { const a = (i / n) * Math.PI * 2, q = Math.sin(a * 7); return [Math.cos(a) * (r + q * up), y + q * up, Math.sin(a) * (r + q * up)]; });
+    const lo = wave(0.03, 0.204, 0), hi = wave(0.07, 0.24, 0.0055);
+    for (let i = 0; i < n; i++) k.panel(lo[i], lo[i + 1], hi[i + 1], hi[i], { ...cloth, out: [0, 1, 0] }, [0.5, 0.5, 1, 1]);
+    for (let i = 0; i < n; i++) { const a = ((i + 0.5) / n) * Math.PI * 2; k.panel(lo[i], lo[i + 1], hi[i + 1], hi[i], { ...cloth, out: [Math.cos(a), -0.4, Math.sin(a)] }, [0.8, 0.8, 1, 1]); }
+    k.tube(hi, 0.0065, { ...cloth, foot: 0.95 }, 5);
+    k.tube(ring(0.038, 0.2, 14), 0.0115, { c: PAL.cream }, 6);
+    for (const [x, z, y] of [[0.074, 0.05, 0.128], [0.05, 0.08, 0.104]] as const) { k.bend([[x * 0.5, 0.198, z * 0.5], [x * 1.08, 0.168, z * 1.08], [x * 1.22, y, z * 1.22]], 0.006, { c: PAL.cream }, 5, 5); k.ball(x * 1.24, y - 0.006, z * 1.24, 0.012, 0.014, 0.012, { c: PAL.wood, hi: 0.3 }, 7, 5); }
+    // A cream patch sewn on the side you see, and what did not fit: a striped sock over the edge, shirts welling up.
+    k.at([0.111, 0.074, 0.03], () => k.box(-0.006, -0.026, -0.024, 0.01, 0.026, 0.024, { c: PAL.cream, r: 0.005 }), [0, -0.25, 0.12]);
+    const sock = (a: V3[], c: string) => k.bend(a, 0.016, { c, foot: 0.95 }, 4, 7, 0.016, true);
+    sock([[-0.016, 0.226, 0.04], [-0.032, 0.246, 0.07], [-0.038, 0.226, 0.09]], PAL.cream); sock([[-0.038, 0.226, 0.09], [-0.039, 0.212, 0.096], [-0.04, 0.198, 0.098]], PAL.clay); sock([[-0.04, 0.198, 0.098], [-0.041, 0.18, 0.102], [-0.038, 0.166, 0.104]], PAL.cream); k.ball(-0.028, 0.158, 0.108, 0.024, 0.0165, 0.017, { c: PAL.clay }, 8, 6);
+    for (const [x, z, r, c] of [[-0.02, -0.012, 0.034, '#8fc0c4'], [0.018, -0.02, 0.03, PAL.cream], [0.014, 0.018, 0.031, '#8fc0c4']] as const) k.ball(x, 0.232, z, r, r * 0.8, r, { c, foot: 0.8 }, 9, 6);
   },
+  /** A phone held to the ear: a slim slab, its screen lit. */
   handset(k) { k.box(-0.026, -0.06, -0.01, 0.026, 0.06, 0.01, { c: PAL.ink, r: 0.008, hi: 0.4, under: true }); k.box(-0.02, -0.048, 0.006, 0.02, 0.05, 0.013, { ...lit(0.8), r: 0.004, under: true }); },
 };
 export function toyMesh(t: Toy): Clay { const k = new Clay(); MAKE[t](k); return k; }

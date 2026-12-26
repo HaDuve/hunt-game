@@ -20,7 +20,8 @@ import { Appearance, Escapee, HOODS, Meta, NemesisRec, Reward, RunSetup, Settled
 import { Cell, INDOOR, Pos, SCALE, cellOf, dist } from '../../../src/survival/world';
 import { roomBox, type RoomBox } from '../../../src/survival/sight';
 import { islandAt, storeysAt } from '../../../src/survival/roofs';
-import { type HitObj, type ObjRef, OBJECT_SPOTS, belongs, clueObject, findObject, objectAt, objectsFor, refOf, silhouette, staticObjects } from '../../../src/survival/hit';
+import { bagSpots } from '../../../src/survival/laundry';
+import { type HitObj, type ObjRef, OBJECT_SPOTS, bagObject, belongs, clueObject, findObject, objectAt, objectsFor, refOf, silhouette, staticObjects } from '../../../src/survival/hit';
 import {
   CLUES, checksOn, shardsNeeded, SLEEP_FF, IDLE_FF, DURATION, MIN_PER_SEC, MOOD_ICON, SURVIVE_DAYS, exitAt, TRAVEL_MIN, VERB_LABEL,
   Action, Joker, Npc, SimState, SpotOption,
@@ -54,7 +55,7 @@ const eqPos = (a: Pos, b: Pos) => a.x === b.x && a.y === b.y;
 
 export const LOOK = localize({ worker: ['💼', 'Office worker'], cleaner: ['🧹', 'Street cleaner'], visitor: ['📷', 'Tourist'], local: ['🛍️', 'Local'], hacker: ['🕶️', 'Hacker'] } as const);
 export const VERB_ICON: Record<string, string> = {
-  chat: '💬', share: '🤝', couch: '🛋️', bag: '👕', lift: '🚗',
+  chat: '💬', share: '🤝', couch: '🛋️', bag: '👕', take: '🧺', lift: '🚗',
   drink: '⛲', search: '🗑️', sleep: '💤', pickup: '💾', leave: '🚪', go: '🧭', walk: '👣',
   jack: '📟', pick: '🪪', dealJoker: '💽', dealMeal: '🍲', dealShard: '💾',
   hop: '🤸', hide: '🫣', tip: '☎️', read: '📌', swap: '👕', leftovers: '🥐', tap: '🚰',
@@ -65,7 +66,7 @@ export const SPOT_TITLE: Record<string, string> = localize({
   fountain: '⛲ Fountain', bin: '🗑️ Dumpster', bench: '🪑 Bench', park: '🌳 Park', clue: '💾 Dead drop', exit: '🚪 Backdoor', gate: '🛣️ Road out', subway: '🚇 Subway', van: '🚚 Delivery van',
   fence: '🚧 Fence', phone: '☎️ Phone booth', board: '📌 Notice board', clothes: '👕 Clothes bin', cafe: '☕ Café', shop: '🏪 Corner shop',
   cafeIn: '☕ Café (inside)', laundry: '🧺 Laundromat', library: '📚 Library', shelter: '🛏️ Night shelter',
-  ladder: '🪜 Ladder', cable: '🧗 Cable', traffic: '🚗 Parked car', part: '🎭 Your part',
+  ladder: '🪜 Ladder', cable: '🧗 Cable', traffic: '🚗 Parked car', bags: '🧺 Laundry bag', part: '🎭 Your part',
 });
 export { JOKER_SHORT } from '../../../src/survival/jokers';
 
@@ -554,7 +555,7 @@ export class Game {
   objectsHere(): HitObj[] {
     const s = this.s, R = roofs(s), up = onRoof(s);
     const list = objectsFor(staticObjects(district(s), R), up, up ? islandAt(R, s.runner.pos) : -1);
-    if (!up) { const g = grid(s); for (const c of s.clues) if (c.d === s.d && dist(c.at, s.runner.pos) < 60 && g.lineOfSight(s.runner.pos, c.at)) list.push(clueObject(c.at)); }
+    if (!up) { const g = grid(s); for (const c of s.clues) if (c.d === s.d && dist(c.at, s.runner.pos) < 60 && g.lineOfSight(s.runner.pos, c.at)) list.push(clueObject(c.at)); for (const q of bagSpots(s)) if (dist(q.bag, s.runner.pos) < 60 && g.lineOfSight(s.runner.pos, q.bag)) list.push(bagObject(q.bag)); }
     return list;
   }
   /** The object drawn under a screen point, within `pad` px of its outline. */

@@ -123,6 +123,7 @@ export const GLYPHS: Record<string, Glyph> = {
   tapwater: { d: 'M4 9h9a3 3 0 0 1 3 3v2M4 6v6M3 21h18M8 9V5h3v4', f: 'M16 16.5l1.2 2a1.2 1.2 0 0 1-2.4 0z' },
   cart: { d: `M2 4h3l2.5 11h11l2-8H6${circ(9, 19.5, 1.4)}${circ(17, 19.5, 1.4)}` },
   restroom: { d: 'M7 9.5V21M5 10h4v6H5zM17 9.5l-3 7h6zM16 16.5V21M18 16.5V21', f: `${circ(7, 6, 1.8)}${circ(17, 6, 1.8)}` },
+  laundry: { d: 'M9 8.5C5 11 3.5 14 3.5 17.5a3.5 3.5 0 0 0 3.5 3.5h10a3.5 3.5 0 0 0 3.5-3.5C20.5 14 19 11 15 8.5zM9 8.5L7 3.5h10l-2 5M4 14.5h16' },
   washer: { d: `M4 3h16v18H4zM4 7h16${circ(12, 13.5, 4.5)}`, f: 'M6.5 4.4h2v1.4h-2z' },
   news: { d: 'M3 5h15v15H5a2 2 0 0 1-2-2zM18 9h3v9a2 2 0 0 1-2 2M6 9h9M6 13h9M6 16h6' },
   // saves and the ending (decision 151)
@@ -191,7 +192,7 @@ const EMOJI: Record<string, string> = {
   '📜': 'log', '🗺': 'map', '🃏': 'hack', '💽': 'hack', '🔩': 'mod', '🦾': 'implant', '🧮': 'ram', '✕': 'close', '❚❚': 'pause', '⏸': 'pause', '▶': 'play', '▶▶': 'fast', '⏭': 'skip', '◀': 'chevL', '▸': 'chevR', '▾': 'chevD',
   '✓': 'check', '➕': 'plus', '＋': 'plus', '⚙': 'gear', '🔊': 'sound', '🔇': 'mute', '🎵': 'music', '💡': 'bulb', '🎮': 'pad', '👆': 'tap', '🕹': 'stick', '✋': 'hand', '👋': 'bye',
   '💬': 'chat', '🛋': 'couch', '🪞': 'mirror', '⛲': 'fountain', '🗑': 'bin', '🧭': 'compass', '🤸': 'hop', '☎': 'phone', '📞': 'phone', '📌': 'board', '👕': 'shirt', '🧥': 'shirt',
-  '🥐': 'box', '📦': 'box', '🚰': 'tapwater', '🛒': 'cart', '🚻': 'restroom', '🧺': 'washer', '📰': 'news', '🍲': 'soup', '🛏': 'bed', '☕': 'coffee', '🪑': 'bench', '🔦': 'torch',
+  '🥐': 'box', '📦': 'box', '🚰': 'tapwater', '🛒': 'cart', '🚻': 'restroom', '🧺': 'laundry', '📰': 'news', '🍲': 'soup', '🛏': 'bed', '☕': 'coffee', '🪑': 'bench', '🔦': 'torch',
   '🙂': 'smile', '🎁': 'gift', '🎭': 'mask', '🌑': 'blackout', '💨': 'smoke', '📶': 'signal', '🧴': 'lunch', '📱': 'burner', '🎒': 'bag', '👖': 'jeans', '🧠': 'chip',
   '👟': 'shoe', '🎫': 'ticket', '🦅': 'eye', '🦉': 'owl', '🐕': 'trail', '⚡': 'bolt', '🎯': 'pin',
   '🪜': 'ladder', '🛸': 'drone', '🧗': 'zip', '🪟': 'skylight', '🛢': 'barrel', '🥬': 'leaf', '🦎': 'hop', '📻': 'radio', '😐': 'neutral', '😠': 'angry', '😍': 'love', '🤨': 'suspect', '❓': 'ask', '😤': 'angry', '🛌': 'bed', '🤢': 'neutral', '💥': 'bolt', '🕊': 'steps', '💉': 'syringe', '🥫': 'can', '💊': 'pill', '🧊': 'ice', '🧤': 'hand', '📼': 'tape', '🍀': 'clover', '💠': 'gem',

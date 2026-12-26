@@ -330,3 +330,25 @@ People are drawn like a street comic with chrome in it, and the city carries a l
 | No ink on people, smoke, dust, neon or paint on the street | They leave the alpha alone. Without 3D effects there are no lines | `fx3d.ts`, `marks.ts` |
 
 Pieces: `sculpt.ts` is the kit (lofted limbs, folds, straps, plates), `wear.ts` the wardrobe, `crew.ts`, `corps.ts` and `crowd.ts` the people. Not measured on a real phone.
+
+## 23. Laundry
+
+One bag model for the hand and for the laundromat's floor (`toys.ts` `laundry`, 2,868 triangles; placed by `signals.ts` `laundryBag` and `actProp`).
+
+| Rule | Why |
+|---|---|
+| The whole sack is in its owner's colour: clay, teal, amber, leaf or rose | Warm means people live here. Violet, cyan and magenta stay the hero's and the city's |
+| Wide lumpy foot, tied neck, wavy ruffle | Those three say "laundry sack" at phone size |
+| No loop strap and no arch in the outline | The first version had a loop, a pale body and a sock standing off the other side: in the street it read as a teapot |
+| Cream for the cord, the patch and the sock, with clay stripes | One small story: a sock that did not make it in |
+| 0.5 in the hand, 0.62 on the floor; the ink line is 0.0045 of a cell, as round people | Owner: "a bit too big and definitely have too much black border". The fat line (0.0125) is for marks and effects that float over the city |
+| One bag per laundromat, none in the street | Owner. A thing you can use stands alone, where you look for it |
+
+The room: a wire cart with shirts on its rail, a folded stack and a box of powder on the bench, a neon washer in amber and cyan on the wall. The cart stands in the front corner, out of the way people walk. The clothes container lost the sack beside it and the sleeve in its hatch (owner: "remove this tube hanging out of the container"): nothing is left in the street, and at play size the sleeve read as a pipe. The icon (`iconArt.ts` `laundry`) is the same sack in clay with a cream cord and patch.
+
+| Source | Taken (principles only) |
+|---|---|
+| [Staples: laundry bags](https://www.staples.com/buy/durable-laundry-bags-0aoz00a), [eBay: laundry bags](https://www.ebay.com/b/Bra-Ball/43516/bn_7023271286) | Nearly every bag is a kind of drawstring sack, so the tied neck is the sign to draw |
+| [Zoro: chrome laundry cart with pole rack](https://www.zoro.com/rb-wire-products-economy-rolling-wire-laundry-cart-with-double-pole-rack-25-bushel-chrome-96cbc58c/i/G508330408) | Wire basket on castors, rail above it, about three times as tall as the basket is deep |
+| [Utopia: a full clothes container](https://utopia.de/ratgeber/altkleidercontainer-voll-kleidersack-daneben-stellen-oder-wieder-mitnehmen_928729/) | Bags do not belong beside a container: they go in or go home |
+| [Unreal forums: stylized bags pack](https://forums.unrealengine.com/t/goe-realms-studio-stylized-medieval-bags-pack/2745641) | A tied top and few readable folds; 2,000 to 3,000 triangles for a bag |

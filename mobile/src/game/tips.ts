@@ -4,6 +4,7 @@
 import { CAT } from '../../../src/survival/names';
 import { Cell, Pos, SCALE, centre, dist, roomAt } from '../../../src/survival/world';
 import { CLUES, exitAt, PING, SimState, SpotKind, SpotOption, grid, huntersHere, nightK, npcInBed, outfitKnown, torchOn } from '../../../src/survival/sim';
+import { bagSpots } from '../../../src/survival/laundry';
 import { View, tileToCell, toScreen } from '../../../src/survival/render';
 import { localize } from '../../../src/survival/i18n';
 
@@ -24,6 +25,7 @@ export const TIPS: Record<string, Tip> = localize({
   cafe: { icon: '☕', title: 'Café', text: 'Leftovers go out the back, mostly after dark.' },
   cafeIn: { icon: '☕', title: 'Café', text: 'Take a table: just another customer.' },
   laundry: { icon: '🧺', title: 'Laundromat', text: 'Forgotten clothes in the dryers. A corner to nap in, out of sight.' },
+  bags: { icon: '🧺', title: 'Laundry bag', text: "Somebody's washing, waiting on the floor. A sure new outfit, but its owner may come back for it." },
   library: { icon: '📚', title: 'Library', text: 'Papers and whispers point to shard signals.' },
   shelter: { icon: '🛏️', title: 'Night shelter', text: "Soup at mealtimes. At night, a bed hunters can't reach." },
   shop: { icon: '🏪', title: 'Corner shop', text: 'Walls keep eyes out. Browse a while and nothing about you looks odd.' },
@@ -69,7 +71,7 @@ const CELL_TIP: Partial<Record<Cell, string>> = { P: 'park', B: 'bench', b: 'bin
 const TIP_TIER: Record<string, 1 | 2 | 3> = {
   you: 1, hunter: 1, known: 1, npc: 1, ping: 1, pingSleep: 1, joker: 2, rumour: 1, clue: 1, exit: 1, dark: 1, torch: 1, lid: 1,
   fountain: 2, bin: 2, bench: 2, park: 2, shop: 2, cafe: 2, cafeIn: 2, laundry: 2, library: 2, shelter: 2,
-  door: 3, fence: 3, gate: 3, subway: 3, van: 3, phone: 3, board: 3, clothes: 3,
+  door: 3, fence: 3, gate: 3, subway: 3, van: 3, phone: 3, board: 3, clothes: 3, bags: 3,
 };
 /** Tips that jump the queue, ignoring cooldowns and the calm wait. */
 export const URGENT = new Set(['hunter', 'ping', 'pingSleep']);
@@ -79,7 +81,7 @@ export const TIP_CALM_MS = 4000;
 /** The tip each kind of spot explains. */
 export const SPOT_TIP: Partial<Record<SpotKind, string>> = {
   fountain: 'fountain', bin: 'bin', bench: 'bench', park: 'park', clue: 'clue', exit: 'exit', gate: 'gate', subway: 'subway', van: 'van', fence: 'fence',
-  phone: 'phone', board: 'board', clothes: 'clothes', cafe: 'cafe', shop: 'shop', cafeIn: 'cafeIn', laundry: 'laundry', library: 'library', shelter: 'shelter',
+  phone: 'phone', board: 'board', clothes: 'clothes', bags: 'bags', cafe: 'cafe', shop: 'shop', cafeIn: 'cafeIn', laundry: 'laundry', library: 'library', shelter: 'shelter',
 };
 
 /** Tips that can't wait (playtest feedback): your first ping, your first ping while asleep, your first hunter. */
@@ -114,6 +116,7 @@ const r = s.runner, g = grid(s);
   if (want('dark') && nightK(s.t) > 0.6 && !r.hiding && !r.sleep && !s.travel && !s.stay) return { key: 'dark', at: () => s.runner.pos };
   if (want('joker') && s.jokers.length && s.t > s.ping.next - 200) return { key: 'joker', at: () => s.runner.pos };
   if (want('clue')) { const c = s.clues.find((x) => x.d === s.d && visible(x.at)); if (c) return { key: 'clue', at: () => c.at }; }
+  if (want('bags')) { const q = bagSpots(s).find((x) => visible(x.bag) && dist(x.bag, r.pos) < 30); if (q) return { key: 'bags', at: () => q.bag }; }
   if (want('exit') && r.clues >= CLUES && s.exit.d === s.d && visible(s.exit.at)) return { key: 'exit', at: () => s.exit.at };
   if (want('rumour')) { const c = s.clues.find((x) => x.d === s.d && x.known && onScreen(x.hint)); if (c) return { key: 'rumour', at: () => c.hint }; }
   if (want('npc')) { const n = s.npcs.find((x) => !npcInBed(s, x) && visible(x.pos) && dist(x.pos, r.pos) < 30); if (n) return { key: 'npc', at: () => n.pos }; }

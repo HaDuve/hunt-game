@@ -27,7 +27,7 @@ const [dir, out, lang = 'en'] = process.argv.slice(2);
       s.ping.next = 1e9; s.leads = []; s.wanted = o.wanted; g.gpsPin = null; if (o.pin !== null) g.setPin((s.d + 1) % window.__city.length, 0.5, 0.5); s.pin = g.gpsPin?.d ?? null; s.callWarn = null; s.stay = null; s.onboard = null; s.goal = null; s.result = null; for (const x of s.rivals ?? []) x.body = undefined;
       Object.assign(s, { flow: null, talk: null, travel: null, escort: null, t: Math.floor(s.t / 1440) * 1440 + o.h * 60 });
       Object.assign(r, { look: 'local', current: null, idle: null, sleep: null, hiding: false, queue: [], path: [], drive: null, needs: { hunger: o.needs, thirst: o.needs, energy: 90 } });
-      const w = window.__n ??= ['visitor', 'local', 'worker', 'cleaner'].map((k) => s.npcs.find((q) => q.role === k && !q.staff && !q.bag && !q.fixer && !q.contact)).find(Boolean);
+      const w = window.__n ??= ['visitor', 'local', 'worker', 'cleaner'].map((k) => s.npcs.find((q) => q.role === k && !q.staff && !q.laundry && !q.fixer && !q.contact)).find(Boolean);
       if (!window.__at) {
         // A stretch of street with nothing else to use, so no other pill steps in.
         g.flowThing = null; const free = window.__city[s.d].streets.filter((p) => p.x > 40 && p.y > 60 && p.x < 180 && p.y < 200 && Object.values({ a: 0, b: 5, c: -5 }).every((k) => 'BbCclizFTKSPNL'.split('').every((c) => gr.spots(c).every((q) => Math.hypot(q.x - p.x - k, q.y - p.y) > 16))));

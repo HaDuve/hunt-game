@@ -1,6 +1,6 @@
 // The one mark (decision 209): a pill on the thing you face that says what the next tap does. Icon, word, what you gain
 // (mint), what it may cost (red), and a dot for each step still to come. With a mouse it sits on what you point at, near or far. The edge says how the step looks to somebody who
-// sees you: green cover, white neutral, red odd. The ring round the icon fills while a step is under way and breathes on one
+// sees you: green cover, white neutral, amber odd, red a crime. The ring round the icon fills while a step is under way and breathes on one
 // that runs on. Taken, but still walking up to it: a light runs round the pill until it starts. In a chat it stays up, with
 // the hearts so far, what staying may bring and how close they are to walking off. Nothing to do here: no mark.
 import { useEffect, useRef, useState } from 'react';
@@ -18,7 +18,7 @@ import { Icon } from './Icon';
 import { A, FS, IC, RAW, T, font, r, u, ut } from './theme';
 import { useGame, useGameObj } from './useGame';
 
-export const SEEN_TONE: Record<Seen, string> = { cover: T.mint, neutral: PAL.cream, odd: T.danger };
+export const SEEN_TONE: Record<Seen, string> = { cover: T.mint, neutral: PAL.cream, odd: T.warn, crime: T.danger };
 const SIZE = 44, R = 20, L = 2 * Math.PI * R;
 
 export type MarkView = Pick<GameMark, 'left' | 'progress'> & { id: string; icon: string; word: string; gain: string; loss: string; seen: Seen; runs: boolean; going: boolean; chat: ChatNow | null };
