@@ -21,7 +21,8 @@ import { ROOF, islandAt, nearestLadder, roofFov, roofsOf, storeysAt } from './ro
 import { SMOKE, type SmokeCloud, smokeBlocks, smokeGone } from './smoke';
 import { type Prize, TRACE, type Trade, betterHacks, implantsFor, prizeOdds } from './fixer';
 import { type Buffs, type Joker, JOKERS, JOKER_DEFS, JOKER_FX, JOKER_INFO, START_JOKERS, buffOn, drawJokers } from './jokers';
-import { t, N_, localize, lower } from './i18n';
+import { t, N_, localize, lower, num } from './i18n';
+import { oddBefore, sawYou } from './casefile';
 import { BODIES, DAY, GRAB_HEIGHT, GRAB_RANGE, HUNTERS_PER_DISTRICT, IN, PING, bedtime, dayOf, district, doorOf, eyesOn, goTo, grid, hour, huntersHere, hz, inCell, inChase, inRestroom, note, npcInBed, onRoof, onShift, ROUTINE, working, pick, rand, rgrid, roofs, runnerAt, runnerHidden, shuffled, solidAt, step, toast, walk } from './simCore';
 import { ASSIST, type Open, lineAhead, wayRound } from './steer';
 import { STREET, type PartAct, type Slip, type Street, bare, checking, dressStreet, partNow, partOption, patrolGoal, runStreet, startActing, streetGoal, unwatch, watch } from './street';
@@ -1679,29 +1680,27 @@ const whereRumour = (s: SimState, c: Clue) => c.d === s.d ? t('right here in thi
 const rumourLine = (s: SimState, c: Clue) => pick(s, c.d === s.d
   ? [t('Radios round here keep crackling. Weird.'), t('My phone glitches on the next block over.'), t('Something round here jams the wifi.')]
   : [t('The radios in {0} keep crackling.', CITY[c.d].name), t('Weird static over in {0} lately.', CITY[c.d].name), t('My cousin says phones die in {0}.', CITY[c.d].name)]);
-/** Why a hunter could spot you right now, in plain words (for the debrief). */
+/** What made you easier to spot right now, beyond what you were doing: whole sentences, for the debrief (none: they just got close). */
 function spottedWhy(s: SimState): string[] {
   const r = s.runner, w: string[] = [];
-  if (r.look === 'hacker') w.push(t('still in your hacker look'));
-  else if (s.t < r.oocUntil) w.push(t(r.oocWhat ?? 'doing something odd'));
-  if (r.sleep) w.push(t('asleep out in the open'));
-  if (s.wanted >= 1) w.push(t('already wanted {0}', '★'.repeat(s.wanted)));
+  const before = s.t < r.oocUntil && r.oocWhat ? oddBefore(r.oocWhat, doingNow(s)) : null;
+  if (r.look === 'hacker') w.push(t('You were still in your hacker look.'));
+  else if (before) w.push(t('You still stood out, {0}.', before));
+  if (s.wanted >= 1) w.push(t('You already had {0}.', '★'.repeat(s.wanted)));
   const empty = (Object.keys(r.needs) as Need[]).filter((k) => r.needs[k] <= 0);
-  if (empty.length) w.push(t('running on empty ({0})', empty.map((k) => ({ thirst: t('thirst'), hunger: t('hunger'), energy: t('sleep') }[k])).join(', ')));
-  if (s.escort) w.push(s.escort.lift !== undefined ? t('walking to a car') : t('walking to a couch'));
-  if (!w.length) w.push(t('just unlucky: they got close'));
+  if (empty.length) w.push(t('You were running on empty ({0}).', empty.map((k) => ({ thirst: t('thirst'), hunger: t('hunger'), energy: t('sleep') }[k])).join(', ')));
   return w;
 }
-/** What you're up to right now, in words (for the debrief). */
+/** What you're up to right now, for the debrief: an id with its words in casefile.ts (doingText). */
 function doingNow(s: SimState): string {
   const r = s.runner, a = r.current?.action ?? r.queue[0];
-  if (s.escort) return s.escort.lift !== undefined ? t('walking to a car') : t('walking to a couch');
-  if (r.sleep) return r.sleep.quality === 'couch' ? t('asleep indoors') : t('asleep out in the open');
-  if (r.hiding) return t('hiding in a dumpster');
-  if (r.idle) return IDLE_DOING[r.idle.spot] ?? t('sitting down');
-  if (r.current && a && a.kind !== 'walk') return lower(VERB_LABEL[a.verb]);
-  if (s.t < r.oocUntil && r.oocWhat) return r.oocWhat === 'sleeping rough' ? t('just after waking up outside') : t('right after {0}', t(r.oocWhat));
-  return a?.kind === 'walk' || r.path.length ? t('walking') : t('standing around');
+  if (s.escort) return s.escort.lift !== undefined ? 'toCar' : 'toCouch';
+  if (r.sleep) return r.sleep.quality === 'couch' ? 'indoors' : 'rough';
+  if (r.hiding) return 'dumpster';
+  if (r.idle) return `idle.${r.idle.spot}`;
+  if (r.current && a && a.kind !== 'walk') return `do.${a.verb}`;
+  if (s.t < r.oocUntil && r.oocWhat) return `after.${r.oocWhat}`;
+  return a?.kind === 'walk' || r.path.length ? 'walking' : 'standing';
 }
 function catchScene(s: SimState): CatchScene {
   const r = s.runner, close = huntersHere(s).filter((h) => h.mode !== 'patrol' && dist(h.pos, r.pos) < 40);
@@ -2835,7 +2834,6 @@ export const bedsOpen = (s: SimState) => within(hour(s.t), ROOMS.shelter.beds);
 /** The terrace tables: somebody serves there. */
 export const cafeOpen = (s: SimState) => within(hour(s.t), CAFE_HOURS);
 
-const IDLE_DOING: Partial<Record<SpotKind, string>> = localize({ cafe: 'sitting at a café table', cafeIn: 'sitting in a café', bench: 'sitting on a bench', park: 'relaxing in the park', shop: 'browsing in a shop', library: 'reading in the library' });
 /** Staff of this job at work within reach of a spot (their post is next to it). */
 function staffNear(s: SimState, job: Job, at: Pos) {
   return s.npcs.find((n) => n.staff?.job === job && onShift(n, s.t) && dist(n.staff.post, at) < 16 && dist(n.pos, n.staff.post) < 10);
@@ -3197,8 +3195,8 @@ function zap(s: SimState) {
   r.stun = true; r.queue = []; r.path = []; r.current = null; r.sleep = null; r.drive = null;
   dr.phase = 'leave'; dr.until = s.t + 60;
   toast(s, t('⚡ Zapped! You can\'t move.'), r.pos);
-  note(s, 'spotted', t('Zapped by a drone on the roof'), { why: [t('stayed on the roofs too long')], doing: t('up on a roof') });
-  s.chase = { since: s.t, near: 99, why: [t('stayed on the roofs too long')], doing: t('up on a roof') };
+  note(s, 'spotted', t('Zapped by a drone on the roof'), { why: [t('stayed on the roofs too long')], doing: 'roof' });
+  s.chase = { since: s.t, near: 99, why: [t('stayed on the roofs too long')], doing: 'roof' };
   const h = huntersHere(s).sort((a, b) => dist(a.pos, r.pos) - dist(b.pos, r.pos))[0] ?? s.hunters.find((x) => x.district !== s.d);
   if (!h) return;
   h.district = s.d;
@@ -3257,7 +3255,7 @@ function runNeeds(s: SimState, dt: number) {
       toast(s, { thirst: t('⚠️ Parched! You\'re slower. {0}h until you collapse.', LETHAL.thirst / 60), hunger: t('⚠️ Starving! You\'re slower. {0}h until you collapse.', LETHAL.hunger / 60), energy: t('⚠️ Exhausted! You\'re slower. {0}h until you collapse.', LETHAL.energy / 60) }[k]);
     } else if (s.t - r.emptySince[k]! >= lethalFor(s, k)) {
       s.result = { kind: 'collapsed', text: { thirst: t('You collapsed from thirst.'), hunger: t('You collapsed from hunger.'), energy: t('You collapsed from exhaustion.') }[k] };
-      note(s, 'end', t('Collapsed'), { scene: catchScene(s), why: [t('{0} empty for {1}h', ({ thirst: t('thirst'), hunger: t('hunger'), energy: t('sleep') })[k], Math.round(lethalFor(s, k) / 6) / 10)] });
+      note(s, 'end', t('Collapsed'), { scene: catchScene(s), why: [t('{0} empty for {1}h', ({ thirst: t('thirst'), hunger: t('hunger'), energy: t('sleep') })[k], num(lethalFor(s, k) / 60, lethalFor(s, k) % 60 ? 1 : 0))] });
     }
   }
 }
@@ -3603,7 +3601,7 @@ function runHunters(s: SimState, dt: number) {
         const why = spottedWhy(s), lead = h.lead ?? undefined, doing = doingNow(s);
         s.chase = { since: s.t, near: d, why, lead, doing };
         if (implant(s, 'smokegland') && !spent(s, 'smokegland', dayOf(s.t))) { spend(s, 'smokegland', dayOf(s.t)); dropSmoke(s, r.pos); toast(s, t('💨 Your smoke gland bursts. Vanish.')); }
-        note(s, 'spotted', t('Spotted by a hunter{0}', lead ? t(' sent by {0}', lead) : t(' on patrol')), { why, lead, near: Math.round(d), doing });
+        note(s, 'spotted', sawYou(lead, doing), { why, lead, near: Math.round(d), doing });
         // A chase can't last forever: they lose you in the crowd, sooner at low wanted levels.
         h.chaseStart = s.t;
         h.chaseUntil = s.t + CHASE_MINUTES * (1 + 0.5 * s.wanted);
@@ -3739,7 +3737,7 @@ function runHunters(s: SimState, dt: number) {
     if (reach && !runnerHidden(s) && !h.climb && s.t >= (h.reelUntil ?? 0) && ((h.mode === 'chase' && s.t >= h.chaseStart + GRAB_AFTER + skill(s, 'slip')) || r.look === 'hacker' || r.stun)) {
       if (shrugOff(s, h)) continue;
       s.result = { kind: 'caught', text: r.stun ? t('A drone zapped you on the roof, and a hunter climbed up to cuff you.') : hz(h) ? t('A hunter climbed up after you and grabbed you on the roof.') : t('A corp hunter grabbed you.'), by: h.id };
-      note(s, 'end', t('Grabbed'), { why: r.look === 'hacker' && h.mode !== 'chase' ? [t('walked right up to them in your hacker look')] : s.chase?.why, lead: s.chase?.lead, scene: { ...catchScene(s), roof: hz(h) ? true : undefined } });
+      note(s, 'end', t('Grabbed'), { why: r.look === 'hacker' && h.mode !== 'chase' ? [t('You walked right up to them in your hacker look.')] : s.chase?.why, lead: s.chase?.lead, scene: { ...catchScene(s), roof: hz(h) ? true : undefined } });
     }
   }
   const low = layingLow(s);
@@ -3949,7 +3947,7 @@ function runPing(s: SimState) {
     h.target = CITY[d].grid.nearestWalkable({ x: at.x + (rand(s) - 0.5) * R, y: at.y + (rand(s) - 0.5) * R });
     h.repathAt = 0;
     h.giveUpAt = s.t + PING.search;
-    h.lead = decoyed ? null : t('a ping');
+    h.lead = decoyed ? null : 'a ping';
   }
   if (!decoyed) {
     // What the ping tells them about how you hide (owner QA, Dec 2026).
