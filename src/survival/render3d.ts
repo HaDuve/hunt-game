@@ -15,6 +15,7 @@ import { NOIR } from './neon';
 import { LADDER, LADDER_BAR, LADDER_NIGHT_GLOW, ladderPieces } from './ladder';
 import { cableAt, type Roofs } from './roofs';
 import { SCALE } from './world';
+import { SIGHT, SIGHT_GLSL, type RoomBox } from './sight';
 import { TownBuilder, type Town } from './dollhouse/town';
 import { outlineDetail } from './dollhouse/outline';
 import { PAL } from './dollhouse/look';
@@ -105,6 +106,8 @@ export type Frame3D = {
   stage?: StageFrame;
   /** The dumpster you peek out of (decision 173): its cell, how far its lid is up (0..1, `lift` stories at the edge) and the edge (0 +x, 1 +y, 2 -x, 3 -y). */
   binLid?: { x: number; y: number; k: number; side: number; lift: number } | null;
+  /** The close camera's dark (sight.ts): the light map (a new `rev` = it changed), you in cells, how dark out of sight, and the room lit alone. */
+  sight?: { map: Uint8Array; rev: number; x: number; y: number; dark: number; room: RoomBox | null; roomK: number } | null;
   /** Smoke bomb clouds (decision 175, smoke.ts smokeFx) and whether reduced motion is on. */
   smoke?: SmokeFx[]; calm?: boolean;
   /** Traffic (decision 188): rebuilt every frame, a few hundred quads at most. */
@@ -295,6 +298,8 @@ export class Renderer3D {
     // Hemisphere ambient (sky above, ground below), light bounced off the ground, what glass and puddles mirror.
     uSky: { value: new THREE.Color() }, uGnd: { value: new THREE.Color() }, uBounce: { value: new THREE.Color() }, uSkyRefl: { value: new THREE.Color() },
     /** The comic ink (dollhouse look): the middle of the view, and 1 when post3d.ts draws the lines. */ uInk: { value: new THREE.Vector3(0, 0, 0) },
+    /** The close camera's dark (sight.ts): the light map; you (cells) and how dark; the room and how much it is lit alone. */
+    uSight: { value: null as THREE.DataTexture | null }, uEye: { value: new THREE.Vector3() }, uRoom: { value: new THREE.Vector4() }, uRoomK: { value: 0 },
     uTime: { value: 0 }, uGlow: { value: 0 }, uHour: { value: 12 }, uSignGlow: { value: 0 }, uWet: { value: 0 }, uCloud: { value: 0 }, uWind: { value: 1 },
     uDetail: { value: null as THREE.DataTexture | null }, uRefl: { value: null as THREE.Texture | null },
     uNeonP: { value: Array.from({ length: NEONS }, () => new THREE.Vector3(0, -99, 0)) },
@@ -304,7 +309,7 @@ export class Renderer3D {
   private stage = new Stage3D(host3D);
   private cur: Scene3D | null = null;
   private facData = new Uint8Array(1);
-  private fogKey = '';
+  private fogKey = ''; private sightRev = -1;
   private signs: { s: THREE.Sprite; cell?: [number, number]; size: number }[] = [];
   private halos: THREE.Points | null = null;
   /** Every dumpster lid in one mesh; per lid its first vertex, vertex count and footprint, and its resting positions. */
@@ -357,7 +362,7 @@ export class Renderer3D {
     // The canvas gets no multisampling of its own: the scene has it in its own target (post3d.ts), and the canvas only takes the finished
     // picture. 'default': a laptop with two graphics chips may stay on the economical one.
     this.r = new THREE.WebGLRenderer({ canvas, context: o.context, antialias: false, alpha: false, stencil: false, powerPreference: 'default' });
-    this.post = new Post3D(this.r, !!o.ldr, aa ? undefined : 0); this.fx = new Fx3D(this.scene);
+    this.post = new Post3D(this.r, !!o.ldr, aa ? undefined : 0); this.fx = new Fx3D(this.scene, { uSight: this.U.uSight, uEye: this.U.uEye, uRoom: this.U.uRoom, uRoomK: this.U.uRoomK });
     this.r.shadowMap.enabled = true;
     this.r.shadowMap.type = THREE.BasicShadowMap;
     this.r.shadowMap.autoUpdate = false;
@@ -487,7 +492,7 @@ export class Renderer3D {
       vertexShader: `
         ${S ? 'attribute vec3 color; attribute vec3 aAlt; attribute vec3 aGlow; attribute vec3 aCell; attribute vec2 aMat; attribute float aOn; uniform float uHour; uniform float uSignGlow; uniform sampler2D uFac; uniform vec3 uSky; uniform vec3 uGnd; uniform vec3 uBounce; uniform vec3 uSkyRefl; uniform float uGlow; uniform float uWet; uniform float uWind; varying vec3 vColor; varying vec3 vEmis; varying vec3 vAmb; varying float vSpec;' : 'varying vec2 vUv;'}
         uniform mat4 uShadowM; uniform vec3 uSunDir;
-        varying vec4 vSC; varying float vNL; varying float vInk; uniform vec3 uInk; ${S ? CITY + NEON_ON : ''} ${CLOUD}
+        varying vec4 vSC; varying float vNL; varying float vInk; varying vec3 vAt; uniform vec3 uInk; ${S ? CITY + NEON_ON : ''} ${CLOUD}
         ${fade && !thin ? 'attribute float aFade;' : ''} ${fade ? 'varying float vFade;' : ''} ${thin ? `uniform vec2 uWho[${WHO}];` : ''}
         void main() {
           vec3 transformed = position;${fade && !thin ? ' vFade = aFade;' : ''}
@@ -509,6 +514,7 @@ export class Renderer3D {
           float g = aMat.x + uWet * max(normal.y, 0.0) * 0.35;
           vSpec = g * pow(max(dot(R, uSunDir), 0.0), 3.0) * 1.2;
           vEmis = aGlow * (aOn > 0.0 ? uSignGlow * neonOn(aOn, uHour) : uGlow) + uSkyRefl * (g * 0.32);` : 'vUv = uv; vNL = max(uSunDir.y, 0.0) * cloud(position.xz);'}
+          vAt = transformed;
           vSC = uShadowM * vec4(transformed + normal * 0.03, 1.0);
           ${S ? '// The tray under the dollhouse (outside the grid) takes no shadow: the map is too coarse for a grazing one there.\n          if (transformed.y < 0.08 && any(greaterThan(max(-transformed.xz, transformed.xz - uGrid), vec2(0.005)))) vSC.z = -vSC.w;' : ''}
           // What this surface is, as one number for the ink lines (post3d.ts INK): which way it faces and how deep it lies. About 12; 1 means "no ink here".
@@ -517,7 +523,7 @@ export class Renderer3D {
         }`,
       fragmentShader: `
         #include <packing>
-        varying float vInk; uniform vec3 uInk;
+        varying float vInk; uniform vec3 uInk; varying vec3 vAt; uniform vec2 uGrid; ${SIGHT_GLSL}
         ${S ? 'varying vec3 vColor; varying vec3 vEmis; varying vec3 vAmb; varying float vSpec;' : 'uniform sampler2D map; uniform sampler2D uFog; uniform sampler2D uLightMap; uniform sampler2D uRefl; uniform sampler2D uMask; uniform vec3 uSky; uniform vec3 uSkyRefl; uniform float uCity; uniform float uWet; varying vec2 vUv;'}
         uniform sampler2D uShadowMap; uniform float uSMSize; uniform vec3 uSun;
         varying vec4 vSC; varying float vNL;
@@ -553,6 +559,7 @@ export class Renderer3D {
           base *= 1.0 - wetK * 0.3 - pud * 0.1;
           vec3 c = base * (uSky * m.g + uSun * (vNL * m.r * (0.45 + 0.55 * m.g)) + city) + uSkyRefl * (wetK * 0.05 + pud * 0.42) + streak * (wetK * 0.22 + pud * 0.5);
           float fogK = 0.5 * (1.0 - texture2D(uFog, vG).r); c = mix(c, vec3(0.004, 0.006, 0.016), fogK) + base * city * fogK * 0.7;`}
+          c *= sightLight(vAt);
           gl_FragColor = vec4(c, ${cover ? 'vFade' : 'uInk.z > 0.5 ? vInk : 1.0'});
           #include <colorspace_fragment>
         }`,
@@ -761,6 +768,9 @@ export class Renderer3D {
     const fog = new THREE.DataTexture(new Uint8Array(CW * CH * 4).fill(255), CW * 2, CH * 2, THREE.RedFormat);
     fog.magFilter = fog.minFilter = THREE.LinearFilter; fog.needsUpdate = true;
     this.U.uFac.value = fac; this.U.uFog.value = fog;
+    this.U.uSight.value?.dispose(); this.sightRev = -1;
+    const sight = new THREE.DataTexture(new Uint8Array(CW * CH * 4).fill(255), CW * 2, CH * 2, THREE.RedFormat);
+    sight.magFilter = sight.minFilter = THREE.LinearFilter; sight.needsUpdate = true; this.U.uSight.value = sight;
 
     const g = new Geo();
     const stAt = new Map<number, number>();
@@ -1031,6 +1041,22 @@ export class Renderer3D {
     for (let i = sc.neon.length; i < BAKE_N; i++) this.bakeU.uBakeC.value[i].setRGB(0, 0, 0);
   }
 
+  /** This frame's dark (sight.ts) for every shader that draws the street. */
+  private sight(f: Frame3D, sc: Scene3D) {
+    const q = f.sight, U = this.U, tx = U.uSight.value!, k = f.stage ? 0 : 1;
+    U.uEye.value.set(q?.x ?? 0, q?.y ?? 0, (q?.dark ?? 0) * k); U.uRoomK.value = q?.room ? q.roomK * k : 0;
+    if (q?.room) U.uRoom.value.set(q.room.x0, q.room.y0, q.room.x1, q.room.y1);
+    if (q && q.rev !== this.sightRev && q.map.length === sc.CW * sc.CH * 4) { this.sightRev = q.rev; (tx.image.data as Uint8Array).set(q.map); tx.needsUpdate = true; }
+  }
+  /** SIGHT_GLSL `sightLight` on the CPU, for the few sprites that have no shader of their own. */
+  private lightAt(x: number, z: number, sc: Scene3D) {
+    const e = this.U.uEye.value, rk = this.U.uRoomK.value; if (e.z <= 0 && rk <= 0) return 1;
+    const i = Math.floor(x * 2), j = Math.floor(z * 2), W = sc.CW * 2, d = this.U.uSight.value!.image.data as Uint8Array;
+    const seen = i >= 0 && j >= 0 && i < W && j < sc.CH * 2 && d[j * W + i] > 127 ? 1 - sstep(SIGHT.far * 0.6, SIGHT.far, Math.hypot(x - e.x, z - e.y)) : 0;
+    const out = 1 - e.z * (1 - SIGHT.street) * (1 - seen);
+    return out + (SIGHT.room - out) * rk;
+  }
+
   frame(sc: Scene3D, f: Frame3D) {
     this.beforeGL?.();
     if (this.cur?.key !== sc.key) this.build(sc);
@@ -1068,7 +1094,11 @@ export class Renderer3D {
     if (this.shadowDirty && t - this.shadowAt > 120) { this.r.shadowMap.needsUpdate = true; this.shadowDirty = false; this.shadowAt = t; this.maskDirty = true; }
     this.cullTiles(f, this.r.shadowMap.needsUpdate);
     if (f.fog && f.fogKey !== this.fogKey) { this.fogKey = f.fogKey; const tx = this.U.uFog.value!; (tx.image.data as Uint8Array).set(f.fog); tx.needsUpdate = true; }
-    for (const sg of this.signs) if (sg.cell) sg.s.visible = this.facData[sg.cell[1] * CW + sg.cell[0]] > 153;
+    this.sight(f, sc);
+    for (const sg of this.signs) {
+      if (sg.cell) sg.s.visible = this.facData[sg.cell[1] * CW + sg.cell[0]] > 153;
+      (sg.s.material as THREE.SpriteMaterial).color.setScalar(this.lightAt(sg.s.position.x, sg.s.position.z, sc));
+    }
     // uShadowM is the light's own matrix object, so it is always the one the shadow map was drawn with.
     this.U.uShadowMap.value = this.sun.shadow.map?.texture ?? null;
     if (this.lightDirty) { this.lightDirty = false; this.r.setRenderTarget(this.lightRT); this.r.render(this.lightScene, this.maskCam); this.r.setRenderTarget(null); }
@@ -1141,7 +1171,7 @@ export class Renderer3D {
     this.shU.uShK.value = (DAY_LIGHT.personShadow * sunW * (1 - 0.6 * wet) + 0.2 * moonW) * dark;
     this.shU.uContact.value = 0.34 + 0.1 * wet;
     this.r.setClearColor(this.bg.setRGB(0.012 + (0.004 - 0.012) * k, 0.014 + (0.005 - 0.014) * k, 0.02 + (0.014 - 0.02) * k));
-    if (this.halos) { const m = this.halos.material as THREE.PointsMaterial; m.opacity = 0.4 * k * (f.blackout ? 0 : 1); m.size = f.tw * 0.55 * this.sceneDpr(); this.halos.visible = m.opacity > 0.01; }
+    if (this.halos) { const m = this.halos.material as THREE.PointsMaterial; m.opacity = 0.4 * k * (f.blackout ? 0 : 1) * (1 - 0.85 * Math.max(f.sight?.dark ?? 0, f.sight?.roomK ?? 0)); m.size = f.tw * 0.55 * this.sceneDpr(); this.halos.visible = m.opacity > 0.01; }
     // The neon signs nearest the camera light the street in front of them, the dressing signs once they have switched on
     // (their light is a shader light too, never a three.js light: NIGHT_LOOK.shaderLights is the cap).
     const nHour = f.hour ?? (k >= 1 ? 0 : 12);
