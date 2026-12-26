@@ -8,7 +8,7 @@ import { guestsOf } from './guests';
 import { easeSight, sightMap, type RoomBox } from './sight';
 import { spotToCell } from './gpsPin';
 import { fenceLinks as fenceRuns, GATE_POLE, gatePosts, gateRunsNS, hash, isHedge as hedgeAt, junkCell, parkClutter, treesAt, wallJunk } from './props';
-import { Appearance, randomLook, rngOf } from './meta';
+import { Appearance, rngOf, stranger } from './meta';
 import { drive, ease, playing, poseState, type PoseState, N as PN, WU as PWU, WL as PWL, LIFT as PLIFT, DROP as PDROP, SQ as PSQ, LEAN as PLEAN, LIE as PLIE, FX as PFX, FY as PFY, BX as PBX, BY as PBY, HX as PHX, HY as PHY } from './pose';
 import { SHARD, roundRect, shade } from './paint';
 import { Bird, birds, flocksHere } from './pigeons';
@@ -1889,7 +1889,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, v: View, s: SimState, n
     a.face = q.act === 'listen' ? q.face : seed < 0.5 ? -1 : 1;
     // Nobody dances quite in step.
     const pose = actingPose(key, q.act, a, v.calm ? 0 : now + seed * 5000);
-    people.push({ x: q.x, y: q.y, look: GUEST_LOOKS[Math.floor(hash(i, s.d, 4) * GUEST_LOOKS.length)], a, seed, o: { app: randomLook(rngOf(i * 7919 + s.d)), alpha: fa, pose } });
+    people.push({ x: q.x, y: q.y, look: GUEST_LOOKS[Math.floor(hash(i, s.d, 4) * GUEST_LOOKS.length)], a, seed, o: { app: stranger(rngOf(i * 7919 + s.d)), alpha: fa, pose } });
   });
   for (const k of [...RS.inViewSince.keys()]) if (!stillInView.has(k)) RS.inViewSince.delete(k);
   sweepFades(now);

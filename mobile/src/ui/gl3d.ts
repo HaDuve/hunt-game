@@ -4,7 +4,7 @@
 // is a recorded Skia picture that is rasterised here and uploaded as bytes.
 // Store builds made before expo-gl was added don't have the native module: `has3D` is false there and nothing loads.
 import { requireOptionalNativeModule } from 'expo';
-import { AlphaType, ColorType, Skia, type SkSurface } from '@shopify/react-native-skia';
+import { AlphaType, ColorType, FilterMode, MipmapMode, Skia, type SkSurface } from '@shopify/react-native-skia';
 import type { ComponentType } from 'react';
 import type { ViewProps } from 'react-native';
 import { set3D } from '../../../src/survival/render';
@@ -57,6 +57,20 @@ function raster(layer: Surface2D, w: number, h: number, keep?: { surf?: SkSurfac
  */
 export type Running3D = { stop(): void; present(): void };
 
+/** Phones unpack the pictures on real people (dollhouse/folk.ts) with Skia, at half size: a person is 80 points tall in the street. */
+function hostPeople() {
+  const { setDecoder } = require('../../../src/survival/dollhouse/folk') as typeof import('../../../src/survival/dollhouse/folk'), THREE = require('three') as typeof import('three');
+  setDecoder(async (webp, w, h) => {
+    const img = Skia.Image.MakeImageFromEncoded(Skia.Data.fromBytes(webp)), W = w >> 1, H = h >> 1, surf = Skia.Surface.Make(W, H);
+    if (!img || !surf) throw new Error('no picture');
+    // Straight copy, top row first, averaged down.
+    surf.getCanvas().drawImageRectOptions(img, { x: 0, y: 0, width: w, height: h }, { x: 0, y: 0, width: W, height: H }, FilterMode.Linear, MipmapMode.Linear); surf.flush();
+    const px = surf.makeImageSnapshot().readPixels(0, 0, info(W, H)); img.dispose(); surf.dispose();
+    if (!(px instanceof Uint8Array)) throw new Error('no pixels');
+    return new THREE.DataTexture(px as Uint8Array<ArrayBuffer>, W, H, THREE.RGBAFormat);
+  });
+}
+
 /** The scene is drawn at 2 device pixels per point at most (3x phones are scaled up in the final pass): about 45% fewer pixels at 120 fps. */
 const SCENE_DPR = 2;
 /** Figure poses are redrawn at most about 30 times a second (each redraw reads ~600 KB back from Skia: garbage the phone has to collect); positions still move every frame. */
@@ -105,8 +119,10 @@ export function startNative3D(gl: GL, width: number, env: SkiaEnv): Running3D {
   const r = new Renderer3D(canvas, { context: gl, antialias: false, ldr: true, dpr: () => dpr, maxSceneDpr: SCENE_DPR, beforeGL, figEveryMs: FIG_EVERY_MS, shadowMap: SHADOW_MAP, detail: PHONE_DETAIL });
   hostLook(() => r.canDollhouse());
   set3D(r);
+  // Everybody in the city, one by one while the menus are up.
+  hostPeople(); const early = setTimeout(() => void (require('../../../src/survival/dollhouse/folk') as typeof import('../../../src/survival/dollhouse/folk')).gather(60), 1500);
   return {
-    stop() { set3D(null); hostLook(null); try { r.dispose(); r.r.dispose(); } catch { /* the context may already be gone */ } },
+    stop() { clearTimeout(early); set3D(null); hostLook(null); try { r.dispose(); r.r.dispose(); } catch { /* the context may already be gone */ } },
     present() { if (!drew) return; drew = false; gl.endFrameEXP(); inFlight = true; },
   };
 }
@@ -141,9 +157,10 @@ export function renderPortraitNative(m: import('../../../src/survival/portrait3d
   if (!has3D) return Promise.resolve(null);
   const run = async (): Promise<Uint8Array | null> => {
     try {
+      const { drawModel, awaited } = require('../../../src/survival/portraitGL') as typeof import('../../../src/survival/portraitGL');
+      hostPeople(); await awaited(m);
       const { r, gl } = await headlessGL();
       const THREE = require('three') as typeof import('three');
-      const { drawModel } = require('../../../src/survival/portraitGL') as typeof import('../../../src/survival/portraitGL');
       // The context's own framebuffer reads back as zeros on some devices: draw into an explicit render target.
       const rt = new THREE.WebGLRenderTarget(w, h, { depthBuffer: true });
       try {

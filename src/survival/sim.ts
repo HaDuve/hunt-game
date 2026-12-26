@@ -1,7 +1,7 @@
 // Real-time survival sim for a city of districts. Pure TS, no DOM: the UI calls tick(state, gameMinutes).
 // Only the district you're in is simulated in detail; the rest of the city waits for you.
 import { HUNTER_KITS } from './cast';
-import { Appearance, type Favours, PerkKey, RunSetup, Trait, hunterName, newCorps, personName, randomLook, rngOf } from './meta';
+import { Appearance, type Favours, PerkKey, RunSetup, Trait, hunterName, newCorps, newPerson, randomLook, rngOf, stranger } from './meta';
 import { ALLOWED, BOSS, ELITE_RANK, HABITS, LINES, ROOKIE, SKILLS, SKILL_K, type CorpSkill, rankName, type Habit, type Rank, type Reads, bossOrder, fill, kitFor, topHabit } from './ranks';
 import { NIGHT, faceOf, inBeam, lightAt, lightRange, nightK, sweepWant, torchOn } from './night';
 import { type District, STARTER, buildCity } from './city';
@@ -761,7 +761,7 @@ function makeNpcs(s: SimState, d: number): Npc[] {
       pos: { x: 0, y: 0 }, path: [], progress: 0, idleUntil: 0, affinity: 0, loyal: false,
       suspiciousUntil: 0, hostileUntil: 0, calledAt: -999, snubUntil: 0, memory: null,
       stock: { food: 0, water: 0, couch: 0 }, stockMax: { food: 0, water: 0, couch: 0 },
-      ...((r) => ({ name: personName(r), app: randomLook(r) }))(rngOf(s.rng0 * 31 + d * 977 + id * 7919)),
+      ...newPerson(rngOf(s.rng0 * 31 + d * 977 + id * 7919)),
     };
     const roll = ([a, b]: readonly [number, number]) => a + Math.floor(rand(s) * (b - a + 1));
     n.stockMax = { food: roll(STOCK.food), water: roll(STOCK.water), couch: roll(STOCK.couch) };
@@ -803,7 +803,7 @@ function staffRooms(s: SimState, d: number, all: Npc[]) {
     if (!n) return;
     free.splice(free.indexOf(n), 1);
     const post = postOf(g, c, job);
-    n.staff = { job, post, shift: shiftOf(kind), lead: 0 }; n.work = post; setOff(n);
+    n.staff = { job, post, shift: shiftOf(kind), lead: 0 }; n.work = post; n.app.work = kind; setOff(n);
     n.pos = onTheWay(n, s.t);
   }
 }
@@ -831,9 +831,9 @@ function cafeStaff(s: SimState, d: number, first: number): Npc[] {
         pos: { ...post }, path: [], progress: 0, idleUntil: 0, affinity: 0, loyal: false,
         suspiciousUntil: 0, hostileUntil: 0, calledAt: -999, snubUntil: 0, memory: null,
         stock: { food: 1, water: 2, couch: 0 }, stockMax: { food: 1, water: 2, couch: 0 },
-        ...((r) => ({ name: personName(r), app: randomLook(r) }))(rngOf(s.rng0 * 31 + d * 977 + id * 7919)),
+        ...newPerson(rngOf(s.rng0 * 31 + d * 977 + id * 7919)),
       };
-      setOff(n); n.pos = onTheWay(n, s.t);
+      n.app.work = inside ? placeAt(CITY[d], cc)! : 'server'; setOff(n); n.pos = onTheWay(n, s.t);
       out.push(n);
     }
   }
@@ -2272,7 +2272,7 @@ function runWalkers(s: SimState, dt: number) {
       const exit = down ? metros[Math.floor(ki(8) * metros.length)] : pocketEnd(g, b, lb);
       const id = (s.walkerSeq = (s.walkerSeq ?? 0) + 1);
       ws.push({ kind: 'npc', id, pos: from, path: [], progress: 0, exit, to: down ? -1 : d.gates[b]!, metro: down, speed: TRANSIT.npcSpeed * (0.9 + ki(9) * 0.25),
-        look: PASSER_LOOKS[Math.floor(ki(6) * PASSER_LOOKS.length)], app: randomLook(rngOf(s.rng0 * 13 + id * 7717 + s.d * 101)), waited: 0, ...(up ? { from: { ...from }, born: s.t, up: true } : {}) });
+        look: PASSER_LOOKS[Math.floor(ki(6) * PASSER_LOOKS.length)], app: stranger(rngOf(s.rng0 * 13 + id * 7717 + s.d * 101)), waited: 0, ...(up ? { from: { ...from }, born: s.t, up: true } : {}) });
     }
   }
   if (!ws.length) return;
@@ -2359,7 +2359,7 @@ function runTraffic(s: SimState, dt: number) {
       if (!out) continue;
       const id = (s.walkerSeq = (s.walkerSeq ?? 0) + 1);
       ws.push({ kind: 'npc', id, pos: at, path: [], progress: 0, exit: out.exit, to: -1, metro: out.metro, speed: TRANSIT.npcSpeed,
-        look: PASSER_LOOKS[Math.floor(k(2) * PASSER_LOOKS.length)], app: randomLook(rngOf(s.rng0 * 13 + id * 7717 + s.d * 101)), waited: 0, from: at, born: s.t });
+        look: PASSER_LOOKS[Math.floor(k(2) * PASSER_LOOKS.length)], app: stranger(rngOf(s.rng0 * 13 + id * 7717 + s.d * 101)), waited: 0, from: at, born: s.t });
       continue;
     }
     // A honk or a hard brake: only heard and seen near you.

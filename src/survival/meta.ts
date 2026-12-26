@@ -10,16 +10,22 @@ import { t, N_, localize } from './i18n';
 
 // ---------- looks ----------
 /** How a person looks: indices into the renderer's palettes, plus hair length. */
-export type Appearance = { skin: number; hair: number; len: 0 | 1 | 2 | 3; beard: boolean; /** Hunters: their kit (cast.ts HUNTER_KITS). */ kit?: number };
+export type Appearance = { skin: number; hair: number; len: 0 | 1 | 2 | 3; beard: boolean; /** Hunters: their kit (cast.ts HUNTER_KITS). */ kit?: number;
+  /** A woman, or a man (goes with the name). */ fem?: boolean; /** Where they work, if they run a place: a room (places.ts) or `server`. Their uniform. */ work?: string };
 export const SKIN_N = 6, HAIR_N = 8;
 export const HAIR_LEN = ['shaved', 'short', 'shoulder-length', 'long'] as const;
 export const HAIR_NAME = ['black', 'brown', 'blond', 'jet-black', 'grey', 'auburn', 'platinum', 'red'] as const;
 export const randomLook = (r: () => number): Appearance => ({
   skin: Math.floor(r() * SKIN_N), hair: Math.floor(r() * HAIR_N), len: Math.floor(r() * 4) as Appearance['len'], beard: r() < 0.25,
 });
+/** Passers-by without a name: a woman or a man, from the look they rolled. */
+export const stranger = (r: () => number): Appearance => { const a = randomLook(r); return { ...a, fem: (a.skin + a.hair + a.len) % 2 === 0, beard: a.beard && (a.skin + a.hair + a.len) % 2 === 1 }; };
 const FIRST = ['Mara', 'Jonas', 'Ines', 'Kofi', 'Lena', 'Tariq', 'Yuki', 'Bram', 'Noor', 'Emil', 'Zara', 'Otto', 'Priya', 'Lucas', 'Aiko', 'Mateo', 'Sana', 'Felix', 'Rosa', 'Idris', 'Hana', 'Theo', 'Amaru', 'Greta'];
 const HUNTER = ['Vex', 'Kane', 'Moss', 'Rook', 'Slate', 'Dray', 'Holt', 'Crane', 'Voss', 'Pike', 'Mercer', 'Lark', 'Shaw', 'Brandt', 'Quill', 'Ash'];
-export const personName = (r: () => number) => FIRST[Math.floor(r() * FIRST.length)];
+/** Women's and men's names take turns in `FIRST`, but for the last pair. */
+const womansName = (i: number) => (i < 22 ? i % 2 === 0 : i === 23);
+/** A person: a name, and a look that goes with it. */
+export const newPerson = (r: () => number): { name: string; app: Appearance } => { const i = Math.floor(r() * FIRST.length), fem = womansName(i), a = randomLook(r); return { name: FIRST[i], app: { ...a, fem, beard: a.beard && !fem } }; };
 export const hunterName = (r: () => number) => HUNTER[Math.floor(r() * HUNTER.length)];
 
 // ---------- you (decision 131) ----------

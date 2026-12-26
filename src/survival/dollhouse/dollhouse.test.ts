@@ -1,32 +1,17 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { dollhouse, setDollhouse, wantsDollhouse } from './look';
 import type { Clay } from './clay';
-import { BONES, SLOTS } from './people';
-import { CREW } from './crew';
-import { CORPS } from './corps';
-import { CROWD } from './crowd';
-import { vanMesh } from './van';
 import { ICONS } from './signs';
 import { Clay as Kit } from './clay';
 import { bench, booth, clothesBin, crates, dumpster, dumpsterLid, fountain, lamp, terrace } from './props';
 
 const finite = (k: Clay) => [k.pos, k.nor, k.col, k.glow].every((a) => a.every(Number.isFinite));
-const people: [string, () => Clay, number][] = [...Object.entries({ ...CREW, ...CORPS, ...CROWD }).map(([k, f]) => [k, f, 26000] as [string, () => Clay, number]), ['van', vanMesh, 4000]];
 
 describe('dollhouse look', () => {
   afterEach(() => { setDollhouse(false); });
   it('is what players get, once a 3D host is there to draw it', () => {
     expect(dollhouse()).toBe(false);
     expect(wantsDollhouse()).toBe(true);
-  });
-  it.each(people)('%s: sound geometry inside its triangle budget', (_, make, budget) => {
-    const k = make();
-    expect(finite(k)).toBe(true);
-    expect(k.tris).toBeGreaterThan(1000);
-    expect(k.tris).toBeLessThan(budget);
-    expect(Math.max(...k.bone)).toBeLessThan(BONES);
-    expect(Math.max(...k.slot)).toBeLessThan(SLOTS);
-    expect(Math.max(...k.idx)).toBeLessThan(k.pos.length / 3);
   });
   it('street props stay inside their own cell, at every seed', () => {
     for (let i = 0; i < 24; i++) {

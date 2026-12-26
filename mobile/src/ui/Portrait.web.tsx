@@ -22,17 +22,18 @@ function can3D(): boolean {
   return webgl;
 }
 
-/** Draw the portrait on `ctx` (W×H css px): the 3D snapshot on its backdrop and frame; without one, backdrop and frame only. Never throws. */
-export function paintPortrait(ctx: CanvasRenderingContext2D, W: number, H: number, look: Look, app: Appearance | undefined, o: { nemesis?: boolean; bare?: boolean; full?: boolean; hood?: string; rim?: string; cctv?: boolean }) {
+/** Draw the portrait on `ctx` (W×H css px): the 3D snapshot on its backdrop and frame; without one, backdrop and frame only. Never throws.
+ *  `again`: called once the person in it has arrived, to draw it then. */
+export function paintPortrait(ctx: CanvasRenderingContext2D, W: number, H: number, look: Look, app: Appearance | undefined, o: { nemesis?: boolean; bare?: boolean; full?: boolean; hood?: string; rim?: string; cctv?: boolean }, again?: () => void) {
   try {
     const req = portraitRequest(look, app, o, can3D(), snaps.failed);
     if (req.source === '3d') {
       const px = o.full ? PORTRAIT_PX.full : PORTRAIT_PX.head;
-      const snap = snaps.get(req.key, () => {
-        // Imported on first use: the three.js scene is only loaded once a portrait asks for it.
-        const { renderPortraitCanvas } = require('../../../src/survival/portraitGL') as typeof import('../../../src/survival/portraitGL');
-        return renderPortraitCanvas(req.model, px.w * 2, px.h * 2);
-      });
+      // Imported on first use: the three.js scene is only loaded once a portrait asks for it.
+      const { awaited, renderPortraitCanvas } = require('../../../src/survival/portraitGL') as typeof import('../../../src/survival/portraitGL');
+      const wait = snaps.has(req.key) ? null : awaited(req.model);
+      if (wait) wait.then(again, () => {});
+      const snap = wait ? null : snaps.get(req.key, () => renderPortraitCanvas(req.model, px.w * 2, px.h * 2));
       if (snap) {
         portraitBackdrop(ctx, W, H, o);
         const sh = H, sw = H * (snap.width / snap.height);
@@ -57,7 +58,10 @@ export default function Portrait({ look, app, nemesis, w: dw, h: dh, radius = 12
     const ctx = c.getContext('2d')!;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
-    paintPortrait(ctx, w, h, look, app, { nemesis, bare, full, hood, rim, cctv });
+    let live = true;
+    const paint = () => { if (!live) return; ctx.clearRect(0, 0, w, h); paintPortrait(ctx, w, h, look, app, { nemesis, bare, full, hood, rim, cctv }, paint); };
+    paint();
+    return () => { live = false; };
   }, [look, app, nemesis, w, h, bare, full, hood, rim, cctv]);
   return <canvas ref={ref} style={{ width: w, height: h, borderRadius: u(radius), display: 'block', boxShadow: ring, flex: 'none', ...(fade ? FADE : null) }} />;
 }

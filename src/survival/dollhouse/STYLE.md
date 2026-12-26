@@ -93,9 +93,10 @@ Pure black or grey. Unbevelled boxes. Danger red as decoration. Glow on everythi
 
 | Asset | Code | Triangles | Notes |
 |---|---|---|---|
-| Hackers, nine of them | `crew.ts` | 12,500 to 26,000 (phone set 5,000 to 10,500) | One build each, 15 bones, every pose of the classic figure |
-| Corp hunters | `corps.ts` `hunterMesh`, `marshalMesh` | same budget | Four hats and packs, kit colours tint per hunter |
-| Citizens | `crowd.ts` `citizen` and `CROWD` | same budget | Skin, hair, clothes, height and build vary per person |
+| Hackers, nine of them | `crew.ts` | 6,300 to 11,200 (phone set 5,300 to 7,900) | A scanned body each, dyed, with their own gear on top; 20 bones, every pose of the classic figure |
+| Corp hunters | `corps.ts` `CORPS` | 13,000 to 15,900 (phone set 9,700 to 11,200) | Four hats and packs, kit colours tint per hunter |
+| Citizens, twelve trades | `crowd.ts` `CROWD` | 4,300 to 7,000 (phone set 4,100 to 6,000) | A woman and a man each. Skin, hair, clothes, height and build vary per person |
+| Staff, twelve uniforms | `staff.ts` `STAFF` | 4,700 to 6,900 (phone set 4,400 to 5,900) | A woman and a man each, a lit name badge, the tool of the trade in hand |
 | Delivery van | `van.ts` | 3,334 | Driving and parked |
 | Café outside and inside | `town.ts` `front`, `interior` | in the district mesh | Works for doors facing south or east |
 | Houses, other shop fronts, roofs | `town.ts` `building` | in the district mesh | Neighbours, so the corner holds together |
@@ -104,7 +105,7 @@ Pure black or grey. Unbevelled boxes. Danger red as decoration. Glow on everythi
 | Neon signs (7 icons, 2 mounts) | `signs.ts` | in the district mesh | Placed by `dressing.ts` |
 | Street, pavement, kerbstones | `ground.ts`, `town.ts` `street` | ground texture plus kerbs | |
 
-Everything is original work drawn in code, with one exception: the bare heads in `heads.ts` are baked from MakeHuman's CC0 (public domain) base mesh. No fonts, generators or other third-party models.
+Everything is original work drawn in code, with one exception: the people's bodies, clothes and faces in `folk/` are made from Microsoft Rocketbox avatars (MIT; notice in `LICENSE-Rocketbox.md`, which ships with the code). Everything they wear or carry on top is drawn in code. No fonts, generators or other third-party models.
 
 ## 11. Research: what was taken, and what was left
 
@@ -324,12 +325,16 @@ People are drawn like a street comic with chrome in it, and the city carries a l
 |---|---|---|
 | People: three flat tones, hatching in the shade, a thin contour | The contour is a dark shell a hair wider than the body. Thin on purpose: a thick one reads as a sticker | `comic.ts` |
 | Chrome is painted, not mirrored | Hard bands of sky, horizon and ground on implants, visors, buckles | `comic.ts` |
-| Faces are real faces | Eight heads, painted eyes, lips and brows. Foreheads stay low: everything above the brows closes up to 70 %, hats and hair to 82 % | `heads.ts`, `head.ts`, `sculpt.ts` `lower` |
-| Hair fits the skull | Short hair is the head's own surface lifted a few millimetres; locks go on top | `head.ts` `cap`, `wear.ts` |
+| People are real people | Scanned bodies on the game's bones, cut to 3,500 to 6,200 triangles, their photos smoothed into paint. A mask says what is skin, hair or cloth, so each wearer brings their own colours | `folk.ts`, `folk/`, `scripts/folk` |
+| Gear sits on the body | Straps, plates, visors and hats are placed by rays shot at the real body, so one design fits everyone. Hair lies flat under a hat | `fit.ts`, `wear.ts` |
+| Whoever runs a place looks like it | Each kind of work has a uniform nobody else wears, readable from across the street by its outline and colour, not by a label | `staff.ts`, `Appearance.work` |
+| A person is fetched when needed | Web: a file of about 100 KB each, all of them while the menus are up. Phones: in the app, pictures at half size. A stand-in of the same kind of person shows until then | `folk.ts` `gather`, `gl3d.ts` |
 | City: thin plum ink where two surfaces meet, sunlight in soft steps | Each surface writes its facing and depth into the scene's alpha; the last pass draws a line where neighbours differ. Fine detail fades out before it turns to noise | `render3d.ts` `vInk`, `post3d.ts` `ink` |
 | No ink on people, smoke, dust, neon or paint on the street | They leave the alpha alone. Without 3D effects there are no lines | `fx3d.ts`, `marks.ts` |
 
-Pieces: `sculpt.ts` is the kit (lofted limbs, folds, straps, plates), `wear.ts` the wardrobe, `crew.ts`, `corps.ts` and `crowd.ts` the people. Not measured on a real phone.
+Pieces: `sculpt.ts` is the kit (lofts, straps), `fit.ts` puts it on a body, `wear.ts` the wardrobe, `crew.ts`, `corps.ts`, `crowd.ts` and `staff.ts` what each wears, `casting.ts` who plays whom. Not measured on a real phone.
+
+To add or change a person: `scripts/folk/people.json` says which avatar and what counts as cloth; `extract.py` reads the avatar (needs Blender's `bpy`), `bake.py` writes `folk/<name>.ts` and the index.
 
 ## 23. Laundry
 
