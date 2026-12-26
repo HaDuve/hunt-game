@@ -893,7 +893,7 @@ describe('the ending has the screen to itself, and the run is safe (endings audi
     ready(); g.s.t = START + 5 * DAY; g.s.runner.clues = 3;
     end({ kind: 'win' });
     expect(g.beat?.kicker).toBe('4/4 days · 3/3 shards');
-    expect(g.debrief()!.stats.slice(0, 2).map((x) => x.value)).toEqual(['4/4', '3/3']);
+    expect([g.debrief()!.days, g.debrief()!.shards]).toEqual(['4/4', '3/3']);
   });
 });
 
@@ -988,7 +988,7 @@ describe('endings', () => {
       const d = g.debrief()!;
       expect(d.kind).toBe(kind);
       expect(debriefTone(d.kind).meaning).toBe({ caught: 'danger', collapsed: 'neutral', win: 'good' }[kind]);
-      expect(debriefTone(d.kind).leaving).toBe(kind === 'win');
+      expect(debriefTone(d.kind).gone).toBe(kind === 'win');
       for (const gl of [true, false]) {
         const req = portraitRequest(g.s.runner.look as never, undefined, { full: true, hood: '#fff' }, gl);
         expect(req.source).toBe(gl ? '3d' : 'none');

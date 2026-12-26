@@ -164,7 +164,7 @@ export class InputRouter {
       else if ((hit('y') || ((hit('up') || hit('map')) && c.mapOpen) || ((hit('down') || hit('log')) && c.logOpen)) && (c.mapOpen || c.logOpen)) yield { t: 'closeMapLog' };
     } else if (c.inRun) {
       // An overlay with nothing to focus yet waits, but Ⓑ leaves it all the same.
-      if (uiUp) { if (hit('b')) yield { t: 'back' }; }
+      if (uiUp) { if (hit('b')) yield { t: 'back' }; else if (c.tip && hit('start')) yield { t: 'pause' }; }
       // E does what the mark says, F moves the mark to the next thing; M and L open the map and the log.
       else if (hit('b')) yield { t: 'stop' };
       else if (hit('a')) yield { t: 'act' };

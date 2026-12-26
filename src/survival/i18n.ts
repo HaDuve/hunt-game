@@ -17,8 +17,6 @@ let lang: Lang = 'en';
 const subs = new Set<(l: Lang) => void>();
 
 export const getLang = (): Lang => lang;
-/** A whole number with the picked language's thousands mark: 4,200 or 4.200. */
-export const num = (n: number): string => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, lang === 'de' ? '.' : ',');
 
 /** The device's language, when we can read it: German devices start in German, every other one in English. */
 export function deviceLang(): Lang {
@@ -77,6 +75,9 @@ export function untranslate(text: string): string {
 }
 let back: Map<string, string> | null = null;
 let templates: { en: string; re: RegExp; slots: number[]; fixed: number }[] | null = null;
+
+/** A number as the player's language writes it: 6,009 and 6.4 in English, 6.009 and 6,4 in German. */
+export const num = (n: number, decimals = 0) => n.toLocaleString(lang === 'de' ? 'de-DE' : 'en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 
 /** Marks English kept as an id (a hunter's lead, what a local saw you doing) and shown later through `t(value)`. */
 export const N_ = (en: string) => en;

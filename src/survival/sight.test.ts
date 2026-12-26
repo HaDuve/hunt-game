@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CITY } from './city';
-import { easeSight, roomBox, sightMap } from './sight';
+import { easeSight, overRoom, roomBox, sightMap } from './sight';
 import { INDOOR, SCALE, type Cell } from './world';
 
 describe('what the close camera lights (decision 216)', () => {
@@ -15,6 +15,11 @@ describe('what the close camera lights (decision 216)', () => {
     expect(n).toBeGreaterThan(10);
     expect(roomBox(['...', '.#.', '...'], 0, 0)).toBeNull();
     expect(roomBox(['...', '.#.', '...'], 1, 1)).toBeNull();
+  });
+  it('only what stands between the camera and the room covers it (indoor audit)', () => {
+    const r = { x0: 4, y0: 4, x1: 6, y1: 5 };
+    for (const [x, y, z] of [[5, 0.2, 4.5], [4.1, 0.4, 4.1], [3.5, 1.5, 3.5], [9, 0.1, 4.5], [5, 0.02, 6]]) expect(overRoom(r, x, y, z), `${x},${y},${z}`).toBe(false); // in it, behind it, too far aside
+    for (const [x, y, z] of [[5, 0.7, 4.9], [6.5, 0.5, 5.5], [5, 0.6, 5.4]]) expect(overRoom(r, x, y, z), `${x},${y},${z}`).toBe(true);
   });
   it('lights the front of a building you face, not the ground behind it', () => {
     const rows = ['.....', '.....', '..#..', '.....', '.....'], W = 10, me = { x: 2.5, y: 4.5 };

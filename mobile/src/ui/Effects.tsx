@@ -181,11 +181,15 @@ function Pips({ n, of, color }: { n: number; of: number; color: string }) {
     </View>
   );
 }
+/** Letters of ESCAPED, CAUGHT and COLLAPSED. */
+const END_LETTERS: Partial<Record<Beat['kind'], number>> = { win: 7, caughtby: 6, collapse: 9 };
 function BeatCard({ b, h }: { b: Beat; h: number }) {
   const st = BEAT_SIZE[b.kind] ?? { size: 46, spacing: 1 };
   const color = T[MEANING_TOKEN[b.meaning]];
   const stay = b.kind === 'win' || b.kind === 'collapse' || b.kind === 'caughtby';
-  const title = <Slam text={b.title} meaning={b.meaning} size={st.size} spacing={st.spacing} />;
+  // The sizes are set for the English word; a longer one (ENTKOMMEN) shrinks to the same width.
+  const fit = Math.min(1, (END_LETTERS[b.kind] ?? b.title.length) / b.title.length);
+  const title = <Slam text={b.title} meaning={b.meaning} size={Math.round(st.size * fit)} spacing={st.spacing * fit} />;
   const kicker = <Text style={[font('sm', '800', { color: T.ink2, ...monoFace('800'), letterSpacing: u(2.75), textTransform: 'uppercase', textShadowColor: RAW.black, textShadowRadius: u(8) }), DOLL_FX && b.kind === 'caughtby' ? stickerText(12, T.ink2) : null]}>{b.kicker}</Text>;
   if (b.kind === 'caughtby') {
     return (

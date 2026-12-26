@@ -23,24 +23,22 @@ describe('end screens show, not tell', () => {
     expect(nextStep([{ kind: 'slot' }], 0)).toBe('run');
     expect(nextStep([], 0)).toBe('run');
   });
-  it('gives every debrief number an icon and a word, and counts the mistakes behind a fair catch', () => {
+  it('folds the numbers and the rest into the full case file, each with an icon and a word', () => {
     const s = newSim(1, planRun(newMeta(), 1));
     s.result = { kind: 'collapsed', text: '' };
     const d = debriefData(s);
-    expect(d.stats.map((x) => x.icon)).toEqual(['calendar', 'shard', 'eye', 'hourglass']);
-    const scene = d.sections.find((x) => x.kind === 'scene');
-    expect(scene && scene.kind === 'scene' ? scene.verdict : null).toMatchObject({ tone: 'fair', mistakes: 1 });
-    s.result = { kind: 'win', text: '' };
-    // decision 153: the section headings are back, every list of facts or tips says what it is
-    expect(debriefData(s).sections.filter((x) => x.kind !== 'scene').every((x) => 'heading' in x && !!x.heading)).toBe(true);
+    expect(d.stats.every((x) => x.icon && x.label && x.value)).toBe(true);
+    expect(d.card.fix).toBeTruthy();
+    // decision 153: every list says what it is
+    expect(d.more.every((x) => x.heading && x.rows.length)).toBe(true);
   });
   it('calls an escape a close shave only when a hunter came within 6 steps', () => {
     const s = newSim(1, planRun(newMeta(), 1));
     s.result = { kind: 'win', text: '' };
     const scene = (near: number) => {
       s.log = [near + 5, near].map((n) => ({ t: 8 * 60, d: 0, kind: 'spotted', text: '', near: n })) as never;
-      const x = debriefData(s).sections[0];
-      return x.kind === 'scene' ? [x.title, x.text] : [];
+      const x = debriefData(s).card;
+      return [x.title, x.text];
     };
     expect(scene(6)[0]).toBe('Close shave');
     expect(scene(18)).toEqual(['Kept your distance', `The nearest hunter got within 18 steps. Day 1 · 08:00, ${CITY[0].name}.`]);
@@ -49,7 +47,7 @@ describe('end screens show, not tell', () => {
     const s = newSim(1, planRun(newMeta(), 1));
     s.result = { kind: 'caught', text: '' };
     s.log = [{ t: 8 * 60, d: 0, kind: 'joker', text: 'Ran 💨 smoke.exe' }] as never;
-    expect(debriefData(s).days[0].entries[0].text).toBe('Ran smoke.exe');
+    expect(debriefData(s).log[0].entries[0].text).toBe('Ran smoke.exe');
   });
 });
 

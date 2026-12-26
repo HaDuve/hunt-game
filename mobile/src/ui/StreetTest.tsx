@@ -5,6 +5,7 @@ import { Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { clock, shardsNeeded } from '../../../src/survival/sim';
 import { partState } from '../../../src/survival/street';
+import { endWord } from '../../../src/survival/story';
 import { t } from '../../../src/survival/i18n';
 import { LOOK } from '../game/game';
 import { useGame, useGameObj } from './useGame';
@@ -12,8 +13,6 @@ import { A, DOLL, glass, r, T, type, u } from './theme';
 import { Badge, Btn, Meter } from './kit';
 import { Icon } from './Icon';
 import { CoverScroll, Freeze } from './Covers';
-import { debriefTone } from './debrief';
-import { Slam } from './Slam';
 import { binShort } from './anim';
 import { token, well } from './hudLook';
 
@@ -51,10 +50,9 @@ export function StreetResult({ insets }: { insets: { top: number; bottom: number
   const g = useGameObj();
   const d = useGame((x) => (x.screen === 'result' && x.s.result ? { kind: x.s.result.kind, text: x.s.result.text, runs: x.streetRuns } : null));
   if (!d) return null;
-  const heading = { win: 'ESCAPED', caught: 'CAUGHT', late: t('TOO LATE'), collapsed: 'COLLAPSED' }[d.kind];
   return (
     <CoverScroll kind="result" insets={insets} footer={<Btn tier="primary" size="lg" autoFocus icon="play" onPress={() => g.startStreet()}>{t('Again')}</Btn>}>
-      <Freeze kind={d.kind} heading={heading}><Slam text={heading} still meaning={debriefTone(d.kind).meaning} size={44} spacing={3} /></Freeze>
+      <Freeze kind={d.kind} heading={endWord(d.kind)} />
       <Animated.View style={[{ alignItems: 'center', gap: u(10) }, binShort(250)]}>
         <Text style={[type.body('lg'), { textAlign: 'center' }]}>{d.text}</Text>
         <Badge icon="play"><Text style={type.num('md')}>{t('Run {0}', d.runs)}</Text></Badge>

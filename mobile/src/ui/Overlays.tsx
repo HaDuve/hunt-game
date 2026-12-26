@@ -185,7 +185,7 @@ export function LeaveAsk({ maxWidth }: { maxWidth: number }) {
       <Animated.View style={[panel, slideIn, { padding: u(16), gap: u(14) }]}>
         <Text style={[type.title('lg'), { textAlign: 'center' }]}>{t('Leave this run? It is saved.')}</Text>
         <View style={{ flexDirection: 'row', gap: u(8) }}>
-          <Btn style={{ flex: 1 }} onPress={() => g.leaveRun()}>{t('Leave')}</Btn>
+          <Btn style={{ flex: 1 }} onPress={() => g.leaveRun()}>{t('Leave run')}</Btn>
           <Btn tier="primary" autoFocus style={{ flex: 1.5 }} onPress={() => g.keepRunning()}>{t('Keep running')}</Btn>
         </View>
       </Animated.View>

@@ -119,6 +119,11 @@ const SIT_OSC: Osc[] = [['hy', 0.12, 2600], ['lean', 0.02, 3200], ['hx', 0.25, 5
 const sitWith = (k: Partial<Key>, prop: Prop, osc: Osc[], glow = 0): ClipDef => ({
   mode: 'idle', ms: 560, exit: 'stand', prop, keys: [{ u: 0 }, SIT_DOWN, { ...SIT, ...k, glow, propK: prop ? 1 : 0 }], osc: [...SIT_OSC, ...osc],
 });
+const BROWSE: ClipDef = {
+  mode: 'idle', ms: 460,
+  keys: [{ u: 0 }, { u: 1, e: 'out', lean: 0.08, hx: 0.35, hy: 0.2, fx: 3.4, fy: 0.8, bx: 0.8, by: 4.6 }],
+  osc: [['fx', 1.2, 2600], ['fy', 0.8, 2600, 1.57], ['hx', 0.4, 4100], ['hipX', 0.3, 3700]],
+};
 /** One stroke of the broom, there and back. */
 export const SWEEP_MS = 1500;
 const LYING: Key = { u: 1, e: 'out', lie: 1, drop: 0, lean: 0, fx: 1.2, fy: 2.2, bx: 2, by: 2.8, ff: 1.6, hy: 0 };
@@ -327,6 +332,7 @@ const DEFS: Record<string, ClipDef> = {
   },
   /** Guests (guests.ts), and you among them: on the beat from the knees, both arms up in turns; sitting in a lecture. */
   'act:dance': DANCE, 'crowd:cafeIn': DANCE, 'act:listen': sitWith({ hy: -0.1 }, Prop.None, [['hx', 0.25, 5200]]),
+  'act:read': sitWith({ fx: 2.2, fy: 1.8, bx: 4.4, by: 2, hy: 0.45 }, Prop.Book, [['fx', 1.2, 3400, 0, 'pulse']]), 'act:browse': BROWSE,
   stand: {
     mode: 'real', ms: 440,
     keys: [{ ...SIT, u: 0 }, { u: 0.42, e: 'in', drop: 2.4, lean: 0.45, hipX: -0.4, ff: 1, fx: 3, fy: 4, bx: 2.4, by: 4.4 }, { u: 1, e: 'back', ...REST, drop: 0, lean: 0, hipX: 0, ff: 0 }],
@@ -342,11 +348,7 @@ const DEFS: Record<string, ClipDef> = {
     keys: [{ u: 0, lie: 0.8, ff: 1, fx: -2.6, fy: -5.6, bx: -2.2, by: -5.4 }, { u: 0.5, e: 'io', lie: 0, ff: 0, drop: 3.4, lean: 0.5, fx: 3, fy: 6, bx: 2, by: 6 }, { u: 1, e: 'back', ...REST, drop: 0, lean: 0 }],
   },
   /** Browsing: lean in, reach for a shelf, turn things over, eyes moving along. */
-  browse: {
-    mode: 'idle', ms: 460,
-    keys: [{ u: 0 }, { u: 1, e: 'out', lean: 0.08, hx: 0.35, hy: 0.2, fx: 3.4, fy: 0.8, bx: 0.8, by: 4.6 }],
-    osc: [['fx', 1.2, 2600], ['fy', 0.8, 2600, 1.57], ['hx', 0.4, 4100], ['hipX', 0.3, 3700]],
-  },
+  browse: BROWSE,
   /** Pigeons: crouch, a flick of crumbs every second or so. */
   pigeons: {
     mode: 'idle', ms: 520, prop: Prop.Crumbs,

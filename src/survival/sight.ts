@@ -3,8 +3,8 @@
 import { INDOOR, openSides, roomAt, type Cell } from './world';
 
 /** `far`: cells from you at which the last light goes. `street`, `room`: how much light is left out of sight (0..1), on the street
- *  and round a room you are in (owner: outside darkens, it doesn't disappear). `ms`: how fast light follows you. */
-export const SIGHT = { far: 4.4, street: 0.05, room: 0.13, ms: 170 } as const;
+ *  and round a room you are in (owner: outside darkens, it doesn't disappear). `dim`: light (0..255) in a room whose window you look out of. `ms`: how fast light follows you. */
+export const SIGHT = { far: 4.4, street: 0.05, room: 0.13, dim: 90, ms: 170 } as const;
 /** Cells x0..x1, y0..y1 (the far edge not included). */
 export type RoomBox = { x0: number; y0: number; x1: number; y1: number };
 
@@ -43,6 +43,10 @@ export function sightMap(rows: string[], seen: (i: number, j: number) => boolean
   }
   return out;
 }
+/** Turns the light in a room down to a glimmer (you sit at its window and look out). */
+export function dimBox(map: Uint8Array, CW: number, r: RoomBox) {
+  for (let j = r.y0 * 2; j < r.y1 * 2; j++) for (let i = r.x0 * 2; i < r.x1 * 2; i++) map[j * CW * 2 + i] = Math.min(map[j * CW * 2 + i], SIGHT.dim);
+}
 /** Light eases to where you look now, so nothing pops as you walk. True while anything still changes. */
 export function easeSight(cur: Uint8Array, want: Uint8Array, dt: number): boolean {
   const k = 1 - Math.exp(-dt / SIGHT.ms); let moved = false;
@@ -53,8 +57,21 @@ export function easeSight(cur: Uint8Array, want: Uint8Array, dt: number): boolea
   return moved;
 }
 
-/** GLSL `sightLight(p)`: how much light is left at world point `p` (y up, cells). Needs a `uniform vec2 uGrid` before it, and uSight, uEye, uRoom, uRoomK (render3d.ts U). */
+/** Whether a point stands between the camera and the room you are in, so it would cover the room (indoor audit). The camera is
+ *  orthographic, so the way to it is a constant. `pad`: how far the thing reaches round its point. GLSL: `overRoom(p)`. */
+export const overRoom = (r: RoomBox, x: number, y: number, z: number, pad = 0) => {
+  const D = 0.61237, into = Math.max((x - r.x1 - pad) / D, (y - 0.42 - pad) / 0.5, (z - r.y1 - pad) / D), out = Math.min((x - r.x0 + pad) / D, (y + pad) / 0.5, (z - r.y0 + pad) / D);
+  return into > 0.004 && out > into + 0.03;
+};
+
+/** GLSL `overRoom(p)`, 1 for a pixel that would cover the room you are in, and `sightLight(p)`: how much light is left at world point `p` (y up, cells). Needs a `uniform vec2 uGrid` before it, and uSight, uEye, uRoom, uRoomK (render3d.ts U). */
 export const SIGHT_GLSL = `uniform sampler2D uSight; uniform vec3 uEye; uniform vec4 uRoom; uniform float uRoomK;
+  float overRoom(vec3 p) {
+    if (uRoomK <= 0.5) return 0.0;
+    vec3 d = vec3(0.61237, 0.5, 0.61237), a = (p - vec3(uRoom.z, 0.42, uRoom.w)) / d, b = (p - vec3(uRoom.x, 0.0, uRoom.y)) / d;
+    float into = max(a.x, max(a.y, a.z)), out_ = min(b.x, min(b.y, b.z));
+    return step(0.004, into) * step(into + 0.03, out_);
+  }
   float sightLight(vec3 p) {
     if (uEye.z <= 0.0 && uRoomK <= 0.0) return 1.0;
     float r = distance(p.xz, uEye.xy), v = max(texture2D(uSight, p.xz / uGrid).r, 1.0 - smoothstep(0.35, 0.6, r));

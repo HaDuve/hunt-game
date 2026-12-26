@@ -101,7 +101,7 @@ export function GameScreen() {
   const covered = hudOut || ui.screen !== 'none';
   const gone = { 'aria-hidden': covered, importantForAccessibility: covered ? 'no-hide-descendants' : 'auto' } as const;
   const away = !ui.started && Platform.OS === 'web' ? ({ visibility: 'hidden' } as never) : null;
-  const ins2 = { top: ins.top, bottom: ins.bottom };
+  const ins2 = { top: ins.top, bottom: ins.bottom, left: ins.left, right: ins.right };
   return (
     <ScaleContext.Provider value={k}>
     <View style={{ flex: 1, backgroundColor: C.board, overflow: 'hidden' }} onTouchStart={Platform.OS === 'web' ? undefined : () => g.noteInput({ kind: 'touch' })}>
