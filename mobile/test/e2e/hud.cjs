@@ -6,12 +6,13 @@ const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');
 const serve = require('./serve.cjs');
 const [dir, out, scenes = 'calm,crisis,paused,pill,tip,hacks', W = 390, H = 844, controls = 'tap', lang = 'en', ui = '', dpr = 2] = process.argv.slice(2);
-/** In the page: words cut with "…", and words that run into each other. */
+/** In the page: words cut with "…", words that run into each other, and on a full HD window anything under 16 px. */
 const check = () => {
   const bad = [], seen = [];
   for (const e of document.querySelectorAll('div')) {
     if (![...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim()) || !e.checkVisibility({ opacityProperty: true })) continue;
     if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).textOverflow === 'ellipsis') bad.push(`cut: ${e.textContent}`);
+    if (innerWidth >= 1920 && innerHeight >= 1080 && parseFloat(getComputedStyle(e).fontSize) < 16) bad.push(`small: ${e.textContent} ${getComputedStyle(e).fontSize}`);
     const r = document.createRange(); r.selectNodeContents(e); const b = r.getBoundingClientRect();
     if (!b.width || b.top > 130) continue;
     for (const o of seen) if (!o.e.contains(e) && Math.min(o.b.right, b.right) - Math.max(o.b.left, b.left) > 1 && Math.min(o.b.bottom, b.bottom) - Math.max(o.b.top, b.top) > 4) bad.push(`overlap: ${o.e.textContent} / ${e.textContent}`);
@@ -65,7 +66,7 @@ const check = () => {
       }
       continue;
     }
-    if (scene === 'signs') { await p.mouse.click(+W / 2, 14); await wait(700); await p.screenshot({ path: `${out}/signs-${W}-${controls}-${lang}.png` }); }
+    if (scene === 'signs') { await p.mouse.click(+W < 900 ? +W / 2 : 150, 14); await wait(700); await p.screenshot({ path: `${out}/signs-${W}-${controls}-${lang}.png` }); }
     const bad = await G(check);
     console.log(scene, bad.length ? JSON.stringify(bad) : 'ok');
   }

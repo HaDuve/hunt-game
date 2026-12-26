@@ -158,8 +158,10 @@ const useShown = () => useGame((x) => x.started && x.screen === 'none' && !x.s.r
 /** A right click on the pill is one on the city: it does what the pill says, with no browser menu. */
 const rightClick = (act: () => void) => (Platform.OS === 'web' ? { onContextMenu: (e: Event) => e.preventDefault(), onMouseDown: (e: MouseEvent) => { if (e.button === 2) act(); } } : null) as object | null;
 /** Pinned to its thing over the moving city. */
-export function CityMark({ width }: { width: number }) { return useShown() ? <Pinned width={width} /> : null; }
-function Pinned({ width }: { width: number }) {
+export function CityMark(p: Plates) { return useShown() ? <Pinned {...p} /> : null; }
+/** `plates`: the console's two corner plates on a wide screen (screen points): how far each reaches in, and down. */
+type Plates = { width: number; plates?: { w: number; h: number } | null };
+function Pinned({ width, plates }: Plates) {
   const g = useGameObj();
   const m = useGame((x) => { const k = x.shown(); return k ? { ...viewOf(k), hover: !!k.hover, full: x.pillFull(k) } : null; });
   const [held, setHeld] = useState(false), beside = useViewport().height < PILL_BESIDE;
@@ -193,10 +195,14 @@ function Pinned({ width }: { width: number }) {
   const x0 = me ? me.x + (right ? side! : -side!) : Math.max(edge + box.w / 2, Math.min(width - edge - box.w / 2, at.x));
   // `y`: the pill's tip. Below a room the pill hangs from it, elsewhere it stands on its thing.
   const y = at.below ? Math.max(v.top + edge, Math.min(v.bottom - edge - tail - box.h, at.y)) : Math.max(v.top + box.h + tail + edge, Math.min(v.bottom - edge, at.y));
-  const top = me ? Math.max(v.top + edge, Math.min(v.bottom - edge - box.h, me.y - 18 * body - box.h / 2)) : at.below ? y + tail : y - tail - box.h;
+  const topAt = me ? Math.max(v.top + edge, Math.min(v.bottom - edge - box.h, me.y - 18 * body - box.h / 2)) : at.below ? y + tail : y - tail - box.h;
+  // The corner plates lie over the city: a pill up there moves between them, or under them where that is too narrow.
+  const under = !!plates && topAt < plates.h + edge, gap = under ? width - 2 * plates.w - 2 * edge : 0;
+  const lo = under && gap >= box.w ? plates.w + edge : 0, xk = lo ? Math.max(lo + box.w / 2, Math.min(width - lo - box.w / 2, x0)) : x0;
+  const top = under && !lo && (x0 - box.w / 2 < plates.w + edge || x0 + box.w / 2 > width - plates.w - edge) ? plates.h + edge : topAt;
   // The new-day card and the pill are both to be read: the pill moves beside the card, or waits until it has gone.
-  const left = besideCard({ x: x0 - box.w / 2, y: top, w: box.w, h: box.h }, g.dayCardBox, width, edge);
-  const x = left === null ? x0 : left + box.w / 2, seen = !!box.w && left !== null;
+  const left = besideCard({ x: xk - box.w / 2, y: top, w: box.w, h: box.h }, g.dayCardBox, width, edge);
+  const x = left === null ? xk : left + box.w / 2, seen = !!box.w && left !== null;
   if (seen) cover.current = { x: x - box.w / 2, y: top, w: box.w, h: box.h };
   const to = at.tail ?? at.x, tx = Math.max(x - box.w / 2 + u(at.tail === undefined ? 24 : 14), Math.min(x + box.w / 2 - u(at.tail === undefined ? 24 : 14), to));
   // Over what the mouse points at it only tells: the mouse goes on to the city under it (or the mark would vanish under it).

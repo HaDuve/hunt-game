@@ -14,7 +14,7 @@ vi.mock('react-native-reanimated', async () => (await import('./rn-mock')).reani
 vi.mock('react-native-svg', async () => (await import('./rn-mock')).svg());
 vi.mock('../src/ui/Portrait', async () => (await import('./rn-mock')).portrait());
 
-import { Game, parseSettings, snapUi, type Clock, type Store } from '../src/game/game';
+import { Game, parseSettings, snapUi, startUi, type Clock, type Store } from '../src/game/game';
 import { FS, IC, LAND_H, MIN_H, MIN_W, TOUCH, UI_MAX, UI_MIN, fitScale, font, maxFit, setUiScale, type, u, ut } from '../src/ui/theme';
 import { GameContext } from '../src/ui/useGame';
 import { setAudioPlatform } from '../../src/survival/audio';
@@ -101,6 +101,10 @@ describe('the setting', () => {
     expect(parseSettings('{"ui":"constructor"}').ui).toBe(1);
     expect(parseSettings('not json')).toEqual({ controls: 'tap', ui: 1, mode: 'mouse', lang: 'en' });
     expect(snapUi(1.15)).toBe(1.15); expect(snapUi(2)).toBe(2); expect(snapUi(3.9)).toBe(2);
+  });
+  it('a first start on a big wide window opens larger; a phone does not, and a choice of your own wins', () => {
+    expect([startUi(1920, 1080), startUi(1440, 900), startUi(1280, 800), startUi(430, 932), startUi(1024, 1366)]).toEqual([1.5, 1.25, 1, 1, 1]);
+    expect(parseSettings(null, true, 1.5).ui).toBe(1.5); expect(parseSettings('{"ui":1}', true, 1.5).ui).toBe(1); expect(parseSettings('{"ui":"huge"}', true, 1.5).ui).toBe(1);
   });
   it('a save from before the slider keeps its size', () => {
     expect(parseSettings('{"ui":"small"}').ui).toBe(0.9);
