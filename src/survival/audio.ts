@@ -39,8 +39,8 @@ const webPlatform: AudioPlatform = {
   },
 };
 let plat: AudioPlatform = webPlatform;
-/** Use another platform (React Native). Call before unlock(); re-reads the saved toggles. */
-export function setAudioPlatform(p: AudioPlatform) { plat = p; soundOn = read(KEY); musicOn = read(MKEY); vibrateOn = read(VKEY); }
+/** Use another platform (React Native). Call before unlock(); re-reads what was saved. */
+export function setAudioPlatform(p: AudioPlatform) { plat = p; soundOn = read(KEY); musicOn = read(MKEY); vibrateOn = read(VKEY); soundLevel = readLevel(KEY); musicLevel = readLevel(MKEY); }
 let master: GainNode, musicBus: GainNode, musicTone: BiquadFilterNode, duck: GainNode, sfxBus: GainNode, verb: ConvolverNode, verbIn: GainNode;
 const KEY = 'survive.sound', MKEY = 'survive.music', VKEY = 'survive.vibrate';
 const read = (k: string) => plat.load(k) !== '0';
@@ -49,6 +49,14 @@ export let musicOn = read(MKEY);
 /** Vibration has its own switch (interactability pass, Dec 2026): it used to follow the sound switch. */
 export let vibrateOn = read(VKEY);
 const MUSIC_VOL = 0.3, SFX_VOL = 0.85;
+/** How loud each is (menu audit, 8), 0.1 to 1 in tenths; 1 is the full mix. Off is the switch above, so turning it on again
+ *  brings back the loudness you had. */
+const levelKey = (k: string) => `${k}.level`;
+const readLevel = (k: string) => { const v = Number(plat.load(levelKey(k)) || 1); return v >= 0.1 && v <= 1 ? v : 1; };
+export let soundLevel = readLevel(KEY);
+export let musicLevel = readLevel(MKEY);
+/** The slider's middle should sound like half: loudness goes with the square. */
+const musicGain = () => (musicOn ? MUSIC_VOL * musicLevel ** 2 : 0), soundGain = () => (soundOn ? SFX_VOL * soundLevel ** 2 : 0);
 
 /** A dark hall: exponentially decaying stereo noise, rendered once. */
 function impulse(c: AudioContext, secs = 2.6) {
@@ -71,9 +79,9 @@ export function unlock() {
   verb = c.createConvolver(); verb.buffer = impulse(c); verbIn = c.createGain(); verbIn.gain.value = 1;
   const verbOut = c.createGain(); verbOut.gain.value = 0.32; verbIn.connect(verb).connect(verbOut).connect(master);
   duck = c.createGain(); musicTone = c.createBiquadFilter(); musicTone.type = 'lowpass'; musicTone.frequency.value = 18000;
-  musicBus = c.createGain(); musicBus.gain.value = musicOn ? MUSIC_VOL : 0;
+  musicBus = c.createGain(); musicBus.gain.value = musicGain();
   musicBus.connect(musicTone).connect(duck).connect(master);
-  sfxBus = c.createGain(); sfxBus.gain.value = soundOn ? SFX_VOL : 0; sfxBus.connect(master);
+  sfxBus = c.createGain(); sfxBus.gain.value = soundGain(); sfxBus.connect(master);
   // Save battery: no sound and no scheduling while the tab is hidden.
   plat.onHidden((hidden) => { if (!ctx) return; if (hidden) void ctx.suspend(); else void ctx.resume(); });
 }
@@ -104,7 +112,7 @@ export function lidRain(rain: number) {
 export function toggleSound() {
   soundOn = !soundOn;
   plat.save(KEY, soundOn ? '1' : '0');
-  if (ctx) sfxBus.gain.setTargetAtTime(soundOn ? SFX_VOL : 0, ctx.currentTime, 0.05);
+  if (ctx) sfxBus.gain.setTargetAtTime(soundGain(), ctx.currentTime, 0.05);
   return soundOn;
 }
 export function toggleVibrate() {
@@ -116,9 +124,21 @@ export function toggleVibrate() {
 export function toggleMusic() {
   musicOn = !musicOn;
   plat.save(MKEY, musicOn ? '1' : '0');
-  if (ctx) musicBus.gain.setTargetAtTime(musicOn ? MUSIC_VOL : 0, ctx.currentTime, 0.3);
+  if (ctx) musicBus.gain.setTargetAtTime(musicGain(), ctx.currentTime, 0.3);
   return musicOn;
 }
+/** The two volume sliders: 0 is off, anything else also turns it on. */
+export function setSoundLevel(v: number) {
+  const n = tenth(v);
+  if (n) { soundLevel = n; plat.save(levelKey(KEY), String(n)); }
+  if (!!n !== soundOn) toggleSound(); else if (ctx) sfxBus.gain.setTargetAtTime(soundGain(), ctx.currentTime, 0.05);
+}
+export function setMusicLevel(v: number) {
+  const n = tenth(v);
+  if (n) { musicLevel = n; plat.save(levelKey(MKEY), String(n)); }
+  if (!!n !== musicOn) toggleMusic(); else if (ctx) musicBus.gain.setTargetAtTime(musicGain(), ctx.currentTime, 0.1);
+}
+const tenth = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 10) / 10;
 type Out = { c: AudioContext; out: AudioNode; t: number };
 const ready = (wet = 0.25): Out | null => {
   if (!ctx || !soundOn || ctx.state !== 'running') return null;

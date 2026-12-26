@@ -1184,7 +1184,6 @@ export const DE: Record<string, string> = {
   "Set off from {0}": "Losgefahren von {0}",
   "Sets a waypoint here": "Setzt hier einen Wegpunkt",
   "Settings": "Einstellungen",
-  "Settings, game paused": "Einstellungen, Spiel pausiert",
   "Shadow weave": "Schattengewebe",
   "Shard rumour": "Shard-Gerücht",
   "Shard rumour in {0}": "Shard-Gerücht in {0}",
@@ -2250,4 +2249,7 @@ export const DE: Record<string, string> = {
   "Leave this run? It is saved.": "Run verlassen? Er ist gespeichert.",
   "Leave": "Verlassen",
   "Keep running": "Weiterlaufen",
+  "Off": "Aus",
+  "{0} quieter": "{0} leiser",
+  "{0} louder": "{0} lauter",
 };

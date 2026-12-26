@@ -1028,6 +1028,9 @@ export class Game {
   toggleMusic() { sfx.unlock(); const v = sfx.toggleMusic(); this.emit(); return v; }
   /** Turning sound on plays a test blip, so you hear that it worked. */
   toggleSound() { sfx.unlock(); const v = sfx.toggleSound(); if (v) setTimeout(() => sfx.sfx('toast'), 80); this.emit(); return v; }
+  /** The volume sliders, 0 (off) to 1. `settled`: the finger let go, so a sound shows how loud it is now. */
+  setMusicLevel(v: number) { sfx.unlock(); sfx.setMusicLevel(v); this.emit(); }
+  setSoundLevel(v: number, settled = true) { sfx.unlock(); sfx.setSoundLevel(v); if (settled) sfx.sfx('toast'); this.emit(); }
   toggleVibrate() { const v = sfx.toggleVibrate(); this.emit(); return v; }
 
   // ---------- hints ----------
