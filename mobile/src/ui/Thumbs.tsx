@@ -10,7 +10,8 @@ import { useEffect, useRef, useState } from 'react';
 import { GestureResponderEvent, Platform, View, type ViewStyle } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useGame, useGameObj } from './useGame';
-import { A, DOLL, grad, RAW, T, u, uiScale } from './theme';
+import { A, DOLL, grad, RAW, T, u, uiScale, useViewport } from './theme';
+import { PILL_BESIDE } from '../game/pill';
 import { Icon } from './Icon';
 import { stickBase, stickCap, token } from './hudLook';
 import { fadeIn, spin } from './anim';
@@ -29,38 +30,49 @@ export const THUMB_AREA = 228;
 /** Margin beside the dock wide enough to hold the stick zone and right-thumb area instead. */
 export const THUMB_SIDE = THUMB_AREA + 16;
 
+/** The four ways a right-thumb swipe goes, each drawn until you have used it twice (profile.ts), and again while the thumb rests. */
+const WAYS: readonly Swipe[] = ['sprint', 'hacks', 'map', 'back'];
+const RECALL_MS = 300;
+
 /** `width`: the screen, or the margin beside the dock when `side`. `bottom`: the top of the dock's tool row. */
 export function Thumbs({ width, bottom, side }: { width: number; bottom: number; side: boolean }) {
-  const g = useGameObj();
+  // On a low screen a first-time tip stands where the thumbs do: they step aside, so its buttons take the tap.
+  const g = useGameObj(), low = useViewport().height < PILL_BESIDE;
   const ui = useGame((x) => {
-    const on = x.thumbsOn && x.started && x.screen === 'none' && !x.s.result && !x.s.travel && !x.overview && !x.departFx && !x.arriveFx && !x.flags.deploying && !x.paused();
+    const on = x.thumbsOn && !(low && x.tip) && x.started && x.screen === 'none' && !x.s.result && !x.s.travel && !x.overview && !x.departFx && !x.arriveFx && !x.flags.deploying && !x.paused();
     if (!on) return null;
     const m = x.mark();
-    return { step: m && (m.progress === null || m.going || m.step.id === 'up' || m.step.id === 'flee') ? { icon: m.step.icon, word: m.step.word, seen: m.step.seen, going: !!m.going } : null };
+    return { known: WAYS.filter((w) => x.profile.knowsSwipe(w)), step: m && (m.progress === null || m.going || m.step.id === 'up' || m.step.id === 'flee') ? { icon: m.step.icon, word: m.step.word, seen: m.step.seen, going: !!m.going } : null };
   });
   const [stick, setStick] = useState<{ ox: number; oy: number; dx: number; dy: number } | null>(null);
   /** What the right thumb is doing, for the picture: down, or the swipe it became. */
   const [thumb, setThumb] = useState<Swipe | 'down' | null>(null);
+  /** The thumb has rested a moment: every way shows again, learned or not. */
+  const [recall, setRecall] = useState(false);
+  const rest = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const unrest = () => { if (rest.current) clearTimeout(rest.current); rest.current = null; };
   const left = useRef<{ id: number; x: number; y: number; px: number; py: number } | null>(null);
   const right = useRef<{ id: number } | null>(null);
   const reader = useRef(new SwipeReader()).current;
   /** Where this layer's top sits on screen, in screen points. */
   const top = useRef(0);
   const dropRight = () => {
-    right.current = null; reader.cancel(); g.thumbSprint(false); setThumb(null);
+    right.current = null; reader.cancel(); g.thumbSprint(false); setThumb(null); unrest(); setRecall(false);
   };
   const dropLeft = () => { left.current = null; setStick(null); g.steer(0, 0); };
   // Gone mid-push (a cover took the screen): let go, so the hero never walks or sprints on by itself.
   const on = !!ui;
   useEffect(() => { if (!on) { dropLeft(); dropRight(); } }, [on, g]);
-  useEffect(() => () => { g.steer(0, 0); g.thumbSprint(false); }, [g]);
+  useEffect(() => () => { unrest(); g.steer(0, 0); g.thumbSprint(false); }, [g]);
   if (!ui) return null;
   const zoneH = THUMB_ROW, zoneW = side ? width : Math.max(120, Math.min(width - THUMB_AREA - 16, 300));
 
   const did = (s: Swipe | null) => {
     if (!s) return;
     setThumb(s === 'act' ? null : s);
+    unrest();
     if (s === 'act') { g.act(); return; }
+    g.profile.usedSwipe(s);
     feel.haptic(10);
     if (s === 'sprint') g.thumbSprint(true);
     else if (s === 'hacks') g.openJokers();
@@ -80,6 +92,7 @@ export function Thumbs({ width, bottom, side }: { width: number; bottom: number;
       } else if (!right.current) {
         right.current = { id: c.id };
         reader.start(c.x, c.y, Date.now()); setThumb('down');
+        unrest(); rest.current = setTimeout(() => setRecall(true), RECALL_MS);
       }
     }
   };
@@ -128,17 +141,19 @@ export function Thumbs({ width, bottom, side }: { width: number; bottom: number;
           </Animated.View>
         )}
       </View>
-      <SwipeArea style={area} step={ui.step} thumb={thumb} onAct={() => g.act()} />
+      <SwipeArea style={area} step={ui.step} thumb={thumb} known={recall ? [] : ui.known} onAct={() => g.act()} />
     </View>
   );
 }
 /** The browser must not scroll, zoom or select while a thumb is on a zone. */
 const NO_SCROLL = (Platform.OS === 'web' ? { touchAction: 'none', userSelect: 'none', WebkitTouchCallout: 'none' } : {}) as ViewStyle;
 
-/** The right thumb's area: what a tap does in the middle, and faintly, what lies each way. The way you swiped lights up. */
-function SwipeArea({ style, step, thumb, onAct }: { style: object; step: { icon: string; word: string; seen: Seen; /** Taken: you are walking up to it. */ going: boolean } | null; thumb: Swipe | 'down' | null; onAct: () => void }) {
+/** The right thumb's area: what a tap does in the middle, and faintly, what lies each way you don't know yet. The way you
+ *  swiped lights up. With every way `known` only the circle is left, with no frame round it. */
+export function SwipeArea({ style, step, thumb, known, onAct }: { style: object; step: { icon: string; word: string; seen: Seen; /** Taken: you are walking up to it. */ going: boolean } | null; thumb: Swipe | 'down' | null; known: readonly Swipe[]; onAct: () => void }) {
   const way = (s: Swipe, icon: string, arrow: string, at: ViewStyle, row: boolean) => {
     const lit = thumb === s;
+    if (!lit && known.includes(s)) return null;
     return (
       <View key={s} style={[{ position: 'absolute', flexDirection: row ? 'row' : 'column', alignItems: 'center', justifyContent: 'center', gap: u(3), opacity: lit ? 1 : 0.6 }, at]}>
         <View style={arrow === 'up' ? { transform: [{ rotate: '180deg' }] } : null}><Icon e={arrow === 'up' ? 'chevD' : arrow} size="sm" color={lit ? T.amber : T.ink} /></View>
@@ -146,10 +161,10 @@ function SwipeArea({ style, step, thumb, onAct }: { style: object; step: { icon:
       </View>
     );
   };
-  const mid = (THUMB_ROW - 8) / 2;
+  const mid = (THUMB_ROW - 8) / 2, all = WAYS.every((w) => known.includes(w));
   return (
     <View accessible accessibilityRole="button" accessibilityLabel={step ? step.word : t('Nothing in reach')} accessibilityHint={t('Swipe up and hold to sprint, left for hacks, right for the map, down to go back.')} onAccessibilityTap={onAct}
-      style={[style, { borderRadius: u(24), borderWidth: 1.5, borderStyle: 'dashed', borderColor: thumb ? T.lineHi : A.white(0.2), backgroundColor: A.bg(thumb ? 0.42 : 0.26) }, NO_SCROLL]}>
+      style={[style, all ? null : { borderRadius: u(24), backgroundColor: A.bg(thumb ? 0.42 : 0.26) }, NO_SCROLL]}>
       <View pointerEvents="none" style={{ flex: 1 }}>
         {way('sprint', 'shoe', 'up', { left: 0, right: 0, top: u(8) }, false)}
         {way('hacks', CAT.joker.glyph, 'chevL', { left: u(10), top: u(mid - 32), height: u(40) }, true)}

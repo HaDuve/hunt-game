@@ -9,7 +9,7 @@ import { defaultMode, isControlMode, type ControlMode } from './controlMode';
 /** Where the profile lives: localStorage in the browser, AsyncStorage-backed in the app, a Map in tests. */
 export type Store = { get: (k: string) => string | null; set: (k: string, v: string) => void };
 
-const META_KEY = 'survive.meta', TIP_KEY = 'stc-tips-v1', STREET_TIP_KEY = 'stc-street-tips-v1', INTRO_KEY = 'survive.intro';
+const META_KEY = 'survive.meta', TIP_KEY = 'stc-tips-v1', STREET_TIP_KEY = 'stc-street-tips-v1', INTRO_KEY = 'survive.intro', SWIPE_KEY = 'stc-swipes-v1';
 export const SETTINGS_KEY = 'survive.settings';
 /** Save slots (decision 151): three; the first is the original save key, so old progress is slot 1. */
 export const SAVE_SLOTS = 3;
@@ -48,6 +48,12 @@ const parseTips = (raw: string | null): Set<string> => {
   try { return new Set<string>(JSON.parse(raw ?? '[]') as string[]); } catch { return new Set<string>(); }
 };
 
+const parseCounts = (raw: string | null): Record<string, number> => {
+  try { const o = JSON.parse(raw ?? '{}') as unknown; return o && typeof o === 'object' && !Array.isArray(o) ? o as Record<string, number> : {}; } catch { return {}; }
+};
+/** After this many uses you know a swipe. */
+export const SWIPE_LEARNED = 2;
+
 export class Profile {
   /** Progress in the slot in use. Changed in place by the run's settle/claim; call saveMeta() after. */
   meta: Meta;
@@ -60,6 +66,8 @@ export class Profile {
   /** The street test's tips already shown (decision 207), apart from the normal game's. */
   streetTipsSeen: Set<string>;
 
+  /** How often each right-thumb swipe has been used: a way used `SWIPE_LEARNED` times is no longer drawn. */
+  swipes: Record<string, number>;
   constructor(private store: Store, finePointer = false) {
     const sl = Number(store.get(SLOT_KEY));
     this.slot = Number.isInteger(sl) && sl >= 0 && sl < SAVE_SLOTS ? sl : 0;
@@ -68,16 +76,19 @@ export class Profile {
     this.settings = parseSettings(store.get(SETTINGS_KEY), finePointer);
     this.tipsSeen = parseTips(store.get(TIP_KEY));
     this.streetTipsSeen = parseTips(store.get(STREET_TIP_KEY));
+    this.swipes = parseCounts(store.get(SWIPE_KEY));
   }
 
   saveMeta() { this.store.set(slotKey(this.slot), JSON.stringify(this.meta)); }
   seeStreetTip(key: string) { this.streetTipsSeen.add(key); this.store.set(STREET_TIP_KEY, JSON.stringify([...this.streetTipsSeen])); }
+  knowsSwipe(way: string) { return (this.swipes[way] ?? 0) >= SWIPE_LEARNED; }
+  usedSwipe(way: string) { if (this.knowsSwipe(way)) return; this.swipes = { ...this.swipes, [way]: (this.swipes[way] ?? 0) + 1 }; this.store.set(SWIPE_KEY, JSON.stringify(this.swipes)); }
   saveTips() { this.store.set(TIP_KEY, JSON.stringify([...this.tipsSeen])); }
   /** The one way settings change: merged, then saved. */
   patchSettings(p: Partial<Settings>) { this.settings = { ...this.settings, ...p }; this.store.set(SETTINGS_KEY, JSON.stringify(this.settings)); }
   markIntroSeen() { this.introSeen = true; this.store.set(INTRO_KEY, '1'); }
   /** Forget the tips shown (replay tips, or a new player in a slot). */
-  clearTips() { this.tipsSeen.clear(); this.saveTips(); this.streetTipsSeen.clear(); this.store.set(STREET_TIP_KEY, '[]'); }
+  clearTips() { this.tipsSeen.clear(); this.saveTips(); this.streetTipsSeen.clear(); this.store.set(STREET_TIP_KEY, '[]'); this.swipes = {}; this.store.set(SWIPE_KEY, '{}'); }
 
   // ---------- alias (decision 131) ----------
   /** Deal a handle if there is none yet. */

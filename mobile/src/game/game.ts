@@ -799,6 +799,8 @@ export class Game {
     this.speed = i; sfx.sfx('speed'); if (!i) this.saveRun(); this.emit();
   }
   togglePause() { this.setSpeed(this.tip ? this.speed || 1 : this.speed ? 0 : 1); }
+  /** The fast key is a toggle, like pause: normal speed is when neither is lit. */
+  toggleFast() { this.setSpeed(this.speed === 2 && !this.tip ? 1 : 2); }
   stop() { if (inputLocked(this.s)) return; if (this.s.scout) { this.callDrone(); return; } cancel(this.s, 0); this.emit(); }
   approach(to: Pos) { const p = grid(this.s).nearestWalkable(to); queue(this.s, { kind: 'walk', to: p }); this.pointAt(p); if (this.speed === 0) this.speed = 1; }
   private pointAt(p: Pos) { this.waypoints = [...this.waypoints.filter((w) => w.pos.x !== p.x || w.pos.y !== p.y), { pos: p, until: this.clk.now() + WAYPOINT_MS }].slice(-4); }
