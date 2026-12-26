@@ -409,7 +409,7 @@ export function Brief({ insets }: { insets: { top: number; bottom: number } }) {
     <Btn tier="primary" size="lg" autoFocus icon="chevR" accessibilityLabel={t('Run as {0}', b.alias)} onPress={() => g.deploy()} />
   );
   return (
-    <CoverScroll kind="brief" col={col} insets={insets} footer={next} head={<Animated.View style={bin(0)}><StepBar step={1} of={3} left={<IconBtn icon="chevL" label={t('Title')} onPress={() => g.toTitle()} size={40} />} /></Animated.View>} backdrop={<FigureArt look="hacker" hood={b.hood} tone={b.hood} col={col} />}>
+    <CoverScroll kind="brief" col={col} insets={insets} footer={next} head={<Animated.View style={bin(0)}><StepBar step={1} of={3} left={<IconBtn icon="chevL" label={t('Title')} onPress={() => g.toTitle()} size={40} pad={b.draft === null ? 'b' : null} />} /></Animated.View>} backdrop={<FigureArt look="hacker" hood={b.hood} tone={b.hood} col={col} />}>
       <Animated.Text style={[type.tele('sm', T.muted), { letterSpacing: u(2.2), marginBottom: u(-6) }, bin(0)]}>{t('TONIGHT YOU RUN AS')}</Animated.Text>
       {b.draft === null ? (
         <Animated.View style={[{ flexDirection: 'row', alignItems: 'center' }, bin(0)]}>
@@ -593,7 +593,7 @@ function Hunters({ insets }: { insets: { top: number; bottom: number } }) {
       {DOLL ? <DollScene kind="office" dim={0.36} /> : <MicroGrid opacity={0.35} />}
       <View style={{ flex: 1, width: '100%', maxWidth: u(col), alignSelf: 'center', paddingTop: u(14 + insets.top), paddingBottom: u(14 + insets.bottom), paddingHorizontal: u(18), gap: u(10) }}>
         <Animated.View style={bin(0)}>
-          <StepBar step={d.back ? 2 : 1} of={d.back ? 3 : 2} left={<View style={{ flexDirection: 'row', alignItems: 'center', gap: u(12) }}>{d.back ? <IconBtn icon="chevL" label={t('Back to loadout')} onPress={() => g.backToLoadout()} size={40} /> : <IconBtn icon="chevL" label={t('Title')} onPress={() => g.toTitle()} size={40} />}{low ? title : null}</View>} right={<DropClock d={d} />} />
+          <StepBar step={d.back ? 2 : 1} of={d.back ? 3 : 2} left={<View style={{ flexDirection: 'row', alignItems: 'center', gap: u(12) }}>{d.back ? <IconBtn icon="chevL" label={t('Back to loadout')} onPress={() => g.backToLoadout()} size={40} pad="b" /> : <IconBtn icon="chevL" label={t('Title')} onPress={() => g.toTitle()} size={40} pad="b" />}{low ? title : null}</View>} right={<DropClock d={d} />} />
         </Animated.View>
         {low ? null : title}
         <Animated.Text style={[type.tele('sm', RED), { letterSpacing: u(DOLL ? 0.6 : 2.2), textAlign: 'center' }, tin(l.seen ? 0 : 500)]}>{t('{0} hunters · {1} districts · target: {2}', l.total, CITY.length, b.alias)}</Animated.Text>
@@ -641,7 +641,7 @@ function DropMap({ insets }: { insets: { top: number; bottom: number } }) {
   const slide = useRef<ScrollViewInstance>(null);
   const mid = f.pad.l + spotAt(at.d, at, f.W, f.H).x * f.k - w / 2;
   useEffect(() => { slide.current?.scrollTo({ x: Math.max(0, Math.min(f.canvas - w, mid)), animated: false }); }, [f.canvas, w]);
-  const backBtn = <IconBtn icon="chevL" label={t('Back to the hunters')} onPress={() => g.backToHunters()} size={40} />;
+  const backBtn = <IconBtn icon="chevL" label={t('Back to the hunters')} onPress={() => g.backToHunters()} size={40} pad="b" />;
   const hold = <Animated.View style={[{ opacity: 0 }, dealIn(300)]}><HoldButton onDone={() => g.skipLineup()} label={t('Hold to deploy')} /></Animated.View>;
   const step = d.back ? 3 : 2, title = <ScreenTitle right={f.side}>{t('City map')}</ScreenTitle>;
   return (

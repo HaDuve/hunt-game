@@ -15,9 +15,16 @@ describe('controller buttons', () => {
     expect(f.x).toBe(1);
     expect([...f.down]).toEqual([]);
   });
-  it('the right trigger sprints; the left one is its own button', () => {
+  it('the right stick up and down scrolls, and never walks or drifts', () => {
+    plug([0, 0, 0.1, 1], []); let f = readPad()!;
+    expect(f).toMatchObject({ x: 0, y: 0, from: 'pad' });
+    expect(f.scroll).toBeCloseTo(1, 1);
+    plug([0, 0, 0.05, 0.1], []); f = readPad()!;
+    expect(f.scroll).toBe(0);
+  });
+  it('the right trigger sprints; the left one does nothing', () => {
     plug([0, 0], [7]); expect([...readPad()!.down]).toEqual(['run']);
-    plug([0, 0], [6]); expect([...readPad()!.down]).toEqual(['lt']);
+    plug([0, 0], [6]); expect([...(readPad()?.down ?? [])]).toEqual([]);
     plug([0, 0], [5]); expect([...readPad()!.down]).toEqual(['rb']);
   });
 });
