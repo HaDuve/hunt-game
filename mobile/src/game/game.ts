@@ -88,9 +88,9 @@ export const CHASE_ZOOM = 1.25;
  *  `wide` for the opening, the ending and the title. `room`: how much of the width, or of the free height, a room takes.
  *  `ms`: how fast the camera and the dark follow. */
 export const CLOSE = { street: 1.55, roof: 0.75, wide: 1, room: 0.77, roomTall: 0.62, ms: 420 };
-/** Cinematic zoom (decision 78). */
 /** How long the case file ignores the button that leaves it. */
 export const RESULT_GUARD_MS = 1000;
+/** Cinematic zoom (decision 78). */
 export const CINE = { start: 0.2, end: 2.4, ms: 2600 };
 export const DEPLOY = { lineup: 2100, step: 380, first: 700 };
 /** The opening on the street (decision 154), in ms from the cut: walkers step `walk` tiles a second, `gap` apart; one of
@@ -418,6 +418,7 @@ export class Game {
 
   constructor(store: Store, private clk: Clock = { now: () => performance.now(), setTimeout: (f, ms) => setTimeout(f, ms) }, private finePointer = false) {
     this.board = new Board(store);
+    void this.board.resend();
     this.profile = new Profile(store, finePointer);
     this.runSeed = this.newSeed();
     this.setup = planRun(this.meta, this.runSeed);

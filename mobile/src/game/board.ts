@@ -1,25 +1,34 @@
 // The leaderboard as the game sees it (decision 170): every finished run goes to the shared boards (today and all time)
 // when a backend address is configured (EXPO_PUBLIC_BOARD_URL, see backend/leaderboard). There is no board kept on the
-// device: offline, the run simply is not posted. No React Native here; the network call is passed in, so this runs
-// under the unit tests.
+// device, only the best run that could not be posted yet: it goes out with the next start or run. No React Native here;
+// the network call is passed in, so this runs under the unit tests.
 import type { Store } from './game';
 
 /** The rules version the boards are for: raise it after a balance change and they start fresh. */
 export const BOARD_V = 1;
 export const BOARD_URL: string = process.env.EXPO_PUBLIC_BOARD_URL ?? '';
-const PID = 'survive.pid';
+const PID = 'survive.pid', UNSENT = 'survive.unsent';
+/** The backend takes one score per address every 20 seconds (LIMITS.gap there): a waiting run follows a fresh one after this. */
+const RESEND_GAP = 25000;
 
 export type BoardEntry = { name: string; score: number; level: number; days: number; shards: number; won: boolean; close: number; grade: string | null; seed: number };
 export type BoardRow = { rank: number; name: string; score: number; level: number; days: number; won: boolean; close: number; grade: string | null; you?: boolean };
 export type BoardKind = 'day' | 'all';
-export type Net = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) => Promise<{ ok: boolean; json: () => Promise<unknown> }>;
+export type Net = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) => Promise<{ ok: boolean; status?: number; json: () => Promise<unknown> }>;
 /** How the last run stands on the shared boards; `best` once the backend says it is the player's best run yet. */
-export type Standing = { entry: BoardEntry; best: boolean; online: 'off' | 'sending' | 'failed' | { day: number; all: number } };
+export type Standing = { entry: BoardEntry; best: boolean; online: 'off' | 'sending' | 'failed' | 'refused' | { day: number; all: number } };
+
+/** A run as it is posted, with the rules version it was played under. */
+type Unsent = BoardEntry & { v: number };
+type Answer = 'failed' | 'refused' | { rank: { day: number; all: number }; best?: number };
+/** With `a` on the boards, posting `b` would change nothing. */
+const covers = (a: Unsent, b: Unsent) => a.v > b.v || (a.v === b.v && a.score >= b.score);
 
 const uuid = () => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = (Math.random() * 16) | 0; return (c === 'x' ? r : (r & 3) | 8).toString(16); });
 
 export class Board {
-  constructor(private store: Store, private url = BOARD_URL, private net: Net | null = typeof fetch === 'function' ? (((u, i) => fetch(u, i)) as Net) : null) {}
+  constructor(private store: Store, private url = BOARD_URL, private net: Net | null = typeof fetch === 'function' ? (((u, i) => fetch(u, i)) as Net) : null,
+    private wait: (f: () => void, ms: number) => unknown = (f, ms) => setTimeout(f, ms)) {}
   get online() { return !!this.url && !!this.net; }
   /** A random id for this install: lets the shared board show a player once. Never an account. */
   player(): string {
@@ -27,20 +36,50 @@ export class Board {
     if (!id) { id = uuid(); this.store.set(PID, id); }
     return id;
   }
-  /** Post a finished run to the shared boards; `onChange` fires when the backend has answered. Never throws. */
+  /** Post a finished run to the shared boards; `onChange` fires when the backend has answered. Never throws. The run is
+   *  kept on the device until the backend has it, so one that can't be posted goes out with the next start or run. */
   record(entry: BoardEntry, onChange: () => void = () => {}): Standing {
     const st: Standing = { entry, best: false, online: this.online ? 'sending' : 'off' };
     if (!this.online) return st;
-    Promise.resolve()
-      .then(() => this.net!(`${this.url}/scores`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...entry, player: this.player(), v: BOARD_V }) }))
-      .then(async (r) => {
-        const j = (await r.json()) as { rank?: { day: number; all: number }; best?: number };
-        st.online = r.ok && j.rank ? j.rank : 'failed';
-        st.best = r.ok && !!j.rank && typeof j.best === 'number' && entry.score > 0 && entry.score >= j.best;
-      })
-      .catch(() => { st.online = 'failed'; })
-      .then(onChange);
+    const mine: Unsent = { ...entry, v: BOARD_V }, was = this.unsent();
+    if (!was || !covers(was, mine)) this.keep(mine);
+    void this.post(mine).then((a) => {
+      st.online = typeof a === 'string' ? a : a.rank;
+      // A better run still waiting on the device means this one is not the best, whatever the backend knows so far.
+      const left = this.unsent();
+      st.best = typeof a !== 'string' && typeof a.best === 'number' && entry.score > 0 && entry.score >= a.best && !(left && left.score > entry.score);
+      if (typeof a !== 'string' && left) this.wait(() => { void this.resend(); }, RESEND_GAP);
+    }).then(onChange);
     return st;
+  }
+  /** Send the run that is still waiting on the device, if there is one. Called at every start. Never throws. */
+  async resend(): Promise<void> {
+    const e = this.online ? this.unsent() : null;
+    if (e) await this.post(e);
+  }
+  /** The run waiting on the device. Only the best one is kept: the boards show each player's best run and nothing else. */
+  private unsent(): Unsent | null {
+    try {
+      const e = JSON.parse(this.store.get(UNSENT) || 'null') as Unsent | null;
+      return e && typeof e.score === 'number' && typeof e.v === 'number' ? e : null;
+    } catch { return null; }
+  }
+  private keep(e: Unsent | null) { this.store.set(UNSENT, e ? JSON.stringify(e) : ''); }
+  /** One POST. Once the backend has taken the run, or refused it for good, the device lets go of it. */
+  private async post(e: Unsent): Promise<Answer> {
+    let a: Answer = 'failed';
+    try {
+      const r = await this.net!(`${this.url}/scores`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...e, player: this.player() }) });
+      // Bad fields or too large: the same run would be refused every time. Anything else (busy, down) is worth another try.
+      if (r.status === 400 || r.status === 413) a = 'refused';
+      else {
+        const j = (await r.json()) as { rank?: { day: number; all: number }; best?: number };
+        if (r.ok && j.rank) a = { rank: j.rank, best: j.best };
+      }
+    } catch { /* offline: it stays on the device */ }
+    const left = this.unsent();
+    if (left && (a === 'refused' ? JSON.stringify(left) === JSON.stringify(e) : a !== 'failed' && covers(e, left))) this.keep(null);
+    return a;
   }
   /** A shared board's top rows; null when there is no backend or it did not answer. */
   async top(kind: 'day' | 'all'): Promise<BoardRow[] | null> {

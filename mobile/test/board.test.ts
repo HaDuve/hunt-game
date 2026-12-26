@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { Game, Store, type Clock } from '../src/game/game';
 import { Board, type Net } from '../src/game/board';
+import { LIMITS } from '../../backend/leaderboard/src/board';
 import { setAudioPlatform } from '../../src/survival/audio';
 
 setAudioPlatform({ makeContext: () => null, load: () => null, save: () => {}, vibrate: () => {}, onHidden: () => {} });
@@ -57,6 +58,81 @@ describe('the shared leaderboard', () => {
     const real = globalThis.fetch;
     globalThis.fetch = function (this: unknown) { if (this !== undefined && this !== globalThis) throw new TypeError('Illegal invocation'); return Promise.resolve({ ok: true, json: async () => ({ rows: [{ rank: 1, name: 'Vex', score: 9, level: 2, days: 1, won: false, close: 0, grade: null }] }) }); } as never;
     try { expect(await new Board(memStore(), 'https://b.test').top('day')).toHaveLength(1); } finally { globalThis.fetch = real; }
+  });
+});
+
+describe('a run that could not be posted', () => {
+  // A backend that remembers what was posted, behind a switch for "no network".
+  const backend = () => {
+    const b = { up: true, posts: [] as { score: number }[], status: 0, net: null as unknown as Net };
+    b.net = async (_u, i) => {
+      if (!b.up) throw new Error('offline');
+      if (b.status) return { ok: false, status: b.status, json: async () => ({ error: 'x' }) };
+      b.posts.push(JSON.parse(i!.body!));
+      return { ok: true, status: 200, json: async () => ({ rank: { day: 1, all: 1 }, best: Math.max(...b.posts.map((p) => p.score)) }) };
+    };
+    return b;
+  };
+  const settle = async () => { for (let i = 0; i < 6; i++) await flush(); };
+
+  it('is kept, and the next start posts it once', async () => {
+    const st = memStore(), b = backend();
+    b.up = false;
+    const s = new Board(st, 'https://b.test', b.net).record(e(500));
+    await settle();
+    expect(s.online).toBe('failed');
+    await new Board(st, 'https://b.test', b.net).resend(); // still offline: it stays
+    b.up = true;
+    await new Board(st, 'https://b.test', b.net).resend();
+    expect(b.posts).toHaveLength(1);
+    expect(b.posts[0]).toMatchObject({ score: 500, name: 'Rook', v: 1, player: st.m.get('survive.pid') });
+    await new Board(st, 'https://b.test', b.net).resend();
+    expect(b.posts).toHaveLength(1);
+  });
+  it('is on the device before the answer comes, so closing the app mid-send does not lose it', async () => {
+    const st = memStore(), b = backend();
+    new Board(st, 'https://b.test', () => new Promise(() => {})).record(e(500));
+    await new Board(st, 'https://b.test', b.net).resend();
+    expect(b.posts.map((p) => p.score)).toEqual([500]);
+  });
+  it('follows the next run after the backend\'s pause, and that run is not called a new best', async () => {
+    const st = memStore(), b = backend(), timers: { f: () => void; ms: number }[] = [];
+    const board = new Board(st, 'https://b.test', b.net, (f, ms) => timers.push({ f, ms }));
+    b.up = false; board.record(e(900)); await settle();
+    b.up = true; const s = board.record(e(500)); await settle();
+    expect(s.online).toEqual({ day: 1, all: 1 });
+    expect(s.best).toBe(false);
+    expect(b.posts.map((p) => p.score)).toEqual([500]);
+    expect(timers).toHaveLength(1);
+    expect(timers[0].ms).toBeGreaterThan(LIMITS.gap * 1000);
+    timers[0].f(); await settle();
+    expect(b.posts.map((p) => p.score)).toEqual([500, 900]);
+    await board.resend();
+    expect(b.posts).toHaveLength(2);
+  });
+  it('is dropped once a better run is on the board; of several, the best one waits', async () => {
+    const st = memStore(), b = backend(), timers: unknown[] = [];
+    const board = new Board(st, 'https://b.test', b.net, (f) => timers.push(f));
+    b.up = false;
+    for (const n of [300, 700, 400]) { board.record(e(n)); await settle(); }
+    expect(JSON.parse(st.m.get('survive.unsent')!).score).toBe(700);
+    b.up = true; const s = board.record(e(800)); await settle();
+    expect(s.best).toBe(true);
+    await board.resend();
+    expect(b.posts.map((p) => p.score)).toEqual([800]);
+    expect(timers).toHaveLength(0);
+  });
+  it('is tried again when the backend is busy or down, and let go when it refuses the run for good', async () => {
+    const st = memStore(), b = backend(), board = new Board(st, 'https://b.test', b.net);
+    for (const code of [429, 500]) { b.status = code; const s = board.record(e(500)); await settle(); expect(s.online).toBe('failed'); expect(st.m.get('survive.unsent')).toBeTruthy(); }
+    b.status = 400; const s = board.record(e(500)); await settle();
+    expect(s.online).toBe('refused');
+    expect(st.m.get('survive.unsent')).toBe('');
+  });
+  it('broken saved data is ignored', async () => {
+    const st = memStore(), b = backend();
+    for (const junk of ['{', '7', '"x"', '{}']) { st.m.set('survive.unsent', junk); await new Board(st, 'https://b.test', b.net).resend(); }
+    expect(b.posts).toHaveLength(0);
   });
 });
 
