@@ -377,7 +377,9 @@ export class Game {
   endAt = 0;
   deployAt = 0;
   /** The lineup before the drop (decision 87). */
-  lineup: { id: number; cast: { name: string; app: unknown; nemesis: boolean; rank: number; squad: number; where: string; skills: string[] }[]; total: number } | null = null;
+  lineup: { id: number; cast: { name: string; app: unknown; nemesis: boolean; rank: number; squad: number; /** A rookie's elite, as an index in the cast; -1 for none. */ lead: number; where: string; skills: string[] }[]; total: number; /** Shown once already: coming back from the map, nobody slams in again. */ seen?: boolean } | null = null;
+  /** The deploy screen's second half: the full-screen map with hold-to-deploy, after the hunters (decision 229). */
+  dropMap = false;
   /** Bumped whenever something the UI shows may have changed. */
   version = 0;
   private listeners = new Set<() => void>();
@@ -990,6 +992,10 @@ export class Game {
   back(): boolean {
     if (this.aliasDraft !== null) { this.cancelAlias(); return true; }
     if (this.screen === 'intro') { this.introDone(); return true; }
+    if (this.screen === 'deploy' && !this.settingsOpen && !this.controlsOpen) {
+      if (this.dropMap) { this.backToHunters(); return true; }
+      if (this.hasLoadout()) { this.backToLoadout(); return true; }
+    }
     if (this.controlsOpen) { if (this.settingsOpen) this.closeSettings(); else this.closeControls(); return true; }
     if (this.screen === 'breakout' || this.breakout) { this.breakoutSkip(); return true; }
     if (this.screen === 'slots') { this.closeSlots(); return true; }
@@ -1361,7 +1367,7 @@ export class Game {
       // Each object on its own (QA, Dec 2026): a ladder next to a bin is two things. The floor's own spots stay the cell's.
       for (const x of spotsNear(s, p)) {
         const d = dist(x.at, r.pos), ref = OBJECT_SPOTS.has(x.spot) ? refOf(x, p) : undefined, k = `${x.spot}:${ref?.dest ?? ''}`, was = spots.get(k);
-        // The next cell of the same lawn takes the pill over only once it is clearly nearer (decision 229).
+        // The next cell of the same lawn takes the pill over only once it is clearly nearer (decision 230).
         const held = this.floorHeld.get(k), by = !ref && held && eqPos(held, p) ? d - ACT_HOLD : d;
         if (d > ACT_REACH || (x.spot === 'part' && d > PART_REACH) || (was && was.by <= by)) continue;
         spots.set(k, { kind: 'spot', p: ref?.p ?? p, spot: x.spot, ref, d, by });
@@ -1478,7 +1484,7 @@ export class Game {
       const pts = this.shapeOf(x.ref)?.flat();
       if (pts?.length) at = { x: (Math.min(...pts.map((p) => p.x)) + Math.max(...pts.map((p) => p.x))) / 2, y: Math.min(...pts.map((p) => p.y)) };
       // The floor's own spots (a lawn, a room, your part): over the middle of the cell that glows, a body's height up, so
-      // neither your steps nor the mouse move it (decision 229).
+      // neither your steps nor the mouse move it (decision 230).
       else { const c = cellOf(x.p), p = this.cellOnScreen({ x: (c.x + 0.5) * SCALE - 0.5, y: (c.y + 0.5) * SCALE - 0.5 }); at = { x: p.x, y: p.y - 40 * scale }; }
     }
     return at;
@@ -1677,7 +1683,7 @@ export class Game {
       case 'ringUp': fn?.up(); return;
       case 'edge': this.setEdge(c.dir, now); return;
       case 'closeAtEdge': this.closeAtEdge(); return;
-      case 'back': if (this.screen === 'deploy' && this.hasLoadout()) this.backToLoadout(); else this.back(); return;
+      case 'back': this.back(); return;
       case 'openSettings': this.openSettings(); return;
       case 'closeSettings': this.closeSettings(); return;
       case 'letterPage': this.letterPage = c.page; this.emit(); return;
@@ -1893,7 +1899,7 @@ export class Game {
     else { m.loadout.push(k); if (m.loadout.length > m.slots) m.loadout.shift(); }
     this.saveMeta(); sfx.tick(0.8); this.emit();
   }
-  /** The threat screen (decision 87, 108): the run as you'll play it, the start on the map and who is hunting you; hold to deploy drops you in. */
+  /** The threat (decisions 87, 108, 229): who is hunting you, then the map with your start on it; hold to deploy drops you in. */
   deploy() {
     if (this.aliasDraft !== null) this.doneAlias();
     const m = this.meta;
@@ -1905,14 +1911,17 @@ export class Game {
     // too if they're still a rookie. The rookies are the "+N" tile.
     const officers = s.hunters.filter((h) => (h.rank ?? 0) > 0 || h.nemesis).sort((a, b) => (b.rank ?? 0) - (a.rank ?? 0) || (a.district === s.d ? 0 : 1) - (b.district === s.d ? 0 : 1) || a.id - b.id);
     const cast = officers.slice(0, 5);
-    this.screen = 'deploy';
+    this.screen = 'deploy'; this.dropMap = false;
     const id = this.uid++;
-    this.lineup = { id, total: s.hunters.length, cast: cast.map((h) => ({ name: h.name, app: h.app, nemesis: !!h.nemesis, rank: h.rank ?? 0, squad: s.hunters.filter((x) => x.squad === h.id && x !== h).length, where: CITY[h.district].name, skills: (s.corpSkills ?? []).filter((k) => SKILLS[k].who === ((h.rank ?? 0) === 2 ? 'boss' : 'elite') && (h.rank ?? 0) > 0) })) };
-    cast.forEach((h, i) => this.later(() => { if (this.lineup?.id === id) { sfx.boom(h.nemesis ? 1 : 0.55); if (h.nemesis) sfx.glitch(); sfx.buzz(h.nemesis ? [30, 40, 60] : 25); } }, DEPLOY.first + i * DEPLOY.step));
+    this.lineup = { id, total: s.hunters.length, cast: cast.map((h) => ({ name: h.name, app: h.app, nemesis: !!h.nemesis, rank: h.rank ?? 0, squad: s.hunters.filter((x) => x.squad === h.id && x !== h).length, lead: (h.rank ?? 0) > 0 ? -1 : cast.findIndex((x) => x !== h && x.id === h.squad), where: CITY[h.district].name, skills: (s.corpSkills ?? []).filter((k) => SKILLS[k].who === ((h.rank ?? 0) === 2 ? 'boss' : 'elite') && (h.rank ?? 0) > 0) })) };
+    cast.forEach((h, i) => this.later(() => { if (this.lineup?.id === id && !this.dropMap) { sfx.boom(h.nemesis ? 1 : 0.55); if (h.nemesis) sfx.glitch(); sfx.buzz(h.nemesis ? [30, 40, 60] : 25); } }, DEPLOY.first + i * DEPLOY.step));
     // It stays until you hold to deploy: the threat you are about to face, read at your pace.
     this.deployTimer = id;
     this.emit();
   }
+  /** From the hunters on to the map, and back. */
+  showDropMap() { if (this.screen !== 'deploy' || this.dropMap) return; this.dropMap = true; sfx.whoosh(0.7); this.emit(); }
+  backToHunters() { if (this.screen !== 'deploy' || !this.dropMap) return; this.dropMap = false; if (this.lineup) this.lineup.seen = true; this.emit(); }
   backToLoadout() {
     if (this.screen !== 'deploy') return;
     this.deployTimer = 0; this.lineup = null; this.screen = 'brief'; sfx.startDrone(); this.emit();

@@ -73,7 +73,7 @@ Measured on this branch. "Original" is PR 2's single-file build at `f360c1b`.
 
 | Device | Built | Launched | Played | Screens |
 |---|---|---|---|---|
-| Android emulator (Pixel-class, 1440×2560) | yes | yes | title → intro → briefing → hold to deploy → lineup → run → caught → case file → spoils → run 2 → menu, map, log, jokers, speeds | [docs/device](docs/device) `android-*` |
+| Android emulator (Pixel-class, 1440×2560) | yes | yes | title → intro → briefing → hunters → map, hold to deploy → run → caught → case file → spoils → run 2 → menu, map, log, jokers, speeds | [docs/device](docs/device) `android-*` |
 | iPhone 17 simulator (iOS 26.5) | yes | yes | title (taps not driven) | `ios-phone-01-title` |
 | iPad Pro 13 simulator (iOS 26.5) | yes | yes | title, full-bleed city (taps not driven) | `ipad-01-title` |
 
